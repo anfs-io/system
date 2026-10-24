@@ -7,7 +7,8 @@
 # WSM_SPACES_HOME (what the hook compares with), in bash and zsh. Each
 # space's coordinator: is recorded by wsm install beside the role's lease (coordinator.policy, read
 # by the hook), the default a coordinator; wsm ls notes an outdated one; remove deletes it. No
-# space gets a .claude/settings.json. wsm listen takes the wake set and window from coordinator:.
+# space gets a .claude/settings.json. wsm's statusLine is on by default (WSM_CLAUDE_STATUSLINE=off
+# leaves it out), never over the person's own; wsm config set|unset rewrites the file. wsm listen takes the wake set and window from coordinator:.
 # jq only checks the JSON here.
 # Run: bats packages/wsm/tests/claude-settings.bats
 
@@ -34,7 +35,7 @@ handlers() {
 @test "__claude install: the five entries, the absolute path, exec form, asyncRewake with a day's timeout" {
   run wsm __claude install
   [ "$status" -eq 0 ]
-  [[ "$output" == "claude settings: written (~/.claude/settings.json: the coordinator's hooks)" ]] || { echo "$output"; false; }
+  [[ "$output" == "claude settings: written (~/.claude/settings.json: the coordinator's hooks and the status line)" ]] || { echo "$output"; false; }
   [[ "$H" == /* ]]
   [ "$(handlers SessionStart)" = $'H|session-start|sync|10\nH|listen --max 86340|rewake|86400' ]
   [ "$(handlers Stop)" = "H|listen --max 86340|rewake|86400" ]
@@ -236,4 +237,71 @@ EOF
   [ "$rc" -eq 0 ] || { cat "$BATS_TEST_TMPDIR/l.out"; false; }
   grep -q 'deploy.done' "$BATS_TEST_TMPDIR/l.out"
   ! grep -q 'report.filed' "$BATS_TEST_TMPDIR/l.out"
+}
+
+# --- the status line ------------------------------------------------------------------------------
+
+sl() { jq -c '.statusLine // empty' "$S"; }
+
+@test "the status line: on by default, quoted for a shell; off takes wsm's out and keeps the hooks; remove takes it out" {
+  wsm __claude install >/dev/null
+  [ "$(sl)" = "{\"type\":\"command\",\"command\":\"'$H' statusline\"}" ] || { sl; false; }
+  # the command runs in a shell: outside a space it prints nothing and exits 0
+  run sh -c "$(jq -r .statusLine.command "$S")" < <(printf '{"session_id":"s1","cwd":"%s"}' "$HOME")
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  run wsm __claude install
+  [[ "$output" == "claude settings: up to date"* ]]
+  # moved inside the file by someone else: still wsm's, still up to date
+  jq '{statusLine} + del(.statusLine)' "$S" > "$S.n" && mv "$S.n" "$S"
+  run wsm __claude install
+  [[ "$output" == "claude settings: up to date"* ]] || { echo "$output"; false; }
+  run env WSM_CLAUDE_STATUSLINE=off "$WSM" __claude install
+  [ "$output" = "claude settings: written (~/.claude/settings.json: the coordinator's hooks)" ] || { echo "$output"; false; }
+  [ -z "$(sl)" ] && [ "$(handlers Stop)" = "H|listen --max 86340|rewake|86400" ]
+  run env WSM_CLAUDE_STATUSLINE=maybe "$WSM" __claude install
+  [[ "$output" == *"WSM_CLAUDE_STATUSLINE is on or off, not 'maybe': taken as off"* ]]
+  [ -z "$(sl)" ]
+  wsm __claude install >/dev/null
+  [ -n "$(sl)" ]
+  run wsm __claude remove
+  [ "$status" -eq 0 ] && [ ! -e "$S" ]
+}
+
+@test "a person's statusLine is never touched: install says how to compose; off and remove leave it" {
+  mkdir -p "$HOME/.claude"
+  printf '{"statusLine":{"type":"command","command":"~/.claude/sl.sh","padding":1},"model":"opus"}\n' > "$S"
+  local mine='{"type":"command","command":"~/.claude/sl.sh","padding":1}'
+  run wsm __claude install
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"claude settings: statusLine is yours (~/.claude/sl.sh): kept; for the coordinator's line, have it also run '$H' statusline with the same stdin and print what that prints"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"written (~/.claude/settings.json: the coordinator's hooks)" ]]
+  [ "$(sl)" = "$mine" ]
+  run env WSM_CLAUDE_STATUSLINE=off "$WSM" __claude install
+  [[ "$output" != *"statusLine is yours"* ]] && [ "$(sl)" = "$mine" ]
+  wsm __claude remove >/dev/null
+  [ "$(jq -c . "$S")" = '{"statusLine":'"$mine"',"model":"opus"}' ]
+}
+
+@test "wsm config set|unset WSM_CLAUDE_STATUSLINE rewrites the settings at once; the environment still wins" {
+  mkdir -p "$WSM_CONFIG_HOME"
+  ln -s "$BATS_TEST_DIRNAME/../home/.config/wsm/wsm.env" "$WSM_CONFIG_HOME/wsm.env"
+  wsm __claude install >/dev/null
+  run wsm config set WSM_CLAUDE_STATUSLINE=off
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"claude settings: written (~/.claude/settings.json: the coordinator's hooks)"* ]] || { echo "$output"; false; }
+  [ -z "$(sl)" ]
+  # wsm's install.sh reads it too
+  wsm __claude install >/dev/null
+  [ -z "$(sl)" ]
+  run wsm config unset WSM_CLAUDE_STATUSLINE
+  [[ "$output" == *"the coordinator's hooks and the status line"* ]] || { echo "$output"; false; }
+  [ -n "$(sl)" ]
+  run env WSM_CLAUDE_STATUSLINE=on "$WSM" config set WSM_CLAUDE_STATUSLINE=off
+  [[ "$output" == *"is set in the environment"* ]]
+  [ -n "$(sl)" ]
+  # another setting leaves the file alone
+  local sum
+  sum=$(cksum < "$S")
+  run wsm config set WSM_SPACES_HOME="$HOME/spaces"
+  [[ "$output" != *"claude settings"* ]] && [ "$(cksum < "$S")" = "$sum" ]
 }

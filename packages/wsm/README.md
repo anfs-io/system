@@ -79,6 +79,19 @@ before anything is linked. `remove` takes the same forms, matched against what i
 lists the candidates and exits 2. With `-s`, a source-qualified query needs nothing installed:
 `wsm cd -s lgat/spikes` is `<lgat>/spaces/spikes`.
 
+**The status line**: the same install writes Claude Code's `statusLine` into `~/.claude/settings.json` (`{"type":"command","command":"'<home>/.local/lib/anfs/claude/hook' statusline"}`; statusLine has no exec form, so the path is quoted for the shell). A session that holds a space's coordinator role shows `coordinator: <space>` (`coordinator: lgat/next`); every other session shows nothing from anfs (the hook prints nothing outside the spaces, in runs, or without `WSM_SPACES_HOME`). It is on by default. Claude Code watches the file: a running session picks up a changed `statusLine` without a restart and runs a new command at once.
+
+Turn it off with `wsm config set WSM_CLAUDE_STATUSLINE=off`: that rewrites the settings at once and takes wsm's statusLine out (the hooks stay); `wsm config unset WSM_CLAUDE_STATUSLINE` puts it back. Removing core/wsm takes it out too. A value in the environment wins over the file, as with every setting.
+
+**A status line of your own** is never touched: install keeps it and prints one line on how to compose. Have your script run ours with the same input and print what it prints, e.g.:
+
+```bash
+#!/usr/bin/env bash
+input=$(cat)
+echo "your line"
+printf '%s' "$input" | ~/.local/lib/anfs/claude/hook statusline   # coordinator: <space>, or nothing
+```
+
 `~/.config/sh/wsm.sh` also exports `WSM_SPACES_HOME` (from `wsm config get`, once per shell; a value already in the environment wins), which Claude Code's hooks read: after `wsm config set WSM_SPACES_HOME=...`, open a new shell (until then the old value is the environment's, and wins).
 
 `wsm cd` needs the shell function in `~/.config/sh/wsm.sh`: a subshell cannot change its parent's
