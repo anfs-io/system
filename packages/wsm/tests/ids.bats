@@ -64,6 +64,31 @@ setup() {
   [ "$status" -eq 64 ]
 }
 
+@test "wsm id --new records an installed space's coordinator policy (as install does): not outdated; an uninstalled one gets none" {
+  NOID=1 space_def acme main/late <<<'coordinator: {harness: claude, arm: task}'
+  wsm install acme/main/late acme/main/bare >/dev/null 2>&1
+  [ "$(ls_field acme/main/late coordinator)" = null ]
+  NOID=1 space_def acme main/cold <<<'repositories: []'
+  run wsm id --new acme/main/
+  [ "$status" -eq 0 ]
+  local late bare cold
+  late=$(yq -r .id "$SD/main/late/space.yml") bare=$(yq -r .id "$SD/main/bare/space.yml") cold=$(yq -r .id "$SD/main/cold/space.yml")
+  [ "$(cat "$ANFS_STATE_HOME/leases/$late/coordinator.policy")" = "claude task" ]
+  [ "$(cat "$ANFS_STATE_HOME/leases/$bare/coordinator.policy")" = "claude hooks" ]
+  [ ! -e "$ANFS_STATE_HOME/leases/$cold" ]
+  [[ "$output" == *"acme/main/late: coordinator: claude task"* ]]
+  [ "$(ls_field acme/main/late coordinator)" = ok ]
+  [ "$(ls_field acme/main/bare coordinator)" = ok ]
+  [[ "$(ls_field acme/main/late note)" != *"coordinator outdated"* ]]
+  # --json: the rows only
+  NOID=1 space_def acme main/json <<<'repositories: []'
+  wsm install acme/main/json >/dev/null 2>&1
+  run wsm --json id --new acme/main/json
+  [ "$status" -eq 0 ]
+  [[ "$output" == '[{"space":"acme/main/json","status":"new","id":"'*'"}]' ]]
+  [ "$(cat "$ANFS_STATE_HOME/leases/$(yq -r .id "$SD/main/json/space.yml")/coordinator.policy")" = "claude hooks" ]
+}
+
 @test "wsm id --new: a {} file becomes the id alone; a malformed id is left, and 1" {
   NOID=1 space_def acme empty <<<'{}'
   printf 'id: Not-An-Id\n' > "$SD/main/bare/space.yml"

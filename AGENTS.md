@@ -659,7 +659,8 @@ help` documents the commands.
 - **A space's id** (`id:` in `space.yml`, "Events" below): `wsm new` writes one, `wsm id [SPEC]`
   prints it (no SPEC: the space around `.`; a prefix: `SPACE ID` rows), `wsm id --new SPEC`
   writes one into each space that has none and never changes one (`SPACE STATUS ID`; `commit it
-  in <source>`), before the first line that is not a comment. `wsm ls` says `no id`, `invalid id`
+  in <source>`; an installed space given one gets its `coordinator.policy` recorded at once, by
+  install's helper: `<space>: coordinator: claude hooks`), before the first line that is not a comment. `wsm ls` says `no id`, `invalid id`
   or `duplicate id (also <space>)` in NOTE, after the counts, and leaves STATUS alone. `wsm events
   ls [SPEC...]` is the event log of the space around `.` or of the spaces SPEC names.
 - **`space.yml`'s `access:`, `agents:`, `dispatch:`, `dispatcher:`, `approvals:` and `notify:`** are anfsd's
@@ -677,7 +678,8 @@ help` documents the commands.
   about and read as `none`. `wake` and `window` are what `wsm listen` wakes the space's
   `coordinator` role on and how long it gathers (else `ANFS_LEASE_WAKE` and 5 s); `arm` is how the
   listener is started (`task`: the model runs it). **The policy is read at run time**: `wsm
-  install` records it in `$ANFS_STATE_HOME/leases/<space id>/coordinator.policy`, beside the
+  install` (and `wsm id --new`, for an installed space it gives an id) records it in
+  `$ANFS_STATE_HOME/leases/<space id>/coordinator.policy`, beside the
   role's lease, one line (`claude hooks`, `claude task` or `none`), which the hook reads (no yq; no
   file: `claude hooks`); `wsm remove` deletes it; a space with no id has none (and no
   coordinator). `wsm ls` notes `coordinator outdated` (STATUS `partial`) when space.yml no longer

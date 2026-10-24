@@ -140,7 +140,7 @@ cli_cmd "skill remove" "Remove a space's declared skills from it (a SPEC), or on
   --alias rm --opt "-y --yes: Do not ask before removing" --arg "spec..."
 cli_cmd id "Print a space's id (id: in its space.yml, never changed; the event log is
 filed by it). No SPEC: the space around .; a prefix: SPACE ID rows" \
-  --opt "--new: Write an id into each space SPEC names that has none (never changes one)" \
+  --opt "--new: Write an id into each space SPEC names that has none (never changes one); an installed one's coordinator policy is recorded too" \
   --arg "[spec]"
 anfs_events_cli "the space around . (no SPEC), or the spaces SPEC names: an id
 is that space, x/ the subtree"
@@ -1582,7 +1582,8 @@ _remove_skills() {
 # (wsm config) leaves it out and takes wsm's own out, as wsm __claude remove does. wsm config
 # set|unset WSM_CLAUDE_STATUSLINE writes the file at once.
 #
-# The policy is read at run time, per space: wsm install records the space's coordinator: in
+# The policy is read at run time, per space: wsm install (and wsm id --new, for an installed space
+# it gives an id) records the space's coordinator: in
 # $ANFS_STATE_HOME/leases/<space id>/coordinator.policy, beside the role's lease (one line: "claude
 # hooks", "claude task" or "none"), and the hook reads that line (no yq). No file: the default,
 # "claude hooks". wsm remove deletes it. A space with no id has no coordinator (the lease's key).
@@ -2338,7 +2339,8 @@ cmd_id() {
     printf '%s' "$rows" | anfs_table "SPACE ID" "space id"
     return 0
   fi
-  local failed=false
+  local failed=false out notes=""
+  local -a made=()
   for id in "${EXPANDED[@]}"; do
     case "${SID_RC[$id]}" in
       0) status=kept ;;
@@ -2348,6 +2350,7 @@ cmd_id() {
         if anfs_space_id_write "${SPACE_DIR[$id]}/space.yml" "$REPLY"; then
           SID[$id]="$REPLY" SID_RC[$id]=0 SID_OWNERS[$REPLY]="$id"$'\n' status=new
           touched[${SPACE_SRC[$id]}]=1
+          made+=("$id")
         else
           status="not written"; failed=true
           warn "$id: could not write $(_display "${SPACE_DIR[$id]}/space.yml")"
@@ -2355,7 +2358,19 @@ cmd_id() {
     esac
     rows+=$(anfs_row "$id" "$status" "${SID[$id]:-${SID_BAD[$id]:-}}")$'\n'
   done
+  # An installed space that just got its id: its coordinator policy recorded now, as wsm install
+  # does, so wsm ls does not say coordinator outdated until the next install
+  if (( ${#made[@]} )); then
+    _root_load
+    _state_load false "${!touched[@]}"
+    for id in "${made[@]}"; do
+      [[ -n "${INSTALLED[$id]:-}" ]] || continue
+      out=$(_space_coordinator "$id" false) || failed=true
+      [[ -z "$out" ]] || notes+="$id: ${out#  }"$'\n'
+    done
+  fi
   printf '%s' "$rows" | anfs_table "SPACE STATUS ID" "space status id"
+  anfs_json_on || printf '%s' "$notes"
   for src in "${!touched[@]}"; do
     anfs_json_on || echo "commit it in $(_display "$(gitsrc_dir "$src")")"
   done
