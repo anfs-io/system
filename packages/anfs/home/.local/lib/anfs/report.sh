@@ -479,10 +479,10 @@ _anfs_report_unlock() { [[ -z "${_R_LOCK:-}" ]] || anfs_unlock "$_R_LOCK"; _R_LO
 
 # Render one record into the file: filed appends it unless a `## <id> ` heading is there; closed
 # rewrites that section's Status line from the record (appending the record when the file lacks
-# it). Idempotent. 1 with _R_WHY
+# it). Idempotent: _R_CHANGED is 1 when the file was written, else empty. 1 with _R_WHY
 _anfs_report_render() {
   local kind="$1" id="$2" rec="$3" file="$4" status tmp rc=0
-  _R_WHY=""
+  _R_WHY="" _R_CHANGED=""
   [[ -f "$rec" ]] || { _R_WHY="no record $(anfs_display "$rec")"; return 1; }
   mkdir -p -- "${file%/*}" 2>/dev/null || { _R_WHY="cannot make $(anfs_display "${file%/*}")"; return 1; }
   _anfs_report_lock "$file" || return 1
@@ -493,7 +493,7 @@ _anfs_report_render() {
         echo
       fi
       cat -- "$rec"
-    } >> "$file" || { _R_WHY="could not append to $(anfs_display "$file")"; rc=1; }
+    } >> "$file" && _R_CHANGED=1 || { _R_WHY="could not append to $(anfs_display "$file")"; rc=1; }
   elif [[ "$kind" == closed ]]; then
     status=$(awk '/^Status: / { print; exit }' "$rec")
     if [[ -n "$status" && "Status: $REPLY" != "$status" ]]; then
@@ -504,7 +504,7 @@ _anfs_report_render() {
            in_s && /^## / { in_s = 0 }
            in_s && /^Status: / { print st; in_s = 0; done = 1; next }
            { print }
-         ' "$file" > "$tmp" && mv -f -- "$tmp" "$file"; then :
+         ' "$file" > "$tmp" && mv -f -- "$tmp" "$file"; then _R_CHANGED=1
       else
         rm -f -- "${tmp:-}"
         _R_WHY="could not write $(anfs_display "$file")"
@@ -519,9 +519,10 @@ _anfs_report_render() {
 # anfs report __sink (plumbing, anfsd's consumer anfsd-sink-report): one event line on stdin.
 # report.filed and report.closed of a record are rendered into ANFS_REPORT_TO's file when the
 # record is in that file's space; anything else is nothing to do (exit 0). 1 when the render
-# fails (anfsd delivers it again)
+# fails (anfsd delivers it again). When the render wrote the file, one line on stdout for anfsd's
+# commit of it: rendered<TAB><file><TAB><id><TAB>filed|closed<TAB><title, or the Status value>
 cmd_report___sink() {
-  local line rec
+  local line rec kind what
   IFS= read -r line || [[ -n "$line" ]] || return 0
   _anfs_report_need _anfs_ev_parse events.sh
   _anfs_ev_parse "$line" || anfs_die "not an event: ${line:0:80}"
@@ -532,7 +533,16 @@ cmd_report___sink() {
   [[ "$_R_SCOPE" == "${EV_SID:-host}" ]] || return 0
   rec="$REPLY/$EV_SUBJECT.md"
   [[ -f "$rec" ]] || return 0
-  _anfs_report_render "${EV_TYPE#report.}" "$EV_SUBJECT" "$rec" "$_R_FILE" || anfs_die "$_R_WHY"
+  kind="${EV_TYPE#report.}"
+  _anfs_report_render "$kind" "$EV_SUBJECT" "$rec" "$_R_FILE" || anfs_die "$_R_WHY"
+  [[ -n "$_R_CHANGED" ]] || return 0
+  if [[ "$kind" == filed ]]; then
+    IFS= read -r what < "$rec" || true
+    what="${what#"## $EV_SUBJECT"}"; what="${what# }"
+  else
+    what=$(awk '/^Status: / { sub(/^Status: /, ""); print; exit }' "$rec")
+  fi
+  printf 'rendered\t%s\t%s\t%s\t%s\n' "$_R_FILE" "$EV_SUBJECT" "$kind" "${what//$'\t'/ }"
 }
 
 # --- status, close, wait --------------------------------------------------------------------

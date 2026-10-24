@@ -523,6 +523,9 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   for i in 1 2 3; do
     run bash -c 'printf "%s\n" "$1" | env -i HOME="$HOME" PATH="$2" ANFS_LOG=off ANFS_EVENTS=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
     [ "$status" -eq 0 ]
+    # what it wrote, for anfsd's commit: the first time only
+    if [ "$i" -eq 1 ]; then [ "$output" = "$(printf 'rendered\t%s\t%s\tfiled\tsunk' "$HOME/notes/bugs.md" "r-$DAY-1")" ]
+    else [ -z "$output" ]; fi
   done
   [ "$(grep -c "^## r-$DAY-1 sunk" "$HOME/notes/bugs.md")" -eq 1 ]
   sha=$(git -C "$SRC/core" rev-parse HEAD)
@@ -532,6 +535,8 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   for i in 1 2; do
     run bash -c 'printf "%s\n" "$1" | env -i HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
     [ "$status" -eq 0 ]
+    if [ "$i" -eq 1 ]; then [ "$output" = "$(printf 'rendered\t%s\t%s\tclosed\tfixed in core %s (%s)' "$HOME/notes/bugs.md" "r-$DAY-1" "$sha" "$(date +%Y-%m-%d)")" ]
+    else [ -z "$output" ]; fi
   done
   [ "$(grep -c '^Status: ' "$HOME/notes/bugs.md")" -eq 1 ]
   grep -qx "Status: fixed in core $sha ($(date +%Y-%m-%d))" "$HOME/notes/bugs.md"

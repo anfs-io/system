@@ -1572,7 +1572,7 @@ to use it is `skills/anfs-bug-report` (it only runs `anfs report`, never `gh`).
   (`.<name>.lock`, its holder's pid inside; a dead holder's is taken over). Only records of the
   file's own space are rendered. When anfsd is not running (no live pid in `anfsd.pid`) or events
   are off, `new` and `close` render themselves: the render is idempotent, so a daemon that comes up
-  later changes nothing. **Never edit a report's section in the file**: it is rewritten from the
+  later changes nothing. When the sink's render wrote the file, `__sink` prints `rendered<TAB><file><TAB><id><TAB>filed|closed<TAB><title|status>` and anfsd commits that one path if git tracks it (`git commit --only --no-verify`, never pushed; a busy repo, detached HEAD or `index.lock` waits for the next write). `new`/`close` rendering themselves do not commit: the next sink commit takes their lines along. **Never edit a report's section in the file**: it is rewritten from the
   record. Sections written before the records have none: they stay text, `status` and `close` say
   so (2), and they are closed by editing their `Status:` line by hand.
 - **github**: the owner is the `--package`'s source (core when none); its clone's `origin` must be
