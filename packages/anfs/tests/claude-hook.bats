@@ -439,3 +439,78 @@ summary() { mkdir -p "${SUM%/*}"; printf '%s\n' "$1" > "$SUM"; }
   [[ "$HOUT" == "anfs: this session is the coordinator of acme"* ]]
   [ "$(lease_field pid)" = "$(spid a)" ]
 }
+
+# --- the status line -------------------------------------------------------------------------
+
+# statusline <session> [cwd]: the statusLine entry with Claude Code's status line input for
+# <session>, run straight from the test (it needs no Claude ancestor); its stdout into SOUT
+statusline() {
+  printf '{"cwd":"%s","session_id":"%s","model":{"id":"m","display_name":"M"},"workspace":{"current_dir":"%s","project_dir":"%s"},"version":"2.1.309"}\n' \
+    "${2:-$SP}" "$(sid "$1")" "${2:-$SP}" "${2:-$SP}" > "$T/sl.in"
+  SOUT=$("$HOOK" statusline < "$T/sl.in"); SRC=$?
+  [ "$SRC" -eq 0 ]
+}
+
+@test "statusline: coordinator: <space> in the holding session only; nothing elsewhere, in runs, once released or expired; no ps, no wsm" {
+  mkdir -p "$SP/sub/dir" "$HOME/elsewhere"
+  session a
+  session b
+  hook a session-start SessionStart source=startup
+  hook b session-start SessionStart source=startup
+  # ps and wsm leave marks from here on: the status line runs neither
+  printf '#!/bin/sh\necho ps >> "%s"\nexit 1\n' "$T/mark" > "$T/bin/ps"
+  rm "$HOME/.local/bin/wsm"
+  printf '#!/bin/sh\necho wsm >> "%s"\nexit 1\n' "$T/mark" > "$HOME/.local/bin/wsm"
+  chmod +x "$T/bin/ps" "$HOME/.local/bin/wsm"
+  statusline a
+  [ "$SOUT" = "coordinator: acme" ] || { echo "out=$SOUT"; false; }
+  statusline a "$SP/sub/dir"
+  [ "$SOUT" = "coordinator: acme" ]
+  statusline b
+  [ -z "$SOUT" ]
+  statusline z
+  [ -z "$SOUT" ]
+  # outside the spaces, in a run, without WSM_SPACES_HOME (no wsm config get), no input
+  SOUT=$(cd "$HOME/elsewhere" && "$HOOK" statusline < "$T/sl.in")
+  [ -z "$SOUT" ]
+  statusline a "$HOME/elsewhere"
+  [ -z "$SOUT" ]
+  statusline a
+  SOUT=$(ANFS_RUN=r1 "$HOOK" statusline < "$T/sl.in")
+  [ -z "$SOUT" ]
+  SOUT=$(env -u WSM_SPACES_HOME "$HOOK" statusline < "$T/sl.in")
+  [ -z "$SOUT" ]
+  SOUT=$("$HOOK" statusline < /dev/null)
+  [ -z "$SOUT" ]
+  [ ! -e "$T/mark" ]
+  # expired (a working lease past work_ttl on the fake clock), then released: nothing
+  echo $(( EPOCHSECONDS + 8000 )) > "$T/clock"
+  statusline a
+  [ -z "$SOUT" ]
+  rm "$T/clock"
+  statusline a
+  [ "$SOUT" = "coordinator: acme" ]
+  [ ! -e "$T/mark" ]
+  rm "$T/bin/ps"
+  hook a session-end SessionEnd reason=other
+  statusline a
+  [ -z "$SOUT" ]
+  # no event written by the status line: only the claim and the release
+  [ "$(events_of lease.claimed)" -eq 1 ] && [ "$(events_of lease.released)" -eq 1 ]
+}
+
+@test "statusline: a nested space's path; a dead holder's lease shows nothing" {
+  space_def acme lgat/next <<<$'id: nextspace1'
+  wsm install acme/lgat/next >/dev/null
+  local sp="$WSM_SPACES_HOME/acme/lgat/next"
+  [ -f "$sp/space.yml" ]
+  cd "$sp"
+  session a
+  hook a session-start SessionStart source=startup cwd="$sp"
+  [[ "$HOUT" == "anfs: this session is the coordinator of acme/lgat/next"* ]] || { echo "$HOUT"; false; }
+  statusline a "$sp"
+  [ "$SOUT" = "coordinator: acme/lgat/next" ]
+  die a
+  statusline a "$sp"
+  [ -z "$SOUT" ]
+}

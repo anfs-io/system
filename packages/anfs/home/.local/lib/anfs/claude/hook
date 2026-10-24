@@ -13,6 +13,12 @@
 #   hook prompt                       UserPromptSubmit, sync: take over a dead, expired or free
 #                                     lease; say once when this session lost it; then the inbox line
 #   hook session-end                  SessionEnd: release the role when this session holds it
+#   hook statusline                   statusLine (wsm writes it; WSM_CLAUDE_STATUSLINE=off not): prints
+#                                     `coordinator: <space path>` when this session holds the role
+#                                     live (listening or working), else nothing. Run often (each
+#                                     assistant message, 300 ms debounced): one read of the lease, no
+#                                     process walk, no wsm, no yq, no event; WSM_SPACES_HOME unset
+#                                     prints nothing (no wsm config get either); stdout is the line
 #
 # Outside the spaces it costs one bash start: before any library is sourced, it exits 0 unless the
 # directory it runs in is WSM_SPACES_HOME or below it. That is wsm's setting, exported by wsm's
@@ -48,6 +54,8 @@
 # The spaces root first: nothing else is done outside it
 HOOK_ROOT="${WSM_SPACES_HOME:-}"
 if [ -z "$HOOK_ROOT" ]; then
+  # the status line runs too often to ask wsm
+  [ "${1:-}" != statusline ] || exit 0
   _hook_wsm="$HOME/.local/bin/wsm"
   [ -x "$_hook_wsm" ] || _hook_wsm=$(command -v wsm) || exit 0
   HOOK_ROOT=$("$_hook_wsm" config get WSM_SPACES_HOME < /dev/null 2>/dev/null) || exit 0
@@ -311,6 +319,18 @@ _hook_listen() {
   return 0
 }
 
+# The status line: this session's role, when it holds it now (the TTL judged, the pid's start time
+# not compared: no ps)
+_hook_statusline() {
+  anfs_lease_paths "$HOOK_SID" "$HOOK_ROLE"
+  anfs_lease_read "$_L_FILE" || return 0
+  [[ "$L_SESSION" == "$HOOK_SESSION" ]] || return 0
+  _anfs_lease_now
+  anfs_lease_status "$REPLY" false
+  _hook_live || return 0
+  printf '%s: %s\n' "$HOOK_ROLE" "$HOOK_SPATH"
+}
+
 _hook_session_end() {
   local reason
   _hook_str reason; reason="$REPLY"
@@ -329,7 +349,7 @@ _hook_session_end() {
 # --- main -------------------------------------------------------------------------------------
 
 [[ "$HOOK_MAX" =~ ^[0-9]+$ ]] || HOOK_MAX=""
-case "$HOOK_ENTRY" in session-start|listen|prompt|session-end) ;; *) exit 0 ;; esac
+case "$HOOK_ENTRY" in session-start|listen|prompt|session-end) ;; statusline) ;; *) exit 0 ;; esac
 [[ -z "${ANFS_RUN:-}" ]] || exit 0
 [[ ! -t 0 ]] || exit 0
 HOOK_IN=""
@@ -345,6 +365,7 @@ anfs_events_space_at "$REPLY" || exit 0
 [[ -n "$ANFS_EV_SID" ]] || exit 0
 HOOK_SID="$ANFS_EV_SID" HOOK_SPATH="$ANFS_EV_SPATH" HOOK_SDIR="${ANFS_EV_SFILE%/*}"
 [[ -n "$HOOK_SPATH" ]] || HOOK_SPATH="$HOOK_SID"
+if [[ "$HOOK_ENTRY" == statusline ]]; then _hook_statusline; exit 0; fi
 # The events this session's hooks write are this session's (events.sh's actor: claude:<8>)
 export CLAUDECODE=1 CLAUDE_CODE_SESSION_ID="$HOOK_SESSION"
 
