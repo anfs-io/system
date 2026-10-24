@@ -669,29 +669,36 @@ help` documents the commands.
   lands a run's work (`approvals: {merge, install, push}: person|auto`; in force only once the
   person accepts it at a terminal: no agent changes its own space's approvals). wsm links the file (and a rule's `prompt_file:`, as any file) and neither reads nor checks
   them: `anfs agents rules` does, through anfsd.
-- **`space.yml`'s `coordinator:`** (agents/06b) is wsm's: `claude` or `none` (the default when
-  absent), or the long form `{harness: claude|none, wake: [TYPE...], window: 5s, arm: hooks|task}`.
-  An unknown key or value is warned about and read as `none`. `wake` and `window` are what `wsm
-  listen` wakes the space's `coordinator` role on and how long it gathers (else `ANFS_LEASE_WAKE`
-  and 5 s); `arm` is how the listener is started ("Claude Code settings" below).
-- **Claude Code settings** (agents/06b): wsm keeps **its own hooks, and nothing else**, in every
-  installed space's `.claude/settings.json`; the file is merged, never overwritten: the person's
-  keys and hooks stay (theirs first in an event's list, wsm's after). wsm's are the handlers whose
-  `command` ends `/anfs/claude/hook`: core/anfs's adapter `~/.local/lib/anfs/claude/hook`,
-  written as an absolute path, exec form (`args`, no shell). Each install takes them all out and
-  puts back what `coordinator:` asks for: always UserPromptSubmit `inbox` (5 s: the inbox line);
-  with `coordinator: claude` instead SessionStart `session-start` (10 s) and `listen --max 86340`
-  (`asyncRewake`, timeout 86400), Stop `listen` (the same), UserPromptSubmit `prompt` (5 s),
-  SessionEnd `session-end` (3 s); `arm: task` leaves out both `listen` and passes `--arm task`.
-  Unchanged: not rewritten (`claude settings: up to date`). A file that is not a JSON object is
-  refused (`install -f` moves it aside to `$WSM_STATE_HOME/backup`); `.claude` or `settings.json`
-  as a link (a source shipping one) is refused: one owner. `remove` (and implode) takes wsm's
-  hooks out, just before `space.yml`, and deletes the file (and an empty `.claude/`) when nothing
-  else is left. `settings.local.json` is never read or written; `~/.claude/` never. `wsm ls`
-  says `claude settings outdated|invalid|refused` in NOTE (STATUS `partial`); `--json` has
-  `claude` (`ok` ...). `wsm add` never takes `.claude/settings.json` into the source. Claude Code
-  reads project settings from the directory a session starts in only: a session started below the
-  space's root (a clone) gets none.
+- **`space.yml`'s `coordinator:`** (agents/06b, 06b2) is wsm's: `claude` (the default when
+  absent: every installed space has a coordinator) or `none`, or the long form `{harness:
+  claude|none, wake: [TYPE...], window: 5s, arm: hooks|task}`. An unknown key or value is warned
+  about and read as `none`. `wake` and `window` are what `wsm listen` wakes the space's
+  `coordinator` role on and how long it gathers (else `ANFS_LEASE_WAKE` and 5 s); `arm` is how the
+  listener is started (`task`: the model runs it). **The policy is read at run time**: `wsm
+  install` records it in `$ANFS_STATE_HOME/leases/<space id>/coordinator.policy`, beside the
+  role's lease, one line (`claude hooks`, `claude task` or `none`), which the hook reads (no yq; no
+  file: `claude hooks`); `wsm remove` deletes it; a space with no id has none (and no
+  coordinator). `wsm ls` notes `coordinator outdated` (STATUS `partial`) when space.yml no longer
+  says what was recorded; `--json` has `coordinator` (`ok`, `outdated`, `""` without an id).
+- **Claude Code settings** (agents/06b2): the coordinator's hooks are in the person's
+  **`~/.claude/settings.json`** (user scope: one place, every session on the machine), written by
+  core/wsm's `install.sh` (`post_install`: `wsm __claude install`, the package's own wsm) and taken
+  out by its removal (`post_remove`: `wsm __claude remove`). wsm keeps **its own hooks, and nothing
+  else**, there: the file is merged, never overwritten (Claude Code writes it too, `/config`): the
+  person's keys and hooks (herdr's) stay, theirs first in an event's list. wsm's are the handlers
+  whose `command` ends `/anfs/claude/hook`: core/anfs's adapter `~/.local/lib/anfs/claude/hook`,
+  an absolute path, exec form (`args`, no shell): SessionStart `session-start` (10 s) and `listen
+  --max 86340` (`asyncRewake`, timeout 86400), Stop `listen` (the same), UserPromptSubmit
+  `prompt` (5 s), SessionEnd `session-end` (3 s), the same for every space. Unchanged: not
+  rewritten (`claude settings: up to date`). A file that is not a JSON object, or `settings.json`
+  as a link, is refused, saying so (exit 1; ppm reports it). Remove deletes the file when nothing
+  else is left in it, never `~/.claude/`. `settings.local.json` is never read or written. `wsm ls`
+  warns (stderr) when wsm's hooks are outdated, invalid or refused, and says nothing when none of
+  them is there (Claude Code may not be used). wsm writes nothing into a space's `.claude/`.
+- **`WSM_SPACES_HOME` in the shell**: `sh/wsm.sh` exports it once per shell, from `wsm config get
+  WSM_SPACES_HOME` (a value the environment already has wins; never empty), so Claude Code and its
+  hooks inherit it. A config change reaches new shells (`wsm config set` then warns that the
+  environment wins, until then).
 - **The tree mirrors the source, both ways.**
   - `wsm new [SOURCE/]PATH` creates a space in the source: a qualified id anywhere, a bare path
     below where you are (in the tree, or below a checkout's `spaces/`). It is installed when the
@@ -1766,23 +1773,30 @@ the same command (anfs's tool alias).
   lease's, or another listener took over. Idle: about 0.1 s of CPU in 10 s with renewals.
 - **Time** is `_anfs_lease_now`: with `ANFS_TEST=1`, `ANFS_LEASE_NOW` (a number or `@FILE`) is the
   clock (the tests' TTLs and back-off).
-- **The Claude Code adapter** (agents/06b), `lib/anfs/claude/hook <entry>`, run by the hooks wsm
-  writes ("Claude Code settings" above), reading the hook's JSON on stdin with bash patterns (no
-  jq, no wsm or yq on the prompt path). The space is the one at or above the input's `cwd`; the
-  holder is the input's `session_id` and the **verified Claude Code process**: the first ancestor
-  within six levels whose command is `claude` (or a node running `claude-code/cli.js`), a shell
-  wrapper skipped, `CLAUDE_PID` not trusted; none: nothing is claimed. Its events' actor is
-  `claude:<session 8>`. Entries: `session-start` (claim `coordinator`, or the same holder again on
-  `compact`/`resume`; print the brief, about six lines, or one line naming the live holder),
-  `listen` (SessionStart: claims when free, in parallel with `session-start`; Stop: only the
-  holder; runs `wsm listen --hook --max <s>s` in the space, a SIGTERM (the hook's timeout) ends it
-  with the listener; exit 2 with the batch, or with one line after `--max`; else 0), `prompt` (the
-  holder: nothing, or under `--arm task` a line when its listener is gone; a session that lost the
-  lease: one line, once; a live holder elsewhere: nothing; free, released, expired or dead: claim
-  and the takeover brief; then the inbox line), `inbox` (the line only), `session-end` (release
-  when this session holds it: `reason` `clear` or `session-end`). Exit 0 always but `listen`'s 2;
-  nothing at all inside a run (`ANFS_RUN`), for a subagent's input (`agent_id`), and, but the inbox
-  line, with `ANFS_COORDINATOR=off`.
+- **The Claude Code adapter** (agents/06b, 06b2), `lib/anfs/claude/hook <entry>`, run by the
+  hooks wsm writes into `~/.claude/settings.json` ("Claude Code settings" above), so by every
+  session on the machine. **Cheap outside the spaces**: its first lines, before any library is
+  sourced, exit 0 unless `$PWD` (or the physical directory, `cd -P .`, no fork) is
+  `$WSM_SPACES_HOME` or below it (`~` expanded); unset (Claude Code not started from a shell
+  with `sh/wsm.sh`: a GUI app), that one call asks `wsm config get WSM_SPACES_HOME` (the slow
+  path). It reads the hook's JSON on stdin with bash patterns (no jq, no wsm or yq on the prompt
+  path). The space is the one at or above the input's `cwd`, with an id; its policy the recorded
+  `coordinator.policy`. The holder is the input's `session_id` and the **verified Claude Code
+  process**: the first ancestor within six levels whose command is `claude` (or a node running
+  `claude-code/cli.js`), a shell wrapper skipped, `CLAUDE_PID` not trusted; none: nothing is
+  claimed. Its events' actor is `claude:<session 8>`. Entries: `session-start` (claim
+  `coordinator`, or the same holder again on `compact`/`resume`; print the brief, about six lines,
+  or one line naming the live holder), `listen` (SessionStart: claims when free, in parallel with
+  `session-start`; Stop: only the holder; runs `wsm listen --hook --max <s>s` in the space, a
+  SIGTERM (the hook's timeout) ends it with the listener; exit 2 with the batch, or with one line
+  after `--max`; else 0; nothing under `claude task`), `prompt` (the holder: nothing, or under
+  `claude task` a line when its listener is gone; a session that lost the lease: one line, once;
+  a live holder elsewhere: nothing; free, released, expired or dead: claim and the takeover
+  brief; then the inbox line), `session-end` (release when this session holds it: `reason`
+  `clear` or `session-end`). Exit 0 always but `listen`'s 2; nothing at all inside a run
+  (`ANFS_RUN`), for a subagent's input (`agent_id`), and, but the inbox line, with
+  `ANFS_COORDINATOR=off` or `none`. Any session in a space, below its root too (a clone), runs
+  them: the first becomes the coordinator.
 - **The inbox line**: from anfsd's `~/.local/state/anfsd/inbox/summary.json` (runtime's
   `internal/land`: per space id the pending approvals and unhandled items, the oldest, the first
   two items as STEP WHAT; one compact line), `anfs inbox: 2 waiting here (merge core +3
@@ -1797,11 +1811,14 @@ the same command (anfs's tool alias).
   and `XDG_RUNTIME_DIR`, unsets `ANFS_RUN`, `ANFS_EVENTS_SPOOL`, `ANFS_ACTOR`, `ANFS_AS`,
   `CLAUDE*`, `ANFS_COORDINATOR`, `ANFS_INBOX_HINT`, sets `ANFSD_STATE_HOME`, and `wsm_guard`
   fails a test whose STATE would resolve outside its temp directory. 06b: `wsm/tests/claude-settings.bats`
-  (the merge, ownership, remove, `coordinator:`, listen's wake set; jq checks the JSON) and
+  (the merge into the test HOME's `~/.claude/settings.json`, ownership, remove, install.sh's
+  hooks, `sh/wsm.sh` in bash and zsh, the recorded `coordinator:`, listen's wake set; jq checks
+  the JSON) and
   `anfs/tests/claude-hook.bats` (a fake Claude Code: a copy of bash named `claude` running a
   driver that runs the hook as its child on request through two FIFOs, so a session's hooks share
   its pid; fixture inputs and summaries; the listener's wake, rearm, takeover and death; an idle
-  bound for a waiting `listen`).
+  bound for a waiting `listen`; the `WSM_SPACES_HOME` gate before any library, with a copy of the
+  hook whose libraries leave a mark; the recorded policy: `none`, `claude task`, none recorded).
 
 ## The bus (core/nats, core/anfsd)
 
