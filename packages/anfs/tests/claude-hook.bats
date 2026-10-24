@@ -440,6 +440,72 @@ summary() { mkdir -p "${SUM%/*}"; printf '%s\n' "$1" > "$SUM"; }
   [ "$(lease_field pid)" = "$(spid a)" ]
 }
 
+# --- only at a space's root ------------------------------------------------------------------
+
+@test "a candidate only at the space's root: below it no claim, no takeover, no listen, the holder named; a nested space's root is its own" {
+  space_def acme lgat/next <<<$'id: nextspace1'
+  wsm install acme/lgat/next >/dev/null
+  local L2="$XDG_STATE_HOME/anfs/leases/nextspace1/coordinator.json"
+  mkdir -p "$SP/sub/dir" "$SP/lgat/next/core"
+  summary '{"v":1,"total":1,"spaces":{"acmeroot22":{"space":"acme","approvals":1,"unhandled":0,"oldest":"2026-10-24T10:00:00.000Z","items":["merge core +1"]}}}'
+  session a
+  # below acme's root (not a space itself): nobody holds it, and this session will not
+  hook a session-start SessionStart source=startup cwd="$SP/sub/dir"
+  [ "$HRC" -eq 0 ]
+  [[ "$HOUT" == "anfs: acme has no coordinator now (a session started at its root, "*"/spaces/acme, becomes it); this session does not listen." ]] || { echo "$HOUT"; false; }
+  hook a "listen --max 60" SessionStart source=startup cwd="$SP/sub/dir"
+  [ "$HRC" -eq 0 ] && [ -z "$HERR" ]
+  hook a prompt UserPromptSubmit prompt=x cwd="$SP/sub/dir"
+  [ "$HOUT" = "anfs inbox: 1 waiting here (merge core +1): anfs inbox" ]
+  [ ! -e "$L" ]
+  # lgat is a directory of acme, not a space: below acme's root too
+  hook a session-start SessionStart source=startup cwd="$SP/lgat"
+  [[ "$HOUT" == "anfs: acme has no coordinator now"* ]]
+  [ ! -e "$L" ] && [ "$(events_of lease.claimed)" -eq 0 ]
+  # at the root (spelled with ..: the physical directories compared): a claim
+  session b
+  hook b session-start SessionStart source=startup cwd="$SP/sub/.."
+  [[ "$HOUT" == "anfs: this session is the coordinator of acme"* ]]
+  [ "$(lease_field pid)" = "$(spid b)" ]
+  # below the root, the holder named
+  hook a session-start SessionStart source=resume cwd="$SP/sub/dir"
+  [[ "$HOUT" == "anfs: the coordinator of acme is claude:bbbbbbbb (another session, working, since "*"); this session does not listen." ]]
+  # the holder dies: below the root, no takeover
+  die b
+  hook a prompt UserPromptSubmit prompt=x cwd="$SP/sub/dir"
+  [ "$HRC" -eq 0 ]
+  [[ "$HOUT" != *"coordinator"* ]]
+  [ "$(lease_field pid)" != "$(spid a)" ] && [ "$(events_of lease.claimed)" -eq 1 ]
+  # the nested space's root is its own space's: a claim of lgat/next, none of acme
+  session c
+  hook c session-start SessionStart source=startup cwd="$SP/lgat/next"
+  [[ "$HOUT" == "anfs: this session is the coordinator of acme/lgat/next"* ]]
+  [ "$(L="$L2" lease_field pid)" = "$(spid c)" ]
+  [ "$(lease_field pid)" != "$(spid c)" ]
+  # and below it, nothing of lgat/next is claimed by another
+  session d
+  hook d prompt UserPromptSubmit prompt=x cwd="$SP/lgat/next/core"
+  [[ "$HOUT" != *"is now the coordinator"* ]]
+  [ "$(L="$L2" lease_field pid)" = "$(spid c)" ]
+}
+
+@test "a holder whose cwd moves below the root stays the holder: silent prompts, Stop re-arms, SessionEnd releases" {
+  mkdir -p "$SP/sub"
+  session a
+  hook a session-start SessionStart source=startup
+  local claim
+  claim=$(lease_field claim)
+  hook a prompt UserPromptSubmit prompt=x cwd="$SP/sub"
+  [ "$HRC" -eq 0 ] && [ -z "$HOUT" ]
+  hook_bg a stop "listen --max 1" Stop cwd="$SP/sub"
+  hook_wait a stop
+  [ "$HRC" -eq 2 ]
+  [[ "$(cat "$T/s-a/stop.err")" == *"still listening"* ]]
+  [ "$(lease_field claim)" = "$claim" ]
+  hook a session-end SessionEnd reason=other cwd="$SP/sub"
+  [ "$(lease_field state)" = free ]
+}
+
 # --- the status line -------------------------------------------------------------------------
 
 # statusline <session> [cwd]: the statusLine entry with Claude Code's status line input for
@@ -451,7 +517,7 @@ statusline() {
   [ "$SRC" -eq 0 ]
 }
 
-@test "statusline: coordinator: <space> in the holding session only; nothing elsewhere, in runs, once released or expired; no ps, no wsm" {
+@test "statusline: space and role coordinator in the holding session, role none in the others; nothing outside or in runs; no ps, no wsm" {
   mkdir -p "$SP/sub/dir" "$HOME/elsewhere"
   session a
   session b
@@ -463,13 +529,13 @@ statusline() {
   printf '#!/bin/sh\necho wsm >> "%s"\nexit 1\n' "$T/mark" > "$HOME/.local/bin/wsm"
   chmod +x "$T/bin/ps" "$HOME/.local/bin/wsm"
   statusline a
-  [ "$SOUT" = "coordinator: acme" ] || { echo "out=$SOUT"; false; }
+  [ "$SOUT" = "space: acme role: coordinator" ] || { echo "out=$SOUT"; false; }
   statusline a "$SP/sub/dir"
-  [ "$SOUT" = "coordinator: acme" ]
+  [ "$SOUT" = "space: acme role: coordinator" ]
   statusline b
-  [ -z "$SOUT" ]
-  statusline z
-  [ -z "$SOUT" ]
+  [ "$SOUT" = "space: acme role: none" ]
+  statusline z "$SP/sub/dir"
+  [ "$SOUT" = "space: acme role: none" ]
   # outside the spaces, in a run, without WSM_SPACES_HOME (no wsm config get), no input
   SOUT=$(cd "$HOME/elsewhere" && "$HOOK" statusline < "$T/sl.in")
   [ -z "$SOUT" ]
@@ -483,23 +549,28 @@ statusline() {
   SOUT=$("$HOOK" statusline < /dev/null)
   [ -z "$SOUT" ]
   [ ! -e "$T/mark" ]
-  # expired (a working lease past work_ttl on the fake clock), then released: nothing
+  # expired (a working lease past work_ttl on the fake clock), then released: role none
   echo $(( EPOCHSECONDS + 8000 )) > "$T/clock"
   statusline a
-  [ -z "$SOUT" ]
+  [ "$SOUT" = "space: acme role: none" ]
   rm "$T/clock"
   statusline a
-  [ "$SOUT" = "coordinator: acme" ]
+  [ "$SOUT" = "space: acme role: coordinator" ]
+  # a space with no id (no lease possible): role none
+  NOID=1 space_def acme noid <<<'coordinator: claude'
+  wsm install acme/noid >/dev/null
+  statusline a "$SP/noid"
+  [ "$SOUT" = "space: acme/noid role: none" ]
   [ ! -e "$T/mark" ]
   rm "$T/bin/ps"
   hook a session-end SessionEnd reason=other
   statusline a
-  [ -z "$SOUT" ]
+  [ "$SOUT" = "space: acme role: none" ]
   # no event written by the status line: only the claim and the release
   [ "$(events_of lease.claimed)" -eq 1 ] && [ "$(events_of lease.released)" -eq 1 ]
 }
 
-@test "statusline: a nested space's path; a dead holder's lease shows nothing" {
+@test "statusline: a nested space's path; a dead holder's lease is role none" {
   space_def acme lgat/next <<<$'id: nextspace1'
   wsm install acme/lgat/next >/dev/null
   local sp="$WSM_SPACES_HOME/acme/lgat/next"
@@ -509,8 +580,11 @@ statusline() {
   hook a session-start SessionStart source=startup cwd="$sp"
   [[ "$HOUT" == "anfs: this session is the coordinator of acme/lgat/next"* ]] || { echo "$HOUT"; false; }
   statusline a "$sp"
-  [ "$SOUT" = "coordinator: acme/lgat/next" ]
+  [ "$SOUT" = "space: acme/lgat/next role: coordinator" ]
+  # in the parent space, the same session holds nothing
+  statusline a "$SP"
+  [ "$SOUT" = "space: acme role: none" ]
   die a
   statusline a "$sp"
-  [ -z "$SOUT" ]
+  [ "$SOUT" = "space: acme/lgat/next role: none" ]
 }

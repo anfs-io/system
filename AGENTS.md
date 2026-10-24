@@ -1806,14 +1806,21 @@ the same command (anfs's tool alias).
   `claude task` a line when its listener is gone; a session that lost the lease: one line, once;
   a live holder elsewhere: nothing; free, released, expired or dead: claim and the takeover
   brief; then the inbox line), `session-end` (release when this session holds it: `reason`
-  `clear` or `session-end`), `statusline` (the statusLine command: `coordinator: <space path>`
-  when the lease names this session and is live, listening or working by its TTL; else nothing.
-  It runs on every assistant message, so it reads the lease once and nothing more: no process
+  `clear` or `session-end`), `statusline` (the statusLine command: in a space, `space: <space
+  path> role: coordinator` when the lease names this session and is live, listening or working by
+  its TTL, else `space: <space path> role: none` (a space with no id too); outside the spaces
+  nothing. It runs on every assistant message, so it reads the lease once and nothing more: no process
   walk, no `ps` (the pid's start time is not compared), no wsm (`WSM_SPACES_HOME` unset: nothing
   printed), no yq, no event; about 18 ms in a space, 12 outside, on macOS). Exit 0 always but `listen`'s 2; nothing at all inside a run
   (`ANFS_RUN`), for a subagent's input (`agent_id`), and, but the inbox line, with
-  `ANFS_COORDINATOR=off` or `none`. Any session in a space, below its root too (a clone), runs
-  them: the first becomes the coordinator.
+  `ANFS_COORDINATOR=off` or `none`. **Only a session at the space's root is a candidate**: its
+  input's `cwd` is the directory of the deepest space at or above it (the strings, else the
+  physical directories, `cd -P`, compared), so `~/spaces/lgat` is lgat's candidate and
+  `~/spaces/lgat/next` lgat/next's, not lgat's. A session below the root (`~/spaces/lgat/core`)
+  never claims, takes over or listens, and skips the process walk; its `session-start` prints one
+  line naming the live holder, or that there is none and that a session at the root becomes it;
+  its prompts carry the inbox line. A holder whose `cwd` later moves below the root (its
+  `.lease` file) stays the holder: silent prompts, Stop re-arms, SessionEnd releases.
 - **The inbox line**: from anfsd's `~/.local/state/anfsd/inbox/summary.json` (runtime's
   `internal/land`: per space id the pending approvals and unhandled items, the oldest, the first
   two items as STEP WHAT; one compact line), `anfs inbox: 2 waiting here (merge core +3
@@ -1836,7 +1843,8 @@ the same command (anfs's tool alias).
   its pid; fixture inputs and summaries; the listener's wake, rearm, takeover and death; an idle
   bound for a waiting `listen`; the `WSM_SPACES_HOME` gate before any library, with a copy of the
   hook whose libraries leave a mark; the recorded policy: `none`, `claude task`, none recorded;
-  the `statusline` entry run straight from the test, with `ps` and `wsm` stubs that leave a mark).
+  the `statusline` entry run straight from the test, with `ps` and `wsm` stubs that leave a mark;
+  candidates only at a space's root, a nested space's root its own, a holder below its root).
 
 ## The bus (core/nats, core/anfsd)
 
