@@ -54,8 +54,8 @@ ANFS_EVENT_STAMP_RESERVE=512
 # The namespaces other layers own (the spec's REGISTRY.md): io.<ns>.* is theirs, its short type
 # <ns>.<rest>; anfs's own types never start with one
 ANFS_EVENT_NAMESPACES="cnfs lgat rws roteoh"
-# The types toolkit code emits, anfsd's run.*, container.*, pod.* and podman.* included (completion; a glob of each noun is offered too)
-ANFS_EVENT_TYPES="report.filed report.closed source.updated package.installed package.removed package.failed run.submitted run.working run.completed run.failed run.canceled run.rejected container.created container.started container.stopped container.died container.removed container.paused container.unpaused container.health pod.created pod.started pod.stopped pod.removed podman.connected podman.disconnected"
+# The types toolkit code emits, anfsd's run.*, approval.*, inbox.*, container.*, pod.* and podman.* included (completion; a glob of each noun is offered too)
+ANFS_EVENT_TYPES="report.filed report.closed source.updated package.installed package.removed package.failed run.submitted run.working run.auth-required run.completed run.failed run.canceled run.rejected approval.requested approval.given approval.refused approval.expired approval.done approval.failed inbox.dismissed container.created container.started container.stopped container.died container.removed container.paused container.unpaused container.health pod.created pod.started pod.stopped pod.removed podman.connected podman.disconnected"
 
 # --- space ids ------------------------------------------------------------------------------
 

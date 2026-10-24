@@ -715,12 +715,13 @@ _tilde() { anfs_display "$1"; }
 # never a shell. Refused: anfs rpc, any implode. Read (allowed under --grant read): a tool's
 # list|ls, show, status, path, validate, --version, version (in a group too: pmm image list;
 # through anfs: anfs package list), rules and match (anfs agents: they start nothing), and logs
-# without -f (anfs bus logs). A read gets --json and
+# without -f (anfs bus logs). anfs inbox's ls and show are reads; its answers (approve, refuse,
+# redispatch, dismiss) and request are writes, and what needs a terminal answers 77. A read gets --json and
 # ANFS_LOG=off; every run has stdin
 # /dev/null, ANFS_RPC=1 (no terminal: confirm and sudo exit 77) and ANFS_RPC_TIMEOUT seconds
 # (60; a stream has none).
 
-RPC_GROUPS=" agents bus file image iso link machine network repo skill snapshot src "
+RPC_GROUPS=" agents bus file image inbox iso link machine network repo skill snapshot src "
 RPC_READ=" list ls show status path validate --version version rules match "
 
 # A JSON string, into REPLY
