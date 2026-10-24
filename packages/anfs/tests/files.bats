@@ -109,3 +109,45 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   [ "$status" -eq 0 ]
   [ "$(state_of .toprc)" = present ]
 }
+
+# --- the lock and atomic writes (agents/06a) -------------------------------------------------------
+
+@test "anfs_lock: taken with the pid inside, held, released; a dead pid's broken; an unwritable directory fails at once" {
+  L="$BATS_TEST_TMPDIR/x.lock"
+  anfs_lock "$L"
+  [ "$(cat "$L/pid")" = "${BASHPID:-$$}" ]
+  run anfs_lock "$L" 3
+  [ "$status" -eq 1 ]
+  anfs_unlock "$L"
+  [ ! -e "$L" ]
+  mkdir "$L"; echo 999999 > "$L/pid"
+  anfs_lock "$L"
+  [ "$(cat "$L/pid")" = "${BASHPID:-$$}" ]
+  anfs_unlock "$L"
+  mkdir "$BATS_TEST_TMPDIR/ro"; chmod 500 "$BATS_TEST_TMPDIR/ro"
+  s=$EPOCHSECONDS
+  run anfs_lock "$BATS_TEST_TMPDIR/ro/y.lock"
+  chmod 700 "$BATS_TEST_TMPDIR/ro"
+  [ "$status" -eq 1 ]
+  (( EPOCHSECONDS - s < 2 ))
+}
+
+@test "anfs_write_atomic: the bytes and the mode; a reader never sees it partial or missing; a failure leaves the file" {
+  F="$BATS_TEST_TMPDIR/f"
+  anfs_write_atomic "$F" $'one\n' 600
+  [ "$(cat "$F")" = one ]
+  [ "$(mode "$F")" = 600 ]
+  ( for i in $(seq 200); do anfs_write_atomic "$F" "$(printf 'line %0200d' "$i")"$'\n' 600; done ) &
+  w=$!
+  while kill -0 "$w" 2>/dev/null; do
+    IFS= read -r l < "$F" || { echo missing; return 1; }
+    [[ "$l" == one || ${#l} -eq 205 ]] || { echo "partial: ${#l}"; return 1; }
+  done
+  wait "$w"
+  chmod 500 "$BATS_TEST_TMPDIR"
+  run anfs_write_atomic "$F" new 600
+  chmod 700 "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 1 ]
+  [[ "$(cat "$F")" == "line "* ]]
+  [ -z "$(ls -A "$BATS_TEST_TMPDIR" | grep '\.tmp$')" ]
+}

@@ -451,27 +451,16 @@ _anfs_report_render_unless_anfsd() {
 }
 
 # A mkdir lock beside <file> (.<name>.lock), its holder's pid inside; one held by a dead pid is
-# taken over. Waits up to 10 s (sleeping), then 1 with _R_WHY
+# taken over (files.sh's anfs_lock). Waits up to 10 s (sleeping), then 1 with _R_WHY
 _anfs_report_lock() {
-  local f="$1" lock i pid
+  local f="$1" lock
+  _anfs_report_need anfs_lock files.sh
   lock="${f%/*}/.${f##*/}.lock"
-  for (( i = 0; i < 100; i++ )); do
-    if mkdir -- "$lock" 2>/dev/null; then
-      printf '%s\n' "$$" > "$lock/pid"
-      _R_LOCK="$lock"
-      return 0
-    fi
-    pid=$(cat "$lock/pid" 2>/dev/null) || pid=""
-    if [[ "$pid" =~ ^[0-9]+$ ]] && ! kill -0 "$pid" 2>/dev/null; then
-      rm -rf -- "$lock"
-      continue
-    fi
-    sleep 0.1
-  done
-  _R_WHY="$(anfs_display "$lock") is held${pid:+ by pid $pid}"
+  if anfs_lock "$lock"; then _R_LOCK="$lock"; return 0; fi
+  _R_WHY="$(anfs_display "$lock") is $ANFS_LOCK_WHY"
   return 1
 }
-_anfs_report_unlock() { [[ -z "${_R_LOCK:-}" ]] || rm -rf -- "$_R_LOCK"; _R_LOCK=""; }
+_anfs_report_unlock() { [[ -z "${_R_LOCK:-}" ]] || anfs_unlock "$_R_LOCK"; _R_LOCK=""; }
 
 # Render one record into the file: filed appends it unless a `## <id> ` heading is there; closed
 # rewrites that section's Status line from the record (appending the record when the file lacks
