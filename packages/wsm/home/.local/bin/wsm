@@ -30,7 +30,7 @@ set -euo pipefail
 
 # Bumped by hand at release time. The pre-commit hook bumps package.yml, which the stowed script
 # cannot read at runtime, so the two are kept in step manually.
-WSM_VERSION=0.12.0
+WSM_VERSION=0.13.0
 
 # Paths, sources and the command line come from anfs
 if [[ ! -f "$HOME/.local/lib/anfs/paths.sh" ]]; then
@@ -44,10 +44,10 @@ source "$HOME/.local/lib/anfs/bash.sh"
 source "$HOME/.local/lib/anfs/paths.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/log.sh"
-# The platform, the linker, the manifests (links:, files:), copies, agent skills and the event log
-# (space ids, events ls). lib/anfs is
+# The platform, the linker, the manifests (links:, files:), copies (and the lock, atomic writes),
+# agent skills, the event log (space ids, events ls) and leases. lib/anfs is
 # one link into core/anfs, so a library a pull brings is there at once
-for _wsm_lib in platform link manifest files skill events; do
+for _wsm_lib in platform link manifest files skill events lease; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_wsm_lib.sh"
 done
@@ -144,6 +144,52 @@ filed by it). No SPEC: the space around .; a prefix: SPACE ID rows" \
   --arg "[spec]"
 anfs_events_cli "the space around . (no SPEC), or the spaces SPEC names: an id
 is that space, x/ the subtree"
+cli_group lease "Leases: a role held in a space by one process at a time, in
+\$ANFS_STATE_HOME/leases/<space id>/<role>.json. Live while its process runs
+(the pid with the start time it was claimed with) and its renewal is younger
+than its TTL; anyone may take a lease that is not, even from a process that
+still runs. Claims, releases and expiries are events (lease.claimed,
+lease.released, lease.expired). A dispatched run cannot claim (exit 77)"
+cli_cmd "lease list" "Every lease of the spaces under SPEC (none: every space): SPACE ROLE
+HOLDER STATUS SINCE RENEWED. STATUS is listening, working, expired, dead or free" \
+  --alias ls --arg "[spec]"
+cli_cmd "lease holder" "Print the role's holder in the space at . (its actor, session, pid
+and status); exit 0 when the lease is live, 1 when it is free, expired or dead" \
+  --opt "--space SPEC: The space SPEC names instead of the one at ." --arg "role"
+cli_cmd "lease claim" "Take the role in the space at . when it is free, released, expired or
+held by a dead process; print the claim id. A live lease held by another is
+not taken (exit 75, its holder on stderr). Claiming again as the same holder
+renews it" \
+  --opt "--session ID: The holder's session (default: pid:<pid>)" \
+  --opt "--pid PID: The process whose life is the lease's (default: the caller's, wsm's parent)" \
+  --opt "--kind KIND: What holds it: claude, herdr, firstmate, shell (default: shell)" \
+  --opt "--ttl DURATION: How long a listening lease lives unrenewed (default 90s)" \
+  --opt "--work-ttl DURATION: How long a working one does (default 2h)" --arg "role"
+cli_cmd "lease renew" "Mark the lease alive now; exit 1 when the claim is no longer the
+holder's" \
+  --opt "--claim ID: The claim id claim printed" \
+  --opt "--working: Busy, no listener: the longer TTL" --arg "role"
+cli_cmd "lease release" "Give the role up; the cursor stays for the next holder. Exit 0 also
+when the claim had already lost the lease" \
+  --opt "--claim ID: The claim id claim printed" \
+  --opt "--reason REASON: explicit (default), session-end or clear" --arg "role"
+cli_cmd listen "Wait for the events that wake ROLE's holder in the space at ., then print
+them and exit 0. Resumes after the last event the role's holder was given (the
+lease's cursor: byte positions in the log, not event ids; from now at the very
+first claim), so nothing that happened between two holders is missed. Renews
+the lease every third of its TTL (30s) while it waits; a failed renewal is
+retried after 30s, 60s, 120s, then every 5m. After the first event it waits
+WINDOW for more and prints them together (at most 50 lines, then a count and
+the command that lists the rest). Events by the holder itself never wake it.
+Exit: 0 events printed; 1 the claim is no longer the holder's, another
+listener took over, or the holder process ended (nothing printed); 2 the
+--hook form's events; 3 --max passed" \
+  --opt "--claim ID: The claim id lease claim printed" \
+  --opt "--type GLOB: Wake on these types (repeatable; default: report.filed, the ending run.* states, run.auth-required, run.rejected, approval.requested)" \
+  --opt "--window DURATION: Gather the batch for this long after the first event (default 5s)" \
+  --opt "--max DURATION: Give up after this long: exit 3 with nothing printed (default: none)" \
+  --opt "--hook: Claude Code's asyncRewake form: the batch on stderr and exit 2; nothing on stdout" \
+  --arg "role"
 anfs_move_cli space spec
 anfs_config_declare
 cli_standard
@@ -2052,6 +2098,347 @@ cmd_events_list() {
     while IFS= read -r sid; do ANFS_EVENTS_DIRS+=("$ANFS_EVENTS_HOME/$sid"); done <<< "$out"
   fi
   anfs_events_ls
+}
+
+# --- Leases (lib/anfs/lease.sh) -------------------------------------------------------------------
+#
+# A role held in a space by one process at a time; the files, their format and liveness are
+# lease.sh's. Exit codes: 64 usage, 75 (EX_TEMPFAIL) held by another, 77 (EX_NOPERM) in a run, 1
+# the documented "no".
+
+EX_TEMPFAIL=75 EX_NOPERM=77
+
+# The space at . (or --space SPEC): _LS_SID _LS_SPATH _LS_SDIR; fails when there is none or it
+# has no id
+_lease_space() {
+  local spec="${1:-}"
+  if [[ -n "$spec" ]]; then
+    _spec_ok "$spec"
+    [[ "$spec" != */ ]] || cli_usage_err "--space takes one space, not a prefix"
+    _ids_load
+    _specs_expand "$spec"
+    local id="${EXPANDED[0]}"
+    [[ -n "${SID[$id]:-}" ]] || fail 1 "$id has no id, so no lease (wsm id --new $id)"
+    _LS_SID="${SID[$id]}" _LS_SPATH="$id" _LS_SDIR="${SPACE_DIR[$id]}"
+    return 0
+  fi
+  anfs_events_space_at "$PWD" || fail "$EX_NOTFOUND" "not inside a space: run it in one${2:+ ($2)}"
+  [[ -n "$ANFS_EV_SID" ]] || fail 1 "${ANFS_EV_SPATH:-this space} has no id, so no lease (wsm id --new ${ANFS_EV_SPATH:-<space>})"
+  _LS_SID="$ANFS_EV_SID" _LS_SPATH="$ANFS_EV_SPATH" _LS_SDIR="${ANFS_EV_SFILE%/*}"
+}
+
+_lease_role() {
+  anfs_lease_role_ok "$1" || cli_usage_err "'$1' is not a role (a-z0-9, then a-z0-9._-)"
+}
+_lease_claim_opt() {
+  local c="${CLI_OPT[claim]:-}"
+  [[ -n "$c" ]] || cli_usage_err "--claim ID is required (the id lease claim printed)"
+  [[ "$c" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || cli_usage_err "--claim takes a claim id (a UUID)"
+  REPLY="$c"
+}
+
+# How long ago <epoch> was, into REPLY: 12s ago, 3m ago, 2h ago, 4d ago
+_lease_ago() {
+  local s=$(( $2 - $1 ))
+  (( s >= 0 )) || s=0
+  if (( s < 120 )); then REPLY="${s}s ago"
+  elif (( s < 7200 )); then REPLY="$(( s / 60 ))m ago"
+  elif (( s < 172800 )); then REPLY="$(( s / 3600 ))h ago"
+  else REPLY="$(( s / 86400 ))d ago"
+  fi
+}
+
+# One lease as a row (the L_* read and judged at <now>): the table's, or --json's
+_lease_row() {
+  local space="$1" role="$2" now="$3" since="-" renewed="-"
+  if [[ "$L_STATUS" != free || -n "$L_CLAIM" ]] && [[ -n "$L_CLAIMED" ]]; then
+    since="${L_CLAIMED:11:5}"
+    _anfs_lease_epoch "$L_RENEWED"; _lease_ago "$REPLY" "$now"; renewed="$REPLY"
+  fi
+  if anfs_json_on; then
+    anfs_row "$space" "$_LR_SID" "$role" "$L_ACTOR" "$L_STATUS" "$L_KIND" "$L_SESSION" "$L_PID" \
+      "$L_CLAIM" "$L_CLAIMED" "$L_RENEWED" "$L_TTL" "$L_WTTL" "$L_LPID"
+  else
+    anfs_row "$space" "$role" "${L_ACTOR:--}" "$L_STATUS" "$since" "$renewed"
+  fi
+}
+_lease_table() {
+  if anfs_json_on; then
+    anfs_table "SPACE ID ROLE HOLDER STATUS KIND SESSION PID CLAIM CLAIMED RENEWED TTL WORK_TTL LISTENER" \
+      "space id role holder status kind session pid claim claimed renewed ttl work_ttl listener"
+  else
+    anfs_table "SPACE ROLE HOLDER STATUS SINCE RENEWED" "space role holder status since renewed"
+  fi
+}
+
+# `wsm lease ls [SPEC]`: reading only (no event, nothing written)
+cmd_lease_list() {
+  local spec="${1:-}" d f sid role now rows="" out
+  local -A want=() name=()
+  _ids_load
+  local id
+  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do [[ -z "${SID[$id]:-}" ]] || name[${SID[$id]}]="$id"; done
+  if [[ -n "$spec" ]]; then
+    out=$(_event_sids "$spec") || exit $?
+    while IFS= read -r sid; do want[$sid]=1; done <<< "$out"
+  fi
+  _anfs_lease_now; now="$REPLY"
+  for d in "$ANFS_LEASES_HOME"/*/; do
+    [[ -d "$d" ]] || continue
+    sid="${d%/}"; sid="${sid##*/}"
+    [[ -z "$spec" || -n "${want[$sid]:-}" ]] || continue
+    for f in "$d"*.json; do
+      [[ -f "$f" ]] || continue
+      role="${f##*/}"; role="${role%.json}"
+      anfs_lease_role_ok "$role" || continue
+      anfs_lease_read "$f" || true
+      anfs_lease_status "$now"
+      _LR_SID="$sid"
+      rows+=$(_lease_row "${name[$sid]:-${L_SPATH:-$sid}}" "$role" "$now")$'\n'
+    done
+  done
+  printf '%s' "$rows" | _lease_table
+}
+
+# `wsm lease holder [--space SPEC] <role>`
+cmd_lease_holder() {
+  local role="$1" now
+  _lease_role "$role"
+  _lease_space "${CLI_OPT[space]:-}" "or --space SPEC"
+  anfs_lease_paths "$_LS_SID" "$role"
+  anfs_lease_read "$_L_FILE" || true
+  _anfs_lease_now; now="$REPLY"
+  anfs_lease_status "$now"
+  _LR_SID="$_LS_SID"
+  if anfs_json_on; then
+    _lease_row "$_LS_SPATH" "$role" "$now" | _lease_table
+  else
+    local since="-" renewed="-"
+    if [[ -n "$L_CLAIMED" ]]; then
+      since="$L_CLAIMED"
+      _anfs_lease_epoch "$L_RENEWED"; _lease_ago "$REPLY" "$now"; renewed="$REPLY"
+    fi
+    anfs_row "$_LS_SPATH" "$role" "${L_ACTOR:--}" "$L_SESSION" "$L_PID" "$L_STATUS" "$since" "$renewed" |
+      anfs_table "SPACE ROLE HOLDER SESSION PID STATUS SINCE RENEWED" "space role holder session pid status since renewed"
+  fi
+  [[ "$L_STATUS" == listening || "$L_STATUS" == working ]]
+}
+
+# `wsm lease claim [options] <role>`
+cmd_lease_claim() {
+  local role="$1" kind="${CLI_OPT[kind]:-shell}" pid="${CLI_OPT[pid]:-$PPID}" session ttl wttl rc=0
+  _lease_role "$role"
+  [[ -z "${ANFS_RUN:-}" ]] || fail "$EX_NOPERM" "a dispatched run cannot hold a lease (ANFS_RUN is set): leases are for long-lived holders"
+  [[ "$kind" =~ ^[a-z][a-z0-9-]*$ && ${#kind} -le 32 ]] || cli_usage_err "--kind takes a word (claude, herdr, firstmate, shell)"
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || cli_usage_err "--pid takes a process id"
+  session="${CLI_OPT[session]:-pid:$pid}"
+  [[ "$session" =~ ^[A-Za-z0-9._:@/-]{1,128}$ ]] || cli_usage_err "--session takes up to 128 of A-Za-z0-9._:@/-"
+  anfs_lease_duration "${CLI_OPT[ttl]:-$ANFS_LEASE_TTL}" && (( REPLY > 0 )) || cli_usage_err "--ttl takes a duration: 90s, 10m, 2h"
+  ttl="$REPLY"
+  anfs_lease_duration "${CLI_OPT[work-ttl]:-$ANFS_LEASE_WORK_TTL}" && (( REPLY > 0 )) || cli_usage_err "--work-ttl takes a duration: 90s, 10m, 2h"
+  wttl="$REPLY"
+  anfs_pid_alive "$pid" || fail 1 "no process $pid"
+  _lease_space "" "wsm lease claim works on the space at ."
+  anfs_lease_claim "$_LS_SID" "$_LS_SPATH" "$_LS_SDIR" "$role" "$kind" "$session" "$pid" "$ttl" "$wttl" || rc=$?
+  case "$rc" in
+    0) printf '%s\n' "$REPLY" ;;
+    75)
+      fail "$EX_TEMPFAIL" "${_LS_SPATH:-$_LS_SID}/$role is held by $L_ACTOR (session $L_SESSION, pid $L_PID, $L_STATUS since ${L_CLAIMED})" ;;
+    *) fail 1 "${_LS_SPATH:-$_LS_SID}/$role: not claimed: $ANFS_LEASE_WHY" ;;
+  esac
+}
+
+# `wsm lease renew [--working] --claim ID <role>`
+cmd_lease_renew() {
+  local role="$1" claim rc=0
+  _lease_role "$role"
+  _lease_claim_opt; claim="$REPLY"
+  _lease_space "" "wsm lease renew works on the space at ."
+  anfs_lease_renew "$_LS_SID" "$role" "$claim" "${CLI_OPT[working]:-false}" || rc=$?
+  case "$rc" in
+    0) ;;
+    1) fail 1 "${_LS_SPATH:-$_LS_SID}/$role: $claim is no longer the holder's claim" ;;
+    *) fail 1 "${_LS_SPATH:-$_LS_SID}/$role: not renewed: $ANFS_LEASE_WHY" ;;
+  esac
+}
+
+# `wsm lease release --claim ID [--reason R] <role>`
+cmd_lease_release() {
+  local role="$1" claim reason="${CLI_OPT[reason]:-explicit}"
+  _lease_role "$role"
+  _lease_claim_opt; claim="$REPLY"
+  case "$reason" in explicit|session-end|clear) ;; *) cli_usage_err "--reason takes explicit, session-end or clear" ;; esac
+  _lease_space "" "wsm lease release works on the space at ."
+  anfs_lease_release "$_LS_SID" "$_LS_SPATH" "$_LS_SDIR" "$role" "$claim" "$reason" ||
+    fail 1 "${_LS_SPATH:-$_LS_SID}/$role: not released: $ANFS_LEASE_WHY"
+}
+
+# --- wsm listen ----------------------------------------------------------------------------------
+#
+# Registers itself in the lease (listen_start: the pending cursor committed or discarded), reads
+# from the cursor (events.sh's anfs_events_follow_from: the backlog, then a tick a second), and on
+# each tick: the holder's pid (kill -0: no fork), the lease file (still this claim and this
+# listener), the batch's window, --max, and the renewal (every third of the TTL; on failure 30s,
+# 60s, 120s, then every 5m: logged once when it starts failing and once when it recovers). Ends by
+# writing the pending cursor (the positions past the batch) and the lease back to working.
+
+_WL_BACKOFF=(30 60 120 300)
+
+# A line read from the cursor: kept for the batch when its type wakes and it is not the holder's
+_wl_line() {
+  local t
+  _anfs_ev_parse "$1" || return 1
+  for t in "${_WL_TYPES[@]}"; do
+    if [[ "$EV_TYPE" == $t || "$EV_FULLTYPE" == $t ]]; then
+      [[ "$EV_ACTOR" != "$_WL_ACTOR" ]] || return 1
+      _WL_N=$(( _WL_N + 1 ))
+      (( _WL_N > 50 )) || _WL_LINES+=("$1")
+      _EV_LAST="$EV_ID"
+      if [[ -z "$_WL_FIRST" ]]; then _anfs_lease_now; _WL_FIRST="$REPLY"; fi
+      return 1
+    fi
+  done
+  return 1
+}
+
+# Log a renewal's trouble: the log only with --hook (stderr is the batch's), else a warning too
+_wl_warn() {
+  if $_WL_HOOK; then _anfs_log warn "$*"; else anfs_warn "$*"; fi
+}
+
+# Each tick: 0 keep waiting; 1 stop, with _WL_END (batch, lost, dead, max)
+_wl_tick() {
+  local now line
+  _anfs_lease_now; now="$REPLY"
+  if ! anfs_pid_alive "$_WL_HPID"; then _WL_END=dead; return 1; fi
+  { IFS= read -r line < "$_L_FILE"; } 2>/dev/null || line=""
+  if [[ "$line" != *"\"claim\":\"$_WL_CLAIM\""* || "$line" != *"\"listener\":{\"pid\":$_WL_PID,"* ]]; then
+    _WL_END=lost; return 1
+  fi
+  if [[ -n "$_WL_FIRST" ]] && (( now - _WL_FIRST >= _WL_WINDOW )); then _WL_END=batch; return 1; fi
+  if [[ -n "$_WL_MAX" ]] && (( now - _WL_START >= _WL_MAX )); then _WL_END=max; return 1; fi
+  (( now >= _WL_NEXT )) || return 0
+  # The renewal: the holder's start time first (a reused pid is not the holder)
+  anfs_pid_start "$_WL_HPID"
+  if [[ "$REPLY" != "$_WL_HPSTART" ]]; then _WL_END=dead; return 1; fi
+  local rc=0
+  anfs_lease_renew "$_WL_SID" "$_WL_ROLE" "$_WL_CLAIM" false "$_WL_PID" || rc=$?
+  case "$rc" in
+    0)
+      if (( _WL_FAILS > 0 )); then
+        _wl_warn "listen: ${_WL_SPACE}/$_WL_ROLE: the lease is renewed again (after $_WL_FAILS failed renewals)"
+      fi
+      _WL_FAILS=0 _WL_NEXT=$(( now + _WL_EVERY )) ;;
+    1) _WL_END=lost; return 1 ;;
+    *)
+      local wait="${_WL_BACKOFF[_WL_FAILS < 3 ? _WL_FAILS : 3]}"
+      _WL_FAILS=$(( _WL_FAILS + 1 ))
+      (( _WL_FAILS > 1 )) || _wl_warn "listen: ${_WL_SPACE}/$_WL_ROLE: cannot renew the lease ($ANFS_LEASE_WHY): retrying after 30s, 60s, 120s, then every 5m; it expires if this lasts past its TTL"
+      _anfs_log debug "listen: renewal $_WL_FAILS failed; the next in ${wait}s"
+      _WL_NEXT=$(( now + wait )) ;;
+  esac
+  return 0
+}
+
+# A data value of an event line (a flat string), into REPLY
+_wl_data() {
+  local data="${2#*,\"data\":}" re='[{,]"'"$1"'":"(([^"\\]|\\.)*)"'
+  REPLY=""
+  [[ "$data" =~ $re ]] || return 1
+  _anfs_ev_unq "${BASH_REMATCH[1]}"
+}
+
+# The batch, as Claude (or a person) reads it
+_wl_print() {
+  local l i w1=0 w2=0 w3=0 w4=0 since="$_WL_SINCE" what
+  local -a c1=() c2=() c3=() c4=() c5=()
+  for l in "${_WL_LINES[@]}"; do
+    _anfs_ev_parse "$l"
+    what=""
+    case "$EV_TYPE" in
+      report.*) _wl_data title "$l" && what="$REPLY" ;;
+      run.*) _wl_data rule "$l" && what="rule $REPLY" ;;
+      approval.*) { _wl_data what "$l" || _wl_data title "$l"; } && what="$REPLY" ;;
+    esac
+    c1+=("${EV_TIME:0:19}Z $EV_TYPE") c2+=("${EV_SUBJECT:--}") c3+=("${EV_SPATH:-${EV_SID:-host}}")
+    c4+=("$EV_ACTOR") c5+=("$what")
+  done
+  for i in "${!c1[@]}"; do
+    (( ${#c1[i]} <= w1 )) || w1=${#c1[i]}
+    (( ${#c2[i]} <= w2 )) || w2=${#c2[i]}
+    (( ${#c3[i]} <= w3 )) || w3=${#c3[i]}
+    (( ${#c4[i]} <= w4 )) || w4=${#c4[i]}
+  done
+  printf '%s: %d event%s since %s (%s)\n' "$_WL_SPACE" "$_WL_N" "$( (( _WL_N == 1 )) || echo s)" "$since" "$_WL_ROLE"
+  for i in "${!c1[@]}"; do
+    printf '  %-*s  %-*s  %-*s  %-*s  %s\n' "$w1" "${c1[i]}" "$w2" "${c2[i]}" "$w3" "${c3[i]}" "$w4" "${c4[i]}" "${c5[i]}" | sed 's/ *$//'
+  done
+  if (( _WL_N > 50 )); then
+    _anfs_ev_parse "${_WL_LINES[49]}"
+    printf '  ... %d more: wsm events ls --after %s\n' $(( _WL_N - 50 )) "$EV_ID"
+  fi
+}
+
+# `wsm listen [options] --claim ID <role>`
+cmd_listen() {
+  local role="$1" t rc=0
+  _lease_role "$role"
+  _lease_claim_opt; _WL_CLAIM="$REPLY"
+  _WL_HOOK=${CLI_OPT[hook]:-false} _WL_ROLE="$role"
+  _WL_TYPES=()
+  if [[ -n "${CLI_OPT[type]:-}" ]]; then
+    while IFS= read -r t; do [[ -z "$t" ]] || _WL_TYPES+=("$t"); done <<< "${CLI_OPT[type]}"
+  else
+    read -r -a _WL_TYPES <<< "$ANFS_LEASE_WAKE"
+  fi
+  anfs_lease_duration "${CLI_OPT[window]:-5s}" || cli_usage_err "--window takes a duration: 5s, 1m"
+  _WL_WINDOW="$REPLY" _WL_MAX=""
+  if [[ -n "${CLI_OPT[max]:-}" ]]; then
+    anfs_lease_duration "${CLI_OPT[max]}" && (( REPLY > 0 )) || cli_usage_err "--max takes a duration: 10m, 24h"
+    _WL_MAX="$REPLY"
+  fi
+  _lease_space "" "wsm listen works on the space at ."
+  _WL_SID="$_LS_SID" _WL_SPACE="${_LS_SPATH:-$_LS_SID}"
+  # Who listens: this process, with its start time
+  _WL_PID=$$
+  anfs_pid_start "$_WL_PID" || fail 1 "cannot read this process's start time (ps)"
+  local lpstart="$REPLY"
+  anfs_lease_listen_start "$_WL_SID" "$role" "$_WL_CLAIM" "$_WL_PID" "$lpstart" || rc=$?
+  case "$rc" in
+    0) ;;
+    1) $_WL_HOOK || warn "$_WL_SPACE/$role: $_WL_CLAIM is not the live holder's claim"; exit 1 ;;
+    *) fail 1 "$_WL_SPACE/$role: cannot listen: $ANFS_LEASE_WHY" ;;
+  esac
+  _WL_HPID="$L_PID" _WL_HPSTART="$L_PSTART" _WL_ACTOR="$L_ACTOR"
+  _WL_EVERY=$(( L_TTL / 3 ))
+  (( _WL_EVERY > 0 )) || _WL_EVERY=1
+  _anfs_lease_now; _WL_START="$REPLY"
+  _WL_NEXT=$(( _WL_START + _WL_EVERY )) _WL_FAILS=0 _WL_FIRST="" _WL_N=0 _WL_LINES=() _WL_END=""
+  # Ended from outside (the hook's timeout, ^C): the lease back to working when it is still ours
+  trap '_anfs_log debug "listen: ended by a signal"; anfs_lease_listen_end "$_WL_SID" "$_WL_ROLE" "$_WL_CLAIM" "$_WL_PID" false || true; exit 143' TERM HUP
+  trap 'anfs_lease_listen_end "$_WL_SID" "$_WL_ROLE" "$_WL_CLAIM" "$_WL_PID" false || true; exit 130' INT
+  anfs_events_cursor_read "$_L_CURSOR" >/dev/null 2>&1 || true
+  if [[ -n "$_EV_CAT" ]]; then _WL_SINCE="${_EV_CAT:11:8}Z"; else _anfs_lease_iso "$_WL_START"; _WL_SINCE="${REPLY:11:8}Z"; fi
+  ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/$_WL_SID") ANFS_EVENTS_EVERY=false
+  rc=0
+  anfs_events_follow_from "$_L_CURSOR" _wl_line "" _wl_tick || rc=$?
+  trap - TERM HUP INT
+  case "$_WL_END" in
+    batch)
+      rc=0
+      anfs_lease_listen_end "$_WL_SID" "$role" "$_WL_CLAIM" "$_WL_PID" || rc=$?
+      if (( rc == 1 )); then exit 1; fi
+      (( rc == 0 )) || _wl_warn "listen: $_WL_SPACE/$role: cannot save where this batch ends: it will be delivered again"
+      if $_WL_HOOK; then _wl_print >&2; exit 2; fi
+      _wl_print
+      exit 0 ;;
+    max)
+      anfs_lease_listen_end "$_WL_SID" "$role" "$_WL_CLAIM" "$_WL_PID" || true
+      exit 3 ;;
+    *)
+      _anfs_log debug "listen: $_WL_SPACE/$role: $_WL_END"
+      exit 1 ;;
+  esac
 }
 
 # `wsm ls [SPEC]`: every space the sources define (under SPEC), its state when installed, then the

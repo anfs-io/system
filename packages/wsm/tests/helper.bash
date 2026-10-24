@@ -1,7 +1,30 @@
 # Shared setup for wsm's tests.
 #
-# Every test runs the script straight out of the package, with HOME, XDG_STATE_HOME and
-# WSM_SPACES_HOME inside the per-test temp directory, so nothing reaches the real home.
+# Every test runs the script straight out of the package, with HOME, every XDG_* directory, the
+# anfs and wsm homes and WSM_SPACES_HOME inside the per-test temp directory, so nothing reaches the
+# real home: redirecting HOME alone is not enough when XDG_STATE_HOME is set (agents/05b's
+# incident). wsm_guard fails the test if STATE would still resolve under the real home.
+
+# The home this test was started with, before wsm_setup moves it
+_WSM_REAL_HOME="${_WSM_REAL_HOME:-$HOME}"
+
+# Fail unless anfs's and wsm's directories, as paths.sh resolves them in this environment, are
+# inside the test's temp directory (and so not under the real home)
+wsm_guard() {
+  local tmp out d
+  tmp=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
+  out=$(bash -c 'source "$HOME/.local/lib/anfs/paths.sh"; anfs_tool_paths() { :; }
+    printf "%s\n" "$ANFS_STATE_HOME" "$ANFS_CONFIG_HOME" "$ANFS_DATA_HOME" "$ANFS_CACHE_HOME" "$ANFS_SOURCES_HOME" \
+      "${WSM_STATE_HOME:-$XDG_STATE_HOME/wsm}" "$XDG_STATE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" \
+      "${XDG_RUNTIME_DIR:-}"') || { echo "wsm_guard: paths.sh failed" >&2; return 1; }
+  while IFS= read -r d; do
+    [[ -n "$d" ]] || continue
+    if [[ ( "$d" != "$tmp"/* && "$d" != "$BATS_TEST_TMPDIR"/* ) || "$d" == "$_WSM_REAL_HOME"/* ]]; then
+      echo "wsm_guard: $d is outside the test's temp directory: refusing to run" >&2
+      return 1
+    fi
+  done <<< "$out"
+}
 
 wsm_setup() {
   WSM="$BATS_TEST_DIRNAME/../home/.local/bin/wsm"
@@ -12,17 +35,29 @@ wsm_setup() {
   XDG_STATE_HOME=$(cd "$BATS_TEST_TMPDIR/state" && pwd -P)
   # The rest of XDG under the test HOME, so anfs's paths never reach the real ones
   XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
-  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME
-  unset WSM_CONFIG_HOME WSM_DATA_HOME WSM_STATE_HOME WSM_CACHE_HOME
+  XDG_RUNTIME_DIR="$BATS_TEST_TMPDIR/run"
+  mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+  ANFS_CONFIG_HOME="$XDG_CONFIG_HOME/anfs" ANFS_DATA_HOME="$XDG_DATA_HOME/anfs"
+  ANFS_CACHE_HOME="$XDG_CACHE_HOME/anfs" ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
+  WSM_CONFIG_HOME="$XDG_CONFIG_HOME/wsm" WSM_DATA_HOME="$XDG_DATA_HOME/wsm"
+  WSM_CACHE_HOME="$XDG_CACHE_HOME/wsm" WSM_STATE_HOME="$XDG_STATE_HOME/wsm"
   unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+  # Nothing of the session running the tests: no run's spool, no run, no claimed actor or role,
+  # no Claude Code
+  unset ANFS_EVENTS_SPOOL ANFS_RUN ANFS_ACTOR ANFS_AS ANFS_SPACE AI_AGENT CLAUDECODE ANFS_TEST ANFS_LEASE_NOW
+  local v
+  for v in $(compgen -e); do [[ "$v" != CLAUDE_* ]] || unset "$v"; done
   WSM_SPACES_HOME="$HOME/spaces"
-  export HOME XDG_STATE_HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME WSM_SPACES_HOME
+  export HOME XDG_STATE_HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_RUNTIME_DIR WSM_SPACES_HOME
+  export ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME
+  export WSM_CONFIG_HOME WSM_DATA_HOME WSM_CACHE_HOME WSM_STATE_HOME
   export ANFS_LOG=off   # no log file from tests (lib/anfs/log.sh)
   export ANFS_EVENTS=off   # no event log either (lib/anfs/events.sh); a test about events turns it on
   WSM_STATE="$XDG_STATE_HOME/wsm"
   # anfs's libraries, where wsm looks for them
   mkdir -p "$HOME/.local/lib"
   ln -s "$(cd "$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs" && pwd)" "$HOME/.local/lib/anfs"
+  wsm_guard || return 1
   cd "$HOME" || return 1
 }
 
