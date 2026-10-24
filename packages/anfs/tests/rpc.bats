@@ -274,6 +274,28 @@ SH
   [[ "$output" == *'refused: a write request (install) under --grant read'* ]]
 }
 
+@test "wsm lease list is a read (lease is a group: the ui's coordinators); claim is a write" {
+  cat > "$BIN/wsm" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+source "$LIB/log.sh"
+source "$LIB/table.sh"
+source "$LIB/cli.sh"
+CLI_TOOL=wsm CLI_VERSION=0.13.0
+cli_group lease "Leases"
+cli_cmd "lease list" "Leases" --alias ls
+cli_cmd "lease claim" "Claim" --arg "role"
+cmd_lease_list() { echo '[{"space":"anfs-dev","id":"abcde23456","role":"coordinator","holder":"claude:5a52b1c0","status":"listening"}]'; }
+cmd_lease_claim() { echo claimed; }
+cli_dispatch "\$@"
+SH
+  chmod +x "$BIN/wsm"
+  run rpc <<<'{"run":["wsm","lease","ls"]}'
+  [ "$output" = '{"exit":0,"data":[{"space":"anfs-dev","id":"abcde23456","role":"coordinator","holder":"claude:5a52b1c0","status":"listening"}]}' ]
+  run rpc <<<'{"run":["wsm","lease","claim","coordinator"]}'
+  [[ "$output" == *'refused: a write request (claim) under --grant read'* ]]
+}
+
 @test "anfs bus: status and logs without -f are reads; logs -f, start and nats are writes" {
   cat > "$BIN/anfs-bus" <<SH
 #!/usr/bin/env bash
