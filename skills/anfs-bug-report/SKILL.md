@@ -45,7 +45,9 @@ origins, this skill's install). Exit 1 means a row failed; its DETAIL says what 
 A file report's record is its own file in the toolkit's state, one per report; the file
 `ANFS_REPORT_TO` names (a `BACKLOG.md`) shows them and is written by the toolkit: never edit a
 report's section there yourself. A report filed into a space with dispatch rules may start an
-agent on it (`anfs agents ls`).
+agent on it (`anfs agents ls`); under a rule with `land:` its fix waits in that person's `anfs
+inbox`, and anfsd lands it and closes the report once they approve. **Do not message anyone to
+say you filed**: the report and its events are the message; wait for it (below).
 
 ## Waiting for the fix
 
@@ -70,4 +72,6 @@ brings it), or `available`; exit 0 only for `available`, 2 for an unknown id.
 Whoever merges the fix runs `anfs report close <id> --commit <sha> [--source core|stack]`. It
 records the commit on the report (the record's `Status:` line, then the file's; a GitHub comment,
 then the issue closed), which is what `status` and `wait` read. A dispatched agent never closes:
-it ends with a summary, and the person (or the session acting for them) merges and closes.
+it ends with a summary. Under a rule with `land:`, anfsd closes it after the install (or the
+merge, when nothing installed changed) that the person approved in `anfs inbox`; otherwise the
+person (or the session acting for them) merges and closes.

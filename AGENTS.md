@@ -662,10 +662,12 @@ help` documents the commands.
   in <source>`), before the first line that is not a comment. `wsm ls` says `no id`, `invalid id`
   or `duplicate id (also <space>)` in NOTE, after the counts, and leaves STATUS alone. `wsm events
   ls [SPEC...]` is the event log of the space around `.` or of the spaces SPEC names.
-- **`space.yml`'s `access:`, `agents:`, `dispatch:` and `dispatcher:`** are anfsd's ("Dispatch"
-  below): what the space's dispatched agents may reach beyond their job, the roles it runs, which
-  event starts which, and whether anfsd dispatches the space at all (`dispatcher: anfsd`, the
-  default, or `none`, for a space another tool dispatches). wsm links the file (and a rule's `prompt_file:`, as any file) and neither reads nor checks
+- **`space.yml`'s `access:`, `agents:`, `dispatch:`, `dispatcher:` and `approvals:`** are anfsd's
+  ("Dispatch" below): what the space's dispatched agents may reach beyond their job, the roles it
+  runs, which event starts which, whether anfsd dispatches the space at all (`dispatcher: anfsd`,
+  the default, or `none`, for a space another tool dispatches), and who answers each step that
+  lands a run's work (`approvals: {merge, install, push}: person|auto`; in force only once the
+  person accepts it at a terminal: no agent changes its own space's approvals). wsm links the file (and a rule's `prompt_file:`, as any file) and neither reads nor checks
   them: `anfs agents rules` does, through anfsd.
 - **The tree mirrors the source, both ways.**
   - `wsm new [SOURCE/]PATH` creates a space in the source: a qualified id anywhere, a bare path
@@ -1617,7 +1619,18 @@ copying a newer one), and the bats run them.
   `run.rejected` into the rule's space, subject the run id, actor `anfsd` ("Dispatch"), written by
   its Go writer of the same profile into the same files; (02d) `run.submitted`'s data has `held`
   (`rate` or `queue`) and `detail` for a held run, `redispatch` (who asked) for a redispatched one;
-  `run.rejected`'s has `detail`. (02c) anfsd, following `podman events`:
+  `run.rejected`'s has `detail`. (04) anfsd, landing ("Dispatch"): `run.auth-required` (data
+  `approval`, `step`), `run.working` again with `step` (verify, merge, install, push),
+  `run.completed`'s `landed` and `skipped`, `run.failed`'s reasons `verify`, `merge`, `install`,
+  `push`, `expired`, `run.canceled`'s `reason: refused`; `approval.requested`, `approval.given`,
+  `approval.refused`, `approval.expired`, `approval.done`, `approval.failed` into the space (a
+  request with no run: the host scope), subject the approval id, data flat strings (`step`, `run`,
+  `rule`, `job`; `to`, `policy`, `trigger`, `report`, `repos`, `bases`, `heads`, `commits`,
+  `files`, `packages`, `remote`, `was`, `now`; `via`, `through`; `reason`, `detail`; `result`),
+  actor `anfsd`, or the answerer for `.given` and `.refused`; `inbox.dismissed` (subject the run,
+  data `run`, `rule`, `trigger`, `reason`, `via`, actor the answerer); `source.updated` for each
+  source a merge moved. Every one written by anfsd, never acted on when read. (02c) anfsd,
+  following `podman events`:
   into the host scope, actor `podman`, subject the container's (or pod's) name:
   `container.created|started|stopped|died|removed|paused|unpaused`, `container.health` (only
   when a container's health changes), `pod.created|started|stopped|removed`; data `id` (12),
@@ -1727,12 +1740,17 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
 ## Dispatch (anfsd, `anfs agents`)
 
 A space's `space.yml` says which event starts which agent; anfsd (anfs-io/runtime) starts it, in a
-job of its own, and watches it. The plans are anfs-io/docs `units/agents/02-daemon/02b-dispatch.md`
-and `02d-safe.md` (a run's spool and stamp, the environment, what a harness loads, backpressure,
-`dispatcher:`).
+job of its own, and watches it, and lands what it committed once the person approves. The plans
+are anfs-io/docs `units/agents/02-daemon/02b-dispatch.md`, `02d-safe.md` (a run's spool and
+stamp, the environment, what a harness loads, backpressure, `dispatcher:`) and
+`units/agents/04-inbox/plan.md` (landing, approvals, `anfs inbox`).
 
 ```yaml
 dispatcher: anfsd                # optional: anfsd (default) | none (another tool dispatches this space)
+approvals:                       # who answers each land: step: person (the default) or auto (anfsd)
+  merge: person                  # in force only once the person accepts it (below)
+  install: person
+  push: person
 access:                          # beyond the job, what this space's dispatched agents may reach
   - {path: ~/.local/share/anfs/sources, mode: read}   # ~ and $VAR expanded; relative: from the space
 agents:                          # the roles; a role's address is <space path>/<role>
@@ -1752,6 +1770,8 @@ dispatch:
     retries: 0                   # 0 to 2, after a failed exit only (30 s, then 2 min apart)
     overflow: delay              # delay (default) | reject: what a full queue or a spent rate does
     hold: 20                     # most runs of this rule held at once (default 20, 0 to 200)
+    land: [merge, install]       # optional: the steps after a run with commits (merge first; install, push)
+    verify: [anfs, work, run, "{{job}}", core, --, packages/anfs/tests/all]   # required with land:
 ```
 
 - **One parser, anfsd's**: `anfsd rules [--json] [space.yml...]`, read by `anfs agents rules`. The
@@ -1762,7 +1782,10 @@ dispatch:
   without `anfs work` (anfs-dev/dev), `access:` at `/` or `$HOME` itself, and in `args:` anything
   that skips permissions or overrides what anfsd hands the harness (`--dangerously-skip-permissions`,
   `--auto`, `--permission-mode`, `--settings`, `--add-dir`, `--sandbox`, `--tools`, `--mcp-config`,
-  `--plugin-dir`, `--bare`, ...). Statuses: `ok`, `invalid`, `disabled`, `unenforced` (pi: no
+  `--plugin-dir`, `--bare`, ...), `land:` with a step that is not merge, install or push, out of
+  order, not starting with merge, or with `job: none`, `land:` without `verify:` (and `verify:`
+  without `land:`), a `verify:` program not on anfsd's PATH. An `approvals:` with another step or
+  value is invalid, said in `--json` (`approvals_error`), and read as all `person`. Statuses: `ok`, `invalid`, `disabled`, `unenforced` (pi: no
   permission system), `partial` (opencode, antigravity: no read/write split), `off` (valid, but the
   space says `dispatcher: none`).
 - **Templates** in `job.name` and the prompt: `{{id}}`, `{{type}}`, `{{subject}}`, `{{time}}`,
@@ -1789,9 +1812,10 @@ dispatch:
   stdin `/dev/null`, output `out.log`, with the environment below: `run.working` (job, branch). The prompt is the rule's, then anfsd's footer (who it
   is, the rule, the event, the job, what it may not do, "end with a summary").
 - **Ends**: `run.completed` (exit 0; `commits` per repo ahead of main, `summary`: the final
-  answer's last 1500 bytes), `run.failed` (`reason`: `exit`, `timeout`, `job`, `spawn`,
-  `orphaned`; `exit`), `run.canceled` (`by`). The job stays for the person to review, merge and
-  remove. A run is a task: never restarted (`retries:` aside). Timeout: SIGTERM to the group,
+  answer's last 1500 bytes; with `land:`, after its steps: `landed`, `skipped`), `run.failed`
+  (`reason`: `exit`, `timeout`, `job`, `spawn`, `orphaned`, and with `land:` `verify`, `merge`,
+  `install`, `push`, `expired`; `exit`), `run.canceled` (`by`; `reason: refused` when a step was).
+  Without `land:` the job stays for the person to review, merge and remove. A run is a task: never restarted (`retries:` aside). Timeout: SIGTERM to the group,
   SIGKILL 30 s later. anfsd stopped or restarted leaves runs running (their own sessions;
   `KillMode=process`): at start it adopts every `working` run whose pid is alive with the start
   time it recorded (checked every 10 s while there are any), and ends the rest from the exit status
@@ -1858,11 +1882,87 @@ dispatch:
   (working runs go on: `anfs agents stop`); `redispatch` refuses it. The shipper and the report
   sink are unaffected: the space's events are still shipped and its BACKLOG rendered.
 
-- **What a dispatched agent may not do before 04's approvals** (denied to each harness that can
-  deny, and said in every footer): `git push`; `ppm install|remove`; `anfs install|remove|implode|src
-  update`; `wsm install|remove`; `anfs report close`; `gh`; `sudo`; `launchctl`; `systemctl`; `anfs
-  bus`; `anfs agents`; writing outside the job, its TMPDIR and `access:`'s write paths. Merge,
-  install, push and close are the person's.
+- **What a dispatched agent may not do** (denied to each harness that can deny, and said in every
+  footer): `git push`; `ppm install|remove`; `anfs install|remove|implode|src update`; `wsm
+  install|remove`; `anfs report close`; `gh`; `sudo`; `launchctl`; `systemctl`; `anfs bus`; `anfs
+  agents`; `anfs inbox`; writing outside the job, its TMPDIR and `access:`'s write paths; reading
+  the bus's passwords and the toolkit API's tokens (`~/.local/state/anfs/rpc`). Merge, install,
+  push and close are the person's, or anfsd's on the person's approval (landing, below).
+
+**Landing** (04): what follows a run of a rule with `land:` that ends with commits.
+
+- The harness exits 0 with commits: anfsd runs `verify:` in the job (`run.working`, data `step:
+  verify`; the run's environment, stdin `/dev/null`, its own session, the rule's timeout, output in
+  the run's `verify.log`). A failure is `run.failed reason=verify`, nothing requested. A run with no
+  commits completes as one without `land:`.
+- Then an **approval** for the merge: `~/.local/state/anfsd/approvals/<id>/` (UUIDv7, named by its
+  last 8): `approval.json` (the step, who answers, the run, rule, job, trigger and report, per repo
+  origin, main, base (main now) and head (the job branch's tip), commits and files, the
+  `space.yml` files the merge changes with their top-level keys, **the exact commands approve
+  runs**, the report close after them, what is by hand, what the next steps would run),
+  `commits.txt`, `diffstat.txt`, `verify.log`; later `step.log` and `answer.json`.
+  `approval.requested`, and the run is `auth-required` (A2A's: an authorization out of band); it
+  holds no slot.
+- Given, **anfsd performs the step**, with those fixed argv and no shell, one landing at a time:
+  **merge** (every repo checked first: the origin on its main with a clean tracked tree, the job
+  branch at the approved head, a fast-forward; then `git -C <origin> merge --ff-only <head>` per
+  repo; a later repo failing names what merged, nothing is rolled back; `source.updated` for each
+  source that moved), **install** (`ppm install <source>/<name> -y` for each installed package
+  whose `packages/<name>/` the merge changed; `core/anfsd` and `core/nats` are by hand: they restart
+  the bus under anfsd; a changed container and anfsd's own source too; no such package: skipped,
+  not asked), **push** (main still the approved head; `git -C <origin> push origin main:main`;
+  never `--force`, no tags). Each `approval.done` (or `approval.failed`), then the next step's
+  request; the run completes when every step is done or skipped. A job's worktrees are of the
+  live clones under `~/.local/share/anfs/sources/`, so a merge is live at once: merge is the gate
+  that matters.
+- **The report closes** (`anfs report close <id> --commit <head> --source <source>`, by anfsd, as
+  `ANFS_ACTOR=anfsd`) after install, or after merge when install is skipped or not in `land:`;
+  never after push. cnfs's `anfs report wait` then returns: nobody sends a message.
+- **Refused**: `approval.refused`, the run `canceled` (reason `refused`, by the answerer); the job
+  stays. **Expired**, never by time: `moved` (the job branch is not at the approved head),
+  `diverged` (main moved past a fast-forward), `gone` (the job removed), `canceled` (`anfs agents
+  stop`), `superseded` (a newer policy change); checked when anfsd would perform, at each rule load
+  and each wake, never polled; the run `failed reason=expired` (canceled for a stop). anfsd
+  restarted mid-step: a merge whose mains equal its heads is done, anything else `failed`
+  (`interrupted`).
+- **Who answers: the policy in force**, not the file: `~/.local/state/anfsd/policy/<space
+  id>.json`, the `approvals:` the person last accepted (a space first seen: all `person`). At each
+  rule load a file that differs keeps the old policy and requests a **`policy` approval** (`was`,
+  `now`) once per distinct content (a newer change supersedes it, a refused content is not asked
+  again). A policy change, and a push under `push: person`, are answered **only at a terminal**.
+  `auto`: anfsd answers itself (`approval.given` actor `anfsd`, `via: auto`), never for a policy,
+  a person's push, a merge that changes a `space.yml` (forced `person`: `access:`, `agents:` and
+  `dispatch:` widen what agents may do), nor a request.
+- **An answer arrives only through the inbox path** (`anfs inbox`, the ui through its grant):
+  `anfsd inbox answer` refuses inside a run (`ANFS_RUN`, a working run's process group or session,
+  a process below its pid), types the id back at `/dev/tty` where a terminal is needed (`-y` and
+  the toolkit API get 77), writes `answer.json` exclusively and wakes anfsd (SIGUSR1); anfsd checks
+  it again, emits `approval.given`/`.refused` with that actor (`via: cli|ui`) and acts. **An
+  `approval.*` line in any spool is a record, never an answer**: a run's is stamped with the run's
+  actor (02d), and nothing acts on it.
+
+**`anfs inbox`** (core/anfsd's `anfs-inbox`): approvals, and **unhandled work**, an event a rule
+matched that no run took: its newest record rejected for `stale`, `loop`, `queue` or `rate`, or
+still held (a delayed one that starts leaves by itself). From the records, so anfsd need not be up.
+An id is the full one or its last 8 characters.
+
+| Command | Does |
+| --- | --- |
+| `anfs inbox [ls] [SPEC] [--all]` | `ID STEP SPACE WHAT RUN AGE STATUS`: what waits (`--all`: the last 30 days, answered and dismissed too); STEP `dispatch` for unhandled work; `requested (at a terminal)` where only a terminal answers |
+| `anfs inbox show <id> [--diff] [--log]` | the step and why it is the person's, the trigger, the run and its summary, per repo base..head with the commits and the diffstat, a warning when a `space.yml` changes, `verify:` (the last 20 lines), the exact commands, what is by hand, what follows; `would expire: ...` when it no longer holds; `--diff` the diff, `--log` the run's log; `--json` the record, the run, the verify tail |
+| `anfs inbox approve <id>... [--through install\|push] [-y]` | asks unless `-y`; a policy, a person's push and `--through push`: anfsd types the id back at the terminal instead (never `-y`). `--through` gives the run's later steps now (each its own `approval.given`) |
+| `anfs inbox refuse <id> [--reason T] [-y]` | the run ends canceled; its job stays |
+| `anfs inbox request merge\|install\|push --job J [--repo R]...` | a request for a job worked in by hand (host scope, no run, no `verify:`, the person's): this orchestration's ff-merge, recorded |
+| `anfs inbox redispatch <id>... [-y]` | unhandled work: `anfs agents redispatch` (`--again` for stale and loop; a run held for the rate leaves that hold) |
+| `anfs inbox dismiss <id>... [--reason T] [-y]` | unhandled work: nobody will; `inbox.dismissed` with the answerer, a held run canceled |
+
+- `ANFS_RUN` set refuses approve, refuse, redispatch, dismiss and request (and `anfs agents
+  redispatch`). A session acting for the person may answer merge and install with `-y`: the event
+  records its actor (`claude:…`). Push and policy stay at the person's terminal.
+- Under the toolkit API (`inbox` is a group) `ls` and `show` are reads; the answers and `request`
+  writes, and what needs a terminal answers 77. `anfs bus status` has an `inbox` row; `anfs agents
+  ls` shows a landing run's step (`auth-required (merge)`, `working (verify)`); `anfs agents stop`
+  on a waiting run writes the marker and wakes anfsd (its approval expires).
 
 **`anfs agents`** (core/anfsd's `anfs-agents`, the package seam), from the run records, so anfsd
 need not be up; a run is its id or the id's last 8 characters:
@@ -1880,10 +1980,11 @@ need not be up; a run is its id or the id's last 8 characters:
 
 - Under the toolkit API (`agents` is a group), `ls`, `show`, `rules`, `match` and `logs` without
   `-f` are reads; `stop` and `redispatch` writes.
-- Tests: anfs-io/runtime's Go tests run fake harnesses and a fake `anfs` (`internal/testfake`)
-  against an embedded nats-server; core's bats (`packages/anfsd/tests/agents.bats`, `bus.bats`)
-  read fixture run directories and a stub `anfsd`, with a PATH of stubs and the system's only: no
-  test ever finds or starts a harness.
+- Tests: anfs-io/runtime's Go tests run fake harnesses, a fake `anfs` and `ppm`
+  (`internal/testfake`) against an embedded nats-server, and land in temp git repositories;
+  core's bats (`packages/anfsd/tests/agents.bats`, `inbox.bats`, `bus.bats`) read fixture run and
+  approval directories and a stub `anfsd`, with a PATH of stubs and the system's only: no test
+  ever finds or starts a harness, merges a real repo or installs.
 
 ## Key Files
 
