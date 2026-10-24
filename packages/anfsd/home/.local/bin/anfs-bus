@@ -230,13 +230,13 @@ _bus_status_dispatch() {
   local json loaded disabled off invalid working=0 queued=0 held=0 st f h bin v
   if ! anfs_bus_anfsd_bin; then _bus_row dispatch fail "no anfsd to read the rules"; return; fi
   if ! json=$("$REPLY" rules --json 2>/dev/null); then _bus_row dispatch fail "anfsd rules failed (anfs agents rules)"; return; fi
-  read -r loaded disabled off invalid < <(yq -p json -r '[([.[] | select(.status == "ok" or .status == "unenforced" or .status == "partial")] | length),
+  read -r loaded disabled off invalid < <(yq -p json -oy -r '[([.[] | select(.status == "ok" or .status == "unenforced" or .status == "partial")] | length),
     ([.[] | select(.status == "disabled")] | length), ([.[] | select(.status == "off")] | length),
     ([.[] | select(.status == "invalid")] | length)] | join(" ")' <<< "$json")
   # a submitted run is queued, or held (02d: waiting for its rule's rate or its role's queue)
   for f in "$ANFSD_STATE_HOME"/runs/*/run.json; do
     [[ -f "$f" ]] || continue
-    st=$(yq -p json -r '.state + "/" + (.held // "")' "$f" 2>/dev/null) || continue
+    st=$(yq -p json -oy -r '.state + "/" + (.held // "")' "$f" 2>/dev/null) || continue
     case "$st" in
       working/*) working=$(( working + 1 )) ;;
       submitted/) queued=$(( queued + 1 )) ;;
@@ -260,7 +260,7 @@ _bus_status_dispatch() {
       v=$("$bin" --version </dev/null 2>/dev/null | head -n 1) || v=""
     fi
     _bus_row "harness $h" ok "$(anfs_display "$bin")${v:+, $v}"
-  done < <(yq -p json -r '[.[] | select(.status != "invalid") | .harness] | unique | .[]' <<< "$json")
+  done < <(yq -p json -oy -r '[.[] | select(.status != "invalid") | .harness] | unique | .[]' <<< "$json")
 }
 
 # podman: what anfsd last wrote in podman.json (state connected, away, off, starting; since, error,
@@ -276,7 +276,7 @@ _bus_status_podman() {
     _bus_row podman fail "anfsd has written no podman.json (an anfsd before v0.3.0: anfs bus restart anfsd)"
     return
   fi
-  IFS=$'\t' read -r state since err next < <(yq -p json -r '[.state // "", .since // "", .error // "", .next // ""] | @tsv' "$f" 2>/dev/null) || state=""
+  IFS=$'\t' read -r state since err next < <(yq -p json -oy -r '[.state // "", .since // "", .error // "", .next // ""] | @tsv' "$f" 2>/dev/null) || state=""
   case "$state" in
     connected) _bus_row podman ok "connected since $since: container.* and pod.* into the host scope" ;;
     starting)  _bus_row podman ok "starting (since $since)" ;;
@@ -319,15 +319,15 @@ _bus_status_inbox() {
   local json n a d age s max=0 oldest="" pol
   if [[ ! -x "$ANFS_BIN_DIR/anfs-inbox" ]]; then _bus_row inbox fail "no anfs inbox (ppm install core/anfsd)"; return; fi
   if ! json=$(ANFS_TABLE=json ANFS_LOG=off "$ANFS_BIN_DIR/anfs-inbox" ls 2>/dev/null); then _bus_row inbox fail "anfs inbox ls failed"; return; fi
-  read -r n a d < <(yq -p json -r '[length, ([.[] | select(.kind == "approval")] | length), ([.[] | select(.kind == "dispatch")] | length)] | join(" ")' <<< "$json")
+  read -r n a d < <(yq -p json -oy -r '[length, ([.[] | select(.kind == "approval")] | length), ([.[] | select(.kind == "dispatch")] | length)] | join(" ")' <<< "$json")
   if (( n == 0 )); then _bus_row inbox ok "0 waiting"; return; fi
   while IFS= read -r age; do
     case "$age" in
       *d) s=$(( ${age%d} * 86400 )) ;; *h) s=$(( ${age%h} * 3600 )) ;; *m) s=$(( ${age%m} * 60 )) ;; *s) s=${age%s} ;; *) s=0 ;;
     esac
     (( s < max )) || { max=$s oldest=$age; }
-  done < <(yq -p json -r '.[].age' <<< "$json")
-  pol=$(yq -p json -r '[.[] | select(.step == "policy") | .space] | unique | join(", ")' <<< "$json")
+  done < <(yq -p json -oy -r '.[].age' <<< "$json")
+  pol=$(yq -p json -oy -r '[.[] | select(.step == "policy") | .space] | unique | join(", ")' <<< "$json")
   _bus_row inbox ok "$n waiting ($a approvals, $d unhandled), oldest ${oldest:-0s}${pol:+; a policy change waits: $pol} (anfs inbox)"
 }
 

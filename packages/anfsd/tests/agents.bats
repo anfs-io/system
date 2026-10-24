@@ -102,6 +102,7 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   fixture "$ID3" completed "" "$NOW" "$NOW"
   ag show 0000ccc3
   [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
   [ "${lines[0]}" = "run:       $ID3" ]
   [ "${lines[1]}" = "status:    completed" ]
   [ "${lines[2]}" = "rule:      fix-core-report in anfs-dev (abcde23456)" ]
@@ -334,6 +335,7 @@ redispatch_log() {
   [[ "${lines[0]}" == "0000aaa1	auth-required (merge)	"* ]]
   [[ "${lines[1]}" == "0000bbb2	working (verify)	"* ]]
   ag show 0000aaa1
+  [ -z "$stderr" ]  # yq 4.48+ warns on -p json of a .json file with no -o (r-20261024-3)
   [[ "$output" == *"land:      merge, install (verify: anfs work run fix-r-1 core -- packages/anfs/tests/all); now: merge"* ]]
   [[ "$output" == *"approval:  01a16b00-0000-7000-8000-0000000a0001 (anfs inbox show 000a0001)"* ]]
   # anfsd: a process that notes each SIGUSR1

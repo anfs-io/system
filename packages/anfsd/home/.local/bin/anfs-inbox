@@ -298,7 +298,7 @@ cmd_show() {
   [[ "$term" != true ]] || printf '           answered only at a terminal: anfs inbox approve %s, the id typed back\n' "${id: -8}"
   printf 'state:     %s since %s%s\n' "$state" "$req" "$(r=$(_ib_f .reason "$a"); [[ -z "$r" ]] || printf ' (%s%s)' "$r" "$(x=$(_ib_f .detail "$a"); [[ -z "$x" ]] || printf ': %s' "$x")")"
   printf 'space:     %s\n' "$space"
-  ans=$(yq -p json -r 'select(.answer != null) | .answer.actor + " (" + .answer.via + ")" + (select(.answer.through != null and .answer.through != "") | ", through " + .answer.through // "")' "$a" 2>/dev/null || true)
+  ans=$(yq -p json -oy -r 'select(.answer != null) | .answer.actor + " (" + .answer.via + ")" + (select(.answer.through != null and .answer.through != "") | ", through " + .answer.through // "")' "$a" 2>/dev/null || true)
   [[ -z "$ans" ]] || printf 'answered:  by %s at %s\n' "$ans" "$(_ib_f .answered "$a")"
   [[ -z "$(_ib_f .result "$a")" ]] || printf 'result:    %s\n' "$(_ib_f .result "$a")"
   [[ -z "$(_ib_f .requested_by "$a")" ]] || printf 'asked by:  %s (anfs inbox request, job %s)\n' "$(_ib_f .requested_by "$a")" "$(_ib_f .job "$a")"
@@ -306,7 +306,7 @@ cmd_show() {
   trig=$(_ib_f .trigger "$a") report=$(_ib_f .report "$a")
   if [[ -n "$trig" ]]; then
     title=""
-    [[ -z "$rd" || ! -f "$rd/event.json" ]] || title=$(yq -p json -r '.data.title // ""' "$rd/event.json" 2>/dev/null || true)
+    [[ -z "$rd" || ! -f "$rd/event.json" ]] || title=$(yq -p json -oy -r '.data.title // ""' "$rd/event.json" 2>/dev/null || true)
     printf 'trigger:   %s %s%s (%s)\n' "$(_ib_f .trigger_type "$a")" "${report:--}" "${title:+ \"$title\"}" "$trig"
   fi
   if [[ -n "$rd" ]]; then
@@ -330,26 +330,26 @@ cmd_show() {
   done < <(yq -p json -o tsv '(.repos // [])[] | [.name, .origin, (.base // "-"), .head, .commits, .files, (.source // "-")] | map(tostring)' "$a")
   if [[ -f "$d/commits.txt" && "$step" == merge ]]; then printf '\ncommits:\n'; sed 's/^/  /' "$d/commits.txt"; fi
   if [[ -f "$d/diffstat.txt" && "$step" == merge ]]; then printf 'diffstat:\n'; sed 's/^/  /' "$d/diffstat.txt"; fi
-  if [[ -n "$(yq -p json -r '(.space_yml // [])[]' "$a")" ]]; then
+  if [[ -n "$(yq -p json -oy -r '(.space_yml // [])[]' "$a")" ]]; then
     printf '\nWARNING: this merge changes a space.yml (what agents may do, who answers):\n'
-    yq -p json -r '(.space_yml // [])[] | "  " + .' "$a"
+    yq -p json -oy -r '(.space_yml // [])[] | "  " + .' "$a"
   fi
   if [[ "$(_ib_f '.verify.argv | length' "$a")" =~ ^[1-9] ]]; then
-    printf '\nverify:    %s: exit 0\n' "$(yq -p json -r '.verify.argv | join(" ")' "$a")"
+    printf '\nverify:    %s: exit 0\n' "$(yq -p json -oy -r '.verify.argv | join(" ")' "$a")"
     [[ ! -f "$d/verify.log" ]] || { tail -n 20 "$d/verify.log" | sed 's/^/  /'; printf '  (%s)\n' "$(anfs_display "$d/verify.log")"; }
   elif [[ "$step" == merge ]]; then
     printf '\nverify:    no check run by anfsd (a request from anfs inbox request)\n'
   fi
   printf '\napprove runs:\n'
-  yq -p json -r '(.commands // [])[] | "  " + join(" ")' "$a"
-  [[ -z "$(yq -p json -r '(.close // []) | join(" ")' "$a")" ]] || printf '  then %s\n' "$(yq -p json -r '.close | join(" ")' "$a")"
-  if [[ -n "$(yq -p json -r '(.by_hand // [])[]' "$a")" ]]; then
+  yq -p json -oy -r '(.commands // [])[] | "  " + join(" ")' "$a"
+  [[ -z "$(yq -p json -oy -r '(.close // []) | join(" ")' "$a")" ]] || printf '  then %s\n' "$(yq -p json -oy -r '.close | join(" ")' "$a")"
+  if [[ -n "$(yq -p json -oy -r '(.by_hand // [])[]' "$a")" ]]; then
     printf '\nby hand (anfsd does not):\n'
-    yq -p json -r '(.by_hand // [])[] | "  " + .' "$a"
+    yq -p json -oy -r '(.by_hand // [])[] | "  " + .' "$a"
   fi
-  if [[ -n "$(yq -p json -r '(.then // [])[]' "$a")" ]]; then
+  if [[ -n "$(yq -p json -oy -r '(.then // [])[]' "$a")" ]]; then
     printf '\nthen (each its own approval):\n'
-    yq -p json -r '(.then // [])[] | "  " + .' "$a"
+    yq -p json -oy -r '(.then // [])[] | "  " + .' "$a"
   fi
   if ${CLI_OPT[diff]:-false}; then
     printf '\n'
@@ -433,7 +433,7 @@ cmd_approve() {
       _ib_answer "${d##*/}" approve ${extra[@]+"${extra[@]}"} || rc=$?
       continue
     fi
-    what=$(yq -p json -r '(.commands // []) | map(join(" ")) | join("; ")' "$d/approval.json")
+    what=$(yq -p json -oy -r '(.commands // []) | map(join(" ")) | join("; ")' "$d/approval.json")
     anfs_confirm "approve ${q: -8} lets anfsd run: ${what:-nothing}" "Approve $step ${q: -8} in $space (anfs inbox show ${q: -8})${th:+, through $th}?"
     _ib_answer "${d##*/}" approve ${extra[@]+"${extra[@]}"} || rc=$?
   done

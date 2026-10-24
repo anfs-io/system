@@ -241,17 +241,17 @@ cmd_show() {
   [[ "$rd" == - ]] || printf 'redispatch: by %s\n' "$rd"
   # landing (04): its rule's land: steps, what anfsd does now, its approvals (anfs inbox show)
   local land step
-  land=$(yq -p json -r '(.land // []) | join(", ")' "$rec") step=$(yq -p json -r '.step // ""' "$rec")
+  land=$(yq -p json -oy -r '(.land // []) | join(", ")' "$rec") step=$(yq -p json -oy -r '.step // ""' "$rec")
   if [[ -n "$land" ]]; then
-    printf 'land:      %s (verify: %s)%s\n' "$land" "$(yq -p json -r '(.verify // []) | join(" ")' "$rec")" "${step:+; now: $step}"
-    yq -p json -r '(.approvals // [])[]' "$rec" | while IFS= read -r a; do printf 'approval:  %s (anfs inbox show %s)\n' "$a" "${a: -8}"; done
-    [[ -z "$(yq -p json -r '(.landed // []) | join(",")' "$rec")" ]] || printf 'landed:    %s\n' "$(yq -p json -r '(.landed // []) | join(", ")' "$rec")"
+    printf 'land:      %s (verify: %s)%s\n' "$land" "$(yq -p json -oy -r '(.verify // []) | join(" ")' "$rec")" "${step:+; now: $step}"
+    yq -p json -oy -r '(.approvals // [])[]' "$rec" | while IFS= read -r a; do printf 'approval:  %s (anfs inbox show %s)\n' "$a" "${a: -8}"; done
+    [[ -z "$(yq -p json -oy -r '(.landed // []) | join(",")' "$rec")" ]] || printf 'landed:    %s\n' "$(yq -p json -oy -r '(.landed // []) | join(", ")' "$rec")"
   fi
-  if [[ -n "$(yq -p json -r '.summary // ""' "$rec")" ]]; then
-    printf '\nsummary:\n%s\n' "$(yq -p json -r '.summary' "$rec")"
+  if [[ -n "$(yq -p json -oy -r '.summary // ""' "$rec")" ]]; then
+    printf '\nsummary:\n%s\n' "$(yq -p json -oy -r '.summary' "$rec")"
   fi
   printf '\ncommand:\n'
-  yq -p json -r '(.argv // [])[] | sub("\n"; " ")' "$rec" |
+  yq -p json -oy -r '(.argv // [])[] | sub("\n"; " ")' "$rec" |
     awk '{ if (length($0) > 120) print "  " substr($0, 1, 117) "..."; else print "  " $0 }'
   printf '\nevent:\n  %s\n' "$(cat "$d/event.json" 2>/dev/null || echo -)"
   _ag_pending "$d"
@@ -278,8 +278,8 @@ _ag_pending() {
 cmd_logs() {
   local d h follow="${CLI_OPT[follow]:-false}"
   _ag_run "$1"; d="$REPLY"
-  [[ -f "$d/out.log" ]] || { anfs_info "no output yet ($(yq -p json -r '.state' "$d/run.json"))"; return 0; }
-  h=$(yq -p json -r '.harness' "$d/run.json")
+  [[ -f "$d/out.log" ]] || { anfs_info "no output yet ($(yq -p json -oy -r '.state' "$d/run.json"))"; return 0; }
+  h=$(yq -p json -oy -r '.harness' "$d/run.json")
   if anfs_json_on || ! anfs_bus_anfsd_bin; then
     if $follow; then exec tail -n +1 -F "$d/out.log"; fi
     exec cat -- "$d/out.log"
@@ -302,7 +302,7 @@ _ag_stop_one() {
   fi
   printf '%s\n' "$by" > "$d/cancel"
   # landing (04): its harness ended; its approval expires (canceled) when anfsd next looks
-  if [[ "$state" == auth-required || -n "$(yq -p json -r '.step // ""' "$d/run.json")" ]]; then
+  if [[ "$state" == auth-required || -n "$(yq -p json -oy -r '.step // ""' "$d/run.json")" ]]; then
     if _ag_anfsd_pid; then kill -USR1 "$REPLY" 2>/dev/null || true; fi
     _ag_say "${d##*/}" "canceled: its approval expires (anfs inbox); a step being performed finishes first"
     return 0

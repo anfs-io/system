@@ -135,6 +135,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   runrec "$RUN1" auth-required
   ib show 000a0001
   [ "$status" -eq 0 ]
+  [ -z "$stderr" ]  # yq 4.48+ warns on -p json of a .json file with no -o (r-20261024-3)
   [ "${lines[0]}" = "approval:  $A1" ]
   [ "${lines[1]}" = "step:      merge, yours: person" ]
   [[ "$output" == *'trigger:   report.filed r-1 "It broke" ('"$EV1"')'* ]]
