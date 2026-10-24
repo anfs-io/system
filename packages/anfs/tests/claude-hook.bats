@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
-# lib/anfs/claude/hook, the Claude Code adapter (agents/06b), fed fake hook input. A fake Claude
+# lib/anfs/claude/hook, the Claude Code adapter (agents/06b, 06b2), fed fake hook input; the
+# sessions inherit the test's WSM_SPACES_HOME, as Claude Code inherits sh/wsm.sh's. A fake Claude
 # Code is a copy of bash named claude (so ps says claude on macOS and Linux) running a driver that
 # runs the hook as its child on request through two FIFOs, alive until the test ends it: one
 # session's hooks share its pid, as Claude Code's do. No real Claude, no bus: wsm and the lease
@@ -27,6 +28,7 @@ setup() {
   space_def acme <<<$'id: acmeroot22\ncoordinator: claude'
   wsm install acme >/dev/null
   SP="$WSM_SPACES_HOME/acme"
+  R="$WSM_SPACES_HOME"
   L="$XDG_STATE_HOME/anfs/leases/acmeroot22/coordinator.json"
   EV="$XDG_STATE_HOME/anfs/events/acmeroot22"
   SUM="$ANFSD_STATE_HOME/inbox/summary.json"
@@ -310,21 +312,26 @@ emit() { ANFS_ACTOR=shell:other bash -c 'source "$HOME/.local/lib/anfs/bash.sh";
   (( a2 - a1 + b2 - b1 < 20 ))
 }
 
-@test "arm: task: the brief tells the model to listen; the prompt says so when the listener is gone" {
+@test "arm: task: the brief tells the model to listen; the prompt says so when the listener is gone; listen does nothing" {
+  space_def acme <<<$'id: acmeroot22\ncoordinator: {harness: claude, arm: task}'
+  wsm install acme >/dev/null
   session a
-  hook a "session-start --arm task" SessionStart source=startup
+  hook a session-start SessionStart source=startup
   local claim
   claim=$(lease_field claim)
   [[ "$HOUT" == *"run \`wsm listen --claim $claim coordinator\` with Bash run_in_background"* ]]
-  hook a "prompt --arm task" UserPromptSubmit prompt=x
+  hook a prompt UserPromptSubmit prompt=x
   [[ "$HOUT" == "anfs: the coordinator's listener is not running: start it again (Bash, in the background, in $SP): wsm listen --claim $claim coordinator" ]]
   # with a live listener: nothing
   ( cd "$SP" && exec "$WSM" listen --claim "$claim" --max 30s coordinator ) > /dev/null 2>&1 3>&- &
   local lp=$! i
   for (( i = 0; i < 100; i++ )); do [[ "$(lease_field state)" == listening ]] && break; sleep 0.1; done
-  hook a "prompt --arm task" UserPromptSubmit prompt=x
+  hook a prompt UserPromptSubmit prompt=x
   [ -z "$HOUT" ] || { echo "$HOUT"; cat "$L"; false; }
   kill "$lp" 2>/dev/null || true
+  # the listen entries (in every settings file now) leave the listener to the model
+  hook a "listen --max 60" Stop
+  [ "$HRC" -eq 0 ] && [ -z "$HERR" ]
 }
 
 # --- the inbox line ------------------------------------------------------------------------------
@@ -368,12 +375,16 @@ summary() { mkdir -p "${SUM%/*}"; printf '%s\n' "$1" > "$SUM"; }
   [ "$HRC" -eq 0 ] && [ -z "$HOUT" ]
 }
 
-@test "the inbox entry in a space without a coordinator: the line, no lease; the session's files go at SessionEnd" {
+@test "coordinator: none: no claim, no listener, the inbox line only; the session's files go at SessionEnd" {
   space_def acme <<<$'id: acmeroot22\ncoordinator: none'
   wsm install acme >/dev/null
   summary '{"v":1,"total":1,"spaces":{"acmeroot22":{"space":"acme","approvals":1,"unhandled":0,"oldest":"2026-10-24T10:00:00.000Z","items":["merge core +1"]}}}'
   session a
-  hook a inbox UserPromptSubmit prompt=x
+  hook a session-start SessionStart source=startup
+  [ "$HRC" -eq 0 ] && [ -z "$HOUT" ]
+  hook a "listen --max 60" SessionStart source=startup
+  [ "$HRC" -eq 0 ] && [ -z "$HERR" ]
+  hook a prompt UserPromptSubmit prompt=x
   [ "$HOUT" = "anfs inbox: 1 waiting here (merge core +1): anfs inbox" ]
   [ ! -e "$L" ]
   [ -e "$XDG_STATE_HOME/anfs/claude/$(sid a).inbox" ]
@@ -382,6 +393,49 @@ summary() { mkdir -p "${SUM%/*}"; printf '%s\n' "$1" > "$SUM"; }
   [ ! -e "$L" ]
   # with no Claude ancestor too (the inbox needs none)
   input "$T/in" z UserPromptSubmit prompt=x
-  run "$HOOK" inbox < "$T/in"
+  run "$HOOK" prompt < "$T/in"
   [ "$output" = "anfs inbox: 1 waiting here (merge core +1): anfs inbox" ]
+}
+
+# --- outside the spaces ----------------------------------------------------------------------
+
+@test "outside WSM_SPACES_HOME the hook exits 0 before sourcing a library; unset, it asks wsm config get" {
+  # a copy of the hook whose libraries only leave a mark
+  mkdir -p "$T/lib/anfs/claude" "$T/elsewhere" "$R-other"
+  cp "$HOOK" "$T/lib/anfs/claude/hook"
+  printf 'echo sourced >> "%s"; exit 0\n' "$T/mark" > "$T/lib/anfs/bash.sh"
+  input "$T/in" a SessionStart source=startup
+  local h="$T/lib/anfs/claude/hook"
+  ( cd "$T/elsewhere" && "$h" session-start < "$T/in" )
+  # a sibling whose name starts like the root's is not below it; a relative root is nothing
+  ( cd "$R-other" && "$h" session-start < "$T/in" )
+  ( cd "$SP" && WSM_SPACES_HOME=spaces "$h" session-start < "$T/in" )
+  [ ! -e "$T/mark" ]
+  # the root itself and below it (~ expanded): on to the libraries
+  ( cd "$R" && "$h" session-start < "$T/in" )
+  local tilde='~'
+  ( cd "$SP" && WSM_SPACES_HOME="$tilde/spaces/" "$h" prompt < "$T/in" )
+  [ "$(cat "$T/mark")" = $'sourced\nsourced' ]
+  # unset: wsm config get says where (the shipped default, ~/spaces), once per call
+  mkdir -p "$WSM_CONFIG_HOME"
+  ln -s "$BATS_TEST_DIRNAME/../../wsm/home/.config/wsm/wsm.env" "$WSM_CONFIG_HOME/wsm.env"
+  rm "$T/mark"
+  ( cd "$T/elsewhere" && env -u WSM_SPACES_HOME "$h" session-start < "$T/in" )
+  [ ! -e "$T/mark" ]
+  ( cd "$SP" && env -u WSM_SPACES_HOME "$h" session-start < "$T/in" )
+  [ "$(cat "$T/mark")" = sourced ]
+  # the real hook, in a session started without it: the claim as usual
+  unset WSM_SPACES_HOME
+  session a
+  export WSM_SPACES_HOME="$R"
+  hook a session-start SessionStart source=startup
+  [[ "$HOUT" == "anfs: this session is the coordinator of acme"* ]]
+}
+
+@test "no recorded policy: the default, a coordinator" {
+  rm -f "$XDG_STATE_HOME/anfs/leases/acmeroot22/coordinator.policy"
+  session a
+  hook a session-start SessionStart source=startup
+  [[ "$HOUT" == "anfs: this session is the coordinator of acme"* ]]
+  [ "$(lease_field pid)" = "$(spid a)" ]
 }

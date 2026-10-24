@@ -1,18 +1,28 @@
 #!/usr/bin/env bash
-# anfs: the Claude Code adapter (agents/06b). One script, run by Claude Code from the hooks wsm
-# writes into an installed space's .claude/settings.json (exec form: this absolute path and an
-# entry, no shell). Claude Code is one kind of lease holder (lib/anfs/lease.sh); this is where it
-# becomes one, and where every session of a space hears what waits in the person's inbox.
+# anfs: the Claude Code adapter (agents/06b, 06b2). One script, run by Claude Code from the hooks
+# core/wsm writes into the person's ~/.claude/settings.json (exec form: this absolute path and an
+# entry, no shell), so in every session on the machine. Claude Code is one kind of lease
+# holder (lib/anfs/lease.sh); this is where it becomes one, and where every session of a space hears
+# what waits in the person's inbox.
 #
-#   hook session-start [--arm task]   SessionStart, sync: claim the space's coordinator role, or
+#   hook session-start                SessionStart, sync: claim the space's coordinator role, or
 #                                     say who holds it; print the brief (stdout: Claude's context)
 #   hook listen [--max SECONDS]       SessionStart and Stop, asyncRewake: when this session holds
 #                                     the role, wsm listen --hook until events wake it (exit 2:
 #                                     the batch on stderr wakes Claude even when it is idle)
-#   hook prompt [--arm task]          UserPromptSubmit, sync: take over a dead, expired or free
+#   hook prompt                       UserPromptSubmit, sync: take over a dead, expired or free
 #                                     lease; say once when this session lost it; then the inbox line
-#   hook inbox                        UserPromptSubmit in a space without a coordinator: the line
 #   hook session-end                  SessionEnd: release the role when this session holds it
+#
+# Outside the spaces it costs one bash start: before any library is sourced, it exits 0 unless the
+# directory it runs in is WSM_SPACES_HOME or below it. That is wsm's setting, exported by wsm's
+# shell integration (sh/wsm.sh, once per shell) and so inherited from Claude Code; unset (Claude
+# Code started outside such a shell: a GUI app), this one call asks wsm config get (the slow path).
+# Then it exits 0 unless the directory is in an installed space with an id. The space's policy is
+# the line wsm install recorded beside the role's lease, $ANFS_STATE_HOME/leases/<space id>/
+# coordinator.policy: "claude hooks" (also when there is none: every space has a coordinator by
+# default), "claude task" (the model runs the listener: no listen, the brief and prompt say so) or
+# "none" (the inbox line only).
 #
 # The input is the hook's JSON on stdin (session_id, cwd, hook_event_name, source, reason,
 # agent_id), read with bash patterns (no jq). The space is the one at or above cwd (its id is
@@ -22,9 +32,10 @@
 # claimed (run by hand, or under another tool). Its life is the lease's life.
 #
 # Never coordinates, and exits 0 at once: inside a dispatched run (ANFS_RUN; a run loads no
-# project settings anyway: --setting-sources=, and wsm lease claim refuses there), in a
-# subagent's hook (agent_id), with ANFS_COORDINATOR=off (the inbox line stays). ANFS_INBOX_HINT=off
-# turns the inbox line off. Neither is a setting: each is one session's environment.
+# settings file anyway, the user's included: --setting-sources=, and wsm lease claim refuses
+# there), in a subagent's hook (agent_id). With ANFS_COORDINATOR=off or coordinator: none only the
+# inbox line is left; ANFS_INBOX_HINT=off turns that off. Neither variable is a setting: each is
+# one session's environment.
 #
 # The inbox line comes from anfsd's ~/.local/state/anfsd/inbox/summary.json (runtime's
 # internal/land, one compact line), printed when it changed since this session last printed it
@@ -33,6 +44,36 @@
 # a week.
 #
 # Every entry exits 0 whatever happens (a hook must not break the session), except listen's 2.
+
+# The spaces root first: nothing else is done outside it
+HOOK_ROOT="${WSM_SPACES_HOME:-}"
+if [ -z "$HOOK_ROOT" ]; then
+  _hook_wsm="$HOME/.local/bin/wsm"
+  [ -x "$_hook_wsm" ] || _hook_wsm=$(command -v wsm) || exit 0
+  HOOK_ROOT=$("$_hook_wsm" config get WSM_SPACES_HOME < /dev/null 2>/dev/null) || exit 0
+fi
+case "$HOOK_ROOT" in
+  "~"|"~/"*) HOOK_ROOT="$HOME${HOOK_ROOT#\~}" ;;
+  '$HOME'|'$HOME/'*) HOOK_ROOT="$HOME${HOOK_ROOT#\$HOME}" ;;
+esac
+HOOK_ROOT="${HOOK_ROOT%/}"
+case "$HOOK_ROOT" in /?*) ;; *) exit 0 ;; esac
+# $PWD as Claude Code's shell had it, else the physical directory (cd -P: no fork)
+case "$PWD/" in
+  "$HOOK_ROOT"/*) ;;
+  *) cd -P . 2>/dev/null || exit 0
+     case "$PWD/" in "$HOOK_ROOT"/*) ;; *) exit 0 ;; esac ;;
+esac
+
+HOOK_ENTRY="${1:-}"
+shift || true
+HOOK_MAX=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --max) HOOK_MAX="${2:-}"; shift 2 || break ;;
+    *) shift ;;
+  esac
+done
 
 # The libraries beside this script: <lib>/anfs/claude/hook
 _hook_lib="${BASH_SOURCE[0]%/claude/*}"
@@ -242,7 +283,7 @@ _hook_prompt() {
 
 _hook_listen() {
   local max="${HOOK_MAX:-86340}" claim="" rc=0 wsm
-  $HOOK_COORD || return 0
+  $HOOK_COORD && [[ "$HOOK_ARM" == hooks ]] || return 0
   _hook_lease
   if [[ "$HOOK_EVENT" == SessionStart ]]; then
     # beside session-start, in parallel: claim when it is free (the same holder's claim only renews)
@@ -287,18 +328,8 @@ _hook_session_end() {
 
 # --- main -------------------------------------------------------------------------------------
 
-HOOK_ENTRY="${1:-}"
-shift || true
-HOOK_ARM=hooks HOOK_MAX=""
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    --arm) HOOK_ARM="${2:-hooks}"; shift 2 || break ;;
-    --max) HOOK_MAX="${2:-}"; shift 2 || break ;;
-    *) shift ;;
-  esac
-done
 [[ "$HOOK_MAX" =~ ^[0-9]+$ ]] || HOOK_MAX=""
-case "$HOOK_ENTRY" in session-start|listen|prompt|inbox|session-end) ;; *) exit 0 ;; esac
+case "$HOOK_ENTRY" in session-start|listen|prompt|session-end) ;; *) exit 0 ;; esac
 [[ -z "${ANFS_RUN:-}" ]] || exit 0
 [[ ! -t 0 ]] || exit 0
 HOOK_IN=""
@@ -317,8 +348,13 @@ HOOK_SID="$ANFS_EV_SID" HOOK_SPATH="$ANFS_EV_SPATH" HOOK_SDIR="${ANFS_EV_SFILE%/
 # The events this session's hooks write are this session's (events.sh's actor: claude:<8>)
 export CLAUDECODE=1 CLAUDE_CODE_SESSION_ID="$HOOK_SESSION"
 
+# The space's policy, as wsm install recorded it (none recorded: the default)
+HOOK_POLICY=claude HOOK_ARM=hooks
+{ read -r HOOK_POLICY HOOK_ARM < "$ANFS_LEASES_HOME/$HOOK_SID/coordinator.policy"; } 2>/dev/null || true
+[[ "$HOOK_ARM" == task ]] || HOOK_ARM=hooks
+
 HOOK_COORD=false HOOK_PID=""
-if [[ "$HOOK_ENTRY" != inbox && "${ANFS_COORDINATOR:-on}" != off ]] && _hook_claude_pid; then
+if [[ "$HOOK_POLICY" == claude && "${ANFS_COORDINATOR:-on}" != off ]] && _hook_claude_pid; then
   HOOK_PID="$REPLY" HOOK_COORD=true
 fi
 
@@ -326,7 +362,6 @@ case "$HOOK_ENTRY" in
   session-start) _hook_session_start ;;
   listen)        _hook_listen ;;
   prompt)        _hook_prompt ;;
-  inbox)         _hook_inbox ;;
   session-end)   _hook_session_end ;;
 esac
 exit 0
