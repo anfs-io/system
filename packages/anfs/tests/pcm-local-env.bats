@@ -131,8 +131,12 @@ EOF2
   chmod +x "$T/bin/curl"
 }
 
+# The edge is its own process and sources $HOME/.local/lib/anfs/bash.sh (an installed toolkit):
+# a HOME of the test's own with the repository's lib, never this host's install
 cft_add() {
-  PATH="$T/bin:$PATH" CLOUDFLARE_API_TOKEN=test PCM_TUNNEL_NAME=pcm-test \
+  mkdir -p "$T/home/.local/lib"
+  [ -e "$T/home/.local/lib/anfs" ] || ln -s "$ANFS_LIB" "$T/home/.local/lib/anfs"
+  HOME="$T/home" PATH="$T/bin:$PATH" CLOUDFLARE_API_TOKEN=test PCM_TUNNEL_NAME=pcm-test \
     "$PCM_LIB_DIR/edges/cloudflare-tunnel" add crm.example.com origin=http://traefik:80
 }
 
