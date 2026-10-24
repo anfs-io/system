@@ -126,6 +126,36 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ -z "$output" ]
 }
 
+@test "ls on a terminal ends with the count (N waiting; --all: N in the last 30 days, 0 when empty); piped and --json never" {
+  approval "$A1" merge requested
+  approval "$A2" install done
+  runrec 01a16a00-0000-7000-8000-0000000000b1 rejected stale "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e1 r-2
+  ANFS_TABLE=aligned ib ls
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 4 ]
+  [[ "${lines[0]}" == "ID "*"STATUS" ]]
+  [ "${lines[3]}" = "2 waiting" ]
+  ANFS_TABLE=aligned ib
+  [ "${lines[3]}" = "2 waiting" ]
+  ANFS_TABLE=aligned ib ls --all
+  [ "${lines[4]}" = "3 in the last 30 days" ]
+  ANFS_TABLE=aligned ib ls lgat/
+  [ "$output" = "0 waiting" ]
+  # piped (not a terminal): the rows alone; --json: the array alone
+  ANFS_TABLE= ib ls
+  [ "${#lines[@]}" -eq 2 ] && [[ "$output" != *waiting* ]]
+  ANFS_TABLE= ib --json
+  [[ "$output" == "["*"]" && "$output" != *waiting* ]]
+  # (a forced form wins over --json in table.sh; the count still never follows --json)
+  ANFS_TABLE=aligned ib ls --json
+  [[ "$output" != *waiting* ]]
+  rm -rf "$ST"
+  ANFS_TABLE= ib ls
+  [ -z "$output" ]
+  ANFS_TABLE=aligned ib ls
+  [ "$output" = "0 waiting" ]
+}
+
 @test "show: why it is yours, the trigger, the run, the repos, verify, the exact commands, what follows" {
   git init -q -b main "$T/origin"
   approval "$A1" merge requested "$NOW" '"close":["anfs","report","close","r-1","--commit","'"$H40"'","--source","core"],"then":["install: ppm install core/pcm -y"],"by_hand":["core: containers/ui changed: pcm down ui && pcm up ui, by hand"],"space_yml":["core: spaces/space.yml (approvals)"],"verify":{"argv":["anfs","work","run","fix-r-1","core","--","packages/anfs/tests/all"],"exit":0,"log":"verify.log"}'

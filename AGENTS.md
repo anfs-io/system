@@ -2119,7 +2119,7 @@ An id is the full one or its last 8 characters.
 
 | Command | Does |
 | --- | --- |
-| `anfs inbox [ls] [SPEC] [--all]` | `ID STEP SPACE WHAT RUN AGE STATUS`: what waits (`--all`: the last 30 days, answered and dismissed too); STEP `dispatch` for unhandled work; `requested (at a terminal)` where only a terminal answers |
+| `anfs inbox [ls] [SPEC] [--all]` | `ID STEP SPACE WHAT RUN AGE STATUS`: what waits (`--all`: the last 30 days, answered and dismissed too); STEP `dispatch` for unhandled work; `requested (at a terminal)` where only a terminal answers. On a terminal (the table's aligned form) a count follows the rows, `3 waiting` (`0 waiting` when empty; `--all`: `N in the last 30 days`); piped and `--json` never (table.sh has no footer convention: this is the first) |
 | `anfs inbox show <id> [--diff] [--log]` | the step and why it is the person's, the trigger, the run and its summary, per repo base..head with the commits and the diffstat, a warning when a `space.yml` changes, `verify:` (the last 20 lines), the exact commands, what is by hand, what follows; `would expire: ...` when it no longer holds; `--diff` the diff, `--log` the run's log; `--json` the record, the run, the verify tail |
 | `anfs inbox approve <id>... [--through install\|push] [-y]` | asks unless `-y`; a policy, a person's push and `--through push`: anfsd types the id back at the terminal instead (never `-y`). `--through` gives the run's later steps now (each its own `approval.given`) |
 | `anfs inbox refuse <id> [--reason T] [-y]` | the run ends canceled; its job stays |

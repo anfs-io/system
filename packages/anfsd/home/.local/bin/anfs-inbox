@@ -12,7 +12,7 @@
 #
 #   ls [SPEC] [--all]          ID STEP SPACE WHAT RUN AGE STATUS: what waits on the person (--all:
 #                              the last 30 days, answered and dismissed too); STEP is dispatch
-#                              for unhandled work
+#                              for unhandled work. On a terminal a count follows: `3 waiting`
 #   show <id> [--diff] [--log] the step and why it is the person's, the trigger, the run, per repo
 #                              base..head with the commits and the diffstat, verify:'s result, the
 #                              exact commands approve runs, what follows
@@ -60,7 +60,7 @@ RUNS="$ANFSD_STATE_HOME/runs"
 cli_cmd list "What waits on you: ID STEP SPACE WHAT RUN AGE STATUS. Approvals (merge,
 install, push, policy) and unhandled dispatch work (STEP dispatch: an event a rule
 rejected for stale, loop, its queue or rate, or still holds). --all: the last 30
-days, answered and dismissed too" --alias ls \
+days, answered and dismissed too. On a terminal a count follows (3 waiting)" --alias ls \
   --opt "-a --all: The last 30 days" --arg "[spec]"
 cli_cmd show "One item: the step and why it is yours, the trigger, the run and its summary,
 per repo the commits and the diffstat, verify:'s result, the exact commands approve
@@ -200,6 +200,17 @@ _ib_unhandled() {
   done
 }
 
+# The rows into the table; on a terminal (the table's aligned form) then a count of them, `N
+# waiting` (--all: `N in the last 30 days`); piped and --json the rows alone
+_ib_table() {
+  local -a rows
+  mapfile -t rows
+  if (( ${#rows[@]} )); then printf '%s\n' "${rows[@]}"; fi | anfs_table "ID STEP SPACE WHAT RUN AGE STATUS" "id step space what run age status full_id kind state"
+  anfs_json_on && return 0
+  [[ "${ANFS_TABLE:-}" == aligned || ( -z "${ANFS_TABLE:-}" && -t 1 ) ]] || return 0
+  if $1; then printf '%d in the last 30 days\n' "${#rows[@]}"; else printf '%d waiting\n' "${#rows[@]}"; fi
+}
+
 cmd_list() {
   local spec="${1:-}" all="${CLI_OPT[all]:-false}" now id step state space run req what term st
   local reason rule etype subj held t dism age
@@ -233,7 +244,7 @@ cmd_list() {
       [[ "$dism" == 0 ]] || st=dismissed
       anfs_row "${id: -8}" dispatch "$space" "$what" "" "$age" "$st" "$id" dispatch "$st"
     done < <(_ib_unhandled)
-  } | anfs_table "ID STEP SPACE WHAT RUN AGE STATUS" "id step space what run age status full_id kind state"
+  } | _ib_table "$all"
 }
 
 # An approval's directory from its id or last 8 characters, into REPLY; 1 when none
