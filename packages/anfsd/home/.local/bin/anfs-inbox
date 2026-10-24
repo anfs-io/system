@@ -16,11 +16,13 @@
 #   show <id> [--diff] [--log] the step and why it is the person's, the trigger, the run, per repo
 #                              base..head with the commits and the diffstat, verify:'s result, the
 #                              exact commands approve runs, what follows
-#   approve <id>... [--through install|push] [-y]
+#   approve <id>... [--through install|push] [--wait S] [-y]
 #                              given: anfsd performs it. Asks first (-y does not); a policy, a
 #                              push under push: person and --through push are typed back at the
-#                              terminal (never -y; 77 without one)
-#   refuse <id> [--reason T] [-y]  the run ends canceled; its job stays
+#                              terminal (never -y; 77 without one). Then waits (up to 60 s) for
+#                              anfsd and says what happened per step, what is left by hand and
+#                              what follows; exit 1 when a step failed
+#   refuse <id> [--reason T] [--wait S] [-y]  the run ends canceled; its job stays
 #   request merge|install|push --job J [--repo R]...
 #                              a request for a job worked in by hand (no run, no verify:)
 #   redispatch <id>... [-y]    unhandled work: a run after all (anfs agents redispatch)
@@ -66,14 +68,19 @@ cli_cmd show "One item: the step and why it is yours, the trigger, the run and i
 per repo the commits and the diffstat, verify:'s result, the exact commands approve
 runs, then what follows" \
   --opt "--diff: The full diff" --opt "--log: The run's log (anfs agents logs)" --arg "id"
-cli_cmd approve "Give approvals: anfsd performs each with the commands show lists. A policy
+cli_cmd approve "Give approvals: anfsd performs each with the commands show lists, then this
+says what happened per step (merged, installed, the failure and its log), what is left
+by hand and what follows (the next approval). Exit 1 when a step failed. A policy
 change, a push under push: person and --through push are typed back at the terminal
 (never with -y)" \
   --opt "--through STEP: Also give the run's later steps now (install, push)" \
   --opt "--via VIA: Who answers through (cli; ui: the ui's grant)" \
+  --opt "--wait SECONDS: How long to wait for anfsd to perform it (default 60; 0: do not wait)" \
   --opt "-y --yes: Do not ask" --arg "id..."
 cli_cmd refuse "Refuse an approval: the run ends canceled, its job stays" \
-  --opt "--reason TEXT: Why" --opt "--via VIA: cli or ui" --opt "-y --yes: Do not ask" --arg "id"
+  --opt "--reason TEXT: Why" --opt "--via VIA: cli or ui" \
+  --opt "--wait SECONDS: How long to wait for anfsd to record it (default 60; 0: do not wait)" \
+  --opt "-y --yes: Do not ask" --arg "id"
 cli_cmd request "Ask for a step of a job worked in by hand (no run, no verify:): merge, install
 or push, the person's to answer" \
   --opt "--job JOB: The job (anfs work list)" --opt "--repo REPO: One of its repos (again for more)" \
@@ -418,10 +425,12 @@ _ib_who() {
   fi
 }
 
+# An answer through anfsd inbox; approve and refuse wait for its outcome (--wait, 60 s)
 _ib_answer() {
   local id="$1" verb="$2"
   shift 2
   local -a a=(answer "$id" "$verb" --actor "$IB_ACTOR" --via "${CLI_OPT[via]:-cli}")
+  [[ "$verb" == dismiss ]] || a+=(--wait "${CLI_OPT[wait]:-60}")
   [[ -z "$IB_AS" ]] || a+=(--as "$IB_AS")
   ! anfs_json_on || a+=(--json)
   _ib_call "${a[@]}" "$@"
@@ -431,6 +440,7 @@ cmd_approve() {
   local q d step term space what th="${CLI_OPT[through]:-}" rc=0
   _ib_not_in_run "approve"
   [[ -z "$th" || "$th" == install || "$th" == push ]] || cli_usage_err "--through is install or push"
+  _ib_wait_ok
   _ib_who
   for q in "$@"; do
     _ib_approval "$q" || anfs_fail 2 "no approval $q (anfs inbox ls; unhandled work: redispatch or dismiss)"
@@ -454,6 +464,7 @@ cmd_approve() {
 cmd_refuse() {
   local q="$1" d
   _ib_not_in_run "refuse"
+  _ib_wait_ok
   _ib_who
   _ib_approval "$q" || anfs_fail 2 "no approval $q (anfs inbox ls)"
   d="$REPLY"
@@ -461,6 +472,10 @@ cmd_refuse() {
   local -a extra=()
   [[ -z "${CLI_OPT[reason]:-}" ]] || extra+=(--reason "${CLI_OPT[reason]}")
   _ib_answer "${d##*/}" refuse ${extra[@]+"${extra[@]}"}
+}
+
+_ib_wait_ok() {
+  [[ "${CLI_OPT[wait]:-60}" =~ ^[0-9]+$ ]] || cli_usage_err "--wait takes seconds (0: do not wait)"
 }
 
 cmd_request() {

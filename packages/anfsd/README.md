@@ -28,6 +28,8 @@ anfs agents show <run>; anfs agents logs <run> -f; anfs agents stop <run>
 anfs inbox                          # what waits on you: approvals (merge, install, push, policy), unhandled work
 anfs inbox show <id>                # the commits, the diffstat, verify:, the exact commands approve runs
 anfs inbox approve <id>             # anfsd performs it (a policy or a push: typed back at the terminal)
+                                    # then says what happened: merged core a..b, installed core/pcm,
+                                    # by hand: ..., next: install ... (anfs inbox approve <id>)
 anfs events ls --type 'container.*' -f   # containers as podman reports them
 anfs events validate                # the log against the event spec (anfsd validate)
 ```

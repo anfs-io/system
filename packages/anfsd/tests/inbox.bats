@@ -206,14 +206,26 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ ! -f "$STUB/anfsd.calls" ]
   ib approve 000a0001 -y
   [ "$status" -eq 0 ]
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli" ]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --wait 60" ]
   rm "$STUB/anfsd.calls"
   ANFS_ACTOR=claude:5a52abcd ib approve 000a0001 -y --through install --via ui
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor claude:5a52abcd --via ui --through install" ]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor claude:5a52abcd --via ui --wait 60 --through install" ]
   ib approve 000a0001 -y --through deploy
   [ "$status" -eq 64 ]
   ib approve ffffffff -y
   [ "$status" -eq 2 ]
+  # --wait: how long anfsd's outcome is waited for (0: not); passed on
+  rm "$STUB/anfsd.calls"
+  ib approve 000a0001 -y --wait 0
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --wait 0" ]
+  ib approve 000a0001 -y --wait soon
+  [ "$status" -eq 64 ]
+  # what anfsd inbox answer says (the outcome) and its exit pass through
+  printf '#!/bin/sh\necho "merged core f98e452..6d5753b (fast-forward)"\necho "install failed: boom"\nexit 1\n' > "$T/anfsd"
+  ib approve 000a0001 -y
+  [ "$status" -eq 1 ]
+  [ "${lines[0]}" = "merged core f98e452..6d5753b (fast-forward)" ]
+  [ "${lines[1]}" = "install failed: boom" ]
 }
 
 @test "approve a policy, or a push under push: person: no y/N here, anfsd asks at the terminal; its 77 passed on" {
@@ -221,23 +233,23 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   echo 77 > "$STUB/rc"
   ib approve 000a0003 -y
   [ "$status" -eq 77 ]
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A3 approve --actor shell:t --via cli -y" ]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A3 approve --actor shell:t --via cli --wait 60 -y" ]
   rm "$STUB/anfsd.calls" "$STUB/rc"
   ib approve 000a0003
   [ "$status" -eq 0 ]
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A3 approve --actor shell:t --via cli" ]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A3 approve --actor shell:t --via cli --wait 60" ]
   # --through push too
   approval "$A1" merge requested
   rm "$STUB/anfsd.calls"
   ib approve 000a0001 --through push
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --through push" ]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --wait 60 --through push" ]
 }
 
 @test "refuse --reason; dismiss --reason; redispatch through anfs agents (--again for stale and loop); request" {
   approval "$A1" merge requested
   ib refuse 000a0001 --reason "not this way" -y
   [ "$status" -eq 0 ]
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 refuse --actor shell:t --via cli --reason not this way" ]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 refuse --actor shell:t --via cli --wait 60 --reason not this way" ]
   rm "$STUB/anfsd.calls"
   runrec 01a16a00-0000-7000-8000-0000000000b1 rejected stale "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e1 r-2
   runrec 01a16a00-0000-7000-8000-0000000000b3 submitted "" rate "$NOW" 01a169de-e9bb-7000-8000-0000000000e3 r-4
@@ -256,6 +268,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   ib approve 000000b1 -y
   [ "$status" -eq 2 ]
   rm "$STUB/anfsd.calls"
+  cd "$T"
   ib request merge --job hand-1 --repo core --repo stack
   [ "$status" -eq 0 ]
   [ "$(cat "$STUB/anfsd.calls")" = "inbox request merge --job hand-1 --actor shell:t --repo core --repo stack" ]
@@ -298,5 +311,5 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   # under --grant write the answer goes on (anfsd's own 77 for what needs a terminal)
   run bash -c 'printf "%s\n" "{\"run\":[\"anfs\",\"inbox\",\"approve\",\"000a0001\"],\"yes\":true}" | "$HOME/.local/bin/anfs" rpc --grant write'
   [[ "${lines[0]}" == '{"exit":0'* ]]
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli" ]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --wait 60" ]
 }
