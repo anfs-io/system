@@ -100,6 +100,11 @@ nats_up() {
 JSON
 }
 
+# anfsd's notifier ok, 3 sent today
+notify_ok() {
+  printf '{"state":"ok","via":"terminal-notifier","since":"2026-10-24T09:00:00Z","day":"%s","sent":3}\n' "$(date +%F)" > "$AS/notify.json"
+}
+
 # launchd has <label> running as <pid>
 running() { printf 'gui/501/%s = {\n\tstate = running\n\tpid = %s\n}\n' "$1" "$2" > "$STUB/launchd/$1"; }
 
@@ -119,6 +124,7 @@ spool() {
   running io.anfs.anfsd "$p"
   echo "$p" > "$AS/anfsd.pid"
   echo '{"state":"connected","since":"2026-10-23T18:00:00Z"}' > "$AS/podman.json"
+  notify_ok
   ANFS_SERVICE_OS=macos bus status
   kill "$p"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
@@ -129,8 +135,9 @@ spool() {
   [ "${lines[4]}" = "recorder	ok	consumer anfsd-recorder: 3 pending, 1 awaiting ack (direct publishes into <scope>/<YYYY-MM>.bus.jsonl)" ]
   [ "${lines[5]}" = "dispatch	ok	0 rules loaded, 0 disabled, 0 invalid; 0 working, 0 queued, 0 held" ]
   [ "${lines[6]}" = "podman	ok	connected since 2026-10-23T18:00:00Z: container.* and pod.* into the host scope" ]
-  [ "${lines[7]}" = "inbox	ok	0 waiting" ]
-  [ "${#lines[@]}" -eq 8 ]
+  [ "${lines[7]}" = "notify	ok	terminal-notifier, 3 sent today" ]
+  [ "${lines[8]}" = "inbox	ok	0 waiting" ]
+  [ "${#lines[@]}" -eq 9 ]
   grep -q '^http://127.0.0.1:47223/jsz?streams=true&config=true&consumers=true$' "$STUB/curl.log"
 }
 
@@ -163,8 +170,9 @@ JSON
   [ "${lines[7]}" = "harness pi	fail	pi is not on PATH (a rule uses it)" ]
   [ "${lines[8]}" = "harness antigravity	ok	$T/bin/agy, version not asked: agy --version hangs" ]
   [ "${lines[9]}" = "podman	stopped	anfsd is not running" ]
-  [ "${lines[10]}" = "inbox	ok	0 waiting" ]
-  [ "${#lines[@]}" -eq 11 ]
+  [ "${lines[10]}" = "notify	stopped	anfsd is not running" ]
+  [ "${lines[11]}" = "inbox	ok	0 waiting" ]
+  [ "${#lines[@]}" -eq 12 ]
 }
 
 @test "status: NATS down and anfsd stopped: each says so, exit 1; nothing installed says how" {
@@ -248,15 +256,17 @@ JSON
   sleep 30 & local p=$!
   echo "$p" > "$AS/anfsd.pid"
   echo '{"state":"connected","since":"2026-10-23T18:00:00Z"}' > "$AS/podman.json"
+  echo '{"state":"unavailable","error":"no notify-send","sent":0}' > "$AS/notify.json"
   ANFS_SERVICE_OS=linux bus status
   [ "$status" -eq 1 ]
   [ "${lines[2]}" = "anfsd	ok	pid $p, dev (from source: $T/dev-anfsd)" ]
-  [ "${lines[7]}" = "linger	off	loginctl enable-linger $USER: without it the bus stops when you log out" ]
+  [ "${lines[7]}" = "notify	unavailable	no notify-send" ]
+  [ "${lines[8]}" = "linger	off	loginctl enable-linger $USER: without it the bus stops when you log out" ]
   echo yes > "$STUB/linger"
   ANFS_SERVICE_OS=linux bus status
   kill "$p"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [ "${lines[7]}" = "linger	ok	the bus runs without a login" ]
+  [ "${lines[8]}" = "linger	ok	the bus runs without a login" ]
 }
 
 @test "status: podman: connected, away (the error, the next try; exit 0), off (exit 0), no state, anfsd down" {
@@ -266,6 +276,7 @@ JSON
   sleep 30 & local p=$!
   running io.anfs.anfsd "$p"
   echo "$p" > "$AS/anfsd.pid"
+  notify_ok
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
   [ "${lines[6]}" = "podman	fail	anfsd has written no podman.json (an anfsd before v0.3.0: anfs bus restart anfsd)" ]
@@ -393,4 +404,40 @@ n2" ]
   echo '{"id":"01a16b00-0000-7000-8000-0000000a0002","step":"policy","state":"requested","space":"anfs-dev","requested":"'"$NOW"'","now":"merge=auto"}' > "$A/01a16b00-0000-7000-8000-0000000a0002/approval.json"
   ANFS_SERVICE_OS=macos bus status
   [[ "$output" == *"inbox	ok	2 waiting (2 approvals, 0 unhandled), oldest 2h; a policy change waits: anfs-dev (anfs inbox)"* ]] || { echo "$output"; false; }
+}
+
+@test "status: notify: ok (the notifier, sent today; another day's count is 0), off and unavailable (exit 0), failing, no state, anfsd down" {
+  installed
+  nats_up
+  running io.anfs.nats 111
+  sleep 30 & local p=$!
+  running io.anfs.anfsd "$p"
+  echo "$p" > "$AS/anfsd.pid"
+  echo '{"state":"connected","since":"2026-10-23T18:00:00Z"}' > "$AS/podman.json"
+  ANFS_SERVICE_OS=macos bus status
+  [ "$status" -eq 1 ]
+  [ "${lines[7]}" = "notify	fail	anfsd has written no notify.json (an anfsd before agents/06c: anfs bus restart anfsd)" ]
+  notify_ok
+  ANFS_SERVICE_OS=macos bus status
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "${lines[7]}" = "notify	ok	terminal-notifier, 3 sent today" ]
+  echo '{"state":"ok","via":"osascript","day":"2020-01-01","sent":9}' > "$AS/notify.json"
+  ANFS_SERVICE_OS=macos bus status
+  [ "${lines[7]}" = "notify	ok	osascript, 0 sent today" ]
+  echo '{"state":"off","sent":0}' > "$AS/notify.json"
+  ANFS_SERVICE_OS=macos bus status
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "${lines[7]}" = "notify	off	ANFSD_NOTIFY=off (anfsd.local.env)" ]
+  echo '{"state":"unavailable","error":"no terminal-notifier or osascript","sent":0}' > "$AS/notify.json"
+  ANFS_SERVICE_OS=macos bus status
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "${lines[7]}" = "notify	unavailable	no terminal-notifier or osascript" ]
+  printf '{"state":"failing","via":"curl","error":"curl: (6) Could not resolve host","day":"%s","sent":2}\n' "$(date +%F)" > "$AS/notify.json"
+  ANFS_SERVICE_OS=macos bus status
+  [ "$status" -eq 1 ]
+  [ "${lines[7]}" = "notify	fail	curl: (6) Could not resolve host (2 sent today)" ]
+  kill "$p"
+  wait "$p" 2>/dev/null || true
+  ANFS_SERVICE_OS=macos bus status
+  [ "${lines[7]}" = "notify	stopped	anfsd is not running" ]
 }

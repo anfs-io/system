@@ -8,14 +8,15 @@ the person approves each step (`land:`, `approvals:`; `anfs inbox`); and renders
 the report file (BACKLOG.md as a view); and follows `podman events`, writing what containers and
 pods do as `container.*` and `pod.*` events in the host scope; and records what other layers
 publish to NATS directly (its consumer `anfsd-recorder`) into `<scope>/<YYYY-MM>.bus.jsonl` beside
-the spool's month file, so the files stay the complete record. Every event follows the event
+the spool's month file, so the files stay the complete record; and pops an OS notification when
+an approval waits on you (`notify:` in `space.yml`, `ANFSD_NOTIFY`). Every event follows the event
 spec, https://github.com/anfs-io/events (`anfs events validate` runs `anfsd validate` over the
 log). AGENTS.md, "The bus" and "Dispatch"; the code and its own
 docs are in anfs-io/runtime.
 
 ```bash
 ppm install core/nats core/anfsd
-anfs bus status                     # nats, jetstream, anfsd, the shipper's lag, the recorder, dispatch, podman, inbox
+anfs bus status                     # nats, jetstream, anfsd, the shipper's lag, the recorder, dispatch, podman, notify, inbox
 anfs bus logs anfsd -f
 anfs bus restart anfsd
 anfs bus reload                     # the dispatch rules again (SIGHUP)
@@ -59,14 +60,16 @@ pinned (`sha256: {}`), `ppm install core/anfsd` needs `ANFSD_BIN`.
   requests, removed once handled), `approvals/<id>/` (`approval.json`, `commits.txt`,
   `diffstat.txt`, `verify.log`, `step.log`, `answer.json`: `anfs inbox`), `policy/<space id>.json`
   (the `approvals:` in force, as the person last accepted it), `podman.json` (podman's state for `anfs
-  bus status`: connected, away with the error and the next try, or off). Kept by `ppm remove core/anfsd`.
+  bus status`: connected, away with the error and the next try, or off), `notify.json` (the
+  notifier's: ok with which and how many today, off, unavailable with why, failing). Kept by `ppm remove core/anfsd`.
 - Settings: `~/.config/anfsd/anfsd.env` (linked; `anfsd.local.env` for this machine):
   `ANFSD_BIN`, the stream's `ANFSD_STREAM_MAX_AGE` (90d) and `ANFSD_STREAM_MAX_BYTES` (1GiB), the
   duplicate window `ANFSD_DUP_WINDOW` (24h), the shipper's `ANFSD_SHIP_RATE` (100/s per space)
   and `ANFSD_SHIP_BURST` (1000), `ANFSD_MAX_RUNS` (2: runs at once on this host),
   `ANFSD_PODMAN` (on; `off` never runs podman), `ANFSD_RUN_EVENTS_MAX` (1000: lines a run's spool
-  may put in the log) and `ANFSD_CLAUDE_BARE` (off; `on` runs claude with `--bare`, for an API-key
-  host only).
+  may put in the log), `ANFSD_CLAUDE_BARE` (off; `on` runs claude with `--bare`, for an API-key
+  host only), `ANFSD_NOTIFY` (on; `off`: no notifications on this host) and `ANFSD_NOTIFY_CMD` (an
+  argv instead of the OS's notifier, `{{title}}` and `{{message}}` replaced; never a shell).
 
 ## Podman
 
@@ -81,6 +84,18 @@ installed; on macOS the podman machine stopped) the child ends and is started ag
 reconcile), `podman.disconnected` when it goes. `anfs bus status` shows it `away` without failing
 the exit: on macOS a stopped machine is normal. podman is found on the service's PATH (the one
 the install had).
+
+## Notifications
+
+An `approval.requested` to you pops one OS notification per space: the first event opens a 10 s
+window, and what is still unanswered at its end is one notification (`anfs-dev: merge core +3
+(r-20261024-2)`, or `anfs-dev: 2 approvals waiting`; the message `anfs inbox`), so an `auto`
+approval pops none; at most one a minute per space. A space's `notify:` lists the event types it
+wants (`notify: [approval.requested, run.rejected]`; `notify: []` for none). On macOS
+terminal-notifier when it is on PATH (`brew install terminal-notifier`), else osascript; on Linux
+notify-send, which needs the user's session bus (`systemctl --user show-environment | grep
+DBUS`). Your Focus / do-not-disturb decides when you see them. `anfs bus status` says `notify ok,
+terminal-notifier, 3 sent today`, `off` or `unavailable` (why).
 
 ## Pins after a release
 
