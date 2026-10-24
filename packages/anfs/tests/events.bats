@@ -622,3 +622,111 @@ stopped" ]
 deadline" ]
   [[ "$cpu" =~ ^0:00\.[0-1] ]]
 }
+
+# --- cursors (agents/06a) ---------------------------------------------------------------------------
+
+@test "--cursor: a new file starts at the ends; then exactly what came after, and again nothing; 0600" {
+  cd "$HOME/spaces/acme"
+  emit report.filed r-old title=old
+  run ev ls acme --cursor "$T/c"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ "$(stat -f %Lp "$T/c" 2>/dev/null || stat -c %a "$T/c")" = 600 ]
+  size=$(wc -c < "$EV/acmeroot22/$(TZ=UTC printf '%(%Y-%m)T' -1).jsonl" | tr -d ' ')
+  grep -q "\"files\":{\"acmeroot22/$(TZ=UTC printf '%(%Y-%m)T' -1).jsonl\":$size}" "$T/c"
+  emit report.filed r-1 title=héllo
+  emit report.filed r-2 title=two
+  run ev ls acme --cursor "$T/c"
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 2 ]
+  [[ "${lines[0]}" == *r-1* && "${lines[1]}" == *r-2* ]]
+  id2=$(tail -n 1 "$EV"/acmeroot22/*.jsonl | sed 's/.*"id":"\([^"]*\)".*/\1/')
+  grep -q "\"last\":\"$id2\"" "$T/c"
+  run ev ls acme --cursor "$T/c"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  grep -q "\"last\":\"$id2\"" "$T/c"
+  run ev ls --help
+  [[ "$output" == *"by id order, not log position"* ]]
+  [[ "$output" == *"--cursor FILE"* ]]
+}
+
+@test "--cursor: two events appended 10:02 then 10:01 (by id) are both delivered after a cursor taken before them; --after gives only the first" {
+  cd "$HOME/spaces/acme"
+  now=$(( EPOCHSECONDS * 1000 ))
+  emit ANFS_EVENTS_TEST_MS=$(( now - 180000 )) report.filed r-1000 title=x
+  ev ls acme --cursor "$T/c" >/dev/null
+  id1=$(tail -n 1 "$EV"/acmeroot22/*.jsonl | sed 's/.*"id":"\([^"]*\)".*/\1/')
+  emit ANFS_EVENTS_TEST_MS=$(( now - 60000 )) report.filed r-1002 title=x
+  emit ANFS_EVENTS_TEST_MS=$(( now - 120000 )) report.filed r-1001 title=x
+  run ev ls acme --cursor "$T/c"
+  [ "${#lines[@]}" -eq 2 ]
+  [[ "${lines[0]}" == *r-1002* && "${lines[1]}" == *r-1001* ]]
+  # a reader who resumed after the 10:02 one by id never sees the 10:01 one
+  id2=$(grep r-1002 "$EV"/acmeroot22/*.jsonl | sed 's/.*"id":"\([^"]*\)".*/\1/')
+  run ev ls acme --after "$id2"
+  [[ "$output" != *r-1001* ]]
+  # and the recorder's file: a late line there too
+  ms=$(( now - 240000 ))
+  id=$(printf '%012x' "$ms"); id="${id:0:8}-${id:8:4}-7000-8000-000000000002"
+  t=$(TZ=UTC printf '%(%Y-%m-%dT%H:%M:%S)T' $(( ms / 1000 ))).$(printf '%03d' $(( ms % 1000 )))Z
+  printf '{"specversion":"1.0","id":"%s","source":"/cnfs/spaces/acmeroot22","type":"io.cnfs.app.thing.done","subject":"s","time":"%s","datacontenttype":"application/json","actor":"cnfs:app","anfsv":1,"data":{}}\n' "$id" "$t" >> "$EV/acmeroot22/$(TZ=UTC printf '%(%Y-%m)T' $(( ms / 1000 ))).bus.jsonl"
+  run ev ls acme --cursor "$T/c"
+  [ "${#lines[@]}" -eq 1 ]
+  [[ "${lines[0]}" == *cnfs.app.thing.done* ]]
+  grep -q '\.bus\.jsonl":' "$T/c"
+}
+
+@test "--cursor: an offset at a line mid-file resumes at the next line, not the next id; one past the end warns once and reads from 0" {
+  cd "$HOME/spaces/acme"
+  now=$(( EPOCHSECONDS * 1000 ))
+  emit ANFS_EVENTS_TEST_MS=$(( now - 1000 )) report.filed r-a title=a
+  emit ANFS_EVENTS_TEST_MS=$(( now - 3000 )) report.filed r-b title=b
+  emit ANFS_EVENTS_TEST_MS=$(( now - 2000 )) report.filed r-c title=c
+  f="$EV/acmeroot22/$(TZ=UTC printf '%(%Y-%m)T' -1).jsonl"
+  off=$(head -n 1 "$f" | wc -c | tr -d ' ')
+  printf '{"v":1,"files":{"acmeroot22/%s":%s},"last":"","at":"2026-10-24T00:00:00Z"}\n' "${f##*/}" "$off" > "$T/c"
+  run ev ls acme --cursor "$T/c"
+  [ "${#lines[@]}" -eq 2 ]
+  [[ "${lines[0]}" == *r-b* && "${lines[1]}" == *r-c* ]]
+  printf '{"v":1,"files":{"acmeroot22/%s":999999},"last":"","at":"2026-10-24T00:00:00Z"}\n' "${f##*/}" > "$T/c"
+  run --separate-stderr ev ls acme --cursor "$T/c"
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 3 ]
+  [ "$(grep -c 'shorter' <<< "$stderr")" -eq 1 ]
+  run --separate-stderr ev ls acme --cursor "$T/c"
+  [ -z "$output" ]
+  [ -z "$stderr" ]
+}
+
+@test "--cursor -f --once: each run takes the next event, already in the log or appended while it waits" {
+  cd "$HOME/spaces/acme"
+  ev ls acme --cursor "$T/c" >/dev/null
+  emit report.filed r-1 title=x
+  emit report.filed r-2 title=x
+  run ev ls acme -f --once --cursor "$T/c"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *r-1* && "$output" != *r-2* ]]
+  run ev ls acme -f --once --cursor "$T/c"
+  [[ "$output" == *r-2* ]]
+  ( ev ls acme -f --once --cursor "$T/c" > "$T/once" 2>&1 3>&- ) 3>&- &
+  bg=$!
+  sleep 1.5
+  emit report.filed r-3 title=x
+  for _ in $(seq 50); do kill -0 "$bg" 2>/dev/null || break; sleep 0.1; done
+  ! kill -0 "$bg" 2>/dev/null
+  grep -q r-3 "$T/once"
+  run ev ls acme --cursor "$T/c"
+  [ -z "$output" ]
+}
+
+@test "--cursor: older months not in the map are done, a newer month's file is read from its start" {
+  cd "$HOME/spaces/acme"
+  mkdir -p "$EV/acmeroot22"
+  emit ANFS_EVENTS_TEST_MS=1790000000000 report.filed r-sep title=x   # 2026-09
+  printf '{"v":1,"files":{},"last":"","at":"2026-10-01T00:00:00Z"}\n' > "$T/c"
+  emit ANFS_EVENTS_TEST_MS=1792000000000 report.filed r-oct title=x   # 2026-10
+  run ev ls acme --cursor "$T/c"
+  [ "${#lines[@]}" -eq 1 ]
+  [[ "$output" == *r-oct* ]]
+}

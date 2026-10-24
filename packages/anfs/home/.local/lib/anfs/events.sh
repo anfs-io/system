@@ -44,8 +44,26 @@
 # stamp needs. Reading (events ls, report wait) still reads the log: a run sees its own events
 # there once anfsd has ingested them, a second or so later.
 #
+# A CURSOR (agents/06a): where a reader is in the log, as a byte offset per month file (the
+# shipper's cursors.json shape), never an id: ids are creation order, and a line can be appended
+# late with an older id (a run's own events, ingested a second or more later; the recorder's
+# .bus.jsonl). The month files are append-only, so an offset is exact. One line of JSON:
+#
+#   {"v":1,"files":{"<scope>/2026-10.jsonl":418233,"<scope>/2026-10.bus.jsonl":2071},
+#    "last":"<the last delivered event's id, for display>","at":"<UTC>"}
+#
+# (a pending cursor, lease.sh's, also has "claim"). A key is <scope>/<file> (the space id or host):
+# one shape for a reader of one scope or many. The offset is just past the last complete line
+# consumed. A file not in the map is read from its start when its month is the newest the map has
+# for its scope (or, with none, the month of "at") or newer, and is done when older. An offset past
+# a file's end is warned about once and that file is read from 0: a duplicate, never a gap.
+# anfs_events_cursor_init (the ends of the current files), anfs_events_from <cursor> <fn> (the
+# backlog from the positions, file by file, in log order), anfs_events_follow_from <cursor> <fn>
+# (then following), anfs_events_cursor_save <file> [claim] (the positions reached, through
+# files.sh's anfs_write_atomic); `events ls --cursor FILE` is them.
+#
 # Functions only, the bash floor (5.2: EPOCHREALTIME, SRANDOM), no tool's code. Needs paths.sh,
-# log.sh, and for events ls cli.sh and table.sh.
+# log.sh, and for events ls cli.sh and table.sh; for cursors files.sh.
 
 ANFS_EVENTS_HOME="$ANFS_STATE_HOME/events"
 ANFS_EVENT_MAX=4096
@@ -54,8 +72,8 @@ ANFS_EVENT_STAMP_RESERVE=512
 # The namespaces other layers own (the spec's REGISTRY.md): io.<ns>.* is theirs, its short type
 # <ns>.<rest>; anfs's own types never start with one
 ANFS_EVENT_NAMESPACES="cnfs lgat rws roteoh"
-# The types toolkit code emits, anfsd's run.*, approval.*, inbox.*, container.*, pod.* and podman.* included (completion; a glob of each noun is offered too)
-ANFS_EVENT_TYPES="report.filed report.closed source.updated package.installed package.removed package.failed run.submitted run.working run.auth-required run.completed run.failed run.canceled run.rejected approval.requested approval.given approval.refused approval.expired approval.done approval.failed inbox.dismissed container.created container.started container.stopped container.died container.removed container.paused container.unpaused container.health pod.created pod.started pod.stopped pod.removed podman.connected podman.disconnected"
+# The types toolkit code emits, anfsd's run.*, approval.*, inbox.*, container.*, pod.* and podman.* included, and wsm's lease.* (completion; a glob of each noun is offered too)
+ANFS_EVENT_TYPES="report.filed report.closed source.updated package.installed package.removed package.failed run.submitted run.working run.auth-required run.completed run.failed run.canceled run.rejected approval.requested approval.given approval.refused approval.expired approval.done approval.failed inbox.dismissed container.created container.started container.stopped container.died container.removed container.paused container.unpaused container.health pod.created pod.started pod.stopped pod.removed podman.connected podman.disconnected lease.claimed lease.released lease.expired"
 
 # --- space ids ------------------------------------------------------------------------------
 
@@ -417,7 +435,8 @@ first match (how an agent waits: wsm events ls -f --once
     --opt "--subject SUBJECT: Only events about this (exact)" \
     --opt "--since WHEN: Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)" \
     --opt "--by ACTOR: Only events by this actor (a glob: claude:*)" \
-    --opt "--after ID: Only events after this event id" \
+    --opt "--after ID: Only events after this event id, by id order, not log position: a line can arrive late with an older id (a run's own events, another layer's); to resume without a gap, use --cursor" \
+    --opt "--cursor FILE: Read from the log positions FILE holds (from the ends of the current files when it does not exist yet), in log order, and save the positions reached into it: resumes exactly, whatever the ids" \
     --opt "-f --follow: Keep printing new events as they are appended" \
     --opt "--once: With -f, print the first match and exit 0" \
     "$@" --arg "[spec...]"
@@ -557,6 +576,7 @@ anfs_events_ls() {
       cli_usage_err "--since takes 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]]"
     fi
   fi
+  [[ -z "${CLI_OPT[cursor]:-}" ]] || { _anfs_ev_ls_cursor "${CLI_OPT[cursor]}"; return; }
 
   # The backlog: every month file (from --since's month), both of a month (the spool's and the
   # recorder's .bus.jsonl), oldest first. With -f, each scope's newest month's files are read
@@ -601,6 +621,50 @@ anfs_events_ls() {
   $follow || return 0
 
   anfs_events_follow _anfs_ev_ls_line
+}
+
+# `events ls --cursor FILE`: from FILE's positions, in log order (file by file, not merged by
+# id), the filters as usual; the positions reached saved into FILE after the backlog, and with -f
+# after each printed line (--once: just past the line it printed). Printing comes first, so a
+# reader killed in between prints a line again rather than missing one. 1 when FILE cannot be
+# written (a warning)
+_anfs_ev_ls_cursor() {
+  local cur="$1" rc=0
+  [[ "$cur" != */ && ! -d "$cur" ]] || cli_usage_err "--cursor takes a file"
+  if ! declare -F anfs_write_atomic >/dev/null; then
+    # shellcheck source=/dev/null
+    source "$ANFS_LIB_DIR/files.sh"
+  fi
+  _EVF_CUR_FILE="$cur" _EVF_OUT="" _EVF_SAVE=false
+  anfs_events_from "$cur" _anfs_ev_cur_line && rc=10
+  [[ -z "$_EVF_OUT" ]] || _anfs_ev_print "$_EVF_OUT"
+  _EVF_OUT=""
+  _anfs_ev_cur_save || return 1
+  (( rc != 10 )) || return 0
+  ${CLI_OPT[follow]:-false} || return 0
+  _EVF_SAVE=true
+  anfs_events_follow _anfs_ev_cur_line || true
+  _anfs_ev_cur_save
+}
+
+_anfs_ev_cur_save() {
+  anfs_events_cursor_save "$_EVF_CUR_FILE" && return 0
+  _anfs_ev_warn "cannot save the cursor $(anfs_display "$_EVF_CUR_FILE"): the next read repeats these"
+  return 1
+}
+
+# A line read from a cursor: printed when it matches (kept for the table without -f); while
+# following, the cursor saved after it. 0 (stop) with --once
+_anfs_ev_cur_line() {
+  _anfs_ev_match "$1" || return 1
+  _EV_LAST="$EV_ID"
+  if ${CLI_OPT[follow]:-false}; then
+    _anfs_ev_print "$(_anfs_ev_out "$1")"$'\n'
+  else
+    _EVF_OUT+="$(_anfs_ev_out "$1")"$'\n'
+  fi
+  ! $_EVF_SAVE || _anfs_ev_cur_save || true
+  ${CLI_OPT[once]:-false}
 }
 
 # --- events validate ---------------------------------------------------------------------------
@@ -670,13 +734,15 @@ anfs_events_follow_init() {
 }
 
 # Follow the scopes (ANFS_EVENTS_DIRS, or every one with ANFS_EVENTS_EVERY=true) from where
-# anfs_events_ls's backlog or anfs_events_follow_init left each: a tick a second, the lines each
-# scope's newest month's files (its .jsonl and .bus.jsonl) gained handed to <fn> one by one; a new
-# month's file, a new scope or a file that did not exist is read from its start. 0 when <fn> returns 0 for a line (stop), 1
-# when the deadline (epoch seconds) passes. The tick sleeps (_anfs_ev_tick): no loop spins.
-# Usage: anfs_events_follow <fn> [deadline]
+# anfs_events_ls's backlog, anfs_events_follow_init or anfs_events_from left each: a tick a second,
+# the lines each scope's newest month's files (its .jsonl and .bus.jsonl) gained handed to <fn>
+# one by one; a new month's file, a new scope or a file that did not exist is read from its start.
+# 0 when <fn> returns 0 for a line (stop), 1 when the deadline (epoch seconds) passes, 2 when
+# <tick fn> (run after each tick's reading) returns non-zero. The tick sleeps (_anfs_ev_tick): no
+# loop spins.
+# Usage: anfs_events_follow <fn> [deadline] [tick fn]
 anfs_events_follow() {
-  local fn="$1" deadline="${2:-}" d f
+  local fn="$1" deadline="${2:-}" tickfn="${3:-}" d f
   while :; do
     [[ -z "$deadline" ]] || (( EPOCHSECONDS < deadline )) || return 1
     _anfs_ev_tick
@@ -691,7 +757,7 @@ anfs_events_follow() {
             [[ -n "${_EV_FD[$f]:-}" ]] || continue
             _anfs_ev_drain "$f" "$fn" && return 0
             exec {_EV_FD[$f]}<&-
-            unset '_EV_FD[$f]' '_EV_PEND[$f]'
+            unset '_EV_FD[$f]' '_EV_PEND[$f]' '_EV_POS[$f]'
           done
         fi
         _EV_CUR[$d]="$_EV_MONTH"
@@ -701,14 +767,20 @@ anfs_events_follow() {
         if [[ -z "${_EV_FD[$f]:-}" ]]; then
           exec {_EV_FD[$f]}<"$f"
           _EV_PEND[$f]=""
+          ! $_EV_TRACK || _EV_POS[$f]=0
         fi
         _anfs_ev_drain "$f" "$fn" && return 0
       done
     done
+    [[ -z "$tickfn" ]] || "$tickfn" || return 2
   done
 }
 
-# Hand what a followed file gained to <fn>, line by line; 0 when <fn> said stop
+# Hand what a followed file gained to <fn>, line by line; 0 when <fn> said stop. With _EV_TRACK,
+# _EV_POS[file] is the offset past each line before <fn> gets it (a partial last line waits in
+# _EV_PEND and is not counted until it is complete)
+_EV_TRACK=false
+declare -gA _EV_POS=()
 _anfs_ev_drain() {
   local f="$1" fn="$2" el line
   local -a got=()
@@ -717,7 +789,170 @@ _anfs_ev_drain() {
     if [[ "$el" != *$'\n' ]]; then _EV_PEND[$f]+="$el"; continue; fi
     line="${_EV_PEND[$f]:-}${el%$'\n'}"
     _EV_PEND[$f]=""
+    if $_EV_TRACK; then _anfs_ev_blen "$line"; _EV_POS[$f]=$(( ${_EV_POS[$f]:-0} + REPLY + 1 )); fi
     "$fn" "$line" && return 0
   done
   return 1
+}
+
+# The length of <text> in bytes, into REPLY
+_anfs_ev_blen() { local LC_ALL=C; REPLY=${#1}; }
+
+# --- cursors (see the header) -------------------------------------------------------------------
+
+# Read a cursor file: _EV_CMAP[<scope>/<file>]=offset, _EV_CAT (its "at"), _EV_CLAST, _EV_CCLAIM.
+# 0 read; 1 no file; 2 a file that does not parse (warned about)
+anfs_events_cursor_read() {
+  local f="$1" line rest re='"([a-z0-9]{10}|host)/([0-9]{4}-[0-9]{2}(\.bus)?\.jsonl)":([0-9]+)'
+  declare -gA _EV_CMAP=()
+  _EV_CAT="" _EV_CLAST="" _EV_CCLAIM=""
+  [[ -e "$f" ]] || return 1
+  { IFS= read -r line < "$f"; } 2>/dev/null || [[ -n "${line:-}" ]] || line=""
+  if [[ "$line" != '{"v":1,'*'}' || "$line" != *'"files":{'* ]]; then
+    _anfs_ev_warn "$(anfs_display "$f") is not a cursor"
+    return 2
+  fi
+  rest="${line#*\"files\":\{}"
+  rest="${rest%%\}*}"
+  while [[ "$rest" =~ $re ]]; do
+    _EV_CMAP["${BASH_REMATCH[1]}/${BASH_REMATCH[2]}"]=$(( 10#${BASH_REMATCH[4]} ))
+    rest="${rest#*"${BASH_REMATCH[0]}"}"
+  done
+  [[ ! "$line" =~ \"at\":\"([0-9T:Z-]+)\" ]] || _EV_CAT="${BASH_REMATCH[1]}"
+  [[ ! "$line" =~ \"last\":\"([0-9a-f-]+)\" ]] || _EV_CLAST="${BASH_REMATCH[1]}"
+  [[ ! "$line" =~ \"claim\":\"([0-9a-f-]+)\" ]] || _EV_CCLAIM="${BASH_REMATCH[1]}"
+  return 0
+}
+
+# The offset past the last complete line of <file>, into REPLY (reads it once, no fork)
+_anfs_ev_end() {
+  local fd s
+  local -a got=()
+  REPLY=0
+  exec {fd}<"$1" || return 1
+  mapfile -u "$fd" got
+  exec {fd}<&-
+  (( ${#got[@]} )) || return 0
+  [[ "${got[-1]}" == *$'\n' ]] || unset 'got[-1]'
+  local IFS=
+  s="${got[*]}"
+  _anfs_ev_blen "$s"
+}
+
+# A cursor at the ends of each scope's newest month's files (ANFS_EVENTS_DIRS, or every scope),
+# written to <file>; nothing read. 1 when it cannot be written
+anfs_events_cursor_init() {
+  local d f
+  declare -gA _EV_POS=()
+  _EV_LAST=""
+  _anfs_ev_scopes
+  for d in ${_EV_SCOPES[@]+"${_EV_SCOPES[@]}"}; do
+    _anfs_ev_files "$d"
+    [[ -n "$_EV_MONTH" ]] || continue
+    for f in "$d/$_EV_MONTH.jsonl" "$d/$_EV_MONTH.bus.jsonl"; do
+      [[ -f "$f" ]] || continue
+      _anfs_ev_end "$f" && _EV_POS[$f]="$REPLY"
+    done
+  done
+  declare -gA _EV_CKEEP=()
+  anfs_events_cursor_save "$1"
+}
+
+# Save the positions reached (_EV_POS, and _EV_CKEEP: the entries of scopes this reader does not
+# read), _EV_LAST and now into the cursor <file>, atomically (0600); with <claim>, as a pending
+# cursor of that claim. 1 when it cannot be written
+anfs_events_cursor_save() {
+  local f="$1" claim="${2:-}" k files="" t
+  for k in "${!_EV_POS[@]}"; do files+="${files:+,}\"${k#"$ANFS_EVENTS_HOME"/}\":${_EV_POS[$k]}"; done
+  for k in ${_EV_CKEEP[@]+"${!_EV_CKEEP[@]}"}; do files+="${files:+,}\"$k\":${_EV_CKEEP[$k]}"; done
+  TZ=UTC printf -v t '%(%Y-%m-%dT%H:%M:%SZ)T' -1
+  anfs_write_atomic "$f" "{\"v\":1${claim:+,\"claim\":\"$claim\"},\"files\":{$files},\"last\":\"${_EV_LAST:-}\",\"at\":\"$t\"}"$'\n' 600
+}
+
+# Read the scopes (ANFS_EVENTS_DIRS, or every one) from the positions in the cursor <file> (from
+# the ends of the current files when there is none; from the starts of the newest month's when it
+# does not parse: a duplicate, never a gap), handing each complete line to <fn> in log order, file
+# by file, oldest month first, and leave each scope's newest month's files open for
+# anfs_events_follow. _EV_POS holds the positions reached. 0 when <fn> said stop, else 1.
+# Usage: anfs_events_from <cursor file> <fn>
+anfs_events_from() {
+  local cur="$1" fn="$2" d f name key off month base scope fd skip rc=0 k
+  declare -gA _EV_CUR=() _EV_FD=() _EV_PEND=() _EV_POS=() _EV_CKEEP=()
+  _EV_TRACK=true _EV_LAST=""
+  anfs_events_cursor_read "$cur" || rc=$?
+  _EV_LAST="$_EV_CLAST"
+  _anfs_ev_scopes
+  if (( rc == 1 )); then
+    anfs_events_cursor_init "$cur" || _anfs_ev_warn "cannot write $(anfs_display "$cur")"
+    for d in ${_EV_SCOPES[@]+"${_EV_SCOPES[@]}"}; do
+      _anfs_ev_files "$d"
+      [[ -n "$_EV_MONTH" ]] || continue
+      _EV_CUR[$d]="$_EV_MONTH"
+      for f in "$d/$_EV_MONTH.jsonl" "$d/$_EV_MONTH.bus.jsonl"; do
+        [[ -n "${_EV_POS[$f]:-}" ]] || continue
+        _anfs_ev_open_at "$f" "${_EV_POS[$f]}"
+      done
+    done
+    return 1
+  fi
+  # the entries of scopes not read here are kept as they are
+  local -A ours=()
+  for d in ${_EV_SCOPES[@]+"${_EV_SCOPES[@]}"}; do ours[${d##*/}]=1; done
+  for k in "${!_EV_CMAP[@]}"; do [[ -n "${ours[${k%%/*}]:-}" ]] || _EV_CKEEP[$k]="${_EV_CMAP[$k]}"; done
+  for d in ${_EV_SCOPES[@]+"${_EV_SCOPES[@]}"}; do
+    _anfs_ev_files "$d"
+    [[ -n "$_EV_MONTH" ]] || continue
+    scope="${d##*/}" base=""
+    if (( rc == 0 )); then
+      for k in "${!_EV_CMAP[@]}"; do
+        [[ "$k" == "$scope/"* ]] || continue
+        k="${k#*/}"
+        [[ "${k:0:7}" < "$base" ]] || base="${k:0:7}"
+      done
+      [[ -n "$base" ]] || base="${_EV_CAT:0:7}"
+    else
+      base="$_EV_MONTH"
+    fi
+    _EV_CUR[$d]="$_EV_MONTH"
+    for f in "${_EV_FILES[@]}"; do
+      name="${f##*/}" key="$scope/${f##*/}" month="${name:0:7}"
+      if [[ -n "${_EV_CMAP[$key]:-}" ]]; then off="${_EV_CMAP[$key]}"
+      elif [[ "$month" < "$base" ]]; then continue
+      else off=0
+      fi
+      _anfs_ev_open_at "$f" "$off"
+      _anfs_ev_drain "$f" "$fn" && return 0
+      if [[ "$month" != "$_EV_MONTH" ]]; then
+        # an older month's file, read to its end: done
+        exec {_EV_FD[$f]}<&-
+        unset '_EV_FD[$f]' '_EV_PEND[$f]' '_EV_POS[$f]'
+      fi
+    done
+  done
+  return 1
+}
+
+# Open <file> on _EV_FD[file] at byte <offset> (read -N: bash has no seek); _EV_POS[file] the
+# offset. An offset past its end: warned about once, and the file is read from 0
+_anfs_ev_open_at() {
+  local f="$1" off="$2" skip
+  exec {_EV_FD[$f]}<"$f"
+  _EV_PEND[$f]="" _EV_POS[$f]=0
+  (( off > 0 )) || return 0
+  LC_ALL=C IFS= read -r -N "$off" -u "${_EV_FD[$f]}" skip || true
+  _anfs_ev_blen "$skip"
+  if (( REPLY < off )); then
+    _anfs_ev_warn "$(anfs_display "$f") is shorter ($REPLY bytes) than its cursor ($off): read again from its start"
+    exec {_EV_FD[$f]}<&-
+    exec {_EV_FD[$f]}<"$f"
+    return 0
+  fi
+  _EV_POS[$f]="$off"
+}
+
+# anfs_events_from, then following (anfs_events_follow): the same returns, and 2 from <tick fn>
+# Usage: anfs_events_follow_from <cursor file> <fn> [deadline] [tick fn]
+anfs_events_follow_from() {
+  anfs_events_from "$1" "$2" && return 0
+  anfs_events_follow "$2" "${3:-}" "${4:-}"
 }
