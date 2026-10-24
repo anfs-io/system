@@ -185,8 +185,8 @@ Exit: 0 events printed; 1 the claim is no longer the holder's, another
 listener took over, or the holder process ended (nothing printed); 2 the
 --hook form's events; 3 --max passed" \
   --opt "--claim ID: The claim id lease claim printed" \
-  --opt "--type GLOB: Wake on these types (repeatable; default: report.filed, the ending run.* states, run.auth-required, run.rejected, approval.requested)" \
-  --opt "--window DURATION: Gather the batch for this long after the first event (default 5s)" \
+  --opt "--type GLOB: Wake on these types (repeatable; default: the space.yml's coordinator: wake for the coordinator role, else report.filed, the ending run.* states, run.auth-required, run.rejected, approval.requested)" \
+  --opt "--window DURATION: Gather the batch for this long after the first event (default: coordinator: window, else 5s)" \
   --opt "--max DURATION: Give up after this long: exit 3 with nothing printed (default: none)" \
   --opt "--hook: Claude Code's asyncRewake form: the batch on stderr and exit 2; nothing on stdout" \
   --arg "role"
@@ -985,6 +985,8 @@ _remove_space() {
     rm -f -- "$r/$f"
     if [[ "$f" == */* ]]; then dirs+=("$r/${f%/*}"); else dirs+=("$r"); fi
   done
+  # wsm's hooks in .claude/settings.json: last but space.yml, so an interrupted remove leaves them
+  _claude_unset "$dir"
   rm -f -- "$dir/space.yml"
   unset "INSTALLED[$id]"
   for f in ${dirs[@]+"${dirs[@]}"}; do _rmdir_empty_up "$f" "$ROOT"; done
@@ -1023,6 +1025,7 @@ _remove_vanished() {
   local id="$1" src="${VANISHED_SRC[$1]}" dir csd
   dir=$(_space_home "$id")
   csd=$(_canon "${SRC_SD[$src]}") || csd="${SRC_SD[$src]}"
+  _claude_unset "$dir"
   _remove_vanished_walk "$dir" "$src" "$csd" "$dir/space.yml"
   rm -f -- "$dir/space.yml"
   _rmdir_empty_up "$dir" "$ROOT"
@@ -1544,6 +1547,200 @@ _remove_skills() {
   _skills_tidy "$home"
 }
 
+# --- Claude Code settings (agents/06b) -------------------------------------------------------------
+#
+# wsm owns some hooks in every installed space's .claude/settings.json, and nothing else in it: the
+# person's keys, and hooks of their own, are kept (the file is merged, never overwritten). Its own
+# are the hook handlers whose command is core/anfs's adapter, ~/.local/lib/anfs/claude/hook
+# (absolute: JSON does not expand ~; exec form, args, no shell): each install takes every one of
+# them out and puts what the space's space.yml asks for back at the end of each event's list.
+#
+#   every installed space      UserPromptSubmit: hook inbox (the inbox line; ANFS_INBOX_HINT=off)
+#   coordinator: claude        instead: SessionStart hook session-start (sync, 10 s) and hook listen
+#                              (asyncRewake, a day: the listener; --max a minute less), Stop hook
+#                              listen, UserPromptSubmit hook prompt (5 s), SessionEnd hook
+#                              session-end (3 s). arm: task: no listen entries, --arm task
+#
+# A file that is not JSON is left alone (wsm install -f moves it aside, $WSM_STATE_HOME/backup);
+# .claude or settings.json as a link (a source shipping one: wsm would write into the source) is
+# refused, saying so: one owner. settings.local.json is never read or written (Claude Code's and
+# the person's). wsm remove takes its hooks out again, and the file away when nothing else is left.
+# Claude Code reads project settings from the directory a session starts in only: start it at the
+# space's root (wsm cd).
+
+# policy: coordinator: claude|none, or {harness, wake, window, arm}
+CO_KEYS="harness wake window arm"
+CO_ON=false CO_ARM=hooks CO_WAKE="" CO_WINDOW="" CO_WARN=""
+CLAUDE_HOOK_TIMEOUT=86400
+
+# Parse coordinator:'s value (as compact JSON, "" when absent) into CO_ON (true|false), CO_ARM
+# (hooks|task), CO_WAKE (space-separated globs, "" for the default), CO_WINDOW ("" for 5s) and
+# CO_WARN (why it is treated as none)
+_coord_parse() {
+  local c="$1" rest k v harness=claude w re
+  CO_ON=false CO_ARM=hooks CO_WAKE="" CO_WINDOW="" CO_WARN=""
+  case "$c" in
+    ""|null|'"none"') return 0 ;;
+    '"claude"') CO_ON=true; return 0 ;;
+    '{'*'}') ;;
+    *) CO_WARN="coordinator: is claude, none, or a map of harness, wake, window, arm: treated as none"; return 0 ;;
+  esac
+  rest="${c:1:${#c}-2}"
+  re='^"([^"]*)":("([^"\\]|\\.)*"|\[[^]]*\]|[^,]*)(,|$)'
+  while [[ -n "$rest" ]]; do
+    if ! [[ "$rest" =~ $re ]]; then CO_WARN="coordinator: cannot be read: treated as none"; return 0; fi
+    k="${BASH_REMATCH[1]}" v="${BASH_REMATCH[2]}"
+    rest="${rest:${#BASH_REMATCH[0]}}"
+    case "$k" in
+      harness)
+        case "$v" in '"claude"') harness=claude ;; '"none"') harness=none ;; *) CO_WARN="coordinator: harness: is claude or none: treated as none" ;; esac ;;
+      arm)
+        case "$v" in '"hooks"') CO_ARM=hooks ;; '"task"') CO_ARM=task ;; *) CO_WARN="coordinator: arm: is hooks or task: treated as none" ;; esac ;;
+      window)
+        if [[ "$v" =~ ^\"(.*)\"$ ]] && anfs_lease_duration "${BASH_REMATCH[1]}" && (( REPLY > 0 )); then CO_WINDOW="${BASH_REMATCH[1]}"
+        elif [[ "$v" =~ ^[0-9]+$ ]] && (( v > 0 )); then CO_WINDOW="$v"
+        else CO_WARN="coordinator: window: is a duration (5s, 1m): treated as none"; fi ;;
+      wake)
+        if [[ "$v" != '['*']' ]]; then CO_WARN="coordinator: wake: is a list of event types: treated as none"; continue; fi
+        w="${v:1:${#v}-2}" CO_WAKE=""
+        while [[ "$w" =~ ^\"([a-z0-9*][a-z0-9.*_-]*)\"(,|$) ]]; do
+          CO_WAKE+="${CO_WAKE:+ }${BASH_REMATCH[1]}"
+          w="${w:${#BASH_REMATCH[0]}}"
+        done
+        if [[ -n "$w" || -z "$CO_WAKE" ]]; then CO_WARN="coordinator: wake: is a list of event types (report.filed, run.*): treated as none"; CO_WAKE=""; fi ;;
+      *) CO_WARN="coordinator: has no key $k (it takes $CO_KEYS): treated as none" ;;
+    esac
+  done
+  if [[ -n "$CO_WARN" ]]; then CO_ON=false CO_WAKE="" CO_WINDOW="" CO_ARM=hooks; return 0; fi
+  [[ "$harness" == claude ]] && CO_ON=true
+  return 0
+}
+
+# coordinator: of the spaces <id>... (one yq), into CO_JSON[id] (compact JSON; absent: none)
+declare -A CO_JSON=() CO_DONE=()
+_coord_load() {
+  local id line i
+  local -a files=() ids=()
+  for id in "$@"; do
+    [[ -z "${CO_DONE[$id]:-}" && -n "${SPACE_DIR[$id]:-}" ]] || continue
+    CO_DONE[$id]=1 CO_JSON[$id]=""
+    files+=("${SPACE_DIR[$id]}/space.yml") ids+=("$id")
+  done
+  [[ ${#files[@]} -gt 0 ]] || return 0
+  while IFS= read -r line; do
+    [[ "$line" =~ ^\{\"i\":([0-9]+),\"c\":(.*)\}$ ]] || continue
+    i="${BASH_REMATCH[1]}"
+    [[ -n "${ids[$i]:-}" ]] && CO_JSON[${ids[$i]}]="${BASH_REMATCH[2]}"
+  done < <(yq -o json -I0 'select(.coordinator != null) | {"i": fileIndex, "c": .coordinator}' "${files[@]}" 2>/dev/null)
+}
+
+# The coordinator: of the space.yml <file>, parsed (_coord_parse); for wsm listen
+_coord_of_file() {
+  local c=""
+  command -v yq >/dev/null 2>&1 && c=$(yq -o json -I0 'select(.coordinator != null) | .coordinator' "$1" 2>/dev/null | tail -n 1)
+  _coord_parse "$c"
+}
+
+# The hooks wsm wants in space <id>'s settings (after _coord_load), as JSON into REPLY
+_claude_want() {
+  local h t="$CLAUDE_HOOK_TIMEOUT" arm=""
+  _coord_parse "${CO_JSON[$1]:-}"
+  _json "$ANFS_LIB_ROOT/anfs/claude/hook"; h="$REPLY"
+  if ! $CO_ON; then
+    REPLY='{"UserPromptSubmit":[{"hooks":[{"type":"command","command":'"$h"',"args":["inbox"],"timeout":5}]}]}'
+    return 0
+  fi
+  [[ "$CO_ARM" != task ]] || arm=',"--arm","task"'
+  local start='{"type":"command","command":'"$h"',"args":["session-start"'"$arm"'],"timeout":10}'
+  local listen='{"type":"command","command":'"$h"',"args":["listen","--max","'"$(( t - 60 ))"'"],"asyncRewake":true,"timeout":'"$t"'}'
+  local prompt='{"type":"command","command":'"$h"',"args":["prompt"'"$arm"'],"timeout":5}'
+  local end='{"type":"command","command":'"$h"',"args":["session-end"],"timeout":3}'
+  if [[ "$CO_ARM" == task ]]; then
+    REPLY='{"SessionStart":[{"hooks":['"$start"']}],"UserPromptSubmit":[{"hooks":['"$prompt"']}],"SessionEnd":[{"hooks":['"$end"']}]}'
+  else
+    REPLY='{"SessionStart":[{"hooks":['"$start"','"$listen"']}],"Stop":[{"hooks":['"$listen"']}],"UserPromptSubmit":[{"hooks":['"$prompt"']}],"SessionEnd":[{"hooks":['"$end"']}]}'
+  fi
+}
+
+# <file> (or {} when missing) with wsm's hooks taken out and <want> (JSON hooks) put in, printed
+# as the file is written; 1 when it is not a JSON object
+_CLAUDE_MERGE='.hooks = ((.hooks // {}) | with_entries(.value |= (map(.hooks |= map(select((.command // "") | test("/anfs/claude/hook$") | not))) | map(select((.hooks | length) > 0))))) | .hooks = (.hooks | with_entries(select(.value | length > 0))) | .hooks = (.hooks *+ (strenv(CLAUDE_WANT) | from_json)) | del(select(.hooks | length == 0) | .hooks)'
+_claude_merged() {
+  local f="$1" want="$2" body
+  if [[ -e "$f" ]]; then
+    body=$(cat -- "$f" 2>/dev/null) || return 1
+    [[ "$body" =~ ^[[:space:]]*(\{.*)?$ ]] || return 1
+    [[ -n "${body//[[:space:]]/}" ]] || body='{}'
+  else
+    body='{}'
+  fi
+  printf '%s' "$body" | CLAUDE_WANT="$want" yq -p json -o json -I2 "$_CLAUDE_MERGE" 2>/dev/null
+}
+
+# The state of space <id>'s settings, into REPLY: ok, outdated (wsm install writes it), invalid
+# (not JSON), refused (a link); CL_FILE the file, CL_NEW what install would write
+_claude_state() {
+  local id="$1" home cur
+  _home_of "$id"; home="$REPLY"
+  CL_FILE="$home/.claude/settings.json" CL_NEW=""
+  _coord_load "$id"
+  _claude_want "$id"
+  if [[ -L "$home/.claude" || -L "$CL_FILE" ]]; then REPLY=refused; return 0; fi
+  CL_NEW=$(_claude_merged "$CL_FILE" "$REPLY") || { CL_NEW=""; REPLY=invalid; return 0; }
+  if [[ -f "$CL_FILE" ]] && cur=$(yq -p json -o json -I2 . "$CL_FILE" 2>/dev/null) && [[ "$cur" == "$CL_NEW" ]]; then
+    REPLY=ok
+  else
+    REPLY=outdated
+  fi
+}
+
+# Write space <id>'s settings: wsm's hooks merged in. 1 when refused
+# Usage: _space_claude <id> <dry> <force>
+_space_claude() {
+  local id="$1" dry="$2" force="$3" state home what
+  _home_of "$id"; home="$REPLY"
+  _home_ok "$home" || { $dry && return 0; warn "no directory for $id's Claude Code settings: $(_display "$home")"; return 1; }
+  _claude_state "$id"; state="$REPLY"
+  [[ -z "$CO_WARN" ]] || warn "$id: $CO_WARN"
+  what="the inbox line"
+  ! $CO_ON || what="the coordinator ($CO_ARM) and the inbox line"
+  case "$state" in
+    ok) echo "  claude settings: up to date ($what)"; return 0 ;;
+    refused)
+      warn "$(_display "$CL_FILE") is a link (the source ships it?): wsm keeps its own hooks there, so one owner: move its keys into the space's directory as a file, or leave .claude out of the source"
+      return 1 ;;
+    invalid)
+      if ! $force; then
+        warn "$(_display "$CL_FILE") is not a JSON object: wsm install -f $id moves it aside"
+        return 1
+      fi
+      if $dry; then echo "  would move aside $(_display "$CL_FILE")"; echo "  would write claude settings ($what)"; return 0; fi
+      local p="${SPACE_PATH[$id]}"
+      _backup "${SPACE_SRC[$id]}" "${p:+$p/}.claude/settings.json"
+      _claude_state "$id" ;;
+  esac
+  if $dry; then echo "  would write claude settings ($what)"; return 0; fi
+  if ! { [[ -d "$home/.claude" ]] || mkdir -m 755 -- "$home/.claude"; } || ! anfs_write_atomic "$CL_FILE" "$CL_NEW"$'\n' 644; then
+    warn "cannot write $(_display "$CL_FILE")"
+    return 1
+  fi
+  echo "  claude settings: written ($what)"
+}
+
+# Take wsm's hooks out of the settings in <home>; the file goes when nothing else is in it
+_claude_unset() {
+  local home="$1" f out
+  f="$home/.claude/settings.json"
+  [[ -f "$f" && ! -L "$f" && ! -L "$home/.claude" ]] || return 0
+  out=$(_claude_merged "$f" '{}') || { warn "$(_display "$f") is not JSON: wsm's hooks are left in it"; return 0; }
+  if [[ "$out" == "{}" ]]; then
+    rm -f -- "$f"
+    rmdir -- "$home/.claude" 2>/dev/null || true
+  elif [[ "$out" != "$(yq -p json -o json -I2 . "$f" 2>/dev/null)" ]]; then
+    anfs_write_atomic "$f" "$out"$'\n' 644 || warn "cannot write $(_display "$f")"
+  fi
+}
+
 # --- install ------------------------------------------------------------------------------
 
 # The spaces a space depends on (anfs_resolve's deps callback): ids, or paths that resolve from
@@ -1648,6 +1845,7 @@ cmd_install() {
     _space_repositories "$id" "$dry" || failed=$((failed + 1))
     _space_links "$id" "$dry" "$force" || failed=$((failed + 1))
     _space_skills "$id" "$dry" || failed=$((failed + 1))
+    _space_claude "$id" "$dry" "$force" || failed=$((failed + 1))
   done
   [[ $failed -eq 0 ]]
 }
@@ -2388,16 +2586,25 @@ cmd_listen() {
   _WL_TYPES=()
   if [[ -n "${CLI_OPT[type]:-}" ]]; then
     while IFS= read -r t; do [[ -z "$t" ]] || _WL_TYPES+=("$t"); done <<< "${CLI_OPT[type]}"
-  else
-    read -r -a _WL_TYPES <<< "$ANFS_LEASE_WAKE"
   fi
-  anfs_lease_duration "${CLI_OPT[window]:-5s}" || cli_usage_err "--window takes a duration: 5s, 1m"
-  _WL_WINDOW="$REPLY" _WL_MAX=""
+  if [[ -n "${CLI_OPT[window]:-}" ]]; then
+    anfs_lease_duration "${CLI_OPT[window]}" || cli_usage_err "--window takes a duration: 5s, 1m"
+  fi
+  _WL_MAX=""
   if [[ -n "${CLI_OPT[max]:-}" ]]; then
     anfs_lease_duration "${CLI_OPT[max]}" && (( REPLY > 0 )) || cli_usage_err "--max takes a duration: 10m, 24h"
     _WL_MAX="$REPLY"
   fi
   _lease_space "" "wsm listen works on the space at ."
+  # The coordinator's wake set and window: the space's coordinator: (06b), else the defaults
+  CO_WAKE="" CO_WINDOW=""
+  if [[ "$role" == coordinator && ( ${#_WL_TYPES[@]} -eq 0 || -z "${CLI_OPT[window]:-}" ) ]]; then
+    _coord_of_file "$ANFS_EV_SFILE"
+    [[ -z "$CO_WARN" ]] || _wl_warn "listen: $CO_WARN (the default wake set)"
+  fi
+  if [[ ${#_WL_TYPES[@]} -eq 0 ]]; then read -r -a _WL_TYPES <<< "${CO_WAKE:-$ANFS_LEASE_WAKE}"; fi
+  anfs_lease_duration "${CLI_OPT[window]:-${CO_WINDOW:-5s}}"
+  _WL_WINDOW="$REPLY"
   _WL_SID="$_LS_SID" _WL_SPACE="${_LS_SPATH:-$_LS_SID}"
   # Who listens: this process, with its start time
   _WL_PID=$$
@@ -2461,9 +2668,10 @@ cmd_list() {
   local -a inst=()
   for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do [[ -z "${INSTALLED[$id]:-}" ]] || inst+=("$id"); done
   _meta_load ${inst[@]+"${inst[@]}"}
+  _coord_load ${inst[@]+"${inst[@]}"}
 
   _ids_load
-  local idnote
+  local idnote claude
   for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
     [[ -z "$spec" ]] || _spec_match "$id" || continue
     [[ -z "$spec" ]] || $SP_PREFIX || detail="$id"
@@ -2474,30 +2682,33 @@ cmd_list() {
     if [[ -n "${MF_ERR[$id]:-}" ]]; then
       note="${MF_ERR[$id]%%$'\n'*}"
       if [[ -n "${INSTALLED[$id]:-}" ]]; then _home_of "$id"; else REPLY=""; fi
-      _row "$id" invalid "$REPLY" "$note${idnote:+, $idnote}" "" "" "" "" "${SID[$id]:-}"
+      _row "$id" invalid "$REPLY" "$note${idnote:+, $idnote}" "" "" "" "" "${SID[$id]:-}" ""
       continue
     fi
     if [[ -z "${INSTALLED[$id]:-}" ]]; then
-      _row "$id" "" "" "$idnote" "" "" "" "" "${SID[$id]:-}"
+      _row "$id" "" "" "$idnote" "" "" "" "" "${SID[$id]:-}" ""
       continue
     fi
     _space_counts "$id"
     note="$REPLY"
+    # the hooks wsm keeps in .claude/settings.json (06b): ok, outdated, invalid, refused
+    _claude_state "$id"; claude="$REPLY"
+    [[ "$claude" == ok ]] || note+="${note:+, }claude settings $claude"
     _home_of "$id"
     if [[ -z "$note" ]]; then status=ok; else status=partial; fi
-    _row "$id" "$status" "$REPLY" "$note${note:+${idnote:+, }}$idnote" "$C_MISSING" "$C_WRONG" "$C_WAY" "$C_LEFT" "${SID[$id]:-}"
+    _row "$id" "$status" "$REPLY" "$note${note:+${idnote:+, }}$idnote" "$C_MISSING" "$C_WRONG" "$C_WAY" "$C_LEFT" "${SID[$id]:-}" "$claude"
   done
   for id in ${VANISHED_IDS[@]+"${VANISHED_IDS[@]}"}; do
     [[ -z "$spec" ]] || _spec_match_path "${VANISHED_SRC[$id]}" "${VANISHED_PATH[$id]}" || continue
     _home_of "$id"
-    _row "$id" "not in the source" "$REPLY" "" "" "" "" "" ""
+    _row "$id" "not in the source" "$REPLY" "" "" "" "" "" "" ""
   done
   rows="$ROWS"
   [[ -n "$rows" || -z "$spec" ]] || fail "$EX_NOTFOUND" "nothing defined under $spec"
 
   # The lists other tools read: with --json (lib/anfs/table.sh), never by column. The counts are
   # --json only; NOTE is their summary.
-  local out keys="space status dir note missing wrong in_the_way leftover id"
+  local out keys="space status dir note missing wrong in_the_way leftover id claude"
   if ! $json || [[ -z "$detail" ]]; then
     printf '%s' "$rows" | anfs_table "SPACE STATUS DIR NOTE" "$keys"
     return 0
@@ -2882,11 +3093,12 @@ _add_one() {
 }
 
 # Whether <rel> (below space <id>) is what the skills CLI wrote there: its skills-lock.json, or a
-# file of a skill that lock names, in .agents/skills/<name>/ or an agent's <.dir>[/sub]/skills/<name>/
+# file of a skill that lock names, in .agents/skills/<name>/ or an agent's <.dir>[/sub]/skills/<name>/;
+# or .claude/settings.json, which wsm itself keeps there (06b)
 declare -A LOCK_NAMES=()
 _written_by_skills() {
   local id="$1" rel="$2" n src pre name
-  [[ "$rel" != skills-lock.json ]] || return 0
+  [[ "$rel" != skills-lock.json && "$rel" != .claude/settings.json ]] || return 0
   [[ "$rel" == .*/skills/* ]] || return 1
   if [[ -z "${LOCK_NAMES[$id]+x}" ]]; then
     _home_of "$id"
