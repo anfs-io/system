@@ -14,8 +14,10 @@
 #                                  runs working and queued), a harness row per harness a rule
 #                                  uses (found, its version), podman (anfsd following podman
 #                                  events: connected, or away with the error and the next try;
-#                                  off); on Linux linger. Exit 1 when one is not ok (off and
-#                                  podman's away are not)
+#                                  off); on Linux linger; inbox (anfs inbox: approvals and
+#                                  unhandled work waiting on the person, the oldest, a policy
+#                                  change named). Exit 1 when one is not ok (off and podman's
+#                                  away are not; waiting items are not)
 #   start|stop|restart [nats|anfsd]  load, unload, or write again and load (both when none named;
 #                                  restart nats renders server.conf from nats.env first)
 #   reload                         SIGHUP to anfsd: it reads the dispatch rules again
@@ -52,8 +54,8 @@ anfs_bus_paths
 
 cli_cmd status "Each part of the bus: nats, jetstream (the stream ANFS), anfsd, the
 shipper's lag, the recorder (direct publishes into the log), dispatch (rules, runs), the harnesses the rules use, podman
-(its events followed) and linger on Linux; exit 1 when one is not ok
-(podman off or away is not a failure)"
+(its events followed), linger on Linux, and the inbox (what waits on you); exit 1
+when one is not ok (podman off or away, and items waiting, are not failures)"
 cli_cmd start "Start NATS and anfsd, or the one named" --arg "[service]"
 cli_cmd stop "Stop anfsd and NATS, or the one named (they start again at the next login)" --arg "[service]"
 cli_cmd restart "Write the service again and restart it (nats: server.conf from nats.env
@@ -284,6 +286,24 @@ _bus_status_podman() {
   esac
 }
 
+# The inbox (anfs inbox ls --json: core/anfsd's own reader of the records): how many items wait
+# on the person, the oldest, and the spaces whose policy change waits
+_bus_status_inbox() {
+  local json n a d age s max=0 oldest="" pol
+  if [[ ! -x "$ANFS_BIN_DIR/anfs-inbox" ]]; then _bus_row inbox fail "no anfs inbox (ppm install core/anfsd)"; return; fi
+  if ! json=$(ANFS_TABLE=json ANFS_LOG=off "$ANFS_BIN_DIR/anfs-inbox" ls 2>/dev/null); then _bus_row inbox fail "anfs inbox ls failed"; return; fi
+  read -r n a d < <(yq -p json -r '[length, ([.[] | select(.kind == "approval")] | length), ([.[] | select(.kind == "dispatch")] | length)] | join(" ")' <<< "$json")
+  if (( n == 0 )); then _bus_row inbox ok "0 waiting"; return; fi
+  while IFS= read -r age; do
+    case "$age" in
+      *d) s=$(( ${age%d} * 86400 )) ;; *h) s=$(( ${age%h} * 3600 )) ;; *m) s=$(( ${age%m} * 60 )) ;; *s) s=${age%s} ;; *) s=0 ;;
+    esac
+    (( s < max )) || { max=$s oldest=$age; }
+  done < <(yq -p json -r '.[].age' <<< "$json")
+  pol=$(yq -p json -r '[.[] | select(.step == "policy") | .space] | unique | join(", ")' <<< "$json")
+  _bus_row inbox ok "$n waiting ($a approvals, $d unhandled), oldest ${oldest:-0s}${pol:+; a policy change waits: $pol} (anfs inbox)"
+}
+
 _bus_status_linger() {
   [[ "$(anfs_service_os)" == linux ]] || return 0
   local v
@@ -303,6 +323,7 @@ cmd_status() {
   _bus_status_dispatch
   _bus_status_podman
   _bus_status_linger
+  _bus_status_inbox
   printf '%s\n' "${_BUS_ROWS[@]}" | anfs_table "SERVICE STATUS DETAIL" "service status detail"
   ! $_BUS_BAD
 }

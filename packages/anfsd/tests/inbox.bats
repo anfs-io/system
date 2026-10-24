@@ -1,0 +1,271 @@
+#!/usr/bin/env bats
+# anfs inbox (core/anfsd's anfs-inbox, agents/04): ls and show from fixture records as anfsd
+# leaves them (approvals/<id>/approval.json and its files; runs/<id>/run.json for unhandled work),
+# with anfsd down; the answers through a stub anfsd that records its argv (the inbox path, whose
+# checks are anfsd's own Go tests); redispatch through a stub anfs-agents; the toolkit API's
+# grants. A temp HOME; PATH is the stubs, yq, bash, git and the system's.
+# Run: bats packages/anfsd/tests </dev/null
+
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+
+bats_require_minimum_version 1.5.0
+
+setup() {
+  REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
+  T="$BATS_TEST_TMPDIR"
+  export HOME="$T/home"
+  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFSD_BIN ANFS_ACTOR ANFS_AS ANFS_RUN ANFS_RPC CLAUDECODE AI_AGENT
+  export ANFS_LOG=off ANFS_EVENTS=off ANFS_TABLE=tsv USER=t STUB="$T/stub"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.config/anfsd" "$STUB" "$T/sys"
+  ln -s "$REPO/packages/anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
+  ln -s "$REPO/packages/anfs/home/.local/bin/anfs" "$HOME/.local/bin/anfs"
+  ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-inbox" "$HOME/.local/bin/anfs-inbox"
+  ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
+  : > "$HOME/.config/anfs/system.list"
+  printf '# Your anfs sources\n' > "$HOME/.config/anfs/user.list"
+  # anfsd inbox: its argv, one per line, then exit $STUB/rc (0)
+  cat > "$T/anfsd" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$STUB/anfsd.calls"
+[ ! -f "$STUB/rc" ] || exit "$(cat "$STUB/rc")"
+echo '{"status":"sent"}'
+SH
+  # anfs agents redispatch: its argv
+  cat > "$HOME/.local/bin/anfs-agents" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$STUB/agents.calls"
+SH
+  chmod +x "$T/anfsd" "$HOME/.local/bin/anfs-agents"
+  printf 'ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfsd/anfsd.local.env"
+  for t in yq bash git; do ln -s "$(command -v "$t")" "$T/sys/$t"; done
+  export PATH="$T/sys:/usr/bin:/bin:/usr/sbin:/sbin"
+  ST="$HOME/.local/state/anfsd"
+  NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+  OLD=$(date -u -v-40d +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d '40 days ago' +%Y-%m-%dT%H:%M:%S.000Z)
+}
+
+ib() { run --separate-stderr "$HOME/.local/bin/anfs-inbox" "$@" </dev/null; }
+
+H40=$(printf 'b%.0s' {1..40})
+B40=$(printf 'a%.0s' {1..40})
+RUN1=01a16a00-0000-7000-8000-00000000aaa1
+EV1=01a169de-e9bb-7000-8000-000000000001
+
+# An approval: <id> <step> <state> [requested] [more JSON members]
+approval() {
+  local id="$1" step="$2" state="$3" req="${4:-$NOW}" more="${5:-}"
+  mkdir -p "$ST/approvals/$id"
+  cat > "$ST/approvals/$id/approval.json" <<JSON
+{"id":"$id","step":"$step","state":"$state","space":"anfs-dev","space_id":"abcde23456","to":"person","policy":"person",
+ "terminal":false,"run":"$RUN1","rule":"fix-core-report","job":"fix-r-1","trigger":"$EV1","trigger_type":"report.filed","report":"r-1",
+ "repos":[{"name":"core","origin":"$T/origin","main":"main","base":"$B40","head":"$H40","commits":3,"files":7,"source":"core"}],
+ "packages":["core/pcm","core/anfs"],
+ "commands":[["git","-C","$T/origin","merge","--ff-only","$H40"]],"requested":"$req"${more:+,$more}}
+JSON
+}
+
+# A run record: <id> <state> [reason] [held] [submitted] [event] [subject]
+runrec() {
+  local id="$1" state="$2" reason="${3:-}" held="${4:-}" sub="${5:-$NOW}" ev="${6:-$EV1}" subj="${7:-r-1}"
+  mkdir -p "$ST/runs/$id"
+  cat > "$ST/runs/$id/run.json" <<JSON
+{"id":"$id","rule":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"report.filed",
+ "subject":"$subj","actor":"shell:t","role":"maintainer","address":"anfs-dev/maintainer","harness":"claude","state":"$state",
+ "reason":"$reason","held":"$held","held_since":"$sub","detail":"the event is 31h old (stale: 24h0m0s)","submitted":"$sub","ended":"$sub","summary":"Fixed it."}
+JSON
+  printf '{"specversion":"1.0","id":"%s","type":"io.anfs.report.filed","data":{"title":"It broke"}}\n' "$ev" > "$ST/runs/$id/event.json"
+}
+
+A1=01a16b00-0000-7000-8000-0000000a0001
+A2=01a16b00-0000-7000-8000-0000000a0002
+A3=01a16b00-0000-7000-8000-0000000a0003
+A4=01a16b00-0000-7000-8000-0000000a0004
+
+@test "ls: approvals waiting and unhandled work, from the files with anfsd down; --all; a spec; --json" {
+  rm "$HOME/.config/anfsd/anfsd.local.env"   # no anfsd at all: ls still reads
+  approval "$A1" merge requested
+  approval "$A2" install done
+  approval "$A3" policy requested "$NOW" '"was":"merge=person,install=person,push=person","now":"merge=auto,install=person,push=person","terminal":true,"run":""'
+  approval "$A4" merge refused "$OLD"
+  runrec "$RUN1" auth-required
+  # unhandled: a stale reject; a loop reject; a held run; a queue reject later handled by another
+  # run (not work); a rate reject dismissed (gone from ls)
+  runrec 01a16a00-0000-7000-8000-0000000000b1 rejected stale "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e1 r-2
+  runrec 01a16a00-0000-7000-8000-0000000000b2 rejected loop "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e2 r-3
+  runrec 01a16a00-0000-7000-8000-0000000000b3 submitted "" rate "$NOW" 01a169de-e9bb-7000-8000-0000000000e3 r-4
+  runrec 01a16a00-0000-7000-8000-0000000000b4 rejected queue "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e4 r-5
+  runrec 01a16a00-0000-7000-8000-0000000000b5 completed "" "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e4 r-5
+  runrec 01a16a00-0000-7000-8000-0000000000b6 rejected rate "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e6 r-6
+  echo '{"verb":"dismiss","actor":"shell:t"}' > "$ST/runs/01a16a00-0000-7000-8000-0000000000b6/dismissed.json"
+  ib ls
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 5 ]
+  [[ "${lines[0]}" == "000a0001	merge	anfs-dev	core +3 (r-1)	0000aaa1	"*"	requested" ]]
+  [[ "${lines[1]}" == "000a0003	policy	anfs-dev	approvals: merge=auto,install=person,push=person	-	"*"	requested (at a terminal)" ]]
+  [[ "${lines[2]}" == "000000b1	dispatch	anfs-dev	report.filed r-2 for fix-core-report (stale)	-	"*"	rejected" ]]
+  [[ "${lines[3]}" == "000000b2	dispatch	anfs-dev	report.filed r-3 for fix-core-report (loop)	-	"*"	rejected" ]]
+  [[ "${lines[4]}" == "000000b3	dispatch	anfs-dev	report.filed r-4 for fix-core-report (held: rate)	-	"*"	held" ]]
+  ib ls --all
+  [ "${#lines[@]}" -eq 7 ]
+  [[ "$output" == *"000a0002	install	anfs-dev	core/pcm, core/anfs	0000aaa1	"*"	done"* ]]
+  [[ "$output" == *"000000b6	dispatch	anfs-dev	report.filed r-6 for fix-core-report (rate)	-	"*"	dismissed"* ]]
+  [[ "$output" != *"000a0004"* ]]   # older than 30 days
+  ib ls lgat/
+  [ -z "$output" ]
+  ANFS_TABLE= ib --json
+  run yq -p json -o json -I0 '[.[] | [.id, .step, .kind, .state]] | (.[0], .[4])' <<< "$output"
+  [ "${lines[0]}" = "[\"000a0001\",\"merge\",\"approval\",\"requested\"]" ]
+  [ "${lines[1]}" = "[\"000000b3\",\"dispatch\",\"dispatch\",\"held\"]" ]
+  # a delayed run that starts leaves by itself
+  runrec 01a16a00-0000-7000-8000-0000000000b3 working "" "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e3 r-4
+  ib ls
+  [ "${#lines[@]}" -eq 4 ]
+  rm -rf "$ST"
+  ib
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "show: why it is yours, the trigger, the run, the repos, verify, the exact commands, what follows" {
+  git init -q -b main "$T/origin"
+  approval "$A1" merge requested "$NOW" '"close":["anfs","report","close","r-1","--commit","'"$H40"'","--source","core"],"then":["install: ppm install core/pcm -y"],"by_hand":["core: containers/ui changed: pcm down ui && pcm up ui, by hand"],"space_yml":["core: spaces/space.yml (approvals)"],"verify":{"argv":["anfs","work","run","fix-r-1","core","--","packages/anfs/tests/all"],"exit":0,"log":"verify.log"}'
+  printf 'core aaaaaaa..bbbbbbb\nbbbbbbb fix it\n' > "$ST/approvals/$A1/commits.txt"
+  printf 'core\n x | 2 +-\n' > "$ST/approvals/$A1/diffstat.txt"
+  printf '$ anfs work run fix-r-1 core\n747 passed\nexit 0\n' > "$ST/approvals/$A1/verify.log"
+  runrec "$RUN1" auth-required
+  ib show 000a0001
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "approval:  $A1" ]
+  [ "${lines[1]}" = "step:      merge, yours: person" ]
+  [[ "$output" == *'trigger:   report.filed r-1 "It broke" ('"$EV1"')'* ]]
+  [[ "$output" == *"run:       $RUN1: rule fix-core-report, anfs-dev/maintainer (claude), auth-required"* ]]
+  [[ "$output" == *$'summary:\nFixed it.'* ]]
+  [[ "$output" == *"  core     aaaaaaa..bbbbbbb  3 commits, 7 files"*"source core)"* ]]
+  [[ "$output" == *"would expire: gone (no branch fix-r-1)"* ]]
+  [[ "$output" == *$'commits:\n  core aaaaaaa..bbbbbbb\n  bbbbbbb fix it'* ]]
+  [[ "$output" == *"WARNING: this merge changes a space.yml"*"core: spaces/space.yml (approvals)"* ]]
+  [[ "$output" == *"verify:    anfs work run fix-r-1 core -- packages/anfs/tests/all: exit 0"*"747 passed"* ]]
+  [[ "$output" == *$'approve runs:\n  git -C '"$T/origin merge --ff-only $H40"$'\n  then anfs report close r-1 --commit '"$H40"' --source core'* ]]
+  [[ "$output" == *$'by hand (anfsd does not):\n  core: containers/ui changed'* ]]
+  [[ "$output" == *$'then (each its own approval):\n  install: ppm install core/pcm -y'* ]]
+  ib --json show 000a0001
+  run yq -p json -r '.approval.step + " " + .run.state + " " + (.verify_tail | length | tostring)' <<< "$output"
+  [ "$output" = "merge auth-required 3" ]
+  # a policy: the values, terminal only
+  approval "$A3" policy requested "$NOW" '"was":"merge=person,install=person,push=person","now":"merge=auto,install=person,push=person","terminal":true,"run":""'
+  ib show 000a0003
+  [[ "$output" == *"answered only at a terminal: anfs inbox approve 000a0003, the id typed back"* ]]
+  [[ "$output" == *$'in force: merge=person,install=person,push=person\n  the file: merge=auto,install=person,push=person'* ]]
+  # unhandled work
+  runrec 01a16a00-0000-7000-8000-0000000000b1 rejected stale "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e1 r-2
+  ib show 000000b1
+  [[ "$output" == *"item:      01a16a00-0000-7000-8000-0000000000b1 (unhandled dispatch work)"* ]]
+  [[ "$output" == *"state:     rejected (stale): the event is 31h old"* ]]
+  [[ "$output" == *"redispatch: anfs inbox redispatch 000000b1"* ]]
+  ib show ffffffff
+  [ "$status" -eq 2 ]
+  ib show 'x;y'
+  [ "$status" -eq 64 ]
+}
+
+@test "approve: asks (no terminal: 77), -y answers through anfsd inbox with the actor; --through; --via ui" {
+  approval "$A1" merge requested
+  ib approve 000a0001
+  [ "$status" -eq 77 ]
+  [ ! -f "$STUB/anfsd.calls" ]
+  ib approve 000a0001 -y
+  [ "$status" -eq 0 ]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli" ]
+  rm "$STUB/anfsd.calls"
+  ANFS_ACTOR=claude:5a52abcd ib approve 000a0001 -y --through install --via ui
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor claude:5a52abcd --via ui --through install" ]
+  ib approve 000a0001 -y --through deploy
+  [ "$status" -eq 64 ]
+  ib approve ffffffff -y
+  [ "$status" -eq 2 ]
+}
+
+@test "approve a policy, or a push under push: person: no y/N here, anfsd asks at the terminal; its 77 passed on" {
+  approval "$A3" policy requested "$NOW" '"terminal":true'
+  echo 77 > "$STUB/rc"
+  ib approve 000a0003 -y
+  [ "$status" -eq 77 ]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A3 approve --actor shell:t --via cli -y" ]
+  rm "$STUB/anfsd.calls" "$STUB/rc"
+  ib approve 000a0003
+  [ "$status" -eq 0 ]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A3 approve --actor shell:t --via cli" ]
+  # --through push too
+  approval "$A1" merge requested
+  rm "$STUB/anfsd.calls"
+  ib approve 000a0001 --through push
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --through push" ]
+}
+
+@test "refuse --reason; dismiss --reason; redispatch through anfs agents (--again for stale and loop); request" {
+  approval "$A1" merge requested
+  ib refuse 000a0001 --reason "not this way" -y
+  [ "$status" -eq 0 ]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 refuse --actor shell:t --via cli --reason not this way" ]
+  rm "$STUB/anfsd.calls"
+  runrec 01a16a00-0000-7000-8000-0000000000b1 rejected stale "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e1 r-2
+  runrec 01a16a00-0000-7000-8000-0000000000b3 submitted "" rate "$NOW" 01a169de-e9bb-7000-8000-0000000000e3 r-4
+  ib dismiss 000000b1 --reason "old news"
+  [ "$status" -eq 77 ]
+  ib dismiss 000000b1 --reason "old news" -y
+  [ "$status" -eq 0 ]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer 01a16a00-0000-7000-8000-0000000000b1 dismiss --actor shell:t --via cli --reason old news" ]
+  ib redispatch 000000b1 000000b3 -y
+  [ "$status" -eq 0 ]
+  [ "$(sed -n 1p "$STUB/agents.calls")" = "redispatch 01a169de-e9bb-7000-8000-0000000000e1 fix-core-report --again -y" ]
+  [ "$(sed -n 2p "$STUB/agents.calls")" = "redispatch 01a169de-e9bb-7000-8000-0000000000e3 fix-core-report -y" ]
+  # an approval is not unhandled work, nor the other way
+  ib dismiss 000a0001 -y
+  [ "$status" -eq 2 ]
+  ib approve 000000b1 -y
+  [ "$status" -eq 2 ]
+  rm "$STUB/anfsd.calls"
+  ib request merge --job hand-1 --repo core --repo stack
+  [ "$status" -eq 0 ]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox request merge --job hand-1 --actor shell:t --repo core --repo stack" ]
+  ib request deploy --job hand-1
+  [ "$status" -eq 64 ]
+  ib request merge
+  [ "$status" -eq 64 ]
+}
+
+@test "ANFS_RUN set: approve, refuse, redispatch, dismiss and request refused, nothing asked of anfsd" {
+  approval "$A1" merge requested
+  runrec 01a16a00-0000-7000-8000-0000000000b1 rejected stale "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e1 r-2
+  export ANFS_RUN=01a16a00-0000-7000-8000-00000000ffff
+  for c in "approve 000a0001 -y" "refuse 000a0001 -y" "redispatch 000000b1 -y" "dismiss 000000b1 -y" "request merge --job j"; do
+    ib $c
+    [ "$status" -eq 1 ]
+    [[ "$stderr" == *"refused: ANFS_RUN is set"*"a run cannot"* ]]
+  done
+  [ ! -f "$STUB/anfsd.calls" ] && [ ! -f "$STUB/agents.calls" ]
+  # reads are fine
+  ib ls
+  [ "$status" -eq 0 ]
+}
+
+@test "the toolkit API: ls and show are reads; approve, refuse, redispatch and dismiss refused under --grant read" {
+  unset ANFS_TABLE
+  approval "$A1" merge requested
+  run bash -c 'printf "%s\n" "{\"run\":[\"anfs\",\"inbox\",\"ls\"]}" "{\"run\":[\"anfs\",\"inbox\",\"show\",\"000a0001\"]}" \
+    "{\"run\":[\"anfs\",\"inbox\",\"approve\",\"000a0001\"],\"yes\":true}" "{\"run\":[\"anfs\",\"inbox\",\"refuse\",\"000a0001\"]}" \
+    "{\"run\":[\"anfs\",\"inbox\",\"redispatch\",\"000000b1\"]}" "{\"run\":[\"anfs\",\"inbox\",\"dismiss\",\"000000b1\"]}" |
+    "$HOME/.local/bin/anfs" rpc --grant read'
+  [ "$status" -eq 0 ]
+  [[ "${lines[0]}" == '{"exit":0,"data":[{"id":"000a0001",'* ]]
+  [[ "${lines[1]}" == '{"exit":0,"data":{"approval":{"id":"'"$A1"'"'* ]]
+  [ "${lines[2]}" = '{"error":"refused: a write request (approve) under --grant read"}' ]
+  [ "${lines[3]}" = '{"error":"refused: a write request (refuse) under --grant read"}' ]
+  [ "${lines[4]}" = '{"error":"refused: a write request (redispatch) under --grant read"}' ]
+  [ "${lines[5]}" = '{"error":"refused: a write request (dismiss) under --grant read"}' ]
+  [ ! -f "$STUB/anfsd.calls" ]
+  # under --grant write the answer goes on (anfsd's own 77 for what needs a terminal)
+  run bash -c 'printf "%s\n" "{\"run\":[\"anfs\",\"inbox\",\"approve\",\"000a0001\"],\"yes\":true}" | "$HOME/.local/bin/anfs" rpc --grant write'
+  [[ "${lines[0]}" == '{"exit":0'* ]]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli" ]
+}

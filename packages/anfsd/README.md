@@ -1,9 +1,10 @@
 # anfsd
 
-anfsd, the anfs daemon (anfs-io/runtime, Go), as a service of yours, and `anfs bus` and `anfs
-agents`. anfsd ships every line of the event log (`~/.local/state/anfs/events/`) to the NATS stream
+anfsd, the anfs daemon (anfs-io/runtime, Go), as a service of yours, and `anfs bus`, `anfs
+agents` and `anfs inbox`. anfsd ships every line of the event log (`~/.local/state/anfs/events/`) to the NATS stream
 `ANFS`, exactly once per event id; runs the dispatch rules of the installed spaces (`dispatch:` in
-`space.yml`), each run an agent CLI in its own job, supervised; and renders the report records into
+`space.yml`), each run an agent CLI in its own job, supervised, and lands what a run committed as
+the person approves each step (`land:`, `approvals:`; `anfs inbox`); and renders the report records into
 the report file (BACKLOG.md as a view); and follows `podman events`, writing what containers and
 pods do as `container.*` and `pod.*` events in the host scope; and records what other layers
 publish to NATS directly (its consumer `anfsd-recorder`) into `<scope>/<YYYY-MM>.bus.jsonl` beside
@@ -14,7 +15,7 @@ docs are in anfs-io/runtime.
 
 ```bash
 ppm install core/nats core/anfsd
-anfs bus status                     # nats, jetstream, anfsd, the shipper's lag, the recorder, dispatch, podman
+anfs bus status                     # nats, jetstream, anfsd, the shipper's lag, the recorder, dispatch, podman, inbox
 anfs bus logs anfsd -f
 anfs bus restart anfsd
 anfs bus reload                     # the dispatch rules again (SIGHUP)
@@ -23,6 +24,9 @@ anfs agents match --type report.filed --space anfs-dev --subject r-1 --data to=f
   --data package=core/pcm          # what the rules would do with that event; starts nothing
 anfs agents ls                      # the runs: RUN STATUS RULE ROLE SPACE HARNESS JOB AGE
 anfs agents show <run>; anfs agents logs <run> -f; anfs agents stop <run>
+anfs inbox                          # what waits on you: approvals (merge, install, push, policy), unhandled work
+anfs inbox show <id>                # the commits, the diffstat, verify:, the exact commands approve runs
+anfs inbox approve <id>             # anfsd performs it (a policy or a push: typed back at the terminal)
 anfs events ls --type 'container.*' -f   # containers as podman reports them
 anfs events validate                # the log against the event spec (anfsd validate)
 ```
@@ -50,8 +54,11 @@ pinned (`sha256: {}`), `ppm install core/anfsd` needs `ANFSD_BIN`.
 - `~/.local/state/anfsd/`: `cursors.json` (how far each month file is shipped), `anfsd.pid`,
   `anfsd.log` (macOS), `runs/<run id>/` (`run.json`, `event.json`, `prompt.md`, the harness's
   settings file, `out.log`, `exit`, a `cancel` marker, `events/` the run's own spool and
-  `cursors.json` how far anfsd moved it into the log), `redispatch/` (`anfs agents redispatch`'s
-  requests, removed once handled), `podman.json` (podman's state for `anfs
+  `cursors.json` how far anfsd moved it into the log; `verify.log`; `dismiss.json`, then
+  `dismissed.json`, an unhandled item dismissed), `redispatch/` (`anfs agents redispatch`'s
+  requests, removed once handled), `approvals/<id>/` (`approval.json`, `commits.txt`,
+  `diffstat.txt`, `verify.log`, `step.log`, `answer.json`: `anfs inbox`), `policy/<space id>.json`
+  (the `approvals:` in force, as the person last accepted it), `podman.json` (podman's state for `anfs
   bus status`: connected, away with the error and the next try, or off). Kept by `ppm remove core/anfsd`.
 - Settings: `~/.config/anfsd/anfsd.env` (linked; `anfsd.local.env` for this machine):
   `ANFSD_BIN`, the stream's `ANFSD_STREAM_MAX_AGE` (90d) and `ANFSD_STREAM_MAX_BYTES` (1GiB), the

@@ -325,3 +325,35 @@ redispatch_log() {
   ag redispatch 01a169de-e9bb-7000-8000-000000000003 'Bad;rule' -y
   [ "$status" -eq 64 ]
 }
+
+@test "landing (04): ls shows the step; show the land: steps and the approvals; stop on a waiting run is the marker and SIGUSR1" {
+  EXTRA='"step":"merge","land":["merge","install"],"verify":["anfs","work","run","fix-r-1","core","--","packages/anfs/tests/all"],"approvals":["01a16b00-0000-7000-8000-0000000a0001"],"landed":[]' \
+    fixture "$ID1" auth-required
+  EXTRA='"step":"verify"' fixture "$ID2" working
+  ag ls
+  [[ "${lines[0]}" == "0000aaa1	auth-required (merge)	"* ]]
+  [[ "${lines[1]}" == "0000bbb2	working (verify)	"* ]]
+  ag show 0000aaa1
+  [[ "$output" == *"land:      merge, install (verify: anfs work run fix-r-1 core -- packages/anfs/tests/all); now: merge"* ]]
+  [[ "$output" == *"approval:  01a16b00-0000-7000-8000-0000000a0001 (anfs inbox show 000a0001)"* ]]
+  # anfsd: a process that notes each SIGUSR1
+  bash -c 'trap "echo usr1 >> \"$1\"" USR1; while :; do sleep 0.1; done' _ "$T/usr1" &
+  local pid=$!
+  mkdir -p "$HOME/.local/state/anfsd"
+  echo "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
+  ANFS_ACTOR=shell:person ag stop 0000aaa1 -y
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"canceled: its approval expires (anfs inbox)"* ]]
+  [ "$(cat "$RUNS/$ID1/cancel")" = "shell:person" ]
+  for i in $(seq 20); do [[ -s "$T/usr1" ]] && break; sleep 0.1; done
+  kill "$pid" 2>/dev/null || true
+  [ "$(cat "$T/usr1")" = usr1 ]
+}
+
+@test "redispatch: refused with ANFS_RUN set (a run never asks for runs), nothing written" {
+  redispatch_log
+  ANFS_RUN=01a16a00-0000-7000-8000-00000000ffff ag redispatch 01a169de-e9bb-7000-8000-000000000003 -y
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"refused: ANFS_RUN is set"*"a run cannot redispatch"* ]]
+  [ ! -d "$HOME/.local/state/anfsd/redispatch" ]
+}

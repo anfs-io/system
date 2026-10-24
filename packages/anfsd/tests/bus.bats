@@ -22,6 +22,7 @@ setup() {
   ln -s "$REPO/packages/anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
   ln -s "$REPO/packages/anfs/home/.local/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-bus" "$HOME/.local/bin/anfs-bus"
+  ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-inbox" "$HOME/.local/bin/anfs-inbox"
   ln -s "$REPO/packages/nats/home/.config/nats/nats.env" "$HOME/.config/nats/nats.env"
   ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
   : > "$HOME/.config/anfs/system.list"
@@ -128,7 +129,8 @@ spool() {
   [ "${lines[4]}" = "recorder	ok	consumer anfsd-recorder: 3 pending, 1 awaiting ack (direct publishes into <scope>/<YYYY-MM>.bus.jsonl)" ]
   [ "${lines[5]}" = "dispatch	ok	0 rules loaded, 0 disabled, 0 invalid; 0 working, 0 queued, 0 held" ]
   [ "${lines[6]}" = "podman	ok	connected since 2026-10-23T18:00:00Z: container.* and pod.* into the host scope" ]
-  [ "${#lines[@]}" -eq 7 ]
+  [ "${lines[7]}" = "inbox	ok	0 waiting" ]
+  [ "${#lines[@]}" -eq 8 ]
   grep -q '^http://127.0.0.1:47223/jsz?streams=true&config=true&consumers=true$' "$STUB/curl.log"
 }
 
@@ -161,7 +163,8 @@ JSON
   [ "${lines[7]}" = "harness pi	fail	pi is not on PATH (a rule uses it)" ]
   [ "${lines[8]}" = "harness antigravity	ok	$T/bin/agy, version not asked: agy --version hangs" ]
   [ "${lines[9]}" = "podman	stopped	anfsd is not running" ]
-  [ "${#lines[@]}" -eq 10 ]
+  [ "${lines[10]}" = "inbox	ok	0 waiting" ]
+  [ "${#lines[@]}" -eq 11 ]
 }
 
 @test "status: NATS down and anfsd stopped: each says so, exit 1; nothing installed says how" {
@@ -379,4 +382,15 @@ n2" ]
   [[ "$output" == "nats	stopped	"* ]]
   run "$HOME/.local/bin/anfs" help
   [[ "$output" == *bus* ]]
+}
+
+@test "status: the inbox row: what waits, the oldest, a policy change named; waiting is not a failure" {
+  A="$HOME/.local/state/anfsd/approvals"
+  NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+  OLD=$(date -u -v-2H +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d '2 hours ago' +%Y-%m-%dT%H:%M:%S.000Z)
+  mkdir -p "$A/01a16b00-0000-7000-8000-0000000a0001" "$A/01a16b00-0000-7000-8000-0000000a0002"
+  echo '{"id":"01a16b00-0000-7000-8000-0000000a0001","step":"merge","state":"requested","space":"anfs-dev","requested":"'"$OLD"'","repos":[]}' > "$A/01a16b00-0000-7000-8000-0000000a0001/approval.json"
+  echo '{"id":"01a16b00-0000-7000-8000-0000000a0002","step":"policy","state":"requested","space":"anfs-dev","requested":"'"$NOW"'","now":"merge=auto"}' > "$A/01a16b00-0000-7000-8000-0000000a0002/approval.json"
+  ANFS_SERVICE_OS=macos bus status
+  [[ "$output" == *"inbox	ok	2 waiting (2 approvals, 0 unhandled), oldest 2h; a policy change waits: anfs-dev (anfs inbox)"* ]] || { echo "$output"; false; }
 }

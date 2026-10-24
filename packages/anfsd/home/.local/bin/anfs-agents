@@ -8,17 +8,20 @@
 #
 #   ls [SPEC] [--all]          RUN STATUS RULE ROLE SPACE HARNESS JOB AGE: the runs not ended, and
 #                              those that ended in the last day (--all: every one); a held run's
-#                              STATUS is held:rate or held:queue
+#                              STATUS is held:rate or held:queue; a landing one's (04) the step:
+#                              auth-required (merge) waits on anfs inbox, working (verify)
 #   ls --unhandled [SPEC]      EVENT SUBJECT RULE REASON AGE: the events a rule rejected for its
 #                              queue or rate and never ran (what redispatch takes)
 #   show <run>                 the record, the trigger event, the command line (the prompt cut),
 #                              the job, its events (ingested, refused, bytes not ingested)
-#   redispatch <event> [rule]  a run for an event after all (stale, rate and loop skipped): what
-#                              would happen, then a request to anfsd and SIGHUP. Asks first
-#                              (-y does not); --again also when the rule handled it
+#   redispatch <event> [rule]  a run for an event after all (stale, rate and loop skipped; a run
+#                              held for the rate leaves that hold): what would happen, then a
+#                              request to anfsd and SIGHUP. Asks first (-y does not); --again also
+#                              when the rule handled it. Refused with ANFS_RUN set
 #   logs <run> [-f]            out.log as text (claude's stream rendered; --json as it is)
 #   stop <run>|--all [-y]      the cancel marker, then SIGTERM to the run's process group,
-#                              SIGKILL 30 s later; anfsd says run.canceled. Asks first
+#                              SIGKILL 30 s later; anfsd says run.canceled. Asks first. A run
+#                              waiting on an approval: the marker and SIGUSR1 (it expires)
 #   rules [SPEC]               RULE STATUS SPACE ON AS HARNESS (ok, invalid, disabled,
 #                              unenforced, partial; the reason in --json)
 #   match [event options]      what the rules would do with an event, starting nothing (a dry
@@ -114,14 +117,15 @@ _ag_run() {
 }
 
 # Every record as tab-separated fields, oldest first (ids sort by time): id state reason rule role
-# space harness job submitted ended held event subject space_id; an empty one is - (read splits on
-# tabs and would merge two)
+# space harness job submitted ended held event subject space_id step; an empty one is - (read
+# splits on tabs and would merge two)
 _ag_records() {
   local -a files=("$RUNS"/*/run.json)
   [[ -f "${files[0]}" ]] || return 0
   yq -p json -o tsv '[.id, .state, (.reason // "" | sub("^$"; "-")), .rule, .role, .space, .harness,
     (.job // "" | sub("^$"; "-")), .submitted, (.ended // "" | sub("^$"; "-")), (.held // "" | sub("^$"; "-")),
-    (.event // "" | sub("^$"; "-")), (.subject // "" | sub("^$"; "-")), (.space_id // "" | sub("^$"; "-"))]' "${files[@]}" | LC_ALL=C sort
+    (.event // "" | sub("^$"; "-")), (.subject // "" | sub("^$"; "-")), (.space_id // "" | sub("^$"; "-")),
+    (.step // "" | sub("^$"; "-"))]' "${files[@]}" | LC_ALL=C sort
 }
 
 _ag_v() { [[ "$1" == - ]] && REPLY="" || REPLY="$1"; }
@@ -154,13 +158,14 @@ _ag_spec_ok() {
 }
 
 cmd_list() {
-  local spec="${1:-}" all="${CLI_OPT[all]:-false}" id state reason rule role space h job sub ended held ev subj sid now st
+  local spec="${1:-}" all="${CLI_OPT[all]:-false}" id state reason rule role space h job sub ended held ev subj sid step now st
   ! ${CLI_OPT[unhandled]:-false} || { _ag_unhandled "$spec"; return; }
   now=$EPOCHSECONDS
   {
-    while IFS=$'\t' read -r id state reason rule role space h job sub ended held ev subj sid; do
+    while IFS=$'\t' read -r id state reason rule role space h job sub ended held ev subj sid step; do
       [[ -n "$id" ]] || continue
       _ag_v "$reason"; reason="$REPLY"
+      _ag_v "$step"; step="$REPLY"
       _ag_v "$job"; job="$REPLY"
       _ag_v "$ended"; ended="$REPLY"
       _ag_v "$held"; held="$REPLY"
@@ -172,6 +177,8 @@ cmd_list() {
       _ag_epoch "$sub"; _ag_age $(( now - REPLY ))
       st="$state${reason:+ ($reason)}"
       [[ "$state" != submitted || -z "$held" ]] || st="held:$held"
+      # landing (04): what anfsd does for it after its harness ended, or the step it waits on
+      [[ -z "$step" ]] || st="$state ($step)"
       anfs_row "${id: -8}" "$st" "$rule" "$role" "$space" "$h" "$job" "$REPLY" "$id" "$state" "$reason"
     done < <(_ag_records)
   } | anfs_table "RUN STATUS RULE ROLE SPACE HARNESS JOB AGE" "run status rule role space harness job age id state reason"
@@ -179,11 +186,11 @@ cmd_list() {
 
 # ls --unhandled: per rule and event, the records are only rejections for queue or rate (02d)
 _ag_unhandled() {
-  local spec="$1" id state reason rule role space h job sub ended held ev subj sid k now
+  local spec="$1" id state reason rule role space h job sub ended held ev subj sid step k now
   local -A handled=() why=() subject=() rulename=() spaceof=() first=() order=()
   local -a keys=()
   now=$EPOCHSECONDS
-  while IFS=$'\t' read -r id state reason rule role space h job sub ended held ev subj sid; do
+  while IFS=$'\t' read -r id state reason rule role space h job sub ended held ev subj sid step; do
     [[ -n "$id" && "$ev" != - ]] || continue
     _ag_spec_ok "$spec" "$space" || continue
     k="$sid/$rule|$ev"
@@ -232,6 +239,14 @@ cmd_show() {
   IFS=$'\t' read -r held hs rd < <(yq -p json -o tsv '[.held, .held_since, .redispatch_by] | map(. // "" | sub("^$"; "-"))' "$rec")
   [[ "$held" == - || "$state" != submitted ]] || printf 'held:      %s since %s\n' "$held" "$hs"
   [[ "$rd" == - ]] || printf 'redispatch: by %s\n' "$rd"
+  # landing (04): its rule's land: steps, what anfsd does now, its approvals (anfs inbox show)
+  local land step
+  land=$(yq -p json -r '(.land // []) | join(", ")' "$rec") step=$(yq -p json -r '.step // ""' "$rec")
+  if [[ -n "$land" ]]; then
+    printf 'land:      %s (verify: %s)%s\n' "$land" "$(yq -p json -r '(.verify // []) | join(" ")' "$rec")" "${step:+; now: $step}"
+    yq -p json -r '(.approvals // [])[]' "$rec" | while IFS= read -r a; do printf 'approval:  %s (anfs inbox show %s)\n' "$a" "${a: -8}"; done
+    [[ -z "$(yq -p json -r '(.landed // []) | join(",")' "$rec")" ]] || printf 'landed:    %s\n' "$(yq -p json -r '(.landed // []) | join(", ")' "$rec")"
+  fi
   if [[ -n "$(yq -p json -r '.summary // ""' "$rec")" ]]; then
     printf '\nsummary:\n%s\n' "$(yq -p json -r '.summary' "$rec")"
   fi
@@ -286,6 +301,12 @@ _ag_stop_one() {
     return 0
   fi
   printf '%s\n' "$by" > "$d/cancel"
+  # landing (04): its harness ended; its approval expires (canceled) when anfsd next looks
+  if [[ "$state" == auth-required || -n "$(yq -p json -r '.step // ""' "$d/run.json")" ]]; then
+    if _ag_anfsd_pid; then kill -USR1 "$REPLY" 2>/dev/null || true; fi
+    _ag_say "${d##*/}" "canceled: its approval expires (anfs inbox); a step being performed finishes first"
+    return 0
+  fi
   if [[ "$state" != working ]] || (( pgid <= 0 )); then
     _ag_say "${d##*/}" "canceled before it starts"
     return 0
@@ -371,7 +392,9 @@ _ag_anfsd_pid() {
 
 cmd_redispatch() {
   local id="$1" rule="${2:-}" again="${CLI_OPT[again]:-false}" line by dir req tmp ms us
-  [[ -z "$rule" || "$rule" =~ ^[a-z0-9][a-z0-9-]*$ ]] || anfs_fail 64 "'$rule' is not a rule's name"
+  # a run never asks for runs (04: answers and redispatch are the person's)
+  [[ -z "${ANFS_RUN:-}" ]] || anfs_fail 1 "refused: ANFS_RUN is set (run $ANFS_RUN): a run cannot redispatch"
+  [[ "$rule" =~ ^[a-z0-9][a-z0-9-]*$ || -z "$rule" ]] || anfs_fail 64 "'$rule' is not a rule's name"
   _ag_event_line "$id"; line="$REPLY"
   _ag_anfsd
   # what the rules would do with it (the guards as for a new event: redispatch skips stale, rate

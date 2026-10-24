@@ -1,0 +1,502 @@
+#!/usr/bin/env bash
+# anfs inbox — what waits on the person: approvals and unhandled dispatch work (core/anfsd)
+#
+# Run as `anfs inbox ...`: anfs runs anfs-<name> from ~/.local/bin for a command it does not
+# declare itself (the package seam). An approval (agents/04) is a step that follows a dispatched
+# run with commits (its rule's land: merge, install, push) or a change to a space's approvals:
+# (policy): anfsd records it in ~/.local/state/anfsd/approvals/<id>/ (approval.json, commits.txt,
+# diffstat.txt, verify.log, step.log) and performs it once given, with the commands the record
+# lists. Unhandled work is an event a dispatch rule matched that no run took: rejected (stale,
+# loop, or queue and rate beyond the rule's hold:) or still held, from the run records. Both are
+# read from the files, so ls and show work with anfsd down.
+#
+#   ls [SPEC] [--all]          ID STEP SPACE WHAT RUN AGE STATUS: what waits on the person (--all:
+#                              the last 30 days, answered and dismissed too); STEP is dispatch
+#                              for unhandled work
+#   show <id> [--diff] [--log] the step and why it is the person's, the trigger, the run, per repo
+#                              base..head with the commits and the diffstat, verify:'s result, the
+#                              exact commands approve runs, what follows
+#   approve <id>... [--through install|push] [-y]
+#                              given: anfsd performs it. Asks first (-y does not); a policy, a
+#                              push under push: person and --through push are typed back at the
+#                              terminal (never -y; 77 without one)
+#   refuse <id> [--reason T] [-y]  the run ends canceled; its job stays
+#   request merge|install|push --job J [--repo R]...
+#                              a request for a job worked in by hand (no run, no verify:)
+#   redispatch <id>... [-y]    unhandled work: a run after all (anfs agents redispatch)
+#   dismiss <id>... [--reason T] [-y]  unhandled work: nobody will handle it
+#
+# An answer goes only through `anfsd inbox answer` (the inbox path: refused inside a run, the
+# answer.json it writes is what anfsd acts on, with the actor resolved here). Never from a spool
+# line. ANFS_RUN set refuses every answer (approve, refuse, redispatch, dismiss) and request.
+set -euo pipefail
+# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+
+if [[ ! -f "$HOME/.local/lib/anfs/paths.sh" ]]; then
+  echo "anfs inbox: ~/.local/lib/anfs is missing or out of date; install core/anfs again" >&2
+  exit 69
+fi
+# The bash floor, first: re-execs under bash 5 when this is macOS's 3.2
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/anfs/bash.sh"
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/anfs/paths.sh"
+if [[ ! -f "$ANFS_LIB_DIR/bus.sh" ]]; then
+  echo "anfs inbox: $ANFS_LIB_DIR has no bus.sh; install core/anfs again" >&2
+  exit 69
+fi
+for _lib in log cli table service bus events; do
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/$_lib.sh"
+done
+unset _lib
+
+CLI_TOOL="anfs inbox"
+anfs_bus_paths
+APPROVALS="$ANFSD_STATE_HOME/approvals"
+RUNS="$ANFSD_STATE_HOME/runs"
+
+cli_cmd list "What waits on you: ID STEP SPACE WHAT RUN AGE STATUS. Approvals (merge,
+install, push, policy) and unhandled dispatch work (STEP dispatch: an event a rule
+rejected for stale, loop, its queue or rate, or still holds). --all: the last 30
+days, answered and dismissed too" --alias ls \
+  --opt "-a --all: The last 30 days" --arg "[spec]"
+cli_cmd show "One item: the step and why it is yours, the trigger, the run and its summary,
+per repo the commits and the diffstat, verify:'s result, the exact commands approve
+runs, then what follows" \
+  --opt "--diff: The full diff" --opt "--log: The run's log (anfs agents logs)" --arg "id"
+cli_cmd approve "Give approvals: anfsd performs each with the commands show lists. A policy
+change, a push under push: person and --through push are typed back at the terminal
+(never with -y)" \
+  --opt "--through STEP: Also give the run's later steps now (install, push)" \
+  --opt "--via VIA: Who answers through (cli; ui: the ui's grant)" \
+  --opt "-y --yes: Do not ask" --arg "id..."
+cli_cmd refuse "Refuse an approval: the run ends canceled, its job stays" \
+  --opt "--reason TEXT: Why" --opt "--via VIA: cli or ui" --opt "-y --yes: Do not ask" --arg "id"
+cli_cmd request "Ask for a step of a job worked in by hand (no run, no verify:): merge, install
+or push, the person's to answer" \
+  --opt "--job JOB: The job (anfs work list)" --opt "--repo REPO: One of its repos (again for more)" \
+  --arg "step"
+cli_cmd redispatch "Unhandled work: a run of the event after all (anfs agents redispatch: stale,
+rate and loop skipped; a run held for the rate leaves that hold)" \
+  --opt "-y --yes: Do not ask" --arg "id..."
+cli_cmd dismiss "Unhandled work: nobody will handle it (recorded with you; a held run is
+canceled)" \
+  --opt "--reason TEXT: Why" --opt "--via VIA: cli or ui" --opt "-y --yes: Do not ask" --arg "id..."
+cli_standard
+
+complete_id() {
+  local d
+  for d in "$APPROVALS"/*/; do
+    [[ -d "$d" ]] || continue
+    d="${d%/}" d="${d##*/}"
+    printf '%s\n' "${d: -8}"
+  done
+}
+complete_spec() { :; }
+complete_step() { printf '%s\n' merge install push; }
+
+# The anfsd binary (anfs bus's: ANFSD_BIN or the release), into REPLY; 69 when there is none
+_ib_anfsd() {
+  anfs_bus_anfsd_bin && return 0
+  anfs_fail 69 "no anfsd${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN} (ppm install core/anfsd)"
+}
+
+# anfsd inbox ..., with the state anfs bus names
+_ib_call() {
+  _ib_anfsd
+  ANFSD_STATE_HOME="$ANFSD_STATE_HOME" "$REPLY" inbox "$@"
+}
+
+# A run's answers are never answers: the run asks the person through its summary
+_ib_not_in_run() {
+  [[ -z "${ANFS_RUN:-}" ]] || anfs_fail 1 "refused: ANFS_RUN is set (run $ANFS_RUN): a run cannot $1"
+}
+
+_ib_v() { [[ "$1" == - ]] && REPLY="" || REPLY="$1"; }
+
+# An ISO time (UTC) to epoch seconds, into REPLY
+_ib_epoch() {
+  local t="${1%%.*}"
+  t="${t%Z}"
+  if [[ "$(uname)" == Darwin ]]; then REPLY=$(TZ=UTC date -j -f '%Y-%m-%dT%H:%M:%S' "$t" +%s 2>/dev/null) || REPLY=0
+  else REPLY=$(date -u -d "$t" +%s 2>/dev/null) || REPLY=0
+  fi
+}
+
+_ib_age() {
+  local s="$1"
+  if (( s < 60 )); then REPLY="${s}s"
+  elif (( s < 3600 )); then REPLY="$(( s / 60 ))m"
+  elif (( s < 86400 )); then REPLY="$(( s / 3600 ))h"
+  else REPLY="$(( s / 86400 ))d"
+  fi
+}
+
+# A space spec: an exact path, or a prefix ending in /
+_ib_spec_ok() {
+  local spec="$1" space="$2"
+  [[ -z "$spec" || "$space" == "$spec" ]] && return 0
+  [[ "$spec" == */ && ( "$space/" == "$spec" || "$space" == "$spec"* ) ]]
+}
+
+# Every approval as tab-separated fields, oldest first: id step state space run requested
+# terminal and its WHAT; an empty one is -
+_ib_approvals() {
+  local -a files=("$APPROVALS"/*/approval.json)
+  local id step state space run req term report merged pkgs pushed now what
+  [[ -f "${files[0]}" ]] || return 0
+  while IFS=$'\t' read -r id step state space run req term report merged pkgs pushed now; do
+    _ib_v "$report"; report="$REPLY"
+    case "$step" in
+      merge)   what="$merged${report:+ ($report)}" ;;
+      install) what="$pkgs" ;;
+      push)    what="$pushed" ;;
+      policy)  what="approvals: $now" ;;
+      *)       what=- ;;
+    esac
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$step" "$state" "$space" "$run" "$req" "$what" "$term"
+  done < <(yq -p json -o tsv '[.id, .step, .state, .space, (.run // ""), .requested, (.terminal // false | tostring), (.report // ""),
+    ([(.repos // [])[] | .name + " +" + (.commits | tostring)] | join(", ")), ((.packages // []) | join(", ")),
+    ([(.repos // [])[] | .name + ": " + (.remote // "")] | join(", ")), (.now // "")] | map(. // "" | tostring | sub("^$"; "-"))' "${files[@]}" | LC_ALL=C sort)
+}
+
+# Every run record as tab-separated fields, oldest first: id state reason rule space space_id
+# event event_type subject held submitted ended
+_ib_runs() {
+  local -a files=("$RUNS"/*/run.json)
+  [[ -f "${files[0]}" ]] || return 0
+  yq -p json -o tsv '[.id, .state, (.reason // ""), .rule, .space, (.space_id // ""), (.event // ""), (.event_type // ""),
+    (.subject // ""), (.held // ""), .submitted, (.ended // "")] | map(. // "" | tostring | sub("^$"; "-"))' "${files[@]}" | LC_ALL=C sort
+}
+
+# Unhandled work into rows on stdout: one per rule and event, its newest record: rejected for
+# stale, loop, queue or rate, or still held. Fields: id state reason rule space event_type subject
+# held time dismissed(0|1). A record from before the event's newest is not work (another run took
+# it); a held run that starts leaves by itself.
+_ib_unhandled() {
+  local id state reason rule space sid ev etype subj held sub ended k
+  local -A last=() row=()
+  local -a keys=()
+  while IFS=$'\t' read -r id state reason rule space sid ev etype subj held sub ended; do
+    [[ -n "$id" && "$ev" != - ]] || continue
+    k="$sid/$rule|$ev"
+    [[ -n "${last[$k]:-}" ]] || keys+=("$k")
+    last[$k]="$id"
+    row[$k]="$id$ANFS_US$state$ANFS_US$reason$ANFS_US$rule$ANFS_US$space$ANFS_US$etype$ANFS_US$subj$ANFS_US$held$ANFS_US${ended/#-/$sub}"
+  done < <(_ib_runs)
+  for k in ${keys[@]+"${keys[@]}"}; do
+    IFS="$ANFS_US" read -r id state reason rule space etype subj held sub <<< "${row[$k]}"
+    case "$state/$reason" in
+      rejected/stale|rejected/loop|rejected/queue|rejected/rate) ;;
+      submitted/*) [[ "$held" != - ]] || continue ;;
+      canceled/*) [[ -f "$RUNS/$id/dismissed.json" ]] || continue ;;  # a held run, dismissed
+      *) continue ;;
+    esac
+    local d=0
+    [[ ! -f "$RUNS/$id/dismissed.json" && ! -f "$RUNS/$id/dismiss.json" ]] || d=1
+    printf '%s\n' "$id$ANFS_US$state$ANFS_US$reason$ANFS_US$rule$ANFS_US$space$ANFS_US$etype$ANFS_US$subj$ANFS_US$held$ANFS_US$sub$ANFS_US$d"
+  done
+}
+
+cmd_list() {
+  local spec="${1:-}" all="${CLI_OPT[all]:-false}" now id step state space run req what term st
+  local reason rule etype subj held t dism age
+  now=$EPOCHSECONDS
+  {
+    while IFS=$'\t' read -r id step state space run req what term; do
+      [[ -n "$id" ]] || continue
+      _ib_spec_ok "$spec" "$space" || continue
+      _ib_epoch "$req"; t=$REPLY
+      if $all; then (( now - t < 30 * 86400 )) || continue
+      else [[ "$state" == requested ]] || continue
+      fi
+      _ib_age $(( now - t )); age="$REPLY"
+      st="$state"
+      [[ "$state" != requested || "$term" != true ]] || st="requested (at a terminal)"
+      _ib_v "$run"; run="$REPLY"
+      anfs_row "${id: -8}" "$step" "$space" "$what" "${run: -8}" "$age" "$st" "$id" approval "$state"
+    done < <(_ib_approvals)
+    while IFS="$ANFS_US" read -r id state reason rule space etype subj held t dism; do
+      [[ -n "$id" ]] || continue
+      _ib_spec_ok "$spec" "$space" || continue
+      _ib_epoch "$t"; t=$REPLY
+      if $all; then (( now - t < 30 * 86400 )) || continue
+      else [[ "$dism" == 0 ]] || continue
+      fi
+      _ib_age $(( now - t )); age="$REPLY"
+      _ib_v "$subj"; subj="$REPLY"
+      if [[ "$state" == submitted ]]; then what="$etype${subj:+ $subj} for $rule (held: $held)" st=held
+      else what="$etype${subj:+ $subj} for $rule ($reason)" st=rejected
+      fi
+      [[ "$dism" == 0 ]] || st=dismissed
+      anfs_row "${id: -8}" dispatch "$space" "$what" "" "$age" "$st" "$id" dispatch "$st"
+    done < <(_ib_unhandled)
+  } | anfs_table "ID STEP SPACE WHAT RUN AGE STATUS" "id step space what run age status full_id kind state"
+}
+
+# An approval's directory from its id or last 8 characters, into REPLY; 1 when none
+_ib_approval() {
+  local q="$1" d
+  local -a found=()
+  [[ "$q" =~ ^[0-9a-f-]{8,36}$ ]] || anfs_fail 64 "'$q' is not an inbox id (its last 8 characters do)"
+  for d in "$APPROVALS"/*"$q"; do [[ -f "$d/approval.json" ]] && found+=("$d"); done
+  case "${#found[@]}" in
+    1) REPLY="${found[0]}" ;;
+    0) return 1 ;;
+    *) anfs_fail 2 "$q names ${#found[@]} approvals: give more of the id" ;;
+  esac
+}
+
+# An unhandled item's run directory, into REPLY; dies when there is none
+_ib_item() {
+  local q="$1" id d
+  local -a found=()
+  [[ "$q" =~ ^[0-9a-f-]{8,36}$ ]] || anfs_fail 64 "'$q' is not an inbox id (its last 8 characters do)"
+  while IFS="$ANFS_US" read -r id _; do
+    [[ "$id" == *"$q" ]] && found+=("$RUNS/$id")
+  done < <(_ib_unhandled)
+  case "${#found[@]}" in
+    1) REPLY="${found[0]}" ;;
+    0) anfs_fail 2 "no inbox item $q (anfs inbox ls --all)" ;;
+    *) anfs_fail 2 "$q names ${#found[@]} items: give more of the id" ;;
+  esac
+}
+
+# One JSON field of a file, "" when absent
+_ib_f() { yq -p json -oy -r "$1 // \"\"" "$2" 2>/dev/null || true; }
+
+cmd_show() {
+  local q="$1" d a run rd
+  if ! _ib_approval "$q"; then
+    _ib_item "$q"; _ib_show_item "$REPLY"
+    return 0
+  fi
+  d="$REPLY" a="$d/approval.json"
+  run=$(_ib_f .run "$a")
+  rd=""
+  [[ -z "$run" || ! -f "$RUNS/$run/run.json" ]] || rd="$RUNS/$run"
+  if anfs_json_on; then
+    local l tail="" sep=""
+    if [[ -f "$d/verify.log" ]]; then
+      while IFS= read -r l; do tail+="$sep$(_anfs_json_str "$l")" sep=","; done < <(tail -n 20 "$d/verify.log")
+    fi
+    printf '{"approval":%s,"run":%s,"verify_tail":[%s]}\n' "$(< "$a")" "$( [[ -n "$rd" ]] && cat "$rd/run.json" || echo null)" "$tail" |
+      yq -p json -o json -I0 .
+    return 0
+  fi
+  if ${CLI_OPT[log]:-false}; then
+    [[ -n "$run" ]] || anfs_die "${q: -8} has no run (a request from anfs inbox request)"
+    exec "$ANFS_BIN_DIR/anfs-agents" logs "$run"
+  fi
+  local id step state space policy term req answered ans
+  IFS=$'\t' read -r id step state space policy term req < <(yq -p json -o tsv '[.id, .step, .state, .space, .policy,
+    (.terminal // false | tostring), .requested] | map(. // "" | tostring | sub("^$"; "-"))' "$a")
+  printf 'approval:  %s\n' "$id"
+  printf 'step:      %s, %s\n' "$step" "$( case "$policy" in auto) echo "anfsd answers it (policy auto)" ;; *) echo "yours: $policy" ;; esac)"
+  [[ "$term" != true ]] || printf '           answered only at a terminal: anfs inbox approve %s, the id typed back\n' "${id: -8}"
+  printf 'state:     %s since %s%s\n' "$state" "$req" "$(r=$(_ib_f .reason "$a"); [[ -z "$r" ]] || printf ' (%s%s)' "$r" "$(x=$(_ib_f .detail "$a"); [[ -z "$x" ]] || printf ': %s' "$x")")"
+  printf 'space:     %s\n' "$space"
+  ans=$(yq -p json -r 'select(.answer != null) | .answer.actor + " (" + .answer.via + ")" + (select(.answer.through != null and .answer.through != "") | ", through " + .answer.through // "")' "$a" 2>/dev/null || true)
+  [[ -z "$ans" ]] || printf 'answered:  by %s at %s\n' "$ans" "$(_ib_f .answered "$a")"
+  [[ -z "$(_ib_f .result "$a")" ]] || printf 'result:    %s\n' "$(_ib_f .result "$a")"
+  [[ -z "$(_ib_f .requested_by "$a")" ]] || printf 'asked by:  %s (anfs inbox request, job %s)\n' "$(_ib_f .requested_by "$a")" "$(_ib_f .job "$a")"
+  local trig report title
+  trig=$(_ib_f .trigger "$a") report=$(_ib_f .report "$a")
+  if [[ -n "$trig" ]]; then
+    title=""
+    [[ -z "$rd" || ! -f "$rd/event.json" ]] || title=$(yq -p json -r '.data.title // ""' "$rd/event.json" 2>/dev/null || true)
+    printf 'trigger:   %s %s%s (%s)\n' "$(_ib_f .trigger_type "$a")" "${report:--}" "${title:+ \"$title\"}" "$trig"
+  fi
+  if [[ -n "$rd" ]]; then
+    printf 'run:       %s: rule %s, %s (%s), %s\n' "$run" "$(_ib_f .rule "$rd/run.json")" "$(_ib_f .address "$rd/run.json")" \
+      "$(_ib_f .harness "$rd/run.json")" "$(_ib_f .state "$rd/run.json")"
+    [[ -z "$(_ib_f .summary "$rd/run.json")" ]] || printf '\nsummary:\n%s\n' "$(_ib_f .summary "$rd/run.json")"
+  fi
+  if [[ "$step" == policy ]]; then
+    printf '\npolicy of %s:\n  in force: %s\n  the file: %s\n' "$space" "$(_ib_f .was "$a")" "$(_ib_f .now "$a")"
+    [[ -z "$(_ib_f .detail "$a")" ]] || printf '  %s\n' "$(_ib_f .detail "$a")"
+    printf '\napprove puts the file'\''s values in force (%s); nothing else runs\n' "$(anfs_display "$ANFSD_STATE_HOME/policy/$(_ib_f .space_id "$a").json")"
+    return 0
+  fi
+  local name origin base head commits files src
+  printf '\nrepos:\n'
+  while IFS=$'\t' read -r name origin base head commits files src; do
+    [[ -n "$name" ]] || continue
+    printf '  %-8s %s..%s  %s commits, %s files  (%s%s)\n' "$name" "${base:0:7}" "${head:0:7}" "$commits" "$files" \
+      "$(anfs_display "$origin")" "$([[ "$src" == - ]] || printf ', source %s' "$src")"
+    [[ "$state" != requested || "$step" != merge ]] || _ib_would_expire "$origin" "$(_ib_f .job "$a")" "$head" "$name"
+  done < <(yq -p json -o tsv '(.repos // [])[] | [.name, .origin, (.base // "-"), .head, .commits, .files, (.source // "-")] | map(tostring)' "$a")
+  if [[ -f "$d/commits.txt" && "$step" == merge ]]; then printf '\ncommits:\n'; sed 's/^/  /' "$d/commits.txt"; fi
+  if [[ -f "$d/diffstat.txt" && "$step" == merge ]]; then printf 'diffstat:\n'; sed 's/^/  /' "$d/diffstat.txt"; fi
+  if [[ -n "$(yq -p json -r '(.space_yml // [])[]' "$a")" ]]; then
+    printf '\nWARNING: this merge changes a space.yml (what agents may do, who answers):\n'
+    yq -p json -r '(.space_yml // [])[] | "  " + .' "$a"
+  fi
+  if [[ "$(_ib_f '.verify.argv | length' "$a")" =~ ^[1-9] ]]; then
+    printf '\nverify:    %s: exit 0\n' "$(yq -p json -r '.verify.argv | join(" ")' "$a")"
+    [[ ! -f "$d/verify.log" ]] || { tail -n 20 "$d/verify.log" | sed 's/^/  /'; printf '  (%s)\n' "$(anfs_display "$d/verify.log")"; }
+  elif [[ "$step" == merge ]]; then
+    printf '\nverify:    no check run by anfsd (a request from anfs inbox request)\n'
+  fi
+  printf '\napprove runs:\n'
+  yq -p json -r '(.commands // [])[] | "  " + join(" ")' "$a"
+  [[ -z "$(yq -p json -r '(.close // []) | join(" ")' "$a")" ]] || printf '  then %s\n' "$(yq -p json -r '.close | join(" ")' "$a")"
+  if [[ -n "$(yq -p json -r '(.by_hand // [])[]' "$a")" ]]; then
+    printf '\nby hand (anfsd does not):\n'
+    yq -p json -r '(.by_hand // [])[] | "  " + .' "$a"
+  fi
+  if [[ -n "$(yq -p json -r '(.then // [])[]' "$a")" ]]; then
+    printf '\nthen (each its own approval):\n'
+    yq -p json -r '(.then // [])[] | "  " + .' "$a"
+  fi
+  if ${CLI_OPT[diff]:-false}; then
+    printf '\n'
+    while IFS=$'\t' read -r origin base head; do
+      [[ -n "$origin" ]] || continue
+      git -C "$origin" --no-pager diff "$base...$head" || true
+    done < <(yq -p json -o tsv '(.repos // [])[] | select(.base != null) | [.origin, .base, .head]' "$a")
+  fi
+  printf '\nfiles: %s\n' "$(anfs_display "$d")"
+}
+
+# Said when a waiting merge no longer holds (anfsd records it as expired when it next looks)
+_ib_would_expire() {
+  local origin="$1" job="$2" head="$3" name="$4" tip main
+  tip=$(git -C "$origin" rev-parse -q --verify "refs/heads/$job" 2>/dev/null) || tip=""
+  main=$(git -C "$origin" rev-parse -q --verify HEAD 2>/dev/null) || main=""
+  if [[ -z "$tip" ]]; then printf '           would expire: gone (no branch %s)\n' "$job"
+  elif [[ "$tip" != "$head" ]]; then printf '           would expire: moved (%s is at %s)\n' "$job" "${tip:0:7}"
+  elif [[ -n "$main" ]] && ! git -C "$origin" merge-base --is-ancestor "$main" "$head" 2>/dev/null; then
+    printf '           would expire: diverged (main moved to %s)\n' "${main:0:7}"
+  fi
+}
+
+_ib_show_item() {
+  local d="$1" r="$1/run.json"
+  if anfs_json_on; then
+    printf '{"item":{"id":%s,"kind":"dispatch"},"run":%s,"event":%s}\n' "\"${d##*/}\"" "$(< "$r")" "$(cat "$d/event.json" 2>/dev/null || echo null)" |
+      yq -p json -o json -I0 .
+    return 0
+  fi
+  if ${CLI_OPT[log]:-false}; then exec "$ANFS_BIN_DIR/anfs-agents" logs "${d##*/}"; fi
+  printf 'item:      %s (unhandled dispatch work)\n' "${d##*/}"
+  printf 'rule:      %s in %s\n' "$(_ib_f .rule "$r")" "$(_ib_f .space "$r")"
+  printf 'event:     %s %s by %s (%s)\n' "$(_ib_f .event_type "$r")" "$(_ib_f .subject "$r")" "$(_ib_f .actor "$r")" "$(_ib_f .event "$r")"
+  if [[ "$(_ib_f .state "$r")" == submitted ]]; then
+    printf 'state:     held for its %s since %s\n' "$(_ib_f .held "$r")" "$(_ib_f .held_since "$r")"
+  else
+    printf 'state:     %s (%s): %s\n' "$(_ib_f .state "$r")" "$(_ib_f .reason "$r")" "$(_ib_f .detail "$r")"
+  fi
+  [[ ! -f "$d/dismissed.json" ]] || printf 'dismissed: by %s\n' "$(_ib_f .actor "$d/dismissed.json")"
+  printf '\nredispatch: anfs inbox redispatch %s (a run after all%s)\n' "${d: -8}" \
+    "$([[ "$(_ib_f .state "$r")" == submitted ]] && echo ': out of the rate'\''s hold now')"
+  printf 'dismiss:    anfs inbox dismiss %s --reason TEXT (nobody will)\n' "${d: -8}"
+}
+
+# Who answers: the actor and --as as the events record them
+_ib_who() {
+  local role asp
+  _anfs_ev_actor; IB_ACTOR="$REPLY" IB_AS=""
+  if [[ -n "${ANFS_AS:-}" && "$ANFS_AS" == */* ]]; then
+    role="${ANFS_AS##*/}" asp="${ANFS_AS%/*}"
+    if [[ "$role" =~ ^[a-z0-9][a-z0-9._-]*$ ]]; then
+      if anfs_events_space_named "$asp" && [[ -n "$ANFS_EV_SID" ]]; then IB_AS="$ANFS_EV_SID/$role"; else IB_AS="/$role"; fi
+    fi
+  fi
+}
+
+_ib_answer() {
+  local id="$1" verb="$2"
+  shift 2
+  local -a a=(answer "$id" "$verb" --actor "$IB_ACTOR" --via "${CLI_OPT[via]:-cli}")
+  [[ -z "$IB_AS" ]] || a+=(--as "$IB_AS")
+  ! anfs_json_on || a+=(--json)
+  _ib_call "${a[@]}" "$@"
+}
+
+cmd_approve() {
+  local q d step term space what th="${CLI_OPT[through]:-}" rc=0
+  _ib_not_in_run "approve"
+  [[ -z "$th" || "$th" == install || "$th" == push ]] || cli_usage_err "--through is install or push"
+  _ib_who
+  for q in "$@"; do
+    _ib_approval "$q" || anfs_fail 2 "no approval $q (anfs inbox ls; unhandled work: redispatch or dismiss)"
+    d="$REPLY"
+    IFS=$'\t' read -r step term space < <(yq -p json -o tsv '[.step, (.terminal // false | tostring), .space]' "$d/approval.json")
+    local -a extra=()
+    [[ -z "$th" ]] || extra+=(--through "$th")
+    if [[ "$term" == true || "$th" == push ]]; then
+      # anfsd asks at the terminal itself (the id typed back); -y is refused there
+      ! ${CLI_OPT[yes]:-false} || extra+=(-y)
+      _ib_answer "${d##*/}" approve ${extra[@]+"${extra[@]}"} || rc=$?
+      continue
+    fi
+    what=$(yq -p json -r '(.commands // []) | map(join(" ")) | join("; ")' "$d/approval.json")
+    anfs_confirm "approve ${q: -8} lets anfsd run: ${what:-nothing}" "Approve $step ${q: -8} in $space (anfs inbox show ${q: -8})${th:+, through $th}?"
+    _ib_answer "${d##*/}" approve ${extra[@]+"${extra[@]}"} || rc=$?
+  done
+  return "$rc"
+}
+
+cmd_refuse() {
+  local q="$1" d
+  _ib_not_in_run "refuse"
+  _ib_who
+  _ib_approval "$q" || anfs_fail 2 "no approval $q (anfs inbox ls)"
+  d="$REPLY"
+  anfs_confirm "refuse ${q: -8} ends its run canceled (the job stays)" "Refuse $(_ib_f .step "$d/approval.json") ${q: -8}?"
+  local -a extra=()
+  [[ -z "${CLI_OPT[reason]:-}" ]] || extra+=(--reason "${CLI_OPT[reason]}")
+  _ib_answer "${d##*/}" refuse ${extra[@]+"${extra[@]}"}
+}
+
+cmd_request() {
+  local step="$1" job="${CLI_OPT[job]:-}" r
+  _ib_not_in_run "request a step (its job lands by its rule's land:)"
+  [[ "$step" == merge || "$step" == install || "$step" == push ]] || cli_usage_err "the step is merge, install or push"
+  [[ -n "$job" ]] || cli_usage_err "--job is required (anfs work list)"
+  _ib_who
+  local -a a=(request "$step" --job "$job" --actor "$IB_ACTOR")
+  while IFS= read -r r; do [[ -z "$r" ]] || a+=(--repo "$r"); done <<< "${CLI_OPT[repo]:-}"
+  ! anfs_json_on || a+=(--json)
+  _ib_call "${a[@]}"
+}
+
+cmd_redispatch() {
+  local q d ev rule state reason rc=0
+  _ib_not_in_run "redispatch"
+  for q in "$@"; do
+    _ib_item "$q"; d="$REPLY"
+    IFS=$'\t' read -r ev rule state reason < <(yq -p json -o tsv '[.event, .rule, .state, (.reason // "-")]' "$d/run.json")
+    local -a a=(redispatch "$ev" "$rule")
+    # stale and loop are handled for dispatch (final): a run after all needs --again
+    [[ "$state/$reason" != rejected/stale && "$state/$reason" != rejected/loop ]] || a+=(--again)
+    ! ${CLI_OPT[yes]:-false} || a+=(-y)
+    ! anfs_json_on || a+=(--json)
+    "$ANFS_BIN_DIR/anfs-agents" "${a[@]}" || rc=$?
+  done
+  return "$rc"
+}
+
+cmd_dismiss() {
+  local q d rc=0
+  _ib_not_in_run "dismiss"
+  _ib_who
+  for q in "$@"; do
+    _ib_item "$q"; d="$REPLY"
+    anfs_confirm "dismiss ${q: -8}: nobody will handle $(_ib_f .event_type "$d/run.json") $(_ib_f .subject "$d/run.json") for $(_ib_f .rule "$d/run.json")" "Dismiss it?"
+    local -a extra=()
+    [[ -z "${CLI_OPT[reason]:-}" ]] || extra+=(--reason "${CLI_OPT[reason]}")
+    _ib_answer "${d##*/}" dismiss ${extra[@]+"${extra[@]}"} || rc=$?
+  done
+  return "$rc"
+}
+
+# `anfs inbox` alone, or with only options (no command word), lists
+_ib_words=false
+for _a in "$@"; do [[ "$_a" == -* ]] || { _ib_words=true; break; }; done
+[[ " $* " == *" -h "* || " $* " == *" --help "* || " $* " == *" --version "* ]] || $_ib_words || set -- list "$@"
+unset _a _ib_words
+cli_dispatch "$@"
