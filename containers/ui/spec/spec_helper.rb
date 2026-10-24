@@ -32,8 +32,9 @@ ROWS = {
     { "machine" => "web1", "status" => "stopped", "image" => "core/debian-13", "address" => nil }
   ],
   "spaces" => [
-    { "space" => "user/dev/gems", "status" => "ok", "dir" => "#{Dir.home}/spaces/user/dev/gems", "note" => nil },
-    { "space" => "user/dev/old", "status" => nil, "dir" => nil, "note" => nil }
+    { "space" => "user/dev/gems", "status" => "ok", "dir" => "#{Dir.home}/spaces/user/dev/gems", "note" => nil,
+      "id" => "tkj76y3nfx", "holder" => "claude:5a52b1c0 (listening)" },
+    { "space" => "user/dev/old", "status" => nil, "dir" => nil, "note" => nil, "id" => nil, "holder" => nil }
   ]
 }.freeze
 

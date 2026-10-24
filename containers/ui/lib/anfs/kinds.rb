@@ -76,9 +76,10 @@ module Anfs
              action: toggle["machine"]),
     # ok, partial (Note says what is missing, wrong, in the way or left over) or not in the source;
     # null is not installed. An id is a path: the root space is its source's alias alone.
+    # Coordinator is the ui's own (Coordinators): wsm lease list's holder of the role, and status.
     Kind.new(key: "spaces", label: "Spaces", tool: "wsm", args: %w[list], id: "space",
              unset: "not installed", sourced: :first,
-             columns: { "Space" => "space", "Directory" => "dir", "Note" => "note" },
+             columns: { "Space" => "space", "Directory" => "dir", "Coordinator" => "holder", "Note" => "note" },
              action: ->(row) { [row["dir"] ? "remove" : "install", row["space"]] }),
     # missing: its space is installed and it is not cloned. A space not installed is the
     # Spaces panel's install, which clones its repositories too.

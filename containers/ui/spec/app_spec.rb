@@ -41,6 +41,12 @@ RSpec.describe App do
     expect(last_response.body).not_to include(Dir.home)
   end
 
+  it "shows each space's coordinator, its holder and status" do
+    get "/spaces"
+
+    expect(last_response.body).to include('data-sort-column="Coordinator"', "claude:5a52b1c0 (listening)")
+  end
+
   it "shows a tool's error in place of its table" do
     store.put("machines", Anfs::Result.new(rows: nil, error: "pmm: <broken>", exit_code: 127))
 

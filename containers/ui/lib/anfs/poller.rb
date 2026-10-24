@@ -3,8 +3,9 @@
 module Anfs
   # Keeps the store current. Every kind is listed at start and then every `every` seconds (a slow
   # reconcile), and again when a command run from here ends. In between the bus's events update
-  # the kind they name, and only it: container.* from the event's data (no command), the others
-  # with one read of their kind. No event re-reads another kind, or everything.
+  # the kind they name, and only it: container.* and lease.* (each space's coordinator) from the
+  # event's data (no command), the others with one read of their kind. No event re-reads another
+  # kind, or everything.
   #
   # Both coalesce (COALESCE): a kind's read runs at once on the first nudge after a quiet spell,
   # then at most once per window however many follow, and so does the re-render an event causes.
@@ -27,7 +28,8 @@ module Anfs
       @bus = bus
       @events = EventLog.new
       @wake = kinds.to_h { [it.key, Queue.new] }
-      @containers = ContainerRows.new(store:)
+      # the kinds an event's data updates, by the type's noun: no command
+      @rows = { "container" => ContainerRows.new(store:), "lease" => Coordinators.new(store:) }
       @renders = Coalescer.new(window: COALESCE)
     end
 
@@ -40,9 +42,9 @@ module Anfs
     end
 
     def refresh(kind)
-      since = @containers.now
-      changed = @store.put(kind.key, @cli.run(kind.tool, *kind.args))
-      changed = @containers.listed(since).positive? || changed if kind.key == ContainerRows::KEY
+      since = now
+      changed = @store.put(kind.key, read(kind, since))
+      changed = listed(kind, since) || changed
       @hub.publish(kind.key) if changed
     end
 
@@ -57,14 +59,31 @@ module Anfs
       publish("events")
       type = event["type"].to_s.delete_prefix("io.anfs.")
       noun, verb = type.split(".", 2)
-      if noun == "container"
-        publish(ContainerRows::KEY) if @containers.apply(verb, event)
+      if (rows = @rows[noun])
+        publish(rows.class::KEY) if rows.apply(verb, event)
       elsif (key = READS[type])
         wake(key)
       end
     end
 
     private
+
+    # Spaces are read with their leases (wsm lease list), for the Coordinator column.
+    def read(kind, since)
+      result = @cli.run(kind.tool, *kind.args)
+      return result unless kind.key == Coordinators::KEY
+
+      @rows["lease"].listed(result, @cli.run("wsm", "lease", "list"), since)
+    end
+
+    # After a list is put: what came while it ran, applied again over it. True when a row changed.
+    def listed(kind, since)
+      case kind.key
+      when ContainerRows::KEY then @rows["container"].listed(since).positive?
+      when Coordinators::KEY then @rows["lease"].update
+      else false
+      end
+    end
 
     def wake(key) = @wake[key]&.<<(true)
 

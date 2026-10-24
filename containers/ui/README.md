@@ -50,9 +50,10 @@ bundle exec puma        # http://localhost:9292, on the host's bus (its port fil
 | `container.started`, `.created`, `.died`, `.stopped`, `.paused`, `.unpaused`, `.removed` | the service's row in Containers (`data.pcm`), from the event's data: no command |
 | `podman.connected`, `podman.disconnected` | Containers: one `pcm list` |
 | `source.updated` | Sources: one `anfs src list` |
+| `lease.claimed`, `.released`, `.expired` with subject `coordinator` | the space's Coordinator in Spaces (by the id in its source), from the event: no command. Claimed is the actor, `working`; released is free |
 | the rest (`report.*`, `run.*`, `pod.*`, `container.health`), and every other layer's (`io.cnfs.*`: shown by its short type, `cnfs.partitia.report.filed`, its space from `/cnfs/spaces/<id>/...`) | only the Events page |
 
-Reads and re-renders an event causes are coalesced: the first at once, then at most one per kind every 2 s. Every kind is also listed every 5 minutes (`Anfs::RECONCILE`), and when a command run from here ends. Stacks, packages, images, machines, spaces, repositories and skills have no events yet, so a change made in a terminal shows at the next of those. The bus unreachable (or the password unreadable): the overview and the Events page say so, with why and the next try (1, 2, 5, 10, 30, then every 60 s), and the 5-minute lists go on. The stream removed and made again (by hand, with anfsd stopped): the pull on the deleted consumer fails, the ui is unreachable until anfsd makes `ANFS` again, then makes `ui` again (new events only) at its next try; no restart. The password is never logged.
+Reads and re-renders an event causes are coalesced: the first at once, then at most one per kind every 2 s. Every kind is also listed every 5 minutes (`Anfs::RECONCILE`), and when a command run from here ends; Spaces with `wsm lease list`, for each space's coordinator (its holder and status: `claude:5a52b1c0 (listening)`; a renewal is no event, so a holder that went on to listen reads `working` until that list). Stacks, packages, images, machines, spaces, repositories and skills have no events yet, so a change made in a terminal shows at the next of those. The bus unreachable (or the password unreadable): the overview and the Events page say so, with why and the next try (1, 2, 5, 10, 30, then every 60 s), and the 5-minute lists go on. The stream removed and made again (by hand, with anfsd stopped): the pull on the deleted consumer fails, the ui is unreachable until anfsd makes `ANFS` again, then makes `ui` again (new events only) at its next try; no restart. The password is never logged.
 
 ## The image
 
@@ -99,6 +100,7 @@ bundle exec rubocop
 | `lib/anfs/store.rb`, `hub.rb`, `poller.rb` | Cache, fan-out, and the refresh threads; what an event updates |
 | `lib/anfs/bus.rb`, `bus_config.rb`, `bus_status.rb` | The bus: the consumer, its backoff, its state for the pages |
 | `lib/anfs/container_rows.rb` | Containers kept current from container.* events |
+| `lib/anfs/coordinators.rb` | Each space's coordinator (Spaces' Coordinator column) from `wsm lease list` and lease.* events |
 | `lib/anfs/coalescer.rb`, `event_log.rb` | The 2 s guard for re-renders; the latest events for `/events` |
 | `lib/anfs/jobs.rb` | Commands that change something, run in the background |
 | `views/` | Phlex components; `Views::Sortable` (components.rb) makes a table sortable: `sortable_table(key)`, `sort_header(label, type:)`, cells' `data-sort-value` |

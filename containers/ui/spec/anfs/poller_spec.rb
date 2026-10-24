@@ -97,6 +97,89 @@ RSpec.describe Anfs::Poller do
     end
   end
 
+  describe "each space's coordinator: wsm lease list with Spaces, lease.* events in between" do
+    let(:spaces) { Anfs::KINDS.fetch("spaces") }
+    let(:space_rows) do
+      [{ "space" => "anfs-dev", "status" => "ok", "id" => "tkj76y3nfx" },
+       { "space" => "lgat", "status" => "ok", "id" => "m2vq7cfr4k" },
+       { "space" => "old", "status" => nil, "id" => nil }]
+    end
+    let(:leases) do
+      [{ "space" => "anfs-dev", "id" => "tkj76y3nfx", "role" => "coordinator", "holder" => "claude:5a52b1c0",
+         "status" => "listening" },
+       { "space" => "anfs-dev", "id" => "tkj76y3nfx", "role" => "reviewer", "holder" => "shell:rob",
+         "status" => "working" },
+       { "space" => "lgat", "id" => "m2vq7cfr4k", "role" => "coordinator", "holder" => "claude:77aa01bc",
+         "status" => "free" }]
+    end
+
+    def lease(verb, id, actor = "claude:9f3e2d1c", role: "coordinator")
+      event("lease.#{verb}", role, {}, source: "/anfs/spaces/#{id}", actor:, actorrole: role)
+    end
+
+    def holder(space) = store.rows("spaces").find { it["space"] == space }["holder"]
+
+    before do
+      allow(cli).to receive(:run).with("wsm", "list").and_return(result(space_rows))
+      allow(cli).to receive(:run).with("wsm", "lease", "list").and_return(result(leases))
+      poller.refresh(spaces)
+    end
+
+    it "lists the leases with the spaces: the coordinator's holder and status, none when free" do
+      expect(holder("anfs-dev")).to eq("claude:5a52b1c0 (listening)")
+      expect(holder("lgat")).to be_nil
+      expect(holder("old")).to be_nil
+      expect(cli).to have_received(:run).with("wsm", "lease", "list").once
+    end
+
+    it "follows lease.* events with no command: claimed is its actor, working; released is free" do
+      queue
+      poller.apply(lease("expired", "tkj76y3nfx", "claude:9f3e2d1c"))
+      poller.apply(lease("claimed", "tkj76y3nfx"))
+      expect(holder("anfs-dev")).to eq("claude:9f3e2d1c (working)")
+
+      poller.apply(lease("claimed", "m2vq7cfr4k", "shell:rob"))
+      poller.apply(lease("released", "tkj76y3nfx"))
+      expect(holder("anfs-dev")).to be_nil
+      expect(holder("lgat")).to eq("shell:rob (working)")
+      expect(cli).to have_received(:run).with("wsm", "lease", "list").once
+      expect(keys(queue)).to include("spaces")
+    end
+
+    it "changes nothing for another role, a space it does not list, or another event" do
+      before = store.rows("spaces")
+
+      poller.apply(lease("claimed", "tkj76y3nfx", role: "reviewer"))
+      poller.apply(lease("claimed", "zzzzzzzzzz"))
+      poller.apply(event("report.filed", "coordinator", {}, source: "/anfs/spaces/tkj76y3nfx"))
+
+      expect(store.rows("spaces")).to eq(before)
+    end
+
+    it "the reconcile's list wins over older events; one that came while it ran is applied again" do
+      poller.apply(lease("claimed", "tkj76y3nfx"))
+      poller.refresh(spaces)
+      expect(holder("anfs-dev")).to eq("claude:5a52b1c0 (listening)")
+
+      allow(cli).to receive(:run).with("wsm", "lease", "list") do
+        poller.apply(lease("released", "tkj76y3nfx")) # the session ended mid-list
+        result(leases)
+      end
+      poller.refresh(spaces)
+      expect(holder("anfs-dev")).to be_nil
+    end
+
+    it "keeps the last leases when wsm lease list fails, and publishes nothing when nothing changed" do
+      allow(cli).to receive(:run).with("wsm", "lease", "list")
+                                 .and_return(Anfs::Result.new(rows: nil, error: "wsm: no lease", exit_code: 64))
+      queue
+      poller.refresh(spaces)
+
+      expect(holder("anfs-dev")).to eq("claude:5a52b1c0 (listening)")
+      expect(queue.size).to eq(0)
+    end
+  end
+
   describe "#apply: everything goes to the events page" do
     let(:events) { poller.events }
 

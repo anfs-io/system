@@ -28,8 +28,9 @@ RSpec.describe Anfs::Kind do
     expect(kind("spaces").status[{ "status" => "partial", "dir" => "/x" }]).to eq("partial")
   end
 
-  it "shows a space's directory and what is wrong with it, and no level" do
-    expect(kind("spaces").columns).to eq("Space" => "space", "Directory" => "dir", "Note" => "note")
+  it "shows a space's directory, its coordinator and what is wrong with it, and no level" do
+    expect(kind("spaces").columns).to eq("Space" => "space", "Directory" => "dir", "Coordinator" => "holder",
+                                         "Note" => "note")
     expect(%w[ok partial].map { Anfs.tone(it) }).to eq(%i[good warn])
     expect(Anfs.tone("not in the source")).to eq(:warn)
     expect(Anfs.tone("invalid")).to eq(:bad)
