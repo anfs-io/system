@@ -662,12 +662,14 @@ help` documents the commands.
   in <source>`), before the first line that is not a comment. `wsm ls` says `no id`, `invalid id`
   or `duplicate id (also <space>)` in NOTE, after the counts, and leaves STATUS alone. `wsm events
   ls [SPEC...]` is the event log of the space around `.` or of the spaces SPEC names.
-- **`space.yml`'s `access:`, `agents:`, `dispatch:`, `dispatcher:` and `approvals:`** are anfsd's
+- **`space.yml`'s `access:`, `agents:`, `dispatch:`, `dispatcher:`, `approvals:` and `notify:`** are anfsd's
   ("Dispatch" below): what the space's dispatched agents may reach beyond their job, the roles it
   runs, which event starts which, whether anfsd dispatches the space at all (`dispatcher: anfsd`,
   the default, or `none`, for a space another tool dispatches), and who answers each step that
   lands a run's work (`approvals: {merge, install, push}: person|auto`; in force only once the
-  person accepts it at a terminal: no agent changes its own space's approvals). wsm links the file (and a rule's `prompt_file:`, as any file) and neither reads nor checks
+  person accepts it at a terminal: no agent changes its own space's approvals), and which events
+  pop an OS notification (`notify: [TYPE...]`, default `[approval.requested]`, `[]` none;
+  "Notifications" under "The bus"). wsm links the file (and a rule's `prompt_file:`, as any file) and neither reads nor checks
   them: `anfs agents rules` does, through anfsd.
 - **`space.yml`'s `coordinator:`** (agents/06b, 06b2) is wsm's: `claude` (the default when
   absent: every installed space has a coordinator) or `none`, or the long form `{harness:
@@ -842,8 +844,10 @@ This repo (`core/`) contains:
   the host). It hears what changes from the bus, as NATS's `reader` (`lib/anfs/bus.rb`, the durable
   consumer `ui` on `ANFS`; the password a read-only mount of `users/reader`, the address
   `ANFS_UI_BUS_URL`), updates only the kind an event names (container.* from the event's data;
+  lease.* of the `coordinator` role into Spaces' Coordinator column, from the event's data;
   `source.updated` and `podman.*` with one list of that kind; the 2 s guard on both), and lists
-  every kind again every 5 minutes. The bus is required: unreachable, it says so on the page and
+  every kind again every 5 minutes (Spaces with `wsm lease list`: `lease` is a read group of the
+  toolkit API). The bus is required: unreachable, it says so on the page and
   retries (1, 2, 5, 10, 30, then 60 s). `/events` shows the latest events
 - `install.sh` — bootstrap installer for new machines (installs the irreducible prereqs —
   Homebrew, yq, mise — clones this repo, links the base packages `core/anfs` and `core/ppm`,
@@ -1864,11 +1868,12 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
   log line per change, never a loop; up 2 s (or a line read) is connected, up a minute resets the
   backoff. `ANFSD_PODMAN=off` (anfsd.local.env) never runs it. Tests use a fake podman printing
   recorded lines (anfs-io/runtime's `internal/testfake`), never the real one.
+- **Notifications** (anfsd, agents/06c): its durable consumer `anfsd-notify` (`anfs.*.anfs.approval.>` and each other type a space's `notify:` lists; deliver new, explicit ack) pops an OS notification for an `approval.requested` to the person. `notify:` in `space.yml` is a list of event types (no globs; absent or invalid: `[approval.requested]`; `[]`: none). A space's first event opens a 10 s window; what is unanswered at its end is one notification (`anfs-dev: merge core +3 (r-1)` or `anfs-dev: 2 approvals waiting`, message `anfs inbox`), so `auto` pops none; at most one a minute per space, the rest counted into the next. The notifier runs with a fixed argv, never a shell: `ANFSD_NOTIFY_CMD` (anfsd.env: `{{title}}` and `{{message}}` replaced, words split on blanks), else terminal-notifier or osascript (macOS), notify-send with the session bus (Linux); none is logged once. `ANFSD_NOTIFY=off`: no consumer. Its state is `~/.local/state/anfsd/notify.json`. Tests use runtime's fake notifier, never a real one.
 - **`anfs bus`** (core/anfsd's `anfs-bus`, the package seam):
 
 | Command | Does |
 | --- | --- |
-| `anfs bus status` | `SERVICE STATUS DETAIL`: `nats` (healthz, the version, the ports, the layer users), `jetstream` (the stream ANFS: messages, size, first and last; another stream on `anfs.>` is a fail), `anfsd` (the service, its pid, its version, `release` or `from source`), `shipper` (a `lag` row per scope with lines past the cursor), `recorder` (the consumer `anfsd-recorder`: pending and awaiting ack; missing while anfsd runs is a fail: an anfsd before v0.4.0), `dispatch` (the rules loaded, disabled, `off` (`dispatcher: none`, said only when there are some) and invalid, from `anfsd rules --json`; the runs working, queued and held, from their records; an invalid rule is a fail), `harness <name>` (one per harness a rule uses: found on PATH, its `--version`; agy's is never asked: it hangs), `podman` (from `~/.local/state/anfsd/podman.json`, while anfsd runs: `ok` connected, `away` with podman's error and the next try, `off` for `ANFSD_PODMAN=off`; neither `away` nor `off` fails the exit: on macOS a stopped podman machine is normal), `linger` (Linux). Exit 1 when one is not `ok`. `--json` |
+| `anfs bus status` | `SERVICE STATUS DETAIL`: `nats` (healthz, the version, the ports, the layer users), `jetstream` (the stream ANFS: messages, size, first and last; another stream on `anfs.>` is a fail), `anfsd` (the service, its pid, its version, `release` or `from source`), `shipper` (a `lag` row per scope with lines past the cursor), `recorder` (the consumer `anfsd-recorder`: pending and awaiting ack; missing while anfsd runs is a fail: an anfsd before v0.4.0), `dispatch` (the rules loaded, disabled, `off` (`dispatcher: none`, said only when there are some) and invalid, from `anfsd rules --json`; the runs working, queued and held, from their records; an invalid rule is a fail), `harness <name>` (one per harness a rule uses: found on PATH, its `--version`; agy's is never asked: it hangs), `podman` (from `~/.local/state/anfsd/podman.json`, while anfsd runs: `ok` connected, `away` with podman's error and the next try, `off` for `ANFSD_PODMAN=off`; neither `away` nor `off` fails the exit: on macOS a stopped podman machine is normal), `notify` (from `notify.json`, while anfsd runs: `ok` with the notifier and how many were sent today, `off` for `ANFSD_NOTIFY=off`, `unavailable` with why (no notify-send), neither failing the exit; `failing` with the notifier's error is a fail), `linger` (Linux). Exit 1 when one is not `ok`. `--json` |
 | `anfs bus start\|stop\|restart [nats\|anfsd]` | load, unload (it starts again at the next login), or write again and load; both when none is named, NATS first up and last down. `restart nats` renders `server.conf` from nats.env first; `restart anfsd` writes `ANFSD_BIN` or the release into the unit |
 | `anfs bus reload` | SIGHUP to anfsd: it reads the dispatch rules again (a `source.updated` does too) |
 | `anfs bus logs [nats\|anfsd] [-f]` | the log files (macOS) or `journalctl --user` (Linux) |
