@@ -1311,6 +1311,7 @@ The keys, which are the interface:
 | `<tool> config list` | `name`, `value` (the effective value; null: empty), `from` (`env`, `local`, `shipped`, `default`), `file` (the file it is from; the shipped one for `default`; null for `env`); with `anfs config list --all` a leading `tool` |
 | `wsm id <prefix>/`, `wsm id --new` | `space`, `status` (`--new` only: `new`, `kept`, `invalid id`, `not written`), `id` |
 | `wsm events ls`, `anfs events ls` | `--json` is not this table's array: the event lines as stored, one per line; the rows' keys are `event`, `subject`, `space`, `by` |
+| `anfs report list` | `id` (`r-<date>-<n>`, or `<owner>/<repo>#<n>`), `status` (`open`, `fixed`, `available`, as `report status` judges it), `package` (the report's `Package:`; null: none), `title`, `age` (a file's: days from the id's date, `3d`; GitHub's: from the issue's creation, `45s`, `12m`, `3h`, `2d`) |
 | `anfs report check` | `check` (`report-to`, `file`, `gh`, `gh-auth`, `origin core`, `origin stack`, `skill`), `status` (`ok`, `fail`), `detail` |
 | `anfs bus status` | `service` (`nats`, `jetstream`, `anfsd`, `shipper`, `dispatch`, `harness <name>`, `linger`), `status` (`ok`, `fail`, `stopped`, `not installed`, `lag`, `off`), `detail` |
 | `anfs agents ls` | `run` (the run id's last 8), `status` (the state, and a failure's or rejection's reason: `failed (timeout)`), `rule`, `role`, `space` (the path), `harness`, `job` (null: `job: none`), `age` (since submitted), `id` (the whole run id), `state`, `reason` (the last three `--json` only) |
@@ -1549,6 +1550,7 @@ to use it is `skills/anfs-bug-report` (it only runs `anfs report`, never `gh`).
 | `anfs report diag` | the diagnostics: anfs's version (and `ANFS_WORK`), platform, bash, git, podman, each source's short commit and `anfs_repo_status`, each ppm tracker's version, and the log's last 10 failures (an `error:` line, or a failed run's `start:` and non-zero `end:`) |
 | `anfs report check` | `CHECK STATUS DETAIL`, `ok`/`fail` per row; exit 1 when one fails. The value of `ANFS_REPORT_TO` and its FROM; a file target writable or creatable; or `gh`, `gh auth status` (its only network call), core's and stack's origins on GitHub; and the skill installed for every detected agent (`lib/anfs/skill.sh`, read-only) |
 | `anfs report status <id>` | `open`, `fixed` (closed; the commit not in this host's checkout), `available` (the commit an ancestor of HEAD in the source's live checkout, or with `ANFS_WORK` the job's worktree); exit 0 available, 1 otherwise, 2 an unknown id. A file report's state is its record's |
+| `anfs report list [--open] [--package PKG]` (`ls`) | `ID STATUS PACKAGE TITLE AGE`, read-only, where `ANFS_REPORT_TO` files them. A file: its `## r-<date>-<n>` entries in file order (other headings skipped), each one's state from its record, or the file's own `Status:` line for one filed before the records; nothing when the file is missing. GitHub: one `gh issue list` on the repo of `--package`'s source (core's by default), the newest 100, oldest first, the state and the `Fixed in` comment judged as `status` does (`--open`: `--state open`). `--open` keeps `open` only; `--package` keeps that package's |
 | `anfs report show <id>` | the report: a file report's record; a GitHub issue through `gh issue view` (`--comments`; `--json` its fields). `--json` for a record: `id`, `status`, `record`, `file`, `report` |
 | `anfs report close <id> --commit SHA [--source S]` | the fix recorded: a file's `Status:` line rewritten; GitHub: a `Fixed in <source> <sha>` comment, then `gh issue close` |
 | `anfs report wait <id> [--timeout 3600]` | until `available` (0) or the timeout (1); 2 an unknown id. On events, not a timer: the state once, then the report's scope and the host scope followed (events.sh's `anfs_events_follow`), the state read again only on this report's `report.closed` or a `source.updated` (one `git merge-base` per event, none per tick). A GitHub issue closed by hand emits nothing: seen at the next `source.updated`. An agent runs it in the background |
@@ -2576,7 +2578,7 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
   bus.sh       # the bus's definitions, shared by core/nats's and core/anfsd's hooks and anfs bus: the
                # service specs, NATS's users and server.conf (anfs_bus_nats_*), anfsd's binary
                # (anfs_bus_anfsd_bin: ANFSD_BIN or the release). See "The bus"
-  report.sh    # anfs report (anfs_report_cli: new, diag, check, status, show, close, wait, and the
+  report.sh    # anfs report (anfs_report_cli: new, diag, check, status, list, show, close, wait, and the
                # __sink plumbing): the issue with its diagnostics, filed where ANFS_REPORT_TO says (a
                # file report's record in STATE, the file a view of the records), and followed to its
                # fix. See "Reporting a bug: anfs report"

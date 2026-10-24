@@ -47,7 +47,11 @@ setup() {
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$STUB_DIR/gh.log"
 case "$1 $2" in
-  "issue list")   [[ ! -f "$STUB_DIR/gh-dups" ]] || cat "$STUB_DIR/gh-dups" ;;
+  "issue list")
+    # report list asks for createdAt (its rows, as --jq would leave them); new, the duplicates
+    if [[ "$*" == *createdAt* ]]; then [[ ! -f "$STUB_DIR/gh-list" ]] || cat "$STUB_DIR/gh-list"
+    else [[ ! -f "$STUB_DIR/gh-dups" ]] || cat "$STUB_DIR/gh-dups"
+    fi ;;
   "issue create")
     while [[ $# -gt 0 ]]; do [[ "$1" != --body-file ]] || cp "$2" "$STUB_DIR/gh-body"; shift; done
     echo "https://github.com/acme/core/issues/42" ;;
@@ -84,7 +88,7 @@ to_file() { printf 'ANFS_REPORT_TO=~/notes/bugs.md\n' > "$CFG/anfs/anfs.local.en
 @test "anfs report alone is the group's help; options with no sub-command go to new" {
   t report
   [ "$status" -eq 0 ]
-  [[ "$output" == *"report <new|diag|check|status|show|close|wait>"* ]]
+  [[ "$output" == *"report <new|diag|check|status|list|show|close|wait>"* ]]
   [[ "$output" == *"Options with no command go to report new."* ]]
   to_file
   t report --title "x breaks" --actual "it broke" -n
@@ -351,6 +355,87 @@ file_report() {
   rm "$T/gh-view"
   t report status "acme/core#43"
   [ "$status" -eq 2 ]
+}
+
+# --- list -----------------------------------------------------------------------------------
+
+# Days from <YYYYMMDD> to today (local), as report list counts AGE
+days_since() { echo $(( ( $(date +%s) - $(date -j -f %Y%m%d%H%M%S "${1}120000" +%s 2>/dev/null || date -d "$1 12:00" +%s) + 43200 ) / 86400 )); }
+# An ISO time (UTC) <secs> seconds ago
+iso_ago() { local t=$(( $(date +%s) - $1 )); date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$t" +%Y-%m-%dT%H:%M:%SZ; }
+
+@test "list, a file: the fixture's entries in order, STATUS as status judges it (the record first), PACKAGE, AGE; --open; --package; --json" {
+  head=$(git -C "$SRC/core" rev-parse HEAD)
+  mkdir -p "$HOME/notes"
+  sed "s/@HEAD@/$head/" "$BATS_TEST_DIRNAME/fixtures/report-backlog.md" > "$HOME/notes/BACKLOG.md"
+  printf 'ANFS_REPORT_TO=~/notes/BACKLOG.md\n' > "$CFG/anfs/anfs.local.env"
+  # r-20261023-1's record says what the file does not yet (anfsd renders it later): the record wins
+  mkdir -p "$HOME/.local/state/anfs/reports/host"
+  printf '## r-20261023-1 widget breaks\n\nStatus: fixed in core %s (2026-10-24)\n\nPackage: `stack/widget`\n' "$head" \
+    > "$HOME/.local/state/anfs/reports/host/r-20261023-1.md"
+  cp "$HOME/notes/BACKLOG.md" "$T/before"
+  t report list
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 5 ]
+  [ "${lines[0]}" = "r-20261020-1	open	core/pcm	pcm up hangs	$(days_since 20261020)d" ]
+  [ "${lines[1]}" = "r-20261020-2	available	-	ppm list is slow	$(days_since 20261020)d" ]
+  [ "${lines[2]}" = "r-20261021-1	fixed	core/wsm	wsm ls says nothing	$(days_since 20261021)d" ]
+  [ "${lines[3]}" = "r-20261022-1	fixed	-	closed by hand	$(days_since 20261022)d" ]
+  [ "${lines[4]}" = "r-20261023-1	available	stack/widget	widget breaks	$(days_since 20261023)d" ]
+  # read-only, and no gh
+  cmp "$T/before" "$HOME/notes/BACKLOG.md"
+  [ ! -e "$T/gh.log" ]
+  t report ls --open
+  [ "$output" = "r-20261020-1	open	core/pcm	pcm up hangs	$(days_since 20261020)d" ]
+  t report ls --package core/wsm
+  [[ "$output" == "r-20261021-1	fixed	core/wsm	"* ]] && [ "${#lines[@]}" -eq 1 ]
+  t report ls --package widget
+  [[ "$output" == "r-20261023-1	available	"* ]] && [ "${#lines[@]}" -eq 1 ]
+  t --json report ls --open
+  [ "$output" = "[{\"id\":\"r-20261020-1\",\"status\":\"open\",\"package\":\"core/pcm\",\"title\":\"pcm up hangs\",\"age\":\"$(days_since 20261020)d\"}]" ]
+  t ANFS_TABLE=aligned report ls --open
+  [ "${lines[0]}" = "ID            STATUS  PACKAGE   TITLE         AGE" ]
+  # no file yet, or no entry: nothing, 0
+  rm "$HOME/notes/BACKLOG.md"
+  t report ls
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  t --json report ls
+  [ "$output" = "[]" ]
+  # help: the framework's
+  t report list --help
+  [[ "$output" == *"--open"* && "$output" == *"ID STATUS PACKAGE TITLE AGE"* ]]
+}
+
+@test "list, github: one gh issue list on the package's source repo (read-only), oldest first; STATUS from state and the Fixed in comment; --open asks gh for open ones" {
+  head=$(git -C "$SRC/core" rev-parse HEAD)
+  US=$'\x1f'
+  {
+    printf '7%sOPEN%s2026-10-20T10:00:00Z%score/pcm%spcm hangs%s\n' "$US" "$US" "$US" "$US" "$US"
+    printf '9%sCLOSED%s%s%s%swsm slow%sFixed in core %s (anfs report close, 2026-10-24)\n' "$US" "$US" "$(iso_ago 7300)" "$US" "$US" "$US" "$head"
+    printf '12%sCLOSED%s%s%sstack/widget%sold one%sFixed in stack 1234567 (anfs report close, 2026-10-23)\n' "$US" "$US" "$(iso_ago 300)" "$US" "$US" "$US"
+    printf '13%sCLOSED%s%s%s%sclosed by hand%s\n' "$US" "$US" "$(iso_ago 30)" "$US" "$US" "$US"
+  } > "$T/gh-list"
+  t report list
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 4 ]
+  [[ "${lines[0]}" == "acme/core#7	open	core/pcm	pcm hangs	"*d ]]
+  [ "${lines[1]}" = "acme/core#9	available	-	wsm slow	2h" ]
+  [ "${lines[2]}" = "acme/core#12	fixed	stack/widget	old one	5m" ]
+  [[ "${lines[3]}" == "acme/core#13	fixed	-	closed by hand	"*s ]]
+  grep -q '^issue list --repo acme/core --state all --limit 100 --json number,state,title,createdAt,body,comments --jq ' "$T/gh.log"
+  # read-only: one call, a list
+  [ "$(grep -c '^issue ' "$T/gh.log")" -eq 1 ]
+  ! grep -qE '^(issue (create|close|comment|edit|view)|api)' "$T/gh.log"
+  : > "$T/gh.log"
+  t report ls --open --package stack/widget
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  grep -q '^issue list --repo acme/stack --state open ' "$T/gh.log"
+  t report ls --package stack/widget
+  [[ "$output" == "acme/stack#12	fixed	stack/widget	old one	"* ]] && [ "${#lines[@]}" -eq 1 ]
+  # gh failing is 1
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$T/bin/gh"
+  t report ls
+  [ "$status" -eq 1 ] && [[ "$stderr" == *"gh issue list on acme/core failed"* ]]
 }
 
 # --- the record, and the file as its view ---------------------------------------------------

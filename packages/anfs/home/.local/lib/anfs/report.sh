@@ -6,6 +6,7 @@
 #   anfs report diag                                    the diagnostics block only
 #   anfs report check                                   can this machine file one: CHECK STATUS DETAIL
 #   anfs report status <id>                             open, fixed or available (exit 0, 1, 1; 2 unknown)
+#   anfs report list [--open] [--package PKG]           ID STATUS PACKAGE TITLE AGE of where they are filed
 #   anfs report show <id>                               the report (the record; GitHub: the issue)
 #   anfs report close <id> --commit SHA [--source S]    the fix: recorded on the report, closed
 #   anfs report wait <id> [--timeout S]                 until available (0) or the timeout (1), on events
@@ -45,6 +46,14 @@
 #   available  the commit is an ancestor of HEAD in the source's live checkout
 #              ($ANFS_SOURCES_HOME/<alias>), or with ANFS_WORK in the job's worktree of it
 #
+# THE LIST. `list` (ls) reads where ANFS_REPORT_TO files them, read-only. A file: its `## r-<date>-<n>`
+# entries in file order, each one's state judged as `status` does (from its record; an entry
+# filed before the records, from the file's own Status line), PACKAGE from its `Package:` line,
+# AGE in days from the id's date. github: one gh issue list on the repo of --package's source
+# (core's by default), the newest 100, oldest first, each issue's state and `Fixed in` comment
+# judged the same way, AGE from its creation. --open keeps the open ones only (github: --state
+# open); --package keeps that package's.
+#
 # Another tool's state is read as files: ppm's trackers ($PPM_STATE_HOME/installed/<src>/<pkg>.yml),
 # as onboard.sh does; running ppm would fail when ppm is what is broken.
 #
@@ -80,6 +89,12 @@ file it, and print its id. No sub-command: these options go here" \
 when one fails"
   cli_cmd "report status" "open, fixed (not yet in this host's checkout) or available; exit 0
 when available, 1 otherwise, 2 for an unknown id" --arg "id"
+  cli_cmd "report list" "The reports where ANFS_REPORT_TO files them: ID STATUS PACKAGE TITLE AGE,
+STATUS as report status says. A file: its entries in order (AGE in days, from the
+id). github: the issues of the package's source repo (gh issue list, read-only,
+the newest 100), oldest first" --alias ls \
+    --opt "--open: Only the open ones (not fixed or available)" \
+    --opt "--package PACKAGE: Only its reports (github: on its source's repo; default core's)"
   cli_cmd "report show" "Print a report: its record (a file's), or the GitHub issue" --arg "id"
   cli_cmd "report close" "Record the commit that fixes a report and close it" \
     --opt "--commit SHA: The fix" \
@@ -572,8 +587,8 @@ _anfs_report_in_checkout() {
 # An id's state: _R_STATUS (open, fixed, available), _R_FIX_SOURCE, _R_FIX_COMMIT, _R_DETAIL.
 # Returns 0 available, 1 open or fixed, 2 unknown id, 3 gh could not be asked (_R_DETAIL says)
 _anfs_report_state() {
-  local id="$1" out state line
-  _R_STATUS="" _R_FIX_SOURCE="" _R_FIX_COMMIT="" _R_DETAIL=""
+  local id="$1" out line
+  _R_STATUS="" _R_STATE="" _R_FIX_SOURCE="" _R_FIX_COMMIT="" _R_DETAIL=""
   if ! _anfs_report_parse_id "$id"; then
     _R_DETAIL="'$id' is no report id (r-<date>-<n>, or owner/repo#<n>)"
     return 2
@@ -590,13 +605,7 @@ _anfs_report_state() {
       _R_DETAIL="no report $id in $(anfs_display "$REPLY") (a report filed before the records is text only)"
       return 2
     fi
-    if [[ "$REPLY" =~ ^fixed\ in\ ([^ ]+)\ ([0-9a-fA-F]+) ]]; then
-      state=closed _R_FIX_SOURCE="${BASH_REMATCH[1]}" _R_FIX_COMMIT="${BASH_REMATCH[2]}"
-    elif [[ "$REPLY" == open ]]; then
-      state=open
-    else
-      state=closed
-    fi
+    _anfs_report_status_of "$REPLY"
   else
     if ! command -v gh >/dev/null; then _R_DETAIL="gh is not on PATH (brew install gh)"; return 3; fi
     if ! out=$(gh issue view "$_R_NUM" --repo "$_R_REPO" --json state,comments \
@@ -604,13 +613,36 @@ _anfs_report_state() {
       _R_DETAIL="gh issue view $_R_NUM --repo $_R_REPO: ${out%%$'\n'*}"
       return 3
     fi
-    state="${out%%$'\n'*}" state="${state,,}"
+    _R_STATE="${out%%$'\n'*}" _R_STATE="${_R_STATE,,}"
     while IFS= read -r line; do
-      [[ "$line" =~ ^Fixed\ in\ ([A-Za-z0-9_.-]+)\ ([0-9a-fA-F]{7,40}) ]] || continue
-      _R_FIX_SOURCE="${BASH_REMATCH[1]}" _R_FIX_COMMIT="${BASH_REMATCH[2]}"
+      _anfs_report_fix_of "$line"
     done <<< "$out"
   fi
-  if [[ "$state" == open ]]; then
+  _anfs_report_judge
+}
+
+# A file report's Status value into _R_STATE (open, closed), _R_FIX_SOURCE and _R_FIX_COMMIT
+_anfs_report_status_of() {
+  _R_FIX_SOURCE="" _R_FIX_COMMIT=""
+  if [[ "$1" =~ ^fixed\ in\ ([^ ]+)\ ([0-9a-fA-F]+) ]]; then
+    _R_STATE=closed _R_FIX_SOURCE="${BASH_REMATCH[1]}" _R_FIX_COMMIT="${BASH_REMATCH[2]}"
+  elif [[ "$1" == open ]]; then
+    _R_STATE=open
+  else
+    _R_STATE=closed
+  fi
+}
+
+# A GitHub comment's first line naming the fix (`Fixed in <source> <sha>`): _R_FIX_SOURCE, _R_FIX_COMMIT
+_anfs_report_fix_of() {
+  [[ "$1" =~ ^Fixed\ in\ ([A-Za-z0-9_.-]+)\ ([0-9a-fA-F]{7,40}) ]] || return 0
+  _R_FIX_SOURCE="${BASH_REMATCH[1]}" _R_FIX_COMMIT="${BASH_REMATCH[2]}"
+}
+
+# _R_STATE (open, closed) and the fix judged into _R_STATUS (open, fixed, available) and
+# _R_DETAIL: 0 available, 1 open or fixed
+_anfs_report_judge() {
+  if [[ "$_R_STATE" == open ]]; then
     _R_STATUS=open _R_DETAIL="not fixed yet"
     return 1
   fi
@@ -643,6 +675,104 @@ cmd_report_status() {
   esac
   _anfs_report_say_state "$1"
   return "$rc"
+}
+
+# --- list -----------------------------------------------------------------------------------
+
+# Days from 1970-01-01 to the civil date <year> <month> <day>, into REPLY (Hinnant's days_from_civil)
+_anfs_report_days() {
+  local y="$1" m=$(( 10#$2 )) d=$(( 10#$3 )) era yoe doy
+  (( m > 2 )) || y=$(( y - 1 ))
+  era=$(( y / 400 )) yoe=$(( y % 400 ))
+  doy=$(( (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1 ))
+  REPLY=$(( era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468 ))
+}
+
+# Seconds as an age (45s, 12m, 3h, 2d), into REPLY
+_anfs_report_age() {
+  local s="$1"
+  (( s >= 0 )) || s=0
+  if (( s < 60 )); then REPLY="${s}s"
+  elif (( s < 3600 )); then REPLY="$(( s / 60 ))m"
+  elif (( s < 86400 )); then REPLY="$(( s / 3600 ))h"
+  else REPLY="$(( s / 86400 ))d"
+  fi
+}
+
+# One row of list, after _R_STATE and the fix are set: judged, kept unless --open or --package
+# drop it
+_anfs_report_list_row() {
+  local id="$1" pkg="$2" title="$3" age="$4"
+  _anfs_report_judge || true
+  [[ "$_R_LIST_OPEN" != true || "$_R_STATUS" == open ]] || return 0
+  [[ -z "$_R_PKG" || "$pkg" == "$_R_PKG" ]] || return 0
+  anfs_row "$id" "$_R_STATUS" "$pkg" "$title" "$age"
+}
+
+# A file's entries: id, title, its Status value (open when it has none) and package, separated by
+# $ANFS_US (a tab would fold an empty field away)
+_anfs_report_file_entries() {
+  [[ -f "$1" ]] || return 0
+  awk '
+    function out() { if (id != "") printf "%s\037%s\037%s\037%s\n", id, title, (st == "" ? "open" : st), pkg }
+    /^## r-[0-9]+-[0-9]+( |$)/ { out(); id = $2; title = substr($0, length("## " id) + 2); st = ""; pkg = ""; next }
+    /^## / { out(); id = ""; next }
+    id != "" && st == "" && /^Status: / { st = substr($0, 9); next }
+    id != "" && pkg == "" && /^Package: `/ { p = $0; sub(/^Package: `/, "", p); sub(/`.*/, "", p); pkg = p; next }
+    END { out() }
+  ' "$1"
+}
+
+cmd_report_list() {
+  local id title st pkg rdir today num created fix repo state age hms out
+  _R_LIST_OPEN="${CLI_OPT[open]:-false}"
+  gitsrc_collect
+  _anfs_report_owner "${CLI_OPT[package]:-}"
+  _anfs_report_dest
+  if [[ "$_R_TO" == file ]]; then
+    _anfs_report_records "${_R_FILE%/*}"; rdir="$REPLY"
+    printf -v today '%(%Y %m %d)T' -1
+    _anfs_report_days $today; today="$REPLY"
+    {
+      while IFS="$ANFS_US" read -r id title st pkg; do
+        [[ -n "$id" ]] || continue
+        # the record is the report; an entry from before the records has only the file's line
+        ! _anfs_report_file_status "$rdir/$id.md" "$id" || st="$REPLY"
+        _anfs_report_status_of "$st"
+        age=""
+        if [[ "$id" =~ ^r-([0-9]{4})([0-9]{2})([0-9]{2})- ]]; then
+          _anfs_report_days "${BASH_REMATCH[@]:1:3}"
+          age="$(( today - REPLY ))d"
+        fi
+        _anfs_report_list_row "$id" "$pkg" "$title" "$age"
+      done < <(_anfs_report_file_entries "$_R_FILE")
+    } | anfs_table "ID STATUS PACKAGE TITLE AGE" "id status package title age"
+    return 0
+  fi
+  _anfs_report_source_repo "$_R_SOURCE" || anfs_die "$_R_WHY"
+  repo="$REPLY"
+  anfs_require gh "brew install gh"
+  state=all
+  [[ "$_R_LIST_OPEN" != true ]] || state=open
+  out=$(gh issue list --repo "$repo" --state "$state" --limit 100 --json number,state,title,createdAt,body,comments \
+    --jq 'sort_by(.number) | .[] | [(.number|tostring), .state, .createdAt,
+      (((.body // "") | capture("Package: `(?<p>[^`]+)`") | .p) // ""), .title,
+      ([(.comments // [])[] | .body | split("\n")[0] | select(startswith("Fixed in "))] | last // "")] | join("\u001f")') ||
+    anfs_die "gh issue list on $repo failed (anfs report check)"
+  {
+    while IFS="$ANFS_US" read -r num st created pkg title fix; do
+      [[ -n "$num" ]] || continue
+      _R_STATE="${st,,}" _R_FIX_SOURCE="" _R_FIX_COMMIT=""
+      _anfs_report_fix_of "$fix"
+      REPLY=""
+      if [[ "$created" =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2}) ]]; then
+        hms=$(( 10#${BASH_REMATCH[4]} * 3600 + 10#${BASH_REMATCH[5]} * 60 + 10#${BASH_REMATCH[6]} ))
+        _anfs_report_days "${BASH_REMATCH[@]:1:3}"
+        _anfs_report_age $(( EPOCHSECONDS - REPLY * 86400 - hms ))
+      fi
+      _anfs_report_list_row "$repo#$num" "$pkg" "$title" "$REPLY"
+    done <<< "$out"
+  } | anfs_table "ID STATUS PACKAGE TITLE AGE" "id status package title age"
 }
 
 cmd_report_show() {
