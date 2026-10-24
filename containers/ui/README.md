@@ -1,6 +1,10 @@
 # anfs-ui
 
-A local dashboard over the anfs tools. It runs each tool's list command with `--json`, shows the results, and updates open pages as they change. Packages can be installed and removed, and containers and machines brought up and down, from their rows.
+A local dashboard over the anfs tools. It runs each tool's list command with `--json`, shows the results, and updates open pages as they change. Packages can be installed and removed, containers and machines brought up and down, images built, spaces installed and removed, missing repositories cloned, skills synced, and sources with unpushed commits pushed (`anfs src push`), from their rows. Each runs as a background command listed on the Activity page (`/jobs`) with its output, newest first; that list is in memory, so a restart of the ui clears it.
+
+Push is a plain `git push` (never forced) of a source whose status says `unpushed` (`dirty, unpushed` too: only the commits go). It runs where every command does: through the toolkit API, on the host, unattended (stdin `/dev/null`), so it succeeds only with credentials git can use without asking (an ssh agent's key, a credential helper). Otherwise it fails, and Activity shows the failure with what git printed.
+
+Every time is shown in the browser's own zone, wherever the page is opened from (another Mac, a phone): the server writes `<time datetime="<UTC ISO 8601>">` with UTC text as the fallback, and the `local-time` controller (`public/local_time.js`) rewrites it with `Intl.DateTimeFormat`: the time alone today, else the date and time; the tooltip has the full date, time and zone. The container runs in UTC and needs no `TZ`. Sorting reads each cell's ISO value, never the text shown.
 
 Every table sorts by the header clicked (again: the other way), with ▲/▼ and `aria-sort` on that column. Versions sort by version (0.10.0 after 0.9.0), times by time, numbers by number, text without case and naturally (item2 before item10), blanks last. The choice is kept per table in the browser (`localStorage`), and applied again each time the table is re-rendered by an update and on every page; nothing chosen, the server's order stands. On a phone, where the headers are hidden, a Sort select and a ▲/▼ button above the table make the same choice.
 
@@ -83,7 +87,7 @@ Gems are in the image (`/usr/local/bundle`) and puma writes only under `/tmp`, s
 
 ```sh
 bundle exec rspec       # the bus's specs also run against a throwaway nats-server when one is on PATH,
-                        # and sort_spec runs node --test spec/js when node is
+                        # and sort_spec runs node --test spec/js (sort.js, local_time.js) when node is
 bundle exec rubocop
 ```
 
@@ -103,7 +107,7 @@ bundle exec rubocop
 | `lib/anfs/coordinators.rb` | Each space's coordinator (Spaces' Coordinator column) from `wsm lease list` and lease.* events |
 | `lib/anfs/coalescer.rb`, `event_log.rb` | The 2 s guard for re-renders; the latest events for `/events` |
 | `lib/anfs/jobs.rb` | Commands that change something, run in the background |
-| `views/` | Phlex components; `Views::Sortable` (components.rb) makes a table sortable: `sortable_table(key)`, `sort_header(label, type:)`, cells' `data-sort-value` |
-| `public/` | CSS, the Stimulus controllers (filter, sort), `sort.js` (how values compare), vendored Turbo 8.0.23 and Stimulus 3.2.2 |
+| `views/` | Phlex components; `Views::Sortable` (components.rb) makes a table sortable: `sortable_table(key)`, `sort_header(label, type:)`, cells' `data-sort-value`; `Views::Clock#clock(time)` writes a time for the browser to show in its zone |
+| `public/` | CSS, the Stimulus controllers (filter, sort, local-time), `sort.js` (how values compare), `local_time.js` (how times show), vendored Turbo 8.0.23 and Stimulus 3.2.2 |
 
 To add a kind of asset, add an entry to `KINDS`. To give its rows a button, give the entry an `action`. Nothing else needs to change.

@@ -33,7 +33,7 @@ module Anfs
     end
 
     def self.time(value)
-      Time.iso8601(value.to_s).localtime
+      Time.iso8601(value.to_s).utc
     rescue ArgumentError
       nil
     end

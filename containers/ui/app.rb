@@ -98,7 +98,7 @@ class App < Roda
     case show
     when "overview" then watch_overview
     when "events" then watch_events
-    when "jobs" then Watch.new("jobs", ["jobs"], -> { Views::JobList.new(jobs: jobs.all) })
+    when "jobs" then Watch.new("jobs", ["jobs"], -> { Views::JobList.new(jobs: jobs.all, may_act: may_act?) })
     when /\Ajob:(\h+)\z/ then watch_job(show, Regexp.last_match(1))
     else watch_kind(Anfs::KINDS[show])
     end

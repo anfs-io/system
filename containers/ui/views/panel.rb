@@ -4,6 +4,7 @@ module Views
   # One kind as a table. This is the unit the event stream replaces.
   class Panel < Phlex::HTML
     include Sortable
+    include Clock
 
     HOME = Dir.home
 
@@ -43,7 +44,10 @@ module Views
           end
         end
       end
-      p(class: "muted") { "Last changed #{@snapshot.changed_at.strftime("%H:%M:%S")}" }
+      p(class: "muted") do
+        plain "Last changed "
+        clock(@snapshot.changed_at)
+      end
     end
 
     # data-tokens gives the filter exact terms (source:stack, status:running)

@@ -34,6 +34,15 @@ RSpec.describe Anfs::Jobs do
     expect(run(Anfs::KINDS.fetch("machines"), "up", "alpha")).to have_attributes(status: "failed", exit_code: nil)
   end
 
+  it "runs a source's push as anfs src push, its failure and stderr kept for Activity" do
+    tool "anfs", %(echo "ran: $*"; echo "git@github.com: Permission denied (publickey)." >&2; exit 1)
+
+    job = run(Anfs::KINDS.fetch("sources"), "push", "stack")
+
+    expect(job).to have_attributes(status: "failed", exit_code: 1, title: "anfs src push -y stack")
+    expect(job.output).to eq(["ran: src push -y stack", "git@github.com: Permission denied (publickey)."])
+  end
+
   it "refuses a second command for a subject while one is running" do
     tool "ppm", "sleep 0.3"
 

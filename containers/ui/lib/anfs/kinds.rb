@@ -52,7 +52,9 @@ module Anfs
   KINDS = [
     Kind.new(key: "sources", label: "Sources", tool: "anfs", args: %w[src list], id: "source",
              sourced: :self,
-             columns: { "Source" => "source", "List" => "list", "Provides" => "provides", "URL" => "url" }),
+             columns: { "Source" => "source", "List" => "list", "Provides" => "provides", "URL" => "url" },
+             # Commits not on its upstream: `anfs src push` (a plain git push; uncommitted changes stay).
+             action: ->(row) { ["push", row["source"]] if row["status"].to_s.split(", ").include?("unpushed") }),
     Kind.new(key: "stacks", label: "Stacks", tool: "anfs", args: %w[list], id: "stack",
              unset: "not installed",
              columns: { "Stack" => "stack", "Version" => "version" }),

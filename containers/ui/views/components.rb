@@ -91,6 +91,20 @@ module Views
     end
   end
 
+  # A time as <time datetime="<UTC ISO 8601>">. The server runs in UTC and the viewer is often on
+  # another machine, so the browser shows it in its own zone (public/controllers/local_time_controller.js,
+  # public/local_time.js): the text is the fallback, in UTC, said so.
+  module Clock
+    def clock(value)
+      return span(class: "muted") { "–" } unless value
+
+      utc = value.getutc
+      today = utc.strftime("%F") == Time.now.utc.strftime("%F")
+      time(datetime: utc.iso8601(3), title: utc.strftime("%Y-%m-%d %H:%M:%S UTC"),
+           data: { controller: "local-time" }) { utc.strftime(today ? "%H:%M:%S UTC" : "%b %-d %H:%M UTC") }
+    end
+  end
+
   # Wraps a component in the Turbo Stream that swaps it into the page.
   class Stream < Phlex::HTML
     register_element :turbo_stream

@@ -3,6 +3,8 @@
 module Views
   # One line on the bus: connected, connecting, or unreachable with why and the next try.
   class BusLine < Phlex::HTML
+    include Clock
+
     def initialize(bus:)
       @bus = bus
     end
@@ -12,25 +14,26 @@ module Views
         case @bus.state
         when :connected
           span(class: "tone-good") { "Bus connected" }
-          plain " since #{clock(@bus.since)} (#{@bus.detail}): lists change as events come."
+          plain " since "
+          clock(@bus.since)
+          plain " (#{@bus.detail}): lists change as events come."
         when :unreachable
           strong(class: "tone-bad") { "Bus unreachable" }
-          plain " since #{clock(@bus.since)}: #{@bus.detail}. "
+          plain " since "
+          clock(@bus.since)
+          plain ": #{@bus.detail}. "
           plain "Lists are re-read every #{Anfs::RECONCILE / 60} minutes meanwhile."
         else
           span(class: "muted") { "Bus: connecting…" }
         end
       end
     end
-
-    private
-
-    def clock(time) = time.strftime("%H:%M:%S")
   end
 
   # The latest events from the bus, newest first: the bus made visible.
   class Events < Phlex::HTML
     include Sortable
+    include Clock
 
     def initialize(events:, bus:)
       @events = events
@@ -61,7 +64,7 @@ module Views
 
     def event_row(entry)
       tr do
-        td(data: { sort_value: sort_value(entry.time) }) { entry.time&.strftime("%H:%M:%S") || "–" }
+        td(data: { sort_value: sort_value(entry.time) }) { clock(entry.time) }
         td { code { entry.type } }
         td { entry.subject || span(class: "muted") { "–" } }
         td { entry.space }

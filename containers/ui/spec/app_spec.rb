@@ -196,10 +196,31 @@ RSpec.describe App do
       expect(last_response.body.scan(/value="sync">.{0,60}value="([^"]+)"/)).to eq([["pony"]])
     end
 
-    it "offers nothing on kinds without actions" do
-      get "/sources"
-
+    it "offers nothing on kinds without actions, nor on rows whose status offers none" do
+      get "/stacks"
       expect(last_response.body).not_to include("<form")
+
+      get "/sources" # dirty and clean: nothing to push
+      expect(last_response.body).not_to include("<form")
+    end
+
+    it "offers push on a source with unpushed commits, dirty or not, and starts anfs src push" do
+      rows = [{ "source" => "stack", "status" => "unpushed" }, { "source" => "user", "status" => "dirty, unpushed" },
+              { "source" => "core", "status" => "dirty" }, { "source" => "lab", "status" => "no upstream" }]
+      store.put("sources", Anfs::Result.new(rows:, error: nil, exit_code: 0))
+
+      get "/sources"
+      expect(last_response.body.scan(/value="push">.{0,60}value="([^"]+)"/)).to eq([["stack"], ["user"]])
+      expect(last_response.body).not_to include("data-turbo-confirm") # as install, up, build: only remove asks
+
+      act "sources", "push", "stack"
+      expect(jobs).to have_received(:start).with(Anfs::KINDS.fetch("sources"), "push", "stack")
+
+      act "sources", "push", "core"
+      expect(last_response.status).to eq(422)
+
+      act "sources", "push", "user", origin.merge("REMOTE_ADDR" => "192.168.1.20")
+      expect(last_response.status).to eq(403)
     end
 
     it "starts the job and answers with the panel as a Turbo Stream" do
@@ -277,11 +298,24 @@ RSpec.describe App do
 
     before { allow(jobs).to receive(:[]) { |id| job if id == "ab12" } }
 
-    it "lists what has been run" do
+    it "lists what has been run, under a line saying what it is" do
       get "/jobs"
 
       expect(last_response.body).to include('id="jobs"', "ppm install -y stack/node", "failed")
+      expect(last_response.body).to include("Commands started from this dashboard, newest first. " \
+                                            "Cleared when the ui restarts.")
+      expect(last_response.body).not_to include("Nothing yet")
       expect(last_response.body).to include('<a href="/jobs/ab12" class="reason">ppm: &lt;no&gt;</a>')
+    end
+
+    it "shows a failed push with what git said" do
+      push = Anfs::Jobs::Job.new("cd34", "sources", "stack", "push", %w[anfs src push -y stack], "failed", 1,
+                                 ["git@github.com: Permission denied (publickey)."], Time.now)
+      allow(jobs).to receive(:all).and_return([push])
+
+      get "/jobs"
+      expect(last_response.body).to include("anfs src push -y stack", "failed",
+                                            '<a href="/jobs/cd34" class="reason">git@github.com: Permission denied')
     end
 
     it "shows a job's output, and 404 for one it does not know" do
@@ -291,6 +325,35 @@ RSpec.describe App do
 
       get "/jobs/ffff"
       expect(last_response.status).to eq(404)
+    end
+
+    context "with nothing run yet" do
+      let(:jobs) { instance_double(Anfs::Jobs, latest: {}, all: []) }
+
+      it "says what shows here, where to start one, and that a restart clears it" do
+        get "/jobs"
+
+        body = last_response.body
+        expect(body).to include("Commands you start from this dashboard show here, with their output:",
+                                "a restart of the ui clears it")
+        expect(body).to include('<a href="/packages">Packages</a>: install or remove a package',
+                                '<a href="/containers">Containers</a>: start (up) or stop (down) a container',
+                                '<a href="/images">Images</a>: build a machine image',
+                                '<a href="/machines">Machines</a>: start (up) or stop (down) a machine',
+                                '<a href="/spaces">Spaces</a>: install or remove a space',
+                                '<a href="/repos">Repositories</a>: clone',
+                                '<a href="/skills">Skills</a>: sync a skills config',
+                                '<a href="/sources">Sources</a>: push')
+        expect(body).not_to include('<a href="/stacks">Stacks</a>:')
+        expect(body).not_to include("This browser sees no buttons")
+
+        get "/jobs", {}, "REMOTE_ADDR" => "192.168.1.20"
+        expect(last_response.body).to include("This browser sees no buttons", "ANFS_UI_REMOTE_ACTIONS=1")
+      end
+
+      it "says what a command does for every kind that has an action" do
+        expect(Views::JobList::DOES.keys).to match_array(Anfs::KINDS.values.select(&:action).map(&:key))
+      end
     end
   end
 end

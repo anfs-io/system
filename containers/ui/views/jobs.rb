@@ -4,15 +4,31 @@ module Views
   # Every command run from the dashboard since it started, newest first.
   class JobList < Phlex::HTML
     include Sortable
+    include Clock
 
-    def initialize(jobs:)
+    # What a command started from a kind's rows does, for the empty page. Every kind with an action has one.
+    DOES = {
+      "sources" => "push a source's unpushed commits",
+      "packages" => "install or remove a package",
+      "containers" => "start (up) or stop (down) a container",
+      "images" => "build a machine image",
+      "machines" => "start (up) or stop (down) a machine",
+      "spaces" => "install or remove a space",
+      "repos" => "clone a space's missing repository",
+      "skills" => "sync a skills config"
+    }.freeze
+
+    # may_act: false for a viewer the buttons are not shown to (another machine, without ANFS_UI_REMOTE_ACTIONS).
+    def initialize(jobs:, may_act: true)
       @jobs = jobs
+      @may_act = may_act
     end
 
     def view_template
       section(id: "jobs", class: "panel") do
-        next p(class: "muted") { "Nothing has been run from here yet." } if @jobs.empty?
+        next empty if @jobs.empty?
 
+        p(class: "muted") { "Commands started from this dashboard, newest first. Cleared when the ui restarts." }
         div(class: "scroll") do
           sortable_table("jobs") do
             thead do
@@ -34,12 +50,37 @@ module Views
   class JobList
     private
 
+    # What would show here, where to start one, and that a restart clears it.
+    def empty
+      div(class: "empty") do
+        p { "Nothing yet. Commands you start from this dashboard show here, with their output:" }
+        ul do
+          Anfs::KINDS.each_value.select(&:action).each do |kind|
+            li do
+              a(href: "/#{kind.key}") { kind.label }
+              plain ": #{DOES.fetch(kind.key)}"
+            end
+          end
+        end
+        p(class: "muted") do
+          "The list is in memory: a restart of the ui clears it. Commands run in a terminal are not listed."
+        end
+        unless @may_act
+          p(class: "muted") do
+            plain "This browser sees no buttons: only the machine running the ui does, unless "
+            code { "ANFS_UI_REMOTE_ACTIONS=1" }
+            plain "."
+          end
+        end
+      end
+    end
+
     # Every cell is a link: on a phone the row is a card, and a tap anywhere
     # on it should open the output.
     def job_row(job)
       href = "/jobs/#{job.id}"
       tr do
-        td(data: { sort_value: sort_value(job.started_at) }) { a(href:) { job.started_at.strftime("%H:%M:%S") } }
+        td(data: { sort_value: sort_value(job.started_at) }) { a(href:) { clock(job.started_at) } }
         td(data: { sort_value: job.title }) do
           a(href:) { code { job.title } }
           a(href:, class: "reason") { job.output.last } if job.status != "ok" && !job.running? && job.output.any?
