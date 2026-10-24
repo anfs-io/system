@@ -697,6 +697,15 @@ help` documents the commands.
   else is left in it, never `~/.claude/`. `settings.local.json` is never read or written. `wsm ls`
   warns (stderr) when wsm's hooks are outdated, invalid or refused, and says nothing when none of
   them is there (Claude Code may not be used). wsm writes nothing into a space's `.claude/`.
+- **The status line** (in the same writes): `"statusLine": {"type": "command", "command":
+  "'<hook>' statusline"}` (statusLine has no `args`: its command runs in a shell, so the path is
+  single-quoted). wsm's own is the one whose command ends in the adapter's path and `statusline`;
+  it is written when the file has no statusLine or has wsm's own (assigned in place: its position
+  kept), and taken out by `remove` and by `WSM_CLAUDE_STATUSLINE=off` (wsm config; on by default;
+  any other value warns and counts as off). A statusLine of the person's is never touched: install
+  prints one line on composing (their script runs ours with the same stdin). `wsm config
+  set|unset WSM_CLAUDE_STATUSLINE` rewrites the file at once: config.sh calls a tool's
+  `anfs_config_changed <names...>` after it writes, and wsm's reacts to that name only.
 - **`WSM_SPACES_HOME` in the shell**: `sh/wsm.sh` exports it once per shell, from `wsm config get
   WSM_SPACES_HOME` (a value the environment already has wins; never empty), so Claude Code and its
   hooks inherit it. A config change reaches new shells (`wsm config set` then warns that the
@@ -1797,7 +1806,11 @@ the same command (anfs's tool alias).
   `claude task` a line when its listener is gone; a session that lost the lease: one line, once;
   a live holder elsewhere: nothing; free, released, expired or dead: claim and the takeover
   brief; then the inbox line), `session-end` (release when this session holds it: `reason`
-  `clear` or `session-end`). Exit 0 always but `listen`'s 2; nothing at all inside a run
+  `clear` or `session-end`), `statusline` (the statusLine command: `coordinator: <space path>`
+  when the lease names this session and is live, listening or working by its TTL; else nothing.
+  It runs on every assistant message, so it reads the lease once and nothing more: no process
+  walk, no `ps` (the pid's start time is not compared), no wsm (`WSM_SPACES_HOME` unset: nothing
+  printed), no yq, no event; about 18 ms in a space, 12 outside, on macOS). Exit 0 always but `listen`'s 2; nothing at all inside a run
   (`ANFS_RUN`), for a subagent's input (`agent_id`), and, but the inbox line, with
   `ANFS_COORDINATOR=off` or `none`. Any session in a space, below its root too (a clone), runs
   them: the first becomes the coordinator.
@@ -1817,12 +1830,13 @@ the same command (anfs's tool alias).
   fails a test whose STATE would resolve outside its temp directory. 06b: `wsm/tests/claude-settings.bats`
   (the merge into the test HOME's `~/.claude/settings.json`, ownership, remove, install.sh's
   hooks, `sh/wsm.sh` in bash and zsh, the recorded `coordinator:`, listen's wake set; jq checks
-  the JSON) and
+  the JSON; the statusLine: default, off, the person's kept, `wsm config set|unset`) and
   `anfs/tests/claude-hook.bats` (a fake Claude Code: a copy of bash named `claude` running a
   driver that runs the hook as its child on request through two FIFOs, so a session's hooks share
   its pid; fixture inputs and summaries; the listener's wake, rearm, takeover and death; an idle
   bound for a waiting `listen`; the `WSM_SPACES_HOME` gate before any library, with a copy of the
-  hook whose libraries leave a mark; the recorded policy: `none`, `claude task`, none recorded).
+  hook whose libraries leave a mark; the recorded policy: `none`, `claude task`, none recorded;
+  the `statusline` entry run straight from the test, with `ps` and `wsm` stubs that leave a mark).
 
 ## The bus (core/nats, core/anfsd)
 
