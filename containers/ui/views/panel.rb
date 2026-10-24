@@ -7,6 +7,8 @@ module Views
     include Clock
 
     HOME = Dir.home
+    # The actions that ask first: a removal, and a push (it leaves the machine).
+    CONFIRM = %w[remove push].freeze
 
     # jobs is the latest job per subject, or nil for a viewer who may not act.
     def initialize(kind:, snapshot:, jobs: nil)
@@ -93,7 +95,7 @@ module Views
       a(href: "/jobs/#{job.id}", class: "reason") { job.output.last } if failed?(job) && job.output.any?
     end
 
-    def confirmation(verb, subject) = verb == "remove" ? { turbo_confirm: "Remove #{subject}?" } : {}
+    def confirmation(verb, subject) = CONFIRM.include?(verb) ? { turbo_confirm: "#{verb.capitalize} #{subject}?" } : {}
 
     def cell(value)
       case value

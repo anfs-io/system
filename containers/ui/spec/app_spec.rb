@@ -211,7 +211,7 @@ RSpec.describe App do
 
       get "/sources"
       expect(last_response.body.scan(/value="push">.{0,60}value="([^"]+)"/)).to eq([["stack"], ["user"]])
-      expect(last_response.body).not_to include("data-turbo-confirm") # as install, up, build: only remove asks
+      expect(last_response.body).to include('data-turbo-confirm="Push stack?"', 'data-turbo-confirm="Push user?"')
 
       act "sources", "push", "stack"
       expect(jobs).to have_received(:start).with(Anfs::KINDS.fetch("sources"), "push", "stack")
