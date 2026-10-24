@@ -1659,8 +1659,21 @@ copying a newer one), and the bats run them.
 | `anfs events validate [SPEC\|FILE...] [--all]` | the same files (both of each month), or FILEs (`-` stdin), checked against the spec by **`anfsd validate`** (the one validator; bash has none): `FILE:LINE RULE message` per problem, then a count; exit 1 when a line is invalid (`noncanonical` only flags one); no anfsd: 69, naming core/anfsd |
 
 - `--type GLOB` (short or full: `report.*`, `io.anfs.report.*`), `--subject S` (exact), `--since
-  30s|10m|2h|7d|YYYY-MM-DD[THH:MM[:SS]]` (UTC), `--by GLOB` (the actor), `--after ID` (ids sort by
-  time), `--json` (the lines as stored, one per line: not an array).
+  30s|10m|2h|7d|YYYY-MM-DD[THH:MM[:SS]]` (UTC), `--by GLOB` (the actor), `--after ID` (**id order,
+  not log position**: a run's own events and the recorder's lines arrive late with older ids, so
+  resuming by id can skip one), `--json` (the lines as stored, one per line: not an array).
+- **`--cursor FILE`** (06a): read from the positions FILE holds and save the ones reached, so a
+  reader resumes exactly. A cursor is a byte offset per month file (`{"v":1,"files":{"<scope>/
+  2026-10.jsonl":418233,...},"last":"<id, for display>","at":"<UTC>"}`, the shipper's shape; keys
+  `<scope>/<file>` for one scope or many), written atomically (`anfs_write_atomic`). A missing FILE
+  starts at the ends of the current files; a file not in the map is read from its start when its
+  month is the newest the map has (or newer), and is done when older; an offset past a file's end
+  is warned about once and that file is read from 0 (a duplicate, never a gap). Output is in log
+  order, file by file (not merged by id). With `-f` the cursor is saved after each printed line,
+  so `-f --once --cursor F` in a loop takes one event at a time. Library: `anfs_events_from`,
+  `anfs_events_follow_from <cursor> <fn> [deadline] [tick fn]`, `anfs_events_cursor_init`,
+  `anfs_events_cursor_save <file> [claim]`; `anfs_events_follow` takes a tick fn (non-zero: it
+  returns 2).
 - A month's two files (`<YYYY-MM>.jsonl`, `<YYYY-MM>.bus.jsonl`) are read together, merged in id
   order; `-f` follows both of the newest month's, one that appears later from its start.
 - `EVENT SUBJECT SPACE BY` rows, oldest first: EVENT is `<UTC time>Z <short type>`, SPACE the path
@@ -1677,6 +1690,63 @@ copying a newer one), and the bats run them.
 - **The files are the record; the bus is for programs.** `events ls` reads the files, `-f`
   included, whether NATS is up or not (an emit never waits on the bus, so on this host they are
   never behind it); anfsd ships every line to NATS ("The bus").
+
+## Leases (lib/anfs/lease.sh, `wsm lease`, `wsm listen`)
+
+A role held in a space by one process at a time (agents/06a: the mechanism; Claude Code's hooks
+are 06b). Any tool can hold one: a shell, Claude Code, herdr, Firstmate. `anfs space lease ...` is
+the same command (anfs's tool alias).
+
+- **Files**, by space id (a lease survives `wsm move`), directories 0700, files 0600:
+  `$ANFS_STATE_HOME/leases/<space id>/<role>.json` (the lease), `<role>.cursor` (where its holder
+  resumes: an events cursor), `<role>.cursor.pending` (a delivered batch's end) and the lock
+  `<role>.lock/` (`files.sh`'s `anfs_lock`: mkdir, the pid inside, a dead pid's broken under
+  `<lock>.break`; `anfs report`'s render uses it too). Every write is under the lock and atomic
+  (`anfs_write_atomic`: temp, fsync, rename; `sync -- FILE` on Linux, one perl on macOS).
+- **The lease** (one JSON line, `v: 1`): `claim` (a UUIDv7 per claim: the fencing token every
+  renew, release and listener write checks), `holder` (`actor` as events.sh detects it, `kind`,
+  `session`, `pid`, `pstart`: `ps -o lstart=` squeezed, so a reused pid is not the holder),
+  `state` (`working`: claimed or woken, `work_ttl`, default 2 h; `listening`: a listener renews it,
+  `ttl`, default 90 s), `claimed`, `renewed`, `listener` (`pid`, `pstart`; newest wins). Released:
+  `state: free`, `released`, `previous` (the cursor stays).
+- **Live** when it parses, the pid runs with its `pstart`, and `renewed` is within the state's
+  TTL; otherwise anyone may take it: free, dead (`dead` or `reused`), expired (`ttl`, even with
+  the pid alive).
+- `wsm lease ls [SPEC]` (SPACE ROLE HOLDER STATUS SINCE RENEWED; `--json` adds id, kind, session,
+  pid, claim, times, TTLs, listener), `holder [--space SPEC] <role>` (SPACE ROLE HOLDER SESSION PID STATUS SINCE RENEWED; 0 live, 1 not), `claim
+  [--session ID] [--pid PID] [--kind K] [--ttl D] [--work-ttl D] <role>` (prints the claim; 75 when
+  live and held by another, the holder on stderr; the same session and pid again renews, same id,
+  no event; **77 when `ANFS_RUN` is set**: a dispatched run never holds a lease), `renew
+  [--working] --claim ID <role>` (1 when the claim lost it), `release --claim ID [--reason
+  explicit|session-end|clear] <role>` (0 also when the claim had lost it). The space is the one at
+  `.`. `ls` and `holder` write and emit nothing.
+- **Events** (scope the space, subject the role, actor the caller's): `lease.claimed` (`claim kind
+  session pid from previous`; `from` free, released, expired, dead; `actorrole` the role),
+  `lease.released` (`claim reason`; `actorrole` the role), `lease.expired` (`claim holder why
+  renewed`, written by the taker just before its `lease.claimed`). No event for a renewal.
+- **`wsm listen [--type GLOB]... [--window 5s] [--max D] [--hook] --claim ID <role>`**: registers
+  itself as the lease's listener (state `listening`), commits the pending cursor when it is this
+  claim's (the woken session had its turn) or discards it (a new holder: the batch comes again:
+  at-least-once), reads from the cursor (`anfs_events_follow_from`), and wakes on the types (default
+  `ANFS_LEASE_WAKE`: `report.filed`, `run.completed|failed|canceled|rejected|auth-required`,
+  `approval.requested`; 06b reads `coordinator: wake` from space.yml), never on the holder's own
+  events. After the first, it gathers for WINDOW, then writes the pending cursor, sets the lease
+  `working`, prints the batch (`<space>: N events since <time> (<role>)`, a row per event with
+  the title, rule or WHAT, at most 50 and then `... N more: wsm events ls --after <id>`) and exits
+  0 (`--hook`: on stderr, exit 2, Claude Code's `asyncRewake`). Each tick (one a second, the FIFO
+  tick): the holder's pid (`kill -0`), the lease line (still this claim and this listener), the
+  window, `--max` (exit 3), and every third of the TTL a renewal (with the holder's `pstart`). A
+  failed renewal is retried after 30 s, 60 s, 120 s, then every 5 min; the first failure and the
+  recovery are logged once each (`anfs log`; with `--hook` only there); the lease expires if it
+  lasts past the TTL. Exit 1, nothing printed, when the holder ends, the claim is no longer the
+  lease's, or another listener took over. Idle: about 0.1 s of CPU in 10 s with renewals.
+- **Time** is `_anfs_lease_now`: with `ANFS_TEST=1`, `ANFS_LEASE_NOW` (a number or `@FILE`) is the
+  clock (the tests' TTLs and back-off).
+- Tests: `packages/wsm/tests/lease.bats`, `listen.bats` (holders are `sleep`s; the CPU bound is the
+  difference of a 14 s and a 4 s run, children included); `events.bats` (`--cursor`); `files.bats`
+  (the lock, the atomic write). The wsm helper redirects every `XDG_*`, the anfs and wsm homes
+  and `XDG_RUNTIME_DIR`, unsets `ANFS_RUN`, `ANFS_EVENTS_SPOOL`, `ANFS_ACTOR`, `ANFS_AS`,
+  `CLAUDE*`, and `wsm_guard` fails a test whose STATE would resolve outside its temp directory.
 
 ## The bus (core/nats, core/anfsd)
 
