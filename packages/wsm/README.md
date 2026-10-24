@@ -58,7 +58,7 @@ wsm comes with anfs (`core/wsm`, part of the base install), and `anfs src instal
 | `wsm events ls ... --cursor FILE` | Reads from the log positions FILE holds and saves the ones reached: resumes exactly, whatever the ids (`--after` is id order, and a line can arrive late with an older id) |
 | `wsm lease ls\|holder\|claim\|renew\|release` | Leases: a role held in the space at `.` by one process at a time (`$ANFS_STATE_HOME/leases/<space id>/<role>.json`), live while its pid runs and its renewal is younger than its TTL; `lease.claimed`, `lease.released`, `lease.expired` events. A dispatched run cannot claim (77) (lib/anfs/lease.sh; AGENTS.md "Leases") |
 | `wsm listen [--type G]... [--window D] [--max D] [--hook] --claim ID ROLE` | Waits for the events that wake the role's holder, from the lease's cursor (nothing between two holders is missed), renewing the lease; prints the batch and exits 0 (`--hook`: stderr, exit 2). For the `coordinator` role the types and window default to the space's `coordinator:` |
-| `.claude/settings.json` (06b) | `wsm install` merges its own hooks into each installed space's Claude Code settings, keeping everything else there: the inbox line on every prompt, and with `coordinator: claude` in `space.yml` the coordinator's (SessionStart claims or names the holder, Stop and SessionStart listen as `asyncRewake`, SessionEnd releases; core/anfs's `lib/anfs/claude/hook`). `wsm remove` takes them out. Start Claude Code at the space's root (`wsm cd`) |
+| Claude Code (06b, 06b2) | core/wsm's install merges the coordinator's hooks into your `~/.claude/settings.json`, keeping everything else there, and its removal takes them out (core/anfs's `lib/anfs/claude/hook`: SessionStart claims or names the holder, Stop and SessionStart listen as `asyncRewake`, each prompt gets the inbox line, SessionEnd releases). Outside `$WSM_SPACES_HOME` the hook exits at once. Every installed space has a coordinator unless its `space.yml` says `coordinator: none`; `wsm install` records that policy for the hook, `wsm ls` notes `coordinator outdated` and warns when the hooks are |
 | `wsm add FILE...` | Moves files (or every file under a directory) into the source, then links them back |
 | `wsm move [-n] [-f] SOURCE/PATH TO-SOURCE` | Moves a space and the spaces under it to another source with its history (commits in both, nothing pushed); when installed, its directory under the root moves too (clones and your files inside untouched) and its links are made again. Ids that name it are not rewritten: the check lists them |
 | `wsm cd [-s] [QUERY]` | Jumps to an installed space; with no `QUERY`, to the deepest one you are in. `-s`, `--source`: to its directory in the source instead |
@@ -78,6 +78,8 @@ before anything is linked. `remove` takes the same forms, matched against what i
 `tech/web`); failing that, a source (`lgat` or `lgat/`) names `<root>/lgat`. An ambiguous query
 lists the candidates and exits 2. With `-s`, a source-qualified query needs nothing installed:
 `wsm cd -s lgat/spikes` is `<lgat>/spaces/spikes`.
+
+`~/.config/sh/wsm.sh` also exports `WSM_SPACES_HOME` (from `wsm config get`, once per shell; a value already in the environment wins), which Claude Code's hooks read: after `wsm config set WSM_SPACES_HOME=...`, open a new shell (until then the old value is the environment's, and wins).
 
 `wsm cd` needs the shell function in `~/.config/sh/wsm.sh`: a subshell cannot change its parent's
 directory, so the binary prints the path and the shell does the `cd`.
