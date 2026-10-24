@@ -24,7 +24,8 @@
 #                              what follows; exit 1 when a step failed
 #   refuse <id> [--reason T] [--wait S] [-y]  the run ends canceled; its job stays
 #   request merge|install|push --job J [--repo R]...
-#                              a request for a job worked in by hand (no run, no verify:)
+#                              a request for a job worked in by hand (no run, no verify:), in the
+#                              space at . (its coordinator hears the outcome), else the host's
 #   redispatch <id>... [-y]    unhandled work: a run after all (anfs agents redispatch)
 #   dismiss <id>... [--reason T] [-y]  unhandled work: nobody will handle it
 #
@@ -82,7 +83,8 @@ cli_cmd refuse "Refuse an approval: the run ends canceled, its job stays" \
   --opt "--wait SECONDS: How long to wait for anfsd to record it (default 60; 0: do not wait)" \
   --opt "-y --yes: Do not ask" --arg "id"
 cli_cmd request "Ask for a step of a job worked in by hand (no run, no verify:): merge, install
-or push, the person's to answer" \
+or push, the person's to answer. Asked in a space (at or below its directory), it is
+that space's: its events are in the space's log, where its coordinator listens" \
   --opt "--job JOB: The job (anfs work list)" --opt "--repo REPO: One of its repos (again for more)" \
   --arg "step"
 cli_cmd redispatch "Unhandled work: a run of the event after all (anfs agents redispatch: stale,
@@ -486,6 +488,11 @@ cmd_request() {
   _ib_who
   local -a a=(request "$step" --job "$job" --actor "$IB_ACTOR")
   while IFS= read -r r; do [[ -z "$r" ]] || a+=(--repo "$r"); done <<< "${CLI_OPT[repo]:-}"
+  # the space it is asked from (at or above .), so its coordinator hears what comes of it
+  if anfs_events_space_at "$PWD" && [[ -n "$ANFS_EV_SID" ]]; then
+    a+=(--space "$ANFS_EV_SID")
+    [[ -z "$ANFS_EV_SPATH" ]] || a+=(--space-path "$ANFS_EV_SPATH")
+  fi
   ! anfs_json_on || a+=(--json)
   _ib_call "${a[@]}"
 }

@@ -185,7 +185,7 @@ Exit: 0 events printed; 1 the claim is no longer the holder's, another
 listener took over, or the holder process ended (nothing printed); 2 the
 --hook form's events; 3 --max passed" \
   --opt "--claim ID: The claim id lease claim printed" \
-  --opt "--type GLOB: Wake on these types (repeatable; default: the space.yml's coordinator: wake for the coordinator role, else report.filed, the ending run.* states, run.auth-required, run.rejected, approval.requested)" \
+  --opt "--type GLOB: Wake on these types (repeatable; default: the space.yml's coordinator: wake for the coordinator role, else report.filed, the ending run.* states, run.auth-required, run.rejected, approval.requested, approval.done|failed|expired|refused)" \
   --opt "--window DURATION: Gather the batch for this long after the first event (default: coordinator: window, else 5s)" \
   --opt "--max DURATION: Give up after this long: exit 3 with nothing printed (default: none)" \
   --opt "--hook: Claude Code's asyncRewake form: the batch on stderr and exit 2; nothing on stdout" \
@@ -2671,7 +2671,15 @@ _wl_print() {
     case "$EV_TYPE" in
       report.*) _wl_data title "$l" && what="$REPLY" ;;
       run.*) _wl_data rule "$l" && what="rule $REPLY" ;;
-      approval.*) { _wl_data what "$l" || _wl_data title "$l"; } && what="$REPLY" ;;
+      approval.*)
+        # the step, then what came of it: done's result, the reason and detail of the others
+        _wl_data step "$l" && what="$REPLY"
+        if _wl_data result "$l"; then what+=": $REPLY"
+        else
+          _wl_data reason "$l" && what+=" ($REPLY)"
+          _wl_data detail "$l" && what+=": $REPLY"
+        fi
+        _wl_data job "$l" && what+=" [job $REPLY]" ;;
     esac
     c1+=("${EV_TIME:0:19}Z $EV_TYPE") c2+=("${EV_SUBJECT:--}") c3+=("${EV_SPATH:-${EV_SID:-host}}")
     c4+=("$EV_ACTOR") c5+=("$what")

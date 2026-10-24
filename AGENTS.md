@@ -1776,7 +1776,8 @@ the same command (anfs's tool alias).
   claim's (the woken session had its turn) or discards it (a new holder: the batch comes again:
   at-least-once), reads from the cursor (`anfs_events_follow_from`), and wakes on the types (default
   `ANFS_LEASE_WAKE`: `report.filed`, `run.completed|failed|canceled|rejected|auth-required`,
-  `approval.requested`; for the `coordinator` role the space's `coordinator: wake`, and its
+  `approval.requested|done|failed|expired|refused` (not `.given`: its done or failed follows);
+  for the `coordinator` role the space's `coordinator: wake`, and its
   `window`), never on the holder's own
   events. After the first, it gathers for WINDOW, then writes the pending cursor, sets the lease
   `working`, prints the batch (`<space>: N events since <time> (<role>)`, a row per event with
@@ -2125,7 +2126,7 @@ An id is the full one or its last 8 characters.
 | `anfs inbox show <id> [--diff] [--log]` | the step and why it is the person's, the trigger, the run and its summary, per repo base..head with the commits and the diffstat, a warning when a `space.yml` changes, `verify:` (the last 20 lines), the exact commands, what is by hand, what follows; `would expire: ...` when it no longer holds; `--diff` the diff, `--log` the run's log; `--json` the record, the run, the verify tail |
 | `anfs inbox approve <id>... [--through install\|push] [--wait S] [-y]` | asks unless `-y`; a policy, a person's push and `--through push`: anfsd types the id back at the terminal instead (never `-y`). `--through` gives the run's later steps now (each its own `approval.given`). Then waits (`--wait`, 60 s; 0 not) until anfsd settled it (the record's `settled`) and prints per step what happened (`merged core f98e452..6d5753b (fast-forward)`, `installed core/pcm`, `closed r-1`, `<step> failed: ...` and `log: .../step.log`), `by hand: ...`, skipped steps, what follows (`next: install core/pcm waits for you: ... anfs inbox approve <id>`) and the run's end; a progress line on stderr only on a terminal; exit 1 when a step failed or expired; past the wait: `still running after 60s: ...` and how to check (exit 0); anfsd down: the answer acts at its start, nothing waited for |
 | `anfs inbox refuse <id> [--reason T] [--wait S] [-y]` | the run ends canceled; its job stays; waits as approve does (`refused merge <id>`, `run <id> canceled`) |
-| `anfs inbox request merge\|install\|push --job J [--repo R]...` | a request for a job worked in by hand (host scope, no run, no `verify:`, the person's): this orchestration's ff-merge, recorded |
+| `anfs inbox request merge\|install\|push --job J [--repo R]...` | a request for a job worked in by hand (no run, no `verify:`, the person's): this orchestration's ff-merge, recorded. Asked at or below a space's directory it is that space's (`--space <id>` to anfsd: its `approval.*` events in the space's log, where its coordinator wakes on them); elsewhere the host's |
 | `anfs inbox redispatch <id>... [-y]` | unhandled work: `anfs agents redispatch` (`--again` for stale and loop; a run held for the rate leaves that hold) |
 | `anfs inbox dismiss <id>... [--reason T] [-y]` | unhandled work: nobody will; `inbox.dismissed` with the answerer, a held run canceled |
 

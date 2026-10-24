@@ -46,8 +46,10 @@
 
 ANFS_LEASES_HOME="$ANFS_STATE_HOME/leases"
 ANFS_LEASE_TTL=90 ANFS_LEASE_WORK_TTL=7200
-# What wakes a holder when the space says nothing else (06b reads coordinator: wake from space.yml)
-ANFS_LEASE_WAKE="report.filed run.completed run.failed run.canceled run.rejected run.auth-required approval.requested"
+# What wakes a holder when the space says nothing else (06b reads coordinator: wake from space.yml):
+# reports filed, runs ending or waiting on the person, unhandled work, approvals requested, and what
+# came of an answer (done, failed, expired, refused; not given: its done or failed follows)
+ANFS_LEASE_WAKE="report.filed run.completed run.failed run.canceled run.rejected run.auth-required approval.requested approval.done approval.failed approval.expired approval.refused"
 
 # --- time and processes ---------------------------------------------------------------------
 

@@ -84,6 +84,26 @@ month() { TZ=UTC printf '%(%Y-%m)T' -1; }
   grep -q "\"claim\":\"$C\"" "$L/coordinator.cursor.pending"
 }
 
+@test "the default wake set: what came of an approval (done, failed, expired, refused) wakes, approval.given does not; the step and its outcome shown" {
+  claim
+  listen 1 --claim "$C" --window 1s coordinator
+  until_ 5 listening 1
+  emit ANFS_ACTOR=shell:t approval.given 019a-a1 step=merge via=cli job=fix-1    # not in the wake set
+  emit ANFS_ACTOR=anfsd approval.done 019a-a1 step=merge result=core=f98e452..6d5753b job=fix-1
+  emit ANFS_ACTOR=anfsd approval.failed 019a-a2 step=install reason=install 'detail=ppm install core/pcm -y: boom'
+  emit ANFS_ACTOR=anfsd approval.expired 019a-a3 step=merge reason=moved 'detail=core: fix-1 moved'
+  emit ANFS_ACTOR=shell:t approval.refused 019a-a4 step=push via=cli
+  until_ 10 ended 1
+  [ "$(rc 1)" -eq 0 ]
+  run cat "$T/l1.out"
+  [[ "${lines[0]}" == "acme: 4 events since "*"Z (coordinator)" ]]
+  [[ "${lines[1]}" =~ approval.done\ +019a-a1\ +acme\ +anfsd\ +merge:\ core=f98e452..6d5753b\ \[job\ fix-1\]$ ]]
+  [[ "${lines[2]}" =~ approval.failed\ +019a-a2\ +acme\ +anfsd\ +install\ \(install\):\ ppm\ install\ core/pcm\ -y:\ boom$ ]]
+  [[ "${lines[3]}" =~ approval.expired\ +019a-a3\ +acme\ +anfsd\ +merge\ \(moved\):\ core:\ fix-1\ moved$ ]]
+  [[ "${lines[4]}" =~ approval.refused\ +019a-a4\ +acme\ +shell:t\ +push$ ]]
+  [ "${#lines[@]}" -eq 5 ]
+}
+
 @test "--hook: the batch on stderr and exit 2, nothing on stdout" {
   claim
   listen 1 --claim "$C" --window 1s --hook coordinator

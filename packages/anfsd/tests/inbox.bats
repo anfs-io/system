@@ -272,6 +272,14 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   ib request merge --job hand-1 --repo core --repo stack
   [ "$status" -eq 0 ]
   [ "$(cat "$STUB/anfsd.calls")" = "inbox request merge --job hand-1 --actor shell:t --repo core --repo stack" ]
+  # asked in a space (below its directory): that space's, by id and path
+  rm "$STUB/anfsd.calls"
+  mkdir -p "$HOME/spaces/sp/sub"
+  printf 'id: abcde23456\n' > "$HOME/spaces/sp/space.yml"
+  cd "$HOME/spaces/sp/sub"
+  WSM_SPACES_HOME="$HOME/spaces" ib request merge --job hand-1
+  [ "$status" -eq 0 ]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox request merge --job hand-1 --actor shell:t --space abcde23456 --space-path sp" ]
   ib request deploy --job hand-1
   [ "$status" -eq 64 ]
   ib request merge
