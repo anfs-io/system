@@ -96,6 +96,7 @@ hook() {
 }
 
 @test "no release pinned: ANFSD_BIN is enough; without it the install fails saying how" {
+  yq -i '.anfsd.sha256 = {}' "$PKG/pins.yml"
   ANFS_SERVICE_OS=linux run hook post_install
   [[ "$output" == *"FAIL: anfsd v0.4.0 has no sha256 for linux-amd64"*"set ANFSD_BIN in ~/.config/anfsd/anfsd.local.env"* ]]
   [ ! -e "$UNIT" ] && [ ! -s "$STUB/curl.log" ]
