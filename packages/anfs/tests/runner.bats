@@ -1,10 +1,11 @@
 #!/usr/bin/env bats
 # packages/anfs/tests/all, the runner: the order it starts files in (their last times, from the
 # times file in XDG_CACHE_HOME, longest first; a file with no time first, largest first), the
-# times file it writes (merged, a file gone dropped) and the per-test timeout it sets. A copy of
-# the runner in a fake repo of stub suites, one at a time (-j 1); BATS is a stub that logs the
-# file it was given, except for the timeout, which the real bats runs on a test that hangs.
-# A temp HOME and XDG_CACHE_HOME.
+# times file it writes (merged, a file gone dropped), the per-test timeout it sets, --rerun, the
+# timing tag, --changed and the lock a full run takes. A copy of the runner in a fake repo of stub
+# suites, one at a time (-j 1); BATS is a stub that logs the file and the options it was given
+# (a file that says FLAKY fails its first time, BROKEN every time), except for the timeout, which
+# the real bats runs on a test that hangs. A temp HOME and XDG_CACHE_HOME.
 # Run: bats packages/anfs/tests/runner.bats </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
@@ -20,7 +21,7 @@ setup() {
   REPO="$T/repo"
   mkdir -p "$HOME" "$REPO/packages/anfs/tests" "$REPO/packages/anfs/home/.local/lib" "$REPO/packages/a/tests" \
     "$REPO/packages/b/tests"
-  cp "$SRC/packages/anfs/tests/all" "$REPO/packages/anfs/tests/all"
+  cp "$SRC/packages/anfs/tests/all" "$SRC/packages/anfs/tests/affected" "$REPO/packages/anfs/tests/"
   ln -s "$SRC/packages/anfs/home/.local/lib/anfs" "$REPO/packages/anfs/home/.local/lib/anfs"
   # sizes: x the largest, then y, then z
   printf '%3000s\n' > "$REPO/packages/a/tests/x.bats"
@@ -30,13 +31,18 @@ setup() {
   cat > "$T/bats" <<'STUB'
 #!/bin/sh
 case "$1" in --version) echo "Bats ${STUB_VERSION:-1.14.0}"; exit 0 ;; esac
-echo "${2#"$REPO"/}" >> "$T/order"
+for f; do :; done
+echo "${f#"$REPO"/}" >> "$T/order"
+echo "$*" > "$T/args"
 echo "$BATS_TEST_TIMEOUT" > "$T/timeout"
+if grep -q FLAKY "$f" && [ ! -e "$f.ran" ]; then : > "$f.ran"; printf '1..1\nnot ok 1 t\n'; exit 1; fi
+if grep -q BROKEN "$f"; then printf '1..1\nnot ok 1 t\n'; exit 1; fi
 printf '1..1\nok 1 t\n'
 STUB
   chmod +x "$T/bats"
   export T REPO BATS="$T/bats"
   TIMES="$XDG_CACHE_HOME/anfs/test-times"
+  LOCK="$XDG_CACHE_HOME/anfs/tests.lock"
 }
 
 # the runner, one file at a time; BATS_TEST_TIMEOUT only as TO says (never unset in the test's own
@@ -112,5 +118,94 @@ t packages/a/tests/z.bats
   # unset, bats leaves the watchdog running after the test, holding the file's output
   run bash -c 'grep -nE "(^|[;&|{]|then|do)[[:space:]]*wait[[:space:]]*($|[;}&|#])|unset[^#]*[[:space:]]BATS_TEST_TIMEOUT" "$@" || true' _ \
     "$SRC"/packages/*/tests/*.bats "$SRC"/packages/*/tests/*.bash
+  [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "--rerun: a file that failed runs again alone; a pass counts and is said as flaky" {
+  echo FLAKY >> "$REPO/packages/a/tests/x.bats"
+  all a
+  [ "$status" -eq 1 ]
+  rm "$REPO/packages/a/tests/x.bats.ran"
+  all --rerun a
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"ok      1 ok   0 failed    "*"s  packages/a/tests/x.bats (rerun alone)"* ]]
+  [[ "$output" == *"flaky: packages/a/tests/x.bats (failed, then passed alone)"* ]]
+  [ "${lines[-1]%%,*}" = "3 passed" ]
+  echo BROKEN >> "$REPO/packages/b/tests/w.bats"
+  all --rerun b
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL    0 ok   1 failed"*"packages/b/tests/w.bats (rerun alone)"* ]]
+  [[ "$output" != *flaky:* ]]
+}
+
+@test "timing: run unless --no-timing or ANFS_RUN (a dispatched run) says not" {
+  all b
+  [[ "$(cat "$T/args")" != *--filter-tags* ]]
+  [[ "${lines[-1]}" != *timing* ]]
+  all --no-timing b
+  [ "$(cat "$T/args")" = "--tap --filter-tags !timing $REPO/packages/b/tests/w.bats" ]
+  [[ "${lines[-1]}" == *", timing left out,"* ]]
+  rm "$T/args"
+  ANFS_RUN=r-1 all b
+  [ "$(cat "$T/args")" = "--tap --filter-tags !timing $REPO/packages/b/tests/w.bats" ]
+}
+
+@test "--changed: only the map's files (tests/affected); not with tools" {
+  git -C "$REPO" init -q -b main
+  git -C "$REPO" -c user.name=t -c user.email=t@example.com add -A
+  git -C "$REPO" -c user.name=t -c user.email=t@example.com commit -qm base
+  echo changed >> "$REPO/packages/a/tests/y.bats"
+  all --changed
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$(cat "$T/order")" = packages/a/tests/y.bats ]
+  [[ "${lines[-1]}" == "1 passed, 0 failed, 1 files, changed since main,"* ]]
+  all --changed main a
+  [ "$status" -eq 64 ]
+}
+
+# a holder that stays until it is killed, its pid in HOLDER
+hold() { mkdir -p "$LOCK"; sleep 60 & HOLDER=$!; echo "$HOLDER" > "$LOCK/pid"; }
+
+@test "a full run waits for the one holding the lock, says so, and starts when it ends; then frees it" {
+  hold
+  "$REPO/packages/anfs/tests/all" -j 1 > "$T/out" 2> "$T/err" </dev/null &
+  local p=$! i
+  for (( i = 0; i < 50; i++ )); do grep -q waiting "$T/err" && break; sleep 0.1; done
+  grep -q "all: waiting for another full run (held by pid $HOLDER, $LOCK)" "$T/err"
+  [ ! -e "$T/order" ]
+  kill "$HOLDER"; wait "$HOLDER" || true
+  wait "$p"
+  grep -q "the other full run ended; starting" "$T/err"
+  [ "$(wc -l < "$T/order")" -eq 4 ]
+  [ ! -e "$LOCK" ]
+}
+
+@test "a dead holder's lock is broken at once; a run of some files takes no lock" {
+  mkdir -p "$LOCK"
+  sh -c 'exit 0' & local dead=$!
+  wait "$dead"
+  echo "$dead" > "$LOCK/pid"
+  all
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+  [ ! -e "$LOCK" ]
+  hold
+  all b
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+  [ "$(cat "$LOCK/pid")" = "$HOLDER" ]
+  kill "$HOLDER"; wait "$HOLDER" || true
+}
+
+@test "every test that measures CPU or a latency budget is tagged timing (tests/all leaves them out under anfsd)" {
+  run awk '
+    FNR == 1 { tagged = 0; prev = "" }
+    /^@test / { intest = 1; tagged = (prev ~ /^# bats test_tags=.*timing/) || ftag; name = FILENAME ":" FNR }
+    /^# bats file_tags=.*timing/ { ftag = 1 }
+    FNR == 1 { ftag = 0 }
+    intest && !tagged && /ps -o time=|cpu_10s|EPOCHREALTIME|\/proc\/[^ ]*\/stat/ { print name; intest = 0 }
+    /^}/ { intest = 0 }
+    /[^[:space:]]/ { prev = $0 }
+  ' $(ls "$SRC"/packages/*/tests/*.bats | grep -v /runner.bats)
   [ -z "$output" ] || { echo "$output"; return 1; }
 }
