@@ -28,10 +28,6 @@ set -euo pipefail
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
 [ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
 
-# Bumped by hand at release time. The pre-commit hook bumps package.yml, which the stowed script
-# cannot read at runtime, so the two are kept in step manually.
-WSM_VERSION=0.13.0
-
 # Paths, sources and the command line come from anfs
 if [[ ! -f "$HOME/.local/lib/anfs/paths.sh" ]]; then
   echo "wsm: ~/.local/lib/anfs is missing or out of date; run: ppm install -f core/anfs" >&2
@@ -98,7 +94,6 @@ ANFS_RESOLVE_FIRST=true
 
 CLI_TOOL=wsm
 CLI_EX_USAGE=64
-CLI_VERSION="$WSM_VERSION"
 cli_cmd list "The spaces the sources define, and the state of each installed one" --alias ls --arg "[spec]"
 cli_cmd install "Link spaces into \$WSM_SPACES_HOME/<id> and clone their repositories,
 dependencies first. SPEC is an id (source, source/path, or a path) or a

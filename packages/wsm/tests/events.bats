@@ -104,4 +104,7 @@ SH
   run wsm --debug --version
   [ "$status" -eq 0 ]
   [[ "$output" == wsm\ * ]]
+  # one version: the package's
+  run wsm --version
+  [ "$output" = "wsm $(sed -n 's/^version: *//p' "$BATS_TEST_DIRNAME/../package.yml")" ]
 }
