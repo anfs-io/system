@@ -5,6 +5,7 @@
 # Run: bats packages/anfs/tests/rpc.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
 bats_require_minimum_version 1.5.0
 
@@ -163,11 +164,22 @@ EOF
   [[ "${lines[*]}" == *'{"out":"one"}'*'{"out":"three"}'* ]]
 }
 
+# <pid> is gone within 5 s, or a zombie not reaped yet (kill -0 succeeds on one): a bounded poll,
+# not a fixed sleep, so a loaded machine is not a failure
+gone() {
+  local i st
+  for i in $(seq 50); do
+    st=$(ps -o stat= -p "$1" 2>/dev/null) || return 0
+    [[ -n "$st" && "$st" != Z* ]] || return 0
+    sleep 0.1
+  done
+  return 1
+}
+
 @test "the timeout kills a run that hangs, and everything under it" {
   ANFS_RPC_TIMEOUT=1 run rpc --grant write <<<'{"run":["ppm","hang"]}'
   [ "$output" = '{"exit":124,"error":"timed out after 1s","command":["ppm","hang"]}' ]
-  sleep 0.2
-  ! kill -0 "$(cat "$BATS_TEST_TMPDIR/hang.pid")" 2>/dev/null
+  gone "$(cat "$BATS_TEST_TMPDIR/hang.pid")"
 }
 
 @test "watch is gone (agents/03: the ui reads the bus): an unknown request, and the next is answered" {

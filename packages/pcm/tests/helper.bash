@@ -18,6 +18,7 @@ pcm_setup() {
   export PCM_CACHE_HOME="$T/cache" PCM_STATE_HOME="$T/state"
   export PCM_LIB_DIR="$PCM_PKG/home/.local/lib/pcm"
   unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+  unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
   mkdir -p "$PCM_CONTAINERS_HOME"
 
   # shellcheck source=/dev/null

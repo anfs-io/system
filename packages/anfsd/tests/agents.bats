@@ -6,6 +6,7 @@
 # Run: bats packages/anfsd/tests </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
 bats_require_minimum_version 1.5.0
 
@@ -151,6 +152,18 @@ group() {
 
 alive() { kill -0 "$1" 2>/dev/null; }
 
+# <pid> is gone within 5 s, or a zombie not reaped yet (kill -0 succeeds on one): a bounded poll,
+# not a fixed sleep, so a loaded machine is not a failure
+gone() {
+  local i st
+  for i in $(seq 50); do
+    st=$(ps -o stat= -p "$1" 2>/dev/null) || return 0
+    [[ -n "$st" && "$st" != Z* ]] || return 0
+    sleep 0.1
+  done
+  return 1
+}
+
 @test "stop: the cancel marker, SIGTERM to the group; every process of it gone" {
   group ""
   fixture "$ID1" working "" "$NOW" "" "$GROUP" "$GROUP" "$PSS"
@@ -163,8 +176,8 @@ alive() { kill -0 "$1" 2>/dev/null; }
   [ "$output" = "0000aaa1: stopped" ]
   [ "$(cat "$RUNS/$ID1/cancel")" = "shell:person" ]
   wait "$GROUP" 2>/dev/null || true
-  ! alive "$GROUP"
-  ! alive "$CHILD"
+  gone "$GROUP"
+  gone "$CHILD"
   GROUP=""
 }
 
@@ -180,9 +193,8 @@ alive() { kill -0 "$1" 2>/dev/null; }
   [[ "$output" != *0000ccc3* ]]
   [ -f "$RUNS/$ID2/cancel" ] && [ ! -e "$RUNS/$ID3/cancel" ]
   wait "$GROUP" 2>/dev/null || true
-  sleep 0.2
-  ! alive "$GROUP"
-  ! alive "$CHILD"
+  gone "$GROUP"
+  gone "$CHILD"
   GROUP=""
   # a pid another process took since: not signaled
   sleep 300 </dev/null >/dev/null 2>&1 & local other=$!

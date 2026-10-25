@@ -2782,6 +2782,11 @@ packages/pmm/tests`); the tests use the variables when they are set:
   whose `~` is a box's, are not covered. What no grep sees, a suite that never sets
   `PMM_SOCK_DIR`, pmm refuses itself: under bats (`BATS_TEST_TMPDIR` set) the live directory, set
   or defaulted, is exit 69 before any command (`sock_dir_path`, `lib/pmm/core.sh`).
+- **A suite that sets `HOME` unsets what a run or a session leaves**: `ANFS_WORK`, and `ANFS_RUN`,
+  `ANFS_AS`, `ANFS_ACTOR`, `ANFS_SPACE`, `ANFS_EVENTS_SPOOL` and every `CLAUDE*` (`unset ...
+  "${!CLAUDE@}"`), at the top of the file or in the helper it loads. Under anfsd every run has
+  them (`anfs agents redispatch` refuses with `ANFS_RUN`), so a suite that inherits them fails
+  only when dispatched. isolation.bats checks it.
 
 pmm runs under `set -euo pipefail`, so every best-effort `tart` call needs an explicit guard
 (`tart delete` on a missing VM exits 2 and would otherwise kill the command mid-run). The same

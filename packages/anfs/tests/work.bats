@@ -7,6 +7,7 @@
 # Run: bats packages/anfs/tests/work.bats
 
 unset ANFS_WORK ANFS_WORK_SAID ANFS_WORK_HOME
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
 setup() {
   LIB="$(cd "$BATS_TEST_DIRNAME/../home/.local/lib/anfs" && pwd -P)"
