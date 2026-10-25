@@ -5,8 +5,9 @@
 # listener, the claim taken, --max). The idle CPU is listen-idle.bats. The tick is 0.05 s here
 # (events.sh's ANFS_EVENTS_TICK; the holder test keeps the real second) and a test waits for the
 # listener's rounds (ANFS_EVENTS_TICKS), not for a fixed time; the window, --max and the renewals
-# follow the fake clock (ANFS_LEASE_NOW) where a test is about them, and --window 0s (the round
-# that reads the event ends it) where a test is not. listen.bash: the space, holders, listeners.
+# follow the fake clock (ANFS_LEASE_NOW) where a test is about them or has several events, and
+# --window 0s (the round that reads the event ends it) where a test has one. listen.bash: the
+# space, holders, listeners.
 # Run: bats packages/wsm/tests/listen.bats
 
 load listen
@@ -38,6 +39,7 @@ teardown() { listen_teardown; }
 }
 
 @test "the default wake set: what came of an approval (done, failed, expired, refused) wakes, approval.given does not; the step and its outcome shown" {
+  clock 1792000000
   claim
   listen 1 --claim "$C" --window 1s coordinator
   until_ 5 listening 1
@@ -46,6 +48,9 @@ teardown() { listen_teardown; }
   emit ANFS_ACTOR=anfsd approval.failed 019a-a2 step=install reason=install 'detail=ppm install core/pcm -y: boom'
   emit ANFS_ACTOR=anfsd approval.expired 019a-a3 step=merge reason=moved 'detail=core: fix-1 moved'
   emit ANFS_ACTOR=shell:t approval.refused 019a-a4 step=push via=cli
+  # every one read, then the window over (the fake clock)
+  a_round
+  clock 1792000001
   until_ 10 ended 1
   [ "$(rc 1)" -eq 0 ]
   run cat "$T/l1.out"
@@ -58,11 +63,15 @@ teardown() { listen_teardown; }
 }
 
 @test "the default wake set: run.resolved (what anfsd did by itself) wakes; its outcome, report, verdict and why shown" {
+  clock 1792000000
   claim
   listen 1 --claim "$C" --window 1s coordinator
   until_ 5 listening 1
   emit ANFS_ACTOR=anfsd run.resolved 019a-r1 rule=fix-core-report outcome=closed report=r-1 verdict=not-a-bug 'detail=closed r-1'
   emit ANFS_ACTOR=anfsd run.resolved 019a-r2 rule=fix-core-report outcome=inbox report=r-2 verdict=fixed 'detail=verify failed again: exit 3'
+  # every one read, then the window over (the fake clock)
+  a_round
+  clock 1792000001
   until_ 10 ended 1
   [ "$(rc 1)" -eq 0 ]
   run cat "$T/l1.out"
