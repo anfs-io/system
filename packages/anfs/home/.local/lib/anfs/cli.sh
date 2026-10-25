@@ -597,7 +597,7 @@ anfs_choose() {
 
 # The tool's version, into CLI_VERSION, when the tool did not set one: its package's, from the
 # package.yml three directories above the script (<package>/home/.local/bin/<tool>). That file is
-# what the commit hook bumps, so there is no second number to keep in step.
+# what the push hook bumps, so there is no second number to keep in step.
 cli_package_version() {
   local path="${BASH_SOURCE[-1]}" dir line
   while [[ -L "$path" ]]; do

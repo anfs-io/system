@@ -130,7 +130,7 @@ A service is a directory, `containers/<name>/`, with a `compose.yml` (plain comp
 `x-pcm` block) and, beside it, its manifest `container.yml`, as a package has `package.yml`:
 
 ```yaml
-version: 0.1.0                              # bumped by the pre-commit hook (anfs-dev/dev)
+version: 0.1.0                              # bumped at push by the pre-push hook (anfs-dev/dev)
 description: Postgres, for the services that need a database
 upstream: docker.io/library/postgres:17     # what it is built from (attribution)
 license: PostgreSQL
@@ -1022,7 +1022,7 @@ depends:
   - node
 ```
 
-- `version` — semver; the patch level is auto-bumped by ppm's git hook (anfs-dev's AGENTS.md, "Git Hooks")
+- `version` — semver; the patch level is bumped at push time by the pre-push git hook (anfs-dev's AGENTS.md, "Git Hooks"); the tool's `--version` reads it, so there is no second number
 - `author` — package author
 - `depends` — list of package names (resolved across repos in source order)
 - No `depends` key if package has no dependencies
@@ -2461,7 +2461,7 @@ around the two others. A tool without a `cmd_move` has no move (pcm, pmm and psm
      conflict (user/claude's history), a message holding a `diff --git` line (am refuses it) or a
      `---` line (am cuts it silently: the verification catches it).
   4. Out of the origin: `git rm -r` and one commit `<path>: moved to <to> (<method>, <sha>)`
-     limited to the path. The copy and this commit run the repository's hooks (the version bump),
+     limited to the path. The copy and this commit run the repository's hooks (a manifest it creates),
      and the path is added again after them. If this commit fails, both are put back. What the
      origin ignores in the directory (`.DS_Store`) goes to the destination, so nothing left at the
      old path resolves as a resource.
@@ -2674,7 +2674,7 @@ source "$HOME/.local/lib/anfs/bash.sh"
   Integration), so `env bash` finds 3.2 on a machine that has 5.
 - An entry point is anything that starts its own bash process: the five tools, pcm's edge
   providers (`lib/pcm/edges/*`), pmm's provisioners (`lib/pmm/provisioners/*`), the `pre-commit`
-  hook. A library a tool sources needs no guard,
+  and `pre-push` hooks. A library a tool sources needs no guard,
   and neither does a package's `install.sh`: ppm sources it, so it runs under ppm's bash.
 - `anfs` and `ppm` source it only if it exists, a leftover of when `lib/anfs` was linked file by
   file. It is one directory link now (core/anfs's `links:`), so a pulled library is there at once.

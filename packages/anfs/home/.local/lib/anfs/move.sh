@@ -523,7 +523,7 @@ git log $fhead -- $path. The history was not replayed: $why." -- "$path" 2>"$tmp
       _anfs_move_undo_copy "$tdir" "$path" "$thead"
       return 1
     fi
-    # a hook that rewrote a file (the version bump) leaves its own content staged otherwise
+    # a hook that rewrote a file (a manifest it created) leaves its own content staged otherwise
     git -C "$tdir" add -A -- "$path" 2>/dev/null || true
   fi
 
