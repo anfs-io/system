@@ -10,6 +10,12 @@ Every table sorts by the header clicked (again: the other way), with ▲/▼ and
 
 It ships as a pcm service of core (`containers/ui`, in the `system` stack, running). In the container it reaches the tools through the toolkit API (`anfs rpc`, core AGENTS.md "The toolkit API"), and hears what changes from the bus (core/nats and anfsd, core AGENTS.md "The bus"). The bus is required: install core/nats and core/anfsd first.
 
+Every Status header has a `?` in a circle beside its label (Spaces' Note too): it opens what each value the column can show means and what to do about it (`stale`: what changed since the build, and that Build makes it again). It is the browser's own popover: a click outside or Esc closes it, Tab reaches the `?`, and the `help` controller places it under the button (centred without JS). On a phone, where the headers are hidden, the same `?` sits under the Sort control. The meanings are each kind's `statuses:` in `lib/anfs/kinds.rb` (by tone: they are the badges' colours too) and `Anfs::Jobs::STATUSES` for Activity; a spec holds each kind's to every status core AGENTS.md's keys table lists for its command.
+
+Packages are grouped by source, in the sources' order: a row per source (its name, how many packages, how many of each status) opens and closes its packages (`accordion` controller). The groups open are kept per browser (`localStorage`), so an update's re-render and the next visit keep them; without JS every group is open. Typing a filter opens the groups it matches in and hides the others; clearing it brings back the groups as they were. Sorting sorts within each group. A package's categories (`categories:` in its package.yml) are tags in the Categories column, filterable as `category:<name>`, and hovering (or focusing) its name shows its description (`description:`), with the browser's title as the fallback without JS.
+
+The accordion is ruby_ui's (rubyui.com) Accordion adapted, not the gem: its components carry Tailwind classes (merged by `tailwind_merge`) and its controller animates with the `motion` npm package, neither of which the ui has. The ui keeps its pattern (an item with an open value, a trigger and an icon, its chevron) in its own Phlex markup and CSS, on a table's `<tbody>` so the groups stay one sortable, filterable table.
+
 ## Run
 
 ```sh
@@ -87,7 +93,7 @@ Gems are in the image (`/usr/local/bundle`) and puma writes only under `/tmp`, s
 
 ```sh
 bundle exec rspec       # the bus's specs also run against a throwaway nats-server when one is on PATH,
-                        # and sort_spec runs node --test spec/js (sort.js, local_time.js) when node is
+                        # and sort_spec runs node --test spec/js (sort.js, local_time.js, place.js) when node is
 bundle exec rubocop
 ```
 
@@ -99,7 +105,7 @@ bundle exec rubocop
 | `config.ru` | Starts the bus and the poller; reloads `views/` in development |
 | `Containerfile`, `compose.yml`, `container.yml` | The pcm service: image targets, how pcm runs it, its manifest |
 | `event_stream.rb` | The SSE connection that pushes Turbo Streams |
-| `lib/anfs/kinds.rb` | The table of asset kinds: command, interval, status, source, columns |
+| `lib/anfs/kinds.rb` | The table of asset kinds: command, interval, status and what each means, source, columns, grouping |
 | `lib/anfs/cli.rb` | Runs a tool and parses its JSON |
 | `lib/anfs/store.rb`, `hub.rb`, `poller.rb` | Cache, fan-out, and the refresh threads; what an event updates |
 | `lib/anfs/bus.rb`, `bus_config.rb`, `bus_status.rb` | The bus: the consumer, its backoff, its state for the pages |
@@ -107,7 +113,7 @@ bundle exec rubocop
 | `lib/anfs/coordinators.rb` | Each space's coordinator (Spaces' Coordinator column) from `wsm lease list` and lease.* events |
 | `lib/anfs/coalescer.rb`, `event_log.rb` | The 2 s guard for re-renders; the latest events for `/events` |
 | `lib/anfs/jobs.rb` | Commands that change something, run in the background |
-| `views/` | Phlex components; `Views::Sortable` (components.rb) makes a table sortable: `sortable_table(key)`, `sort_header(label, type:)`, cells' `data-sort-value`; `Views::Clock#clock(time)` writes a time for the browser to show in its zone |
-| `public/` | CSS, the Stimulus controllers (filter, sort, local-time), `sort.js` (how values compare), `local_time.js` (how times show), vendored Turbo 8.0.23 and Stimulus 3.2.2 |
+| `views/` | Phlex components; `Views::Sortable` (components.rb) makes a table sortable: `sortable_table(key)`, `sort_header(label, type:, help:)`, cells' `data-sort-value`; `Views::Help` a column's popover; `Views::Clock#clock(time)` writes a time for the browser to show in its zone |
+| `public/` | CSS, the Stimulus controllers (filter, sort, local-time, accordion, help, tip), `sort.js` (how values compare), `local_time.js` (how times show), `place.js` (where a popover or tooltip goes), vendored Turbo 8.0.23 and Stimulus 3.2.2 |
 
 To add a kind of asset, add an entry to `KINDS`. To give its rows a button, give the entry an `action`. Nothing else needs to change.
