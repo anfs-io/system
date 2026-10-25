@@ -9,6 +9,8 @@
 # the real bats runs on a test that hangs. A temp HOME, XDG_CACHE_HOME and XDG_STATE_HOME.
 # Run: bats packages/anfs/tests/runner.bats </dev/null
 
+load not
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -69,7 +71,7 @@ packages/a/tests/y.bats
 packages/a/tests/z.bats
 packages/b/tests/w.bats" ]
   [ "$(cut -d' ' -f2 "$TIMES")" = "$(printf '%s\n' packages/a/tests/{x,y,z}.bats packages/b/tests/w.bats)" ]
-  ! grep -vE '^[0-9]+ packages/' "$TIMES"
+  not grep -vE '^[0-9]+ packages/' "$TIMES"
   [ "${SUM%%,*}" = "4 passed" ]
 }
 
@@ -127,6 +129,22 @@ t packages/a/tests/z.bats
   # unset, bats leaves the watchdog running after the test, holding the file's output
   run bash -c 'grep -nE "(^|[;&|{]|then|do)[[:space:]]*wait[[:space:]]*($|[;}&|#])|unset[^#]*[[:space:]]BATS_TEST_TIMEOUT" "$@" || true' _ \
     "$SRC"/packages/*/tests/*.bats "$SRC"/packages/*/tests/*.bash
+  [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "no test line starts with a bare !: mid-test, errexit ignores a negated command (not <command> instead, tests/not.bash)" {
+  # a line that starts with `! cmd`, or has `&& ! cmd` or `; ! cmd`; `! a || b` (a guard), a
+  # condition (if, while) and the test and find operators (`! -e`) are left alone
+  bang() {
+    grep -nE '(^|&&|;)[[:space:]]*![[:space:]]+[^-[:space:]]' "$@" | grep -v '||' |
+      grep -vE '^([^:]+:)?[0-9]+:[[:space:]]*(if|elif|while|until)[[:space:]]' || true
+  }
+  local amp='&&' probe
+  probe=('  ! grep -q x f' "  a $amp ! b" '  ! a || b' "  if a $amp ! b; then" "  [[ -n x $amp ! -e y ]]" '  not grep -q x f' '  find . ! -name x')
+  printf '%s\n' "${probe[@]}" > "$T/probe.bats"
+  run bang "$T/probe.bats"
+  [ "$output" = "1:${probe[0]}"$'\n'"2:${probe[1]}" ]
+  run bang "$SRC"/packages/*/tests/*.bats "$SRC"/packages/*/tests/*.bash
   [ -z "$output" ] || { echo "$output"; return 1; }
 }
 
