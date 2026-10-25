@@ -538,19 +538,29 @@ _anfs_ev_scopes() {
 }
 
 # A sleep of a second with no process: read -t on a FIFO only we hold. A read that returns early
-# (no FIFO) falls back to sleep 1, so the loop can never spin.
-_EV_SLEEP_FD=""
+# (no FIFO) falls back to sleep 1, so the loop can never spin. For tests (ANFS_TEST=1):
+# ANFS_EVENTS_TICK is the tick's length (0.01 to 0.99 s), and ANFS_EVENTS_TICKS a file each tick
+# writes its count to before it sleeps (N there: the follow's first N-1 rounds are done), so a test
+# waits for a round instead of sleeping.
+_EV_SLEEP_FD="" _EV_TICKS=0
 _anfs_ev_tick() {
-  local t0="${EPOCHREALTIME//[!0-9]/}" t1 d
+  local t0="${EPOCHREALTIME//[!0-9]/}" t1 d s=1 us=900000 cs
+  if [[ "${ANFS_TEST:-}" == 1 ]]; then
+    if [[ "${ANFS_EVENTS_TICK:-}" =~ ^0?\.([0-9]{1,2})$ ]] && cs="${BASH_REMATCH[1]}0" && (( 10#${cs:0:2} > 0 )); then
+      s="$ANFS_EVENTS_TICK" us=$(( 10#${cs:0:2} * 9000 ))
+    fi
+    _EV_TICKS=$(( _EV_TICKS + 1 ))
+    [[ -z "${ANFS_EVENTS_TICKS:-}" ]] || printf '%d\n' "$_EV_TICKS" > "$ANFS_EVENTS_TICKS" 2>/dev/null || true
+  fi
   if [[ -z "$_EV_SLEEP_FD" ]]; then
     if d=$(mktemp -d "${TMPDIR:-/tmp}/anfs-events.XXXXXX") && mkfifo "$d/tick" && exec {_EV_SLEEP_FD}<>"$d/tick"; then :
     else _EV_SLEEP_FD=none
     fi
     [[ -z "${d:-}" ]] || rm -rf -- "$d"
   fi
-  [[ "$_EV_SLEEP_FD" == none ]] || read -r -t 1 -u "$_EV_SLEEP_FD" _ 2>/dev/null || true
+  [[ "$_EV_SLEEP_FD" == none ]] || read -r -t "$s" -u "$_EV_SLEEP_FD" _ 2>/dev/null || true
   t1="${EPOCHREALTIME//[!0-9]/}"
-  (( 10#$t1 - 10#$t0 >= 900000 )) || sleep 1
+  (( 10#$t1 - 10#$t0 >= us )) || sleep "$s"
 }
 
 # `events ls`, over the scopes the caller set (ANFS_EVENTS_DIRS, or ANFS_EVENTS_EVERY=true)
