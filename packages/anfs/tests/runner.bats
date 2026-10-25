@@ -145,10 +145,11 @@ t packages/a/tests/z.bats
   [[ "${lines[-1]}" != *timing* ]]
   all --no-timing b
   [ "$(cat "$T/args")" = "--tap --filter-tags !timing $REPO/packages/b/tests/w.bats" ]
-  [[ "${lines[-1]}" == *", timing left out,"* ]]
+  [ "${lines[-2]}" = "timing tests left out (--no-timing)" ]
   rm "$T/args"
   ANFS_RUN=r-1 all b
   [ "$(cat "$T/args")" = "--tap --filter-tags !timing $REPO/packages/b/tests/w.bats" ]
+  [ "${lines[-2]}" = "timing tests left out (ANFS_RUN is set)" ]
 }
 
 @test "--changed: only the map's files (tests/affected); not with tools" {
@@ -159,7 +160,8 @@ t packages/a/tests/z.bats
   all --changed
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
   [ "$(cat "$T/order")" = packages/a/tests/y.bats ]
-  [[ "${lines[-1]}" == "1 passed, 0 failed, 1 files, changed since main,"* ]]
+  [ "${lines[-2]}" = "--changed main: 1 of 4 files" ]
+  [[ "${lines[-1]}" =~ ^1\ passed,\ 0\ failed,\ 1\ files,\ 1\ at\ a\ time,\ [0-9]+s$ ]]
   all --changed main a
   [ "$status" -eq 64 ]
 }

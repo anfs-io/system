@@ -201,8 +201,13 @@ for n in ${flaky[@]+"${flaky[@]}"}; do
 done
 (( ! ${#flaky[@]} )) || echo
 for n in ${flaky[@]+"${flaky[@]}"}; do echo "flaky: ${files[$n]#"$repo"/} (failed, then passed alone)"; done
-extra=""
-(( timing )) || extra+=", timing left out"
-[[ -z "$changed" ]] || extra+=", changed since $base"
-echo "$pass passed, $fail failed, ${#files[@]} files${off}${extra}, $jobs at a time, $(( $(date +%s) - t0 ))s"
+if [[ -n "$changed" ]]; then
+  of=0
+  for f in "${every[@]}"; do
+    [[ "${ANFS_TESTS_PMM_PCM:-}" == 1 || ! "$f" =~ ^packages/(pmm|pcm)/ ]] && of=$(( of + 1 ))
+  done
+  echo "--changed $base: ${#files[@]} of $of files"
+fi
+(( timing )) || echo "timing tests left out ($([[ -n "${ANFS_RUN:-}" ]] && echo "ANFS_RUN is set" || echo --no-timing))"
+echo "$pass passed, $fail failed, ${#files[@]} files${off}, $jobs at a time, $(( $(date +%s) - t0 ))s"
 (( fail == 0 ))
