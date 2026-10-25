@@ -1,0 +1,181 @@
+#!/usr/bin/env bats
+# lib/anfs/interaction.sh: anfs interaction note and list. A note is one JSON line appended to
+# $XDG_STATE_HOME/anfs/interactions/<YYYY-MM>.jsonl with where it was run from (the space, ANFS_AS's
+# role), the actor and the session; in a dispatched run (ANFS_RUN) it is printed, not written.
+# Run: bats packages/anfs/tests/interaction.bats
+
+bats_require_minimum_version 1.5.0
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
+
+setup() {
+  PKGS="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
+  LIB="$PKGS/anfs/home/.local/lib/anfs"
+  T="$BATS_TEST_TMPDIR"
+  mkdir -p "$T/home"
+  export HOME=$(cd -P "$T/home" && pwd -P)
+  CFG="$HOME/.config"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.local/share/anfs/sources" "$CFG/anfs" "$T/bin"
+  ln -s "$LIB" "$HOME/.local/lib/anfs"
+  ln -s "$PKGS/anfs/home/.local/bin/anfs" "$HOME/.local/bin/anfs"
+  ln -s "$PKGS/anfs/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
+  : > "$CFG/anfs/user.list"
+  # a space with an id under the spaces root, and one without
+  SPACES="$T/spaces"
+  mkdir -p "$SPACES/acme/dev/sub" "$SPACES/noid"
+  printf 'id: abcdefgh23\n' > "$SPACES/acme/dev/space.yml"
+  printf 'name: noid\n' > "$SPACES/noid/space.yml"
+  SYSPATH="$(dirname "$(command -v yq)"):$(dirname "$(command -v bash)"):/usr/bin:/bin"
+  STATE="$HOME/.local/state"
+  MONTH=$(TZ=UTC date +%Y-%m)
+  FILE="$STATE/anfs/interactions/$MONTH.jsonl"
+}
+
+# anfs in a clean environment (every state path under the test HOME), from directory $CWD (the
+# test HOME by default), NAME=value given first
+t() {
+  local -a vars=()
+  while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
+  cd "${CWD:-$HOME}"
+  run --separate-stderr env -i HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" TMPDIR="$T" \
+    XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" \
+    XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" WSM_SPACES_HOME="$SPACES" \
+    ANFS_LOG=off ANFS_EVENTS=off USER=tester ${vars[@]+"${vars[@]}"} anfs "$@"
+}
+
+# A relay note: NAME=value first (to t), then what, then more options
+note() {
+  local -a vars=()
+  while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
+  t ${vars[@]+"${vars[@]}"} interaction note --kind relay --layers anfs,claude-desktop --what "${1:-the bus design}" "${@:2}"
+}
+
+@test "anfs interaction alone is the group's help" {
+  t interaction
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"interaction <note|list>"* ]]
+}
+
+@test "note: --kind, --layers and --what are required; kind and rot are checked (64)" {
+  t interaction note --layers a,b --what x
+  [ "$status" -eq 64 ] && [[ "$stderr" == *"--kind is required"* ]]
+  t interaction note --kind bug --layers a,b --what x
+  [ "$status" -eq 64 ] && [[ "$stderr" == *"--kind is one of: ask dialogue relay workaround other"* ]]
+  t interaction note --kind ask --what x
+  [ "$status" -eq 64 ] && [[ "$stderr" == *"--layers is required"* ]]
+  t interaction note --kind ask --layers a,b
+  [ "$status" -eq 64 ] && [[ "$stderr" == *"--what is required"* ]]
+  t interaction note --kind ask --layers a,b --what x --rot huge
+  [ "$status" -eq 64 ] && [[ "$stderr" == *"--rot is one of: high medium low"* ]]
+  t interaction note --kind ask --layers "a,B C" --what x
+  [ "$status" -eq 64 ] && [[ "$stderr" == *"'B C' is not a layer name"* ]]
+  t interaction note --kind ask --layers " , " --what x
+  [ "$status" -eq 64 ] && [[ "$stderr" == *"--layers names no layer"* ]]
+  t interaction note --kind ask --layers a --what $'two\nlines'
+  [ "$status" -eq 64 ] && [[ "$stderr" == *"--what is one line"* ]]
+  t interaction note --kind ask --layers a --what $'a\tb'
+  [ "$status" -eq 64 ] && [[ "$stderr" == *"--what has a control character"* ]]
+  [ ! -e "$STATE/anfs/interactions" ]
+}
+
+@test "note outside a space: one line in the month's file, the host scope, the fields given" {
+  note "the bus design" --why 'a "contract" would pay' --cost "3 relays, 2 days" --rot high \
+    --link docs/notes/x.md --link r-20261022-4
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ ^noted\ [0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\ in\ ~/.local/state/anfs/interactions/$MONTH.jsonl$ ]]
+  [ "$(wc -l < "$FILE" | tr -d ' ')" = 1 ]
+  line=$(cat "$FILE")
+  [[ "$line" =~ ^\{\"at\":\"$MONTH-[0-9]{2}T[0-9:]{8}\.[0-9]{3}Z\",\"id\":\"[0-9a-f-]{36}\",\"actor\":\"shell:tester\",\"kind\":\"relay\",\"layers\":\[\"anfs\",\"claude-desktop\"\],\"what\":\"the\ bus\ design\",\"why\":\"a\ \\\"contract\\\"\ would\ pay\",\"cost\":\"3\ relays,\ 2\ days\",\"rot\":\"high\",\"links\":\[\"docs/notes/x.md\",\"r-20261022-4\"\]\}$ ]]
+  yq -p json -o json . "$FILE" >/dev/null
+}
+
+@test "note in a space: its id and path, ANFS_AS's role, the Claude Code session and actor" {
+  CWD="$SPACES/acme/dev/sub" note ANFS_AS=acme/dev/coordinator CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=0123456789abcdef x
+  [ "$status" -eq 0 ]
+  line=$(cat "$FILE")
+  [[ "$line" == *'"space":"abcdefgh23","spacepath":"acme/dev","role":"coordinator","actor":"claude:01234567","session":"0123456789abcdef","kind":"relay"'* ]]
+}
+
+@test "note: ANFS_SPACE names the space; one naming none, and a space with no id, warn or go without" {
+  note ANFS_SPACE=acme/dev x
+  [[ "$(cat "$FILE")" == *'"space":"abcdefgh23","spacepath":"acme/dev"'* ]]
+  rm "$FILE"
+  note ANFS_SPACE=nope x
+  [ "$status" -eq 0 ] && [[ "$stderr" == *"ANFS_SPACE=nope names no space: noted in the host scope"* ]]
+  [[ "$(cat "$FILE")" != *'"space'* ]]
+  rm "$FILE"
+  CWD="$SPACES/noid" note x
+  [ "$status" -eq 0 ]
+  [[ "$(cat "$FILE")" == *'"spacepath":"noid","actor"'* && "$(cat "$FILE")" != *'"space":'* ]]
+  rm "$FILE"
+  note ANFS_AS=norole x
+  [ "$status" -eq 0 ] && [[ "$stderr" == *"ANFS_AS=norole is not <space path>/<role>"* ]]
+  [[ "$(cat "$FILE")" != *'"role"'* ]]
+}
+
+@test "note in a dispatched run (ANFS_RUN): the line printed, a warning, nothing written, exit 0" {
+  note ANFS_RUN=r-1 x
+  [ "$status" -eq 0 ]
+  [[ "$output" == '{"at":'*'"what":"x"}' ]]
+  [[ "$stderr" == *"in a dispatched run (ANFS_RUN): not noted"* ]]
+  [ ! -e "$STATE/anfs/interactions" ]
+}
+
+@test "note: a line over 4096 bytes is refused; --json prints the record" {
+  t interaction note --kind other --layers a --what "$(printf 'x%.0s' {1..4100})"
+  [ "$status" -ne 0 ] && [[ "$stderr" == *"over 4096: keep it short"* ]]
+  [ ! -e "$FILE" ]
+  note x --json
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(cat "$FILE")" ]
+}
+
+@test "list: AT SPACE KIND LAYERS ROT WHAT, newest last; N candidates on a terminal; filters" {
+  mkdir -p "$STATE/anfs/interactions"
+  cat > "$STATE/anfs/interactions/2026-09.jsonl" <<'EOF'
+{"at":"2026-09-30T10:00:00.000Z","id":"a","kind":"ask","layers":["anfs","cnfs"],"what":"old one"}
+EOF
+  cat > "$STATE/anfs/interactions/2026-10.jsonl" <<'EOF'
+{"at":"2026-10-22T09:00:00.000Z","id":"b","space":"abcdefgh23","spacepath":"acme/dev","role":"coordinator","kind":"relay","layers":["anfs","claude-desktop"],"what":"the \"bus\" relays","rot":"high"}
+not json
+{"at":"2026-10-23T09:00:00.000Z","id":"c","space":"abcdefgh23","kind":"workaround","layers":["cnfs"],"what":"a profile","rot":"low"}
+EOF
+  t ANFS_TABLE=aligned interaction ls
+  [ "$status" -eq 0 ]
+  [[ "${lines[0]}" == "AT"*"SPACE"*"KIND"*"LAYERS"*"ROT"*"WHAT" ]]
+  [[ "${lines[1]}" == "2026-09-30T10:00:00Z"*"host"*"ask"*"anfs,cnfs"*"-"*"old one" ]]
+  [[ "${lines[2]}" == "2026-10-22T09:00:00Z"*"acme/dev as coordinator"*"relay"*"anfs,claude-desktop"*"high"*'the "bus" relays' ]]
+  [[ "${lines[3]}" == "2026-10-23T09:00:00Z"*"abcdefgh23"*"workaround"*"cnfs"*"low"*"a profile" ]]
+  [ "${lines[4]}" = "3 candidates" ]
+  t interaction ls
+  [ "${#lines[@]}" -eq 3 ] && [[ "$output" != *candidates* ]]
+  t ANFS_TABLE=aligned interaction ls --since 2026-10-01 --layer cnfs
+  [ "${#lines[@]}" -eq 3 ] && [[ "${lines[1]}" == *"a profile" ]] && [ "${lines[2]}" = "1 candidate" ]
+  t interaction ls --kind relay
+  [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *"relays"* ]]
+  t interaction ls --layer claude
+  [ -z "$output" ]
+  t interaction ls --kind bug
+  [ "$status" -eq 64 ]
+  t interaction ls --since yesterday
+  [ "$status" -eq 64 ]
+}
+
+@test "list --json: the records as written, filtered; [] when there are none" {
+  t interaction ls --json
+  [ "$status" -eq 0 ] && [ "$output" = "[]" ]
+  note one --rot low
+  note two
+  t interaction ls --json
+  [ "$(printf '%s' "$output" | yq -p json '.[].what' | tr '\n' ' ')" = "one two " ]
+  [ "$(printf '%s' "$output" | yq -p json '.[0].rot')" = low ]
+  t interaction ls --json --since 1h --kind relay --layer claude-desktop
+  [ "$(printf '%s' "$output" | yq -p json 'length')" = 2 ]
+}
+
+@test "completion: the kinds after --kind, the rots after --rot" {
+  t __complete interaction note --kind ""
+  [[ "$output" == *"workaround"* && "$output" == *"relay"* ]]
+  t __complete interaction note --rot ""
+  [[ "$output" == *"medium"* ]]
+}
