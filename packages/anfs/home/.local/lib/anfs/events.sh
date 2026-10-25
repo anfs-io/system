@@ -73,7 +73,7 @@ ANFS_EVENT_STAMP_RESERVE=512
 # <ns>.<rest>; anfs's own types never start with one
 ANFS_EVENT_NAMESPACES="cnfs lgat rws roteoh"
 # The types toolkit code emits, anfsd's run.*, approval.*, inbox.*, container.*, pod.* and podman.* included, and wsm's lease.* (completion; a glob of each noun is offered too)
-ANFS_EVENT_TYPES="report.filed report.closed source.updated package.installed package.removed package.failed run.submitted run.working run.auth-required run.completed run.failed run.canceled run.rejected approval.requested approval.given approval.refused approval.expired approval.done approval.failed inbox.dismissed container.created container.started container.stopped container.died container.removed container.paused container.unpaused container.health pod.created pod.started pod.stopped pod.removed podman.connected podman.disconnected lease.claimed lease.released lease.expired"
+ANFS_EVENT_TYPES="report.filed report.closed report.reopened source.updated package.installed package.removed package.failed run.submitted run.working run.auth-required run.completed run.failed run.canceled run.rejected run.resolved approval.requested approval.given approval.refused approval.expired approval.done approval.failed inbox.dismissed container.created container.started container.stopped container.died container.removed container.paused container.unpaused container.health pod.created pod.started pod.stopped pod.removed podman.connected podman.disconnected lease.claimed lease.released lease.expired"
 
 # --- space ids ------------------------------------------------------------------------------
 

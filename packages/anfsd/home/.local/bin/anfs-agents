@@ -17,7 +17,8 @@
 #   redispatch <event> [rule]  a run for an event after all (stale, rate and loop skipped; a run
 #                              held for the rate leaves that hold): what would happen, then a
 #                              request to anfsd and SIGHUP. Asks first (-y does not); --again also
-#                              when the rule handled it. Refused with ANFS_RUN set
+#                              when the rule handled it; --note T appended to the run's prompt.
+#                              Refused with ANFS_RUN set
 #   logs <run> [-f]            out.log as text (claude's stream rendered; --json as it is)
 #   stop <run>|--all [-y]      the cancel marker, then SIGTERM to the run's process group,
 #                              SIGKILL 30 s later; anfsd says run.canceled. Asks first. A run
@@ -79,6 +80,7 @@ anfsd: a disabled rule, a space whose dispatcher is none, an event the rule hand
 (unless --again) or has a run of not ended. With anfsd down the request waits for
 its start" \
   --opt "--again: Also when the rule already handled the event (a failed run's second try)" \
+  --opt "--note TEXT: Appended to the run's prompt" \
   --opt "-y --yes: Do not ask" --arg "event" --arg "[rule]"
 cli_cmd match "What each rule would do with an event, starting and writing nothing: an event
 line (--event FILE, - for stdin) or one built from --type, --subject, --data K=V
@@ -391,7 +393,7 @@ _ag_anfsd_pid() {
 }
 
 cmd_redispatch() {
-  local id="$1" rule="${2:-}" again="${CLI_OPT[again]:-false}" line by dir req tmp ms us
+  local id="$1" rule="${2:-}" again="${CLI_OPT[again]:-false}" note="${CLI_OPT[note]:-}" line by dir req tmp ms us
   # a run never asks for runs (04: answers and redispatch are the person's)
   [[ -z "${ANFS_RUN:-}" ]] || anfs_fail 1 "refused: ANFS_RUN is set (run $ANFS_RUN): a run cannot redispatch"
   [[ "$rule" =~ ^[a-z0-9][a-z0-9-]*$ || -z "$rule" ]] || anfs_fail 64 "'$rule' is not a rule's name"
@@ -411,8 +413,9 @@ cmd_redispatch() {
   us="${EPOCHREALTIME//[!0-9]/}"; ms=$(( 10#$us / 1000 ))
   anfs_uuid7 "$ms"; req="$dir/$REPLY.json"
   tmp="$dir/.$REPLY.json"
-  L="$line" R="$rule" B="$by" A="$again" yq -n -o json -I0 \
-    '.event = strenv(L) | .rule = strenv(R) | .by = strenv(B) | .again = (strenv(A) == "true")' > "$tmp"
+  L="$line" R="$rule" B="$by" A="$again" N="$note" yq -n -o json -I0 \
+    '.event = strenv(L) | .rule = strenv(R) | .by = strenv(B) | .again = (strenv(A) == "true") |
+     .note = strenv(N) | del(select(.note == "").note)' > "$tmp"
   mv -f -- "$tmp" "$req"
   if _ag_anfsd_pid; then
     kill -HUP "$REPLY"

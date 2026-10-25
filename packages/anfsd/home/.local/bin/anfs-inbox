@@ -7,8 +7,11 @@
 # (policy): anfsd records it in ~/.local/state/anfsd/approvals/<id>/ (approval.json, commits.txt,
 # diffstat.txt, verify.log, step.log) and performs it once given, with the commands the record
 # lists. Unhandled work is an event a dispatch rule matched that no run took: rejected (stale,
-# loop, or queue and rate beyond the rule's hold:) or still held, from the run records. Both are
-# read from the files, so ls and show work with anfsd down.
+# loop, or queue and rate beyond the rule's hold:) or still held; or a run's outcome anfsd put
+# here (outcome inbox: a verify: that failed again after its one automatic redispatch,
+# needs-decision, a report close that failed). From the run records. Both are read from the
+# files, so ls and show work with anfsd down. What anfsd resolved by itself (redispatched, closed)
+# is not here: it is a notice, run.resolved.
 #
 #   ls [SPEC] [--all]          ID STEP SPACE WHAT RUN AGE STATUS: what waits on the person (--all:
 #                              the last 30 days, answered and dismissed too); STEP is dispatch
@@ -26,7 +29,8 @@
 #   request merge|install|push --job J [--repo R]...
 #                              a request for a job worked in by hand (no run, no verify:), in the
 #                              space at . (its coordinator hears the outcome), else the host's
-#   redispatch <id>... [-y]    unhandled work: a run after all (anfs agents redispatch)
+#   redispatch <id>... [--note T] [-y]  unhandled work: a run after all (anfs agents redispatch),
+#                              the note appended to its prompt
 #   dismiss <id>... [--reason T] [-y]  unhandled work: nobody will handle it
 #
 # An answer goes only through `anfsd inbox answer` (the inbox path: refused inside a run, the
@@ -62,8 +66,9 @@ RUNS="$ANFSD_STATE_HOME/runs"
 
 cli_cmd list "What waits on you: ID STEP SPACE WHAT RUN AGE STATUS. Approvals (merge,
 install, push, policy) and unhandled dispatch work (STEP dispatch: an event a rule
-rejected for stale, loop, its queue or rate, or still holds). --all: the last 30
-days, answered and dismissed too. On a terminal a count follows (3 waiting)" --alias ls \
+rejected for stale, loop, its queue or rate, or still holds; a run whose verify:
+failed again, or that needs your decision). --all: the last 30 days, answered and
+dismissed too. On a terminal a count follows (3 waiting)" --alias ls \
   --opt "-a --all: The last 30 days" --arg "[spec]"
 cli_cmd show "One item: the step and why it is yours, the trigger, the run and its summary,
 per repo the commits and the diffstat, verify:'s result, the exact commands approve
@@ -88,7 +93,9 @@ that space's: its events are in the space's log, where its coordinator listens" 
   --opt "--job JOB: The job (anfs work list)" --opt "--repo REPO: One of its repos (again for more)" \
   --arg "step"
 cli_cmd redispatch "Unhandled work: a run of the event after all (anfs agents redispatch: stale,
-rate and loop skipped; a run held for the rate leaves that hold)" \
+rate and loop skipped; a run held for the rate leaves that hold; after a failed
+verify: or a decision, it continues in the job)" \
+  --opt "--note TEXT: Appended to the run's prompt (what you decided)" \
   --opt "-y --yes: Do not ask" --arg "id..."
 cli_cmd dismiss "Unhandled work: nobody will handle it (recorded with you; a held run is
 canceled)" \
@@ -172,40 +179,43 @@ _ib_approvals() {
 }
 
 # Every run record as tab-separated fields, oldest first: id state reason rule space space_id
-# event event_type subject held submitted ended
+# event event_type subject held submitted ended outcome outcome_detail
 _ib_runs() {
   local -a files=("$RUNS"/*/run.json)
   [[ -f "${files[0]}" ]] || return 0
   yq -p json -o tsv '[.id, .state, (.reason // ""), .rule, .space, (.space_id // ""), (.event // ""), (.event_type // ""),
-    (.subject // ""), (.held // ""), .submitted, (.ended // "")] | map(. // "" | tostring | sub("^$"; "-"))' "${files[@]}" | LC_ALL=C sort
+    (.subject // ""), (.held // ""), .submitted, (.ended // ""), (.outcome // ""), (.outcome_detail // "")] |
+    map(. // "" | tostring | sub("[\t\n]"; " ") | sub("^$"; "-"))' "${files[@]}" | LC_ALL=C sort
 }
 
 # Unhandled work into rows on stdout: one per rule and event, its newest record: rejected for
-# stale, loop, queue or rate, or still held. Fields: id state reason rule space event_type subject
-# held time dismissed(0|1). A record from before the event's newest is not work (another run took
-# it); a held run that starts leaves by itself.
+# stale, loop, queue or rate, still held, or ended with outcome inbox (anfsd's Record.Unhandled).
+# Fields: id state reason rule space event_type subject held time dismissed(0|1) outcome_detail.
+# A record from before the event's newest is not work (another run took it); a held run that
+# starts leaves by itself.
 _ib_unhandled() {
-  local id state reason rule space sid ev etype subj held sub ended k
+  local id state reason rule space sid ev etype subj held sub ended out odet k
   local -A last=() row=()
   local -a keys=()
-  while IFS=$'\t' read -r id state reason rule space sid ev etype subj held sub ended; do
+  while IFS=$'\t' read -r id state reason rule space sid ev etype subj held sub ended out odet; do
     [[ -n "$id" && "$ev" != - ]] || continue
     k="$sid/$rule|$ev"
     [[ -n "${last[$k]:-}" ]] || keys+=("$k")
     last[$k]="$id"
-    row[$k]="$id$ANFS_US$state$ANFS_US$reason$ANFS_US$rule$ANFS_US$space$ANFS_US$etype$ANFS_US$subj$ANFS_US$held$ANFS_US${ended/#-/$sub}"
+    row[$k]="$id$ANFS_US$state$ANFS_US$reason$ANFS_US$rule$ANFS_US$space$ANFS_US$etype$ANFS_US$subj$ANFS_US$held$ANFS_US${ended/#-/$sub}$ANFS_US$out$ANFS_US$odet"
   done < <(_ib_runs)
   for k in ${keys[@]+"${keys[@]}"}; do
-    IFS="$ANFS_US" read -r id state reason rule space etype subj held sub <<< "${row[$k]}"
+    IFS="$ANFS_US" read -r id state reason rule space etype subj held sub out odet <<< "${row[$k]}"
     case "$state/$reason" in
       rejected/stale|rejected/loop|rejected/queue|rejected/rate) ;;
       submitted/*) [[ "$held" != - ]] || continue ;;
       canceled/*) [[ -f "$RUNS/$id/dismissed.json" ]] || continue ;;  # a held run, dismissed
+      completed/*|failed/*|canceled/*) [[ "$out" == inbox ]] || continue ;;
       *) continue ;;
     esac
     local d=0
     [[ ! -f "$RUNS/$id/dismissed.json" && ! -f "$RUNS/$id/dismiss.json" ]] || d=1
-    printf '%s\n' "$id$ANFS_US$state$ANFS_US$reason$ANFS_US$rule$ANFS_US$space$ANFS_US$etype$ANFS_US$subj$ANFS_US$held$ANFS_US$sub$ANFS_US$d"
+    printf '%s\n' "$id$ANFS_US$state$ANFS_US$reason$ANFS_US$rule$ANFS_US$space$ANFS_US$etype$ANFS_US$subj$ANFS_US$held$ANFS_US$sub$ANFS_US$d$ANFS_US$odet"
   done
 }
 
@@ -222,7 +232,7 @@ _ib_table() {
 
 cmd_list() {
   local spec="${1:-}" all="${CLI_OPT[all]:-false}" now id step state space run req what term st
-  local reason rule etype subj held t dism age
+  local reason rule etype subj held t dism age odet
   now=$EPOCHSECONDS
   {
     while IFS=$'\t' read -r id step state space run req what term; do
@@ -238,7 +248,7 @@ cmd_list() {
       _ib_v "$run"; run="$REPLY"
       anfs_row "${id: -8}" "$step" "$space" "$what" "${run: -8}" "$age" "$st" "$id" approval "$state"
     done < <(_ib_approvals)
-    while IFS="$ANFS_US" read -r id state reason rule space etype subj held t dism; do
+    while IFS="$ANFS_US" read -r id state reason rule space etype subj held t dism odet; do
       [[ -n "$id" ]] || continue
       _ib_spec_ok "$spec" "$space" || continue
       _ib_epoch "$t"; t=$REPLY
@@ -248,7 +258,11 @@ cmd_list() {
       _ib_age $(( now - t )); age="$REPLY"
       _ib_v "$subj"; subj="$REPLY"
       if [[ "$state" == submitted ]]; then what="$etype${subj:+ $subj} for $rule (held: $held)" st=held
-      else what="$etype${subj:+ $subj} for $rule ($reason)" st=rejected
+      elif [[ "$state" == rejected ]]; then what="$etype${subj:+ $subj} for $rule ($reason)" st=rejected
+      else
+        # an outcome anfsd put here: a verify: that failed again, or a decision
+        what="$etype${subj:+ $subj} for $rule ($odet)"
+        if [[ "$state" == failed ]]; then st=failed; else st=decide; fi
       fi
       [[ "$dism" == 0 ]] || st=dismissed
       anfs_row "${id: -8}" dispatch "$space" "$what" "" "$age" "$st" "$id" dispatch "$st"
@@ -404,14 +418,27 @@ _ib_show_item() {
   printf 'item:      %s (unhandled dispatch work)\n' "${d##*/}"
   printf 'rule:      %s in %s\n' "$(_ib_f .rule "$r")" "$(_ib_f .space "$r")"
   printf 'event:     %s %s by %s (%s)\n' "$(_ib_f .event_type "$r")" "$(_ib_f .subject "$r")" "$(_ib_f .actor "$r")" "$(_ib_f .event "$r")"
-  if [[ "$(_ib_f .state "$r")" == submitted ]]; then
+  local state out
+  state=$(_ib_f .state "$r") out=$(_ib_f .outcome "$r")
+  if [[ "$state" == submitted ]]; then
     printf 'state:     held for its %s since %s\n' "$(_ib_f .held "$r")" "$(_ib_f .held_since "$r")"
+  elif [[ "$out" == inbox ]]; then
+    printf 'state:     %s%s, yours: %s\n' "$state" "$(x=$(_ib_f .reason "$r"); [[ -z "$x" ]] || printf ' (%s)' "$x")" "$(_ib_f .outcome_detail "$r")"
+    printf 'run:       %s: %s (%s), job %s\n' "${d##*/}" "$(_ib_f .address "$r")" "$(_ib_f .harness "$r")" "$(_ib_f .job "$r")"
+    [[ -z "$(_ib_f .redispatch_by "$r")" ]] || printf '           redispatched by %s\n' "$(_ib_f .redispatch_by "$r")"
+    printf 'verdict:   %s: %s\n' "$(_ib_f .verdict "$r")" "$(_ib_f .verdict_reason "$r")"
+    [[ -z "$(_ib_f .summary "$r")" ]] || printf '\nsummary:\n%s\n' "$(_ib_f .summary "$r")"
+    if [[ "$(_ib_f .reason "$r")" == verify && -f "$d/verify.log" ]]; then
+      printf '\nverify:    the last 20 lines (%s)\n' "$(anfs_display "$d/verify.log")"
+      tail -n 20 "$d/verify.log" | sed 's/^/  /'
+    fi
   else
-    printf 'state:     %s (%s): %s\n' "$(_ib_f .state "$r")" "$(_ib_f .reason "$r")" "$(_ib_f .detail "$r")"
+    printf 'state:     %s (%s): %s\n' "$state" "$(_ib_f .reason "$r")" "$(_ib_f .detail "$r")"
   fi
   [[ ! -f "$d/dismissed.json" ]] || printf 'dismissed: by %s\n' "$(_ib_f .actor "$d/dismissed.json")"
-  printf '\nredispatch: anfs inbox redispatch %s (a run after all%s)\n' "${d: -8}" \
-    "$([[ "$(_ib_f .state "$r")" == submitted ]] && echo ': out of the rate'\''s hold now')"
+  printf '\nredispatch: anfs inbox redispatch %s [--note TEXT] (a run after all%s)\n' "${d: -8}" \
+    "$( if [[ "$state" == submitted ]]; then echo ': out of the rate'\''s hold now'
+        elif [[ "$out" == inbox ]]; then echo ', in the same job; the note is its prompt'\''s last part'; fi )"
   printf 'dismiss:    anfs inbox dismiss %s --reason TEXT (nobody will)\n' "${d: -8}"
 }
 
@@ -504,8 +531,10 @@ cmd_redispatch() {
     _ib_item "$q"; d="$REPLY"
     IFS=$'\t' read -r ev rule state reason < <(yq -p json -o tsv '[.event, .rule, .state, (.reason // "-")]' "$d/run.json")
     local -a a=(redispatch "$ev" "$rule")
-    # stale and loop are handled for dispatch (final): a run after all needs --again
-    [[ "$state/$reason" != rejected/stale && "$state/$reason" != rejected/loop ]] || a+=(--again)
+    # stale and loop are handled for dispatch (final), and so is a run that ended (an outcome
+    # in the inbox): a run after all needs --again
+    [[ "$state/$reason" != rejected/stale && "$state/$reason" != rejected/loop && "$state" != failed && "$state" != completed ]] || a+=(--again)
+    [[ -z "${CLI_OPT[note]:-}" ]] || a+=(--note "${CLI_OPT[note]}")
     ! ${CLI_OPT[yes]:-false} || a+=(-y)
     ! anfs_json_on || a+=(--json)
     "$ANFS_BIN_DIR/anfs-agents" "${a[@]}" || rc=$?

@@ -1549,10 +1549,12 @@ to use it is `skills/anfs-bug-report` (it only runs `anfs report`, never `gh`).
 | `anfs report [new] --title T [--package PKG] [--expected] [--actual] [--steps] [--body-file F\|-] [-n] [-y]` | the report: `Package:`, the body file's text, the three sections, then `report diag`'s block; filed, its id printed. A group with a default: options and no sub-command are `new` |
 | `anfs report diag` | the diagnostics: anfs's version (and `ANFS_WORK`), platform, bash, git, podman, each source's short commit and `anfs_repo_status`, each ppm tracker's version, and the log's last 10 failures (an `error:` line, or a failed run's `start:` and non-zero `end:`) |
 | `anfs report check` | `CHECK STATUS DETAIL`, `ok`/`fail` per row; exit 1 when one fails. The value of `ANFS_REPORT_TO` and its FROM; a file target writable or creatable; or `gh`, `gh auth status` (its only network call), core's and stack's origins on GitHub; and the skill installed for every detected agent (`lib/anfs/skill.sh`, read-only) |
-| `anfs report status <id>` | `open`, `fixed` (closed; the commit not in this host's checkout), `available` (the commit an ancestor of HEAD in the source's live checkout, or with `ANFS_WORK` the job's worktree); exit 0 available, 1 otherwise, 2 an unknown id. A file report's state is its record's |
+| `anfs report status <id>` | `open`, `closed` (closed with no fix: `close --reason`), `fixed` (closed; the commit not in this host's checkout), `available` (the commit an ancestor of HEAD in the source's live checkout, or with `ANFS_WORK` the job's worktree); exit 0 available, 1 otherwise, 2 an unknown id. A file report's state is its record's |
 | `anfs report list [--open] [--package PKG]` (`ls`) | `ID STATUS PACKAGE TITLE AGE`, read-only, where `ANFS_REPORT_TO` files them. A file: its `## r-<date>-<n>` entries in file order (other headings skipped), each one's state from its record, or the file's own `Status:` line for one filed before the records; nothing when the file is missing. GitHub: one `gh issue list` on the repo of `--package`'s source (core's by default), the newest 100, oldest first, the state and the `Fixed in` comment judged as `status` does (`--open`: `--state open`). `--open` keeps `open` only; `--package` keeps that package's |
 | `anfs report show <id>` | the report: a file report's record; a GitHub issue through `gh issue view` (`--comments`; `--json` its fields). `--json` for a record: `id`, `status`, `record`, `file`, `report` |
-| `anfs report close <id> --commit SHA [--source S]` | the fix recorded: a file's `Status:` line rewritten; GitHub: a `Fixed in <source> <sha>` comment, then `gh issue close` |
+| `anfs report close <id> --commit SHA [--source S] [--reason T]` | the fix recorded: a file's `Status:` line rewritten (`fixed in <source> <sha>[: <reason>] (<date>)`); GitHub: a `Fixed in <source> <sha>` comment (the reason below it), then `gh issue close` |
+| `anfs report close <id> --reason T` | closed with no fix (not a bug; anfsd does it for a run's verdict `not-a-bug`, or `already-fixed` naming no commit): `Status: closed: <reason> (<date>)`; GitHub: a `Closed: <reason>` comment, then `gh issue close --reason "not planned"`. `status` says `closed` (1), `wait` returns 1 at once |
+| `anfs report reopen <id> [--reason T]` | open again (a close that was wrong): `Status: open`, `report.reopened` (data `reason`), rendered like a close; GitHub: `gh issue reopen` and a `Reopened: <reason>` comment |
 | `anfs report wait <id> [--timeout 3600]` | until `available` (0) or the timeout (1); 2 an unknown id. On events, not a timer: the state once, then the report's scope and the host scope followed (events.sh's `anfs_events_follow`), the state read again only on this report's `report.closed` or a `source.updated` (one `git merge-base` per event, none per tick). A GitHub issue closed by hand emits nothing: seen at the next `source.updated`. An agent runs it in the background |
 
 - **`ANFS_REPORT_TO`** (anfs.env, commented: `github`): `github`, or a path (a leading `~/`
@@ -1567,12 +1569,12 @@ to use it is `skills/anfs-bug-report` (it only runs `anfs report`, never `gh`).
 - **The file is a view of the records**: anfsd's consumer `anfsd-sink-report` (`anfs.*.anfs.report.>`)
   runs `anfs report __sink` (plumbing) with each event on stdin, one at a time (a failure delivered
   again, 5 tries in all, then logged): on `report.filed` it appends the record unless a `## <id> `
-  heading is there; on `report.closed` it rewrites that section's `Status:` line from the record
+  heading is there; on `report.closed` (and `report.reopened`) it rewrites that section's `Status:` line from the record
   (appending the record when the file lacks it), atomically, under a `mkdir` lock beside the file
   (`.<name>.lock`, its holder's pid inside; a dead holder's is taken over). Only records of the
   file's own space are rendered. When anfsd is not running (no live pid in `anfsd.pid`) or events
   are off, `new` and `close` render themselves: the render is idempotent, so a daemon that comes up
-  later changes nothing. When the sink's render wrote the file, `__sink` prints `rendered<TAB><file><TAB><id><TAB>filed|closed<TAB><title|status>` and anfsd commits that one path if git tracks it (`git commit --only --no-verify`, never pushed; a busy repo, detached HEAD or `index.lock` waits for the next write). `new`/`close` rendering themselves do not commit: the next sink commit takes their lines along. **Never edit a report's section in the file**: it is rewritten from the
+  later changes nothing. When the sink's render wrote the file, `__sink` prints `rendered<TAB><file><TAB><id><TAB>filed|closed|reopened<TAB><title|status>` and anfsd commits that one path if git tracks it (`git commit --only --no-verify`, never pushed; a busy repo, detached HEAD or `index.lock` waits for the next write). `new`/`close` rendering themselves do not commit: the next sink commit takes their lines along. **Never edit a report's section in the file**: it is rewritten from the
   record. Sections written before the records have none: they stay text, `status` and `close` say
   so (2), and they are closed by editing their `Status:` line by hand.
 - **github**: the owner is the `--package`'s source (core when none); its clone's `origin` must be
@@ -1658,7 +1660,7 @@ copying a newer one), and the bats run them.
   (`_anfs_ev_parse`: any layer's event in the spec's canonical form, attributes before
   `,"data":`): a change to the profile is one place.
 - **Who emits** (01): `anfs report` (`report.filed`: package, title, `to` (`file` or `github`),
-  `repo`; `report.closed`: commit, source), into the report file's space, or the host scope for
+  `repo`; `report.closed`: commit, source, reason; `report.reopened`: reason), into the report file's space, or the host scope for
   GitHub. `-n` emits nothing. (02a) `anfs src update`, and every source update through
   `gitsrc_update` in a tool that sourced events.sh: `source.updated` into the host scope for each
   source whose HEAD moved (subject the alias; `from`, `to` the commits; a clone's `from` empty).
@@ -1669,7 +1671,7 @@ copying a newer one), and the bats run them.
   `run.rejected`'s has `detail`. (04) anfsd, landing ("Dispatch"): `run.auth-required` (data
   `approval`, `step`), `run.working` again with `step` (verify, merge, install, push),
   `run.completed`'s `landed` and `skipped`, `run.failed`'s reasons `verify`, `merge`, `install`,
-  `push`, `expired`, `run.canceled`'s `reason: refused`; `approval.requested`, `approval.given`,
+  `push`, `expired`, `run.canceled`'s `reason: refused`; (outcomes) `run.completed`'s `verdict`, `verdict_reason`, `outcome`, and `run.resolved` (data `rule`, `outcome`: `redispatched`, `closed` or `inbox`, `verdict`, `reason`, `report`, `next`, `detail`) when anfsd resolved a run by itself; `approval.requested`, `approval.given`,
   `approval.refused`, `approval.expired`, `approval.done`, `approval.failed` into the space (a
   request with no run: the host scope), subject the approval id, data flat strings (`step`, `run`,
   `rule`, `job`; `to`, `policy`, `trigger`, `report`, `repos`, `bases`, `heads`, `commits`,
@@ -1775,7 +1777,7 @@ the same command (anfs's tool alias).
   itself as the lease's listener (state `listening`), commits the pending cursor when it is this
   claim's (the woken session had its turn) or discards it (a new holder: the batch comes again:
   at-least-once), reads from the cursor (`anfs_events_follow_from`), and wakes on the types (default
-  `ANFS_LEASE_WAKE`: `report.filed`, `run.completed|failed|canceled|rejected|auth-required`,
+  `ANFS_LEASE_WAKE`: `report.filed`, `run.completed|failed|canceled|rejected|auth-required|resolved`,
   `approval.requested|done|failed|expired|refused` (not `.given`: its done or failed follows);
   for the `coordinator` role the space's `coordinator: wake`, and its
   `window`), never on the holder's own
@@ -2058,17 +2060,27 @@ dispatch:
 
 - **What a dispatched agent may not do** (denied to each harness that can deny, and said in every
   footer): `git push`; `ppm install|remove`; `anfs install|remove|implode|src update`; `wsm
-  install|remove`; `anfs report close`; `gh`; `sudo`; `launchctl`; `systemctl`; `anfs bus`; `anfs
+  install|remove`; `anfs report close|reopen`; `gh`; `sudo`; `launchctl`; `systemctl`; `anfs bus`; `anfs
   agents`; `anfs inbox`; writing outside the job, its TMPDIR and `access:`'s write paths; reading
   the bus's passwords and the toolkit API's tokens (`~/.local/state/anfs/rpc`). Merge, install,
   push and close are the person's, or anfsd's on the person's approval (landing, below).
 
 **Landing** (04): what follows a run of a rule with `land:` that ends with commits.
 
-- The harness exits 0 with commits: anfsd runs `verify:` in the job (`run.working`, data `step:
+- The harness exits 0 with commits and the verdict `fixed` (below): anfsd runs `verify:` in the job (`run.working`, data `step:
   verify`; the run's environment, stdin `/dev/null`, its own session, the rule's timeout, output in
-  the run's `verify.log`). A failure is `run.failed reason=verify`, nothing requested. A run with no
-  commits completes as one without `land:`.
+  the run's `verify.log`). A failure is `run.failed reason=verify`, nothing requested, then its outcome (below).
+- **Outcomes** (agents/04 outcomes): the inbox gets only what needs the person; everything else resolves itself and leaves a notice. The footer of a `land:` rule's prompt (and anfs-dev's prompts) asks the agent to end with `VERDICT: fixed | already-fixed | not-a-bug | needs-decision: <one-line reason>`; anfsd reads the last such line of the final answer into the record (`verdict`, `verdict_reason`; none: `fixed` with commits, `needs-decision` without).
+
+| Outcome | What anfsd does | Inbox? |
+| --- | --- | --- |
+| fixed, with commits, verify passed | the approvals (merge, install) | yes, as approvals |
+| verify failed, the first time | `run.failed reason=verify`, then one redispatch by anfsd itself (`redispatch_by: anfsd`, through the dispatcher, `again`): the check's last 40 lines in the new run's prompt, the job and its commits reused | no: `run.resolved outcome=redispatched` (`next` the new run) |
+| verify failed again | the rule had its one automatic redispatch for the event: never a second, so no loop | yes: STEP `dispatch`, status `failed` |
+| already-fixed, not-a-bug (no commits) | `anfs report close <id> --reason "<verdict>: <reason>"` as anfsd, with `--commit`/`--source` when the reason names a commit on the main of a source among the job's repos; reopenable (`anfs report reopen`) | no: `run.resolved outcome=closed` |
+| needs-decision; a close that failed; a verdict the commits contradict (commits and not fixed, fixed and none); no verdict and no commits | the run completes, `outcome: inbox` with the why | yes: STEP `dispatch`, status `decide` |
+
+- The record's `outcome` (`redispatched`, `closed`, `inbox`) and `outcome_detail`; `run.resolved` is in the default wake set (`ANFS_LEASE_WAKE`) and notify's default (`notify:` unset: `approval.requested`, `run.resolved`). A run redispatched after one of the rule's runs of the event made the job continues in that job (the record's `job_made` inherited).
 - Then an **approval** for the merge: `~/.local/state/anfsd/approvals/<id>/` (UUIDv7, named by its
   last 8): `approval.json` (the step, who answers, the run, rule, job, trigger and report, per repo
   origin, main, base (main now) and head (the job branch's tip), commits and files, the
@@ -2117,18 +2129,18 @@ dispatch:
 
 **`anfs inbox`** (core/anfsd's `anfs-inbox`): approvals, and **unhandled work**, an event a rule
 matched that no run took: its newest record rejected for `stale`, `loop`, `queue` or `rate`, or
-still held (a delayed one that starts leaves by itself). From the records, so anfsd need not be up.
+still held (a delayed one that starts leaves by itself), or a run anfsd ended with `outcome: inbox` (a `verify:` that failed again, needs-decision: WHAT `report.filed r-7 for fix-core-report (verify failed again: exit 3: ...)`, status `failed` or `decide`). What anfsd resolved by itself (redispatched, closed) is not here: it is a notice (`run.resolved`). From the records, so anfsd need not be up.
 An id is the full one or its last 8 characters.
 
 | Command | Does |
 | --- | --- |
 | `anfs inbox [ls] [SPEC] [--all]` | `ID STEP SPACE WHAT RUN AGE STATUS`: what waits (`--all`: the last 30 days, answered and dismissed too); STEP `dispatch` for unhandled work; `requested (at a terminal)` where only a terminal answers. On a terminal (the table's aligned form) a count follows the rows, `3 waiting` (`0 waiting` when empty; `--all`: `N in the last 30 days`); piped and `--json` never (table.sh has no footer convention: this is the first) |
-| `anfs inbox show <id> [--diff] [--log]` | the step and why it is the person's, the trigger, the run and its summary, per repo base..head with the commits and the diffstat, a warning when a `space.yml` changes, `verify:` (the last 20 lines), the exact commands, what is by hand, what follows; `would expire: ...` when it no longer holds; `--diff` the diff, `--log` the run's log; `--json` the record, the run, the verify tail |
+| `anfs inbox show <id> [--diff] [--log]` | the step and why it is the person's, the trigger, the run and its summary, per repo base..head with the commits and the diffstat, a warning when a `space.yml` changes, `verify:` (the last 20 lines), the exact commands, what is by hand, what follows; `would expire: ...` when it no longer holds; `--diff` the diff, `--log` the run's log; `--json` the record, the run, the verify tail. An outcome in the inbox: the state and why it is yours, the run and its job, the verdict and its reason, the summary, `verify.log`'s last 20 lines for a failed check, and the redispatch (`--note`) and dismiss commands |
 | `anfs inbox approve <id>... [--through install\|push] [--wait S] [-y]` | asks unless `-y`; a policy, a person's push and `--through push`: anfsd types the id back at the terminal instead (never `-y`). `--through` gives the run's later steps now (each its own `approval.given`). Then waits (`--wait`, 60 s; 0 not) until anfsd settled it (the record's `settled`) and prints per step what happened (`merged core f98e452..6d5753b (fast-forward)`, `installed core/pcm`, `closed r-1`, `<step> failed: ...` and `log: .../step.log`), `by hand: ...`, skipped steps, what follows (`next: install core/pcm waits for you: ... anfs inbox approve <id>`) and the run's end; a progress line on stderr only on a terminal; exit 1 when a step failed or expired; past the wait: `still running after 60s: ...` and how to check (exit 0); anfsd down: the answer acts at its start, nothing waited for |
 | `anfs inbox refuse <id> [--reason T] [--wait S] [-y]` | the run ends canceled; its job stays; waits as approve does (`refused merge <id>`, `run <id> canceled`) |
 | `anfs inbox request merge\|install\|push --job J [--repo R]...` | a request for a job worked in by hand (no run, no `verify:`, the person's): this orchestration's ff-merge, recorded. Asked at or below a space's directory it is that space's (`--space <id>` to anfsd: its `approval.*` events in the space's log, where its coordinator wakes on them); elsewhere the host's |
-| `anfs inbox redispatch <id>... [-y]` | unhandled work: `anfs agents redispatch` (`--again` for stale and loop; a run held for the rate leaves that hold) |
-| `anfs inbox dismiss <id>... [--reason T] [-y]` | unhandled work: nobody will; `inbox.dismissed` with the answerer, a held run canceled |
+| `anfs inbox redispatch <id>... [--note T] [-y]` | unhandled work: `anfs agents redispatch` (`--again` for stale, loop and an outcome in the inbox; a run held for the rate leaves that hold); `--note` is appended to the run's prompt (what the person decided); an outcome's run continues in the same job |
+| `anfs inbox dismiss <id>... [--reason T] [-y]` | unhandled work (an outcome in the inbox too): nobody will; `inbox.dismissed` with the answerer, a held run canceled |
 
 - `ANFS_RUN` set refuses approve, refuse, redispatch, dismiss and request (and `anfs agents
   redispatch`). A session acting for the person may answer merge and install with `-y`: the event
@@ -2146,7 +2158,7 @@ need not be up; a run is its id or the id's last 8 characters:
 | `anfs agents ls [SPEC] [--all]` | `RUN STATUS RULE ROLE SPACE HARNESS JOB AGE`: the runs not ended and the last day's (`--all`: all); a held run's STATUS is `held:rate` or `held:queue` |
 | `anfs agents ls --unhandled [SPEC]` | `EVENT SUBJECT RULE REASON AGE`: per rule, the events it rejected for `queue` or `rate` and never ran |
 | `anfs agents show <run>` | the record, the trigger event, the command line (the prompt cut), the job, held since, redispatched by, its events (ingested, refused, the bytes of its spool not ingested); `--json` the record and the event |
-| `anfs agents redispatch <event> [rule] [--again] [-y]` | the event's line found in the log by its id (the UUIDv7's month, `grep -F` in each scope), `anfsd match` on it, then (asked without `-y`) a request `~/.local/state/anfsd/redispatch/<uuid>.json` (`event`, `rule`, `by`, `again`) and SIGHUP to anfsd's pid; anfsd reads the directory at start and on SIGHUP and submits, per matching rule (or the one named), a run that skips stale, rate and loop (it may wait for the queue: `redispatch_by` in the record, `redispatch` in `run.submitted`). Refused by anfsd, in its log: a disabled rule, `dispatcher: none`, a run of it not ended, an event it handled unless `--again`. With anfsd down the request waits for its start |
+| `anfs agents redispatch <event> [rule] [--again] [--note T] [-y]` | the event's line found in the log by its id (the UUIDv7's month, `grep -F` in each scope), `anfsd match` on it, then (asked without `-y`) a request `~/.local/state/anfsd/redispatch/<uuid>.json` (`event`, `rule`, `by`, `again`, `note`: appended to the prompt after `Redispatched by <by>, with a note:`) and SIGHUP to anfsd's pid; anfsd reads the directory at start and on SIGHUP and submits, per matching rule (or the one named), a run that skips stale, rate and loop (it may wait for the queue: `redispatch_by` in the record, `redispatch` in `run.submitted`). Refused by anfsd, in its log: a disabled rule, `dispatcher: none`, a run of it not ended, an event it handled unless `--again`. With anfsd down the request waits for its start |
 | `anfs agents logs <run> [-f]` | `out.log` through `anfsd render <harness>` (claude's stream as text); `--json` as written |
 | `anfs agents stop <run>\|--all [-y]` | the `cancel` marker (who), then SIGTERM to the run's group (the recorded process only: its start time is checked), SIGKILL 30 s later; anfsd says `run.canceled`. A run not started yet is canceled before it starts. Asks first |
 | `anfs agents rules [SPEC]` | `RULE STATUS SPACE ON AS HARNESS`, through `anfsd rules --json` |

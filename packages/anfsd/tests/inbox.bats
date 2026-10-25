@@ -287,6 +287,47 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ "$status" -eq 64 ]
 }
 
+# A run record anfsd ended with an outcome: <id> <state> <reason> <outcome> <detail> <event> <subject>
+outrec() {
+  local id="$1" state="$2" reason="$3" out="$4" det="$5" ev="$6" subj="$7"
+  mkdir -p "$ST/runs/$id"
+  cat > "$ST/runs/$id/run.json" <<JSON
+{"id":"$id","rule":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"report.filed",
+ "subject":"$subj","actor":"shell:t","role":"maintainer","address":"anfs-dev/maintainer","harness":"claude","state":"$state",
+ "reason":"$reason","job":"fix-$subj","submitted":"$NOW","ended":"$NOW","summary":"Tried.","verdict":"fixed","verdict_reason":"the flag",
+ "redispatch_by":"anfsd","outcome":"$out","outcome_detail":"$det"}
+JSON
+  printf '{"specversion":"1.0","id":"%s","type":"io.anfs.report.filed","data":{"title":"It broke"}}\n' "$ev" > "$ST/runs/$id/event.json"
+}
+
+@test "outcomes: a verify: that failed again and a needs-decision are dispatch items (failed, decide); a redispatched or closed one is not; show tails verify.log; redispatch --note with --again; dismiss" {
+  outrec 01a16a00-0000-7000-8000-0000000000c1 failed verify inbox "verify failed again: exit 3: the tests broke" 01a169de-e9bb-7000-8000-0000000000f1 r-7
+  printf '$ anfs work run fix-r-7 core -- packages/anfs/tests/all\nnot ok 3 it\n12 passed, 1 failed\nexit 3\n' > "$ST/runs/01a16a00-0000-7000-8000-0000000000c1/verify.log"
+  outrec 01a16a00-0000-7000-8000-0000000000c2 completed "" inbox "needs-decision: keep the flag?" 01a169de-e9bb-7000-8000-0000000000f2 r-8
+  outrec 01a16a00-0000-7000-8000-0000000000c3 failed verify redispatched "verify failed: exit 3" 01a169de-e9bb-7000-8000-0000000000f3 r-9
+  outrec 01a16a00-0000-7000-8000-0000000000c4 completed "" closed "closed r-10" 01a169de-e9bb-7000-8000-0000000000f4 r-10
+  ib ls
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 2 ]
+  [[ "${lines[0]}" == "000000c1	dispatch	anfs-dev	report.filed r-7 for fix-core-report (verify failed again: exit 3: the tests broke)	-	"*"	failed" ]]
+  [[ "${lines[1]}" == "000000c2	dispatch	anfs-dev	report.filed r-8 for fix-core-report (needs-decision: keep the flag?)	-	"*"	decide" ]]
+  ANFS_TABLE= ib show 000000c1
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"state:     failed (verify), yours: verify failed again: exit 3: the tests broke"* ]]
+  [[ "$output" == *"verdict:   fixed: the flag"* ]]
+  [[ "$output" == *"redispatched by anfsd"* ]]
+  [[ "$output" == *"  12 passed, 1 failed"* ]]
+  [[ "$output" == *"redispatch: anfs inbox redispatch 000000c1 [--note TEXT] (a run after all, in the same job"* ]]
+  ib redispatch 000000c2 --note "keep it" -y
+  [ "$status" -eq 0 ]
+  [ "$(cat "$STUB/agents.calls")" = "redispatch 01a169de-e9bb-7000-8000-0000000000f2 fix-core-report --again --note keep it -y" ]
+  ib dismiss 000000c1 --reason "by hand" -y
+  [ "$status" -eq 0 ]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer 01a16a00-0000-7000-8000-0000000000c1 dismiss --actor shell:t --via cli --reason by hand" ]
+  ib dismiss 000000c3 -y
+  [ "$status" -eq 2 ]
+}
+
 @test "ANFS_RUN set: approve, refuse, redispatch, dismiss and request refused, nothing asked of anfsd" {
   approval "$A1" merge requested
   runrec 01a16a00-0000-7000-8000-0000000000b1 rejected stale "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e1 r-2

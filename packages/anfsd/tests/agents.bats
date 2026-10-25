@@ -315,9 +315,16 @@ redispatch_log() {
   [ "$(yq -p json -r '.rule + " " + .by + " " + (.again | tostring)' "$req")" = "fix-core-report shell:person true" ]
   [ "$(yq -p json -r '.event' "$req")" = "$(cat "$EV/abcde23456/2026-10.jsonl")" ]
   [[ "$(basename "$req")" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-7 ]]
+  [ "$(yq -p json -r 'has("note")' "$req")" = false ]
   for i in $(seq 20); do [[ -s "$T/hups" ]] && break; sleep 0.1; done
+  # --note: in the request, for anfsd to append to the prompt
+  rm "$req"
+  ANFS_ACTOR=shell:person ag redispatch 01a169de-e9bb-7000-8000-000000000003 fix-core-report -y --again --note $'keep the flag;\nadd a test'
+  [ "$status" -eq 0 ]
+  req=$(ls "$HOME/.local/state/anfsd/redispatch"/*.json)
+  [ "$(yq -p json -r '.note' "$req")" = $'keep the flag;\nadd a test' ]
   kill "$pid" 2>/dev/null || true
-  [ "$(cat "$T/hups")" = hup ]
+  [ "$(head -n 1 "$T/hups")" = hup ]
 }
 
 @test "redispatch: asks without -y; no anfsd waits for its start; an id not in the log, a bad id, a bad rule" {

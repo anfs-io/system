@@ -26,6 +26,7 @@ anfs agents match --type report.filed --space anfs-dev --subject r-1 --data to=f
 anfs agents ls                      # the runs: RUN STATUS RULE ROLE SPACE HARNESS JOB AGE
 anfs agents show <run>; anfs agents logs <run> -f; anfs agents stop <run>
 anfs inbox                          # what waits on you: approvals (merge, install, push, policy), unhandled work
+                                    # (a verify: that failed again, a needs-decision: redispatch --note or dismiss)
 anfs inbox show <id>                # the commits, the diffstat, verify:, the exact commands approve runs
 anfs inbox approve <id>             # anfsd performs it (a policy or a push: typed back at the terminal)
                                     # then says what happened: merged core a..b, installed core/pcm,
