@@ -2,7 +2,7 @@
 # Every bats suite in this repo (packages/<tool>/tests/*.bats), one bats process per file, several
 # at once. What a person runs before a merge and an agent runs once at the end of a plan; while
 # working, run only the suites you touch (bats packages/<tool>/tests </dev/null).
-# Usage: packages/anfs/tests/all [-j N] [--changed [base] [--explain]] [--rerun] [--no-timing] [tool...]
+# Usage: packages/anfs/tests/all [-j N] [--changed [base] [--explain]] [--rerun] [--no-timing] [--slow] [tool...]
 #   (default: every tool; N: the CPUs less two)
 #   --changed [base]  only the files the change since base (main) touches, with what is uncommitted
 #                     (tests/affected: the map, read from the files at each run); --explain prints
@@ -10,6 +10,9 @@
 #   --rerun           a file that failed runs once more, alone; a pass then counts, said as flaky
 #   --no-timing       the tests tagged timing (CPU and latency budgets) are left out; so they are
 #                     when ANFS_RUN is set (a run anfsd dispatched)
+#   --slow            the tests tagged slow too (over ~10 s each), which are left out otherwise; a
+#                     --changed run has a file's when the change touches what they test (the file,
+#                     or what its `# slow-when:` line names: tests/affected)
 # Prints one line per file as it finishes, then the failing tests' output; exits 1 if any failed.
 # Nothing here boots a VM or a box: the e2e scripts and the round trips are not bats files.
 # pmm and pcm are left out until further notice; ANFS_TESTS_PMM_PCM=1 puts them back.
@@ -29,7 +32,7 @@ repo="$(cd "$here/../../.." && pwd)"
 bats="${BATS:-$(command -v bats || echo /opt/homebrew/bin/bats)}"
 jobs=$(( $(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4) - 2 ))
 (( jobs > 0 )) || jobs=1
-changed="" base=main explain=0 rerun=0 timing=1
+changed="" base=main explain=0 rerun=0 timing=1 slow=0
 tools=()
 while (( $# )); do
   case "$1" in
@@ -40,6 +43,7 @@ while (( $# )); do
     --explain) explain=1; shift ;;
     --rerun) rerun=1; shift ;;
     --no-timing) timing=0; shift ;;
+    --slow) slow=1; shift ;;
     -*) echo "all: unknown option $1" >&2; exit 64 ;;
     *) tools+=("$1"); shift ;;
   esac
@@ -50,11 +54,15 @@ done
 
 files=()
 full=0
+declare -A slowin=()   # a --changed run's files whose slow tests the change touches
 if [[ -n "$changed" ]]; then
   if (( explain )); then exec "$here/affected" --explain "$base"; fi
-  sel=$("$here/affected" "$base") || { echo "all: tests/affected failed" >&2; exit 70; }
+  sel=$("$here/affected" --slow "$base") || { echo "all: tests/affected failed" >&2; exit 70; }
   mapfile -t rel < <(printf '%s' "$sel" | grep . || true)
-  for f in ${rel[@]+"${rel[@]}"}; do files+=("$repo/$f"); done
+  for f in ${rel[@]+"${rel[@]}"}; do
+    if [[ "$f" == *" slow" ]]; then f="${f% slow}"; slowin[$repo/$f]=1; fi
+    files+=("$repo/$f")
+  done
   mapfile -t every < <(cd "$repo" && printf '%s\n' packages/*/tests/*.bats)
   (( ${#rel[@]} != ${#every[@]} )) || full=1
   (( ${#files[@]} )) || { echo "all: nothing to run for the change since $base"; exit 0; }
@@ -125,13 +133,28 @@ out=$(mktemp -d "${TMPDIR:-/tmp}/anfs-tests.XXXXXX")
 trap 'rm -rf "$out"; (( ! locked )) || rm -rf -- "$lock"' EXIT
 t0=$(date +%s) at=$(date -u +%Y-%m-%dT%H:%M:%SZ) month=$(date -u +%Y-%m)
 
-# the timing tests (CPU and latency budgets) only in the foreground: not under anfsd, nor asked off
-filter=()
-(( timing )) || filter=(--filter-tags '!timing')
+# the timing tests (CPU and latency budgets) only in the foreground: not under anfsd, nor asked off;
+# the slow ones with --slow, or in a --changed run where the change touches them
+declare -A hasslow=()
+while IFS= read -r f; do [[ -z "$f" ]] || hasslow[$f]=1; done < <(grep -lE '^# bats (test|file)_tags=(.*,)?slow(,|$)' "${files[@]}" 2>/dev/null || true)
+slowout=0
+for f in "${files[@]}"; do
+  if [[ -n "${hasslow[$f]:-}" ]] && (( ! slow )) && [[ -z "${slowin[$f]:-}" ]]; then slowout=1; fi
+done
+# the --filter-tags for file <f>, into filter
+filter_of() {
+  local tags=()
+  (( timing )) || tags+=('!timing')
+  [[ -z "${hasslow[$1]:-}" ]] || (( slow )) || [[ -n "${slowin[$1]:-}" ]] || tags+=('!slow')
+  filter=()
+  (( ! ${#tags[@]} )) || filter=(--filter-tags "$(IFS=,; printf '%s' "${tags[*]}")")
+}
 
 # One file's TAP to <tap>; its counts into pass and fail (a file that died before its plan line
 # counts as one more failure)
 bats_file() {
+  local filter
+  filter_of "$1"
   "$bats" --tap --timing ${filter[@]+"${filter[@]}"} "$1" </dev/null >"$2" 2>&1 || true
   pass=$(grep -c '^ok ' "$2" || true)
   fail=$(grep -c '^not ok ' "$2" || true)
@@ -211,6 +234,14 @@ if [[ -n "$changed" ]]; then
   echo "--changed $base: ${#files[@]} of $of files"
 fi
 (( timing )) || echo "timing tests left out ($([[ -n "${ANFS_RUN:-}" ]] && echo "ANFS_RUN is set" || echo --no-timing))"
+if (( ${#slowin[@]} )); then
+  sl=""
+  for f in "${files[@]}"; do [[ -z "${slowin[$f]:-}" || -z "${hasslow[$f]:-}" ]] || sl+="${sl:+, }${f#"$repo"/}"; done
+  (( ! slowout )) || echo "slow tests left out (--slow runs them), but those of what the change touches: $sl"
+  (( slowout )) || echo "slow tests run where the change touches them: $sl"
+elif (( slowout )); then
+  echo "slow tests left out (--slow runs them)"
+fi
 secs=$(( $(date +%s) - t0 ))
 echo "$pass passed, $fail failed, ${#files[@]} files${off}, $jobs at a time, ${secs}s"
 
@@ -261,9 +292,9 @@ history() {
     (( k++ < 20 )) || break
     fl+="${fl:+,}$(js "${files[$n]#"$repo"/}")"
   done
-  printf '{"kind":"run","at":"%s","id":"%s","repo":%s,"head":%s,"dirty":%s,"mode":"%s","base":%s,"selected":%d,"total":%d,"passed":%d,"failed":%d,"skipped":%d,"flaky":[%s],"jobs":%d,"secs":%d,"anfs_run":%s,"host":%s}\n' \
+  printf '{"kind":"run","at":"%s","id":"%s","repo":%s,"head":%s,"dirty":%s,"mode":"%s","base":%s,"selected":%d,"total":%d,"passed":%d,"failed":%d,"skipped":%d,"flaky":[%s],"jobs":%d,"secs":%d,"slow":%s,"anfs_run":%s,"host":%s}\n' \
     "$at" "$id" "$(js "${repo##*/}")" "$head" "$dirty" "$mode" "$b" "${#files[@]}" "$total" \
-    "$(( pass - skipped ))" "$fail" "$skipped" "$fl" "$jobs" "$secs" \
+    "$(( pass - skipped ))" "$fail" "$skipped" "$fl" "$jobs" "$secs" "$( (( slow )) && echo true || echo false)" \
     "$( [[ -n "${ANFS_RUN:-}" ]] && js "$ANFS_RUN" || echo null)" "$(js "$(hostname -s 2>/dev/null || hostname)")" >&9
   exec 9>&-
 }

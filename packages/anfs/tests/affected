@@ -17,19 +17,29 @@
 #                                           the files that run one of its commands or name the
 #                                           file, and the smoke set
 #   anything else, or a rule that finds no file, or no merge base: everything
+# A file with slow tests (bats test_tags=slow) is in, its slow tests too, when a changed path is the
+# file or matches its `# slow-when: <path or glob>...` line; --slow marks it: "<file> slow".
 # Who loads what is read from the files themselves at each run (their `X.sh` words, comments
 # left out, and `for v in a b; do ... $v.sh` lists): there is no map to keep.
-# Usage: packages/anfs/tests/affected [--explain] [base]   (base: main)
+# Usage: packages/anfs/tests/affected [--explain] [--slow] [base]   (base: main)
 # Prints the test files from the repo's root, one a line, sorted. --explain prints, instead, each
-# changed path, the rule it fit and the files it chose, then the set.
+# changed path, the rule it fit and the files it chose, the files whose slow tests are in, then the
+# set.
 set -euo pipefail
 # the bash floor, from this tree
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../home/.local/lib/anfs/bash.sh"
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
-explain=0
-if [[ "${1:-}" == --explain ]]; then explain=1; shift; fi
+explain=0 slowmark=0
+while [[ "${1:-}" == --* ]]; do
+  case "$1" in
+    --explain) explain=1 ;;
+    --slow) slowmark=1 ;;
+    *) echo "affected: unknown option $1" >&2; exit 64 ;;
+  esac
+  shift
+done
 base="${1:-main}"
 cd "$repo"
 
@@ -252,12 +262,38 @@ for p in ${changed[@]+"${changed[@]}"}; do
   esac
 done
 
+# The files with slow tests whose slow tests the change touches: the file itself, or a path its
+# slow-when line names (read, not globbed against the tree)
+declare -A SLOW=()
+mapfile -t slowfiles < <(grep -lE '^# bats (test|file)_tags=(.*,)?slow(,|$)' "${ALL[@]}" 2>/dev/null || true)
+for f in ${slowfiles[@]+"${slowfiles[@]}"}; do
+  when=()
+  read -r -a when < <(sed -n 's/^# slow-when:[[:space:]]*//p' "$f" | head -n 1) || true
+  for p in ${changed[@]+"${changed[@]}"}; do
+    hit=0
+    [[ "$p" != "$f" ]] || hit=1
+    for w in ${when[@]+"${when[@]}"}; do (( hit )) || [[ "$p" != $w ]] || hit=1; done
+    if (( hit )); then
+      SLOW[$f]=1 CHOSEN[$f]=1
+      say "  slow tests in $f ($p)"
+      break
+    fi
+  done
+done
+
+# one file a line; with --slow, " slow" after a file whose slow tests are in
+put() {
+  local f
+  for f; do
+    if (( slowmark )) && [[ -n "${SLOW[$f]:-}" ]]; then printf '%s slow\n' "$f"; else printf '%s\n' "$f"; fi
+  done
+}
 if (( EVERYTHING )); then
   say "files: everything (${#ALL[@]})"
-  (( explain )) || printf '%s\n' "${ALL[@]}"
+  (( explain )) || put "${ALL[@]}"
 else
   mapfile -t out < <(printf '%s\n' "${!CHOSEN[@]}" | LC_ALL=C sort | grep . || true)
   say "files: ${#out[@]}"
   if (( explain )); then printf '  %s\n' ${out[@]+"${out[@]}"}
-  else printf '%s\n' ${out[@]+"${out[@]}"}; fi
+  else put ${out[@]+"${out[@]}"}; fi
 fi

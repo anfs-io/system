@@ -2,7 +2,8 @@
 # packages/anfs/tests/all, the runner: the order it starts files in (their last times, from the
 # times file in XDG_CACHE_HOME, longest first; a file with no time first, largest first), the
 # times file it writes (merged, a file gone dropped), the per-test timeout it sets, --rerun, the
-# timing tag, --changed, the lock a full run takes, the history (jsonl) and the slowest files. A copy of the runner in a fake repo of stub
+# timing and slow tags, --changed, the lock a full run takes, the history (jsonl) and the slowest
+# files. A copy of the runner in a fake repo of stub
 # suites, one at a time (-j 1); BATS is a stub that logs the file and the options it was given
 # (a file that says FLAKY fails its first time, BROKEN every time), except for the timeout, which
 # the real bats runs on a test that hangs. A temp HOME, XDG_CACHE_HOME and XDG_STATE_HOME.
@@ -160,6 +161,48 @@ t packages/a/tests/z.bats
   [ "$PRE" = "timing tests left out (ANFS_RUN is set)" ]
 }
 
+@test "slow: left out unless --slow, said above the summary; with --no-timing both" {
+  mkdir -p "$REPO/packages/c/tests"
+  printf '%s\n' '# bats test_tags=slow' '@test "s" { true; }' > "$REPO/packages/c/tests/s.bats"
+  all c
+  [ "$(cat "$T/args")" = "--tap --timing --filter-tags !slow $REPO/packages/c/tests/s.bats" ]
+  [ "$PRE" = "slow tests left out (--slow runs them)" ]
+  all --slow c
+  [ "$(cat "$T/args")" = "--tap --timing $REPO/packages/c/tests/s.bats" ]
+  [[ "$output" != *"slow tests"* ]]
+  all --no-timing c
+  [ "$(cat "$T/args")" = "--tap --timing --filter-tags !timing,!slow $REPO/packages/c/tests/s.bats" ]
+  # a file with no slow test: no filter, nothing said
+  all b
+  [[ "$(cat "$T/args")" != *--filter-tags* ]]
+  [[ "$output" != *"slow tests"* ]]
+  # a whole run
+  all
+  [ "$PRE" = "slow tests left out (--slow runs them)" ]
+}
+
+@test "--changed: a file's slow tests when the change touches the file or what its slow-when names" {
+  mkdir -p "$REPO/packages/c/tests"
+  printf '%s\n' '# slow-when: packages/c/lib.sh' '# bats test_tags=slow' '@test "s" { true; }' > "$REPO/packages/c/tests/s.bats"
+  printf '%s\n' '# lib' > "$REPO/packages/c/lib.sh"
+  printf '%s\n' '# other' > "$REPO/packages/c/other.sh"
+  git -C "$REPO" init -q -b main
+  git -C "$REPO" -c user.name=t -c user.email=t@example.com add -A
+  git -C "$REPO" -c user.name=t -c user.email=t@example.com commit -qm base
+  echo changed >> "$REPO/packages/c/lib.sh"
+  all --changed
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$(cat "$T/args")" = "--tap --timing $REPO/packages/c/tests/s.bats" ]
+  [ "$PRE" = "slow tests run where the change touches them: packages/c/tests/s.bats" ]
+  git -C "$REPO" checkout -q -- packages/c/lib.sh
+  echo changed >> "$REPO/packages/c/other.sh"
+  all --changed
+  [ "$(cat "$T/args")" = "--tap --timing --filter-tags !slow $REPO/packages/c/tests/s.bats" ]
+  [ "$PRE" = "slow tests left out (--slow runs them)" ]
+  all --changed --slow
+  [ "$(cat "$T/args")" = "--tap --timing $REPO/packages/c/tests/s.bats" ]
+}
+
 @test "--changed: only the map's files (tests/affected); not with tools" {
   git -C "$REPO" init -q -b main
   git -C "$REPO" -c user.name=t -c user.email=t@example.com add -A
@@ -221,12 +264,23 @@ hold() { mkdir -p "$LOCK"; sleep 60 & HOLDER=$!; echo "$HOLDER" > "$LOCK/pid"; }
   [ -z "$output" ] || { echo "$output"; return 1; }
 }
 
+@test "every file with slow tests says what they test (slow-when), each path there to match" {
+  local f w bad=""
+  for f in $(grep -lE '^# bats (test|file)_tags=(.*,)?slow(,|$)' "$SRC"/packages/*/tests/*.bats); do
+    grep -q '^# slow-when: ' "$f" || { bad+=" ${f#"$SRC"/}: no slow-when"; continue; }
+    for w in $(sed -n 's/^# slow-when:[[:space:]]*//p' "$f" | head -n 1); do
+      (cd "$SRC" && compgen -G "$w" >/dev/null) || bad+=" ${f#"$SRC"/}: $w matches nothing"
+    done
+  done
+  [ -z "$bad" ] || { echo "$bad"; return 1; }
+}
+
 @test "the history: a run line, a line per file and per test, appended to the UTC month's jsonl; the slowest files after the totals" {
   all a
   [ "$status" -eq 0 ]
   [ "$(jq -r .kind "$HIST" | sort | uniq -c | awk '{print $2 "=" $1}' | paste -sd' ' -)" = "file=3 run=1 test=3" ]
   run jq -c 'select(.kind == "run") | del(.at, .id, .secs, .host)' "$HIST"
-  [ "$output" = '{"kind":"run","repo":"repo","head":null,"dirty":false,"mode":"files","base":null,"selected":3,"total":4,"passed":3,"failed":0,"skipped":0,"flaky":[],"jobs":1,"anfs_run":null}' ]
+  [ "$output" = '{"kind":"run","repo":"repo","head":null,"dirty":false,"mode":"files","base":null,"selected":3,"total":4,"passed":3,"failed":0,"skipped":0,"flaky":[],"jobs":1,"slow":false,"anfs_run":null}' ]
   id=$(jq -r 'select(.kind == "run") | .id' "$HIST")
   run jq -c 'select(.kind == "file" and .file == "packages/a/tests/x.bats") | del(.secs)' "$HIST"
   [ "$output" = '{"kind":"file","run":"'"$id"'","file":"packages/a/tests/x.bats","passed":1,"failed":0,"timed_out":0}' ]

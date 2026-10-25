@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # packages/anfs/tests/affected, tests/all --changed's map: each rule on a fake repo (a temp git
 # repo: a copy of affected and bash.sh, stub libraries, tools and suites), with a branch off main
-# and a change on it, committed, staged or untracked. A temp HOME; nothing runs a suite.
+# and a change on it, committed, staged or untracked; the slow tests a change touches (slow-when).
+# A temp HOME; nothing runs a suite.
 # Run: bats packages/anfs/tests/affected.bats </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
@@ -225,4 +226,45 @@ packages/tool/tests/t1.bats" ]
   [[ "$output" == *"files: 9"* ]]
   run "$R/packages/anfs/tests/all" --changed main --explain </dev/null
   [[ "$output" == *"files: 9"* ]]
+}
+
+@test "slow tests: in when the change touches the file or matches its slow-when line (a glob); --slow marks them" {
+  git -C "$R" checkout -q main
+  printf '%s\n' '# slow-when: packages/tool/home/.local/lib/tool/*.sh packages/nosuch' '# bats test_tags=other,slow' \
+    '@test "s" { true; }' > "$R/packages/svc/tests/slow.bats"
+  git -C "$R" add -A
+  git -C "$R" commit -qm slow
+  git -C "$R" checkout -q -B work
+  # the slow-when glob: picked, and marked
+  change packages/tool/home/.local/lib/tool/part.sh
+  aff --slow
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\n'"packages/svc/tests/slow.bats slow"$'\n'* ]]
+  [[ "$output" == *$'\n'"packages/tool/tests/t1.bats"$'\n'* ]]
+  aff
+  [[ "$output" == *$'\n'"packages/svc/tests/slow.bats"$'\n'* ]]
+  [[ "$output" != *" slow"* ]]
+  aff --explain
+  [[ "$output" == *"  slow tests in packages/svc/tests/slow.bats (packages/tool/home/.local/lib/tool/part.sh)"* ]]
+  # picked by its tool's rule, but not what it is slow about: not marked
+  git -C "$R" reset -q --hard main
+  change packages/svc/home/.local/bin/anfs-svc
+  aff --slow
+  [[ "$output" == *$'\n'"packages/svc/tests/slow.bats"$'\n'* ]]
+  [[ "$output" != *" slow"* ]]
+  # the file itself
+  git -C "$R" reset -q --hard main
+  change packages/svc/tests/slow.bats
+  aff --slow
+  [ "$(picked)" = "packages/svc/tests/slow.bats slow" ]
+  # everything: marked only where the change touches it
+  git -C "$R" reset -q --hard main
+  change Makefile
+  aff --slow
+  everything
+  change packages/tool/home/.local/lib/tool/part.sh
+  aff --slow
+  [ "$output" = "$(git -C "$R" ls-files 'packages/*/tests/*.bats' | LC_ALL=C sort | sed 's|^packages/svc/tests/slow.bats$|& slow|')" ]
+  aff --bogus
+  [ "$status" -eq 64 ]
 }

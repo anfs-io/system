@@ -6,6 +6,9 @@
 # session's hooks share its pid, as Claude Code's do. No real Claude, no bus: wsm and the lease
 # library from this checkout, the inbox summary a fixture. The wsm test helper's isolation and
 # guard (every XDG_*, ANFS_*_HOME, WSM_*_HOME and ANFSD_STATE_HOME in the test's temp directory).
+# The SessionStart pair test is tagged slow (over 10 s: tests/all runs it with --slow, or in a
+# --changed run whose change touches the file or what slow-when names).
+# slow-when: packages/anfs/home/.local/lib/anfs/claude/hook packages/anfs/home/.local/lib/anfs/lease.sh packages/anfs/home/.local/lib/anfs/events.sh packages/wsm/home/.local/bin/wsm
 # Run: bats packages/anfs/tests/claude-hook.bats
 
 load ../../wsm/tests/helper
@@ -227,6 +230,7 @@ emit() { ANFS_ACTOR=shell:other bash -c 'source "$HOME/.local/lib/anfs/bash.sh";
 
 # --- the listener --------------------------------------------------------------------------------
 
+# bats test_tags=slow
 @test "the SessionStart pair in parallel yields one claim; events wake the listener (exit 2, the batch on stderr); Stop rearms" {
   session a
   hook_bg a l1 "listen --max 60" SessionStart source=startup
