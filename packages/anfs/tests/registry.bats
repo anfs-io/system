@@ -392,6 +392,7 @@ complete() { "$TOOL" __complete "$@"; }
   [ -z "$output" ]
 }
 
+# bats test_tags=timing
 @test "a tab press costs little: under 100 ms" {
   [[ -n "${EPOCHREALTIME:-}" ]] || skip "no microsecond clock in this bash"
   local start end best=999999 i

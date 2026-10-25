@@ -529,6 +529,7 @@ EOF
   [ "$status" -eq 64 ]
 }
 
+# bats test_tags=timing
 @test "iso pull <TAB>: the ids, inside a tab press's budget (registry.bats)" {
   catalogue
   printf -- '- id: mine\n  url: https://x/mine.iso\n' > "$HOME/.config/anfs/isos.yml"

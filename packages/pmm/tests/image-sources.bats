@@ -313,6 +313,7 @@ base: ghcr.io/x/macos:latest"
   [ "$(sort <<< "$output" | paste -sd' ' -)" = "acme/web mine web" ]
 }
 
+# bats test_tags=timing
 @test "completion: image names in under 100 ms" {
   [[ -n "${EPOCHREALTIME:-}" ]] || skip "no microsecond clock in this bash"
   add_source acme

@@ -115,6 +115,7 @@ month() { TZ=UTC printf '%(%Y-%m)T' -1; }
   grep -q 'run.failed .*rule fix-core' "$T/l1.err"
 }
 
+# bats test_tags=timing
 @test "the window gathers what comes within it; 50 lines, then a count and the command for the rest" {
   claim
   listen 1 --claim "$C" --window 3s coordinator
@@ -321,6 +322,7 @@ cpu_10s() {
   echo $(( b - a ))
 }
 
+# bats test_tags=timing
 @test "idle CPU of a waiting listener under 0.2 s in 10 s, renewals included (every 5 s: denser than the real 30 s)" {
   claim --ttl 15s
   ms=$(cpu_10s "" --claim "$C" coordinator)
@@ -329,6 +331,7 @@ cpu_10s() {
   grep -q '"state":"working"' "$L/coordinator.json"
 }
 
+# bats test_tags=timing
 @test "idle CPU while every renewal fails, under 0.2 s in 10 s" {
   claim --ttl 3s
   ms=$(cpu_10s 'sleep 1.5; chmod 500 "$L"' --claim "$C" coordinator)

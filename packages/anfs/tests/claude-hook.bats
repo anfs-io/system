@@ -291,6 +291,7 @@ emit() { ANFS_ACTOR=shell:other bash -c 'source "$HOME/.local/lib/anfs/bash.sh";
   [ ! -s "$T/s-a/l2.err" ]
 }
 
+# bats test_tags=timing
 @test "a waiting listen hook is idle: under 0.2 s of CPU in 5 s, with its listener" {
   session a
   hook a session-start SessionStart source=startup

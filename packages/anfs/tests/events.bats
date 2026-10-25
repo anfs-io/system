@@ -570,6 +570,7 @@ bg_wait() {
   (( SECONDS - t0 <= 2 ))
 }
 
+# bats test_tags=timing
 @test "follow: a new month's file and a scope that did not exist yet are picked up; it does not spin" {
   cd "$T/out"
   emit ANFS_EVENTS_TEST_MS=1792771200000 a.b october
@@ -603,6 +604,7 @@ follow_from_now() {
   for _ in $(seq 30); do grep -q ready "$T/follow" 2>/dev/null && break; sleep 0.1; done
 }
 
+# bats test_tags=timing
 @test "follow from now: what is there is skipped; a predicate stops it; a deadline ends it with 1, idle" {
   cd "$T/out"
   emit a.b before
