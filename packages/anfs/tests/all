@@ -143,13 +143,16 @@ slowout=0
 for f in "${files[@]}"; do
   if [[ -n "${hasslow[$f]:-}" ]] && (( ! slow )) && [[ -z "${slowin[$f]:-}" ]]; then slowout=1; fi
 done
+# a file whose every test is filtered out is no failure (bats 1.13+ says "Found no tests" otherwise)
+empty=()
+! "$bats" --help 2>/dev/null | grep -q -- --allow-empty-suite || empty=(--allow-empty-suite)
 # the --filter-tags for file <f>, into filter
 filter_of() {
   local tags=()
   (( timing )) || tags+=('!timing')
   [[ -z "${hasslow[$1]:-}" ]] || (( slow )) || [[ -n "${slowin[$1]:-}" ]] || tags+=('!slow')
   filter=()
-  (( ! ${#tags[@]} )) || filter=(--filter-tags "$(IFS=,; printf '%s' "${tags[*]}")")
+  (( ! ${#tags[@]} )) || filter=(--filter-tags "$(IFS=,; printf '%s' "${tags[*]}")" ${empty[@]+"${empty[@]}"})
 }
 
 # One file's TAP to <tap>; its counts into pass and fail (a file that died before its plan line

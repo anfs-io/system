@@ -31,7 +31,7 @@ setup() {
   printf '%10s\n' > "$REPO/packages/b/tests/w.bats"
   cat > "$T/bats" <<'STUB'
 #!/bin/sh
-case "$1" in --version) echo "Bats ${STUB_VERSION:-1.14.0}"; exit 0 ;; esac
+case "$1" in --version) echo "Bats ${STUB_VERSION:-1.14.0}"; exit 0 ;; --help) exit 0 ;; esac
 for f; do :; done
 echo "${f#"$REPO"/}" >> "$T/order"
 echo "$*" > "$T/args"
@@ -179,6 +179,18 @@ t packages/a/tests/z.bats
   # a whole run
   all
   [ "$PRE" = "slow tests left out (--slow runs them)" ]
+}
+
+@test "a file whose every test is left out passes (the real bats: no \"Found no tests\")" {
+  command -v bats >/dev/null || skip "no bats on PATH"
+  BATS="$(command -v bats)"
+  mkdir -p "$REPO/packages/c/tests"
+  printf '%s\n' '# bats test_tags=slow' '@test "s" { true; }' > "$REPO/packages/c/tests/s.bats"
+  all c
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$SUM" =~ ^0\ passed,\ 0\ failed,\ 1\ files, ]]
+  all --slow c
+  [[ "$SUM" =~ ^1\ passed,\ 0\ failed,\ 1\ files, ]]
 }
 
 @test "--changed: a file's slow tests when the change touches the file or what its slow-when names" {
