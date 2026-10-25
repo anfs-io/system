@@ -365,6 +365,7 @@ YML
   ANFS_TABLE= run "$ANFS" list --json
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.[] | select(.stack == "core/base") | .status' <<< "$output")" = partial ]
+  [ "$(yq -p json -r '.[] | select(.stack == "lgat/app") | .status' <<< "$output")" = null ]
   [ "$(yq -p json -r '.[0] | keys | join(" ")' <<< "$output")" = "stack status version" ]
 }
 

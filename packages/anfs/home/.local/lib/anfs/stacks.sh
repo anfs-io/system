@@ -530,11 +530,12 @@ stack_installed_reverse() {
   done | LC_ALL=C sort -r | cut -f2
 }
 
-# installed, partial or - for stack <q>, after stack_have_load
+# installed, partial or nothing (not installed: - in the table, null in --json) for stack <q>,
+# after stack_have_load
 _stack_status() {
   local file k r
   file=$(stack_record_file "$1")
-  [[ -f "$file" ]] || { echo -; return 0; }
+  [[ -f "$file" ]] || return 0
   while IFS=$'\t' read -r k r _ _; do
     [[ -n "$k" ]] || continue
     stack_actual "$k" "$r" || { echo partial; return 0; }
@@ -585,7 +586,7 @@ stack_show() {
       for p in "${STACK_ORDER[@]}"; do [[ " ${STACK_DEPS[$p]:-} " != *" $d "* ]] || { by="$p"; break; }; done
       local st
       st=$(_stack_status "$d")
-      anfs_row stacks "$d" "" "${st#-}" "$by"
+      anfs_row stacks "$d" "" "$st" "$by"
     done
     for line in ${rows[@]+"${rows[@]}"}; do
       IFS="$_STACK_US" read -r k r s f <<< "$line"
