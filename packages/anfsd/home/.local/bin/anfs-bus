@@ -17,8 +17,11 @@
 #                                  off); notify (anfsd's OS notifications: the notifier and how
 #                                  many today; off; unavailable, why); on Linux linger; inbox (anfs inbox: approvals and
 #                                  unhandled work waiting on the person, the oldest, a policy
-#                                  change named). Exit 1 when one is not ok (off, podman's
-#                                  away and notify unavailable are not; waiting items are not)
+#                                  change named); a post-merge row per source a space's
+#                                  post_merge: ran (the suite on main after it moved: running,
+#                                  queued, the last result and its report). Exit 1 when one is
+#                                  not ok (off, podman's away, notify unavailable and a failed
+#                                  post-merge suite are not; waiting items are not)
 #   start|stop|restart [nats|anfsd]  load, unload, or write again and load (both when none named;
 #                                  restart nats renders server.conf from nats.env first)
 #   reload                         SIGHUP to anfsd: it reads the dispatch rules again
@@ -55,8 +58,10 @@ anfs_bus_paths
 
 cli_cmd status "Each part of the bus: nats, jetstream (the stream ANFS), anfsd, the
 shipper's lag, the recorder (direct publishes into the log), dispatch (rules, runs), the harnesses the rules use, podman
-(its events followed), notify (OS notifications), linger on Linux, and the inbox (what waits on you); exit 1
-when one is not ok (podman off or away, notify off or unavailable, and items waiting, are not failures)"
+(its events followed), notify (OS notifications), linger on Linux, the inbox (what waits on you), and a
+post-merge row per source (the suite on main after it moved: running, the last result, its report); exit 1
+when one is not ok (podman off or away, notify off or unavailable, a failed post-merge suite, and items
+waiting, are not failures)"
 cli_cmd start "Start NATS and anfsd, or the one named" --arg "[service]"
 cli_cmd stop "Stop anfsd and NATS, or the one named (they start again at the next login)" --arg "[service]"
 cli_cmd restart "Write the service again and restart it (nats: server.conf from nats.env
@@ -331,6 +336,34 @@ _bus_status_inbox() {
   _bus_row inbox ok "$n waiting ($a approvals, $d unhandled), oldest ${oldest:-0s}${pol:+; a policy change waits: $pol} (anfs inbox)"
 }
 
+# post-merge: per source, what anfsd last wrote in post-merge/<source>/status.json (running,
+# queued, last: result, commit, ended, summary or detail, report, noted). running and failed are
+# soft: a failure's report carries it (dispatch, the inbox)
+_bus_status_postmerge() {
+  local f src run started queued res commit ended what detail report noted d
+  for f in "$ANFSD_STATE_HOME"/post-merge/*/status.json; do
+    [[ -f "$f" ]] || continue
+    src="${f%/status.json}" src="${src##*/}"
+    # never an empty field: read would join two tabs into one
+    if ! IFS=$'\t' read -r run started queued res commit ended what detail report noted < <(yq -p json -oy -r '[.running.commit,
+        .running.started, .queued, .last.result, .last.commit, .last.ended, .last.summary, .last.detail, .last.report,
+        .last.noted] | map((. // "") | tostring) | map(sub("^$", "-")) | @tsv' "$f" 2>/dev/null) || [[ -z "${run:-}" ]]; then
+      _bus_row "post-merge $src" fail "status.json unreadable: $(anfs_display "$f")"
+      continue
+    fi
+    [[ "$what" != - ]] || what="$detail"
+    d=""
+    [[ "$res" == - ]] || d="$res at ${commit:0:7} ($ended): $what"
+    [[ "$report" == - ]] || d+="; report $report$([[ "$noted" != true ]] || echo " (noted)")"
+    [[ "$run" == - ]] || d="running ${run:0:7} since $started${d:+; last $d}"
+    [[ "$queued" == - ]] || d+="; ${queued:0:7} queued"
+    if [[ "$run" != - ]]; then _bus_row "post-merge $src" running "$d" soft
+    elif [[ "$res" == failed ]]; then _bus_row "post-merge $src" failed "$d" soft
+    else _bus_row "post-merge $src" ok "${d:-nothing run yet}"
+    fi
+  done
+}
+
 _bus_status_linger() {
   [[ "$(anfs_service_os)" == linux ]] || return 0
   local v
@@ -352,6 +385,7 @@ cmd_status() {
   _bus_status_notify
   _bus_status_linger
   _bus_status_inbox
+  _bus_status_postmerge
   printf '%s\n' "${_BUS_ROWS[@]}" | anfs_table "SERVICE STATUS DETAIL" "service status detail"
   ! $_BUS_BAD
 }

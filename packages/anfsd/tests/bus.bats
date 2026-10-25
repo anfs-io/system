@@ -442,3 +442,37 @@ n2" ]
   ANFS_SERVICE_OS=macos bus status
   [ "${lines[7]}" = "notify	stopped	anfsd is not running" ]
 }
+
+@test "status: post-merge: a row per source anfsd ran a suite for (passed; failed with its report, soft; running with the last and the queued, soft); none without; unreadable is a fail" {
+  ANFS_SERVICE_OS=macos bus status
+  [[ "$output" != *post-merge* ]]
+  P="$AS/post-merge"
+  mkdir -p "$P/core" "$P/stack" "$P/zeta"
+  sha=0123456789abcdef0123456789abcdef01234567
+  printf '{"source":"core","last":{"result":"passed","commit":"%s","ended":"2026-10-24T11:00:00Z","summary":"859 passed, 0 failed, 61 files, 8 at a time, 102s"}}\n' "$sha" > "$P/core/status.json"
+  printf '{"source":"stack","running":{"commit":"%s","started":"2026-10-24T12:00:00Z"},"queued":"fedcba9876543210fedcba9876543210fedcba98","last":{"result":"failed","commit":"%s","ended":"2026-10-24T11:00:00Z","summary":"","detail":"exit 64: all: unknown option --slow"}}\n' "$sha" "$sha" > "$P/stack/status.json"
+  ANFS_SERVICE_OS=macos bus status
+  [[ "$output" == *"post-merge core	ok	passed at 0123456 (2026-10-24T11:00:00Z): 859 passed, 0 failed, 61 files, 8 at a time, 102s"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"post-merge stack	running	running 0123456 since 2026-10-24T12:00:00Z; last failed at 0123456 (2026-10-24T11:00:00Z): exit 64: all: unknown option --slow; fedcba9 queued"* ]] || { echo "$output"; false; }
+  printf '{"source":"core","last":{"result":"failed","commit":"%s","ended":"2026-10-24T13:00:00Z","summary":"858 passed, 1 failed, 61 files, 8 at a time, 99s","report":"r-20261024-3","noted":true}}\n' "$sha" > "$P/core/status.json"
+  echo '{"source":"stack"}' > "$P/stack/status.json"
+  echo 'not json' > "$P/zeta/status.json"
+  ANFS_SERVICE_OS=macos bus status
+  [[ "$output" == *"post-merge core	failed	failed at 0123456 (2026-10-24T13:00:00Z): 858 passed, 1 failed, 61 files, 8 at a time, 99s; report r-20261024-3 (noted)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"post-merge stack	ok	nothing run yet"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"post-merge zeta	fail	status.json unreadable: ~/.local/state/anfsd/post-merge/zeta/status.json"* ]] || { echo "$output"; false; }
+  # only the unreadable one fails the exit
+  rm "$P/zeta/status.json"
+  installed
+  nats_up
+  running io.anfs.nats 111
+  sleep 30 & local p=$!
+  running io.anfs.anfsd "$p"
+  echo "$p" > "$AS/anfsd.pid"
+  echo '{"state":"connected","since":"2026-10-23T18:00:00Z"}' > "$AS/podman.json"
+  notify_ok
+  ANFS_SERVICE_OS=macos bus status
+  kill "$p"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "${lines[9]}" = "post-merge core	failed	failed at 0123456 (2026-10-24T13:00:00Z): 858 passed, 1 failed, 61 files, 8 at a time, 99s; report r-20261024-3 (noted)" ]
+}
