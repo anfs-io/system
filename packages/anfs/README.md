@@ -25,6 +25,7 @@ anfs report wait <id> --timeout 3600    # until available (0) or the timeout (1)
 anfs report close <id> --commit <sha>   # whoever merges the fix: recorded, and the issue closed
 anfs report close <id> --reason TEXT    # closed with no fix (not a bug); status says closed
 anfs report reopen <id> [--reason TEXT] # a close that was wrong
+anfs report note <id> --body-file F|-   # a note added (anfsd: the same tests failed again on main)
 ```
 
 The core skill `anfs-bug-report` is how an agent uses it: it reproduces the bug minimally, runs

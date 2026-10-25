@@ -847,3 +847,65 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   run yq -p json -r '.type + " " + .subject + " " + .data.source' <<< "$(last_event host)"
   [ "$output" = "io.anfs.report.closed acme/stack#5 stack" ]
 }
+
+# --- note (anfsd's post-merge: the same tests failed again) --------------------------------
+
+@test "note, a file: the record gets a dated note at its end, the file's section is rewritten from it (the next one kept), report.noted; the sink renders it once" {
+  notes_space
+  file_report
+  t report new --title "second" --actual "z"
+  printf 'Failed again at abc1234.\n\n- `x.bats`: y\n' > "$T/note"
+  t ANFS_EVENTS=on report note "r-$DAY-1" --body-file "$T/note"
+  [ "$status" -eq 0 ]
+  [ "$output" = "r-$DAY-1: noted (~/notes/bugs.md)" ]
+  rec="$HOME/.local/state/anfs/reports/notesspc22/r-$DAY-1.md"
+  [ "$(tail -n 5 "$rec")" = "$(printf '### Note (%s)\n\nFailed again at abc1234.\n\n- `x.bats`: y' "$(date +%Y-%m-%d)")" ]
+  # the file: the first section is the record now, the second untouched, one heading each
+  awk "/^## r-$DAY-1 /{p=1} /^## r-$DAY-2 /{p=0} p" "$HOME/notes/bugs.md" > "$T/sec"
+  [ "$(cat "$T/sec")" = "$(cat "$rec")" ]
+  [ "$(grep -c "^## r-$DAY-" "$HOME/notes/bugs.md")" -eq 2 ]
+  grep -qx "## r-$DAY-2 second" "$HOME/notes/bugs.md"
+  [ "$(grep -c '^### Note' "$HOME/notes/bugs.md")" -eq 1 ]
+  ev=$(last_event notesspc22)
+  run yq -p json -o json -I0 '[.type, .subject]' <<< "$ev"
+  [ "$output" = "[\"io.anfs.report.noted\",\"r-$DAY-1\"]" ]
+  # the sink: nothing more to render (new rendered itself); after a second note from stdin, it renders once
+  run bash -c 'printf "%s\n" "$1" | env -i HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  mkdir -p "$HOME/.local/state/anfsd"
+  sleep 300 </dev/null >/dev/null 2>&1 & local pid=$!
+  echo "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
+  t ANFS_EVENTS=on report note "r-$DAY-1" --body-file - <<< "and again"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^### Note' "$HOME/notes/bugs.md")" -eq 1 ]
+  ev=$(last_event notesspc22)
+  for i in 1 2; do
+    run bash -c 'printf "%s\n" "$1" | env -i HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+    [ "$status" -eq 0 ]
+    if [ "$i" -eq 1 ]; then [ "$output" = "$(printf 'rendered\t%s\t%s\tnoted\tnoted' "$HOME/notes/bugs.md" "r-$DAY-1")" ]
+    else [ -z "$output" ]; fi
+  done
+  kill "$pid"; wait "$pid" 2>/dev/null || true
+  [ "$(grep -c '^### Note' "$HOME/notes/bugs.md")" -eq 2 ]
+  grep -qx "and again" "$HOME/notes/bugs.md"
+  grep -qx "## r-$DAY-2 second" "$HOME/notes/bugs.md"
+}
+
+@test "note: --body-file required and not empty (64); an unknown id is 2; github: an issue comment, report.noted in the host scope" {
+  to_file
+  t report note "r-$DAY-1"
+  [ "$status" -eq 64 ]
+  t report note "r-$DAY-1" --body-file - <<< "   "
+  [ "$status" -eq 64 ]
+  t report note "r-$DAY-9" --body-file - <<< "x"
+  [ "$status" -eq 2 ]
+  t report note "nonsense" --body-file - <<< "x"
+  [ "$status" -eq 2 ]
+  rm "$CFG/anfs/anfs.local.env"
+  t ANFS_EVENTS=on report note "acme/core#7" --body-file - <<< "failed again"
+  [ "$status" -eq 0 ]
+  [ "$output" = "acme/core#7: noted" ]
+  grep -q '^issue comment 7 --repo acme/core --body-file ' "$T/gh.log"
+  run yq -p json -r '.type + " " + .subject' <<< "$(last_event host)"
+  [ "$output" = "io.anfs.report.noted acme/core#7" ]
+}

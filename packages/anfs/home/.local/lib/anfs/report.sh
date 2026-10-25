@@ -11,6 +11,7 @@
 #   anfs report close <id> --commit SHA [--source S] [--reason T]  the fix: recorded, closed
 #   anfs report close <id> --reason TEXT                closed with no fix (not a bug; anfsd's)
 #   anfs report reopen <id> [--reason TEXT]             open again
+#   anfs report note <id> --body-file F|-               a note added (anfsd's post-merge: failed again)
 #   anfs report wait <id> [--timeout S]                 until available (0) or the timeout (1), on events
 #   anfs report __sink                                  plumbing: render one report.* event (stdin)
 #
@@ -27,14 +28,15 @@
 #           THE FILE is a view of the records: anfsd's consumer anfsd-sink-report runs
 #           `anfs report __sink` with each report.* event, which appends a record whose
 #           `## <id> ` heading is not there yet (report.filed) or rewrites that section's Status
-#           line from the record (report.closed), under a mkdir lock beside the file. When anfsd is
+#           line from the record (report.closed), or the whole section from it (report.noted),
+#           under a mkdir lock beside the file. When anfsd is
 #           not running (no live pid in anfsd.pid) or events are off, `new` and `close` render
 #           themselves; the render is idempotent, so a daemon that comes up later changes nothing.
 #           Sections written before the records (no record) are text only: closed by hand.
 #
 # EVENTS (lib/anfs/events.sh): `new` emits report.filed (data: package, title, to, and repo for
-# GitHub), `close` report.closed (data: commit, source, reason) and `reopen` report.reopened
-# (data: reason), into the file's space, or the host
+# GitHub), `close` report.closed (data: commit, source, reason), `reopen` report.reopened
+# (data: reason) and `note` report.noted, into the file's space, or the host
 # scope for GitHub; -n emits nothing. `wait` waits on events: it reads the state once, then
 # follows the report's scope and the host scope and reads it again only on this report's
 # report.closed or a source.updated (anfs src update emits one per source whose HEAD moved): one
@@ -48,6 +50,9 @@
 # not-a-bug, or already-fixed naming no commit): `Status: closed: <reason> (<date>)`; on GitHub a
 # comment `Closed: <reason>` and gh issue close --reason "not planned". `reopen` puts `Status:
 # open` back (report.reopened; on GitHub a comment `Reopened: <reason>` and gh issue reopen).
+# `note` adds text to a report in any state (anfsd's post-merge run: the same tests failed again on
+# a later commit): the record gets `### Note (<date>)` and the text at its end; on GitHub an issue
+# comment.
 # `status` reads the record, and is
 #   open       not closed
 #   closed     closed with no fix (close --reason, no commit)
@@ -113,6 +118,9 @@ commit, close it with no fix (not a bug)" \
     --arg "id"
   cli_cmd "report reopen" "Open a closed report again (a close that was wrong)" \
     --opt "--reason TEXT: Why, one line" --arg "id"
+  cli_cmd "report note" "Add a note to a report: a file's record gets it at its end, under a
+dated heading; github: an issue comment" \
+    --opt "--body-file FILE: The note (- reads stdin)" --arg "id"
   cli_cmd "report wait" "Wait until the fix is available here (exit 0), or the timeout (1); 2 for
 an unknown id. Waits on events: the state is read again on the report's
 report.closed and on each source.updated (anfs src update), never on a
@@ -491,8 +499,9 @@ _anfs_report_lock() {
 _anfs_report_unlock() { [[ -z "${_R_LOCK:-}" ]] || anfs_unlock "$_R_LOCK"; _R_LOCK=""; }
 
 # Render one record into the file: filed appends it unless a `## <id> ` heading is there; closed
-# (and reopened) rewrites that section's Status line from the record (appending the record when the file lacks
-# it). Idempotent: _R_CHANGED is 1 when the file was written, else empty. 1 with _R_WHY
+# (and reopened) rewrites that section's Status line from the record, noted the whole section
+# (appending the record when the file lacks it). Idempotent: _R_CHANGED is 1 when the file was
+# written, else empty. 1 with _R_WHY
 _anfs_report_render() {
   local kind="$1" id="$2" rec="$3" file="$4" status tmp rc=0
   _R_WHY="" _R_CHANGED=""
@@ -524,22 +533,42 @@ _anfs_report_render() {
         rc=1
       fi
     fi
+  elif [[ "$kind" == noted ]]; then
+    # that section from its heading to the next one, replaced by the record; the rest byte for byte
+    if tmp=$(mktemp "${file%/*}/.${file##*/}.XXXXXX") && cp -p -- "$file" "$tmp" &&
+       awk -v id="$id" -v rec="$rec" '
+         function dump(  l) { while ((getline l < rec) > 0) print l; close(rec) }
+         !done && ($0 == "## " id || index($0, "## " id " ") == 1) { in_s = 1; next }
+         in_s && /^## / { dump(); print ""; in_s = 0; done = 1 }
+         in_s { next }
+         { print }
+         END { if (in_s) dump() }
+       ' "$file" > "$tmp"; then
+      if cmp -s -- "$tmp" "$file"; then rm -f -- "$tmp"
+      elif mv -f -- "$tmp" "$file"; then _R_CHANGED=1
+      else rm -f -- "$tmp"; _R_WHY="could not write $(anfs_display "$file")"; rc=1
+      fi
+    else
+      rm -f -- "${tmp:-}"
+      _R_WHY="could not write $(anfs_display "$file")"
+      rc=1
+    fi
   fi
   _anfs_report_unlock
   return "$rc"
 }
 
 # anfs report __sink (plumbing, anfsd's consumer anfsd-sink-report): one event line on stdin.
-# report.filed, report.closed and report.reopened of a record are rendered into ANFS_REPORT_TO's file when the
+# report.filed, report.closed, report.reopened and report.noted of a record are rendered into ANFS_REPORT_TO's file when the
 # record is in that file's space; anything else is nothing to do (exit 0). 1 when the render
 # fails (anfsd delivers it again). When the render wrote the file, one line on stdout for anfsd's
-# commit of it: rendered<TAB><file><TAB><id><TAB>filed|closed|reopened<TAB><title, or the Status value>
+# commit of it: rendered<TAB><file><TAB><id><TAB>filed|closed|reopened|noted<TAB><title, the Status value, or noted>
 cmd_report___sink() {
   local line rec kind what
   IFS= read -r line || [[ -n "$line" ]] || return 0
   _anfs_report_need _anfs_ev_parse events.sh
   _anfs_ev_parse "$line" || anfs_die "not an event: ${line:0:80}"
-  case "$EV_TYPE" in report.filed|report.closed|report.reopened) ;; *) return 0 ;; esac
+  case "$EV_TYPE" in report.filed|report.closed|report.reopened|report.noted) ;; *) return 0 ;; esac
   [[ "$EV_SUBJECT" =~ ^r-[0-9]{8}-[0-9]+$ ]] || return 0
   _anfs_report_dest_try && [[ "$_R_TO" == file ]] || return 0
   _anfs_report_records "${_R_FILE%/*}"
@@ -552,6 +581,8 @@ cmd_report___sink() {
   if [[ "$kind" == filed ]]; then
     IFS= read -r what < "$rec" || true
     what="${what#"## $EV_SUBJECT"}"; what="${what# }"
+  elif [[ "$kind" == noted ]]; then
+    what=noted
   else
     what=$(awk '/^Status: / { sub(/^Status: /, ""); print; exit }' "$rec")
   fi
@@ -959,6 +990,46 @@ cmd_report_reopen() {
   _anfs_report_emit --host report.reopened "$id" ${data[@]+"${data[@]}"}
   if anfs_json_on; then anfs_result id "$id" status open reason "$reason"
   else anfs_info "$id: open again"
+  fi
+}
+
+cmd_report_note() {
+  local id="$1" bodyfile="${CLI_OPT[body-file]:-}" text day rec tmp
+  [[ -n "$bodyfile" ]] || cli_usage_err "--body-file is required (- reads stdin)"
+  if [[ "$bodyfile" == - ]]; then
+    text=$(cat)
+  else
+    [[ -f "$bodyfile" ]] || anfs_die "--body-file: no file $bodyfile"
+    text=$(< "$bodyfile")
+  fi
+  [[ -n "${text//[[:space:]]/}" ]] || cli_usage_err "the note is empty"
+  _anfs_report_parse_id "$id" || anfs_fail 2 "'$id' is no report id (r-<date>-<n>, or owner/repo#<n>)"
+  printf -v day '%(%Y-%m-%d)T' -1
+  if [[ "$_R_KIND" == file ]]; then
+    _anfs_report_dest
+    [[ "$_R_TO" == file ]] || anfs_fail 2 "$id is a file's report, and ANFS_REPORT_TO is github"
+    _anfs_report_records "${_R_FILE%/*}"; rec="$REPLY/$id.md"
+    _anfs_report_file_status "$rec" "$id" ||
+      anfs_fail 2 "no report $id in $(anfs_display "$REPLY") (a report filed before the records is text only)"
+    printf '\n### Note (%s)\n\n%s\n' "$day" "$text" >> "$rec" || anfs_die "could not write $(anfs_display "$rec")"
+    _anfs_report_emit --at "${_R_FILE%/*}" report.noted "$id"
+    _anfs_report_render_unless_anfsd noted "$id" "$rec" "$_R_FILE"
+    if anfs_json_on; then anfs_result id "$id" noted true file "$_R_FILE" record "$rec"
+    else anfs_info "$id: noted ($(anfs_display "$_R_FILE"))"
+    fi
+    return 0
+  fi
+  anfs_require gh "brew install gh"
+  tmp=$(mktemp "${TMPDIR:-/tmp}/anfs-report.XXXXXX")
+  printf '%s\n\n(anfs report note, %s)\n' "$text" "$day" > "$tmp"
+  if ! gh issue comment "$_R_NUM" --repo "$_R_REPO" --body-file "$tmp" >/dev/null; then
+    rm -f "$tmp"
+    anfs_die "gh issue comment on $id failed"
+  fi
+  rm -f "$tmp"
+  _anfs_report_emit --host report.noted "$id"
+  if anfs_json_on; then anfs_result id "$id" noted true
+  else anfs_info "$id: noted"
   fi
 }
 
