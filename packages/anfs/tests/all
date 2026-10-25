@@ -6,6 +6,10 @@
 # Prints one line per file as it finishes, then the failing tests' output; exits 1 if any failed.
 # Nothing here boots a VM or a box: the e2e scripts and the round trips are not bats files.
 # pmm and pcm are left out until further notice; ANFS_TESTS_PMM_PCM=1 puts them back.
+# Each test has BATS_TEST_TIMEOUT seconds (120 unless set): a hanging test fails on its own, by
+# name. Each file's time goes to ${XDG_CACHE_HOME:-~/.cache}/anfs/test-times ("<seconds> <file>",
+# the file from the repo's root, merged with what is there), and the next run starts the longest
+# first.
 set -euo pipefail
 # the bash floor, from this tree (mapfile and the rest need 5)
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../home/.local/lib/anfs/bash.sh"
@@ -39,10 +43,28 @@ if [[ "${ANFS_TESTS_PMM_PCM:-}" != 1 ]]; then
   files=("${kept[@]}")
 fi
 
-# the slow files first (pmm's build and machine files take a minute or two), so the run is not
-# one long file left at the end: largest first is near enough
-mapfile -t files < <(for f in "${files[@]}"; do printf '%s %s\n' "$(wc -c < "$f" | tr -d ' ')" "$f"; done |
-  sort -rn | cut -d' ' -f2-)
+# a hanging test fails in its own time, not the run's (bats 1.7+)
+export BATS_TEST_TIMEOUT="${BATS_TEST_TIMEOUT:-120}"
+bv=$("$bats" --version 2>/dev/null | awk '{print $2}')
+[[ "$bv" =~ ^([0-9]+)\.([0-9]+) ]] && (( BASH_REMATCH[1] > 1 || BASH_REMATCH[2] >= 7 )) ||
+  echo "all: bats ${bv:-?} has no per-test timeout (1.7+): a hanging test holds the run" >&2
+
+# The slow files first, so the run does not end on one long file: by the time each took last
+# (the times file), longest first. A file with no time yet goes before them, largest first (a new
+# file may be a long one; with no times at all that is the whole order).
+times="${XDG_CACHE_HOME:-$HOME/.cache}/anfs/test-times"
+declare -A took=()
+if [[ -f "$times" ]]; then
+  while read -r secs rel; do
+    if [[ "$secs" =~ ^[0-9]+$ && -n "$rel" ]]; then took[$rel]=$secs; fi
+  done < "$times"
+fi
+mapfile -t files < <(for f in "${files[@]}"; do
+    rel="${f#"$repo"/}"
+    if [[ -n "${took[$rel]:-}" ]]; then printf '0 %s %s\n' "${took[$rel]}" "$f"
+    else printf '1 %s %s\n' "$(wc -c < "$f" | tr -d ' ')" "$f"
+    fi
+  done | sort -k1,1nr -k2,2nr | cut -d' ' -f3-)
 
 out=$(mktemp -d "${TMPDIR:-/tmp}/anfs-tests.XXXXXX")
 trap 'rm -rf "$out"' EXIT
@@ -57,8 +79,10 @@ run_one() {
   fail=$(grep -c '^not ok ' "$out/$n.tap" || true)
   # a file that died before its plan line counts as failed
   grep -q '^1\.\.' "$out/$n.tap" || fail=$(( fail + 1 ))
+  s=$(( $(date +%s) - s ))
   printf '%-4s %4d ok %3d failed %4ds  %s\n' "$([[ $fail == 0 ]] && echo ok || echo FAIL)" \
-    "$pass" "$fail" $(( $(date +%s) - s )) "$rel" | tee "$out/$n.sum"
+    "$pass" "$fail" "$s" "$rel" | tee "$out/$n.sum"
+  printf '%d %s\n' "$s" "$rel" > "$out/$n.time"
 }
 
 i=0
@@ -68,6 +92,15 @@ for f in "${files[@]}"; do
   i=$(( i + 1 ))
 done
 wait
+
+# this run's times over the old ones (a file not run keeps its time, a file gone is dropped),
+# written whole then moved
+for t in "$out"/*.time; do read -r secs rel < "$t"; took[$rel]=$secs; done
+if mkdir -p "${times%/*}" 2>/dev/null; then
+  for rel in "${!took[@]}"; do [[ ! -f "$repo/$rel" ]] || printf '%s %s\n' "${took[$rel]}" "$rel"; done |
+    sort -k2 > "$times.$$" &&
+    mv -f "$times.$$" "$times" || { rm -f "$times.$$"; echo "all: could not write $times" >&2; }
+fi
 
 pass=0 fail=0
 for s in "$out"/*.sum; do

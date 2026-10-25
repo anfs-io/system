@@ -2704,7 +2704,21 @@ so they are present before `ppm` first runs.
 ### Testing
 
 Unit tests are bats, no network (local bare repos over file://). The whole set, several files at
-once, is `packages/anfs/tests/all` (about 30 s); while working, run only the file you touch.
+once, is `packages/anfs/tests/all`; while working, run only the file you touch. It takes about 2
+minutes in the foreground (measured 2026-10-24, 8 at a time on an M-series Mac): most of it is
+`wsm/tests/listen.bats` (about 100 s of fixed sleeps, alone), then the git fixtures of
+`report.bats` and the move suites. Run where anfsd's runs used to, under background QoS, it took
+about 19 minutes.
+
+- **The order**: each file's time goes to `${XDG_CACHE_HOME:-~/.cache}/anfs/test-times`
+  (`<seconds> <file from the repo's root>`, merged with what is there, a file gone dropped), and
+  the next run starts the longest first; a file with no time yet goes before them, largest first.
+- **A per-test timeout**: `tests/all` exports `BATS_TEST_TIMEOUT` (120 s unless set), so a test
+  that hangs fails on its own, by name (`# timeout after 120s`). Two traps come with it (bats
+  1.14): a bare `wait` in a test also waits for bats' watchdog, a job of the test's shell, so it
+  waits the whole timeout (wait for your own pids: `wait "$pid"`); and a test that fails leaves
+  its watchdog running, so a file with a failure ends up to the timeout late. `runner.bats` checks
+  no suite has a bare `wait` or unsets `BATS_TEST_TIMEOUT`.
 
 **pmm's and pcm's suites are off until further notice** (2026-10-19): too slow to run on every
 change. Their helpers skip every test and `tests/all` leaves them out; the person runs them by
@@ -2718,6 +2732,7 @@ bats packages/anfs/tests     # lib/anfs: paths.sh's settings (conf.bats; setting
                              # move.sh (move.bats: fixture repositories, bare remotes over file://),
                              # report.sh (report.bats: gh, podman and npx stubbed; no network),
                              # events.sh (events.bats: emit, ls, follow; ANFS_EVENTS=on per command)
+                             # tests/all itself (runner.bats: the order, the times file, the timeout)
                              # Run bats with </dev/null: pmm's ssh stub reads stdin, and a test
                              # run that inherits an open one waits on it forever
 bats packages/ppm/tests      # ppm: callbacks, meta, linking and -f's backups, install -n, links:/files:/platforms:,

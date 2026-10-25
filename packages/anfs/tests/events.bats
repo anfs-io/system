@@ -320,8 +320,9 @@ canonical() {
 @test "emit: 20 at once, each near 4 KB, give 20 whole lines" {
   cd "$T/out"
   big=$(printf '%03800d' 0)
-  for i in $(seq 20); do emit a.b "s$i" "data=$big" & done
-  wait
+  local pids=()
+  for i in $(seq 20); do emit a.b "s$i" "data=$big" & pids+=($!); done
+  wait "${pids[@]}"
   [ "$(cat "$EV/host/"*.jsonl | wc -l | tr -d ' ')" = 20 ]
   [ "$(yqj -r .subject "$EV/host/"*.jsonl | sort -u | wc -l | tr -d ' ')" = 20 ]
   while IFS= read -r l; do printf '%s\n' "$l" | yq -p json -e '.data.data | length == 3800' >/dev/null; done < <(cat "$EV/host/"*.jsonl)

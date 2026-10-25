@@ -497,12 +497,13 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
 
 @test "ten new at once: ten ids, ten records, ten sections" {
   to_file
-  local i
+  local i pids=()
   for i in 1 2 3 4 5 6 7 8 9 10; do
     env -i HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" STUB_DIR="$T" TMPDIR="$T" ANFS_LOG=off ANFS_EVENTS=off \
       anfs report new --title "p$i" --actual a >"$T/out.$i" 2>&1 &
+    pids+=($!)
   done
-  wait
+  wait "${pids[@]}"
   [ "$(cat "$T"/out.* | sed -n 's/: filed in.*//p' | sort -u | wc -l | tr -d ' ')" -eq 10 ]
   [ "$(ls "$HOME/.local/state/anfs/reports/host" | wc -l | tr -d ' ')" -eq 10 ]
   [ "$(grep -c '^## r-' "$HOME/notes/bugs.md")" -eq 10 ]
@@ -611,9 +612,10 @@ fix_branch() {
   file_report
   sha=$(git -C "$SRC/core" rev-parse HEAD)
   ( sleep 2; t ANFS_EVENTS=on report close "r-$DAY-1" --commit "$sha" ) &
+  bg=$!
   local t0=$EPOCHSECONDS
   t report wait "r-$DAY-1" --timeout 30
-  wait
+  wait "$bg"
   [ "$status" -eq 0 ]
   [[ "$output" == "r-$DAY-1: available"* ]]
   (( EPOCHSECONDS - t0 < 10 ))
@@ -624,8 +626,9 @@ fix_branch() {
   fix_branch
   t report close "r-$DAY-1" --commit "$FIX"
   ( sleep 2; git -C "$SRC/core" merge -q --ff-only fix; emit --host source.updated core from=a "to=$FIX" ) &
+  bg=$!
   t report wait "r-$DAY-1" --timeout 30
-  wait
+  wait "$bg"
   [ "$status" -eq 0 ]
   [[ "$output" == "r-$DAY-1: available"* ]]
 }
@@ -635,8 +638,9 @@ fix_branch() {
   fix_branch
   t report close "r-$DAY-1" --commit "$FIX"
   ( sleep 1; git -C "$SRC/core" merge -q --ff-only fix ) &
+  bg=$!
   t report wait "r-$DAY-1" --timeout 3
-  wait
+  wait "$bg"
   [ "$status" -eq 1 ]
   [[ "$output" == "r-$DAY-1: fixed"* ]]
   [[ "$stderr" == *"timed out after 3s"* ]]
@@ -656,14 +660,16 @@ exec %s "$@"
     "$SRC/core" "$T" "$real" > "$T/bin/git"
   chmod +x "$T/bin/git"
   ( sleep 1; emit --at "$HOME/notes" report.closed "r-$DAY-9" commit=abc source=core; emit --host report.filed x ) &
+  bg=$!
   t report wait "r-$DAY-1" --timeout 4
-  wait
+  wait "$bg"
   [ "$status" -eq 1 ]
   # the first read only, over 4 s and two events not about it
   [ "$(wc -l < "$T/merge-base.log" | tr -d ' ')" = 1 ]
   ( sleep 1; emit --host source.updated stack from=a to=b ) &
+  bg=$!
   t report wait "r-$DAY-1" --timeout 3
-  wait
+  wait "$bg"
   [ "$(wc -l < "$T/merge-base.log" | tr -d ' ')" = 3 ]
 }
 
