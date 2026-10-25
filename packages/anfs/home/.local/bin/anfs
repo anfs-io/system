@@ -97,7 +97,9 @@ cli_cmd "src update" "Clone missing sources and pull the others (local paths are
 never pulled)" --arg "[source...]"
 cli_cmd "src push" "Push the current branch of each source to its upstream (plain git
 push: never forced, no --set-upstream); a source with uncommitted
-changes still pushes its commits. Name sources, or --all" \
+changes still pushes its commits. Name sources, or --all. A push the
+pre-push hook refused with \"bumped: push again\" (it committed the
+version bumps) is pushed once more, once" \
   --opt "--all: Every source ahead of its upstream" \
   --opt "-n --dry-run: Say what would be pushed: the branch, its upstream, the commits" \
   --arg "[source...]"

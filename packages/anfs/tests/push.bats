@@ -19,7 +19,15 @@ setup() {
   ln -s "$(cd "$packages/anfs/home/.local/lib/anfs" && pwd)" "$HOME/.local/lib/anfs"
   for t in bash git; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
-  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_JSON ANFS_STATE_HOME
+  unset ANFS_JSON
+  # Every XDG_* and anfs/wsm/anfsd home inside the test's directory (the defaults under HOME)
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
+  export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
+  export ANFS_CONFIG_HOME="$XDG_CONFIG_HOME/anfs" ANFS_DATA_HOME="$XDG_DATA_HOME/anfs"
+  export ANFS_CACHE_HOME="$XDG_CACHE_HOME/anfs" ANFS_STATE_HOME="$XDG_STATE_HOME/anfs" ANFS_SOURCES_HOME="$SOURCES"
+  export WSM_CONFIG_HOME="$XDG_CONFIG_HOME/wsm" WSM_DATA_HOME="$XDG_DATA_HOME/wsm" WSM_CACHE_HOME="$XDG_CACHE_HOME/wsm"
+  export WSM_STATE_HOME="$XDG_STATE_HOME/wsm" WSM_SPACES_HOME="$HOME/spaces" ANFSD_STATE_HOME="$XDG_STATE_HOME/anfsd"
+  mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   : > "$HOME/.config/anfs/user.list"
@@ -46,6 +54,31 @@ at_remote() { git -C "$T/remotes/$1.git" rev-parse main; }
 at_clone() { git -C "$SOURCES/$1" rev-parse HEAD; }
 
 push() { "$ANFS" src push "$@" </dev/null; }
+
+# A stub of anfs-dev's pre-push hook in <alias>'s clone (never the real one: GIT_CONFIG_GLOBAL is
+# /dev/null, so no core.hooksPath). Each call is a line in $T/<alias>.calls. <mode>: once (the first
+# push commits a bump on HEAD and refuses with `bumped: push again`, the next goes), always (every
+# push does), still (refuses with that line but commits nothing).
+pre_push_stub() {
+  local hook="$SOURCES/$1/.git/hooks/pre-push" calls="$T/$1.calls"
+  mkdir -p "${hook%/*}"
+  cat > "$hook" <<SH
+#!/usr/bin/env bash
+echo call >> "$calls"
+case $2 in
+  once) [[ \$(wc -l < "$calls") -gt 1 ]] && exit 0 ;;
+  still) echo "error: bumped: push again" >&2; exit 1 ;;
+esac
+echo bumped >> VERSION
+git add VERSION
+git commit --no-verify -qm "versions: $1 0.1.\$(wc -l < "$calls")"
+echo "meta: committed" >&2
+echo "error: bumped: push again" >&2
+exit 1
+SH
+  chmod +x "$hook"
+}
+calls() { wc -l < "$T/$1.calls" | tr -d ' '; }
 
 @test "names: each outcome is a row; one failure is exit 1, and every source is still tried" {
   source_of ahead; source_of same; source_of loose; source_of loose2; source_of moved; source_of dirty
@@ -166,4 +199,32 @@ push() { "$ANFS" src push "$@" </dev/null; }
   [[ "$output" == *--all* && "$output" == *--dry-run* && "$output" == *-n* ]]
   run "$ANFS" __complete src ""
   [[ "$output" == *$'push\tPush the current branch'* ]]
+}
+
+@test "bumped: push again: pushed once more, by itself, and the row says so" {
+  source_of a
+  commits a 2
+  pre_push_stub a once
+  run push a
+  [ "$status" -eq 0 ]
+  [ "$output" = $'a\tpushed 3 (after version bump)\tmain\torigin/main' ] || { echo "$output"; false; }
+  [ "$(calls a)" = 2 ]
+  [ "$(at_remote a)" = "$(at_clone a)" ]
+  [[ "$(git -C "$SOURCES/a" log -1 --format=%s)" == "versions: a "* ]]
+  ANFS_TABLE= run --separate-stderr "$ANFS" src push a --json </dev/null
+  [ "$output" = '[{"source":"a","status":"up to date","branch":"main","upstream":"origin/main","commits":"0","error":null}]' ]
+}
+
+@test "bumped: push again twice is one retry, then rejected; without a new commit no retry at all" {
+  source_of a; source_of b
+  commits a 1; commits b 1
+  pre_push_stub a always
+  pre_push_stub b still
+  ANFS_TABLE= run --separate-stderr "$ANFS" src push a b --json </dev/null
+  [ "$status" -eq 1 ]
+  [ "$output" = '[{"source":"a","status":"rejected (after version bump)","branch":"main","upstream":"origin/main","commits":"2","error":"error: bumped: push again"},{"source":"b","status":"rejected","branch":"main","upstream":"origin/main","commits":"1","error":"error: bumped: push again"}]' ] || { echo "$output"; false; }
+  [ "$(calls a)" = 2 ]
+  [ "$(calls b)" = 1 ]
+  [ "$(at_remote a)" != "$(at_clone a)" ]
+  [ "$(at_remote b)" != "$(at_clone b)" ]
 }

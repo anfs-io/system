@@ -121,7 +121,9 @@ space.yml is the source's and is not edited" --arg "[spec]"
 cli_cmd "repo push" "Push the current branch of each clone to its upstream (plain git
 push: never forced, no --set-upstream); one with uncommitted changes
 still pushes its commits. Name repositories (as repo list does), or specs
-(an id: that space's; a prefix like cnfs/: every space under it), or --all" \
+(an id: that space's; a prefix like cnfs/: every space under it), or --all.
+A push the pre-push hook refused with \"bumped: push again\" (it
+committed the version bumps) is pushed once more, once" \
   --opt "--all: Every repository ahead of its upstream" \
   --opt "-n --dry-run: Say what would be pushed: the branch, its upstream, the commits" \
   --arg "[spec-or-repository...]"
