@@ -2,8 +2,8 @@
 # packages/anfs/tests/all, the runner: the order it starts files in (their last times, from the
 # times file in XDG_CACHE_HOME, longest first; a file with no time first, largest first), the
 # times file it writes (merged, a file gone dropped), the per-test timeout it sets, --rerun, the
-# timing and slow tags, --changed, the lock a full run takes, the history (jsonl) and the slowest
-# files. A copy of the runner in a fake repo of stub
+# timing and slow tags, --changed, the lock a full run takes, the history (jsonl, the months it
+# keeps) and the slowest files. A copy of the runner in a fake repo of stub
 # suites, one at a time (-j 1); BATS is a stub that logs the file and the options it was given
 # (a file that says FLAKY fails its first time, BROKEN every time), except for the timeout, which
 # the real bats runs on a test that hangs. A temp HOME, XDG_CACHE_HOME and XDG_STATE_HOME.
@@ -201,6 +201,23 @@ t packages/a/tests/z.bats
   [ "$PRE" = "slow tests left out (--slow runs them)" ]
   all --changed --slow
   [ "$(cat "$T/args")" = "--tap --timing $REPO/packages/c/tests/s.bats" ]
+}
+
+@test "the history keeps the last ANFS_TESTS_KEEP_MONTHS months (12: this one and the 11 before)" {
+  local d="$XDG_STATE_HOME/anfs/tests" y m k
+  mkdir -p "$d"
+  # ago <k>: the UTC month k months before this one
+  ago() { y=$(date -u +%Y) m=$(date -u +%m); k=$(( 10#$y * 12 + 10#$m - 1 - $1 )); printf '%04d-%02d' $(( k / 12 )) $(( k % 12 + 1 )); }
+  for k in 1 11 12 30; do echo '{}' > "$d/$(ago "$k").jsonl"; done
+  echo keep > "$d/notes.txt"
+  all b
+  [ "$status" -eq 0 ]
+  [ "$(cd "$d" && ls | paste -sd' ' -)" = "$(ago 11).jsonl $(ago 1).jsonl $(ago 0).jsonl notes.txt" ]
+  ANFS_TESTS_KEEP_MONTHS=1 all b
+  [ "$(cd "$d" && ls | paste -sd' ' -)" = "$(ago 0).jsonl notes.txt" ]
+  ANFS_TESTS_KEEP_MONTHS=0 all b
+  [ "$status" -eq 0 ]
+  [[ "$stderr" == *"ANFS_TESTS_KEEP_MONTHS is a number of months (1 or more): keeping 12"* ]]
 }
 
 @test "--changed: only the map's files (tests/affected); not with tools" {

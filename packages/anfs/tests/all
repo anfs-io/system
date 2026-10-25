@@ -22,7 +22,9 @@
 # first. A run of every file takes ${XDG_CACHE_HOME:-~/.cache}/anfs/tests.lock (the holder's pid
 # inside; a dead holder's is broken): one at a time on a host, a second waits and says so.
 # Each run is appended to ${XDG_STATE_HOME:-~/.local/state}/anfs/tests/<YYYY-MM>.jsonl (a run
-# line, a line per file and per test; AGENTS.md, Testing); the 5 slowest files end the output.
+# line, a line per file and per test; AGENTS.md, Testing), and the months before the last
+# ANFS_TESTS_KEEP_MONTHS (12: this one and the 11 before) are removed; the 5 slowest files end the
+# output.
 set -euo pipefail
 # the bash floor, from this tree (mapfile and the rest need 5)
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../home/.local/lib/anfs/bash.sh"
@@ -260,6 +262,16 @@ history() {
   local dir="${XDG_STATE_HOME:-$HOME/.local/state}/anfs/tests" id head=null dirty=false mode=full b=null
   local n rel l name ms ok skip tp tf to nfile skipped=0 total=0 f fl="" k=0
   mkdir -p "$dir" 2>/dev/null && exec 9>>"$dir/$month.jsonl" || { echo "all: could not write $dir/$month.jsonl" >&2; return 0; }
+  # the months before the last ANFS_TESTS_KEEP_MONTHS (this one and those before it) go
+  local keep="${ANFS_TESTS_KEEP_MONTHS:-12}" m cut
+  [[ "$keep" =~ ^[1-9][0-9]*$ ]] || { echo "all: ANFS_TESTS_KEEP_MONTHS is a number of months (1 or more): keeping 12" >&2; keep=12; }
+  m=$(( 10#${month%-*} * 12 + 10#${month#*-} - 1 - (keep - 1) ))
+  printf -v cut '%04d-%02d' $(( m / 12 )) $(( m % 12 + 1 ))
+  for f in "$dir"/[0-9][0-9][0-9][0-9]-[0-9][0-9].jsonl; do
+    [[ -e "$f" ]] || continue
+    m="${f##*/}"; m="${m%.jsonl}"
+    [[ ! "$m" < "$cut" ]] || rm -f -- "$f"
+  done
   id="$(date -u +%Y%m%dT%H%M%SZ)-$$-$RANDOM"
   if git -C "$repo" rev-parse -q --verify HEAD >/dev/null 2>&1; then
     head=$(js "$(git -C "$repo" rev-parse HEAD)")
