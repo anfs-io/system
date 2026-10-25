@@ -13,8 +13,12 @@ export default class extends Controller {
   static values = { key: String }
   static targets = ["select", "direction"]
 
+  // Each tbody is sorted on its own (a grouped table's groups), its data-sort-fixed rows (a
+  // group's header) kept first.
   connect() {
-    this.rows = Array.from(this.element.tBodies[0]?.rows ?? [])
+    this.bodies = Array.from(this.element.tBodies).map((tbody) => ({
+      tbody, rows: Array.from(tbody.rows).filter((row) => !("sortFixed" in row.dataset))
+    }))
     this.choice = this.load()
     this.apply()
   }
@@ -46,15 +50,15 @@ export default class extends Controller {
       sort ? th.setAttribute("aria-sort", sort) : th.removeAttribute("aria-sort")
     })
     this.showControl(column < 0 ? null : this.choice)
-    const tbody = this.element.tBodies[0]
-    if (!tbody) return
-
-    const sorted = column < 0
-      ? this.rows
-      : order(this.rows.map((row) => value(row.cells[column])), headers[column].dataset.sortType,
-        this.choice.direction).map((index) => this.rows[index])
-    // Moving rows is a mutation the filter controller hears; make none when nothing moves.
-    if (sorted.some((row, index) => tbody.rows[index] !== row)) tbody.append(...sorted)
+    for (const { tbody, rows } of this.bodies) {
+      const sorted = column < 0
+        ? rows
+        : order(rows.map((row) => value(row.cells[column])), headers[column].dataset.sortType,
+          this.choice.direction).map((index) => rows[index])
+      const fixed = tbody.rows.length - rows.length
+      // Moving rows is a mutation the filter controller hears; make none when nothing moves.
+      if (sorted.some((row, index) => tbody.rows[fixed + index] !== row)) tbody.append(...sorted)
+    }
   }
 
   // The phone control shows the choice the headers do (none for a column no longer in the table).

@@ -18,6 +18,8 @@ module Views
       "skills" => "sync a skills config"
     }.freeze
 
+    HELP = "help-jobs-status"
+
     # may_act: false for a viewer the buttons are not shown to (another machine, without ANFS_UI_REMOTE_ACTIONS).
     def initialize(jobs:, may_act: true)
       @jobs = jobs
@@ -35,7 +37,7 @@ module Views
               tr do
                 sort_header("Started", type: "time")
                 sort_header("Command")
-                sort_header("Status")
+                sort_header("Status", help: HELP)
               end
             end
             tbody do
@@ -43,6 +45,8 @@ module Views
             end
           end
         end
+        render Help.new(id: HELP, title: "Activity: Status", terms: Anfs::Jobs::STATUSES.values.reduce({}, :merge),
+                        badges: true)
       end
     end
   end

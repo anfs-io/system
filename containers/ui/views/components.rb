@@ -35,6 +35,32 @@ module Views
     end
   end
 
+  # What each value a column can show means: a popover (the browser's own: click outside or Esc
+  # closes it, the button it belongs to reopens it), placed under that button by
+  # public/controllers/help_controller.js, centred without it. terms is value => meaning; a
+  # status is shown as its badge. Outside the table, so a phone (where the headers are hidden)
+  # opens it from the sort control's button, and the same popover serves both.
+  class Help < Phlex::HTML
+    def initialize(id:, title:, terms:, badges: false)
+      @id = id
+      @title = title
+      @terms = terms
+      @badges = badges
+    end
+
+    def view_template
+      div(id: @id, popover: true, class: "help-pop", role: "dialog", aria_label: @title) do
+        strong { @title }
+        dl do
+          @terms.each do |term, meaning|
+            dt { @badges ? render(Badge.new(term)) : code { term } }
+            dd { meaning }
+          end
+        end
+      end
+    end
+  end
+
   # A table that sorts by the header clicked (public/controllers/sort_controller.js, public/sort.js).
   # The browser keeps the choice per key and applies it again whenever the table is re-rendered.
   module Sortable
@@ -45,26 +71,31 @@ module Views
     # those columns and a direction button, shown only where the headers are not (app.css).
     def sortable_table(key, **, &)
       @sort_columns = []
+      @sort_help = []
       rows = capture(&)
       table(**, data: { controller: "sort", sort_key_value: key }) do
-        sort_control(@sort_columns)
+        sort_control(@sort_columns, @sort_help)
         raw(safe(rows))
       end
     end
 
-    # type is one of TYPES; nil leaves it to the column's values.
-    def sort_header(label, type: nil)
+    # type is one of TYPES; nil leaves it to the column's values. help is the id of the column's
+    # Help popover, opened by a ? beside the label.
+    def sort_header(label, type: nil, help: nil)
       raise ArgumentError, "sort type #{type}" unless type.nil? || TYPES.include?(type)
 
       @sort_columns&.push(label)
+      @sort_help&.push([label, help]) if help
       th(data: { sort_column: label, sort_type: type }.compact) do
         button(type: "button", class: "sort", data: { action: "sort#by" }) { label }
+        help_button(help, label) if help
       end
     end
 
     # Nothing chosen until the browser says otherwise: the server's order, "—" selected, the button
-    # off; the controller sets the select, the arrow and the label from the stored choice.
-    def sort_control(columns)
+    # off; the controller sets the select, the arrow and the label from the stored choice. The
+    # columns' help follows, as the headers' ? are hidden with them.
+    def sort_control(columns, help = [])
       caption(class: "sort-control") do
         div do
           label do
@@ -77,7 +108,23 @@ module Views
           button(type: "button", disabled: true, aria_label: "Order", data: { sort_target: "direction",
                                                                               action: "sort#reverse" }) { "▲" }
         end
+        unless help.empty?
+          div(class: "sort-help") do
+            help.each do |label, id|
+              span do
+                plain label
+                help_button(id, label)
+              end
+            end
+          end
+        end
       end
+    end
+
+    # The ? in a circle that opens Help popover id; label is the column's.
+    def help_button(id, label)
+      button(type: "button", class: "help", popovertarget: id, aria_label: "What #{label} means",
+             title: "What #{label} means", data: { controller: "help", action: "help#place" }) { "?" }
     end
 
     # What a cell sorts by, when it shows more or other than its value.

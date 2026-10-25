@@ -8,13 +8,27 @@ module Anfs
   # not wait on them. Held in memory: a restart forgets the history, and the
   # tools' own log keeps the record.
   class Jobs
+    RUNNING = "running"
+    FAILED = "failed"
     NEEDS_TERMINAL_STATUS = "needs a terminal"
+    # A command's status once it has ended, by its exit code; any other is FAILED.
+    FINISHED = { 0 => "ok", NEEDS_TERMINAL => NEEDS_TERMINAL_STATUS }.freeze
+    # Every status a job can have, by tone, with what it means: Activity's Status help.
+    STATUSES = {
+      good: {
+        RUNNING => "Running now: its output grows as it prints.",
+        "ok" => "Ended, and it worked (exit 0)."
+      },
+      warn: { NEEDS_TERMINAL_STATUS => "It asked for a confirmation or a password the dashboard can't give: " \
+                                       "run the command it shows in a terminal." },
+      bad: { FAILED => "Ended with an error, or could not start: the last line of its output says why." }
+    }.freeze
     REFUSED = "This dashboard may only read: its container.yml says toolkit: read, or the token is the read one."
     KEEP = 50
     MAX_LINES = 2000
 
     Job = Struct.new(:id, :key, :subject, :verb, :command, :status, :exit_code, :output, :started_at) do
-      def running? = status == "running"
+      def running? = status == RUNNING
       def title = command.join(" ")
     end
 
@@ -51,7 +65,7 @@ module Anfs
       @mutex.synchronize do
         next if @jobs.any? { it.running? && it.key == kind.key && it.subject == subject }
 
-        job = Job.new(SecureRandom.hex(4), kind.key, subject, verb, kind.action_command(verb, subject), "running",
+        job = Job.new(SecureRandom.hex(4), kind.key, subject, verb, kind.action_command(verb, subject), RUNNING,
                       nil, [], Time.now)
         @jobs.unshift(job).slice!(KEEP..)
         job
@@ -103,7 +117,7 @@ module Anfs
     def finish(job, exit_code)
       @mutex.synchronize do
         job.exit_code = exit_code
-        job.status = { 0 => "ok", NEEDS_TERMINAL => NEEDS_TERMINAL_STATUS }.fetch(exit_code, "failed")
+        job.status = FINISHED.fetch(exit_code, FAILED)
       end
       announce(job)
     end

@@ -19,8 +19,11 @@ ROWS = {
       "provides" => %w[spaces] }
   ],
   "packages" => [
-    { "package" => "stack/ruby", "status" => "installed", "version" => "0.1.1" },
-    { "package" => "stack/node", "status" => nil, "version" => "0.1.0" }
+    { "package" => "stack/ruby", "status" => "installed", "version" => "0.1.1",
+      "description" => "Ruby with its build deps, and gem, pry, RuboCop and LSP config", "categories" => %w[pde pdt] },
+    { "package" => "stack/node", "status" => nil, "version" => "0.1.0", "description" => nil, "categories" => [] },
+    { "package" => "core/ppm", "status" => "outdated", "version" => "0.2.9", "description" => nil,
+      "categories" => [] }
   ],
   "containers" => [
     { "container" => "stack/postgres", "status" => "running", "version" => "0.1.0", "description" => "PostgreSQL" },

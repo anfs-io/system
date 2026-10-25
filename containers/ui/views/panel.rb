@@ -32,41 +32,48 @@ module Views
     private
 
     def listing
+      rows = @snapshot.result.rows
       div(class: "scroll") do
         sortable_table(@kind.key) do
           thead do
             tr do
-              @kind.columns.each { |header, key| sort_header(header, type: ("version" if key == "version")) }
-              sort_header("Status")
+              @kind.columns.each do |header, key|
+                sort_header(header, type: ("version" if key == "version"),
+                                    help: (help_id(header) if @kind.help[header]))
+              end
+              sort_header("Status", help: help_id("Status"))
               th if @jobs
             end
           end
-          tbody do
-            @snapshot.result.rows.each { |row| table_row(row) }
-          end
+          @kind.grouped ? groups(rows) : tbody { rows.each { |row| table_row(row) } }
         end
       end
+      help
       p(class: "muted") do
         plain "Last changed "
         clock(@snapshot.changed_at)
       end
     end
 
-    # data-tokens gives the filter exact terms (source:stack, status:running)
+    # data-tokens gives the filter exact terms (source:stack status:running category:pde)
     # alongside the row's visible text.
     def table_row(row)
       status = @kind.status[row].to_s
-      tokens = "source:#{@kind.source[row]} status:#{status.tr(" ", "-")}"
-      tr(data: { filter_target: "row", tokens: }) do
+      tr(data: { filter_target: "row", tokens: tokens(row, status) }) do
         @kind.columns.each_value.with_index do |key, index|
-          td(data: { sort_value: home(sort_value(row[key])) }) do
-            cell(row[key])
-            reason(@kind.action[row]&.last) if index.zero? && @jobs
-          end
+          td(data: { sort_value: home(sort_value(row[key])) }) { column_cell(row, key, index) }
         end
         td(class: "status") { render Badge.new(status) }
         td(class: "action") { action(*@kind.action[row]) } if @jobs
       end
+    end
+
+    def column_cell(row, key, index)
+      if @kind.tags[key] then tags(row[key])
+      elsif index.zero? then first_cell(row, row[key])
+      else cell(row[key])
+      end
+      reason(@kind.action[row]&.last) if index.zero? && @jobs
     end
 
     # The one thing that can be done to this row, or how it is going.
@@ -107,14 +114,6 @@ module Views
 
     def home(text) = text.sub(/\A#{Regexp.escape(HOME)}/o, "~")
 
-    # Paths and URLs wrap after a slash on a narrow screen, not mid-word.
-    def breakable(text)
-      text.split(%r{(?<=/)}).each_with_index do |part, index|
-        raw safe("<wbr>") if index.positive? # Phlex closes wbr as if it had content
-        plain part
-      end
-    end
-
     def failure(result)
       return terminal(result) if result.needs_terminal?
 
@@ -125,8 +124,92 @@ module Views
     end
   end
 
+  # A panel's cells beyond the plain ones, its help popovers and a grouped kind's groups.
   class Panel
     private
+
+    def tokens(row, status)
+      words = ["source:#{@kind.source[row]}", "status:#{status.tr(" ", "-")}"]
+      @kind.tags.each { |key, word| Array(row[key]).each { words << "#{word}:#{it}" } }
+      words.join(" ")
+    end
+
+    # The resource, with its description (tip) as a tooltip: the title without JS, the tip
+    # controller's own (public/controllers/tip_controller.js) with it.
+    def first_cell(row, value)
+      tip = row[@kind.tip].to_s if @kind.tip
+      return cell(value) if tip.nil? || tip.empty?
+
+      span(class: "tip", title: tip, tabindex: 0, data: { controller: "tip" }) { cell(value) }
+    end
+
+    def tags(values)
+      values = Array(values)
+      return span(class: "muted") { "–" } if values.empty?
+
+      values.each { |tag| span(class: "tag") { tag } }
+    end
+
+    def help_id(header) = "help-#{@kind.key}-#{header.downcase}"
+
+    def help
+      render Help.new(id: help_id("Status"), title: "#{@kind.label}: Status", terms: @kind.meanings, badges: true)
+      @kind.help.each do |header, terms|
+        render Help.new(id: help_id(header), title: "#{@kind.label}: #{header}", terms:)
+      end
+    end
+
+    # One accordion group per source (public/controllers/accordion_controller.js): a header row
+    # that opens and closes it, with the source's count and statuses, then its rows. Closed
+    # unless the browser remembers it open, or the filter matches in it; open without JS.
+    def groups(rows)
+      span = @kind.columns.size + (@jobs ? 2 : 1)
+      rows.group_by(&@kind.source).each do |source, members|
+        name = source || "no source"
+        tbody(data: { controller: "accordion", accordion_key_value: @kind.key, accordion_name_value: name,
+                      filter_target: "group" }) do
+          tr(class: "group", data: { sort_fixed: true }) do
+            th(colspan: span, scope: "rowgroup") { group_toggle(name, members) }
+          end
+          members.each { |row| table_row(row) }
+        end
+      end
+    end
+
+    def group_toggle(name, members)
+      button(type: "button", class: "group-toggle", aria_expanded: "true",
+             data: { accordion_target: "trigger", action: "accordion#toggle" }) do
+        chevron
+        strong { name }
+        span(class: "muted") { "#{members.size} #{members.size == 1 ? @kind.id : "#{@kind.id}s"}" }
+        span(class: "group-tally") do
+          Anfs.tally(@kind, members).each do |status, count|
+            span(class: "tone-#{Anfs.tone(status)}") { "#{count} #{status}" }
+          end
+        end
+      end
+    end
+
+    # ruby_ui's AccordionIcon: a chevron, turned by CSS with the group's state.
+    def chevron
+      svg(class: "chevron", viewBox: "0 0 20 20", fill: "currentColor", aria_hidden: "true") do |s|
+        s.path(fill_rule: "evenodd", clip_rule: "evenodd",
+               d: "M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 " \
+                  "0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z")
+      end
+    end
+  end
+
+  class Panel
+    private
+
+    # Paths and URLs wrap after a slash on a narrow screen, not mid-word.
+    def breakable(text)
+      text.split(%r{(?<=/)}).each_with_index do |part, index|
+        raw safe("<wbr>") if index.positive? # Phlex closes wbr as if it had content
+        plain part
+      end
+    end
 
     def terminal(result)
       div(class: "failure") do
@@ -150,12 +233,16 @@ module Views
         header(class: "page-head") do
           h1 { @kind.label }
           code { @kind.command }
-          input(type: "search", name: "q", value: @query, placeholder: "Filter, e.g. source:stack status:dirty",
+          input(type: "search", name: "q", value: @query, placeholder:,
                 autocomplete: "off", data: { filter_target: "input", action: "input->filter#apply" })
           span(class: "muted", data: { filter_target: "count" })
         end
         render @panel
       end
     end
+
+    private
+
+    def placeholder = "Filter, e.g. source:stack status:dirty#{" category:pde" if @kind.tags.any?}"
   end
 end

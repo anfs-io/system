@@ -18,16 +18,36 @@ module Anfs
   #
   # `action` says what can be done to a row, as [verb, subject] or nil: the one command that
   # moves it out of the state it is in. The subject is the qualified resource.
-  Kind = Data.define(:key, :label, :tool, :args, :every, :id, :columns, :unset, :sourced, :action) do
-    def initialize(unset: nil, sourced: true, action: nil, every: RECONCILE, **) = super
+  #
+  # `statuses` is every status the list can show (`unset` included), by tone, each with what it
+  # means and what to do about it: the Status column's help, and the tones (Anfs.tone). The tool
+  # computes the value; this is the one place the ui reads it, and a spec holds it to every value
+  # core AGENTS.md's keys table lists for the command. `help` is the same for another column, by
+  # its header: what each value it can show means (Spaces' Note).
+  #
+  # `grouped` shows the rows by source, one group each (Packages). `tags` names the columns of a
+  # list shown as tags, with the filter word of each (`categories` => `category`: category:pde).
+  # `tip` is the key whose text is the first cell's tooltip (a package's description).
+  KIND_DEFAULTS = { unset: nil, sourced: true, action: nil, every: RECONCILE, help: {}, grouped: false, tags: {},
+                    tip: nil }.freeze
+
+  Kind = Data.define(:key, :label, :tool, :args, :every, :id, :columns, :unset, :sourced, :action, :statuses,
+                     :help, :grouped, :tags, :tip) do
+    def initialize(**fields) = super(**KIND_DEFAULTS, **fields)
 
     def command = [tool, *args, "--json"].join(" ")
+
+    # The command as core AGENTS.md's keys table names it.
+    def list = [tool, *args].join(" ")
 
     # In the list's group, if any: `pmm image list` builds with `pmm image build`. Every command
     # takes -y (core AGENTS.md): the click was the answer.
     def action_command(verb, subject) = [tool, *args[...-1], verb, "-y", subject]
 
     def status = ->(row) { row["status"] || (unset.respond_to?(:call) ? unset[row] : unset) }
+
+    # status => what it means, healthiest first.
+    def meanings = statuses.values.reduce({}, :merge)
 
     def source
       lambda do |row|
@@ -38,6 +58,22 @@ module Anfs
         value.split("/", 2).first if sourced && value.include?("/")
       end
     end
+  end
+
+  # A clone's state (core AGENTS.md: `anfs_repo_status`), for Sources and Repositories. What to
+  # do about it differs: the ui pushes a source, not a space's repository.
+  clone = lambda do |push|
+    {
+      good: { "clean" => "Nothing uncommitted and nothing unpushed (as of the last fetch: nothing is fetched)." },
+      warn: {
+        "dirty" => "Uncommitted or untracked changes in the clone: commit them there.",
+        "unpushed" => "Commits its upstream does not have yet: #{push}",
+        "no upstream" => "Its branch tracks no upstream, or HEAD is detached: set one in a terminal " \
+                         "(git push -u origin <branch>).",
+        "dirty, unpushed" => "Uncommitted changes and unpushed commits: a push sends the commits; the changes stay.",
+        "dirty, no upstream" => "Uncommitted changes, and a branch that tracks no upstream."
+      }
+    }
   end
 
   # Up or down by resource, for a row whose status says which. Nothing for a definition shadowed
@@ -54,60 +90,154 @@ module Anfs
              sourced: :self,
              columns: { "Source" => "source", "List" => "list", "Provides" => "provides", "URL" => "url" },
              # Commits not on its upstream: `anfs src push` (a plain git push; uncommitted changes stay).
-             action: ->(row) { ["push", row["source"]] if row["status"].to_s.split(", ").include?("unpushed") }),
+             action: ->(row) { ["push", row["source"]] if row["status"].to_s.split(", ").include?("unpushed") },
+             statuses: clone["Push sends them (git push, never forced)."].merge(
+               bad: { "missing" => "In your source lists, not cloned or linked yet: anfs src update <source>." },
+               mute: { "local" => "A local directory that is not a git clone: nothing to commit or push." }
+             )),
     Kind.new(key: "stacks", label: "Stacks", tool: "anfs", args: %w[list], id: "stack",
              unset: "not installed",
-             columns: { "Stack" => "stack", "Version" => "version" }),
+             columns: { "Stack" => "stack", "Version" => "version" },
+             statuses: {
+               good: { "installed" => "Installed, and every resource it recorded is there." },
+               warn: { "partial" => "Installed, but a resource it recorded is gone: anfs install <stack> again." },
+               mute: { "not installed" => "In a source, not installed: anfs install <stack>." }
+             }),
     # installed, outdated (the source's version is newer) or null.
     Kind.new(key: "packages", label: "Packages", tool: "ppm", args: %w[list], id: "package",
              unset: "available",
-             columns: { "Package" => "package", "Version" => "version" },
-             action: ->(row) { [row["status"] ? "remove" : "install", row["package"]] }),
+             columns: { "Package" => "package", "Categories" => "categories", "Version" => "version" },
+             grouped: true, tags: { "categories" => "category" }, tip: "description",
+             action: ->(row) { [row["status"] ? "remove" : "install", row["package"]] },
+             statuses: {
+               good: { "installed" => "Installed, at the source's version." },
+               warn: { "outdated" => "Installed, and its source has a newer version: ppm install <package> " \
+                                     "in a terminal brings it up to date." },
+               mute: { "available" => "In a source, not installed: Install installs it." }
+             }),
     Kind.new(key: "containers", label: "Containers", tool: "pcm", args: %w[list], id: "container",
              unset: "not created",
              columns: { "Container" => "container", "Version" => "version", "Description" => "description" },
-             action: toggle["container"]),
+             action: toggle["container"],
+             statuses: {
+               good: { "running" => "Running: Down stops it." },
+               warn: {
+                 "shadowed" => "A source higher in your lists defines the same name: that one is the service, " \
+                               "this definition is only listed.",
+                 "running, shadowed" => "Running from this definition, but a higher source now defines the name: " \
+                                        "pcm remove it in a terminal when it is not wanted.",
+                 "stopped, shadowed" => "Stopped, from this definition, and a higher source now defines the name."
+               },
+               mute: {
+                 "stopped" => "Its container is there and not running: Up starts it.",
+                 "not created" => "No container (never started, or removed), or podman was not reachable: " \
+                                  "Up creates and starts it."
+               }
+             }),
     Kind.new(key: "images", label: "Images", tool: "pmm", args: %w[image list], id: "image",
              columns: { "Image" => "image", "Arch" => "arch", "Backend" => "backend", "Built" => "built" },
              # A plain name's definition is gone: nothing to build it from.
              action: lambda { |row|
                ["build", row["image"]] if %w[unbuilt stale].include?(row["status"]) && row["image"].include?("/")
+             },
+             statuses: {
+               good: { "built" => "Built from this definition, and nothing it is built from has changed since." },
+               warn: {
+                 "stale" => "Built, but what it was built from changed since: its image.yml, answer file, steps " \
+                            "or files/, its ISO, the image it builds on (rebuilt), or which source defines it. " \
+                            "Build makes it again. A plain name has no definition left: pmm image prune.",
+                 "shadowed" => "A source higher in your lists defines the same name: that one is built, not this."
+               },
+               mute: { "unbuilt" => "Not built, or its disk is gone: Build builds it." }
              }),
     Kind.new(key: "machines", label: "Machines", tool: "pmm", args: %w[list], id: "machine",
              columns: { "Machine" => "machine", "Image" => "image", "Address" => "address" },
-             action: toggle["machine"]),
+             action: toggle["machine"],
+             statuses: {
+               good: { "running" => "Running: Down stops it." },
+               warn: { "shadowed" => "A source higher in your lists defines the same name: that one is the machine." },
+               mute: {
+                 "stopped" => "Made, not running: Up starts it.",
+                 "defined" => "Defined, never made: Up makes and starts it."
+               }
+             }),
     # ok, partial (Note says what is missing, wrong, in the way or left over) or not in the source;
     # null is not installed. An id is a path: the root space is its source's alias alone.
     # Coordinator is the ui's own (Coordinators): wsm lease list's holder of the role, and status.
     Kind.new(key: "spaces", label: "Spaces", tool: "wsm", args: %w[list], id: "space",
              unset: "not installed", sourced: :first,
              columns: { "Space" => "space", "Directory" => "dir", "Coordinator" => "holder", "Note" => "note" },
-             action: ->(row) { [row["dir"] ? "remove" : "install", row["space"]] }),
+             action: ->(row) { [row["dir"] ? "remove" : "install", row["space"]] },
+             statuses: {
+               good: { "ok" => "Installed, every link and file in place." },
+               warn: {
+                 "partial" => "Installed, but something is missing, wrong, in the way or left over (Note says " \
+                              "what): wsm install <space> in a terminal puts it right.",
+                 "not in the source" => "Installed, but its source no longer defines it: Remove takes it away."
+               },
+               bad: { "invalid" => "Its space.yml's links: or files: are refused (Note has the first error): fix " \
+                                   "space.yml; wsm install <space> prints every error." },
+               mute: { "not installed" => "In a source, not installed: Install puts it in place and clones its " \
+                                          "repositories." }
+             },
+             help: { "Note" => {
+               "N missing" => "Links or copies that should be there and are not: wsm install <space>.",
+               "N wrong" => "Links there that point somewhere else: wsm install <space> (-f when they point " \
+                            "outside the source).",
+               "N in the way" => "Real files or directories where a link or a copy goes: wsm install -f <space> " \
+                                 "moves them to wsm's backup directory.",
+               "N leftover(s)" => "Links into the source that no file in it owns any more (a file it dropped or " \
+                                  "renamed): wsm install <space> removes them.",
+               "coordinator outdated" => "The coordinator policy recorded at install is not what space.yml says " \
+                                         "now: wsm install <space>.",
+               "no id" => "space.yml has no id: wsm id --new <space> gives it one.",
+               "invalid id" => "Its id is not 10 characters of a-z and 0-9: fix it in space.yml.",
+               "duplicate id (also <space>)" => "Another space has the same id, usually from a copied space.yml: " \
+                                                "delete the copy's id: line, then wsm id --new <copy>.",
+               "anything else" => "Why space.yml is invalid: its first error."
+             } }),
     # missing: its space is installed and it is not cloned. A space not installed is the
     # Spaces panel's install, which clones its repositories too.
     Kind.new(key: "repos", label: "Repositories", tool: "wsm", args: %w[repo list], id: "repository",
              sourced: :first,
              columns: { "Repository" => "repository", "URL" => "url" },
-             action: ->(row) { ["install", row["repository"]] if row["status"] == "missing" }),
+             action: ->(row) { ["install", row["repository"]] if row["status"] == "missing" },
+             statuses: clone["wsm repo push <repository> in a terminal."].merge(
+               bad: {
+                 "missing" => "Its space is installed and it is not cloned: Install clones it.",
+                 "not a repo" => "Something that is not a git clone is at its path: move it aside, then Install.",
+                 "no path" => "No path: in space.yml, and none follows from its URL: add one.",
+                 "invalid" => "Its path leaves the space, or is inside or holds a child space: fix its path:."
+               },
+               mute: { "not installed" => "Its space is not installed: install the space (Spaces)." }
+             )),
     Kind.new(key: "skills", label: "Skills", tool: "psm", args: %w[list], id: "skill",
              columns: { "Skill" => "skill", "Config" => "config", "Repo" => "repo" },
              # psm syncs a whole config, so every row of one shares the subject and the job.
-             action: ->(row) { ["sync", row["config"]] unless row["status"] == "ok" })
+             action: ->(row) { ["sync", row["config"]] unless row["status"] == "ok" },
+             statuses: {
+               good: { "ok" => "Installed for every agent it targets." },
+               warn: { "partial" => "Installed for some of the agents it targets, not all: Sync." },
+               bad: { "missing" => "Not installed: Sync installs it." },
+               mute: { "*" => "A whole remote repository (skills: [\"*\"]): its skills are not listed one by " \
+                              "one; Sync installs them." }
+             })
   ].to_h { [it.key, it] }.freeze
 
-  TONES = {
-    good: %w[running clean ok installed built],
-    warn: ["dirty", "unpushed", "no upstream", "dirty, unpushed", "dirty, no upstream", "outdated", "partial",
-           "stale", "shadowed", "running, shadowed", "stopped, shadowed", "not in the source",
-           "needs a terminal"],
-    bad: ["failed", "missing", "not a repo", "no path", "invalid"]
-  }.flat_map { |tone, statuses| statuses.map { [it, tone] } }.to_h.freeze
+  TONE_ORDER = %i[good warn bad mute].freeze
 
-  def self.tone(status) = TONES.fetch(status, :mute)
+  # status => tone, from every kind's statuses and the jobs'. A word means one tone wherever it is
+  # shown (a spec holds them to it); one no list declares is :mute.
+  def self.tones
+    @tones ||= [*KINDS.values.map(&:statuses), Jobs::STATUSES]
+               .flat_map { |by_tone| by_tone.flat_map { |tone, statuses| statuses.keys.map { [it, tone] } } }
+               .to_h.freeze
+  end
+
+  def self.tone(status) = tones.fetch(status, :mute)
 
   # [[status, count], ...] for a kind's rows, healthiest first.
   def self.tally(kind, rows)
-    order = %i[good warn bad mute]
-    rows.map { kind.status[it].to_s }.tally.sort_by { |status, count| [order.index(tone(status)), -count] }
+    rows.map { kind.status[it].to_s }.tally.sort_by { |status, count| [TONE_ORDER.index(tone(status)), -count] }
   end
 end

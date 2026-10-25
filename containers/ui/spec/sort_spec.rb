@@ -31,9 +31,16 @@ RSpec.describe "sortable tables" do
     last_response.body
   end
 
-  def header_button(label, type = nil)
+  def help_button(id, label)
+    %(<button type="button" class="help" popovertarget="#{id}" aria-label="What #{label} means" ) +
+      %(title="What #{label} means" data-controller="help" data-action="help#place">?</button>)
+  end
+
+  # help: the id of the column's Help popover.
+  def header_button(label, type = nil, help: nil)
     attrs = %(data-sort-column="#{label}"#{%( data-sort-type="#{type}") if type})
-    %(<th #{attrs}><button type="button" class="sort" data-action="sort#by">#{label}</button></th>)
+    %(<th #{attrs}><button type="button" class="sort" data-action="sort#by">#{label}</button>) +
+      %(#{help_button(help, label) if help}</th>)
   end
 
   it "makes every kind's table sortable, its key the kind's, versions by version" do
@@ -42,7 +49,7 @@ RSpec.describe "sortable tables" do
       next unless page.include?("<table")
 
       expect(page).to include(%(<table data-controller="sort" data-sort-key-value="#{key}">))
-      expect(page).to include(header_button("Status"))
+      expect(page).to include(header_button("Status", help: "help-#{key}-status"))
     end
 
     packages = body("/packages")
@@ -75,24 +82,30 @@ RSpec.describe "sortable tables" do
                                      '<td data-sort-value="ppm install -y stack/node">')
   end
 
-  def sort_control(*columns)
+  # help: [[label, popover id], ...], the columns' ? (hidden with the headers on a phone).
+  def sort_control(*columns, help: [])
     options = columns.map { %(<option value="#{it}">#{it}</option>) }.join
     none = %(<option value="" selected>—</option>)
     select = %(<select data-sort-target="select" data-action="sort#choose">#{none}#{options}</select>)
     button = %(<button type="button" disabled aria-label="Order" data-sort-target="direction" ) +
              %(data-action="sort#reverse">▲</button>)
-    %(<caption class="sort-control"><div><label><span>Sort</span>#{select}</label>#{button}</div></caption>)
+    helps = help.map { |label, id| "<span>#{label}#{help_button(id, label)}</span>" }.join
+    helps = %(<div class="sort-help">#{helps}</div>) unless help.empty?
+    %(<caption class="sort-control"><div><label><span>Sort</span>#{select}</label>#{button}</div>#{helps}</caption>)
   end
 
   it "puts a phone's sort control (select and direction) first in every table, its columns the headers'" do
-    packages = sort_control("Package", "Version", "Status")
+    packages = sort_control("Package", "Categories", "Version", "Status",
+                            help: [%w[Status help-packages-status]])
     expect(body("/packages")).to include(%(data-sort-key-value="packages">#{packages}<thead>))
     overview = body("/")
     kinds = Anfs::KINDS.values.select { it.sourced == true }.map(&:label)
     expect(overview).to include(%(data-sort-key-value="overview">#{sort_control("Source", *kinds)}))
     expect(overview.scan('<caption class="sort-control">').size).to eq(overview.scan("<table").size)
     expect(body("/events")).to include(sort_control("Time", "Type", "Subject", "Space", "By"))
-    expect(body("/jobs")).to include(sort_control("Started", "Command", "Status"))
+    expect(body("/jobs")).to include(sort_control("Started", "Command", "Status", help: [%w[Status help-jobs-status]]))
+    expect(body("/spaces")).to include(sort_control("Space", "Directory", "Coordinator", "Note", "Status",
+                                                    help: [%w[Note help-spaces-note], %w[Status help-spaces-status]]))
   end
 
   it "writes each table's control with its own columns" do

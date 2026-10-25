@@ -1,9 +1,11 @@
 import { Controller } from "../vendor/stimulus.js"
 
 // Hides table rows that do not contain every word typed. The words are
-// matched against a row's text plus its data-tokens (source:x status:y).
+// matched against a row's text plus its data-tokens (source:x status:y category:z).
+// A grouped table's groups (accordion controllers on its tbodies) show while
+// something in them matches, opened (forced) while a filter is typed, and hide when nothing does.
 export default class extends Controller {
-  static targets = ["input", "row", "count"]
+  static targets = ["input", "row", "count", "group"]
 
   connect() {
     this.apply()
@@ -25,6 +27,11 @@ export default class extends Controller {
       const text = `${row.textContent} ${row.dataset.tokens}`.toLowerCase()
       row.hidden = !words.every((word) => text.includes(word))
       if (!row.hidden) shown++
+    }
+    for (const group of this.groupTargets) {
+      const matched = Array.from(group.rows).some((row) => row.dataset.filterTarget === "row" && !row.hidden)
+      group.hidden = words.length > 0 && !matched
+      group.setAttribute("data-accordion-forced-value", String(words.length > 0 && matched))
     }
     this.countTarget.textContent = words.length ? `${shown} of ${this.rowTargets.length}` : `${shown}`
     this.remember()
