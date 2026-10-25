@@ -1945,7 +1945,7 @@ dispatch:
     overflow: delay              # delay (default) | reject: what a full queue or a spent rate does
     hold: 20                     # most runs of this rule held at once (default 20, 0 to 200)
     land: [merge, install]       # optional: the steps after a run with commits (merge first; install, push)
-    verify: [anfs, work, run, "{{job}}", core, --, packages/anfs/tests/all]   # required with land:
+    verify: [anfs, work, run, "{{job}}", core, --, packages/anfs/tests/all, --changed, main, --rerun]   # required with land:
 ```
 
 - **One parser, anfsd's**: `anfsd rules [--json] [space.yml...]`, read by `anfs agents rules`. The
@@ -2703,12 +2703,7 @@ so they are present before `ppm` first runs.
 
 ### Testing
 
-Unit tests are bats, no network (local bare repos over file://). The whole set, several files at
-once, is `packages/anfs/tests/all`; while working, run only the file you touch. It takes about 2
-minutes in the foreground (measured 2026-10-24, 8 at a time on an M-series Mac): most of it is
-`wsm/tests/listen.bats` (about 100 s of fixed sleeps, alone), then the git fixtures of
-`report.bats` and the move suites. Run where anfsd's runs used to, under background QoS, it took
-about 19 minutes.
+Unit tests are bats, no network (local bare repos over file://). The whole set, several files at once, is `packages/anfs/tests/all`; while working, run only the file you touch (or `--changed`, below). It takes about 2 minutes in the foreground (measured 2026-10-24, 8 at a time on an M-series Mac): most of it is `wsm/tests/listen.bats` (about 100 s of fixed sleeps, alone), then the git fixtures of `report.bats` and the move suites. Run where anfsd's runs used to, under background QoS, it took about 19 minutes.
 
 - **The order**: each file's time goes to `${XDG_CACHE_HOME:-~/.cache}/anfs/test-times`
   (`<seconds> <file from the repo's root>`, merged with what is there, a file gone dropped), and
@@ -2719,6 +2714,10 @@ about 19 minutes.
   waits the whole timeout (wait for your own pids: `wait "$pid"`); and a test that fails leaves
   its watchdog running, so a file with a failure ends up to the timeout late. `runner.bats` checks
   no suite has a bare `wait` or unsets `BATS_TEST_TIMEOUT`.
+- **The changed set**: `tests/all --changed [base]` (base `main`) runs only the files the change touches: `git diff --name-only <base>...HEAD` plus what is uncommitted, mapped by `packages/anfs/tests/affected` from the files' own `X.sh` words and `for v in ...; do ... $v.sh` lists, read at each run (comments left out), so there is no map to keep. A doc (`*.md`) is the smoke set (`system`, `cd`, `stacks`, `settings`, `rpc`, `work`, `isolation`, `registry`); a test file is itself; a helper, the files that load it; a library every tool loads (`bash`, `paths`, `work`, `log`, `cli`, `table`, `callbacks`, `sources`, `repo`), or one such a library loads, everything; another library, the tests of the tools that load it (through the libraries that load it), and the files that source it; a tool's file, its own suite (for anfs: the files of `anfs/tests` that run `anfs`) and the files elsewhere that run one of its commands (`anfs-<x>` also as `anfs <x>`) or name the file; a `package.yml` whose only change is its version, nothing; the runner itself, a path no rule fits, a rule that finds no file, or no merge base, everything. Every rule but the version adds the smoke set. `tests/all --changed --explain` prints each changed path, its rule and its files, and runs nothing: check the map with it. `affected.bats` covers each rule on a fake repo.
+- **--rerun**: a file that failed runs once more, alone, after the others; a pass then counts, and the summary says `flaky: <file>` so it stays seen. A dispatched verify runs `tests/all --changed main --rerun` (anfs-dev's `space.yml`); the full suite stays the person's, before a merge.
+- **The `timing` tag**: the tests that measure CPU or a latency budget (`ps -o time=`, `cpu_10s`, `EPOCHREALTIME`, `/proc/<pid>/stat`) carry `# bats test_tags=timing` on the line above the `@test`. They fail on a busy host, not on a bug, so `tests/all` leaves them out (`--filter-tags '!timing'`) when `ANFS_RUN` is set (a run anfsd dispatched) or with `--no-timing`, and runs them otherwise. `runner.bats` checks every such test is tagged.
+- **One full run at a time**: a run of every file (no tools, or a `--changed` that maps to everything) takes `${XDG_CACHE_HOME:-~/.cache}/anfs/tests.lock` (`anfs_lock`, lib/anfs/files.sh: the holder's pid inside, a dead holder's broken); a second waits, says `all: waiting for another full run (held by pid N, ...)`, and starts when it ends. Two full suites at once on 8 CPUs once took 20 minutes instead of 2. A run of some files takes no lock.
 
 **pmm's and pcm's suites are off until further notice** (2026-10-19): too slow to run on every
 change. Their helpers skip every test and `tests/all` leaves them out; the person runs them by
@@ -2732,7 +2731,8 @@ bats packages/anfs/tests     # lib/anfs: paths.sh's settings (conf.bats; setting
                              # move.sh (move.bats: fixture repositories, bare remotes over file://),
                              # report.sh (report.bats: gh, podman and npx stubbed; no network),
                              # events.sh (events.bats: emit, ls, follow; ANFS_EVENTS=on per command)
-                             # tests/all itself (runner.bats: the order, the times file, the timeout)
+                             # tests/all itself (runner.bats: the order, the times file, the timeout,
+                             # --rerun, the timing tag, --changed, the lock; affected.bats: the map)
                              # Run bats with </dev/null: pmm's ssh stub reads stdin, and a test
                              # run that inherits an open one waits on it forever
 bats packages/ppm/tests      # ppm: callbacks, meta, linking and -f's backups, install -n, links:/files:/platforms:,
