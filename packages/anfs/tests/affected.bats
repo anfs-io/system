@@ -21,7 +21,7 @@ packages/anfs/tests/work.bats"
 setup() {
   SRC="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   T="$BATS_TEST_TMPDIR"
-  export HOME="$T/home" XDG_CACHE_HOME="$T/cache" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+  export HOME="$T/home" XDG_CACHE_HOME="$T/cache" XDG_STATE_HOME="$T/state" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
   R="$T/repo"
   local lib="$R/packages/anfs/home/.local/lib/anfs"

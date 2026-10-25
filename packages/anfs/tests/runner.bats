@@ -2,10 +2,10 @@
 # packages/anfs/tests/all, the runner: the order it starts files in (their last times, from the
 # times file in XDG_CACHE_HOME, longest first; a file with no time first, largest first), the
 # times file it writes (merged, a file gone dropped), the per-test timeout it sets, --rerun, the
-# timing tag, --changed and the lock a full run takes. A copy of the runner in a fake repo of stub
+# timing tag, --changed, the lock a full run takes, the history (jsonl) and the slowest files. A copy of the runner in a fake repo of stub
 # suites, one at a time (-j 1); BATS is a stub that logs the file and the options it was given
 # (a file that says FLAKY fails its first time, BROKEN every time), except for the timeout, which
-# the real bats runs on a test that hangs. A temp HOME and XDG_CACHE_HOME.
+# the real bats runs on a test that hangs. A temp HOME, XDG_CACHE_HOME and XDG_STATE_HOME.
 # Run: bats packages/anfs/tests/runner.bats </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
@@ -16,7 +16,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   SRC="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   T="$BATS_TEST_TMPDIR"
-  export HOME="$T/home" XDG_CACHE_HOME="$T/cache"
+  export HOME="$T/home" XDG_CACHE_HOME="$T/cache" XDG_STATE_HOME="$T/state"
   unset ANFS_TESTS_PMM_PCM
   REPO="$T/repo"
   mkdir -p "$HOME" "$REPO/packages/anfs/tests" "$REPO/packages/anfs/home/.local/lib" "$REPO/packages/a/tests" \
@@ -42,6 +42,7 @@ STUB
   chmod +x "$T/bats"
   export T REPO BATS="$T/bats"
   TIMES="$XDG_CACHE_HOME/anfs/test-times"
+  HIST="$XDG_STATE_HOME/anfs/tests/$(date -u +%Y-%m).jsonl"
   LOCK="$XDG_CACHE_HOME/anfs/tests.lock"
 }
 
@@ -50,6 +51,13 @@ STUB
 all() {
   run --separate-stderr env -u BATS_TEST_TIMEOUT ${TO:+BATS_TEST_TIMEOUT=$TO} \
     "$REPO/packages/anfs/tests/all" -j 1 "$@" </dev/null
+  # the summary line (N passed, ...) into SUM, the line before it into PRE
+  local k
+  SUM="" PRE=""
+  for (( k = 0; k < ${#lines[@]}; k++ )); do
+    [[ "${lines[k]}" =~ ^[0-9]+\ passed,\  ]] || continue
+    SUM="${lines[k]}"; (( k == 0 )) || PRE="${lines[k-1]}"
+  done
 }
 
 @test "no times file: largest first; every file's time written, from the repo's root" {
@@ -61,7 +69,7 @@ packages/a/tests/z.bats
 packages/b/tests/w.bats" ]
   [ "$(cut -d' ' -f2 "$TIMES")" = "$(printf '%s\n' packages/a/tests/{x,y,z}.bats packages/b/tests/w.bats)" ]
   ! grep -vE '^[0-9]+ packages/' "$TIMES"
-  [ "${lines[-1]%%,*}" = "4 passed" ]
+  [ "${SUM%%,*}" = "4 passed" ]
 }
 
 @test "times: the longest first; a file with no time before them, largest first" {
@@ -109,8 +117,8 @@ t packages/a/tests/z.bats
   [ "$status" -eq 1 ]
   (( SECONDS - t0 < 20 ))
   [[ "$output" == *"FAIL    2 ok   1 failed"*"packages/b/tests/h.bats"* ]] || { echo "$output"; return 1; }
-  [[ "$output" == *"not ok 2 hangs # timeout after 1s"* ]]
-  [ "${lines[-1]%%,*}" = "2 passed" ]
+  [[ "$output" == *"not ok 2 hangs in "*"ms # timeout after 1s"* ]]
+  [ "${SUM%%,*}" = "2 passed" ]
 }
 
 @test "no test waits for every job or clears the per-test timeout: either holds the test until it times out" {
@@ -131,7 +139,7 @@ t packages/a/tests/z.bats
   [[ "$output" == *"ok      1 ok   0 failed    "*"s  packages/a/tests/x.bats (rerun alone)"* ]]
   [[ "$output" == *"== packages/a/tests/x.bats (flaky: its first run)"$'\n'"not ok 1 t"* ]]
   [[ "$output" == *"flaky: packages/a/tests/x.bats (failed, then passed alone)"* ]]
-  [ "${lines[-1]%%,*}" = "3 passed" ]
+  [ "${SUM%%,*}" = "3 passed" ]
   echo BROKEN >> "$REPO/packages/b/tests/w.bats"
   all --rerun b
   [ "$status" -eq 1 ]
@@ -142,14 +150,14 @@ t packages/a/tests/z.bats
 @test "timing: run unless --no-timing or ANFS_RUN (a dispatched run) says not" {
   all b
   [[ "$(cat "$T/args")" != *--filter-tags* ]]
-  [[ "${lines[-1]}" != *timing* ]]
+  [[ "$output" != *"timing tests left out"* ]]
   all --no-timing b
-  [ "$(cat "$T/args")" = "--tap --filter-tags !timing $REPO/packages/b/tests/w.bats" ]
-  [ "${lines[-2]}" = "timing tests left out (--no-timing)" ]
+  [ "$(cat "$T/args")" = "--tap --timing --filter-tags !timing $REPO/packages/b/tests/w.bats" ]
+  [ "$PRE" = "timing tests left out (--no-timing)" ]
   rm "$T/args"
   ANFS_RUN=r-1 all b
-  [ "$(cat "$T/args")" = "--tap --filter-tags !timing $REPO/packages/b/tests/w.bats" ]
-  [ "${lines[-2]}" = "timing tests left out (ANFS_RUN is set)" ]
+  [ "$(cat "$T/args")" = "--tap --timing --filter-tags !timing $REPO/packages/b/tests/w.bats" ]
+  [ "$PRE" = "timing tests left out (ANFS_RUN is set)" ]
 }
 
 @test "--changed: only the map's files (tests/affected); not with tools" {
@@ -160,8 +168,8 @@ t packages/a/tests/z.bats
   all --changed
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
   [ "$(cat "$T/order")" = packages/a/tests/y.bats ]
-  [ "${lines[-2]}" = "--changed main: 1 of 4 files" ]
-  [[ "${lines[-1]}" =~ ^1\ passed,\ 0\ failed,\ 1\ files,\ 1\ at\ a\ time,\ [0-9]+s$ ]]
+  [ "$PRE" = "--changed main: 1 of 4 files" ]
+  [[ "$SUM" =~ ^1\ passed,\ 0\ failed,\ 1\ files,\ 1\ at\ a\ time,\ [0-9]+s$ ]]
   all --changed main a
   [ "$status" -eq 64 ]
 }
@@ -211,4 +219,43 @@ hold() { mkdir -p "$LOCK"; sleep 60 & HOLDER=$!; echo "$HOLDER" > "$LOCK/pid"; }
     /[^[:space:]]/ { prev = $0 }
   ' $(ls "$SRC"/packages/*/tests/*.bats | grep -v /runner.bats)
   [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "the history: a run line, a line per file and per test, appended to the UTC month's jsonl; the slowest files after the totals" {
+  all a
+  [ "$status" -eq 0 ]
+  [ "$(jq -r .kind "$HIST" | sort | uniq -c | awk '{print $2 "=" $1}' | paste -sd' ' -)" = "file=3 run=1 test=3" ]
+  run jq -c 'select(.kind == "run") | del(.at, .id, .secs, .host)' "$HIST"
+  [ "$output" = '{"kind":"run","repo":"repo","head":null,"dirty":false,"mode":"files","base":null,"selected":3,"total":4,"passed":3,"failed":0,"skipped":0,"flaky":[],"jobs":1,"anfs_run":null}' ]
+  id=$(jq -r 'select(.kind == "run") | .id' "$HIST")
+  run jq -c 'select(.kind == "file" and .file == "packages/a/tests/x.bats") | del(.secs)' "$HIST"
+  [ "$output" = '{"kind":"file","run":"'"$id"'","file":"packages/a/tests/x.bats","passed":1,"failed":0,"timed_out":0}' ]
+  run jq -c 'select(.kind == "test") | [.file, .n, .name, .ms, .ok, .skip]' "$HIST"
+  [ "${lines[0]}" = '["packages/a/tests/x.bats",1,"t",null,true,false]' ]
+  # a second run appends
+  ANFS_RUN=r-9 all --no-timing b
+  [ "$(jq -r 'select(.kind == "run") | .anfs_run' "$HIST")" = "null
+r-9" ]
+  [[ "$output" == *"$SUM"$'\n\n'"slowest files:"$'\n'*"s  packages/b/tests/w.bats"* ]]
+}
+
+@test "the history from the real bats: each test's ms, a skip, a failure, a timeout, a name that needs escaping; every line JSON, under 4 KB" {
+  command -v bats >/dev/null || skip "no bats on PATH"
+  BATS="$(command -v bats)"
+  rm -f "$REPO"/packages/*/tests/*.bats
+  printf '%s\n' '@test "a \"q\" \\ b	tab" { true; }' '@test "s" { skip "why"; }' '@test "f" { false; }' '@test "h" { sleep 5; }' > "$REPO/packages/b/tests/h.bats"
+  TO=1 all
+  [ "$status" -eq 1 ]
+  while IFS= read -r l; do
+    (( ${#l} < 4096 ))
+    jq -e . <<< "$l" >/dev/null
+  done < "$HIST"
+  run jq -c 'select(.kind == "test") | [.n, .name, .ok, .skip, (.ms | type)]' "$HIST"
+  [ "$output" = '[1,"a \"q\" \\ b\ttab",true,false,"number"]
+[2,"s",true,true,"number"]
+[3,"f",false,false,"number"]
+[4,"h",false,false,"number"]' ] || { echo "$output"; return 1; }
+  run jq -c 'select(.kind != "test") | [.kind, .passed, .failed, .skipped, .timed_out, .mode, .dirty]' "$HIST"
+  [ "$output" = '["file",1,2,null,1,null,null]
+["run",1,2,1,null,"full",false]' ] || { echo "$output"; return 1; }
 }

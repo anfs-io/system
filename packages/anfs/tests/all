@@ -18,6 +18,8 @@
 # the file from the repo's root, merged with what is there), and the next run starts the longest
 # first. A run of every file takes ${XDG_CACHE_HOME:-~/.cache}/anfs/tests.lock (the holder's pid
 # inside; a dead holder's is broken): one at a time on a host, a second waits and says so.
+# Each run is appended to ${XDG_STATE_HOME:-~/.local/state}/anfs/tests/<YYYY-MM>.jsonl (a run
+# line, a line per file and per test; AGENTS.md, Testing); the 5 slowest files end the output.
 set -euo pipefail
 # the bash floor, from this tree (mapfile and the rest need 5)
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../home/.local/lib/anfs/bash.sh"
@@ -121,7 +123,7 @@ fi
 
 out=$(mktemp -d "${TMPDIR:-/tmp}/anfs-tests.XXXXXX")
 trap 'rm -rf "$out"; (( ! locked )) || rm -rf -- "$lock"' EXIT
-t0=$(date +%s)
+t0=$(date +%s) at=$(date -u +%Y-%m-%dT%H:%M:%SZ) month=$(date -u +%Y-%m)
 
 # the timing tests (CPU and latency budgets) only in the foreground: not under anfsd, nor asked off
 filter=()
@@ -130,7 +132,7 @@ filter=()
 # One file's TAP to <tap>; its counts into pass and fail (a file that died before its plan line
 # counts as one more failure)
 bats_file() {
-  "$bats" --tap ${filter[@]+"${filter[@]}"} "$1" </dev/null >"$2" 2>&1 || true
+  "$bats" --tap --timing ${filter[@]+"${filter[@]}"} "$1" </dev/null >"$2" 2>&1 || true
   pass=$(grep -c '^ok ' "$2" || true)
   fail=$(grep -c '^not ok ' "$2" || true)
   grep -q '^1\.\.' "$2" || fail=$(( fail + 1 ))
@@ -209,5 +211,66 @@ if [[ -n "$changed" ]]; then
   echo "--changed $base: ${#files[@]} of $of files"
 fi
 (( timing )) || echo "timing tests left out ($([[ -n "${ANFS_RUN:-}" ]] && echo "ANFS_RUN is set" || echo --no-timing))"
-echo "$pass passed, $fail failed, ${#files[@]} files${off}, $jobs at a time, $(( $(date +%s) - t0 ))s"
+secs=$(( $(date +%s) - t0 ))
+echo "$pass passed, $fail failed, ${#files[@]} files${off}, $jobs at a time, ${secs}s"
+
+# The run's history, for audits: ${XDG_STATE_HOME:-~/.local/state}/anfs/tests/<YYYY-MM>.jsonl (the
+# UTC month): a run line, a line per file and a line per test (AGENTS.md, Testing), each one
+# write to the file opened for appending
+# A JSON string: \ " and the control characters escaped (the rest of C0 dropped), at most 500 bytes
+js() {
+  local s="${1:0:500}"
+  local LC_ALL=C
+  s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; s="${s//$'\t'/\\t}"; s="${s//$'\n'/\\n}"; s="${s//$'\r'/\\r}"
+  s="${s//[$'\001'-$'\037']/}"
+  printf '"%s"' "$s"
+}
+history() {
+  local dir="${XDG_STATE_HOME:-$HOME/.local/state}/anfs/tests" id head=null dirty=false mode=full b=null
+  local n rel l name ms ok skip tp tf to nfile skipped=0 total=0 f fl="" k=0
+  mkdir -p "$dir" 2>/dev/null && exec 9>>"$dir/$month.jsonl" || { echo "all: could not write $dir/$month.jsonl" >&2; return 0; }
+  id="$(date -u +%Y%m%dT%H%M%SZ)-$$-$RANDOM"
+  if git -C "$repo" rev-parse -q --verify HEAD >/dev/null 2>&1; then
+    head=$(js "$(git -C "$repo" rev-parse HEAD)")
+    [[ -z "$(git -C "$repo" status --porcelain 2>/dev/null)" ]] || dirty=true
+  fi
+  if [[ -n "$changed" ]]; then mode=changed b=$(js "$base"); elif (( ${#tools[@]} )); then mode=files; fi
+  for f in "$repo"/packages/*/tests/*.bats; do
+    [[ "${ANFS_TESTS_PMM_PCM:-}" == 1 || ! "$f" =~ /packages/(pmm|pcm)/tests/ ]] && total=$(( total + 1 ))
+  done
+  for n in $(seq 0 $(( i - 1 ))); do
+    rel="${files[$n]#"$repo"/}" tp=0 tf=0 to=0 nfile=0
+    while IFS= read -r l; do
+      [[ "$l" =~ ^(not\ )?ok\ ([0-9]+)\ (.*)$ ]] || continue
+      ok=true skip=false ms=null
+      [[ -z "${BASH_REMATCH[1]}" ]] || ok=false
+      nfile="${BASH_REMATCH[2]}" name="${BASH_REMATCH[3]}"
+      if [[ "$name" =~ ^(.*)\ \#\ skip(\ .*)?$ ]]; then skip=true name="${BASH_REMATCH[1]}"; skipped=$(( skipped + 1 )); fi
+      if [[ "$name" =~ ^(.*)\ \#\ timeout\ after\ .*$ ]]; then to=$(( to + 1 )) name="${BASH_REMATCH[1]}"; fi
+      if [[ "$name" =~ ^(.*)\ in\ ([0-9]+)ms$ ]]; then name="${BASH_REMATCH[1]}" ms="${BASH_REMATCH[2]}"; fi
+      if [[ "$ok" == true && "$skip" == false ]]; then tp=$(( tp + 1 )); elif [[ "$ok" == false ]]; then tf=$(( tf + 1 )); fi
+      printf '{"kind":"test","run":"%s","file":%s,"n":%d,"name":%s,"ms":%s,"ok":%s,"skip":%s}\n' \
+        "$id" "$(js "$rel")" "$nfile" "$(js "$name")" "$ms" "$ok" "$skip" >&9
+    done < "$out/$n.tap"
+    grep -q '^1\.\.' "$out/$n.tap" || tf=$(( tf + 1 ))
+    read -r f _ < "$out/$n.time"
+    printf '{"kind":"file","run":"%s","file":%s,"secs":%d,"passed":%d,"failed":%d,"timed_out":%d}\n' \
+      "$id" "$(js "$rel")" "$f" "$tp" "$tf" "$to" >&9
+  done
+  for n in ${flaky[@]+"${flaky[@]}"}; do
+    (( k++ < 20 )) || break
+    fl+="${fl:+,}$(js "${files[$n]#"$repo"/}")"
+  done
+  printf '{"kind":"run","at":"%s","id":"%s","repo":%s,"head":%s,"dirty":%s,"mode":"%s","base":%s,"selected":%d,"total":%d,"passed":%d,"failed":%d,"skipped":%d,"flaky":[%s],"jobs":%d,"secs":%d,"anfs_run":%s,"host":%s}\n' \
+    "$at" "$id" "$(js "${repo##*/}")" "$head" "$dirty" "$mode" "$b" "${#files[@]}" "$total" \
+    "$(( pass - skipped ))" "$fail" "$skipped" "$fl" "$jobs" "$secs" \
+    "$( [[ -n "${ANFS_RUN:-}" ]] && js "$ANFS_RUN" || echo null)" "$(js "$(hostname -s 2>/dev/null || hostname)")" >&9
+  exec 9>&-
+}
+history
+
+# the slowest files, as RSpec's --profile does
+echo
+echo "slowest files:"
+cat "$out"/*.time | sort -k1,1nr | head -n 5 | while read -r secs rel; do printf '%5ds  %s\n' "$secs" "$rel"; done
 (( fail == 0 ))
