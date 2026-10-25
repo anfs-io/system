@@ -87,12 +87,13 @@ local_ssh() {
   grep -qx 'ANFS_IMAGE_GUEST_USER=pmm' "$e"
   grep -qx "ANFS_IMAGE_GUEST_KEY=$PMM_DATA_HOME/keys/d/id_ed25519" "$e"
   grep -qx 'ANFS_IMAGE_SSH_PUBKEY=ssh-ed25519 AAAAstub pmm' "$e"
-  grep -q '^ANFS_IMAGE_GUEST_EXEC=/.*[^ ]$' "$e" && ! grep -q '^ANFS_IMAGE_GUEST_EXEC=.* ' "$e"
+  grep -q '^ANFS_IMAGE_GUEST_EXEC=/.*[^ ]$' "$e"
+  not grep -q '^ANFS_IMAGE_GUEST_EXEC=.* ' "$e"
   grep -q '^ANFS_IMAGE_GUEST_PUSH=/' "$e"
   grep -q '^ANFS_IMAGE_WORK=/' "$e"
   [ "$(wc -l < "$e")" -eq 16 ]
   # nothing of the old names, in what it was given or in what went to the guest
-  ! grep -q 'PIM_' "$e" "$FIX/rest.20-x.fix" "$PMM_CALLS"
+  not grep -q 'PIM_' "$e" "$FIX/rest.20-x.fix" "$PMM_CALLS"
   # in the image's directory, with a work directory that is gone afterwards
   [ "$(cat "$FIX/work.20-x.fix")" = "$(cd "$d" && pwd -P)"$'\n'work-is-there ]
   [ ! -e "$(sed -n 's/^ANFS_IMAGE_WORK=//p' "$e")" ]
@@ -123,7 +124,7 @@ local_ssh() {
   [[ "$output" == *"20-x.fix failed; the whole output is in"* ]]
   [[ "$output" != *"30-after.sh"* ]]
   [ -z "$(meta_get d arm64 .cache_key)" ]
-  ! ls "$PMM_DATA_HOME"/images/d/arm64/*.qcow2* 2>/dev/null
+  not ls "$PMM_DATA_HOME"/images/d/arm64/*.qcow2* 2>/dev/null
 }
 
 @test "the two guest scripts: arguments arrive as they were given, stdin passes through, push copies a file and a tree" {
@@ -209,7 +210,7 @@ local_ssh() {
   run cmd_image_build d
   [ "$status" -ne 0 ]
   [[ "$output" == *"does not validate"* ]]
-  ! grep -q qemu-system "$PMM_CALLS"
+  not grep -q qemu-system "$PMM_CALLS"
   rm "$FIX/extra"
   run cmd_image_validate d
   [ "$status" -eq 0 ]
@@ -245,7 +246,7 @@ local_ssh() {
   run cmd_image_build d
   echo "$output"
   [ "$status" -ne 0 ]
-  ! grep -q qemu-system "$PMM_CALLS"
+  not grep -q qemu-system "$PMM_CALLS"
 }
 
 @test "validate: a step nothing provides fails, naming the extension; so does one with none, and what check prints" {
@@ -270,7 +271,7 @@ local_ssh() {
   run cmd_image_build d
   [ "$status" -ne 0 ]
   [[ "$output" == *"nothing provides .yml steps"* ]]
-  ! grep -q qemu-system "$PMM_CALLS"
+  not grep -q qemu-system "$PMM_CALLS"
   # check says nothing: only what nothing provides is left
   rm "$FIX/missing" "$d/provision/README" "$d/provision/50-site.yml"
   run cmd_image_validate d
@@ -433,8 +434,8 @@ exec su -l u -c bash -l -s" ]
   [ "$(grep -n 'pmm-askpass\|shutdown -r' "$PMM_CALLS" | sed -E "s/^[0-9]+:ssh //; s/^umask.*/install/; s/^SUDO_ASKPASS=\/tmp\/pmm-askpass sudo -A -- .*tar -C.*/files/; s/^SUDO_ASKPASS=\/tmp\/pmm-askpass sudo -A -- .*'bash' '-s'$/sh/; s/^SUDO_ASKPASS=\/tmp\/pmm-askpass sudo -A -- 'id' '-u'$/fix/; s/^SUDO_ASKPASS=\/tmp\/pmm-askpass sudo -A -- 'sh' '-c'.*pushed'$/fix-push/; s/^SUDO_ASKPASS=\/tmp\/pmm-askpass sudo -A -- 'rm' '-rf' '\/tmp\/pmm-files'$/files-out/; s/^rm -f \/tmp\/pmm-askpass$/remove/; s/.*shutdown -r.*/reboot/" | paste -sd' ' -)" = "install files sh fix fix-push files-out remove reboot" ]
   # the provisioner is told how to be root, never the password
   e="$FIX/env.20-x.fix"
-  ! grep -q s3cret "$e" "$FIX/rest.20-x.fix"
-  ! grep -rq s3cret "$PMM_STATE_HOME"
+  not grep -q s3cret "$e" "$FIX/rest.20-x.fix"
+  not grep -rq s3cret "$PMM_STATE_HOME"
   grep -qx 'ANFS_IMAGE_BACKEND=tart' "$e"
   grep -qx 'ANFS_IMAGE_USER=owner' "$e"
   grep -qx 'ANFS_IMAGE_GUEST_USER=admin' "$e"
@@ -457,7 +458,7 @@ exec su -l u -c bash -l -s" ]
   grep -qx "tart delete pmm-image-m-test" "$PMM_CALLS"
   [ ! -e "$TART_STUB/pmm-image-m-test" ] && [ -f "$TART_STUB/pmm-image-m-$key" ]
   [ ! -e "$PMM_STATE_HOME/build/test-m-arm64" ]
-  ! grep -rq s3cret "$PMM_STATE_HOME"
+  not grep -rq s3cret "$PMM_STATE_HOME"
   # one that fails: not tested, and nothing of the test is left
   yq -i 'del(.tested_key)' "$PMM_DATA_HOME/images/m/arm64/meta.yml"
   export PMM_STUB_FAIL_SCRIPT=1; : > "$T/fail-next"
@@ -483,7 +484,7 @@ exec su -l u -c bash -l -s" ]
   : > "$PMM_CALLS"
   run cmd_image_build c
   [ "$status" -eq 0 ]
-  ! grep -q authorized_keys "$PMM_CALLS"
+  not grep -q authorized_keys "$PMM_CALLS"
 }
 
 @test "nothing in the repository names a PIM_ variable" {

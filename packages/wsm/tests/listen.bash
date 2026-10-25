@@ -55,9 +55,6 @@ until_() {
   return 1
 }
 ended() { [[ -s "$T/l$1.rc" ]]; }
-# not <command...>: fails the test when the command succeeds (a bare `! command` does so only as a
-# test's last line: bash's errexit ignores a negated command)
-not() { ! "$@"; }
 listening() { grep -q "\"listener\":{\"pid\":$(cat "$T/l$1.pid" 2>/dev/null)," "$L/coordinator.json" 2>/dev/null; }
 rc() { cat "$T/l$1.rc"; }
 # The listener's rounds (events.sh's ANFS_EVENTS_TICKS: the count its tick writes; one listener at

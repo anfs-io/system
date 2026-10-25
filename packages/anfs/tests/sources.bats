@@ -3,6 +3,8 @@
 # Remotes are local bare repos reached through file:// URLs, so nothing touches the network.
 # Run: bats packages/anfs/tests/
 
+load not
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -193,7 +195,7 @@ remote() {
   gitsrc_update a
   GITSRC_UPDATE_TTL=3600
   gitsrc_stale b
-  ! gitsrc_stale a
+  not gitsrc_stale a
   run gitsrc_update_stale
   [[ "$output" == *"Cloning: $b"* ]]
   [[ "$output" != *"Updating: a"* ]]
@@ -207,7 +209,7 @@ remote() {
   run gitsrc_update_stale
   [[ "$output" == *"Not updated (unreachable): gone"* ]]
   [ -f "$T/cache/updated/gone.failed" ]
-  ! gitsrc_stale gone
+  not gitsrc_stale gone
   run gitsrc_update_stale
   [[ "$output" != *"gone"* ]]
   # an explicit update still tries, and the failure stays recorded

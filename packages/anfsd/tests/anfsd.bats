@@ -6,6 +6,8 @@
 # launchctl and systemctl are stubs. Never the network, never a real service.
 # Run: bats packages/anfsd/tests </dev/null
 
+load ../../anfs/tests/not
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -68,7 +70,7 @@ hook() {
   tr -d ' \n' < "$PLIST" | grep -q "<array><string>$REL</string><string>run</string></array>"
   grep -q "<key>StandardErrorPath</key><string>$HOME/.local/state/anfsd/anfsd.log</string>" "$PLIST"
   # normal priority: no background QoS, which its runs (and their tests) would inherit
-  ! grep -q ProcessType "$PLIST"
+  not grep -q ProcessType "$PLIST"
   grep -qx "launchctl bootstrap gui/$(id -u) $PLIST" "$STUB/svc.log"
   # the XDG rule: nothing in CONFIG but the linked settings
   [ "$(cd "$HOME/.config" && find . ! -type d | sort | tr '\n' ' ')" = "./anfsd/anfsd.env " ]
@@ -84,7 +86,7 @@ hook() {
   grep -qx 'Restart=on-failure' "$UNIT"
   grep -qx "ExecStart=$REL run" "$UNIT"
   grep -qx "Environment=\"HOME=$HOME\"" "$UNIT"
-  ! grep -Eq '^(Nice|CPUSchedulingPolicy|IOSchedulingClass)=' "$UNIT"
+  not grep -Eq '^(Nice|CPUSchedulingPolicy|IOSchedulingClass)=' "$UNIT"
 }
 
 @test "ANFSD_BIN: its path in the unit, the release still fetched when pinned" {

@@ -4,6 +4,8 @@
 # ~/.config. pcm's token and pmm's sockets and ssh entries: pcm-local-env.bats, pmm-runtime.bats.
 # Run: bats packages/anfs/tests/xdg.bats
 
+load not
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -31,7 +33,7 @@ setup() {
 }
 
 @test "install.sh seeds no user.list: anfs src add makes it" {
-  ! grep -n 'install_configs' "$REPO/install.sh"
-  ! grep -nE '>[[:space:]]*"?\$ANFS_USER_LIST' "$REPO/install.sh"
+  not grep -n 'install_configs' "$REPO/install.sh"
+  not grep -nE '>[[:space:]]*"?\$ANFS_USER_LIST' "$REPO/install.sh"
   grep -q 'touch "$user_file"' "$REPO/packages/anfs/home/.local/lib/anfs/sources.sh"
 }

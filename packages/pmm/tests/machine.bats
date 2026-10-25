@@ -34,9 +34,9 @@ teardown() {
   [ "$(state_get web1 .key)" = "$KEY" ]
   [ "$(state_get web1 .user)" = pmm ]
   # a boot account is the stock image's (tart): this build has none
-  ! grep -q '^boot:' "$(state_file web1)"
+  not grep -q '^boot:' "$(state_file web1)"
   [ "$(held deb)" = web1 ]
-  ! grep -q qemu-system "$PMM_CALLS"
+  not grep -q qemu-system "$PMM_CALLS"
   [ "$(mach_state web1)" = stopped ]
   ANFS_JSON=true run cmd_list
   [ "$(yq -p json -r '.[] | select(.machine == "web1") | .status + " " + .image' <<< "$output")" = "stopped local/deb" ]
@@ -78,7 +78,7 @@ teardown() {
   run cli_call run nope --name web3
   [ "$status" -ne 0 ]
   [[ "$output" == *"image 'nope' not found"* ]]
-  ! mach_exists web3
+  not mach_exists web3
   [ ! -e "$PMM_STATE_HOME/draft" ]
   # settings that do not validate, and a making that dies part way: no draft is left either
   run cli_call run deb --name web3 --memory bogus
@@ -88,7 +88,7 @@ teardown() {
   run cli_call run deb --name web3
   [ "$status" -ne 0 ]
   [[ "$output" == *"the build failed"* ]]
-  ! mach_exists web3
+  not mach_exists web3
   [ ! -e "$PMM_STATE_HOME/draft" ]
 }
 
@@ -132,7 +132,7 @@ teardown() {
   run cli_call down deb
   echo "$output"
   [[ "$output" == *"Stopping deb"*"Removed deb"* ]]
-  ! mach_exists deb
+  not mach_exists deb
   [ ! -e "$PMM_DATA_HOME/machines/deb" ]
   # one run without it stays
   cli_call run deb >/dev/null

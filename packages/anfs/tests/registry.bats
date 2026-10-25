@@ -3,6 +3,8 @@
 # and what tab completion offers all come from the declaration.
 # Run: bats packages/anfs/tests/
 
+load not
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -271,7 +273,7 @@ SH
   [[ "$output" != *"link add"* ]]
   [[ "$output" == *"--version"* ]]
   # ls is not a line of its own
-  ! grep -qE '^  ls( |$)' <<< "$output"
+  not grep -qE '^  ls( |$)' <<< "$output"
 }
 
 @test "a command's own help: usage, summary, alias, options" {
@@ -314,13 +316,13 @@ complete() { "$TOOL" __complete "$@"; }
   [[ "$output" == *"list"$'\t'"List the things (alias: ls)"* ]]
   [[ "$output" == *"remove"$'\t'"Remove things (alias: rm)"* ]]
   [[ "$output" == *"link"$'\t'"Things linked to places"* ]]
-  ! grep -qE '^(ls|rm)	' <<< "$output"
-  ! grep -q hidden <<< "$output"
+  not grep -qE '^(ls|rm)	' <<< "$output"
+  not grep -q hidden <<< "$output"
 }
 
 @test "an alias is offered only when what is typed can be nothing else" {
   run complete "l"
-  ! grep -qE '^ls	' <<< "$output"
+  not grep -qE '^ls	' <<< "$output"
   run complete "rm"
   [[ "$output" == *"rm"$'\t'"alias of remove"* ]]
 }
@@ -371,7 +373,7 @@ complete() { "$TOOL" __complete "$@"; }
   run complete link ""
   [[ "$output" == *"add"$'\t'"Link a directory"* ]]
   [[ "$output" == *"remove"$'\t'"Unlink (alias: rm)"* ]]
-  ! grep -qE '^rm	' <<< "$output"
+  not grep -qE '^rm	' <<< "$output"
   run complete link rm ""
   [ "$output" = ":dirs" ]
 }
@@ -592,5 +594,5 @@ SH
   [ -z "$bad" ] || { printf '%s' "$bad"; false; }
   # the five with settings, psm without
   for t in anfs ppm pcm pmm wsm; do grep -rqs anfs_config_declare "$root/$t/home/.local"; done
-  ! grep -rqs anfs_config_declare "$root/psm/home/.local"
+  not grep -rqs anfs_config_declare "$root/psm/home/.local"
 }

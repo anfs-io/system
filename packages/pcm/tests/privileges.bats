@@ -142,7 +142,7 @@ services:
   echo "app localhost/pcm-snapshot/db-app:before" > "$PCM_STATE_HOME/snapshots/db/before"
   load_sources
   compose_flags a/db
-  ! grep -q 'image:' "$(override_file a/db)"
+  not grep -q 'image:' "$(override_file a/db)"
 
   echo before > "$PCM_STATE_HOME/snapshots/db/active"
   compose_flags a/db

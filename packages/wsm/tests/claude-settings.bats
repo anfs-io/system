@@ -236,7 +236,7 @@ EOF
   kill "$hp" 2>/dev/null || true
   [ "$rc" -eq 0 ] || { cat "$BATS_TEST_TMPDIR/l.out"; false; }
   grep -q 'deploy.done' "$BATS_TEST_TMPDIR/l.out"
-  ! grep -q 'report.filed' "$BATS_TEST_TMPDIR/l.out"
+  not grep -q 'report.filed' "$BATS_TEST_TMPDIR/l.out"
 }
 
 # --- the status line ------------------------------------------------------------------------------

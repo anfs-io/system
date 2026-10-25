@@ -99,11 +99,11 @@ setup() {
   PMM_INSTALL=validate run cmd_install acme/
   [ "$status" -eq 0 ]
   [[ "$output" == *"2 machine(s): 0 error(s)"* ]]
-  ! grep -q qemu "$PMM_CALLS"
+  not grep -q qemu "$PMM_CALLS"
   PMM_INSTALL=create run cmd_install acme/
   [ "$status" -eq 0 ]
   mach_exists web; mach_exists db
-  ! grep -q qemu-system "$PMM_CALLS"
+  not grep -q qemu-system "$PMM_CALLS"
   run cmd_install nope/
   [ "$status" -ne 0 ]
 }
@@ -153,19 +153,19 @@ setup() {
   [[ "$output" == *"the name 'images'"* ]]
   PMM_INSTALL=create run cli_call install images
   [ "$status" -ne 0 ]
-  ! mach_exists images
+  not mach_exists images
   rm "$T/srcs/acme/machines/images/machine.yml"
   load_machines
   run cli_call run deb --name networks
   [ "$status" -ne 0 ]
   [[ "$output" == *"not 'images' or 'networks'"* ]]
-  ! mach_exists networks
+  not mach_exists networks
   # pmm-image-... are the builds in tart's store, and a tart machine is pmm-<name>
   run cli_call run deb --name image-deb-test
   [ "$status" -ne 0 ]
   [[ "$output" == *"not 'image-...'"* ]]
-  ! mach_exists image-deb-test
+  not mach_exists image-deb-test
   run cli_call run deb --name images --no-start
   [ "$status" -ne 0 ]
-  ! mach_exists images
+  not mach_exists images
 }

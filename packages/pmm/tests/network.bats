@@ -24,14 +24,14 @@ lab() { network "$PMM_NETWORKS_HOME/lab" "$(printf 'kind: nat\nsubnet: 10.20.0.0
   [ "$SN_MASK" = 255.255.255.0 ]
   subnet_parse 172.16.8.0/22
   [ "$SN_MASK" = 255.255.252.0 ]
-  ! subnet_parse 10.20.0.1/24        # not the network's address
-  ! subnet_parse 10.20.0.0/30
-  ! subnet_parse 10.20.0.0
-  ! subnet_parse 10.20.300.0/24
+  not subnet_parse 10.20.0.1/24        # not the network's address
+  not subnet_parse 10.20.0.0/30
+  not subnet_parse 10.20.0.0
+  not subnet_parse 10.20.300.0/24
   subnet_has 10.20.0.0/24 10.20.0.11
-  ! subnet_has 10.20.0.0/24 10.20.0.1     # the host's
-  ! subnet_has 10.20.0.0/24 10.20.0.255
-  ! subnet_has 10.20.0.0/24 10.21.0.11
+  not subnet_has 10.20.0.0/24 10.20.0.1     # the host's
+  not subnet_has 10.20.0.0/24 10.20.0.255
+  not subnet_has 10.20.0.0/24 10.21.0.11
 }
 
 @test "validate: kinds, what each needs, a subnet two networks share, a name too long for a bridge" {
@@ -92,8 +92,8 @@ lab() { network "$PMM_NETWORKS_HOME/lab" "$(printf 'kind: nat\nsubnet: 10.20.0.0
   network "$PMM_NETWORKS_HOME/lan" "$(printf 'kind: bridged\ninterface: br0')"
   load_machines
   cli_call "network install" iso >/dev/null
-  ! grep -q "<forward" "$VIRSH_STUB/pmm-iso.xml"
-  ! grep -q "<domain" "$VIRSH_STUB/pmm-iso.xml"
+  not grep -q "<forward" "$VIRSH_STUB/pmm-iso.xml"
+  not grep -q "<domain" "$VIRSH_STUB/pmm-iso.xml"
   run cli_call "network install" lan
   [ "$status" -ne 0 ]
   [[ "$output" == *"the host has no bridge 'br0'"* ]]
@@ -151,7 +151,7 @@ lab() { network "$PMM_NETWORKS_HOME/lab" "$(printf 'kind: nat\nsubnet: 10.20.0.0
   run cli_call "network create" bad --kind nat
   [ "$status" -ne 0 ]
   [[ "$output" == *"subnet: is required"* ]]
-  ! net_installed bad
+  not net_installed bad
   run cli_call "network create" x
   [ "$status" -eq 64 ]
   # a bridged one is the name of a bridge the host has
@@ -219,7 +219,7 @@ lab() { network "$PMM_NETWORKS_HOME/lab" "$(printf 'kind: nat\nsubnet: 10.20.0.0
   echo "$output"
   [ "$status" -eq 0 ]
   [ ! -f "$VIRSH_STUB/pmm-lab.state" ]
-  ! grep -qx "allow pmm-lab" "$PMM_BRIDGE_CONF"
+  not grep -qx "allow pmm-lab" "$PMM_BRIDGE_CONF"
   grep -qx "allow br0" "$PMM_BRIDGE_CONF"            # the host's bridge is not pmm's to forget
   [[ "$output" == *"Removed network lab (still defined by local)"* ]]
   [ -f "$PMM_NETWORKS_HOME/lab/network.yml" ]         # a definition is never removed
@@ -285,7 +285,7 @@ lab() { network "$PMM_NETWORKS_HOME/lab" "$(printf 'kind: nat\nsubnet: 10.20.0.0
   grep -A2 -x "Host web1" "$PMM_SSH_CONFIG" | grep -qx "  Port 22"
   grep -A2 -x "Host edge" "$PMM_SSH_CONFIG" | grep -qx "  Port $PMM_SSH_PORT_BASE"
   cli_call down web1 >/dev/null
-  ! grep -qx "Host web1" "$PMM_SSH_CONFIG"
+  not grep -qx "Host web1" "$PMM_SSH_CONFIG"
   grep -qx "Host plain" "$PMM_SSH_CONFIG"
 }
 
@@ -320,5 +320,5 @@ lab() { network "$PMM_NETWORKS_HOME/lab" "$(printf 'kind: nat\nsubnet: 10.20.0.0
   [ "$status" -eq 0 ]
   [ ! -f "$VIRSH_STUB/pmm-lab.state" ]
   [ ! -f "$PMM_SSH_CONFIG" ]
-  ! grep -qx "allow pmm-lab" "$PMM_BRIDGE_CONF"
+  not grep -qx "allow pmm-lab" "$PMM_BRIDGE_CONF"
 }

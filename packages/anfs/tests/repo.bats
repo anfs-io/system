@@ -3,6 +3,8 @@
 # status, update, the ssh rewrite. Remotes are local bare repos over file://; no network.
 # Run: bats packages/anfs/tests/
 
+load not
+
 setup() {
   # shellcheck source=/dev/null
   source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/repo.sh"
@@ -98,7 +100,7 @@ push_more() {
   anfs_repo_clone "$url" "$d"
   [ "$(anfs_repo_status "$d")" = clean ]
   [ "$(anfs_repo_ahead "$d")" = 0 ]
-  ! anfs_repo_dirty "$d"
+  not anfs_repo_dirty "$d"
   echo x > "$d/untracked"
   anfs_repo_dirty "$d"
   [ "$(anfs_repo_status "$d")" = dirty ]

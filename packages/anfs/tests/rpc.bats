@@ -4,6 +4,8 @@
 # $ANFS_BIN_DIR. Requests are piped in; nothing here touches a real tool.
 # Run: bats packages/anfs/tests/rpc.bats
 
+load not
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -192,7 +194,7 @@ gone() {
 @test "a read is not an event: reads run with ANFS_LOG=off" {
   unset ANFS_LOG
   rpc <<<'{"run":["ppm","list"]}' >/dev/null
-  ! grep -q 'ppm\[' "$HOME/.local/state/anfs/anfs.log"
+  not grep -q 'ppm\[' "$HOME/.local/state/anfs/anfs.log"
   rpc --grant write <<<'{"run":["ppm","install","a"]}' >/dev/null
   grep -q 'ppm\[[0-9]*\] end: [0-9]*-[0-9]* 0$' "$HOME/.local/state/anfs/anfs.log"
 }

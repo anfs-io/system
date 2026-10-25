@@ -47,7 +47,7 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   [ -f "$PMM_DATA_HOME/machines/nas/disk.qcow2" ]
   [ -f "$PMM_DATA_HOME/machines/nas/efivars.fd" ]
   [ -z "$(state_get nas .image)" ]
-  ! grep -q "image build" "$PMM_CALLS"
+  not grep -q "image build" "$PMM_CALLS"
   run cmd_show nas
   [[ "$output" == *"image       none"* ]]
   [[ "$output" == *"media       $T/pve.iso"* ]]
@@ -65,7 +65,7 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Started nas"*"booting its disk, then its media"* ]]
-  ! grep -q wait_ssh "$PMM_CALLS"
+  not grep -q wait_ssh "$PMM_CALLS"
   [[ "$(argv)" == *"file=$PMM_DATA_HOME/machines/nas/disk.qcow2,format=qcow2,if=none,id=disk0"* ]]
   [[ "$(argv)" == *"virtio-blk-pci,drive=disk0,bootindex=0"* ]]
   [[ "$(argv)" == *"file=$T/pve.iso,media=cdrom,if=none,id=media1,readonly=on -device scsi-cd,drive=media1,bus=mscsi.0,bootindex=1"* ]]
@@ -73,7 +73,7 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   run cli_call shell nas
   [ "$status" -ne 0 ]
   [[ "$output" == *"nas has no image, so pmm has no login for it"* ]]
-  ! grep -q IdentityFile "$PMM_SSH_CONFIG"
+  not grep -q IdentityFile "$PMM_SSH_CONFIG"
   grep -q "^Host nas" "$PMM_SSH_CONFIG"
   cli_call down nas
 }
@@ -84,7 +84,7 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"booting ventoy.img"* ]]
-  ! grep -q wait_ssh "$PMM_CALLS"
+  not grep -q wait_ssh "$PMM_CALLS"
   [[ "$(argv)" == *"file=$T/ventoy.img,format=raw,if=none,id=media1,snapshot=on -device usb-storage,drive=media1,bus=musb.0,removable=on,bootindex=0"* ]]
   [[ "$(argv)" == *"virtio-blk-pci,drive=disk0,bootindex=1"* ]]
   cli_call down web

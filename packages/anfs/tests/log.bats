@@ -3,6 +3,8 @@
 # every tool before its command (-d/--debug, --trace).
 # Run: bats packages/anfs/tests/
 
+load not
+
 bats_require_minimum_version 1.5.0
 
 setup() {
@@ -171,7 +173,7 @@ SH
 @test "no colour codes in the log, or on a stderr that is not a terminal" {
   run "$TOOL" -d say debug plain
   [[ "$output" != *$'\033'* ]]
-  ! grep -q $'\033' "$LOG"
+  not grep -q $'\033' "$LOG"
 }
 
 @test "past the cap the log becomes anfs.log.1, replacing the last one" {
@@ -181,7 +183,7 @@ SH
   ANFS_LOG_MAX=1000 "$TOOL" say warn after
   [ "$(wc -c < "$LOG.1" | tr -d ' ')" = "2000" ]
   grep -q 'warn: after$' "$LOG"
-  ! grep -q xxxx "$LOG"
+  not grep -q xxxx "$LOG"
 }
 
 @test "ANFS_LOG=off writes no file" {

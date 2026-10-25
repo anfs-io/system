@@ -118,7 +118,7 @@ memory: 1024m'
   [ "$(mem_mib 1.5G)" = 1536 ]
   [ "$(mem_mib 1048576)" = 1 ]
   [ "$(mem_mib 512mb)" = 512 ]
-  ! mem_mib lots
+  not mem_mib lots
 }
 
 # --- list and show ------------------------------------------------------------
@@ -238,7 +238,7 @@ memory: 512m'
   load_sources
   run check_memory a/web
   [ "$status" -eq 0 ]
-  ! grep -q "machine stop\|machine set" "$CALLS"
+  not grep -q "machine stop\|machine set" "$CALLS"
 }
 
 @test "macOS: too little with nothing running: resized to the sum plus headroom, then started" {
@@ -270,7 +270,7 @@ memory: 2g'
   [[ "$output" == *"need 2G beside the 1G of what runs; the podman machine has 2G"* ]]
   [[ "$output" == *"a resize stops these containers: db-1"* ]]
   [[ "$output" == *"pcm machine resize 4G"* ]]
-  ! grep -q "machine stop\|machine set" "$CALLS"
+  not grep -q "machine stop\|machine set" "$CALLS"
 }
 
 @test "a service already running is not counted twice" {
@@ -305,7 +305,7 @@ memory: 2g'
   AVAIL=4000
   run check_memory a/big
   [ "$status" -eq 0 ]
-  ! grep -q "machine" "$CALLS"
+  not grep -q "machine" "$CALLS"
 }
 
 @test "machine resize: a size given; the default is what runs plus headroom; Linux has none" {
@@ -341,5 +341,5 @@ memory: 1g'
   CLI_OPT[yes]=false
   run cmd_machine_resize 4g </dev/null
   [ "$status" -eq 1 ]
-  ! called "machine set --memory 4096"
+  not called "machine set --memory 4096"
 }

@@ -33,7 +33,7 @@ iso: {arm64: {url: https://x/a.iso, sha256: $SHA}}"
   # and a build says the same instead of installing from an unpinned file
   run cmd_image_build l
   [ "$status" -ne 0 ]
-  ! grep -q qemu-system "$PMM_CALLS"
+  not grep -q qemu-system "$PMM_CALLS"
 }
 
 @test "user.name is an account's name: it reaches a root shell in the guest as it is" {
@@ -94,7 +94,7 @@ scripts: {defaults: false}')"
   [ "$status" -eq 0 ]
   [[ "$output" == *"2 image(s): 0 error(s), 0 warning(s)"* ]]
   [ "$(img_steps core/fedora-44)" = "$(img_dir core/fedora-44)/provision/10-base.sh" ]
-  ! grep -rn '^anfs:' "$BATS_TEST_DIRNAME/../../../machines/images"
+  not grep -rn '^anfs:' "$BATS_TEST_DIRNAME/../../../machines/images"
   # the ids are core's own entries, each pinned
   for i in debian-13 fedora-44; do for a in arm64 amd64; do
     [ "$(img_iso_id "core/$i" "$a")" = "$i-$a" ]

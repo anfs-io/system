@@ -53,7 +53,7 @@ teardown() {
   run cli_call run mac --name m4
   [ "$status" -ne 0 ]
   [[ "$output" == *"macOS guests at once"* ]]
-  ! mach_exists m4
+  not mach_exists m4
 }
 
 @test "snapshot, reset and remove: clones in tart's store, gone with the machine" {

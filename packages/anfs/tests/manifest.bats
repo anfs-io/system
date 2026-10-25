@@ -2,6 +2,8 @@
 # lib/anfs/manifest.sh: links:, files: and platforms: read into one plan input; every refusal.
 # Temp dirs only. Run: bats packages/anfs/tests/manifest.bats
 
+load not
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -47,7 +49,7 @@ has() { case $'\n'"$1" in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 1; }
   yml "links: [.local/lib/x/]"
   plan
   has "$ANFS_MF_LINKS" .local/lib/x
-  ! has "$ANFS_MF_LINKS" .local/lib/x/a.sh
+  not has "$ANFS_MF_LINKS" .local/lib/x/a.sh
   [ "$ANFS_MF_DIRS" = $'.local/lib/x\n' ]
   has "$ANFS_MF_LINKS" .toolrc
 }
@@ -60,23 +62,25 @@ has() { case $'\n'"$1" in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 1; }
     "  - {path: .local/lib/x/, platforms: [fedora]}"
   plan macos
   has "$ANFS_MF_LINKS" .ssh/config.d/99-op.conf
-  ! has "$ANFS_MF_LINKS" .config/mise/conf.d/op.toml
-  ! has "$ANFS_MF_LINKS" docs/one.md && ! has "$ANFS_MF_LINKS" docs/sub/two.md
-  ! has "$ANFS_MF_LINKS" .local/lib/x && ! has "$ANFS_MF_LINKS" .local/lib/x/a.sh
+  not has "$ANFS_MF_LINKS" .config/mise/conf.d/op.toml
+  not has "$ANFS_MF_LINKS" docs/one.md
+  not has "$ANFS_MF_LINKS" docs/sub/two.md
+  not has "$ANFS_MF_LINKS" .local/lib/x
+  not has "$ANFS_MF_LINKS" .local/lib/x/a.sh
   has "$ANFS_MF_OFF" $'.config/mise/conf.d/op.toml\tlinux'
   has "$ANFS_MF_OFF" $'docs\tdebian'
   has "$ANFS_MF_OFF" $'.local/lib/x/\tfedora'
 
   plan debian
-  ! has "$ANFS_MF_LINKS" .ssh/config.d/99-op.conf
+  not has "$ANFS_MF_LINKS" .ssh/config.d/99-op.conf
   has "$ANFS_MF_LINKS" .config/mise/conf.d/op.toml
   has "$ANFS_MF_LINKS" docs/one.md && has "$ANFS_MF_LINKS" docs/sub/two.md
-  ! has "$ANFS_MF_LINKS" .local/lib/x
+  not has "$ANFS_MF_LINKS" .local/lib/x
 
   plan fedora
   has "$ANFS_MF_LINKS" .config/mise/conf.d/op.toml
   has "$ANFS_MF_LINKS" .local/lib/x && [ "$ANFS_MF_DIRS" = $'.local/lib/x\n' ]
-  ! has "$ANFS_MF_LINKS" docs/one.md
+  not has "$ANFS_MF_LINKS" docs/one.md
 }
 
 @test "src: ~, \$VAR, \${VAR}, a default dest; platforms filter it" {
@@ -92,7 +96,7 @@ has() { case $'\n'"$1" in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 1; }
   has "$ANFS_MF_SRCS" "v/a	$T/vaults/a"
   has "$ANFS_MF_SRCS" "b	$T/vaults/b/b"
   has "$ANFS_MF_OFF" $'x\tlinux'
-  ! has "$ANFS_MF_LINKS" apex
+  not has "$ANFS_MF_LINKS" apex
 }
 
 @test "a src: entry wrong on its own is that entry only: invalid, the rest planned" {
@@ -130,7 +134,8 @@ has() { case $'\n'"$1" in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 1; }
   yml "files:" "  - system.list" "  - {path: .toolrc, platforms: [debian]}"
   plan macos
   [ "$ANFS_MF_COPIES" = $'system.list\n' ]
-  ! has "$ANFS_MF_LINKS" system.list && ! has "$ANFS_MF_LINKS" .toolrc
+  not has "$ANFS_MF_LINKS" system.list
+  not has "$ANFS_MF_LINKS" .toolrc
   has "$ANFS_MF_OFF" $'.toolrc\tdebian'
   plan debian
   has "$ANFS_MF_COPIES" .toolrc
@@ -139,10 +144,10 @@ has() { case $'\n'"$1" in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 1; }
 @test "anfs_manifest_match: linux is any distro; debian is not fedora" {
   anfs_manifest_match debian linux
   anfs_manifest_match fedora macos,linux
-  ! anfs_manifest_match macos linux
-  ! anfs_manifest_match fedora debian
+  not anfs_manifest_match macos linux
+  not anfs_manifest_match fedora debian
   anfs_manifest_match macos macos
-  ! anfs_manifest_match debian macos
+  not anfs_manifest_match debian macos
 }
 
 @test "every refusal, each with its message, all listed at once; exit 2" {

@@ -232,7 +232,7 @@ cft() { "$PCM_LIB_DIR/edges/cloudflare-tunnel" "$@"; }
   echo 'R2|CNAME|other.example.com|elsewhere.example.net' >> "$CF/records"
   cft remove crm.example.com 2>/dev/null
   cft remove other.example.com 2>/dev/null
-  ! grep -q 'crm.example.com' "$CF/records"
+  not grep -q 'crm.example.com' "$CF/records"
   grep -q 'other.example.com' "$CF/records"
   [ -f "$CF/tunnel" ]
 }
@@ -244,6 +244,6 @@ cft() { "$PCM_LIB_DIR/edges/cloudflare-tunnel" "$@"; }
   run cft add crm.example.com origin=http://traefik:80
   [ "$status" -eq 1 ]
   [[ "$output" == *"denied"* ]]
-  ! grep -q 'POST /zones/Z1/dns_records' "$CF/log"
+  not grep -q 'POST /zones/Z1/dns_records' "$CF/log"
   [ ! -s "$CF/records" ]
 }

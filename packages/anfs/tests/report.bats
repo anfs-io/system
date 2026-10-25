@@ -6,6 +6,8 @@
 # origin is only a URL (nothing is fetched).
 # Run: bats packages/anfs/tests/report.bats
 
+load not
+
 bats_require_minimum_version 1.5.0
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
@@ -239,7 +241,7 @@ EOF
   [ "$status" -eq 77 ]
   [[ "$output" == *"possible duplicates on acme/core:"*"#7 OPEN pcm up hangs on start https://github.com/acme/core/issues/7"* ]]
   [[ "$stderr" == *"pass -y"* ]]
-  ! grep -q '^issue create' "$T/gh.log"
+  not grep -q '^issue create' "$T/gh.log"
   t report new --title "pcm up hangs" --actual "it hangs" -y
   [ "$status" -eq 0 ]
   grep -q '^issue create' "$T/gh.log"
@@ -483,7 +485,7 @@ iso_ago() { local t=$(( $(date +%s) - $1 )); date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ
   grep -q '^issue list --repo acme/core --state all --limit 100 --json number,state,title,createdAt,body,comments --jq ' "$T/gh.log"
   # read-only: one call, a list
   [ "$(grep -c '^issue ' "$T/gh.log")" -eq 1 ]
-  ! grep -qE '^(issue (create|close|comment|edit|view)|api)' "$T/gh.log"
+  not grep -qE '^(issue (create|close|comment|edit|view)|api)' "$T/gh.log"
   : > "$T/gh.log"
   t report ls --open --package stack/widget
   [ "$status" -eq 0 ] && [ -z "$output" ]

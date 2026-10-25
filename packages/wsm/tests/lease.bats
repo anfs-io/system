@@ -166,7 +166,7 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   run wsm lease release --claim "$old" coordinator
   [ "$status" -eq 0 ]
   [ "$(cat "$L/coordinator.json")" = "$before" ]
-  ! lease_events | grep -q '^lease.released'
+  not grep -q '^lease.released' < <(lease_events)
 }
 
 @test "renew: alive now; --working drops the listener" {
@@ -183,7 +183,7 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   run wsm lease renew --working --claim "$c" coordinator
   [ "$status" -eq 0 ]
   grep -q '"state":"working"' "$L/coordinator.json"
-  ! grep -q '"listener"' "$L/coordinator.json"
+  not grep -q '"listener"' "$L/coordinator.json"
   [ "$(lease_events | wc -l | tr -d ' ')" -eq 1 ]
 }
 

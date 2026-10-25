@@ -6,6 +6,8 @@
 # The steps real packages bring (git, ssh, op) are tested where they live, in the stack repo.
 # Run: bats packages/anfs/tests/
 
+load not
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -174,7 +176,7 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
 @test "-y alone installs nothing that is on offer" {
   onboard -y --repo local
   [ "$status" -eq 0 ]
-  ! grep -q "^install demo/" "$PPMLOG"
+  not grep -q "^install demo/" "$PPMLOG"
   [ "$(order)" = "shell packages repo " ]
 }
 

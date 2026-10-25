@@ -7,6 +7,8 @@
 # real service. ANFS_SERVICE_OS picks the platform, ANFS_PIN_PLATFORM the release's.
 # Run: bats packages/nats/tests </dev/null
 
+load ../../anfs/tests/not
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -98,13 +100,13 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   done
   # reader: subscribe anfs.>, never publish it
   grep -q 'subscribe: {allow: \["anfs.>", "_INBOX.>"\]}' "$NS/server.conf"
-  ! grep -q 'publish: {allow: \[[^]]*"anfs\.' "$NS/server.conf"
+  not grep -q 'publish: {allow: \[[^]]*"anfs\.' "$NS/server.conf"
   # the agent
   ! command -v plutil >/dev/null || plutil -lint "$PLIST"
   grep -q '<key>Label</key><string>io.anfs.nats</string>' "$PLIST"
   tr -d ' \n' < "$PLIST" | grep -q "<array><string>$HOME/.local/share/nats/v2.15.1/nats-server</string><string>-c</string><string>$NS/server.conf</string></array>"
   tr -d ' \n' < "$PLIST" | grep -q '<key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>10</integer>'
-  ! grep -q ProcessType "$PLIST"
+  not grep -q ProcessType "$PLIST"
   grep -q "<key>StandardErrorPath</key><string>$NS/nats-server.log</string>" "$PLIST"
   grep -q "<key>HOME</key><string>$HOME</string>" "$PLIST"
   [ "$(cat "$STUB/svc.log")" = "launchctl print gui/$(id -u)/io.anfs.nats
@@ -151,12 +153,13 @@ launchctl bootstrap gui/$(id -u) $PLIST" ]
   pub="${block#*publish: }"
   [[ "$pub" != *'"anfs.>"'* && "$pub" != *'*.anfs.>'* && "$pub" != *STREAM.CREATE* && "$pub" != *STREAM.DELETE* && "$pub" != *STREAM.UPDATE* ]]
   [ "$(sed -n '/user: "lgat"/,/^    }/p' "$NS/server.conf" | grep -c '"anfs.\*.lgat.>"')" = 1 ]
-  # the reader's block is unchanged: no publish of anfs.>
-  ! sed -n '/user: "reader"/,/^    }/p' "$NS/server.conf" | grep -q '"anfs\.'
+  # the reader's block is unchanged: it publishes no anfs. subject (it subscribes to anfs.>)
+  block=$(sed -n '/user: "reader"/,/^    }/p' "$NS/server.conf")
+  [[ "$block" == *'subscribe: {allow: ["anfs.>", "_INBOX.>"]}'* && "${block#*publish: }" != *'"anfs.'* ]]
   # none by default
   rm "$HOME/.config/nats/nats.local.env"
   ANFS_SERVICE_OS=macos hook post_install
-  ! grep -q 'user: "cnfs"' "$NS/server.conf"
+  not grep -q 'user: "cnfs"' "$NS/server.conf"
 }
 
 @test "a reinstall keeps the passwords and fetches nothing again; the loaded agent goes out, then in" {
@@ -203,7 +206,7 @@ launchctl bootstrap gui/$(id -u) $PLIST" ]
   grep -qx 'Restart=on-failure' "$UNIT"
   grep -qx 'RestartSec=5' "$UNIT"
   grep -qx 'WantedBy=default.target' "$UNIT"
-  ! grep -q '^KillMode' "$UNIT"
+  not grep -q '^KillMode' "$UNIT"
   [ "$(cat "$STUB/svc.log")" = "systemctl --user daemon-reload
 systemctl --user enable anfs-nats.service
 systemctl --user restart anfs-nats.service" ]

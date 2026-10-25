@@ -3,6 +3,8 @@
 # them by dependency. One tool's directory stands in for all: the code never looks at which.
 # Run: bats packages/anfs/tests/
 
+load not
+
 setup() {
   local lib="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
   # shellcheck source=/dev/null
@@ -35,7 +37,7 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
   anfs_sources things
   [ "${ANFS_SRC_NAMES[*]}" = "hi lo" ]
   anfs_is_source lo
-  ! anfs_is_source mid
+  not anfs_is_source mid
 }
 
 @test "find: a name matches every layer; source/name only that one" {

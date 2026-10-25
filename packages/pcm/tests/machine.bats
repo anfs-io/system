@@ -39,13 +39,13 @@ called() { grep -qxF -- "$1" "$CALLS"; }
 
 @test "unset: a running machine is left alone" {
   pcm_podman_ready
-  ! grep -q "machine stop\|machine set" "$CALLS"
+  not grep -q "machine stop\|machine set" "$CALLS"
 }
 
 @test "the same amount: nothing is restarted" {
   PCM_MACHINE_MEMORY=2048
   pcm_podman_ready
-  ! grep -q "machine stop\|machine set\|machine start" "$CALLS"
+  not grep -q "machine stop\|machine set\|machine start" "$CALLS"
 }
 
 @test "another amount: stop, set, start, naming the containers it stops" {
@@ -62,7 +62,7 @@ called() { grep -qxF -- "$1" "$CALLS"; }
 @test "a stopped machine of another size is resized and started without a stop" {
   PCM_MACHINE_MEMORY=4096 STATE=stopped
   pcm_podman_ready
-  ! called "machine stop"
+  not called "machine stop"
   called "machine set --memory 4096"
   called "machine start"
 }

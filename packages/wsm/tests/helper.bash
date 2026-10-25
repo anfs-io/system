@@ -5,6 +5,8 @@
 # real home: redirecting HOME alone is not enough when XDG_STATE_HOME is set (agents/05b's
 # incident). wsm_guard fails the test if STATE would still resolve under the real home.
 
+load ../../anfs/tests/not  # not <command>: tests/not.bash
+
 # The home this test was started with, before wsm_setup moves it
 _WSM_REAL_HOME="${_WSM_REAL_HOME:-$HOME}"
 

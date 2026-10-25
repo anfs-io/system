@@ -43,7 +43,7 @@ showenv() { env; }
   [ "$(override '.services.app.environment.ANFS_RPC_URL' ui)" = "tcp://host.containers.internal:47100" ]
   [ "$(override '.services.app.environment.ANFS_RPC_TOKEN' ui)" = '${ANFS_RPC_TOKEN:-}' ]
   [ "$(override '.services.app.volumes' ui)" = null ]
-  ! grep -rq secret "$PCM_CACHE_HOME" "$PCM_STATE_HOME" "$PCM_DATA_HOME" 2>/dev/null
+  not grep -rq secret "$PCM_CACHE_HOME" "$PCM_STATE_HOME" "$PCM_DATA_HOME" 2>/dev/null
 }
 
 @test "macOS: compose runs with the grant's token in its environment" {

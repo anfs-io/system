@@ -260,7 +260,7 @@ emit() { ANFS_ACTOR=shell:other bash -c 'source "$HOME/.local/lib/anfs/bash.sh";
   hook_wait a l3
   [ "$HRC" -eq 2 ]
   grep -q 'run.failed' "$T/s-a/l3.err"
-  ! grep -q 'r-7' "$T/s-a/l3.err"
+  not grep -q 'r-7' "$T/s-a/l3.err"
 }
 
 @test "listen: a non-holder exits 0 at once; --max wakes with one line; the hook's timeout and the holder's death end it" {
@@ -291,7 +291,8 @@ emit() { ANFS_ACTOR=shell:other bash -c 'source "$HOME/.local/lib/anfs/bash.sh";
   [ -n "$lp" ]
   die a
   for (( i = 0; i < 50; i++ )); do kill -0 "$hp" 2>/dev/null || kill -0 "$lp" 2>/dev/null || break; sleep 0.1; done
-  ! kill -0 "$hp" 2>/dev/null && ! kill -0 "$lp" 2>/dev/null
+  not kill -0 "$hp" 2>/dev/null
+  not kill -0 "$lp" 2>/dev/null
   [ ! -s "$T/s-a/l2.err" ]
 }
 

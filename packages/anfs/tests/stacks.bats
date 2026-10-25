@@ -4,6 +4,8 @@
 # their argv and keep what they "installed" in a file, which their `list --json` answers from.
 # Run: bats packages/anfs/tests/stacks.bats
 
+load not
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -234,7 +236,7 @@ packages: [p/c]'
   run "$ANFS" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
   # nothing missing: no install, the statuses again
-  ! grep -q " install -y\| install core" "$LOG"
+  not grep -q " install -y\| install core" "$LOG"
   [ "$(b lgat/app stack/git)" = true ]
   [ "$(b lgat/app stack/ruby)" = false ]
   [ "$(yq -r '.resources | length' "$RECORDS/lgat/app.yml")" = 7 ]
@@ -420,7 +422,7 @@ YML
   grep -q ' mine$' "$HOME/.config/anfs/user.list"
   run "$ANFS" src rm -y mine </dev/null
   [ "$status" -eq 0 ]
-  ! grep -q ' mine$' "$HOME/.config/anfs/user.list"
+  not grep -q ' mine$' "$HOME/.config/anfs/user.list"
 }
 
 # --- anfs src install ----------------------------------------------------------------------------

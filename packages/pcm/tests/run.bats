@@ -159,7 +159,7 @@ x-pcm:
   [ "$status" -eq 0 ]
   [ "$(run_override '.services.web.labels["io.pcm.ingress"]' app)" = null ]
   [ "$(run_override '.services.web.labels | keys | map(select(test("^test"))) | length' app)" = 0 ]
-  ! grep -q -- '-p traefik' "$COMPOSE_LOG"
+  not grep -q -- '-p traefik' "$COMPOSE_LOG"
 }
 
 @test "x-pcm.depends_on: a dependency not running is started first, as up starts it" {
@@ -321,7 +321,7 @@ down_runner() {
   [ "$status" -eq 0 ]
   [[ "$output" != *"Error:"* ]]
   [ ! -s "$COMPOSE_LOG" ]
-  ! grep -q " rm " "$CALLS"
+  not grep -q " rm " "$CALLS"
 }
 
 @test "remove: running, compose down still runs" {
@@ -333,7 +333,7 @@ down_runner() {
   run cli_call remove -y app </dev/null
   [ "$status" -eq 0 ]
   grep -q -- ' down --volumes --remove-orphans$' "$COMPOSE_LOG"
-  ! grep -q "^pod " "$CALLS"
+  not grep -q "^pod " "$CALLS"
 }
 
 @test "remove: already down and podman fails, its error is not taken for nothing there; data kept" {
@@ -359,7 +359,7 @@ down_runner() {
   [[ "$output" == *"a/app is not running"* ]]
   [ ! -s "$COMPOSE_LOG" ]
   grep -qxF "pod rm -f pod_app" "$CALLS"
-  ! grep -q "^volume rm" "$CALLS"
+  not grep -q "^volume rm" "$CALLS"
   run compose_command down -v app </dev/null
   [ "$status" -eq 0 ]
   grep -qxF "volume rm -f app_data" "$CALLS"

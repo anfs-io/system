@@ -5,6 +5,8 @@
 # and `iso prune` delete from it.
 # Run: bats packages/anfs/tests/
 
+load not
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -167,7 +169,7 @@ EOF
   [ "$(anfs_iso_file pve)" = "$HOME/.cache/anfs/isos/proxmox.iso" ]
   [ "$(anfs_iso_file debian)" = "$HOME/.cache/anfs/isos/debian.iso" ]
   anfs_iso_known pve
-  ! anfs_iso_known nope
+  not anfs_iso_known nope
 
   mkdir -p "$HOME/.config/anfs"
   printf -- '- id: debian\n  url: https://x/mine.iso\n' > "$HOME/.config/anfs/isos.yml"
@@ -298,7 +300,7 @@ EOF
   run iso add "$T/other.iso" --sha256 "$SHA"
   [ "$status" -eq 1 ]
   [ ! -e "$STORE/other.iso" ]
-  ! anfs_iso_known other
+  not anfs_iso_known other
 }
 
 @test "iso pull: downloads and records the sum; a second run does nothing" {

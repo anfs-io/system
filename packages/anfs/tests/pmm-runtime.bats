@@ -9,6 +9,8 @@
 # anfs's suites. Linux is stubbed (PMM_HOST_OS); no socket is made.
 # Run: bats packages/anfs/tests/pmm-runtime.bats
 
+load not
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -97,5 +99,5 @@ setup() {
   # a stopped machine leaves the file with no entry
   echo 999999 > "$r/pid"
   ssh_config_write
-  ! grep -q "^Host" "$PMM_SSH_CONFIG"
+  not grep -q "^Host" "$PMM_SSH_CONFIG"
 }

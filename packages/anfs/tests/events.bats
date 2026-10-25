@@ -8,6 +8,8 @@
 # canonical form.
 # Run: bats packages/anfs/tests/events.bats
 
+load not
+
 bats_require_minimum_version 1.5.0
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
@@ -267,7 +269,7 @@ canonical() {
   done
   # the role without a space has no actorspace; the empty subject is left out
   all_lines | grep -q '"actorrole":"person"'
-  ! all_lines | grep '"actorrole":"person"' | grep -q actorspace
+  not grep -q actorspace < <(all_lines | grep '"actorrole":"person"')
   [ "$(tail -n 1 "$EV"/host/*.jsonl | yq -p json -r 'has("subject")')" = false ]
 }
 
@@ -718,7 +720,7 @@ deadline" ]
   sleep 1.5
   emit report.filed r-3 title=x
   for _ in $(seq 50); do kill -0 "$bg" 2>/dev/null || break; sleep 0.1; done
-  ! kill -0 "$bg" 2>/dev/null
+  not kill -0 "$bg" 2>/dev/null
   grep -q r-3 "$T/once"
   run ev ls acme --cursor "$T/c"
   [ -z "$output" ]

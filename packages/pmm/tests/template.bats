@@ -42,7 +42,7 @@ user: {name: dev}')"
   [ "$(tpl_get N)" = 3 ]
   tpl_get HTTP_PROXY && [ -z "$(tpl_get HTTP_PROXY)" ]
   tpl_get EMPTY && [ -z "$(tpl_get EMPTY)" ]
-  ! tpl_get LOCALE
+  not tpl_get LOCALE
   [ "$(tpl_get USER)" = dev ]
   [ "$(tpl_get PASSWORD_HASH)" = '!' ]
   [ "$(tpl_get KS_PASSWORD)" = --lock ]
@@ -52,10 +52,10 @@ user: {name: dev}')"
   printf 'vars:\n  RECIPE: |\n    one\n    X=two\n' >> "$PMM_IMAGES_HOME/e/image.yml"
   tpl_load local/e arm64 "$T/k.pub"
   [ "$(tpl_get RECIPE)" = "one"$'\n'"X=two" ]
-  ! tpl_get X
+  not tpl_get X
   # one image's variables are not the next one's; HOSTNAME is the image's name unless set
   tpl_load local/e arm64 "$T/k.pub"
-  ! tpl_get TIMEZONE
+  not tpl_get TIMEZONE
   [ "$(tpl_get HOSTNAME)" = e ]
 }
 

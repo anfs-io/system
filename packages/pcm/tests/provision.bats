@@ -174,7 +174,7 @@ podman() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"s3cret-value"* ]]
   grep -q "provisioned a/db for smoke-test: URL PASSWORD" "$T/anfs/state/anfs.log"
-  ! grep -q "s3cret-value" "$T/anfs/state/anfs.log"
+  not grep -q "s3cret-value" "$T/anfs/state/anfs.log"
 }
 
 @test "up's provisioning is unchanged: a dependent gets PCM_DB_* from the same hook" {

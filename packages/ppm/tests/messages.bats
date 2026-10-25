@@ -3,6 +3,8 @@
 # (anfs work run sets TMPDIR) keeps it to itself; /tmp only when TMPDIR is unset.
 # Run: bats packages/ppm/tests/messages.bats
 
+load ../../anfs/tests/not
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -22,6 +24,6 @@ setup() {
 }
 
 @test "core.sh names no fixed /tmp for it; implode sweeps TMPDIR" {
-  ! grep -n 'mktemp /tmp' "$LIB/core.sh"
+  not grep -n 'mktemp /tmp' "$LIB/core.sh"
   grep -q 'rm -f "${TMPDIR:-/tmp}"/ppm-messages' "$LIB/implode.sh"
 }

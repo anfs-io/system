@@ -73,7 +73,7 @@ setup() {
   : > "$PMM_CALLS"
   run cmd_image_build d
   [[ "$output" == *"is up to date ($key)"* ]]
-  ! grep -q qemu-system "$PMM_CALLS"
+  not grep -q qemu-system "$PMM_CALLS"
 }
 
 @test "build: a root image with no steps runs none but finalize; nothing comes from pmm's library" {
@@ -109,7 +109,7 @@ setup() {
   [[ "$output" == *"the installer failed (exit 3)"* ]]
   [ "$(meta_get d arm64 .cache_key)" = "$key" ]
   [ -f "$PMM_DATA_HOME/images/d/arm64/$key.qcow2" ]
-  ! ls "$PMM_DATA_HOME"/images/d/arm64/*.part 2>/dev/null
+  not ls "$PMM_DATA_HOME"/images/d/arm64/*.part 2>/dev/null
 }
 
 @test "from: a child is an overlay on its parent's build, built after it" {
@@ -151,7 +151,7 @@ setup() {
   run cmd_image_build d
   echo "$output"
   [[ "$output" == *"local/d (arm64) is up to date ($k1)"* ]]
-  ! grep -q qemu-system "$PMM_CALLS"
+  not grep -q qemu-system "$PMM_CALLS"
   [ "$(meta_get d arm64 .cache_key)" = "$k1" ]
   [ "$(cat "$PMM_DATA_HOME/images/d/arm64/$k1.qcow2")" = MARK ]
 }
@@ -204,7 +204,7 @@ setup() {
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"core/debian-13 (arm64) is up to date ($pkey)"* ]]
-  ! grep -q qemu-system "$PMM_CALLS"
+  not grep -q qemu-system "$PMM_CALLS"
   [ "$(cat "$d/$pkey.qcow2")" = MARK ]
   [ "$(meta_get debian-13 arm64 .id) $(meta_get debian-13 arm64 .cache_key)" = "core/debian-13 $pkey" ]
   [ "$(meta_get debian-13 arm64 .tested_key)" = "$pkey" ]
@@ -259,7 +259,7 @@ setup() {
   : > "$PMM_CALLS"
   run cmd_image_build debian-13
   [[ "$output" == *"core/debian-13 (arm64) is up to date ($pkey)"*"user/debian-13 (arm64) is up to date ($key)"* ]]
-  ! grep -q qemu-system "$PMM_CALLS"
+  not grep -q qemu-system "$PMM_CALLS"
   # prune keeps the disk the effective build is an overlay on; list shows one built row
   run cmd_image_prune
   [[ "$output" == *"Pruned (0 superseded disks)"* ]]

@@ -4,6 +4,8 @@
 # are stubs that log their argv (pmm is not installed, as on a default install).
 # Run: bats packages/anfs/tests/system.bats
 
+load not
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -114,7 +116,7 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   # and main ends with it: nothing installs after install_packages
   run bash -c "sed -n '/^main() {/,/^}/p' '$REPO/install.sh' | grep -E '^  [a-z_]+( |$)' | grep -v '^  echo\|^  local\|^  if\|^  fi' | tail -n 1"
   [[ "$output" == *install_packages* ]]
-  ! grep -q 'ppm install core/anfs' "$REPO/install.sh"
+  not grep -q 'ppm install core/anfs' "$REPO/install.sh"
 }
 
 @test "implode: the other stacks first (last installed first), then the tools, system, ppm" {
@@ -147,7 +149,7 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   [[ "$output" == *core/pcm* && "$output" == *core/podman* ]]
   [[ "$output" != *core/ppm* && "$output" != *core/anfs* ]]
   # pmm is not installed: never called
-  ! grep -q '^pmm' "$LOG"
+  not grep -q '^pmm' "$LOG"
   [ ! -d "$HOME/.local/state/anfs" ] && [ ! -d "$SOURCES" ]
 }
 
@@ -189,5 +191,5 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"pmm is not installed: skipping lgat/ machines (ppm install core/pmm)"* ]]
   grep -qx "psm install -y lgat/" "$LOG"
-  ! grep -q '^pmm' "$LOG"
+  not grep -q '^pmm' "$LOG"
 }
