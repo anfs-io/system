@@ -190,6 +190,11 @@ repo's GitHub or in a file of your own (`ANFS_REPORT_TO` in `~/.config/anfs/anfs
 `anfs report check` says whether this machine can file one; `anfs report status <id>` and `wait`
 follow it until the fix is here. Agents use the `anfs-bug-report` skill, which runs it.
 
+`anfs interaction note --kind relay --layers anfs,cnfs --what "..."` notes a case where a
+structured exchange between agents or layers would have paid (a relay through the person, a
+workaround, a guess at another layer's intent); `anfs interaction ls` lists them. Agents use the
+`anfs-interactions` skill.
+
 ## Events
 
 The tools write what happened to an event log per space (`~/.local/state/anfs/events/`, one
@@ -241,7 +246,7 @@ also works on its own.
 | [`wsm`](packages/wsm/README.md) | work space manager |
 | `podman`, `varlock`, `node` | what pcm and psm run on |
 
-The repo's `skills/` holds the tools' own skills (`pcm-containers`, `pmm-images`). The tooling for
+The repo's `skills/` holds the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`). The tooling for
 working on anfs (`anfs work`, the git hooks, the test boxes and the end-to-end round trips) is the
 `dev` package of the [anfs-dev](https://github.com/anfs-io/dev-anfs) source.
 
