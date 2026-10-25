@@ -1,4 +1,5 @@
 version: 0.1.8
 author: rjayroach
+description: The skills manager (psm), syncs agent skills to every installed agent
 depends:
   - node

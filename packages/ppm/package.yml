@@ -1,2 +1,3 @@
 version: 0.2.10
 author: rjayroach
+description: The package manager (ppm), installs and links packages from sources
