@@ -19,10 +19,12 @@ duplicate search and a yes) or a markdown file (appended as `## r-<date>-<n> <ti
 
 ```bash
 anfs report check                       # can this machine file one (ok/fail per item; exit 1 on a fail)
-anfs report status <id>                 # open, fixed, or available (the fix is in this host's checkout)
+anfs report status <id>                 # open, closed, fixed, or available (the fix is in this host's checkout)
 anfs report ls [--open]                 # ID STATUS PACKAGE TITLE AGE of the reports where they are filed
 anfs report wait <id> --timeout 3600    # until available (0) or the timeout (1)
 anfs report close <id> --commit <sha>   # whoever merges the fix: recorded, and the issue closed
+anfs report close <id> --reason TEXT    # closed with no fix (not a bug); status says closed
+anfs report reopen <id> [--reason TEXT] # a close that was wrong
 ```
 
 The core skill `anfs-bug-report` is how an agent uses it: it reproduces the bug minimally, runs

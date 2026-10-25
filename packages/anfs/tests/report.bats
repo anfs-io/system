@@ -89,7 +89,7 @@ to_file() { printf 'ANFS_REPORT_TO=~/notes/bugs.md\n' > "$CFG/anfs/anfs.local.en
 @test "anfs report alone is the group's help; options with no sub-command go to new" {
   t report
   [ "$status" -eq 0 ]
-  [[ "$output" == *"report <new|diag|check|status|list|show|close|wait>"* ]]
+  [[ "$output" == *"report <new|diag|check|status|list|show|close|reopen|wait>"* ]]
   [[ "$output" == *"Options with no command go to report new."* ]]
   to_file
   t report --title "x breaks" --actual "it broke" -n
@@ -325,6 +325,63 @@ file_report() {
   [ "$status" -eq 64 ]
   t report close "r-$DAY-1" --commit xyz
   [ "$status" -eq 64 ]
+}
+
+@test "file: close --reason with no commit is closed with no fix (status closed, 1; wait 1 at once); with a commit the reason follows it; reopen opens it" {
+  notes_space
+  file_report
+  t ANFS_EVENTS=on report close "r-$DAY-1" --reason $'not a bug:\nas designed'
+  [ "$status" -eq 0 ]
+  [ "$output" = "r-$DAY-1: closed: not a bug: as designed (~/notes/bugs.md)" ]
+  grep -qx "Status: closed: not a bug: as designed ($(date +%Y-%m-%d))" "$HOME/notes/bugs.md"
+  run yq -p json -o json -I0 '[.type, .subject, .data.reason, (.data | has("commit"))]' <<< "$(last_event notesspc22)"
+  [ "$output" = "[\"io.anfs.report.closed\",\"r-$DAY-1\",\"not a bug: as designed\",false]" ]
+  t report status "r-$DAY-1"
+  [ "$status" -eq 1 ]
+  [ "$output" = "r-$DAY-1: closed (closed with no fix: not a bug: as designed)" ]
+  t report wait "r-$DAY-1" --timeout 30
+  [ "$status" -eq 1 ]
+  [[ "$output" == "r-$DAY-1: closed"* ]]
+  t report list
+  [[ "$output" == *"r-$DAY-1	closed	"* ]]
+  t ANFS_EVENTS=on report reopen "r-$DAY-1" --reason "it is a bug after all"
+  [ "$status" -eq 0 ]
+  [ "$output" = "r-$DAY-1: open again (~/notes/bugs.md)" ]
+  grep -qx "Status: open" "$HOME/notes/bugs.md"
+  run yq -p json -o json -I0 '[.type, .subject, .data.reason]' <<< "$(last_event notesspc22)"
+  [ "$output" = "[\"io.anfs.report.reopened\",\"r-$DAY-1\",\"it is a bug after all\"]" ]
+  t report status "r-$DAY-1"
+  [ "$output" = "r-$DAY-1: open (not fixed yet)" ]
+  sha=$(git -C "$SRC/core" rev-parse HEAD)
+  t report close "r-$DAY-1" --commit "$sha" --reason "already fixed"
+  grep -qx "Status: fixed in core $sha: already fixed ($(date +%Y-%m-%d))" "$HOME/notes/bugs.md"
+  t report status "r-$DAY-1"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "r-$DAY-1: available"* ]]
+  t report close "r-$DAY-1" --source core --reason x
+  [ "$status" -eq 64 ]
+  t report reopen "r-$DAY-9"
+  [ "$status" -eq 2 ]
+}
+
+@test "github: close --reason with no commit comments Closed: and closes as not planned; status closed; reopen reopens and comments" {
+  t ANFS_EVENTS=on report close "acme/core#7" --reason "not a bug: as designed"
+  [ "$status" -eq 0 ]
+  [ "$output" = "acme/core#7: closed: not a bug: as designed" ]
+  grep -q '^issue comment 7 --repo acme/core --body Closed: not a bug: as designed (anfs report close' "$T/gh.log"
+  grep -qx 'issue close 7 --repo acme/core --reason not planned' "$T/gh.log"
+  run yq -p json -r '.type + " " + .subject + " " + .data.reason' <<< "$(last_event host)"
+  [ "$output" = "io.anfs.report.closed acme/core#7 not a bug: as designed" ]
+  printf 'CLOSED\nFixed in core 1234567 (anfs report close, 2026-10-20)\nClosed: not a bug: as designed (anfs report close, 2026-10-22)\n' > "$T/gh-view"
+  t report status "acme/core#7"
+  [ "$status" -eq 1 ]
+  [ "$output" = "acme/core#7: closed (closed with no fix: not a bug: as designed)" ]
+  t ANFS_EVENTS=on report reopen "acme/core#7" --reason "after all"
+  [ "$status" -eq 0 ]
+  grep -qx 'issue reopen 7 --repo acme/core' "$T/gh.log"
+  grep -q '^issue comment 7 --repo acme/core --body Reopened: after all (anfs report reopen)' "$T/gh.log"
+  run yq -p json -r '.type + " " + .subject' <<< "$(last_event host)"
+  [ "$output" = "io.anfs.report.reopened acme/core#7" ]
 }
 
 @test "github: close comments the commit and closes; the source is the one whose origin is the repo" {

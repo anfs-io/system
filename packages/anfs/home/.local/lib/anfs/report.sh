@@ -8,7 +8,9 @@
 #   anfs report status <id>                             open, fixed or available (exit 0, 1, 1; 2 unknown)
 #   anfs report list [--open] [--package PKG]           ID STATUS PACKAGE TITLE AGE of where they are filed
 #   anfs report show <id>                               the report (the record; GitHub: the issue)
-#   anfs report close <id> --commit SHA [--source S]    the fix: recorded on the report, closed
+#   anfs report close <id> --commit SHA [--source S] [--reason T]  the fix: recorded, closed
+#   anfs report close <id> --reason TEXT                closed with no fix (not a bug; anfsd's)
+#   anfs report reopen <id> [--reason TEXT]             open again
 #   anfs report wait <id> [--timeout S]                 until available (0) or the timeout (1), on events
 #   anfs report __sink                                  plumbing: render one report.* event (stdin)
 #
@@ -31,7 +33,8 @@
 #           Sections written before the records (no record) are text only: closed by hand.
 #
 # EVENTS (lib/anfs/events.sh): `new` emits report.filed (data: package, title, to, and repo for
-# GitHub) and `close` report.closed (data: commit, source), into the file's space, or the host
+# GitHub), `close` report.closed (data: commit, source, reason) and `reopen` report.reopened
+# (data: reason), into the file's space, or the host
 # scope for GitHub; -n emits nothing. `wait` waits on events: it reads the state once, then
 # follows the report's scope and the host scope and reads it again only on this report's
 # report.closed or a source.updated (anfs src update emits one per source whose HEAD moved): one
@@ -39,9 +42,15 @@
 #   wsm events ls -f --once --type report.closed --subject <id>
 #
 # THE FIX. `close` records the commit: the record's Status line becomes `Status: fixed in
-# <source> <sha> (<date>)` (then the file's, by the render); on GitHub a comment
-# `Fixed in <source> <sha>` and gh issue close. `status` reads the record, and is
+# <source> <sha> (<date>)`, with a reason `Status: fixed in <source> <sha>: <reason> (<date>)`
+# (then the file's, by the render); on GitHub a comment `Fixed in <source> <sha>` and gh issue
+# close. `close --reason` without a commit closes it with no fix (anfsd does for a run's verdict
+# not-a-bug, or already-fixed naming no commit): `Status: closed: <reason> (<date>)`; on GitHub a
+# comment `Closed: <reason>` and gh issue close --reason "not planned". `reopen` puts `Status:
+# open` back (report.reopened; on GitHub a comment `Reopened: <reason>` and gh issue reopen).
+# `status` reads the record, and is
 #   open       not closed
+#   closed     closed with no fix (close --reason, no commit)
 #   fixed      closed, and the commit is not (yet) in this host's checkout of the source
 #   available  the commit is an ancestor of HEAD in the source's live checkout
 #              ($ANFS_SOURCES_HOME/<alias>), or with ANFS_WORK in the job's worktree of it
@@ -96,10 +105,14 @@ the newest 100), oldest first" --alias ls \
     --opt "--open: Only the open ones (not fixed or available)" \
     --opt "--package PACKAGE: Only its reports (github: on its source's repo; default core's)"
   cli_cmd "report show" "Print a report: its record (a file's), or the GitHub issue" --arg "id"
-  cli_cmd "report close" "Record the commit that fixes a report and close it" \
+  cli_cmd "report close" "Record the commit that fixes a report and close it; with --reason and no
+commit, close it with no fix (not a bug)" \
     --opt "--commit SHA: The fix" \
     --opt "--source SOURCE: The source the commit is in (default: the report's repo's, or core)" \
+    --opt "--reason TEXT: Why, one line (required without --commit)" \
     --arg "id"
+  cli_cmd "report reopen" "Open a closed report again (a close that was wrong)" \
+    --opt "--reason TEXT: Why, one line" --arg "id"
   cli_cmd "report wait" "Wait until the fix is available here (exit 0), or the timeout (1); 2 for
 an unknown id. Waits on events: the state is read again on the report's
 report.closed and on each source.updated (anfs src update), never on a
@@ -478,7 +491,7 @@ _anfs_report_lock() {
 _anfs_report_unlock() { [[ -z "${_R_LOCK:-}" ]] || anfs_unlock "$_R_LOCK"; _R_LOCK=""; }
 
 # Render one record into the file: filed appends it unless a `## <id> ` heading is there; closed
-# rewrites that section's Status line from the record (appending the record when the file lacks
+# (and reopened) rewrites that section's Status line from the record (appending the record when the file lacks
 # it). Idempotent: _R_CHANGED is 1 when the file was written, else empty. 1 with _R_WHY
 _anfs_report_render() {
   local kind="$1" id="$2" rec="$3" file="$4" status tmp rc=0
@@ -494,7 +507,7 @@ _anfs_report_render() {
       fi
       cat -- "$rec"
     } >> "$file" && _R_CHANGED=1 || { _R_WHY="could not append to $(anfs_display "$file")"; rc=1; }
-  elif [[ "$kind" == closed ]]; then
+  elif [[ "$kind" == closed || "$kind" == reopened ]]; then
     status=$(awk '/^Status: / { print; exit }' "$rec")
     if [[ -n "$status" && "Status: $REPLY" != "$status" ]]; then
       # that section's Status line only; everything else byte for byte (a temp file beside it, mv)
@@ -517,16 +530,16 @@ _anfs_report_render() {
 }
 
 # anfs report __sink (plumbing, anfsd's consumer anfsd-sink-report): one event line on stdin.
-# report.filed and report.closed of a record are rendered into ANFS_REPORT_TO's file when the
+# report.filed, report.closed and report.reopened of a record are rendered into ANFS_REPORT_TO's file when the
 # record is in that file's space; anything else is nothing to do (exit 0). 1 when the render
 # fails (anfsd delivers it again). When the render wrote the file, one line on stdout for anfsd's
-# commit of it: rendered<TAB><file><TAB><id><TAB>filed|closed<TAB><title, or the Status value>
+# commit of it: rendered<TAB><file><TAB><id><TAB>filed|closed|reopened<TAB><title, or the Status value>
 cmd_report___sink() {
   local line rec kind what
   IFS= read -r line || [[ -n "$line" ]] || return 0
   _anfs_report_need _anfs_ev_parse events.sh
   _anfs_ev_parse "$line" || anfs_die "not an event: ${line:0:80}"
-  case "$EV_TYPE" in report.filed|report.closed) ;; *) return 0 ;; esac
+  case "$EV_TYPE" in report.filed|report.closed|report.reopened) ;; *) return 0 ;; esac
   [[ "$EV_SUBJECT" =~ ^r-[0-9]{8}-[0-9]+$ ]] || return 0
   _anfs_report_dest_try && [[ "$_R_TO" == file ]] || return 0
   _anfs_report_records "${_R_FILE%/*}"
@@ -598,7 +611,7 @@ _anfs_report_in_checkout() {
 # Returns 0 available, 1 open or fixed, 2 unknown id, 3 gh could not be asked (_R_DETAIL says)
 _anfs_report_state() {
   local id="$1" out line
-  _R_STATUS="" _R_STATE="" _R_FIX_SOURCE="" _R_FIX_COMMIT="" _R_DETAIL=""
+  _R_STATUS="" _R_STATE="" _R_FIX_SOURCE="" _R_FIX_COMMIT="" _R_DETAIL="" _R_NOFIX=""
   if ! _anfs_report_parse_id "$id"; then
     _R_DETAIL="'$id' is no report id (r-<date>-<n>, or owner/repo#<n>)"
     return 2
@@ -633,27 +646,38 @@ _anfs_report_state() {
 
 # A file report's Status value into _R_STATE (open, closed), _R_FIX_SOURCE and _R_FIX_COMMIT
 _anfs_report_status_of() {
-  _R_FIX_SOURCE="" _R_FIX_COMMIT=""
+  _R_FIX_SOURCE="" _R_FIX_COMMIT="" _R_NOFIX=""
   if [[ "$1" =~ ^fixed\ in\ ([^ ]+)\ ([0-9a-fA-F]+) ]]; then
     _R_STATE=closed _R_FIX_SOURCE="${BASH_REMATCH[1]}" _R_FIX_COMMIT="${BASH_REMATCH[2]}"
   elif [[ "$1" == open ]]; then
     _R_STATE=open
+  elif [[ "$1" == closed:* ]]; then
+    _R_STATE=closed _R_NOFIX="${1#closed: }"
   else
     _R_STATE=closed
   fi
 }
 
-# A GitHub comment's first line naming the fix (`Fixed in <source> <sha>`): _R_FIX_SOURCE, _R_FIX_COMMIT
+# A GitHub comment's first line naming the fix (`Fixed in <source> <sha>`): _R_FIX_SOURCE,
+# _R_FIX_COMMIT; or a close with none (`Closed: <reason>`): _R_NOFIX. The last one counts
 _anfs_report_fix_of() {
-  [[ "$1" =~ ^Fixed\ in\ ([A-Za-z0-9_.-]+)\ ([0-9a-fA-F]{7,40}) ]] || return 0
-  _R_FIX_SOURCE="${BASH_REMATCH[1]}" _R_FIX_COMMIT="${BASH_REMATCH[2]}"
+  if [[ "$1" =~ ^Fixed\ in\ ([A-Za-z0-9_.-]+)\ ([0-9a-fA-F]{7,40}) ]]; then
+    _R_FIX_SOURCE="${BASH_REMATCH[1]}" _R_FIX_COMMIT="${BASH_REMATCH[2]}" _R_NOFIX=""
+  elif [[ "$1" == "Closed: "* ]]; then
+    _R_FIX_SOURCE="" _R_FIX_COMMIT="" _R_NOFIX="${1#Closed: }"
+  fi
 }
 
-# _R_STATE (open, closed) and the fix judged into _R_STATUS (open, fixed, available) and
-# _R_DETAIL: 0 available, 1 open or fixed
+# _R_STATE (open, closed) and the fix judged into _R_STATUS (open, closed, fixed, available) and
+# _R_DETAIL: 0 available, 1 open, closed or fixed
 _anfs_report_judge() {
   if [[ "$_R_STATE" == open ]]; then
     _R_STATUS=open _R_DETAIL="not fixed yet"
+    return 1
+  fi
+  if [[ -n "${_R_NOFIX:-}" ]]; then
+    local why="${_R_NOFIX% (anfs report close, *)}"
+    _R_STATUS=closed _R_DETAIL="closed with no fix: ${why% (????-??-??)}"
     return 1
   fi
   _R_STATUS=fixed
@@ -829,6 +853,8 @@ _anfs_report_wait_event() {
     0|2) return 0 ;;
     3) anfs_warn "$_R_DETAIL; waiting for the next event" ;;
   esac
+  # closed with no fix: none will come
+  [[ "$_R_STATUS" != closed ]] || return 0
   return 1
 }
 
@@ -849,9 +875,12 @@ cmd_report_wait() {
     2) anfs_fail 2 "$_R_DETAIL" ;;
     3) anfs_warn "$_R_DETAIL; waiting for an event" ;;
   esac
+  # closed with no fix: nothing to wait for (1)
+  if [[ "$_R_STATUS" == closed ]]; then _anfs_report_say_state "$id"; return 1; fi
   if anfs_events_follow _anfs_report_wait_event $(( EPOCHSECONDS + timeout )); then
     [[ "$_R_WAIT_RC" != 2 ]] || anfs_fail 2 "$_R_DETAIL"
     _anfs_report_say_state "$id"
+    [[ "$_R_STATUS" != closed ]] || return 1
     return 0
   fi
   [[ "$_R_WAIT_RC" != 3 ]] || _R_STATUS=unknown
@@ -861,50 +890,100 @@ cmd_report_wait() {
 }
 
 cmd_report_close() {
-  local id="$1" commit="${CLI_OPT[commit]:-}" src="${CLI_OPT[source]:-}" day line tmp s rec
-  [[ -n "$commit" ]] || cli_usage_err "--commit is required"
-  [[ "$commit" =~ ^[0-9a-fA-F]{7,40}$ ]] || cli_usage_err "--commit is a commit's sha (7 to 40 hex digits)"
+  local id="$1" commit="${CLI_OPT[commit]:-}" src="${CLI_OPT[source]:-}" reason="${CLI_OPT[reason]:-}" day st s
+  reason="${reason//[$'\n\r\t']/ }"
+  [[ -n "$commit" || -n "$reason" ]] || cli_usage_err "--commit is required (or --reason, to close with no fix)"
+  [[ -z "$commit" || "$commit" =~ ^[0-9a-fA-F]{7,40}$ ]] || cli_usage_err "--commit is a commit's sha (7 to 40 hex digits)"
+  [[ -n "$commit" || -z "$src" ]] || cli_usage_err "--source goes with --commit"
   _anfs_report_parse_id "$id" || anfs_fail 2 "'$id' is no report id (r-<date>-<n>, or owner/repo#<n>)"
   gitsrc_collect
   [[ -z "$src" ]] || _anfs_report_is_source "$src" || anfs_die "--source $src: no such source (anfs src list)"
   printf -v day '%(%Y-%m-%d)T' -1
+  local -a data=()
   if [[ "$_R_KIND" == file ]]; then
-    src="${src:-core}"
-    _anfs_report_dest
-    [[ "$_R_TO" == file ]] || anfs_fail 2 "$id is a file's report, and ANFS_REPORT_TO is github"
-    _anfs_report_records "${_R_FILE%/*}"; rec="$REPLY/$id.md"
-    _anfs_report_file_status "$rec" "$id" ||
-      anfs_fail 2 "no report $id in $(anfs_display "$REPLY") (a report filed before the records is text only: edit its Status line by hand)"
-    # the record's Status line only (a temp file beside it, mv)
-    tmp=$(mktemp "${rec%/*}/.${rec##*/}.XXXXXX") || anfs_die "cannot write beside $(anfs_display "$rec")"
-    if ! awk -v st="Status: fixed in $src $commit ($day)" '
-        !done && /^Status: / { print st; done = 1; next }
-        { print }
-      ' "$rec" > "$tmp" || ! mv -f -- "$tmp" "$rec"; then
-      rm -f -- "$tmp"
-      anfs_die "could not write $(anfs_display "$rec")"
+    if [[ -n "$commit" ]]; then
+      src="${src:-core}" st="fixed in $src $commit${reason:+: $reason} ($day)"
+      data=("commit=$commit" "source=$src")
+    else
+      st="closed: $reason ($day)"
     fi
-    _anfs_report_emit --at "${_R_FILE%/*}" report.closed "$id" "commit=$commit" "source=$src"
-    _anfs_report_render_unless_anfsd closed "$id" "$rec" "$_R_FILE"
-    if anfs_json_on; then anfs_result id "$id" status fixed source "$src" commit "$commit" file "$_R_FILE" record "$rec"
-    else anfs_info "$id: fixed in $src $commit ($(anfs_display "$_R_FILE"))"
+    [[ -z "$reason" ]] || data+=("reason=$reason")
+    _anfs_report_set_status "$id" "$st" report.closed ${data[@]+"${data[@]}"}
+    if anfs_json_on; then anfs_result id "$id" status "$([[ -n "$commit" ]] && echo fixed || echo closed)" source "$src" commit "$commit" reason "$reason" file "$_R_FILE" record "$_R_REC"
+    else anfs_info "$id: ${st% ($day)} ($(anfs_display "$_R_FILE"))"
     fi
     return 0
   fi
-  if [[ -z "$src" ]]; then
+  if [[ -n "$commit" && -z "$src" ]]; then
     for s in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
       _anfs_report_source_repo "$s" && [[ "$REPLY" == "$_R_REPO" ]] && { src="$s"; break; }
     done
     [[ -n "$src" ]] || anfs_die "no source has $_R_REPO as its origin: name it with --source"
   fi
   anfs_require gh "brew install gh"
-  gh issue comment "$_R_NUM" --repo "$_R_REPO" --body "Fixed in $src $commit (anfs report close, $day)" >/dev/null ||
-    anfs_die "gh issue comment on $id failed"
-  gh issue close "$_R_NUM" --repo "$_R_REPO" >/dev/null || anfs_die "gh issue close on $id failed"
-  _anfs_report_emit --host report.closed "$id" "commit=$commit" "source=$src"
-  if anfs_json_on; then anfs_result id "$id" status fixed source "$src" commit "$commit"
-  else anfs_info "$id: fixed in $src $commit, closed"
+  if [[ -n "$commit" ]]; then
+    gh issue comment "$_R_NUM" --repo "$_R_REPO" --body "Fixed in $src $commit (anfs report close, $day)${reason:+$'\n\n'$reason}" >/dev/null ||
+      anfs_die "gh issue comment on $id failed"
+    gh issue close "$_R_NUM" --repo "$_R_REPO" >/dev/null || anfs_die "gh issue close on $id failed"
+    data=("commit=$commit" "source=$src")
+  else
+    gh issue comment "$_R_NUM" --repo "$_R_REPO" --body "Closed: $reason (anfs report close, $day)" >/dev/null ||
+      anfs_die "gh issue comment on $id failed"
+    gh issue close "$_R_NUM" --repo "$_R_REPO" --reason "not planned" >/dev/null || anfs_die "gh issue close on $id failed"
   fi
+  [[ -z "$reason" ]] || data+=("reason=$reason")
+  _anfs_report_emit --host report.closed "$id" ${data[@]+"${data[@]}"}
+  if anfs_json_on; then anfs_result id "$id" status "$([[ -n "$commit" ]] && echo fixed || echo closed)" source "$src" commit "$commit" reason "$reason"
+  elif [[ -n "$commit" ]]; then anfs_info "$id: fixed in $src $commit, closed"
+  else anfs_info "$id: closed: $reason"
+  fi
+}
+
+cmd_report_reopen() {
+  local id="$1" reason="${CLI_OPT[reason]:-}"
+  reason="${reason//[$'\n\r\t']/ }"
+  _anfs_report_parse_id "$id" || anfs_fail 2 "'$id' is no report id (r-<date>-<n>, or owner/repo#<n>)"
+  local -a data=()
+  [[ -z "$reason" ]] || data=("reason=$reason")
+  if [[ "$_R_KIND" == file ]]; then
+    _anfs_report_set_status "$id" open report.reopened ${data[@]+"${data[@]}"}
+    if anfs_json_on; then anfs_result id "$id" status open reason "$reason" file "$_R_FILE" record "$_R_REC"
+    else anfs_info "$id: open again ($(anfs_display "$_R_FILE"))"
+    fi
+    return 0
+  fi
+  anfs_require gh "brew install gh"
+  gh issue reopen "$_R_NUM" --repo "$_R_REPO" >/dev/null || anfs_die "gh issue reopen on $id failed"
+  gh issue comment "$_R_NUM" --repo "$_R_REPO" --body "Reopened${reason:+: $reason} (anfs report reopen)" >/dev/null ||
+    anfs_die "gh issue comment on $id failed"
+  _anfs_report_emit --host report.reopened "$id" ${data[@]+"${data[@]}"}
+  if anfs_json_on; then anfs_result id "$id" status open reason "$reason"
+  else anfs_info "$id: open again"
+  fi
+}
+
+# A file report's record gets the Status value; the event (closed, reopened) emitted with its
+# data, then the file rendered unless anfsd's sink will. _R_FILE and _R_REC set
+_anfs_report_set_status() {
+  local id="$1" st="$2" type="$3" rec tmp
+  shift 3
+  _anfs_report_dest
+  [[ "$_R_TO" == file ]] || anfs_fail 2 "$id is a file's report, and ANFS_REPORT_TO is github"
+  _anfs_report_records "${_R_FILE%/*}"; rec="$REPLY/$id.md"
+  _anfs_report_file_status "$rec" "$id" ||
+    anfs_fail 2 "no report $id in $(anfs_display "$REPLY") (a report filed before the records is text only: edit its Status line by hand)"
+  # the record's Status line only (a temp file beside it, mv)
+  tmp=$(mktemp "${rec%/*}/.${rec##*/}.XXXXXX") || anfs_die "cannot write beside $(anfs_display "$rec")"
+  if ! awk -v st="Status: $st" '
+      !done && /^Status: / { print st; done = 1; next }
+      { print }
+    ' "$rec" > "$tmp" || ! mv -f -- "$tmp" "$rec"; then
+    rm -f -- "$tmp"
+    anfs_die "could not write $(anfs_display "$rec")"
+  fi
+  _R_REC="$rec"
+  _anfs_report_emit --at "${_R_FILE%/*}" "$type" "$id" "$@"
+  _anfs_report_render_unless_anfsd "${type#report.}" "$id" "$rec" "$_R_FILE"
 }
 
 # --- check ----------------------------------------------------------------------------------
