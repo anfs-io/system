@@ -88,12 +88,43 @@ fixture() {
   [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\nstack/zsh\toutdated\t0.9.0')" ]
 }
 
-@test "list --json: package, status (null when not installed), version; no installed key" {
+@test "list --json: package, status (null when not installed), version, description, categories; no installed key" {
   fixture
   ANFS_TABLE=json run cmd_list
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -o json -I0 '[.[] | keys] | unique' <<< "$output")" = '[["package","status","version"]]' ]
+  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["categories","description","package","status","version"]]' ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/nvim") | .status' <<< "$output")" = "null" ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/zsh") | .status + " " + .version' <<< "$output")" = "outdated 0.9.0" ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/git") | .status + " " + .version' <<< "$output")" = "installed 0.2.0" ]
+}
+
+@test "list --json: description and categories from package.yml, null and [] when none" {
+  fixture
+  printf 'version: 0.2.0\ndescription: "Git, with its config: aliases and hooks"\ncategories: [pde, ai]\n' \
+    > "$ANFS_SOURCES_HOME/stack/packages/git/package.yml"
+  printf 'version: 1.0.0\ncategories: pdt\n' > "$ANFS_SOURCES_HOME/stack/packages/nvim/package.yml"
+  ANFS_TABLE=json run cmd_list
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["categories","description","package","status","version"]]' ]
+  [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/git") | [.description, .categories]' <<< "$output")" = '["Git, with its config: aliases and hooks",["pde","ai"]]' ]
+  [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/nvim") | [.description, .categories]' <<< "$output")" = '[null,["pdt"]]' ]
+  [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/zsh") | [.description, .categories]' <<< "$output")" = '[null,[]]' ]
+}
+
+@test "list: the description stays out of the table a person reads" {
+  fixture
+  printf 'version: 0.2.0\ndescription: Git and its config\n' > "$ANFS_SOURCES_HOME/stack/packages/git/package.yml"
+  ANFS_TABLE=tsv run cmd_list
+  [ "${lines[0]}" = "$(printf 'stack/git\tinstalled\t0.2.0')" ]
+}
+
+@test "show: the description under the package's name; description is ppm's key, not a resource" {
+  mkdir -p "$ANFS_SOURCES_HOME/stack/packages/git"
+  printf 'version: 0.2.0\ndescription: Git and its config\n' > "$ANFS_SOURCES_HOME/stack/packages/git/package.yml"
+  run meta_extra_keys "$ANFS_SOURCES_HOME/stack/packages/git"
+  [ -z "$output" ]
+  run cmd_show stack/git
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "package: stack/git" ]
+  [ "${lines[1]}" = "Git and its config" ]
 }

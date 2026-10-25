@@ -187,6 +187,14 @@ meta_version() {
   yq -r '.version // ""' "$meta" 2>/dev/null
 }
 
+# The one line a package says it is for (`description:`), or nothing
+# Usage: meta_description <package_dir>
+meta_description() {
+  local meta="$1/package.yml"
+  [[ -f "$meta" ]] || return 0
+  yq -r '.description // ""' "$meta" 2>/dev/null
+}
+
 # Categories a package declares, one per line
 # Usage: meta_categories <package_dir>
 meta_categories() {
@@ -253,7 +261,7 @@ meta_deps() {
 # A key with no handler is not an error, so an unhandled key is a debug line rather than a warning.
 # `meta:` is ppm's but ppm never reads it: a free-form map for other packages to read, such as the
 # `meta.agent` ids core/psm syncs skills to. Put package metadata there, not in a top-level key.
-PPM_CORE_KEYS="version author depends platforms categories brew cask system meta onboard links files"
+PPM_CORE_KEYS="version author description depends platforms categories brew cask system meta onboard links files"
 
 # Top-level keys of a package.yml that ppm core does not own, one per line
 # Usage: meta_extra_keys <package_dir>
@@ -458,9 +466,12 @@ cmd_list() {
     @*) collect_repos; category_members "${filter#@}"; return ;;
   esac
 
-  # One row per package: its name, its status and a version. The table is anfs's
-  # (lib/anfs/table.sh): aligned on a terminal, --json for a tool that reads it.
+  # One row per package: its name, its status and a version; --json adds its description and
+  # categories. The table is anfs's (lib/anfs/table.sh): aligned on a terminal, --json for a
+  # tool that reads it.
   local pkg line
+  local -A PPM_LIST_ABOUT=()
+  _list_about
   if $installed_only; then
     for pkg in "$PPM_INSTALLED_DIR"/*/*.yml; do
       [[ -f "$pkg" ]] || continue
@@ -475,7 +486,22 @@ cmd_list() {
       [[ -z "$filter" || "$pkg" == *"$filter"* ]] || continue
       _list_row "$pkg"
     done
-  fi | anfs_table "PACKAGE STATUS VERSION" "package status version"
+  fi | anfs_table "PACKAGE STATUS VERSION" "package status version description categories[]"
+}
+
+# PPM_LIST_ABOUT["repo/pkg"]: the package's description and its categories (space-separated),
+# joined by $ANFS_US, for every package in the loaded sources: one yq call, not one per row.
+_list_about() {
+  local metas=() meta description categories
+  while IFS= read -r meta; do metas+=("$meta"); done < <(_package_metas)
+  # Each field starts with "=", so an empty one is not folded away by read's tab splitting
+  while IFS=$'\t' read -r meta description categories; do
+    [[ -n "$meta" ]] || continue
+    meta="${meta#"$ANFS_SOURCES_HOME"/}"
+    meta="${meta%/package.yml}"
+    PPM_LIST_ABOUT["${meta/\/packages\//\/}"]="${description#=}$ANFS_US${categories#=}"
+  done < <(_yq_metas 'filename + "\t=" + ((.description // "") | tostring | sub("[\t\n]+", " ")) + "\t=" + ([.categories // []] | flatten | join(" "))' \
+    ${metas[@]+"${metas[@]}"})
 }
 
 # One row of ppm list for "repo/pkg": installed (the source's version is the tracker's, or not
@@ -485,15 +511,15 @@ _list_row() {
   local have src
   src=$(_installed_version "$ANFS_SOURCES_HOME/${1%%/*}/packages/${1#*/}/package.yml")
   if [[ ! -f "$PPM_INSTALLED_DIR/$1.yml" ]]; then
-    anfs_row "$1" "" "$src"
+    anfs_row "$1" "" "$src" "${PPM_LIST_ABOUT[$1]:-}"
     return
   fi
   have=$(_installed_version "$PPM_INSTALLED_DIR/$1.yml")
   if [[ -n "$src" && "$src" != "$have" && "$src" != "?" \
         && "$(printf '%s\n%s\n' "$have" "$src" | sort -V | tail -n1)" == "$src" ]]; then
-    anfs_row "$1" outdated "$have"
+    anfs_row "$1" outdated "$have" "${PPM_LIST_ABOUT[$1]:-}"
   else
-    anfs_row "$1" installed "$have"
+    anfs_row "$1" installed "$have" "${PPM_LIST_ABOUT[$1]:-}"
   fi
 }
 
@@ -528,6 +554,7 @@ cmd_show() {
 
   while IFS=$'\t' read -r -u 3 repo_index repo_name package_dir; do
     echo "package: $repo_name/$package_name"
+    meta_description "$package_dir"
     echo ""
 
     local version

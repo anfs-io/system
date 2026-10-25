@@ -1025,6 +1025,7 @@ depends:
 
 - `version` — semver; the patch level is bumped at push time by the pre-push git hook (anfs-dev's AGENTS.md, "Git Hooks"); the tool's `--version` reads it, so there is no second number
 - `author` — package author
+- `description` — optional, one short line (under ~80 characters) saying what the package is for, not how: `description: Neovim, with ripgrep and its plugin config`. `ppm show` prints it under the package's name, `ppm list --json` has it as `description` (null: none), and the ui shows it when the package's name is hovered
 - `depends` — list of package names (resolved across repos in source order)
 - No `depends` key if package has no dependencies
 - `categories` — list of groups the package belongs to (`categories: [ai]`). Only metadata:
@@ -1111,7 +1112,7 @@ cask:
 
 ### Declared Resources (a package.yml key ppm core does not own)
 
-ppm owns `version`, `author`, `depends`, `platforms`, `categories`, `brew`, `cask`, `system`, `meta`, `onboard`,
+ppm owns `version`, `author`, `description`, `depends`, `platforms`, `categories`, `brew`, `cask`, `system`, `meta`, `onboard`,
 `links` and `files` (`PPM_CORE_KEYS` in `packages.sh`). **Any other top-level key is a declared resource**: during
 `install_single_package`, right after stow and before the `install_<os>`/`post_install` hooks, ppm
 calls `ppm_resource_<key> <repo> <package> <package_dir>` — a function another package contributes
@@ -1293,7 +1294,7 @@ The keys, which are the interface:
 
 | Command | Keys |
 | --- | --- |
-| `ppm list`, `ppm list --installed` | `package` (`source/name`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; null: not installed), `version` (the installed one, else the source's) |
+| `ppm list`, `ppm list --installed` | `package` (`source/name`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; null: not installed), `version` (the installed one, else the source's), `description` (package.yml's; null: none), `categories` (a list: package.yml's `categories:`) (the last two `--json` only) |
 | `pcm list` | `container` (`source/name`), `status` (`running`, `stopped`, either with `, shadowed`, or `shadowed`; null: never started); `version`, `description`, `upstream`, `license`, `url`, `memory` (from `container.yml`) |
 | `pmm list` | `machine` (`source/name`; the plain name: run from an image, or the definition is gone), `status` (`running`, `stopped`, `defined`, `shadowed`), `image`, `address` |
 | `pmm image list` | `image` (`source/name`; the plain name: the definition is gone), `status` (`built`, `stale`, `unbuilt`, `shadowed`), `arch` (null: not built), `key`, `disk` (a tart build: its VM's name), `backend`, `user`, `sshkey`, `held` (a list: `web1`, `web1@s1`), `built` (when), `tested` (true when this build passed `image test`) |
