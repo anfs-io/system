@@ -14,7 +14,8 @@
 #   [after]     Linux: a unit it needs, Requires= and After= (anfsd: anfs-nats.service)
 #   [killmode]  Linux: KillMode= (anfsd: process, so a stop leaves its runs alone)
 # and the program's argv after it. Restart: launchd KeepAlive and ThrottleInterval 10; systemd
-# Restart=on-failure, RestartSec=5.
+# Restart=on-failure, RestartSec=5. Normal priority on both: no ProcessType, Nice= or IO class,
+# since anfsd's runs (an agent, its verify: and tests) inherit what the service gets.
 #
 # Loading never fails an install: no GUI session or no systemd user manager is a warning (launchd
 # loads the agent at the next login). Unloading is done only when this HOME's unit file exists
@@ -74,7 +75,6 @@ XML
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>10</integer>
-  <key>ProcessType</key><string>Background</string>
   <key>StandardOutPath</key><string>$(_anfs_svc_xml "${_sp[log]}")</string>
   <key>StandardErrorPath</key><string>$(_anfs_svc_xml "${_sp[log]}")</string>
 </dict>

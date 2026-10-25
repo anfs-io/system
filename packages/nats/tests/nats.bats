@@ -103,6 +103,7 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   grep -q '<key>Label</key><string>io.anfs.nats</string>' "$PLIST"
   tr -d ' \n' < "$PLIST" | grep -q "<array><string>$HOME/.local/share/nats/v2.15.1/nats-server</string><string>-c</string><string>$NS/server.conf</string></array>"
   tr -d ' \n' < "$PLIST" | grep -q '<key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>10</integer>'
+  ! grep -q ProcessType "$PLIST"
   grep -q "<key>StandardErrorPath</key><string>$NS/nats-server.log</string>" "$PLIST"
   grep -q "<key>HOME</key><string>$HOME</string>" "$PLIST"
   [ "$(cat "$STUB/svc.log")" = "launchctl print gui/$(id -u)/io.anfs.nats
