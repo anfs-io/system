@@ -2531,12 +2531,12 @@ code by path under a temp `HOME`, and `anfs work run`/`env` and every test helpe
 
 ## Development
 
-Plans are in [anfs-io/docs](https://github.com/anfs-io/docs) (`units/`, cloned in the `anfs`
-wsm space). Follow the Chorus methodology:
+Plans are in [anfs-io/docs](https://github.com/anfs-io/docs) (`units/`, cloned in the `anfs-dev`
+wsm space as `~/spaces/anfs-dev/docs`). Follow the Chorus methodology:
 1. Read the unit `.md` for objectives
 2. Read the plan's `plan.md` for implementation spec
 3. Implement and test
-4. Write `log.md` on completion
+4. Write `<sub>-log.md` beside the plan on completion (`02d-log.md`, `polish-log.md`)
 
 ### Lib Structure
 
