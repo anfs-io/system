@@ -563,6 +563,21 @@ _anfs_ev_tick() {
   (( 10#$t1 - 10#$t0 >= us )) || sleep "$s"
 }
 
+# --since's WHEN (30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]][Z], UTC) as the UTC time a record's
+# time is compared with as a string, into REPLY; 1 when it is neither (anfs interaction ls too)
+anfs_events_since() {
+  REPLY=""
+  if [[ "$1" =~ ^([0-9]+)([smhd])$ ]]; then
+    local n="${BASH_REMATCH[1]}" u="${BASH_REMATCH[2]}" m=1
+    case "$u" in m) m=60 ;; h) m=3600 ;; d) m=86400 ;; esac
+    TZ=UTC printf -v REPLY '%(%Y-%m-%dT%H:%M:%S)T' $(( EPOCHSECONDS - 10#$n * m ))
+  elif [[ "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2})?)?Z?$ ]]; then
+    REPLY="${1%Z}"
+  else
+    return 1
+  fi
+}
+
 # `events ls`, over the scopes the caller set (ANFS_EVENTS_DIRS, or ANFS_EVENTS_EVERY=true)
 anfs_events_ls() {
   local follow=${CLI_OPT[follow]:-false} once=${CLI_OPT[once]:-false} since="${CLI_OPT[since]:-}"
@@ -576,15 +591,8 @@ anfs_events_ls() {
   [[ -z "$_EVF_AFTER" || "$_EVF_AFTER" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] ||
     cli_usage_err "--after takes an event id (a UUID)"
   if [[ -n "$since" ]]; then
-    if [[ "$since" =~ ^([0-9]+)([smhd])$ ]]; then
-      local n="${BASH_REMATCH[1]}" u="${BASH_REMATCH[2]}" m=1
-      case "$u" in m) m=60 ;; h) m=3600 ;; d) m=86400 ;; esac
-      TZ=UTC printf -v _EVF_SINCE '%(%Y-%m-%dT%H:%M:%S)T' $(( EPOCHSECONDS - 10#$n * m ))
-    elif [[ "$since" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2})?)?Z?$ ]]; then
-      _EVF_SINCE="${since%Z}"
-    else
-      cli_usage_err "--since takes 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]]"
-    fi
+    anfs_events_since "$since" || cli_usage_err "--since takes 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]]"
+    _EVF_SINCE="$REPLY"
   fi
   [[ -z "${CLI_OPT[cursor]:-}" ]] || { _anfs_ev_ls_cursor "${CLI_OPT[cursor]}"; return; }
 
