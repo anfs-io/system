@@ -214,7 +214,7 @@ hold() { mkdir -p "$LOCK"; sleep 60 & HOLDER=$!; echo "$HOLDER" > "$LOCK/pid"; }
     /^@test / { intest = 1; tagged = (prev ~ /^# bats test_tags=.*timing/) || ftag; name = FILENAME ":" FNR }
     /^# bats file_tags=.*timing/ { ftag = 1 }
     FNR == 1 { ftag = 0 }
-    intest && !tagged && /ps -o time=|cpu_10s|EPOCHREALTIME|\/proc\/[^ ]*\/stat/ { print name; intest = 0 }
+    intest && !tagged && /ps -o time=|cpu_[0-9]+s|EPOCHREALTIME|\/proc\/[^ ]*\/stat/ { print name; intest = 0 }
     /^}/ { intest = 0 }
     /[^[:space:]]/ { prev = $0 }
   ' $(ls "$SRC"/packages/*/tests/*.bats | grep -v /runner.bats)
