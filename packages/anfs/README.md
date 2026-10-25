@@ -33,6 +33,11 @@ The core skill `anfs-bug-report` is how an agent uses it: it reproduces the bug 
 runs `wait` in the background; invoked with no bug in hand (`/anfs-bug-report check`) it runs
 `anfs report check`. Install it like the other core skills: `psm install core/anfs-bug-report`.
 
+`anfs interaction note --kind relay --layers anfs,cnfs --what "..." [--why --cost --rot --link]`
+notes a candidate for a structured exchange between agents or layers, one line in
+`~/.local/state/anfs/interactions/<YYYY-MM>.jsonl`; `anfs interaction ls` lists them. The core
+skill `anfs-interactions` tells an agent when (`psm install core/anfs-interactions`).
+
 It depends on `ppm` (what `anfs src install` and the stacks run) and nothing else. The rest of
 the toolkit — `pcm`, `psm`, `wsm` and the `podman`, `varlock` and `node` they run on — is the stack
 `core/system`: `anfs install system` installs it (install.sh does), `anfs implode` removes it.

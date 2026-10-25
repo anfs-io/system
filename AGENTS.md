@@ -841,7 +841,7 @@ This repo (`core/`) contains:
 - dev/test tooling (`anfs work`, `anfs hooks` and the git hooks, `ppm container`, `ppm vm`, `ppm
   user`), the round trips and the test boxes are the anfs-dev source's
   (`anfs-io/dev-anfs`), not here
-- `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`), synced by psm like any source's
+- `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`), synced by psm like any source's
 - `isos/isos.yml` — the ISOs the base images install from: the catalogue entries their `image.yml`
   names by id, each with a pinned sha256 (`pmm iso pull`)
 - `machines/images/` — the base VM images (`debian-13`, `fedora-44`), each with its answer file,
@@ -886,7 +886,7 @@ person declared.
 | Kind | Holds | Where | Examples |
 | --- | --- | --- | --- |
 | CONFIG | what the person declares: by hand, or by an explicit `set`/`add` command; **never** as a side effect of another command or an install. Also what a package links there (a declaration in a repo) and the local definition directories | `$XDG_CONFIG_HOME/<tool>` (`<TOOL>_CONFIG_HOME`) | `<tool>.env` (linked), `<tool>.local.env` (`config set`), `user.list` (`anfs src add`), `isos.yml` (`iso add`), pcm's `containers/` and pmm's `machines/` (the `local` source, like Quadlet's `~/.config/containers/systemd`) |
-| STATE | what a tool records about what it did | `$XDG_STATE_HOME/<tool>` | trackers, stack records, backups, a machine's run (`run/<name>/`, its pid with it), pmm's `ssh_config`, pcm's `containers/<name>/state.env` (a fetched tunnel token), the event log and the reports' records (`anfs/events/`, `anfs/reports/`), the test runs' history (`anfs/tests/<YYYY-MM>.jsonl`, Testing), anfsd's runs (`anfsd/runs/<run id>/`) |
+| STATE | what a tool records about what it did | `$XDG_STATE_HOME/<tool>` | trackers, stack records, backups, a machine's run (`run/<name>/`, its pid with it), pmm's `ssh_config`, pcm's `containers/<name>/state.env` (a fetched tunnel token), the event log, the reports' records and the interaction candidates (`anfs/events/`, `anfs/reports/`, `anfs/interactions/`), the test runs' history (`anfs/tests/<YYYY-MM>.jsonl`, Testing), anfsd's runs (`anfsd/runs/<run id>/`) |
 | DATA | content a tool manages | `$XDG_DATA_HOME/<tool>` | sources, volumes, disks, builds, keys, ruby's `default-gems` (a list packages add to) |
 | CACHE | what can be rebuilt | `$XDG_CACHE_HOME/<tool>` | compose overrides, ISOs, update stamps |
 | RUNTIME | sockets and temp files that die with the session | Linux: `$XDG_RUNTIME_DIR`; macOS: `/tmp` (socket paths are short) or `$TMPDIR`; always overridable for tests | pmm's sockets (`PMM_SOCK_DIR`, default `$XDG_RUNTIME_DIR/pmm` on Linux, `/tmp/pmm-<uid>` on macOS), anfs's RPC sockets (systemd's `%t`), ppm's message file (`$TMPDIR`) |
@@ -1589,6 +1589,30 @@ to use it is `skills/anfs-bug-report` (it only runs `anfs report`, never `gh`).
   `{"diagnostics": ...}`; `status`, `wait` and `close` `anfs_result` objects.
 - ppm's trackers are read as files (as `onboard.sh` does): a report is wanted most when ppm is
   what is broken.
+
+## Interaction candidates: anfs interaction
+
+`lib/anfs/interaction.sh`. Agents note where a structured exchange between agents or layers would
+have paid for its tokens (ROT, return on tokens): a relay through the person, a workaround for what
+another layer should offer, a guess at another layer's intent. A contract between layers (agents/07)
+is shaped later from these real cases. The skill that tells an agent to note one is
+`skills/anfs-interactions`; noting changes nothing in the current work and asks nobody.
+
+| Command | Does |
+| --- | --- |
+| `anfs interaction note --kind K --layers A,B --what T [--why T] [--cost T] [--rot R] [--link REF]...` | one line appended to `$XDG_STATE_HOME/anfs/interactions/<YYYY-MM>.jsonl` (UTC month); `noted <id> in <file>`, `--json` the record. `--kind` is `ask`, `dialogue`, `relay`, `workaround` or `other`; `--layers` comma-separated names (`a-z0-9._-`); `--rot` `high`, `medium` or `low`; text one line, UTF-8, no control character (64 otherwise) |
+| `anfs interaction list [--since WHEN] [--kind K] [--layer L]` (`ls`) | `AT SPACE KIND LAYERS ROT WHAT`, newest last (month files in order, each in append order), then `N candidates` on a terminal (the aligned form only). SPACE is the space path (else its id, else `host`), with ` as <role>`. `--since` as `events ls` takes it (`anfs_events_since`); `--layer` one of the layers. `--json`: the records as written, an array |
+
+- **The line**: `{"at","id","space","spacepath","role","actor","session","kind","layers":[...],
+  "what","why","cost","rot","links":[...]}`, optional members left out when empty. `id` is a
+  UUIDv7 (`anfs_uuid7`), `at` UTC with milliseconds. The space is resolved as `anfs_emit`'s:
+  `ANFS_SPACE`, else the nearest `space.yml` at or above the current directory, else none (the
+  host scope); a space with no id has `spacepath` only. `role` is `ANFS_AS`'s, `actor`
+  `_anfs_ev_actor`'s, `session` `CLAUDE_CODE_SESSION_ID`.
+- **Atomic, no locks**, as the event log: at most 4096 bytes (more is refused, 1), one `cat >>`.
+  Never rewritten. No event type yet (anfs-io/events waits on its v1.1.0): the file is the record.
+- **In a dispatched run** (`ANFS_RUN` set) STATE is outside the run's sandbox and no spool takes
+  these: `note` prints the line it would append, warns, writes nothing, exits 0.
 
 ## Events (lib/anfs/events.sh)
 
@@ -2607,6 +2631,9 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
                # __sink plumbing): the issue with its diagnostics, filed where ANFS_REPORT_TO says (a
                # file report's record in STATE, the file a view of the records), and followed to its
                # fix. See "Reporting a bug: anfs report"
+  interaction.sh # anfs interaction (anfs_interaction_cli: note, list): candidates for a structured
+               # exchange between agents or layers, one JSON line each in STATE. See "Interaction
+               # candidates: anfs interaction"
   iso.sh       # install ISOs: the store ($ANFS_ISO_HOME, ~/.cache/anfs/isos), anfs_iso_fetch (resume,
                # mirrors, sha256 or the publisher's checksum file), and the catalogue layered over the
                # sources (isos/isos.yml, ~/.config/anfs/isos.yml first): anfs_iso_ids, anfs_iso_fetch_id.
@@ -2757,6 +2784,7 @@ bats packages/anfs/tests     # lib/anfs: paths.sh's settings (conf.bats; setting
                              # log.sh, callbacks.sh, table.sh, cli.sh (registry.bats), anfs callbacks/log,
                              # move.sh (move.bats: fixture repositories, bare remotes over file://),
                              # report.sh (report.bats: gh, podman and npx stubbed; no network),
+                             # interaction.sh (interaction.bats),
                              # events.sh (events.bats: emit, ls, follow; ANFS_EVENTS=on per command)
                              # tests/all itself (runner.bats: the order, the times file, the timeout,
                              # --rerun, the timing and slow tags, --changed, the lock, the history;
