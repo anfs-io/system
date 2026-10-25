@@ -13,7 +13,7 @@
 # Prints one line per file as it finishes, then the failing tests' output; exits 1 if any failed.
 # Nothing here boots a VM or a box: the e2e scripts and the round trips are not bats files.
 # pmm and pcm are left out until further notice; ANFS_TESTS_PMM_PCM=1 puts them back.
-# Each test has BATS_TEST_TIMEOUT seconds (120 unless set): a hanging test fails on its own, by
+# Each test has BATS_TEST_TIMEOUT seconds (60 unless set): a hanging test fails on its own, by
 # name. Each file's time goes to ${XDG_CACHE_HOME:-~/.cache}/anfs/test-times ("<seconds> <file>",
 # the file from the repo's root, merged with what is there), and the next run starts the longest
 # first. A run of every file takes ${XDG_CACHE_HOME:-~/.cache}/anfs/tests.lock (the holder's pid
@@ -79,7 +79,7 @@ if [[ "${ANFS_TESTS_PMM_PCM:-}" != 1 ]]; then
 fi
 
 # a hanging test fails in its own time, not the run's (bats 1.7+)
-export BATS_TEST_TIMEOUT="${BATS_TEST_TIMEOUT:-120}"
+export BATS_TEST_TIMEOUT="${BATS_TEST_TIMEOUT:-60}"
 bv=$("$bats" --version 2>/dev/null | awk '{print $2}')
 [[ "$bv" =~ ^([0-9]+)\.([0-9]+) ]] && (( BASH_REMATCH[1] > 1 || BASH_REMATCH[2] >= 7 )) ||
   echo "all: bats ${bv:-?} has no per-test timeout (1.7+): a hanging test holds the run" >&2
@@ -160,9 +160,10 @@ if (( rerun )); then
   for n in $(seq 0 $(( i - 1 ))); do
     grep -q '^FAIL' "$out/$n.sum" || continue
     rel="${files[$n]#"$repo"/}" s=$(date +%s)
+    mv "$out/$n.tap" "$out/$n.first.tap"
     bats_file "${files[$n]}" "$out/$n.tap"
     s=$(( $(date +%s) - s ))
-    if (( fail == 0 )); then flaky+=("$rel"); st=ok; else st=FAIL; fi
+    if (( fail == 0 )); then flaky+=("$n"); st=ok; else st=FAIL; fi
     printf '%-4s %4d ok %3d failed %4ds  %s (rerun alone)\n' "$st" "$pass" "$fail" "$s" "$rel" | tee "$out/$n.sum"
   done
 fi
@@ -192,7 +193,14 @@ if (( fail )); then
   done
 fi
 echo
-for f in ${flaky[@]+"${flaky[@]}"}; do echo "flaky: $f (failed, then passed alone)"; done
+# a flaky file's first run: what failed, so it can be looked into
+for n in ${flaky[@]+"${flaky[@]}"}; do
+  echo "== ${files[$n]#"$repo"/} (flaky: its first run)"
+  awk '/^not ok /{p=1} /^ok /{p=0} p' "$out/$n.first.tap"
+  grep -q '^1\.\.' "$out/$n.first.tap" || tail -n 20 "$out/$n.first.tap"
+done
+(( ! ${#flaky[@]} )) || echo
+for n in ${flaky[@]+"${flaky[@]}"}; do echo "flaky: ${files[$n]#"$repo"/} (failed, then passed alone)"; done
 extra=""
 (( timing )) || extra+=", timing left out"
 [[ -z "$changed" ]] || extra+=", changed since $base"

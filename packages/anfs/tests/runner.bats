@@ -90,9 +90,9 @@ t packages/a/tests/z.bats
   [ -z "$(find "${TIMES%/*}" -name 'test-times.*')" ]
 }
 
-@test "BATS_TEST_TIMEOUT: 120 unless set; a bats older than 1.7 is warned about" {
+@test "BATS_TEST_TIMEOUT: 60 unless set; a bats older than 1.7 is warned about" {
   all b
-  [ "$(cat "$T/timeout")" = 120 ]
+  [ "$(cat "$T/timeout")" = 60 ]
   [ -z "$stderr" ]
   TO=7 STUB_VERSION=1.5.0 all b
   [ "$(cat "$T/timeout")" = 7 ]
@@ -129,6 +129,7 @@ t packages/a/tests/z.bats
   all --rerun a
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"ok      1 ok   0 failed    "*"s  packages/a/tests/x.bats (rerun alone)"* ]]
+  [[ "$output" == *"== packages/a/tests/x.bats (flaky: its first run)"$'\n'"not ok 1 t"* ]]
   [[ "$output" == *"flaky: packages/a/tests/x.bats (failed, then passed alone)"* ]]
   [ "${lines[-1]%%,*}" = "3 passed" ]
   echo BROKEN >> "$REPO/packages/b/tests/w.bats"
