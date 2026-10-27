@@ -1543,52 +1543,22 @@ _remove_skills() {
   _skills_tidy "$home"
 }
 
-# --- Claude Code: the coordinator's hooks and each space's policy (agents/06b, 06b2) ------------
+# --- The coordinator: each space's policy (agents/06b, 06b2) --------------------------------
 #
-# The hooks live in the person's ~/.claude/settings.json (user scope), written by core/wsm's
-# install.sh (wsm __claude install) and taken out by its removal (wsm __claude remove): every space
-# has a coordinator, so one place for every session on the machine. wsm owns its own hooks there and
-# nothing else: the person's keys and hooks (herdr's too) are kept; the file is merged, never
-# overwritten (Claude Code writes it too: /config). Its own are the handlers whose command is
-# core/anfs's adapter, ~/.local/lib/anfs/claude/hook (absolute: JSON does not expand ~; exec form,
-# args, no shell): each write takes every one of them out and puts these back at the end of each
-# event's list:
+# A space's coordinator is a session of a coding agent that holds its coordinator lease and
+# listens for its events (wsm listen --hook). The harness's adapter is not wsm's: Claude Code's is
+# stack/claude's (~/.local/lib/claude/anfs/hook, with the hooks it writes into
+# ~/.claude/settings.json). wsm records the policy the adapter reads, per space, at run time.
 #
-#   SessionStart       hook session-start (sync, 10 s) and hook listen (asyncRewake, a day: the
-#                      listener; --max a minute less)
-#   Stop               hook listen (the same)
-#   UserPromptSubmit   hook prompt (5 s: a takeover, the inbox line)
-#   SessionEnd         hook session-end (3 s)
-#
-# The hook exits at once when its directory is not under $WSM_SPACES_HOME (no library sourced): a
-# session elsewhere pays one bash start per hook. sh/wsm.sh exports WSM_SPACES_HOME once per shell
-# (wsm config get), so Claude Code and its hooks inherit it; a config change reaches new shells. A
-# file that is not a JSON object, or settings.json as a link, is refused, saying so; wsm ls says
-# when wsm's hooks are outdated, invalid or refused (nothing when they are not there at all: Claude
-# Code may not be used).
-#
-# The status line: the same writes put
-#
-#   "statusLine": {"type": "command", "command": "'<hook>' statusline"}
-#
-# into the file when it has no statusLine or has wsm's own (a command ending in the adapter's path
-# and statusline: statusLine has no args, its command runs in a shell, so the path is quoted); the
-# hook prints `coordinator: <space path>` in the session that holds a space's coordinator role and
-# nothing elsewhere. A statusLine of the person's is never touched: install says how to compose
-# (their script runs ours with the same stdin and prints its line too). WSM_CLAUDE_STATUSLINE=off
-# (wsm config) leaves it out and takes wsm's own out, as wsm __claude remove does. wsm config
-# set|unset WSM_CLAUDE_STATUSLINE writes the file at once.
-#
-# The policy is read at run time, per space: wsm install (and wsm id --new, for an installed space
-# it gives an id) records the space's coordinator: in
-# $ANFS_STATE_HOME/leases/<space id>/coordinator.policy, beside the role's lease (one line: "claude
-# hooks", "claude task" or "none"), and the hook reads that line (no yq). No file: the default,
-# "claude hooks". wsm remove deletes it. A space with no id has no coordinator (the lease's key).
+# wsm install (and wsm id --new, for an installed space it gives an id) records the space's
+# coordinator: in $ANFS_STATE_HOME/leases/<space id>/coordinator.policy, beside the role's lease
+# (one line: "claude hooks", "claude task" or "none": the harness, a value of space.yml, and how it
+# is armed), and the adapter reads that line (no yq). No file: the default, "claude hooks". wsm
+# remove deletes it. A space with no id has no coordinator (the lease's key).
 
 # policy: coordinator: claude|none, or {harness, wake, window, arm}; absent: claude
 CO_KEYS="harness wake window arm"
 CO_ON=true CO_ARM=hooks CO_WAKE="" CO_WINDOW="" CO_WARN=""
-CLAUDE_HOOK_TIMEOUT=86400
 
 # Parse coordinator:'s value (as compact JSON, "" when absent) into CO_ON (true|false), CO_ARM
 # (hooks|task), CO_WAKE (space-separated globs, "" for the default), CO_WINDOW ("" for 5s) and
@@ -1702,141 +1672,6 @@ _coord_unset() {
   _coord_policy "$1" || return 0
   rm -f -- "$CL_POLICY_FILE"
   rmdir -- "${CL_POLICY_FILE%/*}" 2>/dev/null || true
-}
-
-# The hooks wsm wants in ~/.claude/settings.json, as JSON into REPLY
-_claude_want() {
-  local h t="$CLAUDE_HOOK_TIMEOUT"
-  _json "$ANFS_LIB_ROOT/anfs/claude/hook"; h="$REPLY"
-  local start='{"type":"command","command":'"$h"',"args":["session-start"],"timeout":10}'
-  local listen='{"type":"command","command":'"$h"',"args":["listen","--max","'"$(( t - 60 ))"'"],"asyncRewake":true,"timeout":'"$t"'}'
-  local prompt='{"type":"command","command":'"$h"',"args":["prompt"],"timeout":5}'
-  local end='{"type":"command","command":'"$h"',"args":["session-end"],"timeout":3}'
-  REPLY='{"SessionStart":[{"hooks":['"$start"','"$listen"']}],"Stop":[{"hooks":['"$listen"']}],"UserPromptSubmit":[{"hooks":['"$prompt"']}],"SessionEnd":[{"hooks":['"$end"']}]}'
-}
-
-# The statusLine wsm wants (WSM_CLAUDE_STATUSLINE, on by default), as JSON into REPLY; "" when
-# off. CL_SL_WARN says when the setting is neither on nor off (taken as off)
-_claude_statusline() {
-  local q r="'\\''"
-  REPLY="" CL_SL_WARN=""
-  case "${WSM_CLAUDE_STATUSLINE:-on}" in
-    on) ;;
-    off) return 0 ;;
-    *) CL_SL_WARN="WSM_CLAUDE_STATUSLINE is on or off, not '$WSM_CLAUDE_STATUSLINE': taken as off"; return 0 ;;
-  esac
-  q="$ANFS_LIB_ROOT/anfs/claude/hook"
-  q="'${q//\'/$r}' statusline"
-  _json "$q"
-  REPLY='{"type":"command","command":'"$REPLY"'}'
-}
-
-# <file> (or {} when missing) with wsm's hooks taken out and <want> (JSON hooks) put in, and wsm's
-# statusLine set to <statusline> (JSON) where it is wsm's or there is none, or taken out (""),
-# printed as the file is written; 1 when it is not a JSON object
-_CLAUDE_SL_OURS='((.statusLine.command // "") | test("/anfs/claude/hook\x27?[[:space:]]+statusline$"))'
-_CLAUDE_MERGE='.hooks = ((.hooks // {}) | with_entries(.value |= (map(.hooks |= map(select((.command // "") | test("/anfs/claude/hook$") | not))) | map(select((.hooks | length) > 0))))) | .hooks = (.hooks | with_entries(select(.value | length > 0))) | .hooks = (.hooks *+ (strenv(CLAUDE_WANT) | from_json)) | del(select(.hooks | length == 0) | .hooks) | with(select(strenv(CLAUDE_SL) != "" and (.statusLine == null or '"$_CLAUDE_SL_OURS"')); .statusLine = (strenv(CLAUDE_SL) | from_json)) | with(select(strenv(CLAUDE_SL) == "" and '"$_CLAUDE_SL_OURS"'); del(.statusLine))'
-_claude_merged() {
-  local f="$1" want="$2" sl="${3:-}" body
-  if [[ -e "$f" ]]; then
-    body=$(cat -- "$f" 2>/dev/null) || return 1
-    [[ "$body" =~ ^[[:space:]]*(\{.*)?$ ]] || return 1
-    [[ -n "${body//[[:space:]]/}" ]] || body='{}'
-  else
-    body='{}'
-  fi
-  printf '%s' "$body" | CLAUDE_WANT="$want" CLAUDE_SL="$sl" yq -p json -o json -I2 "$_CLAUDE_MERGE" 2>/dev/null
-}
-
-# The state of wsm's hooks (and statusLine) in ~/.claude/settings.json, into REPLY: ok, missing
-# (none of wsm's there), outdated, invalid (not a JSON object), refused (a link); CL_FILE the file,
-# CL_NEW what install writes, CL_BARE the file without wsm's; CL_SL_THEIRS the person's own
-# statusLine command when the status line is on and finds one ("" otherwise)
-_claude_state() {
-  local cur="" want
-  CL_FILE="$HOME/.claude/settings.json" CL_NEW="" CL_BARE="" CL_SL_THEIRS="" CL_SL_WARN=""
-  if [[ -L "$CL_FILE" ]]; then REPLY=refused; return 0; fi
-  _claude_want; want="$REPLY"
-  _claude_statusline
-  CL_NEW=$(_claude_merged "$CL_FILE" "$want" "$REPLY") && CL_BARE=$(_claude_merged "$CL_FILE" '{}') ||
-    { CL_NEW="" CL_BARE=""; REPLY=invalid; return 0; }
-  if [[ -n "$REPLY" ]]; then
-    CL_SL_THEIRS=$(printf '%s' "$CL_NEW" | yq -p json -r 'select(.statusLine != null and ('"$_CLAUDE_SL_OURS"' | not)) | .statusLine.command // "(not a command)"' 2>/dev/null) || CL_SL_THEIRS=""
-  fi
-  [[ ! -f "$CL_FILE" ]] || cur=$(yq -p json -o json -I2 . "$CL_FILE" 2>/dev/null) || cur=""
-  if [[ ! -f "$CL_FILE" || "$cur" == "$CL_BARE" ]]; then REPLY=missing
-  elif [[ "$cur" == "$CL_NEW" ]]; then REPLY=ok
-  else REPLY=outdated
-  fi
-}
-
-# Why wsm's hooks are not right, for a warning (state <state>)
-_claude_why() {
-  case "$1" in
-    outdated) REPLY="$(_display "$CL_FILE"): wsm's Claude Code hooks are outdated: ppm install core/wsm writes them" ;;
-    invalid)  REPLY="$(_display "$CL_FILE") is not a JSON object: wsm's Claude Code hooks are not in it (fix it, then ppm install core/wsm)" ;;
-    refused)  REPLY="$(_display "$CL_FILE") is a link: wsm writes its Claude Code hooks only into a file (one owner): make it a file, then ppm install core/wsm" ;;
-    *)        REPLY="" ;;
-  esac
-}
-
-# Write wsm's hooks into ~/.claude/settings.json; 1 when refused or not written
-_claude_install() {
-  local what="the coordinator's hooks"
-  _claude_state
-  [[ -z "$CL_SL_WARN" ]] || warn "$CL_SL_WARN"
-  case "$REPLY" in
-    invalid|refused) _claude_why "$REPLY"; warn "$REPLY"; return 1 ;;
-  esac
-  if [[ -n "$CL_SL_THEIRS" ]]; then
-    echo "claude settings: statusLine is yours ($CL_SL_THEIRS): kept; for the coordinator's line, have it also run '$ANFS_LIB_ROOT/anfs/claude/hook' statusline with the same stdin and print what that prints"
-  fi
-  if [[ "$REPLY" == ok ]]; then echo "claude settings: up to date ($(_display "$CL_FILE"))"; return 0; fi
-  if ! { [[ -d "$HOME/.claude" ]] || mkdir -m 700 -- "$HOME/.claude"; } || ! anfs_write_atomic "$CL_FILE" "$CL_NEW"$'\n' 600; then
-    warn "cannot write $(_display "$CL_FILE")"
-    return 1
-  fi
-  [[ "${WSM_CLAUDE_STATUSLINE:-on}" != on || -n "$CL_SL_THEIRS" ]] || what+=" and the status line"
-  echo "claude settings: written ($(_display "$CL_FILE"): $what)"
-}
-
-# Take wsm's hooks out of ~/.claude/settings.json; the file goes when nothing else is in it
-_claude_remove() {
-  _claude_state
-  case "$REPLY" in
-    missing|refused) return 0 ;;
-    invalid) _claude_why "$REPLY"; warn "$REPLY"; return 0 ;;
-  esac
-  if [[ "$CL_BARE" == "{}" ]]; then rm -f -- "$CL_FILE"
-  elif ! anfs_write_atomic "$CL_FILE" "$CL_BARE"$'\n' 600; then warn "cannot write $(_display "$CL_FILE")"; return 1
-  fi
-  echo "claude settings: wsm's hooks (and status line) taken out of $(_display "$CL_FILE")"
-}
-
-# wsm config set|unset (config.sh's anfs_config_changed): WSM_CLAUDE_STATUSLINE rewrites the file now,
-# with the setting's new effective value (the environment still wins)
-anfs_config_changed() {
-  local n i
-  for n in "$@"; do
-    [[ "$n" == WSM_CLAUDE_STATUSLINE ]] || continue
-    _anfs_config_collect "$CLI_TOOL"
-    WSM_CLAUDE_STATUSLINE=""
-    for i in "${!_CF_NAMES[@]}"; do
-      [[ "${_CF_NAMES[$i]}" != WSM_CLAUDE_STATUSLINE ]] || WSM_CLAUDE_STATUSLINE="${_CF_VALUES[$i]}"
-    done
-    _claude_install
-    return
-  done
-}
-
-# Plumbing for core/wsm's install.sh: wsm's hooks into or out of ~/.claude/settings.json. Not in
-# help or completion.
-cmd___claude() {
-  case "${1:-}" in
-    install) _claude_install ;;
-    remove) _claude_remove ;;
-    *) fail "$EX_USAGE" "wsm __claude install|remove" ;;
-  esac
 }
 
 # --- install ------------------------------------------------------------------------------
@@ -2836,9 +2671,6 @@ cmd_list() {
   # The lists other tools read: with --json (lib/anfs/table.sh), never by column. The counts are
   # --json only; NOTE is their summary.
   local out keys="space status dir note missing wrong in_the_way leftover id coordinator"
-  # wsm's hooks in ~/.claude/settings.json, the machine's (not a space's): a warning when wrong
-  _claude_state; _claude_why "$REPLY"
-  [[ -z "$REPLY" ]] || warn "$REPLY"
   if ! $json || [[ -z "$detail" ]]; then
     printf '%s' "$rows" | anfs_table "SPACE STATUS DIR NOTE" "$keys"
     return 0

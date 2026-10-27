@@ -1,0 +1,132 @@
+#!/usr/bin/env bats
+# wsm and the coordinator (agents/06b, 06b2): each space's coordinator: is recorded by wsm install
+# beside the role's lease (coordinator.policy, read by the harness's adapter: Claude Code's is
+# stack/claude's), the default a coordinator; wsm ls notes an outdated one; remove deletes it. wsm
+# writes no Claude Code settings, the person's ~/.claude/settings.json or a space's. sh/wsm.sh
+# exports WSM_SPACES_HOME (what the adapter compares with), in bash and zsh. wsm listen takes the
+# wake set and window from coordinator:.
+# Run: bats packages/wsm/tests/coordinator.bats
+
+load helper
+
+setup() {
+  wsm_setup
+  mksource acme >/dev/null
+  P="$ANFS_STATE_HOME/leases/acmeroot22/coordinator.policy"
+}
+
+@test "sh/wsm.sh exports WSM_SPACES_HOME from wsm config get, in bash and zsh; a value already set wins; never empty" {
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  cat > "$BATS_TEST_TMPDIR/bin/wsm" <<'EOF'
+#!/bin/sh
+[ "$1 $2 $3" = "config get WSM_SPACES_HOME" ] || exit 64
+[ -n "${ROOT_OUT:-}" ] || exit 1
+echo "$ROOT_OUT"
+EOF
+  chmod +x "$BATS_TEST_TMPDIR/bin/wsm"
+  local sh probe="$BATS_TEST_TMPDIR/probe" p="$BATS_TEST_TMPDIR/bin:/usr/bin:/bin"
+  cat > "$probe" <<EOF
+. "$BATS_TEST_DIRNAME/../home/.config/sh/wsm.sh"
+printf '%s|%s\n' "\${WSM_SPACES_HOME-unset}" "\$(env | grep -c '^WSM_SPACES_HOME=')"
+EOF
+  for sh in bash zsh; do
+    if ! command -v "$sh" >/dev/null; then [ "$sh" = zsh ] || false; continue; fi
+    local -a run=(bash --norc --noprofile)
+    [ "$sh" = bash ] || run=(zsh -f)
+    [ "$(env -u WSM_SPACES_HOME PATH="$p" ROOT_OUT=/r/spaces "${run[@]}" "$probe")" = "/r/spaces|1" ] || { echo "$sh"; false; }
+    [ "$(env PATH="$p" WSM_SPACES_HOME=/mine ROOT_OUT=/r/spaces "${run[@]}" "$probe")" = "/mine|1" ] || { echo "$sh"; false; }
+    [ "$(env -u WSM_SPACES_HOME PATH="$p" "${run[@]}" "$probe")" = "unset|0" ] || { echo "$sh"; false; }
+  done
+}
+
+# --- coordinator: ------------------------------------------------------------------------------
+
+@test "install records the policy beside the lease: a coordinator by default, none, arm: task; no space settings file" {
+  space_def acme <<<$'id: acmeroot22\nrepositories: []'
+  run wsm install acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"coordinator: claude hooks"* ]]
+  [ "$(cat "$P")" = "claude hooks" ]
+  [ ! -e "$WSM_SPACES_HOME/acme/.claude" ]
+  [ ! -e "$HOME/.claude" ]
+  [ "$(ls_field acme coordinator)" = ok ]
+  run wsm install acme
+  [[ "$output" == *"coordinator: claude hooks (up to date)"* ]]
+  space_def acme <<<$'id: acmeroot22\ncoordinator: none'
+  [ "$(ls_field acme coordinator)" = outdated ]
+  [[ "$(ls_field acme note)" == *"coordinator outdated"* ]]
+  [ "$(ls_field acme status)" = partial ]
+  wsm install acme >/dev/null
+  [ "$(cat "$P")" = none ]
+  space_def acme <<<$'id: acmeroot22\ncoordinator: {harness: claude, wake: [report.filed, "run.*"], window: 10s, arm: task}'
+  wsm install acme >/dev/null
+  [ "$(cat "$P")" = "claude task" ]
+  space_def acme <<<$'id: acmeroot22\n---\ncoordinator: claude'
+  wsm install acme >/dev/null
+  [ "$(cat "$P")" = "claude hooks" ]
+  # remove: the policy goes with the space
+  wsm remove -y acme >/dev/null
+  [ ! -e "$P" ]
+  [ ! -e "$HOME/.claude" ]
+}
+
+@test "unknown keys or values warn and are recorded as none" {
+  local y
+  for y in 'coordinator: {harness: claude, colour: red}' 'coordinator: {harness: firstmate}' \
+           'coordinator: firstmate' 'coordinator: {harness: claude, arm: later}' \
+           'coordinator: {harness: claude, wake: report.filed}' 'coordinator: {harness: claude, window: soon}'; do
+    space_def acme <<<"id: acmeroot22"$'\n'"$y"
+    run wsm install acme
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"acme: coordinator: "*"treated as none"* ]] || { echo "$y: $output"; false; }
+    [ "$(cat "$P")" = none ] || { echo "$y"; false; }
+  done
+}
+
+@test "a space with no id has no coordinator: nothing recorded, no note; a dry run records nothing" {
+  NOID=1 space_def acme <<<'repositories: []'
+  run wsm install acme
+  [ "$status" -eq 0 ] && [[ "$output" != *"coordinator:"* ]]
+  [ ! -d "$ANFS_STATE_HOME/leases" ]
+  [[ "$(ls_field acme note)" != *coordinator* ]]
+  space_def acme <<<$'id: acmeroot22'
+  run wsm install -n acme
+  [[ "$output" == *"would record coordinator: claude hooks"* ]]
+  [ ! -e "$P" ]
+}
+
+@test "wsm listen: the coordinator's wake set and window from coordinator:, --type and --window still win" {
+  PATH="$(dirname "$(command -v bash)"):$(dirname "$(command -v yq)"):/usr/bin:/bin:/usr/sbin:/sbin"
+  export PATH USER=tester TMPDIR="$BATS_TEST_TMPDIR" ANFS_EVENTS=on
+  space_def acme <<<$'id: acmeroot22\ncoordinator: {harness: claude, wake: [deploy.done], window: 1s}'
+  wsm install acme >/dev/null
+  cd "$WSM_SPACES_HOME/acme"
+  sleep 1000 3>&- & local hp=$!
+  local c
+  c=$(wsm lease claim --pid "$hp" --session s1 coordinator)
+  wsm listen --claim "$c" --max 20s coordinator > "$BATS_TEST_TMPDIR/l.out" 2>&1 3>&- &
+  local lp=$!
+  sleep 1.5
+  # not in the space's set: does not wake; deploy.done does, the batch after a second
+  ANFS_ACTOR=shell:other bash -c 'source "$HOME/.local/lib/anfs/bash.sh"; for l in paths log files events; do source "$HOME/.local/lib/anfs/$l.sh"; done
+    anfs_emit report.filed r-1 title=no; anfs_emit deploy.done d-1'
+  local rc=0
+  wait "$lp" || rc=$?
+  kill "$hp" 2>/dev/null || true
+  [ "$rc" -eq 0 ] || { cat "$BATS_TEST_TMPDIR/l.out"; false; }
+  grep -q 'deploy.done' "$BATS_TEST_TMPDIR/l.out"
+  not grep -q 'report.filed' "$BATS_TEST_TMPDIR/l.out"
+}
+
+@test "wsm has no Claude Code settings: no __claude, and wsm ls says nothing of ~/.claude/settings.json" {
+  space_def acme <<<$'id: acmeroot22'
+  wsm install acme >/dev/null
+  run wsm __claude install
+  [ "$status" -eq 64 ]
+  [ ! -e "$HOME/.claude" ]
+  mkdir -p "$HOME/.claude"
+  printf '{ "permissions": oops\n' > "$HOME/.claude/settings.json"
+  run wsm ls
+  [ "$status" -eq 0 ] && [[ "$output" != *"claude"* ]] || { echo "$output"; false; }
+  [ "$(cat "$HOME/.claude/settings.json")" = '{ "permissions": oops' ]
+}

@@ -41,8 +41,8 @@
 # reader never sees half of it. Nothing writes the shipped file: it is the package's.
 #
 # After `set` or `unset` has written the file, a tool that defines anfs_config_changed is called
-# with the names given (the tool's own reaction: wsm rewrites ~/.claude/settings.json for
-# WSM_CLAUDE_STATUSLINE); its status is the command's.
+# with the names given (the tool's own reaction: stack/claude's settings rewrites
+# ~/.claude/settings.json for CLAUDE_ANFS_STATUSLINE); its status is the command's.
 #
 # Like everything in lib/anfs/ but bash.sh: functions only, no tool's code, the bash floor (5.2).
 # Needs paths.sh, log.sh, cli.sh and table.sh.

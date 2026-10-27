@@ -681,37 +681,14 @@ help` documents the commands.
   listener is started (`task`: the model runs it). **The policy is read at run time**: `wsm
   install` (and `wsm id --new`, for an installed space it gives an id) records it in
   `$ANFS_STATE_HOME/leases/<space id>/coordinator.policy`, beside the
-  role's lease, one line (`claude hooks`, `claude task` or `none`), which the hook reads (no yq; no
-  file: `claude hooks`); `wsm remove` deletes it; a space with no id has none (and no
+  role's lease, one line (`claude hooks`, `claude task` or `none`: the harness is data), which the
+  harness's adapter reads (stack/claude's hook for Claude Code; no yq; no file: `claude hooks`); `wsm remove` deletes it; a space with no id has none (and no
   coordinator). `wsm ls` notes `coordinator outdated` (STATUS `partial`) when space.yml no longer
   says what was recorded; `--json` has `coordinator` (`ok`, `outdated`, `""` without an id).
-- **Claude Code settings** (agents/06b2): the coordinator's hooks are in the person's
-  **`~/.claude/settings.json`** (user scope: one place, every session on the machine), written by
-  core/wsm's `install.sh` (`post_install`: `wsm __claude install`, the package's own wsm) and taken
-  out by its removal (`post_remove`: `wsm __claude remove`). wsm keeps **its own hooks, and nothing
-  else**, there: the file is merged, never overwritten (Claude Code writes it too, `/config`): the
-  person's keys and hooks (herdr's) stay, theirs first in an event's list. wsm's are the handlers
-  whose `command` ends `/anfs/claude/hook`: core/anfs's adapter `~/.local/lib/anfs/claude/hook`,
-  an absolute path, exec form (`args`, no shell): SessionStart `session-start` (10 s) and `listen
-  --max 86340` (`asyncRewake`, timeout 86400), Stop `listen` (the same), UserPromptSubmit
-  `prompt` (5 s), SessionEnd `session-end` (3 s), the same for every space. Unchanged: not
-  rewritten (`claude settings: up to date`). A file that is not a JSON object, or `settings.json`
-  as a link, is refused, saying so (exit 1; ppm reports it). Remove deletes the file when nothing
-  else is left in it, never `~/.claude/`. `settings.local.json` is never read or written. `wsm ls`
-  warns (stderr) when wsm's hooks are outdated, invalid or refused, and says nothing when none of
-  them is there (Claude Code may not be used). wsm writes nothing into a space's `.claude/`.
-- **The status line** (in the same writes): `"statusLine": {"type": "command", "command":
-  "'<hook>' statusline"}` (statusLine has no `args`: its command runs in a shell, so the path is
-  single-quoted). wsm's own is the one whose command ends in the adapter's path and `statusline`;
-  it is written when the file has no statusLine or has wsm's own (assigned in place: its position
-  kept), and taken out by `remove` and by `WSM_CLAUDE_STATUSLINE=off` (wsm config; on by default;
-  any other value warns and counts as off). A statusLine of the person's is never touched: install
-  prints one line on composing (their script runs ours with the same stdin). `wsm config
-  set|unset WSM_CLAUDE_STATUSLINE` rewrites the file at once: config.sh calls a tool's
-  `anfs_config_changed <names...>` after it writes, and wsm's reacts to that name only.
+- **Claude Code settings** (agents/06b2, the status line; moved to stack/claude by agents/06's to-stack): **core does not depend on any one coding agent.** Core owns what every harness uses: leases, events, `wsm listen --hook`, the space's `coordinator:` policy and its recorded `coordinator.policy`, anfsd's inbox summary. The glue for one harness is that harness's package, `stack/<harness>`: Claude Code's adapter (`~/.local/lib/claude/anfs/hook`) and the writer of its hooks and status line into `~/.claude/settings.json` (`~/.local/lib/claude/anfs/settings install|remove|status`, run by stack/claude's `install.sh`; the setting `CLAUDE_ANFS_STATUSLINE`) are stack/claude's, described in that package's README. A second harness is a new `stack/<harness>`, with no change here. wsm writes no Claude Code settings: not the person's `~/.claude/settings.json`, not a space's `.claude/`; `wsm ls` says nothing of them (`settings status` does).
 - **`WSM_SPACES_HOME` in the shell**: `sh/wsm.sh` exports it once per shell, from `wsm config get
-  WSM_SPACES_HOME` (a value the environment already has wins; never empty), so Claude Code and its
-  hooks inherit it. A config change reaches new shells (`wsm config set` then warns that the
+  WSM_SPACES_HOME` (a value the environment already has wins; never empty), so a coding agent and
+  its hooks inherit it (Claude Code's: stack/claude's adapter). A config change reaches new shells (`wsm config set` then warns that the
   environment wins, until then).
 - **The tree mirrors the source, both ways.**
   - `wsm new [SOURCE/]PATH` creates a space in the source: a qualified id anywhere, a bare path
@@ -1775,7 +1752,7 @@ copying a newer one), and the bats run them.
 ## Leases (lib/anfs/lease.sh, `wsm lease`, `wsm listen`)
 
 A role held in a space by one process at a time (agents/06a: the mechanism; Claude Code's hooks
-are 06b). Any tool can hold one: a shell, Claude Code, herdr, Firstmate. `anfs space lease ...` is
+are 06b, stack/claude's). Any tool can hold one: a shell, Claude Code, herdr, Firstmate. `anfs space lease ...` is
 the same command (anfs's tool alias).
 
 - **Files**, by space id (a lease survives `wsm move`), directories 0700, files 0600:
@@ -1825,66 +1802,19 @@ the same command (anfs's tool alias).
   lease's, or another listener took over. Idle: about 0.1 s of CPU in 10 s with renewals.
 - **Time** is `_anfs_lease_now`: with `ANFS_TEST=1`, `ANFS_LEASE_NOW` (a number or `@FILE`) is the
   clock (the tests' TTLs and back-off).
-- **The Claude Code adapter** (agents/06b, 06b2), `lib/anfs/claude/hook <entry>`, run by the
-  hooks wsm writes into `~/.claude/settings.json` ("Claude Code settings" above), so by every
-  session on the machine. **Cheap outside the spaces**: its first lines, before any library is
-  sourced, exit 0 unless `$PWD` (or the physical directory, `cd -P .`, no fork) is
-  `$WSM_SPACES_HOME` or below it (`~` expanded); unset (Claude Code not started from a shell
-  with `sh/wsm.sh`: a GUI app), that one call asks `wsm config get WSM_SPACES_HOME` (the slow
-  path). It reads the hook's JSON on stdin with bash patterns (no jq, no wsm or yq on the prompt
-  path). The space is the one at or above the input's `cwd`, with an id; its policy the recorded
-  `coordinator.policy`. The holder is the input's `session_id` and the **verified Claude Code
-  process**: the first ancestor within six levels whose command is `claude` (or a node running
-  `claude-code/cli.js`), a shell wrapper skipped, `CLAUDE_PID` not trusted; none: nothing is
-  claimed. Its events' actor is `claude:<session 8>`. Entries: `session-start` (claim
-  `coordinator`, or the same holder again on `compact`/`resume`; print the brief, about six lines,
-  or one line naming the live holder), `listen` (SessionStart: claims when free, in parallel with
-  `session-start`; Stop: only the holder; runs `wsm listen --hook --max <s>s` in the space, a
-  SIGTERM (the hook's timeout) ends it with the listener; exit 2 with the batch, or with one line
-  after `--max`; else 0; nothing under `claude task`), `prompt` (the holder: nothing, or under
-  `claude task` a line when its listener is gone; a session that lost the lease: one line, once;
-  a live holder elsewhere: nothing; free, released, expired or dead: claim and the takeover
-  brief; then the inbox line), `session-end` (release when this session holds it: `reason`
-  `clear` or `session-end`), `statusline` (the statusLine command: in a space, `space: <space
-  path> role: coordinator` when the lease names this session and is live, listening or working by
-  its TTL, else `space: <space path> role: none` (a space with no id too); outside the spaces
-  nothing. It runs on every assistant message, so it reads the lease once and nothing more: no process
-  walk, no `ps` (the pid's start time is not compared), no wsm (`WSM_SPACES_HOME` unset: nothing
-  printed), no yq, no event; about 18 ms in a space, 12 outside, on macOS). Exit 0 always but `listen`'s 2; nothing at all inside a run
-  (`ANFS_RUN`), for a subagent's input (`agent_id`), and, but the inbox line, with
-  `ANFS_COORDINATOR=off` or `none`. **Only a session at the space's root is a candidate**: its
-  input's `cwd` is the directory of the deepest space at or above it (the strings, else the
-  physical directories, `cd -P`, compared), so `~/spaces/lgat` is lgat's candidate and
-  `~/spaces/lgat/next` lgat/next's, not lgat's. A session below the root (`~/spaces/lgat/core`)
-  never claims, takes over or listens, and skips the process walk; its `session-start` prints one
-  line naming the live holder, or that there is none and that a session at the root becomes it;
-  its prompts carry the inbox line. A holder whose `cwd` later moves below the root (its
-  `.lease` file) stays the holder: silent prompts, Stop re-arms, SessionEnd releases.
-- **The inbox line**: from anfsd's `~/.local/state/anfsd/inbox/summary.json` (runtime's
-  `internal/land`: per space id the pending approvals and unhandled items, the oldest, the first
-  two items as STEP WHAT; one compact line), `anfs inbox: 2 waiting here (merge core +3
-  (r-20261024-2), install core/pcm), 1 elsewhere: anfs inbox`, printed when it differs from what
-  this session last printed or every 30 minutes while items wait; nothing when nothing waits or
-  anfsd never wrote the file. `ANFS_INBOX_HINT=off` for a session. Per session:
-  `$ANFS_STATE_HOME/claude/<session id>.inbox` and `.lease` (removed at SessionEnd, a week-old one
-  pruned at a SessionStart).
+- **A harness's adapter** holds the `coordinator` lease for its session and runs `wsm listen --hook` for it; it is the harness's package, not core's. Claude Code's is stack/claude's `~/.local/lib/claude/anfs/hook` (agents/06b, 06b2; its README: the entries, the `WSM_SPACES_HOME` gate, the verified Claude Code process, candidates only at a space's root, the status line, the inbox line). It sources core's libraries (`lease.sh`, `events.sh`: the layering rule) and reads what core records: the lease, the space's `coordinator.policy`, anfsd's inbox summary. Its events' actor is `claude:<session 8>` (events.sh's detection, `CLAUDECODE=1`); its per-session files are `$ANFS_STATE_HOME/claude/<session id>.{inbox,lease}`.
+- **The inbox summary**: anfsd's `~/.local/state/anfsd/inbox/summary.json` (runtime's `internal/land`: per space id the pending approvals and unhandled items, the oldest, the first two items as STEP WHAT; one compact line), what an adapter prints a session's inbox line from (stack/claude's: `anfs inbox: 2 waiting here (...), 1 elsewhere: anfs inbox`).
 - Tests: `packages/wsm/tests/lease.bats`, `listen.bats` (holders are `sleep`s; a 0.05 s tick and
   waits for the listener's rounds), `listen-idle.bats` (the CPU bound is the difference of a 7 s and
   a 2 s run, children included); `events.bats` (`--cursor`); `files.bats`
   (the lock, the atomic write). The wsm helper redirects every `XDG_*`, the anfs and wsm homes
   and `XDG_RUNTIME_DIR`, unsets `ANFS_RUN`, `ANFS_EVENTS_SPOOL`, `ANFS_ACTOR`, `ANFS_AS`,
-  `CLAUDE*`, `ANFS_COORDINATOR`, `ANFS_INBOX_HINT`, sets `ANFSD_STATE_HOME`, and `wsm_guard`
-  fails a test whose STATE would resolve outside its temp directory. 06b: `wsm/tests/claude-settings.bats`
-  (the merge into the test HOME's `~/.claude/settings.json`, ownership, remove, install.sh's
-  hooks, `sh/wsm.sh` in bash and zsh, the recorded `coordinator:`, listen's wake set; jq checks
-  the JSON; the statusLine: default, off, the person's kept, `wsm config set|unset`) and
-  `anfs/tests/claude-hook.bats` (a fake Claude Code: a copy of bash named `claude` running a
-  driver that runs the hook as its child on request through two FIFOs, so a session's hooks share
-  its pid; fixture inputs and summaries; the listener's wake, rearm, takeover and death; an idle
-  bound for a waiting `listen`; the `WSM_SPACES_HOME` gate before any library, with a copy of the
-  hook whose libraries leave a mark; the recorded policy: `none`, `claude task`, none recorded;
-  the `statusline` entry run straight from the test, with `ps` and `wsm` stubs that leave a mark;
-  candidates only at a space's root, a nested space's root its own, a holder below its root).
+  `CLAUDE*`, sets `ANFSD_STATE_HOME`, and `wsm_guard`
+  fails a test whose STATE would resolve outside its temp directory. `wsm/tests/coordinator.bats`:
+  `sh/wsm.sh` in bash and zsh, the recorded `coordinator:` (invalid forms, no id, dry run),
+  listen's wake set, and that wsm writes and reports no Claude Code settings. The adapter's and the
+  settings writer's tests are stack/claude's (`packages/claude/tests/`, run against the core
+  checkout beside stack).
 
 ## The bus (core/nats, core/anfsd)
 
@@ -2771,7 +2701,7 @@ Unit tests are bats, no network (local bare repos over file://). The whole set, 
 - **The changed set**: `tests/all --changed [base]` (base `main`) runs only the files the change touches: `git diff --name-only <base>...HEAD` plus what is uncommitted, mapped by `packages/anfs/tests/affected` from the files' own `X.sh` words and `for v in ...; do ... $v.sh` lists, read at each run (comments left out), so there is no map to keep. A doc (`*.md`) is the smoke set (`system`, `cd`, `stacks`, `settings`, `rpc`, `work`, `isolation`, `registry`); a test file is itself; a helper, the files that load it; a library every tool loads (`bash`, `paths`, `work`, `log`, `cli`, `table`, `callbacks`, `sources`, `repo`), or one such a library loads, everything; another library, the tests of the tools that load it (through the libraries that load it), and the files that source it; a tool's file, its own suite (for anfs: the files of `anfs/tests` that run `anfs`) and the files elsewhere that run one of its commands (`anfs-<x>` also as `anfs <x>`) or name the file; a `package.yml` whose only change is its version, nothing; the runner itself, a path no rule fits, a rule that finds no file, or no merge base, everything. Every rule but the version adds the smoke set. `tests/all --changed --explain` prints each changed path, its rule and its files, and runs nothing: check the map with it. A `--changed` run prints `--changed <base>: N of M files` above the usual summary line, and a run without the timing tests says so there too. `affected.bats` covers each rule on a fake repo.
 - **--rerun**: a file that failed runs once more, alone, after the others; a pass then counts; its first run's failures are printed under `== <file> (flaky: its first run)` and the summary says `flaky: <file>`, so it stays seen. A dispatched verify runs `tests/all --changed main --rerun` (anfs-dev's `space.yml`); the full suite stays the person's, before a merge.
 - **The `timing` tag**: the tests that measure CPU or a latency budget (`ps -o time=`, `cpu_5s` and the like, `EPOCHREALTIME`, `/proc/<pid>/stat`) carry `# bats test_tags=timing` on the line above the `@test`. They fail on a busy host, not on a bug, so `tests/all` leaves them out (`--filter-tags '!timing'`) when `ANFS_RUN` is set (a run anfsd dispatched) or with `--no-timing`, and runs them otherwise. `runner.bats` checks every such test is tagged.
-- **The `slow` tag**: a test over ~10 s in the foreground carries `slow` in its `# bats test_tags=` (with `timing` when it is one too: `test_tags=slow,timing`). `tests/all` leaves the slow tests out (`--filter-tags '!slow'` on the files that have them) and says `slow tests left out (--slow runs them)` above the summary; `--slow` runs them (the full suite before a merge, the post-merge run). A `--changed` run has a file's slow tests when the change touches the file itself or a path its `# slow-when: <path or glob>...` line names (repo-relative, one line in the file's header), and says which; `tests/affected --slow` marks those files `<file> slow`. Today: `wsm/tests/listen-idle.bats` (the two idle-CPU tests; slow-when: wsm's bin, lease.sh, events.sh, listen.bash) and claude-hook.bats's SessionStart pair (slow-when: claude/hook, lease.sh, events.sh, wsm's bin). `runner.bats` checks every file with slow tests has a slow-when line whose paths exist. A file whose every test a tag leaves out passes (`--allow-empty-suite`).
+- **The `slow` tag**: a test over ~10 s in the foreground carries `slow` in its `# bats test_tags=` (with `timing` when it is one too: `test_tags=slow,timing`). `tests/all` leaves the slow tests out (`--filter-tags '!slow'` on the files that have them) and says `slow tests left out (--slow runs them)` above the summary; `--slow` runs them (the full suite before a merge, the post-merge run). A `--changed` run has a file's slow tests when the change touches the file itself or a path its `# slow-when: <path or glob>...` line names (repo-relative, one line in the file's header), and says which; `tests/affected --slow` marks those files `<file> slow`. Today: `wsm/tests/listen-idle.bats` (the two idle-CPU tests; slow-when: wsm's bin, lease.sh, events.sh, listen.bash). `runner.bats` checks every file with slow tests has a slow-when line whose paths exist. A file whose every test a tag leaves out passes (`--allow-empty-suite`).
 - **Waiting, not sleeping**: a test of a follower (wsm listen, events follow) sets `ANFS_TEST=1` and `ANFS_EVENTS_TICK=0.05` (events.sh: the tick's length, 0.01 to 0.99 s; the real one is 1 s) and `ANFS_EVENTS_TICKS=<file>` (each tick writes its count there), and waits for a round of the follower (`a_round` in `wsm/tests/listen.bash`) instead of a fixed sleep; the fake clock (`ANFS_LEASE_NOW=@file`, written whole with a `mv`) drives TTLs, windows, `--max` and the backoff. A negated check mid-test is `not <command>` (listen.bash): bash's errexit ignores a bare `! command`, so it only counts as a test's last line.
 - **One full run at a time**: a run of every file (no tools, or a `--changed` that maps to everything) takes `${XDG_CACHE_HOME:-~/.cache}/anfs/tests.lock` (`anfs_lock`, lib/anfs/files.sh: the holder's pid inside, a dead holder's broken); a second waits, says `all: waiting for another full run (held by pid N, ...)`, and starts when it ends. Two full suites at once on 8 CPUs once took 20 minutes instead of 2. A run of some files takes no lock.
 - **The history**: each run of `tests/all` appends to `${XDG_STATE_HOME:-~/.local/state}/anfs/tests/<YYYY-MM>.jsonl` (the UTC month; bats runs with `--timing`), for audits, and removes the months before the last `ANFS_TESTS_KEEP_MONTHS` (12: this one and the 11 before); each line is one write to the file opened for appending, built by the runner's own escaping (no jq), strings cut at 500 bytes. A `test` line per test: `{"kind":"test","run":<id>,"file":<from the repo's root>,"n":N,"name":..,"ms":N or null,"ok":bool,"skip":bool}`; a `file` line per file: `{"kind":"file","run":<id>,"file":..,"secs":N,"passed":N,"failed":N,"timed_out":N}` (the last run of it: a rerun's when there was one; secs the first's); then the `run` line: `{"kind":"run","at":<UTC>,"id":<YYYYMMDDTHHMMSSZ-pid-random>,"repo":<the checkout's directory name>,"head":<sha or null>,"dirty":bool,"mode":"full|changed|files","base":<--changed's or null>,"selected":N,"total":N,"passed":N,"failed":N,"skipped":N,"flaky":[<files>, at most 20],"jobs":N,"secs":N,"slow":<--slow: bool>,"anfs_run":<ANFS_RUN or null>,"host":<hostname -s>}` (`passed` without the skipped; `total`: every file, pmm and pcm left out unless they are on). No event is emitted: that would load paths.sh, log.sh and events.sh into the runner and reach the bus from inside test runs. After the summary line, the 5 slowest files, as RSpec's `--profile` prints them. `runner.bats` covers it with a temp `XDG_STATE_HOME`.
