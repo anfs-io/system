@@ -335,13 +335,13 @@ canonical() {
 # Events across scopes and months: tech (Oct and Nov), the root, the host
 some_events() {
   cd "$SRC/spaces/tech"
-  emit ANFS_EVENTS_TEST_MS=1793000000000 report.closed r-1 commit=abc   # 2026-10-26
-  emit ANFS_EVENTS_TEST_MS=1792900000000 report.filed r-1               # 2026-10-24
-  emit ANFS_EVENTS_TEST_MS=1793600000000 ANFS_ACTOR=claude:1 report.filed r-2   # 2026-11-02
+  emit ANFS_EVENTS_TEST_MS=1761464000000 report.closed r-1 commit=abc   # 2025-10-26
+  emit ANFS_EVENTS_TEST_MS=1761364000000 report.filed r-1               # 2025-10-24
+  emit ANFS_EVENTS_TEST_MS=1762064000000 ANFS_ACTOR=claude:1 report.filed r-2   # 2025-11-02
   cd "$HOME/spaces/acme"
-  emit ANFS_EVENTS_TEST_MS=1792950000000 space.made acme
+  emit ANFS_EVENTS_TEST_MS=1761414000000 space.made acme
   cd "$T/out"
-  emit ANFS_EVENTS_TEST_MS=1793100000000 ANFS_AS=acme/tech/maintainer other.thing h
+  emit ANFS_EVENTS_TEST_MS=1761564000000 ANFS_AS=acme/tech/maintainer other.thing h
 }
 
 @test "anfs events ls: every scope, the host's included, oldest first across months and scopes" {
@@ -349,11 +349,11 @@ some_events() {
   run --separate-stderr ev ls
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf '%s\n' \
-    $'2026-10-25T03:46:40Z report.filed\tr-1\tacme/tech\tshell:tester' \
-    $'2026-10-25T17:40:00Z space.made\tacme\tacme\tshell:tester' \
-    $'2026-10-26T07:33:20Z report.closed\tr-1\tacme/tech\tshell:tester' \
-    $'2026-10-27T11:20:00Z other.thing\th\thost\tshell:tester as maintainer' \
-    $'2026-11-02T06:13:20Z report.filed\tr-2\tacme/tech\tclaude:1')" ]
+    $'2025-10-25T03:46:40Z report.filed\tr-1\tacme/tech\tshell:tester' \
+    $'2025-10-25T17:40:00Z space.made\tacme\tacme\tshell:tester' \
+    $'2025-10-26T07:33:20Z report.closed\tr-1\tacme/tech\tshell:tester' \
+    $'2025-10-27T11:20:00Z other.thing\th\thost\tshell:tester as maintainer' \
+    $'2025-11-02T06:13:20Z report.filed\tr-2\tacme/tech\tclaude:1')" ]
   run ev ls --all
   [ "${#lines[@]}" -eq 5 ]
   run ev ls --json
@@ -373,11 +373,11 @@ some_events() {
   [ "${#lines[@]}" -eq 2 ]
   run ev ls --by 'claude:*'
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *r-2* ]]
-  run ev ls --since 2026-10-26
+  run ev ls --since 2025-10-26
   [ "${#lines[@]}" -eq 3 ]
-  run ev ls --since 2026-10-26T07:33:21Z
+  run ev ls --since 2025-10-26T07:33:21Z
   [ "${#lines[@]}" -eq 2 ]
-  # a duration: these are all older than a day before now (the test's dates are in the past)
+  # a duration: the fixtures are a year in the past (fixed dates near today stop working as today passes them)
   emit a.b now
   run ev ls --since 1h
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *$'\tnow\t'* ]]
