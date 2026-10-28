@@ -133,17 +133,9 @@ anfs_space_id_write() {
 _ANFS_EV_ROOT=""
 _anfs_ev_root() {
   if [[ -z "$_ANFS_EV_ROOT" ]]; then
-    local d="${WSM_SPACES_HOME:-}" f i
-    if [[ -z "$d" ]]; then
-      _anfs_conf_dir wsm
-      for f in "$REPLY/wsm.local.env" "$REPLY/wsm.env"; do
-        _anfs_conf_parse "$f"
-        for i in "${!_ANFS_CONF_NAMES[@]}"; do
-          [[ "${_ANFS_CONF_NAMES[$i]}" == WSM_SPACES_HOME ]] && { d="${_ANFS_CONF_VALUES[$i]}"; break 2; }
-        done
-      done
-    fi
-    d="${d:-$HOME/spaces}"
+    local d
+    anfs_conf_value wsm WSM_SPACES_HOME || true
+    d="${REPLY:-$HOME/spaces}"
     case "$d" in
       "~"|"~/"*)          d="$HOME${d#\~}" ;;
       '$HOME'|'$HOME/'*)  d="$HOME${d#\$HOME}" ;;

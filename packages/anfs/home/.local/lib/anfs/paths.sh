@@ -106,7 +106,7 @@ anfs_tool_paths() {
 # --- Library directories ------------------------------------------------------------------------
 # Installed, each is $ANFS_LIB_ROOT/<name>: one link into a source (ppm's links:). A tool other
 # packages extend has <name>.d beside it, a real directory of one link per contributing package
-# (<name>.d/<package>: ppm.d, anfs.d). Under ANFS_WORK the job's copy is used where the job has
+# (<name>.d/<package>: ppm.d, wsm.d). Under ANFS_WORK the job's copy is used where the job has
 # that source's worktree (work.sh's anfs_work_map).
 
 # A library directory: the job's copy of $ANFS_LIB_ROOT/<name>, else the installed one.
@@ -152,6 +152,8 @@ anfs_lib_ext() {
 #   anfs_conf_expand <value>   the value as the loader exports it (~ and ~/ to $HOME), into REPLY
 #   anfs_conf_env_only <name>  0 for a name only the environment may set (anfs_load_conf skips it)
 #   anfs_load_conf [tool]      export the tool's settings (no tool, or anfs: anfs's own)
+#   anfs_conf_value <tool> <name>  one setting of a tool not loaded here, as the tool would have it,
+#                              into REPLY (no fork, nothing exported)
 #   ANFS_CONF_LOADED           the names anfs_load_conf exported in this process, space-separated
 #                              (not exported): config.sh tells the environment's from the files'
 
@@ -245,6 +247,29 @@ anfs_load_conf() {
       ANFS_CONF_LOADED+=" $name"
     done
   done
+}
+
+# One setting of another tool, read where that tool's settings are not loaded (a library on the
+# tool's behalf: lease.sh's anfs_space_enabled reads wsm's WSM_ANFS, events.sh wsm's
+# WSM_SPACES_HOME): the environment when it is set and not empty, else <tool>.local.env's line,
+# else <tool>.env's active line, its leading ~ expanded (anfs_conf_expand), into REPLY. 1 and ""
+# when none sets it (a commented default is the caller's to apply). No fork, nothing exported.
+# Usage: anfs_conf_value <tool> <name>
+anfs_conf_value() {
+  local tool="$1" name="$2" file i
+  REPLY="${!name:-}"
+  [[ -z "$REPLY" ]] || return 0
+  _anfs_conf_dir "$tool"
+  for file in "$REPLY/$tool.local.env" "$REPLY/$tool.env"; do
+    _anfs_conf_parse "$file"
+    for i in "${!_ANFS_CONF_NAMES[@]}"; do
+      [[ "${_ANFS_CONF_NAMES[$i]}" == "$name" ]] || continue
+      anfs_conf_expand "${_ANFS_CONF_VALUES[$i]}"
+      return 0
+    done
+  done
+  REPLY=""
+  return 1
 }
 
 # A path as a person reads it: the home directory is ~, whether the path spells it as $HOME or

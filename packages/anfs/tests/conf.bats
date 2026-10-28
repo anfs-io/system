@@ -5,6 +5,8 @@
 # by anfs_tool_paths <tool>, and nothing else: a tool not installed contributes nothing.
 # Run: bats packages/anfs/tests/conf.bats
 
+load not  # not <command>: tests/not.bash
+
 setup() {
   LIB="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
   mkdir -p "$BATS_TEST_TMPDIR/home"
@@ -200,6 +202,35 @@ I=~x" ]
   [ "$output" = "$HOME/a
 $HOME
 x~/" ]
+}
+
+@test "anfs_conf_value: one setting of a tool not loaded, the environment then local then shipped; no fork, nothing exported" {
+  printf 'PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/pcm/pcm.local.env"
+  printf 'PCM_HEALTH_TIMEOUT=120\nPCM_SHARED_NETWORK="~/net"\n#PCM_COMPOSE="podman compose"\n' > "$XDG_CONFIG_HOME/pcm/pcm.env"
+  in_paths 'anfs_conf_value pcm PCM_HEALTH_TIMEOUT; echo "$?:$REPLY"
+    anfs_conf_value pcm PCM_SHARED_NETWORK; echo "$?:$REPLY"
+    anfs_conf_value pcm PCM_COMPOSE || echo "1:$REPLY"
+    anfs_conf_value nosuch NOSUCH_X || echo "1:$REPLY"
+    echo "${PCM_HEALTH_TIMEOUT-unexported}"'
+  [ "$status" -eq 0 ]
+  [ "$output" = "0:200
+0:$HOME/net
+1:
+1:
+unexported" ]
+  # the environment wins; empty, it is no value
+  PCM_HEALTH_TIMEOUT=300 in_paths 'anfs_conf_value pcm PCM_HEALTH_TIMEOUT; echo "$REPLY"'
+  [ "$output" = 300 ]
+  PCM_HEALTH_TIMEOUT= in_paths 'anfs_conf_value pcm PCM_HEALTH_TIMEOUT; echo "$REPLY"'
+  [ "$output" = 200 ]
+  # a tool's config directory the environment moves
+  mkdir -p "$BATS_TEST_TMPDIR/other"
+  printf 'PCM_HEALTH_TIMEOUT=7\n' > "$BATS_TEST_TMPDIR/other/pcm.env"
+  PCM_CONFIG_HOME="$BATS_TEST_TMPDIR/other" in_paths 'anfs_conf_value pcm PCM_HEALTH_TIMEOUT; echo "$REPLY"'
+  [ "$output" = 7 ]
+  # no fork: no subshell, no command
+  grep -A16 '^anfs_conf_value()' "$LIB/paths.sh" > "$BATS_TEST_TMPDIR/f"
+  not grep -qE '\$\(|`' "$BATS_TEST_TMPDIR/f"
 }
 
 @test "ANFS_CONF_LOADED: the names the loader exported, not those the environment had; not exported" {

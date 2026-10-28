@@ -1546,9 +1546,10 @@ _remove_skills() {
 # --- The coordinator: each space's policy (agents/06b, 06b2) --------------------------------
 #
 # A space's coordinator is a session of a coding agent that holds its coordinator lease and
-# listens for its events (wsm listen --hook). The harness's adapter is not wsm's: Claude Code's is
-# stack/claude's (~/.local/lib/anfs.d/claude/hook, with the hooks it writes into
-# ~/.claude/settings.json). wsm records the policy the adapter reads, per space, at run time.
+# listens for its events (wsm listen --hook). The harness's adapter extends wsm from the harness's
+# package (~/.local/lib/wsm.d/<package>/): Claude Code's is stack/claude's
+# (~/.local/lib/wsm.d/claude/hook, with the hooks it writes into ~/.claude/settings.json). wsm
+# records the policy the adapter reads, per space, at run time.
 #
 # wsm install (and wsm id --new, for an installed space it gives an id) records the space's
 # coordinator: in $ANFS_STATE_HOME/leases/<space id>/coordinator.policy, beside the role's lease
@@ -1558,7 +1559,7 @@ _remove_skills() {
 #
 # Beside it, anfs.policy records the space's anfs: (agents/06's anfs-key): enabled or none (any
 # other value is warned about and recorded as none), whether anfs acts for agent sessions there at
-# all; no anfs: no file, and the adapter takes the machine's ANFS_ENABLED (core's lease.sh,
+# all; no anfs: no file, and the adapter takes the machine's WSM_ANFS (wsm.env; core's lease.sh,
 # anfs_space_enabled). It is part of the policy: wsm ls's coordinator outdated covers it too.
 
 # policy: coordinator: claude|none, or {harness, wake, window, arm}; absent: claude
@@ -1630,7 +1631,7 @@ _coord_load() {
 }
 
 # Space <id>'s anfs: (after _coord_load) into AN_VAL: enabled, none, or "" (absent: the machine's
-# ANFS_ENABLED); AN_WARN says why it is treated as none
+# WSM_ANFS); AN_WARN says why it is treated as none
 _anfs_parse() {
   local t="${AN_TAG[$1]:-}" v="${AN_STR[$1]:-}"
   AN_VAL="" AN_WARN=""
@@ -1678,9 +1679,9 @@ _coord_record() {
   { IFS= read -r cur < "$f"; } 2>/dev/null || true
   if [[ -z "$v" ]]; then
     [[ -e "$f" ]] || return 0
-    if $dry; then echo "  would unset $what (the machine's ANFS_ENABLED)"; return 0; fi
+    if $dry; then echo "  would unset $what (the machine's WSM_ANFS)"; return 0; fi
     rm -f -- "$f"
-    echo "  $what: unset (the machine's ANFS_ENABLED)"
+    echo "  $what: unset (the machine's WSM_ANFS)"
     return 0
   fi
   [[ "$cur" != "$v" ]] || { echo "  $what: $v (up to date)"; return 0; }

@@ -441,15 +441,17 @@ anfs_lease_listen_end() {
 
 # Whether anfs acts for coding-agent sessions in space <id> (agents/06's anfs-key), for every
 # harness's adapter: the space's anfs: as wsm install recorded it ($ANFS_LEASES_HOME/<id>/
-# anfs.policy, enabled or none), else the machine's ANFS_ENABLED (anfs.env; paths.sh loaded it:
-# the environment, then anfs.local.env, then anfs.env), else enabled. Anything but enabled is
-# none. An empty id (a space with none) has no record: the machine's value. Plain reads, no fork
-# (a status line calls it). 0 enabled, 1 none; the effective value into REPLY
+# anfs.policy, enabled or none), else the machine's WSM_ANFS (wsm's setting for a space with no
+# anfs: key; the environment, then wsm.local.env, then wsm.env, read by paths.sh's
+# anfs_conf_value), else enabled. Anything but enabled is none. An empty id (a space with none)
+# has no record: the machine's value. Plain reads, no fork (a status line calls it). 0 enabled,
+# 1 none; the effective value into REPLY
 # Usage: anfs_space_enabled <space id>
 anfs_space_enabled() {
   REPLY=""
   [[ -z "$1" ]] || { IFS= read -r REPLY < "$ANFS_LEASES_HOME/$1/anfs.policy"; } 2>/dev/null || REPLY=""
-  [[ -n "$REPLY" ]] || REPLY="${ANFS_ENABLED:-enabled}"
+  [[ -n "$REPLY" ]] || anfs_conf_value wsm WSM_ANFS || true
+  [[ -n "$REPLY" ]] || REPLY=enabled
   [[ "$REPLY" == enabled ]] && return 0
   REPLY=none
   return 1

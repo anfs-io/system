@@ -5,8 +5,8 @@
 # writes no Claude Code settings, the person's ~/.claude/settings.json or a space's. sh/wsm.sh
 # exports WSM_SPACES_HOME (what the adapter compares with), in bash and zsh. wsm listen takes the
 # wake set and window from coordinator:. Each space's anfs: (enabled|none) is recorded beside it
-# (anfs.policy), and lease.sh's anfs_space_enabled answers for every adapter, ANFS_ENABLED the
-# machine's default (agents/06's anfs-key).
+# (anfs.policy), and lease.sh's anfs_space_enabled answers for every adapter, wsm's WSM_ANFS the
+# machine's default (agents/06's anfs-key, wsm-d).
 # Run: bats packages/wsm/tests/coordinator.bats
 
 load helper
@@ -158,7 +158,7 @@ EOF
   space_def acme <<<$'id: acmeroot22'
   [ "$(ls_field acme coordinator)" = outdated ]
   run wsm install acme
-  [[ "$output" == *"anfs: unset (the machine's ANFS_ENABLED)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"anfs: unset (the machine's WSM_ANFS)"* ]] || { echo "$output"; false; }
   [ ! -e "$A" ] && [ "$(ls_field acme coordinator)" = ok ]
   space_def acme <<<$'id: acmeroot22\nanfs: none'
   wsm install acme >/dev/null
@@ -201,29 +201,49 @@ enabled() {
     anfs_space_enabled "$1"; echo "$?:$REPLY"' _ "$@"
 }
 
-@test "anfs_space_enabled: the space's recorded anfs: wins both ways; absent, ANFS_ENABLED (environment, anfs.local.env, anfs.env), else enabled" {
+@test "anfs_space_enabled: the space's recorded anfs: wins both ways; absent, WSM_ANFS (environment, wsm.local.env, wsm.env), else enabled" {
   local d="$ANFS_STATE_HOME/leases/acmeroot22"
   [ "$(enabled acmeroot22)" = 0:enabled ]
   [ "$(enabled "")" = 0:enabled ]
-  [ "$(ANFS_ENABLED=none enabled acmeroot22)" = 1:none ]
-  [ "$(ANFS_ENABLED=enabled enabled acmeroot22)" = 0:enabled ]
+  [ "$(WSM_ANFS=none enabled acmeroot22)" = 1:none ]
+  [ "$(WSM_ANFS=enabled enabled acmeroot22)" = 0:enabled ]
   # the shipped file (its default commented), then the person's file, then the environment
-  mkdir -p "$ANFS_CONFIG_HOME"
-  ln -s "$BATS_TEST_DIRNAME/../../anfs/home/.config/anfs/anfs.env" "$ANFS_CONFIG_HOME/anfs.env"
-  grep -qx '#ANFS_ENABLED=enabled' "$ANFS_CONFIG_HOME/anfs.env"
+  mkdir -p "$WSM_CONFIG_HOME"
+  ln -s "$BATS_TEST_DIRNAME/../home/.config/wsm/wsm.env" "$WSM_CONFIG_HOME/wsm.env"
+  grep -qx '#WSM_ANFS=enabled' "$WSM_CONFIG_HOME/wsm.env"
   [ "$(enabled acmeroot22)" = 0:enabled ]
-  echo 'ANFS_ENABLED=none' > "$ANFS_CONFIG_HOME/anfs.local.env"
+  echo 'WSM_ANFS=none' > "$WSM_CONFIG_HOME/wsm.local.env"
   [ "$(enabled acmeroot22)" = 1:none ]
   [ "$(enabled "")" = 1:none ]
-  [ "$(ANFS_ENABLED=enabled enabled acmeroot22)" = 0:enabled ]
+  [ "$(WSM_ANFS=enabled enabled acmeroot22)" = 0:enabled ]
+  # an empty value in the environment is no value: the files'
+  [ "$(WSM_ANFS= enabled acmeroot22)" = 1:none ]
   # the space's record beats the machine's value, both ways
   mkdir -p "$d"
   echo enabled > "$d/anfs.policy"
   [ "$(enabled acmeroot22)" = 0:enabled ]
   echo none > "$d/anfs.policy"
-  [ "$(ANFS_ENABLED=enabled enabled acmeroot22)" = 1:none ]
-  rm "$ANFS_CONFIG_HOME/anfs.local.env"
+  [ "$(WSM_ANFS=enabled enabled acmeroot22)" = 1:none ]
+  rm "$WSM_CONFIG_HOME/wsm.local.env"
   [ "$(enabled acmeroot22)" = 1:none ]
   # anything but enabled is none
-  [ "$(ANFS_ENABLED=yes enabled other00000)" = 1:none ]
+  [ "$(WSM_ANFS=yes enabled other00000)" = 1:none ]
+}
+
+@test "WSM_ANFS is wsm's setting: wsm config get, set and unset; anfs's ANFS_ENABLED is not read" {
+  mkdir -p "$WSM_CONFIG_HOME" "$ANFS_CONFIG_HOME"
+  ln -s "$BATS_TEST_DIRNAME/../home/.config/wsm/wsm.env" "$WSM_CONFIG_HOME/wsm.env"
+  run wsm config get WSM_ANFS
+  [ "$status" -eq 0 ] && [ "$output" = enabled ]
+  run wsm config set WSM_ANFS=none
+  [ "$status" -eq 0 ]
+  grep -qx 'WSM_ANFS=none' "$WSM_CONFIG_HOME/wsm.local.env"
+  [ "$(wsm config get WSM_ANFS)" = none ]
+  [ "$(enabled other00000)" = 1:none ]
+  wsm config unset WSM_ANFS >/dev/null
+  [ "$(enabled other00000)" = 0:enabled ]
+  # the old name, in anfs's files or the environment, is nothing
+  echo 'ANFS_ENABLED=none' > "$ANFS_CONFIG_HOME/anfs.local.env"
+  [ "$(ANFS_ENABLED=none enabled other00000)" = 0:enabled ]
+  not grep -q ANFS_ENABLED "$BATS_TEST_DIRNAME/../../anfs/home/.config/anfs/anfs.env"
 }
