@@ -686,7 +686,7 @@ help` documents the commands.
   coordinator). `wsm ls` notes `coordinator outdated` (STATUS `partial`) when space.yml no longer
   says what was recorded; `--json` has `coordinator` (`ok`, `outdated`, `""` without an id).
 - **`space.yml`'s `anfs:`** (agents/06's anfs-key) is wsm's: `enabled` or `none`, whether anfs acts for coding-agent sessions in the space at all. `enabled`: the `coordinator:` policy decides as above, the status line and the inbox line are shown. `none`: nothing for an agent session there, of any harness: no claim, no listen, no takeover, no brief, no inbox line, no status line (it prints nothing, as outside the spaces). Absent: the machine's default, `ANFS_ENABLED` (anfs's settings, "Configuration" below: `enabled` or `none`, default `enabled`). Any other value is warned about (`wsm install`, `wsm ls`) and taken as `none`. A space below another uses its own `space.yml` (the deepest space at or above the session's directory, as the adapter finds it). `wsm install` (and `wsm id --new`) records an explicit value beside the coordinator's, `$ANFS_STATE_HOME/leases/<space id>/anfs.policy` (one line, `enabled` or `none`; absent: no file, and install deletes one left there), `wsm remove` deletes it, a space with no id has none (the machine's default applies). **Editing `anfs:` takes effect at the next `wsm install`**, as `coordinator:` does; until then `wsm ls` says `coordinator outdated` (it covers both). Every harness's adapter asks `anfs_space_enabled <space id>` (lib/anfs/lease.sh: the record, else `ANFS_ENABLED` as paths.sh loaded it, else `enabled`; plain reads, no fork; 0 enabled, 1 none) before anything else in every entry; no adapter has a setting of its own for it. `ANFS_COORDINATOR=off` and `ANFS_INBOX_HINT=off` stay one session's environment, not settings.
-- **Claude Code settings** (agents/06b2, the status line; moved to stack/claude by agents/06's to-stack): **core does not depend on any one coding agent.** Core owns what every harness uses: leases, events, `wsm listen --hook`, the space's `coordinator:` policy and its recorded `coordinator.policy`, anfsd's inbox summary. The glue for one harness is that harness's package, `stack/<harness>`: Claude Code's adapter (`~/.local/lib/claude/anfs/hook`) and the writer of its hooks and status line into `~/.claude/settings.json` (`~/.local/lib/claude/anfs/settings install|remove|status`, run by stack/claude's `install.sh`; no setting of its own: whether a space shows anything is its `anfs:`, above) are stack/claude's, described in that package's README. A second harness is a new `stack/<harness>`, with no change here. wsm writes no Claude Code settings: not the person's `~/.claude/settings.json`, not a space's `.claude/`; `wsm ls` says nothing of them (`settings status` does).
+- **Claude Code settings** (agents/06b2, the status line; moved to stack/claude by agents/06's to-stack): **core does not depend on any one coding agent.** Core owns what every harness uses: leases, events, `wsm listen --hook`, the space's `coordinator:` policy and its recorded `coordinator.policy`, anfsd's inbox summary. The glue for one harness is that harness's package, `stack/<harness>`: Claude Code's adapter (`~/.local/lib/anfs.d/claude/hook`) and the writer of its hooks and status line into `~/.claude/settings.json` (`~/.local/lib/anfs.d/claude/settings install|remove|status`, run by stack/claude's `install.sh`; no setting of its own: whether a space shows anything is its `anfs:`, above) are stack/claude's, described in that package's README. A second harness is a new `stack/<harness>`, with no change here. wsm writes no Claude Code settings: not the person's `~/.claude/settings.json`, not a space's `.claude/`; `wsm ls` says nothing of them (`settings status` does).
 - **`WSM_SPACES_HOME` in the shell**: `sh/wsm.sh` exports it once per shell, from `wsm config get
   WSM_SPACES_HOME` (a value the environment already has wins; never empty), so a coding agent and
   its hooks inherit it (Claude Code's: stack/claude's adapter). A config change reaches new shells (`wsm config set` then warns that the
@@ -803,8 +803,8 @@ This repo (`core/`) contains:
   settings (`~/.config/anfs/{system.list,anfs.env}`). It depends on what the `anfs` command runs
   and nothing else (`ppm`); the whole toolkit is the stack `core/system` (`stacks/system/`). Its `tests/` hold the shared-lib bats
   suites (Testing; the round trips are anfs-dev's).
-- `packages/ppm/` — ppm itself: the `ppm` command, its libraries (`~/.local/lib/ppm`) and its shell
-  integration (`~/.config/{sh,zsh,bash}/{ppm,mise}.*`)
+- `packages/ppm/` — ppm itself: the `ppm` command, its libraries (`~/.local/lib/ppm`, one link;
+  other packages extend it in `~/.local/lib/ppm.d/<package>/`) and its shell integration (`~/.config/{sh,zsh,bash}/{ppm,mise}.*`)
 - `packages/{pcm,pmm,psm,wsm}` — the other tools, each its own package (deps, hooks, tests)
 - `packages/{podman,varlock,node}` — the software the tools run on, part of the base install;
   `packages/qemu` is pmm's, installed with it
@@ -1096,7 +1096,7 @@ ppm owns `version`, `author`, `description`, `depends`, `platforms`, `categories
 `links` and `files` (`PPM_CORE_KEYS` in `packages.sh`). **Any other top-level key is a declared resource**: during
 `install_single_package`, right after stow and before the `install_<os>`/`post_install` hooks, ppm
 calls `ppm_resource_<key> <repo> <package> <package_dir>` — a function another package contributes
-by stowing a file into `~/.local/lib/ppm/`. (wsm used to declare spaces this way, with a
+in its extension directory, `~/.local/lib/ppm.d/<package>/` (Linking). (wsm used to declare spaces this way, with a
 `wsm:` key; spaces are now a source's `spaces/` directory, which is the better seam for anything
 that is not a package: give it a top-level directory and a tool, not a package.yml key.)
 
@@ -1114,13 +1114,14 @@ that is not a package: give it a top-level directory and a tool, not a package.y
   abandon the rest of the install or skip the tracker write.
 - `-c` skips resources entirely, like hooks and declared deps.
 
-Libraries a package stows into `~/.local/lib/ppm/` are **re-sourced as soon as they are
-stowed** (`_reload_stowed_libs`), so `ppm install <thing that depends on a handler>` gets the
-handler in that same run rather than needing a second one. That applies to contributed commands too.
+Libraries a package links into `~/.local/lib/ppm.d/<package>/` are **re-sourced as soon as
+they are linked** (`_reload_stowed_libs`), so `ppm install <thing that depends on a handler>` gets
+the handler in that same run rather than needing a second one. That applies to contributed commands too.
 
-Load order in that directory is a plain alphabetical glob, so a contributed lib is sourced after
-ppm's own and *can* redefine core functions. Don't: `ppm_resource_<key>` is the supported seam,
-and a redefinition silently wins over ppm core with no way to tell.
+Load order: ppm's own `lib/ppm/*.sh`, then `lib/ppm.d/*/*.sh` (by package, then file), so a
+contributed lib is sourced after ppm's own and *can* redefine core functions. Don't:
+`ppm_resource_<key>` is the supported seam, and a redefinition silently wins over ppm core with no
+way to tell.
 
 ### install.sh Hooks
 
@@ -1409,9 +1410,9 @@ seam by which a package adds a command, and it is anfs's alone:
   ...` asks `anfs-<name> __complete ...`; the name itself completes in anfs.
 - `-d`, `--trace` and `--json` given to anfs are passed on, to a package's command and a tool alike.
 - `anfs <name> cd ...` goes through the shell function: it `cd`s to `anfs <name> path ...`.
-- The other tools get no such seam. ppm keeps what is about packages: hook helpers a package stows
-  into `lib/ppm` (`stack/ruby`'s `install_gem`) and `ppm_resource_<key>` handlers. The `cmd_`
-  functions anfs-dev/dev still stows there (`ppm container`, `ppm vm`, `ppm user`) are
+- The other tools get no such seam. ppm keeps what is about packages: hook helpers a package links
+  into `lib/ppm.d/<package>/` (`stack/ruby`'s `install_gem`) and `ppm_resource_<key>` handlers. The `cmd_`
+  functions anfs-dev/dev still links there (`ppm container`, `ppm vm`, `ppm user`) are
   the last of that use, until anfs-dev's plan 03 replaces them.
 - anfs-dev/dev's `anfs work` and `anfs hooks` are the first (`packages/dev/README.md` there).
 
@@ -1804,7 +1805,7 @@ the same command (anfs's tool alias).
   lease's, or another listener took over. Idle: about 0.1 s of CPU in 10 s with renewals.
 - **Time** is `_anfs_lease_now`: with `ANFS_TEST=1`, `ANFS_LEASE_NOW` (a number or `@FILE`) is the
   clock (the tests' TTLs and back-off).
-- **A harness's adapter** holds the `coordinator` lease for its session and runs `wsm listen --hook` for it; it is the harness's package, not core's. Claude Code's is stack/claude's `~/.local/lib/claude/anfs/hook` (agents/06b, 06b2; its README: the entries, the `WSM_SPACES_HOME` gate, the verified Claude Code process, candidates only at a space's root, the status line, the inbox line). It sources core's libraries (`lease.sh`, `events.sh`: the layering rule) and reads what core records: the lease, the space's `coordinator.policy`, anfsd's inbox summary. First, in every entry, `anfs_space_enabled <space id>` (the space's `anfs:`, else `ANFS_ENABLED`): `none` and it does nothing at all. Its events' actor is `claude:<session 8>` (events.sh's detection, `CLAUDECODE=1`); its per-session files are `$ANFS_STATE_HOME/claude/<session id>.{inbox,lease}`.
+- **A harness's adapter** holds the `coordinator` lease for its session and runs `wsm listen --hook` for it; it is the harness's package, not core's. Claude Code's is stack/claude's `~/.local/lib/anfs.d/claude/hook` (agents/06b, 06b2; its README: the entries, the `WSM_SPACES_HOME` gate, the verified Claude Code process, candidates only at a space's root, the status line, the inbox line). It sources core's libraries (`lease.sh`, `events.sh`: the layering rule) and reads what core records: the lease, the space's `coordinator.policy`, anfsd's inbox summary. First, in every entry, `anfs_space_enabled <space id>` (the space's `anfs:`, else `ANFS_ENABLED`): `none` and it does nothing at all. Its events' actor is `claude:<session 8>` (events.sh's detection, `CLAUDECODE=1`); its per-session files are `$ANFS_STATE_HOME/claude/<session id>.{inbox,lease}`.
 - **The inbox summary**: anfsd's `~/.local/state/anfsd/inbox/summary.json` (runtime's `internal/land`: per space id the pending approvals and unhandled items, the oldest, the first two items as STEP WHAT; one compact line), what an adapter prints a session's inbox line from (stack/claude's: `anfs inbox: 2 waiting here (...), 1 elsewhere: anfs inbox`).
 - Tests: `packages/wsm/tests/lease.bats`, `listen.bats` (holders are `sleep`s; a 0.05 s tick and
   waits for the listener's rounds), `listen-idle.bats` (the CPU bound is the difference of a 7 s and
@@ -2165,9 +2166,11 @@ need not be up; a run is its id or the id's last 8 characters:
 - `~/.config/sh/*.sh`, `~/.config/zsh/*.zsh`, `~/.config/bash/*.bash` — package-contributed shell snippets (see Shell Integration). `ppm.*` and `mise.*` come from `core/ppm`, `anfs.sh` from `core/anfs`
 - `~/.local/lib/anfs/` — what every tool sources (paths, sources, resolve, link, manifest, files,
   platform): one link into `core/anfs` (`links: [.local/lib/anfs/]`), so a pulled library is there
-  at once. `~/.local/lib/{pcm,pmm}` are directory links too; `~/.local/lib/ppm` stays per file
-  (other packages write there)
-- `~/.local/lib/ppm/*.sh` — ppm's own libraries (stowed from `core/ppm`) plus package-contributed library extensions. Extensions add helpers for hooks (e.g. `stack/ruby`'s `install_gem`) or, for now, commands: a function named `cmd_foo`, registered with `cli_cmd`, becomes `ppm foo` (anfs-dev/dev's `ppm user`; new commands are `~/.local/bin/anfs-<name>`, run as `anfs <name>`)
+  at once. `~/.local/lib/{ppm,pcm,pmm}` are directory links too (Linking: a tool's own library
+  directory is always one link)
+- `~/.local/lib/ppm/*.sh` — ppm's own libraries (one link into `core/ppm`)
+- `~/.local/lib/ppm.d/<package>/*.sh` — package-contributed ppm extensions, one directory link per package (`stack/ruby`, `anfs-dev/dev`). Extensions add helpers for hooks (e.g. `stack/ruby`'s `install_gem`) or, for now, commands: a function named `cmd_foo`, registered with `cli_cmd`, becomes `ppm foo` (anfs-dev/dev's `ppm user`; new commands are `~/.local/bin/anfs-<name>`, run as `anfs <name>`)
+- `~/.local/lib/anfs.d/<package>/` — packages extending anfs: `stack/claude`'s Claude Code adapter (`anfs.d/claude/hook`, `settings`)
 - `~/.cache/ppm/brew_last_update`
 - `~/.local/state/pcm/containers/<name>/state.env` — what pcm recorded for a container (the tunnel token)
 - `~/.local/state/pmm/ssh_config` — pmm's running machines for ssh, included by `~/.ssh/config.d/05-pmm.conf`
@@ -2334,6 +2337,8 @@ directory into another, skipping a set, and says who a link points into.
   `.bashrc`) shows as a conflict.
 - ppm and wsm source `~/.local/lib/anfs/{platform,link,manifest,files}.sh` and nothing else: the
   directory is one link, so there is no fallback to the clone.
+- **`~/.local/lib/<tool>/` is the tool's own and is always one directory link** (`links: [.local/lib/<tool>/]` in the tool's package.yml), so a library a pull brings is there at once, with no reinstall: `anfs`, `ppm`, `pcm`, `pmm`, stack's `ovm`. No other package puts anything in it.
+- **`~/.local/lib/<tool>.d/` is where other packages extend that tool**: a real directory holding one entry per contributing package, a directory named after that package and itself one directory link (`links: [.local/lib/<tool>.d/<package>/]` in the contributor's package.yml). Ownership is the path; every entry updates live. Only a tool that has extensions has one, never an empty `.d`: today `ppm.d` (`stack/ruby`'s `ppm.d/ruby/ruby.sh`, the `install_gem` hook helper; anfs-dev/dev's `ppm.d/dev/{container,user,vm}.sh`, which ppm sources after its own, `anfs_lib_ext ppm`) and `anfs.d` (`stack/claude`'s Claude Code adapter, `anfs.d/claude/{hook,settings}`, which finds core's libraries at `<lib>/anfs` from `<lib>/anfs.d/claude/`). An extension that sources a sibling of its own looks in its own `<tool>.d/<package>/`, never in the tool's directory.
 - Tests: `packages/anfs/tests/link.bats` (the library, under `/bin/bash` too; the stow comparison
   skips without stow), `manifest.bats`, `files.bats`, `packages/ppm/tests/backup.bats`,
   `plan.bats` and `manifest.bats`, `packages/wsm/tests/links.bats`.
@@ -2503,8 +2508,8 @@ code by path under a temp `HOME`, and `anfs work run`/`env` and every test helpe
   `lib/anfs` when the job has core. A tool sources `bash.sh` and `paths.sh` by their literal
   installed path and everything else from `$ANFS_LIB_DIR`. Its own library directory is
   `anfs_lib_dir <name>` (pcm, pmm, stack's tsm): the job's copy of the directory link
-  `$ANFS_LIB_ROOT/<name>`, else the installed one. `lib/ppm`, filled file by file by three packages,
-  is `anfs_lib_files ppm`: each installed file or its job copy, then the files only the job has.
+  `$ANFS_LIB_ROOT/<name>`, else the installed one. A tool's extensions, `lib/<name>.d/<package>`,
+  are `anfs_lib_ext <name>`: each contributor's directory as `anfs_lib_dir` maps it (ppm's).
 - A tool the job does not have runs as installed, with the job's `lib/anfs` when the job has core.
 - **Environment only**: `ANFS_WORK`, `ANFS_WORK_HOME` and `ANFS_WORK_TMP` in a settings file are
   ignored with a warning (`anfs_conf_env_only`).
@@ -2523,7 +2528,7 @@ wsm space as `~/spaces/anfs-dev/docs`). Follow the Chorus methodology:
 ### Lib Structure
 
 ppm is the `core/ppm` package: the `ppm` script and its libraries live under
-`packages/ppm/home/` and are stowed to `~/.local/bin/ppm` and `~/.local/lib/ppm/`
+`packages/ppm/home/` and are linked to `~/.local/bin/ppm` and `~/.local/lib/ppm/` (one link)
 (its shell snippets go to `~/.config/{sh,zsh,bash}/` — see Shell Integration). What every tool
 shares is the `core/anfs` package's `~/.local/lib/anfs/`.
 The `ppm` script holds only bootstrap: paths, library sourcing, flag parsing and dispatch. Each
@@ -2586,7 +2591,7 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
                # anfs_conf_files <tool>, anfs_conf_expand <value> (a leading ~), anfs_conf_env_only <name>,
                # ANFS_CONF_LOADED (the names it exported).
                # ANFS_LIB_ROOT (~/.local/lib, the one place it is written), ANFS_LIB_DIR (the lib/anfs
-               # the rest is sourced from), anfs_lib_dir <name>, anfs_lib_files <name> (lib/ppm); under
+               # the rest is sourced from), anfs_lib_dir <name>, anfs_lib_ext <name> (lib/<name>.d/*); under
                # ANFS_WORK it hands over to the job's paths.sh first
   config.sh    # the `config` group (Configuration): anfs_config_declare (cmd_config_list/get/set/
                # unset, complete_setting, complete_assignment), anfs_config_rows <tool>. A tool that
@@ -2680,9 +2685,7 @@ source "$HOME/.local/lib/anfs/bash.sh"
 its commands where it defines them: `anfs-dev/dev`'s `container.sh` calls `cli_group container` and
 `cli_cmd "container up" ...` next to `cmd_container_up`.
 
-Library sourcing in `ppm`: every `*.sh` in `$PPM_LIB_DIR` (`~/.local/lib/ppm/`) is
-sourced (`anfs_lib_files ppm`: under `ANFS_WORK`, the job's copies). That directory holds both ppm's own core libraries (stowed from `core/ppm`)
-and package-contributed extensions (e.g. anfs-dev/dev's `container.sh` and `vm.sh`). During a fresh
+Library sourcing in `ppm`: every `*.sh` in `$PPM_LIB_DIR` (`~/.local/lib/ppm/`, ppm's own, one link into `core/ppm`), then every `*.sh` of each package's directory in `$PPM_EXT_DIR` (`~/.local/lib/ppm.d/<package>/`: package-contributed extensions, e.g. anfs-dev/dev's `container.sh` and `vm.sh`), by package, then file (`anfs_lib_dir ppm`, `anfs_lib_ext ppm`: under `ANFS_WORK`, the job's copies). During a fresh
 install `install.sh` sources the core libs directly from the clone and stows `core/anfs` and `core/ppm`
 so they are present before `ppm` first runs.
 

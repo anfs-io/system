@@ -2,12 +2,13 @@
 # ppm — personal package manager
 #
 # ppm is one tool of the anfs toolkit, and like the others a package of the anfs repo (core/ppm):
-# this script and its libraries are stowed from packages/ppm/home/ into ~/.local/bin and
-# ~/.local/lib/ppm. Sources are anfs's (`anfs src`); ppm reads the packages/ directory of each.
+# this script and its libraries are linked from packages/ppm/home/ into ~/.local/bin and
+# ~/.local/lib/ppm (one directory link); other packages extend ppm in ~/.local/lib/ppm.d/<package>/.
+# Sources are anfs's (`anfs src`); ppm reads the packages/ directory of each.
 # Settings come from ~/.config/ppm/ppm.env and anfs's ~/.config/anfs/anfs.env, each with its
 # .local.env beside it (loaded by lib/anfs/paths.sh: anfs_tool_paths ppm).
 #
-# Commands are implemented in the libraries under ~/.local/lib/ppm/ (stowed from
+# Commands are implemented in the libraries under ~/.local/lib/ppm/ (a link to
 # packages/ppm/home/.local/lib/ppm/):
 #   sources.sh     the sources holding packages/ (collect_repos)
 #   packages.sh    list, show, path, deps
@@ -26,8 +27,10 @@ set -euo pipefail
 # Optional here only: ppm is what links the file in when core/anfs is next installed
 if [[ -f "$HOME/.local/lib/anfs/bash.sh" ]]; then source "$HOME/.local/lib/anfs/bash.sh"; fi
 source "$HOME/.local/lib/anfs/paths.sh"
-# The installed lib/ppm, where package extensions are linked and look for their siblings
+# The installed lib/ppm, ppm's own libraries (one link into core/ppm)
 PPM_LIB_DIR="$ANFS_LIB_ROOT/ppm"
+# Where other packages extend ppm: lib/ppm.d/<package>/, one link per contributing package
+PPM_EXT_DIR="$ANFS_LIB_ROOT/ppm.d"
 # Messages, the log and callbacks (debug and ppm_register_callback are over these), and the event
 # log (events.sh: package.installed, package.removed, package.failed). Optional for the same reason
 # as bash.sh; core.sh and installer.sh cope without them, as they do in install.sh
@@ -123,15 +126,17 @@ _resolve_path() {
   echo "$(cd "$(dirname "$path")" && pwd)"
 }
 
-# Source ppm's own libraries and any package-contributed extensions. Both live in
-# PPM_LIB_DIR: ppm's core libs are stowed there by the core/ppm package, alongside
-# extensions from other packages (e.g. dev's container.sh, user.sh). Under ANFS_WORK each is
-# the job's copy where the job has it (anfs_lib_files, lib/anfs/paths.sh).
-mapfile -t _ppm_libs < <(anfs_lib_files ppm)
-for lib_file in ${_ppm_libs[@]+"${_ppm_libs[@]}"}; do
-  source "$lib_file"
+# Source ppm's own libraries (PPM_LIB_DIR), then the extensions other packages contribute
+# (PPM_EXT_DIR/<package>/*.sh, e.g. anfs-dev/dev's container.sh, user.sh), by package, then file.
+# Under ANFS_WORK each directory is the job's copy where the job has it (anfs_lib_dir,
+# anfs_lib_ext: lib/anfs/paths.sh).
+mapfile -t _ppm_dirs < <(anfs_lib_dir ppm; anfs_lib_ext ppm)
+for _ppm_dir in "${_ppm_dirs[@]}"; do
+  for lib_file in "$_ppm_dir"/*.sh; do
+    if [[ -f "$lib_file" ]]; then source "$lib_file"; fi
+  done
 done
-unset _ppm_libs
+unset _ppm_dirs _ppm_dir
 
 # ppm's settings (ppm.env), then completion and help, after what the extensions declared
 ! declare -F anfs_config_declare >/dev/null || anfs_config_declare

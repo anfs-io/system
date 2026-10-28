@@ -1547,7 +1547,7 @@ _remove_skills() {
 #
 # A space's coordinator is a session of a coding agent that holds its coordinator lease and
 # listens for its events (wsm listen --hook). The harness's adapter is not wsm's: Claude Code's is
-# stack/claude's (~/.local/lib/claude/anfs/hook, with the hooks it writes into
+# stack/claude's (~/.local/lib/anfs.d/claude/hook, with the hooks it writes into
 # ~/.claude/settings.json). wsm records the policy the adapter reads, per space, at run time.
 #
 # wsm install (and wsm id --new, for an installed space it gives an id) records the space's

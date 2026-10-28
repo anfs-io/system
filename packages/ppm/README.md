@@ -1,6 +1,7 @@
 # ppm — the package manager
 
-This package *is* ppm: the `ppm` command, its libraries (`~/.local/lib/ppm`) and its shell
+This package *is* ppm: the `ppm` command, its libraries (`~/.local/lib/ppm`, one directory link;
+other packages extend ppm in `~/.local/lib/ppm.d/<package>/`, one link each) and its shell
 integration all live under `home/` and are linked onto the machine exactly like any other
 package's files. It is one of the anfs toolkit's two base packages, with
 [`anfs`](../anfs/README.md), which holds the source list and the libraries ppm reads. ppm's settings are
@@ -68,7 +69,7 @@ what the shell expanded is moved. `reset` undoes it, leaving plain files behind.
 
 `ppm file reset` and `ppm file unprotect` walk each of those back. None of them touch git; the
 commits in your repo are yours to make. A file inside a directory a package links whole
-(`~/.local/lib/anfs/`, below) is the package's own file in its checkout: claim, add and protect
+(`~/.local/lib/anfs/`, `~/.local/lib/ppm/`, below) is the package's own file in its checkout: claim, add and protect
 refuse it.
 
 ## Moving a Package to Another Source

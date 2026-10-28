@@ -25,7 +25,7 @@
 # anfs_conf_env_only): this runs before any settings file is read.
 #
 # paths.sh sources this file for the functions alone (_ANFS_WORK_LOAD_ONLY=1), to map the library
-# directories (anfs_lib_dir, anfs_lib_files) and to hand over to the job's paths.sh.
+# directories (anfs_lib_dir, anfs_lib_ext) and to hand over to the job's paths.sh.
 
 # The job's directory into REPLY, and ANFS_WORK_DIR when it is a job. Returns 1 when ANFS_WORK is
 # not a job's name or there is no such job; REPLY is then the directory jobs are in.

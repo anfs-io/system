@@ -29,7 +29,7 @@ cmd_implode() {
   echo "ppm implode removes:"
   echo "  packages     ${#installed[@]} installed (${installed[*]:-none})"
   local dir
-  for dir in "$PPM_STATE_HOME" "$PPM_DATA_HOME" "$PPM_CONFIG_HOME" "$PPM_CACHE_HOME" "$PPM_LIB_DIR"; do
+  for dir in "$PPM_STATE_HOME" "$PPM_DATA_HOME" "$PPM_CONFIG_HOME" "$PPM_CACHE_HOME" "$PPM_LIB_DIR" "$PPM_EXT_DIR"; do
     [[ -e "$dir" ]] && echo "  directory    ${dir/#$HOME/~}"
   done
   echo "Kept: Homebrew, yq, mise and system packages"
@@ -69,7 +69,7 @@ cmd_implode() {
   _implode_sweep_links
   _implode_prune_dirs "$tracked_dirs"
 
-  for dir in "$PPM_STATE_HOME" "$PPM_DATA_HOME" "$PPM_CACHE_HOME" "$PPM_CONFIG_HOME" "$PPM_LIB_DIR"; do
+  for dir in "$PPM_STATE_HOME" "$PPM_DATA_HOME" "$PPM_CACHE_HOME" "$PPM_CONFIG_HOME" "$PPM_LIB_DIR" "$PPM_EXT_DIR"; do
     [[ -e "$dir" ]] || continue
     echo "Deleting ${dir/#$HOME/~}"
     rm -rf "${dir:?}"

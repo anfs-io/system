@@ -104,9 +104,10 @@ anfs_tool_paths() {
 }
 
 # --- Library directories ------------------------------------------------------------------------
-# Installed, each is $ANFS_LIB_ROOT/<name>: one link into a source (ppm's links:), except lib/ppm,
-# which three packages fill file by file (core/ppm, anfs-dev/dev, stack/ruby). Under ANFS_WORK the
-# job's copy is used where the job has that source's worktree (work.sh's anfs_work_map).
+# Installed, each is $ANFS_LIB_ROOT/<name>: one link into a source (ppm's links:). A tool other
+# packages extend has <name>.d beside it, a real directory of one link per contributing package
+# (<name>.d/<package>: ppm.d, anfs.d). Under ANFS_WORK the job's copy is used where the job has
+# that source's worktree (work.sh's anfs_work_map).
 
 # A library directory: the job's copy of $ANFS_LIB_ROOT/<name>, else the installed one.
 # Usage: anfs_lib_dir <name>
@@ -118,36 +119,15 @@ anfs_lib_dir() {
   fi
 }
 
-# The *.sh of a directory filled file by file, one path per line, by basename: each installed
-# file, or the job's copy of it; then the files only the job has, in the job's directories that
-# hold the installed ones.
-# Usage: anfs_lib_files <name>   (ppm)
-anfs_lib_files() {
-  local f base
-  if [[ -z "$ANFS_WORK_DIR" ]]; then
-    for f in "$ANFS_LIB_ROOT/$1"/*.sh; do [[ -f "$f" ]] && printf '%s\n' "$f"; done
-    return 0
-  fi
-  local -A seen=() dirs=()
-  {
-    for f in "$ANFS_LIB_ROOT/$1"/*.sh; do
-      base="${f##*/}"
-      if anfs_work_where "$f"; then
-        dirs["${REPLY%/*}"]=1
-        [[ -f "$REPLY" ]] && f="$REPLY"
-      fi
-      [[ -f "$f" ]] || continue
-      seen[$base]=1
-      printf '%s\t%s\n' "$base" "$f"
-    done
-    for base in "${!dirs[@]}"; do
-      for f in "$base"/*.sh; do
-        [[ -f "$f" && -z "${seen[${f##*/}]:-}" ]] || continue
-        seen[${f##*/}]=1
-        printf '%s\t%s\n' "${f##*/}" "$f"
-      done
-    done
-  } | LC_ALL=C sort -t $'\t' -k1,1 | cut -f2-
+# The extensions of a tool: each contributor's directory in $ANFS_LIB_ROOT/<name>.d, by package
+# name, one per line, as anfs_lib_dir gives it (the job's copy where the job has it).
+# Usage: anfs_lib_ext <name>   (ppm)
+anfs_lib_ext() {
+  local d
+  for d in "$ANFS_LIB_ROOT/$1.d"/*; do
+    [[ -d "$d" ]] || continue
+    anfs_lib_dir "$1.d/${d##*/}"
+  done
 }
 
 # --- Settings -------------------------------------------------------------------------------------

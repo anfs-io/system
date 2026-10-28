@@ -1,3 +1,6 @@
 version: 0.2.10
 author: rjayroach
 description: The package manager (ppm), installs and links packages from sources
+# ~/.local/lib/ppm is one link: a library a pull brings is there at once, with no reinstall. Other
+# packages extend ppm in ~/.local/lib/ppm.d/<package>/ (core AGENTS.md, "Linking")
+links: [.local/lib/ppm/]

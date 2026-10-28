@@ -343,9 +343,9 @@ ppm_callback_invoke() {
 # --- Declared resources (any package.yml key ppm core does not own) ---
 #
 # ppm owns version, author, depends, platforms, brew, cask, system and meta. Any other top-level
-# key is handed to ppm_resource_<key>, a function a package contributes by stowing a file into
-# PPM_LIB_DIR. The handler gets <repo> <pkg> <package_dir> and records what it created with
-# meta_add_resource, so removal can find it without the package directory.
+# key is handed to ppm_resource_<key>, a function a package contributes in its extension
+# directory, PPM_EXT_DIR/<package>/. The handler gets <repo> <pkg> <package_dir> and records what
+# it created with meta_add_resource, so removal can find it without the package directory.
 #
 # `meta:` is free-form metadata other packages read (core/psm reads `meta.agent`), never a resource.
 # A key with no handler is deliberately silent. The cost is that a misspelled resource key does
@@ -393,24 +393,28 @@ _remove_declared_resources() {
   done < <(meta_resource_keys "$repo" "$pkg")
 }
 
-# Re-source library files a package just stowed into PPM_LIB_DIR.
+# Re-source the extensions a package just linked into PPM_EXT_DIR (.local/lib/ppm.d/<package>/,
+# one directory link, or a file in it).
 #
-# `ppm` sources that directory once at startup, so a package installed in this very run — the
-# usual case for `ppm install <thing that depends on wsm>` — would otherwise contribute neither
-# its commands nor its resource handlers until the next invocation.
+# `ppm` sources them once at startup, so a package installed in this very run — the usual case
+# for `ppm install <thing that depends on a handler>` — would otherwise contribute neither its
+# commands nor its resource handlers until the next invocation.
 # Usage: _reload_stowed_libs <newline-separated stowed files>
 _reload_stowed_libs() {
-  local rel lib
+  local rel lib libs
   [[ -n "$1" ]] || return 0
   while IFS= read -r rel; do
     case "$rel" in
-      .local/lib/ppm/*.sh) ;;
+      .local/lib/ppm.d/*/*.sh) libs=("$HOME/$rel") ;;
+      .local/lib/ppm.d/*/*) continue ;;
+      .local/lib/ppm.d/?*) libs=("$HOME/$rel"/*.sh) ;;
       *) continue ;;
     esac
-    lib="$HOME/$rel"
-    [[ -f "$lib" ]] || continue
-    debug "Sourcing newly stowed library: $rel"
-    source "$lib"
+    for lib in "${libs[@]}"; do
+      [[ -f "$lib" ]] || continue
+      debug "Sourcing newly linked library: ${lib#"$HOME"/}"
+      source "$lib"
+    done
   done <<< "$1"
 }
 

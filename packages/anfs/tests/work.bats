@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 # lib/anfs/work.sh and paths.sh's library directories: ANFS_WORK=<job> runs the job's copy of an
 # installed tool, with the job's libraries, against the live install. The install here is a temp
-# HOME laid out as ppm leaves one (tools and lib/pcm linked into the sources, lib/ppm file by
-# file, lib/anfs one link into core whose lib/anfs is the code under test) and a job ~/work/j with
-# a copy of core only.
+# HOME laid out as ppm leaves one (tools linked into the sources; lib/pcm and lib/ppm one link
+# each, lib/ppm.d a link per contributing package; lib/anfs one link into core whose lib/anfs is
+# the code under test) and a job ~/work/j with a copy of core only.
 # Run: bats packages/anfs/tests/work.bats
 
 unset ANFS_WORK ANFS_WORK_SAID ANFS_WORK_HOME
@@ -20,9 +20,11 @@ setup() {
   SRC="$HOME/.local/share/anfs/sources"
   JOB="$HOME/work/j"
 
-  # core: lib/anfs (the code under test), two tools, lib/pcm, two lib/ppm files
+  # core: lib/anfs (the code under test), two tools, lib/pcm, lib/ppm; ppm's extensions from
+  # anfs-dev/dev and stack/ruby
   mkdir -p "$SRC/core/packages/anfs/home/.local/lib" "$SRC/core/packages/pcm/home/.local/lib/pcm" \
-    "$SRC/core/packages/ppm/home/.local/lib/ppm" "$SRC/anfs-dev/packages/dev/home/.local/lib/ppm"
+    "$SRC/core/packages/ppm/home/.local/lib/ppm" "$SRC/anfs-dev/packages/dev/home/.local/lib/ppm.d/dev" \
+    "$SRC/stack/packages/ruby/home/.local/lib/ppm.d/ruby"
   ln -s "$LIB" "$SRC/core/packages/anfs/home/.local/lib/anfs"
   tool "$SRC/core/packages/pcm/home/.local/bin/pcm"
   tool "$SRC/core/packages/psm/home/.local/bin/psm"
@@ -30,18 +32,19 @@ setup() {
   echo installed > "$SRC/core/packages/pcm/home/.local/lib/pcm/x.sh"
   echo installed > "$SRC/core/packages/ppm/home/.local/lib/ppm/core.sh"
   echo installed > "$SRC/core/packages/ppm/home/.local/lib/ppm/sources.sh"
-  echo installed > "$SRC/anfs-dev/packages/dev/home/.local/lib/ppm/container.sh"
+  echo installed > "$SRC/anfs-dev/packages/dev/home/.local/lib/ppm.d/dev/container.sh"
+  echo installed > "$SRC/stack/packages/ruby/home/.local/lib/ppm.d/ruby/ruby.sh"
 
   # linked as ppm links them: relative, from ~/.local/bin and ~/.local/lib
-  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/ppm"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/ppm.d"
   for t in core/pcm/pcm core/psm/psm stack/ventoy/ventoy; do
     ln -s "../../.local/share/anfs/sources/${t%%/*}/packages/$(cut -d/ -f2 <<< "$t")/home/.local/bin/${t##*/}" "$HOME/.local/bin/${t##*/}"
   done
   ln -s ../share/anfs/sources/core/packages/anfs/home/.local/lib/anfs "$HOME/.local/lib/anfs"
   ln -s ../../.local/share/anfs/sources/core/packages/pcm/home/.local/lib/pcm "$HOME/.local/lib/pcm"
-  ln -s ../../../.local/share/anfs/sources/core/packages/ppm/home/.local/lib/ppm/core.sh "$HOME/.local/lib/ppm/core.sh"
-  ln -s ../../../.local/share/anfs/sources/core/packages/ppm/home/.local/lib/ppm/sources.sh "$HOME/.local/lib/ppm/sources.sh"
-  ln -s ../../../.local/share/anfs/sources/anfs-dev/packages/dev/home/.local/lib/ppm/container.sh "$HOME/.local/lib/ppm/container.sh"
+  ln -s ../share/anfs/sources/core/packages/ppm/home/.local/lib/ppm "$HOME/.local/lib/ppm"
+  ln -s ../../share/anfs/sources/anfs-dev/packages/dev/home/.local/lib/ppm.d/dev "$HOME/.local/lib/ppm.d/dev"
+  ln -s ../../share/anfs/sources/stack/packages/ruby/home/.local/lib/ppm.d/ruby "$HOME/.local/lib/ppm.d/ruby"
 
   # the job: a copy of core (lib/anfs a real copy of the code under test), no stack, no anfs-dev
   mkdir -p "$JOB"
@@ -50,9 +53,6 @@ setup() {
   rm "$JOB/core/packages/anfs/home/.local/lib/anfs"
   cp -R "$LIB" "$JOB/core/packages/anfs/home/.local/lib/anfs"
   echo job > "$JOB/core/packages/pcm/home/.local/lib/pcm/x.sh"
-  echo job > "$JOB/core/packages/ppm/home/.local/lib/ppm/core.sh"
-  echo job > "$JOB/core/packages/ppm/home/.local/lib/ppm/new.sh"
-  rm "$JOB/core/packages/ppm/home/.local/lib/ppm/sources.sh"
 }
 
 # tool <path>: a fake tool with the preamble; prints its own path, its arguments and lib/anfs,
@@ -184,16 +184,22 @@ in_paths() {
   [ "$output" = no ]
 }
 
-@test "anfs_lib_files ppm: the job's copy, an installed file of a source the job lacks, a file only in the job" {
-  in_paths 'anfs_lib_files ppm'
-  [ "$output" = "$HOME/.local/lib/ppm/container.sh
-$HOME/.local/lib/ppm/core.sh
-$HOME/.local/lib/ppm/sources.sh" ]
-  ANFS_WORK=j in_paths 'anfs_lib_files ppm'
-  [ "$output" = "$HOME/.local/lib/ppm/container.sh
-$JOB/core/packages/ppm/home/.local/lib/ppm/core.sh
-$JOB/core/packages/ppm/home/.local/lib/ppm/new.sh
-$HOME/.local/lib/ppm/sources.sh" ]
+@test "anfs_lib_ext ppm: each contributor's directory in lib/ppm.d, the job's copy where the job has its source" {
+  in_paths 'anfs_lib_dir ppm; anfs_lib_ext ppm'
+  [ "$output" = "$HOME/.local/lib/ppm
+$HOME/.local/lib/ppm.d/dev
+$HOME/.local/lib/ppm.d/ruby" ]
+  # the job has core and anfs-dev, not stack
+  cp -R "$SRC/anfs-dev" "$JOB/anfs-dev"
+  ANFS_WORK=j in_paths 'anfs_lib_dir ppm; anfs_lib_ext ppm'
+  [ "$output" = "$JOB/core/packages/ppm/home/.local/lib/ppm
+$JOB/anfs-dev/packages/dev/home/.local/lib/ppm.d/dev
+$HOME/.local/lib/ppm.d/ruby" ]
+  # no extensions: nothing
+  rm -r "$HOME/.local/lib/ppm.d"
+  in_paths 'anfs_lib_ext ppm'
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
 }
 
 @test "work.sh and the preamble run under the older bash and hand over before bash.sh" {
