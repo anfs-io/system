@@ -4,7 +4,9 @@
 # stack/claude's), the default a coordinator; wsm ls notes an outdated one; remove deletes it. wsm
 # writes no Claude Code settings, the person's ~/.claude/settings.json or a space's. sh/wsm.sh
 # exports WSM_SPACES_HOME (what the adapter compares with), in bash and zsh. wsm listen takes the
-# wake set and window from coordinator:.
+# wake set and window from coordinator:. Each space's anfs: (enabled|none) is recorded beside it
+# (anfs.policy), and lease.sh's anfs_space_enabled answers for every adapter, ANFS_ENABLED the
+# machine's default (agents/06's anfs-key).
 # Run: bats packages/wsm/tests/coordinator.bats
 
 load helper
@@ -129,4 +131,99 @@ EOF
   run wsm ls
   [ "$status" -eq 0 ] && [[ "$output" != *"claude"* ]] || { echo "$output"; false; }
   [ "$(cat "$HOME/.claude/settings.json")" = '{ "permissions": oops' ]
+}
+
+# --- anfs: (agents/06's anfs-key) -----------------------------------------------------------------
+
+@test "anfs: install records it beside the policy (enabled, none), absent records nothing; ls says outdated; remove deletes it" {
+  local A="$ANFS_STATE_HOME/leases/acmeroot22/anfs.policy"
+  space_def acme <<<$'id: acmeroot22'
+  run wsm install acme
+  [ "$status" -eq 0 ] && [[ "$output" != *"anfs:"* ]] || { echo "$output"; false; }
+  [ ! -e "$A" ] && [ -e "$P" ]
+  space_def acme <<<$'id: acmeroot22\nanfs: none'
+  [ "$(ls_field acme coordinator)" = outdated ]
+  [[ "$(ls_field acme note)" == *"coordinator outdated"* ]]
+  run wsm install -n acme
+  [[ "$output" == *"would record anfs: none"* ]] && [ ! -e "$A" ]
+  run wsm install acme
+  [[ "$output" == *"  anfs: none"* ]] || { echo "$output"; false; }
+  [ "$(cat "$A")" = none ] && [ "$(ls_field acme coordinator)" = ok ]
+  run wsm install acme
+  [[ "$output" == *"anfs: none (up to date)"* ]]
+  space_def acme <<<$'id: acmeroot22\nanfs: enabled\ncoordinator: none'
+  wsm install acme >/dev/null
+  [ "$(cat "$A")" = enabled ] && [ "$(cat "$P")" = none ]
+  # taken out of space.yml: the record goes (the machine's default)
+  space_def acme <<<$'id: acmeroot22'
+  [ "$(ls_field acme coordinator)" = outdated ]
+  run wsm install acme
+  [[ "$output" == *"anfs: unset (the machine's ANFS_ENABLED)"* ]] || { echo "$output"; false; }
+  [ ! -e "$A" ] && [ "$(ls_field acme coordinator)" = ok ]
+  space_def acme <<<$'id: acmeroot22\nanfs: none'
+  wsm install acme >/dev/null
+  wsm remove -y acme >/dev/null
+  [ ! -e "$A" ] && [ ! -e "$P" ] && [ ! -d "${A%/*}" ]
+}
+
+@test "anfs: a value other than enabled or none warns, in install and ls, and is recorded as none" {
+  local A="$ANFS_STATE_HOME/leases/acmeroot22/anfs.policy" y
+  for y in 'anfs: off' 'anfs: true' 'anfs: {on: 1}' 'anfs: ""' 'anfs: [enabled]'; do
+    space_def acme <<<"id: acmeroot22"$'\n'"$y"
+    run wsm install acme
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"acme: anfs: is enabled or none: treated as none"* ]] || { echo "$y: $output"; false; }
+    [ "$(cat "$A")" = none ] || { echo "$y"; false; }
+    run wsm ls
+    [ "$status" -eq 0 ] && [[ "$output" == *"acme: anfs: is enabled or none: treated as none"* ]] || { echo "$y: $output"; false; }
+  done
+  space_def acme <<<$'id: acmeroot22\nanfs: enabled'
+  wsm install acme >/dev/null
+  run wsm ls
+  [[ "$output" != *"anfs:"* ]]
+}
+
+@test "anfs: wsm id --new records it with the policy for an installed space" {
+  NOID=1 space_def acme <<<'anfs: none'
+  wsm install acme >/dev/null
+  [ ! -d "$ANFS_STATE_HOME/leases" ]
+  run wsm id --new acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"acme: coordinator: claude hooks"* && "$output" == *"acme: anfs: none"* ]] || { echo "$output"; false; }
+  local id
+  id=$(wsm id acme)
+  [ "$(cat "$ANFS_STATE_HOME/leases/$id/anfs.policy")" = none ]
+}
+
+# lease.sh's anfs_space_enabled <space id>: what every harness's adapter asks
+enabled() {
+  bash -c 'source "$HOME/.local/lib/anfs/bash.sh"; for l in paths log files events lease; do source "$HOME/.local/lib/anfs/$l.sh"; done
+    anfs_space_enabled "$1"; echo "$?:$REPLY"' _ "$@"
+}
+
+@test "anfs_space_enabled: the space's recorded anfs: wins both ways; absent, ANFS_ENABLED (environment, anfs.local.env, anfs.env), else enabled" {
+  local d="$ANFS_STATE_HOME/leases/acmeroot22"
+  [ "$(enabled acmeroot22)" = 0:enabled ]
+  [ "$(enabled "")" = 0:enabled ]
+  [ "$(ANFS_ENABLED=none enabled acmeroot22)" = 1:none ]
+  [ "$(ANFS_ENABLED=enabled enabled acmeroot22)" = 0:enabled ]
+  # the shipped file (its default commented), then the person's file, then the environment
+  mkdir -p "$ANFS_CONFIG_HOME"
+  ln -s "$BATS_TEST_DIRNAME/../../anfs/home/.config/anfs/anfs.env" "$ANFS_CONFIG_HOME/anfs.env"
+  grep -qx '#ANFS_ENABLED=enabled' "$ANFS_CONFIG_HOME/anfs.env"
+  [ "$(enabled acmeroot22)" = 0:enabled ]
+  echo 'ANFS_ENABLED=none' > "$ANFS_CONFIG_HOME/anfs.local.env"
+  [ "$(enabled acmeroot22)" = 1:none ]
+  [ "$(enabled "")" = 1:none ]
+  [ "$(ANFS_ENABLED=enabled enabled acmeroot22)" = 0:enabled ]
+  # the space's record beats the machine's value, both ways
+  mkdir -p "$d"
+  echo enabled > "$d/anfs.policy"
+  [ "$(enabled acmeroot22)" = 0:enabled ]
+  echo none > "$d/anfs.policy"
+  [ "$(ANFS_ENABLED=enabled enabled acmeroot22)" = 1:none ]
+  rm "$ANFS_CONFIG_HOME/anfs.local.env"
+  [ "$(enabled acmeroot22)" = 1:none ]
+  # anything but enabled is none
+  [ "$(ANFS_ENABLED=yes enabled other00000)" = 1:none ]
 }

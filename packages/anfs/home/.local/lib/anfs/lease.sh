@@ -13,6 +13,9 @@
 #                                                              the next listen of the same claim
 #   $ANFS_STATE_HOME/leases/<space id>/<role>.lock/           the mkdir lock (files.sh's anfs_lock)
 #
+# Beside them, wsm install records the space's policy for the adapters: coordinator.policy (its
+# coordinator:) and anfs.policy (its anfs:, when it says; anfs_space_enabled below reads it).
+#
 # Every write is under the lock and atomic (files.sh's anfs_write_atomic: temp, fsync, rename).
 # The lease, one line of JSON, v 1:
 #
@@ -432,4 +435,22 @@ anfs_lease_listen_end() {
   fi
   anfs_unlock "$_L_LOCK"
   return "$rc"
+}
+
+# --- whether anfs acts in a space ------------------------------------------------------------
+
+# Whether anfs acts for coding-agent sessions in space <id> (agents/06's anfs-key), for every
+# harness's adapter: the space's anfs: as wsm install recorded it ($ANFS_LEASES_HOME/<id>/
+# anfs.policy, enabled or none), else the machine's ANFS_ENABLED (anfs.env; paths.sh loaded it:
+# the environment, then anfs.local.env, then anfs.env), else enabled. Anything but enabled is
+# none. An empty id (a space with none) has no record: the machine's value. Plain reads, no fork
+# (a status line calls it). 0 enabled, 1 none; the effective value into REPLY
+# Usage: anfs_space_enabled <space id>
+anfs_space_enabled() {
+  REPLY=""
+  [[ -z "$1" ]] || { IFS= read -r REPLY < "$ANFS_LEASES_HOME/$1/anfs.policy"; } 2>/dev/null || REPLY=""
+  [[ -n "$REPLY" ]] || REPLY="${ANFS_ENABLED:-enabled}"
+  [[ "$REPLY" == enabled ]] && return 0
+  REPLY=none
+  return 1
 }
