@@ -277,7 +277,8 @@ machines/networks/<name>/      a network (network.yml)
   an `.iso` is a CD, any other file a USB drive (a Ventoy stick's image), each a path or an id in
   the ISO catalogue. `pmm iso` is that catalogue and its store (`lib/anfs/iso.sh`, the same group
   as `anfs iso` and `ventoy iso`): `pmm iso pull` fetches ahead of time what a machine's
-  `media:` or a build would otherwise fetch when it needs it, and `pmm iso remove` and
+  `media:` or a build would otherwise fetch when it needs it (`pmm iso ls` lists what is there,
+  `pmm iso ls -c` the catalogue), and `pmm iso remove` and
   `pmm iso prune` are what deletes ISOs (`image prune` does not). An image names its ISO by id
   too (`iso: {arm64: debian-13-arm64}`), and core's `isos/isos.yml` holds the entries its images
   name, so a build's ISO is never a stray to `prune`. Media in the definition boot after the disk, so an empty disk falls through
@@ -286,7 +287,7 @@ machines/networks/<name>/      a network (network.yml)
   build, no hold, no login, so `up` does not wait for ssh and `shell` refuses. `pmm up --display`
   gives a machine a screen: qemu's window where the host has one (foreground, like `--console`),
   else VNC on 127.0.0.1 (`PMM_DISPLAY=window|vnc` decides otherwise). pmm knows nothing about
-  ventoy: its image is a file like any other (`--media "$(ventoy path)"`).
+  ventoy: its image is a file like any other (`--media "$(ventoy disk path)"`).
 - **Not yet:** extra disks; networks on macOS; installing a blank machine unattended.
 
 ### Images
@@ -1269,7 +1270,7 @@ and names the columns, and the library picks the form.
 
 `registry.bats` holds every `anfs_table` header in core's tools to rules 1, 2 and 5. A column a
 person does not need can be in `--json` only: name more keys than headers (`psm list`'s `config`
-and `repo`, `iso list`'s `catalog`).
+and `repo`, `iso list -c`'s `catalog`).
 
 The keys, which are the interface:
 
@@ -1289,7 +1290,8 @@ The keys, which are the interface:
 | `anfs show <stack>` | `kind` (`stacks`, then the resource kinds in install order), `resource`, `declared` (the manifest's `status:`, null when none), `actual` (the tool's word: `installed`, `running`, `stopped`, `partial`; null: not there), `from` (the stack that brought it in) |
 | `anfs src list` | `source` (the alias), `status` (a clone's state, below; `local`: not a git repo; `missing`), `url` (the clone's `origin`; the list's URL when it is not cloned), `list` (`user`, `system`), `provides` (a list), `ahead` (`--json` only) |
 | `anfs src push`, `wsm repo push` | `source` / `repository` (as the tool's list names it), `status` (`pushed N`, `pushed N (uncommitted changes left)`, `pushed N (after version bump)`, `rejected (after version bump)`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`; `-n`: `would push N`), `branch`, `upstream` (null: none), `commits` (ahead of the upstream), `error` (git's first error line when rejected) (the last two `--json` only). Exit 1 when one was not pushed (`up to date` is not a failure). `lib/anfs/repo.sh`'s `anfs_repo_push_cli` is both commands: names (resolved before anything is pushed) or `--all` (every one ahead), neither is a usage error that lists the ones ahead. `anfs_repo_push` pushes once more, once, when the push failed with the line `error: bumped: push again` (anfs-dev's pre-push hook committed the version bumps) and HEAD moved; a second failure is `rejected (after version bump)`, never a third push |
-| `anfs iso list`, `pmm iso list`, `ventoy iso list` | `iso` (the entry's id, one namespace across catalogues; null: a file no entry names, with `--all`), `status` (`present`, `missing`, `unverified`: there, with no recorded sum; `unlisted`; `invalid`: the entry's file name is missing or has a `/`), `name`, `architecture`, `file`, `size` (bytes in JSON), `catalog` (the `isos.yml` that defines the entry) |
+| `anfs iso list`, `pmm iso list`, `ventoy iso list` (the store) | `iso[]` (the ids whose entry names the file, one namespace across catalogues; else the id it was fetched for, from `<file>.id`; empty: none), `status` (`verified`: its sum recorded; `unverified`; `outdated`: fetched for an id whose entry names another file now; `unlisted`: no entry names it; `unknown`: a catalogue cannot be read; `partial`: a download not finished), `file`, `size` (bytes in JSON) |
+| `anfs iso list -c`, `pmm iso list -c`, `ventoy iso list -c` (the catalogue) | `iso` (the entry's id, one namespace across catalogues), `status` (`present`, `missing`, `unverified`: there, with no recorded sum; `invalid`: the entry's file name is missing or has a `/`), `name`, `architecture`, `file`, `size` (bytes in JSON), `catalog` (the `isos.yml` that defines the entry) |
 | `anfs callbacks` | `tool`, `listener`, `status`, `handler` |
 | `<tool> config list` | `name`, `value` (the effective value; null: empty), `from` (`env`, `local`, `shipped`, `default`), `file` (the file it is from; the shipped one for `default`; null for `env`); with `anfs config list --all` a leading `tool` |
 | `wsm id <prefix>/`, `wsm id --new` | `space`, `status` (`--new` only: `new`, `kept`, `invalid id`, `not written`), `id` |
@@ -2578,7 +2580,9 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
                # sources (isos/isos.yml, ~/.config/anfs/isos.yml first): anfs_iso_ids, anfs_iso_fetch_id.
                # pmm (its images pin a sha256; media:) and stack's ventoy use it.
                # anfs_iso_cli declares the `iso` group, written once here (cmd_iso_*, complete_iso):
-               # list [--all], show, pull (alias get), add <url|file>, remove [--entry], path, prune.
+               # list (the store; -c the catalogue), show, pull (alias get), add <url|file>,
+               # remove (files; -c entries of your own), path, prune. -c is the catalogue's,
+               # as git branch -r and pacman -S; an argument is an id, a file name or a glob.
                # A tool adopts it with that one call beside its own declarations: anfs, pmm, ventoy.
                # prune is refused while a catalogue is not a list of entries (anfs_iso_bad_catalogs)
                # or there is no entry at all: an unreadable catalogue is otherwise read as empty,

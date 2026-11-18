@@ -90,7 +90,7 @@ image, each on the build it was created from until `pmm reset` moves it onto the
 Definition: machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME
   image: debian-13          an image, name or source/name; required unless media: is given
   media: [proxmox]          ISOs (a CD) and disk images (a USB drive) to boot from when the disk
-                            does not: a file, or an id in the ISO catalogue (`pmm iso list`;
+                            does not: a file, or an id in the ISO catalogue (`pmm iso ls -c`;
                             downloaded into ~/.cache/anfs/isos when the machine starts, or ahead
                             of time by `pmm iso pull`). With no image: a blank machine, an empty
                             disk for what the media install (qemu)
@@ -140,7 +140,7 @@ starts one
   image.yml      backend: qemu (default) | tart
                  distro: debian | fedora | macos     arch: [arm64, amd64]
                  iso: {<arch>: <id>}     (qemu, from an ISO) an id in the ISO catalogue
-                                   (`pmm iso list`), whose entry pins a sha256
+                                   (`pmm iso ls -c`), whose entry pins a sha256
                  from: <image>     a qcow2 overlay on another image's build; resolves to the
                                    same or a lower-priority source, like a dependency. Its own
                                    name is the next layer down: an image built on the one it

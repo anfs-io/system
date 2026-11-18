@@ -8,7 +8,8 @@
 # THE STORE
 #   $ANFS_ISO_HOME (default $ANFS_CACHE_HOME/isos: everything in it can be downloaded again).
 #   A file is named by its URL's last part unless a name is given. A file whose sum was checked
-#   has it recorded beside it (<file>.sha256), so it is hashed once.
+#   has it recorded beside it (<file>.sha256), so it is hashed once; the id it was fetched for is
+#   recorded too (<file>.id), so a file whose entry has moved on is still known (outdated).
 #
 # FETCHING
 #   anfs_iso_fetch [--sha256 HEX] [--checksum-url URL] [--name FILE] [--force] <url>...
@@ -48,12 +49,19 @@
 # THE COMMANDS
 #   anfs_iso_cli                   declare the `iso` group (lib/anfs/cli.sh). A tool that uses ISOs
 #                                  calls it beside its own declarations, and has
-#     <tool> iso list [--all]      the catalogue: ID NAME ARCH FILE STATE SIZE
-#     <tool> iso show <id>         the entry, the catalogue file that defines it, its file and sum
+#   Like git branch and pacman -Q/-S: a verb is the store's, and -c makes it the catalogue's
+#   where both make sense (ls, rm). An argument is an id, a file name, or a glob over either.
+#     <tool> iso ls [glob...]      what the store has: ISO STATUS FILE SIZE (verified, unverified,
+#                                  outdated, unlisted, partial)
+#     <tool> iso ls -c [glob...]   the catalogue: ISO STATUS NAME ARCH FILE SIZE (present,
+#                                  unverified, missing, invalid)
+#     <tool> iso show <id|glob>... each entry, the catalogue file that defines it, its file and
+#                                  sum, and the other ids naming the same file
 #     <tool> iso pull [-f] <id>... download and verify into the store (alias: get)
 #     <tool> iso add <url|file>    an entry of your own, in $ANFS_CONFIG_HOME/isos.yml
-#     <tool> iso remove <id>...    delete the file; --entry also drops an entry of your own. It
-#                                  asks (-y), and warns of a file with no url to pull it again
+#     <tool> iso rm <id|file|glob>...  delete files from the store. It asks (-y), and warns of a
+#                                  file with no url to pull it again
+#     <tool> iso rm -c <id|glob>...    drop entries of your own; their files stay
 #     <tool> iso path <id>         the file's path in the store, there or not
 #     <tool> iso prune [-y]        delete the files in the store no entry names. Refused while a
 #                                  catalogue cannot be read, or when there is no entry at all
@@ -202,9 +210,12 @@ anfs_iso_bad_catalogs() {
   done < <(anfs_iso_catalogs)
 }
 
-# The catalogue file that defines <id>: the first, in priority order
+# The catalogue file that defines <id>: the first, in priority order. yq's == takes * and ? as
+# wildcards ("debian" == "*" is true), so an id with either is never looked up: none has them
+# (iso add allows letters, digits, . _ -), and a glob is for _anfs_iso_resolve.
 _anfs_iso_catalog_of() {
   local f
+  [[ "$1" != *[\*\?]* ]] || return 1
   while IFS= read -r f; do
     if ID="$1" yq -e '.[] | select(.id == strenv(ID))' "$f" >/dev/null 2>&1; then
       echo "$f"
@@ -256,6 +267,13 @@ anfs_iso_file() {
   echo "$ANFS_ISO_HOME/$name"
 }
 
+# Record beside a file in the store the id it is there for (<file>.id), so it is still known once
+# its entry has moved on to another file (iso list: outdated). Best effort: never an error.
+_anfs_iso_record_id() {
+  [[ -f "$2" ]] || return 0
+  printf '%s\n' "$1" > "$2.id" 2>/dev/null || true
+}
+
 anfs_iso_fetch_id() {
   local force=() id sum sum_url file
   local -a urls=() args=()
@@ -269,6 +287,7 @@ anfs_iso_fetch_id() {
     file=$(anfs_iso_file "$id") || return 1
     sum="${sum,,}"
     if [[ -f "$file" ]] && { [[ -z "$sum" ]] || _anfs_iso_verified "$file" "${sum#sha256:}"; }; then
+      _anfs_iso_record_id "$id" "$file"
       echo "$file"
       return 0
     fi
@@ -280,7 +299,9 @@ anfs_iso_fetch_id() {
   args=(--name "${file##*/}")
   [[ -z "$sum" ]] || args+=(--sha256 "$sum")
   [[ -z "$sum_url" ]] || args+=(--checksum-url "$sum_url")
-  anfs_iso_fetch "${force[@]}" "${args[@]}" "${urls[@]}"
+  file=$(anfs_iso_fetch "${force[@]}" "${args[@]}" "${urls[@]}") || return 1
+  _anfs_iso_record_id "$id" "$file"
+  echo "$file"
 }
 
 # --- the iso command ------------------------------------------------------------------------
@@ -289,10 +310,15 @@ anfs_iso_fetch_id() {
 
 anfs_iso_cli() {
   cli_group iso "Install ISOs: the catalogue, and the store every tool shares"
-  cli_cmd "iso list" "The catalogue: ID NAME ARCH FILE STATE SIZE. present: in the store;
-unverified: there, with no recorded sum; missing" --alias ls \
-    --opt "--all: Also the files in the store no entry names (unlisted)"
-  cli_cmd "iso show" "The entry, the catalogue file that defines it, its file and its sum" --arg "iso"
+  cli_cmd "iso list" "What the store has: ISO STATUS FILE SIZE. verified: its sha256 is
+recorded; unverified: none is; outdated: its entry names a newer file now;
+unlisted: no entry names it; unknown: a catalogue cannot be read; partial: a download
+not finished. -c: the catalogue
+instead, ISO STATUS NAME ARCH FILE SIZE (present, unverified, missing, invalid).
+An id, a file name or a glob over either takes some: iso ls 'deb*'" --alias ls \
+    --opt "-c --catalog: The catalogue's entries, not the store's files" --arg "[iso...]"
+  cli_cmd "iso show" "Each entry: the catalogue file that defines it, its file and its sum,
+and the other ids that name the same file. An id, or a glob over the ids" --arg "iso..."
   cli_cmd "iso pull" "Download into the store and verify; a file that is there is left" --alias get \
     --opt "-f --force: Download again" --arg "iso..."
   cli_cmd "iso add" "An entry of your own (~/.config/anfs/isos.yml, first in priority). A URL is
@@ -301,9 +327,11 @@ its sha256. The id is the file's name without its extension unless given" \
     --opt "--id ID: Its id" --opt "--name TEXT: A description" --opt "--arch ARCH: amd64 or arm64" \
     --opt "--sha256 HEX: Pin the content" --opt "--checksum-url URL: The publisher's checksum file" \
     --opt "-f --force: Replace the entry of that id" --arg "url|file"
-  cli_cmd "iso remove" "Delete ISOs from the store. The entry stays: pull fetches it again when it has
-a url (one with none, a file iso add copied in, is gone for good)" --alias rm \
-    --opt "--entry: Drop the entry too (one of your own; never a source's)" \
+  cli_cmd "iso remove" "Delete ISOs from the store: ids, file names, or a glob over either. The
+entry stays: pull fetches it again when it has a url (a file iso add copied in, or one no entry
+names, is gone for good). -c: entries of your own from the catalogue instead, by id or glob;
+their files stay" --alias rm \
+    --opt "-c --catalog: Remove entries of your own (~/.config/anfs/isos.yml), not files" \
     --opt "-y --yes: Do not ask before deleting" --arg "iso..."
   cli_cmd "iso path" "Print the file's path in the store, there or not" --arg "iso"
   cli_cmd "iso prune" "Delete the files in the store no catalogue entry names. Refused while a
@@ -315,7 +343,7 @@ _anfs_iso_need() {
 }
 
 _anfs_iso_unknown() {
-  anfs_die "no ISO '$1' in the catalogue (list them with: $CLI_TOOL iso list)"
+  anfs_die "no ISO '$1' in the catalogue (list them with: $CLI_TOOL iso ls -c)"
 }
 
 # Warn about each catalogue file that cannot be read; true when there is one
@@ -377,56 +405,171 @@ _anfs_iso_strays() {
     base="${f##*/}"
     base="${base%.sha256}"
     base="${base%.part}"
+    base="${base%.id}"
     [[ -n "${named[$base]:-}" ]] || echo "$f"
   done
 }
 
+# True when no glob was given (the array named <var> is empty), or one matches a word: an id, a
+# file name. Usage: _anfs_iso_wanted <var> <word>...
+_anfs_iso_wanted() {
+  local -n _wanted_pats="$1"
+  local p w
+  shift
+  [[ ${#_wanted_pats[@]} -gt 0 ]] || return 0
+  for p in "${_wanted_pats[@]}"; do
+    for w in "$@"; do
+      # shellcheck disable=SC2053 # the pattern is a glob
+      [[ -n "$w" && "$w" == $p ]] && return 0
+    done
+  done
+  return 1
+}
+
 cmd_iso_list() {
-  local id name arch fname sum sum_url catalog f state size bad=false
+  if ${CLI_OPT[catalog]:-false}; then
+    _anfs_iso_list_catalog "$@"
+  else
+    _anfs_iso_list_store "$@"
+  fi
+}
+
+# iso ls -c [glob...]: the catalogue, each entry with whether its file is in the store
+_anfs_iso_list_catalog() {
+  local -a pats=("$@")
+  local id name arch fname sum sum_url catalog f size bad=false
   _anfs_iso_need
-  # Before the rows: what an unreadable catalogue names would be listed as unlisted
+  # Before the rows: an unreadable catalogue's entries are not among them
   ! _anfs_iso_warn_bad || bad=true
   size=_anfs_iso_size
   ! anfs_json_on || size=_anfs_iso_bytes
-  {
-    while IFS="$ANFS_US" read -r id name arch fname sum sum_url catalog; do
-      f="$ANFS_ISO_HOME/$fname"
-      # An entry with no file name, or one that is not a name in the store, has no file
-      if _anfs_iso_name_ok "$fname"; then
-        anfs_row "$id" "$(_anfs_iso_state "$f")" "$name" "$arch" "$fname" "$($size "$f")" "$catalog"
-      else
-        anfs_row "$id" invalid "$name" "$arch" "$fname" "" "$catalog"
-      fi
-    done < <(_anfs_iso_entries)
-    if ${CLI_OPT[all]:-false} && ! $bad; then
-      while IFS= read -r f; do
-        [[ "$f" != *.sha256 ]] || continue
-        anfs_row "" unlisted "" "" "${f##*/}" "$($size "$f")" ""
-      done < <(_anfs_iso_strays)
+  while IFS="$ANFS_US" read -r id name arch fname sum sum_url catalog; do
+    _anfs_iso_wanted pats "$id" "$fname" || continue
+    f="$ANFS_ISO_HOME/$fname"
+    # An entry with no file name, or one that is not a name in the store, has no file
+    if _anfs_iso_name_ok "$fname"; then
+      anfs_row "$id" "$(_anfs_iso_state "$f")" "$name" "$arch" "$fname" "$($size "$f")" "$catalog"
+    else
+      anfs_row "$id" invalid "$name" "$arch" "$fname" "" "$catalog"
     fi
-  } | anfs_table "ISO STATUS NAME ARCH FILE SIZE" "iso status name architecture file size catalog"
+  done < <(_anfs_iso_entries) | anfs_table "ISO STATUS NAME ARCH FILE SIZE" "iso status name architecture file size catalog"
   [[ -n "$(anfs_iso_catalogs)" ]] || anfs_json_on ||
     anfs_warn "no ISO catalogue: isos/isos.yml in a source, or $(anfs_display "$ANFS_ISO_LOCAL_CATALOG") ($CLI_TOOL iso add)"
   ! $bad
 }
 
-cmd_iso_show() {
-  local id="$1" catalog file field value recorded="" size
+# iso ls [glob...]: the files in the store, each with the ids that name it (else the id it was
+# fetched for, from <file>.id) and its status
+_anfs_iso_list_store() {
+  local -a pats=("$@")
+  local id name arch fname sum sum_url catalog f base ids rec state size rows="" bad=false
+  local -A named=() file_of=()
   _anfs_iso_need
-  catalog=$(_anfs_iso_catalog_of "$id") || _anfs_iso_unknown "$id"
-  file=$(anfs_iso_file "$id") || return 1
-  [[ ! -f "$file.sha256" ]] || recorded=$(cat "$file.sha256")
-  size=$(_anfs_iso_size "$file")
-  echo "id:            $id"
-  for field in name architecture url checksum checksum_url; do
-    while IFS= read -r value; do
-      [[ -z "$value" ]] || printf '%-14s %s\n' "$field:" "$value"
-    done < <(anfs_iso_get "$id" "$field")
+  ! _anfs_iso_warn_bad || bad=true
+  size=_anfs_iso_size
+  ! anfs_json_on || size=_anfs_iso_bytes
+  while IFS="$ANFS_US" read -r id name arch fname sum sum_url catalog; do
+    _anfs_iso_name_ok "$fname" || continue
+    named[$fname]+="${named[$fname]:+ }$id"
+    file_of[$id]="$fname"
+  done < <(_anfs_iso_entries)
+
+  for f in "$ANFS_ISO_HOME"/*; do
+    [[ -f "$f" ]] || continue
+    base="${f##*/}"
+    case "$base" in *.sha256|*.id) continue ;; esac
+    if [[ "$base" == *.part ]]; then
+      base="${base%.part}"
+      # a download again beside a whole file: the file's row is the one
+      [[ ! -f "$ANFS_ISO_HOME/$base" ]] || continue
+      ids="${named[$base]:-}" state=partial
+    else
+      ids="${named[$base]:-}"
+      if [[ -n "$ids" ]]; then
+        if [[ -f "$f.sha256" ]]; then state=verified; else state=unverified; fi
+      else
+        rec=""
+        [[ ! -f "$f.id" ]] || rec="$(head -n1 "$f.id")"
+        ids="$rec" state=unlisted
+        # fetched for an id whose entry now names another file
+        [[ -z "$rec" || -z "${file_of[$rec]:-}" ]] || state=outdated
+        # a catalogue that cannot be read may name it: not known to be unlisted
+        ! $bad || state=unknown
+      fi
+    fi
+    # shellcheck disable=SC2086 # the ids are words
+    _anfs_iso_wanted pats $ids "$base" || continue
+    rows+="$(anfs_row "$ids" "$state" "$base" "$($size "$f")")"$'\n'
   done
-  echo "catalog:       $(anfs_display "$catalog")"
-  echo "file:          $(anfs_display "$file")"
-  echo "state:         $(_anfs_iso_state "$file")${size:+ ($size)}"
-  echo "sha256:        ${recorded:-not recorded}"
+  printf '%s' "$rows" | anfs_table "ISO STATUS FILE SIZE" "iso[] status file size"
+  if [[ -z "$rows" ]] && ! anfs_json_on; then
+    if [[ ${#pats[@]} -gt 0 ]]; then
+      anfs_warn "nothing in the store matches ${pats[*]} (the catalogue: $CLI_TOOL iso ls -c ${pats[*]})"
+    else
+      anfs_warn "nothing in the store ($(anfs_display "$ANFS_ISO_HOME")): $CLI_TOOL iso pull <id> (the catalogue: $CLI_TOOL iso ls -c)"
+    fi
+  fi
+  ! $bad
+}
+
+# The ids <id|glob>... name, in catalogue order and each once, into _ANFS_ISO_IDS. An id the
+# catalogue does not have, or a glob that matches none, is an error.
+_anfs_iso_resolve() {
+  local arg id matched
+  local -a all=()
+  local -A seen=()
+  _ANFS_ISO_IDS=()
+  mapfile -t all < <(anfs_iso_ids)
+  for arg in "$@"; do
+    if [[ "$arg" != *[\*\?\[]* ]]; then
+      anfs_iso_known "$arg" || _anfs_iso_unknown "$arg"
+      [[ -n "${seen[$arg]:-}" ]] || { seen[$arg]=1; _ANFS_ISO_IDS+=("$arg"); }
+      continue
+    fi
+    matched=false
+    for id in "${all[@]}"; do
+      # shellcheck disable=SC2053 # the pattern is a glob
+      [[ "$id" == $arg ]] || continue
+      matched=true
+      [[ -n "${seen[$id]:-}" ]] || { seen[$id]=1; _ANFS_ISO_IDS+=("$id"); }
+    done
+    $matched || anfs_die "no ISO in the catalogue matches $arg (list them with: $CLI_TOOL iso ls -c)"
+  done
+}
+
+cmd_iso_show() {
+  local id catalog file field value recorded size others first=true
+  local -A named=()
+  local eid ename earch efname rest
+  _anfs_iso_need
+  _anfs_iso_resolve "$@"
+  while IFS="$ANFS_US" read -r eid ename earch efname rest; do
+    [[ -z "$efname" ]] || named[$efname]+="${named[$efname]:+ }$eid"
+  done < <(_anfs_iso_entries)
+  for id in "${_ANFS_ISO_IDS[@]}"; do
+    $first || echo
+    first=false
+    catalog=$(_anfs_iso_catalog_of "$id") || _anfs_iso_unknown "$id"
+    file=$(anfs_iso_file "$id") || return 1
+    recorded=""
+    [[ ! -f "$file.sha256" ]] || recorded=$(cat "$file.sha256")
+    size=$(_anfs_iso_size "$file")
+    echo "id:            $id"
+    for field in name architecture url checksum checksum_url; do
+      while IFS= read -r value; do
+        [[ -z "$value" ]] || printf '%-14s %s\n' "$field:" "$value"
+      done < <(anfs_iso_get "$id" "$field")
+    done
+    echo "catalog:       $(anfs_display "$catalog")"
+    echo "file:          $(anfs_display "$file")"
+    others=" ${named[${file##*/}]:-} "
+    others="${others// $id / }"
+    others="${others# }"
+    others="${others% }"
+    [[ -z "$others" ]] || echo "same file:     $others"
+    echo "state:         $(_anfs_iso_state "$file")${size:+ ($size)}"
+    echo "sha256:        ${recorded:-not recorded}"
+  done
 }
 
 cmd_iso_pull() {
@@ -499,6 +642,7 @@ cmd_iso_add() {
       cp "$src" "$file"
     fi
     echo "$got" > "$file.sha256"
+    _anfs_iso_record_id "$id" "$file"
     sha="$got"
   else
     # default name: the URL's last part, as the downloader's
@@ -521,37 +665,118 @@ cmd_iso_add() {
 }
 
 cmd_iso_remove() {
-  local entry=${CLI_OPT[entry]:-false} id catalog file
-  local -a files=() lost=()
-  _anfs_iso_need
-  # Every id is checked before anything is deleted
-  for id in "$@"; do
-    catalog=$(_anfs_iso_catalog_of "$id") || _anfs_iso_unknown "$id"
-    ! $entry || [[ "$catalog" == "$ANFS_ISO_LOCAL_CATALOG" ]] ||
-      anfs_die "$id is defined in $(anfs_display "$catalog"): --entry drops an entry of $(anfs_display "$ANFS_ISO_LOCAL_CATALOG") only; a source's catalogue is changed in the source"
-    file=$(anfs_iso_file "$id") || return 1
-    files+=("$file")
-    [[ ! -f "$file" || -n "$(anfs_iso_get "$id" url)" ]] || lost+=("${file##*/}")
-  done
-  if [[ ${#lost[@]} -gt 0 ]]; then
-    anfs_confirm "this deletes ${lost[*]} from $(anfs_display "$ANFS_ISO_HOME"): no url in the catalogue to pull it from again" "Delete?"
+  if ${CLI_OPT[catalog]:-false}; then
+    _anfs_iso_remove_entries "$@"
   else
-    anfs_confirm "this deletes $* from $(anfs_display "$ANFS_ISO_HOME")" "Delete?"
+    _anfs_iso_remove_files "$@"
   fi
-  for id in "$@"; do
-    file="${files[0]}"
-    files=("${files[@]:1}")
-    if [[ -e "$file" || -e "$file.sha256" || -e "$file.part" ]]; then
-      rm -f "$file" "$file.sha256" "$file.part"
-      anfs_json_on || anfs_info "Deleted $(anfs_display "$file")"
+}
+
+# iso rm <id|file|glob>...: delete files from the store, with their sum, .part and .id
+_anfs_iso_remove_files() {
+  local arg id f base path matched name arch fname sum sum_url catalog rest
+  local -a files=() lost=() fids=()
+  local -A seen=() named=() first_id=()
+  _anfs_iso_need
+  while IFS="$ANFS_US" read -r id name arch fname rest; do
+    _anfs_iso_name_ok "$fname" || continue
+    named[$fname]+="${named[$fname]:+ }$id"
+    [[ -n "${first_id[$fname]:-}" ]] || first_id[$fname]="$id"
+  done < <(_anfs_iso_entries)
+
+  # Every argument is resolved before anything is deleted
+  for arg in "$@"; do
+    if [[ "$arg" != *[\*\?\[]* ]] && anfs_iso_known "$arg"; then
+      path=$(anfs_iso_file "$arg") || return 1
+      [[ -n "${seen[$path]:-}" ]] || { seen[$path]=1; files+=("$path"); fids+=("$arg"); }
+      continue
+    fi
+    # a file name, or a glob over the store's files and the ids that name them
+    matched=false
+    for f in "$ANFS_ISO_HOME"/*; do
+      [[ -f "$f" ]] || continue
+      base="${f##*/}"
+      case "$base" in *.sha256|*.id) continue ;; esac
+      base="${base%.part}"
+      path="$ANFS_ISO_HOME/$base"
+      # shellcheck disable=SC2053 # the pattern is a glob
+      if [[ "$base" != $arg ]]; then
+        local hit=false
+        for id in ${named[$base]:-}; do [[ "$id" != $arg ]] || hit=true; done
+        $hit || continue
+      fi
+      matched=true
+      [[ -n "${seen[$path]:-}" ]] || { seen[$path]=1; files+=("$path"); fids+=("${first_id[$base]:-}"); }
+    done
+    if ! $matched; then
+      [[ "$arg" == *[\*\?\[]* ]] || _anfs_iso_unknown "$arg"
+      anfs_die "nothing in the store matches $arg (list it with: $CLI_TOOL iso ls)"
+    fi
+  done
+
+  local i
+  for i in "${!files[@]}"; do
+    f="${files[$i]}"
+    [[ -f "$f" ]] || continue
+    # no url to pull it from again: an entry iso add made from a file, or no entry at all
+    if [[ -z "${fids[$i]}" || -z "$(anfs_iso_get "${fids[$i]}" url)" ]]; then lost+=("${f##*/}"); fi
+  done
+  local names=()
+  for f in "${files[@]}"; do names+=("${f##*/}"); done
+  if [[ ${#lost[@]} -gt 0 ]]; then
+    anfs_confirm "this deletes ${names[*]} from $(anfs_display "$ANFS_ISO_HOME"); nothing can pull ${lost[*]} again (no url in the catalogue)" "Delete?"
+  else
+    anfs_confirm "this deletes ${names[*]} from $(anfs_display "$ANFS_ISO_HOME")" "Delete?"
+  fi
+  for i in "${!files[@]}"; do
+    f="${files[$i]}"
+    if [[ -e "$f" || -e "$f.sha256" || -e "$f.part" || -e "$f.id" ]]; then
+      rm -f "${f:?}" "${f:?}.sha256" "${f:?}.part" "${f:?}.id"
+      anfs_json_on || anfs_info "Deleted $(anfs_display "$f")"
     else
-      anfs_json_on || anfs_info "$id: not in the store"
+      anfs_json_on || anfs_info "${fids[$i]:-${f##*/}}: not in the store"
     fi
-    if $entry; then
-      ID="$id" _anfs_iso_catalog_write 'del(.[] | select(.id == strenv(ID)))' "$ANFS_ISO_LOCAL_CATALOG"
-      anfs_json_on || anfs_info "Dropped the entry $id from $(anfs_display "$ANFS_ISO_LOCAL_CATALOG")"
+    anfs_result id "${fids[$i]}" file "$f"
+  done
+}
+
+# iso rm -c <id|glob>...: drop entries of your own from $ANFS_ISO_LOCAL_CATALOG; their files stay
+_anfs_iso_remove_entries() {
+  local arg id catalog matched local_display
+  local -a ids=() mine=()
+  local -A seen=()
+  _anfs_iso_need
+  local_display="$(anfs_display "$ANFS_ISO_LOCAL_CATALOG")"
+  [[ ! -s "$ANFS_ISO_LOCAL_CATALOG" ]] || mapfile -t mine < <(yq -r '.[].id // ""' "$ANFS_ISO_LOCAL_CATALOG" 2>/dev/null)
+  for arg in "$@"; do
+    if [[ "$arg" != *[\*\?\[]* ]]; then
+      catalog=$(_anfs_iso_catalog_of "$arg") || _anfs_iso_unknown "$arg"
+      [[ "$catalog" == "$ANFS_ISO_LOCAL_CATALOG" ]] ||
+        anfs_die "$arg is defined in $(anfs_display "$catalog"): -c removes an entry of yours ($local_display) only; a source's catalogue is changed in the source"
+      [[ -n "${seen[$arg]:-}" ]] || { seen[$arg]=1; ids+=("$arg"); }
+      continue
     fi
-    anfs_result id "$id" file "$file"
+    matched=false
+    for id in "${mine[@]}"; do
+      # shellcheck disable=SC2053 # the pattern is a glob
+      [[ -n "$id" && "$id" == $arg ]] || continue
+      matched=true
+      [[ -n "${seen[$id]:-}" ]] || { seen[$id]=1; ids+=("$id"); }
+    done
+    $matched || anfs_die "none of your entries ($local_display) matches $arg; a source's catalogue is changed in the source"
+  done
+
+  anfs_confirm "this removes the entries ${ids[*]} from $local_display (their files stay in the store: $CLI_TOOL iso rm deletes them)" "Remove?"
+  for id in "${ids[@]}"; do
+    ID="$id" _anfs_iso_catalog_write 'del(.[] | select(.id == strenv(ID)))' "$ANFS_ISO_LOCAL_CATALOG"
+    if anfs_json_on; then
+      :
+    elif catalog=$(_anfs_iso_catalog_of "$id"); then
+      anfs_info "Removed the entry $id from $local_display; $(anfs_display "$catalog")'s $id is the catalogue's again"
+    else
+      anfs_info "Removed the entry $id from $local_display"
+    fi
+    anfs_result id "$id" catalog "$ANFS_ISO_LOCAL_CATALOG"
   done
 }
 

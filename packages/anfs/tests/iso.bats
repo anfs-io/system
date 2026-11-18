@@ -209,39 +209,61 @@ EOF
   [ ! -s "$CURL_LOG" ]
 }
 
-@test "iso list: a source's entry, a hand-made one over it, present, unverified and missing" {
+@test "iso ls -c: the catalogue: a source's entry, a hand-made one over it, present, unverified and missing" {
   catalogue
   mkdir -p "$STORE"
   printf -- '- id: debian\n  url: https://x/mine.iso\n' > "$HOME/.config/anfs/isos.yml"
   echo mine > "$STORE/mine.iso"; echo sum > "$STORE/mine.iso.sha256"
   echo pve > "$STORE/proxmox.iso"
   echo stray > "$STORE/stray.iso"; echo sum > "$STORE/stray.iso.sha256"
-  run iso list
+  run iso list -c
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 3 ]
   [[ "${lines[0]}" == "debian"$'\t'"present"$'\t'"-"$'\t'"-"$'\t'"mine.iso"$'\t'5* ]]
   [[ "${lines[1]}" == "pve"$'\t'"unverified"$'\t'"-"$'\t'"-"$'\t'"proxmox.iso"$'\t'4* ]]
   [ "${lines[2]}" = "old"$'\t'"missing"$'\t'"-"$'\t'"-"$'\t'"old.iso"$'\t'"-" ]
+  # a glob over ids and file names takes some
+  run iso ls --catalog 'p*' old
+  [ "${#lines[@]}" -eq 2 ]
+  [[ "${lines[0]}" == "pve"$'\t'* && "${lines[1]}" == "old"$'\t'* ]]
+  run iso ls -c 'proxmox*'
+  [ "${#lines[@]}" -eq 1 ]
 
   rm "$HOME/.config/anfs/isos.yml"
-  run iso ls
+  run iso ls -c
   [[ "${lines[0]}" == "debian"$'\t'"missing"$'\t'"Debian 13"$'\t'"amd64"$'\t'"debian.iso"$'\t'"-" ]]
-}
-
-@test "iso list --all shows a file no entry names; --json has the keys" {
-  catalogue
-  mkdir -p "$STORE"
-  echo stray > "$STORE/stray.iso"; echo sum > "$STORE/stray.iso.sha256"
-  run iso list --all
-  [ "${#lines[@]}" -eq 4 ]
-  [[ "${lines[3]}" == "-"$'\t'"unlisted"$'\t'"-"$'\t'"-"$'\t'"stray.iso"$'\t'6* ]]
-
-  # sizes are bytes in JSON
-  ANFS_TABLE="" ANFS_JSON=true run iso list --all
-  [[ "$output" == *'"status":"unlisted","name":null,"architecture":null,"file":"stray.iso","size":"6","catalog":null}]' ]]
-  ANFS_TABLE="" ANFS_JSON=true run iso list
+  ANFS_TABLE="" ANFS_JSON=true run iso list -c
   [[ "$output" == '[{"iso":"debian","status":"missing","name":"Debian 13","architecture":"amd64","file":"debian.iso","size":null,"catalog":"'"$HOME"'/.local/share/anfs/sources/hi/isos/isos.yml"},'* ]]
   [[ "$output" == *'{"iso":"old",'*'/sources/lo/isos/isos.yml"}]' ]]
+}
+
+@test "iso ls: the store: verified, unverified, unlisted, outdated and partial, each with its ids" {
+  catalogue
+  iso pull debian
+  [ "$(cat "$STORE/debian.iso.id")" = debian ]
+  echo pve > "$STORE/proxmox.iso"
+  echo stray > "$STORE/stray.iso"; echo sum > "$STORE/stray.iso.sha256"
+  echo half > "$STORE/old.iso.part"
+  # a file pulled for an id whose entry has moved on to another file
+  echo was > "$STORE/pve-8.iso"; echo pve > "$STORE/pve-8.iso.id"
+  run iso ls
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 5 ]
+  [[ "${lines[0]}" == "debian"$'\t'"verified"$'\t'"debian.iso"$'\t'15* ]]
+  [[ "${lines[1]}" == "old"$'\t'"partial"$'\t'"old.iso"$'\t'* ]]
+  [[ "${lines[2]}" == "pve"$'\t'"unverified"$'\t'"proxmox.iso"$'\t'* ]]
+  [[ "${lines[3]}" == "pve"$'\t'"outdated"$'\t'"pve-8.iso"$'\t'* ]]
+  [[ "${lines[4]}" == "-"$'\t'"unlisted"$'\t'"stray.iso"$'\t'* ]]
+  run iso ls 'deb*' stray.iso
+  [ "${#lines[@]}" -eq 2 ]
+  run iso ls pve
+  [ "${#lines[@]}" -eq 2 ]
+  # ids are a list in JSON: two entries can name one file
+  printf -- '- id: deb\n  url: https://x/debian.iso\n' > "$HOME/.config/anfs/isos.yml"
+  ANFS_TABLE="" ANFS_JSON=true run iso ls debian.iso
+  [ "$output" = '[{"iso":["deb","debian"],"status":"verified","file":"debian.iso","size":"15"}]' ]
+  run iso ls 'nothing*'
+  [[ "$output" == *"nothing in the store matches nothing*"*"iso ls -c"* ]]
 }
 
 @test "iso add: a URL is recorded and not fetched; an id that exists is refused with 73" {
@@ -285,11 +307,12 @@ EOF
   [ "$(anfs_iso_get some filename)" = "some-1.2.iso" ]
   [ -z "$(anfs_iso_get some url)" ]
   [ -f "$T/some-1.2.iso" ]
-  run iso list
+  [ "$(cat "$STORE/some-1.2.iso.id")" = some ]
+  run iso list -c
   [[ "$output" == "some"$'\t'"present"$'\t'*$'\t'"some-1.2.iso"$'\t'* ]]
-  # what a machine's media: [some] asks for
+  # what a machine's media: [some] asks for (the last line: a "Verifying" may come first)
   run anfs_iso_fetch_id some
-  [ "$output" = "$STORE/some-1.2.iso" ]
+  [ "${lines[-1]}" = "$STORE/some-1.2.iso" ]
   [ ! -s "$CURL_LOG" ]
 
   # the id defaults to the file's name without its extension; a wrong --sha256 adds nothing
@@ -338,39 +361,66 @@ EOF
   [ ! -s "$CURL_LOG" ]
 }
 
-@test "iso remove deletes the file and keeps the entry; --entry is for a hand-made one only" {
+@test "iso rm deletes the file, its sum and its id, and keeps the entry; by id, file name or glob" {
   catalogue
   iso pull debian
   run iso remove -y debian
   [ "$status" -eq 0 ]
-  [ ! -e "$STORE/debian.iso" ]
-  [ ! -e "$STORE/debian.iso.sha256" ]
+  [ ! -e "$STORE/debian.iso" ] && [ ! -e "$STORE/debian.iso.sha256" ] && [ ! -e "$STORE/debian.iso.id" ]
   anfs_iso_known debian
   run iso remove -y debian
   [ "$status" -eq 0 ]
   [[ "$output" == *"debian: not in the store"* ]]
+  # a file no entry names, by its name; a glob over the store's files and their ids
+  echo stray > "$STORE/stray.iso"; echo half > "$STORE/half.iso.part"
+  iso pull debian
+  run iso rm -y stray.iso
+  [ "$status" -eq 0 ]
+  [ ! -e "$STORE/stray.iso" ]
+  run iso rm -y 'deb*' 'half*'
+  [ "$status" -eq 0 ]
+  [ ! -e "$STORE/debian.iso" ] && [ ! -e "$STORE/half.iso.part" ]
+  run iso rm -y 'nothing*'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"nothing in the store matches nothing*"* ]]
+  run iso remove nope
+  [ "$status" -eq 1 ]
+  run iso rm -y --entry debian
+  [ "$status" -eq 64 ]
+}
 
-  # a source's entry: refused, and nothing is deleted
+@test "iso rm -c drops entries of your own, by id or glob, and leaves their files; never a source's" {
+  catalogue
   iso pull debian
   local before
   before=$(cat "$T/sources/hi/isos/isos.yml")
-  run iso remove -y --entry debian
+  run iso rm -c -y debian
   [ "$status" -eq 1 ]
   [[ "$output" == *"a source's catalogue is changed in the source"* ]]
   [ -f "$STORE/debian.iso" ]
+  [ "$(cat "$T/sources/hi/isos/isos.yml")" = "$before" ]
+  # a glob is a glob, never an id: yq's == would take * as a wildcard
+  run iso rm -c -y '*'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"none of your entries"* ]]
   [ "$(cat "$T/sources/hi/isos/isos.yml")" = "$before" ]
 
   # one of your own goes, and the source's entry of that id is the catalogue's again
   iso add https://x/mine/debian.iso -f
   iso add https://x/extra.iso
+  iso add https://x/extra2.iso
   [ "$(anfs_iso_get debian url)" = "https://x/mine/debian.iso" ]
-  run iso rm -y --entry debian
+  run iso rm -c debian </dev/null
+  [ "$status" -eq 77 ]
+  run iso rm --catalog -y debian
   [ "$status" -eq 0 ]
-  [ ! -e "$STORE/debian.iso" ]
+  [[ "$output" == *"is the catalogue's again"* ]]
+  [ -f "$STORE/debian.iso" ]
   [ "$(anfs_iso_get debian url)" = "https://x/debian.iso" ]
-  anfs_iso_known extra
-  run iso remove nope
-  [ "$status" -eq 1 ]
+  run iso rm -c -y 'extra*'
+  [ "$status" -eq 0 ]
+  not anfs_iso_known extra
+  not anfs_iso_known extra2
 }
 
 @test "iso prune removes only the files no entry names, and nothing without -y or a terminal" {
@@ -407,11 +457,15 @@ EOF
     [[ "$output" == *"sources/hi/isos/isos.yml is not a list of entries"* ]]
     [[ "$output" == *"not pruning"* ]]
     [ -f "$STORE/debian.iso" ] && [ -f "$STORE/proxmox.iso" ] && [ -f "$STORE/stray.iso" ]
-    run iso list --all
+    run iso ls -c
     [ "$status" -eq 1 ]
     [[ "$output" == *"is not a list of entries"* ]]
-    [[ "$output" != *unlisted* ]]
     [[ "$output" == *old.iso* ]]
+    # the store's files: what the unreadable catalogue names cannot be told from strays
+    run iso ls
+    [ "$status" -eq 1 ]
+    [[ "$output" != *unlisted* ]]
+    [[ "$output" == *"unknown"*"stray.iso"* ]]
   done
 
   # no entries: an empty catalogue, then none
@@ -463,7 +517,7 @@ EOF
   run anfs_iso_fetch --name ../x.iso https://x/debian.iso
   [ "$status" -eq 1 ]
   [ ! -e "$HOME/.cache/anfs/x.iso" ]
-  run iso list
+  run iso list -c
   [[ "${lines[0]}" == "evil"$'\t'"invalid"$'\t'*$'\t'"-" ]]
   [[ "${lines[2]}" == "nofile"$'\t'"invalid"$'\t'*$'\t'"-"$'\t'"-" ]]
 }
@@ -507,21 +561,46 @@ EOF
   [ "$status" -eq 1 ]
 }
 
+@test "iso show: several ids or a glob, each entry, and the other ids naming the same file" {
+  catalogue
+  printf -- '- id: deb\n  url: https://x/debian.iso\n' > "$HOME/.config/anfs/isos.yml"
+  run iso show 'deb*'
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^id:' <<< "$output")" -eq 2 ]
+  [[ "$output" == "id:            deb"*"same file:     debian"*$'\n\n'"id:            debian"*"same file:     deb"* ]]
+  run iso show pve old
+  [ "$(grep -c '^id:' <<< "$output")" -eq 2 ]
+  [[ "$output" != *"same file:"* ]]
+  run iso show 'nothing*'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no ISO in the catalogue matches nothing*"* ]]
+  # * is no id: the catalogue's lookups never take it as yq's wildcard
+  not anfs_iso_known '*'
+  not anfs_iso_known 'deb?'
+  run iso pull '*'
+  [ "$status" -eq 1 ]
+  [ ! -s "$CURL_LOG" ]
+}
+
 @test "anfs iso and pmm iso are the same commands: the same rows, the same help" {
   catalogue
   iso pull debian
   local rows
-  rows=$(iso list --all)
-  run "$ANFS" iso list --all
+  rows="$(iso list -c)"$'\n'"$(iso list)"
+  run "$ANFS" iso list -c
   [ "$status" -eq 0 ]
-  [ "$output" = "$rows" ]
-  run "$PMM" iso list --all
+  local both="$output"
+  run "$ANFS" iso ls
+  [ "$both"$'\n'"$output" = "$rows" ]
+  run "$PMM" iso list -c
   [ "$status" -eq 0 ]
-  [ "$output" = "$rows" ]
+  both="$output"
+  run "$PMM" iso ls
+  [ "$both"$'\n'"$output" = "$rows" ]
   # ventoy is stack's: compared when a checkout is named (its own suite compares it with anfs)
   if [[ -n "${VENTOY:-}" ]]; then
-    run "$VENTOY" iso list --all
-    [ "$output" = "$rows" ]
+    run "$VENTOY" iso list -c
+    [ "$output" = "$(iso list -c)" ]
   fi
   [ "$("$ANFS" iso --help | sed 's/anfs iso/TOOL iso/')" = "$("$PMM" iso --help | sed 's/pmm iso/TOOL iso/')" ]
   run "$PMM" iso pull

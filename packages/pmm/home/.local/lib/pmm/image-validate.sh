@@ -6,14 +6,14 @@
 _validate_iso() {
   local id="$1" arch="$2" iso
   if [[ "$(yq -r ".iso.$arch | tag" "$(img_yml "$id")" 2>/dev/null)" == "!!map" ]]; then
-    _v_err "iso.$arch: an inline url and sha256 are gone; name an id in the ISO catalogue (iso: {$arch: <id>}; pmm iso list, pmm iso add)"
+    _v_err "iso.$arch: an inline url and sha256 are gone; name an id in the ISO catalogue (iso: {$arch: <id>}; pmm iso ls -c, pmm iso add)"
     return 0
   fi
   iso=$(img_iso_id "$id" "$arch")
   if [[ -z "$iso" ]]; then
-    _v_err "iso.$arch is missing: an id in the ISO catalogue (pmm iso list)"
+    _v_err "iso.$arch is missing: an id in the ISO catalogue (pmm iso ls -c)"
   elif ! anfs_iso_known "$iso"; then
-    _v_err "iso.$arch: no ISO '$iso' in the catalogue (pmm iso list)"
+    _v_err "iso.$arch: no ISO '$iso' in the catalogue (pmm iso ls -c)"
   elif [[ -z "$(iso_sha256 "$iso")" ]]; then
     _v_err "iso.$arch: the catalogue entry '$iso' pins no sha256 (checksum: sha256:<hex>; a checksum_url is not enough: the sum is part of the build's key)"
   fi
