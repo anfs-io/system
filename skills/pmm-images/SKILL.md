@@ -66,9 +66,9 @@ from: debian-13                           # a child. A root has the next four in
 
 distro: debian                            # debian | fedora (qemu); macos (tart)
 arch: [arm64, amd64]
-iso:                                      # ids in the ISO catalogue, one per arch
-  arm64: debian-13-arm64
-  amd64: debian-13-amd64
+iso:                                      # releases in the ISO catalogue, one per arch
+  arm64: debian-netinst@13.7.0
+  amd64: debian-netinst@13.7.0
 vars:                                     # every ${VAR} the answer file uses
   HOSTNAME: debian
   TIMEZONE: UTC
@@ -89,24 +89,33 @@ timeouts: {install: 3600, ssh: 600}
 
 ### ISOs
 
-`iso.<arch>` is an **id in the ISO catalogue**, not a URL. The catalogue is `isos/isos.yml` in
-each source, with `~/.config/anfs/isos.yml` first; `pmm iso list` shows it.
+`iso.<arch>` is a **release in the ISO catalogue** (`<id>@<version>`), not a URL. The catalogue
+is `isos/isos.yml` in each source, with `~/.config/anfs/isos.yml` first; `pmm iso ls -c` shows it.
+Most entries are products that find their releases (`find:`, `pmm iso update`); an image names
+one its entry **pins**, with the sum per architecture:
 
 ```yaml
 # isos/isos.yml in the image's source (the same or a lower-priority one works too)
-- id: debian-13-arm64
-  name: Debian 13.7.0 arm64 netinst
-  architecture: arm64
-  url:                                    # a URL, or a list tried in order
-    - https://cdimage.debian.org/debian-cd/current/arm64/iso-cd/debian-13.7.0-arm64-netinst.iso
-  checksum: sha256:6e93fa17...            # required for an ISO an image names
+- id: debian-netinst
+  name: Debian netinst
+  arch: [amd64, arm64]
+  find:
+    - from: https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/SHA256SUMS
+      match: 'debian-([0-9.]+)-amd64-netinst\.iso'
+  file: debian-{version}-{arch}-netinst.iso
+  url:
+    - https://cdimage.debian.org/debian-cd/current/{arch}/iso-cd/{file}
+    - https://cdimage.debian.org/cdimage/archive/{version}/{arch}/iso-cd/{file}
+  releases:                               # required for the release an image names
+    13.7.0: {sha256: {amd64: a7ef94ac..., arm64: 6e93fa17...}}
 ```
 
-The entry **must pin `checksum: sha256:<hex>`**: the sum is part of the build key, so a
-different file under the same id is a different build. A `checksum_url` alone fails `validate`.
-`pmm iso add <url> --id <id> --sha256 <hex>` adds an entry to your own catalogue;
-`pmm iso pull <id>` downloads ahead of a build. To use a mirror, repeat the id in
-`~/.config/anfs/isos.yml` with another `url` and the same `checksum`.
+The sum is part of the build key and is read with no network, so a release whose sum is not
+pinned (only found, or only in a `checksum_url`) fails `validate`. A fixed entry (no `find:`,
+`architecture:` and `checksum: sha256:<hex>`) works too, named by its id.
+`pmm iso add <url> --id <id> --sha256 <hex>` adds such an entry to your own catalogue;
+`pmm iso pull <id>@<version>` downloads ahead of a build. To use a mirror, repeat the id in
+`~/.config/anfs/isos.yml` with another `url` and the same `releases:`.
 
 ### Variables and the answer file
 

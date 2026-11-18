@@ -18,12 +18,12 @@ not_settings() {
     # knobs, the API's per-request marker and its test hook, table tests; the job switch
     # (environment only, lib/anfs/work.sh); an event's actor, role and space (each process's own,
     # lib/anfs/events.sh), a dispatched run's spool and id (anfsd sets ANFS_EVENTS_SPOOL and ANFS_RUN per run) and its clock for tests, a lease's clock for tests (ANFS_TEST, ANFS_LEASE_NOW) and the follow's tick (ANFS_EVENTS_TICK, ANFS_EVENTS_TICKS); the platform overrides of service.sh and
-    # pins.sh (tests); NATS's settings, which bus.sh reads and core/nats's nats.env documents
+    # pins.sh (tests); NATS's settings, which bus.sh reads and core/nats's nats.env documents; the ISO cache's path and the architecture and offline switch a tool sets for iso.sh (ventoy's VENTOY_ARCH)
     anfs) echo "ANFS_SERVICE_OS ANFS_PIN_PLATFORM ANFS_NATS_PORT ANFS_NATS_HTTP_PORT ANFS_NATS_MAX_FILE ANFS_NATS_MAX_MEM ANFS_BUS_LAYERS
                 ANFS_ACTOR ANFS_AS ANFS_SPACE ANFS_EVENTS_SPOOL ANFS_EVENTS_TEST_MS ANFS_TEST ANFS_LEASE_NOW ANFS_EVENTS_TICK ANFS_EVENTS_TICKS ANFS_RUN ANFS_WORK ANFS_WORK_HOME ANFS_WORK_SAID ANFS_BASH_CANDIDATES ANFS_BASH_REEXEC ANFS_COLOR ANFS_DEBUG ANFS_JSON ANFS_LOG
                 ANFS_MF_KINDS ANFS_MF_SRC_BASE ANFS_MF_YQ_EXTRA ANFS_MOVE_MANIFEST ANFS_NAME_NEST ANFS_RESOLVE_FIRST
                 ANFS_RESOLVE_MARKER ANFS_RPC ANFS_RPC_OS ANFS_TABLE ANFS_TEST_TERMINAL ANFS_TRACE
-                ANFS_ISO_HOME ANFS_SOURCES_HOME" ;;
+                ANFS_ISO_HOME ANFS_ISO_RELEASES ANFS_ISO_ARCH ANFS_ISO_OFFLINE ANFS_SOURCES_HOME" ;;
     # the package being installed, debug, the run's skip list
     ppm) echo "PPM_CURRENT_PACKAGE PPM_DEBUG PPM_SKIP_FILE" ;;
     # computed at run time (the podman socket, the dependency a hook runs for), a test hook, paths

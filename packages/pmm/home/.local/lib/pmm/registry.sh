@@ -273,7 +273,7 @@ _image_plan() {
     done < <(img_vars "$id")
     while IFS= read -r arch; do
       iso=$(img_iso_id "$id" "$arch") file="" state=unknown
-      if [[ -n "$iso" ]] && anfs_iso_known "$iso" && file=$(anfs_iso_file "$iso" 2>/dev/null); then
+      if [[ -n "$iso" ]] && anfs_iso_known "$iso" && file=$(anfs_iso_file --offline --arch "$arch" "$iso" 2>/dev/null); then
         [[ -f "$file" ]] && state=present || state=missing
       fi
       anfs_row iso "$arch" "$iso" "$file" "$state"

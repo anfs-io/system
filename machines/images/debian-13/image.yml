@@ -4,10 +4,10 @@ version: 0.1.0
 description: Debian 13 base image
 distro: debian
 arch: [arm64, amd64]
-# ids in the ISO catalogue (isos/isos.yml; `pmm iso list`), which pins each one's sha256
+# a release in the ISO catalogue (isos/isos.yml; `pmm iso ls -c`), which pins its sha256 per arch
 iso:
-  arm64: debian-13-arm64
-  amd64: debian-13-amd64
+  arm64: debian-netinst@13.7.0
+  amd64: debian-netinst@13.7.0
 # what preseed.cfg's ${VAR}s are replaced with. pmm adds USER, FULLNAME, PASSWORD_HASH,
 # SSH_PUBKEY, IMAGE and ARCH; a name the file uses that is in neither fails the build
 vars:

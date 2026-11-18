@@ -53,13 +53,15 @@ out="" url=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -o) out="$2"; shift 2 ;;
-    -w|--retry|-C) shift 2 ;;
+    -w|--retry|-C|--max-time) shift 2 ;;
     -*) shift ;;
     *) url="$1"; shift ;;
   esac
 done
 echo "$url" >> "$CURL_LOG"
 src="$WEB/${url#https://*/}"
+# a directory is its listing
+[[ ! -d "$src" ]] || src="$src/index.html"
 [[ -f "$src" ]] || { printf 404; exit 22; }
 if [[ -n "$out" ]]; then cp "$src" "$out"; printf 200; else cat "$src"; fi
 EOF
@@ -219,9 +221,9 @@ EOF
   run iso list -c
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 3 ]
-  [[ "${lines[0]}" == "debian"$'\t'"present"$'\t'"-"$'\t'"-"$'\t'"mine.iso"$'\t'5* ]]
-  [[ "${lines[1]}" == "pve"$'\t'"unverified"$'\t'"-"$'\t'"-"$'\t'"proxmox.iso"$'\t'4* ]]
-  [ "${lines[2]}" = "old"$'\t'"missing"$'\t'"-"$'\t'"-"$'\t'"old.iso"$'\t'"-" ]
+  [[ "${lines[0]}" == "debian"$'\t'"present"$'\t'"amd64"$'\t'"-"$'\t'"mine.iso"$'\t'5* ]]
+  [[ "${lines[1]}" == "pve"$'\t'"unverified"$'\t'"amd64"$'\t'"-"$'\t'"proxmox.iso"$'\t'4* ]]
+  [ "${lines[2]}" = "old"$'\t'"missing"$'\t'"amd64"$'\t'"-"$'\t'"old.iso"$'\t'"-" ]
   # a glob over ids and file names takes some
   run iso ls --catalog 'p*' old
   [ "${#lines[@]}" -eq 2 ]
@@ -231,16 +233,16 @@ EOF
 
   rm "$HOME/.config/anfs/isos.yml"
   run iso ls -c
-  [[ "${lines[0]}" == "debian"$'\t'"missing"$'\t'"Debian 13"$'\t'"amd64"$'\t'"debian.iso"$'\t'"-" ]]
+  [ "${lines[0]}" = "debian"$'\t'"missing"$'\t'"amd64"$'\t'"-"$'\t'"debian.iso"$'\t'"-" ]
   ANFS_TABLE="" ANFS_JSON=true run iso list -c
-  [[ "$output" == '[{"iso":"debian","status":"missing","name":"Debian 13","architecture":"amd64","file":"debian.iso","size":null,"catalog":"'"$HOME"'/.local/share/anfs/sources/hi/isos/isos.yml"},'* ]]
+  [[ "$output" == '[{"iso":"debian","status":"missing","architecture":"amd64","version":null,"file":"debian.iso","size":null,"name":"Debian 13","catalog":"'"$HOME"'/.local/share/anfs/sources/hi/isos/isos.yml"},'* ]]
   [[ "$output" == *'{"iso":"old",'*'/sources/lo/isos/isos.yml"}]' ]]
 }
 
 @test "iso ls: the store: verified, unverified, unlisted, outdated and partial, each with its ids" {
   catalogue
   iso pull debian
-  [ "$(cat "$STORE/debian.iso.id")" = debian ]
+  [ "$(cat "$STORE/debian.iso.id")" = debian:amd64 ]
   echo pve > "$STORE/proxmox.iso"
   echo stray > "$STORE/stray.iso"; echo sum > "$STORE/stray.iso.sha256"
   echo half > "$STORE/old.iso.part"
@@ -307,7 +309,7 @@ EOF
   [ "$(anfs_iso_get some filename)" = "some-1.2.iso" ]
   [ -z "$(anfs_iso_get some url)" ]
   [ -f "$T/some-1.2.iso" ]
-  [ "$(cat "$STORE/some-1.2.iso.id")" = some ]
+  [ "$(cat "$STORE/some-1.2.iso.id")" = some:amd64 ]
   run iso list -c
   [[ "$output" == "some"$'\t'"present"$'\t'*$'\t'"some-1.2.iso"$'\t'* ]]
   # what a machine's media: [some] asks for (the last line: a "Verifying" may come first)
@@ -605,7 +607,7 @@ EOF
   [ "$("$ANFS" iso --help | sed 's/anfs iso/TOOL iso/')" = "$("$PMM" iso --help | sed 's/pmm iso/TOOL iso/')" ]
   run "$PMM" iso pull
   [ "$status" -eq 64 ]
-  [[ "$output" == *"usage: pmm iso pull [-f] <iso>..."* ]]
+  [[ "$output" == *"usage: pmm iso pull [-f] [--arch ARCH] <iso>..."* ]]
   run "$PMM" image prune --isos
   [ "$status" -eq 64 ]
 }
@@ -633,4 +635,254 @@ EOF
   done
   echo "best of three: $(( best / 1000 )) ms"
   (( best / 1000 < 100 ))
+}
+
+# --- products: entries that find their releases ------------------------------------------------
+
+# A publisher of two products. deb: one step, a checksum file listing 13.9.0 and 13.10.0 (sort -V
+# takes 13.10.0), an archive with 13.8.0 too, amd64 and arm64. fed: two steps, the release in a
+# listing, then the respin in the release's listing; x86_64 is our amd64.
+publisher() {
+  local v a
+  for a in amd64 arm64; do
+    for v in 13.8.0 13.9.0 13.10.0; do
+      mkdir -p "$WEB/arch/$v/$a"
+      echo "deb $v $a" > "$WEB/arch/$v/$a/debian-$v-$a-netinst.iso"
+      (cd "$WEB/arch/$v/$a" && sha256sum "debian-$v-$a-netinst.iso" > SHA256SUMS)
+    done
+    mkdir -p "$WEB/cur/$a"
+    for v in 13.9.0 13.10.0; do
+      cp "$WEB/arch/$v/$a/debian-$v-$a-netinst.iso" "$WEB/cur/$a/"
+      cat "$WEB/arch/$v/$a/SHA256SUMS" >> "$WEB/cur/$a/SHA256SUMS"
+    done
+  done
+  mkdir -p "$WEB/fed/43" "$WEB/fed/44"
+  printf '<a href="43/">43/</a>\n<a href="44/">44/</a>\n<a href="../">..</a>\n' > "$WEB/fed/index.html"
+  echo fed44 > "$WEB/fed/44/Fed-44-1.7.x86_64.iso"
+  printf '<a href="Fed-44-1.6.x86_64.iso">x</a> <a href="Fed-44-1.7.x86_64.iso">y</a>\n' > "$WEB/fed/44/index.html"
+  cat > "$T/sources/hi/isos/isos.yml" <<'EOF'
+- id: deb
+  name: Debian netinst
+  arch: {amd64: amd64, arm64: arm64}
+  find:
+    - from: https://x/cur/{arch}/SHA256SUMS
+      match: 'debian-([0-9.]+)-{arch}-netinst\.iso'
+  file: debian-{version}-{arch}-netinst.iso
+  url:
+    - https://x/cur/{arch}/{file}
+    - https://x/arch/{version}/{arch}/{file}
+  checksum_url:
+    - https://x/cur/{arch}/SHA256SUMS
+    - https://x/arch/{version}/{arch}/SHA256SUMS
+- id: fed
+  arch: {amd64: x86_64}
+  find:
+    - from: https://x/fed/
+      match: 'href="([0-9]+)/"'
+    - from: https://x/fed/{version}/
+      match: 'Fed-{version}-([0-9.]+)\.{arch}\.iso'
+      as: respin
+  file: Fed-{version}-{respin}.{arch}.iso
+  url: https://x/fed/{version}/{file}
+- id: fixed
+  url: https://x/debian.iso
+EOF
+}
+
+@test "iso update: each product's newest per architecture, by version (13.10 after 13.9); a second says same" {
+  publisher
+  run iso update
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "deb"$'\t'"new"$'\t'"amd64"$'\t'"13.10.0"$'\t'"-" ]
+  [ "${lines[1]}" = "deb"$'\t'"new"$'\t'"arm64"$'\t'"13.10.0"$'\t'"-" ]
+  [ "${lines[2]}" = "fed"$'\t'"new"$'\t'"amd64"$'\t'"44"$'\t'"-" ]
+  [ "${#lines[@]}" -eq 3 ]
+  # the sum is the publisher's, read once, at the update
+  [[ "$(cat "$HOME/.cache/anfs/iso-releases.tsv")" == *"deb"$'\t'"amd64"$'\t'"13.10.0"$'\t'"debian-13.10.0-amd64-netinst.iso"$'\t'"$(cut -d' ' -f1 < "$WEB/arch/13.10.0/amd64/SHA256SUMS")"* ]]
+  run iso ls -c
+  [ "${lines[0]}" = "deb"$'\t'"missing"$'\t'"amd64"$'\t'"13.10.0"$'\t'"debian-13.10.0-amd64-netinst.iso"$'\t'"-" ]
+  [ "${lines[2]}" = "fed"$'\t'"missing"$'\t'"amd64"$'\t'"44"$'\t'"Fed-44-1.7.x86_64.iso"$'\t'"-" ]
+  [[ "${lines[3]}" == "fixed"$'\t'"missing"$'\t'"amd64"$'\t'"-"$'\t'"debian.iso"* ]]
+  # a newer one appears
+  for a in amd64 arm64; do
+    mkdir -p "$WEB/arch/13.11.0/$a"
+    echo "deb 13.11.0 $a" > "$WEB/arch/13.11.0/$a/debian-13.11.0-$a-netinst.iso"
+    (cd "$WEB/arch/13.11.0/$a" && sha256sum "debian-13.11.0-$a-netinst.iso" > SHA256SUMS)
+    cat "$WEB/arch/13.11.0/$a/SHA256SUMS" >> "$WEB/cur/$a/SHA256SUMS"
+  done
+  run iso update 'de*'
+  [ "${lines[0]}" = "deb"$'\t'"updated"$'\t'"amd64"$'\t'"13.11.0"$'\t'"13.10.0" ]
+  [ "${#lines[@]}" -eq 2 ]
+  run iso update deb fixed
+  [[ "$output" == *"fixed is a fixed release"* ]]
+  [[ "$output" == *"deb"$'\t'"same"$'\t'"amd64"$'\t'"13.11.0"$'\t'"-"* ]]
+  ANFS_TABLE="" ANFS_JSON=true run iso update fed
+  [ "$output" = '[{"iso":"fed","status":"same","architecture":"amd64","version":"44","was":null,"file":"Fed-44-1.7.x86_64.iso"}]' ]
+}
+
+@test "iso update: a lookup that fails keeps the last release found, and exits 1" {
+  publisher
+  iso update deb >/dev/null
+  rm "$WEB/cur/amd64/SHA256SUMS"
+  run iso update deb
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"could not read https://x/cur/amd64/SHA256SUMS"* ]]
+  [[ "$output" == *"deb"$'\t'"failed"$'\t'"amd64"$'\t'"13.10.0"* ]]
+  [[ "$output" == *"deb"$'\t'"same"$'\t'"arm64"* ]]
+  run iso ls -c deb
+  [[ "${lines[0]}" == "deb"$'\t'"missing"$'\t'"amd64"$'\t'"13.10.0"* ]]
+  # a pattern that matches nothing says which page and which pattern
+  echo nothing > "$WEB/cur/amd64/SHA256SUMS"
+  run iso update deb
+  [[ "$output" == *"nothing in https://x/cur/amd64/SHA256SUMS matches debian-([0-9.]+)-amd64-netinst\.iso"* ]]
+}
+
+@test "iso pull: the newest (no page read once it is cached), @13.9 found, @13.8.0 from the archive; --arch" {
+  publisher
+  export ANFS_ISO_ARCH=amd64
+  # no update yet: the plain id is found now, and cached
+  run iso pull deb
+  [ "$status" -eq 0 ]
+  [ -f "$STORE/debian-13.10.0-amd64-netinst.iso" ]
+  [ "$(cat "$STORE/debian-13.10.0-amd64-netinst.iso.id")" = "deb@13.10.0:amd64" ]
+  [ -f "$HOME/.cache/anfs/iso-releases.tsv" ]
+  : > "$CURL_LOG"
+  rm "$STORE/debian-13.10.0-amd64-netinst.iso"
+  iso pull deb
+  [ "$(cat "$CURL_LOG")" = "https://x/cur/amd64/debian-13.10.0-amd64-netinst.iso" ]
+  # a prefix: the newest it asks for, from the page
+  run iso pull deb@13.9
+  [ "$status" -eq 0 ]
+  [ -f "$STORE/debian-13.9.0-amd64-netinst.iso" ]
+  [ "$(cat "$STORE/debian-13.9.0-amd64-netinst.iso.id")" = "deb@13.9.0:amd64" ]
+  # a version the page does not list: the archive, verified against the archive's sums
+  run iso pull deb@13.8.0
+  [ "$status" -eq 0 ]
+  [ "$(cat "$STORE/debian-13.8.0-amd64-netinst.iso")" = "deb 13.8.0 amd64" ]
+  [ -f "$STORE/debian-13.8.0-amd64-netinst.iso.sha256" ]
+  run iso pull deb@12.1.0
+  [ "$status" -eq 1 ]
+  run iso pull --arch arm64 deb
+  [ -f "$STORE/debian-13.10.0-arm64-netinst.iso" ]
+  run iso pull --arch arm64 fed
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"fed comes in amd64, not arm64"* ]]
+  run iso pull fixed@2
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"fixed is one release"* ]]
+  # two steps: the release, then its respin
+  run iso pull fed
+  [ "$(cat "$STORE/Fed-44-1.7.x86_64.iso")" = fed44 ]
+  run iso path --arch arm64 deb
+  [ "$output" = "$STORE/debian-13.10.0-arm64-netinst.iso" ]
+}
+
+@test "a version asked for is a prefix: 13 is 13.x and 13-x, never 130" {
+  _anfs_iso_version_ok 13.9.0 13
+  _anfs_iso_version_ok 13-1 13
+  _anfs_iso_version_ok 13 13
+  _anfs_iso_version_ok 13.9.0 ""
+  not _anfs_iso_version_ok 130.1 13
+  not _anfs_iso_version_ok 1.13 13
+}
+
+@test "iso ls: an older release is outdated, the newest verified; prune deletes the older; rm takes @version" {
+  publisher
+  export ANFS_ISO_ARCH=amd64
+  iso pull deb@13.9 deb >/dev/null 2>&1
+  run iso ls
+  [ "${lines[0]}" = "deb@13.10.0"$'\t'"verified"$'\t'"debian-13.10.0-amd64-netinst.iso"$'\t'"18" ]
+  [ "${lines[1]}" = "deb@13.9.0"$'\t'"outdated"$'\t'"debian-13.9.0-amd64-netinst.iso"$'\t'"17" ]
+  run iso ls deb
+  [ "${#lines[@]}" -eq 2 ]
+  run iso prune -y
+  [ "$status" -eq 0 ]
+  [ ! -e "$STORE/debian-13.9.0-amd64-netinst.iso" ] && [ ! -e "$STORE/debian-13.9.0-amd64-netinst.iso.id" ]
+  [ -f "$STORE/debian-13.10.0-amd64-netinst.iso" ]
+  iso pull deb@13.8.0 >/dev/null 2>&1
+  run iso rm -y deb@13.8
+  [ ! -e "$STORE/debian-13.8.0-amd64-netinst.iso" ]
+  [ -f "$STORE/debian-13.10.0-amd64-netinst.iso" ]
+  iso pull deb@13.8.0 >/dev/null 2>&1
+  # the id alone is every release of it in the store
+  run iso rm -y deb
+  [ "$status" -eq 0 ]
+  [ -z "$(ls "$STORE" | grep debian-)" ]
+}
+
+@test "names_of: a fixed entry's file, a product's newest, an older release by its template; adopt checks the sum" {
+  publisher
+  iso update >/dev/null
+  run anfs_iso_names_of debian.iso debian-13.10.0-arm64-netinst.iso debian-13.8.0-amd64-netinst.iso Fed-44-1.7.x86_64.iso other.iso
+  [ "${lines[0]}" = "debian.iso"$'\t'"fixed"$'\t'"amd64" ]
+  [ "${lines[1]}" = "debian-13.10.0-arm64-netinst.iso"$'\t'"deb@13.10.0"$'\t'"arm64" ]
+  [ "${lines[2]}" = "debian-13.8.0-amd64-netinst.iso"$'\t'"deb@13.8.0"$'\t'"amd64" ]
+  [ "${lines[3]}" = "Fed-44-1.7.x86_64.iso"$'\t'"fed@44"$'\t'"amd64" ]
+  [ "${#lines[@]}" -eq 4 ]
+  # a copy from elsewhere (a disk) is the release's file only when its sum says so
+  cp "$WEB/arch/13.8.0/amd64/debian-13.8.0-amd64-netinst.iso" "$T/copy.iso"
+  run anfs_iso_adopt --arch amd64 deb@13.8.0 "$T/copy.iso"
+  [ "$status" -eq 0 ]
+  [ "${lines[-1]}" = "$STORE/debian-13.8.0-amd64-netinst.iso" ]
+  [ "$(cat "$STORE/debian-13.8.0-amd64-netinst.iso.id")" = "deb@13.8.0:amd64" ]
+  [ -f "$STORE/debian-13.8.0-amd64-netinst.iso.sha256" ]
+  echo damaged > "$T/copy.iso"
+  run anfs_iso_adopt --arch amd64 deb@13.9.0 "$T/copy.iso"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"is not its file"* ]]
+  [ ! -e "$STORE/debian-13.9.0-amd64-netinst.iso" ] && [ ! -e "$STORE/debian-13.9.0-amd64-netinst.iso.part" ]
+}
+
+@test "iso show: a product's steps and templates, then each architecture's release; completion offers the releases" {
+  publisher
+  run iso show deb
+  [[ "$output" == *"arch:          amd64=amd64, arm64=arm64"* ]]
+  [[ "$output" == *"find:          https://x/cur/{arch}/SHA256SUMS"* ]]
+  [[ "$output" == *"amd64:         no release found yet (tool iso update deb)"* ]]
+  iso update deb >/dev/null
+  run iso show deb
+  [[ "$output" == *"amd64:         13.10.0, found "* ]]
+  [[ "$output" == *"debian-13.10.0-amd64-netinst.iso (missing)"* ]]
+  run complete_iso
+  [[ "$output" == *$'\n'"deb@13.10.0"* ]]
+  [ "$(grep -c '^deb@' <<< "$output")" -eq 1 ]
+}
+
+@test "a release the entry pins: no page read, its sum from the catalogue, a value a template needs beside it" {
+  publisher
+  local sum
+  sum=$(cut -d' ' -f1 < "$WEB/arch/13.8.0/amd64/SHA256SUMS")
+  yq -i '(.[] | select(.id == "deb")).releases = {"13.8.0": {"sha256": {"amd64": "sha256:'"$sum"'"}}}
+    | (.[] | select(.id == "fed")).releases = {"44": {"respin": "1.7"}}' "$T/sources/hi/isos/isos.yml"
+  anfs_iso_release --offline --arch amd64 deb@13.8.0
+  [ "${ANFS_ISO_R[sha]}" = "$sum" ]
+  [ "${ANFS_ISO_R[file]}" = "debian-13.8.0-amd64-netinst.iso" ]
+  [ "${ANFS_ISO_R_URLS[1]}" = "https://x/arch/13.8.0/amd64/debian-13.8.0-amd64-netinst.iso" ]
+  anfs_iso_release --offline --arch amd64 fed@44
+  [ "${ANFS_ISO_R[file]}" = "Fed-44-1.7.x86_64.iso" ]
+  [ ! -s "$CURL_LOG" ]
+  # another architecture of a pinned version: no sum pinned for it
+  anfs_iso_release --offline --arch arm64 deb@13.8.0
+  [ -z "${ANFS_ISO_R[sha]}" ]
+  # not pinned, not cached: --offline says so (2) and reads nothing
+  run anfs_iso_release --offline --arch amd64 deb@13.9.0
+  [ "$status" -eq 2 ]
+  [ ! -s "$CURL_LOG" ]
+  # the pinned sum is what pull checks: a file that is not it is refused
+  echo tampered > "$WEB/arch/13.8.0/amd64/debian-13.8.0-amd64-netinst.iso"
+  run iso pull --arch amd64 deb@13.8.0
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"checksum mismatch"* ]]
+  # a pinned release is the entry's too: listed, verified, and never a stray, however new the newest
+  cp "$WEB/arch/13.8.0/amd64/SHA256SUMS" "$T/sums"
+  echo "deb 13.8.0 amd64" > "$WEB/arch/13.8.0/amd64/debian-13.8.0-amd64-netinst.iso"
+  ANFS_ISO_ARCH=amd64 iso pull deb@13.8.0 deb >/dev/null 2>&1
+  run iso ls -c deb
+  [[ "$output" == *"deb"$'\t'"unresolved"$'\t'"arm64"* ]]
+  [[ "$output" == *"deb"$'\t'"present"$'\t'"amd64"$'\t'"13.8.0"$'\t'"debian-13.8.0-amd64-netinst.iso"* ]]
+  run iso ls
+  [[ "$output" == *"deb@13.8.0"$'\t'"verified"$'\t'"debian-13.8.0-amd64-netinst.iso"* ]]
+  [[ "$output" == *"deb@13.10.0"$'\t'"verified"* ]]
+  run iso prune -y
+  [ -f "$STORE/debian-13.8.0-amd64-netinst.iso" ]
 }

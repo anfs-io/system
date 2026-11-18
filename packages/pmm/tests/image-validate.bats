@@ -95,12 +95,15 @@ scripts: {defaults: false}')"
   [[ "$output" == *"2 image(s): 0 error(s), 0 warning(s)"* ]]
   [ "$(img_steps core/fedora-44)" = "$(img_dir core/fedora-44)/provision/10-base.sh" ]
   not grep -rn '^anfs:' "$BATS_TEST_DIRNAME/../../../machines/images"
-  # the ids are core's own entries, each pinned
+  # the releases are core's own entries' pinned ones, for each arch, found with no network
+  [ "$(img_iso_id core/debian-13 arm64)" = debian-netinst@13.7.0 ]
+  [ "$(img_iso_id core/fedora-44 amd64)" = fedora-server-netinst@44 ]
   for i in debian-13 fedora-44; do for a in arm64 amd64; do
-    [ "$(img_iso_id "core/$i" "$a")" = "$i-$a" ]
-    [[ "$(iso_sha256 "$i-$a")" =~ ^[0-9a-f]{64}$ ]]
-    [ "$(yq -r ".[] | select(.id == \"$i-$a\") | .architecture" "$BATS_TEST_DIRNAME/../../../isos/isos.yml")" = "$a" ]
+    [[ "$(iso_sha256 "$(img_iso_id "core/$i" "$a")" "$a")" =~ ^[0-9a-f]{64}$ ]]
   done; done
+  [ "$(iso_sha256 debian-netinst@13.7.0 amd64)" = a7ef94ac2fb9a7fec454552abd629b7cc9d5155c886165a45649f5ce6167e355 ]
+  # a release it does not pin has no sum here, whatever iso update found
+  [ -z "$(iso_sha256 debian-netinst amd64)" ]
 }
 
 @test "an answer file with an unknown variable, and keys a from: image ignores" {

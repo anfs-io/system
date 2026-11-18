@@ -31,7 +31,7 @@ build_key() {
     yq -o=json -I0 'del(.description, .machine, .iso, .arch, .timeouts) | sort_keys(..)' "$dir/image.yml"
     echo "arch $arch"
     if [[ -z "$parent" ]]; then
-      echo "iso $(iso_sha256 "$(img_iso_id "$id" "$arch")")"
+      echo "iso $(iso_sha256 "$(img_iso_id "$id" "$arch")" "$arch")"
       f=$(img_answer_file "$id") && [[ -f "$f" ]] && echo "answer $(_sha256 < "$f")"
     else
       echo "parent $pkey"

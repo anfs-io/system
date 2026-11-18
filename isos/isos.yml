@@ -1,33 +1,44 @@
-# The ISO catalogue of this source (lib/anfs/iso.sh): the ISOs core's images install from. An
-# image names one by id (image.yml's iso.<arch>), so `pmm iso pull debian-13-arm64` fetches ahead
-# of time what `pmm image build debian-13` would, and `iso prune` keeps them. An entry an image
-# names must pin its content (checksum: sha256:<hex>): the sum is part of the build's key. The
-# fields are documented in lib/anfs/iso.sh.
+# The ISO catalogue of this source (lib/anfs/iso.sh): the ISOs core's images install from. Each
+# entry is a product that finds its releases (`pmm iso update`); an image names a release of one
+# (image.yml's iso.<arch>: debian-netinst@13.7.0), which the entry pins under releases: with its
+# sums, since the sum is part of the build's key: `pmm iso pull debian-netinst@13.7.0` fetches
+# ahead of time what `pmm image build debian-13` would, with no page read. The fields are
+# documented in lib/anfs/iso.sh.
 ---
-- id: debian-13-arm64
-  name: Debian 13.7.0 arm64 netinst
-  architecture: arm64
+- id: debian-netinst
+  name: Debian netinst
+  arch: [amd64, arm64]
+  find:
+    - from: https://cdimage.debian.org/debian-cd/current/{arch}/iso-cd/SHA256SUMS
+      match: 'debian-([0-9.]+)-{arch}-netinst\.iso'
+  file: debian-{version}-{arch}-netinst.iso
   url:
-    - https://cdimage.debian.org/debian-cd/current/arm64/iso-cd/debian-13.7.0-arm64-netinst.iso
-    - https://cdimage.debian.org/cdimage/archive/13.7.0/arm64/iso-cd/debian-13.7.0-arm64-netinst.iso
-  checksum: sha256:6e93fa1759bd9d4b0fc11e938987de6967ee7de5297dac1be27c3a75cc17024b
+    - https://cdimage.debian.org/debian-cd/current/{arch}/iso-cd/{file}
+    - https://cdimage.debian.org/cdimage/archive/{version}/{arch}/iso-cd/{file}
+  checksum_url:
+    - https://cdimage.debian.org/debian-cd/current/{arch}/iso-cd/SHA256SUMS
+    - https://cdimage.debian.org/cdimage/archive/{version}/{arch}/iso-cd/SHA256SUMS
+  releases:
+    13.7.0:
+      sha256:
+        amd64: a7ef94ac2fb9a7fec454552abd629b7cc9d5155c886165a45649f5ce6167e355
+        arm64: 6e93fa1759bd9d4b0fc11e938987de6967ee7de5297dac1be27c3a75cc17024b
 
-- id: debian-13-amd64
-  name: Debian 13.7.0 amd64 netinst
-  architecture: amd64
-  url:
-    - https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/debian-13.7.0-amd64-netinst.iso
-    - https://cdimage.debian.org/cdimage/archive/13.7.0/amd64/iso-cd/debian-13.7.0-amd64-netinst.iso
-  checksum: sha256:a7ef94ac2fb9a7fec454552abd629b7cc9d5155c886165a45649f5ce6167e355
-
-- id: fedora-44-arm64
-  name: Fedora 44 Server netinst aarch64
-  architecture: arm64
-  url: https://dl.fedoraproject.org/pub/fedora/linux/releases/44/Server/aarch64/iso/Fedora-Server-netinst-aarch64-44-1.7.iso
-  checksum: sha256:a93ebd0322cda5a439039710b727ac1899a06e1c11876cfdf7f27c25b8262cc3
-
-- id: fedora-44-amd64
-  name: Fedora 44 Server netinst x86_64
-  architecture: amd64
-  url: https://dl.fedoraproject.org/pub/fedora/linux/releases/44/Server/x86_64/iso/Fedora-Server-netinst-x86_64-44-1.7.iso
-  checksum: sha256:ae20c06bea746913cadea7d80463e13f4bf55bee4df2918111c921c674b70283
+- id: fedora-server-netinst
+  name: Fedora Server netinst
+  arch: {amd64: x86_64, arm64: aarch64}
+  find:
+    - from: https://dl.fedoraproject.org/pub/fedora/linux/releases/
+      match: 'href="([0-9]+)/"'
+    - from: https://dl.fedoraproject.org/pub/fedora/linux/releases/{version}/Server/{arch}/iso/
+      match: 'Fedora-Server-netinst-{arch}-{version}-([0-9.]+)\.iso'
+      as: respin
+  file: Fedora-Server-netinst-{arch}-{version}-{respin}.iso
+  url: https://dl.fedoraproject.org/pub/fedora/linux/releases/{version}/Server/{arch}/iso/{file}
+  checksum_url: https://dl.fedoraproject.org/pub/fedora/linux/releases/{version}/Server/{arch}/iso/Fedora-Server-{version}-{respin}-{arch}-CHECKSUM
+  releases:
+    "44":
+      respin: "1.7"
+      sha256:
+        amd64: ae20c06bea746913cadea7d80463e13f4bf55bee4df2918111c921c674b70283
+        arm64: a93ebd0322cda5a439039710b727ac1899a06e1c11876cfdf7f27c25b8262cc3

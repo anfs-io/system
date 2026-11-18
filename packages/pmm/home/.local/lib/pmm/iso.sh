@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # pmm library: the install ISOs images name. Sourced by ~/.local/bin/pmm; functions only.
 #
-# A root image names its ISO for each arch by id (iso.<arch>: debian-13-arm64): an entry in the
-# ISO catalogue, which is anfs's with the store and the downloader (lib/anfs/iso.sh,
-# $ANFS_ISO_HOME; ventoy and a machine's media use the same files). The catalogue resolves the id
-# its own way ($ANFS_CONFIG_HOME/isos.yml, then the sources in order), so a person's catalogue can
-# point an id at a mirror. The entry must pin a sha256, which is part of the build's cache key:
-# a different file under the same id is a different build.
+# A root image names its ISO for each arch by reference (iso.<arch>: debian-netinst@13.7.0): a
+# release in the ISO catalogue, which is anfs's with the store and the downloader
+# (lib/anfs/iso.sh, $ANFS_ISO_HOME; ventoy and a machine's media use the same files). The
+# catalogue resolves it its own way ($ANFS_CONFIG_HOME/isos.yml, then the sources in order), so a
+# person's catalogue can point an id at a mirror. The release's sha256 must be pinned (a fixed
+# entry's checksum:, a product's releases:), with no network: it is part of the build's cache
+# key, and a different file under the same reference is a different build.
 
 # The id <id>'s root image names for <arch>; nothing when it names none, or still has the inline
 # map (url, sha256) that ids replaced
@@ -14,12 +15,16 @@ img_iso_id() {
   yq -r ".iso.$2 | select(tag == \"!!str\")" "$(img_yml "$(img_root "$1")")" 2>/dev/null || true
 }
 
-# The sha256 the catalogue pins for an ISO id, lowercase hex; nothing when it pins none
+# The sha256 the catalogue pins for an ISO reference on <arch>, lowercase hex; nothing when it
+# pins none. Never the network: a product's release is pinned, or this is nothing.
 iso_sha256() {
   local sum
-  sum=$(anfs_iso_get "$1" checksum)
-  sum="${sum,,}"
-  sum="${sum#sha256:}"
+  ANFS_ISO_OFFLINE=true anfs_iso_release --offline ${2:+--arch "$2"} "$1" 2>/dev/null || return 0
+  # a pinned sum only: a product's newest, found by iso update, may change under the same name
+  if _anfs_iso_is_product "$1"; then
+    _anfs_iso_pinned "${1%%@*}" "${ANFS_ISO_R[version]}" "${ANFS_ISO_R[arch]}" >/dev/null 2>&1 || return 0
+  fi
+  sum="${ANFS_ISO_R[sha]}"
   [[ "$sum" =~ ^[0-9a-f]{64}$ ]] && echo "$sum"
   return 0
 }
@@ -29,7 +34,7 @@ iso_fetch() {
   local id="$1" arch="$2" iso file
   iso=$(img_iso_id "$id" "$arch")
   [[ -n "$iso" ]] || die "$id: iso.$arch names no ISO (pmm image validate $id)"
-  [[ -n "$(iso_sha256 "$iso")" ]] || die "$id: the ISO '$iso' has no pinned sha256 in the catalogue (pmm iso show $iso)"
-  file=$(anfs_iso_fetch_id "$iso") || die "$id: the ISO '$iso' could not be downloaded and verified"
+  [[ -n "$(iso_sha256 "$iso" "$arch")" ]] || die "$id: the ISO '$iso' has no pinned sha256 for $arch in the catalogue (pmm iso show ${iso%%@*})"
+  file=$(anfs_iso_fetch_id --arch "$arch" "$iso") || die "$id: the ISO '$iso' could not be downloaded and verified"
   echo "$file"
 }

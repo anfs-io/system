@@ -4,10 +4,10 @@ version: 0.1.0
 description: Fedora 44 base image
 distro: fedora
 arch: [arm64, amd64]
-# ids in the ISO catalogue (isos/isos.yml; `pmm iso list`), which pins each one's sha256
+# a release in the ISO catalogue (isos/isos.yml; `pmm iso ls -c`), which pins its sha256 per arch
 iso:
-  arm64: fedora-44-arm64
-  amd64: fedora-44-amd64
+  arm64: fedora-server-netinst@44
+  amd64: fedora-server-netinst@44
 # what the build runs with: Anaconda needs more than pmm's 2048 MB
 build:
   memory: 4096

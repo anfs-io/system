@@ -279,9 +279,10 @@ machines/networks/<name>/      a network (network.yml)
   as `anfs iso` and `ventoy iso`): `pmm iso pull` fetches ahead of time what a machine's
   `media:` or a build would otherwise fetch when it needs it (`pmm iso ls` lists what is there,
   `pmm iso ls -c` the catalogue), and `pmm iso remove` and
-  `pmm iso prune` are what deletes ISOs (`image prune` does not). An image names its ISO by id
-  too (`iso: {arm64: debian-13-arm64}`), and core's `isos/isos.yml` holds the entries its images
-  name, so a build's ISO is never a stray to `prune`. Media in the definition boot after the disk, so an empty disk falls through
+  `pmm iso prune` are what deletes ISOs (`image prune` does not). An image names its ISO as a
+  release (`iso: {arm64: debian-netinst@13.7.0}`) that its entry in core's `isos/isos.yml` pins
+  (`releases:`, the sum per arch: part of the build's key, found with no network), so a build's
+  ISO is never a stray to `prune` however new the release `iso update` finds. Media in the definition boot after the disk, so an empty disk falls through
   to the installer and what it installs boots from then on; `pmm up --media` is for one run and
   boots first. A machine with media and no `image:` is blank: an empty disk (`disk:`, 20G), no
   build, no hold, no login, so `up` does not wait for ssh and `shell` refuses. `pmm up --display`
@@ -1290,8 +1291,9 @@ The keys, which are the interface:
 | `anfs show <stack>` | `kind` (`stacks`, then the resource kinds in install order), `resource`, `declared` (the manifest's `status:`, null when none), `actual` (the tool's word: `installed`, `running`, `stopped`, `partial`; null: not there), `from` (the stack that brought it in) |
 | `anfs src list` | `source` (the alias), `status` (a clone's state, below; `local`: not a git repo; `missing`), `url` (the clone's `origin`; the list's URL when it is not cloned), `list` (`user`, `system`), `provides` (a list), `ahead` (`--json` only) |
 | `anfs src push`, `wsm repo push` | `source` / `repository` (as the tool's list names it), `status` (`pushed N`, `pushed N (uncommitted changes left)`, `pushed N (after version bump)`, `rejected (after version bump)`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`; `-n`: `would push N`), `branch`, `upstream` (null: none), `commits` (ahead of the upstream), `error` (git's first error line when rejected) (the last two `--json` only). Exit 1 when one was not pushed (`up to date` is not a failure). `lib/anfs/repo.sh`'s `anfs_repo_push_cli` is both commands: names (resolved before anything is pushed) or `--all` (every one ahead), neither is a usage error that lists the ones ahead. `anfs_repo_push` pushes once more, once, when the push failed with the line `error: bumped: push again` (anfs-dev's pre-push hook committed the version bumps) and HEAD moved; a second failure is `rejected (after version bump)`, never a third push |
-| `anfs iso list`, `pmm iso list`, `ventoy iso list` (the store) | `iso[]` (the ids whose entry names the file, one namespace across catalogues; else the id it was fetched for, from `<file>.id`; empty: none), `status` (`verified`: its sum recorded; `unverified`; `outdated`: fetched for an id whose entry names another file now; `unlisted`: no entry names it; `unknown`: a catalogue cannot be read; `partial`: a download not finished), `file`, `size` (bytes in JSON) |
-| `anfs iso list -c`, `pmm iso list -c`, `ventoy iso list -c` (the catalogue) | `iso` (the entry's id, one namespace across catalogues), `status` (`present`, `missing`, `unverified`: there, with no recorded sum; `invalid`: the entry's file name is missing or has a `/`), `name`, `architecture`, `file`, `size` (bytes in JSON), `catalog` (the `isos.yml` that defines the entry) |
+| `anfs iso list`, `pmm iso list`, `ventoy iso list` (the store) | `iso[]` (the releases whose entry names the file, `<id>` or `<id>@<version>`, one namespace across catalogues; else the one it was fetched for, from `<file>.id`, or one whose `file:` template it fits; empty: none), `status` (`verified`: its sum recorded; `unverified`; `outdated`: a release its entry has moved on from; `unlisted`: no entry names it; `unknown`: a catalogue cannot be read; `partial`: a download not finished), `file`, `size` (bytes in JSON) |
+| `anfs iso list -c`, `pmm iso list -c`, `ventoy iso list -c` (the catalogue) | `iso` (the entry's id, one namespace across catalogues), `status` (`present`, `missing`, `unverified`: there, with no recorded sum; `invalid`: the entry's file name is missing or has a `/`; `unresolved`: a product no `iso update` has found a release of), `architecture` (one row per entry and architecture; a product's pinned releases a row each too), `version` (the release: a product's newest found, a pinned one, a fixed entry's `version:`), `file`, `size` (bytes in JSON), `name`, `catalog` (the `isos.yml` that defines the entry) |
+| `anfs iso update`, `pmm iso update`, `ventoy iso update` | `iso`, `status` (`new`, `updated`, `same`, `failed`: the last release found is kept), `architecture`, `version`, `was` (the version before; null: unchanged or new), `file` |
 | `anfs callbacks` | `tool`, `listener`, `status`, `handler` |
 | `<tool> config list` | `name`, `value` (the effective value; null: empty), `from` (`env`, `local`, `shipped`, `default`), `file` (the file it is from; the shipped one for `default`; null for `env`); with `anfs config list --all` a leading `tool` |
 | `wsm id <prefix>/`, `wsm id --new` | `space`, `status` (`--new` only: `new`, `kept`, `invalid id`, `not written`), `id` |
@@ -2584,9 +2586,12 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
                # sources (isos/isos.yml, ~/.config/anfs/isos.yml first): anfs_iso_ids, anfs_iso_fetch_id.
                # pmm (its images pin a sha256; media:) and stack's ventoy use it.
                # anfs_iso_cli declares the `iso` group, written once here (cmd_iso_*, complete_iso):
-               # list (the store; -c the catalogue), show, pull (alias get), add <url|file>,
+               # list (the store; -c the catalogue), update, show, pull (alias get), add <url|file>,
                # remove (files; -c entries of your own), path, prune. -c is the catalogue's,
                # as git branch -r and pacman -S; an argument is an id, a file name or a glob.
+               # A product entry finds its releases (find:, iso update; the newest kept in
+               # ~/.cache/anfs/iso-releases.tsv); <id>@<version> is one release, --arch or
+               # ANFS_ISO_ARCH its architecture (anfs_iso_release, anfs_iso_names_of, _adopt).
                # A tool adopts it with that one call beside its own declarations: anfs, pmm, ventoy.
                # prune is refused while a catalogue is not a list of entries (anfs_iso_bad_catalogs)
                # or there is no entry at all: an unreadable catalogue is otherwise read as empty,
