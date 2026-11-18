@@ -95,7 +95,9 @@ ANFS_RESOLVE_FIRST=true
 CLI_TOOL=wsm
 CLI_EX_USAGE=64
 cli_cmd list "The spaces the sources define, and the state of each installed one" --alias ls --arg "[spec]"
-cli_cmd install "Link spaces into \$WSM_SPACES_HOME/<id> and clone their repositories,
+cli_cmd install "Link spaces and clone their repositories
+
+Link spaces into \$WSM_SPACES_HOME/<id> and clone their repositories,
 dependencies first. SPEC is an id (source, source/path, or a path) or a
 prefix ending in / (source/, source/path/); none is the space at ." \
   --opt "-n --dry-run: Say what would be done" \
@@ -103,7 +105,9 @@ prefix ending in / (source/, source/path/); none is the space at ." \
   --opt "-y --yes: Do not ask before installing a prefix" --arg "[spec...]"
 cli_cmd remove "Unlink installed spaces; clones and your files stay" \
   --alias rm --opt "-y --yes: Do not ask before unlinking" --arg "space..."
-cli_cmd new "Create a space in a source: SOURCE/PATH anywhere, or a PATH below
+cli_cmd new "Create a space in a source
+
+Create a space in a source: SOURCE/PATH anywhere, or a PATH below
 where you are. Installed too when the space around it is" --arg "space"
 cli_cmd add "Move files from the spaces tree into the source and link them back" --arg "file..."
 cli_cmd cd "Change to an installed space (requires the wsm shell function)" \
@@ -113,12 +117,18 @@ cli_cmd path "Print that path; no QUERY means the installed space containing ." 
 cli_cmd implode "Unlink every installed space and delete wsm's state" --opt "-y --yes: Do not ask before imploding"
 cli_group repo "The repositories the spaces' space.yml files declare"
 cli_cmd "repo list" "Each repository under SPEC, and its git state" --alias ls --arg "[spec]"
-cli_cmd "repo install" "Clone what the installed spaces under SPEC declare and is missing, or
+cli_cmd "repo install" "Clone the repositories installed spaces declare
+
+Clone what the installed spaces under SPEC declare and is missing, or
 the one REPOSITORY (as repo list names it); nothing is linked, nothing is pulled" \
   --opt "-n --dry-run: Say what would be done" --arg "[spec|repository]"
-cli_cmd "repo ssh" "Switch the clones under SPEC from GitHub https to ssh (their origin);
+cli_cmd "repo ssh" "Switch the clones under SPEC from https to ssh
+
+Switch the clones under SPEC from GitHub https to ssh (their origin);
 space.yml is the source's and is not edited" --arg "[spec]"
-cli_cmd "repo push" "Push the current branch of each clone to its upstream (plain git
+cli_cmd "repo push" "Push the current branch of each clone to its upstream
+
+Push the current branch of each clone to its upstream (plain git
 push: never forced, no --set-upstream); one with uncommitted changes
 still pushes its commits. Name repositories (as repo list does), or specs
 (an id: that space's; a prefix like cnfs/: every space under it), or --all.
@@ -127,33 +137,49 @@ committed the version bumps) is pushed once more, once" \
   --opt "--all: Every repository ahead of its upstream" \
   --opt "-n --dry-run: Say what would be pushed: the branch, its upstream, the commits" \
   --arg "[spec-or-repository...]"
-cli_group skill "The agent skills the spaces' space.yml files declare, installed into each space"
+cli_group skill "The agent skills the spaces declare
+
+The agent skills the spaces' space.yml files declare, installed into each space"
 cli_cmd "skill list" "Each skill an installed space declares, and its state there" --alias ls --arg "[spec]"
-cli_cmd "skill install" "Install the skills of the installed spaces under SPEC into their
+cli_cmd "skill install" "Install the skills of the installed spaces
+
+Install the skills of the installed spaces under SPEC into their
 directories, for every detected agent (wsm install does this too)" \
   --opt "-n --dry-run: Say what would be done" --arg "[spec]"
-cli_cmd "skill remove" "Remove a space's declared skills from it (a SPEC), or one of them
+cli_cmd "skill remove" "Remove a space's declared skills
+
+Remove a space's declared skills from it (a SPEC), or one of them
 (<space id>/<name>); skills it does not declare stay" \
   --alias rm --opt "-y --yes: Do not ask before removing" --arg "spec..."
-cli_cmd id "Print a space's id (id: in its space.yml, never changed; the event log is
+cli_cmd id "Print a space's id
+
+Print a space's id (id: in its space.yml, never changed; the event log is
 filed by it). No SPEC: the space around .; a prefix: SPACE ID rows" \
   --opt "--new: Write an id into each space SPEC names that has none (never changes one); an installed one's coordinator policy is recorded too" \
   --arg "[spec]"
 anfs_events_cli "the space around . (no SPEC), or the spaces SPEC names: an id
 is that space, x/ the subtree"
-cli_group lease "Leases: a role held in a space by one process at a time, in
+cli_group lease "Leases: a role held in a space by one process at a time
+
+Leases: a role held in a space by one process at a time, in
 \$ANFS_STATE_HOME/leases/<space id>/<role>.json. Live while its process runs
 (the pid with the start time it was claimed with) and its renewal is younger
 than its TTL; anyone may take a lease that is not, even from a process that
 still runs. Claims, releases and expiries are events (lease.claimed,
 lease.released, lease.expired). A dispatched run cannot claim (exit 77)"
-cli_cmd "lease list" "Every lease of the spaces under SPEC (none: every space): SPACE ROLE
+cli_cmd "lease list" "Every lease of the spaces under SPEC
+
+Every lease of the spaces under SPEC (none: every space): SPACE ROLE
 HOLDER STATUS SINCE RENEWED. STATUS is listening, working, expired, dead or free" \
   --alias ls --arg "[spec]"
-cli_cmd "lease holder" "Print the role's holder in the space at . (its actor, session, pid
+cli_cmd "lease holder" "Print the role's holder in the space at .
+
+Print the role's holder in the space at . (its actor, session, pid
 and status); exit 0 when the lease is live, 1 when it is free, expired or dead" \
   --opt "--space SPEC: The space SPEC names instead of the one at ." --arg "role"
-cli_cmd "lease claim" "Take the role in the space at . when it is free, released, expired or
+cli_cmd "lease claim" "Take the role in the space at .
+
+Take the role in the space at . when it is free, released, expired or
 held by a dead process; print the claim id. A live lease held by another is
 not taken (exit 75, its holder on stderr). Claiming again as the same holder
 renews it" \
@@ -162,15 +188,21 @@ renews it" \
   --opt "--kind KIND: What holds it: claude, herdr, firstmate, shell (default: shell)" \
   --opt "--ttl DURATION: How long a listening lease lives unrenewed (default 90s)" \
   --opt "--work-ttl DURATION: How long a working one does (default 2h)" --arg "role"
-cli_cmd "lease renew" "Mark the lease alive now; exit 1 when the claim is no longer the
+cli_cmd "lease renew" "Mark the lease alive now
+
+Mark the lease alive now; exit 1 when the claim is no longer the
 holder's" \
   --opt "--claim ID: The claim id claim printed" \
   --opt "--working: Busy, no listener: the longer TTL" --arg "role"
-cli_cmd "lease release" "Give the role up; the cursor stays for the next holder. Exit 0 also
+cli_cmd "lease release" "Give the role up
+
+Give the role up; the cursor stays for the next holder. Exit 0 also
 when the claim had already lost the lease" \
   --opt "--claim ID: The claim id claim printed" \
   --opt "--reason REASON: explicit (default), session-end or clear" --arg "role"
-cli_cmd listen "Wait for the events that wake ROLE's holder in the space at ., then print
+cli_cmd listen "Wait for the events that wake ROLE's holder
+
+Wait for the events that wake ROLE's holder in the space at ., then print
 them and exit 0. Resumes after the last event the role's holder was given (the
 lease's cursor: byte positions in the log, not event ids; from now at the very
 first claim), so nothing that happened between two holders is missed. Renews

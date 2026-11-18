@@ -59,7 +59,9 @@ RUNS="$ANFSD_STATE_HOME/runs"
 # How long stop waits after SIGTERM before SIGKILL (a test hook; anfsd's is the same 30 s)
 : "${ANFS_AGENTS_GRACE:=30}"
 
-cli_cmd list "The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB AGE. Without --all, the
+cli_cmd list "The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB AGE
+
+The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB AGE. Without --all, the
 runs not ended and those that ended in the last day; a held run is held:rate or
 held:queue. --unhandled: the events a rule rejected for its queue or its rate and
 never ran, EVENT SUBJECT RULE REASON AGE (anfs agents redispatch takes them)" --alias ls \
@@ -67,13 +69,19 @@ never ran, EVENT SUBJECT RULE REASON AGE (anfs agents redispatch takes them)" --
 cli_cmd show "A run: its record, the event that started it, its command line, its job" --arg "run"
 cli_cmd logs "A run's output as text (claude's stream rendered; --json: as written)" \
   --opt "-f --follow: Keep printing" --arg "run"
-cli_cmd stop "Stop a run: the cancel marker, SIGTERM to its process group, SIGKILL 30 s
+cli_cmd stop "Stop a run
+
+Stop a run: the cancel marker, SIGTERM to its process group, SIGKILL 30 s
 later; anfsd says run.canceled. A run that has not started is canceled before it starts" \
   --opt "-a --all: Every run not ended" --opt "-y --yes: Do not ask" --arg "[run]"
-cli_cmd rules "The dispatch rules of the installed spaces: RULE STATUS SPACE ON AS HARNESS
+cli_cmd rules "The dispatch rules of the installed spaces
+
+The dispatch rules of the installed spaces: RULE STATUS SPACE ON AS HARNESS
 (ok, invalid, disabled, unenforced, partial, off: the space's dispatcher is none;
 the reason, overflow and hold in --json)" --arg "[spec]"
-cli_cmd redispatch "A run for an event after all: the event found by its id in the log,
+cli_cmd redispatch "A run for an event after all, found by its id in the log
+
+A run for an event after all: the event found by its id in the log,
 what the rules would do shown, then a request left for anfsd and SIGHUP. The run
 skips stale, rate and loop (it may still wait for its role's queue). Refused by
 anfsd: a disabled rule, a space whose dispatcher is none, an event the rule handled
@@ -82,7 +90,9 @@ its start" \
   --opt "--again: Also when the rule already handled the event (a failed run's second try)" \
   --opt "--note TEXT: Appended to the run's prompt" \
   --opt "-y --yes: Do not ask" --arg "event" --arg "[rule]"
-cli_cmd match "What each rule would do with an event, starting and writing nothing: an event
+cli_cmd match "What each rule would do with an event, writing nothing
+
+What each rule would do with an event, starting and writing nothing: an event
 line (--event FILE, - for stdin) or one built from --type, --subject, --data K=V
 (again for more) and --space; the space.yml files to read instead of the installed
 spaces' may follow" \

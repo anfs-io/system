@@ -419,7 +419,9 @@ anfs_events_cli() {
   local what="$1"
   shift
   cli_group events "The event log: what happened, in which space, by whom"
-  cli_cmd "events list" "The events of $what, oldest first: EVENT (time, type), SUBJECT,
+  cli_cmd "events list" "The event log's events, oldest first
+
+The events of $what, oldest first: EVENT (time, type), SUBJECT,
 SPACE, BY. -f keeps printing new ones; -f --once ends at the
 first match (how an agent waits: wsm events ls -f --once
 --type report.closed --subject <report id>)" --alias ls \
@@ -681,7 +683,9 @@ _anfs_ev_cur_line() {
 
 # Declare `<tool> events validate`
 anfs_events_validate_cli() {
-  cli_cmd "events validate" "Check $1 against the event spec (anfs-io/events:
+  cli_cmd "events validate" "Check the event log against the event spec
+
+Check $1 against the event spec (anfs-io/events:
 SPEC.md), every month file, the recorder's .bus.jsonl included, or the FILEs
 given (- is stdin): FILE:LINE RULE message per problem, then a count. Exit 1
 when a line is invalid (noncanonical only flags one). Runs anfsd validate:

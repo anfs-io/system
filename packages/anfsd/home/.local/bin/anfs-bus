@@ -56,15 +56,21 @@ unset _lib
 CLI_TOOL="anfs bus"
 anfs_bus_paths
 
-cli_cmd status "Each part of the bus: nats, jetstream (the stream ANFS), anfsd, the
+cli_cmd status "Each part of the bus and whether it is ok
+
+Each part of the bus: nats, jetstream (the stream ANFS), anfsd, the
 shipper's lag, the recorder (direct publishes into the log), dispatch (rules, runs), the harnesses the rules use, podman
 (its events followed), notify (OS notifications), linger on Linux, the inbox (what waits on you), and a
 post-merge row per source (the suite on main after it moved: running, the last result, its report); exit 1
 when one is not ok (podman off or away, notify off or unavailable, a failed post-merge suite, and items
 waiting, are not failures)"
 cli_cmd start "Start NATS and anfsd, or the one named" --arg "[service]"
-cli_cmd stop "Stop anfsd and NATS, or the one named (they start again at the next login)" --arg "[service]"
-cli_cmd restart "Write the service again and restart it (nats: server.conf from nats.env
+cli_cmd stop "Stop anfsd and NATS, or the one named
+
+Stop anfsd and NATS, or the one named (they start again at the next login)" --arg "[service]"
+cli_cmd restart "Write the service again and restart it
+
+Write the service again and restart it (nats: server.conf from nats.env
 first; anfsd: ANFSD_BIN or the release), both when none is named" --arg "[service]"
 cli_cmd reload "Ask anfsd to read the dispatch rules again (SIGHUP)"
 cli_cmd logs "The services' log: the files (macOS) or the journal (Linux)" \

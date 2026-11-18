@@ -98,9 +98,13 @@ cli_cmd "src add" "Add a source to your list (and clone it)" \
 cli_cmd "src remove" "Take a source off your list" --alias rm \
   --opt "-y --yes: Do not ask before taking it off" --arg "source"
 cli_cmd "src ssh" "Switch GitHub HTTPS sources and their remotes to SSH" --arg "[source]"
-cli_cmd "src update" "Clone missing sources and pull the others (local paths are linked,
+cli_cmd "src update" "Clone missing sources and pull the others
+
+(Local paths are linked,
 never pulled)" --arg "[source...]"
-cli_cmd "src push" "Push the current branch of each source to its upstream (plain git
+cli_cmd "src push" "Push the current branch of each source to its upstream
+
+Push the current branch of each source to its upstream (plain git
 push: never forced, no --set-upstream); a source with uncommitted
 changes still pushes its commits. Name sources, or --all. A push the
 pre-push hook refused with \"bumped: push again\" (it committed the
@@ -110,21 +114,31 @@ version bumps) is pushed once more, once" \
   --arg "[source...]"
 # The iso group is lib/anfs/iso.sh's, the same in every tool that uses ISOs
 ! declare -F anfs_iso_cli >/dev/null || anfs_iso_cli
-cli_cmd "src install" "Install everything a source holds: its packages (ppm),
+cli_cmd "src install" "Install everything a source holds
+
+Install everything a source holds: its packages (ppm),
 containers (pcm), machines (pmm), skills (psm)
 and spaces (wsm), in that order. To pick single resources use the
 tool itself." --opt "-y --yes: Do not ask before installing whole sources" --arg "source..."
 # Stacks, anfs's own resource (lib/anfs/stacks.sh)
-cli_cmd list "Every stack in every source: STACK STATUS VERSION (installed, partial, -)" --alias ls
-cli_cmd show "A stack's resources through the stacks it depends on, in install
+cli_cmd list "Every stack in every source: STACK STATUS VERSION
+
+Every stack in every source: STACK STATUS VERSION (installed, partial, -)" --alias ls
+cli_cmd show "A stack's resources, in install order, and their status
+
+A stack's resources through the stacks it depends on, in install
 order: declared and actual status, and the stack that brought each in" --arg "stack"
-cli_cmd install "Install stacks: the stacks they depend on, then packages, skills,
+cli_cmd install "Install stacks, and the stacks they depend on
+
+Install stacks: the stacks they depend on, then packages, skills,
 spaces, containers and machines, each kind by its tool,
 then the status: entries. Recorded, for remove." \
   --opt "-y --yes: Do not ask before installing the plan" \
   --opt "-t --target TARGET: Where: host (the default; the only one for now)" \
   --opt "--build: Only what belongs in an image: packages and skills" --arg "stack..."
-cli_cmd remove "Undo stacks: what their install put here that was not here before
+cli_cmd remove "Undo stacks: what their install added
+
+Undo stacks: what their install put here that was not here before
 and no other installed stack holds, in reverse order" --alias rm \
   --opt "-y --yes: Do not ask before removing" \
   --opt "-t --target TARGET: Where: host (the default; the only one for now)" --arg "stack..."
@@ -137,7 +151,9 @@ if [[ " $* " == *" onboard "* ]] && declare -F onboard_options >/dev/null; then
     [[ -z "$_spec" ]] || _onboard_opts+=(--opt "$_spec")
   done < <(onboard_options)
 fi
-cli_cmd onboard "Make a fresh install yours, step by step. anfs's own steps are
+cli_cmd onboard "Make a fresh install yours, step by step
+
+Make a fresh install yours, step by step. anfs's own steps are
 packages (what your sources offer to install) and repo (your
 own repo, the user source); installed packages add theirs:
 your git identity, an ssh key, GitHub, a password manager.
@@ -149,7 +165,9 @@ what is missing. No step named means all of them." \
   --opt "--repo REPO: Your repo: local, new (also published, by a package that can), or a git URL" \
   ${_onboard_opts[@]+"${_onboard_opts[@]}"} \
   --arg "[step...]"
-cli_cmd implode "Remove everything the toolkit put on this machine: the other
+cli_cmd implode "Remove everything the toolkit put on this machine
+
+Remove everything the toolkit put on this machine: the other
 installed stacks (last installed first), each installed tool's
 implode (wsm, psm, pmm, pcm), the system stack, ppm's implode,
 then the sources. Space contents are kept. It ends by listing what anfs's installer added
@@ -157,11 +175,15 @@ that is still there (mise and its tools, the base formulas,
 Homebrew if it installed it)." \
   --opt "-y --yes: Do not ask before imploding" \
   --opt "--all: That too, and nothing that was on the machine before anfs"
-cli_cmd callbacks "Who listens to which tool's events (ppm and wsm emit
+cli_cmd callbacks "Who listens to which tool's events
+
+Who listens to which tool's events (ppm and wsm emit
 install and remove): tool, listener, ok or stale, handler" --arg "[tool]"
 cli_cmd log "Print the log every tool writes; of one tool when named" \
   --opt "-f --follow: Keep printing as it grows" --arg "[tool]"
-cli_cmd rpc "The toolkit's API: a JSON request per line on stdin, a JSON
+cli_cmd rpc "The toolkit's API: JSON requests on stdin, answers on stdout
+
+The toolkit's API: a JSON request per line on stdin, a JSON
 answer per line on stdout (run, stream, yes, version). Only
 the toolkit's tools, never a shell; a write needs --grant write" \
   --opt "--grant GRANT: read (the default) or write" \

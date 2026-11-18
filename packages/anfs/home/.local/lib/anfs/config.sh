@@ -50,8 +50,12 @@
 anfs_config_declare() {
   local t="$CLI_TOOL" all=()
   [[ "$t" != anfs ]] || all=(--opt "--all: Every installed tool's, with a TOOL column")
-  cli_group config "Settings in ~/.config/$t: $t.local.env over $t.env (shipped), the environment over both"
-  cli_cmd "config list" "Every setting: its value and where it is from (env, local, shipped,
+  cli_group config "Settings in ~/.config/$t
+
+Settings in ~/.config/$t: $t.local.env over $t.env (shipped), the environment over both"
+  cli_cmd "config list" "Every setting: its value and where it is from
+
+Every setting: its value and where it is from (env, local, shipped,
 default)" --alias ls \
     --opt "--export: As export lines for eval (what is from the environment left out)" \
     ${all[@]+"${all[@]}"}

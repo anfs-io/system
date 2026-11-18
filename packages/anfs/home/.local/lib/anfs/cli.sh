@@ -61,14 +61,17 @@
 #                            with -y it is a usage error. cli_call does not pass it on by itself
 #   --version, -h/--help     and `<command> --help`, `help <command>`
 #   __complete <words...>    what tab completion asks; see cmd_completion
+#   __summaries              each command's name and summary, a NUL after each (registry.bats
+#                            holds every tool's summaries to the rule below)
 #
 # A cmd_ function nothing declared still runs: that is how a tool keeps plumbing (`psm path`,
 # `pcm __compose`) out of its help; in a group, a sub-command named __<name> (`anfs report
 # __sink`: cmd_report___sink). Only cmd_ functions run, so a tool's internals are never
 # reachable from its command line by accident.
 #
-# Summaries may span lines; help indents the rest under the first. A tool may define
-# cli_help_epilogue to print more after the command list.
+# A summary is a line that stands alone, under 72 characters: all a command list and completion
+# show. More, for the command's own help (-h), goes after a blank line, as in a commit message.
+# A tool may define cli_help_epilogue to print more after the command list.
 #
 # Like everything in lib/anfs/ but bash.sh: functions and variables only, no tool's code, written
 # for the bash floor (5.2). The tool sources bash.sh before this.
@@ -486,6 +489,11 @@ cli_dispatch() {
     _cli_complete "$@" 2>/dev/null || true
     return 0
   fi
+  if [[ "${1:-}" == __summaries ]]; then
+    local i
+    for i in "${!CLI_NAMES[@]}"; do printf '%s\t%s\0' "${CLI_NAMES[$i]}" "${CLI_SUMMARIES[$i]}"; done
+    return 0
+  fi
   if [[ "${1:-}" == --version ]]; then
     [[ -n "$CLI_VERSION" ]] || cli_package_version
     printf '%s %s\n' "$CLI_TOOL" "${CLI_VERSION:-unknown}"
@@ -617,20 +625,15 @@ cli_package_version() {
 
 # --- Help ----------------------------------------------------------------------------------
 
-# One row of a command list: its usage in a column, then its summary, wrapped lines under it
+# One row of a command list: its usage in a column, then the first line of its summary. The rest
+# is the command's own help (<tool> <command> -h), as completion shows the first line only.
 _cli_help_row() {
-  local usage="$1" summary="$2" width="$3" first rest line
+  local usage="$1" summary="$2" width="$3" first
   first="${summary%%$'\n'*}"
   if (( ${#usage} > width )); then
     printf '  %s\n  %-*s  %s\n' "$usage" "$width" "" "$first"
   else
     printf '  %-*s  %s\n' "$width" "$usage" "$first"
-  fi
-  if [[ "$summary" == *$'\n'* ]]; then
-    rest="${summary#*$'\n'}"
-    while IFS= read -r line; do
-      printf '  %-*s  %s\n' "$width" "" "$line"
-    done <<< "$rest"
   fi
 }
 
@@ -696,12 +699,16 @@ cli_help() {
 
 # One command's help, or a group's: how it is used, what it does, its options or sub-commands
 cli_help_command() {
-  local name="$1" i short long kind help width=0 label
+  local name="$1" i short long kind help width=0 label summary
   local -a labels=() helps=()
   echo "Usage: $CLI_TOOL $(cli_usage_line "$name")"
   for i in "${!CLI_NAMES[@]}"; do
     [[ "${CLI_NAMES[$i]}" == "$name" ]] || continue
-    [[ -z "${CLI_SUMMARIES[$i]}" ]] || printf '\n%s\n' "${CLI_SUMMARIES[$i]}"
+    summary="${CLI_SUMMARIES[$i]}"
+    # the details alone when they begin as the summary's line does: no line said twice
+    [[ "$summary" != *$'\n\n'* || "${summary#*$'\n\n'}" != "${summary%%$'\n'*}"* ]] ||
+      summary="${summary#*$'\n\n'}"
+    [[ -z "$summary" ]] || printf '\n%s\n' "$summary"
   done
   [[ -z "${CLI_ALIAS_LIST[$name]:-}" ]] || printf '\nAlias: %s\n' "${CLI_ALIAS_LIST[$name]// /, }"
   if [[ "${CLI_KIND[$name]:-}" == group ]]; then

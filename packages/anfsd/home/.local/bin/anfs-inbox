@@ -64,17 +64,23 @@ anfs_bus_paths
 APPROVALS="$ANFSD_STATE_HOME/approvals"
 RUNS="$ANFSD_STATE_HOME/runs"
 
-cli_cmd list "What waits on you: ID STEP SPACE WHAT RUN AGE STATUS. Approvals (merge,
+cli_cmd list "What waits on you: approvals and unhandled dispatch work
+
+What waits on you: ID STEP SPACE WHAT RUN AGE STATUS. Approvals (merge,
 install, push, policy) and unhandled dispatch work (STEP dispatch: an event a rule
 rejected for stale, loop, its queue or rate, or still holds; a run whose verify:
 failed again, or that needs your decision). --all: the last 30 days, answered and
 dismissed too. On a terminal a count follows (3 waiting)" --alias ls \
   --opt "-a --all: The last 30 days" --arg "[spec]"
-cli_cmd show "One item: the step and why it is yours, the trigger, the run and its summary,
+cli_cmd show "One item: why it is yours, its run, its commits
+
+One item: the step and why it is yours, the trigger, the run and its summary,
 per repo the commits and the diffstat, verify:'s result, the exact commands approve
 runs, then what follows" \
   --opt "--diff: The full diff" --opt "--log: The run's log (anfs agents logs)" --arg "id"
-cli_cmd approve "Give approvals: anfsd performs each with the commands show lists, then this
+cli_cmd approve "Give approvals: anfsd performs each step
+
+Give approvals: anfsd performs each with the commands show lists, then this
 says what happened per step (merged, installed, the failure and its log), what is left
 by hand and what follows (the next approval). Exit 1 when a step failed. A policy
 change, a push under push: person and --through push are typed back at the terminal
@@ -87,17 +93,23 @@ cli_cmd refuse "Refuse an approval: the run ends canceled, its job stays" \
   --opt "--reason TEXT: Why" --opt "--via VIA: cli or ui" \
   --opt "--wait SECONDS: How long to wait for anfsd to record it (default 60; 0: do not wait)" \
   --opt "-y --yes: Do not ask" --arg "id"
-cli_cmd request "Ask for a step of a job worked in by hand (no run, no verify:): merge, install
+cli_cmd request "Ask for a step of a job worked in by hand
+
+Ask for a step of a job worked in by hand (no run, no verify:): merge, install
 or push, the person's to answer. Asked in a space (at or below its directory), it is
 that space's: its events are in the space's log, where its coordinator listens" \
   --opt "--job JOB: The job (anfs work list)" --opt "--repo REPO: One of its repos (again for more)" \
   --arg "step"
-cli_cmd redispatch "Unhandled work: a run of the event after all (anfs agents redispatch: stale,
+cli_cmd redispatch "Unhandled work: a run of the event after all
+
+Unhandled work: a run of the event after all (anfs agents redispatch: stale,
 rate and loop skipped; a run held for the rate leaves that hold; after a failed
 verify: or a decision, it continues in the job)" \
   --opt "--note TEXT: Appended to the run's prompt (what you decided)" \
   --opt "-y --yes: Do not ask" --arg "id..."
-cli_cmd dismiss "Unhandled work: nobody will handle it (recorded with you; a held run is
+cli_cmd dismiss "Unhandled work: nobody will handle it
+
+Unhandled work: nobody will handle it (recorded with you; a held run is
 canceled)" \
   --opt "--reason TEXT: Why" --opt "--via VIA: cli or ui" --opt "-y --yes: Do not ask" --arg "id..."
 cli_standard

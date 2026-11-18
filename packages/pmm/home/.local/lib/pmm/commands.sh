@@ -2,7 +2,9 @@
 # pmm library: the commands, declared (lib/anfs/cli.sh). Usage lines, help, the check of what was
 # typed and tab completion all come from here. Sourced by ~/.local/bin/pmm, and by the tests.
 
-cli_cmd run "A machine from an image, started. No definition is written: its settings
+cli_cmd run "Start a machine from an image
+
+A machine from an image, started. No definition is written: its settings
 are kept with its disk. The name is the image's, then <image>-2, <image>-3.
 With --media and no image: a blank machine" \
   --opt "--name NAME: Its name" \
@@ -27,7 +29,9 @@ cli_cmd shell "Log in to a running machine" \
 cli_cmd exec "Run a command in a running machine: <machine> -- <cmd>..." \
   --passthrough --opt "-u --user USER: As that user" --arg "machine" --arg "cmd..."
 cli_cmd ps "Running machines: NAME ARCH BACKEND PID SSH"
-cli_cmd list "Every machine, defined, made or running: NAME SOURCE IMAGE STATE ADDRESS" --alias ls
+cli_cmd list "Every machine, defined, made or running
+
+Every machine, defined, made or running: NAME SOURCE IMAGE STATE ADDRESS" --alias ls
 cli_cmd show "Settings, the build it is on, snapshots" --arg "machine"
 cli_cmd reset "Recreate the machine from a snapshot, or onto its image's current build" \
   --opt "-y --yes: Do not ask before replacing its disk" --arg "machine" --arg "[snapshot]"
@@ -38,14 +42,18 @@ cli_cmd cd "Change to a machine definition (requires the pmm shell function)" --
 cli_cmd validate "Check definitions (all if none given); up runs it first" --arg "[machine...]"
 cli_group snapshot "Saved copies of a machine's disk"
 cli_cmd "snapshot list" "A machine's snapshots: NAME BUILD" --alias ls --arg "machine"
-cli_cmd "snapshot create" "Save the machine's disk (stopped first, restarted after); with no
+cli_cmd "snapshot create" "Save the machine's disk
+
+Save the machine's disk (stopped first, restarted after); with no
 name, named for the time" --opt "-y --yes: Do not ask before replacing a snapshot of that name" \
   --arg "machine" --arg "[snapshot]"
 cli_cmd "snapshot remove" "Delete a snapshot" --alias rm --opt "-y --yes: Do not ask before deleting" --arg "machine" --arg "snapshot"
 cli_group image "What machines run from: definitions and their builds"
 cli_cmd "image list" "Images, a row per built arch: NAME SOURCE ARCH STATE KEY ..." --alias ls --arg "[image...]"
 cli_cmd "image show" "Definition, its from: chain, every file a build reads, and its builds" --arg "image"
-cli_cmd "image new" "A new definition, in \$PMM_IMAGES_HOME: a child of an image (--from), or
+cli_cmd "image new" "A new image definition: a child or a copy of one
+
+A new definition, in \$PMM_IMAGES_HOME: a child of an image (--from), or
 a copy of one to change, which is how a root image is started (--copy)" \
   --opt "--from IMAGE: Built on that image" --opt "--copy IMAGE: A copy of that image's directory" \
   --opt "--source SOURCE: In that source's machines/images/ instead" --arg "name"
@@ -74,17 +82,25 @@ cli_cmd "network create" "Make a network now; recorded with pmm's data, no defin
   --opt "--domain DOMAIN: Names resolve under it: web1.lab" --arg "network"
 cli_cmd "network show" "Settings, bridge, addresses, the machines on it" --arg "network"
 cli_cmd "network path" "Print the definition directory" --arg "network"
-cli_cmd "network install" "Make networks from their definitions; source/ is every network
+cli_cmd "network install" "Make networks from their definitions
+
+Make networks from their definitions; source/ is every network
 that source defines. A machine's networks are installed with it" \
   --opt "-y --yes: Do not ask before installing a whole source/" --arg "network-spec..."
-cli_cmd "network remove" "Take networks away; refused while machines are on one. A definition
+cli_cmd "network remove" "Take networks away
+
+Take networks away; refused while machines are on one. A definition
 is kept" --alias rm --opt "-y --yes: Do not ask before taking them away" --arg "network..."
 # The iso group is lib/anfs/iso.sh's, the same in every tool that uses ISOs
 anfs_iso_cli
-cli_cmd install "Create and start machines; source/ is everything that source defines:
+cli_cmd install "Create and start machines
+
+Create and start machines; source/ is everything that source defines:
 its images are built, its networks installed, then its machines (\`anfs
 install\` uses this). PMM_INSTALL=create starts nothing, PMM_INSTALL=validate
 only validates" --opt "-y --yes: Do not ask before installing a whole source/" --arg "machine-spec..."
-cli_cmd implode "Stop every machine and delete everything pmm created: machines, builds, networks" --opt "-y --yes: Do not ask before imploding"
+cli_cmd implode "Stop every machine and delete everything pmm created
+
+Stop every machine and delete everything pmm created: machines, builds, networks" --opt "-y --yes: Do not ask before imploding"
 anfs_config_declare
 cli_standard

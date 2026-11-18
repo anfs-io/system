@@ -32,9 +32,13 @@ ANFS_INTERACTION_KINDS="ask dialogue relay workaround other"
 ANFS_INTERACTION_ROTS="high medium low"
 
 anfs_interaction_cli() {
-  cli_group interaction "Candidates for a structured exchange between agents or layers: noted
+  cli_group interaction "Candidates for a structured exchange between agents or layers
+
+Candidates for a structured exchange between agents or layers: noted
 as they are met, read back to shape the contract"
-  cli_cmd "interaction note" "Note one candidate: a line appended to
+  cli_cmd "interaction note" "Note one candidate
+
+Note one candidate: a line appended to
 ~/.local/state/anfs/interactions/<YYYY-MM>.jsonl, with the space and role it
 is run from and the session. Changes nothing else and asks nobody. In a
 dispatched run it prints the line instead (a warning, exit 0)" \
@@ -45,7 +49,9 @@ dispatched run it prints the line instead (a warning, exit 0)" \
     --opt "--cost TEXT: What it cost as it happened: person relays, days waiting, tokens, rework" \
     --opt "--rot ROT: Return on tokens of a structured exchange: high, medium or low" \
     --opt "--link REF: A path, URL or id it is about; may be repeated"
-  cli_cmd "interaction list" "The candidates noted, newest last: AT SPACE KIND LAYERS ROT WHAT, then
+  cli_cmd "interaction list" "The candidates noted, newest last
+
+The candidates noted, newest last: AT SPACE KIND LAYERS ROT WHAT, then
 N candidates on a terminal. --json: the records as written" --alias ls \
     --opt "--since WHEN: Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)" \
     --opt "--kind INTERACTION-KIND: Only this kind" \

@@ -86,9 +86,13 @@ _anfs_report_need() {
 }
 
 anfs_report_cli() {
-  cli_group report "Report a bug in an anfs tool, where ANFS_REPORT_TO says (github or a file),
+  cli_group report "Report a bug in an anfs tool, and follow it until it is fixed
+
+Report a bug in an anfs tool, where ANFS_REPORT_TO says (github or a file),
 and follow it until the fix is here" --default new
-  cli_cmd "report new" "Build the report (title, expected, actual, steps, and the diagnostics),
+  cli_cmd "report new" "File a report and print its id
+
+Build the report (title, expected, actual, steps, and the diagnostics),
 file it, and print its id. No sub-command: these options go here" \
     --opt "--package PACKAGE: The package it is about (source/name, or an installed name); its source owns it (default core)" \
     --opt "--title TEXT: One line" \
@@ -98,19 +102,29 @@ file it, and print its id. No sub-command: these options go here" \
     --opt "--body-file FILE: More text, placed first (- reads stdin)" \
     --opt "-n --dry-run: Print the report and where it would go; file nothing (no gh call)" \
     --opt "-y --yes: Do not ask before filing on GitHub"
-  cli_cmd "report diag" "Print the diagnostics block only: versions, sources, packages, the log's failures"
-  cli_cmd "report check" "Can this machine file a report: one ok or fail row per item; exit 1
+  cli_cmd "report diag" "Print the diagnostics block only
+
+Print the diagnostics block only: versions, sources, packages, the log's failures"
+  cli_cmd "report check" "Can this machine file a report
+
+Can this machine file a report: one ok or fail row per item; exit 1
 when one fails"
-  cli_cmd "report status" "open, fixed (not yet in this host's checkout) or available; exit 0
+  cli_cmd "report status" "A report's status: open, fixed or available
+
+open, fixed (not yet in this host's checkout) or available; exit 0
 when available, 1 otherwise, 2 for an unknown id" --arg "id"
-  cli_cmd "report list" "The reports where ANFS_REPORT_TO files them: ID STATUS PACKAGE TITLE AGE,
+  cli_cmd "report list" "The reports: ID STATUS PACKAGE TITLE AGE
+
+The reports where ANFS_REPORT_TO files them: ID STATUS PACKAGE TITLE AGE,
 STATUS as report status says. A file: its entries in order (AGE in days, from the
 id). github: the issues of the package's source repo (gh issue list, read-only,
 the newest 100), oldest first" --alias ls \
     --opt "--open: Only the open ones (not fixed or available)" \
     --opt "--package PACKAGE: Only its reports (github: on its source's repo; default core's)"
   cli_cmd "report show" "Print a report: its record (a file's), or the GitHub issue" --arg "id"
-  cli_cmd "report close" "Record the commit that fixes a report and close it; with --reason and no
+  cli_cmd "report close" "Record the commit that fixes a report and close it
+
+Record the commit that fixes a report and close it; with --reason and no
 commit, close it with no fix (not a bug)" \
     --opt "--commit SHA: The fix" \
     --opt "--source SOURCE: The source the commit is in (default: the report's repo's, or core)" \
@@ -118,10 +132,14 @@ commit, close it with no fix (not a bug)" \
     --arg "id"
   cli_cmd "report reopen" "Open a closed report again (a close that was wrong)" \
     --opt "--reason TEXT: Why, one line" --arg "id"
-  cli_cmd "report note" "Add a note to a report: a file's record gets it at its end, under a
+  cli_cmd "report note" "Add a note to a report
+
+Add a note to a report: a file's record gets it at its end, under a
 dated heading; github: an issue comment" \
     --opt "--body-file FILE: The note (- reads stdin)" --arg "id"
-  cli_cmd "report wait" "Wait until the fix is available here (exit 0), or the timeout (1); 2 for
+  cli_cmd "report wait" "Wait until a report's fix is available here
+
+Wait until the fix is available here (exit 0), or the timeout (1); 2 for
 an unknown id. Waits on events: the state is read again on the report's
 report.closed and on each source.updated (anfs src update), never on a
 timer. A GitHub issue closed by hand is seen at the next source.updated.

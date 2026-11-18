@@ -310,31 +310,41 @@ anfs_iso_fetch_id() {
 
 anfs_iso_cli() {
   cli_group iso "Install ISOs: the catalogue, and the store every tool shares"
-  cli_cmd "iso list" "What the store has: ISO STATUS FILE SIZE. verified: its sha256 is
+  cli_cmd "iso list" "The ISOs in the store, or the catalogue's with -c
+
+What the store has: ISO STATUS FILE SIZE. verified: its sha256 is
 recorded; unverified: none is; outdated: its entry names a newer file now;
 unlisted: no entry names it; unknown: a catalogue cannot be read; partial: a download
 not finished. -c: the catalogue
 instead, ISO STATUS NAME ARCH FILE SIZE (present, unverified, missing, invalid).
 An id, a file name or a glob over either takes some: iso ls 'deb*'" --alias ls \
     --opt "-c --catalog: The catalogue's entries, not the store's files" --arg "[iso...]"
-  cli_cmd "iso show" "Each entry: the catalogue file that defines it, its file and its sum,
+  cli_cmd "iso show" "Each entry: where it is defined, its file and its sum
+
+Each entry: the catalogue file that defines it, its file and its sum,
 and the other ids that name the same file. An id, or a glob over the ids" --arg "iso..."
   cli_cmd "iso pull" "Download into the store and verify; a file that is there is left" --alias get \
     --opt "-f --force: Download again" --arg "iso..."
-  cli_cmd "iso add" "An entry of your own (~/.config/anfs/isos.yml, first in priority). A URL is
+  cli_cmd "iso add" "Add an entry of your own, from a URL or a file
+
+An entry of your own (~/.config/anfs/isos.yml, first in priority). A URL is
 recorded, and fetched by pull; a file is copied into the store and pinned by
 its sha256. The id is the file's name without its extension unless given" \
     --opt "--id ID: Its id" --opt "--name TEXT: A description" --opt "--arch ARCH: amd64 or arm64" \
     --opt "--sha256 HEX: Pin the content" --opt "--checksum-url URL: The publisher's checksum file" \
     --opt "-f --force: Replace the entry of that id" --arg "url|file"
-  cli_cmd "iso remove" "Delete ISOs from the store: ids, file names, or a glob over either. The
+  cli_cmd "iso remove" "Delete ISOs from the store, or entries of your own with -c
+
+Delete ISOs from the store: ids, file names, or a glob over either. The
 entry stays: pull fetches it again when it has a url (a file iso add copied in, or one no entry
 names, is gone for good). -c: entries of your own from the catalogue instead, by id or glob;
 their files stay" --alias rm \
     --opt "-c --catalog: Remove entries of your own (~/.config/anfs/isos.yml), not files" \
     --opt "-y --yes: Do not ask before deleting" --arg "iso..."
   cli_cmd "iso path" "Print the file's path in the store, there or not" --arg "iso"
-  cli_cmd "iso prune" "Delete the files in the store no catalogue entry names. Refused while a
+  cli_cmd "iso prune" "Delete the files in the store no catalogue entry names
+
+Delete the files in the store no catalogue entry names. Refused while a
 catalogue cannot be read, or when there are no entries at all" --opt "-y --yes: Do not ask before deleting"
 }
 

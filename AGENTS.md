@@ -1333,6 +1333,10 @@ cli_standard                 # completion and help, last
 cli_dispatch "$@"
 ```
 
+- **A summary's first line stands alone**, under 72 characters: it is all a command list
+  (`<tool>`, `<tool> <group>`) and completion show. The lines after it are the command's own
+  help (`<tool> <command> -h`): the details, the examples, the statuses. `registry.bats` holds
+  every tool to the length.
 - A two-word name is a sub-command; its function is `cmd_skills_remove`. A group on its own
   prints its sub-commands. No tool writes its own second-level `case`.
 - `cli_group <name> "<summary>" --default <sub>`: an option where the sub-command would be (not

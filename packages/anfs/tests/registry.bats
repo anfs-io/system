@@ -25,7 +25,8 @@ show() { local k; printf 'args:'; printf ' <%s>' "\$@"; echo; for k in \$(printf
 cli_cmd list "List the things" --alias ls --opt "-a --all: Hidden ones too" --arg "[filter]"
 cmd_list() { show "\$@"; }
 cli_cmd remove "Remove things
-and what belongs to them" --alias rm --opt "-y --yes: Do not ask" --opt "-f --force: Even if used" --arg "thing..."
+
+And what belongs to them, which only its own help says" --alias rm --opt "-y --yes: Do not ask" --opt "-f --force: Even if used" --arg "thing..."
 cmd_remove() { show "\$@"; }
 cli_cmd up "Start a thing" --opt "--share PATH: Share a directory" --opt "-p PORT: Publish a port" --opt "--fresh: From scratch" --arg "thing" --arg "[snapshot]"
 cmd_up() { show "\$@"; }
@@ -267,7 +268,8 @@ SH
   [ "$status" -eq 0 ]
   [[ "$output" == *"  list, ls [-a] [filter]"*"List the things"* ]]
   [[ "$output" == *"  remove, rm [-y] [-f] <thing>..."*"Remove things"* ]]
-  [[ "$output" == *"and what belongs to them"* ]]
+  # a list shows the summary's first line; the rest is the command's own help
+  [[ "$output" != *"belongs to them"* ]]
   [[ "$output" == *"  link <add|remove|list>"*"Things linked to places"* ]]
   [[ "$output" != *"hidden"* ]]
   [[ "$output" != *"link add"* ]]
@@ -283,6 +285,7 @@ SH
   [[ "$output" == *"Alias: rm"* ]]
   [[ "$output" == *"-y, --yes    Do not ask"* ]]
   [[ "$output" == *"-f, --force  Even if used"* ]]
+  [[ "$output" == *$'\nRemove things\n\nAnd what belongs to them'* ]]
   run "$TOOL" help rm
   [ "${lines[0]}" = "Usage: demo remove [-y] [-f] <thing>..." ]
   run "$TOOL" help link add
@@ -578,6 +581,38 @@ SH
     [[ "$kinds" == *" ${head^^} "* ]] || bad+="$line"$'\n'
   done < <(grep -rhE '^[[:space:]]*anfs_repo_push_cli [a-z]' "$root"/*/home)
   [ -z "$bad" ] || { printf '%s' "$bad"; false; }
+}
+
+# A summary is the line a list and completion show (cli.sh): it stands alone, under 72 characters,
+# and what more there is comes after a blank line
+summaries_ok() {
+  local tool="$1" name summary first rest bad=""
+  while IFS=$'\t' read -r -d '' name summary; do
+    first="${summary%%$'\n'*}"
+    (( ${#first} < 72 )) || bad+="$tool $name: ${#first} characters: $first"$'\n'
+    [[ -n "$first" ]] || bad+="$tool $name: no summary"$'\n'
+    if [[ "$summary" == *$'\n'* ]]; then
+      rest="${summary#*$'\n'}"
+      [[ "$rest" == $'\n'* ]] || bad+="$tool $name: no blank line after: $first"$'\n'
+    fi
+  done < <("$tool" __summaries)
+  printf '%s' "$bad"
+}
+
+@test "every core tool's summaries are a line that stands alone, the details after a blank line" {
+  anfs_home
+  local root="$BATS_TEST_DIRNAME/../.." f l bad=""
+  export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
+  echo "$root" > "$HOME/.config/anfs/user.list"
+  for l in "$root"/*/home/.local/lib/*; do
+    [[ -e "$HOME/.local/lib/${l##*/}" ]] || ln -s "$l" "$HOME/.local/lib/${l##*/}"
+  done
+  for f in "$root"/*/home/.local/bin/*; do
+    [[ -x "$f" ]] && grep -q 'cli_dispatch' "$f" || continue
+    "$f" __summaries | grep -qz . || bad+="${f##*/}: no summaries"$'\n'
+    bad+=$(summaries_ok "$f"; echo .) bad="${bad%.}"
+  done
+  [ -z "$bad" ] || { printf '%s\n' "$bad"; false; }
 }
 
 @test "a core tool ships its <tool>.env if and only if it declares the config group" {

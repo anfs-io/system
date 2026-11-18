@@ -37,17 +37,25 @@ source "$ANFS_LIB_DIR/cli.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/table.sh"
 CLI_TOOL=psm
-cli_cmd install "Install a source's skills (source/) or one of them (\`anfs install\` uses this)" \
+cli_cmd install "Install a source's skills, or one of them
+
+Install a source's skills (source/) or one of them (\`anfs install\` uses this)" \
   --opt "-y --yes: Do not ask before installing a whole source/" --arg "skill-spec..."
-cli_cmd sync "Install declared skills that are missing, or not yet linked to
+cli_cmd sync "Install declared skills that are missing or not linked
+
+Install declared skills that are missing, or not yet linked to
 every target agent (all sources and configs if none given; a
 source's alias names it)" \
   --opt "--local: Re-copy local-path sources too, so edits take effect" --arg "[config...]"
-cli_cmd update "Update remote skills (skills update -g) and re-copy local-path
+cli_cmd update "Update remote skills and re-copy local ones
+
+Update remote skills (skills update -g) and re-copy local-path
 sources so edits take effect" --arg "[config...]"
 cli_group repo "The repos skills come from"
 cli_cmd "repo list" "Every declared repo and the config declaring it" --alias ls
-cli_cmd "repo add" "Declare a local skill directory in a config of its own,
+cli_cmd "repo add" "Declare a local skill directory
+
+Declare a local skill directory in a config of its own,
 named after the directory unless a name is given" --arg "dir" --arg "[name]"
 cli_cmd "repo remove" "Remove that config" --alias rm \
   --opt "-y --yes: Do not ask before deleting it" --arg "dir"
@@ -56,7 +64,9 @@ cli_cmd remove "Remove skills globally" --alias rm --opt "-y --yes: Do not ask b
 cli_cmd prune "Remove the installed skills no config declares" --opt "-y --yes: Do not ask before removing them"
 cli_group agents "The agents skills are installed for"
 cli_cmd "agents list" "Agent ids detected from installed ppm packages" --alias ls
-cli_cmd "agents remove" "Unlink every installed skill from these agents,
+cli_cmd "agents remove" "Unlink every installed skill from these agents
+
+Unlink every installed skill from these agents,
 leaving it in place for the others" --alias rm \
   --opt "-y --yes: Do not ask before unlinking" --arg "agent..."
 cli_cmd cd "Change to the config directory (requires the psm shell function)"

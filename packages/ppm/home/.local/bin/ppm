@@ -55,7 +55,9 @@ source "$ANFS_LIB_DIR/cli.sh"
 CLI_TOOL=ppm
 # The config group (lib/anfs/config.sh); optional for the same reason as bash.sh
 if [[ -f "$ANFS_LIB_DIR/config.sh" ]]; then source "$ANFS_LIB_DIR/config.sh"; fi
-cli_cmd list "Available packages, and the version installed (a filter narrows it;
+cli_cmd list "Available packages, and the version installed
+
+Available packages, and the version installed (a filter narrows it;
 @category: its packages, @: the categories)" --alias ls \
   --opt "--installed: Only what is installed" --arg "[filter]"
 cli_cmd install "Install packages and their dependencies" \
