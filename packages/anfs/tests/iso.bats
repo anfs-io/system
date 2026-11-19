@@ -886,3 +886,15 @@ EOF
   run iso prune -y
   [ -f "$STORE/debian-13.8.0-amd64-netinst.iso" ]
 }
+
+@test "iso catalogs: yours first (none yet before iso add), then each source's, with their entry counts" {
+  run iso catalogs
+  [ "$status" -eq 0 ]
+  [[ "${lines[0]}" == "local"$'\t'*"isos.yml"$'\t'"0"$'\t'"none yet" ]]
+  iso add https://example.invalid/x.iso --id mine --sha256 "$(printf '%064d' 0)" >/dev/null 2>&1
+  ANFS_TABLE="" ANFS_JSON=true run iso catalogs
+  [[ "$output" == '[{"source":"local","catalog":"'"$XDG_CONFIG_HOME"'/anfs/isos.yml","entries":"1","status":"ok"}'* ]]
+  printf 'not: [a list\n' > "$XDG_CONFIG_HOME/anfs/isos.yml"
+  run iso catalogs
+  [[ "${lines[0]}" == "local"$'\t'*$'\t'"0"$'\t'"unreadable" ]]
+}

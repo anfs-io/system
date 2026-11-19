@@ -8,12 +8,15 @@
 #     version: v2.15.1
 #     asset: nats-server-{version}-{os}-{arch}.tar.gz     # {version}, {version#v}, {os}, {arch}
 #     bin: nats-server-{version}-{os}-{arch}/nats-server  # the program inside the archive
+#     dir: ventoy-{version#v}      # or, instead of bin: a directory inside it, kept whole
+#                                  # (stack/ventoy: Ventoy2Disk.sh and everything beside it)
 #     sha256:
 #       darwin-arm64: <64 hex>                             # one per platform, from the release
+#     platforms: [linux-amd64, linux-arm64]  # optional: the ones it is built for (tests/pins-check)
 #
 # anfs_pin_fetch downloads the asset once into $XDG_CACHE_HOME/<dir>/<version>/ (CACHE: it can be
 # fetched again), checks its sha256 (sha256sum, else shasum -a 256), and unpacks the program into
-# $XDG_DATA_HOME/<dir>/<version>/ (DATA). A mismatch deletes the download and fails naming both
+# $XDG_DATA_HOME/<dir>/<version>/ (DATA); with dir:, that directory goes there whole. A mismatch deletes the download and fails naming both
 # sums; no curl, or no pin for this platform, fails saying what to do. A program already in DATA
 # from an asset in the cache with the pinned sum is not fetched again. Bumping a pin: change the
 # version and every sum (the package's tests/pins --print fetches the assets and prints them).
@@ -47,37 +50,38 @@ anfs_sha256() {
   REPLY="${out%% *}"
 }
 
-# A pin of <pins.yml> into PIN_REPO, PIN_VERSION, PIN_ASSET, PIN_BIN (both expanded for this
-# platform), PIN_SHA (this platform's; empty when none), PIN_URL, PIN_PLATFORM. 1 with PIN_ERR.
+# A pin of <pins.yml> into PIN_REPO, PIN_VERSION, PIN_ASSET, PIN_BIN or PIN_DIR (expanded for
+# this platform), PIN_SHA (this platform's; empty when none), PIN_URL, PIN_PLATFORM. 1 with PIN_ERR.
 anfs_pin_read() {
   local file="$1" name="$2" out os arch t
-  PIN_REPO="" PIN_VERSION="" PIN_ASSET="" PIN_BIN="" PIN_SHA="" PIN_URL="" PIN_PLATFORM="" PIN_ERR=""
+  PIN_REPO="" PIN_VERSION="" PIN_ASSET="" PIN_BIN="" PIN_DIR="" PIN_SHA="" PIN_URL="" PIN_PLATFORM="" PIN_ERR=""
   anfs_pin_platform || { PIN_ERR="no release is built for $(uname -s) $(uname -m)"; return 1; }
   PIN_PLATFORM="$REPLY"
-  out=$(N="$name" P="$PIN_PLATFORM" yq -r '.[strenv(N)] | [(.repo // ""), (.version // "" | tostring),
-    (.asset // ""), (.bin // ""), ((.sha256 // {})[strenv(P)] // "")] | join("\t")' "$file" 2>/dev/null) ||
+  out=$(N="$name" P="$PIN_PLATFORM" SEP=$'\x1f' yq -r '.[strenv(N)] | [(.repo // ""), (.version // "" | tostring),
+    (.asset // ""), (.bin // ""), ((.sha256 // {})[strenv(P)] // ""), (.dir // "")] | join(strenv(SEP))' "$file" 2>/dev/null) ||
     { PIN_ERR="$(anfs_display "$file") does not read"; return 1; }
-  IFS=$'\t' read -r PIN_REPO PIN_VERSION PIN_ASSET PIN_BIN PIN_SHA <<< "$out"
-  if [[ ! "$PIN_REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ || -z "$PIN_VERSION" || -z "$PIN_ASSET" || -z "$PIN_BIN" ]]; then
-    PIN_ERR="$(anfs_display "$file"): $name needs repo, version, asset and bin"
+  # 0x1f, not a tab: read folds empty tab-separated fields away (bin or dir is empty)
+  IFS=$'\x1f' read -r PIN_REPO PIN_VERSION PIN_ASSET PIN_BIN PIN_SHA PIN_DIR <<< "$out"
+  if [[ ! "$PIN_REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ || -z "$PIN_VERSION" || -z "$PIN_ASSET" || -z "$PIN_BIN$PIN_DIR" || ( -n "$PIN_BIN" && -n "$PIN_DIR" ) ]]; then
+    PIN_ERR="$(anfs_display "$file"): $name needs repo, version, asset, and bin or dir (one)"
     return 1
   fi
   os="${PIN_PLATFORM%-*}" arch="${PIN_PLATFORM#*-}"
-  for t in PIN_ASSET PIN_BIN; do
+  for t in PIN_ASSET PIN_BIN PIN_DIR; do
     local v="${!t}"
     v="${v//\{version\}/$PIN_VERSION}" v="${v//\{version#v\}/${PIN_VERSION#v}}"
     v="${v//\{os\}/$os}" v="${v//\{arch\}/$arch}"
     printf -v "$t" '%s' "$v"
   done
-  if [[ "$PIN_ASSET" == */* || "$PIN_BIN" == /* || "$PIN_BIN" == *..* ]]; then
-    PIN_ERR="$(anfs_display "$file"): $name's asset is a file name and bin a path inside it"
+  if [[ "$PIN_ASSET" == */* || "$PIN_BIN$PIN_DIR" == /* || "$PIN_BIN$PIN_DIR" == *..* ]]; then
+    PIN_ERR="$(anfs_display "$file"): $name's asset is a file name and bin or dir a path inside it"
     return 1
   fi
   PIN_URL="https://github.com/$PIN_REPO/releases/download/$PIN_VERSION/$PIN_ASSET"
 }
 
 # Fetch, check and unpack pin <name> of <pins.yml> under <dir> (the tool's directory name in
-# CACHE and DATA). The program's path into REPLY. 1 with PIN_ERR on any failure, nothing left in
+# CACHE and DATA). The program's path into REPLY (with dir:, the directory's). 1 with PIN_ERR on any failure, nothing left in
 # DATA. Usage: anfs_pin_fetch <pins.yml> <name> <dir>
 anfs_pin_fetch() {
   local file="$1" name="$2" dir="$3" cache data asset prog tmp got
@@ -89,9 +93,10 @@ anfs_pin_fetch() {
   [[ "$PIN_SHA" =~ ^[0-9a-f]{64}$ ]] || { PIN_ERR="$name's sha256 for $PIN_PLATFORM is not 64 hex: $PIN_SHA"; return 1; }
   cache="$XDG_CACHE_HOME/$dir/$PIN_VERSION" data="$XDG_DATA_HOME/$dir/$PIN_VERSION"
   asset="$cache/$PIN_ASSET" prog="$data/${PIN_BIN##*/}"
+  [[ -z "$PIN_DIR" ]] || prog="$data/${PIN_DIR##*/}"
 
   if [[ -f "$asset" ]] && anfs_sha256 "$asset" && [[ "$REPLY" == "$PIN_SHA" ]]; then
-    if [[ -x "$prog" ]]; then REPLY="$prog"; return 0; fi
+    if [[ -n "$PIN_DIR" && -d "$prog" ]] || [[ -z "$PIN_DIR" && -x "$prog" ]]; then REPLY="$prog"; return 0; fi
   else
     command -v curl >/dev/null 2>&1 || { PIN_ERR="curl is not installed: it is how $name $PIN_VERSION is downloaded"; return 1; }
     mkdir -p -- "$cache" || { PIN_ERR="cannot make $(anfs_display "$cache")"; return 1; }
@@ -119,12 +124,20 @@ anfs_pin_fetch() {
       unzip -q -o "$asset" -d "$tmp" 2>/dev/null ;;
     *) false ;;
   esac || { rm -rf -- "$tmp"; PIN_ERR="cannot unpack $PIN_ASSET"; return 1; }
-  if [[ ! -f "$tmp/$PIN_BIN" ]]; then
+  if [[ -n "$PIN_DIR" ]]; then
+    if [[ ! -d "$tmp/$PIN_DIR" ]]; then
+      rm -rf -- "$tmp"
+      PIN_ERR="$PIN_ASSET holds no directory $PIN_DIR"
+      return 1
+    fi
+    rm -rf -- "$prog" && mv -f -- "$tmp/$PIN_DIR" "$prog"
+  elif [[ ! -f "$tmp/$PIN_BIN" ]]; then
     rm -rf -- "$tmp"
     PIN_ERR="$PIN_ASSET holds no $PIN_BIN"
     return 1
+  else
+    chmod 755 "$tmp/$PIN_BIN" && mv -f -- "$tmp/$PIN_BIN" "$prog"
   fi
-  chmod 755 "$tmp/$PIN_BIN" && mv -f -- "$tmp/$PIN_BIN" "$prog"
   rm -rf -- "$tmp"
   REPLY="$prog"
 }

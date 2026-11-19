@@ -1293,6 +1293,7 @@ The keys, which are the interface:
 | `anfs src push`, `wsm repo push` | `source` / `repository` (as the tool's list names it), `status` (`pushed N`, `pushed N (uncommitted changes left)`, `pushed N (after version bump)`, `rejected (after version bump)`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`; `-n`: `would push N`), `branch`, `upstream` (null: none), `commits` (ahead of the upstream), `error` (git's first error line when rejected) (the last two `--json` only). Exit 1 when one was not pushed (`up to date` is not a failure). `lib/anfs/repo.sh`'s `anfs_repo_push_cli` is both commands: names (resolved before anything is pushed) or `--all` (every one ahead), neither is a usage error that lists the ones ahead. `anfs_repo_push` pushes once more, once, when the push failed with the line `error: bumped: push again` (anfs-dev's pre-push hook committed the version bumps) and HEAD moved; a second failure is `rejected (after version bump)`, never a third push |
 | `anfs iso list`, `pmm iso list`, `ventoy iso list` (the store) | `iso[]` (the releases whose entry names the file, `<id>` or `<id>@<version>`, one namespace across catalogues; else the one it was fetched for, from `<file>.id`, or one whose `file:` template it fits; empty: none), `status` (`verified`: its sum recorded; `unverified`; `outdated`: a release its entry has moved on from; `unlisted`: no entry names it; `unknown`: a catalogue cannot be read; `partial`: a download not finished), `file`, `size` (bytes in JSON) |
 | `anfs iso list -c`, `pmm iso list -c`, `ventoy iso list -c` (the catalogue) | `iso` (the entry's id, one namespace across catalogues), `status` (`present`, `missing`, `unverified`: there, with no recorded sum; `invalid`: the entry's file name is missing or has a `/`; `unresolved`: a product no `iso update` has found a release of), `architecture` (one row per entry and architecture; a product's pinned releases a row each too), `version` (the release: a product's newest found, a pinned one, a fixed entry's `version:`), `file`, `size` (bytes in JSON), `name`, `catalog` (the `isos.yml` that defines the entry) |
+| `anfs iso catalogs`, `pmm iso catalogs`, `ventoy iso catalogs` | `source` (`local`: yours, `~/.config/anfs/isos.yml`, first; then each source's alias, in priority order), `catalog` (the file), `entries` (how many), `status` (`ok`, `unreadable`: not a list of entries with ids, so they count for nothing; `none yet`: yours before `iso add`) |
 | `anfs iso update`, `pmm iso update`, `ventoy iso update` | `iso`, `status` (`new`, `updated`, `same`, `failed`: the last release found is kept), `architecture`, `version`, `was` (the version before; null: unchanged or new), `file` |
 | `anfs callbacks` | `tool`, `listener`, `status`, `handler` |
 | `<tool> config list` | `name`, `value` (the effective value; null: empty), `from` (`env`, `local`, `shipped`, `default`), `file` (the file it is from; the shipped one for `default`; null for `env`); with `anfs config list --all` a leading `tool` |
@@ -1843,8 +1844,11 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
 | Services | `lib/anfs/service.sh`: launchd `io.anfs.nats`, `io.anfs.anfsd` (`KeepAlive`, `ThrottleInterval` 10); systemd user `anfs-nats.service`, `anfsd.service` (`Requires=`/`After=` NATS, `KillMode=process`; `Restart=on-failure`, `RestartSec=5`). Normal priority on both (no `ProcessType`, `Nice=` or IO class): anfsd's runs inherit it. Written by the packages' `post_install` (absolute paths, the install's PATH and HOME), removed by `post_remove`. On Debian, running without a login needs `loginctl enable-linger` (by hand; `anfs bus status` says so) |
 
 - **Pinned binaries** (`lib/anfs/pins.sh`, `packages/<pkg>/pins.yml`: repo, version, the asset's
-  name, the program's path in it, a sha256 per platform): `anfs_pin_fetch` downloads once, checks
-  the sum (a mismatch fails the install naming both and deletes the file), unpacks into DATA.
+  name, the program's path in it (`bin:`), or a directory in it kept whole (`dir:`; stack/ventoy's
+  release), a sha256 per platform, optionally `platforms:`): `anfs_pin_fetch` downloads once,
+  checks the sum (a mismatch fails naming both and deletes the file), unpacks into DATA. A
+  package's hook may call it at install (nats, anfsd), or its tool when first needed (ventoy,
+  from `~/.local/lib/ventoy/pins.yml`).
   `packages/<pkg>/tests/pins [--print]` fetches the real assets and checks or prints their sums:
   by hand when bumping, never in bats. anfsd's sums come after its release (anfs-io/runtime's
   `release.yml`, a `v*` tag); until then `ANFSD_BIN` (anfsd.local.env: a build from source) is
@@ -2586,7 +2590,7 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
                # sources (isos/isos.yml, ~/.config/anfs/isos.yml first): anfs_iso_ids, anfs_iso_fetch_id.
                # pmm (its images pin a sha256; media:) and stack's ventoy use it.
                # anfs_iso_cli declares the `iso` group, written once here (cmd_iso_*, complete_iso):
-               # list (the store; -c the catalogue), update, show, pull (alias get), add <url|file>,
+               # list (the store; -c the catalogue), catalogs, update, show, pull (alias get), add <url|file>,
                # remove (files; -c entries of your own), path, prune. -c is the catalogue's,
                # as git branch -r and pacman -S; an argument is an id, a file name or a glob.
                # A product entry finds its releases (find:, iso update; the newest kept in

@@ -65,6 +65,7 @@
 #   anfs_iso_names_of <name>...    "<name> <ref> <arch>" for each file name an entry gives: a
 #                                  fixed file, a product's newest, an older one by its file:
 #   anfs_iso_adopt [--arch A] <ref> <file>          a local copy into the store, checked first
+#   cmd_iso_catalogs  the catalogue files and their entry counts (iso catalogs)
 #   anfs_iso_files_of <var> <ref>  the store's files of a reference, the newest release first
 #
 # THE COMMANDS
@@ -757,6 +758,11 @@ architecture: present, unverified, missing, invalid (its file name), or
 unresolved (a product whose release no iso update has found yet).
 An id, a file name or a glob over either takes some: iso ls 'deb*'" --alias ls \
     --opt "-c --catalog: The catalogue's entries, not the store's files" --arg "[iso...]"
+  cli_cmd "iso catalogs" "The catalogue files, in priority order, and how many entries each has
+
+SOURCE CATALOG ENTRIES STATUS: yours (~/.config/anfs/isos.yml, source local)
+first, then each source's isos/isos.yml. ok; unreadable (not a list of entries
+with ids: its entries count for nothing); none yet (yours, before iso add)."
   cli_cmd "iso update" "Ask the publishers for each product's newest release
 
 A product is an entry with find: steps (the pages its publisher lists its
@@ -920,6 +926,35 @@ _anfs_iso_wanted() {
     done
   done
   return 1
+}
+
+# iso catalogs: a row per catalogue file, yours first (there or not), then each source's
+cmd_iso_catalogs() {
+  local i f
+  _anfs_iso_need
+  {
+    if [[ -f "$ANFS_ISO_LOCAL_CATALOG" ]]; then
+      _anfs_iso_catalog_row "$ANFS_ISO_LOCAL_CATALOG" local
+    else
+      anfs_row local "$ANFS_ISO_LOCAL_CATALOG" 0 "none yet"
+    fi
+    gitsrc_collect
+    for i in "${!GITSRC_NAMES[@]}"; do
+      f="$(gitsrc_dir "${GITSRC_NAMES[$i]}")/isos/isos.yml"
+      [[ ! -f "$f" ]] || _anfs_iso_catalog_row "$f" "${GITSRC_NAMES[$i]}"
+    done
+  } | anfs_table "SOURCE CATALOG ENTRIES STATUS" "source catalog entries status"
+}
+_anfs_iso_catalog_row() {
+  local f="$1" n=0 status=ok
+  if ! grep -qvE '^[[:space:]]*(#.*|---)?$' "$f" 2>/dev/null; then
+    n=0
+  elif yq -e 'tag == "!!seq" and all_c(tag == "!!map" and has("id"))' "$f" >/dev/null 2>&1; then
+    n=$(yq 'length' "$f" 2>/dev/null) || n=0
+  else
+    status=unreadable
+  fi
+  anfs_row "$2" "$f" "$n" "$status"
 }
 
 cmd_iso_list() {
@@ -1295,15 +1330,19 @@ anfs_iso_files_of() {
   local ref="$2" id="${2%%@*}" only="${3:-}" want="" f base rec rref eid ename earch ever efname rest
   [[ "$ref" != *@* ]] || want="${ref#*@}"
   local -A seen=()
+  local -a loose=() later=()
+  # the entry's own files: one with no version first; the releases (newest found, pinned) are
+  # sorted with the others below
   while IFS="$ANFS_US" read -r eid ename earch ever efname rest; do
     [[ "$eid" == "$id" && -n "$efname" ]] && _anfs_iso_name_ok "$efname" || continue
     [[ -z "$only" || "$earch" == "$only" ]] || continue
     _anfs_iso_version_ok "$ever" "$want" || [[ -z "$ever" && -z "$want" ]] || continue
     f="$ANFS_ISO_HOME/$efname"
     [[ -e "$f" || -e "$f.part" ]] || continue
-    [[ -n "${seen[$f]:-}" ]] || { seen[$f]=1; _files_of+=("$f"); }
+    [[ -z "${seen[$f]:-}" ]] || continue
+    seen[$f]=1
+    if [[ -n "$ever" ]]; then later+=("$ever"$'\t'"$f"); else _files_of+=("$f"); fi
   done < <(_anfs_iso_entries)
-  local -a loose=() later=()
   for f in "$ANFS_ISO_HOME"/*; do
     [[ -f "$f" ]] || continue
     case "$f" in *.sha256|*.id|*.part) continue ;; esac

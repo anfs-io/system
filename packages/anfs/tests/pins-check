@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The pins of a package (lib/anfs/pins.sh's pins.yml) against GitHub: each pin's asset for every
 # release platform (darwin and linux, arm64 and amd64) fetched into a temp directory, its sha256
-# compared with the pin's, the program found inside it. A platform with no pin is fetched and its
+# compared with the pin's, the program (or dir:) found inside it; a pin's platforms: limits them. A platform with no pin is fetched and its
 # sum printed (a new release's sums). Run by a package's tests/pins, by hand: it reaches the network
 # and is never part of the bats suite.
 #
@@ -24,7 +24,8 @@ trap 'rm -rf "$tmp"' EXIT
 bad=0
 for name in $(yq -r 'keys | .[]' "$pins"); do
   $print && echo "$name:"
-  for plat in darwin-arm64 darwin-amd64 linux-amd64 linux-arm64; do
+  plats=$(N="$name" yq -r '.[strenv(N)].platforms // ["darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64"] | .[]' "$pins")
+  for plat in $plats; do
     ANFS_PIN_PLATFORM=$plat anfs_pin_read "$pins" "$name" || { echo "FAIL $name: $PIN_ERR"; bad=1; continue; }
     f="$tmp/$PIN_ASSET"
     if ! curl -fsSL --retry 3 -o "$f" "$PIN_URL"; then
@@ -35,7 +36,11 @@ for name in $(yq -r 'keys | .[]' "$pins"); do
       *.zip) inside=$(unzip -Z1 "$f" 2>/dev/null) ;;
       *) inside=$(tar -tzf "$f" 2>/dev/null) ;;
     esac
-    grep -qx -- "$PIN_BIN" <<< "$inside" || { echo "FAIL $name $plat: $PIN_ASSET holds no $PIN_BIN"; bad=1; }
+    if [[ -n "$PIN_DIR" ]]; then
+      grep -qx -- "$PIN_DIR/" <<< "$inside" || { echo "FAIL $name $plat: $PIN_ASSET holds no directory $PIN_DIR"; bad=1; }
+    else
+      grep -qx -- "$PIN_BIN" <<< "$inside" || { echo "FAIL $name $plat: $PIN_ASSET holds no $PIN_BIN"; bad=1; }
+    fi
     if $print; then printf '    %s: %s\n' "$plat" "$got"
     elif [[ -z "$PIN_SHA" ]]; then echo "none $name $PIN_VERSION $plat $got (not pinned)"; bad=1
     elif [[ "$got" == "$PIN_SHA" ]]; then echo "ok   $name $PIN_VERSION $plat $got"
