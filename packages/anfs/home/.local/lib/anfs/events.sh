@@ -72,8 +72,6 @@ ANFS_EVENT_STAMP_RESERVE=512
 # The namespaces other layers own (the spec's REGISTRY.md): io.<ns>.* is theirs, its short type
 # <ns>.<rest>; anfs's own types never start with one
 ANFS_EVENT_NAMESPACES="cnfs lgat rws roteoh"
-# The types toolkit code emits, anfsd's run.*, approval.*, inbox.*, container.*, pod.* and podman.* included, and wsm's lease.* (completion; a glob of each noun is offered too)
-ANFS_EVENT_TYPES="report.filed report.closed report.reopened report.noted source.updated tests.passed tests.failed package.installed package.removed package.failed run.submitted run.working run.auth-required run.completed run.failed run.canceled run.rejected run.resolved approval.requested approval.given approval.refused approval.expired approval.done approval.failed inbox.dismissed container.created container.started container.stopped container.died container.removed container.paused container.unpaused container.health pod.created pod.started pod.stopped pod.removed podman.connected podman.disconnected lease.claimed lease.released lease.expired"
 
 # --- space ids ------------------------------------------------------------------------------
 
@@ -424,25 +422,16 @@ anfs_events_cli() {
 The events of $what, oldest first: EVENT (time, type), SUBJECT,
 SPACE, BY. -f keeps printing new ones; -f --once ends at the
 first match (how an agent waits: wsm events ls -f --once
---type report.closed --subject <report id>)" --alias ls \
-    --opt "--type EVENT-TYPE: Only these types (a glob; short, report.*, or full, io.anfs.report.*)" \
-    --opt "--subject SUBJECT: Only events about this (exact)" \
+--type report.closed --subject <report id>). The list flags filter
+them: --type (short, report.*, or full, io.anfs.report.*), --subject,
+--by (the actor and its role), --actor; --json is the lines as stored" --alias ls \
     --opt "--since WHEN: Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)" \
-    --opt "--by ACTOR: Only events by this actor (a glob: claude:*)" \
     --opt "--after ID: Only events after this event id, by id order, not log position: a line can arrive late with an older id (a run's own events, another layer's); to resume without a gap, use --cursor" \
     --opt "--cursor FILE: Read from the log positions FILE holds (from the ends of the current files when it does not exist yet), in log order, and save the positions reached into it: resumes exactly, whatever the ids" \
     --opt "-f --follow: Keep printing new events as they are appended" \
     --opt "--once: With -f, print the first match and exit 0" \
-    "$@" --arg "[spec...]"
-}
-
-complete_event_type() {
-  local t
-  local -A seen=()
-  for t in $ANFS_EVENT_TYPES; do
-    printf '%s\n' "$t"
-    [[ -n "${seen[${t%%.*}]:-}" ]] || { seen[${t%%.*}]=1; printf '%s.*\n' "${t%%.*}"; }
-  done
+    "$@" --arg "[spec...]" \
+    --table "EVENT:event SUBJECT:subject SPACE:space BY:by :type[] :actor"
 }
 
 # THE ACCESSOR: an event line's attributes into EV_* (ID TIME SID SPATH TYPE (short: without
@@ -480,28 +469,41 @@ _anfs_ev_parse() {
   return 0
 }
 
-# Whether a line passes the filters (_EVF_*)
+# Whether a line passes --since, --after and the list flags (anfs_list_match, on its row: so
+# --json, -f and --once are filtered as the table is)
 _anfs_ev_match() {
   _anfs_ev_parse "$1" || return 1
-  [[ -z "$_EVF_TYPE" || "$EV_FULLTYPE" == $_EVF_TYPE || "$EV_TYPE" == $_EVF_TYPE ]] || return 1
-  [[ -z "$_EVF_SUBJECT" || "$EV_SUBJECT" == "$_EVF_SUBJECT" ]] || return 1
-  [[ -z "$_EVF_BY" || "$EV_ACTOR" == $_EVF_BY ]] || return 1
   [[ -z "$_EVF_SINCE" || ! "$EV_TIME" < "$_EVF_SINCE" ]] || return 1
   [[ -z "$_EVF_AFTER" || "$EV_ID" > "$_EVF_AFTER" ]] || return 1
+  anfs_list_filtering || return 0
+  _anfs_ev_row
+  anfs_list_match "$REPLY"
+}
+
+# The parsed line's row, into REPLY: EVENT (time and short type), SUBJECT, SPACE, BY (the actor
+# as its role); then, for the filters and --columns, type (the short type and the full) and actor
+_anfs_ev_row() {
+  local space="${EV_SPATH:-$EV_SID}" types="$EV_TYPE"
+  [[ -n "$EV_SID$EV_SPATH" ]] || space=host
+  [[ "$EV_FULLTYPE" == "$EV_TYPE" ]] || types+=" $EV_FULLTYPE"
+  # shellcheck disable=SC2153 # table.sh's
+  local IFS="$ANFS_US"
+  local -a f=("${EV_TIME:0:19}Z $EV_TYPE" "$EV_SUBJECT" "$space" "$EV_ACTOR${EV_ROLE:+ as $EV_ROLE}" "$types" "$EV_ACTOR")
+  REPLY="${f[*]}"
 }
 
 # One matching line as it is printed
 _anfs_ev_out() {
   if $_EVF_JSON; then printf '%s\n' "$1"; return; fi
-  local space="${EV_SPATH:-$EV_SID}"
-  [[ -n "$EV_SID$EV_SPATH" ]] || space=host
-  anfs_row "${EV_TIME:0:19}Z $EV_TYPE" "$EV_SUBJECT" "$space" "$EV_ACTOR${EV_ROLE:+ as $EV_ROLE}"
+  _anfs_ev_row
+  printf '%s\n' "$REPLY"
 }
 
-# Print rows (the non-follow form goes through anfs_table, aligned on a terminal)
+# Print rows (the non-follow form goes through anfs_table, aligned on a terminal; a follow's few
+# rows at a time are no list to complete from: not cached)
 _anfs_ev_print() {
   if $_EVF_JSON; then printf '%s' "$1"; return; fi
-  printf '%s' "$1" | ANFS_TABLE="${_EVF_FORM:-${ANFS_TABLE:-}}" anfs_table "EVENT SUBJECT SPACE BY" "event subject space by"
+  printf '%s' "$1" | ANFS_TABLE="${_EVF_FORM:-${ANFS_TABLE:-}}" ANFS_TABLE_NOCACHE="$_EVF_NOCACHE" anfs_table
 }
 
 # A scope directory's month files, oldest month first, into _EV_FILES (<YYYY-MM>.jsonl and the
@@ -577,10 +579,10 @@ anfs_events_ls() {
   local follow=${CLI_OPT[follow]:-false} once=${CLI_OPT[once]:-false} since="${CLI_OPT[since]:-}"
   local d f files name line out="" nfiles=0 now
   local -a lines=() matched=()
-  _EVF_TYPE="${CLI_OPT[type]:-}" _EVF_SUBJECT="${CLI_OPT[subject]:-}" _EVF_BY="${CLI_OPT[by]:-}"
-  _EVF_AFTER="${CLI_OPT[after]:-}" _EVF_SINCE="" _EVF_JSON=false _EVF_FORM=""
+  _EVF_AFTER="${CLI_OPT[after]:-}" _EVF_SINCE="" _EVF_JSON=false _EVF_FORM="" _EVF_NOCACHE=""
   anfs_json_on && _EVF_JSON=true
   $follow && _EVF_FORM=tsv
+  ! $follow && [[ -z "${CLI_OPT[cursor]:-}" ]] || _EVF_NOCACHE=1
   ! $once || $follow || cli_usage_err "--once goes with -f"
   [[ -z "$_EVF_AFTER" || "$_EVF_AFTER" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] ||
     cli_usage_err "--after takes an event id (a UUID)"

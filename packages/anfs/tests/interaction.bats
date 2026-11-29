@@ -130,7 +130,7 @@ note() {
   [ "$output" = "$(cat "$FILE")" ]
 }
 
-@test "list: AT SPACE KIND LAYERS ROT WHAT, newest last; N candidates on a terminal; filters" {
+@test "list: AT SPACE KIND LAYERS ROT WHAT, newest last; N candidates on a terminal; the list flags" {
   mkdir -p "$STATE/anfs/interactions"
   cat > "$STATE/anfs/interactions/2026-09.jsonl" <<'EOF'
 {"at":"2026-09-30T10:00:00.000Z","id":"a","kind":"ask","layers":["anfs","cnfs"],"what":"old one"}
@@ -143,19 +143,22 @@ EOF
   t ANFS_TABLE=aligned interaction ls
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == "AT"*"SPACE"*"KIND"*"LAYERS"*"ROT"*"WHAT" ]]
-  [[ "${lines[1]}" == "2026-09-30T10:00:00Z"*"host"*"ask"*"anfs,cnfs"*"-"*"old one" ]]
-  [[ "${lines[2]}" == "2026-10-22T09:00:00Z"*"acme/dev as coordinator"*"relay"*"anfs,claude-desktop"*"high"*'the "bus" relays' ]]
+  [[ "${lines[1]}" == "2026-09-30T10:00:00Z"*"host"*"ask"*"anfs cnfs"*"-"*"old one" ]]
+  [[ "${lines[2]}" == "2026-10-22T09:00:00Z"*"acme/dev as coordinator"*"relay"*"anfs claude-desktop"*"high"*'the "bus" relays' ]]
   [[ "${lines[3]}" == "2026-10-23T09:00:00Z"*"abcdefgh23"*"workaround"*"cnfs"*"low"*"a profile" ]]
   [ "${lines[4]}" = "3 candidates" ]
   t interaction ls
   [ "${#lines[@]}" -eq 3 ] && [[ "$output" != *candidates* ]]
-  t ANFS_TABLE=aligned interaction ls --since 2026-10-01 --layer cnfs
+  t ANFS_TABLE=aligned interaction ls --since 2026-10-01 --layers=cnfs
   [ "${#lines[@]}" -eq 3 ] && [[ "${lines[1]}" == *"a profile" ]] && [ "${lines[2]}" = "1 candidate" ]
-  t interaction ls --kind relay
+  t interaction ls --kind=relay
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *"relays"* ]]
-  t interaction ls --layer claude
+  t interaction ls --layers claude
   [ -z "$output" ]
-  t interaction ls --kind bug
+  t ANFS_TABLE=aligned interaction ls --kind='^relay' --sort=-at
+  [[ "${lines[1]}" == *"a profile" ]] && [ "${lines[3]}" = "2 candidates" ]
+  # the options of their own are the standard flags now
+  t interaction ls --layer cnfs
   [ "$status" -eq 64 ]
   t interaction ls --since yesterday
   [ "$status" -eq 64 ]
@@ -169,7 +172,7 @@ EOF
   t interaction ls --json
   [ "$(printf '%s' "$output" | yq -p json '.[].what' | tr '\n' ' ')" = "one two " ]
   [ "$(printf '%s' "$output" | yq -p json '.[0].rot')" = low ]
-  t interaction ls --json --since 1h --kind relay --layer claude-desktop
+  t interaction ls --json --since 1h --kind=relay --layers=claude-desktop
   [ "$(printf '%s' "$output" | yq -p json 'length')" = 2 ]
 }
 

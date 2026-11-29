@@ -90,9 +90,9 @@ image, each on the build it was created from until `pmm reset` moves it onto the
 Definition: machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME
   image: debian-13          an image, name or source/name; required unless media: is given
   media: [proxmox]          ISOs (a CD) and disk images (a USB drive) to boot from when the disk
-                            does not: a file, or an id in the ISO catalogue (`pmm iso ls -c`;
+                            does not: a file, or an id in the ISO catalog (`iso catalog ls`;
                             downloaded into ~/.cache/anfs/isos when the machine starts, or ahead
-                            of time by `pmm iso pull`). With no image: a blank machine, an empty
+                            of time by `iso pull`). With no image: a blank machine, an empty
                             disk for what the media install (qemu)
   profile: medium           a named shape (below)
   cpus: 4                   each of these overrides the profile
@@ -139,8 +139,8 @@ everything a build reads except pmm's finalize step (qemu); `pmm image show` lis
 starts one
   image.yml      backend: qemu (default) | tart
                  distro: debian | fedora | macos     arch: [arm64, amd64]
-                 iso: {<arch>: <id>}     (qemu, from an ISO) an id in the ISO catalogue
-                                   (`pmm iso ls -c`), whose entry pins a sha256
+                 iso: {<arch>: <id>}     (qemu, from an ISO) an id in the ISO catalog
+                                   (`iso catalog ls`), whose entry pins a sha256
                  from: <image>     a qcow2 overlay on another image's build; resolves to the
                                    same or a lower-priority source, like a dependency. Its own
                                    name is the next layer down: an image built on the one it
@@ -242,7 +242,7 @@ shift 2>/dev/null || true
 
 # install and image build pull stale sources first, like ppm install
 [[ "$cmd" == "install" || "$cmd ${1:-}" == "image build" ]] && { gitsrc_update_stale >&2 || true; }
-# One catalogue per process (lib/anfs/catalog.sh): images for the image commands, machines for
+# One catalog per process (lib/anfs/catalog.sh): images for the image commands, machines for
 # the rest. A tab press reads file names only and loads neither.
 case "$cmd" in
   completion|__complete|help|-h|--help|--version|iso|config) ;;

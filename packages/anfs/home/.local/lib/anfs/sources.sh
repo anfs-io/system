@@ -176,7 +176,9 @@ gitsrc_list_file() {
 }
 
 # `src list`: the sources in priority order, yours first (lib/anfs/table.sh; --json has provides
-# as a list)
+# as a list), in these columns: the command that runs it declares them (cli_cmd --table)
+# shellcheck disable=SC2034 # the command's declaration
+GITSRC_LIST_TABLE="SOURCE:source STATUS:status URL:url LIST:list PROVIDES:provides[] :ahead"
 gitsrc_list() {
   local user_file
   user_file=$(gitsrc_user_list_read)
@@ -188,7 +190,7 @@ gitsrc_list() {
   {
     gitsrc_list_file "$user_file" user
     gitsrc_list_file "$GITSRC_SYSTEM_LIST" system
-  } | anfs_table "SOURCE STATUS URL LIST PROVIDES" "source status url list provides[] ahead"
+  } | anfs_table
 }
 
 # --- src add / remove --------------------------------------------------------------------------

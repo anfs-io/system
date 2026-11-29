@@ -17,7 +17,7 @@ compose_command() {
   if [[ ${#services[@]} -eq 0 ]]; then
     echo "Usage: pcm $subcmd [options] <service>..." >&2
     echo "Available services:" >&2
-    cmd_list >&2
+    cli_call list >&2
     return 1
   fi
 

@@ -97,7 +97,7 @@ removes it anyway). Tests: `packages/anfs/tests/system.bats`.
 - `-t/--target` takes only `host` for now; anything else is 64 (container: and machine: are plan
   `stacks/04-boxes`).
 - `anfs install <source>` with a source's name is 64: "did you mean anfs src install <source>".
-- What is there is asked of each tool with `--json` ("Lists and --json"): `ppm list --installed`
+- What is there is asked of each tool with `--json` ("Lists and --json"): `ppm list --status=installed,outdated`
   (`status` not null), `psm list` (`ok`, `partial`), `wsm list` (`ok`, `partial`; every row, for prefixes), `pcm list`
   (`status` not null nor `shadowed`), `pmm list` (`running`, `stopped`). A bare name matches any
   source's.
@@ -258,10 +258,10 @@ machines/networks/<name>/      a network (network.yml)
   `large` and `xlarge`. A setting is the first of: the machine's own, its profile's, the profile
   its image names (`machine.profile`), then 2 cpus and 2048 MB (a tart machine: what its build
   has). An image's `machine.min` fails `validate`, `run` and `up`.
-- **One catalogue per process** (`catalog.sh`), and pmm has two: `bin/pmm` loads the images' for
+- **One catalog per process** (`catalog.sh`), and pmm has two: `bin/pmm` loads the images' for
   `pmm image ...` and the machines' otherwise. What the machine side needs of an image
   (`image_def_dir`, `image_build`, `image_ensure_built` in `settings.sh`) is asked in a subshell
-  that loads the images' catalogue. `__complete` loads neither.
+  that loads the images' catalog. `__complete` loads neither.
 - **Apple allows two macOS guests running at once.** `pmm up` counts tart's running macOS guests,
   whoever started them, and refuses a third before it clones or boots anything.
 - `pmm install` (what `anfs src install` and a stack's `machines:` run) makes and starts defined machines; `pmm install
@@ -275,14 +275,16 @@ machines/networks/<name>/      a network (network.yml)
   own; under bats both defaults are refused.
 - **Media and blank machines** (`lib/pmm/media.sh`). `media:` lists what a person would plug in:
   an `.iso` is a CD, any other file a USB drive (a Ventoy stick's image), each a path or an id in
-  the ISO catalogue. `pmm iso` is that catalogue and its store (`lib/anfs/iso.sh`, the same group
-  as `anfs iso` and `ventoy iso`): `pmm iso pull` fetches ahead of time what a machine's
-  `media:` or a build would otherwise fetch when it needs it (`pmm iso ls` lists what is there,
-  `pmm iso ls -c` the catalogue), and `pmm iso remove` and
-  `pmm iso prune` are what deletes ISOs (`image prune` does not). An image names its ISO as a
+  the ISO catalog. `iso` (core/anfs's tool; `anfs iso` is it) is that catalog and its store
+  (`lib/anfs/iso.sh`, whose functions pmm and ventoy call): `iso pull` fetches ahead of time what a machine's
+  `media:` or a build would otherwise fetch when it needs it (`iso ls` lists what is there,
+  `iso catalog ls` the catalog). An argument is an id, `<source>/<id>`, a file name (which says
+  its architecture), `<id>@<version>` or a glob; `iso src cd [source|id]` goes to a catalog
+  (`iso src path`), and `iso remove` and
+  `iso prune` are what deletes ISOs (`image prune` does not). An image names its ISO as a
   release (`iso: {arm64: debian-netinst@13.7.0}`) that its entry in core's `isos/isos.yml` pins
   (`releases:`, the sum per arch: part of the build's key, found with no network), so a build's
-  ISO is never a stray to `prune` however new the release `iso update` finds. Media in the definition boot after the disk, so an empty disk falls through
+  ISO is never a stray to `prune` however new the release `iso catalog update` finds. Media in the definition boot after the disk, so an empty disk falls through
   to the installer and what it installs boots from then on; `pmm up --media` is for one run and
   boots first. A machine with media and no `image:` is blank: an empty disk (`disk:`, 20G), no
   build, no hold, no login, so `up` does not wait for ssh and `shell` refuses. `pmm up --display`
@@ -299,7 +301,7 @@ machines/networks/<name>/      a network (network.yml)
 
 ```
 machines/images/<name>/
-  image.yml       backend (qemu|tart), distro, arch, iso.<arch>: <catalogue id> | from: <image> | base,
+  image.yml       backend (qemu|tart), distro, arch, iso.<arch>: <catalog id> | from: <image> | base,
                   user, vars, build: {cpus, memory, disk}, machine:
   preseed.cfg | kickstart.ks   a root image's answer file (${VAR} templated): required
   provision/*     the steps, in name order after the install, each run by the provisioner its
@@ -322,12 +324,12 @@ machines/images/<name>/
   `validate` and the build. Comments in an answer file are rendered too. A value may have lines
   of its own (`img_vars` carries each in base64); `image show` prints it on one line, `\n` for a
   newline.
-- **An ISO is a catalogue id** (`iso.<arch>`, `lib/pmm/iso.sh`), resolved the catalogue's own way
-  (`~/.config/anfs/isos.yml`, then the sources in order), so a person's catalogue can point an id
+- **An ISO is a catalog id** (`iso.<arch>`, `lib/pmm/iso.sh`), resolved the catalog's own way
+  (`~/.config/anfs/isos.yml`, then the sources in order), so a person's catalog can point an id
   at a mirror. The entry must pin `checksum: sha256:<hex>`: the sum is in the build key, which is
-  what keeps a repointed id honest. `validate` refuses an id the catalogue lacks, an entry with
+  what keeps a repointed id honest. `validate` refuses an id the catalog lacks, an entry with
   only a `checksum_url`, and the inline `{url, sha256}` map that ids replaced. Core has its own
-  `isos/isos.yml` because stack's catalogue is not below core in priority.
+  `isos/isos.yml` because stack's catalog is not below core in priority.
 - **`image show` prints what a build reads**: the answer file, the vars, each arch's ISO (its
   file in the store, present or missing), every step with its path (for a child, its parents'
   first, then its own; one nothing provides is marked), finalize, the test and the log
@@ -659,7 +661,7 @@ help` documents the commands.
   skills, and `space.yml`. The user's files, their links and other tools' (ovm's links into
   vaults) are never listed, changed or removed.
 - **A space's id** (`id:` in `space.yml`, "Events" below): `wsm new` writes one, `wsm id [SPEC]`
-  prints it (no SPEC: the space around `.`; a prefix: `SPACE ID` rows), `wsm id --new SPEC`
+  prints it (no SPEC: the space around `.`; a prefix: `SPACE STATUS ID` rows, STATUS `ok`, `no id`, `invalid id`, `duplicate id`), `wsm id --new SPEC`
   writes one into each space that has none and never changes one (`SPACE STATUS ID`; `commit it
   in <source>`; an installed space given one gets its `coordinator.policy` recorded at once, by
   install's helper: `<space>: coordinator: claude hooks`), before the first line that is not a comment. `wsm ls` says `no id`, `invalid id`
@@ -822,8 +824,8 @@ This repo (`core/`) contains:
   user`), the round trips and the test boxes are the anfs-dev source's
   (`anfs-io/dev-anfs`), not here
 - `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`), synced by psm like any source's
-- `isos/isos.yml` — the ISOs the base images install from: the catalogue entries their `image.yml`
-  names by id, each with a pinned sha256 (`pmm iso pull`)
+- `isos/isos.yml` — the ISOs the base images install from: the catalog entries their `image.yml`
+  names by id, each with a pinned sha256 (`iso pull`)
 - `machines/images/` — the base VM images (`debian-13`, `fedora-44`), each with its answer file,
   steps, test and README; other sources build on them with `from:`. Core has no machine
   definitions: the test boxes are anfs-dev's
@@ -866,7 +868,7 @@ person declared.
 
 | Kind | Holds | Where | Examples |
 | --- | --- | --- | --- |
-| CONFIG | what the person declares: by hand, or by an explicit `set`/`add` command; **never** as a side effect of another command or an install. Also what a package links there (a declaration in a repo) and the local definition directories | `$XDG_CONFIG_HOME/<tool>` (`<TOOL>_CONFIG_HOME`) | `<tool>.env` (linked), `<tool>.local.env` (`config set`), `user.list` (`anfs src add`), `isos.yml` (`iso add`), pcm's `containers/` and pmm's `machines/` (the `local` source, like Quadlet's `~/.config/containers/systemd`) |
+| CONFIG | what the person declares: by hand, or by an explicit `set`/`add` command; **never** as a side effect of another command or an install. Also what a package links there (a declaration in a repo) and the local definition directories | `$XDG_CONFIG_HOME/<tool>` (`<TOOL>_CONFIG_HOME`) | `<tool>.env` (linked), `<tool>.local.env` (`config set`), `user.list` (`anfs src add`), `isos.yml` (`iso catalog add`), pcm's `containers/` and pmm's `machines/` (the `local` source, like Quadlet's `~/.config/containers/systemd`) |
 | STATE | what a tool records about what it did | `$XDG_STATE_HOME/<tool>` | trackers, stack records, backups, a machine's run (`run/<name>/`, its pid with it), pmm's `ssh_config`, pcm's `containers/<name>/state.env` (a fetched tunnel token), the event log, the reports' records and the interaction candidates (`anfs/events/`, `anfs/reports/`, `anfs/interactions/`), the test runs' history (`anfs/tests/<YYYY-MM>.jsonl`, Testing), anfsd's runs (`anfsd/runs/<run id>/`) |
 | DATA | content a tool manages | `$XDG_DATA_HOME/<tool>` | sources, volumes, disks, builds, keys, ruby's `default-gems` (a list packages add to) |
 | CACHE | what can be rebuilt | `$XDG_CACHE_HOME/<tool>` | compose overrides, ISOs, update stamps |
@@ -954,12 +956,12 @@ set ...`, through the seam) writes `~/.config/pcm/pcm.local.env`.
 
 | Command | Does |
 | --- | --- |
-| `<tool> config list` | `NAME VALUE FROM`: every setting the tool declares, its effective value (a file's `~` expanded) and where it is from |
+| `<tool> config list` | `NAME VALUE FROM TOOL`: every setting the tool declares, its effective value (a file's `~` expanded) and where it is from |
 | `<tool> config list --export` | `export NAME='value'` per setting, for `eval "$(pcm config list --export)"`; what is from `env` (and an empty default) left out |
 | `<tool> config get NAME` | the value `list` shows; exit 1, nothing printed, when it has none (an empty default) |
 | `<tool> config set NAME=VALUE...` | into `<tool>.local.env`: the line replaced in place or appended, the file created with a header line; a value that is not plain is single-quoted; atomic (a temp file beside it, then `mv`; through a link, its target). A warning when the environment sets the name too (it wins) |
 | `<tool> config unset NAME...` | the name's lines out of `<tool>.local.env` (never the shipped file); not there: a note, exit 0 |
-| `anfs config list --all` | anfs's, then every installed tool's (each `$XDG_CONFIG_HOME/<d>/<d>.env`, and a tool whose `<TOOL>_CONFIG_HOME` the environment sets), with a leading `TOOL`; read in anfs's process, nothing of the other tool runs |
+| `anfs config list --all` | anfs's, then every installed tool's (each `$XDG_CONFIG_HOME/<d>/<d>.env`, and a tool whose `<TOOL>_CONFIG_HOME` the environment sets), with `TOOL` (shown on every tool's `config list`); read in anfs's process, nothing of the other tool runs |
 
 - **FROM**, the first that applies: `env` (exported by the environment the tool started in, not by
   the loader: a tool run by another inherits the parent's settings, and they are `env` there),
@@ -1013,7 +1015,7 @@ depends:
 - `categories` — list of groups the package belongs to (`categories: [ai]`). Only metadata:
   names, layering and `depends:` never see it, and packages stay flat under `packages/`. A name
   is in a category when any of its layers says so, so a user repo can add packages to one.
-  `ppm list @` lists the categories, `ppm list @ai` the layers in one, and `ppm install @ai`
+  `ppm category list` lists the categories, `ppm list --categories=ai` the layers in one, and `ppm install @ai`
   (or `remove`) expands to its bare names, skipping those whose `platforms` exclude this machine.
 - `meta` — free-form map that ppm never reads, for other packages to read. `ai/*` agent packages
   declare `meta: {agent: <skills-cli-id>}` (one id or a list), which `psm` targets. Package
@@ -1216,16 +1218,43 @@ anfs_callbacks_ls        [tool]                    # tool, name, ok|stale, handl
   post_install() { anfs_callback_register wsm "$PPM_CURRENT_PACKAGE" "ovm link apply --event"; }
   post_remove()  { anfs_callback_unregister wsm "$PPM_CURRENT_PACKAGE"; }
   ```
-- `anfs callbacks [tool]` lists them. It does not fire events; run the emitting command with `-d`.
+- `anfs callbacks [pattern...]` lists them. It does not fire events; run the emitting command with `-d`.
 
 ### Lists and --json (lib/anfs/table.sh)
 
 Every list a tool prints goes through `anfs_table`: the tool emits rows (`anfs_row <field>...`)
-and names the columns, and the library picks the form.
+and the library picks the form. A command whose output is one table declares its columns once,
+and calls `anfs_table` with no arguments (`:key`: in `--json` only, after the headed ones):
 
 ```bash
-{ anfs_row "$id" "$dir" "$note"; ... } | anfs_table "ID DIR NOTE" "id dir note"
+cli_cmd "device list" "…" --table "DEVICE:device STATUS:status TAGS:tags[] :serial"
+cmd_device_list() { { anfs_row "$name" "$status" "$tags" "$serial"; ... } | anfs_table; }
 ```
+
+`anfs_table "<HEADERS>" "<keys>"` is only for a command that prints several tables (a status
+screen).
+
+**Every such list takes the same flags, and no tool writes its own filter, glob, match or
+sort** (cli.sh and table.sh have the detail):
+
+- `[pattern...]`: shell globs over the first column, any of them; only when the command declares
+  no `--arg` (in `CLI_PATTERNS`).
+- `--<key>=<globs>` for every key: a comma list, any of them; a leading `^` negates; flags, and a
+  flag given twice, AND; case-insensitive; a field's value or its cell, a list key's items, and a
+  `source/name`'s name too (in `CLI_FILTER`).
+- `--sort=k1,-k2` (version-aware, case-insensitive, stable) and `--columns=k1,k2` (every form).
+- Reserved keys: sort, columns, json, help, yes, debug, trace, interactive. An `--opt` named like
+  a key is refused at load (64); an unknown key flag, or key in `--sort`/`--columns`, at run time
+  (64, listing the keys).
+- A list whose `--json` is the records as written (`events ls`, `interaction ls`) filters them
+  with `anfs_list_match`.
+- Completion offers the flags, the keys and the values, from
+  `~/.cache/anfs/lists/<tool>/<command>.tsv` (written by every unfiltered run, mode 600); a stale
+  cache makes completion run a command named `list` (at most 2 s, `ANFS_LIST_COMPLETING=1`;
+  a slow list checks `anfs_list_completing` and skips its slow part).
+- zsh: a tool with a list is `noglob <tool>` (`anfs.zsh`, from its completion script's
+  `# anfs: noglob`); bash: quote patterns.
+- `registry.bats` checks that every `list` and `<group> list` declares `--table`.
 
 | When | Form |
 | --- | --- |
@@ -1271,13 +1300,13 @@ and names the columns, and the library picks the form.
 
 `registry.bats` holds every `anfs_table` header in core's tools to rules 1, 2 and 5. A column a
 person does not need can be in `--json` only: name more keys than headers (`psm list`'s `config`
-and `repo`, `iso list -c`'s `catalog`).
+and `repo`, `iso catalog ls`'s `catalog`).
 
 The keys, which are the interface:
 
 | Command | Keys |
 | --- | --- |
-| `ppm list`, `ppm list --installed` | `package` (`source/name`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; null: not installed), `version` (the installed one, else the source's), `description` (package.yml's; null: none), `categories` (a list: package.yml's `categories:`) (the last two `--json` only) |
+| `ppm list` (`--status=installed,outdated`: what is installed; an installed package no source has is listed too) | `package` (`source/name`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; null: not installed), `version` (the installed one, else the source's), `description` (package.yml's; null: none), `categories` (a list: package.yml's `categories:`) (the last two `--json` only) |
 | `pcm list` | `container` (`source/name`), `status` (`running`, `stopped`, either with `, shadowed`, or `shadowed`; null: never started); `version`, `description`, `upstream`, `license`, `url`, `memory` (from `container.yml`) |
 | `pmm list` | `machine` (`source/name`; the plain name: run from an image, or the definition is gone), `status` (`running`, `stopped`, `defined`, `shadowed`), `image`, `address` |
 | `pmm image list` | `image` (`source/name`; the plain name: the definition is gone), `status` (`built`, `stale`, `unbuilt`, `shadowed`), `arch` (null: not built), `key`, `disk` (a tart build: its VM's name), `backend`, `user`, `sshkey`, `held` (a list: `web1`, `web1@s1`), `built` (when), `tested` (true when this build passed `image test`) |
@@ -1291,10 +1320,10 @@ The keys, which are the interface:
 | `anfs show <stack>` | `kind` (`stacks`, then the resource kinds in install order), `resource`, `declared` (the manifest's `status:`, null when none), `actual` (the tool's word: `installed`, `running`, `stopped`, `partial`; null: not there), `from` (the stack that brought it in) |
 | `anfs src list` | `source` (the alias), `status` (a clone's state, below; `local`: not a git repo; `missing`), `url` (the clone's `origin`; the list's URL when it is not cloned), `list` (`user`, `system`), `provides` (a list), `ahead` (`--json` only) |
 | `anfs src push`, `wsm repo push` | `source` / `repository` (as the tool's list names it), `status` (`pushed N`, `pushed N (uncommitted changes left)`, `pushed N (after version bump)`, `rejected (after version bump)`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`; `-n`: `would push N`), `branch`, `upstream` (null: none), `commits` (ahead of the upstream), `error` (git's first error line when rejected) (the last two `--json` only). Exit 1 when one was not pushed (`up to date` is not a failure). `lib/anfs/repo.sh`'s `anfs_repo_push_cli` is both commands: names (resolved before anything is pushed) or `--all` (every one ahead), neither is a usage error that lists the ones ahead. `anfs_repo_push` pushes once more, once, when the push failed with the line `error: bumped: push again` (anfs-dev's pre-push hook committed the version bumps) and HEAD moved; a second failure is `rejected (after version bump)`, never a third push |
-| `anfs iso list`, `pmm iso list`, `ventoy iso list` (the store) | `iso[]` (the releases whose entry names the file, `<id>` or `<id>@<version>`, one namespace across catalogues; else the one it was fetched for, from `<file>.id`, or one whose `file:` template it fits; empty: none), `status` (`verified`: its sum recorded; `unverified`; `outdated`: a release its entry has moved on from; `unlisted`: no entry names it; `unknown`: a catalogue cannot be read; `partial`: a download not finished), `file`, `size` (bytes in JSON) |
-| `anfs iso list -c`, `pmm iso list -c`, `ventoy iso list -c` (the catalogue) | `iso` (the entry's id, one namespace across catalogues), `status` (`present`, `missing`, `unverified`: there, with no recorded sum; `invalid`: the entry's file name is missing or has a `/`; `unresolved`: a product no `iso update` has found a release of), `architecture` (one row per entry and architecture; a product's pinned releases a row each too), `version` (the release: a product's newest found, a pinned one, a fixed entry's `version:`), `file`, `size` (bytes in JSON), `name`, `catalog` (the `isos.yml` that defines the entry) |
-| `anfs iso catalogs`, `pmm iso catalogs`, `ventoy iso catalogs` | `source` (`local`: yours, `~/.config/anfs/isos.yml`, first; then each source's alias, in priority order), `catalog` (the file), `entries` (how many), `status` (`ok`, `unreadable`: not a list of entries with ids, so they count for nothing; `none yet`: yours before `iso add`) |
-| `anfs iso update`, `pmm iso update`, `ventoy iso update` | `iso`, `status` (`new`, `updated`, `same`, `failed`: the last release found is kept), `architecture`, `version`, `was` (the version before; null: unchanged or new), `file` |
+| `iso list [pattern...] [--status=…]` (the store; the same columns as `iso catalog list`) | `iso` (`<source>/<id>`, as `ppm list`'s `package`: the id whose entry names the file, its source the catalog whose entry counts, `local` for yours; one row for each that does; else the one it was fetched for, from `<file>.id`, or one whose `file:` template it fits; null: none), `architecture` (the entry's, else what the file name says; null: neither), `version` (null: an entry with none), `status` (`verified`: its sum recorded; `unverified`; `outdated`: a release its entry has moved on from; `unlisted`: no entry names it; `unknown`: a catalog cannot be read; `partial`: a download not finished), `file`, `size` (bytes in JSON) |
+| `iso catalog list [--status S] [--missing]` (the catalog) | `iso` (`<source>/<id>`: the entry's id, one namespace across catalogs, and the source whose catalog defines it; `local`: yours), `status` (`present`, `missing`, `unverified`: there, with no recorded sum; `invalid`: the entry's file name is missing or has a `/`; `unresolved`: a product no `iso catalog update` has found a release of), `architecture` (one row per entry and architecture; a product's pinned releases a row each too), `version` (the release: a product's newest found, a pinned one, a fixed entry's `version:`), `file`, `size` (bytes in JSON), `name`, `catalog` (the `isos.yml` that defines the entry) |
+| `iso src ls` | `source` (`local`: yours, `~/.config/anfs/isos.yml`, first; then each source's alias, in priority order), `catalog` (the file), `entries` (how many), `status` (`ok`, `unreadable`: not a list of entries with ids, so they count for nothing; `none yet`: yours before `iso catalog add`) |
+| `iso catalog update` | `iso`, `status` (`new`, `updated`, `same`, `failed`: the last release found is kept), `architecture`, `version`, `was` (the version before; null: unchanged or new), `file` |
 | `anfs callbacks` | `tool`, `listener`, `status`, `handler` |
 | `<tool> config list` | `name`, `value` (the effective value; null: empty), `from` (`env`, `local`, `shipped`, `default`), `file` (the file it is from; the shipped one for `default`; null for `env`); with `anfs config list --all` a leading `tool` |
 | `wsm id <prefix>/`, `wsm id --new` | `space`, `status` (`--new` only: `new`, `kept`, `invalid id`, `not written`), `id` |
@@ -1508,7 +1537,7 @@ aliases of these; don't write another):
   `catalog_dir`, `catalog_all_ids`, `catalog_effective_ids`. pcm (`containers`, `compose.yml`) and
   pmm (`machines`, `machine.yml`; `machines/images`, `image.yml`) are built on it; a new tool with
   definitions in sources uses it too.
-  One catalogue per process: a tool with two kinds loads one, uses it, then loads the other.
+  One catalog per process: a tool with two kinds loads one, uses it, then loads the other.
 
 ### Messages, Debugging and the Log (lib/anfs/log.sh)
 
@@ -1592,7 +1621,7 @@ is shaped later from these real cases. The skill that tells an agent to note one
 | Command | Does |
 | --- | --- |
 | `anfs interaction note --kind K --layers A,B --what T [--why T] [--cost T] [--rot R] [--link REF]...` | one line appended to `$XDG_STATE_HOME/anfs/interactions/<YYYY-MM>.jsonl` (UTC month); `noted <id> in <file>`, `--json` the record. `--kind` is `ask`, `dialogue`, `relay`, `workaround` or `other`; `--layers` comma-separated names (`a-z0-9._-`); `--rot` `high`, `medium` or `low`; text one line, UTF-8, no control character (64 otherwise) |
-| `anfs interaction list [--since WHEN] [--kind K] [--layer L]` (`ls`) | `AT SPACE KIND LAYERS ROT WHAT`, newest last (month files in order, each in append order), then `N candidates` on a terminal (the aligned form only). SPACE is the space path (else its id, else `host`), with ` as <role>`. `--since` as `events ls` takes it (`anfs_events_since`); `--layer` one of the layers. `--json`: the records as written, an array |
+| `anfs interaction list [--since WHEN] [--kind=K] [--layers=L]` (`ls`) | `AT SPACE KIND LAYERS ROT WHAT`, newest last (month files in order, each in append order), then `N candidates` on a terminal (the aligned form only). SPACE is the space path (else its id, else `host`), with ` as <role>`. `--since` as `events ls` takes it (`anfs_events_since`); `--layer` one of the layers. `--json`: the records as written, an array |
 
 - **The line**: `{"at","id","space","spacepath","role","actor","session","kind","layers":[...],
   "what","why","cost","rot","links":[...]}`, optional members left out when empty. `id` is a
@@ -1782,8 +1811,9 @@ the same command (anfs's tool alias).
 - **Live** when it parses, the pid runs with its `pstart`, and `renewed` is within the state's
   TTL; otherwise anyone may take it: free, dead (`dead` or `reused`), expired (`ttl`, even with
   the pid alive).
-- `wsm lease ls [SPEC]` (SPACE ROLE HOLDER STATUS SINCE RENEWED; `--json` adds id, kind, session,
-  pid, claim, times, TTLs, listener), `holder [--space SPEC] <role>` (SPACE ROLE HOLDER SESSION PID STATUS SINCE RENEWED; 0 live, 1 not), `claim
+- `wsm lease ls [SPEC]` (SPACE ROLE HOLDER STATUS SINCE RENEWED; keys `since` and `renewed_ago`;
+  `--json` adds id, kind, session, pid, claim, claimed, renewed, ttl, work_ttl, listener; the list
+  flags), `holder [--space SPEC] <role>` (SPACE ROLE HOLDER SESSION PID STATUS SINCE RENEWED; 0 live, 1 not), `claim
   [--session ID] [--pid PID] [--kind K] [--ttl D] [--work-ttl D] <role>` (prints the claim; 75 when
   live and held by another, the holder on stderr; the same session and pid again renews, same id,
   no event; **77 when `ANFS_RUN` is set**: a dispatched run never holds a lease), `renew
@@ -2033,7 +2063,7 @@ post_merge:                      # optional: a source's suite, run on its main e
   runs as they enter the queue (`queued`). Held runs are records: a restart holds them again, in
   order. **Stale is checked again when a run would start**: one that waited past `stale` ends
   `run.rejected reason=stale`. An event a rule rejected for `queue` or `rate` is **unhandled**
-  (every other record handles it): `anfs agents ls --unhandled` lists them and `anfs agents
+  (every other record handles it): `anfs agents unhandled` lists them and `anfs agents
   redispatch` takes them.
 - **`dispatcher: none`**: the space's rules are parsed and shown (`off`), never loaded nor in the
   consumer's filters; at each reload its queued and held runs end `run.canceled by=dispatcher:none`
@@ -2117,7 +2147,7 @@ An id is the full one or its last 8 characters.
 
 | Command | Does |
 | --- | --- |
-| `anfs inbox [ls] [SPEC] [--all]` | `ID STEP SPACE WHAT RUN AGE STATUS`: what waits (`--all`: the last 30 days, answered and dismissed too); STEP `dispatch` for unhandled work; `requested (at a terminal)` where only a terminal answers. On a terminal (the table's aligned form) a count follows the rows, `3 waiting` (`0 waiting` when empty; `--all`: `N in the last 30 days`); piped and `--json` never (table.sh has no footer convention: this is the first) |
+| `anfs inbox [ls] [--all]` (the list flags: `--space=`, `--step=`) | `ID STEP SPACE WHAT RUN AGE STATUS`: what waits (`--all`: the last 30 days, answered and dismissed too); STEP `dispatch` for unhandled work; `requested (at a terminal)` where only a terminal answers. On a terminal (the table's aligned form) a count follows the rows, `3 waiting` (`0 waiting` when empty; `--all`: `N in the last 30 days`); piped and `--json` never (table.sh has no footer convention: this is the first) |
 | `anfs inbox show <id> [--diff] [--log]` | the step and why it is the person's, the trigger, the run and its summary, per repo base..head with the commits and the diffstat, a warning when a `space.yml` changes, `verify:` (the last 20 lines), the exact commands, what is by hand, what follows; `would expire: ...` when it no longer holds; `--diff` the diff, `--log` the run's log; `--json` the record, the run, the verify tail. An outcome in the inbox: the state and why it is yours, the run and its job, the verdict and its reason, the summary, `verify.log`'s last 20 lines for a failed check, and the redispatch (`--note`) and dismiss commands |
 | `anfs inbox approve <id>... [--through install\|push] [--wait S] [-y]` | asks unless `-y`; a policy, a person's push and `--through push`: anfsd types the id back at the terminal instead (never `-y`). `--through` gives the run's later steps now (each its own `approval.given`). Then waits (`--wait`, 60 s; 0 not) until anfsd settled it (the record's `settled`) and prints per step what happened (`merged core f98e452..6d5753b (fast-forward)`, `installed core/pcm`, `closed r-1`, `<step> failed: ...` and `log: .../step.log`), `by hand: ...`, skipped steps, what follows (`next: install core/pcm waits for you: ... anfs inbox approve <id>`) and the run's end; a progress line on stderr only on a terminal; exit 1 when a step failed or expired; past the wait: `still running after 60s: ...` and how to check (exit 0); anfsd down: the answer acts at its start, nothing waited for |
 | `anfs inbox refuse <id> [--reason T] [--wait S] [-y]` | the run ends canceled; its job stays; waits as approve does (`refused merge <id>`, `run <id> canceled`) |
@@ -2138,13 +2168,13 @@ need not be up; a run is its id or the id's last 8 characters:
 
 | Command | Does |
 | --- | --- |
-| `anfs agents ls [SPEC] [--all]` | `RUN STATUS RULE ROLE SPACE HARNESS JOB AGE`: the runs not ended and the last day's (`--all`: all); a held run's STATUS is `held:rate` or `held:queue` |
-| `anfs agents ls --unhandled [SPEC]` | `EVENT SUBJECT RULE REASON AGE`: per rule, the events it rejected for `queue` or `rate` and never ran |
+| `anfs agents ls [--all]` (`--space=`, a RUN pattern) | `RUN STATUS RULE ROLE SPACE HARNESS JOB AGE`: the runs not ended and the last day's (`--all`: all); a held run's STATUS is `held:rate` or `held:queue` |
+| `anfs agents unhandled` | `EVENT SUBJECT RULE REASON AGE`: per rule, the events it rejected for `queue` or `rate` and never ran |
 | `anfs agents show <run>` | the record, the trigger event, the command line (the prompt cut), the job, held since, redispatched by, its events (ingested, refused, the bytes of its spool not ingested); `--json` the record and the event |
 | `anfs agents redispatch <event> [rule] [--again] [--note T] [-y]` | the event's line found in the log by its id (the UUIDv7's month, `grep -F` in each scope), `anfsd match` on it, then (asked without `-y`) a request `~/.local/state/anfsd/redispatch/<uuid>.json` (`event`, `rule`, `by`, `again`, `note`: appended to the prompt after `Redispatched by <by>, with a note:`) and SIGHUP to anfsd's pid; anfsd reads the directory at start and on SIGHUP and submits, per matching rule (or the one named), a run that skips stale, rate and loop (it may wait for the queue: `redispatch_by` in the record, `redispatch` in `run.submitted`). Refused by anfsd, in its log: a disabled rule, `dispatcher: none`, a run of it not ended, an event it handled unless `--again`. With anfsd down the request waits for its start |
 | `anfs agents logs <run> [-f]` | `out.log` through `anfsd render <harness>` (claude's stream as text); `--json` as written |
 | `anfs agents stop <run>\|--all [-y]` | the `cancel` marker (who), then SIGTERM to the run's group (the recorded process only: its start time is checked), SIGKILL 30 s later; anfsd says `run.canceled`. A run not started yet is canceled before it starts. Asks first |
-| `anfs agents rules [SPEC]` | `RULE STATUS SPACE ON AS HARNESS`, through `anfsd rules --json` |
+| `anfs agents rules` (`--space=`) | `RULE STATUS SPACE ON AS HARNESS`, through `anfsd rules --json` |
 | `anfs agents match [--event FILE\|-] [--type T --subject S --data K=V... --space SPACE] [space.yml...]` | the dry check: what each rule would do with that event (no match and why; submit: the job, cwd, environment, the harness's command line; reject and why; `disabled`: what it would do), through `anfsd match`. Starts and writes nothing |
 
 - Under the toolkit API (`agents` is a group), `ls`, `show`, `rules`, `match` and `logs` without
@@ -2586,19 +2616,19 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
                # exchange between agents or layers, one JSON line each in STATE. See "Interaction
                # candidates: anfs interaction"
   iso.sh       # install ISOs: the store ($ANFS_ISO_HOME, ~/.cache/anfs/isos), anfs_iso_fetch (resume,
-               # mirrors, sha256 or the publisher's checksum file), and the catalogue layered over the
+               # mirrors, sha256 or the publisher's checksum file), and the catalog layered over the
                # sources (isos/isos.yml, ~/.config/anfs/isos.yml first): anfs_iso_ids, anfs_iso_fetch_id.
                # pmm (its images pin a sha256; media:) and stack's ventoy use it.
                # anfs_iso_cli declares the `iso` group, written once here (cmd_iso_*, complete_iso):
-               # list (the store; -c the catalogue), catalogs, update, show, pull (alias get), add <url|file>,
-               # remove (files; -c entries of your own), path, prune. -c is the catalogue's,
+               # list (the store; -c the catalog), catalogs, update, show, pull (alias get), add <url|file>,
+               # remove (files; -c entries of your own), path, prune. -c is the catalog's,
                # as git branch -r and pacman -S; an argument is an id, a file name or a glob.
-               # A product entry finds its releases (find:, iso update; the newest kept in
+               # A product entry finds its releases (find:, iso catalog update; the newest kept in
                # ~/.cache/anfs/iso-releases.tsv); <id>@<version> is one release, --arch or
                # ANFS_ISO_ARCH its architecture (anfs_iso_release, anfs_iso_names_of, _adopt).
                # A tool adopts it with that one call beside its own declarations: anfs, pmm, ventoy.
-               # prune is refused while a catalogue is not a list of entries (anfs_iso_bad_catalogs)
-               # or there is no entry at all: an unreadable catalogue is otherwise read as empty,
+               # prune is refused while a catalog is not a list of entries (anfs_iso_bad_catalogs)
+               # or there is no entry at all: an unreadable catalog is otherwise read as empty,
                # and every file it names would be a stray. A filename with a / is never used
   table.sh     # anfs_row, anfs_table (aligned on a terminal, tab-separated piped, --json),
                # anfs_result, anfs_json_on
@@ -2782,7 +2812,7 @@ packages/pmm/tests/e2e [debian|fedora]
 ```
 
 It runs the working tree's pmm under a temp `HOME` with its own `PMM_SOCK_DIR` and the repo as
-the source `core` (its images, and the catalogue their ISOs are in); only the ISO store is the
+the source `core` (its images, and the catalog their ISOs are in); only the ISO store is the
 real one.
 
 **Jobs testing at once** (anfs-dev's `anfs work`: a job is `~/work/<job>/`, worktrees on one

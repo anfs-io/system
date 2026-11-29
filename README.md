@@ -58,7 +58,7 @@ commands.
 
 ## Getting Started
 
-`ppm list` shows every package available to you, `ppm list @` the categories they are grouped in
+`ppm list` shows every package available to you, `ppm category list` the categories they are grouped in
 (`ppm install @ai` installs one), and `ppm show <package>` explains one. A package
 brings its own software with it — you never install the tool and its configuration separately —
 and several can be named at once. Some places to start:
@@ -216,7 +216,7 @@ yours. `anfs bus status` says how each part is; `anfs bus start|stop|restart|log
 anfsd also runs **dispatch rules**: a space's `space.yml` names its roles (`agents:`), what they
 may reach beyond their job (`access:`) and which event starts which (`dispatch:`), and anfsd starts
 that agent CLI (claude, opencode, pi, antigravity) in an `anfs work` job, supervised, with nobody
-watching; its life is `run.*` events. `anfs agents ls|show|logs|stop|rules|match`. A file report's
+watching; its life is `run.*` events. `anfs agents ls|unhandled|show|logs|stop|rules|match`. A file report's
 `BACKLOG.md` is a view anfsd writes from the reports' records.
 
 And it follows `podman events`: containers and pods starting, dying, removed and their health are
@@ -256,7 +256,7 @@ anfs ships a default source list and reads yours first. In priority order:
 
 | Repo | Alias | Contents |
 | --- | --- | --- |
-| [stack](https://github.com/anfs-io/stack) | `stack` | the packages (grouped by category: `ppm list @` to see them, `ppm install @ai` for one), `containers/` and `skills/` |
+| [stack](https://github.com/anfs-io/stack) | `stack` | the packages (grouped by category: `ppm category list` to see them, `ppm install @ai` for one), `containers/` and `skills/` |
 | [system](https://github.com/anfs-io/system) | `core` | this repository — last, so everything may layer over it |
 
 `anfs src list` shows what each source provides. See each repo's README for what it holds, and

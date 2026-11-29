@@ -63,7 +63,8 @@ shipper's lag, the recorder (direct publishes into the log), dispatch (rules, ru
 (its events followed), notify (OS notifications), linger on Linux, the inbox (what waits on you), and a
 post-merge row per source (the suite on main after it moved: running, the last result, its report); exit 1
 when one is not ok (podman off or away, notify off or unavailable, a failed post-merge suite, and items
-waiting, are not failures)"
+waiting, are not failures; only the rows shown count: anfs bus status nats)" \
+  --table "SERVICE:service STATUS:status DETAIL:detail"
 cli_cmd start "Start NATS and anfsd, or the one named" --arg "[service]"
 cli_cmd stop "Stop anfsd and NATS, or the one named
 
@@ -103,11 +104,11 @@ _bus_need() {
 
 _bus_http() { curl -fsS -m 2 "http://127.0.0.1:$ANFS_NATS_HTTP_PORT/$1" 2>/dev/null; }
 
-_BUS_ROWS=() _BUS_BAD=false
+_BUS_ROWS=() _BUS_BAD=()
 # _bus_row <service> <status> <detail> [soft]: a status other than ok fails the exit, unless soft
 _bus_row() {
   _BUS_ROWS+=("$1$ANFS_US$2$ANFS_US$3")
-  [[ "$2" == ok || -n "${4:-}" ]] || _BUS_BAD=true
+  [[ "$2" == ok || -n "${4:-}" ]] || _BUS_BAD+=("${_BUS_ROWS[-1]}")
 }
 
 # A size for people: 1.2 KiB, 3.4 MiB
@@ -380,7 +381,8 @@ _bus_status_linger() {
 }
 
 cmd_status() {
-  _BUS_ROWS=() _BUS_BAD=false
+  local r
+  _BUS_ROWS=() _BUS_BAD=()
   _bus_status_nats
   _bus_status_jetstream
   _bus_status_anfsd
@@ -392,8 +394,9 @@ cmd_status() {
   _bus_status_linger
   _bus_status_inbox
   _bus_status_postmerge
-  printf '%s\n' "${_BUS_ROWS[@]}" | anfs_table "SERVICE STATUS DETAIL" "service status detail"
-  ! $_BUS_BAD
+  printf '%s\n' "${_BUS_ROWS[@]}" | anfs_table
+  # a row not ok fails the status when it is shown (the list flags: anfs bus status nats)
+  for r in ${_BUS_BAD[@]+"${_BUS_BAD[@]}"}; do ! anfs_list_match "$r" || return 1; done
 }
 
 # --- start, stop, restart, reload -------------------------------------------------------------

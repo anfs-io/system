@@ -47,6 +47,11 @@ setup() {
   run wsm --json ls acme/main/
   [ "$(yq -p json -r 'length' <<< "$output")" = 2 ]
   [ "$(yq -p json -r '.[0].files | tag' <<< "$output")" = '!!null' ]
+  # the list flags: a space by id filtered away is an empty list, no files
+  run wsm ls acme/main/tech --json --status=ok
+  [ "$output" = '[]' ]
+  run wsm ls --status=partial --columns=space,missing
+  [ "$output" = $'acme/main/tech\t1' ]
 }
 
 @test "partial: a file gone from the source is a leftover, a new one missing; a re-install is ok" {
@@ -187,6 +192,11 @@ YML
   [ "$output" = "repos/alpha $HOME/spaces/acme/main/tech/repos/alpha" ]
   run yq -p json -r '.[] | select(.space == "acme/spikes/tech") | .dir | tag' <<< "$json"
   [ "$output" = '!!null' ]
+  # the list flags
+  run wsm repo ls --status='not *' --columns=repository
+  [ "$output" = acme/spikes/tech/beta ]
+  run wsm repo ls --sort=-repository --columns=space
+  [ "$output" = $'acme/spikes/tech\nacme/main/tech' ]
   echo x > "$HOME/spaces/acme/main/tech/repos/alpha/new"
   run wsm repo ls acme/main/
   [[ "$output" == *"dirty"* && "$output" != *"beta"* ]]

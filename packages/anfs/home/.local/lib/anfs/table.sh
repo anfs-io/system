@@ -13,12 +13,24 @@
 #   } | anfs_table "ID DIR NOTE" "id dir note"
 #
 #   anfs_row    <field>...                 one row, to stdout
-#   anfs_table  "<HEADERS>" "<json keys>"  rows on stdin; both lists space-separated, one per field
+#   anfs_table                             rows on stdin, in the columns the running command
+#                                          declared (cli_cmd --table, cli.sh), with its list
+#                                          flags applied (LISTS, below)
+#   anfs_table  "<HEADERS>" "<json keys>"  rows on stdin; both lists space-separated, one per
+#                                          field. Only for a command that prints more than one
+#                                          table (a status screen): it takes no list flags
 #   anfs_sorted                            rows with a sort key as their first field: sorted by it
 #                                          (stable), the key dropped. A list by name whose first
 #                                          column is source/name keeps a name's rows together
 #   anfs_result <key> <value>...           with --json, one object (what a command did); else nothing
 #   anfs_json_on                           true when --json was given (cli.sh sets ANFS_JSON)
+#   anfs_list_match <row>                  true when the row passes the running list's patterns
+#                                          and filters: for a list whose --json is not the
+#                                          table's (the records as written: events ls)
+#   anfs_list_filtering                    true when the running list was given a pattern or a
+#                                          filter
+#   anfs_list_completing                   true while completion runs the list for its values
+#                                          (cli.sh): a slow list may skip slow work
 #
 # A row is its fields joined by $ANFS_US (0x1f): unlike a tab, bash's `read` does not fold empty
 # fields away around it, so any field may be empty.
@@ -28,6 +40,22 @@
 # for everything else. A key ending in [] is a list: its field holds the items separated by
 # spaces, shown as they are and given as an array in JSON ("provides[]" -> "provides": ["a","b"]).
 #
+# LISTS. A command whose output is one table declares it (cli_cmd --table "HEADER:key ...") and
+# calls anfs_table bare. The rows are then, in this order:
+#   kept in the cache completion reads, when no pattern and no filter was given: as received, one
+#     per line, in ${XDG_CACHE_HOME:-~/.cache}/anfs/lists/<tool>/<command, spaces as _>.tsv (600;
+#     never under bats outside the test's directories; ANFS_TABLE_NOCACHE=1: not at all, as a
+#     follow that prints a few rows at a time)
+#   filtered: the patterns (CLI_PATTERNS) against the first column, any of them; then each
+#     --<key> filter (CLI_FILTER), all of them. Globs, case-insensitive, against a field's value or
+#     its cell (- for empty, ~ for HOME), a list key's items each; a glob with no / against a
+#     source/name value's name too (deb* is core/debian-13). A comma list is any of its globs, a
+#     leading ^ none of them
+#   sorted by --sort (CLI_SORT: k1,-k2; sort -V, -f, stable), else left in the command's order
+#   cut to --columns (CLI_COLUMNS), in that order: a key with no header is headed KEY then
+# then printed in the form below. A command may read CLI_PATTERNS and CLI_FILTER to skip work it
+# need not do, but need not: what it prints is filtered here either way.
+#
 # THE RULE: a tool that reads another tool's list reads it with --json. Keys may be added to a
 # list; renaming or removing one breaks its readers. The piped form is for a person's own pipes,
 # and no tool depends on it.
@@ -35,11 +63,13 @@
 # On a terminal, and unless NO_COLOR is set, a STATUS cell that needs a person's attention is
 # colored (_anfs_tone): red for work only this machine has and git does not (dirty), or a push
 # refused (rejected), yellow for commits only this clone has (unpushed, no upstream, detached).
+# A list may give its own, ANFS_TABLE_TONES (iso ls: green verified, dim missing).
 # Piped and --json are never colored.
 #
 # ANFS_TABLE=aligned|tsv|json forces a form, ANFS_COLOR=1 color in the aligned form (tests).
 #
 # Like everything in lib/anfs/ but bash.sh: functions only, no tool's code, the bash floor (5.2).
+# A bare anfs_table needs cli.sh (the declaration).
 
 ANFS_US=$'\x1f'
 
@@ -63,8 +93,13 @@ _anfs_json_str() {
   printf '"%s"' "$s"
 }
 
-# The SGR color of a status cell, or nothing
+# The SGR color of a status cell, or nothing. ANFS_TABLE_TONES, "status=SGR ...", is a list's
+# own (lib/anfs/iso.sh's), looked at first; a _ in a status there is a space ("on_disk=32").
 _anfs_tone() {
+  local t
+  for t in ${ANFS_TABLE_TONES:-}; do
+    [[ "${t%=*}" != "${1// /_}" ]] || { REPLY="${t##*=}"; return 0; }
+  done
   case "$1" in
     dirty|"dirty, "*|rejected) REPLY=31 ;;
     unpushed|"no upstream"|detached) REPLY=33 ;;
@@ -85,9 +120,13 @@ _anfs_cell() {
 anfs_table() {
   local -a heads keys rows f widths items
   local form="${ANFS_TABLE:-}" i j k row line n cell pad color="" status=-1
-  read -ra heads <<< "$1"
-  read -ra keys <<< "$2"
-  mapfile -t rows
+  if [[ $# -eq 0 ]]; then
+    _anfs_list_rows || return
+  else
+    read -ra heads <<< "$1"
+    read -ra keys <<< "$2"
+    mapfile -t rows
+  fi
   n=${#heads[@]}
   if [[ -z "$form" ]]; then
     if anfs_json_on; then form=json
@@ -168,6 +207,174 @@ anfs_table() {
     done
     printf '%s\n' "$line"
   done
+}
+
+# --- Lists (cli_cmd --table) -------------------------------------------------------------------
+
+anfs_list_completing() {
+  [[ "${ANFS_LIST_COMPLETING:-}" == 1 ]]
+}
+
+anfs_list_filtering() {
+  local k
+  [[ ${#CLI_PATTERNS[@]} -eq 0 ]] || return 0
+  for k in "${!CLI_FILTER[@]}"; do return 0; done
+  return 1
+}
+
+# The running command's declaration, into anfs_table's heads, keys and rows (dynamic scope), the
+# rows read from stdin, cached, filtered, sorted and cut to --columns
+_anfs_list_rows() {
+  local cmd="${CLI_COMMAND:-}" r
+  if [[ -z "$cmd" || -z "${CLI_TABLE[$cmd]:-}" ]]; then
+    echo "${CLI_TOOL:-anfs}: anfs_table: ${cmd:-this command} declares no --table (cli_cmd)" >&2
+    return 70
+  fi
+  read -ra heads <<< "${CLI_TABLE_HEADS[$cmd]}"
+  read -ra keys <<< "${CLI_TABLE_KEYS[$cmd]}"
+  mapfile -t rows
+  if ! anfs_list_filtering; then
+    [[ "${ANFS_TABLE_NOCACHE:-}" == 1 ]] || _anfs_list_cache_write
+  else
+    local -a kept=()
+    _anfs_list_prep
+    for r in ${rows[@]+"${rows[@]}"}; do
+      ! _anfs_list_keep "$r" || kept+=("$r")
+    done
+    rows=(${kept[@]+"${kept[@]}"})
+  fi
+  [[ -z "${CLI_SORT:-}" || ${#rows[@]} -lt 2 ]] || _anfs_list_sort
+  [[ -z "${CLI_COLUMNS:-}" ]] || _anfs_list_columns
+  return 0
+}
+
+# The rows as received, for completion (cli.sh's cli_list_cache): written whole, then moved into
+# place, readable by this user only. A cache that cannot be written is no failure.
+_anfs_list_cache_write() {
+  local f tmp mask
+  declare -F cli_list_cache >/dev/null && cli_list_cache "$CLI_COMMAND" || return 0
+  f="$REPLY" tmp="$REPLY.$$"
+  mask=$(umask)
+  umask 077
+  if mkdir -p -- "${f%/*}" 2>/dev/null &&
+    { [[ ${#rows[@]} -eq 0 ]] || printf '%s\n' "${rows[@]}"; } > "$tmp" 2>/dev/null; then
+    mv -f -- "$tmp" "$f" 2>/dev/null || rm -f -- "$tmp"
+  else
+    rm -f -- "$tmp" 2>/dev/null
+  fi
+  umask "$mask"
+  return 0
+}
+
+# The filters of the running list, ready to test: the patterns in _AL_PATS (0x1f-separated); per
+# filter flag its
+# field's index (_AL_IDX), whether it is a list key (_AL_LIST), negated (_AL_NEG), and its globs
+# (_AL_GLOBS, 0x1f-separated)
+_anfs_list_prep() {
+  local cmd="${CLI_COMMAND:-}" k v n line
+  local -a ks=()
+  _AL_PATS="" _AL_IDX=() _AL_LIST=() _AL_NEG=() _AL_GLOBS=() _AL_FIRST_LIST=false
+  for v in ${CLI_PATTERNS[@]+"${CLI_PATTERNS[@]}"}; do _AL_PATS+="${_AL_PATS:+$ANFS_US}$v"; done
+  read -ra ks <<< "${CLI_TABLE_KEYS[$cmd]:-}"
+  [[ "${ks[0]:-}" != *"[]" ]] || _AL_FIRST_LIST=true
+  for k in "${!CLI_FILTER[@]}"; do
+    for n in "${!ks[@]}"; do [[ "${ks[$n]%\[\]}" != "$k" ]] || break; done
+    while IFS= read -r line; do
+      v="$line"
+      _AL_IDX+=("$n")
+      if [[ "${ks[$n]}" == *"[]" ]]; then _AL_LIST+=(true); else _AL_LIST+=(false); fi
+      if [[ "$v" == ^* ]]; then _AL_NEG+=(true); v="${v#^}"; else _AL_NEG+=(false); fi
+      _AL_GLOBS+=("${v//,/$ANFS_US}")
+    done <<< "${CLI_FILTER[$k]}"
+  done
+}
+
+# Whether one field matches any of <globs> (0x1f-separated): its value or its cell, each item of
+# a list; for a glob with no /, a source/name value's name too (core/debian-13 for deb*)
+_anfs_list_field() {
+  local value="$1" list="$2" g it
+  local -a globs=() items=()
+  IFS="$ANFS_US" read -ra globs <<< "$3"
+  if $list; then read -ra items <<< "$value"; else items=("$value"); fi
+  [[ ${#items[@]} -gt 0 ]] || items=("")
+  for it in "${items[@]}"; do
+    _anfs_cell "$it"
+    for g in ${globs[@]+"${globs[@]}"}; do
+      # shellcheck disable=SC2053 # the globs are globs
+      [[ "$it" == $g || "$REPLY" == $g ]] && return 0
+      # shellcheck disable=SC2053 # source/name: a glob with no / is the name's too
+      [[ "$g" != */* && "$it" == [!/~]*/* && "${it#*/}" == $g ]] && return 0
+    done
+  done
+  return 1
+}
+
+# Whether a row passes the prepared filters (_anfs_list_prep)
+_anfs_list_keep() {
+  local -a f=()
+  local i ok rc=0 nocase=false
+  IFS="$ANFS_US" read -ra f <<< "$1" || true
+  ! shopt -q nocasematch || nocase=true
+  shopt -s nocasematch
+  if [[ -n "$_AL_PATS" ]]; then
+    _anfs_list_field "${f[0]:-}" "$_AL_FIRST_LIST" "$_AL_PATS" || rc=1
+  fi
+  for i in "${!_AL_IDX[@]}"; do
+    (( rc == 0 )) || break
+    ok=false
+    ! _anfs_list_field "${f[${_AL_IDX[$i]}]:-}" "${_AL_LIST[$i]}" "${_AL_GLOBS[$i]}" || ok=true
+    [[ "$ok" != "${_AL_NEG[$i]}" ]] || rc=1
+  done
+  $nocase || shopt -u nocasematch
+  return "$rc"
+}
+
+anfs_list_match() {
+  anfs_list_filtering || return 0
+  [[ "${_AL_FOR:-}" == "${CLI_COMMAND:-}" ]] || { _anfs_list_prep; _AL_FOR="${CLI_COMMAND:-}"; }
+  _anfs_list_keep "$1"
+}
+
+# --sort: anfs_table's rows by CLI_SORT's keys (-key descending): version-aware, case-insensitive,
+# stable
+_anfs_list_sort() {
+  local k d n
+  local -a args=() ks=() want=()
+  IFS=, read -ra want <<< "$CLI_SORT"
+  for k in "${want[@]}"; do
+    d=""
+    [[ "$k" != -* ]] || { d=r; k="${k#-}"; }
+    for n in "${!keys[@]}"; do
+      [[ "${keys[$n]%\[\]}" != "$k" ]] || { args+=(-k "$((n + 1)),$((n + 1))fV$d"); break; }
+    done
+  done
+  mapfile -t rows < <(printf '%s\n' "${rows[@]}" | LC_ALL=C sort -s -t"$ANFS_US" "${args[@]}")
+}
+
+# --columns: anfs_table's heads, keys and rows cut to CLI_COLUMNS's keys, in that order; a key
+# with no header is headed by its name in capitals
+_anfs_list_columns() {
+  local k n r out
+  local -a want=() idx=() nh=() nk=() f=() nr=()
+  IFS=, read -ra want <<< "$CLI_COLUMNS"
+  for k in "${want[@]}"; do
+    for n in "${!keys[@]}"; do
+      [[ "${keys[$n]%\[\]}" == "$k" ]] || continue
+      idx+=("$n") nk+=("${keys[$n]}")
+      nh+=("${heads[$n]:-${k^^}}")
+      break
+    done
+  done
+  for r in ${rows[@]+"${rows[@]}"}; do
+    IFS="$ANFS_US" read -ra f <<< "$r" || true
+    out=""
+    for n in "${!idx[@]}"; do
+      (( n == 0 )) || out+="$ANFS_US"
+      out+="${f[${idx[$n]}]:-}"
+    done
+    nr+=("$out")
+  done
+  heads=("${nh[@]}") keys=("${nk[@]}") rows=(${nr[@]+"${nr[@]}"})
 }
 
 anfs_sorted() {

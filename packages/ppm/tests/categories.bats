@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
-# Categories: `categories:` in package.yml, `ppm list @category`, and @category expansion for
+# Categories: `categories:` in package.yml, `ppm list --categories=`, `ppm category list`, and
+# @category expansion for
 # install/remove. ppm's libs and anfs's resolver are sourced from this clone, with the sources
 # redirected into the temp dir.
 # Run: bats packages/ppm/tests/
@@ -20,9 +21,10 @@ setup() {
   # shellcheck source=/dev/null
   source "$anfs/sources.sh"
   source "$anfs/resolve.sh"
-  # cmd_list reads its options from cli.sh's CLI_OPT
+  # the lists are the commands bin/ppm declares (cli_cmd --table), run as typed (cli_call)
   source "$anfs/cli.sh"
   source "$anfs/log.sh"
+  source "$anfs/table.sh"
   export ANFS_LOG=off
   CLI_TOOL=ppm
   source "$lib/core.sh"
@@ -41,7 +43,15 @@ setup() {
   # @category asks (anfs_confirm); -y is what the tests give
   force=false
   CLI_OPT[yes]=true
+  PPM_INSTALLED_DIR="$T/state/installed"
+  cli_cmd list "Packages" --alias ls \
+    --table "PACKAGE:package STATUS:status VERSION:version :description :categories[]"
+  cli_cmd "category list" "Categories" --table "CATEGORY:category PACKAGES:packages"
+  export XDG_CACHE_HOME="$T/cache" ANFS_TABLE=tsv
 }
+
+# The rows' first column, one line
+firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
 
 # pkg <repo> <name> [package.yml lines...]
 pkg() {
@@ -51,34 +61,36 @@ pkg() {
   { echo "version: 0.1.0"; printf '%s\n' "$@"; } > "$dir/package.yml"
 }
 
-@test "list @category: every layer that declares it, in source order" {
+@test "list --categories=: every layer that declares one, in source order" {
   pkg stack claude 'categories: [ai]'
   pkg stack herdr 'categories: [ai, pde]'
   pkg stack git 'categories: [pde]'
   pkg user claude
   pkg user mine 'categories: [ai]'
-  run cmd_list @ai
-  [ "$output" = "$(printf 'user/mine\nstack/claude\nstack/herdr')" ]
-  run cmd_list @pde
-  [ "$output" = "$(printf 'stack/git\nstack/herdr')" ]
-  run cmd_list @nope
+  run cli_call list --categories=ai
+  [ "$(firsts)" = "user/mine stack/claude stack/herdr" ]
+  run cli_call list --categories=pde
+  [ "$(firsts)" = "stack/git stack/herdr" ]
+  run cli_call list --categories=nope
   [ -z "$output" ]
 }
 
-@test "list refuses an option it does not take" {
-  cli_cmd list "Packages" --opt "--installed: Only what is installed" --arg "[filter]"
+@test "list refuses an option it does not take, and has no [filter] any more" {
   run cli_call list --bogus
   [ "$status" -eq 64 ]
   [[ "$output" == *"ppm: unknown option '--bogus'"* ]]
-  [[ "$output" == *"ppm: usage: ppm list [--installed] [filter]"* ]]
+  run cli_call list --installed
+  [ "$status" -eq 64 ]
 }
 
-@test "list @: each category once, with its number of names" {
+@test "category list: each category once, with its number of names" {
   pkg stack claude 'categories: [ai]'
   pkg stack herdr 'categories: [ai, pde]'
   pkg user claude 'categories: [ai]'
-  run cmd_list @
-  [ "$output" = "$(printf 'ai  2\npde  1')" ]
+  run cli_call "category list"
+  [ "$output" = "$(printf 'ai\t2\npde\t1')" ]
+  run cli_call "category list" 'p*'
+  [ "$output" = "$(printf 'pde\t1')" ]
 }
 
 @test "expand @category: bare names once, so layers still apply" {
@@ -126,7 +138,7 @@ pkg() {
   pkg stack claude 'categories: [ai]'
   pkg stack broken 'categories: [ai'
   pkg stack herdr 'categories: ai'
-  run cmd_list @ai
+  run cli_call list --categories=ai
   [[ "$output" == *"stack/claude"* ]]
   [[ "$output" == *"stack/herdr"* ]]
   [[ "$output" == *"skipping unreadable"*"broken"* ]]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# anfs: a catalogue — the definitions of one kind across the sources, and resolving a name to one
+# anfs: a catalog — the definitions of one kind across the sources, and resolving a name to one
 #
 # pcm's services and pmm's images are found the same way: every source may hold a directory of a
 # kind (containers/, machines/images/), each definition is a directory in it with a marker file
@@ -19,7 +19,7 @@
 #   catalog_all_ids                  every id, in priority order, shadowed ones included
 #   catalog_effective_ids            the id each plain name resolves to, one per name
 #
-# One catalogue per process: catalog_load sets what the others read. A tool with two kinds loads
+# One catalog per process: catalog_load sets what the others read. A tool with two kinds loads
 # one, uses it, then loads the other.
 #
 # Requires sources.sh (gitsrc_collect, gitsrc_dir) and log.sh. Functions only; written for the

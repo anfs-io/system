@@ -4,7 +4,7 @@ version: 0.1.0
 description: Fedora 44 base image
 distro: fedora
 arch: [arm64, amd64]
-# a release in the ISO catalogue (isos/isos.yml; `pmm iso ls -c`), which pins its sha256 per arch
+# a release in the ISO catalog (isos/isos.yml; `iso catalog ls`), which pins its sha256 per arch
 iso:
   arm64: fedora-server-netinst@44
   amd64: fedora-server-netinst@44

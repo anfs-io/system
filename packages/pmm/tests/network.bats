@@ -73,7 +73,7 @@ lab() { network "$PMM_NETWORKS_HOME/lab" "$(printf 'kind: nat\nsubnet: 10.20.0.0
   [ "$(cat "$VIRSH_STUB/pmm-lab.state")" = active ]
   grep -qx "allow pmm-lab" "$PMM_BRIDGE_CONF"
   [ "$(net_state_get lab .kind)" = nat ]
-  ANFS_JSON=true run cmd_network_list
+  ANFS_JSON=true run cli_call "network list"
   [ "$(yq -p json -r '.[] | .network + " " + .kind + " " + .subnet + " " + .status' <<< "$output")" = "local/lab nat 10.20.0.0/24 active" ]
   # again: nothing new, and a stopped one is started
   echo inactive > "$VIRSH_STUB/pmm-lab.state"
@@ -131,7 +131,7 @@ lab() { network "$PMM_NETWORKS_HOME/lab" "$(printf 'kind: nat\nsubnet: 10.20.0.0
   [ "$(net_state_get lab '.kind + " " + .subnet + " " + .domain')" = "nat 10.20.0.0/24 lab" ]
   [ -z "$(net_state_get lab .id)" ]
   [ "$(net_status lab)" = active ]
-  ANFS_JSON=true run cmd_network_list
+  ANFS_JSON=true run cli_call "network list"
   [ "$(yq -p json -r '.[] | .network + " " + .kind + " " + .subnet + " " + .status' <<< "$output")" = "lab nat 10.20.0.0/24 active" ]
   # show prints it as the YAML a definition holds
   run cli_call "network show" lab
@@ -157,7 +157,7 @@ lab() { network "$PMM_NETWORKS_HOME/lab" "$(printf 'kind: nat\nsubnet: 10.20.0.0
   # a bridged one is the name of a bridge the host has
   host_bridge br0
   cli_call "network create" lan --kind bridged --interface br0 >/dev/null
-  ANFS_JSON=true run cmd_network_list
+  ANFS_JSON=true run cli_call "network list"
   [ "$(yq -p json -r '.[] | select(.network == "lan") | .kind + " " + .subnet' <<< "$output")" = "bridged br0" ]
   run cli_call "network show" lan
   [ "$(sed -n '/^# machines\/networks\/lan\/network.yml$/,$p' <<< "$output" | yq -r '.kind + " " + .interface')" = "bridged br0" ]
@@ -275,7 +275,7 @@ lab() { network "$PMM_NETWORKS_HOME/lab" "$(printf 'kind: nat\nsubnet: 10.20.0.0
   line=$(grep "machines/plain/disk.qcow2" "$PMM_CALLS" | grep qemu-system)
   [[ "$line" == *"netdev=net0,mac=$(state_get plain .mac) -display none"* ]]
   [ "$(state_get plain .mac)" != "$(state_get edge .mac)" ]
-  ANFS_JSON=true run cmd_list
+  ANFS_JSON=true run cli_call list
   [ "$(yq -p json -r '.[] | select(.machine == "local/web1") | .address' <<< "$output")" = 10.20.0.11 ]
   [ "$(yq -p json -r '.[] | select(.machine == "local/edge") | .address' <<< "$output")" = "127.0.0.1:$PMM_SSH_PORT_BASE" ]
   run cmd_show web1
@@ -309,7 +309,7 @@ lab() { network "$PMM_NETWORKS_HOME/lab" "$(printf 'kind: nat\nsubnet: 10.20.0.0
   [ "$(net_status lab)" = active ]
   [ "$(net_status iso)" = active ]
   [ "$(state_get web '.interfaces[0].address')" = 10.20.0.2 ]
-  ANFS_JSON=true run cmd_network_list
+  ANFS_JSON=true run cli_call "network list"
   [ "$(yq -p json -r '.[] | select(.network == "acme/lab") | .machines' <<< "$output")" = "web" ]
 }
 

@@ -4,7 +4,7 @@
 #
 # A machine's media are what a person would plug in: an ISO is a CD, any other file a USB drive
 # (a raw disk image such as a Ventoy stick's, or a qcow2). One is named by its path, or by its id
-# in the ISO catalogue (lib/anfs/iso.sh), which is downloaded into the shared store when needed.
+# in the ISO catalog (lib/anfs/iso.sh), which is downloaded into the shared store when needed.
 #
 # Media in the definition (media:) boot after the machine's disk: an empty disk falls through to
 # the installer, and what it installs boots from then on. Media given for one run (`pmm up
@@ -15,7 +15,7 @@
 
 PMM_BLANK_DISK=20G
 
-# A media entry: a path when it looks like one or names a file, else an ISO catalogue id
+# A media entry: a path when it looks like one or names a file, else an ISO catalog id
 _media_is_path() { [[ "$1" == */* || "$1" == "~"* || "$1" == .* || -e "$1" ]]; }
 _media_expand() { local p="$1"; [[ "$p" != "~"* ]] || p="$HOME${p:1}"; echo "$p"; }
 
@@ -25,11 +25,11 @@ media_problem() {
   if _media_is_path "$m"; then
     [[ -f "$(_media_expand "$m")" ]] || echo "warning media: $(_media_expand "$m") is not a file here"
   elif ! command -v yq >/dev/null 2>&1 || ! anfs_iso_known "$m"; then
-    echo "error media: '$m' is not a file or an ISO in the catalogue (pmm iso ls -c)"
+    echo "error media: '$m' is not a file or an ISO in the catalog (iso catalog ls)"
   fi
 }
 
-# The file of a media entry, downloading a catalogue ISO that is not in the store yet
+# The file of a media entry, downloading a catalog ISO that is not in the store yet
 media_file() {
   local m="$1" f
   if _media_is_path "$m"; then

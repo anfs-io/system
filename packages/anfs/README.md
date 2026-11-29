@@ -4,8 +4,9 @@ The `anfs` command and everything the tools share:
 
 | Linked to | What |
 | --- | --- |
-| `~/.local/bin/anfs` | `anfs src` (and `anfs src install <source>`; `anfs src push [source...\|--all] [-n]` pushes the current branch of each source ahead of its upstream, plain `git push`, one row each, pushed once more when the pre-push hook bumped versions and said `bumped: push again`), the stacks (`anfs list|show|install|remove|path`), `anfs implode`, `anfs iso` (the ISO catalogue and store; `pmm iso` and `ventoy iso` are the same commands) |
-| `~/.local/lib/anfs/` (one link: a library a pull brings is there at once) | the libraries every tool sources: `platform.sh` (`platform`, `os`), `link.sh`, `manifest.sh` and `files.sh` (how packages and spaces are placed: links, `links:`/`files:`/`platforms:`, copies), `paths.sh` (where everything lives, and every tool's settings: `anfs_load_conf`), `sources.sh` (the source lists), `repo.sh` (one clone at one path: clone, state, pull, ssh, push; and the `push` command `anfs src` and `wsm repo` share), `resolve.sh` (finding resources, ordering them by dependency), `stacks.sh` (stacks: the manifest, install and remove, the record), `iso.sh` (the ISO store, its catalogue and the `iso` commands) |
+| `~/.local/bin/anfs` | `anfs src` (and `anfs src install <source>`; `anfs src push [source...\|--all] [-n]` pushes the current branch of each source ahead of its upstream, plain `git push`, one row each, pushed once more when the pre-push hook bumped versions and said `bumped: push again`), the stacks (`anfs list|show|install|remove|path`), `anfs implode`, `anfs iso` (the `iso` tool below) |
+| `~/.local/bin/iso` | the ISO catalog and the store every tool shares (`lib/anfs/iso.sh`): `iso ls\|pull\|rm\|path\|prune\|add\|update\|show`, and `iso catalog ls\|rm\|sources`; `ISO_ARCH` (amd64) is what an id means, in `~/.config/iso/iso.env`. pmm and ventoy call the library, not the command |
+| `~/.local/lib/anfs/` (one link: a library a pull brings is there at once) | the libraries every tool sources: `platform.sh` (`platform`, `os`), `link.sh`, `manifest.sh` and `files.sh` (how packages and spaces are placed: links, `links:`/`files:`/`platforms:`, copies), `paths.sh` (where everything lives, and every tool's settings: `anfs_load_conf`), `sources.sh` (the source lists), `repo.sh` (one clone at one path: clone, state, pull, ssh, push; and the `push` command `anfs src` and `wsm repo` share), `resolve.sh` (finding resources, ordering them by dependency), `stacks.sh` (stacks: the manifest, install and remove, the record), `iso.sh` (the ISO store, its catalog and the `iso` commands) |
 | `~/.config/anfs/system.list` | the default sources (`anfs src ssh` switches a clone's `origin`, never this list: its URL is only used for the first clone; `anfs src list` shows the origin) |
 | `~/.config/anfs/anfs.env` | anfs's own settings (`ANFS_*`, shared by the tools) and Homebrew's, each documented with its default; each tool ships its own `~/.config/<tool>/<tool>.env` |
 | `~/.config/sh/anfs.sh` | the shell wrapper that reloads the shell after `anfs install`, `remove` and `src install` |
@@ -20,7 +21,7 @@ duplicate search and a yes) or a markdown file (appended as `## r-<date>-<n> <ti
 ```bash
 anfs report check                       # can this machine file one (ok/fail per item; exit 1 on a fail)
 anfs report status <id>                 # open, closed, fixed, or available (the fix is in this host's checkout)
-anfs report ls [--open]                 # ID STATUS PACKAGE TITLE AGE of the reports where they are filed
+anfs report ls [--status=open]          # ID STATUS PACKAGE TITLE AGE of the reports where they are filed
 anfs report wait <id> --timeout 3600    # until available (0) or the timeout (1)
 anfs report close <id> --commit <sha>   # whoever merges the fix: recorded, and the issue closed
 anfs report close <id> --reason TEXT    # closed with no fix (not a bug); status says closed

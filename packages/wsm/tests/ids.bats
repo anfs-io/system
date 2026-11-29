@@ -26,12 +26,16 @@ setup() {
   [[ "$(sed -n 2p "$SD/fresh/space.yml")" == "id: $output "* ]]
 }
 
-@test "wsm id: an id spec, a prefix's SPACE ID rows, the space around .; a space with none is 1" {
+@test "wsm id: an id spec, a prefix's SPACE STATUS ID rows (the list flags), the space around .; a space with none is 1" {
   run wsm id acme/main/tech
   [ "$status" -eq 0 ] && [ "$output" = acmetech22 ]
   run wsm id acme/main/
   [ "$status" -eq 0 ]
-  [ "$output" = $'acme/main/bare\t-\nacme/main/tech\tacmetech22' ]
+  [ "$output" = $'acme/main/bare\tno id\t-\nacme/main/tech\tok\tacmetech22' ]
+  run wsm id acme/main/ --status='no id'
+  [ "$output" = $'acme/main/bare\tno id\t-' ]
+  run wsm id acme/main/ --columns=space,id --json
+  [ "$output" = '[{"space":"acme/main/bare","id":null},{"space":"acme/main/tech","id":"acmetech22"}]' ]
   wsm install acme/main/tech >/dev/null
   cd "$HOME/spaces/acme/main/tech"
   run wsm id

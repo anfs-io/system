@@ -28,10 +28,12 @@ cli_cmd shell "Log in to a running machine" \
   --alias ssh --passthrough --opt "-u --user USER: As that user" --arg "machine" --arg "[word...]"
 cli_cmd exec "Run a command in a running machine: <machine> -- <cmd>..." \
   --passthrough --opt "-u --user USER: As that user" --arg "machine" --arg "cmd..."
-cli_cmd ps "Running machines: NAME ARCH BACKEND PID SSH"
+cli_cmd ps "Running machines: NAME ARCH BACKEND PID SSH" \
+  --table "NAME:name ARCH:arch BACKEND:backend PID:pid SSH:ssh"
 cli_cmd list "Every machine, defined, made or running
 
-Every machine, defined, made or running: NAME SOURCE IMAGE STATE ADDRESS" --alias ls
+Every machine, defined, made or running: MACHINE STATUS IMAGE ADDRESS" --alias ls \
+  --table "MACHINE:machine STATUS:status IMAGE:image ADDRESS:address"
 cli_cmd show "Settings, the build it is on, snapshots" --arg "machine"
 cli_cmd reset "Recreate the machine from a snapshot, or onto its image's current build" \
   --opt "-y --yes: Do not ask before replacing its disk" --arg "machine" --arg "[snapshot]"
@@ -41,7 +43,8 @@ cli_cmd path "Print the definition directory" --arg "machine"
 cli_cmd cd "Change to a machine definition (requires the pmm shell function)" --arg "[machine]"
 cli_cmd validate "Check definitions (all if none given); up runs it first" --arg "[machine...]"
 cli_group snapshot "Saved copies of a machine's disk"
-cli_cmd "snapshot list" "A machine's snapshots: NAME BUILD" --alias ls --arg "machine"
+cli_cmd "snapshot list" "A machine's snapshots: NAME BUILD" --alias ls --arg "machine" \
+  --table "NAME:name BUILD:build"
 cli_cmd "snapshot create" "Save the machine's disk
 
 Save the machine's disk (stopped first, restarted after); with no
@@ -49,7 +52,8 @@ name, named for the time" --opt "-y --yes: Do not ask before replacing a snapsho
   --arg "machine" --arg "[snapshot]"
 cli_cmd "snapshot remove" "Delete a snapshot" --alias rm --opt "-y --yes: Do not ask before deleting" --arg "machine" --arg "snapshot"
 cli_group image "What machines run from: definitions and their builds"
-cli_cmd "image list" "Images, a row per built arch: NAME SOURCE ARCH STATE KEY ..." --alias ls --arg "[image...]"
+cli_cmd "image list" "Images, a row per built arch: IMAGE STATUS ARCH KEY ..." --alias ls \
+  --table "IMAGE:image STATUS:status ARCH:arch KEY:key DISK:disk BACKEND:backend USER:user SSHKEY:sshkey HELD:held[] BUILT:built TESTED:tested"
 cli_cmd "image show" "Definition, its from: chain, every file a build reads, and its builds" --arg "image"
 cli_cmd "image new" "A new image definition: a child or a copy of one
 
@@ -75,7 +79,8 @@ cli_cmd "image path" "Print the definition directory" \
 cli_cmd "image cd" "Change to an image definition (requires the pmm shell function)" --arg "[image]"
 cli_cmd "image validate" "Check definitions (all if none given); build runs it first" --arg "[image...]"
 cli_group network "Networks machines are on: names, fixed addresses, bridges (Linux)"
-cli_cmd "network list" "Networks: NAME SOURCE KIND SUBNET STATE MACHINES" --alias ls
+cli_cmd "network list" "Networks: NETWORK STATUS KIND SUBNET MACHINES" --alias ls \
+  --table "NETWORK:network STATUS:status KIND:kind SUBNET:subnet MACHINES:machines"
 cli_cmd "network create" "Make a network now; recorded with pmm's data, no definition" \
   --opt "--kind KIND: nat, isolated or bridged" --opt "--subnet CIDR: For nat and isolated: 10.20.0.0/24" \
   --opt "--interface BRIDGE: For bridged: a bridge the host has" \
@@ -91,8 +96,6 @@ cli_cmd "network remove" "Take networks away
 
 Take networks away; refused while machines are on one. A definition
 is kept" --alias rm --opt "-y --yes: Do not ask before taking them away" --arg "network..."
-# The iso group is lib/anfs/iso.sh's, the same in every tool that uses ISOs
-anfs_iso_cli
 cli_cmd install "Create and start machines
 
 Create and start machines; source/ is everything that source defines:

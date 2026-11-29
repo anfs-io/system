@@ -474,7 +474,7 @@ cmd_ps() {
     name=$(basename "$d")
     mach_running "$name" || continue
     anfs_row "$name" "$(cat "$d/arch" 2>/dev/null)" "$(cat "$d/backend" 2>/dev/null)" "$(cat "$d/pid")" "$(mach_address "$name")"
-  done | anfs_table "NAME ARCH BACKEND PID SSH" "name arch backend pid ssh"
+  done | anfs_table
 }
 
 # --- show, remove -------------------------------------------------------------------------------

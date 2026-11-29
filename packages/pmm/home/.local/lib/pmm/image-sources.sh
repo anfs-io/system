@@ -8,11 +8,11 @@
 # Finding definitions across the sources is anfs's (lib/anfs/catalog.sh). An image is a directory
 # with an image.yml, in a source's machines/images/ or in $PMM_IMAGES_HOME, which comes first.
 #
-# There is one catalogue per process, and machines are the other kind (sources.sh): canon,
+# There is one catalog per process, and machines are the other kind (sources.sh): canon,
 # all_ids and effective_ids answer for whichever was loaded last. The `image` commands run with
 # this one loaded. What a machine needs to know about its image is asked in a subshell that
 # loads it (image_def_dir, image_build and image_ensure_built in settings.sh), so the machines'
-# catalogue is still there afterwards.
+# catalog is still there afterwards.
 load_images()   { catalog_load machines/images image.yml "$PMM_LOCAL_SOURCE" "$PMM_IMAGES_HOME"; }
 source_dir()    { catalog_source_dir "$1"; }
 source_index()  { catalog_source_index "$1"; }
@@ -112,7 +112,7 @@ EOF
 
 # The images half of `pmm install <source>/`: build every image the source defines (with
 # PMM_INSTALL=validate, only validate them). True when the source has none. Run with the image
-# catalogue loaded.
+# catalog loaded.
 images_install() {
   local src="$1" id
   local -a images=()

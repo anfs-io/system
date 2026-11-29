@@ -57,9 +57,13 @@ CLI_TOOL=ppm
 if [[ -f "$ANFS_LIB_DIR/config.sh" ]]; then source "$ANFS_LIB_DIR/config.sh"; fi
 cli_cmd list "Available packages, and the version installed
 
-Available packages, and the version installed (a filter narrows it;
-@category: its packages, @: the categories)" --alias ls \
-  --opt "--installed: Only what is installed" --arg "[filter]"
+Available packages, and the version installed; an installed package no
+source has any more too. --status=installed,outdated: what is installed;
+--categories=ai: a category's (ppm category list: the categories)" --alias ls \
+  --table "PACKAGE:package STATUS:status VERSION:version :description :categories[]"
+cli_group category "The categories packages are grouped in (package.yml categories:)"
+cli_cmd "category list" "Each category, with its number of packages" --alias ls \
+  --table "CATEGORY:category PACKAGES:packages"
 cli_cmd install "Install packages and their dependencies" \
   --opt "-c --config: Config only: no hooks, no declared software" \
   --opt "-f --force: Replace conflicting files" \

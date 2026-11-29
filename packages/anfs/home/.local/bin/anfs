@@ -14,8 +14,6 @@
 # Commands:
 #   src <add|remove|list|ssh|update>   the source lists (~/.config/anfs/{user,system}.list)
 #   src push [source...|--all] [-n]    push sources ahead of their upstream (lib/anfs/repo.sh)
-#   iso <list|show|pull|add|...>       the ISO catalogue and store (lib/anfs/iso.sh; pmm and
-#                                      ventoy have the same group)
 #   list | show | install | remove | path   stacks (lib/anfs/stacks.sh): the manifest, applied
 #                                      tool by tool, and its record for remove
 #   src install [-y] <source>...       every resource of each source, tool by tool
@@ -27,7 +25,7 @@
 #                                      filed where ANFS_REPORT_TO says (lib/anfs/report.sh)
 #   interaction <note|list>           candidates for a structured exchange between agents or
 #                                      layers, noted as met (lib/anfs/interaction.sh)
-#   events ls [spec...] [--all] [-f [--once]] [--type G] [--subject S] [--since D] [--by A] [--after ID]
+#   events ls [spec...] [--all] [-f [--once]] [--type=G] [--subject=S] [--since D] [--by=A] [--after ID]
 #                                      the event log of every space and the host scope, or of
 #                                      the spaces named (lib/anfs/events.sh; wsm events ls too)
 #   events validate [spec|file...] [--all]
@@ -38,7 +36,8 @@
 #                                      install.sh added (Homebrew when it installed it)
 #
 # Tools: each tool by what it manages (`anfs machine ...` is `pmm ...`, exec'd), its name an alias:
-#   package (ppm)  container (pcm)  machine (pmm)  skill (psm)  space (wsm)
+#   package (ppm)  container (pcm)  machine (pmm)  skill (psm)  space (wsm)  iso (iso: the ISO
+#   catalog and store, lib/anfs/iso.sh)
 #
 # From packages: `anfs <name>`, when anfs declares no such command, execs ~/.local/bin/anfs-<name>
 # with the rest of the line (anfs-dev/dev's anfs work and anfs hooks). Nothing of a package is
@@ -69,8 +68,6 @@ source "$ANFS_LIB_DIR/resolve.sh"
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/stacks.sh" ]]; then source "$ANFS_LIB_DIR/stacks.sh"; fi
 # shellcheck source=/dev/null
-if [[ -f "$ANFS_LIB_DIR/iso.sh" ]]; then source "$ANFS_LIB_DIR/iso.sh"; fi
-# shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/listener.sh" ]]; then source "$ANFS_LIB_DIR/listener.sh"; fi
 
 # The command line (lib/anfs/cli.sh): every command is a cmd_<name> function below
@@ -92,7 +89,8 @@ if [[ -f "$ANFS_LIB_DIR/events.sh" ]]; then source "$ANFS_LIB_DIR/events.sh"; fi
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/interaction.sh" ]]; then source "$ANFS_LIB_DIR/interaction.sh"; fi
 cli_group src "The sources every tool reads"
-cli_cmd "src list" "The sources in priority order: status, and what each provides" --alias ls
+cli_cmd "src list" "The sources in priority order: status, and what each provides" --alias ls \
+  --table "$GITSRC_LIST_TABLE"
 cli_cmd "src add" "Add a source to your list (and clone it)" \
   --opt "--top: Before your other sources (highest priority)" --arg "url" --arg "[alias]"
 cli_cmd "src remove" "Take a source off your list" --alias rm \
@@ -111,9 +109,8 @@ pre-push hook refused with \"bumped: push again\" (it committed the
 version bumps) is pushed once more, once" \
   --opt "--all: Every source ahead of its upstream" \
   --opt "-n --dry-run: Say what would be pushed: the branch, its upstream, the commits" \
-  --arg "[source...]"
-# The iso group is lib/anfs/iso.sh's, the same in every tool that uses ISOs
-! declare -F anfs_iso_cli >/dev/null || anfs_iso_cli
+  --arg "[source...]" \
+  --table "SOURCE:source STATUS:status BRANCH:branch UPSTREAM:upstream :commits :error"
 cli_cmd "src install" "Install everything a source holds
 
 Install everything a source holds: its packages (ppm),
@@ -123,11 +120,13 @@ tool itself." --opt "-y --yes: Do not ask before installing whole sources" --arg
 # Stacks, anfs's own resource (lib/anfs/stacks.sh)
 cli_cmd list "Every stack in every source: STACK STATUS VERSION
 
-Every stack in every source: STACK STATUS VERSION (installed, partial, -)" --alias ls
+Every stack in every source: STACK STATUS VERSION (installed, partial, -)" --alias ls \
+  --table "STACK:stack STATUS:status VERSION:version"
 cli_cmd show "A stack's resources, in install order, and their status
 
 A stack's resources through the stacks it depends on, in install
-order: declared and actual status, and the stack that brought each in" --arg "stack"
+order: declared and actual status, and the stack that brought each in" --arg "stack" \
+  --table "KIND:kind RESOURCE:resource DECLARED:declared ACTUAL:actual FROM:from"
 cli_cmd install "Install stacks, and the stacks they depend on
 
 Install stacks: the stacks they depend on, then packages, skills,
@@ -164,7 +163,8 @@ what is missing. No step named means all of them." \
   --opt "--install PACKAGE: A package on offer to install (or all); may be repeated" \
   --opt "--repo REPO: Your repo: local, new (also published, by a package that can), or a git URL" \
   ${_onboard_opts[@]+"${_onboard_opts[@]}"} \
-  --arg "[step...]"
+  --arg "[step...]" \
+  --table "STEP:step PACKAGE:package STATUS:status DETAIL:detail"
 cli_cmd implode "Remove everything the toolkit put on this machine
 
 Remove everything the toolkit put on this machine: the other
@@ -178,7 +178,8 @@ Homebrew if it installed it)." \
 cli_cmd callbacks "Who listens to which tool's events
 
 Who listens to which tool's events (ppm and wsm emit
-install and remove): tool, listener, ok or stale, handler" --arg "[tool]"
+install and remove): tool, listener, ok or stale, handler" \
+  --table "TOOL:tool LISTENER:listener STATUS:status HANDLER:handler"
 cli_cmd log "Print the log every tool writes; of one tool when named" \
   --opt "-f --follow: Keep printing as it grows" --arg "[tool]"
 cli_cmd rpc "The toolkit's API: JSON requests on stdin, answers on stdout
@@ -213,6 +214,8 @@ _anfs_tool container pcm "Containers: podman compose services"
 _anfs_tool machine   pmm "Machines, their images and networks"
 _anfs_tool skill     psm "Agent skills"
 _anfs_tool space     wsm "Spaces"
+ANFS_TOOL_OF[iso]=iso
+cli_cmd iso "ISOs: the catalog and the store (iso <command>)"
 
 # Commands from packages: an executable anfs-<name> in ~/.local/bin, for a name anfs does not
 # declare. Read from the file names alone, so help and completion start no process.
@@ -358,13 +361,13 @@ ppm_callback_state() {
 cmd_callbacks() {
   _need_lib anfs_callbacks_ls callbacks.sh
   local out
-  out=$(anfs_callbacks_ls "$@")
+  out=$(anfs_callbacks_ls)
   if [[ -z "$out" ]]; then
-    if declare -F anfs_json_on >/dev/null && anfs_json_on; then echo '[]'; else echo "no callbacks registered${1:+ with $1}"; fi
+    if declare -F anfs_json_on >/dev/null && anfs_json_on; then echo '[]'; else echo "no callbacks registered"; fi
     return 0
   fi
   _need_lib anfs_table table.sh
-  printf '%s\n' "${out//$'\t'/$ANFS_US}" | anfs_table "TOOL LISTENER STATUS HANDLER" "tool listener status handler"
+  printf '%s\n' "${out//$'\t'/$ANFS_US}" | anfs_table
 }
 
 cmd_log() {

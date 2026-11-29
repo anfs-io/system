@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# ppm list: PACKAGE STATUS VERSION, the three statuses, --installed and the --json keys. ppm's
+# ppm list: PACKAGE STATUS VERSION, the three statuses, the list flags and the --json keys. ppm's
 # libs and anfs's are sourced from this clone, sources and trackers redirected into the temp dir.
 # Run: bats packages/ppm/tests/list.bats
 
@@ -19,7 +19,7 @@ setup() {
   # shellcheck source=/dev/null
   source "$anfs/sources.sh"
   source "$anfs/resolve.sh"
-  # cmd_list reads its options from cli.sh's CLI_OPT
+  # the list is the command bin/ppm declares (cli_cmd --table), run as typed (cli_call)
   source "$anfs/cli.sh"
   source "$anfs/log.sh"
   source "$anfs/table.sh"
@@ -41,7 +41,13 @@ setup() {
   PPM_INSTALLED_DIR="$T/state/installed"
   mkdir -p "$PPM_INSTALLED_DIR"
   force=false yes=true
+  cli_cmd list "Packages" --alias ls \
+    --table "PACKAGE:package STATUS:status VERSION:version :description :categories[]"
+  # completion's cache, kept in the test's directories
+  export XDG_CACHE_HOME="$T/cache"
 }
+
+list() { cli_call list "$@"; }
 
 # pkg <repo> <name> <version>: a package in a source
 pkg() {
@@ -63,34 +69,54 @@ fixture() {
 
 @test "list: the header is PACKAGE STATUS VERSION" {
   fixture
-  ANFS_TABLE=aligned run cmd_list
+  ANFS_TABLE=aligned run list
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" =~ ^PACKAGE\ +STATUS\ +VERSION$ ]]
 }
 
 @test "list: installed, outdated and -, with the installed version, else the source's" {
   fixture
-  ANFS_TABLE=tsv run cmd_list
+  ANFS_TABLE=tsv run list
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\nstack/nvim\t-\t1.0.0\nstack/zsh\toutdated\t0.9.0')" ]
 }
 
 @test "list: a source older than the tracker is still installed" {
   pkg stack git 0.1.0; installed stack git 0.2.0
-  ANFS_TABLE=tsv run cmd_list
+  ANFS_TABLE=tsv run list
   [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0')" ]
 }
 
-@test "list --installed: only what is installed, with its status" {
+@test "list --status=installed,outdated: only what is installed, with its status" {
   fixture
-  CLI_OPT[installed]=true
-  ANFS_TABLE=tsv run cmd_list
+  ANFS_TABLE=tsv run list --status=installed,outdated
   [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\nstack/zsh\toutdated\t0.9.0')" ]
+  ANFS_TABLE=tsv run list --status=-
+  [ "$output" = "$(printf 'stack/nvim\t-\t1.0.0')" ]
+}
+
+@test "list: an installed package no source has any more is listed, after the sources' ones" {
+  fixture
+  installed gone old 1.0.0
+  ANFS_TABLE=tsv run list
+  [ "${lines[3]}" = "$(printf 'gone/old\tinstalled\t1.0.0')" ]
+  ANFS_TABLE=tsv run list --status=installed
+  [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\ngone/old\tinstalled\t1.0.0')" ]
+}
+
+@test "list: patterns over PACKAGE (a glob with no / the name too), --sort" {
+  fixture
+  ANFS_TABLE=tsv run list 'z*' 'stack/g*'
+  [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "stack/git stack/zsh" ]
+  ANFS_TABLE=tsv run list --sort=-version
+  [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "stack/nvim stack/zsh stack/git" ]
+  run list nvim --bogus=x
+  [ "$status" -eq 64 ]
 }
 
 @test "list --json: package, status (null when not installed), version, description, categories; no installed key" {
   fixture
-  ANFS_TABLE=json run cmd_list
+  ANFS_TABLE=json run list
   [ "$status" -eq 0 ]
   [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["categories","description","package","status","version"]]' ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/nvim") | .status' <<< "$output")" = "null" ]
@@ -103,7 +129,7 @@ fixture() {
   printf 'version: 0.2.0\ndescription: "Git, with its config: aliases and hooks"\ncategories: [pde, ai]\n' \
     > "$ANFS_SOURCES_HOME/stack/packages/git/package.yml"
   printf 'version: 1.0.0\ncategories: pdt\n' > "$ANFS_SOURCES_HOME/stack/packages/nvim/package.yml"
-  ANFS_TABLE=json run cmd_list
+  ANFS_TABLE=json run list
   [ "$status" -eq 0 ]
   [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["categories","description","package","status","version"]]' ]
   [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/git") | [.description, .categories]' <<< "$output")" = '["Git, with its config: aliases and hooks",["pde","ai"]]' ]
@@ -114,7 +140,7 @@ fixture() {
 @test "list: the description stays out of the table a person reads" {
   fixture
   printf 'version: 0.2.0\ndescription: Git and its config\n' > "$ANFS_SOURCES_HOME/stack/packages/git/package.yml"
-  ANFS_TABLE=tsv run cmd_list
+  ANFS_TABLE=tsv run list
   [ "${lines[0]}" = "$(printf 'stack/git\tinstalled\t0.2.0')" ]
 }
 

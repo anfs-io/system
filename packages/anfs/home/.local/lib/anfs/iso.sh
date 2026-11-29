@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# anfs: install ISOs — one store, one downloader, one catalogue
+# anfs: install ISOs — one store, one downloader, one catalog
 #
 # pmm builds images from ISOs and boots machines from them, ventoy puts them on a stick. They
 # are the same files, so they are kept once ($ANFS_ISO_HOME), fetched one way, and named in one
-# catalogue that the sources layer like everything else.
+# catalog that the sources layer like everything else.
 #
 # THE STORE
 #   $ANFS_ISO_HOME (default $ANFS_CACHE_HOME/isos: everything in it can be downloaded again).
@@ -24,10 +24,10 @@
 #       "hash  file", "hash *file", BSD "SHA256 (file) = hash", or a file holding only the hash
 #   anfs_iso_sha256 <file>                           its sha256, hex
 #
-# THE CATALOGUE
+# THE CATALOG
 #   isos.yml files, the highest priority first: $ANFS_CONFIG_HOME/isos.yml (hand-made), then
 #   isos/isos.yml in each source, in source order. Each is a list of entries of two kinds:
-#     a product, which finds its releases:          a fixed release, as iso add writes one:
+#     a product, which finds its releases:          a fixed release, as iso catalog add writes one:
 #     - id: debian-netinst                          - id: omarchy
 #       name: Debian netinst                          name: Omarchy 4.0.4
 #       arch: {amd64: amd64, arm64: arm64}            version: 4.0.4         (optional)
@@ -47,13 +47,13 @@
 #   A reference is <id> or <id>@<version>: a product's newest release, or the newest whose
 #   version starts with <version> (@13: 13.x). Its architecture is --arch, else $ANFS_ISO_ARCH
 #   (a tool's: ventoy sets it from VENTOY_ARCH), else this machine's. The newest release found
-#   per product and architecture is kept in $ANFS_ISO_RELEASES (iso update writes it; a release
+#   per product and architecture is kept in $ANFS_ISO_RELEASES (iso catalog update writes it; a release
 #   that is not there is found when it is asked for), so naming a product reads no page.
 #
 #   anfs_iso_catalogs              the files that exist, in priority order
 #   anfs_iso_ids                   every id, once
 #   anfs_iso_get <ref> <field>     a field of its entry ("" when unset; url: one per line)
-#   anfs_iso_known <ref>           true when the catalogue has its id
+#   anfs_iso_known <ref>           true when the catalog has its id
 #   anfs_iso_release [--offline] [--arch A] <ref>   the release: ANFS_ISO_R[id arch version
 #                                  file sha sum_url ref], ANFS_ISO_R_URLS (2: --offline, unknown)
 #   anfs_iso_file [--offline] [--arch A] <ref>      where its file is in the store, there or not
@@ -61,37 +61,39 @@
 #                                  read them, or they are a map). Read as empty by the rest, which
 #                                  is why `iso list` reports them and `iso prune` refuses to run
 #   anfs_iso_fetch_id [--force] [--arch A] <ref>    anfs_iso_fetch for a release. One with no
-#                                  url (a file `iso add` copied in) is its file, while it is there
+#                                  url (a file `iso catalog add` copied in) is its file, while it is there
 #   anfs_iso_names_of <name>...    "<name> <ref> <arch>" for each file name an entry gives: a
 #                                  fixed file, a product's newest, an older one by its file:
 #   anfs_iso_adopt [--arch A] <ref> <file>          a local copy into the store, checked first
-#   cmd_iso_catalogs  the catalogue files and their entry counts (iso catalogs)
 #   anfs_iso_files_of <var> <ref>  the store's files of a reference, the newest release first
 #
 # THE COMMANDS
-#   anfs_iso_cli                   declare the `iso` group (lib/anfs/cli.sh). A tool that uses ISOs
-#                                  calls it beside its own declarations, and has
-#   Like git branch and pacman -Q/-S: a verb is the store's, and -c makes it the catalogue's
-#   where both make sense (ls, rm). An argument is an id, a file name, or a glob over either.
-#     <tool> iso ls [glob...]      what the store has: ISO STATUS FILE SIZE (verified, unverified,
-#                                  outdated, unlisted, unknown, partial)
-#     <tool> iso ls -c [glob...]   the catalogue: ISO STATUS ARCH VERSION FILE SIZE (present,
-#                                  unverified, missing, invalid, unresolved)
-#     <tool> iso update [id...]    ask the publishers for each product's newest release
-#     <tool> iso show <id|glob>... each entry, the catalogue file that defines it, its releases
-#     <tool> iso pull [-f] [--arch A] <ref>...      download and verify into the store (alias: get)
-#     <tool> iso add <url|file>    an entry of your own, in $ANFS_CONFIG_HOME/isos.yml
-#     <tool> iso rm <ref|file|glob>...  delete files from the store. It asks (-y), and warns of a
+#   anfs_iso_cli                   declare the iso tool's commands (lib/anfs/cli.sh): bin/iso,
+#                                  the one command for the catalog and the store. Other tools
+#                                  (pmm, ventoy) call the functions above, not the commands.
+#   A verb is the store's; the catalog's are the catalog group. An argument is an id, a file
+#   name, or a glob over either. The lists take the list flags (cli_cmd --table, lib/anfs/cli.sh):
+#   patterns over ISO, --status=, --file=, --sort=, --columns=.
+#     iso ls [pattern...]          what the store has: ISO STATUS ARCH VERSION FILE SIZE
+#                                  (verified, unverified, outdated, unlisted, unknown, partial)
+#     iso catalog ls [pattern...]  the catalog: the same columns (present, unverified, missing,
+#                                  invalid, unresolved)
+#     iso src ls          the catalog files and their entry counts
+#     iso catalog rm <id|glob>...  drop entries of your own; their files stay
+#     iso catalog update [id...]           ask the publishers for each product's newest release
+#     iso catalog show <id|glob>...        each entry, the catalog file that defines it, its releases
+#     iso pull [-f] [--arch A] <ref>...   download and verify into the store (alias: get)
+#     iso catalog add <url|file>           an entry of your own, in $ANFS_CONFIG_HOME/isos.yml
+#     iso rm <ref|file|glob>...    delete files from the store. It asks (-y), and warns of a
 #                                  file with no url to pull it again
-#     <tool> iso rm -c <id|glob>...    drop entries of your own; their files stay
-#     <tool> iso path [--arch A] <ref>  the file's path in the store, there or not
-#     <tool> iso prune [-y]        delete the files in the store no entry names now (strays, and
-#                                  releases an entry has moved on from). Refused while a catalogue
+#     iso path [--arch A] <ref>    the file's path in the store, there or not
+#     iso prune [-y]               delete the files in the store no entry names now (strays, and
+#                                  releases an entry has moved on from). Refused while a catalog
 #                                  cannot be read, or when there is no entry at all
-#   They are written here once (cmd_iso_*, complete_iso), so anfs, pmm and ventoy cannot differ.
+#   The commands are cmd_iso_* (complete_iso for a tab press); bin/iso maps its names onto them.
 #
 # Requires paths.sh, log.sh, table.sh (ANFS_US) and sources.sh (after anfs_gitsrc_env); the
-# catalogue needs yq, the commands cli.sh.
+# catalog needs yq, the commands cli.sh.
 # Functions only; written for the bash floor (5.2, see bash.sh).
 
 : "${ANFS_ISO_HOME:=$ANFS_CACHE_HOME/isos}"
@@ -148,7 +150,7 @@ _anfs_iso_download() {
   return 1
 }
 
-# A file name in the store: not empty, no directory part. A catalogue's `filename` is joined to
+# A file name in the store: not empty, no directory part. A catalog's `filename` is joined to
 # the store's path, and `iso remove` deletes what that names.
 _anfs_iso_name_ok() {
   [[ -n "$1" && "$1" != */* && "$1" != . && "$1" != .. ]]
@@ -212,7 +214,7 @@ anfs_iso_fetch() {
   return 1
 }
 
-# --- the catalogue --------------------------------------------------------------------------
+# --- the catalog --------------------------------------------------------------------------
 
 anfs_iso_catalogs() {
   local i f
@@ -227,15 +229,15 @@ anfs_iso_catalogs() {
 anfs_iso_bad_catalogs() {
   local f
   while IFS= read -r f; do
-    # Empty, or comments only: a catalogue with no entries
+    # Empty, or comments only: a catalog with no entries
     grep -qvE '^[[:space:]]*(#.*|---)?$' "$f" 2>/dev/null || continue
     yq -e 'tag == "!!seq" and all_c(tag == "!!map" and has("id"))' "$f" >/dev/null 2>&1 || echo "$f"
   done < <(anfs_iso_catalogs)
 }
 
-# The catalogue file that defines <id>: the first, in priority order. yq's == takes * and ? as
+# The catalog file that defines <id>: the first, in priority order. yq's == takes * and ? as
 # wildcards ("debian" == "*" is true), so an id with either is never looked up: none has them
-# (iso add allows letters, digits, . _ -), and a glob is for _anfs_iso_resolve.
+# (iso catalog add allows letters, digits, . _ -), and a glob is for _anfs_iso_resolve.
 _anfs_iso_catalog_of() {
   local f
   [[ "$1" != *[\*\?]* ]] || return 1
@@ -248,8 +250,60 @@ _anfs_iso_catalog_of() {
   return 1
 }
 
-# A reference is <id>, or <id>@<version>; the id is what the catalogue knows
+# A reference is <id>, or <id>@<version>; the id is what the catalog knows
 anfs_iso_known() { _anfs_iso_catalog_of "${1%%@*}" >/dev/null; }
+
+# The source each catalog file is (local: yours, else the source's alias), into the global
+# ANFS_ISO_SOURCE_OF[file]; and the source of each id that counts (its first catalog), into
+# ANFS_ISO_ID_SOURCE[id]. Read once, and again with --fresh (each command starts with it, as a
+# catalog may have changed since); one yq per catalog.
+declare -gA ANFS_ISO_SOURCE_OF=() ANFS_ISO_ID_SOURCE=()
+_ANFS_ISO_SOURCES_READ=false
+_anfs_iso_sources() {
+  local i f id
+  [[ "${1:-}" != --fresh ]] || { _ANFS_ISO_SOURCES_READ=false; ANFS_ISO_SOURCE_OF=() ANFS_ISO_ID_SOURCE=(); }
+  $_ANFS_ISO_SOURCES_READ && return 0
+  _ANFS_ISO_SOURCES_READ=true
+  ANFS_ISO_SOURCE_OF[$ANFS_ISO_LOCAL_CATALOG]=local
+  gitsrc_collect
+  for i in "${!GITSRC_NAMES[@]}"; do
+    ANFS_ISO_SOURCE_OF["$(gitsrc_dir "${GITSRC_NAMES[$i]}")/isos/isos.yml"]="${GITSRC_NAMES[$i]}"
+  done
+  while IFS= read -r f; do
+    while IFS= read -r id; do
+      [[ -z "$id" || -n "${ANFS_ISO_ID_SOURCE[$id]:-}" ]] || ANFS_ISO_ID_SOURCE[$id]="${ANFS_ISO_SOURCE_OF[$f]:-}"
+    done < <(yq -r '.[].id' "$f" 2>/dev/null)
+  done < <(anfs_iso_catalogs)
+}
+
+# <source>/<id> as the lists show it: the id's source, prefixed (the bare id when none is known)
+anfs_iso_qualified() {
+  [[ -n "$1" ]] || { echo ""; return 0; }
+  _anfs_iso_sources
+  local src="${ANFS_ISO_ID_SOURCE[${1%%@*}]:-}"
+  echo "${src:+$src/}$1"
+}
+
+# An argument as the commands take it, into REPLY (a reference: <id> or <id>@<version>) and
+# REPLY_ARCH (the architecture a file name says; "" otherwise): <id>[@<version>], the same with
+# <source>/ before it (the source has to be the one whose entry counts), or a file name an entry
+# gives (a fixed entry's, a product's release by its file: template). 1: none of them.
+anfs_iso_arg() {
+  local arg="$1" src="" line
+  REPLY="" REPLY_ARCH=""
+  if [[ "$arg" == */* ]]; then
+    src="${arg%%/*}" arg="${arg#*/}"
+    _anfs_iso_sources
+    if [[ -n "${ANFS_ISO_ID_SOURCE[${arg%%@*}]:-}" && "${ANFS_ISO_ID_SOURCE[${arg%%@*}]}" != "$src" ]]; then
+      anfs_die "$1: ${arg%%@*} is ${ANFS_ISO_ID_SOURCE[${arg%%@*}]}/${arg%%@*}, not $src's (an id's entry is the first catalog's that has it: iso src ls)"
+    fi
+  fi
+  if anfs_iso_known "$arg"; then REPLY="$arg"; return 0; fi
+  [[ -z "$src" && "$arg" == *.* ]] || return 1
+  line=$(anfs_iso_names_of "$arg" | head -n1)
+  [[ -n "$line" ]] || return 1
+  IFS=$'\t' read -r _ REPLY REPLY_ARCH <<< "$line"
+}
 
 anfs_iso_ids() {
   local f id
@@ -346,7 +400,7 @@ _anfs_iso_pick_arch() {
 # A release is <id>@<version>; a version given is a prefix (@13: the newest 13.x; 13 then the end,
 # a . or a -). The newest found is kept in $ANFS_ISO_RELEASES (one line per id and architecture:
 # id, arch, version, file, sha256, the other values found, the date), so naming a product reads
-# no page until iso update asks again.
+# no page until iso catalog update asks again.
 
 : "${ANFS_ISO_RELEASES:=$ANFS_CACHE_HOME/iso-releases.tsv}"
 
@@ -491,7 +545,7 @@ anfs_iso_release() {
   ref="$1" id="${1%%@*}"
   [[ "$ref" != *@* ]] || want="${ref#*@}"
   ANFS_ISO_R=() ANFS_ISO_R_URLS=() ANFS_ISO_R_SUM_URLS=() _ANFS_ISO_V=()
-  anfs_iso_known "$id" || { anfs_warn "no ISO '$id' in the catalogue"; return 1; }
+  anfs_iso_known "$id" || { anfs_warn "no ISO '$id' in the catalog"; return 1; }
 
   if ! _anfs_iso_is_product "$id"; then
     # one file: the architecture asked for is the one it is used as, whatever it says
@@ -518,7 +572,7 @@ anfs_iso_release() {
   ANFS_ISO_R[id]="$id" ANFS_ISO_R[arch]="${picked%% *}"
   _ANFS_ISO_V[arch]="${picked#* }"
 
-  # a release the entry pins: its sum and values from the catalogue, no page read
+  # a release the entry pins: its sum and values from the catalog, no page read
   if [[ -n "$want" ]] && IFS="$ANFS_US" read -r names sha < <(_anfs_iso_pinned "$id" "$want" "${ANFS_ISO_R[arch]}"); then
     _anfs_iso_names_load "$names"
     _ANFS_ISO_V[version]="$want"
@@ -598,7 +652,7 @@ anfs_iso_fetch_id() {
   done
   anfs_iso_release "${opts[@]}" "$1" || return 1
   if [[ ${#ANFS_ISO_R_URLS[@]} -eq 0 ]]; then
-    # An entry `iso add` made from a file: there is nowhere to download it from
+    # An entry `iso catalog add` made from a file: there is nowhere to download it from
     _anfs_iso_name_ok "${ANFS_ISO_R[file]}" || { anfs_warn "$1: its entry names no file in the store"; return 1; }
     file="$ANFS_ISO_HOME/${ANFS_ISO_R[file]}"
     if [[ -f "$file" ]] && { [[ -z "${ANFS_ISO_R[sha]}" ]] || _anfs_iso_verified "$file" "${ANFS_ISO_R[sha]}"; }; then
@@ -606,7 +660,7 @@ anfs_iso_fetch_id() {
       echo "$file"
       return 0
     fi
-    anfs_warn "$1: no url in the catalogue, and its file is not in the store"
+    anfs_warn "$1: no url in the catalog, and its file is not in the store"
     return 1
   fi
   args=(--name "${ANFS_ISO_R[file]}")
@@ -739,48 +793,64 @@ anfs_iso_adopt() {
 }
 
 # --- the iso command ------------------------------------------------------------------------
-# One group for every tool that uses ISOs: the tool calls anfs_iso_cli beside its own
-# declarations (after cli.sh and table.sh), and the commands below are its `iso` commands.
+# bin/iso's commands: it calls anfs_iso_cli after cli.sh and table.sh. Each is a cmd_iso_*
+# function, mapped onto the tool's own name below.
+
+# The STATUS colors of the two lists (table.sh): green is a file that is there and checked; yellow
+# one there to look at (not checked, superseded, half downloaded) or an entry with no release yet;
+# red what cannot be trusted (a bad name, a catalog unread); dim what is not there, or no entry's
+ANFS_ISO_TONES="verified=32 present=32 unverified=33 outdated=33 partial=33 unresolved=33 invalid=31 unknown=31 unreadable=31 missing=2 unlisted=2"
 
 anfs_iso_cli() {
-  cli_group iso "ISOs: the catalogue, and the store every tool shares"
-  cli_cmd "iso list" "The ISOs in the store, or the catalogue's with -c
+  cli_cmd list "The ISOs in the store
 
-The store: ISO STATUS FILE SIZE, ISO the releases the file is (<id>@<version>).
+ISO STATUS ARCH VERSION FILE SIZE, a row for each release a file is (a file
+two entries name is two rows):
   verified    its sha256 is recorded
   unverified  none is
   outdated    a release its entry has moved on from (iso prune deletes it)
   unlisted    no entry names it
-  unknown     a catalogue cannot be read
+  unknown     a catalog cannot be read
   partial     a download not finished
--c, the catalogue: ISO STATUS ARCH VERSION FILE SIZE, one row per entry and
-architecture: present, unverified, missing, invalid (its file name), or
-unresolved (a product whose release no iso update has found yet).
-An id, a file name or a glob over either takes some: iso ls 'deb*'" --alias ls \
-    --opt "-c --catalog: The catalogue's entries, not the store's files" --arg "[iso...]"
-  cli_cmd "iso catalogs" "The catalogue files, in priority order, and how many entries each has
+A pattern takes some: iso ls 'deb*', iso ls --file='*arm64*'; a status:
+iso ls --status=outdated,unlisted. The catalog's entries, in the same
+columns: iso catalog ls" --alias ls \
+    --table "ISO:iso STATUS:status ARCH:architecture VERSION:version FILE:file SIZE:size"
+  cli_cmd pull "Download releases into the store and verify them
 
-SOURCE CATALOG ENTRIES STATUS: yours (~/.config/anfs/isos.yml, source local)
-first, then each source's isos/isos.yml. ok; unreadable (not a list of entries
-with ids: its entries count for nothing); none yet (yours, before iso add)."
-  cli_cmd "iso update" "Ask the publishers for each product's newest release
+<id> is the newest release (found now when no iso catalog update has), <id>@13 the
+newest 13.x, <id>@13.7.0 that one; a glob over the ids each of them
+('fedora*'). A file that is there is left." --alias get \
+    --opt "-f --force: Download again" --opt "--arch ARCH: amd64 or arm64 (default: ISO_ARCH)" \
+    --arg "iso..."
+  cli_cmd remove "Delete ISOs from the store
 
-A product is an entry with find: steps (the pages its publisher lists its
-releases in). What they say is kept (~/.cache/anfs/iso-releases.tsv), so
-ls -c, show and pull read it with no network. ISO STATUS ARCH VERSION WAS:
-new, updated, same, or failed (the last release found is kept)." --arg "[iso...]"
-  cli_cmd "iso show" "Each entry: where it is defined, its releases, files and sums
+Ids (every release of it in the store), <id>@<version>, file names, or a glob
+over either. The entry stays: pull fetches it again when it has a url (a file
+iso catalog add copied in, or one no entry names, is gone for good). Entries of your
+own: iso catalog rm." --alias rm --opt "-y --yes: Do not ask before deleting" --arg "stored..."
+  cli_cmd path "Print a release's path in the store, there or not" \
+    --opt "--arch ARCH: amd64 or arm64 (default: ISO_ARCH)" --arg "iso"
+  cli_cmd prune "Delete the files in the store no entry names now
+
+Strays and outdated releases. Refused while a catalog cannot be read, or when
+there are no entries at all." --opt "-y --yes: Do not ask before deleting"
+  cli_group catalog "The catalog: the ISOs you could have (iso src: where they come from)"
+  cli_cmd "catalog list" "The catalog's entries, and whether the store has each
+
+ISO STATUS ARCH VERSION FILE SIZE (as iso ls), one row per entry and
+architecture: present, unverified, missing (not in the store: iso pull),
+invalid (its file name), or unresolved (a product whose release no iso catalog update
+has found yet). ISO is <source>/<id>: the catalog whose entry counts
+(yours are local/). A pattern takes some (iso catalog ls 'deb*'); what the
+store does not have: iso catalog ls --status=missing" --alias ls \
+    --table "ISO:iso STATUS:status ARCH:architecture VERSION:version FILE:file SIZE:size :name :catalog"
+  cli_cmd "catalog show" "Each entry: where it is defined, its releases, files and sums
 
 An id, or a glob over the ids. A product shows its find: steps and templates,
 then per architecture the release found; a fixed entry its URLs and sum, and
 the other ids that name the same file." --arg "iso..."
-  cli_cmd "iso pull" "Download releases into the store and verify them
-
-<id> is the newest release (found now when no iso update has), <id>@13 the
-newest 13.x, <id>@13.7.0 that one. A file that is there is left." --alias get \
-    --opt "-f --force: Download again" --opt "--arch ARCH: amd64 or arm64 (default: this machine's)" \
-    --arg "iso..."
-  cli_cmd "iso add" "Add an entry of your own, from a URL or a file
+  cli_cmd "catalog add" "Add an entry of your own, from a URL or a file
 
 In ~/.config/anfs/isos.yml, first in priority. A URL is recorded, and fetched
 by pull; a file is copied into the store and pinned by its sha256. The id is
@@ -788,20 +858,48 @@ the file's name without its extension unless given." \
     --opt "--id ID: Its id" --opt "--name TEXT: A description" --opt "--arch ARCH: amd64 or arm64" \
     --opt "--sha256 HEX: Pin the content" --opt "--checksum-url URL: The publisher's checksum file" \
     --opt "-f --force: Replace the entry of that id" --arg "url|file"
-  cli_cmd "iso remove" "Delete ISOs from the store, or entries of your own with -c
+  cli_cmd "catalog remove" "Drop entries of your own from the catalog; their files stay
 
-Ids (every release of it in the store), <id>@<version>, file names, or a glob
-over either. The entry stays: pull fetches it again when it has a url (a file
-iso add copied in, or one no entry names, is gone for good). -c: entries of
-your own from the catalogue instead, by id or glob; their files stay." --alias rm \
-    --opt "-c --catalog: Remove entries of your own (~/.config/anfs/isos.yml), not files" \
-    --opt "-y --yes: Do not ask before deleting" --arg "iso..."
-  cli_cmd "iso path" "Print a release's path in the store, there or not" \
-    --opt "--arch ARCH: amd64 or arm64 (default: this machine's)" --arg "iso"
-  cli_cmd "iso prune" "Delete the files in the store no entry names now
+Ids or a glob over them, in ~/.config/anfs/isos.yml (iso rm deletes files)." --alias rm \
+    --opt "-y --yes: Do not ask before removing" --arg "iso..."
+  cli_cmd "catalog update" "Ask the publishers for each product's newest release
 
-Strays and outdated releases. Refused while a catalogue cannot be read, or when
-there are no entries at all." --opt "-y --yes: Do not ask before deleting"
+A product is an entry with find: steps (the pages its publisher lists its
+releases in). What they say is kept (~/.cache/anfs/iso-releases.tsv), so
+catalog ls, show and pull read it with no network. ISO STATUS ARCH VERSION
+WAS: new, updated, same, or failed (the last release found is kept)." --arg "[iso...]" \
+    --table "ISO:iso STATUS:status ARCH:architecture VERSION:version WAS:was :file"
+  cli_group src "The sources: the catalog files the entries come from"
+  cli_cmd "src list" "Each source's catalog file, in priority order, and its entry count
+
+SOURCE CATALOG ENTRIES STATUS: yours (~/.config/anfs/isos.yml, source local)
+first, then each source's isos/isos.yml. ok; unreadable (not a list of entries
+with ids: its entries count for nothing); none yet (yours, before iso catalog add).
+A source is added and removed with anfs src add|remove." --alias ls \
+    --table "SOURCE:source CATALOG:catalog ENTRIES:entries STATUS:status"
+  cli_cmd "src path" "Print a source's catalog directory, or the one an id is in
+
+A source (iso src ls), or an id: the directory of the catalog
+whose entry counts. None: yours, ~/.config/anfs." --arg "[source]"
+  cli_cmd "src cd" "Change to a source's catalog directory (needs the iso shell function)
+
+A source's isos/ directory, or the one with the catalog that defines an
+id. None: yours, ~/.config/anfs (where iso catalog add writes)." --arg "[source]"
+  # The tool's names for the commands: defined here, not when iso.sh is sourced, so pmm's and
+  # ventoy's own cmd_list and the like are never touched
+  cmd_list() { _anfs_iso_list_store; }
+  cmd_catalog_list() { _anfs_iso_list_catalog; }
+  cmd_src_cd() { echo "iso src cd needs the iso shell function (source ~/.config/sh/anfs.sh)" >&2; exit 1; }
+  cmd_src_path() { _anfs_iso_catalog_path "$@"; }
+  cmd_src_list() { cmd_iso_catalogs "$@"; }
+  cmd_catalog_remove() { _anfs_iso_remove_entries "$@"; }
+  cmd_catalog_update() { cmd_iso_update "$@"; }
+  cmd_catalog_show() { cmd_iso_show "$@"; }
+  cmd_pull() { cmd_iso_pull "$@"; }
+  cmd_catalog_add() { cmd_iso_add "$@"; }
+  cmd_remove() { _anfs_iso_remove_files "$@"; }
+  cmd_path() { cmd_iso_path "$@"; }
+  cmd_prune() { cmd_iso_prune "$@"; }
 }
 
 _anfs_iso_need() {
@@ -809,10 +907,10 @@ _anfs_iso_need() {
 }
 
 _anfs_iso_unknown() {
-  anfs_die "no ISO '$1' in the catalogue (list them with: $CLI_TOOL iso ls -c)"
+  anfs_die "no ISO '$1' in the catalog (list them with: iso catalog ls)"
 }
 
-# Warn about each catalogue file that cannot be read; true when there is one
+# Warn about each catalog file that cannot be read; true when there is one
 _anfs_iso_warn_bad() {
   local f bad=1
   while IFS= read -r f; do
@@ -828,7 +926,7 @@ _anfs_iso_bytes() {
 }
 
 # Every entry that counts (an id's first, in priority order), a row per architecture: id, name,
-# arch (ours), version, file name, kind (fixed, product, or pinned), the catalogue file. A
+# arch (ours), version, file name, kind (fixed, product, or pinned), the catalog file. A
 # product's version and file are the cache's newest ("" before any is found); each release it
 # pins is a row too (pinned), so the file an image names is never a stray. One yq per file.
 _anfs_iso_entries() {
@@ -912,23 +1010,33 @@ _anfs_iso_strays() {
   done
 }
 
-# True when no glob was given (the array named <var> is empty), or one matches a word: an id, a
-# file name. Usage: _anfs_iso_wanted <var> <word>...
-_anfs_iso_wanted() {
-  local -n _wanted_pats="$1"
-  local p w
-  shift
-  [[ ${#_wanted_pats[@]} -gt 0 ]] || return 0
-  for p in "${_wanted_pats[@]}"; do
-    for w in "$@"; do
-      # shellcheck disable=SC2053 # the pattern is a glob
-      [[ -n "$w" && "$w" == $p ]] && return 0
-    done
+# iso src path [source|id]: the directory of a source's catalog, or of the one that
+# defines an id; yours with none
+_anfs_iso_catalog_path() {
+  local want="${1:-local}" f
+  _anfs_iso_sources --fresh
+  for f in "${!ANFS_ISO_SOURCE_OF[@]}"; do
+    [[ "${ANFS_ISO_SOURCE_OF[$f]}" == "$want" ]] || continue
+    [[ "$want" == local || -f "$f" ]] || anfs_die "$want has no catalog ($(anfs_display "$f"))"
+    dirname "$f"
+    return 0
   done
-  return 1
+  if f=$(_anfs_iso_catalog_of "${want%%@*}"); then dirname "$f"; return 0; fi
+  anfs_die "$want is no source with a catalog and no id in one (iso src ls lists them)"
 }
 
-# iso catalogs: a row per catalogue file, yours first (there or not), then each source's
+# The sources that have a catalog, for a tab press (src cd and path): local, and each source's directory name
+complete_source() {
+  local d
+  echo local
+  for d in "$ANFS_SOURCES_HOME"/*/isos/isos.yml; do
+    [[ -f "$d" ]] || continue
+    d="${d%/isos/isos.yml}"
+    echo "${d##*/}"
+  done
+}
+
+# iso src ls: a row per catalog file, yours first (there or not), then each source's
 cmd_iso_catalogs() {
   local i f
   _anfs_iso_need
@@ -943,7 +1051,7 @@ cmd_iso_catalogs() {
       f="$(gitsrc_dir "${GITSRC_NAMES[$i]}")/isos/isos.yml"
       [[ ! -f "$f" ]] || _anfs_iso_catalog_row "$f" "${GITSRC_NAMES[$i]}"
     done
-  } | anfs_table "SOURCE CATALOG ENTRIES STATUS" "source catalog entries status"
+  } | anfs_table
 }
 _anfs_iso_catalog_row() {
   local f="$1" n=0 status=ok
@@ -957,27 +1065,19 @@ _anfs_iso_catalog_row() {
   anfs_row "$2" "$f" "$n" "$status"
 }
 
-cmd_iso_list() {
-  if ${CLI_OPT[catalog]:-false}; then
-    _anfs_iso_list_catalog "$@"
-  else
-    _anfs_iso_list_store "$@"
-  fi
-}
-
-# iso ls -c [glob...]: the catalogue, each entry and architecture with whether its file is in
-# the store
+# iso catalog ls: the catalog, each entry and architecture with whether its file is in the store
 _anfs_iso_list_catalog() {
-  local -a pats=("$@")
-  local id name arch version fname kind catalog f size bad=false
+  local id name arch version fname kind catalog f size src bad=false
   _anfs_iso_need
-  # Before the rows: an unreadable catalogue's entries are not among them
+  _anfs_iso_sources --fresh
+  # Before the rows: an unreadable catalog's entries are not among them
   ! _anfs_iso_warn_bad || bad=true
   size=_anfs_iso_size
   ! anfs_json_on || size=_anfs_iso_bytes
   while IFS="$ANFS_US" read -r id name arch version fname kind catalog; do
-    _anfs_iso_wanted pats "$id" "$fname" "$id${version:+@$version}" || continue
+    src="${ANFS_ISO_SOURCE_OF[$catalog]:-}"
     f="$ANFS_ISO_HOME/$fname"
+    id="${src:+$src/}$id"
     if [[ "$kind" == product && -z "$fname" ]]; then
       anfs_row "$id" unresolved "$arch" "" "" "" "$name" "$catalog"
     elif _anfs_iso_name_ok "$fname"; then
@@ -986,26 +1086,35 @@ _anfs_iso_list_catalog() {
       # an entry with no file name, or one that is not a name in the store, has no file
       anfs_row "$id" invalid "$arch" "$version" "$fname" "" "$name" "$catalog"
     fi
-  done < <(_anfs_iso_entries) |
-    anfs_table "ISO STATUS ARCH VERSION FILE SIZE" "iso status architecture version file size name catalog"
+  done < <(_anfs_iso_entries) | ANFS_TABLE_TONES="$ANFS_ISO_TONES" anfs_table
   [[ -n "$(anfs_iso_catalogs)" ]] || anfs_json_on ||
-    anfs_warn "no ISO catalogue: isos/isos.yml in a source, or $(anfs_display "$ANFS_ISO_LOCAL_CATALOG") ($CLI_TOOL iso add)"
+    anfs_warn "no ISO catalog: isos/isos.yml in a source, or $(anfs_display "$ANFS_ISO_LOCAL_CATALOG") (iso catalog add)"
   ! $bad
 }
 
-# iso ls [glob...]: the files in the store, each with the releases that name it (else the one it
-# was fetched for, from <file>.id) and its status
+# The architecture a file's name says, or nothing
+_anfs_iso_arch_of_name() {
+  case "${1,,}" in
+    *x86_64*|*amd64*|*x86*|*x64*) echo amd64 ;;
+    *aarch64*|*arm64*) echo arm64 ;;
+    *) echo "" ;;
+  esac
+}
+
+# iso ls: the files in the store, each with the releases that name it (else the one it was
+# fetched for, from <file>.id) and its status
 _anfs_iso_list_store() {
-  local -a pats=("$@")
   local id name arch version fname kind catalog f base ids rec rid plain state size rows="" bad=false
-  local -A named=() known=()
+  local -A named=() known=() arch_of=()
   _anfs_iso_need
+  _anfs_iso_sources --fresh
   ! _anfs_iso_warn_bad || bad=true
   size=_anfs_iso_size
   ! anfs_json_on || size=_anfs_iso_bytes
   while IFS="$ANFS_US" read -r id name arch version fname kind catalog; do
     known[$id]=1
     _anfs_iso_name_ok "$fname" || continue
+    arch_of[$fname]="$arch"
     [[ " ${named[$fname]:-} " == *" $id${version:+@$version} "* ]] ||
       named[$fname]+="${named[$fname]:+ }$id${version:+@$version}"
   done < <(_anfs_iso_entries)
@@ -1043,53 +1152,58 @@ _anfs_iso_list_store() {
         [[ -z "$rec" ]] || rid=$(_anfs_iso_rec_id "$rec")
         ids=""
         [[ -z "$rec" ]] || ids=$(_anfs_iso_rec_ref "$rec")
+        [[ "$rec" != *:* ]] || arch_of[$base]="${rec##*:}"
         state=unlisted
         # fetched for an entry that names another file now
         [[ -z "$rid" || -z "${known[$rid]:-}" ]] || state=outdated
-        # a catalogue that cannot be read may name it: not known to be unlisted
+        # a catalog that cannot be read may name it: not known to be unlisted
         ! $bad || state=unknown
       fi
     fi
-    plain=""
-    for rid in $ids; do plain+=" ${rid%%@*}"; done
-    # shellcheck disable=SC2086 # the ids are words
-    _anfs_iso_wanted pats $ids $plain "$base" || continue
-    rows+="$(anfs_row "$ids" "$state" "$base" "$($size "$f")")"$'\n'
-  done
-  printf '%s' "$rows" | anfs_table "ISO STATUS FILE SIZE" "iso[] status file size"
-  if [[ -z "$rows" ]] && ! anfs_json_on; then
-    if [[ ${#pats[@]} -gt 0 ]]; then
-      anfs_warn "nothing in the store matches ${pats[*]} (the catalogue: $CLI_TOOL iso ls -c ${pats[*]})"
-    else
-      anfs_warn "nothing in the store ($(anfs_display "$ANFS_ISO_HOME")): $CLI_TOOL iso pull <id> (the catalogue: $CLI_TOOL iso ls -c)"
+    arch="${arch_of[$base]:-}"
+    [[ -n "$arch" ]] || arch=$(_anfs_iso_arch_of_name "$base")
+    if [[ -z "$ids" ]]; then
+      rows+="$(anfs_row "" "$state" "$arch" "" "$base" "$($size "$f")")"$'\n'
     fi
+    for rid in $ids; do
+      plain=""
+      [[ "$rid" != *@* ]] || plain="${rid#*@}"
+      rows+="$(anfs_row "$(anfs_iso_qualified "${rid%%@*}")" "$state" "$arch" "$plain" "$base" "$($size "$f")")"$'\n'
+    done
+  done
+  printf '%s' "$rows" | ANFS_TABLE_TONES="$ANFS_ISO_TONES" anfs_table
+  if [[ -z "$rows" ]] && ! anfs_json_on; then
+    anfs_warn "nothing in the store ($(anfs_display "$ANFS_ISO_HOME")): iso pull <id> (the catalog: iso catalog ls)"
   fi
   ! $bad
 }
 
-# The ids <id|glob>... name, in catalogue order and each once, into _ANFS_ISO_IDS. An id the
-# catalogue does not have, or a glob that matches none, is an error. <id>@<version> keeps its
+# The ids <id|glob>... name, in catalog order and each once, into _ANFS_ISO_IDS, with
+# _ANFS_ISO_ARCHS beside it (a file name's architecture; "" for the rest). An argument is what
+# anfs_iso_arg takes; a glob matches the ids and <source>/<id>. An id the
+# catalog does not have, or a glob that matches none, is an error. <id>@<version> keeps its
 # version.
 _anfs_iso_resolve() {
   local arg id matched
   local -a all=()
   local -A seen=()
-  _ANFS_ISO_IDS=()
+  _ANFS_ISO_IDS=() _ANFS_ISO_ARCHS=()
   mapfile -t all < <(anfs_iso_ids)
+  _anfs_iso_sources --fresh
   for arg in "$@"; do
     if [[ "$arg" != *[\*\?\[]* ]]; then
-      anfs_iso_known "$arg" || _anfs_iso_unknown "$arg"
-      [[ -n "${seen[$arg]:-}" ]] || { seen[$arg]=1; _ANFS_ISO_IDS+=("$arg"); }
+      anfs_iso_arg "$arg" || _anfs_iso_unknown "$arg"
+      [[ -n "${seen[$REPLY $REPLY_ARCH]:-}" ]] || { seen[$REPLY $REPLY_ARCH]=1; _ANFS_ISO_IDS+=("$REPLY"); _ANFS_ISO_ARCHS+=("$REPLY_ARCH"); }
       continue
     fi
     matched=false
     for id in "${all[@]}"; do
       # shellcheck disable=SC2053 # the pattern is a glob
-      [[ "$id" == $arg ]] || continue
+      [[ "$id" == $arg || "${ANFS_ISO_ID_SOURCE[$id]:-}/$id" == $arg ]] || continue
       matched=true
-      [[ -n "${seen[$id]:-}" ]] || { seen[$id]=1; _ANFS_ISO_IDS+=("$id"); }
+      [[ -n "${seen[$id ]:-}" ]] || { seen[$id ]=1; _ANFS_ISO_IDS+=("$id"); _ANFS_ISO_ARCHS+=(""); }
     done
-    $matched || anfs_die "no ISO in the catalogue matches $arg (list them with: $CLI_TOOL iso ls -c)"
+    $matched || anfs_die "no ISO in the catalog matches $arg (list them with: iso catalog ls)"
   done
 }
 
@@ -1159,12 +1273,12 @@ _anfs_iso_show_product() {
       printf '  %-12s %s\n' "file:" "$(anfs_display "$f") ($(_anfs_iso_state "$f")${size:+, $size})"
       printf '  %-12s %s\n' "sha256:" "${sha:-none found}"
     else
-      printf '%-14s %s\n' "${pair%%=*}:" "no release found yet ($CLI_TOOL iso update ${id%%@*})"
+      printf '%-14s %s\n' "${pair%%=*}:" "no release found yet (iso catalog update ${id%%@*})"
     fi
   done
 }
 
-# iso update [id|glob...]: each product's newest release, asked of its publisher
+# iso catalog update [id|glob...]: each product's newest release, asked of its publisher
 cmd_iso_update() {
   local id pair was version file sha names date status rc=0 rows=""
   local -a ids=() ps=()
@@ -1180,7 +1294,7 @@ cmd_iso_update() {
     while IFS= read -r id; do
       ! _anfs_iso_is_product "$id" || ids+=("$id")
     done < <(anfs_iso_ids)
-    [[ ${#ids[@]} -gt 0 ]] || anfs_json_on || anfs_info "No product in the catalogue: every entry is a fixed release"
+    [[ ${#ids[@]} -gt 0 ]] || anfs_json_on || anfs_info "No product in the catalog: every entry is a fixed release"
   fi
   for id in "${ids[@]}"; do
     IFS=, read -r -a ps <<< "$(_anfs_iso_arch_pairs "$id")"
@@ -1201,7 +1315,7 @@ cmd_iso_update() {
       fi
     done
   done
-  printf '%s' "$rows" | anfs_table "ISO STATUS ARCH VERSION WAS" "iso status architecture version was file"
+  printf '%s' "$rows" | anfs_table
   return "$rc"
 }
 
@@ -1224,14 +1338,18 @@ cmd_iso_pull() {
   local ref file rc=0
   local -a opts=()
   _anfs_iso_need
+  [[ $# -gt 0 ]] || cli_usage_err "name what to pull: an id, <source>/<id>, a file name (iso catalog ls), or a glob"
   ! ${CLI_OPT[force]:-false} || opts+=(--force)
   [[ -z "${CLI_OPT[arch]:-}" ]] || opts+=(--arch "${CLI_OPT[arch]}")
-  # Every id is checked before anything is downloaded
-  for ref in "$@"; do
-    anfs_iso_known "$ref" || _anfs_iso_unknown "$ref"
-  done
-  for ref in "$@"; do
-    if file=$(anfs_iso_fetch_id "${opts[@]}" "$ref"); then
+  # Every id is checked, and a glob over the ids expanded, before anything is downloaded
+  _anfs_iso_resolve "$@"
+  local i
+  for i in "${!_ANFS_ISO_IDS[@]}"; do
+    ref="${_ANFS_ISO_IDS[$i]}"
+    local -a these=("${opts[@]}")
+    # a file name says its architecture; --arch, when given, is the line's
+    [[ -n "${CLI_OPT[arch]:-}" || -z "${_ANFS_ISO_ARCHS[$i]}" ]] || these+=(--arch "${_ANFS_ISO_ARCHS[$i]}")
+    if file=$(anfs_iso_fetch_id "${these[@]}" "$ref"); then
       anfs_json_on || anfs_info "$ref: $(anfs_display "$file") ($(_anfs_iso_size "$file"))"
       anfs_result id "$ref" file "$file"
     else
@@ -1277,7 +1395,7 @@ cmd_iso_add() {
   [[ -n "$id" ]] || id="${fname%.*}"
   [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || cli_usage_err "'$id' is not an id (letters, digits, . _ -); give one with --id"
   if catalog=$(_anfs_iso_catalog_of "$id") && ! $force; then
-    anfs_fail 73 "the catalogue has '$id' already ($(anfs_display "$catalog")); -f replaces it with yours"
+    anfs_fail 73 "the catalog has '$id' already ($(anfs_display "$catalog")); -f replaces it with yours"
   fi
 
   if [[ -n "$file" ]]; then
@@ -1308,17 +1426,9 @@ cmd_iso_add() {
   if [[ -n "$file" ]]; then
     anfs_json_on || anfs_info "Added $id: $(anfs_display "$file"), sha256 $sha"
   else
-    anfs_json_on || anfs_info "Added $id: $url (fetch it with: $CLI_TOOL iso pull $id)"
+    anfs_json_on || anfs_info "Added $id: $url (fetch it with: iso pull $id)"
   fi
   anfs_result id "$id" file "$(anfs_iso_file --offline "$id")" catalog "$ANFS_ISO_LOCAL_CATALOG"
-}
-
-cmd_iso_remove() {
-  if ${CLI_OPT[catalog]:-false}; then
-    _anfs_iso_remove_entries "$@"
-  else
-    _anfs_iso_remove_files "$@"
-  fi
 }
 
 # anfs_iso_files_of <var> <ref> [arch]: the store's files a reference names, into the array
@@ -1388,7 +1498,13 @@ _anfs_iso_remove_files() {
   done < <(_anfs_iso_entries)
 
   # Every argument is resolved before anything is deleted
+  _anfs_iso_sources --fresh
   for arg in "$@"; do
+    # <source>/<id>: the id, once its source is the one that counts
+    if [[ "$arg" == */* && "$arg" != *[\*\?\[]* ]]; then
+      anfs_iso_arg "$arg" || _anfs_iso_unknown "$arg"
+      arg="$REPLY"
+    fi
     if [[ "$arg" != *[\*\?\[]* ]] && anfs_iso_known "$arg"; then
       of=()
       anfs_iso_files_of of "$arg"
@@ -1424,7 +1540,7 @@ _anfs_iso_remove_files() {
     done
     if ! $matched; then
       [[ "$arg" == *[\*\?\[]* ]] || _anfs_iso_unknown "$arg"
-      anfs_die "nothing in the store matches $arg (list it with: $CLI_TOOL iso ls)"
+      anfs_die "nothing in the store matches $arg (list it with: iso ls)"
     fi
   done
 
@@ -1432,14 +1548,14 @@ _anfs_iso_remove_files() {
   for i in "${!files[@]}"; do
     f="${files[$i]}"
     [[ -f "$f" ]] || continue
-    # no url to pull it from again: an entry iso add made from a file, or no entry at all
+    # no url to pull it from again: an entry iso catalog add made from a file, or no entry at all
     if [[ -z "${fids[$i]}" || -z "$(anfs_iso_get "${fids[$i]}" url)" ]]; then lost+=("${f##*/}"); fi
   done
   local names=()
   for f in "${files[@]}"; do [[ ! -e "$f" && ! -e "$f.part" ]] || names+=("${f##*/}"); done
   if [[ ${#names[@]} -gt 0 ]]; then
     if [[ ${#lost[@]} -gt 0 ]]; then
-      anfs_confirm "this deletes ${names[*]} from $(anfs_display "$ANFS_ISO_HOME"); nothing can pull ${lost[*]} again (no url in the catalogue)" "Delete?"
+      anfs_confirm "this deletes ${names[*]} from $(anfs_display "$ANFS_ISO_HOME"); nothing can pull ${lost[*]} again (no url in the catalog)" "Delete?"
     else
       anfs_confirm "this deletes ${names[*]} from $(anfs_display "$ANFS_ISO_HOME")" "Delete?"
     fi
@@ -1456,7 +1572,7 @@ _anfs_iso_remove_files() {
   done
 }
 
-# iso rm -c <id|glob>...: drop entries of your own from $ANFS_ISO_LOCAL_CATALOG; their files stay
+# iso catalog rm <id|glob>...: drop entries of your own from $ANFS_ISO_LOCAL_CATALOG; their files stay
 _anfs_iso_remove_entries() {
   local arg id catalog matched local_display
   local -a ids=() mine=()
@@ -1465,10 +1581,11 @@ _anfs_iso_remove_entries() {
   local_display="$(anfs_display "$ANFS_ISO_LOCAL_CATALOG")"
   [[ ! -s "$ANFS_ISO_LOCAL_CATALOG" ]] || mapfile -t mine < <(yq -r '.[].id // ""' "$ANFS_ISO_LOCAL_CATALOG" 2>/dev/null)
   for arg in "$@"; do
+    [[ "$arg" != local/* ]] || arg="${arg#local/}"
     if [[ "$arg" != *[\*\?\[]* ]]; then
       catalog=$(_anfs_iso_catalog_of "$arg") || _anfs_iso_unknown "$arg"
       [[ "$catalog" == "$ANFS_ISO_LOCAL_CATALOG" ]] ||
-        anfs_die "$arg is defined in $(anfs_display "$catalog"): -c removes an entry of yours ($local_display) only; a source's catalogue is changed in the source"
+        anfs_die "$arg is defined in $(anfs_display "$catalog"): -c removes an entry of yours ($local_display) only; a source's catalog is changed in the source"
       [[ -n "${seen[$arg]:-}" ]] || { seen[$arg]=1; ids+=("$arg"); }
       continue
     fi
@@ -1479,16 +1596,16 @@ _anfs_iso_remove_entries() {
       matched=true
       [[ -n "${seen[$id]:-}" ]] || { seen[$id]=1; ids+=("$id"); }
     done
-    $matched || anfs_die "none of your entries ($local_display) matches $arg; a source's catalogue is changed in the source"
+    $matched || anfs_die "none of your entries ($local_display) matches $arg; a source's catalog is changed in the source"
   done
 
-  anfs_confirm "this removes the entries ${ids[*]} from $local_display (their files stay in the store: $CLI_TOOL iso rm deletes them)" "Remove?"
+  anfs_confirm "this removes the entries ${ids[*]} from $local_display (their files stay in the store: iso rm deletes them)" "Remove?"
   for id in "${ids[@]}"; do
     ID="$id" _anfs_iso_catalog_write 'del(.[] | select(.id == strenv(ID)))' "$ANFS_ISO_LOCAL_CATALOG"
     if anfs_json_on; then
       :
     elif catalog=$(_anfs_iso_catalog_of "$id"); then
-      anfs_info "Removed the entry $id from $local_display; $(anfs_display "$catalog")'s $id is the catalogue's again"
+      anfs_info "Removed the entry $id from $local_display; $(anfs_display "$catalog")'s $id is the catalog's again"
     else
       anfs_info "Removed the entry $id from $local_display"
     fi
@@ -1499,20 +1616,23 @@ _anfs_iso_remove_entries() {
 cmd_iso_path() {
   local -a opts=()
   _anfs_iso_need
-  anfs_iso_known "$1" || _anfs_iso_unknown "$1"
-  [[ -z "${CLI_OPT[arch]:-}" ]] || opts=(--arch "${CLI_OPT[arch]}")
-  anfs_iso_file "${opts[@]}" "$1" || return 1
+  _anfs_iso_sources --fresh
+  anfs_iso_arg "$1" || _anfs_iso_unknown "$1"
+  if [[ -n "${CLI_OPT[arch]:-}" ]]; then opts=(--arch "${CLI_OPT[arch]}")
+  elif [[ -n "$REPLY_ARCH" ]]; then opts=(--arch "$REPLY_ARCH")
+  fi
+  anfs_iso_file "${opts[@]}" "$REPLY" || return 1
 }
 
 cmd_iso_prune() {
   local f
   local -a strays=()
   _anfs_iso_need
-  # A catalogue that cannot be read names nothing, and with no entries every file is a stray:
+  # A catalog that cannot be read names nothing, and with no entries every file is a stray:
   # neither is a reason to empty the store
-  ! _anfs_iso_warn_bad || anfs_die "not pruning: the files that catalogue names cannot be told from the strays"
+  ! _anfs_iso_warn_bad || anfs_die "not pruning: the files that catalog names cannot be told from the strays"
   [[ -n "$(_anfs_iso_entries)" ]] ||
-    anfs_die "not pruning: the catalogue has no entries, so every file in $(anfs_display "$ANFS_ISO_HOME") would go"
+    anfs_die "not pruning: the catalog has no entries, so every file in $(anfs_display "$ANFS_ISO_HOME") would go"
   mapfile -t strays < <(_anfs_iso_strays)
   if [[ ${#strays[@]} -eq 0 ]]; then
     anfs_json_on || anfs_info "Nothing to prune in $(anfs_display "$ANFS_ISO_HOME")"
@@ -1522,30 +1642,58 @@ cmd_iso_prune() {
   for f in "${strays[@]}"; do
     printf '  %-6s %s\n' "$(_anfs_iso_size "$f")" "${f##*/}"
   done >&2
-  anfs_confirm "this deletes ${#strays[@]} files no catalogue entry names from $(anfs_display "$ANFS_ISO_HOME")" "Delete them?"
+  anfs_confirm "this deletes ${#strays[@]} files no catalog entry names from $(anfs_display "$ANFS_ISO_HOME")" "Delete them?"
   rm -f "${strays[@]}"
   anfs_json_on || anfs_info "Deleted ${#strays[@]} files"
   anfs_result deleted "${#strays[@]}"
 }
 
-# What cli.sh asks for on a tab press: the ids, read off the catalogue files' `- id:` lines, and
-# <id>@<version> for each release the cache has. No yq, no source list (so every clone's
-# catalogue, listed or not): a tab press has a budget (iso.bats). An entry whose id is not its
-# first key is not offered.
+# What ls and rm offer on a tab press: the store's files, by name (an id or a glob works too)
+complete_stored() {
+  local f name
+  shopt -s nullglob
+  for f in "$ANFS_ISO_HOME"/*; do
+    name="${f##*/}"
+    [[ -f "$f" ]] || continue
+    case "$name" in *.sha256|*.id|*.part|*.tmp) continue ;; esac
+    printf '%s\n' "$name"
+  done
+}
+
+# What cli.sh asks for on a tab press (pull, show, path): the ids, and the file names the
+# catalog gives (a fixed entry's filename:, each release the cache has found), read off the
+# catalog files' lines with no yq, no source list: a tab press has a budget (iso.bats). Once a
+# / is typed, <source>/<id>; once an @ is, <id>@<version>. An entry whose id is not its first key
+# is not offered.
 complete_iso() {
-  local f line id arch version rest
+  local f line id arch version file rest src
   local -A seen=()
   for f in "$ANFS_ISO_LOCAL_CATALOG" "$ANFS_SOURCES_HOME"/*/isos/isos.yml; do
     [[ -f "$f" ]] || continue
+    src=local
+    [[ "$f" == "$ANFS_ISO_LOCAL_CATALOG" ]] || { src="${f%/isos/isos.yml}"; src="${src##*/}"; }
     while IFS= read -r line; do
+      if [[ "$line" =~ ^[[:space:]]*filename:(.*)$ ]]; then
+        line="${BASH_REMATCH[1]%%[[:space:]]#*}"
+        line="${line//[[:space:]\"\']/}"
+        [[ -z "$line" || "${cur:-}" == */* || -n "${seen[$line]:-}" ]] || { seen[$line]=1; printf '%s\n' "$line"; }
+        continue
+      fi
       [[ "$line" =~ ^[[:space:]]*-[[:space:]]+id:(.*)$ ]] || continue
       line="${BASH_REMATCH[1]%%[[:space:]]#*}"
       line="${line//[[:space:]\"\']/}"
-      [[ -z "$line" || -n "${seen[$line]:-}" ]] || { seen[$line]=1; printf '%s\n' "$line"; }
+      [[ -n "$line" && -z "${seen[$line]:-}" ]] || continue
+      seen[$line]=1
+      if [[ "${cur:-}" == */* ]]; then printf '%s\n' "$src/$line"; else printf '%s\n' "$line"; fi
     done < "$f"
   done
-  [[ -f "$ANFS_ISO_RELEASES" ]] || return 0
-  while IFS=$'\t' read -r id arch version rest; do
-    [[ -z "${seen[$id]:-}" || -z "$version" || -n "${seen[$id@$version]:-}" ]] || { seen[$id@$version]=1; printf '%s\n' "$id@$version"; }
+  [[ -f "$ANFS_ISO_RELEASES" && "${cur:-}" != */* ]] || return 0
+  while IFS=$'\t' read -r id arch version file rest; do
+    [[ -n "${seen[$id]:-}" ]] || continue
+    if [[ "${cur:-}" == *@* ]]; then
+      [[ -z "$version" || -n "${seen[$id@$version]:-}" ]] || { seen[$id@$version]=1; printf '%s\n' "$id@$version"; }
+    else
+      [[ -z "$file" || -n "${seen[$file]:-}" ]] || { seen[$file]=1; printf '%s\n' "$file"; }
+    fi
   done < "$ANFS_ISO_RELEASES"
 }

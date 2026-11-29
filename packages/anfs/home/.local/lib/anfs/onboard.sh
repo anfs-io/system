@@ -440,7 +440,7 @@ cmd_onboard() {
     [[ "$state" != todo ]] || rc=1
     rows+="$(anfs_row "$name" "$pkg" "$state" "$(_ob_get _detail)")"$'\n'
   done
-  printf '%s' "$rows" | anfs_table "STEP PACKAGE STATUS DETAIL" "step package status detail"
+  printf '%s' "$rows" | anfs_table
 
   if ! $check && ! anfs_json_on; then
     anfs_info ""

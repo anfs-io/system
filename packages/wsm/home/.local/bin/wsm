@@ -94,7 +94,11 @@ ANFS_RESOLVE_FIRST=true
 
 CLI_TOOL=wsm
 CLI_EX_USAGE=64
-cli_cmd list "The spaces the sources define, and the state of each installed one" --alias ls --arg "[spec]"
+# A lease's row: lease list's columns, and lease holder's --json (_lease_row). SINCE is the claim's
+# HH:MM and RENEWED how long ago; claimed and renewed are the times as written
+WSM_LEASE_TABLE="SPACE:space ROLE:role HOLDER:holder STATUS:status SINCE:since RENEWED:renewed_ago :id :kind :session :pid :claim :claimed :renewed :ttl :work_ttl :listener"
+cli_cmd list "The spaces the sources define, and the state of each installed one" --alias ls --arg "[spec]" \
+  --table "SPACE:space STATUS:status DIR:dir NOTE:note :missing :wrong :in_the_way :leftover :id :coordinator"
 cli_cmd install "Link spaces and clone their repositories
 
 Link spaces into \$WSM_SPACES_HOME/<id> and clone their repositories,
@@ -116,7 +120,8 @@ cli_cmd path "Print that path; no QUERY means the installed space containing ." 
   --opt "-s --source: Its directory in the source" --arg "[query]"
 cli_cmd implode "Unlink every installed space and delete wsm's state" --opt "-y --yes: Do not ask before imploding"
 cli_group repo "The repositories the spaces' space.yml files declare"
-cli_cmd "repo list" "Each repository under SPEC, and its git state" --alias ls --arg "[spec]"
+cli_cmd "repo list" "Each repository under SPEC, and its git state" --alias ls --arg "[spec]" \
+  --table "REPOSITORY:repository STATUS:status URL:url :ahead :space :path :dir"
 cli_cmd "repo install" "Clone the repositories installed spaces declare
 
 Clone what the installed spaces under SPEC declare and is missing, or
@@ -136,11 +141,13 @@ A push the pre-push hook refused with \"bumped: push again\" (it
 committed the version bumps) is pushed once more, once" \
   --opt "--all: Every repository ahead of its upstream" \
   --opt "-n --dry-run: Say what would be pushed: the branch, its upstream, the commits" \
-  --arg "[spec-or-repository...]"
+  --arg "[spec-or-repository...]" \
+  --table "REPOSITORY:repository STATUS:status BRANCH:branch UPSTREAM:upstream :commits :error"
 cli_group skill "The agent skills the spaces declare
 
 The agent skills the spaces' space.yml files declare, installed into each space"
-cli_cmd "skill list" "Each skill an installed space declares, and its state there" --alias ls --arg "[spec]"
+cli_cmd "skill list" "Each skill an installed space declares, and its state there" --alias ls --arg "[spec]" \
+  --table "SKILL:skill STATUS:status REPO:repo :space :name"
 cli_cmd "skill install" "Install the skills of the installed spaces
 
 Install the skills of the installed spaces under SPEC into their
@@ -154,9 +161,10 @@ Remove a space's declared skills from it (a SPEC), or one of them
 cli_cmd id "Print a space's id
 
 Print a space's id (id: in its space.yml, never changed; the event log is
-filed by it). No SPEC: the space around .; a prefix: SPACE ID rows" \
+filed by it). No SPEC: the space around .; a prefix: SPACE STATUS ID rows
+(STATUS ok, no id, invalid id, duplicate id; with --new kept, new, not written)" \
   --opt "--new: Write an id into each space SPEC names that has none (never changes one); an installed one's coordinator policy is recorded too" \
-  --arg "[spec]"
+  --arg "[spec]" --table "SPACE:space STATUS:status ID:id"
 anfs_events_cli "the space around . (no SPEC), or the spaces SPEC names: an id
 is that space, x/ the subtree"
 cli_group lease "Leases: a role held in a space by one process at a time
@@ -171,7 +179,7 @@ cli_cmd "lease list" "Every lease of the spaces under SPEC
 
 Every lease of the spaces under SPEC (none: every space): SPACE ROLE
 HOLDER STATUS SINCE RENEWED. STATUS is listening, working, expired, dead or free" \
-  --alias ls --arg "[spec]"
+  --alias ls --arg "[spec]" --table "$WSM_LEASE_TABLE"
 cli_cmd "lease holder" "Print the role's holder in the space at .
 
 Print the role's holder in the space at . (its actor, session, pid
@@ -2240,8 +2248,11 @@ cmd_id() {
         *) fail 1 "$id has no id (wsm id --new $id)" ;;
       esac
     fi
-    for id in "${EXPANDED[@]}"; do rows+=$(anfs_row "$id" "${SID[$id]:-}")$'\n'; done
-    printf '%s' "$rows" | anfs_table "SPACE ID" "space id"
+    for id in "${EXPANDED[@]}"; do
+      _id_note "$id"
+      rows+=$(anfs_row "$id" "${REPLY:-ok}" "${SID[$id]:-${SID_BAD[$id]:-}}")$'\n'
+    done
+    printf '%s' "$rows" | anfs_table
     return 0
   fi
   local failed=false out notes="" line
@@ -2276,7 +2287,7 @@ cmd_id() {
       done <<< "$out"
     done
   fi
-  printf '%s' "$rows" | anfs_table "SPACE STATUS ID" "space status id"
+  printf '%s' "$rows" | anfs_table
   anfs_json_on || printf '%s' "$notes"
   for src in "${!touched[@]}"; do
     anfs_json_on || echo "commit it in $(_display "$(gitsrc_dir "$src")")"
@@ -2375,20 +2386,8 @@ _lease_row() {
     since="${L_CLAIMED:11:5}"
     _anfs_lease_epoch "$L_RENEWED"; _lease_ago "$REPLY" "$now"; renewed="$REPLY"
   fi
-  if anfs_json_on; then
-    anfs_row "$space" "$_LR_SID" "$role" "$L_ACTOR" "$L_STATUS" "$L_KIND" "$L_SESSION" "$L_PID" \
-      "$L_CLAIM" "$L_CLAIMED" "$L_RENEWED" "$L_TTL" "$L_WTTL" "$L_LPID"
-  else
-    anfs_row "$space" "$role" "${L_ACTOR:--}" "$L_STATUS" "$since" "$renewed"
-  fi
-}
-_lease_table() {
-  if anfs_json_on; then
-    anfs_table "SPACE ID ROLE HOLDER STATUS KIND SESSION PID CLAIM CLAIMED RENEWED TTL WORK_TTL LISTENER" \
-      "space id role holder status kind session pid claim claimed renewed ttl work_ttl listener"
-  else
-    anfs_table "SPACE ROLE HOLDER STATUS SINCE RENEWED" "space role holder status since renewed"
-  fi
+  anfs_row "$space" "$role" "$L_ACTOR" "$L_STATUS" "$since" "$renewed" "$_LR_SID" "$L_KIND" \
+    "$L_SESSION" "$L_PID" "$L_CLAIM" "$L_CLAIMED" "$L_RENEWED" "$L_TTL" "$L_WTTL" "$L_LPID"
 }
 
 # `wsm lease ls [SPEC]`: reading only (no event, nothing written)
@@ -2417,7 +2416,7 @@ cmd_lease_list() {
       rows+=$(_lease_row "${name[$sid]:-${L_SPATH:-$sid}}" "$role" "$now")$'\n'
     done
   done
-  printf '%s' "$rows" | _lease_table
+  printf '%s' "$rows" | anfs_table
 }
 
 # `wsm lease holder [--space SPEC] <role>`
@@ -2431,7 +2430,10 @@ cmd_lease_holder() {
   anfs_lease_status "$now"
   _LR_SID="$_LS_SID"
   if anfs_json_on; then
-    _lease_row "$_LS_SPATH" "$role" "$now" | _lease_table
+    # lease list's object, its keys from WSM_LEASE_TABLE (no list: --space is the scope)
+    local c k=""
+    for c in $WSM_LEASE_TABLE; do k+="${k:+ }${c#*:}"; done
+    _lease_row "$_LS_SPATH" "$role" "$now" | anfs_table "SPACE ROLE HOLDER STATUS SINCE RENEWED" "$k"
   else
     local since="-" renewed="-"
     if [[ -n "$L_CLAIMED" ]]; then
@@ -2746,13 +2748,15 @@ cmd_list() {
   [[ -n "$rows" || -z "$spec" ]] || fail "$EX_NOTFOUND" "nothing defined under $spec"
 
   # The lists other tools read: with --json (lib/anfs/table.sh), never by column. The counts are
-  # --json only; NOTE is their summary.
-  local out keys="space status dir note missing wrong in_the_way leftover id coordinator"
+  # --json only (the declaration's keys with no header); NOTE is their summary.
+  local out
   if ! $json || [[ -z "$detail" ]]; then
-    printf '%s' "$rows" | anfs_table "SPACE STATUS DIR NOTE" "$keys"
+    printf '%s' "$rows" | anfs_table
     return 0
   fi
-  out=$(printf '%s' "$rows" | anfs_table "SPACE STATUS DIR NOTE" "$keys")
+  out=$(printf '%s' "$rows" | anfs_table)
+  # filtered away: no object to add the files to
+  [[ "$out" == *"}]" ]] || { printf '%s\n' "$out"; return 0; }
   # One space by its id: its files and their states, relative to it
   local p="${SPACE_PATH[$detail]}" src="${SPACE_SRC[$detail]}" files="" sep=""
   _files_of "$detail"
@@ -2820,7 +2824,7 @@ cmd_repo_list() {
       _row "$id/$path" "$state" "$url" "$ahead" "$id" "$path" "$d"
     done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
   done
-  printf '%s' "$ROWS" | anfs_table "REPOSITORY STATUS URL" "repository status url ahead space path dir"
+  printf '%s' "$ROWS" | anfs_table
 }
 
 # `wsm repo install [SPEC|REPOSITORY] [-n]`: the clone half of install, for the spaces already
@@ -3237,7 +3241,7 @@ cmd_skill_list() {
       done
     done
   done
-  printf '%s' "$ROWS" | anfs_table "SKILL STATUS REPO" "skill status repo space name"
+  printf '%s' "$ROWS" | anfs_table
 }
 
 # `wsm skill install [SPEC] [-n]`: the skills half of install, for the spaces already installed

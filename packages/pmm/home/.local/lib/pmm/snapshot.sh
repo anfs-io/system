@@ -31,7 +31,7 @@ cmd_snapshot_list() {
   while IFS= read -r snap; do
     [[ -n "$snap" ]] || continue
     anfs_row "$snap" "$(state_get "$name" .key "$(snap_dir "$name")/$snap/state.yml")"
-  done < <(mach_snapshots "$name") | anfs_table "NAME BUILD" "name build"
+  done < <(mach_snapshots "$name") | anfs_table
 }
 
 # `pmm snapshot create <machine> [name]`: save the machine's disk (shut down first, restarted

@@ -195,7 +195,7 @@ stack_have_load() {
     STACK_HAVE[$kind]=""
     [[ -x "$bin" ]] || continue
     case "$kind" in
-      packages) STACK_HAVE[$kind]=$("$bin" list --installed --json </dev/null 2>/dev/null |
+      packages) STACK_HAVE[$kind]=$("$bin" list --status=installed,outdated --json </dev/null 2>/dev/null |
         yq -p json -r '.[] | select(.status != null) | .package + "\tinstalled"') || true ;;
       containers) STACK_HAVE[$kind]=$("$bin" list --json </dev/null 2>/dev/null |
         yq -p json -r '.[] | select(.status != null and .status != "shadowed") | .container + "\t" + (.status | sub(", shadowed$"; ""))') || true ;;
@@ -565,7 +565,7 @@ stack_list() {
       [[ -z "${listed[$q]:-}" ]] || continue
       anfs_row "$q" "$(_stack_status "$q")" "$(yq -r '.version // ""' "$f")"
     done
-  } | anfs_table "STACK STATUS VERSION" "stack status version"
+  } | anfs_table
 }
 
 # `anfs show <stack>`: its resources through its stacks, in install order, declared vs actual
@@ -593,7 +593,7 @@ stack_show() {
       stack_actual "$k" "$r" || true
       anfs_row "$k" "$r" "$s" "$REPLY" "$f"
     done
-  } | anfs_table "KIND RESOURCE DECLARED ACTUAL FROM" "kind resource declared actual from"
+  } | anfs_table
 }
 
 # `anfs path <stack>`

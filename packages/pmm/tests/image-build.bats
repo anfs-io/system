@@ -45,7 +45,7 @@ setup() {
   echo 'echo y' > "$d/provision/50-x.sh"; k
   mkdir -p "$d/files/etc"; echo a > "$d/files/etc/f"; k
   echo b > "$d/files/etc/f"; k
-  # the catalogue entry's hash: the same id, another file
+  # the catalog entry's hash: the same id, another file
   SHA=${SHA/6e93/0000} iso_catalog; k
   printf '%s\n' "${keys[@]}"
   [ "$(printf '%s\n' "${keys[@]}" | sort -u | wc -l)" -eq 8 ]
@@ -264,6 +264,6 @@ setup() {
   run cmd_image_prune
   [[ "$output" == *"Pruned (0 superseded disks)"* ]]
   [ -f "$d/$pkey.qcow2" ] && [ -f "$d/$key.qcow2" ]
-  ANFS_JSON=true run cmd_image_list debian-13
+  ANFS_JSON=true run cli_call "image list" debian-13
   [ "$(yq -p json -r '[.[] | (.image | sub("/.*"; "")) + ":" + .status] | join(" ")' <<< "$output")" = "user:built core:shadowed" ]
 }

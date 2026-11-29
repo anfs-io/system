@@ -58,7 +58,8 @@ Settings in ~/.config/$t: $t.local.env over $t.env (shipped), the environment ov
 Every setting: its value and where it is from (env, local, shipped,
 default)" --alias ls \
     --opt "--export: As export lines for eval (what is from the environment left out)" \
-    ${all[@]+"${all[@]}"}
+    ${all[@]+"${all[@]}"} \
+    --table "NAME:name VALUE:value FROM:from TOOL:tool :file"
   cli_cmd "config get" "Print a setting's value; exit 1 when it has none" --arg "setting"
   cli_cmd "config set" "Set settings in $t.local.env (NAME=VALUE)" --arg "assignment..."
   cli_cmd "config unset" "Take settings out of $t.local.env" --arg "setting..."
@@ -203,16 +204,12 @@ cmd_config_list() {
     done
     return 0
   fi
-  if $all; then
-    for t in "${tools[@]}"; do
-      _anfs_config_collect "$t"
-      for i in "${!_CF_NAMES[@]}"; do
-        anfs_row "$t" "${_CF_NAMES[$i]}" "${_CF_VALUES[$i]}" "${_CF_FROM[$i]}" "${_CF_FILES[$i]}"
-      done
-    done | anfs_table "TOOL NAME VALUE FROM" "tool name value from file"
-    return 0
-  fi
-  anfs_config_rows "$CLI_TOOL" | anfs_table "NAME VALUE FROM" "name value from file"
+  for t in "${tools[@]}"; do
+    _anfs_config_collect "$t"
+    for i in "${!_CF_NAMES[@]}"; do
+      anfs_row "${_CF_NAMES[$i]}" "${_CF_VALUES[$i]}" "${_CF_FROM[$i]}" "$t" "${_CF_FILES[$i]}"
+    done
+  done | anfs_table
 }
 
 # A usage error of the config group, as `<tool> config: <message>`, exit 64

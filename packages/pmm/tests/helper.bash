@@ -11,7 +11,7 @@ setup_file() {
   [[ "${ANFS_TESTS_PMM_PCM:-}" == 1 ]] || skip "pmm tests are off (ANFS_TESTS_PMM_PCM=1 runs them)"
 }
 #
-# There is one catalogue per process (lib/anfs/catalog.sh), so a suite is set up for machines
+# There is one catalog per process (lib/anfs/catalog.sh), so a suite is set up for machines
 # (setup_pmm) or for images (setup_images). What a machine suite needs of an image is a build:
 # fake_build leaves what `pmm image build` would.
 
@@ -75,7 +75,7 @@ _setup_home() {
   export PMM_FW_CODE="$T/fw/code.fd" PMM_FW_VARS="$T/fw/vars.fd"
 }
 
-# A machine suite: the machines' catalogue, and no VM boots. ssh answers at once, a stop is a
+# A machine suite: the machines' catalog, and no VM boots. ssh answers at once, a stop is a
 # kill, and the build a create asks for is only logged
 setup_pmm() {
   _setup_home
@@ -86,7 +86,7 @@ setup_pmm() {
   load_machines
 }
 
-# An image suite: the images' catalogue, and the build's own waiting and stopping against the
+# An image suite: the images' catalog, and the build's own waiting and stopping against the
 # stubs. Call load_images again after adding a source.
 setup_images() {
   _setup_home
@@ -131,7 +131,7 @@ image() {
   [[ "$2" != *"distro: debian"* ]] || printf '%s\n' 'd-i passwd/username string ${USER}' 'd-i netcfg/get_hostname string ${HOSTNAME}' > "$1/preseed.cfg"
 }
 
-# The ISOs the test images name, in the person's own catalogue ($ANFS_CONFIG_HOME/isos.yml):
+# The ISOs the test images name, in the person's own catalog ($ANFS_CONFIG_HOME/isos.yml):
 # t-arm64 is a.iso and t-amd64 is b.iso, both pinned to $SHA
 SHA=6e93fa1759bd9d4b0fc11e938987de6967ee7de5297dac1be27c3a75cc17024b
 iso_catalog() {
@@ -142,7 +142,7 @@ deb_yml() {
   printf 'distro: debian\narch: [arm64, amd64]\niso: {arm64: t-arm64, amd64: t-amd64}\n%s\n' "${1:-}"
 }
 
-# This repo as the source `core`: the shipped images, and the catalogue their ISOs are in
+# This repo as the source `core`: the shipped images, and the catalog their ISOs are in
 core_source() {
   ln -sfn "$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)" "$HOME/.local/share/anfs/sources/core"
   printf '%s  core\n' "$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)" >> "$HOME/.config/anfs/user.list"

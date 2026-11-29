@@ -1,7 +1,7 @@
-# The ISO catalogue of this source (lib/anfs/iso.sh): the ISOs core's images install from. Each
-# entry is a product that finds its releases (`pmm iso update`); an image names a release of one
+# The ISO catalog of this source (lib/anfs/iso.sh): the ISOs core's images install from. Each
+# entry is a product that finds its releases (`iso catalog update`); an image names a release of one
 # (image.yml's iso.<arch>: debian-netinst@13.7.0), which the entry pins under releases: with its
-# sums, since the sum is part of the build's key: `pmm iso pull debian-netinst@13.7.0` fetches
+# sums, since the sum is part of the build's key: `iso pull debian-netinst@13.7.0` fetches
 # ahead of time what `pmm image build debian-13` would, with no page read. The fields are
 # documented in lib/anfs/iso.sh.
 ---

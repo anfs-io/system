@@ -1,6 +1,15 @@
 # anfs.sh — anfs's portable shell integration (core/anfs).
 # Sourced by both the bash and the zsh rc.
 
+# zsh: anfs.zsh's noglob aliases (alias iso='noglob iso') would make each tool's wrapper below,
+# and in the tools' own .sh files, parse as `noglob iso() {` when the rc files are sourced again
+# in a running shell (zsrc, ppm install's reload): a parse error. So they go first (this file is
+# the first ~/.config/sh file sourced), and anfs.zsh's precmd hook makes them again before the
+# next prompt.
+if [ -n "${ZSH_VERSION:-}" ]; then
+  eval 'for _anfs_a in ${(k)aliases}; do [[ $aliases[$_anfs_a] == "noglob $_anfs_a" ]] && unalias -- $_anfs_a; done; unset _anfs_a'
+fi
+
 # Every tool's `cd` (ppm, pcm, pmm, psm, wsm, `anfs <name> cd`) is a shell function, since a
 # subshell can't change the parent's directory, and each goes through this one helper:
 #   _anfs_cd [-s WORD] TOOL DEFAULT [ARG...]
@@ -33,6 +42,18 @@ _anfs_cd() {
   builtin cd -- "$_anfs_dir"
 }
 
+# iso src cd [source|id]: to a catalog's directory (iso src path); none: yours
+if command -v iso >/dev/null 2>&1; then
+  iso() {
+    if [ "${1:-}" = src ] && [ "${2:-}" = cd ]; then
+      shift 2
+      _anfs_cd -s src iso "${XDG_CONFIG_HOME:-$HOME/.config}/anfs" "$@"
+    else
+      command iso "$@"
+    fi
+  }
+fi
+
 command -v anfs >/dev/null 2>&1 || return 0
 
 # anfs installs packages too (anfs install <stack>, anfs src install <source>), and a src update can bring new shell files,
@@ -48,6 +69,7 @@ anfs() {
     machine|pmm) _anfs_tool=pmm ;;
     skill|psm) _anfs_tool=psm ;;
     space|wsm) _anfs_tool=wsm ;;
+    iso) _anfs_tool=iso ;;
   esac
   if [ -n "$_anfs_tool" ] && command -v "$_anfs_tool" >/dev/null 2>&1; then
     shift

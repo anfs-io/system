@@ -3,6 +3,8 @@
 # cli.sh gives every tool.
 # Run: bats packages/anfs/tests/
 
+load not
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -159,4 +161,106 @@ rows() {
 @test "--json is listed in help" {
   run "$TOOL" help
   [[ "$output" == *"--json"* ]]
+}
+
+# --- a list declared once (cli_cmd --table): anfs_table with no arguments -----------------------
+
+# cli.sh and table.sh in this shell, a --table command running, as cli_dispatch leaves them
+declared() {
+  export XDG_CACHE_HOME="$BATS_TEST_TMPDIR/cache"
+  # shellcheck source=/dev/null
+  source "$LIB/cli.sh"
+  # shellcheck source=/dev/null
+  source "$LIB/table.sh"
+  CLI_TOOL=t
+  cli_cmd ls "List" --table "NAME:name STATUS:status PATHS:paths[] :id"
+  CLI_COMMAND=ls CLI_PATTERNS=() CLI_SORT="" CLI_COLUMNS=""
+  CLI_FILTER=()
+}
+drows() {
+  anfs_row core/web9 running "$HOME/a /b" i9
+  anfs_row core/web10 Stopped "" i10
+  anfs_row db running "/c" i1
+}
+
+@test "a bare anfs_table: the running command's declaration; none is an error" {
+  declared
+  ANFS_TABLE=aligned run anfs_table < <(drows)
+  [ "${lines[0]}" = "NAME        STATUS   PATHS" ]
+  [ "${lines[1]}" = "core/web9   running  ~/a /b" ]
+  ANFS_TABLE=json run anfs_table < <(drows)
+  [[ "$output" == '[{"name":"core/web9","status":"running","paths":["'"$HOME"'/a","/b"],"id":"i9"},'* ]]
+  CLI_COMMAND=other run anfs_table < <(drows)
+  [ "$status" -eq 70 ]
+  [[ "$output" == *"anfs_table: other declares no --table"* ]]
+}
+
+@test "anfs_table with its columns named takes no list flags: a screen of several tables" {
+  declared
+  CLI_FILTER[status]=nothing CLI_SORT=-name
+  run anfs_table "NAME STATUS" "name status" < <(drows)
+  [ "${#lines[@]}" -eq 3 ]
+  [[ "${lines[0]}" == core/web9* ]]
+}
+
+@test "the list flags in the table: patterns, filters, sort, columns, applied in that order" {
+  declared
+  CLI_PATTERNS=('web*' db)
+  run anfs_table < <(drows)
+  [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "core/web9 core/web10 db" ]
+  CLI_PATTERNS=() CLI_FILTER[status]=running
+  run anfs_table < <(drows)
+  [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "core/web9 db" ]
+  CLI_FILTER[status]='^RUNNING' CLI_FILTER[paths]=-
+  run anfs_table < <(drows)
+  [ "$output" = $'core/web10\tStopped\t-' ]
+  CLI_FILTER=() CLI_FILTER[paths]='~/*'
+  run anfs_table < <(drows)
+  [ "$(cut -f1 <<< "$output")" = core/web9 ]
+  CLI_FILTER=() CLI_SORT=name
+  run anfs_table < <(drows)
+  [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "core/web9 core/web10 db" ]
+  CLI_SORT=-status,name CLI_COLUMNS=id,name
+  run anfs_table < <(drows)
+  [ "$output" = $'i10\tcore/web10\ni9\tcore/web9\ni1\tdb' ]
+  ANFS_TABLE=json run anfs_table < <(drows)
+  [ "$output" = '[{"id":"i10","name":"core/web10"},{"id":"i9","name":"core/web9"},{"id":"i1","name":"db"}]' ]
+}
+
+@test "anfs_list_match: a row through the running list's patterns and filters; anfs_list_filtering" {
+  declared
+  not anfs_list_filtering
+  anfs_list_match "$(anfs_row x y)"
+  CLI_FILTER[status]='run*'
+  anfs_list_filtering
+  anfs_list_match "$(anfs_row core/web9 running)"
+  not anfs_list_match "$(anfs_row core/web9 stopped)"
+  # a glob with no / is a source/name's name too; nocasematch is left as it was
+  CLI_FILTER=() CLI_PATTERNS=('WEB?')
+  _AL_FOR=""
+  anfs_list_match "$(anfs_row core/web9 x)"
+  not anfs_list_match "$(anfs_row core/web10 x)"
+  not shopt -q nocasematch
+}
+
+@test "anfs_list_completing: true only while completion runs the list" {
+  declared
+  not anfs_list_completing
+  ANFS_LIST_COMPLETING=1 anfs_list_completing
+}
+
+@test "the cache: written by a bare table with no pattern and no filter, never with ANFS_TABLE_NOCACHE" {
+  declared
+  local f="$XDG_CACHE_HOME/anfs/lists/t/ls.tsv"
+  anfs_table < <(drows) > /dev/null
+  [ "$(wc -l < "$f")" -eq 3 ]
+  rm -f "$f"
+  CLI_PATTERNS=(db)
+  anfs_table < <(drows) > /dev/null
+  [ ! -e "$f" ]
+  CLI_PATTERNS=()
+  ANFS_TABLE_NOCACHE=1 anfs_table < <(drows) > /dev/null
+  [ ! -e "$f" ]
+  anfs_table "A B" "a b" < <(drows) > /dev/null
+  [ ! -e "$f" ]
 }

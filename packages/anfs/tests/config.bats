@@ -2,7 +2,7 @@
 # lib/anfs/config.sh: the config group every tool with settings declares. <tool> config list shows
 # each setting the tool's shipped file names, its value and where it came from (env, local,
 # shipped, default); get prints one; set and unset write <tool>.local.env, nothing else; list
-# --export is for eval; anfs config list --all is every installed tool's.
+# --export is for eval; anfs config list --all is every installed tool's (TOOL says whose).
 # Run: bats packages/anfs/tests/config.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
@@ -66,10 +66,15 @@ t() {
   printf 'FAKE_DIR=/srv/x\n' > "$CFG/fake/fake.local.env"
   t FAKE_ON=2 fake config list
   [ "$status" -eq 0 ]
-  expected=$(printf '%s\t%s\t%s\n' FAKE_X 120 default FAKE_DIR /srv/x local FAKE_ON 2 env FAKE_EMPTY - default)
+  expected=$(printf '%s\t%s\t%s\tfake\n' FAKE_X 120 default FAKE_DIR /srv/x local FAKE_ON 2 env FAKE_EMPTY - default)
   [ "$output" = "$expected" ]
   t fake config list
-  [ "${lines[2]}" = "$(printf 'FAKE_ON\t1\tshipped')" ]
+  [ "${lines[2]}" = "$(printf 'FAKE_ON\t1\tshipped\tfake')" ]
+  # the list flags
+  t fake config list --from=default,local --columns=name
+  [ "$output" = $'FAKE_X\nFAKE_DIR\nFAKE_EMPTY' ]
+  t fake config list 'FAKE_?N'
+  [ "${#lines[@]}" -eq 1 ] && [[ "$output" == FAKE_ON* ]]
 }
 
 @test "list: a default's leading ~ is expanded, as the tool gets it; prose comments are not settings" {
@@ -88,13 +93,13 @@ t() {
   [[ "$output" != *"FAKE_CONFIG_HOME"$'\t'* ]]
 }
 
-@test "--json: name value from file; file is null for env, the shipped file for default" {
+@test "--json: name value from tool file; file is null for env, the shipped file for default" {
   printf 'FAKE_DIR=/srv/x\n' > "$CFG/fake/fake.local.env"
   t FAKE_ON=2 fake config list --json
   [ "$status" -eq 0 ]
-  [[ "$output" == '[{"name":"FAKE_X","value":"120","from":"default","file":"'"$CFG/fake/fake.env"'"},'* ]]
-  [[ "$output" == *'{"name":"FAKE_DIR","value":"/srv/x","from":"local","file":"'"$CFG/fake/fake.local.env"'"}'* ]]
-  [[ "$output" == *'{"name":"FAKE_ON","value":"2","from":"env","file":null}'* ]]
+  [[ "$output" == '[{"name":"FAKE_X","value":"120","from":"default","tool":"fake","file":"'"$CFG/fake/fake.env"'"},'* ]]
+  [[ "$output" == *'{"name":"FAKE_DIR","value":"/srv/x","from":"local","tool":"fake","file":"'"$CFG/fake/fake.local.env"'"}'* ]]
+  [[ "$output" == *'{"name":"FAKE_ON","value":"2","from":"env","tool":"fake","file":null}'* ]]
   [[ "$output" == *'{"name":"FAKE_EMPTY","value":null,"from":"default",'* ]]
 }
 
@@ -245,22 +250,24 @@ t() {
   [[ "$output" != *ANFS_WORK$'\t'* ]]
 }
 
-@test "anfs config list --all: a TOOL column, pcm's rows when pcm.env is there, none when not" {
+@test "anfs config list --all: every tool's, by TOOL; pcm's rows when pcm.env is there, none when not" {
   t anfs config list --all
   [ "$status" -eq 0 ]
-  [[ "$output" == "anfs"$'\t'"ANFS_UPDATE_CACHE_DURATION"* && "$output" != *PCM_* ]]
+  [[ "$output" == "ANFS_UPDATE_CACHE_DURATION"$'\t'*$'\t'"anfs"$'\n'* && "$output" != *PCM_* ]]
   mkdir -p "$CFG/pcm"
   ln -s "$PKGS/pcm/home/.config/pcm/pcm.env" "$CFG/pcm/pcm.env"
   printf 'PCM_HEALTH_TIMEOUT=300\n' > "$CFG/pcm/pcm.local.env"
   t anfs config list --all
-  [[ "$output" == *$'\n'"pcm"$'\t'"PCM_HEALTH_TIMEOUT"$'\t'"300"$'\t'"local"* ]]
-  [[ "$output" == *$'\n'"fake"$'\t'"FAKE_X"* ]]
+  [[ "$output" == *$'\n'"PCM_HEALTH_TIMEOUT"$'\t'"300"$'\t'"local"$'\t'"pcm"$'\n'* ]]
+  [[ "$output" == *$'\n'"FAKE_X"$'\t'*$'\t'"fake"* ]]
   t anfs config list --all --json
-  [[ "$output" == *'{"tool":"pcm","name":"PCM_HEALTH_TIMEOUT","value":"300","from":"local","file":'* ]]
+  [[ "$output" == *'{"name":"PCM_HEALTH_TIMEOUT","value":"300","from":"local","tool":"pcm","file":'* ]]
+  t anfs config list --all --tool=pcm --from=local
+  [ "$output" = $'PCM_HEALTH_TIMEOUT\t300\tlocal\tpcm' ]
   # a tool's files moved by its *_CONFIG_HOME
   mv "$CFG/fake" "$HOME/elsewhere"
   t FAKE_CONFIG_HOME="$HOME/elsewhere" anfs config list --all
-  [[ "$output" == *$'\n'"fake"$'\t'"FAKE_X"* ]]
+  [[ "$output" == *$'\n'"FAKE_X"$'\t'*$'\t'"fake"* ]]
   # --export takes --all too; other tools have no --all
   t anfs config list --all --export
   [[ "$output" == *"export PCM_HEALTH_TIMEOUT='300'"* && "$output" == *"export ANFS_UPDATE_CACHE_DURATION='86400'"* ]]

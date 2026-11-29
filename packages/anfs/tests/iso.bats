@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# lib/anfs/iso.sh: the ISO store, its downloader, the layered catalogue and the `iso` command
+# lib/anfs/iso.sh: the ISO store, its downloader, the layered catalog and the `iso` command
 # group every tool that uses ISOs adopts (anfs, pmm, ventoy). `curl` is a stub that serves files
 # from $WEB by their URL's path. Everything is under a temp HOME, the store included: `iso remove`
 # and `iso prune` delete from it.
@@ -34,7 +34,7 @@ setup() {
   [[ "$ANFS_ISO_HOME" == "$STORE" ]]
 
   # The lists and the sources are where the tools themselves look, so the real anfs and pmm see
-  # the same catalogue (the last tests run them)
+  # the same catalog (the last tests run them)
   anfs_gitsrc_env
   mkdir -p "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$HOME/.local/lib"
   ln -s "$HOME/.local/share/anfs/sources" "$T/sources"
@@ -73,10 +73,10 @@ EOF
 }
 
 # A command of the group, as typed after `<tool> iso`
-iso() { cli_call "iso $1" "${@:2}"; }
+iso() { if [[ "$1" == catalog || "$1" == src ]]; then cli_call "$1 $2" "${@:3}"; else cli_call "$1" "${@:2}"; fi; }
 
 # hi: debian (pinned) and pve; lo: debian again (shadowed) and old
-catalogue() {
+catalog() {
   echo pve > "$WEB/pve.iso"
   cat > "$T/sources/hi/isos/isos.yml" <<EOF
 - id: debian
@@ -152,7 +152,7 @@ EOF
   [ -z "$(anfs_iso_checksum https://x/none debian.iso)" ]
 }
 
-@test "catalogue: the sources in order, the hand-made one first; an id is defined once" {
+@test "catalog: the sources in order, the hand-made one first; an id is defined once" {
   cat > "$T/sources/hi/isos/isos.yml" <<EOF
 - id: debian
   url: https://x/debian.iso
@@ -179,7 +179,7 @@ EOF
   [ "$(anfs_iso_ids | paste -sd' ' -)" = "debian pve" ]
 }
 
-@test "fetch_id: a catalogue entry by its id" {
+@test "fetch_id: a catalog entry by its id" {
   echo pve > "$WEB/pve.iso"
   cat > "$T/sources/hi/isos/isos.yml" <<EOF
 - id: debian
@@ -196,7 +196,7 @@ EOF
   [ "${lines[-1]}" = "$HOME/.cache/anfs/isos/proxmox.iso" ]
   run anfs_iso_fetch_id nope
   [ "$status" -eq 1 ]
-  [[ "$output" == *"no ISO 'nope' in the catalogue"* ]]
+  [[ "$output" == *"no ISO 'nope' in the catalog"* ]]
 }
 
 @test "fetch_id: an entry with no url is its file while it is in the store" {
@@ -204,43 +204,45 @@ EOF
   printf -- '- id: some\n  filename: some.iso\n' > "$HOME/.config/anfs/isos.yml"
   run anfs_iso_fetch_id some
   [ "$status" -eq 1 ]
-  [[ "$output" == *"no url in the catalogue, and its file is not in the store"* ]]
+  [[ "$output" == *"no url in the catalog, and its file is not in the store"* ]]
   echo some > "$STORE/some.iso"
   run anfs_iso_fetch_id some
   [ "$output" = "$STORE/some.iso" ]
   [ ! -s "$CURL_LOG" ]
 }
 
-@test "iso ls -c: the catalogue: a source's entry, a hand-made one over it, present, unverified and missing" {
-  catalogue
+@test "iso catalog ls: the catalog: a source's entry, a hand-made one over it, present, unverified and missing" {
+  catalog
   mkdir -p "$STORE"
   printf -- '- id: debian\n  url: https://x/mine.iso\n' > "$HOME/.config/anfs/isos.yml"
   echo mine > "$STORE/mine.iso"; echo sum > "$STORE/mine.iso.sha256"
   echo pve > "$STORE/proxmox.iso"
   echo stray > "$STORE/stray.iso"; echo sum > "$STORE/stray.iso.sha256"
-  run iso list -c
+  run iso catalog list
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 3 ]
-  [[ "${lines[0]}" == "debian"$'\t'"present"$'\t'"amd64"$'\t'"-"$'\t'"mine.iso"$'\t'5* ]]
-  [[ "${lines[1]}" == "pve"$'\t'"unverified"$'\t'"amd64"$'\t'"-"$'\t'"proxmox.iso"$'\t'4* ]]
-  [ "${lines[2]}" = "old"$'\t'"missing"$'\t'"amd64"$'\t'"-"$'\t'"old.iso"$'\t'"-" ]
-  # a glob over ids and file names takes some
-  run iso ls --catalog 'p*' old
+  [[ "${lines[0]}" == "local/debian"$'\t'"present"$'\t'"amd64"$'\t'"-"$'\t'"mine.iso"$'\t'5* ]]
+  [[ "${lines[1]}" == "hi/pve"$'\t'"unverified"$'\t'"amd64"$'\t'"-"$'\t'"proxmox.iso"$'\t'4* ]]
+  [ "${lines[2]}" = "lo/old"$'\t'"missing"$'\t'"amd64"$'\t'"-"$'\t'"old.iso"$'\t'"-" ]
+  # patterns over the ids (an id's name, after its source, too), and the list flags
+  run iso catalog ls 'p*' old
   [ "${#lines[@]}" -eq 2 ]
-  [[ "${lines[0]}" == "pve"$'\t'* && "${lines[1]}" == "old"$'\t'* ]]
-  run iso ls -c 'proxmox*'
+  [[ "${lines[0]}" == "hi/pve"$'\t'* && "${lines[1]}" == "lo/old"$'\t'* ]]
+  run iso catalog ls --file='proxmox*'
   [ "${#lines[@]}" -eq 1 ]
+  run iso catalog ls --sort=-iso --columns=iso
+  [ "$output" = $'lo/old\nlocal/debian\nhi/pve' ]
 
   rm "$HOME/.config/anfs/isos.yml"
-  run iso ls -c
-  [ "${lines[0]}" = "debian"$'\t'"missing"$'\t'"amd64"$'\t'"-"$'\t'"debian.iso"$'\t'"-" ]
-  ANFS_TABLE="" ANFS_JSON=true run iso list -c
-  [[ "$output" == '[{"iso":"debian","status":"missing","architecture":"amd64","version":null,"file":"debian.iso","size":null,"name":"Debian 13","catalog":"'"$HOME"'/.local/share/anfs/sources/hi/isos/isos.yml"},'* ]]
-  [[ "$output" == *'{"iso":"old",'*'/sources/lo/isos/isos.yml"}]' ]]
+  run iso catalog ls
+  [ "${lines[0]}" = "hi/debian"$'\t'"missing"$'\t'"amd64"$'\t'"-"$'\t'"debian.iso"$'\t'"-" ]
+  ANFS_TABLE="" ANFS_JSON=true run iso catalog list
+  [[ "$output" == '[{"iso":"hi/debian","status":"missing","architecture":"amd64","version":null,"file":"debian.iso","size":null,"name":"Debian 13","catalog":"'"$HOME"'/.local/share/anfs/sources/hi/isos/isos.yml"},'* ]]
+  [[ "$output" == *'{"iso":"lo/old",'*'/sources/lo/isos/isos.yml"}]' ]]
 }
 
 @test "iso ls: the store: verified, unverified, unlisted, outdated and partial, each with its ids" {
-  catalogue
+  catalog
   iso pull debian
   [ "$(cat "$STORE/debian.iso.id")" = debian:amd64 ]
   echo pve > "$STORE/proxmox.iso"
@@ -251,25 +253,29 @@ EOF
   run iso ls
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 5 ]
-  [[ "${lines[0]}" == "debian"$'\t'"verified"$'\t'"debian.iso"$'\t'15* ]]
-  [[ "${lines[1]}" == "old"$'\t'"partial"$'\t'"old.iso"$'\t'* ]]
-  [[ "${lines[2]}" == "pve"$'\t'"unverified"$'\t'"proxmox.iso"$'\t'* ]]
-  [[ "${lines[3]}" == "pve"$'\t'"outdated"$'\t'"pve-8.iso"$'\t'* ]]
-  [[ "${lines[4]}" == "-"$'\t'"unlisted"$'\t'"stray.iso"$'\t'* ]]
-  run iso ls 'deb*' stray.iso
-  [ "${#lines[@]}" -eq 2 ]
+  [[ "${lines[0]}" == "hi/debian"$'\t'"verified"$'\t'"amd64"$'\t'*$'\t'"debian.iso"$'\t'15* ]]
+  [[ "${lines[1]}" == "lo/old"$'\t'"partial"$'\t'*$'\t'"old.iso"$'\t'* ]]
+  [[ "${lines[2]}" == "hi/pve"$'\t'"unverified"$'\t'*$'\t'"proxmox.iso"$'\t'* ]]
+  [[ "${lines[3]}" == "hi/pve"$'\t'"outdated"$'\t'*$'\t'"pve-8.iso"$'\t'* ]]
+  [[ "${lines[4]}" == "-"$'\t'"unlisted"$'\t'"-"$'\t'"-"$'\t'"stray.iso"$'\t'* ]]
+  run iso ls 'deb*'
+  [ "${#lines[@]}" -eq 1 ]
+  run iso ls --file=stray.iso
+  [ "${#lines[@]}" -eq 1 ]
   run iso ls pve
   [ "${#lines[@]}" -eq 2 ]
-  # ids are a list in JSON: two entries can name one file
+  run iso ls --status=^verified,unverified --file='*.iso'
+  [ "$(cut -f2 <<< "$output" | paste -sd' ' -)" = "partial outdated unlisted" ]
+  # two entries naming one file: a row each
   printf -- '- id: deb\n  url: https://x/debian.iso\n' > "$HOME/.config/anfs/isos.yml"
-  ANFS_TABLE="" ANFS_JSON=true run iso ls debian.iso
-  [ "$output" = '[{"iso":["deb","debian"],"status":"verified","file":"debian.iso","size":"15"}]' ]
+  ANFS_TABLE="" ANFS_JSON=true run iso ls --file=debian.iso
+  [ "$output" = '[{"iso":"local/deb","status":"verified","architecture":"amd64","version":null,"file":"debian.iso","size":"15"},{"iso":"hi/debian","status":"verified","architecture":"amd64","version":null,"file":"debian.iso","size":"15"}]' ]
   run iso ls 'nothing*'
-  [[ "$output" == *"nothing in the store matches nothing*"*"iso ls -c"* ]]
+  [ "$status" -eq 0 ] && [ -z "$output" ]
 }
 
-@test "iso add: a URL is recorded and not fetched; an id that exists is refused with 73" {
-  run iso add https://x/debian.iso --name "Debian 13" --arch amd64 --sha256 "$SHA"
+@test "iso catalog add: a URL is recorded and not fetched; an id that exists is refused with 73" {
+  run iso catalog add https://x/debian.iso --name "Debian 13" --arch amd64 --sha256 "$SHA"
   [ "$status" -eq 0 ]
   [ ! -s "$CURL_LOG" ]
   [ ! -e "$STORE/debian.iso" ]
@@ -279,9 +285,9 @@ EOF
   [ "$(anfs_iso_get debian checksum)" = "sha256:$SHA" ]
   [ -z "$(anfs_iso_get debian filename)" ]
 
-  run iso add https://x/debian.iso
+  run iso catalog add https://x/debian.iso
   [ "$status" -eq 73 ]
-  run iso add https://x/other/debian.iso -f --checksum-url https://x/SHA256SUMS
+  run iso catalog add https://x/other/debian.iso -f --checksum-url https://x/SHA256SUMS
   [ "$status" -eq 0 ]
   [ "$(anfs_iso_ids)" = "debian" ]
   [ "$(anfs_iso_get debian url)" = "https://x/other/debian.iso" ]
@@ -289,19 +295,19 @@ EOF
   [ -z "$(anfs_iso_get debian checksum)" ]
 
   # a source's id is refused too: -f is what puts an entry of yours over it
-  catalogue
-  run iso add https://x/pve.iso --id pve
+  catalog
+  run iso catalog add https://x/pve.iso --id pve
   [ "$status" -eq 73 ]
   [[ "$output" == *"sources/hi/isos/isos.yml"* ]]
-  run iso add https://x/a.iso --id "not an id"
+  run iso catalog add https://x/a.iso --id "not an id"
   [ "$status" -eq 64 ]
 }
 
-@test "iso add: a file is copied into the store, hashed and pinned" {
+@test "iso catalog add: a file is copied into the store, hashed and pinned" {
   echo "my own" > "$T/some-1.2.iso"
   local sum
   sum=$(anfs_iso_sha256 "$T/some-1.2.iso")
-  run iso add "$T/some-1.2.iso" --id some
+  run iso catalog add "$T/some-1.2.iso" --id some
   [ "$status" -eq 0 ]
   [ "$(cat "$STORE/some-1.2.iso")" = "my own" ]
   [ "$(cat "$STORE/some-1.2.iso.sha256")" = "$sum" ]
@@ -310,26 +316,26 @@ EOF
   [ -z "$(anfs_iso_get some url)" ]
   [ -f "$T/some-1.2.iso" ]
   [ "$(cat "$STORE/some-1.2.iso.id")" = some:amd64 ]
-  run iso list -c
-  [[ "$output" == "some"$'\t'"present"$'\t'*$'\t'"some-1.2.iso"$'\t'* ]]
+  run iso catalog list
+  [[ "$output" == "local/some"$'\t'"present"$'\t'*$'\t'"some-1.2.iso"$'\t'* ]]
   # what a machine's media: [some] asks for (the last line: a "Verifying" may come first)
   run anfs_iso_fetch_id some
   [ "${lines[-1]}" = "$STORE/some-1.2.iso" ]
   [ ! -s "$CURL_LOG" ]
 
   # the id defaults to the file's name without its extension; a wrong --sha256 adds nothing
-  run iso add "$T/some-1.2.iso"
+  run iso catalog add "$T/some-1.2.iso"
   [ "$status" -eq 0 ]
   [ "$(anfs_iso_ids | paste -sd' ' -)" = "some some-1.2" ]
   echo other > "$T/other.iso"
-  run iso add "$T/other.iso" --sha256 "$SHA"
+  run iso catalog add "$T/other.iso" --sha256 "$SHA"
   [ "$status" -eq 1 ]
   [ ! -e "$STORE/other.iso" ]
   not anfs_iso_known other
 }
 
 @test "iso pull: downloads and records the sum; a second run does nothing" {
-  catalogue
+  catalog
   run iso pull debian pve
   [ "$status" -eq 0 ]
   [ "$(cat "$STORE/debian.iso")" = "debian content" ]
@@ -348,7 +354,7 @@ EOF
 }
 
 @test "iso pull: a wrong pinned sum fails and leaves no file; an unknown id downloads nothing" {
-  catalogue
+  catalog
   printf -- '- id: bad\n  url: https://x/pve.iso\n  checksum: %064d\n' 0 > "$HOME/.config/anfs/isos.yml"
   run iso pull bad
   [ "$status" -eq 1 ]
@@ -359,12 +365,12 @@ EOF
   : > "$CURL_LOG"
   run iso pull debian nope
   [ "$status" -eq 1 ]
-  [[ "$output" == *"no ISO 'nope' in the catalogue"* ]]
+  [[ "$output" == *"no ISO 'nope' in the catalog"* ]]
   [ ! -s "$CURL_LOG" ]
 }
 
 @test "iso rm deletes the file, its sum and its id, and keeps the entry; by id, file name or glob" {
-  catalogue
+  catalog
   iso pull debian
   run iso remove -y debian
   [ "$status" -eq 0 ]
@@ -391,42 +397,42 @@ EOF
   [ "$status" -eq 64 ]
 }
 
-@test "iso rm -c drops entries of your own, by id or glob, and leaves their files; never a source's" {
-  catalogue
+@test "iso catalog rm drops entries of your own, by id or glob, and leaves their files; never a source's" {
+  catalog
   iso pull debian
   local before
   before=$(cat "$T/sources/hi/isos/isos.yml")
-  run iso rm -c -y debian
+  run iso catalog rm -y debian
   [ "$status" -eq 1 ]
-  [[ "$output" == *"a source's catalogue is changed in the source"* ]]
+  [[ "$output" == *"a source's catalog is changed in the source"* ]]
   [ -f "$STORE/debian.iso" ]
   [ "$(cat "$T/sources/hi/isos/isos.yml")" = "$before" ]
   # a glob is a glob, never an id: yq's == would take * as a wildcard
-  run iso rm -c -y '*'
+  run iso catalog rm -y '*'
   [ "$status" -eq 1 ]
   [[ "$output" == *"none of your entries"* ]]
   [ "$(cat "$T/sources/hi/isos/isos.yml")" = "$before" ]
 
-  # one of your own goes, and the source's entry of that id is the catalogue's again
-  iso add https://x/mine/debian.iso -f
-  iso add https://x/extra.iso
-  iso add https://x/extra2.iso
+  # one of your own goes, and the source's entry of that id is the catalog's again
+  iso catalog add https://x/mine/debian.iso -f
+  iso catalog add https://x/extra.iso
+  iso catalog add https://x/extra2.iso
   [ "$(anfs_iso_get debian url)" = "https://x/mine/debian.iso" ]
-  run iso rm -c debian </dev/null
+  run iso catalog rm debian </dev/null
   [ "$status" -eq 77 ]
-  run iso rm --catalog -y debian
+  run iso catalog rm -y debian
   [ "$status" -eq 0 ]
-  [[ "$output" == *"is the catalogue's again"* ]]
+  [[ "$output" == *"is the catalog's again"* ]]
   [ -f "$STORE/debian.iso" ]
   [ "$(anfs_iso_get debian url)" = "https://x/debian.iso" ]
-  run iso rm -c -y 'extra*'
+  run iso catalog rm -y 'extra*'
   [ "$status" -eq 0 ]
   not anfs_iso_known extra
   not anfs_iso_known extra2
 }
 
 @test "iso prune removes only the files no entry names, and nothing without -y or a terminal" {
-  catalogue
+  catalog
   iso pull debian
   echo stray > "$STORE/stray.iso"; echo sum > "$STORE/stray.iso.sha256"; echo half > "$STORE/gone.iso.part"
   run iso prune </dev/null
@@ -443,8 +449,8 @@ EOF
   [[ "$output" == *"Nothing to prune"* ]]
 }
 
-@test "iso prune: a catalogue that cannot be read, or no entry at all, deletes nothing" {
-  catalogue
+@test "iso prune: a catalog that cannot be read, or no entry at all, deletes nothing" {
+  catalog
   iso pull debian
   echo pve > "$STORE/proxmox.iso"; echo stray > "$STORE/stray.iso"
   local good
@@ -459,25 +465,25 @@ EOF
     [[ "$output" == *"sources/hi/isos/isos.yml is not a list of entries"* ]]
     [[ "$output" == *"not pruning"* ]]
     [ -f "$STORE/debian.iso" ] && [ -f "$STORE/proxmox.iso" ] && [ -f "$STORE/stray.iso" ]
-    run iso ls -c
+    run iso catalog ls
     [ "$status" -eq 1 ]
     [[ "$output" == *"is not a list of entries"* ]]
     [[ "$output" == *old.iso* ]]
-    # the store's files: what the unreadable catalogue names cannot be told from strays
+    # the store's files: what the unreadable catalog names cannot be told from strays
     run iso ls
     [ "$status" -eq 1 ]
     [[ "$output" != *unlisted* ]]
     [[ "$output" == *"unknown"*"stray.iso"* ]]
   done
 
-  # no entries: an empty catalogue, then none
+  # no entries: an empty catalog, then none
   printf '# nothing yet\n' > "$T/sources/hi/isos/isos.yml"
   rm "$T/sources/lo/isos/isos.yml"
   run iso list
   [ "$status" -eq 0 ]
   run iso prune -y
   [ "$status" -eq 1 ]
-  [[ "$output" == *"the catalogue has no entries"* ]]
+  [[ "$output" == *"the catalog has no entries"* ]]
   rm "$T/sources/hi/isos/isos.yml"
   run iso prune -y
   [ "$status" -eq 1 ]
@@ -509,7 +515,7 @@ EOF
     [[ "$output" == *"names no file in the store"* ]]
     run iso path "$id"
     [ "$status" -eq 1 ]
-    run iso show "$id"
+    run iso catalog show "$id"
     [ "$status" -eq 1 ]
     run iso pull -f "$id"
     [ "$status" -eq 1 ]
@@ -519,15 +525,15 @@ EOF
   run anfs_iso_fetch --name ../x.iso https://x/debian.iso
   [ "$status" -eq 1 ]
   [ ! -e "$HOME/.cache/anfs/x.iso" ]
-  run iso list -c
-  [[ "${lines[0]}" == "evil"$'\t'"invalid"$'\t'*$'\t'"-" ]]
-  [[ "${lines[2]}" == "nofile"$'\t'"invalid"$'\t'*$'\t'"-"$'\t'"-" ]]
+  run iso catalog list
+  [[ "${lines[0]}" == "hi/evil"$'\t'"invalid"$'\t'*$'\t'"-" ]]
+  [[ "${lines[2]}" == "hi/nofile"$'\t'"invalid"$'\t'*$'\t'"-"$'\t'"-" ]]
 }
 
 @test "iso remove asks before deleting, and says when a file has no url to pull it again" {
   echo mine > "$T/mine.iso"
-  iso add "$T/mine.iso"
-  iso add https://x/debian.iso
+  iso catalog add "$T/mine.iso"
+  iso catalog add https://x/debian.iso
   iso pull debian
   run iso remove mine debian </dev/null
   [ "$status" -eq 77 ]
@@ -544,92 +550,98 @@ EOF
   [ ! -e "$STORE/mine.iso" ] && [ ! -e "$STORE/debian.iso" ]
 }
 
-@test "iso show and path: the entry and its file; an unknown id is 1" {
-  catalogue
+@test "iso catalog show and path: the entry and its file; an unknown id is 1" {
+  catalog
   iso pull debian
-  run iso show debian
+  run iso catalog show debian
   [ "$status" -eq 0 ]
   [[ "$output" == *"catalog:       ~/.local/share/anfs/sources/hi/isos/isos.yml"* ]]
   [[ "$output" == *"file:          ~/.cache/anfs/isos/debian.iso"* ]]
   [[ "$output" == *"state:         present"* ]]
   [[ "$output" == *"sha256:        $SHA"* ]]
-  run iso show pve
+  run iso catalog show pve
   [ "$(grep -c '^url:' <<< "$output")" -eq 2 ]
   [[ "$output" == *"sha256:        not recorded"* ]]
   [ "$(iso path pve)" = "$STORE/proxmox.iso" ]
   run iso path nope
   [ "$status" -eq 1 ]
-  run iso show nope
+  run iso catalog show nope
   [ "$status" -eq 1 ]
 }
 
-@test "iso show: several ids or a glob, each entry, and the other ids naming the same file" {
-  catalogue
+@test "iso catalog show: several ids or a glob, each entry, and the other ids naming the same file" {
+  catalog
   printf -- '- id: deb\n  url: https://x/debian.iso\n' > "$HOME/.config/anfs/isos.yml"
-  run iso show 'deb*'
+  run iso catalog show 'deb*'
   [ "$status" -eq 0 ]
   [ "$(grep -c '^id:' <<< "$output")" -eq 2 ]
   [[ "$output" == "id:            deb"*"same file:     debian"*$'\n\n'"id:            debian"*"same file:     deb"* ]]
-  run iso show pve old
+  run iso catalog show pve old
   [ "$(grep -c '^id:' <<< "$output")" -eq 2 ]
   [[ "$output" != *"same file:"* ]]
-  run iso show 'nothing*'
+  run iso catalog show 'nothing*'
   [ "$status" -eq 1 ]
-  [[ "$output" == *"no ISO in the catalogue matches nothing*"* ]]
-  # * is no id: the catalogue's lookups never take it as yq's wildcard
+  [[ "$output" == *"no ISO in the catalog matches nothing*"* ]]
+  # * is no id: the catalog's lookups never take it as yq's wildcard
   not anfs_iso_known '*'
   not anfs_iso_known 'deb?'
-  run iso pull '*'
+  # pull takes a glob over the ids, as ls does; one that matches none downloads nothing
+  run iso pull 'nothing*'
   [ "$status" -eq 1 ]
   [ ! -s "$CURL_LOG" ]
+  run iso pull 'deb*'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"debian: "* ]]
 }
 
-@test "anfs iso and pmm iso are the same commands: the same rows, the same help" {
-  catalogue
+@test "the iso tool runs these commands; anfs iso is it, and pmm has no iso group" {
+  catalog
   iso pull debian
-  local rows
-  rows="$(iso list -c)"$'\n'"$(iso list)"
-  run "$ANFS" iso list -c
+  local rows ISO="$BATS_TEST_DIRNAME/../home/.local/bin/iso"
+  rows="$(iso catalog list)"$'\n'"$(iso list)"
+  run "$ISO" catalog list
   [ "$status" -eq 0 ]
   local both="$output"
-  run "$ANFS" iso ls
+  run "$ISO" ls
   [ "$both"$'\n'"$output" = "$rows" ]
-  run "$PMM" iso list -c
-  [ "$status" -eq 0 ]
-  both="$output"
-  run "$PMM" iso ls
-  [ "$both"$'\n'"$output" = "$rows" ]
-  # ventoy is stack's: compared when a checkout is named (its own suite compares it with anfs)
-  if [[ -n "${VENTOY:-}" ]]; then
-    run "$VENTOY" iso list -c
-    [ "$output" = "$(iso list -c)" ]
-  fi
-  [ "$("$ANFS" iso --help | sed 's/anfs iso/TOOL iso/')" = "$("$PMM" iso --help | sed 's/pmm iso/TOOL iso/')" ]
-  run "$PMM" iso pull
+  mkdir -p "$HOME/.local/bin"
+  ln -s "$ISO" "$HOME/.local/bin/iso"
+  run "$ANFS" iso catalog ls
+  [ "$output" = "$both" ]
+  run "$ISO" pull
   [ "$status" -eq 64 ]
-  [[ "$output" == *"usage: pmm iso pull [-f] [--arch ARCH] <iso>..."* ]]
+  [[ "$output" == *"usage: iso pull [-f] [--arch ARCH] <iso>..."* ]]
+  run "$PMM" iso ls
+  [ "$status" -eq 64 ]
   run "$PMM" image prune --isos
   [ "$status" -eq 64 ]
 }
 
 # bats test_tags=timing
 @test "iso pull <TAB>: the ids, inside a tab press's budget (registry.bats)" {
-  catalogue
+  catalog
   printf -- '- id: mine\n  url: https://x/mine.iso\n' > "$HOME/.config/anfs/isos.yml"
-  run "$ANFS" __complete iso pull ""
-  [ "$output" = "mine"$'\n'"debian"$'\n'"pve"$'\n'"old" ]
-  run "$PMM" __complete iso rm ""
-  [ "$output" = "mine"$'\n'"debian"$'\n'"pve"$'\n'"old" ]
+  # the ids, and the file names entries give (pve's filename:)
+  run "$BATS_TEST_DIRNAME/../home/.local/bin/iso" __complete pull ""
+  [ "$output" = "mine"$'\n'"debian"$'\n'"pve"$'\n'"proxmox.iso"$'\n'"old" ]
+  # once a / is typed, <source>/<id>, each id once (lo's debian is hi's)
+  run "$BATS_TEST_DIRNAME/../home/.local/bin/iso" __complete pull "hi/"
+  [ "$output" = "local/mine"$'\n'"hi/debian"$'\n'"hi/pve"$'\n'"lo/old" ]
+  # rm and ls: the store's files, by name
+  mkdir -p "$STORE"; printf x > "$STORE/debian.iso"; printf x > "$STORE/debian.iso.sha256"
+  run "$BATS_TEST_DIRNAME/../home/.local/bin/iso" __complete rm ""
+  [ "$output" = "debian.iso" ]
+  rm "$STORE/debian.iso" "$STORE/debian.iso.sha256"
   # an indented list, a quoted id, a comment after it
   printf -- '  - id: "ind"   # the one\n    url: https://x/ind.iso\n  - name: later\n    id: late\n' > "$HOME/.config/anfs/isos.yml"
-  run "$ANFS" __complete iso pull ""
+  run "$BATS_TEST_DIRNAME/../home/.local/bin/iso" __complete pull ""
   [ "${lines[0]}" = ind ]
-  [ "${#lines[@]}" -eq 4 ]
+  [ "${#lines[@]}" -eq 5 ]  # ind, debian, pve, proxmox.iso, old
   [[ -n "${EPOCHREALTIME:-}" ]] || skip "no microsecond clock in this bash"
   local start end best=999999 i
   for i in 1 2 3; do
     start="${EPOCHREALTIME/[.,]/}"
-    "$ANFS" __complete iso pull "" >/dev/null
+    "$BATS_TEST_DIRNAME/../home/.local/bin/iso" __complete pull "" >/dev/null
     end="${EPOCHREALTIME/[.,]/}"
     (( end - start >= best )) || best=$(( end - start ))
   done
@@ -689,9 +701,9 @@ publisher() {
 EOF
 }
 
-@test "iso update: each product's newest per architecture, by version (13.10 after 13.9); a second says same" {
+@test "iso catalog update: each product's newest per architecture, by version (13.10 after 13.9); a second says same" {
   publisher
-  run iso update
+  run iso catalog update
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "deb"$'\t'"new"$'\t'"amd64"$'\t'"13.10.0"$'\t'"-" ]
   [ "${lines[1]}" = "deb"$'\t'"new"$'\t'"arm64"$'\t'"13.10.0"$'\t'"-" ]
@@ -699,10 +711,10 @@ EOF
   [ "${#lines[@]}" -eq 3 ]
   # the sum is the publisher's, read once, at the update
   [[ "$(cat "$HOME/.cache/anfs/iso-releases.tsv")" == *"deb"$'\t'"amd64"$'\t'"13.10.0"$'\t'"debian-13.10.0-amd64-netinst.iso"$'\t'"$(cut -d' ' -f1 < "$WEB/arch/13.10.0/amd64/SHA256SUMS")"* ]]
-  run iso ls -c
-  [ "${lines[0]}" = "deb"$'\t'"missing"$'\t'"amd64"$'\t'"13.10.0"$'\t'"debian-13.10.0-amd64-netinst.iso"$'\t'"-" ]
-  [ "${lines[2]}" = "fed"$'\t'"missing"$'\t'"amd64"$'\t'"44"$'\t'"Fed-44-1.7.x86_64.iso"$'\t'"-" ]
-  [[ "${lines[3]}" == "fixed"$'\t'"missing"$'\t'"amd64"$'\t'"-"$'\t'"debian.iso"* ]]
+  run iso catalog ls
+  [ "${lines[0]}" = "hi/deb"$'\t'"missing"$'\t'"amd64"$'\t'"13.10.0"$'\t'"debian-13.10.0-amd64-netinst.iso"$'\t'"-" ]
+  [ "${lines[2]}" = "hi/fed"$'\t'"missing"$'\t'"amd64"$'\t'"44"$'\t'"Fed-44-1.7.x86_64.iso"$'\t'"-" ]
+  [[ "${lines[3]}" == "hi/fixed"$'\t'"missing"$'\t'"amd64"$'\t'"-"$'\t'"debian.iso"* ]]
   # a newer one appears
   for a in amd64 arm64; do
     mkdir -p "$WEB/arch/13.11.0/$a"
@@ -710,30 +722,30 @@ EOF
     (cd "$WEB/arch/13.11.0/$a" && sha256sum "debian-13.11.0-$a-netinst.iso" > SHA256SUMS)
     cat "$WEB/arch/13.11.0/$a/SHA256SUMS" >> "$WEB/cur/$a/SHA256SUMS"
   done
-  run iso update 'de*'
+  run iso catalog update 'de*'
   [ "${lines[0]}" = "deb"$'\t'"updated"$'\t'"amd64"$'\t'"13.11.0"$'\t'"13.10.0" ]
   [ "${#lines[@]}" -eq 2 ]
-  run iso update deb fixed
+  run iso catalog update deb fixed
   [[ "$output" == *"fixed is a fixed release"* ]]
   [[ "$output" == *"deb"$'\t'"same"$'\t'"amd64"$'\t'"13.11.0"$'\t'"-"* ]]
-  ANFS_TABLE="" ANFS_JSON=true run iso update fed
+  ANFS_TABLE="" ANFS_JSON=true run iso catalog update fed
   [ "$output" = '[{"iso":"fed","status":"same","architecture":"amd64","version":"44","was":null,"file":"Fed-44-1.7.x86_64.iso"}]' ]
 }
 
-@test "iso update: a lookup that fails keeps the last release found, and exits 1" {
+@test "iso catalog update: a lookup that fails keeps the last release found, and exits 1" {
   publisher
-  iso update deb >/dev/null
+  iso catalog update deb >/dev/null
   rm "$WEB/cur/amd64/SHA256SUMS"
-  run iso update deb
+  run iso catalog update deb
   [ "$status" -eq 1 ]
   [[ "$output" == *"could not read https://x/cur/amd64/SHA256SUMS"* ]]
   [[ "$output" == *"deb"$'\t'"failed"$'\t'"amd64"$'\t'"13.10.0"* ]]
   [[ "$output" == *"deb"$'\t'"same"$'\t'"arm64"* ]]
-  run iso ls -c deb
-  [[ "${lines[0]}" == "deb"$'\t'"missing"$'\t'"amd64"$'\t'"13.10.0"* ]]
+  run iso catalog ls deb
+  [[ "${lines[0]}" == "hi/deb"$'\t'"missing"$'\t'"amd64"$'\t'"13.10.0"* ]]
   # a pattern that matches nothing says which page and which pattern
   echo nothing > "$WEB/cur/amd64/SHA256SUMS"
-  run iso update deb
+  run iso catalog update deb
   [[ "$output" == *"nothing in https://x/cur/amd64/SHA256SUMS matches debian-([0-9.]+)-amd64-netinst\.iso"* ]]
 }
 
@@ -791,8 +803,8 @@ EOF
   export ANFS_ISO_ARCH=amd64
   iso pull deb@13.9 deb >/dev/null 2>&1
   run iso ls
-  [ "${lines[0]}" = "deb@13.10.0"$'\t'"verified"$'\t'"debian-13.10.0-amd64-netinst.iso"$'\t'"18" ]
-  [ "${lines[1]}" = "deb@13.9.0"$'\t'"outdated"$'\t'"debian-13.9.0-amd64-netinst.iso"$'\t'"17" ]
+  [ "${lines[0]}" = "hi/deb"$'\t'"verified"$'\t'"amd64"$'\t'"13.10.0"$'\t'"debian-13.10.0-amd64-netinst.iso"$'\t'"18" ]
+  [ "${lines[1]}" = "hi/deb"$'\t'"outdated"$'\t'"amd64"$'\t'"13.9.0"$'\t'"debian-13.9.0-amd64-netinst.iso"$'\t'"17" ]
   run iso ls deb
   [ "${#lines[@]}" -eq 2 ]
   run iso prune -y
@@ -812,7 +824,7 @@ EOF
 
 @test "names_of: a fixed entry's file, a product's newest, an older release by its template; adopt checks the sum" {
   publisher
-  iso update >/dev/null
+  iso catalog update >/dev/null
   run anfs_iso_names_of debian.iso debian-13.10.0-arm64-netinst.iso debian-13.8.0-amd64-netinst.iso Fed-44-1.7.x86_64.iso other.iso
   [ "${lines[0]}" = "debian.iso"$'\t'"fixed"$'\t'"amd64" ]
   [ "${lines[1]}" = "debian-13.10.0-arm64-netinst.iso"$'\t'"deb@13.10.0"$'\t'"arm64" ]
@@ -833,22 +845,25 @@ EOF
   [ ! -e "$STORE/debian-13.9.0-amd64-netinst.iso" ] && [ ! -e "$STORE/debian-13.9.0-amd64-netinst.iso.part" ]
 }
 
-@test "iso show: a product's steps and templates, then each architecture's release; completion offers the releases" {
+@test "iso catalog show: a product's steps and templates, then each architecture's release; completion offers the releases" {
   publisher
-  run iso show deb
+  run iso catalog show deb
   [[ "$output" == *"arch:          amd64=amd64, arm64=arm64"* ]]
   [[ "$output" == *"find:          https://x/cur/{arch}/SHA256SUMS"* ]]
-  [[ "$output" == *"amd64:         no release found yet (tool iso update deb)"* ]]
-  iso update deb >/dev/null
-  run iso show deb
+  [[ "$output" == *"amd64:         no release found yet (iso catalog update deb)"* ]]
+  iso catalog update deb >/dev/null
+  run iso catalog show deb
   [[ "$output" == *"amd64:         13.10.0, found "* ]]
   [[ "$output" == *"debian-13.10.0-amd64-netinst.iso (missing)"* ]]
+  # the releases once an @ is typed; the ids alone before
   run complete_iso
+  [[ "$output" != *"deb@"* ]]
+  cur=deb@ run complete_iso
   [[ "$output" == *$'\n'"deb@13.10.0"* ]]
   [ "$(grep -c '^deb@' <<< "$output")" -eq 1 ]
 }
 
-@test "a release the entry pins: no page read, its sum from the catalogue, a value a template needs beside it" {
+@test "a release the entry pins: no page read, its sum from the catalog, a value a template needs beside it" {
   publisher
   local sum
   sum=$(cut -d' ' -f1 < "$WEB/arch/13.8.0/amd64/SHA256SUMS")
@@ -877,24 +892,66 @@ EOF
   cp "$WEB/arch/13.8.0/amd64/SHA256SUMS" "$T/sums"
   echo "deb 13.8.0 amd64" > "$WEB/arch/13.8.0/amd64/debian-13.8.0-amd64-netinst.iso"
   ANFS_ISO_ARCH=amd64 iso pull deb@13.8.0 deb >/dev/null 2>&1
-  run iso ls -c deb
-  [[ "$output" == *"deb"$'\t'"unresolved"$'\t'"arm64"* ]]
-  [[ "$output" == *"deb"$'\t'"present"$'\t'"amd64"$'\t'"13.8.0"$'\t'"debian-13.8.0-amd64-netinst.iso"* ]]
+  run iso catalog ls deb
+  [[ "$output" == *"hi/deb"$'\t'"unresolved"$'\t'"arm64"* ]]
+  [[ "$output" == *"hi/deb"$'\t'"present"$'\t'"amd64"$'\t'"13.8.0"$'\t'"debian-13.8.0-amd64-netinst.iso"* ]]
   run iso ls
-  [[ "$output" == *"deb@13.8.0"$'\t'"verified"$'\t'"debian-13.8.0-amd64-netinst.iso"* ]]
-  [[ "$output" == *"deb@13.10.0"$'\t'"verified"* ]]
+  [[ "$output" == *"hi/deb"$'\t'"verified"$'\t'"amd64"$'\t'"13.8.0"$'\t'"debian-13.8.0-amd64-netinst.iso"* ]]
+  [[ "$output" == *"hi/deb"$'\t'"verified"$'\t'"amd64"$'\t'"13.10.0"* ]]
   run iso prune -y
   [ -f "$STORE/debian-13.8.0-amd64-netinst.iso" ]
 }
 
-@test "iso catalogs: yours first (none yet before iso add), then each source's, with their entry counts" {
-  run iso catalogs
+@test "iso src ls: yours first (none yet before iso catalog add), then each source's, with their entry counts" {
+  run iso src ls
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == "local"$'\t'*"isos.yml"$'\t'"0"$'\t'"none yet" ]]
-  iso add https://example.invalid/x.iso --id mine --sha256 "$(printf '%064d' 0)" >/dev/null 2>&1
-  ANFS_TABLE="" ANFS_JSON=true run iso catalogs
+  iso catalog add https://example.invalid/x.iso --id mine --sha256 "$(printf '%064d' 0)" >/dev/null 2>&1
+  ANFS_TABLE="" ANFS_JSON=true run iso src ls
   [[ "$output" == '[{"source":"local","catalog":"'"$XDG_CONFIG_HOME"'/anfs/isos.yml","entries":"1","status":"ok"}'* ]]
   printf 'not: [a list\n' > "$XDG_CONFIG_HOME/anfs/isos.yml"
-  run iso catalogs
+  run iso src ls
   [[ "${lines[0]}" == "local"$'\t'*$'\t'"0"$'\t'"unreadable" ]]
+}
+
+@test "an argument is <source>/<id> or a file name (its architecture with it); --status filters; src path" {
+  catalog
+  # <source>/<id>: the id, when that source's entry is the one that counts
+  run iso path hi/debian
+  [ "$output" = "$STORE/debian.iso" ]
+  run iso path lo/debian
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"debian is hi/debian, not lo's"* ]]
+  # a file name an entry gives
+  run iso path proxmox.iso
+  [ "$output" = "$STORE/proxmox.iso" ]
+  iso pull hi/debian >/dev/null 2>&1
+  run iso ls --status verified
+  [ "${#lines[@]}" -eq 1 ] && [[ "${lines[0]}" == "hi/debian"$'\t'"verified"* ]]
+  run iso catalog ls --status=missing
+  [ "${#lines[@]}" -eq 2 ]
+  [[ "${lines[0]}" == "hi/pve"$'\t'"missing"* && "${lines[1]}" == "lo/old"$'\t'"missing"* ]]
+  run iso catalog ls --status present,missing 'lo/*'
+  [ "${#lines[@]}" -eq 1 ]
+  run iso src path hi
+  [ "$output" = "$T/sources/hi/isos" ] || [ "$output" = "$HOME/.local/share/anfs/sources/hi/isos" ]
+  run iso src path old
+  [[ "$output" == */sources/lo/isos ]]
+  run iso src path
+  [ "$output" = "$HOME/.config/anfs" ]
+  run iso src path nope
+  [ "$status" -ne 0 ]
+}
+
+@test "a product's file name is that release and architecture: pull and path take it" {
+  publisher
+  export ANFS_ISO_ARCH=amd64
+  iso catalog update deb >/dev/null 2>&1
+  run iso path debian-13.10.0-arm64-netinst.iso
+  [ "$output" = "$STORE/debian-13.10.0-arm64-netinst.iso" ]
+  run iso pull debian-13.10.0-arm64-netinst.iso
+  [ "$status" -eq 0 ]
+  [ -f "$STORE/debian-13.10.0-arm64-netinst.iso" ]
+  [ ! -e "$STORE/debian-13.10.0-amd64-netinst.iso" ]
+  [ "$(cat "$STORE/debian-13.10.0-arm64-netinst.iso.id")" = "deb@13.10.0:arm64" ]
 }

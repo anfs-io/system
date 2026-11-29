@@ -70,13 +70,14 @@ category_members() {
     ${metas[@]+"${metas[@]}"} | sed "s|^$ANFS_SOURCES_HOME/||; s|/packages/|/|; s|/package.yml\$||"
 }
 
-# Every category declared in the loaded sources, with the number of packages in it
+# Every category declared in the loaded sources, with the number of packages in it ("<c> <n>",
+# by name)
 categories_list() {
   local metas=() meta
   while IFS= read -r meta; do metas+=("$meta"); done < <(_package_metas)
   # One count per name, however many layers declare it
   _yq_metas 'filename as $f | [.categories // []] | flatten | .[] | . + " " + ($f | sub(".*/packages/", "") | sub("/package.yml$", ""))' \
-    ${metas[@]+"${metas[@]}"} | sort -u | awk '{ n[$1]++ } END { for (c in n) printf "%s  %d\n", c, n[c] }' | sort
+    ${metas[@]+"${metas[@]}"} | sort -u | awk '{ n[$1]++ } END { for (c in n) printf "%s %d\n", c, n[c] }' | sort
 }
 
 # --- Expansion ---
@@ -456,37 +457,36 @@ _tracker_remove_file() {
 
 # --- Commands ---
 
-# List the packages found in the cached repositories
-# Optionally filter by a substring pattern; "@category" lists that category, a bare "@" the categories
+# ppm list: every package of the loaded sources, in their order, then each installed one no source
+# has any more (its tracker's). One row each: its name, its status and a version; --json adds its
+# description and categories. The columns are the command's (cli_cmd --table): the patterns, the
+# filters (--status=installed,outdated: what is installed; --categories=ai) and --sort are the
+# standard list flags (lib/anfs/table.sh).
 cmd_list() {
-  local filter="${1:-}" installed_only=${CLI_OPT[installed]:-false}
-
-  case "$filter" in
-    @) collect_repos; categories_list; return ;;
-    @*) collect_repos; category_members "${filter#@}"; return ;;
-  esac
-
-  # One row per package: its name, its status and a version; --json adds its description and
-  # categories. The table is anfs's (lib/anfs/table.sh): aligned on a terminal, --json for a
-  # tool that reads it.
   local pkg line
-  local -A PPM_LIST_ABOUT=()
+  local -A PPM_LIST_ABOUT=() seen=()
   _list_about
-  if $installed_only; then
+  collect_packages
+  {
+    for pkg in ${PACKAGES[@]+"${PACKAGES[@]}"}; do
+      seen[$pkg]=1
+      _list_row "$pkg"
+    done
     for pkg in "$PPM_INSTALLED_DIR"/*/*.yml; do
       [[ -f "$pkg" ]] || continue
       line="${pkg%.yml}"
       line="${line#"$PPM_INSTALLED_DIR"/}"
-      [[ -z "$filter" || "$line" == *"$filter"* ]] || continue
+      [[ -z "${seen[$line]:-}" ]] || continue
       _list_row "$line"
     done
-  else
-    collect_packages
-    for pkg in ${PACKAGES[@]+"${PACKAGES[@]}"}; do
-      [[ -z "$filter" || "$pkg" == *"$filter"* ]] || continue
-      _list_row "$pkg"
-    done
-  fi | anfs_table "PACKAGE STATUS VERSION" "package status version description categories[]"
+  } | anfs_table
+}
+
+# ppm category list: each category the loaded sources declare, with its number of names
+cmd_category_list() {
+  local c n
+  collect_repos
+  categories_list | while read -r c n; do anfs_row "$c" "$n"; done | anfs_table
 }
 
 # PPM_LIST_ABOUT["repo/pkg"]: the package's description and its categories (space-separated),

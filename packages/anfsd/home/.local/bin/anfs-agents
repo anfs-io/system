@@ -6,11 +6,11 @@
 # (~/.local/state/anfsd/runs/<run id>/: run.json, event.json, prompt.md, out.log), so it works with
 # anfsd down; the rules come from `anfsd rules --json` (one parser: anfsd's).
 #
-#   ls [SPEC] [--all]          RUN STATUS RULE ROLE SPACE HARNESS JOB AGE: the runs not ended, and
+#   ls [--all]                 RUN STATUS RULE ROLE SPACE HARNESS JOB AGE: the runs not ended, and
 #                              those that ended in the last day (--all: every one); a held run's
 #                              STATUS is held:rate or held:queue; a landing one's (04) the step:
 #                              auth-required (merge) waits on anfs inbox, working (verify)
-#   ls --unhandled [SPEC]      EVENT SUBJECT RULE REASON AGE: the events a rule rejected for its
+#   unhandled                  EVENT SUBJECT RULE REASON AGE: the events a rule rejected for its
 #                              queue or rate and never ran (what redispatch takes)
 #   show <run>                 the record, the trigger event, the command line (the prompt cut),
 #                              the job, its events (ingested, refused, bytes not ingested)
@@ -23,8 +23,11 @@
 #   stop <run>|--all [-y]      the cancel marker, then SIGTERM to the run's process group,
 #                              SIGKILL 30 s later; anfsd says run.canceled. Asks first. A run
 #                              waiting on an approval: the marker and SIGUSR1 (it expires)
-#   rules [SPEC]               RULE STATUS SPACE ON AS HARNESS (ok, invalid, disabled,
+#   rules                      RULE STATUS SPACE ON AS HARNESS (ok, invalid, disabled,
 #                              unenforced, partial; the reason in --json)
+#
+# The lists take the standard list flags (cli_cmd --table, lib/anfs/cli.sh): a space is
+# --space=lgat/web, a subtree --space='lgat,lgat/*'.
 #   match [event options]      what the rules would do with an event, starting nothing (a dry
 #                              check): anfsd match, e.g. --type report.filed --space anfs-dev
 #                              --subject r-1 --data to=file --data package=core/pcm
@@ -63,9 +66,14 @@ cli_cmd list "The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB AGE
 
 The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB AGE. Without --all, the
 runs not ended and those that ended in the last day; a held run is held:rate or
-held:queue. --unhandled: the events a rule rejected for its queue or its rate and
-never ran, EVENT SUBJECT RULE REASON AGE (anfs agents redispatch takes them)" --alias ls \
-  --opt "-a --all: Every run" --opt "-u --unhandled: The unhandled events instead" --arg "[spec]"
+held:queue (anfs agents unhandled: the events no run took)" --alias ls \
+  --opt "-a --all: Every run" \
+  --table "RUN:run STATUS:status RULE:rule ROLE:role SPACE:space HARNESS:harness JOB:job AGE:age :id :state :reason"
+cli_cmd unhandled "The events a rule rejected for its queue or rate, never run
+
+The events a rule rejected for its queue or its rate and never ran: EVENT
+SUBJECT RULE (space/rule) REASON AGE (anfs agents redispatch takes them)" \
+  --table "EVENT:event SUBJECT:subject RULE:rule REASON:reason AGE:age :space"
 cli_cmd show "A run: its record, the event that started it, its command line, its job" --arg "run"
 cli_cmd logs "A run's output as text (claude's stream rendered; --json: as written)" \
   --opt "-f --follow: Keep printing" --arg "run"
@@ -78,7 +86,8 @@ cli_cmd rules "The dispatch rules of the installed spaces
 
 The dispatch rules of the installed spaces: RULE STATUS SPACE ON AS HARNESS
 (ok, invalid, disabled, unenforced, partial, off: the space's dispatcher is none;
-the reason, overflow and hold in --json)" --arg "[spec]"
+the reason, overflow and hold in --json)" \
+  --table "RULE:rule STATUS:status SPACE:space ON:on AS:as HARNESS:harness :reason :job :space_id"
 cli_cmd redispatch "A run for an event after all, found by its id in the log
 
 A run for an event after all: the event found by its id in the log,
@@ -107,7 +116,6 @@ complete_run() {
     printf '%s\n' "${d: -8}"
   done
 }
-complete_spec() { :; }
 
 # The anfsd binary (anfs bus's: ANFSD_BIN or the release), into REPLY; 69 when there is none
 _ag_anfsd() {
@@ -162,16 +170,8 @@ _ag_age() {
 
 _ag_ended() { case "$1" in completed|failed|canceled|rejected) return 0 ;; esac; return 1; }
 
-# A space spec: an exact path, or a prefix ending in /
-_ag_spec_ok() {
-  local spec="$1" space="$2"
-  [[ -z "$spec" || "$space" == "$spec" ]] && return 0
-  [[ "$spec" == */ && ( "$space/" == "$spec" || "$space" == "$spec"* ) ]]
-}
-
 cmd_list() {
-  local spec="${1:-}" all="${CLI_OPT[all]:-false}" id state reason rule role space h job sub ended held ev subj sid step now st
-  ! ${CLI_OPT[unhandled]:-false} || { _ag_unhandled "$spec"; return; }
+  local all="${CLI_OPT[all]:-false}" id state reason rule role space h job sub ended held ev subj sid step now st
   now=$EPOCHSECONDS
   {
     while IFS=$'\t' read -r id state reason rule role space h job sub ended held ev subj sid step; do
@@ -181,7 +181,6 @@ cmd_list() {
       _ag_v "$job"; job="$REPLY"
       _ag_v "$ended"; ended="$REPLY"
       _ag_v "$held"; held="$REPLY"
-      _ag_spec_ok "$spec" "$space" || continue
       if ! $all && _ag_ended "$state"; then
         _ag_epoch "${ended:-$sub}"
         (( now - REPLY < 86400 )) || continue
@@ -193,18 +192,17 @@ cmd_list() {
       [[ -z "$step" ]] || st="$state ($step)"
       anfs_row "${id: -8}" "$st" "$rule" "$role" "$space" "$h" "$job" "$REPLY" "$id" "$state" "$reason"
     done < <(_ag_records)
-  } | anfs_table "RUN STATUS RULE ROLE SPACE HARNESS JOB AGE" "run status rule role space harness job age id state reason"
+  } | anfs_table
 }
 
-# ls --unhandled: per rule and event, the records are only rejections for queue or rate (02d)
-_ag_unhandled() {
-  local spec="$1" id state reason rule role space h job sub ended held ev subj sid step k now
+# unhandled: per rule and event, the records are only rejections for queue or rate (02d)
+cmd_unhandled() {
+  local id state reason rule role space h job sub ended held ev subj sid step k now
   local -A handled=() why=() subject=() rulename=() spaceof=() first=() order=()
   local -a keys=()
   now=$EPOCHSECONDS
   while IFS=$'\t' read -r id state reason rule role space h job sub ended held ev subj sid step; do
     [[ -n "$id" && "$ev" != - ]] || continue
-    _ag_spec_ok "$spec" "$space" || continue
     k="$sid/$rule|$ev"
     if [[ -z "${order[$k]:-}" ]]; then order[$k]=1; keys+=("$k"); first[$k]="$sub"; fi
     if [[ "$state" == rejected && ( "$reason" == queue || "$reason" == rate ) ]]; then
@@ -219,9 +217,9 @@ _ag_unhandled() {
     for k in ${keys[@]+"${keys[@]}"}; do
       [[ -z "${handled[$k]:-}" && -n "${why[$k]:-}" ]] || continue
       _ag_epoch "${first[$k]}"; _ag_age $(( now - REPLY ))
-      anfs_row "${k#*|}" "${subject[$k]}" "${spaceof[$k]}/${rulename[$k]}" "${why[$k]}" "$REPLY"
+      anfs_row "${k#*|}" "${subject[$k]}" "${spaceof[$k]}/${rulename[$k]}" "${why[$k]}" "$REPLY" "${spaceof[$k]}"
     done
-  } | anfs_table "EVENT SUBJECT RULE REASON AGE" "event subject rule reason age"
+  } | anfs_table
 }
 
 cmd_show() {
@@ -362,17 +360,15 @@ cmd_stop() {
 }
 
 cmd_rules() {
-  local spec="${1:-}" json rule st space on as h reason job sid
+  local json rule st space on as h reason job sid
   _ag_anfsd
   json=$("$REPLY" rules --json) || anfs_die "anfsd rules failed"
   while IFS=$'\t' read -r rule st space on as h reason job sid; do
     [[ -n "$rule" ]] || continue
-    _ag_spec_ok "$spec" "$space" || continue
     _ag_v "$on"; on="$REPLY"; _ag_v "$as"; as="$REPLY"; _ag_v "$h"; h="$REPLY"; _ag_v "$reason"; reason="$REPLY"; _ag_v "$job"; job="$REPLY"; _ag_v "$sid"; sid="$REPLY"
     anfs_row "$rule" "$st" "$space" "$on" "$as" "$h" "$reason" "$job" "$sid"
   done < <(yq -p json -o tsv '.[] | [.rule, .status, .space, (.on | sub("^$"; "-")), (.as | sub("^$"; "-")), (.harness | sub("^$"; "-")),
-      (.reason | sub("^$"; "-")), (.job | sub("^$"; "-")), (.space_id | sub("^$"; "-"))]' <<< "$json") |
-    anfs_table "RULE STATUS SPACE ON AS HARNESS" "rule status space on as harness reason job space_id"
+      (.reason | sub("^$"; "-")), (.job | sub("^$"; "-")), (.space_id | sub("^$"; "-"))]' <<< "$json") | anfs_table
 }
 
 # The event's line in the log, by its id, into REPLY: its UUIDv7 milliseconds give the month, then

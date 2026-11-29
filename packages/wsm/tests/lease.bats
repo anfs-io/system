@@ -265,7 +265,7 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   [ ! -e "$L/coordinator.lock" ]
 }
 
-@test "ls and holder read only: no event, nothing written; ls shows every lease, --json the rest" {
+@test "ls and holder read only: no event, nothing written; ls shows every lease, --json the rest, the list flags" {
   holder
   wsm lease claim --pid "$HP" --session s1 coordinator >/dev/null
   wsm lease claim --pid "$HP" --session s1 reviewer >/dev/null
@@ -280,6 +280,14 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   [ "$(printf '%s' "$output" | yq -p json -r '.[0].pid')" = "$HP" ]
   [ "$(printf '%s' "$output" | yq -p json -r '.[0].id')" = acmeroot22 ]
   [ "$(printf '%s' "$output" | yq -p json -r '.[0].session')" = s1 ]
+  [ "$(printf '%s' "$output" | yq -p json -r '.[0].renewed_ago')" != null ]
+  # the list flags
+  run wsm lease ls --role='rev*'
+  [ "${#lines[@]}" -eq 1 ] && [[ "${lines[0]}" == "acme"$'\t'"reviewer"$'\t'* ]]
+  run wsm lease ls --session=s1 --sort=-role --columns=role,session
+  [ "$output" = $'reviewer\ts1\ncoordinator\ts1' ]
+  run wsm lease holder --space acme coordinator --json
+  [ "$(printf '%s' "$output" | yq -p json -r '.[0].role + " " + .[0].session + " " + .[0].id')" = "coordinator s1 acmeroot22" ]
   run wsm lease holder --space acme coordinator
   [ "$status" -eq 0 ]
   [[ "$output" == "acme"$'\t'"coordinator"$'\t'"shell:tester"$'\t'"s1"$'\t'"$HP"$'\t'"working"$'\t'* ]]

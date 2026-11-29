@@ -195,16 +195,17 @@ _build_state() {
   fi
 }
 
-# `pmm image list [image...]`: every image, one row per built arch, IMAGE (source/name) first.
+# `pmm image list [pattern...]`: every image, one row per built arch, IMAGE (source/name) first.
 # STATUS: built, stale (the definition changed since the build), unbuilt, shadowed (a
 # higher-priority source defines the name). An unbuilt or shadowed image is one row with no arch.
-# A build whose definition is gone is listed by its plain name, as stale. Read with --json (lib/anfs/table.sh); the keys are the
-# interface.
+# A build whose definition is gone is listed by its plain name, as stale. The columns are the
+# command's declaration (cli_cmd --table), and so are the patterns and filters (a pattern with no
+# / matches the name: debian-13 is core/debian-13). Read with --json (lib/anfs/table.sh); the keys
+# are the interface.
 cmd_image_list() {
-  local id name arch f n only=" " arg
+  local id name arch f n
   local -a ids=()
   local -A seen=()
-  for arg in "$@"; do only+="$(img_name "$(canon "$arg" || echo "x/$arg")") "; done
   while IFS= read -r id; do ids+=("$id"); done < <(all_ids)
   if [[ ${#ids[@]} -eq 0 && -z "$(built_names)" ]]; then
     echo "No images found; add a source with: anfs src add <git-url> [alias]" >&2
@@ -219,7 +220,6 @@ cmd_image_list() {
   {
     for id in ${ids[@]+"${ids[@]}"}; do
       name=$(img_name "$id")
-      [[ "$only" == " " || "$only" == *" $name "* ]] || continue
       if [[ "$(canon "$name")" != "$id" ]]; then
         anfs_row "$name" "$id" shadowed "" "" "" "$(img_backend "$id")" "" "" "" "" ""
         continue
@@ -237,13 +237,10 @@ cmd_image_list() {
       [[ -f "$f" ]] || continue
       arch=$(basename "$(dirname "$f")") name=$(basename "$(dirname "$(dirname "$f")")")
       [[ -z "${seen[$name]:-}" ]] || continue
-      [[ "$only" == " " || "$only" == *" $name "* ]] || continue
       build_read "$name" "$arch" || continue
       _image_row "" stale
     done
-  } | anfs_sorted |
-    anfs_table "IMAGE STATUS ARCH KEY DISK BACKEND USER SSHKEY HELD BUILT TESTED" \
-      "image status arch key disk backend user sshkey held[] built tested"
+  } | anfs_sorted | anfs_table
 }
 
 # What a build of <id> reads, one record per line, fields joined by $ANFS_US. `image show` prints
@@ -321,7 +318,7 @@ cmd_image_show() {
     case "$kind" in
       answer) _plan_line answer "$(tilde "$a")$([[ -f "$a" ]] || echo "  (missing)")" ;;
       var)    _plan_line vars "$a=$b" ;;
-      iso)    _plan_line "iso $a" "${b:-(none)}$([[ -z "$c" ]] || echo "  ($(tilde "$c"), $d)")$([[ -z "$b" || "$d" != unknown ]] || echo "  (not in the catalogue)")" ;;
+      iso)    _plan_line "iso $a" "${b:-(none)}$([[ -z "$c" ]] || echo "  ($(tilde "$c"), $d)")$([[ -z "$b" || "$d" != unknown ]] || echo "  (not in the catalog)")" ;;
       base)   _plan_line base "$a" ;;
       step)   if [[ -z "$b" ]]; then _plan_line provision "$(printf '%-*s (pmm) %s' "$w" "$a" "$(tilde "$c")")"
               else _plan_line provision "$(printf '%-*s %s%s' "$w" "$a" "$(tilde "$c")" "$([[ -z "$d" ]] || prov_bin "$d" >/dev/null || echo "  (nothing provides .$d steps)")")"
@@ -415,7 +412,7 @@ cmd_image_remove() {
 }
 
 # `pmm image prune`: delete superseded build disks that no other build and no machine is on, and
-# stale build workspaces. The ISOs are not pmm's alone: `pmm iso remove`, `pmm iso prune`
+# stale build workspaces. The ISOs are not pmm's alone: `iso remove`, `iso prune`
 cmd_image_prune() {
   local f dir keys d d_key src
   local -a disks=()

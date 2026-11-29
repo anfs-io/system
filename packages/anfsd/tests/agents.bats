@@ -72,7 +72,7 @@ ID2=01a16a00-0000-7000-8000-00000000bbb2
 ID3=01a16a00-0000-7000-8000-00000000ccc3
 ID4=01a16a00-0000-7000-8000-00000000ddd4
 
-@test "ls: the runs not ended and the last day's; --all every one; a space spec; --json" {
+@test "ls: the runs not ended and the last day's; --all every one; --space and a pattern (the list flags); --json" {
   fixture "$ID1" working
   fixture "$ID2" failed timeout "$NOW" "$NOW"
   fixture "$ID3" completed "" "$OLD" "$OLD"
@@ -85,10 +85,13 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   ag ls --all
   [ "${#lines[@]}" -eq 3 ]
   [[ "${lines[2]}" == "0000ccc3	completed	"*"	3d" ]]
-  ag ls lgat/
+  ag ls --space='lgat,lgat/*'
   [ -z "$output" ]
-  ag ls anfs-dev --all
+  ag ls --space=anfs-dev --all
   [ "${#lines[@]}" -eq 3 ]
+  ag ls '*bbb2'
+  [ "${#lines[@]}" -eq 1 ]
+  [[ "${lines[0]}" == "0000bbb2	"* ]]
   ANFS_TABLE= ag --json ls
   run yq -p json -o json -I0 '.[1] | [.run, .status, .id, .state, .reason]' <<< "$output"
   [ "$output" = "[\"0000bbb2\",\"failed (timeout)\",\"$ID2\",\"failed\",\"timeout\"]" ]
@@ -207,7 +210,7 @@ gone() {
   [ "$status" -eq 64 ]
 }
 
-@test "rules: anfsd rules --json as RULE STATUS SPACE ON AS HARNESS; a spec; --json keeps the reason" {
+@test "rules: anfsd rules --json as RULE STATUS SPACE ON AS HARNESS; --space; --json keeps the reason" {
   cat > "$STUB/rules.json" <<'JSON'
 [{"rule":"fix-core-report","status":"disabled","space":"anfs-dev","space_id":"abcde23456","on":"report.filed package=core/* to=file","as":"maintainer","harness":"claude","job":"fix-{{subject}}","enabled":false,"reason":"","warnings":[],"file":"/s/space.yml"},
  {"rule":"bad","status":"invalid","space":"lgat/web","space_id":"zzzzz23456","on":"","as":"","harness":"","job":"","enabled":true,"reason":"as: is required","warnings":[],"file":"/l/space.yml"}]
@@ -216,12 +219,12 @@ JSON
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "fix-core-report	disabled	anfs-dev	report.filed package=core/* to=file	maintainer	claude" ]
   [ "${lines[1]}" = "bad	invalid	lgat/web	-	-	-" ]
-  ag rules lgat/
+  ag rules --space='lgat/*'
   [ "${#lines[@]}" -eq 1 ]
-  ANFS_TABLE= ag --json rules anfs-dev
+  ANFS_TABLE= ag --json rules --space=anfs-dev
   run yq -p json -o json -I0 '.' <<< "$output"
   [ "$output" = '[{"rule":"fix-core-report","status":"disabled","space":"anfs-dev","on":"report.filed package=core/* to=file","as":"maintainer","harness":"claude","reason":null,"job":"fix-{{subject}}","space_id":"abcde23456"}]' ]
-  ANFS_TABLE= ag --json rules lgat/web
+  ANFS_TABLE= ag --json rules --space=lgat/web
   [[ "$output" == *'"reason":"as: is required"'* ]]
 }
 
@@ -243,7 +246,7 @@ JSON
   [[ "$output" == "0000aaa1	working	"* ]]
 }
 
-@test "ls: a held run is held:rate or held:queue; --unhandled lists the events rejected for queue or rate and never run" {
+@test "ls: a held run is held:rate or held:queue; unhandled lists the events rejected for queue or rate and never run" {
   EXTRA='"held":"rate","held_since":"'"$NOW"'"' fixture "$ID1" submitted
   EXTRA='"held":"queue"' fixture "$ID2" submitted
   # event e1: rejected for its queue only (unhandled); e2: rejected for the rate, then redispatched (handled);
@@ -256,13 +259,15 @@ JSON
   [[ "${lines[0]}" == "0000aaa1	held:rate	fix-core-report	"* ]]
   [[ "${lines[1]}" == "0000bbb2	held:queue	"* ]]
   [[ "${lines[2]}" == "0000ccc3	rejected (queue)	"* ]]
-  ag ls --unhandled
+  ag unhandled
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 1 ]
   [[ "${lines[0]}" == "01a169de-e9bb-7000-8000-0000000000e1	r-e1	anfs-dev/fix-core-report	queue	"[0-9]s ]]
-  ag ls -u lgat/
+  ag unhandled --space='lgat,lgat/*'
   [ -z "$output" ]
-  ANFS_TABLE= ag --json ls --unhandled
+  ag unhandled --reason=rate
+  [ -z "$output" ]
+  ANFS_TABLE= ag --json unhandled
   [ "$(yq -p json -r '.[0].event + " " + .[0].reason' <<< "$output")" = "01a169de-e9bb-7000-8000-0000000000e1 queue" ]
 }
 

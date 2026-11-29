@@ -11,9 +11,13 @@ unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # 
 setup() {
   # shellcheck source=/dev/null
   source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/sources.sh"
-  # src list is a table
+  # src list is a table, declared as anfs declares it, and running
   source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/table.sh"
+  source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/cli.sh"
+  cli_cmd "src list" "The sources" --table "$GITSRC_LIST_TABLE"
+  CLI_COMMAND="src list"
   unset ANFS_JSON ANFS_TABLE
+  export XDG_CACHE_HOME="$BATS_TEST_TMPDIR/xdg-cache"
 
   T="$BATS_TEST_TMPDIR"
   GITSRC_TOOL=tool

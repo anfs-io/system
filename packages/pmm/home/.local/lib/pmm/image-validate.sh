@@ -2,21 +2,21 @@
 # pmm library: checking image definitions; the image validate command. Sourced by ~/.local/bin/pmm;
 # functions only. _v_err and _v_warn, and their counters, are validate.sh's.
 
-# The ISO a root image names for <arch>: a release (<id>@<version>) in the catalogue, whose entry
+# The ISO a root image names for <arch>: a release (<id>@<version>) in the catalog, whose entry
 # pins its sha256 (releases:, or a fixed entry's checksum)
 _validate_iso() {
   local id="$1" arch="$2" iso
   if [[ "$(yq -r ".iso.$arch | tag" "$(img_yml "$id")" 2>/dev/null)" == "!!map" ]]; then
-    _v_err "iso.$arch: an inline url and sha256 are gone; name a release in the ISO catalogue (iso: {$arch: <id>@<version>}; pmm iso ls -c, pmm iso add)"
+    _v_err "iso.$arch: an inline url and sha256 are gone; name a release in the ISO catalog (iso: {$arch: <id>@<version>}; iso catalog ls, iso catalog add)"
     return 0
   fi
   iso=$(img_iso_id "$id" "$arch")
   if [[ -z "$iso" ]]; then
-    _v_err "iso.$arch is missing: an id in the ISO catalogue (pmm iso ls -c)"
+    _v_err "iso.$arch is missing: an id in the ISO catalog (iso catalog ls)"
   elif ! anfs_iso_known "$iso"; then
-    _v_err "iso.$arch: no ISO '$iso' in the catalogue (pmm iso ls -c)"
+    _v_err "iso.$arch: no ISO '$iso' in the catalog (iso catalog ls)"
   elif [[ -z "$(iso_sha256 "$iso" "$arch")" ]]; then
-    _v_err "iso.$arch: the catalogue pins no sha256 for '$iso' on $arch (a fixed entry's checksum: sha256:<hex>, a product's releases: {<version>: {sha256: {$arch: <hex>}}}; a checksum_url is not enough: the sum is part of the build's key)"
+    _v_err "iso.$arch: the catalog pins no sha256 for '$iso' on $arch (a fixed entry's checksum: sha256:<hex>, a product's releases: {<version>: {sha256: {$arch: <hex>}}}; a checksum_url is not enough: the sum is part of the build's key)"
   fi
   return 0
 }

@@ -363,7 +363,7 @@ some_events() {
   [[ "${lines[0]}" == "EVENT"*"SUBJECT"*"SPACE"*"BY" ]]
 }
 
-@test "anfs events ls: --type (short or full glob), --subject, --by, --since, --after" {
+@test "anfs events ls: --type (short or full glob), --subject, --by, --since, --after; --json and --columns" {
   some_events
   run ev ls --type 'report.*'
   [ "${#lines[@]}" -eq 3 ]
@@ -373,6 +373,10 @@ some_events() {
   [ "${#lines[@]}" -eq 2 ]
   run ev ls --by 'claude:*'
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *r-2* ]]
+  run ev ls --actor 'claude:1' --json
+  [ "${#lines[@]}" -eq 1 ] && [[ "$output" == '{"specversion":"1.0"'*'"subject":"r-2"'* ]]
+  run ev ls '--type=^report.*' --subject='?' --columns=subject,type
+  [ "$output" = $'h\tother.thing io.anfs.other.thing' ]
   run ev ls --since 2025-10-26
   [ "${#lines[@]}" -eq 3 ]
   run ev ls --since 2025-10-26T07:33:21Z
@@ -522,10 +526,14 @@ stdin: {}" ]
   [ "$status" -eq 0 ] && [ "$output" = "no event files" ] || { echo "$status $output $stderr"; false; }
 }
 
-@test "completion: --type offers the toolkit's types and their globs; a spec comes from wsm" {
+@test "completion: --type offers the log's types, short and full (the list's values); a spec comes from wsm" {
+  some_events
   run clean anfs __complete events ls --type ""
-  [[ "$output" == *report.filed* && "$output" == *report.closed* && "$output" == *"report.*"* ]]
-  [[ "$output" == *container.started* && "$output" == *"container.*"* && "$output" == *"pod.*"* && "$output" == *podman.connected* ]]
+  [[ $'\n'"$output" == *$'\nreport.filed\n'* && "$output" == *io.anfs.report.closed* && "$output" == *space.made* ]]
+  run clean anfs __complete events ls --subject=
+  [[ "$output" == *"--subject=r-1"* && "$output" == *"--subject=r-2"* ]]
+  run clean anfs __complete events ls --actor=
+  [[ "$output" == *"--actor=claude:1"* ]]
   run clean anfs __complete events ls ""
   [[ "$output" == *acme/tech* && "$output" == *"acme/"* ]]
 }

@@ -435,7 +435,7 @@ cmd_network_list() {
       [[ -z "${seen[$name]:-}" ]] || continue
       anfs_row "$name" "$name" "$(net_status "$name")" "$(net_setting "$name" kind)" "$(net_setting "$name" subnet | grep . || net_setting "$name" interface)" "$(net_machines "$name" | paste -sd, -)"
     done
-  } | anfs_sorted | anfs_table "NETWORK STATUS KIND SUBNET MACHINES" "network status kind subnet machines"
+  } | anfs_sorted | anfs_table
 }
 
 # `pmm network show <network>`: what it is and who is on it, then its settings as the YAML a

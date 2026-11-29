@@ -82,7 +82,7 @@ A2=01a16b00-0000-7000-8000-0000000a0002
 A3=01a16b00-0000-7000-8000-0000000a0003
 A4=01a16b00-0000-7000-8000-0000000a0004
 
-@test "ls: approvals waiting and unhandled work, from the files with anfsd down; --all; a spec; --json" {
+@test "ls: approvals waiting and unhandled work, from the files with anfsd down; --all; --space and --step (the list flags); --json" {
   rm "$HOME/.config/anfsd/anfsd.local.env"   # no anfsd at all: ls still reads
   approval "$A1" merge requested
   approval "$A2" install done
@@ -111,8 +111,11 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [[ "$output" == *"000a0002	install	anfs-dev	core/pcm, core/anfs	0000aaa1	"*"	done"* ]]
   [[ "$output" == *"000000b6	dispatch	anfs-dev	report.filed r-6 for fix-core-report (rate)	-	"*"	dismissed"* ]]
   [[ "$output" != *"000a0004"* ]]   # older than 30 days
-  ib ls lgat/
+  ib ls --space='lgat,lgat/*'
   [ -z "$output" ]
+  ib ls --step=dispatch --status=^held
+  [ "${#lines[@]}" -eq 2 ]
+  [[ "${lines[0]}" == "000000b1	"* && "${lines[1]}" == "000000b2	"* ]]
   ANFS_TABLE= ib --json
   run yq -p json -o json -I0 '[.[] | [.id, .step, .kind, .state]] | (.[0], .[4])' <<< "$output"
   [ "${lines[0]}" = "[\"000a0001\",\"merge\",\"approval\",\"requested\"]" ]
@@ -127,7 +130,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ -z "$output" ]
 }
 
-@test "ls on a terminal ends with the count (N waiting; --all: N in the last 30 days, 0 when empty); piped and --json never" {
+@test "ls on a terminal ends with the count of the rows shown (N waiting; --all: N in the last 30 days, 0 when empty); piped and --json never" {
   approval "$A1" merge requested
   approval "$A2" install done
   runrec 01a16a00-0000-7000-8000-0000000000b1 rejected stale "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e1 r-2
@@ -140,8 +143,11 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ "${lines[3]}" = "2 waiting" ]
   ANFS_TABLE=aligned ib ls --all
   [ "${lines[4]}" = "3 in the last 30 days" ]
-  ANFS_TABLE=aligned ib ls lgat/
+  ANFS_TABLE=aligned ib ls --space='lgat,lgat/*'
   [ "$output" = "0 waiting" ]
+  ANFS_TABLE=aligned ib ls --step=merge
+  [ "${#lines[@]}" -eq 3 ]
+  [ "${lines[2]}" = "1 waiting" ]
   # piped (not a terminal): the rows alone; --json: the array alone
   ANFS_TABLE= ib ls
   [ "${#lines[@]}" -eq 2 ] && [[ "$output" != *waiting* ]]

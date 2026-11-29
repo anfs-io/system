@@ -101,9 +101,9 @@ profile_get() {
 }
 
 # --- the image ----------------------------------------------------------------------------------
-# The machines' catalogue is the one loaded while a machine command runs, and there is one per
+# The machines' catalog is the one loaded while a machine command runs, and there is one per
 # process (lib/anfs/catalog.sh). So what a machine needs from its image is asked in a subshell
-# that loads the images' catalogue, and comes back as text.
+# that loads the images' catalog, and comes back as text.
 
 # The definition directory of <image>; fails when nothing defines it
 image_def_dir() {

@@ -65,6 +65,13 @@ psm() { "$PSM" "$@"; }
   run psm ls --json
   run yq -p json -r '.[] | .skill + " " + .status + " " + .config + " " + (.repo | test("skills$") | tostring)' <<< "$output"
   [ "${lines[0]}" = "acme/bye missing acme true" ]
+  # the list flags: a pattern over SKILL (a glob with no / the name too), --status, --sort
+  run psm ls 'h*'
+  [ "$(cut -f1 <<< "$output")" = "acme/hello" ]
+  run psm ls --status=^missing
+  [ -z "$output" ]
+  run psm ls --sort=-skill --columns=skill
+  [ "$(paste -sd' ' - <<< "$output")" = "acme/hello acme/bye" ]
 }
 
 @test "repo ls: REPOSITORY STATUS CONFIG" {
@@ -76,6 +83,17 @@ psm() { "$PSM" "$@"; }
   run psm repo ls --json
   run yq -p json -r '.[0] | keys | join(" ")' <<< "$output"
   [ "$output" = "repository status config" ]
+  run psm repo ls --config=nope
+  [ -z "$output" ]
+}
+
+@test "agents ls: AGENT, one per detected agent; --json for a tool that reads it" {
+  ANFS_TABLE=aligned run psm agents ls
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "AGENT" ]
+  [ "${lines[1]}" = "pi" ]
+  run psm agents ls --json
+  [ "$output" = '[{"agent":"pi"}]' ]
 }
 
 @test "remove and prune are top-level; skills is no group" {

@@ -36,7 +36,7 @@ cmd_list() {
   while IFS= read -r id; do ids+=("$id"); done < <(all_ids)
   if [[ ${#ids[@]} -eq 0 ]]; then
     echo "No services found; add a source with: anfs src add <git-url> [alias]" >&2
-    ! anfs_json_on || echo '[]'
+    anfs_table < /dev/null
     return 0
   fi
 
@@ -53,13 +53,10 @@ cmd_list() {
     fi
   done <<< "$containers"
 
-  local i status rows="" nw=4 sw=6
-  local n s
-  for id in "${ids[@]}"; do
-    n="${id#*/}" s="${id%%/*}"
-    (( ${#n} > nw )) && nw=${#n}
-    (( ${#s} > sw )) && sw=${#s}
-  done
+  # One row per definition, its sort key first (name, then priority index: anfs_sorted); the
+  # manifest's fields after the status. The columns are the command's (cli_cmd --table): the
+  # patterns, the filters and --sort are the standard list flags (lib/anfs/table.sh)
+  local i status
   for i in "${!ids[@]}"; do
     id="${ids[$i]}"
     winner=$(canon "$(svc_name "$id")")
@@ -70,16 +67,8 @@ cmd_list() {
     esac
     [[ "$winner" != "$id" ]] && status="${status:+$status, }shadowed"
     manifest_fields "$id"
-    # sort key: name, then priority index; the manifest's fields joined as the table joins a row
-    rows+="$(svc_name "$id")|$(printf '%04d' "$i")|$(svc_src "$id")|$status|$(IFS="$ANFS_US"; echo "${MANIFEST[*]}")"$'\n'
-  done
-
-  # The table is anfs's (lib/anfs/table.sh): aligned on a terminal, --json for a tool that reads it
-  local name _prio src fields
-  while IFS='|' read -r name _prio src status fields; do
-    [[ -z "$name" ]] || printf '%s%s%s%s%s\n' "$src/$name" "$ANFS_US" "$status" "$ANFS_US" "$fields"
-  done < <(printf '%s' "$rows" | sort -t'|' -k1,1 -k2,2) |
-    anfs_table "CONTAINER STATUS VERSION" "container status version description upstream license url memory toolkit"
+    anfs_row "$(svc_name "$id") $(printf '%04d' "$i")" "$id" "$status" "${MANIFEST[@]}"
+  done | anfs_sorted | anfs_table
 }
 
 cmd_path() {

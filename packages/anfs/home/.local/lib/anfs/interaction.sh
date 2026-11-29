@@ -4,7 +4,9 @@
 #
 #   anfs interaction note --kind K --layers A,B --what TEXT [--why TEXT] [--cost TEXT]
 #                         [--rot high|medium|low] [--link REF]...      one line appended
-#   anfs interaction list [--since WHEN] [--kind K] [--layer L]        AT SPACE KIND LAYERS ROT WHAT
+#   anfs interaction list [--since WHEN] [--kind=K] [--layers=L]       AT SPACE KIND LAYERS ROT WHAT
+#                         (the list flags of lib/anfs/cli.sh; --json the records as written,
+#                         filtered the same way: anfs_list_match)
 #
 # THE FILE: ${XDG_STATE_HOME:-~/.local/state}/anfs/interactions/<YYYY-MM>.jsonl (UTC month), one JSON
 # object per line, never rewritten, appended in one write(2) with O_APPEND (cat), at most 4096
@@ -54,8 +56,7 @@ dispatched run it prints the line instead (a warning, exit 0)" \
 The candidates noted, newest last: AT SPACE KIND LAYERS ROT WHAT, then
 N candidates on a terminal. --json: the records as written" --alias ls \
     --opt "--since WHEN: Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)" \
-    --opt "--kind INTERACTION-KIND: Only this kind" \
-    --opt "--layer LAYER: Only those between this layer and another"
+    --table "AT:at SPACE:space KIND:kind LAYERS:layers[] ROT:rot WHAT:what"
 }
 
 complete_interaction_kind() { printf '%s\n' $ANFS_INTERACTION_KINDS; }
@@ -165,13 +166,12 @@ _anfs_ix_list() {
 }
 
 cmd_interaction_list() {
-  local since="" kind="${CLI_OPT[kind]:-}" layer="${CLI_OPT[layer]:-}" f line at sp sid role lay k rot
+  local since="" f line at sp sid role lay k rot row
   local -a lines=() rows=() recs=()
   if [[ -n "${CLI_OPT[since]:-}" ]]; then
     anfs_events_since "${CLI_OPT[since]}" || cli_usage_err "--since takes 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]]"
     since="$REPLY"
   fi
-  [[ -z "$kind" || " $ANFS_INTERACTION_KINDS " == *" $kind "* ]] || cli_usage_err "--kind is one of: $ANFS_INTERACTION_KINDS"
   # Month files sort by name: oldest first, and each is in append order
   for f in "$ANFS_INTERACTIONS_HOME"/[0-9][0-9][0-9][0-9]-[0-9][0-9].jsonl; do
     [[ -f "$f" ]] || continue
@@ -183,18 +183,19 @@ cmd_interaction_list() {
       [[ -n "$at" ]] || continue
       [[ -z "$since" || ! "$at" < "$since" ]] || continue
       _anfs_ev_attr kind "$line"
-      [[ -z "$kind" || "$REPLY" == "$kind" ]] || continue
       k="$REPLY"
-      _anfs_ix_list layers "$line"; lay="$REPLY"
-      [[ -z "$layer" || ",$lay," == *",$layer,"* ]] || continue
+      _anfs_ix_list layers "$line"; lay="${REPLY//,/ }"
       _anfs_ev_attr spacepath "$line"; sp="$REPLY"
       _anfs_ev_attr space "$line"; sid="$REPLY"
       _anfs_ev_attr role "$line"; role="$REPLY"
       sp="${sp:-${sid:-host}}${role:+ as $role}"
       _anfs_ev_attr rot "$line"; rot="$REPLY"
       _anfs_ev_attr what "$line"
+      row="$(anfs_row "${at:0:19}Z" "$sp" "$k" "$lay" "$rot" "$REPLY")"
+      # the records --json prints, and the count, are of the rows the filters keep
+      anfs_list_match "$row" || continue
       recs+=("$line")
-      rows+=("$(anfs_row "${at:0:19}Z" "$sp" "$k" "$lay" "$rot" "$REPLY")")
+      rows+=("$row")
     done
   done
   if anfs_json_on; then
@@ -202,7 +203,7 @@ cmd_interaction_list() {
     printf '[%s]\n' "${recs[*]}"
     return 0
   fi
-  if (( ${#rows[@]} )); then printf '%s\n' "${rows[@]}"; fi | anfs_table "AT SPACE KIND LAYERS ROT WHAT" "at space kind layers rot what"
+  if (( ${#rows[@]} )); then printf '%s\n' "${rows[@]}"; fi | anfs_table
   [[ "${ANFS_TABLE:-}" == aligned || ( -z "${ANFS_TABLE:-}" && -t 1 ) ]] || return 0
   if (( ${#rows[@]} == 1 )); then echo "1 candidate"; else printf '%d candidates\n' "${#rows[@]}"; fi
 }

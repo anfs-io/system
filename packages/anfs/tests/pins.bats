@@ -2,6 +2,10 @@
 # lib/anfs/pins.sh: a pinned release fetched once, checked, and unpacked: one program (bin:) or
 # a directory kept whole (dir:). curl is a stub serving $WEB.
 
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
+
+
 setup() {
   export HOME="$BATS_TEST_TMPDIR/home" XDG_CACHE_HOME="$BATS_TEST_TMPDIR/home/.cache" XDG_DATA_HOME="$BATS_TEST_TMPDIR/home/.local/share"
   mkdir -p "$HOME" "$BATS_TEST_TMPDIR/bin"

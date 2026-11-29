@@ -52,18 +52,21 @@ cli_cmd update "Update remote skills and re-copy local ones
 Update remote skills (skills update -g) and re-copy local-path
 sources so edits take effect" --arg "[config...]"
 cli_group repo "The repos skills come from"
-cli_cmd "repo list" "Every declared repo and the config declaring it" --alias ls
+cli_cmd "repo list" "Every declared repo and the config declaring it" --alias ls \
+  --table "REPOSITORY:repository STATUS:status CONFIG:config"
 cli_cmd "repo add" "Declare a local skill directory
 
 Declare a local skill directory in a config of its own,
 named after the directory unless a name is given" --arg "dir" --arg "[name]"
 cli_cmd "repo remove" "Remove that config" --alias rm \
   --opt "-y --yes: Do not ask before deleting it" --arg "dir"
-cli_cmd list "Each declared skill: ok, partial, missing or *" --alias ls
+cli_cmd list "Each declared skill: ok, partial, missing or *" --alias ls \
+  --table "SKILL:skill STATUS:status :config :repo"
 cli_cmd remove "Remove skills globally" --alias rm --opt "-y --yes: Do not ask before removing" --arg "skill..."
 cli_cmd prune "Remove the installed skills no config declares" --opt "-y --yes: Do not ask before removing them"
 cli_group agents "The agents skills are installed for"
-cli_cmd "agents list" "Agent ids detected from installed ppm packages" --alias ls
+cli_cmd "agents list" "Agent ids detected from installed ppm packages" --alias ls \
+  --table "AGENT:agent"
 cli_cmd "agents remove" "Unlink every installed skill from these agents
 
 Unlink every installed skill from these agents,
@@ -334,11 +337,12 @@ cmd_repo_list() {
     else
       anfs_row "$repo" "" "$config"
     fi
-  done < <(_config_sources) | anfs_table "REPOSITORY STATUS CONFIG" "repository status config"
+  done < <(_config_sources) | anfs_table
 }
 
 cmd_agents_list() {
-  _installed_agents | tr ',' '\n'
+  local id
+  _installed_agents | tr ',' '\n' | while IFS= read -r id; do [[ -z "$id" ]] || anfs_row "$id"; done | anfs_table
 }
 
 # Skill names go before -a: the CLI's -a takes every argument after it as an agent
@@ -457,7 +461,7 @@ cmd_list() {
       fi
       anfs_row "$config/$item" "$status" "$config" "$repo"
     done
-  done < <(_config_sources) | anfs_table "SKILL STATUS" "skill status config repo"
+  done < <(_config_sources) | anfs_table
 }
 
 cmd_prune() {

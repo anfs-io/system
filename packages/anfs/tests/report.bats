@@ -424,7 +424,7 @@ days_since() { echo $(( ( $(date +%s) - $(date -j -f %Y%m%d%H%M%S "${1}120000" +
 # An ISO time (UTC) <secs> seconds ago
 iso_ago() { local t=$(( $(date +%s) - $1 )); date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$t" +%Y-%m-%dT%H:%M:%SZ; }
 
-@test "list, a file: the fixture's entries in order, STATUS as status judges it (the record first), PACKAGE, AGE; --open; --package; --json" {
+@test "list, a file: the fixture's entries in order, STATUS as status judges it (the record first), PACKAGE, AGE; --status, --package and patterns (the list flags); --json" {
   head=$(git -C "$SRC/core" rev-parse HEAD)
   mkdir -p "$HOME/notes"
   sed "s/@HEAD@/$head/" "$BATS_TEST_DIRNAME/fixtures/report-backlog.md" > "$HOME/notes/BACKLOG.md"
@@ -445,15 +445,19 @@ iso_ago() { local t=$(( $(date +%s) - $1 )); date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ
   # read-only, and no gh
   cmp "$T/before" "$HOME/notes/BACKLOG.md"
   [ ! -e "$T/gh.log" ]
-  t report ls --open
+  t report ls --status=open
   [ "$output" = "r-20261020-1	open	core/pcm	pcm up hangs	$(days_since 20261020)d" ]
+  t report ls --status='^open,fixed'
+  [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "r-20261020-2 r-20261023-1" ]
+  t report ls 'r-20261020-*'
+  [ "${#lines[@]}" -eq 2 ]
   t report ls --package core/wsm
   [[ "$output" == "r-20261021-1	fixed	core/wsm	"* ]] && [ "${#lines[@]}" -eq 1 ]
   t report ls --package widget
   [[ "$output" == "r-20261023-1	available	"* ]] && [ "${#lines[@]}" -eq 1 ]
-  t --json report ls --open
+  t --json report ls --status open
   [ "$output" = "[{\"id\":\"r-20261020-1\",\"status\":\"open\",\"package\":\"core/pcm\",\"title\":\"pcm up hangs\",\"age\":\"$(days_since 20261020)d\"}]" ]
-  t ANFS_TABLE=aligned report ls --open
+  t ANFS_TABLE=aligned report ls --status=open
   [ "${lines[0]}" = "ID            STATUS  PACKAGE   TITLE         AGE" ]
   # no file yet, or no entry: nothing, 0
   rm "$HOME/notes/BACKLOG.md"
@@ -463,10 +467,13 @@ iso_ago() { local t=$(( $(date +%s) - $1 )); date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ
   [ "$output" = "[]" ]
   # help: the framework's
   t report list --help
-  [[ "$output" == *"--open"* && "$output" == *"ID STATUS PACKAGE TITLE AGE"* ]]
+  [[ "$output" == *"List flags:"* && "$output" == *"ID STATUS PACKAGE TITLE AGE"* ]]
+  # its own --open and --package options are the standard flags now
+  t report ls --open
+  [ "$status" -eq 64 ]
 }
 
-@test "list, github: one gh issue list on the package's source repo (read-only), oldest first; STATUS from state and the Fixed in comment; --open asks gh for open ones" {
+@test "list, github: one gh issue list on the package's source repo (read-only), oldest first; STATUS from state and the Fixed in comment; --status=open asks gh for open ones" {
   head=$(git -C "$SRC/core" rev-parse HEAD)
   US=$'\x1f'
   {
@@ -487,7 +494,7 @@ iso_ago() { local t=$(( $(date +%s) - $1 )); date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ
   [ "$(grep -c '^issue ' "$T/gh.log")" -eq 1 ]
   not grep -qE '^(issue (create|close|comment|edit|view)|api)' "$T/gh.log"
   : > "$T/gh.log"
-  t report ls --open --package stack/widget
+  t report ls --status=open --package=stack/widget
   [ "$status" -eq 0 ] && [ -z "$output" ]
   grep -q '^issue list --repo acme/stack --state open ' "$T/gh.log"
   t report ls --package stack/widget

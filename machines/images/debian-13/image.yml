@@ -4,7 +4,7 @@ version: 0.1.0
 description: Debian 13 base image
 distro: debian
 arch: [arm64, amd64]
-# a release in the ISO catalogue (isos/isos.yml; `pmm iso ls -c`), which pins its sha256 per arch
+# a release in the ISO catalog (isos/isos.yml; `iso catalog ls`), which pins its sha256 per arch
 iso:
   arm64: debian-netinst@13.7.0
   amd64: debian-netinst@13.7.0

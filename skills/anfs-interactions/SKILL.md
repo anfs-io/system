@@ -51,7 +51,7 @@ approval: do not tell the person you noted it unless they ask, and do not wait o
 space and role you run from and the session are recorded for you. In a dispatched run the note is
 printed instead of written (a warning, exit 0): leave it in your summary.
 
-`anfs interaction ls [--since 7d] [--kind K] [--layer L]` lists what has been noted, newest last.
+`anfs interaction ls [--since 7d] [--kind=K] [--layers=L]` lists what has been noted, newest last.
 Look before noting when you suspect the same case is already there.
 
 ## Examples

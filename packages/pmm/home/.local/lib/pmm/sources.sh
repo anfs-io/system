@@ -11,7 +11,7 @@
 # a directory with a machine.yml, in a source's machines/ or in $PMM_MACHINES_HOME (a person's own, on this host), which is first.
 # machines/ also holds images/ and networks/ (image-sources.sh, network.sh), which have no
 # machine.yml and so are never taken for machines.
-# canon, all_ids and effective_ids answer for the catalogue loaded last: this one, or the images'
+# canon, all_ids and effective_ids answer for the catalog loaded last: this one, or the images'
 # (image-sources.sh).
 load_machines() { catalog_load machines machine.yml "$PMM_LOCAL_SOURCE" "$PMM_MACHINES_HOME"; load_networks; }
 mach_name()     { echo "${1#*/}"; }
@@ -66,7 +66,7 @@ cmd_list() {
       [[ -z "${seen[$name]:-}" ]] || continue
       anfs_row "$name" "$name" "$(mach_state "$name")" "$(state_get "$name" .image)" "$(mach_address "$name")"
     done
-  } | anfs_sorted | anfs_table "MACHINE STATUS IMAGE ADDRESS" "machine status image address"
+  } | anfs_sorted | anfs_table
 }
 
 cmd_path() {
@@ -93,7 +93,7 @@ cmd_install() {
       catalog_source_dir "$src" >/dev/null || die "'$src' is not a source with machines/ (see: anfs src list)"
       [[ "$PMM_INSTALL" == validate ]] ||
         anfs_confirm "install $arg builds, installs and makes everything $src defines" "Install it all?"
-      # in a subshell: the images' catalogue is loaded there, the machines' stays loaded here
+      # in a subshell: the images' catalog is loaded there, the machines' stays loaded here
       if ( load_images; source_dir "$src" >/dev/null ); then
         # not in an || list: errexit must stay on inside a build
         ( load_images; images_install "$src" )

@@ -99,7 +99,7 @@ showenv() { env; }
   run cmd_show ui
   [[ "$output" == *"toolkit      write"* ]]
   [[ "$output" != *secret* ]]
-  ANFS_TABLE=json run cmd_list
+  ANFS_TABLE=json run cli_call list
   [[ "$output" == *'"memory":null,"toolkit":"write"'* ]]
   [[ "$output" != *secret* ]]
 }

@@ -66,7 +66,7 @@ from: debian-13                           # a child. A root has the next four in
 
 distro: debian                            # debian | fedora (qemu); macos (tart)
 arch: [arm64, amd64]
-iso:                                      # releases in the ISO catalogue, one per arch
+iso:                                      # releases in the ISO catalog, one per arch
   arm64: debian-netinst@13.7.0
   amd64: debian-netinst@13.7.0
 vars:                                     # every ${VAR} the answer file uses
@@ -89,9 +89,9 @@ timeouts: {install: 3600, ssh: 600}
 
 ### ISOs
 
-`iso.<arch>` is a **release in the ISO catalogue** (`<id>@<version>`), not a URL. The catalogue
-is `isos/isos.yml` in each source, with `~/.config/anfs/isos.yml` first; `pmm iso ls -c` shows it.
-Most entries are products that find their releases (`find:`, `pmm iso update`); an image names
+`iso.<arch>` is a **release in the ISO catalog** (`<id>@<version>`), not a URL. The catalog
+is `isos/isos.yml` in each source, with `~/.config/anfs/isos.yml` first; `iso catalog ls` shows it.
+Most entries are products that find their releases (`find:`, `iso catalog update`); an image names
 one its entry **pins**, with the sum per architecture:
 
 ```yaml
@@ -113,8 +113,8 @@ one its entry **pins**, with the sum per architecture:
 The sum is part of the build key and is read with no network, so a release whose sum is not
 pinned (only found, or only in a `checksum_url`) fails `validate`. A fixed entry (no `find:`,
 `architecture:` and `checksum: sha256:<hex>`) works too, named by its id.
-`pmm iso add <url> --id <id> --sha256 <hex>` adds such an entry to your own catalogue;
-`pmm iso pull <id>@<version>` downloads ahead of a build. To use a mirror, repeat the id in
+`iso catalog add <url> --id <id> --sha256 <hex>` adds such an entry to your own catalog;
+`iso pull <id>@<version>` downloads ahead of a build. To use a mirror, repeat the id in
 `~/.config/anfs/isos.yml` with another `url` and the same `releases:`.
 
 ### Variables and the answer file
@@ -295,9 +295,9 @@ stays on the build it was made from until `pmm reset <machine>`.
 | --- | --- |
 | `no answer file: a debian image installs with its own preseed.cfg` | a root needs one: `--copy` a shipped image, or copy its file |
 | `preseed.cfg:12: unknown variable ${X}` | set `X` under `vars:`, or write `$${X}` for a literal |
-| `iso.arm64: no ISO '<id>' in the catalogue` | add the entry to the source's `isos/isos.yml` (`pmm iso list`) |
-| `the catalogue entry '<id>' pins no sha256` | give the entry `checksum: sha256:<hex>` |
-| `iso.arm64: an inline url and sha256 are gone` | move them to a catalogue entry and name its id |
+| `iso.arm64: no ISO '<id>' in the catalog` | add the entry to the source's `isos/isos.yml` (`iso list`) |
+| `the catalog entry '<id>' pins no sha256` | give the entry `checksum: sha256:<hex>` |
+| `iso.arm64: an inline url and sha256 are gone` | move them to a catalog entry and name its id |
 | `iso.amd64 is missing` | every arch in `arch:` needs an id, or drop the arch |
 | `scripts/ is never run` / `scripts: is gone` | rename the directory `provision/`; delete the key |
 | `anfs: is gone: a step holds it now` | move the key's contents to `provision/50-toolkit.anfs` |

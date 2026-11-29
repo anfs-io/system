@@ -127,6 +127,9 @@ EOF
   [ "${lines[1]}" = "acme/tech/bye missing acme/tech bye" ]
   [ "${lines[2]}" = "acme/tech/hello ok acme/tech hello" ]
   [ "${lines[3]}" = "acme/tech/* * acme/tech *" ]
+  # the list flags
+  run wsm skill ls --space=acme/tech --status=^missing --columns=name,status
+  [ "$output" = $'hello\tok\n*\t*' ]
   agent claude claude-code
   run wsm skill ls acme/tech --json
   [ "$(yq -p json -r '.[] | select(.name == "hello") | .status' <<< "$output")" = partial ]

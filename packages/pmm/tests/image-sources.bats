@@ -13,12 +13,12 @@ setup() { setup_images; }
   [ "$(canon web)" = local/web ]
   [ "$(canon acme/web)" = acme/web ]
   [ "$(canon db)" = acme/db ]
-  run cmd_image_list
+  run cli_call "image list"
   [[ "$output" == *"local/web"$'\t'"unbuilt"$'\t'"-"* ]]
   [[ "$output" == *"acme/web"$'\t'"shadowed"$'\t'"-"* ]]
-  ANFS_TABLE=aligned run cmd_image_list
+  ANFS_TABLE=aligned run cli_call "image list"
   [[ "${lines[0]}" == "IMAGE"*"STATUS"*"ARCH"*"KEY"* ]]
-  ANFS_JSON=true run cmd_image_list
+  ANFS_JSON=true run cli_call "image list"
   run yq -p json -r '.[] | select(.status == "shadowed") | .image' <<< "$output"
   [ "$output" = "acme/web" ]
   run cli_call "image path" acme/db
@@ -275,7 +275,7 @@ base: ghcr.io/x/macos:latest"
   image "$T/srcs/acme/machines/images/web" "$(deb_yml)"
   image "$T/srcs/acme/machines/images/bad" "distro: plan9"
   machine "$T/srcs/acme/machines/m1" "image: web"
-  load_machines     # install is a machine command: it loads the images' catalogue itself
+  load_machines     # install is a machine command: it loads the images' catalog itself
   PMM_INSTALL=validate run cli_call install acme/
   [ "$status" -ne 0 ]
   [[ "$output" == *"acme/web ok"* ]]

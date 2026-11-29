@@ -13,9 +13,12 @@
 # files, so ls and show work with anfsd down. What anfsd resolved by itself (redispatched, closed)
 # is not here: it is a notice, run.resolved.
 #
-#   ls [SPEC] [--all]          ID STEP SPACE WHAT RUN AGE STATUS: what waits on the person (--all:
+#   ls [--all]                 ID STEP SPACE WHAT RUN AGE STATUS: what waits on the person (--all:
 #                              the last 30 days, answered and dismissed too); STEP is dispatch
-#                              for unhandled work. On a terminal a count follows: `3 waiting`
+#                              for unhandled work. On a terminal a count of the rows shown
+#                              follows: `3 waiting`. The standard list flags (cli_cmd --table,
+#                              lib/anfs/cli.sh): a space is --space=lgat/web, a subtree
+#                              --space='lgat,lgat/*'
 #   show <id> [--diff] [--log] the step and why it is the person's, the trigger, the run, per repo
 #                              base..head with the commits and the diffstat, verify:'s result, the
 #                              exact commands approve runs, what follows
@@ -71,7 +74,8 @@ install, push, policy) and unhandled dispatch work (STEP dispatch: an event a ru
 rejected for stale, loop, its queue or rate, or still holds; a run whose verify:
 failed again, or that needs your decision). --all: the last 30 days, answered and
 dismissed too. On a terminal a count follows (3 waiting)" --alias ls \
-  --opt "-a --all: The last 30 days" --arg "[spec]"
+  --opt "-a --all: The last 30 days" \
+  --table "ID:id STEP:step SPACE:space WHAT:what RUN:run AGE:age STATUS:status :full_id :kind :state"
 cli_cmd show "One item: why it is yours, its run, its commits
 
 One item: the step and why it is yours, the trigger, the run and its summary,
@@ -122,7 +126,6 @@ complete_id() {
     printf '%s\n' "${d: -8}"
   done
 }
-complete_spec() { :; }
 complete_step() { printf '%s\n' merge install push; }
 
 # The anfsd binary (anfs bus's: ANFSD_BIN or the release), into REPLY; 69 when there is none
@@ -160,13 +163,6 @@ _ib_age() {
   elif (( s < 86400 )); then REPLY="$(( s / 3600 ))h"
   else REPLY="$(( s / 86400 ))d"
   fi
-}
-
-# A space spec: an exact path, or a prefix ending in /
-_ib_spec_ok() {
-  local spec="$1" space="$2"
-  [[ -z "$spec" || "$space" == "$spec" ]] && return 0
-  [[ "$spec" == */ && ( "$space/" == "$spec" || "$space" == "$spec"* ) ]]
 }
 
 # Every approval as tab-separated fields, oldest first: id step state space run requested
@@ -231,25 +227,30 @@ _ib_unhandled() {
   done
 }
 
-# The rows into the table; on a terminal (the table's aligned form) then a count of them, `N
-# waiting` (--all: `N in the last 30 days`); piped and --json the rows alone
+# The rows into the table; on a terminal (the table's aligned form) then a count of the rows it
+# shows (the list flags applied), `N waiting` (--all: `N in the last 30 days`); piped and --json
+# the rows alone
 _ib_table() {
-  local -a rows
-  mapfile -t rows
-  if (( ${#rows[@]} )); then printf '%s\n' "${rows[@]}"; fi | anfs_table "ID STEP SPACE WHAT RUN AGE STATUS" "id step space what run age status full_id kind state"
-  anfs_json_on && return 0
-  [[ "${ANFS_TABLE:-}" == aligned || ( -z "${ANFS_TABLE:-}" && -t 1 ) ]] || return 0
-  if $1; then printf '%d in the last 30 days\n' "${#rows[@]}"; else printf '%d waiting\n' "${#rows[@]}"; fi
+  local out n=0
+  if anfs_json_on || ! [[ "${ANFS_TABLE:-}" == aligned || ( -z "${ANFS_TABLE:-}" && -t 1 ) ]]; then
+    anfs_table
+    return
+  fi
+  out=$(ANFS_TABLE=aligned anfs_table) || return
+  if [[ -n "$out" ]]; then
+    printf '%s\n' "$out"
+    n=$(( $(wc -l <<< "$out") - 1 ))
+  fi
+  if $1; then printf '%d in the last 30 days\n' "$n"; else printf '%d waiting\n' "$n"; fi
 }
 
 cmd_list() {
-  local spec="${1:-}" all="${CLI_OPT[all]:-false}" now id step state space run req what term st
+  local all="${CLI_OPT[all]:-false}" now id step state space run req what term st
   local reason rule etype subj held t dism age odet
   now=$EPOCHSECONDS
   {
     while IFS=$'\t' read -r id step state space run req what term; do
       [[ -n "$id" ]] || continue
-      _ib_spec_ok "$spec" "$space" || continue
       _ib_epoch "$req"; t=$REPLY
       if $all; then (( now - t < 30 * 86400 )) || continue
       else [[ "$state" == requested ]] || continue
@@ -262,7 +263,6 @@ cmd_list() {
     done < <(_ib_approvals)
     while IFS="$ANFS_US" read -r id state reason rule space etype subj held t dism odet; do
       [[ -n "$id" ]] || continue
-      _ib_spec_ok "$spec" "$space" || continue
       _ib_epoch "$t"; t=$REPLY
       if $all; then (( now - t < 30 * 86400 )) || continue
       else [[ "$dism" == 0 ]] || continue

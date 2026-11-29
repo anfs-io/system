@@ -80,7 +80,7 @@ psm_ppm_changed() {
         ids="$ids $(_psm_package_agents "$qualified")"
       done
       # An id another installed package still declares keeps its skills
-      kept=$(psm agents ls 2>/dev/null || true)
+      kept=$(psm agents ls --json 2>/dev/null | yq -p json -r '.[].agent' 2>/dev/null || true)
       for id in $ids; do
         grep -qxF -- "$id" <<< "$kept" && continue
         psm agents rm "$id" || ppm_fail "psm agents rm $id failed — re-run it by hand" || true

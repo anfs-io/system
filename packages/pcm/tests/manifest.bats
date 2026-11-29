@@ -130,11 +130,11 @@ memory: 1024m'
 description: A web server
 memory: 256m'
   load_sources
-  run cmd_list
+  run cli_call list
   [ "$status" -eq 0 ]
   [[ "$output" == *"a/bare	-	-"* ]]
   [[ "$output" == *"a/web	-	0.1.2"* ]]
-  ANFS_TABLE=json run cmd_list
+  ANFS_TABLE=json run cli_call list
   [[ "$output" == *'"container":"a/web","status":null,"version":"0.1.2","description":"A web server","upstream":null,"license":null,"url":null,"memory":"256m"'* ]]
   [[ "$output" == *'"container":"a/bare","status":null,"version":null'* ]]
 }

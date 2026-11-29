@@ -6,7 +6,7 @@
 #
 # Runs the working tree's pmm, with the working tree's lib/anfs, against an isolated HOME (a temp
 # dir for config, data and state) with this repo as the source `core`: its machines/images/ and
-# the catalogue their ISOs are in (isos/isos.yml). Only the ISO store is the real one, so an ISO
+# the catalog their ISOs are in (isos/isos.yml). Only the ISO store is the real one, so an ISO
 # downloads once. Each step is checked; the temp dir must be empty of pmm's files at the end.
 set -euo pipefail
 

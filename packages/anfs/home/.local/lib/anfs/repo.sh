@@ -157,8 +157,9 @@ anfs_repo_ssh() {
 # its list's order, named as its list names it) and ANFS_PUSH_DIRS (each one's clone; empty when
 # it has none), and passes its kind (source, repository), its list command (for messages) and
 # the names typed; --all and -n are CLI_OPT's. Names are resolved before anything is pushed. One
-# row per repo (<KIND> STATUS BRANCH UPSTREAM; commits and error in --json only); every one is
-# tried, and it returns 1 when any was not pushed (no upstream, detached, rejected, not cloned).
+# row per repo, in the columns the command declares (cli_cmd --table "<KIND>:<kind> STATUS:status
+# BRANCH:branch UPSTREAM:upstream :commits :error"); every one is tried, and it returns 1 when any
+# was not pushed (no upstream, detached, rejected, not cloned).
 ANFS_PUSH_IDS=() ANFS_PUSH_DIRS=()
 anfs_repo_push_cli() {
   local kind="$1" listcmd="$2" all=${CLI_OPT[all]:-false} dry=${CLI_OPT[dry-run]:-false}
@@ -220,6 +221,6 @@ anfs_repo_push_cli() {
     rows+=$(anfs_row "${ANFS_PUSH_IDS[$i]}" "$status" "$ANFS_REPO_BRANCH" "$ANFS_REPO_UPSTREAM" \
       "$ANFS_REPO_AHEAD" "$([[ $rc -ne 1 ]] || printf '%s' "$err")")$'\n'
   done
-  printf '%s' "$rows" | anfs_table "${kind^^} STATUS BRANCH UPSTREAM" "$kind status branch upstream commits error"
+  printf '%s' "$rows" | anfs_table
   ! $failed
 }

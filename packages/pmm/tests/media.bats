@@ -17,7 +17,7 @@ teardown() {
 
 argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
 
-@test "validate: image or media; a media entry is a file or a catalogue id" {
+@test "validate: image or media; a media entry is a file or a catalog id" {
   machine "$PMM_MACHINES_HOME/none" "cpus: 2"
   machine "$PMM_MACHINES_HOME/blank" "media: [$T/pve.iso]"
   machine "$PMM_MACHINES_HOME/gone" "media: [$T/nope.iso]"
@@ -33,7 +33,7 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   [[ "$output" == *"warning  media: $T/nope.iso is not a file here"* ]]
   run cmd_validate unknown
   [ "$status" -ne 0 ]
-  [[ "$output" == *"'nope' is not a file or an ISO in the catalogue"* ]]
+  [[ "$output" == *"'nope' is not a file or an ISO in the catalog"* ]]
 }
 
 @test "run --media with no image: a blank machine, an empty disk, nothing held, no definition" {
@@ -51,7 +51,7 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   run cmd_show nas
   [[ "$output" == *"image       none"* ]]
   [[ "$output" == *"media       $T/pve.iso"* ]]
-  ANFS_JSON=true run cmd_list
+  ANFS_JSON=true run cli_call list
   [ "$(yq -p json -r '.[] | select(.machine == "nas") | .image // "null"' <<< "$output")" = null ]
   run cli_call run --name x
   [ "$status" -eq 64 ]
@@ -95,7 +95,7 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   [[ "$(argv)" != *bootindex* ]]
 }
 
-@test "media: an id in the ISO catalogue is the file in the store" {
+@test "media: an id in the ISO catalog is the file in the store" {
   mkdir -p "$HOME/.config/anfs" "$ANFS_ISO_HOME"
   printf -- '- id: pve\n  url: https://x/proxmox.iso\n' > "$HOME/.config/anfs/isos.yml"
   : > "$ANFS_ISO_HOME/proxmox.iso"

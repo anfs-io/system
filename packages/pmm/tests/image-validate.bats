@@ -13,7 +13,7 @@ v() { load_images; run cmd_image_validate "$@"; }
   [[ "$output" == *"local/d ok"* ]]
 }
 
-@test "iso: an id per declared arch, in the catalogue, with a pinned sha256; inline url and sha256 are gone" {
+@test "iso: an id per declared arch, in the catalog, with a pinned sha256; inline url and sha256 are gone" {
   printf -- '- {id: loose, url: https://x/l.iso, checksum_url: https://x/SHA256SUMS}\n' >> "$HOME/.config/anfs/isos.yml"
   image "$PMM_IMAGES_HOME/a" "distro: debian
 arch: [arm64, amd64]
@@ -26,10 +26,10 @@ arch: [arm64]
 iso: {arm64: {url: https://x/a.iso, sha256: $SHA}}"
   v a l old
   [ "$status" -ne 0 ]
-  [[ "$output" == *"iso.arm64: no ISO 'nosuch' in the catalogue"* ]]
+  [[ "$output" == *"iso.arm64: no ISO 'nosuch' in the catalog"* ]]
   [[ "$output" == *"iso.amd64 is missing"* ]]
-  [[ "$output" == *"iso.arm64: the catalogue entry 'loose' pins no sha256"* ]]
-  [[ "$output" == *"iso.arm64: an inline url and sha256 are gone; name an id in the ISO catalogue"* ]]
+  [[ "$output" == *"iso.arm64: the catalog entry 'loose' pins no sha256"* ]]
+  [[ "$output" == *"iso.arm64: an inline url and sha256 are gone; name an id in the ISO catalog"* ]]
   # and a build says the same instead of installing from an unpinned file
   run cmd_image_build l
   [ "$status" -ne 0 ]
@@ -86,7 +86,7 @@ scripts: {defaults: false}')"
   # every file in provision/ is a step now: provision.bats
 }
 
-@test "the shipped images validate: every file a build reads is in the image, every ISO in core's catalogue" {
+@test "the shipped images validate: every file a build reads is in the image, every ISO in core's catalog" {
   core_source
   # (anfs-dev and anfs-test-macos are the anfs-dev source's images, validated there)
   v core/debian-13 core/fedora-44
@@ -102,7 +102,7 @@ scripts: {defaults: false}')"
     [[ "$(iso_sha256 "$(img_iso_id "core/$i" "$a")" "$a")" =~ ^[0-9a-f]{64}$ ]]
   done; done
   [ "$(iso_sha256 debian-netinst@13.7.0 amd64)" = a7ef94ac2fb9a7fec454552abd629b7cc9d5155c886165a45649f5ce6167e355 ]
-  # a release it does not pin has no sum here, whatever iso update found
+  # a release it does not pin has no sum here, whatever iso catalog update found
   [ -z "$(iso_sha256 debian-netinst amd64)" ]
 }
 

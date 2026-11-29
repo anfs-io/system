@@ -2,7 +2,8 @@
 # pcm library: the commands, declared (lib/anfs/cli.sh). Usage lines, help, the check of what was
 # typed and tab completion all come from here. Sourced by ~/.local/bin/pcm, and by the tests.
 
-cli_cmd list "Services: CONTAINER STATUS (running, stopped, shadowed) VERSION" --alias ls
+cli_cmd list "Services: CONTAINER STATUS (running, stopped, shadowed) VERSION" --alias ls \
+  --table "CONTAINER:container STATUS:status VERSION:version :description :upstream :license :url :memory :toolkit"
 cli_cmd show "A service: its definition, images, data, containers and ports
 
 Definition (container.yml), images, env names, dependencies, data,

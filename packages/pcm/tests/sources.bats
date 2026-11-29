@@ -67,20 +67,20 @@ setup() {
 
 @test "list: CONTAINER STATUS VERSION, sorted by name then priority, shadowed marked" {
   # On a terminal (lib/anfs/table.sh): headers and aligned columns
-  ANFS_TABLE=aligned run cmd_list
+  ANFS_TABLE=aligned run cli_call list
   [ "${lines[0]}" = "CONTAINER   STATUS    VERSION" ]
   [ "${lines[1]}" = "local/mine  -         -" ]
   [ "${lines[2]}" = "a/only-a    -         -" ]
   [ "${lines[3]}" = "a/postgres  -         -" ]
   [ "${lines[4]}" = "b/postgres  shadowed  -" ]
   # Piped: the rows, tab-separated
-  run cmd_list
+  run cli_call list
   [ "${lines[0]}" = "local/mine"$'\t'"-"$'\t'"-" ]
   [ "${#lines[@]}" -eq 4 ]
 }
 
 @test "list --json: container, status, for a tool that reads it" {
-  ANFS_JSON=true run cmd_list
+  ANFS_JSON=true run cli_call list
   [ "$status" -eq 0 ]
   run yq -p json -r '.[] | .container + "|" + (.status // "none")' <<< "$output"
   [ "${lines[0]}" = "local/mine|none" ]
@@ -92,9 +92,18 @@ setup() {
     [[ "$1 $2" == "ps -a" ]] || return 0
     echo '[{"Id":"1","Names":["postgres_db_1"],"State":"running","Status":"Up","Labels":{"io.pcm.id":"b/postgres"}}]'
   }
-  run cmd_list
+  run cli_call list
   [ "${lines[2]}" = "a/postgres"$'\t'"-"$'\t'"-" ]
   [ "${lines[3]}" = "b/postgres"$'\t'"running, shadowed"$'\t'"-" ]
+}
+
+@test "list: the list flags: patterns over CONTAINER, --status, --sort" {
+  run cli_call list 'post*'
+  [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "a/postgres b/postgres" ]
+  run cli_call list --status=shadowed
+  [ "$(cut -f1 <<< "$output")" = "b/postgres" ]
+  run cli_call list --sort=-container --columns=container
+  [ "$(paste -sd' ' - <<< "$output")" = "local/mine b/postgres a/postgres a/only-a" ]
 }
 
 @test "list takes no options: an unknown one is a usage error, not ignored" {
@@ -105,7 +114,7 @@ setup() {
 }
 
 @test "the names completion offers come from the list: every source/name, and each name that wins" {
-  run bash -c 'awk -F"\t" "{ print \$1 } \$2 !~ /shadowed/ { sub(/^[^\/]*\//, \"\", \$1); print \$1 }"' < <(cmd_list)
+  run bash -c 'awk -F"\t" "{ print \$1 } \$2 !~ /shadowed/ { sub(/^[^\/]*\//, \"\", \$1); print \$1 }"' < <(cli_call list)
   [ "${lines[*]}" = "local/mine mine a/only-a only-a a/postgres postgres b/postgres" ]
 }
 

@@ -568,14 +568,23 @@ SH
   local root="$BATS_TEST_DIRNAME/../.." line head bad=""
   local kinds=" PACKAGE CONTAINER MACHINE IMAGE NETWORK SKILL SPACE REPOSITORY SOURCE ISO STACK "
   # Lists that are not of a source's resources take only STATUS (AGENTS.md "Lists and --json")
-  local others="|NAME ARCH BACKEND PID SSH|NAME BUILD|TOOL LISTENER STATUS HANDLER|STEP PACKAGE STATUS DETAIL|CHECK STATUS DETAIL|KIND RESOURCE DECLARED ACTUAL FROM|NAME VALUE FROM|TOOL NAME VALUE FROM|EVENT SUBJECT SPACE BY|SERVICE STATUS DETAIL|RUN STATUS RULE ROLE SPACE HARNESS JOB AGE|RULE STATUS SPACE ON AS HARNESS|EVENT SUBJECT RULE REASON AGE|ID STEP SPACE WHAT RUN AGE STATUS|ID STATUS PACKAGE TITLE AGE|AT SPACE KIND LAYERS ROT WHAT|"
+  local others="|NAME ARCH BACKEND PID SSH|NAME BUILD|TOOL LISTENER STATUS HANDLER|STEP PACKAGE STATUS DETAIL|CHECK STATUS DETAIL|KIND RESOURCE DECLARED ACTUAL FROM|NAME VALUE FROM TOOL|EVENT SUBJECT SPACE BY|SERVICE STATUS DETAIL|RUN STATUS RULE ROLE SPACE HARNESS JOB AGE|RULE STATUS SPACE ON AS HARNESS|EVENT SUBJECT RULE REASON AGE|ID STEP SPACE WHAT RUN AGE STATUS|ID STATUS PACKAGE TITLE AGE|AT SPACE KIND LAYERS ROT WHAT|CATEGORY PACKAGES|AGENT|"
   while IFS= read -r line; do
     head="${line#*anfs_table \"}" head="${head%%\"*}"
-    # push's list (lib/anfs/repo.sh) is headed by the kind its caller names, checked below
-    [[ "$head" != '${kind^^} STATUS BRANCH UPSTREAM' ]] || continue
     [[ " $head " != *" STATE "* ]] || bad+="$line"$'\n'
     [[ "$kinds" == *" ${head%% *} "* || "$others" == *"|$head|"* ]] || bad+="$line"$'\n'
   done < <(grep -rh 'anfs_table "' "$root"/*/home | grep -v '^[[:space:]]*#')
+  # and every list declared once (cli_cmd --table "HEADER:key ...", or a library's <NAME>_TABLE="..."
+  # that one names): its headers
+  local tok
+  while IFS= read -r line; do
+    [[ "$line" != *'--table "$'* ]] || continue
+    if [[ "$line" == *'--table "'* ]]; then line="${line#*--table \"}"; else line="${line#*_TABLE=\"}"; fi
+    line="${line%%\"*}" head=""
+    for tok in $line; do [[ "$tok" == :* ]] || head+="${head:+ }${tok%%:*}"; done
+    [[ " $head " != *" STATE "* ]] || bad+="--table \"$line\""$'\n'
+    [[ "$kinds" == *" ${head%% *} "* || "$others" == *"|$head|"* ]] || bad+="--table \"$line\""$'\n'
+  done < <(grep -rhE -- '--table "|^[A-Z_]+_TABLE="' "$root"/*/home | grep -v '^[[:space:]]*#')
   while IFS= read -r line; do
     head="${line#*anfs_repo_push_cli }" head="${head%% *}"
     [[ "$kinds" == *" ${head^^} "* ]] || bad+="$line"$'\n'
@@ -630,4 +639,548 @@ summaries_ok() {
   # the five with settings, psm without
   for t in anfs ppm pcm pmm wsm; do grep -rqs anfs_config_declare "$root/$t/home/.local"; done
   not grep -rqs anfs_config_declare "$root/psm/home/.local"
+}
+
+# --- help in sections (CLI_HELP_STYLE=sections) ---------------------------------------------
+
+@test "sections: unset, help is the classic one" {
+  run "$TOOL" remove -h
+  [[ "$output" == "Usage: demo remove [-y] [-f] <thing>..."* ]]
+  [[ "$output" != *"Global flags:"* ]]
+}
+
+@test "sections: a command's -h is its summary, usage, arguments, flags, global flags" {
+  CLI_HELP_STYLE=sections run "$TOOL" remove -h
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Remove things" ]
+  [[ "$output" == *"Usage: demo remove [FLAGS] <THING>…"* ]]
+  [[ "$output" == *"Arguments:"*"<THING>…"* ]]
+  [[ "$output" == *"Flags:"*"-y, --yes"*"Do not ask"*"-f, --force"*"Even if used"* ]]
+  [[ "$output" == *"Global flags:"*"-d, --debug"*"-h, --help"*'more with `--help`'* ]]
+  [[ "$output" != *"which only its own help says"* ]]
+  # -y is the command's own: not again among the global flags
+  [ "$(grep -c -- '-y, --yes' <<< "$output")" -eq 1 ]
+}
+
+@test "sections: --help and help <command> add the details" {
+  CLI_HELP_STYLE=sections run "$TOOL" remove --help
+  [[ "$output" == *"which only its own help says"* ]]
+  CLI_HELP_STYLE=sections run "$TOOL" help remove
+  [[ "$output" == *"which only its own help says"* ]]
+}
+
+@test "sections: a group lists its commands by name; the tool's help, its commands and globals" {
+  CLI_HELP_STYLE=sections run "$TOOL" link -h
+  [[ "$output" == *"Usage: demo link <COMMAND>"* ]]
+  [[ "$output" == *"Commands:"*"add "*"Link a directory"*"remove, rm"*"Unlink"* ]]
+  [[ "$output" != *"[--to SPEC]"* ]]
+  CLI_HELP_STYLE=sections run "$TOOL" --help
+  [[ "$output" == *"Usage: demo [FLAGS] <COMMAND>"* && "$output" == *"--version"* ]]
+  [[ "$output" == *"link "*"Things linked to places"* ]]
+}
+
+@test "cli_section in a group: its commands under the title, numbered with --steps; other scopes untouched" {
+  cat > "$BATS_TEST_TMPDIR/sec" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+source "$LIB/log.sh"
+source "$LIB/cli.sh"
+CLI_TOOL=sec
+cli_cmd top "A top-level command"
+cli_group dev "The devices"
+cli_cmd "dev list" "Every device" --alias ls
+cli_section Add --steps
+cli_cmd "dev find" "What is there"
+cli_cmd "dev define" "Into the file"
+cli_group host "The hosts"
+cli_cmd "host list" "Every host"
+cli_section Remove
+cli_cmd "dev remove" "Out of the file"
+cli_cmd "host show" "A host"
+cli_cmd later "Another top-level command"
+cmd_dev_find() { echo found; }
+cli_standard
+cli_dispatch "\$@"
+SH
+  chmod +x "$BATS_TEST_TMPDIR/sec"
+  local style
+  for style in classic sections; do
+    run env CLI_HELP_STYLE="$style" NO_COLOR=1 "$BATS_TEST_TMPDIR/sec" dev -h
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Commands:"*"list"*"Every device"*"Add:"*"1. find"*"What is there"*"2. define"*"Into the file"*"Remove:"*"remove"*"Out of the file"* ]]
+    [[ "$output" != *"1. remove"* && "$output" != *"3."* ]]
+    # one column for every section: the summaries start in the same place
+    local a b
+    a="${output%%Every device*}"; a="${a##*$'\n'}"
+    b="${output%%Into the file*}"; b="${b##*$'\n'}"
+    [ "${#a}" -eq "${#b}" ]
+    # the section in dev is dev's alone: host's commands, and the top level's, are in none
+    run env CLI_HELP_STYLE="$style" NO_COLOR=1 "$BATS_TEST_TMPDIR/sec" host -h
+    [[ "$output" == *"Commands:"*"list"*"show"* && "$output" != *"Remove:"* && "$output" != *"Add:"* ]]
+    run env CLI_HELP_STYLE="$style" NO_COLOR=1 "$BATS_TEST_TMPDIR/sec" -h
+    [[ "$output" == *"top"*"dev"*"host"*"later"* && "$output" != *"Add:"* && "$output" != *"Remove:"* ]]
+  done
+  # the numbers are help's alone: the command is its name
+  run "$BATS_TEST_TMPDIR/sec" dev find
+  [ "$output" = found ]
+  run bash -c "source '$LIB/log.sh'; source '$LIB/cli.sh'; CLI_TOOL=x; cli_section A --numbered"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"unknown declaration '--numbered'"* ]]
+}
+
+@test "sections: argument help and examples; colour on a terminal or with ANFS_COLOR=1, never with NO_COLOR" {
+  cat > "$BATS_TEST_TMPDIR/ex" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+source "$LIB/log.sh"
+source "$LIB/cli.sh"
+CLI_TOOL=ex CLI_HELP_STYLE=sections
+cli_cmd up "Start a thing, \\\`fast\\\`" --opt "--share PATH: Share a directory" \
+  --arg "thing: The thing to start" --arg "[snapshot]" \
+  --example "ex up web  # the web thing" --example "ex up db before"
+cmd_up() { echo "up: \$*"; }
+cli_standard
+cli_dispatch "\$@"
+SH
+  chmod +x "$BATS_TEST_TMPDIR/ex"
+  run "$BATS_TEST_TMPDIR/ex" up -h
+  [[ "$output" == *"Usage: ex up [FLAGS] <THING> [SNAPSHOT]"* ]]
+  [[ "$output" == *"<THING>"*"The thing to start"* ]]
+  [[ "$output" == *"--share <PATH>"*"Share a directory"* ]]
+  [[ "$output" == *"Examples:"*"# the web thing"*"$ ex up web"*"$ ex up db before"* ]]
+  [[ "${lines[0]}" == 'Start a thing, `fast`' && "$output" != *$'\033'* ]]
+  # the argument's help is help only: the line is still read as two arguments
+  run "$BATS_TEST_TMPDIR/ex" up web snap
+  [ "$output" = "up: web snap" ]
+  ANFS_COLOR=1 run "$BATS_TEST_TMPDIR/ex" up -h
+  [[ "$output" == *$'\033[1;33mUsage:\033[0m'* && "$output" == *$'\033[35m<THING>\033[0m'* ]]
+  [[ "${lines[0]}" == $'Start a thing, \033[36mfast\033[0m' ]]
+  NO_COLOR=1 ANFS_COLOR=1 run "$BATS_TEST_TMPDIR/ex" up -h
+  [[ "$output" != *$'\033'* ]]
+}
+
+# --- lists: cli_cmd --table (LISTS in cli.sh; table.sh applies them) ---------------------------
+
+# A tool with lists: `device list` takes patterns; `device ports` has an argument of its own (so
+# none); `device check` is a list not named list, which completion never runs. The cache is the
+# test's own. SLOW=<secs> makes device list slow (unless anfs_list_completing); its runs are
+# counted in $BATS_TEST_TMPDIR/runs.
+lister() {
+  export XDG_CACHE_HOME="$BATS_TEST_TMPDIR/cache"
+  CACHE="$XDG_CACHE_HOME/anfs/lists/cim/device_list.tsv"
+  LISTER="$BATS_TEST_TMPDIR/cim"
+  cat > "$LISTER" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+source "$LIB/log.sh"
+source "$LIB/cli.sh"
+source "$LIB/table.sh"
+CLI_TOOL=cim
+cli_group device "Devices"
+cli_cmd "device list" "The devices" --alias ls --opt "--all: Retired ones too" \\
+  --table "DEVICE:device STATUS:status NEXT:next TAGS:tags[] :serial"
+cmd_device_list() {
+  echo run >> "$BATS_TEST_TMPDIR/runs"
+  [[ -z "\${SLOW:-}" ]] || anfs_list_completing || sleep "\$SLOW"
+  [[ -z "\${SAY_PATTERNS:-}" ]] || echo "patterns: \${CLI_PATTERNS[*]-} args: \$#" >&2
+  {
+    anfs_row core/node10 adopted reboot "rack1 gpu" S10
+    anfs_row core/node9 failed "" rack1 S9
+    anfs_row nas1 Adopted "" "" S1
+    anfs_row core/node2 pending "\$HOME/x" rack2 S2
+    if \${CLI_OPT[all]:-false}; then anfs_row old retired "" "" S0; fi
+  } | anfs_table
+}
+cli_cmd "device ports" "A device's ports" --arg "device" --table "PORT:port STATUS:status"
+cmd_device_ports() { { anfs_row p1 up; anfs_row p2 down; anfs_row p10 up; } | anfs_table; }
+cli_cmd "device check" "Checks" --table "CHECK:check STATUS:status"
+cmd_device_check() { echo run >> "$BATS_TEST_TMPDIR/runs"; anfs_row c1 ok | anfs_table; }
+cli_cmd plain "Not a list"
+cmd_plain() { echo plain; }
+cli_standard
+cli_dispatch "\$@"
+SH
+  chmod +x "$LISTER"
+}
+
+# The rows' first column, one line
+firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
+
+@test "lists: one declaration is the columns: anfs_table with no arguments prints them" {
+  lister
+  ANFS_TABLE=aligned run "$LISTER" device list
+  [ "${lines[0]}" = "DEVICE       STATUS   NEXT    TAGS" ]
+  [ "${lines[1]}" = "core/node10  adopted  reboot  rack1 gpu" ]
+  [ "${lines[4]}" = "core/node2   pending  ~/x     rack2" ]
+  run "$LISTER" device list --json
+  [[ "$output" == '[{"device":"core/node10","status":"adopted","next":"reboot","tags":["rack1","gpu"],"serial":"S10"},'* ]]
+  run "$LISTER" device ls
+  [ "${lines[2]}" = $'nas1\tAdopted\t-\t-' ]
+  run "$LISTER" __tables
+  [[ "$output" == *"device list"$'\t'"DEVICE:device STATUS:status NEXT:next TAGS:tags[] :serial"* ]]
+}
+
+@test "lists: a declaration the library refuses is a usage error at load" {
+  local t="$BATS_TEST_TMPDIR/bad"
+  bad() {
+    printf '#!/usr/bin/env bash\nset -euo pipefail\nsource "%s/log.sh"\nsource "%s/cli.sh"\nCLI_TOOL=bad\n%s\ncli_dispatch "$@"\n' "$LIB" "$LIB" "$1" > "$t"
+    chmod +x "$t"
+    run "$t" help
+  }
+  bad 'cli_cmd list "L" --table "NAME:name STATUS"'
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"cli_cmd list: --table: 'STATUS' is not HEADER:key"* ]]
+  bad 'cli_cmd list "L" --table "NAME:name SORT:sort"'
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"'sort' is reserved"* ]]
+  local k
+  for k in columns json help yes debug trace interactive; do
+    bad "cli_cmd list L --table \"NAME:name X:$k\""
+    [ "$status" -eq 64 ]
+  done
+  # version is a resource's: --version is the tool's before a command only
+  bad 'cli_cmd list "L" --table "NAME:name VERSION:version"'
+  [ "$status" -eq 0 ]
+  bad 'cli_cmd list "L" --table "NAME:name :file STATUS:status"'
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"after a key with no header"* ]]
+  # the command's own option of a key's name: it drops it and uses the standard one
+  bad 'cli_cmd list "L" --opt "--status S: Only these" --table "NAME:name STATUS:status"'
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"--status is a list flag of its --table: drop the option"* ]]
+  bad 'cli_cmd list "L" --table "NAME:name" --opt "--sort: Mine"'
+  [ "$status" -eq 64 ]
+  bad 'cli_cmd list "L" --table "NAME:name NAME:name"'
+  [ "$status" -eq 64 ]
+  bad 'cli_cmd list "L" --table "NAME:name :file[]"'
+  [ "$status" -eq 0 ]
+}
+
+@test "lists: patterns are globs over the first column, any of them; the command gets none as arguments" {
+  lister
+  run "$LISTER" device list 'core/node*'
+  [ "$(firsts)" = "core/node10 core/node9 core/node2" ]
+  run "$LISTER" device list 'nas?' 'core/node[23]'
+  [ "$(firsts)" = "nas1 core/node2" ]
+  # a pattern with no / is the name's too, after its source
+  run "$LISTER" device list 'node1*' NAS1
+  [ "$(firsts)" = "core/node10 nas1" ]
+  run "$LISTER" device list nothing
+  [ -z "$output" ]
+  SAY_PATTERNS=1 run "$LISTER" device list 'n*' x
+  [[ "$output" == *"patterns: n* x args: 0"* ]]
+  # a command with an argument of its own takes no patterns: its first column's flag does that
+  run "$LISTER" device ports dev 'p1*'
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"too many arguments"* ]]
+  run "$LISTER" device ports dev --port='p1*'
+  [ "$(firsts)" = "p1 p10" ]
+}
+
+@test "lists: --<key> filters: = or a space, a comma list of globs, ^ negates, flags AND, case-insensitive" {
+  lister
+  run "$LISTER" device list --status=adopted
+  [ "$(firsts)" = "core/node10 nas1" ]
+  run "$LISTER" device list --status 'adopted,fail*'
+  [ "$(firsts)" = "core/node10 core/node9 nas1" ]
+  run "$LISTER" device list '--status=^adopted,failed'
+  [ "$(firsts)" = "core/node2" ]
+  run "$LISTER" device list --status=adopted --device='core/*'
+  [ "$(firsts)" = "core/node10" ]
+  # twice: both must hold
+  run "$LISTER" device list --status='a*' --status='*d'
+  [ "$(firsts)" = "core/node10 nas1" ]
+  run "$LISTER" device list --STATUS=ADOPTED
+  [ "$(firsts)" = "core/node10 nas1" ]
+  # a field's cell: - for empty, ~ for HOME
+  run "$LISTER" device list --next=-
+  [ "$(firsts)" = "core/node9 nas1" ]
+  run "$LISTER" device list --next='~/*'
+  [ "$(firsts)" = "core/node2" ]
+  run "$LISTER" device list --next="$HOME/x"
+  [ "$(firsts)" = "core/node2" ]
+  # a list key: any item
+  run "$LISTER" device list --tags=gpu
+  [ "$(firsts)" = "core/node10" ]
+  run "$LISTER" device list --tags=rack1
+  [ "$(firsts)" = "core/node10 core/node9" ]
+  # a key with no header filters too; a pattern and a filter AND
+  run "$LISTER" device list --serial=S1
+  [ "$(firsts)" = "nas1" ]
+  run "$LISTER" device list 'core/*' --status=adopted,pending
+  [ "$(firsts)" = "core/node10 core/node2" ]
+  # with the command's own option, in --json too
+  run "$LISTER" device list --all --status=retired --json
+  [ "$output" = '[{"device":"old","status":"retired","next":null,"tags":[],"serial":"S0"}]' ]
+}
+
+@test "lists: --sort: keys, -key descending, version-aware, case-insensitive, stable; else the tool's order" {
+  lister
+  run "$LISTER" device list
+  [ "$(firsts)" = "core/node10 core/node9 nas1 core/node2" ]
+  run "$LISTER" device list --sort=device
+  [ "$(firsts)" = "core/node2 core/node9 core/node10 nas1" ]
+  run "$LISTER" device list --sort=-device
+  [ "$(firsts)" = "nas1 core/node10 core/node9 core/node2" ]
+  # adopted and Adopted are one value: stable, the tool's order between them
+  run "$LISTER" device list --sort=status
+  [ "$(firsts)" = "core/node10 nas1 core/node9 core/node2" ]
+  run "$LISTER" device list --sort=Status,-DEVICE
+  [ "$(firsts)" = "nas1 core/node10 core/node9 core/node2" ]
+  run "$LISTER" device list --sort=-status,device
+  [ "$(firsts)" = "core/node2 core/node9 core/node10 nas1" ]
+}
+
+@test "lists: --columns: only those, in that order, in every form; a key with no header is headed" {
+  lister
+  ANFS_TABLE=aligned run "$LISTER" device list --columns=status,device --sort=device
+  [ "${lines[0]}" = "STATUS   DEVICE" ]
+  [ "${lines[1]}" = "pending  core/node2" ]
+  run "$LISTER" device list --columns=SERIAL,device 'nas*'
+  [ "$output" = $'S1\tnas1' ]
+  ANFS_TABLE=aligned run "$LISTER" device list --columns=serial 'nas*'
+  [ "${lines[0]}" = "SERIAL" ]
+  run "$LISTER" device list --columns=tags,device --json --tags=gpu
+  [ "$output" = '[{"tags":["rack1","gpu"],"device":"core/node10"}]' ]
+}
+
+@test "lists: an unknown key's flag, or one in --sort or --columns, is a usage error that lists the keys" {
+  lister
+  run "$LISTER" device list --colour=red
+  [ "$status" -eq 64 ]
+  [[ "${lines[0]}" == "cim: unknown option '--colour' (a list flag is --<key>, --sort or --columns; the keys: device, status, next, tags, serial)" ]]
+  [[ "${lines[1]}" == "cim: usage: cim device list [--all] [--<key>=GLOBS] [--sort=KEYS] [--columns=KEYS] [pattern...]" ]]
+  run "$LISTER" device list --sort=device,bogus
+  [ "$status" -eq 64 ]
+  [[ "${lines[0]}" == "cim: --sort: no key 'bogus' (the keys: device, status, next, tags, serial)" ]]
+  run "$LISTER" device list --columns=nope
+  [ "$status" -eq 64 ]
+  [[ "${lines[0]}" == "cim: --columns: no key 'nope'"* ]]
+  run "$LISTER" device list --status
+  [ "$status" -eq 64 ]
+  [[ "${lines[0]}" == "cim: --status needs a value (VALUE)" ]]
+  # not a list: no list flags
+  run "$LISTER" plain --status=x
+  [ "$status" -eq 64 ]
+  [ "${lines[0]}" = "cim: unknown option '--status'" ]
+}
+
+@test "lists: help shows the list flags, classic and in sections" {
+  lister
+  run "$LISTER" device list -h
+  [[ "$output" == *"List flags:"*"[pattern...]"*"Only rows whose device matches one of these globs"* ]]
+  [[ "$output" == *"--<key>=<VALUE>"*"Only rows whose <key> matches: device, status, next, tags, serial"* ]]
+  [[ "$output" == *"--sort=<KEYS>"*"--columns=<KEYS>"*"a leading ^ negates the"* ]]
+  run "$LISTER" device ports -h
+  [[ "$output" == *"List flags:"* && "$output" != *"[pattern...]  "* ]]
+  CLI_HELP_STYLE=sections run "$LISTER" device list -h
+  [[ "$output" == *"Usage: cim device list [FLAGS] [PATTERN]…"* ]]
+  [[ "$output" == *"List flags:"*"[PATTERN]…"*"--<key>=<VALUE>"*"Only rows whose <key> matches: device,"*"--sort=<KEYS>"*"--columns=<KEYS>"* ]]
+  [[ "$output" != *"negates"* && "$output" == *'more with `--help`'* ]]
+  CLI_HELP_STYLE=sections run "$LISTER" device list --help
+  [[ "$output" == *"a leading ^"*"negates the whole flag"* ]]
+  CLI_HELP_STYLE=sections run "$LISTER" device ports -h
+  [[ "$output" == *"Usage: cim device ports [FLAGS] <DEVICE>"* && "$output" != *"[PATTERN]"* ]]
+  [[ "$output" == *"List flags:"*"--<key>=<VALUE>"*"port, status"* ]]
+}
+
+@test "lists: the cache: the rows as received, 600, written only with no pattern and no filter" {
+  lister
+  run "$LISTER" device list
+  [ -f "$CACHE" ]
+  [ "$(stat -c %a "$CACHE" 2>/dev/null || stat -f %Lp "$CACHE")" = 600 ]
+  [ "$(wc -l < "$CACHE")" -eq 4 ]
+  [ "$(head -n1 "$CACHE")" = "core/node10"$'\x1f'"adopted"$'\x1f'"reboot"$'\x1f'"rack1 gpu"$'\x1f'"S10" ]
+  [[ "$(sed -n 4p "$CACHE")" == "core/node2"$'\x1f'"pending"$'\x1f'"$HOME/x"* ]]
+  : > "$CACHE"
+  run "$LISTER" device list 'n*'
+  [ ! -s "$CACHE" ]
+  run "$LISTER" device list --status=adopted
+  [ ! -s "$CACHE" ]
+  # a sort or columns changes nothing of the rows: cached
+  run "$LISTER" device list --sort=-device --columns=device
+  [ "$(wc -l < "$CACHE")" -eq 4 ]
+  run "$LISTER" device ports dev
+  [ -f "$XDG_CACHE_HOME/anfs/lists/cim/device_ports.tsv" ]
+}
+
+@test "lists: completion: --sta is --status=; --sort= and --columns= the keys, after a comma too" {
+  lister
+  run "$LISTER" __complete device list --sta
+  [[ "$output" == *$'--status=\tOnly rows whose status matches'* ]]
+  [[ "$output" == *$'--tags=\t'* && "$output" == *$'--serial=\t'* && "$output" == *$'--sort=\t'* && "$output" == *$'--columns=\t'* ]]
+  [[ "$output" == *$'--all\tRetired ones too'* ]]
+  run "$LISTER" __complete device list --sort=
+  [[ "$output" == *$'--sort=device\n--sort=-device\n--sort=status'* ]]
+  run "$LISTER" __complete device list --sort=device,st
+  [[ "$output" == *"--sort=device,status"* && "$output" != *"--sort=device,device"* ]]
+  run "$LISTER" __complete device list --columns=serial,
+  [[ "$output" == *"--columns=serial,device"* && "$output" != *"--columns=serial,-"* && "$output" != *"serial,serial"* ]]
+  run "$LISTER" __complete device list --sort ""
+  [[ "$output" == *$'device\n-device'* ]]
+  run "$LISTER" __complete plain --s
+  [ -z "$output" ]
+}
+
+@test "lists: completion: a filter's values and a pattern's come from the cache" {
+  lister
+  "$LISTER" device list > /dev/null
+  : > "$BATS_TEST_TMPDIR/runs"
+  run "$LISTER" __complete device list --status=
+  [ "$output" = $'--status=adopted\n--status=failed\n--status=pending' ]
+  run "$LISTER" __complete device list --status=adopted,
+  [ "$output" = $'--status=adopted,failed\n--status=adopted,pending' ]
+  run "$LISTER" __complete device list --status=^
+  [[ "${lines[0]}" == "--status=^adopted" ]]
+  run "$LISTER" __complete device list --status ""
+  [ "${lines[0]}" = adopted ]
+  run "$LISTER" __complete device list --tags=
+  [ "$output" = $'--tags=rack1\n--tags=gpu\n--tags=rack2' ]
+  run "$LISTER" __complete device list --serial=
+  [[ "$output" == *"--serial=S10"* ]]
+  # a pattern: the first column's values, and each one's name after its source
+  run "$LISTER" __complete device list ""
+  [ "$output" = $'core/node10\nnode10\ncore/node9\nnode9\nnas1\ncore/node2\nnode2' ]
+  run "$LISTER" __complete device list 'node*' ""
+  [[ "$output" == *"nas1"* ]]
+  # nothing ran: the cache was fresh
+  [ ! -s "$BATS_TEST_TMPDIR/runs" ]
+  # a command with an argument of its own: its argument is not a pattern
+  run "$LISTER" __complete device ports ""
+  [ -z "$output" ]
+}
+
+@test "lists: completion runs a list named list when its cache is missing or stale, with anfs_list_completing" {
+  lister
+  run "$LISTER" __complete device list --status=
+  [[ "$output" == *"--status=failed"* ]]
+  [ "$(wc -l < "$BATS_TEST_TMPDIR/runs")" -eq 1 ]
+  [ -f "$CACHE" ]
+  # fresh: not run again
+  run "$LISTER" __complete device list --status=
+  [ "$(wc -l < "$BATS_TEST_TMPDIR/runs")" -eq 1 ]
+  # older than 5 minutes: run again
+  touch -t 202001010000 "$CACHE"
+  run "$LISTER" __complete device list --status=
+  [ "$(wc -l < "$BATS_TEST_TMPDIR/runs")" -eq 2 ]
+  # a slow list skips its slow work when completing (anfs_list_completing)
+  rm -f "$CACHE"
+  SLOW=5 run "$LISTER" __complete device list --status=
+  [[ "$output" == *"--status=adopted"* ]]
+}
+
+@test "lists: completion gives up on a run after 2 s: the stale cache, or nothing" {
+  lister
+  # a list that is slow even when completing
+  sed -i.bak 's/|| anfs_list_completing || sleep/|| sleep/' "$LISTER"
+  mkdir -p "${CACHE%/*}"
+  printf 'old\x1fstale\n' > "$CACHE"
+  touch -t 202001010000 "$CACHE"
+  local start="$EPOCHSECONDS"
+  SLOW=8 run "$LISTER" __complete device list --status=
+  [ "$output" = "--status=stale" ]
+  (( EPOCHSECONDS - start < 5 ))
+  rm -f "$CACHE"
+  start="$EPOCHSECONDS"
+  SLOW=8 run "$LISTER" __complete device list ""
+  [ -z "$output" ]
+  (( EPOCHSECONDS - start < 5 ))
+}
+
+@test "lists: completion never runs a list not named list (it may change things): its last run's rows" {
+  lister
+  run "$LISTER" __complete device check --status=
+  [ -z "$output" ]
+  [ ! -e "$BATS_TEST_TMPDIR/runs" ]
+  "$LISTER" device check > /dev/null
+  run "$LISTER" __complete device check --status=
+  [ "$output" = "--status=ok" ]
+}
+
+@test "lists: a cache under bats outside the test's directories is never read or written" {
+  lister
+  export XDG_CACHE_HOME="$(mktemp -d)"
+  run "$LISTER" device list
+  [ ! -e "$XDG_CACHE_HOME/anfs" ]
+  rm -rf "$XDG_CACHE_HOME"
+}
+
+@test "lists: a tool with a list says so in its zsh script, and anfs.zsh aliases it to noglob" {
+  lister
+  run "$LISTER" completion zsh
+  [ "${lines[0]}" = "#compdef cim" ]
+  [[ "$output" == *$'\n# anfs: noglob\n'* ]]
+  # a candidate that ends in =: no space after it
+  [[ "$output" == *"compadd -S '' -a opens"* ]]
+  run "$TOOL" completion zsh
+  [[ "$output" != *"# anfs: noglob"* ]]
+  run "$LISTER" completion bash
+  [[ "$output" == *"quote them in bash"* && "$output" == *"compopt -o nospace"* ]]
+  command -v zsh >/dev/null || skip "no zsh"
+  local fp="$BATS_TEST_TMPDIR/fpath" bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$fp" "$bin"
+  "$LISTER" completion zsh > "$fp/_cim"
+  "$TOOL" completion zsh > "$fp/_demo"
+  printf '#!/bin/sh\n' > "$bin/anfs"
+  chmod +x "$bin/anfs"
+  run env PATH="$bin:$PATH" PPM_FPATH="$fp" zsh -f -c "source '$BATS_TEST_DIRNAME/../home/.config/zsh/anfs.zsh'; _anfs_noglob; alias cim; alias demo || echo 'no demo'; print -r -- \${#precmd_functions}"
+  [ "${lines[0]}" = "cim='noglob cim'" ]
+  [ "${lines[1]}" = "no demo" ]
+  [ "${lines[2]}" = 0 ]
+}
+
+@test "lists: sourcing anfs.sh again in zsh, with the noglob aliases set, still parses" {
+  command -v zsh >/dev/null || skip "no zsh"
+  local bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  printf '#!/bin/sh\n' > "$bin/anfs"
+  printf '#!/bin/sh\n' > "$bin/iso"
+  chmod +x "$bin/anfs" "$bin/iso"
+  # the rc files sourced again (zsrc, ppm install's reload) after the first prompt made the aliases
+  run env PATH="$bin:$PATH" zsh -f -c "alias iso='noglob iso' anfs='noglob anfs' ll='ls -l'
+    source '$BATS_TEST_DIRNAME/../home/.config/sh/anfs.sh' && whence -w iso anfs; alias ll"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"parse error"* ]]
+  [ "${lines[0]}" = "iso: function" ]
+  [ "${lines[1]}" = "anfs: function" ]
+  [ "${lines[2]}" = "ll='ls -l'" ]
+}
+
+@test "lists: bash completion reads --status=ad whole, and answers past the =" {
+  lister
+  export PATH="$BATS_TEST_TMPDIR:$PATH"
+  "$LISTER" device list > /dev/null
+  run bash -c "$("$LISTER" completion bash)"'
+    COMP_LINE="cim device ls --status=ad" COMP_POINT=${#COMP_LINE}
+    COMP_WORDS=(cim device ls --status = ad) COMP_CWORD=5
+    _cim_complete; printf "%s\n" "${COMPREPLY[@]}"'
+  [ "$output" = $'adopted' ]
+  run bash -c "$("$LISTER" completion bash)"'
+    COMP_LINE="cim device ls --sta" COMP_POINT=${#COMP_LINE}
+    COMP_WORDS=(cim device ls --sta) COMP_CWORD=3
+    _cim_complete; printf "%s\n" "${COMPREPLY[@]}"'
+  [ "$output" = $'--status=' ]
+}
+
+# Every tool's list (a command named list, or <group> list) declares --table: it takes the list
+# flags, and nothing of its own filters.
+@test "every core tool's list command declares --table" {
+  anfs_home
+  local root="$BATS_TEST_DIRNAME/../.." f l name bad=""
+  export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
+  echo "$root" > "$HOME/.config/anfs/user.list"
+  for l in "$root"/*/home/.local/lib/*; do
+    [[ -e "$HOME/.local/lib/${l##*/}" ]] || ln -s "$l" "$HOME/.local/lib/${l##*/}"
+  done
+  for f in "$root"/*/home/.local/bin/*; do
+    [[ -x "$f" ]] && grep -q 'cli_dispatch' "$f" || continue
+    local -A tables=()
+    while IFS=$'\t' read -r -d '' name _; do tables[$name]=1; done < <("$f" __tables 2>/dev/null)
+    while IFS=$'\t' read -r -d '' name _; do
+      [[ "$name" == list || "$name" == *" list" ]] || continue
+      [[ -n "${tables[$name]:-}" ]] || bad+="${f##*/} $name: no --table"$'\n'
+    done < <("$f" __summaries)
+    unset tables
+  done
+  [ -z "$bad" ] || { printf '%s' "$bad"; false; }
 }

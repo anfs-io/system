@@ -6,7 +6,7 @@
 #   anfs report diag                                    the diagnostics block only
 #   anfs report check                                   can this machine file one: CHECK STATUS DETAIL
 #   anfs report status <id>                             open, fixed or available (exit 0, 1, 1; 2 unknown)
-#   anfs report list [--open] [--package PKG]           ID STATUS PACKAGE TITLE AGE of where they are filed
+#   anfs report list [id...] [--status=S] [--package=PKG]   ID STATUS PACKAGE TITLE AGE of where they are filed
 #   anfs report show <id>                               the report (the record; GitHub: the issue)
 #   anfs report close <id> --commit SHA [--source S] [--reason T]  the fix: recorded, closed
 #   anfs report close <id> --reason TEXT                closed with no fix (not a bug; anfsd's)
@@ -63,10 +63,11 @@
 # THE LIST. `list` (ls) reads where ANFS_REPORT_TO files them, read-only. A file: its `## r-<date>-<n>`
 # entries in file order, each one's state judged as `status` does (from its record; an entry
 # filed before the records, from the file's own Status line), PACKAGE from its `Package:` line,
-# AGE in days from the id's date. github: one gh issue list on the repo of --package's source
-# (core's by default), the newest 100, oldest first, each issue's state and `Fixed in` comment
-# judged the same way, AGE from its creation. --open keeps the open ones only (github: --state
-# open); --package keeps that package's.
+# AGE in days from the id's date. github: one gh issue list on the repo of the source the
+# --package filter names (a package: its source; source/<glob>: that source; core's by default),
+# the newest 100, oldest first, each issue's state and `Fixed in` comment judged the same way, AGE
+# from its creation; --status=open asks gh for the open ones only. The filters, patterns and
+# --sort are the standard list flags (cli_cmd --table, lib/anfs/cli.sh).
 #
 # Another tool's state is read as files: ppm's trackers ($PPM_STATE_HOME/installed/<src>/<pkg>.yml),
 # as onboard.sh does; running ppm would fail when ppm is what is broken.
@@ -108,7 +109,7 @@ Print the diagnostics block only: versions, sources, packages, the log's failure
   cli_cmd "report check" "Can this machine file a report
 
 Can this machine file a report: one ok or fail row per item; exit 1
-when one fails"
+when one fails" --table "CHECK:check STATUS:status DETAIL:detail"
   cli_cmd "report status" "A report's status: open, fixed or available
 
 open, fixed (not yet in this host's checkout) or available; exit 0
@@ -118,9 +119,9 @@ when available, 1 otherwise, 2 for an unknown id" --arg "id"
 The reports where ANFS_REPORT_TO files them: ID STATUS PACKAGE TITLE AGE,
 STATUS as report status says. A file: its entries in order (AGE in days, from the
 id). github: the issues of the package's source repo (gh issue list, read-only,
-the newest 100), oldest first" --alias ls \
-    --opt "--open: Only the open ones (not fixed or available)" \
-    --opt "--package PACKAGE: Only its reports (github: on its source's repo; default core's)"
+the newest 100), oldest first. --package=PKG: on that package's source's repo
+(default core's); --status=open: only the open ones" --alias ls \
+    --table "ID:id STATUS:status PACKAGE:package TITLE:title AGE:age"
   cli_cmd "report show" "Print a report: its record (a file's), or the GitHub issue" --arg "id"
   cli_cmd "report close" "Record the commit that fixes a report and close it
 
@@ -782,14 +783,25 @@ _anfs_report_age() {
   fi
 }
 
-# One row of list, after _R_STATE and the fix are set: judged, kept unless --open or --package
-# drop it
+# One row of list, after _R_STATE and the fix are set: judged (anfs_table filters)
 _anfs_report_list_row() {
   local id="$1" pkg="$2" title="$3" age="$4"
   _anfs_report_judge || true
-  [[ "$_R_LIST_OPEN" != true || "$_R_STATUS" == open ]] || return 0
-  [[ -z "$_R_PKG" || "$pkg" == "$_R_PKG" ]] || return 0
   anfs_row "$id" "$_R_STATUS" "$pkg" "$title" "$age"
+}
+
+# The source whose repo list reads (github), from the --package filter: one plain value is a
+# package (_anfs_report_owner: its source), source/<glob> that source; anything else, core
+_anfs_report_list_owner() {
+  local p="${CLI_FILTER[package]:-}"
+  _R_SOURCE=core _R_PKG=""
+  [[ -n "$p" && "$p" != *[$'\n',^]* ]] || return 0
+  if [[ "$p" != *[\*\?\[]* ]]; then
+    _anfs_report_owner "$p"
+  elif [[ "$p" == */* && "${p%%/*}" != *[\*\?\[]* ]]; then
+    _anfs_report_is_source "${p%%/*}" || anfs_die "--package $p: no source ${p%%/*} (anfs src list)"
+    _R_SOURCE="${p%%/*}"
+  fi
 }
 
 # A file's entries: id, title, its Status value (open when it has none) and package, separated by
@@ -808,9 +820,7 @@ _anfs_report_file_entries() {
 
 cmd_report_list() {
   local id title st pkg rdir today num created fix repo state age hms out
-  _R_LIST_OPEN="${CLI_OPT[open]:-false}"
   gitsrc_collect
-  _anfs_report_owner "${CLI_OPT[package]:-}"
   _anfs_report_dest
   if [[ "$_R_TO" == file ]]; then
     _anfs_report_records "${_R_FILE%/*}"; rdir="$REPLY"
@@ -829,14 +839,15 @@ cmd_report_list() {
         fi
         _anfs_report_list_row "$id" "$pkg" "$title" "$age"
       done < <(_anfs_report_file_entries "$_R_FILE")
-    } | anfs_table "ID STATUS PACKAGE TITLE AGE" "id status package title age"
+    } | anfs_table
     return 0
   fi
+  _anfs_report_list_owner
   _anfs_report_source_repo "$_R_SOURCE" || anfs_die "$_R_WHY"
   repo="$REPLY"
   anfs_require gh "brew install gh"
   state=all
-  [[ "$_R_LIST_OPEN" != true ]] || state=open
+  [[ "${CLI_FILTER[status]:-}" != [Oo][Pp][Ee][Nn] ]] || state=open
   out=$(gh issue list --repo "$repo" --state "$state" --limit 100 --json number,state,title,createdAt,body,comments \
     --jq 'sort_by(.number) | .[] | [(.number|tostring), .state, .createdAt,
       (((.body // "") | capture("Package: `(?<p>[^`]+)`") | .p) // ""), .title,
@@ -855,7 +866,7 @@ cmd_report_list() {
       fi
       _anfs_report_list_row "$repo#$num" "$pkg" "$title" "$REPLY"
     done <<< "$out"
-  } | anfs_table "ID STATUS PACKAGE TITLE AGE" "id status package title age"
+  } | anfs_table
 }
 
 cmd_report_show() {
@@ -1167,6 +1178,6 @@ cmd_report_check() {
     done
   fi
   _anfs_report_check_skill
-  printf '%s\n' "${_R_ROWS[@]}" | anfs_table "CHECK STATUS DETAIL" "check status detail"
+  printf '%s\n' "${_R_ROWS[@]}" | anfs_table
   [[ -z "$_R_FAILED" ]]
 }

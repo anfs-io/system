@@ -18,11 +18,15 @@
 #
 # DECLARING
 #   cli_cmd <name> "<summary>" [--alias <name>]... [--opt "<spec>"]... [--arg "<spec>"]... [--passthrough]
+#           [--table "<HEADER:key>..."]
 #   cli_group <name> "<summary>"       a command that only holds sub-commands
 #     [--default <sub>]                options with no sub-command go to <name> <sub>
 #                                      (`anfs report --title x` is `anfs report new --title x`)
-#   cli_section "<title>"              the top-level commands declared after it are listed under
-#                                      <title> in help, after the others (anfs: Tools)
+#   cli_section "<title>" [--steps]    the commands declared after it, beside the next one (the
+#                                      top level's, or one group's), are listed under <title> in
+#                                      help, after the others (anfs: Tools; cim device: Add).
+#                                      --steps numbers them, in the order they are declared: the
+#                                      order they are used in
 #
 #   <name> may be two words; its function is cmd_<name> with the space (and any dash) as _.
 #   --opt "-y --yes: Do not ask"       a flag: short form, long form, what help says. Either
@@ -33,6 +37,13 @@
 #                                      The word is its kind.
 #   --passthrough                      options the command does not declare are left for it, in
 #                                      place among its arguments (pcm ps: flags go on to podman).
+#   --arg "device: What it names"      an argument's help, after ": ", for the sections help
+#   --example "<command line>  # what it does"
+#                                      an example for the sections help, as typed; the comment is
+#                                      optional
+#   --table "DEVICE:device STATUS:status TAGS:tags[] :serial"
+#                                      the command prints a list (LISTS, below): its columns,
+#                                      each a header and its JSON key, declared once
 #
 #   A kind is what completion needs. A tool with a function complete_<kind> is asked for
 #   candidates (one per line, optionally <TAB>description); `dir` and `file` complete paths; any
@@ -63,6 +74,7 @@
 #   __complete <words...>    what tab completion asks; see cmd_completion
 #   __summaries              each command's name and summary, a NUL after each (registry.bats
 #                            holds every tool's summaries to the rule below)
+#   __tables                 each --table command's name and its declaration, a NUL after each
 #
 # A cmd_ function nothing declared still runs: that is how a tool keeps plumbing (`psm path`,
 # `pcm __compose`) out of its help; in a group, a sub-command named __<name> (`anfs report
@@ -72,6 +84,63 @@
 # A summary is a line that stands alone, under 72 characters: all a command list and completion
 # show. More, for the command's own help (-h), goes after a blank line, as in a commit message.
 # A tool may define cli_help_epilogue to print more after the command list.
+#
+# LISTS
+#   A command whose output is one table declares it with --table, and calls anfs_table with no
+#   arguments (table.sh): the declaration is the headers and the keys. Every such command takes
+#   the same list flags, with no code of its own:
+#
+#     cli_cmd "device list" "The devices" --alias ls \
+#       --table "DEVICE:device STATUS:status NEXT:next TAGS:tags[] :serial"
+#     cmd_device_list() { for d in ...; do anfs_row "$d" "$st" "$next" "$tags" "$sn"; done | anfs_table; }
+#
+#   HEADER:key          a column; a key ending in [] is a list (its items space-separated)
+#   :key                a key with no header: in --json only (and in --columns, headed KEY), after
+#                       the headed ones
+#   [pattern...]        a command that declares no --arg of its own takes patterns: shell globs
+#                       matched against the first column, any of them (node*, nas?, node[23]).
+#                       In CLI_PATTERNS, for a command that can skip work with them; it gets no
+#                       "$@". A command with its own arguments takes none: its first column's
+#                       flag does that
+#   --<key>=<VALUE>     every key (without []) is a flag; --key VALUE too. VALUE is a comma list
+#                       of globs, any of them; a leading ^ negates the whole flag (--status=^a,b:
+#                       neither). Flags AND, a flag given twice too. A field matches when its
+#                       value or its cell (- for empty, ~ for HOME) does, a list key when any item
+#                       does; case-insensitive. A glob with no / matches a source/name value's
+#                       name too (a pattern or --image=deb* is core/debian-13). In CLI_FILTER
+#                       (key -> value, one per line)
+#   --sort=<KEYS>       k1,-k2: by these keys, -key descending; version-aware (node9 before
+#                       node10), case-insensitive, stable. Without it, the command's own order.
+#                       In CLI_SORT
+#   --columns=<KEYS>    only these columns, in this order, in every form (aligned, piped,
+#                       --json). In CLI_COLUMNS. Keys in either are case-insensitive
+#
+#   A key may not be named sort, columns, json, help, yes, debug, trace or interactive (version
+#   may: a resource's lists have one, and --version is the tool's only before a command), and a
+#   command may not declare an --opt of a key's name (it uses the key's flag): both are
+#   refused when declared (64). An unknown key's flag, or an unknown key in --sort or --columns,
+#   is a usage error (64) that lists the keys. Both help styles show the list flags.
+#
+#   Completion: --sta offers --status=; --sort= and --columns= the keys (after a comma too);
+#   --status= the column's values, a pattern the first column's. The values come from the rows
+#   anfs_table received when it last ran with no pattern and no filter, kept (mode 600) in
+#   ${XDG_CACHE_HOME:-~/.cache}/anfs/lists/<tool>/<command, spaces as _>.tsv (one row per line,
+#   fields separated by 0x1f, as anfs_row writes them). When that is missing or older than 5
+#   minutes, a command named list is run for them (ANFS_TABLE=tsv, ANFS_LIST_COMPLETING=1, at most
+#   2 s; then the stale rows, or none). Another (onboard, a push) may change things, so it is never
+#   run: it completes from its last run. anfs_list_completing is true in that run: a slow list may
+#   skip slow work (a network call) then.
+#
+#   zsh: `<tool> completion zsh` marks the script of a tool with a --table command, and
+#   anfs.zsh aliases each such tool to `noglob <tool>`, so `cim device ls node*` reaches the tool
+#   unexpanded. bash has no noglob: quote a pattern there ('node*').
+#
+# HELP STYLES
+#   CLI_HELP_STYLE=sections  (set by the tool before cli_dispatch) help in sections, as clap and
+#   mise print it: the summary, Usage with [FLAGS] and <ARGS>, Commands or Arguments, Flags, Global
+#   flags, Examples. -h is the short help (each item's first line); --help and `help <command>`
+#   add the details. Coloured on a terminal (NO_COLOR turns it off, ANFS_COLOR=1 forces it), and
+#   `code` in backticks is shown as code. Unset: the classic help below, unchanged.
 #
 # Like everything in lib/anfs/ but bash.sh: functions and variables only, no tool's code, written
 # for the bash floor (5.2). The tool sources bash.sh before this.
@@ -86,6 +155,11 @@ declare -gA CLI_KIND=()
 declare -gA CLI_ALIAS_TO=() CLI_ALIAS_LIST=()
 # name -> its options and arguments, one per line (options: short, long, kind, help)
 declare -gA CLI_OPTSPEC=() CLI_ARGSPEC=() CLI_PASS=()
+# name -> its arguments' help ("spec<US>help" lines) and its examples (one per line)
+declare -gA CLI_ARGHELP=() CLI_EXAMPLES=()
+# classic (unset) or sections; and whether this help is the long one (--help, help <command>)
+CLI_HELP_STYLE="${CLI_HELP_STYLE:-}"
+_CLI_HELP_LONG=false
 # What the running command was given
 declare -gA CLI_OPT=()
 CLI_POS=()
@@ -96,17 +170,28 @@ CLI_EX_USAGE="${CLI_EX_USAGE:-64}"
 CLI_EX_TERMINAL=77
 # The command cli_dispatch is running, for cli_usage_err
 CLI_COMMAND=""
-# Top-level name -> the help section it is listed under (cli_section); the sections in order
-declare -gA CLI_SECTION=()
+# Name -> the help section it is listed under (cli_section); scope (a group, or . for the top
+# level) -> its sections in order, each ended by _CLI_US; "<group><US><title>" -> 1 when numbered
+declare -gA CLI_SECTION=() CLI_SECTIONS_IN=() CLI_SECTION_STEPS=() _CLI_CUR_SECTION=()
 # group -> the sub-command its options go to when none is named (cli_group --default)
 declare -gA CLI_GROUP_DEFAULT=()
-CLI_SECTIONS=() _CLI_CUR_SECTION=""
+_CLI_NEXT_SECTION="" _CLI_NEXT_STEPS=""
 _CLI_US=$'\x1f'
+# name -> its --table as declared, its headers (space-separated) and its keys (all, [] kept); and
+# 1 when it takes patterns (it declares no --arg)
+declare -gA CLI_TABLE=() CLI_TABLE_HEADS=() CLI_TABLE_KEYS=() CLI_TABLE_PATTERNS=()
+# What the running list was given: its patterns, its filters (key -> value, one per line),
+# --sort and --columns (keys as declared)
+CLI_PATTERNS=() CLI_SORT="" CLI_COLUMNS=""
+declare -gA CLI_FILTER=()
+# A key may not be one of these: a list flag, or an option every tool takes. version may: the
+# lists of resources have one, and --version is the tool's only before a command
+CLI_LIST_RESERVED="sort columns json help yes debug trace interactive"
 
 # --- Declaring ----------------------------------------------------------------------------
 
 cli_cmd() {
-  local name="$1" summary="${2:-}" parent="" a tok left short long kind
+  local name="$1" summary="${2:-}" parent="" a tok left short long kind table=""
   shift
   [[ $# -eq 0 ]] || shift
   [[ "$name" != *" "* ]] || parent="${name% *}"
@@ -129,25 +214,102 @@ cli_cmd() {
         CLI_OPTSPEC[$name]+="$short$_CLI_US$long$_CLI_US$kind$_CLI_US$a"$'\n'
         shift 2
         ;;
-      --arg) CLI_ARGSPEC[$name]+="$2"$'\n'; shift 2 ;;
+      --arg)
+        a="$2" tok=""
+        [[ "$a" != *": "* ]] || { tok="${a#*: }"; a="${a%%: *}"; }
+        CLI_ARGSPEC[$name]+="$a"$'\n'
+        CLI_ARGHELP[$name]+="$a$_CLI_US$tok"$'\n'
+        shift 2
+        ;;
+      --example) CLI_EXAMPLES[$name]+="${2:?cli_cmd $name: --example needs a line}"$'\n'; shift 2 ;;
       --passthrough) CLI_PASS[$name]=1; shift ;;
+      --table) table="${2:?cli_cmd $name: --table needs its columns}"; shift 2 ;;
       *) echo "$CLI_TOOL: cli_cmd $name: unknown declaration '$1'" >&2; return 1 ;;
     esac
   done
+  [[ -z "$table" ]] || _cli_table_declare "$name" "$table"
   CLI_NAMES+=("$name") CLI_SUMMARIES+=("$summary")
-  [[ -z "$_CLI_CUR_SECTION" || -n "$parent" ]] || CLI_SECTION[$name]="$_CLI_CUR_SECTION"
+  _cli_section_bind "$name" "$parent"
+}
+
+# A --table declaration, checked: HEADER:key or :key (JSON only, after the headed ones), no key
+# twice, none reserved, none an --opt of the command's. A refusal is the tool's bug: 64 at load.
+_cli_table_declare() {
+  local name="$1" tok head key heads="" keys="" short long kind help json_only=false
+  local -A seen=()
+  for tok in $2; do
+    [[ "$tok" == *:* ]] || _cli_decl_err "$name" "--table: '$tok' is not HEADER:key (or :key)"
+    head="${tok%%:*}" key="${tok#*:}"
+    [[ "$key" =~ ^[a-z][a-z0-9_]*(\[\])?$ ]] || _cli_decl_err "$name" "--table: '$key' is no key (a-z, 0-9, _; [] for a list)"
+    [[ " $CLI_LIST_RESERVED " != *" ${key%\[\]} "* ]] ||
+      _cli_decl_err "$name" "--table: '${key%\[\]}' is reserved (${CLI_LIST_RESERVED// /, })"
+    [[ -z "${seen[${key%\[\]}]:-}" ]] || _cli_decl_err "$name" "--table: '${key%\[\]}' twice"
+    seen[${key%\[\]}]=1
+    if [[ -z "$head" ]]; then
+      json_only=true
+    else
+      ! $json_only || _cli_decl_err "$name" "--table: '$tok' after a key with no header (those go last)"
+      heads+="${heads:+ }$head"
+    fi
+    keys+="${keys:+ }$key"
+  done
+  [[ -n "$heads" ]] || _cli_decl_err "$name" "--table: no column"
+  while IFS="$_CLI_US" read -r short long kind help; do
+    [[ -n "$long" ]] || continue
+    [[ -z "${seen[${long#--}]:-}" && "$long" != --sort && "$long" != --columns ]] ||
+      _cli_decl_err "$name" "$long is a list flag of its --table: drop the option, the standard one does it"
+  done <<< "${CLI_OPTSPEC[$name]:-}"
+  # shellcheck disable=SC2034 # table.sh's
+  CLI_TABLE[$name]="$2" CLI_TABLE_HEADS[$name]="$heads" CLI_TABLE_KEYS[$name]="$keys"
+  if [[ -z "${CLI_ARGSPEC[$name]:-}" ]]; then
+    CLI_TABLE_PATTERNS[$name]=1
+    CLI_ARGSPEC[$name]="[pattern...]"$'\n'
+  fi
+}
+
+# A declaration the library refuses: the tool's bug, said at load, 64
+_cli_decl_err() {
+  echo "${CLI_TOOL:-cli.sh}: cli_cmd $1: $2" >&2
+  exit "$CLI_EX_USAGE"
 }
 
 cli_group() {
   CLI_KIND[$1]=group
   [[ "${3:-}" != --default ]] || CLI_GROUP_DEFAULT[$1]="${4:?cli_group $1: --default needs a sub-command}"
   CLI_NAMES+=("$1") CLI_SUMMARIES+=("${2:-}")
-  [[ -z "$_CLI_CUR_SECTION" ]] || CLI_SECTION[$1]="$_CLI_CUR_SECTION"
+  _cli_section_bind "$1" "$([[ "$1" != *" "* ]] || printf '%s' "${1% *}")"
 }
 
+# A section is bound to the scope of the first command declared after it (its parent: "" or a
+# group), and holds that scope's commands from there to the next cli_section in it. Other
+# scopes' commands declared meanwhile are not in it (cim: host, after device's sections).
 cli_section() {
-  _CLI_CUR_SECTION="$1"
-  CLI_SECTIONS+=("$1")
+  local title="${1:?cli_section needs a title}"
+  case "${2:-}" in
+    "") _CLI_NEXT_STEPS="" ;;
+    --steps) _CLI_NEXT_STEPS=1 ;;
+    *) echo "$CLI_TOOL: cli_section $title: unknown declaration '$2'" >&2; return 1 ;;
+  esac
+  _CLI_NEXT_SECTION="$title"
+}
+
+# Usage: _cli_section_bind <name> <parent>
+_cli_section_bind() {
+  local name="$1" scope="${2:-.}" title="$_CLI_NEXT_SECTION"
+  if [[ -n "$title" ]]; then
+    [[ "$_CLI_US${CLI_SECTIONS_IN[$scope]:-}" == *"$_CLI_US$title$_CLI_US"* ]] ||
+      CLI_SECTIONS_IN[$scope]+="$title$_CLI_US"
+    [[ -z "$_CLI_NEXT_STEPS" ]] || CLI_SECTION_STEPS[${2:-}$_CLI_US$title]=1
+    _CLI_CUR_SECTION[$scope]="$title" _CLI_NEXT_SECTION="" _CLI_NEXT_STEPS=""
+  fi
+  [[ -z "${_CLI_CUR_SECTION[$scope]:-}" ]] || CLI_SECTION[$name]="${_CLI_CUR_SECTION[$scope]}"
+}
+
+# A scope's sections, in order, in the array _CLI_SECS ("" for the top level)
+_cli_sections_of() {
+  local IFS="$_CLI_US"
+  # shellcheck disable=SC2206 # split on _CLI_US alone
+  _CLI_SECS=(${CLI_SECTIONS_IN[${1:-.}]:-})
 }
 
 # completion and help: the same two lines in every tool, declared last
@@ -180,6 +342,7 @@ _cli_synopsis() {
     out+="${out:+ }[${short:-$long}${kind:+ $kind}]"
   done <<< "${CLI_OPTSPEC[$name]:-}"
   [[ -z "${CLI_PASS[$name]:-}" ]] || out+="${out:+ }[options]"
+  [[ -z "${CLI_TABLE[$name]:-}" ]] || out+="${out:+ }[--<key>=GLOBS] [--sort=KEYS] [--columns=KEYS]"
   while IFS= read -r spec; do
     [[ -n "$spec" ]] || continue
     if [[ "$spec" == "["*"]" ]]; then
@@ -249,6 +412,7 @@ cli_globals() {
 # when the command has none by that name.
 _cli_opt() {
   local short long kind help
+  _O_LIST="" _O_CMD="$1"
   while IFS="$_CLI_US" read -r short long kind help; do
     [[ -n "$short$long" ]] || continue
     if [[ "$2" == "$short" || "$2" == "$long" ]]; then
@@ -268,10 +432,76 @@ _cli_opt() {
     _O_KIND="" _O_KEY=interactive
     return 0
   fi
+  # A list's flags (--table): --<key>, --sort, --columns; _O_LIST says which
+  [[ -n "${CLI_TABLE[$1]:-}" && "$2" == --?* ]] || return 1
+  local w="${2#--}" k
+  w="${w,,}"
+  if [[ "$w" == sort || "$w" == columns ]]; then
+    _O_KIND=KEYS _O_KEY="$w" _O_LIST="$w"
+    return 0
+  fi
+  for k in ${CLI_TABLE_KEYS[$1]}; do
+    k="${k%\[\]}"
+    [[ "${k,,}" == "$w" ]] || continue
+    _O_KIND=VALUE _O_KEY="$k" _O_LIST=filter
+    return 0
+  done
   return 1
 }
 
+# The keys of <command>'s --table, without [], into REPLY: "a, b, c"
+_cli_table_keys() {
+  local k out=""
+  for k in ${CLI_TABLE_KEYS[$1]:-}; do out+="${out:+, }${k%\[\]}"; done
+  REPLY="$out"
+}
+
+# An unknown option, refused; a list's says its keys
+_cli_unknown_opt() {
+  if [[ -n "${CLI_TABLE[$1]:-}" ]]; then
+    _cli_table_keys "$1"
+    cli_usage_err "unknown option '$2' (a list flag is --<key>, --sort or --columns; the keys: $REPLY)"
+  fi
+  cli_usage_err "unknown option '$2'"
+}
+
+# --sort's or --columns' <keys> (comma-separated; --sort's may start with -), each found among
+# <command>'s, case-insensitively, into REPLY as declared; a usage error for one that is none
+_cli_table_keylist() {
+  local name="$1" flag="$2" k d want out="" found
+  local -a ks=()
+  IFS=, read -ra ks <<< "$3"
+  for want in ${ks[@]+"${ks[@]}"}; do
+    d=""
+    [[ "$flag" != sort || "$want" != -* ]] || { d=-; want="${want#-}"; }
+    found=""
+    for k in ${CLI_TABLE_KEYS[$name]}; do
+      k="${k%\[\]}"
+      [[ "${k,,}" != "${want,,}" ]] || { found="$k"; break; }
+    done
+    if [[ -z "$found" ]]; then
+      _cli_table_keys "$name"
+      cli_usage_err "--$flag: no key '$want' (the keys: $REPLY)"
+    fi
+    out+="${out:+,}$d$found"
+  done
+  REPLY="$out"
+}
+
 _cli_opt_set() {
+  case "${_O_LIST:-}" in
+    filter)
+      CLI_FILTER[$_O_KEY]="${CLI_FILTER[$_O_KEY]:+${CLI_FILTER[$_O_KEY]}$'\n'}$1"
+      return 0
+      ;;
+    sort|columns)
+      _cli_table_keylist "$_O_CMD" "$_O_LIST" "$1"
+      if [[ "$_O_LIST" == sort ]]; then CLI_SORT="${CLI_SORT:+$CLI_SORT,}$REPLY"
+      else CLI_COLUMNS="${CLI_COLUMNS:+$CLI_COLUMNS,}$REPLY"
+      fi
+      return 0
+      ;;
+  esac
   if [[ -z "$_O_KIND" ]]; then
     CLI_OPT[$_O_KEY]=true
   else
@@ -283,7 +513,7 @@ _cli_opt_set() {
 _cli_parse() {
   local name="$1" arg rest=false pass="${CLI_PASS[$1]:-}" i c spec min=0 max=0 many=false
   shift
-  CLI_OPT=() CLI_POS=()
+  CLI_OPT=() CLI_POS=() CLI_PATTERNS=() CLI_FILTER=() CLI_SORT="" CLI_COLUMNS=""
   while [[ $# -gt 0 ]]; do
     arg="$1"
     shift
@@ -300,7 +530,7 @@ _cli_parse() {
         if _cli_opt "$name" "${arg%%=*}" && [[ -n "$_O_KIND" ]]; then
           _cli_opt_set "${arg#*=}"
         elif [[ -n "$pass" ]]; then CLI_POS+=("$arg")
-        else cli_usage_err "unknown option '${arg%%=*}'"
+        else _cli_unknown_opt "$name" "${arg%%=*}"
         fi
         ;;
       --*|-?)
@@ -313,10 +543,11 @@ _cli_parse() {
             _cli_opt_set
           fi
         elif [[ "$arg" == -h || "$arg" == --help ]]; then
+          [[ "$arg" != --help ]] || _CLI_HELP_LONG=true
           cli_help_command "$name"
           exit 0
         elif [[ -n "$pass" ]]; then CLI_POS+=("$arg")
-        else cli_usage_err "unknown option '$arg'"
+        else _cli_unknown_opt "$name" "$arg"
         fi
         ;;
       *)
@@ -362,6 +593,10 @@ _cli_parse() {
   [[ -z "$pass" ]] || many=true
   (( ${#CLI_POS[@]} >= min )) || cli_usage_err
   $many || (( ${#CLI_POS[@]} <= max )) || cli_usage_err "too many arguments"
+  # A list's patterns are the library's (anfs_table applies them): the command gets no "$@"
+  if [[ -n "${CLI_TABLE_PATTERNS[$name]:-}" ]]; then
+    CLI_PATTERNS=(${CLI_POS[@]+"${CLI_POS[@]}"}) CLI_POS=()
+  fi
 }
 
 # True when stdin is a terminal. ANFS_TEST_TERMINAL=1 makes it one for -i, so a test can pipe
@@ -405,6 +640,8 @@ _cli_ask_missing() {
   while IFS= read -r spec; do
     [[ -z "$spec" ]] || specs+=("$spec")
   done <<< "${CLI_ARGSPEC[$name]:-}"
+  # a list's patterns are not asked for: they only narrow what it prints
+  [[ -z "${CLI_TABLE_PATTERNS[$name]:-}" ]] || specs=()
   for (( n = ${#CLI_POS[@]}; n < ${#specs[@]}; n++ )); do
     spec="${specs[$n]}"
     word="${spec#[}" word="${word%]}" word="${word%...}"
@@ -438,10 +675,11 @@ _cli_ask_missing() {
 # line is checked like any other, and the caller's own options and arguments are put back after.
 # This is how one command runs another, and how a test runs one.
 cli_call() {
-  local name="${CLI_ALIAS_TO[$1]:-$1}" saved rc caller="${CLI_COMMAND:-}"
-  local -a pos=("${CLI_POS[@]}")
+  local name="${CLI_ALIAS_TO[$1]:-$1}" saved savedf rc caller="${CLI_COMMAND:-}"
+  local sort="$CLI_SORT" columns="$CLI_COLUMNS"
+  local -a pos=("${CLI_POS[@]}") pats=(${CLI_PATTERNS[@]+"${CLI_PATTERNS[@]}"})
   shift
-  saved=$(declare -p CLI_OPT)
+  saved=$(declare -p CLI_OPT) savedf=$(declare -p CLI_FILTER)
   # the running command, while it runs: its own usage line is what cli_usage_err prints
   CLI_COMMAND="$name"
   _cli_parse "$name" "$@"
@@ -449,7 +687,8 @@ cli_call() {
   rc=$?
   CLI_COMMAND="$caller"
   eval "${saved/#declare -A/declare -gA}"
-  CLI_POS=("${pos[@]}")
+  eval "${savedf/#declare -A/declare -gA}"
+  CLI_POS=("${pos[@]}") CLI_PATTERNS=(${pats[@]+"${pats[@]}"}) CLI_SORT="$sort" CLI_COLUMNS="$columns"
   return "$rc"
 }
 
@@ -494,6 +733,13 @@ cli_dispatch() {
     for i in "${!CLI_NAMES[@]}"; do printf '%s\t%s\0' "${CLI_NAMES[$i]}" "${CLI_SUMMARIES[$i]}"; done
     return 0
   fi
+  if [[ "${1:-}" == __tables ]]; then
+    local t
+    for t in "${CLI_NAMES[@]}"; do
+      [[ -z "${CLI_TABLE[$t]:-}" ]] || printf '%s\t%s\0' "$t" "${CLI_TABLE[$t]}"
+    done
+    return 0
+  fi
   if [[ "${1:-}" == --version ]]; then
     [[ -n "$CLI_VERSION" ]] || cli_package_version
     printf '%s %s\n' "$CLI_TOOL" "${CLI_VERSION:-unknown}"
@@ -502,6 +748,7 @@ cli_dispatch() {
   ! declare -F anfs_log_start >/dev/null || anfs_log_start "$@"
   case "${1:-help}" in
     help|-h|--help)
+      [[ "${1:-help}" == -h ]] || _CLI_HELP_LONG=true
       [[ $# -eq 0 ]] || shift
       cmd_help "$@"
       return 0
@@ -518,6 +765,7 @@ cli_dispatch() {
     2)
       # A group on its own shows what it holds; with a word that is none of them, it is an error
       if [[ $# -lt 2 || "$2" == -h || "$2" == --help ]]; then
+        [[ "${2:-}" != --help ]] || _CLI_HELP_LONG=true
         cli_help_command "$_CLI_NAME"
         return 0
       fi
@@ -650,38 +898,60 @@ _cli_help_usage() {
   esac
 }
 
-# The commands under <prefix> ("" for the top level): usage lines in one column, then summaries.
-# At the top level, those of <section> only ("": the ones in none).
-cli_help_commands() {
-  local prefix="${1:+$1 }" section="${2:-}" i name width=0
-  local -a usages=() summaries=()
+# The commands under <scope> ("" for the top level, or a group) in <section> ("": the ones in
+# none), in _CH_USAGES and _CH_SUMMARIES; numbered in a section declared with --steps
+_cli_help_collect() {
+  local scope="$1" section="$2" i name step=0
+  _CH_USAGES=() _CH_SUMMARIES=()
   for i in "${!CLI_NAMES[@]}"; do
     name="${CLI_NAMES[$i]}"
-    if [[ -n "$prefix" ]]; then
-      [[ "$name" == "$prefix"* ]] || continue
-    else
-      [[ "$name" != *" "* && "${CLI_SECTION[$name]:-}" == "$section" ]] || continue
+    _cli_in_section "$name" "$scope" "$section" || continue
+    _cli_help_usage "$name" "${scope:+$scope }"
+    if [[ -n "${CLI_SECTION_STEPS[$scope$_CLI_US$section]:-}" ]]; then
+      step=$((step + 1)) REPLY="$step. $REPLY"
     fi
-    _cli_help_usage "$name" "$prefix"
-    usages+=("$REPLY") summaries+=("${CLI_SUMMARIES[$i]}")
-    (( ${#REPLY} <= width )) || width=${#REPLY}
+    _CH_USAGES+=("$REPLY") _CH_SUMMARIES+=("${CLI_SUMMARIES[$i]}")
+  done
+}
+
+# True when <name> is listed under <scope> ("" or a group: its sub-commands, grandchildren too)
+# in <section> ("": none)
+_cli_in_section() {
+  if [[ -n "$2" ]]; then
+    [[ "$1" == "$2 "* ]] || return 1
+  else
+    [[ "$1" != *" "* ]] || return 1
+  fi
+  [[ "${CLI_SECTION[$1]:-}" == "$3" ]]
+}
+
+# The commands of <scope> ("" for the top level, or a group): usage lines in one column, then
+# summaries; the ones in no section under "Commands:", then each section under its title
+cli_help_commands() {
+  local scope="${1:-}" s i width=0
+  _cli_sections_of "$scope"
+  local -a secs=("" ${_CLI_SECS[@]+"${_CLI_SECS[@]}"})
+  for s in "${secs[@]}"; do
+    _cli_help_collect "$scope" "$s"
+    for i in "${!_CH_USAGES[@]}"; do
+      (( ${#_CH_USAGES[$i]} <= width )) || width=${#_CH_USAGES[$i]}
+    done
   done
   (( width <= 34 )) || width=34
-  for i in "${!usages[@]}"; do
-    _cli_help_row "${usages[$i]}" "${summaries[$i]}" "$width"
+  for s in "${secs[@]}"; do
+    _cli_help_collect "$scope" "$s"
+    [[ ${#_CH_USAGES[@]} -gt 0 ]] || continue
+    printf '\n%s:\n' "${s:-Commands}"
+    for i in "${!_CH_USAGES[@]}"; do
+      _cli_help_row "${_CH_USAGES[$i]}" "${_CH_SUMMARIES[$i]}" "$width"
+    done
   done
 }
 
 cli_help() {
+  [[ "$CLI_HELP_STYLE" != sections ]] || { _cli_s_top; return 0; }
   echo "Usage: $CLI_TOOL <command> [args]"
-  echo ""
-  echo "Commands:"
-  cli_help_commands
-  local s out
-  for s in ${CLI_SECTIONS[@]+"${CLI_SECTIONS[@]}"}; do
-    out=$(cli_help_commands "" "$s")
-    [[ -z "$out" ]] || printf '\n%s:\n%s\n' "$s" "$out"
-  done
+  cli_help_commands ""
   echo ""
   echo "Options, before the command:"
   echo "  -d, --debug        Show debug output (always written to the log: anfs log)"
@@ -699,6 +969,7 @@ cli_help() {
 
 # One command's help, or a group's: how it is used, what it does, its options or sub-commands
 cli_help_command() {
+  [[ "$CLI_HELP_STYLE" != sections ]] || { _cli_s_command "$1"; return 0; }
   local name="$1" i short long kind help width=0 label summary
   local -a labels=() helps=()
   echo "Usage: $CLI_TOOL $(cli_usage_line "$name")"
@@ -712,7 +983,6 @@ cli_help_command() {
   done
   [[ -z "${CLI_ALIAS_LIST[$name]:-}" ]] || printf '\nAlias: %s\n' "${CLI_ALIAS_LIST[$name]// /, }"
   if [[ "${CLI_KIND[$name]:-}" == group ]]; then
-    printf '\nCommands:\n'
     cli_help_commands "$name"
     [[ -z "${CLI_GROUP_DEFAULT[$name]:-}" ]] ||
       printf '\nOptions with no command go to %s %s.\n' "$name" "${CLI_GROUP_DEFAULT[$name]}"
@@ -728,6 +998,329 @@ cli_help_command() {
   for i in "${!labels[@]}"; do
     printf '  %-*s  %s\n' "$width" "${labels[$i]}" "${helps[$i]}"
   done
+  [[ -n "${CLI_TABLE[$name]:-}" ]] || return 0
+  _cli_list_help "$name" classic
+  printf '\nList flags:\n'
+  width=0
+  for i in "${!_CL_LABELS[@]}"; do (( ${#_CL_LABELS[$i]} <= width )) || width=${#_CL_LABELS[$i]}; done
+  for i in "${!_CL_LABELS[@]}"; do
+    printf '  %-*s  %s\n' "$width" "${_CL_LABELS[$i]}" "${_CL_HELPS[$i]}"
+  done
+  printf '\n%s\n' "$_CL_MORE"
+}
+
+# The list flags of a --table command, for help: labels (classic: [pattern...]; sections:
+# [PATTERN]…) in _CL_LABELS, their help in _CL_HELPS; the rule of a VALUE in _CL_MORE
+_cli_list_help() {
+  local name="$1" first="${CLI_TABLE_KEYS[$1]%% *}"
+  _cli_table_keys "$name"
+  _CL_LABELS=() _CL_HELPS=()
+  if [[ -n "${CLI_TABLE_PATTERNS[$name]:-}" ]]; then
+    if [[ "$2" == classic ]]; then _CL_LABELS+=("[pattern...]"); else _CL_LABELS+=("[PATTERN]…"); fi
+    _CL_HELPS+=("Only rows whose ${first%\[\]} matches one of these globs (node*)")
+  fi
+  _CL_LABELS+=("--<key>=<VALUE>")
+  _CL_HELPS+=("Only rows whose <key> matches: $REPLY")
+  _CL_LABELS+=("--sort=<KEYS>")
+  _CL_HELPS+=("Sort by these keys, comma-separated (-key: descending)")
+  _CL_LABELS+=("--columns=<KEYS>")
+  _CL_HELPS+=("Only these columns, in this order")
+  _CL_MORE="VALUE is a comma list of globs, any of them; a leading ^ negates the
+whole flag (\`--status=^a,b\`: neither). Flags AND, case-insensitive; a
+list key matches when any of its items does."
+}
+
+# --- Help in sections (CLI_HELP_STYLE=sections) --------------------------------------------
+
+# The colours, empty when off: headings, names (flags, commands), placeholders, code, quiet
+_cli_s_colors() {
+  _CS_H="" _CS_N="" _CS_P="" _CS_C="" _CS_Q="" _CS_0=""
+  [[ -z "${NO_COLOR:-}" ]] || return 0
+  [[ -t 1 || "${ANFS_COLOR:-}" == 1 ]] || return 0
+  _CS_H=$'\033[1;33m' _CS_N=$'\033[33m' _CS_P=$'\033[35m' _CS_C=$'\033[36m' _CS_Q=$'\033[2m'
+  _CS_0=$'\033[0m'
+}
+
+# The width to wrap at: the terminal's, between 60 and 120 (100 when unknown)
+_cli_s_width() {
+  local w="${COLUMNS:-}"
+  [[ "$w" =~ ^[0-9]+$ ]] || w=$(tput cols 2>/dev/null) || w=""
+  [[ "$w" =~ ^[0-9]+$ && "$w" -gt 0 ]] || w=100
+  (( w >= 60 )) || w=60
+  (( w <= 120 )) || w=120
+  REPLY="$w"
+}
+
+# `code` as code: coloured without its backticks, or left as written when colour is off
+_cli_s_code() {
+  local s="$1" out=""
+  if [[ -z "$_CS_C" ]]; then REPLY="$s"; return 0; fi
+  while [[ "$s" == *'`'*'`'* ]]; do
+    out+="${s%%\`*}"
+    s="${s#*\`}"
+    out+="$_CS_C${s%%\`*}$_CS_0"
+    s="${s#*\`}"
+  done
+  REPLY="$out$s"
+}
+
+# Print <text> wrapped to the width, each line after <indent> spaces; the first line after
+# <first> spaces (default: indent), so it can follow a label. Lines run together into paragraphs,
+# as a summary's details are written; a blank line ends one, and a line that starts with spaces
+# is set as written (a table, an example).
+_cli_s_wrap() {
+  local text="$1" indent="$2" first="${3:-$2}" width para="" line
+  _cli_s_width; width=$((REPLY - indent))
+  (( width >= 30 )) || width=30
+  _CS_LEAD="$first"
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ -z "$line" || "$line" == " "* ]]; then
+      [[ -z "$para" ]] || _cli_s_para "$para" "$indent" "$width"
+      para=""
+      if [[ -z "$line" ]]; then printf '\n'
+      else _cli_s_code "$line"; printf '%*s%s\n' "$_CS_LEAD" "" "$REPLY"
+      fi
+      _CS_LEAD="$indent"
+    else
+      para="${para:+$para }$line"
+    fi
+  done <<< "$text"
+  [[ -z "$para" ]] || _cli_s_para "$para" "$indent" "$width"
+}
+
+# One paragraph, filled to <width>, after _CS_LEAD spaces, then <indent>
+_cli_s_para() {
+  local line="" word
+  local -a words=()
+  read -ra words <<< "$1"
+  for word in "${words[@]}"; do
+    if [[ -n "$line" ]] && (( ${#line} + 1 + ${#word} > $3 )); then
+      _cli_s_code "$line"; printf '%*s%s\n' "$_CS_LEAD" "" "$REPLY"; _CS_LEAD="$2"; line="$word"
+    else
+      line="${line:+$line }$word"
+    fi
+  done
+  [[ -z "$line" ]] || { _cli_s_code "$line"; printf '%*s%s\n' "$_CS_LEAD" "" "$REPLY"; _CS_LEAD="$2"; }
+}
+
+# A heading
+_cli_s_head() { printf '\n%s%s:%s\n' "$_CS_H" "$1" "$_CS_0"; }
+
+# Rows of <label><US><plain label length><US><help>: labels in a column (at most 30 wide), help
+# wrapped beside them; in the short help, each help's first line only
+_cli_s_rows() {
+  local row label len help width="${_CS_WIDTH:-0}" col
+  local -a rows=("$@")
+  if [[ -z "${_CS_WIDTH:-}" ]]; then _cli_s_width_of "${rows[@]}"; width="$REPLY"; fi
+  col=$((2 + width + 2))
+  for row in "${rows[@]}"; do
+    IFS="$_CLI_US" read -r label len help <<< "$row"
+    help="${row#*"$_CLI_US"*"$_CLI_US"}"
+    $_CLI_HELP_LONG || help="${help%%$'\n'*}"
+    if (( len > width )); then
+      printf '  %s\n' "$label"
+      [[ -z "$help" ]] || _cli_s_wrap "$help" "$col"
+    elif [[ -z "$help" ]]; then
+      printf '  %s\n' "$label"
+    else
+      printf '  %s%*s' "$label" $((width - len + 2)) ""
+      _cli_s_wrap "$help" "$col" 0
+    fi
+  done
+}
+
+# The label column's width for <rows>: the widest label, at most 30
+_cli_s_width_of() {
+  local row label len help width=0
+  for row in "$@"; do
+    IFS="$_CLI_US" read -r label len help <<< "$row"
+    if (( len <= 30 && len > width )); then width=$len; fi
+  done
+  REPLY="$width"
+}
+
+# A placeholder: device -> <DEVICE>, [host] -> [HOST], device... -> <DEVICE>...
+_cli_s_ph() {
+  local spec="$1" word
+  if [[ "$spec" == "["*"]" ]]; then
+    word="${spec#[}"; word="${word%]}"
+    REPLY="[${word^^}]"
+  else
+    word="${spec%...}"
+    REPLY="<${word^^}>"
+    [[ "$spec" != *... ]] || REPLY+="..."
+  fi
+  REPLY="${REPLY//.../…}"
+}
+
+# The summary and, in the long help, the details; <name>'s
+_cli_s_summary() {
+  local i summary first details=""
+  for i in "${!CLI_NAMES[@]}"; do
+    [[ "${CLI_NAMES[$i]}" == "$1" ]] || continue
+    summary="${CLI_SUMMARIES[$i]}"
+  done
+  first="${summary%%$'\n'*}"
+  [[ "$summary" != *$'\n\n'* ]] || details="${summary#*$'\n\n'}"
+  [[ -z "$first" ]] || _cli_s_wrap "$first" 0
+  if [[ -n "$details" ]]; then
+    if $_CLI_HELP_LONG; then printf '\n'; _cli_s_wrap "$details" 0
+    else _CS_MORE=true
+    fi
+  fi
+}
+
+# The flags every tool takes, as rows; -y only when <name> does not declare it, -h last
+_cli_s_globals() {
+  local name="$1" more="Print help"
+  local -a rows=()
+  rows+=("$_CS_N-d$_CS_0, $_CS_N--debug$_CS_0${_CLI_US}11${_CLI_US}Show debug output (always written to the log: \`anfs log\`)")
+  rows+=("    $_CS_N--trace$_CS_0${_CLI_US}11${_CLI_US}Trace every command the tool runs")
+  rows+=("    $_CS_N--json$_CS_0${_CLI_US}10${_CLI_US}Lists as JSON")
+  rows+=("$_CS_N-i$_CS_0, $_CS_N--interactive$_CS_0${_CLI_US}17${_CLI_US}Ask for what is not given")
+  [[ -n "$name" && $'\n'"${CLI_OPTSPEC[$name]:-}" == *$'\n'-y"$_CLI_US"* ]] ||
+    rows+=("$_CS_N-y$_CS_0, $_CS_N--yes$_CS_0${_CLI_US}9${_CLI_US}Do not ask")
+  [[ -n "$name" ]] || rows+=("    $_CS_N--version$_CS_0${_CLI_US}13${_CLI_US}Print the version")
+  ! ${_CS_MORE:-false} || more="Print help (more with \`--help\`)"
+  rows+=("$_CS_N-h$_CS_0, $_CS_N--help$_CS_0${_CLI_US}10${_CLI_US}$more")
+  _CS_GROWS=("${rows[@]}")
+}
+
+# The commands under <prefix> ("": the top level, of <section> only), as rows
+_cli_s_commands() {
+  local scope="${1:-}" section="${2:-}" prefix="${1:+$1 }" i name leaf aliases label step=0
+  _CS_ROWS=()
+  for i in "${!CLI_NAMES[@]}"; do
+    name="${CLI_NAMES[$i]}"
+    _cli_in_section "$name" "$scope" "$section" || continue
+    leaf="${name#"$prefix"}"
+    aliases="${CLI_ALIAS_LIST[$name]:-}"
+    label="$leaf${aliases:+, ${aliases// /, }}"
+    if [[ -n "${CLI_SECTION_STEPS[$scope$_CLI_US$section]:-}" ]]; then
+      step=$((step + 1)) label="$step. $label"
+    fi
+    _CS_ROWS+=("$_CS_N$label$_CS_0$_CLI_US${#label}$_CLI_US${CLI_SUMMARIES[$i]%%$'\n'*}")
+  done
+}
+
+# <scope>'s commands ("" or a group): the ones in no section under Commands, then each section
+# under its title. Their width goes into the column with the rows already in _CS_ALL (the
+# global flags), so every section lines up.
+_cli_s_scope() {
+  local scope="$1" s
+  _cli_sections_of "$scope"
+  local -a secs=("" ${_CLI_SECS[@]+"${_CLI_SECS[@]}"})
+  for s in "${secs[@]}"; do
+    _cli_s_commands "$scope" "$s"
+    _CS_ALL+=(${_CS_ROWS[@]+"${_CS_ROWS[@]}"})
+  done
+  _cli_s_width_of ${_CS_ALL[@]+"${_CS_ALL[@]}"}; _CS_WIDTH="$REPLY"
+  for s in "${secs[@]}"; do
+    _cli_s_commands "$scope" "$s"
+    [[ ${#_CS_ROWS[@]} -eq 0 ]] || { _cli_s_head "${s:-Commands}"; _cli_s_rows "${_CS_ROWS[@]}"; }
+  done
+}
+
+# The tool's help
+_cli_s_top() {
+  local s
+  _cli_s_colors
+  [[ -z "${CLI_DESCRIPTION:-}" ]] || { _cli_s_wrap "$CLI_DESCRIPTION" 0; printf '\n'; }
+  printf '%sUsage:%s %s %s[FLAGS]%s %s<COMMAND>%s\n' "$_CS_H" "$_CS_0" "$CLI_TOOL" \
+    "$_CS_P" "$_CS_0" "$_CS_P" "$_CS_0"
+  _cli_s_globals ""
+  _CS_ALL=("${_CS_GROWS[@]}")
+  _cli_s_scope ""
+  _cli_s_head "Global flags"
+  _cli_s_rows "${_CS_GROWS[@]}"
+  _CS_WIDTH=""
+  if declare -F cli_help_epilogue >/dev/null; then
+    printf '\n'
+    cli_help_epilogue
+  fi
+  printf '\n%sA command'"'"'s help: %s <command> -h%s\n' "$_CS_Q" "$CLI_TOOL" "$_CS_0"
+}
+
+# One command's help, or a group's
+_cli_s_command() {
+  local name="$1" short long kind help label plain spec ahelp line cmd note ph
+  local -a rows=() arows=()
+  _CS_MORE=false
+  _cli_s_colors
+  _cli_s_summary "$name"
+  printf '\n%sUsage:%s %s %s' "$_CS_H" "$_CS_0" "$CLI_TOOL" "$name"
+  if [[ "${CLI_KIND[$name]:-}" == group ]]; then
+    printf ' %s<COMMAND>%s\n' "$_CS_P" "$_CS_0"
+    _cli_s_globals "$name"
+    _CS_ALL=("${_CS_GROWS[@]}")
+    _cli_s_scope "$name"
+    [[ -z "${CLI_GROUP_DEFAULT[$name]:-}" ]] ||
+      printf '\nFlags with no command go to %s %s.\n' "$name" "${CLI_GROUP_DEFAULT[$name]}"
+    _cli_s_head "Global flags"
+    _cli_s_rows "${_CS_GROWS[@]}"
+    _CS_WIDTH=""
+    printf '\n%sA command'"'"'s help: %s %s <command> -h%s\n' "$_CS_Q" "$CLI_TOOL" "$name" "$_CS_0"
+    return 0
+  fi
+  [[ -z "${CLI_OPTSPEC[$name]:-}${CLI_TABLE[$name]:-}" ]] || printf ' %s[FLAGS]%s' "$_CS_P" "$_CS_0"
+  [[ -z "${CLI_PASS[$name]:-}" ]] || printf ' %s[OPTIONS]%s' "$_CS_P" "$_CS_0"
+  while IFS="$_CLI_US" read -r spec ahelp; do
+    [[ -n "$spec" ]] || continue
+    _cli_s_ph "$spec"
+    printf ' %s%s%s' "$_CS_P" "$REPLY" "$_CS_0"
+    arows+=("$_CS_P$REPLY$_CS_0$_CLI_US${#REPLY}$_CLI_US$ahelp")
+  done <<< "${CLI_ARGHELP[$name]:-}"
+  local -a lrows=()
+  if [[ -n "${CLI_TABLE[$name]:-}" ]]; then
+    _cli_list_help "$name" sections
+    [[ -z "${CLI_TABLE_PATTERNS[$name]:-}" ]] || printf ' %s[PATTERN]…%s' "$_CS_P" "$_CS_0"
+    local i lab
+    for i in "${!_CL_LABELS[@]}"; do
+      lab="${_CL_LABELS[$i]}"
+      ahelp="${_CL_HELPS[$i]}"
+      [[ "$lab" != "--<key>"* ]] || ahelp+=$'\n\n'"$_CL_MORE"
+      if [[ "$lab" == --* ]]; then
+        lrows+=("    $_CS_N${lab%%=*}$_CS_0=$_CS_P${lab#*=}$_CS_0$_CLI_US$(( ${#lab} + 4 ))$_CLI_US$ahelp")
+      else
+        lrows+=("$_CS_P$lab$_CS_0$_CLI_US${#lab}$_CLI_US$ahelp")
+      fi
+    done
+    _CS_MORE=true
+  fi
+  printf '\n'
+  [[ -z "${CLI_ALIAS_LIST[$name]:-}" ]] || printf '\nAlias: %s\n' "${CLI_ALIAS_LIST[$name]// /, }"
+  while IFS="$_CLI_US" read -r short long kind help; do
+    [[ -n "$short$long" ]] || continue
+    ph="${kind:+ <${kind^^}>}"
+    if [[ -n "$short" ]]; then
+      plain="$short${long:+, $long}$ph"
+      label="$_CS_N$short$_CS_0${long:+, $_CS_N$long$_CS_0}"
+    else
+      plain="    $long$ph"
+      label="    $_CS_N$long$_CS_0"
+    fi
+    label+="${kind:+ $_CS_P<${kind^^}>$_CS_0}"
+    rows+=("$label$_CLI_US${#plain}$_CLI_US$help")
+  done <<< "${CLI_OPTSPEC[$name]:-}"
+  _cli_s_globals "$name"
+  _cli_s_width_of ${arows[@]+"${arows[@]}"} ${rows[@]+"${rows[@]}"} ${lrows[@]+"${lrows[@]}"} "${_CS_GROWS[@]}"
+  _CS_WIDTH="$REPLY"
+  [[ ${#arows[@]} -eq 0 ]] || { _cli_s_head "Arguments"; _cli_s_rows "${arows[@]}"; }
+  [[ ${#rows[@]} -eq 0 ]] || { _cli_s_head "Flags"; _cli_s_rows "${rows[@]}"; }
+  [[ ${#lrows[@]} -eq 0 ]] || { _cli_s_head "List flags"; _cli_s_rows "${lrows[@]}"; }
+  _cli_s_head "Global flags"
+  _cli_s_rows "${_CS_GROWS[@]}"
+  _CS_WIDTH=""
+  if [[ -n "${CLI_EXAMPLES[$name]:-}" ]]; then
+    _cli_s_head "Examples"
+    while IFS= read -r line; do
+      [[ -n "$line" ]] || continue
+      cmd="$line" note=""
+      [[ "$line" != *"  # "* ]] || { cmd="${line%%  # *}"; note="${line#*  # }"; }
+      [[ -z "$note" ]] || { _cli_s_code "$note"; printf '  %s# %s%s\n' "$_CS_Q" "$REPLY" "$_CS_0"; }
+      printf '  $ %s\n\n' "$cmd"
+    done <<< "${CLI_EXAMPLES[$name]}"
+  fi
 }
 
 cmd_help() {
@@ -831,17 +1424,31 @@ _cli_complete() {
   fi
   [[ "${CLI_KIND[$name]:-}" == cmd ]] || return 0
 
+  # A list flag's value, typed after its = (--status=ad, --sort=name,st)
+  if [[ "$cur" == --*=* ]] && _cli_opt "$name" "${cur%%=*}" && [[ -n "$_O_LIST" ]]; then
+    _cli_complete_list "$name" "${cur%%=*}=" "${cur#*=}"
+    return 0
+  fi
   # An option's name, only once a - is typed
   if [[ "$cur" == -* ]]; then
     while IFS="$_CLI_US" read -r short long kind help; do
       [[ -z "$long" ]] || printf '%s\t%s\n' "$long" "$help"
       [[ -z "$short" ]] || printf '%s\t%s\n' "$short" "$help"
     done <<< "${CLI_OPTSPEC[$name]:-}"
+    if [[ -n "${CLI_TABLE[$name]:-}" ]]; then
+      local k
+      for k in ${CLI_TABLE_KEYS[$name]}; do
+        printf -- '--%s=\tOnly rows whose %s matches\n' "${k%\[\]}" "${k%\[\]}"
+      done
+      printf -- '--sort=\tSort by these keys (-key: descending)\n--columns=\tOnly these columns\n'
+    fi
     return 0
   fi
   # An option's value
   if [[ ${#words[@]} -gt 0 ]] && _cli_opt "$name" "${words[-1]}" && [[ -n "$_O_KIND" ]]; then
-    _cli_candidates "${_O_KIND,,}"
+    if [[ -n "$_O_LIST" ]]; then _cli_complete_list "$name" "" "$cur"
+    else _cli_candidates "${_O_KIND,,}"
+    fi
     return 0
   fi
   # An argument: which one, counting the words that are neither options nor their values
@@ -861,20 +1468,128 @@ _cli_complete() {
   elif [[ "${specs[-1]}" == *"..."* ]]; then want="${specs[-1]}"
   fi
   want="${want#[}" want="${want%]}" want="${want%...}"
+  if [[ "$want" == pattern && -n "${CLI_TABLE_PATTERNS[$name]:-}" ]]; then
+    _cli_list_values "$name" ""
+    return 0
+  fi
   _cli_candidates "$want"
+}
+
+# --- Completing a list (--table) ----------------------------------------------------------------
+
+# The value of list flag _O_LIST of <command> being typed: <typed> after <prefix> (--status=, or
+# nothing for --status <value>). What is before its last comma, and a leading ^, stay as typed.
+_cli_complete_list() {
+  local name="$1" prefix="$2" typed="$3" head="" k had
+  if [[ "$typed" == *,* ]]; then head="${typed%,*},"
+  elif [[ "$typed" == ^* ]]; then head=^
+  fi
+  # what is already in the comma list is not offered again
+  had=",${head#^},"
+  had="${had,,}"
+  case "$_O_LIST" in
+    sort|columns)
+      for k in ${CLI_TABLE_KEYS[$name]}; do
+        k="${k%\[\]}"
+        [[ "$had" != *",${k,,},"* && "$had" != *",-${k,,},"* ]] || continue
+        printf '%s\n' "$prefix$head$k"
+        [[ "$_O_LIST" != sort ]] || printf '%s\n' "$prefix$head-$k"
+      done
+      ;;
+    filter)
+      while IFS= read -r k; do
+        [[ -n "$k" && "$had" != *",${k,,},"* ]] || continue
+        printf '%s\n' "$prefix$head$k"
+      done < <(_cli_list_values "$name" "$_O_KEY")
+      ;;
+  esac
+}
+
+# The cache of <command>'s rows (LISTS, above), into REPLY. Returns 1 when there is none to use:
+# under bats, one outside the test's own directories (a test never reads or writes a person's).
+cli_list_cache() {
+  local dir="${XDG_CACHE_HOME:-$HOME/.cache}/anfs/lists/${CLI_TOOL// /_}"
+  REPLY="$dir/${1// /_}.tsv"
+  [[ -z "${BATS_TEST_TMPDIR:-}" ]] && return 0
+  [[ "$REPLY" == "${BATS_RUN_TMPDIR:-${BATS_TEST_TMPDIR%/*}}"/* || "$REPLY" == "$BATS_TEST_TMPDIR"/* ]]
+}
+
+# The distinct values of <key> in <command>'s rows (a list key's items), one per line, the first
+# spelling of each when they differ in case only; with no key
+# the first column's, and what follows the source of each (core/debian-13: debian-13 too). The
+# rows are the cache's; one missing or older than 5 minutes is filled first by running the
+# command, when it is named list (at most 2 s).
+_cli_list_values() {
+  local name="$1" key="${2:-}" f k i=-1 n=0 row v
+  local -a ks=() rows=() fields=() items=()
+  local -A seen=()
+  cli_list_cache "$name" || return 0
+  f="$REPLY"
+  if [[ ! -f "$f" || -z "$(find "$f" -mmin -5 2>/dev/null)" ]] && [[ "${name##* }" == list ]]; then
+    _cli_list_refresh "$name"
+  fi
+  [[ -f "$f" ]] || return 0
+  read -ra ks <<< "${CLI_TABLE_KEYS[$name]}"
+  if [[ -z "$key" ]]; then i=0
+  else
+    for k in "${ks[@]}"; do
+      [[ "${k%\[\]}" != "$key" ]] || { i=$n; break; }
+      n=$((n + 1))
+    done
+  fi
+  (( i >= 0 )) || return 0
+  mapfile -t rows < "$f"
+  for row in ${rows[@]+"${rows[@]}"}; do
+    IFS="$_CLI_US" read -ra fields <<< "$row" || true
+    v="${fields[$i]:-}"
+    if [[ "${ks[$i]}" == *"[]" ]]; then read -ra items <<< "$v"; else items=("$v"); fi
+    for v in ${items[@]+"${items[@]}"}; do
+      [[ -n "$v" ]] || continue
+      # once each, whatever its case: a filter does not tell them apart
+      [[ -n "${seen[${v,,}]:-}" ]] || { seen[${v,,}]=1; printf '%s\n' "$v"; }
+      [[ -z "$key" && "$v" == ?*/?* ]] || continue
+      v="${v#*/}"
+      [[ -n "${seen[${v,,}]:-}" ]] || { seen[${v,,}]=1; printf '%s\n' "$v"; }
+    done
+  done
+}
+
+# Run <command> (a list) for its rows, so anfs_table writes the cache: its output nowhere, at most
+# 2 s, in a process group of its own so what it started goes too. ANFS_LIST_COMPLETING=1 tells it
+# (anfs_list_completing): a slow list may skip slow work.
+_cli_list_refresh() {
+  local -a words=()
+  local pid i
+  read -ra words <<< "$1"
+  set -m
+  ANFS_TABLE=tsv ANFS_LIST_COMPLETING=1 "${BASH_SOURCE[-1]}" "${words[@]}" </dev/null >/dev/null 2>&1 &
+  pid=$!
+  set +m
+  for (( i = 0; i < 100; i++ )); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.02
+  done
+  if kill -0 "$pid" 2>/dev/null; then kill -TERM -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true; fi
+  wait "$pid" 2>/dev/null || true
 }
 
 # `<tool> completion [zsh|bash]`: a few lines that ask the tool. They hold nothing about its
 # commands, so a copy cached by the shell (zcomp) does not go out of date.
 cmd_completion() {
+  local noglob="" t
+  for t in "${!CLI_TABLE[@]}"; do noglob=1; break; done
   case "${1:-zsh}" in
     zsh)
       cat <<COMPLETION
 #compdef $CLI_TOOL
 
 # $CLI_TOOL answers for itself on every tab press ($CLI_TOOL __complete, lib/anfs/cli.sh)
+COMPLETION
+      # anfs.zsh aliases a tool whose script has this line to noglob <tool>: its lists take globs
+      [[ -z "$noglob" ]] || echo "# anfs: noglob"
+      cat <<COMPLETION
 _$CLI_TOOL() {
-  local -a lines vals descs
+  local -a lines vals descs opens
   local line
   lines=("\${(@f)\$(command $CLI_TOOL __complete "\${(@)words[2,CURRENT]}" 2>/dev/null)}")
   case "\${lines[1]:-}" in
@@ -883,6 +1598,8 @@ _$CLI_TOOL() {
   esac
   for line in "\${lines[@]}"; do
     [[ -n "\$line" ]] || continue
+    # --status=: no space after it, the value comes next
+    if [[ "\${line%%\$'\\t'*}" == *= ]]; then opens+=("\${line%%\$'\\t'*}"); continue; fi
     vals+=("\${line%%\$'\\t'*}")
     if [[ "\$line" == *\$'\\t'* ]]; then
       descs+=("\${line%%\$'\\t'*}  -- \${line#*\$'\\t'}")
@@ -890,7 +1607,9 @@ _$CLI_TOOL() {
       descs+=("\${line%%\$'\\t'*}")
     fi
   done
-  (( \${#vals} )) || return 1
+  (( \${#opens} )) && compadd -S '' -a opens
+  (( \${#vals} )) || (( \${#opens} )) || return 1
+  (( \${#vals} )) || return 0
   if [[ "\${(j::)descs}" == *" -- "* ]]; then
     compadd -l -d descs -a vals
   else
@@ -908,15 +1627,28 @@ COMPLETION
     bash)
       cat <<COMPLETION
 # $CLI_TOOL answers for itself on every tab press ($CLI_TOOL __complete, lib/anfs/cli.sh)
+# A list's patterns are globs: quote them in bash ($CLI_TOOL ls 'node*'), which has no noglob.
 _${CLI_TOOL}_complete() {
-  local cur="\${COMP_WORDS[COMP_CWORD]}" out
-  out=\$(command $CLI_TOOL __complete "\${COMP_WORDS[@]:1:COMP_CWORD}" 2>/dev/null)
+  local cur="\${COMP_WORDS[COMP_CWORD]}" out line whole skip
+  local -a words
+  # The words as typed: bash splits --status=ad at the =, the tool reads it whole
+  line="\${COMP_LINE:0:COMP_POINT}"
+  read -ra words <<< "\$line"
+  [[ "\$line" != *[[:space:]] ]] || words+=("")
+  whole="\${words[-1]}"
+  [[ "\$cur" != [=:] ]] || cur=""
+  skip=\$(( \${#whole} - \${#cur} ))
+  out=\$(command $CLI_TOOL __complete "\${words[@]:1}" 2>/dev/null)
   case "\$out" in
     :files*) COMPREPLY=(\$(compgen -f -- "\$cur")); return ;;
     :dirs*)  COMPREPLY=(\$(compgen -d -- "\$cur")); return ;;
   esac
-  local IFS=\$'\\n'
-  COMPREPLY=(\$(compgen -W "\$(printf '%s\\n' "\$out" | cut -f1)" -- "\$cur"))
+  local IFS=\$'\\n' c
+  COMPREPLY=()
+  for c in \$(printf '%s\\n' "\$out" | cut -f1); do
+    [[ "\$c" == "\$whole"* ]] && COMPREPLY+=("\${c:skip}")
+  done
+  [[ "\${COMPREPLY[0]:-}" != *= ]] || compopt -o nospace 2>/dev/null
 }
 complete -F _${CLI_TOOL}_complete $CLI_TOOL
 COMPLETION
