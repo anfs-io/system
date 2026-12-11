@@ -4,8 +4,8 @@
 # zsh: anfs.zsh's noglob aliases (alias iso='noglob iso') would make each tool's wrapper below,
 # and in the tools' own .sh files, parse as `noglob iso() {` when the rc files are sourced again
 # in a running shell (zsrc, ppm install's reload): a parse error. So they go first (this file is
-# the first ~/.config/sh file sourced), and anfs.zsh's precmd hook makes them again before the
-# next prompt.
+# the first top-level ~/.config/sh file sourced; the 00-env/ and 10-lib/ files before it define
+# no tool's function), and anfs.zsh's precmd hook makes them again before the next prompt.
 if [ -n "${ZSH_VERSION:-}" ]; then
   eval 'for _anfs_a in ${(k)aliases}; do [[ $aliases[$_anfs_a] == "noglob $_anfs_a" ]] && unalias -- $_anfs_a; done; unset _anfs_a'
 fi

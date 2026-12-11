@@ -2207,7 +2207,7 @@ need not be up; a run is its id or the id's last 8 characters:
 - `~/.local/state/ppm/installed/protected.yml` — files `ppm file protect` detached from ppm; seeded into the installer's skip list so they are never re-linked
 - `~/.local/state/wsm/backup/` — what `wsm install -f` moved aside; wsm's only state (what is installed is read off the links)
 - `~/.local/bin/<tool>` — each stowed from its package (`core/anfs`, `core/ppm`, `core/pcm`, ...)
-- `~/.config/sh/*.sh`, `~/.config/zsh/*.zsh`, `~/.config/bash/*.bash` — package-contributed shell snippets (see Shell Integration). `ppm.*` and `mise.*` come from `core/ppm`, `anfs.sh` from `core/anfs`
+- `~/.config/sh/*.sh`, `~/.config/zsh/*.zsh`, `~/.config/bash/*.bash` — package-contributed shell snippets (see Shell Integration). `ppm.*` and `mise.*` come from `core/ppm`, `anfs.sh` and `10-lib/anfs-events.sh` from `core/anfs`
 - `~/.local/lib/anfs/` — what every tool sources (paths, sources, resolve, link, manifest, files,
   platform): one link into `core/anfs` (`links: [.local/lib/anfs/]`), so a pulled library is there
   at once. `~/.local/lib/{ppm,pcm,pmm}` are directory links too (Linking: a tool's own library
@@ -2294,12 +2294,25 @@ Rules:
 - **The rc only loads for interactive shells** (`case $- in *i*)` in bash, zsh's own rule for
   `.zshrc`). So `ssh host 'ppm ...'` gets the real `ppm` binary from PATH, not the wrapper, and
   no mise activation. Test with `bash -lic`, never `bash -lc`.
-- **The rc loads tier-major, two levels deep**: `sh/*.sh`, `sh/*/*.sh`, then `<shell>/*.<shell>`,
-  `<shell>/*/*.<shell>`, the same order in zsh and bash. The second level is for the load-order
-  bands of ADR anfs-001 (anfs-io/docs), which snippets are moving into; today
-  `~/.config/zsh/ssh/` (`stack/op`, `stack/ghostty`) is the only subdirectory any package ships.
-  The rc is for bash 5.2+, the floor (below): `.bashrc` under an older bash sets the base
-  environment and loads no snippets.
+- **The rc loads tier-major, two levels deep**: the `sh/` tier, then `<shell>/`, the same order in
+  zsh and bash. Within a tier: the band directories `00-env/` and `10-lib/`, then the files at
+  the tier's top, then the other directories one level down (`20-tools/`, `30-ui/`, `80-user/`,
+  `90-local/`). The bands are ADR anfs-001's (anfs-io/docs), which snippets are moving into; a
+  top-level file loads where a `20-tools/` one would, after `10-lib/`'s helpers (`zcomp`, `os`,
+  `load_conf`, `zsrc` from `stack/zsh`; the in-shell events below). `~/.config/zsh/ssh/`
+  (`stack/op`, `stack/ghostty`) is the one non-band subdirectory a package ships. The rc is for
+  bash 5.2+, the floor (below): `.bashrc` under an older bash sets the base environment and
+  loads no snippets.
+- **In-shell events: `anfs_on` / `anfs_emit`** (`sh/10-lib/anfs-events.sh`, core/anfs, ADR
+  anfs-001). One package's snippet hooks into another's function without depending on load
+  order: `anfs_on <tool>.<event> <function>` registers (idempotent, called in registration
+  order), `anfs_off` unregisters, `anfs_emit <event> [args...]` calls each handler as a plain
+  function, so it can change the emitting function's locals. An `…ing` event (before the
+  action) stops at the first handler that returns non-zero and returns its status; any other
+  runs every handler and returns 0. `anfs_emit --once` remembers the event and its args, and a
+  later `anfs_on` for it is called at once: a tool fires `<tool>.loaded` that way at the end of
+  its snippet. Registering for a tool that is not installed needs no guard. `anfs_on --list`
+  shows what is registered. In-shell only: `anfs_publish` writes the durable event log.
 - **Guard every helper borrowed from another package.** `core/anfs`'s files use `stack/zsh`'s
   `zcomp`, `zsrc` and `load_conf` when present and degrade silently when not, because ppm must
   not depend on a package repo. The dependency is one-way: `stack/zsh` knows nothing of ppm.
