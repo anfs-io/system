@@ -136,7 +136,7 @@ system_pkg_install() {
 # terminal and no SUDO_ASKPASS it exits 77 instead of prompting.
 # Returns 0 with the credential cache primed, so the caller's real command can use `sudo -n` and
 # never block an unattended install. $2 overrides the failure message for callers that need root
-# for something other than a package install (stack/bash registers brew's bash in /etc/shells).
+# for something other than a package install (ppm_login_shell registers a shell in /etc/shells).
 _system_sudo() {
   local what="$1"
   local msg="${2:-Installing system packages needs sudo; ask an admin to install: $what}"
@@ -161,6 +161,75 @@ _system_sudo() {
 _system_terminal() {
   [[ -z "${ANFS_RPC:-}" ]] || return 1
   [[ -t 0 ]] || { : </dev/tty; } 2>/dev/null
+}
+
+# --- The login shell ---
+
+# The list chpass and chsh accept a login shell from (tests point it at a temp file)
+PPM_ETC_SHELLS="/etc/shells"
+
+# Make <path> the login shell, for the shell package <name> (bash, zsh). Does nothing unless <name>
+# is PPM_LOGIN_SHELL (ppm.env; default zsh, `none`: no package changes it), so installing both
+# shell packages never has them fight over it. Every step is a no-op once settled, so a rerun
+# costs one grep and one account read and never prompts. Reruns matter: a macOS update rewrites
+# /etc/shells, and this is what puts the entry back.
+# Usage: ppm_login_shell <name> <path>   (in a package's post_install)
+#
+# <path> is the caller's to choose, and should be the stable one: for a Homebrew shell the prefix
+# path ($(brew_prefix)/bin/bash), never a resolved Cellar path, which breaks login the next time the
+# formula is upgraded (brew repoints the prefix symlink on every upgrade).
+ppm_login_shell() {
+  local name="$1" path="$2" user current current_real path_real prefix
+  [[ "$name" == "${PPM_LOGIN_SHELL:-zsh}" ]] || return 0
+  [[ -n "$path" && -x "$path" ]] || return 0
+
+  # chpass and chsh reject a shell not listed in /etc/shells (Homebrew prints no caveat about it).
+  # It is root-owned, the one step here that needs sudo. grep first so the settled case never
+  # prompts; -n on the write because _system_sudo has just primed the credential cache, so it
+  # cannot block an unattended install (tee reads the pipe, never a terminal).
+  if ! grep -qxF "$path" "$PPM_ETC_SHELLS" 2>/dev/null; then
+    if _system_sudo "$path" \
+        "Adding $path to $PPM_ETC_SHELLS needs sudo; run: echo $path | sudo tee -a $PPM_ETC_SHELLS"
+    then
+      printf '%s\n' "$path" | sudo -n tee -a "$PPM_ETC_SHELLS" >/dev/null || return 0
+    else
+      user_message "$name is not your login shell yet. Run:\necho $path | sudo tee -a $PPM_ETC_SHELLS\nchsh -s $path"
+      return 0
+    fi
+  fi
+
+  user=$(id -un)
+  # `|| current=""` because ppm runs under set -o pipefail: a dscl or getent failure would
+  # otherwise abort the install subshell instead of falling through to the chsh attempt
+  if [[ "$(os)" == "macos" ]]; then
+    current=$(dscl . -read "/Users/$user" UserShell 2>/dev/null | awk '{print $2}') || current=""
+  else
+    current=$(getent passwd "$user" 2>/dev/null | cut -d: -f7) || current=""
+  fi
+
+  # Compare resolved paths: /bin/zsh and /usr/bin/zsh are the same file on Debian, and a Cellar
+  # path someone set by hand counts as already set
+  current_real=$(readlink -f "$current" 2>/dev/null || echo "$current")
+  path_real=$(readlink -f "$path" 2>/dev/null || echo "$path")
+  [[ "$current_real" == "$path_real" ]] && return 0
+
+  # stdin is closed on purpose: chsh asks for the user's password through PAM and would block
+  # forever in a non-interactive install. Without a terminal it fails immediately, so fall back
+  # to sudo chsh <user> (root changes another account's shell without a password) when the sudo
+  # cache is warm, as it is after the /etc/shells step. If that fails too, print the command.
+  if chsh -s "$path" </dev/null >/dev/null 2>&1 ||
+     { sudo -n true 2>/dev/null && sudo -n chsh -s "$path" "$user" </dev/null >/dev/null 2>&1; }; then
+    user_message "Login shell set to $path; it takes effect on your next login"
+    # Not a prefix write, so brew ownership does not gate this (chsh touches your own account
+    # record, tee touches a root-owned file). But a non-owner cannot reinstall the formula, so
+    # say who can take it away. This is an availability note, not a permission problem.
+    prefix=$(brew_prefix)
+    if [[ -n "$prefix" && "$path" == "$prefix/"* ]] && ! brew_is_owner; then
+      user_message "$path belongs to Homebrew owner $(brew_owner); if they uninstall the $name formula your login shell goes with it"
+    fi
+  else
+    user_message "Login shell unchanged (chsh needs your password). Run: chsh -s $path"
+  fi
 }
 
 # Brew formulas from the arguments that are not installed (tap-qualified names match their last part)

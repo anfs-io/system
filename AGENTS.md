@@ -1148,7 +1148,9 @@ Available functions packages can call from their hooks:
 - `debug "message"` — log debug info (visible with `--debug` flag)
 - `user_message "message"` — queue a message for the user (displayed after install completes). Supports `\n` for line breaks. Auto-prefixed with `[repo/package]`.
 - `ppm_fail "message"` — signal a non-fatal install failure. Prints to stderr immediately and queues for end-of-run summary. Caller should `return` after calling.
-- `_system_sudo "<what>" ["<message>"]` — obtain sudo for a hook that needs root. Returns 0 with the credential cache primed, so the real command can use `sudo -n` and never block an unattended install; on failure it `ppm_fail`s with `<message>` (default: the system-package wording) and returns 1. `stack/bash` uses it to write `/etc/shells`. Call it right before the command that needs root, not once up front: **every `brew` command resets sudo's cached credentials** (Homebrew's `brew.sh` runs `sudo --reset-timestamp`), so a cache primed before the brew phase is gone by the time hooks run. With no terminal it uses `SUDO_ASKPASS` (`sudo -A`) when that is set, as Homebrew's own scripts do; that is how the macOS round trip runs unattended. `anfs implode --all` authenticates the same way right before Homebrew's uninstaller.
+- `_system_sudo "<what>" ["<message>"]` — obtain sudo for a hook that needs root. Returns 0 with the credential cache primed, so the real command can use `sudo -n` and never block an unattended install; on failure it `ppm_fail`s with `<message>` (default: the system-package wording) and returns 1. `ppm_login_shell` uses it to write `/etc/shells`. Call it right before the command that needs root, not once up front: **every `brew` command resets sudo's cached credentials** (Homebrew's `brew.sh` runs `sudo --reset-timestamp`), so a cache primed before the brew phase is gone by the time hooks run. With no terminal it uses `SUDO_ASKPASS` (`sudo -A`) when that is set, as Homebrew's own scripts do; that is how the macOS round trip runs unattended. `anfs implode --all` authenticates the same way right before Homebrew's uninstaller.
+- `ppm_login_shell <name> <path>` — make `<path>` the login shell for the shell package `<name>`
+  (`bash`, `zsh`), only when `<name>` is `PPM_LOGIN_SHELL` (below, Shell Integration).
 - `ppm_register_callback <function>` — call from `post_install` to hear about every later run
   (below). `ppm_unregister_callback` drops it.
 
@@ -2277,20 +2279,24 @@ Rules:
   `post_remove` restores it); otherwise the install stops on it and `-f` would move it aside. Note
   that shipping `~/.bash_profile` also stops login bash from reading `~/.profile`, which is what
   puts `~/.local/bin` on PATH on Debian — another reason the rc owns the base environment.
-- **The shell package owns the login shell.** `stack/zsh`'s `post_install` chsh's to the distro
-  zsh; `stack/bash`'s does the same for `$(brew_prefix)/bin/bash`, **on macOS only**. There
-  `/etc/shells` lists just `/bin/*`, and `chpass` rejects anything unlisted, so the hook
-  registers the path first (`grep -qxF`, then `_system_sudo` and `sudo -n tee -a`) and only then
-  chsh's — falling back to `sudo -n chsh -s <shell> <user>` because an unprivileged `chsh` cannot
-  authenticate without a TTY. A macOS update rewrites `/etc/shells`, so re-running the install is
-  what puts the entry back; every step is a no-op once settled. Register the brew *prefix*
-  symlink: a `readlink -f` Cellar path breaks on the next `brew upgrade bash`, and
-  `command -v bash` is worse still — hooks run under whatever bash won the PATH race, possibly
-  the 3.2 being escaped. On Linux the distro bash is already 5.2+ and stays the login shell:
-  brew's Linux prefix is under `/home` (may be unmounted at login via autofs or NFS), SELinux
-  labels binaries there `user_home_t` not `shell_exec_t`, and brew may link its own glibc.
-  Neither package rolls the login shell back on remove — `stack/bash` does not uninstall the
-  formula, so the shell keeps working, and `/etc/shells` is machine-wide.
+- **`PPM_LOGIN_SHELL` decides the login shell** (ppm.env: `zsh`, the default, or `bash`; `none`:
+  no package changes it), so installing both shell packages never has them fight over it. Each
+  shell package's `post_install` calls `ppm_login_shell <name> <path>` (lib/ppm/platform.sh),
+  which does nothing unless `<name>` is the setting: `stack/zsh` with `$(command -v zsh)`, the
+  distro's (package.yml's `system:`); `stack/bash` with `$(brew_prefix)/bin/bash`, **on macOS
+  only**. The helper registers the path in `/etc/shells` first (chpass rejects anything unlisted,
+  and on macOS it lists just `/bin/*`: `grep -qxF`, then `_system_sudo` and `sudo -n tee -a`),
+  compares resolved paths with the account's shell (dscl on macOS, getent on Linux) and only then
+  chsh's with stdin closed, falling back to `sudo -n chsh -s <shell> <user>` because an
+  unprivileged `chsh` cannot authenticate without a TTY. A macOS update rewrites `/etc/shells`, so
+  re-running the install is what puts the entry back; every step is a no-op once settled.
+  Register the brew *prefix* symlink: a `readlink -f` Cellar path breaks on the next
+  `brew upgrade bash`, and `command -v bash` is worse still — hooks run under whatever bash won
+  the PATH race, possibly the 3.2 being escaped. On Linux the distro bash is already 5.2+ and is
+  the one to use as a login shell: brew's Linux prefix is under `/home` (may be unmounted at login
+  via autofs or NFS), SELinux labels binaries there `user_home_t` not `shell_exec_t`, and brew may
+  link its own glibc. Neither package rolls the login shell back on remove — `stack/bash` does not
+  uninstall the formula, so the shell keeps working, and `/etc/shells` is machine-wide.
 - **The rc only loads for interactive shells** (`case $- in *i*)` in bash, zsh's own rule for
   `.zshrc`). So `ssh host 'ppm ...'` gets the real `ppm` binary from PATH, not the wrapper, and
   no mise activation. Test with `bash -lic`, never `bash -lc`.
@@ -2692,7 +2698,7 @@ packages/ppm/home/.local/lib/ppm/
   core.sh        # API for package hooks: arch(), add_to_file(), remove_from_file(),
                  # debug(), user_message(), ppm_fail() (os() and platform() are lib/anfs/platform.sh's)
   platform.sh    # system_pkg_*() (apt/dnf), _system_sudo(), brew_prefix(), brew_env(), brew_owner(),
-                 # brew_is_owner(), brew_require_owner(), update_brew_if_needed()
+                 # brew_is_owner(), brew_require_owner(), update_brew_if_needed(), ppm_login_shell()
   sources.sh     # collect_repos() (the sources holding packages/), update_ppm_if_needed()
   packages.sh    # list, show, path, deps; collect_packages(), find_package_dirs() and resolve_deps()
                  # (over resolve.sh), package.yml reads, install trackers
