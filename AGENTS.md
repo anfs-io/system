@@ -1627,7 +1627,7 @@ is shaped later from these real cases. The skill that tells an agent to note one
 
 - **The line**: `{"at","id","space","spacepath","role","actor","session","kind","layers":[...],
   "what","why","cost","rot","links":[...]}`, optional members left out when empty. `id` is a
-  UUIDv7 (`anfs_uuid7`), `at` UTC with milliseconds. The space is resolved as `anfs_emit`'s:
+  UUIDv7 (`anfs_uuid7`), `at` UTC with milliseconds. The space is resolved as `anfs_publish`'s:
   `ANFS_SPACE`, else the nearest `space.yml` at or above the current directory, else none (the
   host scope); a space with no id has `spacepath` only. `role` is `ANFS_AS`'s, `actor`
   `_anfs_ev_actor`'s, `session` `CLAUDE_CODE_SESSION_ID`.
@@ -1668,7 +1668,7 @@ copying a newer one), and the bats run them.
 - **A space's id** is `id:` in its `space.yml`: 10 of `a-z0-9` (generated from `a-z2-7`), written
   once (`wsm new`, `wsm id --new`), never changed, moved with the file (`wsm move`). The log is
   filed by it; `spacepath` is only what wsm called the space when the event was written.
-- **`anfs_emit [--at DIR|--host] <type> <subject> [key=value...]`**, the one way to write an event:
+- **`anfs_publish [--at DIR|--host] <type> <subject> [key=value...]`**, the one way to write an event:
   `<type>` is short (`report.filed`; written as `io.anfs.report.filed`), data values are strings.
   The space: `--host`; `--at DIR` (the nearest `space.yml` at or above it); else `ANFS_SPACE` (a
   space path); else the nearest `space.yml` at or above the current directory; else the host
@@ -1679,7 +1679,7 @@ copying a newer one), and the bats run them.
   path>/<role>` gives `actorspace` (that space's id) and `actorrole`. These are what the writer
   says: a claim. Only for a dispatched run does anyone attest them (next).
 - **A dispatched run's events** (02d): anfsd sets `ANFS_EVENTS_SPOOL` to the run's own spool
-  (`~/.local/state/anfsd/runs/<run id>/events/`), and `anfs_emit` appends there instead of the log
+  (`~/.local/state/anfsd/runs/<run id>/events/`), and `anfs_publish` appends there instead of the log
   (same layout, `<scope>/<YYYY-MM>.jsonl`; a line may then be at most 4096 − 512 bytes, the room
   for the stamp). anfsd moves each line into the log with the run's identity **stamped**: `actor`
   `<harness>:<last 8 of the run id>`, `actorspace` the rule's space, `actorrole` the role, and two
@@ -2600,7 +2600,7 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
   callbacks.sh # anfs_callback_register/unregister, anfs_callbacks_run (emit), anfs_callbacks_ls
   catalog.sh   # the definitions of one kind across the sources (pcm's services, pmm's images):
                # catalog_load, catalog_canon, catalog_all_ids
-  events.sh    # the event log: space ids (anfs_space_id_new/_read/_write), anfs_emit (one CloudEvent
+  events.sh    # the event log: space ids (anfs_space_id_new/_read/_write), anfs_publish (one CloudEvent
                # per line in STATE, built by _anfs_ev_envelope only), anfs_events_space_at/_named, and
                # events ls (anfs_events_cli, anfs_events_ls; read through _anfs_ev_parse only). anfs
                # and wsm source it. See "Events"

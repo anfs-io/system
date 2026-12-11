@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# lib/anfs/events.sh: space ids, anfs_emit (one CloudEvent per line, appended to the space's log in
+# lib/anfs/events.sh: space ids, anfs_publish (one CloudEvent per line, appended to the space's log in
 # STATE) and `anfs events ls` (filters, specs through wsm, -f and --once). A temp HOME with core's
 # lib/anfs, anfs and wsm linked in; one source, acme, a local directory with three spaces (acme,
 # acme/tech with ids, acme/bare without), and the tree ~/spaces/acme with acme's space.yml linked.
@@ -45,13 +45,13 @@ clean() {
   env -i HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
     ${vars[@]+"${vars[@]}"} "$@"
 }
-# anfs_emit through the library, in the current directory
+# anfs_publish through the library, in the current directory
 emit() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
   clean ${vars[@]+"${vars[@]}"} bash -c 'set -euo pipefail
     source "$HOME/.local/lib/anfs/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/events.sh"
-    anfs_emit "$@"' _ "$@"
+    anfs_publish "$@"' _ "$@"
 }
 # yq over JSON Lines: one result per line (yq separates documents with ---)
 yqj() { yq -p json -oy "$@" | grep -vx -- '---'; }

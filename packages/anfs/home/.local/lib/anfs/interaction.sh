@@ -18,7 +18,7 @@
 #    "layers":["<layer>",...],"what":"...","why":"...","cost":"...","rot":"<rot>","links":[...]}
 #
 # Optional members are left out when they have no value. WHERE it is noted from is resolved as an
-# event's is (anfs_emit, events.sh): ANFS_SPACE (a space path), else the nearest space.yml at or
+# event's is (anfs_publish, events.sh): ANFS_SPACE (a space path), else the nearest space.yml at or
 # above the current directory, else the host scope (no space members). The role is ANFS_AS's
 # (<space path>/<role>), the actor events.sh's (_anfs_ev_actor). Text is one line, valid UTF-8,
 # no control character (events.sh's _anfs_ev_text_ok).

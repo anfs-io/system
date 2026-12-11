@@ -243,13 +243,13 @@ _anfs_lease_lock() {
 }
 
 # Emit a lease event into the space at <dir>; with <role>, as that role of the space (actorrole)
-_anfs_lease_emit() {
+_anfs_lease_publish() {
   local dir="$1" as="$2"
   shift 2
   if [[ -n "$as" && -n "$L_SPATH_EMIT" ]]; then
-    ANFS_AS="$L_SPATH_EMIT/$as" anfs_emit --at "$dir" "$@"
+    ANFS_AS="$L_SPATH_EMIT/$as" anfs_publish --at "$dir" "$@"
   else
-    anfs_emit --at "$dir" "$@"
+    anfs_publish --at "$dir" "$@"
   fi
 }
 
@@ -311,10 +311,10 @@ anfs_lease_claim() {
     anfs_events_cursor_init "$_L_CURSOR" || anfs_warn "cannot write $(anfs_display "$_L_CURSOR"): the next listen starts from now"
   fi
   if [[ -n "$old_claim" ]]; then
-    _anfs_lease_emit "$sdir" "" lease.expired "$role" claim="$old_claim" holder="$old_actor" why="$why" renewed="$old_renewed"
+    _anfs_lease_publish "$sdir" "" lease.expired "$role" claim="$old_claim" holder="$old_actor" why="$why" renewed="$old_renewed"
   fi
   local claim="$L_CLAIM"
-  _anfs_lease_emit "$sdir" "$role" lease.claimed "$role" claim="$claim" kind="$kind" session="$session" \
+  _anfs_lease_publish "$sdir" "$role" lease.claimed "$role" claim="$claim" kind="$kind" session="$session" \
     pid="$pid" from="$from" ${previous:+previous="$previous"}
   anfs_unlock "$_L_LOCK"
   REPLY="$claim"
@@ -366,7 +366,7 @@ anfs_lease_release() {
     ANFS_LEASE_WHY="cannot write $(anfs_display "$_L_FILE")"
     return 1
   fi
-  _anfs_lease_emit "$sdir" "$role" lease.released "$role" claim="$claim" reason="$reason"
+  _anfs_lease_publish "$sdir" "$role" lease.released "$role" claim="$claim" reason="$reason"
   anfs_unlock "$_L_LOCK"
 }
 

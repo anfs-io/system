@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# anfs: events — space ids, anfs_emit (one JSON line per event, appended to the space's log in
+# anfs: events — space ids, anfs_publish (one JSON line per event, appended to the space's log in
 # STATE), and `events ls`, the one list command `wsm events ls` and `anfs events ls` share (as
 # repo.sh's push is `anfs src push` and `wsm repo push`).
 #
-#   anfs_emit [--at DIR|--host] <type> <subject> [key=value...]
+#   anfs_publish [--at DIR|--host] <type> <subject> [key=value...]
 #
 # THE LOG: ${XDG_STATE_HOME:-~/.local/state}/anfs/events/<space id>/<YYYY-MM>.jsonl (UTC month),
 # events/host/ for the host scope. One CloudEvent per line (1.0, structured JSON), never rewritten:
@@ -19,7 +19,7 @@
 #
 # subject, actorspace, actorrole and spacepath are left out when they have no value. Nothing in it
 # depends on the host or a file path: the space id is the identity, spacepath only says what wsm
-# called the space when it was written. anfs_emit takes the short type (report.filed). Attribute
+# called the space when it was written. anfs_publish takes the short type (report.filed). Attribute
 # strings (subject, actor, spacepath) hold no control character; data values may (escaped); no
 # string holds DEL, a C1 control or bytes that are not UTF-8: such an emit is refused, a warning.
 # The reader takes any layer's events (io.cnfs.*, /cnfs/spaces/<id>/...; data any JSON object).
@@ -315,13 +315,13 @@ _anfs_ev_warn() {
   if declare -F anfs_warn >/dev/null; then anfs_warn "$*"; else echo "${CLI_TOOL:-anfs}: $*" >&2; fi
 }
 
-anfs_emit() {
+anfs_publish() {
   [[ "${ANFS_EVENTS:-on}" != off ]] || return 0
-  _anfs_emit "$@" || _anfs_ev_warn "event ${1:-?} not recorded${_ANFS_EV_WHY:+: $_ANFS_EV_WHY}"
+  _anfs_publish "$@" || _anfs_ev_warn "event ${1:-?} not recorded${_ANFS_EV_WHY:+: $_ANFS_EV_WHY}"
   return 0
 }
 
-_anfs_emit() {
+_anfs_publish() {
   local at="" host=false type subject sid="" spath="" actor as="" data="" kv k v line dir us ms t file n
   _ANFS_EV_WHY=""
   while [[ "${1:-}" == --* ]]; do
@@ -331,7 +331,7 @@ _anfs_emit() {
       *) _ANFS_EV_WHY="unknown option $1"; return 1 ;;
     esac
   done
-  [[ $# -ge 2 ]] || { _ANFS_EV_WHY="usage: anfs_emit [--at DIR|--host] <type> <subject> [key=value...]"; return 1; }
+  [[ $# -ge 2 ]] || { _ANFS_EV_WHY="usage: anfs_publish [--at DIR|--host] <type> <subject> [key=value...]"; return 1; }
   type="$1" subject="$2"
   shift 2
   [[ "$type" =~ ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$ ]] || { _ANFS_EV_WHY="'$type' is not <noun>.<verb>"; return 1; }

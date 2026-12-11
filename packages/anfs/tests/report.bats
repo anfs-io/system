@@ -637,10 +637,10 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   [ ! -e "$HOME/notes/.bugs.md.lock" ]
 }
 
-# An event from another process (ANFS_EVENTS on): anfs_emit <args...>
+# An event from another process (ANFS_EVENTS on): anfs_publish <args...>
 emit() {
   env -i HOME="$HOME" PATH="$SYSPATH" ANFS_LOG=off ANFS_ACTOR=shell:test \
-    bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/events.sh"; shift; anfs_emit "$@"' _ "$LIB" "$@"
+    bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/events.sh"; shift; anfs_publish "$@"' _ "$LIB" "$@"
 }
 
 # The report file in a space with an id, so its events have a scope of their own

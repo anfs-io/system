@@ -82,7 +82,7 @@ if [[ -f "$ANFS_LIB_DIR/onboard.sh" ]]; then source "$ANFS_LIB_DIR/onboard.sh"; 
 # anfs report (lib/anfs/report.sh), which sources platform.sh and skill.sh when it needs them
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/report.sh" ]]; then source "$ANFS_LIB_DIR/report.sh"; fi
-# The event log (lib/anfs/events.sh): anfs_emit, and anfs events ls
+# The event log (lib/anfs/events.sh): anfs_publish, and anfs events ls
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/events.sh" ]]; then source "$ANFS_LIB_DIR/events.sh"; fi
 # anfs interaction (lib/anfs/interaction.sh), on events.sh's space, actor and id

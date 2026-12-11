@@ -437,7 +437,7 @@ cmd_report_new() {
     mkdir -p "${_R_FILE%/*}" || anfs_die "cannot make $(anfs_display "${_R_FILE%/*}")"
     _anfs_report_new_record "$rdir" "$_R_FILE" "$title" "$report" || anfs_die "could not write the record in $(anfs_display "$rdir")"
     id="$REPLY"
-    _anfs_report_emit --at "${_R_FILE%/*}" report.filed "$id" ${_R_PKG:+"package=$_R_PKG"} "title=$title" to=file
+    _anfs_report_publish --at "${_R_FILE%/*}" report.filed "$id" ${_R_PKG:+"package=$_R_PKG"} "title=$title" to=file
     _anfs_report_render_unless_anfsd filed "$id" "$_R_RECORD" "$_R_FILE"
     if anfs_json_on; then _anfs_report_json "$id" "" "$_R_FILE" "" true "" "$report" "$title"
     else anfs_info "$id: filed in $(anfs_display "$_R_FILE")"
@@ -474,7 +474,7 @@ cmd_report_new() {
   url=$(printf '%s\n' "$url" | grep -E '^https?://' | tail -n 1) || true
   [[ "$url" =~ /issues/([0-9]+)$ ]] || anfs_die "gh issue create gave no issue URL: $url"
   id="$repo#${BASH_REMATCH[1]}"
-  _anfs_report_emit --host report.filed "$id" ${_R_PKG:+"package=$_R_PKG"} "title=$title" to=github "repo=$repo"
+  _anfs_report_publish --host report.filed "$id" ${_R_PKG:+"package=$_R_PKG"} "title=$title" to=github "repo=$repo"
   if anfs_json_on; then _anfs_report_json "$id" "$repo" "" "$url" true "$dups" "$report" "$title"
   else anfs_info "$id: $url"
   fi
@@ -484,9 +484,9 @@ cmd_report_new() {
 
 # report.filed and report.closed, into the scope the report is filed in: a file's space (the
 # nearest space.yml above it), or the host scope for GitHub. Never fails the command.
-_anfs_report_emit() {
-  declare -F anfs_emit >/dev/null || return 0
-  anfs_emit "$@"
+_anfs_report_publish() {
+  declare -F anfs_publish >/dev/null || return 0
+  anfs_publish "$@"
 }
 
 # --- the file as a view of the records ---------------------------------------------------------
@@ -992,7 +992,7 @@ cmd_report_close() {
     gh issue close "$_R_NUM" --repo "$_R_REPO" --reason "not planned" >/dev/null || anfs_die "gh issue close on $id failed"
   fi
   [[ -z "$reason" ]] || data+=("reason=$reason")
-  _anfs_report_emit --host report.closed "$id" ${data[@]+"${data[@]}"}
+  _anfs_report_publish --host report.closed "$id" ${data[@]+"${data[@]}"}
   if anfs_json_on; then anfs_result id "$id" status "$([[ -n "$commit" ]] && echo fixed || echo closed)" source "$src" commit "$commit" reason "$reason"
   elif [[ -n "$commit" ]]; then anfs_info "$id: fixed in $src $commit, closed"
   else anfs_info "$id: closed: $reason"
@@ -1016,7 +1016,7 @@ cmd_report_reopen() {
   gh issue reopen "$_R_NUM" --repo "$_R_REPO" >/dev/null || anfs_die "gh issue reopen on $id failed"
   gh issue comment "$_R_NUM" --repo "$_R_REPO" --body "Reopened${reason:+: $reason} (anfs report reopen)" >/dev/null ||
     anfs_die "gh issue comment on $id failed"
-  _anfs_report_emit --host report.reopened "$id" ${data[@]+"${data[@]}"}
+  _anfs_report_publish --host report.reopened "$id" ${data[@]+"${data[@]}"}
   if anfs_json_on; then anfs_result id "$id" status open reason "$reason"
   else anfs_info "$id: open again"
   fi
@@ -1041,7 +1041,7 @@ cmd_report_note() {
     _anfs_report_file_status "$rec" "$id" ||
       anfs_fail 2 "no report $id in $(anfs_display "$REPLY") (a report filed before the records is text only)"
     printf '\n### Note (%s)\n\n%s\n' "$day" "$text" >> "$rec" || anfs_die "could not write $(anfs_display "$rec")"
-    _anfs_report_emit --at "${_R_FILE%/*}" report.noted "$id"
+    _anfs_report_publish --at "${_R_FILE%/*}" report.noted "$id"
     _anfs_report_render_unless_anfsd noted "$id" "$rec" "$_R_FILE"
     if anfs_json_on; then anfs_result id "$id" noted true file "$_R_FILE" record "$rec"
     else anfs_info "$id: noted ($(anfs_display "$_R_FILE"))"
@@ -1056,7 +1056,7 @@ cmd_report_note() {
     anfs_die "gh issue comment on $id failed"
   fi
   rm -f "$tmp"
-  _anfs_report_emit --host report.noted "$id"
+  _anfs_report_publish --host report.noted "$id"
   if anfs_json_on; then anfs_result id "$id" noted true
   else anfs_info "$id: noted"
   fi
@@ -1082,7 +1082,7 @@ _anfs_report_set_status() {
     anfs_die "could not write $(anfs_display "$rec")"
   fi
   _R_REC="$rec"
-  _anfs_report_emit --at "${_R_FILE%/*}" "$type" "$id" "$@"
+  _anfs_report_publish --at "${_R_FILE%/*}" "$type" "$id" "$@"
   _anfs_report_render_unless_anfsd "${type#report.}" "$id" "$rec" "$_R_FILE"
 }
 

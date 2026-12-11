@@ -68,6 +68,6 @@ emit() {
   local -a vars=(ANFS_ACTOR=claude:91be03aa)
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
   env "${vars[@]}" bash -c 'source "$HOME/.local/lib/anfs/paths.sh"; source "$ANFS_LIB_DIR/log.sh"
-    source "$ANFS_LIB_DIR/events.sh"; anfs_emit --at "$1" "${@:2}"' _ "$SP" "$@"
+    source "$ANFS_LIB_DIR/events.sh"; anfs_publish --at "$1" "${@:2}"' _ "$SP" "$@"
 }
 month() { TZ=UTC printf '%(%Y-%m)T' -1; }

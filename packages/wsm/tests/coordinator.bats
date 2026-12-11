@@ -111,7 +111,7 @@ EOF
   sleep 1.5
   # not in the space's set: does not wake; deploy.done does, the batch after a second
   ANFS_ACTOR=shell:other bash -c 'source "$HOME/.local/lib/anfs/bash.sh"; for l in paths log files events; do source "$HOME/.local/lib/anfs/$l.sh"; done
-    anfs_emit report.filed r-1 title=no; anfs_emit deploy.done d-1'
+    anfs_publish report.filed r-1 title=no; anfs_publish deploy.done d-1'
   local rc=0
   wait "$lp" || rc=$?
   kill "$hp" 2>/dev/null || true

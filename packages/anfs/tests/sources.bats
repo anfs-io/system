@@ -169,7 +169,7 @@ remote() {
   local a b ev
   a=$(remote a) b=$(remote b)
   printf '%s  a\n%s  b\n' "$a" "$b" > "$GITSRC_USER_LIST"
-  # anfs_emit as anfs has it (events.sh), into a temp STATE
+  # anfs_publish as anfs has it (events.sh), into a temp STATE
   ANFS_STATE_HOME="$T/state" HOME="$T/home"
   source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/events.sh"
   ANFS_EVENTS_HOME="$T/state/events" ANFS_ACTOR=shell:t

@@ -148,7 +148,7 @@ install_single_package() {
   local ppm_ev_from=""
   ! _ppm_events_on || ppm_ev_from=$(meta_installed_version "$repo_name" "$pkg_name")
   if ! _pkg_manifest "$pkg_dir"; then
-    _ppm_emit failed "$repo_name" "$pkg_name" step=manifest "error=invalid package.yml"
+    _ppm_publish failed "$repo_name" "$pkg_name" step=manifest "error=invalid package.yml"
     ppm_fail "invalid package.yml, not installed:$(_pkg_manifest_errors)" || true
     return 0
   fi
@@ -164,7 +164,7 @@ install_single_package() {
 
   # something in the way stops the run (stow_package said what): no hook, no tracker
   if ! stow_package "$pkg_dir" read; then
-    _ppm_emit failed "$repo_name" "$pkg_name" step=link "error=something is in the way"
+    _ppm_publish failed "$repo_name" "$pkg_name" step=link "error=something is in the way"
     exit 1
   fi
   meta_cleanup_stale "$repo_name" "$pkg_name" "$pkg_dir" "$STOWED_FILES" "$STOWED_SRCS"
@@ -226,7 +226,7 @@ remover() {
             echo "Warning: pre_remove failed for $repo_name/$pkg_name; continuing (-f)"
           else
             echo "Aborted: $repo_name/$pkg_name not removed (use -f to force)"
-            _ppm_emit failed "$repo_name" "$pkg_name" step=pre_remove "error=pre_remove refused"
+            _ppm_publish failed "$repo_name" "$pkg_name" step=pre_remove "error=pre_remove refused"
             exit 1
           fi
         fi
@@ -259,7 +259,7 @@ remover() {
   done
 }
 
-# --- Events (lib/anfs/events.sh's anfs_emit, when ppm sourced it; install.sh does not) ---
+# --- Events (lib/anfs/events.sh's anfs_publish, when ppm sourced it; install.sh does not) ---
 #
 # Into the host scope, one per package layer (a tracker), subject <source>/<package>, data
 # package and source and:
@@ -268,26 +268,26 @@ remover() {
 #   package.removed    version (the one removed). Only a layer that was installed
 #   package.failed     step (manifest, link, pre_remove), error. The run stops after link and
 #                      pre_remove; a failing hook stops it with no event
-# Nothing for -n. Emitting never fails ppm: anfs_emit only warns.
+# Nothing for -n. Emitting never fails ppm: anfs_publish only warns.
 
 # True when an event would be recorded: events.sh is loaded and ANFS_EVENTS is not off
 _ppm_events_on() {
-  declare -F anfs_emit >/dev/null && [[ "${ANFS_EVENTS:-on}" != off ]]
+  declare -F anfs_publish >/dev/null && [[ "${ANFS_EVENTS:-on}" != off ]]
 }
 
-# Usage: _ppm_emit <verb> <repo> <pkg> [key=value...]
-_ppm_emit() {
+# Usage: _ppm_publish <verb> <repo> <pkg> [key=value...]
+_ppm_publish() {
   _ppm_events_on || return 0
   local verb="$1" repo="$2" pkg="$3"
   shift 3
-  anfs_emit --host "package.$verb" "$repo/$pkg" "package=$pkg" "source=$repo" "$@"
+  anfs_publish --host "package.$verb" "$repo/$pkg" "package=$pkg" "source=$repo" "$@"
 }
 
 # package.installed, once the tracker is written
 # Usage: _ppm_emit_installed <repo> <pkg> <from>
 _ppm_emit_installed() {
   _ppm_events_on || return 0
-  _ppm_emit installed "$1" "$2" "version=$(meta_installed_version "$1" "$2")" "from=$3"
+  _ppm_publish installed "$1" "$2" "version=$(meta_installed_version "$1" "$2")" "from=$3"
 }
 
 # Run <cmd...> (what drops the tracker), then package.removed when the layer was installed
@@ -299,7 +299,7 @@ _ppm_emit_removed() {
     was=true version=$(meta_installed_version "$repo" "$pkg")
   fi
   "$@"
-  ! $was || _ppm_emit removed "$repo" "$pkg" "version=$version"
+  ! $was || _ppm_publish removed "$repo" "$pkg" "version=$version"
 }
 
 # --- Post-run callbacks (registered with ppm_register_callback, see core.sh) ---

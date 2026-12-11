@@ -450,14 +450,14 @@ gitsrc_update() {
   $all_updated
 }
 
-# source.updated for <alias> when its HEAD is not <before> any more (events.sh's anfs_emit, when
+# source.updated for <alias> when its HEAD is not <before> any more (events.sh's anfs_publish, when
 # the tool sourced it; never fails the update)
 _gitsrc_moved() {
-  declare -F anfs_emit >/dev/null || return 0
+  declare -F anfs_publish >/dev/null || return 0
   local after
   after=$(git -C "$3" rev-parse -q --verify HEAD 2>/dev/null) || return 0
   [[ "$after" != "$2" ]] || return 0
-  anfs_emit --host source.updated "$1" "from=$2" "to=$after"
+  anfs_publish --host source.updated "$1" "from=$2" "to=$after"
 }
 
 # A local-path source lives where it is; without GITSRC_LINK_LOCAL it is linked into the repos
