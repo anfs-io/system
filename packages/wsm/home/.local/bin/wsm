@@ -70,20 +70,21 @@ anfs_tool_paths wsm
 EX_NOTFOUND=1 EX_AMBIGUOUS=2 EX_USAGE=64 EX_UNAVAIL=69 EX_EXISTS=73
 
 # Events (lib/anfs/callbacks.sh): the spaces this run installed that were not installed before,
-# and the ones it removed, as ids (<source> for a source's root space). _wsm_emit tells whoever
-# registered with wsm, once, when the command is over; wsm does not know who that is.
+# and the ones it removed, as ids (<source> for a source's root space). _wsm_callback_emit tells
+# whoever registered with wsm (space.removed, then space.installed), once, when the command is
+# over; wsm does not know who that is.
 WSM_EV_INSTALLED=() WSM_EV_REMOVED=()
-_wsm_emit() {
+_wsm_callback_emit() {
   local -a installed=("${WSM_EV_INSTALLED[@]}") removed=("${WSM_EV_REMOVED[@]}")
   WSM_EV_INSTALLED=() WSM_EV_REMOVED=()
-  [[ ${#removed[@]} -eq 0 ]] || anfs_callbacks_run wsm remove "${removed[@]}"
-  [[ ${#installed[@]} -eq 0 ]] || anfs_callbacks_run wsm install "${installed[@]}"
+  [[ ${#removed[@]} -eq 0 ]] || anfs_callback_emit wsm space.removed "${removed[@]}"
+  [[ ${#installed[@]} -eq 0 ]] || anfs_callback_emit wsm space.installed "${installed[@]}"
 }
 # A directory for the run's own files (the lists the check reads), made when first needed
 WSM_TMP=""
 _wsm_tmp() { [[ -n "$WSM_TMP" ]] || WSM_TMP=$(mktemp -d "${TMPDIR:-/tmp}/wsm.XXXXXX"); }
 # On EXIT, so a run that installed some spaces and then failed still reports those
-trap '_wsm_emit; [[ -z "$WSM_TMP" ]] || rm -rf -- "$WSM_TMP"' EXIT
+trap '_wsm_callback_emit; [[ -z "$WSM_TMP" ]] || rm -rf -- "$WSM_TMP"' EXIT
 
 # Names are paths of any depth (lib/anfs resolve.sh): the first segment is the source when it is
 # one, and a resource is a directory holding a space.yml

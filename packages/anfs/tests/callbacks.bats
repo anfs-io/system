@@ -63,13 +63,13 @@ SH
   [ "$output" = "two" ]
 }
 
-@test "run calls every listener with the event and the arguments, in order" {
+@test "emit calls every listener with the event and the arguments, in order" {
   anfs_callback_register toola one "listener a"
   anfs_callback_register toola two "listener b --flag"
-  anfs_callbacks_run toola install x "y z"
+  anfs_callback_emit toola thing.installed x "y z"
   run cat "$CALLS"
-  [ "${lines[0]}" = "a install x y z" ]
-  [ "${lines[1]}" = "b --flag install x y z" ]
+  [ "${lines[0]}" = "a thing.installed x y z" ]
+  [ "${lines[1]}" = "b --flag thing.installed x y z" ]
   [ "${#lines[@]}" -eq 2 ]
 }
 
@@ -80,38 +80,38 @@ echo "\$#" >> "$CALLS"
 SH
   chmod +x "$BATS_TEST_TMPDIR/bin/count"
   anfs_callback_register toola one count
-  anfs_callbacks_run toola install "two words" 'a;b' '$HOME'
+  anfs_callback_emit toola thing.installed "two words" 'a;b' '$HOME'
   run cat "$CALLS"
   [ "$output" = "4" ]
 }
 
 @test "nothing runs without arguments, without registrations, or for another tool" {
-  anfs_callbacks_run toola install x
+  anfs_callback_emit toola thing.installed x
   anfs_callback_register toola one "listener a"
-  anfs_callbacks_run toola install
-  anfs_callbacks_run toolb install x
+  anfs_callback_emit toola thing.installed
+  anfs_callback_emit toolb thing.installed x
   [ ! -f "$CALLS" ]
 }
 
 @test "a failing listener is reported and the rest still run" {
   anfs_callback_register toola bad "false"
   anfs_callback_register toola good "listener ok"
-  run anfs_callbacks_run toola remove x
+  run anfs_callback_emit toola thing.removed x
   [ "$status" -eq 0 ]
-  [[ "$output" == *"toola: callback of bad for toola remove failed (exit 1): false"* ]]
+  [[ "$output" == *"toola: callback of bad for toola thing.removed failed (exit 1): false"* ]]
   run cat "$CALLS"
-  [ "$output" = "ok remove x" ]
+  [ "$output" = "ok thing.removed x" ]
 }
 
 @test "a listener whose command is gone is skipped quietly, and reads as stale" {
   anfs_callback_register toola gone "no-such-command x"
   anfs_callback_register toola good "listener ok"
-  run anfs_callbacks_run toola install x
+  run anfs_callback_emit toola thing.installed x
   [ "$status" -eq 0 ]
   [ -z "$output" ]
-  run anfs_callbacks_ls toola
-  [ "${lines[0]}" = "toola"$'\t'"gone"$'\t'"stale"$'\t'"no-such-command x" ]
-  [ "${lines[1]}" = "toola"$'\t'"good"$'\t'"ok"$'\t'"listener ok" ]
+  run anfs_callback_list toola
+  [ "${lines[0]}" = "toola"$'\t'"gone"$'\t'"stale"$'\t'"no-such-command x"$'\t' ]
+  [ "${lines[1]}" = "toola"$'\t'"good"$'\t'"ok"$'\t'"listener ok"$'\t' ]
 }
 
 @test "a listener that reads stdin does not eat the registrations" {
@@ -123,16 +123,16 @@ SH
   chmod +x "$BATS_TEST_TMPDIR/bin/greedy"
   anfs_callback_register toola a greedy
   anfs_callback_register toola b "listener after"
-  anfs_callbacks_run toola install x < /dev/null
+  anfs_callback_emit toola thing.installed x < /dev/null
   run cat "$CALLS"
-  [ "${lines[1]}" = "after install x" ]
+  [ "${lines[1]}" = "after thing.installed x" ]
 }
 
 @test "a listener cannot change the emitting tool: it runs in a subshell" {
   toola_callback_invoke() { LEAK=yes; cd /; }
   anfs_callback_register toola one anything
   local here="$PWD"
-  anfs_callbacks_run toola install x
+  anfs_callback_emit toola thing.installed x
   [ -z "${LEAK:-}" ]
   [ "$PWD" = "$here" ]
 }
@@ -140,19 +140,67 @@ SH
 @test "a tool's own invoker replaces the default, and gets name, handler, event, arguments" {
   toola_callback_invoke() { echo "$*" >> "$CALLS"; }
   anfs_callback_register toola pkg/one some_function
-  anfs_callbacks_run toola install x y
+  anfs_callback_emit toola thing.installed x y
   run cat "$CALLS"
-  [ "$output" = "pkg/one some_function install x y" ]
+  [ "$output" = "pkg/one some_function thing.installed x y" ]
 }
 
-@test "ls covers every tool with registrations, and a tool's own idea of stale" {
+@test "list covers every tool with registrations, and a tool's own idea of stale" {
   anfs_callback_register toola one "listener a"
   anfs_callback_register toolb pkg/x fn
   toolb_callback_state() { echo stale; }
-  run anfs_callbacks_ls
+  run anfs_callback_list
   [ "${#lines[@]}" -eq 2 ]
-  [ "${lines[0]}" = "toola"$'\t'"one"$'\t'"ok"$'\t'"listener a" ]
-  [ "${lines[1]}" = "toolb"$'\t'"pkg/x"$'\t'"stale"$'\t'"fn" ]
+  [ "${lines[0]}" = "toola"$'\t'"one"$'\t'"ok"$'\t'"listener a"$'\t' ]
+  [ "${lines[1]}" = "toolb"$'\t'"pkg/x"$'\t'"stale"$'\t'"fn"$'\t' ]
+}
+
+@test "--on records the events with the handler; without it the registration stays a bare handler" {
+  anfs_callback_register toola one "listener a" --on thing.removed
+  anfs_callback_register toola two "listener b" --on thing.installed thing.removed
+  anfs_callback_register toola three "listener c" --on thing.installed --on thing.moved
+  anfs_callback_register toola four "listener d"
+  [ "$(yq -r '.one.handler' "$FILE")" = "listener a" ]
+  [ "$(yq -r '.one.on | join(",")' "$FILE")" = "thing.removed" ]
+  [ "$(yq -r '.two.on | join(",")' "$FILE")" = "thing.installed,thing.removed" ]
+  [ "$(yq -r '.three.on | join(",")' "$FILE")" = "thing.installed,thing.moved" ]
+  [ "$(yq -r '.four' "$FILE")" = "listener d" ]
+  # re-registering without --on hears everything again
+  anfs_callback_register toola one "listener a"
+  [ "$(yq -r '.one' "$FILE")" = "listener a" ]
+}
+
+@test "--on needs an event, and anything else after the handler is refused" {
+  run anfs_callback_register toola one "listener a" --on
+  [ "$status" -eq 1 ]
+  run anfs_callback_register toola one "listener a" thing.removed
+  [ "$status" -eq 1 ]
+  run anfs_callback_register toola one "listener a" --on "two words"
+  [ "$status" -eq 1 ]
+  [ ! -e "$FILE" ]
+}
+
+@test "emit calls a listener with --on only for its events; one without hears every event" {
+  anfs_callback_register toola one "listener a" --on thing.removed
+  anfs_callback_register toola two "listener b"
+  anfs_callback_register toola three "listener c" --on thing.installed thing.removed
+  anfs_callback_emit toola thing.installed x
+  anfs_callback_emit toola thing.removed y
+  anfs_callback_emit toola thing.installedx z
+  run cat "$CALLS"
+  [ "${lines[0]}" = "b thing.installed x" ]
+  [ "${lines[1]}" = "c thing.installed x" ]
+  [ "${lines[2]}" = "a thing.removed y" ]
+  [ "${lines[3]}" = "b thing.removed y" ]
+  [ "${lines[4]}" = "c thing.removed y" ]
+  [ "${lines[5]}" = "b thing.installedx z" ]
+  [ "${#lines[@]}" -eq 6 ]
+}
+
+@test "list shows the events a registration hears, comma-separated" {
+  anfs_callback_register toola one "listener a" --on thing.installed thing.removed
+  run anfs_callback_list toola
+  [ "$output" = "toola"$'\t'"one"$'\t'"ok"$'\t'"listener a"$'\t'"thing.installed,thing.removed" ]
 }
 
 # --- the commands -------------------------------------------------------------------------------
@@ -167,7 +215,7 @@ anfs_cmd() {
 @test "anfs callbacks: every registration; ppm's are ok while the package is installed" {
   run anfs_cmd callbacks
   [ "$output" = "no callbacks registered" ]
-  anfs_callback_register wsm stack/obsidian "listener x"
+  anfs_callback_register wsm stack/obsidian "listener x" --on space.installed space.removed
   anfs_callback_register ppm core/psm psm_ppm_changed
   anfs_callback_register ppm core/gone old_fn
   mkdir -p "$XDG_STATE_HOME/ppm/installed/core"
@@ -176,7 +224,7 @@ anfs_cmd() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"ppm"$'\t'"core/psm"$'\t'"ok"$'\t'"psm_ppm_changed"* ]]
   [[ "$output" == *"ppm"$'\t'"core/gone"$'\t'"stale"$'\t'"old_fn"* ]]
-  [[ "$output" == *"wsm"$'\t'"stack/obsidian"$'\t'"ok"$'\t'"listener x"* ]]
+  [[ "$output" == *"wsm"$'\t'"stack/obsidian"$'\t'"ok"$'\t'"listener x"$'\t'"space.installed,space.removed"* ]]
   run anfs_cmd callbacks wsm
   [ "${#lines[@]}" -eq 1 ]
 }

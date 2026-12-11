@@ -48,21 +48,21 @@ EOF
 # The sync happens in psm_ppm_changed at the end of this same run (psm is in its package list),
 # so installing psm alongside agents syncs once, after all of them are in place
 post_install() {
-  ppm_register_callback psm_ppm_changed
+  anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" psm_ppm_changed
 }
 
 post_remove() {
   user_message "Installed skills were left in place — list them with: npx skills list -g"
 }
 
-# ppm calls this after every install/remove run (see ppm_register_callback)
-# Usage: psm_ppm_changed <install|remove> <repo/pkg>...
+# ppm calls this after every install/remove run (lib/anfs/callbacks.sh)
+# Usage: psm_ppm_changed <package.installed|package.removed> <repo/pkg>...
 psm_ppm_changed() {
   local event="$1" qualified sync=false ids="" id kept
   shift
 
   case "$event" in
-    install)
+    package.installed)
       for qualified in "$@"; do
         if [[ "$qualified" == "$PPM_CURRENT_PACKAGE" ]] || [[ -n "$(_psm_package_agents "$qualified")" ]]; then
           sync=true
@@ -71,7 +71,7 @@ psm_ppm_changed() {
       $sync || return 0
       psm sync || ppm_fail "psm sync reported failures — fix and re-run: psm sync" || true
       ;;
-    remove)
+    package.removed)
       for qualified in "$@"; do
         if [[ ! -f "$(_psm_package_meta "$qualified")" ]]; then
           user_message "$qualified is gone, so its agent is unknown; unlink its skills with: psm agents rm <agent>"

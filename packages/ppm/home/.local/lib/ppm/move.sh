@@ -130,7 +130,7 @@ _move_claims_count() {
 
 _move_callback_has() {
   local f
-  f=$(anfs_callbacks_file ppm)
+  f=$(anfs_callback_file ppm)
   [[ -s "$f" ]] && O="$1" yq -e 'has(strenv(O))' "$f" >/dev/null 2>&1
 }
 
@@ -153,7 +153,7 @@ _move_rename() {
     ' "$PPM_CLAIMS_FILE" || ppm_fail "could not rename $old in $(_anfs_move_disp "$PPM_CLAIMS_FILE")" || true
   fi
   if _move_callback_has "$old"; then
-    f=$(anfs_callbacks_file ppm)
+    f=$(anfs_callback_file ppm)
     O="$old" N="$new" yq -i '.[strenv(N)] = .[strenv(O)] | del(.[strenv(O)])' "$f" ||
       ppm_fail "could not rename $old's callback in $(_anfs_move_disp "$f")" || true
   fi

@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
-# Post-run callbacks (ppm_register_callback) and the `meta:` package.yml key.
+# Post-run callbacks (anfs_callback_register ppm ..., emitted by _ppm_callback_emit) and the `meta:`
+# package.yml key.
 # ppm's core libs are sourced from this clone, with sources and state redirected into the temp dir.
 # Run: bats packages/ppm/tests/
 
@@ -17,7 +18,7 @@ setup() {
   export ANFS_LOG=off
   CLI_TOOL=ppm
 
-  # The mechanism is anfs's; ppm's part is the wrappers in core.sh and installer.sh
+  # The mechanism is anfs's; ppm's part is in installer.sh: emitting, and how a handler runs
   # shellcheck source=/dev/null
   source "$anfs/log.sh"
   source "$anfs/callbacks.sh"
@@ -41,47 +42,12 @@ $3() { echo "\$PPM_CURRENT_PACKAGE \$*" >> "$CALLS"; }
 EOF
 }
 
+# As a package's post_install does it
+# Usage: register <repo/pkg> <function> [--on <event>...]
 register() {
-  PPM_CURRENT_PACKAGE="$1" ppm_register_callback "$2"
-}
-
-@test "register records repo/pkg: function, and re-registering replaces it" {
-  register ai/psm first
-  register ai/psm psm_changed
-  register pde/other other_changed
-
-  run yq -r '.["ai/psm"]' "$REGISTRATIONS"
-  [ "$output" = "psm_changed" ]
-  run yq -r 'keys | length' "$REGISTRATIONS"
-  [ "$output" = "2" ]
-}
-
-@test "register outside a package hook fails" {
-  PPM_CURRENT_PACKAGE="" run ppm_register_callback fn
-  [ "$status" -eq 1 ]
-  [ ! -f "$REGISTRATIONS" ]
-}
-
-@test "unregister drops only that package" {
-  register ai/psm a
-  register pde/other b
-  PPM_CURRENT_PACKAGE=ai/psm ppm_unregister_callback
-
-  run yq -r 'keys | .[]' "$REGISTRATIONS"
-  [ "$output" = "pde/other" ]
-}
-
-@test "registrations in the old place are moved once, and used" {
-  subscriber ai psm psm_changed
-  printf 'ai/psm: psm_changed\n' > "$PPM_INSTALLED_DIR/callbacks.yml"
-
-  _run_callbacks install ai/pi
-
-  [ ! -e "$PPM_INSTALLED_DIR/callbacks.yml" ]
-  run yq -r '.["ai/psm"]' "$REGISTRATIONS"
-  [ "$output" = "psm_changed" ]
-  run cat "$CALLS"
-  [ "$output" = "ai/psm install ai/pi" ]
+  local pkg="$1"
+  shift
+  PPM_CURRENT_PACKAGE="$pkg" anfs_callback_register ppm "$pkg" "$@"
 }
 
 @test "a callback that exits is reported like one that fails" {
@@ -91,10 +57,10 @@ register() {
   register ai/psm a
   register pde/other c
 
-  _run_callbacks install ai/pi 2>/dev/null
+  _ppm_callback_emit package.installed ai/pi 2>/dev/null
 
   run cat "$CALLS"
-  [ "$output" = "pde/other install ai/pi" ]
+  [ "$output" = "pde/other package.installed ai/pi" ]
   run messages
   [[ "$output" == *"[ai/psm] ERROR: callback 'a' failed"* ]]
 }
@@ -103,10 +69,10 @@ register() {
   subscriber ai psm psm_changed
   register ai/psm psm_changed
 
-  _run_callbacks install ai/claude ai/node ai/psm
+  _ppm_callback_emit package.installed ai/claude ai/node ai/psm
 
   run cat "$CALLS"
-  [ "$output" = "ai/psm install ai/claude ai/node ai/psm" ]
+  [ "$output" = "ai/psm package.installed ai/claude ai/node ai/psm" ]
 }
 
 @test "every subscriber is called once" {
@@ -115,11 +81,11 @@ register() {
   register ai/psm a
   register pde/other b
 
-  _run_callbacks remove ai/pi
+  _ppm_callback_emit package.removed ai/pi
 
   run cat "$CALLS"
-  [ "${lines[0]}" = "ai/psm remove ai/pi" ]
-  [ "${lines[1]}" = "pde/other remove ai/pi" ]
+  [ "${lines[0]}" = "ai/psm package.removed ai/pi" ]
+  [ "${lines[1]}" = "pde/other package.removed ai/pi" ]
   [ "${#lines[@]}" -eq 2 ]
 }
 
@@ -127,8 +93,8 @@ register() {
   subscriber ai psm a
   register ai/psm a
 
-  config=true _run_callbacks install ai/pi
-  _run_callbacks remove
+  config=true _ppm_callback_emit package.installed ai/pi
+  _ppm_callback_emit package.removed
 
   [ ! -f "$CALLS" ]
 }
@@ -138,7 +104,7 @@ register() {
   register ai/psm a
   rm "$PPM_INSTALLED_DIR/ai/psm.yml"
 
-  _run_callbacks install ai/pi
+  _ppm_callback_emit package.installed ai/pi
 
   [ ! -f "$CALLS" ]
 }
@@ -152,13 +118,29 @@ register() {
   register pde/broken b
   register pde/other c
 
-  _run_callbacks install ai/pi 2>/dev/null
+  _ppm_callback_emit package.installed ai/pi 2>/dev/null
 
   run cat "$CALLS"
-  [ "$output" = "pde/other install ai/pi" ]
+  [ "$output" = "pde/other package.installed ai/pi" ]
   run messages
   [[ "$output" == *"[ai/psm] ERROR: registered callback 'missing_fn' is not defined"* ]]
   [[ "$output" == *"[pde/broken] ERROR: callback 'b' failed"* ]]
+}
+
+@test "a subscriber registered --on package.removed hears only removals" {
+  subscriber ai psm a
+  subscriber pde other b
+  register ai/psm a --on package.removed
+  register pde/other b
+
+  _ppm_callback_emit package.installed ai/pi
+  _ppm_callback_emit package.removed ai/pi
+
+  run cat "$CALLS"
+  [ "${lines[0]}" = "pde/other package.installed ai/pi" ]
+  [ "${lines[1]}" = "ai/psm package.removed ai/pi" ]
+  [ "${lines[2]}" = "pde/other package.removed ai/pi" ]
+  [ "${#lines[@]}" -eq 3 ]
 }
 
 @test "meta is a core key, not a declared resource" {

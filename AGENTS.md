@@ -1151,8 +1151,8 @@ Available functions packages can call from their hooks:
 - `_system_sudo "<what>" ["<message>"]` — obtain sudo for a hook that needs root. Returns 0 with the credential cache primed, so the real command can use `sudo -n` and never block an unattended install; on failure it `ppm_fail`s with `<message>` (default: the system-package wording) and returns 1. `ppm_login_shell` uses it to write `/etc/shells`. Call it right before the command that needs root, not once up front: **every `brew` command resets sudo's cached credentials** (Homebrew's `brew.sh` runs `sudo --reset-timestamp`), so a cache primed before the brew phase is gone by the time hooks run. With no terminal it uses `SUDO_ASKPASS` (`sudo -A`) when that is set, as Homebrew's own scripts do; that is how the macOS round trip runs unattended. `anfs implode --all` authenticates the same way right before Homebrew's uninstaller.
 - `ppm_login_shell <name> <path>` — make `<path>` the login shell for the shell package `<name>`
   (`bash`, `zsh`), only when `<name>` is `PPM_LOGIN_SHELL` (below, Shell Integration).
-- `ppm_register_callback <function>` — call from `post_install` to hear about every later run
-  (below). `ppm_unregister_callback` drops it.
+- `anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" <function> [--on <event>...]` — call from
+  `post_install` to hear about every later run (below).
 
 ### Post-run Callbacks
 
@@ -1160,20 +1160,22 @@ A package that reacts to *other* packages coming and going registers a function 
 own `install.sh`:
 
 ```bash
-post_install() { ppm_register_callback psm_ppm_changed; }
-psm_ppm_changed() { local event="$1"; shift; ... "$@" ... }   # event: install | remove
+post_install() { anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" psm_ppm_changed; }
+psm_ppm_changed() { local event="$1"; shift; ... "$@" ... }   # package.installed | package.removed
 ```
 
 - Once a `ppm install` or `ppm remove` has finished everything (hooks, trackers, `mise install`),
-  ppm calls each registered function once with the event and every `repo/pkg` that run installed
-  (dependencies included) or removed. The registering package is in the list of the run that
+  ppm emits `package.installed` or `package.removed` (`_ppm_callback_emit`): it calls each
+  registered function once with the event and every `repo/pkg` that run installed (dependencies
+  included) or removed. `--on package.removed` (or `package.installed`) narrows a registration to
+  one. The registering package is in the list of the run that
   installs it, so that first callback can do the setup `post_install` would otherwise do.
 - It runs like a hook: a subshell with the package's `install.sh` sourced and
   `PPM_CURRENT_PACKAGE` set to the registering package. A failing callback is `ppm_fail`ed and the
   others still run.
-- Registrations live in `~/.local/state/anfs/callbacks/ppm.yml` (`repo/pkg: function`). Removing
-  the package drops its entry, so it is never called about its own removal. (They used to be in
-  ppm's `installed/callbacks.yml`; ppm moves that file once.)
+- Registrations live in `~/.local/state/anfs/callbacks/ppm.yml`, keyed by `repo/pkg`. Removing
+  the package drops its entry (`anfs_callback_unregister`), so it is never called about its own
+  removal and needs no `post_remove` for it.
 - Not called with `-c`, and `-r`'s internal remove is not a removal.
 - For a removal, the package directory normally still exists, so the callback can read the
   removed packages' `package.yml`. It is gone only if its repo was removed first.
@@ -1184,24 +1186,28 @@ psm_ppm_changed() { local event="$1"; shift; ... "$@" ... }   # event: install |
   `anfs_skill_package_agents` (`lib/anfs/skill.sh`).
 
 The mechanism is not ppm's: it is `lib/anfs/callbacks.sh`, shared by every tool that emits
-events. ppm keeps the package-facing names (`ppm_register_callback`, `ppm_unregister_callback`)
-and how a handler is run (`ppm_callback_invoke`: a function of the package's `install.sh`).
+events, and packages call it directly. What ppm keeps is how a handler is run
+(`ppm_callback_invoke`: a function of the package's `install.sh`), keyed on the tool name.
 
 ### Callbacks Between Tools (lib/anfs/callbacks.sh)
 
-A tool **emits** an event by calling `anfs_callbacks_run <tool> <event> <arg>...` at the end of a
+A tool **emits** an event by calling `anfs_callback_emit <tool> <event> <arg>...` at the end of a
 command; a **listener** is whatever registered a handler with that tool. The tool knows nothing
-about its listeners.
+about its listeners. Events are named `<thing>.<verb>ed`, as the event log's (`package.installed`).
+These run in separate processes; the in-shell events of an rc (`anfs_on`/`anfs_publish`) are a
+different thing.
 
 ```bash
-anfs_callback_register   <tool> <name> <handler>   # add or replace <name>'s registration
+anfs_callback_register   <tool> <name> <handler> [--on <event>...]   # add or replace <name>'s
 anfs_callback_unregister <tool> <name>
-anfs_callbacks_run       <tool> <event> <arg>...   # emit
-anfs_callbacks_ls        [tool]                    # tool, name, ok|stale, handler
+anfs_callback_emit       <tool> <event> <arg>...   # call <tool>'s listeners of <event>
+anfs_callback_list       [tool]                    # tool, name, ok|stale, handler, events
+anfs_callback_file       <tool>                    # the registrations file
 ```
 
-- The library owns the registrations: `$ANFS_STATE_HOME/callbacks/<tool>.yml`, `name: handler`,
-  one file per emitting tool. They are anfs's and not the tool's because a registration belongs
+- The library owns the registrations: `$ANFS_STATE_HOME/callbacks/<tool>.yml`, one file per
+  emitting tool, keyed by name: `name: handler` for one that hears every event,
+  `name: {handler: ..., on: [event, ...]}` for one registered with `--on`, which hears only those. They are anfs's and not the tool's because a registration belongs
   to the listener: it lasts as long as the listener is installed. A tool's own implode deletes
   that tool's state and leaves its listeners installed, so it must not drop them. A listener
   unregisters in its `post_remove`; `anfs implode --all` clears what is left.
@@ -1209,11 +1215,12 @@ anfs_callbacks_ls        [tool]                    # tool, name, ok|stale, handl
   handlers are something else defines `<tool>_callback_invoke` (ppm does).
 - Each handler runs in a subshell. One that fails is reported (`anfs_warn`) and the rest still
   run; one whose command is no longer on PATH is skipped and shows as `stale`.
-- **Who emits:** ppm (`install`/`remove`, with the packages) and wsm (`install` for each space
-  that became installed, `remove` for each one removed, by id: `lgat` for a source's root space,
+- **Who emits:** ppm (`package.installed`/`package.removed`, with the packages) and wsm
+  (`_wsm_callback_emit`: `space.installed` with the spaces that became installed,
+  `space.removed` with the ones removed, by id: `lgat` for a source's root space,
   `lgat/tech/web`, no trailing `/`). wsm's are tied to the outcome, not the command: `wsm new`
-  emits `install` for a space it installs, a re-install of what is installed emits nothing,
-  `--dry-run` emits nothing, and `implode` emits `remove` for every space.
+  emits `space.installed` for a space it installs, a re-install of what is installed emits
+  nothing, `--dry-run` emits nothing, and `implode` emits `space.removed` for every space.
   psm, pcm and pmm emit nothing yet: add an emitter when there is a listener.
 - A package that listens to another tool registers from its own `install.sh` (stack's
   `obsidian`, for `ovm`):
@@ -1328,7 +1335,7 @@ The keys, which are the interface:
 | `iso catalog list [--status S] [--missing]` (the catalog) | `iso` (`<source>/<id>`: the entry's id, one namespace across catalogs, and the source whose catalog defines it; `local`: yours), `status` (`present`, `missing`, `unverified`: there, with no recorded sum; `invalid`: the entry's file name is missing or has a `/`; `unresolved`: a product no `iso catalog update` has found a release of), `architecture` (one row per entry and architecture; a product's pinned releases a row each too), `version` (the release: a product's newest found, a pinned one, a fixed entry's `version:`), `file`, `size` (bytes in JSON), `name`, `catalog` (the `isos.yml` that defines the entry) |
 | `iso src ls` | `source` (`local`: yours, `~/.config/anfs/isos.yml`, first; then each source's alias, in priority order), `catalog` (the file), `entries` (how many), `status` (`ok`, `unreadable`: not a list of entries with ids, so they count for nothing; `none yet`: yours before `iso catalog add`) |
 | `iso catalog update` | `iso`, `status` (`new`, `updated`, `same`, `failed`: the last release found is kept), `architecture`, `version`, `was` (the version before; null: unchanged or new), `file` |
-| `anfs callbacks` | `tool`, `listener`, `status`, `handler` |
+| `anfs callbacks` | `tool`, `listener`, `status`, `handler`, `on` (the events it hears, comma-separated; null: every one) |
 | `<tool> config list` | `name`, `value` (the effective value; null: empty), `from` (`env`, `local`, `shipped`, `default`), `file` (the file it is from; the shipped one for `default`; null for `env`); with `anfs config list --all` a leading `tool` |
 | `wsm id <prefix>/`, `wsm id --new` | `space`, `status` (`--new` only: `new`, `kept`, `invalid id`, `not written`), `id` |
 | `wsm events ls`, `anfs events ls` | `--json` is not this table's array: the event lines as stored, one per line; the rows' keys are `event`, `subject`, `space`, `by` |
@@ -2205,7 +2212,7 @@ need not be up; a run is its id or the id's last 8 characters:
   Configuration); `~/.config/<tool>/<tool>.env` each tool's, linked from its package
 - `~/.config/<tool>/<tool>.local.env` — this machine's values (yours, never shipped)
 - `~/.local/state/ppm/installed/<repo>/<pkg>.yml` — per-package install tracker (version, timestamp, linked `files` — a directory link is one —, `links` out of the tree, `installed_deps`, `resources`)
-- `~/.local/state/ppm/installed/callbacks.yml` — packages registered for post-run callbacks (`ppm_register_callback`)
+- `~/.local/state/anfs/callbacks/ppm.yml` — packages registered for post-run callbacks (`anfs_callback_register ppm ...`; lib/anfs/callbacks.sh)
 - `~/.local/state/ppm/installed/protected.yml` — files `ppm file protect` detached from ppm; seeded into the installer's skip list so they are never re-linked
 - `~/.local/state/wsm/backup/` — what `wsm install -f` moved aside; wsm's only state (what is installed is read off the links)
 - `~/.local/bin/<tool>` — each stowed from its package (`core/anfs`, `core/ppm`, `core/pcm`, ...)
@@ -2632,7 +2639,7 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
                # copy-if-missing; the file operations of linker plan 03 go here
   platform.sh  # platform() (macos/debian/fedora) and os() (macos/linux), bash 3.2, bootstrap set
   log.sh       # anfs_info/warn/die/fail/debug, the log file (anfs log), ANFS_DEBUG, ANFS_TRACE
-  callbacks.sh # anfs_callback_register/unregister, anfs_callbacks_run (emit), anfs_callbacks_ls
+  callbacks.sh # anfs_callback_register/unregister/emit/list/file: events across processes
   catalog.sh   # the definitions of one kind across the sources (pcm's services, pmm's images):
                # catalog_load, catalog_canon, catalog_all_ids
   events.sh    # the event log: space ids (anfs_space_id_new/_read/_write), anfs_publish (one CloudEvent

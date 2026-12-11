@@ -115,11 +115,13 @@ decision 16): a space's skills are its own.
 
 ## Reacting to agent packages
 
-`post_install` registers `psm_ppm_changed` with ppm (`ppm_register_callback`),
-which ppm calls after every install/remove run with the packages involved:
+`post_install` registers `psm_ppm_changed` with ppm
+(`anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" psm_ppm_changed`), which ppm
+calls after every install/remove run with the event and the packages involved:
 
-- install: `psm sync` when psm itself or any `meta.agent` package is in the run.
-- remove: `psm agents rm <id>` for each removed package's `meta.agent` ids,
+- `package.installed`: `psm sync` when psm itself or any `meta.agent` package is
+  in the run.
+- `package.removed`: `psm agents rm <id>` for each removed package's `meta.agent` ids,
   unless another installed package still declares the id.
 
 ## Command surface

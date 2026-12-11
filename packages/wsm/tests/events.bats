@@ -27,7 +27,7 @@ SH
   run wsm install acme/main/tech
   [ "$status" -eq 0 ]
   run cat "$CALLS"
-  [ "$output" = "heard install acme acme/main/tech" ]
+  [ "$output" = "heard space.installed acme acme/main/tech" ]
 }
 
 @test "installing what is installed emits nothing; a new space emits only itself" {
@@ -37,7 +37,7 @@ SH
   [ ! -f "$CALLS" ]
   wsm install acme/main/org >/dev/null
   run cat "$CALLS"
-  [ "$output" = "heard install acme/main/org" ]
+  [ "$output" = "heard space.installed acme/main/org" ]
 }
 
 @test "--dry-run emits nothing" {
@@ -53,7 +53,7 @@ SH
   run wsm remove -y acme/main/tech
   [ "$status" -eq 0 ]
   run cat "$CALLS"
-  [ "$output" = "heard remove acme/main/tech" ]
+  [ "$output" = "heard space.removed acme/main/tech" ]
 }
 
 @test "new inside an installed space emits install for the space it installs" {
@@ -62,7 +62,7 @@ SH
   run wsm new acme/main/tech/web
   [ "$status" -eq 0 ]
   run cat "$CALLS"
-  [ "$output" = "heard install acme/main/tech/web" ]
+  [ "$output" = "heard space.installed acme/main/tech/web" ]
 }
 
 @test "new that only creates the space in the source emits nothing" {
@@ -77,30 +77,39 @@ SH
   run wsm implode -y
   [ "$status" -eq 0 ]
   run cat "$CALLS"
-  [ "$output" = "heard remove acme/main/tech acme" ]
+  [ "$output" = "heard space.removed acme/main/tech acme" ]
   [ ! -e "$XDG_STATE_HOME/wsm" ]
   # They are the listener's, kept by anfs: a later install is heard without registering again
   [ -f "$REGISTRATIONS" ]
   rm "$CALLS"
   wsm install acme/main/tech >/dev/null
   run cat "$CALLS"
-  [ "$output" = "heard install acme acme/main/tech" ]
+  [ "$output" = "heard space.installed acme acme/main/tech" ]
 }
 
 @test "a listener that fails or is gone does not fail the command" {
   printf 'test/broken: false\ntest/gone: no-such-command x\ntest/listener: listener heard\n' > "$REGISTRATIONS"
   run wsm install acme/main/tech
   [ "$status" -eq 0 ]
-  [[ "$output" == *"callback of test/broken for wsm install failed"* ]]
+  [[ "$output" == *"callback of test/broken for wsm space.installed failed"* ]]
   [[ "$output" != *"test/gone"* ]]
   run cat "$CALLS"
-  [ "$output" = "heard install acme acme/main/tech" ]
+  [ "$output" = "heard space.installed acme acme/main/tech" ]
+}
+
+@test "a listener registered --on space.removed hears only removals" {
+  printf 'test/listener:\n  handler: listener heard\n  on: [space.removed]\n' > "$REGISTRATIONS"
+  wsm install acme/main/tech >/dev/null
+  [ ! -f "$CALLS" ]
+  wsm remove -y acme/main/tech >/dev/null
+  run cat "$CALLS"
+  [ "$output" = "heard space.removed acme/main/tech" ]
 }
 
 @test "the options every tool takes come before the command" {
   run wsm -d install acme/main/tech
   [ "$status" -eq 0 ]
-  [[ "$output" == *"wsm: debug: callbacks: wsm install -> test/listener"* ]]
+  [[ "$output" == *"wsm: debug: callbacks: wsm space.installed -> test/listener"* ]]
   run wsm --debug --version
   [ "$status" -eq 0 ]
   [[ "$output" == wsm\ * ]]

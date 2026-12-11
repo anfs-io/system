@@ -239,21 +239,21 @@ callback() {
     wsm_ppm_changed "$@"' - "$BATS_TEST_DIRNAME/../../anfs" "$BATS_TEST_DIRNAME/../install.sh" "$@"
 }
 
-@test "wsm_ppm_changed install: an agent package re-syncs every installed space; another does nothing" {
+@test "wsm_ppm_changed package.installed: an agent package re-syncs every installed space; another does nothing" {
   space_def acme tech <<<'skills: [{repo: o/r, skills: [x]}]'
   wsm install acme/tech >/dev/null
   mkdir -p "$BATS_TEST_TMPDIR/srcs/ai/packages/tool"
   echo 'version: 0.1.0' > "$BATS_TEST_TMPDIR/srcs/ai/packages/tool/package.yml"
   : > "$NPX_LOG"
-  run callback install ai/tool
+  run callback package.installed ai/tool
   [ "$status" -eq 0 ]
   [ ! -s "$NPX_LOG" ]
-  run callback install ai/tool ai/pi
+  run callback package.installed ai/tool ai/pi
   [ "$status" -eq 0 ]
   [ "$(cat "$NPX_LOG")" = "$HOME/spaces/acme/tech|add o/r -y -s x -a pi" ]
 }
 
-@test "wsm_ppm_changed remove: unlinks only an agent nothing else declares" {
+@test "wsm_ppm_changed package.removed: unlinks only an agent nothing else declares" {
   agent claude claude-code
   agent claude2 claude-code
   space_def acme tech <<<'skills: [{repo: o/r, skills: [x]}]'
@@ -262,11 +262,11 @@ callback() {
   : > "$NPX_LOG"
   # claude2 goes; claude still declares claude-code
   rm "$XDG_STATE_HOME/ppm/installed/ai/claude2.yml"
-  run callback remove ai/claude2
+  run callback package.removed ai/claude2
   [ "$status" -eq 0 ]
   [ ! -s "$NPX_LOG" ]
   rm "$XDG_STATE_HOME/ppm/installed/ai/pi.yml"
-  run callback remove ai/pi
+  run callback package.removed ai/pi
   [ "$status" -eq 0 ]
   [ "$(cat "$NPX_LOG")" = "$HOME/spaces/acme/tech|remove x -y -a pi" ]
 }

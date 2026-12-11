@@ -145,48 +145,18 @@ ppm_fail() {
 
 # --- Post-run callbacks ---
 #
-# A package registers a function in its install.sh to hear about every later `ppm install` and
-# `ppm remove`: once the whole run is done, ppm calls <function> <install|remove> <repo/pkg>...
-# with every package that run installed (dependencies included) or removed. core/psm uses it to
-# sync skills when an agent package comes or goes.
+# A package hears about every later `ppm install` and `ppm remove` by registering a function of
+# its install.sh with ppm, from post_install:
+#
+#   post_install() { anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" my_pkg_changed; }
+#   my_pkg_changed() { local event="$1"; shift; ... "$@" are repo/pkg names ...; }
+#
+# Once the whole run is done, ppm emits package.installed or package.removed with every package
+# that run installed (dependencies included) or removed (--on narrows a registration to one).
+# core/psm and core/wsm use it to sync skills when an agent package comes or goes.
 #
 # The mechanism is anfs's (lib/anfs/callbacks.sh), shared with every tool that emits events: it
-# owns the registrations ($ANFS_STATE_HOME/callbacks/ppm.yml, repo/pkg: function), the run loop and
-# failure isolation. What is ppm's is here and in installer.sh: the package-facing names, and how
-# a handler is run (ppm_callback_invoke: a function of the registering package's install.sh).
-
-# Registrations used to live in $PPM_INSTALLED_DIR/callbacks.yml; move them once
-_callbacks_migrate() {
-  local old="$PPM_INSTALLED_DIR/callbacks.yml" new
-  [[ -f "$old" ]] || return 0
-  new=$(anfs_callbacks_file ppm)
-  [[ ! -e "$new" ]] || return 0
-  mkdir -p "$(dirname "$new")"
-  mv "$old" "$new"
-}
-
-# Register the current package's callback; call it from post_install. Re-registering replaces it.
-# Usage (in a package install.sh):
-#   post_install() { ppm_register_callback my_pkg_changed; }
-#   my_pkg_changed() { local event="$1"; shift; ... "$@" are repo/pkg names ...; }
-ppm_register_callback() {
-  local fn="${1:-}"
-  if [[ -z "$fn" || -z "$PPM_CURRENT_PACKAGE" ]]; then
-    ppm_fail "ppm_register_callback needs a function name and must be called from a package hook"
-    return 1
-  fi
-  _callbacks_migrate
-  anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" "$fn"
-}
-
-# Drop the current package's callback. ppm does this itself when the package is removed.
-ppm_unregister_callback() {
-  _callback_unregister "$PPM_CURRENT_PACKAGE"
-}
-
-# Usage: _callback_unregister <repo/pkg>
-_callback_unregister() {
-  [[ -n "${1:-}" ]] || return 0
-  _callbacks_migrate
-  anfs_callback_unregister ppm "$1"
-}
+# owns the registrations ($ANFS_STATE_HOME/callbacks/ppm.yml, keyed by repo/pkg), the run loop and
+# failure isolation. What is ppm's is in installer.sh: emitting (_ppm_callback_emit), dropping a
+# removed package's registration, and how a handler is run (ppm_callback_invoke: a function of
+# the registering package's install.sh).

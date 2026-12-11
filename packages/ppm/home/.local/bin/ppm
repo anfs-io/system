@@ -31,7 +31,7 @@ source "$HOME/.local/lib/anfs/paths.sh"
 PPM_LIB_DIR="$ANFS_LIB_ROOT/ppm"
 # Where other packages extend ppm: lib/ppm.d/<package>/, one link per contributing package
 PPM_EXT_DIR="$ANFS_LIB_ROOT/ppm.d"
-# Messages, the log and callbacks (debug and ppm_register_callback are over these), and the event
+# Messages, the log and callbacks (debug and _ppm_callback_emit are over these), and the event
 # log (events.sh: package.installed, package.removed, package.failed). Optional for the same reason
 # as bash.sh; core.sh and installer.sh cope without them, as they do in install.sh
 for lib_file in log.sh callbacks.sh table.sh events.sh; do
@@ -147,9 +147,6 @@ unset _ppm_dirs _ppm_dir
 # ppm's settings (ppm.env), then completion and help, after what the extensions declared
 ! declare -F anfs_config_declare >/dev/null || anfs_config_declare
 cli_standard
-
-# Callback registrations moved to anfs's place for them (lib/anfs/callbacks.sh); once
-! declare -F anfs_callbacks_file >/dev/null || _callbacks_migrate
 
 # Put Homebrew on PATH even without the user's shell setup (cron, sudo -iu, env -i)
 brew_env

@@ -105,7 +105,7 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   printf 'test/listener: listener heard\n' > "$reg"
   run wsm move a/tech/web b
   [ "$status" -eq 0 ]
-  [ "$(cat "$calls")" = "heard remove a/tech/web a/tech/web/api"$'\n'"heard install b/tech/web b/tech/web/api" ]
+  [ "$(cat "$calls")" = "heard space.removed a/tech/web a/tech/web/api"$'\n'"heard space.installed b/tech/web b/tech/web/api" ]
 }
 
 @test "ids: a space that depends on it by id refuses the move; -f moves it, and that space then names nothing" {

@@ -177,9 +177,11 @@ Homebrew if it installed it)." \
   --opt "--all: That too, and nothing that was on the machine before anfs"
 cli_cmd callbacks "Who listens to which tool's events
 
-Who listens to which tool's events (ppm and wsm emit
-install and remove): tool, listener, ok or stale, handler" \
-  --table "TOOL:tool LISTENER:listener STATUS:status HANDLER:handler"
+Who listens to which tool's events (ppm emits
+package.installed and package.removed, wsm space.installed
+and space.removed): tool, listener, ok or stale, handler,
+the events it hears (-: every one)" \
+  --table "TOOL:tool LISTENER:listener STATUS:status HANDLER:handler ON:on"
 cli_cmd log "Print the log every tool writes; of one tool when named" \
   --opt "-f --follow: Keep printing as it grows" --arg "[tool]"
 cli_cmd rpc "The toolkit's API: JSON requests on stdin, answers on stdout
@@ -352,16 +354,16 @@ _need_lib() {
 }
 
 # ppm's handlers are functions of a package's install.sh, not commands: ok while the package that
-# registered is installed. (anfs_callbacks_ls asks <tool>_callback_state when there is one.)
+# registered is installed. (anfs_callback_list asks <tool>_callback_state when there is one.)
 ppm_callback_state() {
   [[ -f "$XDG_STATE_HOME/ppm/installed/${1%%/*}/${1#*/}.yml" ]] && echo ok || echo stale
 }
 
 # Read-only: why did my listener not run? To watch an event happen, run the tool with -d.
 cmd_callbacks() {
-  _need_lib anfs_callbacks_ls callbacks.sh
+  _need_lib anfs_callback_list callbacks.sh
   local out
-  out=$(anfs_callbacks_ls)
+  out=$(anfs_callback_list)
   if [[ -z "$out" ]]; then
     if declare -F anfs_json_on >/dev/null && anfs_json_on; then echo '[]'; else echo "no callbacks registered"; fi
     return 0

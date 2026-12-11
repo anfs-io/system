@@ -95,7 +95,7 @@ cmd_install() {
   done
 
   ${config:-false} || _mise_install_declared
-  _run_callbacks install ${RESOLVE_ORDER[@]+"${RESOLVE_ORDER[@]}"}
+  _ppm_callback_emit package.installed ${RESOLVE_ORDER[@]+"${RESOLVE_ORDER[@]}"}
   flush_user_messages
 }
 
@@ -126,7 +126,7 @@ cmd_remove() {
   echo "About to remove: ${EXPANDED_PACKAGES[*]}"
   anfs_confirm "remove takes away ${EXPANDED_PACKAGES[*]} and the software ppm installed for them" "Remove?"
   remover "${EXPANDED_PACKAGES[@]}"
-  _run_callbacks remove ${PPM_REMOVED[@]+"${PPM_REMOVED[@]}"}
+  _ppm_callback_emit package.removed ${PPM_REMOVED[@]+"${PPM_REMOVED[@]}"}
   flush_user_messages
 }
 
@@ -252,7 +252,7 @@ remover() {
         _remove_installed_deps "$repo_name" "$pkg_name" "$pkg_dir"
         _backup_restore "$repo_name/$pkg_name"
         _ppm_emit_removed "$repo_name" "$pkg_name" meta_mark_removed "$repo_name" "$pkg_name"
-        _callback_unregister "$repo_name/$pkg_name"
+        ! declare -F anfs_callback_unregister >/dev/null || anfs_callback_unregister ppm "$repo_name/$pkg_name"
         PPM_REMOVED+=("$repo_name/$pkg_name")
       fi
     done 3<<< "$matches"
@@ -302,25 +302,25 @@ _ppm_emit_removed() {
   ! $was || _ppm_publish removed "$repo" "$pkg" "version=$version"
 }
 
-# --- Post-run callbacks (registered with ppm_register_callback, see core.sh) ---
+# --- Post-run callbacks (lib/anfs/callbacks.sh; see core.sh) ---
 
 # Call every registered callback once with the packages this run installed or removed. The loop is
-# anfs's (anfs_callbacks_run): one that fails is reported and the rest still run. Skipped with -c,
+# anfs's (anfs_callback_emit): one that fails is reported and the rest still run. Skipped with -c,
 # like hooks.
-# Usage: _run_callbacks <install|remove> <repo/pkg>...
-_run_callbacks() {
+# Usage: _ppm_callback_emit <package.installed|package.removed> <repo/pkg>...
+_ppm_callback_emit() {
   local event="$1"
   shift
   ${config:-false} && return 0
   [[ $# -gt 0 ]] || return 0
-  _callbacks_migrate
-  anfs_callbacks_run ppm "$event" "$@"
+  declare -F anfs_callback_emit >/dev/null || return 0
+  anfs_callback_emit ppm "$event" "$@"
 }
 
-# How ppm runs a handler (anfs_callbacks_run calls this in a subshell): the handler is a function
+# How ppm runs a handler (anfs_callback_emit calls this in a subshell): the handler is a function
 # of the registering package's install.sh, sourced like a hook with PPM_CURRENT_PACKAGE set to
 # that package. A package that is not installed any more is skipped.
-# Usage: ppm_callback_invoke <repo/pkg> <function> <install|remove> <repo/pkg>...
+# Usage: ppm_callback_invoke <repo/pkg> <function> <event> <repo/pkg>...
 ppm_callback_invoke() {
   local qualified="$1" fn="$2" dir
   shift 2
