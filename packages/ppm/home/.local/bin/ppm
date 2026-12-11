@@ -95,7 +95,7 @@ source "$ANFS_LIB_DIR/move.sh"
 anfs_move_cli package package
 
 cmd_cd() {
-  echo "ppm cd needs the ppm shell function (source ~/.config/sh/ppm.sh)" >&2
+  echo "ppm cd needs the ppm shell function (source ~/.config/sh/20-tools/ppm.sh)" >&2
   exit 1
 }
 

@@ -79,9 +79,9 @@ before anything is linked. `remove` takes the same forms, matched against what i
 lists the candidates and exits 2. With `-s`, a source-qualified query needs nothing installed:
 `wsm cd -s lgat/spikes` is `<lgat>/spaces/spikes`.
 
-`~/.config/sh/wsm.sh` also exports `WSM_SPACES_HOME` (from `wsm config get`, once per shell; a value already in the environment wins), which a coding agent's hooks read (Claude Code's: stack/claude): after `wsm config set WSM_SPACES_HOME=...`, open a new shell (until then the old value is the environment's, and wins).
+`~/.config/sh/20-tools/wsm.sh` also exports `WSM_SPACES_HOME` (from `wsm config get`, once per shell; a value already in the environment wins), which a coding agent's hooks read (Claude Code's: stack/claude): after `wsm config set WSM_SPACES_HOME=...`, open a new shell (until then the old value is the environment's, and wins).
 
-`wsm cd` needs the shell function in `~/.config/sh/wsm.sh`: a subshell cannot change its parent's
+`wsm cd` needs the shell function in `~/.config/sh/20-tools/wsm.sh`: a subshell cannot change its parent's
 directory, so the binary prints the path and the shell does the `cd`.
 
 ## The state: wsm ls

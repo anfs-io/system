@@ -1,5 +1,5 @@
 # mise aliases — portable (core/ppm; ppm installs mise as a core component).
-# Activation is per-shell: see .config/zsh/mise.zsh and .config/bash/mise.bash.
+# Activation is per-shell: see .config/zsh/00-env/mise.zsh and .config/bash/00-env/mise.bash.
 
 command -v mise >/dev/null 2>&1 || return 0
 

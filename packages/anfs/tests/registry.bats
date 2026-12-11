@@ -550,8 +550,8 @@ SH
 @test "the shell function: anfs <resource> goes through the tool's own function (its cd)" {
   anfs_home
   stub anfs
-  local sh="$BATS_TEST_DIRNAME/../home/.config/sh/anfs.sh"
-  # wsm and pmm as shell functions, as sh/wsm.sh and sh/pmm.sh define them; pcm not installed
+  local sh="$BATS_TEST_DIRNAME/../home/.config/sh/10-lib/anfs.sh"
+  # wsm and pmm as shell functions, as sh/20-tools/wsm.sh and sh/20-tools/pmm.sh define them; pcm not installed
   # PATH is the stubs' and the system's only: the host's own pcm must not be found
   run bash -c 'PATH="$HOME/.local/bin:/usr/bin:/bin"; . "$1"
     wsm() { echo "wsm function: $*"; }; pmm() { echo "pmm function: $*"; }
@@ -568,7 +568,7 @@ SH
   local root="$BATS_TEST_DIRNAME/../.." line head bad=""
   local kinds=" PACKAGE CONTAINER MACHINE IMAGE NETWORK SKILL SPACE REPOSITORY SOURCE ISO STACK "
   # Lists that are not of a source's resources take only STATUS (AGENTS.md "Lists and --json")
-  local others="|NAME ARCH BACKEND PID SSH|NAME BUILD|TOOL LISTENER STATUS HANDLER|STEP PACKAGE STATUS DETAIL|CHECK STATUS DETAIL|KIND RESOURCE DECLARED ACTUAL FROM|NAME VALUE FROM TOOL|EVENT SUBJECT SPACE BY|SERVICE STATUS DETAIL|RUN STATUS RULE ROLE SPACE HARNESS JOB AGE|RULE STATUS SPACE ON AS HARNESS|EVENT SUBJECT RULE REASON AGE|ID STEP SPACE WHAT RUN AGE STATUS|ID STATUS PACKAGE TITLE AGE|AT SPACE KIND LAYERS ROT WHAT|CATEGORY PACKAGES|AGENT|"
+  local others="|NAME ARCH BACKEND PID SSH|NAME BUILD|TOOL LISTENER STATUS HANDLER ON|STEP PACKAGE STATUS DETAIL|CHECK STATUS DETAIL|KIND RESOURCE DECLARED ACTUAL FROM|NAME VALUE FROM TOOL|EVENT SUBJECT SPACE BY|SERVICE STATUS DETAIL|RUN STATUS RULE ROLE SPACE HARNESS JOB AGE|RULE STATUS SPACE ON AS HARNESS|EVENT SUBJECT RULE REASON AGE|ID STEP SPACE WHAT RUN AGE STATUS|ID STATUS PACKAGE TITLE AGE|AT SPACE KIND LAYERS ROT WHAT|CATEGORY PACKAGES|AGENT|"
   while IFS= read -r line; do
     head="${line#*anfs_table \"}" head="${head%%\"*}"
     [[ " $head " != *" STATE "* ]] || bad+="$line"$'\n'
@@ -1123,7 +1123,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   "$TOOL" completion zsh > "$fp/_demo"
   printf '#!/bin/sh\n' > "$bin/anfs"
   chmod +x "$bin/anfs"
-  run env PATH="$bin:$PATH" PPM_FPATH="$fp" zsh -f -c "source '$BATS_TEST_DIRNAME/../home/.config/zsh/anfs.zsh'; _anfs_noglob; alias cim; alias demo || echo 'no demo'; print -r -- \${#precmd_functions}"
+  run env PATH="$bin:$PATH" PPM_FPATH="$fp" zsh -f -c "source '$BATS_TEST_DIRNAME/../home/.config/zsh/20-tools/anfs.zsh'; _anfs_noglob; alias cim; alias demo || echo 'no demo'; print -r -- \${#precmd_functions}"
   [ "${lines[0]}" = "cim='noglob cim'" ]
   [ "${lines[1]}" = "no demo" ]
   [ "${lines[2]}" = 0 ]
@@ -1138,7 +1138,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   chmod +x "$bin/anfs" "$bin/iso"
   # the rc files sourced again (zsrc, ppm install's reload) after the first prompt made the aliases
   run env PATH="$bin:$PATH" zsh -f -c "alias iso='noglob iso' anfs='noglob anfs' ll='ls -l'
-    source '$BATS_TEST_DIRNAME/../home/.config/sh/anfs.sh' && whence -w iso anfs; alias ll"
+    source '$BATS_TEST_DIRNAME/../home/.config/sh/10-lib/anfs.sh' && whence -w iso anfs; alias ll"
   [ "$status" -eq 0 ]
   [[ "$output" != *"parse error"* ]]
   [ "${lines[0]}" = "iso: function" ]

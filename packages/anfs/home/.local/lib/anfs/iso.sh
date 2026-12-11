@@ -889,7 +889,7 @@ id. None: yours, ~/.config/anfs (where iso catalog add writes)." --arg "[source]
   # ventoy's own cmd_list and the like are never touched
   cmd_list() { _anfs_iso_list_store; }
   cmd_catalog_list() { _anfs_iso_list_catalog; }
-  cmd_src_cd() { echo "iso src cd needs the iso shell function (source ~/.config/sh/anfs.sh)" >&2; exit 1; }
+  cmd_src_cd() { echo "iso src cd needs the iso shell function (source ~/.config/sh/10-lib/anfs.sh)" >&2; exit 1; }
   cmd_src_path() { _anfs_iso_catalog_path "$@"; }
   cmd_src_list() { cmd_iso_catalogs "$@"; }
   cmd_catalog_remove() { _anfs_iso_remove_entries "$@"; }

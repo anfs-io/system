@@ -2,7 +2,7 @@
 # wsm and the coordinator (agents/06b, 06b2): each space's coordinator: is recorded by wsm install
 # beside the role's lease (coordinator.policy, read by the harness's adapter: Claude Code's is
 # stack/claude's), the default a coordinator; wsm ls notes an outdated one; remove deletes it. wsm
-# writes no Claude Code settings, the person's ~/.claude/settings.json or a space's. sh/wsm.sh
+# writes no Claude Code settings, the person's ~/.claude/settings.json or a space's. sh/20-tools/wsm.sh
 # exports WSM_SPACES_HOME (what the adapter compares with), in bash and zsh. wsm listen takes the
 # wake set and window from coordinator:. Each space's anfs: (enabled|none) is recorded beside it
 # (anfs.policy), and lease.sh's anfs_space_enabled answers for every adapter, wsm's WSM_ANFS the
@@ -17,7 +17,7 @@ setup() {
   P="$ANFS_STATE_HOME/leases/acmeroot22/coordinator.policy"
 }
 
-@test "sh/wsm.sh exports WSM_SPACES_HOME from wsm config get, in bash and zsh; a value already set wins; never empty" {
+@test "sh/20-tools/wsm.sh exports WSM_SPACES_HOME from wsm config get, in bash and zsh; a value already set wins; never empty" {
   mkdir -p "$BATS_TEST_TMPDIR/bin"
   cat > "$BATS_TEST_TMPDIR/bin/wsm" <<'EOF'
 #!/bin/sh
@@ -28,7 +28,7 @@ EOF
   chmod +x "$BATS_TEST_TMPDIR/bin/wsm"
   local sh probe="$BATS_TEST_TMPDIR/probe" p="$BATS_TEST_TMPDIR/bin:/usr/bin:/bin"
   cat > "$probe" <<EOF
-. "$BATS_TEST_DIRNAME/../home/.config/sh/wsm.sh"
+. "$BATS_TEST_DIRNAME/../home/.config/sh/20-tools/wsm.sh"
 printf '%s|%s\n' "\${WSM_SPACES_HOME-unset}" "\$(env | grep -c '^WSM_SPACES_HOME=')"
 EOF
   for sh in bash zsh; do

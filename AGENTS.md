@@ -693,7 +693,7 @@ help` documents the commands.
   says what was recorded; `--json` has `coordinator` (`ok`, `outdated`, `""` without an id).
 - **`space.yml`'s `anfs:`** (agents/06's anfs-key) is wsm's: `enabled` or `none`, whether anfs acts for coding-agent sessions in the space at all. `enabled`: the `coordinator:` policy decides as above, the status line and the inbox line are shown. `none`: nothing for an agent session there, of any harness: no claim, no listen, no takeover, no brief, no inbox line, no status line (it prints nothing, as outside the spaces). Absent: the machine's default, `WSM_ANFS` (wsm's setting, `~/.config/wsm/wsm.env`: `enabled` or `none`, default `enabled`; `wsm config set WSM_ANFS=none`). Any other value is warned about (`wsm install`, `wsm ls`) and taken as `none`. A space below another uses its own `space.yml` (the deepest space at or above the session's directory, as the adapter finds it). `wsm install` (and `wsm id --new`) records an explicit value beside the coordinator's, `$ANFS_STATE_HOME/leases/<space id>/anfs.policy` (one line, `enabled` or `none`; absent: no file, and install deletes one left there), `wsm remove` deletes it, a space with no id has none (the machine's default applies). **Editing `anfs:` takes effect at the next `wsm install`**, as `coordinator:` does; until then `wsm ls` says `coordinator outdated` (it covers both). Every harness's adapter asks `anfs_space_enabled <space id>` (lib/anfs/lease.sh: the record, else `WSM_ANFS` from the environment, `wsm.local.env` or `wsm.env`, read by paths.sh's `anfs_conf_value wsm WSM_ANFS`, else `enabled`; plain reads, no fork; 0 enabled, 1 none) before anything else in every entry; no adapter has a setting of its own for it. `ANFS_COORDINATOR=off` and `ANFS_INBOX_HINT=off` stay one session's environment, not settings.
 - **Claude Code settings** (agents/06b2, the status line; moved to stack/claude by agents/06's to-stack): **core does not depend on any one coding agent.** Core owns what every harness uses: leases, events, `wsm listen --hook`, the space's `coordinator:` policy and its recorded `coordinator.policy`, anfsd's inbox summary. The glue for one harness is that harness's package, `stack/<harness>`: Claude Code's adapter (`~/.local/lib/wsm.d/claude/hook`: it extends wsm, whose contract it implements) and the writer of its hooks and status line into `~/.claude/settings.json` (`~/.local/lib/wsm.d/claude/settings install|remove|status`, run by stack/claude's `install.sh`; no setting of its own: whether a space shows anything is its `anfs:`, above) are stack/claude's, described in that package's README. A second harness is a new `stack/<harness>`, with no change here. wsm writes no Claude Code settings: not the person's `~/.claude/settings.json`, not a space's `.claude/`; `wsm ls` says nothing of them (`settings status` does).
-- **`WSM_SPACES_HOME` in the shell**: `sh/wsm.sh` exports it once per shell, from `wsm config get
+- **`WSM_SPACES_HOME` in the shell**: `sh/20-tools/wsm.sh` exports it once per shell, from `wsm config get
   WSM_SPACES_HOME` (a value the environment already has wins; never empty), so a coding agent and
   its hooks inherit it (Claude Code's: stack/claude's adapter). A config change reaches new shells (`wsm config set` then warns that the
   environment wins, until then).
@@ -1433,7 +1433,7 @@ and all):
   in `anfs help`.
 - The tool is `~/.local/bin/<tool>`, as `anfs install` and `anfs src install` run it. One that is not there is
   `pmm is not installed (ppm install core/pmm)`, exit 69.
-- `sh/anfs.sh`'s `anfs` function sends each of the five through the tool's own shell function when
+- `sh/10-lib/anfs.sh`'s `anfs` function sends each of the five through the tool's own shell function when
   it has one, so `anfs package cd` and the reload after an install work as `ppm`'s do, and `anfs
   space cd`, `anfs machine cd` as `wsm`'s and `pmm`'s. A global option first (`anfs -d package
   ...`) skips the function and goes to anfs, which still runs the tool.
@@ -1857,7 +1857,7 @@ the same command (anfs's tool alias).
   and `XDG_RUNTIME_DIR`, unsets `ANFS_RUN`, `ANFS_EVENTS_SPOOL`, `ANFS_ACTOR`, `ANFS_AS`,
   `CLAUDE*`, sets `ANFSD_STATE_HOME`, and `wsm_guard`
   fails a test whose STATE would resolve outside its temp directory. `wsm/tests/coordinator.bats`:
-  `sh/wsm.sh` in bash and zsh, the recorded `coordinator:` (invalid forms, no id, dry run),
+  `sh/20-tools/wsm.sh` in bash and zsh, the recorded `coordinator:` (invalid forms, no id, dry run),
   listen's wake set, and that wsm writes and reports no Claude Code settings. The adapter's and the
   settings writer's tests are stack/claude's (`packages/claude/tests/`, run against the core
   checkout beside stack).
@@ -2209,7 +2209,7 @@ need not be up; a run is its id or the id's last 8 characters:
 - `~/.local/state/ppm/installed/protected.yml` — files `ppm file protect` detached from ppm; seeded into the installer's skip list so they are never re-linked
 - `~/.local/state/wsm/backup/` — what `wsm install -f` moved aside; wsm's only state (what is installed is read off the links)
 - `~/.local/bin/<tool>` — each stowed from its package (`core/anfs`, `core/ppm`, `core/pcm`, ...)
-- `~/.config/sh/*.sh`, `~/.config/zsh/*.zsh`, `~/.config/bash/*.bash` — package-contributed shell snippets (see Shell Integration). `ppm.*` and `mise.*` come from `core/ppm`, `anfs.sh` and `10-lib/anfs-events.sh` from `core/anfs`
+- `~/.config/sh/<band>/*.sh`, `~/.config/zsh/<band>/*.zsh`, `~/.config/bash/<band>/*.bash` — package-contributed shell snippets (see Shell Integration). `ppm.*` and `mise.*` come from `core/ppm`, `10-lib/anfs.sh` and `10-lib/anfs-events.sh` from `core/anfs`
 - `~/.local/lib/anfs/` — what every tool sources (paths, sources, resolve, link, manifest, files,
   platform): one link into `core/anfs` (`links: [.local/lib/anfs/]`), so a pulled library is there
   at once. `~/.local/lib/{ppm,pcm,pmm}` are directory links too (Linking: a tool's own library
@@ -2231,10 +2231,28 @@ three tiers under `$XDG_CONFIG_HOME`, and a package ships only the ones it needs
 
 | Path in the package | Sourced by | Holds |
 | --- | --- | --- |
-| `home/.config/sh/<name>.sh` | the bash **and** zsh rc | portable: aliases, exports, PATH, plain functions |
-| `home/.config/zsh/<name>.zsh` | the zsh rc | zsh-only: completions, `mise activate zsh`, `$+functions` |
-| `home/.config/bash/<name>.bash` | the bash rc | bash-only: `mise activate bash`, bash completions |
+| `home/.config/sh/<band>/<name>.sh` | the bash **and** zsh rc | portable: aliases, exports, PATH, plain functions |
+| `home/.config/zsh/<band>/<name>.zsh` | the zsh rc | zsh-only: completions, `mise activate zsh`, `$+functions` |
+| `home/.config/bash/<band>/<name>.bash` | the bash rc | bash-only: `mise activate bash`, bash completions |
 | `home/.config/fish/conf.d/<name>.fish` | fish itself | fish autoloads `conf.d`, so no rc glue is needed |
+
+Every snippet is in a band directory (ADR anfs-001), one level down, the same bands in each tier.
+The band says *when* the file loads, never whose it is:
+
+| Band | Holds |
+| --- | --- |
+| `00-env/` | exports, PATH (`ensure_path`), mise's activation; no `command -v` guards on what this band puts on PATH |
+| `10-lib/` | functions other snippets call as they load (`zcomp`, `load_conf`, `os`, `zsrc`, the in-shell events, `_anfs_cd`); definitions |
+| `20-tools/` | a tool's setup, guarded on `command -v`: wrappers, completions, its aliases (most files) |
+| `30-ui/` | keybindings, the prompt, fzf, the shell's own interactive aliases |
+| `80-user/` | redefines something a lower band did; runs after them |
+| `90-local/` | machine-local, uncommitted |
+
+Within a band, load order must not matter: a file never calls, as it loads, a function another
+file of its band or a later one defines (`80-user/` and `90-local/` are exempt). A file that would
+is in the wrong band. A package that adds to another's shell code ships a file of its own, named
+for what it adds, in the band where that code runs. anfs-dev/dev's pre-commit hook refuses a
+snippet outside a band.
 
 Rules:
 
@@ -2242,12 +2260,12 @@ Rules:
   shell-specific code gets a per-shell file. This is what stops every package from
   triplicating the same aliases.
 - **Order is `sh/` then `<shell>/`.** A `sh/` file must not rely on a helper defined in a
-  `<shell>/` file at *source* time; calling one at *runtime* is fine. `sh/ppm.sh` does exactly
+  `<shell>/` file at *source* time; calling one at *runtime* is fine. `sh/20-tools/ppm.sh` does exactly
   that: it defines the `ppm()` wrapper and calls `_ppm_shell_reload` (defined per shell) only
   after a successful `install`/`remove`/`src update`.
-- **Every `cd` goes through `_anfs_cd`.** A tool's `cd` is a wrapper in its own `sh/<tool>.sh`
+- **Every `cd` goes through `_anfs_cd`.** A tool's `cd` is a wrapper in its own `sh/20-tools/<tool>.sh`
   (portable, never a `.zsh`) that calls `_anfs_cd [-s WORD] TOOL DEFAULT ARG...` from
-  `sh/anfs.sh`: it runs `TOOL [WORD] path ARG...`, cds on exit 0 or 3 (stale, path still
+  `sh/10-lib/anfs.sh`: it runs `TOOL [WORD] path ARG...`, cds on exit 0 or 3 (stale, path still
   printed), returns any other status without moving, and with no ARG cds to DEFAULT (or, when it
   is empty, asks `path` with no arguments). The binary's `cmd_cd` only says the function is
   missing. Wrappers look `_anfs_cd` up at call time, so sourcing order does not matter.
@@ -2300,15 +2318,13 @@ Rules:
 - **The rc only loads for interactive shells** (`case $- in *i*)` in bash, zsh's own rule for
   `.zshrc`). So `ssh host 'ppm ...'` gets the real `ppm` binary from PATH, not the wrapper, and
   no mise activation. Test with `bash -lic`, never `bash -lc`.
-- **The rc loads tier-major, two levels deep**: the `sh/` tier, then `<shell>/`, the same order in
-  zsh and bash. Within a tier: the band directories `00-env/` and `10-lib/`, then the files at
-  the tier's top, then the other directories one level down (`20-tools/`, `30-ui/`, `80-user/`,
-  `90-local/`). The bands are ADR anfs-001's (anfs-io/docs), which snippets are moving into; a
-  top-level file loads where a `20-tools/` one would, after `10-lib/`'s helpers (`zcomp`, `os`,
-  `load_conf`, `zsrc` from `stack/zsh`; the in-shell events below). `~/.config/zsh/ssh/`
-  (`stack/op`, `stack/ghostty`) is the one non-band subdirectory a package ships. The rc is for
-  bash 5.2+, the floor (below): `.bashrc` under an older bash sets the base environment and
-  loads no snippets.
+- **The rc loads tier-major, band by band**: the `sh/` tier, then `<shell>/`, the same order in
+  zsh and bash; within a tier `00-env/`, `10-lib/`, `20-tools/`, `30-ui/`, `80-user/`,
+  `90-local/`, each `<band>/*.<ext>`. Nothing else in a tier is loaded: not a file at its top,
+  not another directory. mise's activation is in `00-env/` because it puts every mise tool on
+  PATH, which the `20-tools/` guards need; a `<shell>/` tier's activation comes after the whole
+  `sh/` tier, so a `sh/` file never needs a mise tool at load time. The rc is for bash 5.2+, the
+  floor (below): `.bashrc` under an older bash sets the base environment and loads no snippets.
 - **In-shell events: `anfs_on` / `anfs_emit`** (`sh/10-lib/anfs-events.sh`, core/anfs, ADR
   anfs-001). One package's snippet hooks into another's function without depending on load
   order: `anfs_on <tool>.<event> <function>` registers (idempotent, called in registration

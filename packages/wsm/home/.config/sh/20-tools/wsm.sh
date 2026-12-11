@@ -1,5 +1,5 @@
 # wsm.sh — wsm's portable shell integration.
-# Sourced by both the bash and the zsh rc; anything zsh-only lives in .config/zsh/wsm.zsh.
+# Sourced by both the bash and the zsh rc; anything zsh-only lives in .config/zsh/20-tools/wsm.zsh.
 
 command -v wsm >/dev/null 2>&1 || return 0
 
@@ -13,7 +13,7 @@ if [ -z "${WSM_SPACES_HOME:-}" ]; then
   unset _wsm_root
 fi
 
-# Wrapper to handle `wsm cd` through _anfs_cd (anfs.sh). No argument: what `wsm path` says, the
+# Wrapper to handle `wsm cd` through _anfs_cd (core/anfs's sh/10-lib/anfs.sh). No argument: what `wsm path` says, the
 # deepest installed space containing the current directory.
 wsm() {
   if [ "${1:-}" = "cd" ]; then

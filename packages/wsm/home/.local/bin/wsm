@@ -232,7 +232,7 @@ anfs_config_declare
 cli_standard
 
 cmd_cd() {
-  echo "wsm cd needs the wsm shell function (source ~/.config/sh/wsm.sh)" >&2
+  echo "wsm cd needs the wsm shell function (source ~/.config/sh/20-tools/wsm.sh)" >&2
   exit 1
 }
 

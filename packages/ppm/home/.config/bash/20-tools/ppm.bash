@@ -1,5 +1,5 @@
 # ppm.bash — bash-specific ppm integration (core/ppm).
-# The `ppm cd` wrapper is portable and lives in .config/sh/ppm.sh.
+# The `ppm cd` wrapper is portable and lives in .config/sh/20-tools/ppm.sh.
 # `ppm completion bash` is still a stub, so there is no completion to load yet.
 
 command -v ppm >/dev/null 2>&1 || return

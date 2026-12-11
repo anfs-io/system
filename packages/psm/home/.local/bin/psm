@@ -76,7 +76,7 @@ cli_cmd cd "Change to the config directory (requires the psm shell function)"
 cli_cmd implode "Remove every skill and psm's config (back to no skills)" --opt "-y --yes: Do not ask before imploding"
 cli_standard
 
-cmd_cd() { echo "psm cd needs the psm shell function (source ~/.config/sh/psm.sh)" >&2; exit 1; }
+cmd_cd() { echo "psm cd needs the psm shell function (source ~/.config/sh/20-tools/psm.sh)" >&2; exit 1; }
 
 cli_help_epilogue() {
   cat <<'EOF'

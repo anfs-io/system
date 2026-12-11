@@ -216,7 +216,7 @@ EOF
 }
 
 cmd_cd() {
-  echo "pmm cd needs the pmm shell function (source ~/.config/sh/pmm.sh)" >&2
+  echo "pmm cd needs the pmm shell function (source ~/.config/sh/20-tools/pmm.sh)" >&2
   return 1
 }
 

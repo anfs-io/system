@@ -1,5 +1,5 @@
 # pcm.zsh — pcm's zsh-only integration: exports, completion, cconf and the podman compose --pcm
-# wrapper. The `pcm cd` wrapper is portable and lives in ~/.config/sh/pcm.sh.
+# wrapper. The `pcm cd` wrapper is portable and lives in ~/.config/sh/20-tools/pcm.sh.
 
 export PCM_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/pcm"
 export PCM_CONTAINERS_HOME="$PCM_CONFIG_HOME/containers"

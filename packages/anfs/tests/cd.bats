@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Every tool's `cd` shell function goes through _anfs_cd (sh/anfs.sh). Sources the portable sh
+# Every tool's `cd` shell function goes through _anfs_cd (sh/10-lib/anfs.sh). Sources the portable sh
 # files, with stub tools first on a temp PATH, in bash and (when present) zsh, and checks for each
 # tool: exit 0 cds, exit 3 (stale, path still printed) cds, any other exit is returned without
 # moving, and no argument goes to the tool's default.
@@ -36,9 +36,9 @@ STUB
   cat > "$SCRIPT" <<PROBE
 PATH="$T/bin:/usr/bin:/bin"; HOME="$T/home"; XDG_CONFIG_HOME="$T/cfg"; XDG_DATA_HOME="$T/data"
 unset PCM_CONTAINERS_HOME PMM_CONFIG_HOME CDPATH
-for f in "$PKGS"/ppm/home/.config/sh/ppm.sh "$PKGS"/pcm/home/.config/sh/pcm.sh \
-         "$PKGS"/pmm/home/.config/sh/pmm.sh "$PKGS"/psm/home/.config/sh/psm.sh \
-         "$PKGS"/wsm/home/.config/sh/wsm.sh "$PKGS"/anfs/home/.config/sh/anfs.sh; do
+for f in "$PKGS"/ppm/home/.config/sh/20-tools/ppm.sh "$PKGS"/pcm/home/.config/sh/20-tools/pcm.sh \
+         "$PKGS"/pmm/home/.config/sh/20-tools/pmm.sh "$PKGS"/psm/home/.config/sh/20-tools/psm.sh \
+         "$PKGS"/wsm/home/.config/sh/20-tools/wsm.sh "$PKGS"/anfs/home/.config/sh/10-lib/anfs.sh; do
   . "\$f"
 done
 try() { cd "$T/home"; "\$@"; rc=\$?; echo "\$rc \$(pwd)"; }

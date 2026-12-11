@@ -5,8 +5,9 @@ export PODMAN_COMPOSE_WARNING_LOGS=false
 
 zcomp podman
 
-if [[ "$(os)" == "macos" ]] && [[ "$(podman machine inspect --format '{{.State}}' 2>/dev/null)" != "running" ]]; then
-  podman machine start
+# command: core/pcm's podman() wrapper (20-tools/pcm.zsh) need not be defined yet
+if [[ "$(os)" == "macos" ]] && [[ "$(command podman machine inspect --format '{{.State}}' 2>/dev/null)" != "running" ]]; then
+  command podman machine start
 fi
 
 # podman
