@@ -2271,8 +2271,7 @@ Rules:
   `$BIN_DIR`, unconditionally. Each call prepends, so that order leaves `~/.local/bin` first.
 - **`ensure_path` is rc-provided base API in both shells.** `.zshrc` and `.bashrc` each define it
   before their snippet loop, so a portable `sh/` snippet may call it, not only a `zsh/` or
-  `bash/` one (`stack/solana` does today from `.zsh`). The bash copy is written
-  for bash 3.2.
+  `bash/` one (`stack/solana` does today from `.zsh`).
 - **A shell whose rc path is fixed has to move the distro's file aside.** `~/.bashrc` exists on
   stock Debian and Fedora, so `stack/bash`'s `pre_install` renames it to `.bashrc.pre-ppm` (and
   `post_remove` restores it); otherwise the install stops on it and `-f` would move it aside. Note
@@ -2295,9 +2294,12 @@ Rules:
 - **The rc only loads for interactive shells** (`case $- in *i*)` in bash, zsh's own rule for
   `.zshrc`). So `ssh host 'ppm ...'` gets the real `ppm` binary from PATH, not the wrapper, and
   no mise activation. Test with `bash -lic`, never `bash -lc`.
-- **Glob two levels** (`*.sh` and `*/*.sh`), so a package can group snippets in a
-  subdirectory: `~/.config/zsh/ssh/` (`stack/op`, `stack/ghostty`) is the only one any package
-  ships. Don't reach for bash's `globstar`: macOS ships bash 3.2, which doesn't have it.
+- **The rc loads tier-major, two levels deep**: `sh/*.sh`, `sh/*/*.sh`, then `<shell>/*.<shell>`,
+  `<shell>/*/*.<shell>`, the same order in zsh and bash. The second level is for the load-order
+  bands of ADR anfs-001 (anfs-io/docs), which snippets are moving into; today
+  `~/.config/zsh/ssh/` (`stack/op`, `stack/ghostty`) is the only subdirectory any package ships.
+  The rc is for bash 5.2+, the floor (below): `.bashrc` under an older bash sets the base
+  environment and loads no snippets.
 - **Guard every helper borrowed from another package.** `core/anfs`'s files use `stack/zsh`'s
   `zcomp`, `zsrc` and `load_conf` when present and degrade silently when not, because ppm must
   not depend on a package repo. The dependency is one-way: `stack/zsh` knows nothing of ppm.
