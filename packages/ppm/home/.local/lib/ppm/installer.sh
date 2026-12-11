@@ -342,14 +342,14 @@ ppm_callback_invoke() {
 
 # --- Declared resources (any package.yml key ppm core does not own) ---
 #
-# ppm owns version, author, depends, platforms, brew, cask, system and meta. Any other top-level
-# key is handed to ppm_resource_<key>, a function a package contributes in its extension
-# directory, PPM_EXT_DIR/<package>/. The handler gets <repo> <pkg> <package_dir> and records what
-# it created with meta_add_resource, so removal can find it without the package directory.
+# ppm owns the keys in PPM_CORE_KEYS (packages.sh). Any other top-level key is handed to
+# ppm_resource_<key>, a function a package contributes in its extension directory,
+# PPM_EXT_DIR/<package>/. The handler gets <repo> <pkg> <package_dir> and records what it created
+# with meta_add_resource, so removal can find it without the package directory.
 #
 # `meta:` is free-form metadata other packages read (core/psm reads `meta.agent`), never a resource.
-# A key with no handler is deliberately silent. The cost is that a misspelled resource key does
-# nothing quietly, which --debug will tell you about.
+# A key with no handler is reported in the end-of-run messages (user_message) and the install
+# carries on.
 
 # Usage: _install_declared_resources <repo_name> <package_name> <package_dir>
 _install_declared_resources() {

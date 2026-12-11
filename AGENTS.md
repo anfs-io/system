@@ -419,11 +419,13 @@ machines/images/<name>/
 ### Provisioners
 
 The provisioner of `provision/<NN>-<name>.<ext>` is `<ext>`: an executable, the first of
-`$PMM_CONFIG_HOME/provisioners/<ext>` and `~/.local/lib/pmm/provisioners/<ext>` (pmm's own, and
-what another package stows). It is the pattern of pcm's edge providers. pmm ships `sh` and
-`anfs`; anything else is a file another package stows, and pmm does not change to gain it. An
-ansible one would be a stack package stowing `~/.local/lib/pmm/provisioners/yml` and declaring
-`brew: [ansible]`; none is written.
+`$PMM_CONFIG_HOME/provisioners/<ext>` (yours, or what another package stows there) and
+`~/.local/lib/pmm/provisioners/<ext>` (pmm's own, one directory link that no other package puts
+anything in). It is the pattern of pcm's edge providers (`$PCM_CONFIG_HOME/edges/<provider>`, then
+pcm's own `edges/`). pmm ships `sh` and `anfs`; anything else is a file another package stows in
+`$PMM_CONFIG_HOME/provisioners/`, and pmm does not change to gain it. An ansible one would be a
+stack package stowing `~/.config/pmm/provisioners/yml` and declaring `brew: [ansible]`; none is
+written.
 
 | Verb | Does |
 | --- | --- |
@@ -1215,7 +1217,7 @@ anfs_callbacks_ls        [tool]                    # tool, name, ok|stale, handl
   `obsidian`, for `ovm`):
 
   ```bash
-  post_install() { anfs_callback_register wsm "$PPM_CURRENT_PACKAGE" "ovm link apply --event"; }
+  post_install() { anfs_callback_register wsm "$PPM_CURRENT_PACKAGE" "ovm space apply --event"; }
   post_remove()  { anfs_callback_unregister wsm "$PPM_CURRENT_PACKAGE"; }
   ```
 - `anfs callbacks [pattern...]` lists them. It does not fire events; run the emitting command with `-d`.
@@ -2212,7 +2214,7 @@ need not be up; a run is its id or the id's last 8 characters:
   directory is always one link)
 - `~/.local/lib/ppm/*.sh` — ppm's own libraries (one link into `core/ppm`)
 - `~/.local/lib/ppm.d/<package>/*.sh` — package-contributed ppm extensions, one directory link per package (`stack/ruby`, `anfs-dev/dev`). Extensions add helpers for hooks (e.g. `stack/ruby`'s `install_gem`) or, for now, commands: a function named `cmd_foo`, registered with `cli_cmd`, becomes `ppm foo` (anfs-dev/dev's `ppm user`; new commands are `~/.local/bin/anfs-<name>`, run as `anfs <name>`)
-- `~/.local/lib/wsm.d/<package>/` — packages extending wsm: `stack/claude`'s Claude Code adapter (`wsm.d/claude/hook`, `settings`)
+- `~/.local/lib/wsm.d/<package>/` — harness adapters, executables that wsm never sources: `stack/claude`'s Claude Code adapter (`wsm.d/claude/hook`, run by the hooks that `wsm.d/claude/settings install`, from stack/claude's install.sh, writes into `~/.claude/settings.json`)
 - `~/.cache/ppm/brew_last_update`
 - `~/.local/state/pcm/containers/<name>/state.env` — what pcm recorded for a container (the tunnel token)
 - `~/.local/state/pmm/ssh_config` — pmm's running machines for ssh, included by `~/.ssh/config.d/05-pmm.conf`
@@ -2293,9 +2295,9 @@ Rules:
 - **The rc only loads for interactive shells** (`case $- in *i*)` in bash, zsh's own rule for
   `.zshrc`). So `ssh host 'ppm ...'` gets the real `ppm` binary from PATH, not the wrapper, and
   no mise activation. Test with `bash -lic`, never `bash -lc`.
-- **Glob two levels** (`*.sh` and `*/*.sh`), which is what packages actually use
-  (`~/.config/zsh/op/`, `ssh/`, `ruby/`). Don't reach for bash's `globstar`: macOS ships bash
-  3.2, which doesn't have it.
+- **Glob two levels** (`*.sh` and `*/*.sh`), so a package can group snippets in a
+  subdirectory: `~/.config/zsh/ssh/` (`stack/op`, `stack/ghostty`) is the only one any package
+  ships. Don't reach for bash's `globstar`: macOS ships bash 3.2, which doesn't have it.
 - **Guard every helper borrowed from another package.** `core/anfs`'s files use `stack/zsh`'s
   `zcomp`, `zsrc` and `load_conf` when present and degrade silently when not, because ppm must
   not depend on a package repo. The dependency is one-way: `stack/zsh` knows nothing of ppm.
@@ -2380,7 +2382,7 @@ directory into another, skipping a set, and says who a link points into.
 - ppm and wsm source `~/.local/lib/anfs/{platform,link,manifest,files}.sh` and nothing else: the
   directory is one link, so there is no fallback to the clone.
 - **`~/.local/lib/<tool>/` is the tool's own and is always one directory link** (`links: [.local/lib/<tool>/]` in the tool's package.yml), so a library a pull brings is there at once, with no reinstall: `anfs`, `ppm`, `pcm`, `pmm`, stack's `ovm`. No other package puts anything in it.
-- **`~/.local/lib/<tool>.d/` is where other packages extend that tool**: a real directory holding one entry per contributing package, a directory named after that package and itself one directory link (`links: [.local/lib/<tool>.d/<package>/]` in the contributor's package.yml). Ownership is the path; every entry updates live. Only a tool that has extensions has one, never an empty `.d`: today `ppm.d` (`stack/ruby`'s `ppm.d/ruby/ruby.sh`, the `install_gem` hook helper; anfs-dev/dev's `ppm.d/dev/{container,user,vm}.sh`, which ppm sources after its own, `anfs_lib_ext ppm`) and `wsm.d` (`stack/claude`'s Claude Code adapter, `wsm.d/claude/{hook,settings}`: it implements wsm's contract, spaces, `wsm lease`, `wsm listen --hook`, the `coordinator:` and `anfs:` that `wsm install` records; it finds core's libraries at `<lib>/anfs` from `<lib>/wsm.d/claude/`; wsm, one script, has no `lib/wsm` beside it). anfs has no `anfs.d`: nothing extends it. An extension that sources a sibling of its own looks in its own `<tool>.d/<package>/`, never in the tool's directory.
+- **`~/.local/lib/<tool>.d/` is where other packages add to that tool**: a real directory holding one entry per contributing package, a directory named after that package and itself one directory link (`links: [.local/lib/<tool>.d/<package>/]` in the contributor's package.yml). Ownership is the path; every entry updates live. Only a tool that has extensions has one, never an empty `.d`: today `ppm.d`, libraries ppm sources after its own (`anfs_lib_ext ppm`: `stack/ruby`'s `ppm.d/ruby/ruby.sh`, the `install_gem` hook helper; anfs-dev/dev's `ppm.d/dev/{container,user,vm}.sh`), and `wsm.d`, harness adapters: executables that wsm never sources (`stack/claude`'s Claude Code adapter, `wsm.d/claude/{hook,settings}`: stack/claude's install.sh runs `settings install`, which writes the hooks through which Claude Code runs `hook`; the adapter implements wsm's contract, spaces, `wsm lease`, `wsm listen --hook`, the `coordinator:` and `anfs:` that `wsm install` records; it finds core's libraries at `<lib>/anfs` from `<lib>/wsm.d/claude/`; wsm, one script, has no `lib/wsm` beside it). anfs has no `anfs.d`: nothing extends it. An extension that sources a sibling of its own looks in its own `<tool>.d/<package>/`, never in the tool's directory.
 - Tests: `packages/anfs/tests/link.bats` (the library, under `/bin/bash` too; the stow comparison
   skips without stow), `manifest.bats`, `files.bats`, `packages/ppm/tests/backup.bats`,
   `plan.bats` and `manifest.bats`, `packages/wsm/tests/links.bats`.

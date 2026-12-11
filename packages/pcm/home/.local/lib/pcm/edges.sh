@@ -8,8 +8,8 @@
 #   roteoh.com:     { provider: cloudflare-tunnel }
 #   int.roteoh.com: { provider: tailnet }
 #
-# A provider is an executable, $PCM_CONFIG_HOME/edges/<provider> or pcm's own edges/<provider>,
-# called with a verb:
+# A provider is an executable, $PCM_CONFIG_HOME/edges/<provider> (yours, or one another package
+# stows there) or pcm's own edges/<provider>, called with a verb:
 #   deps                    pcm services the edge needs running (printed one per line); the
 #                           service implicitly depends on them, like on the proxy
 #   scheme                  the public scheme (https), for PCM_INGRESS_URL

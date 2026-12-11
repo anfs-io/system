@@ -2,8 +2,8 @@
 # pmm library: provisioners — what runs a provision step. Sourced by ~/.local/bin/pmm; functions only.
 #
 # The provisioner of provision/<NN>-<name>.<ext> is <ext>: an executable,
-# $PMM_CONFIG_HOME/provisioners/<ext> or pmm's own provisioners/<ext> (where another package
-# stows one too), called with a verb:
+# $PMM_CONFIG_HOME/provisioners/<ext> (yours, or one another package stows there) or pmm's own
+# provisioners/<ext>, called with a verb:
 #   check                prints what is missing on the host (a binary, a version) and fails;
 #                        nothing printed is ready. Run by validate
 #   fingerprint <step>   prints, one per line, the files the step's result depends on, the step

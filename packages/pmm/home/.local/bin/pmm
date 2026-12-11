@@ -172,9 +172,9 @@ starts one
   README.md      what the image is for; never read by a build
 
 Provisioner: an executable named for the extension of the steps it runs, the first of
-$PMM_CONFIG_HOME/provisioners/<ext> and ~/.local/lib/pmm/provisioners/<ext> (pmm's own sh and
-anfs, and what another package stows). A step nothing provides fails `image validate`. It is
-called with a verb, in the image's directory:
+$PMM_CONFIG_HOME/provisioners/<ext> (yours, or what another package stows there) and
+~/.local/lib/pmm/provisioners/<ext> (pmm's own sh and anfs). A step nothing provides fails
+`image validate`. It is called with a verb, in the image's directory:
   check                prints what is missing on the host and fails; nothing printed is ready
   fingerprint <step>   prints, one per line, the files the step's result depends on, the step
                        first (a directory: the tree under it). They are hashed into the build
