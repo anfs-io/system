@@ -59,7 +59,7 @@ source that defines it: local ($PCM_CONTAINERS_HOME), then the anfs sources in o
 Only one service of a name runs at a time; `source/name` picks which definition.
 
 Logs: `pcm logs <service> [-s NAME] [-f] [--tail N]`, from any shell. Other compose
-subcommands work in zsh through the podman wrapper in pcm.zsh (its logs is pcm logs):
+subcommands work in zsh and bash through the podman wrapper in pcm.sh (its logs is pcm logs):
   podman compose --pcm restart postgres
 
 Manifest: a service's container.yml beside its compose.yml says what it is
@@ -213,7 +213,7 @@ case "$cmd" in
   *) load_sources ;;
 esac
 
-# __compose is the podman wrapper's plumbing (pcm.zsh), not a command
+# __compose is the podman wrapper's plumbing (pcm.sh), not a command
 if [[ "$cmd" == "__compose" ]]; then
   compose_wrapper "$@"
 else

@@ -36,6 +36,8 @@ STUB
   cat > "$SCRIPT" <<PROBE
 PATH="$T/bin:/usr/bin:/bin"; HOME="$T/home"; XDG_CONFIG_HOME="$T/cfg"; XDG_DATA_HOME="$T/data"
 unset PCM_CONTAINERS_HOME PMM_CONFIG_HOME CDPATH
+# anfs-shell.sh first, as the rc's 10-lib/ band: the 20-tools/ files call anfs_complete as they load
+. "$PKGS"/anfs/home/.config/sh/10-lib/anfs-shell.sh
 for f in "$PKGS"/ppm/home/.config/sh/20-tools/ppm.sh "$PKGS"/pcm/home/.config/sh/20-tools/pcm.sh \
          "$PKGS"/pmm/home/.config/sh/20-tools/pmm.sh "$PKGS"/psm/home/.config/sh/20-tools/psm.sh \
          "$PKGS"/wsm/home/.config/sh/20-tools/wsm.sh "$PKGS"/anfs/home/.config/sh/10-lib/anfs.sh; do

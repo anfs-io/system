@@ -1,7 +1,9 @@
-# wsm.sh — wsm's portable shell integration.
-# Sourced by both the bash and the zsh rc; anything zsh-only lives in .config/zsh/20-tools/wsm.zsh.
+# wsm.sh — wsm's shell integration (core/wsm), in either shell: the spaces root, its completion
+# (`zsrc -c wsm` regenerates it in zsh) and `wsm cd`.
 
 command -v wsm >/dev/null 2>&1 || return 0
+
+anfs_complete wsm
 
 # The spaces root, exported once per shell for what runs from it: a coding agent's hooks (Claude
 # Code's: stack/claude's ~/.local/lib/wsm.d/claude/hook) inherit it and exit at once outside it.

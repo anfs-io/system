@@ -1,13 +1,11 @@
-# ppm.sh — ppm's portable shell integration (core/ppm).
-# Sourced by both the bash and the zsh rc. Shell-specific bits live in
-# .config/zsh/20-tools/ppm.zsh and .config/bash/20-tools/ppm.bash.
+# ppm.sh — ppm's shell integration (core/ppm), in either shell.
 
 command -v ppm >/dev/null 2>&1 || return 0
 
+anfs_complete ppm
+
 # Wrapper to handle `ppm cd` through _anfs_cd (core/anfs's sh/10-lib/anfs.sh); no package: the sources directory.
-# After a successful install/remove the shell's own config is reloaded through
-# _ppm_shell_reload, which each shell's file defines. It is looked up at call time, so this
-# file does not care whether it was sourced before or after that definition.
+# After a successful install/remove the shell's own config is reloaded through _ppm_shell_reload.
 ppm() {
   if [ "${1:-}" = "cd" ]; then
     shift
@@ -20,4 +18,15 @@ ppm() {
     fi
     return $ret
   fi
+}
+
+# The shell's reload, called by the ppm() and anfs() wrappers after a successful install, remove
+# or src update. zsh: stack/zsh's zsrc, which sources every snippet again and runs compinit. bash:
+# ~/.bashrc again (only function definitions, aliases and `complete`s; anfs_complete does not
+# source a completion twice).
+_ppm_shell_reload() {
+  case "${ANFS_SHELL:-}" in
+    zsh) command -v zsrc >/dev/null 2>&1 && zsrc ;;
+    bash) [ -r "$HOME/.bashrc" ] && . "$HOME/.bashrc" ;;
+  esac
 }

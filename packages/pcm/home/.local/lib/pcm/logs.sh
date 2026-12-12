@@ -5,7 +5,7 @@
 # `pcm logs <service> [-s NAME] [-f] [--tail N] [--since T] [-- options...]` is `podman compose
 # logs` for the service's project, run as up runs compose (compose_flags, compose_run): every
 # compose service's containers, or -s NAME's. A plain command, so it works from any shell; the
-# `podman compose --pcm logs` wrapper in pcm.zsh comes here too (compose_wrapper). Compose logs
+# `podman compose --pcm logs` wrapper in pcm.sh comes here too (compose_wrapper). Compose logs
 # reads the containers the compose file defines, so `pcm run`'s one-offs are left out; -s with a
 # one-off's name (<name>-run-<hex>, see pcm ps) shows that one with podman logs.
 

@@ -1574,7 +1574,7 @@ _cli_list_refresh() {
 }
 
 # `<tool> completion [zsh|bash]`: a few lines that ask the tool. They hold nothing about its
-# commands, so a copy cached by the shell (zcomp) does not go out of date.
+# commands, so a copy cached by the shell (anfs_complete) does not go out of date.
 cmd_completion() {
   local noglob="" t
   for t in "${!CLI_TABLE[@]}"; do noglob=1; break; done

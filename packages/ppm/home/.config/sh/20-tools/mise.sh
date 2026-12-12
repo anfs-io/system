@@ -1,5 +1,5 @@
-# mise aliases — portable (core/ppm; ppm installs mise as a core component).
-# Activation is per-shell: see .config/zsh/00-env/mise.zsh and .config/bash/00-env/mise.bash.
+# mise's aliases, completion and mconf (core/ppm; ppm installs mise as a core component).
+# Activation is 00-env/mise.sh.
 
 command -v mise >/dev/null 2>&1 || return 0
 
@@ -7,3 +7,10 @@ alias mi="mise install"
 alias mra="mise run all"
 alias mtd="mise trust ."
 alias mui="mise upgrade --interactive"
+
+anfs_complete mise
+
+mconf() {
+  local dir=$XDG_CONFIG_HOME/mise/conf.d file="." ext="toml"
+  load_conf "$@"
+}

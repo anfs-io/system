@@ -1,4 +1,4 @@
-version: 0.2.10
+version: 0.2.11
 author: rjayroach
 description: The package manager (ppm), installs and links packages from sources
 # ~/.local/lib/ppm is one link: a library a pull brings is there at once, with no reinstall. Other

@@ -1,4 +1,4 @@
-version: 0.1.2
+version: 0.1.3
 author: rjayroach
 description: Podman and podman-compose, set up for rootless containers
 # Linux takes podman from the distro: rootless setup and the systemd socket are wired up there

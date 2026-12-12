@@ -1,5 +1,14 @@
-# psm.sh — psm's portable shell integration. Sourced by both the bash and the zsh rc; the
-# zsh-only parts live in .config/zsh/20-tools/psm.zsh.
+# psm.sh — psm's shell integration (core/psm), in either shell: its export, completion, sconf and
+# `psm cd`.
+
+export PSM_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/psm"
+
+anfs_complete psm
+
+sconf() {
+  local dir=$PSM_CONFIG_HOME file="example.yml" ext="yml"
+  load_conf "$@"
+}
 
 command -v psm >/dev/null 2>&1 || return 0
 

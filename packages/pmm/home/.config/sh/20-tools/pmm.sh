@@ -1,7 +1,8 @@
-# pmm.sh — pmm's portable shell integration. Sourced by both the bash and the zsh rc; the
-# completion lives in .config/zsh/20-tools/pmm.zsh.
+# pmm.sh — pmm's shell integration (core/pmm), in either shell: its completion and `pmm cd`.
 
 command -v pmm >/dev/null 2>&1 || return 0
+
+anfs_complete pmm
 
 # Wrapper to handle `pmm cd` and `pmm image cd` through _anfs_cd (core/anfs's sh/10-lib/anfs.sh); no name: the machines
 # directory, or its images directory.
