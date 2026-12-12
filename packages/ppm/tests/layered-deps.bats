@@ -142,7 +142,7 @@ both_layers() {
   rm -f "$MARK"
   # core's base.env is linked; the user layer is not installed yet
   [[ "$(owner .config/base/base.env)" == *"/core/packages/base/"* ]]
-  force=true run cmd_install core/app
+  run cmd_install core/app
   [ "$status" -eq 0 ]
   [[ "$output" == *"Install user/base"*"Install core/base"*"Install core/app"* ]]
   both_layers
@@ -175,4 +175,88 @@ both_layers() {
   [ "$status" -eq 0 ]
   [[ "$output" != *"Install core/base"* ]]
   [[ "$output" == *"Install core/app"* ]]
+}
+
+# A layer installed in an earlier run than the layer above it: the higher one takes over the lower
+# one's links of the same path (no -f), and the lower one, installed again, leaves them
+
+core_layer_first() {
+  cmd_install core/base >/dev/null
+  [[ "$(owner .config/base/base.env)" == *"/core/packages/base/"* ]]
+  [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/core/base.yml")" = ".config/base/base.env .config/base/rc" ]
+}
+
+@test "layers across runs: the user layer by name replaces the core layer's link, no conflict" {
+  core_layer_first
+  run cmd_install user/base
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"conflicts"* ]]
+  both_layers
+  # the file is the user layer's now, not the core layer's
+  [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/core/base.yml")" = ".config/base/rc" ]
+  [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/user/base.yml")" = ".config/base/base.env" ]
+}
+
+@test "layers across runs: a bare dependency brings the user layer over the core layer, no -f" {
+  core_layer_first
+  run cmd_install core/app
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"conflicts"* ]]
+  [[ "$output" == *"Install user/base"*"Install core/app"* ]]
+  both_layers
+}
+
+@test "layers across runs: the core layer again leaves the user layer's link (by name, and -n)" {
+  core_layer_first
+  cmd_install user/base >/dev/null
+  dry_run=true run cmd_install core/base
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skip"*"~/.config/base/base.env"*"user's layer of it, a higher one"* ]]
+  run cmd_install core/base
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"conflicts"* ]]
+  both_layers
+  [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/core/base.yml")" = ".config/base/rc" ]
+}
+
+@test "layers across runs: -n plans the takeover as a replace" {
+  core_layer_first
+  dry_run=true run cmd_install user/base
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"replace"*"~/.config/base/base.env"*"core's layer of it, a lower one"* ]]
+  [[ "$(owner .config/base/base.env)" == *"/core/packages/base/"* ]]
+}
+
+@test "layers across runs: a real file in the way is still a conflict (-f moves it aside)" {
+  core_layer_first
+  file user base .config/base/user.list user
+  echo mine > "$HOME/.config/base/user.list"
+  run cmd_install user/base
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"existing target is in the way (a file): .config/base/user.list"* ]]
+  [[ "$output" != *"stowed to a different package"* ]]
+  # nothing touched: the core layer's link is still there
+  [[ "$(owner .config/base/base.env)" == *"/core/packages/base/"* ]]
+  force=true run cmd_install user/base
+  [ "$status" -eq 0 ]
+  both_layers
+}
+
+@test "layers across runs: removing the user layer takes its file away, as when both came in one run; the core layer again puts its own back" {
+  core_layer_first
+  cmd_install user/base >/dev/null
+  run remover user/base
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.config/base/base.env" ] && [ ! -L "$HOME/.config/base/base.env" ]
+  [[ "$(owner .config/base/rc)" == *"/core/packages/base/"* ]]
+  # the same as after `ppm install base` (one run) then removing user/base
+  run cmd_install core/base
+  [ "$status" -eq 0 ]
+  [[ "$(owner .config/base/base.env)" == *"/core/packages/base/"* ]]
+}
+
+@test "layers in one run, then the user layer removed: its file is gone too (today's rule)" {
+  cmd_install base >/dev/null
+  remover user/base >/dev/null
+  [ ! -e "$HOME/.config/base/base.env" ] && [ ! -L "$HOME/.config/base/base.env" ]
 }

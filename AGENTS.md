@@ -2452,7 +2452,14 @@ only the sources holding its directory. When a package exists in multiple repos,
 layer:
 
 - `ppm install git` installs every `git` package in source order (e.g. `user/git`, then `stack/git`). The layers share one skip list (`PPM_SKIP_FILE`, exact paths), so files linked by a higher-priority layer are skipped by lower ones. This lets personal repos override individual files.
-- `ppm install stack/git` installs only that layer. Files a higher layer linked are the plan's `other` (a live link into another package), so the install stops on them; this is intended.
+- `ppm install stack/git` installs only that layer. The layers need not come in one run: a link
+  in the way that is the same path of another layer of the same name (`_pkg_layer_link`) follows
+  the same rule as the skip list. A lower layer's link is replaced, no `-f` (the plan says
+  `replace`), and dropped from that layer's tracker; a higher layer's is left (`skip`), so
+  `ppm install stack/git` after `user/git` keeps user's files. Any other package's link is the
+  plan's `other` and stops the install (`-f` removes it); a real file stays a conflict (`-f`
+  moves it aside). Removing the higher layer takes its files away, as when both came in one run;
+  installing the lower one again puts its own back.
 - `core` is last in `system.list`, so every other source may layer over its packages and depend
   on what it ships (`depends: [node]` resolves to `core/node`, and to any higher layer of node too:
   a bare dependency is the whole layered package, `anfs_resolve`).
