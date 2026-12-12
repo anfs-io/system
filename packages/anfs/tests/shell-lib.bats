@@ -226,3 +226,25 @@ $d"
     : > "$d/b.conf"
   done
 }
+
+@test "load_conf: editing runs no cd hook (zsh's chpwd_functions, a bash cd wrapper); xconf cd does" {
+  local d="$H/.config/x"
+  mkdir -p "$d"
+  printf '#!/bin/sh\necho "edit $PWD $*"\n' > "$BIN/ed"
+  chmod +x "$BIN/ed"
+  run sh_in zsh "xconf() { local dir='$d' file='x.conf' ext='conf'; load_conf \"\$@\"; }
+hook() { echo hook; }
+chpwd_functions=(hook)
+EDITOR=ed
+xconf
+xconf cd"
+  [ "$status" -eq 0 ] && [ "$output" = "edit $d x.conf
+hook" ] || { echo "zsh: $output"; false; }
+  run sh_in bash "xconf() { local dir='$d' file='x.conf' ext='conf'; load_conf \"\$@\"; }
+cd() { builtin cd \"\$@\" && echo hook; }
+EDITOR=ed
+xconf
+xconf cd"
+  [ "$status" -eq 0 ] && [ "$output" = "edit $d x.conf
+hook" ] || { echo "bash: $output"; false; }
+}
