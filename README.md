@@ -69,7 +69,9 @@ and several can be named at once. Some places to start:
 ppm install zsh tmux nvim git
 ```
 
-zsh with oh-my-zsh and powerlevel10k, and the rc file that sources everything else ppm installs;
+zsh, plain and complete (completion, history, keys, a prompt with the git branch), and the rc file
+that sources everything else ppm installs (`ppm install oh-my-zsh` adds oh-my-zsh and
+powerlevel10k on top, and removing it leaves the plain shell);
 tmux with tmuxinator for per-project window layouts; neovim with a working plugin set and
 configuration rather than an empty `init.lua`; git configuration, a system-wide `.gitignore` and
 GitHub's `gh`.

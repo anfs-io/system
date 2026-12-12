@@ -1516,7 +1516,7 @@ terminal and no `SUDO_ASKPASS`: ppm's `_system_sudo`, anfs's `implode --all`).
 **Completion asks the tool.** `<tool> __complete <words...>` answers from the declarations: the
 last word is the one being typed, and the answer is candidates, one per line,
 `value<TAB>description`, or `:files` / `:dirs`. `<tool> completion zsh` prints a 30-line script
-that only calls that, so the copy `zcomp` caches holds nothing about the tool's commands and
+that only calls that, so the copy `anfs_complete` caches holds nothing about the tool's commands and
 cannot go stale.
 
 - A command is offered once, its aliases in its description; an alias is offered itself only when
@@ -2216,7 +2216,7 @@ need not be up; a run is its id or the id's last 8 characters:
 - `~/.local/state/ppm/installed/protected.yml` — files `ppm file protect` detached from ppm; seeded into the installer's skip list so they are never re-linked
 - `~/.local/state/wsm/backup/` — what `wsm install -f` moved aside; wsm's only state (what is installed is read off the links)
 - `~/.local/bin/<tool>` — each stowed from its package (`core/anfs`, `core/ppm`, `core/pcm`, ...)
-- `~/.config/sh/<band>/*.sh`, `~/.config/zsh/<band>/*.zsh`, `~/.config/bash/<band>/*.bash` — package-contributed shell snippets (see Shell Integration). `ppm.*` and `mise.*` come from `core/ppm`, `10-lib/anfs.sh` and `10-lib/anfs-events.sh` from `core/anfs`
+- `~/.config/sh/<band>/*.sh`, `~/.config/zsh/<band>/*.zsh`, `~/.config/bash/<band>/*.bash` — package-contributed shell snippets (see Shell Integration). `ppm.sh` and `mise.sh` come from `core/ppm`, `10-lib/anfs.sh`, `10-lib/anfs-events.sh` and `10-lib/anfs-shell.sh` from `core/anfs`
 - `~/.local/lib/anfs/` — what every tool sources (paths, sources, resolve, link, manifest, files,
   platform): one link into `core/anfs` (`links: [.local/lib/anfs/]`), so a pulled library is there
   at once. `~/.local/lib/{ppm,pcm,pmm}` are directory links too (Linking: a tool's own library
@@ -2232,15 +2232,16 @@ need not be up; a run is its id or the id's last 8 characters:
 
 ## Shell Integration
 
-ppm supports multiple shells by convention, not by machinery: a package ships one file per
-shell it supports, and a file for a shell you don't use is simply never sourced. There are
-three tiers under `$XDG_CONFIG_HOME`, and a package ships only the ones it needs:
+ppm supports multiple shells by convention, not by machinery. A package's shell code is one file,
+`home/.config/sh/<band>/<pkg>.sh`, sourced by the bash and the zsh rc alike. There are three tiers
+under `$XDG_CONFIG_HOME`, and a package ships a per-shell file only for code that won't *parse* in
+the other shell:
 
 | Path in the package | Sourced by | Holds |
 | --- | --- | --- |
-| `home/.config/sh/<band>/<name>.sh` | the bash **and** zsh rc | portable: aliases, exports, PATH, plain functions |
-| `home/.config/zsh/<band>/<name>.zsh` | the zsh rc | zsh-only: completions, `mise activate zsh`, `$+functions` |
-| `home/.config/bash/<band>/<name>.bash` | the bash rc | bash-only: `mise activate bash`, bash completions |
+| `home/.config/sh/<band>/<name>.sh` | the bash **and** zsh rc | everything that parses in both: aliases, exports, PATH, functions, completions (`anfs_complete`), activation (`mise activate $ANFS_SHELL`) |
+| `home/.config/zsh/<band>/<name>.zsh` | the zsh rc | only what bash can't parse: glob qualifiers (`*(N.)`), `${(f)…}` flags, `emulate`, `zstyle`, `bindkey`, the rc's own options (stack/zsh), oh-my-zsh |
+| `home/.config/bash/<band>/<name>.bash` | the bash rc | only what zsh can't parse |
 | `home/.config/fish/conf.d/<name>.fish` | fish itself | fish autoloads `conf.d`, so no rc glue is needed |
 
 Every snippet is in a band directory (ADR anfs-001), one level down, the same bands in each tier.
@@ -2249,7 +2250,7 @@ The band says *when* the file loads, never whose it is:
 | Band | Holds |
 | --- | --- |
 | `00-env/` | exports, PATH (`ensure_path`), mise's activation; no `command -v` guards on what this band puts on PATH |
-| `10-lib/` | functions other snippets call as they load (`zcomp`, `load_conf`, `os`, `zsrc`, the in-shell events, `_anfs_cd`); definitions |
+| `10-lib/` | functions other snippets call as they load (`anfs_complete`, `load_conf`, `os`, `zsrc`, the in-shell events, `_anfs_cd`); definitions |
 | `20-tools/` | a tool's setup, guarded on `command -v`: wrappers, completions, its aliases (most files) |
 | `30-ui/` | keybindings, the prompt, fzf, the shell's own interactive aliases |
 | `80-user/` | redefines something a lower band did; runs after them |
@@ -2263,13 +2264,40 @@ snippet outside a band.
 
 Rules:
 
-- **Portable first.** Anything that works in both shells goes in `sh/`. Only genuinely
-  shell-specific code gets a per-shell file. This is what stops every package from
-  triplicating the same aliases.
-- **Order is `sh/` then `<shell>/`.** A `sh/` file must not rely on a helper defined in a
-  `<shell>/` file at *source* time; calling one at *runtime* is fine. `sh/20-tools/ppm.sh` does exactly
-  that: it defines the `ppm()` wrapper and calls `_ppm_shell_reload` (defined per shell) only
-  after a successful `install`/`remove`/`src update`.
+- **Portable by default; a per-shell file only for what won't parse.** Everything goes in `sh/`.
+  A `zsh/` or `bash/` file is allowed only for code the other shell cannot *parse*: zsh syntax
+  (glob qualifiers like `*(N.)`, `${(f)…}` and other flags, `${files:#…}`, `f() { cmd }` without
+  the `;`) fails bash even on a branch it never takes. Branching on the shell inside a `sh/` file
+  is fine for a line or two (`[ "$ANFS_SHELL" = zsh ]`) around commands that parse in both and
+  only exist in one (`vared`, `whence -p`, `type -P`, `noglob` in an alias's text). In `sh/`:
+  `command -v` and `typeset -f`, not `$+commands` or `$+functions`; `printf`, not `print`; no
+  array indexing (zsh counts from 1, bash from 0: `for x in "${a[@]}"` and `a+=(x)` are the same
+  in both); `local` before use; an alias a function of the same file calls is defined above it
+  (both shells expand aliases when the function is defined). stack's
+  `packages/bash/tests/portable.bats` runs `bash -n` and `zsh -n` on every `sh/` file of core,
+  stack, cnfs and rjayroach, and loads them all in both shells. What stays per-shell today:
+  core/anfs's noglob aliases (`zsh/20-tools/anfs.zsh`), stack/nvim's `viall`, stack/zsh's own
+  completion, history, options, keys and prompt, and stack/oh-my-zsh.
+- **`ANFS_SHELL`** is `zsh` or `bash`, set by each rc in its base-environment block before any
+  snippet: a shell variable, not exported, so a child shell of the other kind sets its own and a
+  script never sees a stale one. It takes the one-word differences in one line:
+  `eval "$(mise activate "$ANFS_SHELL")"`, `eval "$(fzf --"$ANFS_SHELL")"`, `fnox activate`.
+- **Completion is `anfs_complete <cmd> [args...]`** (core/anfs, `sh/10-lib/anfs-shell.sh`), in a
+  `20-tools/` file, in both shells. It runs `<cmd> <args...> $ANFS_SHELL` (no args:
+  `<cmd> completion $ANFS_SHELL`), so a tool whose subcommand differs passes it
+  (`anfs_complete varlock complete`, `anfs_complete solana completion --shell`). The output is
+  cached, regenerated when it is missing or older than the command, its
+  `~/.local/lib/<cmd>/completion.sh`, or (an anfs tool, in `~/.local/bin`) `lib/anfs/cli.sh`. zsh:
+  `$PPM_FPATH/_<cmd>` (stack/zsh puts it on fpath and runs compinit after every snippet; `zsrc -c
+  <cmd>` regenerates it). bash: `$XDG_CACHE_HOME/bash/completions/<cmd>`, sourced, and skipped
+  altogether when `complete -p <cmd>` already has one (a reload, or a script that declares
+  readonly variables, varlock's). A command not on PATH as a file (absent, or only a function of
+  that name) does nothing, silently, so a call needs no guard. `os` (macos, linux, unknown) and
+  `load_conf` (the body of every `<x>conf` helper: `mconf`, `sconf`, `tconf`...) are in the same
+  file.
+- **`_ppm_shell_reload`** (core/ppm's `sh/20-tools/ppm.sh`) is the shell's reload, called by the
+  `ppm()` and `anfs()` wrappers after a successful `install`/`remove`/`src update`: stack/zsh's
+  `zsrc` in zsh (which re-sources every snippet and runs compinit), `~/.bashrc` again in bash.
 - **Every `cd` goes through `_anfs_cd`.** A tool's `cd` is a wrapper in its own `sh/20-tools/<tool>.sh`
   (portable, never a `.zsh`) that calls `_anfs_cd [-s WORD] TOOL DEFAULT ARG...` from
   `sh/10-lib/anfs.sh`: it runs `TOOL [WORD] path ARG...`, cds on exit 0 or 3 (stale, path still
@@ -2298,7 +2326,7 @@ Rules:
   `$BIN_DIR`, unconditionally. Each call prepends, so that order leaves `~/.local/bin` first.
 - **`ensure_path` is rc-provided base API in both shells.** `.zshrc` and `.bashrc` each define it
   before their snippet loop, so a portable `sh/` snippet may call it, not only a `zsh/` or
-  `bash/` one (`stack/solana` does today from `.zsh`).
+  `bash/` one (`stack/ruby`, `stack/go` and `stack/solana` do).
 - **A shell whose rc path is fixed has to move the distro's file aside.** `~/.bashrc` exists on
   stock Debian and Fedora, so `stack/bash`'s `pre_install` renames it to `.bashrc.pre-ppm` (and
   `post_remove` restores it); otherwise the install stops on it and `-f` would move it aside. Note
@@ -2325,13 +2353,18 @@ Rules:
 - **The rc only loads for interactive shells** (`case $- in *i*)` in bash, zsh's own rule for
   `.zshrc`). So `ssh host 'ppm ...'` gets the real `ppm` binary from PATH, not the wrapper, and
   no mise activation. Test with `bash -lic`, never `bash -lc`.
-- **The rc loads tier-major, band by band**: the `sh/` tier, then `<shell>/`, the same order in
-  zsh and bash; within a tier `00-env/`, `10-lib/`, `20-tools/`, `30-ui/`, `80-user/`,
-  `90-local/`, each `<band>/*.<ext>`. Nothing else in a tier is loaded: not a file at its top,
-  not another directory. mise's activation is in `00-env/` because it puts every mise tool on
-  PATH, which the `20-tools/` guards need; a `<shell>/` tier's activation comes after the whole
-  `sh/` tier, so a `sh/` file never needs a mise tool at load time. The rc is for bash 5.2+, the
-  floor (below): `.bashrc` under an older bash sets the base environment and loads no snippets.
+- **The rc loads band-major** (ADR anfs-001, its 2026-12-12 addendum): for each band in order,
+  `00-env/`, `10-lib/`, `20-tools/`, `30-ui/`, `80-user/`, `90-local/`, it sources
+  `sh/<band>/*.sh` and then `<shell>/<band>/*.<shell>`: `sh/00-env`, `zsh/00-env`, `sh/10-lib`,
+  `zsh/10-lib`, and so on, the same in zsh and bash. The band says when a file loads, whichever
+  tier it is in. So an alias in `sh/20-tools/` comes after a framework loaded in `zsh/10-lib/`
+  (oh-my-zsh's plugin aliases of the same name lose to ours, as they did when ours were zsh
+  files), and mise, activated in `00-env/`, is on PATH for every `20-tools/` guard. The within-band
+  rule above is what makes this safe: a `sh/` file never calls, as it loads, a function a
+  `<shell>/` file of its band defines. Nothing else in a tier is loaded: not a file at its top,
+  not another directory. stack/zsh's `.zshrc` and `zsrc` share one list (`_zsh_snippets`);
+  stack/bash's `.bashrc` has the same loop. The rc is for bash 5.2+, the floor (below): `.bashrc`
+  under an older bash sets the base environment and loads no snippets.
 - **In-shell events: `anfs_on` / `anfs_emit`** (`sh/10-lib/anfs-events.sh`, core/anfs, ADR
   anfs-001). One package's snippet hooks into another's function without depending on load
   order: `anfs_on <tool>.<event> <function>` registers (idempotent, called in registration
@@ -2342,9 +2375,11 @@ Rules:
   later `anfs_on` for it is called at once: a tool fires `<tool>.loaded` that way at the end of
   its snippet. Registering for a tool that is not installed needs no guard. `anfs_on --list`
   shows what is registered. In-shell only: `anfs_publish` writes the durable event log.
-- **Guard every helper borrowed from another package.** `core/anfs`'s files use `stack/zsh`'s
-  `zcomp`, `zsrc` and `load_conf` when present and degrade silently when not, because ppm must
-  not depend on a package repo. The dependency is one-way: `stack/zsh` knows nothing of ppm.
+- **The helpers are core's; nothing in core borrows from a package repo.** `anfs_complete`, `os`,
+  `load_conf` and the events are core/anfs's (`sh/10-lib/`), so core's snippets (`mconf`,
+  `sconf`, `cconf`, the completions) work in bash and need no shell package. The one runtime call
+  the other way is `_ppm_shell_reload` asking for stack/zsh's `zsrc`, looked up when it runs
+  (`command -v`). stack/zsh knows nothing of ppm.
 - **Don't declare software the bootstrap owns.** `core/anfs` ships mise's activation but no
   `brew: [mise]`, and `stack/bash` declares no `brew: macos: [bash]` — both are untracked
   `install.sh` bootstrap formulas, and declaring them would let `ppm remove` uninstall what ppm
