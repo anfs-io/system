@@ -24,10 +24,10 @@ alias ppsa="pps --all"
 alias prm="podman rm"
 
 # podman compose
-alias pc="podman compose $@"
-alias pcd="pc down $@"
-alias pcu="pc \up $@"
-alias pcud="pc \up - $@"
+alias pc="podman compose"
+alias pcd="pc down"
+alias pcu="pc \up"
+alias pcud="pc \up -"
 
 # docker
 alias docker=podman

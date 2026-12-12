@@ -1,6 +1,8 @@
 version: 0.1.3
 author: rjayroach
 description: Podman and podman-compose, set up for rootless containers
+depends:
+  - anfs
 # Linux takes podman from the distro: rootless setup and the systemd socket are wired up there
 brew:
   macos: [podman, podman-compose]

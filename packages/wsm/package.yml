@@ -1,4 +1,7 @@
 version: 0.14.1
 author: rjayroach
 description: The work space manager (wsm), puts spaces from sources in place
-# No dependencies: wsm is one bash script, and the yq and git it uses are base software.
+# anfs: its library and shell helpers. Otherwise wsm is one bash script, and the yq and git it uses
+# are base software.
+depends:
+  - anfs

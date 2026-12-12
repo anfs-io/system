@@ -2,6 +2,7 @@ version: 0.4.3
 author: rjayroach
 description: The container manager (pcm), podman compose services with their config
 depends:
+  - anfs
   - podman
   - varlock
 links: [.local/lib/pcm/]

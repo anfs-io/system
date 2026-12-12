@@ -1,5 +1,7 @@
 version: 0.1.4
 author: rjayroach
 description: varlock, which checks and loads .env files against their schema
+depends:
+  - anfs
 # The tap ships macOS and Linux (x64/arm64) builds
 brew: [dmno-dev/tap/varlock]
