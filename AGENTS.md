@@ -95,6 +95,12 @@ removes it anyway). Tests: `packages/anfs/tests/system.bats`.
   the tool (a package of its name: `system`'s `core/pcm` for `core/ui`); that tool is checked
   once the packages have run, before its kind (69 if it is still missing), and what it has is
   read then.
+- Containers on a machine that can't run them (`pcm machine supported` is 69: a Mac VM) are a
+  warning, not a failure: pcm's line, then `anfs: containers need virtualization: on a host that
+  has it, pcm up <containers>`; no `pcm install`, no container status, the rest goes on and the
+  install is 0. They are recorded, so the stack is `partial`. Any other exit of the query (an
+  older pcm's 64) installs as before. Any other failure stays fatal, and what a kind failed to
+  install gets no `status:` (`pcm install` is `pcm up` already).
 - `--build` installs only packages and skills (what belongs in an image), no `status:`; the record
   says `build: true`.
 - `-t/--target` takes only `host` for now; anything else is 64 (container: and machine: are plan

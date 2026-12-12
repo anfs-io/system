@@ -379,6 +379,7 @@ stack_install() {
 
   local rc=0 closure
   local -a items
+  local -A nostatus=()
   for k in $STACK_KINDS; do
     [[ -n "${need[$k]:-}" ]] || continue
     # Its tool came with the packages: what is there, now that it can be asked
@@ -400,9 +401,26 @@ stack_install() {
       done
     fi
     read -ra items <<< "${todo[$k]:-}"
+    # Containers on a machine that can't run them (a Mac VM: pcm machine supported is 69, and pcm
+    # says why): not installed, no status, a warning; the rest of the install goes on
+    if [[ "$k" == containers ]] && _stack_no_containers; then
+      local all=""
+      for line in "${rows[@]}"; do
+        IFS="$_STACK_US" read -r kk r s f <<< "$line"
+        [[ "$kk" == containers ]] || continue
+        all+="$r "
+        nostatus[$kk|$r]=1
+      done
+      echo "anfs: containers need virtualization: on a host that has it, pcm up ${all% }" >&2
+      items=()
+    fi
     if [[ ${#items[@]} -gt 0 ]]; then
       echo "== $(stack_tool "$k") install ${items[*]}"
-      _stack_install_kind "$k" "${items[@]}" || rc=1
+      if ! _stack_install_kind "$k" "${items[@]}"; then
+        rc=1
+        # What failed to install gets no status: pcm install is pcm up already
+        for r in "${items[@]}"; do nostatus[$k|$r]=1; done
+      fi
     fi
     # Recorded as the install goes, so a failed one leaves what it did
     for q in "${STACK_ORDER[@]}"; do
@@ -417,8 +435,24 @@ stack_install() {
     done
   done
 
-  $build || _stack_apply_status "${rows[@]}" || rc=1
+  if ! $build; then
+    local -a st=()
+    for line in "${rows[@]}"; do
+      IFS="$_STACK_US" read -r k r s f <<< "$line"
+      [[ -n "${nostatus[$k|$r]:-}" ]] || st+=("$line")
+    done
+    [[ ${#st[@]} -eq 0 ]] || _stack_apply_status "${st[@]}" || rc=1
+  fi
   return $rc
+}
+
+# Whether pcm says containers can't run on this machine: `pcm machine supported` is 69 (its
+# reason on stderr). Anything else, an older pcm's 64 for an unknown command included, is false:
+# pcm install then runs and fails as it would.
+_stack_no_containers() {
+  local rc=0
+  "$ANFS_BIN_DIR/pcm" machine supported </dev/null >/dev/null || rc=$?
+  [[ $rc -eq 69 ]]
 }
 
 # Whether the packages among <rows> install <tool> (a package of its name, from any source)

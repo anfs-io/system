@@ -72,8 +72,16 @@ stub() {
 #!/bin/bash
 t="${0##*/}" have="$ST/${0##*/}.have"
 touch "$have"
-case "$*" in *--json*) ;; *) echo "$t $*" >> "$LOG" ;; esac
+case "$*" in *--json*|"machine supported") ;; *) echo "$t $*" >> "$LOG" ;; esac
 cmd="$1"; shift
+# pcm: $ST/pcm.nomachine is a Mac VM (69); $ST/pcm.fail names containers whose install fails
+if [ "$t:$cmd ${1:-}" = "pcm:machine supported" ]; then
+  [ -e "$ST/pcm.nomachine" ] || exit 0
+  echo "pcm: this Mac has no hardware virtualization (a VM?)" >&2; exit 69
+fi
+if [ "$t:$cmd" = pcm:install ] && [ -e "$ST/pcm.fail" ]; then
+  for a in "$@"; do grep -qx -- "$a" "$ST/pcm.fail" && exit 1; done
+fi
 # wsm: a prefix stands for the spaces under it
 expand() {
   local a
@@ -334,6 +342,43 @@ YML
   [[ "$output" == *"pmm is not installed"* ]]
   [ ! -s "$LOG" ]
   [ ! -d "$RECORDS" ]
+}
+
+@test "install: containers on a machine that can't run them are a warning, not a failure; partial" {
+  touch "$ST/pcm.nomachine"
+  run "$ANFS" install -y lgat/app </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"pcm: this Mac has no hardware virtualization"* ]]
+  [[ "$output" == *"anfs: containers need virtualization: on a host that has it, pcm up core/ui core/db"* ]]
+  run cat "$LOG"
+  [ "${lines[0]}" = "ppm install -y stack/git stack/ruby" ]
+  [ "${lines[2]}" = "wsm install -y lgat/" ]
+  [ "${lines[3]}" = "pmm install -y core/vm" ]
+  # no pcm install, no pcm up; the other statuses still run
+  not grep -q "^pcm " "$LOG"
+  grep -qx "pmm stop core/vm" "$LOG"
+  grep -qx "wsm repo install lgat/" "$LOG"
+  # recorded, not there: the stack is partial
+  [ "$(yq -r '[.resources[] | select(.kind == "containers") | .resource] | join(" ")' "$RECORDS/lgat/app.yml")" = "core/ui core/db" ]
+  run "$ANFS" list </dev/null
+  [[ "$output" == *"lgat/app"$'\t'"partial"* ]]
+}
+
+@test "install: a container that fails to install is still fatal, and gets no pcm up" {
+  echo core/ui > "$ST/pcm.fail"
+  run "$ANFS" install -y lgat/app </dev/null
+  [ "$status" -eq 1 ]
+  grep -qx "pcm install -y core/ui core/db" "$LOG"
+  not grep -q "^pcm up" "$LOG"
+  grep -qx "pmm stop core/vm" "$LOG"
+}
+
+@test "install: a pcm that doesn't know machine supported (not 69) installs as before" {
+  printf '#!/bin/bash\n[ "$1" = list ] && { echo "[]"; exit 0; }\n[ "$1" = machine ] && exit 64\necho "pcm $*" >> "$LOG"\n' > "$HOME/.local/bin/pcm"
+  run "$ANFS" install -y lgat/app </dev/null
+  [ "$status" -eq 0 ]
+  grep -qx "pcm install -y core/ui core/db" "$LOG"
+  grep -qx "pcm up core/ui" "$LOG"
 }
 
 @test "install --build: only ppm and psm, no status; recorded" {
