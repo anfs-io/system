@@ -1020,8 +1020,10 @@ depends:
   `ppm category list` lists the categories, `ppm list --categories=ai` the layers in one, and `ppm install @ai`
   (or `remove`) expands to its bare names, skipping those whose `platforms` exclude this machine.
 - `meta` — free-form map that ppm never reads, for other packages to read. `ai/*` agent packages
-  declare `meta: {agent: <skills-cli-id>}` (one id or a list), which `psm` targets. Package
-  metadata goes here rather than in a new top-level key, which would be a declared resource.
+  declare `meta: {agent: <skills-cli-id>}` (one id or a list), which `psm` targets. A package whose
+  command reads secrets declares them as `meta: {fnox: {wrap: {<command>: [<VAR>...]}}}`, which
+  stack/fnox reads from every installed layer to wrap the command (its AGENTS.md, "Declared wraps").
+  Package metadata goes here rather than in a new top-level key, which would be a declared resource.
 
 **How the files are placed: `links:`, `files:`, `platforms:`** (`lib/anfs/manifest.sh`; the same
 vocabulary in a space's `space.yml`, see wsm). Everything under `home/` is linked file by file,

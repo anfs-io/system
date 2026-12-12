@@ -261,7 +261,8 @@ meta_deps() {
 # hands it to ppm_resource_<key>, a function another package contributes in PPM_EXT_DIR/<package>/.
 # A key with no handler is not an error: the installer reports it in the end-of-run messages.
 # `meta:` is ppm's but ppm never reads it: a free-form map for other packages to read, such as the
-# `meta.agent` ids core/psm syncs skills to. Put package metadata there, not in a top-level key.
+# `meta.agent` ids core/psm syncs skills to, or the `meta.fnox.wrap` commands and variables
+# stack/fnox wraps. Put package metadata there, not in a top-level key.
 PPM_CORE_KEYS="version author description depends platforms categories brew cask system meta onboard links files"
 
 # Top-level keys of a package.yml that ppm core does not own, one per line
