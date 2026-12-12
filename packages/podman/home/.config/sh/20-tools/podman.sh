@@ -12,11 +12,8 @@ export PODMAN_COMPOSE_WARNING_LOGS=false
 
 anfs_complete podman
 
-# On macOS, start the machine when it is not running. This asks `podman machine inspect` on every
-# interactive start. command: core/pcm's podman() wrapper (20-tools/pcm.sh) need not be defined yet
-if [ "$(os)" = "macos" ] && [ "$(command podman machine inspect --format '{{.State}}' 2>/dev/null)" != "running" ]; then
-  command podman machine start
-fi
+# The podman machine (macOS) is not started here: `pcm up` creates and starts it when a container
+# needs it (and says so on a Mac without hardware virtualization); by hand, `podman machine start`.
 
 # podman
 alias pps="podman ps"
