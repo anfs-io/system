@@ -9,7 +9,7 @@
 #
 # Every other step belongs to an installed package, which declares it in package.yml (`onboard:`)
 # and implements it in its install.sh: stack/git brings your git identity and GitHub, stack/ssh
-# your key, stack/op 1Password. The contract is in lib/ppm/onboard.sh. anfs knows none of them by
+# your key. The contract is in lib/ppm/onboard.sh. anfs knows none of them by
 # name: it reads the declarations, orders the steps by their `after:` and `before:`, and runs
 # each through `ppm __onboard`.
 #
@@ -97,7 +97,7 @@ _ob_pkg_installed() {
 }
 
 # The option specs packages declare (onboard.options), each once. From every package, installed
-# or not: `anfs onboard --install op --vault Dev` must know --vault before op is there.
+# or not: `anfs onboard --install ssh --key local` must know --key before ssh is there.
 onboard_options() {
   local -a files=()
   command -v yq >/dev/null 2>&1 || return 0
