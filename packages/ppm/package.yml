@@ -1,8 +1,8 @@
-version: 0.2.11
+version: 0.2.12
 author: rjayroach
 description: The package manager (ppm), installs and links packages from sources
-depends:
-  - anfs
+# Not anfs, though its snippets call anfs's helpers: anfs depends on ppm, so the two are always
+# installed together (install.sh links both)
 # ~/.local/lib/ppm is one link: a library a pull brings is there at once, with no reinstall. Other
 # packages extend ppm in ~/.local/lib/ppm.d/<package>/ (core AGENTS.md, "Linking")
 links: [.local/lib/ppm/]

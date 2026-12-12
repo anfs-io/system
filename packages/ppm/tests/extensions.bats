@@ -99,8 +99,6 @@ ppm() {
 @test "core/ppm installs lib/ppm as one directory link, relative, into its source" {
   # core/ppm from a copy of this clone's package, its lib/ppm first linked absolute (as by hand)
   cp -R "$PKGS/ppm" "$SRC/packages/ppm"
-  # core/ppm depends on anfs: an empty one stands in
-  mkdir -p "$SRC/packages/anfs" && printf 'version: 0.0.1\n' > "$SRC/packages/anfs/package.yml"
   rm "$HOME/.local/lib/ppm"
   ln -s "$SRC/packages/ppm/home/.local/lib/ppm" "$HOME/.local/lib/ppm"
   run ppm install t/ppm
