@@ -310,3 +310,133 @@ remote() {
   [ "$(ls "$core/containers")" = ui ]
   [ -z "$(find "$core/machines" -mindepth 1 -maxdepth 1 ! -name images ! -name profiles.yml)" ]
 }
+
+# --- your own repo (gitsrc_add_own, gitsrc_own_alias, gitsrc_own_repo) ----------------------------
+
+# A bare remote holding an anfs package whose user.list is stdin; prints its file:// URL
+own_remote() {
+  local bare="$T/remotes/$1.git" work="$T/work/$1"
+  git init -q --bare "$bare"
+  git init -q "$work"
+  mkdir -p "$work/packages/anfs/home/.config/anfs"
+  cat > "$work/packages/anfs/home/.config/anfs/user.list"
+  git -C "$work" add -A
+  git -C "$work" commit -qm init
+  git -C "$work" push -q "$bare" HEAD:refs/heads/main
+  git -C "$bare" symbolic-ref HEAD refs/heads/main
+  echo "file://$bare"
+}
+
+@test "own: a URL's ssh and https forms are one (GitHub's path case-blind); a port and .git dropped" {
+  for u in git@github.com:Rjay/anfs.git ssh://git@github.com/rjay/anfs https://github.com/rjay/anfs/; do
+    gitsrc_url_norm "$u"; [ "$REPLY" = github.com/rjay/anfs ]
+  done
+  gitsrc_url_norm ssh://git@Host:2222/O/r.git; [ "$REPLY" = host/O/r ]
+  gitsrc_url_norm file:///x/y.git; [ "$REPLY" = /x/y ]
+}
+
+@test "own: a git URL is cloned, then kept under the alias its own list gives it" {
+  local url
+  url=$(own_remote me <<<"# mine
+file://$T/remotes/me.git  me
+file:///x/other.git  other")
+  printf 'file:///x/stack.git  stack\n' > "$GITSRC_USER_LIST"
+  run gitsrc_add_own "$url"
+  [ "$status" -eq 0 ]
+  [ "${lines[${#lines[@]}-1]}" = me ]
+  [ -f "$T/repos/me/packages/anfs/home/.config/anfs/user.list" ]
+  [ ! -e "$T/repos/user" ]
+  [ "$(head -1 "$GITSRC_USER_LIST")" = "$url  me" ]
+  not grep -q '  user$' "$GITSRC_USER_LIST"
+  grep -qx 'file:///x/stack.git  stack' "$GITSRC_USER_LIST"
+}
+
+@test "own: the list may name the repo by its origin in another form (ssh for https)" {
+  local url dir="$T/clone"
+  url=$(own_remote me <<<"git@github.com:You/Anfs.git  you")
+  git clone -q "$url" "$dir"
+  git -C "$dir" remote set-url origin https://github.com/you/anfs
+  gitsrc_own_alias "$dir" "$url"
+  [ "$REPLY" = you ]
+}
+
+@test "own: a local path is listed where it is, under the alias its list gives that path" {
+  local dir="$T/mine"
+  mkdir -p "$dir/packages/anfs/home/.config/anfs"
+  printf '%s  mine\n' "$dir" > "$dir/packages/anfs/home/.config/anfs/user.list"
+  run gitsrc_add_own "$dir"
+  [ "$status" -eq 0 ]
+  [ "${lines[${#lines[@]}-1]}" = mine ]
+  [ "$(head -1 "$GITSRC_USER_LIST")" = "$dir  mine" ]
+  [ "$(readlink "$T/repos/mine")" = "$dir" ]
+}
+
+@test "own: a local path whose list names it only by its origin URL gets that alias" {
+  local url dir="$T/clone"
+  url=$(own_remote me <<<"git@github.com:you/anfs  you")
+  git clone -q "$url" "$dir"
+  git -C "$dir" remote set-url origin https://github.com/you/anfs.git
+  run gitsrc_add_own "$dir"
+  [ "$status" -eq 0 ]
+  [ "${lines[${#lines[@]}-1]}" = you ]
+  [ "$(head -1 "$GITSRC_USER_LIST")" = "$dir  you" ]
+}
+
+@test "own: a list that names no source for the repo: 'user', with a warning" {
+  local url
+  url=$(own_remote me <<<"file:///x/other.git  other")
+  run gitsrc_add_own "$url"
+  [ "$status" -eq 0 ]
+  [ "${lines[${#lines[@]}-1]}" = user ]
+  [[ "$output" == *"lists no source for the repo itself"* ]]
+  [ -d "$T/repos/user/packages/anfs" ]
+  [ "$(head -1 "$GITSRC_USER_LIST")" = "$url  user" ]
+}
+
+@test "own: no anfs package (no user.list): 'user'" {
+  local url
+  url=$(remote plain)
+  run gitsrc_add_own "$url"
+  [ "${lines[${#lines[@]}-1]}" = user ]
+  [ -f "$T/repos/user/README" ]
+}
+
+@test "own: its alias already cloned from the same repo: that clone is used, the new one dropped" {
+  local url
+  url=$(own_remote me <<<"file://$T/remotes/me.git  me")
+  git clone -q "$url" "$T/repos/me"
+  run gitsrc_add_own "$url"
+  [ "${lines[${#lines[@]}-1]}" = me ]
+  [ ! -e "$T/repos/user" ]
+  [ -d "$T/repos/me/.git" ]
+}
+
+@test "own: its alias taken by another repo: kept as 'user', with a warning" {
+  local url
+  url=$(own_remote me <<<"file://$T/remotes/me.git  me")
+  git clone -q "$(remote other)" "$T/repos/me"
+  run gitsrc_add_own "$url"
+  [ "${lines[${#lines[@]}-1]}" = user ]
+  [[ "$output" == *"is not a clone of"* ]]
+  [ -d "$T/repos/user/packages/anfs" ]
+}
+
+@test "own_repo: the source whose user.list is linked; else 'user' when listed; else none" {
+  local url
+  url=$(own_remote me <<<"file://$T/remotes/me.git  me")
+  gitsrc_add_own "$url" >/dev/null 2>&1
+  gitsrc_collect
+  # a plain list: nothing is linked, and no 'user' source
+  run gitsrc_own_repo
+  [ "$status" -eq 1 ]
+  cp "$T/repos/me/packages/anfs/home/.config/anfs/user.list" "$T/plain.list"
+  ln -sf "$T/repos/me/packages/anfs/home/.config/anfs/user.list" "$GITSRC_USER_LIST"
+  gitsrc_collect
+  gitsrc_own_repo
+  [ "$REPLY" = me ]
+  rm "$GITSRC_USER_LIST"
+  printf 'file:///x/u.git  user\n' > "$GITSRC_USER_LIST"
+  gitsrc_collect
+  gitsrc_own_repo
+  [ "$REPLY" = user ]
+}

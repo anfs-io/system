@@ -29,8 +29,9 @@
 #   7. Writes nothing into ~/.config but those links (core AGENTS.md, "Where files go"): no
 #      user.list (`anfs src add` makes it) and no settings file (a machine's own values are yours
 #      to put in ~/.config/<tool>/<tool>.local.env)
-#   8. With --repo: adds your customization repo as the "user" source (highest priority) and
-#      installs its anfs package, whose user.list (a link into the repo) is your source list
+#   8. With --repo: adds your customization repo (highest priority) under the alias its own
+#      user.list gives it ("user" when it names none) and installs its anfs package, whose
+#      user.list (a link into the repo) is your source list
 #   9. Runs 'anfs src update', installs your login shell's package from stack (bash or zsh:
 #      without it nothing puts Homebrew on an interactive shell's PATH), then 'anfs install
 #      system': the stack core/system, the whole toolkit — pcm, psm, wsm and the software they
@@ -62,7 +63,8 @@
 #                      Fedora (and derivatives that declare ID_LIKE=fedora)
 #
 # OPTIONS:
-#   --repo <url>    your customization repo (see `anfs onboard`), added as the "user" source
+#   --repo <url>    your customization repo (see `anfs onboard`), a git URL or a local path, added
+#                   under the alias its own user.list gives it ("user" when it names none)
 #                   (or set ANFS_INSTALL_REPO)
 #   --script-only   only clone anfs and link the base packages (needs yq: the
 #                   base packages' package.yml says how they are linked)
@@ -351,16 +353,16 @@ stow_base() {
 }
 
 
-# --repo: your customization repo (see `anfs onboard`), always registered as the "user" source
-# (highest priority). Its anfs package is a layer of core/anfs; installing it with -f replaces the
-# user.list `anfs src add` wrote with the repo's copy, which lists the repo itself, and puts its
-# anfs.env (if it ships one) over the default.
+# --repo: your customization repo (see `anfs onboard`), a git URL or a local path, registered at
+# the top of your list (highest priority) under the alias its own user.list gives it (`anfs src
+# __own`: the entry naming its URL or origin, GitHub's ssh and https forms alike, or its path),
+# "user" with a warning when it names none. Its anfs package is a layer of core/anfs; installing it
+# with -f replaces the user.list `anfs src add` wrote with the repo's copy, which lists the repo
+# itself under that same alias, and puts its anfs.env (if it ships one) over the default.
 install_repo() {
-  local alias="$PPM_USER_REPO_ALIAS"
-  local pkg_dir="$ANFS_SOURCES_HOME/$alias/packages/anfs"
-
-  anfs src add --top "$repo_url" "$alias"
-  anfs src update "$alias"
+  local alias pkg_dir
+  alias=$(anfs src __own "$repo_url") || die "could not add $repo_url as your repo"
+  pkg_dir="$ANFS_SOURCES_HOME/$alias/packages/anfs"
 
   if [[ ! -d "$pkg_dir" ]]; then
     warn "$repo_url has no anfs package; ~/.config/anfs/user.list stays a plain file"

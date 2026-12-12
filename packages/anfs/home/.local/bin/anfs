@@ -406,6 +406,8 @@ cmd_src_remove() {
 }
 cmd_src_ssh()    { gitsrc_ssh "$@"; }
 cmd_src_update() { gitsrc_update "$@"; }
+# Plumbing (install.sh --repo): add your own repo under the alias its user.list gives it; prints the alias
+cmd_src___own()  { gitsrc_add_own "$@"; }
 # `anfs src push`: every source and where it is, for lib/anfs/repo.sh's push command
 cmd_src_push() {
   local i

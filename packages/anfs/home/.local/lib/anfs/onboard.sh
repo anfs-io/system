@@ -24,7 +24,9 @@
 # Sourced by the anfs command, which provides tool() (the other tools, from ~/.local/bin),
 # _login_shell() and the gitsrc_* functions already set up for anfs's lists.
 
-# The alias your own repo always has: ppm's PPM_USER_REPO_ALIAS (lib/ppm/core.sh)
+# The alias a repo onboard starts gets (ppm's PPM_USER_REPO_ALIAS, lib/ppm/core.sh). One you
+# already have keeps the alias its own user.list gives it (gitsrc_add_own); which source is yours
+# is gitsrc_own_repo's answer.
 ONBOARD_USER_ALIAS=user
 _OB_SEP="|"
 
@@ -237,7 +239,8 @@ _onboard_packages() {
 _ob_user_entry() {
   local i
   gitsrc_collect
-  i=$(gitsrc_index "$ONBOARD_USER_ALIAS")
+  gitsrc_own_repo || return 0
+  i=$(gitsrc_index "$REPLY")
   [[ "$i" == 9999 ]] || printf '%s\n' "${GITSRC_URLS[$i]}"
 }
 
@@ -253,7 +256,7 @@ _onboard_repo_detect() {
   local entry
   entry=$(_ob_user_entry)
   if [[ -z "$entry" ]]; then
-    _ob_detail "no '$ONBOARD_USER_ALIAS' source"
+    _ob_detail "no repo of your own"
     return 1
   fi
   gitsrc_is_git_url "$entry" || entry="$(anfs_display "$entry") (on this machine only)"
@@ -302,12 +305,12 @@ _onboard_repo_init() {
   _ob_commit "$dir" "anfs onboard: the user source"
 }
 
-# A repo you already have: listed first, cloned, and its anfs package stowed over the plain list
-# (what install.sh --repo does)
+# A repo you already have: listed first under the alias its own user.list gives it, cloned, and
+# its anfs package stowed over the plain list (what install.sh --repo does)
 _onboard_repo_use() {
-  local alias="$ONBOARD_USER_ALIAS" url="$1" dir="$2"
-  gitsrc_add --top "$url" "$alias"
-  gitsrc_update "$alias" || anfs_die "could not clone $url"
+  local alias url="$1" dir
+  alias=$(gitsrc_add_own "$url") || anfs_die "could not clone $url"
+  dir="$ANFS_SOURCES_HOME/$alias"
   if [[ -d "$dir/packages/anfs" ]]; then
     tool ppm install -f "$alias/anfs" || anfs_die "ppm install -f $alias/anfs failed"
   else
@@ -338,7 +341,7 @@ _onboard_repo() {
       ;;
     *)
       gitsrc_is_git_url "$mode" || [[ -d "$mode" ]] || cli_usage_err "--repo is local, new, or a git URL, not '$mode'"
-      _onboard_repo_use "$mode" "$dir"
+      _onboard_repo_use "$mode"
       ;;
   esac
   _onboard_repo_detect

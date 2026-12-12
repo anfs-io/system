@@ -862,7 +862,8 @@ Every source is cloned once under `~/.local/share/anfs/sources/`:
 ~/.local/share/anfs/sources/   (each directory is named by its source alias)
   core/             ← this repo (the toolkit itself; anfs-io/system)
   stack/            ← the other default source (system.list): the packages, containers and skills
-  user/             ← your customization repo: the "user" source, highest priority
+  <you>/            ← your customization repo, highest priority: under the alias its own user.list
+                      gives it (`user` when it names none, and for one `anfs onboard` starts)
 ```
 
 This repo (`core/`) contains:
@@ -2545,7 +2546,10 @@ directory into another, skipping a set, and says who a link points into.
 
 ## Your Customization Repo
 
-The alias `user` (`PPM_USER_REPO_ALIAS` in `core.sh`) is always your own repo:
+Your own repo is the source whose `anfs` package's `user.list` is linked at
+`~/.config/anfs/user.list` (`gitsrc_own_repo` in `lib/anfs/sources.sh`; ppm's `ppm_user_repo`, for
+hooks), else the source `user` (`PPM_USER_REPO_ALIAS` in `core.sh`) when one is listed. It has
+the alias its own list gives it: `git@github.com:you/anfs  you` makes it `you`.
 
 - `anfs onboard` (its `repo` step, `lib/anfs/onboard.sh`) creates it locally: `git init` at `~/.local/share/anfs/sources/user`, an `anfs` package holding `user.list` (listing the repo itself, as a local path), registered at the top of `user.list`, then `ppm install -f user/anfs` swaps the plain `user.list` for a link into the repo. `--repo <url>` does what `install.sh --repo` does; `--repo new` is `local` plus stack/git's `publish` step creating it on GitHub and rewriting the `user` line to that URL. This replaced `ppm customize`.
 - `anfs onboard [--check] [step...]` is the whole walk from a fresh install, and it is extensible: anfs owns only the runner and two steps, `packages` (what the sources offer and is not installed) and `repo`. Every other step belongs to an installed package:
@@ -2555,9 +2559,18 @@ The alias `user` (`PPM_USER_REPO_ALIAS` in `core.sh`) is always your own repo:
   - Nothing is recorded: a rerun does only what is missing. `-y` takes proposals but never installs an offer, authorizes a key, picks a vault or publishes a repo; those need their option.
   - `stack/git` (identity, github, publish) and `stack/ssh` (key, access) use it. (`stack/op`'s 1Password steps, pm, pm-key and pm-github, were removed in anfs-dev's secrets/03: secrets setup is vsm's; onboarding is being redesigned, `units/onboarding.md`.) Tests: `packages/anfs/tests/onboard.bats` (the runner, with a fixture source) and stack's `packages/git/tests/onboard.bats` (those steps, with `gh` and `ssh-add` stubbed).
 - Its `anfs` package is a layer of `core/anfs`, so files it ships win over the toolkit's defaults: its `user.list`, and an `anfs.env` of its own if it wants one (it replaces core's whole; a machine's values belong in `anfs.local.env`, a tool's in `~/.config/<tool>/<tool>.local.env`).
-- `install.sh --repo <url>` registers that URL as `user` and installs `user/anfs` with `-f`.
-- `ppm file claim` defaults to it.
-- Local-path sources are never pulled: after pushing it, set the `user` line in `user.list` to the git URL.
+- `install.sh --repo <url>` (a git URL or a local path) and `anfs onboard --repo <url>` add it with
+  `gitsrc_add_own` (`anfs src __own <url>`, plumbing, prints the alias): at the top of the list,
+  under the alias its own `user.list` gives it, then `ppm install -f <alias>/anfs`. The entry is
+  found by URL (the given one, or the clone's `origin`; `gitsrc_url_norm` makes GitHub's ssh and
+  https forms one) or, for a local path, by the path. A git URL is cloned as `user` first (the list
+  is in the clone), then moved to its alias (a clone of the same repo already there is used
+  instead; another repo there keeps it `user`). A list that names it nowhere: `user`, with a
+  warning, since once that list is linked nothing would list the repo. Before this, `--repo`
+  always used `user`, so a repo whose list names itself otherwise dropped off the list when its
+  `user.list` was linked (`user/anfs`'s links then stopped core/anfs's install).
+- `ppm file claim` defaults to it (`PPM_DEFAULT_REPO` unset: `ppm_user_repo`).
+- Local-path sources are never pulled: after pushing it, set its line in `user.list` to the git URL.
 
 ## Homebrew Ownership
 
@@ -2568,7 +2581,7 @@ Homebrew supports one owner per installation (`/opt/homebrew` on Apple silicon m
 Three levels of ownership for an individual file: ppm owns it (default), *you* own it in
 *your repo* (`claim`), or *you* own it locally with ppm detached (`protect`).
 
-- `ppm file claim <file...> [--repo REPO] [--package NAME]` copies files into `REPO/NAME/home/` and links them from there (`anfs_link_one`, that file only). The default repo is `$PPM_DEFAULT_REPO` (default `user`, settable in `ppm.local.env`). The default package has the same name as the owning package. A new package with a different name gets `depends: [<owner>]`.
+- `ppm file claim <file...> [--repo REPO] [--package NAME]` copies files into `REPO/NAME/home/` and links them from there (`anfs_link_one`, that file only). The default repo is `$PPM_DEFAULT_REPO` (default: your own repo, `ppm_user_repo`; settable in `ppm.local.env`). The default package has the same name as the owning package. A new package with a different name gets `depends: [<owner>]`.
 - `ppm file add <repo/package> <file...>` is `claim` for files no package owns yet (`ppm file claim <file...> --package repo/package`; `--package` accepts that form everywhere). The target is mandatory and the package is created if missing. Directories are refused: pass `dir/*` and let the shell expand it, so exactly the named files move. Directories are always real with a link per file, so files a tool creates there later stay local until added too.
 - **Never put a space in a package**: a space is a directory with a `space.yml` under a source's `spaces/`, and wsm links it into `WSM_SPACES_HOME` (and implode unlinks it). A space stowed by ppm would be files no tool can remove. Files in a wsm tree go into the source with `wsm add`, not `ppm file add`.
 - Protected files are refused by `claim`/`add` (unprotect first): claim would link them again.

@@ -92,14 +92,15 @@ onboard_choose() {
 }
 
 onboard_user_repo() {
-  local dir="$ANFS_SOURCES_HOME/$PPM_USER_REPO_ALIAS"
+  local dir
+  dir="$ANFS_SOURCES_HOME/$(ppm_user_repo)"
   [[ -n "$(onboard_user_repo_url)" && -d "$dir" ]] && printf '%s\n' "$dir"
   return 0
 }
 
 onboard_user_repo_url() {
   [[ -f "$ANFS_USER_LIST" ]] || return 0
-  awk -v a="$PPM_USER_REPO_ALIAS" '$1 !~ /^#/ && NF >= 2 && $NF == a { print $1; exit }' "$ANFS_USER_LIST"
+  awk -v a="$(ppm_user_repo)" '$1 !~ /^#/ && NF >= 2 && $NF == a { print $1; exit }' "$ANFS_USER_LIST"
 }
 
 onboard_commit() {

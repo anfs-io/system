@@ -33,7 +33,7 @@ _file_usage() {
 
 # Entry point for `ppm file` (dispatched from main)
 cmd_file() {
-  PPM_DEFAULT_REPO="${PPM_DEFAULT_REPO:-$PPM_USER_REPO_ALIAS}"
+  PPM_DEFAULT_REPO="${PPM_DEFAULT_REPO:-$(ppm_user_repo)}"
 
   local repo="" package="" args=()
   while [[ $# -gt 0 ]]; do
