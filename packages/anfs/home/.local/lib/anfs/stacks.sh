@@ -316,16 +316,21 @@ stack_install() {
   local -a rows=()
   mapfile -t rows < <(stack_resources "${STACK_TOP[@]}")
 
-  # The tools the kinds need, before anything is installed
-  local -A need=()
+  # The tools the kinds need, before anything is installed. A tool the stacks' packages install
+  # (core/pcm in system, which has containers) is checked again once the packages have run
+  local -A need=() later=()
   for line in "${rows[@]}"; do
     IFS="$_STACK_US" read -r k r s f <<< "$line"
     [[ " $kinds " == *" $k "* ]] && need[$k]=1
   done
   for k in $STACK_KINDS; do
     [[ -n "${need[$k]:-}" ]] || continue
-    [[ -x "$ANFS_BIN_DIR/$(stack_tool "$k")" ]] ||
-      _stack_fail 69 "$(stack_tool "$k") is not installed, and the stack has $k (ppm install core/$(stack_tool "$k"))"
+    [[ ! -x "$ANFS_BIN_DIR/$(stack_tool "$k")" ]] || continue
+    if [[ -n "${need[packages]:-}" ]] && _stack_provides "$(stack_tool "$k")" "${rows[@]}"; then
+      later[$k]=1
+      continue
+    fi
+    _stack_fail 69 "$(stack_tool "$k") is not installed, and the stack has $k (ppm install core/$(stack_tool "$k"))"
   done
   stack_have_load "${!need[@]}"
 
@@ -376,6 +381,24 @@ stack_install() {
   local -a items
   for k in $STACK_KINDS; do
     [[ -n "${need[$k]:-}" ]] || continue
+    # Its tool came with the packages: what is there, now that it can be asked
+    if [[ -n "${later[$k]:-}" ]]; then
+      [[ -x "$ANFS_BIN_DIR/$(stack_tool "$k")" ]] ||
+        _stack_fail 69 "$(stack_tool "$k") is still not installed after the packages, and the stack has $k (ppm install core/$(stack_tool "$k"))"
+      stack_have_load "$k"
+      todo[$k]=""
+      for line in "${rows[@]}"; do
+        IFS="$_STACK_US" read -r kk r s f <<< "$line"
+        [[ "$kk" == "$k" ]] || continue
+        before[$k|$r]=false
+        if stack_actual "$k" "$r"; then
+          s="$REPLY"
+          _stack_holder "$held" "$k|$r" || before[$k|$r]=true
+          [[ "$k:$s" == spaces:partial ]] || continue
+        fi
+        todo[$k]+="$r "
+      done
+    fi
     read -ra items <<< "${todo[$k]:-}"
     if [[ ${#items[@]} -gt 0 ]]; then
       echo "== $(stack_tool "$k") install ${items[*]}"
@@ -396,6 +419,17 @@ stack_install() {
 
   $build || _stack_apply_status "${rows[@]}" || rc=1
   return $rc
+}
+
+# Whether the packages among <rows> install <tool> (a package of its name, from any source)
+_stack_provides() {
+  local tool="$1" line k r s f
+  shift
+  for line in "$@"; do
+    IFS="$_STACK_US" read -r k r s f <<< "$line"
+    [[ "$k" == packages && ( "$r" == "$tool" || "$r" == */"$tool" ) ]] && return 0
+  done
+  return 1
 }
 
 _stack_install_kind() {

@@ -260,6 +260,82 @@ packages: [p/c]'
   [ ! -d "$RECORDS" ]
 }
 
+# pcm is not installed; ppm's install of core/pcm puts the stub in place (unless $1 is "none")
+pcm_from_ppm() {
+  mv "$HOME/.local/bin/pcm" "$ST/pcm.bin"
+  [ "${1:-}" = none ] && return 0
+  sed -i.bak '2a\
+case " $* " in " install "*" core/pcm "*) cp "$ST/pcm.bin" "$HOME/.local/bin/pcm" ;; esac
+' "$HOME/.local/bin/ppm"
+}
+
+@test "install: a tool the stack's own packages install is checked after them, not before (system)" {
+  pcm_from_ppm
+  stack core sys <<'YML'
+packages: [core/pcm, stack/git]
+containers:
+  - core/ui: { status: running }
+YML
+  run "$ANFS" install -y core/sys </dev/null
+  [ "$status" -eq 0 ]
+  run cat "$LOG"
+  [ "${lines[0]}" = "ppm install -y core/pcm stack/git" ]
+  [ "${lines[1]}" = "pcm install -y core/ui" ]
+  [ "${lines[2]}" = "pcm up core/ui" ]
+  [ "${#lines[@]}" -eq 3 ]
+  [ "$(yq -r '.resources[] | select(.resource == "core/ui") | .before' "$RECORDS/core/sys.yml")" = false ]
+}
+
+@test "install: a tool a dependent stack's packages install counts too; what it has then is 'before'" {
+  pcm_from_ppm
+  echo "core/ui running" > "$ST/pcm.have"
+  stack core tools <<<'packages: [core/pcm]'
+  stack lgat top <<'YML'
+stacks: [core/tools]
+containers: [core/ui, core/db]
+YML
+  run "$ANFS" install -y lgat/top </dev/null
+  [ "$status" -eq 0 ]
+  run cat "$LOG"
+  [ "${lines[0]}" = "ppm install -y core/pcm" ]
+  # core/ui was there once pcm could be asked: only core/db is installed
+  [ "${lines[1]}" = "pcm install -y core/db" ]
+  [ "${#lines[@]}" -eq 2 ]
+  b() { yq -r ".resources[] | select(.resource == \"$1\") | .before" "$RECORDS/lgat/top.yml"; }
+  [ "$(b core/ui)" = true ]
+  [ "$(b core/db)" = false ]
+}
+
+@test "install: a provided tool still missing after the packages is 69, before its kind runs" {
+  pcm_from_ppm none
+  stack core sys <<'YML'
+packages: [core/pcm]
+containers: [core/ui]
+YML
+  run "$ANFS" install -y core/sys </dev/null
+  [ "$status" -eq 69 ]
+  [[ "$output" == *"pcm is still not installed after the packages"* ]]
+  run cat "$LOG"
+  [ "${lines[0]}" = "ppm install -y core/pcm" ]
+  [ "${#lines[@]}" -eq 1 ]
+  [ "$(yq -r '[.resources[].kind] | join(" ")' "$RECORDS/core/sys.yml")" = packages ]
+}
+
+@test "install: a provided tool does not excuse one that is not provided: 69 before anything" {
+  pcm_from_ppm
+  rm "$HOME/.local/bin/pmm"
+  stack core sys <<'YML'
+packages: [core/pcm]
+containers: [core/ui]
+machines: [core/vm]
+YML
+  run "$ANFS" install -y core/sys </dev/null
+  [ "$status" -eq 69 ]
+  [[ "$output" == *"pmm is not installed"* ]]
+  [ ! -s "$LOG" ]
+  [ ! -d "$RECORDS" ]
+}
+
 @test "install --build: only ppm and psm, no status; recorded" {
   rm "$HOME/.local/bin/pmm" "$HOME/.local/bin/pcm"
   run "$ANFS" install -y --build lgat/app </dev/null
