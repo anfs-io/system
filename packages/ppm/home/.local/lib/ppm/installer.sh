@@ -38,6 +38,7 @@ cmd_install() {
 
   if ! $skip_deps; then
     resolve_deps "${EXPANDED_PACKAGES[@]}"
+    $reinstall || _drop_satisfied_deps
   else
     # Skip deps mode: just resolve the requested packages, no transitive deps
     RESOLVE_ORDER=()
@@ -97,6 +98,48 @@ cmd_install() {
   ${config:-false} || _mise_install_declared
   _ppm_callback_emit package.installed ${RESOLVE_ORDER[@]+"${RESOLVE_ORDER[@]}"}
   flush_user_messages
+}
+
+# Take out of RESOLVE_ORDER/RESOLVE_DIRS the dependencies already satisfied: a name none of
+# EXPANDED_PACKAGES names whose every resolved layer is installed and current (the tracker's
+# version is the source's). Its links, hooks and tracker are left as they are; -r installs it again.
+# A name whose layers are not all installed, or one of them outdated, is installed whole.
+_drop_satisfied_deps() {
+  local i j name spec named layer dir have want satisfied kept=""
+  local -a order=() dirs=()
+  i=0
+  while [[ $i -lt ${#RESOLVE_ORDER[@]} ]]; do
+    name="${RESOLVE_ORDER[$i]##*/}"
+    # the run of this name's layers (resolve puts them next to each other)
+    j=$i
+    while [[ $j -lt ${#RESOLVE_ORDER[@]} && "${RESOLVE_ORDER[$j]##*/}" == "$name" ]]; do j=$((j + 1)); done
+    named=false
+    for spec in "${EXPANDED_PACKAGES[@]}"; do
+      [[ "${spec##*/}" == "$name" ]] && named=true
+    done
+    satisfied=true
+    $named && satisfied=false
+    layer=$i
+    while $satisfied && [[ $layer -lt $j ]]; do
+      dir="${RESOLVE_DIRS[$layer]}"
+      have=$(_installed_version "$PPM_INSTALLED_DIR/${RESOLVE_ORDER[$layer]}.yml")
+      want=$(_installed_version "$dir/package.yml")
+      [[ -n "$have" && "$have" == "$want" ]] || satisfied=false
+      layer=$((layer + 1))
+    done
+    if $satisfied; then
+      kept="$kept $name"
+    else
+      for ((layer = i; layer < j; layer++)); do
+        order+=("${RESOLVE_ORDER[$layer]}")
+        dirs+=("${RESOLVE_DIRS[$layer]}")
+      done
+    fi
+    i=$j
+  done
+  RESOLVE_ORDER=(${order[@]+"${order[@]}"})
+  RESOLVE_DIRS=(${dirs[@]+"${dirs[@]}"})
+  [[ -z "$kept" ]] || echo "Installed and current, left as is (-r installs them again):$kept"
 }
 
 # `ppm install -n`: each resolved layer's plan, as an install would carry it out (lib/anfs/link.sh),

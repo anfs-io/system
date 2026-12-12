@@ -1059,7 +1059,12 @@ depends:
 - `version` — semver; the patch level is bumped at push time by the pre-push git hook (anfs-dev's AGENTS.md, "Git Hooks"); the tool's `--version` reads it, so there is no second number
 - `author` — package author
 - `description` — optional, one short line (under ~80 characters) saying what the package is for, not how: `description: Neovim, with ripgrep and its plugin config`. `ppm show` prints it under the package's name, `ppm list --json` has it as `description` (null: none), and the ui shows it when the package's name is hovered
-- `depends` — list of package names (resolved across repos in source order)
+- `depends` — list of package names (resolved across repos in source order). A bare name must be
+  found in the package's own source or a lower-priority one, and then means every layer of it, as
+  `ppm install <name>` does (core/pmm's `anfs` is the person's anfs layer and core/anfs); `source/name`
+  is that layer only. A dependency whose every layer is installed and current (the tracker's
+  version is the source's) is left as it is: not linked again, no hooks; `-r` installs it again,
+  and one layer missing or outdated installs the name whole
 - No `depends` key if package has no dependencies
 - `categories` — list of groups the package belongs to (`categories: [ai]`). Only metadata:
   names, layering and `depends:` never see it, and packages stay flat under `packages/`. A name
@@ -2446,7 +2451,8 @@ layer:
 - `ppm install git` installs every `git` package in source order (e.g. `user/git`, then `stack/git`). The layers share one skip list (`PPM_SKIP_FILE`, exact paths), so files linked by a higher-priority layer are skipped by lower ones. This lets personal repos override individual files.
 - `ppm install stack/git` installs only that layer. Files a higher layer linked are the plan's `other` (a live link into another package), so the install stops on them; this is intended.
 - `core` is last in `system.list`, so every other source may layer over its packages and depend
-  on what it ships (`depends: [node]` resolves to `core/node`).
+  on what it ships (`depends: [node]` resolves to `core/node`, and to any higher layer of node too:
+  a bare dependency is the whole layered package, `anfs_resolve`).
 
 ## Linking (lib/anfs/link.sh)
 

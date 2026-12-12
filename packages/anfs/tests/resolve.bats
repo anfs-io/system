@@ -168,3 +168,19 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
   run anfs_find things git
   [ "${#lines[@]}" -eq 2 ]
 }
+
+@test "resolve: a bare dependency is every layer of the name, found at or below the dependent" {
+  res hi base
+  res lo base
+  res lo app base
+  anfs_sources things
+  anfs_resolve things deps_of lo/app
+  [ "${ANFS_ORDER[*]}" = "hi/base lo/base lo/app" ]
+  # source/name is that layer only
+  res lo app2 lo/base
+  anfs_resolve things deps_of lo/app2
+  [ "${ANFS_ORDER[*]}" = "lo/base lo/app2" ]
+  # a layer named already is not ordered twice
+  anfs_resolve things deps_of hi/base lo/app
+  [ "${ANFS_ORDER[*]}" = "hi/base lo/base lo/app" ]
+}

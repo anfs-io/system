@@ -1,0 +1,178 @@
+#!/usr/bin/env bats
+# A dependency on a layered package: a bare name in depends: means every layer of it, resolved as
+# `ppm install <name>` resolves it, and a dependency installed and current (every layer) is left
+# alone unless -r. ppm's libs and anfs's are sourced from this clone, with $HOME, every XDG dir,
+# the sources and the state in the temp dir.
+# Run: bats packages/ppm/tests/layered-deps.bats
+
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
+
+teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
+
+setup() {
+  local lib="$BATS_TEST_DIRNAME/../home/.local/lib/ppm"
+  local anfs="$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs"
+
+  mkdir -p "$BATS_TEST_TMPDIR/home"
+  export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+  export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
+  export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
+  GITSRC_USER_LIST="$BATS_TEST_TMPDIR/user.list"
+  GITSRC_SYSTEM_LIST="$BATS_TEST_TMPDIR/system.list"
+  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_LINK_LOCAL=false
+  # user (the person's) first, then core: user layers over core
+  printf 'file:///x/user.git  user\n' > "$GITSRC_USER_LIST"
+  printf 'file:///x/core.git  core\n' > "$GITSRC_SYSTEM_LIST"
+  PPM_STATE_HOME="$XDG_STATE_HOME/ppm"
+  PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
+  export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
+  mkdir -p "$PPM_INSTALLED_DIR"
+  export ANFS_LOG=off
+  CLI_TOOL=ppm
+
+  # shellcheck source=/dev/null
+  source "$anfs/sources.sh"
+  source "$anfs/resolve.sh"
+  source "$anfs/cli.sh"
+  source "$anfs/log.sh"
+  source "$anfs/callbacks.sh"
+  source "$anfs/link.sh"
+  source "$anfs/manifest.sh"
+  source "$anfs/files.sh"
+  local bats_exit
+  bats_exit=$(trap -p EXIT)
+  source "$lib/core.sh"
+  eval "$bats_exit"
+  source "$anfs/platform.sh"
+  source "$lib/platform.sh"
+  source "$lib/packages.sh"
+  source "$lib/file.sh"
+  source "$lib/installer.sh"
+
+  collect_repos() {
+    anfs_sources packages
+    REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
+    REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
+  }
+  is_repo_name() { [[ -d "$ANFS_SOURCES_HOME/$1/packages" ]]; }
+  update_ppm_if_needed() { :; }
+  update_brew_if_needed() { :; }
+  brew_missing() { :; }
+  cask_missing() { :; }
+  system_pkg_missing() { :; }
+
+  config=false force=false reinstall=false skip_deps=false yes=true dry_run=false
+  MARK="$BATS_TEST_TMPDIR/hooks"
+
+  # core/base: two files and a hook that leaves a mark; user/base replaces one of them whole;
+  # core/app depends on base by bare name
+  pkg core base
+  file core base .config/base/base.env core
+  file core base .config/base/rc core
+  echo "post_install() { echo base >> \"$MARK\"; }" > "$ANFS_SOURCES_HOME/core/packages/base/install.sh"
+  pkg user base
+  file user base .config/base/base.env user
+  pkg core app
+  echo "depends: [base]" >> "$ANFS_SOURCES_HOME/core/packages/app/package.yml"
+  file core app .config/app/rc app
+}
+
+pkg() { mkdir -p "$ANFS_SOURCES_HOME/$1/packages/$2"; echo "version: 0.1.0" > "$ANFS_SOURCES_HOME/$1/packages/$2/package.yml"; }
+file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3")"; echo "$4" > "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3"; }
+owner() { readlink "$HOME/$1"; }
+
+# Both layers in place: user's base.env, core's rc
+both_layers() {
+  [[ "$(owner .config/base/base.env)" == *"/user/packages/base/home/.config/base/base.env" ]]
+  [[ "$(owner .config/base/rc)" == *"/core/packages/base/home/.config/base/rc" ]]
+  [ "$(cat "$HOME/.config/base/base.env")" = user ]
+  [ -f "$PPM_INSTALLED_DIR/user/base.yml" ]
+  [ -f "$PPM_INSTALLED_DIR/core/base.yml" ]
+}
+
+@test "deps: a bare dependency resolves to every layer, highest first" {
+  run cmd_deps core/app
+  [ "$status" -eq 0 ]
+  collect_repos
+  resolve_deps core/app
+  [ "${RESOLVE_ORDER[*]}" = "user/base core/base core/app" ]
+}
+
+@test "install: a dependency not yet installed gets all its layers" {
+  run cmd_install core/app
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Install user/base"*"Install core/base"*"Install core/app"* ]]
+  both_layers
+  [[ "$(owner .config/app/rc)" == *"/core/packages/app/home/.config/app/rc" ]]
+}
+
+@test "install: the layered package, then one depending on it by bare name: no conflict, both layers kept" {
+  run cmd_install base
+  [ "$status" -eq 0 ]
+  both_layers
+  rm -f "$MARK"
+  run cmd_install core/app
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"conflicts"* ]]
+  [[ "$output" != *"Install core/base"* ]]
+  [[ "$output" != *"Install user/base"* ]]
+  [[ "$output" == *"Install core/app"* ]]
+  both_layers
+  [ ! -e "$MARK" ]
+  [[ "$(owner .config/app/rc)" == *"/core/packages/app/home/.config/app/rc" ]]
+}
+
+@test "install: an installed dependency that is outdated is installed again, every layer" {
+  cmd_install base >/dev/null
+  rm -f "$MARK"
+  echo "version: 0.2.0" > "$ANFS_SOURCES_HOME/core/packages/base/package.yml"
+  run cmd_install core/app
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Install user/base"*"Install core/base"*"Install core/app"* ]]
+  [[ "$output" != *"conflicts"* ]]
+  both_layers
+  [ "$(cat "$MARK")" = base ]
+}
+
+@test "install: a dependency with only some layers installed is installed whole" {
+  cmd_install core/base >/dev/null
+  rm -f "$MARK"
+  # core's base.env is linked; the user layer is not installed yet
+  [[ "$(owner .config/base/base.env)" == *"/core/packages/base/"* ]]
+  force=true run cmd_install core/app
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Install user/base"*"Install core/base"*"Install core/app"* ]]
+  both_layers
+}
+
+@test "install -r: an installed dependency is installed again, every layer, no conflict" {
+  cmd_install base >/dev/null
+  rm -f "$MARK"
+  reinstall=true run cmd_install core/app
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Install user/base"*"Install core/base"*"Install core/app"* ]]
+  [[ "$output" != *"conflicts"* ]]
+  both_layers
+  [ "$(cat "$MARK")" = base ]
+}
+
+@test "install: a package named is installed again even when installed and current" {
+  cmd_install base >/dev/null
+  rm -f "$MARK"
+  run cmd_install base
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Install user/base"*"Install core/base"* ]]
+  [ "$(cat "$MARK")" = base ]
+  both_layers
+}
+
+@test "install -n: an installed and current dependency is not planned" {
+  cmd_install base >/dev/null
+  dry_run=true run cmd_install core/app
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Install core/base"* ]]
+  [[ "$output" == *"Install core/app"* ]]
+}

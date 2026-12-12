@@ -121,6 +121,9 @@ anfs_find() {
 # a name is resolved together and the layers land next to each other, highest priority first, so
 # a tool installing them in order can let higher layers win (ppm's shared skip list).
 # A dependency on a sibling layer (user/git depends on stack/git) is satisfied by the group itself.
+# A bare dependency must be found in the dependent's source or a lower-priority one, and is then
+# every layer of the name, the higher ones included (core/pmm's `anfs` is user/anfs and core/anfs),
+# as the name alone resolves; source/name is that layer only.
 # Unknown names and cycles are fatal: a half-ordered install is worse than none.
 #
 # ANFS_RESOLVE_FIRST=true takes only the highest-priority match of each name instead of every
@@ -151,7 +154,13 @@ _anfs_resolve_one() {
     exit 1
   }
 
-  [[ "${ANFS_RESOLVE_FIRST:-false}" == true ]] && matches="${matches%%$'\n'*}"
+  if [[ "${ANFS_RESOLVE_FIRST:-false}" == true ]]; then
+    matches="${matches%%$'\n'*}"
+  elif [[ "$min" -gt 0 && -z "$_ANFS_SRC" ]]; then
+    # A bare dependency found at or below the dependent is that name with every layer, as the
+    # name alone resolves: the layers above are the same resource, not another one
+    matches=$(anfs_find "$tld" "$spec")
+  fi
 
   local -a names=() dirs=() idxs=()
   local -A group=()
