@@ -344,6 +344,24 @@ wait_healthy() {
   done
 }
 
+# Whether this machine can run the podman machine: on macOS, hardware virtualization
+# (sysctl kern.hv_support is 1); a Mac VM without nested virtualization has none, and podman's
+# machine then fails to start (krunkit exits). Linux runs containers natively: always true.
+# pcm_hv_support is the sysctl, a function so tests stub it.
+PCM_EX_NO_MACHINE=69
+PCM_NO_MACHINE_MSG="this Mac has no hardware virtualization (a VM?), so podman's machine can't run; containers are unavailable here"
+pcm_hv_support() { sysctl -n kern.hv_support 2>/dev/null; }
+pcm_machine_supported() {
+  [[ "$OSTYPE" == darwin* ]] || return 0
+  [[ "$(pcm_hv_support)" == 1 ]]
+}
+
+# `pcm machine supported`: 0 when containers can run here, 69 (said) when they can't (above).
+# What anfs install asks before a stack's containers.
+cmd_machine_supported() {
+  pcm_machine_supported || anfs_fail "$PCM_EX_NO_MACHINE" "$PCM_NO_MACHINE_MSG"
+}
+
 # Make sure podman can run containers. On macOS that needs the podman machine VM, which nothing
 # creates at install time: the first `pcm up` initializes it and every later one starts it if it
 # is stopped, after sizing it to PCM_MACHINE_MEMORY. On Linux podman runs natively and there is
@@ -351,6 +369,7 @@ wait_healthy() {
 pcm_podman_ready() {
   command -v podman >/dev/null 2>&1 || { anfs_warn "podman is not installed (it ships with anfs: ppm install core/podman)"; return 1; }
   [[ "$OSTYPE" == darwin* ]] || return 0
+  pcm_machine_supported || anfs_fail "$PCM_EX_NO_MACHINE" "$PCM_NO_MACHINE_MSG"
   if [[ -n "${PCM_MACHINE_MEMORY:-}" && ! "$PCM_MACHINE_MEMORY" =~ ^[0-9]+$ ]]; then
     anfs_warn "PCM_MACHINE_MEMORY is the podman machine's memory in MiB (e.g. 4096), not '$PCM_MACHINE_MEMORY'"
     return 1

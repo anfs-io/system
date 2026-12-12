@@ -161,6 +161,12 @@ toolkit: write                              # the toolkit API (anfs rpc): read o
   (exit 1) with the numbers, the containers a resize would stop, and `pcm machine resize <size>`.
   Nothing shrinks the machine. `pcm machine resize [size]` does it by hand: no size is what runs
   needs plus headroom; it confirms when containers run (`-y`).
+- **A Mac without hardware virtualization** (a Mac VM: `sysctl kern.hv_support` is 0, no nested
+  virtualization) can't run the podman machine. Before creating or starting it, pcm says so in
+  one line and exits 69 ("this Mac has no hardware virtualization (a VM?), so podman's machine
+  can't run; containers are unavailable here"): no image download, no machine. `pcm machine
+  supported` is the same check alone (0, or 69 with the line). Linux runs containers natively:
+  always supported. `pcm_hv_support` is the sysctl (tests stub it; `machine.bats`).
 - **`toolkit: read|write`** gives the service the toolkit API (`anfs rpc`, below) with that grant;
   absent, nothing. On macOS the override sets `ANFS_RPC_URL=tcp://host.containers.internal:<port>`
   (the port core/anfs wrote, `$ANFS_STATE_HOME/rpc/port`) and `ANFS_RPC_TOKEN: "${ANFS_RPC_TOKEN:-}"`:

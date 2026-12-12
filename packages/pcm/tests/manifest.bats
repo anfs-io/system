@@ -7,6 +7,7 @@ load helper
 
 setup() {
   pcm_setup
+  pcm_hv_support() { echo 1; }   # a Mac with virtualization, on any host (machine.bats tests without)
   add_source a
   export ANFS_TABLE=tsv
   CALLS="$T/podman.calls"

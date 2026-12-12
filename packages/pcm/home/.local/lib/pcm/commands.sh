@@ -85,6 +85,11 @@ cli_cmd "machine resize" "Stop, resize and start the podman machine
 Stop, resize and start the podman machine; no size is what
 runs needs (container.yml memory:) plus headroom. Confirms when containers run" \
   --opt "-y --yes: Do not ask before stopping running containers" --arg "[size]"
+cli_cmd "machine supported" "Whether containers can run here (exit 69 when not)
+
+Exit 0 when containers can run on this machine; 69, saying why,
+on a Mac without hardware virtualization (a VM), where podman's
+machine can't start. Linux: always 0"
 cli_cmd implode "Delete every container, network, volume and directory pcm created
 
 Delete every container, network, volume and directory pcm

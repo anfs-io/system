@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 # pcm_podman_ready on macOS: PCM_MACHINE_MEMORY sizes the podman machine, restarting it when it
-# runs with another amount. podman is a stub that records what it was asked.
+# runs with another amount; a Mac without hardware virtualization (a VM) fails at once, 69.
+# podman is a stub that records what it was asked; pcm_hv_support (the sysctl) is one too.
 # Run: bats packages/pcm/tests/
 
 load helper
@@ -13,6 +14,10 @@ setup() {
   # The stub machine: MEM MiB, STATE running|stopped; EXISTS=false for none at all
   MEM=2048 STATE=running EXISTS=true
   unset PCM_MACHINE_MEMORY
+  # A Mac with hardware virtualization unless a test says otherwise (HV=0: a Mac VM)
+  HV=1
+  # after pcm_setup, which sources the real one
+  pcm_hv_support() { echo "$HV"; }
 }
 
 podman() {
@@ -84,6 +89,33 @@ called() { grep -qxF -- "$1" "$CALLS"; }
 
 @test "Linux has no machine: nothing to do" {
   OSTYPE=linux-gnu PCM_MACHINE_MEMORY=4096
+  pcm_podman_ready
+  [ ! -s "$CALLS" ]
+}
+
+@test "a Mac without hardware virtualization: 69 at once, saying so; no machine created or started" {
+  HV=0 EXISTS=false
+  run pcm_podman_ready
+  [ "$status" -eq 69 ]
+  [[ "$output" == *"this Mac has no hardware virtualization (a VM?), so podman's machine can't run; containers are unavailable here"* ]]
+  [ ! -s "$CALLS" ]
+  [ ! -e "$PCM_STATE_HOME/machine-created" ]
+}
+
+@test "machine supported: 0 with virtualization, 69 without, always 0 on Linux" {
+  run cmd_machine_supported
+  [ "$status" -eq 0 ]
+  HV=0 run cmd_machine_supported
+  [ "$status" -eq 69 ]
+  [[ "$output" == *"no hardware virtualization"* ]]
+  HV="" run cmd_machine_supported
+  [ "$status" -eq 69 ]
+  OSTYPE=linux-gnu HV=0 run cmd_machine_supported
+  [ "$status" -eq 0 ]
+}
+
+@test "Linux without /dev/kvm still runs containers: the check is macOS only" {
+  OSTYPE=linux-gnu HV=0
   pcm_podman_ready
   [ ! -s "$CALLS" ]
 }
