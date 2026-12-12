@@ -6,11 +6,9 @@ cmd_implode() {
   local d dir name vm
   {
     echo "pmm implode removes:"
-    for d in "$PMM_DATA_HOME"/machines/*/; do
-      [[ -f "${d}state.yml" ]] || continue
-      name=$(basename "$d")
+    while IFS= read -r name; do
       echo "  machine      $name$(mach_running "$name" && echo " (stopped first)")"
-    done
+    done < <(mach_made)
     for d in "$PMM_DATA_HOME"/networks/*/; do
       [[ -f "${d}state.yml" ]] || continue
       echo "  network      $(basename "$d")"
@@ -25,10 +23,7 @@ cmd_implode() {
   }
   confirm "implode deletes every machine, snapshot and build, and every definition in $(tilde "$PMM_CONFIG_HOME")" "Implode pmm?"
   # each machine's own removal, so that what it reserved on a network goes with it
-  for d in "$PMM_DATA_HOME"/machines/*/; do
-    [[ -f "${d}state.yml" ]] || continue
-    mach_delete "$(basename "$d")"
-  done
+  while IFS= read -r name; do mach_delete "$name"; done < <(mach_made)
   # networks after the machines that were on them
   for d in "$PMM_DATA_HOME"/networks/*/; do
     [[ -f "${d}state.yml" ]] || continue

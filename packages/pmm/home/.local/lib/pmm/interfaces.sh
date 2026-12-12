@@ -87,7 +87,7 @@ ifaces_release() {
   while IFS=$'\t' read -r net bridge mac addr; do
     [[ -n "$net" && "$addr" != - ]] || continue
     net_installed "$net" || continue
-    net_reserve delete "$net" "$mac" "$name" "$addr"
+    net_reserve delete "$net" "$mac" "$(mach_flat "$name")" "$addr"
   done < <(mach_ifaces "$name" "${2:-}")
 }
 
@@ -125,7 +125,7 @@ ifaces_record() {
       elif grep -qx "$addr" <<< "$(net_addresses "$net")"; then
         die "$addr on $net is another machine's (pmm network show $net)"
       fi
-      net_reserve add "$net" "$mac" "$name" "$addr"
+      net_reserve add "$net" "$mac" "$(mach_flat "$name")" "$addr"
     fi
     NET="$net" BRIDGE="$bridge" MAC="$mac" \
       yq -i '.interfaces += [{"network": strenv(NET), "bridge": strenv(BRIDGE), "mac": strenv(MAC)}]' "$f"
@@ -150,7 +150,8 @@ ifaces_argv() {
 # The address the guest has on the interface with <mac>, asked of its agent; nothing when the
 # agent does not answer (a bridged interface, whose address is the LAN's to give)
 ga_address() {
-  local sock="$(sock_dir pmm)/$1.ga"
+  local sock
+  sock=$(mach_ga "$1")
   [[ -S "$sock" ]] && command -v socat >/dev/null 2>&1 || return 0
   # the agent answers a moment after it is asked, and only while the channel is held open; a
   # reply nobody waited for is still queued, so the last line is this one's
@@ -190,13 +191,13 @@ ssh_config_write() {
   mkdir -p "$(dirname "$PMM_SSH_CONFIG")" 2>/dev/null || return 0
   {
     echo "# pmm's running machines: rewritten by pmm up and down, not to be edited"
-    for d in "$PMM_STATE_HOME"/run/*/; do
-      [[ -d "$d" ]] || continue
-      name=$(basename "$d") r="${d%/}"
+    # a project's machine is <name>.<project> (mach_flat): two projects may each have a mac
+    while IFS= read -r name; do
+      r=$(run_dir "$name")
       mach_running "$name" || continue
       [[ -f "$r/port" && -f "$r/user" && -f "$r/key" ]] || continue
       echo
-      echo "Host $name"
+      echo "Host $(mach_flat "$name")"
       if [[ "$(cat "$r/backend" 2>/dev/null)" == tart ]]; then echo "  HostName $(cat "$r/ip" 2>/dev/null)"
       else echo "  HostName $(mach_ssh_host "$name")"
       fi
@@ -210,6 +211,6 @@ ssh_config_write() {
       echo "  StrictHostKeyChecking no"
       echo "  UserKnownHostsFile /dev/null"
       echo "  LogLevel ERROR"
-    done
+    done < <(mach_run_names)
   } > "$PMM_SSH_CONFIG.tmp" 2>/dev/null && mv "$PMM_SSH_CONFIG.tmp" "$PMM_SSH_CONFIG" || true
 }

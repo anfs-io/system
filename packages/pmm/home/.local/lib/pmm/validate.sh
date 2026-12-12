@@ -7,13 +7,15 @@ V_ERRORS=0 V_WARNINGS=0
 _v_err()  { echo "  error    $*"; V_ERRORS=$((V_ERRORS + 1)); }
 _v_warn() { echo "  warning  $*"; V_WARNINGS=$((V_WARNINGS + 1)); }
 
-# Check one machine definition, printing its problems; adds to V_ERRORS / V_WARNINGS
+# Check one machine definition, printing its problems; adds to V_ERRORS / V_WARNINGS. A source's
+# machine.yml and an entry of a project's pmm.yml are checked alike: they are read alike (mach_q).
 validate_machine() {
-  local id="$1" yml k v image profile path line
+  local id="$1" yml k v image profile path line what=machine.yml base
   yml=$(mach_yml "$id")
-  yq -e 'true' "$yml" >/dev/null 2>&1 || { _v_err "machine.yml does not parse"; return; }
-  [[ "$(mach_q "$id" tag)" == "!!map" ]] || { _v_err "machine.yml is not a map"; return; }
-  mach_name_ok "$(mach_name "$id")" || _v_err "the name '$(mach_name "$id")': $PMM_NAME_RULE"
+  ! mach_is_file "$id" || what="machines.${id##*/}"
+  yq -e 'true' "$yml" >/dev/null 2>&1 || { _v_err "$what does not parse"; return; }
+  [[ "$(mach_q "$id" tag)" == "!!map" ]] || { _v_err "$what is not a map"; return; }
+  mach_name_ok "${id##*/}" || _v_err "the name '${id##*/}': $PMM_NAME_RULE"
 
   while IFS= read -r k; do
     [[ " $PMM_KEYS " == *" $k "* ]] || _v_err "$k: is not a machine setting ($PMM_KEYS)"
@@ -54,11 +56,17 @@ validate_machine() {
   while IFS= read -r v; do
     [[ -z "$v" || "$v" =~ ^[0-9]+:[0-9]+$ ]] || _v_err "ports: '$v' is not host:guest"
   done < <(mach_list "$id" .ports)
+  base=""
+  ! mach_is_file "$id" || base=$(mach_base "$id")
   while IFS= read -r v; do
     [[ -n "$v" ]] || continue
-    path=$(share_expand "$v"); path="${path%%:*}"; path="${path%/\*}"
+    path=$(share_expand "$v" "$base"); path="${path%%:*}"; path="${path%/\*}"
     [[ -d "$path" ]] || _v_warn "shares: $path is not a directory here"
   done < <(mach_list "$id" .shares)
+
+  v=$(mach_get "$id" .gui)
+  case "$v" in ""|window|vnc|none) ;; *) _v_err "gui '$v' (window, vnc or none)" ;; esac
+  while IFS= read -r line; do [[ -z "$line" ]] || _v_err "$line"; done < <(mach_steps_problems "$id")
 
   validate_interfaces "$id"
 
@@ -78,20 +86,34 @@ validate_quiet() {
   return 1
 }
 
+# `pmm validate [machine...]`: with none named, every definition and network; in a project, its
+# file and the file's machines
 cmd_validate() {
   local spec id total_e=0 total_w=0 out counts
   local -a ids=()
-  if [[ $# -eq 0 ]]; then
+  if [[ $# -eq 0 && -n "$PMM_PROJECT" ]]; then
+    V_ERRORS=0 V_WARNINGS=0
+    out=$(validate_project_file "$PMM_PROJECT_FILE"; echo "rc:$V_ERRORS")
+    if [[ "${out##*rc:}" != 0 ]]; then
+      echo "$(tilde "$PMM_PROJECT_FILE")"; printf '%s' "${out%rc:*}"
+      echo "the file: ${out##*rc:} error(s)"
+      return 1
+    fi
+    echo "$(tilde "$PMM_PROJECT_FILE") ok"
+    while IFS= read -r id; do [[ -z "$id" ]] || ids+=("$(project_mid "$id")"); done < <(project_names)
+  elif [[ $# -eq 0 ]]; then
     while IFS= read -r id; do ids+=("$id"); done < <(effective_ids)
   else
     for spec in "$@"; do
-      id=$(canon "$spec") || die "machine '$spec' is not defined (see: pmm list)"
+      if [[ -n "$PMM_PROJECT" && "$spec" != */* ]] && project_has "$spec"; then id=$(project_mid "$spec")
+      else id=$(canon "$spec") || die "machine '$spec' is not defined (see: pmm list)"
+      fi
       ids+=("$id")
     done
   fi
-  # with no machine named, every network too
+  # with no machine named, every network too (not in a project: its file names none)
   local -a nets=()
-  if [[ $# -eq 0 ]]; then
+  if [[ $# -eq 0 && -z "$PMM_PROJECT" ]]; then
     while IFS= read -r id; do
       [[ "$(net_canon "${id#*/}")" != "$id" ]] || nets+=("$id")
     done < <(net_all_ids)
@@ -115,6 +137,7 @@ cmd_validate() {
     out="${out%rc:*}"
     total_e=$((total_e + ${counts%%:*}))
     total_w=$((total_w + ${counts##*:}))
+    ! mach_is_file "$id" || id="${id#*/}"
     if [[ -n "${out//[$'\n']/}" ]]; then echo "$id"; printf '%s' "$out"
     else echo "$id ok"
     fi

@@ -106,16 +106,16 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   [[ "$(argv)" == *"file=$ANFS_ISO_HOME/proxmox.iso,media=cdrom"* ]]
 }
 
-@test "up --display: VNC where the host has no screen; a screen and input devices for arm64" {
+@test "up --gui: VNC where the host has no screen; a screen and input devices for arm64" {
   cli_call run --name nas --no-start --media "$T/pve.iso"
-  PMM_DISPLAY=vnc run cli_call up nas --display
+  PMM_DISPLAY=vnc run cli_call up nas --gui
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"nas's screen: VNC at 127.0.0.1:5900"* ]]
   [[ "$(argv)" == *"-vnc 127.0.0.1:0,to=99"* ]]
   [[ "$(argv)" != *"-display none"* ]]
   [[ "$(argv)" == *"-device virtio-gpu-pci -device qemu-xhci,id=hid -device usb-kbd,bus=hid.0 -device usb-tablet,bus=hid.0"* ]]
-  run cli_call up nas --display --console
+  run cli_call up nas --gui --console
   [ "$status" -eq 64 ]
 }
 

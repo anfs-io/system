@@ -141,11 +141,15 @@ _tart_dirs() {
   done < <(printf '%s\n' "$@")
 }
 
-# Boot a VM headless in the background (tart has no daemon: the process is the VM); prints its pid
+# Boot a VM in the background (tart has no daemon: the process is the VM); prints its pid.
+# Headless, unless TART_GUI says window (tart's own) or vnc (tart opens the guest's Screen
+# Sharing in place of its window); builds and tests leave it unset.
 _tart_run() {  # <vm> <log> [tart run args...]
   local vm="$1" log="$2"
+  local -a ui=(--no-graphics)
   shift 2
-  nohup tart run --no-graphics "$@" "$vm" > "$log" 2>&1 &
+  case "${TART_GUI:-}" in window) ui=() ;; vnc) ui=(--vnc) ;; esac
+  nohup tart run ${ui[@]+"${ui[@]}"} "$@" "$vm" > "$log" 2>&1 &
   echo $!
 }
 

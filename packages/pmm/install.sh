@@ -17,8 +17,10 @@ EOF2
 # Refuse removal while machines run (override with ppm remove -f)
 pre_remove() {
   local run="${XDG_STATE_HOME:-$HOME/.local/state}/pmm/run" dir running=""
-  for dir in "$run"/*/; do
-    [[ -f "${dir}pid" ]] && kill -0 "$(cat "${dir}pid")" 2>/dev/null && running+=" $(basename "$dir")"
+  # a project's machine is a level deeper: run/<project>/<name>/
+  for dir in "$run"/*/ "$run"/*/*/; do
+    dir="${dir%/}"
+    [[ -f "$dir/pid" ]] && kill -0 "$(cat "$dir/pid")" 2>/dev/null && running+=" ${dir#"$run/"}"
   done
   [[ -z "$running" ]] && return 0
   echo "pmm has running machines:$running"

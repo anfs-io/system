@@ -27,7 +27,7 @@ setup() {
   [ "$(yq -p json -r '.[] | select(.machine == "acme/db") | .status + " " + .image' <<< "$output")" = "stopped local/deb" ]
   [ "$(yq -p json -r '.[] | select(.machine == "old") | .status' <<< "$output")" = stopped ]
   ANFS_TABLE=aligned run cli_call list
-  [[ "${lines[0]}" == "MACHINE"*"STATUS"*"IMAGE"*"ADDRESS" ]]
+  [[ "${lines[0]}" == "MACHINE"*"STATUS"*"IMAGE"*"ADDRESS"*"FROM" ]]
   run cmd_path db
   [ "$output" = "$HOME/.local/share/anfs/sources/acme/machines/db" ]
   run cmd_path old
@@ -100,7 +100,7 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"2 machine(s): 0 error(s)"* ]]
   not grep -q qemu "$PMM_CALLS"
-  PMM_INSTALL=create run cmd_install acme/
+  PMM_INSTALL=create run cli_call install -y acme/
   [ "$status" -eq 0 ]
   mach_exists web; mach_exists db
   not grep -q qemu-system "$PMM_CALLS"

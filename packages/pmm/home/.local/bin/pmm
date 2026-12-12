@@ -83,6 +83,25 @@ A <machine> is `name` or `source/name`. A plain name resolves to the highest-pri
 that defines it: local ($PMM_MACHINES_HOME), then the anfs sources in order. The name alone is
 the machine: its disk, its snapshots, what `up` and `shell` act on.
 
+A project is a directory with a pmm.yml: pmm finds it in the current directory or the nearest
+parent (short of $HOME and /), or `-f FILE` before the command (or PMM_FILE) names it. `pmm init
+[image]` writes a starter. Its machines are an entry each under machines:, with the keys of a
+machine.yml (below):
+  machines:
+    mac:
+      image: anfs-test-macos
+      shares: [".:work"]        a relative PATH is from the file's directory
+      gui: window
+      provision:
+        - sh: provision/mac.sh
+In a project a plain name is the file's machine first, then the catalog's (-d says which); up,
+down, provision and validate with no machine are the file's; list and ps show the project's
+machines (-a: all). A file's machine is <project>/<name> everywhere else: <project> is the
+directory's name and a hash of its path, so two projects may each have a mac. Its disk and
+record are in $PMM_DATA_HOME/machines/<project>/<name>/, its ssh Host is <name>.<project>, and
+moving or deleting the directory leaves it an orphan (pmm list), which `pmm remove
+<project>/<name>` removes.
+
 A machine runs from an image's build, the way an instance runs from an AMI: any number per
 image, each on the build it was created from until `pmm reset` moves it onto the current one.
 `pmm image` manages the images: `pmm image build debian-13`, then `pmm run debian-13`.
@@ -99,7 +118,8 @@ Definition: machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME
   memory: 8G                8G, 512M, or a number of MB
   disk: 40G                 grows the machine's disk; growing the filesystem is the image's job
                             (a blank machine: its disk's size, 20G unless set)
-  shares: ["~/src:ro"]      PATH[:tag][:ro]; mounted at /mnt/<tag> (qemu)
+  shares: ["~/src:ro"]      PATH[:tag][:ro]; mounted at /mnt/<tag> (qemu), "/Volumes/My Shared
+                            Files/<tag>" (tart). In a pmm.yml a relative PATH is from its directory
   ports: ["8080:80"]        host:guest, on 127.0.0.1; for a machine on no network
   interfaces:               the networks it is on (Linux, qemu); the first is where ssh goes
     - network: lab          a pmm network, installed with the machine if it is not
@@ -107,6 +127,15 @@ Definition: machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME
       mac: 52:54:00:..      optional: minted once and kept
   user: admin               who `pmm shell` logs in as (default: the image's user)
   arch: arm64               default: the host's
+  gui: window               a screen at up: window (qemu's or tart's), vnc (qemu: VNC on
+                            127.0.0.1; tart: the guest's Screen Sharing, vnc://<address>), or
+                            none, the default. `up --gui` / `--vnc` for one run
+  provision:                steps run in the machine after its first up (state.yml's
+    - sh: setup.sh          provisioned:), and again by `pmm provision` or `up --provision`:
+                            <provisioner>: <path>, the path from the definition's directory
+                            (a project's: its file's). A provisioner as an image's step has it
+                            (below), told ANFS_MACHINE_NAME too, ANFS_IMAGE_DIR being that
+                            directory
 
 Profiles: machines/profiles.yml in a source, a map of name to {cpus, memory, disk}; a
 higher-priority source wins by name. A setting is the first of: the machine's own, its
@@ -234,6 +263,20 @@ for lib_file in "$PMM_LIB_DIR"/*.sh; do
   [[ -f "$lib_file" ]] && source "$lib_file"
 done
 
+# -f FILE (--file) before the command names a project's pmm.yml, as PMM_FILE does (project.sh);
+# it is taken out here, among the other options that may come first
+pre=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -f|--file) [[ $# -ge 2 ]] || { echo "pmm: $1 takes a file" >&2; exit 64; }
+               export PMM_FILE="$2"; shift 2; continue ;;
+    --file=*) export PMM_FILE="${1#--file=}" ;;
+    -d|--debug|--trace|--json) pre+=("$1") ;;
+    *) break ;;
+  esac
+  shift
+done
+set -- ${pre[@]+"${pre[@]}"} "$@"
 # -d, --trace and --json may come before the command: read them first, to see which it is
 cli_globals "$@"
 set -- ${CLI_ARGS[@]+"${CLI_ARGS[@]}"}
@@ -245,7 +288,7 @@ shift 2>/dev/null || true
 # One catalog per process (lib/anfs/catalog.sh): images for the image commands, machines for
 # the rest. A tab press reads file names only and loads neither.
 case "$cmd" in
-  completion|__complete|help|-h|--help|--version|iso|config) ;;
+  completion|__complete|help|-h|--help|--version|iso|config|init) ;;
   image) load_images ;;
   *) load_machines ;;
 esac

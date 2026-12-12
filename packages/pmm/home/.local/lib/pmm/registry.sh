@@ -169,7 +169,9 @@ dependents_of_disk() {
 holders_of() {
   local name="$1" arch="$2" key="${3:-}" f image a k backend
   local -a files=()
-  for f in "$PMM_DATA_HOME"/machines/*/state.yml "$PMM_DATA_HOME"/snapshots/*/*/state.yml; do
+  # a project's machine is a level deeper (<project>/<name>), and so are its snapshots
+  for f in "$PMM_DATA_HOME"/machines/*/state.yml "$PMM_DATA_HOME"/machines/*/*/state.yml \
+           "$PMM_DATA_HOME"/snapshots/*/*/state.yml "$PMM_DATA_HOME"/snapshots/*/*/*/state.yml; do
     [[ -f "$f" ]] && files+=("$f")
   done
   [[ ${#files[@]} -gt 0 ]] || return 0
@@ -178,8 +180,8 @@ holders_of() {
     [[ -z "$key" || "$k" == "$key" ]] || continue
     f="${f%/state.yml}"
     case "$f" in
-      "$PMM_DATA_HOME"/snapshots/*) echo "$(basename "$(dirname "$f")")@$(basename "$f")" ;;
-      *) basename "$f" ;;
+      "$PMM_DATA_HOME"/snapshots/*) f="${f#"$PMM_DATA_HOME/snapshots/"}"; echo "${f%/*}@${f##*/}" ;;
+      *) echo "${f#"$PMM_DATA_HOME/machines/"}" ;;
     esac
   done < <(yq -r '[filename, .image // "", .arch // "", .key // "", .backend // ""] | join("|")' "${files[@]}" 2>/dev/null) |
     LC_ALL=C sort -u

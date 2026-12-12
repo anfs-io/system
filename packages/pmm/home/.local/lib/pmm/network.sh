@@ -237,12 +237,12 @@ net_status() {
 
 # The machines on a network, from their records, one per line
 net_machines() {
-  local f n
-  for f in "$PMM_DATA_HOME"/machines/*/state.yml; do
-    [[ -f "$f" ]] || continue
+  local f n m
+  while IFS= read -r m; do
+    f=$(state_file "$m")
     n=$(N="$1" yq -r '[.interfaces[]? | select(.network == strenv(N))] | length' "$f" 2>/dev/null) || n=0
-    [[ "${n:-0}" == 0 ]] || basename "$(dirname "$f")"
-  done
+    [[ "${n:-0}" == 0 ]] || echo "$m"
+  done < <(mach_made)
   return 0
 }
 
@@ -330,7 +330,7 @@ net_reserve() {
 # The addresses machines hold on a network, from their records, one per line
 net_addresses() {
   local f
-  for f in "$PMM_DATA_HOME"/machines/*/state.yml; do
+  for f in "$PMM_DATA_HOME"/machines/*/state.yml "$PMM_DATA_HOME"/machines/*/*/state.yml; do
     [[ -f "$f" ]] || continue
     N="$1" yq -r '.interfaces[]? | select(.network == strenv(N)) | .address | select(. != null and . != "")' "$f" 2>/dev/null || true
   done

@@ -13,10 +13,11 @@
 # machine.yml and so are never taken for machines.
 # canon, all_ids and effective_ids answer for the catalog loaded last: this one, or the images'
 # (image-sources.sh).
-load_machines() { catalog_load machines machine.yml "$PMM_LOCAL_SOURCE" "$PMM_MACHINES_HOME"; load_networks; }
+# The project (project.sh) is loaded with them: a pmm.yml here or above, or -f.
+load_machines() { catalog_load machines machine.yml "$PMM_LOCAL_SOURCE" "$PMM_MACHINES_HOME"; load_networks; project_load; }
 mach_name()     { echo "${1#*/}"; }
 mach_src()      { echo "${1%%/*}"; }
-mach_def_dir()  { catalog_dir "$1"; }
+mach_def_dir()  { if mach_is_file "$1"; then dirname "$(mach_yml "$1")"; else catalog_dir "$1"; fi; }
 canon()         { catalog_canon "$@"; }
 all_ids()       { catalog_all_ids; }
 effective_ids() { catalog_effective_ids; }
@@ -28,44 +29,80 @@ mach_name_ok() { name_ok "$1" && [[ "$1" != images && "$1" != networks && "$1" !
 PMM_NAME_RULE="lowercase letters, digits, . _ - (not 'images' or 'networks': those are machines/'s own directories; not 'image-...': those are the builds' names)"
 
 # Resolve a machine spec. Sets M_NAME, and M_ID to where its settings are: its definition's id,
-# `-/<name>` for a machine run from an image (its record has them), or nothing for a machine
-# whose definition is gone (it can still be stopped, reached and removed). Dies when there is no
-# such machine, or when the spec names a definition a higher-priority source shadows.
+# `-/<name>` for a machine run from an image (its record has them), `@/<project>/<name>` for a
+# project's (project.sh), or nothing for a machine whose definition is gone (it can still be
+# stopped, reached and removed). In a project a plain name is the file's machine first, then the
+# catalog's; `<project>/<name>` is a project's machine from anywhere. Dies when there is no such
+# machine, or when the spec names a definition a higher-priority source shadows.
 mach_find() {
-  local spec="$1" id
+  local spec="$1" id f
   M_ID="" M_NAME="${spec#*/}"
+  if [[ -n "$PMM_PROJECT" && "$spec" != */* ]] && project_has "$spec"; then
+    M_ID=$(project_mid "$spec") M_NAME="$PMM_PROJECT/$spec"
+    anfs_debug "$spec: $PMM_PROJECT_FILE's machine ($M_NAME)"
+    return 0
+  fi
   if id=$(canon "$spec"); then
     M_ID=$(canon "$M_NAME")
     [[ "$M_ID" == "$id" ]] || die "$id is shadowed by $M_ID: the machine $M_NAME is $M_ID's"
+    [[ -z "$PMM_PROJECT" ]] || anfs_debug "$spec: $M_ID, from the catalog"
     return 0
   fi
-  [[ "$spec" != */* ]] && mach_exists "$spec" || die "machine '$spec' not found (see: pmm list)"
+  if [[ "$spec" == */* ]]; then
+    # a project's machine by its full name: made, or the current project's
+    if [[ "${spec%%/*}" == "$PMM_PROJECT" ]] && project_has "${spec#*/}"; then
+      M_ID="$PMM_FILE_SOURCE/$spec" M_NAME="$spec"
+      return 0
+    fi
+    mach_exists "$spec" || die "machine '$spec' not found (see: pmm list -a)"
+    M_NAME="$spec"
+    mach_orphan "$spec" || M_ID="$PMM_FILE_SOURCE/$spec"
+    anfs_debug "$spec: a project's machine, ${M_ID:-an orphan} ($(file_of "$spec"))"
+    return 0
+  fi
+  mach_exists "$spec" || die "machine '$spec' not found (see: pmm list)"
   [[ "$(state_get "$spec" '.settings | tag')" != '!!map' ]] || M_ID="$PMM_RUN_SOURCE/$spec"
 }
 
-# `pmm list`: MACHINE STATUS IMAGE ADDRESS, by name then priority. MACHINE is source/name; a
-# machine run from an image, or one whose definition is gone, has no source and is its plain name.
-# STATUS: running, stopped, defined (not made yet), shadowed (a higher-priority source defines the
-# name). A tool that wants the names reads `pmm list --json` (lib/anfs/table.sh).
+# `pmm list`: MACHINE STATUS IMAGE ADDRESS FROM, by name then priority. MACHINE is source/name; a
+# machine run from an image, or one whose definition is gone, has no source and is its plain name;
+# a project's is <project>/<name>. STATUS: running, stopped, defined (not made yet), shadowed (a
+# higher-priority source defines the name), orphan (a project's whose file is gone, moved, or no
+# longer has it). FROM: source/<alias>, local, or the project's file. In a project only its
+# machines are listed; -a lists all, the project's first. A tool that wants the names reads
+# `pmm list --json` (lib/anfs/table.sh).
 cmd_list() {
-  local id name d
+  local id name d st
   local -A seen=()
   {
+    if [[ -n "$PMM_PROJECT" ]]; then
+      while IFS= read -r name; do
+        [[ -n "$name" ]] || continue
+        d="$PMM_PROJECT/$name" id=$(project_mid "$name")
+        seen[$d]=1
+        anfs_row "0$d" "$d" "$(mach_state "$d")" "$(mach_image "$d" "$id")" "$(mach_address "$d")" "$PMM_PROJECT_FILE"
+      done < <(project_names)
+    fi
     while IFS= read -r id; do
       name=$(mach_name "$id")
+      mach_in_view "$name" || continue
       if [[ "$(canon "$name")" != "$id" ]]; then
-        anfs_row "$name" "$(mach_src "$id")/$name" shadowed "$(mach_get "$id" .image)" ""
+        anfs_row "1$name" "$(mach_src "$id")/$name" shadowed "$(mach_get "$id" .image)" "" "$(mach_from "$name" "$id")"
         continue
       fi
       seen[$name]=1
-      anfs_row "$name" "$(mach_src "$id")/$name" "$(mach_state "$name")" "$(mach_image "$name" "$id")" "$(mach_address "$name")"
+      anfs_row "1$name" "$(mach_src "$id")/$name" "$(mach_state "$name")" "$(mach_image "$name" "$id")" "$(mach_address "$name")" "$(mach_from "$name" "$id")"
     done < <(all_ids)
-    for d in "$PMM_DATA_HOME"/machines/*/; do
-      [[ -f "${d}state.yml" ]] || continue
-      name=$(basename "$d")
+    while IFS= read -r name; do
       [[ -z "${seen[$name]:-}" ]] || continue
-      anfs_row "$name" "$name" "$(mach_state "$name")" "$(state_get "$name" .image)" "$(mach_address "$name")"
-    done
+      mach_in_view "$name" || continue
+      st=$(mach_state "$name")
+      if mach_orphan "$name"; then
+        [[ "$st" == running ]] && st="running, orphan" || st=orphan
+      fi
+      [[ "$name" == "$PMM_PROJECT/"* ]] && d=0 || d=1
+      anfs_row "$d$name" "$name" "$st" "$(state_get "$name" .image)" "$(mach_address "$name")" "$(mach_from "$name")"
+    done < <(mach_made)
   } | anfs_sorted | anfs_table
 }
 

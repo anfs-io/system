@@ -68,12 +68,13 @@ prov_image_env() {
             "ANFS_IMAGE_DISTRO=$distro" "ANFS_IMAGE_USER=$user" "ANFS_IMAGE_DIR=$PROV_DIR")
 }
 
-# Call <step>'s provisioner with <verb>, as PROV_ENV says, in the image's directory. Its stdin is
+# Call <step>'s provisioner with <verb> (PROV_BIN, when set, is the provisioner: a machine's step
+# names its own), as PROV_ENV says, in the image's directory. Its stdin is
 # empty: a build reads its list of steps from its own
 # Usage: prov_call <verb> <step>
 prov_call() {
-  local verb="$1" step="$2" bin work rc=0
-  bin=$(prov_for "$step") || return 1
+  local verb="$1" step="$2" bin="${PROV_BIN:-}" work rc=0
+  [[ -n "$bin" ]] || bin=$(prov_for "$step") || return 1
   work=$(mktemp -d "${TMPDIR:-/tmp}/pmm-step.XXXXXX")
   ( cd "$PROV_DIR" &&
     env "${PROV_ENV[@]}" ANFS_IMAGE_WORK="$work" "$bin" "$verb" "$step" < /dev/null ) || rc=$?
@@ -166,5 +167,114 @@ provision_steps() {
   mapfile -t steps < <(img_steps "$id")
   for s in ${steps[@]+"${steps[@]}"}; do
     _provision "$log" "$(basename "$s")" prov_run "$s"
+  done
+}
+
+# --- a machine's steps --------------------------------------------------------------------------
+# A machine's provision: is a list of steps, each `<provisioner>: <path>` (`sh: setup.sh`), the
+# path from its file's directory (a project's) or its definition's. They run once, after the
+# machine's first up (state.yml's provisioned: says when), and again with `pmm provision` or
+# `up --provision`: in the running machine, through the same provisioners and contract as an
+# image's steps. A provisioner is told what the machine is on (ANFS_IMAGE_*, ANFS_IMAGE_DIR being
+# the machine's directory) and ANFS_MACHINE_NAME, and runs there.
+
+# <id>'s steps, one per line: <provisioner> TAB <path as written> TAB <path>. A step that is not
+# a one-key map is <error> TAB <what it is>.
+mach_steps() {
+  local base line prov path re='^\{"([A-Za-z0-9_.-]+)":"([^"\\]*)"\}$'
+  base=$(mach_base "$1")
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    if [[ ! "$line" =~ $re ]]; then printf '<error>\t%s\t\n' "$line"; continue; fi
+    prov="${BASH_REMATCH[1]}" path="${BASH_REMATCH[2]}"
+    if [[ "$path" == /* || -z "$base" ]]; then printf '%s\t%s\t%s\n' "$prov" "$path" "$path"
+    else printf '%s\t%s\t%s\n' "$prov" "$path" "$base/${path#./}"
+    fi
+  done < <(mach_q "$1" '.provision // [] | .[] | to_json(0)' 2>/dev/null || true)
+}
+
+# The problems of <id>'s provision:, one per line, for validate
+mach_steps_problems() {
+  local id="$1" prov path full bin out
+  local -A checked=()
+  case "$(mach_q "$id" '.provision | tag' 2>/dev/null)" in
+    '!!null'|'') return 0 ;;
+    '!!seq') ;;
+    *) echo "provision: is a list of steps (- sh: setup.sh)"; return 0 ;;
+  esac
+  while IFS=$'\t' read -r prov path full; do
+    if [[ "$prov" == "<error>" ]]; then echo "provision: $path is not a step (<provisioner>: <path>)"; continue; fi
+    if ! bin=$(prov_bin "$prov"); then echo "provision: nothing provides $prov steps (a provisioner: \$PMM_CONFIG_HOME/provisioners/$prov)"; continue; fi
+    [[ -f "$full" ]] || echo "provision: $path is not a file here ($full)"
+    [[ -z "${checked[$prov]:-}" ]] || continue
+    checked[$prov]=1
+    out=$("$bin" check < /dev/null 2>&1) || echo "provision: the $prov provisioner is not ready: $(paste -sd' ' - <<< "$out" | grep . || echo "its check failed")"
+  done < <(mach_steps "$id")
+}
+
+# Run <id>'s steps in the running machine <name>, in order; record when, once they all succeed.
+# Usage: mach_provision <name> <id>
+mach_provision() {
+  local name="$1" id="$2" r key backend ip image dir log prov path full rc=0 distro
+  local -a steps=()
+  [[ -n "$id" ]] || die "$name's definition is gone: it has no steps to run"
+  mapfile -t steps < <(mach_steps "$id")
+  [[ ${#steps[@]} -gt 0 ]] || return 0
+  mach_running "$name" || die "$name is not running (pmm up --provision $name)"
+  r=$(run_dir "$name")
+  key=$(cat "$r/key" 2>/dev/null) || key=""
+  [[ -n "$key" ]] || die "$name has no login of pmm's: its steps cannot run"
+  backend=$(cat "$r/backend")
+  image=$(state_get "$name" .image)
+  dir="$r/guest"
+  if [[ "$backend" == tart ]]; then
+    BOOT_USER=$(state_get "$name" .boot.user) BOOT_PW=$(state_get "$name" .boot.password)
+    ip=$(cat "$r/ip")
+    _tart_guest "$dir" "$key" "$ip" || die "could not install the askpass helper in $name"
+  else
+    PMM_SSH_HOST=$(mach_ssh_host "$name") guest_ssh_qemu "$dir" "$key" "$(cat "$r/port")" "$(state_get "$name" .user)"
+  fi
+  distro=$( (load_images; i=$(canon "$image") && img_distro "$i") 2>/dev/null) || distro=""
+  PROV_DIR=$(mach_base "$id")
+  PROV_ENV=("ANFS_IMAGE_NAME=${image#*/}" "ANFS_IMAGE_ARCH=$(state_get "$name" .arch)" "ANFS_IMAGE_BACKEND=$backend"
+            "ANFS_IMAGE_DISTRO=$distro" "ANFS_IMAGE_USER=$(state_get "$name" .user)" "ANFS_IMAGE_DIR=$PROV_DIR"
+            "ANFS_IMAGE_FILES=" "ANFS_MACHINE_NAME=${name##*/}" "${GUEST_ENV[@]}")
+  log="$PMM_STATE_HOME/logs/machine-$(mach_flat "$name")"
+  mkdir -p "$log"
+  log="$log/provision.log"
+  : > "$log"
+  echo "Provisioning $name ($(tilde "$log"))"
+  # in a subshell, so that what pmm put in the guest goes whichever way the steps end
+  set +e
+  (
+    set -e
+    for s in "${steps[@]}"; do
+      IFS=$'\t' read -r prov path full <<< "$s"
+      PROV_BIN=$(prov_bin "$prov") || die "provision: nothing provides $prov steps"
+      _provision "$log" "$prov: $path" prov_run "$full"
+    done
+  )
+  rc=$?
+  set -e
+  [[ "$backend" != tart ]] || _tart_guest_close "$key" "$ip" >/dev/null 2>&1 || true
+  rm -rf "$dir"
+  [[ $rc -eq 0 ]] || return "$rc"
+  AT="$(now_iso)" yq -i '.provisioned = strenv(AT)' "$(state_file "$name")"
+  echo "Provisioned $name"
+}
+
+# `pmm provision [machine...]`: run a running machine's steps again. In a project, none named is
+# every machine of its file that has steps.
+cmd_provision() {
+  local spec
+  local -a specs=("$@")
+  if [[ ${#specs[@]} -eq 0 ]]; then project_specs "a machine (pmm ps)"; specs=("${PROJECT_SPECS[@]}"); fi
+  for spec in "${specs[@]}"; do
+    mach_find "$spec"
+    if [[ -z "$M_ID" || -z "$(mach_steps "$M_ID")" ]]; then
+      echo "$M_NAME has no provision: steps"
+      continue
+    fi
+    mach_provision "$M_NAME" "$M_ID"
   done
 }

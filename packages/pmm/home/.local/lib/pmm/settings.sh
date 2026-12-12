@@ -5,10 +5,11 @@
 # --- the settings -------------------------------------------------------------------------------
 # A machine's settings are its definition's machine.yml. A machine `pmm run` made from an image
 # has no definition: what the command line said is `settings:` in its record (state.yml), the
-# same keys, and its id is `-/<name>`, the source that is no source. Everything below reads either
-# through mach_q, so nothing else knows which it is.
+# same keys, and its id is `-/<name>`, the source that is no source. A project's machine is an
+# entry of its pmm.yml's machines:, the same keys again, and its id is `@/<project>/<name>`
+# (project.sh). Everything below reads all three through mach_q, so nothing else knows which it is.
 
-PMM_KEYS="version image media profile cpus memory disk shares ports interfaces user arch description"
+PMM_KEYS="version image media profile cpus memory disk shares ports interfaces user arch gui provision description"
 PMM_RUN_SOURCE=-
 
 # True for the id of a machine that was run from an image
@@ -18,6 +19,7 @@ mach_is_run() { [[ "$1" == "$PMM_RUN_SOURCE/"* ]]; }
 # machine is made and has a record.
 mach_yml() {
   if mach_is_run "$1"; then echo "${MACH_DRAFT:-$(state_file "${1#*/}")}"
+  elif mach_is_file "$1"; then file_of "${1#*/}"
   else echo "$(mach_def_dir "$1")/machine.yml"
   fi
 }
@@ -26,7 +28,18 @@ mach_yml() {
 # Usage: mach_q <id> <yq expression>
 mach_q() {
   if mach_is_run "$1"; then yq -r "(.settings // {}) | ($2)" "$(mach_yml "$1")"
+  elif mach_is_file "$1"; then PMM_MQ_NAME="${1##*/}" yq -r "(.machines[strenv(PMM_MQ_NAME)] // {}) | ($2)" "$(mach_yml "$1")"
   else yq -r "$2" "$(mach_yml "$1")"
+  fi
+}
+
+# The directory a machine's relative paths are from: its file's for a project's machine (shares,
+# provision steps), its definition's for the catalog's (provision steps); none for one run from
+# an image
+mach_base() {
+  if mach_is_run "$1" || [[ -z "$1" ]]; then return 0
+  elif mach_is_file "$1"; then dirname "$(mach_yml "$1")"
+  else mach_def_dir "$1"
   fi
 }
 
@@ -61,10 +74,22 @@ settings_write() {
   done
 }
 
-# A share as written, with ~ and ${ANFS_SOURCES_HOME} expanded
+# A share as written, with ~ and ${ANFS_SOURCES_HOME} expanded; with a <base> (a project's
+# directory), a relative PATH is from there: `.` is the directory itself, and its name the tag
+# Usage: share_expand <spec> [base]
 share_expand() {
-  local s="${1/\$\{ANFS_SOURCES_HOME\}/$ANFS_SOURCES_HOME}"
+  local s="${1/\$\{ANFS_SOURCES_HOME\}/$ANFS_SOURCES_HOME}" base="${2:-}" p rest=""
   [[ "$s" != "~"* ]] || s="$HOME${s#\~}"
+  if [[ -n "$base" && "$s" != /* ]]; then
+    p="${s%%:*}"
+    [[ "$s" != *:* ]] || rest=":${s#*:}"
+    case "$p" in
+      .|./) p="$base" ;;
+      ./*) p="$base/${p#./}" ;;
+      *) p="$base/$p" ;;
+    esac
+    s="$p$rest"
+  fi
   echo "$s"
 }
 
@@ -166,13 +191,42 @@ mach_setting() {
 # does not depend on its image's definition, or its own, still being there. For a machine run from
 # an image it also holds `settings:` (above), and `rm: true` when it goes at its shutdown.
 
+# A name is a catalog machine's `web1` or a project's `<project>/<name>` (project.sh): a directory
+# below each of these, the project's one level deeper. A tart VM's name is one word (mach_flat).
 mdir()       { echo "$PMM_DATA_HOME/machines/$1"; }
 state_file() { echo "$(mdir "$1")/state.yml"; }
 run_dir()    { echo "$PMM_STATE_HOME/run/$1"; }
 snap_dir()   { echo "$PMM_DATA_HOME/snapshots/$1"; }
-tart_vm()    { echo "pmm-$1"; }
+tart_vm()    { echo "pmm-$(mach_flat "$1")"; }
 
 mach_exists() { [[ -f "$(state_file "$1")" ]]; }
+
+# Delete <name>'s directory below <dir>, and its project's directory when that is left empty
+# Usage: name_dir_rm <dir> <name>
+name_dir_rm() {
+  rm -rf "${1:?}/${2:?}"
+  [[ "$2" != */* ]] || rmdir "$1/${2%%/*}" 2>/dev/null || true
+}
+
+# Every machine that is made, by name: the catalog's (and run ones) and the projects'
+mach_made() {
+  local f
+  for f in "$PMM_DATA_HOME"/machines/*/state.yml "$PMM_DATA_HOME"/machines/*/*/state.yml; do
+    [[ -f "$f" ]] || continue
+    f="${f%/state.yml}"
+    echo "${f#"$PMM_DATA_HOME/machines/"}"
+  done
+}
+
+# Every machine with a runtime record (running, or a record not pruned yet), by name
+mach_run_names() {
+  local f
+  for f in "$PMM_STATE_HOME"/run/*/pid "$PMM_STATE_HOME"/run/*/*/pid; do
+    [[ -f "$f" ]] || continue
+    f="${f%/pid}"
+    echo "${f#"$PMM_STATE_HOME/run/"}"
+  done
+}
 
 state_get() {
   local f="${3:-$(state_file "$1")}"

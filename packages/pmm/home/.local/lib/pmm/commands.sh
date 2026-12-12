@@ -16,24 +16,43 @@ With --media and no image: a blank machine" \
   --opt "-p --publish PORT: Forward a port: host:guest" \
   --opt "--media MEDIA: An ISO or disk image to boot from when its disk does not: a file, or an ISO's id. With no image: a blank machine" \
   --opt "--user USER: Who shell logs in as" \
+  --opt "--gui: Give it a screen: a window, or VNC on 127.0.0.1 where the host has none" \
+  --opt "--vnc: Give it a screen over VNC" \
   --opt "--arch ARCH: Of that architecture" --arg "[image]"
-cli_cmd up "Start machines: a defined one is made first if it is not yet" \
+cli_cmd up "Start machines: a defined one is made first if it is not yet
+
+Start machines: a defined one is made first if it is not yet. In a
+project (a pmm.yml here or above, or -f), none named is all of its
+machines. A machine's provision: steps run after its first up; --provision
+runs them again. Its gui: (window, vnc) is the screen unless --gui or --vnc
+says otherwise" \
   --opt "--console: Attach to its console" \
-  --opt "--display: Give it a screen: a window, or VNC on 127.0.0.1 where the host has none" \
+  --opt "--gui: Give it a screen: a window, or VNC on 127.0.0.1 where the host has none" \
+  --opt "--vnc: Give it a screen over VNC (tart: the guest's Screen Sharing)" \
+  --opt "--provision: Run its provision: steps again" \
   --opt "--media MEDIA: For this run, boot from an ISO or disk image first: a file, or an ISO's id" \
   --opt "--share PATH: For this run, share a directory: PATH[:tag][:ro]" \
   --opt "-p --publish PORT: For this run, forward a port: host:guest" --arg "[machine...]"
-cli_cmd down "Shut machines down (guest poweroff, then QMP, then kill)" --alias stop --arg "machine..."
+cli_cmd down "Shut machines down (guest poweroff, then QMP, then kill)" --alias stop --arg "[machine...]"
+cli_cmd provision "Run a running machine's provision: steps again" --arg "[machine...]"
 cli_cmd shell "Log in to a running machine" \
   --alias ssh --passthrough --opt "-u --user USER: As that user" --arg "machine" --arg "[word...]"
 cli_cmd exec "Run a command in a running machine: <machine> -- <cmd>..." \
   --passthrough --opt "-u --user USER: As that user" --arg "machine" --arg "cmd..."
-cli_cmd ps "Running machines: NAME ARCH BACKEND PID SSH" \
-  --table "NAME:name ARCH:arch BACKEND:backend PID:pid SSH:ssh"
+cli_cmd ps "Running machines: NAME ARCH BACKEND PID SSH FROM
+
+Running machines: NAME ARCH BACKEND PID SSH FROM. In a project, its
+own; -a, every one" --opt "-a --all: Every machine, in a project too" \
+  --table "NAME:name ARCH:arch BACKEND:backend PID:pid SSH:ssh FROM:from"
 cli_cmd list "Every machine, defined, made or running
 
-Every machine, defined, made or running: MACHINE STATUS IMAGE ADDRESS" --alias ls \
-  --table "MACHINE:machine STATUS:status IMAGE:image ADDRESS:address"
+Every machine, defined, made or running: MACHINE STATUS IMAGE ADDRESS
+FROM. FROM is source/<alias>, local, or a project's pmm.yml. In a
+project, its own machines; -a, every one, the project's first. A
+project's machine whose file is gone, moved or no longer has it is
+orphan: pmm remove <project>/<name> removes it" --alias ls \
+  --opt "-a --all: Every machine, in a project too" \
+  --table "MACHINE:machine STATUS:status IMAGE:image ADDRESS:address FROM:from"
 cli_cmd show "Settings, the build it is on, snapshots" --arg "machine"
 cli_cmd reset "Recreate the machine from a snapshot, or onto its image's current build" \
   --opt "-y --yes: Do not ask before replacing its disk" --arg "machine" --arg "[snapshot]"
@@ -41,7 +60,12 @@ cli_cmd remove "Stop and delete machines and their snapshots; a definition is ke
   --alias rm --opt "-y --yes: Do not ask before deleting" --arg "machine..."
 cli_cmd path "Print the definition directory" --arg "machine"
 cli_cmd cd "Change to a machine definition (requires the pmm shell function)" --arg "[machine]"
-cli_cmd validate "Check definitions (all if none given); up runs it first" --arg "[machine...]"
+cli_cmd validate "Check definitions (all if none given); up runs it first
+
+Check definitions (all if none given; in a project, its pmm.yml and
+its machines); up runs it first" --arg "[machine...]"
+cli_cmd init "Write a starter pmm.yml here: one machine, the other keys commented" \
+  --opt "--name NAME: The machine's name (default: the image's)" --arg "[image]"
 cli_group snapshot "Saved copies of a machine's disk"
 cli_cmd "snapshot list" "A machine's snapshots: NAME BUILD" --alias ls --arg "machine" \
   --table "NAME:name BUILD:build"

@@ -9,7 +9,8 @@
 # the build in tart's own store, pmm-<name>. Runtime state is in $PMM_STATE_HOME/run/<name>/
 # (pid, port, arch, backend, user, key); the QMP socket is in a short /tmp dir.
 
-mach_sock() { echo "$(sock_dir)/$1.qmp"; }
+mach_sock() { echo "$(sock_dir)/$(mach_flat "$1").qmp"; }
+mach_ga()   { echo "$(sock_dir)/$(mach_flat "$1").ga"; }
 
 # True when <name> is running (a dead record is pruned)
 mach_running() {
@@ -17,7 +18,7 @@ mach_running() {
   r=$(run_dir "$1")
   [[ -f "$r/pid" ]] || return 1
   pid_alive "$(cat "$r/pid")" && return 0
-  rm -rf "$r"
+  name_dir_rm "$PMM_STATE_HOME/run" "$1"
   return 1
 }
 
@@ -53,7 +54,8 @@ mach_stop() {
   else
     PMM_SSH_HOST=$(mach_ssh_host "$name") qemu_stop "$(cat "$r/pid")" "$(mach_sock "$name")" ssh_poweroff "$(cat "$r/key")" "$(cat "$r/port")" "$(cat "$r/user")"
   fi
-  rm -rf "$r" "$(mach_sock "$name")" "$(sock_dir)/$name.ga"
+  name_dir_rm "$PMM_STATE_HOME/run" "$name"
+  rm -f "$(mach_sock "$name")" "$(mach_ga "$name")"
   ssh_config_write
 }
 
@@ -95,6 +97,14 @@ _state_keep() {
   [[ -z "$2" ]] || KEEP="$2" yq -i '. * (strenv(KEEP) | from_yaml)' "$(state_file "$1")"
 }
 
+# A project's machine's record says which file it came from, so it can be found, and known for
+# an orphan, from anywhere (project.sh)
+# Usage: _state_origin <name> <id>
+_state_origin() {
+  mach_is_file "$2" || return 0
+  F="$(mach_yml "$2")" P="${1%%/*}" yq -i '.file = strenv(F) | .project = strenv(P)' "$(state_file "$1")"
+}
+
 # Make <name> from its settings <id>: its disk on the image's current build, and its record.
 # The image is built first unless its build is current (image build is a no-op then).
 machine_create() {
@@ -116,6 +126,7 @@ machine_create() {
     efivars_new "$arch" "$d/efivars.fd"
     state_write "$(state_file "$name")" "" "$arch" qemu "" "" "$user" ""
     _state_keep "$name" "$keep"
+    _state_origin "$name" "$id"
     ifaces_record "$name" "$id" "$old" "$old_mac"
     return 0
   fi
@@ -140,6 +151,7 @@ machine_create() {
   fi
   state_write "$(state_file "$name")" "$B_SOURCE/$B_NAME" "$arch" "$B_BACKEND" "$B_KEY" "$B_DISK" "$B_USER" "$B_SSHKEY" "$B_BOOT_USER" "$B_BOOT_PW"
   _state_keep "$name" "$keep"
+  _state_origin "$name" "$id"
   [[ "$B_BACKEND" == tart ]] || ifaces_record "$name" "$id" "$old" "$old_mac"
 }
 
@@ -150,7 +162,7 @@ machine_make() {
   validate_quiet "$id" || die "$name does not validate"
   machine_create "$name" "$id"
   if [[ -z "$(state_get "$name" .image)" ]]; then
-    echo "Created $name, blank ($(mach_setting "$id" disk | grep . || echo "$PMM_BLANK_DISK") disk); pmm up --display $name"
+    echo "Created $name, blank ($(mach_setting "$id" disk | grep . || echo "$PMM_BLANK_DISK") disk); pmm up --gui $name"
   else
     echo "Created $name from $(state_get "$name" .image) ($(state_get "$name" .key)); pmm up $name"
   fi
@@ -208,7 +220,12 @@ cmd_run() {
   set -e
   _draft_drop
   [[ $n -eq 0 ]] || exit "$n"
-  if $start; then cli_call up "$name"; fi
+  if $start; then
+    local -a up=()
+    ! ${CLI_OPT[gui]:-false} || up+=(--gui)
+    ! ${CLI_OPT[vnc]:-false} || up+=(--vnc)
+    cli_call up ${up[@]+"${up[@]}"} "$name"
+  fi
   anfs_result name "$name" image "$(state_get "$name" .image)" key "$(state_get "$name" .key)"
 }
 
@@ -229,26 +246,34 @@ mach_gone_if_rm() {
 
 # --- up -----------------------------------------------------------------------------------------
 
-# `pmm up [--console] [--display] [--media M] [--share P]... [-p H:G]... [machine...]`: start
-# machines that are defined, or that an earlier `run` made. A defined one is made first.
+# `pmm up [--console] [--gui|--vnc] [--provision] [--media M] [--share P]... [-p H:G]... [machine...]`:
+# start machines that are defined, or that an earlier `run` made. A defined one is made first.
+# In a project, none named is every machine of its file. A machine with provision: steps has them
+# run after its first up (recorded in its state.yml); --provision runs them again.
 cmd_up() {
-  local console=${CLI_OPT[console]:-false} spec
+  local console=${CLI_OPT[console]:-false} spec gui flag=""
   local -a specs=("$@") shares=() ports=()
-  # what _up_qemu reads for this run: the media to boot first, and whether to show a screen
-  UP_MEDIA=() UP_DISPLAY=${CLI_OPT[display]:-false}
+  # what _up_qemu reads for this run: the media to boot first, and the screen to show
+  UP_MEDIA=() UP_GUI=""
+  ! ${CLI_OPT[gui]:-false} || flag=gui
+  ! ${CLI_OPT[vnc]:-false} || { [[ -z "$flag" ]] || cli_usage_err "--gui or --vnc, not both"; flag=vnc; }
   [[ -z "${CLI_OPT[media]:-}" ]] || mapfile -t UP_MEDIA <<< "${CLI_OPT[media]}"
-  ! $UP_DISPLAY || ! $console || cli_usage_err "--console or --display, not both"
+  [[ -z "$flag" ]] || ! $console || cli_usage_err "--console or --$flag, not both"
   [[ -z "${CLI_OPT[share]:-}" ]] || mapfile -t shares <<< "${CLI_OPT[share]}"
   [[ -z "${CLI_OPT[publish]:-}" ]] || mapfile -t ports <<< "${CLI_OPT[publish]}"
-  [[ ${#specs[@]} -gt 0 ]] || cli_usage_err "a machine (pmm list); pmm run <image> makes one from an image"
+  if [[ ${#specs[@]} -eq 0 ]]; then
+    project_specs "a machine (pmm list); pmm run <image> makes one from an image"
+    specs=("${PROJECT_SPECS[@]}")
+  fi
   ! $console || [[ ${#specs[@]} -eq 1 ]] || cli_usage_err "--console takes one machine"
   [[ ${#UP_MEDIA[@]} -eq 0 ]] || [[ ${#specs[@]} -eq 1 ]] || cli_usage_err "--media takes one machine"
-  ! $UP_DISPLAY || [[ ${#specs[@]} -eq 1 ]] || cli_usage_err "--display takes one machine"
+  [[ -z "$flag" ]] || [[ ${#specs[@]} -eq 1 ]] || cli_usage_err "--$flag takes one machine"
 
   for spec in "${specs[@]}"; do
     mach_find "$spec"
     if mach_running "$M_NAME"; then
       echo "$M_NAME is running ($(mach_address "$M_NAME"); pmm shell $M_NAME)"
+      ! ${CLI_OPT[provision]:-false} || mach_provision "$M_NAME" "$M_ID"
       continue
     fi
     [[ -n "$M_ID" ]] || die "$M_NAME's definition is gone: there is nothing to read its settings from"
@@ -258,11 +283,21 @@ cmd_up() {
       [[ "$(_def_backend "$M_ID")" != tart ]] || macos_limit "$M_NAME"
       machine_create "$M_NAME" "$M_ID"
     fi
+    # the screen: the flag's, else the definition's gui:
+    gui="$flag"
+    [[ -n "$gui" ]] || gui=$(mach_get "$M_ID" .gui none)
     case "$(state_get "$M_NAME" .backend)" in
-      tart) [[ ${#UP_MEDIA[@]} -eq 0 ]] && ! $UP_DISPLAY || die "$M_NAME is a tart machine: it takes no media and has tart's own window"
-            macos_limit "$M_NAME"; _up_tart "$M_NAME" "$M_ID" ${shares[@]+"${shares[@]}"} ;;
-      *) _up_qemu "$M_NAME" "$M_ID" "$console" "${#shares[@]}" ${shares[@]+"${shares[@]}"} ${ports[@]+"${ports[@]}"} ;;
+      tart) [[ ${#UP_MEDIA[@]} -eq 0 ]] || die "$M_NAME is a tart machine: it takes no media"
+            case "$gui" in gui) gui=window ;; none) gui="" ;; esac
+            macos_limit "$M_NAME"; TART_GUI="$gui" _up_tart "$M_NAME" "$M_ID" ${shares[@]+"${shares[@]}"} ;;
+      *) case "$gui" in gui) UP_GUI=$(display_kind) ;; none) UP_GUI="" ;; *) UP_GUI="$gui" ;; esac
+         _up_qemu "$M_NAME" "$M_ID" "$console" "${#shares[@]}" ${shares[@]+"${shares[@]}"} ${ports[@]+"${ports[@]}"} ;;
     esac
+    # a first up's provisioning, once it is up and pmm can log in
+    mach_running "$M_NAME" && [[ -n "$(cat "$(run_dir "$M_NAME")/key" 2>/dev/null)" ]] || continue
+    if ${CLI_OPT[provision]:-false} || [[ -z "$(state_get "$M_NAME" .provisioned)" ]]; then
+      mach_provision "$M_NAME" "$M_ID"
+    fi
   done
 }
 
@@ -277,7 +312,7 @@ _up_qemu() {
   local name="$1" id="$2" console="$3" n="$4"
   shift 4
   local -a shares=("${@:1:$n}") ports=("${@:$((n + 1))}")
-  local d arch user sshkey cpus mem port sock r p s tag vars host m kind="" blank=false vnc
+  local d arch user sshkey cpus mem port sock r p s tag vars host m kind="" blank=false vnc base
   local -a first=() later=()
   d=$(mdir "$name")
   [[ -f "$d/disk.qcow2" ]] || die "$name has no disk (pmm reset $name)"
@@ -288,6 +323,7 @@ _up_qemu() {
   cpus=$(mach_setting "$id" cpus); cpus="${cpus:-2}"
   mem=$(mach_setting "$id" memory); mem=$(size_mb "${mem:-2048}")
   while IFS= read -r p; do [[ -n "$p" ]] && ports+=("$p"); done < <(mach_list "$id" .ports)
+  local -i given=${#shares[@]}
   while IFS= read -r s; do [[ -n "$s" ]] && shares+=("$s"); done < <(mach_list "$id" .shares)
 
   # On a network with an address pmm knows, ssh goes there and there is no user-mode nic
@@ -313,14 +349,18 @@ _up_qemu() {
   for m in ${UP_MEDIA[@]+"${UP_MEDIA[@]}"}; do first+=("$(media_file "$m")"); done
   while IFS= read -r m; do [[ -z "$m" ]] || later+=("$(media_file "$m")"); done < <(mach_list "$id" .media)
   qemu_argv_media "$d/disk.qcow2" "${#first[@]}" "${first[@]}" "${later[@]}"
-  if ${UP_DISPLAY:-false}; then
-    kind=$(display_kind)
-    qemu_argv_display "$arch" "$kind"
-  fi
-  for s in ${shares[@]+"${shares[@]}"}; do qemu_argv_share "$(share_expand "$s")"; done
+  kind="${UP_GUI:-}"
+  [[ -z "$kind" ]] || qemu_argv_display "$arch" "$kind"
+  # the command line's shares are from here, the definition's from its file (a project's)
+  base=$(mach_base "$id")
+  for s in ${shares[@]+"${shares[@]}"}; do
+    if (( given > 0 )); then given=$((given - 1)); qemu_argv_share "$(share_expand "$s")"
+    else qemu_argv_share "$(share_expand "$s" "$base")"
+    fi
+  done
   # The guest agent channel, for a later pmm that asks the guest for its addresses
   QEMU_ARGV+=(-device virtio-serial-pci
-              -chardev "socket,path=$(sock_dir)/$name.ga,server=on,wait=off,id=ga0"
+              -chardev "socket,path=$(mach_ga "$name"),server=on,wait=off,id=ga0"
               -device virtserialport,chardev=ga0,name=org.qemu.guest_agent.0)
 
   printf '%s\n' "$port" > "$r/port"
@@ -336,7 +376,7 @@ _up_qemu() {
     "${QEMU_ARGV[@]}" &
     echo $! > "$r/pid"
     wait "$(cat "$r/pid")" || true
-    rm -rf "$r"
+    name_dir_rm "$PMM_STATE_HOME/run" "$name"
     mach_gone_if_rm "$name"
     return 0
   fi
@@ -347,14 +387,15 @@ _up_qemu() {
     "${QEMU_ARGV[@]}" &
     echo $! > "$r/pid"
     wait "$(cat "$r/pid")" || true
-    rm -rf "$r"
+    name_dir_rm "$PMM_STATE_HOME/run" "$name"
     mach_gone_if_rm "$name"
     return 0
   fi
-  "${QEMU_ARGV[@]}" -daemonize -pidfile "$r/pid" || { rm -rf "$r"; die "qemu failed to start"; }
+  "${QEMU_ARGV[@]}" -daemonize -pidfile "$r/pid" || { name_dir_rm "$PMM_STATE_HOME/run" "$name"; die "qemu failed to start"; }
   if [[ "$kind" == vnc ]]; then
     vnc=$(vnc_port "$sock")
-    echo "$name's screen: VNC at 127.0.0.1:${vnc:-5900} (from another host: ssh -L ${vnc:-5900}:127.0.0.1:${vnc:-5900} <this host>)"
+    printf 'vnc://127.0.0.1:%s\n' "${vnc:-5900}" > "$r/screen"
+    echo "$name's screen: VNC at 127.0.0.1:${vnc:-5900}, vnc://127.0.0.1:${vnc:-5900} (from another host: ssh -L ${vnc:-5900}:127.0.0.1:${vnc:-5900} <this host>)"
   fi
   # Nothing to wait for where pmm has no login (a blank machine) or the disk is not what boots
   if $blank || [[ ${#first[@]} -gt 0 ]]; then
@@ -376,15 +417,17 @@ _up_qemu() {
 }
 
 # Usage: _up_tart <name> <id> [share...]   (shares given for this run win over the definition's)
+# TART_GUI is the screen: window (tart's own), vnc (the guest's Screen Sharing), or none.
 _up_tart() {
-  local name="$1" id="$2" vm r pid ip sshkey user s
+  local name="$1" id="$2" vm r pid ip sshkey user s base
   shift 2
   local -a shares=("$@")
   vm=$(tart_vm "$name")
   tart_exists "$vm" || die "$name has no tart VM (pmm reset $name)"
   sshkey=$(state_get "$name" .sshkey)
   user=$(mach_get "$id" .user "$(state_get "$name" .user)")
-  while IFS= read -r s; do [[ -n "$s" ]] && shares+=("$(share_expand "$s")"); done < <(mach_list "$id" .shares)
+  base=$(mach_base "$id")
+  while IFS= read -r s; do [[ -n "$s" ]] && shares+=("$(share_expand "$s" "$base")"); done < <(mach_list "$id" .shares)
   _tart_dirs ${shares[@]+"${shares[@]}"}
   r=$(run_dir "$name")
   mkdir -p "$r"
@@ -397,9 +440,17 @@ _up_tart() {
   ip=$(tart ip "$vm" --wait 180 2>/dev/null) || die "$vm got no address; see $(tilde "$r/tart.log")"
   printf '%s\n' "$ip" > "$r/ip"
   printf '%s\n' 22 > "$r/port"
+  case "${TART_GUI:-}" in
+    window) echo window > "$r/screen" ;;
+    vnc) printf 'vnc://%s\n' "$ip" > "$r/screen" ;;
+  esac
   _tart_wait "$PMM_SSH_TIMEOUT" _tart_ssh "$sshkey" "$ip" "$user" true || die "no ssh to $user@$ip"
   ssh_config_write
   echo "$name is up: pmm shell $name  (ssh $user@$ip -i $(tilde "$sshkey"))"
+  case "${TART_GUI:-}" in
+    window) echo "$name's screen: tart's window" ;;
+    vnc) echo "$name's screen: vnc://$ip (open vnc://$ip; the guest's Screen Sharing)" ;;
+  esac
 }
 
 # --- shell, down, ps ----------------------------------------------------------------------------
@@ -411,7 +462,7 @@ _mach_ssh() {
   shift
   mach_running "$name" || die "$name is not running (pmm up $name)"
   r=$(run_dir "$name")
-  [[ -n "$(cat "$r/key" 2>/dev/null)" ]] || die "$name has no image, so pmm has no login for it: use its screen (pmm up --display) or its own ssh"
+  [[ -n "$(cat "$r/key" 2>/dev/null)" ]] || die "$name has no image, so pmm has no login for it: use its screen (pmm up --gui) or its own ssh"
   user=$(cat "$r/user")
   [[ -z "${CLI_OPT[user]:-}" ]] || user="${CLI_OPT[user]}"
   # Like ssh itself: the words are joined and the guest's shell parses them, so both
@@ -453,9 +504,12 @@ cmd_exec() {
   _mach_ssh "$M_NAME" "$@"
 }
 
+# `pmm down [machine...]`: in a project, none named is every machine of its file
 cmd_down() {
   local spec
-  for spec in "$@"; do
+  local -a specs=("$@")
+  if [[ ${#specs[@]} -eq 0 ]]; then project_specs "a machine (pmm ps)"; specs=("${PROJECT_SPECS[@]}"); fi
+  for spec in "${specs[@]}"; do
     mach_find "$spec"
     if mach_running "$M_NAME"; then
       echo "Stopping $M_NAME"
@@ -467,14 +521,15 @@ cmd_down() {
   done
 }
 
+# `pmm ps [-a]`: NAME ARCH BACKEND PID SSH FROM. In a project, its machines; -a, all of them
 cmd_ps() {
   local d name
-  for d in "$PMM_STATE_HOME"/run/*/; do
-    [[ -d "$d" ]] || continue
-    name=$(basename "$d")
+  while IFS= read -r name; do
+    mach_in_view "$name" || continue
     mach_running "$name" || continue
-    anfs_row "$name" "$(cat "$d/arch" 2>/dev/null)" "$(cat "$d/backend" 2>/dev/null)" "$(cat "$d/pid")" "$(mach_address "$name")"
-  done | anfs_table
+    d=$(run_dir "$name")
+    anfs_row "$name" "$(cat "$d/arch" 2>/dev/null)" "$(cat "$d/backend" 2>/dev/null)" "$(cat "$d/pid")" "$(mach_address "$name")" "$(mach_from "$name")"
+  done < <(mach_run_names) | anfs_table
 }
 
 # --- show, remove -------------------------------------------------------------------------------
@@ -486,7 +541,9 @@ cmd_show() {
   name="$M_NAME" id="$M_ID"
   echo "$name"
   if mach_is_run "$id"; then echo "  definition  none: it was run from an image, and its settings are in its record"
+  elif mach_is_file "$id"; then echo "  definition  $(tilde "$(mach_yml "$id")") (machines.${name##*/})"
   elif [[ -n "$id" ]]; then echo "  definition  $(tilde "$(mach_def_dir "$id")") ($(mach_src "$id"))"
+  elif [[ "$name" == */* ]]; then echo "  definition  gone: an orphan of $(tilde "$(file_of "$name")")"
   else echo "  definition  gone"
   fi
   if [[ -n "$id" ]]; then
@@ -499,12 +556,18 @@ cmd_show() {
     v=$(mach_list "$id" .shares | paste -sd' ' -); [[ -z "$v" ]] || echo "  shares      $v"
     v=$(mach_list "$id" .ports | paste -sd' ' -); [[ -z "$v" ]] || echo "  ports       $v"
     v=$(mach_list "$id" .media | paste -sd' ' -); [[ -z "$v" ]] || echo "  media       $v"
+    v=$(mach_get "$id" .gui); [[ -z "$v" ]] || echo "  gui         $v"
+    v=$(mach_steps "$id" | cut -f1,2 | tr '\t' ' ' | paste -sd',' - | sed 's/,/, /g'); [[ -z "$v" ]] || echo "  provision   $v"
     mach_exists "$name" || { v=$(mach_q "$id" '[.interfaces[]?.network] | join(" ")' 2>/dev/null) || v=""
                              [[ -z "$v" ]] || echo "  networks    $v"; }
   fi
   image=$(mach_image "$name" "$id")
   echo "  image       ${image:-none (a blank machine: what its media install)}"
   echo "  state       $(mach_state "$name")$(mach_running "$name" && echo " (ssh $(mach_address "$name"))")"
+  if mach_running "$name" && [[ -f "$(run_dir "$name")/screen" ]]; then
+    v=$(cat "$(run_dir "$name")/screen")
+    echo "  screen      $([[ "$v" == window ]] && echo "a window" || echo "$v (open $v)")"
+  fi
   mach_exists "$name" || { _show_settings "$name" "$id"; return 0; }
   key=$(state_get "$name" .key)
   v=""
@@ -515,6 +578,7 @@ cmd_show() {
   if [[ -n "$image" ]]; then echo "  build       $key ($(state_get "$name" .arch), $(state_get "$name" .backend))$v"
   else echo "  arch        $(state_get "$name" .arch) ($(state_get "$name" .backend))"
   fi
+  v=$(state_get "$name" .provisioned); [[ -z "$v" ]] || echo "  provisioned $v"
   if [[ "$(state_get "$name" .backend)" == tart ]]; then
     echo "  vm          $(tart_vm "$name") (tart)"
   else
@@ -532,7 +596,9 @@ cmd_show() {
 _show_settings() {
   [[ -n "$2" ]] || return 0
   echo
-  echo "# machines/$1/machine.yml"
+  if mach_is_file "$2"; then echo "# $(tilde "$(mach_yml "$2")"): machines.${1##*/}"
+  else echo "# machines/$1/machine.yml"
+  fi
   mach_q "$2" .
 }
 
@@ -548,7 +614,9 @@ mach_delete() {
   else
     ifaces_release "$name"
   fi
-  rm -rf "$(mdir "$name")" "$(snap_dir "$name")" "$(run_dir "$name")"
+  name_dir_rm "$PMM_DATA_HOME/machines" "$name"
+  name_dir_rm "$PMM_DATA_HOME/snapshots" "$name"
+  name_dir_rm "$PMM_STATE_HOME/run" "$name"
 }
 
 # `pmm rm [-y] <machine>...`: stop and delete machines and their snapshots. A definition is never
@@ -565,7 +633,9 @@ cmd_remove() {
   for i in "${!names[@]}"; do
     name="${names[$i]}" id="${ids[$i]}"
     mach_exists "$name" && mach_delete "$name"
-    if [[ -n "$id" ]] && ! mach_is_run "$id"; then
+    if mach_is_file "$id"; then
+      echo "Removed $name (still defined in $(tilde "$(mach_yml "$id")"))"
+    elif [[ -n "$id" ]] && ! mach_is_run "$id"; then
       echo "Removed $name (still defined by $(mach_src "$id"))"
     else
       echo "Removed $name"

@@ -47,7 +47,7 @@ now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 # A short directory for UNIX sockets (RUNTIME: they die with the machines): macOS caps socket
 # paths at 104 bytes, and $PMM_STATE_HOME (or a test's tmp dir) can be longer than that. A
-# machine's sockets are <name>.qmp and <name>.ga; a build's start with a dot, which no machine's
+# machine's sockets are <name>.qmp and <name>.ga (a project's <name>.<project>: mach_flat); a build's start with a dot, which no machine's
 # name does. PMM_SOCK_DIR is somewhere else: the tests and the e2e set it, because the default is
 # where a real pmm on the same host keeps the sockets of its running machines, and implode deletes
 # the directory.
@@ -94,11 +94,11 @@ port_open() {
 }
 
 # A free localhost port from PMM_SSH_PORT_BASE up, skipping ports recorded for builds in progress
-# and for running machines (<dir>/*/port)
+# and for running machines (<dir>/*/port, a project's <dir>/*/*/port)
 free_port() {
   local p="$PMM_SSH_PORT_BASE" taken=" " f d
   for d in "$PMM_STATE_HOME/build" "$PMM_STATE_HOME/run"; do
-    for f in "$d"/*/port; do
+    for f in "$d"/*/port "$d"/*/*/port; do
       [[ -f "$f" ]] && taken+="$(cat "$f") "
     done
   done

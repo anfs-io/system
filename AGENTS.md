@@ -287,11 +287,58 @@ machines/networks/<name>/      a network (network.yml)
   ISO is never a stray to `prune` however new the release `iso catalog update` finds. Media in the definition boot after the disk, so an empty disk falls through
   to the installer and what it installs boots from then on; `pmm up --media` is for one run and
   boots first. A machine with media and no `image:` is blank: an empty disk (`disk:`, 20G), no
-  build, no hold, no login, so `up` does not wait for ssh and `shell` refuses. `pmm up --display`
+  build, no hold, no login, so `up` does not wait for ssh and `shell` refuses. `pmm up --gui`
   gives a machine a screen: qemu's window where the host has one (foreground, like `--console`),
-  else VNC on 127.0.0.1 (`PMM_DISPLAY=window|vnc` decides otherwise). pmm knows nothing about
+  else VNC on 127.0.0.1 (`PMM_DISPLAY=window|vnc` decides otherwise); `--vnc` is VNC. A machine's
+  `gui:` setting is the same, every `up`. pmm knows nothing about
   ventoy: its image is a file like any other (`--media "$(ventoy disk path)"`).
+- **A screen on tart** (`gui:`, `up --gui`/`--vnc`): `window` drops `--no-graphics` from `tart
+  run` (`_tart_run`, `TART_GUI`), so tart opens its window; `vnc` is `tart run --vnc`, the guest's
+  own Screen Sharing in place of the window, at `vnc://<address>`, which `up` and `show` print
+  (`run/<name>/screen`). A qemu machine's VNC is `vnc://127.0.0.1:<port>` there too.
+- **Provisioning a machine** (`provision:`, `lib/pmm/provision.sh`'s `mach_provision`): a list of
+  `<provisioner>: <path>` steps, the path from the definition's directory (a project's: its
+  file's), run in the running machine after its first `up` (state.yml's `provisioned:`, which a
+  `reset` onto a build clears), and again by `pmm provision` and `up --provision`. The provisioner
+  is the key, not an extension, and gets an image step's contract (Provisioners, below) with the
+  machine's image, arch, backend and user, `ANFS_IMAGE_DIR` the machine's directory,
+  `ANFS_IMAGE_FILES` empty, and `ANFS_MACHINE_NAME`. `validate` checks each step's provisioner
+  (and its `check`) and file. No fingerprint: nothing is cached.
 - **Not yet:** extra disks; networks on macOS; installing a blank machine unattended.
+
+### Projects: a pmm.yml (lib/pmm/project.sh)
+
+A source's machines are the catalog; a project's are in a `pmm.yml`, found as Vagrant finds a
+Vagrantfile: in the current directory or the nearest parent, short of `$HOME` and `/`, or named by
+`pmm -f <file>` (before the command; a directory means its `pmm.yml`) or `PMM_FILE`. None found
+is pmm without a project, unchanged. `pmm init [image] [--name N]` writes a starter.
+
+```yaml
+machines:
+  mac: {image: anfs-test-macos, shares: [".:work"], gui: window, provision: [{sh: provision/mac.sh}]}
+  deb: {image: debian-13}
+```
+
+- **One parser.** Each entry takes exactly a `machine.yml`'s keys, read through `mach_q` like a
+  definition's and a run machine's settings, and checked by `validate_machine`. Its id is
+  `@/<project>/<name>` (`mach_is_file`); `mach_yml` is the file, `mach_base` its directory, from
+  which a relative share PATH (`.` is the directory, its name the tag) and the steps are read.
+  `pmm validate` with no machine checks the file's shape and its machines; `up` validates first.
+- **Identity.** A project is `<directory name>-<8 hex of the sha256 of its physical path>`
+  (`project_id`), so two projects named `app` differ. A file's machine is `<project>/<name>`
+  everywhere a name is a place (`mdir`, `run_dir`, `snap_dir`: a level deeper than the catalog's),
+  and `<name>.<project>` where it must be one word (`mach_flat`: the tart VM `pmm-<name>.<project>`,
+  the sockets, the ssh Host, a libvirt reservation). Its `state.yml` records `file:` and `project:`.
+  `mach_made` and `mach_run_names` are every made and every running machine, both depths: what
+  list, ps, implode, holds, networks, the ssh config and `free_port` read.
+- **A plain name in a project** is the file's machine first, then the catalog's (`mach_find`;
+  `-d` says which). `<project>/<name>` names a project's machine from anywhere. `up`, `down`,
+  `provision` and `validate` with no machine act on the file's; `list` and `ps` show the project's
+  (`-a`: all, the project's first).
+- **Orphans.** Moving or deleting the directory, or taking a machine out of the file, leaves it an
+  `orphan` in `pmm list` (`mach_orphan`: its recorded file gone, another project's now, or not
+  defining it); `remove <project>/<name>` still removes it, and `up` refuses it.
+- **A reader of `pmm list --json`** that may run inside a project passes `-a`.
 
 ### Images
 
@@ -1321,7 +1368,7 @@ The keys, which are the interface:
 | --- | --- |
 | `ppm list` (`--status=installed,outdated`: what is installed; an installed package no source has is listed too) | `package` (`source/name`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; null: not installed), `version` (the installed one, else the source's), `description` (package.yml's; null: none), `categories` (a list: package.yml's `categories:`) (the last two `--json` only) |
 | `pcm list` | `container` (`source/name`), `status` (`running`, `stopped`, either with `, shadowed`, or `shadowed`; null: never started); `version`, `description`, `upstream`, `license`, `url`, `memory` (from `container.yml`) |
-| `pmm list` | `machine` (`source/name`; the plain name: run from an image, or the definition is gone), `status` (`running`, `stopped`, `defined`, `shadowed`), `image`, `address` |
+| `pmm list` (`-a`: in a project, every machine, not only the project's) | `machine` (`source/name`; the plain name: run from an image, or the definition is gone; `<project>/<name>`: a project's), `status` (`running`, `stopped`, `defined`, `shadowed`, `orphan`: a project's whose pmm.yml is gone, moved or no longer has it, `running, orphan`), `image`, `address`, `from` (`source/<alias>`, `local`, or a project's pmm.yml, its whole path; null: run from an image, or the definition is gone) |
 | `pmm image list` | `image` (`source/name`; the plain name: the definition is gone), `status` (`built`, `stale`, `unbuilt`, `shadowed`), `arch` (null: not built), `key`, `disk` (a tart build: its VM's name), `backend`, `user`, `sshkey`, `held` (a list: `web1`, `web1@s1`), `built` (when), `tested` (true when this build passed `image test`) |
 | `pmm network list` | `network` (`source/name`; the plain name: made with `network create`, or the definition is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |
 | `psm list` | `skill` (`<config>/<skill>`: the source's alias, or the config's name; `<config>/*` for a whole repo), `status` (`ok`, `partial`, `missing`, `*`), `config`, `repo` |
@@ -1346,7 +1393,7 @@ The keys, which are the interface:
 | `anfs bus status` | `service` (`nats`, `jetstream`, `anfsd`, `shipper`, `dispatch`, `harness <name>`, `linger`), `status` (`ok`, `fail`, `stopped`, `not installed`, `lag`, `off`), `detail` |
 | `anfs agents ls` | `run` (the run id's last 8), `status` (the state, and a failure's or rejection's reason: `failed (timeout)`), `rule`, `role`, `space` (the path), `harness`, `job` (null: `job: none`), `age` (since submitted), `id` (the whole run id), `state`, `reason` (the last three `--json` only) |
 | `anfs agents rules` | `rule`, `status` (`ok`, `invalid`, `disabled`, `unenforced`, `partial`), `space`, `on` (`report.filed package=core/* to=file`), `as`, `harness`, `reason` (why it is invalid), `job` (its name template), `space_id` (the last three `--json` only) |
-| `pmm ps` | `name`, `arch`, `backend`, `pid`, `ssh` |
+| `pmm ps` (`-a` as `pmm list`'s) | `name` (a project's: `<project>/<name>`), `arch`, `backend`, `pid`, `ssh`, `from` (as `pmm list`'s) |
 | `pmm snapshot list` | `name`, `build` (the build key it is on; null for a tart snapshot) |
 
 A clone's state (`anfs_repo_status` in `lib/anfs/repo.sh`, for `anfs src list` and `wsm repo list`): `clean`, `dirty`
