@@ -5,9 +5,10 @@
 # list; every entry is installed for each AI agent ppm has installed (any
 # package whose package.yml carries a `meta.agent` key).
 #
-# Skills that a ppm package stows into ~/.local/share/psm/skills need no entry
-# here at all: psm syncs that directory as the `builtin` repo. Use a config for
-# everything else — remote repos, and local skills you keep outside ppm.
+# Skills in an anfs source (its skills/<name>/SKILL.md) need no entry here at
+# all: psm syncs each source holding skills/ as a repo named by the source's
+# alias, before these configs. Use a config for everything else — remote repos,
+# and local skill directories that are not anfs sources.
 #
 # For a local directory, `psm repo add` writes the config for you: cd into it
 # and run `psm repo add .`, which names the file after the directory. Remote

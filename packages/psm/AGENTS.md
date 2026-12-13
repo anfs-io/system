@@ -38,9 +38,10 @@ documented upstream. Re-check it if the CLI changes.
 - **It copies, it does not link back to the source.** Editing a skill in its
   package changes nothing until `psm update` re-copies it.
 - **`skills list --json` reports `source: none` for anything installed from a
-  local path** (remote skills carry `owner/repo`). Hence `builtin` enumerates
-  its skills by name instead of passing `-s '*'`: prune protects declared
-  names, and a local `*` source would leave nothing to match against.
+  local path** (remote skills carry `owner/repo`). Hence a source's `skills/`
+  is enumerated by name (`_anfs_skill_sources`) instead of passing `-s '*'`:
+  prune protects declared names, and a local `*` source would leave nothing to
+  match against.
 - **Agents are named two ways**: display name in `list --json` ("Claude Code"),
   id on the command line (`claude-code`). `_agent_display` maps between them and
   returns 1 for ids it doesn't know, so an unmapped agent gets re-added rather

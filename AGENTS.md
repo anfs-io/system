@@ -26,7 +26,7 @@ resources is each tool's own `install` (`ppm install lgat/rails`, `pcm install l
 shared. What a tool keeps below its directory is its own: pmm has `machines/images/` and
 `machines/networks/` beside the machines, and `pmm install source/` does images, networks,
 machines in that order itself. `anfs src list`'s `provides` therefore says `machines` for a
-source with any of the three.
+source with any of the three, and `isos` and `stacks` for anfs's own.
 
 What the tools share lives in `lib/anfs/` and nothing else does: paths (`paths.sh`), the
 source lists and clones (`sources.sh`), and finding resources plus ordering them by dependency
@@ -1371,7 +1371,9 @@ sort** (cli.sh and table.sh have the detail):
 2. **`STATUS`** (key `status`) wherever a list says what state a thing is in, in the second
    column. Never `STATE` or `NOTE`.
 3. **`local` is a reserved source alias**: the tool's own config directory, the implicit source
-   pcm, pmm and psm have. `anfs src add` refuses it (64).
+   pcm and pmm have (and `iso`'s catalog, for `~/.config/anfs/isos.yml`). `anfs src add` refuses
+   it (64). psm has no `local` source: its `~/.config/psm/*.yml` are configs, each named by its
+   file (`<config>/<skill>` in `psm list`), read after the sources' `skills/`.
 4. **What has no definition has no source**: a machine made by `pmm run`, a network made with
    `network create`, a build whose definition is gone. Its first column is its plain name (`web1`);
    a defined one is `core/web1`, and a shadowed definition's row is its own `source/name`.
@@ -2797,7 +2799,8 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
                # A product entry finds its releases (find:, iso catalog update; the newest kept in
                # ~/.cache/anfs/iso-releases.tsv); <id>@<version> is one release, --arch or
                # ANFS_ISO_ARCH its architecture (anfs_iso_release, anfs_iso_names_of, _adopt).
-               # A tool adopts it with that one call beside its own declarations: anfs, pmm, ventoy.
+               # bin/iso is the one tool that calls it; pmm and stack's ventoy call the library's
+               # functions, not its commands.
                # prune is refused while a catalog is not a list of entries (anfs_iso_bad_catalogs)
                # or there is no entry at all: an unreadable catalog is otherwise read as empty,
                # and every file it names would be a stray. A filename with a / is never used
