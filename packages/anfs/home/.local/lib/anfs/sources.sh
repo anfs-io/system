@@ -642,6 +642,6 @@ anfs_gitsrc_env() {
   local t
   GITSRC_DIRS=""
   for t in $ANFS_TOOLS; do GITSRC_DIRS="$GITSRC_DIRS $(anfs_tool_dir "$t")"; done
-  # stacks/ is anfs's own (lib/anfs/stacks.sh), no tool's
-  GITSRC_DIRS="${GITSRC_DIRS# } stacks"
+  # stacks/ and isos/ are anfs's own (lib/anfs/stacks.sh, lib/anfs/iso.sh), no tool's
+  GITSRC_DIRS="${GITSRC_DIRS# } stacks isos"
 }

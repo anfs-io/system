@@ -520,6 +520,15 @@ YML
   [[ "$(yq -p json -r '.[] | select(.source == "core") | .provides | join(" ")' <<< "$output")" == *stacks* ]]
 }
 
+@test "src list shows isos in PROVIDES: a source's isos/ is anfs's, no tool's" {
+  mkdir -p "$SOURCES/core/isos"
+  : > "$SOURCES/core/isos/isos.yml"
+  ANFS_TABLE= run "$ANFS" src list --json
+  [ "$status" -eq 0 ]
+  [[ " $(yq -p json -r '.[] | select(.source == "core") | .provides | join(" ")' <<< "$output") " == *" isos "* ]]
+  [[ " $(yq -p json -r '.[] | select(.source == "lgat") | .provides | join(" ")' <<< "$output") " != *" isos "* ]]
+}
+
 @test "install and remove both ask: a stack is a group" {
   run "$ANFS" install lgat/app </dev/null
   [ "$status" -eq 77 ]
