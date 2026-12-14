@@ -17,8 +17,13 @@
 # STACK_KINDS. Each kind is installed by its tool, once, with all of that kind's resources.
 #
 # The record, $ANFS_STATE_HOME/stacks/<source>/<name>.yml, is what anfs remove reads: every resource
-# the install touched, which stack brought it in, and whether it was there before (before: true is
-# never removed, and neither is what another record holds).
+# the install touched and which stack brought it in. Packages and skills are claimed in their
+# tool's own record (by: stack:<source>/<name>, lib/anfs/record.sh): install passes --stack to ppm
+# and psm, remove asks them to let go of that claim, and the tool removes what nobody else asks
+# for. For the other kinds (spaces, containers, machines: their tools take no claims) the record
+# says whether it was there before (before: true is never removed, and neither is what another
+# record holds). A record written before claims (no claims: true) is migrated once
+# (_stack_migrate): its packages' and skills' before: become the tools' claims.
 #
 # Requires paths.sh, sources.sh, resolve.sh and yq; table.sh for the lists. Functions only.
 
@@ -26,6 +31,9 @@
 _STACK_US=$'\x1f'
 STACK_KINDS="packages skills spaces containers machines"
 STACK_BUILD_KINDS="packages skills"
+# The kinds whose tools record who asked (by:): a stack claims them, and lets go of them
+STACK_CLAIM_KINDS="packages skills"
+_stack_claims() { [[ " $STACK_CLAIM_KINDS " == *" $1 "* ]]; }
 ANFS_STACKS_STATE="$ANFS_STATE_HOME/stacks"
 
 # The tool that installs a kind
@@ -195,14 +203,16 @@ stack_have_load() {
     STACK_HAVE[$kind]=""
     [[ -x "$bin" ]] || continue
     case "$kind" in
-      packages) STACK_HAVE[$kind]=$("$bin" list --status=installed,outdated --json </dev/null 2>/dev/null |
+      packages) STACK_HAVE[$kind]=$("$bin" list --status=installed,outdated,gone --json </dev/null 2>/dev/null |
         yq -p json -r '.[] | select(.status != null) | .package + "\tinstalled"') || true ;;
       containers) STACK_HAVE[$kind]=$("$bin" list --json </dev/null 2>/dev/null |
         yq -p json -r '.[] | select(.status != null and .status != "shadowed") | .container + "\t" + (.status | sub(", shadowed$"; ""))') || true ;;
       machines) STACK_HAVE[$kind]=$("$bin" list --json </dev/null 2>/dev/null |
         yq -p json -r '.[] | select(.status == "running" or .status == "stopped") | .machine + "\t" + .status') || true ;;
+      # A skill under each address it was asked for by too (an npx address psm intercepted)
       skills) STACK_HAVE[$kind]=$("$bin" list --json </dev/null 2>/dev/null |
-        yq -p json -r '.[] | select(.status == "ok" or .status == "partial") | .skill + "\t" + (.status | sub("^ok$"; "installed"))') || true ;;
+        yq -p json -r '.[] | select(.status == "ok" or .status == "partial") | (.status | sub("^ok$"; "installed")) as $s |
+          ([.skill] + (.asked // []) | unique | .[]) + "\t" + $s') || true ;;
       # Every space, installed or not: a prefix (lgat/) is installed when every space under it is
       spaces) STACK_HAVE[$kind]=$("$bin" list --json </dev/null 2>/dev/null |
         yq -p json -r '.[] | select(.status != "not in the source") | .space + "\t" + ((.status // "") | sub("^ok$"; "installed"))') || true ;;
@@ -281,12 +291,65 @@ _stack_record_write() {
     echo "version: \"${STACK_VERSION[$q]:-}\""
     echo "installed_at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "build: ${REC_BUILD[$q]:-false}"
+    # packages and skills are claimed in their tools' records (by: stack:<q>): no before: for them
+    echo "claims: true"
     echo "resources:"
     while IFS=$'\t' read -r k r f b; do
-      [[ -n "$k" ]] && printf '  - { kind: %s, resource: "%s", from: "%s", before: %s }\n' "$k" "$r" "$f" "$b"
+      [[ -n "$k" ]] || continue
+      if _stack_claims "$k"; then printf '  - { kind: %s, resource: "%s", from: "%s" }\n' "$k" "$r" "$f"
+      else printf '  - { kind: %s, resource: "%s", from: "%s", before: %s }\n' "$k" "$r" "$f" "$b"; fi
     done <<< "${REC_LINES[$q]:-}"
   } > "$file.tmp"
   mv "$file.tmp" "$file"
+}
+
+# Records written before claims (no claims: true), migrated once, before an install or a remove:
+# each package and skill still there is claimed by the stack in its tool's record (--stack). One
+# that was there before the stack (before: true) keeps the person's claim (ppm: a tracker with no
+# by: is hand; psm: hand added). One the stack installed itself (before: false) is the stack's
+# alone (ppm: PPM_MISSING_BY=none), so anfs remove still removes it. Then the record is written
+# again without before: for them. A tool that fails leaves the record as it was (said; tried again
+# next time).
+_stack_migrate() {
+  local f q k kk r fr b bin ok out loaded=false
+  local -a mine=() theirs=() all=()
+  for f in "$ANFS_STACKS_STATE"/*/*.yml; do
+    [[ -f "$f" ]] || continue
+    [[ "$(yq -r '.claims // false' "$f" 2>/dev/null)" != true ]] || continue
+    q="${f#"$ANFS_STACKS_STATE"/}" q="${q%.yml}"
+    $loaded || { stack_have_load $STACK_CLAIM_KINDS; loaded=true; }
+    ok=true
+    for k in $STACK_CLAIM_KINDS; do
+      bin="$ANFS_BIN_DIR/$(stack_tool "$k")"
+      mine=() theirs=() all=()
+      while IFS=$'\t' read -r kk r fr b; do
+        [[ "$kk" == "$k" ]] && stack_actual "$k" "$r" || continue
+        all+=("$r")
+        if [[ "$b" == true ]]; then theirs+=("$r"); else mine+=("$r"); fi
+      done < <(stack_record_resources "$f")
+      [[ ${#all[@]} -gt 0 ]] || continue
+      [[ -x "$bin" ]] || { ok=false; continue; }
+      echo "== $(stack_tool "$k"): $q's claims, from its record's before: (once) ${all[*]}" >&2
+      case "$k" in
+        packages)
+          if [[ ${#mine[@]} -gt 0 ]]; then
+            PPM_MISSING_BY=none "$bin" install -y --stack "$q" "${mine[@]}" </dev/null >&2 || ok=false
+          fi
+          if [[ ${#theirs[@]} -gt 0 ]]; then "$bin" install -y --stack "$q" "${theirs[@]}" </dev/null >&2 || ok=false; fi
+          ;;
+        skills)
+          if [[ ${#theirs[@]} -gt 0 ]]; then "$bin" install -y "${theirs[@]}" </dev/null >&2 || ok=false; fi
+          "$bin" install -y --stack "$q" "${all[@]}" </dev/null >&2 || ok=false
+          ;;
+      esac
+    done
+    if ! $ok; then
+      echo "anfs: $q's record is not migrated yet (a tool failed or is missing); it is tried again next time" >&2
+      continue
+    fi
+    out=$(yq '.claims = true | (.resources[] | select(.kind == "packages" or .kind == "skills")) |= del(.before)' "$f") &&
+      printf '%s\n' "$out" > "$f.tmp" && mv "$f.tmp" "$f"
+  done
 }
 
 # --- the commands --------------------------------------------------------------------------------
@@ -310,6 +373,7 @@ stack_install() {
     fi
   done
   stack_resolve "$@"
+  _stack_migrate
 
   local kinds="$STACK_KINDS" line k r s f
   $build && kinds="$STACK_BUILD_KINDS"
@@ -414,7 +478,11 @@ stack_install() {
       echo "anfs: containers need virtualization: on a host that has it, pcm up ${all% }" >&2
       items=()
     fi
-    if [[ ${#items[@]} -gt 0 ]]; then
+    if _stack_claims "$k"; then
+      # Each stack's record claims what it holds, there already or not: one run per stack, with
+      # --stack (what is installed is left as it is, and claimed)
+      _stack_claim_kind "$k" "${rows[@]}" || rc=1
+    elif [[ ${#items[@]} -gt 0 ]]; then
       echo "== $(stack_tool "$k") install ${items[*]}"
       if ! _stack_install_kind "$k" "${items[@]}"; then
         rc=1
@@ -467,15 +535,36 @@ _stack_provides() {
 }
 
 _stack_install_kind() {
-  local k="$1" bin r
+  local k="$1" bin
   shift
   bin="$ANFS_BIN_DIR/$(stack_tool "$k")"
-  case "$k" in
-    # psm records who asks: a stack (the person's list), not a hand (plan resources/03-skills)
-    skills) "$bin" install -y --stack "$@" ;;
-    # -y: a stack may hold a whole source (source/), which each tool asks about
-    *) "$bin" install -y "$@" ;;
-  esac
+  # -y: a stack may hold a whole source (source/), which each tool asks about
+  "$bin" install -y "$@"
+}
+
+# Install kind <k> (packages, skills) of <rows> for each stack resolved, with the stack's claim
+# (--stack <q>: ppm and psm record it in by:), each stack's whole closure; what fails gets no
+# status (nostatus, the caller's)
+_stack_claim_kind() {
+  local k="$1" bin q closure line kk r s f rc=0
+  shift
+  bin="$ANFS_BIN_DIR/$(stack_tool "$k")"
+  local -a items
+  for q in "${STACK_ORDER[@]}"; do
+    closure=$(_stack_closure_set "$q")
+    items=()
+    for line in "$@"; do
+      IFS="$_STACK_US" read -r kk r s f <<< "$line"
+      [[ "$kk" == "$k" && "$closure" == *" $f "* ]] && items+=("$r")
+    done
+    [[ ${#items[@]} -gt 0 ]] || continue
+    echo "== $(stack_tool "$k") install --stack $q ${items[*]}"
+    if ! "$bin" install -y --stack "$q" "${items[@]}"; then
+      rc=1
+      for r in "${items[@]}"; do nostatus[$k|$r]=1; done
+    fi
+  done
+  return $rc
 }
 
 # The status: entries: pcm up|stop, pmm up|stop, and a cloned space's repositories
@@ -535,14 +624,24 @@ stack_remove() {
   local -a names=()
   for spec in "$@"; do _stack_installed_name "$spec"; names+=("$REPLY"); done
 
+  _stack_migrate
   local held line k r f b
   held=$(_stack_held_elsewhere "${names[@]}")
   stack_have_load $STACK_KINDS
   local -a rows=() keep=()
-  local -A seen=()
+  local -A seen=() letgo=()
   for q in "${names[@]}"; do
     while IFS=$'\t' read -r k r f b; do
-      [[ -n "$k" && -z "${seen[$k|$r]:-}" ]] || continue
+      [[ -n "$k" ]] || continue
+      # Packages and skills: the stack lets go of its claim; the tool removes what nobody else
+      # asks for (the person, another stack, a package that depends on it), and says what it keeps
+      if _stack_claims "$k"; then
+        if [[ " ${STACK_REMOVE_KEEP:-} " == *" $k|$r "* ]]; then keep+=("$k $r: removed last"); continue; fi
+        if ! stack_actual "$k" "$r"; then keep+=("$k $r: already gone"); continue; fi
+        letgo[$q|$k]="$r ${letgo[$q|$k]:-}"
+        continue
+      fi
+      [[ -z "${seen[$k|$r]:-}" ]] || continue
       seen[$k|$r]=1
       if [[ "$b" == true ]]; then keep+=("$k $r: there before $q"); continue; fi
       if [[ " ${STACK_REMOVE_KEEP:-} " == *" $k|$r "* ]]; then keep+=("$k $r: removed last"); continue; fi
@@ -561,6 +660,14 @@ stack_remove() {
   local rev="" any=false
   for k in $STACK_KINDS; do rev="$k $rev"; done
   for k in $rev; do
+    if _stack_claims "$k"; then
+      for q in "${names[@]}"; do
+        [[ -n "${letgo[$q|$k]:-}" ]] || continue
+        printf '  let go %-11s %s %s (stack:%s: each removed once nobody else asks)\n' "$k" "$(stack_tool "$k")" "${letgo[$q|$k]% }" "$q"
+        any=true
+      done
+      continue
+    fi
     [[ -n "${todo[$k]:-}" ]] || continue
     printf '  remove %-11s %s %s\n' "$k" "$(stack_tool "$k")" "${todo[$k]% }"
     any=true
@@ -572,13 +679,21 @@ stack_remove() {
   local rc=0 bin
   local -a items
   for k in $rev; do
-    [[ -n "${todo[$k]:-}" ]] || continue
     bin="$ANFS_BIN_DIR/$(stack_tool "$k")"
+    # Confirmed above: every tool's remove asks. ppm and psm let go of the stack's claim only.
+    if _stack_claims "$k"; then
+      for q in "${names[@]}"; do
+        [[ -n "${letgo[$q|$k]:-}" ]] || continue
+        read -ra items <<< "${letgo[$q|$k]}"
+        echo "== $(stack_tool "$k") remove --stack $q ${items[*]}"
+        "$bin" remove -y --stack "$q" "${items[@]}" || rc=1
+      done
+      continue
+    fi
+    [[ -n "${todo[$k]:-}" ]] || continue
     read -ra items <<< "${todo[$k]}"
     echo "== $(stack_tool "$k") remove ${items[*]}"
-    # Confirmed above: every tool's remove asks. psm lets go of the stack's claim only.
-    if [[ "$k" == skills ]]; then "$bin" remove -y --stack "${items[@]}" || rc=1
-    else "$bin" remove -y "${items[@]}" || rc=1; fi
+    "$bin" remove -y "${items[@]}" || rc=1
   done
   if [[ $rc -eq 0 ]]; then
     for q in "${names[@]}"; do

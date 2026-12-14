@@ -72,8 +72,11 @@ stub() {
 #!/bin/bash
 t="${0##*/}" have="$ST/${0##*/}.have"
 touch "$have"
-case "$*" in *--json*|"machine supported") ;; *) echo "$t $*" >> "$LOG" ;; esac
+case "$*" in *--json*|"machine supported") ;; *) echo "${PPM_MISSING_BY:+PPM_MISSING_BY=$PPM_MISSING_BY }$t $*" >> "$LOG" ;; esac
 cmd="$1"; shift
+# --stack <id> is who asks (ppm, psm): not a resource
+args=(); while [ $# -gt 0 ]; do case "$1" in --stack) shift 2 ;; *) args+=("$1"); shift ;; esac; done
+set -- "${args[@]}"
 # pcm: $ST/pcm.nomachine is a Mac VM (69); $ST/pcm.fail names containers whose install fails
 if [ "$t:$cmd ${1:-}" = "pcm:machine supported" ]; then
   [ -e "$ST/pcm.nomachine" ] || exit 0
@@ -214,46 +217,53 @@ packages: [p/c]'
   [ "$status" -eq 0 ]
   [[ "$output" == *"anfs install lgat/app (with core/base):"* ]]
   run cat "$LOG"
-  [ "${lines[0]}" = "ppm install -y stack/git stack/ruby" ]
-  [ "${lines[1]}" = "psm install -y --stack core/s1" ]
-  [ "${lines[2]}" = "wsm install -y lgat/" ]
-  [ "${lines[3]}" = "pcm install -y core/ui core/db" ]
-  [ "${lines[4]}" = "pmm install -y core/vm" ]
-  [ "${lines[5]}" = "pcm up core/ui" ]
-  [ "${lines[6]}" = "pmm stop core/vm" ]
-  [ "${lines[7]}" = "wsm repo install lgat/" ]
-  [ "${#lines[@]}" -eq 8 ]
+  # packages and skills: each stack's claim (--stack), its closure's resources
+  [ "${lines[0]}" = "ppm install -y --stack core/base stack/git" ]
+  [ "${lines[1]}" = "ppm install -y --stack lgat/app stack/git stack/ruby" ]
+  [ "${lines[2]}" = "psm install -y --stack core/base core/s1" ]
+  [ "${lines[3]}" = "psm install -y --stack lgat/app core/s1" ]
+  [ "${lines[4]}" = "wsm install -y lgat/" ]
+  [ "${lines[5]}" = "pcm install -y core/ui core/db" ]
+  [ "${lines[6]}" = "pmm install -y core/vm" ]
+  [ "${lines[7]}" = "pcm up core/ui" ]
+  [ "${lines[8]}" = "pmm stop core/vm" ]
+  [ "${lines[9]}" = "wsm repo install lgat/" ]
+  [ "${#lines[@]}" -eq 10 ]
   # a record for the stack and one for what it depends on
   [ -f "$RECORDS/lgat/app.yml" ]
   [ -f "$RECORDS/core/base.yml" ]
   [ "$(yq -r '.stack + " " + .version + " " + (.build | tostring)' "$RECORDS/lgat/app.yml")" = "lgat/app 0.2.0 false" ]
   [ "$(yq -r '.resources[] | select(.resource == "stack/git") | .from' "$RECORDS/lgat/app.yml")" = core/base ]
+  # claims: packages and skills have no before: (their tools record who asked)
+  [ "$(yq -r '.claims' "$RECORDS/lgat/app.yml")" = true ]
+  [ "$(yq -r '[.resources[] | select(.kind == "packages" or .kind == "skills") | has("before")] | unique | join(" ")' "$RECORDS/lgat/app.yml")" = false ]
 }
 
-@test "install: before is true for what was there, and never flips to false on a re-run" {
-  have ppm stack/git
+@test "install: before is true for what was there, and never flips to false on a re-run (the claimless kinds)" {
+  have pcm core/ui running
   run "$ANFS" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"already installed: stack/git"* ]]
-  grep -qx "ppm install -y stack/ruby" "$LOG"
+  [[ "$output" == *"already installed: core/ui"* ]]
+  grep -qx "pcm install -y core/db" "$LOG"
   b() { yq -r ".resources[] | select(.resource == \"$2\") | .before" "$RECORDS/$1.yml"; }
-  [ "$(b lgat/app stack/git)" = true ]
-  [ "$(b lgat/app stack/ruby)" = false ]
-  [ "$(b core/base stack/git)" = true ]
+  [ "$(b lgat/app core/ui)" = true ]
+  [ "$(b lgat/app core/db)" = false ]
   : > "$LOG"
   run "$ANFS" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
-  # nothing missing: no install, the statuses again
-  not grep -q " install -y\| install core" "$LOG"
-  [ "$(b lgat/app stack/git)" = true ]
-  [ "$(b lgat/app stack/ruby)" = false ]
+  # nothing missing: no install but the claims (ppm and psm leave what is there), the statuses again
+  not grep -q "^\(wsm\|pcm\|pmm\) install" "$LOG"
+  grep -qx "ppm install -y --stack lgat/app stack/git stack/ruby" "$LOG"
+  [ "$(b lgat/app core/ui)" = true ]
+  [ "$(b lgat/app core/db)" = false ]
   [ "$(yq -r '.resources | length' "$RECORDS/lgat/app.yml")" = 7 ]
 }
 
 @test "install: what another stack's record holds is not 'before'" {
-  run "$ANFS" install -y core/base </dev/null
+  stack core one <<<'containers: [core/db]'
+  run "$ANFS" install -y core/one </dev/null
   [ "$status" -eq 0 ]
-  stack lgat other <<<'packages: [stack/git]'
+  stack lgat other <<<'containers: [core/db]'
   run "$ANFS" install -y lgat/other </dev/null
   [ "$status" -eq 0 ]
   [ "$(yq -r '.resources[0].before' "$RECORDS/lgat/other.yml")" = false ]
@@ -287,7 +297,7 @@ YML
   run "$ANFS" install -y core/sys </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
-  [ "${lines[0]}" = "ppm install -y core/pcm stack/git" ]
+  [ "${lines[0]}" = "ppm install -y --stack core/sys core/pcm stack/git" ]
   [ "${lines[1]}" = "pcm install -y core/ui" ]
   [ "${lines[2]}" = "pcm up core/ui" ]
   [ "${#lines[@]}" -eq 3 ]
@@ -305,10 +315,11 @@ YML
   run "$ANFS" install -y lgat/top </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
-  [ "${lines[0]}" = "ppm install -y core/pcm" ]
+  [ "${lines[0]}" = "ppm install -y --stack core/tools core/pcm" ]
+  [ "${lines[1]}" = "ppm install -y --stack lgat/top core/pcm" ]
   # core/ui was there once pcm could be asked: only core/db is installed
-  [ "${lines[1]}" = "pcm install -y core/db" ]
-  [ "${#lines[@]}" -eq 2 ]
+  [ "${lines[2]}" = "pcm install -y core/db" ]
+  [ "${#lines[@]}" -eq 3 ]
   b() { yq -r ".resources[] | select(.resource == \"$1\") | .before" "$RECORDS/lgat/top.yml"; }
   [ "$(b core/ui)" = true ]
   [ "$(b core/db)" = false ]
@@ -324,7 +335,7 @@ YML
   [ "$status" -eq 69 ]
   [[ "$output" == *"pcm is still not installed after the packages"* ]]
   run cat "$LOG"
-  [ "${lines[0]}" = "ppm install -y core/pcm" ]
+  [ "${lines[0]}" = "ppm install -y --stack core/sys core/pcm" ]
   [ "${#lines[@]}" -eq 1 ]
   [ "$(yq -r '[.resources[].kind] | join(" ")' "$RECORDS/core/sys.yml")" = packages ]
 }
@@ -351,9 +362,9 @@ YML
   [[ "$output" == *"pcm: this Mac has no hardware virtualization"* ]]
   [[ "$output" == *"anfs: containers need virtualization: on a host that has it, pcm up core/ui core/db"* ]]
   run cat "$LOG"
-  [ "${lines[0]}" = "ppm install -y stack/git stack/ruby" ]
-  [ "${lines[2]}" = "wsm install -y lgat/" ]
-  [ "${lines[3]}" = "pmm install -y core/vm" ]
+  [ "${lines[1]}" = "ppm install -y --stack lgat/app stack/git stack/ruby" ]
+  [ "${lines[4]}" = "wsm install -y lgat/" ]
+  [ "${lines[5]}" = "pmm install -y core/vm" ]
   # no pcm install, no pcm up; the other statuses still run
   not grep -q "^pcm " "$LOG"
   grep -qx "pmm stop core/vm" "$LOG"
@@ -386,9 +397,9 @@ YML
   run "$ANFS" install -y --build lgat/app </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
-  [ "${lines[0]}" = "ppm install -y stack/git stack/ruby" ]
-  [ "${lines[1]}" = "psm install -y --stack core/s1" ]
-  [ "${#lines[@]}" -eq 2 ]
+  [ "${lines[1]}" = "ppm install -y --stack lgat/app stack/git stack/ruby" ]
+  [ "${lines[3]}" = "psm install -y --stack lgat/app core/s1" ]
+  [ "${#lines[@]}" -eq 4 ]
   [ "$(yq -r '.build' "$RECORDS/lgat/app.yml")" = true ]
   [ "$(yq -r '[.resources[].kind] | unique | join(" ")' "$RECORDS/lgat/app.yml")" = "packages skills" ]
 }
@@ -435,21 +446,22 @@ YML
 
 # --- remove --------------------------------------------------------------------------------------
 
-@test "remove: only what this stack installed and no other record holds, in reverse order" {
-  have ppm stack/git
+@test "remove: the claimless kinds this stack installed and no other record holds; ppm and psm let go; reverse order" {
+  have pcm core/ui running
   run "$ANFS" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
   : > "$LOG"
   run "$ANFS" remove -y lgat/app </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"keep   packages stack/git: there before lgat/app"* ]]
-  [[ "$output" == *"keep   skills core/s1: core/base holds it"* ]]
+  [[ "$output" == *"keep   containers core/ui: there before lgat/app"* ]]
+  [[ "$output" == *"let go packages    ppm stack/ruby stack/git (stack:lgat/app: each removed once nobody else asks)"* ]]
   run cat "$LOG"
   [ "${lines[0]}" = "pmm remove -y core/vm" ]
-  [ "${lines[1]}" = "pcm remove -y core/db core/ui" ]
+  [ "${lines[1]}" = "pcm remove -y core/db" ]
   [ "${lines[2]}" = "wsm remove -y lgat/" ]
-  [ "${lines[3]}" = "ppm remove -y stack/ruby" ]
-  [ "${#lines[@]}" -eq 4 ]
+  [ "${lines[3]}" = "psm remove -y --stack lgat/app core/s1" ]
+  [ "${lines[4]}" = "ppm remove -y --stack lgat/app stack/ruby stack/git" ]
+  [ "${#lines[@]}" -eq 5 ]
   [ ! -f "$RECORDS/lgat/app.yml" ]
   [ -f "$RECORDS/core/base.yml" ]
 }
@@ -462,17 +474,76 @@ YML
   [ "$status" -eq 0 ]
   [[ "$output" == *"keep   skills core/s1: already gone"* ]]
   run cat "$LOG"
-  [ "$output" = "ppm remove -y stack/git" ]
+  [ "$output" = "ppm remove -y --stack core/base stack/git" ]
   [ ! -f "$RECORDS/core/base.yml" ]
 }
 
-@test "remove: psm lets go of the stack's claim only (--stack): a skill the person added by hand stays" {
+@test "remove: psm and ppm let go of the stack's claim only (--stack <id>)" {
   run "$ANFS" install -y core/base </dev/null
   : > "$LOG"
   run "$ANFS" remove -y base </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
-  [ "${lines[0]}" = "psm remove -y --stack core/s1" ]
+  [ "${lines[0]}" = "psm remove -y --stack core/base core/s1" ]
+  [ "${lines[1]}" = "ppm remove -y --stack core/base stack/git" ]
+}
+
+@test "remove: STACK_REMOVE_KEEP (implode's) keeps a package from ppm's let go" {
+  run "$ANFS" install -y core/base </dev/null
+  : > "$LOG"
+  STACK_REMOVE_KEEP="packages|stack/git" run "$ANFS" remove -y base </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"keep   packages stack/git: removed last"* ]]
+  not grep -q "^ppm remove" "$LOG"
+}
+
+@test "a record from before claims is migrated once: before: false is the stack's alone, true keeps the person's" {
+  have ppm stack/git
+  have ppm stack/ruby
+  have psm core/s1
+  mkdir -p "$RECORDS/lgat"
+  cat > "$RECORDS/lgat/old.yml" <<'YML'
+stack: lgat/old
+version: "0.1.0"
+installed_at: 2026-10-24T04:51:27Z
+build: false
+resources:
+  - { kind: packages, resource: "stack/git", from: "lgat/old", before: true }
+  - { kind: packages, resource: "stack/ruby", from: "lgat/old", before: false }
+  - { kind: packages, resource: "stack/gone", from: "lgat/old", before: false }
+  - { kind: skills, resource: "core/s1", from: "lgat/old", before: true }
+  - { kind: containers, resource: "core/db", from: "lgat/old", before: true }
+YML
+  stack lgat old <<<'packages: [stack/git]'
+  run "$ANFS" remove -y lgat/old </dev/null
+  [ "$status" -eq 0 ]
+  run cat "$LOG"
+  [ "${lines[0]}" = "PPM_MISSING_BY=none ppm install -y --stack lgat/old stack/ruby" ]
+  [ "${lines[1]}" = "ppm install -y --stack lgat/old stack/git" ]
+  [ "${lines[2]}" = "psm install -y core/s1" ]
+  [ "${lines[3]}" = "psm install -y --stack lgat/old core/s1" ]
+  # then the remove, from the migrated record: a let go for each, the container kept (before)
+  grep -qx "ppm remove -y --stack lgat/old stack/ruby stack/git" "$LOG"
+  not grep -q "pcm remove" "$LOG"
+}
+
+@test "migration: the record is rewritten with claims: true and no before: for packages and skills" {
+  have ppm stack/git
+  mkdir -p "$RECORDS/core"
+  printf 'stack: core/base
+version: "0.1.0"
+build: false
+resources:
+  - { kind: packages, resource: "stack/git", from: "core/base", before: true }
+  - { kind: containers, resource: "core/db", from: "core/base", before: true }
+' > "$RECORDS/core/base.yml"
+  run "$ANFS" install -y core/base </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(yq -r '.claims' "$RECORDS/core/base.yml")" = true ]
+  [ "$(yq -r '.resources[] | select(.resource == "stack/git") | has("before")' "$RECORDS/core/base.yml")" = false ]
+  : > "$LOG"
+  run "$ANFS" install -y core/base </dev/null
+  not grep -q "migrated\|PPM_MISSING_BY" "$LOG"
 }
 
 @test "remove: a stack that is not installed is 1" {
@@ -545,7 +616,7 @@ YML
   [ ! -s "$LOG" ]
   run "$ANFS" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
-  grep -qx "ppm install -y stack/git stack/ruby" "$LOG"
+  grep -qx "ppm install -y --stack lgat/app stack/git stack/ruby" "$LOG"
   run "$ANFS" install --help
   [[ "$output" == *"--yes"* ]]
   : > "$LOG"

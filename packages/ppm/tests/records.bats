@@ -330,3 +330,10 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   [ "$status" -eq 0 ]
   [ "$(by core/tool)" = "stack:core/system hand" ]
 }
+
+@test "PPM_MISSING_BY=none (anfs's migration): a tracker with no by: gets the stack's claim alone" {
+  cmd_install core/tool >/dev/null
+  yq -i 'del(.by)' "$(tracker core/tool)"
+  PPM_MISSING_BY=none PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
+  [ "$(by core/tool)" = "stack:core/system" ]
+}

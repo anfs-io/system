@@ -24,6 +24,11 @@
 # The claim this run makes on what it is asked to install or remove (bin/ppm: --stack)
 PPM_CLAIM="${PPM_CLAIM:-hand}"
 
+# What a tracker with no by: reads as when this run adds a claim to it: hand, or nobody when
+# PPM_MISSING_BY=none. anfs's one-time migration of a stack record sets none for what the stack
+# installed itself (its record's before: false), so `anfs remove` still removes that.
+_ppm_by_missing() { [[ "${PPM_MISSING_BY:-hand}" == none ]] || echo hand; }
+
 # --- Reading --------------------------------------------------------------------------------------
 
 # Every tracker's layer and who asks for it, in one yq call: PPM_BY_OF[repo/pkg]="claim ...". A
@@ -165,7 +170,7 @@ _ppm_by_apply_kept() {
     t=$(_tracker_path "${q%%/*}" "${q#*/}")
     [[ -f "$t" ]] || continue
     for c in ${PPM_BY_FOR[$q]}; do
-      anfs_record_claim "$t" "$c" . hand || ppm_fail "could not record $c in $q's tracker" || true
+      anfs_record_claim "$t" "$c" . "$(_ppm_by_missing)" || ppm_fail "could not record $c in $q's tracker" || true
     done
   done
 }

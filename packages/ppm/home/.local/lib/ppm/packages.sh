@@ -334,6 +334,8 @@ meta_mark_installed() {
       had=true
       [[ "$(yq -r '.config_only // false' "$tracker" 2>/dev/null)" != true ]] || was_config=true
       by=$(yq -r '(.by // ["hand"]) | .[]' "$tracker" 2>/dev/null) || by=hand
+      # anfs's migration of a stack record: what the stack installed itself was nobody's by hand
+      [[ "${PPM_MISSING_BY:-hand}" != none ]] || yq -e 'has("by")' "$tracker" >/dev/null 2>&1 || by=""
     else
       by=$(yq -r '(.by // []) | .[]' "$tracker" 2>/dev/null) || by=""
     fi
