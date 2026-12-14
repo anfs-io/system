@@ -679,7 +679,7 @@ summaries_ok() {
   [[ "$output" == *"Arguments:"*"<THING>…"* ]]
   [[ "$output" == *"Flags:"*"-y, --yes"*"Do not ask"*"-f, --force"*"Even if used"* ]]
   # the global flags are one line in -h, pointing to where there is more
-  [[ "$output" == *"Global flags: -d -v -y -i --json --trace (demo remove --help)"* ]]
+  [[ "$output" == *"Global flags: -d -v -q -y -i --json --color --trace (demo remove --help)"* ]]
   [[ "$output" != *"-d, --debug"* ]]
   [[ "$output" != *"which only its own help says"* ]]
   # -y is the command's own: not again among the global flags
@@ -753,7 +753,7 @@ SH
   [[ "$output" == *"unknown declaration '--numbered'"* ]]
 }
 
-@test "sections: argument help and examples; colour on a terminal or with ANFS_COLOR=1, never with NO_COLOR" {
+@test "sections: argument help and examples; colour on a terminal or with CLICOLOR_FORCE=1, never with NO_COLOR" {
   cat > "$BATS_TEST_TMPDIR/ex" <<SH
 #!/usr/bin/env bash
 set -euo pipefail
@@ -780,10 +780,10 @@ SH
   # the argument's help is help only: the line is still read as two arguments
   run "$BATS_TEST_TMPDIR/ex" up web snap
   [ "$output" = "up: web snap" ]
-  ANFS_COLOR=1 run "$BATS_TEST_TMPDIR/ex" up -h
+  CLICOLOR_FORCE=1 run "$BATS_TEST_TMPDIR/ex" up -h
   [[ "$output" == *$'\033[1;33mUsage:\033[0m'* && "$output" == *$'\033[35m<THING>\033[0m'* ]]
   [[ "${lines[0]}" == $'Start a thing, \033[36mfast\033[0m' ]]
-  NO_COLOR=1 ANFS_COLOR=1 run "$BATS_TEST_TMPDIR/ex" up -h
+  NO_COLOR=1 CLICOLOR_FORCE=1 run "$BATS_TEST_TMPDIR/ex" up -h
   [[ "$output" != *$'\033'* ]]
 }
 
@@ -800,7 +800,7 @@ SH
   run "$TOOL" -h
   short="$output"
   [[ "$output" == *"Commands:"*"list, ls"*"List the things"* ]]
-  [[ "$output" == *"Global flags: -d -v -y -i --json --trace --version (demo --help)"* ]]
+  [[ "$output" == *"Global flags: -d -v -q -y -i --json --color --trace --version (demo --help)"* ]]
   [[ "$output" != *"-d, --debug"* ]]
   run "$TOOL" --help
   [[ "$output" == *"Global flags:"$'\n'*"-d, --debug"*"--version"* ]]
@@ -851,6 +851,40 @@ SH
   [[ "$output" == *"verbose=true"* ]]
   run "$TOOL" list
   [[ "$output" == *"verbose="$'\n'* || "$output" == *"verbose=" ]]
+}
+
+@test "-q, --quiet: before or after any command; ANFS_QUIET, exported; a command's own -q is kept" {
+  sed -i.bak 's/^cmd_list() { show "\$@"; }$/cmd_list() { show "$@"; echo "quiet=${ANFS_QUIET:-}"; }/' "$TOOL"
+  run "$TOOL" list -q
+  [[ "$output" == *"quiet=true"* ]]
+  run "$TOOL" --quiet list
+  [[ "$output" == *"quiet=true"* ]]
+  run "$TOOL" list
+  [[ "$output" == *"quiet="$'\n'* || "$output" == *"quiet=" ]]
+  # ps declares its own -q (names only): it is the command's, not the global one
+  run "$TOOL" ps -q
+  [[ "$output" == *"quiet"* ]]
+}
+
+@test "--color=auto|always|never: beats NO_COLOR and CLICOLOR_FORCE, for this tool and what it runs" {
+  sed -i.bak 's/^cmd_list() { show "\$@"; }$/cmd_list() { show "$@"; echo "no=${NO_COLOR-unset} force=${CLICOLOR_FORCE-unset}"; }/' "$TOOL"
+  NO_COLOR=1 run "$TOOL" --color=always list
+  [[ "$output" == *"no=unset force=1"* ]]
+  NO_COLOR=1 run "$TOOL" --color always list
+  [[ "$output" == *"no=unset force=1"* ]]
+  CLICOLOR_FORCE=1 run "$TOOL" list --color=never
+  [[ "$output" == *"no=1 force=unset"* ]]
+  CLICOLOR_FORCE=1 run "$TOOL" list --color=auto
+  [[ "$output" == *"no=unset force=unset"* ]]
+  run "$TOOL" --color=sometimes list
+  [ "$status" -eq 64 ]
+  # help is coloured with --color=always, piped
+  run "$TOOL" --color=always -h
+  [[ "$output" == *$'\033['* ]]
+  run "$TOOL" -h
+  [[ "$output" != *$'\033['* && "$output" == *"-q -y -i --json --color --trace"* ]]
+  run "$TOOL" --help
+  [[ "$output" == *"-q, --quiet"* && "$output" == *"--color <WHEN>"* ]]
 }
 
 @test "cli_wants_help: bare, help, -h or --help before --; nothing else" {

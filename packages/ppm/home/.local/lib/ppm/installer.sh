@@ -75,9 +75,9 @@ cmd_install() {
   # the hooks print goes to the run's log (-v shows it)
   local deps=$(( ${#RESOLVE_ORDER[@]} - ${#EXPANDED_PACKAGES[@]} ))
   if (( deps > 0 )); then
-    echo "Installing ${EXPANDED_PACKAGES[*]} and $deps $( ((deps == 1)) && echo dependency || echo dependencies)"
+    anfs_info "Installing ${EXPANDED_PACKAGES[*]} and $deps $( ((deps == 1)) && echo dependency || echo dependencies)"
   else
-    echo "Installing ${RESOLVE_ORDER[*]}"
+    anfs_info "Installing ${RESOLVE_ORDER[*]}"
   fi
   anfs_item_width "${RESOLVE_ORDER[@]}"
   PPM_DONE=0 PPM_FAILED=()

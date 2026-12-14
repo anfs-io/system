@@ -138,7 +138,8 @@ user_message() {
 flush_user_messages() {
   # 06's A8: one `note <package>: ...` line each, after the summary; no banner. A message's
   # further lines are indented under its first
-  if [[ -s "$PPM_MSG_FILE" ]]; then
+  # -q: no notes (lib/anfs/log.sh's anfs_quiet)
+  if [[ -s "$PPM_MSG_FILE" ]] && ! { declare -F anfs_quiet >/dev/null && anfs_quiet; }; then
     while IFS= read -r line; do
       local head="note:" padding="      "
       if [[ "$line" =~ ^\[([^]]*)\]\ (.*)$ ]]; then

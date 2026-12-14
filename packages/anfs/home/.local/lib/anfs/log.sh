@@ -19,11 +19,17 @@
 #   anfs_summary <line>          the closing line ("Installed 2 packages in 41s")
 #   anfs_next [--err] <cmd>      "next: <cmd>", the command coloured
 #   anfs_verbose                 true with -v/--verbose (ANFS_VERBOSE)
+#   anfs_quiet                   true with -q/--quiet (ANFS_QUIET): anfs_info, anfs_item (but a
+#                                failed one), anfs_summary and anfs_next print nothing; errors,
+#                                warnings and data (a list, show, --json) still do
 #
-# Colour (one map, every tool; anfs_color_on, anfs_paint): only on a terminal; NO_COLOR turns it
-# off, ANFS_COLOR=1 forces it. red: errors and failing states; yellow: warnings and states that
-# need attention; cyan: a command to run; dim: secondary text. The word is always there: colour
-# never carries meaning on its own.
+# Colour (one map, every tool; anfs_color_on, anfs_paint), as other tools decide it: on a
+# terminal only; NO_COLOR (any value) or CLICOLOR=0 turns it off; CLICOLOR_FORCE or FORCE_COLOR
+# (non-empty, not 0) turns it on through a pipe; the global --color=auto|always|never beats them
+# all (cli.sh sets the variables for it, so a tool this one runs follows). Only the 16 basic ANSI
+# colours, so the terminal's theme decides the shades. red: errors and failing states; yellow:
+# warnings and states that need attention; cyan: a command to run; dim: secondary text. The word
+# is always there: colour never carries meaning on its own.
 #
 # The tool's name is $CLI_TOOL (what cli.sh already needs), else the script's name.
 #
@@ -134,15 +140,20 @@ _anfs_log_end() {
   return "$rc"
 }
 
-anfs_info() { printf '%s\n' "$*"; }
+anfs_info() { anfs_quiet || printf '%s\n' "$*"; }
+
+# True with -q/--quiet: what an action says of itself is not printed (06's A; units/cli.md)
+anfs_quiet() { _anfs_truthy "${ANFS_QUIET:-}"; }
 
 # --- Colour -------------------------------------------------------------------------------
 
-# True when output to <fd> (default 1) is coloured: a terminal, or ANFS_COLOR=1; never with
-# NO_COLOR
+# True when output to <fd> (default 1) is coloured: never with NO_COLOR (any value) or
+# CLICOLOR=0; always with CLICOLOR_FORCE or FORCE_COLOR (non-empty, not 0); else on a terminal.
+# --color=always|never (cli.sh) sets these, so it beats what the environment says.
 anfs_color_on() {
-  [[ -z "${NO_COLOR:-}" ]] || return 1
-  [[ "${ANFS_COLOR:-}" == 1 ]] && return 0
+  [[ -z "${NO_COLOR+x}" && "${CLICOLOR:-}" != 0 ]] || return 1
+  [[ -z "${CLICOLOR_FORCE:-}" || "$CLICOLOR_FORCE" == 0 ]] || return 0
+  [[ -z "${FORCE_COLOR:-}" || "$FORCE_COLOR" == 0 ]] || return 0
   [[ -t "${1:-1}" ]]
 }
 
@@ -225,6 +236,7 @@ anfs_next() {
   local fd=1
   [[ "${1:-}" != --err ]] || { fd=2; shift; }
   [[ -n "${1:-}" ]] || return 0
+  ! anfs_quiet || return 0
   anfs_paint "$fd" cmd "$*"
   if (( fd == 2 )); then printf 'next: %s\n' "$REPLY" >&2
   else printf 'next: %s\n' "$REPLY"
@@ -254,6 +266,8 @@ anfs_item() {
     failed|refused|missing|invalid|rejected) tone=error ;;
     skipped|outdated|kept|partial|stale|pending|blocked) tone=warn ;;
   esac
+  # -q: only what failed (06's A; the run's tail and log still follow it)
+  if anfs_quiet && [[ "$tone" != error ]]; then ANFS_RUN_TAIL=""; return 0; fi
   printf -v pad '%-*s' 10 "$verb"
   [[ -z "$tone" ]] || { anfs_paint 1 "$tone" "$verb"; pad="$REPLY${pad#"$verb"}"; }
   if [[ $# -gt 0 ]]; then
@@ -276,6 +290,7 @@ anfs_run_report() {
 # The closing line of an action: what it did, with the time since the tool started when it is
 # a second or more ("Installed 2 packages in 41s"). Usage: anfs_summary <line>
 anfs_summary() {
+  ! anfs_quiet || return 0
   local t=$SECONDS
   if (( t >= 1 )); then printf '%s in %ss\n' "$*" "$t"; else printf '%s\n' "$*"; fi
 }
@@ -339,7 +354,7 @@ anfs_debug() {
   _anfs_log debug "$*"
   anfs_debug_on || return 0
   anfs_log_tool
-  if [[ -t 2 && -z "${NO_COLOR:-}" ]]; then
+  if anfs_color_on 2; then
     printf '\033[2m%s: debug: %s\033[0m\n' "$ANFS_LOG_TOOL" "$*" >&2
   else
     printf '%s: debug: %s\n' "$ANFS_LOG_TOOL" "$*" >&2

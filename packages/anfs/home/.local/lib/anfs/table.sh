@@ -70,7 +70,8 @@
 # A list may give its own, ANFS_TABLE_TONES (iso ls: green verified, dim missing).
 # Piped and --json are never colored.
 #
-# ANFS_TABLE=aligned|tsv|json forces a form, ANFS_COLOR=1 color in the aligned form (tests).
+# ANFS_TABLE=aligned|tsv|json forces a form; colour in the aligned form is log.sh's anfs_color_on
+# (a terminal; NO_COLOR, CLICOLOR=0 off; CLICOLOR_FORCE=1 on: tests).
 #
 # Like everything in lib/anfs/ but bash.sh: functions only, no tool's code, the bash floor (5.2).
 # A bare anfs_table needs cli.sh (the declaration).
@@ -217,7 +218,9 @@ anfs_table() {
 
   # Aligned: the widest cell of each column, headers included; the last column is not padded.
   # A color goes on after the padding, so it does not count toward a width.
-  [[ -n "${NO_COLOR:-}" ]] || { [[ -t 1 || "${ANFS_COLOR:-}" == 1 ]] && color=1; }
+  if declare -F anfs_color_on >/dev/null; then anfs_color_on 1 && color=1
+  elif [[ -z "${NO_COLOR+x}" && -t 1 ]]; then color=1
+  fi
   if [[ -n "$color" ]]; then
     for (( j = 0; j < n; j++ )); do [[ "${heads[$j]}" != STATUS ]] || status=$j; done
   fi

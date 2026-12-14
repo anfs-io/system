@@ -1554,7 +1554,7 @@ nothing is fetched), `no upstream` (a branch that tracks none, or a detached HEA
 followed by either of the last two. `ahead` is the count of unpushed commits (null: no upstream,
 or not a clone).
 
-On a terminal (not piped, not `--json`, `NO_COLOR` unset) `anfs_table` colors a `STATUS` cell
+On a terminal (not piped, not `--json`, colour on: log.sh's `anfs_color_on`) `anfs_table` colors a `STATUS` cell
 that needs attention, by its first word, from the one map (units/cli/06-ux-review's C2): red what
 failed (`failed`, `invalid`, `missing`, `rejected`, `dirty`), yellow what needs attention
 (`outdated`, `stale`, `partial`, `unpushed`, `pending`, `blocked`, `no upstream`, `detached`,
@@ -1641,6 +1641,13 @@ cli_dispatch "$@"
 - `-v, --verbose`, before or after any command, as `-y`: `ANFS_VERBOSE` (exported). A child's
   output (log.sh's `anfs_run`) is shown, indented, not only logged. A command's own `-v` wins
   (`pmm image build -v`); `ppm path -v` became `--all`.
+- `-q, --quiet`, the same way: `ANFS_QUIET` (exported). An action's own lines (`anfs_info`,
+  `anfs_item` but a failed one, `anfs_summary`, `anfs_next`, ppm's notes) are not printed;
+  errors and warnings still go to stderr, and data (a list, `show`, `--json`) still prints.
+  `-q` answers no question: only `-y` does.
+- `--color=auto|always|never`, before the command (`--color WHEN` too) or anywhere as
+  `--color=WHEN`: it beats the environment, and a tool this one runs follows it (cli.sh sets
+  `NO_COLOR`/`CLICOLOR_FORCE` for it).
 - Every tool also takes `-d`/`--debug` and `--trace` before the command, `--json` anywhere,
   `--version` (the package's `package.yml` version unless the tool sets `CLI_VERSION`), `-h`/
   `--help`, `<command> --help` and `help <command>`.
@@ -1806,8 +1813,12 @@ shown indented; on failure its last 10 lines and the log's path are printed (wit
 `ANFS_RUN_DEFER=true`, under the next `anfs_item`'s line). `ppm install`'s package messages are
 `note <pkg>: ...` lines after the summary. **An error that a command helps with** is
 `anfs_die_next <cmd> <msg>` / `anfs_fail_next <code> <cmd> <msg>`: `<tool>: <msg>`, then `next:
-<cmd>`. Colour, one map for every tool, only on a terminal (`NO_COLOR` off, `ANFS_COLOR=1`
-forces; `anfs_color_on [fd]`, `anfs_paint <fd> <tone> <text>`): red errors (anfs_die's tool
+<cmd>`. Colour, one map for every tool, as other tools decide it (units/cli.md, "Colour and
+quiet"; `anfs_color_on [fd]`): only on a terminal; `NO_COLOR` (any value) or `CLICOLOR=0` off;
+`CLICOLOR_FORCE` or `FORCE_COLOR` (non-empty, not `0`) on, through a pipe too (tests use
+`CLICOLOR_FORCE=1`); `--color` beats them all. There is no `ANFS_COLOR`. Only the 16 basic ANSI
+colours (SGR 30-37, bold, dim), so the terminal's theme decides the shades. `anfs_paint <fd>
+<tone> <text>`: red errors (anfs_die's tool
 name), yellow warnings (anfs_warn's), cyan a command (`next:`), dim what is secondary; the word
 is always there.
 

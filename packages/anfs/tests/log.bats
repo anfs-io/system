@@ -11,7 +11,7 @@ setup() {
   LIB="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
   export ANFS_STATE_HOME="$BATS_TEST_TMPDIR/state"
   LOG="$ANFS_STATE_HOME/anfs.log"
-  unset ANFS_DEBUG ANFS_TRACE ANFS_LOG DEMO_DEBUG NO_COLOR
+  unset ANFS_DEBUG ANFS_TRACE ANFS_LOG DEMO_DEBUG NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR ANFS_QUIET ANFS_VERBOSE
   # A tool the way the real ones are built: the library, cli.sh, one command
   TOOL="$BATS_TEST_TMPDIR/demo"
   cat > "$TOOL" <<SH
@@ -206,9 +206,9 @@ SH
   ANFS_LOG=off run bash -c "source '$LIB/log.sh'; CLI_TOOL=demo; anfs_warn 'look out'; anfs_die 'it broke'"
   [ "$status" -eq 1 ]
   [ "$output" = $'demo: look out\ndemo: it broke' ]
-  ANFS_COLOR=1 ANFS_LOG=off run bash -c "source '$LIB/log.sh'; CLI_TOOL=demo; anfs_warn 'look out'; anfs_die 'it broke'"
+  CLICOLOR_FORCE=1 ANFS_LOG=off run bash -c "source '$LIB/log.sh'; CLI_TOOL=demo; anfs_warn 'look out'; anfs_die 'it broke'"
   [ "$output" = $'\033[33mdemo:\033[0m look out\n\033[31mdemo:\033[0m it broke' ]
-  NO_COLOR=1 ANFS_COLOR=1 ANFS_LOG=off run bash -c "source '$LIB/log.sh'; CLI_TOOL=demo; anfs_die 'it broke'"
+  NO_COLOR=1 CLICOLOR_FORCE=1 ANFS_LOG=off run bash -c "source '$LIB/log.sh'; CLI_TOOL=demo; anfs_die 'it broke'"
   [ "$output" = "demo: it broke" ]
 }
 
@@ -216,7 +216,7 @@ SH
   run --separate-stderr bash -c "source '$LIB/log.sh'; anfs_next 'pcm list'; anfs_next --err 'pcm -h'; anfs_next ''"
   [ "$output" = "next: pcm list" ]
   [ "$stderr" = "next: pcm -h" ]
-  ANFS_COLOR=1 run bash -c "source '$LIB/log.sh'; anfs_next 'pcm list'"
+  CLICOLOR_FORCE=1 run bash -c "source '$LIB/log.sh'; anfs_next 'pcm list'"
   [ "$output" = $'next: \033[36mpcm list\033[0m' ]
 }
 
@@ -235,7 +235,7 @@ SH
   [ "${lines[1]}" = "  core/pcm      updated    0.4.3 → 0.5.0" ]
   [ "${lines[2]}" = "  core/x        skipped" ]
   [ "${lines[3]}" = "Installed 2 packages" ]
-  ANFS_COLOR=1 run bash -c "source '$LIB/log.sh'; anfs_item core/podman failed 'exit 1'"
+  CLICOLOR_FORCE=1 run bash -c "source '$LIB/log.sh'; anfs_item core/podman failed 'exit 1'"
   [ "$output" = $'  core/podman   \033[31mfailed\033[0m     exit 1' ]
 }
 
@@ -267,4 +267,31 @@ SH
   ANFS_RUNS_KEEP=3 bash -c "source '$LIB/log.sh'; anfs_run x -- true"
   [ "$(ls "$ANFS_STATE_HOME/runs" | wc -l | tr -d ' ')" -eq 3 ]
   [ ! -e "$ANFS_STATE_HOME/runs/old-1.log" ]
+}
+
+# --- units/cli.md "Colour and quiet": the standard variables, -q ------------------------------
+
+@test "colour: NO_COLOR (any value) and CLICOLOR=0 off; CLICOLOR_FORCE, FORCE_COLOR on (not 0); off piped" {
+  c() { run bash -c "source '$LIB/log.sh'; anfs_color_on && echo on || echo off"; echo "$output"; }
+  [ "$(c)" = off ]
+  [ "$(CLICOLOR_FORCE=1 c)" = on ]
+  [ "$(CLICOLOR_FORCE=0 c)" = off ]
+  [ "$(FORCE_COLOR=1 c)" = on ]
+  [ "$(FORCE_COLOR=true c)" = on ]
+  [ "$(FORCE_COLOR=0 c)" = off ]
+  [ "$(NO_COLOR=1 CLICOLOR_FORCE=1 c)" = off ]
+  [ "$(NO_COLOR= CLICOLOR_FORCE=1 c)" = off ]
+  [ "$(CLICOLOR=0 FORCE_COLOR=1 c)" = off ]
+  # only the 16 basic colours: every tone's SGR is 30-37 (bold, dim) or nothing
+  run bash -c "source '$LIB/log.sh'; for t in error warn cmd head dim other; do anfs_tone_sgr \$t; echo \"\$REPLY\"; done"
+  ! grep -qE '(^|;)(38|48|9[0-7]|10[0-7])(;|$)' <<< "$output"
+}
+
+@test "-q: anfs_info, anfs_item (but failed), anfs_summary and anfs_next say nothing; errors and warnings do" {
+  run --separate-stderr bash -c "source '$LIB/log.sh'; CLI_TOOL=demo ANFS_LOG=off ANFS_QUIET=true
+    anfs_info hello; anfs_item a installed 1; anfs_item b failed 'exit 1'; anfs_summary 'Installed 1 of 2'
+    anfs_next 'demo up -v b'; anfs_warn careful; printf 'data\n'; anfs_die_next 'demo -h' broke"
+  [ "$status" -eq 1 ]
+  [ "$output" = $'  b             failed     exit 1\ndata' ]
+  [ "$stderr" = $'demo: careful\ndemo: broke' ]
 }

@@ -137,8 +137,8 @@
 #
 # HELP (units/cli/06-ux-review, H)
 #   Help is in sections, as clap and mise print it: the summary, Usage with [FLAGS] and <ARGS>,
-#   Commands or Arguments, Flags, Global flags, Examples. Coloured on a terminal (NO_COLOR turns
-#   it off, ANFS_COLOR=1 forces it), `code` in backticks shown as code, wrapped at the terminal's
+#   Commands or Arguments, Flags, Global flags, Examples. Coloured as log.sh's anfs_color_on says
+#   (a terminal; NO_COLOR, CLICOLOR=0, --color), `code` in backticks shown as code, wrapped at the terminal's
 #   width (80 when unknown, at most 100). Four levels, each shorter than the next:
 #     <tool>                 the description, usage, the common commands (CLI_COMMON="list
 #                            install ..."; else every name, packed), and where the rest is
@@ -158,6 +158,11 @@
 #
 # -v, --verbose, before or after any command (as -y): ANFS_VERBOSE, exported. Children's output
 #   (log.sh's anfs_run) is shown, not only logged. A command that declares its own -v keeps it.
+# -q, --quiet, the same way: ANFS_QUIET, exported; an action's own lines (log.sh's anfs_info,
+#   anfs_item, anfs_summary, anfs_next) are not printed. It answers no question (-y does).
+# --color=auto|always|never, before the command or anywhere as --color=WHEN: sets the variables
+#   log.sh's anfs_color_on reads (NO_COLOR, CLICOLOR_FORCE), so it beats the environment and a
+#   tool this one runs follows.
 #
 # Like everything in lib/anfs/ but bash.sh: functions and variables only, no tool's code, written
 # for the bash floor (5.2). The tool sources bash.sh before this.
@@ -354,7 +359,7 @@ cli_topic() {
 cli_wants_help() {
   local a
   while [[ $# -gt 0 ]]; do
-    case "$1" in -d|--debug|--trace|-v|--verbose|--json) shift ;; *) break ;; esac
+    case "$1" in -d|--debug|--trace|-v|--verbose|-q|--quiet|--json|--color=*) shift ;; --color) shift 2 ;; *) break ;; esac
   done
   [[ $# -gt 0 && "$1" != help ]] || return 0
   for a in "$@"; do
@@ -506,7 +511,10 @@ cli_globals() {
     case "$1" in
       -d|--debug)   export ANFS_DEBUG=true ;;
       -v|--verbose) export ANFS_VERBOSE=true ;;
+      -q|--quiet)   export ANFS_QUIET=true ;;
       --trace)      export ANFS_TRACE=true ;;
+      --color)      [[ $# -ge 2 ]] || cli_usage_err "--color takes auto, always or never"
+                    cli_color "$2"; shift ;;
       *) break ;;
     esac
     shift
@@ -516,9 +524,21 @@ cli_globals() {
     if $rest; then CLI_ARGS+=("$arg")
     elif [[ "$arg" == -- ]]; then rest=true; CLI_ARGS+=("$arg")
     elif [[ "$arg" == --json ]]; then ANFS_JSON=true
+    elif [[ "$arg" == --color=* ]]; then cli_color "${arg#--color=}"
     else CLI_ARGS+=("$arg")
     fi
   done
+}
+
+# --color=WHEN: always and never set what log.sh's anfs_color_on reads, over what the environment
+# says (exported: a tool this one runs follows); auto leaves it to the terminal. Usage: cli_color WHEN
+cli_color() {
+  case "$1" in
+    always) unset NO_COLOR CLICOLOR; export CLICOLOR_FORCE=1 ;;
+    never)  unset CLICOLOR_FORCE FORCE_COLOR; export NO_COLOR=1 ;;
+    auto)   unset NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR ;;
+    *) cli_usage_err "--color takes auto, always or never, not '$1'" ;;
+  esac
 }
 
 # Find the option <word> (-y or --yes) of <command>: its key, kind and names in _O_*. Returns 1
@@ -543,6 +563,11 @@ _cli_opt() {
   # And -v, the children's output shown (log.sh's anfs_run), unless the command has its own -v
   if [[ "$2" == -v || "$2" == --verbose ]]; then
     _O_KIND="" _O_KEY=verbose
+    return 0
+  fi
+  # And -q, an action's own lines left out (log.sh's anfs_quiet), unless the command has its own -q
+  if [[ "$2" == -q || "$2" == --quiet ]]; then
+    _O_KIND="" _O_KEY=quiet
     return 0
   fi
   # And -i, to be asked for what is not given (_cli_ask_missing)
@@ -896,6 +921,7 @@ cli_dispatch() {
   if [[ "${CLI_KIND[$CLI_COMMAND]:-}" == cmd ]]; then
     _cli_parse "$CLI_COMMAND" "$@"
     ! ${CLI_OPT[verbose]:-false} || export ANFS_VERBOSE=true
+    ! ${CLI_OPT[quiet]:-false} || export ANFS_QUIET=true
     # A tool's own step between the line being read and the command running (ppm turns the
     # options into the variables its helpers read)
     ! declare -F cli_before_command >/dev/null || cli_before_command
@@ -1081,6 +1107,8 @@ cli_help() {
   echo "Options, before the command:"
   echo "  -d, --debug        Show debug output (always written to the log: anfs log)"
   echo "  -v, --verbose      Show what the tool runs, as it runs"
+  echo "  -q, --quiet        Only errors, warnings and data"
+  echo "  --color WHEN       auto, always or never"
   echo "  --trace            Trace every command the tool runs"
   echo "  --json             Lists as JSON (anywhere on the line)"
   echo "  -y, --yes          Do not ask (after any command)"
@@ -1161,8 +1189,9 @@ list key matches when any of its items does."
 # The colours, empty when off: headings, names (flags, commands), placeholders, code, quiet
 _cli_s_colors() {
   _CS_H="" _CS_N="" _CS_P="" _CS_C="" _CS_Q="" _CS_0=""
-  [[ -z "${NO_COLOR:-}" ]] || return 0
-  [[ -t 1 || "${ANFS_COLOR:-}" == 1 ]] || return 0
+  if declare -F anfs_color_on >/dev/null; then anfs_color_on 1 || return 0
+  else [[ -z "${NO_COLOR+x}" && -t 1 ]] || return 0
+  fi
   _CS_H=$'\033[1;33m' _CS_N=$'\033[33m' _CS_P=$'\033[35m' _CS_C=$'\033[36m' _CS_Q=$'\033[2m'
   _CS_0=$'\033[0m'
 }
@@ -1302,6 +1331,8 @@ _cli_s_globals() {
   local -a rows=()
   rows+=("$_CS_N-d$_CS_0, $_CS_N--debug$_CS_0${_CLI_US}11${_CLI_US}Show debug output (always written to the log: \`anfs log\`)")
   rows+=("$_CS_N-v$_CS_0, $_CS_N--verbose$_CS_0${_CLI_US}13${_CLI_US}Show what the tool runs, as it runs (else: in the run's log)")
+  rows+=("$_CS_N-q$_CS_0, $_CS_N--quiet$_CS_0${_CLI_US}11${_CLI_US}Only errors, warnings and data: no progress, summary or next:")
+  rows+=("    $_CS_N--color$_CS_0 $_CS_P<WHEN>$_CS_0${_CLI_US}18${_CLI_US}auto (a terminal), always or never; beats NO_COLOR, CLICOLOR_FORCE")
   rows+=("    $_CS_N--trace$_CS_0${_CLI_US}11${_CLI_US}Trace every command the tool runs")
   rows+=("    $_CS_N--json$_CS_0${_CLI_US}10${_CLI_US}Lists as JSON")
   rows+=("$_CS_N-i$_CS_0, $_CS_N--interactive$_CS_0${_CLI_US}17${_CLI_US}Ask for what is not given")
@@ -1350,7 +1381,7 @@ _cli_s_scope() {
 
 # The global flags in one line, for the short helps: where they are in full in <where>
 _cli_s_globals_line() {
-  printf '\n%sGlobal flags:%s -d -v -y -i --json --trace%s %s(%s)%s\n' "$_CS_H" "$_CS_0" \
+  printf '\n%sGlobal flags:%s -d -v -q -y -i --json --color --trace%s %s(%s)%s\n' "$_CS_H" "$_CS_0" \
     "${2:+ --version}" "$_CS_Q" "$1" "$_CS_0"
 }
 
