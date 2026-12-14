@@ -18,7 +18,7 @@
 #
 # DECLARING
 #   cli_cmd <name> "<summary>" [--alias <name>]... [--opt "<spec>"]... [--arg "<spec>"]... [--passthrough] [--asks]
-#           [--table "<HEADER:key>..."]
+#           [--table "<HEADER:key>..."] [--detail "<key[shape][:Label]>..." [--detail-json array|records]]
 #   cli_group <name> "<summary>"       a command that only holds sub-commands
 #     [--default <sub>]                options with no sub-command go to <name> <sub>
 #                                      (`anfs report --title x` is `anfs report new --title x`)
@@ -47,6 +47,11 @@
 #   --table "DEVICE:device STATUS:status TAGS:tags[] :serial"
 #                                      the command prints a list (LISTS, below): its columns,
 #                                      each a header and its JSON key, declared once
+#   --detail "package:Name status categories[] by[]:Requested_by"
+#                                      the command prints one thing (detail.sh): its keys, each
+#                                      with its shape and its label; --detail text: exempt (a
+#                                      document as written, a check). --detail-json array: --json
+#                                      is always an array; records: the command's own JSON
 #
 #   A kind is what completion needs. A tool with a function complete_<kind> is asked for
 #   candidates (one per line, optionally <TAB>description); `dir` and `file` complete paths; any
@@ -78,6 +83,8 @@
 #   __summaries              each command's name and summary, a NUL after each (registry.bats
 #                            holds every tool's summaries to the rule below)
 #   __tables                 each --table command's name and its declaration, a NUL after each
+#   __details                each --detail command's name, its declaration and its --detail-json,
+#                            tab-separated, a NUL after each
 #
 # A cmd_ function nothing declared still runs: that is how a tool keeps plumbing (`psm path`,
 # `pcm __compose`) out of its help; in a group, a sub-command named __<name> (`anfs report
@@ -224,7 +231,7 @@ CLI_LIST_RESERVED="sort columns json help yes debug trace interactive"
 # --- Declaring ----------------------------------------------------------------------------
 
 cli_cmd() {
-  local name="$1" summary="${2:-}" parent="" a tok left short long kind table=""
+  local name="$1" summary="${2:-}" parent="" a tok left short long kind table="" detail="" djson=""
   shift
   [[ $# -eq 0 ]] || shift
   [[ "$name" != *" "* ]] || parent="${name% *}"
@@ -258,10 +265,13 @@ cli_cmd() {
       --passthrough) CLI_PASS[$name]=1; shift ;;
       --asks) CLI_ASKS[$name]=1; shift ;;
       --table) table="${2:?cli_cmd $name: --table needs its columns}"; shift 2 ;;
+      --detail) detail="${2:?cli_cmd $name: --detail needs its keys}"; shift 2 ;;
+      --detail-json) djson="${2:-}"; shift 2 ;;
       *) echo "$CLI_TOOL: cli_cmd $name: unknown declaration '$1'" >&2; return 1 ;;
     esac
   done
   [[ -z "$table" ]] || _cli_table_declare "$name" "$table"
+  [[ -z "$detail" ]] || anfs_detail_declare "$name" "$detail" "$djson"
   CLI_NAMES+=("$name") CLI_SUMMARIES+=("$summary")
   _cli_section_bind "$name" "$parent"
 }
@@ -903,6 +913,13 @@ cli_dispatch() {
     local t
     for t in "${CLI_NAMES[@]}"; do
       [[ -z "${CLI_TABLE[$t]:-}" ]] || printf '%s\t%s\0' "$t" "${CLI_TABLE[$t]}"
+    done
+    return 0
+  fi
+  if [[ "${1:-}" == __details ]]; then
+    local t
+    for t in "${CLI_NAMES[@]}"; do
+      [[ -z "${CLI_DETAIL[$t]:-}" ]] || printf '%s\t%s\t%s\0' "$t" "${CLI_DETAIL[$t]}" "${CLI_DETAIL_JSON[$t]:-}"
     done
     return 0
   fi
@@ -2006,3 +2023,6 @@ COMPLETION
     *) cli_usage "$CLI_TOOL completion <zsh|bash>" ;;
   esac
 }
+
+# Detail views (cli_cmd --detail): their library, beside this one
+source "${BASH_SOURCE[0]%/*}/detail.sh"

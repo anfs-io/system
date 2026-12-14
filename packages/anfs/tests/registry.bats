@@ -1311,3 +1311,35 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   done
   [ -z "$bad" ] || { printf '%s' "$bad"; false; }
 }
+
+# Every tool's detail view (a command named show or info, or <group> show|info; a status that is
+# not a --table) declares --detail (lib/anfs/detail.sh), or --detail text (exempt: a document as
+# written, a check). DETAIL_PENDING: the ones units/cli/08-detail-views has still to move.
+DETAIL_PENDING=" ppm:show pcm:show pmm:show pmm:image_show pmm:network_show iso:catalog_show anfs:report_status anfs:report_show anfs-agents:show anfs-inbox:show "
+@test "every core tool's show, info and one-object status declares --detail" {
+  anfs_home
+  local root="$BATS_TEST_DIRNAME/../.." f l name bad="" key
+  export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
+  echo "$root" > "$HOME/.config/anfs/user.list"
+  for l in "$root"/*/home/.local/lib/*; do
+    [[ -e "$HOME/.local/lib/${l##*/}" ]] || ln -s "$l" "$HOME/.local/lib/${l##*/}"
+  done
+  for f in "$root"/*/home/.local/bin/*; do
+    [[ -x "$f" ]] && grep -q 'cli_dispatch' "$f" || continue
+    local -A tables=() details=()
+    while IFS=$'\t' read -r -d '' name _; do tables[$name]=1; done < <("$f" __tables 2>/dev/null)
+    while IFS=$'\t' read -r -d '' name _; do details[$name]=1; done < <("$f" __details 2>/dev/null)
+    while IFS=$'\t' read -r -d '' name _; do
+      [[ "$name" =~ (^|\ )(show|info|status)$ ]] || continue
+      [[ -z "${tables[$name]:-}" ]] || continue
+      key="${f##*/}:${name// /_}"
+      if [[ -n "${details[$name]:-}" ]]; then
+        [[ "$DETAIL_PENDING" != *" $key "* ]] || bad+="$key: declares --detail; take it out of DETAIL_PENDING"$'\n'
+      else
+        [[ "$DETAIL_PENDING" == *" $key "* ]] || bad+="$key: no --detail"$'\n'
+      fi
+    done < <("$f" __summaries)
+    unset tables details
+  done
+  [ -z "$bad" ] || { printf '%s' "$bad"; false; }
+}
