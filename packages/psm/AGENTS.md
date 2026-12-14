@@ -1,27 +1,102 @@
 # psm — Personal Skills Manager
 
-Syncs agent skills to every AI agent ppm has installed, through the `skills`
-CLI (`npx skills`). `psm help` documents the commands; this file covers what
-the code and the usage text can't.
+Installs agent skills at the user scope and records each install. `psm help` documents the
+commands; this file covers what the code and the usage text can't. The model is plan
+`resources/03-skills` (anfs-dev docs), decided 2026-12-14.
 
-The engine is `lib/anfs/skill.sh` (core/anfs): agent detection, the CLI with a
-scope, rows, what is installed. psm runs it with the global scope (`-g`); wsm
-runs it with a space's directory (`wsm skill`, core AGENTS.md "wsm: spaces").
-The CLI's version is `ANFS_SKILLS_CLI_VERSION` in `anfs.env` (default
-`latest`), for both; `PSM_CLI_VERSION` is gone.
+The engine is `lib/anfs/skill.sh` (core/anfs): addresses, live links, agent detection, the
+`npx skills` CLI with a scope. psm runs it at the user scope (`$HOME`, `-g`); wsm runs it with a
+space's directory (core AGENTS.md "wsm: spaces"). The CLI's version is `ANFS_SKILLS_CLI_VERSION`
+in `anfs.env` (default `latest`), for both.
 
-## Shipping a skill from a source
+## Two origins, one address
 
-Put it at `skills/<name>/SKILL.md` at the top of any anfs source repo, next to its
-`packages/`, `containers/` and `spaces/`. psm syncs every source holding `skills/`
-as a repo named by the source's alias — no config file, no entry anywhere. The anfs
-repo ships the tools' own skills that way (`skills/pcm-containers`), and so can an
-org's repo (`anfs src install lgat` syncs `lgat/skills/*`). `~/.config/psm/*.yml` stays
-for third-party skill repos that are not anfs sources.
+- **A source's skill is live.** `<source>/<name>` (`skills/<name>/SKILL.md` in any anfs source)
+  is installed as a link to its directory in the source checkout, never through npx:
+  `~/.agents/skills/<name>`, plus `<folder>/<name>` in each installed harness's declared skills
+  folder. Editing it in the source changes every install at once, a file added to it included
+  (the one-link rule of `links: [<dir>/]`, core AGENTS.md "Linking"). Links are relative
+  (`lib/anfs/link.sh`'s `anfs_link_one`).
+- **Every other address is npx's**: `owner/repo` (every skill: `-s '*'`), `owner/repo:<skill>`,
+  a URL (`git@host:o/r[:skill]`), added with `npx skills add -g` for the detected agents.
+- **psm intercepts**: an npx address whose repo is a source's (its URL in the source lists,
+  GitHub forms compared as `owner/repo`) is that source's skill, and `:<skill>` naming a skill a
+  source has is that source's (the source wins over npx). A source named as a whole repo
+  (`org/top` for the source `top`) is refused: name its skills.
+- A bare name is the highest-priority source's skill; the same name in a lower source is
+  `shadowed` (`psm ls --all`) and said at install. `<source>/` is every skill of a source (asks).
+- No local skills directory: a skill is developed in a source, as a package is. `~/.config/psm/
+  *.yml` configs and the `repo` commands are gone; a config still there is said (not read) on
+  `ls`/`sync`; `example.yml` is the migration note.
 
-The skills dir is handed to the CLI resolved through links (`cd -P`): a local-path
-source is a symlink under `~/.local/share/anfs/sources`, and the CLI does not follow
-symlinked directories (below).
+## Who asks sets the scope
+
+| Who asks | Declared in | psm |
+| --- | --- | --- |
+| The person, everywhere | a stack in their user source (`stack.yml` `skills:`) | `anfs install` runs `psm install -y --stack`; `anfs remove` runs `psm remove -y --stack` |
+| By hand, this host | nothing: the record only | `psm add <addr>` (`install`'s alias), `psm rm <addr>` |
+| A space | `space.yml` `skills:` | wsm's, in the space's directory; not in psm's record |
+| A package | (plan step 5, not built) | |
+
+**The record** is `$PSM_STATE_HOME/skills.yml`: one entry per address, `{address, name, how:
+link|npx, scope: user, dir (link) or repo (npx), by: [stack, hand], installed_at}`. `remove`
+drops one claim (`--stack` the stack's, else the hand's) and takes the skill away only once
+nobody asks (`keep   <addr>: still asked for by stack`). npx's lock file knows nothing of the
+links, and `npx skills update` leaves them alone, as intended.
+
+- `psm ls` (`status` is an alias): `SKILL STATUS HOW BY` (`--json` adds `name`, `path`). STATUS
+  for a link: `ok`, `partial` (a harness folder lacks it), `missing`, `replaced` (something else
+  at `~/.agents/skills/<name>`: `npx skills add` run by hand over it), `missing src` (the skill is
+  gone from the source); for npx: `anfs_skill_status`'s, `waiting` (no agent yet), `unknown` (no
+  npx). `--all` adds every source's skill not recorded (status null) and the shadowed ones.
+  `anfs` reads `skill` and `status` (`ok`, `partial` count as installed).
+- `psm install <addr>` again puts a `replaced` link back: an npx copy of that name at the shared
+  place is removed through npx first (`anfs_skill_remove -g`, scoped); anything else in the way
+  stays and fails (`in the way of <addr>: ...`). A dangling link there is replaced.
+- `psm sync` puts every recorded skill in place for what is installed now (ppm's callback runs it
+  when an agent package comes); `update` is `npx skills update -g` (when anything is npx's), then
+  sync; `prune` removes dead links (`gone`: their skill left the source) and npx skills nobody
+  recorded (`unrecorded`), asking.
+- `psm agents rm <id>` unlinks psm's links from the folder that agent's package declares (unless
+  it is the shared `~/.agents/skills` or an installed harness still declares it), then npx's.
+
+## Harness folders
+
+npx puts a skill in `~/.agents/skills/<name>` and links it into each agent's own folder. For a
+linked skill psm does both itself, from a declaration beside `meta.agent` in the harness's
+package, so a new harness changes no psm code (as for the adapters, stack AGENTS.md "Harness
+adapters"):
+
+```yaml
+meta:
+  agent: claude-code
+  skills:
+    user: ~/.claude/skills      # one path or a list; ~ or relative to HOME
+    project: .claude/skills     # relative to a project (a space's directory)
+```
+
+`anfs_skill_folders <user|project>` reads them from the installed packages (ppm's trackers).
+A folder that is the shared one (pi and opencode read `.agents/skills` themselves), or a link to
+it (a person's `~/.claude/skills -> ~/.agents/skills`), gets no second link: places are compared
+canonical. What each harness reads, checked 2026-12-14:
+
+- **Claude Code**: `~/.claude/skills/<name>/SKILL.md` and `<project>/.claude/skills` (from the
+  start directory up to the repository root). It follows a linked skills folder (on the person's
+  machine `~/.claude/skills` is a link to `~/.agents/skills`, and those skills load); a per-skill
+  link is what npx itself makes for it in a project (`.claude/skills/<name> ->
+  ../../.agents/skills/<name>`).
+- **pi**: `~/.pi/agent/skills`, `~/.agents/skills`, `.pi/skills` and `.agents/skills` (cwd up to
+  the repository root); it follows symlinked skill directories and dedupes by canonical path
+  (pi's docs/skills.md and CHANGELOG).
+- **OpenCode**: its config discovery reads `~/.claude` and `~/.agents` and, from the cwd up,
+  `.claude`, `.agents` and `.opencode` (strings of the 2.5.1 binary), resolving real paths.
+
+## Live means the checkout's branch
+
+A linked skill is whatever branch its source's main checkout is on, in every session, as for a
+stowed package. Work is done in worktrees (chorus): a skill changes everywhere when its branch
+is merged into the checkout, not before. A source checked out on a feature branch serves that
+branch's skills to every agent on the host.
 
 ## What the skills CLI actually does
 
@@ -30,18 +105,18 @@ documented upstream. Re-check it if the CLI changes.
 
 - **Symlinked skill directories are invisible to it.** A hub of
   `hello -> …/pkg/hello` links yields `No skills found`; it filters directory
-  entries without following links.
+  entries without following links. So psm's links in `~/.agents/skills` are
+  not in `skills list -g`, and npx neither updates nor prunes them.
 - **Symlinked *files* are followed.** A real `<name>/` holding a symlinked
   `SKILL.md` is found, and supporting files (`references/`, …) are copied
   through dereferenced. This is why the old stowed hub worked: ppm stows with
   `--no-folding`, so skill directories are real and only their files are links.
-- **It copies, it does not link back to the source.** Editing a skill in its
-  package changes nothing until `psm update` re-copies it.
+- **It copies, it does not link back to the source.** Editing a copied skill
+  changes nothing until it is copied again: why a source's skill is now linked
+  by psm itself, never given to npx.
 - **`skills list --json` reports `source: none` for anything installed from a
-  local path** (remote skills carry `owner/repo`). Hence a source's `skills/`
-  is enumerated by name (`_anfs_skill_sources`) instead of passing `-s '*'`:
-  prune protects declared names, and a local `*` source would leave nothing to
-  match against.
+  local path** (remote skills carry `owner/repo`). prune keeps what a recorded
+  `owner/repo` (every skill) installed by that source.
 - **Agents are named two ways**: display name in `list --json` ("Claude Code"),
   id on the command line (`claude-code`). `_agent_display` maps between them and
   returns 1 for ids it doesn't know, so an unmapped agent gets re-added rather
@@ -121,35 +196,26 @@ decision 16): a space's skills are its own.
 calls after every install/remove run with the event and the packages involved:
 
 - `package.installed`: `psm sync` when psm itself or any `meta.agent` package is
-  in the run.
+  in the run (links into the new harness's folder, npx adds for the new agent).
 - `package.removed`: `psm agents rm <id>` for each removed package's `meta.agent` ids,
   unless another installed package still declares the id.
 
 ## Command surface
 
-- Nouns take verbs: `repo`, `skills`, `agents`. A bare noun prints that group's
-  usage; an unknown verb prints it to stderr and exits 1.
-- `sync` and `update` stay top-level. Their argument is a *config* name, and
-  they span all three nouns — read repos, install skills, target agents.
-- `path` is plumbing for the `psm cd` function in `sh/20-tools/psm.sh`, deliberately kept
-  out of the usage and the completion.
-- Commands name other commands in their output ("Run: psm prune"), so
-  renaming one means grepping the strings, not just the dispatch.
-
-## Two traps in the source
-
-- `_config_sources` checks `yq` on its own rather than through the pipeline.
-  Under `pipefail` a consumer that stops reading (`psm list | head`) would
-  otherwise surface as an unparseable config.
-- For the same reason, never `return` early from a loop reading
-  `< <(_config_sources)`: it closes the pipe under the writer, whose `yq` then
-  fails and gets reported as a bad config. `_repo_config` drains, then returns.
+- `install` (alias `add`), `list` (aliases `ls`, `status`), `remove`, `sync`, `update`, `prune`,
+  `agents list|remove`, `implode`. `path` is plumbing for the `psm cd` function in
+  `sh/20-tools/psm.sh` (the config directory, where `example.yml` is), kept out of the usage and
+  the completion.
+- Commands name other commands in their output ("psm prune", "psm install <addr>"), so renaming
+  one means grepping the strings, not just the dispatch.
+- The record is edited with yq building each entry whole: in yq 4.52 an assignment inside an
+  array constructor (`[$x | .a = 1]`) yields the input unchanged, so no `|=` there.
 
 ## Deliberately not built
 
-- Local `*` sources re-add on every sync, because psm can't enumerate them
-  ahead of time. It could do what `_anfs_skill_sources` does and give them real
-  `ok`/`missing` status — worth it if the re-adding becomes annoying.
-- No way to scope a source's skill to one agent; it goes to every detected
-  agent. The escape hatch is an ordinary config entry pointing at the skills dir with
-  an `agents:` key.
+- Package-attached skills (`package.yml` `skills:`, plan step 5): waits for the person. Until
+  then `psm install <source>/` stays.
+- `psm adopt <addr> <source>` (an npx skill copied into a source): optional in the plan.
+- An npx `owner/repo` (every skill) cannot be checked ahead for names a source has: if it brings
+  one, npx replaces the link and `psm ls` says `replaced`; `psm install <source>/<name>` puts it
+  back.

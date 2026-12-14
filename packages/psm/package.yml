@@ -1,6 +1,6 @@
-version: 0.1.10
+version: 0.2.0
 author: rjayroach
-description: The skills manager (psm), syncs agent skills to every installed agent
+description: The skills manager (psm), installs agent skills at the user scope: source skills linked, the rest through npx
 depends:
   - anfs
   - node

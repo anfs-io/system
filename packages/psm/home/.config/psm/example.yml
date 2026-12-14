@@ -1,41 +1,35 @@
-# Agent skills synced by `psm sync`. This file is stowed by the psm package and
-# declares nothing — copy a stanza into your own <name>.yml to use it.
+# psm no longer reads this directory's *.yml (plan resources/03-skills, 2026-12-14). This file is
+# the migration note; it declares nothing.
 #
-# Drop any number of *.yml files in this directory. Each declares a `sources:`
-# list; every entry is installed for each AI agent ppm has installed (any
-# package whose package.yml carries a `meta.agent` key).
+# Before: each ~/.config/psm/<name>.yml held a `sources:` list of repos, and every anfs source's
+# skills/ was installed for every agent without being asked for.
 #
-# Skills in an anfs source (its skills/<name>/SKILL.md) need no entry here at
-# all: psm syncs each source holding skills/ as a repo named by the source's
-# alias, before these configs. Use a config for everything else — remote repos,
-# and local skill directories that are not anfs sources.
+# Now: whoever asks for a skill sets its scope, and psm records every install
+# ($PSM_STATE_HOME/skills.yml):
 #
-# For a local directory, `psm repo add` writes the config for you: cd into it
-# and run `psm repo add .`, which names the file after the directory. Remote
-# repos are declared by hand, as below.
-
-# sources:
-#   # A remote repo, by name. `repo` accepts anything the skills CLI does:
-#   # owner/repo, a full GitHub or GitLab URL, a git@ URL, or a subpath like
-#   # owner/repo/tree/main/skills/<name>.
-#   - repo: DietrichGebert/ponytail
-#     skills:
-#       - ponytail
-#       - ponytail-audit
+#   - The person, everywhere: a stack in your user source lists them, and `anfs install <stack>`
+#     installs them on every host that applies it.
 #
-#   - repo: obra/superpowers
-#     skills: ["*"]           # every skill in the repo
+#       # <your source>/stacks/me/stack.yml
+#       version: 0.1.0
+#       description: My agent skills
+#       skills:
+#         - core/pmm-images                  # a source's skill: linked, live
+#         - stack/chorus
+#         - mattpocock/skills:grill-with-docs   # npx's, one skill
+#         - obra/superpowers                 # npx's, every skill of the repo
 #
-#   # A local repo: any directory holding <skill-name>/SKILL.md. A leading ~ is
-#   # expanded. Local skills are COPIED, so run `psm update` after editing them.
-#   - repo: ~/spaces/cnfs-io/skills
-#     skills:
-#       - tenant-onboarding
-#       - ledger-reconcile
+#   - By hand, this host only: psm add <address> (psm rm to let go).
+#   - A space: its space.yml skills: (wsm), in the space's directory.
 #
-#   # `agents:` overrides auto-detection, so a source installs only where it
-#   # makes sense. Ids come from `psm agents ls`: claude-code, opencode, pi,
-#   # hermes-agent, antigravity, antigravity-cli.
-#   - repo: ~/spaces/cnfs-io/skills
-#     skills: ["*"]
-#     agents: [claude-code, opencode]
+# A config's entries map to addresses:
+#
+#   sources:                               skills:
+#     - repo: DietrichGebert/ponytail        - DietrichGebert/ponytail:ponytail
+#       skills: [ponytail, ponytail-audit]   - DietrichGebert/ponytail:ponytail-audit
+#     - repo: obra/superpowers               - obra/superpowers
+#       skills: ["*"]
+#     - repo: ~/src/my-skills                (none: put them in a source's skills/<name>/,
+#                                             where they are linked, so an edit is live)
+#
+# `agents:` has no successor: a skill goes to every installed agent. Then delete the old file.

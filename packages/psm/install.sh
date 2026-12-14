@@ -1,8 +1,8 @@
 # psm
 #
-# Installs psm (~/.local/bin/psm), which syncs the agent skills declared in
-# ~/.config/psm/*.yml to every AI agent ppm has installed. The sync logic
-# lives in psm so skills can be refreshed without reinstalling: see `psm help`.
+# Installs psm (~/.local/bin/psm), which installs agent skills at the user scope and records
+# who asked: a source's skill linked (live), anything else through npx skills. The logic lives in
+# psm so skills can be refreshed without reinstalling: see `psm help`.
 
 # --- marketplace plugin cloning: parked until the skills CLI work settles ---
 # PLUGINS_DIR="$XDG_CACHE_HOME/agents/plugins"
@@ -45,14 +45,14 @@ EOF
   echo -e "${cyan}Personal Skills Manager${nc}"
 }
 
-# The sync happens in psm_ppm_changed at the end of this same run (psm is in its package list),
-# so installing psm alongside agents syncs once, after all of them are in place
+# psm_ppm_changed syncs at the end of this same run (psm is in its package list): every recorded
+# skill put in place for the agents and harness folders installed by then
 post_install() {
   anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" psm_ppm_changed
 }
 
 post_remove() {
-  user_message "Installed skills were left in place — list them with: npx skills list -g"
+  user_message "Installed skills were left in place: psm's links in ~/.agents/skills, npx's (npx skills list -g)"
 }
 
 # ppm calls this after every install/remove run (lib/anfs/callbacks.sh)

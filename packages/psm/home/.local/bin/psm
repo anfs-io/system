@@ -3,8 +3,11 @@ set -euo pipefail
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
 [ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
 
-# Paths and sources come from anfs: every anfs source with a skills/ directory is a skill repo
-# psm syncs, named by its alias (anfs src list). ~/.config/psm/*.yml add third-party repos.
+# psm installs agent skills at the user scope and records each install. A source's skill
+# (<source>/skills/<name>) is live: its directory is linked into ~/.agents/skills/<name> and each
+# installed harness's skills folder, never copied. Every other address is npx's (`npx skills add
+# -g`), wrapped. Whoever asks sets the scope: a stack's skills: (`anfs install`, --stack) or the
+# person by hand (`psm add`). The engine is lib/anfs/skill.sh, shared with wsm.
 if [[ ! -f "$HOME/.local/lib/anfs/paths.sh" ]]; then
   echo "psm: ~/.local/lib/anfs is missing or out of date; run: ppm install -f core/anfs" >&2
   exit 1
@@ -22,7 +25,9 @@ source "$ANFS_LIB_DIR/callbacks.sh"
 source "$ANFS_LIB_DIR/sources.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/resolve.sh"
-# The engine: agents, the skills CLI, rows, what is installed (the global scope, -g, here)
+# shellcheck source=/dev/null
+source "$ANFS_LIB_DIR/link.sh"
+# The engine: addresses, links, agents, the skills CLI (the global scope, -g, here)
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/skill.sh"
 anfs_gitsrc_env
@@ -37,33 +42,26 @@ source "$ANFS_LIB_DIR/cli.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/table.sh"
 CLI_TOOL=psm
-cli_cmd install "Install a source's skills, or one of them
+cli_cmd install "Install skills at the user scope, and record who asked
 
-Install a source's skills (source/) or one of them (\`anfs install\` uses this)" \
-  --opt "-y --yes: Do not ask before installing a whole source/" --arg "skill-spec..."
-cli_cmd sync "Install declared skills that are missing or not linked
-
-Install declared skills that are missing, or not yet linked to
-every target agent (all sources and configs if none given; a
-source's alias names it)" \
-  --opt "--local: Re-copy local-path sources too, so edits take effect" --arg "[config...]"
-cli_cmd update "Update remote skills and re-copy local ones
-
-Update remote skills (skills update -g) and re-copy local-path
-sources so edits take effect" --arg "[config...]"
-cli_group repo "The repos skills come from"
-cli_cmd "repo list" "Every declared repo and the config declaring it" --alias ls \
-  --table "REPOSITORY:repository STATUS:status CONFIG:config"
-cli_cmd "repo add" "Declare a local skill directory
-
-Declare a local skill directory in a config of its own,
-named after the directory unless a name is given" --arg "dir" --arg "[name]"
-cli_cmd "repo remove" "Remove that config" --alias rm \
-  --opt "-y --yes: Do not ask before deleting it" --arg "dir"
-cli_cmd list "Each declared skill: ok, partial, missing or *" --alias ls \
-  --table "SKILL:skill STATUS:status :config :repo"
-cli_cmd remove "Remove skills globally" --alias rm --opt "-y --yes: Do not ask before removing" --arg "skill..."
-cli_cmd prune "Remove the installed skills no config declares" --opt "-y --yes: Do not ask before removing them"
+Install each address at the user scope and record it. A source's
+skill (<source>/<name>, or a bare name: the highest-priority source's)
+is linked: ~/.agents/skills/<name> and each harness's skills folder.
+Anything else (owner/repo, owner/repo:<skill>, a URL) is npx skills's.
+<source>/ is every skill of a source (asks). Installing again puts a
+link back that npx replaced." --alias add \
+  --opt "-y --yes: Do not ask before installing a whole source/" \
+  --opt "--stack: A stack asks (anfs install runs this); else by hand" --arg "address..."
+cli_cmd list "Each recorded skill: ok, partial, missing, replaced, waiting" --alias ls --alias status \
+  --opt "-a --all: Every source's skill too, recorded or not" \
+  --table "SKILL:skill STATUS:status HOW:how BY:by :name :path"
+cli_cmd remove "Let go of skills; removed once nobody asks for them" --alias rm \
+  --opt "-y --yes: Do not ask before removing" \
+  --opt "--stack: A stack lets go (anfs remove runs this); else by hand" --arg "skill..."
+cli_cmd sync "Put every recorded skill in place for every harness"
+cli_cmd update "Update the npx skills, then sync"
+cli_cmd prune "Remove skills nobody asks for: dead links, unrecorded npx skills" \
+  --opt "-y --yes: Do not ask before removing them"
 cli_group agents "The agents skills are installed for"
 cli_cmd "agents list" "Agent ids detected from installed ppm packages" --alias ls \
   --table "AGENT:agent"
@@ -73,38 +71,31 @@ Unlink every installed skill from these agents,
 leaving it in place for the others" --alias rm \
   --opt "-y --yes: Do not ask before unlinking" --arg "agent..."
 cli_cmd cd "Change to the config directory (requires the psm shell function)"
-cli_cmd implode "Remove every skill and psm's config (back to no skills)" --opt "-y --yes: Do not ask before imploding"
+cli_cmd implode "Remove every skill and psm's config and record" --opt "-y --yes: Do not ask before imploding"
 cli_standard
 
 cmd_cd() { echo "psm cd needs the psm shell function (source ~/.config/sh/20-tools/psm.sh)" >&2; exit 1; }
 
 cli_help_epilogue() {
   cat <<'EOF'
-Run a noun on its own — psm repo, psm agents — for its commands.
-sync and update stay at the top: they are the only commands that span all
-three, reading repos to install skills for agents.
+Addresses:
+  core/pmm-images            a source's skill: linked, live (edits show at once)
+  pmm-images                 the highest-priority source's skill of that name
+  owner/repo                 every skill of a repo, through npx skills
+  owner/repo:<skill>         one of them (a source's skill of that name wins)
 
-Config: $PSM_CONFIG_HOME/*.yml, each holding a `sources:` list
+Who asks sets the scope. The person's list is a stack's skills: (stack.yml in
+their user source; anfs install <stack>); psm add is this host's, by hand.
+psm records each install in $PSM_STATE_HOME/skills.yml: the address, how
+(link or npx) and who asked (stack, hand). remove takes a skill away only
+once nobody asks for it. A space's skills are wsm's (space.yml skills:).
 
-  sources:
-    - repo: DietrichGebert/ponytail
-      skills: [ponytail, ponytail-audit]
-    - repo: obra/superpowers
-      skills: ["*"]           # every skill in the repo
-      agents: [claude-code]   # optional: override agent auto-detection
-    - repo: ~/src/my-skills   # local paths are copied; run `psm update` after edits
-      skills: ["*"]
+Live means the checkout's branch: a linked skill is whatever branch its
+source's checkout is on. Work in a worktree; the skill changes everywhere
+when the branch is merged.
 
-Agents are auto-detected: any installed ppm package whose package.yml declares
-`meta: {agent: <skills-cli-id>}` becomes a target. ppm tells psm when one is
-installed (psm sync) or removed (psm agents rm <id>).
-
-Every anfs source with a skills/<name>/SKILL.md needs no config: it is synced as
-the repo named by the source's alias (`anfs src list` shows which provide skills),
-which every command accepts as a config name.
-
-See $PSM_CONFIG_HOME/example.yml for a commented config covering remote repos,
-local skill directories and the `agents:` stanza.
+Harnesses: a package with meta.agent is an agent npx installs for; its
+meta.skills.user names the folder psm links source skills into too.
 EOF
 }
 
@@ -112,255 +103,399 @@ EOF
 die()  { anfs_die "$@"; }
 warn() { anfs_warn "$@"; }
 
-# Wrong arity for a known command: the same wording and exit code as every tool (lib/anfs/cli.sh)
 usage_err() { cli_usage "$@"; }
 
-require_npx() { anfs_skill_require || exit 1; }
+require_npx() { anfs_skill_require || exit 69; }
 
 # The skills CLI in the global scope (lib/anfs/skill.sh puts -g before the first option)
 skills_cli() { anfs_skill_cli -g "$@"; }
 
 _installed_agents() { anfs_skill_agents; }
 _agent_display() { anfs_skill_display "$1"; }
-
-# Config files, all or by name (basename without extension)
-_config_files() {
-  local name file
-
-  if [[ $# -eq 0 ]]; then
-    for file in "$PSM_CONFIG_HOME"/*.yml "$PSM_CONFIG_HOME"/*.yaml; do
-      [[ -f "$file" ]] && echo "$file"
-    done
-    return 0
-  fi
-
-  for name in "$@"; do
-    if [[ -f "$PSM_CONFIG_HOME/$name.yml" ]]; then
-      echo "$PSM_CONFIG_HOME/$name.yml"
-    elif [[ -f "$PSM_CONFIG_HOME/$name.yaml" ]]; then
-      echo "$PSM_CONFIG_HOME/$name.yaml"
-    else
-      die "no config named '$name' in $PSM_CONFIG_HOME"
-    fi
-  done
-}
-
-_dir_skills() { anfs_skill_dir_skills "$1"; }
-
-# The anfs sources holding skills/, one row each: <alias>|<skills dir>|<skills csv>|
-# Named rather than passed as "*" so each skill gets a real installed check and prune sees them
-# as declared. The dir is resolved through links, since the skills CLI does not follow them.
-# Usage: _anfs_skill_sources [alias...]   (all when none given)
-_anfs_skill_sources() {
-  local i name dir skills want=" $* "
-  anfs_sources skills
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
-    name="${ANFS_SRC_NAMES[$i]}"
-    [[ $# -eq 0 || "$want" == *" $name "* ]] || continue
-    dir=$(cd -P "${ANFS_SRC_DIRS[$i]}/skills" && pwd) || continue
-    skills=$(_dir_skills "$dir" | paste -sd, -)
-    [[ -n "$skills" ]] && echo "$name|$dir|$skills|"
-  done
-  return 0
-}
-
-# True when <name> is an anfs source holding skills
-_is_skill_source() {
-  anfs_sources skills
-  anfs_is_source "$1"
-}
-
-# Fail early on unknown config names: inside _config_sources, which feeds a loop
-# through a pipe, die would only exit the subshell
-_validate_names() {
-  local name
-  for name in "$@"; do
-    _is_skill_source "$name" || _config_files "$name" >/dev/null
-  done
-}
-
-# Declared sources as |-separated rows: <config>|<repo>|<skills csv>|<agents csv>
-# (| rather than tab: read collapses consecutive tabs, losing empty fields)
-# anfs sources come first; named arguments pick sources by alias and configs by name.
-_config_sources() {
-  local file name rows
-  local -a names=() srcs=()
-
-  if [[ $# -gt 0 ]]; then
-    for name in "$@"; do
-      if _is_skill_source "$name"; then srcs+=("$name"); else names+=("$name"); fi
-    done
-  fi
-
-  if [[ $# -eq 0 || ${#srcs[@]} -gt 0 ]]; then
-    _anfs_skill_sources ${srcs[@]+"${srcs[@]}"}
-  fi
-  [[ $# -gt 0 && ${#names[@]} -eq 0 ]] && return 0
-
-  # yq is checked on its own rather than through the pipeline: under pipefail a
-  # consumer that stops reading (psm list | head) would otherwise surface as
-  # an unparseable config
-  _config_files ${names[@]+"${names[@]}"} | while IFS= read -r file; do
-    if ! rows=$(yq -r '.sources[]? | [.repo,
-                                      ((.skills // ["*"]) | join(",")),
-                                      ((.agents // []) | join(","))] | join("|")' "$file" 2>/dev/null); then
-      warn "can't parse $file"
-      continue
-    fi
-
-    [[ -n "$rows" ]] || continue
-    awk -v c="$(basename "${file%.*}")" 'NF { print c "|" $0 }' <<< "$rows"
-  done
-}
-
-_expand_home() { anfs_skill_expand "$1"; }
-
-# Inverse of _expand_home: configs record ~/src/skills, not /Users/x/src/skills
 _abbreviate() { anfs_display "$1"; }
 
-_is_local() { anfs_skill_is_local "$1"; }
+# --- The record -----------------------------------------------------------------------------
+#
+# $PSM_STATE_HOME/skills.yml, one entry per address:
+#   skills:
+#     - {address: core/pmm-images, name: pmm-images, how: link, scope: user,
+#        dir: <the skill's directory>, by: [stack, hand], installed_at: <utc>}
+#     - {address: owner/repo, name: "*", how: npx, scope: user, repo: owner/repo, by: [hand], ...}
 
-# Installed skills (lib/anfs/skill.sh): <name>|<agent display names csv>|<source> rows in
-# INSTALLED, loaded once per run; a failed lookup yields nothing, so nothing is skipped
-INSTALLED=""
-_load_installed() { anfs_skill_load -g; INSTALLED="$ANFS_SKILL_INSTALLED"; }
+REC=""
+_rec_file() { REC="$PSM_STATE_HOME/skills.yml"; }
 
-# Agent display names a skill is installed for; returns 1 if not installed
-_skill_agents() { anfs_skill_installed_agents "$1"; }
-
-# True when <skill> is installed for every agent id in <agents csv>
-_has_skill() { anfs_skill_has "$1" "$2"; }
-
-# --- repo ---
-
-# Name of the config declaring <abs path>, if any. The built-in repo is skipped:
-# it has no config file to add to or remove.
-_repo_config() {
-  local config repo skills agents match=""
-
-  # Drains the stream rather than returning on the first hit: leaving early
-  # would close the pipe under _config_sources, whose yq would then fail and
-  # report the config as unparseable
-  while IFS='|' read -r config repo skills agents; do
-    _is_skill_source "$config" && continue
-    repo=$(_expand_home "$repo")
-    if [[ -z "$match" && "${repo%/}" == "$1" ]]; then match="$config"; fi
-  done < <(_config_sources)
-
-  [[ -n "$match" ]] || return 1
-  echo "$match"
+# Every entry as "<address>|<name>|<how>|<dir or repo>|<by csv>"
+_rec_rows() {
+  _rec_file
+  [[ -f "$REC" ]] || return 0
+  yq -r '.skills[]? | [.address, .name, .how, (.dir // .repo // ""), ((.by // []) | join(","))] | join("|")' "$REC"
 }
 
-# Resolve an argument to an absolute path with no symlinks
-_repo_path() {
-  local path
-  path=$(cd -P "${1:-.}" 2>/dev/null && pwd -P) || return 1
-  echo "$path"
+# The entry for <address> (canonical), as _rec_rows prints it; 1 when there is none
+_rec_get() {
+  local row
+  row=$(_rec_rows | awk -F'|' -v a="$1" '$1 == a { print; exit }')
+  [[ -n "$row" ]] || return 1
+  printf '%s\n' "$row"
 }
 
-cmd_repo_add() {
+# Record <address> (from anfs_skill_parse's variables) as asked for by <by>
+_rec_put() {
+  local by="$1"
+  _rec_file
+  mkdir -p "$PSM_STATE_HOME"
+  [[ -f "$REC" ]] || printf 'skills: []\n' > "$REC"
+  local key=dir val="$ANFS_SKILL_DIR"
+  [[ "$ANFS_SKILL_HOW" == link ]] || key=repo val="$ANFS_SKILL_REPO"
+  # The entry goes last, built whole: <by> joins those who ask, installed_at stays the first
+  PSM_A="$ANFS_SKILL_ADDR" PSM_N="$ANFS_SKILL_NAME" PSM_H="$ANFS_SKILL_HOW" PSM_K="$key" PSM_V="$val" \
+  PSM_B="$by" PSM_T="$(date -u +%Y-%m-%dT%H:%M:%SZ)" yq -i '
+    ((.skills // []) | map(select(.address == strenv(PSM_A))) | .[0]) as $e |
+    .skills = ((.skills // []) | map(select(.address != strenv(PSM_A)))) +
+      [{"address": strenv(PSM_A), "name": strenv(PSM_N), "how": strenv(PSM_H), "scope": "user",
+        strenv(PSM_K): strenv(PSM_V), "by": ((($e | .by) // []) + [strenv(PSM_B)] | unique),
+        "installed_at": (($e | .installed_at) // strenv(PSM_T))}]' "$REC"
+}
 
-  local path name config file
-  local -a found=()
+# Drop <by>'s claim on <address>; prints who still asks (csv)
+_rec_unclaim() {
+  _rec_file
+  [[ -f "$REC" ]] || return 0
+  PSM_A="$1" PSM_B="$2" yq -i '(.skills[] | select(.address == strenv(PSM_A))).by -= [strenv(PSM_B)]' "$REC"
+  PSM_A="$1" yq -r '.skills[] | select(.address == strenv(PSM_A)) | (.by // []) | join(",")' "$REC"
+}
 
-  path=$(_repo_path "$1") || die "not a directory: $1"
+_rec_del() {
+  _rec_file
+  [[ -f "$REC" ]] || return 0
+  PSM_A="$1" yq -i '.skills |= map(select(.address != strenv(PSM_A)))' "$REC"
+}
 
-  if config=$(_repo_config "$path"); then
-    echo "Already declared in $config: $(_abbreviate "$path")"
+# Configs from before the record: no longer read, said once per run
+_old_configs() {
+  local f
+  for f in "$PSM_CONFIG_HOME"/*.yml "$PSM_CONFIG_HOME"/*.yaml; do
+    [[ -f "$f" && "${f##*/}" != example.yml ]] || continue
+    warn "$(_abbreviate "$f") is no longer read: put its repos in a stack's skills: (owner/repo, owner/repo:<skill>) or psm add them (example.yml)"
+  done
+}
+
+# --- Installing ---------------------------------------------------------------------------------
+
+# What npx has installed globally, loaded once when npx is there (INSTALLED: lib/anfs/skill.sh rows)
+INSTALLED="" LOADED=false
+_load_installed() {
+  $LOADED && return 0
+  LOADED=true
+  anfs_skill_require 2>/dev/null || return 0
+  anfs_skill_load -g
+  INSTALLED="$ANFS_SKILL_INSTALLED"
+}
+
+# Link the parsed source skill at the user scope. An npx copy of the same name at the shared place
+# is npx's, so npx removes it first (the source wins); anything else in the way stays and fails.
+_link_skill() {
+  local shared="$HOME/.agents/skills/$ANFS_SKILL_NAME" b
+  if [[ -e "$shared" && ! -L "$shared" ]]; then
+    _load_installed
+    if anfs_skill_installed_agents "$ANFS_SKILL_NAME" >/dev/null 2>&1; then
+      echo "npx    $ANFS_SKILL_NAME: the npx copy goes, the source's is linked"
+      anfs_skill_remove -g "$ANFS_SKILL_NAME" >/dev/null || { warn "npx skills remove $ANFS_SKILL_NAME failed"; return 1; }
+      LOADED=false
+    fi
+  fi
+  if ! anfs_skill_link "$HOME" user "$ANFS_SKILL_NAME" "$ANFS_SKILL_DIR"; then
+    for b in "${ANFS_SKILL_BLOCKED[@]}"; do
+      warn "in the way of $ANFS_SKILL_ADDR: $(_abbreviate "${b%%$'\t'*}") (${b#*$'\t'}): move it away, then psm install $ANFS_SKILL_ADDR"
+    done
+    return 1
+  fi
+  for b in ${ANFS_SKILL_MADE[@]+"${ANFS_SKILL_MADE[@]}"}; do
+    echo "link   $(_abbreviate "$b") -> $ANFS_SKILL_ADDR"
+  done
+  [[ ${#ANFS_SKILL_MADE[@]} -gt 0 ]] || echo "ok     $ANFS_SKILL_ADDR"
+}
+
+# npx add the parsed address for the detected agents, when missing for one of them
+_npx_skill() {
+  local agents
+  require_npx
+  agents=$(_installed_agents)
+  if [[ -z "$agents" ]]; then
+    echo "wait   $ANFS_SKILL_ADDR: no agent installed yet (installing one installs it)"
     return 0
   fi
+  _load_installed
+  local rc=0
+  anfs_skill_sync_rows -g false "$agents" <<< "$ANFS_SKILL_ADDR|$ANFS_SKILL_REPO|$ANFS_SKILL_NAME|" || rc=1
+  LOADED=false
+  return $rc
+}
 
-  while IFS= read -r name; do found+=("$name"); done < <(_dir_skills "$path")
-  [[ ${#found[@]} -gt 0 ]] \
-    || die "no <skill>/SKILL.md directly under $(_abbreviate "$path")"
-
-  name="${2:-}"
-  if [[ -z "$name" ]]; then
-    name=$(basename "$path")
-    # ~/spaces/cnfs-io/skills is better named for its parent than for "skills"
-    [[ "$name" == skills ]] && name=$(basename "$(dirname "$path")")
+_install_parsed() {
+  if [[ -n "$ANFS_SKILL_SHADOWED" ]]; then
+    echo "note   $ANFS_SKILL_ADDR shadows the same skill in: $ANFS_SKILL_SHADOWED"
   fi
-
-  file="$PSM_CONFIG_HOME/$name.yml"
-  [[ -e "$file" ]] && die "$file exists — pass a name: psm repo add $1 <name>"
-
-  mkdir -p "$PSM_CONFIG_HOME"
-  # "*" rather than the names found: it is your directory, and skills you add to
-  # it later should sync without re-declaring the repo
-  cat > "$file" <<EOF
-sources:
-  - repo: $(_abbreviate "$path")
-    skills: ["*"]
-EOF
-
-  echo "Added $(_abbreviate "$path") as $name"
-  printf '  %s\n' "${found[@]}"
-  echo "Run: psm sync $name"
+  if [[ "$ANFS_SKILL_HOW" == link ]]; then _link_skill; else _npx_skill; fi
 }
 
-cmd_repo_remove() {
-
-  local path config file count
-
-  # A repo whose directory is gone must still be removable, so an unresolvable
-  # argument falls back to the path as written
-  path=$(_repo_path "$1") || { path=$(_expand_home "$1"); path="${path%/}"; }
-
-  config=$(_repo_config "$path") || die "not declared: $(_abbreviate "$path")"
-  file=$(_config_files "$config")
-
-  # A stowed config belongs to the ppm package that ships it; removing the
-  # symlink here would leave ppm's tracker claiming it is still installed
-  [[ -L "$file" ]] \
-    && die "$config is stowed by a ppm package — remove the package instead: $file"
-
-  # Only remove a config this command could have written; anything hand-authored
-  # is left alone rather than rewritten, which would drop its comments
-  count=$(yq -r '.sources | length' "$file" 2>/dev/null) || count=0
-  [[ "$count" == 1 ]] \
-    || die "$config declares $count sources — remove the entry by hand: $file"
-
-  anfs_confirm "repo remove deletes $(_abbreviate "$file")" "Remove $config?"
-  rm -f "$file"
-  echo "Removed $(_abbreviate "$path") ($config)"
-  echo "Run: psm prune   # its skills are still installed"
-}
-
-cmd_repo_list() {
-  local config repo skills agents path
-
-  while IFS='|' read -r config repo skills agents; do
-    [[ -n "$repo" ]] || continue
-    path=$(_expand_home "$repo")
-    if _is_local "$path" && [[ ! -d "$path" ]]; then
-      anfs_row "$repo" missing "$config"
-    else
-      anfs_row "$repo" "" "$config"
+# The addresses the arguments stand for, into ADDRS: <source>/ is each of its skills (asks first)
+ADDRS=()
+_expand() {
+  local spec src name _d
+  ADDRS=()
+  for spec in "$@"; do
+    if [[ "$spec" == */ && "${spec%/}" != */* ]]; then
+      src="${spec%/}"
+      anfs_sources skills
+      anfs_is_source "$src" || die "'$src' is not an anfs source with skills (anfs src list)"
+      anfs_confirm "install $src/ installs every skill $src has" "Install them?"
+      while IFS='|' read -r src name _d; do
+        [[ -z "$name" ]] || ADDRS+=("$src/$name")
+      done < <(anfs_skill_source_skills "$src")
+      continue
     fi
-  done < <(_config_sources) | anfs_table
+    ADDRS+=("$spec")
+  done
 }
+
+cmd_install() {
+  local by=hand addr rc=0
+  ! ${CLI_OPT[stack]:-false} || by=stack
+  _expand "$@"
+  [[ ${#ADDRS[@]} -gt 0 ]] || die "no skill in $*"
+  # Every address is checked before anything is installed
+  for addr in "${ADDRS[@]}"; do
+    anfs_skill_parse "$addr" || die "$ANFS_SKILL_ERR"
+  done
+  for addr in "${ADDRS[@]}"; do
+    anfs_skill_parse "$addr"
+    if _install_parsed; then _rec_put "$by"
+    else rc=1; fi
+  done
+  return $rc
+}
+
+# --- Status -------------------------------------------------------------------------------------
+
+# The state of a recorded npx entry <name> from <repo>, for <agents> (after _load_installed)
+_npx_status() {
+  local name="$1" repo="$2" agents="$3" n src _a _p any=false
+  [[ -n "$agents" ]] || { echo waiting; return; }
+  anfs_skill_require 2>/dev/null || { echo unknown; return; }
+  if [[ "$name" != '*' ]]; then anfs_skill_status "$name" "$agents"; return; fi
+  while IFS='|' read -r n _a src _p; do
+    [[ -n "$n" && "$src" == "$repo" ]] && any=true
+  done <<< "$INSTALLED"
+  if $any; then echo ok; else echo missing; fi
+}
+
+cmd_list() {
+  local all=${CLI_OPT[all]:-false} addr name how where by agents="" st npx=false
+  local -A seen=()
+  _old_configs
+  if _rec_rows | awk -F'|' '$3 == "npx" { f = 1 } END { exit !f }'; then
+    npx=true
+    agents=$(_installed_agents)
+    _load_installed
+  fi
+  {
+    while IFS='|' read -r addr name how where by; do
+      [[ -n "$addr" ]] || continue
+      if [[ "$how" == link ]]; then
+        st=$(anfs_skill_link_state "$HOME" user "$name" "$where")
+        seen[$name]=1
+      else
+        st=$(_npx_status "$name" "$where" "$agents")
+      fi
+      anfs_row "$addr" "$st" "$how" "$by" "$name" "$where"
+    done < <(_rec_rows)
+    if $all; then
+      local src dir
+      local -A first=()
+      while IFS='|' read -r src name dir; do
+        [[ -n "$name" ]] || continue
+        if [[ -n "${first[$name]:-}" ]]; then
+          anfs_row "$src/$name" shadowed link "" "$name" "$dir"
+        else
+          first[$name]=1
+          [[ -n "${seen[$name]:-}" ]] || anfs_row "$src/$name" "" link "" "$name" "$dir"
+        fi
+      done < <(anfs_skill_source_skills)
+    fi
+  } | anfs_table
+}
+
+cmd_sync() {
+  local addr name how where by rc=0 agents=""
+  _old_configs
+  while IFS='|' read -r addr name how where by; do
+    [[ -n "$addr" ]] || continue
+    if [[ "$how" == link ]]; then
+      ANFS_SKILL_ADDR="$addr" ANFS_SKILL_NAME="$name" ANFS_SKILL_DIR="$where"
+      if [[ ! -d "$where" ]]; then
+        warn "$addr: $(_abbreviate "$where") is gone (psm prune)"
+        rc=1
+        continue
+      fi
+      _link_skill || rc=1
+    else
+      [[ -n "$agents" ]] || { anfs_skill_require || return 69; agents=$(_installed_agents); }
+      [[ -n "$agents" ]] || { echo "wait   $addr: no agent installed yet"; continue; }
+      _load_installed
+      anfs_skill_sync_rows -g false "$agents" <<< "$addr|$where|$name|" || rc=1
+      LOADED=false
+    fi
+  done < <(_rec_rows)
+  return $rc
+}
+
+cmd_update() {
+  if _rec_rows | awk -F'|' '$3 == "npx" { f = 1 } END { exit !f }'; then
+    require_npx
+    skills_cli update -y || warn "skills update failed"
+  fi
+  cmd_sync
+}
+
+# --- Removing -----------------------------------------------------------------------------------
+
+# Take a recorded entry away: its links (into its directory), or npx's remove for its names
+_uninstall() {
+  local addr="$1" name="$2" how="$3" where="$4" n src _a _p
+  local -a names=()
+  if [[ "$how" == link ]]; then
+    anfs_skill_unlink_dir "$HOME" user "$name" "$where"
+    for n in ${ANFS_SKILL_GONE[@]+"${ANFS_SKILL_GONE[@]}"}; do echo "unlink $(_abbreviate "$n")"; done
+    return 0
+  fi
+  require_npx
+  _load_installed
+  if [[ "$name" == '*' ]]; then
+    while IFS='|' read -r n _a src _p; do
+      [[ -n "$n" && "$src" == "$where" ]] && names+=("$n")
+    done <<< "$INSTALLED"
+  else
+    names=("$name")
+  fi
+  [[ ${#names[@]} -gt 0 ]] || return 0
+  LOADED=false
+  anfs_skill_remove -g "${names[@]}" || return 1
+  [[ ${#ANFS_SKILL_REMOVED[@]} -eq 0 ]] || echo "npx    removed ${ANFS_SKILL_REMOVED[*]}"
+}
+
+# The record's entry an argument names: its address (as given or canonical) or its name
+_rec_find() {
+  local arg="$1" row
+  if row=$(_rec_get "$arg"); then printf '%s\n' "$row"; return 0; fi
+  if anfs_skill_parse "$arg" 2>/dev/null && row=$(_rec_get "$ANFS_SKILL_ADDR"); then printf '%s\n' "$row"; return 0; fi
+  row=$(_rec_rows | awk -F'|' -v n="$arg" '$2 == n { print; exit }')
+  [[ -n "$row" ]] || return 1
+  printf '%s\n' "$row"
+}
+
+cmd_remove() {
+  local by=hand arg row addr name how where left rc=0
+  ! ${CLI_OPT[stack]:-false} || by=stack
+  anfs_confirm "remove takes $* away once nobody else asks for them" "Remove $*?"
+  for arg in "$@"; do
+    if ! row=$(_rec_find "$arg"); then
+      # Not psm's record: an npx skill added by hand, as before the record
+      _load_installed
+      if [[ "$arg" != */* ]] && anfs_skill_installed_agents "$arg" >/dev/null 2>&1; then
+        LOADED=false
+        anfs_skill_remove -g "$arg" || rc=1
+        continue
+      fi
+      warn "not installed: $arg (psm ls)"
+      rc=1
+      continue
+    fi
+    IFS='|' read -r addr name how where _ <<< "$row"
+    left=$(_rec_unclaim "$addr" "$by")
+    if [[ -n "$left" ]]; then
+      echo "keep   $addr: still asked for by $left"
+      continue
+    fi
+    if _uninstall "$addr" "$name" "$how" "$where"; then _rec_del "$addr"; else rc=1; fi
+  done
+  return $rc
+}
+
+cmd_prune() {
+  local addr name how where by n _a src _p
+  local -a dead=() orphans=()
+  local -A names=() repos=()
+  while IFS='|' read -r addr name how where by; do
+    [[ -n "$addr" ]] || continue
+    names[$name]=1
+    [[ "$how" != npx || "$name" != '*' ]] || repos[$where]=1
+    if [[ "$how" == link && ! -d "$where" ]]; then dead+=("$addr|$name|$where"); fi
+  done < <(_rec_rows)
+  if anfs_skill_require 2>/dev/null; then
+    _load_installed
+    while IFS='|' read -r n _a src _p; do
+      [[ -n "$n" && -z "${names[$n]:-}" ]] || continue
+      [[ -z "$src" || -z "${repos[$src]:-}" ]] || continue
+      orphans+=("$n")
+    done <<< "$INSTALLED"
+  fi
+  if [[ ${#dead[@]} -eq 0 && ${#orphans[@]} -eq 0 ]]; then
+    echo "Nothing to prune"
+    return 0
+  fi
+  for n in ${dead[@]+"${dead[@]}"}; do printf 'gone        %s\n' "${n%%|*}"; done
+  for n in ${orphans[@]+"${orphans[@]}"}; do printf 'unrecorded  %s\n' "$n"; done
+  anfs_confirm "prune removes $(( ${#dead[@]} + ${#orphans[@]} )) skills nobody asks for" "Remove them?"
+  local rc=0 d
+  for d in ${dead[@]+"${dead[@]}"}; do
+    IFS='|' read -r addr name where <<< "$d"
+    _uninstall "$addr" "$name" link "$where"
+    _rec_del "$addr"
+  done
+  if [[ ${#orphans[@]} -gt 0 ]]; then anfs_skill_remove -g "${orphans[@]}" || rc=1; fi
+  return $rc
+}
+
+# --- Agents -------------------------------------------------------------------------------------
 
 cmd_agents_list() {
   local id
   _installed_agents | tr ',' '\n' | while IFS= read -r id; do [[ -z "$id" ]] || anfs_row "$id"; done | anfs_table
 }
 
-# Skill names go before -a: the CLI's -a takes every argument after it as an agent
+# The linked skills come out of the folder the agent's harness declares (unless an installed
+# harness, or the shared ~/.agents/skills, is that folder); npx unlinks its own, names before -a
 cmd_agents_remove() {
-  require_npx
-  _load_installed
+  local id display name agents source _path failed=0 f p c addr how where by
+  local -a names keep=()
+  anfs_skill_places "$HOME" user
+  for p in "${ANFS_SKILL_PLACES[@]}"; do _anfs_link_canon "$p"; keep+=("$_ANFS_P"); done
+  for id in "$@"; do
+    while IFS= read -r f; do
+      p=$(_anfs_skill_place "$HOME" user "$f") || continue
+      _anfs_link_canon "$p"; c="$_ANFS_P"
+      [[ " ${keep[*]} " != *" $c "* ]] || continue
+      while IFS='|' read -r addr name how where by; do
+        [[ "$how" == link && -L "$p/$name" ]] || continue
+        case "$(anfs_link_src_state "$p/$name" "$where")" in
+          ok|"missing src") rm -f -- "$p/$name"; echo "unlink $(_abbreviate "$p/$name")" ;;
+        esac
+      done < <(_rec_rows)
+    done < <(anfs_skill_agent_folders "$id" user)
+  done
 
-  local id display name agents source _path failed=0
-  local -a names
+  anfs_skill_require 2>/dev/null || return 0
+  _load_installed
   for id in "$@"; do
     display=$(_agent_display "$id") || { warn "unknown agent '$id'"; failed=$((failed + 1)); continue; }
     names=()
     while IFS='|' read -r name agents source _path; do
       [[ -n "$name" && ",$agents," == *",$display,"* ]] && names+=("$name")
     done <<< "$INSTALLED"
-
     if [[ ${#names[@]} -eq 0 ]]; then
-      echo "ok     $id: no skills linked"
+      echo "ok     $id: no npx skills linked"
       continue
     fi
     echo "unlink $id: ${names[*]}"
@@ -370,6 +505,7 @@ cmd_agents_remove() {
 
   # Universal agents read ~/.agents/skills itself: there is no link of theirs to remove, and the
   # CLI rightly keeps the shared copy, so they still list every skill
+  LOADED=false
   _load_installed
   for id in "$@"; do
     display=$(_agent_display "$id") || continue
@@ -380,161 +516,36 @@ cmd_agents_remove() {
   [[ $failed -eq 0 ]]
 }
 
-cmd_sync() {
-  local force_local=${CLI_OPT[local]:-false}
-  local -a names=("$@")
-
-  _validate_names ${names[@]+"${names[@]}"}
-  require_npx
-  _load_installed
-
-  local detected
-  detected=$(_installed_agents)
-
-  _sync_rows "$force_local" "$detected" < <(_config_sources ${names[@]+"${names[@]}"})
-}
-
-# Sync |-separated source rows read from stdin (see _config_sources), then say how it went
-# Usage: _sync_rows <force_local> <detected agents csv>
-_sync_rows() {
-  local rc=0
-  anfs_skill_sync_rows -g "$1" "$2" || rc=1
-  local installed=$ANFS_SKILL_SYNCED current=$ANFS_SKILL_CURRENT failed=$ANFS_SKILL_FAILED waiting=$ANFS_SKILL_WAITING
-  if [[ $((installed + current + failed + waiting)) -eq 0 ]]; then
-    echo "No skill sources: no anfs source has skills/ and $PSM_CONFIG_HOME has no configs"
-  elif [[ $((installed + current + failed)) -eq 0 ]]; then
-    echo "No agent installed yet: $waiting skill source(s) sync when an agent package is installed"
-  else
-    local note=""
-    [[ $waiting -eq 0 ]] || note=", $waiting waiting for an agent"
-    echo "Sources: $installed synced, $current up to date, $failed failed$note"
-  fi
-  return $rc
-}
-
-# `psm install <source/|source/skill>...`: sync a source's skills, or one of them
-cmd_install() {
-  require_npx
-  _load_installed
-
-  local spec src name row rows=""
-  for spec in "$@"; do
-    src="${spec%%/*}" name="${spec#*/}"
-    _is_skill_source "$src" || die "'$src' is not an anfs source with skills (anfs src list)"
-    row=$(_anfs_skill_sources "$src")
-    [[ -n "$name" ]] || anfs_confirm "install $src/ installs every skill $src has" "Install them?"
-    if [[ -n "$name" ]]; then
-      [[ ",$(cut -d'|' -f3 <<< "$row")," == *",$name,"* ]] || die "no skill '$name' in $src"
-      row="$src|$(cut -d'|' -f2 <<< "$row")|$name|"
-    fi
-    rows+="$row"$'\n'
-  done
-  _sync_rows false "$(_installed_agents)" <<< "$rows"
-}
-
-cmd_update() {
-  require_npx
-  skills_cli update -y || warn "skills update failed"
-  CLI_OPT[local]=true
-  cmd_sync "$@"
-}
-
-cmd_list() {
-  require_npx
-  _load_installed
-
-  local detected
-  detected=$(_installed_agents)
-
-  local config repo skills agents item status
-  local -a list
-
-  while IFS='|' read -r config repo skills agents; do
-    [[ -n "$repo" ]] || continue
-    [[ -n "$agents" ]] || agents=$detected
-    IFS=',' read -r -a list <<< "$skills"
-    for item in "${list[@]}"; do
-      if [[ "$item" == '*' ]]; then
-        status="*"
-      else
-        status=$(anfs_skill_status "$item" "$agents")
-      fi
-      anfs_row "$config/$item" "$status" "$config" "$repo"
-    done
-  done < <(_config_sources) | anfs_table
-}
-
-cmd_prune() {
-  require_npx
-  _load_installed
-
-  # Named skills are protected by name; "*" sources protect whatever the CLI
-  # recorded as coming from that repo
-  local declared="" globs="" config repo skills agents
-  while IFS='|' read -r config repo skills agents; do
-    declared+="${skills//,/$'\n'}"$'\n'
-    [[ ",$skills," == *",*,"* ]] && globs+="$repo"$'\n'
-  done < <(_config_sources)
-
-  local name source _path
-  local -a orphans=()
-  while IFS='|' read -r name agents source _path; do
-    [[ -n "$name" ]] || continue
-    grep -qxF "$name" <<< "$declared" && continue
-    [[ -n "$source" ]] && grep -qxF "$source" <<< "$globs" && continue
-    orphans+=("$name")
-  done <<< "$INSTALLED"
-
-  if [[ ${#orphans[@]} -eq 0 ]]; then
-    echo "Nothing to prune"
-    return 0
-  fi
-
-  printf 'undeclared  %s\n' "${orphans[@]}"
-  anfs_confirm "prune removes ${#orphans[@]} skills no config declares" "Remove them?"
-  anfs_skill_remove -g "${orphans[@]}"
-}
-
-cmd_remove() {
-  require_npx
-  anfs_confirm "remove takes $* away from every agent" "Remove $*?"
-  anfs_skill_remove -g "$@"
-}
-
 cmd_path() {
-  if [[ $# -eq 0 ]]; then
-    echo "$PSM_CONFIG_HOME"
-  else
-    _config_files "$1"
-  fi
+  echo "$PSM_CONFIG_HOME"
 }
 
-# What cli.sh asks for on a tab press (complete_<kind>): one candidate per line, quickly
-complete_config() {
+# What cli.sh asks for on a tab press (complete_<kind>): one candidate per line, quickly. File
+# names only: each source's skills, and what the record names.
+complete_address() {
   local f
-  for f in "$PSM_CONFIG_HOME"/*.yml "$PSM_CONFIG_HOME"/*.yaml; do
+  for f in "$ANFS_SOURCES_HOME"/*/skills/*/SKILL.md; do
     [[ -f "$f" ]] || continue
-    f="${f##*/}"
-    printf '%s\n' "${f%.*}"
+    f="${f%/SKILL.md}"
+    printf '%s/%s\n' "$(basename "${f%/skills/*}")" "${f##*/}"
   done
-  # A source with skills is named by its alias
-  for f in "$ANFS_SOURCES_HOME"/*/skills; do
-    [[ -d "$f" ]] || continue
-    f="${f%/skills}"
-    printf '%s\n' "${f##*/}"
-  done
+}
+complete_skill() {
+  [[ -f "$PSM_STATE_HOME/skills.yml" ]] || return 0
+  sed -n 's/^ *- *{*address: *\([^,}]*\).*/\1/p; s/^ *address: *//p' "$PSM_STATE_HOME/skills.yml" | tr -d '"'
 }
 complete_agent() { _installed_agents | tr ',' '\n'; }
 
-# `psm implode [-y]`: remove every global skill (the skills CLI's ~/.agents/skills and each
-# agent's links to it) and psm's own config and hub. Skills installed with `npx skills` by hand
-# go too: psm cannot tell them apart, and implode means a machine with none. node and the npx
-# cache are left alone.
+# `psm implode [-y]`: every recorded link and every global npx skill (npx's ~/.agents/skills and
+# each agent's links; skills added with npx by hand go too: implode means a machine with none),
+# then psm's config, data and record. node and the npx cache are left alone.
 cmd_implode() {
   local yes=${CLI_OPT[yes]:-false}
-
-  local -a names=()
-  local name agents source _path have_cli=false
+  local -a names=() links=()
+  local name agents source _path have_cli=false addr how where by
+  while IFS='|' read -r addr name how where by; do
+    [[ "$how" == link ]] && links+=("$name|$where")
+  done < <(_rec_rows)
   if command -v npx &>/dev/null || command -v mise &>/dev/null; then
     require_npx
     have_cli=true
@@ -546,24 +557,28 @@ cmd_implode() {
 
   {
     echo "psm implode removes:"
+    echo "  links        ${#links[@]} linked skills"
     if $have_cli; then
       echo "  skills       ${names[*]:-none installed}"
     else
-      echo "  skills       npx is not available; installed skills, if any, are left"
+      echo "  skills       npx is not available; npx skills, if any, are left"
     fi
     local dir
-    for dir in "$PSM_CONFIG_HOME" "$PSM_DATA_HOME"; do
+    for dir in "$PSM_CONFIG_HOME" "$PSM_DATA_HOME" "$PSM_STATE_HOME"; do
       [[ -e "$dir" ]] && echo "  directory    $(_abbreviate "$dir")"
     done
   } >&2
 
   $yes || anfs_confirm "implode removes every skill" "Implode psm?"
 
-  local rc=0
+  local rc=0 l
+  for l in ${links[@]+"${links[@]}"}; do
+    anfs_skill_unlink_dir "$HOME" user "${l%%|*}" "${l#*|}"
+  done
   if [[ ${#names[@]} -gt 0 ]]; then
     anfs_skill_remove -g "${names[@]}" || { warn "skills remove failed"; rc=1; }
   fi
-  for dir in "$PSM_CONFIG_HOME" "$PSM_DATA_HOME"; do
+  for dir in "$PSM_CONFIG_HOME" "$PSM_DATA_HOME" "$PSM_STATE_HOME"; do
     [[ -e "$dir" ]] || continue
     echo "psm: deleting $(_abbreviate "$dir")" >&2
     rm -rf "${dir:?}" || rc=1

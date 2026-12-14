@@ -1,26 +1,30 @@
 #!/usr/bin/env bats
-# psm over anfs sources: every source with skills/ is a skill repo named by its alias, agents come
-# from installed ppm packages declaring meta.agent, and the skills CLI is stubbed (npx logs its
-# arguments) so nothing is installed and nothing touches the network.
-# Run: bats packages/psm/tests/
+# psm (plan resources/03-skills): a source's skill is linked as its whole directory into
+# ~/.agents/skills/<name> and each installed harness's declared folder; any other address is npx's;
+# psm records who asked. npx is a stub (it logs its arguments; `list` answers $NPX_LIST), so nothing
+# is installed and nothing touches the network. HOME and every XDG directory are in the test's
+# temp directory.
+# Run: timeout 300 bats packages/psm/tests/skills.bats </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
 setup() {
   PSM="$BATS_TEST_DIRNAME/../home/.local/bin/psm"
-  T="$BATS_TEST_TMPDIR"
+  T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   HOME="$T/home"
   XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME PSM_CONFIG_HOME PPM_STATE_HOME
+  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_SOURCES_HOME
+  unset PSM_CONFIG_HOME PSM_DATA_HOME PSM_STATE_HOME PSM_CACHE_HOME PPM_STATE_HOME
   unset ANFS_SKILLS_CLI_VERSION PSM_CLI_VERSION
   export HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
   export ANFS_LOG=off   # no log file from tests (lib/anfs/log.sh)
+  [[ "$HOME" == "$T"/* ]] || return 1
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$T/bin"
   ln -s "$(cd "$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs" && pwd)" "$HOME/.local/lib/anfs"
 
-  # npx stub: `skills list -g --json` lists $NPX_LIST (nothing by default); everything else is logged
+  # npx stub: `skills list` lists $NPX_LIST (nothing by default); everything else is logged
   cat > "$T/bin/npx" <<'STUB'
 #!/usr/bin/env bash
 echo "$2" > "$NPX_VER"
@@ -30,19 +34,27 @@ echo "$*" >> "$NPX_LOG"
 STUB
   chmod +x "$T/bin/npx"
   export NPX_LOG="$T/npx.log" NPX_VER="$T/npx.ver" PATH="$T/bin:$PATH"
+  REC="$XDG_STATE_HOME/psm/skills.yml"
 
-  # An installed agent package: ai/pi with meta.agent: pi
+  # Installed harness packages: ai/claude (claude-code, its own folder) and ai/pi (reads .agents)
   source_dir ai
-  mkdir -p "$T/srcs/ai/packages/pi" "$XDG_STATE_HOME/ppm/installed/ai"
-  printf 'meta:\n  agent: pi\n' > "$T/srcs/ai/packages/pi/package.yml"
-  echo 'version: 0.1.0' > "$XDG_STATE_HOME/ppm/installed/ai/pi.yml"
+  harness claude claude-code '~/.claude/skills' .claude/skills
+  harness pi pi '~/.agents/skills' .agents/skills
 }
 
-# An anfs source <alias> at $T/srcs/<alias>, listed and linked like `anfs src update` does
+# An anfs source <alias> at $T/srcs/<alias>, listed (with an optional URL) and linked like
+# `anfs src update` does
 source_dir() {
   mkdir -p "$T/srcs/$1"
   ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
-  printf '%s  %s\n' "$T/srcs/$1" "$1" >> "$HOME/.config/anfs/user.list"
+  printf '%s  %s\n' "${2:-$T/srcs/$1}" "$1" >> "$HOME/.config/anfs/user.list"
+}
+
+# An installed ppm package ai/<pkg>: meta.agent <id>, meta.skills {user, project}
+harness() {
+  mkdir -p "$T/srcs/ai/packages/$1" "$XDG_STATE_HOME/ppm/installed/ai"
+  printf 'meta:\n  agent: %s\n  skills:\n    user: %s\n    project: %s\n' "$2" "$3" "$4" > "$T/srcs/ai/packages/$1/package.yml"
+  echo 'version: 0.1.0' > "$XDG_STATE_HOME/ppm/installed/ai/$1.yml"
 }
 
 skill() {
@@ -52,199 +64,264 @@ skill() {
 
 psm() { "$PSM" "$@"; }
 
-@test "ls: a source's skills are listed as source/skill" {
+@test "install <source>/<name>: the skill's directory linked, relative, in .agents and the harness's folder; recorded by hand" {
+  source_dir acme
+  skill acme hello
+  run psm install acme/hello
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/.agents/skills/hello" ]
+  [[ "$(readlink "$HOME/.agents/skills/hello")" != /* ]]
+  [ "$(cd -P "$HOME/.agents/skills/hello" && pwd)" = "$T/srcs/acme/skills/hello" ]
+  [ "$(cd -P "$HOME/.claude/skills/hello" && pwd)" = "$T/srcs/acme/skills/hello" ]
+  [ ! -e "$HOME/.pi" ]   # pi's folder is the shared one: nothing more
+  [ ! -s "$NPX_LOG" ]    # never npx
+  [ "$(yq -r '.skills[0] | [.address, .name, .how, .scope, (.by | join(","))] | join(" ")' "$REC")" = "acme/hello hello link user hand" ]
+  # live: a file added to the skill is there at once
+  echo more > "$T/srcs/acme/skills/hello/extra.md"
+  [ -f "$HOME/.claude/skills/hello/extra.md" ]
+}
+
+@test "add is install; a bare name is the highest-priority source's, and the lower one is shadowed" {
+  source_dir top
+  source_dir low
+  skill top hello
+  skill low hello
+  run psm add hello
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"shadows the same skill in: low"* ]]
+  [ "$(cd -P "$HOME/.agents/skills/hello" && pwd)" = "$T/srcs/top/skills/hello" ]
+  run psm ls --all --json
+  run yq -p json -r '.[] | .skill + " " + (.status // "-")' <<< "$output"
+  [[ "$output" == *"top/hello ok"* ]]
+  [[ "$output" == *"low/hello shadowed"* ]]
+}
+
+@test "an npx address goes to npx -g for the detected agents; :skill is one skill" {
+  run psm add owner/repo:one other/repo
+  [ "$status" -eq 0 ]
+  run cat "$NPX_LOG"
+  [ "${lines[0]}" = "add owner/repo -g -y -s one -a claude-code -a pi" ]
+  [ "${lines[1]}" = "add other/repo -g -y -s * -a claude-code -a pi" ]
+  [ "$(yq -r '[.skills[] | .address + "=" + .how + "=" + .name] | join(" ")' "$REC")" = "owner/repo:one=npx=one other/repo=npx=*" ]
+}
+
+@test "interception: a source's skill named through npx (its repo's URL, or :name) is linked" {
+  source_dir acme git@github.com:acme-org/skills.git
+  skill acme hello
+  skill acme bye
+  run psm add https://github.com/acme-org/skills:hello someone/else:bye
+  [ "$status" -eq 0 ]
+  [ ! -s "$NPX_LOG" ]
+  [ -L "$HOME/.agents/skills/hello" ] && [ -L "$HOME/.agents/skills/bye" ]
+  [ "$(yq -r '[.skills[].address] | join(" ")' "$REC")" = "acme/hello acme/bye" ]
+  # the source as a whole repo is refused: name its skills
+  run psm add acme-org/skills
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"is the source acme"* ]]
+}
+
+@test "unknown addresses fail before anything is installed" {
+  source_dir acme
+  skill acme hello
+  run psm add acme/hello acme/nope
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no skill 'nope' in acme"* ]]
+  [ ! -e "$HOME/.agents/skills/hello" ]
+  run psm add nothing-here
+  [[ "$output" == *"no source has a skill 'nothing-here'"* ]]
+}
+
+@test "install source/: every skill of the source, asking first" {
   source_dir acme
   skill acme hello
   skill acme bye
-  run psm ls
+  run psm install acme/ </dev/null
+  [ "$status" -eq 77 ]
+  [ ! -e "$HOME/.agents/skills" ]
+  run psm install -y acme/
   [ "$status" -eq 0 ]
-  [[ "$output" == *"acme/bye"$'\t'"missing"* ]]
-  [[ "$output" == *"acme/hello"$'\t'"missing"* ]]
-  ANFS_TABLE=aligned run psm ls
-  [[ "${lines[0]}" == "SKILL"*"STATUS" ]]
-  run psm ls --json
-  run yq -p json -r '.[] | .skill + " " + .status + " " + .config + " " + (.repo | test("skills$") | tostring)' <<< "$output"
-  [ "${lines[0]}" = "acme/bye missing acme true" ]
-  # the list flags: a pattern over SKILL (a glob with no / the name too), --status, --sort
-  run psm ls 'h*'
-  [ "$(cut -f1 <<< "$output")" = "acme/hello" ]
-  run psm ls --status=^missing
-  [ -z "$output" ]
-  run psm ls --sort=-skill --columns=skill
-  [ "$(paste -sd' ' - <<< "$output")" = "acme/hello acme/bye" ]
+  [ -L "$HOME/.agents/skills/hello" ] && [ -L "$HOME/.agents/skills/bye" ]
 }
 
-@test "repo ls: REPOSITORY STATUS CONFIG" {
+@test "an npx copy of a source skill is replaced by the link (npx removes it); anything else in the way fails" {
   source_dir acme
   skill acme hello
-  ANFS_TABLE=aligned run psm repo ls
+  skill acme mine
+  mkdir -p "$HOME/.agents/skills/hello" "$HOME/.agents/skills/mine"
+  echo copy > "$HOME/.agents/skills/hello/SKILL.md"
+  echo own > "$HOME/.agents/skills/mine/SKILL.md"
+  export NPX_LIST='[{"name":"hello","agents":["Claude Code","Pi"],"source":"","path":"'"$HOME"'/.agents/skills/hello"}]'
+  run psm add acme/hello
   [ "$status" -eq 0 ]
-  [[ "${lines[0]}" == "REPOSITORY"*"STATUS"*"CONFIG" ]]
-  run psm repo ls --json
-  run yq -p json -r '.[0] | keys | join(" ")' <<< "$output"
-  [ "$output" = "repository status config" ]
-  run psm repo ls --config=nope
-  [ -z "$output" ]
+  [ "$(cat "$NPX_LOG")" = "remove hello -g -y -a claude-code pi" ]
+  [ "$(cd -P "$HOME/.agents/skills/hello" && pwd)" = "$T/srcs/acme/skills/hello" ]
+  run psm add acme/mine
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"in the way of acme/mine"* ]]
+  [ "$(cat "$HOME/.agents/skills/mine/SKILL.md")" = own ]
+  [ "$(yq -r '[.skills[].address] | join(" ")' "$REC")" = "acme/hello" ]
 }
 
-@test "agents ls: AGENT, one per detected agent; --json for a tool that reads it" {
-  ANFS_TABLE=aligned run psm agents ls
+@test "a harness folder that is a link to ~/.agents/skills gets no second link" {
+  source_dir acme
+  skill acme hello
+  mkdir -p "$HOME/.agents/skills" "$HOME/.claude"
+  ln -s ../.agents/skills "$HOME/.claude/skills"
+  run psm add acme/hello
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "AGENT" ]
-  [ "${lines[1]}" = "pi" ]
-  run psm agents ls --json
-  [ "$output" = '[{"agent":"pi"}]' ]
+  [ -L "$HOME/.agents/skills/hello" ]
+  [ "$(ls "$HOME/.agents/skills")" = hello ]
+  run psm ls --json
+  [ "$(yq -p json -r '.[0].status' <<< "$output")" = ok ]
 }
 
-@test "remove and prune are top-level; skills is no group" {
-  run psm remove hello </dev/null
+@test "ls: ok, partial (a harness folder lacks it), replaced (npx put a copy there), missing src; install puts it back" {
+  source_dir acme
+  skill acme hello
+  psm add acme/hello >/dev/null
+  ANFS_TABLE=aligned run psm ls
+  [[ "${lines[0]}" == "SKILL"*"STATUS"*"HOW"*"BY" ]]
+  run psm ls --json
+  [ "$(yq -p json -r '.[0] | [.skill, .status, .how, .by] | join(" ")' <<< "$output")" = "acme/hello ok link hand" ]
+  rm "$HOME/.claude/skills/hello"
+  [ "$(psm ls --json | yq -p json -r '.[0].status')" = partial ]
+  rm "$HOME/.agents/skills/hello"
+  mkdir "$HOME/.agents/skills/hello"
+  [ "$(psm status --json | yq -p json -r '.[0].status')" = replaced ]
+  rmdir "$HOME/.agents/skills/hello"
+  run psm install acme/hello
+  [ "$status" -eq 0 ]
+  [ "$(psm ls --json | yq -p json -r '.[0].status')" = ok ]
+  mv "$T/srcs/acme/skills/hello" "$T/srcs/acme/skills/gone"
+  [ "$(psm ls --json | yq -p json -r '.[0].status')" = "missing src" ]
+}
+
+@test "remove: only once nobody asks; a stack's claim and a hand's are separate" {
+  source_dir acme
+  skill acme hello
+  psm install --stack acme/hello >/dev/null
+  psm add acme/hello >/dev/null
+  [ "$(yq -r '.skills[0].by | join(",")' "$REC")" = "stack,hand" ]
+  run psm remove acme/hello </dev/null
   [ "$status" -eq 77 ]
-  [ ! -s "$NPX_LOG" ]
-  export NPX_LIST='[{"name":"hello","agents":["Pi"]}]'
   run psm remove -y hello
   [ "$status" -eq 0 ]
-  [ "$(cat "$NPX_LOG")" = "remove hello -g -y -a pi" ]
-  unset NPX_LIST
-  run psm prune
+  [[ "$output" == *"keep   acme/hello: still asked for by stack"* ]]
+  [ -L "$HOME/.agents/skills/hello" ]
+  run psm rm -y --stack acme/hello
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Nothing to prune"* ]]
-  run psm skills ls
+  [ ! -e "$HOME/.agents/skills/hello" ] && [ ! -e "$HOME/.claude/skills/hello" ]
+  [ "$(yq -r '.skills | length' "$REC")" = 0 ]
+  [ -f "$T/srcs/acme/skills/hello/SKILL.md" ]   # the source is never touched
+}
+
+@test "remove: an npx skill goes through npx with -a, never unscoped; an unrecorded npx skill too" {
+  psm add owner/repo:one >/dev/null
+  : > "$NPX_LOG"
+  export NPX_LIST='[{"name":"one","agents":["Claude Code"],"source":"owner/repo"},{"name":"hand","agents":["Pi"]}]'
+  run psm rm -y owner/repo:one hand
+  [ "$status" -eq 0 ]
+  run cat "$NPX_LOG"
+  [ "${lines[0]}" = "remove one -g -y -a claude-code" ]
+  [ "${lines[1]}" = "remove hand -g -y -a pi" ]
+}
+
+@test "the stack's list: install --stack records stack; list --json is what anfs reads (skill, status)" {
+  source_dir acme
+  skill acme hello
+  run psm install -y --stack acme/hello
+  [ "$status" -eq 0 ]
+  run psm ls --json
+  [ "$(yq -p json -r '.[0] | .skill + " " + .status + " " + .by' <<< "$output")" = "acme/hello ok stack" ]
+}
+
+@test "sync: links into a harness installed later; an npx address waits for an agent" {
+  rm "$XDG_STATE_HOME/ppm/installed/ai/claude.yml" "$XDG_STATE_HOME/ppm/installed/ai/pi.yml"
+  source_dir acme
+  skill acme hello
+  run psm add acme/hello owner/repo
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"wait   owner/repo"* ]]
+  [ ! -s "$NPX_LOG" ]
+  [ ! -e "$HOME/.claude/skills/hello" ]
+  [ "$(psm ls --json | yq -p json -r '.[] | select(.how == "npx") | .status')" = waiting ]
+  harness claude claude-code '~/.claude/skills' .claude/skills
+  run psm sync
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/.claude/skills/hello" ]
+  [ "$(cat "$NPX_LOG")" = "add owner/repo -g -y -s * -a claude-code" ]
+}
+
+@test "agents remove: the harness's folder loses psm's links, the shared one keeps them" {
+  source_dir acme
+  skill acme hello
+  psm add acme/hello >/dev/null
+  rm "$XDG_STATE_HOME/ppm/installed/ai/claude.yml"   # removed: ppm calls psm agents rm after
+  run psm agents remove -y claude-code
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.claude/skills/hello" ]
+  [ -L "$HOME/.agents/skills/hello" ]
+  # pi's folder is the shared one: removing pi keeps every link
+  run psm agents remove -y pi
+  [ -L "$HOME/.agents/skills/hello" ]
+}
+
+@test "prune: a dead link (its skill gone from the source) and an unrecorded npx skill, asking first" {
+  source_dir acme
+  skill acme hello
+  psm add acme/hello owner/repo >/dev/null
+  rm -rf "$T/srcs/acme/skills/hello"
+  : > "$NPX_LOG"
+  export NPX_LIST='[{"name":"stray","agents":["Pi"],"source":""},{"name":"x","agents":["Pi"],"source":"owner/repo"}]'
+  run psm prune </dev/null
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"gone        acme/hello"* ]]
+  [[ "$output" == *"unrecorded  stray"* ]]
+  [[ "$output" != *"unrecorded  x"* ]]   # what a recorded * repo installed is asked for
+  run psm prune -y
+  [ "$status" -eq 0 ]
+  [ ! -L "$HOME/.agents/skills/hello" ] && [ ! -L "$HOME/.claude/skills/hello" ]
+  [ "$(cat "$NPX_LOG")" = "remove stray -g -y -a pi" ]
+  [ "$(yq -r '[.skills[].address] | join(" ")' "$REC")" = "owner/repo" ]
+}
+
+@test "old ~/.config/psm configs are no longer read, and said so; the repo commands are gone" {
+  mkdir -p "$HOME/.config/psm"
+  printf 'sources:\n  - repo: o/r\n' > "$HOME/.config/psm/mine.yml"
+  run psm ls
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"mine.yml is no longer read"* ]]
+  [ ! -s "$NPX_LOG" ]
+  run psm repo ls
   [ "$status" -eq 64 ]
 }
 
-@test "install source/: adds each of its skills for the detected agents" {
+@test "implode: psm's links, npx's skills and psm's dirs go; the source and the user's files stay" {
   source_dir acme
   skill acme hello
-  run psm install acme/ </dev/null
-  [ "$status" -eq 77 ]
-  run psm install -y acme/
-  [ "$status" -eq 0 ]
-  run cat "$NPX_LOG"
-  [[ "$output" == "add $(cd -P "$T/srcs/acme/skills" && pwd) -g -y -s hello -a pi" ]]
-}
-
-@test "install source/skill: only that skill" {
-  source_dir acme
-  skill acme hello
-  skill acme bye
-  run psm install acme/bye
-  [ "$status" -eq 0 ]
-  run cat "$NPX_LOG"
-  [[ "$output" == *"-s bye -a pi" ]]
-  [[ "$output" != *"hello"* ]]
-}
-
-@test "install: an unknown source or skill fails" {
-  source_dir acme
-  skill acme hello
-  run psm install nope/
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"not an anfs source with skills"* ]]
-  run psm install acme/nope
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"no skill 'nope' in acme"* ]]
-}
-
-@test "sync: a source alias works as a config name" {
-  source_dir acme
-  skill acme hello
-  run psm sync acme
-  [ "$status" -eq 0 ]
-  [[ "$(cat "$NPX_LOG")" == *"-s hello -a pi" ]]
-}
-
-@test "sources without skills/ are not skill repos" {
-  source_dir bare
-  run psm install bare/
-  [ "$status" -ne 0 ]
-}
-
-@test "implode: removes psm's dirs and empty agent skills dirs, keeps agent files" {
-  mkdir -p "$HOME/.config/psm" "$HOME/.pi/agent/skills" "$HOME/.keep/skills"
+  psm add acme/hello >/dev/null
+  mkdir -p "$HOME/.keep/skills" "$HOME/agent/skills/a"
   echo keep > "$HOME/.keep/settings"
+  echo mine > "$HOME/agent/skills/a/SKILL.md"
+  export NPX_LIST='[{"name":"a","agents":["Claude Code"]}]'
   run psm implode -y
   [ "$status" -eq 0 ]
-  [ ! -e "$HOME/.config/psm" ]
-  [ ! -e "$HOME/.pi" ]
+  [ ! -e "$HOME/.agents/skills/hello" ] && [ ! -e "$HOME/.claude/skills/hello" ]
+  [ ! -e "$XDG_STATE_HOME/psm" ]
+  [ "$(cat "$NPX_LOG")" = "remove a -g -y -a claude-code" ]
   [ -f "$HOME/.keep/settings" ]
-}
-
-@test "sync: no agent installed yet is waiting, not a failure" {
-  rm "$XDG_STATE_HOME/ppm/installed/ai/pi.yml"
-  source_dir acme
-  skill acme hello
-  run psm sync
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"No agent installed yet: 1 skill source(s) sync when an agent package is installed"* ]]
-  [ ! -s "$NPX_LOG" ]
-}
-
-@test "prune and agents remove ask before removing; -y removes" {
-  export NPX_LIST='[{"name":"stray","agents":["Pi"],"source":""}]'
-  run psm prune </dev/null
-  [ "$status" -eq 77 ]
-  [[ "$output" == *"undeclared  stray"* ]]
-  [ ! -s "$NPX_LOG" ]
-  run psm prune -y
-  [ "$status" -eq 0 ]
-  [[ "$(cat "$NPX_LOG")" == "remove stray -g -y -a pi" ]]
-  : > "$NPX_LOG"
-  run psm agents remove pi </dev/null
-  [ "$status" -eq 77 ]
-  [ ! -s "$NPX_LOG" ]
-  run psm agents remove -y pi
-  [ "$status" -eq 0 ]
-  [[ "$(cat "$NPX_LOG")" == "remove stray -g -y -a pi" ]]
-}
-
-@test "repo remove asks before deleting the config" {
-  mkdir -p "$T/mine/one"
-  printf -- '---\nname: one\ndescription: test\n---\n' > "$T/mine/one/SKILL.md"
-  psm repo add "$T/mine" >/dev/null
-  local f
-  f=$(ls "$HOME/.config/psm/"*.yml)
-  run psm repo remove "$T/mine" </dev/null
-  [ "$status" -eq 77 ]
-  [ -f "$f" ]
-  run psm repo rm -y "$T/mine"
-  [ "$status" -eq 0 ]
-  [ ! -e "$f" ]
-}
-
-@test "the CLI's version is ANFS_SKILLS_CLI_VERSION (latest by default); PSM_CLI_VERSION is not read" {
-  source_dir acme
-  skill acme hello
-  psm sync >/dev/null
-  [ "$(cat "$NPX_VER")" = skills@latest ]
-  PSM_CLI_VERSION=1.0.0 psm sync >/dev/null
-  [ "$(cat "$NPX_VER")" = skills@latest ]
-  ANFS_SKILLS_CLI_VERSION=1.7.4 psm sync >/dev/null
-  [ "$(cat "$NPX_VER")" = skills@1.7.4 ]
-}
-
-@test "prune keeps what a * repo installed (the CLI's source), whatever the path" {
-  mkdir -p "$HOME/.config/psm"
-  printf 'sources:\n  - repo: o/r\n    skills: ["*"]\n' > "$HOME/.config/psm/r.yml"
-  export NPX_LIST='[{"name":"x","agents":["Pi"],"source":"o/r","path":"/h/.agents/skills/x"}]'
-  run psm prune
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Nothing to prune"* ]]
-}
-
-@test "every remove carries -a (an unscoped one sweeps ~/agent/skills/<name>); the shared copy goes, the user's files stay" {
-  mkdir -p "$HOME/.agents/skills/a" "$HOME/agent/skills/a" "$HOME/.config/psm"
-  echo copy > "$HOME/.agents/skills/a/SKILL.md"
-  echo mine > "$HOME/agent/skills/a/SKILL.md"
-  export NPX_LIST='[{"name":"a","agents":["Claude Code","OpenCode"]},{"name":"b","agents":["Pi"]},{"name":"c","agents":["Some Agent"]}]'
-  psm remove -y a b c >/dev/null 2>&1
-  psm prune -y >/dev/null 2>&1
-  psm agents remove -y pi >/dev/null 2>&1
-  psm implode -y >/dev/null 2>&1
-  run grep -c . "$NPX_LOG"
-  [ "$output" -ge 4 ]
-  run grep -v -- ' -a ' "$NPX_LOG"
-  [ -z "$output" ]
-  [ "$(head -1 "$NPX_LOG")" = "remove a b -g -y -a claude-code opencode pi" ]
-  [ ! -e "$HOME/.agents/skills/a" ]
   [ "$(cat "$HOME/agent/skills/a/SKILL.md")" = mine ]
+  [ -f "$T/srcs/acme/skills/hello/SKILL.md" ]
+}
+
+@test "agents ls: AGENT, one per detected agent" {
+  run psm agents ls --json
+  [ "$output" = '[{"agent":"claude-code"},{"agent":"pi"}]' ]
+}
+
+@test "the CLI's version is ANFS_SKILLS_CLI_VERSION (latest by default)" {
+  psm add o/r >/dev/null
+  [ "$(cat "$NPX_VER")" = skills@latest ]
+  ANFS_SKILLS_CLI_VERSION=1.7.4 psm add o/r2 >/dev/null
+  [ "$(cat "$NPX_VER")" = skills@1.7.4 ]
 }
