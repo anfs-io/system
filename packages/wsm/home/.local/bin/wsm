@@ -249,9 +249,10 @@ space above it; a file under no space is not linked.
       path: repos/thing       # optional: git's name for it
       ref: main               # optional
   skills:                     # installed into the space's directory, for this space only
-    - repo: owner/repo        # owner/repo, a URL or a path, as the skills CLI takes it
-      skills: [a-skill]       # optional: all of them when left out
-    - repo: ./skills          # relative: from this space.yml in the source
+    - core/pmm-images         # a source's skill (psm's addresses): linked, live, git-excluded
+    - owner/repo:a-skill      # anything else: npx skills (owner/repo alone: every skill)
+    - repo: ./skills          # the older form, npx's: a repo (a path relative to this
+      skills: [a-skill]       #   space.yml), its skills (all when left out)
   links:                      # how the space's files are linked (each on its own by default)
     - docs/                   # a directory as one link
     - {path: notes.md, platforms: [macos]}   # only on those platforms
@@ -1214,9 +1215,10 @@ _in_repository() {
 #           - {src: s, dest: d}           a link at d (default: s's basename) to s, relative; ~ and
 #                                         $VAR expanded, a relative s is from the space's directory
 #   files:  - p | {path, platforms}       copied when missing, then the user's; remove leaves it
-#   skills: [{repo, skills?}]             agent skills installed into the space's directory by the
-#                                         skills CLI (lib/anfs/skill.sh, the space's directory as
-#                                         the scope)
+#   skills: [<address> | {repo, skills?}] agent skills in the space's directory: an address that
+#                                         names a source's skill is linked (lib/anfs/skill.sh,
+#                                         live), anything else and {repo} go to the skills CLI with
+#                                         the space's directory as the scope
 # Every space a command needs is read with one yq (_meta_load), skills: in the same call. A space
 # whose manifest is refused is invalid: listed so, installed not at all.
 #   MF_ROWS[id]                            its links:/files: rows; META_SKILLS[id] its skills:
@@ -1235,7 +1237,7 @@ _meta_load() {
   done
   [[ ${#files[@]} -gt 0 ]] || return 0
   local out
-  out=$(ANFS_MF_YQ_EXTRA='(.skills[]? | select(tag == "!!map") | [fileIndex, "X", (.repo // ""), ((.skills // []) | join(",")), (.skills | tag)] | join(strenv(ANFS_MF_SEP)))' \
+  out=$(ANFS_MF_YQ_EXTRA='(.skills[]? | select(tag == "!!map") | [fileIndex, "X", (.repo // ""), ((.skills // []) | join(",")), (.skills | tag)] | join(strenv(ANFS_MF_SEP))), (.skills[]? | select(tag == "!!str") | [fileIndex, "X", ., "", "!!addr"] | join(strenv(ANFS_MF_SEP)))' \
     anfs_manifest_read "${files[@]}")
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
@@ -1429,14 +1431,29 @@ _copies_plan() {
 # not follow linked directories), a relative one from the space.yml's directory in the source;
 # every skill of a path by name (a real status for each), "*" for a remote. SK_BAD counts the
 # entries that cannot be.
-SK_ROWS=() SK_BAD=0
+# An address (a string entry, psm's syntax: lib/anfs/skill.sh) that names a source's skill goes to
+# SK_LINKS instead, "<name>|<dir>|<address>": linked, never through the CLI.
+SK_ROWS=() SK_LINKS=() SK_BAD=0
 _skill_rows() {
   local id="$1" repo names tag d
-  SK_ROWS=() SK_BAD=0
+  SK_ROWS=() SK_LINKS=() SK_BAD=0
   _meta_load "$id"
   while IFS="$ANFS_US" read -r repo names tag; do
     [[ -n "$repo$names$tag" ]] || continue
     [[ -n "$repo" ]] || { warn "a skills: entry of $id has no repo"; SK_BAD=$((SK_BAD + 1)); continue; }
+    if [[ "$tag" == '!!addr' ]]; then
+      if ! anfs_skill_parse "$repo"; then
+        warn "$id: skills: $ANFS_SKILL_ERR"
+        SK_BAD=$((SK_BAD + 1))
+        continue
+      fi
+      if [[ "$ANFS_SKILL_HOW" == link ]]; then
+        SK_LINKS+=("$ANFS_SKILL_NAME|$ANFS_SKILL_DIR|$ANFS_SKILL_ADDR")
+      else
+        SK_ROWS+=("$id|$ANFS_SKILL_REPO|$ANFS_SKILL_NAME|")
+      fi
+      continue
+    fi
     case "$repo" in
       .|./*|../*|/*|"~"|"~/"*)
         d=$(anfs_skill_expand "$repo")
@@ -1513,10 +1530,13 @@ _agents() { $AGENTS_DONE || { AGENTS=$(anfs_skill_agents); AGENTS_DONE=true; }; 
 _space_skills() {
   local id="$1" dry="$2" row home rc=0
   _skill_rows "$id"
-  [[ ${#SK_ROWS[@]} -gt 0 || $SK_BAD -gt 0 ]] || return 0
+  [[ ${#SK_ROWS[@]} -gt 0 || ${#SK_LINKS[@]} -gt 0 || $SK_BAD -gt 0 ]] || return 0
   _home_of "$id"
   home="$REPLY"
   if $dry; then
+    for row in ${SK_LINKS[@]+"${SK_LINKS[@]}"}; do
+      echo "  would link skill ${row##*|}"
+    done
     for row in ${SK_ROWS[@]+"${SK_ROWS[@]}"}; do
       row="${row#*|}"
       echo "  would install skills ${row#*|}"
@@ -1524,10 +1544,11 @@ _space_skills() {
     [[ $SK_BAD -eq 0 ]]
     return
   fi
-  if [[ ${#SK_ROWS[@]} -gt 0 ]] && ! _home_ok "$home"; then
+  if [[ ${#SK_ROWS[@]} -gt 0 || ${#SK_LINKS[@]} -gt 0 ]] && ! _home_ok "$home"; then
     warn "no directory for $id's skills: $(_display "$home")"
     return 1
   fi
+  [[ ${#SK_LINKS[@]} -eq 0 ]] || _space_skill_links "$id" "$home" || rc=1
   if [[ ${#SK_ROWS[@]} -gt 0 ]] && _npx_ok; then
     _agents
     if [[ -z "$AGENTS" ]]; then
@@ -1539,6 +1560,133 @@ _space_skills() {
     fi
   fi
   [[ $SK_BAD -eq 0 && $rc -eq 0 ]]
+}
+
+# --- a source's skills, linked (plan resources/03-skills) ---
+#
+# A source's skill is linked as its whole directory at <home>/.agents/skills/<name> and in each
+# installed harness's project folder (meta.skills.project: .claude/skills), relative, like the
+# space's other links. The links point at an absolute place on this host, so a space inside a git
+# repository lists them in that repository's .git/info/exclude (no tracked file changes); a space
+# directory in no repository needs nothing.
+
+# The exclude file of the repository <home> is in, into REPLY, and its top in SK_TOP; 1 when none
+_skill_exclude_file() {
+  local home="$1" top f
+  top=$(git -C "$home" rev-parse --show-toplevel 2>/dev/null) || return 1
+  f=$(git -C "$home" rev-parse --git-path info/exclude 2>/dev/null) || return 1
+  [[ "$f" == /* ]] || f="$home/$f"
+  SK_TOP=$(cd -P -- "$top" && pwd -P) REPLY="$f"
+}
+
+# Add (or with "-" first, drop) the paths' lines (/<path from the repository's top>) in the exclude
+_skill_exclude() {
+  local drop=false home f p rel line
+  if [[ "$1" == - ]]; then drop=true; shift; fi
+  home="$1"
+  shift
+  [[ $# -gt 0 ]] || return 0
+  _skill_exclude_file "$home" || return 0
+  f="$REPLY"
+  for p in "$@"; do
+    _anfs_link_canon "${p%/*}"
+    rel="$_ANFS_P/${p##*/}"
+    [[ "$rel" == "$SK_TOP"/* ]] || continue
+    line="/${rel#"$SK_TOP"/}"
+    if $drop; then
+      [[ -f "$f" ]] || continue
+      grep -vxF -- "$line" "$f" > "$f.wsm" || true
+      mv -f -- "$f.wsm" "$f"
+    elif ! grep -qxF -- "$line" "$f" 2>/dev/null; then
+      mkdir -p -- "${f%/*}"
+      printf '%s\n' "$line" >> "$f"
+    fi
+  done
+}
+
+# Link space <id>'s source skills (SK_LINKS, after _skill_rows) into <home>. An npx copy of the
+# same name that this space's skills-lock.json names is the CLI's: it goes first (the source wins).
+_space_skill_links() {
+  local id="$1" home="$2" row name dir addr b lock="" rc=0 made=0
+  for row in "${SK_LINKS[@]}"; do
+    IFS='|' read -r name dir addr <<< "$row"
+    if [[ -d "$home/.agents/skills/$name" && ! -L "$home/.agents/skills/$name" ]]; then
+      [[ -n "$lock" ]] || lock=$'\n'$(_skill_lock "$home")$'\n'
+      if [[ "$lock" == *$'\n'"$name$ANFS_US"* ]] && _npx_ok; then
+        anfs_skill_remove "$home" "$name" >/dev/null || warn "skills remove $name in $id failed"
+      fi
+    fi
+    if ! anfs_skill_link "$home" project "$name" "$dir"; then
+      for b in "${ANFS_SKILL_BLOCKED[@]}"; do
+        warn "$id: in the way of the skill $addr: $(_display "${b%%$'\t'*}") (${b#*$'\t'})"
+      done
+      rc=1
+    fi
+    made=$((made + ${#ANFS_SKILL_MADE[@]}))
+    _skill_exclude "$home" ${ANFS_SKILL_PLACES[@]/%//$name}
+  done
+  printf '  skills: %d linked (%d links made)\n' "${#SK_LINKS[@]}" "$made"
+  return $rc
+}
+
+# Unlink space <id>'s source skills from <home> (SK_LINKS; the names: only those), their exclude
+# lines too, and any stale link into a source's skills/ (the skill left the source or the space.yml)
+_space_skill_unlinks() {
+  local id="$1" home="$2" row name dir addr
+  shift 2
+  for row in ${SK_LINKS[@]+"${SK_LINKS[@]}"}; do
+    IFS='|' read -r name dir addr <<< "$row"
+    [[ $# -eq 0 ]] || _in_list "$name" "$@" || continue
+    anfs_skill_unlink_dir "$home" project "$name" "$dir"
+    [[ ${#ANFS_SKILL_GONE[@]} -eq 0 ]] || echo "  unlinked skill $addr from $id"
+    _skill_exclude - "$home" ${ANFS_SKILL_PLACES[@]/%//$name}
+  done
+  [[ $# -gt 0 ]] || _skill_unlink_stale "$home"
+}
+
+# Dangling links into a source's skills/ in <home>'s skill places: nothing serves them any more
+_skill_unlink_stale() {
+  local home="$1" p l own
+  [[ -d "$home/.agents/skills" ]] || return 0
+  _home_ok "$home" || return 0
+  anfs_skill_places "$home" project
+  for p in "${ANFS_SKILL_PLACES[@]}"; do
+    for l in "$p"/*; do
+      [[ -L "$l" && ! -e "$l" ]] || continue
+      own=$(anfs_link_owner "$l") || continue
+      [[ "$own" == */skills/"${l##*/}" ]] || continue
+      rm -f -- "$l"
+      _skill_exclude - "$home" "$l"
+    done
+  done
+}
+
+# Agent <id>s are gone: space <id>'s source skills leave the project folders their packages declare
+# (SK_LINKS), unless the folder is the shared .agents/skills or an installed harness's
+_skill_agents_unlink() {
+  local id="$1" home="$2" agent f p row name dir addr
+  shift 2
+  _home_ok "$home" || return 0
+  local -a keep=()
+  anfs_skill_places "$home" project
+  for p in "${ANFS_SKILL_PLACES[@]}"; do _anfs_link_canon "$p"; keep+=("$_ANFS_P"); done
+  for agent in "$@"; do
+    while IFS= read -r f; do
+      p=$(_anfs_skill_place "$home" project "$f") || continue
+      _anfs_link_canon "$p"
+      _in_list "$_ANFS_P" "${keep[@]}" && continue
+      for row in "${SK_LINKS[@]}"; do
+        IFS='|' read -r name dir addr <<< "$row"
+        [[ -L "$p/$name" ]] || continue
+        case "$(anfs_link_src_state "$p/$name" "$dir")" in
+          ok|"missing src")
+            rm -f -- "$p/$name"
+            _skill_exclude - "$home" "$p/$name"
+            echo "unlink $agent in $id: $addr" ;;
+        esac
+      done
+    done < <(anfs_skill_agent_folders "$agent" project)
+  done
 }
 
 # What the skills CLI leaves once a space has no skills: a skills-lock.json with none, and empty
@@ -1565,10 +1713,12 @@ _remove_skills() {
   shift
   local -a want=("$@") names=()
   _skill_names "$id"
-  [[ ${#SK_NAMES[@]} -gt 0 ]] || return 0
   _home_of "$id"
   home="$REPLY"
+  [[ ${#SK_NAMES[@]} -gt 0 || ${#SK_LINKS[@]} -gt 0 ]] || { _skill_unlink_stale "$home"; return 0; }
   _home_ok "$home" || return 0
+  _space_skill_unlinks "$id" "$home" ${want[@]+"${want[@]}"}
+  [[ ${#SK_NAMES[@]} -gt 0 ]] || { _skills_tidy "$home"; return 0; }
   _npx_ok || return 0
   for n in "${SK_NAMES[@]}"; do
     [[ ${#want[@]} -eq 0 ]] || _in_list "$n" "${want[@]}" || continue
@@ -3009,9 +3159,10 @@ repositories: []
 #    path: repos/thing     # optional: git's name for it
 #    ref: main             # optional
 #skills:                   # installed into this space's directory (wsm skill), for this space only
-#  - repo: owner/repo      # owner/repo, a URL or a path, as the skills CLI takes it
-#    skills: [a-skill]     # optional: every skill in it when left out
-#  - repo: ./skills        # relative: from this space.yml in the source
+#  - core/pmm-images       # a source's skill: linked (live), listed in the repo's .git/info/exclude
+#  - owner/repo:a-skill    # anything else: npx skills (owner/repo alone: every skill in it)
+#  - repo: ./skills        # the older form, npx's: a repo or a path relative to this space.yml,
+#    skills: [a-skill]     #   and its skills (every one when left out)
 #links:                    # how this space's files are linked (each file on its own by default)
 #  - docs/                 # a directory as one link
 #  - {path: notes.md, platforms: [macos]}   # only on those platforms (macos, linux, debian, fedora)
@@ -3220,6 +3371,16 @@ cmd_skill_list() {
   _meta_load ${SEL[@]+"${SEL[@]}"}
   for id in ${SEL[@]+"${SEL[@]}"}; do
     _skill_rows "$id"
+    if [[ ${#SK_LINKS[@]} -gt 0 ]]; then
+      local lrow lname ldir laddr
+      _home_of "$id"
+      for lrow in "${SK_LINKS[@]}"; do
+        IFS='|' read -r lname ldir laddr <<< "$lrow"
+        if [[ -z "${INSTALLED[$id]:-}" ]]; then st=""
+        else st=$(anfs_skill_link_state "$REPLY" project "$lname" "$ldir"); fi
+        _row "$id/$lname" "$st" "$laddr" "$id" "$lname"
+      done
+    fi
     [[ ${#SK_ROWS[@]} -gt 0 ]] || continue
     if [[ -n "${INSTALLED[$id]:-}" ]]; then
       _agents
@@ -3287,7 +3448,7 @@ cmd_skill_remove() {
     $any && continue
     if _repo_split "${arg%/}" && [[ "$REPO_PATH" != */* ]]; then
       _skill_names "$REPO_SPACE"
-      if ! _in_list "$REPO_PATH" ${SK_NAMES[@]+"${SK_NAMES[@]}"}; then
+      if ! _in_list "$REPO_PATH" ${SK_NAMES[@]+"${SK_NAMES[@]}"} ${SK_LINKS[@]+"${SK_LINKS[@]%%|*}"}; then
         warn "$REPO_SPACE declares no skill $REPO_PATH (wsm skill ls $REPO_SPACE)"
         rc=$EX_NOTFOUND
         continue
@@ -3338,6 +3499,7 @@ cmd___agents_rm() {
   for id in ${inst[@]+"${inst[@]}"}; do
     [[ -n "${META_SKILLS[$id]:-}" ]] || continue
     _skill_names "$id"
+    if [[ ${#SK_LINKS[@]} -gt 0 ]]; then _home_of "$id"; _skill_agents_unlink "$id" "$REPLY" "$@"; fi
     [[ ${#SK_NAMES[@]} -gt 0 ]] || continue
     _home_of "$id"
     home="$REPLY"

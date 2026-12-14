@@ -47,7 +47,7 @@ wsm comes with anfs (`core/wsm`, part of the base install), and `anfs src instal
 | `wsm repo install [SPEC\|REPOSITORY] [-n]` | Clones what the installed spaces under `SPEC` declare and is missing, or one repository; links nothing, pulls nothing (the clone half of `install`) |
 | `wsm repo ssh [SPEC]` | Switches the clones under `SPEC` whose origin is a GitHub https URL to ssh (`<id>: origin -> git@...`), as `anfs src ssh`. `space.yml` is the source's and is not edited: an https URL in it is noted (`<id>: https in space.yml`) |
 | `wsm repo push [SPEC\|REPOSITORY...] [--all] [-n]` | Pushes the current branch of each named clone (as `repo ls` names it), of the clones under each SPEC (resolved as `repo ls` resolves it: `cnfs/partitia` that space's, `cnfs/` every space under it; ahead ones pushed, the rest `up to date`; a bare id with none of its own but children with some says `did you mean cnfs/?`), or of every one ahead of its upstream (`--all`), with plain `git push`: never forced, no `--set-upstream`; uncommitted changes stay and the commits still go. One row each, `REPOSITORY STATUS BRANCH UPSTREAM` (`pushed N`, `pushed N (after version bump)`: the pre-push hook bumped versions and refused with `bumped: push again`, so it was pushed once more; `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`); `-n` says what would be pushed. Exit 1 when one was not pushed. Neither names nor `--all` lists the ones ahead. As `anfs src push` |
-| `wsm skill ls [SPEC]` | Each skill the spaces under `SPEC` declare, and its state in the space: `SKILL STATUS REPO` (`ok`, `partial`, `missing`, `waiting` for an agent, `*` for a whole remote repo; `-` while the space is not installed) |
+| `wsm skill ls [SPEC]` | Each skill the spaces under `SPEC` declare, and its state in the space: `SKILL STATUS REPO` (`ok`, `partial`, `missing`, `waiting` for an agent, `*` for a whole remote repo; a linked one `replaced`, `missing src`; `-` while the space is not installed) |
 | `wsm skill install [SPEC] [-n]` | Installs the declared skills of the installed spaces under `SPEC` into their directories (the skills half of `install`) |
 | `wsm skill rm [-y] SPEC...` | Asks, then removes a space's declared skills from it, or one (`<space id>/<name>`); skills it does not declare stay |
 | `wsm install [SPEC...] [-n] [-f] [-y]` | Links spaces into `$WSM_SPACES_HOME/<id>`, copies their `files:`, clones their repositories, makes their `links:` out of the tree and installs their `skills:`, dependencies first. With no `SPEC`, the space at `.`, which must hold a `space.yml` |
@@ -144,10 +144,11 @@ repositories:               # paths relative to the space's directory
     path: repos/app         # optional; left out, the name git clone would use (app)
     ref: main               # optional; a branch, tag or commit, checked out after the clone
   - url: git@github.com:lgat/docs    # cloned into docs
-skills:                     # agent skills installed into the space's directory, for it alone
-  - repo: vercel-labs/agent-skills   # owner/repo, a URL or a path, as the skills CLI takes it
-    skills: [deploy-to-vercel]       # optional: every skill in it when left out
-  - repo: ./skills                   # relative: from this space.yml in the source
+skills:                     # agent skills in the space's directory, for it alone
+  - core/pmm-images                  # a source's skill: linked, live (git-excluded)
+  - vercel-labs/agent-skills:deploy-to-vercel   # anything else: npx skills (no :skill: all)
+  - repo: ./skills                   # the older form, npx's: a repo or a path relative to
+    skills: [a-skill]                #   this space.yml, and its skills (all when left out)
 links:                      # how the space's files are linked: each on its own unless said here
   - docs/                            # a directory as one link: a file added upstream is there at once
   - {path: notes.md, platforms: [macos]}   # only on those platforms (macos, linux, debian, fedora)
@@ -186,7 +187,13 @@ and never touched again: edit them. A copy that is missing or in the way makes t
 one that differs does not. `wsm ls <id> --json`'s `copies` has each one's state (`missing`,
 `present`, `differs`, `in the way`). `remove` leaves them, so their directory stays.
 
-**`skills:`** go through the skills CLI (`npx skills`, without `-g`, run in the space's directory),
+**A source's skill** (`<source>/<name>`, psm's addresses) is linked, never copied: its directory at
+`.agents/skills/<name>` and in each installed harness's project folder (`meta.skills.project`,
+e.g. `.claude/skills`), so an edit in the source is live. The links point at an absolute place on
+this host, so when the space's directory is inside a git repository wsm lists them in that
+repository's `.git/info/exclude`; `remove` takes the links and the lines.
+
+**Every other `skills:` entry** goes through the skills CLI (`npx skills`, without `-g`, run in the space's directory),
 for the agents ppm installed (packages that declare `meta.agent`). The CLI writes
 `.agents/skills/<name>/`, an agent's own directory (`.claude/skills/<name>`) and
 `skills-lock.json`; `wsm add` steps around them. A path's skills are copied again on every

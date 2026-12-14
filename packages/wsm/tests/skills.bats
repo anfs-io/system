@@ -303,3 +303,137 @@ callback() {
   [ "$(cat "$h/skills/a/SKILL.md")" = mine ]
   [ "$(yq -p json -r '.skills | keys | join(",")' "$h/skills-lock.json")" = keep ]
 }
+
+# --- a source's skills, linked (plan resources/03-skills) -----------------------------------------
+
+# A skill in source <alias>'s skills/<name>; a harness package declaring its project folder
+src_skill() {
+  [[ -e "$HOME/.local/share/anfs/sources/$1" ]] || mksource "$1" >/dev/null
+  mkdir -p "$BATS_TEST_TMPDIR/srcs/$1/skills/$2"
+  printf -- '---\nname: %s\ndescription: t\n---\n' "$2" > "$BATS_TEST_TMPDIR/srcs/$1/skills/$2/SKILL.md"
+}
+claude_harness() {
+  agent claude claude-code
+  printf 'meta:\n  agent: claude-code\n  skills: {user: ~/.claude/skills, project: .claude/skills}\n' > "$BATS_TEST_TMPDIR/srcs/ai/packages/claude/package.yml"
+}
+
+@test "skills: an address naming a source's skill is linked (.agents and the harness's folder), never npx; the rest is npx's" {
+  claude_harness
+  src_skill lib hello
+  space_def acme tech <<'EOF'
+skills:
+  - lib/hello
+  - owner/repo:one
+  - other/repo
+EOF
+  run wsm install acme/tech
+  [ "$status" -eq 0 ]
+  local h="$HOME/spaces/acme/tech" d
+  d=$(cd -P "$BATS_TEST_TMPDIR/srcs/lib/skills/hello" && pwd)
+  [ "$(cd -P "$h/.agents/skills/hello" && pwd)" = "$d" ]
+  [ "$(cd -P "$h/.claude/skills/hello" && pwd)" = "$d" ]
+  [[ "$(readlink "$h/.agents/skills/hello")" != /* ]]
+  run cat "$NPX_LOG"
+  [ "${#lines[@]}" -eq 2 ]
+  [ "${lines[0]}" = "$h|add owner/repo -y -s one -a claude-code -a pi" ]
+  [ "${lines[1]}" = "$h|add other/repo -y -s * -a claude-code -a pi" ]
+  run wsm skill ls acme/tech --json
+  [ "$(yq -p json -r '.[0] | [.skill, .status, .repo] | join(" ")' <<< "$output")" = "acme/tech/hello ok lib/hello" ]
+  # live: a file added to the skill in the source is in the space at once
+  echo more > "$BATS_TEST_TMPDIR/srcs/lib/skills/hello/extra.md"
+  [ -f "$h/.claude/skills/hello/extra.md" ]
+  # wsm ls is not bothered by them
+  [ "$(ls_field acme/tech status)" = ok ]
+}
+
+@test "skills: an unknown source skill fails the space's skills, the rest installed" {
+  src_skill lib hello
+  space_def acme tech <<<'skills: [lib/hello, lib/nope]'
+  run wsm install acme/tech
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no skill 'nope' in lib"* ]]
+  [ -L "$HOME/spaces/acme/tech/.agents/skills/hello" ]
+}
+
+@test "skills: in a git repository the links go in .git/info/exclude; remove takes the links and the lines" {
+  claude_harness
+  src_skill lib hello
+  space_def acme tech <<<'skills: [lib/hello]'
+  mkdir -p "$HOME/spaces/acme/tech"
+  git -C "$HOME/spaces/acme/tech" init -q
+  wsm install acme/tech >/dev/null
+  local x="$HOME/spaces/acme/tech/.git/info/exclude"
+  grep -qx '/.agents/skills/hello' "$x"
+  grep -qx '/.claude/skills/hello' "$x"
+  [ -z "$(git -C "$HOME/spaces/acme/tech" status --porcelain -- .agents .claude)" ]
+  # a second install adds no line twice
+  wsm install acme/tech >/dev/null
+  [ "$(grep -c hello "$x")" -eq 2 ]
+  run wsm skill rm -y acme/tech/hello
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/spaces/acme/tech/.agents/skills/hello" ] && [ ! -e "$HOME/spaces/acme/tech/.claude/skills/hello" ]
+  ! grep -q hello "$x"
+  [ -f "$BATS_TEST_TMPDIR/srcs/lib/skills/hello/SKILL.md" ]
+}
+
+@test "skills: outside any repository nothing is excluded; wsm remove unlinks, a dangling one too" {
+  src_skill lib hello
+  src_skill lib bye
+  space_def acme tech <<<'skills: [lib/hello, lib/bye]'
+  wsm install acme/tech >/dev/null
+  [ -L "$HOME/spaces/acme/tech/.agents/skills/bye" ]
+  # bye leaves the source: its link dangles, and the space no longer names it
+  rm -rf "$BATS_TEST_TMPDIR/srcs/lib/skills/bye"
+  space_def acme tech <<<'skills: [lib/hello]'
+  run wsm remove -y acme/tech
+  [ "$status" -eq 0 ]
+  [ ! -L "$HOME/spaces/acme/tech/.agents/skills/hello" ]
+  [ ! -L "$HOME/spaces/acme/tech/.agents/skills/bye" ]
+}
+
+@test "skills: an npx copy this space's lock names gives way to the source's link" {
+  src_skill lib hello
+  local h="$HOME/spaces/acme/tech"
+  space_def acme tech <<<'skills: [lib/hello]'
+  mkdir -p "$h/.agents/skills/hello"
+  echo copy > "$h/.agents/skills/hello/SKILL.md"
+  printf '{"version":1,"skills":{"hello":{"source":"owner/repo"}}}\n' > "$h/skills-lock.json"
+  export NPX_LIST='[{"name":"hello","agents":["Pi"],"path":"'"$h"'/.agents/skills/hello"}]'
+  run wsm install acme/tech
+  [ "$status" -eq 0 ]
+  [[ "$(cat "$NPX_LOG")" == "$h|remove hello -y -a pi" ]]
+  [ -L "$h/.agents/skills/hello" ]
+}
+
+@test "skills: something else in the way of a link fails, and stays" {
+  src_skill lib hello
+  local h="$HOME/spaces/acme/tech"
+  space_def acme tech <<<'skills: [lib/hello]'
+  mkdir -p "$h/.agents/skills/hello"
+  echo mine > "$h/.agents/skills/hello/SKILL.md"
+  run wsm install acme/tech
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"in the way of the skill lib/hello"* ]]
+  [ "$(cat "$h/.agents/skills/hello/SKILL.md")" = mine ]
+}
+
+@test "skills: a removed harness's project folder loses the links (wsm __agents_rm); the shared folder keeps them" {
+  claude_harness
+  src_skill lib hello
+  space_def acme tech <<<'skills: [lib/hello]'
+  wsm install acme/tech >/dev/null
+  rm "$XDG_STATE_HOME/ppm/installed/ai/claude.yml"
+  run wsm __agents_rm claude-code
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/spaces/acme/tech/.claude/skills/hello" ]
+  [ -L "$HOME/spaces/acme/tech/.agents/skills/hello" ]
+}
+
+@test "skills: install -n says what it would link" {
+  src_skill lib hello
+  space_def acme tech <<<'skills: [lib/hello]'
+  wsm install acme/tech >/dev/null
+  run wsm skill install -n acme/tech
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"would link skill lib/hello"* ]]
+}
