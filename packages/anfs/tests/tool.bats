@@ -1,0 +1,191 @@
+#!/usr/bin/env bats
+# anfs tool (lib/anfs/tool.sh): `new` writes a tool from lib/anfs/tool/template, `check` holds a
+# package's tools to the standard's mechanical rules. The test that keeps the template honest is
+# here: a tool generated into a temp source, installed by the real ppm, its own bats file run and
+# `anfs tool check` run on it, all passing. When cli.sh changes, this fails first.
+#
+# The real anfs and ppm of this clone in a temp HOME (every XDG directory inside it), their
+# libraries linked from this clone; one local source, user (the person's own). PATH is
+# links to bash 5, yq, bats and timeout, a brew that does nothing, then the system's.
+# Run: bats packages/anfs/tests/tool.bats
+
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
+
+setup() {
+  local pkgs t
+  pkgs="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
+  PKGS="$pkgs"
+  LIB="$pkgs/anfs/home/.local/lib/anfs"
+  ANFS="$pkgs/anfs/home/.local/bin/anfs"
+  PPM="$pkgs/ppm/home/.local/bin/ppm"
+  T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
+  export HOME="$T/home"
+  mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" \
+    "$HOME/.local/state/ppm/installed" "$T/bin" "$T/tmp"
+  ln -s "$LIB" "$HOME/.local/lib/anfs"
+  ln -s "$pkgs/ppm/home/.local/lib/ppm" "$HOME/.local/lib/ppm"
+  for t in bash yq timeout; do
+    command -v "$t" >/dev/null || continue
+    ln -s "$(command -v "$t")" "$T/bin/$t"
+  done
+  # bats finds its own files from where it is: run, not linked (this one's bin/bats: on a test's
+  # PATH, bats is its libexec's)
+  if [[ -x "${BATS_ROOT:-}/bin/bats" ]]; then
+    printf '#!/bin/sh\nexec "%s" "$@"\n' "$BATS_ROOT/bin/bats" > "$T/bin/bats"
+    chmod +x "$T/bin/bats"
+  fi
+  printf '#!/bin/sh\nexit 0\n' > "$T/bin/brew"
+  chmod +x "$T/bin/brew"
+  # user, a local path, is the person's own source (gitsrc_own_repo: the alias user)
+  SRC="$T/srcs/user"
+  mkdir -p "$SRC/packages"
+  ln -s "$SRC" "$HOME/.local/share/anfs/sources/user"
+  printf '%s  user\n' "$SRC" > "$HOME/.config/anfs/user.list"
+  : > "$HOME/.config/anfs/system.list"
+}
+
+# A command of this clone in a clean environment: the temp HOME, every XDG directory in it
+run_env() {
+  env -i HOME="$HOME" PATH="$HOME/.local/bin:$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester \
+    TMPDIR="$T/tmp" LANG=en_US.UTF-8 COLUMNS=80 TERM=dumb \
+    XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
+    XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" \
+    ANFS_LOG=off ANFS_EVENTS=off ${ENV_EXTRA:-} "$@" </dev/null
+}
+anfs() { run_env "$ANFS" "$@"; }
+ppm() { run_env "$PPM" "$@"; }
+
+# The rows of `anfs tool check` whose STATUS is <status>, CHECK only
+rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
+
+@test "new: the package, every file filled in, in the source named by its directory" {
+  run anfs tool new demo --source "$SRC" --description "demo: notes kept as files"
+  [ "$status" -eq 0 ]
+  [[ "${lines[0]}" == *"demo"*"created"*"$SRC/packages/demo"* ]]
+  [ "${lines[1]}" = "next: ppm install user/demo" ]
+  local d="$SRC/packages/demo"
+  run find "$d" -type f
+  [ "${#lines[@]}" -eq 6 ]
+  [ -x "$d/home/.local/bin/demo" ]
+  [ -f "$d/home/.config/demo/demo.env" ]
+  [ -f "$d/home/.config/sh/20-tools/demo.sh" ]
+  [ -f "$d/tests/demo.bats" ]
+  [ -f "$d/README.md" ]
+  run grep -rlF '{{' "$d"
+  [ "$status" -eq 1 ]
+  [ "$(yq -r '.description' "$d/package.yml")" = "demo: notes kept as files" ]
+  grep -qx 'description: "demo: notes kept as files"' "$d/package.yml"
+  grep -qx '#DEMO_STALE_DAYS=30' "$d/home/.config/demo/demo.env"
+  grep -qx 'anfs_complete demo' "$d/home/.config/sh/20-tools/demo.sh"
+  grep -q '^CLI_TOOL=demo$' "$d/home/.local/bin/demo"
+  # no temp directory left beside it
+  [ "$(ls -A "$SRC/packages")" = demo ]
+}
+
+@test "new: the person's own source by default; a name with a dash; --json" {
+  run anfs tool new my-tool --json
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '.package' <<< "$output")" = user/my-tool ]
+  [ "$(yq -p json -r '.path' <<< "$output")" = "$SRC/packages/my-tool" ]
+  grep -qx '#MY_TOOL_STALE_DAYS=30' "$SRC/packages/my-tool/home/.config/my-tool/my-tool.env"
+  [ "$(yq -r '.description' "$SRC/packages/my-tool/package.yml")" = "my-tool, an anfs tool" ]
+}
+
+@test "new: refuses a package that is there, a bad name, a long or quoted description, an unknown source" {
+  mkdir -p "$SRC/packages/demo"
+  run anfs tool new demo
+  [ "$status" -eq 73 ]
+  [[ "$output" == *"packages/demo is there already"* ]]
+  run anfs tool new Demo
+  [ "$status" -eq 64 ]
+  run anfs tool new anfs-demo
+  [ "$status" -eq 64 ]
+  run anfs tool new other --description "$(printf 'x%.0s' {1..80})"
+  [ "$status" -eq 64 ]
+  run anfs tool new other --description 'say "hi"'
+  [ "$status" -eq 64 ]
+  run anfs tool new other --source nowhere
+  [ "$status" -eq 1 ]
+  [ "${lines[1]}" = "next: anfs src list" ]
+  [ ! -e "$SRC/packages/other" ]
+}
+
+# The template, kept honest: generated, installed by ppm, its own tests and the check pass
+@test "a new tool installs, passes its own tests, and passes anfs tool check" {
+  [[ -x "$T/bin/bats" ]] || skip "no bats"
+  run anfs tool new demo --description "demo: notes kept as files"
+  [ "$status" -eq 0 ]
+  run ppm install user/demo
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -L "$HOME/.local/bin/demo" ]
+  [ -L "$HOME/.config/demo/demo.env" ]
+  [ -L "$HOME/.config/sh/20-tools/demo.sh" ]
+  # the installed command runs
+  mkdir -p "$HOME/.local/share/demo/items"
+  echo "The first" > "$HOME/.local/share/demo/items/alpha"
+  run run_env demo list
+  [ "$status" -eq 0 ]
+  [ "$output" = $'alpha\tok\tThe first' ]
+  # its own bats file
+  ENV_EXTRA="ANFS_TEST_LIB=$LIB" run run_env bats "$SRC/packages/demo/tests/demo.bats"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"1..8"* ]]
+  # the check: no fail, no warn but the time
+  run anfs tool check user/demo
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -z "$(rows fail)" ]
+  run anfs tool check demo --json
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '[.[] | select(.status == "fail")] | length' <<< "$output")" = 0 ]
+  [ "$(yq -p json -r '[.[] | select(.check == "demo help-levels")][0].rule' <<< "$output")" = H1 ]
+  [ "$(yq -p json -r '.[0].package' <<< "$output")" = user/demo ]
+  local c
+  for c in package.yml description tests libraries settings completion errors help-levels \
+    command-help help-width unknown-command json color; do
+    [ "$(yq -p json -r "[.[] | select(.check == \"demo $c\")][0].status" <<< "$output")" = ok ] ||
+      { echo "demo $c is not ok"; return 1; }
+  done
+}
+
+@test "check: each rule fails what breaks it; exit 1" {
+  run anfs tool new demo
+  local d="$SRC/packages/demo" b="$SRC/packages/demo/home/.local/bin/demo"
+  # an unquoted description; a setting not documented; an Error: line; an unknown command that
+  # prints more than 3 lines; no completion
+  sed -i.bak 's/^description: "\(.*\)"$/description: \1/' "$d/package.yml"
+  sed -i.bak '/^#DEMO_STALE_DAYS=/d' "$d/home/.config/demo/demo.env"
+  sed -i.bak 's/^anfs_complete demo$//' "$d/home/.config/sh/20-tools/demo.sh"
+  sed -i.bak 's/^cli_dispatch "\$@"$/case "${1:-}" in zz*) echo "Error: no"; seq 5; exit 64 ;; esac\ncli_dispatch "$@"/' "$b"
+  rm -f "$d"/*.bak "$d"/home/.config/*/*.bak "$d"/home/.config/sh/20-tools/*.bak "$b.bak"
+  run anfs tool check "$d"
+  [ "$status" -eq 1 ]
+  run rows fail
+  [ "$output" = "$(printf '%s\n' "demo description" "demo settings" "demo completion" "demo errors" \
+    "demo unknown-command")" ]
+}
+
+@test "check: a package not there; a bin that is not a cli.sh tool is not run" {
+  run anfs tool check nope
+  [ "$status" -eq 1 ]
+  [ "${lines[0]}" = "anfs: package 'nope' not found" ]
+  mkdir -p "$SRC/packages/raw/home/.local/bin" "$SRC/packages/raw/tests"
+  printf 'version: 0.1.0\ndescription: "raw: a plain script"\n' > "$SRC/packages/raw/package.yml"
+  touch "$SRC/packages/raw/tests/raw.bats"
+  printf '#!/bin/sh\ntouch "%s/ran"\n' "$T" > "$SRC/packages/raw/home/.local/bin/raw"
+  chmod +x "$SRC/packages/raw/home/.local/bin/raw"
+  run anfs tool check user/raw
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'raw libraries\tfail\tno bash.sh paths.sh log.sh cli.sh cli_cmd cli_dispatch'* ]]
+  [[ "$output" != *"help-levels"* ]]
+  [ ! -e "$T/ran" ]
+}
+
+@test "anfs tool: in the help, and the template's tool help fits the levels" {
+  run anfs tool
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"new"*"check"* ]]
+  run anfs tool check -h
+  [ "$status" -eq 0 ]
+  (( ${#lines[@]} <= 25 ))
+}

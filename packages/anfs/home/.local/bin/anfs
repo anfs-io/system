@@ -31,6 +31,9 @@
 #   events validate [spec|file...] [--all]
 #                                      the log (or files) against the event spec, through
 #                                      anfsd validate (core/anfsd)
+#   tool new <name> [--source S] [--description TEXT]
+#                                      a new tool, to the standard (lib/anfs/tool.sh, tool/template)
+#   tool check <package>...            tools against the standard's mechanical rules: CHECK STATUS DETAIL
 #   implode [-y] [--all]               the other stacks, the tools' implodes, the system stack,
 #                                      then anfs itself; --all also what
 #                                      install.sh added (Homebrew when it installed it)
@@ -193,6 +196,30 @@ answer per line on stdout (run, stream, yes, version). Only
 the toolkit's tools, never a shell; a write needs --grant write" \
   --opt "--grant GRANT: read (the default) or write" \
   --opt "--token: The first line must be {\"token\":\"...\"}; the token is the grant (the listener's TCP mode)"
+cli_group tool "Write a new tool to the standard, and check tools against it"
+cli_cmd "tool new" "Write a new tool: a package that installs and passes its tests
+
+Write a new tool into <source>/packages/<name>/: package.yml, the
+command on core's libraries (a list, show, the config group), its
+<name>.env, completion, tests/<name>.bats and a README. It installs and
+passes its tests as written; replace its example items with what it
+manages. The anfs-tool skill has the rules. Refuses a package that is
+there (73)." \
+  --opt "--source SOURCE: The source to write into: an alias, or a directory (default: your own)" \
+  --opt "--description TEXT: One line, under 80 characters, for package.yml and the help" \
+  --arg "name" \
+  --example "anfs tool new notes --description 'notes: a note per file, listed'" \
+  --example "anfs tool new notes --source ~/src/mine  # a source by its directory"
+cli_cmd "tool check" "Check tools against the standard: CHECK STATUS DETAIL
+
+Check packages' tools against the standard's mechanical rules, each
+tool run in a temp HOME: package.yml, the description, the libraries,
+settings, tests, completion, no Error: lines, the help's levels and
+widths, the bare help's time, an unknown command, --json, a list in
+80 columns, no colour piped. ok, fail, warn, skip; exit 1 on a fail." \
+  --arg "package...: A package (a name, source/name, or its directory)" \
+  --example "anfs tool check ppm" --example "anfs tool check --status=fail core/pcm stack/tailscale" \
+  --table "CHECK:check STATUS:status DETAIL:detail :package :rule"
 ! declare -F anfs_report_cli >/dev/null || anfs_report_cli
 ! declare -F anfs_interaction_cli >/dev/null || anfs_interaction_cli
 ! declare -F anfs_events_cli >/dev/null ||
@@ -430,6 +457,15 @@ complete_tool()   { printf '%s\n' $ANFS_TOOLS; }
 complete_stack()  { anfs_sources stacks 2>/dev/null; anfs_list stacks; }
 
 # Stacks: the work is lib/anfs/stacks.sh's
+# anfs tool (lib/anfs/tool.sh): sourced only for these commands
+_tool_lib() {
+  # shellcheck source=/dev/null
+  if [[ -f "$ANFS_LIB_DIR/tool.sh" ]]; then source "$ANFS_LIB_DIR/tool.sh"; fi
+  _need_lib "$1" tool.sh
+}
+cmd_tool_new()   { _tool_lib anfs_tool_new; anfs_tool_new "$@"; }
+cmd_tool_check() { _tool_lib anfs_tool_check; anfs_tool_check "$@"; }
+
 cmd_list()    { _need_lib stack_list stacks.sh; stack_list; }
 cmd_show()    { _need_lib stack_show stacks.sh; stack_show "$1"; }
 cmd_path()    { _need_lib stack_path stacks.sh; stack_path "$1"; }

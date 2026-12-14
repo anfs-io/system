@@ -248,7 +248,7 @@ also works on its own.
 | [`wsm`](packages/wsm/README.md) | work space manager |
 | `podman`, `varlock`, `node` | what pcm and psm run on |
 
-The repo's `skills/` holds the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`). The tooling for
+The repo's `skills/` holds the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`). The tooling for
 working on anfs (`anfs work`, the git hooks, the test boxes and the end-to-end round trips) is the
 `dev` package of the [anfs-dev](https://github.com/anfs-io/dev-anfs) source.
 

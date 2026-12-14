@@ -1,0 +1,20 @@
+# {{tool}}
+
+{{description}}
+
+```bash
+{{tool}}                     # the overview; -h every command, --help the details
+{{tool}} list                # the items: ITEM STATUS DESCRIPTION (--json: and their paths)
+{{tool}} show <item>         # one item
+{{tool}} config list         # the settings ({{TOOL}}_STALE_DAYS), and where each is from
+```
+
+An item is a file in `~/.local/share/{{tool}}/items/`, its first line the description; one not
+changed for `{{TOOL}}_STALE_DAYS` days (30) is `stale`. That is the generator's example: replace
+it with what {{tool}} manages.
+
+- Settings: `~/.config/{{tool}}/{{tool}}.env` documents each; this machine's values go in
+  `{{tool}}.local.env` beside it (`{{tool}} config set NAME=value`).
+- Tests: `bats tests/{{tool}}.bats </dev/null` (a temp HOME; `ANFS_TEST_LIB` points at a core
+  checkout's `lib/anfs`, else the installed one).
+- `anfs tool check {{tool}}` checks it against the standard (core's AGENTS.md, "The Command Line").

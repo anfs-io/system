@@ -1,0 +1,131 @@
+#!/usr/bin/env bats
+# {{tool}}: its help, list, --json, show, settings and an unknown command, run as a person runs
+# them, in a temp HOME with every XDG directory inside it. anfs's libraries: ANFS_TEST_LIB's (a
+# core checkout's lib/anfs), else the installed ones, linked into the temp HOME.
+#   bats tests/{{tool}}.bats </dev/null
+
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+
+setup() {
+  PKG="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
+  TOOL="$PKG/home/.local/bin/{{tool}}"
+  local lib="${ANFS_TEST_LIB:-$HOME/.local/lib/anfs}"
+  [[ -f "$lib/bash.sh" && -f "$lib/table.sh" ]] || skip "anfs's libraries are not at $lib"
+  T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
+  mkdir -p "$T/home/.local/lib" "$T/home/.config/{{tool}}"
+  ln -s "$(cd -P "$lib" && pwd -P)" "$T/home/.local/lib/anfs"
+  ln -s "$PKG/home/.config/{{tool}}/{{tool}}.env" "$T/home/.config/{{tool}}/{{tool}}.env"
+  # nothing of the caller's: its settings, its directories, its colour
+  unset "${!{{TOOL}}_@}" "${!ANFS_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
+  export HOME="$T/home"
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+  export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
+  export XDG_RUNTIME_DIR="$T/run"
+  export ANFS_LOG=off ANFS_EVENTS=off COLUMNS=80
+  ITEMS="$XDG_DATA_HOME/{{tool}}/items"
+}
+
+# An item <name> whose first line is <description>
+item() { mkdir -p "$ITEMS"; printf '%s\n' "$2" > "$ITEMS/$1"; }
+
+# The widest line of $output
+widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; done <<< "$output"; echo "$w"; }
+
+@test "help: bare, -h and --help differ, within their sizes and 80 columns" {
+  run "$TOOL"
+  [ "$status" -eq 0 ]
+  local bare="$output"
+  [[ "$output" == *"{{description}}"* ]]
+  (( ${#lines[@]} <= 15 ))
+  (( $(widest) <= 80 ))
+  run "$TOOL" -h
+  [ "$status" -eq 0 ]
+  local short="$output"
+  (( ${#lines[@]} <= 40 ))
+  (( $(widest) <= 80 ))
+  run "$TOOL" --help
+  [ "$status" -eq 0 ]
+  (( ${#lines[@]} <= 80 ))
+  (( $(widest) <= 80 ))
+  [ "$bare" != "$short" ]
+  [ "$short" != "$output" ]
+  run "$TOOL" list --help
+  [ "$status" -eq 0 ]
+  (( ${#lines[@]} <= 60 ))
+  [[ "$output" == *"{{TOOL}}_STALE_DAYS"* ]]
+}
+
+@test "an unknown command is a short error with next:, never the help" {
+  run "$TOOL" frobnicate
+  [ "$status" -eq 64 ]
+  (( ${#lines[@]} <= 3 ))
+  [ "${lines[-1]}" = "next: {{tool}} -h" ]
+}
+
+@test "list: a row per item, stale past {{TOOL}}_STALE_DAYS; piped, tab-separated" {
+  item alpha "The first"
+  item beta "The second"
+  touch -t 202001010000 "$ITEMS/beta"
+  run "$TOOL" list
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = $'alpha\tok\tThe first' ]
+  [ "${lines[1]}" = $'beta\tstale\tThe second' ]
+  run "$TOOL" ls --status=stale
+  [ "$output" = $'beta\tstale\tThe second' ]
+}
+
+@test "list on a terminal: a header, and 80 columns at most" {
+  item alpha "The first"
+  item long "$(printf 'word %.0s' {1..40})"
+  ANFS_TABLE=aligned ANFS_TABLE_WIDTH=80 run "$TOOL" list
+  [ "$status" -eq 0 ]
+  [[ "${lines[0]}" == ITEM*STATUS*DESCRIPTION ]]
+  (( $(widest) <= 80 ))
+  [[ "$output" != *$'\e['* ]]
+}
+
+@test "list --json: every key, the path whole" {
+  item alpha "The first"
+  run "$TOOL" list --json
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '.[0].item' <<< "$output")" = alpha ]
+  [ "$(yq -p json -r '.[0].status' <<< "$output")" = ok ]
+  [ "$(yq -p json -r '.[0].path' <<< "$output")" = "$ITEMS/alpha" ]
+}
+
+@test "an empty list: nothing piped, [] in JSON, one line on a terminal" {
+  run "$TOOL" list
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  run "$TOOL" list --json
+  [ "$output" = "[]" ]
+  ANFS_TABLE=aligned run "$TOOL" list
+  [ "$output" = "{{tool}}: no items" ]
+}
+
+@test "show: one item; one not there is an error with next:" {
+  item alpha "The first"
+  run "$TOOL" show alpha
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Status:       ok"* ]]
+  [[ "$output" == *"Path:         ~/.local/share/{{tool}}/items/alpha"* ]]
+  run "$TOOL" show alpha --json
+  [ "$(yq -p json -r '.description' <<< "$output")" = "The first" ]
+  run "$TOOL" show nope
+  [ "$status" -eq 1 ]
+  [ "${lines[0]}" = "{{tool}}: item 'nope' not found" ]
+  [ "${lines[1]}" = "next: {{tool}} list" ]
+}
+
+@test "settings: config list shows each, config set writes {{tool}}.local.env" {
+  run "$TOOL" config list
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"{{TOOL}}_STALE_DAYS"*30*default* ]]
+  item beta "The second"
+  touch -t 202001010000 "$ITEMS/beta"
+  run "$TOOL" config set {{TOOL}}_STALE_DAYS=100000
+  [ "$status" -eq 0 ]
+  grep -qx '{{TOOL}}_STALE_DAYS=100000' "$XDG_CONFIG_HOME/{{tool}}/{{tool}}.local.env"
+  run "$TOOL" list
+  [ "$output" = $'beta\tok\tThe second' ]
+}

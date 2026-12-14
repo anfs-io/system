@@ -63,7 +63,7 @@
 # On a terminal, and unless NO_COLOR is set, a STATUS cell that needs a person's attention is
 # colored (_anfs_tone, the one map of 06-ux-review's C2): red for what failed (failed, invalid,
 # missing, rejected, dirty), yellow for what needs attention (outdated, stale, partial,
-# unpushed, pending, blocked, no upstream, detached, gone, orphan); what is fine is not coloured.
+# unpushed, pending, blocked, no upstream, detached, gone, orphan, warn); what is fine is not coloured.
 # On a terminal a list fits its width: the flexible column (the last, or ANFS_TABLE_FLEX) is cut
 # with …; and an empty list says so on stderr ("ppm: no packages"; ANFS_TABLE_EMPTY,
 # ANFS_TABLE_EMPTY_NEXT). Piped and --json: neither.
@@ -109,7 +109,7 @@ _anfs_tone() {
   # coloured. A compound state ("dirty, unpushed", "running, orphan") by its first word
   case "${1%%,*}" in
     failed|invalid|missing|"missing src"|rejected|dirty|fail) REPLY=31 ;;
-    outdated|stale|partial|unpushed|pending|blocked|"no upstream"|detached|gone|orphan) REPLY=33 ;;
+    outdated|stale|partial|unpushed|pending|blocked|"no upstream"|detached|gone|orphan|warn) REPLY=33 ;;
     *) REPLY="" ;;
   esac
 }

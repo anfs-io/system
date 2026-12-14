@@ -1,0 +1,595 @@
+#!/usr/bin/env bash
+# anfs: `anfs tool`, a new tool written to the standard, and a tool checked against it
+#
+#   anfs tool new <name> [--source S] [--description TEXT]   a package that installs and passes its
+#                                                            tests at once
+#   anfs tool check <package>...                             the mechanical MUSTs: CHECK STATUS DETAIL
+#
+# THE STANDARD is core's AGENTS.md ("The Command Line", "Lists and --json", "Messages, Debugging and
+# the Log", "Configuration") and units/cli/06-ux-review's rules; the anfs-tool skill (core/skills)
+# says what needs judgement. ppm is the reference for what a person sees; this generator's template
+# (lib/anfs/tool/template) is the reference for the code, small enough to read whole. core/anfs's
+# tests (tool.bats) generate a tool, install it, run its tests and this check on it, so the template
+# cannot fall behind cli.sh.
+#
+# NEW copies the template into <source>/packages/<name>/ (the person's user source unless --source
+# names an alias or a directory), the placeholders replaced: {{tool}} (in names too), {{TOOL}} (the
+# settings' prefix), {{description}}, {{author}}. It refuses a package that is there (73).
+#
+# CHECK runs each package's tools (every executable in home/.local/bin that is a cli.sh tool) in a
+# temp HOME, every XDG directory inside it, the package's home/ linked in as ppm would, and a clean
+# environment: nothing of the caller's HOME, settings or colour reaches them. One row per check and
+# subject (the package, or one of its tools): ok, fail, warn (a SHOULD, or a budget a loaded
+# machine can miss), skip (nothing to measure here). Exit 1 when one fails. The rules marked
+# [check] in 06's review: H1 the help's sizes per level, H2 every help line in 80 columns, H3 the
+# bare help's time, H8 an unknown command, L1 a list in 80 columns, E1 no "Error:", C1 no colour
+# piped; and the package's: package.yml parses, a quoted description under 80, the libraries and
+# cli_cmd, every setting in <tool>.env (settings.bats's rule, anfs_tool_not_settings's exceptions),
+# tests, completion.
+#
+# Like everything in lib/anfs/ but bash.sh: functions only, the bash floor (5.2). Needs log.sh,
+# cli.sh, table.sh, sources.sh (the anfs command has them).
+
+_ANFS_TOOL_TEMPLATE="${BASH_SOURCE[0]%/*}/tool/template"
+
+# --- the exceptions to the settings rule --------------------------------------------------------
+
+# A core tool's variables that are read with a default but are not settings (space-separated):
+# the paths that locate things beyond the generic ones, test hooks and internal switches. The
+# generic ones are every tool's (core's AGENTS.md, "Configuration"): *_HOME (the XDG kinds' and a
+# tree's: PCM_CONTAINERS_HOME), *_DIR, *_LIB, *_BIN, *_DEBUG, *_IN_FNOX, *_BASH_REEXEC.
+# packages/anfs/tests/settings.bats holds core's tools to the same rule, through these functions.
+# Usage: anfs_tool_not_settings <tool>
+anfs_tool_not_settings() {
+  case "$1" in
+    # the bash floor, debug/trace/log/output switches, the manifest's, resolve's and move's
+    # per-caller knobs, the API's per-request marker and its test hook, table tests; the job switch
+    # (environment only, lib/anfs/work.sh); an event's actor, role and space (each process's own,
+    # lib/anfs/events.sh), a dispatched run's spool and id (anfsd sets ANFS_EVENTS_SPOOL and
+    # ANFS_RUN per run) and its clock for tests, a lease's clock for tests (ANFS_TEST,
+    # ANFS_LEASE_NOW) and the follow's tick (ANFS_EVENTS_TICK, ANFS_EVENTS_TICKS); the platform
+    # overrides of service.sh and pins.sh (tests); NATS's settings, which bus.sh reads and
+    # core/nats's nats.env documents; the ISO cache's path and the architecture and offline switch a
+    # tool sets for iso.sh (ventoy's VENTOY_ARCH, iso's ISO_ARCH), a list's own STATUS colors
+    # (table.sh); completion's run of a list and a follow's rows that are no list to cache (cli.sh,
+    # table.sh); -v's switch, an action's run log and its failure's lines (log.sh), a list's empty
+    # line, its flexible column and a test's width (table.sh)
+    anfs) echo "ANFS_SERVICE_OS ANFS_PIN_PLATFORM ANFS_NATS_PORT ANFS_NATS_HTTP_PORT ANFS_NATS_MAX_FILE
+                ANFS_NATS_MAX_MEM ANFS_BUS_LAYERS ANFS_ACTOR ANFS_AS ANFS_SPACE ANFS_EVENTS_SPOOL
+                ANFS_EVENTS_TEST_MS ANFS_TEST ANFS_LEASE_NOW ANFS_EVENTS_TICK ANFS_EVENTS_TICKS ANFS_RUN
+                ANFS_WORK ANFS_WORK_HOME ANFS_WORK_SAID ANFS_BASH_CANDIDATES ANFS_BASH_REEXEC ANFS_QUIET
+                ANFS_DEBUG ANFS_JSON ANFS_LOG ANFS_MF_KINDS ANFS_MF_SRC_BASE ANFS_MF_YQ_EXTRA
+                ANFS_MOVE_MANIFEST ANFS_NAME_NEST ANFS_RESOLVE_FIRST ANFS_RESOLVE_MARKER ANFS_RPC
+                ANFS_RPC_OS ANFS_TABLE ANFS_TEST_TERMINAL ANFS_TRACE ANFS_ISO_HOME ANFS_ISO_RELEASES
+                ANFS_ISO_ARCH ANFS_ISO_OFFLINE ANFS_ISO_TONES ANFS_TABLE_TONES ANFS_SOURCES_HOME
+                ANFS_LIST_COMPLETING ANFS_TABLE_NOCACHE ANFS_VERBOSE ANFS_RUN_LOG ANFS_RUN_DEFER
+                ANFS_RUN_TAIL ANFS_TABLE_EMPTY ANFS_TABLE_EMPTY_NEXT ANFS_TABLE_FLEX ANFS_TABLE_WIDTH" ;;
+    # the package being installed, debug, the run's skip list
+    ppm) echo "PPM_CURRENT_PACKAGE PPM_DEBUG PPM_SKIP_FILE" ;;
+    # computed at run time (the podman socket, the dependency a hook runs for), a test hook, paths
+    pcm) echo "PCM_PODMAN_SOCKET PCM_SERVICE PCM_TOOLKIT_OS PCM_CONTAINERS_HOME PCM_VOLUMES_HOME PCM_ITEMS" ;;
+    # host facts and the files pmm-network sets up (tests point them at a temp dir), tart's limit,
+    # the ssh host a machine is reached on (per machine), the ssh config file, firmware probed,
+    # local definition paths
+    pmm) echo "PMM_BRIDGE_CONF PMM_BRIDGE_HELPER PMM_FW_CODE PMM_FW_VARS PMM_HOST_ARCH PMM_HOST_OS
+               PMM_KVM_DEV PMM_MACOS_LIMIT PMM_NET_BACKEND PMM_NET_CHECK PMM_SSH_CONFIG PMM_SSH_HOST
+               PMM_SYS_NET PMM_VIRSH PMM_MACHINES_HOME PMM_IMAGES_HOME PMM_NETWORKS_HOME" ;;
+    *) echo "" ;;
+  esac
+}
+
+# The settings <code files...> read for <tool>: ${<TOOL>_X:-…} (or -, :=, =), less the generic
+# exceptions and anfs_tool_not_settings's. One per line, sorted.
+# Usage: anfs_tool_read_settings <tool> <file>...
+anfs_tool_read_settings() {
+  local t="$1" up skip n
+  shift
+  [[ $# -gt 0 ]] || return 0
+  up="${t^^}"; up="${up//-/_}"
+  skip=" $(anfs_tool_not_settings "$t" | tr -s ' \n' '  ') "
+  grep -hoE "\\\$\\{${up}_[A-Z0-9_]+:?[-=]" "$@" 2>/dev/null | sed -E 's/^\$\{//; s/:?[-=]$//' |
+    grep -vE '_HOME$|_DIR$|_LIB$|_BIN$|_DEBUG$|_IN_FNOX$|_BASH_REEXEC$' |
+    sort -u | while read -r n; do
+      [[ "$skip" == *" $n "* ]] || echo "$n"
+    done
+}
+
+# The names a shipped <tool>.env has a line for, active or commented (#NAME=)
+# Usage: anfs_tool_file_settings <file>
+anfs_tool_file_settings() {
+  sed -nE 's/^#?([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' "$1" | sort -u
+}
+
+# --- new ----------------------------------------------------------------------------------------
+
+# The directory of source <S> (an alias in the source lists, or a directory) into REPLY, and its
+# alias into _TOOL_ALIAS (empty for a directory no list names)
+_anfs_tool_source() {
+  local s="$1" i d
+  _TOOL_ALIAS=""
+  gitsrc_collect
+  if [[ -z "$s" ]]; then
+    gitsrc_own_repo ||
+      anfs_die_next "anfs onboard repo" "no source of your own to write into (or name one: --source S)"
+    s="$REPLY"
+  fi
+  if [[ "$s" != */* && "$s" != . && "$s" != .. ]]; then
+    i=$(gitsrc_index "$s")
+    [[ "$i" != 9999 ]] || anfs_die_next "anfs src list" "source '$s' not found"
+    _TOOL_ALIAS="$s"
+    gitsrc_dir_reply "$s"
+    d="$REPLY"
+  else
+    d="$s"
+  fi
+  d=$(anfs_canon "$d") || anfs_die "source directory $(anfs_display "$1") not found"
+  # a directory that is a listed source's is that source
+  if [[ -z "$_TOOL_ALIAS" ]]; then
+    for i in "${!GITSRC_NAMES[@]}"; do
+      gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+      [[ "$(anfs_canon "$REPLY" 2>/dev/null)" != "$d" ]] || { _TOOL_ALIAS="${GITSRC_NAMES[$i]}"; break; }
+    done
+  fi
+  REPLY="$d"
+}
+
+# <text> with the placeholders replaced, into REPLY
+_anfs_tool_fill() {
+  local s="$1"
+  s="${s//\{\{TOOL\}\}/$_TOOL_UP}"
+  s="${s//\{\{tool\}\}/$_TOOL_NAME}"
+  s="${s//\{\{description\}\}/$_TOOL_DESC}"
+  s="${s//\{\{author\}\}/$_TOOL_AUTHOR}"
+  REPLY="$s"
+}
+
+# anfs tool new <name> [--source S] [--description TEXT]
+anfs_tool_new() {
+  local name="$1" src dir tmp f rel content i
+  [[ "$name" =~ ^[a-z][a-z0-9-]*[a-z0-9]$ && ${#name} -le 24 ]] ||
+    cli_usage_err "a tool's name is lower case letters, digits and -, 2 to 24 long, a letter first"
+  [[ "$name" != anfs-* ]] ||
+    cli_usage_err "anfs-<name> is a command of anfs's (anfs <name>); the generator does not write one yet"
+  _TOOL_NAME="$name"
+  _TOOL_UP="${name^^}"; _TOOL_UP="${_TOOL_UP//-/_}"
+  _TOOL_DESC="${CLI_OPT[description]:-$name, an anfs tool}"
+  [[ "$_TOOL_DESC" != *$'\n'* && ${#_TOOL_DESC} -lt 80 ]] ||
+    cli_usage_err "the description is one line, under 80 characters"
+  [[ "$_TOOL_DESC" != *[\"\\\$\`]* ]] ||
+    cli_usage_err "the description has no \", \\, \$ or backquote"
+  _TOOL_AUTHOR="${USER:-$(id -un 2>/dev/null || echo anfs)}"
+  [[ -d "$_ANFS_TOOL_TEMPLATE" ]] || anfs_fail 69 "$ANFS_LIB_DIR is out of date (no tool/template); install core/anfs again"
+
+  _anfs_tool_source "${CLI_OPT[source]:-}"
+  src="$REPLY"
+  dir="$src/packages/$name"
+  [[ ! -e "$dir" ]] || anfs_fail 73 "$(anfs_display "$dir") is there already"
+  # another source's package of the name: this one would shadow it, or be shadowed
+  for i in "${!GITSRC_NAMES[@]}"; do
+    [[ "${GITSRC_NAMES[$i]}" != "$_TOOL_ALIAS" ]] || continue
+    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+    [[ ! -f "$REPLY/packages/$name/package.yml" ]] ||
+      anfs_warn "${GITSRC_NAMES[$i]} has a package $name too"
+  done
+
+  # written beside, then moved into place: a failure leaves nothing half-made
+  mkdir -p "$src/packages"
+  tmp=$(mktemp -d "$src/packages/.$name.XXXXXX")
+  (
+    cd "$_ANFS_TOOL_TEMPLATE"
+    find . -type f | LC_ALL=C sort
+  ) | while IFS= read -r rel; do
+    rel="${rel#./}"
+    _anfs_tool_fill "$rel"; f="$tmp/$REPLY"
+    mkdir -p "${f%/*}"
+    content=$(cat "$_ANFS_TOOL_TEMPLATE/$rel"; echo x)
+    _anfs_tool_fill "${content%x}"
+    printf '%s' "$REPLY" > "$f"
+    [[ ! -x "$_ANFS_TOOL_TEMPLATE/$rel" ]] || chmod +x "$f"
+  done
+  if grep -rqF '{{' "$tmp"; then
+    rm -rf "$tmp"
+    anfs_die "the template left a placeholder unfilled (lib/anfs/tool/template)"
+  fi
+  mv "$tmp" "$dir" || { rm -rf "$tmp"; anfs_die "could not write $(anfs_display "$dir")"; }
+
+  if anfs_json_on; then
+    anfs_result package "${_TOOL_ALIAS:+$_TOOL_ALIAS/}$name" path "$dir"
+    return 0
+  fi
+  anfs_item_width "$name"
+  anfs_item "$name" created "$(anfs_display "$dir")"
+  if [[ -n "$_TOOL_ALIAS" ]]; then anfs_next "ppm install $_TOOL_ALIAS/$name"
+  else anfs_next "anfs tool check $(anfs_display "$dir")"
+  fi
+}
+
+# --- check --------------------------------------------------------------------------------------
+
+# The package directory <spec> names, into REPLY: a directory with a package.yml, <source>/<name>,
+# or a bare name (the highest-priority source's)
+_anfs_tool_package() {
+  local spec="$1" i
+  if [[ -f "$spec/package.yml" ]]; then REPLY=$(anfs_canon "$spec"); return 0; fi
+  gitsrc_collect
+  if [[ "$spec" == */* ]]; then
+    gitsrc_dir_reply "${spec%%/*}"
+    [[ -f "$REPLY/packages/${spec#*/}/package.yml" ]] || return 1
+    REPLY="$REPLY/packages/${spec#*/}"
+    return 0
+  fi
+  for i in "${!GITSRC_NAMES[@]}"; do
+    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+    [[ ! -f "$REPLY/packages/$spec/package.yml" ]] || { REPLY="$REPLY/packages/$spec"; return 0; }
+  done
+  return 1
+}
+
+# A row: <subject> <check> <status> <detail> <package> <rule>
+_tc_row() {
+  _TC_ROWS+=("$(anfs_row "$1 $2" "$3" "$4" "$5" "$6")")
+  [[ "$3" != fail ]] || _TC_FAILED=1
+}
+
+# Lines and widest line of a file (escape codes left out of the width), into _TC_N and _TC_W
+_tc_size() {
+  local l n=0 w=0
+  while IFS= read -r l || [[ -n "$l" ]]; do
+    n=$((n + 1))
+    (( ${#l} <= w )) || w=${#l}
+  done < <(sed $'s/\x1b\\[[0-9;]*m//g' "$1")
+  _TC_N=$n _TC_W=$w
+}
+
+# Run <bin> <args...> in the temp HOME, clean: stdout to $_TC_T/out, stderr to $_TC_T/err, the exit
+# status in _TC_RC. Extra environment: _TC_ENV (NAME=value words).
+_tc_run() {
+  local -a to=()
+  [[ -z "$_TC_TIMEOUT" ]] || to=("$_TC_TIMEOUT" 20)
+  _TC_RC=0
+  env -i HOME="$_TC_H" PATH="$_TC_PATH" USER="${USER:-}" LOGNAME="${LOGNAME:-}" \
+    TMPDIR="$_TC_T/tmp" LANG="${LANG:-en_US.UTF-8}" ${LC_ALL:+LC_ALL="$LC_ALL"} TERM=dumb COLUMNS=80 \
+    XDG_CONFIG_HOME="$_TC_H/.config" XDG_DATA_HOME="$_TC_H/.local/share" \
+    XDG_STATE_HOME="$_TC_H/.local/state" XDG_CACHE_HOME="$_TC_H/.cache" XDG_RUNTIME_DIR="$_TC_T/run" \
+    ANFS_LOG=off ANFS_EVENTS=off ${_TC_ENV[@]+"${_TC_ENV[@]}"} \
+    ${to[@]+"${to[@]}"} "$@" </dev/null >"$_TC_T/out" 2>"$_TC_T/err" || _TC_RC=$?
+}
+
+# The package <dir> linked into a fresh temp HOME, file by file, as ppm links it; anfs's libraries
+# linked whole (unless the package is the one that has them)
+_tc_home() {
+  local pkg="$1" rel
+  _TC_T=$(mktemp -d "${TMPDIR:-/tmp}/anfs-tool-check.XXXXXX")
+  _TC_T=$(anfs_canon "$_TC_T")
+  _TC_H="$_TC_T/home"
+  mkdir -p "$_TC_H/.local/lib" "$_TC_H/.local/bin" "$_TC_T/tmp" "$_TC_T/run"
+  chmod 700 "$_TC_T/run"
+  if [[ -d "$pkg/home" ]]; then
+    while IFS= read -r rel; do
+      rel="${rel#./}"
+      mkdir -p "$_TC_H/${rel%/*}"
+      ln -s "$pkg/home/$rel" "$_TC_H/$rel"
+    done < <(cd "$pkg/home" && find . \( -type f -o -type l \) ! -name .DS_Store)
+  fi
+  [[ -e "$_TC_H/.local/lib/anfs" ]] || ln -s "$(anfs_canon "$ANFS_LIB_DIR")" "$_TC_H/.local/lib/anfs"
+  # no sources: a tool finds none to read, and none to pull (core/anfs's own system.list too)
+  mkdir -p "$_TC_H/.config/anfs"
+  rm -f "$_TC_H/.config/anfs/system.list" "$_TC_H/.config/anfs/user.list"
+  : > "$_TC_H/.config/anfs/system.list"
+  # the caller's own bin is not on the path: what runs is what the temp HOME has, and the system's
+  local p out=""
+  local IFS=:
+  for p in $PATH; do
+    [[ "$p" != "$HOME/.local/bin" && "$p" != "$ANFS_HOME_REAL/.local/bin" ]] || continue
+    out+="${out:+:}$p"
+  done
+  _TC_PATH="$_TC_H/.local/bin:$out"
+}
+
+# The package-level checks of <dir>
+_tc_package() {
+  local pkg="$1" id="$2" name="${1##*/}" line desc
+  if ! yq '.' "$pkg/package.yml" >/dev/null 2>&1; then
+    _tc_row "$name" package.yml fail "does not parse: $(yq '.' "$pkg/package.yml" 2>&1 >/dev/null | head -1)" "$id" ""
+  elif [[ -z "$(yq -r '.version // ""' "$pkg/package.yml" 2>/dev/null)" ]]; then
+    _tc_row "$name" package.yml fail "no version:" "$id" ""
+  else
+    _tc_row "$name" package.yml ok "parses, version $(yq -r '.version' "$pkg/package.yml")" "$id" ""
+  fi
+  line=$(grep -m1 -E '^description:' "$pkg/package.yml" 2>/dev/null || true)
+  desc=$(yq -r '.description // ""' "$pkg/package.yml" 2>/dev/null || true)
+  if [[ -z "$line" || -z "$desc" ]]; then
+    _tc_row "$name" description fail "package.yml has no description:" "$id" ""
+  elif [[ ! "$line" =~ ^description:[[:space:]]*[\"\'] ]]; then
+    _tc_row "$name" description fail "not quoted" "$id" ""
+  elif (( ${#desc} >= 80 )); then
+    _tc_row "$name" description fail "${#desc} characters (under 80)" "$id" ""
+  else
+    _tc_row "$name" description ok "quoted, ${#desc} characters" "$id" ""
+  fi
+  local -a bats=()
+  [[ ! -d "$pkg/tests" ]] || mapfile -t bats < <(find "$pkg/tests" -maxdepth 1 -name '*.bats' | sort)
+  if [[ ${#bats[@]} -gt 0 ]]; then
+    _tc_row "$name" tests ok "${#bats[@]} bats file$( (( ${#bats[@]} == 1 )) || echo s) in tests/" "$id" ""
+  else
+    _tc_row "$name" tests fail "no tests/*.bats" "$id" ""
+  fi
+}
+
+# The code of tool <t> in package <dir>: its command and its libraries (lib/<t>/), one per line;
+# with <all>, every library the package ships (a tool declared in a shared one: iso's lib/anfs/iso.sh)
+_tc_code() {
+  printf '%s\n' "$1/home/.local/bin/$2"
+  if [[ -n "${3:-}" ]]; then
+    [[ ! -d "$1/home/.local/lib" ]] || find "$1/home/.local/lib" -type f -name '*.sh' ! -path '*/template/*'
+  else
+    [[ ! -d "$1/home/.local/lib/$2" ]] || find "$1/home/.local/lib/$2" -type f -name '*.sh'
+  fi
+}
+
+# The static checks of tool <t>; true when it is a cli.sh tool (the run checks follow)
+_tc_static() {
+  local pkg="$1" t="$2" id="$3" lib missing="" f env up n undoc="" extra="" unpref=""
+  local -a code all
+  mapfile -t code < <(_tc_code "$pkg" "$t")
+  mapfile -t all < <(_tc_code "$pkg" "$t" all)
+  # sourced by name, or by a loop's word (for _lib in log cli table; do source ".../$_lib.sh")
+  local srcs
+  srcs=$(grep -hE '(^|[[:space:];])(source|\.)[[:space:]]|for[[:space:]]+[A-Za-z_]+[[:space:]]+in[[:space:]]' "${all[@]}" 2>/dev/null || true)
+  for lib in bash paths log cli; do
+    grep -qwE -- "$lib(\.sh)?" <<< "$srcs" || missing+=" $lib.sh"
+  done
+  grep -q 'cli_cmd ' "${all[@]}" 2>/dev/null || missing+=" cli_cmd"
+  grep -q 'cli_dispatch' "${all[@]}" 2>/dev/null || missing+=" cli_dispatch"
+  local cli=true
+  if [[ -n "$missing" ]]; then
+    _tc_row "$t" libraries fail "no${missing}" "$id" ""
+    cli=false
+  else
+    _tc_row "$t" libraries ok "bash paths log cli; cli_cmd, cli_dispatch" "$id" ""
+  fi
+
+  # settings: every one read is documented, every one documented is read, each named for the tool;
+  # the file if and only if the config group
+  env="$pkg/home/.config/$t/$t.env"
+  up="${t^^}"; up="${up//-/_}"
+  local declares=false
+  grep -q 'anfs_config_declare' "${code[@]}" 2>/dev/null && declares=true
+  if [[ -f "$env" ]]; then
+    for n in $(anfs_tool_read_settings "$t" "${code[@]}"); do
+      anfs_tool_file_settings "$env" | grep -qx "$n" || undoc+=" $n"
+    done
+    for n in $(anfs_tool_file_settings "$env"); do
+      [[ "$n" == HOMEBREW_* && "$t" == anfs ]] && continue
+      [[ "$n" == "${up}_"* ]] || unpref+=" $n"
+      grep -qw -- "$n" "${code[@]}" 2>/dev/null || extra+=" $n"
+    done
+    if [[ -n "$undoc$extra$unpref" ]]; then
+      _tc_row "$t" settings fail "$(_tc_join "${undoc:+undocumented:$undoc}" "${extra:+not read:$extra}" "${unpref:+not ${up}_:$unpref}")" "$id" ""
+    elif ! $declares; then
+      _tc_row "$t" settings fail "ships $t.env without the config group (anfs_config_declare)" "$id" ""
+    else
+      _tc_row "$t" settings ok "$(anfs_tool_file_settings "$env" | wc -l | tr -d ' ') in $t.env" "$id" ""
+    fi
+  else
+    n=$(anfs_tool_read_settings "$t" "${code[@]}" | tr '\n' ' ')
+    if [[ -n "$n" ]]; then _tc_row "$t" settings fail "reads ${n% } and ships no $t.env" "$id" ""
+    elif $declares; then _tc_row "$t" settings fail "the config group, and no $t.env" "$id" ""
+    else _tc_row "$t" settings ok "none" "$id" ""
+    fi
+  fi
+
+  # completion: anfs_complete <tool> in the package's shell files (anfs-<name>: through anfs)
+  if [[ "$t" == anfs-* ]]; then
+    _tc_row "$t" completion ok "through anfs (anfs __complete ${t#anfs-})" "$id" ""
+  elif grep -rqsE "^[[:space:]]*anfs_complete[[:space:]]+$t([[:space:]]|$)" "$pkg/home/.config/sh" "$pkg/home/.config/zsh" 2>/dev/null; then
+    _tc_row "$t" completion ok "anfs_complete $t" "$id" ""
+  else
+    _tc_row "$t" completion fail "no anfs_complete $t in home/.config/sh/20-tools/" "$id" ""
+  fi
+
+  # E1: no Error: lines of its own
+  f=$(grep -nE "(echo|printf)[^#]*[\"']Error[: ]" "${code[@]}" 2>/dev/null | head -3 |
+    sed -E "s|^$pkg/home/||; s|^([^:]*:[0-9]+):.*|\1|" | tr '\n' ' ')
+  if [[ -n "$f" ]]; then _tc_row "$t" errors fail "an Error: line (anfs_die): ${f% }" "$id" E1
+  else _tc_row "$t" errors ok "no Error: lines" "$id" E1
+  fi
+  $cli
+}
+
+# Help output of the last run, measured into the running tallies
+_tc_measure() {
+  local what="$1" maxn="$2"
+  cat "$_TC_T/out" "$_TC_T/err" > "$_TC_T/both"
+  _tc_size "$_TC_T/both"
+  (( _TC_W <= 80 )) || _TC_WIDE+=("$what $_TC_W")
+  (( maxn == 0 || _TC_N <= maxn )) || _TC_LONG+=("$what $_TC_N/$maxn")
+  ! grep -q $'\e\\[' "$_TC_T/both" || _TC_COLOR+=("$what")
+  _TC_OUTS=$((_TC_OUTS + 1))
+}
+
+# The run checks of tool <t> (its executable in the temp HOME)
+_tc_dynamic() {
+  local t="$1" id="$2" bin="$_TC_H/.local/bin/$1" bare short long w name sub kind t0 t1 ms best=999999 i
+  local -a cmds=() lists=()
+  _TC_WIDE=() _TC_LONG=() _TC_COLOR=() _TC_OUTS=0 _TC_ENV=()
+  local cli_name="$t"
+  [[ "$t" != anfs-* ]] || cli_name="anfs ${t#anfs-}"
+
+  # H1: the three levels, their sizes, and that they differ
+  _tc_run "$bin"; _tc_measure "$cli_name" 15; bare=$(cat "$_TC_T/both"); local nb=$_TC_N rb=$_TC_RC
+  _tc_run "$bin" -h; _tc_measure "-h" 40; short=$(cat "$_TC_T/both"); local ns=$_TC_N
+  _tc_run "$bin" --help; _tc_measure "--help" 80; long=$(cat "$_TC_T/both"); local nl=$_TC_N
+  if (( rb != 0 )); then
+    _tc_row "$t" help-levels fail "$cli_name alone exits $rb: $(head -1 "$_TC_T/err")" "$id" H1
+  elif (( nb > 15 || ns > 40 || nl > 80 )); then
+    _tc_row "$t" help-levels fail "lines: bare $nb/15, -h $ns/40, --help $nl/80" "$id" H1
+  elif [[ "$bare" == "$short" || "$short" == "$long" ]]; then
+    _tc_row "$t" help-levels fail "bare, -h and --help are not all different" "$id" H1
+  else
+    _tc_row "$t" help-levels ok "lines: bare $nb, -h $ns, --help $nl" "$id" H1
+  fi
+
+  # H3: the bare help's time, the best of three (a SHOULD-sized budget on a loaded machine: warn)
+  for i in 1 2 3; do
+    t0=${EPOCHREALTIME/[.,]/}
+    _tc_run "$bin"
+    t1=${EPOCHREALTIME/[.,]/}
+    ms=$(( (t1 - t0) / 1000 ))
+    (( ms >= best )) || best=$ms
+  done
+  if (( best < 200 )); then _tc_row "$t" help-time ok "${best} ms" "$id" H3
+  else _tc_row "$t" help-time warn "${best} ms (200)" "$id" H3
+  fi
+
+  # every command's -h and --help, a group's alone and -h; the lists among them
+  _tc_run "$bin" __complete ""
+  mapfile -t cmds < <(cut -f1 "$_TC_T/out" | grep -vxE 'help|completion|-.*' || true)
+  local skipped=0 n=0
+  for name in ${cmds[@]+"${cmds[@]}"}; do
+    _tc_run "$bin" "$name" -h
+    if (( _TC_RC == 69 )); then skipped=$((skipped + 1)); continue; fi
+    kind=cmd
+    grep -q "<COMMAND>" "$_TC_T/out" "$_TC_T/err" 2>/dev/null && kind=group
+    if [[ "$kind" == group ]]; then
+      _tc_measure "$name -h" 25
+      _tc_run "$bin" "$name"; _tc_measure "$name" 25
+      _tc_run "$bin" __complete "$name" ""
+      while IFS= read -r sub; do
+        [[ -n "$sub" && "$sub" != -* ]] || continue
+        _tc_run "$bin" "$name" "$sub" -h; _tc_measure "$name $sub -h" 25
+        _tc_run "$bin" "$name" "$sub" --help; _tc_measure "$name $sub --help" 60
+        n=$((n + 1))
+        [[ "$sub" != list ]] || lists+=("$name list")
+      done < <(cut -f1 "$_TC_T/out")
+    else
+      _tc_measure "$name -h" 25
+      _tc_run "$bin" "$name" --help; _tc_measure "$name --help" 60
+      n=$((n + 1))
+      [[ "$name" != list ]] || lists+=(list)
+    fi
+  done
+  local more=""
+  (( skipped == 0 )) || more="; $skipped skipped (exit 69: what they run is not here)"
+  if [[ ${#_TC_LONG[@]} -gt 0 ]]; then
+    _tc_row "$t" command-help fail "$(_tc_some "${_TC_LONG[@]}") (lines/limit)$more" "$id" H1
+  else
+    _tc_row "$t" command-help ok "$n commands: -h ≤ 25, --help ≤ 60 lines$more" "$id" H1
+  fi
+  if [[ ${#_TC_WIDE[@]} -gt 0 ]]; then
+    _tc_row "$t" help-width fail "wider than 80: $(_tc_some "${_TC_WIDE[@]}")" "$id" H2
+  else
+    _tc_row "$t" help-width ok "$_TC_OUTS help outputs, every line ≤ 80" "$id" H2
+  fi
+
+  # H8: an unknown command
+  _tc_run "$bin" zz-no-such-command
+  cat "$_TC_T/out" "$_TC_T/err" > "$_TC_T/both"
+  _tc_size "$_TC_T/both"
+  local last
+  last=$(tail -1 "$_TC_T/both")
+  if (( _TC_RC != 64 )); then
+    _tc_row "$t" unknown-command fail "exit $_TC_RC (64)" "$id" H8
+  elif (( _TC_N > 3 )); then
+    _tc_row "$t" unknown-command fail "$_TC_N lines (3)" "$id" H8
+  elif [[ "$last" != "next: "*" -h" ]]; then
+    _tc_row "$t" unknown-command fail "the last line is not next: $cli_name -h" "$id" H8
+  else
+    _tc_row "$t" unknown-command ok "$_TC_N lines, exit 64, $last" "$id" H8
+  fi
+
+  # --json (valid, every list), L1 (in 80 columns on a terminal), C1 (no colour piped)
+  local -a bad=() ran=() empty=() wide=() failed=()
+  local l words
+  for l in ${lists[@]+"${lists[@]}"}; do
+    read -ra words <<< "$l"
+    _tc_run "$bin" "${words[@]}" --json
+    if (( _TC_RC != 0 )); then failed+=("$l: exit $_TC_RC"); continue; fi
+    yq -p json '.' "$_TC_T/out" >/dev/null 2>&1 || { bad+=("$l"); continue; }
+    ran+=("$l")
+    _tc_run "$bin" "${words[@]}"; _tc_measure "$l" 0
+    _TC_ENV=(ANFS_TABLE=aligned ANFS_TABLE_WIDTH=80)
+    _tc_run "$bin" "${words[@]}"
+    _TC_ENV=()
+    _tc_size "$_TC_T/out"
+    if (( _TC_N == 0 )); then empty+=("$l")
+    elif (( _TC_W > 80 )); then wide+=("$l $_TC_W")
+    fi
+  done
+  if [[ ${#lists[@]} -eq 0 ]]; then
+    _tc_row "$t" json skip "no list" "$id" ""
+    _tc_row "$t" list-width skip "no list" "$id" L1
+  else
+    if [[ ${#bad[@]} -gt 0 ]]; then
+      _tc_row "$t" json fail "not JSON: ${bad[*]}" "$id" ""
+    elif [[ ${#ran[@]} -eq 0 ]]; then
+      _tc_row "$t" json skip "$(_tc_some "${failed[@]}") (in an empty HOME)" "$id" ""
+    else
+      _tc_row "$t" json ok "valid: $(IFS=,; echo "${ran[*]}" | sed 's/,/, /g')${failed[*]:+; $(_tc_some "${failed[@]}")}" "$id" ""
+    fi
+    if [[ ${#wide[@]} -gt 0 ]]; then
+      _tc_row "$t" list-width fail "wider than 80: $(_tc_some "${wide[@]}")" "$id" L1
+    elif [[ ${#ran[@]} -gt ${#empty[@]} ]]; then
+      _tc_row "$t" list-width ok "$(( ${#ran[@]} - ${#empty[@]} )) with rows fit 80${empty[*]:+; ${#empty[@]} empty here}" "$id" L1
+    else
+      _tc_row "$t" list-width skip "no rows in an empty HOME" "$id" L1
+    fi
+  fi
+  if [[ ${#_TC_COLOR[@]} -gt 0 ]]; then
+    _tc_row "$t" color fail "escape codes piped: $(_tc_some "${_TC_COLOR[@]}")" "$id" C1
+  else
+    _tc_row "$t" color ok "none in $_TC_OUTS piped outputs" "$id" C1
+  fi
+}
+
+# The non-empty <parts...>, joined with "; "
+_tc_join() {
+  local out="" x
+  for x in "$@"; do [[ -z "$x" ]] || out+="${out:+; }$x"; done
+  printf '%s' "$out"
+}
+
+# The first three of <items...>, and how many more
+_tc_some() {
+  local out="" i=0 x
+  for x in "$@"; do
+    (( i < 3 )) && out+="${out:+, }$x"
+    i=$((i + 1))
+  done
+  (( i <= 3 )) || out+=" and $((i - 3)) more"
+  printf '%s' "$out"
+}
+
+# anfs tool check <package>...
+anfs_tool_check() {
+  local spec pkg id t f
+  local -a pkgs=() ids=()
+  anfs_require yq
+  for spec in "$@"; do
+    _anfs_tool_package "$spec" || anfs_die_next "ppm list --all '$spec'" "package '$spec' not found"
+    pkgs+=("$REPLY")
+    case "$REPLY" in
+      "$ANFS_SOURCES_HOME"/*/packages/*) id="${REPLY#"$ANFS_SOURCES_HOME"/}"; id="${id%%/*}/${REPLY##*/}" ;;
+      *) id=$(anfs_display "$REPLY") ;;
+    esac
+    ids+=("$id")
+  done
+  _TC_TIMEOUT=$(command -v timeout || command -v gtimeout || true)
+  _TC_ROWS=() _TC_FAILED=0
+  local i
+  for i in "${!pkgs[@]}"; do
+    pkg="${pkgs[$i]}" id="${ids[$i]}"
+    _tc_package "$pkg" "$id"
+    _tc_home "$pkg"
+    for f in "$pkg"/home/.local/bin/*; do
+      [[ -f "$f" && -x "$f" ]] || continue
+      t="${f##*/}"
+      if _tc_static "$pkg" "$t" "$id"; then
+        _tc_dynamic "$t" "$id"
+      fi
+    done
+    rm -rf "$_TC_T"
+  done
+  [[ ${#_TC_ROWS[@]} -eq 0 ]] || printf '%s\n' "${_TC_ROWS[@]}" | anfs_table
+  (( _TC_FAILED == 0 ))
+}

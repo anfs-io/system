@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# {{tool}} — {{description}}
+#
+# Written by `anfs tool new` (core/anfs). Everything a person meets comes from core's libraries:
+# help, the check of the line, completion, --json, -d, -q, -v, --color, --version, the log and the
+# exit codes (core's AGENTS.md, "The Command Line", "Lists and --json", "Messages, Debugging and
+# the Log", "Configuration"). `anfs tool check {{tool}}` tests the mechanical rules; the anfs-tool
+# skill has the rest.
+#
+# Its things, the generator's example, are items: the files in ~/.local/share/{{tool}}/items/
+# (DATA: content the tool manages), each one's first line its description. Replace them with what
+# {{tool}} manages; keep the shapes (a list through anfs_table, show, the config group).
+set -euo pipefail
+# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+
+if [[ ! -f "$HOME/.local/lib/anfs/table.sh" ]]; then
+  echo "{{tool}}: ~/.local/lib/anfs is missing or out of date; install core/anfs again" >&2
+  exit 69
+fi
+# The bash floor, first: re-execs under bash 5 when this is macOS's 3.2 (lib/anfs/bash.sh)
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/anfs/bash.sh"
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/anfs/paths.sh"
+# Messages and the log, the command line, lists, the config group
+for _lib in log.sh cli.sh table.sh config.sh; do
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/$_lib"
+done
+unset _lib
+
+# {{tool}}'s directories ({{TOOL}}_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its
+# settings (~/.config/{{tool}}/{{tool}}.env, then {{tool}}.local.env, the environment over both)
+anfs_tool_paths {{tool}}
+{{TOOL}}_ITEMS="${{{TOOL}}_DATA_HOME}/items"
+
+CLI_TOOL={{tool}}
+CLI_DESCRIPTION="{{description}}"
+CLI_COMMON="list show config"
+
+cli_cmd list "The items, and whether each is current
+
+The items: the files in ~/.local/share/{{tool}}/items/, each one's first
+line its description. One not changed for {{TOOL}}_STALE_DAYS days is
+stale. --json has each one's path too." --alias ls \
+  --example "{{tool}} ls  # every item" --example "{{tool}} ls --status=stale  # what needs a look" \
+  --table "ITEM:item STATUS:status DESCRIPTION:description :path"
+cli_cmd show "One item: its status, description and path" --arg "item" \
+  --example "{{tool}} show <item>"
+anfs_config_declare
+cli_standard
+
+# The manual, when there is one, goes in help topics (cli_topic <name> "<summary>" and a function
+# topic_<name>), never into --help; cli_help_epilogue is a line pointing there.
+
+# --- items ------------------------------------------------------------------------------------
+
+# Every item, a row each: item, status, description, path. One find for the stale ones, no fork
+# per item.
+_item_rows() {
+  local days="${{{TOOL}}_STALE_DAYS:-30}" f name desc status
+  [[ "$days" =~ ^[0-9]+$ ]] || anfs_die "{{TOOL}}_STALE_DAYS is a number of days, not '$days'"
+  [[ -d "${{TOOL}}_ITEMS" ]] || return 0
+  local -A stale=()
+  while IFS= read -r f; do stale[$f]=1; done < <(find "${{TOOL}}_ITEMS" -type f -mtime +"$days" 2>/dev/null)
+  for f in "${{TOOL}}_ITEMS"/*; do
+    [[ -f "$f" ]] || continue
+    name="${f##*/}"
+    desc=""
+    IFS= read -r desc < "$f" || true
+    status=ok
+    [[ -z "${stale[$f]:-}" ]] || status=stale
+    anfs_row "$name" "$status" "$desc" "$f"
+  done
+}
+
+cmd_list() { _item_rows | anfs_table; }
+
+cmd_show() {
+  local row="" line item status desc path
+  while IFS= read -r line; do
+    [[ "${line%%"$ANFS_US"*}" != "$1" ]] || { row="$line"; break; }
+  done < <(_item_rows)
+  [[ -n "$row" ]] || anfs_die_next "{{tool}} list" "item '$1' not found"
+  IFS="$ANFS_US" read -r item status desc path <<< "$row"
+  if anfs_json_on; then
+    anfs_result item "$item" status "$status" description "$desc" path "$path"
+    return 0
+  fi
+  printf 'Item:         %s\nStatus:       %s\nDescription:  %s\nPath:         %s\n' \
+    "$item" "$status" "${desc:--}" "$(anfs_display "$path")"
+}
+
+# Completion: file names only, no fork (core's AGENTS.md, "Completion asks the tool")
+complete_item() {
+  local f
+  for f in "${{TOOL}}_ITEMS"/*; do [[ ! -f "$f" ]] || printf '%s\n' "${f##*/}"; done
+}
+
+cli_dispatch "$@"

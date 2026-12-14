@@ -1012,7 +1012,7 @@ This repo (`core/`) contains:
 - dev/test tooling (`anfs work`, `anfs hooks` and the git hooks, `ppm container`, `ppm vm`, `ppm
   user`), the round trips and the test boxes are the anfs-dev source's
   (`anfs-io/dev-anfs`), not here
-- `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
+- `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
 - `isos/isos.yml` — the ISOs the base images install from: the catalog entries their `image.yml`
   names by id, each with a pinned sha256 (`iso pull`)
 - `machines/images/` — the base VM images (`debian-13`, `fedora-44`), each with its answer file,
@@ -1574,6 +1574,7 @@ The keys, which are the interface:
 | `wsm events ls`, `anfs events ls` | `--json` is not this table's array: the event lines as stored, one per line; the rows' keys are `event`, `subject`, `space`, `by` |
 | `anfs report list` | `id` (`r-<date>-<n>`, or `<owner>/<repo>#<n>`), `status` (`open`, `fixed`, `available`, as `report status` judges it), `package` (the report's `Package:`; null: none), `title`, `age` (a file's: days from the id's date, `3d`; GitHub's: from the issue's creation, `45s`, `12m`, `3h`, `2d`) |
 | `anfs report check` | `check` (`report-to`, `file`, `gh`, `gh-auth`, `origin core`, `origin stack`, `skill`), `status` (`ok`, `fail`), `detail` |
+| `anfs tool check` | `check` (`<tool or package> <check>`: `package.yml`, `description`, `tests`, `libraries`, `settings`, `completion`, `errors`, `help-levels`, `help-time`, `command-help`, `help-width`, `unknown-command`, `json`, `list-width`, `color`), `status` (`ok`, `fail`, `warn`, `skip`), `detail`, `package` (`source/name`, or the directory), `rule` (06's H1, H2, H3, H8, L1, E1, C1; null: a package rule) (the last two `--json` only) |
 | `anfs bus status` | `service` (`nats`, `jetstream`, `anfsd`, `shipper`, `dispatch`, `harness <name>`, `linger`), `status` (`ok`, `fail`, `stopped`, `not installed`, `lag`, `off`), `detail` |
 | `anfs agents ls` | `run` (the run id's last 8), `status` (the state, and a failure's or rejection's reason: `failed (timeout)`), `rule`, `role`, `space` (the path), `harness`, `job` (null: `job: none`), `age` (since submitted), `id` (the whole run id), `state`, `reason` (the last three `--json` only) |
 | `anfs agents rules` | `rule`, `status` (`ok`, `invalid`, `disabled`, `unenforced`, `partial`), `space`, `on` (`report.filed package=core/* to=file`), `as`, `harness`, `reason` (why it is invalid), `job` (its name template), `space_id` (the last three `--json` only) |
@@ -1874,6 +1875,46 @@ Don't `echo "tool: ..." >&2` in new code.
 - `ANFS_LOG=off` writes no file, and `ANFS_EVENTS=off` no event (lib/anfs/events.sh). Test
   helpers set both; a test that sources a tool's libraries
   directly must source `log.sh` first (pmm's and ppm's do), since the tool's `warn`/`die` call it.
+
+### Writing a tool: anfs tool (lib/anfs/tool.sh)
+
+A new tool starts from the generator, and any tool can be held to the standard's mechanical
+rules (units/cli/07; the rules are units/cli/06-ux-review's and the sections above). The
+`skills/anfs-tool` skill is the rest: the rules that need judgement, as MUST, SHOULD, MAY and MUST
+NOT, each pointing here.
+
+| Command | Does |
+| --- | --- |
+| `anfs tool new <name> [--source S] [--description TEXT]` | writes `<source>/packages/<name>/` from `lib/anfs/tool/template/`: `package.yml` (the description quoted), `home/.local/bin/<name>` on bash, paths, log, cli, table and config (a `list` through `anfs_table`, `show`, the config group), `home/.config/<name>/<name>.env`, `home/.config/sh/20-tools/<name>.sh` (`anfs_complete`), `tests/<name>.bats` (a temp HOME, every XDG directory in it) and a README. The source: an alias or a directory; default the person's own (`gitsrc_own_repo`). A package that is there: 73. A name is `[a-z][a-z0-9-]*`, not `anfs-*`; the description one line under 80, no `"`, `\`, `$` or backquote (64). Written beside and moved into place; `--json`: `package`, `path` |
+| `anfs tool check <package>...` | `CHECK STATUS DETAIL` (keys `check`: `<tool or package> <check>`, `status`: `ok`, `fail`, `warn`, `skip`, `detail`; `package`, `rule`: 06's H1, H2, H3, H8, L1, E1, C1, `--json` only). Exit 1 on a `fail`. A package is a name (the highest-priority source's), `source/name` or its directory |
+
+- **What check tests.** The package: `package.yml` parses and has a version; the description is
+  quoted and under 80; `tests/*.bats`. Each executable in `home/.local/bin`: it sources `bash`,
+  `paths`, `log` and `cli` and uses `cli_cmd` and `cli_dispatch` (else it is not run: only a
+  cli.sh tool's line is known to be harmless); its settings (the rule below); `anfs_complete
+  <tool>` in the package's shell files (`anfs-<name>`: through anfs); no `echo "Error...` (E1).
+  Then, run: bare ≤ 15, `-h` ≤ 40, `--help` ≤ 80 lines, all three different (H1); every command's
+  `-h` ≤ 25 and `--help` ≤ 60, a group's ≤ 25 (H1); every help line ≤ 80 at `COLUMNS=80` (H2); the
+  bare help's best of three under 200 ms (H3; over it is a `warn`: a loaded machine misses it); an
+  unknown command exits 64 in ≤ 3 lines ending `next: <tool> -h` (H8); every `list` and `<group>
+  list`'s `--json` parses; on a terminal (`ANFS_TABLE=aligned`, width 80) its rows fit 80 (L1;
+  `skip` when it has none in an empty HOME); no escape code in any piped output (C1). A command
+  whose `-h` exits 69 (what it runs is not there: anfs's tool aliases) is skipped and counted.
+- **Where it runs**: a temp HOME (`$TMPDIR/anfs-tool-check.*`, removed after each package), every
+  XDG directory and `XDG_RUNTIME_DIR` inside it, the package's `home/` linked in file by file as
+  ppm links it, anfs's libraries linked whole (the package's own when it is core/anfs), empty
+  source lists, the caller's `~/.local/bin` off `PATH`, and `env -i`: none of the caller's
+  settings, `ANFS_*` or colour reach the tool. Each run has 20 s (`timeout`, when there is one).
+- **The settings rule** (`anfs_tool_read_settings`, shared with `settings.bats`): a
+  `${<TOOL>_X:-…}` (or `-`, `:=`, `=`) in the tool's command and `lib/<tool>/` is a setting, except
+  `*_HOME`, `*_DIR`, `*_LIB`, `*_BIN`, `*_DEBUG`, `*_IN_FNOX`, `*_BASH_REEXEC` and
+  `anfs_tool_not_settings <tool>`'s list (core's tools' internal switches and test hooks, each with
+  why); each is in `<tool>.env`, each name there is read and carries the prefix, and the file ships
+  if and only if the tool calls `anfs_config_declare`.
+- **The template is kept honest by `packages/anfs/tests/tool.bats`**: a tool generated into a temp
+  source, installed by the real ppm, its own bats file run against this clone's `lib/anfs`
+  (`ANFS_TEST_LIB`), and `anfs tool check` on it, all passing. A change to cli.sh, table.sh or
+  log.sh that a generated tool would trip on fails there first.
 
 ## Reporting a bug: anfs report
 
@@ -3021,6 +3062,11 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
                # __sink plumbing): the issue with its diagnostics, filed where ANFS_REPORT_TO says (a
                # file report's record in STATE, the file a view of the records), and followed to its
                # fix. See "Reporting a bug: anfs report"
+  tool.sh      # anfs tool (new, check; sourced only for them): a tool written from tool/template/,
+               # and packages checked against the standard's mechanical rules in a temp HOME;
+               # anfs_tool_read_settings and anfs_tool_not_settings, the settings rule settings.bats
+               # applies too. See "Writing a tool: anfs tool"
+  tool/template/ # the generated tool, placeholders {{tool}} {{TOOL}} {{description}} {{author}}
   interaction.sh # anfs interaction (anfs_interaction_cli: note, list): candidates for a structured
                # exchange between agents or layers, one JSON line each in STATE. See "Interaction
                # candidates: anfs interaction"
@@ -3182,6 +3228,8 @@ bats packages/anfs/tests     # lib/anfs: paths.sh's settings (conf.bats; setting
                              # move.sh (move.bats: fixture repositories, bare remotes over file://),
                              # report.sh (report.bats: gh, podman and npx stubbed; no network),
                              # interaction.sh (interaction.bats),
+                             # tool.sh (tool.bats: a tool generated, installed by ppm, its own
+                             # tests and anfs tool check passing),
                              # events.sh (events.bats: emit, ls, follow; ANFS_EVENTS=on per command)
                              # tests/all itself (runner.bats: the order, the times file, the timeout,
                              # --rerun, the timing and slow tags, --changed, the lock, the history;
