@@ -15,7 +15,7 @@ module Views
       "machines" => "start (up) or stop (down) a machine",
       "spaces" => "install or remove a space",
       "repos" => "clone a space's missing repository",
-      "skills" => "sync a skills config"
+      "skills" => "install a recorded skill again"
     }.freeze
 
     HELP = "help-jobs-status"

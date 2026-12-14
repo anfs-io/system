@@ -212,15 +212,21 @@ module Anfs
                mute: { "not installed" => "Its space is not installed: install the space (Spaces)." }
              )),
     Kind.new(key: "skills", label: "Skills", tool: "psm", args: %w[list], id: "skill",
-             columns: { "Skill" => "skill", "Config" => "config", "Repo" => "repo" },
-             # psm syncs a whole config, so every row of one shares the subject and the job.
-             action: ->(row) { ["sync", row["config"]] unless row["status"] == "ok" },
+             columns: { "Skill" => "skill", "How" => "how", "By" => "by" },
+             # psm install puts one recorded skill back: its link, or npx's add for every agent.
+             action: ->(row) { ["install", row["skill"]] if %w[partial missing replaced].include?(row["status"]) },
              statuses: {
-               good: { "ok" => "Installed for every agent it targets." },
-               warn: { "partial" => "Installed for some of the agents it targets, not all: Sync." },
-               bad: { "missing" => "Not installed: Sync installs it." },
-               mute: { "*" => "A whole remote repository (skills: [\"*\"]): its skills are not listed one by " \
-                              "one; Sync installs them." }
+               good: { "ok" => "Installed: linked (a source's skill) or added by npx for every agent." },
+               warn: { "partial" => "Installed, but not for every agent or harness folder: Install puts it back." },
+               bad: {
+                 "missing" => "Recorded, not installed: Install installs it.",
+                 "replaced" => "Something else is where its link goes (npx skills add by hand): Install puts the link back.",
+                 "missing src" => "Its skill is gone from the source: psm prune in a terminal."
+               },
+               mute: {
+                 "waiting" => "No agent installed yet: installing one installs it.",
+                 "unknown" => "npx is not there to say (ppm install node)."
+               }
              })
   ].to_h { [it.key, it] }.freeze
 

@@ -175,15 +175,17 @@ RSpec.describe App do
       expect(last_response.body).to match(/value="up">.{0,80}value="web1"/)
     end
 
-    it "offers install or remove on spaces, build on unbuilt or stale images, sync on skills not ok" do
+    it "offers install or remove on spaces, build on unbuilt or stale images, install on skills partial, missing or replaced" do
       ok = ->(rows) { Anfs::Result.new(rows:, error: nil, exit_code: 0) }
       store.put("images", ok[[{ "image" => "core/debian-13", "status" => "built", "arch" => "arm64" },
                               { "image" => "core/fedora-44", "status" => "unbuilt", "arch" => nil },
                               { "image" => "core/alpine", "status" => "stale", "arch" => "arm64" },
                               { "image" => "user/debian-13", "status" => "shadowed", "arch" => nil },
                               { "image" => "gone", "status" => "unbuilt", "arch" => nil }]])
-      store.put("skills", ok[[{ "skill" => "pony/ponytail", "status" => "partial", "config" => "pony" },
-                              { "skill" => "stack/hello", "status" => "ok", "config" => "stack" }]])
+      store.put("skills", ok[[{ "skill" => "pony/ponytail:ponytail", "status" => "partial", "how" => "npx" },
+                              { "skill" => "stack/hello", "status" => "ok", "how" => "link" },
+                              { "skill" => "stack/bye", "status" => "replaced", "how" => "link" },
+                              { "skill" => "o/r", "status" => "waiting", "how" => "npx" }]])
 
       get "/spaces"
       expect(last_response.body).to match(%r{value="remove">.{0,80}value="user/dev/gems"})
@@ -193,7 +195,7 @@ RSpec.describe App do
       expect(last_response.body.scan(/name="subject" value="([^"]+)"/)).to eq([["core/fedora-44"], ["core/alpine"]])
 
       get "/skills"
-      expect(last_response.body.scan(/value="sync">.{0,60}value="([^"]+)"/)).to eq([["pony"]])
+      expect(last_response.body.scan(/value="install">.{0,60}value="([^"]+)"/)).to eq([["pony/ponytail:ponytail"], ["stack/bye"]])
     end
 
     it "offers nothing on kinds without actions, nor on rows whose status offers none" do
@@ -342,7 +344,7 @@ RSpec.describe App do
                                 '<a href="/machines">Machines</a>: start (up) or stop (down) a machine',
                                 '<a href="/spaces">Spaces</a>: install or remove a space',
                                 '<a href="/repos">Repositories</a>: clone',
-                                '<a href="/skills">Skills</a>: sync a skills config',
+                                '<a href="/skills">Skills</a>: install a recorded skill again',
                                 '<a href="/sources">Sources</a>: push')
         expect(body).not_to include('<a href="/stacks">Stacks</a>:')
         expect(body).not_to include("This browser sees no buttons")
