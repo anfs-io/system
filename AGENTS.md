@@ -1550,17 +1550,8 @@ sort** (cli.sh and table.sh have the detail):
   removing one breaks its readers. The piped form is for a person's own pipes. There is no
   special flag for another tool's benefit: `pcm list --names` is gone, and `ppm container` and
   `ppm vm` read `list --json` like any reader (`ppm vm ip` is `pmm list`'s `address`).
-- Detail views (`pcm inspect`, `ppm show`) are not tables and do not go through this. In
-  `ppm show` a field that can hold several values (Categories, Dependencies, Platforms, Brew,
-  Cask, System, Placed, Upgraded, Resources, Stowed files, Requested by) is always a list, however
-  many it holds: its label alone on a line, then `  - <item>` per item. A single value stays
-  inline. The header comes first, with no blank lines: `Name:`, `Description:` (none: no line),
-  `Version:`, `Status:`, then Categories. Each list after it follows a blank line, in that order,
-  Requested by last. Brew and Cask of an installed package mark the exception: a formula or cask
-  this install brought in (the tracker's `installed_deps`, what `ppm remove` uninstalls) has no
-  note; one that was already on the machine is `- 1password  (not installed by ppm: kept on
-  remove)`; one in `installed_deps` that the package no longer declares is listed too,
-  `(no longer declared)`.
+- A detail view (one thing: `show`, `info`, a one-object `status`) is not a table: it goes
+  through `lib/anfs/detail.sh` ("Detail views and --json", below).
 - `anfs_sorted` sorts rows by a leading key field and drops it: a list by name whose first column
   is `source/name` keeps a name's rows (the winner, then what it shadows) together.
 
@@ -1647,6 +1638,73 @@ added there is colored in every list. Also only on a terminal:
   line) for its own (`ppm list`: `no packages installed`, `next: ppm list --all`).
 - A list of a person's things shows what they have, and `--all` what they could have (`ppm
   list`; units/cli/06's L5); `--json` stays every row, for its readers.
+
+### Detail views and --json (lib/anfs/detail.sh)
+
+A command that prints one thing (`show`, `info`, a `status` of one object) goes through
+`detail.sh`, as a list goes through `anfs_table`: it declares its keys once, emits fields and
+lists, and the library prints the text, or with `--json` the object, from the same calls. No tool
+prints a detail view another way, and no tool writes a JSON branch for one.
+
+```bash
+cli_cmd show "A package" --arg package --detail-json array \
+  --detail "package:Name status description categories[] brew[name,by_ppm?] resources{} by[]:Requested_by"
+cmd_show() {
+  anfs_field package "$repo/$name"                 # Name: core/pcm          "package": "core/pcm"
+  anfs_field status "$word" "v$have"               # Status: outdated (v0.4.3)  "status": "outdated"
+  anfs_items --header categories "${cats[@]}"      # in the header: Categories: / - ai
+  anfs_entry brew jq "not installed by ppm: kept on remove" by_ppm=false
+  anfs_items --label "Resources ($k)" "resources.$k" "${items[@]}"
+  anfs_items by "${by[@]}"                         # a section: blank line, Requested by: / - manual
+  anfs_detail                                      # print it (several: once each, then anfs_detail_end)
+}
+```
+
+- **The declaration** (`--detail`, `detail.sh` has the detail): `<key><shape>[:<Label>]` each.
+  Shapes: none, one value; `?` a boolean; `[]` a list of strings; `[name,fact,flag?]` a list of
+  objects (the item under the first key, then its facts); `{}` an object, its members declared
+  as `<key>.<member>` after it, or none (a map: whatever the command emits). The label is the
+  key in sentence case unless given (`_` a space); `-` is `--json` only. A key emitted that is not
+  declared is exit 70. A library whose tests run `cmd_show` directly declares with
+  `anfs_detail_declare <command> "<keys>" [array]` (ppm's `PPM_SHOW_DETAIL`).
+- `--detail-json array`: the command can show several things (a glob, a name in two sources):
+  `--json` is always an array. `--detail-json records`: the text goes through the library, the
+  JSON is the records as written (the command's own). `--detail text`: exempt, a document as
+  written (`anfs report show`), a check whose answer is its exit code (`anfs report status`).
+- **The emitters**: `anfs_field [--text T] <key> <value> [<note>]`, `anfs_items [--header]
+  [--none REASON] <key> <item>...`, `anfs_entry [--text T] <key> <value> [<note> [fact=v]...]`,
+  `anfs_group <key>` … `anfs_group_end`, `anfs_block <key> <text> [--yaml|--json]`, each with
+  `--label L`; then `anfs_detail` (and `anfs_detail_end` after several).
+- `registry.bats` checks that every core `show`, `info` and non-table `status` declares
+  `--detail`; `anfs tool check` holds every tool to it (`detail`, `detail-json`, `detail-text`).
+
+**The text** (the rules `ppm show` set):
+
+1. **The header** first: one value per line, `Label: value`, no padding to a column, no blank
+   line. The first is the thing, `Name:` everywhere (its JSON key the kind, as a list's first
+   column: `package`, `container`, `machine`). `Status:` holds the word the list gives (06's L8).
+2. **Whatever can hold several values is a list**, however many it holds: `Label:` alone, then
+   `  - <item>` each. Never a repeated label, a continuation line, or values on one line.
+3. **Sections**: after the header each list, group, block, or a field emitted after one, follows
+   a blank line. An empty one is not printed. A group's members are indented two.
+4. **An exception is marked on its item**: `  - jq  (not installed by ppm: kept on remove)`. What
+   is normal has no note. A note is made from facts, which are the JSON's (`by_ppm`), never the
+   note's words.
+5. **Values** as in lists: at or under `$HOME` with `~`; an empty field left out (not `-`);
+   `Status:`'s word coloured by `_anfs_tone` on a terminal, never piped.
+6. **A raw block** (a record's YAML, commands to run by hand): `Label:`, its lines indented two.
+   The exception, for what the tool does not own the shape of.
+7. **Several things**: one after the other, a blank line between.
+
+**The JSON**: one object per thing (an array with `--detail-json array`); every declared key in
+it, in the declared order; a value a string (a `?` key `true`/`false`), `null` when not given, a
+list an array (`[]`), an object `{}`; paths whole; a block a string, or with `--yaml` the value.
+**A show's keys are its list's keys, plus more**, so a ui that has the row reads the same keys
+in the detail. Nothing but the JSON on stdout (06's A5); `-q` changes nothing.
+
+| Command | Keys |
+| --- | --- |
+| `ppm show` (an array: a name in several sources is each) | `ppm list`'s `package`, `status` (null: not installed), `version` (the installed one, else the source's), `description`, `categories`, `by`; then `source_version` (package.yml's: the text's Version), `installed_version`, `config_only` (boolean), `dependencies`, `platforms`, `brew` and `cask` (`[{name, by_ppm, declared}]`: `by_ppm` false is `(not installed by ppm: kept on remove)`, `declared` false `(no longer declared)`; `by_ppm` null when not installed), `system`, `placed` (`[{path, kind: link\|copy, platforms, state, target}]`), `manifest_errors`, `upgraded` (`[{name, version, manager, at}]`), `resources` (an object: kind -> items), `stowed`, `files` (`--files`: the package's own, `home/...`) |
 
 ### The Command Line (lib/anfs/cli.sh)
 

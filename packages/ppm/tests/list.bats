@@ -232,6 +232,34 @@ fixture() {
   not grep -E '^(Categories|Dependencies|Brew|Cask|Requested by): .' <<< "$output"
 }
 
+@test "show --json: ppm list's keys first, then the sections; the exceptions as facts; an array" {
+  mkdir -p "$ANFS_SOURCES_HOME/stack/packages/op"
+  printf '%s\n' 'version: 0.6.0' 'description: 1Password plumbing' 'categories: [pde]' 'depends: [ssh]' \
+    'brew: [gum, jq]' > "$ANFS_SOURCES_HOME/stack/packages/op/package.yml"
+  mkdir -p "$PPM_INSTALLED_DIR/stack"
+  printf '%s\n' 'version: "0.5.0"' 'by: [manual]' 'installed_deps: {brew: [gum, fzf]}' > "$PPM_INSTALLED_DIR/stack/op.yml"
+  source "$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs/record.sh"
+  source "$BATS_TEST_DIRNAME/../home/.local/lib/ppm/by.sh"
+  ANFS_JSON=1 run cmd_show stack/op
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r 'length' <<< "$output")" = 1 ]
+  [ "$(yq -p json -o json -I0 '.[0] | keys | .[0:6]' <<< "$output")" = \
+    '["package","status","version","description","categories","by"]' ]
+  # the same values ppm list --json gives
+  local row
+  row=$(ANFS_JSON=1 list --all | yq -p json -o json -I0 '.[] | select(.package == "stack/op") | [.package, .status, .version, .description, .categories, .by]')
+  [ "$(yq -p json -o json -I0 '.[0] | [.package, .status, .version, .description, .categories, .by]' <<< "$output")" = "$row" ]
+  [ "$(yq -p json -r '.[0].source_version' <<< "$output")" = 0.6.0 ]
+  [ "$(yq -p json -o json -I0 '.[0].brew' <<< "$output")" = \
+    '[{"name":"gum","by_ppm":true,"declared":true},{"name":"jq","by_ppm":false,"declared":true},{"name":"fzf","by_ppm":true,"declared":false}]' ]
+  [ "$(yq -p json -o json -I0 '.[0].dependencies' <<< "$output")" = '["ssh"]' ]
+  rm "$PPM_INSTALLED_DIR/stack/op.yml"
+  ANFS_JSON=1 run cmd_show stack/op
+  [ "$(yq -p json -r '.[0].status' <<< "$output")" = null ]
+  [ "$(yq -p json -r '.[0].version' <<< "$output")" = 0.6.0 ]
+  [ "$(yq -p json -o json -I0 '.[0].by' <<< "$output")" = '[]' ]
+}
+
 @test "show: not installed, nothing is marked and no one requested it" {
   mkdir -p "$ANFS_SOURCES_HOME/stack/packages/op"
   printf '%s\n' 'version: 0.6.0' 'brew: [gum]' > "$ANFS_SOURCES_HOME/stack/packages/op/package.yml"
@@ -247,11 +275,11 @@ fixture() {
   run cmd_show stack/zsh
   [ "$status" -eq 0 ]
   [[ "$output" == *"Status: outdated (v0.9.0)"* ]]
-  not grep -qx 'home/' <<< "$output"
+  not grep -q '^Files:' <<< "$output"
   CLI_OPT[files]=true
   run cmd_show stack/zsh
   CLI_OPT=()
-  grep -qx 'home/' <<< "$output"
+  grep -qx '  - home/.config/zsh/rc' <<< "$output"
   run cmd_show stack/git
   [[ "$output" == *"Status: installed (v0.2.0)"* ]]
   run cmd_show nosuch

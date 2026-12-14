@@ -141,6 +141,7 @@ depend on is refused, naming them. -f removes it anyway." --alias rm \
 cli_cmd prune "Remove the packages nobody asks for any more" \
   --opt "-n --dry-run: Print what would be removed; change nothing" \
   --opt "-y --yes: Do not ask before removing them"
+# show's keys (--detail): PPM_SHOW_DETAIL, declared by lib/ppm/packages.sh, where cmd_show is
 cli_cmd show "A package: layers, dependencies, what is installed" \
   --opt "--files: Its files too: what is linked, and the package's home/" --arg "package" \
   --example "ppm show pcm" --example "ppm show --files core/pcm"

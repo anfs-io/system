@@ -641,49 +641,44 @@ _installed_version() {
   echo "?"
 }
 
-# A field of show that can hold several values: its label on a line, then `  - <item>` per line
-# of the items (none: nothing printed). Every multi-valued field is one, however many it holds.
-# Usage: _show_list <label> <items, one per line>
-_show_list() {
-  local item shown=false
-  while IFS= read -r item; do
-    [[ -n "$item" ]] || continue
-    $shown || { echo "$1:"; shown=true; }
-    printf '  - %s\n' "$item"
-  done <<< "$2"
-}
+# show's keys (lib/anfs/detail.sh): ppm list's first (package, status, version: the installed
+# one, else the source's; description, categories, by), then the rest. bin/ppm declares them
+# with cli_cmd --detail; here too, for a caller that runs cmd_show itself (the tests)
+PPM_SHOW_DETAIL="package:Name status version:- description categories[] by[]:Requested_by title \
+source_version:Version installed_version:- config_only?:- dependencies[] platforms[] \
+brew[name,by_ppm?,declared?] cask[name,by_ppm?,declared?] system[] \
+placed[path,kind,platforms,state,target] manifest_errors[]:Invalid_package.yml_(not_installed_by_ppm_install) \
+upgraded[name,version,manager,at] resources{} stowed[]:Stowed_files files[]"
+! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare show "$PPM_SHOW_DETAIL" array
 
-# A section of show below its header: a blank line, then the list (none: nothing printed)
-# Usage: _show_section <label> <items, one per line>
-_show_section() {
-  local out
-  out=$(_show_list "$1" "$2")
-  [[ -z "$out" ]] || printf '\n%s\n' "$out"
-}
-
-# The declared formulas (or casks) of an installed package, the exception marked: the tracker's
-# installed_deps is what this install brought in, which ppm remove uninstalls (no note); one that
-# was already on the machine is `(not installed by ppm: kept on remove)`. Then any installed_deps
-# holds that the package no longer declares, `(no longer declared)`.
-# Usage: _show_ppm_marked <declared> <installed by ppm>, each one per line
+# The declared formulas (or casks) of a package, the exception marked: the tracker's
+# installed_deps (when installed) is what this install brought in, which ppm remove uninstalls (no
+# note); one that was already on the machine is `(not installed by ppm: kept on remove)`. Then
+# any installed_deps holds that the package no longer declares, `(no longer declared)`. In
+# --json the facts: by_ppm (null when not installed), declared.
+# Usage: _show_ppm_marked <key> <label> <declared> <installed by ppm> <installed: true|false>
 _show_ppm_marked() {
-  local name
+  local key="$1" label="$2" name
   while IFS= read -r name; do
     [[ -n "$name" ]] || continue
-    if grep -qxF -- "$name" <<< "$2"; then
-      printf '%s\n' "$name"
+    if ! $5; then
+      anfs_entry --label "$label" "$key" "$name" "" declared=true
+    elif grep -qxF -- "$name" <<< "$4"; then
+      anfs_entry --label "$label" "$key" "$name" "" by_ppm=true declared=true
     else
-      printf '%s  (not installed by ppm: kept on remove)\n' "$name"
+      anfs_entry --label "$label" "$key" "$name" "not installed by ppm: kept on remove" by_ppm=false declared=true
     fi
-  done <<< "$1"
+  done <<< "$3"
   while IFS= read -r name; do
     [[ -n "$name" ]] || continue
-    grep -qxF -- "$name" <<< "$1" || printf '%s  (no longer declared)\n' "$name"
-  done <<< "$2"
+    grep -qxF -- "$name" <<< "$3" ||
+      anfs_entry --label "$label" "$key" "$name" "no longer declared" by_ppm=true declared=false
+  done <<< "$4"
 }
 
-# Show package information: a header (name, description, version, status, categories), then a
-# section per list, each after a blank line, who requested it last
+# Show package information (lib/anfs/detail.sh): a header (name, description, version, status,
+# categories), then a section per list, each after a blank line, who requested it last. Several
+# sources with the package: one each (--json: always an array)
 cmd_show() {
   if [[ $# -eq 0 ]]; then
     anfs_warn "show requires a package name"
@@ -696,47 +691,48 @@ cmd_show() {
   local pkg="$1" matches repo_index repo_name package_dir
   local package_name="${pkg##*/}"
   matches=$(find_package_dirs "$pkg") || anfs_die_next "ppm list --all '${package_name}*'" "package '$pkg' not found"
-  local files=${CLI_OPT[files]:-false} word first=true
+  local files=${CLI_OPT[files]:-false} word
   local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=() PPM_LIST_TITLE=()
+  local -a items
 
   while IFS=$'\t' read -r -u 3 repo_index repo_name package_dir; do
-    $first || echo ""
-    first=false
-    echo "Name: $repo_name/$package_name"
-    local title
-    title=$(yq -r '.title // ""' "$package_dir/package.yml" 2>/dev/null || true)
-    [[ -z "$title" ]] || echo "Title: $title"
-    local description
-    description=$(meta_description "$package_dir")
-    [[ -z "$description" ]] || echo "Description: $description"
+    anfs_field package "$repo_name/$package_name"
+    anfs_field title "$(yq -r '.title // ""' "$package_dir/package.yml" 2>/dev/null || true)"
+    anfs_field description "$(meta_description "$package_dir")"
 
     local version
     version=$(meta_version "$package_dir")
-    if [[ -n "$version" ]]; then
-      echo "Version: $version"
-    fi
+    anfs_field source_version "$version"
 
-    local installed=false
+    local installed=false tracker inst_version="" cfg="" config_only=false
     if meta_is_installed "$repo_name" "$package_name"; then
       installed=true
-      local inst_version
+      tracker=$(_tracker_path "$repo_name" "$package_name")
       inst_version=$(meta_installed_version "$repo_name" "$package_name")
-      local cfg=""
-      [[ "$(yq -r '.config_only // false' "$(_tracker_path "$repo_name" "$package_name")" 2>/dev/null)" != true ]] ||
+      if [[ "$(yq -r '.config_only // false' "$tracker" 2>/dev/null)" == true ]]; then
+        config_only=true
         cfg=", config only (-c): no hooks, no declared software"
+      fi
       # the word ppm list gives it (06's L8): installed, outdated
       word=$(_list_row "$repo_name/$package_name" | cut -d"$ANFS_US" -f2)
-      echo "Status: ${word:-installed} (v${inst_version}${cfg})"
+      anfs_field status "${word:-installed}" "v${inst_version}${cfg}"
+      anfs_field version "$inst_version"
+      anfs_field installed_version "$inst_version"
+      anfs_field config_only "$config_only"
     else
-      echo "Status: not installed"
+      anfs_field --text "not installed" status ""
+      anfs_field version "$version"
     fi
 
-    _show_list Categories "$(meta_categories "$package_dir")"
+    mapfile -t items < <(meta_categories "$package_dir")
+    anfs_items --header categories ${items[@]+"${items[@]}"}
 
-    _show_section Dependencies "$(meta_depends "$package_dir")"
-    _show_section Platforms "$(meta_platforms "$package_dir")"
+    mapfile -t items < <(meta_depends "$package_dir")
+    anfs_items dependencies ${items[@]+"${items[@]}"}
+    mapfile -t items < <(meta_platforms "$package_dir")
+    anfs_items platforms ${items[@]+"${items[@]}"}
 
-    local manager names label by_ppm
+    local manager names label by_ppm=""
     for manager in brew cask system; do
       case "$manager" in
         brew) label="Brew" ;;
@@ -744,60 +740,68 @@ cmd_show() {
         system) label="System ($(platform))" ;;
       esac
       if ! names=$(meta_deps "$package_dir" "$manager"); then
-        printf '\n%s: none declared for %s\n' "$label" "$(platform)"
+        anfs_items --label "$label" --none "none declared for $(platform)" "$manager"
+      elif [[ "$manager" == system ]]; then
+        mapfile -t items <<< "$names"
+        anfs_items --label "$label" system ${items[@]+"${items[@]}"}
       else
-        if [[ "$manager" != system ]] && $installed; then
-          by_ppm=$(meta_installed_deps "$repo_name" "$package_name" "$manager")
-          names=$(_show_ppm_marked "$names" "$by_ppm")
-        fi
-        _show_section "$label" "$names"
+        ! $installed || by_ppm=$(meta_installed_deps "$repo_name" "$package_name" "$manager")
+        _show_ppm_marked "$manager" "$label" "$names" "$by_ppm" "$installed"
       fi
     done
     _show_placement "$repo_name" "$package_name" "$package_dir"
 
     if $installed; then
       # what ppm upgrade brought up to date, and when (upgrade.sh's record)
-      names=$(yq -r '.upgraded // {} | to_entries[] | .key as $k | .value | to_entries[] |
-        .key + " " + (.value.version // "?") + " (" + $k + ", " + ((.value.at // "") | sub("T.*"; "")) + ")"' \
-        "$(_tracker_path "$repo_name" "$package_name")" 2>/dev/null)
-      _show_section Upgraded "$names"
+      local m n v at
+      while IFS=$'\t' read -r m n v at; do
+        [[ -n "$n" ]] || continue
+        anfs_entry --text "$n ${v:-?} ($m, ${at%%T*})" upgraded "$n" "" "version=$v" "manager=$m" "at=$at"
+      done < <(yq -r '.upgraded // {} | to_entries[] | .key as $k | .value | to_entries[] |
+        [$k, .key, (.value.version // ""), (.value.at // "")] | @tsv' "$tracker" 2>/dev/null)
 
       local key
       while IFS= read -r key; do
         [[ -n "$key" ]] || continue
-        _show_section "Resources ($key)" "$(meta_resources "$repo_name" "$package_name" "$key")"
+        mapfile -t items < <(meta_resources "$repo_name" "$package_name" "$key")
+        anfs_items --label "Resources ($key)" "resources.$key" ${items[@]+"${items[@]}"}
       done < <(meta_resource_keys "$repo_name" "$package_name")
 
-      ! $files || _show_section "Stowed files" "$(meta_installed_files "$repo_name" "$package_name" | sed '/./s|^|~/|')"
+      if $files; then
+        mapfile -t items < <(meta_installed_files "$repo_name" "$package_name" | sed "/./s|^|$HOME/|")
+        anfs_items stowed ${items[@]+"${items[@]}"}
+      fi
 
-      ! declare -F _ppm_by >/dev/null ||
-        _show_section "Requested by" "$(_ppm_by "$repo_name" "$package_name")"
-    fi
-
-    if $files && [[ -d "$package_dir/home" ]]; then
-      echo ""
-      echo "home/"
-      if command -v tree &>/dev/null; then
-        tree -a --noreport "$package_dir/home" | tail -n +2
-      else
-        find "$package_dir/home" -type f | sed "s|$package_dir/home/|  |"
+      if declare -F _ppm_by >/dev/null; then
+        mapfile -t items < <(_ppm_by "$repo_name" "$package_name")
+        anfs_items by ${items[@]+"${items[@]}"}
       fi
     fi
+
+    # --files: the package's own files, under its directory
+    if $files && [[ -d "$package_dir/home" ]]; then
+      mapfile -t items < <(cd "$package_dir" && find home -type f | LC_ALL=C sort)
+      anfs_items files ${items[@]+"${items[@]}"}
+    fi
+    anfs_detail
   done 3<<< "$matches"
+  anfs_detail_end
 }
 
 # What a package's links: and files: say (lib/anfs/manifest.sh), each entry with its platforms and,
-# when the package is installed, its state here; or why the manifest is invalid
+# when the package is installed, its state here; or why the manifest is invalid. --json: path
+# (whole), kind (link, copy), platforms, state, target (a src: link's)
 # Usage: _show_placement <repo> <package> <package_dir>
 _show_placement() {
-  local repo="$1" pkg="$2" dir="$3" rows kind p dest plats line label state installed=false shown=false
+  local repo="$1" pkg="$2" dir="$3" rows kind p dest plats line label state installed=false how
   [[ -f "$dir/package.yml" ]] || return 0
   rows=$(anfs_manifest_read "$dir/package.yml")
   [[ -n "$rows" ]] || return 0
   meta_is_installed "$repo" "$pkg" && installed=true
   if ! anfs_manifest_plan "$rows" "$dir/home" "$(platform)"; then
-    echo ""
-    echo "Invalid package.yml (not installed by ppm install):$(_pkg_manifest_errors)"
+    local -a errs=()
+    while IFS= read -r line; do [[ -z "$line" ]] || errs+=("$line"); done <<< "$ANFS_MF_ERR"
+    anfs_items manifest_errors ${errs[@]+"${errs[@]}"}
     return 0
   fi
   local tab=$'\t'
@@ -806,12 +810,12 @@ _show_placement() {
     kind="${line%%$tab*}" line="${line#*$tab}"
     p="${line%%$tab*}" line="${line#*$tab}"
     dest="${line%%$tab*}" plats="${line#*$tab}"
-    state=""
+    state="" how=link
     case "$kind" in
       dir) label="link  ~/$p/ (one link)" ;;
       path) label="link  ~/$p" ;;
       src) label="link  ~/${dest:-${p##*/}} -> $p" ;;
-      file) label="copy  ~/$p" ;;
+      file) label="copy  ~/$p" how=copy ;;
       *) continue ;;
     esac
     if [[ -n "$plats" ]] && ! anfs_manifest_match "$(platform)" "$plats"; then
@@ -826,21 +830,26 @@ _show_placement() {
         file) state=$(anfs_files_plan "$dir/home" "$HOME" <(echo "$p") 2>/dev/null | cut -f1) || true ;;
       esac
     fi
-    $shown || { printf '\nPlaced:\n'; shown=true; }
-    printf '  - %s%s%s\n' "$label" "${plats:+  [$plats]}" "${state:+  ($state)}"
+    if [[ "$kind" == src ]]; then
+      anfs_entry --text "$label${plats:+  [$plats]}" placed "$HOME/${dest:-${p##*/}}" "$state" \
+        kind=link "platforms=$plats" "state=$state" "target=$p"
+    else
+      anfs_entry --text "$label${plats:+  [$plats]}" placed "$HOME/$p" "$state" \
+        "kind=$how" "platforms=$plats" "state=$state"
+    fi
   done <<< "$rows"
   # src: entries wrong on their own: skipped by install
   while IFS=$'\t' read -r dest p line; do
     [[ -n "$dest" ]] || continue
-    $shown || { printf '\nPlaced:\n'; shown=true; }
-    printf '  - ~/%s: invalid, skipped (%s; src: %s)\n' "$dest" "$line" "$p"
+    anfs_entry --text "~/$dest: invalid, skipped ($line; src: $p)" placed "$HOME/$dest" "" \
+      kind=link state=invalid "target=$p"
   done <<< "$ANFS_MF_INVALID"
   # links out of the tree, their state from the plan's own expansion
   if $installed && [[ -n "$ANFS_MF_SRCS" ]]; then
     while IFS=$'\t' read -r dest p; do
       [[ -n "$dest" ]] || continue
-      $shown || { printf '\nPlaced:\n'; shown=true; }
-      printf '  - ~/%s: %s\n' "$dest" "$(anfs_link_src_state "$HOME/$dest" "$p")"
+      state=$(anfs_link_src_state "$HOME/$dest" "$p")
+      anfs_entry --text "~/$dest: $state" placed "$HOME/$dest" "" kind=link "state=$state" "target=$p"
     done <<< "$ANFS_MF_SRCS"
   fi
 }

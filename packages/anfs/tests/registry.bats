@@ -1318,7 +1318,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
 # Every tool's detail view (a command named show or info, or <group> show|info; a status that is
 # not a --table) declares --detail (lib/anfs/detail.sh), or --detail text (exempt: a document as
 # written, a check). DETAIL_PENDING: the ones units/cli/08-detail-views has still to move.
-DETAIL_PENDING=" ppm:show pcm:show pmm:show pmm:image_show pmm:network_show iso:catalog_show anfs:report_status anfs:report_show anfs-agents:show anfs-inbox:show "
+DETAIL_PENDING=" pcm:show pmm:show pmm:image_show pmm:network_show iso:catalog_show anfs:report_status anfs:report_show anfs-agents:show anfs-inbox:show "
 @test "every core tool's show, info and one-object status declares --detail" {
   anfs_home
   local root="$BATS_TEST_DIRNAME/../.." f l name bad="" key
