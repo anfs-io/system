@@ -38,10 +38,7 @@ EOF
   chmod +x "$bin"/*
   PATH="$bin:$PATH"
   source "$anfs/log.sh"
-  local bats_exit
-  bats_exit=$(trap -p EXIT)
   source "$BATS_TEST_DIRNAME/../home/.local/lib/ppm/core.sh"
-  eval "$bats_exit"
   source "$anfs/platform.sh"
   source "$lib/platform.sh"
   os() { echo macos; }

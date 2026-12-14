@@ -96,8 +96,30 @@ debug() {
 # User message aggregation — packages call user_message() during install. In $TMPDIR (a job's own
 # under anfs work run), /tmp when it is unset
 PPM_MSG_FILE=$(mktemp "${TMPDIR:-/tmp}/ppm-messages.XXXXXX")
-# (and the installer's skip list, installer.sh, and the run lock bin/ppm takes: lib/anfs/record.sh)
-trap 'rm -f "$PPM_MSG_FILE" ${PPM_SKIP_FILE:+"$PPM_SKIP_FILE"}; [ -z "${PPM_RUN_LOCK:-}" ] || anfs_record_unlock "$PPM_RUN_LOCK"' EXIT
+# (and the installer's skip list, installer.sh, and the run lock bin/ppm takes: lib/anfs/record.sh).
+# Chained with the EXIT trap already set (bats's, when a suite sources this file: replacing it
+# loses the suite's failures), which runs after, with the exit status kept. Sourced twice, it
+# does not chain itself.
+_ppm_on_exit() {
+  local rc=$?
+  rm -f "$PPM_MSG_FILE" ${PPM_SKIP_FILE:+"$PPM_SKIP_FILE"}
+  [ -z "${PPM_RUN_LOCK:-}" ] || anfs_record_unlock "$PPM_RUN_LOCK"
+  # the chained trap sees the status in $? (bats reads it); a bare `(exit 1)` would end the
+  # shell here under set -e
+  if [ -n "${_PPM_EXIT_PREV:-}" ]; then
+    if [ "$rc" -eq 0 ]; then eval "$_PPM_EXIT_PREV"; else _ppm_rc "$rc" || eval "$_PPM_EXIT_PREV"; fi
+  fi
+  return "$rc"
+}
+_ppm_rc() { return "$1"; }
+_ppm_trap_grab() { _PPM_EXIT_PREV="${2:-}"; }
+_ppm_prev_trap=$(trap -p EXIT)
+case "$_ppm_prev_trap" in
+  ""|*_ppm_on_exit*) ;;
+  *) eval "_ppm_trap_grab ${_ppm_prev_trap#trap }" ;;
+esac
+unset _ppm_prev_trap
+trap '_ppm_on_exit' EXIT
 
 # Set by installer() before sourcing each package's install.sh
 PPM_CURRENT_PACKAGE=""

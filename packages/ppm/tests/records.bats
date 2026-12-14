@@ -44,10 +44,7 @@ setup() {
   source "$anfs/manifest.sh"
   source "$anfs/files.sh"
   source "$anfs/record.sh"
-  local bats_exit
-  bats_exit=$(trap -p EXIT)
   source "$lib/core.sh"
-  eval "$bats_exit"
   source "$anfs/platform.sh"
   source "$lib/platform.sh"
   source "$lib/packages.sh"

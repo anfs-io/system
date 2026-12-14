@@ -19,10 +19,7 @@ setup() {
   chmod +x "$BATS_TEST_TMPDIR/bin/brew"
   PATH="$BATS_TEST_TMPDIR/bin:$PATH"
   source "$anfs/log.sh"
-  local bats_exit
-  bats_exit=$(trap -p EXIT)
   source "$lib/core.sh"
-  eval "$bats_exit"
   source "$anfs/platform.sh"
   source "$lib/platform.sh"
   brew_is_owner() { return 0; }
