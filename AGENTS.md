@@ -68,7 +68,7 @@ machines: []                             # running|stopped
 | `anfs list` (`ls`) | `STACK STATUS VERSION`: every stack in every source (and installed ones whose definition is gone); STATUS `installed`, `partial`, `-` |
 | `anfs show <stack>` | `KIND RESOURCE DECLARED ACTUAL FROM`, the stacks it depends on first, after a `<stack> <version>: <description>` line (not in `--json`) |
 | `anfs install <stack>... [-y] [-t host] [--build]` | prints the plan, confirms (a stack is a group), installs kind by kind, then applies `status:` (`pcm up\|stop`, `pmm up\|stop`, `wsm repo install` for `cloned`) |
-| `anfs remove <stack>... [-y] [-t host]` (`rm`) | the reverse, from the record: lists what it removes and what it keeps (and why), confirms |
+| `anfs remove <stack>... [-y] [-t host]` (`rm`) | the reverse, from the record: lists what it removes, what it lets go of (packages, skills: their tool removes each once nobody else asks) and what it keeps (and why), confirms |
 | `anfs path <stack>` | the stack's directory |
 | `anfs src install <source>...` | every resource of a source, tool by tool (what `anfs install <source>` was) |
 
@@ -82,11 +82,12 @@ called), `anfs remove system` with `core/ppm` and `core/anfs` kept (`STACK_REMOV
 `ppm implode` (those two, packages installed outside a stack, ppm's dirs), then the sources and
 anfs's dirs. A machine installed before stacks has no record: then `ppm implode` is what removes
 the toolkit, as before. `anfs install system` once on such a machine writes the record (nothing is
-reinstalled: what is there is recorded as `before`, so `anfs remove system` would keep it; implode
-removes it anyway). Tests: `packages/anfs/tests/system.bats`.
+reinstalled: what is there is claimed by `stack:core/system`, and a tracker with no `by:` keeps
+`hand`, so `anfs remove system` would keep it; implode removes it anyway). Tests:
+`packages/anfs/tests/system.bats`.
 
-- Each tool runs once per kind with every resource of that kind still missing (`ppm install -y a
-  b c`, `psm install`, `wsm install`, `pcm install`, `pmm install`). A resource already there is
+- Each claimless kind's tool runs once with every resource of that kind still missing (`wsm
+  install`, `pcm install`, `pmm install`); packages and skills, once per stack (below). A resource already there is
   not reinstalled; a `partial` spaces entry is (wsm links what is missing).
 - A `spaces:` entry is a wsm spec: an id (`lgat/tech`) or a prefix (`lgat/`). A prefix is
   `installed` when it has spaces and every one is, `partial` when some are, absent when none.
@@ -106,8 +107,13 @@ removes it anyway). Tests: `packages/anfs/tests/system.bats`.
 - `-t/--target` takes only `host` for now; anything else is 64 (container: and machine: are plan
   `stacks/04-boxes`).
 - `anfs install <source>` with a source's name is 64: "did you mean anfs src install <source>".
-- What is there is asked of each tool with `--json` ("Lists and --json"): `ppm list --status=installed,outdated`
-  (`status` not null), `psm list` (`ok`, `partial`), `wsm list` (`ok`, `partial`; every row, for prefixes), `pcm list`
+- **Packages and skills are claimed** (Records, below): for each stack resolved, its closure's
+  packages go to one `ppm install -y --stack <source>/<stack> ...` and its skills to one `psm
+  install -y --stack <source>/<stack> ...`, there already or not. The tool installs what is
+  missing, leaves what is installed as it is, and records `stack:<source>/<stack>` in its `by:`.
+  (A bare-name package with a layer not installed gets that layer: ppm resolves it.)
+- What is there is asked of each tool with `--json` ("Lists and --json"): `ppm list --status=installed,outdated,gone`
+  (`status` not null), `psm list` (`ok`, `partial`; a skill under its `skill` and each of its `asked` addresses), `wsm list` (`ok`, `partial`; every row, for prefixes), `pcm list`
   (`status` not null nor `shadowed`), `pmm list` (`running`, `stopped`). A bare name matches any
   source's.
 
@@ -120,18 +126,86 @@ stack: lgat/rails
 version: "0.2.0"
 installed_at: 2026-10-19T12:00:00Z
 build: false
+claims: true
 resources:
-  - { kind: packages, resource: "stack/ruby", from: "lgat/rails", before: false }
-  - { kind: packages, resource: "stack/git", from: "core/system", before: true }
+  - { kind: packages, resource: "stack/ruby", from: "lgat/rails" }
+  - { kind: packages, resource: "stack/git", from: "core/system" }
+  - { kind: containers, resource: "core/db", from: "lgat/rails", before: false }
 ```
 
-- `before: true` when the resource was there before this install and no other stack's record
-  holds it (what another stack installed is anfs's, protected by that record instead).
-- **The remove rule**: `anfs remove <stack>` removes a resource only if `before: false` and no
-  other record holds it. A resource removed by hand since is skipped. The record is deleted at the
-  end; when a tool fails it is kept, to remove again.
-- Re-running `install` installs what is missing and updates the record; it never flips `before`
-  from true to false.
+- **Who may remove a package or a skill is its tool** (plan resources/05-records): the record
+  says what the stack did (`anfs show`'s FROM), and the tool's `by:` says who asks. `anfs remove
+  <stack>` runs `ppm remove -y --stack <id> ...` and `psm remove -y --stack <id> ...` for what
+  the record holds and is still there: each drops `stack:<id>`, and removes only what nobody else
+  asks for (the person by hand, another stack, an installed package that depends on it), saying
+  what it keeps (`keep   stack/git: still asked for by hand`). `STACK_REMOVE_KEEP` (implode's)
+  is never let go of.
+- **Spaces, containers and machines** (wsm, pcm, pmm take no claims) keep `before:`: true when the
+  resource was there before this install and no other stack's record holds it (what another stack
+  installed is anfs's, protected by that record instead). `anfs remove` removes one only if
+  `before: false` and no other record holds it; one removed by hand since is skipped.
+  Re-running `install` never flips `before` from true to false.
+- The record is deleted at the end of a remove; when a tool fails it is kept, to remove again.
+- **A record from before claims** (no `claims: true`) is migrated once, at the next `anfs install`
+  or `anfs remove` (`_stack_migrate`): each package and skill it holds that is still there is
+  claimed by the stack in its tool (`before: false`: the stack's claim alone, `PPM_MISSING_BY=none
+  ppm install -y --stack <id> ...`, so `anfs remove` still removes it; `before: true`: the
+  person's claim kept, ppm's `hand` for a tracker with no `by:`, `psm install` by hand too). Then
+  the record says `claims: true` and its packages and skills lose `before:`. A tool that fails or
+  is missing leaves the record as it was, said, and it is tried again next time.
+
+## Records (lib/anfs/record.sh)
+
+What a tool installed, and **who asked for it**, is that tool's own record (plan
+resources/05-records). The tools share how they write one, not its layout:
+
+| Tool | Its record of what is installed | Who asked (`by:`) |
+| --- | --- | --- |
+| ppm | a tracker per package layer, `~/.local/state/ppm/installed/<source>/<pkg>.yml` (`version`, `installed_at`, `by`, `config_only`, `files`, `links`, `installed_deps`, `resources`) | yes |
+| psm | one file, `$PSM_STATE_HOME/skills.yml`, an entry per address (psm: skills, above) | yes |
+| anfs stacks | `~/.local/state/anfs/stacks/<source>/<stack>.yml`: what the stack did (Stacks) | the tools' `by:` for packages and skills; `before:` for the rest |
+| pcm, pmm, wsm | podman's labels, a machine's `state.yml`, a space's links: the thing itself | not yet |
+
+- **`lib/anfs/record.sh`**: `anfs_record_lock <dir>` (the tool's run lock over files.sh's
+  `anfs_lock`: 75 when another run holds it, 10 s of tries; a child of the holder, a hook or a
+  callback running the same tool, passes: `ANFS_RECORD_HELD`), `anfs_record_unlock`,
+  `anfs_record_write <file> <text>` (atomic: `anfs_write_atomic`), and the `by:` list of a YAML
+  node: `anfs_record_by`, `anfs_record_claim`, `anfs_record_unclaim`, `anfs_record_set_by`,
+  `anfs_record_unclaimed` (a node with no `by:` reads as nobody, or as a given default: ppm's
+  `hand`). It owns no schema: pcm's labels, pmm's `state.yml` and wsm's links stay what they are.
+- **The `by` vocabulary**, one word each: `hand` (the person: `ppm install`, `psm add`),
+  `stack:<source>/<stack>` (`anfs install`: `--stack <source>/<stack>`), `dep:<source>/<pkg>`
+  (ppm: an installed layer depends on it), `package:<source>/<pkg>` (a package asks for it: psm,
+  not built yet). **A thing is removed only when its `by` is empty.** The docs say "asked by";
+  ppm's `claims.yml` (`ppm file claim`) is about who owns a file and keeps its name.
+- **ppm** (`lib/ppm/by.sh`):
+  - `ppm install` adds `hand` (or `stack:<id>` with `--stack`) to each layer of what it was asked
+    for, and `dep:<layer>` to each layer a resolved layer depends on (a bare name: every layer
+    of it), the dependencies already installed and left as they are included. A stack's install
+    leaves what it names as it is when every layer is installed, at any version, and claims it.
+  - A tracker with no `by:` (written before it existed) reads as `hand`: nothing installed already
+    is ever pruned unasked. A resource handler's seed (no `version`) is nobody's.
+    `PPM_MISSING_BY=none` (anfs's migration only) makes such a tracker nobody's when a claim is
+    added to it.
+  - `ppm remove [--stack <id>]` drops that claim; a layer goes only when nobody else asks for it
+    (dep: claims of layers no longer installed do not count; an installed layer whose package.yml
+    depends on it does, recorded or not). Otherwise `keep   <layer>: still asked for by <who>`, its
+    tracker rewritten with who is left. A hand remove of what installed packages depend on, with
+    nothing else asking, is refused, naming them, and changes nothing (exit 1; one named in the
+    same run is removed first, in any order); `-f` removes it anyway, saying who asked and what it
+    breaks. A layer removed drops its `dep:` claims from every tracker; `ppm move` renames them.
+  - `ppm prune [-n] [-y]`: the layers nobody asks for, dependents first, removed (asks; `-n`
+    lists).
+  - **From the record**: a layer whose source no longer has its package (`gone` in `ppm list`) is
+    removed from its tracker (`ppm remove <source>/<pkg>` or a bare name): its links that still
+    point where the package was, its links out of the tree, resources, brew deps, backups, the
+    tracker; no hooks. A bare name removes only the layers installed, and runs only their hooks
+    (`Not installed: <name>` when none is); `<source>/<pkg>` with a source runs its remove as
+    before, installed or not. `implode` removes whatever asked.
+  - `-c` is recorded: `config_only: true` (a `-c` install over a full one does not set it; a full
+    install clears it). `ppm show` says it, and who asked (`Asked for by:`).
+  - Trackers are written whole and atomically; one ppm run at a time changes what is installed
+    (`$PPM_STATE_HOME/run.lock`: install and prune but `-n`, remove, implode, move, file).
 
 ## pcm: containers
 
@@ -622,12 +696,17 @@ else is npx's, and whoever asks sets the scope.** `packages/psm/AGENTS.md` has t
   in the source changes every install at once. **Live means the checkout's branch**: work on a
   skill in a worktree; it changes everywhere when merged.
 - **Who asks sets the scope**: the person, everywhere, through a stack's `skills:` (in their user
-  source; `anfs install` runs `psm install --stack`); by hand on this host, `psm add`; a space,
+  source; `anfs install` runs `psm install --stack <source>/<stack>`); by hand on this host, `psm add`; a space,
   its `space.yml` `skills:` (wsm, below). A space never asks for a user-scope skill.
-- **psm's record**, `$PSM_STATE_HOME/skills.yml`: each install's address, how (`link`, `npx`),
-  scope and who asked (`stack`, `hand`). `psm remove` drops one claim and removes the skill only
-  when nobody asks; `prune` takes dead links and npx skills nobody recorded. `~/.config/psm/*.yml`
-  and `psm repo` are gone (`example.yml` is the migration note).
+- **psm's record**, `$PSM_STATE_HOME/skills.yml`: each install's canonical address and the
+  addresses it was asked for by (`asked`), how (`link`, `npx`), scope, the source's commit (`ref`,
+  a link) or npx's version, and who asked (`by`: `hand`, `stack:<source>/<stack>`; Records,
+  below). `psm remove [--stack <id>]` drops one claim and removes the skill only when nobody
+  asks. A linked skill's directory is re-resolved, not trusted: one moved to another source is
+  `moved` in `psm ls`, and `psm sync` links it from there, claims kept. `prune` takes npx skills
+  nobody recorded, and only says which links lost their skill (`missing src`, still asked for:
+  `psm remove`). `~/.config/psm/*.yml` and `psm repo` are gone (`example.yml` is the migration
+  note).
 - Package-attached skills (`package.yml` `skills:`) are not built (the plan's step 5, waiting
   for the person); `psm install <source>/` (every skill of a source) stays until they are.
 
@@ -1436,14 +1515,14 @@ The keys, which are the interface:
 
 | Command | Keys |
 | --- | --- |
-| `ppm list` (`--status=installed,outdated`: what is installed; an installed package no source has is listed too) | `package` (`source/name`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; null: not installed), `version` (the installed one, else the source's), `description` (package.yml's; null: none), `categories` (a list: package.yml's `categories:`) (the last two `--json` only) |
+| `ppm list` (`--status=installed,outdated,gone`: what is installed; an installed package no source has is listed too) | `package` (`source/name`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; `gone`: installed, and no source has the package any more; null: not installed), `version` (the installed one, else the source's), `description` (package.yml's; null: none), `categories` (a list: package.yml's `categories:`), `by` (a list: who asked, Records; `[]` when not installed) (the last three `--json` only) |
 | `pcm list` | `container` (`source/name`), `status` (`running`, `stopped`, either with `, shadowed`, or `shadowed`; null: never started), `version`, `from` (`source/<alias>`, `local`, as `pmm list`'s); `description`, `upstream`, `license`, `url`, `memory`, `toolkit` (from `container.yml`; `--json` only) |
 | `pcm ps` | `name` (the service's name), `status` (podman's: `Up 2 hours (healthy)`), `service` (the compose service; a one-off's container name), `image`, `ports` (a list: `127.0.0.1:5432->5432/tcp`), `from` (as `pcm list`'s); `container` (podman's name), `oneoff` (`true`; null) (the last two `--json` only) |
 | `pcm snapshot list` | `name`, `status` (`active`: the one the service runs from; null) |
 | `pmm list` (`-a`: in a project, every machine, not only the project's) | `machine` (`source/name`; the plain name: run from an image, or the definition is gone; `<project>/<name>`: a project's), `status` (`running`, `stopped`, `defined`, `shadowed`, `orphan`: a project's whose pmm.yml is gone, moved or no longer has it, `running, orphan`), `image`, `address`, `from` (`source/<alias>`, `local`, or a project's pmm.yml, its whole path; null: run from an image, or the definition is gone) |
 | `pmm image list` | `image` (`source/name`; the plain name: the definition is gone), `status` (`built`, `stale`, `unbuilt`, `shadowed`), `arch` (null: not built), `key`, `disk` (a tart build: its VM's name), `backend`, `user`, `sshkey`, `held` (a list: `web1`, `web1@s1`), `built` (when), `tested` (true when this build passed `image test`) |
 | `pmm network list` | `network` (`source/name`; the plain name: made with `network create`, or the definition is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |
-| `psm list` | `skill` (the address as recorded: `<source>/<name>`, `owner/repo`, `owner/repo:<name>`), `status` (`ok`, `partial`, `missing`, `replaced`, `missing src`, `waiting`, `unknown`; with `--all` also null: a source's skill not installed, and `shadowed`), `how` (`link`, `npx`), `by` (`stack`, `hand`, comma-separated), `name`, `path` (the skill's directory, or the npx repo) |
+| `psm list` | `skill` (the address as recorded, canonical: `<source>/<name>`, `owner/repo`, `owner/repo:<name>`), `status` (`ok`, `partial`, `missing`, `replaced`, `moved`: its skill is elsewhere now, `psm sync` links it; `missing src`, `waiting`, `unknown`; with `--all` also null: a source's skill not installed, and `shadowed`), `how` (`link`, `npx`), `by` (`hand`, `stack:<source>/<stack>`, comma-separated), `name`, `path` (the skill's directory as last linked, or the npx repo), `asked` (a list: the addresses it was asked for by), `ref` (a link: the source's commit; npx: its version; null: unknown) (the last four `--json` only) |
 | `wsm list` | `space` (the id: `lgat`, `lgat/tech/web`), `status` (`ok`, `partial`, `not in the source`, `invalid`: space.yml's `links:` or `files:` refused, the note its first error; null: not installed), `dir` (null: not installed), `note` (`2 missing, 1 leftover`: the counts of `missing`, `wrong`, `in the way` and `leftover`, then `coordinator outdated`; then `no id`, `invalid id`, `duplicate id (also <space>)`), `missing`, `wrong`, `in_the_way`, `leftover` (counts, `--json` only), `id` (the space's `id:`; null: none); `wsm list <id> --json` adds `files` (`[{file, status}]`) and `links` (`[{dest, src, status}]`: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`) |
 | `wsm skill list` | `skill` (`<space id>/<name>`; `<space id>/*` for a whole remote repo), `status` (`ok`, `partial`, `missing`, `waiting`: no agent yet, `*`; a linked one `replaced`, `missing src`; null: the space is not installed), `repo` (as the CLI is given it: a path resolved; a linked skill's address), `space`, `name` (the last three `--json` only) |
 | `wsm repo list` | `repository` (`<space id>/<path>`), `status` (a clone's state, below; `missing`, `not a repo`, `not installed`, `no path`, `invalid`), `url`, `ahead`, `space`, `path`, `dir` (the clone's path; null while its space is not installed) (the last four `--json` only) |
@@ -2341,7 +2420,7 @@ need not be up; a run is its id or the id's last 8 characters:
 - `~/.config/anfs/anfs.env` — anfs's settings (`ANFS_*`, Homebrew's), linked from core/anfs (see
   Configuration); `~/.config/<tool>/<tool>.env` each tool's, linked from its package
 - `~/.config/<tool>/<tool>.local.env` — this machine's values (yours, never shipped)
-- `~/.local/state/ppm/installed/<repo>/<pkg>.yml` — per-package install tracker (version, timestamp, linked `files` — a directory link is one —, `links` out of the tree, `installed_deps`, `resources`)
+- `~/.local/state/ppm/installed/<repo>/<pkg>.yml` — per-package install tracker (version, timestamp, `by` (who asked: Records), `config_only`, linked `files` — a directory link is one —, `links` out of the tree, `installed_deps`, `resources`); written atomically under `~/.local/state/ppm/run.lock`
 - `~/.local/state/anfs/callbacks/ppm.yml` — packages registered for post-run callbacks (`anfs_callback_register ppm ...`; lib/anfs/callbacks.sh)
 - `~/.local/state/ppm/installed/protected.yml` — files `ppm file protect` detached from ppm; seeded into the installer's skip list so they are never re-linked
 - `~/.local/state/wsm/backup/` — what `wsm install -f` moved aside; wsm's only state (what is installed is read off the links)
@@ -2821,7 +2900,10 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
   manifest.sh  # links:, files:, platforms: of a package.yml or space.yml (bash 3.2, bootstrap set; yq):
                # anfs_manifest_read, anfs_manifest_plan, anfs_manifest_match
   files.sh     # real files in a target (bash 3.2, bootstrap set): anfs_files_plan / anfs_files_apply,
-               # copy-if-missing; the file operations of linker plan 03 go here
+               # copy-if-missing; the file operations of linker plan 03 go here; anfs_lock,
+               # anfs_write_atomic
+  record.sh    # install records: the run lock, atomic writes, the by: list (anfs_record_*). See
+               # "Records"
   platform.sh  # platform() (macos/debian/fedora) and os() (macos/linux), bash 3.2, bootstrap set
   log.sh       # anfs_info/warn/die/fail/debug, the log file (anfs log), ANFS_DEBUG, ANFS_TRACE
   callbacks.sh # anfs_callback_register/unregister/emit/list/file: events across processes
@@ -2911,6 +2993,8 @@ packages/ppm/home/.local/lib/ppm/
   sources.sh     # collect_repos() (the sources holding packages/), update_ppm_if_needed()
   packages.sh    # list, show, path, deps; collect_packages(), find_package_dirs() and resolve_deps()
                  # (over resolve.sh), package.yml reads, install trackers
+  by.sh          # who asked (by:): the install's claims, remove's decision and the dependents
+                 # guard, prune. See "Records"
   installer.sh   # install (and install -n), remove; install_single_package(), remover(),
                  # stow_package() (the manifest, one plan over links, copies and links out of the tree,
                  # -f, then all of them), plan_package() (-n), unstow_package(),
