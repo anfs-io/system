@@ -199,16 +199,19 @@ psm() { "$PSM" "$@"; }
 @test "remove: only once nobody asks; a stack's claim and a hand's are separate" {
   source_dir acme
   skill acme hello
-  psm install --stack acme/hello >/dev/null
+  psm install --stack acme/base acme/hello >/dev/null
   psm add acme/hello >/dev/null
-  [ "$(yq -r '.skills[0].by | join(",")' "$REC")" = "stack,hand" ]
+  [ "$(yq -r '.skills[0].by | join(",")' "$REC")" = "stack:acme/base,hand" ]
   run psm remove acme/hello </dev/null
   [ "$status" -eq 77 ]
   run psm remove -y hello
   [ "$status" -eq 0 ]
-  [[ "$output" == *"keep   acme/hello: still asked for by stack"* ]]
+  [[ "$output" == *"keep   acme/hello: still asked for by stack:acme/base"* ]]
   [ -L "$HOME/.agents/skills/hello" ]
-  run psm rm -y --stack acme/hello
+  # another stack letting go is not this one's claim
+  run psm rm -y --stack acme/other acme/hello
+  [[ "$output" == *"keep   acme/hello: still asked for by stack:acme/base"* ]]
+  run psm rm -y --stack acme/base acme/hello
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/.agents/skills/hello" ] && [ ! -e "$HOME/.claude/skills/hello" ]
   [ "$(yq -r '.skills | length' "$REC")" = 0 ]
@@ -226,13 +229,77 @@ psm() { "$PSM" "$@"; }
   [ "${lines[1]}" = "remove hand -g -y -a pi" ]
 }
 
-@test "the stack's list: install --stack records stack; list --json is what anfs reads (skill, status)" {
+@test "the stack's list: install --stack records stack:<id>; list --json is what anfs reads (skill, status, asked)" {
   source_dir acme
   skill acme hello
-  run psm install -y --stack acme/hello
+  run psm install -y --stack acme/base acme/hello
   [ "$status" -eq 0 ]
   run psm ls --json
-  [ "$(yq -p json -r '.[0] | .skill + " " + .status + " " + .by' <<< "$output")" = "acme/hello ok stack" ]
+  [ "$(yq -p json -r '.[0] | .skill + " " + .status + " " + .by' <<< "$output")" = "acme/hello ok stack:acme/base" ]
+  [ "$(yq -p json -r '.[0].asked | join(" ")' <<< "$output")" = "acme/hello" ]
+  run psm install -y --stack bad acme/hello
+  [ "$status" -eq 64 ]
+}
+
+@test "the record: a bare stack claim (psm 0.2) is replaced by a stack's named claim" {
+  source_dir acme
+  skill acme hello
+  psm add acme/hello >/dev/null
+  yq -i '.skills[0].by = ["stack", "hand"]' "$REC"
+  psm install -y --stack acme/base acme/hello >/dev/null
+  [ "$(yq -r '.skills[0].by | join(",")' "$REC")" = "hand,stack:acme/base" ]
+}
+
+@test "the record: the address asked for and the canonical one; remove finds it by either" {
+  source_dir acme
+  skill acme hello
+  psm add owner/repo:hello >/dev/null
+  [ "$(yq -r '.skills[0].address' "$REC")" = acme/hello ]
+  [ "$(yq -r '.skills[0].asked | join(" ")' "$REC")" = "acme/hello owner/repo:hello" ]
+  run psm rm -y owner/repo:hello
+  [ "$status" -eq 0 ]
+  [ "$(yq -r '.skills | length' "$REC")" = 0 ]
+}
+
+@test "the record: a linked skill's source commit (ref); written whole, nothing left beside it" {
+  source_dir acme
+  skill acme hello
+  git -C "$T/srcs/acme" init -q && git -C "$T/srcs/acme" add . &&
+    git -C "$T/srcs/acme" -c user.email=t@t -c user.name=t commit -qm init
+  psm add acme/hello >/dev/null
+  [ "$(yq -r '.skills[0].ref' "$REC")" = "$(git -C "$T/srcs/acme" rev-parse --short HEAD)" ]
+  [ -z "$(find "$XDG_STATE_HOME/psm" -name '.*tmp*')" ]
+}
+
+@test "a moved skill: list says moved, sync links it from where it is, its claims kept" {
+  source_dir acme
+  source_dir beta
+  skill acme hello
+  psm install -y --stack acme/base acme/hello >/dev/null
+  psm add acme/hello >/dev/null
+  mkdir -p "$T/srcs/beta/skills" && mv "$T/srcs/acme/skills/hello" "$T/srcs/beta/skills/hello"
+  [ "$(psm ls --json | yq -p json -r '.[0].status')" = moved ]
+  run psm sync
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"moved  acme/hello -> beta/hello"* ]]
+  [ "$(cd -P "$HOME/.agents/skills/hello" && pwd)" = "$T/srcs/beta/skills/hello" ]
+  [ "$(cd -P "$HOME/.claude/skills/hello" && pwd)" = "$T/srcs/beta/skills/hello" ]
+  [ "$(yq -r '.skills[0] | .address + " " + (.by | join(","))' "$REC")" = "beta/hello stack:acme/base,hand" ]
+  [ "$(psm ls --json | yq -p json -r '.[0].status')" = ok ]
+  run psm prune -y
+  [ "$(yq -r '.skills | length' "$REC")" = 1 ]
+}
+
+@test "the run lock: another psm run changing the record is 75" {
+  mkdir -p "$XDG_STATE_HOME/psm/run.lock"
+  sleep 30 & local holder=$!
+  echo "$holder" > "$XDG_STATE_HOME/psm/run.lock/pid"
+  run psm sync
+  kill "$holder"; wait "$holder" 2>/dev/null || true
+  [ "$status" -eq 75 ]
+  [[ "$output" == *"another psm run"* ]]
+  run psm ls
+  [ "$status" -eq 0 ]
 }
 
 @test "sync: links into a harness installed later; an npx address waits for an agent" {
@@ -266,7 +333,7 @@ psm() { "$PSM" "$@"; }
   [ -L "$HOME/.agents/skills/hello" ]
 }
 
-@test "prune: a dead link (its skill gone from the source) and an unrecorded npx skill, asking first" {
+@test "prune: an unrecorded npx skill, asking first; a link whose skill is gone is said, kept with its claims" {
   source_dir acme
   skill acme hello
   psm add acme/hello owner/repo >/dev/null
@@ -275,14 +342,16 @@ psm() { "$PSM" "$@"; }
   export NPX_LIST='[{"name":"stray","agents":["Pi"],"source":""},{"name":"x","agents":["Pi"],"source":"owner/repo"}]'
   run psm prune </dev/null
   [ "$status" -eq 77 ]
-  [[ "$output" == *"gone        acme/hello"* ]]
+  [[ "$output" == *"missing src  acme/hello: still asked for by hand (psm remove acme/hello)"* ]]
   [[ "$output" == *"unrecorded  stray"* ]]
   [[ "$output" != *"unrecorded  x"* ]]   # what a recorded * repo installed is asked for
   run psm prune -y
   [ "$status" -eq 0 ]
-  [ ! -L "$HOME/.agents/skills/hello" ] && [ ! -L "$HOME/.claude/skills/hello" ]
   [ "$(cat "$NPX_LOG")" = "remove stray -g -y -a pi" ]
-  [ "$(yq -r '[.skills[].address] | join(" ")' "$REC")" = "owner/repo" ]
+  [ "$(yq -r '[.skills[].address] | join(" ")' "$REC")" = "acme/hello owner/repo" ]
+  run psm rm -y acme/hello
+  [ "$status" -eq 0 ]
+  [ ! -L "$HOME/.agents/skills/hello" ] && [ ! -L "$HOME/.claude/skills/hello" ]
 }
 
 @test "old ~/.config/psm configs are no longer read, and said so; the repo commands are gone" {

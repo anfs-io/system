@@ -27,6 +27,11 @@ source "$ANFS_LIB_DIR/sources.sh"
 source "$ANFS_LIB_DIR/resolve.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/link.sh"
+# The record's run lock, atomic writes and by: (plan resources/05-records)
+# shellcheck source=/dev/null
+source "$ANFS_LIB_DIR/files.sh"
+# shellcheck source=/dev/null
+source "$ANFS_LIB_DIR/record.sh"
 # The engine: addresses, links, agents, the skills CLI (the global scope, -g, here)
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/skill.sh"
@@ -51,16 +56,16 @@ Anything else (owner/repo, owner/repo:<skill>, a URL) is npx skills's.
 <source>/ is every skill of a source (asks). Installing again puts a
 link back that npx replaced." --alias add \
   --opt "-y --yes: Do not ask before installing a whole source/" \
-  --opt "--stack: A stack asks (anfs install runs this); else by hand" --arg "address..."
-cli_cmd list "Each recorded skill: ok, partial, missing, replaced, waiting" --alias ls --alias status \
+  --opt "--stack STACK: A stack asks (anfs install runs this); else by hand" --arg "address..."
+cli_cmd list "Each recorded skill: ok, partial, missing, replaced, moved, waiting" --alias ls --alias status \
   --opt "-a --all: Every source's skill too, recorded or not" \
-  --table "SKILL:skill STATUS:status HOW:how BY:by :name :path"
+  --table "SKILL:skill STATUS:status HOW:how BY:by :name :path :asked[] :ref"
 cli_cmd remove "Let go of skills; removed once nobody asks for them" --alias rm \
   --opt "-y --yes: Do not ask before removing" \
-  --opt "--stack: A stack lets go (anfs remove runs this); else by hand" --arg "skill..."
+  --opt "--stack STACK: A stack lets go (anfs remove runs this); else by hand" --arg "skill..."
 cli_cmd sync "Put every recorded skill in place for every harness"
 cli_cmd update "Update the npx skills, then sync"
-cli_cmd prune "Remove skills nobody asks for: dead links, unrecorded npx skills" \
+cli_cmd prune "Remove npx skills nobody recorded; say which links lost their skill" \
   --opt "-y --yes: Do not ask before removing them"
 cli_group agents "The agents skills are installed for"
 cli_cmd "agents list" "Agent ids detected from installed ppm packages" --alias ls \
@@ -74,6 +79,29 @@ cli_cmd cd "Change to the config directory (requires the psm shell function)"
 cli_cmd implode "Remove every skill and psm's config and record" --opt "-y --yes: Do not ask before imploding"
 cli_standard
 
+# Who asks (--stack <source>/<stack>: a stack; else the person), and the run lock for what changes
+# the record (lib/anfs/record.sh): 75 when another psm run holds it
+PSM_CLAIM=hand PSM_RUN_LOCK=""
+cli_before_command() {
+  PSM_CLAIM=hand
+  if [[ -n "${CLI_OPT[stack]:-}" ]]; then
+    [[ "${CLI_OPT[stack]}" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] ||
+      cli_usage_err "--stack takes a stack's <source>/<name>, not '${CLI_OPT[stack]}'"
+    PSM_CLAIM="stack:${CLI_OPT[stack]}"
+  fi
+  case "$CLI_COMMAND" in
+    install|remove|sync|update|prune|implode|"agents remove") ;;
+    *) return 0 ;;
+  esac
+  PSM_RUN_LOCK="$PSM_STATE_HOME/run.lock"
+  if ! anfs_record_lock "$PSM_RUN_LOCK"; then
+    PSM_RUN_LOCK=""
+    echo "psm: another psm run is changing the skills ($ANFS_LOCK_WHY); run this again once it is done" >&2
+    exit 75
+  fi
+}
+trap '[[ -z "$PSM_RUN_LOCK" ]] || anfs_record_unlock "$PSM_RUN_LOCK"' EXIT
+
 cmd_cd() { echo "psm cd needs the psm shell function (source ~/.config/sh/20-tools/psm.sh)" >&2; exit 1; }
 
 cli_help_epilogue() {
@@ -86,9 +114,11 @@ Addresses:
 
 Who asks sets the scope. The person's list is a stack's skills: (stack.yml in
 their user source; anfs install <stack>); psm add is this host's, by hand.
-psm records each install in $PSM_STATE_HOME/skills.yml: the address, how
-(link or npx) and who asked (stack, hand). remove takes a skill away only
-once nobody asks for it. A space's skills are wsm's (space.yml skills:).
+psm records each install in $PSM_STATE_HOME/skills.yml: the address (and
+the ones it was asked for by), how (link or npx), the source's commit or
+npx's version, and who asked (hand, stack:<source>/<stack>). remove takes a
+skill away only once nobody asks for it. A skill moved to another source
+is linked from there by sync. A space's skills are wsm's (space.yml skills:).
 
 Live means the checkout's branch: a linked skill is whatever branch its
 source's checkout is on. Work in a worktree; the skill changes everywhere
@@ -116,20 +146,31 @@ _abbreviate() { anfs_display "$1"; }
 
 # --- The record -----------------------------------------------------------------------------
 #
-# $PSM_STATE_HOME/skills.yml, one entry per address:
+# $PSM_STATE_HOME/skills.yml, one entry per address (canonical: a source's skill is <source>/<name>
+# however it was asked for):
 #   skills:
-#     - {address: core/pmm-images, name: pmm-images, how: link, scope: user,
-#        dir: <the skill's directory>, by: [stack, hand], installed_at: <utc>}
-#     - {address: owner/repo, name: "*", how: npx, scope: user, repo: owner/repo, by: [hand], ...}
+#     - {address: core/pmm-images, asked: [core/pmm-images, anfs-io/system:pmm-images],
+#        name: pmm-images, how: link, scope: user, dir: <the skill's directory, as last linked>,
+#        ref: <the source's commit>, by: [stack:core/system, hand], installed_at: <utc>}
+#     - {address: owner/repo, name: "*", how: npx, scope: user, repo: owner/repo, version: <npx's>,
+#        by: [hand], ...}
+# by: is lib/anfs/record.sh's vocabulary (hand, stack:<id>). A bare `stack` (psm 0.2) is a stack's
+# claim before claims named the stack: anfs's migration replaces it (stacks.sh). Written whole and
+# atomically, under the run lock (bin: cli_before_command).
 
 REC=""
 _rec_file() { REC="$PSM_STATE_HOME/skills.yml"; }
 
-# Every entry as "<address>|<name>|<how>|<dir or repo>|<by csv>"
+# Every entry as "<address>|<name>|<how>|<dir or repo>|<by csv>"; with full, also "|<asked csv>|<ref>"
 _rec_rows() {
   _rec_file
   [[ -f "$REC" ]] || return 0
-  yq -r '.skills[]? | [.address, .name, .how, (.dir // .repo // ""), ((.by // []) | join(","))] | join("|")' "$REC"
+  if [[ "${1:-}" == full ]]; then
+    yq -r '.skills[]? | [.address, .name, .how, (.dir // .repo // ""), ((.by // []) | join(",")),
+      ((.asked // []) | join(",")), (.ref // .version // "")] | join("|")' "$REC"
+  else
+    yq -r '.skills[]? | [.address, .name, .how, (.dir // .repo // ""), ((.by // []) | join(","))] | join("|")' "$REC"
+  fi
 }
 
 # The entry for <address> (canonical), as _rec_rows prints it; 1 when there is none
@@ -140,36 +181,86 @@ _rec_get() {
   printf '%s\n' "$row"
 }
 
-# Record <address> (from anfs_skill_parse's variables) as asked for by <by>
-_rec_put() {
-  local by="$1"
+# The record with <yq expression> applied, written atomically (PSM_* in the environment)
+_rec_edit() {
+  local out
   _rec_file
+  [[ -f "$REC" ]] || anfs_record_write "$REC" $'skills: []\n' || return 1
+  out=$(yq "$1" "$REC") || return 1
+  anfs_record_write "$REC" "$out"$'\n'
+}
+
+# What the parsed skill is at: a linked skill's source commit (short), an npx skill's version as
+# npx's lock records it (its folder hash); nothing when neither says
+_rec_ref() {
+  local src lock="$HOME/.agents/.skill-lock.json"
+  if [[ "$ANFS_SKILL_HOW" == link ]]; then
+    src=$(cd -P -- "$ANFS_SKILL_DIR/../.." 2>/dev/null && pwd -P) || return 0
+    git -C "$src" rev-parse --short HEAD 2>/dev/null || true
+  elif [[ "$ANFS_SKILL_NAME" != '*' && -f "$lock" ]]; then
+    PSM_N="$ANFS_SKILL_NAME" yq -p json -r '.skills[strenv(PSM_N)] | (.skillFolderHash // .version // "")' "$lock" 2>/dev/null || true
+  fi
+}
+
+# Record <address> (from anfs_skill_parse's variables) as asked for by <by>, under <asked> (the
+# address as given). A stack's claim replaces a bare `stack` (the claim psm 0.2 wrote).
+# Usage: _rec_put <by> [asked]
+_rec_put() {
+  local by="$1" asked="${2:-$ANFS_SKILL_ADDR}" key=dir val="$ANFS_SKILL_DIR" rk=ref
+  [[ "$ANFS_SKILL_HOW" == link ]] || key=repo val="$ANFS_SKILL_REPO" rk=version
   mkdir -p "$PSM_STATE_HOME"
-  [[ -f "$REC" ]] || printf 'skills: []\n' > "$REC"
-  local key=dir val="$ANFS_SKILL_DIR"
-  [[ "$ANFS_SKILL_HOW" == link ]] || key=repo val="$ANFS_SKILL_REPO"
   # The entry goes last, built whole: <by> joins those who ask, installed_at stays the first
   PSM_A="$ANFS_SKILL_ADDR" PSM_N="$ANFS_SKILL_NAME" PSM_H="$ANFS_SKILL_HOW" PSM_K="$key" PSM_V="$val" \
-  PSM_B="$by" PSM_T="$(date -u +%Y-%m-%dT%H:%M:%SZ)" yq -i '
+  PSM_B="$by" PSM_Q="$asked" PSM_RK="$rk" PSM_R="$(_rec_ref)" PSM_T="$(date -u +%Y-%m-%dT%H:%M:%SZ)" _rec_edit '
     ((.skills // []) | map(select(.address == strenv(PSM_A))) | .[0]) as $e |
+    ((($e | .by) // []) | map(select(. != "stack" or (strenv(PSM_B) | test("^stack:") | not)))) as $by |
     .skills = ((.skills // []) | map(select(.address != strenv(PSM_A)))) +
-      [{"address": strenv(PSM_A), "name": strenv(PSM_N), "how": strenv(PSM_H), "scope": "user",
-        strenv(PSM_K): strenv(PSM_V), "by": ((($e | .by) // []) + [strenv(PSM_B)] | unique),
-        "installed_at": (($e | .installed_at) // strenv(PSM_T))}]' "$REC"
+      [{"address": strenv(PSM_A),
+        "asked": ((($e | .asked) // [strenv(PSM_A)]) + [strenv(PSM_Q)] | unique),
+        "name": strenv(PSM_N), "how": strenv(PSM_H), "scope": "user",
+        strenv(PSM_K): strenv(PSM_V), "by": ($by + [strenv(PSM_B)] | unique),
+        "installed_at": (($e | .installed_at) // strenv(PSM_T))} +
+       ((strenv(PSM_R) | select(. != "") | {strenv(PSM_RK): .}) // {})]'
 }
 
 # Drop <by>'s claim on <address>; prints who still asks (csv)
 _rec_unclaim() {
   _rec_file
   [[ -f "$REC" ]] || return 0
-  PSM_A="$1" PSM_B="$2" yq -i '(.skills[] | select(.address == strenv(PSM_A))).by -= [strenv(PSM_B)]' "$REC"
+  PSM_A="$1" PSM_B="$2" _rec_edit '(.skills[] | select(.address == strenv(PSM_A))).by -= [strenv(PSM_B)]'
   PSM_A="$1" yq -r '.skills[] | select(.address == strenv(PSM_A)) | (.by // []) | join(",")' "$REC"
 }
 
 _rec_del() {
   _rec_file
   [[ -f "$REC" ]] || return 0
-  PSM_A="$1" yq -i '.skills |= map(select(.address != strenv(PSM_A)))' "$REC"
+  PSM_A="$1" _rec_edit '.skills |= map(select(.address != strenv(PSM_A)))'
+}
+
+# A linked skill moved: its entry is <new address> at <dir> now, the old address kept in asked:
+# Usage: _rec_move <old address> <new address> <dir>
+_rec_move() {
+  PSM_A="$1" PSM_N="$2" PSM_D="$3" PSM_R="$(_rec_ref)" _rec_edit '
+    (.skills[] | select(.address == strenv(PSM_A))) |= (
+      .asked = ((.asked // [strenv(PSM_A)]) + [strenv(PSM_A)] | unique) |
+      .address = strenv(PSM_N) | .dir = strenv(PSM_D) |
+      (select(strenv(PSM_R) != "") | .ref = strenv(PSM_R)) // .)'
+}
+
+# Where a recorded link's skill is now (RES_ADDR, RES_DIR): its address as recorded, else the
+# highest-priority source's skill of its name (it moved); 1 when no source has it. Sets
+# anfs_skill_parse's variables to it.
+# Usage: _skill_resolve <address> <name>
+_skill_resolve() {
+  RES_ADDR="" RES_DIR=""
+  local a
+  for a in "$1" "$2"; do
+    if anfs_skill_parse "$a" 2>/dev/null && [[ "$ANFS_SKILL_HOW" == link ]]; then
+      RES_ADDR="$ANFS_SKILL_ADDR" RES_DIR="$ANFS_SKILL_DIR"
+      return 0
+    fi
+  done
+  return 1
 }
 
 # Configs from before the record: no longer read, said once per run
@@ -261,8 +352,7 @@ _expand() {
 }
 
 cmd_install() {
-  local by=hand addr rc=0
-  ! ${CLI_OPT[stack]:-false} || by=stack
+  local by="$PSM_CLAIM" addr rc=0
   _expand "$@"
   [[ ${#ADDRS[@]} -gt 0 ]] || die "no skill in $*"
   # Every address is checked before anything is installed
@@ -271,7 +361,7 @@ cmd_install() {
   done
   for addr in "${ADDRS[@]}"; do
     anfs_skill_parse "$addr"
-    if _install_parsed; then _rec_put "$by"
+    if _install_parsed; then _rec_put "$by" "$addr"
     else rc=1; fi
   done
   return $rc
@@ -292,7 +382,7 @@ _npx_status() {
 }
 
 cmd_list() {
-  local all=${CLI_OPT[all]:-false} addr name how where by agents="" st npx=false
+  local all=${CLI_OPT[all]:-false} addr name how where by asked ref agents="" st npx=false
   local -A seen=()
   _old_configs
   if _rec_rows | awk -F'|' '$3 == "npx" { f = 1 } END { exit !f }'; then
@@ -301,26 +391,28 @@ cmd_list() {
     _load_installed
   fi
   {
-    while IFS='|' read -r addr name how where by; do
+    while IFS='|' read -r addr name how where by asked ref; do
       [[ -n "$addr" ]] || continue
       if [[ "$how" == link ]]; then
-        st=$(anfs_skill_link_state "$HOME" user "$name" "$where")
+        # moved: the skill is in another source now, or its directory is (psm sync links it)
+        if _skill_resolve "$addr" "$name" && [[ "$RES_DIR" != "$where" ]]; then st=moved
+        else st=$(anfs_skill_link_state "$HOME" user "$name" "$where"); fi
         seen[$name]=1
       else
         st=$(_npx_status "$name" "$where" "$agents")
       fi
-      anfs_row "$addr" "$st" "$how" "$by" "$name" "$where"
-    done < <(_rec_rows)
+      anfs_row "$addr" "$st" "$how" "$by" "$name" "$where" "${asked//,/ }" "$ref"
+    done < <(_rec_rows full)
     if $all; then
       local src dir
       local -A first=()
       while IFS='|' read -r src name dir; do
         [[ -n "$name" ]] || continue
         if [[ -n "${first[$name]:-}" ]]; then
-          anfs_row "$src/$name" shadowed link "" "$name" "$dir"
+          anfs_row "$src/$name" shadowed link "" "$name" "$dir" "" ""
         else
           first[$name]=1
-          [[ -n "${seen[$name]:-}" ]] || anfs_row "$src/$name" "" link "" "$name" "$dir"
+          [[ -n "${seen[$name]:-}" ]] || anfs_row "$src/$name" "" link "" "$name" "$dir" "" ""
         fi
       done < <(anfs_skill_source_skills)
     fi
@@ -333,12 +425,19 @@ cmd_sync() {
   while IFS='|' read -r addr name how where by; do
     [[ -n "$addr" ]] || continue
     if [[ "$how" == link ]]; then
-      ANFS_SKILL_ADDR="$addr" ANFS_SKILL_NAME="$name" ANFS_SKILL_DIR="$where"
-      if [[ ! -d "$where" ]]; then
-        warn "$addr: $(_abbreviate "$where") is gone (psm prune)"
+      # Re-resolved, not trusted: a skill moved to another source (or its source's checkout
+      # moved) is linked from where it is now, its claims kept
+      if ! _skill_resolve "$addr" "$name"; then
+        warn "$addr: no source has the skill $name any more (psm remove $addr)"
         rc=1
         continue
       fi
+      if [[ "$RES_DIR" != "$where" ]]; then
+        echo "moved  $addr -> $RES_ADDR ($(_abbreviate "$RES_DIR"))"
+        anfs_skill_unlink_dir "$HOME" user "$name" "$where"
+        _rec_move "$addr" "$RES_ADDR" "$RES_DIR"
+      fi
+      ANFS_SKILL_ADDR="$RES_ADDR" ANFS_SKILL_NAME="$name" ANFS_SKILL_DIR="$RES_DIR"
       _link_skill || rc=1
     else
       [[ -n "$agents" ]] || { anfs_skill_require || return 69; agents=$(_installed_agents); }
@@ -387,8 +486,11 @@ _uninstall() {
 
 # The record's entry an argument names: its address (as given or canonical) or its name
 _rec_find() {
-  local arg="$1" row
+  local arg="$1" row a
   if row=$(_rec_get "$arg"); then printf '%s\n' "$row"; return 0; fi
+  # an address it was asked for by (an npx address psm intercepted, the place it moved from)
+  a=$(_rec_file; [[ -f "$REC" ]] && PSM_Q="$arg" yq -r '.skills[] | select((.asked // []) | any_c(. == strenv(PSM_Q))) | .address' "$REC" | head -n1)
+  if [[ -n "$a" ]] && row=$(_rec_get "$a"); then printf '%s\n' "$row"; return 0; fi
   if anfs_skill_parse "$arg" 2>/dev/null && row=$(_rec_get "$ANFS_SKILL_ADDR"); then printf '%s\n' "$row"; return 0; fi
   row=$(_rec_rows | awk -F'|' -v n="$arg" '$2 == n { print; exit }')
   [[ -n "$row" ]] || return 1
@@ -396,8 +498,7 @@ _rec_find() {
 }
 
 cmd_remove() {
-  local by=hand arg row addr name how where left rc=0
-  ! ${CLI_OPT[stack]:-false} || by=stack
+  local by="$PSM_CLAIM" arg row addr name how where left rc=0
   anfs_confirm "remove takes $* away once nobody else asks for them" "Remove $*?"
   for arg in "$@"; do
     if ! row=$(_rec_find "$arg"); then
@@ -425,14 +526,18 @@ cmd_remove() {
 
 cmd_prune() {
   local addr name how where by n _a src _p
-  local -a dead=() orphans=()
+  local -a lost=() orphans=()
   local -A names=() repos=()
   while IFS='|' read -r addr name how where by; do
     [[ -n "$addr" ]] || continue
     names[$name]=1
     [[ "$how" != npx || "$name" != '*' ]] || repos[$where]=1
-    if [[ "$how" == link && ! -d "$where" ]]; then dead+=("$addr|$name|$where"); fi
+    if [[ "$how" == link ]] && ! _skill_resolve "$addr" "$name"; then lost+=("$addr|$by"); fi
   done < <(_rec_rows)
+  # A link whose skill no source has is still asked for: said, never pruned with its claims
+  for n in ${lost[@]+"${lost[@]}"}; do
+    printf 'missing src  %s: still asked for by %s (psm remove %s)\n' "${n%%|*}" "${n#*|}" "${n%%|*}"
+  done
   if anfs_skill_require 2>/dev/null; then
     _load_installed
     while IFS='|' read -r n _a src _p; do
@@ -441,21 +546,13 @@ cmd_prune() {
       orphans+=("$n")
     done <<< "$INSTALLED"
   fi
-  if [[ ${#dead[@]} -eq 0 && ${#orphans[@]} -eq 0 ]]; then
+  if [[ ${#orphans[@]} -eq 0 ]]; then
     echo "Nothing to prune"
     return 0
   fi
-  for n in ${dead[@]+"${dead[@]}"}; do printf 'gone        %s\n' "${n%%|*}"; done
-  for n in ${orphans[@]+"${orphans[@]}"}; do printf 'unrecorded  %s\n' "$n"; done
-  anfs_confirm "prune removes $(( ${#dead[@]} + ${#orphans[@]} )) skills nobody asks for" "Remove them?"
-  local rc=0 d
-  for d in ${dead[@]+"${dead[@]}"}; do
-    IFS='|' read -r addr name where <<< "$d"
-    _uninstall "$addr" "$name" link "$where"
-    _rec_del "$addr"
-  done
-  if [[ ${#orphans[@]} -gt 0 ]]; then anfs_skill_remove -g "${orphans[@]}" || rc=1; fi
-  return $rc
+  for n in "${orphans[@]}"; do printf 'unrecorded  %s\n' "$n"; done
+  anfs_confirm "prune removes ${#orphans[@]} skills nobody asks for" "Remove them?"
+  anfs_skill_remove -g "${orphans[@]}"
 }
 
 # --- Agents -------------------------------------------------------------------------------------

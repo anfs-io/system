@@ -33,21 +33,30 @@ in `anfs.env` (default `latest`), for both.
 
 | Who asks | Declared in | psm |
 | --- | --- | --- |
-| The person, everywhere | a stack in their user source (`stack.yml` `skills:`) | `anfs install` runs `psm install -y --stack`; `anfs remove` runs `psm remove -y --stack` |
+| The person, everywhere | a stack in their user source (`stack.yml` `skills:`) | `anfs install` runs `psm install -y --stack <source>/<stack>`; `anfs remove` runs `psm remove -y --stack <source>/<stack>` |
 | By hand, this host | nothing: the record only | `psm add <addr>` (`install`'s alias), `psm rm <addr>` |
 | A space | `space.yml` `skills:` | wsm's, in the space's directory; not in psm's record |
 | A package | (plan step 5, not built) | |
 
-**The record** is `$PSM_STATE_HOME/skills.yml`: one entry per address, `{address, name, how:
-link|npx, scope: user, dir (link) or repo (npx), by: [stack, hand], installed_at}`. `remove`
-drops one claim (`--stack` the stack's, else the hand's) and takes the skill away only once
-nobody asks (`keep   <addr>: still asked for by stack`). npx's lock file knows nothing of the
-links, and `npx skills update` leaves them alone, as intended.
+**The record** is `$PSM_STATE_HOME/skills.yml` (plan resources/05-records): one entry per
+canonical address, `{address, asked: [the addresses it was asked for by], name, how: link|npx,
+scope: user, dir (link: where it was last linked from) or repo (npx), ref (link: the source's
+short commit) or version (npx: its folder hash in npx's `~/.agents/.skill-lock.json`, when
+there), by: [hand, stack:<source>/<stack>], installed_at}`. `by` is lib/anfs/record.sh's
+vocabulary; a bare `stack` (psm 0.2) is replaced by the first named stack claim (anfs's migration
+makes one per stack record). `remove` drops one claim (`--stack <id>` that stack's, else the
+hand's) and takes the skill away only once nobody asks (`keep   <addr>: still asked for by
+stack:core/system`); it finds an entry by its address, any address in `asked`, or its name.
+Writes are whole and atomic, under a run lock (`$PSM_STATE_HOME/run.lock`: install, remove, sync,
+update, prune, implode, agents remove; 75 when another run holds it). npx's lock file knows
+nothing of the links, and `npx skills update` leaves them alone, as intended.
 
-- `psm ls` (`status` is an alias): `SKILL STATUS HOW BY` (`--json` adds `name`, `path`). STATUS
-  for a link: `ok`, `partial` (a harness folder lacks it), `missing`, `replaced` (something else
-  at `~/.agents/skills/<name>`: `npx skills add` run by hand over it), `missing src` (the skill is
-  gone from the source); for npx: `anfs_skill_status`'s, `waiting` (no agent yet), `unknown` (no
+- `psm ls` (`status` is an alias): `SKILL STATUS HOW BY` (`--json` adds `name`, `path`, `asked`,
+  `ref`). STATUS for a link: `ok`, `partial` (a harness folder lacks it), `missing`, `replaced`
+  (something else at `~/.agents/skills/<name>`: `npx skills add` run by hand over it), `moved`
+  (its directory is elsewhere now: its address resolves to another place, or only its name does,
+  in another source; `psm sync` unlinks the old place, records the new address, keeping the old
+  in `asked` and every claim, and links it), `missing src` (no source has it); for npx: `anfs_skill_status`'s, `waiting` (no agent yet), `unknown` (no
   npx). `--all` adds every source's skill not recorded (status null) and the shadowed ones.
   `anfs` reads `skill` and `status` (`ok`, `partial` count as installed).
 - `psm install <addr>` again puts a `replaced` link back: an npx copy of that name at the shared
@@ -55,8 +64,9 @@ links, and `npx skills update` leaves them alone, as intended.
   stays and fails (`in the way of <addr>: ...`). A dangling link there is replaced.
 - `psm sync` puts every recorded skill in place for what is installed now (ppm's callback runs it
   when an agent package comes); `update` is `npx skills update -g` (when anything is npx's), then
-  sync; `prune` removes dead links (`gone`: their skill left the source) and npx skills nobody
-  recorded (`unrecorded`), asking.
+  sync; `prune` removes npx skills nobody recorded (`unrecorded`), asking. A link whose skill no
+  source has is still asked for: prune says so (`missing src  <addr>: still asked for by ...`) and
+  leaves it to `psm remove`.
 - `psm agents rm <id>` unlinks psm's links from the folder that agent's package declares (unless
   it is the shared `~/.agents/skills` or an installed harness still declares it), then npx's.
 
