@@ -1226,7 +1226,7 @@ depends:
   command reads secrets declares them as `meta: {fnox: {wrap: {<command>: [<VAR>...]}}}`, which
   stack/fnox reads from every installed layer to wrap the command (its AGENTS.md, "Declared wraps").
   A package that provides something to another tool says so here too: a vsm backend declares
-  `meta: {vsm: {backend: 1password}}` (stack/op). **`ppm list --meta <key>`** (a dotted path under
+  `meta: {vsm: {backend: 1password}}` (stack/1password). **`ppm list --meta <key>`** (a dotted path under
   `meta:`, `vsm.backend`) lists only the packages that declare it, with its value (`VALUE` on a
   terminal, `value` in `--json`: a scalar as it is, a list space-separated, a map as JSON); `--all`
   adds those not installed, as for any list, and `--json` is every one. That is the one query for
@@ -1305,7 +1305,7 @@ cask:
   otherwise refuses the formula's dependencies from the same tap.
 - `ppm install` refuses packages whose `platforms` exclude this machine (`ppm install repo/` and `@category` skip them), then installs what is missing in one batch per manager before any hook runs: system packages (one sudo prompt), brew formulas, casks (on macOS and Linux). Only the Homebrew owner installs brew/cask; other users get the command to ask for.
 - A `system` map with entries for other distros but not this one (and no `linux` key) is an error.
-- Mise tools: link `home/.config/mise/conf.d/<tool>.toml`; after linking, ppm runs `mise install` for the tools named in the toml files the run's layers actually linked (`PPM_MISE_TOMLS`): a toml another platform's entry leaves out (stack/op's Linux-only `op.toml` on macOS) or that a higher layer replaced is not read. mise itself is a **core ppm component** — `install.sh` brews it alongside yq, and `core/anfs` ships its shell activation — so packages declare the *tools* they want and never `depends: [mise]`.
+- Mise tools: link `home/.config/mise/conf.d/<tool>.toml`; after linking, ppm runs `mise install` for the tools named in the toml files the run's layers actually linked (`PPM_MISE_TOMLS`): a toml another platform's entry leaves out (stack/1password's Linux-only `op.toml` on macOS) or that a higher layer replaced is not read. mise itself is a **core ppm component** — `install.sh` brews it alongside yq, and `core/anfs` ships its shell activation — so packages declare the *tools* they want and never `depends: [mise]`.
 - Trackers record the formulas/casks ppm installed (`installed_deps`). `ppm remove` uninstalls them when no other installed package recorded or declares them. System packages are never removed.
 - **`ppm upgrade [-n] [--greedy] [--system] [pkg...]`** (`lib/ppm/upgrade.sh`, units/ppm/01-upgrade)
   brings what the installed packages brought in up to date; install never upgrades. With names,
@@ -2880,7 +2880,7 @@ the alias its own list gives it: `git@github.com:you/anfs  you` makes it `you`.
   - **Implemented** in the package's `install.sh` as `onboard_<step>_detect` (true when done, no side effects: it is all `--check` runs) and `onboard_<step>` (detect, then apply). The contract and the helper functions (`onboard_get/set`, `onboard_opt`, `onboard_detail/state`, `onboard_propose/confirm/ask/choose`, `onboard_user_repo`, `onboard_commit`) are in `lib/ppm/onboard.sh`.
   - **Run** by `ppm __onboard <repo/pkg> <function>`, one process per call, so steps share what they learn through a facts file that lasts for the run. Exit 0 is done, 1 is not done, anything else ends the walk (64: a question no option answered).
   - Nothing is recorded: a rerun does only what is missing. `-y` takes proposals but never installs an offer, authorizes a key, picks a vault or publishes a repo; those need their option.
-  - `stack/git` (identity, github, publish), `stack/ssh` (key, access) and `stack/vsm` (backend) use it. (`stack/op`'s 1Password steps, pm, pm-key and pm-github, were removed in anfs-dev's secrets/03: secrets setup is vsm's; onboarding is being redesigned, `units/onboarding.md`.) Tests: `packages/anfs/tests/onboard.bats` (the runner, with a fixture source) and stack's `packages/git/tests/onboard.bats` (those steps, with `gh` and `ssh-add` stubbed).
+  - `stack/git` (identity, github, publish), `stack/ssh` (key, access) and `stack/vsm` (backend) use it. (`stack/1password`'s 1Password steps, pm, pm-key and pm-github, were removed in anfs-dev's secrets/03: secrets setup is vsm's; onboarding is being redesigned, `units/onboarding.md`.) Tests: `packages/anfs/tests/onboard.bats` (the runner, with a fixture source) and stack's `packages/git/tests/onboard.bats` (those steps, with `gh` and `ssh-add` stubbed).
 - Its `anfs` package is a layer of `core/anfs`, so files it ships win over the toolkit's defaults: its `user.list`, and an `anfs.env` of its own if it wants one (it replaces core's whole; a machine's values belong in `anfs.local.env`, a tool's in `~/.config/<tool>/<tool>.local.env`).
 - `install.sh --repo <url>` (a git URL or a local path) and `anfs onboard --repo <url>` add it with
   `gitsrc_add_own` (`anfs src __own <url>`, plumbing, prints the alias): at the top of the list,

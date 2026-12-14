@@ -79,7 +79,7 @@ GitHub's `gh`.
 **Secrets and ssh, without private keys on disk**
 
 ```bash
-ppm install op fnox ssh ghostty
+ppm install 1password fnox ssh ghostty
 ```
 
 1Password's CLI and desktop app, with ssh pointed at the 1Password agent so your keys never touch
@@ -166,7 +166,7 @@ curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/inst
 
 If your repo is private, the installer can only clone it once the machine can authenticate to
 GitHub. When the key lives in 1Password, install its packages from
-[stack](https://github.com/anfs-io/stack) first (`ppm install op ssh`), authorize the CLI from
+[stack](https://github.com/anfs-io/stack) first (`ppm install 1password ssh`), authorize the CLI from
 the 1Password desktop app, and then register the repo by hand:
 
 ```bash

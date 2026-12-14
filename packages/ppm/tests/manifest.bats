@@ -166,25 +166,25 @@ src_of() { echo "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3"; }
 # --- platforms ---------------------------------------------------------------------------------
 
 op_pkg() {
-  pkg stack op "links:" \
+  pkg stack 1password "links:" \
     "  - {path: .ssh/config.d/99-op.conf, platforms: [macos]}" \
     "  - {path: .config/mise/conf.d/op.toml, platforms: [linux]}" \
     "  - {path: docs, platforms: [linux]}"
-  file stack op .ssh/config.d/99-op.conf "Include x"
-  file stack op .config/mise/conf.d/op.toml $'[tools]\n"aqua:1password/cli" = "latest"'
-  file stack op docs/a.md a
-  file stack op docs/sub/b.md b
-  file stack op .local/bin/opm opm
+  file stack 1password .ssh/config.d/99-op.conf "Include x"
+  file stack 1password .config/mise/conf.d/op.toml $'[tools]\n"aqua:1password/cli" = "latest"'
+  file stack 1password docs/a.md a
+  file stack 1password docs/sub/b.md b
+  file stack 1password .local/bin/opm opm
 }
 
 @test "platform entries: macOS links the macos file, not the linux ones; -n says off; no mise install" {
   op_pkg
-  dry_run=true run cmd_install stack/op
+  dry_run=true run cmd_install stack/1password
   [ "$status" -eq 0 ]
   [[ "$output" == *"link      ~/.ssh/config.d/99-op.conf"* ]]
   [[ "$output" == *"off       ~/.config/mise/conf.d/op.toml  (linux)"* ]]
   [[ "$output" == *"off       ~/docs  (linux)"* ]]
-  run cmd_install stack/op
+  run cmd_install stack/1password
   [ "$status" -eq 0 ]
   [ -L "$HOME/.ssh/config.d/99-op.conf" ] && [ -L "$HOME/.local/bin/opm" ]
   [ ! -e "$HOME/.config/mise/conf.d/op.toml" ] && [ ! -e "$HOME/docs" ]
@@ -194,16 +194,16 @@ op_pkg() {
 @test "platform entries: Debian and Fedora link the linux ones (a directory per file) and mise installs" {
   op_pkg
   PLATFORM=debian
-  run cmd_install stack/op
+  run cmd_install stack/1password
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/.ssh/config.d/99-op.conf" ]
   [ -L "$HOME/.config/mise/conf.d/op.toml" ]
   [ -d "$HOME/docs/sub" ] && [ ! -L "$HOME/docs" ] && [ -L "$HOME/docs/sub/b.md" ]
   [ "$(cat "$MISELOG")" = "install aqua:1password/cli" ]
-  remover stack/op >/dev/null
+  remover stack/1password >/dev/null
   rm -f "$MISELOG"
   PLATFORM=fedora
-  cmd_install stack/op >/dev/null
+  cmd_install stack/1password >/dev/null
   [ -L "$HOME/.config/mise/conf.d/op.toml" ]
   [ "$(cat "$MISELOG")" = "install aqua:1password/cli" ]
 }
@@ -357,8 +357,8 @@ op_pkg() {
 
 @test "ppm show: the entries, their platforms and state" {
   op_pkg
-  cmd_install stack/op >/dev/null
-  run cmd_show stack/op
+  cmd_install stack/1password >/dev/null
+  run cmd_show stack/1password
   [ "$status" -eq 0 ]
   [[ "$output" == *"Placed:"* ]]
   [[ "$output" == *"link     ~/.ssh/config.d/99-op.conf  [macos]  (ok)"* ]]
