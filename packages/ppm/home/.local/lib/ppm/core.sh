@@ -136,30 +136,26 @@ user_message() {
 }
 
 flush_user_messages() {
+  # 06's A8: one `note <package>: ...` line each, after the summary; no banner. A message's
+  # further lines are indented under its first
   if [[ -s "$PPM_MSG_FILE" ]]; then
-    echo ""
-    echo "=== Package Messages ==="
     while IFS= read -r line; do
-      # Extract prefix length for indenting continuation lines
-      local padding=""
-      if [[ "$line" =~ ^\[.*\]\  ]]; then
-        local prefix_len=${#BASH_REMATCH}
-        padding=$(printf '%*s' "$prefix_len" '')
+      local head="note:" padding="      "
+      if [[ "$line" =~ ^\[([^]]*)\]\ (.*)$ ]]; then
+        head="note ${BASH_REMATCH[1]}:" line="${BASH_REMATCH[2]}"
+        padding="  "
       fi
-      # Expand \n then indent continuation lines
-      local expanded
+      local expanded first=true
       expanded=$(printf '%b' "$line")
-      local first=true
       while IFS= read -r subline; do
         if $first; then
-          echo "$subline"
+          echo "$head $subline"
           first=false
         else
           echo "${padding}${subline}"
         fi
       done <<< "$expanded"
     done < "$PPM_MSG_FILE"
-    echo "========================"
   fi
   rm -f "$PPM_MSG_FILE"
 }

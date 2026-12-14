@@ -84,7 +84,8 @@ update_brew_if_needed() {
 
   if [[ ! -f "$cache_file" ]] || [[ $(($(date +%s) - $(cat "$cache_file"))) -gt $cache_duration ]]; then
     [[ ! -d $PPM_CACHE_HOME ]] && mkdir -p $PPM_CACHE_HOME
-    brew update
+    # its output is the run's log's (06's A2); on failure its last lines and the log
+    anfs_run "brew update" -- brew update || true
     date +%s > "$cache_file"
   fi
 }

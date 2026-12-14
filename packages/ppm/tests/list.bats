@@ -3,6 +3,8 @@
 # libs and anfs's are sourced from this clone, sources and trackers redirected into the temp dir.
 # Run: bats packages/ppm/tests/list.bats
 
+load ../../anfs/tests/not
+
 setup() {
   local lib="$BATS_TEST_DIRNAME/../home/.local/lib/ppm"
   local anfs="$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs"
@@ -41,7 +43,7 @@ setup() {
   PPM_INSTALLED_DIR="$T/state/installed"
   mkdir -p "$PPM_INSTALLED_DIR"
   force=false yes=true
-  cli_cmd list "Packages" --alias ls \
+  cli_cmd list "Packages" --alias ls --opt "-a --all: Every package" \
     --table "PACKAGE:package STATUS:status VERSION:version :description :categories[] :by[]"
   # completion's cache, kept in the test's directories
   export XDG_CACHE_HOME="$T/cache"
@@ -74,11 +76,20 @@ fixture() {
   [[ "${lines[0]}" =~ ^PACKAGE\ +STATUS\ +VERSION$ ]]
 }
 
-@test "list: installed, outdated and -, with the installed version, else the source's" {
+@test "list --all: installed, outdated and -, with the installed version, else the source's" {
   fixture
-  ANFS_TABLE=tsv run list
+  ANFS_TABLE=tsv run list --all
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\nstack/nvim\t-\t1.0.0\nstack/zsh\toutdated\t0.9.0')" ]
+}
+
+@test "list: what is installed by default (06's L5); empty on a terminal says so, and what to run" {
+  fixture
+  ANFS_TABLE=tsv run list
+  [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\nstack/zsh\toutdated\t0.9.0')" ]
+  rm -rf "$PPM_INSTALLED_DIR"
+  ANFS_TABLE=aligned run list
+  [ "$output" = $'ppm: no packages installed\nnext: ppm list --all' ]
 }
 
 @test "list: a source older than the tracker is still installed" {
@@ -98,7 +109,7 @@ fixture() {
 @test "list: an installed package no source has any more is listed, after the sources' ones: gone" {
   fixture
   installed gone old 1.0.0
-  ANFS_TABLE=tsv run list
+  ANFS_TABLE=tsv run list --all
   [ "${lines[3]}" = "$(printf 'gone/old\tgone\t1.0.0')" ]
   ANFS_TABLE=tsv run list --status=installed,gone
   [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\ngone/old\tgone\t1.0.0')" ]
@@ -108,7 +119,7 @@ fixture() {
   fixture
   ANFS_TABLE=tsv run list 'z*' 'stack/g*'
   [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "stack/git stack/zsh" ]
-  ANFS_TABLE=tsv run list --sort=-version
+  ANFS_TABLE=tsv run list --all --sort=-version
   [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "stack/nvim stack/zsh stack/git" ]
   run list nvim --bogus=x
   [ "$status" -eq 64 ]
@@ -153,4 +164,23 @@ fixture() {
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "package: stack/git" ]
   [ "${lines[1]}" = "Git and its config" ]
+}
+
+@test "show: list's status word (outdated), and no file tree unless --files (06's L8, 06-ux-review 11)" {
+  fixture
+  mkdir -p "$ANFS_SOURCES_HOME/stack/packages/zsh/home/.config/zsh"
+  echo x > "$ANFS_SOURCES_HOME/stack/packages/zsh/home/.config/zsh/rc"
+  run cmd_show stack/zsh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Status: outdated (v0.9.0)"* ]]
+  not grep -qx 'home/' <<< "$output"
+  CLI_OPT[files]=true
+  run cmd_show stack/zsh
+  CLI_OPT=()
+  grep -qx 'home/' <<< "$output"
+  run cmd_show stack/git
+  [[ "$output" == *"Status: installed (v0.2.0)"* ]]
+  run cmd_show nosuch
+  [ "$status" -eq 1 ]
+  [ "$output" = $'ppm: package \'nosuch\' not found\nnext: ppm list --all \'nosuch*\'' ]
 }

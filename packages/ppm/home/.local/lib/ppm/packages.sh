@@ -503,9 +503,17 @@ cmd_list() {
   _list_about
   _list_by
   collect_packages
+  # What is installed by default (06's L5); --all, a pattern or a filter (--status=, --categories=)
+  # adds the rest. --json
+  # is every package, always: other tools read it
+  local have="" ANFS_TABLE_EMPTY="${ANFS_TABLE_EMPTY:-}" ANFS_TABLE_EMPTY_NEXT="${ANFS_TABLE_EMPTY_NEXT:-}"
+  if ! anfs_json_on && [[ "${ANFS_TABLE:-}" != json ]] && ! ${CLI_OPT[all]:-false} && ! anfs_list_filtering; then
+    have=1 ANFS_TABLE_EMPTY="no packages installed" ANFS_TABLE_EMPTY_NEXT="ppm list --all"
+  fi
   {
     for pkg in ${PACKAGES[@]+"${PACKAGES[@]}"}; do
       seen[$pkg]=1
+      if [[ -n "$have" && ! -f "$PPM_INSTALLED_DIR/$pkg.yml" ]]; then continue; fi
       _list_row "$pkg"
     done
     for pkg in "$PPM_INSTALLED_DIR"/*/*.yml; do
@@ -598,7 +606,9 @@ cmd_show() {
 
   local pkg="$1" matches repo_index repo_name package_dir
   local package_name="${pkg##*/}"
-  matches=$(find_package_dirs "$pkg") || { anfs_warn "package '$pkg' not found"; exit 1; }
+  matches=$(find_package_dirs "$pkg") || anfs_die_next "ppm list --all '${package_name}*'" "package '$pkg' not found"
+  local files=${CLI_OPT[files]:-false} word
+  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=()
 
   while IFS=$'\t' read -r -u 3 repo_index repo_name package_dir; do
     echo "package: $repo_name/$package_name"
@@ -652,7 +662,9 @@ cmd_show() {
       local cfg=""
       [[ "$(yq -r '.config_only // false' "$(_tracker_path "$repo_name" "$package_name")" 2>/dev/null)" != true ]] ||
         cfg=", config only (-c): no hooks, no declared software"
-      echo "Status: installed (v${inst_version}${cfg})"
+      # the word ppm list gives it (06's L8): installed, outdated
+      word=$(_list_row "$repo_name/$package_name" | cut -d"$ANFS_US" -f2)
+      echo "Status: ${word:-installed} (v${inst_version}${cfg})"
       ! declare -F _ppm_by >/dev/null ||
         echo "Asked for by: $(_ppm_by "$repo_name" "$package_name" | paste -sd, - | sed 's/,/, /g')"
 
@@ -668,8 +680,8 @@ cmd_show() {
         [[ -z "$names" ]] || echo "Resources ($key): $(echo $names)"
       done < <(meta_resource_keys "$repo_name" "$package_name")
 
-      local inst_files
-      inst_files=$(meta_installed_files "$repo_name" "$package_name")
+      local inst_files=""
+      ! $files || inst_files=$(meta_installed_files "$repo_name" "$package_name")
       if [[ -n "$inst_files" ]]; then
         echo ""
         echo "Stowed files:"
@@ -682,7 +694,7 @@ cmd_show() {
     fi
     echo ""
 
-    if [[ -d "$package_dir/home" ]]; then
+    if $files && [[ -d "$package_dir/home" ]]; then
       echo "home/"
       if command -v tree &>/dev/null; then
         tree -a --noreport "$package_dir/home" | tail -n +2
@@ -755,7 +767,7 @@ _show_placement() {
 
 # Output the path to a package directory (the highest-priority layer)
 cmd_path() {
-  local verbose=${CLI_OPT[verbose]:-false}
+  local verbose=${CLI_OPT[all]:-false}
 
   if [[ $# -eq 0 ]]; then
     anfs_warn "path requires a package name"
@@ -766,7 +778,7 @@ cmd_path() {
   collect_repos
 
   local pkg="$1" matches repo_index repo_name package_dir
-  matches=$(find_package_dirs "$pkg") || { echo "Error: package '$pkg' not found" >&2; exit 1; }
+  matches=$(find_package_dirs "$pkg") || anfs_die_next "ppm list --all '${pkg##*/}*'" "package '$pkg' not found"
 
   if $verbose && [[ "$matches" == *$'\n'* ]]; then
     echo "Warning: package '$pkg' found in multiple repos, using first match:" >&2

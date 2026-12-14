@@ -55,6 +55,8 @@ done
 # are sourced) so help and completion are generated from what exists
 source "$ANFS_LIB_DIR/cli.sh"
 CLI_TOOL=ppm
+CLI_DESCRIPTION="packages: your tools and their config, from the anfs sources"
+CLI_COMMON="list install remove show"
 # The config group (lib/anfs/config.sh); optional for the same reason as bash.sh
 if [[ -f "$ANFS_LIB_DIR/config.sh" ]]; then source "$ANFS_LIB_DIR/config.sh"; fi
 cli_cmd list "Available packages, and the version installed
@@ -62,7 +64,13 @@ cli_cmd list "Available packages, and the version installed
 Available packages, and the version installed; an installed package no
 source has any more too (gone). --status=installed,outdated,gone: what is
 installed; --categories=ai: a category's (ppm category list: the
-categories). --json has who asked for each (by)" --alias ls \
+categories). --json has who asked for each (by)
+
+What is installed (and outdated, and gone) by default; --all adds what the
+sources have that is not installed. --json is every package, always." --alias ls \
+  --opt "-a --all: Every package the sources have, installed or not" \
+  --example "ppm ls  # what is installed" --example "ppm ls --all 'node*'  # every node package" \
+  --example "ppm ls --status=outdated  # what has a newer version" \
   --table "PACKAGE:package STATUS:status VERSION:version :description :categories[] :by[]"
 cli_group category "The categories packages are grouped in (package.yml categories:)"
 cli_cmd "category list" "Each category, with its number of packages" --alias ls \
@@ -74,7 +82,11 @@ cli_cmd install "Install packages and their dependencies" \
   --opt "-r --reinstall: Re-stow what is installed" \
   --opt "-s --skip-deps: Skip dependencies" \
   --opt "--stack STACK: A stack asks (anfs install runs this); else by hand" \
-  --opt "-y --yes: Do not ask before installing a whole repo/ or @category" --arg "package-spec..."
+  --opt "-y --yes: Do not ask before installing a whole repo/ or @category" \
+  --arg "package-spec...: A package (pcm), one source's (core/pcm), a whole source (core/), or a category (@ai)" \
+  --example "ppm install pcm  # the highest source's pcm, and what it depends on" \
+  --example "ppm install core/pcm  # core's" --example "ppm install @ai  # a category (asks)" \
+  --example "ppm install -v pcm  # show what brew, mise and the hooks print"
 cli_cmd remove "Let go of packages; removed once nobody else asks for them
 
 Let go of packages: each is removed (with the software ppm installed
@@ -82,13 +94,17 @@ for it) once nobody else asks for it. Removing what installed packages
 depend on is refused, naming them. -f removes it anyway." --alias rm \
   --opt "-f --force: Even when others ask for it or depend on it, or its pre_remove hook objects" \
   --opt "--stack STACK: A stack lets go (anfs remove runs this); else by hand" \
-  --opt "-y --yes: Do not ask before removing" --arg "installed..."
+  --opt "-y --yes: Do not ask before removing" --arg "installed..." \
+  --example "ppm rm pcm  # pcm, once nobody else asks for it"
 cli_cmd prune "Remove the packages nobody asks for any more" \
   --opt "-n --dry-run: Print what would be removed; change nothing" \
   --opt "-y --yes: Do not ask before removing them"
-cli_cmd show "A package: layers, dependencies, what is installed" --arg "package"
-cli_cmd deps "A package's dependency tree" --arg "package..."
-cli_cmd path "Print a package's directory" --opt "-v --verbose: Every layer" --arg "package"
+cli_cmd show "A package: layers, dependencies, what is installed" \
+  --opt "--files: Its files too: what is linked, and the package's home/" --arg "package" \
+  --example "ppm show pcm" --example "ppm show --files core/pcm"
+cli_cmd deps "A package's dependency tree" --arg "package..." --example "ppm deps pcm"
+cli_cmd path "Print a package's directory" --opt "-a --all: Say every layer that has it (stderr)" \
+  --arg "package" --example "ppm path pcm"
 cli_cmd cd "Change to a package directory (requires the ppm shell function)" --arg "[package]"
 cli_group file "Own single files: claim them into your repo, or detach them from ppm"
 cli_cmd "file add" "Move files no package owns into <repo/package> and stow them" \
@@ -165,7 +181,8 @@ brew_env
 
 # Entrypoint for commands that need a source list
 main() {
-  if [[ ! -f "$ANFS_SYSTEM_LIST" && ! -f "$ANFS_USER_LIST" ]]; then
+  # help needs no sources (06's H3)
+  if ! cli_wants_help "$@" && [[ ! -f "$ANFS_SYSTEM_LIST" && ! -f "$ANFS_USER_LIST" ]]; then
     echo "ppm: no sources configured (expected $ANFS_USER_LIST or $ANFS_SYSTEM_LIST)" >&2
     exit 1
   fi

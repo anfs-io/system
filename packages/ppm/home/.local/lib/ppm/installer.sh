@@ -47,7 +47,7 @@ cmd_install() {
     RESOLVE_DIRS=()
     local pkg matches repo_index repo_name pkg_dir
     for pkg in "${EXPANDED_PACKAGES[@]}"; do
-      matches=$(find_package_dirs "$pkg") || { echo "Error: package '$pkg' not found"; exit 1; }
+      matches=$(find_package_dirs "$pkg") || anfs_die_next "ppm list --all '${pkg##*/}*'" "package '$pkg' not found"
       while IFS=$'\t' read -r repo_index repo_name pkg_dir; do
         RESOLVE_ORDER+=("$repo_name/${pkg##*/}")
         RESOLVE_DIRS+=("$pkg_dir")
@@ -63,8 +63,7 @@ cmd_install() {
     fi
   done
   if [[ -n "$unsupported" ]]; then
-    echo "Error: not supported on $(platform):$unsupported"
-    exit 1
+    anfs_die "not supported on $(platform):$unsupported"
   fi
 
   if $dry; then
@@ -72,11 +71,17 @@ cmd_install() {
     return
   fi
 
-  echo "Installing ${#RESOLVE_ORDER[@]} package(s):"
-  for pkg in "${RESOLVE_ORDER[@]}"; do
-    echo "  $pkg"
-  done
-  echo ""
+  # 06's A: what is about to happen in a line, a line per package, a summary; what brew, mise and
+  # the hooks print goes to the run's log (-v shows it)
+  local deps=$(( ${#RESOLVE_ORDER[@]} - ${#EXPANDED_PACKAGES[@]} ))
+  if (( deps > 0 )); then
+    echo "Installing ${EXPANDED_PACKAGES[*]} and $deps $( ((deps == 1)) && echo dependency || echo dependencies)"
+  else
+    echo "Installing ${RESOLVE_ORDER[*]}"
+  fi
+  anfs_item_width "${RESOLVE_ORDER[@]}"
+  PPM_DONE=0 PPM_FAILED=()
+  local ANFS_RUN_DEFER=true
 
   # Declared dependencies first, so hooks can rely on them
   if ! ${config:-false}; then
@@ -101,7 +106,31 @@ cmd_install() {
   ! declare -F _ppm_by_apply_kept >/dev/null || _ppm_by_apply_kept
   ${config:-false} || _mise_install_declared
   _ppm_callback_emit package.installed ${RESOLVE_ORDER[@]+"${RESOLVE_ORDER[@]}"}
+  local n=${#RESOLVE_ORDER[@]} word=packages
+  (( n != 1 )) || word=package
+  if [[ ${#PPM_FAILED[@]} -gt 0 ]]; then
+    anfs_summary "Installed $PPM_DONE of $n $word"
+  elif (( n > 1 )); then
+    anfs_summary "Installed $n $word"
+  fi
   flush_user_messages
+  [[ ${#PPM_FAILED[@]} -eq 0 ]] || anfs_next "ppm install -v ${PPM_FAILED[0]}"
+}
+
+# Run a command in $HOME (mise reads the global config there)
+_ppm_in_home() { (cd "$HOME" && "$@"); }
+
+# Run a package's hook functions, in one subshell with its install.sh sourced (anfs_run's
+# child). Usage: _ppm_hooks <install.sh> <function>...
+_ppm_hooks() {
+  (
+    local f
+    source "$1"
+    shift
+    for f in "$@"; do
+      if type "$f" &>/dev/null; then "$f"; fi
+    done
+  )
 }
 
 # Take out of RESOLVE_ORDER/RESOLVE_DIRS the dependencies already satisfied: a name none of
@@ -199,24 +228,23 @@ install_single_package() {
   [[ -f "$hook" ]] && ! ${config:-false} || run_hooks=false
 
   PPM_CURRENT_PACKAGE="$repo_name/$pkg_name"
-  echo "Install $repo_name/$pkg_name"
-  debug "Package dir: $pkg_dir"
+  debug "Install $repo_name/$pkg_name from $pkg_dir"
+  local was hook_rc=0 why=""
+  was=$(meta_installed_version "$repo_name" "$pkg_name" 2>/dev/null) || was=""
   # The version installed before, for package.installed's from (read only when it is emitted)
   local ppm_ev_from=""
   ! _ppm_events_on || ppm_ev_from=$(meta_installed_version "$repo_name" "$pkg_name")
   if ! _pkg_manifest "$pkg_dir"; then
     _ppm_publish failed "$repo_name" "$pkg_name" step=manifest "error=invalid package.yml"
-    ppm_fail "invalid package.yml, not installed:$(_pkg_manifest_errors)" || true
+    ppm_fail "invalid package.yml, not installed:$(_pkg_manifest_errors)" 2>/dev/null || true
+    anfs_item "$repo_name/$pkg_name" failed "invalid package.yml"
+    PPM_FAILED+=("$repo_name/$pkg_name")
     return 0
   fi
 
   if $run_hooks; then
-    (
-      source "$hook"
-      if type pre_install &>/dev/null; then
-        pre_install
-      fi
-    )
+    anfs_run "pre_install $repo_name/$pkg_name" -- _ppm_hooks "$hook" pre_install ||
+      { hook_rc=$?; why="pre_install exited $hook_rc"; }
   fi
 
   # something in the way stops the run (stow_package said what): no hook, no tracker
@@ -228,17 +256,9 @@ install_single_package() {
   _reload_stowed_libs "$STOWED_FILES"
   _install_declared_resources "$repo_name" "$pkg_name" "$pkg_dir"
 
-  if $run_hooks; then
-    (
-      source "$hook"
-      local func_name="install_$(os)"
-      if type "$func_name" &>/dev/null; then
-        "$func_name"
-      fi
-      if type post_install &>/dev/null; then
-        post_install
-      fi
-    )
+  if $run_hooks && (( hook_rc == 0 )); then
+    anfs_run "install $repo_name/$pkg_name" -- _ppm_hooks "$hook" "install_$(os)" post_install ||
+      { hook_rc=$?; why="its install hooks exited $hook_rc"; }
   fi
 
   # Write tracker after all phases succeed. Record each declared formula/cask that ppm installed,
@@ -257,6 +277,23 @@ install_single_package() {
   done
   meta_mark_installed "$repo_name" "$pkg_name" "$pkg_dir" "$STOWED_FILES" "$new_brew" "$new_cask" "$STOWED_SRCS"
   _ppm_emit_installed "$repo_name" "$pkg_name" "$ppm_ev_from"
+  # its line: what happened, the version (a hook that failed: the tracker is written as before,
+  # and the line says so, with the hook's last lines and the log)
+  local now
+  now=$(meta_version "$pkg_dir" 2>/dev/null) || now=""
+  if (( hook_rc != 0 )); then
+    anfs_item "$repo_name/$pkg_name" failed "$why"
+    PPM_FAILED+=("$repo_name/$pkg_name")
+  elif [[ -z "$was" ]]; then
+    anfs_item "$repo_name/$pkg_name" installed "$now"
+    PPM_DONE=$((PPM_DONE + 1))
+  elif [[ "$was" != "$now" ]]; then
+    anfs_item "$repo_name/$pkg_name" updated "$was → $now"
+    PPM_DONE=$((PPM_DONE + 1))
+  else
+    anfs_item "$repo_name/$pkg_name" reinstalled "$now"
+    PPM_DONE=$((PPM_DONE + 1))
+  fi
 }
 
 # Remove packages by name: "pkg" every layer of it that is installed, "repo/pkg" that one (its
@@ -588,18 +625,20 @@ _install_declared_deps() {
   missing=$(brew_missing $brew_all)
   if [[ -n "$missing" ]]; then
     brew_require_owner "brew install $(echo $missing)" || return 1
-    echo "Brew formulas to install: $(echo $missing)"
+    debug "Brew formulas to install: $(echo $missing)"
     brew_trust_taps $missing
-    brew install --yes $missing </dev/null || { ppm_fail "brew install failed: $(echo $missing)"; return 1; }
+    anfs_run "brew install" -- brew install --yes $missing </dev/null ||
+      { ppm_fail "brew install failed: $(echo $missing)"; anfs_run_report; return 1; }
     PPM_NEW_BREW="$missing"
   fi
 
   missing=$(cask_missing $cask_all)
   if [[ -n "$missing" ]]; then
     brew_require_owner "brew install --cask $(echo $missing)" || return 1
-    echo "Casks to install: $(echo $missing)"
+    debug "Casks to install: $(echo $missing)"
     brew_trust_taps $missing
-    brew install --yes --cask $missing </dev/null || { ppm_fail "brew install --cask failed: $(echo $missing)"; return 1; }
+    anfs_run "brew install --cask" -- brew install --yes --cask $missing </dev/null ||
+      { ppm_fail "brew install --cask failed: $(echo $missing)"; anfs_run_report; return 1; }
     PPM_NEW_CASK="$missing"
   fi
 }
@@ -620,8 +659,9 @@ _mise_install_declared() {
     ppm_fail "mise is not installed; these tools were not installed: $(echo $tools)"
     return 0
   fi
-  echo "mise install $(echo $tools)"
-  (cd "$HOME" && mise install $tools </dev/null) || ppm_fail "mise install failed for: $(echo $tools)"
+  debug "mise install $(echo $tools)"
+  anfs_run "mise install" -- _ppm_in_home mise install $tools </dev/null ||
+    { ppm_fail "mise install failed for: $(echo $tools)"; anfs_run_report; }
 }
 
 # Uninstall the brew formulas and casks ppm installed for a package, unless another installed

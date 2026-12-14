@@ -343,7 +343,9 @@ op_pkg() {
   file stack good .goodrc g
   run cmd_install stack/good
   [ "$status" -eq 0 ]
-  [[ "$output" == *"[stack/bad] ERROR: invalid package.yml, not installed:"* ]]
+  # its line says it failed; the errors are its note, after the summary (06's A8)
+  [[ "$output" == *"  stack/bad "*"failed     invalid package.yml"* ]]
+  [[ "$output" == *"note stack/bad: ERROR: invalid package.yml, not installed:"* ]]
   [[ "$output" == *"says nothing the default does not: .badrc"* ]]
   [[ "$output" == *"unknown platform (beos)"* ]]
   [ ! -e "$HOME/.badrc" ] && [ ! -e "$PPM_INSTALLED_DIR/stack/bad.yml" ]

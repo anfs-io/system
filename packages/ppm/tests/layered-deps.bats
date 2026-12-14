@@ -101,7 +101,7 @@ both_layers() {
 @test "install: a dependency not yet installed gets all its layers" {
   run cmd_install core/app
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Install user/base"*"Install core/base"*"Install core/app"* ]]
+  [[ "$output" == *"  user/base "*"  core/base "*"  core/app "* ]]
   both_layers
   [[ "$(owner .config/app/rc)" == *"/core/packages/app/home/.config/app/rc" ]]
 }
@@ -114,9 +114,9 @@ both_layers() {
   run cmd_install core/app
   [ "$status" -eq 0 ]
   [[ "$output" != *"conflicts"* ]]
-  [[ "$output" != *"Install core/base"* ]]
-  [[ "$output" != *"Install user/base"* ]]
-  [[ "$output" == *"Install core/app"* ]]
+  [[ "$output" != *"  core/base "* ]]
+  [[ "$output" != *"  user/base "* ]]
+  [[ "$output" == *"  core/app "* ]]
   both_layers
   [ ! -e "$MARK" ]
   [[ "$(owner .config/app/rc)" == *"/core/packages/app/home/.config/app/rc" ]]
@@ -128,7 +128,7 @@ both_layers() {
   echo "version: 0.2.0" > "$ANFS_SOURCES_HOME/core/packages/base/package.yml"
   run cmd_install core/app
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Install user/base"*"Install core/base"*"Install core/app"* ]]
+  [[ "$output" == *"  user/base "*"  core/base "*"  core/app "* ]]
   [[ "$output" != *"conflicts"* ]]
   both_layers
   [ "$(cat "$MARK")" = base ]
@@ -141,7 +141,7 @@ both_layers() {
   [[ "$(owner .config/base/base.env)" == *"/core/packages/base/"* ]]
   run cmd_install core/app
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Install user/base"*"Install core/base"*"Install core/app"* ]]
+  [[ "$output" == *"  user/base "*"  core/base "*"  core/app "* ]]
   both_layers
 }
 
@@ -150,7 +150,7 @@ both_layers() {
   rm -f "$MARK"
   reinstall=true run cmd_install core/app
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Install user/base"*"Install core/base"*"Install core/app"* ]]
+  [[ "$output" == *"  user/base "*"  core/base "*"  core/app "* ]]
   [[ "$output" != *"conflicts"* ]]
   both_layers
   [ "$(cat "$MARK")" = base ]
@@ -161,7 +161,7 @@ both_layers() {
   rm -f "$MARK"
   run cmd_install base
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Install user/base"*"Install core/base"* ]]
+  [[ "$output" == *"  user/base "*"  core/base "* ]]
   [ "$(cat "$MARK")" = base ]
   both_layers
 }
@@ -199,7 +199,7 @@ core_layer_first() {
   run cmd_install core/app
   [ "$status" -eq 0 ]
   [[ "$output" != *"conflicts"* ]]
-  [[ "$output" == *"Install user/base"*"Install core/app"* ]]
+  [[ "$output" == *"  user/base "*"  core/app "* ]]
   both_layers
 }
 
@@ -256,4 +256,39 @@ core_layer_first() {
   cmd_install base >/dev/null
   remover user/base >/dev/null
   [ ! -e "$HOME/.config/base/base.env" ] && [ ! -L "$HOME/.config/base/base.env" ]
+}
+
+# --- what install prints (units/cli/03, 06-ux-review's A) ----------------------------------------
+
+@test "install's output: what is about to happen, a line per package, a summary; a hook's output in the run's log" {
+  export ANFS_STATE_HOME="$BATS_TEST_TMPDIR/anfs-state"
+  echo "post_install() { echo base >> \"$MARK\"; echo 'chatter from the hook'; }" \
+    > "$ANFS_SOURCES_HOME/core/packages/base/install.sh"
+  run cmd_install core/app
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Installing core/app and 2 dependencies" ]
+  [ "${lines[1]}" = "  user/base     installed  0.1.0" ]
+  [ "${lines[2]}" = "  core/base     installed  0.1.0" ]
+  [ "${lines[3]}" = "  core/app      installed  0.1.0" ]
+  [[ "${lines[4]}" == "Installed 3 packages"* ]]
+  [ "${#lines[@]}" -eq 5 ]
+  [[ "$output" != *"chatter"* ]]
+  grep -q 'chatter from the hook' "$ANFS_STATE_HOME"/runs/*.log
+  # again, at a new version: updated, from and to
+  echo "version: 0.2.0" > "$ANFS_SOURCES_HOME/core/packages/app/package.yml"
+  echo "depends: [base]" >> "$ANFS_SOURCES_HOME/core/packages/app/package.yml"
+  run cmd_install core/app
+  [[ "$output" == *"  core/app      updated    0.1.0 → 0.2.0"* ]]
+}
+
+@test "install's output: a hook that fails is its package's failed line, its last lines and the log; next: -v" {
+  export ANFS_STATE_HOME="$BATS_TEST_TMPDIR/anfs-state"
+  echo "post_install() { echo 'brew: SHA256 mismatch'; return 3; }" > "$ANFS_SOURCES_HOME/core/packages/base/install.sh"
+  run cmd_install core/app
+  [[ "$output" == *"  core/base     failed     its install hooks exited 3"*"brew: SHA256 mismatch"*"log: "*"/runs/"*".log"* ]]
+  [[ "$output" == *"Installed 2 of 3 packages"* ]]
+  [[ "$output" == *"next: ppm install -v core/base" ]]
+  # -v: the hook's output shown, indented (core/base was recorded: it runs again named)
+  ANFS_VERBOSE=true run cmd_install core/base
+  [[ "$output" == *"                brew: SHA256 mismatch"* ]]
 }

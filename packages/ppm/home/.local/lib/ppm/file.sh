@@ -54,12 +54,11 @@ cmd_file() {
   # add: the first argument is the target, and it must name both repo and package
   if [[ "$subcommand" == "add" ]]; then
     if [[ -n "$repo$package" ]]; then
-      echo "Error: add takes its target as <repo/package>, not --repo or --package"
-      exit 1
+      anfs_die "add takes its target as <repo/package>, not --repo or --package"
     fi
     package="${files[0]:-}"
     if [[ "$package" != */* ]]; then
-      echo "Error: add needs a target of the form <repo/package>"
+      anfs_warn "add needs a target of the form <repo/package>"
       _file_usage
       exit 1
     fi
@@ -69,14 +68,12 @@ cmd_file() {
   # --package repo/pkg is shorthand for --repo repo --package pkg
   if [[ "$package" == */* ]]; then
     if [[ -n "$repo" ]]; then
-      echo "Error: --package $package already names a repo; drop --repo"
-      exit 1
+      anfs_die "--package $package already names a repo; drop --repo"
     fi
     repo="${package%%/*}"
     package="${package#*/}"
     if [[ -z "$repo" || -z "$package" || "$package" == */* ]]; then
-      echo "Error: expected <repo/package>, got '$repo/$package'"
-      exit 1
+      anfs_die "expected <repo/package>, got '$repo/$package'"
     fi
   fi
 
@@ -87,8 +84,7 @@ cmd_file() {
         exit 1
       fi
       if [[ "$subcommand" == "reset" && -n "$repo$package" ]]; then
-        echo "Error: reset does not accept --repo or --package"
-        exit 1
+        anfs_die "reset does not accept --repo or --package"
       fi
 
       collect_repos
@@ -110,8 +106,7 @@ cmd_file() {
         exit 1
       fi
       if [[ -n "$repo$package" ]]; then
-        echo "Error: $subcommand does not accept --repo or --package"
-        exit 1
+        anfs_die "$subcommand does not accept --repo or --package"
       fi
 
       local f status=0
