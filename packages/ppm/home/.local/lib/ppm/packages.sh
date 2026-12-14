@@ -625,6 +625,18 @@ _installed_version() {
   echo "?"
 }
 
+# A field of show that can hold several values: its label on a line, then `  - <item>` per line
+# of the items (none: nothing printed). Every multi-valued field is one, however many it holds.
+# Usage: _show_list <label> <items, one per line>
+_show_list() {
+  local item shown=false
+  while IFS= read -r item; do
+    [[ -n "$item" ]] || continue
+    $shown || { echo "$1:"; shown=true; }
+    printf '  - %s\n' "$item"
+  done <<< "$2"
+}
+
 # Show package information: version, dependencies, install status and home/ tree
 cmd_show() {
   if [[ $# -eq 0 ]]; then
@@ -642,7 +654,7 @@ cmd_show() {
   local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=()
 
   while IFS=$'\t' read -r -u 3 repo_index repo_name package_dir; do
-    echo "package: $repo_name/$package_name"
+    echo "Package: $repo_name/$package_name"
     meta_description "$package_dir"
     echo ""
 
@@ -654,22 +666,19 @@ cmd_show() {
 
     local categories
     categories=$(meta_categories "$package_dir")
-    [[ -z "$categories" ]] || echo "Categories: $(echo $categories)"
+    _show_list Categories "$categories"
 
     local deps
     deps=$(meta_depends "$package_dir")
     if [[ -n "$deps" ]]; then
-      echo "Dependencies:"
-      for dep in $deps; do
-        echo "  - $dep"
-      done
+      _show_list Dependencies "$deps"
       echo ""
     fi
 
     local platforms_list manager names label shown=false
     platforms_list=$(meta_platforms "$package_dir")
     if [[ -n "$platforms_list" ]]; then
-      echo "Platforms: $(echo $platforms_list)"
+      _show_list Platforms "$platforms_list"
       shown=true
     fi
     for manager in brew cask system; do
@@ -678,9 +687,11 @@ cmd_show() {
         cask) label="Cask" ;;
         system) label="System ($(platform))" ;;
       esac
-      names=$(meta_deps "$package_dir" "$manager") || names="none declared for $(platform)"
-      if [[ -n "$names" ]]; then
-        echo "$label: $(echo $names)"
+      if ! names=$(meta_deps "$package_dir" "$manager"); then
+        echo "$label: none declared for $(platform)"
+        shown=true
+      elif [[ -n "$names" ]]; then
+        _show_list "$label" "$names"
         shown=true
       fi
     done
@@ -697,24 +708,24 @@ cmd_show() {
       word=$(_list_row "$repo_name/$package_name" | cut -d"$ANFS_US" -f2)
       echo "Status: ${word:-installed} (v${inst_version}${cfg})"
       ! declare -F _ppm_by >/dev/null ||
-        echo "Asked for by: $(_ppm_by "$repo_name" "$package_name" | paste -sd, - | sed 's/,/, /g')"
+        _show_list "Asked for by" "$(_ppm_by "$repo_name" "$package_name")"
 
       for manager in brew cask; do
         names=$(meta_installed_deps "$repo_name" "$package_name" "$manager")
-        [[ -z "$names" ]] || echo "Installed by ppm ($manager): $(echo $names)"
+        _show_list "Installed by ppm ($manager)" "$names"
       done
 
       # what ppm upgrade brought up to date, and when (upgrade.sh's record)
-      names=$(yq -r '[.upgraded // {} | to_entries[] | .key as $k | .value | to_entries[] |
-        .key + " " + (.value.version // "?") + " (" + $k + ", " + ((.value.at // "") | sub("T.*"; "")) + ")"] | join(", ")' \
+      names=$(yq -r '.upgraded // {} | to_entries[] | .key as $k | .value | to_entries[] |
+        .key + " " + (.value.version // "?") + " (" + $k + ", " + ((.value.at // "") | sub("T.*"; "")) + ")"' \
         "$(_tracker_path "$repo_name" "$package_name")" 2>/dev/null)
-      [[ -z "$names" ]] || echo "Upgraded: $names"
+      _show_list Upgraded "$names"
 
       local key
       while IFS= read -r key; do
         [[ -n "$key" ]] || continue
         names=$(meta_resources "$repo_name" "$package_name" "$key")
-        [[ -z "$names" ]] || echo "Resources ($key): $(echo $names)"
+        _show_list "Resources ($key)" "$names"
       done < <(meta_resource_keys "$repo_name" "$package_name")
 
       local inst_files=""
@@ -723,7 +734,7 @@ cmd_show() {
         echo ""
         echo "Stowed files:"
         echo "$inst_files" | while IFS= read -r f; do
-          [[ -n "$f" ]] && echo "  ~/$f"
+          [[ -n "$f" ]] && echo "  - ~/$f"
         done
       fi
     else
@@ -765,10 +776,10 @@ _show_placement() {
     dest="${line%%$tab*}" plats="${line#*$tab}"
     state=""
     case "$kind" in
-      dir) label="link     ~/$p/ (one link)" ;;
-      path) label="link     ~/$p" ;;
-      src) label="link     ~/${dest:-${p##*/}} -> $p" ;;
-      file) label="copy     ~/$p" ;;
+      dir) label="link  ~/$p/ (one link)" ;;
+      path) label="link  ~/$p" ;;
+      src) label="link  ~/${dest:-${p##*/}} -> $p" ;;
+      file) label="copy  ~/$p" ;;
       *) continue ;;
     esac
     if [[ -n "$plats" ]] && ! anfs_manifest_match "$(platform)" "$plats"; then
@@ -784,19 +795,19 @@ _show_placement() {
       esac
     fi
     $shown || { echo "Placed:"; shown=true; }
-    printf '  %s%s%s\n' "$label" "${plats:+  [$plats]}" "${state:+  ($state)}"
+    printf '  - %s%s%s\n' "$label" "${plats:+  [$plats]}" "${state:+  ($state)}"
   done <<< "$rows"
   # src: entries wrong on their own: skipped by install
   while IFS=$'\t' read -r dest p line; do
     [[ -n "$dest" ]] || continue
     $shown || { echo "Placed:"; shown=true; }
-    printf '  ~/%s: invalid, skipped (%s; src: %s)\n' "$dest" "$line" "$p"
+    printf '  - ~/%s: invalid, skipped (%s; src: %s)\n' "$dest" "$line" "$p"
   done <<< "$ANFS_MF_INVALID"
   # links out of the tree, their state from the plan's own expansion
   if $installed && [[ -n "$ANFS_MF_SRCS" ]]; then
     while IFS=$'\t' read -r dest p; do
       [[ -n "$dest" ]] || continue
-      printf '  ~/%s: %s\n' "$dest" "$(anfs_link_src_state "$HOME/$dest" "$p")"
+      printf '  - ~/%s: %s\n' "$dest" "$(anfs_link_src_state "$HOME/$dest" "$p")"
     done <<< "$ANFS_MF_SRCS"
   fi
   ! $shown || echo ""

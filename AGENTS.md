@@ -1534,7 +1534,11 @@ sort** (cli.sh and table.sh have the detail):
   removing one breaks its readers. The piped form is for a person's own pipes. There is no
   special flag for another tool's benefit: `pcm list --names` is gone, and `ppm container` and
   `ppm vm` read `list --json` like any reader (`ppm vm ip` is `pmm list`'s `address`).
-- Detail views (`pcm inspect`, `ppm show`) are not tables and do not go through this.
+- Detail views (`pcm inspect`, `ppm show`) are not tables and do not go through this. In
+  `ppm show` a field that can hold several values (Dependencies, Brew, Cask, System, Platforms,
+  Placed, Asked for by, Installed by ppm, Upgraded, Resources, Categories, Stowed files) is always
+  a list, however many it holds: its label alone on a line, then `  - <item>` per item. A single
+  value stays inline (`Version: 0.6.0`, `Status: ...`).
 - `anfs_sorted` sorts rows by a leading key field and drops it: a list by name whose first column
   is `source/name` keeps a name's rows (the winner, then what it shadows) together.
 

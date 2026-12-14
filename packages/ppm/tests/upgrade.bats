@@ -455,7 +455,7 @@ E
   brew_outdated > "$STATE/brew.json" <<< "brew podman 5.6.1 5.7.0"
   run cmd_upgrade
   run cmd_show core/base
-  [[ "$output" == *"Upgraded: podman 5.7.0 (brew, 20"* ]]
+  [[ "$output" == *$'Upgraded:\n  - podman 5.7.0 (brew, 20'* ]]
 }
 
 @test "the command: its help fits 80 columns, and it is in the bare help" {

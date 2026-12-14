@@ -282,7 +282,7 @@ op_pkg() {
   [ -L "$HOME/good" ] && [ -L "$HOME/.obsrc" ] && [ ! -e "$HOME/bad" ] && [ ! -L "$HOME/bad" ]
   [ "$(yq -r '.links[].dest' "$PPM_INSTALLED_DIR/user/obsidian.yml")" = good ]
   run cmd_show user/obsidian
-  [[ "$output" == *"~/bad: invalid, skipped"* ]]
+  [[ "$output" == *"  - ~/bad: invalid, skipped"* ]]
 }
 
 # --- files: ------------------------------------------------------------------------------------
@@ -360,7 +360,6 @@ op_pkg() {
   cmd_install stack/1password >/dev/null
   run cmd_show stack/1password
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Placed:"* ]]
-  [[ "$output" == *"link     ~/.ssh/config.d/99-op.conf  [macos]  (ok)"* ]]
-  [[ "$output" == *"link     ~/.config/mise/conf.d/op.toml  [linux]  (off here)"* ]]
+  [[ "$output" == *$'Placed:\n  - link  ~/.ssh/config.d/99-op.conf  [macos]  (ok)\n'* ]]
+  [[ "$output" == *$'\n  - link  ~/.config/mise/conf.d/op.toml  [linux]  (off here)\n'* ]]
 }

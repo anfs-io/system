@@ -186,8 +186,28 @@ fixture() {
   [ -z "$output" ]
   run cmd_show stack/git
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "package: stack/git" ]
+  [ "${lines[0]}" = "Package: stack/git" ]
   [ "${lines[1]}" = "Git and its config" ]
+}
+
+@test "show: every field that can hold several values is a list, its label on its own line, one or many" {
+  mkdir -p "$ANFS_SOURCES_HOME/stack/packages/op"
+  printf '%s\n' 'version: 0.6.0' 'categories: [pde]' 'depends: [ssh, vsm]' 'brew: [gum]' \
+    'cask: [1password, 1password-cli]' > "$ANFS_SOURCES_HOME/stack/packages/op/package.yml"
+  mkdir -p "$PPM_INSTALLED_DIR/stack"
+  printf '%s\n' 'version: "0.6.0"' 'by: [manual, "dep:stack/vsm"]' 'installed_deps: {brew: [gum]}' \
+    > "$PPM_INSTALLED_DIR/stack/op.yml"
+  source "$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs/record.sh"
+  source "$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs/manifest.sh"
+  source "$BATS_TEST_DIRNAME/../home/.local/lib/ppm/by.sh"
+  run cmd_show stack/op
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Package: stack/op" ]
+  [[ "$output" == *$'Version: 0.6.0\nCategories:\n  - pde\nDependencies:\n  - ssh\n  - vsm\n\n'* ]]
+  [[ "$output" == *$'\nBrew:\n  - gum\nCask:\n  - 1password\n  - 1password-cli\n'* ]]
+  [[ "$output" == *$'\nAsked for by:\n  - manual\n  - dep:stack/vsm\nInstalled by ppm (brew):\n  - gum'* ]]
+  # no inline list anywhere: a label with a value is a single value
+  not grep -E '^(Categories|Dependencies|Brew|Cask|Asked for by|Installed by ppm \(brew\)): .' <<< "$output"
 }
 
 @test "show: list's status word (outdated), and no file tree unless --files (06's L8, 06-ux-review 11)" {
