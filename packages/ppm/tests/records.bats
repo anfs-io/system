@@ -69,7 +69,7 @@ setup() {
   CLI_OPT[yes]=true
   MARK="$BATS_TEST_TMPDIR/hooks"
   cli_cmd list "Packages" --alias ls \
-    --table "PACKAGE:package STATUS:status VERSION:version :description :categories[] :by[]"
+    --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[]"
 
   # core/base, with a user layer over one of its files; core/app depends on base by bare name;
   # core/tool depends on nothing. Each install.sh leaves its name in $MARK for each hook.

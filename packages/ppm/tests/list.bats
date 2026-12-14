@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# ppm list: PACKAGE STATUS VERSION, the three statuses, the list flags and the --json keys. ppm's
+# ppm list: PACKAGE STATUS VERSION LATEST, the three statuses, the list flags and the --json keys. ppm's
 # libs and anfs's are sourced from this clone, sources and trackers redirected into the temp dir.
 # Run: bats packages/ppm/tests/list.bats
 
@@ -46,7 +46,7 @@ setup() {
   mkdir -p "$PPM_INSTALLED_DIR"
   force=false yes=true
   cli_cmd list "Packages" --alias ls --opt "-a --all: Every package" --opt "--meta KEY: meta.KEY" \
-    --table "PACKAGE:package STATUS:status VERSION:version :description :categories[] :by[] :value"
+    --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value"
   # completion's cache, kept in the test's directories
   export XDG_CACHE_HOME="$T/cache"
 }
@@ -71,24 +71,24 @@ fixture() {
   pkg stack nvim 1.0.0                                # not installed
 }
 
-@test "list: the header is PACKAGE STATUS VERSION" {
+@test "list: the header is PACKAGE STATUS VERSION LATEST" {
   fixture
   ANFS_TABLE=aligned run list
   [ "$status" -eq 0 ]
-  [[ "${lines[0]}" =~ ^PACKAGE\ +STATUS\ +VERSION$ ]]
+  [[ "${lines[0]}" =~ ^PACKAGE\ +STATUS\ +VERSION\ +LATEST$ ]]
 }
 
 @test "list --all: installed, outdated and -, with the installed version, else the source's" {
   fixture
   ANFS_TABLE=tsv run list --all
   [ "$status" -eq 0 ]
-  [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\nstack/nvim\t-\t1.0.0\nstack/zsh\toutdated\t0.9.0')" ]
+  [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\t0.2.0\nstack/nvim\t-\t1.0.0\t1.0.0\nstack/zsh\toutdated\t0.9.0\t0.10.0')" ]
 }
 
 @test "list: what is installed by default (06's L5); empty on a terminal says so, and what to run" {
   fixture
   ANFS_TABLE=tsv run list
-  [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\nstack/zsh\toutdated\t0.9.0')" ]
+  [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\t0.2.0\nstack/zsh\toutdated\t0.9.0\t0.10.0')" ]
   rm -rf "$PPM_INSTALLED_DIR"
   ANFS_TABLE=aligned run list
   [ "$output" = $'ppm: no packages installed\nnext: ppm list --all' ]
@@ -97,24 +97,24 @@ fixture() {
 @test "list: a source older than the tracker is still installed" {
   pkg stack git 0.1.0; installed stack git 0.2.0
   ANFS_TABLE=tsv run list
-  [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0')" ]
+  [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\t0.1.0')" ]
 }
 
 @test "list --status=installed,outdated: only what is installed, with its status" {
   fixture
   ANFS_TABLE=tsv run list --status=installed,outdated
-  [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\nstack/zsh\toutdated\t0.9.0')" ]
+  [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\t0.2.0\nstack/zsh\toutdated\t0.9.0\t0.10.0')" ]
   ANFS_TABLE=tsv run list --status=-
-  [ "$output" = "$(printf 'stack/nvim\t-\t1.0.0')" ]
+  [ "$output" = "$(printf 'stack/nvim\t-\t1.0.0\t1.0.0')" ]
 }
 
 @test "list: an installed package no source has any more is listed, after the sources' ones: gone" {
   fixture
   installed gone old 1.0.0
   ANFS_TABLE=tsv run list --all
-  [ "${lines[3]}" = "$(printf 'gone/old\tgone\t1.0.0')" ]
+  [ "${lines[3]}" = "$(printf 'gone/old\tgone\t1.0.0\t-')" ]
   ANFS_TABLE=tsv run list --status=installed,gone
-  [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\ngone/old\tgone\t1.0.0')" ]
+  [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\t0.2.0\ngone/old\tgone\t1.0.0\t-')" ]
 }
 
 @test "list: patterns over PACKAGE (a glob with no / the name too), --sort" {
@@ -127,13 +127,15 @@ fixture() {
   [ "$status" -eq 64 ]
 }
 
-@test "list --json: package, status (null when not installed), version, description, categories, by; no installed key" {
+@test "list --json: package, status (null when not installed), version, latest, description, categories, by; no installed key" {
   fixture
   ANFS_TABLE=json run list
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","package","status","value","version"]]' ]
+  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","latest","package","status","value","version"]]' ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/nvim") | .status' <<< "$output")" = "null" ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/zsh") | .status + " " + .version' <<< "$output")" = "outdated 0.9.0" ]
+  # latest: the source's version (what ppm upgrade installs)
+  [ "$(yq -p json -r '.[] | select(.package == "stack/zsh") | .latest' <<< "$output")" = "0.10.0" ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/git") | .status + " " + .version' <<< "$output")" = "installed 0.2.0" ]
 }
 
@@ -144,7 +146,7 @@ fixture() {
   printf 'version: 1.0.0\ncategories: pdt\n' > "$ANFS_SOURCES_HOME/stack/packages/nvim/package.yml"
   ANFS_TABLE=json run list
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","package","status","value","version"]]' ]
+  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","latest","package","status","value","version"]]' ]
   [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/git") | [.description, .categories]' <<< "$output")" = '["Git, with its config: aliases and hooks",["pde","ai"]]' ]
   [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/nvim") | [.description, .categories]' <<< "$output")" = '[null,["pdt"]]' ]
   [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/zsh") | [.description, .categories]' <<< "$output")" = '[null,[]]' ]
@@ -178,7 +180,7 @@ fixture() {
   fixture
   printf 'version: 0.2.0\ndescription: Git and its config\n' > "$ANFS_SOURCES_HOME/stack/packages/git/package.yml"
   ANFS_TABLE=tsv run list
-  [ "${lines[0]}" = "$(printf 'stack/git\tinstalled\t0.2.0')" ]
+  [ "${lines[0]}" = "$(printf 'stack/git\tinstalled\t0.2.0\t0.2.0')" ]
 }
 
 @test "show: the description under the package's name; description is ppm's key, not a resource" {

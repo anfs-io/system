@@ -17,11 +17,15 @@
 #            -n, and runs the hook only when it lists something (then again after, to tell)
 #   system   with --system only: the distro's packages, the whole host (sudo)
 #
-# -n asks only what is read-only (brew outdated, mise outdated, upgrade_check) and changes
-# nothing: no source pull, no brew update. Output is 06's: a line, one line per thing, a summary,
-# next:; brew's, mise's and the hooks' output into the run's log (-v shows it). Exit 1 when
-# anything waiting was not upgraded. Each thing upgraded is recorded in the tracker of the
-# packages that brought it: upgraded.<kind>.<name>: {version, at}.
+# What waits is what the lists say (units/ppm/02-software): the packages are ppm list's
+# (_list_status: outdated), the software is ppm software list's (lib/ppm/software.sh:
+# _software_collect, outdated; pinned formulas said, not upgraded; a hook without upgrade_check
+# runs every time). -n prints those two lists, as the lists print them (--json: one object,
+# {"packages": [...], "software": [...]}), and changes nothing: no source pull, no brew update.
+# A run is 06's A: a line, one line per thing, a summary, next:; brew's, mise's and the hooks'
+# output into the run's log (-v shows it). Exit 1 when anything waiting was not upgraded. Each
+# thing upgraded is recorded in the tracker of the packages that brought it:
+# upgraded.<kind>.<name>: {version, at}.
 #
 # Not the bootstrap set: bash 5 (ppm re-execs under it).
 
@@ -40,6 +44,10 @@ cmd_upgrade() {
   local n=${#PPM_UP_LAYERS[@]} word=packages
   (( n != 1 )) || word=package
   if (( n == 0 )); then
+    if $dry && { anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; }; then
+      printf '{"packages":[],"software":[]}\n'
+      return 0
+    fi
     anfs_info "Nothing to upgrade: no packages installed"
     return 0
   fi
@@ -47,25 +55,14 @@ cmd_upgrade() {
   _upgrade_plan
   local rows=${#PPM_UP_KIND[@]} i
   anfs_item_width ${PPM_UP_NAME[@]+"${PPM_UP_NAME[@]}"} ${PPM_UP_PINNED_NAMES[@]+"${PPM_UP_PINNED_NAMES[@]}"}
+  if $dry && { (( rows + ${#PPM_UP_PINNED[@]} > 0 )) || anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; }; then
+    _upgrade_dry "$n" "$word" "$rows" "$@"
+    return 0
+  fi
   if (( rows == 0 )); then
     _upgrade_pinned
     anfs_info "Nothing to upgrade: $n $word checked, all current"
     flush_user_messages
-    return 0
-  fi
-
-  if $dry; then
-    anfs_info "$n $word checked: $rows $(_upgrade_word "$rows") waiting (-n: nothing is changed)"
-    for i in "${!PPM_UP_KIND[@]}"; do
-      if [[ "${PPM_UP_KIND[$i]}" == hook && -z "${PPM_UP_TO[$i]}" ]]; then
-        anfs_item "${PPM_UP_NAME[$i]}" hook "${PPM_UP_FROM[$i]}"
-      else
-        anfs_item "${PPM_UP_NAME[$i]}" outdated "$(_upgrade_fact "$i")"
-      fi
-    done
-    _upgrade_pinned
-    flush_user_messages
-    anfs_next "ppm upgrade${*:+ $*}"
     return 0
   fi
 
@@ -159,78 +156,94 @@ _upgrade_layers() {
   done
 }
 
-# True when version <want> (the source's) is newer than <have> (the tracker's), as ppm list says
-# outdated. Usage: _upgrade_newer <have> <want>
-_upgrade_newer() {
-  [[ -n "$2" && "$2" != "?" && "$2" != "$1" ]] || return 1
-  [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" == "$2" ]]
-}
-
-# What waits, read-only: the rows (PPM_UP_*), the pinned formulas (PPM_UP_PINNED)
+# What waits, read-only: the rows (PPM_UP_*), the pinned formulas (PPM_UP_PINNED). From the lists'
+# own answers: a package ppm list says is outdated, software ppm software list says is outdated
+# (or pinned), and a hook whose state is unknown (it runs every time). PPM_SW_* stay, for -n
 _upgrade_plan() {
   PPM_UP_KIND=() PPM_UP_NAME=() PPM_UP_FROM=() PPM_UP_TO=() PPM_UP_PKG=()
   PPM_UP_PINNED=() PPM_UP_PINNED_NAMES=()
-  local i q have want
+  local i
   for i in "${!PPM_UP_LAYERS[@]}"; do
-    q="${PPM_UP_LAYERS[$i]}"
-    have=$(_installed_version "$PPM_INSTALLED_DIR/$q.yml")
-    want=$(_installed_version "${PPM_UP_DIRS[$i]}/package.yml")
-    ! _upgrade_newer "$have" "$want" || _upgrade_add package "$q" "$have" "$want" "$q"
+    _list_status "${PPM_UP_LAYERS[$i]}"
+    [[ "$PPM_LS_STATUS" != outdated ]] ||
+      _upgrade_add package "${PPM_UP_LAYERS[$i]}" "$PPM_LS_HAVE" "$PPM_LS_SRC" "${PPM_UP_LAYERS[$i]}"
   done
-  _upgrade_plan_brew
-  _upgrade_plan_mise
-  _upgrade_plan_hooks
+  PPM_SW_LAYERS=("${PPM_UP_LAYERS[@]}") PPM_SW_DIRS=("${PPM_UP_DIRS[@]}")
+  _software_collect
+  for i in "${!PPM_SW_NAME[@]}"; do
+    case "${PPM_SW_KIND[$i]}:${PPM_SW_STATUS[$i]}" in
+      brew:outdated|cask:outdated|mise:outdated|hook:outdated)
+        _upgrade_add "${PPM_SW_KIND[$i]}" "${PPM_SW_NAME[$i]}" "${PPM_SW_VERSION[$i]}" "${PPM_SW_LATEST[$i]}" "${PPM_SW_PKGS[$i]}" ;;
+      brew:pinned)
+        PPM_UP_PINNED+=("${PPM_SW_NAME[$i]}"$'\t'"${PPM_SW_VERSION[$i]}"$'\t'"${PPM_SW_LATEST[$i]}"$'\t'"${PPM_SW_PKGS[$i]}")
+        PPM_UP_PINNED_NAMES+=("${PPM_SW_NAME[$i]}") ;;
+      hook:unknown)
+        _upgrade_add hook "${PPM_SW_NAME[$i]}" "its upgrade hook runs (${PPM_SW_WHY[$i]})" "" "${PPM_SW_PKGS[$i]}" ;;
+    esac
+  done
   ! ${system:-false} || _upgrade_plan_system
 }
 
-# --- brew and casks -------------------------------------------------------------------------------
-
-# brew outdated as rows, "<kind>\t<name>\t<installed>\t<current>\t<pinned>": read-only (no
-# auto-update). --greedy: casks that update themselves too. Returns 1 when brew fails.
-_upgrade_brew_outdated() {
-  local json
-  local -a args=(outdated --json=v2)
-  ! ${greedy:-false} || args+=(--greedy)
-  json=$(HOMEBREW_NO_AUTO_UPDATE=1 brew "${args[@]}" </dev/null 2>/dev/null) || return 1
-  yq -p json -oy -r '((.formulae // [])[] | ["brew", .name, (.installed_versions[-1] // ""), .current_version, (.pinned // false)] | @tsv),
-    ((.casks // [])[] | ["cask", .name, (.installed_versions[-1] // ""), .current_version, false] | @tsv)' <<< "${json:-{\}}"
-}
-
-# The formulas and casks the layers declare, waiting: rows; pinned ones into PPM_UP_PINNED
-_upgrade_plan_brew() {
-  local i kind name from to pinned rows
-  # "<kind>:<name>" (a tap's formula by its own name) -> the layers that declare it
-  declare -gA PPM_UP_BREW_BY=()
-  for i in "${!PPM_UP_DIRS[@]}"; do
-    for kind in brew cask; do
-      for name in $(meta_deps "${PPM_UP_DIRS[$i]}" "$kind" 2>/dev/null); do
-        PPM_UP_BREW_BY[$kind:${name##*/}]+="${PPM_UP_BREW_BY[$kind:${name##*/}]:+ }${PPM_UP_LAYERS[$i]}"
-      done
-    done
+# -n: the plan as the two lists print it, ppm list's rows for the packages and ppm software list's
+# for the software (their declarations: cli_cmd --table), only what waits; --json one object.
+# A hook that runs every time and --system's whole host are notes (they are not a list's rows).
+# Usage: _upgrade_dry <layers checked> <word> <waiting> [names...]
+_upgrade_dry() {
+  local n=$1 word=$2 rows=$3 i pk="" sw="" form="${ANFS_TABLE:-}"
+  shift 3
+  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=()
+  for i in "${!PPM_UP_KIND[@]}"; do
+    [[ "${PPM_UP_KIND[$i]}" == package ]] || continue
+    [[ -n "$pk" ]] || { _list_about; _list_by; }
+    pk+=$(_list_row "${PPM_UP_NAME[$i]}")$'\n'
   done
-  (( ${#PPM_UP_BREW_BY[@]} )) || return 0
-  if ! command -v brew >/dev/null 2>&1; then
-    anfs_warn "Homebrew is not installed: the formulas and casks packages declare were not checked"
+  for i in "${!PPM_SW_NAME[@]}"; do
+    case "${PPM_SW_STATUS[$i]}" in outdated|pinned) ;; *) continue ;; esac
+    [[ "${PPM_SW_KIND[$i]}" != system ]] || continue
+    sw+=$(anfs_row "${PPM_SW_NAME[$i]}" "${PPM_SW_STATUS[$i]}" "${PPM_SW_KIND[$i]}" "${PPM_SW_VERSION[$i]}" \
+      "${PPM_SW_LATEST[$i]}" "${PPM_SW_PKGS[$i]}" "${PPM_SW_BYPPM[$i]}")$'\n'
+  done
+  [[ -n "$form" ]] || { anfs_json_on && form=json; } || { [[ -t 1 ]] && form=aligned; } || form=tsv
+  if [[ "$form" == json ]]; then
+    printf '{"packages":%s,"software":%s}\n' \
+      "$(printf '%s' "$pk" | ANFS_TABLE=json _upgrade_table list)" \
+      "$(printf '%s' "$sw" | ANFS_TABLE=json _upgrade_table "software list")"
     return 0
   fi
-  rows=$(_upgrade_brew_outdated) || { anfs_warn "brew outdated failed: formulas and casks were not checked"; return 0; }
-  while IFS=$'\t' read -r kind name from to pinned; do
-    [[ -n "$name" ]] || continue
-    name="${name##*/}"
-    [[ -n "${PPM_UP_BREW_BY[$kind:$name]:-}" ]] || continue
-    if [[ "$pinned" == true ]]; then
-      PPM_UP_PINNED+=("$name"$'\t'"$from"$'\t'"$to"$'\t'"${PPM_UP_BREW_BY[$kind:$name]}")
-      PPM_UP_PINNED_NAMES+=("$name")
-      continue
-    fi
-    _upgrade_add "$kind" "$name" "$from" "$to" "${PPM_UP_BREW_BY[$kind:$name]}"
-  done <<< "$rows"
+  if (( rows == 0 )); then anfs_info "Nothing to upgrade: $n $word checked"
+  else anfs_info "$n $word checked: $rows $(_upgrade_word "$rows") waiting (-n: nothing is changed)"
+  fi
+  if [[ -n "$pk" ]]; then
+    [[ "$form" != aligned ]] || anfs_info ""
+    printf '%s' "$pk" | ANFS_TABLE=$form _upgrade_table list
+  fi
+  if [[ -n "$sw" ]]; then
+    [[ "$form" != aligned && -z "$pk" ]] || anfs_info ""
+    printf '%s' "$sw" | ANFS_TABLE=$form _upgrade_table "software list"
+  fi
+  for i in "${!PPM_UP_KIND[@]}"; do
+    [[ "${PPM_UP_KIND[$i]}" == hook && -z "${PPM_UP_TO[$i]}" ]] || continue
+    anfs_note "${PPM_UP_NAME[$i]}: ${PPM_UP_FROM[$i]}"
+  done
+  for i in "${!PPM_UP_KIND[@]}"; do
+    [[ "${PPM_UP_KIND[$i]}" == system ]] || continue
+    anfs_note "--system: ${PPM_UP_TO[$i]} of the whole host wait ($(_upgrade_system_tool))"
+  done
+  flush_user_messages
+  (( rows )) || return 0
+  [[ "$form" != aligned ]] || anfs_info ""
+  anfs_next "ppm upgrade${*:+ $*}"
+}
+
+# The rows on stdin as the list <command> declares them (cli_cmd --table)
+_upgrade_table() {
+  anfs_table "${CLI_TABLE_HEADS[$1]}" "${CLI_TABLE_KEYS[$1]}"
 }
 
 # Upgrade the <kind> (brew|cask) rows in one batch (Homebrew's owner only), then ask brew again
 # which are still outdated
 _upgrade_brew() {
-  local kind=$1 i rc=0 owner still
+  local kind=$1 i rc=0 owner still n
   local -a idx=() names=() args=(upgrade --yes)
   for i in "${!PPM_UP_KIND[@]}"; do
     [[ "${PPM_UP_KIND[$i]}" == "$kind" ]] || continue
@@ -254,8 +267,9 @@ _upgrade_brew() {
   fi
   anfs_run "brew upgrade" -- brew "${args[@]}" "${names[@]}" </dev/null || rc=$?
   # what brew still says is outdated failed; when it cannot say, brew upgrade's exit does
-  if still=$(_upgrade_brew_outdated); then
-    still=$(awk -F'\t' -v k="$kind" '$1 == k { n = $2; sub(/.*\//, "", n); print n }' <<< "$still")
+  if still=$(_software_brew_outdated); then
+    still=$(awk -F'\t' -v k="$kind" '$1 == k { n = $2; sub(/.*\//, "", n); print n }' <<< "$still" |
+      while IFS= read -r n; do printf '%s\n' "${PPM_SW_ALIAS[$n]:-$n}"; done)
   elif (( rc != 0 )); then
     still="${names[*]}"
     still="${still// /$'\n'}"
@@ -277,43 +291,6 @@ _upgrade_brew() {
 
 # --- mise -----------------------------------------------------------------------------------------
 
-# mise outdated for <tool>..., as rows "<tool>\t<current>\t<latest>", from $HOME (a project's config
-# in the current directory does not count). Returns 1 when mise fails.
-_upgrade_mise_outdated() {
-  local json
-  json=$(_ppm_in_home mise outdated --json "$@" </dev/null 2>/dev/null) || return 1
-  yq -p json -oy -r 'to_entries[] | [.key, (.value.current // ""), (.value.latest // "")] | @tsv' <<< "${json:-{\}}"
-}
-
-# The mise tools in the tomls the layers linked (a toml whose link in $HOME is another's, or that
-# another platform's entry left out, is not theirs): rows for those mise says are outdated
-_upgrade_plan_mise() {
-  local i dir q f rel tool rows from to
-  declare -gA PPM_UP_MISE_BY=()
-  for i in "${!PPM_UP_DIRS[@]}"; do
-    dir="${PPM_UP_DIRS[$i]}" q="${PPM_UP_LAYERS[$i]}"
-    [[ -d "$dir/home/.config/mise" ]] || continue
-    while IFS= read -r f; do
-      [[ -n "$f" ]] || continue
-      rel="${f#"$dir/home/"}"
-      [[ -e "$HOME/$rel" && "$(readlink -f "$HOME/$rel" 2>/dev/null)" == "$(readlink -f "$f" 2>/dev/null)" ]] || continue
-      for tool in $(yq -p toml -oy -r '.tools // {} | keys | .[]' "$f" 2>/dev/null); do
-        PPM_UP_MISE_BY[$tool]+="${PPM_UP_MISE_BY[$tool]:+ }$q"
-      done
-    done < <(find "$dir/home/.config/mise" -name '*.toml' 2>/dev/null | sort)
-  done
-  (( ${#PPM_UP_MISE_BY[@]} )) || return 0
-  if ! command -v mise >/dev/null 2>&1; then
-    anfs_warn "mise is not installed: the tools packages declare were not checked"
-    return 0
-  fi
-  rows=$(_upgrade_mise_outdated "${!PPM_UP_MISE_BY[@]}") || { anfs_warn "mise outdated failed: mise tools were not checked"; return 0; }
-  while IFS=$'\t' read -r tool from to; do
-    [[ -n "$tool" && -n "${PPM_UP_MISE_BY[$tool]:-}" ]] || continue
-    _upgrade_add mise "$tool" "$from" "$to" "${PPM_UP_MISE_BY[$tool]}"
-  done <<< "$rows"
-}
-
 # Upgrade the mise rows in one call (within what each toml asks: mise upgrade without --bump),
 # then ask mise again which are still outdated
 _upgrade_mise() {
@@ -325,7 +302,7 @@ _upgrade_mise() {
   done
   (( ${#idx[@]} )) || return 0
   anfs_run "mise upgrade" -- _ppm_in_home mise upgrade "${names[@]}" </dev/null || rc=$?
-  if still=$(_upgrade_mise_outdated "${names[@]}"); then
+  if still=$(_software_mise_outdated "${names[@]}"); then
     still=$(cut -f1 <<< "$still")
   elif (( rc != 0 )); then
     still=$(printf '%s\n' "${names[@]}")
@@ -346,47 +323,6 @@ _upgrade_mise() {
 }
 
 # --- A package's upgrade hook ---------------------------------------------------------------------
-
-# Which of <function>... <install.sh> defines, one per line (sourced in a subshell)
-_upgrade_hook_has() {
-  local hook="$1"
-  shift
-  ( source "$hook" >/dev/null 2>&1 || exit 0; for f in "$@"; do declare -F "$f" || true; done ) 2>/dev/null
-}
-
-# A layer's upgrade_check: "<thing> <from> <to>" lines on stdout; stderr shown only with -v
-# Usage: _upgrade_check <install.sh> <repo/pkg>
-_upgrade_check() {
-  local err=/dev/null
-  ! anfs_verbose || err=/dev/stderr
-  ( PPM_CURRENT_PACKAGE="$2"; source "$1"; upgrade_check ) </dev/null 2>"$err"
-}
-
-# The layers with an upgrade hook: a row per thing their upgrade_check lists; a layer without one
-# (or whose check failed) is one row of kind hook with no <to>: its hook runs
-_upgrade_plan_hooks() {
-  local i hook q fns out rc thing from to
-  for i in "${!PPM_UP_DIRS[@]}"; do
-    hook="${PPM_UP_DIRS[$i]}/install.sh" q="${PPM_UP_LAYERS[$i]}"
-    [[ -f "$hook" ]] || continue
-    fns=$(_upgrade_hook_has "$hook" "upgrade_$(os)" upgrade upgrade_check)
-    grep -qx -e "upgrade_$(os)" -e upgrade <<< "$fns" || continue
-    if ! grep -qx upgrade_check <<< "$fns"; then
-      _upgrade_add hook "$q" "its upgrade hook runs (it has no upgrade_check)" "" "$q"
-      continue
-    fi
-    rc=0
-    out=$(_upgrade_check "$hook" "$q") || rc=$?
-    if (( rc != 0 )); then
-      _upgrade_add hook "$q" "its upgrade hook runs (upgrade_check exited $rc)" "" "$q"
-      continue
-    fi
-    while read -r thing from to; do
-      [[ -n "$thing" && -n "$to" ]] || continue
-      _upgrade_add hook "$thing" "$from" "$to" "$q"
-    done <<< "$out"
-  done
-}
 
 # Run each layer's upgrade hook once (upgrade_<os>, else upgrade), in its own subshell with its
 # install.sh sourced; with an upgrade_check, ask it again: what it still lists failed

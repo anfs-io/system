@@ -1,4 +1,4 @@
-version: 0.7.4
+version: 0.8.0
 author: rjayroach
 description: "The package manager (ppm), installs and links packages from sources"
 # Not anfs, though its snippets call anfs's helpers: anfs depends on ppm, so the two are always

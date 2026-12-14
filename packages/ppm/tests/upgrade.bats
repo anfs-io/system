@@ -3,7 +3,11 @@
 # ppm's libs and anfs's are sourced from this clone, with $HOME, every XDG dir, the sources and
 # the state in the temp dir. brew, mise, sudo and apt are stubs that log ($LOG) and answer from
 # files ($STATE): nothing real is upgraded, and -n is checked to ask only read-only questions.
+# What waits is ppm software list's rows (software.bats has the list itself); -n prints them, and
+# ppm list's, as tables.
 # Run: timeout 300 bats packages/ppm/tests/upgrade.bats </dev/null
+
+load ../../anfs/tests/not
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
@@ -44,6 +48,10 @@ setup() {
 echo "brew $*" >> "$LOG"
 case "$1" in
   outdated) cat "$STATE/brew.json" 2>/dev/null || echo '{"formulae":[],"casks":[]}' ;;
+  list)
+    # brew list --versions --formula|--cask [name]: from $STATE/brew.list, "<kind> <name> <version>"
+    k=brew; [ "$3" = --cask ] && k=cask
+    awk -v k="$k" -v n="$4" '$1 == k && (n == "" || $2 == n) { print $2, $3; f = 1 } END { exit (n != "" && !f) }' "$STATE/brew.list" 2>/dev/null ;;
   upgrade)
     [ "${BREW_FAIL:-0}" = 1 ] && { echo "Error: podman: SHA256 mismatch"; exit 1; }
     if [ -f "$STATE/brew.after.json" ]; then cp "$STATE/brew.after.json" "$STATE/brew.json"; else rm -f "$STATE/brew.json"; fi ;;
@@ -55,6 +63,7 @@ STUB
 echo "mise $*" >> "$LOG"
 case "$1" in
   outdated) cat "$STATE/mise.json" 2>/dev/null || echo '{}' ;;
+  ls) cat "$STATE/mise.ls" 2>/dev/null || echo '{}' ;;
   upgrade) [ "${MISE_FAIL:-0}" = 1 ] && exit 1; rm -f "$STATE/mise.json" ;;
 esac
 exit 0
@@ -99,6 +108,7 @@ STUB
   source "$lib/by.sh"
   source "$lib/file.sh"
   source "$lib/installer.sh"
+  source "$lib/software.sh"
   source "$lib/upgrade.sh"
 
   collect_repos() {
@@ -114,6 +124,13 @@ STUB
   system_pkg_missing() { :; }
   brew_is_owner() { [[ "${NOT_OWNER:-0}" != 1 ]]; }
   brew_owner() { echo admin; }
+
+  # the lists -n prints, as bin/ppm declares them
+  cli_cmd list "Packages" --alias ls --opt "-a --all: Every package" --opt "--meta KEY: meta.KEY" \
+    --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value"
+  cli_group software "Software"
+  cli_cmd "software list" "Software" --alias ls --opt "--greedy: Greedy" \
+    --table "SOFTWARE:software STATUS:status KIND:kind VERSION:version LATEST:latest PACKAGES:packages[] :by_ppm"
 
   config=false force=false reinstall=false skip_deps=false yes=true dry_run=false
   PPM_CLAIM=manual
@@ -132,6 +149,9 @@ cask:
   pkg core other 0.1.0 "brew: [jq]"
   run cmd_install core/app core/other
   [ "$status" -eq 0 ]
+  # what brew and mise have
+  printf 'brew podman 5.6.1\nbrew bat 0.26\nbrew jq 1.6\nbrew wget 1.0\ncask ghostty 1.0\n' > "$STATE/brew.list"
+  echo '{"node":[{"version":"22.1.0","installed":true,"active":true}]}' > "$STATE/mise.ls"
   : > "$LOG"
 }
 
@@ -196,7 +216,7 @@ HOOK
   [ "$output" = "Nothing to upgrade: 3 packages checked, all current" ]
 }
 
-@test "-n: a line per thing waiting, with the package that brought it; nothing changed or asked to change" {
+@test "-n: two tables, ppm list's outdated packages and ppm software list's outdated software; nothing changed or asked to change" {
   brew_outdated > "$STATE/brew.json" <<'E'
 brew podman 5.6.1 5.7.0
 brew wget 1.0 1.1
@@ -206,19 +226,54 @@ E
   bump core app 0.2.0
   local before
   before=$(tracker core/app)
-  dry_run=true run cmd_upgrade
+  ANFS_TABLE=aligned dry_run=true run cmd_upgrade
   [ "$status" -eq 0 ]
-  [[ "${lines[0]}" == "3 packages checked: 4 upgrades waiting (-n: nothing is changed)" ]]
-  [[ "$output" == *"  core/app      outdated   0.1.0 → 0.2.0"* ]]
-  [[ "$output" == *"  podman        outdated   5.6.1 → 5.7.0 (brew, core/base)"* ]]
-  [[ "$output" == *"  ghostty       outdated   1.0 → 1.1 (cask, core/app)"* ]]
-  [[ "$output" == *"  node          outdated   22.1.0 → 22.2.0 (mise, core/base)"* ]]
-  [[ "${lines[-1]}" == "next: ppm upgrade" ]]
+  [ "${lines[0]}" = "3 packages checked: 4 upgrades waiting (-n: nothing is changed)" ]
+  [[ "${lines[1]}" =~ ^PACKAGE\ +STATUS\ +VERSION\ +LATEST$ ]]
+  [[ "${lines[2]}" =~ ^core/app\ +outdated\ +0\.1\.0\ +0\.2\.0$ ]]
+  [[ "${lines[3]}" =~ ^SOFTWARE\ +STATUS\ +KIND\ +VERSION\ +LATEST\ +PACKAGES$ ]]
+  [[ "${lines[4]}" =~ ^podman\ +outdated\ +brew\ +5\.6\.1\ +5\.7\.0\ +core/base$ ]]
+  [[ "${lines[5]}" =~ ^ghostty\ +outdated\ +cask\ +1\.0\ +1\.1\ +core/app$ ]]
+  [[ "${lines[6]}" =~ ^node\ +outdated\ +mise\ +22\.1\.0\ +22\.2\.0\ +core/base$ ]]
+  [ "${lines[7]}" = "next: ppm upgrade" ]
+  # no free-text "old → new (mgr, pkg)" line
+  [[ "$output" != *"→"* && "$output" != *"(brew,"* ]]
   # brew software no package declares is brew's
   [[ "$output" != *wget* ]]
   # read-only only: no pull, no brew update, no upgrade
-  [ "$(sort -u "$LOG")" = "$(printf 'brew outdated --json=v2\nmise outdated --json node')" ]
+  [ "$(sort -u "$LOG")" = "$(printf 'brew list --versions --cask\nbrew list --versions --formula\nbrew outdated --json=v2\nmise ls --json\nmise outdated --json node')" ]
   [ "$(tracker core/app)" = "$before" ]
+}
+
+@test "-n: the tables are the lists' own rows: ppm list --status=outdated, ppm software list --status=outdated" {
+  brew_outdated > "$STATE/brew.json" <<< "brew podman 5.6.1 5.7.0"
+  mise_outdated > "$STATE/mise.json" <<< "node 22.1.0 22.2.0"
+  bump core base 0.2.0
+  local plan pkgs sw
+  dry_run=true run cmd_upgrade
+  [ "$status" -eq 0 ]
+  plan="$output"
+  pkgs=$(cli_call list --status=outdated)
+  sw=$(cli_call "software list" --status=outdated)
+  # piped: the heading, the packages' rows, a blank line, the software's rows, next:
+  [ "$plan" = "$(printf '3 packages checked: 3 upgrades waiting (-n: nothing is changed)\n%s\n\n%s\nnext: ppm upgrade' "$pkgs" "$sw")" ]
+}
+
+@test "-n --json: one object, the two lists' --json arrays" {
+  brew_outdated > "$STATE/brew.json" <<< "brew podman 5.6.1 5.7.0"
+  bump core app 0.2.0
+  ANFS_JSON=1 dry_run=true run cmd_upgrade
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -oy -r 'keys | join(" ")' <<< "$output")" = "packages software" ]
+  [ "$(yq -p json -oy -r '.packages[0].package + " " + .packages[0].version + " " + .packages[0].latest' <<< "$output")" = "core/app 0.1.0 0.2.0" ]
+  [ "$(yq -p json -oy -r '.software[0] | [.software, .status, .kind, .version, .latest, (.packages | join(","))] | join(" ")' <<< "$output")" = "podman outdated brew 5.6.1 5.7.0 core/base" ]
+  [ "$(yq -p json -oy -r '.packages' <<< "$output")" = "$(ANFS_JSON=1 cli_call list --status=outdated | yq -p json -oy -r '.')" ]
+  [ "$(yq -p json -oy -r '.software' <<< "$output")" = "$(ANFS_JSON=1 cli_call "software list" --status=outdated | yq -p json -oy -r '.')" ]
+  # nothing waits: empty arrays, not a sentence
+  rm -f "$STATE/brew.json"
+  bump core app 0.1.0
+  ANFS_JSON=1 dry_run=true run cmd_upgrade
+  [ "$output" = '{"packages":[],"software":[]}' ]
 }
 
 @test "a run: the package installed again first, then one brew upgrade, one cask upgrade, one mise upgrade; each recorded" {
@@ -241,10 +296,10 @@ E
   [[ "${lines[-1]}" == "Upgraded 5"* ]]
   # the order, and only the declared formulas
   grep -q "^pull$" "$LOG"
-  grep -qx "brew upgrade --yes --formula podman bat" "$LOG"
+  grep -qx "brew upgrade --yes --formula bat podman" "$LOG"
   grep -qx "brew upgrade --yes --cask ghostty" "$LOG"
   grep -qx "mise upgrade node" "$LOG"
-  ! grep -q "upgrade.*wget" "$LOG"
+  not grep -q "upgrade.*wget" "$LOG"
   # the record: the version upgraded to and when, in the tracker of the package that brought it
   [ "$(yq -r '.version' "$PPM_INSTALLED_DIR/core/base.yml")" = 0.1.1 ]
   [ "$(yq -r '.upgraded.brew.podman.version' "$PPM_INSTALLED_DIR/core/base.yml")" = 5.7.0 ]
@@ -252,7 +307,7 @@ E
   [ "$(yq -r '.upgraded.mise.node.version' "$PPM_INSTALLED_DIR/core/base.yml")" = 22.2.0 ]
   [ "$(yq -r '.upgraded.cask.ghostty.version' "$PPM_INSTALLED_DIR/core/app.yml")" = 1.1 ]
   # brew's and mise's own output is the run's log's
-  grep -q "== brew upgrade: brew upgrade --yes --formula podman bat" "$ANFS_STATE_HOME"/runs/*.log
+  grep -q "== brew upgrade: brew upgrade --yes --formula bat podman" "$ANFS_STATE_HOME"/runs/*.log
 }
 
 @test "a package installed again keeps who asked for it, and a later install keeps the record" {
@@ -277,11 +332,11 @@ E
   dry_run=true run cmd_upgrade app
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == "2 packages checked: 1 upgrade waiting"* ]]
-  [[ "$output" == *"podman"*"(brew, core/base)"* ]]
+  [[ "$output" == *$'podman\toutdated\tbrew\t5.6.1\t5.7.0\tcore/base'* ]]
   [[ "$output" != *jq* ]]
   [[ "${lines[-1]}" == "next: ppm upgrade app" ]]
   dry_run=true run cmd_upgrade core/other
-  [[ "$output" == *"jq "*"1.6 → 1.7 (brew, core/other)"* ]]
+  [[ "$output" == *$'jq\toutdated\tbrew\t1.6\t1.7\tcore/other'* ]]
   [[ "$output" != *podman* ]]
 }
 
@@ -303,7 +358,9 @@ brew bat 0.26 0.27
 E
   dry_run=true run cmd_upgrade
   [[ "${lines[0]}" == "3 packages checked: 1 upgrade waiting"* ]]
-  [[ "$output" == *"  podman        pinned     5.6.1, 5.7.0 waits (brew pin, core/base)"* ]]
+  # in the software table, as ppm software list says it
+  [[ "$output" == *$'podman\tpinned\tbrew\t5.6.1\t5.7.0\tcore/base'* ]]
+  [[ "$output" == *$'bat\toutdated\tbrew\t0.26\t0.27\tcore/app'* ]]
   run cmd_upgrade
   [ "$status" -eq 0 ]
   grep -qx "brew upgrade --yes --formula bat" "$LOG"
@@ -336,7 +393,7 @@ E
   mise_outdated > "$STATE/mise.json" <<< "node 22.1.0 22.2.0"
   NOT_OWNER=1 run cmd_upgrade
   [ "$status" -eq 1 ]
-  ! grep -q "^brew upgrade" "$LOG"
+  not grep -q "^brew upgrade" "$LOG"
   [[ "$output" == *"  podman        skipped    5.6.1 → 5.7.0 (brew, core/base)"* ]]
   [[ "$output" == *"note: Homebrew is owned by admin; ask them to run: brew upgrade podman"* ]]
   [[ "$output" == *"  node          upgraded"* ]]
@@ -355,8 +412,8 @@ E
   hook_pkg tool vendor
   dry_run=true run cmd_upgrade tool
   [ "$status" -eq 0 ]
-  [[ "$output" == *"  vendor        outdated   0.1.23 → 0.1.24 (hook, core/tool)"* ]]
-  ! grep -q "upgrade tool" "$LOG"
+  [[ "$output" == *$'vendor\toutdated\thook\t0.1.23\t0.1.24\tcore/tool'* ]]
+  not grep -q "upgrade tool" "$LOG"
   [ "$(cat "$STATE/vendor")" = 0.1.23 ]
   run cmd_upgrade tool
   [ "$status" -eq 0 ]
@@ -367,7 +424,7 @@ E
   : > "$LOG"
   run cmd_upgrade tool
   [[ "$output" == "Nothing to upgrade:"* ]]
-  ! grep -q "upgrade tool" "$LOG"
+  not grep -q "upgrade tool" "$LOG"
 }
 
 @test "an upgrade hook that fails: failed, its output's last lines, exit 1" {
@@ -387,8 +444,8 @@ E
   run cmd_install core/plain
   : > "$LOG"
   dry_run=true run cmd_upgrade plain
-  [[ "$output" == *"  core/plain    hook       its upgrade hook runs (it has no upgrade_check)"* ]]
-  ! grep -q "upgrade plain" "$LOG"
+  [[ "$output" == *"ppm: core/plain: its upgrade hook runs (it has no upgrade_check)"* ]]
+  not grep -q "upgrade plain" "$LOG"
   run cmd_upgrade plain
   [ "$status" -eq 0 ]
   [[ "$output" == *"  core/plain    ran        its upgrade hook"* ]]
@@ -405,7 +462,7 @@ E
   echo 'post_install() { echo "post_install" >> "$LOG"; }' > "$ANFS_SOURCES_HOME/core/packages/other/install.sh"
   run cmd_upgrade other
   [ "$status" -eq 0 ]
-  ! grep -q post_install "$LOG"
+  not grep -q post_install "$LOG"
 }
 
 @test "-q: nothing said when all went well; a failure still is" {
@@ -432,13 +489,13 @@ E
   platform() { echo macos; }
   run cmd_upgrade
   [[ "$output" == *"ppm: --system: macos has no system packages ppm upgrades"* ]]
-  ! grep -q "^apt" "$LOG"
+  not grep -q "^apt" "$LOG"
 
   platform() { echo debian; }
   printf 'curl/stable 8.1 amd64 [upgradable from: 8.0]\nzlib1g/stable 1.3 amd64 [upgradable from: 1.2]\n' > "$STATE/apt.list"
   dry_run=true run cmd_upgrade
-  [[ "$output" == *"  system        outdated   2 packages (apt)"* ]]
-  ! grep -q "apt-get\|^sudo" "$LOG"
+  [[ "$output" == *"ppm: --system: 2 packages of the whole host wait (apt)"* ]]
+  not grep -q "apt-get\|^sudo" "$LOG"
   run cmd_upgrade
   [ "$status" -eq 0 ]
   [[ "$output" == *"  system        upgraded   2 packages (apt)"* ]]
@@ -448,7 +505,7 @@ E
   : > "$LOG"
   CLI_OPT[system]=false
   dry_run=true run cmd_upgrade
-  ! grep -q "^apt" "$LOG"
+  not grep -q "^apt" "$LOG"
 }
 
 @test "ppm show says what was upgraded and when" {

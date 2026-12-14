@@ -181,11 +181,30 @@ one thing it adds over `brew upgrade`. Software no package declares stays brew's
 - The system's packages (apt, dnf) only with `--system`: that is the whole host, with sudo.
 
 `ppm upgrade pcm` is pcm's and its installed dependencies' (podman, varlock). `ppm upgrade -n`
-asks only read-only questions and says what waits. A run prints a line per thing upgraded, a
+asks only read-only questions and prints what waits as two lists, exactly as the lists print them:
+the packages are `ppm list --status=outdated` (VERSION, the installed one; LATEST, the source's),
+the software is `ppm software list --status=outdated` (and what a brew pin holds). `--json` is one
+object, `{"packages": [...], "software": [...]}`, each array that list's `--json`. A run prints a line per thing upgraded, a
 summary and, when something failed, `next: ppm upgrade -v <package>`; brew's, mise's and the
 hooks' output is in the run's log (`-v` shows it). It exits 1 when anything waiting was not
 upgraded. Each upgrade is recorded in the tracker of the package that brought it
 (`upgraded.<kind>.<name>`: the version and when), and `ppm show` says it.
+
+## The Software Packages Bring In
+
+`ppm software list` (`ls`) is everything the installed packages bring in, one row per thing: the
+brew formulas and casks they declare, the mise tools their linked tomls name, what their upgrade
+hooks bring (`upgrade_check`'s lines; a package whose hook has no check is one `unknown` row), and
+their system packages. Its columns are SOFTWARE, STATUS (`current`, `outdated`: `ppm upgrade`
+brings it; `missing`: declared, not installed; `pinned`: brew pin holds a newer one; `unknown`:
+its manager could not say), KIND (`brew`, `cask`, `mise`, `hook`, `system`), VERSION (installed),
+LATEST and PACKAGES (every installed package that declares it); `--json` adds `by_ppm` (`true`
+when ppm installed it: the tracker's `installed_deps`, every mise tool and hook thing). It is a
+list like any other, so `ppm software ls --kind=cask`, `--status=outdated`,
+`--packages=core/pcm`, `--json` and completion all work. It asks only what `ppm upgrade -n` asks
+(`brew list`, `brew outdated` without auto-update, `mise ls`, `mise outdated`, `upgrade_check`,
+`dpkg-query` and `apt list --upgradable`), and `ppm upgrade` is built on the same rows, so the two
+never disagree.
 
 ## Homebrew Ownership
 

@@ -588,26 +588,37 @@ _list_about() {
     ${metas[@]+"${metas[@]}"})
 }
 
-# One row of ppm list for "repo/pkg": installed (the source's version is the tracker's, or not
+# The state of "repo/pkg" as ppm list says it, into PPM_LS_STATUS, PPM_LS_HAVE (the installed
+# version) and PPM_LS_SRC (the source's): installed (the source's version is the tracker's, or not
 # newer), outdated (the source's is newer), gone (installed, and no source has the package any
-# more: ppm remove takes it away from its tracker) or empty (not installed; - on a terminal, null in
-# JSON). The version is the installed one when installed, else the source's.
-_list_row() {
-  local have src meta="$ANFS_SOURCES_HOME/${1%%/*}/packages/${1#*/}/package.yml" m="$ANFS_US${PPM_LIST_META[$1]:-}"
-  src=$(_installed_version "$meta")
-  if [[ ! -f "$PPM_INSTALLED_DIR/$1.yml" ]]; then
-    anfs_row "$1" "" "$src" "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US$m"
-    return
-  fi
-  have=$(_installed_version "$PPM_INSTALLED_DIR/$1.yml")
+# more: ppm remove takes it away from its tracker) or empty (not installed). ppm upgrade asks the
+# same (its packages are ppm list --status=outdated's rows).
+_list_status() {
+  local meta="$ANFS_SOURCES_HOME/${1%%/*}/packages/${1#*/}/package.yml"
+  PPM_LS_SRC=$(_installed_version "$meta") PPM_LS_HAVE="" PPM_LS_STATUS=""
+  [[ -f "$PPM_INSTALLED_DIR/$1.yml" ]] || return 0
+  PPM_LS_HAVE=$(_installed_version "$PPM_INSTALLED_DIR/$1.yml")
   if [[ ! -f "$meta" ]]; then
-    anfs_row "$1" gone "$have" "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US${PPM_LIST_BY[$1]:-}$m"
-  elif [[ -n "$src" && "$src" != "$have" && "$src" != "?" \
-        && "$(printf '%s\n%s\n' "$have" "$src" | sort -V | tail -n1)" == "$src" ]]; then
-    anfs_row "$1" outdated "$have" "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US${PPM_LIST_BY[$1]:-}$m"
+    PPM_LS_STATUS=gone
+  elif [[ -n "$PPM_LS_SRC" && "$PPM_LS_SRC" != "$PPM_LS_HAVE" && "$PPM_LS_SRC" != "?" \
+        && "$(printf '%s\n%s\n' "$PPM_LS_HAVE" "$PPM_LS_SRC" | sort -V | tail -n1)" == "$PPM_LS_SRC" ]]; then
+    PPM_LS_STATUS=outdated
   else
-    anfs_row "$1" installed "$have" "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US${PPM_LIST_BY[$1]:-}$m"
+    PPM_LS_STATUS=installed
   fi
+}
+
+# One row of ppm list for "repo/pkg" (_list_status; an empty status is - on a terminal, null in
+# JSON). The version is the installed one when installed, else the source's; latest is the
+# source's (null: gone).
+_list_row() {
+  local m="$ANFS_US${PPM_LIST_META[$1]:-}" by="" version
+  _list_status "$1"
+  [[ -z "$PPM_LS_STATUS" ]] || by="${PPM_LIST_BY[$1]:-}"
+  version="$PPM_LS_HAVE"
+  [[ -n "$version" ]] || version="$PPM_LS_SRC"
+  anfs_row "$1" "$PPM_LS_STATUS" "$version" "$PPM_LS_SRC" \
+    "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US$by$m"
 }
 
 # The version a file (tracker or package.yml) records, or nothing when there is no file

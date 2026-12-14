@@ -1318,15 +1318,31 @@ cask:
   tomls the layers linked (`$HOME/<rel>` resolves to the package's file) that `mise outdated
   --json` lists, one `mise upgrade` (no `--bump`: a toml's exact version never moves); each
   layer's upgrade hook (below); `--system`: the whole host (`apt-get upgrade`, `dnf upgrade`,
-  sudo; nothing on macOS). What is still outdated after a batch (asked again) is `failed`. `-n`
-  asks only `brew outdated` (`HOMEBREW_NO_AUTO_UPDATE=1`), `mise outdated`, `upgrade_check` and
-  `apt list --upgradable`: no pull, no `brew update`, no run lock; a run pulls stale sources and
-  runs the daily `brew update` first, as install does. Output by 06's A (`<n> packages checked:
+  sudo; nothing on macOS). What is still outdated after a batch (asked again) is `failed`. What
+  waits is what the lists say (units/ppm/02-software): the packages are `ppm list`'s
+  (`_list_status`, `outdated`), the software `ppm software list`'s (`_software_collect` in
+  `lib/ppm/software.sh`, the one function that computes its rows: `outdated`; `pinned` is said, not
+  upgraded; a hook row `unknown` runs). **`-n` is those two lists**: `ppm list --status=outdated`'s
+  rows, then `ppm software list --status=outdated`'s (and its `pinned` ones), each printed through
+  `anfs_table` with that list's own declaration (headers on a terminal, tab-separated piped, a
+  blank line between); a hook that runs every time and `--system`'s whole host are notes. `-n
+  --json` is one object, `{"packages": [...], "software": [...]}`, each array exactly that list's
+  `--json` rows (`[]` when nothing waits). `-n` asks only `brew list --versions`, `brew outdated`
+  (`HOMEBREW_NO_AUTO_UPDATE=1`), `mise ls --json`, `mise outdated`, `upgrade_check` and `apt list
+  --upgradable`: no pull, no `brew update`, no run lock; a run pulls stale sources and
+  runs the daily `brew update` first, as install does. A run's output is 06's A (`<n> packages checked:
   upgrading <k>`, a line per thing, `upgraded 5.6.1 → 5.7.0 (brew, core/podman)`, a summary,
   `next: ppm upgrade -v <pkg>` on failure; exit 1 when anything waiting was not upgraded). Each
   thing upgraded is recorded in the trackers of the layers that declare it, `upgraded.<kind>.<name>:
   {version, at}` (kind `brew`, `cask`, `mise`, `hook`), which `meta_mark_installed` keeps and
   `ppm show` prints (`Upgraded:`).
+- **`ppm software list`** (`ls`; `lib/ppm/software.sh`, units/ppm/02-software): the software the
+  installed layers bring in, one row per thing (keys in "Lists and --json"). The same read-only
+  questions as `upgrade -n`, plus `dpkg-query`/`rpm` for system packages; while completion runs
+  it (`anfs_list_completing`) nothing is asked about what waits, and what is installed is `unknown`.
+  A formula declared by an alias (`openssl`, brew's `openssl@3`) is asked for by that name and
+  matched in brew's answers (`PPM_SW_ALIAS`). An `upgrade_check` line whose `<from>` is its `<to>`
+  is `current`.
 - `-c` skips all of this, like hooks.
 
 ### Declared Resources (a package.yml key ppm core does not own)
@@ -1566,7 +1582,8 @@ sort** (cli.sh and table.sh have the detail):
 5. **Lists that are not of a source's resources** (`pmm ps`, `pcm ps`, `pmm snapshot list`, `pcm
    snapshot list`, `anfs callbacks`, `anfs report check`, `events ls`, `anfs bus status`, `anfs
    agents ls`, `anfs agents rules`, onboard's, stack's ovm's, `anfs work list`, `<tool> config
-   list`) take rule 2 only.
+   list`, `ppm software list`: software is no source's resource, its first column the plain
+   name) take rule 2 only.
 
 `registry.bats` holds every `anfs_table` header in core's tools to rules 1, 2 and 5. A column a
 person does not need can be in `--json` only: name more keys than headers (`psm list`'s `config`
@@ -1576,7 +1593,8 @@ The keys, which are the interface:
 
 | Command | Keys |
 | --- | --- |
-| `ppm list` (what is installed, by default; `--all`, a pattern or a filter: every package; `--json`: every package, always. `--status=installed,outdated,gone`: what is installed; an installed package no source has is listed too) | `package` (`source/name`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; `gone`: installed, and no source has the package any more; null: not installed), `version` (the installed one, else the source's), `description` (package.yml's; null: none), `categories` (a list: package.yml's `categories:`), `by` (a list: who asked, Records; `[]` when not installed), `value` (with `--meta <key>`: the package's `meta.<key>`, and only the packages that declare it; null otherwise) (the last four `--json` only; `--meta` shows `VALUE`) |
+| `ppm list` (what is installed, by default; `--all`, a pattern or a filter: every package; `--json`: every package, always. `--status=installed,outdated,gone`: what is installed; an installed package no source has is listed too) | `package` (`source/name`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; `gone`: installed, and no source has the package any more; null: not installed), `version` (the installed one, else the source's), `latest` (the source's version, what `ppm upgrade` installs; null: gone), `description` (package.yml's; null: none), `categories` (a list: package.yml's `categories:`), `by` (a list: who asked, Records; `[]` when not installed), `value` (with `--meta <key>`: the package's `meta.<key>`, and only the packages that declare it; null otherwise) (the last four `--json` only; `--meta` shows `VALUE`) |
+| `ppm software list` (`--greedy`: casks that update themselves count, brew's) | `software` (the formula, cask or mise tool as the package declares it, a tap's formula by its own name; a hook's thing as `upgrade_check` names it; the package's `source/name` for a hook with no check, or whose check lists nothing), `status` (`current`; `outdated`: a newer version waits, `ppm upgrade` brings it; `missing`: declared, not installed; `pinned`: a newer formula waits and `brew pin` holds it; `unknown`: its manager could not be asked, a hook without `upgrade_check` or whose check failed, or while completion runs), `kind` (`brew`, `cask`, `mise`, `hook`, `system`: a distro package, Linux only, shown, never upgraded but by `--system`), `version` (installed; null: missing), `latest` (null: missing or unknown), `packages` (a list: the installed layers that declare it), `by_ppm` (`true`: ppm installed it, its tracker's `installed_deps`, every mise tool and hook thing; null: it was there before, or a system package) (the last `--json` only) |
 | `pcm list` | `container` (`source/name`), `status` (`running`, `stopped`, either with `, shadowed`, or `shadowed`; null: never started), `version`, `from` (`source/<alias>`, `local`, as `pmm list`'s; `--columns`/`--json` only); `description`, `upstream`, `license`, `url`, `memory`, `toolkit` (from `container.yml`; `--json` only) |
 | `pcm ps` | `name` (the service's name), `status` (podman's: `Up 2 hours (healthy)`), `service` (the compose service; a one-off's container name), `image`, `ports` (a list: `127.0.0.1:5432->5432/tcp`), `from` (as `pcm list`'s); `container` (podman's name), `oneoff` (`true`; null) (the last two `--json` only) |
 | `pcm snapshot list` | `name`, `status` (`active`: the one the service runs from; null) |

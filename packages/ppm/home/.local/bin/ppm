@@ -13,7 +13,8 @@
 #   sources.sh     the sources holding packages/ (collect_repos)
 #   packages.sh    list, show, path, deps
 #   installer.sh   install, remove (and the package.* events, lib/anfs/events.sh)
-#   upgrade.sh     upgrade (what the packages brought in: brew, mise, upgrade hooks, --system)
+#   software.sh    software list (what the packages brought in: brew, cask, mise, hooks, system)
+#   upgrade.sh     upgrade (brings what software list says is outdated up to date; --system)
 #   by.sh          who asked for each package (by:), the dependents guard on remove, prune
 #   file.sh        file (add, claim, reset, protect, unprotect)
 #   move.sh        move (a package to another source, with its history: lib/anfs/move.sh)
@@ -74,7 +75,22 @@ sources have that is not installed. --json is every package, always." --alias ls
   --example "ppm ls  # what is installed" --example "ppm ls --all 'node*'  # every node package" \
   --example "ppm ls --status=outdated  # what has a newer version" \
   --example "ppm ls --all --meta vsm.backend  # vsm's backends, installed or not" \
-  --table "PACKAGE:package STATUS:status VERSION:version :description :categories[] :by[] :value"
+  --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value"
+cli_group software "The software packages bring in: brew formulas, casks, mise tools, hooks"
+cli_cmd "software list" "The software the installed packages bring in, and what waits
+
+The software the installed packages bring in, one row each: the brew
+formulas and casks they declare, the mise tools their tomls name, what
+their upgrade hooks bring, and their system packages. STATUS: current,
+outdated (ppm upgrade brings it), missing (declared, not installed),
+pinned (brew pin holds it), unknown. Asks only read-only questions (brew
+outdated, mise outdated, upgrade_check, apt list --upgradable); no brew
+update. --json has by_ppm: true when ppm installed it." --alias ls \
+  --opt "--greedy: Casks that update themselves count too (brew's --greedy)" \
+  --example "ppm software ls --status=outdated  # what ppm upgrade would bring" \
+  --example "ppm software ls --kind=cask  # the casks, and their packages" \
+  --example "ppm software ls --packages=core/pcm  # what pcm brings in" \
+  --table "SOFTWARE:software STATUS:status KIND:kind VERSION:version LATEST:latest PACKAGES:packages[] :by_ppm"
 cli_group category "The categories packages are grouped in (package.yml categories:)"
 cli_cmd "category list" "Each category, with its number of packages" --alias ls \
   --table "CATEGORY:category PACKAGES:packages"
@@ -100,13 +116,16 @@ casks they declare, the mise tools their tomls name, and what their own
 upgrade hook brings (a vendor installer). With names, those packages and
 their installed dependencies. brew software no package declares is
 brew's (brew upgrade). Pinned formulas stay pinned; a mise version a
-toml pins exactly stays. -n asks only read-only questions (brew
-outdated, mise outdated, upgrade_check) and changes nothing." \
-  --opt "-n --dry-run: Print what waits; change nothing" \
+toml pins exactly stays. -n prints what waits as two lists, and changes
+nothing: the packages as ppm list --status=outdated prints them, the
+software as ppm software list --status=outdated (and pinned) does;
+--json is one object, {packages, software}." \
+  --opt "-n --dry-run: Print what waits (ppm list, ppm software list); change nothing" \
   --opt "--greedy: Casks that update themselves too (brew's --greedy)" \
   --opt "--system: The system's packages too (apt, dnf): sudo, the whole host" \
   --arg "[installed...]: Installed packages (pcm, core/pcm); none: every one" \
   --example "ppm upgrade -n  # what waits" \
+  --example "ppm upgrade -n --json  # the same, {packages, software}, for a UI" \
   --example "ppm upgrade  # everything the packages brought in" \
   --example "ppm upgrade pcm  # pcm's, and its dependencies' (podman, varlock)" \
   --example "ppm upgrade -v herdr  # show what the upgrade hook prints"
