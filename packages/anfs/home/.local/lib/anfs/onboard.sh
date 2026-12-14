@@ -929,7 +929,7 @@ _ob_answers_write() {
   [[ ${#OB_DONE[@]} -eq 0 ]] || D="${OB_DONE[*]}" yq -i '.done = (strenv(D) | split(" "))' "$tmp"
   # A secret is never written: only that it was given, so applying asks for it again
   [[ ${#OB_SECRETS[@]} -eq 0 ]] || D="${OB_SECRETS[*]}" yq -i '.left_out = (strenv(D) | split(" ")) |
-    .left_out line_comment = "secrets: not written here; given when applying (-i asks, or the option)"' "$tmp"
+    .left_out head_comment = "Secrets answered but not written: given when applying (-i asks, or the option)"' "$tmp"
   mv -f "$tmp" "$file"
 }
 

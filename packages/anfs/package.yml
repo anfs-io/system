@@ -1,4 +1,4 @@
-version: 0.16.1
+version: 0.16.2
 author: rjayroach
 description: "The anfs command and the libraries every tool shares"
 # core/anfs is the anfs command and the libraries every tool shares. It depends on what the anfs
@@ -53,4 +53,5 @@ onboard:
         - name: repo-url
           kind: URL
           prompt: Your repo's git URL (or a path)
+          check: '^(git@|https?://|ssh://|file://|/|~)'
           when: {repo: url}
