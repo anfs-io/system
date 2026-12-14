@@ -26,3 +26,13 @@ complete_service_spec() {
     printf '%s/\n' "${d##*/}"
   done
 }
+# The snapshots of the service already on the line (snapshot remove, reset): file names in
+# $PCM_STATE_HOME/snapshots/<name>/, as pmm's complete_snapshot
+complete_snapshot() {
+  local f
+  [[ ${#CLI_COMPLETE_ARGS[@]} -gt 0 ]] || return 0
+  for f in "$PCM_STATE_HOME/snapshots/${CLI_COMPLETE_ARGS[0]##*/}"/*; do
+    [[ -f "$f" && "${f##*/}" != active && "$f" != *.new ]] && printf '%s\n' "${f##*/}"
+  done
+  return 0
+}

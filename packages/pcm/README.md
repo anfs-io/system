@@ -50,7 +50,7 @@ There is no `pcm run <image>`. For a throwaway run of a stock image, plain `podm
 `pcm logs <service>` prints a service's logs, as `podman compose logs` does for its project: every
 compose service's containers, or one with `-s <compose-service>`. It is a plain command, so it
 works from bash, scripts and agents (the zsh-only `podman compose --pcm logs` now runs it). `pcm
-run`'s one-offs are left out unless `-s` names one (its name is in `pcm ps`). It exits 1 when the
+run`'s one-offs are left out unless `-s` names one (its name is `pcm ps`'s `SERVICE`). It exits 1 when the
 service has no containers.
 
 ```sh

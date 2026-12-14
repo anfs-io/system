@@ -16,30 +16,30 @@ pcm_containers() {
 # $HOME shown as ~
 tilde() { anfs_display "$1"; }
 
-# `pcm ps [service...] [podman ps flags]`: podman ps limited to pcm's containers, or to the
-# named services' (by name, whichever definition started them)
+# `pcm ps`: what runs, a row per running container pcm made: NAME (the service's name) STATUS
+# (podman's: Up 2 hours (healthy)) SERVICE (the compose service; a one-off's own name, which
+# `pcm logs -s` takes) IMAGE PORTS FROM (local or source/<alias>, as in pcm list and pmm ps);
+# --json adds container (podman's name) and oneoff. The list flags (patterns over NAME, --<key>)
+# are the filters; for podman's own view, podman ps --filter label=io.pcm.id.
 cmd_ps() {
-  local -a names=() flags=() filters=()
-  local arg id c
-  for arg in "$@"; do
-    if id=$(canon "$arg"); then names+=("$(svc_name "$id")"); else flags+=("$arg"); fi
-  done
-
-  if [[ ${#names[@]} -eq 0 ]]; then
-    exec podman ps --filter "label=$PCM_LABEL_ID" ${flags[@]+"${flags[@]}"}
-  fi
-
-  # Repeated label filters AND in podman, repeated id filters OR: select by id
-  for arg in "${names[@]}"; do
-    while IFS= read -r c; do
-      [[ -n "$c" ]] && filters+=(--filter "id=$c")
-    done < <(podman ps -aq --filter "label=$PCM_LABEL_NAME=$arg")
-  done
-  if [[ ${#filters[@]} -eq 0 ]]; then
-    anfs_warn "no containers for ${names[*]}"
-    return 0
-  fi
-  exec podman ps "${filters[@]}" ${flags[@]+"${flags[@]}"}
+  local json
+  json=$(podman ps --filter "label=$PCM_LABEL_ID" --format json) || return 1
+  [[ -n "$json" ]] || json='[]'
+  yq -p json -o tsv '.[] | [
+      .Labels["'"$PCM_LABEL_NAME"'"] // "",
+      .Status // "",
+      (select(.Labels["'"$PCM_LABEL_ONEOFF"'"] == "true") | .Names[0]) // .Labels["com.docker.compose.service"] // "",
+      .Image // "",
+      ((.Ports // []) | map((.host_ip | select(. != "") // "0.0.0.0") + ":" + (.host_port | tostring) + "->" + (.container_port | tostring) + "/" + (.protocol // "tcp")) | join(" ")),
+      .Labels["'"$PCM_LABEL_SOURCE"'"] // "",
+      .Names[0] // "",
+      .Labels["'"$PCM_LABEL_ONEOFF"'"] // ""
+    ] | join("|")' <<< "$json" | tr -d '\t' |
+    while IFS='|' read -r name status csvc image ports src ctr oneoff; do
+      [[ -n "$ctr" ]] || continue
+      [[ -z "$src" ]] || src=$([[ "$src" == "$PCM_LOCAL_SOURCE" ]] && echo "$src" || echo "source/$src")
+      anfs_row "$name $ctr" "$name" "$status" "$csvc" "$image" "$ports" "$src" "$ctr" "$oneoff"
+    done | anfs_sorted | anfs_table
 }
 
 # `name\tstate\texited-at\tstatus\tports` rows (podman ps) as `  name\tstatus\tports`. An exited
@@ -124,10 +124,7 @@ PCM_SHOW_MOUNTS_FORMAT='{{$n := .Name}}{{range .Mounts}}{{$n}}	{{.Source}} -> {{
 # containers with ports and mounts; when nothing is created yet, the ports and mounts it declares
 cmd_show() {
   local id
-  if ! id=$(canon "$1"); then
-    anfs_warn "unknown service '$1' (see: pcm list)"
-    return 1
-  fi
+  id=$(svc_find "$1") || return 1
 
   local name dir winner other containers="" reachable=true
   name=$(svc_name "$id")
@@ -202,8 +199,10 @@ cmd_show() {
     [[ -n "$pset" ]] && printf '  %-12s %s at %s%s%s\n' mounts "$pset" "$ptarget" \
       "$([[ "$pro" == true ]] && echo ' (read-only)')" "${pcsvc:+ in $pcsvc}"
   done < <(mount_sets "$id")
-  snaps=$(cmd_snapshot "$id" | paste -sd ' ' - | tr -s ' ')
-  [[ -z "${snaps// /}" ]] || printf '  %-12s %s\n' snapshots "$snaps"
+  local active
+  active=$(svc_snapshot_active "$id")
+  snaps=$(svc_snapshots "$id" | awk -v a="$active" '{ print $0 ($0 == a ? " (active)" : "") }' | paste -sd ' ' -)
+  [[ -z "$snaps" ]] || printf '  %-12s %s\n' snapshots "$snaps"
   local oneoffs
   oneoffs=$(oneoff_containers "$id" | paste -sd ' ' -)
   [[ -z "$oneoffs" ]] || printf '  %-12s %s\n' one-offs "$oneoffs"

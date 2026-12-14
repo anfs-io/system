@@ -196,6 +196,13 @@ teardown() {
   [[ "$output" == *"deb is not running (pmm up deb)"* ]]
 }
 
+@test "exec and shell name the command cmd, as pcm's; down is stop too" {
+  [ "$(cli_usage_line exec)" = "exec [-u USER] [options] <machine> <cmd>..." ]
+  [ "$(cli_usage_line shell)" = "shell [-u USER] [options] <machine> [cmd...]" ]
+  [ "$(cli_resolve stop)" = down ]
+  [ "$(cli_resolve ssh)" = shell ]
+}
+
 @test "a machine stays on the build it was created from; show says there is a newer one; reset moves it" {
   cli_call run deb --name web1 --no-start >/dev/null
   fake_build deb dddddddddddddddd

@@ -24,8 +24,20 @@ is_service() {
   canon "$1" >/dev/null
 }
 
-# `pcm list`: CONTAINER (source/name) STATUS VERSION, by name then priority. VERSION is
-# container.yml's (- without one); --json also has its description, upstream, license, url, memory. STATUS: running or stopped when that
+# The id a service spec names, or exit 1 saying it is not there, as pmm's mach_find does
+# Usage: id=$(svc_find <spec>) || return 1
+svc_find() {
+  canon "${1:-}" || anfs_fail 1 "service '${1:-}' not found (see: pcm list)"
+}
+
+# Where a definition is from, as pmm's FROM says it: local, or source/<alias>
+svc_from() {
+  [[ "$(svc_src "$1")" == "$PCM_LOCAL_SOURCE" ]] && echo "$PCM_LOCAL_SOURCE" || echo "source/$(svc_src "$1")"
+}
+
+# `pcm list`: CONTAINER (source/name) STATUS VERSION FROM, by name then priority. VERSION is
+# container.yml's (- without one); FROM is local or source/<alias>, as in pmm list; --json also
+# has its description, upstream, license, url, memory. STATUS: running or stopped when that
 # definition's containers exist (from the io.pcm.id label), shadowed when a higher-priority
 # source defines the name. Blank STATUS if podman is unreachable; list never fails on it.
 # A tool that wants the names reads `pcm list --json` (lib/anfs/table.sh).
@@ -67,16 +79,13 @@ cmd_list() {
     esac
     [[ "$winner" != "$id" ]] && status="${status:+$status, }shadowed"
     manifest_fields "$id"
-    anfs_row "$(svc_name "$id") $(printf '%04d' "$i")" "$id" "$status" "${MANIFEST[@]}"
+    anfs_row "$(svc_name "$id") $(printf '%04d' "$i")" "$id" "$status" "${MANIFEST[0]}" "$(svc_from "$id")" "${MANIFEST[@]:1}"
   done | anfs_sorted | anfs_table
 }
 
 cmd_path() {
   local id
-  if ! id=$(canon "$1"); then
-    echo "Service '$1' not found (see: pcm list)" >&2
-    return 1
-  fi
+  id=$(svc_find "$1") || return 1
   svc_dir "$id"
 }
 

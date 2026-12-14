@@ -159,12 +159,14 @@ mounts are not in `volumes:`, so the volume rules above don't apply to them.
 
 These work on any running service:
 - `pcm exec <svc> [-u user] [-s compose-svc] -- cmd` runs a command in its container.
-- `pcm shell <svc> [-u user]` opens that user's login shell.
+- `pcm shell <svc> [-u user]` opens that user's login shell (`-- cmd` makes it `exec`).
 - `pcm logs <svc> [-s compose-svc] [-f] [--tail N] [--since T]` shows its logs (all its compose
   services without `-s`). Use it, not `podman compose --pcm logs` (a zsh function, absent in bash
   and non-interactive shells) or `podman logs <container>`.
-- `pcm snapshot <svc> <name>` saves the service: each container committed to an image, plus a
-  copy of its data dir.
+- `pcm snapshot create <svc> [name]` saves the service: each container committed to an image,
+  plus a copy of its data dir (no name: named for the time). `pcm snapshot list <svc>` lists them
+  (`active`: the one it runs from); `pcm snapshot remove <svc> <name>` deletes one. The group is
+  pmm's: `pcm snapshot <svc> <name>` is an error now.
 - `pcm reset -y <svc> <name>` goes back to a snapshot and keeps running from it.
 - `pcm reset -y <svc>` recreates the service from its definition, with fresh data.
 
@@ -305,8 +307,10 @@ before varlock resolves.
 2. `cd <name> && varlock load --path .` to check the schema on its own.
 3. `pcm validate <name>`. Fix every error. Treat warnings (image VOLUMEs, host-port clashes with
    other definitions) as bugs unless there's a reason.
-4. `pcm list` shows it (and whether it shadows or is shadowed), then `pcm up <name>`. Commit it in its source repo.
-5. Check it: `pcm ps`, `pcm logs <name> --tail 50`, then `pcm down <name>`.
+4. `pcm list` shows it (and whether it shadows or is shadowed; `FROM` says which source), then
+   `pcm up <name>`. Commit it in its source repo.
+5. Check it: `pcm ps <name>` (its running containers and their health), `pcm logs <name> --tail
+   50`, then `pcm down <name>`.
 
 Only report the definition as working after `pcm validate` passes and `pcm up` starts it
 healthy. If you couldn't run them, say so.

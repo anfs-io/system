@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# pcm library: working inside a service and saving its state — exec, shell, snapshot, reset
+# pcm library: working inside a service and saving its state — exec, shell, snapshot (list,
+# create, remove), reset
 # Sourced by ~/.local/bin/pcm; defines functions only.
 #
 # A snapshot is what a service is right now: every compose service's container committed to an
-# image, and a copy of its data (${PCM_VOLUMES_HOME}/<name>/). `pcm reset <service> <snapshot>`
-# brings it back — the data copied in again, the containers recreated from the snapshot's images
-# — and the service keeps running from that snapshot until a plain `pcm reset <service>`, which
-# recreates it from its definition with fresh data. A dev database before a risky migration, or a
-# test box with Homebrew already installed, are both the same thing:
+# image, and a copy of its data (${PCM_VOLUMES_HOME}/<name>/), saved by `pcm snapshot create`.
+# `pcm reset <service> <snapshot>` brings it back — the data copied in again, the containers
+# recreated from the snapshot's images — and the service keeps running from that snapshot until a
+# plain `pcm reset <service>`, which recreates it from its definition with fresh data. A dev
+# database before a risky migration, or a test box with Homebrew already installed, are both the
+# same thing:
 #
 #   $PCM_STATE_HOME/snapshots/<name>/<snapshot>   "<compose-service> <image>" lines
 #   $PCM_STATE_HOME/snapshots/<name>/active       the snapshot it runs from, if any
@@ -52,11 +54,11 @@ _copy_data() {
 # `pcm exec <service> [-u USER] [-s COMPOSE-SERVICE] [--] <command>...`
 cmd_exec() {
   local id user="" csvc="" ctr
-  id=$(canon "${1:-}") || cli_usage_err "unknown service '${1:-}' (see: pcm list)"
+  id=$(svc_find "${1:-}") || return 1
   shift
   user="${CLI_OPT[user]:-}" csvc="${CLI_OPT[service]:-}"
   [[ "${1:-}" != -- ]] || shift
-  [[ $# -gt 0 ]] || { anfs_warn "exec needs a command"; return 1; }
+  [[ $# -gt 0 ]] || cli_usage_err "a command to run: pcm exec $(svc_name "$id") -- <cmd>... (pcm shell $(svc_name "$id") logs in)"
   ctr=$(_box_container "$id" "$csvc")
   [[ -n "$ctr" ]] || { anfs_warn "$id is not running (pcm up $(svc_name "$id"))"; return 1; }
   local tty=() as=()
@@ -69,36 +71,77 @@ _box_home() {
   podman exec "$1" getent passwd "$2" 2>/dev/null | cut -d: -f6 | grep . || echo /
 }
 
-# `pcm shell <service> [-u USER] [-s COMPOSE-SERVICE]`: a login shell, the user's own
+# `pcm shell <service> [-u USER] [-s COMPOSE-SERVICE] [-- <cmd>...]`: a login shell, the user's
+# own. With a command it is `pcm exec`, as `pmm shell <machine> -- <cmd>` is pmm's.
 cmd_shell() {
   local id user="" csvc="" ctr shell
-  id=$(canon "${1:-}") || cli_usage_err "unknown service '${1:-}' (see: pcm list)"
+  id=$(svc_find "${1:-}") || return 1
+  shift
+  [[ "${1:-}" != -- ]] || shift
   user="${CLI_OPT[user]:-}" csvc="${CLI_OPT[service]:-}"
-  ctr=$(_box_container "$id" "$csvc")
-  [[ -n "$ctr" ]] || { anfs_warn "$id is not running (pcm up $(svc_name "$id"))"; return 1; }
-  shell=$(podman exec "$ctr" getent passwd "${user:-root}" 2>/dev/null | cut -d: -f7)
   local args=()
   [[ -n "$user" ]] && args+=(-u "$user")
   [[ -n "$csvc" ]] && args+=(-s "$csvc")
+  if [[ $# -gt 0 ]]; then
+    cli_call exec "$id" ${args[@]+"${args[@]}"} -- "$@"
+    return
+  fi
+  ctr=$(_box_container "$id" "$csvc")
+  [[ -n "$ctr" ]] || { anfs_warn "$id is not running (pcm up $(svc_name "$id"))"; return 1; }
+  shell=$(podman exec "$ctr" getent passwd "${user:-root}" 2>/dev/null | cut -d: -f7)
   cli_call exec "$id" ${args[@]+"${args[@]}"} -- "${shell:-/bin/sh}" -l
 }
 
-# `pcm snapshot <service> [name]`: save one; with no name, list them (* marks the active one)
-cmd_snapshot() {
-  local id snap dir key ctr image
-  id=$(canon "${1:-}") || cli_usage_err "unknown service '${1:-}' (see: pcm list)"
-  snap="${2:-}"
-  dir=$(_snapshot_dir "$id")
+# The snapshots of service $1, one per line (not the active marker, nor one being written)
+svc_snapshots() {
+  local dir f
+  dir=$(_snapshot_dir "$1")
+  for f in "$dir"/*; do
+    [[ -f "$f" && "$(basename "$f")" != active && "$f" != *.new ]] && basename "$f"
+  done
+  return 0
+}
 
-  if [[ -z "$snap" ]]; then
-    local active="" f
-    [[ -f "$dir/active" ]] && active=$(cat "$dir/active")
-    for f in "$dir"/*; do
-      [[ -f "$f" && "$(basename "$f")" != active ]] || continue
-      printf '%s %s\n' "$([[ "$(basename "$f")" == "$active" ]] && echo '*' || echo ' ')" "$(basename "$f")"
-    done
-    return 0
-  fi
+# The snapshot service $1 runs from; empty when it runs from its definition
+svc_snapshot_active() {
+  local dir
+  dir=$(_snapshot_dir "$1")
+  [[ ! -f "$dir/active" ]] || cat "$dir/active"
+}
+
+# `pcm snapshot <service> [name]`, the form before the group (pmm's: list, create, remove): an
+# error naming the new one. bin/pcm asks before the line is read; a sub-command passes.
+snapshot_old_form() {
+  local w
+  for w in "$@"; do
+    [[ "$w" != -h && "$w" != --help ]] || return 0
+    [[ "$w" == -* ]] || break
+  done
+  [[ -n "${w:-}" && "$w" != -* ]] || return 0
+  w="${CLI_ALIAS_TO[snapshot $w]:-snapshot $w}"
+  [[ -z "${CLI_KIND[$w]:-}" ]] || return 0
+  anfs_fail 64 "'pcm snapshot <service> [name]' is now 'pcm snapshot create <service> [name]'; 'pcm snapshot list <service>' lists them"
+}
+
+# `pcm snapshot list <service>`: NAME STATUS (active: the one it runs from, until a plain reset)
+cmd_snapshot_list() {
+  local id snap active
+  id=$(svc_find "${1:-}") || return 1
+  active=$(svc_snapshot_active "$id")
+  while IFS= read -r snap; do
+    [[ -n "$snap" ]] || continue
+    anfs_row "$snap" "$([[ "$snap" == "$active" ]] && echo active)"
+  done < <(svc_snapshots "$id") | anfs_table
+}
+
+# `pcm snapshot create [-y] <service> [name]`: save the service as it is. With no name it is
+# named for the time, as pmm's is.
+cmd_snapshot_create() {
+  local id snap dir key ctr image
+  id=$(svc_find "${1:-}") || return 1
+  snap="${2:-}"
+  [[ -n "$snap" ]] || snap=$(date +%Y%m%d-%H%M%S)
+  dir=$(_snapshot_dir "$id")
   [[ "$snap" =~ ^[a-z0-9][a-z0-9_.-]*$ && "$snap" != active ]] ||
     { anfs_warn "snapshot names are lowercase letters, digits, . _ - (and not 'active')"; return 1; }
   [[ ! -f "$dir/$snap" ]] || anfs_confirm "snapshot $snap of $id exists; this replaces it" "Replace snapshot $snap?"
@@ -127,22 +170,39 @@ cmd_snapshot() {
     anfs_warn "saving $(tilde "$data")"
     _copy_data "$data" "$saved"
   fi
-  echo "Saved snapshot $snap of $id"
+  echo "Saved snapshot $snap of $id (pcm reset $(svc_name "$id") $snap)"
+}
+
+# `pcm snapshot remove [-y] <service> <snapshot>`: delete one: its images, its data, its record.
+# Not the one the service runs from: its containers are made from that snapshot's images.
+cmd_snapshot_remove() {
+  local id snap="${2:-}" name images
+  id=$(svc_find "${1:-}") || return 1
+  name=$(svc_name "$id")
+  grep -qxF -- "$snap" <<< "$(svc_snapshots "$id")" ||
+    anfs_fail 1 "$id has no snapshot '$snap' (pcm snapshot list $name)"
+  [[ "$(svc_snapshot_active "$id")" != "$snap" ]] ||
+    anfs_fail 1 "$id runs from snapshot $snap: pcm reset $name (to its definition) or to another snapshot first"
+  anfs_confirm "remove deletes the snapshot" "Delete $id's snapshot $snap?"
+  images=$(podman images --filter "label=$PCM_LABEL_SNAPSHOT=$name/$snap" --format '{{.Repository}}:{{.Tag}}' 2>/dev/null) || true
+  # shellcheck disable=SC2086 # one image per word
+  [[ -z "$images" ]] || podman rmi -f $images >/dev/null 2>&1 || true
+  remove_data_dir "$(_snapshot_data "$id" "$snap")"
+  rm -f "$(_snapshot_dir "$id")/$snap"
+  echo "Removed snapshot $snap of $id"
 }
 
 # `pcm reset [-y] <service> [snapshot]`: recreate the service from a snapshot, or (with none)
 # from its definition with fresh data. The data it has now is replaced, so it asks unless -y.
 cmd_reset() {
-  local yes=${CLI_OPT[yes]:-false} id="${1:-}" snap="${2:-}"
-  id=$(canon "$id") || { echo "Usage: pcm reset [-y] <service> [snapshot]" >&2; return 1; }
+  local id snap="${2:-}"
+  id=$(svc_find "${1:-}") || return 1
   local dir data
   dir=$(_snapshot_dir "$id")
   data="$PCM_VOLUMES_HOME/$(svc_name "$id")"
-  if [[ -n "$snap" && ! -f "$dir/$snap" ]]; then
-    anfs_warn "no snapshot '$snap' of $id (pcm snapshot $(svc_name "$id"))"
-    return 1
-  fi
-  $yes || anfs_confirm "reset replaces $id's data" "Reset $id to ${snap:-its definition, with fresh data}?"
+  [[ -z "$snap" || -f "$dir/$snap" ]] ||
+    anfs_fail 1 "$id has no snapshot '$snap' (pcm snapshot list $(svc_name "$id"))"
+  anfs_confirm "reset replaces $id's data" "Reset $id to ${snap:-its definition, with fresh data}?"
 
   if [[ -n "$(project_containers "$id" -a)" ]]; then
     compose_flags "$id" || return 1

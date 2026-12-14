@@ -35,8 +35,11 @@ says otherwise" \
   --opt "-p --publish PORT: For this run, forward a port: host:guest" --arg "[machine...]"
 cli_cmd down "Shut machines down (guest poweroff, then QMP, then kill)" --alias stop --arg "[machine...]"
 cli_cmd provision "Run a running machine's provision: steps again" --arg "[machine...]"
-cli_cmd shell "Log in to a running machine" \
-  --alias ssh --passthrough --opt "-u --user USER: As that user" --arg "machine" --arg "[word...]"
+cli_cmd shell "Log in to a running machine
+
+Log in to a running machine; with -- <cmd>... it is exec. Other
+options go on to ssh" \
+  --alias ssh --passthrough --opt "-u --user USER: As that user" --arg "machine" --arg "[cmd...]"
 cli_cmd exec "Run a command in a running machine: <machine> -- <cmd>..." \
   --passthrough --opt "-u --user USER: As that user" --arg "machine" --arg "cmd..."
 cli_cmd ps "Running machines: NAME ARCH BACKEND PID SSH FROM

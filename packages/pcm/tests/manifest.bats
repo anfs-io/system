@@ -136,7 +136,7 @@ memory: 256m'
   [[ "$output" == *"a/bare	-	-"* ]]
   [[ "$output" == *"a/web	-	0.1.2"* ]]
   ANFS_TABLE=json run cli_call list
-  [[ "$output" == *'"container":"a/web","status":null,"version":"0.1.2","description":"A web server","upstream":null,"license":null,"url":null,"memory":"256m"'* ]]
+  [[ "$output" == *'"container":"a/web","status":null,"version":"0.1.2","from":"source/a","description":"A web server","upstream":null,"license":null,"url":null,"memory":"256m"'* ]]
   [[ "$output" == *'"container":"a/bare","status":null,"version":null'* ]]
 }
 

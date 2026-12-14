@@ -16,7 +16,8 @@ setup() {
   [ "$status" -eq 64 ]
   [[ "$output" == *"pcm: usage: pcm remove [-y] [-f] <service>..."* ]]
   run cli_call remove ghost
-  [[ "$output" == *"unknown service 'ghost'"* ]]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"service 'ghost' not found (see: pcm list)"* ]]
   run cli_call remove --bogus app
   [ "$status" -eq 64 ]
   [[ "$output" == *"unknown option '--bogus'"* ]]
@@ -35,7 +36,7 @@ setup() {
   dir=$(_snapshot_dir a/app)
   mkdir -p "$dir"
   echo "app localhost/pcm-snapshot/app-app:s1" > "$dir/s1"
-  run cli_call snapshot app s1 </dev/null
+  run cli_call "snapshot create" app s1 </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" == *"s1 of a/app exists"* ]]
   [ "$(cat "$dir/s1")" = "app localhost/pcm-snapshot/app-app:s1" ]

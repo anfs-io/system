@@ -152,8 +152,17 @@ toolkit: write                              # the toolkit API (anfs rpc): read o
   needs goes into `compose.yml`: it stays plain compose (`x-pcm` aside). A service without a
   `container.yml` is still valid (version `-`), with a warning. Leave a field out rather than
   guess it.
-- `pcm list` has `VERSION`; its `--json` adds `version`, `description`, `upstream`, `license`,
-  `url`, `memory`, `toolkit`. `pcm show` prints, all derived: the fields, each compose service's image (or
+- `pcm list` has `VERSION` and `FROM` (`local`, `source/<alias>`, as pmm's); its `--json` adds
+  `description`, `upstream`, `license`, `url`, `memory`, `toolkit`. `pcm ps` is what runs, a row
+  per running container (`lib/pcm/inspect.sh`): `NAME` (the service's) `STATUS` (podman's) `SERVICE`
+  (the compose service; a one-off's own name, what `pcm logs -s` takes) `IMAGE PORTS FROM`; it
+  takes the list flags, not podman's (podman's own view: `podman ps --filter label=io.pcm.id`).
+  pcm has no projects, so neither takes pmm's `-a`.
+- **Snapshots are a group**, as pmm's (`lib/pcm/box.sh`): `pcm snapshot list <service>` (`NAME
+  STATUS`, `active` the one it runs from), `create [-y] <service> [name]` (no name: named for the
+  time), `remove [-y] <service> <snapshot>` (its images, data and record; never the active one).
+  `pcm reset [-y] <service> [snapshot]` goes back to one. The old `pcm snapshot <service> [name]` is
+  64, naming the new form (`snapshot_old_form`, from `bin/pcm`). `pcm show` prints, all derived: the fields, each compose service's image (or
   `built from <context>/Containerfile`), ports, data (`$PCM_VOLUMES_HOME/<name>/` and its bind
   mounts), the `.env.schema` names (`@sensitive` ones as `secrets`, never values), deps,
   ingress and privileges; so a container README keeps only what it can't derive.
@@ -257,7 +266,7 @@ machines/networks/<name>/      a network (network.yml)
   `pmm network remove` never delete one. `pmm show` and `pmm network show` end with the settings
   as the YAML a definition holds, so keeping something made on the fly is a copy.
 - **`shell` logs in, `exec` runs a command** (`pmm exec web1 -- uname -a`); `shell web1 -- cmd`
-  is `exec`. **Snapshots are a group**: `pmm snapshot list|create|remove`; `pmm reset <machine>
+  is `exec`, as pcm's. **Snapshots are a group**: `pmm snapshot list|create|remove`; `pmm reset <machine>
   [snapshot]` goes back to one.
 - **A machine stays on the build it was created from.** `state.yml` beside its disk records the
   image, arch, backend, build key, user and ssh key, and everything after it is made reads that, so
@@ -1377,9 +1386,10 @@ sort** (cli.sh and table.sh have the detail):
 4. **What has no definition has no source**: a machine made by `pmm run`, a network made with
    `network create`, a build whose definition is gone. Its first column is its plain name (`web1`);
    a defined one is `core/web1`, and a shadowed definition's row is its own `source/name`.
-5. **Lists that are not of a source's resources** (`pmm ps`, `pmm snapshot list`, `anfs
-   callbacks`, `anfs report check`, `events ls`, `anfs bus status`, `anfs agents ls`, `anfs agents
-   rules`, onboard's, stack's ovm's, `anfs work list`, `<tool> config list`) take rule 2 only.
+5. **Lists that are not of a source's resources** (`pmm ps`, `pcm ps`, `pmm snapshot list`, `pcm
+   snapshot list`, `anfs callbacks`, `anfs report check`, `events ls`, `anfs bus status`, `anfs
+   agents ls`, `anfs agents rules`, onboard's, stack's ovm's, `anfs work list`, `<tool> config
+   list`) take rule 2 only.
 
 `registry.bats` holds every `anfs_table` header in core's tools to rules 1, 2 and 5. A column a
 person does not need can be in `--json` only: name more keys than headers (`psm list`'s `config`
@@ -1390,7 +1400,9 @@ The keys, which are the interface:
 | Command | Keys |
 | --- | --- |
 | `ppm list` (`--status=installed,outdated`: what is installed; an installed package no source has is listed too) | `package` (`source/name`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; null: not installed), `version` (the installed one, else the source's), `description` (package.yml's; null: none), `categories` (a list: package.yml's `categories:`) (the last two `--json` only) |
-| `pcm list` | `container` (`source/name`), `status` (`running`, `stopped`, either with `, shadowed`, or `shadowed`; null: never started); `version`, `description`, `upstream`, `license`, `url`, `memory` (from `container.yml`) |
+| `pcm list` | `container` (`source/name`), `status` (`running`, `stopped`, either with `, shadowed`, or `shadowed`; null: never started), `version`, `from` (`source/<alias>`, `local`, as `pmm list`'s); `description`, `upstream`, `license`, `url`, `memory`, `toolkit` (from `container.yml`; `--json` only) |
+| `pcm ps` | `name` (the service's name), `status` (podman's: `Up 2 hours (healthy)`), `service` (the compose service; a one-off's container name), `image`, `ports` (a list: `127.0.0.1:5432->5432/tcp`), `from` (as `pcm list`'s); `container` (podman's name), `oneoff` (`true`; null) (the last two `--json` only) |
+| `pcm snapshot list` | `name`, `status` (`active`: the one the service runs from; null) |
 | `pmm list` (`-a`: in a project, every machine, not only the project's) | `machine` (`source/name`; the plain name: run from an image, or the definition is gone; `<project>/<name>`: a project's), `status` (`running`, `stopped`, `defined`, `shadowed`, `orphan`: a project's whose pmm.yml is gone, moved or no longer has it, `running, orphan`), `image`, `address`, `from` (`source/<alias>`, `local`, or a project's pmm.yml, its whole path; null: run from an image, or the definition is gone) |
 | `pmm image list` | `image` (`source/name`; the plain name: the definition is gone), `status` (`built`, `stale`, `unbuilt`, `shadowed`), `arch` (null: not built), `key`, `disk` (a tart build: its VM's name), `backend`, `user`, `sshkey`, `held` (a list: `web1`, `web1@s1`), `built` (when), `tested` (true when this build passed `image test`) |
 | `pmm network list` | `network` (`source/name`; the plain name: made with `network create`, or the definition is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |
@@ -1461,7 +1473,7 @@ cli_dispatch "$@"
   and the word is its **kind**. `--arg "service..."`, `--arg "[snapshot]"`: `[..]` is optional,
   `...` is one or more, the word is its kind.
 - `--passthrough`: options the command does not declare are left for it, in place (`pcm up`,
-  `pcm ps`, `pmm shell`: they go on to podman or ssh). `-y` and `-i` are never passed on: they are the tool's.
+  `pcm exec`, `pmm shell`: they go on to podman compose, the command or ssh). `-y` and `-i` are never passed on: they are the tool's.
 - **The function gets positional arguments as `"$@"` and options in `CLI_OPT`**, keyed by the long
   name without dashes: `${CLI_OPT[yes]:-false}`, `${CLI_OPT[to]:-}`. A value option given twice
   holds both, one per line. No command writes a loop over its own options.
@@ -1543,7 +1555,17 @@ seam by which a package adds a command, and it is anfs's alone:
 tool's main object runs from, and `pmm image` is the reference for it: besides the shared verbs,
 `build`, `test` (boot it and run its test; `validate` only reads the definition), `export` and
 `prune`. pcm and pmm keep `up`/`down`/`ps`, the names of what
-they wrap, with `stop`/`ssh` as aliases (pmm's `run` is its own command: a machine from an image).
+they wrap, with `stop` as `down`'s alias in both and `ssh` as `pmm shell`'s (pmm's `run` is its own
+command: a machine from an image). **pcm and pmm share a command name only where the meaning is the
+same** (units/machines/03-cli-parity), with the same syntax, flags and list semantics: `list` is
+the definitions and their state, ending in `FROM`; `ps` is what is running, ending in `FROM`;
+`exec <thing> [--] <cmd>...` runs a command, `shell <thing> [-- <cmd>...]` logs in (with a command
+it is `exec`), `-u USER` in both; `snapshot list|create|remove` and `reset [-y] <thing>
+[snapshot]`; a name that is not there is exit 1 (`service 'x' not found (see: pcm list)`, as
+pmm's `machine 'x' not found`). What shows what is underneath stays its own tool's: pcm's
+`machine` group and `-s` (a compose service), pmm's `image` and `network` groups, `pmm down` has no
+`-f` (a machine has no dependents to stop). `logs`, `run`, `provision`, `init` and `network` are
+still open (units/machines/04-cli-open).
 Options: `-y, --yes` does not ask, `-f, --force` replaces what is in the way, `-n, --dry-run`
 says what would happen. **Every command takes `-y`** (cli.sh adds it to each), so a script or the
 toolkit API's `yes` never has to know which commands ask; one with nothing to ask ignores it. A

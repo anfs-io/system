@@ -437,18 +437,13 @@ cmd_validate() {
     done < <(effective_ids)
   else
     for svc in "$@"; do
-      if ! id=$(canon "$svc"); then
-        anfs_warn "unknown service '$svc'"
-        return 1
-      fi
+      id=$(svc_find "$svc") || return 1
       services+=("$id")
     done
   fi
 
-  if [[ ${#services[@]} -eq 0 ]]; then
-    echo "No services found (see: anfs src list)" >&2
-    return 1
-  fi
+  # nothing to check is not a failure, as with pmm validate
+  [[ ${#services[@]} -gt 0 ]] || { echo "No services to validate (see: anfs src list)"; return 0; }
 
   export_podman_socket "${services[@]}"
   if ! validate_services "${services[@]}"; then

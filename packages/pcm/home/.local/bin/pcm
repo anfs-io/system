@@ -213,6 +213,9 @@ case "$cmd" in
   *) load_sources ;;
 esac
 
+# `pcm snapshot <service> [name]` was the command before the group: an error naming the new one
+[[ "$cmd" != snapshot ]] || snapshot_old_form "$@"
+
 # __compose is the podman wrapper's plumbing (pcm.sh), not a command
 if [[ "$cmd" == "__compose" ]]; then
   compose_wrapper "$@"

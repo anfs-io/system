@@ -67,10 +67,7 @@ cmd_remove() {
   local yes=${CLI_OPT[yes]:-false} force=${CLI_OPT[force]:-false} arg id
   local -a services=()
   for arg in "$@"; do
-    if ! id=$(canon "$arg"); then
-      anfs_warn "unknown service '$arg' (see: pcm list)"
-      return 1
-    fi
+    id=$(svc_find "$arg") || return 1
     services+=("$id")
   done
 
