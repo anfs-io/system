@@ -337,3 +337,34 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   PPM_MISSING_BY=none PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
   [ "$(by core/tool)" = "stack:core/system" ]
 }
+
+@test "bin/ppm (set -euo pipefail): install, a refused remove, a stack's keep, prune, list --json" {
+  local W="$BATS_TEST_DIRNAME/../.."
+  mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.cache/anfs/updated"
+  ln -s "$(cd "$W/anfs/home/.local/lib/anfs" && pwd)" "$HOME/.local/lib/anfs"
+  ln -s "$(cd "$W/ppm/home/.local/lib/ppm" && pwd)" "$HOME/.local/lib/ppm"
+  printf 'file:///x/user.git  user\nfile:///x/core.git  core\n' > "$HOME/.config/anfs/user.list"
+  : > "$HOME/.config/anfs/system.list"
+  touch "$HOME/.cache/anfs/updated/user" "$HOME/.cache/anfs/updated/core"
+  rm -f "$ANFS_SOURCES_HOME"/*/packages/*/install.sh
+  P() { env -i HOME="$HOME" PATH="$PATH" ANFS_LOG=off ANFS_EVENTS=off bash "$W/ppm/home/.local/bin/ppm" "$@"; }
+  run P install core/app
+  [ "$status" -eq 0 ]
+  run P remove -y base
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Not removed: "*"is needed by core/app"* ]]
+  run P install -y --stack core/system core/tool
+  [ "$status" -eq 0 ]
+  run P remove -y tool
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"keep   core/tool: still asked for by stack:core/system"* ]]
+  run P remove -y core/app
+  [ "$status" -eq 0 ]
+  run P prune -y
+  [ "$status" -eq 0 ]
+  [ ! -e "$(tracker core/base)" ] && [ ! -e "$(tracker user/base)" ]
+  run P list --json
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '.[] | select(.package == "core/tool") | .by | join(" ")' <<< "$output")" = stack:core/system ]
+  [ ! -e "$PPM_STATE_HOME/run.lock" ]
+}

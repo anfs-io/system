@@ -120,6 +120,7 @@ _ppm_by_left() {
   while IFS= read -r d; do
     [[ -n "$d" && " ${PPM_LEFT[*]} " != *" dep:$d "* ]] && PPM_LEFT+=("dep:$d")
   done < <(_ppm_dependents "$q" "$gone")
+  return 0
 }
 
 # --- Installing -----------------------------------------------------------------------------------

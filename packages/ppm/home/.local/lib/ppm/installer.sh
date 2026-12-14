@@ -333,6 +333,7 @@ _remove_layers() {
     [[ "$spec" != */* || "${spec%%/*}" == "$repo" ]] || continue
     printf '%s\t%s\t\n' "$repo" "$name"
   done
+  return 0
 }
 
 # Remove one layer: pre_remove (a refusal stops the run unless -f), unlink, remove_<os> and
