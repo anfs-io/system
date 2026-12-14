@@ -194,13 +194,13 @@ EOF
   [ -f "$PMM_DATA_HOME/machines/db/state.yml" ]
   ANFS_DEBUG=true run cli_call show web
   [[ "$output" == *"web: $PMM_PROJECT_FILE's machine ($id)"* ]]
-  [[ "$output" == *"definition  $PMM_PROJECT_FILE (machines.web)"* ]]
-  [[ "$output" == *"# $PMM_PROJECT_FILE: machines.web"* ]]
+  [[ "$output" == *"Definition: $PMM_PROJECT_FILE (machines.web)"* ]]
+  [[ "$output" != *"# "* ]]
   # from anywhere, by its full name
   cd "$T"; load_machines
   run cli_call show "$id"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"state       running"* ]]
+  [[ "$output" == *$'\nStatus: running (ssh '* ]]
   run cli_call down "$id" db
   [ "$status" -eq 0 ]
   [ ! -e "$PMM_STATE_HOME/run/$id" ]
@@ -249,7 +249,8 @@ zed source/lab" ]
   [ "$status" -ne 0 ]
   [[ "$output" == *"definition is gone"* ]]
   run cli_call show "$id"
-  [[ "$output" == *"definition  gone: an orphan of $file"* ]]
+  [[ "$output" == *"Definition: gone: an orphan of $file"* ]]
+  [[ "$output" == *$'\nStatus: orphan'* ]]
   run cli_call remove -y "$id"
   echo "$output"
   [ "$status" -eq 0 ]
@@ -301,8 +302,8 @@ zed source/lab" ]
   grep -qx "tart run --vnc pmm-vnc.$PMM_PROJECT" "$PMM_CALLS"
   [[ "$output" == *"vnc://192.168.64.9"* ]]
   run cli_call show vnc
-  [[ "$output" == *"gui         vnc"* ]]
-  [[ "$output" == *"screen      vnc://192.168.64.9 (open vnc://192.168.64.9)"* ]]
+  [[ "$output" == *$'\nGui: vnc\n'* ]]
+  [[ "$output" == *$'\nScreen: vnc://192.168.64.9 (open vnc://192.168.64.9)\n'* ]]
   cli_call down win vnc >/dev/null
   # the flags win over the file, for one run; and they take one machine
   run cli_call up --vnc win
@@ -330,7 +331,7 @@ zed source/lab" ]
   [[ "$(argv)" == *"-vnc 127.0.0.1:0,to=99"* ]]
   [[ "$output" == *"vnc://127.0.0.1:5900"* ]]
   run cli_call show q
-  [[ "$output" == *"screen      vnc://127.0.0.1:5900"* ]]
+  [[ "$output" == *$'\nScreen: vnc://127.0.0.1:5900'* ]]
   cli_call down q >/dev/null
   run cli_call up --gui --console q
   [ "$status" -eq 64 ]
@@ -360,8 +361,8 @@ $real $real/two.fix" ]
   [ -n "$(state_get "$PMM_PROJECT/web" .provisioned)" ]
   [ ! -e "$PMM_STATE_HOME/run/$PMM_PROJECT/web/guest" ]
   run cli_call show web
-  [[ "$output" == *"provision   fix steps/one.fix, fix ./two.fix, sh setup.sh"* ]]
-  [[ "$output" == *"provisioned "* ]]
+  [[ "$output" == *$'\nProvision:\n  - fix steps/one.fix\n  - fix ./two.fix\n  - sh setup.sh'* ]]
+  [[ "$output" == *$'\nProvisioned: '* ]]
   # down and up: not again
   cli_call down web >/dev/null
   cli_call up web >/dev/null

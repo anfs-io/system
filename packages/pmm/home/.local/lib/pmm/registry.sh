@@ -291,66 +291,90 @@ _image_plan() {
   anfs_row logs "$PMM_STATE_HOME/logs/$(img_bname "$id")-$arch/"
 }
 
-# `pmm image show <image>`: the definition, everything a build of it reads (with --json, the same
-# as one object), then its builds
+# `pmm image show <image>` (lib/anfs/detail.sh): the definition, everything a build of it reads,
+# then its builds. --json is _image_show_json's object (its keys are read: pmm's e2e reads
+# .provision[]), from the same plan records: --detail-json records
+_pmm_image_build_keys() {
+  local a
+  for a in arm64 amd64; do
+    printf ' build_%s{}:Build_%s build_%s.key build_%s.built build_%s.vm build_%s.disk build_%s.tested build_%s.parent build_%s.held[]:Held_by build_%s.stale' \
+      "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a"
+  done
+}
+PMM_IMAGE_SHOW_DETAIL="image:Name definition backend distro user answer base test logs from[] arch[] \
+vars[] isos[]:ISOs provision[]$(_pmm_image_build_keys)"
+! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare "image show" "$PMM_IMAGE_SHOW_DETAIL" records
+
 cmd_image_show() {
-  local id name bname arch chain f key held current plan kind a b c d last="" w=16
+  local id name bname arch f key held current plan kind a b c d w=16 hastest=false
+  local -a items=()
   id=$(img_canon_or_die "$1")
   name=$(img_name "$id") bname=$(img_bname "$id")
   plan=$(_image_plan "$id")
   if anfs_json_on; then _image_show_json "$id" "$plan"; return; fi
-  echo "$id"
-  echo "  definition  $(tilde "$(img_dir "$id")")"
-  chain=$(img_chain "$id" 2>/dev/null | paste -sd' ' - | sed 's/ / <- /g') || true
-  [[ "$(img_chain "$id" 2>/dev/null | wc -l)" -gt 1 ]] && echo "  from        ${chain#* <- }"
-  echo "  backend     $(img_backend "$id")"
-  echo "  distro      $(img_distro "$id")"
-  echo "  arch        $(img_arches "$id" | paste -sd, -)"
-  echo "  user        $(img_user "$id")"
-  # a label is printed once: the records of a kind follow each other
-  _plan_line() {  # <label> <text>
-    [[ "$1" == "$last" ]] && printf '  %-11s %s\n' "" "$2" || printf '  %-11s %s\n' "$1" "$2"
-    last="$1"
-  }
-  # the steps' paths line up after the longest label
+  anfs_field image "$id"
+  anfs_field definition "$(img_dir "$id")"
+  anfs_field backend "$(img_backend "$id")"
+  anfs_field distro "$(img_distro "$id")"
+  anfs_field user "$(img_user "$id")"
+  grep -q "^test$ANFS_US" <<< "$plan" && hastest=true
+  while IFS="$ANFS_US" read -r kind a b c d; do
+    case "$kind" in
+      answer) anfs_field answer "$a" "$([[ -f "$a" ]] || echo missing)" ;;
+      base)   anfs_field base "$a" ;;
+      test)   anfs_field test "$a" ;;
+      logs)   $hastest || anfs_field --text "(none: image test has nothing to run)" test ""
+              anfs_field logs "$a" ;;
+    esac
+  done <<< "$plan"
+  mapfile -t items < <(img_chain "$id" 2>/dev/null | tail -n +2)
+  anfs_items from ${items[@]+"${items[@]}"}
+  mapfile -t items < <(img_arches "$id")
+  anfs_items arch ${items[@]+"${items[@]}"}
+  # the steps' paths line up after the longest name
   while IFS="$ANFS_US" read -r kind a b; do
     [[ "$kind" != step || ${#a} -le $w ]] || w=${#a}
   done <<< "$plan"
   while IFS="$ANFS_US" read -r kind a b c d; do
     case "$kind" in
-      answer) _plan_line answer "$(tilde "$a")$([[ -f "$a" ]] || echo "  (missing)")" ;;
-      var)    _plan_line vars "$a=$b" ;;
-      iso)    _plan_line "iso $a" "${b:-(none)}$([[ -z "$c" ]] || echo "  ($(tilde "$c"), $d)")$([[ -z "$b" || "$d" != unknown ]] || echo "  (not in the catalog)")" ;;
-      base)   _plan_line base "$a" ;;
-      step)   if [[ -z "$b" ]]; then _plan_line provision "$(printf '%-*s (pmm) %s' "$w" "$a" "$(tilde "$c")")"
-              else _plan_line provision "$(printf '%-*s %s%s' "$w" "$a" "$(tilde "$c")" "$([[ -z "$d" ]] || prov_bin "$d" >/dev/null || echo "  (nothing provides .$d steps)")")"
-              fi ;;
-      test)   _plan_line test "$(tilde "$a")" ;;
-      logs)   grep -q "^test$ANFS_US" <<< "$plan" || _plan_line test "(none: image test has nothing to run)"
-              _plan_line logs "$(tilde "$a")" ;;
+      var) anfs_entry vars "$a=$b" ;;
+      iso) anfs_entry --text "$a: ${b:-(none)}" isos "$a" \
+             "$([[ -z "$c" ]] || echo "$(tilde "$c"), $d")$([[ -z "$b" || "$d" != unknown ]] || echo "not in the catalog")" ;;
     esac
+  done <<< "$plan"
+  while IFS="$ANFS_US" read -r kind a b c d; do
+    [[ "$kind" == step ]] || continue
+    if [[ -z "$b" ]]; then
+      anfs_entry --text "$(printf '%-*s (pmm) %s' "$w" "$a" "$(tilde "$c")")" provision "$a"
+    else
+      anfs_entry --text "$(printf '%-*s %s' "$w" "$a" "$(tilde "$c")")" provision "$a" \
+        "$([[ -z "$d" ]] || prov_bin "$d" >/dev/null || echo "nothing provides .$d steps")"
+    fi
   done <<< "$plan"
   for arch in arm64 amd64; do
     f=$(meta_file "$bname" "$arch")
     [[ -f "$f" ]] || continue
     key=$(meta_get "$bname" "$arch" .cache_key)
-    echo "  build $arch"
-    echo "    key       $key$( [[ "$(meta_get "$bname" "$arch" .id)" == "$id" ]] || echo " (built from $(meta_get "$bname" "$arch" .id))")"
-    echo "    built     $(meta_get "$bname" "$arch" .built_at)"
+    anfs_group "build_$arch"
+    a=$(meta_get "$bname" "$arch" .id)
+    anfs_field key "$key" "$([[ "$a" == "$id" ]] || echo "built from $a")"
+    anfs_field built "$(meta_get "$bname" "$arch" .built_at)"
     if [[ "$(meta_get "$bname" "$arch" .backend)" == tart ]]; then
-      echo "    vm        $(meta_get "$bname" "$arch" .disk) (tart)"
+      anfs_field vm "$(meta_get "$bname" "$arch" .disk)" tart
     else
-      echo "    disk      $(tilde "$(meta_dir "$bname" "$arch")/$key.qcow2") ($(file_size "$(meta_dir "$bname" "$arch")/$key.qcow2"))"
+      anfs_field disk "$(meta_dir "$bname" "$arch")/$key.qcow2" "$(file_size "$(meta_dir "$bname" "$arch")/$key.qcow2")"
     fi
-    [[ "$(meta_get "$bname" "$arch" .tested_key)" == "$key" ]] && echo "    tested    yes" || echo "    tested    no"
-    [[ -n "$(meta_get "$bname" "$arch" .parent.id)" ]] && echo "    parent    $(meta_get "$bname" "$arch" .parent.id) ($(meta_get "$bname" "$arch" .parent.cache_key))"
-    held=$(holders_of "$name" "$arch" | paste -sd' ' -)
-    [[ -z "$held" ]] || echo "    held by   $held"
+    [[ "$(meta_get "$bname" "$arch" .tested_key)" == "$key" ]] && anfs_field tested yes || anfs_field tested no
+    a=$(meta_get "$bname" "$arch" .parent.id)
+    [[ -z "$a" ]] || anfs_field parent "$a" "$(meta_get "$bname" "$arch" .parent.cache_key)"
+    mapfile -t items < <(holders_of "$name" "$arch")
+    anfs_items held ${items[@]+"${items[@]}"}
     if current=$(build_key "$id" "$arch" 2>/dev/null) && [[ "$current" != "$key" ]]; then
-      echo "    stale     the definition changed since (pmm image build $name)"
+      anfs_field stale "the definition changed since (pmm image build $name)"
     fi
+    anfs_group_end
   done
-  return 0
+  anfs_detail
 }
 
 # The same as one JSON object. Values are strings, null for what is not there; lists are lists

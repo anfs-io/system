@@ -63,7 +63,7 @@ setup() {
   ANFS_JSON=true run cli_call "image list" d
   [ "$(yq -p json -r '[.[] | .status + ":" + .tested] | join(" ")' <<< "$output")" = "stale:true stale:false" ]
   run cli_call "image show" d
-  [[ "$output" == *"stale     the definition changed since (pmm image build d)"* ]]
+  [[ "$output" == *$'\n  Stale: the definition changed since (pmm image build d)'* ]]
 }
 
 @test "list: a build whose definition is gone lists by its plain name" {
@@ -86,7 +86,7 @@ setup() {
   ANFS_JSON=true run cli_call "image list" d
   [ "$(yq -p json -r '.[0].held | join(",")' <<< "$output")" = "web1,web1@s1" ]
   run cli_call "image show" d
-  [[ "$output" == *"held by   db web1 web1@s1"* ]]
+  [[ "$output" == *$'\n  Held by:\n    - db\n    - web1\n    - web1@s1'* ]]
   [ ! -e "$PMM_DATA_HOME/images/d/arm64/holds" ]
   rm -rf "$PMM_DATA_HOME/machines" "$PMM_DATA_HOME/snapshots"
   [ -z "$(holders_of d arm64)" ]

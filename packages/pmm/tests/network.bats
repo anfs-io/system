@@ -133,11 +133,15 @@ lab() { network "$PMM_NETWORKS_HOME/lab" "$(printf 'kind: nat\nsubnet: 10.20.0.0
   [ "$(net_status lab)" = active ]
   ANFS_JSON=true run cli_call "network list"
   [ "$(yq -p json -r '.[] | .network + " " + .kind + " " + .subnet + " " + .status' <<< "$output")" = "lab nat 10.20.0.0/24 active" ]
-  # show prints it as the YAML a definition holds
+  # show prints its settings; --json has network list's keys first
   run cli_call "network show" lab
   echo "$output"
-  [[ "$output" == *"definition  none: it was made with pmm network create"* ]]
-  [ "$(sed -n '/^# machines\/networks\/lab\/network.yml$/,$p' <<< "$output" | yq -r '.kind + " " + .subnet + " " + .domain')" = "nat 10.20.0.0/24 lab" ]
+  [ "${lines[0]}" = "Name: lab" ]
+  [ "${lines[1]}" = "Definition: none: it was made with pmm network create" ]
+  [[ "$output" == *$'\nKind: nat\nStatus: active\nBridge: pmm-lab\nSubnet: 10.20.0.0/24 (host 10.20.0.1)\n'* ]]
+  [[ "$output" == *$'\nDomain: lab'* ]]
+  ANFS_JSON=true run cli_call "network show" lab
+  [ "$(yq -p json -r '[.network, .status, .kind, .subnet, .domain, .host] | join(" ")' <<< "$output")" = "lab active nat 10.20.0.0/24 lab 10.20.0.1" ]
   run cli_call "network path" lab
   [ "$status" -ne 0 ]
   run cli_call "network install" lab
@@ -279,8 +283,9 @@ lab() { network "$PMM_NETWORKS_HOME/lab" "$(printf 'kind: nat\nsubnet: 10.20.0.0
   [ "$(yq -p json -r '.[] | select(.machine == "local/web1") | .address' <<< "$output")" = 10.20.0.11 ]
   [ "$(yq -p json -r '.[] | select(.machine == "local/edge") | .address' <<< "$output")" = "127.0.0.1:$PMM_SSH_PORT_BASE" ]
   run cmd_show web1
-  [[ "$output" == *"interface   lab 10.20.0.11 $m0"* ]]
-  [[ "$output" == *"interface   lan (from the LAN) $m1"* ]]
+  [[ "$output" == *$'\nInterfaces:\n  - lab 10.20.0.11 '"$m0"$'\n  - lan (from the LAN) '"$m1"* ]]
+  ANFS_JSON=true run cmd_show web1
+  [ "$(yq -p json -o json -I0 '.interfaces[1]' <<< "$output")" = "{\"network\":\"lan\",\"address\":null,\"mac\":\"$m1\"}" ]
   grep -A2 -x "Host web1" "$PMM_SSH_CONFIG" | grep -qx "  HostName 10.20.0.11"
   grep -A2 -x "Host web1" "$PMM_SSH_CONFIG" | grep -qx "  Port 22"
   grep -A2 -x "Host edge" "$PMM_SSH_CONFIG" | grep -qx "  Port $PMM_SSH_PORT_BASE"

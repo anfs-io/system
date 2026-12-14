@@ -534,72 +534,100 @@ cmd_ps() {
 
 # --- show, remove -------------------------------------------------------------------------------
 
-# `pmm show <machine>`: its settings and where they are from, the build it is on, its snapshots
+# `pmm show <machine>` (lib/anfs/detail.sh): pmm list's keys first (machine, status, image,
+# address, from), then its settings and where they are from, the build it is on, its snapshots.
+# A setting left to its default is the default's word in the text, null in --json
+PMM_SHOW_DETAIL="machine:Name status image address from:- definition profile cpus memory \
+disk_size gui screen build arch backend:- newer_build?:- provisioned vm disk created \
+shares[] ports[] media[] provision[provisioner,path] networks[] interfaces[network,address,mac] snapshots[]"
+! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare show "$PMM_SHOW_DETAIL"
+
 cmd_show() {
-  local name id v key image snaps backend
+  local name id v key image backend arch st machine
+  local -a items=()
   mach_find "$1"
   name="$M_NAME" id="$M_ID"
-  echo "$name"
-  if mach_is_run "$id"; then echo "  definition  none: it was run from an image, and its settings are in its record"
-  elif mach_is_file "$id"; then echo "  definition  $(tilde "$(mach_yml "$id")") (machines.${name##*/})"
-  elif [[ -n "$id" ]]; then echo "  definition  $(tilde "$(mach_def_dir "$id")") ($(mach_src "$id"))"
-  elif [[ "$name" == */* ]]; then echo "  definition  gone: an orphan of $(tilde "$(file_of "$name")")"
-  else echo "  definition  gone"
+  machine="$name"
+  if [[ -n "$id" ]] && ! mach_is_run "$id" && ! mach_is_file "$id"; then machine="$(mach_src "$id")/$name"; fi
+  st=$(mach_state "$name")
+  [[ -n "$id" || "$name" != */* ]] || { [[ "$st" == running ]] && st="running, orphan" || st=orphan; }
+  anfs_field machine "$machine"
+  if mach_is_run "$id"; then anfs_field --text "none: it was run from an image, and its settings are in its record" definition ""
+  elif mach_is_file "$id"; then anfs_field definition "$(mach_yml "$id")" "machines.${name##*/}"
+  elif [[ -n "$id" ]]; then anfs_field definition "$(mach_def_dir "$id")" "$(mach_src "$id")"
+  elif [[ "$name" == */* ]]; then anfs_field --text "gone: an orphan of $(tilde "$(file_of "$name")")" definition ""
+  else anfs_field --text gone definition ""
   fi
+  anfs_field from "$(if [[ -n "$id" && "$name" != */* ]]; then mach_from "$name" "$id"; else mach_from "$name"; fi)"
+  image=$(mach_image "$name" "$id")
+  anfs_field --text "${image:-none (a blank machine: what its media install)}" image "$image"
+  v=""
+  ! mach_running "$name" || v="ssh $(mach_address "$name")"
+  anfs_field status "$st" "$v"
+  anfs_field address "$(mach_address "$name")"
   if [[ -n "$id" ]]; then
-    v=$(mach_profile "$id"); [[ -z "$v" ]] || echo "  profile     $v$(profile_file "$v" >/dev/null || echo " (not found)")"
+    v=$(mach_profile "$id"); anfs_field profile "$v" "$([[ -z "$v" ]] || profile_file "$v" >/dev/null || echo "not found")"
     # With nothing set a qemu machine gets 2 cpus and 2048 MB, a tart one what its build has
     backend=$(state_get "$name" .backend); [[ -n "$backend" ]] || backend=$(_def_backend "$id")
-    v=$(mach_setting "$id" cpus); echo "  cpus        ${v:-$([[ "$backend" == tart ]] && echo "the build's" || echo 2)}"
-    v=$(mach_setting "$id" memory); echo "  memory      ${v:-$([[ "$backend" == tart ]] && echo "the build's" || echo 2048)}"
-    v=$(mach_setting "$id" disk); [[ -z "$v" ]] || echo "  disk size   $v"
-    v=$(mach_list "$id" .shares | paste -sd' ' -); [[ -z "$v" ]] || echo "  shares      $v"
-    v=$(mach_list "$id" .ports | paste -sd' ' -); [[ -z "$v" ]] || echo "  ports       $v"
-    v=$(mach_list "$id" .media | paste -sd' ' -); [[ -z "$v" ]] || echo "  media       $v"
-    v=$(mach_get "$id" .gui); [[ -z "$v" ]] || echo "  gui         $v"
-    v=$(mach_steps "$id" | cut -f1,2 | tr '\t' ' ' | paste -sd',' - | sed 's/,/, /g'); [[ -z "$v" ]] || echo "  provision   $v"
-    mach_exists "$name" || { v=$(mach_q "$id" '[.interfaces[]?.network] | join(" ")' 2>/dev/null) || v=""
-                             [[ -z "$v" ]] || echo "  networks    $v"; }
+    v=$(mach_setting "$id" cpus); anfs_field --text "${v:-$([[ "$backend" == tart ]] && echo "the build's" || echo 2)}" cpus "$v"
+    v=$(mach_setting "$id" memory); anfs_field --text "${v:-$([[ "$backend" == tart ]] && echo "the build's" || echo 2048)}" memory "$v"
+    anfs_field disk_size "$(mach_setting "$id" disk)"
+    anfs_field gui "$(mach_get "$id" .gui)"
   fi
-  image=$(mach_image "$name" "$id")
-  echo "  image       ${image:-none (a blank machine: what its media install)}"
-  echo "  state       $(mach_state "$name")$(mach_running "$name" && echo " (ssh $(mach_address "$name"))")"
   if mach_running "$name" && [[ -f "$(run_dir "$name")/screen" ]]; then
     v=$(cat "$(run_dir "$name")/screen")
-    echo "  screen      $([[ "$v" == window ]] && echo "a window" || echo "$v (open $v)")"
+    if [[ "$v" == window ]]; then anfs_field --text "a window" screen "$v"; else anfs_field screen "$v" "open $v"; fi
   fi
-  mach_exists "$name" || { _show_settings "$name" "$id"; return 0; }
-  key=$(state_get "$name" .key)
-  v=""
-  # by its id: the build of the definition it was made from, which a higher source may shadow
-  if [[ -n "$image" ]] && image_build "$image" "$(state_get "$name" .arch)" && [[ "$B_KEY" != "$key" ]]; then
-    v="; $image has a newer build (pmm reset $name)"
+  if mach_exists "$name"; then
+    key=$(state_get "$name" .key) arch=$(state_get "$name" .arch) backend=$(state_get "$name" .backend)
+    v=""
+    # by its id: the build of the definition it was made from, which a higher source may shadow
+    if [[ -n "$image" ]] && image_build "$image" "$arch" && [[ "$B_KEY" != "$key" ]]; then
+      v="$image has a newer build (pmm reset $name)"
+      anfs_field newer_build true
+    elif [[ -n "$image" ]]; then
+      anfs_field newer_build false
+    fi
+    if [[ -n "$image" ]]; then
+      anfs_field --text "$key ($arch, $backend)${v:+; $v}" build "$key"
+      anfs_field --label - arch "$arch"
+    else
+      anfs_field arch "$arch" "$backend"
+    fi
+    anfs_field backend "$backend"
+    anfs_field provisioned "$(state_get "$name" .provisioned)"
+    if [[ "$backend" == tart ]]; then
+      anfs_field vm "$(tart_vm "$name")" tart
+    else
+      anfs_field disk "$(mdir "$name")/disk.qcow2" "$(file_size "$(mdir "$name")/disk.qcow2")"
+    fi
+    anfs_field created "$(state_get "$name" .created_at)"
   fi
-  if [[ -n "$image" ]]; then echo "  build       $key ($(state_get "$name" .arch), $(state_get "$name" .backend))$v"
-  else echo "  arch        $(state_get "$name" .arch) ($(state_get "$name" .backend))"
+  if [[ -n "$id" ]]; then
+    mapfile -t items < <(mach_list "$id" .shares); anfs_items shares ${items[@]+"${items[@]}"}
+    mapfile -t items < <(mach_list "$id" .ports); anfs_items ports ${items[@]+"${items[@]}"}
+    mapfile -t items < <(mach_list "$id" .media); anfs_items media ${items[@]+"${items[@]}"}
+    local prov path
+    while IFS=$'\t' read -r prov path _; do
+      [[ -n "$prov" ]] || continue
+      anfs_entry --text "$prov $path" provision "$prov" "" "path=$path"
+    done < <(mach_steps "$id")
+    if ! mach_exists "$name"; then
+      mapfile -t items < <(mach_q "$id" '.interfaces[]?.network' 2>/dev/null || true)
+      anfs_items networks ${items[@]+"${items[@]}"}
+    fi
   fi
-  v=$(state_get "$name" .provisioned); [[ -z "$v" ]] || echo "  provisioned $v"
-  if [[ "$(state_get "$name" .backend)" == tart ]]; then
-    echo "  vm          $(tart_vm "$name") (tart)"
-  else
-    echo "  disk        $(tilde "$(mdir "$name")/disk.qcow2") ($(file_size "$(mdir "$name")/disk.qcow2"))"
+  if mach_exists "$name"; then
+    local net addr mac
+    while IFS=$'\t' read -r net addr mac; do
+      [[ -n "$net" ]] || continue
+      anfs_entry --text "$net $addr $mac" interfaces "$net" "" \
+        "address=$([[ "$addr" == "(from the LAN)" ]] || echo "$addr")" "mac=$mac"
+    done < <(ifaces_show "$name")
+    mapfile -t items < <(mach_snapshots "$name")
+    anfs_items snapshots ${items[@]+"${items[@]}"}
   fi
-  while IFS= read -r v; do [[ -z "$v" ]] || echo "  interface   $v"; done < <(ifaces_show "$name")
-  echo "  created     $(state_get "$name" .created_at)"
-  snaps=$(mach_snapshots "$name" | paste -sd' ' -)
-  [[ -z "$snaps" ]] || echo "  snapshots   $snaps"
-  _show_settings "$name" "$id"
-}
-
-# The settings as the YAML a definition holds, so that keeping a machine that was run from an
-# image is a copy into machines/<name>/machine.yml
-_show_settings() {
-  [[ -n "$2" ]] || return 0
-  echo
-  if mach_is_file "$2"; then echo "# $(tilde "$(mach_yml "$2")"): machines.${1##*/}"
-  else echo "# machines/$1/machine.yml"
-  fi
-  mach_q "$2" .
+  anfs_detail
 }
 
 # Delete what pmm made for <name>: its disk or tart VM, its snapshots, its record. With them goes

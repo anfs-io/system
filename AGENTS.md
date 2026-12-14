@@ -347,8 +347,9 @@ machines/networks/<name>/      a network (network.yml)
   machines that are defined (making one first) or that a `run` made, and takes no `--image`.
 - **No command writes a machine or network definition.** `~/.config/pmm/machines/` (the implicit
   `local` source) holds what a person wrote, like a source's `machines/`, and `pmm remove` and
-  `pmm network remove` never delete one. `pmm show` and `pmm network show` end with the settings
-  as the YAML a definition holds, so keeping something made on the fly is a copy.
+  `pmm network remove` never delete one. `pmm show` and `pmm network show` print the settings
+  (their `--json` as keys), so keeping something made on the fly is writing them into a
+  definition; the YAML they used to end with is gone (units/cli/08).
 - **`shell` logs in, `exec` runs a command** (`pmm exec web1 -- uname -a`); `shell web1 -- cmd`
   is `exec`, as pcm's. **Snapshots are a group**: `pmm snapshot list|create|remove`; `pmm reset <machine>
   [snapshot]` goes back to one.
@@ -488,7 +489,7 @@ machines/images/<name>/
 - **`image show` prints what a build reads**: the answer file, the vars, each arch's ISO (its
   file in the store, present or missing), every step with its path (for a child, its parents'
   first, then its own; one nothing provides is marked), finalize, the test and the log
-  directory. `--json` is the same as one object, each step with its `provisioner`. `_image_plan` (`registry.sh`) produces both.
+  directory. `--json` is the same as one object, each step with its `provisioner`. `_image_plan` (`registry.sh`) produces both: the text through `lib/anfs/detail.sh`, the JSON `_image_show_json`'s (`--detail-json records`: its keys are read).
 - **`image new <name> --from <image> | --copy <image> [--source <alias>]`** starts a definition
   in `PMM_IMAGES_HOME`, or in a source's clone: a child (`image.yml`, an empty `provision/`, a
   README), or a copy of an image's whole directory (its README and `description:` included, to
@@ -1706,6 +1707,9 @@ in the detail. Nothing but the JSON on stdout (06's A5); `-q` changes nothing.
 | --- | --- |
 | `ppm show` (an array: a name in several sources is each) | `ppm list`'s `package`, `status` (null: not installed), `version` (the installed one, else the source's), `description`, `categories`, `by`; then `source_version` (package.yml's: the text's Version), `installed_version`, `config_only` (boolean), `dependencies`, `platforms`, `brew` and `cask` (`[{name, by_ppm, declared}]`: `by_ppm` false is `(not installed by ppm: kept on remove)`, `declared` false `(no longer declared)`; `by_ppm` null when not installed), `system`, `placed` (`[{path, kind: link\|copy, platforms, state, target}]`), `manifest_errors`, `upgraded` (`[{name, version, manager, at}]`), `resources` (an object: kind -> items), `stowed`, `files` (`--files`: the package's own, `home/...`) |
 | `pcm show` | `pcm list`'s `container`, `status` (the list's word: `running`, `stopped`, `, shadowed`; null: none of this definition's containers; the text says the name's state, `not created`, or `unknown` when podman is unreachable), `version`, `from`, `description`, `upstream`, `license`, `url`, `memory`, `toolkit`; then `path`, `running_from` (the definition the name's containers came from, when not this one), `data` (the volumes directory), `data_size`, `settings` (`local.env`), `state_env`, `shadowed_by`, `also_in`, `images` (`[{image, service}]`), `depends_on` and `used_by` (`[{container, state}]`), `env`, `secrets` (names only), `provides`, `ingress` (`{hosts, service, port, proxy}`), `privileges` (`[{name, reason}]`), `mounts` (`[{set, target, read_only, service}]`), `snapshots` (`[{name, active}]`), `oneoffs`, `containers` (`[{name, status, ports}]`), `container_mounts` (`[{container, source, destination, read_only}]`), `declared` (nothing created: `[{service, kind: port\|mount, value}]`) |
+| `pmm show` | `pmm list`'s `machine` (as the list names it: `source/name`, a project's `<project>/<name>`, a run one's plain name), `status`, `image`, `address`, `from`; then `definition` (the directory or pmm.yml; null: none or gone), `profile`, `cpus`, `memory` (null: the default, which the text names), `disk_size`, `gui`, `screen`, `build` (the build key it is on), `arch`, `backend`, `newer_build` (boolean: its image has a newer build), `provisioned`, `vm` (tart), `disk` (qemu), `created`, `shares`, `ports`, `media`, `provision` (`[{provisioner, path}]`), `networks` (not made yet: the definition's), `interfaces` (`[{network, address, mac}]`), `snapshots` |
+| `pmm network show` | `pmm network list`'s `network`, `status`, `kind`, `subnet`, `machines` (comma-separated, as the list's); then `definition`, `bridge`, `interface` (bridged), `host`, `dhcp`, `dhcp_from`, `dhcp_to`, `machines_from`, `domain`, `members` (`[{machine, mac, address}]`: the text's Machines) |
+| `pmm image show` | `--detail-json records`: `_image_show_json`'s keys, unchanged: `id`, `definition`, `from`, `backend`, `distro`, `arch`, `user`, `answer`, `vars`, `iso` (arch -> `{id, file, state}`), `base`, `provision` (`[{step, image, file, provisioner}]`), `test`, `logs`, `builds` |
 
 ### The Command Line (lib/anfs/cli.sh)
 

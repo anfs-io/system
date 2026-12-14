@@ -438,41 +438,52 @@ cmd_network_list() {
   } | anfs_sorted | anfs_table
 }
 
-# `pmm network show <network>`: what it is and who is on it, then its settings as the YAML a
-# definition holds, so that keeping a network that was made with `create` is a copy
+# `pmm network show <network>` (lib/anfs/detail.sh): pmm network list's keys first (network,
+# status, kind, subnet, machines: comma-separated, as the list's), then what it is and who is on it
+PMM_NETWORK_SHOW_DETAIL="network:Name status kind subnet machines:- definition bridge interface:- host:- \
+dhcp dhcp_from:- dhcp_to:- machines_from:- domain members[machine,mac,address]:Machines"
+! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare "network show" "$PMM_NETWORK_SHOW_DETAIL"
+
 cmd_network_show() {
-  local name id kind subnet m f
+  local name id kind subnet m f mac addr
   net_find "$1"
   name="$N_NAME" id="$N_ID"
-  echo "$name"
-  if [[ -n "$id" ]]; then echo "  definition  $(tilde "$(net_def_dir "$id")") (${id%%/*})"
-  elif [[ -n "$(net_state_get "$name" .id)" ]]; then echo "  definition  gone"
-  else echo "  definition  none: it was made with pmm network create"
+  anfs_field network "${id:-$name}"
+  if [[ -n "$id" ]]; then anfs_field definition "$(net_def_dir "$id")" "${id%%/*}"
+  elif [[ -n "$(net_state_get "$name" .id)" ]]; then anfs_field --text gone definition ""
+  else anfs_field --text "none: it was made with pmm network create" definition ""
   fi
   kind=$(net_setting "$name" kind) subnet=$(net_setting "$name" subnet)
-  echo "  kind        $kind"
+  anfs_field kind "$kind"
+  anfs_field status "$(net_installed "$name" && net_status "$name" || echo defined)"
   if [[ "$kind" == bridged ]]; then
-    echo "  bridge      $(net_setting "$name" interface) (the host's)"
+    anfs_field bridge "$(net_setting "$name" interface)" "the host's"
+    anfs_field interface "$(net_setting "$name" interface)"
+    anfs_field --label - subnet "$(net_setting "$name" interface)"
   else
-    echo "  bridge      pmm-$name"
+    anfs_field bridge "pmm-$name"
     if subnet_parse "$subnet"; then
-      echo "  subnet      $subnet (host $(int_ip $((SN_BASE + 1))))"
-      echo "  dhcp        $(int_ip $((SN_BASE + SN_SIZE / 2))) to $(int_ip $((SN_BASE + SN_SIZE - 2))); machines from $(int_ip $((SN_BASE + 2)))"
+      anfs_field subnet "$subnet" "host $(int_ip $((SN_BASE + 1)))"
+      anfs_field host "$(int_ip $((SN_BASE + 1)))"
+      anfs_field --text "$(int_ip $((SN_BASE + SN_SIZE / 2))) to $(int_ip $((SN_BASE + SN_SIZE - 2))); machines from $(int_ip $((SN_BASE + 2)))" \
+        dhcp "$(int_ip $((SN_BASE + SN_SIZE / 2)))-$(int_ip $((SN_BASE + SN_SIZE - 2)))"
+      anfs_field dhcp_from "$(int_ip $((SN_BASE + SN_SIZE / 2)))"
+      anfs_field dhcp_to "$(int_ip $((SN_BASE + SN_SIZE - 2)))"
+      anfs_field machines_from "$(int_ip $((SN_BASE + 2)))"
+    else
+      anfs_field subnet "$subnet"
     fi
-    m=$(net_setting "$name" domain)
-    [[ -z "$m" ]] || echo "  domain      $m"
+    anfs_field domain "$(net_setting "$name" domain)"
   fi
-  echo "  state       $(net_installed "$name" && net_status "$name" || echo defined)"
+  anfs_field machines "$(net_machines "$name" | paste -sd, -)"
   while IFS= read -r m; do
     [[ -n "$m" ]] || continue
     f=$(state_file "$m")
-    echo "  machine     $m $(N="$name" yq -r '.interfaces[] | select(.network == strenv(N)) | .mac + " " + (.address // "")' "$f" | paste -sd' ' -)"
+    while IFS=$'\t' read -r mac addr; do
+      anfs_entry --text "$m $mac${addr:+ $addr}" members "$m" "" "mac=$mac" "address=$addr"
+    done < <(N="$name" yq -r '.interfaces[] | select(.network == strenv(N)) | [.mac, (.address // "")] | @tsv' "$f")
   done < <(net_machines "$name")
-  echo
-  echo "# machines/networks/$name/network.yml"
-  KIND="$kind" SUBNET="$subnet" IFACE="$(net_setting "$name" interface)" DOMAIN="$(net_setting "$name" domain)" \
-    yq -n '.kind = strenv(KIND) | .subnet = (strenv(SUBNET) | select(. != ""))
-           | .interface = (strenv(IFACE) | select(. != "")) | .domain = (strenv(DOMAIN) | select(. != ""))'
+  anfs_detail
 }
 
 cmd_network_path() {

@@ -16,8 +16,8 @@ A machine is defined, or was run from an image. `pmm run debian-13` makes one
 from the image and starts it: its settings are the command line's, kept with
 its disk until `pmm remove`, and no definition is written. `pmm up web1`
 starts a machine that is defined (making it first), or one an earlier `run`
-made. `pmm show` prints a machine's settings as the YAML a definition holds:
-keeping one that was run is a copy into machines/<name>/machine.yml (pmm help
+made. `pmm show` prints a machine's settings (`--json`: as keys): keeping one
+that was run is writing them into machines/<name>/machine.yml (pmm help
 definition).
 
 A <machine> is `name` or `source/name`. A plain name resolves to the
@@ -126,7 +126,7 @@ topic_networks() {
   cat <<'EOF'
 machines/networks/<name>/network.yml in a source, or in $PMM_NETWORKS_HOME.
 `pmm network create` makes one with no definition (`pmm network show` prints
-it as one):
+its settings):
 
   kind: nat            nat (out through the host), isolated (machines and the
                        host only), bridged (onto a bridge the host already has)

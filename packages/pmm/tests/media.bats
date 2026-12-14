@@ -49,8 +49,8 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   [ -z "$(state_get nas .image)" ]
   not grep -q "image build" "$PMM_CALLS"
   run cmd_show nas
-  [[ "$output" == *"image       none"* ]]
-  [[ "$output" == *"media       $T/pve.iso"* ]]
+  [[ "$output" == *$'\nImage: none'* ]]
+  [[ "$output" == *$'\nMedia:\n  - '"$T/pve.iso"* ]]
   ANFS_JSON=true run cli_call list
   [ "$(yq -p json -r '.[] | select(.machine == "nas") | .image // "null"' <<< "$output")" = null ]
   run cli_call run --name x

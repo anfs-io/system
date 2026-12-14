@@ -161,7 +161,7 @@ ga_address() {
 }
 
 # A machine's interfaces for a person: network, mac, and the address it has or will have
-# Usage: ifaces_show <name>   (one line per interface)
+# Usage: ifaces_show <name>   (one line per interface: network, address, mac, tab-separated)
 ifaces_show() {
   local name="$1" net bridge mac addr
   while IFS=$'\t' read -r net bridge mac addr; do
@@ -171,7 +171,7 @@ ifaces_show() {
       ! mach_running "$name" || addr=$(ga_address "$name" "$mac")
       [[ -n "$addr" ]] || addr="(from the LAN)"
     fi
-    echo "$net $addr $mac"
+    printf '%s\t%s\t%s\n' "$net" "$addr" "$mac"
   done < <(mach_ifaces "$name")
 }
 

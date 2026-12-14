@@ -114,22 +114,22 @@ setup() { setup_images; }
   run cli_call "image show" d
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"  answer      ~/.config/pmm/machines/images/d/preseed.cfg"* ]]
-  [[ "$output" == *"  vars        TIMEZONE=UTC"$'\n'"              TASKSEL=standard, ssh-server"* ]]
-  [[ "$output" == *"  iso arm64   t-arm64  (~/.cache/anfs/isos/a.iso, present)"* ]]
-  [[ "$output" == *"  iso amd64   t-amd64  (~/.cache/anfs/isos/b.iso, missing)"* ]]
-  [[ "$output" == *"  provision   10-base.sh       ~/.config/pmm/machines/images/d/provision/10-base.sh"$'\n'"              finalize         (pmm) "*"/defaults/finalize.sh"* ]]
-  [[ "$output" == *"  test        ~/.config/pmm/machines/images/d/test.sh"* ]]
-  [[ "$output" == *"  logs        ~/.local/state/pmm/logs/d-arm64/"* ]]
+  [ "${lines[0]}" = "Name: local/d" ]
+  [[ "$output" == *$'\nAnswer: ~/.config/pmm/machines/images/d/preseed.cfg\n'* ]]
+  [[ "$output" == *$'\nVars:\n  - TIMEZONE=UTC\n  - TASKSEL=standard, ssh-server\n'* ]]
+  [[ "$output" == *$'\nISOs:\n  - arm64: t-arm64  (~/.cache/anfs/isos/a.iso, present)\n  - amd64: t-amd64  (~/.cache/anfs/isos/b.iso, missing)\n'* ]]
+  [[ "$output" == *$'\nProvision:\n  - 10-base.sh       ~/.config/pmm/machines/images/d/provision/10-base.sh\n  - finalize         (pmm) '*"/defaults/finalize.sh"* ]]
+  [[ "$output" == *$'\nTest: ~/.config/pmm/machines/images/d/test.sh\n'* ]]
+  [[ "$output" == *$'\nLogs: ~/.local/state/pmm/logs/d-arm64/\n'* ]]
   # the child: its root's answer file and test, its parent's steps, then its own, finalize; a
   # step nothing provides is said
   run cli_call "image show" c
   echo "$output"
-  [[ "$output" == *"  from        local/d"* ]]
-  [[ "$output" == *"  answer      ~/.config/pmm/machines/images/d/preseed.cfg"* ]]
+  [[ "$output" == *$'\nFrom:\n  - local/d\n'* ]]
+  [[ "$output" == *$'\nAnswer: ~/.config/pmm/machines/images/d/preseed.cfg\n'* ]]
   # the paths line up after the longest label
   [[ "$output" == *"10-base.sh       ~/.config/pmm/machines/images/d/provision/10-base.sh"*"20-c.sh          ~/.config/pmm/machines/images/c/provision/20-c.sh"*"30-kit.anfs      ~/.config/pmm/machines/images/c/provision/30-kit.anfs"$'\n'*"40-site.yml      ~/.config/pmm/machines/images/c/provision/40-site.yml  (nothing provides .yml steps)"*"finalize         (pmm)"* ]]
-  [[ "$output" == *"  test        ~/.config/pmm/machines/images/d/test.sh"* ]]
+  [[ "$output" == *$'\nTest: ~/.config/pmm/machines/images/d/test.sh\n'* ]]
   # --json: the same, as one object
   ANFS_JSON=true run cli_call "image show" c
   echo "$output"
@@ -151,10 +151,10 @@ distro: macos
 base: ghcr.io/x/macos:latest"
   load_images
   run cli_call "image show" m
-  [[ "$output" == *"  base        ghcr.io/x/macos:latest"* ]]
-  [[ "$output" != *"answer"* ]]
+  [[ "$output" == *$'\nBase: ghcr.io/x/macos:latest\n'* ]]
+  [[ "$output" != *"Answer"* ]]
   [[ "$output" != *"finalize"* ]]     # a tart build ends with a reboot, not pmm's finalize step
-  [[ "$output" == *"  test        (none: image test has nothing to run)"* ]]
+  [[ "$output" == *$'\nTest: (none: image test has nothing to run)\n'* ]]
 }
 
 @test "show: a vars: value with lines of its own is one variable, shown on one line" {
@@ -163,7 +163,7 @@ base: ghcr.io/x/macos:latest"
   load_images
   run cli_call "image show" d
   echo "$output"
-  [[ "$output" == *"  vars        RECIPE=one\nX=two"$'\n'"              BS=a\nb"* ]]
+  [[ "$output" == *$'\nVars:\n  - RECIPE=one\\nX=two\n  - BS=a\\nb'* ]]
   [[ "$output" != *"  X=two"* ]]
   ANFS_JSON=true run cli_call "image show" d
   [ "$(yq -p json -r '.vars | keys | join(",")' <<< "$output")" = "RECIPE,BS" ]

@@ -106,11 +106,15 @@ teardown() {
   run cli_call up deb
   [ "$status" -eq 0 ]
   grep -q -- "-smp 4 .*file=$PMM_DATA_HOME/machines/deb/disk.qcow2.*path=$T/x,security_model=none" "$PMM_CALLS"
-  # show prints them as the YAML a definition holds
+  # show prints them, and --json has them as keys
   run cli_call show deb
   echo "$output"
-  [[ "$output" == *"definition  none: it was run from an image"* ]]
-  [ "$(sed -n '/^# machines\/deb\/machine.yml$/,$p' <<< "$output" | yq -r '.image + " " + (.cpus | tostring) + " " + .shares[0]')" = "deb 4 $T/x" ]
+  [ "${lines[0]}" = "Name: deb" ]
+  [[ "$output" == *$'\nDefinition: none: it was run from an image'* ]]
+  [[ "$output" == *$'\nCpus: 4\n'* ]]
+  [[ "$output" == *$'\nShares:\n  - '"$T/x"* ]]
+  ANFS_JSON=true run cli_call show deb
+  [ "$(yq -p json -r '.image + " " + .cpus + " " + .shares[0] + " " + .status' <<< "$output")" = "local/deb 4 $T/x stopped" ]
   # reset keeps them: they are nowhere else
   cli_call reset -y deb >/dev/null
   [ "$(state_get deb .settings.cpus)" = 4 ]
@@ -209,7 +213,9 @@ teardown() {
   : > "$BASE"     # the superseded disk is still there (image prune keeps what a machine is on)
   run cli_call show web1
   echo "$output"
-  [[ "$output" == *"build       $KEY (arm64, qemu); local/deb has a newer build (pmm reset web1)"* ]]
+  [[ "$output" == *$'\nBuild: '"$KEY (arm64, qemu); local/deb has a newer build (pmm reset web1)"* ]]
+  ANFS_JSON=true run cli_call show web1
+  [ "$(yq -p json -r '.build + " " + .arch + " " + .backend + " " + (.newer_build | tostring)' <<< "$output")" = "$KEY arm64 qemu true" ]
   [ "$(state_get web1 .key)" = "$KEY" ]
   run cli_call reset -y web1
   [ "$status" -eq 0 ]
