@@ -1,4 +1,4 @@
-version: 0.15.0
+version: 0.16.0
 author: rjayroach
 description: "The anfs command and the libraries every tool shares"
 # core/anfs is the anfs command and the libraries every tool shares. It depends on what the anfs
@@ -7,6 +7,9 @@ description: "The anfs command and the libraries every tool shares"
 # which install.sh installs with `anfs install system` and `anfs implode` removes. The tools don't
 # declare a dependency back on anfs: like yq it is base software, always present.
 depends: [ppm]
+# gum (Charm's) is how every tool's questions are asked at a terminal (cli.sh's anfs_prompt, -i,
+# anfs onboard): pickers, filters, masked input. Without it, the plain prompts.
+brew: [gum]
 # ~/.local/lib/anfs is one link: a library a pull brings is there at once, with no reinstall
 links: [.local/lib/anfs/]
 # anfs onboard's own steps (lib/anfs/onboard.sh runs them; the questions are declared as any

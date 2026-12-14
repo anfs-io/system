@@ -1844,8 +1844,20 @@ aliases of these; don't write another):
   one question of a person and leaves the answer in `REPLY` (`confirm`: `yes`/`no`; `multi`: one
   per line); a choice is `value`, `value<TAB>description` or `value: description`. The caller
   makes sure someone is there (`_cli_terminal`); end of input is "nothing done", exit 1. A
-  `select` takes a number or a value typed in its place, which the caller checks. onboarding's
-  questions use it.
+  `select` takes a number or a value typed in its place, which the caller checks; `secret` is an
+  input not shown. onboarding's questions use it.
+- **gum** (Charm's, `brew: [gum]` in core/anfs) is how a question is asked when it is on `PATH`
+  and a person is at a terminal (stdin and stderr; `_cli_gum`): `anfs_prompt`'s `select` is `gum
+  choose` (`gum filter` past `CLI_GUM_CHOOSE_MAX`, 10), `multi` the same with `--no-limit`, the
+  default `--selected`; `input` is `gum input --value <default>`, `secret` `--password`, `confirm`
+  `gum confirm`. A choice is shown `value  description` (commas made `;`, gum's `--selected` being
+  a comma list) and its value is the answer; Escape or Ctrl-C is "nothing done", 1. `-i`
+  (`_cli_ask_line`) uses it too: a kind's candidates are a picker, with `(none)` for an optional
+  argument or an option and `(other)` for a value they do not have; a `...` argument picks any.
+  `anfs_ask`, `anfs_choose` and `anfs_confirm` go through it as well. Without gum, or without a
+  terminal, the plain prompts as before; `-i` with no terminal is still 77. Tests stub gum and set
+  `ANFS_TEST_GUM=1` beside `ANFS_TEST_TERMINAL=1` (`tests/gum.bats`); without it a gum on the
+  machine is never used by a test's piped answers.
 - `anfs_display <path>` shows a path with `~` for home, whether it is spelled as `$HOME` or as what
   `$HOME` resolves to; `anfs_canon <dir>` resolves one (paths.sh).
 - `anfs_require <command> [hint]` (log.sh) stops with 69 when something is missing.

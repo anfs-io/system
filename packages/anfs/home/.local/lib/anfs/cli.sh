@@ -750,14 +750,33 @@ _cli_terminal() {
 }
 
 # One question of -i, on stderr; the answer in REPLY. The kind's candidates are listed first (up
-# to 20); a lone one is the default. End of input is "nothing done", exit 1.
+# to 20); a lone one is the default. End of input is "nothing done", exit 1. With gum (_cli_gum)
+# the candidates are a picker: <how> multi picks any (REPLY space-separated), optional adds
+# "(none)"; "(other)" asks for a value the candidates do not have.
 _cli_ask_line() {
-  local kind="$1" question="$2" line default="" i=0
+  local kind="$1" question="$2" how="${3:-}" line default="" i=0
   local -a cands=()
   while IFS= read -r line; do
     [[ -z "$line" ]] || cands+=("$line")
   done < <(_cli_candidates "$kind" 2>/dev/null)
   [[ "${cands[0]:-}" != :* ]] || cands=()
+  if _cli_gum; then
+    [[ ${#cands[@]} -ne 1 ]] || default="${cands[0]%%$'\t'*}"
+    if [[ ${#cands[@]} -eq 0 ]]; then
+      anfs_prompt input "$question" ""
+    elif [[ "$how" == multi ]]; then
+      anfs_prompt multi "$question" "" "${cands[@]}"
+      REPLY="${REPLY//$'\n'/ }"
+    else
+      [[ "$how" != optional ]] || cands+=($'(none)\tleave it out')
+      anfs_prompt select "$question" "$default" "${cands[@]}" $'(other)\ttype another'
+      case "$REPLY" in
+        "(none)") REPLY="" ;;
+        "(other)") anfs_prompt input "$question" "" ;;
+      esac
+    fi
+    return 0
+  fi
   for line in ${cands[@]+"${cands[@]}"}; do
     if (( ++i > 20 )); then
       echo "  ..." >&2
@@ -792,7 +811,10 @@ _cli_ask_missing() {
     q="$spec"
     [[ "$spec" == "["* ]] || { q="<$word>"; [[ "$spec" != *... ]] || q+="..."; }
     CLI_COMPLETE_ARGS=(${CLI_POS[@]+"${CLI_POS[@]}"})
-    while _cli_ask_line "$word" "$q"; [[ -z "$REPLY" && "$spec" != "["* ]]; do :; done
+    local how=""
+    [[ "$spec" != *... ]] || how=multi
+    [[ "$spec" != "["* ]] || how=optional
+    while _cli_ask_line "$word" "$q" "$how"; [[ -z "$REPLY" && "$spec" != "["* ]]; do :; done
     [[ -n "$REPLY" ]] || break
     if [[ "$spec" == *... ]]; then
       read -ra words <<< "$REPLY"
@@ -810,7 +832,7 @@ _cli_ask_missing() {
     key="${long#--}"
     [[ -n "$key" ]] || key="${short#-}"
     [[ -z "${CLI_OPT[$key]+set}" ]] || continue
-    _cli_ask_line "${kind,,}" "${help:-${long:-$short}} ($kind)"
+    _cli_ask_line "${kind,,}" "${help:-${long:-$short}} ($kind)" optional
     [[ -z "$REPLY" ]] || CLI_OPT[$key]="$REPLY"
   done
 }
@@ -942,11 +964,16 @@ cli_dispatch() {
 anfs_confirm() {
   local answer
   ! ${CLI_OPT[yes]:-false} || return 0
-  if [[ ! -t 0 ]]; then
+  if [[ ! -t 0 ]] && ! _cli_gum; then
     echo "$CLI_TOOL: $1; pass -y to confirm without a terminal" >&2
     exit "$CLI_EX_TERMINAL"
   fi
-  read -r -p "$2 [y/N] " answer
+  if _cli_gum; then
+    anfs_prompt confirm "$2" no
+    answer="$REPLY"
+  else
+    read -r -p "$2 [y/N] " answer
+  fi
   [[ "$answer" == [yY]* ]] && return 0
   echo "$CLI_TOOL: nothing done" >&2
   exit 1
@@ -964,7 +991,11 @@ anfs_ask() {
     echo "$CLI_TOOL: $question needs an answer; pass $what" >&2
     exit "$CLI_EX_USAGE"
   fi
-  read -r -p "$question${default:+ [$default]}: " REPLY
+  if _cli_gum; then
+    anfs_prompt input "$question" "$default"
+  else
+    read -r -p "$question${default:+ [$default]}: " REPLY
+  fi
   [[ -n "$REPLY" ]] || REPLY="$default"
   [[ -n "$REPLY" ]] && return 0
   echo "$CLI_TOOL: nothing done" >&2
@@ -983,6 +1014,10 @@ anfs_choose() {
   if [[ ! -t 0 ]]; then
     echo "$CLI_TOOL: $question needs an answer; pass $what" >&2
     exit "$CLI_EX_USAGE"
+  fi
+  if _cli_gum; then
+    anfs_prompt select "$question" "${1%%: *}" "$@"
+    return 0
   fi
   echo "$question" >&2
   for ((i = 1; i <= $#; i++)); do
@@ -1010,6 +1045,10 @@ anfs_prompt() {
   local type="$1" question="$2" default="${3:-}" line i hint w
   local -a values=() labels=() picked=()
   shift 3 2>/dev/null || shift $#
+  if _cli_gum; then
+    _cli_gum_prompt "$type" "$question" "$default" "$@"
+    return
+  fi
   for line in "$@"; do
     if [[ "$line" == *$'\t'* ]]; then values+=("${line%%$'\t'*}") labels+=("${line#*$'\t'}")
     elif [[ "$line" == *": "* ]]; then values+=("${line%%: *}") labels+=("${line#*: }")
@@ -1069,6 +1108,77 @@ anfs_prompt() {
       ;;
   esac
   return 0
+}
+
+# True when a question is asked with gum (Charm's: core/anfs declares it, brew: [gum]): gum is on
+# PATH and a person is at a terminal (stdin and stderr). Otherwise the plain prompts, which a test
+# drives by piping the answers in (ANFS_TEST_TERMINAL=1); ANFS_TEST_GUM=1 lets a test's stubbed
+# gum be used with them.
+_cli_gum() {
+  command -v gum >/dev/null 2>&1 || return 1
+  [[ -t 0 && -t 2 ]] || [[ "${ANFS_TEST_TERMINAL:-}" == 1 && "${ANFS_TEST_GUM:-}" == 1 ]]
+}
+
+# The longest list gum choose shows; a longer one is gum filter (type to narrow)
+CLI_GUM_CHOOSE_MAX=10
+
+# anfs_prompt with gum: input (--password for a secret), confirm, choose (--no-limit for multi),
+# filter for a long list. A choice shows as "value  description" and its value is the answer.
+# Escape or Ctrl-C is "nothing done", exit 1.
+_cli_gum_prompt() {
+  local type="$1" question="$2" default="${3:-}" line out rc=0 w
+  local -a items=() sel=() args=()
+  shift 3 2>/dev/null || shift $#
+  for line in "$@"; do
+    if [[ "$line" == *$'\t'* ]]; then line="${line%%$'\t'*}  ${line#*$'\t'}"
+    elif [[ "$line" == *": "* ]]; then line="${line%%: *}  ${line#*: }"
+    fi
+    # gum's --selected is a comma list: no commas in what is shown
+    items+=("${line//,/;}")
+  done
+  case "$type" in
+    confirm)
+      [[ "$default" == no ]] && args=(--default=false) || args=(--default=true)
+      gum confirm "${args[@]}" "$question" || rc=$?
+      case "$rc" in 0) REPLY=yes ;; 1) REPLY=no ;; *) _cli_gum_abort ;; esac
+      return 0
+      ;;
+    secret)
+      out=$(gum input --password --header "$question") || _cli_gum_abort
+      REPLY="$out"
+      return 0
+      ;;
+    select|multi)
+      for line in "${items[@]}"; do
+        for w in ${default//,/ }; do
+          [[ "${line%%  *}" != "$w" ]] || sel+=("$line")
+        done
+      done
+      [[ "$type" != multi ]] || args+=(--no-limit)
+      if (( ${#items[@]} > CLI_GUM_CHOOSE_MAX )); then
+        out=$(printf '%s\n' "${items[@]}" | gum filter "${args[@]}" --header "$question") || _cli_gum_abort
+      else
+        [[ ${#sel[@]} -eq 0 ]] || args+=(--selected "$(IFS=,; echo "${sel[*]}")")
+        out=$(gum choose "${args[@]}" --header "$question" "${items[@]}") || _cli_gum_abort
+      fi
+      REPLY=""
+      while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        REPLY+="${REPLY:+$'\n'}${line%%  *}"
+      done <<< "$out"
+      return 0
+      ;;
+    *)
+      out=$(gum input --header "$question" --value "$default") || _cli_gum_abort
+      REPLY="${out:-$default}"
+      return 0
+      ;;
+  esac
+}
+
+_cli_gum_abort() {
+  echo "$CLI_TOOL: nothing done" >&2
+  exit 1
 }
 
 # A line of an answer into REPLY; end of input is "nothing done", exit 1

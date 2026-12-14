@@ -600,3 +600,26 @@ profiles() {
   onboard -y --profile onboard-nope
   [ "$status" -eq 64 ]
 }
+
+@test "--collect with gum: the same questions through gum's pickers (stubbed), the same answers file" {
+  profiles
+  local q="$ST/gum.queue"
+  printf '%s\n' "demo/onboard-small" "" "red" "skip" > "$q"
+  cat > "$BATS_TEST_TMPDIR/tools/gum" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >> "$ST/gum.log"
+[ "\$1" != filter ] || cat > /dev/null
+line=\$(head -n 1 "$q"); tail -n +2 "$q" > "$q.t"; mv "$q.t" "$q"
+printf '%s\n' "\$line" | tr '|' '\n'
+SH
+  chmod +x "$BATS_TEST_TMPDIR/tools/gum"
+  ANFS_TEST_TERMINAL=1 ANFS_TEST_GUM=1 run "$ANFS" onboard --collect -o "$ST/a.yml" < /dev/null
+  [ "$status" -eq 0 ]
+  [ "$(answer profile "$ST/a.yml")" = demo/onboard-small ]
+  [ "$(answer color "$ST/a.yml")" = red ]
+  [ "$(answer repo "$ST/a.yml")" = skip ]
+  grep -q "^choose --selected none  no profile: the steps of what is installed --header Your profile" "$ST/gum.log"
+  grep -q "^choose --no-limit --header Packages on offer" "$ST/gum.log"
+  grep -q "^input --header Your color --value" "$ST/gum.log"
+  [ ! -s "$PPMLOG" ]
+}
