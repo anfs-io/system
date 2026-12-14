@@ -1051,7 +1051,53 @@ _backup_file() {
   mv "$HOME/$rel" "$dest"
   [[ "$dest" != "$dir/files/$rel" ]] ||
     printf '%s\t%s\n' "${PPM_CURRENT_PACKAGE:-}" "$rel" >> "$dir/manifest"
-  user_message "Moved your existing ~/$rel aside (-f) to ${dest/#$HOME/~}; removing the package puts it back"
+  user_message "Moved your existing ~/$rel aside (-f) to $(_backup_disp "$dest"); removing the package puts it back"
+}
+
+# <path> with $HOME as ~ (a literal ~: ${p/#$HOME/~} expands it again in bash 5)
+_backup_disp() {
+  case "$1" in
+    "$HOME"/*) printf '~%s\n' "${1#"$HOME"}" ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
+# Where a link at ~/<rel> points, as an absolute path with . and .. taken out (lexically: what
+# was at ~/<rel> may be gone, so nothing on the way is asked of the filesystem)
+# Usage: _backup_link_target <link> <rel>   (into REPLY)
+_backup_link_target() {
+  local to part out="" parts=()
+  to=$(readlink "$1")
+  case "$to" in
+    /*) ;;
+    *) to="$HOME/$2"; to="${to%/*}/$(readlink "$1")" ;;
+  esac
+  IFS=/ read -r -a parts <<< "$to"
+  for part in ${parts[@]+"${parts[@]}"}; do
+    case "$part" in
+      ""|.) ;;
+      ..) out="${out%/*}" ;;
+      *) out="$out/$part" ;;
+    esac
+  done
+  REPLY="${out:-/}"
+}
+
+# True when the backup of ~/<rel> is no original of the person's: a link that points nowhere
+# from ~/<rel> (into a clone that is gone, a pre-anfs ppm's), or into the sources (ppm's own
+# link, which -f deletes rather than backs up now). REPLY: why, for the note.
+# Usage: _backup_stale <backup> <rel>
+_backup_stale() {
+  [[ -L "$1" ]] || return 1
+  _backup_link_target "$1" "$2"
+  local to="$REPLY"
+  if [[ -n "${ANFS_SOURCES_HOME:-}" && "$to" == "$ANFS_SOURCES_HOME"/* ]]; then
+    REPLY="a link into the sources ($(_backup_disp "$to")), ppm's own"
+  elif [[ ! -e "$to" ]]; then
+    REPLY="a link to $(_backup_disp "$to"), which is not there"
+  else
+    return 1
+  fi
 }
 
 # Put backed-up files back where they were: those recorded against <repo/pkg>, or all of them
@@ -1072,6 +1118,11 @@ _backup_restore() {
     fi
     src="$dir/files/$rel"
     [[ -e "$src" || -L "$src" ]] || continue
+    if _backup_stale "$src" "$rel"; then
+      rm -f "$src"
+      user_message "Dropped the backup of ~/$rel, not restored: $REPLY"
+      continue
+    fi
     target="$HOME/$rel"
     if [[ -e "$target" || -L "$target" ]]; then
       if [[ -z "$suffix" ]]; then
@@ -1086,7 +1137,7 @@ _backup_restore() {
     fi
     mkdir -p "${target%/*}"
     mv "$src" "$target"
-    user_message "Restored your original ${target/#$HOME/~}"
+    user_message "Restored your original $(_backup_disp "$target")"
   done < "$manifest"
 
   if [[ -n "$kept" ]]; then

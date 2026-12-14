@@ -55,10 +55,13 @@ post_remove() {
   user_message "Installed skills were left in place: psm's links in ~/.agents/skills, npx's (npx skills list -g)"
 }
 
-# ppm calls this after every install/remove run (lib/anfs/callbacks.sh)
+# ppm calls this after every install/remove run (lib/anfs/callbacks.sh). It records the agent ids
+# the installed packages declare ($PSM_STATE_HOME/agents), so that when a removed package's
+# package.yml is gone (its source dropped it) the agent it took away is still known: one recorded
+# that no installed package declares now.
 # Usage: psm_ppm_changed <package.installed|package.removed> <repo/pkg>...
 psm_ppm_changed() {
-  local event="$1" qualified sync=false ids="" id kept
+  local event="$1" qualified sync=false ids="" id kept gone="" seen
   shift
 
   case "$event" in
@@ -69,24 +72,58 @@ psm_ppm_changed() {
         fi
       done
       $sync || return 0
+      _psm_agents_record "$(_psm_installed_agents)"
       psm sync || ppm_fail "psm sync reported failures — fix and re-run: psm sync" || true
       ;;
     package.removed)
       for qualified in "$@"; do
         if [[ ! -f "$(_psm_package_meta "$qualified")" ]]; then
-          user_message "$qualified is gone, so its agent is unknown; unlink its skills with: psm agents rm <agent>"
+          gone="$gone${gone:+, }$qualified"
           continue
         fi
         ids="$ids $(_psm_package_agents "$qualified")"
       done
       # An id another installed package still declares keeps its skills
-      kept=$(psm agents ls --json 2>/dev/null | yq -p json -r '.[].agent' 2>/dev/null || true)
+      kept=$(_psm_installed_agents)
+      seen=$(_psm_agents_recorded)
+      _psm_agents_record "$kept"
       for id in $ids; do
         grep -qxF -- "$id" <<< "$kept" && continue
         psm agents rm "$id" || ppm_fail "psm agents rm $id failed — re-run it by hand" || true
       done
+      # A package.yml gone: what it declared is unknown, so say only what is left without a
+      # package (recorded before, declared by nobody now, and not unlinked above)
+      [[ -n "$gone" ]] || return 0
+      for id in $seen; do
+        grep -qxF -- "$id" <<< "$kept" && continue
+        [[ " $ids " == *" $id "* ]] && continue
+        user_message "$id: no installed package declares this agent now ($gone is gone); unlink its skills with: psm agents rm $id"
+      done
       ;;
   esac
+}
+
+# The agent ids the installed packages declare, one per line
+_psm_installed_agents() {
+  _psm_skill_lib
+  anfs_skill_agents | tr ',' '\n' | sed '/^$/d'
+}
+
+_psm_agents_file() { echo "${PSM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/psm}/agents"; }
+
+# What the last callback recorded, one id per line (nothing before the first)
+_psm_agents_recorded() {
+  local f
+  f=$(_psm_agents_file)
+  [[ ! -f "$f" ]] || cat "$f"
+}
+
+# Record <ids> (one per line), atomically
+_psm_agents_record() {
+  local f
+  f=$(_psm_agents_file)
+  mkdir -p "${f%/*}" || return 0
+  printf '%s\n' "$1" | sed '/^$/d' > "$f.tmp.$$" && mv -f "$f.tmp.$$" "$f"
 }
 
 _psm_package_meta() {
@@ -95,7 +132,11 @@ _psm_package_meta() {
 
 # Agent ids a package declares under meta.agent, one per line (lib/anfs/skill.sh)
 _psm_package_agents() {
+  _psm_skill_lib
+  anfs_skill_package_agents "$1"
+}
+
+_psm_skill_lib() {
   # shellcheck source=/dev/null
   declare -F anfs_skill_package_agents >/dev/null || source "${ANFS_LIB_DIR:-$HOME/.local/lib/anfs}/skill.sh"
-  anfs_skill_package_agents "$1"
 }

@@ -440,3 +440,45 @@ psm() { "$PSM" "$@"; }
   ANFS_SKILLS_CLI_VERSION=1.7.4 psm add o/r2 >/dev/null
   [ "$(cat "$NPX_VER")" = skills@1.7.4 ]
 }
+
+# psm's ppm callback (install.sh's psm_ppm_changed), run as ppm runs it: install.sh sourced, with
+# ppm's message helpers stubbed (what it says lands in $T/said)
+callback() {
+  (
+    user_message() { echo "$*" >> "$T/said"; }
+    ppm_fail() { echo "fail: $*" >> "$T/said"; return 1; }
+    PPM_CURRENT_PACKAGE=core/psm ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
+    # shellcheck source=/dev/null
+    source "$BATS_TEST_DIRNAME/../install.sh"
+    psm_ppm_changed "$@"
+  )
+}
+
+@test "callback: a gone package that declared no agent says nothing" {
+  callback package.installed ai/claude   # psm records the agents installed packages declare
+  [ "$(cat "$XDG_STATE_HOME/psm/agents")" = "$(printf '%s\n' claude-code pi)" ]
+  : > "$NPX_LOG"
+  callback package.removed stack/op      # its package.yml is gone (no source has it)
+  [ ! -s "$T/said" ]
+  [ ! -s "$NPX_LOG" ]
+}
+
+@test "callback: a gone package whose agent no installed package declares names it, and the command" {
+  callback package.installed ai/claude
+  rm -rf "$T/srcs/ai/packages/pi" "$XDG_STATE_HOME/ppm/installed/ai/pi.yml"   # gone, then removed
+  callback package.removed ai/pi
+  [ "$(cat "$T/said")" = "pi: no installed package declares this agent now (ai/pi is gone); unlink its skills with: psm agents rm pi" ]
+  [ "$(cat "$XDG_STATE_HOME/psm/agents")" = claude-code ]
+}
+
+@test "callback: a removed package with its package.yml still unlinks its agent, as before" {
+  callback package.installed ai/claude
+  source_dir acme
+  skill acme hello
+  psm add acme/hello >/dev/null
+  rm "$XDG_STATE_HOME/ppm/installed/ai/claude.yml"
+  callback package.removed ai/claude
+  [ ! -e "$HOME/.claude/skills/hello" ]
+  [ ! -s "$T/said" ]
+  [ "$(cat "$XDG_STATE_HOME/psm/agents")" = pi ]
+}

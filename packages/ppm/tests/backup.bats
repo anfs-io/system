@@ -146,6 +146,55 @@ mine() {
   [ ! -e "$BACKUP/manifest" ]
 }
 
+@test "a backup that is a dangling link is dropped with a note, not restored" {
+  # the backup was made before ppm knew better: a link into a pre-anfs clone that is gone
+  mkdir -p "$BACKUP/files/.config/tool" "$HOME/.config/tool"
+  ln -s ../../.local/share/ppm/pde-ppm/zsh/home/.config/tool/rc "$BACKUP/files/.config/tool/rc"
+  printf 'stack/tool\t.config/tool/rc\n' > "$BACKUP/manifest"
+  _backup_restore stack/tool
+
+  [ ! -e "$HOME/.config/tool/rc" ] && [ ! -L "$HOME/.config/tool/rc" ]
+  [ ! -L "$BACKUP/files/.config/tool/rc" ]
+  [ ! -e "$BACKUP/manifest" ]
+  [[ "$(messages)" == *"Dropped the backup of ~/.config/tool/rc"*"~/.local/share/ppm/pde-ppm/zsh/home/.config/tool/rc"* ]]
+  [[ "$(messages)" != *"Restored"* ]]
+}
+
+@test "a backup link is read from where it was: a relative one that resolves there is restored" {
+  mkdir -p "$HOME/dotfiles" "$BACKUP/files/.config/tool"
+  echo theirs > "$HOME/dotfiles/rc"
+  ln -s ../../dotfiles/rc "$BACKUP/files/.config/tool/rc"
+  printf 'stack/tool\t.config/tool/rc\n' > "$BACKUP/manifest"
+  _backup_restore stack/tool
+
+  [ "$(cat "$HOME/.config/tool/rc")" = theirs ]
+  [[ "$(messages)" == *"Restored your original ~/.config/tool/rc"* ]]
+}
+
+@test "a backup that is a link into the sources is ppm's own: dropped, even when it resolves" {
+  local old="$ANFS_SOURCES_HOME/stack/packages/old/home/.config/tool"
+  mkdir -p "$old" "$BACKUP/files/.config/tool"
+  echo old > "$old/rc"
+  ln -s "$old/rc" "$BACKUP/files/.config/tool/rc"
+  printf 'stack/tool\t.config/tool/rc\n' > "$BACKUP/manifest"
+  _backup_restore stack/tool
+
+  [ ! -e "$HOME/.config/tool/rc" ]
+  [ ! -L "$BACKUP/files/.config/tool/rc" ]
+  [[ "$(messages)" == *"Dropped the backup of ~/.config/tool/rc"* ]]
+}
+
+@test "implode drops a dangling backup link too, rather than landing it as .pre-ppm" {
+  mkdir -p "$BACKUP/files/.config/tool" "$HOME/.config/tool"
+  ln -s /nowhere/rc "$BACKUP/files/.config/tool/rc"
+  printf 'stack/tool\t.config/tool/rc\n' > "$BACKUP/manifest"
+  echo taken > "$HOME/.config/tool/rc"
+  _backup_restore "" .pre-ppm
+
+  [ ! -e "$HOME/.config/tool/rc.pre-ppm" ] && [ ! -L "$HOME/.config/tool/rc.pre-ppm" ]
+  [ ! -e "$BACKUP/manifest" ]
+}
+
 @test "restore with nothing backed up does nothing" {
   run _backup_restore stack/tool
   [ "$status" -eq 0 ]

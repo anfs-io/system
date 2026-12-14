@@ -1447,7 +1447,11 @@ psm_ppm_changed() { local event="$1"; shift; ... "$@" ... }   # package.installe
   removed packages' `package.yml`. It is gone only if its repo was removed first.
 - `core/psm` uses this to sync skills when an agent package (`meta.agent`) is installed (its
   recorded skills linked into the new harness's folder, npx's added for the new agent), and to
-  unlink them (`psm agents rm`) when one is removed. Every npx remove either makes is scoped with `-a`
+  unlink them (`psm agents rm`) when one is removed. psm records the agent ids the installed
+  packages declare (`$PSM_STATE_HOME/agents`, at each callback that reads them), so a removed
+  package whose `package.yml` is gone is compared with it: only an agent recorded and declared by
+  no installed package now is said (`<id>: no installed package declares this agent now ...;
+  unlink its skills with: psm agents rm <id>`). Every npx remove either makes is scoped with `-a`
   (`anfs_skill_remove`). `core/wsm` does the same for the spaces'
   skills (`wsm_ppm_changed`: `wsm skill install`, `wsm __agents_rm`). Both read the ids with
   `anfs_skill_package_agents` (`lib/anfs/skill.sh`).
@@ -3061,7 +3065,7 @@ Three levels of ownership for an individual file: ppm owns it (default), *you* o
 - `ppm file unprotect <file...>` removes it from `protected.yml`; the next `ppm install -f <package>` re-links it.
 - Claims are recorded in `~/.local/state/ppm/installed/claims.yml` (file → claimant, owner); protections in `~/.local/state/ppm/installed/protected.yml` (a plain list of `$HOME`-relative paths). The per-package trackers are updated to match.
 - None of these touch git. Commit the changes in the repo yourself.
-- `ppm install -f` never deletes a file of yours. `stow_package` (`installer.sh`) deletes only a link into the sources (the plan's `other`); anything else in the way (`conflict`) is moved to `~/.local/state/ppm/backup/files/<path>` and recorded in `backup/manifest` (`repo/pkg<TAB>path`). `ppm remove` of that package puts it back (`_backup_restore`, skipped by a reinstall), and `ppm implode` restores whatever is left before it deletes the state dir, beside the path as `<path>.pre-ppm` when the path is taken. The first backup of a path is the pre-ppm original and is never replaced. `packages/ppm/tests/backup.bats`.
+- `ppm install -f` never deletes a file of yours. `stow_package` (`installer.sh`) deletes only a link into the sources (the plan's `other`); anything else in the way (`conflict`) is moved to `~/.local/state/ppm/backup/files/<path>` and recorded in `backup/manifest` (`repo/pkg<TAB>path`). `ppm remove` of that package puts it back (`_backup_restore`, skipped by a reinstall), and `ppm implode` restores whatever is left before it deletes the state dir, beside the path as `<path>.pre-ppm` when the path is taken. The first backup of a path is the pre-ppm original and is never replaced. A backup that is no original of the person's is dropped, not restored, with a note (`Dropped the backup of ~/<path>, not restored: ...`; remove and implode, `_backup_stale`): a link that points nowhere from `~/<path>` (into a clone that is gone, a pre-anfs ppm's), or a link into the sources (ppm's own, which `-f` deletes now rather than backs up). `packages/ppm/tests/backup.bats`.
 
 ## Moving a resource between sources (lib/anfs/move.sh)
 

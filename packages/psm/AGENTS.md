@@ -212,7 +212,12 @@ calls after every install/remove run with the event and the packages involved:
 - `package.installed`: `psm sync` when psm itself or any `meta.agent` package is
   in the run (links into the new harness's folder, npx adds for the new agent).
 - `package.removed`: `psm agents rm <id>` for each removed package's `meta.agent` ids,
-  unless another installed package still declares the id.
+  unless another installed package still declares the id. A removed package whose `package.yml`
+  is gone (its source dropped it) declares nothing readable: the callback compares the ids it
+  recorded last (`$PSM_STATE_HOME/agents`, the installed packages' ids, written by each callback
+  that reads them: an install run with an agent package, every remove run) with those declared
+  now, and says (a note, no unlink) only an agent left without a package. A gone package that
+  never declared an agent says nothing.
 
 ## Command surface
 
