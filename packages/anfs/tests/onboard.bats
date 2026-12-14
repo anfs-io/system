@@ -146,6 +146,13 @@ onboard:
         - name: later
           prompt: Asked by the step only
           collect: false
+        - name: token
+          prompt: Your token
+          secret: true
+          when: {cone: "yes"}
+        - name: shop
+          prompt: The shop
+          default: "{user}-dev"
 YML
   cat > "$SOURCES/demo/packages/gamma/install.sh" <<'SH'
 onboard_pick_detect() {
@@ -381,7 +388,7 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
 @test "questions: a person at a terminal is asked what is missing, again when it is refused" {
   mkdir -p "$INSTALLED/demo"
   touch "$INSTALLED/demo/gamma.yml" "$INSTALLED/demo/alpha.yml"
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard pick first <<< $'Blue 2\nblue\n3\n1 3\ny\nwhy not'
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard pick first <<< $'Blue 2\nblue\n3\n1 3\ny\nwhy not\ns3cret\n'
   [ "$(state pick)" = ok ]
   [ "$(cat "$HOME/pick.done")" = "other|nuts sprinkles|yes|why not|" ]
   [ "$(cat "$HOME/first.done")" = blue ]
@@ -422,4 +429,127 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   cp "$PPMLOG" "$ST/ppm.before"
   onboard -y --repo skip --store demo/epsilon
   cmp "$PPMLOG" "$ST/ppm.before"           # done: nothing installed again
+}
+
+# --- collect, then apply -----------------------------------------------------------------------
+
+ANSWERS_DEFAULT() { printf '%s\n' "$HOME/.config/anfs/answers.yml"; }
+answer() { yq -r ".answers[\"$1\"] | select(kind == \"seq\") |= join(\" \")" "${2:-$(ANSWERS_DEFAULT)}"; }
+
+@test "--collect -y: every question of the steps in play, the defaults written; nothing done to the machine" {
+  mkdir -p "$INSTALLED/demo"
+  touch "$INSTALLED/demo/gamma.yml"
+  onboard --collect -y
+  [ "$status" -eq 0 ]
+  [ -f "$(ANSWERS_DEFAULT)" ]
+  [ "$(answer repo)" = local ]
+  [ "$(answer flavor)" = mint ]
+  [ "$(answer toppings)" = fudge ]
+  [ "$(answer cone)" = no ]
+  [ "$(answer shop)" = "$(id -un)-dev" ]                                   # {user}
+  [ "$(yq -r '.answers | has("later")' "$(ANSWERS_DEFAULT)")" = false ]   # collect: false
+  [ "$(yq -r '.answers | has("why")' "$(ANSWERS_DEFAULT)")" = false ]     # when: not met
+  [[ "$output" == *"wrote ~/.config/anfs/answers.yml: 5 answers"* ]]
+  [[ "$output" == *"next: anfs onboard --answers ~/.config/anfs/answers.yml"* ]]
+  [ ! -s "$PPMLOG" ]
+  [ ! -e "$USER_REPO" ]
+  [ ! -e "$HOME/pick.done" ]
+  [ "$(stat -f %Lp "$(ANSWERS_DEFAULT)" 2>/dev/null || stat -c %a "$(ANSWERS_DEFAULT)")" = 600 ]
+}
+
+@test "--collect at a terminal: asked, a pick's own steps join (not installed), -o elsewhere" {
+  # packages: alpha (its first step, before repo, asks color); repo: url; repo-url
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect -o "$ST/a.yml" <<< $'demo/alpha\nred\n3\nfile:///x/mine.git'
+  [ "$status" -eq 0 ]
+  [ "$(answer install "$ST/a.yml")" = demo/alpha ]
+  [ "$(answer repo "$ST/a.yml")" = url ]
+  [ "$(answer repo-url "$ST/a.yml")" = file:///x/mine.git ]
+  [ "$(answer color "$ST/a.yml")" = red ]
+  [ ! -s "$PPMLOG" ]                       # alpha was not installed
+  [ ! -e "$(ANSWERS_DEFAULT)" ]
+}
+
+@test "--collect: a step already done is not asked, and said; --fresh asks it anyway" {
+  mkdir -p "$INSTALLED/demo"
+  touch "$INSTALLED/demo/alpha.yml"
+  echo blue > "$HOME/first.done"
+  onboard --collect -y --repo skip
+  [[ "$output" == *"== first: done, color blue"* ]]
+  [ "$(yq -r '.answers | has("color")' "$(ANSWERS_DEFAULT)")" = false ]
+  [ "$(yq -r '.done | join(" ")' "$(ANSWERS_DEFAULT)")" = first ]
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --fresh -y --repo skip
+  [ "$status" -eq 0 ]
+  [ "$(yq -r '.answers | has("color")' "$(ANSWERS_DEFAULT)")" = false ]  # no default, -y: none
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --fresh --repo skip --install demo/alpha <<< $'green\ny'
+  [ "$(answer color)" = green ]
+}
+
+@test "--answers: applied as if typed, the line's options win; unattended with -y" {
+  mkdir -p "$ST"
+  cat > "$ST/a.yml" <<'YML'
+answers:
+  install: [demo/alpha]
+  repo: local
+  color: red
+  nonsense: 1
+YML
+  onboard --answers "$ST/a.yml" -y --color teal
+  [ "$status" -eq 0 ]
+  grep -qx "install demo/alpha" "$PPMLOG"
+  [ "$(cat "$HOME/first.done")" = teal ]
+  [ -d "$USER_REPO/.git" ]
+  [[ "$output" == *"'nonsense' is no question here; left out"* ]]
+}
+
+@test "--answers -i: asked only what the file lacks" {
+  printf 'answers:\n  install: [demo/alpha]\n  repo: skip\n' > "$ST/a.yml"
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --answers "$ST/a.yml" -i first repo <<< 'olive'
+  [ "$(cat "$HOME/first.done")" = olive ]
+  [ "$(state repo)" = skip ]
+  [[ "$output" != *"Your own repo"*"Choice"* ]]
+}
+
+@test "collect, then apply: the answers --collect wrote are what --answers -y does" {
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect <<< $'demo/alpha\nred\n1'
+  [ "$status" -eq 0 ]
+  [ ! -s "$PPMLOG" ]
+  onboard --answers "$(ANSWERS_DEFAULT)" -y
+  [ "$status" -eq 0 ]
+  grep -qx "install demo/alpha" "$PPMLOG"
+  [ "$(cat "$HOME/first.done")" = red ]
+  [ -d "$USER_REPO/.git" ]
+}
+
+@test "--collect: no terminal and no -y is 77; -o, --fresh without it and a missing file are refused" {
+  onboard --collect
+  [ "$status" -eq 77 ]
+  [ ! -e "$(ANSWERS_DEFAULT)" ]
+  onboard -o x.yml
+  [ "$status" -eq 64 ]
+  onboard --fresh
+  [ "$status" -eq 64 ]
+  onboard --answers "$ST/none.yml" -y
+  [ "$status" -eq 66 ]
+}
+
+@test "--collect replaces the file only when told: -y, or a yes at the terminal" {
+  onboard --collect -y --repo skip
+  echo "# mine" >> "$(ANSWERS_DEFAULT)"
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --repo skip <<< $'\nn'
+  [ "$status" -eq 1 ]
+  grep -q "# mine" "$(ANSWERS_DEFAULT)"
+  onboard --collect -y --repo local
+  [ "$(answer repo)" = local ]
+}
+
+@test "--collect: a secret is asked hidden and never written; the file says it was left out" {
+  mkdir -p "$INSTALLED/demo"
+  touch "$INSTALLED/demo/gamma.yml"
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --repo skip pick <<< $'\n\ny\nhunter2\n'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Your token (hidden): "* ]]
+  [[ "$output" != *hunter2* ]]
+  not grep -q hunter2 "$(ANSWERS_DEFAULT)"
+  [ "$(yq -r '.left_out | join(" ")' "$(ANSWERS_DEFAULT)")" = token ]
+  [ "$(answer cone)" = yes ]
 }

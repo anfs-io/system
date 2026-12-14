@@ -1,4 +1,4 @@
-version: 0.13.0
+version: 0.14.0
 author: rjayroach
 description: "The anfs command and the libraries every tool shares"
 # core/anfs is the anfs command and the libraries every tool shares. It depends on what the anfs
@@ -21,6 +21,8 @@ onboard:
           kind: PACKAGE
           prompt: Packages on offer to install (or all)
           choices: {run: [anfs, __offers]}
+          # the step installs them itself (all, bare names); --collect puts their steps in play
+          installs: true
     - name: repo
       summary: "Your own repo, the 'user' source"
       questions:

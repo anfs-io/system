@@ -1000,7 +1000,7 @@ anfs_choose() {
 
 # Ask one question of a person, the same way in every tool; the answer is left in REPLY. The
 # caller has made sure someone is there (_cli_terminal); this only asks.
-#   type     input (a line), confirm (REPLY yes|no), select (one of the choices, or a value typed
+#   type     input (a line), secret (a line, not shown), confirm (REPLY yes|no), select (one of the choices, or a value typed
 #            in its place: the caller checks it), multi (any of them; REPLY one per line)
 #   default  the answer Enter takes: a value; confirm's yes|no; multi's values, space-separated
 #   choice   "value", "value<TAB>description" or "value: description"
@@ -1053,6 +1053,14 @@ anfs_prompt() {
       done
       REPLY=""
       [[ ${#picked[@]} -eq 0 ]] || REPLY=$(printf '%s\n' "${picked[@]}")
+      ;;
+    secret)
+      printf '%s (hidden): ' "$question" >&2
+      if ! IFS= read -rs REPLY; then
+        printf '\n%s: nothing done\n' "$CLI_TOOL" >&2
+        exit 1
+      fi
+      printf '\n' >&2
       ;;
     *)
       printf '%s%s: ' "$question" "${default:+ [$default]}" >&2

@@ -39,6 +39,9 @@ OB_NAMES=() OB_PKGS=() OB_SUMMARIES=()
 OB_FACTS=""
 # True when the step just run installed a package (an installs: true answer)
 OB_INSTALLED=false
+# package.yml files whose steps are in play though their packages are not installed (yet): what
+# --collect was told will be installed (an installs: true answer)
+OB_EXTRA_YMLS=()
 
 # --- facts -------------------------------------------------------------------------------------
 
@@ -124,12 +127,16 @@ _ob_own_yml() {
 #       choices: ["a: what a is", b]    select, multi: a list, or {run: [cmd, arg...]} printing
 #                                       one per line, "value<TAB>description"
 #       default: {run: [git, config, --global, user.email]}   a value (multi: a list), or a command
-#                                       whose first line is the value (multi: every line)
+#                                       whose first line is the value (multi: every line); {user}
+#                                       in a value is this machine's user name
 #       check: '^[^@ ]+@[^@ ]+$'        an extended regex every answer must match (select: an
 #                                       answer that is no choice must match it, or it is refused)
 #       when: {repo: url}               asked only when another answer is that value
 #       collect: false                  never asked before the step runs: an option only, the
 #                                       step asks for it itself (ssh's authorize)
+#       secret: true                    input: asked masked; never written by --collect (the
+#                                       answers file says it was left out), never in the facts:
+#                                       given at apply time (-i asks it, or its option)
 #       installs: true                  the answer is a package (select) or packages (multi):
 #                                       installed (ppm install --by manual) before the step
 #                                       runs, so its steps join the walk. Its choices are
@@ -144,27 +151,27 @@ _ob_own_yml() {
 # The questions read, one entry per question, in declaration order: the step's name, the file,
 # and where it is in the file (step and question index); then its fields
 OQ_STEP=() OQ_FILE=() OQ_SI=() OQ_QI=() OQ_NAME=() OQ_TYPE=() OQ_PROMPT=() OQ_KIND=() OQ_CHECK=()
-OQ_WHEN=() OQ_COLLECT=() OQ_INSTALLS=()
+OQ_WHEN=() OQ_COLLECT=() OQ_INSTALLS=() OQ_SECRET=()
 
 # Read the questions of the steps declared in these package.yml files
 _ob_questions_load() {
-  local file step si qi name type prompt kind check when collect installs
+  local file step si qi name type prompt kind check when collect installs secret
   OQ_STEP=() OQ_FILE=() OQ_SI=() OQ_QI=() OQ_NAME=() OQ_TYPE=() OQ_PROMPT=() OQ_KIND=() OQ_CHECK=()
-  OQ_WHEN=() OQ_COLLECT=() OQ_INSTALLS=()
+  OQ_WHEN=() OQ_COLLECT=() OQ_INSTALLS=() OQ_SECRET=()
   [[ $# -gt 0 ]] || return 0
   # Each field starts with "=", so an empty one is not folded away by read's tab splitting
-  while IFS=$'\t' read -r file step si qi name type prompt kind check when collect installs; do
+  while IFS=$'\t' read -r file step si qi name type prompt kind check when collect installs secret; do
     [[ -n "$file" && "$name" != "=" ]] || continue
     OQ_FILE+=("${file#=}") OQ_STEP+=("${step#=}") OQ_SI+=("${si#=}") OQ_QI+=("${qi#=}")
     OQ_NAME+=("${name#=}") OQ_TYPE+=("${type#=}") OQ_PROMPT+=("${prompt#=}") OQ_KIND+=("${kind#=}")
-    OQ_CHECK+=("${check#=}") OQ_WHEN+=("${when#=}") OQ_COLLECT+=("${collect#=}") OQ_INSTALLS+=("${installs#=}")
+    OQ_CHECK+=("${check#=}") OQ_WHEN+=("${when#=}") OQ_COLLECT+=("${collect#=}") OQ_INSTALLS+=("${installs#=}") OQ_SECRET+=("${secret#=}")
   done < <(yq -N -r '.onboard.steps as $steps | ($steps // [] | to_entries[]) as $s | ($s.value.questions // [] | to_entries[]) as $q |
       ["=" + filename, "=" + $s.value.name, "=" + ($s.key | tostring), "=" + ($q.key | tostring),
        "=" + ($q.value.name // ""), "=" + ($q.value.type // "input"),
        "=" + (($q.value.prompt // "") | sub("[\t\n]+", " ")), "=" + ($q.value.kind // ""),
        "=" + ($q.value.check // ""),
        "=" + (($q.value.when // {}) | to_entries | map(.key + "=" + (.value | tostring)) | join(",")),
-       "=" + ($q.value.collect | tostring), "=" + ($q.value.installs | tostring)] | join("\t")' "$@" 2>/dev/null)
+       "=" + ($q.value.collect | tostring), "=" + ($q.value.installs | tostring), "=" + ($q.value.secret | tostring)] | join("\t")' "$@" 2>/dev/null)
 }
 
 # Run a declared command (an argument list from package.yml) for its output; nothing on failure
@@ -211,7 +218,7 @@ _ob_q_default() {
     scalar)
       # YAML's booleans are a confirm's yes and no
       yq -N -r "$path | select(tag != \"!!null\") | tostring" "${OQ_FILE[$i]}" 2>/dev/null |
-        sed 's/^true$/yes/; s/^false$/no/'
+        sed "s/^true\$/yes/; s/^false\$/no/; s/{user}/$(id -un)/g"
       ;;
   esac
 }
@@ -282,8 +289,10 @@ _ob_q_ask() {
   if [[ "${OQ_TYPE[$i]}" == select || "${OQ_TYPE[$i]}" == multi ]]; then
     mapfile -t choices < <(_ob_q_choices "$i")
   fi
+  local type="${OQ_TYPE[$i]}"
+  [[ "${OQ_SECRET[$i]}" != true ]] || type=secret
   while :; do
-    anfs_prompt "${OQ_TYPE[$i]}" "${OQ_PROMPT[$i]:-${OQ_NAME[$i]}}" "${default//$'\n'/ }" ${choices[@]+"${choices[@]}"}
+    anfs_prompt "$type" "${OQ_PROMPT[$i]:-${OQ_NAME[$i]}}" "${default//$'\n'/ }" ${choices[@]+"${choices[@]}"}
     bad=""
     while IFS= read -r w; do
       [[ -z "$w" ]] || _ob_q_valid "$i" "$w" || bad="$w"
@@ -314,7 +323,7 @@ _ob_q_answer() {
     _ob_q_ask "$i" "$default"
     [[ -z "$REPLY" ]] || CLI_OPT[$name]="$REPLY"
   fi
-  [[ -z "${CLI_OPT[$name]:-}" ]] || _ob_set "opt.$name" "${CLI_OPT[$name]}"
+  [[ -z "${CLI_OPT[$name]:-}" || "${OQ_SECRET[$i]}" == true ]] || _ob_set "opt.$name" "${CLI_OPT[$name]}"
   return 0
 }
 
@@ -348,12 +357,32 @@ _ob_offers() {
 # (core/anfs's installed copy is anfs's own, not read twice)
 _ob_step_files() {
   local own file
+  local -A seen=()
   own=$(_ob_own_yml)
   [[ -z "$own" ]] || printf '%s\n' "$own"
   while IFS= read -r file; do
-    [[ "$(_ob_qualified "$file")" != core/anfs && "$file" != "$own" ]] || continue
+    [[ -n "$file" ]] || continue
+    [[ "$(_ob_qualified "$file")" != core/anfs && "$file" != "$own" && -z "${seen[$file]:-}" ]] || continue
+    seen[$file]=1
     printf '%s\n' "$file"
-  done < <(_ob_installed_ymls)
+  done < <(_ob_installed_ymls; printf '%s\n' ${OB_EXTRA_YMLS[@]+"${OB_EXTRA_YMLS[@]}"})
+}
+
+# The package.yml of a package spec (repo/pkg, or a bare name: the first source that has it)
+_ob_pkg_yml() {
+  local name
+  if [[ "$1" == */* ]]; then
+    [[ ! -f "$ANFS_SOURCES_HOME/${1%%/*}/packages/${1#*/}/package.yml" ]] ||
+      printf '%s\n' "$ANFS_SOURCES_HOME/${1%%/*}/packages/${1#*/}/package.yml"
+    return 0
+  fi
+  gitsrc_collect
+  for name in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
+    if [[ -f "$ANFS_SOURCES_HOME/$name/packages/$1/package.yml" ]]; then
+      printf '%s\n' "$ANFS_SOURCES_HOME/$name/packages/$1/package.yml"
+      return 0
+    fi
+  done
 }
 
 # Fill OB_NAMES, OB_PKGS and OB_SUMMARIES: the steps in play (_ob_step_files; anfs's own are run
@@ -641,6 +670,8 @@ _ob_apply() {
 _ob_install_picks() {
   local step="$1" i p
   local -a pick=()
+  # the packages step installs its own picks (all, bare names)
+  [[ "$step" != packages ]] || return 0
   for i in "${!OQ_NAME[@]}"; do
     [[ "${OQ_STEP[$i]}" == "$step" && "${OQ_INSTALLS[$i]}" == true ]] || continue
     _ob_q_when "$i" || continue
@@ -656,6 +687,231 @@ _ob_install_picks() {
   OB_INSTALLED=true
 }
 
+# --- collect, then apply ----------------------------------------------------------------------
+#
+# `anfs onboard --collect [-o FILE]` asks every question of the steps in play and acts on
+# nothing: it looks at the machine (each step's detect, which has no side effects; --fresh not
+# even that), runs the questions' read-only commands, and writes the answers. `anfs onboard
+# --answers FILE` is then the walk with those answers given, as if typed (an option on the line
+# wins): -y for the rest's defaults, unattended; -i (or a terminal) to be asked what the file
+# lacks. A preseed for a person: the same file each time, on a VM.
+#
+#   # anfs onboard answers (anfs onboard --collect, <date>)
+#   answers:
+#     repo: local
+#     name: Ada Lovelace
+#     install: [stack/vsm]          a multi's answer is a list
+#   done: [identity]                the steps already done here, so not asked (a comment's worth)
+#   left_out: [bitwarden-client-secret]   secrets answered, never written: asked when applying
+
+# Where --collect writes, and what it reads with no -o: CONFIG, the person's declaration
+ONBOARD_ANSWERS_FILE="$ANFS_CONFIG_HOME/answers.yml"
+
+# The answers of FILE, as "name<TAB>value" lines (a list's items one line each)
+_ob_answers_read() {
+  yq -N -r '(.answers // {}) | to_entries[] | .key as $k | .value |
+      ((select(kind == "seq") | .[] | $k + "\t" + tostring), (select(kind == "scalar") | $k + "\t" + tostring))' "$1" 2>/dev/null ||
+    anfs_fail 65 "$(anfs_display "$1") is not an answers file: no YAML map under answers:"
+}
+
+# --answers FILE: each answer an option, unless the line gave it; a name no question has is said
+# and left out. Into CLI_OPT (or, for --collect, OB_PREV: what is offered as the default).
+_ob_answers_load() {
+  local file="$1" into="${2:-CLI_OPT}" key value
+  local -A given=()
+  [[ -f "$file" ]] || anfs_fail 66 "no answers file at $(anfs_display "$file") (anfs onboard --collect writes one)"
+  yq -e '.answers | kind == "map"' "$file" >/dev/null 2>&1 ||
+    anfs_fail 65 "$(anfs_display "$file") is not an answers file: no map under answers:"
+  for key in "${!CLI_OPT[@]}"; do given[$key]=1; done
+  while IFS=$'\t' read -r key value; do
+    [[ -n "$key" ]] || continue
+    if [[ "${CLI_OPTSPEC[onboard]:-}" != *"$_CLI_US--$key$_CLI_US"* ]]; then
+      anfs_warn "$(anfs_display "$file"): '$key' is no question here; left out"
+      continue
+    fi
+    [[ "$value" != true ]] || value=yes
+    [[ "$value" != false ]] || value=no
+    if [[ "$into" == OB_PREV ]]; then
+      OB_PREV[$key]="${OB_PREV[$key]:+${OB_PREV[$key]}$'\n'}$value"
+    elif [[ -z "${given[$key]:-}" ]]; then
+      CLI_OPT[$key]="${CLI_OPT[$key]:+${CLI_OPT[$key]}$'\n'}$value"
+    fi
+  done < <(_ob_answers_read "$file")
+}
+
+# The packages an installs: true question of <step> was answered with, their steps put in play
+# for --collect (nothing is installed: OB_EXTRA_YMLS). True when one was added.
+_ob_collect_picks() {
+  local step="$1" i p yml added=1 line
+  local -a names=()
+  for i in "${!OQ_NAME[@]}"; do
+    [[ "${OQ_STEP[$i]}" == "$step" && "${OQ_INSTALLS[$i]}" == true ]] || continue
+    _ob_q_when "$i" || continue
+    names=()
+    while IFS= read -r p; do
+      [[ -n "$p" ]] || continue
+      if [[ "$p" == all ]]; then
+        while IFS= read -r line; do names+=("${line%%"$_OB_SEP"*}"); done < <(_ob_offers)
+      else
+        names+=("$p")
+      fi
+    done <<< "${CLI_OPT[${OQ_NAME[$i]}]:-}"
+    for p in ${names[@]+"${names[@]}"}; do
+      _ob_pkg_installed "$p" && continue
+      yml=$(_ob_pkg_yml "$p")
+      [[ -n "$yml" && " ${OB_EXTRA_YMLS[*]-} " != *" $yml "* ]] || continue
+      OB_EXTRA_YMLS+=("$yml")
+      added=0
+    done
+  done
+  return $added
+}
+
+# Ask a step's questions for --collect: the answer given (the line), else asked (the default: the
+# answers file's, else the question's), else -y's default
+_ob_collect_step() {
+  local step="$1" i name default
+  for i in "${!OQ_NAME[@]}"; do
+    [[ "${OQ_STEP[$i]}" == "$step" && "${OQ_COLLECT[$i]}" != false ]] || continue
+    _ob_q_when "$i" || continue
+    name="${OQ_NAME[$i]}"
+    if [[ -z "${CLI_OPT[$name]:-}" ]]; then
+      default="${OB_PREV[$name]:-}"
+      [[ -n "$default" ]] || default=$(_ob_q_default "$i")
+      if ${CLI_OPT[yes]:-false}; then
+        [[ -z "$default" ]] || CLI_OPT[$name]="$default"
+      else
+        _ob_q_ask "$i" "$default"
+        [[ -z "$REPLY" ]] || CLI_OPT[$name]="$REPLY"
+      fi
+    else
+      _ob_q_answer "$i"                      # given: checked
+    fi
+    if [[ "${OQ_SECRET[$i]}" == true ]]; then
+      [[ -z "${CLI_OPT[$name]:-}" ]] || OB_SECRETS+=("$name")
+      continue
+    fi
+    [[ -z "${CLI_OPT[$name]:-}" ]] || _ob_set "opt.$name" "${CLI_OPT[$name]}"
+    OB_ASKED+=("$name")
+  done
+}
+
+# Write the answers asked (OB_ASKED, in order) to <file>, replacing it (asked first at a terminal)
+_ob_answers_write() {
+  local file="$1" name tmp w
+  local -A done_names=()
+  if [[ -e "$file" ]] && ! ${CLI_OPT[yes]:-false}; then
+    anfs_prompt confirm "Replace $(anfs_display "$file")?" no
+    [[ "$REPLY" == yes ]] || { echo "$CLI_TOOL: nothing written" >&2; exit 1; }
+  fi
+  mkdir -p "$(dirname "$file")"
+  tmp=$(mktemp "$file.XXXXXX")
+  chmod 600 "$tmp"
+  {
+    printf '# anfs onboard answers (anfs onboard --collect, %s, %s)\n' "$(date +%Y-%m-%d)" "$(hostname -s 2>/dev/null || echo host)"
+    printf '# Apply them: anfs onboard --answers %s (-y: unattended; -i: asked what is missing)\n' "$(anfs_display "$file")"
+    printf 'answers: {}\n'
+  } > "$tmp"
+  for name in ${OB_ASKED[@]+"${OB_ASKED[@]}"}; do
+    [[ -n "${CLI_OPT[$name]:-}" && -z "${done_names[$name]:-}" ]] || continue
+    done_names[$name]=1
+    if [[ "$(_ob_q_type "$name")" == multi ]]; then
+      K="$name" yq -i '.answers[strenv(K)] = []' "$tmp"
+      while IFS= read -r w; do
+        [[ -z "$w" ]] || K="$name" V="$w" yq -i '.answers[strenv(K)] += [strenv(V)]' "$tmp"
+      done <<< "${CLI_OPT[$name]}"
+    else
+      K="$name" V="${CLI_OPT[$name]}" yq -i '.answers[strenv(K)] = strenv(V)' "$tmp"
+    fi
+  done
+  [[ ${#OB_DONE[@]} -eq 0 ]] || D="${OB_DONE[*]}" yq -i '.done = (strenv(D) | split(" "))' "$tmp"
+  # A secret is never written: only that it was given, so applying asks for it again
+  [[ ${#OB_SECRETS[@]} -eq 0 ]] || D="${OB_SECRETS[*]}" yq -i '.left_out = (strenv(D) | split(" ")) |
+    .left_out line_comment = "secrets: not written here; given when applying (-i asks, or the option)"' "$tmp"
+  mv -f "$tmp" "$file"
+}
+
+# True when step <name> has a question --collect asks
+_ob_q_has() {
+  local i
+  for i in "${!OQ_NAME[@]}"; do
+    [[ "${OQ_STEP[$i]}" != "$1" || "${OQ_COLLECT[$i]}" == false ]] || return 0
+  done
+  return 1
+}
+
+# The type of the question named <name> (the first that has it)
+_ob_q_type() {
+  local i
+  for i in "${!OQ_NAME[@]}"; do
+    [[ "${OQ_NAME[$i]}" != "$1" ]] || { printf '%s\n' "${OQ_TYPE[$i]}"; return 0; }
+  done
+}
+
+# Is step <name> done? Its detect, when its package is installed (anfs's own always); a step of a
+# package that is not installed yet is not, nor one skipped (skip is an answer, to be written)
+_ob_collect_done() {
+  local name="$1" pkg="$2"
+  ! ${CLI_OPT[fresh]:-false} || return 1
+  [[ -z "$pkg" ]] || _ob_pkg_installed "$pkg" || return 1
+  _ob_step "$name" "$pkg" detect || return 1
+  [[ "$(_ob_get _state)" != skip ]]
+}
+
+# --collect: every step in play, in order, its questions asked unless it is done
+_ob_collect() {
+  local file="${CLI_OPT[output]:-$ONBOARD_ANSWERS_FILE}" seen=" " again=true i name pkg n
+  local -a want=("$@")
+  OB_ASKED=() OB_DONE=() OB_SECRETS=()
+  _ob_cwanted() { [[ ${#want[@]} -eq 0 || " ${want[*]} " == *" $1 "* ]]; }
+
+  # packages first: what is picked there brings its steps (as for any installs: answer)
+  _ob_questions_load "$(_ob_own_yml)"
+  if _ob_cwanted packages; then
+    if _ob_collect_done packages ""; then
+      OB_DONE+=(packages)
+    else
+      n=$(_ob_get _detail)
+      anfs_info "== packages${n:+: $n}"
+      _ob_collect_step packages
+      _ob_collect_picks packages || true
+    fi
+  fi
+  _ob_discover
+  while $again; do
+    again=false
+    for i in "${!OB_NAMES[@]}"; do
+      name="${OB_NAMES[$i]}" pkg="${OB_PKGS[$i]}"
+      [[ "$seen" != *" $name "* ]] || continue
+      seen+="$name "
+      _ob_cwanted "$name" || continue
+      if _ob_collect_done "$name" "$pkg"; then
+        anfs_info "== $name: done, $(_ob_get _detail)"
+        OB_DONE+=("$name")
+        continue
+      fi
+      if _ob_q_has "$name"; then
+        anfs_info "== $name${OB_SUMMARIES[$i]:+: ${OB_SUMMARIES[$i]}}"
+      else
+        anfs_info "== $name: nothing to ask${OB_SUMMARIES[$i]:+ (${OB_SUMMARIES[$i]})}"
+      fi
+      _ob_collect_step "$name"
+      if _ob_collect_picks "$name"; then
+        _ob_discover
+        again=true
+        break
+      fi
+    done
+  done
+
+  _ob_answers_write "$file"
+  n=0
+  for name in ${OB_ASKED[@]+"${OB_ASKED[@]}"}; do [[ -z "${CLI_OPT[$name]:-}" ]] || n=$((n + 1)); done
+  anfs_info ""
+  anfs_summary "wrote $(anfs_display "$file"): $n answers${OB_DONE[*]:+; done already, not asked: ${OB_DONE[*]}}"
+  anfs_next "anfs onboard --answers $(anfs_display "$file")"
+}
+
 complete_step() {
   _ob_discover 2>/dev/null || true
   printf '%s\n' packages ${OB_NAMES[@]+"${OB_NAMES[@]}"}
@@ -666,7 +922,25 @@ cmd_onboard() {
   local -a want=("$@")
 
   command -v yq >/dev/null 2>&1 || anfs_die "onboard needs yq, which install.sh installs (is Homebrew on your PATH?)"
+  local -A OB_PREV=()
+  local collect=${CLI_OPT[collect]:-false}
+  if $collect; then
+    ! $check || cli_usage_err "--collect and --check: one asks, the other only looks"
+    ${CLI_OPT[yes]:-false} || _cli_terminal || {
+      echo "$CLI_TOOL: --collect asks every question: it needs a terminal (or -y, for the defaults)" >&2
+      exit "$CLI_EX_TERMINAL"
+    }
+    [[ -z "${CLI_OPT[answers]:-}" ]] || _ob_answers_load "${CLI_OPT[answers]}" OB_PREV
+  else
+    [[ -z "${CLI_OPT[output]:-}" ]] || cli_usage_err "-o is where --collect writes"
+    ! ${CLI_OPT[fresh]:-false} || cli_usage_err "--fresh is --collect's"
+    [[ -z "${CLI_OPT[answers]:-}" ]] || _ob_answers_load "${CLI_OPT[answers]}"
+  fi
   _ob_facts_start
+  if $collect; then
+    _ob_collect "$@"
+    return
+  fi
   _ob_wanted() { [[ ${#want[@]} -eq 0 || " ${want[*]} " == *" $1 "* ]]; }
 
   # First, and whenever --install names something: what is installed here may bring steps of
