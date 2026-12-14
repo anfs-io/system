@@ -196,10 +196,10 @@ psm() { "$PSM" "$@"; }
   [ "$(psm ls --json | yq -p json -r '.[0].status')" = "missing src" ]
 }
 
-@test "remove: only once nobody asks; a stack's claim and manual's are separate" {
+@test "remove: only once nobody asks; a --by claim and manual's are separate" {
   source_dir acme
   skill acme hello
-  psm install --stack acme/base acme/hello >/dev/null
+  psm install --by stack:acme/base acme/hello >/dev/null
   psm add acme/hello >/dev/null
   [ "$(yq -r '.skills[0].by | join(",")' "$REC")" = "stack:acme/base,manual" ]
   run psm remove acme/hello </dev/null
@@ -209,9 +209,9 @@ psm() { "$PSM" "$@"; }
   [[ "$output" == *"keep   acme/hello: still asked for by stack:acme/base"* ]]
   [ -L "$HOME/.agents/skills/hello" ]
   # another stack letting go is not this one's claim
-  run psm rm -y --stack acme/other acme/hello
+  run psm rm -y --by stack:acme/other acme/hello
   [[ "$output" == *"keep   acme/hello: still asked for by stack:acme/base"* ]]
-  run psm rm -y --stack acme/base acme/hello
+  run psm rm -y --by stack:acme/base acme/hello
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/.agents/skills/hello" ] && [ ! -e "$HOME/.claude/skills/hello" ]
   [ "$(yq -r '.skills | length' "$REC")" = 0 ]
@@ -229,25 +229,33 @@ psm() { "$PSM" "$@"; }
   [ "${lines[1]}" = "remove hand -g -y -a pi" ]
 }
 
-@test "the stack's list: install --stack records stack:<id>; list --json is what anfs reads (skill, status, asked)" {
+@test "install --by records its label; list --json is what anfs reads (skill, status, asked)" {
   source_dir acme
   skill acme hello
-  run psm install -y --stack acme/base acme/hello
+  run psm install -y --by stack:acme/base acme/hello
   [ "$status" -eq 0 ]
   run psm ls --json
   [ "$(yq -p json -r '.[0] | .skill + " " + .status + " " + .by' <<< "$output")" = "acme/hello ok stack:acme/base" ]
   [ "$(yq -p json -r '.[0].asked | join(" ")' <<< "$output")" = "acme/hello" ]
-  run psm install -y --stack bad acme/hello
+  run psm install -y --stack acme/base acme/hello
+  [ "$status" -eq 64 ]
+  run psm install -y --by "" acme/hello
   [ "$status" -eq 64 ]
 }
 
-@test "the record: a bare stack claim (psm 0.2) is replaced by a stack's named claim" {
+@test "a claim is opaque: any label (space:x/y, a bare stack) is stored and let go of, never interpreted" {
   source_dir acme
   skill acme hello
-  psm add acme/hello >/dev/null
-  yq -i '.skills[0].by = ["stack", "manual"]' "$REC"
-  psm install -y --stack acme/base acme/hello >/dev/null
-  [ "$(yq -r '.skills[0].by | join(",")' "$REC")" = "manual,stack:acme/base" ]
+  psm install -y --by space:x/y acme/hello >/dev/null
+  psm install -y --by stack acme/hello >/dev/null
+  psm install -y --by stack:acme/base acme/hello >/dev/null
+  [ "$(yq -r '.skills[0].by | join(",")' "$REC")" = "space:x/y,stack,stack:acme/base" ]
+  run psm rm -y --by stack acme/hello
+  [[ "$output" == *"keep   acme/hello: still asked for by space:x/y,stack:acme/base"* ]]
+  psm rm -y --by stack:acme/base acme/hello >/dev/null
+  run psm rm -y --by space:x/y acme/hello
+  [ "$status" -eq 0 ]
+  [ "$(yq -r '.skills | length' "$REC")" = 0 ]
 }
 
 @test "the record: a legacy hand (manual's name before 2026-12-14) reads as manual and is written back as manual" {
@@ -256,7 +264,7 @@ psm() { "$PSM" "$@"; }
   psm add acme/hello >/dev/null
   yq -i '.skills[0].by = ["hand"]' "$REC"
   [ "$(psm ls --json | yq -p json -r '.[0].by')" = manual ]
-  psm install -y --stack acme/base acme/hello >/dev/null
+  psm install -y --by stack:acme/base acme/hello >/dev/null
   [ "$(yq -r '.skills[0].by | join(",")' "$REC")" = "manual,stack:acme/base" ]
   yq -i '.skills[0].by = ["stack:acme/base", "hand"]' "$REC"
   run psm rm -y acme/hello
@@ -290,7 +298,7 @@ psm() { "$PSM" "$@"; }
   source_dir acme
   source_dir beta
   skill acme hello
-  psm install -y --stack acme/base acme/hello >/dev/null
+  psm install -y --by stack:acme/base acme/hello >/dev/null
   psm add acme/hello >/dev/null
   mkdir -p "$T/srcs/beta/skills" && mv "$T/srcs/acme/skills/hello" "$T/srcs/beta/skills/hello"
   [ "$(psm ls --json | yq -p json -r '.[0].status')" = moved ]
@@ -352,7 +360,7 @@ psm() { "$PSM" "$@"; }
   source_dir acme
   skill acme hello
   skill acme keep
-  psm install -y --stack acme/base acme/hello >/dev/null
+  psm install -y --by stack:acme/base acme/hello >/dev/null
   psm add acme/hello acme/keep owner/repo >/dev/null
   rm -rf "$T/srcs/acme/skills/hello"
   : > "$NPX_LOG"

@@ -57,8 +57,8 @@ touch "$have"
 case "$*" in *--json*) ;; *) echo "$t $*" >> "$LOG" ;; esac
 [ "${1:-}" != -q ] || shift  # anfs runs each tool quietly
 cmd="$1"; shift
-# --stack <id> is who asks (ppm, psm): not a resource
-args=(); while [ $# -gt 0 ]; do case "$1" in --stack) shift 2 ;; *) args+=("$1"); shift ;; esac; done
+# --by <claim> is who asks (ppm, psm) and --if-missing how (ppm): not resources
+args=(); while [ $# -gt 0 ]; do case "$1" in --by) shift 2 ;; --if-missing) shift ;; *) args+=("$1"); shift ;; esac; done
 set -- "${args[@]}"
 case "$cmd" in
   install)
@@ -139,17 +139,17 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   [[ "$output" == *"anfs remove lgat/web lgat/app (the other installed stacks"* ]]
   [[ "$output" == *"anfs remove core/system (the toolkit's packages), then ppm implode"* ]]
   local web app wsm pcm sys ppm
-  web=$(at "ppm remove -y --stack lgat/web stack/nginx")
-  app=$(at "ppm remove -y --stack lgat/app stack/ruby")
+  web=$(at "ppm remove -y --by stack:lgat/web stack/nginx")
+  app=$(at "ppm remove -y --by stack:lgat/app stack/ruby")
   wsm=$(at "wsm implode -y")
   pcm=$(at "pcm implode -y")
-  sys=$(at "ppm remove -y --stack core/system core/")
+  sys=$(at "ppm remove -y --by stack:core/system core/")
   ppm=$(at "ppm implode -y")
   [ -n "$web" ] && [ -n "$app" ] && [ -n "$sys" ] && [ -n "$ppm" ]
   (( web < app && app < wsm && wsm < pcm && pcm < sys && sys < ppm ))
   grep -q "pcm remove -y core/db" "$LOG"
   # remove system keeps ppm and anfs for ppm implode
-  run grep "ppm remove -y --stack core/system core/" "$LOG"
+  run grep "ppm remove -y --by stack:core/system core/" "$LOG"
   [[ "$output" == *core/pcm* && "$output" == *core/podman* ]]
   [[ "$output" != *core/ppm* && "$output" != *core/anfs* ]]
   # pmm is not installed: never called

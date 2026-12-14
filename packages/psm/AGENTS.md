@@ -33,7 +33,7 @@ in `anfs.env` (default `latest`), for both.
 
 | Who asks | Declared in | psm |
 | --- | --- | --- |
-| The person, everywhere | a stack in their user source (`stack.yml` `skills:`) | `anfs install` runs `psm install -y --stack <source>/<stack>`; `anfs remove` runs `psm remove -y --stack <source>/<stack>` |
+| The person, everywhere | a stack in their user source (`stack.yml` `skills:`) | `anfs install` runs `psm install -y --by stack:<source>/<stack>`; `anfs remove` runs `psm remove -y --by stack:<source>/<stack>` |
 | By hand, this host | nothing: the record only | `psm add <addr>` (`install`'s alias), `psm rm <addr>` |
 | A space | `space.yml` `skills:` | wsm's, in the space's directory; not in psm's record |
 | A package | (plan step 5, not built) | |
@@ -42,10 +42,11 @@ in `anfs.env` (default `latest`), for both.
 canonical address, `{address, asked: [the addresses it was asked for by], name, how: link|npx,
 scope: user, dir (link: where it was last linked from) or repo (npx), ref (link: the source's
 short commit) or version (npx: its folder hash in npx's `~/.agents/.skill-lock.json`, when
-there), by: [manual, stack:<source>/<stack>], installed_at}`. `by` is lib/anfs/record.sh's
-vocabulary (a `hand`, manual's name before 2026-12-14, is read and written back as `manual`); a
-bare `stack` (psm 0.2) is replaced by the first named stack claim (anfs's migration makes one
-per stack record). `remove` drops one claim (`--stack <id>` that stack's, else `manual`) and takes
+there), by: [manual, stack:<source>/<stack>], installed_at}`. `by` holds `manual` and the opaque
+labels callers pass with `--by` (lib/anfs/record.sh; psm never reads anything into one; a `hand`,
+manual's name before 2026-12-14, is read and written back as `manual`; a bare `stack`, psm 0.2's,
+is dropped by anfs's one-time migration, `psm remove --by stack`). `remove` drops one claim
+(`--by <claim>`, else `manual`) and takes
 the skill away only once nobody asks (`keep   <addr>: still asked for by stack:core/system`); it
 finds an entry by its address, any address in `asked`, or its name.
 Writes are whole and atomic, under a run lock (`$PSM_STATE_HOME/run.lock`: install, remove, sync,

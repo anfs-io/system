@@ -8,13 +8,17 @@
 #   - atomic writes (a reader sees the old record or the new, never part of one);
 #   - `by:`, the list of who asked for a thing. A thing is removed only when its `by` is empty.
 #
-# The `by` vocabulary (every tool's):
+# A claim is an opaque label: the caller passes it (ppm and psm: --by <claim>), the tool stores it
+# and matches it on remove, and never reads anything into it. Only the caller knows what its label
+# means. The tools' own: `manual` (the default) and ppm's `dep:<pkg>`. Callers' labels, e.g.:
 #   manual            the person, by hand (ppm install, psm add). `hand`, its name before
 #                     2026-12-14, reads as manual (a claim, a <missing>, a record's by:) and is
 #                     written back as manual
-#   stack:<id>        a stack, by its record's id (stack:core/system): anfs install|remove
-#   dep:<pkg>         ppm: an installed package depends on it (dep:core/app)
+#   stack:<id>        anfs install|remove of a stack (stack:core/system)
+#   space:<id>        a space's (wsm; not built yet)
 #   package:<pkg>     a package asks for it (psm: a package's skills; not built yet)
+#   onboard           anfs onboard (not built yet)
+#   dep:<pkg>         ppm's own: an installed package depends on it (dep:core/app)
 #
 # ("claims" in ppm also names `ppm file claim`'s claims.yml, which is about who owns a file. The
 # asker list is `by` everywhere, and the docs say "asked by".)

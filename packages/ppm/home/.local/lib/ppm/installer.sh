@@ -137,12 +137,11 @@ _ppm_hooks() {
 # EXPANDED_PACKAGES names whose every resolved layer is installed and current (the tracker's
 # version is the source's). Its links, hooks and tracker are left as they are; -r installs it again.
 # A name whose layers are not all installed, or one of them outdated, is installed whole.
-# A stack's install (PPM_CLAIM stack:<id>, anfs install) leaves a name it names as it is too when
-# every layer is installed, at any version: the stack asks for it to be there, and its claim is
-# recorded (by.sh) as for a satisfied dependency.
+# --if-missing (if_missing) leaves a name asked for as it is too when every layer is installed, at
+# any version: the caller asks for it to be there, and its claim is recorded (by.sh) as for a
+# satisfied dependency.
 _drop_satisfied_deps() {
-  local i j name spec named layer dir have want satisfied kept="" claimed="" stack=false
-  case "${PPM_CLAIM:-manual}" in stack:*) stack=true ;; esac
+  local i j name spec named layer dir have want satisfied kept="" claimed="" ensure=${if_missing:-false}
   local -a order=() dirs=()
   i=0
   while [[ $i -lt ${#RESOLVE_ORDER[@]} ]]; do
@@ -155,7 +154,7 @@ _drop_satisfied_deps() {
       [[ "${spec##*/}" == "$name" ]] && named=true
     done
     satisfied=true
-    $named && ! $stack && satisfied=false
+    $named && ! $ensure && satisfied=false
     layer=$i
     while $satisfied && [[ $layer -lt $j ]]; do
       dir="${RESOLVE_DIRS[$layer]}"

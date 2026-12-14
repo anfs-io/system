@@ -76,9 +76,11 @@ case "$*" in *--json*|"machine supported") ;; *) echo "${PPM_MISSING_BY:+PPM_MIS
 # -q: anfs runs each tool quietly (a global flag, before the command)
 [ "${1:-}" != -q ] || shift
 cmd="$1"; shift
-# --stack <id> is who asks (ppm, psm): not a resource
-args=(); while [ $# -gt 0 ]; do case "$1" in --stack) shift 2 ;; *) args+=("$1"); shift ;; esac; done
+# --by <claim> is who asks (ppm, psm) and --if-missing how (ppm): not resources
+by=""; args=(); while [ $# -gt 0 ]; do case "$1" in --by) by="$2"; shift 2 ;; --if-missing) shift ;; *) args+=("$1"); shift ;; esac; done
 set -- "${args[@]}"
+# the migration drops psm 0.2's bare stack claim after the named one is added: the skill stays
+[ "$t:$cmd:$by" != psm:remove:stack ] || exit 0
 # pcm: $ST/pcm.nomachine is a Mac VM (69); $ST/pcm.fail names containers whose install fails
 if [ "$t:$cmd ${1:-}" = "pcm:machine supported" ]; then
   [ -e "$ST/pcm.nomachine" ] || exit 0
@@ -224,11 +226,11 @@ packages: [p/c]'
   [[ "$output" == *"Installed lgat/app: "*" resources"* ]]
   [[ "$output" != *"== "* ]]
   run cat "$LOG"
-  # packages and skills: each stack's claim (--stack), its closure's resources
-  [ "${lines[0]}" = "ppm -q install -y --stack core/base stack/git" ]
-  [ "${lines[1]}" = "ppm -q install -y --stack lgat/app stack/git stack/ruby" ]
-  [ "${lines[2]}" = "psm -q install -y --stack core/base core/s1" ]
-  [ "${lines[3]}" = "psm -q install -y --stack lgat/app core/s1" ]
+  # packages and skills: each stack's claim (--by stack:<id>; ppm --if-missing), its closure's resources
+  [ "${lines[0]}" = "ppm -q install -y --by stack:core/base --if-missing stack/git" ]
+  [ "${lines[1]}" = "ppm -q install -y --by stack:lgat/app --if-missing stack/git stack/ruby" ]
+  [ "${lines[2]}" = "psm -q install -y --by stack:core/base core/s1" ]
+  [ "${lines[3]}" = "psm -q install -y --by stack:lgat/app core/s1" ]
   [ "${lines[4]}" = "wsm -q install -y lgat/" ]
   [ "${lines[5]}" = "pcm -q install -y core/ui core/db" ]
   [ "${lines[6]}" = "pmm -q install -y core/vm" ]
@@ -260,7 +262,7 @@ packages: [p/c]'
   [ "$status" -eq 0 ]
   # nothing missing: no install but the claims (ppm and psm leave what is there), the statuses again
   not grep -q "^\(wsm\|pcm\|pmm\) install" "$LOG"
-  grep -qx "ppm -q install -y --stack lgat/app stack/git stack/ruby" "$LOG"
+  grep -qx "ppm -q install -y --by stack:lgat/app --if-missing stack/git stack/ruby" "$LOG"
   [ "$(b lgat/app core/ui)" = true ]
   [ "$(b lgat/app core/db)" = false ]
   [ "$(yq -r '.resources | length' "$RECORDS/lgat/app.yml")" = 7 ]
@@ -304,7 +306,7 @@ YML
   run "$ANFS" install -y core/sys </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
-  [ "${lines[0]}" = "ppm -q install -y --stack core/sys core/pcm stack/git" ]
+  [ "${lines[0]}" = "ppm -q install -y --by stack:core/sys --if-missing core/pcm stack/git" ]
   [ "${lines[1]}" = "pcm -q install -y core/ui" ]
   [ "${lines[2]}" = "pcm -q up core/ui" ]
   [ "${#lines[@]}" -eq 3 ]
@@ -322,8 +324,8 @@ YML
   run "$ANFS" install -y lgat/top </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
-  [ "${lines[0]}" = "ppm -q install -y --stack core/tools core/pcm" ]
-  [ "${lines[1]}" = "ppm -q install -y --stack lgat/top core/pcm" ]
+  [ "${lines[0]}" = "ppm -q install -y --by stack:core/tools --if-missing core/pcm" ]
+  [ "${lines[1]}" = "ppm -q install -y --by stack:lgat/top --if-missing core/pcm" ]
   # core/ui was there once pcm could be asked: only core/db is installed
   [ "${lines[2]}" = "pcm -q install -y core/db" ]
   [ "${#lines[@]}" -eq 3 ]
@@ -342,7 +344,7 @@ YML
   [ "$status" -eq 69 ]
   [[ "$output" == *"pcm is still not installed after the packages"* ]]
   run cat "$LOG"
-  [ "${lines[0]}" = "ppm -q install -y --stack core/sys core/pcm" ]
+  [ "${lines[0]}" = "ppm -q install -y --by stack:core/sys --if-missing core/pcm" ]
   [ "${#lines[@]}" -eq 1 ]
   [ "$(yq -r '[.resources[].kind] | join(" ")' "$RECORDS/core/sys.yml")" = packages ]
 }
@@ -369,7 +371,7 @@ YML
   [[ "$output" == *"pcm: this Mac has no hardware virtualization"* ]]
   [[ "$output" == *"anfs: containers need virtualization: on a host that has it, pcm up core/ui core/db"* ]]
   run cat "$LOG"
-  [ "${lines[1]}" = "ppm -q install -y --stack lgat/app stack/git stack/ruby" ]
+  [ "${lines[1]}" = "ppm -q install -y --by stack:lgat/app --if-missing stack/git stack/ruby" ]
   [ "${lines[4]}" = "wsm -q install -y lgat/" ]
   [ "${lines[5]}" = "pmm -q install -y core/vm" ]
   # no pcm install, no pcm up; the other statuses still run
@@ -404,8 +406,8 @@ YML
   run "$ANFS" install -y --build lgat/app </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
-  [ "${lines[1]}" = "ppm -q install -y --stack lgat/app stack/git stack/ruby" ]
-  [ "${lines[3]}" = "psm -q install -y --stack lgat/app core/s1" ]
+  [ "${lines[1]}" = "ppm -q install -y --by stack:lgat/app --if-missing stack/git stack/ruby" ]
+  [ "${lines[3]}" = "psm -q install -y --by stack:lgat/app core/s1" ]
   [ "${#lines[@]}" -eq 4 ]
   [ "$(yq -r '.build' "$RECORDS/lgat/app.yml")" = true ]
   [ "$(yq -r '[.resources[].kind] | unique | join(" ")' "$RECORDS/lgat/app.yml")" = "packages skills" ]
@@ -466,8 +468,8 @@ YML
   [ "${lines[0]}" = "pmm remove -y core/vm" ]
   [ "${lines[1]}" = "pcm remove -y core/db" ]
   [ "${lines[2]}" = "wsm remove -y lgat/" ]
-  [ "${lines[3]}" = "psm remove -y --stack lgat/app core/s1" ]
-  [ "${lines[4]}" = "ppm remove -y --stack lgat/app stack/ruby stack/git" ]
+  [ "${lines[3]}" = "psm remove -y --by stack:lgat/app core/s1" ]
+  [ "${lines[4]}" = "ppm remove -y --by stack:lgat/app stack/ruby stack/git" ]
   [ "${#lines[@]}" -eq 5 ]
   [ ! -f "$RECORDS/lgat/app.yml" ]
   [ -f "$RECORDS/core/base.yml" ]
@@ -481,18 +483,18 @@ YML
   [ "$status" -eq 0 ]
   [[ "$output" == *"keep   skills core/s1: already gone"* ]]
   run cat "$LOG"
-  [ "$output" = "ppm remove -y --stack core/base stack/git" ]
+  [ "$output" = "ppm remove -y --by stack:core/base stack/git" ]
   [ ! -f "$RECORDS/core/base.yml" ]
 }
 
-@test "remove: psm and ppm let go of the stack's claim only (--stack <id>)" {
+@test "remove: psm and ppm let go of the stack's claim only (--by stack:<id>)" {
   run "$ANFS" install -y core/base </dev/null
   : > "$LOG"
   run "$ANFS" remove -y base </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
-  [ "${lines[0]}" = "psm remove -y --stack core/base core/s1" ]
-  [ "${lines[1]}" = "ppm remove -y --stack core/base stack/git" ]
+  [ "${lines[0]}" = "psm remove -y --by stack:core/base core/s1" ]
+  [ "${lines[1]}" = "ppm remove -y --by stack:core/base stack/git" ]
 }
 
 @test "remove: STACK_REMOVE_KEEP (implode's) keeps a package from ppm's let go" {
@@ -525,12 +527,14 @@ YML
   run "$ANFS" remove -y lgat/old </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
-  [ "${lines[0]}" = "PPM_MISSING_BY=none ppm install -y --stack lgat/old stack/ruby" ]
-  [ "${lines[1]}" = "ppm install -y --stack lgat/old stack/git" ]
+  [ "${lines[0]}" = "PPM_MISSING_BY=none ppm install -y --by stack:lgat/old --if-missing stack/ruby" ]
+  [ "${lines[1]}" = "ppm install -y --by stack:lgat/old --if-missing stack/git" ]
   [ "${lines[2]}" = "psm install -y core/s1" ]
-  [ "${lines[3]}" = "psm install -y --stack lgat/old core/s1" ]
+  [ "${lines[3]}" = "psm install -y --by stack:lgat/old core/s1" ]
+  # psm 0.2's bare stack claim: dropped by anfs (psm reads nothing into a label)
+  [ "${lines[4]}" = "psm remove -y --by stack core/s1" ]
   # then the remove, from the migrated record: a let go for each, the container kept (before)
-  grep -qx "ppm remove -y --stack lgat/old stack/ruby stack/git" "$LOG"
+  grep -qx "ppm remove -y --by stack:lgat/old stack/ruby stack/git" "$LOG"
   not grep -q "pcm remove" "$LOG"
 }
 
@@ -623,7 +627,7 @@ resources:
   [ ! -s "$LOG" ]
   run "$ANFS" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
-  grep -qx "ppm -q install -y --stack lgat/app stack/git stack/ruby" "$LOG"
+  grep -qx "ppm -q install -y --by stack:lgat/app --if-missing stack/git stack/ruby" "$LOG"
   run "$ANFS" install --help
   [[ "$output" == *"--yes"* ]]
   : > "$LOG"

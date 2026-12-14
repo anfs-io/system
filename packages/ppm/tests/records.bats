@@ -176,15 +176,52 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   [ "$(by user/base)" = "dep:core/app" ]
 }
 
-@test "by: a stack's install is stack:<id>; an installed one it names is left as is and claimed" {
+@test "by: --by's label is recorded; --if-missing leaves an installed one it names as is and claims it" {
   cmd_install core/tool >/dev/null
   rm -f "$MARK"
-  PPM_CLAIM=stack:core/system run cmd_install core/tool core/app
+  if_missing=true PPM_CLAIM=stack:core/system run cmd_install core/tool core/app
   [ "$status" -eq 0 ]
   [[ "$output" == *"now asked for by stack:core/system too: tool"* ]]
   [ "$(grep -c 'install core/tool' "$MARK")" -eq 0 ]
   [ "$(by core/tool)" = "manual stack:core/system" ]
   [ "$(by core/app)" = "stack:core/system" ]
+}
+
+@test "by: a claim is opaque: an arbitrary label (space:x/y) is stored and let go of as a stack's is" {
+  cmd_install core/tool >/dev/null
+  rm -f "$MARK"
+  if_missing=true PPM_CLAIM=space:x/y run cmd_install core/tool core/app
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"now asked for by space:x/y too: tool"* ]]
+  [ "$(grep -c 'install core/tool' "$MARK")" -eq 0 ]
+  [ "$(by core/tool)" = "manual space:x/y" ]
+  [ "$(by core/app)" = "space:x/y" ]
+  PPM_CLAIM=space:x/y run cmd_remove core/tool core/app
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"keep   core/tool: still asked for by manual"* ]]
+  [ "$(by core/tool)" = manual ]
+  [ ! -e "$(tracker core/app)" ]
+}
+
+@test "--if-missing is the flag's, not the claim's: a stack: label without it installs again" {
+  cmd_install core/tool >/dev/null
+  rm -f "$MARK"
+  PPM_CLAIM=stack:core/system run cmd_install core/tool
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'install core/tool' "$MARK")" -eq 1 ]
+  [ "$(by core/tool)" = "manual stack:core/system" ]
+}
+
+@test "--if-missing with the manual claim: what is installed is left as is, what is missing installed" {
+  PPM_CLAIM=onboard cmd_install core/tool >/dev/null
+  rm -f "$MARK"
+  if_missing=true run cmd_install core/tool core/app
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"now asked for by manual too: tool"* ]]
+  [ "$(grep -c 'install core/tool' "$MARK")" -eq 0 ]
+  [ "$(grep -c 'install core/app' "$MARK")" -eq 1 ]
+  [ "$(by core/tool)" = "onboard manual" ]
+  [ "$(by core/app)" = manual ]
 }
 
 @test "by: an installed and current dependency left as is still gets its dep: claim" {
@@ -223,7 +260,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   [ "$(by core/tool)" = stack:core/system ]
 }
 
-@test "remove: a stack lets go; what the person also asked for stays, saying who asks" {
+@test "remove: a --by label lets go; what the person also asked for stays, saying who asks" {
   cmd_install core/tool >/dev/null
   PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
   PPM_CLAIM=stack:core/system run cmd_remove core/tool
@@ -236,7 +273,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   [ ! -e "$(tracker core/tool)" ]
 }
 
-@test "remove: by hand, what a stack also asks for stays" {
+@test "remove: by hand, what another claim also asks for stays" {
   PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
   cmd_install core/tool >/dev/null
   run cmd_remove tool
@@ -344,14 +381,14 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   [ "$(by core/tool)" = "stack:core/system manual" ]
 }
 
-@test "PPM_MISSING_BY=none (anfs's migration): a tracker with no by: gets the stack's claim alone" {
+@test "PPM_MISSING_BY=none (anfs's migration): a tracker with no by: gets the run's claim alone" {
   cmd_install core/tool >/dev/null
   yq -i 'del(.by)' "$(tracker core/tool)"
   PPM_MISSING_BY=none PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
   [ "$(by core/tool)" = "stack:core/system" ]
 }
 
-@test "bin/ppm (set -euo pipefail): install, a refused remove, a stack's keep, prune, list --json" {
+@test "bin/ppm (set -euo pipefail): install, a refused remove, --by and --if-missing, a keep, prune, list --json" {
   local W="$BATS_TEST_DIRNAME/../.."
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.cache/anfs/updated"
   ln -s "$(cd "$W/anfs/home/.local/lib/anfs" && pwd)" "$HOME/.local/lib/anfs"
@@ -367,6 +404,12 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   [ "$status" -eq 1 ]
   [[ "$output" == *"Not removed: "*"is needed by core/app"* ]]
   run P install -y --stack core/system core/tool
+  [ "$status" -eq 64 ]
+  run P install -y --by "" core/tool
+  [ "$status" -eq 64 ]
+  run P install -y --by "two words" core/tool
+  [ "$status" -eq 64 ]
+  run P install -y --by stack:core/system --if-missing core/tool
   [ "$status" -eq 0 ]
   run P remove -y tool
   [ "$status" -eq 0 ]

@@ -8,11 +8,13 @@
 #                                       that was installed already is ever pruned unasked). `hand`,
 #                                       manual's name before 2026-12-14, reads as manual and is
 #                                       written back as manual
-#   by: ["stack:core/system"]           a stack: anfs install runs ppm install --stack core/system
+#   by: ["stack:core/system"]           whoever ran ppm install --by stack:core/system: a claim is an
+#                                       opaque label, stored and matched on remove, never interpreted
+#                                       (anfs's stacks pass stack:<id>; space:<id>, onboard, ...)
 #   by: ["dep:core/app"]                core/app is installed and depends on it (depends:, a bare
 #                                       name holding every layer of the name)
 #
-# - install adds the run's claim (PPM_CLAIM: manual, or stack:<id> from --stack) to each package it
+# - install adds the run's claim (PPM_CLAIM: manual, or --by's label) to each package it
 #   was asked for, and dep:<layer> to each dependency of a layer it resolved, the ones already
 #   installed and left as they are included.
 # - remove drops the run's claim and removes a layer only when nobody else asks for it. A manual
@@ -23,13 +25,13 @@
 #
 # Not the bootstrap set: bash 5 (ppm re-execs under it). Needs lib/anfs/record.sh and packages.sh.
 
-# The claim this run makes on what it is asked to install or remove (bin/ppm: --stack)
+# The claim this run makes on what it is asked to install or remove (bin/ppm: --by)
 PPM_CLAIM="${PPM_CLAIM:-manual}"
 [[ "$PPM_CLAIM" != hand ]] || PPM_CLAIM=manual
 
 # What a tracker with no by: reads as when this run adds a claim to it: manual, or nobody when
-# PPM_MISSING_BY=none. anfs's one-time migration of a stack record sets none for what the stack
-# installed itself (its record's before: false), so `anfs remove` still removes that.
+# PPM_MISSING_BY=none: such a tracker is then the run's claim's alone (anfs's one-time migration of
+# its stack records sets it, so what a stack installed itself is still removed with it).
 _ppm_by_missing() { [[ "${PPM_MISSING_BY:-manual}" == none ]] || echo manual; }
 
 # --- Reading --------------------------------------------------------------------------------------

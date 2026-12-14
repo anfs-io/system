@@ -436,7 +436,7 @@ _upgrade_hooks() {
 # Install the outdated layers again, as ppm install would (its own lines into the run's log; -v
 # shows them as install prints them). The run asks for nothing new: no claim is added to them
 _upgrade_install() {
-  ( PPM_CLAIM="" config=false force=false reinstall=false skip_deps=false dry_run=false
+  ( PPM_CLAIM="" config=false force=false reinstall=false skip_deps=false dry_run=false if_missing=false
     cmd_install "$@" )
 }
 

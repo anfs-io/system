@@ -82,12 +82,14 @@ cli_cmd install "Install packages and their dependencies" \
   --opt "-n --dry-run: Print what would be linked, kept or in the way; change nothing" \
   --opt "-r --reinstall: Re-stow what is installed" \
   --opt "-s --skip-deps: Skip dependencies" \
-  --opt "--stack STACK: A stack asks (anfs install runs this); else by hand" \
+  --opt "--by CLAIM: Who asks, a label recorded in by: (default manual)" \
+  --opt "--if-missing: Leave what is installed as it is, and claim it" \
   --opt "-y --yes: Do not ask before installing a whole repo/ or @category" \
   --arg "package-spec...: A package (pcm), one source's (core/pcm), a whole source (core/), or a category (@ai)" \
   --example "ppm install pcm  # the highest source's pcm, and what it depends on" \
   --example "ppm install core/pcm  # core's" --example "ppm install @ai  # a category (asks)" \
-  --example "ppm install -v pcm  # show what brew, mise and the hooks print"
+  --example "ppm install -v pcm  # show what brew, mise and the hooks print" \
+  --example "ppm install --by onboard --if-missing git  # there, as it is; onboard asks for it too"
 cli_cmd upgrade "Bring what the installed packages brought in up to date
 
 Bring what the installed packages brought in up to date: a package whose
@@ -112,7 +114,7 @@ Let go of packages: each is removed (with the software ppm installed
 for it) once nobody else asks for it. Removing what installed packages
 depend on is refused, naming them. -f removes it anyway." --alias rm \
   --opt "-f --force: Even when others ask for it or depend on it, or its pre_remove hook objects" \
-  --opt "--stack STACK: A stack lets go (anfs remove runs this); else by hand" \
+  --opt "--by CLAIM: Who lets go: the label install recorded (default manual)" \
   --opt "-y --yes: Do not ask before removing" --arg "installed..." \
   --example "ppm rm pcm  # pcm, once nobody else asks for it"
 cli_cmd prune "Remove the packages nobody asks for any more" \
@@ -219,12 +221,15 @@ main() {
 cli_before_command() {
   config=${CLI_OPT[config]:-false} force=${CLI_OPT[force]:-false} reinstall=${CLI_OPT[reinstall]:-false}
   skip_deps=${CLI_OPT[skip-deps]:-false} yes=${CLI_OPT[yes]:-false} dry_run=${CLI_OPT[dry-run]:-false}
-  # Who asks: the person, or a stack (anfs install|remove --stack <source>/<stack>): by.sh
+  if_missing=${CLI_OPT[if-missing]:-false}
+  # Who asks (--by): an opaque label, recorded in by: and matched on remove, never interpreted
+  # (by.sh). One word of the record's characters (lib/anfs/record.sh), so it can be stored.
   PPM_CLAIM=manual
-  if [[ -n "${CLI_OPT[stack]:-}" ]]; then
-    [[ "${CLI_OPT[stack]}" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] ||
-      cli_usage_err "--stack takes a stack's <source>/<name>, not '${CLI_OPT[stack]}'"
-    PPM_CLAIM="stack:${CLI_OPT[stack]}"
+  if [[ -n "${CLI_OPT[by]+x}" ]]; then
+    [[ -n "${CLI_OPT[by]}" ]] || cli_usage_err "--by takes a claim, a non-empty label"
+    _anfs_record_word "${CLI_OPT[by]}" 2>/dev/null ||
+      cli_usage_err "--by takes one word (letters, digits, : / . _ @ + -), not '${CLI_OPT[by]}'"
+    PPM_CLAIM="${CLI_OPT[by]}"
   fi
   # One run at a time changes what is installed (lib/anfs/record.sh): 75 when another holds it
   case "$CLI_COMMAND" in

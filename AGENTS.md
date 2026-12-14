@@ -108,9 +108,11 @@ reinstalled: what is there is claimed by `stack:core/system`, and a tracker with
   `stacks/04-boxes`).
 - `anfs install <source>` with a source's name is 64: "did you mean anfs src install <source>".
 - **Packages and skills are claimed** (Records, below): for each stack resolved, its closure's
-  packages go to one `ppm install -y --stack <source>/<stack> ...` and its skills to one `psm
-  install -y --stack <source>/<stack> ...`, there already or not. The tool installs what is
-  missing, leaves what is installed as it is, and records `stack:<source>/<stack>` in its `by:`.
+  packages go to one `ppm install -y --by stack:<source>/<stack> --if-missing ...` and its skills
+  to one `psm install -y --by stack:<source>/<stack> ...`, there already or not. The tool installs
+  what is missing, leaves what is installed as it is (ppm: `--if-missing`; psm puts a link back),
+  and records the label `stack:<source>/<stack>` in its `by:`. The tools are stack-blind: the label
+  is anfs's, and they never read anything into it.
   (A bare-name package with a layer not installed gets that layer: ppm resolves it.)
 - What is there is asked of each tool with `--json` ("Lists and --json"): `ppm list --status=installed,outdated,gone`
   (`status` not null), `psm list` (`ok`, `partial`; a skill under its `skill` and each of its `asked` addresses), `wsm list` (`ok`, `partial`; every row, for prefixes), `pcm list`
@@ -135,7 +137,7 @@ resources:
 
 - **Who may remove a package or a skill is its tool** (plan resources/05-records): the record
   says what the stack did (`anfs show`'s FROM), and the tool's `by:` says who asks. `anfs remove
-  <stack>` runs `ppm remove -y --stack <id> ...` and `psm remove -y --stack <id> ...` for what
+  <stack>` runs `ppm remove -y --by stack:<id> ...` and `psm remove -y --by stack:<id> ...` for what
   the record holds and is still there: each drops `stack:<id>`, and removes only what nobody else
   asks for (the person by hand, another stack, an installed package that depends on it), saying
   what it keeps (`keep   stack/git: still asked for by manual`). `STACK_REMOVE_KEEP` (implode's)
@@ -149,8 +151,9 @@ resources:
 - **A record from before claims** (no `claims: true`) is migrated once, at the next `anfs install`
   or `anfs remove` (`_stack_migrate`): each package and skill it holds that is still there is
   claimed by the stack in its tool (`before: false`: the stack's claim alone, `PPM_MISSING_BY=none
-  ppm install -y --stack <id> ...`, so `anfs remove` still removes it; `before: true`: the
-  person's claim kept, ppm's `manual` for a tracker with no `by:`, `psm install` by hand too). Then
+  ppm install -y --by stack:<id> --if-missing ...`, so `anfs remove` still removes it; `before:
+  true`: the person's claim kept, ppm's `manual` for a tracker with no `by:`, `psm install` by hand
+  too; then `psm remove -y --by stack ...` drops psm 0.2's bare `stack` claim). Then
   the record says `claims: true` and its packages and skills lose `before:`. A tool that fails or
   is missing leaves the record as it was, said, and it is tried again next time.
 
@@ -173,22 +176,27 @@ resources/05-records). The tools share how they write one, not its layout:
   node: `anfs_record_by`, `anfs_record_claim`, `anfs_record_unclaim`, `anfs_record_set_by`,
   `anfs_record_unclaimed` (a node with no `by:` reads as nobody, or as a given default: ppm's
   `manual`). It owns no schema: pcm's labels, pmm's `state.yml` and wsm's links stay what they are.
-- **The `by` vocabulary**, one word each: `manual` (the person: `ppm install`, `psm add`;
-  `hand`, its name before 2026-12-14, is read as `manual` everywhere and written back as `manual`),
-  `stack:<source>/<stack>` (`anfs install`: `--stack <source>/<stack>`), `dep:<source>/<pkg>`
-  (ppm: an installed layer depends on it), `package:<source>/<pkg>` (a package asks for it: psm,
-  not built yet). **A thing is removed only when its `by` is empty.** The docs say "asked by";
+- **A claim is an opaque label a caller passes with `--by <claim>`** (ppm and psm, install and
+  remove): the tool stores it in `by:` and matches it on remove, and never parses it or reads
+  anything into it; only the caller knows what it means. It is any non-empty word of the record's
+  characters (letters, digits, `: / . _ @ + -`; 64 otherwise). The default is `manual` (the
+  person: `ppm install`, `psm add`; `hand`, its name before 2026-12-14, is read as `manual`
+  everywhere and written back as `manual`); ppm's own is `dep:<source>/<pkg>` (an installed layer
+  depends on it). Callers' labels, e.g.: `stack:<source>/<stack>` (`anfs install|remove` of a
+  stack), `space:<id>` (a space's), `package:<source>/<pkg>` (a package asks for it; not built
+  yet), `onboard`. **A thing is removed only when its `by` is empty.** The docs say "asked by";
   ppm's `claims.yml` (`ppm file claim`) is about who owns a file and keeps its name.
 - **ppm** (`lib/ppm/by.sh`):
-  - `ppm install` adds `manual` (or `stack:<id>` with `--stack`) to each layer of what it was asked
+  - `ppm install` adds `manual` (or `--by`'s label) to each layer of what it was asked
     for, and `dep:<layer>` to each layer a resolved layer depends on (a bare name: every layer
-    of it), the dependencies already installed and left as they are included. A stack's install
-    leaves what it names as it is when every layer is installed, at any version, and claims it.
+    of it), the dependencies already installed and left as they are included. `--if-missing`
+    ("ensure installed") leaves what it names as it is when every layer is installed, at any
+    version, and claims it; independent of the claim (anfs passes it for a stack).
   - A tracker with no `by:` (written before it existed) reads as `manual`: nothing installed already
     is ever pruned unasked. A resource handler's seed (no `version`) is nobody's.
-    `PPM_MISSING_BY=none` (anfs's migration only) makes such a tracker nobody's when a claim is
+    `PPM_MISSING_BY=none` (anfs's stack-record migration only) makes such a tracker nobody's when a claim is
     added to it.
-  - `ppm remove [--stack <id>]` drops that claim; a layer goes only when nobody else asks for it
+  - `ppm remove [--by <claim>]` drops that claim; a layer goes only when nobody else asks for it
     (dep: claims of layers no longer installed do not count; an installed layer whose package.yml
     depends on it does, recorded or not). Otherwise `keep   <layer>: still asked for by <who>`, its
     tracker rewritten with who is left. A manual remove of what installed packages depend on, with
@@ -698,12 +706,12 @@ else is npx's, and whoever asks sets the scope.** `packages/psm/AGENTS.md` has t
   in the source changes every install at once. **Live means the checkout's branch**: work on a
   skill in a worktree; it changes everywhere when merged.
 - **Who asks sets the scope**: the person, everywhere, through a stack's `skills:` (in their user
-  source; `anfs install` runs `psm install --stack <source>/<stack>`); by hand on this host, `psm add`; a space,
+  source; `anfs install` runs `psm install --by stack:<source>/<stack>`); by hand on this host, `psm add`; a space,
   its `space.yml` `skills:` (wsm, below). A space never asks for a user-scope skill.
 - **psm's record**, `$PSM_STATE_HOME/skills.yml`: each install's canonical address and the
   addresses it was asked for by (`asked`), how (`link`, `npx`), scope, the source's commit (`ref`,
-  a link) or npx's version, and who asked (`by`: `manual`, `stack:<source>/<stack>`; Records,
-  below). `psm remove [--stack <id>]` drops one claim and removes the skill only when nobody
+  a link) or npx's version, and who asked (`by`: `manual`, or a caller's `--by` label such as
+  `stack:<source>/<stack>`; Records, above). `psm remove [--by <claim>]` drops one claim and removes the skill only when nobody
   asks. A linked skill's directory is re-resolved, not trusted: one moved to another source is
   `moved` in `psm ls`, and `psm sync` links it from there, claims kept. `prune [-n] [-y]` takes npx skills
   nobody recorded and dead links (no source has the skill, by address or name: not `moved`):

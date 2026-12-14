@@ -18,9 +18,11 @@
 #
 # The record, $ANFS_STATE_HOME/stacks/<source>/<name>.yml, is what anfs remove reads: every resource
 # the install touched and which stack brought it in. Packages and skills are claimed in their
-# tool's own record (by: stack:<source>/<name>, lib/anfs/record.sh): install passes --stack to ppm
-# and psm, remove asks them to let go of that claim, and the tool removes what nobody else asks
-# for. For the other kinds (spaces, containers, machines: their tools take no claims) the record
+# tool's own record (by: stack:<source>/<name>, lib/anfs/record.sh): install passes
+# `--by stack:<id> --if-missing` to ppm (psm: --by; it has no --if-missing, installing again only
+# puts links back), remove passes `--by stack:<id>` so they let go of that claim, and the tool
+# removes what nobody else asks for. The tools are stack-blind: stack:<id> is a label anfs makes
+# and they store. For the other kinds (spaces, containers, machines: their tools take no claims) the record
 # says whether it was there before (before: true is never removed, and neither is what another
 # record holds). A record written before claims (no claims: true) is migrated once
 # (_stack_migrate): its packages' and skills' before: become the tools' claims.
@@ -304,7 +306,7 @@ _stack_record_write() {
 }
 
 # Records written before claims (no claims: true), migrated once, before an install or a remove:
-# each package and skill still there is claimed by the stack in its tool's record (--stack). One
+# each package and skill still there is claimed by the stack in its tool's record (--by). One
 # that was there before the stack (before: true) keeps the person's claim (ppm: a tracker with no
 # by: is manual; psm: manual added). One the stack installed itself (before: false) is the stack's
 # alone (ppm: PPM_MISSING_BY=none), so anfs remove still removes it. Then the record is written
@@ -333,13 +335,15 @@ _stack_migrate() {
       case "$k" in
         packages)
           if [[ ${#mine[@]} -gt 0 ]]; then
-            PPM_MISSING_BY=none "$bin" install -y --stack "$q" "${mine[@]}" </dev/null >&2 || ok=false
+            PPM_MISSING_BY=none "$bin" install -y --by "stack:$q" --if-missing "${mine[@]}" </dev/null >&2 || ok=false
           fi
-          if [[ ${#theirs[@]} -gt 0 ]]; then "$bin" install -y --stack "$q" "${theirs[@]}" </dev/null >&2 || ok=false; fi
+          if [[ ${#theirs[@]} -gt 0 ]]; then "$bin" install -y --by "stack:$q" --if-missing "${theirs[@]}" </dev/null >&2 || ok=false; fi
           ;;
         skills)
           if [[ ${#theirs[@]} -gt 0 ]]; then "$bin" install -y "${theirs[@]}" </dev/null >&2 || ok=false; fi
-          "$bin" install -y --stack "$q" "${all[@]}" </dev/null >&2 || ok=false
+          "$bin" install -y --by "stack:$q" "${all[@]}" </dev/null >&2 || ok=false
+          # psm 0.2 wrote a bare `stack` claim for every stack: the named one replaces it
+          $ok && { "$bin" remove -y --by stack "${all[@]}" </dev/null >/dev/null || ok=false; }
           ;;
       esac
     done
@@ -486,7 +490,7 @@ stack_install() {
     fi
     if _stack_claims "$k"; then
       # Each stack's record claims what it holds, there already or not: one run per stack, with
-      # --stack (what is installed is left as it is, and claimed)
+      # --by stack:<id> (--if-missing: what is installed is left as it is, and claimed)
       _stack_claim_kind "$k" "${rows[@]}" || rc=1
       local -a claimed=()
       for line in "${rows[@]}"; do
@@ -586,7 +590,8 @@ _stack_install_kind() {
 }
 
 # Install kind <k> (packages, skills) of <rows> for each stack resolved, with the stack's claim
-# (--stack <q>: ppm and psm record it in by:), each stack's whole closure; what fails gets no
+# (--by stack:<q>: ppm and psm record it in by:; ppm --if-missing leaves what is installed as it
+# is), each stack's whole closure; what fails gets no
 # status (nostatus, the caller's)
 _stack_claim_kind() {
   local k="$1" bin q closure line kk r s f rc=0
@@ -601,7 +606,9 @@ _stack_claim_kind() {
       [[ "$kk" == "$k" && "$closure" == *" $f "* ]] && items+=("$r")
     done
     [[ ${#items[@]} -gt 0 ]] || continue
-    if ! "$bin" -q install -y --stack "$q" "${items[@]}"; then
+    local -a how=(--by "stack:$q")
+    [[ "$k" != packages ]] || how+=(--if-missing)
+    if ! "$bin" -q install -y "${how[@]}" "${items[@]}"; then
       rc=1
       for r in "${items[@]}"; do nostatus[$k|$r]=1; done
     fi
@@ -740,8 +747,8 @@ stack_remove() {
       for q in "${names[@]}"; do
         [[ -n "${letgo[$q|$k]:-}" ]] || continue
         read -ra items <<< "${letgo[$q|$k]}"
-        echo "== $(stack_tool "$k") remove --stack $q ${items[*]}"
-        "$bin" remove -y --stack "$q" "${items[@]}" || rc=1
+        echo "== $(stack_tool "$k") remove --by stack:$q ${items[*]}"
+        "$bin" remove -y --by "stack:$q" "${items[@]}" || rc=1
       done
       continue
     fi

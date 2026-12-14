@@ -306,7 +306,7 @@ _tracker_write() {
 # installed for it. Dependencies recorded by an earlier install are kept, so a later install that
 # finds them already present doesn't lose track of who installed them. Who asks for it (by:) is
 # what the tracker had (manual when it had none: written before by: existed; the legacy hand read
-# as manual) and what this run adds (by.sh's _ppm_by_new: manual, stack:<id>, dep:<layer>); manual
+# as manual) and what this run adds (by.sh's _ppm_by_new: manual, --by's label, dep:<layer>); manual
 # when that is nobody. config_only: true when this run is -c and the package was not installed in full before.
 # Usage: meta_mark_installed <repo_name> <package_name> <package_dir> <files> [brew_names] [cask_names] [links]
 # files are newline-separated (a directory link is one); brew/cask names are whitespace-separated;
@@ -336,7 +336,7 @@ meta_mark_installed() {
       had=true
       [[ "$(yq -r '.config_only // false' "$tracker" 2>/dev/null)" != true ]] || was_config=true
       by=$(yq -r '(.by // ["manual"]) | map(sub("^hand$"; "manual")) | unique | .[]' "$tracker" 2>/dev/null) || by=manual
-      # anfs's migration of a stack record: what the stack installed itself was nobody's by hand
+      # PPM_MISSING_BY=none (by.sh): a tracker with no by: is nobody's, not manual
       [[ "${PPM_MISSING_BY:-manual}" != none ]] || yq -e 'has("by")' "$tracker" >/dev/null 2>&1 || by=""
     else
       by=$(yq -r '(.by // []) | map(sub("^hand$"; "manual")) | unique | .[]' "$tracker" 2>/dev/null) || by=""

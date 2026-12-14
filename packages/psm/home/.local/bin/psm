@@ -6,8 +6,8 @@ set -euo pipefail
 # psm installs agent skills at the user scope and records each install. A source's skill
 # (<source>/skills/<name>) is live: its directory is linked into ~/.agents/skills/<name> and each
 # installed harness's skills folder, never copied. Every other address is npx's (`npx skills add
-# -g`), wrapped. Whoever asks sets the scope: a stack's skills: (`anfs install`, --stack) or the
-# person by hand (`psm add`). The engine is lib/anfs/skill.sh, shared with wsm.
+# -g`), wrapped. Who asks is a label the caller passes (--by: anfs install passes its stack's) or
+# the person by hand (`psm add`). The engine is lib/anfs/skill.sh, shared with wsm.
 if [[ ! -f "$HOME/.local/lib/anfs/paths.sh" ]]; then
   echo "psm: ~/.local/lib/anfs is missing or out of date; run: ppm install -f core/anfs" >&2
   exit 1
@@ -58,13 +58,13 @@ Anything else (owner/repo, owner/repo:<skill>, a URL) is npx skills's.
 <source>/ is every skill of a source (asks). Installing again puts a
 link back that npx replaced." --alias add \
   --opt "-y --yes: Do not ask before installing a whole source/" \
-  --opt "--stack STACK: A stack asks (anfs install runs this); else by hand" --arg "address..."
+  --opt "--by CLAIM: Who asks, a label recorded in by: (default manual)" --arg "address..."
 cli_cmd list "Each recorded skill: ok, partial, missing, replaced, moved, waiting" --alias ls --alias status \
   --opt "-a --all: Every source's skill too, recorded or not" \
   --table "SKILL:skill STATUS:status HOW:how BY:by :name :path :asked[] :ref"
 cli_cmd remove "Let go of skills; removed once nobody asks for them" --alias rm \
   --opt "-y --yes: Do not ask before removing" \
-  --opt "--stack STACK: A stack lets go (anfs remove runs this); else by hand" --arg "skill..."
+  --opt "--by CLAIM: Who lets go: the label install recorded (default manual)" --arg "skill..."
 cli_cmd sync "Put every recorded skill in place for every harness"
 cli_cmd update "Update the npx skills, then sync"
 cli_cmd prune "Remove npx skills nobody recorded, and links whose skill is gone
@@ -88,15 +88,17 @@ cli_cmd cd "Change to the config directory (requires the psm shell function)"
 cli_cmd implode "Remove every skill and psm's config and record" --opt "-y --yes: Do not ask before imploding"
 cli_standard
 
-# Who asks (--stack <source>/<stack>: a stack; else the person), and the run lock for what changes
-# the record (lib/anfs/record.sh): 75 when another psm run holds it
+# Who asks (--by: an opaque label, stored in by: and matched on remove, never interpreted; else the
+# person, manual), and the run lock for what changes the record (lib/anfs/record.sh): 75 when
+# another psm run holds it
 PSM_CLAIM=manual PSM_RUN_LOCK=""
 cli_before_command() {
   PSM_CLAIM=manual
-  if [[ -n "${CLI_OPT[stack]:-}" ]]; then
-    [[ "${CLI_OPT[stack]}" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] ||
-      cli_usage_err "--stack takes a stack's <source>/<name>, not '${CLI_OPT[stack]}'"
-    PSM_CLAIM="stack:${CLI_OPT[stack]}"
+  if [[ -n "${CLI_OPT[by]+x}" ]]; then
+    [[ -n "${CLI_OPT[by]}" ]] || cli_usage_err "--by takes a claim, a non-empty label"
+    _anfs_record_word "${CLI_OPT[by]}" 2>/dev/null ||
+      cli_usage_err "--by takes one word (letters, digits, : / . _ @ + -), not '${CLI_OPT[by]}'"
+    PSM_CLAIM="${CLI_OPT[by]}"
   fi
   case "$CLI_COMMAND" in
     install|remove|sync|update|prune|implode|"agents remove") ;;
@@ -138,8 +140,9 @@ Who asks sets the scope. The person's list is a stack's skills: (stack.yml in
 their user source; anfs install <stack>); psm add is this host's, by hand.
 psm records each install in $PSM_STATE_HOME/skills.yml: the address (and the
 ones it was asked for by), how (link or npx), the source's commit or npx's
-version, and who asked (manual, stack:<source>/<stack>). remove takes a skill
-away only once nobody asks for it. A skill moved to another source is linked
+version, and who asked: manual, or the label a caller passed with --by
+(anfs install passes stack:<source>/<stack>). remove --by drops that label,
+and takes a skill away only once nobody asks for it. A skill moved to another source is linked
 from there by sync. A space's skills are wsm's (space.yml skills:).
 TOPIC
 }
@@ -184,10 +187,9 @@ _abbreviate() { anfs_display "$1"; }
 #        ref: <the source's commit>, by: [stack:core/system, manual], installed_at: <utc>}
 #     - {address: owner/repo, name: "*", how: npx, scope: user, repo: owner/repo, version: <npx's>,
 #        by: [manual], ...}
-# by: is lib/anfs/record.sh's vocabulary (manual, stack:<id>). A `hand` (manual's name before
-# 2026-12-14) reads as manual and is written back as manual (PSM_BY_CANON). A bare `stack` (psm
-# 0.2) is a stack's claim before claims named the stack: anfs's migration replaces it (stacks.sh). Written whole and
-# atomically, under the run lock (bin: cli_before_command).
+# by: is manual or a caller's --by label, stored and matched as it is (lib/anfs/record.sh). A
+# `hand` (manual's name before 2026-12-14) reads as manual and is written back as manual
+# (PSM_BY_CANON). Written whole and atomically, under the run lock (bin: cli_before_command).
 
 # A by: list read as today's vocabulary: the legacy hand is manual (once)
 PSM_BY_CANON='map(sub("^hand$"; "manual")) | unique'
@@ -237,7 +239,7 @@ _rec_ref() {
 }
 
 # Record <address> (from anfs_skill_parse's variables) as asked for by <by>, under <asked> (the
-# address as given). A stack's claim replaces a bare `stack` (the claim psm 0.2 wrote).
+# address as given).
 # Usage: _rec_put <by> [asked]
 _rec_put() {
   local by="$1" asked="${2:-$ANFS_SKILL_ADDR}" key=dir val="$ANFS_SKILL_DIR" rk=ref
@@ -247,7 +249,7 @@ _rec_put() {
   PSM_A="$ANFS_SKILL_ADDR" PSM_N="$ANFS_SKILL_NAME" PSM_H="$ANFS_SKILL_HOW" PSM_K="$key" PSM_V="$val" \
   PSM_B="$by" PSM_Q="$asked" PSM_RK="$rk" PSM_R="$(_rec_ref)" PSM_T="$(date -u +%Y-%m-%dT%H:%M:%SZ)" _rec_edit '
     ((.skills // []) | map(select(.address == strenv(PSM_A))) | .[0]) as $e |
-    ((($e | .by) // []) | '"$PSM_BY_CANON"' | map(select(. != "stack" or (strenv(PSM_B) | test("^stack:") | not)))) as $by |
+    ((($e | .by) // []) | '"$PSM_BY_CANON"') as $by |
     .skills = ((.skills // []) | map(select(.address != strenv(PSM_A)))) +
       [{"address": strenv(PSM_A),
         "asked": ((($e | .asked) // [strenv(PSM_A)]) + [strenv(PSM_Q)] | unique),
