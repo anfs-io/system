@@ -77,6 +77,15 @@ t() {
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == FAKE_ON* ]]
 }
 
+@test "list on a terminal: a long VALUE is cut to the width, not TOOL (anfs tool check's L1)" {
+  printf 'FAKE_DIR=%s\n' "$(printf 'x%.0s' {1..90})" > "$CFG/fake/fake.local.env"
+  t ANFS_TABLE=aligned ANFS_TABLE_WIDTH=80 fake config list
+  [ "$status" -eq 0 ]
+  local l
+  for l in "${lines[@]}"; do (( ${#l} <= 80 )) || { echo "$l"; return 1; }; done
+  [[ "${lines[2]}" == FAKE_DIR*"…"*local*fake ]]
+}
+
 @test "list: a default's leading ~ is expanded, as the tool gets it; prose comments are not settings" {
   t fake config list
   [[ "$output" != *NOT_A* ]]

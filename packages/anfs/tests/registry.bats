@@ -538,6 +538,37 @@ SH
   [ "${lines[3]}" = "anfs: container ls" ]
 }
 
+@test "a long command's -h keeps to 80 columns: the global flags' pointer on its own line" {
+  local tool="$BATS_TEST_TMPDIR/longtool"
+  cat > "$tool" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+source "$LIB/log.sh"
+source "$LIB/cli.sh"
+CLI_TOOL=longtool
+cli_group interaction "Interactions"
+cli_cmd "interaction candidates" "The candidates
+
+What --help says more of"
+cmd_interaction_candidates() { :; }
+cli_cmd ok "Short
+
+More"
+cmd_ok() { :; }
+cli_standard
+cli_dispatch "\$@"
+SH
+  chmod +x "$tool"
+  COLUMNS=80 run "$tool" interaction candidates -h
+  [ "$status" -eq 0 ]
+  local l
+  for l in "${lines[@]}"; do (( ${#l} <= 80 )) || { echo "$l"; return 1; }; done
+  [ "${lines[-2]}" = "Global flags: -d -v -q -y -i --json --color --trace" ]
+  [ "${lines[-1]}" = "  (longtool interaction candidates --help)" ]
+  COLUMNS=80 run "$tool" ok -h
+  [ "${lines[-1]}" = "Global flags: -d -v -q -y -i --json --color --trace (longtool ok --help)" ]
+}
+
 @test "every list starts with its resource's kind, or is one of the lists that are not; none says STATE" {
   local root="$BATS_TEST_DIRNAME/../.." line head bad=""
   local kinds=" PACKAGE CONTAINER MACHINE IMAGE NETWORK SKILL SPACE REPOSITORY SOURCE ISO STACK "

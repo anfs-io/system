@@ -1254,8 +1254,15 @@ _cli_s_scope() {
 
 # The global flags in one line, for the short helps: where they are in full in <where>
 _cli_s_globals_line() {
-  printf '\n%sGlobal flags:%s -d -v -q -y -i --json --color --trace%s %s(%s)%s\n' "$_CS_H" "$_CS_0" \
-    "${2:+ --version}" "$_CS_Q" "$1" "$_CS_0"
+  local flags="-d -v -q -y -i --json --color --trace${2:+ --version}" line
+  line="Global flags: $flags ($1)"
+  _cli_s_width
+  if (( ${#line} <= REPLY )); then
+    printf '\n%sGlobal flags:%s %s %s(%s)%s\n' "$_CS_H" "$_CS_0" "$flags" "$_CS_Q" "$1" "$_CS_0"
+  else
+    # a long command's pointer goes on its own line, so the help keeps to the width (06's H2)
+    printf '\n%sGlobal flags:%s %s\n  %s(%s)%s\n' "$_CS_H" "$_CS_0" "$flags" "$_CS_Q" "$1" "$_CS_0"
+  fi
 }
 
 # The description, from CLI_DESCRIPTION or the package.yml's description:, in REPLY

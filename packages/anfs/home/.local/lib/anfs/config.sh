@@ -204,6 +204,8 @@ cmd_config_list() {
     done
     return 0
   fi
+  # on a terminal, a long value is what is cut to the width (the last column, TOOL, is short)
+  local ANFS_TABLE_FLEX="${ANFS_TABLE_FLEX:-VALUE}"
   for t in "${tools[@]}"; do
     _anfs_config_collect "$t"
     for i in "${!_CF_NAMES[@]}"; do
