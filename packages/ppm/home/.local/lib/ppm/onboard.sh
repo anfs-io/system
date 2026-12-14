@@ -15,7 +15,8 @@
 #             prompt: Your name, for git   answers it before the step runs (asked, -y's default,
 #             default: {run: [git, config, --global, user.name]}   or an answers file)
 #
-# The question's keys (type, choices, default, check, when, collect) are lib/anfs/onboard.sh's.
+# The question's keys (type, choices, default, check, when, collect, secret, installs) are
+# lib/anfs/onboard.sh's. A confirm question's answer is yes or no (onboard_opt).
 #
 # and defining, in its install.sh, for each step (a dash in the name is an underscore here):
 #
@@ -37,6 +38,9 @@
 #   onboard_opt <name>                               the value of --<name>, or nothing
 #   onboard_detail <text>, onboard_state <state>     this step's row: state is ok|todo by the
 #                                                    return value unless set (optional, n/a, skip)
+#   onboard_next "<command>"                         what the person runs to finish this step
+#                                                    (one it skipped: a browser, no terminal),
+#                                                    said as a next: line once the walk is over
 #   onboard_yes                                      true under -y
 #   onboard_propose "<Do this>"                      Y/n; yes under -y; no terminal: refused
 #   onboard_confirm "<Do this>"                      y/N; never yes without a person answering
@@ -59,6 +63,7 @@ onboard_set() {
 onboard_opt()    { onboard_get "opt.$1"; }
 onboard_detail() { onboard_set _detail "$*"; }
 onboard_state()  { onboard_set _state "$1"; }
+onboard_next()   { onboard_set _next "$*"; }
 onboard_yes()    { [[ "${ANFS_ONBOARD_YES:-false}" == true ]]; }
 
 onboard_propose() {

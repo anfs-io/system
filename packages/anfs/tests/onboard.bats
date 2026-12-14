@@ -623,3 +623,86 @@ SH
   grep -q "^input --header Your color --value" "$ST/gum.log"
   [ ! -s "$PPMLOG" ]
 }
+
+# --- dependencies, and the dry run -------------------------------------------------------------
+
+@test "--collect follows depends: a profile package's dependency brings its steps, asked first, once" {
+  profiles
+  mkdir -p "$SOURCES/demo/stacks/onboard-deps"
+  printf 'version: 0.1.0\npackages: [demo/eta, demo/epsilon]\n' > "$SOURCES/demo/stacks/onboard-deps/stack.yml"
+  package eta <<'YML'
+version: 0.1.0
+depends: [epsilon]
+onboard:
+  steps:
+    - name: eta-step
+      questions:
+        - name: eta-q
+          prompt: Eta's question
+          default: e
+YML
+  onboard --collect -y --profile onboard-deps --acct ada --repo skip -o "$ST/a.yml"
+  [ "$status" -eq 0 ]
+  [ "$(yq -r '.answers | keys | join(" ")' "$ST/a.yml")" = "profile repo acct eta-q" ]
+  [ "$(grep -c '^== account' <<< "$output")" = 1 ]
+  # a package's dependency that is no profile package is in play too
+  printf 'version: 0.1.0\npackages: [demo/eta]\n' > "$SOURCES/demo/stacks/onboard-deps/stack.yml"
+  onboard --collect -y --profile onboard-deps --acct ada --repo skip -o "$ST/b.yml"
+  [ "$(yq -r '.answers | keys | join(" ")' "$ST/b.yml")" = "profile repo acct eta-q" ]
+  [ ! -s "$PPMLOG" ]
+}
+
+@test "-n: what applying the answers would do, step by step, each install's claims; nothing done" {
+  profiles
+  mkdir -p "$INSTALLED/demo"
+  touch "$INSTALLED/demo/delta.yml"
+  cat > "$ST/a.yml" <<'YML'
+answers:
+  profile: demo/onboard-big
+  color: red
+  flavor: mint
+  cone: yes
+  store: demo/epsilon
+  repo: local
+left_out: [token]
+YML
+  onboard --answers "$ST/a.yml" -n
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"would install the stack demo/onboard-big (anfs install -y demo/onboard-big), claiming:"* ]]
+  [[ "$output" == *"demo/alpha  by: stack:demo/onboard-big"*"demo/gamma  by: stack:demo/onboard-big"* ]]
+  [[ "$output" == *"demo/alpha (not installed: installed first, then its steps run)"*"== first"*"color: red"* ]]
+  [[ "$output" == *"== pick"*"flavor: mint"*"cone: yes"*"token: asked at apply (left out of the answers file)"*"shop: asked at apply (default: "* ]]
+  [[ "$output" == *"== store"*"would install: ppm install --by manual demo/epsilon, claiming:"*"demo/epsilon  by: manual"* ]]
+  [[ "$output" == *"== account"*"acct: asked at apply"* ]]
+  [[ "$output" == *"== repo"*"would start your repo at"* ]]
+  [[ "$output" == *"nothing done"* ]]
+  [ ! -s "$PPMLOG" ]
+  [ ! -e "$USER_REPO" ]
+  [ -z "$(compgen -G "$HOME/*.done")" ]
+  [ ! -e "$INSTALLED/demo/epsilon.yml" ]
+  # -y: the defaults it would take
+  onboard --answers "$ST/a.yml" -n -y
+  [[ "$output" == *"shop: $(id -un)-dev (-y: the default)"* ]]
+  [[ "$output" == *"next: anfs onboard --answers "*" -y" ]]
+}
+
+@test "-n: a step already done says so; an answer it does not take is refused as applying refuses it" {
+  mkdir -p "$INSTALLED/demo"
+  touch "$INSTALLED/demo/alpha.yml"
+  echo blue > "$HOME/first.done"
+  onboard -n --repo skip
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"== first"*"done: color blue; nothing to do"* ]]
+  [[ "$output" == *"== repo"*"skipped"* ]]
+  rm "$HOME/first.done"
+  onboard -n --color RED
+  [ "$status" -eq 64 ]
+  [ ! -e "$HOME/first.done" ]
+}
+
+@test "-n is applying's: with --collect or --check it is a usage error" {
+  onboard -n --collect -y
+  [ "$status" -eq 64 ]
+  onboard -n --check
+  [ "$status" -eq 64 ]
+}

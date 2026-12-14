@@ -123,7 +123,14 @@ asked() { sed -n "${1}p" "$GUMLOG"; }
 }
 
 @test "no gum on PATH, or no terminal: the plain prompts; -i with no terminal is still 77" {
+  local d t keep="$BATS_TEST_TMPDIR/nogum" path=""
   rm "$STUBS/gum"
+  # a gum installed on this machine is none here: PATH without its directory (bash and yq kept)
+  mkdir -p "$keep"
+  for t in bash yq; do ln -sf "$(command -v "$t")" "$keep/$t"; done
+  IFS=: read -ra dirs <<< "$PATH"
+  for d in "${dirs[@]}"; do [[ -x "$d/gum" ]] || path+="${path:+:}$d"; done
+  export PATH="$keep:$path"
   run "$TOOL" ask select local "local: here" "new: there" <<< '2'
   [[ "$output" == *"REPLY=new" ]]
   [[ "$output" == *"  1) local"* ]]

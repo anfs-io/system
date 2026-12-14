@@ -39,6 +39,8 @@ OB_NAMES=() OB_PKGS=() OB_SUMMARIES=()
 OB_FACTS=""
 # True when the step just run installed a package (an installs: true answer)
 OB_INSTALLED=false
+# What the steps said to run next (onboard_next: a step skipped for want of a browser)
+OB_NEXTS=()
 # package.yml files whose steps are in play though their packages are not installed (yet): what
 # --collect was told will be installed (an installs: true answer)
 OB_EXTRA_YMLS=()
@@ -353,19 +355,64 @@ _ob_offers() {
   done < <(yq -N -r 'select(.onboard.offer != null) | [filename, .onboard.offer] | join("|")' "${files[@]}" 2>/dev/null)
 }
 
-# The package.yml files whose steps are in play: anfs's own, then every installed package's
-# (core/anfs's installed copy is anfs's own, not read twice)
+# What a package dir depends on, one name per line (anfs_resolve's deps function)
+_ob_deps() { yq -r '.depends[]? // ""' "$1/package.yml" 2>/dev/null; }
+
+# The packages these specs name and everything they depend on, dependencies first (anfs_resolve,
+# as ppm orders an install), one "repo/pkg<TAB>package.yml" per line. Nothing when a name cannot
+# be resolved (an unknown one, a cycle): the caller keeps its own order then.
+_ob_resolve() {
+  [[ $# -gt 0 ]] || return 0
+  (
+    local i q file
+    anfs_sources packages
+    anfs_resolve packages _ob_deps "$@" >/dev/null 2>&1
+    for i in "${!ANFS_ORDER[@]}"; do
+      q="${ANFS_ORDER[$i]}"
+      file="$ANFS_SOURCES_HOME/${q%%/*}/packages/${q#*/}/package.yml"
+      [[ -f "$file" ]] || file="${ANFS_ORDER_DIRS[$i]}/package.yml"
+      printf '%s\t%s\n' "$q" "$file"
+    done
+  ) 2>/dev/null || true
+}
+
+# The package.yml files whose steps are in play: anfs's own first, then every installed package's
+# (core/anfs's installed copy is anfs's own, not read twice) and those of OB_EXTRA_YMLS (a profile's
+# packages, an installs: pick) with what they depend on, which installing them brings: stack/git's
+# ssh. Only files that declare steps; dependencies first (a package's steps before those of the
+# packages depending on it), each once. `after:` and `before:` still order the steps themselves.
 _ob_step_files() {
-  local own file
-  local -A seen=()
+  local own file q
+  local -a cands=() roots=() stepped=()
+  local -A seen=() inset=()
   own=$(_ob_own_yml)
   [[ -z "$own" ]] || printf '%s\n' "$own"
+  mapfile -t cands < <(_ob_installed_ymls)
+  for file in ${OB_EXTRA_YMLS[@]+"${OB_EXTRA_YMLS[@]}"}; do roots+=("$(_ob_qualified "$file")"); done
+  if [[ ${#roots[@]} -gt 0 ]]; then
+    while IFS=$'\t' read -r q file; do [[ -z "$file" ]] || cands+=("$file"); done < <(_ob_resolve "${roots[@]}")
+    cands+=("${OB_EXTRA_YMLS[@]}")
+  fi
+  [[ ${#cands[@]} -gt 0 ]] || return 0
+  # the ones with steps (one yq call), each once, never anfs's own
   while IFS= read -r file; do
-    [[ -n "$file" ]] || continue
-    [[ "$(_ob_qualified "$file")" != core/anfs && "$file" != "$own" && -z "${seen[$file]:-}" ]] || continue
-    seen[$file]=1
+    [[ -n "$file" && "$file" != "$own" && -z "${seen[$file]:-}" ]] || continue
+    [[ "$(_ob_qualified "$file")" != core/anfs ]] || continue
+    seen[$file]=1 inset[$file]=1
+    stepped+=("$file")
+  done < <(yq -N -r 'select(.onboard.steps != null) | filename' "${cands[@]}" 2>/dev/null)
+  [[ ${#stepped[@]} -gt 0 ]] || return 0
+  roots=()
+  for file in "${stepped[@]}"; do roots+=("$(_ob_qualified "$file")"); done
+  # dependencies first; what the resolver does not give (it failed) keeps the order found
+  while IFS=$'\t' read -r q file; do
+    [[ -n "${inset[$file]:-}" ]] || continue
+    unset 'inset[$file]'
     printf '%s\n' "$file"
-  done < <(_ob_installed_ymls; printf '%s\n' ${OB_EXTRA_YMLS[@]+"${OB_EXTRA_YMLS[@]}"})
+  done < <(_ob_resolve "${roots[@]}")
+  for file in "${stepped[@]}"; do
+    [[ -z "${inset[$file]:-}" ]] || printf '%s\n' "$file"
+  done
 }
 
 # The package.yml of a package spec (repo/pkg, or a bare name: the first source that has it)
@@ -761,10 +808,18 @@ _ob_step() {
 # A step, applied: looked at first; when it is not done, what its questions lack is answered
 # (_ob_ask_step), the packages an `installs: true` answer names are installed, then it runs
 _ob_apply() {
+  local rc=0 next
   ! _ob_step "$1" "$2" detect || return 0
   _ob_ask_step "$1"
   _ob_install_picks "$1"
-  _ob_step "$1" "$2" apply
+  _ob_step "$1" "$2" apply || rc=$?
+  # what the step said the person runs to finish it (onboard_next): said once the walk is over
+  next=$(_ob_get _next)
+  if [[ -n "$next" ]]; then
+    OB_NEXTS+=("$next")
+    _ob_set _next ""
+  fi
+  return $rc
 }
 
 # The packages the step's `installs: true` questions were answered with, installed when they are
@@ -839,6 +894,10 @@ _ob_answers_load() {
       CLI_OPT[$key]="${CLI_OPT[$key]:+${CLI_OPT[$key]}$'\n'}$value"
     fi
   done < <(_ob_answers_read "$file")
+  # secrets answered at collect and not written: -n says they are asked at apply
+  while IFS= read -r key; do
+    [[ -z "$key" ]] || OB_LEFT_OUT[$key]=1
+  done < <(yq -r '.left_out[]? // ""' "$file" 2>/dev/null)
 }
 
 # The packages an installs: true question of <step> was answered with, their steps put in play
@@ -1021,6 +1080,252 @@ _ob_collect() {
   anfs_next "anfs onboard --answers $(anfs_display "$file")"
 }
 
+# --- a dry run: what applying would do ----------------------------------------------------------
+#
+# `anfs onboard --answers FILE -n` (or the answers as options) says what the walk would do with
+# them, step by step and package by package, and acts on nothing: no step runs but its detect
+# (side-effect free by contract, and only for what is installed), nothing is installed (not even
+# through ppm's own -n: `ppm install -n <package>` is that preview), nothing is asked. A step's
+# answers are shown (a secret only as given); one the file left out (left_out:), or that nothing
+# answers, is "asked at apply" (-y: its default). Each install is shown with the claims it would
+# make (by:, lib/ppm/by.sh): `stack:<profile>` for a profile's packages, `manual` for a pick
+# (--by manual), `dep:<layer>` for what those depend on; what an earlier step would have
+# installed by then is said so.
+
+_ob_say() { printf '%s\n' "$*"; }
+
+# A multi's answer (one per line) as one line
+_ob_join() { local v="${1//$'\n'/, }"; printf '%s\n' "${v%, }"; }
+
+# The layers installing <spec>... would install or claim, dependencies first, each with who would
+# ask for it: <claim> for what was named, dep:<layer> for what a layer depends on
+_ob_dry_claims() {
+  local claim="$1" q file d by root name i
+  shift
+  local -a order=() files=()
+  local -A deps_of=()
+  while IFS=$'\t' read -r q file; do
+    [[ -z "$q" ]] || { order+=("$q"); files+=("$file"); }
+  done < <(_ob_resolve "$@")
+  if [[ ${#order[@]} -eq 0 ]]; then
+    _ob_say "     $* : not found in your sources (the install would fail)"
+    return 0
+  fi
+  for i in "${!order[@]}"; do
+    deps_of[${order[$i]}]=" $(_ob_deps "${files[$i]%/package.yml}" | tr '\n' ' ')"
+  done
+  for q in "${order[@]}"; do
+    name="${q#*/}" by=""
+    for root in "$@"; do
+      if [[ "$root" == "$q" || "$root" == "$name" ]]; then by="$claim"; break; fi
+    done
+    for d in "${order[@]}"; do
+      [[ "$d" != "$q" ]] || continue
+      [[ "${deps_of[$d]}" == *" $q "* || "${deps_of[$d]}" == *" $name "* ]] || continue
+      by+="${by:+, }dep:$d"
+    done
+    if [[ -f "$XDG_STATE_HOME/ppm/installed/$q.yml" ]]; then
+      _ob_say "     $q  by: $by (installed already: the claim is added)"
+    elif [[ -n "${OB_DRY_WILL[$q]:-}" ]]; then
+      _ob_say "     $q  by: $by (installed by then: the claim is added)"
+    else
+      OB_DRY_WILL[$q]=1
+      _ob_say "     $q  by: $by"
+    fi
+  done
+}
+
+# Step <name>'s answers, said. One not given takes -y's default (into CLI_OPT, so `when:` and the
+# picks follow as when applying); a given one is checked as applying checks it (64).
+_ob_dry_answers() {
+  local step="$1" i name default
+  for i in "${!OQ_NAME[@]}"; do
+    [[ "${OQ_STEP[$i]}" == "$step" ]] || continue
+    name="${OQ_NAME[$i]}"
+    if [[ "${OQ_COLLECT[$i]}" == false ]]; then
+      if [[ -n "${CLI_OPT[$name]:-}" ]]; then _ob_say "   $name: $(_ob_join "${CLI_OPT[$name]}")"
+      else _ob_say "   $name: the step asks for it itself, when it needs it"
+      fi
+      continue
+    fi
+    _ob_q_when "$i" || continue
+    if [[ -n "${CLI_OPT[$name]:-}" ]]; then
+      _ob_q_answer "$i"
+      if [[ "${OQ_SECRET[$i]}" == true ]]; then _ob_say "   $name: given (a secret: not shown)"
+      else _ob_say "   $name: $(_ob_join "${CLI_OPT[$name]}")"
+      fi
+    elif [[ -n "${OB_LEFT_OUT[$name]:-}" ]]; then
+      _ob_say "   $name: asked at apply (left out of the answers file)"
+    else
+      default=$(_ob_q_default "$i")
+      if ${CLI_OPT[yes]:-false} && [[ -n "$default" ]]; then
+        CLI_OPT[$name]="$default"
+        _ob_say "   $name: $(_ob_join "$default") (-y: the default)"
+      else
+        _ob_say "   $name: asked at apply${default:+ (default: $(_ob_join "$default"))}"
+      fi
+    fi
+  done
+}
+
+# The packages step <name>'s installs: true questions name that are not installed, one per line
+_ob_dry_picks() {
+  local step="$1" i p line
+  for i in "${!OQ_NAME[@]}"; do
+    [[ "${OQ_STEP[$i]}" == "$step" && "${OQ_INSTALLS[$i]}" == true ]] || continue
+    _ob_q_when "$i" || continue
+    while IFS= read -r p; do
+      [[ -n "$p" ]] || continue
+      if [[ "$step" == packages ]]; then
+        # the packages step takes only what is on offer: all, a repo/pkg or a bare name
+        while IFS= read -r line; do
+          line="${line%%"$_OB_SEP"*}"
+          [[ "$p" == all || "$p" == "$line" || "$p" == "${line##*/}" ]] && printf '%s\n' "$line"
+        done < <(_ob_offers)
+      else
+        _ob_pkg_installed "$p" || printf '%s\n' "$p"
+      fi
+    done <<< "${CLI_OPT[${OQ_NAME[$i]}]:-}"
+  done | awk '!seen[$0]++'
+}
+
+# One step, said: looked at (when its package is installed), its answers, then what applying does
+_ob_dry_step() {
+  local name="$1" pkg="$2" summary="$3" rc=0 state detail mode url rel
+  local -a picks=()
+  if [[ "$pkg" != "${OB_DRY_PKG-none}" ]]; then
+    OB_DRY_PKG="$pkg"
+    _ob_say ""
+    if [[ -z "$pkg" ]]; then _ob_say "anfs's own steps"
+    elif [[ -f "$XDG_STATE_HOME/ppm/installed/$pkg.yml" ]]; then _ob_say "$pkg (installed)"
+    else _ob_say "$pkg (not installed: installed first, then its steps run)"
+    fi
+  fi
+  _ob_say "== $name${summary:+: $summary}"
+  OB_DRY_STEPS=$((OB_DRY_STEPS + 1))
+  if [[ -z "$pkg" || -f "$XDG_STATE_HOME/ppm/installed/$pkg.yml" ]]; then
+    _ob_step "$name" "$pkg" detect || rc=$?
+    state=$(_ob_get _state) detail=$(_ob_get _detail)
+    if [[ "$state" == skip ]]; then
+      _ob_say "   skipped${detail:+: $detail}"
+      return 0
+    fi
+    if [[ $rc -eq 0 ]]; then
+      _ob_say "   done${detail:+: $detail}; nothing to do"
+      OB_DRY_DONE=$((OB_DRY_DONE + 1))
+      return 0
+    fi
+    [[ -z "$detail" ]] || _ob_say "   now: $detail"
+  fi
+  _ob_dry_answers "$name"
+
+  case "$name:$pkg" in
+    profile:)
+      mode="${CLI_OPT[profile]:-}"
+      if [[ -z "$mode" || "$mode" == none ]]; then
+        _ob_say "   would install no profile: the steps of what is installed"
+        return 0
+      fi
+      rel=$(_ob_profile_yml)
+      rel="${rel#"$ANFS_SOURCES_HOME"/}" rel="${rel%/stack.yml}" rel="${rel/\/stacks\//\/}"
+      mapfile -t picks < <(yq -r '.packages[]? | ((select(kind == "scalar")) // (keys | .[0]))' "$(_ob_profile_yml)" 2>/dev/null)
+      _ob_say "   would install the stack $rel (anfs install -y $rel), claiming:"
+      [[ ${#picks[@]} -eq 0 ]] || _ob_dry_claims "stack:$rel" "${picks[@]}"
+      ;;
+    packages:)
+      mapfile -t picks < <(_ob_dry_picks packages)
+      if [[ ${#picks[@]} -eq 0 ]]; then
+        _ob_say "   would install nothing (none picked)"
+      else
+        _ob_say "   would install: ppm install --by manual ${picks[*]}, claiming:"
+        _ob_dry_claims manual "${picks[@]}"
+      fi
+      ;;
+    repo:)
+      mode="${CLI_OPT[repo]:-}"
+      case "$mode" in
+        "") _ob_say "   would ask which (local, new, url, skip)" ;;
+        skip) _ob_say "   would leave it: none for now" ;;
+        local|new)
+          _ob_say "   would start your repo at $(anfs_display "$ANFS_SOURCES_HOME/$ONBOARD_USER_ALIAS") (git init; listed first, as $ONBOARD_USER_ALIAS) and stow its user.list over yours: ppm install --by manual -f $ONBOARD_USER_ALIAS/anfs"
+          [[ "$mode" != new ]] || _ob_say "   and leave putting it on GitHub to the step that publishes it (stack/git's publish)"
+          ;;
+        *)
+          url="$mode"
+          [[ "$mode" != url ]] || url="${CLI_OPT[repo-url]:-}"
+          if [[ -z "$url" ]]; then
+            _ob_say "   would clone your repo: its URL asked at apply"
+          else
+            _ob_say "   would clone $url, list it first under the alias its own user.list gives it, and stow its anfs package: ppm install --by manual -f <alias>/anfs"
+          fi
+          ;;
+      esac
+      ;;
+    *)
+      mapfile -t picks < <(_ob_dry_picks "$name")
+      if [[ ${#picks[@]} -gt 0 ]]; then
+        _ob_say "   would install: ppm install --by manual ${picks[*]}, claiming:"
+        _ob_dry_claims manual "${picks[@]}"
+      fi
+      _ob_say "   would run the step (ppm __onboard $pkg onboard_${name//-/_})"
+      ;;
+  esac
+}
+
+# The dry run: the walk's order (profile, packages, then the steps in play), each step said
+_ob_dry() {
+  local -a want=("$@")
+  local seen=" " again=true i name src
+  OB_DRY_STEPS=0 OB_DRY_DONE=0
+  unset OB_DRY_PKG
+  # what an earlier step of this dry run would have installed
+  declare -gA OB_DRY_WILL=()
+  _ob_dwanted() { [[ ${#want[@]} -eq 0 || " ${want[*]} " == *" $1 "* ]]; }
+
+  src="the answers given"
+  [[ -z "${CLI_OPT[answers]:-}" ]] || src=$(anfs_display "${CLI_OPT[answers]}")
+  _ob_say "anfs onboard -n: what applying $src would do. Nothing is done: no step runs, nothing is installed or asked (a preview of one install: ppm install -n <package>)."
+
+  _ob_questions_load "$(_ob_own_yml)"
+  [[ -z "${CLI_OPT[profile]:-}" ]] || _ob_profile_yml >/dev/null
+  if [[ -n "$(_ob_profiles)" ]] && _ob_dwanted profile; then
+    _ob_dry_step profile "" "which packages, and so which steps, are in play"
+  fi
+  _ob_profile_extra
+  if _ob_dwanted packages || [[ -n "${CLI_OPT[install]:-}" ]]; then
+    _ob_dry_step packages "" "what your sources offer to install"
+    _ob_collect_picks packages || true
+  fi
+  _ob_discover
+  for name in "$@"; do
+    [[ " profile packages ${OB_NAMES[*]} " == *" $name "* ]] ||
+      cli_usage_err "'$name' is not a step (packages ${OB_NAMES[*]})"
+  done
+  while $again; do
+    again=false
+    for i in "${!OB_NAMES[@]}"; do
+      name="${OB_NAMES[$i]}"
+      [[ "$seen" != *" $name "* ]] || continue
+      seen+="$name "
+      _ob_dwanted "$name" || continue
+      _ob_dry_step "$name" "${OB_PKGS[$i]}" "${OB_SUMMARIES[$i]}"
+      # a pick's steps join, as applying installs it and looks again
+      if _ob_collect_picks "$name"; then
+        _ob_discover
+        again=true
+        break
+      fi
+    done
+  done
+  _ob_say ""
+  anfs_summary "dry run: $OB_DRY_STEPS steps, $OB_DRY_DONE done already; nothing done"
+  if [[ -n "${CLI_OPT[answers]:-}" ]]; then
+    if ${CLI_OPT[yes]:-false}; then anfs_next "anfs onboard --answers $(anfs_display "${CLI_OPT[answers]}") -y"
+    else anfs_next "anfs onboard --answers $(anfs_display "${CLI_OPT[answers]}")"
+    fi
+  fi
+}
+
 complete_step() {
   _ob_discover 2>/dev/null || true
   printf '%s\n' packages ${OB_NAMES[@]+"${OB_NAMES[@]}"}
@@ -1031,8 +1336,12 @@ cmd_onboard() {
   local -a want=("$@")
 
   command -v yq >/dev/null 2>&1 || anfs_die "onboard needs yq, which install.sh installs (is Homebrew on your PATH?)"
-  local -A OB_PREV=()
-  local collect=${CLI_OPT[collect]:-false}
+  local -A OB_PREV=() OB_LEFT_OUT=()
+  local collect=${CLI_OPT[collect]:-false} dry=${CLI_OPT[dry-run]:-false}
+  if $dry; then
+    ! $collect || cli_usage_err "-n is applying's dry run; --collect acts on nothing already"
+    ! $check || cli_usage_err "-n and --check: --check only looks; -n says what applying would do"
+  fi
   if $collect; then
     ! $check || cli_usage_err "--collect and --check: one asks, the other only looks"
     ${CLI_OPT[yes]:-false} || _cli_terminal || {
@@ -1048,6 +1357,10 @@ cmd_onboard() {
   _ob_facts_start
   if $collect; then
     _ob_collect "$@"
+    return
+  fi
+  if $dry; then
+    _ob_dry "$@"
     return
   fi
   _ob_wanted() { [[ ${#want[@]} -eq 0 || " ${want[*]} " == *" $1 "* ]]; }
@@ -1123,6 +1436,7 @@ cmd_onboard() {
   if ! $check && ! anfs_json_on; then
     anfs_info ""
     anfs_info "Open a new shell for what was installed to be on your PATH."
+    for i in "${!OB_NEXTS[@]}"; do anfs_next "${OB_NEXTS[$i]}"; done
   fi
   return $rc
 }

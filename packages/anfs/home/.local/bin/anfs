@@ -21,6 +21,7 @@
 #                                      your own repo, and the steps installed packages bring
 #                                      (lib/anfs/onboard.sh; the contract is lib/ppm/onboard.sh)
 #   onboard --collect [-o FILE]        ask every question, write the answers; --answers FILE applies
+#                                      them, --answers FILE -n says what applying would do
 #   report [new|diag|check|status|show|close|wait]
 #                                      a bug in an anfs tool as an issue, with its diagnostics,
 #                                      filed where ANFS_REPORT_TO says (lib/anfs/report.sh)
@@ -159,23 +160,22 @@ if [[ " $* " == *" onboard "* ]] && declare -F onboard_options >/dev/null; then
 fi
 cli_cmd onboard "Make a fresh install yours, step by step
 
-Make a fresh install yours, step by step. anfs's own steps are
-packages (what your sources offer to install) and repo (your
-own repo, the user source); installed packages add theirs:
-your git identity, an ssh key, GitHub, a password manager.
-Each step looks at the machine first, so a rerun does only
-what is missing. No step named means all of them.
+Make a fresh install yours, step by step: anfs's own (packages, repo)
+and those installed packages add (your git identity, an ssh key,
+GitHub, a password manager). Each looks at the machine first, so a
+rerun does only what is missing. No step named means all of them.
 
-Collect, then apply: --collect asks every question of the steps in
-play and writes the answers (-o, default ~/.config/anfs/answers.yml),
-acting on nothing; --answers FILE applies them (-y: unattended)." \
-  --opt "--check: Only report each step's state; exit 1 when one is still to do" \
+--collect asks the questions and writes the answers, acting on nothing;
+--answers FILE applies them (-y: unattended; -n: says what it would do)." \
+  --opt "--check: Only report each step's state (exit 1: one is to do)" \
+  --opt "-n --dry-run: Say what applying would do; do nothing" \
   --opt "-y --yes: Take every proposal and default without asking" \
-  --opt "--collect: Ask every question and write the answers; change nothing" \
+  --opt "--collect: Ask the questions, write the answers" \
   --opt "-o --output FILE: Where --collect writes (~/.config/anfs/answers.yml)" \
-  --opt "--fresh: With --collect, ask as on a new machine: no step is looked at" \
-  --opt "--answers FILE: Answers to apply, from --collect; an option given wins" \
+  --opt "--fresh: With --collect: ask every step, as if new" \
+  --opt "--answers FILE: Answers to apply (the line's options win)" \
   --example "anfs onboard --collect  # ask, write ~/.config/anfs/answers.yml" \
+  --example "anfs onboard --answers ~/.config/anfs/answers.yml -n  # what applying them would do" \
   --example "anfs onboard --answers ~/.config/anfs/answers.yml -y  # apply them" \
   ${_onboard_opts[@]+"${_onboard_opts[@]}"} \
   --arg "[step...]" --asks \
