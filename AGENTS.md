@@ -1516,7 +1516,7 @@ The keys, which are the interface:
 
 | Command | Keys |
 | --- | --- |
-| `ppm list` (`--status=installed,outdated,gone`: what is installed; an installed package no source has is listed too) | `package` (`source/name`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; `gone`: installed, and no source has the package any more; null: not installed), `version` (the installed one, else the source's), `description` (package.yml's; null: none), `categories` (a list: package.yml's `categories:`), `by` (a list: who asked, Records; `[]` when not installed) (the last three `--json` only) |
+| `ppm list` (what is installed, by default; `--all`, a pattern or a filter: every package; `--json`: every package, always. `--status=installed,outdated,gone`: what is installed; an installed package no source has is listed too) | `package` (`source/name`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; `gone`: installed, and no source has the package any more; null: not installed), `version` (the installed one, else the source's), `description` (package.yml's; null: none), `categories` (a list: package.yml's `categories:`), `by` (a list: who asked, Records; `[]` when not installed) (the last three `--json` only) |
 | `pcm list` | `container` (`source/name`), `status` (`running`, `stopped`, either with `, shadowed`, or `shadowed`; null: never started), `version`, `from` (`source/<alias>`, `local`, as `pmm list`'s); `description`, `upstream`, `license`, `url`, `memory`, `toolkit` (from `container.yml`; `--json` only) |
 | `pcm ps` | `name` (the service's name), `status` (podman's: `Up 2 hours (healthy)`), `service` (the compose service; a one-off's container name), `image`, `ports` (a list: `127.0.0.1:5432->5432/tcp`), `from` (as `pcm list`'s); `container` (podman's name), `oneoff` (`true`; null) (the last two `--json` only) |
 | `pcm snapshot list` | `name`, `status` (`active`: the one the service runs from; null) |
@@ -1554,9 +1554,20 @@ followed by either of the last two. `ahead` is the count of unpushed commits (nu
 or not a clone).
 
 On a terminal (not piped, not `--json`, `NO_COLOR` unset) `anfs_table` colors a `STATUS` cell
-that needs attention: `dirty` (alone or first) and push's `rejected` red, `unpushed`, `no upstream`
-and push's `detached` yellow. The map
-is `_anfs_tone` in `table.sh`; a state added there is colored in every list.
+that needs attention, by its first word, from the one map (units/cli/06-ux-review's C2): red what
+failed (`failed`, `invalid`, `missing`, `rejected`, `dirty`), yellow what needs attention
+(`outdated`, `stale`, `partial`, `unpushed`, `pending`, `blocked`, `no upstream`, `detached`,
+`gone`, `orphan`); what is fine is not coloured. The map is `_anfs_tone` in `table.sh`; a state
+added there is colored in every list. Also only on a terminal:
+
+- **A list fits the terminal**: when the rows are wider, the flexible column (the last, unless it
+  is the first or `STATUS`; `ANFS_TABLE_FLEX=<HEADER>` names another) is cut with `…`. Piped and
+  `--json` are whole.
+- **An empty declared list says so**, on stderr: `ppm: no packages` (`... match` with a pattern
+  or filter); a list sets `ANFS_TABLE_EMPTY` (the words) and `ANFS_TABLE_EMPTY_NEXT` (a `next:`
+  line) for its own (`ppm list`: `no packages installed`, `next: ppm list --all`).
+- A list of a person's things shows what they have, and `--all` what they could have (`ppm
+  list`; units/cli/06's L5); `--json` stays every row, for its readers.
 
 ### The Command Line (lib/anfs/cli.sh)
 
@@ -1608,6 +1619,25 @@ cli_dispatch "$@"
   puts the caller's back. Tests run a command the same way.
 - `cli_before_command`, if the tool defines it, runs between the line being read and the command.
   ppm uses it (below).
+- **Help has four levels** (units/cli/06-ux-review, H), sectioned and coloured in every tool
+  (`CLI_HELP_STYLE=classic` is the old block, until every tool is checked): `<tool>` alone is a
+  short overview (≤ 15 lines: `CLI_DESCRIPTION`, else package.yml's `description:`; the
+  `CLI_COMMON="list install ..."` commands with their summaries, else every name packed);
+  `-h` every command in a line and the global flags in one (≤ 40); `--help` and `help` add the
+  global flags in full, the topics and `cli_help_epilogue` (≤ 80); `<cmd> -h` its summary,
+  usage, arguments and flags (≤ 25); `<cmd> --help` the details, list flags, examples and
+  global flags too (≤ 60). Help wraps at the terminal's width, 80 when unknown, at most 100.
+  A concept longer than that is a topic: `cli_topic <name> "<summary>"` and a function
+  `topic_<name>`, shown by `<tool> help <name>`, listed by `help topics`. **Help never reads
+  the network or changes anything**: a tool that works before `cli_dispatch` (pcm's and pmm's
+  pulls, ppm's source check) skips that when `cli_wants_help "$@"`.
+- **Errors are short**: an unknown command is one line, the nearest command (`did you mean
+  install?`) and `next: <tool> -h`, never the help; a usage error is what is wrong, `usage:
+  ...`, and `next: <tool> <cmd> -h` (an unknown list key no longer lists the keys: they are on
+  that help).
+- `-v, --verbose`, before or after any command, as `-y`: `ANFS_VERBOSE` (exported). A child's
+  output (log.sh's `anfs_run`) is shown, indented, not only logged. A command's own `-v` wins
+  (`pmm image build -v`); `ppm path -v` became `--all`.
 - Every tool also takes `-d`/`--debug` and `--trace` before the command, `--json` anywhere,
   `--version` (the package's `package.yml` version unless the tool sets `CLI_VERSION`), `-h`/
   `--help`, `<command> --help` and `help <command>`.
@@ -1761,6 +1791,22 @@ aliases of these; don't write another):
   One catalog per process: a tool with two kinds loads one, uses it, then loads the other.
 
 ### Messages, Debugging and the Log (lib/anfs/log.sh)
+
+**An action's output** (units/cli/06-ux-review, A; ppm install is the reference): a line of what
+is about to happen when it is more than was named, `anfs_item <thing> <verb> [fact]` per thing
+(`anfs_item_width` first, so they align), `anfs_summary "<what>"` (time added past a second)
+when more than one thing was acted on or one failed, then `anfs_next <command>` when a next step
+is obvious. **A child's output (brew, mise, npm, git, podman compose, a hook) never reaches the
+terminal at default verbosity**: `anfs_run <label> -- <cmd>...` writes it to the run's log
+(`~/.local/state/anfs/runs/<tool>-<id>.log`, the newest `ANFS_RUNS_KEEP` kept); with `-v` it is
+shown indented; on failure its last 10 lines and the log's path are printed (with
+`ANFS_RUN_DEFER=true`, under the next `anfs_item`'s line). `ppm install`'s package messages are
+`note <pkg>: ...` lines after the summary. **An error that a command helps with** is
+`anfs_die_next <cmd> <msg>` / `anfs_fail_next <code> <cmd> <msg>`: `<tool>: <msg>`, then `next:
+<cmd>`. Colour, one map for every tool, only on a terminal (`NO_COLOR` off, `ANFS_COLOR=1`
+forces; `anfs_color_on [fd]`, `anfs_paint <fd> <tone> <text>`): red errors (anfs_die's tool
+name), yellow warnings (anfs_warn's), cyan a command (`next:`), dim what is secondary; the word
+is always there.
 
 Every tool says things through `anfs_info` (stdout), `anfs_warn`, `anfs_die`, `anfs_fail <code>`
 and `anfs_debug` (stderr, as `<tool>: <msg>`; the name is `$CLI_TOOL`). A tool's own `warn`/`die`
