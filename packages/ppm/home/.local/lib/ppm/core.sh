@@ -96,8 +96,8 @@ debug() {
 # User message aggregation — packages call user_message() during install. In $TMPDIR (a job's own
 # under anfs work run), /tmp when it is unset
 PPM_MSG_FILE=$(mktemp "${TMPDIR:-/tmp}/ppm-messages.XXXXXX")
-# (and the installer's skip list, installer.sh)
-trap 'rm -f "$PPM_MSG_FILE" ${PPM_SKIP_FILE:+"$PPM_SKIP_FILE"}' EXIT
+# (and the installer's skip list, installer.sh, and the run lock bin/ppm takes: lib/anfs/record.sh)
+trap 'rm -f "$PPM_MSG_FILE" ${PPM_SKIP_FILE:+"$PPM_SKIP_FILE"}; [ -z "${PPM_RUN_LOCK:-}" ] || anfs_record_unlock "$PPM_RUN_LOCK"' EXIT
 
 # Set by installer() before sourcing each package's install.sh
 PPM_CURRENT_PACKAGE=""

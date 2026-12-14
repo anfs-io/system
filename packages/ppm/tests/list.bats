@@ -42,7 +42,7 @@ setup() {
   mkdir -p "$PPM_INSTALLED_DIR"
   force=false yes=true
   cli_cmd list "Packages" --alias ls \
-    --table "PACKAGE:package STATUS:status VERSION:version :description :categories[]"
+    --table "PACKAGE:package STATUS:status VERSION:version :description :categories[] :by[]"
   # completion's cache, kept in the test's directories
   export XDG_CACHE_HOME="$T/cache"
 }
@@ -95,13 +95,13 @@ fixture() {
   [ "$output" = "$(printf 'stack/nvim\t-\t1.0.0')" ]
 }
 
-@test "list: an installed package no source has any more is listed, after the sources' ones" {
+@test "list: an installed package no source has any more is listed, after the sources' ones: gone" {
   fixture
   installed gone old 1.0.0
   ANFS_TABLE=tsv run list
-  [ "${lines[3]}" = "$(printf 'gone/old\tinstalled\t1.0.0')" ]
-  ANFS_TABLE=tsv run list --status=installed
-  [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\ngone/old\tinstalled\t1.0.0')" ]
+  [ "${lines[3]}" = "$(printf 'gone/old\tgone\t1.0.0')" ]
+  ANFS_TABLE=tsv run list --status=installed,gone
+  [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\ngone/old\tgone\t1.0.0')" ]
 }
 
 @test "list: patterns over PACKAGE (a glob with no / the name too), --sort" {
@@ -114,11 +114,11 @@ fixture() {
   [ "$status" -eq 64 ]
 }
 
-@test "list --json: package, status (null when not installed), version, description, categories; no installed key" {
+@test "list --json: package, status (null when not installed), version, description, categories, by; no installed key" {
   fixture
   ANFS_TABLE=json run list
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["categories","description","package","status","version"]]' ]
+  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","package","status","version"]]' ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/nvim") | .status' <<< "$output")" = "null" ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/zsh") | .status + " " + .version' <<< "$output")" = "outdated 0.9.0" ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/git") | .status + " " + .version' <<< "$output")" = "installed 0.2.0" ]
@@ -131,7 +131,7 @@ fixture() {
   printf 'version: 1.0.0\ncategories: pdt\n' > "$ANFS_SOURCES_HOME/stack/packages/nvim/package.yml"
   ANFS_TABLE=json run list
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["categories","description","package","status","version"]]' ]
+  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","package","status","version"]]' ]
   [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/git") | [.description, .categories]' <<< "$output")" = '["Git, with its config: aliases and hooks",["pde","ai"]]' ]
   [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/nvim") | [.description, .categories]' <<< "$output")" = '[null,["pdt"]]' ]
   [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/zsh") | [.description, .categories]' <<< "$output")" = '[null,[]]' ]

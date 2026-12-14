@@ -41,8 +41,9 @@ cmd_implode() {
   _implode_order ${installed[@]+"${installed[@]}"}
 
   # remover reads these through dynamic scoping; force stays false so a refusing pre_remove
-  # (pcm with containers running) stops the run instead of being overridden
-  local force=false keep_tracker=false
+  # (pcm with containers running) stops the run instead of being overridden. ignore_by: everything
+  # goes, whoever asked for it (remover skips by.sh's decision)
+  local force=false keep_tracker=false ignore_by=true
   local qualified rel tracked_dirs=""
   # Every directory a tracked file sits in: linking made them real, and unlinking leaves them
   # behind empty

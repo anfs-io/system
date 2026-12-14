@@ -106,6 +106,25 @@ file inside a directory link given its own platforms, a path that is not in `hom
 platform) is refused, with every error, and the package is not installed. The full table is core's
 AGENTS.md, "package.yml".
 
+## Who Asked: Removing and Pruning
+
+Each installed package's tracker (`~/.local/state/ppm/installed/<source>/<package>.yml`) says who
+asked for it, in `by:`: `hand` (you ran `ppm install`), `stack:<source>/<stack>` (`anfs install`
+of a stack), `dep:<source>/<package>` (an installed package depends on it). A tracker written
+before `by:` existed reads as `hand`, so nothing installed already is ever pruned unasked.
+
+- `ppm remove` lets go of your claim, and the package goes only when nobody else asks for it.
+  Otherwise it stays and ppm says who still asks (`keep   core/node: still asked for by
+  stack:core/system`). Removing what an installed package depends on is refused, naming it;
+  `-f` removes it anyway, saying what it breaks.
+- `anfs remove <stack>` lets go of the stack's claim the same way: what you also installed by
+  hand stays.
+- `ppm prune` removes what nobody asks for any more, such as the dependencies of a package you
+  removed (`-n` lists them).
+- A package whose source no longer has it (`gone` in `ppm list`) is removed from its tracker.
+- One ppm run at a time changes what is installed; another waits up to 10 seconds, then stops
+  with 75.
+
 ## Updates
 
 `anfs src update` pulls every source repo, and **skips any repo with uncommitted changes**. That is

@@ -45,7 +45,7 @@ setup() {
   CLI_OPT[yes]=true
   PPM_INSTALLED_DIR="$T/state/installed"
   cli_cmd list "Packages" --alias ls \
-    --table "PACKAGE:package STATUS:status VERSION:version :description :categories[]"
+    --table "PACKAGE:package STATUS:status VERSION:version :description :categories[] :by[]"
   cli_cmd "category list" "Categories" --table "CATEGORY:category PACKAGES:packages"
   export XDG_CACHE_HOME="$T/cache" ANFS_TABLE=tsv
 }

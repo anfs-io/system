@@ -1,0 +1,332 @@
+#!/usr/bin/env bats
+# ppm's records (plan resources/05-records): remove from the tracker (a gone package, a bare name's
+# installed layers only), atomic tracker writes and the run lock, who asked (by:), the dependents
+# guard, prune, and -c recorded. ppm's libs and anfs's are sourced from this clone, with $HOME,
+# every XDG dir, the sources and the state in the temp dir.
+# Run: bats packages/ppm/tests/records.bats
+
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL ANFS_RECORD_HELD "${!CLAUDE@}"
+
+teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
+
+setup() {
+  local lib="$BATS_TEST_DIRNAME/../home/.local/lib/ppm"
+  ANFS_LIB="$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs"
+  local anfs="$ANFS_LIB"
+
+  mkdir -p "$BATS_TEST_TMPDIR/home"
+  export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+  export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
+  export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
+  GITSRC_USER_LIST="$BATS_TEST_TMPDIR/user.list"
+  GITSRC_SYSTEM_LIST="$BATS_TEST_TMPDIR/system.list"
+  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_LINK_LOCAL=false
+  printf 'file:///x/user.git  user\n' > "$GITSRC_USER_LIST"
+  printf 'file:///x/core.git  core\n' > "$GITSRC_SYSTEM_LIST"
+  PPM_STATE_HOME="$XDG_STATE_HOME/ppm"
+  PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
+  export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
+  mkdir -p "$PPM_INSTALLED_DIR"
+  export ANFS_LOG=off ANFS_EVENTS=off
+  CLI_TOOL=ppm
+
+  # shellcheck source=/dev/null
+  source "$anfs/sources.sh"
+  source "$anfs/resolve.sh"
+  source "$anfs/cli.sh"
+  source "$anfs/log.sh"
+  source "$anfs/table.sh"
+  source "$anfs/callbacks.sh"
+  source "$anfs/link.sh"
+  source "$anfs/manifest.sh"
+  source "$anfs/files.sh"
+  source "$anfs/record.sh"
+  local bats_exit
+  bats_exit=$(trap -p EXIT)
+  source "$lib/core.sh"
+  eval "$bats_exit"
+  source "$anfs/platform.sh"
+  source "$lib/platform.sh"
+  source "$lib/packages.sh"
+  source "$lib/file.sh"
+  source "$lib/installer.sh"
+  source "$lib/by.sh"
+
+  collect_repos() {
+    anfs_sources packages
+    REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
+    REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
+  }
+  is_repo_name() { [[ -d "$ANFS_SOURCES_HOME/$1/packages" ]]; }
+  update_ppm_if_needed() { :; }
+  update_brew_if_needed() { :; }
+  brew_missing() { :; }
+  cask_missing() { :; }
+  system_pkg_missing() { :; }
+
+  config=false force=false reinstall=false skip_deps=false yes=true dry_run=false
+  PPM_CLAIM=hand
+  CLI_OPT[yes]=true
+  MARK="$BATS_TEST_TMPDIR/hooks"
+  cli_cmd list "Packages" --alias ls \
+    --table "PACKAGE:package STATUS:status VERSION:version :description :categories[] :by[]"
+
+  # core/base, with a user layer over one of its files; core/app depends on base by bare name;
+  # core/tool depends on nothing. Each install.sh leaves its name in $MARK for each hook.
+  pkg core base; file core base .config/base/rc core; hooks core base
+  pkg user base; file user base .config/base/user user; hooks user base
+  pkg core app; echo "depends: [base]" >> "$(meta core app)"; file core app .config/app/rc app; hooks core app
+  pkg core tool; file core tool .config/tool/rc tool; hooks core tool
+}
+
+meta() { echo "$ANFS_SOURCES_HOME/$1/packages/$2/package.yml"; }
+pkg() { mkdir -p "$ANFS_SOURCES_HOME/$1/packages/$2"; echo "version: 0.1.0" > "$(meta "$1" "$2")"; }
+file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3")"; echo "$4" > "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3"; }
+hooks() {
+  printf 'post_install() { echo "install %s/%s" >> "%s"; }\npost_remove() { echo "remove %s/%s" >> "%s"; }\n' \
+    "$1" "$2" "$MARK" "$1" "$2" "$MARK" > "$ANFS_SOURCES_HOME/$1/packages/$2/install.sh"
+}
+tracker() { echo "$PPM_INSTALLED_DIR/$1.yml"; }
+by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
+
+# --- Step 2: remove from the record ---------------------------------------------------------------
+
+@test "remove: a package no source has any more is undone from its tracker, and list says gone" {
+  cmd_install core/tool >/dev/null
+  [ -L "$HOME/.config/tool/rc" ]
+  rm -rf "$ANFS_SOURCES_HOME/core/packages/tool"
+  ANFS_TABLE=tsv run cli_call list
+  [[ "$output" == *"core/tool	gone	0.1.0"* ]]
+  run cmd_remove core/tool
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Remove core/tool (no source has it any more"* ]]
+  [ ! -L "$HOME/.config/tool/rc" ]
+  [ ! -e "$(tracker core/tool)" ]
+}
+
+@test "remove: a gone package's link the person repointed elsewhere stays" {
+  cmd_install core/tool >/dev/null
+  rm -rf "$ANFS_SOURCES_HOME/core/packages/tool"
+  rm "$HOME/.config/tool/rc"; echo mine > "$BATS_TEST_TMPDIR/mine"; ln -s "$BATS_TEST_TMPDIR/mine" "$HOME/.config/tool/rc"
+  run cmd_remove tool
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/.config/tool/rc" ]
+  [ ! -e "$(tracker core/tool)" ]
+}
+
+@test "remove: a bare name takes only the layers installed, and runs only their hooks" {
+  cmd_install core/base >/dev/null
+  rm -f "$MARK"
+  run cmd_remove base
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Remove core/base"* ]]
+  [[ "$output" != *"user/base"* ]]
+  [ "$(cat "$MARK")" = "remove core/base" ]
+  [ "${PPM_REMOVED[*]:-}" = "" ] || true
+  remover base >/dev/null
+  [ "${PPM_REMOVED[*]:-}" = "" ]
+}
+
+@test "remove: a bare name nothing installed says so and runs no hook" {
+  run cmd_remove tool
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Not installed: tool"* ]]
+  [ ! -e "$MARK" ]
+}
+
+# --- Step 3: safe writes, the run lock -------------------------------------------------------------
+
+@test "trackers are written whole, with no temp file left beside them" {
+  cmd_install core/app >/dev/null
+  [ "$(yq -r '.version' "$(tracker core/app)")" = 0.1.0 ]
+  [ -z "$(find "$PPM_INSTALLED_DIR" -name '.*tmp*')" ]
+  meta_add_resource core tool things /x/y
+  [ "$(yq -r '.resources.things[0]' "$(tracker core/tool)")" = /x/y ]
+  [ -z "$(find "$PPM_INSTALLED_DIR" -name '.*tmp*')" ]
+}
+
+@test "a resource handler's seed is no install of its own: the install's claims are its by" {
+  meta_add_resource core base things /x/y
+  cmd_install core/app >/dev/null
+  [ "$(by core/base)" = "dep:core/app" ]
+  [ "$(yq -r '.resources.things[0]' "$(tracker core/base)")" = /x/y ]
+}
+
+@test "the run lock: another run's is 75, the holder's children pass, a dead holder's is broken" {
+  local lock="$PPM_STATE_HOME/run.lock"
+  sleep 30 & local holder=$!
+  mkdir -p "$lock"; echo "$holder" > "$lock/pid"
+  run anfs_record_lock "$lock" 3
+  [ "$status" -eq 75 ]
+  # a child of the holder (ANFS_RECORD_HELD names it): passes, and its unlock leaves the lock
+  ANFS_RECORD_HELD="$lock=$holder" run bash -c "source '$ANFS_LIB/files.sh'; source '$ANFS_LIB/record.sh'; anfs_record_lock '$lock' 3 && anfs_record_unlock '$lock'"
+  [ "$status" -eq 0 ]
+  [ -d "$lock" ]
+  kill "$holder"; wait "$holder" 2>/dev/null || true
+  run anfs_record_lock "$lock" 3
+  [ "$status" -eq 0 ]
+}
+
+# --- Step 4: by ---------------------------------------------------------------------------------------
+
+@test "by: a package asked for is hand, its dependencies dep:<layer>, every layer" {
+  cmd_install core/app >/dev/null
+  [ "$(by core/app)" = hand ]
+  [ "$(by core/base)" = "dep:core/app" ]
+  [ "$(by user/base)" = "dep:core/app" ]
+}
+
+@test "by: a stack's install is stack:<id>; an installed one it names is left as is and claimed" {
+  cmd_install core/tool >/dev/null
+  rm -f "$MARK"
+  PPM_CLAIM=stack:core/system run cmd_install core/tool core/app
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"now asked for by stack:core/system too: tool"* ]]
+  [ "$(grep -c 'install core/tool' "$MARK")" -eq 0 ]
+  [ "$(by core/tool)" = "hand stack:core/system" ]
+  [ "$(by core/app)" = "stack:core/system" ]
+}
+
+@test "by: an installed and current dependency left as is still gets its dep: claim" {
+  cmd_install base >/dev/null
+  [ "$(by core/base)" = hand ]
+  run cmd_install core/app
+  [[ "$output" == *"left as is"* ]]
+  [ "$(by core/base)" = "hand dep:core/app" ]
+}
+
+@test "by: a tracker with none (written before by:) is hand, and keeps hand when written again" {
+  cmd_install core/tool >/dev/null
+  yq -i 'del(.by)' "$(tracker core/tool)"
+  [ "$(_ppm_by core tool)" = hand ]
+  PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
+  [ "$(by core/tool)" = "hand stack:core/system" ]
+  # nothing old is ever pruned unasked
+  yq -i 'del(.by)' "$(tracker core/tool)"
+  dry_run=true run cmd_prune
+  [[ "$output" == *"Nothing to prune"* ]]
+}
+
+@test "remove: a stack lets go; what the person also asked for stays, saying who asks" {
+  cmd_install core/tool >/dev/null
+  PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
+  PPM_CLAIM=stack:core/system run cmd_remove core/tool
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"keep   core/tool: still asked for by hand"* ]]
+  [ "$(by core/tool)" = hand ]
+  [ -L "$HOME/.config/tool/rc" ]
+  run cmd_remove core/tool
+  [ "$status" -eq 0 ]
+  [ ! -e "$(tracker core/tool)" ]
+}
+
+@test "remove: by hand, what a stack also asks for stays" {
+  PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
+  cmd_install core/tool >/dev/null
+  run cmd_remove tool
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"keep   core/tool: still asked for by stack:core/system"* ]]
+  [ "$(by core/tool)" = stack:core/system ]
+}
+
+@test "remove: what an installed package depends on is refused, naming it; nothing changes" {
+  cmd_install core/app >/dev/null
+  cmd_install core/base >/dev/null
+  rm -f "$MARK"
+  run cmd_remove core/base
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Not removed: core/base is needed by core/app"* ]]
+  [ "$(by core/base)" = "dep:core/app hand" ]
+  [ ! -e "$MARK" ]
+}
+
+@test "remove: a dependent installed before by: (its package.yml) refuses too" {
+  cmd_install core/app >/dev/null
+  yq -i 'del(.by)' "$(tracker core/base)"
+  run cmd_remove core/base
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"needed by core/app"* ]]
+}
+
+@test "remove -f: removed anyway, saying what it breaks" {
+  cmd_install core/app >/dev/null
+  force=true run cmd_remove core/base
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"although it is asked for by dep:core/app"* ]]
+  [[ "$output" == *"it breaks what depends on it: core/app"* ]]
+  [ ! -e "$(tracker core/base)" ]
+}
+
+@test "remove: a package and what it depends on together, in either order" {
+  cmd_install core/app base >/dev/null
+  run cmd_remove base core/app
+  [ "$status" -eq 0 ]
+  [ ! -e "$(tracker core/app)" ]
+  [ ! -e "$(tracker core/base)" ]
+  [ ! -e "$(tracker user/base)" ]
+}
+
+@test "remove: a dependent gone drops its dep: claims; prune takes what nobody asks for" {
+  cmd_install core/app >/dev/null
+  run cmd_remove core/app
+  [ "$status" -eq 0 ]
+  [ "$(by core/base)" = "" ]
+  [ -e "$(tracker core/base)" ]
+  dry_run=true run cmd_prune
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"core/base"*"user/base"* || "$output" == *"user/base"*"core/base"* ]]
+  [ -e "$(tracker core/base)" ]
+  run cmd_prune
+  [ "$status" -eq 0 ]
+  [ ! -e "$(tracker core/base)" ]
+  [ ! -e "$(tracker user/base)" ]
+  run cmd_prune
+  [[ "$output" == *"Nothing to prune"* ]]
+}
+
+@test "prune: dependents first, and a stale dep: claim does not count" {
+  cmd_install core/app >/dev/null
+  # core/app asked for by nobody: it goes, then what it held
+  anfs_record_set_by "$(tracker core/app)" .
+  yq -i '.by += ["dep:core/gone"]' "$(tracker core/base)"
+  _ppm_prune_plan
+  [ "${PPM_PRUNE[0]}" = core/app ]
+  [ "${#PPM_PRUNE[@]}" -eq 3 ]
+}
+
+@test "ppm move: the dependents' dep: claims follow the moved package" {
+  cmd_install core/app >/dev/null
+  _ppm_by_rename_dep core/app user/app
+  [ "$(by core/base)" = "dep:user/app" ]
+}
+
+@test "list --json: by, and gone" {
+  cmd_install core/app >/dev/null
+  ANFS_TABLE=json run cli_call list
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '.[] | select(.package == "core/base") | .by | join(" ")' <<< "$output")" = "dep:core/app" ]
+  [ "$(yq -p json -r '.[] | select(.package == "core/app") | .by | join(" ")' <<< "$output")" = hand ]
+}
+
+@test "-c: recorded as config_only, and cleared by a full install" {
+  config=true cmd_install core/tool >/dev/null
+  [ "$(yq -r '.config_only' "$(tracker core/tool)")" = true ]
+  run cmd_show core/tool
+  [[ "$output" == *"config only (-c)"* ]]
+  [[ "$output" == *"Asked for by: hand"* ]]
+  cmd_install core/tool >/dev/null
+  [ "$(yq -r '.config_only // "none"' "$(tracker core/tool)")" = none ]
+  # a -c install over a full one does not make it config only
+  config=true cmd_install core/tool >/dev/null
+  [ "$(yq -r '.config_only // "none"' "$(tracker core/tool)")" = none ]
+}
+
+@test "reinstall (-r) keeps the tracker's by" {
+  PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
+  reinstall=true run cmd_install core/tool
+  [ "$status" -eq 0 ]
+  [ "$(by core/tool)" = "stack:core/system hand" ]
+}

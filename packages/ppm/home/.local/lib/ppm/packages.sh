@@ -294,9 +294,20 @@ _tracker_path() {
   echo "$PPM_INSTALLED_DIR/$1/$2.yml"
 }
 
+# A tracker's text, written atomically (lib/anfs/record.sh: temp, fsync, rename), so a reader or a
+# crash never meets half a tracker. Plain when the record library is not loaded (a test's subset).
+# Usage: _tracker_write <tracker> <text>
+_tracker_write() {
+  if declare -F anfs_record_write >/dev/null; then anfs_record_write "$1" "$2"
+  else mkdir -p "$(dirname "$1")" && printf '%s' "$2" > "$1"; fi
+}
+
 # Record a package as installed with its stowed files and the brew formulas and casks ppm
 # installed for it. Dependencies recorded by an earlier install are kept, so a later install that
-# finds them already present doesn't lose track of who installed them.
+# finds them already present doesn't lose track of who installed them. Who asks for it (by:) is
+# what the tracker had (hand when it had none: written before by: existed) and what this run adds
+# (by.sh's _ppm_by_new: hand, stack:<id>, dep:<layer>); hand when that is nobody. config_only: true
+# when this run is -c and the package was not installed in full before.
 # Usage: meta_mark_installed <repo_name> <package_name> <package_dir> <files> [brew_names] [cask_names] [links]
 # files are newline-separated (a directory link is one); brew/cask names are whitespace-separated;
 # links are the links out of the tree (links: {src}), "<dest>\t<src>" lines
@@ -312,55 +323,74 @@ meta_mark_installed() {
   timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
   # Read before the tracker is rewritten
-  local brew cask resources=""
+  local brew cask resources="" by="" had=false was_config=false c
   brew=$(_list_add "$(meta_installed_deps "$repo_name" "$pkg_name" brew)" $new_brew)
   cask=$(_list_add "$(meta_installed_deps "$repo_name" "$pkg_name" cask)" $new_cask)
-  # Resource handlers run before this write, so their record has to survive it
-  [[ -f "$tracker" ]] && resources=$(yq -r 'select(.resources != null) | {"resources": .resources}' "$tracker" 2>/dev/null)
+  if [[ -f "$tracker" ]]; then
+    # Resource handlers run before this write, so their record has to survive it
+    resources=$(yq -r 'select(.resources != null) | {"resources": .resources}' "$tracker" 2>/dev/null)
+    # A tracker with a version was an install; one without is a resource handler's seed
+    if yq -e 'has("version")' "$tracker" >/dev/null 2>&1; then
+      had=true
+      [[ "$(yq -r '.config_only // false' "$tracker" 2>/dev/null)" != true ]] || was_config=true
+      by=$(yq -r '(.by // ["hand"]) | .[]' "$tracker" 2>/dev/null) || by=hand
+    else
+      by=$(yq -r '(.by // []) | .[]' "$tracker" 2>/dev/null) || by=""
+    fi
+  fi
+  ! declare -F _ppm_by_new >/dev/null || by=$(_list_add "$by" $(_ppm_by_new "$repo_name/$pkg_name"))
+  [[ -n "$by" ]] || by=hand
 
-  mkdir -p "$(dirname "$tracker")"
+  local text
+  text="version: $version"$'\n'"installed_at: \"$timestamp\""$'\n'
+  text+="by:"$'\n'
+  while IFS= read -r c; do
+    [[ -z "$c" ]] || text+="  - \"$c\""$'\n'
+  done <<< "$by"
+  if ${config:-false} && { ! $had || $was_config; }; then
+    text+="config_only: true"$'\n'
+  fi
+  if [[ -n "$stowed_files" ]]; then
+    text+="files:"$'\n'
+    # double-quoted, so a name YAML reads specially ([, -, *, &, !, #, :, a number) stays a
+    # string; trackers written before this, unquoted, still read
+    local f
+    while IFS= read -r f; do
+      [[ -n "$f" ]] || continue
+      f="${f//\\/\\\\}"
+      text+="  - \"${f//\"/\\\"}\""$'\n'
+    done <<< "$stowed_files"
+  fi
+  if [[ -n "$links" ]]; then
+    text+="links:"$'\n'
+    local dest src
+    while IFS=$'\t' read -r dest src; do
+      [[ -n "$dest" ]] || continue
+      dest="${dest//\\/\\\\}" src="${src//\\/\\\\}"
+      text+="  - {dest: \"${dest//\"/\\\"}\", src: \"${src//\"/\\\"}\"}"$'\n'
+    done <<< "$links"
+  fi
+  if [[ -n "$brew$cask" ]]; then
+    text+="installed_deps:"$'\n'
+    [[ -z "$brew" ]] || text+="  brew:"$'\n'"$(printf '    - %s\n' $brew)"$'\n'
+    [[ -z "$cask" ]] || text+="  cask:"$'\n'"$(printf '    - %s\n' $cask)"$'\n'
+  fi
+  [[ -z "$resources" ]] || text+="$resources"$'\n'
 
-  {
-    echo "version: $version"
-    echo "installed_at: \"$timestamp\""
-    if [[ -n "$stowed_files" ]]; then
-      echo "files:"
-      # double-quoted, so a name YAML reads specially ([, -, *, &, !, #, :, a number) stays a
-      # string; trackers written before this, unquoted, still read
-      echo "$stowed_files" | while IFS= read -r f; do
-        [[ -n "$f" ]] || continue
-        f="${f//\\/\\\\}"
-        printf '  - "%s"\n' "${f//\"/\\\"}"
-      done
-    fi
-    if [[ -n "$links" ]]; then
-      echo "links:"
-      local dest src
-      while IFS=$'\t' read -r dest src; do
-        [[ -n "$dest" ]] || continue
-        dest="${dest//\\/\\\\}" src="${src//\\/\\\\}"
-        printf '  - {dest: "%s", src: "%s"}\n' "${dest//\"/\\\"}" "${src//\"/\\\"}"
-      done <<< "$links"
-    fi
-    if [[ -n "$brew$cask" ]]; then
-      echo "installed_deps:"
-      [[ -z "$brew" ]] || { echo "  brew:"; printf '    - %s\n' $brew; }
-      [[ -z "$cask" ]] || { echo "  cask:"; printf '    - %s\n' $cask; }
-    fi
-    [[ -z "$resources" ]] || printf '%s\n' "$resources"
-  } > "$tracker"
+  _tracker_write "$tracker" "$text" || { ppm_fail "could not write $tracker"; return 1; }
 }
 
 # Record a path a resource handler created, so remove can find it without re-reading package.yml
 # (the package directory may be gone by then). Seeds the tracker when the handler runs before
-# meta_mark_installed has written one, which is the normal order on a first install.
+# meta_mark_installed has written one, which is the normal order on a first install (a seed has no
+# version, so it is no install of its own: by: comes from the install).
 # Usage: meta_add_resource <repo_name> <package_name> <key> <path>
 meta_add_resource() {
-  local tracker
+  local tracker out
   tracker=$(_tracker_path "$1" "$2")
-  mkdir -p "$(dirname "$tracker")"
-  [[ -s "$tracker" ]] || echo '{}' > "$tracker"
-  K="$3" P="$4" yq -i '.resources[strenv(K)] = ((.resources[strenv(K)] // []) + [strenv(P)] | unique)' "$tracker"
+  [[ -s "$tracker" ]] || _tracker_write "$tracker" $'{}\n' || return 1
+  out=$(K="$3" P="$4" yq '.resources[strenv(K)] = ((.resources[strenv(K)] // []) + [strenv(P)] | unique)' "$tracker") || return 1
+  _tracker_write "$tracker" "$out"$'\n'
 }
 
 # Paths a resource handler recorded for a package, one per line
@@ -439,10 +469,11 @@ meta_installed_deps() {
 # Add a file to a package's install tracker (creating the tracker if needed)
 _tracker_add_file() {
   local repo="$1" pkg="$2" pkg_dir="$3" rel="$4"
-  local tracker
+  local tracker out
   tracker=$(_tracker_path "$repo" "$pkg")
   if [[ -f "$tracker" ]]; then
-    F="$rel" yq -i '.files = ((.files // []) + [strenv(F)] | unique)' "$tracker"
+    out=$(F="$rel" yq '.files = ((.files // []) + [strenv(F)] | unique)' "$tracker") || return 1
+    _tracker_write "$tracker" "$out"$'\n'
   else
     meta_mark_installed "$repo" "$pkg" "$pkg_dir" "$(_pkg_links "$pkg_dir")"
   fi
@@ -450,23 +481,25 @@ _tracker_add_file() {
 
 # Remove a file from a package's install tracker
 _tracker_remove_file() {
-  local tracker
+  local tracker out
   tracker=$(_tracker_path "$1" "$2")
   [[ -f "$tracker" ]] || return 0
-  F="$3" yq -i 'del(.files[] | select(. == strenv(F)))' "$tracker"
+  out=$(F="$3" yq 'del(.files[] | select(. == strenv(F)))' "$tracker") || return 1
+  _tracker_write "$tracker" "$out"$'\n'
 }
 
 # --- Commands ---
 
 # ppm list: every package of the loaded sources, in their order, then each installed one no source
-# has any more (its tracker's). One row each: its name, its status and a version; --json adds its
-# description and categories. The columns are the command's (cli_cmd --table): the patterns, the
-# filters (--status=installed,outdated: what is installed; --categories=ai) and --sort are the
-# standard list flags (lib/anfs/table.sh).
+# has any more (its tracker's: gone). One row each: its name, its status and a version; --json adds
+# its description, categories and who asked for it (by). The columns are the command's (cli_cmd
+# --table): the patterns, the filters (--status=installed,outdated: what is installed;
+# --categories=ai) and --sort are the standard list flags (lib/anfs/table.sh).
 cmd_list() {
   local pkg line
-  local -A PPM_LIST_ABOUT=() seen=()
+  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() seen=()
   _list_about
+  _list_by
   collect_packages
   {
     for pkg in ${PACKAGES[@]+"${PACKAGES[@]}"}; do
@@ -481,6 +514,15 @@ cmd_list() {
       _list_row "$line"
     done
   } | anfs_table
+}
+
+# PPM_LIST_BY["repo/pkg"]: who asks for each installed layer, space-separated (by.sh's reading of
+# the trackers, one yq call); nothing without by.sh (a test's subset)
+_list_by() {
+  declare -F _ppm_by_load >/dev/null || return 0
+  _ppm_by_load
+  local q
+  for q in "${!PPM_BY_OF[@]}"; do PPM_LIST_BY[$q]="${PPM_BY_OF[$q]}"; done
 }
 
 # ppm category list: each category the loaded sources declare, with its number of names
@@ -506,21 +548,24 @@ _list_about() {
 }
 
 # One row of ppm list for "repo/pkg": installed (the source's version is the tracker's, or not
-# newer), outdated (the source's is newer) or empty (not installed; - on a terminal, null in
+# newer), outdated (the source's is newer), gone (installed, and no source has the package any
+# more: ppm remove takes it away from its tracker) or empty (not installed; - on a terminal, null in
 # JSON). The version is the installed one when installed, else the source's.
 _list_row() {
-  local have src
-  src=$(_installed_version "$ANFS_SOURCES_HOME/${1%%/*}/packages/${1#*/}/package.yml")
+  local have src meta="$ANFS_SOURCES_HOME/${1%%/*}/packages/${1#*/}/package.yml"
+  src=$(_installed_version "$meta")
   if [[ ! -f "$PPM_INSTALLED_DIR/$1.yml" ]]; then
-    anfs_row "$1" "" "$src" "${PPM_LIST_ABOUT[$1]:-}"
+    anfs_row "$1" "" "$src" "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US"
     return
   fi
   have=$(_installed_version "$PPM_INSTALLED_DIR/$1.yml")
-  if [[ -n "$src" && "$src" != "$have" && "$src" != "?" \
+  if [[ ! -f "$meta" ]]; then
+    anfs_row "$1" gone "$have" "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US${PPM_LIST_BY[$1]:-}"
+  elif [[ -n "$src" && "$src" != "$have" && "$src" != "?" \
         && "$(printf '%s\n%s\n' "$have" "$src" | sort -V | tail -n1)" == "$src" ]]; then
-    anfs_row "$1" outdated "$have" "${PPM_LIST_ABOUT[$1]:-}"
+    anfs_row "$1" outdated "$have" "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US${PPM_LIST_BY[$1]:-}"
   else
-    anfs_row "$1" installed "$have" "${PPM_LIST_ABOUT[$1]:-}"
+    anfs_row "$1" installed "$have" "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US${PPM_LIST_BY[$1]:-}"
   fi
 }
 
@@ -602,7 +647,12 @@ cmd_show() {
     if meta_is_installed "$repo_name" "$package_name"; then
       local inst_version
       inst_version=$(meta_installed_version "$repo_name" "$package_name")
-      echo "Status: installed (v${inst_version})"
+      local cfg=""
+      [[ "$(yq -r '.config_only // false' "$(_tracker_path "$repo_name" "$package_name")" 2>/dev/null)" != true ]] ||
+        cfg=", config only (-c): no hooks, no declared software"
+      echo "Status: installed (v${inst_version}${cfg})"
+      ! declare -F _ppm_by >/dev/null ||
+        echo "Asked for by: $(_ppm_by "$repo_name" "$package_name" | paste -sd, - | sed 's/,/, /g')"
 
       for manager in brew cask; do
         names=$(meta_installed_deps "$repo_name" "$package_name" "$manager")

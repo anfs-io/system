@@ -99,6 +99,8 @@ cmd_move() {
     user_message "$id was not installed: ppm install $to/$pkg links it"
   fi
   _move_rename "$id" "$to/$pkg"
+  # the dependents' dep: claims on what it depends on follow it (by.sh)
+  ! declare -F _ppm_by_rename_dep >/dev/null || _ppm_by_rename_dep "$id" "$to/$pkg"
   PPM_CURRENT_PACKAGE=""
   flush_user_messages
 }

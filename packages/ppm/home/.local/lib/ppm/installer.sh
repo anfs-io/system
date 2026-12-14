@@ -38,6 +38,8 @@ cmd_install() {
 
   if ! $skip_deps; then
     resolve_deps "${EXPANDED_PACKAGES[@]}"
+    # who asks for what (by.sh): planned before the satisfied are dropped, which keep their claims
+    $dry || ! declare -F _ppm_by_plan >/dev/null || _ppm_by_plan
     $reinstall || _drop_satisfied_deps
   else
     # Skip deps mode: just resolve the requested packages, no transitive deps
@@ -51,6 +53,7 @@ cmd_install() {
         RESOLVE_DIRS+=("$pkg_dir")
       done <<< "$matches"
     done
+    $dry || ! declare -F _ppm_by_plan >/dev/null || _ppm_by_plan
   fi
 
   local i unsupported=""
@@ -95,6 +98,7 @@ cmd_install() {
     idx=$((idx + 1))
   done
 
+  ! declare -F _ppm_by_apply_kept >/dev/null || _ppm_by_apply_kept
   ${config:-false} || _mise_install_declared
   _ppm_callback_emit package.installed ${RESOLVE_ORDER[@]+"${RESOLVE_ORDER[@]}"}
   flush_user_messages
@@ -104,8 +108,12 @@ cmd_install() {
 # EXPANDED_PACKAGES names whose every resolved layer is installed and current (the tracker's
 # version is the source's). Its links, hooks and tracker are left as they are; -r installs it again.
 # A name whose layers are not all installed, or one of them outdated, is installed whole.
+# A stack's install (PPM_CLAIM stack:<id>, anfs install) leaves a name it names as it is too when
+# every layer is installed, at any version: the stack asks for it to be there, and its claim is
+# recorded (by.sh) as for a satisfied dependency.
 _drop_satisfied_deps() {
-  local i j name spec named layer dir have want satisfied kept=""
+  local i j name spec named layer dir have want satisfied kept="" claimed="" stack=false
+  case "${PPM_CLAIM:-hand}" in stack:*) stack=true ;; esac
   local -a order=() dirs=()
   i=0
   while [[ $i -lt ${#RESOLVE_ORDER[@]} ]]; do
@@ -118,16 +126,19 @@ _drop_satisfied_deps() {
       [[ "${spec##*/}" == "$name" ]] && named=true
     done
     satisfied=true
-    $named && satisfied=false
+    $named && ! $stack && satisfied=false
     layer=$i
     while $satisfied && [[ $layer -lt $j ]]; do
       dir="${RESOLVE_DIRS[$layer]}"
       have=$(_installed_version "$PPM_INSTALLED_DIR/${RESOLVE_ORDER[$layer]}.yml")
       want=$(_installed_version "$dir/package.yml")
-      [[ -n "$have" && "$have" == "$want" ]] || satisfied=false
+      if $named; then [[ -n "$have" ]] || satisfied=false
+      else [[ -n "$have" && "$have" == "$want" ]] || satisfied=false; fi
       layer=$((layer + 1))
     done
-    if $satisfied; then
+    if $satisfied && $named; then
+      claimed="$claimed $name"
+    elif $satisfied; then
       kept="$kept $name"
     else
       for ((layer = i; layer < j; layer++)); do
@@ -140,6 +151,7 @@ _drop_satisfied_deps() {
   RESOLVE_ORDER=(${order[@]+"${order[@]}"})
   RESOLVE_DIRS=(${dirs[@]+"${dirs[@]}"})
   [[ -z "$kept" ]] || echo "Installed and current, left as is (-r installs them again):$kept"
+  [[ -z "$claimed" ]] || echo "Installed, left as is, now asked for by ${PPM_CLAIM:-hand} too:$claimed"
 }
 
 # `ppm install -n`: each resolved layer's plan, as an install would carry it out (lib/anfs/link.sh),
@@ -172,6 +184,7 @@ cmd_remove() {
   remover "${EXPANDED_PACKAGES[@]}"
   _ppm_callback_emit package.removed ${PPM_REMOVED[@]+"${PPM_REMOVED[@]}"}
   flush_user_messages
+  return "${PPM_REMOVE_RC:-0}"
 }
 
 # --- Lifecycle ---
@@ -246,61 +259,142 @@ install_single_package() {
   _ppm_emit_installed "$repo_name" "$pkg_name" "$ppm_ev_from"
 }
 
-# Remove packages by name; "pkg" removes every layer, "repo/pkg" only that one
+# Remove packages by name: "pkg" every layer of it that is installed, "repo/pkg" that one (its
+# hooks run even when it is not installed, as they always have); a layer installed whose package no
+# source has any more is undone from its tracker. Who asks decides (by.sh): the run's claim
+# (PPM_CLAIM) is dropped, and a layer goes only when nobody else asks for it; one refused because
+# other packages depend on it is tried again once the rest are gone (`ppm remove app base`, in any
+# order). PPM_REMOVE_RC is 1 when one was refused. A reinstall (keep_tracker) only re-links;
+# implode (ignore_by) removes whoever asked.
 # Arguments: package_spec [package_spec ...]
 remover() {
   collect_repos
-  local pkg pkg_name matches repo_index repo_name pkg_dir has_hook
+  local pkg found layers="" pending next progress repo_name pkg_name pkg_dir
+  PPM_REMOVE_RC=0
 
   for pkg in "$@"; do
-    pkg_name="${pkg##*/}"
-    matches=$(find_package_dirs "$pkg") || continue
+    found=$(_remove_layers "$pkg")
+    if [[ -z "$found" ]]; then
+      ${keep_tracker:-false} || echo "Not installed: $pkg"
+      continue
+    fi
+    layers="$layers$found"$'\n'
+  done
 
-    # fd 3 keeps hooks that read stdin from consuming the match list
-    while IFS=$'\t' read -r -u 3 repo_index repo_name pkg_dir; do
-      PPM_CURRENT_PACKAGE="$repo_name/$pkg_name"
-      echo "Remove $repo_name/$pkg_name"
+  pending="$layers"
+  while [[ -n "$pending" ]]; do
+    next="" progress=false
+    # fd 3 keeps hooks that read stdin from consuming the list
+    while IFS=$'\t' read -r -u 3 repo_name pkg_name pkg_dir; do
+      [[ -n "$repo_name" ]] || continue
+      if ! ${keep_tracker:-false} && ! ${ignore_by:-false} && declare -F _ppm_remove_decide >/dev/null &&
+         meta_is_installed "$repo_name" "$pkg_name"; then
+        _ppm_remove_decide "$repo_name" "$pkg_name"
+        case "$REPLY" in
+          keep) echo "$PPM_DECIDE_MSG"; continue ;;
+          refuse) next="$next$repo_name"$'\t'"$pkg_name"$'\t'"$pkg_dir"$'\n'; continue ;;
+        esac
+        [[ -z "$PPM_DECIDE_MSG" ]] || echo "$PPM_DECIDE_MSG"
+      fi
+      _remove_layer "$repo_name" "$pkg_name" "$pkg_dir"
+      progress=true
+    done 3<<< "$pending"
+    [[ -n "$next" ]] || break
+    if ! $progress; then
+      while IFS=$'\t' read -r repo_name pkg_name pkg_dir; do
+        [[ -n "$repo_name" ]] || continue
+        _ppm_remove_decide "$repo_name" "$pkg_name"
+        echo "$PPM_DECIDE_MSG" >&2
+      done <<< "$next"
+      PPM_REMOVE_RC=1
+      break
+    fi
+    pending="$next"
+  done
+}
 
-      [[ -f "$pkg_dir/install.sh" ]] && has_hook=true || has_hook=false
+# The layers a remove of <spec> touches, "repo<TAB>pkg<TAB>dir" each (dir empty: the source has no
+# such package any more, only the tracker is left)
+# Usage: _remove_layers <spec>
+_remove_layers() {
+  local spec="$1" name="${1##*/}" matches idx repo dir t seen=" "
+  matches=$(find_package_dirs "$spec" 2>/dev/null) || matches=""
+  while IFS=$'\t' read -r idx repo dir; do
+    [[ -n "$repo" ]] || continue
+    seen="$seen$repo "
+    if [[ "$spec" != */* ]] && ! meta_is_installed "$repo" "$name"; then continue; fi
+    printf '%s\t%s\t%s\n' "$repo" "$name" "$dir"
+  done <<< "$matches"
+  for t in "$PPM_INSTALLED_DIR"/*/"$name".yml; do
+    [[ -f "$t" ]] || continue
+    repo="${t%/*}"
+    repo="${repo##*/}"
+    case "$seen" in *" $repo "*) continue ;; esac
+    [[ "$spec" != */* || "${spec%%/*}" == "$repo" ]] || continue
+    printf '%s\t%s\t\n' "$repo" "$name"
+  done
+}
 
-      # Phase 1: pre_remove hook — a non-zero return aborts the removal unless -f
-      if $has_hook; then
-        if ! ( source "$pkg_dir/install.sh"; ! type pre_remove &>/dev/null || pre_remove ); then
-          if ${force:-false}; then
-            echo "Warning: pre_remove failed for $repo_name/$pkg_name; continuing (-f)"
-          else
-            echo "Aborted: $repo_name/$pkg_name not removed (use -f to force)"
-            _ppm_publish failed "$repo_name" "$pkg_name" step=pre_remove "error=pre_remove refused"
-            exit 1
-          fi
+# Remove one layer: pre_remove (a refusal stops the run unless -f), unlink, remove_<os> and
+# post_remove, then (not for a reinstall) its resources, the software ppm installed for it, the
+# backups, the tracker and its callback. A layer whose package is gone (no <dir>) is undone from
+# its tracker alone: its links that still point where the package was, its links out of the tree.
+# Usage: _remove_layer <repo> <pkg> [package_dir]
+_remove_layer() {
+  local repo_name="$1" pkg_name="$2" pkg_dir="${3:-}" has_hook=false files rel
+  PPM_CURRENT_PACKAGE="$repo_name/$pkg_name"
+
+  if [[ -z "$pkg_dir" ]]; then
+    echo "Remove $repo_name/$pkg_name (no source has it any more: undone from its tracker)"
+    files=$(meta_installed_files "$repo_name" "$pkg_name")
+    [[ -z "$files" ]] ||
+      anfs_unlink "$ANFS_SOURCES_HOME/$repo_name/packages/$pkg_name/home" "$HOME" <(printf '%s\n' "$files")
+    while IFS=$'\t' read -r rel pkg_dir; do
+      [[ -z "$rel" ]] || anfs_unlink_src "$HOME/$rel" "$pkg_dir"
+    done <<< "$(meta_installed_links "$repo_name" "$pkg_name")"
+    pkg_dir=""
+  else
+    echo "Remove $repo_name/$pkg_name"
+    [[ -f "$pkg_dir/install.sh" ]] && has_hook=true
+
+    # Phase 1: pre_remove hook — a non-zero return aborts the removal unless -f
+    if $has_hook; then
+      if ! ( source "$pkg_dir/install.sh"; ! type pre_remove &>/dev/null || pre_remove ); then
+        if ${force:-false}; then
+          echo "Warning: pre_remove failed for $repo_name/$pkg_name; continuing (-f)"
+        else
+          echo "Aborted: $repo_name/$pkg_name not removed (use -f to force)"
+          _ppm_publish failed "$repo_name" "$pkg_name" step=pre_remove "error=pre_remove refused"
+          exit 1
         fi
       fi
+    fi
 
-      # Phase 2: unstow
-      unstow_package "$pkg_dir"
+    # Phase 2: unstow
+    unstow_package "$pkg_dir"
 
-      # Phase 3: OS-specific remove + post_remove
-      if $has_hook; then
-        (
-          source "$pkg_dir/install.sh"
-          func_name="remove_$(os)"
-          type $func_name &>/dev/null && $func_name || true
-          type post_remove &>/dev/null && post_remove || true
-        )
-      fi
+    # Phase 3: OS-specific remove + post_remove
+    if $has_hook; then
+      (
+        source "$pkg_dir/install.sh"
+        func_name="remove_$(os)"
+        type $func_name &>/dev/null && $func_name || true
+        type post_remove &>/dev/null && post_remove || true
+      )
+    fi
+  fi
 
-      # Phase 4: dependencies ppm installed that nothing else needs, then the tracker
-      # (skipped by reinstall, which installs the package again right away)
-      if ! ${keep_tracker:-false}; then
-        _remove_declared_resources "$repo_name" "$pkg_name"
-        _remove_installed_deps "$repo_name" "$pkg_name" "$pkg_dir"
-        _backup_restore "$repo_name/$pkg_name"
-        _ppm_emit_removed "$repo_name" "$pkg_name" meta_mark_removed "$repo_name" "$pkg_name"
-        ! declare -F anfs_callback_unregister >/dev/null || anfs_callback_unregister ppm "$repo_name/$pkg_name"
-        PPM_REMOVED+=("$repo_name/$pkg_name")
-      fi
-    done 3<<< "$matches"
-  done
+  # Phase 4: dependencies ppm installed that nothing else needs, then the tracker
+  # (skipped by reinstall, which installs the package again right away)
+  if ! ${keep_tracker:-false}; then
+    _remove_declared_resources "$repo_name" "$pkg_name"
+    _remove_installed_deps "$repo_name" "$pkg_name" "$pkg_dir"
+    _backup_restore "$repo_name/$pkg_name"
+    _ppm_emit_removed "$repo_name" "$pkg_name" meta_mark_removed "$repo_name" "$pkg_name"
+    ! declare -F anfs_callback_unregister >/dev/null || anfs_callback_unregister ppm "$repo_name/$pkg_name"
+    ! declare -F _ppm_by_drop_dep >/dev/null || _ppm_by_drop_dep "$repo_name/$pkg_name"
+    PPM_REMOVED+=("$repo_name/$pkg_name")
+  fi
 }
 
 # --- Events (lib/anfs/events.sh's anfs_publish, when ppm sourced it; install.sh does not) ---
