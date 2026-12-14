@@ -92,12 +92,17 @@ by someone who has never heard of anfs, ppm, vsm or fnox.
 `anfs tool check`'s `onboard` row fails a declared question with no prompt or no help, and a listed
 choice whose label is a `source/name` id.
 
-### Lists and output (AGENTS.md "Lists and --json", "Messages, Debugging and the Log")
+### Lists and output (AGENTS.md "Lists and --json", "Detail views and --json", "Messages, Debugging and the Log")
 
 - MUST print every list through `anfs_table` from a `--table` declaration; the first column is
   the thing (`source/name` when it comes from a source), `STATUS` second where there is a state.
 - MUST keep a list's default columns to what fits 80 columns; a long value (a URL, a path, a key)
   is `--json` or `--columns` only. SHOULD have at most 5 default columns.
+- MUST print every detail view (`show`, `info`, a one-object `status`) through `lib/anfs/detail.sh`
+  from a `--detail` declaration (`anfs_field`, `anfs_items`, `anfs_detail`): `Name:` first, a
+  list for whatever can hold several values, its `--json` keys the list's and more. MUST NOT
+  answer a show's `--json` with `anfs_result` or hand-written JSON. A document as written or a
+  check whose answer is its exit code declares `--detail text`.
 - MUST NOT rename or remove a `--json` key another tool may read; a tool reads another's list with
   `--json`, never by column.
 - MUST say an action as ppm install does: what is about to happen (when more than was named), one

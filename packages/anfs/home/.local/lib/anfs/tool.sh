@@ -30,6 +30,8 @@
 # Internal heading lists what is not a setting), tests, completion. Claims (units/cli/07 4b): a
 # tool on record.sh takes --by on install and remove; no tool matches a caller's claim prefix
 # (stack:, space:); a call to another tool's install or remove passes --by (tool/calls.awk).
+# Detail views (units/cli/08): every show, info and non-table status declares --detail; the
+# first row of a list shown with --json (the declared keys, the list's among them) and as text.
 #
 # Like everything in lib/anfs/ but bash.sh: functions only, the bash floor (5.2). Needs log.sh,
 # cli.sh, table.sh, sources.sh (the anfs command has them).
@@ -438,6 +440,13 @@ _tc_static() {
   if [[ -n "$f" ]]; then _tc_row "$t" calls fail "installs or removes through another tool without --by: ${f% }" "$id" ""
   else _tc_row "$t" calls ok "every call to another tool's install or remove passes --by" "$id" ""
   fi
+  # a detail view goes through lib/anfs/detail.sh: no anfs_result in a cmd_*show* (the old way);
+  # the dynamic half (_tc_detail) reports it
+  _TC_SHOW_RESULT=$(awk '
+    /^[[:space:]]*(function[[:space:]]+)?cmd_[A-Za-z0-9_]*show[A-Za-z0-9_]*[[:space:]]*\(\)/ { inside = 1 }
+    inside && /anfs_result/ && !/^[[:space:]]*#/ { print FILENAME ":" FNR; n++ }
+    inside && /^}/ { inside = 0 }
+    n >= 3 { exit }' "${blind[@]}" 2>/dev/null | sed -E "s|^$pkg/home/||" | tr '\n' ' ')
   # a tool that records who asked (record.sh) takes --by: the dynamic half checks the commands
   _TC_RECORDS=false
   ! grep -vE '^[[:space:]]*#' <<< "$srcs" |
@@ -619,10 +628,106 @@ _tc_dynamic() {
   else
     _tc_row "$t" claims skip "records nothing (no record.sh)" "$id" ""
   fi
+  _tc_detail "$t" "$id" "$bin"
   if [[ ${#_TC_COLOR[@]} -gt 0 ]]; then
     _tc_row "$t" color fail "escape codes piped: $(_tc_some "${_TC_COLOR[@]}")" "$id" C1
   else
     _tc_row "$t" color ok "none in $_TC_OUTS piped outputs" "$id" C1
+  fi
+}
+
+# Detail views (lib/anfs/detail.sh; units/cli/08): detail, every show, info and status that is
+# not a --table declares --detail (or --detail text), and no cmd_*show* answers with
+# anfs_result; detail-json, the first row of the group's list shown with --json: valid, an
+# object (an array when declared so), its keys those declared and the list's among them;
+# detail-text, the same shown as text: no label padded into a column, no label twice in a block,
+# no colour piped, the same under -q. skip: nothing to show (no list rows in an empty HOME)
+# Usage: _tc_detail <tool> <id> <bin>
+_tc_detail() {
+  local t="$1" id="$2" bin="$3" name decl mode key list first
+  local -A tables=() details=() modes=()
+  local -a views=() missing=() jbad=() jok=() tbad=() tok=() none=()
+  _tc_run "$bin" __tables
+  while IFS=$'\t' read -r -d '' name _; do tables[$name]=1; done < "$_TC_T/out"
+  _tc_run "$bin" __details
+  while IFS=$'\t' read -r -d '' name decl mode; do details[$name]="$decl" modes[$name]="$mode"; done < "$_TC_T/out"
+  _tc_run "$bin" __summaries
+  while IFS=$'\t' read -r -d '' name _; do
+    [[ "$name" =~ (^|\ )(show|info|status)$ && -z "${tables[$name]:-}" ]] || continue
+    views+=("$name")
+    [[ -n "${details[$name]:-}" ]] || missing+=("$name")
+  done < "$_TC_T/out"
+  if [[ ${#views[@]} -eq 0 ]]; then
+    _tc_row "$t" detail skip "no show, info or one-object status" "$id" ""
+    _tc_row "$t" detail-json skip "no detail view" "$id" ""
+    _tc_row "$t" detail-text skip "no detail view" "$id" ""
+    return 0
+  fi
+  if [[ ${#missing[@]} -gt 0 || -n "${_TC_SHOW_RESULT:-}" ]]; then
+    _tc_row "$t" detail fail "$(_tc_join "${missing[*]:+no --detail: $(_tc_some "${missing[@]}")}" \
+      "${_TC_SHOW_RESULT:+anfs_result in a cmd_*show*: ${_TC_SHOW_RESULT% }}")" "$id" ""
+  else
+    _tc_row "$t" detail ok "declared: $(_tc_some "${views[@]}")" "$id" ""
+  fi
+  # the views that show an item of a list: <group> show|info and <group> list
+  for name in "${views[@]}"; do
+    decl="${details[$name]:-}"
+    [[ -n "$decl" && "$decl" != text ]] || continue
+    list="list"
+    [[ "$name" != *" "* ]] || list="${name% *} list"
+    [[ -n "${tables[$list]:-}" ]] || continue
+    local -a lw=() sw=()
+    read -ra lw <<< "$list"
+    read -ra sw <<< "$name"
+    _tc_run "$bin" "${lw[@]}" --json
+    first=""
+    (( _TC_RC != 0 )) || first=$(yq -p json -r '.[0] // {} | to_entries | .[0].value // ""' "$_TC_T/out" 2>/dev/null) || first=""
+    if [[ -z "$first" || "$first" == null ]]; then none+=("$name"); continue; fi
+    local lkeys
+    lkeys=$(yq -p json -r '.[0] | keys | .[]' "$_TC_T/out" 2>/dev/null | sort)
+    # --json
+    _tc_run "$bin" "${sw[@]}" "$first" --json
+    if (( _TC_RC != 0 )) || ! yq -p json '.' "$_TC_T/out" >/dev/null 2>&1; then
+      jbad+=("$name $first: exit $_TC_RC or not JSON")
+    elif [[ "${modes[$name]:-}" != records ]]; then
+      local want got path='.' miss
+      [[ "${modes[$name]:-}" != array ]] || path='.[0]'
+      if [[ "$(yq -p json -r "$path | type" "$_TC_T/out" 2>/dev/null)" != "!!map" ]]; then
+        jbad+=("$name: not $([[ "$path" == . ]] && echo an object || echo 'an array of objects')")
+      else
+        want=$(for key in $decl; do key="${key%%:*}"; key="${key%%[\[\{?]*}"; [[ "$key" == *.* ]] || echo "$key"; done | sort)
+        got=$(yq -p json -r "$path | keys | .[]" "$_TC_T/out" | sort)
+        miss=$(comm -23 <(echo "$lkeys") <(echo "$got") | tr '\n' ' ')
+        if [[ "$want" != "$got" ]]; then jbad+=("$name: keys are not those declared")
+        elif [[ -n "$miss" ]]; then jbad+=("$name: lacks the list's ${miss% }")
+        else jok+=("$name")
+        fi
+      fi
+    else
+      jok+=("$name")
+    fi
+    # the text
+    _tc_run "$bin" "${sw[@]}" "$first"
+    cp "$_TC_T/out" "$_TC_T/text"
+    _tc_size "$_TC_T/text"; _TC_OUTS=$((_TC_OUTS + 1))
+    ! grep -q $'\e\\[' "$_TC_T/text" || _TC_COLOR+=("$name")
+    _tc_run "$bin" "${sw[@]}" "$first" -q
+    if grep -qE '^[A-Za-z][A-Za-z ()/.-]*: {2,}' "$_TC_T/text"; then tbad+=("$name: a label padded into a column")
+    elif [[ -n "$(awk '/^$/ { delete seen; next } /^[A-Z][^:]*:/ { l = $0; sub(/:.*/, "", l); if (seen[l]++) print l }' "$_TC_T/text")" ]]; then
+      tbad+=("$name: a label twice in a block")
+    elif ! cmp -s "$_TC_T/out" "$_TC_T/text"; then tbad+=("$name: -q changes the data")
+    else tok+=("$name")
+    fi
+  done
+  local skip="no view of a list's item"
+  [[ ${#none[@]} -eq 0 ]] || skip="$(_tc_some "${none[@]}"): no list rows in an empty HOME"
+  if [[ ${#jbad[@]} -gt 0 ]]; then _tc_row "$t" detail-json fail "$(_tc_some "${jbad[@]}")" "$id" ""
+  elif [[ ${#jok[@]} -gt 0 ]]; then _tc_row "$t" detail-json ok "$(_tc_some "${jok[@]}"): the declared keys, the list's among them" "$id" ""
+  else _tc_row "$t" detail-json skip "$skip" "$id" ""
+  fi
+  if [[ ${#tbad[@]} -gt 0 ]]; then _tc_row "$t" detail-text fail "$(_tc_some "${tbad[@]}")" "$id" ""
+  elif [[ ${#tok[@]} -gt 0 ]]; then _tc_row "$t" detail-text ok "$(_tc_some "${tok[@]}"): labels, lists, -q" "$id" ""
+  else _tc_row "$t" detail-text skip "$skip" "$id" ""
   fi
 }
 

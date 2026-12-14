@@ -107,10 +107,17 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   item alpha "The first"
   run "$TOOL" show alpha
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Status:       ok"* ]]
-  [[ "$output" == *"Path:         ~/.local/share/{{tool}}/items/alpha"* ]]
+  [ "${lines[0]}" = "Name: alpha" ]
+  [ "${lines[1]}" = "Status: ok" ]
+  [ "${lines[2]}" = "Description: The first" ]
+  [ "${lines[3]}" = "Path: ~/.local/share/{{tool}}/items/alpha" ]
+  # --json: the list's keys, the same values
   run "$TOOL" show alpha --json
   [ "$(yq -p json -r '.description' <<< "$output")" = "The first" ]
+  local show
+  show=$(yq -p json -o json -I0 '.' <<< "$output")
+  run "$TOOL" list --json
+  [ "$(yq -p json -o json -I0 '.[0]' <<< "$output")" = "$show" ]
   run "$TOOL" show nope
   [ "$status" -eq 1 ]
   [ "${lines[0]}" = "{{tool}}: item 'nope' not found" ]
@@ -141,7 +148,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   run "$TOOL" list --json
   [ "$(yq -p json -r '.[0].by | join(",")' <<< "$output")" = "manual,onboard" ]
   run "$TOOL" show notes
-  [[ "$output" == *"Asked for by: manual onboard"* ]]
+  [[ "$output" == *$'\n\nRequested by:\n  - manual\n  - onboard' ]]
 }
 
 @test "--by is the caller's label, stored and matched as given; one word" {

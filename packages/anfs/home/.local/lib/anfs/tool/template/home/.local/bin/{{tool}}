@@ -86,8 +86,14 @@ that nobody else asks for is deleted, with its record." --alias rm \
 #{{else}}
   --table "ITEM:item STATUS:status DESCRIPTION:description :path"
 #{{end}}
+# One item, by lib/anfs/detail.sh: its keys are the list's (and more, when there is more)
 cli_cmd show "One item: its status, description and path" --arg "item" \
-  --example "{{tool}} show <item>"
+  --example "{{tool}} show <item>" \
+#{{if records}}
+  --detail "item:Name status description path by[]:Requested_by"
+#{{else}}
+  --detail "item:Name status description path"
+#{{end}}
 anfs_config_declare
 cli_standard
 
@@ -132,32 +138,21 @@ _item_rows() {
 cmd_list() { _item_rows | anfs_table; }
 
 cmd_show() {
-#{{if records}}
-  local row="" line item status desc path by
-#{{else}}
-  local row="" line item status desc path
-#{{end}}
+  local row="" line item status desc path by=""
   while IFS= read -r line; do
     [[ "${line%%"$ANFS_US"*}" != "$1" ]] || { row="$line"; break; }
   done < <(_item_rows)
   [[ -n "$row" ]] || anfs_die_next "{{tool}} list" "item '$1' not found"
-#{{if records}}
   IFS="$ANFS_US" read -r item status desc path by <<< "$row"
-  if anfs_json_on; then
-    anfs_result item "$item" status "$status" description "$desc" path "$path" by "$by"
-    return 0
-  fi
-  printf 'Item:         %s\nStatus:       %s\nDescription:  %s\nPath:         %s\nAsked for by: %s\n' \
-    "$item" "$status" "${desc:--}" "$(anfs_display "$path")" "${by:--}"
-#{{else}}
-  IFS="$ANFS_US" read -r item status desc path <<< "$row"
-  if anfs_json_on; then
-    anfs_result item "$item" status "$status" description "$desc" path "$path"
-    return 0
-  fi
-  printf 'Item:         %s\nStatus:       %s\nDescription:  %s\nPath:         %s\n' \
-    "$item" "$status" "${desc:--}" "$(anfs_display "$path")"
+  anfs_field item "$item"
+  anfs_field status "$status"
+  anfs_field description "$desc"
+  anfs_field path "$path"
+#{{if records}}
+  # shellcheck disable=SC2086 # by is the claims, one word each
+  anfs_items by $by
 #{{end}}
+  anfs_detail
 }
 #{{if records}}
 

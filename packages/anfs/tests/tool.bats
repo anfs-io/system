@@ -142,10 +142,29 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   [ "$(yq -p json -r '.[0].package' <<< "$output")" = user/demo ]
   local c
   for c in package.yml description tests libraries settings completion errors help-levels \
-    command-help help-width unknown-command json color; do
+    command-help help-width unknown-command json color detail; do
     [ "$(yq -p json -r "[.[] | select(.check == \"demo $c\")][0].status" <<< "$output")" = ok ] ||
       { echo "demo $c is not ok"; return 1; }
   done
+  # show's item comes from the list, which has no rows in the check's empty HOME
+  for c in detail-json detail-text; do
+    [ "$(yq -p json -r "[.[] | select(.check == \"demo $c\")][0].detail" <<< "$output")" = \
+      "show: no list rows in an empty HOME" ] || { echo "demo $c is not skip"; return 1; }
+  done
+}
+
+@test "check: detail: a show with no --detail, or one answering with anfs_result, fails" {
+  run anfs tool new demo
+  local b="$SRC/packages/demo/home/.local/bin/demo"
+  run anfs tool check "$SRC/packages/demo"
+  [[ "$output" == *$'demo detail\tok\tdeclared: show'* ]]
+  sed -i.bak -e '/^  --detail "item:Name status description path"$/d' \
+    -e 's/^  --example "demo show <item>" \\$/  --example "demo show <item>"/' \
+    -e 's/^  anfs_detail$/  anfs_result item "$item"/' "$b"
+  rm -f "$b.bak"
+  run anfs tool check "$SRC/packages/demo"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'demo detail\tfail\tno --detail: show; anfs_result in a cmd_*show*: .local/bin/demo:'* ]]
 }
 
 @test "new --records: install and remove with --by on record.sh; its tests and the check pass" {
