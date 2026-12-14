@@ -1,4 +1,4 @@
-version: 0.14.0
+version: 0.15.0
 author: rjayroach
 description: "The anfs command and the libraries every tool shares"
 # core/anfs is the anfs command and the libraries every tool shares. It depends on what the anfs
@@ -10,9 +10,19 @@ depends: [ppm]
 # ~/.local/lib/anfs is one link: a library a pull brings is there at once, with no reinstall
 links: [.local/lib/anfs/]
 # anfs onboard's own steps (lib/anfs/onboard.sh runs them; the questions are declared as any
-# package's are: core AGENTS.md, "Your Customization Repo"). packages runs first.
+# package's are: core AGENTS.md, "Your Customization Repo"). profile, then packages, run first.
 onboard:
   steps:
+    # first, when a source has a profile (a stack named onboard-*): which packages, so which steps
+    - name: profile
+      summary: Which steps are in play, a stack of packages
+      questions:
+        - name: profile
+          type: select
+          kind: STACK
+          prompt: "Your profile: the packages, and so the steps, onboarding takes you through"
+          choices: {run: [anfs, __profiles]}
+          default: none
     - name: packages
       summary: What your sources offer to install
       questions:

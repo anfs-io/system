@@ -1,0 +1,5 @@
+version: 0.1.0
+description: "Onboarding, the least: your git identity (and anfs's own steps: packages, your repo)"
+# A profile for `anfs onboard` (its first question): the packages, and so the steps, in play.
+# stack/git brings identity, github and publish; anfs's own steps are in every profile.
+packages: [stack/git]

@@ -1,0 +1,6 @@
+version: 0.1.0
+description: "Onboarding, all of it: git and GitHub, an ssh key, vsm's backends, your repo"
+# A profile for `anfs onboard` (its first question): the packages, and so the steps, in play.
+# stack/git: identity, github, publish; stack/ssh: key, access; stack/vsm: backend (its picks,
+# 1Password or Bitwarden, bring their own steps); anfs's own: packages, repo.
+packages: [stack/git, stack/ssh, stack/vsm]

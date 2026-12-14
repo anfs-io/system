@@ -553,3 +553,50 @@ YML
   [ "$(yq -r '.left_out | join(" ")' "$(ANSWERS_DEFAULT)")" = token ]
   [ "$(answer cone)" = yes ]
 }
+
+# --- profiles ----------------------------------------------------------------------------------
+
+profiles() {
+  mkdir -p "$SOURCES/demo/stacks/onboard-small" "$SOURCES/demo/stacks/onboard-big"
+  printf 'version: 0.1.0\ndescription: "Small"\npackages: [demo/alpha]\n' > "$SOURCES/demo/stacks/onboard-small/stack.yml"
+  printf 'version: 0.1.0\ndescription: "Big"\npackages: [demo/alpha, gamma]\n' > "$SOURCES/demo/stacks/onboard-big/stack.yml"
+}
+
+@test "profile: no source has one, no question and no row" {
+  onboard --check
+  [[ "$output" != *profile* ]]
+}
+
+@test "profile: the first question of --collect; its packages' steps are asked, nothing installed" {
+  profiles
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect -o "$ST/a.yml" <<< $'1\n-\nred\n4\n\n\n\n'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"== profile"*"1) demo/onboard-big"*"Big"*"2) demo/onboard-small"*"3) none"* ]]
+  [ "$(answer profile "$ST/a.yml")" = demo/onboard-big ]
+  [ "$(answer color "$ST/a.yml")" = red ]
+  [ "$(answer flavor "$ST/a.yml")" = mint ]
+  [ ! -s "$PPMLOG" ]
+  onboard --collect -y -o "$ST/b.yml"
+  [ "$(answer profile "$ST/b.yml")" = none ]
+  [ "$(yq -r '.answers | has("color")' "$ST/b.yml")" = false ]
+}
+
+@test "profile: applied, the stack is installed (its packages claimed by it), then its steps run" {
+  profiles
+  onboard -y --profile onboard-small --color red --repo skip
+  [ "$status" -eq 0 ]
+  grep -q "install .*--by stack:demo/onboard-small.* demo/alpha" "$PPMLOG"
+  [ "$(cat "$HOME/first.done")" = red ]
+  [ "$(state profile)" = ok ]
+  [ "$(order)" = "profile shell packages first repo last-one " ]
+}
+
+@test "profile: -y alone is none, the walk of what is installed; one no source has is refused" {
+  profiles
+  onboard -y --repo skip
+  [ "$status" -eq 0 ]
+  [ "$(state profile)" = skip ]
+  [ ! -s "$PPMLOG" ]
+  onboard -y --profile onboard-nope
+  [ "$status" -eq 64 ]
+}

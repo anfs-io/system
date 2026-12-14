@@ -399,7 +399,7 @@ _ob_discover() {
     while IFS="$_OB_SEP" read -r file name after before summary; do
       [[ -n "$file" && -n "$name" ]] || continue
       pkg=$(_ob_qualified "$file")
-      [[ "$file" != "$own" ]] || { pkg=""; [[ "$name" != packages ]] || continue; }
+      [[ "$file" != "$own" ]] || { pkg=""; [[ "$name" != packages && "$name" != profile ]] || continue; }
       names+=("$name") pkgs+=("$pkg") sums+=("$summary")
       afters+=("$after") befores+=("$before")
     done < <(yq -N -r '.onboard.steps[]? | [filename, .name, ((.after // []) | join(" ")), ((.before // []) | join(" ")), (.summary // "")] | join("|")' "${files[@]}" 2>/dev/null)
@@ -444,6 +444,108 @@ _ob_discover() {
     last="${pkgs[$pick]}"
     OB_NAMES+=("${names[$pick]}") OB_PKGS+=("${pkgs[$pick]}") OB_SUMMARIES+=("${sums[$pick]}")
   done
+}
+
+# --- profile: which packages, and so which steps, are in play -----------------------------------
+#
+# A profile is a stack named onboard-* in a source (core's onboard-minimal, onboard-full). Its
+# packages' steps are in play though nothing is installed yet (--collect asks them); applying it
+# is `anfs install -y <profile>` (the packages claimed by the stack, as any stack's: `anfs remove
+# <profile>` is its undoing). Only a stack's own packages: not those of the stacks it names. When
+# no source has a profile, there is no question; `none` (-y's default) keeps today's walk, the
+# steps of what is installed.
+
+# "source/onboard-x<TAB>description" for every profile, the higher-priority source first; none last
+_ob_profiles() {
+  local name dir desc
+  local -A seen=()
+  gitsrc_collect
+  for name in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
+    for dir in "$ANFS_SOURCES_HOME/$name"/stacks/onboard-*/; do
+      [[ -f "$dir/stack.yml" ]] || continue
+      dir="${dir%/}"
+      [[ -z "${seen[${dir##*/}]:-}" ]] || continue
+      seen[${dir##*/}]=1
+      desc=$(yq -r '.description // ""' "$dir/stack.yml" 2>/dev/null)
+      printf '%s/%s\t%s\n' "$name" "${dir##*/}" "$desc"
+    done
+  done
+  return 0
+}
+
+# Plumbing, the profile question's choices
+cmd___profiles() {
+  local list
+  list=$(_ob_profiles)
+  [[ -n "$list" ]] || return 0
+  printf '%s\n' "$list"
+  printf 'none\tno profile: the steps of what is installed\n'
+}
+
+# The stack.yml of the profile answered (source/onboard-x, or a bare name: the first source's)
+_ob_profile_yml() {
+  local p="${CLI_OPT[profile]:-}" line
+  [[ -n "$p" && "$p" != none ]] || return 0
+  while IFS= read -r line; do
+    line="${line%%$'\t'*}"
+    if [[ "$line" == "$p" || "${line#*/}" == "$p" ]]; then
+      printf '%s\n' "$ANFS_SOURCES_HOME/${line%%/*}/stacks/${line#*/}/stack.yml"
+      return 0
+    fi
+  done < <(_ob_profiles)
+  cli_usage_err "--profile is none or one of: $(_ob_profiles | cut -f1 | paste -sd' ' -)"
+}
+
+# The profile's packages' package.yml files into OB_EXTRA_YMLS, so their steps are in play
+_ob_profile_extra() {
+  local yml spec file
+  _ob_profile_yml >/dev/null                 # one no source has: the usage error, here
+  yml=$(_ob_profile_yml)
+  [[ -n "$yml" ]] || return 0
+  while IFS= read -r spec; do
+    [[ -n "$spec" ]] || continue
+    file=$(_ob_pkg_yml "$spec")
+    [[ -z "$file" || " ${OB_EXTRA_YMLS[*]-} " == *" $file "* ]] || OB_EXTRA_YMLS+=("$file")
+  done < <(yq -r '.packages[]? | ((select(kind == "scalar")) // (keys | .[0]))' "$yml" 2>/dev/null)
+}
+
+_onboard_profile_detect() {
+  local p="${CLI_OPT[profile]:-}" yml rel
+  if [[ "$p" == none ]]; then
+    _ob_state skip
+    _ob_detail "none: the steps of what is installed"
+    return 0
+  fi
+  if [[ -z "$p" ]]; then
+    _ob_state optional
+    _ob_detail "none picked (--profile: $(_ob_profiles | cut -f1 | paste -sd' ' -))"
+    return 1
+  fi
+  yml=$(_ob_profile_yml)
+  rel="${yml#"$ANFS_SOURCES_HOME"/}"
+  rel="${rel%/stack.yml}"
+  rel="${rel/\/stacks\//\/}"
+  if [[ -f "$ANFS_STATE_HOME/stacks/$rel.yml" ]]; then
+    _ob_detail "$rel"
+    return 0
+  fi
+  _ob_detail "$rel, not installed"
+  return 1
+}
+
+# The profile, installed as the stack it is (anfs install -y: the plan is the walk's)
+_onboard_profile() {
+  local yml rel bin="$ANFS_BIN_DIR/anfs"
+  ! _onboard_profile_detect || return 0
+  [[ -n "${CLI_OPT[profile]:-}" ]] || return 1
+  yml=$(_ob_profile_yml)
+  rel="${yml#"$ANFS_SOURCES_HOME"/}"
+  rel="${rel%/stack.yml}"
+  rel="${rel/\/stacks\//\/}"
+  [[ -x "$0" ]] && bin="$0"
+  "$bin" install -y "$rel" || anfs_die "anfs install $rel failed"
+  hash -r
+  _onboard_profile_detect
 }
 
 # --- packages: what is on offer ----------------------------------------------------------------
@@ -865,8 +967,15 @@ _ob_collect() {
   OB_ASKED=() OB_DONE=() OB_SECRETS=()
   _ob_cwanted() { [[ ${#want[@]} -eq 0 || " ${want[*]} " == *" $1 "* ]]; }
 
-  # packages first: what is picked there brings its steps (as for any installs: answer)
+  # the profile first (when a source has one): its packages' steps are in play
   _ob_questions_load "$(_ob_own_yml)"
+  if [[ -n "$(_ob_profiles)" ]] && _ob_cwanted profile; then
+    anfs_info "== profile: which steps are in play"
+    _ob_collect_step profile
+    _ob_set _state ""
+  fi
+  _ob_profile_extra
+  # packages next: what is picked there brings its steps (as for any installs: answer)
   if _ob_cwanted packages; then
     if _ob_collect_done packages ""; then
       OB_DONE+=(packages)
@@ -946,6 +1055,15 @@ cmd_onboard() {
   # First, and whenever --install names something: what is installed here may bring steps of
   # its own, which this same walk then takes (and which may be the very steps that were named)
   _ob_questions_load "$(_ob_own_yml)"
+  local profiles=false
+  [[ -z "$(_ob_profiles)" ]] || profiles=true
+  [[ -z "${CLI_OPT[profile]:-}" ]] || _ob_profile_yml >/dev/null
+  if ! $check && $profiles && _ob_wanted profile; then
+    anfs_info "== profile"
+    _ob_apply profile "" || true
+    anfs_info "   $(_ob_get _detail)"
+  fi
+  _ob_profile_extra
   if ! $check && { _ob_wanted packages || [[ -n "${CLI_OPT[install]:-}" ]]; }; then
     anfs_info "== packages"
     _ob_apply packages "" || true
@@ -953,7 +1071,7 @@ cmd_onboard() {
   fi
   _ob_discover
   for name in "$@"; do
-    [[ " packages ${OB_NAMES[*]} " == *" $name "* ]] ||
+    [[ " packages ${OB_NAMES[*]} " == *" $name "* ]] || { $profiles && [[ "$name" == profile ]]; } ||
       cli_usage_err "'$name' is not a step (packages ${OB_NAMES[*]})"
   done
 
@@ -987,8 +1105,9 @@ cmd_onboard() {
     anfs_info ""
   fi
 
-  for i in -2 -1 "${!OB_NAMES[@]}"; do
+  for i in -3 -2 -1 "${!OB_NAMES[@]}"; do
     case "$i" in
+      -3) $profiles || continue; name=profile pkg="" ;;
       -2) name=shell pkg="" ;;
       -1) name=packages pkg="" ;;
       *) name="${OB_NAMES[$i]}" pkg="${OB_PKGS[$i]}" ;;
