@@ -358,7 +358,7 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   run "$ANFS" onboard --help
   [ "$status" -eq 0 ]
   [[ "$output" == *"--color"*"Your color"* ]]
-  [[ "$output" == *"--install <PACKAGE>"*"Packages on offer to install (or all); may be"*"repeated"* ]]
+  [[ "$output" == *"--install <PACKAGE>"*"Packages to install too"*"(all; ask: pick"*"repeated"* ]]
   [[ "$output" == *"--repo <REPO>"*"(local, new,"*"url, skip)"* ]]
   [[ "$output" == *"--toppings <TOPPINGS>  Toppings (nuts, fudge, sprinkles); may be repeated"* ]]
   [[ "$output" == *"--cone <YES|NO>"* ]]
@@ -392,7 +392,8 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   [ "$(state pick)" = ok ]
   [ "$(cat "$HOME/pick.done")" = "other|nuts sprinkles|yes|why not|" ]
   [ "$(cat "$HOME/first.done")" = blue ]
-  [[ "$output" == *"  1) vanilla"*"the plain one"* ]]
+  # a command's choice "value<TAB>label" shows its label, a lone value itself
+  [[ "$output" == *"  1) the plain one"*"  2) mint"* ]]
   [[ "$output" == *"Choice [2]: "* ]]
   [[ "$output" == *"'Blue 2' is not an answer this takes"* ]]
 }
@@ -449,7 +450,8 @@ answer() { yq -r ".answers[\"$1\"] | select(kind == \"seq\") |= join(\" \")" "${
   [ "$(answer shop)" = "$(id -un)-dev" ]                                   # {user}
   [ "$(yq -r '.answers | has("later")' "$(ANSWERS_DEFAULT)")" = false ]   # collect: false
   [ "$(yq -r '.answers | has("why")' "$(ANSWERS_DEFAULT)")" = false ]     # when: not met
-  [[ "$output" == *"wrote ~/.config/anfs/answers.yml: 5 answers"* ]]
+  [[ "$output" == *"Saved 5 answers to ~/.config/anfs/answers.yml"* ]]
+  [[ "$output" == *"Nothing on this computer was changed."* ]]
   [[ "$output" == *"next: anfs onboard --answers ~/.config/anfs/answers.yml"* ]]
   [ ! -s "$PPMLOG" ]
   [ ! -e "$USER_REPO" ]
@@ -458,8 +460,8 @@ answer() { yq -r ".answers[\"$1\"] | select(kind == \"seq\") |= join(\" \")" "${
 }
 
 @test "--collect at a terminal: asked, a pick's own steps join (not installed), -o elsewhere" {
-  # packages: alpha (its first step, before repo, asks color); repo: url; repo-url
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect -o "$ST/a.yml" <<< $'demo/alpha\nred\n3\nfile:///x/mine.git'
+  # packages (a power question: --install ask): alpha (its first step asks color); repo: url; repo-url
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --install ask -o "$ST/a.yml" <<< $'demo/alpha\nred\n3\nfile:///x/mine.git'
   [ "$status" -eq 0 ]
   [ "$(answer install "$ST/a.yml")" = demo/alpha ]
   [ "$(answer repo "$ST/a.yml")" = url ]
@@ -474,7 +476,7 @@ answer() { yq -r ".answers[\"$1\"] | select(kind == \"seq\") |= join(\" \")" "${
   touch "$INSTALLED/demo/alpha.yml"
   echo blue > "$HOME/first.done"
   onboard --collect -y --repo skip
-  [[ "$output" == *"== first: done, color blue"* ]]
+  [[ "$output" == *"Already set up: Pick a color (color blue)"* ]]
   [ "$(yq -r '.answers | has("color")' "$(ANSWERS_DEFAULT)")" = false ]
   [ "$(yq -r '.done | join(" ")' "$(ANSWERS_DEFAULT)")" = first ]
   ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --fresh -y --repo skip
@@ -510,7 +512,7 @@ YML
 }
 
 @test "collect, then apply: the answers --collect wrote are what --answers -y does" {
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect <<< $'demo/alpha\nred\n1'
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --install ask <<< $'demo/alpha\nred\n1'
   [ "$status" -eq 0 ]
   [ ! -s "$PPMLOG" ]
   onboard --answers "$(ANSWERS_DEFAULT)" -y
@@ -567,11 +569,12 @@ profiles() {
   [[ "$output" != *profile* ]]
 }
 
-@test "profile: the first question of --collect; its packages' steps are asked, nothing installed" {
+@test "profile: --profile ask, the first question of --collect, by description; its packages' steps are asked, nothing installed" {
   profiles
-  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect -o "$ST/a.yml" <<< $'1\n-\nred\n4\n\n\n\n'
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --profile ask -o "$ST/a.yml" <<< $'1\nred\n\n\n\n\n4\n'
   [ "$status" -eq 0 ]
-  [[ "$output" == *"== profile"*"1) demo/onboard-big"*"Big"*"2) demo/onboard-small"*"3) none"* ]]
+  [[ "$output" == *"Which setup do you want?"*"1) Big"*"2) Small"*"3) Only what is installed already"* ]]
+  [[ "$output" != *"demo/onboard-"* ]]
   [ "$(answer profile "$ST/a.yml")" = demo/onboard-big ]
   [ "$(answer color "$ST/a.yml")" = red ]
   [ "$(answer flavor "$ST/a.yml")" = mint ]
@@ -604,7 +607,7 @@ profiles() {
 @test "--collect with gum: the same questions through gum's pickers (stubbed), the same answers file" {
   profiles
   local q="$ST/gum.queue"
-  printf '%s\n' "demo/onboard-small" "" "red" "skip" > "$q"
+  printf '%s\n' "Small" "red" "Not now" > "$q"
   cat > "$BATS_TEST_TMPDIR/tools/gum" <<SH
 #!/bin/bash
 printf '%s\n' "\$*" >> "$ST/gum.log"
@@ -613,13 +616,16 @@ line=\$(head -n 1 "$q"); tail -n +2 "$q" > "$q.t"; mv "$q.t" "$q"
 printf '%s\n' "\$line" | tr '|' '\n'
 SH
   chmod +x "$BATS_TEST_TMPDIR/tools/gum"
-  ANFS_TEST_TERMINAL=1 ANFS_TEST_GUM=1 run "$ANFS" onboard --collect -o "$ST/a.yml" < /dev/null
+  ANFS_TEST_TERMINAL=1 ANFS_TEST_GUM=1 run "$ANFS" onboard --collect --profile ask -o "$ST/a.yml" < /dev/null
   [ "$status" -eq 0 ]
   [ "$(answer profile "$ST/a.yml")" = demo/onboard-small ]
   [ "$(answer color "$ST/a.yml")" = red ]
   [ "$(answer repo "$ST/a.yml")" = skip ]
-  grep -q "^choose --selected none  no profile: the steps of what is installed --header Your profile" "$ST/gum.log"
-  grep -q "^choose --no-limit --header Packages on offer" "$ST/gum.log"
+  # a named choice is shown by its label, the help after it; the question's help under the header
+  grep -q "^choose --selected Only what is installed already --header Which setup do you want?" "$ST/gum.log"
+  grep -q "^  The full setup suits most people" "$ST/gum.log"
+  grep -q "^choose --selected On this computer for now — you can put it online later --header Where should your settings be kept?" "$ST/gum.log"
+  not grep -q "Anything else to install" "$ST/gum.log"
   grep -q "^input --header Your color --value" "$ST/gum.log"
   [ ! -s "$PPMLOG" ]
 }
@@ -641,14 +647,14 @@ onboard:
           prompt: Eta's question
           default: e
 YML
-  onboard --collect -y --profile onboard-deps --acct ada --repo skip -o "$ST/a.yml"
+  onboard --collect -y -v --profile onboard-deps --acct ada --repo skip -o "$ST/a.yml"
   [ "$status" -eq 0 ]
-  [ "$(yq -r '.answers | keys | join(" ")' "$ST/a.yml")" = "profile repo acct eta-q" ]
-  [ "$(grep -c '^== account' <<< "$output")" = 1 ]
+  [ "$(yq -r '.answers | keys | join(" ")' "$ST/a.yml")" = "profile acct eta-q repo" ]
+  [ "$(grep -c 'Your account' <<< "$output")" = 1 ]
   # a package's dependency that is no profile package is in play too
   printf 'version: 0.1.0\npackages: [demo/eta]\n' > "$SOURCES/demo/stacks/onboard-deps/stack.yml"
   onboard --collect -y --profile onboard-deps --acct ada --repo skip -o "$ST/b.yml"
-  [ "$(yq -r '.answers | keys | join(" ")' "$ST/b.yml")" = "profile repo acct eta-q" ]
+  [ "$(yq -r '.answers | keys | join(" ")' "$ST/b.yml")" = "profile acct eta-q repo" ]
   [ ! -s "$PPMLOG" ]
 }
 
@@ -705,4 +711,103 @@ YML
   [ "$status" -eq 64 ]
   onboard -n --check
   [ "$status" -eq 64 ]
+}
+
+# --- a newcomer's walk (setup/06-revisit, the UX pass) --------------------------------------------
+
+# demo/theta: questions as a newcomer reads them: a topic per step, help under each question,
+# named choices (a label shown, the value written), a multi with none
+newcomer() {
+  mkdir -p "$SOURCES/demo/stacks/onboard-full"
+  printf 'version: 0.1.0\ndescription: "The full setup: about you and your things"\npackages: [demo/theta]\n' \
+    > "$SOURCES/demo/stacks/onboard-full/stack.yml"
+  package theta <<'YML'
+version: 0.1.0
+title: Theta
+onboard:
+  steps:
+    - name: me
+      topic: About you
+      questions:
+        - name: nick
+          prompt: What should we call you?
+          help: It is how you are greeted.
+    - name: things
+      topic: Your things
+      questions:
+        - name: pet
+          type: select
+          prompt: Which pet do you have?
+          help: So we know who to feed.
+          choices:
+            - {value: cat, label: A cat, help: the usual}
+            - {value: dog, label: A dog}
+          default: cat
+        - name: tools
+          type: multi
+          kind: PACKAGE
+          prompt: Which tools do you use?
+          help: We set up the ones you pick.
+          choices: {run: [tools]}
+          none: Neither (or not now)
+YML
+  printf '#!/bin/sh\nprintf "demo/hammer\\tHammer Pro\\ndemo/saw\\tSaw\\n"\n' > "$HOME/.local/bin/tools"
+  chmod +x "$HOME/.local/bin/tools"
+  printf 'onboard_me_detect() { return 1; }\nonboard_things_detect() { return 1; }\n' > "$SOURCES/demo/packages/theta/install.sh"
+}
+
+@test "newcomer: onboard-full unless --profile names one, never asked; the intro says it plainly, and that nothing changes" {
+  newcomer
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --repo skip -o "$ST/a.yml" <<< $'Ada\n2\n2 3\n'
+  [ "$status" -eq 0 ]
+  [ "$(answer profile "$ST/a.yml")" = demo/onboard-full ]
+  [[ "$output" != *"Which setup"* ]]
+  [[ "${lines[0]}" == "Let's set up this computer for you." ]]
+  [[ "${lines[1]}" == "The full setup: about you and your things." ]]
+  [[ "$output" == *"in 2 parts: About you, Your things."* ]]
+  [[ "$output" == *"Nothing on this computer changes now"* ]]
+  [[ "$output" != *"demo/onboard-full"* ]]
+  # -v: the profile's id too
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect -v -y --repo skip -o "$ST/b.yml"
+  [[ "$output" == *"(demo/onboard-full; --profile picks another)"* ]]
+  # --profile names another, and none is the walk of what is installed
+  onboard --collect -y --profile none --repo skip -o "$ST/c.yml"
+  [ "$(answer profile "$ST/c.yml")" = none ]
+  [ "$(yq -r '.answers | has("nick")' "$ST/c.yml")" = false ]
+  [ ! -s "$PPMLOG" ]
+}
+
+@test "newcomer: topics with progress, help under each question, choices by their labels, the values written" {
+  newcomer
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --repo skip -o "$ST/a.yml" <<< $'Ada\n2\n2 3\n'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"About you (1 of 2)"*"What should we call you?"*"  It is how you are greeted."* ]]
+  [[ "$output" == *"Your things (2 of 2)"*"  1) A cat — the usual"*"  2) A dog"* ]]
+  [[ "$output" == *"  1) Hammer Pro"*"  2) Saw"*"  3) Neither (or not now)"* ]]
+  [[ "$output" != *"1) demo/"* ]]
+  [ "$(answer pet "$ST/a.yml")" = dog ]
+  # none with other picks is no pick of its own
+  [ "$(answer tools "$ST/a.yml")" = demo/saw ]
+  # the answers said back as given: labels, not values
+  [[ "$output" == *"Your answers"*"Which pet do you have? A dog"*"Which tools do you use? Saw"* ]]
+  [[ "$output" == *"Saved 5 answers to ~/stub-state/a.yml (only you can read it)."* ]]
+  [[ "$output" == *"next: anfs onboard --answers ~/stub-state/a.yml"* ]]
+  # a pick that is none of those shown is refused, and asked again
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect -y --repo skip --nick A --pet cat -o "$ST/b.yml" <<< ''
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --fresh --repo skip --nick A --pet cat -o "$ST/b.yml" <<< $'9\n3\ny\n'
+  [[ "$output" == *"'9' is not an answer this takes: pick from the list"* ]]
+  [ "$(answer tools "$ST/b.yml")" = none ]
+}
+
+@test "power questions: the extra packages are asked only with --install ask; --install names them" {
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --repo skip -o "$ST/a.yml" <<< ''
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Anything else to install"* ]]
+  [ "$(yq -r '.answers | has("install")' "$ST/a.yml")" = false ]
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard --collect --install ask --repo skip -o "$ST/b.yml" <<< $'1\nred\n'
+  [[ "$output" == *"Anything else to install?"*"  1) alpha — Alpha, the first one"* ]]
+  [ "$(answer install "$ST/b.yml")" = demo/alpha ]
+  onboard --collect -y --install demo/alpha --color red --repo skip -o "$ST/c.yml"
+  [ "$(answer install "$ST/c.yml")" = demo/alpha ]
+  [ ! -s "$PPMLOG" ]
 }

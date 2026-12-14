@@ -45,7 +45,7 @@ bats packages/<name>/tests </dev/null
 `anfs tool check` runs the tool in a temp HOME and tests the mechanical MUSTs: package.yml parses,
 the description is one string under 80 characters (quoted: a SHOULD, a `warn`), the libraries and
 `cli_cmd`, every setting the code reads is in `<name>.env` (and the config group with it), tests,
-completion, the claims rules below (`claims`, `stack-blind`, `calls`), no `Error:` lines, the help's sizes per level and its 80 columns, the bare help's time, an unknown command,
+completion, the claims rules below (`claims`, `stack-blind`, `calls`), onboarding's text (`onboard`: below), no `Error:` lines, the help's sizes per level and its 80 columns, the bare help's time, an unknown command,
 `--json` valid, a list in 80 columns, no colour when piped. Run it after every change to the
 tool; a `fail` is not done. A script in `bin/` that is not a tool is named in `package.yml`'s
 `meta.scripts: [<name>]`; the check skips it, and takes everything else in `bin/` as a tool.
@@ -67,6 +67,30 @@ tool; a `fail` is not done. A script in `bin/` that is not a tool is named in `p
 - MUST ask (`anfs_confirm`) before what destroys or replaces something, or acts on more than was
   named; `-y` skips it. MUST keep the exit codes AGENTS.md lists (64 usage, 69 missing, 73 exists,
   77 needs a terminal).
+
+### Onboarding text (AGENTS.md "Your Customization Repo": questions, profiles, collect)
+
+A package's `onboard:` questions, and any prompt a tool puts to a person who may be new, are read
+by someone who has never heard of anfs, ppm, vsm or fnox.
+
+- MUST write prompts and onboarding text for a newcomer: the `prompt` is the question as a person
+  would ask it ("What is your full name?"), with no tool names (anfs, ppm, vsm, fnox, psm, a
+  tool of your own) and no ids (`source/name`, a step's name); those belong in `-v`, `--help`
+  (the question's `flag:`) and `--answers -n`'s detail.
+- MUST give every question a `help`: one line saying why it is asked ("It goes on every change
+  you save with git"), shown under it.
+- MUST show choices by human names: a listed choice is `{value, label, help}` (the value is what
+  the answers file stores, the label what a person picks); a package is shown by its package.yml
+  `title:` (`title: 1Password`), so a command's choices print `value<TAB>label[<TAB>help]`
+  (`ppm list --columns=package,title`). A choice "neither" is the question's `none:`.
+- MUST make a power user's options flags, not questions: what a newcomer need not decide (the
+  profile, extra packages) is `power: true`, its default taken unless the flag names one, and
+  `--<name> ask` shows the choice.
+- SHOULD give a step a `topic:` (the heading it is asked under: "About you", "Passwords") and a
+  `summary` a newcomer reads ("Already set up: Your SSH key").
+
+`anfs tool check`'s `onboard` row fails a declared question with no prompt or no help, and a listed
+choice whose label is a `source/name` id.
 
 ### Lists and output (AGENTS.md "Lists and --json", "Messages, Debugging and the Log")
 

@@ -142,3 +142,31 @@ asked() { sed -n "${1}p" "$GUMLOG"; }
   ANFS_TEST_TERMINAL= run "$TOOL" up -i < /dev/null
   [ "$status" -eq 77 ]
 }
+
+@test "a named choice shows its label and help, never its value, and answers the value; a question's help is under it" {
+  queue "A dog"
+  run "$TOOL" ask select cat $'cat\tA cat\tthe usual' $'dog\tA dog\t'
+  [ "${lines[-1]}" = "REPLY=dog" ]
+  [ "$(asked 1)" = "choose --selected A cat — the usual --header The question A cat — the usual A dog" ]
+  queue "Saw|Hammer Pro"
+  run "$TOOL" ask multi "" $'demo/hammer\tHammer Pro\t' $'demo/saw\tSaw\t'
+  [ "${lines[-1]}" = "REPLY=demo/saw,demo/hammer" ]
+  # the plain prompts: the label, the help after it, the question's help on its own line
+  rm "$STUBS/gum"
+  cat > "$BATS_TEST_TMPDIR/help" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+source "$LIB/log.sh"
+source "$LIB/cli.sh"
+CLI_TOOL=demo
+anfs_prompt select \$'Which pet?\nSo we know who to feed.' cat \$'cat\tA cat\tthe usual' \$'dog\tA dog\t'
+echo "REPLY=\$REPLY"
+SH
+  chmod +x "$BATS_TEST_TMPDIR/help"
+  ANFS_TEST_GUM= run "$BATS_TEST_TMPDIR/help" <<< '2'
+  [ "${lines[0]}" = "Which pet?" ]
+  [ "${lines[1]}" = "  So we know who to feed." ]
+  [ "${lines[2]}" = "  1) A cat — the usual" ]
+  [ "${lines[3]}" = "  2) A dog" ]
+  [[ "$output" != *"cat)"* && "$output" == *"REPLY=dog" ]]
+}

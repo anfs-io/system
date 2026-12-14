@@ -306,6 +306,7 @@ _tc_package() {
   else
     _tc_row "$name" description ok "quoted, ${#desc} characters" "$id" ""
   fi
+  _tc_onboard "$pkg" "$id"
   local -a bats=()
   [[ ! -d "$pkg/tests" ]] || mapfile -t bats < <(find "$pkg/tests" -maxdepth 1 -name '*.bats' | sort)
   if [[ ${#bats[@]} -gt 0 ]]; then
@@ -313,6 +314,29 @@ _tc_package() {
   else
     _tc_row "$name" tests fail "no tests/*.bats" "$id" ""
   fi
+}
+
+# Onboarding's text is a newcomer's (skills/anfs-tool, "Onboarding text"): every declared question
+# of the package's onboard steps has a prompt and a help (why it is asked), and no listed choice
+# shows a source/name id as its label. A row only when the package declares questions.
+_tc_onboard() {
+  local pkg="$1" id="$2" name="${1##*/}" n bad
+  n=$(yq -r '[.onboard.steps[]?.questions[]?] | length' "$pkg/package.yml" 2>/dev/null || echo 0)
+  [[ "$n" =~ ^[0-9]+$ && "$n" -gt 0 ]] || return 0
+  bad=$(yq -r '.onboard.steps[]?.questions[]? |
+      select((.prompt // "") == "" or (.help // "") == "") | .name' "$pkg/package.yml" 2>/dev/null | paste -sd' ' -)
+  if [[ -n "$bad" ]]; then
+    _tc_row "$name" onboard fail "a question without a prompt or a help (why it is asked): $bad" "$id" ""
+    return 0
+  fi
+  bad=$(yq -r '.onboard.steps[]?.questions[]? | .name as $q | .choices | select(kind == "seq") | .[] |
+      ((select(kind == "map") | (.label // .value // "" | tostring)), (select(kind == "scalar") | sub(": .*", ""))) |
+      select(test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")) | $q + ": " + .' "$pkg/package.yml" 2>/dev/null | paste -sd' ' -)
+  if [[ -n "$bad" ]]; then
+    _tc_row "$name" onboard fail "a choice labelled with an id, not a name a person knows: $bad" "$id" ""
+    return 0
+  fi
+  _tc_row "$name" onboard ok "$n question$( (( n == 1 )) || echo s), each with a prompt and a help; choices named" "$id" ""
 }
 
 # The code of tool <t> in package <dir>: its command and its libraries (lib/<t>/), one per line;

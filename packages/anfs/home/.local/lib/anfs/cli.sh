@@ -1054,28 +1054,39 @@ anfs_choose() {
 # caller has made sure someone is there (_cli_terminal); this only asks.
 #   type     input (a line), secret (a line, not shown), confirm (REPLY yes|no), select (one of the choices, or a value typed
 #            in its place: the caller checks it), multi (any of them; REPLY one per line)
+#   question one line; a second line (after a newline) is its help, why it is asked, shown under it
 #   default  the answer Enter takes: a value; confirm's yes|no; multi's values, space-separated
-#   choice   "value", "value<TAB>description" or "value: description"
+#   choice   "value", "value<TAB>description", "value: description" (the value shown, then the
+#            description), or "value<TAB>label<TAB>help" (a named choice: the label shown and the
+#            help after it, never the value, which is still the answer)
 # End of input is "nothing done", exit 1.
-# Usage: anfs_prompt <type> "<question>" "<default>" [choice...]
+# Usage: anfs_prompt <type> "<question>[\n<help>]" "<default>" [choice...]
 anfs_prompt() {
-  local type="$1" question="$2" default="${3:-}" line i hint w
-  local -a values=() labels=() picked=()
+  local type="$1" question="$2" default="${3:-}" help="" line i hint w lead=""
+  local -a values=() labels=() named=() picked=()
   shift 3 2>/dev/null || shift $#
+  if [[ "$question" == *$'\n'* ]]; then
+    help="${question#*$'\n'}" question="${question%%$'\n'*}"
+    # wrapped to the width of a terminal's 80 columns, each line indented under the question
+    help=$(printf '%s\n' "$help" | fold -s -w 76 | sed 's/ *$//; s/^/  /')
+  fi
   if _cli_gum; then
-    _cli_gum_prompt "$type" "$question" "$default" "$@"
+    _cli_gum_prompt "$type" "$question${help:+$'\n'$help}" "$default" "$@"
     return
   fi
-  for line in "$@"; do
-    if [[ "$line" == *$'\t'* ]]; then values+=("${line%%$'\t'*}") labels+=("${line#*$'\t'}")
-    elif [[ "$line" == *": "* ]]; then values+=("${line%%: *}") labels+=("${line#*: }")
-    else values+=("$line") labels+=("")
-    fi
-  done
+  _cli_choices_parse "$@"
+  if [[ -n "$help" ]]; then
+    # the question on its own line, why under it; the prompt line says only what to type
+    anfs_paint 2 dim "$help"
+    printf '%s\n%s\n' "$question" "$REPLY" >&2
+    lead="  "
+  fi
   case "$type" in
     confirm)
       [[ "$default" == no ]] && hint="y/N" || hint="Y/n"
-      printf '%s [%s]: ' "$question" "$hint" >&2
+      if [[ -n "$help" ]]; then printf '%sYes or no [%s]: ' "$lead" "$hint" >&2
+      else printf '%s [%s]: ' "$question" "$hint" >&2
+      fi
       _cli_prompt_read || return
       case "$REPLY" in
         [yY]*) REPLY=yes ;;
@@ -1084,14 +1095,18 @@ anfs_prompt() {
       esac
       ;;
     select|multi)
-      printf '%s\n' "$question" >&2
+      [[ -n "$help" ]] || printf '%s\n' "$question" >&2
       hint=""
       for i in "${!values[@]}"; do
-        printf '  %d) %-20s %s\n' "$((i + 1))" "${values[$i]}" "${labels[$i]}" >&2
+        if [[ -n "${named[$i]}" ]]; then
+          printf '  %d) %s%s\n' "$((i + 1))" "${labels[$i]}" "${_CLI_HELPS[$i]:+ — ${_CLI_HELPS[$i]}}" >&2
+        else
+          printf '  %d) %-20s %s\n' "$((i + 1))" "${values[$i]}" "${labels[$i]}" >&2
+        fi
         [[ "$type" != select || "${values[$i]}" != "$default" ]] || hint=$((i + 1))
       done
       if [[ "$type" == select ]]; then
-        printf 'Choice%s: ' "${default:+ [${hint:-$default}]}" >&2
+        printf '%sChoice%s: ' "$lead" "${default:+ [${hint:-$default}]}" >&2
         _cli_prompt_read || return
         [[ -n "$REPLY" ]] || { REPLY="$default"; return 0; }
         if [[ "$REPLY" =~ ^[0-9]+$ ]] && (( REPLY >= 1 && REPLY <= ${#values[@]} )); then
@@ -1099,7 +1114,11 @@ anfs_prompt() {
         fi
         return 0
       fi
-      printf 'Which? (numbers or names; Enter: %s; - for none): ' "${default:-none}" >&2
+      if [[ -n "$help" ]]; then
+        printf '%sPick any, by number, with spaces between (Enter: %s): ' "$lead" "$(_cli_choices_shown "$default")" >&2
+      else
+        printf 'Which? (numbers or names; Enter: %s; - for none): ' "${default:-none}" >&2
+      fi
       _cli_prompt_read || return
       [[ -n "$REPLY" ]] || REPLY="$default"
       [[ "$REPLY" != - ]] || REPLY=""
@@ -1111,7 +1130,9 @@ anfs_prompt() {
       [[ ${#picked[@]} -eq 0 ]] || REPLY=$(printf '%s\n' "${picked[@]}")
       ;;
     secret)
-      printf '%s (hidden): ' "$question" >&2
+      if [[ -n "$help" ]]; then printf '%sAnswer (hidden): ' "$lead" >&2
+      else printf '%s (hidden): ' "$question" >&2
+      fi
       if ! IFS= read -rs REPLY; then
         printf '\n%s: nothing done\n' "$CLI_TOOL" >&2
         exit 1
@@ -1119,12 +1140,43 @@ anfs_prompt() {
       printf '\n' >&2
       ;;
     *)
-      printf '%s%s: ' "$question" "${default:+ [$default]}" >&2
+      if [[ -n "$help" ]]; then printf '%sAnswer%s: ' "$lead" "${default:+ [$default]}" >&2
+      else printf '%s%s: ' "$question" "${default:+ [$default]}" >&2
+      fi
       _cli_prompt_read || return
       [[ -n "$REPLY" ]] || REPLY="$default"
       ;;
   esac
   return 0
+}
+
+# anfs_prompt's choices into the caller's values, labels and named arrays (a named choice:
+# "value<TAB>label<TAB>help", its help in _CLI_HELPS); a legacy one's description is its label
+_cli_choices_parse() {
+  local line rest
+  _CLI_HELPS=()
+  for line in "$@"; do
+    if [[ "$line" == *$'\t'*$'\t'* ]]; then
+      rest="${line#*$'\t'}"
+      values+=("${line%%$'\t'*}") labels+=("${rest%%$'\t'*}") named+=(1) _CLI_HELPS+=("${rest#*$'\t'}")
+      [[ -n "${labels[-1]}" && "${labels[-1]}" != - ]] || labels[-1]="${values[-1]}"
+    elif [[ "$line" == *$'\t'* ]]; then values+=("${line%%$'\t'*}") labels+=("${line#*$'\t'}") named+=("") _CLI_HELPS+=("")
+    elif [[ "$line" == *": "* ]]; then values+=("${line%%: *}") labels+=("${line#*: }") named+=("") _CLI_HELPS+=("")
+    else values+=("$line") labels+=("") named+=("") _CLI_HELPS+=("")
+    fi
+  done
+}
+
+# The values <default> (space-separated) as they are shown: a named choice's label, else the value
+_cli_choices_shown() {
+  local w i out=""
+  for w in $1; do
+    for i in "${!values[@]}"; do
+      [[ "${values[$i]}" == "$w" && -n "${named[$i]}" ]] && { w="${labels[$i]}"; break; }
+    done
+    out+="${out:+, }$w"
+  done
+  printf '%s\n' "${out:-none}"
 }
 
 # True when a question is asked with gum (Charm's: core/anfs declares it, brew: [gum]): gum is on
@@ -1140,18 +1192,24 @@ _cli_gum() {
 CLI_GUM_CHOOSE_MAX=10
 
 # anfs_prompt with gum: input (--password for a secret), confirm, choose (--no-limit for multi),
-# filter for a long list. A choice shows as "value  description" and its value is the answer.
-# Escape or Ctrl-C is "nothing done", exit 1.
+# filter for a long list. A choice shows as "value  description", a named one as "label — help",
+# and its value is the answer. The question's help is the header's second line. Escape or Ctrl-C
+# is "nothing done", exit 1.
 _cli_gum_prompt() {
-  local type="$1" question="$2" default="${3:-}" line out rc=0 w
-  local -a items=() sel=() args=()
+  local type="$1" question="$2" default="${3:-}" line out rc=0 w i
+  local -a items=() sel=() args=() values=() labels=() named=()
+  local -A value_of=()
   shift 3 2>/dev/null || shift $#
-  for line in "$@"; do
-    if [[ "$line" == *$'\t'* ]]; then line="${line%%$'\t'*}  ${line#*$'\t'}"
-    elif [[ "$line" == *": "* ]]; then line="${line%%: *}  ${line#*: }"
+  _cli_choices_parse "$@"
+  for i in "${!values[@]}"; do
+    if [[ -n "${named[$i]}" ]]; then line="${labels[$i]}${_CLI_HELPS[$i]:+ — ${_CLI_HELPS[$i]}}"
+    elif [[ -n "${labels[$i]}" ]]; then line="${values[$i]}  ${labels[$i]}"
+    else line="${values[$i]}"
     fi
     # gum's --selected is a comma list: no commas in what is shown
-    items+=("${line//,/;}")
+    line="${line//,/;}"
+    items+=("$line")
+    value_of[$line]="${values[$i]}"
   done
   case "$type" in
     confirm)
@@ -1166,9 +1224,9 @@ _cli_gum_prompt() {
       return 0
       ;;
     select|multi)
-      for line in "${items[@]}"; do
+      for i in "${!values[@]}"; do
         for w in ${default//,/ }; do
-          [[ "${line%%  *}" != "$w" ]] || sel+=("$line")
+          [[ "${values[$i]}" != "$w" ]] || sel+=("${items[$i]}")
         done
       done
       [[ "$type" != multi ]] || args+=(--no-limit)
@@ -1181,7 +1239,10 @@ _cli_gum_prompt() {
       REPLY=""
       while IFS= read -r line; do
         [[ -n "$line" ]] || continue
-        REPLY+="${REPLY:+$'\n'}${line%%  *}"
+        if [[ -n "${value_of[$line]+set}" ]]; then line="${value_of[$line]}"
+        else line="${line%%  *}"
+        fi
+        REPLY+="${REPLY:+$'\n'}$line"
       done <<< "$out"
       return 0
       ;;

@@ -1,4 +1,4 @@
-version: 0.18.0
+version: 0.20.0
 author: rjayroach
 description: "The anfs command and the libraries every tool shares"
 # core/anfs is the anfs command and the libraries every tool shares. It depends on what the anfs
@@ -14,44 +14,61 @@ brew: [gum]
 links: [.local/lib/anfs/]
 # anfs onboard's own steps (lib/anfs/onboard.sh runs them; the questions are declared as any
 # package's are: core AGENTS.md, "Your Customization Repo"). profile, then packages, run first.
+# What a question says is for a newcomer (skills/anfs-tool, "Onboarding text"): the prompt is the
+# question as a person asks it, help says why, a choice shows a label; no tool names, no ids.
 onboard:
   steps:
-    # first, when a source has a profile (a stack named onboard-*): which packages, so which steps
+    # first, when a source has a profile (a stack named onboard-*): which packages, so which
+    # steps. A power question: onboard-full unless --profile names one (ask: a list to pick from)
     - name: profile
-      summary: Which steps are in play, a stack of packages
+      summary: Which setup to go through
       questions:
         - name: profile
           type: select
           kind: STACK
-          prompt: "Your profile: the packages, and so the steps, onboarding takes you through"
+          power: true
+          prompt: Which setup do you want?
+          help: The full setup suits most people; a shorter one asks less.
+          flag: "The profile: a stack onboard-* (default onboard-full; ask: pick one)"
           choices: {run: [anfs, __profiles]}
-          default: none
+          default: {run: [anfs, __profiles, --default]}
+    # A power question too: nothing unless --install names packages (ask: a list to pick from)
     - name: packages
-      summary: What your sources offer to install
+      summary: Extra software your sources offer
       questions:
         - name: install
           type: multi
           kind: PACKAGE
-          prompt: Packages on offer to install (or all)
+          power: true
+          prompt: Anything else to install?
+          help: Extra software on offer; you can add any of it later too.
+          flag: "Packages to install too, of what the sources offer (all; ask: pick them)"
           choices: {run: [anfs, __offers]}
           # the step installs them itself (all, bare names); --collect puts their steps in play
           installs: true
     - name: repo
-      summary: "Your own repo, the 'user' source"
+      summary: Your settings repository
+      topic: Your settings
       questions:
         - name: repo
           type: select
-          prompt: "Your own repo: your packages, containers and skills, and this machine's source list"
+          prompt: Where should your settings be kept?
+          help: >-
+            In a repository: a folder that keeps their history, so your next computer can be set
+            up the same way.
+          flag: "Your own repo, the user source (or a git URL)"
           choices:
-            - "local: start one on this machine"
-            - "new: start one, and publish it (a package that can: stack/git, on GitHub)"
-            - "url: one you have (its git URL next)"
-            - "skip: not now"
+            - {value: local, label: On this computer for now, help: you can put it online later}
+            - {value: new, label: On this computer and on GitHub, help: a private repository in your account}
+            - {value: url, label: I have one already, help: you give its address next}
+            - {value: skip, label: Not now}
           default: local
           # a git URL or a path is taken too, as --repo-url
           check: '^(git@|https?://|ssh://|file://|/|~)'
         - name: repo-url
           kind: URL
-          prompt: Your repo's git URL (or a path)
+          prompt: What is your settings repository's address?
+          help: "On GitHub: its green Code button, then SSH (like git@github.com:you/settings.git)."
+          flag: Your repo's git URL (or a path)
           check: '^(git@|https?://|ssh://|file://|/|~)'
           when: {repo: url}

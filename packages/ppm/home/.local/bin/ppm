@@ -75,7 +75,7 @@ sources have that is not installed. --json is every package, always." --alias ls
   --example "ppm ls  # what is installed" --example "ppm ls --all 'node*'  # every node package" \
   --example "ppm ls --status=outdated  # what has a newer version" \
   --example "ppm ls --all --meta vsm.backend  # vsm's backends, installed or not" \
-  --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value"
+  --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value :title"
 cli_group software "The software packages bring in: brew formulas, casks, mise tools, hooks"
 cli_cmd "software list" "The software the installed packages bring in, and what waits
 

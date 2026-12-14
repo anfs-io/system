@@ -191,7 +191,7 @@ _upgrade_plan() {
 _upgrade_dry() {
   local n=$1 word=$2 rows=$3 i pk="" sw="" form="${ANFS_TABLE:-}"
   shift 3
-  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=()
+  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=() PPM_LIST_TITLE=()
   for i in "${!PPM_UP_KIND[@]}"; do
     [[ "${PPM_UP_KIND[$i]}" == package ]] || continue
     [[ -n "$pk" ]] || { _list_about; _list_by; }

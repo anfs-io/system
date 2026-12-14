@@ -160,10 +160,11 @@ if [[ " $* " == *" onboard "* ]] && declare -F onboard_options >/dev/null; then
 fi
 cli_cmd onboard "Make a fresh install yours, step by step
 
-Make a fresh install yours, step by step: anfs's own (packages, repo)
-and those installed packages add (your git identity, an ssh key,
-GitHub, a password manager). Each looks at the machine first, so a
-rerun does only what is missing. No step named means all of them.
+Make a fresh install yours, step by step: the steps of the profile
+onboard-full's packages (your name, an ssh key, GitHub, your repo, a
+password manager) unless --profile names another (ask: pick one), and
+of what is installed. Each looks at the machine first, so a rerun does
+only what is missing. No step named means all of them.
 
 --collect asks the questions and writes the answers, acting on nothing;
 --answers FILE applies them (-y: unattended; -n: says what it would do)." \

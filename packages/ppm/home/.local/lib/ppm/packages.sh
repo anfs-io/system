@@ -260,10 +260,12 @@ meta_deps() {
 # Top-level package.yml keys ppm itself owns. Any other key is a declared resource: the installer
 # hands it to ppm_resource_<key>, a function another package contributes in PPM_EXT_DIR/<package>/.
 # A key with no handler is not an error: the installer reports it in the end-of-run messages.
+# `title:` is the package's name for a person, what a choice shows a newcomer (`title: 1Password`
+# for stack/1password: anfs onboard's password managers); optional, the name otherwise.
 # `meta:` is ppm's but ppm never reads it: a free-form map for other packages to read, such as the
 # `meta.agent` ids core/psm syncs skills to, or the `meta.fnox.wrap` commands and variables
 # stack/fnox wraps. Put package metadata there, not in a top-level key.
-PPM_CORE_KEYS="version author description depends platforms categories brew cask system meta onboard links files"
+PPM_CORE_KEYS="version author title description depends platforms categories brew cask system meta onboard links files"
 
 # Top-level keys of a package.yml that ppm core does not own, one per line
 # Usage: meta_extra_keys <package_dir>
@@ -502,7 +504,7 @@ _tracker_remove_file() {
 # --categories=ai) and --sort are the standard list flags (lib/anfs/table.sh).
 cmd_list() {
   local pkg line meta_key="${CLI_OPT[meta]:-}"
-  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=() seen=()
+  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=() PPM_LIST_TITLE=() seen=()
   _list_about
   _list_by
   collect_packages
@@ -575,16 +577,19 @@ cmd_category_list() {
 
 # PPM_LIST_ABOUT["repo/pkg"]: the package's description and its categories (space-separated),
 # joined by $ANFS_US, for every package in the loaded sources: one yq call, not one per row.
+# PPM_LIST_TITLE["repo/pkg"]: its title (package.yml's title:, a person's name for it), when it
+# has one.
 _list_about() {
-  local metas=() meta description categories
+  local metas=() meta description categories title
   while IFS= read -r meta; do metas+=("$meta"); done < <(_package_metas)
   # Each field starts with "=", so an empty one is not folded away by read's tab splitting
-  while IFS=$'\t' read -r meta description categories; do
+  while IFS=$'\t' read -r meta description categories title; do
     [[ -n "$meta" ]] || continue
     meta="${meta#"$ANFS_SOURCES_HOME"/}"
     meta="${meta%/package.yml}"
     PPM_LIST_ABOUT["${meta/\/packages\//\/}"]="${description#=}$ANFS_US${categories#=}"
-  done < <(_yq_metas 'filename + "\t=" + ((.description // "") | tostring | sub("[\t\n]+", " ")) + "\t=" + ([.categories // []] | flatten | join(" "))' \
+    [[ "$title" == "=" || -z "$title" ]] || PPM_LIST_TITLE["${meta/\/packages\//\/}"]="${title#=}"
+  done < <(_yq_metas 'filename + "\t=" + ((.description // "") | tostring | sub("[\t\n]+", " ")) + "\t=" + ([.categories // []] | flatten | join(" ")) + "\t=" + ((.title // "") | tostring | sub("[\t\n]+", " "))' \
     ${metas[@]+"${metas[@]}"})
 }
 
@@ -612,7 +617,7 @@ _list_status() {
 # JSON). The version is the installed one when installed, else the source's; latest is the
 # source's (null: gone).
 _list_row() {
-  local m="$ANFS_US${PPM_LIST_META[$1]:-}" by="" version
+  local m="$ANFS_US${PPM_LIST_META[$1]:-}$ANFS_US${PPM_LIST_TITLE[$1]:-}" by="" version
   _list_status "$1"
   [[ -z "$PPM_LS_STATUS" ]] || by="${PPM_LIST_BY[$1]:-}"
   version="$PPM_LS_HAVE"
@@ -692,12 +697,15 @@ cmd_show() {
   local package_name="${pkg##*/}"
   matches=$(find_package_dirs "$pkg") || anfs_die_next "ppm list --all '${package_name}*'" "package '$pkg' not found"
   local files=${CLI_OPT[files]:-false} word first=true
-  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=()
+  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=() PPM_LIST_TITLE=()
 
   while IFS=$'\t' read -r -u 3 repo_index repo_name package_dir; do
     $first || echo ""
     first=false
     echo "Name: $repo_name/$package_name"
+    local title
+    title=$(yq -r '.title // ""' "$package_dir/package.yml" 2>/dev/null || true)
+    [[ -z "$title" ]] || echo "Title: $title"
     local description
     description=$(meta_description "$package_dir")
     [[ -z "$description" ]] || echo "Description: $description"
