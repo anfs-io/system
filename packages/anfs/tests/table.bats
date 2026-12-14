@@ -5,6 +5,8 @@
 
 load not
 
+bats_require_minimum_version 1.5.0
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -263,4 +265,60 @@ drows() {
   [ ! -e "$f" ]
   anfs_table "A B" "a b" < <(drows) > /dev/null
   [ ! -e "$f" ]
+}
+
+# --- 06-ux-review: the tone map, fitting the terminal, the empty list --------------------------
+
+@test "tones: red what failed, yellow what needs attention, nothing for what is fine" {
+  local t
+  for t in failed invalid missing rejected dirty "dirty, unpushed"; do _anfs_tone "$t"; [ "$REPLY" = 31 ]; done
+  for t in outdated stale partial unpushed pending blocked "no upstream" detached gone; do
+    _anfs_tone "$t"; [ "$REPLY" = 33 ]
+  done
+  for t in ok installed running clean "running, shadowed"; do _anfs_tone "$t"; [ -z "$REPLY" ]; done
+}
+
+@test "fit: on a terminal, rows wider than it cut the last column with …; piped and --json never" {
+  long="a description that runs on and on, far past the width of any terminal a person has"
+  rows() { anfs_row one ok "$long"; anfs_row two outdated short; }
+  run bash -c "source '$LIB/table.sh'; $(declare -f rows); long='$long'; rows | ANFS_TABLE=aligned ANFS_TABLE_WIDTH=40 anfs_table 'NAME STATUS DESCRIPTION' 'name status description'"
+  [ "${lines[0]}" = "NAME  STATUS    DESCRIPTION" ]
+  [ "${lines[1]}" = "one   ok        a description that runs…" ]
+  [ "${lines[2]}" = "two   outdated  short" ]
+  local l
+  for l in "${lines[@]}"; do [ "${#l}" -le 40 ]; done
+  run bash -c "source '$LIB/table.sh'; $(declare -f rows); long='$long'; rows | ANFS_TABLE=tsv ANFS_TABLE_WIDTH=40 anfs_table 'NAME STATUS DESCRIPTION' 'name status description'"
+  [[ "${lines[0]}" == *"any terminal a person has" ]]
+  # ANFS_TABLE_FLEX names the column to cut
+  run bash -c "source '$LIB/table.sh'; anfs_row '$long' one | ANFS_TABLE=aligned ANFS_TABLE_WIDTH=40 ANFS_TABLE_FLEX=NAME anfs_table 'DESCRIPTION NAME' 'description name'"
+  [[ "${lines[1]}" == *"any terminal a person has  one" ]]
+}
+
+@test "empty: a declared list with no rows says so on a terminal, on stderr; piped nothing, --json []" {
+  cat > "$BATS_TEST_TMPDIR/e" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+source "$LIB/log.sh"
+source "$LIB/cli.sh"
+source "$LIB/table.sh"
+CLI_TOOL=demo
+cli_cmd list "Things" --table "PACKAGE:package STATUS:status"
+cmd_list() { : | anfs_table; }
+cli_standard
+cli_dispatch "\$@"
+SH
+  chmod +x "$BATS_TEST_TMPDIR/e"
+  ANFS_TABLE=aligned run --separate-stderr "$BATS_TEST_TMPDIR/e" list
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ "$stderr" = "demo: no packages" ]
+  ANFS_TABLE=aligned run --separate-stderr "$BATS_TEST_TMPDIR/e" list 'x*'
+  [ "$stderr" = "demo: no packages match" ]
+  ANFS_TABLE=aligned ANFS_TABLE_EMPTY="no packages installed" ANFS_TABLE_EMPTY_NEXT="demo list --all" \
+    run --separate-stderr "$BATS_TEST_TMPDIR/e" list
+  [ "$stderr" = $'demo: no packages installed\nnext: demo list --all' ]
+  run "$BATS_TEST_TMPDIR/e" list
+  [ -z "$output" ]
+  run "$BATS_TEST_TMPDIR/e" list --json
+  [ "$output" = "[]" ]
 }

@@ -661,8 +661,8 @@ deadline" ]
   [ -z "$output" ]
   grep -q "\"last\":\"$id2\"" "$T/c"
   run ev ls --help
-  [[ "$output" == *"by id order, not log position"* ]]
-  [[ "$output" == *"--cursor FILE"* ]]
+  [[ "$output" == *"by id order, not log"* ]]
+  [[ "$output" == *"--cursor <FILE>"* ]]
 }
 
 @test "--cursor: two events appended 10:02 then 10:01 (by id) are both delivered after a cursor taken before them; --after gives only the first" {

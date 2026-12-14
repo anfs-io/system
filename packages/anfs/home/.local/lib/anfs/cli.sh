@@ -135,12 +135,29 @@
 #   anfs.zsh aliases each such tool to `noglob <tool>`, so `cim device ls node*` reaches the tool
 #   unexpanded. bash has no noglob: quote a pattern there ('node*').
 #
-# HELP STYLES
-#   CLI_HELP_STYLE=sections  (set by the tool before cli_dispatch) help in sections, as clap and
-#   mise print it: the summary, Usage with [FLAGS] and <ARGS>, Commands or Arguments, Flags, Global
-#   flags, Examples. -h is the short help (each item's first line); --help and `help <command>`
-#   add the details. Coloured on a terminal (NO_COLOR turns it off, ANFS_COLOR=1 forces it), and
-#   `code` in backticks is shown as code. Unset: the classic help below, unchanged.
+# HELP (units/cli/06-ux-review, H)
+#   Help is in sections, as clap and mise print it: the summary, Usage with [FLAGS] and <ARGS>,
+#   Commands or Arguments, Flags, Global flags, Examples. Coloured on a terminal (NO_COLOR turns
+#   it off, ANFS_COLOR=1 forces it), `code` in backticks shown as code, wrapped at the terminal's
+#   width (80 when unknown, at most 100). Four levels, each shorter than the next:
+#     <tool>                 the description, usage, the common commands (CLI_COMMON="list
+#                            install ..."; else every name, packed), and where the rest is
+#     <tool> -h              every command, one line each, in sections; the global flags in a line
+#     <tool> --help, help    -h, plus the global flags in full, the topics, cli_help_epilogue
+#     <tool> <cmd> -h        its summary, usage, arguments, flags; the global flags in a line
+#     <tool> <cmd> --help    -h, plus the details, the examples, the global flags in full
+#   A concept longer than --help is a topic: cli_topic <name> "<summary>" declares it, a function
+#   topic_<name> (dashes as _) prints it; `<tool> help <name>` shows it, `help topics` lists them.
+#   CLI_HELP_STYLE=classic: the old one-block help (until every tool is checked; then it goes).
+#   Help never reads the network or changes anything: a tool that does work before cli_dispatch
+#   (a pull) skips it when cli_wants_help "$@".
+#
+# ERRORS (06-ux-review, E)
+#   An unknown command is one line, the nearest command when there is one, and `next: <tool> -h`;
+#   a usage error is what is wrong, `usage: ...`, and `next: <tool> <command> -h`.
+#
+# -v, --verbose, before or after any command (as -y): ANFS_VERBOSE, exported. Children's output
+#   (log.sh's anfs_run) is shown, not only logged. A command that declares its own -v keeps it.
 #
 # Like everything in lib/anfs/ but bash.sh: functions and variables only, no tool's code, written
 # for the bash floor (5.2). The tool sources bash.sh before this.
@@ -160,6 +177,13 @@ declare -gA CLI_ARGHELP=() CLI_EXAMPLES=()
 # classic (unset) or sections; and whether this help is the long one (--help, help <command>)
 CLI_HELP_STYLE="${CLI_HELP_STYLE:-}"
 _CLI_HELP_LONG=false
+# Which help: bare (the tool alone), short (-h), long (--help, help)
+_CLI_HELP_LEVEL=short
+# The common commands, for the bare help (06's H6): "list install remove show"
+CLI_COMMON="${CLI_COMMON:-}"
+# Topics: name -> summary, in the order declared
+CLI_TOPICS=()
+declare -gA CLI_TOPIC_SUMMARY=()
 # What the running command was given
 declare -gA CLI_OPT=()
 CLI_POS=()
@@ -315,8 +339,32 @@ _cli_sections_of() {
 # completion and help: the same two lines in every tool, declared last
 cli_standard() {
   cli_cmd completion "Output shell completion code" --arg "[shell]"
-  cli_cmd help "Show this help, or a command's" --arg "[command...]"
+  cli_cmd help "This help, a command's, or a topic" --arg "[command...]"
 }
+
+# A concept too long for --help (06's H4): `<tool> help <name>` prints it, from the function
+# topic_<name> (dashes as _). Usage: cli_topic <name> "<summary>"
+cli_topic() {
+  CLI_TOPICS+=("$1")
+  CLI_TOPIC_SUMMARY[$1]="$2"
+}
+
+# True when the line asks for help (bare, help, -h or --help before any --): a tool that does
+# work before cli_dispatch (pcm's and pmm's pulls) skips it then. Usage: cli_wants_help "$@"
+cli_wants_help() {
+  local a
+  while [[ $# -gt 0 ]]; do
+    case "$1" in -d|--debug|--trace|-v|--verbose|--json) shift ;; *) break ;; esac
+  done
+  [[ $# -gt 0 && "$1" != help ]] || return 0
+  for a in "$@"; do
+    case "$a" in --) return 1 ;; -h|--help) return 0 ;; esac
+  done
+  return 1
+}
+
+# True when help is in sections (the default; CLI_HELP_STYLE=classic is the old one)
+_cli_sections() { [[ "${CLI_HELP_STYLE:-sections}" != classic ]]; }
 
 # The command an alias stands for, or the name itself
 cli_resolve() {
@@ -371,7 +419,71 @@ cli_usage_line() {
 # cli_usage_err [message]      the running command's usage line, after the message
 cli_usage() {
   echo "$CLI_TOOL: usage: $*" >&2
+  _cli_next "$CLI_TOOL${CLI_COMMAND:+ $CLI_COMMAND} -h"
   exit "$CLI_EX_USAGE"
+}
+
+# "next: <command>" on stderr (log.sh's anfs_next, coloured, when it is loaded)
+_cli_next() {
+  if declare -F anfs_next >/dev/null; then anfs_next --err "$1"
+  else printf 'next: %s\n' "$1" >&2
+  fi
+}
+
+# The command nearest <word> among the top level's (or <group>'s) names and aliases, in REPLY:
+# an edit distance of at most 2 (a transposition is 1), and less than the word's length;
+# empty when none
+_cli_nearest() {
+  local word="$1" group="${2:-}" n cand best="" bd=3 d
+  local -a cands=()
+  for n in "${CLI_NAMES[@]}"; do
+    if [[ -n "$group" ]]; then [[ "$n" == "$group "* && "${n#"$group "}" != *" "* ]] || continue; n="${n#"$group "}"
+    else [[ "$n" != *" "* ]] || continue
+    fi
+    cands+=("$n")
+  done
+  for n in "${!CLI_ALIAS_TO[@]}"; do
+    if [[ -n "$group" ]]; then [[ "$n" == "$group "* ]] || continue; cands+=("${n#"$group "}")
+    else [[ "$n" != *" "* ]] && cands+=("$n")
+    fi
+  done
+  for cand in "${cands[@]}"; do
+    _cli_distance "$word" "$cand"; d=$REPLY
+    if (( d < bd && d < ${#word} )); then bd=$d best="$cand"; fi
+  done
+  REPLY="$best"
+}
+
+# The edit distance of two words (optimal string alignment: a transposition counts 1), in REPLY
+_cli_distance() {
+  local a="$1" b="$2" i j c la=${#1} lb=${#2} x y z
+  local -A d=()
+  for (( i = 0; i <= la; i++ )); do d[$i,0]=$i; done
+  for (( j = 0; j <= lb; j++ )); do d[0,$j]=$j; done
+  for (( i = 1; i <= la; i++ )); do
+    for (( j = 1; j <= lb; j++ )); do
+      [[ "${a:i-1:1}" == "${b:j-1:1}" ]] && c=0 || c=1
+      x=$(( d[$((i-1)),$j] + 1 )) y=$(( d[$i,$((j-1))] + 1 )) z=$(( d[$((i-1)),$((j-1))] + c ))
+      (( y >= x )) || x=$y
+      (( z >= x )) || x=$z
+      if (( i > 1 && j > 1 )) && [[ "${a:i-1:1}" == "${b:j-2:1}" && "${a:i-2:1}" == "${b:j-1:1}" ]]; then
+        z=$(( d[$((i-2)),$((j-2))] + 1 ))
+        (( z >= x )) || x=$z
+      fi
+      d[$i,$j]=$x
+    done
+  done
+  REPLY=${d[$la,$lb]}
+}
+
+# An unknown command (06's H8): one line, the nearest one, next: the help. Exit 64.
+# Usage: _cli_unknown_command "<words as typed>" [group]
+_cli_unknown_command() {
+  local words="$1" group="${2:-}" word="${1#"${2:+$2 }"}"
+  _cli_nearest "$word" "$group"
+  echo "$CLI_TOOL: unknown command '$words'${REPLY:+ (did you mean ${group:+$group }$REPLY?)}" >&2
+  _cli_next "$CLI_TOOL${group:+ $group} -h"
+  return "$CLI_EX_USAGE"
 }
 cli_usage_err() {
   [[ $# -eq 0 ]] || echo "$CLI_TOOL: $*" >&2
@@ -392,8 +504,9 @@ cli_globals() {
   local arg rest=false
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      -d|--debug) export ANFS_DEBUG=true ;;
-      --trace)    export ANFS_TRACE=true ;;
+      -d|--debug)   export ANFS_DEBUG=true ;;
+      -v|--verbose) export ANFS_VERBOSE=true ;;
+      --trace)      export ANFS_TRACE=true ;;
       *) break ;;
     esac
     shift
@@ -425,6 +538,11 @@ _cli_opt() {
   # toolkit API's yes) never has to know which commands ask. A declaration only says what it skips.
   if [[ "$2" == -y || "$2" == --yes ]]; then
     _O_KIND="" _O_KEY=yes
+    return 0
+  fi
+  # And -v, the children's output shown (log.sh's anfs_run), unless the command has its own -v
+  if [[ "$2" == -v || "$2" == --verbose ]]; then
+    _O_KIND="" _O_KEY=verbose
     return 0
   fi
   # And -i, to be asked for what is not given (_cli_ask_missing)
@@ -459,8 +577,7 @@ _cli_table_keys() {
 # An unknown option, refused; a list's says its keys
 _cli_unknown_opt() {
   if [[ -n "${CLI_TABLE[$1]:-}" ]]; then
-    _cli_table_keys "$1"
-    cli_usage_err "unknown option '$2' (a list flag is --<key>, --sort or --columns; the keys: $REPLY)"
+    cli_usage_err "unknown option '$2' (a list flag is --<key>, --sort or --columns)"
   fi
   cli_usage_err "unknown option '$2'"
 }
@@ -480,8 +597,7 @@ _cli_table_keylist() {
       [[ "${k,,}" != "${want,,}" ]] || { found="$k"; break; }
     done
     if [[ -z "$found" ]]; then
-      _cli_table_keys "$name"
-      cli_usage_err "--$flag: no key '$want' (the keys: $REPLY)"
+      cli_usage_err "--$flag: no key '$want'"
     fi
     out+="${out:+,}$d$found"
   done
@@ -746,21 +862,23 @@ cli_dispatch() {
     return 0
   fi
   ! declare -F anfs_log_start >/dev/null || anfs_log_start "$@"
-  case "${1:-help}" in
-    help|-h|--help)
-      [[ "${1:-help}" == -h ]] || _CLI_HELP_LONG=true
-      [[ $# -eq 0 ]] || shift
+  case "${1:-}" in
+    "")     _CLI_HELP_LEVEL=bare; cli_help; return 0 ;;
+    -h)     _CLI_HELP_LEVEL=short; cli_help; return 0 ;;
+    --help) _CLI_HELP_LEVEL=long _CLI_HELP_LONG=true; cli_help; return 0 ;;
+    help)
+      _CLI_HELP_LEVEL=long _CLI_HELP_LONG=true
+      shift
       cmd_help "$@"
-      return 0
+      return
       ;;
   esac
 
   _cli_find "$@" || rc=$?
   case "$rc" in
     1)
-      echo "$CLI_TOOL: unknown command '$1'" >&2
-      cli_help >&2
-      return "$CLI_EX_USAGE"
+      _cli_unknown_command "$1"
+      return
       ;;
     2)
       # A group on its own shows what it holds; with a word that is none of them, it is an error
@@ -769,15 +887,15 @@ cli_dispatch() {
         cli_help_command "$_CLI_NAME"
         return 0
       fi
-      echo "$CLI_TOOL: unknown command '$1 $2'" >&2
-      cli_help_command "$_CLI_NAME" >&2
-      return "$CLI_EX_USAGE"
+      _cli_unknown_command "$_CLI_NAME $2" "$_CLI_NAME"
+      return
       ;;
   esac
   shift "$_CLI_SHIFT"
   CLI_COMMAND="$_CLI_NAME"
   if [[ "${CLI_KIND[$CLI_COMMAND]:-}" == cmd ]]; then
     _cli_parse "$CLI_COMMAND" "$@"
+    ! ${CLI_OPT[verbose]:-false} || export ANFS_VERBOSE=true
     # A tool's own step between the line being read and the command running (ppm turns the
     # options into the variables its helpers read)
     ! declare -F cli_before_command >/dev/null || cli_before_command
@@ -864,10 +982,17 @@ cli_package_version() {
   dir=$(cd -P -- "$(dirname -- "$path")/../../.." 2>/dev/null && pwd) || return 0
   [[ -f "$dir/package.yml" ]] || return 0
   while IFS= read -r line; do
-    [[ "$line" == version:* ]] || continue
-    line="${line#version:}"
-    CLI_VERSION="${line//[ \"\']/}"
-    return 0
+    case "$line" in
+      version:*)
+        line="${line#version:}"
+        CLI_VERSION="${line//[ \"\']/}"
+        ;;
+      description:*)
+        line="${line#description:}" line="${line# }"
+        [[ "$line" != [\"\']*[\"\'] ]] || line="${line:1:${#line}-2}"
+        _CLI_PKG_DESCRIPTION="$line"
+        ;;
+    esac
   done < "$dir/package.yml"
 }
 
@@ -949,12 +1074,13 @@ cli_help_commands() {
 }
 
 cli_help() {
-  [[ "$CLI_HELP_STYLE" != sections ]] || { _cli_s_top; return 0; }
+  ! _cli_sections || { _cli_s_top; return 0; }
   echo "Usage: $CLI_TOOL <command> [args]"
   cli_help_commands ""
   echo ""
   echo "Options, before the command:"
   echo "  -d, --debug        Show debug output (always written to the log: anfs log)"
+  echo "  -v, --verbose      Show what the tool runs, as it runs"
   echo "  --trace            Trace every command the tool runs"
   echo "  --json             Lists as JSON (anywhere on the line)"
   echo "  -y, --yes          Do not ask (after any command)"
@@ -969,7 +1095,7 @@ cli_help() {
 
 # One command's help, or a group's: how it is used, what it does, its options or sub-commands
 cli_help_command() {
-  [[ "$CLI_HELP_STYLE" != sections ]] || { _cli_s_command "$1"; return 0; }
+  ! _cli_sections || { _cli_s_command "$1"; return 0; }
   local name="$1" i short long kind help width=0 label summary
   local -a labels=() helps=()
   echo "Usage: $CLI_TOOL $(cli_usage_line "$name")"
@@ -1041,13 +1167,13 @@ _cli_s_colors() {
   _CS_0=$'\033[0m'
 }
 
-# The width to wrap at: the terminal's, between 60 and 120 (100 when unknown)
+# The width to wrap at: the terminal's, between 60 and 100 (80 when unknown: piped help fits 80)
 _cli_s_width() {
   local w="${COLUMNS:-}"
-  [[ "$w" =~ ^[0-9]+$ ]] || w=$(tput cols 2>/dev/null) || w=""
-  [[ "$w" =~ ^[0-9]+$ && "$w" -gt 0 ]] || w=100
+  [[ "$w" =~ ^[0-9]+$ ]] || { [[ ! -t 1 ]] || w=$(tput cols 2>/dev/null); } || w=""
+  [[ "$w" =~ ^[0-9]+$ && "$w" -gt 0 ]] || w=80
   (( w >= 60 )) || w=60
-  (( w <= 120 )) || w=120
+  (( w <= 100 )) || w=100
   REPLY="$w"
 }
 
@@ -1175,6 +1301,7 @@ _cli_s_globals() {
   local name="$1" more="Print help"
   local -a rows=()
   rows+=("$_CS_N-d$_CS_0, $_CS_N--debug$_CS_0${_CLI_US}11${_CLI_US}Show debug output (always written to the log: \`anfs log\`)")
+  rows+=("$_CS_N-v$_CS_0, $_CS_N--verbose$_CS_0${_CLI_US}13${_CLI_US}Show what the tool runs, as it runs (else: in the run's log)")
   rows+=("    $_CS_N--trace$_CS_0${_CLI_US}11${_CLI_US}Trace every command the tool runs")
   rows+=("    $_CS_N--json$_CS_0${_CLI_US}10${_CLI_US}Lists as JSON")
   rows+=("$_CS_N-i$_CS_0, $_CS_N--interactive$_CS_0${_CLI_US}17${_CLI_US}Ask for what is not given")
@@ -1221,24 +1348,106 @@ _cli_s_scope() {
   done
 }
 
-# The tool's help
+# The global flags in one line, for the short helps: where they are in full in <where>
+_cli_s_globals_line() {
+  printf '\n%sGlobal flags:%s -d -v -y -i --json --trace%s %s(%s)%s\n' "$_CS_H" "$_CS_0" \
+    "${2:+ --version}" "$_CS_Q" "$1" "$_CS_0"
+}
+
+# The description, from CLI_DESCRIPTION or the package.yml's description:, in REPLY
+_cli_description() {
+  REPLY="${CLI_DESCRIPTION:-}"
+  [[ -z "$REPLY" ]] || return 0
+  if [[ -z "${_CLI_PKG_DESCRIPTION+x}" ]]; then
+    local v="$CLI_VERSION"
+    _CLI_PKG_DESCRIPTION=""
+    cli_package_version
+    CLI_VERSION="${v:-$CLI_VERSION}"
+  fi
+  REPLY="$_CLI_PKG_DESCRIPTION"
+}
+
+# The tool's help, at _CLI_HELP_LEVEL: bare, short (-h) or long (--help)
 _cli_s_top() {
-  local s
   _cli_s_colors
-  [[ -z "${CLI_DESCRIPTION:-}" ]] || { _cli_s_wrap "$CLI_DESCRIPTION" 0; printf '\n'; }
+  case "$_CLI_HELP_LEVEL" in
+    bare) _cli_s_bare; return 0 ;;
+    long) _cli_description; [[ -z "$REPLY" ]] || { _cli_s_wrap "$REPLY" 0; printf '\n'; } ;;
+  esac
   printf '%sUsage:%s %s %s[FLAGS]%s %s<COMMAND>%s\n' "$_CS_H" "$_CS_0" "$CLI_TOOL" \
     "$_CS_P" "$_CS_0" "$_CS_P" "$_CS_0"
   _cli_s_globals ""
-  _CS_ALL=("${_CS_GROWS[@]}")
+  if [[ "$_CLI_HELP_LEVEL" == long ]]; then _CS_ALL=("${_CS_GROWS[@]}"); else _CS_ALL=(); fi
   _cli_s_scope ""
-  _cli_s_head "Global flags"
-  _cli_s_rows "${_CS_GROWS[@]}"
-  _CS_WIDTH=""
-  if declare -F cli_help_epilogue >/dev/null; then
-    printf '\n'
-    cli_help_epilogue
+  if [[ "$_CLI_HELP_LEVEL" == long ]]; then
+    _cli_s_head "Global flags"
+    _cli_s_rows "${_CS_GROWS[@]}"
+    _CS_WIDTH=""
+    _cli_s_topics
+    if declare -F cli_help_epilogue >/dev/null; then
+      printf '\n'
+      cli_help_epilogue
+    fi
+  else
+    _CS_WIDTH=""
+    _cli_s_globals_line "$CLI_TOOL --help" version
+    [[ ${#CLI_TOPICS[@]} -eq 0 ]] || printf '%sTopics:%s %s help topics\n' "$_CS_H" "$_CS_0" "$CLI_TOOL"
   fi
   printf '\n%sA command'"'"'s help: %s <command> -h%s\n' "$_CS_Q" "$CLI_TOOL" "$_CS_0"
+}
+
+# The topics, as rows under Topics (the long help)
+_cli_s_topics() {
+  [[ ${#CLI_TOPICS[@]} -gt 0 ]] || return 0
+  local t
+  local -a rows=()
+  for t in "${CLI_TOPICS[@]}"; do
+    rows+=("$_CS_N$t$_CS_0$_CLI_US${#t}$_CLI_US${CLI_TOPIC_SUMMARY[$t]}")
+  done
+  _cli_s_head "Topics ($CLI_TOOL help <topic>)"
+  _cli_s_rows "${rows[@]}"
+}
+
+# The bare help (06's H1, H6): the description's first line, usage, the common commands (or every
+# name, packed), and where the rest is. At most 15 lines.
+_cli_s_bare() {
+  local desc name i n=0 line="" width
+  local -a rows=()
+  _cli_description; desc="${REPLY%%$'\n'*}"
+  if [[ -n "$desc" ]]; then
+    _cli_s_wrap "$CLI_TOOL — $desc" 0
+    printf '\n'
+  fi
+  printf '%sUsage:%s %s %s<COMMAND>%s %s[FLAGS]%s\n\n' "$_CS_H" "$_CS_0" "$CLI_TOOL" \
+    "$_CS_P" "$_CS_0" "$_CS_P" "$_CS_0"
+  for name in "${CLI_NAMES[@]}"; do [[ "$name" == *" "* ]] || n=$((n + 1)); done
+  if [[ -n "$CLI_COMMON" ]]; then
+    for name in $CLI_COMMON; do
+      for i in "${!CLI_NAMES[@]}"; do
+        [[ "${CLI_NAMES[$i]}" == "$name" ]] || continue
+        rows+=("$_CS_N$name$_CS_0$_CLI_US${#name}$_CLI_US${CLI_SUMMARIES[$i]%%$'\n'*}")
+      done
+    done
+    _CS_WIDTH="" _CLI_HELP_LONG=false
+    _cli_s_rows "${rows[@]}"
+  else
+    _cli_s_width; width=$((REPLY - 2))
+    for name in "${CLI_NAMES[@]}"; do
+      [[ "$name" != *" "* ]] || continue
+      if [[ -n "$line" ]] && (( ${#line} + 2 + ${#name} > width )); then
+        printf '  %s\n' "$line"; line=""
+      fi
+      line="${line:+$line  }$name"
+    done
+    [[ -z "$line" ]] || printf '  %s\n' "$line"
+  fi
+  printf '\n%s' "$_CS_Q"
+  if [[ -n "$CLI_COMMON" ]]; then printf 'All %s commands: %s -h' "$n" "$CLI_TOOL"
+  else printf 'Each in a line: %s -h' "$CLI_TOOL"
+  fi
+  printf ' · everything: %s --help' "$CLI_TOOL"
+  [[ ${#CLI_TOPICS[@]} -eq 0 ]] || printf ' · topics: %s help topics' "$CLI_TOOL"
+  printf '%s\n' "$_CS_0"
 }
 
 # One command's help, or a group's
@@ -1252,12 +1461,16 @@ _cli_s_command() {
   if [[ "${CLI_KIND[$name]:-}" == group ]]; then
     printf ' %s<COMMAND>%s\n' "$_CS_P" "$_CS_0"
     _cli_s_globals "$name"
-    _CS_ALL=("${_CS_GROWS[@]}")
+    if $_CLI_HELP_LONG; then _CS_ALL=("${_CS_GROWS[@]}"); else _CS_ALL=(); fi
     _cli_s_scope "$name"
     [[ -z "${CLI_GROUP_DEFAULT[$name]:-}" ]] ||
       printf '\nFlags with no command go to %s %s.\n' "$name" "${CLI_GROUP_DEFAULT[$name]}"
-    _cli_s_head "Global flags"
-    _cli_s_rows "${_CS_GROWS[@]}"
+    if $_CLI_HELP_LONG; then
+      _cli_s_head "Global flags"
+      _cli_s_rows "${_CS_GROWS[@]}"
+    else
+      _cli_s_globals_line "$CLI_TOOL --help"
+    fi
     _CS_WIDTH=""
     printf '\n%sA command'"'"'s help: %s %s <command> -h%s\n' "$_CS_Q" "$CLI_TOOL" "$name" "$_CS_0"
     return 0
@@ -1303,15 +1516,26 @@ _cli_s_command() {
     rows+=("$label$_CLI_US${#plain}$_CLI_US$help")
   done <<< "${CLI_OPTSPEC[$name]:-}"
   _cli_s_globals "$name"
-  _cli_s_width_of ${arows[@]+"${arows[@]}"} ${rows[@]+"${rows[@]}"} ${lrows[@]+"${lrows[@]}"} "${_CS_GROWS[@]}"
+  local -a grows=()
+  ! $_CLI_HELP_LONG || grows=("${_CS_GROWS[@]}")
+  local -a lw=()
+  ! $_CLI_HELP_LONG || lw=(${lrows[@]+"${lrows[@]}"})
+  _cli_s_width_of ${arows[@]+"${arows[@]}"} ${rows[@]+"${rows[@]}"} ${lw[@]+"${lw[@]}"} ${grows[@]+"${grows[@]}"}
   _CS_WIDTH="$REPLY"
   [[ ${#arows[@]} -eq 0 ]] || { _cli_s_head "Arguments"; _cli_s_rows "${arows[@]}"; }
   [[ ${#rows[@]} -eq 0 ]] || { _cli_s_head "Flags"; _cli_s_rows "${rows[@]}"; }
-  [[ ${#lrows[@]} -eq 0 ]] || { _cli_s_head "List flags"; _cli_s_rows "${lrows[@]}"; }
-  _cli_s_head "Global flags"
-  _cli_s_rows "${_CS_GROWS[@]}"
+  # the list flags, the global flags in full and the examples are the long help's (06's H1)
+  ! $_CLI_HELP_LONG || [[ ${#lrows[@]} -eq 0 ]] || { _cli_s_head "List flags"; _cli_s_rows "${lrows[@]}"; }
+  if $_CLI_HELP_LONG; then
+    _cli_s_head "Global flags"
+    _cli_s_rows "${_CS_GROWS[@]}"
+  else
+    local more="$CLI_TOOL $name --help"
+    ${_CS_MORE:-false} || [[ -n "${CLI_EXAMPLES[$name]:-}" ]] || more="$CLI_TOOL --help"
+    _cli_s_globals_line "$more"
+  fi
   _CS_WIDTH=""
-  if [[ -n "${CLI_EXAMPLES[$name]:-}" ]]; then
+  if $_CLI_HELP_LONG && [[ -n "${CLI_EXAMPLES[$name]:-}" ]]; then
     _cli_s_head "Examples"
     while IFS= read -r line; do
       [[ -n "$line" ]] || continue
@@ -1324,14 +1548,28 @@ _cli_s_command() {
 }
 
 cmd_help() {
-  local rc=0
+  local rc=0 t
+  [[ "$_CLI_HELP_LEVEL" != bare ]] || _CLI_HELP_LEVEL=long
+  _CLI_HELP_LONG=true
   if [[ $# -eq 0 ]]; then
+    _CLI_HELP_LEVEL=long
     cli_help
+    return 0
+  fi
+  if [[ $# -eq 1 && "$1" == topics ]] && ! cli_has topics; then
+    _cli_s_colors
+    if [[ ${#CLI_TOPICS[@]} -eq 0 ]]; then echo "$CLI_TOOL: no help topics" >&2; return 1; fi
+    _cli_s_topics
     return 0
   fi
   _cli_find "$@" || rc=$?
   if [[ -z "$_CLI_NAME" || ( $rc -eq 2 && $# -ge 2 ) ]]; then
-    echo "$CLI_TOOL: unknown command '$*'" >&2
+    if [[ $# -eq 1 && -n "${CLI_TOPIC_SUMMARY[$1]:-}" ]]; then
+      t="topic_${1//-/_}"
+      if declare -F "$t" >/dev/null; then "$t"; return 0; fi
+    fi
+    echo "$CLI_TOOL: no command or topic '$*'" >&2
+    if [[ ${#CLI_TOPICS[@]} -gt 0 ]]; then _cli_next "$CLI_TOOL help topics"; else _cli_next "$CLI_TOOL -h"; fi
     return "$CLI_EX_USAGE"
   fi
   cli_help_command "$_CLI_NAME"

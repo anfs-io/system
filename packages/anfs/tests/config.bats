@@ -223,8 +223,9 @@ t() {
 
 @test "help: the group names the files and the precedence" {
   t fake help config
-  [[ "$output" == *"Settings in ~/.config/fake: fake.local.env over fake.env (shipped), the environment over both"* ]]
-  [[ "$output" == *"set <assignment>..."* ]]
+  # sectioned help wraps the details: the words, wherever the lines break
+  [[ "$(tr -s ' \n' '  ' <<< "$output")" == *"Settings in ~/.config/fake: fake.local.env over fake.env (shipped), the environment over both"* ]]
+  [[ "$output" == *"  set "* ]]
 }
 
 # --- anfs and pcm -------------------------------------------------------------------------------

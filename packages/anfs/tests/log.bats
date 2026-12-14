@@ -199,3 +199,72 @@ SH
   [ "$status" -eq 0 ]
   [ "$output" = "demo: still" ]
 }
+
+# --- 06-ux-review: colour, next:, an action's lines, the run's log -----------------------------
+
+@test "colour: anfs_die's and anfs_warn's tool name red and yellow on a terminal only; the words the same" {
+  ANFS_LOG=off run bash -c "source '$LIB/log.sh'; CLI_TOOL=demo; anfs_warn 'look out'; anfs_die 'it broke'"
+  [ "$status" -eq 1 ]
+  [ "$output" = $'demo: look out\ndemo: it broke' ]
+  ANFS_COLOR=1 ANFS_LOG=off run bash -c "source '$LIB/log.sh'; CLI_TOOL=demo; anfs_warn 'look out'; anfs_die 'it broke'"
+  [ "$output" = $'\033[33mdemo:\033[0m look out\n\033[31mdemo:\033[0m it broke' ]
+  NO_COLOR=1 ANFS_COLOR=1 ANFS_LOG=off run bash -c "source '$LIB/log.sh'; CLI_TOOL=demo; anfs_die 'it broke'"
+  [ "$output" = "demo: it broke" ]
+}
+
+@test "anfs_next: next: <command>, stdout or stderr (--err), the command cyan on a terminal" {
+  run --separate-stderr bash -c "source '$LIB/log.sh'; anfs_next 'pcm list'; anfs_next --err 'pcm -h'; anfs_next ''"
+  [ "$output" = "next: pcm list" ]
+  [ "$stderr" = "next: pcm -h" ]
+  ANFS_COLOR=1 run bash -c "source '$LIB/log.sh'; anfs_next 'pcm list'"
+  [ "$output" = $'next: \033[36mpcm list\033[0m' ]
+}
+
+@test "anfs_die_next, anfs_fail_next: the error, then next:, then the exit" {
+  ANFS_LOG=off run bash -c "source '$LIB/log.sh'; CLI_TOOL=ppm; anfs_die_next 'ppm list' \"package 'x' not found\""
+  [ "$status" -eq 1 ]
+  [ "$output" = $'ppm: package \'x\' not found\nnext: ppm list' ]
+  ANFS_LOG=off run bash -c "source '$LIB/log.sh'; CLI_TOOL=ppm; anfs_fail_next 69 'ppm install core/podman' 'podman is missing'"
+  [ "$status" -eq 69 ]
+  [ "${lines[1]}" = "next: ppm install core/podman" ]
+}
+
+@test "anfs_item, anfs_summary: aligned lines per thing, a failed verb red on a terminal" {
+  run bash -c "source '$LIB/log.sh'; anfs_item_width core/podman core/pcm; anfs_item core/podman installed 0.3.1; anfs_item core/pcm updated '0.4.3 → 0.5.0'; anfs_item core/x skipped; anfs_summary 'Installed 2 packages'"
+  [ "${lines[0]}" = "  core/podman   installed  0.3.1" ]
+  [ "${lines[1]}" = "  core/pcm      updated    0.4.3 → 0.5.0" ]
+  [ "${lines[2]}" = "  core/x        skipped" ]
+  [ "${lines[3]}" = "Installed 2 packages" ]
+  ANFS_COLOR=1 run bash -c "source '$LIB/log.sh'; anfs_item core/podman failed 'exit 1'"
+  [ "$output" = $'  core/podman   \033[31mfailed\033[0m     exit 1' ]
+}
+
+@test "anfs_run: the child's output in the run's log, not on the terminal; -v shows it indented" {
+  run --separate-stderr bash -c "source '$LIB/log.sh'; CLI_TOOL=ppm; anfs_run 'say' -- echo hello; echo rc=\$?; echo \"\$ANFS_RUN_LOG\""
+  [ "${lines[0]}" = "rc=0" ]
+  [ -z "$stderr" ]
+  [[ "${lines[1]}" == "$ANFS_STATE_HOME/runs/ppm-"*.log ]]
+  grep -qx hello "${lines[1]}"
+  ANFS_VERBOSE=true run bash -c "source '$LIB/log.sh'; anfs_run 'say' -- echo hello"
+  [ "$output" = "                hello" ]
+}
+
+@test "anfs_run: on failure, the last 10 lines and the log's path, under the thing's line; the exit status kept" {
+  run --separate-stderr bash -c "source '$LIB/log.sh'; CLI_TOOL=ppm ANFS_RUN_DEFER=true
+    anfs_item_width core/podman
+    anfs_run 'brew' -- bash -c 'for i in \$(seq 1 12); do echo line \$i; done; exit 3' || { echo rc=\$?; anfs_item core/podman failed 'brew exited 3'; }"
+  [ "${lines[0]}" = "rc=3" ]
+  [ "${lines[1]}" = "  core/podman   failed     brew exited 3" ]
+  # (bats trims the first line's leading spaces)
+  [ "$(printf '%s\n' "$stderr" | sed -n 2p)" = "                line 4" ]
+  [ "$(printf '%s\n' "$stderr" | grep -c line)" -eq 10 ]
+  [[ "$(printf '%s\n' "$stderr" | tail -1)" == "                log: "*"/state/runs/ppm-"*.log ]]
+}
+
+@test "anfs_run: the run logs are pruned to the newest ANFS_RUNS_KEEP" {
+  mkdir -p "$ANFS_STATE_HOME/runs"
+  for i in 1 2 3 4 5; do touch -t "20260101000$i" "$ANFS_STATE_HOME/runs/old-$i.log"; done
+  ANFS_RUNS_KEEP=3 bash -c "source '$LIB/log.sh'; anfs_run x -- true"
+  [ "$(ls "$ANFS_STATE_HOME/runs" | wc -l | tr -d ' ')" -eq 3 ]
+  [ ! -e "$ANFS_STATE_HOME/runs/old-1.log" ]
+}

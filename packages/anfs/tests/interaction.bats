@@ -53,7 +53,7 @@ note() {
 @test "anfs interaction alone is the group's help" {
   t interaction
   [ "$status" -eq 0 ]
-  [[ "$output" == *"interaction <note|list>"* ]]
+  [[ "$output" == *"Usage: anfs interaction <COMMAND>"*"note"*"list"* ]]
 }
 
 @test "note: --kind, --layers and --what are required; kind and rot are checked (64)" {

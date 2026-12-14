@@ -271,7 +271,7 @@ while [[ $# -gt 0 ]]; do
     -f|--file) [[ $# -ge 2 ]] || { echo "pmm: $1 takes a file" >&2; exit 64; }
                export PMM_FILE="$2"; shift 2; continue ;;
     --file=*) export PMM_FILE="${1#--file=}" ;;
-    -d|--debug|--trace|--json) pre+=("$1") ;;
+    -d|--debug|-v|--verbose|--trace|--json) pre+=("$1") ;;
     *) break ;;
   esac
   shift
@@ -280,11 +280,15 @@ set -- ${pre[@]+"${pre[@]}"} "$@"
 # -d, --trace and --json may come before the command: read them first, to see which it is
 cli_globals "$@"
 set -- ${CLI_ARGS[@]+"${CLI_ARGS[@]}"}
-cmd=$(cli_resolve "${1:-help}")
-shift 2>/dev/null || true
+# pmm alone is the short overview (cli.sh's bare help)
+[[ $# -gt 0 ]] || { cli_dispatch; exit; }
+cmd=$(cli_resolve "$1")
+shift
 
-# install and image build pull stale sources first, like ppm install
-[[ "$cmd" == "install" || "$cmd ${1:-}" == "image build" ]] && { gitsrc_update_stale >&2 || true; }
+# install and image build pull stale sources first, like ppm install; never for help
+if [[ "$cmd" == "install" || "$cmd ${1:-}" == "image build" ]] && ! cli_wants_help "$cmd" "$@"; then
+  gitsrc_update_stale >&2 || true
+fi
 # One catalog per process (lib/anfs/catalog.sh): images for the image commands, machines for
 # the rest. A tab press reads file names only and loads neither.
 case "$cmd" in

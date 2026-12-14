@@ -91,8 +91,8 @@ to_file() { printf 'ANFS_REPORT_TO=~/notes/bugs.md\n' > "$CFG/anfs/anfs.local.en
 @test "anfs report alone is the group's help; options with no sub-command go to new" {
   t report
   [ "$status" -eq 0 ]
-  [[ "$output" == *"report <new|diag|check|status|list|show|close|reopen|note|wait>"* ]]
-  [[ "$output" == *"Options with no command go to report new."* ]]
+  [[ "$output" == *"Usage: anfs report <COMMAND>"*"new"*"diag"*"wait"* ]]
+  [[ "$output" == *"Flags with no command go to report new."* ]]
   to_file
   t report --title "x breaks" --actual "it broke" -n
   [ "$status" -eq 0 ]

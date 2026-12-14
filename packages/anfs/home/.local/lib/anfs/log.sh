@@ -6,6 +6,24 @@
 #   anfs_die   <msg>...          stderr, then exit 1
 #   anfs_fail  <code> <msg>...   stderr, then exit <code>
 #   anfs_debug <msg>...          stderr, only when debugging is on
+#   anfs_die_next <cmd> <msg>... stderr, "<tool>: <msg>" then "next: <cmd>", exit 1
+#   anfs_fail_next <code> <cmd> <msg>...   the same, exit <code>
+#
+# What an action prints (units/cli/06-ux-review, A): one line per thing acted on, a summary, the
+# next command. Children's output goes to the run's log, not the terminal:
+#
+#   anfs_item_width <thing>...   the things' column, before the first anfs_item
+#   anfs_item <thing> <verb> [fact]      "  core/pcm       updated    0.4.3 → 0.5.0"
+#   anfs_run <label> -- <cmd>... the command's output into the run's log (-v: also shown,
+#                                indented); on failure its last 10 lines and the log's path
+#   anfs_summary <line>          the closing line ("Installed 2 packages in 41s")
+#   anfs_next [--err] <cmd>      "next: <cmd>", the command coloured
+#   anfs_verbose                 true with -v/--verbose (ANFS_VERBOSE)
+#
+# Colour (one map, every tool; anfs_color_on, anfs_paint): only on a terminal; NO_COLOR turns it
+# off, ANFS_COLOR=1 forces it. red: errors and failing states; yellow: warnings and states that
+# need attention; cyan: a command to run; dim: secondary text. The word is always there: colour
+# never carries meaning on its own.
 #
 # The tool's name is $CLI_TOOL (what cli.sh already needs), else the script's name.
 #
@@ -118,15 +136,55 @@ _anfs_log_end() {
 
 anfs_info() { printf '%s\n' "$*"; }
 
-anfs_warn() {
+# --- Colour -------------------------------------------------------------------------------
+
+# True when output to <fd> (default 1) is coloured: a terminal, or ANFS_COLOR=1; never with
+# NO_COLOR
+anfs_color_on() {
+  [[ -z "${NO_COLOR:-}" ]] || return 1
+  [[ "${ANFS_COLOR:-}" == 1 ]] && return 0
+  [[ -t "${1:-1}" ]]
+}
+
+# The SGR of a tone, in REPLY: error, warn, cmd, head, dim (empty for anything else)
+anfs_tone_sgr() {
+  case "$1" in
+    error) REPLY=31 ;;
+    warn)  REPLY=33 ;;
+    cmd)   REPLY=36 ;;
+    head)  REPLY='1;33' ;;
+    dim)   REPLY=2 ;;
+    *)     REPLY="" ;;
+  esac
+}
+
+# <text> in <tone>, into REPLY, when output to <fd> is coloured; else as it is
+# Usage: anfs_paint <fd> <tone> <text>
+anfs_paint() {
+  local text="$3"
+  if anfs_color_on "$1"; then
+    anfs_tone_sgr "$2"
+    [[ -z "$REPLY" ]] || { REPLY=$'\033['"${REPLY}m$text"$'\033[0m'; return 0; }
+  fi
+  REPLY="$text"
+}
+
+# "<tool>: <msg>" on stderr, the tool's name in <tone> on a terminal
+_anfs_say() {
+  local tone="$1"
+  shift
   anfs_log_tool
-  printf '%s: %s\n' "$ANFS_LOG_TOOL" "$*" >&2
+  anfs_paint 2 "$tone" "$ANFS_LOG_TOOL:"
+  printf '%s %s\n' "$REPLY" "$*" >&2
+}
+
+anfs_warn() {
+  _anfs_say warn "$*"
   _anfs_log warn "$*"
 }
 
 anfs_die() {
-  anfs_log_tool
-  printf '%s: %s\n' "$ANFS_LOG_TOOL" "$*" >&2
+  _anfs_say error "$*"
   _anfs_log error "$*"
   exit 1
 }
@@ -134,10 +192,147 @@ anfs_die() {
 anfs_fail() {
   local code="$1"
   shift
-  anfs_log_tool
-  printf '%s: %s\n' "$ANFS_LOG_TOOL" "$*" >&2
+  _anfs_say error "$*"
   _anfs_log error "$* (exit $code)"
   exit "$code"
+}
+
+# An error, then the command that helps (E2). Usage: anfs_die_next <cmd> <msg>...
+anfs_die_next() {
+  local next="$1"
+  shift
+  _anfs_say error "$*"
+  _anfs_log error "$*"
+  anfs_next --err "$next"
+  exit 1
+}
+
+# Usage: anfs_fail_next <code> <cmd> <msg>...
+anfs_fail_next() {
+  local code="$1" next="$2"
+  shift 2
+  _anfs_say error "$*"
+  _anfs_log error "$* (exit $code)"
+  anfs_next --err "$next"
+  exit "$code"
+}
+
+# --- An action's output (06-ux-review, A) -----------------------------------------------------
+
+# "next: <cmd>": the one command that follows (an action's use, an error's fix), on its own line.
+# stdout, or stderr with --err (after an error). The command is cyan on a terminal.
+anfs_next() {
+  local fd=1
+  [[ "${1:-}" != --err ]] || { fd=2; shift; }
+  [[ -n "${1:-}" ]] || return 0
+  anfs_paint "$fd" cmd "$*"
+  if (( fd == 2 )); then printf 'next: %s\n' "$REPLY" >&2
+  else printf 'next: %s\n' "$REPLY"
+  fi
+}
+
+# True with -v/--verbose: children's output is shown (indented), not only logged
+anfs_verbose() { _anfs_truthy "${ANFS_VERBOSE:-}"; }
+
+# The width of the things' column for anfs_item: the longest of <thing>... (at least 12). Sets
+# ANFS_ITEM_WIDTH, and ANFS_ITEM_INDENT: where an item's detail lines start (under the verb)
+ANFS_ITEM_WIDTH=12
+ANFS_ITEM_INDENT=16
+anfs_item_width() {
+  local t w=12
+  for t in "$@"; do (( ${#t} <= w )) || w=${#t}; done
+  ANFS_ITEM_WIDTH=$w ANFS_ITEM_INDENT=$((2 + w + 2))
+}
+
+# One line for one thing acted on: the thing, a past-tense verb, the fact that matters. A verb
+# that failed (failed, refused, missing) is red, one that needs attention (skipped, outdated,
+# kept) yellow, on a terminal. Usage: anfs_item <thing> <verb> [fact...]
+anfs_item() {
+  local thing="$1" verb="$2" tone="" pad
+  shift 2
+  case "$verb" in
+    failed|refused|missing|invalid|rejected) tone=error ;;
+    skipped|outdated|kept|partial|stale|pending|blocked) tone=warn ;;
+  esac
+  printf -v pad '%-*s' 10 "$verb"
+  [[ -z "$tone" ]] || { anfs_paint 1 "$tone" "$verb"; pad="$REPLY${pad#"$verb"}"; }
+  if [[ $# -gt 0 ]]; then
+    printf '  %-*s  %s %s\n' "$ANFS_ITEM_WIDTH" "$thing" "$pad" "$*"
+  else
+    printf '  %-*s  %s\n' "$ANFS_ITEM_WIDTH" "$thing" "${pad%"${pad##*[! ]}"}"
+  fi
+  anfs_run_report
+}
+
+# A failed anfs_run's last lines and log path, indented under its thing's line, once
+anfs_run_report() {
+  [[ -n "${ANFS_RUN_TAIL:-}" ]] || return 0
+  local ind
+  printf -v ind '%*s' "$ANFS_ITEM_INDENT" ""
+  printf '%s\n' "$ANFS_RUN_TAIL" | sed "s|^|$ind|" >&2
+  ANFS_RUN_TAIL=""
+}
+
+# The closing line of an action: what it did, with the time since the tool started when it is
+# a second or more ("Installed 2 packages in 41s"). Usage: anfs_summary <line>
+anfs_summary() {
+  local t=$SECONDS
+  if (( t >= 1 )); then printf '%s in %ss\n' "$*" "$t"; else printf '%s\n' "$*"; fi
+}
+
+# The run's log: children's output, one file per invocation of the tool that has any
+# ($ANFS_STATE_HOME/runs/<tool>-<id>.log), the newest ANFS_RUNS_KEEP (20) kept. Path in
+# ANFS_RUN_LOG; created on first use.
+anfs_run_log() {
+  [[ -z "${ANFS_RUN_LOG:-}" ]] || return 0
+  local dir="${ANFS_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs}/runs" f
+  local -a old=()
+  anfs_log_tool
+  mkdir -p "$dir" 2>/dev/null || true
+  ANFS_RUN_LOG="$dir/${ANFS_LOG_TOOL// /-}-${ANFS_LOG_ID:-$$-$EPOCHSECONDS}.log"
+  : >> "$ANFS_RUN_LOG" 2>/dev/null || ANFS_RUN_LOG=/dev/null
+  # prune: the oldest beyond the newest ANFS_RUNS_KEEP
+  mapfile -t old < <(ls -1t "$dir" 2>/dev/null | tail -n +"$(( ${ANFS_RUNS_KEEP:-20} + 1 ))")
+  for f in ${old[@]+"${old[@]}"}; do rm -f "$dir/$f"; done
+  export ANFS_RUN_LOG
+}
+
+# Run a child with its output in the run's log (A2): nothing on the terminal at default
+# verbosity; with -v (ANFS_VERBOSE) shown too, indented ANFS_ITEM_INDENT. On failure, its last
+# 10 lines and the log's path, on stderr, indented the same; the child's exit status is returned.
+# stdin stays the tool's. With ANFS_RUN_DEFER=true the failure's lines wait for the next
+# anfs_item (or anfs_run_report), so they print under the thing's line.
+# Usage: anfs_run <label> -- <cmd>...
+anfs_run() {
+  local label="$1" rc=0 ind
+  shift
+  [[ "${1:-}" != -- ]] || shift
+  anfs_run_log
+  printf -v ind '%*s' "$ANFS_ITEM_INDENT" ""
+  printf '== %s: %s\n' "$label" "$*" >> "$ANFS_RUN_LOG" 2>/dev/null || true
+  if anfs_verbose; then
+    "$@" > >(tee -a "$ANFS_RUN_LOG" | sed "s/^/$ind/") 2>&1 || rc=$?
+    # the indenting process substitution has finished writing before the next line prints
+    wait $! 2>/dev/null || true
+  else
+    "$@" >> "$ANFS_RUN_LOG" 2>&1 || rc=$?
+  fi
+  printf '== %s: exit %s\n' "$label" "$rc" >> "$ANFS_RUN_LOG" 2>/dev/null || true
+  if (( rc != 0 )); then
+    _anfs_log error "$label: $* exited $rc (log: $ANFS_RUN_LOG)"
+    ANFS_RUN_TAIL=""
+    if ! anfs_verbose && [[ "$ANFS_RUN_LOG" != /dev/null ]]; then
+      # the child's last lines: between this run's header and its exit line
+      ANFS_RUN_TAIL=$(awk -v h="== $label: $*" '$0 == h { n = 0; next } /^== / { next }
+        { l[n++ % 10] = $0; c = n } END { s = c > 10 ? c - 10 : 0; for (i = s; i < c; i++) print l[i % 10] }' \
+        "$ANFS_RUN_LOG")
+    fi
+    local shown="$ANFS_RUN_LOG"
+    [[ "$shown" != "$HOME"/* ]] || shown="~/${shown#"$HOME"/}"
+    ANFS_RUN_TAIL+="${ANFS_RUN_TAIL:+$'\n'}log: $shown"
+    ${ANFS_RUN_DEFER:-false} || anfs_run_report
+  fi
+  return "$rc"
 }
 
 anfs_debug() {

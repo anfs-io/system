@@ -61,8 +61,12 @@
 # and no tool depends on it.
 #
 # On a terminal, and unless NO_COLOR is set, a STATUS cell that needs a person's attention is
-# colored (_anfs_tone): red for work only this machine has and git does not (dirty), or a push
-# refused (rejected), yellow for commits only this clone has (unpushed, no upstream, detached).
+# colored (_anfs_tone, the one map of 06-ux-review's C2): red for what failed (failed, invalid,
+# missing, rejected, dirty), yellow for what needs attention (outdated, stale, partial,
+# unpushed, pending, blocked, no upstream, detached, gone, orphan); what is fine is not coloured.
+# On a terminal a list fits its width: the flexible column (the last, or ANFS_TABLE_FLEX) is cut
+# with …; and an empty list says so on stderr ("ppm: no packages"; ANFS_TABLE_EMPTY,
+# ANFS_TABLE_EMPTY_NEXT). Piped and --json: neither.
 # A list may give its own, ANFS_TABLE_TONES (iso ls: green verified, dim missing).
 # Piped and --json are never colored.
 #
@@ -100,11 +104,42 @@ _anfs_tone() {
   for t in ${ANFS_TABLE_TONES:-}; do
     [[ "${t%=*}" != "${1// /_}" ]] || { REPLY="${t##*=}"; return 0; }
   done
-  case "$1" in
-    dirty|"dirty, "*|rejected) REPLY=31 ;;
-    unpushed|"no upstream"|detached) REPLY=33 ;;
+  # the one map (06-ux-review, C2): red fails, yellow needs attention; what is fine is not
+  # coloured. A compound state ("dirty, unpushed", "running, orphan") by its first word
+  case "${1%%,*}" in
+    failed|invalid|missing|"missing src"|rejected|dirty|fail) REPLY=31 ;;
+    outdated|stale|partial|unpushed|pending|blocked|"no upstream"|detached|gone|orphan) REPLY=33 ;;
     *) REPLY="" ;;
   esac
+}
+
+# The terminal's width for a list, in REPLY: ANFS_TABLE_WIDTH (tests), COLUMNS, tput's; 0 when
+# none is known (nothing is cut)
+_anfs_table_width() {
+  local w="${ANFS_TABLE_WIDTH:-${COLUMNS:-}}"
+  [[ "$w" =~ ^[0-9]+$ ]] || { [[ -t 1 ]] && w=$(tput cols 2>/dev/null); } || w=""
+  [[ "$w" =~ ^[0-9]+$ ]] || w=0
+  REPLY="$w"
+}
+
+# What an empty list says on a terminal (L4), on stderr: "<tool>: no <kind>s" (or "... match"),
+# the kind the first header's; ANFS_TABLE_EMPTY says it instead, ANFS_TABLE_EMPTY_NEXT adds the
+# next: line
+_anfs_table_empty() {
+  local kind="${1,,}" msg
+  case "$kind" in
+    *y) kind="${kind%y}ies" ;;
+    *s) ;;
+    *) kind+=s ;;
+  esac
+  msg="${ANFS_TABLE_EMPTY:-no $kind}"
+  [[ -n "${ANFS_TABLE_EMPTY:-}" ]] || ! anfs_list_filtering 2>/dev/null || msg+=" match"
+  printf '%s: %s\n' "${CLI_TOOL:-anfs}" "$msg" >&2
+  if [[ -n "${ANFS_TABLE_EMPTY_NEXT:-}" ]]; then
+    if declare -F anfs_next >/dev/null; then anfs_next --err "$ANFS_TABLE_EMPTY_NEXT"
+    else printf 'next: %s\n' "$ANFS_TABLE_EMPTY_NEXT" >&2
+    fi
+  fi
 }
 
 # A cell as a person reads it
@@ -162,7 +197,10 @@ anfs_table() {
     printf ']\n'
     return 0
   fi
-  [[ ${#rows[@]} -gt 0 ]] || return 0
+  if [[ ${#rows[@]} -eq 0 ]]; then
+    [[ "$form" != aligned || $# -ne 0 ]] || _anfs_table_empty "${heads[0]:-row}"
+    return 0
+  fi
 
   if [[ "$form" == tsv ]]; then
     for row in "${rows[@]}"; do
@@ -193,6 +231,29 @@ anfs_table() {
       (( ${#REPLY} <= widths[j] )) || widths[j]=${#REPLY}
     done
   done
+  # Fit the terminal (L2): when the rows are wider, the flexible column (ANFS_TABLE_FLEX, a
+  # header; else the last, unless it is the first or STATUS) is cut, with …. Only aligned, only
+  # with a width known
+  local flex=-1 total=0 avail
+  _anfs_table_width
+  if (( REPLY > 0 && n > 1 )); then
+    for (( j = 0; j < n; j++ )); do total=$(( total + widths[j] + (j < n - 1 ? 2 : 0) )); done
+    if (( total > REPLY )); then
+      for (( j = 0; j < n; j++ )); do [[ "${heads[$j]}" != "${ANFS_TABLE_FLEX:-}" ]] || flex=$j; done
+      (( flex >= 0 )) || [[ "${heads[n-1]}" == STATUS ]] || flex=$((n - 1))
+      if (( flex > 0 )); then
+        avail=$(( widths[flex] - (total - REPLY) ))
+        (( avail >= ${#heads[$flex]} && avail >= 8 )) || avail=$(( ${#heads[$flex]} > 8 ? ${#heads[$flex]} : 8 ))
+        if (( avail < widths[flex] )); then
+          for (( i = 0; i < ${#rows[@]}; i++ )); do
+            cell="${cells[$(( i * n + flex ))]}"
+            (( ${#cell} <= avail )) || cells[$(( i * n + flex ))]="${cell:0:avail-1}…"
+          done
+          widths[flex]=$avail
+        fi
+      fi
+    fi
+  fi
   for (( i = -1; i < ${#rows[@]}; i++ )); do
     line=""
     for (( j = 0; j < n; j++ )); do
