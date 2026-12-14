@@ -581,7 +581,7 @@ _onboard_packages() {
   fi
 
   if [[ ${#pick[@]} -gt 0 ]]; then
-    tool ppm install "${pick[@]}" || anfs_die "ppm install ${pick[*]} failed"
+    tool ppm install --by manual "${pick[@]}" || anfs_die "ppm install ${pick[*]} failed"
     hash -r
   fi
   _onboard_packages_detect
@@ -669,7 +669,7 @@ _onboard_repo_init() {
   gitsrc_add --top "$dir" "$alias" >/dev/null
   cp "$ANFS_USER_LIST" "$config_dir/user.list"
   # -f swaps the plain user.list for the link into the repo (ppm keeps the plain one as a backup)
-  tool ppm install -f "$alias/anfs" || anfs_die "ppm install -f $alias/anfs failed"
+  tool ppm install --by manual -f "$alias/anfs" || anfs_die "ppm install -f $alias/anfs failed"
   _ob_commit "$dir" "anfs onboard: the user source"
 }
 
@@ -680,7 +680,7 @@ _onboard_repo_use() {
   alias=$(gitsrc_add_own "$url") || anfs_die "could not clone $url"
   dir="$ANFS_SOURCES_HOME/$alias"
   if [[ -d "$dir/packages/anfs" ]]; then
-    tool ppm install -f "$alias/anfs" || anfs_die "ppm install -f $alias/anfs failed"
+    tool ppm install --by manual -f "$alias/anfs" || anfs_die "ppm install -f $alias/anfs failed"
   else
     anfs_warn "$url has no anfs package; ~/.config/anfs/user.list stays a plain file"
   fi

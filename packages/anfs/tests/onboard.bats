@@ -244,7 +244,7 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
 @test "an installed package's steps join the walk, ordered by before and after" {
   onboard -y --install all --color red --repo local
   [ "$status" -eq 0 ]
-  grep -qx "install demo/alpha demo/beta demo/gamma" "$PPMLOG"
+  grep -qx "install --by manual demo/alpha demo/beta demo/gamma" "$PPMLOG"
   # The steps of what was just installed ran in this same walk
   [ "$(order)" = "shell packages first mid repo last-one pick " ]
   [ "$(col first 2)" = demo/alpha ]
@@ -311,7 +311,7 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   [ -d "$USER_REPO/.git" ]
   [ -L "$HOME/.config/anfs/user.list" ]
   [ "$(head -n 1 "$HOME/.config/anfs/user.list")" = "$USER_REPO  user" ]
-  grep -qx "install -f user/anfs" "$PPMLOG"
+  grep -qx "install --by manual -f user/anfs" "$PPMLOG"
   [ "$(git -C "$USER_REPO" rev-list --count HEAD)" = 1 ]
   [ -z "$(git -C "$USER_REPO" status --porcelain)" ]
 }
@@ -329,7 +329,7 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   onboard -y --repo "file://$ST/mine.git" repo
   [ "$status" -eq 0 ]
   [ -d "$USER_REPO/packages/anfs" ]
-  grep -qx "install -f user/anfs" "$PPMLOG"
+  grep -qx "install --by manual -f user/anfs" "$PPMLOG"
   [ "$(col repo 4)" = "file://$ST/mine.git" ]
 }
 
@@ -495,7 +495,7 @@ answers:
 YML
   onboard --answers "$ST/a.yml" -y --color teal
   [ "$status" -eq 0 ]
-  grep -qx "install demo/alpha" "$PPMLOG"
+  grep -qx "install --by manual demo/alpha" "$PPMLOG"
   [ "$(cat "$HOME/first.done")" = teal ]
   [ -d "$USER_REPO/.git" ]
   [[ "$output" == *"'nonsense' is no question here; left out"* ]]
@@ -515,7 +515,7 @@ YML
   [ ! -s "$PPMLOG" ]
   onboard --answers "$(ANSWERS_DEFAULT)" -y
   [ "$status" -eq 0 ]
-  grep -qx "install demo/alpha" "$PPMLOG"
+  grep -qx "install --by manual demo/alpha" "$PPMLOG"
   [ "$(cat "$HOME/first.done")" = red ]
   [ -d "$USER_REPO/.git" ]
 }
