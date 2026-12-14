@@ -366,7 +366,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   [ "$(yq -r '.config_only' "$(tracker core/tool)")" = true ]
   run cmd_show core/tool
   [[ "$output" == *"config only (-c)"* ]]
-  [[ "$output" == *$'Asked for by:\n  - manual'* ]]
+  [[ "$output" == *$'\nRequested by:\n  - manual'* ]]
   cmd_install core/tool >/dev/null
   [ "$(yq -r '.config_only // "none"' "$(tracker core/tool)")" = none ]
   # a -c install over a full one does not make it config only

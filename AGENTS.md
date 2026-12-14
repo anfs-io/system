@@ -184,7 +184,7 @@ resources/05-records). The tools share how they write one, not its layout:
   everywhere and written back as `manual`); ppm's own is `dep:<source>/<pkg>` (an installed layer
   depends on it). Callers' labels, e.g.: `stack:<source>/<stack>` (`anfs install|remove` of a
   stack), `space:<id>` (a space's), `package:<source>/<pkg>` (a package asks for it; not built
-  yet), `onboard`. **A thing is removed only when its `by` is empty.** The docs say "asked by";
+  yet), `onboard`. **A thing is removed only when its `by` is empty.** The docs say "requested by";
   ppm's `claims.yml` (`ppm file claim`) is about who owns a file and keeps its name.
 - **ppm** (`lib/ppm/by.sh`):
   - `ppm install` adds `manual` (or `--by`'s label) to each layer of what it was asked
@@ -212,7 +212,7 @@ resources/05-records). The tools share how they write one, not its layout:
     (`Not installed: <name>` when none is); `<source>/<pkg>` with a source runs its remove as
     before, installed or not. `implode` removes whatever asked.
   - `-c` is recorded: `config_only: true` (a `-c` install over a full one does not set it; a full
-    install clears it). `ppm show` says it, and who asked (`Asked for by:`).
+    install clears it). `ppm show` says it, and who asked (`Requested by:`).
   - Trackers are written whole and atomically; one ppm run at a time changes what is installed
     (`$PPM_STATE_HOME/run.lock`: install and prune but `-n`, remove, implode, move, file).
 
@@ -1206,7 +1206,7 @@ depends:
 
 - `version` — semver; the patch level is bumped at push time by the pre-push git hook (anfs-dev's AGENTS.md, "Git Hooks"); the tool's `--version` reads it, so there is no second number
 - `author` — package author
-- `description` — optional, one short line (under ~80 characters) saying what the package is for, not how: `description: Neovim, with ripgrep and its plugin config`. `ppm show` prints it under the package's name, `ppm list --json` has it as `description` (null: none), and the ui shows it when the package's name is hovered
+- `description` — optional, one short line (under ~80 characters) saying what the package is for, not how: `description: Neovim, with ripgrep and its plugin config`. `ppm show` prints it as `Description:`, under the package's name, `ppm list --json` has it as `description` (null: none), and the ui shows it when the package's name is hovered
 - `depends` — list of package names (resolved across repos in source order). A bare name must be
   found in the package's own source or a lower-priority one, and then means every layer of it, as
   `ppm install <name>` does (core/pmm's `anfs` is the person's anfs layer and core/anfs); `source/name`
@@ -1535,10 +1535,16 @@ sort** (cli.sh and table.sh have the detail):
   special flag for another tool's benefit: `pcm list --names` is gone, and `ppm container` and
   `ppm vm` read `list --json` like any reader (`ppm vm ip` is `pmm list`'s `address`).
 - Detail views (`pcm inspect`, `ppm show`) are not tables and do not go through this. In
-  `ppm show` a field that can hold several values (Dependencies, Brew, Cask, System, Platforms,
-  Placed, Asked for by, Installed by ppm, Upgraded, Resources, Categories, Stowed files) is always
-  a list, however many it holds: its label alone on a line, then `  - <item>` per item. A single
-  value stays inline (`Version: 0.6.0`, `Status: ...`).
+  `ppm show` a field that can hold several values (Categories, Dependencies, Platforms, Brew,
+  Cask, System, Placed, Upgraded, Resources, Stowed files, Requested by) is always a list, however
+  many it holds: its label alone on a line, then `  - <item>` per item. A single value stays
+  inline. The header comes first, with no blank lines: `Name:`, `Description:` (none: no line),
+  `Version:`, `Status:`, then Categories. Each list after it follows a blank line, in that order,
+  Requested by last. Brew and Cask of an installed package mark the exception: a formula or cask
+  this install brought in (the tracker's `installed_deps`, what `ppm remove` uninstalls) has no
+  note; one that was already on the machine is `- 1password  (not installed by ppm: kept on
+  remove)`; one in `installed_deps` that the package no longer declares is listed too,
+  `(no longer declared)`.
 - `anfs_sorted` sorts rows by a leading key field and drops it: a list by name whose first column
   is `source/name` keeps a name's rows (the winner, then what it shadows) together.
 

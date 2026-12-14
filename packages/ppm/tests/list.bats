@@ -31,6 +31,8 @@ setup() {
   source "$anfs/platform.sh"
   source "$lib/platform.sh"
   source "$lib/packages.sh"
+  # show reads links: and files: (_show_placement)
+  source "$anfs/manifest.sh"
 
   # sources.sh sources anfs's libs from $HOME; collect_repos is all of it the tests need
   collect_repos() {
@@ -186,28 +188,42 @@ fixture() {
   [ -z "$output" ]
   run cmd_show stack/git
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "Package: stack/git" ]
-  [ "${lines[1]}" = "Git and its config" ]
+  [ "$output" = $'Name: stack/git\nDescription: Git and its config\nVersion: 0.2.0\nStatus: not installed' ]
+  # none: no line
+  printf 'version: 0.2.0\n' > "$ANFS_SOURCES_HOME/stack/packages/git/package.yml"
+  run cmd_show stack/git
+  [ "$output" = $'Name: stack/git\nVersion: 0.2.0\nStatus: not installed' ]
 }
 
-@test "show: every field that can hold several values is a list, its label on its own line, one or many" {
+@test "show: a header, then each list after a blank line, Requested by last; what ppm did not install marked" {
   mkdir -p "$ANFS_SOURCES_HOME/stack/packages/op"
-  printf '%s\n' 'version: 0.6.0' 'categories: [pde]' 'depends: [ssh, vsm]' 'brew: [gum]' \
-    'cask: [1password, 1password-cli]' > "$ANFS_SOURCES_HOME/stack/packages/op/package.yml"
+  printf '%s\n' 'version: 0.6.0' 'description: 1Password plumbing' 'categories: [pde]' 'depends: [ssh, vsm]' \
+    'brew: [gum, jq]' 'cask: [1password, 1password-cli]' > "$ANFS_SOURCES_HOME/stack/packages/op/package.yml"
   mkdir -p "$PPM_INSTALLED_DIR/stack"
-  printf '%s\n' 'version: "0.6.0"' 'by: [manual, "dep:stack/vsm"]' 'installed_deps: {brew: [gum]}' \
-    > "$PPM_INSTALLED_DIR/stack/op.yml"
+  printf '%s\n' 'version: "0.6.0"' 'by: [manual, "dep:stack/vsm"]' \
+    'installed_deps: {brew: [gum, fzf], cask: [1password-cli]}' > "$PPM_INSTALLED_DIR/stack/op.yml"
   source "$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs/record.sh"
-  source "$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs/manifest.sh"
   source "$BATS_TEST_DIRNAME/../home/.local/lib/ppm/by.sh"
   run cmd_show stack/op
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "Package: stack/op" ]
-  [[ "$output" == *$'Version: 0.6.0\nCategories:\n  - pde\nDependencies:\n  - ssh\n  - vsm\n\n'* ]]
-  [[ "$output" == *$'\nBrew:\n  - gum\nCask:\n  - 1password\n  - 1password-cli\n'* ]]
-  [[ "$output" == *$'\nAsked for by:\n  - manual\n  - dep:stack/vsm\nInstalled by ppm (brew):\n  - gum'* ]]
+  local want
+  want=$(printf '%s\n' 'Name: stack/op' 'Description: 1Password plumbing' 'Version: 0.6.0' \
+    'Status: installed (v0.6.0)' 'Categories:' '  - pde' '' \
+    'Dependencies:' '  - ssh' '  - vsm' '' \
+    'Brew:' '  - gum' '  - jq  (not installed by ppm: kept on remove)' '  - fzf  (no longer declared)' '' \
+    'Cask:' '  - 1password  (not installed by ppm: kept on remove)' '  - 1password-cli' '' \
+    'Requested by:' '  - manual' '  - dep:stack/vsm')
+  [ "$output" = "$want" ]
   # no inline list anywhere: a label with a value is a single value
-  not grep -E '^(Categories|Dependencies|Brew|Cask|Asked for by|Installed by ppm \(brew\)): .' <<< "$output"
+  not grep -E '^(Categories|Dependencies|Brew|Cask|Requested by): .' <<< "$output"
+}
+
+@test "show: not installed, nothing is marked and no one requested it" {
+  mkdir -p "$ANFS_SOURCES_HOME/stack/packages/op"
+  printf '%s\n' 'version: 0.6.0' 'brew: [gum]' > "$ANFS_SOURCES_HOME/stack/packages/op/package.yml"
+  run cmd_show stack/op
+  [ "$status" -eq 0 ]
+  [ "$output" = $'Name: stack/op\nVersion: 0.6.0\nStatus: not installed\n\nBrew:\n  - gum' ]
 }
 
 @test "show: list's status word (outdated), and no file tree unless --files (06's L8, 06-ux-review 11)" {

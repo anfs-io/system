@@ -637,7 +637,37 @@ _show_list() {
   done <<< "$2"
 }
 
-# Show package information: version, dependencies, install status and home/ tree
+# A section of show below its header: a blank line, then the list (none: nothing printed)
+# Usage: _show_section <label> <items, one per line>
+_show_section() {
+  local out
+  out=$(_show_list "$1" "$2")
+  [[ -z "$out" ]] || printf '\n%s\n' "$out"
+}
+
+# The declared formulas (or casks) of an installed package, the exception marked: the tracker's
+# installed_deps is what this install brought in, which ppm remove uninstalls (no note); one that
+# was already on the machine is `(not installed by ppm: kept on remove)`. Then any installed_deps
+# holds that the package no longer declares, `(no longer declared)`.
+# Usage: _show_ppm_marked <declared> <installed by ppm>, each one per line
+_show_ppm_marked() {
+  local name
+  while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
+    if grep -qxF -- "$name" <<< "$2"; then
+      printf '%s\n' "$name"
+    else
+      printf '%s  (not installed by ppm: kept on remove)\n' "$name"
+    fi
+  done <<< "$1"
+  while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
+    grep -qxF -- "$name" <<< "$1" || printf '%s  (no longer declared)\n' "$name"
+  done <<< "$2"
+}
+
+# Show package information: a header (name, description, version, status, categories), then a
+# section per list, each after a blank line, who requested it last
 cmd_show() {
   if [[ $# -eq 0 ]]; then
     anfs_warn "show requires a package name"
@@ -650,13 +680,16 @@ cmd_show() {
   local pkg="$1" matches repo_index repo_name package_dir
   local package_name="${pkg##*/}"
   matches=$(find_package_dirs "$pkg") || anfs_die_next "ppm list --all '${package_name}*'" "package '$pkg' not found"
-  local files=${CLI_OPT[files]:-false} word
+  local files=${CLI_OPT[files]:-false} word first=true
   local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=()
 
   while IFS=$'\t' read -r -u 3 repo_index repo_name package_dir; do
-    echo "Package: $repo_name/$package_name"
-    meta_description "$package_dir"
-    echo ""
+    $first || echo ""
+    first=false
+    echo "Name: $repo_name/$package_name"
+    local description
+    description=$(meta_description "$package_dir")
+    [[ -z "$description" ]] || echo "Description: $description"
 
     local version
     version=$(meta_version "$package_dir")
@@ -664,41 +697,9 @@ cmd_show() {
       echo "Version: $version"
     fi
 
-    local categories
-    categories=$(meta_categories "$package_dir")
-    _show_list Categories "$categories"
-
-    local deps
-    deps=$(meta_depends "$package_dir")
-    if [[ -n "$deps" ]]; then
-      _show_list Dependencies "$deps"
-      echo ""
-    fi
-
-    local platforms_list manager names label shown=false
-    platforms_list=$(meta_platforms "$package_dir")
-    if [[ -n "$platforms_list" ]]; then
-      _show_list Platforms "$platforms_list"
-      shown=true
-    fi
-    for manager in brew cask system; do
-      case "$manager" in
-        brew) label="Brew" ;;
-        cask) label="Cask" ;;
-        system) label="System ($(platform))" ;;
-      esac
-      if ! names=$(meta_deps "$package_dir" "$manager"); then
-        echo "$label: none declared for $(platform)"
-        shown=true
-      elif [[ -n "$names" ]]; then
-        _show_list "$label" "$names"
-        shown=true
-      fi
-    done
-    ! $shown || echo ""
-    _show_placement "$repo_name" "$package_name" "$package_dir"
-
+    local installed=false
     if meta_is_installed "$repo_name" "$package_name"; then
+      installed=true
       local inst_version
       inst_version=$(meta_installed_version "$repo_name" "$package_name")
       local cfg=""
@@ -707,49 +708,61 @@ cmd_show() {
       # the word ppm list gives it (06's L8): installed, outdated
       word=$(_list_row "$repo_name/$package_name" | cut -d"$ANFS_US" -f2)
       echo "Status: ${word:-installed} (v${inst_version}${cfg})"
-      ! declare -F _ppm_by >/dev/null ||
-        _show_list "Asked for by" "$(_ppm_by "$repo_name" "$package_name")"
+    else
+      echo "Status: not installed"
+    fi
 
-      for manager in brew cask; do
-        names=$(meta_installed_deps "$repo_name" "$package_name" "$manager")
-        _show_list "Installed by ppm ($manager)" "$names"
-      done
+    _show_list Categories "$(meta_categories "$package_dir")"
 
+    _show_section Dependencies "$(meta_depends "$package_dir")"
+    _show_section Platforms "$(meta_platforms "$package_dir")"
+
+    local manager names label by_ppm
+    for manager in brew cask system; do
+      case "$manager" in
+        brew) label="Brew" ;;
+        cask) label="Cask" ;;
+        system) label="System ($(platform))" ;;
+      esac
+      if ! names=$(meta_deps "$package_dir" "$manager"); then
+        printf '\n%s: none declared for %s\n' "$label" "$(platform)"
+      else
+        if [[ "$manager" != system ]] && $installed; then
+          by_ppm=$(meta_installed_deps "$repo_name" "$package_name" "$manager")
+          names=$(_show_ppm_marked "$names" "$by_ppm")
+        fi
+        _show_section "$label" "$names"
+      fi
+    done
+    _show_placement "$repo_name" "$package_name" "$package_dir"
+
+    if $installed; then
       # what ppm upgrade brought up to date, and when (upgrade.sh's record)
       names=$(yq -r '.upgraded // {} | to_entries[] | .key as $k | .value | to_entries[] |
         .key + " " + (.value.version // "?") + " (" + $k + ", " + ((.value.at // "") | sub("T.*"; "")) + ")"' \
         "$(_tracker_path "$repo_name" "$package_name")" 2>/dev/null)
-      _show_list Upgraded "$names"
+      _show_section Upgraded "$names"
 
       local key
       while IFS= read -r key; do
         [[ -n "$key" ]] || continue
-        names=$(meta_resources "$repo_name" "$package_name" "$key")
-        _show_list "Resources ($key)" "$names"
+        _show_section "Resources ($key)" "$(meta_resources "$repo_name" "$package_name" "$key")"
       done < <(meta_resource_keys "$repo_name" "$package_name")
 
-      local inst_files=""
-      ! $files || inst_files=$(meta_installed_files "$repo_name" "$package_name")
-      if [[ -n "$inst_files" ]]; then
-        echo ""
-        echo "Stowed files:"
-        echo "$inst_files" | while IFS= read -r f; do
-          [[ -n "$f" ]] && echo "  - ~/$f"
-        done
-      fi
-    else
-      echo "Status: not installed"
+      ! $files || _show_section "Stowed files" "$(meta_installed_files "$repo_name" "$package_name" | sed '/./s|^|~/|')"
+
+      ! declare -F _ppm_by >/dev/null ||
+        _show_section "Requested by" "$(_ppm_by "$repo_name" "$package_name")"
     fi
-    echo ""
 
     if $files && [[ -d "$package_dir/home" ]]; then
+      echo ""
       echo "home/"
       if command -v tree &>/dev/null; then
         tree -a --noreport "$package_dir/home" | tail -n +2
       else
         find "$package_dir/home" -type f | sed "s|$package_dir/home/|  |"
       fi
-      echo ""
     fi
   done 3<<< "$matches"
 }
@@ -764,8 +777,8 @@ _show_placement() {
   [[ -n "$rows" ]] || return 0
   meta_is_installed "$repo" "$pkg" && installed=true
   if ! anfs_manifest_plan "$rows" "$dir/home" "$(platform)"; then
-    echo "Invalid package.yml (not installed by ppm install):$(_pkg_manifest_errors)"
     echo ""
+    echo "Invalid package.yml (not installed by ppm install):$(_pkg_manifest_errors)"
     return 0
   fi
   local tab=$'\t'
@@ -794,23 +807,23 @@ _show_placement() {
         file) state=$(anfs_files_plan "$dir/home" "$HOME" <(echo "$p") 2>/dev/null | cut -f1) || true ;;
       esac
     fi
-    $shown || { echo "Placed:"; shown=true; }
+    $shown || { printf '\nPlaced:\n'; shown=true; }
     printf '  - %s%s%s\n' "$label" "${plats:+  [$plats]}" "${state:+  ($state)}"
   done <<< "$rows"
   # src: entries wrong on their own: skipped by install
   while IFS=$'\t' read -r dest p line; do
     [[ -n "$dest" ]] || continue
-    $shown || { echo "Placed:"; shown=true; }
+    $shown || { printf '\nPlaced:\n'; shown=true; }
     printf '  - ~/%s: invalid, skipped (%s; src: %s)\n' "$dest" "$line" "$p"
   done <<< "$ANFS_MF_INVALID"
   # links out of the tree, their state from the plan's own expansion
   if $installed && [[ -n "$ANFS_MF_SRCS" ]]; then
     while IFS=$'\t' read -r dest p; do
       [[ -n "$dest" ]] || continue
+      $shown || { printf '\nPlaced:\n'; shown=true; }
       printf '  - ~/%s: %s\n' "$dest" "$(anfs_link_src_state "$HOME/$dest" "$p")"
     done <<< "$ANFS_MF_SRCS"
   fi
-  ! $shown || echo ""
 }
 
 # Output the path to a package directory (the highest-priority layer)

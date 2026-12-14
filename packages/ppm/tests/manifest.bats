@@ -360,6 +360,6 @@ op_pkg() {
   cmd_install stack/1password >/dev/null
   run cmd_show stack/1password
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'Placed:\n  - link  ~/.ssh/config.d/99-op.conf  [macos]  (ok)\n'* ]]
+  [[ "$output" == *$'\n\nPlaced:\n  - link  ~/.ssh/config.d/99-op.conf  [macos]  (ok)\n'* ]]
   [[ "$output" == *$'\n  - link  ~/.config/mise/conf.d/op.toml  [linux]  (off here)\n'* ]]
 }

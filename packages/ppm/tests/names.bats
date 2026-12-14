@@ -60,8 +60,7 @@ ppm() {
   [ "$(yq -p json -r '.[] | select(.package == "t/1pkg") | .value' <<< "$output")" = 1pkg ]
   run ppm show 1pkg
   [ "$status" -eq 0 ]
-  [[ "$output" == *"1pkg"*"0.6.0"* ]]
-  [[ "$output" == *"starts with a digit"* ]]
+  [[ "$output" == "Name: t/1pkg"$'\n'"Description: "*"starts with a digit"*$'\n'"Version: 0.6.0"$'\n'* ]]
   run ppm path 1pkg
   [ "$status" -eq 0 ]
   [ "$output" = "$HOME/.local/share/anfs/sources/t/packages/1pkg" ]
