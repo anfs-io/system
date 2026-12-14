@@ -213,7 +213,7 @@ x-pcm:
   touch "$PCM_CACHE_HOME/app.run.override.yml"
   run cli_call remove -y app </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"one-offs     app-run-abc123 app-run-def456"* ]]
+  [[ "$output" == *$'\nOne-offs:\n  - app-run-abc123\n  - app-run-def456'* ]]
   grep -qxF "rm -f app-run-abc123 app-run-def456" "$CALLS"
   [ ! -e "$PCM_CACHE_HOME/app.run.override.yml" ]
 }
@@ -223,7 +223,7 @@ x-pcm:
   load_sources
   ONEOFFS="app-run-abc123"
   run cmd_show app
-  [[ "$output" == *"one-offs     app-run-abc123"* ]]
+  [[ "$output" == *$'\nOne-offs:\n  - app-run-abc123'* ]]
 }
 
 @test "show: the mounts format binds the name before range (podman 6: \$ is the list of results)" {
@@ -243,11 +243,12 @@ x-pcm:
   SHOWN_ROWS='app_db_1\texited\t-62135596800\tExited (0) 292 years ago\t\napp_app_1\texited\t1790027654\tExited (143) 4 weeks ago\t0.0.0.0:80->80/tcp\napp_web_1\trunning\t-62135596800\tUp 2 hours\t\n'
   run cmd_show app
   [ "$status" -eq 0 ]
-  [[ "$output" =~ app_db_1\ +exited\ \(unclean\) ]]
+  [[ "$output" == *$'\nContainers:\n  - app_db_1  (exited (unclean))\n'* ]]
   [[ "$output" != *"292 years"* ]]
-  [[ "$output" =~ app_app_1\ +Exited\ \(143\)\ 4\ weeks\ ago\ + ]]
-  [[ "$output" == *"0.0.0.0:80->80/tcp"* ]]
-  [[ "$output" =~ app_web_1\ +Up\ 2\ hours ]]
+  [[ "$output" == *$'\n  - app_app_1  (Exited (143) 4 weeks ago; 0.0.0.0:80->80/tcp)\n'* ]]
+  [[ "$output" == *$'\n  - app_web_1  (Up 2 hours)'* ]]
+  ANFS_JSON=1 run cmd_show app
+  [ "$(yq -p json -o json -I0 '.containers[1]' <<< "$output")" = '{"name":"app_app_1","status":"Exited (143) 4 weeks ago","ports":"0.0.0.0:80->80/tcp"}' ]
 }
 
 # A compose runner that, like podman-compose 1.6, runs `podman rmi` for down --rmi with the images

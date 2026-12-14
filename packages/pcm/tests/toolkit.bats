@@ -97,7 +97,7 @@ showenv() { env; }
   PCM_TOOLKIT_OS=macos
   load_sources
   run cmd_show ui
-  [[ "$output" == *"toolkit      write"* ]]
+  [[ "$output" == *$'\nToolkit: write\n'* ]]
   [[ "$output" != *secret* ]]
   ANFS_TABLE=json run cli_call list
   [[ "$output" == *'"memory":null,"toolkit":"write"'* ]]

@@ -42,16 +42,6 @@ cmd_ps() {
     done | anfs_sorted | anfs_table
 }
 
-# `name\tstate\texited-at\tstatus\tports` rows (podman ps) as `  name\tstatus\tports`. An exited
-# container podman never gave a finish time (ExitedAt is the zero time, e.g. it stopped with the
-# podman machine) is `exited (unclean)`: podman's own Status would be "Exited (0) 292 years ago".
-container_rows() {
-  awk -F'\t' -v OFS='\t' '{
-    status = ($2 == "exited" && $3 + 0 <= 0) ? "exited (unclean)" : $4
-    print "  " $1, status, $5
-  }'
-}
-
 # State of a service name's containers: running, stopped (created but none running), or empty
 name_state() {
   local name="$1" containers="$2" _id cname state pid _status any=false
@@ -62,17 +52,6 @@ name_state() {
   done <<< "$containers"
   $any && echo stopped
   return 0
-}
-
-# One line per id: `id (state)` or just the id
-ids_with_state() {
-  local containers="$1" id state out=""
-  shift
-  for id in "$@"; do
-    state=$(name_state "$(svc_name "$id")" "$containers")
-    out+="${out:+, }$id${state:+ ($state)}"
-  done
-  echo "${out:-—}"
 }
 
 # Images of service $1, one per line: compose-service|image, expanded with its resolved env;
@@ -120,8 +99,18 @@ schema_names() {
 PCM_SHOW_MOUNTS_FORMAT='{{$n := .Name}}{{range .Mounts}}{{$n}}	{{.Source}} -> {{.Destination}}{{if not .RW}} (ro){{end}}
 {{end}}'
 
-# `pcm show <service>`: the definition, its images, env names, dependencies, data, and its
-# containers with ports and mounts; when nothing is created yet, the ports and mounts it declares
+# `pcm show <service>` (lib/anfs/detail.sh): pcm list's keys first (container, status: the list's
+# word; version, from, and container.yml's fields), then where it is and what it needs, its
+# containers with their ports and mounts, or what it declares when nothing is created
+PCM_SHOW_DETAIL="container:Name status version from:- description upstream license url memory toolkit \
+path running_from:- data data_size:- settings state_env:State shadowed_by also_in[] images[image,service] \
+depends_on[container,state] used_by[container,state] env[]:Reads_env secrets[] provides \
+ingress{} ingress.hosts[] ingress.service ingress.port ingress.proxy \
+privileges[name,reason] mounts[set,target,read_only?,service] snapshots[name,active?] oneoffs[]:One-offs \
+containers[name,status,ports] container_mounts[container,source,destination,read_only?] \
+declared[service,kind,value]:Declared_(not_created)"
+! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare show "$PCM_SHOW_DETAIL"
+
 cmd_show() {
   local id
   id=$(svc_find "$1") || return 1
@@ -139,111 +128,150 @@ cmd_show() {
     [[ "$other" != "$id" && "$(svc_name "$other")" == "$name" ]] && others+=("$other")
   done < <(all_ids)
 
-  # Which definition the containers came from, when not this one
-  local state from="" _cid _cname _state pid _status
+  # The name's state (any definition's containers), which definition they came from when not this
+  # one, and the list's word for this one: its own containers' state, shadowed
+  local state from="" _cid _cname _state pid _status word="" mine=""
   state=$(name_state "$name" "$containers")
   while IFS='|' read -r _cid _cname _state pid _status; do
-    [[ -n "$pid" && "$(svc_name "$pid")" == "$name" && "$pid" != "$id" ]] && { from="$pid"; break; }
+    [[ -n "$pid" ]] || continue
+    if [[ "$pid" == "$id" ]]; then
+      if [[ "$_state" == running ]]; then mine=running; elif [[ -z "$mine" ]]; then mine=stopped; fi
+    fi
+    [[ "$(svc_name "$pid")" == "$name" && "$pid" != "$id" && -z "$from" ]] && from="$pid"
   done <<< "$containers"
+  word="$mine"
+  [[ "$winner" == "$id" ]] || word="${word:+$word, }shadowed"
 
+  manifest_fields "$id"
+  anfs_field container "$id"
+  anfs_field description "${MANIFEST[1]}"
+  anfs_field version "${MANIFEST[0]}"
+  if ! $reachable; then
+    anfs_field --text unknown status "$word" "podman unreachable"
+  else
+    anfs_field --text "${state:-not created}" status "$word" "${from:+from $from}"
+  fi
+  anfs_field running_from "$from"
+  anfs_field from "$(svc_from "$id")"
+  anfs_field path "$dir"
+  anfs_field upstream "${MANIFEST[2]}"
+  anfs_field license "${MANIFEST[3]}"
+  anfs_field url "${MANIFEST[4]}"
+  anfs_field memory "${MANIFEST[5]}"
+  anfs_field toolkit "${MANIFEST[6]}"
   local data="$PCM_VOLUMES_HOME/$name" size=""
   [[ -d "$data" ]] && size=$(du -sh "$data" 2>/dev/null | cut -f1)
-
-  printf '%s  %s\n' "$id" "$(tilde "$dir")"
-  local mk mi=0
-  manifest_fields "$id"
-  for mk in $PCM_MANIFEST_KEYS; do
-    [[ -n "${MANIFEST[$mi]}" ]] && printf '  %-12s %s\n' "$mk" "${MANIFEST[$mi]}"
-    [[ "$mk" == version && -z "${MANIFEST[$mi]}" ]] && printf '  %-12s %s\n' version "- (no container.yml)"
-    mi=$((mi + 1))
-  done
-  load_env "$id" 2>/dev/null || true
-  local images ikey img
-  images=$(service_images "$id")
-  while IFS='|' read -r ikey img; do
-    [[ -n "$ikey" ]] && printf '  %-12s %s%s\n' image "$img" \
-      "$([[ $(grep -c . <<< "$images") -gt 1 ]] && echo " in $ikey")"
-  done <<< "$images"
-  local status="unknown (podman unreachable)"
-  $reachable && status="${state:-not created}${from:+ from $from}"
-  printf '  %-12s %s\n' status "$status"
-  [[ "$winner" != "$id" ]] && printf '  %-12s %s\n' "shadowed by" "$winner"
-  [[ ${#others[@]} -gt 0 ]] && printf '  %-12s %s\n' "also in" "${others[*]}"
-  printf '  %-12s %s\n' "depends on" "$(ids_with_state "$containers" ${deps[@]+"${deps[@]}"})"
-  printf '  %-12s %s\n' "used by" "$(ids_with_state "$containers" ${users[@]+"${users[@]}"})"
-  printf '  %-12s %s\n' data "$(tilde "$data")${size:+  $size}$([[ -d "$data" ]] || echo '  (none yet)')"
+  anfs_field data "$data" "$([[ -d "$data" ]] && echo "$size" || echo 'none yet')"
+  anfs_field data_size "$size"
   local settings
   settings=$(pcm_local_env "$id")
-  [[ -f "$settings" ]] && printf '  %-12s %s\n' settings "$(tilde "$settings")"
+  [[ ! -f "$settings" ]] || anfs_field settings "$settings"
   settings=$(pcm_state_env "$id")
-  [[ -f "$settings" ]] && printf '  %-12s %s\n' state "$(tilde "$settings")"
-  local names vars secrets
+  [[ ! -f "$settings" ]] || anfs_field state_env "$settings"
+  anfs_field provides "$(service_role "$id")"
+  [[ "$winner" == "$id" ]] || anfs_field shadowed_by "$winner"
+
+  anfs_items also_in ${others[@]+"${others[@]}"}
+  load_env "$id" 2>/dev/null || true
+  local images ikey img several=false
+  images=$(service_images "$id")
+  [[ $(grep -c . <<< "$images") -le 1 ]] || several=true
+  while IFS='|' read -r ikey img; do
+    [[ -n "$ikey" ]] || continue
+    anfs_entry images "$img" "$($several && echo "$ikey")" "service=$ikey"
+  done <<< "$images"
+  local st
+  for other in ${deps[@]+"${deps[@]}"}; do
+    st=$(name_state "$(svc_name "$other")" "$containers")
+    anfs_entry depends_on "$other" "$st" "state=$st"
+  done
+  for other in ${users[@]+"${users[@]}"}; do
+    st=$(name_state "$(svc_name "$other")" "$containers")
+    anfs_entry used_by "$other" "$st" "state=$st"
+  done
+  local names
+  local -a vars=() secrets=()
   names=$(schema_names "$id")
-  vars=$(sed -n 's/^env|//p' <<< "$names" | paste -sd ' ' -)
-  secrets=$(sed -n 's/^secret|//p' <<< "$names" | paste -sd ' ' -)
-  [[ -n "$vars" ]] && printf '  %-12s %s\n' "reads env" "$vars"
-  [[ -n "$secrets" ]] && printf '  %-12s %s\n' secrets "$secrets"
-  local role icsvc iport proxy
-  role=$(service_role "$id")
-  [[ -n "$role" ]] && printf '  %-12s %s\n' provides "$role"
+  mapfile -t vars < <(sed -n 's/^env|//p' <<< "$names")
+  mapfile -t secrets < <(sed -n 's/^secret|//p' <<< "$names")
+  anfs_items env ${vars[@]+"${vars[@]}"}
+  anfs_items secrets ${secrets[@]+"${secrets[@]}"}
   if has_ingress "$id"; then
+    local icsvc iport proxy
+    local -a hosts=()
     IFS='|' read -r icsvc iport _ _ < <(service_ingress "$id") || true
-    proxy=$(active_proxy) || proxy="no proxy"
-    printf '  %-12s %s -> %s:%s (via %s)\n' ingress "$(ingress_hosts "$id" | sed 's/,/, /g')" "$icsvc" "$iport" "$proxy"
+    proxy=$(active_proxy) || proxy=""
+    IFS=, read -ra hosts <<< "$(ingress_hosts "$id" | tr -d ' ')"
+    anfs_group ingress
+    anfs_items hosts ${hosts[@]+"${hosts[@]}"}
+    anfs_field service "$icsvc"
+    anfs_field port "$iport"
+    anfs_field --text "${proxy:-no proxy}" proxy "$proxy"
+    anfs_group_end
   fi
-  local pkey preason pset pcsvc ptarget pro snaps
+  local pkey preason pset pcsvc ptarget pro
   while IFS='|' read -r pkey preason; do
-    [[ -n "$pkey" ]] && printf '  %-12s %s: %s\n' privilege "$pkey" "$preason"
+    [[ -z "$pkey" ]] || anfs_entry --text "$pkey: $preason" privileges "$pkey" "" "reason=$preason"
   done < <(declared_privileges "$id")
   while IFS='|' read -r pset pcsvc ptarget pro; do
-    [[ -n "$pset" ]] && printf '  %-12s %s at %s%s%s\n' mounts "$pset" "$ptarget" \
-      "$([[ "$pro" == true ]] && echo ' (read-only)')" "${pcsvc:+ in $pcsvc}"
+    [[ -n "$pset" ]] || continue
+    anfs_entry --text "$pset at $ptarget$([[ "$pro" == true ]] && echo ' (read-only)')${pcsvc:+ in $pcsvc}" \
+      mounts "$pset" "" "target=$ptarget" "read_only=$([[ "$pro" == true ]] && echo true || echo false)" "service=$pcsvc"
   done < <(mount_sets "$id")
-  local active
+  local active snap
   active=$(svc_snapshot_active "$id")
-  snaps=$(svc_snapshots "$id" | awk -v a="$active" '{ print $0 ($0 == a ? " (active)" : "") }' | paste -sd ' ' -)
-  [[ -z "$snaps" ]] || printf '  %-12s %s\n' snapshots "$snaps"
-  local oneoffs
-  oneoffs=$(oneoff_containers "$id" | paste -sd ' ' -)
-  [[ -z "$oneoffs" ]] || printf '  %-12s %s\n' one-offs "$oneoffs"
+  while IFS= read -r snap; do
+    [[ -z "$snap" ]] || anfs_entry snapshots "$snap" "$([[ "$snap" == "$active" ]] && echo active)" \
+      "active=$([[ "$snap" == "$active" ]] && echo true || echo false)"
+  done < <(svc_snapshots "$id")
+  local -a oneoffs=()
+  mapfile -t oneoffs < <(oneoff_containers "$id")
+  anfs_items oneoffs ${oneoffs[@]+"${oneoffs[@]}"}
 
   if [[ -n "$state" ]]; then
-    echo
-    echo containers
-    podman ps -a --filter "label=$PCM_LABEL_NAME=$name" --filter "label!=$PCM_LABEL_ONEOFF" \
-      --format '{{.Names}}\t{{.State}}\t{{.ExitedAt}}\t{{.Status}}\t{{.Ports}}' |
-      container_rows | column -t -s $'\t'
-    local c mounts
-    mounts=$(
-      while IFS= read -r c; do
-        podman inspect --format "$PCM_SHOW_MOUNTS_FORMAT" "$c"
-      done < <(project_containers "$id" -a) | sed "s|$HOME|~|g; /^$/d; s/^/  /"
-    )
-    if [[ -n "$mounts" ]]; then
-      echo mounts
-      column -t -s $'\t' <<< "$mounts"
-    fi
+    # podman ps: name, state, exited-at, status, ports. An exited container podman never gave a
+    # finish time (ExitedAt is the zero time: it stopped with the podman machine) is `exited
+    # (unclean)`: podman's own Status would be "Exited (0) 292 years ago"
+    local cname cstate exited cstatus ports
+    while IFS=$'\t' read -r cname cstate exited cstatus ports; do
+      [[ -n "$cname" ]] || continue
+      if [[ "$cstate" == exited && "$exited" =~ ^-?[0-9]+$ ]] && (( exited <= 0 )); then
+        cstatus="exited (unclean)"
+      fi
+      anfs_entry containers "$cname" "$cstatus${ports:+; $ports}" "status=$cstatus" "ports=$ports"
+    done < <(podman ps -a --filter "label=$PCM_LABEL_NAME=$name" --filter "label!=$PCM_LABEL_ONEOFF" \
+      --format '{{.Names}}\t{{.State}}\t{{.ExitedAt}}\t{{.Status}}\t{{.Ports}}')
+    local c mname mount src dst ro
+    while IFS= read -r c; do
+      while IFS=$'\t' read -r mname mount; do
+        [[ -n "$mname" && -n "$mount" ]] || continue
+        ro=false
+        [[ "$mount" != *" (ro)" ]] || { ro=true; mount="${mount% (ro)}"; }
+        src="${mount%% -> *}" dst="${mount#* -> }"
+        anfs_entry --text "$mname: $(anfs_display "$src") -> $dst$($ro && echo ' (ro)')" \
+          container_mounts "$mname" "" "source=$src" "destination=$dst" "read_only=$ro"
+      done < <(podman inspect --format "$PCM_SHOW_MOUNTS_FORMAT" "$c")
+    done < <(project_containers "$id" -a)
   else
     show_declared "$id"
   fi
+  anfs_detail
 }
 
-# The ports and mounts service $1 declares, expanded with its resolved env
+# The ports and mounts service $1 declares, expanded with its resolved env (pcm show's Declared)
 show_declared() {
   local id="$1" key entry type src target ro
   load_env "$id" 2>/dev/null || true
-  echo
-  echo "declared (not created)"
-  {
   while IFS='|' read -r key entry; do
-    printf '  %s\tport\t%s\n' "$key" "$(expand_vars "$id" "$entry")"
+    entry=$(expand_vars "$id" "$entry")
+    anfs_entry --text "$key: port $entry" declared "$key" "" kind=port "value=$entry"
   done < <(yq eval '.services // {} | to_entries | .[] | .key as $k | (.value.ports // [])[] |
     ((select(tag != "!!map") | $k + "|" + tostring),
-     (select(tag == "!!map") | $k + "|" + ((.published // "") | tostring) + ":" + (.target | tostring)))' "$(compose_file "$id")")
+     (select(tag == "!!map") | $k + "|" + ((.published // "") | tostring) + ":" + (.target | tostring)))' "$(compose_file "$id")" 2>/dev/null)
   while IFS='|' read -r key type src target ro; do
     [[ "$type" == tmpfs ]] && continue
     src=$(expand_vars "$id" "$src")
-    printf '  %s\tmount\t%s -> %s%s\n' "$key" "$(tilde "$src")" "$target" "$([[ "$ro" == true ]] && echo ' (ro)')"
-  done < <(service_mounts "$id")
-  } 2>/dev/null | column -t -s $'\t'
+    anfs_entry --text "$key: mount $(tilde "$src") -> $target$([[ "$ro" == true ]] && echo ' (ro)')" \
+      declared "$key" "" kind=mount "value=$src -> $target$([[ "$ro" == true ]] && echo ' (ro)')"
+  done < <(service_mounts "$id" 2>/dev/null)
 }

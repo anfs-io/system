@@ -246,9 +246,9 @@ toolkit: write                              # the toolkit API (anfs rpc): read o
   STATUS`, `active` the one it runs from), `create [-y] <service> [name]` (no name: named for the
   time), `remove [-y] <service> <snapshot>` (its images, data and record; never the active one).
   `pcm reset [-y] <service> [snapshot]` goes back to one. The old `pcm snapshot <service> [name]` is
-  64, naming the new form (`snapshot_old_form`, from `bin/pcm`). `pcm show` prints, all derived: the fields, each compose service's image (or
+  64, naming the new form (`snapshot_old_form`, from `bin/pcm`). `pcm show` prints (lib/anfs/detail.sh; keys in "Detail views and --json"), all derived: the fields, each compose service's image (or
   `built from <context>/Containerfile`), ports, data (`$PCM_VOLUMES_HOME/<name>/` and its bind
-  mounts), the `.env.schema` names (`@sensitive` ones as `secrets`, never values), deps,
+  mounts), the `.env.schema` names (`@sensitive` ones as `Secrets`, never values), deps,
   ingress and privileges; so a container README keeps only what it can't derive.
 - **`memory:` is the limit**: pcm's override sets it as every compose service's `mem_limit`,
   whatever compose says, and validate errors when compose sets a different `mem_limit`.
@@ -272,7 +272,7 @@ toolkit: write                              # the toolkit API (anfs rpc): read o
   the grant's token is only in the environment compose runs with (`compose_run`), never in a file
   pcm writes. On Linux the grant's socket (`$XDG_RUNTIME_DIR/anfs/rpc.sock` or `rpc-write.sock`)
   is mounted at `/run/anfs/rpc.sock` and `ANFS_RPC_URL=unix:///run/anfs/rpc.sock`. `pcm show` says
-  `toolkit write`, never the token; validate errors on any other value. The code is
+  `Toolkit: write`, never the token; validate errors on any other value. The code is
   `lib/pcm/runtime.sh` (`toolkit_*`).
 - The code is `lib/pcm/manifest.sh`.
 - **The local source and a container's settings**: `~/.config/pcm/containers/<name>/`
@@ -284,14 +284,14 @@ toolkit: write                              # the toolkit API (anfs rpc): read o
   it is in no list, shadows nothing and is not completed; a name resolves through the sources.
   Beside a local definition's `compose.yml` it is the same file. Precedence: the environment >
   `local.env` > the definition's `.env.schema` defaults (`export_env_overrides` exports it before
-  varlock runs). `pcm show` prints `settings <file>` when it exists; `pcm validate` warns about a
+  varlock runs). `pcm show` prints `Settings: <file>` when it exists; `pcm validate` warns about a
   `local.env` for a name no source defines and a directory with neither file. A command that
   writes a container's setting for the person writes `local.env`; nothing does yet.
 - **What pcm records for a container** is `$PCM_STATE_HOME/containers/<name>/state.env`
   (`pcm_state_env`): today the cloudflare-tunnel edge's `TUNNEL_TOKEN`, fetched on `pcm up` and
   written mode 0600 in a 0700 directory (the edge gets `PCM_STATE_HOME` from `bin/pcm`'s
   export). `export_env_overrides` reads it after `local.env`, each name only when unset:
-  environment > `local.env` > `state.env` > `.env.schema` defaults. `pcm show` prints `state
+  environment > `local.env` > `state.env` > `.env.schema` defaults. `pcm show` prints `State:
   <file>` (never a value); `pcm remove` deletes the directory (the next `up` fetches it again);
   `pcm implode` deletes `$PCM_STATE_HOME`. `pcm up` writes nothing under `~/.config/pcm`.
 - **One-offs** (`pcm run <service> [--] <cmd>...`, `lib/pcm/run.sh`): `podman compose run` with
@@ -1705,6 +1705,7 @@ in the detail. Nothing but the JSON on stdout (06's A5); `-q` changes nothing.
 | Command | Keys |
 | --- | --- |
 | `ppm show` (an array: a name in several sources is each) | `ppm list`'s `package`, `status` (null: not installed), `version` (the installed one, else the source's), `description`, `categories`, `by`; then `source_version` (package.yml's: the text's Version), `installed_version`, `config_only` (boolean), `dependencies`, `platforms`, `brew` and `cask` (`[{name, by_ppm, declared}]`: `by_ppm` false is `(not installed by ppm: kept on remove)`, `declared` false `(no longer declared)`; `by_ppm` null when not installed), `system`, `placed` (`[{path, kind: link\|copy, platforms, state, target}]`), `manifest_errors`, `upgraded` (`[{name, version, manager, at}]`), `resources` (an object: kind -> items), `stowed`, `files` (`--files`: the package's own, `home/...`) |
+| `pcm show` | `pcm list`'s `container`, `status` (the list's word: `running`, `stopped`, `, shadowed`; null: none of this definition's containers; the text says the name's state, `not created`, or `unknown` when podman is unreachable), `version`, `from`, `description`, `upstream`, `license`, `url`, `memory`, `toolkit`; then `path`, `running_from` (the definition the name's containers came from, when not this one), `data` (the volumes directory), `data_size`, `settings` (`local.env`), `state_env`, `shadowed_by`, `also_in`, `images` (`[{image, service}]`), `depends_on` and `used_by` (`[{container, state}]`), `env`, `secrets` (names only), `provides`, `ingress` (`{hosts, service, port, proxy}`), `privileges` (`[{name, reason}]`), `mounts` (`[{set, target, read_only, service}]`), `snapshots` (`[{name, active}]`), `oneoffs`, `containers` (`[{name, status, ports}]`), `container_mounts` (`[{container, source, destination, read_only}]`), `declared` (nothing created: `[{service, kind: port\|mount, value}]`) |
 
 ### The Command Line (lib/anfs/cli.sh)
 

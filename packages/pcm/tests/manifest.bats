@@ -147,17 +147,33 @@ license: MIT
 url: https://example.com'
   load_sources
   run cmd_show web
-  [[ "$output" == *"version      0.1.2"* ]]
-  [[ "$output" == *"license      MIT"* ]]
-  [[ "$output" == *"url          https://example.com"* ]]
-  [[ "$output" != *"description"* ]]
+  [ "${lines[0]}" = "Name: a/web" ]
+  [[ "$output" == *$'\nVersion: 0.1.2\nStatus: not created\n'* ]]
+  [[ "$output" == *$'\nLicense: MIT\nUrl: https://example.com\n'* ]]
+  [[ "$output" != *"Description"* ]]
+}
+
+@test "show --json: pcm list's keys and values first, then the rest; nothing else on stdout" {
+  define "$T/src/a/containers" web
+  manifest web 'version: 0.1.2
+license: MIT'
+  load_sources
+  ANFS_TABLE=json run cli_call list
+  local row
+  row=$(yq -p json -o json -I0 '.[] | select(.container == "a/web")' <<< "$output")
+  ANFS_JSON=1 run cmd_show web
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -o json -I0 'with_entries(select(.key | test("^(container|status|version|from|description|upstream|license|url|memory|toolkit)$")))' <<< "$output")" = "$row" ]
+  [ "$(yq -p json -r '.path' <<< "$output")" = "$T/src/a/containers/web" ]
+  [ "$(yq -p json -o json -I0 '.images' <<< "$output")" = '[{"image":"docker.io/library/alpine:3","service":"web"}]' ]
+  [ "$(yq -p json -o json -I0 '.depends_on' <<< "$output")" = '[]' ]
 }
 
 @test "show: one image, without the compose service" {
   define "$T/src/a/containers" web
   load_sources
   run cmd_show web
-  [[ "$output" == *"image        docker.io/library/alpine:3"$'\n'* ]]
+  [[ "$output" == *$'\nImages:\n  - docker.io/library/alpine:3\n'* ]]
 }
 
 @test "show: images per compose service; build: is built from its Containerfile" {
@@ -172,9 +188,10 @@ url: https://example.com'
       dockerfile: Job.Containerfile'
   load_sources
   run cmd_show two
-  [[ "$output" == *"image        docker.io/library/alpine:3 in app"* ]]
-  [[ "$output" == *"image        built from ./api/Containerfile in api"* ]]
-  [[ "$output" == *"image        built from ./Job.Containerfile in job"* ]]
+  [[ "$output" == *"  - docker.io/library/alpine:3  (app)"* ]]
+  [[ "$output" == *"  - built from ./api/Containerfile  (api)"* ]]
+  [[ "$output" == *"  - built from ./Job.Containerfile  (job)"* ]]
+  not grep -q '^Image' <<< "$(grep -v '^Images:$' <<< "$output")"
 }
 
 @test "show: .env.schema names, sensitive ones as secrets, never values" {
@@ -195,8 +212,8 @@ EOF
 secret|WEB_TOKEN
 env|WEB_NAME" ]
   run cmd_show web
-  [[ "$output" == *"reads env    WEB_PORT WEB_NAME"* ]]
-  [[ "$output" == *"secrets      WEB_TOKEN"* ]]
+  [[ "$output" == *$'\nReads env:\n  - WEB_PORT\n  - WEB_NAME\n'* ]]
+  [[ "$output" == *$'\nSecrets:\n  - WEB_TOKEN'* ]]
   [[ "$output" != *hunter2* ]]
 }
 
@@ -204,7 +221,7 @@ env|WEB_NAME" ]
   define "$T/src/a/containers" web
   load_sources
   run cmd_show web
-  [[ "$output" != *"reads env"* && "$output" != *secrets* ]]
+  [[ "$output" != *"Reads env"* && "$output" != *Secrets* ]]
 }
 
 # --- memory as the limit ------------------------------------------------------

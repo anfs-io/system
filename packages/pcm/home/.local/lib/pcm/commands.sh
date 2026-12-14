@@ -10,6 +10,7 @@ defines the name), or none (never started). FROM (source/<alias> or local)
 is --columns or --json only: CONTAINER says it. What runs is pcm ps" --alias ls \
   --example "pcm ls --status=running" --example "pcm ls --columns=container,status,from" \
   --table "CONTAINER:container STATUS:status VERSION:version :from :description :upstream :license :url :memory :toolkit"
+# show's keys (--detail): PCM_SHOW_DETAIL, declared by lib/pcm/inspect.sh, where cmd_show is
 cli_cmd show "A service: definition, images, data, containers, ports
 
 Definition (container.yml), images, env names, dependencies, data,

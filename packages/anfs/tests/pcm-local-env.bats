@@ -94,10 +94,10 @@ setup() {
   load_sources
   run cmd_show app
   [ "$status" -eq 0 ]
-  [[ "$output" == *"settings     $PCM_CONTAINERS_HOME/app/local.env"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"Settings: $PCM_CONTAINERS_HOME/app/local.env"* ]] || { echo "$output"; return 1; }
   rm "$PCM_CONTAINERS_HOME/app/local.env"
   run cmd_show app
-  [[ "$output" != *settings* ]]
+  [[ "$output" != *Settings* ]]
 }
 
 @test "validate warns about settings for a name no source defines, and an empty directory" {
@@ -184,12 +184,12 @@ TUNNEL_TOKEN=tok-123" ]
 @test "pcm show prints the state line when state.env exists" {
   load_sources
   run cmd_show app
-  [[ "$output" != *"state        "* ]]
+  [[ "$output" != *"State: "* ]]
   mkdir -p "$PCM_STATE_HOME/containers/app"
   echo 'TUNNEL_TOKEN=t' > "$PCM_STATE_HOME/containers/app/state.env"
   run cmd_show app
   [ "$status" -eq 0 ]
-  [[ "$output" == *"state        $PCM_STATE_HOME/containers/app/state.env"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"State: $PCM_STATE_HOME/containers/app/state.env"* ]] || { echo "$output"; return 1; }
   [[ "$output" != *"TUNNEL_TOKEN"* && "$output" != *"=t"* ]]
 }
 
