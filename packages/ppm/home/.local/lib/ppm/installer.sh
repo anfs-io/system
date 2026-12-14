@@ -113,7 +113,7 @@ cmd_install() {
 # recorded (by.sh) as for a satisfied dependency.
 _drop_satisfied_deps() {
   local i j name spec named layer dir have want satisfied kept="" claimed="" stack=false
-  case "${PPM_CLAIM:-hand}" in stack:*) stack=true ;; esac
+  case "${PPM_CLAIM:-manual}" in stack:*) stack=true ;; esac
   local -a order=() dirs=()
   i=0
   while [[ $i -lt ${#RESOLVE_ORDER[@]} ]]; do
@@ -151,7 +151,7 @@ _drop_satisfied_deps() {
   RESOLVE_ORDER=(${order[@]+"${order[@]}"})
   RESOLVE_DIRS=(${dirs[@]+"${dirs[@]}"})
   [[ -z "$kept" ]] || echo "Installed and current, left as is (-r installs them again):$kept"
-  [[ -z "$claimed" ]] || echo "Installed, left as is, now asked for by ${PPM_CLAIM:-hand} too:$claimed"
+  [[ -z "$claimed" ]] || echo "Installed, left as is, now asked for by ${PPM_CLAIM:-manual} too:$claimed"
 }
 
 # `ppm install -n`: each resolved layer's plan, as an install would carry it out (lib/anfs/link.sh),

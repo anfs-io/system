@@ -9,7 +9,9 @@
 #   - `by:`, the list of who asked for a thing. A thing is removed only when its `by` is empty.
 #
 # The `by` vocabulary (every tool's):
-#   hand              the person, by hand (ppm install, psm add)
+#   manual            the person, by hand (ppm install, psm add). `hand`, its name before
+#                     2026-12-14, reads as manual (a claim, a <missing>, a record's by:) and is
+#                     written back as manual
 #   stack:<id>        a stack, by its record's id (stack:core/system): anfs install|remove
 #   dep:<pkg>         ppm: an installed package depends on it (dep:core/app)
 #   package:<pkg>     a package asks for it (psm: a package's skills; not built yet)
@@ -26,14 +28,14 @@
 #   anfs_record_write <file> <text>        <text> as the file, atomically (its directory made)
 #   anfs_record_by <file> [node] [missing] who asks, one per line. <node>: a yq path to the
 #                                          entry (default `.`, the whole file); <missing>: what a
-#                                          node with no by: key reads as (ppm: hand; default none)
+#                                          node with no by: key reads as (ppm: manual; default none)
 #   anfs_record_claim <file> <claim> [node] [missing]     add <claim> (once)
 #   anfs_record_unclaim <file> <claim> [node] [missing]   drop <claim>; prints who is left
 #   anfs_record_set_by <file> <node> <claim>...           the whole list
 #   anfs_record_unclaimed <file> [node] [missing]         true when nobody asks
 #
 # A node may use strenv(ANFS_RECORD_KEY): set it for the call
-# (ANFS_RECORD_KEY=core/x anfs_record_claim "$f" hand '.skills[] | select(.address == strenv(ANFS_RECORD_KEY))').
+# (ANFS_RECORD_KEY=core/x anfs_record_claim "$f" manual '.skills[] | select(.address == strenv(ANFS_RECORD_KEY))').
 # A claim is one word: letters, digits and : / . _ @ + - (64 otherwise). The claim functions are 1
 # when the file is missing or yq cannot read it, the file untouched.
 #
@@ -72,6 +74,9 @@ anfs_record_write() {
   anfs_write_atomic "$1" "$2"
 }
 
+# The yq filter that reads a by: list as today's vocabulary: the legacy `hand` is manual (once)
+ANFS_RECORD_CANON='map(sub("^hand$"; "manual")) | unique'
+
 # A claim is one word of the vocabulary's characters
 _anfs_record_word() {
   [[ "$1" =~ ^[A-Za-z0-9:/._@+-]+$ ]] && return 0
@@ -79,9 +84,16 @@ _anfs_record_word() {
   return 64
 }
 
+# A claim as today's vocabulary names it (the legacy hand: manual), into _ANFS_RECORD_C
+_anfs_record_canon() {
+  _anfs_record_word "$1" || return 64
+  _ANFS_RECORD_C="$1"
+  [[ "$_ANFS_RECORD_C" != hand ]] || _ANFS_RECORD_C=manual
+}
+
 # The yq literal a node with no by: reads as: [] or ["<missing>"]
 _anfs_record_missing() {
-  if [[ -z "${1:-}" ]]; then echo '[]'; else _anfs_record_word "$1" >/dev/null || return 64; echo "[\"$1\"]"; fi
+  if [[ -z "${1:-}" ]]; then echo '[]'; else _anfs_record_canon "$1" 2>/dev/null || return 64; echo "[\"$_ANFS_RECORD_C\"]"; fi
 }
 
 # Usage: anfs_record_by <file> [node] [missing]
@@ -89,28 +101,29 @@ anfs_record_by() {
   local file="$1" node="${2:-.}" miss
   [[ -f "$file" ]] || return 1
   miss=$(_anfs_record_missing "${3:-}") || return 64
-  yq -r "($node) | (.by // $miss) | .[]" "$file" 2>/dev/null
+  yq -r "($node) | (.by // $miss) | $ANFS_RECORD_CANON | .[]" "$file" 2>/dev/null
 }
 
-# The file with <expr> applied to <node>'s by: list ($by in <expr>), written atomically
+# The file with <expr> applied to <node>'s by: list ($by in <expr>, the legacy hand read as
+# manual), written atomically
 _anfs_record_edit() {
   local file="$1" node="$2" miss="$3" expr="$4" out
   [[ -f "$file" ]] || return 1
   miss=$(_anfs_record_missing "$miss") || return 64
-  out=$(yq "($node) |= (((.by // $miss) as \$by | .by = ($expr)))" "$file" 2>/dev/null) || return 1
+  out=$(yq "($node) |= (((.by // $miss) | $ANFS_RECORD_CANON) as \$by | .by = ($expr))" "$file" 2>/dev/null) || return 1
   anfs_record_write "$file" "$out"$'\n'
 }
 
 # Usage: anfs_record_claim <file> <claim> [node] [missing]
 anfs_record_claim() {
-  _anfs_record_word "$2" || return 64
-  ANFS_RECORD_CLAIM="$2" _anfs_record_edit "$1" "${3:-.}" "${4:-}" '$by + [strenv(ANFS_RECORD_CLAIM)] | unique'
+  _anfs_record_canon "$2" || return 64
+  ANFS_RECORD_CLAIM="$_ANFS_RECORD_C" _anfs_record_edit "$1" "${3:-.}" "${4:-}" '$by + [strenv(ANFS_RECORD_CLAIM)] | unique'
 }
 
 # Usage: anfs_record_unclaim <file> <claim> [node] [missing]
 anfs_record_unclaim() {
-  _anfs_record_word "$2" || return 64
-  ANFS_RECORD_CLAIM="$2" _anfs_record_edit "$1" "${3:-.}" "${4:-}" '$by - [strenv(ANFS_RECORD_CLAIM)]' || return
+  _anfs_record_canon "$2" || return 64
+  ANFS_RECORD_CLAIM="$_ANFS_RECORD_C" _anfs_record_edit "$1" "${3:-.}" "${4:-}" '$by - [strenv(ANFS_RECORD_CLAIM)]' || return
   anfs_record_by "$1" "${3:-.}"
 }
 
@@ -119,8 +132,8 @@ anfs_record_set_by() {
   local file="$1" node="$2" c list=""
   shift 2
   for c in "$@"; do
-    _anfs_record_word "$c" || return 64
-    list+="${list:+,}\"$c\""
+    _anfs_record_canon "$c" || return 64
+    [[ ",$list," == *",\"$_ANFS_RECORD_C\","* ]] || list+="${list:+,}\"$_ANFS_RECORD_C\""
   done
   _anfs_record_edit "$file" "$node" "" "[$list]"
 }

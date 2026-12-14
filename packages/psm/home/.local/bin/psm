@@ -81,9 +81,9 @@ cli_standard
 
 # Who asks (--stack <source>/<stack>: a stack; else the person), and the run lock for what changes
 # the record (lib/anfs/record.sh): 75 when another psm run holds it
-PSM_CLAIM=hand PSM_RUN_LOCK=""
+PSM_CLAIM=manual PSM_RUN_LOCK=""
 cli_before_command() {
-  PSM_CLAIM=hand
+  PSM_CLAIM=manual
   if [[ -n "${CLI_OPT[stack]:-}" ]]; then
     [[ "${CLI_OPT[stack]}" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] ||
       cli_usage_err "--stack takes a stack's <source>/<name>, not '${CLI_OPT[stack]}'"
@@ -116,7 +116,7 @@ Who asks sets the scope. The person's list is a stack's skills: (stack.yml in
 their user source; anfs install <stack>); psm add is this host's, by hand.
 psm records each install in $PSM_STATE_HOME/skills.yml: the address (and
 the ones it was asked for by), how (link or npx), the source's commit or
-npx's version, and who asked (hand, stack:<source>/<stack>). remove takes a
+npx's version, and who asked (manual, stack:<source>/<stack>). remove takes a
 skill away only once nobody asks for it. A skill moved to another source
 is linked from there by sync. A space's skills are wsm's (space.yml skills:).
 
@@ -151,12 +151,16 @@ _abbreviate() { anfs_display "$1"; }
 #   skills:
 #     - {address: core/pmm-images, asked: [core/pmm-images, anfs-io/system:pmm-images],
 #        name: pmm-images, how: link, scope: user, dir: <the skill's directory, as last linked>,
-#        ref: <the source's commit>, by: [stack:core/system, hand], installed_at: <utc>}
+#        ref: <the source's commit>, by: [stack:core/system, manual], installed_at: <utc>}
 #     - {address: owner/repo, name: "*", how: npx, scope: user, repo: owner/repo, version: <npx's>,
-#        by: [hand], ...}
-# by: is lib/anfs/record.sh's vocabulary (hand, stack:<id>). A bare `stack` (psm 0.2) is a stack's
-# claim before claims named the stack: anfs's migration replaces it (stacks.sh). Written whole and
+#        by: [manual], ...}
+# by: is lib/anfs/record.sh's vocabulary (manual, stack:<id>). A `hand` (manual's name before
+# 2026-12-14) reads as manual and is written back as manual (PSM_BY_CANON). A bare `stack` (psm
+# 0.2) is a stack's claim before claims named the stack: anfs's migration replaces it (stacks.sh). Written whole and
 # atomically, under the run lock (bin: cli_before_command).
+
+# A by: list read as today's vocabulary: the legacy hand is manual (once)
+PSM_BY_CANON='map(sub("^hand$"; "manual")) | unique'
 
 REC=""
 _rec_file() { REC="$PSM_STATE_HOME/skills.yml"; }
@@ -166,10 +170,10 @@ _rec_rows() {
   _rec_file
   [[ -f "$REC" ]] || return 0
   if [[ "${1:-}" == full ]]; then
-    yq -r '.skills[]? | [.address, .name, .how, (.dir // .repo // ""), ((.by // []) | join(",")),
+    yq -r '.skills[]? | [.address, .name, .how, (.dir // .repo // ""), ((.by // []) | '"$PSM_BY_CANON"' | join(",")),
       ((.asked // []) | join(",")), (.ref // .version // "")] | join("|")' "$REC"
   else
-    yq -r '.skills[]? | [.address, .name, .how, (.dir // .repo // ""), ((.by // []) | join(","))] | join("|")' "$REC"
+    yq -r '.skills[]? | [.address, .name, .how, (.dir // .repo // ""), ((.by // []) | '"$PSM_BY_CANON"' | join(","))] | join("|")' "$REC"
   fi
 }
 
@@ -213,7 +217,7 @@ _rec_put() {
   PSM_A="$ANFS_SKILL_ADDR" PSM_N="$ANFS_SKILL_NAME" PSM_H="$ANFS_SKILL_HOW" PSM_K="$key" PSM_V="$val" \
   PSM_B="$by" PSM_Q="$asked" PSM_RK="$rk" PSM_R="$(_rec_ref)" PSM_T="$(date -u +%Y-%m-%dT%H:%M:%SZ)" _rec_edit '
     ((.skills // []) | map(select(.address == strenv(PSM_A))) | .[0]) as $e |
-    ((($e | .by) // []) | map(select(. != "stack" or (strenv(PSM_B) | test("^stack:") | not)))) as $by |
+    ((($e | .by) // []) | '"$PSM_BY_CANON"' | map(select(. != "stack" or (strenv(PSM_B) | test("^stack:") | not)))) as $by |
     .skills = ((.skills // []) | map(select(.address != strenv(PSM_A)))) +
       [{"address": strenv(PSM_A),
         "asked": ((($e | .asked) // [strenv(PSM_A)]) + [strenv(PSM_Q)] | unique),
@@ -227,7 +231,10 @@ _rec_put() {
 _rec_unclaim() {
   _rec_file
   [[ -f "$REC" ]] || return 0
-  PSM_A="$1" PSM_B="$2" _rec_edit '(.skills[] | select(.address == strenv(PSM_A))).by -= [strenv(PSM_B)]'
+  local b="$2"
+  [[ "$b" != hand ]] || b=manual
+  PSM_A="$1" PSM_B="$b" _rec_edit '(.skills[] | select(.address == strenv(PSM_A))).by |=
+    (((. // []) | '"$PSM_BY_CANON"') - [strenv(PSM_B)])'
   PSM_A="$1" yq -r '.skills[] | select(.address == strenv(PSM_A)) | (.by // []) | join(",")' "$REC"
 }
 

@@ -42,11 +42,12 @@ in `anfs.env` (default `latest`), for both.
 canonical address, `{address, asked: [the addresses it was asked for by], name, how: link|npx,
 scope: user, dir (link: where it was last linked from) or repo (npx), ref (link: the source's
 short commit) or version (npx: its folder hash in npx's `~/.agents/.skill-lock.json`, when
-there), by: [hand, stack:<source>/<stack>], installed_at}`. `by` is lib/anfs/record.sh's
-vocabulary; a bare `stack` (psm 0.2) is replaced by the first named stack claim (anfs's migration
-makes one per stack record). `remove` drops one claim (`--stack <id>` that stack's, else the
-hand's) and takes the skill away only once nobody asks (`keep   <addr>: still asked for by
-stack:core/system`); it finds an entry by its address, any address in `asked`, or its name.
+there), by: [manual, stack:<source>/<stack>], installed_at}`. `by` is lib/anfs/record.sh's
+vocabulary (a `hand`, manual's name before 2026-12-14, is read and written back as `manual`); a
+bare `stack` (psm 0.2) is replaced by the first named stack claim (anfs's migration makes one
+per stack record). `remove` drops one claim (`--stack <id>` that stack's, else `manual`) and takes
+the skill away only once nobody asks (`keep   <addr>: still asked for by stack:core/system`); it
+finds an entry by its address, any address in `asked`, or its name.
 Writes are whole and atomic, under a run lock (`$PSM_STATE_HOME/run.lock`: install, remove, sync,
 update, prune, implode, agents remove; 75 when another run holds it). npx's lock file knows
 nothing of the links, and `npx skills update` leaves them alone, as intended.

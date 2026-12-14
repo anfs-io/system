@@ -75,7 +75,7 @@ psm() { "$PSM" "$@"; }
   [ "$(cd -P "$HOME/.claude/skills/hello" && pwd)" = "$T/srcs/acme/skills/hello" ]
   [ ! -e "$HOME/.pi" ]   # pi's folder is the shared one: nothing more
   [ ! -s "$NPX_LOG" ]    # never npx
-  [ "$(yq -r '.skills[0] | [.address, .name, .how, .scope, (.by | join(","))] | join(" ")' "$REC")" = "acme/hello hello link user hand" ]
+  [ "$(yq -r '.skills[0] | [.address, .name, .how, .scope, (.by | join(","))] | join(" ")' "$REC")" = "acme/hello hello link user manual" ]
   # live: a file added to the skill is there at once
   echo more > "$T/srcs/acme/skills/hello/extra.md"
   [ -f "$HOME/.claude/skills/hello/extra.md" ]
@@ -182,7 +182,7 @@ psm() { "$PSM" "$@"; }
   ANFS_TABLE=aligned run psm ls
   [[ "${lines[0]}" == "SKILL"*"STATUS"*"HOW"*"BY" ]]
   run psm ls --json
-  [ "$(yq -p json -r '.[0] | [.skill, .status, .how, .by] | join(" ")' <<< "$output")" = "acme/hello ok link hand" ]
+  [ "$(yq -p json -r '.[0] | [.skill, .status, .how, .by] | join(" ")' <<< "$output")" = "acme/hello ok link manual" ]
   rm "$HOME/.claude/skills/hello"
   [ "$(psm ls --json | yq -p json -r '.[0].status')" = partial ]
   rm "$HOME/.agents/skills/hello"
@@ -196,12 +196,12 @@ psm() { "$PSM" "$@"; }
   [ "$(psm ls --json | yq -p json -r '.[0].status')" = "missing src" ]
 }
 
-@test "remove: only once nobody asks; a stack's claim and a hand's are separate" {
+@test "remove: only once nobody asks; a stack's claim and manual's are separate" {
   source_dir acme
   skill acme hello
   psm install --stack acme/base acme/hello >/dev/null
   psm add acme/hello >/dev/null
-  [ "$(yq -r '.skills[0].by | join(",")' "$REC")" = "stack:acme/base,hand" ]
+  [ "$(yq -r '.skills[0].by | join(",")' "$REC")" = "stack:acme/base,manual" ]
   run psm remove acme/hello </dev/null
   [ "$status" -eq 77 ]
   run psm remove -y hello
@@ -245,9 +245,24 @@ psm() { "$PSM" "$@"; }
   source_dir acme
   skill acme hello
   psm add acme/hello >/dev/null
-  yq -i '.skills[0].by = ["stack", "hand"]' "$REC"
+  yq -i '.skills[0].by = ["stack", "manual"]' "$REC"
   psm install -y --stack acme/base acme/hello >/dev/null
-  [ "$(yq -r '.skills[0].by | join(",")' "$REC")" = "hand,stack:acme/base" ]
+  [ "$(yq -r '.skills[0].by | join(",")' "$REC")" = "manual,stack:acme/base" ]
+}
+
+@test "the record: a legacy hand (manual's name before 2026-12-14) reads as manual and is written back as manual" {
+  source_dir acme
+  skill acme hello
+  psm add acme/hello >/dev/null
+  yq -i '.skills[0].by = ["hand"]' "$REC"
+  [ "$(psm ls --json | yq -p json -r '.[0].by')" = manual ]
+  psm install -y --stack acme/base acme/hello >/dev/null
+  [ "$(yq -r '.skills[0].by | join(",")' "$REC")" = "manual,stack:acme/base" ]
+  yq -i '.skills[0].by = ["stack:acme/base", "hand"]' "$REC"
+  run psm rm -y acme/hello
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"keep   acme/hello: still asked for by stack:acme/base"* ]]
+  [ "$(yq -r '.skills[0].by | join(",")' "$REC")" = stack:acme/base ]
 }
 
 @test "the record: the address asked for and the canonical one; remove finds it by either" {
@@ -284,7 +299,7 @@ psm() { "$PSM" "$@"; }
   [[ "$output" == *"moved  acme/hello -> beta/hello"* ]]
   [ "$(cd -P "$HOME/.agents/skills/hello" && pwd)" = "$T/srcs/beta/skills/hello" ]
   [ "$(cd -P "$HOME/.claude/skills/hello" && pwd)" = "$T/srcs/beta/skills/hello" ]
-  [ "$(yq -r '.skills[0] | .address + " " + (.by | join(","))' "$REC")" = "beta/hello stack:acme/base,hand" ]
+  [ "$(yq -r '.skills[0] | .address + " " + (.by | join(","))' "$REC")" = "beta/hello stack:acme/base,manual" ]
   [ "$(psm ls --json | yq -p json -r '.[0].status')" = ok ]
   run psm prune -y
   [ "$(yq -r '.skills | length' "$REC")" = 1 ]
@@ -342,7 +357,7 @@ psm() { "$PSM" "$@"; }
   export NPX_LIST='[{"name":"stray","agents":["Pi"],"source":""},{"name":"x","agents":["Pi"],"source":"owner/repo"}]'
   run psm prune </dev/null
   [ "$status" -eq 77 ]
-  [[ "$output" == *"missing src  acme/hello: still asked for by hand (psm remove acme/hello)"* ]]
+  [[ "$output" == *"missing src  acme/hello: still asked for by manual (psm remove acme/hello)"* ]]
   [[ "$output" == *"unrecorded  stray"* ]]
   [[ "$output" != *"unrecorded  x"* ]]   # what a recorded * repo installed is asked for
   run psm prune -y

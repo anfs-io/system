@@ -109,9 +109,10 @@ AGENTS.md, "package.yml".
 ## Who Asked: Removing and Pruning
 
 Each installed package's tracker (`~/.local/state/ppm/installed/<source>/<package>.yml`) says who
-asked for it, in `by:`: `hand` (you ran `ppm install`), `stack:<source>/<stack>` (`anfs install`
+asked for it, in `by:`: `manual` (you ran `ppm install`), `stack:<source>/<stack>` (`anfs install`
 of a stack), `dep:<source>/<package>` (an installed package depends on it). A tracker written
-before `by:` existed reads as `hand`, so nothing installed already is ever pruned unasked.
+before `by:` existed reads as `manual`, so nothing installed already is ever pruned unasked. A
+`hand` (manual's name before 2026-12-14) reads as `manual` and is written back as `manual`.
 
 - `ppm remove` lets go of your claim, and the package goes only when nobody else asks for it.
   Otherwise it stays and ppm says who still asks (`keep   core/node: still asked for by

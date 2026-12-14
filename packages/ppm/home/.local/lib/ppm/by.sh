@@ -3,17 +3,19 @@
 # shared helpers and the vocabulary are lib/anfs/record.sh's), the dependents guard on remove, and
 # `ppm prune`.
 #
-#   by: [hand]                          ppm install <pkg> by hand (and every tracker written before
-#                                       by: existed: one with no by: reads as hand, so nothing that
-#                                       was installed already is ever pruned unasked)
+#   by: [manual]                        ppm install <pkg> by hand (and every tracker written before
+#                                       by: existed: one with no by: reads as manual, so nothing
+#                                       that was installed already is ever pruned unasked). `hand`,
+#                                       manual's name before 2026-12-14, reads as manual and is
+#                                       written back as manual
 #   by: ["stack:core/system"]           a stack: anfs install runs ppm install --stack core/system
 #   by: ["dep:core/app"]                core/app is installed and depends on it (depends:, a bare
 #                                       name holding every layer of the name)
 #
-# - install adds the run's claim (PPM_CLAIM: hand, or stack:<id> from --stack) to each package it
+# - install adds the run's claim (PPM_CLAIM: manual, or stack:<id> from --stack) to each package it
 #   was asked for, and dep:<layer> to each dependency of a layer it resolved, the ones already
 #   installed and left as they are included.
-# - remove drops the run's claim and removes a layer only when nobody else asks for it. A hand
+# - remove drops the run's claim and removes a layer only when nobody else asks for it. A manual
 #   remove of what other installed packages depend on is refused, naming them; -f removes it
 #   anyway, saying what it breaks. A layer removed drops its dep: claims everywhere.
 # - prune removes the layers nobody asks for (dep: claims of layers no longer installed do not
@@ -22,17 +24,18 @@
 # Not the bootstrap set: bash 5 (ppm re-execs under it). Needs lib/anfs/record.sh and packages.sh.
 
 # The claim this run makes on what it is asked to install or remove (bin/ppm: --stack)
-PPM_CLAIM="${PPM_CLAIM:-hand}"
+PPM_CLAIM="${PPM_CLAIM:-manual}"
+[[ "$PPM_CLAIM" != hand ]] || PPM_CLAIM=manual
 
-# What a tracker with no by: reads as when this run adds a claim to it: hand, or nobody when
+# What a tracker with no by: reads as when this run adds a claim to it: manual, or nobody when
 # PPM_MISSING_BY=none. anfs's one-time migration of a stack record sets none for what the stack
 # installed itself (its record's before: false), so `anfs remove` still removes that.
-_ppm_by_missing() { [[ "${PPM_MISSING_BY:-hand}" == none ]] || echo hand; }
+_ppm_by_missing() { [[ "${PPM_MISSING_BY:-manual}" == none ]] || echo manual; }
 
 # --- Reading --------------------------------------------------------------------------------------
 
 # Every tracker's layer and who asks for it, in one yq call: PPM_BY_OF[repo/pkg]="claim ...". A
-# tracker with no by: is hand when it records a version (written before by: existed), else nobody
+# tracker with no by: is manual when it records a version (written before by: existed), else nobody
 # (a resource handler's seed, before the install wrote the tracker).
 _ppm_by_load() {
   declare -gA PPM_BY_OF=()
@@ -46,12 +49,12 @@ _ppm_by_load() {
     [[ -n "$file" ]] || continue
     file="${file#"$PPM_INSTALLED_DIR"/}"
     PPM_BY_OF[${file%.yml}]="${by#=}"
-  done < <(yq -N -r 'filename + "\t=" + ((.by // (select(has("version")) | ["hand"]) // []) | join(" "))' \
+  done < <(yq -N -r 'filename + "\t=" + ((.by // (select(has("version")) | ["manual"]) // []) | map(sub("^hand$"; "manual")) | unique | join(" "))' \
     "${trackers[@]}" 2>/dev/null)
-  # A tracker yq could not read: as before by:, hand
+  # A tracker yq could not read: as before by:, manual
   for t in "${trackers[@]}"; do
     file="${t#"$PPM_INSTALLED_DIR"/}" file="${file%.yml}"
-    [[ -n "${PPM_BY_OF[$file]+x}" ]] || PPM_BY_OF[$file]=hand
+    [[ -n "${PPM_BY_OF[$file]+x}" ]] || PPM_BY_OF[$file]=manual
   done
 }
 
@@ -73,13 +76,13 @@ _ppm_deps_load() {
   done < <(_yq_metas 'filename + "\t=" + ([.depends // []] | flatten | join(" "))' "${metas[@]}")
 }
 
-# Who asks for <repo/pkg>, one per line (hand when its tracker has no by:)
+# Who asks for <repo/pkg>, one per line (manual when its tracker has no by:)
 # Usage: _ppm_by <repo> <pkg>
 _ppm_by() {
   local t
   t=$(_tracker_path "$1" "$2")
   [[ -f "$t" ]] || return 0
-  if yq -e 'has("version")' "$t" >/dev/null 2>&1; then anfs_record_by "$t" . hand
+  if yq -e 'has("version")' "$t" >/dev/null 2>&1; then anfs_record_by "$t" . manual
   else anfs_record_by "$t"; fi
 }
 
@@ -181,7 +184,7 @@ _ppm_by_apply_kept() {
 # Whether <repo/pkg> may go now, for a remove with PPM_CLAIM. REPLY:
 #   remove  nobody else asks (or -f: PPM_DECIDE_MSG says who still asked and what it breaks)
 #   keep    others still ask: the claim is dropped and the tracker says who is left; PPM_DECIDE_MSG
-#   refuse  a hand remove of what installed packages depend on, nothing else asking: nothing
+#   refuse  a manual remove of what installed packages depend on, nothing else asking: nothing
 #           changed; PPM_DECIDE_MSG names them
 # Usage: _ppm_remove_decide <repo> <pkg>
 _ppm_remove_decide() {
@@ -200,7 +203,7 @@ _ppm_remove_decide() {
     [[ -z "$deps" ]] || PPM_DECIDE_MSG+=$'\n'"  it breaks what depends on it:$deps"
     return 0
   fi
-  if ! $others && [[ "$PPM_CLAIM" == hand ]]; then
+  if ! $others && [[ "$PPM_CLAIM" == manual ]]; then
     REPLY=refuse
     PPM_DECIDE_MSG="Not removed: $q is needed by$deps (ppm remove -f $q removes it anyway)"
     return 0
@@ -220,7 +223,7 @@ _ppm_by_drop_dep() {
   for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
     [[ -f "$t" ]] || continue
     grep -qF -- "dep:$1" "$t" 2>/dev/null || continue
-    anfs_record_unclaim "$t" "dep:$1" . hand >/dev/null || ppm_fail "could not drop dep:$1 from $t" || true
+    anfs_record_unclaim "$t" "dep:$1" . manual >/dev/null || ppm_fail "could not drop dep:$1 from $t" || true
   done
 }
 
@@ -231,7 +234,7 @@ _ppm_by_rename_dep() {
   for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
     [[ -f "$t" ]] || continue
     grep -qF -- "dep:$1" "$t" 2>/dev/null || continue
-    anfs_record_claim "$t" "dep:$2" . hand && anfs_record_unclaim "$t" "dep:$1" . hand >/dev/null ||
+    anfs_record_claim "$t" "dep:$2" . manual && anfs_record_unclaim "$t" "dep:$1" . manual >/dev/null ||
       ppm_fail "could not rename dep:$1 in $t" || true
   done
 }

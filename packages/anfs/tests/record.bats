@@ -23,12 +23,12 @@ by() { anfs_record_by "$@" | paste -sd' ' -; }
   [ -z "$(find "$T/new" -name '.*tmp*')" ]
 }
 
-@test "by: none is nobody, or what <missing> says (ppm: hand)" {
+@test "by: none is nobody, or what <missing> says (ppm: manual)" {
   [ "$(by "$F")" = "" ]
-  [ "$(by "$F" . hand)" = hand ]
+  [ "$(by "$F" . manual)" = manual ]
   run anfs_record_unclaimed "$F"
   [ "$status" -eq 0 ]
-  run anfs_record_unclaimed "$F" . hand
+  run anfs_record_unclaimed "$F" . manual
   [ "$status" -eq 1 ]
 }
 
@@ -41,14 +41,14 @@ by() { anfs_record_by "$@" | paste -sd' ' -; }
 }
 
 @test "claim with <missing>: a record with no by: keeps that asker" {
-  anfs_record_claim "$F" stack:core/system . hand
-  [ "$(by "$F")" = "hand stack:core/system" ]
+  anfs_record_claim "$F" stack:core/system . manual
+  [ "$(by "$F")" = "manual stack:core/system" ]
 }
 
 @test "unclaim: drops one, prints who is left; empty is unclaimed" {
-  anfs_record_claim "$F" hand
+  anfs_record_claim "$F" manual
   anfs_record_claim "$F" stack:a/b
-  run anfs_record_unclaim "$F" hand
+  run anfs_record_unclaim "$F" manual
   [ "$status" -eq 0 ]
   [ "$output" = stack:a/b ]
   anfs_record_unclaim "$F" stack:a/b >/dev/null
@@ -57,21 +57,42 @@ by() { anfs_record_by "$@" | paste -sd' ' -; }
 }
 
 @test "a node: one entry of a list, picked with ANFS_RECORD_KEY" {
-  printf 'skills:\n  - {address: core/a, by: [hand]}\n  - {address: core/b}\n' > "$F"
+  printf 'skills:\n  - {address: core/a, by: [manual]}\n  - {address: core/b}\n' > "$F"
   ANFS_RECORD_KEY=core/b anfs_record_claim "$F" stack:core/system '.skills[] | select(.address == strenv(ANFS_RECORD_KEY))'
   [ "$(yq -r '.skills[1].by | join(" ")' "$F")" = stack:core/system ]
-  [ "$(yq -r '.skills[0].by | join(" ")' "$F")" = hand ]
+  [ "$(yq -r '.skills[0].by | join(" ")' "$F")" = manual ]
 }
 
 @test "set_by: the whole list; a bad claim is 64 and changes nothing; a missing file is 1" {
-  anfs_record_set_by "$F" . hand dep:x/y
-  [ "$(by "$F")" = "hand dep:x/y" ]
+  anfs_record_set_by "$F" . manual dep:x/y
+  [ "$(by "$F")" = "manual dep:x/y" ]
   run anfs_record_claim "$F" 'a b'
   [ "$status" -eq 64 ]
-  [ "$(by "$F")" = "hand dep:x/y" ]
-  run anfs_record_claim "$T/none.yml" hand
+  [ "$(by "$F")" = "manual dep:x/y" ]
+  run anfs_record_claim "$T/none.yml" manual
   [ "$status" -eq 1 ]
   [ ! -e "$T/none.yml" ]
+}
+
+@test "legacy hand (manual's name before 2026-12-14): read as manual, written back as manual" {
+  printf 'version: 0.1.0\nby: [hand, stack:a/b]\n' > "$F"
+  [ "$(by "$F")" = "manual stack:a/b" ]
+  # a claim, of either name, writes the list back as manual, once
+  anfs_record_claim "$F" manual
+  [ "$(yq -r '.by | join(" ")' "$F")" = "manual stack:a/b" ]
+  printf 'version: 0.1.0\nby: [hand]\n' > "$F"
+  anfs_record_claim "$F" hand
+  [ "$(yq -r '.by | join(" ")' "$F")" = manual ]
+  # unclaim of manual drops a legacy hand
+  printf 'version: 0.1.0\nby: [stack:a/b, hand]\n' > "$F"
+  run anfs_record_unclaim "$F" manual
+  [ "$output" = stack:a/b ]
+  [ "$(yq -r '.by | join(" ")' "$F")" = stack:a/b ]
+  # <missing> and set_by take hand as manual too
+  printf 'version: 0.1.0\n' > "$F"
+  [ "$(by "$F" . hand)" = manual ]
+  anfs_record_set_by "$F" . hand manual dep:x/y
+  [ "$(yq -r '.by | join(" ")' "$F")" = "manual dep:x/y" ]
 }
 
 @test "lock: taken, busy is 75 with who holds it, released; a dead holder's is broken" {

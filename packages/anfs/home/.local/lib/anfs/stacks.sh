@@ -306,7 +306,7 @@ _stack_record_write() {
 # Records written before claims (no claims: true), migrated once, before an install or a remove:
 # each package and skill still there is claimed by the stack in its tool's record (--stack). One
 # that was there before the stack (before: true) keeps the person's claim (ppm: a tracker with no
-# by: is hand; psm: hand added). One the stack installed itself (before: false) is the stack's
+# by: is manual; psm: manual added). One the stack installed itself (before: false) is the stack's
 # alone (ppm: PPM_MISSING_BY=none), so anfs remove still removes it. Then the record is written
 # again without before: for them. A tool that fails leaves the record as it was (said; tried again
 # next time).

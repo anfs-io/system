@@ -305,9 +305,9 @@ _tracker_write() {
 # Record a package as installed with its stowed files and the brew formulas and casks ppm
 # installed for it. Dependencies recorded by an earlier install are kept, so a later install that
 # finds them already present doesn't lose track of who installed them. Who asks for it (by:) is
-# what the tracker had (hand when it had none: written before by: existed) and what this run adds
-# (by.sh's _ppm_by_new: hand, stack:<id>, dep:<layer>); hand when that is nobody. config_only: true
-# when this run is -c and the package was not installed in full before.
+# what the tracker had (manual when it had none: written before by: existed; the legacy hand read
+# as manual) and what this run adds (by.sh's _ppm_by_new: manual, stack:<id>, dep:<layer>); manual
+# when that is nobody. config_only: true when this run is -c and the package was not installed in full before.
 # Usage: meta_mark_installed <repo_name> <package_name> <package_dir> <files> [brew_names] [cask_names] [links]
 # files are newline-separated (a directory link is one); brew/cask names are whitespace-separated;
 # links are the links out of the tree (links: {src}), "<dest>\t<src>" lines
@@ -333,15 +333,15 @@ meta_mark_installed() {
     if yq -e 'has("version")' "$tracker" >/dev/null 2>&1; then
       had=true
       [[ "$(yq -r '.config_only // false' "$tracker" 2>/dev/null)" != true ]] || was_config=true
-      by=$(yq -r '(.by // ["hand"]) | .[]' "$tracker" 2>/dev/null) || by=hand
+      by=$(yq -r '(.by // ["manual"]) | map(sub("^hand$"; "manual")) | unique | .[]' "$tracker" 2>/dev/null) || by=manual
       # anfs's migration of a stack record: what the stack installed itself was nobody's by hand
-      [[ "${PPM_MISSING_BY:-hand}" != none ]] || yq -e 'has("by")' "$tracker" >/dev/null 2>&1 || by=""
+      [[ "${PPM_MISSING_BY:-manual}" != none ]] || yq -e 'has("by")' "$tracker" >/dev/null 2>&1 || by=""
     else
-      by=$(yq -r '(.by // []) | .[]' "$tracker" 2>/dev/null) || by=""
+      by=$(yq -r '(.by // []) | map(sub("^hand$"; "manual")) | unique | .[]' "$tracker" 2>/dev/null) || by=""
     fi
   fi
   ! declare -F _ppm_by_new >/dev/null || by=$(_list_add "$by" $(_ppm_by_new "$repo_name/$pkg_name"))
-  [[ -n "$by" ]] || by=hand
+  [[ -n "$by" ]] || by=manual
 
   local text
   text="version: $version"$'\n'"installed_at: \"$timestamp\""$'\n'

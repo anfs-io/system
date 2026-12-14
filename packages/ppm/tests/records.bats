@@ -68,7 +68,7 @@ setup() {
   system_pkg_missing() { :; }
 
   config=false force=false reinstall=false skip_deps=false yes=true dry_run=false
-  PPM_CLAIM=hand
+  PPM_CLAIM=manual
   CLI_OPT[yes]=true
   MARK="$BATS_TEST_TMPDIR/hooks"
   cli_cmd list "Packages" --alias ls \
@@ -172,9 +172,9 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 
 # --- Step 4: by ---------------------------------------------------------------------------------------
 
-@test "by: a package asked for is hand, its dependencies dep:<layer>, every layer" {
+@test "by: a package asked for is manual, its dependencies dep:<layer>, every layer" {
   cmd_install core/app >/dev/null
-  [ "$(by core/app)" = hand ]
+  [ "$(by core/app)" = manual ]
   [ "$(by core/base)" = "dep:core/app" ]
   [ "$(by user/base)" = "dep:core/app" ]
 }
@@ -186,28 +186,44 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"now asked for by stack:core/system too: tool"* ]]
   [ "$(grep -c 'install core/tool' "$MARK")" -eq 0 ]
-  [ "$(by core/tool)" = "hand stack:core/system" ]
+  [ "$(by core/tool)" = "manual stack:core/system" ]
   [ "$(by core/app)" = "stack:core/system" ]
 }
 
 @test "by: an installed and current dependency left as is still gets its dep: claim" {
   cmd_install base >/dev/null
-  [ "$(by core/base)" = hand ]
+  [ "$(by core/base)" = manual ]
   run cmd_install core/app
   [[ "$output" == *"left as is"* ]]
-  [ "$(by core/base)" = "hand dep:core/app" ]
+  [ "$(by core/base)" = "manual dep:core/app" ]
 }
 
-@test "by: a tracker with none (written before by:) is hand, and keeps hand when written again" {
+@test "by: a tracker with none (written before by:) is manual, and keeps manual when written again" {
   cmd_install core/tool >/dev/null
   yq -i 'del(.by)' "$(tracker core/tool)"
-  [ "$(_ppm_by core tool)" = hand ]
+  [ "$(_ppm_by core tool)" = manual ]
   PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
-  [ "$(by core/tool)" = "hand stack:core/system" ]
+  [ "$(by core/tool)" = "manual stack:core/system" ]
   # nothing old is ever pruned unasked
   yq -i 'del(.by)' "$(tracker core/tool)"
   dry_run=true run cmd_prune
   [[ "$output" == *"Nothing to prune"* ]]
+}
+
+@test "by: a legacy hand (manual's name before 2026-12-14) reads as manual and is written back as manual" {
+  cmd_install core/tool >/dev/null
+  yq -i '.by = ["hand"]' "$(tracker core/tool)"
+  [ "$(_ppm_by core tool)" = manual ]
+  ANFS_TABLE=json run cli_call list
+  [ "$(yq -p json -r '.[] | select(.package == "core/tool") | .by | join(" ")' <<< "$output")" = manual ]
+  PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
+  [ "$(by core/tool)" = "manual stack:core/system" ]
+  # a person's remove lets go of the legacy claim
+  yq -i '.by = ["hand", "stack:core/system"]' "$(tracker core/tool)"
+  run cmd_remove core/tool
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"keep   core/tool: still asked for by stack:core/system"* ]]
+  [ "$(by core/tool)" = stack:core/system ]
 }
 
 @test "remove: a stack lets go; what the person also asked for stays, saying who asks" {
@@ -215,8 +231,8 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
   PPM_CLAIM=stack:core/system run cmd_remove core/tool
   [ "$status" -eq 0 ]
-  [[ "$output" == *"keep   core/tool: still asked for by hand"* ]]
-  [ "$(by core/tool)" = hand ]
+  [[ "$output" == *"keep   core/tool: still asked for by manual"* ]]
+  [ "$(by core/tool)" = manual ]
   [ -L "$HOME/.config/tool/rc" ]
   run cmd_remove core/tool
   [ "$status" -eq 0 ]
@@ -239,7 +255,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   run cmd_remove core/base
   [ "$status" -eq 1 ]
   [[ "$output" == *"Not removed: core/base is needed by core/app"* ]]
-  [ "$(by core/base)" = "dep:core/app hand" ]
+  [ "$(by core/base)" = "dep:core/app manual" ]
   [ ! -e "$MARK" ]
 }
 
@@ -308,7 +324,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   ANFS_TABLE=json run cli_call list
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.[] | select(.package == "core/base") | .by | join(" ")' <<< "$output")" = "dep:core/app" ]
-  [ "$(yq -p json -r '.[] | select(.package == "core/app") | .by | join(" ")' <<< "$output")" = hand ]
+  [ "$(yq -p json -r '.[] | select(.package == "core/app") | .by | join(" ")' <<< "$output")" = manual ]
 }
 
 @test "-c: recorded as config_only, and cleared by a full install" {
@@ -316,7 +332,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   [ "$(yq -r '.config_only' "$(tracker core/tool)")" = true ]
   run cmd_show core/tool
   [[ "$output" == *"config only (-c)"* ]]
-  [[ "$output" == *"Asked for by: hand"* ]]
+  [[ "$output" == *"Asked for by: manual"* ]]
   cmd_install core/tool >/dev/null
   [ "$(yq -r '.config_only // "none"' "$(tracker core/tool)")" = none ]
   # a -c install over a full one does not make it config only
@@ -328,7 +344,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
   reinstall=true run cmd_install core/tool
   [ "$status" -eq 0 ]
-  [ "$(by core/tool)" = "stack:core/system hand" ]
+  [ "$(by core/tool)" = "stack:core/system manual" ]
 }
 
 @test "PPM_MISSING_BY=none (anfs's migration): a tracker with no by: gets the stack's claim alone" {

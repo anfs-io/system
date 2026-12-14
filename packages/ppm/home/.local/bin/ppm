@@ -184,7 +184,7 @@ cli_before_command() {
   config=${CLI_OPT[config]:-false} force=${CLI_OPT[force]:-false} reinstall=${CLI_OPT[reinstall]:-false}
   skip_deps=${CLI_OPT[skip-deps]:-false} yes=${CLI_OPT[yes]:-false} dry_run=${CLI_OPT[dry-run]:-false}
   # Who asks: the person, or a stack (anfs install|remove --stack <source>/<stack>): by.sh
-  PPM_CLAIM=hand
+  PPM_CLAIM=manual
   if [[ -n "${CLI_OPT[stack]:-}" ]]; then
     [[ "${CLI_OPT[stack]}" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] ||
       cli_usage_err "--stack takes a stack's <source>/<name>, not '${CLI_OPT[stack]}'"
