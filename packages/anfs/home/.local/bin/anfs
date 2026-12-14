@@ -31,7 +31,7 @@
 #   events validate [spec|file...] [--all]
 #                                      the log (or files) against the event spec, through
 #                                      anfsd validate (core/anfsd)
-#   tool new <name> [--source S] [--description TEXT]
+#   tool new <name> [--source S] [--description TEXT] [--records]
 #                                      a new tool, to the standard (lib/anfs/tool.sh, tool/template)
 #   tool check <package>...            tools against the standard's mechanical rules: CHECK STATUS DETAIL
 #   implode [-y] [--all]               the other stacks, the tools' implodes, the system stack,
@@ -200,13 +200,15 @@ cli_group tool "Write a new tool to the standard, and check tools against it"
 cli_cmd "tool new" "Write a new tool: a package that installs and passes its tests
 
 Write a new tool into <source>/packages/<name>/: package.yml, the
-command on core's libraries (a list, show, the config group), its
+command on core's libraries (a list, show, the config group; with
+--records install and remove that record who asked, --by), its
 <name>.env, completion, tests/<name>.bats and a README. It installs and
 passes its tests as written; replace its example items with what it
 manages. The anfs-tool skill has the rules. Refuses a package that is
 there (73)." \
   --opt "--source SOURCE: The source to write into: an alias, or a directory (default: your own)" \
   --opt "--description TEXT: One line, under 80 characters, for package.yml and the help" \
+  --opt "--records: With install and remove that record who asked (record.sh, --by)" \
   --arg "name" \
   --example "anfs tool new notes --description 'notes: a note per file, listed'" \
   --example "anfs tool new notes --source ~/src/mine  # a source by its directory"

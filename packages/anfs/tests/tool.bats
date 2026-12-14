@@ -148,21 +148,78 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   done
 }
 
+@test "new --records: install and remove with --by on record.sh; its tests and the check pass" {
+  [[ -x "$T/bin/bats" ]] || skip "no bats"
+  run anfs tool new rec --records
+  [ "$status" -eq 0 ]
+  local d="$SRC/packages/rec"
+  grep -q 'record.sh' "$d/home/.local/bin/rec"
+  grep -q '^cmd_install()' "$d/home/.local/bin/rec"
+  run grep -rlF '{{' "$d"
+  [ "$status" -eq 1 ]
+  # without it: none of that
+  run anfs tool new plain
+  ! grep -q 'record.sh\|cmd_install\|--by' "$SRC/packages/plain/home/.local/bin/plain"
+  ! grep -q 'install' "$SRC/packages/plain/tests/plain.bats"
+  ENV_EXTRA="ANFS_TEST_LIB=$LIB" run run_env bats "$d/tests/rec.bats"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"1..12"* ]]
+  run anfs tool check "$d"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *$'rec claims\tok\t--by on install remove'* ]]
+  [[ "$output" == *$'rec stack-blind\tok'* ]]
+}
+
+@test "check: claims: a tool on record.sh without --by fails; matching a caller's prefix fails" {
+  run anfs tool new rec --records
+  local b="$SRC/packages/rec/home/.local/bin/rec"
+  # --by gone from remove, and a stack: claim read for meaning
+  sed -i.bak -e 's/^  --opt "--by CLAIM: Whose claim to drop.*$/  \\/' \
+    -e 's/^cmd_remove() {$/cmd_remove() {\n  case "${CLI_OPT[by]:-}" in stack:*) : ;; esac/' "$b"
+  rm -f "$b.bak"
+  run anfs tool check "$SRC/packages/rec"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'rec claims\tfail\trecords who asked (record.sh); no --by on: remove'* ]]
+  [[ "$output" == *$'rec stack-blind\tfail\tmatches a caller\'s claim: .local/bin/rec:'* ]]
+}
+
 @test "check: each rule fails what breaks it; exit 1" {
   run anfs tool new demo
   local d="$SRC/packages/demo" b="$SRC/packages/demo/home/.local/bin/demo"
-  # an unquoted description; a setting not documented; an Error: line; an unknown command that
-  # prints more than 3 lines; no completion
+  # an unquoted description (a SHOULD: warn); a setting not documented; an Error: line; an unknown
+  # command that prints more than 3 lines; no completion; a ppm install without --by
   sed -i.bak 's/^description: "\(.*\)"$/description: \1/' "$d/package.yml"
   sed -i.bak '/^#DEMO_STALE_DAYS=/d' "$d/home/.config/demo/demo.env"
   sed -i.bak 's/^anfs_complete demo$//' "$d/home/.config/sh/20-tools/demo.sh"
   sed -i.bak 's/^cli_dispatch "\$@"$/case "${1:-}" in zz*) echo "Error: no"; seq 5; exit 64 ;; esac\ncli_dispatch "$@"/' "$b"
+  printf '_fetch() {\n  ppm install -y core/jq || anfs_die "ppm install core/jq failed"\n}\n' >> "$b"
   rm -f "$d"/*.bak "$d"/home/.config/*/*.bak "$d"/home/.config/sh/20-tools/*.bak "$b.bak"
   run anfs tool check "$d"
   [ "$status" -eq 1 ]
   run rows fail
-  [ "$output" = "$(printf '%s\n' "demo description" "demo settings" "demo completion" "demo errors" \
+  [ "$output" = "$(printf '%s\n' "demo settings" "demo completion" "demo errors" "demo calls" \
     "demo unknown-command")" ]
+  run anfs tool check "$d"
+  run rows warn
+  [[ "$output" == *"demo description"* ]]
+  [[ "$(anfs tool check "$d")" == *$'demo calls\tfail\tinstalls or removes through another tool without --by: .local/bin/demo:'* ]]
+}
+
+@test "check: description one string under 80 (MUST); an Internal setting is accounted for" {
+  run anfs tool new demo
+  local d="$SRC/packages/demo"
+  printf 'version: 0.1.0\ndescription: [a, b]\n' > "$d/package.yml"
+  # read with a default, listed under the Internal heading: not a setting, no row against it
+  printf 'h="${DEMO_HOOK:-}"\n' >> "$d/home/.local/bin/demo"
+  printf '# DEMO_HOOK: a test hook\n' >> "$d/home/.config/demo/demo.env"
+  run anfs tool check "$d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'demo description\tfail\tnot one line of text (!!seq)'* ]]
+  [[ "$output" == *$'demo settings\tok\t1 in demo.env'* ]]
+  # a stale Internal line is caught like a stale setting
+  sed -i.bak '/DEMO_HOOK:-/d' "$d/home/.local/bin/demo"
+  run anfs tool check "$d"
+  [[ "$output" == *$'demo settings\tfail\tnot read: DEMO_HOOK'* ]]
 }
 
 @test "check: a package not there; a bin that is not a cli.sh tool is not run" {
@@ -178,6 +235,14 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   [ "$status" -eq 1 ]
   [[ "$output" == *$'raw libraries\tfail\tno bash.sh paths.sh log.sh cli.sh cli_cmd cli_dispatch'* ]]
   [[ "$output" != *"help-levels"* ]]
+  [ ! -e "$T/ran" ]
+  # named in meta.scripts: a script, not a tool; not checked as one
+  printf 'version: 0.1.0\ndescription: "raw: a plain script"\nmeta:\n  scripts: [raw]\n' \
+    > "$SRC/packages/raw/package.yml"
+  run anfs tool check user/raw
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'raw tool\tskip\ta script, not a tool (package.yml meta.scripts)'* ]]
+  [[ "$output" != *"libraries"* ]]
   [ ! -e "$T/ran" ]
 }
 

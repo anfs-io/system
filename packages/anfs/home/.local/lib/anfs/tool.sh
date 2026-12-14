@@ -14,79 +14,53 @@
 #
 # NEW copies the template into <source>/packages/<name>/ (the person's user source unless --source
 # names an alias or a directory), the placeholders replaced: {{tool}} (in names too), {{TOOL}} (the
-# settings' prefix), {{description}}, {{author}}. It refuses a package that is there (73).
+# settings' prefix), {{description}}, {{author}}; a #{{if records}} block is kept with --records
+# (install and remove on record.sh, with --by), its #{{else}} without. It refuses a package that
+# is there (73).
 #
-# CHECK runs each package's tools (every executable in home/.local/bin that is a cli.sh tool) in a
-# temp HOME, every XDG directory inside it, the package's home/ linked in as ppm would, and a clean
-# environment: nothing of the caller's HOME, settings or colour reaches them. One row per check and
+# CHECK runs each package's tools (every executable in home/.local/bin but the scripts package.yml's
+# meta.scripts names) in a temp HOME, every XDG directory inside it, the package's home/ linked in
+# as ppm would, and a clean environment: nothing of the caller's HOME, settings or colour reaches them. One row per check and
 # subject (the package, or one of its tools): ok, fail, warn (a SHOULD, or a budget a loaded
 # machine can miss), skip (nothing to measure here). Exit 1 when one fails. The rules marked
 # [check] in 06's review: H1 the help's sizes per level, H2 every help line in 80 columns, H3 the
 # bare help's time, H8 an unknown command, L1 a list in 80 columns, E1 no "Error:", C1 no colour
-# piped; and the package's: package.yml parses, a quoted description under 80, the libraries and
-# cli_cmd, every setting in <tool>.env (settings.bats's rule, anfs_tool_not_settings's exceptions),
-# tests, completion.
+# piped; and the package's: package.yml parses, its description one string under 80 (quoted: a
+# SHOULD), the libraries and cli_cmd, every setting in <tool>.env (settings.bats's rule; its
+# Internal heading lists what is not a setting), tests, completion. Claims (units/cli/07 4b): a
+# tool on record.sh takes --by on install and remove; no tool matches a caller's claim prefix
+# (stack:, space:); a call to another tool's install or remove passes --by (tool/calls.awk).
 #
 # Like everything in lib/anfs/ but bash.sh: functions only, the bash floor (5.2). Needs log.sh,
 # cli.sh, table.sh, sources.sh (the anfs command has them).
 
 _ANFS_TOOL_TEMPLATE="${BASH_SOURCE[0]%/*}/tool/template"
 
-# --- the exceptions to the settings rule --------------------------------------------------------
+# --- the settings rule --------------------------------------------------------------------------
 
-# A core tool's variables that are read with a default but are not settings (space-separated):
-# the paths that locate things beyond the generic ones, test hooks and internal switches. The
-# generic ones are every tool's (core's AGENTS.md, "Configuration"): *_HOME (the XDG kinds' and a
-# tree's: PCM_CONTAINERS_HOME), *_DIR, *_LIB, *_BIN, *_DEBUG, *_IN_FNOX, *_BASH_REEXEC.
-# packages/anfs/tests/settings.bats holds core's tools to the same rule, through these functions.
-# Usage: anfs_tool_not_settings <tool>
-anfs_tool_not_settings() {
-  case "$1" in
-    # the bash floor, debug/trace/log/output switches, the manifest's, resolve's and move's
-    # per-caller knobs, the API's per-request marker and its test hook, table tests; the job switch
-    # (environment only, lib/anfs/work.sh); an event's actor, role and space (each process's own,
-    # lib/anfs/events.sh), a dispatched run's spool and id (anfsd sets ANFS_EVENTS_SPOOL and
-    # ANFS_RUN per run) and its clock for tests, a lease's clock for tests (ANFS_TEST,
-    # ANFS_LEASE_NOW) and the follow's tick (ANFS_EVENTS_TICK, ANFS_EVENTS_TICKS); the platform
-    # overrides of service.sh and pins.sh (tests); NATS's settings, which bus.sh reads and
-    # core/nats's nats.env documents; the ISO cache's path and the architecture and offline switch a
-    # tool sets for iso.sh (ventoy's VENTOY_ARCH, iso's ISO_ARCH), a list's own STATUS colors
-    # (table.sh); completion's run of a list and a follow's rows that are no list to cache (cli.sh,
-    # table.sh); -v's switch, an action's run log and its failure's lines (log.sh), a list's empty
-    # line, its flexible column and a test's width (table.sh)
-    anfs) echo "ANFS_SERVICE_OS ANFS_PIN_PLATFORM ANFS_NATS_PORT ANFS_NATS_HTTP_PORT ANFS_NATS_MAX_FILE
-                ANFS_NATS_MAX_MEM ANFS_BUS_LAYERS ANFS_ACTOR ANFS_AS ANFS_SPACE ANFS_EVENTS_SPOOL
-                ANFS_EVENTS_TEST_MS ANFS_TEST ANFS_LEASE_NOW ANFS_EVENTS_TICK ANFS_EVENTS_TICKS ANFS_RUN
-                ANFS_WORK ANFS_WORK_HOME ANFS_WORK_SAID ANFS_BASH_CANDIDATES ANFS_BASH_REEXEC ANFS_QUIET
-                ANFS_DEBUG ANFS_JSON ANFS_LOG ANFS_MF_KINDS ANFS_MF_SRC_BASE ANFS_MF_YQ_EXTRA
-                ANFS_MOVE_MANIFEST ANFS_NAME_NEST ANFS_RESOLVE_FIRST ANFS_RESOLVE_MARKER ANFS_RPC
-                ANFS_RPC_OS ANFS_TABLE ANFS_TEST_TERMINAL ANFS_TRACE ANFS_ISO_HOME ANFS_ISO_RELEASES
-                ANFS_ISO_ARCH ANFS_ISO_OFFLINE ANFS_ISO_TONES ANFS_TABLE_TONES ANFS_SOURCES_HOME
-                ANFS_LIST_COMPLETING ANFS_TABLE_NOCACHE ANFS_VERBOSE ANFS_RUN_LOG ANFS_RUN_DEFER
-                ANFS_RUN_TAIL ANFS_TABLE_EMPTY ANFS_TABLE_EMPTY_NEXT ANFS_TABLE_FLEX ANFS_TABLE_WIDTH" ;;
-    # the package being installed, debug, the run's skip list
-    ppm) echo "PPM_CURRENT_PACKAGE PPM_DEBUG PPM_SKIP_FILE" ;;
-    # computed at run time (the podman socket, the dependency a hook runs for), a test hook, paths
-    pcm) echo "PCM_PODMAN_SOCKET PCM_SERVICE PCM_TOOLKIT_OS PCM_CONTAINERS_HOME PCM_VOLUMES_HOME PCM_ITEMS" ;;
-    # host facts and the files pmm-network sets up (tests point them at a temp dir), tart's limit,
-    # the ssh host a machine is reached on (per machine), the ssh config file, firmware probed,
-    # local definition paths
-    pmm) echo "PMM_BRIDGE_CONF PMM_BRIDGE_HELPER PMM_FW_CODE PMM_FW_VARS PMM_HOST_ARCH PMM_HOST_OS
-               PMM_KVM_DEV PMM_MACOS_LIMIT PMM_NET_BACKEND PMM_NET_CHECK PMM_SSH_CONFIG PMM_SSH_HOST
-               PMM_SYS_NET PMM_VIRSH PMM_MACHINES_HOME PMM_IMAGES_HOME PMM_NETWORKS_HOME" ;;
-    *) echo "" ;;
-  esac
+# A setting is a variable of the tool's prefix that its code reads with a default; it has a line in
+# the tool's <tool>.env (`#NAME=default`, or `NAME=value`), which anfs config list shows. Not
+# settings: the generic paths and switches every tool has (core's AGENTS.md, "Configuration":
+# *_HOME, *_DIR, *_LIB, *_BIN, *_DEBUG, *_IN_FNOX, *_BASH_REEXEC), and what the file lists under its
+# "Internal" heading (`# --- Internal ---`), one `# NAME: why` line each: internal switches,
+# per-run values, test hooks. packages/anfs/tests/settings.bats holds core's tools to the same rule.
+
+# The names <env> lists under its Internal heading (none without one, or without the file)
+# Usage: anfs_tool_internal_settings <env>
+anfs_tool_internal_settings() {
+  [[ -f "$1" ]] || return 0
+  awk 'in_ && /^#[[:space:]]+[A-Z][A-Z0-9_]*:/ { n = $2; sub(/:.*/, "", n); print n; next }
+       /^#[[:space:]#-]*Internal([[:space:]:-]|$)/ { in_ = 1 }' "$1" | sort -u
 }
 
-# The settings <code files...> read for <tool>: ${<TOOL>_X:-…} (or -, :=, =), less the generic
-# exceptions and anfs_tool_not_settings's. One per line, sorted.
-# Usage: anfs_tool_read_settings <tool> <file>...
+# The settings the code <files...> of tool <t> reads, less the generic names and <env>'s Internal
+# ones (- for no file). Usage: anfs_tool_read_settings <tool> <env|-> <file>...
 anfs_tool_read_settings() {
-  local t="$1" up skip n
-  shift
+  local t="$1" env="$2" up skip n
+  shift 2
   [[ $# -gt 0 ]] || return 0
   up="${t^^}"; up="${up//-/_}"
-  skip=" $(anfs_tool_not_settings "$t" | tr -s ' \n' '  ') "
+  skip=" $(anfs_tool_internal_settings "$env" | tr -s ' \n' '  ') "
   grep -hoE "\\\$\\{${up}_[A-Z0-9_]+:?[-=]" "$@" 2>/dev/null | sed -E 's/^\$\{//; s/:?[-=]$//' |
     grep -vE '_HOME$|_DIR$|_LIB$|_BIN$|_DEBUG$|_IN_FNOX$|_BASH_REEXEC$' |
     sort -u | while read -r n; do
@@ -94,10 +68,11 @@ anfs_tool_read_settings() {
     done
 }
 
-# The names a shipped <tool>.env has a line for, active or commented (#NAME=)
-# Usage: anfs_tool_file_settings <file>
+# The settings <env> has a line for (active or commented), above its Internal heading
+# Usage: anfs_tool_file_settings <env>
 anfs_tool_file_settings() {
-  sed -nE 's/^#?([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' "$1" | sort -u
+  awk '/^#[[:space:]#-]*Internal([[:space:]:-]|$)/ { exit }
+       { if (match($0, /^#?[A-Za-z_][A-Za-z0-9_]*=/)) { n = substr($0, RSTART, RLENGTH - 1); sub(/^#/, "", n); print n } }' "$1" | sort -u
 }
 
 # --- new ----------------------------------------------------------------------------------------
@@ -133,6 +108,23 @@ _anfs_tool_source() {
   REPLY="$d"
 }
 
+# <text> with its #{{if records}} ... [#{{else}} ...] #{{end}} blocks (each marker a line of its
+# own) kept or dropped by _TOOL_RECORDS, the markers gone; into REPLY
+_anfs_tool_blocks() {
+  local line out="" keep=true
+  [[ "$1" == *'#{{if '* ]] || { REPLY="$1"; return 0; }
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    case "${line#"${line%%[![:space:]]*}"}" in
+      '#{{if records}}') keep=$_TOOL_RECORDS; continue ;;
+      '#{{else}}') $keep && keep=false || keep=true; continue ;;
+      '#{{end}}') keep=true; continue ;;
+    esac
+    ! $keep || out+="$line"$'\n'
+  done <<< "$1"
+  [[ "$1" == *$'\n' ]] || out="${out%$'\n'}"
+  REPLY="$out"
+}
+
 # <text> with the placeholders replaced, into REPLY
 _anfs_tool_fill() {
   local s="$1"
@@ -158,6 +150,7 @@ anfs_tool_new() {
   [[ "$_TOOL_DESC" != *[\"\\\$\`]* ]] ||
     cli_usage_err "the description has no \", \\, \$ or backquote"
   _TOOL_AUTHOR="${USER:-$(id -un 2>/dev/null || echo anfs)}"
+  _TOOL_RECORDS="${CLI_OPT[records]:-false}"
   [[ -d "$_ANFS_TOOL_TEMPLATE" ]] || anfs_fail 69 "$ANFS_LIB_DIR is out of date (no tool/template); install core/anfs again"
 
   _anfs_tool_source "${CLI_OPT[source]:-}"
@@ -183,7 +176,8 @@ anfs_tool_new() {
     _anfs_tool_fill "$rel"; f="$tmp/$REPLY"
     mkdir -p "${f%/*}"
     content=$(cat "$_ANFS_TOOL_TEMPLATE/$rel"; echo x)
-    _anfs_tool_fill "${content%x}"
+    _anfs_tool_blocks "${content%x}"
+    _anfs_tool_fill "$REPLY"
     printf '%s' "$REPLY" > "$f"
     [[ ! -x "$_ANFS_TOOL_TEMPLATE/$rel" ]] || chmod +x "$f"
   done
@@ -296,14 +290,19 @@ _tc_package() {
   else
     _tc_row "$name" package.yml ok "parses, version $(yq -r '.version' "$pkg/package.yml")" "$id" ""
   fi
+  # MUST: one string (one line) under 80; SHOULD: quoted (a ': ' in it then cannot break the file)
+  local tag
   line=$(grep -m1 -E '^description:' "$pkg/package.yml" 2>/dev/null || true)
+  tag=$(yq -r '.description | tag' "$pkg/package.yml" 2>/dev/null || true)
   desc=$(yq -r '.description // ""' "$pkg/package.yml" 2>/dev/null || true)
   if [[ -z "$line" || -z "$desc" ]]; then
     _tc_row "$name" description fail "package.yml has no description:" "$id" ""
-  elif [[ ! "$line" =~ ^description:[[:space:]]*[\"\'] ]]; then
-    _tc_row "$name" description fail "not quoted" "$id" ""
+  elif [[ "$tag" != '!!str' || "$desc" == *$'\n'* ]]; then
+    _tc_row "$name" description fail "not one line of text (${tag:-?})" "$id" ""
   elif (( ${#desc} >= 80 )); then
     _tc_row "$name" description fail "${#desc} characters (under 80)" "$id" ""
+  elif [[ ! "$line" =~ ^description:[[:space:]]*[\"\'] ]]; then
+    _tc_row "$name" description warn "${#desc} characters; not quoted (SHOULD)" "$id" ""
   else
     _tc_row "$name" description ok "quoted, ${#desc} characters" "$id" ""
   fi
@@ -323,7 +322,8 @@ _tc_code() {
   if [[ -n "${3:-}" ]]; then
     [[ ! -d "$1/home/.local/lib" ]] || find "$1/home/.local/lib" -type f -name '*.sh' ! -path '*/template/*'
   else
-    [[ ! -d "$1/home/.local/lib/$2" ]] || find "$1/home/.local/lib/$2" -type f -name '*.sh'
+    # every file, as settings.bats reads it (pcm's edges/cloudflare-tunnel has no .sh)
+    [[ ! -d "$1/home/.local/lib/$2" ]] || find "$1/home/.local/lib/$2" -type f ! -path '*/template/*'
   fi
 }
 
@@ -356,10 +356,10 @@ _tc_static() {
   local declares=false
   grep -q 'anfs_config_declare' "${code[@]}" 2>/dev/null && declares=true
   if [[ -f "$env" ]]; then
-    for n in $(anfs_tool_read_settings "$t" "${code[@]}"); do
+    for n in $(anfs_tool_read_settings "$t" "$env" "${code[@]}"); do
       anfs_tool_file_settings "$env" | grep -qx "$n" || undoc+=" $n"
     done
-    for n in $(anfs_tool_file_settings "$env"); do
+    for n in $(anfs_tool_file_settings "$env") $(anfs_tool_internal_settings "$env"); do
       [[ "$n" == HOMEBREW_* && "$t" == anfs ]] && continue
       [[ "$n" == "${up}_"* ]] || unpref+=" $n"
       grep -qw -- "$n" "${code[@]}" 2>/dev/null || extra+=" $n"
@@ -372,7 +372,7 @@ _tc_static() {
       _tc_row "$t" settings ok "$(anfs_tool_file_settings "$env" | wc -l | tr -d ' ') in $t.env" "$id" ""
     fi
   else
-    n=$(anfs_tool_read_settings "$t" "${code[@]}" | tr '\n' ' ')
+    n=$(anfs_tool_read_settings "$t" - "${code[@]}" | tr '\n' ' ')
     if [[ -n "$n" ]]; then _tc_row "$t" settings fail "reads ${n% } and ships no $t.env" "$id" ""
     elif $declares; then _tc_row "$t" settings fail "the config group, and no $t.env" "$id" ""
     else _tc_row "$t" settings ok "none" "$id" ""
@@ -394,7 +394,47 @@ _tc_static() {
   if [[ -n "$f" ]]; then _tc_row "$t" errors fail "an Error: line (anfs_die): ${f% }" "$id" E1
   else _tc_row "$t" errors ok "no Error: lines" "$id" E1
   fi
+
+  # stack-blind (units/cli/07 4b): a claim is the caller's label, stored and matched as given; no
+  # tool matches another's prefix. stack: is anfs's (lib/anfs/stacks.sh), space: wsm's
+  local -a blind=()
+  # its own code (a shared library is its owner's: lib/anfs/ is anfs's, so iso's rows do not
+  # repeat anfs's)
+  for f in "${code[@]}"; do
+    case "$f" in */lib/anfs/stacks.sh|*/lib/anfs/tool.sh) ;; *) blind+=("$f") ;; esac
+  done
+  f=$(_tc_claim_matches "$t" "${blind[@]}" | head -3 | sed -E "s|^$pkg/home/||" | tr '\n' ' ')
+  if [[ -n "$f" ]]; then _tc_row "$t" stack-blind fail "matches a caller's claim: ${f% }" "$id" ""
+  else _tc_row "$t" stack-blind ok "matches no caller's claim (stack:, space:)" "$id" ""
+  fi
+  # a call to another tool's install or remove passes --by: its own label (MUST; a forgotten one
+  # fails safe, recorded manual, so this is the guard)
+  f=$(awk -v self="$t" -f "${_ANFS_TOOL_TEMPLATE%/*}/calls.awk" "${blind[@]}" 2>/dev/null |
+    head -3 | sed -E "s|^$pkg/home/||" | tr '\n' ' ')
+  if [[ -n "$f" ]]; then _tc_row "$t" calls fail "installs or removes through another tool without --by: ${f% }" "$id" ""
+  else _tc_row "$t" calls ok "every call to another tool's install or remove passes --by" "$id" ""
+  fi
+  # a tool that records who asked (record.sh) takes --by: the dynamic half checks the commands
+  _TC_RECORDS=false
+  ! grep -vE '^[[:space:]]*#' <<< "$srcs" |
+    grep -qE -- 'record\.sh|for[[:space:]]+[A-Za-z_]+[[:space:]]+in[^;]*[[:space:]]record([[:space:]]|;)' ||
+    _TC_RECORDS=true
   $cli
+}
+
+# The lines of <files...> (file:line) that match a caller's claim prefix: stack: or space: (not
+# [:space:]) on a line that compares (==, !=, =~, a case pattern, test(, startswith, select(,
+# grep). wsm's own space: is its label, so it is not looked for in wsm. Comments left out.
+# Usage: _tc_claim_matches <tool> <file>...
+_tc_claim_matches() {
+  local t="$1" pre='stack|space'
+  shift
+  [[ "$t" != wsm ]] || pre='stack'
+  [[ $# -gt 0 ]] || return 0
+  grep -HnE "(^|[^[:alnum:]_:[])($pre):" "$@" 2>/dev/null |
+    grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' |
+    grep -E "==|!=|=~|test\(|startswith|select\(|grep|($pre):[^[:space:]\"']*\*\)" |
+    cut -d: -f1,2 || true
 }
 
 # Help output of the last run, measured into the running tallies
@@ -410,7 +450,7 @@ _tc_measure() {
 
 # The run checks of tool <t> (its executable in the temp HOME)
 _tc_dynamic() {
-  local t="$1" id="$2" bin="$_TC_H/.local/bin/$1" bare short long w name sub kind t0 t1 ms best=999999 i
+  local t="$1" id="$2" bin="$_TC_H/.local/bin/$1" bare short long w name sub kind t0 t1 ms best=999999 i c
   local -a cmds=() lists=()
   _TC_WIDE=() _TC_LONG=() _TC_COLOR=() _TC_OUTS=0 _TC_ENV=()
   local cli_name="$t"
@@ -535,6 +575,26 @@ _tc_dynamic() {
       _tc_row "$t" list-width skip "no rows in an empty HOME" "$id" L1
     fi
   fi
+  # --by on install and remove, for a tool that records who asked (units/cli/07 4b)
+  if $_TC_RECORDS; then
+    local -a noby=() has=()
+    for c in install remove; do
+      _tc_run "$bin" "$c" --help
+      (( _TC_RC == 0 )) || continue
+      has+=("$c")
+      # a flag row of its help (not the details' words)
+      grep -qE -- '^[[:space:]]+(-[A-Za-z], )?--by([[:space:]]|$)' "$_TC_T/out" || noby+=("$c")
+    done
+    if [[ ${#noby[@]} -gt 0 ]]; then
+      _tc_row "$t" claims fail "records who asked (record.sh); no --by on: ${noby[*]}" "$id" ""
+    elif [[ ${#has[@]} -eq 0 ]]; then
+      _tc_row "$t" claims fail "records who asked (record.sh), and has no install or remove" "$id" ""
+    else
+      _tc_row "$t" claims ok "--by on ${has[*]}" "$id" ""
+    fi
+  else
+    _tc_row "$t" claims skip "records nothing (no record.sh)" "$id" ""
+  fi
   if [[ ${#_TC_COLOR[@]} -gt 0 ]]; then
     _tc_row "$t" color fail "escape codes piped: $(_tc_some "${_TC_COLOR[@]}")" "$id" C1
   else
@@ -562,7 +622,7 @@ _tc_some() {
 
 # anfs tool check <package>...
 anfs_tool_check() {
-  local spec pkg id t f
+  local spec pkg id t f scripts
   local -a pkgs=() ids=()
   anfs_require yq
   for spec in "$@"; do
@@ -581,9 +641,14 @@ anfs_tool_check() {
     pkg="${pkgs[$i]}" id="${ids[$i]}"
     _tc_package "$pkg" "$id"
     _tc_home "$pkg"
+    scripts=" $(yq -r '(.meta.scripts // [])[]' "$pkg/package.yml" 2>/dev/null | tr '\n' ' ') "
     for f in "$pkg"/home/.local/bin/*; do
       [[ -f "$f" && -x "$f" ]] || continue
       t="${f##*/}"
+      if [[ "$scripts" == *" $t "* ]]; then
+        _tc_row "$t" tool skip "a script, not a tool (package.yml meta.scripts)" "$id" ""
+        continue
+      fi
       if _tc_static "$pkg" "$t" "$id"; then
         _tc_dynamic "$t" "$id"
       fi

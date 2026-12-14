@@ -2,8 +2,8 @@
 # Each core tool's shipped settings file documents every setting the tool reads, and nothing else:
 # packages/<tool>/home/.config/<tool>/<tool>.env. A setting is a variable of the tool's prefix the
 # code reads with a default (${X:-…}, ${X-…}, ${X:=…}, ${X=…}); not a setting: the paths that
-# locate things (*_HOME, *_DIR, and the path variables lib/anfs/tool.sh lists), test hooks and
-# internal switches, listed there with why. A tool that gains a setting gains its line; a tool
+# locate things (*_HOME, *_DIR), and what the file lists under its "Internal" heading with why
+# (`# NAME: why`: test hooks, internal switches, other paths). A tool that gains a setting gains its line; a tool
 # without settings (psm) has no file.
 # Run: bats packages/anfs/tests/settings.bats
 
@@ -12,9 +12,8 @@ setup() {
 }
 
 # The rule is lib/anfs/tool.sh's, which `anfs tool check` applies to any package: the settings
-# the code reads (anfs_tool_read_settings, less the generic exceptions and anfs_tool_not_settings's,
-# where core's per-tool exceptions are listed with why) and the names a file has a line for
-# (anfs_tool_file_settings).
+# the code reads (anfs_tool_read_settings, less the generic exceptions and the file's Internal ones,
+# anfs_tool_internal_settings) and the names a file has a line for (anfs_tool_file_settings).
 # shellcheck source=/dev/null
 source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/tool.sh"
 
@@ -26,7 +25,7 @@ code_files() {
 read_settings() {
   local -a files
   mapfile -t files < <(code_files "$1")
-  anfs_tool_read_settings "$1" "${files[@]}"
+  anfs_tool_read_settings "$1" "$PKGS/$1/home/.config/$1/$1.env" "${files[@]}"
 }
 
 file_settings() { anfs_tool_file_settings "$1"; }
@@ -37,7 +36,7 @@ check_tool() {
   for n in $(read_settings "$t"); do
     file_settings "$env" | grep -qx "$n" || missing="$missing $n"
   done
-  for n in $(file_settings "$env"); do
+  for n in $(file_settings "$env") $(anfs_tool_internal_settings "$env"); do
     [[ "$n" == HOMEBREW_* && "$t" == anfs ]] && continue   # brew's, read by brew
     code_files "$t" | xargs grep -qw -- "$n" || extra="$extra $n"
   done
@@ -82,14 +81,18 @@ check_tool() {
 @test "the rule finds what it is for" {
   # a new setting with a default and no line is caught
   mkdir -p "$BATS_TEST_TMPDIR/p/demo/home/.local/bin" "$BATS_TEST_TMPDIR/p/demo/home/.config/demo"
-  printf ': "${DEMO_A:=1}"\nb="${DEMO_B:-x}"\nc="${DEMO_DATA_HOME:-y}"\nd="${DEMO_X_DIR:-z}"\n' \
+  printf ': "${DEMO_A:=1}"\nb="${DEMO_B:-x}"\nc="${DEMO_DATA_HOME:-y}"\nd="${DEMO_X_DIR:-z}"\ne="${DEMO_HOOK:-}"\n' \
     > "$BATS_TEST_TMPDIR/p/demo/home/.local/bin/demo"
-  printf '#DEMO_A=1\n#DEMO_GONE=1\n' > "$BATS_TEST_TMPDIR/p/demo/home/.config/demo/demo.env"
+  printf '#DEMO_A=1\n#DEMO_GONE=1\n\n# --- Internal ---\n# DEMO_HOOK: a test hook\n# DEMO_OLD: gone\n' \
+    > "$BATS_TEST_TMPDIR/p/demo/home/.config/demo/demo.env"
   PKGS="$BATS_TEST_TMPDIR/p"
   run check_tool demo
   [ "$status" -eq 1 ]
   [[ "$output" == *"does not document: DEMO_B"* ]]
-  [[ "$output" == *"does not read: DEMO_GONE"* ]]
+  [[ "$output" == *"does not read: DEMO_GONE DEMO_OLD"* ]]
+  # under the heading: accounted for, and no setting
+  run file_settings "$BATS_TEST_TMPDIR/p/demo/home/.config/demo/demo.env"
+  [ "$output" = $'DEMO_A\nDEMO_GONE' ]
 }
 
 @test "every shipped setting is named for its tool, and nothing ships anfs.conf" {

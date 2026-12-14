@@ -21,6 +21,7 @@ changing what it governs.
 ```bash
 anfs tool new <name> --description "<name>: what it manages, one line"   # your own source
 anfs tool new <name> --source <alias-or-dir>                              # another
+anfs tool new <name> --records     # with install and remove that record who asked (--by)
 ppm install <source>/<name>                                               # it works at once
 ```
 
@@ -28,7 +29,9 @@ It writes `package.yml` (a quoted description), `home/.local/bin/<name>` (a list
 `anfs_table`, `show`, the config group), `home/.config/<name>/<name>.env`, the completion line in
 `home/.config/sh/20-tools/<name>.sh`, `tests/<name>.bats` (a temp HOME, every XDG directory in
 it) and a README. Its example items (files in `~/.local/share/<name>/items/`) are there to be
-replaced with what the tool manages; keep the shapes. Commit it in the source (on a branch, where
+replaced with what the tool manages; keep the shapes. With `--records` it also has `install` and
+`remove` on `lib/anfs/record.sh`: `--by <claim>` stored as given (default `manual`), an item
+removed only when nobody asks for it. Commit it in the source (on a branch, where
 the project works that way).
 
 ## 2. Check
@@ -40,11 +43,12 @@ bats packages/<name>/tests </dev/null
 ```
 
 `anfs tool check` runs the tool in a temp HOME and tests the mechanical MUSTs: package.yml parses,
-the description is quoted and under 80 characters, the libraries and `cli_cmd`, every setting the
-code reads is in `<name>.env` (and the config group with it), tests, completion, no `Error:`
-lines, the help's sizes per level and its 80 columns, the bare help's time, an unknown command,
+the description is one string under 80 characters (quoted: a SHOULD, a `warn`), the libraries and
+`cli_cmd`, every setting the code reads is in `<name>.env` (and the config group with it), tests,
+completion, the claims rules below (`claims`, `stack-blind`, `calls`), no `Error:` lines, the help's sizes per level and its 80 columns, the bare help's time, an unknown command,
 `--json` valid, a list in 80 columns, no colour when piped. Run it after every change to the
-tool; a `fail` is not done.
+tool; a `fail` is not done. A script in `bin/` that is not a tool is named in `package.yml`'s
+`meta.scripts: [<name>]`; the check skips it, and takes everything else in `bin/` as a tool.
 
 ## 3. The rules that need judgement
 
@@ -90,8 +94,22 @@ tool; a `fail` is not done.
   effect), STATE what the tool recorded, DATA what it manages, CACHE what can be rebuilt.
 - MUST document every setting in `<tool>.env` (`#NAME=default`, the tool's prefix) and call
   `anfs_tool_paths <tool>` and `anfs_config_declare`; a machine's values are `<tool>.local.env`'s.
+  What the code reads with a default but is no setting (a test hook, an internal switch, a per-run
+  value) goes under the file's `# --- Internal ---` heading, one `# NAME: why` line each.
 - MUST, when the tool installs things on someone's behalf, record who asked (`by:`, through
   `lib/anfs/record.sh`) and remove a thing only when nobody asks for it any more.
+
+### Claims: who asked (resources/05-records; tools stay stack-blind)
+
+- MUST: a tool that installs things takes `--by <claim>` on `install` and `remove`, stores the label
+  as given (default `manual`) and matches it as given on remove, dropping only that claim.
+- MUST NOT interpret a claim label, or know what a stack, a space or onboarding is: only the caller
+  knows what its label means. No `stack:*)` case, no `test("^stack:")`.
+- MUST: a tool that installs or removes through another tool passes `--by <its own label>` (anfs
+  `stack:<id>`, wsm `space:<id>`). A forgotten `--by` fails safe (recorded `manual`, never removed
+  unasked), which is why the check, not a runtime guard, enforces it.
+- SHOULD take `--if-missing` where "make sure it is there" differs from install (what is installed
+  is left as it is, and claimed).
 - MUST keep `~/.local/lib/<tool>/` one directory link (`links: [.local/lib/<tool>/]`).
 - MUST NOT write into `~/.ssh`, a source's checkout, or another tool's folders; MUST NOT print a
   secret (mask it, or say where it is); MUST NOT install software by hand: what the tool needs is

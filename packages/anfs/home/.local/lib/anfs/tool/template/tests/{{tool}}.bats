@@ -129,3 +129,51 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   run "$TOOL" list
   [ "$output" = $'beta\tok\tThe second' ]
 }
+#{{if records}}
+
+@test "install: makes an item and records who asked; manual when no --by" {
+  run "$TOOL" install notes --description "Notes"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"notes"*"installed"*"asked for by manual"* ]]
+  [ "$(head -1 "$ITEMS/notes")" = Notes ]
+  run "$TOOL" install notes --by onboard
+  [[ "$output" == *"notes"*"present"*"asked for by onboard"* ]]
+  run "$TOOL" list --json
+  [ "$(yq -p json -r '.[0].by | join(",")' <<< "$output")" = "manual,onboard" ]
+  run "$TOOL" show notes
+  [[ "$output" == *"Asked for by: manual onboard"* ]]
+}
+
+@test "--by is the caller's label, stored and matched as given; one word" {
+  run "$TOOL" install notes --by "x:any/label@1"
+  [ "$status" -eq 0 ]
+  run "$TOOL" list --json
+  [ "$(yq -p json -r '.[0].by[0]' <<< "$output")" = "x:any/label@1" ]
+  run "$TOOL" install other --by "two words"
+  [ "$status" -eq 64 ]
+  [ ! -e "$ITEMS/other" ]
+}
+
+@test "remove: drops one claim; the item goes when nobody asks for it" {
+  "$TOOL" install notes >/dev/null
+  "$TOOL" install notes --by onboard >/dev/null
+  run "$TOOL" remove -y notes
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"notes"*"kept"*"still asked for by onboard"* ]]
+  [ -f "$ITEMS/notes" ]
+  run "$TOOL" rm -y notes --by onboard
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"notes"*"removed"* ]]
+  [ ! -e "$ITEMS/notes" ]
+  run "$TOOL" rm -y notes
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"notes"*"failed"*"not installed"* ]]
+}
+
+@test "remove asks; with no terminal and no -y it stops (77), nothing removed" {
+  "$TOOL" install notes >/dev/null
+  run "$TOOL" remove notes
+  [ "$status" -eq 77 ]
+  [ -f "$ITEMS/notes" ]
+}
+#{{end}}
