@@ -161,7 +161,7 @@ resources/05-records). The tools share how they write one, not its layout:
 
 | Tool | Its record of what is installed | Who asked (`by:`) |
 | --- | --- | --- |
-| ppm | a tracker per package layer, `~/.local/state/ppm/installed/<source>/<pkg>.yml` (`version`, `installed_at`, `by`, `config_only`, `files`, `links`, `installed_deps`, `resources`) | yes |
+| ppm | a tracker per package layer, `~/.local/state/ppm/installed/<source>/<pkg>.yml` (`version`, `installed_at`, `by`, `config_only`, `files`, `links`, `installed_deps`, `resources`, `upgraded`) | yes |
 | psm | one file, `$PSM_STATE_HOME/skills.yml`, an entry per address (psm: skills, above) | yes |
 | anfs stacks | `~/.local/state/anfs/stacks/<source>/<stack>.yml`: what the stack did (Stacks) | the tools' `by:` for packages and skills; `before:` for the rest |
 | pcm, pmm, wsm | podman's labels, a machine's `state.yml`, a space's links: the thing itself | not yet |
@@ -1290,6 +1290,26 @@ cask:
 - A `system` map with entries for other distros but not this one (and no `linux` key) is an error.
 - Mise tools: link `home/.config/mise/conf.d/<tool>.toml`; after linking, ppm runs `mise install` for the tools named in the toml files the run's layers actually linked (`PPM_MISE_TOMLS`): a toml another platform's entry leaves out (stack/op's Linux-only `op.toml` on macOS) or that a higher layer replaced is not read. mise itself is a **core ppm component** — `install.sh` brews it alongside yq, and `core/anfs` ships its shell activation — so packages declare the *tools* they want and never `depends: [mise]`.
 - Trackers record the formulas/casks ppm installed (`installed_deps`). `ppm remove` uninstalls them when no other installed package recorded or declares them. System packages are never removed.
+- **`ppm upgrade [-n] [--greedy] [--system] [pkg...]`** (`lib/ppm/upgrade.sh`, units/ppm/01-upgrade)
+  brings what the installed packages brought in up to date; install never upgrades. With names,
+  those layers and their installed dependencies; none, every installed layer a source still has.
+  In order: layers whose source version is newer (`ppm list`'s outdated) are installed again
+  through `cmd_install` with no claim (`PPM_CLAIM=""`: `by:` unchanged); the declared formulas and
+  casks `brew outdated --json=v2` lists (a tap's formula by its own name), one `brew upgrade --yes
+  --formula|--cask` each (Homebrew's owner only: a non-owner's are `skipped`, a note names the
+  owner; pinned ones are a `pinned` line, not counted; `--greedy` is brew's); the tools in the mise
+  tomls the layers linked (`$HOME/<rel>` resolves to the package's file) that `mise outdated
+  --json` lists, one `mise upgrade` (no `--bump`: a toml's exact version never moves); each
+  layer's upgrade hook (below); `--system`: the whole host (`apt-get upgrade`, `dnf upgrade`,
+  sudo; nothing on macOS). What is still outdated after a batch (asked again) is `failed`. `-n`
+  asks only `brew outdated` (`HOMEBREW_NO_AUTO_UPDATE=1`), `mise outdated`, `upgrade_check` and
+  `apt list --upgradable`: no pull, no `brew update`, no run lock; a run pulls stale sources and
+  runs the daily `brew update` first, as install does. Output by 06's A (`<n> packages checked:
+  upgrading <k>`, a line per thing, `upgraded 5.6.1 → 5.7.0 (brew, core/podman)`, a summary,
+  `next: ppm upgrade -v <pkg>` on failure; exit 1 when anything waiting was not upgraded). Each
+  thing upgraded is recorded in the trackers of the layers that declare it, `upgraded.<kind>.<name>:
+  {version, at}` (kind `brew`, `cask`, `mise`, `hook`), which `meta_mark_installed` keeps and
+  `ppm show` prints (`Upgraded:`).
 - `-c` skips all of this, like hooks.
 
 ### Declared Resources (a package.yml key ppm core does not own)
@@ -1336,7 +1356,19 @@ pre_remove()       # runs before unstow
 remove_macos()     # OS-specific removal
 remove_linux()     # OS-specific removal
 post_remove()      # runs after unstow
+upgrade_macos()    # ppm upgrade: what only this package's code brings up to date (a vendor
+upgrade_linux()    #   installer); upgrade() when there is no OS one. None: ppm upgrade leaves it
+upgrade_check()    # optional, read-only: "<thing> <from> <to>" per thing upgrade would change
 ```
+
+**The upgrade hook** (`ppm upgrade`, above): ppm runs `upgrade_<os>`, else `upgrade`, once per
+layer, in a subshell with install.sh sourced, its output in the run's log. With `upgrade_check`,
+ppm calls it for `-n` and before a run, runs the hook only when it lists something, and calls it
+again after: a thing it still lists is `failed`, the rest `upgraded <from> → <to>` and recorded
+(`upgraded.hook.<thing>`). `upgrade_check` must change nothing (it is all `-n` runs); a non-zero
+exit means it could not tell, and the hook then runs. Without `upgrade_check` the hook runs on
+every `ppm upgrade` and its line is `ran` (or `failed`, its exit). stack/herdr is the first:
+herdr-core's vendor installer for the newest release (`latest.json`).
 
 Hooks are for imperative work (services, generated config, vendor installers). Software a package needs is declared in `package.yml` (`brew`, `cask`, `system`) and installed by ppm before the hooks run.
 
@@ -2777,7 +2809,7 @@ the alias its own list gives it: `git@github.com:you/anfs  you` makes it `you`.
 
 ## Homebrew Ownership
 
-Homebrew supports one owner per installation (`/opt/homebrew` on Apple silicon macOS, `/home/linuxbrew/.linuxbrew` on Linux; Intel Macs are not supported). The user who installed it owns it and is the only one who installs, updates or upgrades formulas. Other users on the machine run the tools but never write to the prefix. ppm puts brew on PATH itself (`brew_env`), skips `brew update` for non-owners, and uses `brew_require_owner` to tell a non-owner which command the owner has to run.
+Homebrew supports one owner per installation (`/opt/homebrew` on Apple silicon macOS, `/home/linuxbrew/.linuxbrew` on Linux; Intel Macs are not supported). The user who installed it owns it and is the only one who installs, updates or upgrades formulas. Other users on the machine run the tools but never write to the prefix. ppm puts brew on PATH itself (`brew_env`), skips `brew update` for non-owners, and uses `brew_require_owner` to tell a non-owner which command the owner has to run (`ppm upgrade`: the formulas are `skipped` and a note names the owner and the `brew upgrade` to ask for).
 
 ## Claiming and Protecting Files
 

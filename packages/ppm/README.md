@@ -159,6 +159,30 @@ them into a single sudo prompt, skip a package whose platform doesn't match, tel
 formulas to ask the Homebrew owner for, and remove exactly what it installed when the package goes
 away. A hook that shells out to `brew install` gives up all of that.
 
+## Upgrading
+
+`ppm install` installs what is missing and never upgrades. `ppm upgrade` brings what the installed
+packages brought in up to date, and only that: ppm knows which package brought what, which is the
+one thing it adds over `brew upgrade`. Software no package declares stays brew's (`brew upgrade`).
+
+- A package whose source has a newer version (`outdated` in `ppm list`) is installed again first,
+  as `ppm install` would; who asked for it does not change.
+- The brew formulas and casks the packages declare: `brew outdated`, then one `brew upgrade`
+  (Homebrew's owner only; a non-owner is told what to ask the owner for). A formula pinned in brew
+  stays pinned. A cask that updates itself is left to itself unless `--greedy`, as in brew.
+- The mise tools the packages' tomls name, within what the toml asks for (`node = "22"` moves
+  within 22; an exact version never moves): `mise outdated`, then one `mise upgrade`.
+- What only a package's own code can bring (a vendor installer: stack/herdr's herdr-core) is its
+  `upgrade` hook. A package without one is left as it is.
+- The system's packages (apt, dnf) only with `--system`: that is the whole host, with sudo.
+
+`ppm upgrade pcm` is pcm's and its installed dependencies' (podman, varlock). `ppm upgrade -n`
+asks only read-only questions and says what waits. A run prints a line per thing upgraded, a
+summary and, when something failed, `next: ppm upgrade -v <package>`; brew's, mise's and the
+hooks' output is in the run's log (`-v` shows it). It exits 1 when anything waiting was not
+upgraded. Each upgrade is recorded in the tracker of the package that brought it
+(`upgraded.<kind>.<name>`: the version and when), and `ppm show` says it.
+
 ## Homebrew Ownership
 
 Homebrew allows one owner per prefix. ppm treats that as a fact about the machine: the owner

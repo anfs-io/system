@@ -13,6 +13,7 @@
 #   sources.sh     the sources holding packages/ (collect_repos)
 #   packages.sh    list, show, path, deps
 #   installer.sh   install, remove (and the package.* events, lib/anfs/events.sh)
+#   upgrade.sh     upgrade (what the packages brought in: brew, mise, upgrade hooks, --system)
 #   by.sh          who asked for each package (by:), the dependents guard on remove, prune
 #   file.sh        file (add, claim, reset, protect, unprotect)
 #   move.sh        move (a package to another source, with its history: lib/anfs/move.sh)
@@ -56,7 +57,7 @@ done
 source "$ANFS_LIB_DIR/cli.sh"
 CLI_TOOL=ppm
 CLI_DESCRIPTION="packages: your tools and their config, from the anfs sources"
-CLI_COMMON="list install remove show"
+CLI_COMMON="list install upgrade remove show"
 # The config group (lib/anfs/config.sh); optional for the same reason as bash.sh
 if [[ -f "$ANFS_LIB_DIR/config.sh" ]]; then source "$ANFS_LIB_DIR/config.sh"; fi
 cli_cmd list "Available packages, and the version installed
@@ -87,6 +88,24 @@ cli_cmd install "Install packages and their dependencies" \
   --example "ppm install pcm  # the highest source's pcm, and what it depends on" \
   --example "ppm install core/pcm  # core's" --example "ppm install @ai  # a category (asks)" \
   --example "ppm install -v pcm  # show what brew, mise and the hooks print"
+cli_cmd upgrade "Bring what the installed packages brought in up to date
+
+Bring what the installed packages brought in up to date: a package whose
+source has a newer version (installed again), the brew formulas and
+casks they declare, the mise tools their tomls name, and what their own
+upgrade hook brings (a vendor installer). With names, those packages and
+their installed dependencies. brew software no package declares is
+brew's (brew upgrade). Pinned formulas stay pinned; a mise version a
+toml pins exactly stays. -n asks only read-only questions (brew
+outdated, mise outdated, upgrade_check) and changes nothing." \
+  --opt "-n --dry-run: Print what waits; change nothing" \
+  --opt "--greedy: Casks that update themselves too (brew's --greedy)" \
+  --opt "--system: The system's packages too (apt, dnf): sudo, the whole host" \
+  --arg "[installed...]: Installed packages (pcm, core/pcm); none: every one" \
+  --example "ppm upgrade -n  # what waits" \
+  --example "ppm upgrade  # everything the packages brought in" \
+  --example "ppm upgrade pcm  # pcm's, and its dependencies' (podman, varlock)" \
+  --example "ppm upgrade -v herdr  # show what the upgrade hook prints"
 cli_cmd remove "Let go of packages; removed once nobody else asks for them
 
 Let go of packages: each is removed (with the software ppm installed
@@ -209,7 +228,7 @@ cli_before_command() {
   fi
   # One run at a time changes what is installed (lib/anfs/record.sh): 75 when another holds it
   case "$CLI_COMMAND" in
-    install|prune) $dry_run && return 0 ;;
+    install|prune|upgrade) $dry_run && return 0 ;;
     remove|implode|move|"file "*) ;;
     *) return 0 ;;
   esac

@@ -323,12 +323,14 @@ meta_mark_installed() {
   timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
   # Read before the tracker is rewritten
-  local brew cask resources="" by="" had=false was_config=false c
+  local brew cask resources="" upgraded="" by="" had=false was_config=false c
   brew=$(_list_add "$(meta_installed_deps "$repo_name" "$pkg_name" brew)" $new_brew)
   cask=$(_list_add "$(meta_installed_deps "$repo_name" "$pkg_name" cask)" $new_cask)
   if [[ -f "$tracker" ]]; then
     # Resource handlers run before this write, so their record has to survive it
     resources=$(yq -r 'select(.resources != null) | {"resources": .resources}' "$tracker" 2>/dev/null)
+    # and so does what ppm upgrade recorded (upgraded.<kind>.<name>: {version, at})
+    upgraded=$(yq -r 'select(.upgraded != null) | {"upgraded": .upgraded}' "$tracker" 2>/dev/null)
     # A tracker with a version was an install; one without is a resource handler's seed
     if yq -e 'has("version")' "$tracker" >/dev/null 2>&1; then
       had=true
@@ -378,6 +380,7 @@ meta_mark_installed() {
     [[ -z "$cask" ]] || text+="  cask:"$'\n'"$(printf '    - %s\n' $cask)"$'\n'
   fi
   [[ -z "$resources" ]] || text+="$resources"$'\n'
+  [[ -z "$upgraded" ]] || text+="$upgraded"$'\n'
 
   _tracker_write "$tracker" "$text" || { ppm_fail "could not write $tracker"; return 1; }
 }
@@ -672,6 +675,12 @@ cmd_show() {
         names=$(meta_installed_deps "$repo_name" "$package_name" "$manager")
         [[ -z "$names" ]] || echo "Installed by ppm ($manager): $(echo $names)"
       done
+
+      # what ppm upgrade brought up to date, and when (upgrade.sh's record)
+      names=$(yq -r '[.upgraded // {} | to_entries[] | .key as $k | .value | to_entries[] |
+        .key + " " + (.value.version // "?") + " (" + $k + ", " + ((.value.at // "") | sub("T.*"; "")) + ")"] | join(", ")' \
+        "$(_tracker_path "$repo_name" "$package_name")" 2>/dev/null)
+      [[ -z "$names" ]] || echo "Upgraded: $names"
 
       local key
       while IFS= read -r key; do

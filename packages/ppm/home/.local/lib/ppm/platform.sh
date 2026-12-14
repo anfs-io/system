@@ -90,7 +90,7 @@ update_brew_if_needed() {
   fi
 }
 
-# --- Package managers: install what is missing, never upgrade ---
+# --- Package managers: install what is missing, never upgrade (ppm upgrade is upgrade.sh) ---
 
 # System packages from the arguments that are not installed, one per line
 system_pkg_missing() {
