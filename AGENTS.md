@@ -10,7 +10,7 @@ A source is a git repo (or a local directory) that may hold any of:
 | `packages/` | `ppm` | software and dotfiles: files linked into place (`lib/anfs/link.sh`) plus install hooks (most of this file) |
 | `containers/` | `pcm` | podman compose services (`containers/<name>/compose.yml`) |
 | `machines/` | `pmm` | machines (`machines/<name>/machine.yml`), the VM images they run from (`machines/images/<name>/image.yml`) and the networks they are on (`machines/networks/<name>/network.yml`); see pmm |
-| `skills/` | `psm` | agent skills (`skills/<name>/SKILL.md`) |
+| `skills/` | `psm` | agent skills (`skills/<name>/SKILL.md`), linked live where they are asked for (psm, wsm) |
 | `spaces/` | `wsm` | spaces (`spaces/**/space.yml`: any directory with one, at any depth; see wsm) |
 | `stacks/` | `anfs` | stacks: manifests of the others, applied together (`stacks/<name>/stack.yml`; see "Stacks") |
 
@@ -605,6 +605,32 @@ domain: lab               # optional
   does not validate. The tests stub `virsh` (`tests/stubs/virsh`) and point `PMM_BRIDGE_CONF`,
   `PMM_BRIDGE_HELPER` and `PMM_SYS_NET` at a temp dir (`setup_net` in the helper).
 
+## psm: skills
+
+One model (plan resources/03-skills, decided 2026-12-14): **a source's skill is live, everything
+else is npx's, and whoever asks sets the scope.** `packages/psm/AGENTS.md` has the detail.
+
+- **Addresses** (`lib/anfs/skill.sh`'s `anfs_skill_parse`, shared by psm and wsm):
+  `<source>/<name>` or a bare `<name>` (the highest-priority source's; a lower one is shadowed)
+  is a source's skill (`skills/<name>/SKILL.md`); `owner/repo`, `owner/repo:<skill>` and URLs are
+  `npx skills`'s. psm intercepts: an npx address whose repo is a source's (its URL in the source
+  lists), or whose `:<skill>` a source has, is that source's skill.
+- **A source's skill is linked, never copied and never through npx**: its whole directory, one
+  relative link (the one-link rule of `links: [<dir>/]`, "Linking"), at `.agents/skills/<name>`
+  and in each installed harness's declared folder (`package.yml` `meta.skills.{user,project}`
+  beside `meta.agent`; a folder that is, or links to, the shared one gets nothing more). Editing it
+  in the source changes every install at once. **Live means the checkout's branch**: work on a
+  skill in a worktree; it changes everywhere when merged.
+- **Who asks sets the scope**: the person, everywhere, through a stack's `skills:` (in their user
+  source; `anfs install` runs `psm install --stack`); by hand on this host, `psm add`; a space,
+  its `space.yml` `skills:` (wsm, below). A space never asks for a user-scope skill.
+- **psm's record**, `$PSM_STATE_HOME/skills.yml`: each install's address, how (`link`, `npx`),
+  scope and who asked (`stack`, `hand`). `psm remove` drops one claim and removes the skill only
+  when nobody asks; `prune` takes dead links and npx skills nobody recorded. `~/.config/psm/*.yml`
+  and `psm repo` are gone (`example.yml` is the migration note).
+- Package-attached skills (`package.yml` `skills:`) are not built (the plan's step 5, waiting
+  for the person); `psm install <source>/` (every skill of a source) stays until they are.
+
 ## wsm: spaces
 
 A **space** is any directory of a source's `spaces/` that holds a `space.yml`, at any depth. `wsm
@@ -657,9 +683,17 @@ help` documents the commands.
     `files:` or a path entry) makes the space `invalid` in `wsm ls` (its first error the NOTE) and
     `wsm install` fails it with every error, nothing linked.
   - The leftover walk never enters a directory link (a mirror that is a link is skipped).
-- **`space.yml`'s `skills:`** (`[{repo, skills?}]`): agent skills installed into the space's
-  directory by the skills CLI (`lib/anfs/skill.sh` with the space's directory as the scope, `npx
-  skills` without `-g`). `repo` is what the CLI takes (`owner/repo`, a URL, a path); a relative
+- **`space.yml`'s `skills:`** (`[<address> | {repo, skills?}]`): agent skills in the space's
+  directory. A string is psm's address ("psm: skills"): a source's skill is **linked** at
+  `<dir>/.agents/skills/<name>` and in each installed harness's project folder
+  (`meta.skills.project`: `.claude/skills`), relative, live, never through npx; when the space's
+  directory is inside a git repository the links are listed in its `.git/info/exclude` (they
+  point at an absolute place on this host; no tracked file changes), and `remove`/`skill rm`
+  take the links and the lines (a dangling link into a source's `skills/` too). An npx copy of
+  the same name that the space's `skills-lock.json` names gives way (removed with `-a`); anything
+  else in the way fails the space's skills and stays. Any other address, and a `{repo, skills?}`
+  map, goes to the skills CLI (`lib/anfs/skill.sh` with the space's directory as the scope, `npx
+  skills` without `-g`): `owner/repo:<skill>` is one skill, `owner/repo` all. A map's `repo` is what the CLI takes (`owner/repo`, a URL, a path); a relative
   path is from the `space.yml`'s directory in the source, resolved with `cd -P`. `skills` left out
   is every skill: a path's by name (each gets a real status), a remote's as `*`. The agents are the
   detected ones (ppm packages with `meta.agent`). **Only the declaring space**: a child space's
@@ -897,7 +931,7 @@ This repo (`core/`) contains:
 - dev/test tooling (`anfs work`, `anfs hooks` and the git hooks, `ppm container`, `ppm vm`, `ppm
   user`), the round trips and the test boxes are the anfs-dev source's
   (`anfs-io/dev-anfs`), not here
-- `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`), synced by psm like any source's
+- `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
 - `isos/isos.yml` — the ISOs the base images install from: the catalog entries their `image.yml`
   names by id, each with a pinned sha256 (`iso pull`)
 - `machines/images/` — the base VM images (`debian-13`, `fedora-44`), each with its answer file,
@@ -1097,7 +1131,9 @@ depends:
   `ppm category list` lists the categories, `ppm list --categories=ai` the layers in one, and `ppm install @ai`
   (or `remove`) expands to its bare names, skipping those whose `platforms` exclude this machine.
 - `meta` — free-form map that ppm never reads, for other packages to read. `ai/*` agent packages
-  declare `meta: {agent: <skills-cli-id>}` (one id or a list), which `psm` targets. A package whose
+  declare `meta: {agent: <skills-cli-id>}` (one id or a list), which `psm` targets, and beside it
+  `skills: {user: <folder>, project: <folder>}`, where the harness reads skills (psm and wsm link
+  a source's skills there; "psm: skills"). A package whose
   command reads secrets declares them as `meta: {fnox: {wrap: {<command>: [<VAR>...]}}}`, which
   stack/fnox reads from every installed layer to wrap the command (its AGENTS.md, "Declared wraps").
   Package metadata goes here rather than in a new top-level key, which would be a declared resource.
@@ -1258,8 +1294,9 @@ psm_ppm_changed() { local event="$1"; shift; ... "$@" ... }   # package.installe
 - Not called with `-c`, and `-r`'s internal remove is not a removal.
 - For a removal, the package directory normally still exists, so the callback can read the
   removed packages' `package.yml`. It is gone only if its repo was removed first.
-- `core/psm` uses this to sync skills when an agent package (`meta.agent`) is installed, and to
-  unlink them (`psm agents rm`) when one is removed. Every remove either makes is scoped with `-a`
+- `core/psm` uses this to sync skills when an agent package (`meta.agent`) is installed (its
+  recorded skills linked into the new harness's folder, npx's added for the new agent), and to
+  unlink them (`psm agents rm`) when one is removed. Every npx remove either makes is scoped with `-a`
   (`anfs_skill_remove`). `core/wsm` does the same for the spaces'
   skills (`wsm_ppm_changed`: `wsm skill install`, `wsm __agents_rm`). Both read the ids with
   `anfs_skill_package_agents` (`lib/anfs/skill.sh`).
@@ -1381,8 +1418,8 @@ sort** (cli.sh and table.sh have the detail):
    column. Never `STATE` or `NOTE`.
 3. **`local` is a reserved source alias**: the tool's own config directory, the implicit source
    pcm and pmm have (and `iso`'s catalog, for `~/.config/anfs/isos.yml`). `anfs src add` refuses
-   it (64). psm has no `local` source: its `~/.config/psm/*.yml` are configs, each named by its
-   file (`<config>/<skill>` in `psm list`), read after the sources' `skills/`.
+   it (64). psm has no `local` source and no local directory: a skill is developed in a source
+   (`~/.config/psm/*.yml` configs are gone; plan resources/03-skills).
 4. **What has no definition has no source**: a machine made by `pmm run`, a network made with
    `network create`, a build whose definition is gone. Its first column is its plain name (`web1`);
    a defined one is `core/web1`, and a shadowed definition's row is its own `source/name`.
@@ -1406,10 +1443,9 @@ The keys, which are the interface:
 | `pmm list` (`-a`: in a project, every machine, not only the project's) | `machine` (`source/name`; the plain name: run from an image, or the definition is gone; `<project>/<name>`: a project's), `status` (`running`, `stopped`, `defined`, `shadowed`, `orphan`: a project's whose pmm.yml is gone, moved or no longer has it, `running, orphan`), `image`, `address`, `from` (`source/<alias>`, `local`, or a project's pmm.yml, its whole path; null: run from an image, or the definition is gone) |
 | `pmm image list` | `image` (`source/name`; the plain name: the definition is gone), `status` (`built`, `stale`, `unbuilt`, `shadowed`), `arch` (null: not built), `key`, `disk` (a tart build: its VM's name), `backend`, `user`, `sshkey`, `held` (a list: `web1`, `web1@s1`), `built` (when), `tested` (true when this build passed `image test`) |
 | `pmm network list` | `network` (`source/name`; the plain name: made with `network create`, or the definition is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |
-| `psm list` | `skill` (`<config>/<skill>`: the source's alias, or the config's name; `<config>/*` for a whole repo), `status` (`ok`, `partial`, `missing`, `*`), `config`, `repo` |
-| `psm repo list` | `repository` (the repo: a path or URL), `status` (`missing`: a local path that is gone), `config` |
+| `psm list` | `skill` (the address as recorded: `<source>/<name>`, `owner/repo`, `owner/repo:<name>`), `status` (`ok`, `partial`, `missing`, `replaced`, `missing src`, `waiting`, `unknown`; with `--all` also null: a source's skill not installed, and `shadowed`), `how` (`link`, `npx`), `by` (`stack`, `hand`, comma-separated), `name`, `path` (the skill's directory, or the npx repo) |
 | `wsm list` | `space` (the id: `lgat`, `lgat/tech/web`), `status` (`ok`, `partial`, `not in the source`, `invalid`: space.yml's `links:` or `files:` refused, the note its first error; null: not installed), `dir` (null: not installed), `note` (`2 missing, 1 leftover`: the counts of `missing`, `wrong`, `in the way` and `leftover`, then `coordinator outdated`; then `no id`, `invalid id`, `duplicate id (also <space>)`), `missing`, `wrong`, `in_the_way`, `leftover` (counts, `--json` only), `id` (the space's `id:`; null: none); `wsm list <id> --json` adds `files` (`[{file, status}]`) and `links` (`[{dest, src, status}]`: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`) |
-| `wsm skill list` | `skill` (`<space id>/<name>`; `<space id>/*` for a whole remote repo), `status` (`ok`, `partial`, `missing`, `waiting`: no agent yet, `*`; null: the space is not installed), `repo` (as the CLI is given it: a path resolved), `space`, `name` (the last three `--json` only) |
+| `wsm skill list` | `skill` (`<space id>/<name>`; `<space id>/*` for a whole remote repo), `status` (`ok`, `partial`, `missing`, `waiting`: no agent yet, `*`; a linked one `replaced`, `missing src`; null: the space is not installed), `repo` (as the CLI is given it: a path resolved; a linked skill's address), `space`, `name` (the last three `--json` only) |
 | `wsm repo list` | `repository` (`<space id>/<path>`), `status` (a clone's state, below; `missing`, `not a repo`, `not installed`, `no path`, `invalid`), `url`, `ahead`, `space`, `path`, `dir` (the clone's path; null while its space is not installed) (the last four `--json` only) |
 | `anfs list` | `stack` (`source/name`), `status` (`installed`; `partial`: a record whose resources are not all there; null: not installed), `version` (the source's stack.yml) |
 | `anfs show <stack>` | `kind` (`stacks`, then the resource kinds in install order), `resource`, `declared` (the manifest's `status:`, null when none), `actual` (the tool's word: `installed`, `running`, `stopped`, `partial`; null: not there), `from` (the stack that brought it in) |
@@ -1454,8 +1490,8 @@ cli_cmd remove "Down, then delete everything pcm created for it" \
   --opt "-y --yes: Do not ask" \
   --opt "-f --force: Also remove what depends on it" \
   --arg "service..."
-cli_group repo "The repos skills come from"
-cli_cmd "repo remove" "Remove a repo's config" --alias rm --arg "dir"
+cli_group repo "The repositories"
+cli_cmd "repo remove" "Remove a repository" --alias rm --arg "dir"
 cli_standard                 # completion and help, last
 cli_dispatch "$@"
 ```
@@ -1550,7 +1586,7 @@ seam by which a package adds a command, and it is anfs's alone:
 - anfs-dev/dev's `anfs work` and `anfs hooks` are the first (`packages/dev/README.md` there).
 
 **The verbs are the same everywhere.** `list` (alias `ls`), `remove` (alias `rm`), `install`,
-`show`, `path`, `cd`, `validate`, `implode`, at the top level and in groups (`psm repo list`,
+`show`, `path`, `cd`, `validate`, `implode`, at the top level and in groups (`psm agents list`,
 `wsm repo install`, `anfs src remove`, `ppm container remove`, `pmm image list`). `image` is the group for what a
 tool's main object runs from, and `pmm image` is the reference for it: besides the shared verbs,
 `build`, `test` (boot it and run its test; `validate` only reads the definition), `export` and
@@ -1591,7 +1627,7 @@ nothing asks for a missing value: it is a usage error, as before. Tests pipe the
 
 A tool's main resource is at its top level (`psm list`, `pcm list`, `pmm list`; anfs's is the
 stack, `anfs list`), never in a group
-of its own name; a group is for another kind of thing the tool manages (`psm repo`, `psm agents`,
+of its own name; a group is for another kind of thing the tool manages (`psm agents`,
 `wsm repo`, `pmm image`, `pmm network`). The same kind takes the same group name in every tool:
 `repo` is where a tool's repositories are listed and installed.
 
