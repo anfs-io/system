@@ -16,8 +16,9 @@
 #   3. Installs Homebrew if the machine has none (this user becomes its owner), or uses
 #      the existing installation without writing to it when another user owns it
 #   4. Installs the base tools from Homebrew: yq, mise (and bash on macOS) — ppm cannot parse a
-#      package.yml (yq) until these exist, so they stay an imperative bootstrap and never become
-#      tracked dependencies. ppm links files itself (lib/anfs/link.sh): no GNU stow
+#      package.yml (yq) until these exist, so they stay an imperative bootstrap. core/ppm also
+#      declares them (brew:) so `ppm upgrade` keeps them current; ppm never records them as its
+#      own, so they are never removed with it. ppm links files itself (lib/anfs/link.sh): no GNU stow
 #   5. Clones anfs to ~/.local/share/anfs/sources/core (git is available now) and links its two
 #      base packages into $HOME as their package.yml says: anfs (the anfs command, the libraries
 #      every tool shares — ~/.local/lib/anfs, one directory link — anfs's settings, anfs.env,

@@ -1,4 +1,4 @@
-version: 0.5.1
+version: 0.5.2
 author: rjayroach
 description: The package manager (ppm), installs and links packages from sources
 # Not anfs, though its snippets call anfs's helpers: anfs depends on ppm, so the two are always
@@ -6,3 +6,10 @@ description: The package manager (ppm), installs and links packages from sources
 # ~/.local/lib/ppm is one link: a library a pull brings is there at once, with no reinstall. Other
 # packages extend ppm in ~/.local/lib/ppm.d/<package>/ (core AGENTS.md, "Linking")
 links: [.local/lib/ppm/]
+# The base tools install.sh brews before ppm can run (yq to read a package.yml, mise, a modern
+# bash on macOS). Declared here only so `ppm upgrade` keeps them current: install.sh still
+# installs them first, and ppm records only what it installs itself (installed_deps), so removing
+# ppm never takes them away.
+brew:
+  macos: [yq, mise, bash]
+  linux: [yq, mise]
