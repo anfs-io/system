@@ -1,4 +1,4 @@
-version: 0.3.3
+version: 0.4.0
 author: rjayroach
 description: The anfs daemon (anfsd) as a user service, and anfs bus, agents and inbox
 # anfsd, the anfs daemon (anfs-io/runtime): the pinned release binary (pins.yml) or one built from

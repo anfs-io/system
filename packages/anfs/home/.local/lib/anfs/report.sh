@@ -113,7 +113,7 @@ when one fails" --table "CHECK:check STATUS:status DETAIL:detail"
   cli_cmd "report status" "A report's status: open, fixed or available
 
 open, fixed (not yet in this host's checkout) or available; exit 0
-when available, 1 otherwise, 2 for an unknown id" --arg "id"
+when available, 1 otherwise, 2 for an unknown id" --arg "id" --detail text
   cli_cmd "report list" "The reports: ID STATUS PACKAGE TITLE AGE
 
 The reports where ANFS_REPORT_TO files them: ID STATUS PACKAGE TITLE AGE,
@@ -122,7 +122,9 @@ id). github: the issues of the package's source repo (gh issue list, read-only,
 the newest 100), oldest first. --package=PKG: on that package's source's repo
 (default core's); --status=open: only the open ones" --alias ls \
     --table "ID:id STATUS:status PACKAGE:package TITLE:title AGE:age"
-  cli_cmd "report show" "Print a report: its record (a file's), or the GitHub issue" --arg "id"
+  # a document as written (detail.sh's exempt): the record, or gh's issue view
+  cli_cmd "report show" "Print a report: its record (a file's), or the GitHub issue" --arg "id" \
+    --detail text
   cli_cmd "report close" "Record the commit that fixes a report and close it
 
 Record the commit that fixes a report and close it; with --reason and no

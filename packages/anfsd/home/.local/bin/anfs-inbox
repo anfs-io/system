@@ -81,7 +81,11 @@ cli_cmd show "One item: why it is yours, its run, its commits
 One item: the step and why it is yours, the trigger, the run and its summary,
 per repo the commits and the diffstat, verify:'s result, the exact commands approve
 runs, then what follows" \
-  --opt "--diff: The full diff" --opt "--log: The run's log (anfs agents logs)" --arg "id"
+  --opt "--diff: The full diff" --opt "--log: The run's log (anfs agents logs)" --arg "id" \
+  --detail-json records --detail "id:Name step terminal rule state space answered result asked_by trigger run \
+redispatched_by verdict summary policy{} policy.in_force policy.file policy.detail approve \
+repos[name] commits diffstat space_yml verify verify_log approve_runs by_hand[] then[] dismissed \
+redispatch dismiss diff files"
 cli_cmd approve "Give approvals: anfsd performs each step
 
 Give approvals: anfsd performs each with the commands show lists, then this
@@ -336,86 +340,90 @@ cmd_show() {
     [[ -n "$run" ]] || anfs_die "${q: -8} has no run (a request from anfs inbox request)"
     exec "$ANFS_BIN_DIR/anfs-agents" logs "$run"
   fi
-  local id step state space policy term req answered ans
+  local id step state space policy term req ans r x
   IFS=$'\t' read -r id step state space policy term req < <(yq -p json -o tsv '[.id, .step, .state, .space, .policy,
     (.terminal // false | tostring), .requested] | map(. // "" | tostring | sub("^$"; "-"))' "$a")
-  printf 'approval:  %s\n' "$id"
-  printf 'step:      %s, %s\n' "$step" "$( case "$policy" in auto) echo "anfsd answers it (policy auto)" ;; *) echo "yours: $policy" ;; esac)"
-  [[ "$term" != true ]] || printf '           answered only at a terminal: anfs inbox approve %s, the id typed back\n' "${id: -8}"
-  printf 'state:     %s since %s%s\n' "$state" "$req" "$(r=$(_ib_f .reason "$a"); [[ -z "$r" ]] || printf ' (%s%s)' "$r" "$(x=$(_ib_f .detail "$a"); [[ -z "$x" ]] || printf ': %s' "$x")")"
-  printf 'space:     %s\n' "$space"
+  anfs_field id "$id"
+  anfs_field step "$step" "$( case "$policy" in auto) echo "anfsd answers it (policy auto)" ;; *) echo "yours: $policy" ;; esac)"
+  [[ "$term" != true ]] || anfs_field terminal "answered only at a terminal: anfs inbox approve ${id: -8}, the id typed back"
+  r=$(_ib_f .reason "$a") x=$(_ib_f .detail "$a")
+  anfs_field state "$state" "since $req${r:+; $r${x:+: $x}}"
+  anfs_field space "$space"
   ans=$(yq -p json -oy -r 'select(.answer != null) | .answer.actor + " (" + .answer.via + ")" + (select(.answer.through != null and .answer.through != "") | ", through " + .answer.through // "")' "$a" 2>/dev/null || true)
-  [[ -z "$ans" ]] || printf 'answered:  by %s at %s\n' "$ans" "$(_ib_f .answered "$a")"
-  [[ -z "$(_ib_f .result "$a")" ]] || printf 'result:    %s\n' "$(_ib_f .result "$a")"
-  [[ -z "$(_ib_f .requested_by "$a")" ]] || printf 'asked by:  %s (anfs inbox request, job %s)\n' "$(_ib_f .requested_by "$a")" "$(_ib_f .job "$a")"
+  [[ -z "$ans" ]] || anfs_field answered "by $ans" "at $(_ib_f .answered "$a")"
+  anfs_field result "$(_ib_f .result "$a")"
+  [[ -z "$(_ib_f .requested_by "$a")" ]] || anfs_field asked_by "$(_ib_f .requested_by "$a")" "anfs inbox request, job $(_ib_f .job "$a")"
   local trig report title
   trig=$(_ib_f .trigger "$a") report=$(_ib_f .report "$a")
   if [[ -n "$trig" ]]; then
     title=""
     [[ -z "$rd" || ! -f "$rd/event.json" ]] || title=$(yq -p json -oy -r '.data.title // ""' "$rd/event.json" 2>/dev/null || true)
-    printf 'trigger:   %s %s%s (%s)\n' "$(_ib_f .trigger_type "$a")" "${report:--}" "${title:+ \"$title\"}" "$trig"
+    anfs_field trigger "$(_ib_f .trigger_type "$a") ${report:--}${title:+ \"$title\"}" "$trig"
   fi
   if [[ -n "$rd" ]]; then
-    printf 'run:       %s: rule %s, %s (%s), %s\n' "$run" "$(_ib_f .rule "$rd/run.json")" "$(_ib_f .address "$rd/run.json")" \
-      "$(_ib_f .harness "$rd/run.json")" "$(_ib_f .state "$rd/run.json")"
-    [[ -z "$(_ib_f .summary "$rd/run.json")" ]] || printf '\nsummary:\n%s\n' "$(_ib_f .summary "$rd/run.json")"
+    anfs_field run "$run" "rule $(_ib_f .rule "$rd/run.json"), $(_ib_f .address "$rd/run.json") ($(_ib_f .harness "$rd/run.json")), $(_ib_f .state "$rd/run.json")"
+    anfs_block summary "$(_ib_f .summary "$rd/run.json")"
   fi
   if [[ "$step" == policy ]]; then
-    printf '\npolicy of %s:\n  in force: %s\n  the file: %s\n' "$space" "$(_ib_f .was "$a")" "$(_ib_f .now "$a")"
-    [[ -z "$(_ib_f .detail "$a")" ]] || printf '  %s\n' "$(_ib_f .detail "$a")"
-    printf '\napprove puts the file'\''s values in force (%s); nothing else runs\n' "$(anfs_display "$ANFSD_STATE_HOME/policy/$(_ib_f .space_id "$a").json")"
+    anfs_group policy --label "Policy of $space"
+    anfs_field in_force "$(_ib_f .was "$a")"
+    anfs_field --label "The file" file "$(_ib_f .now "$a")"
+    anfs_field detail "$(_ib_f .detail "$a")"
+    anfs_group_end
+    anfs_field approve "puts the file's values in force ($(anfs_display "$ANFSD_STATE_HOME/policy/$(_ib_f .space_id "$a").json")); nothing else runs"
+    anfs_detail
     return 0
   fi
-  local name origin base head commits files src
-  printf '\nrepos:\n'
+  local name origin base head commits files src note
   while IFS=$'\t' read -r name origin base head commits files src; do
     [[ -n "$name" ]] || continue
-    printf '  %-8s %s..%s  %s commits, %s files  (%s%s)\n' "$name" "${base:0:7}" "${head:0:7}" "$commits" "$files" \
-      "$(anfs_display "$origin")" "$([[ "$src" == - ]] || printf ', source %s' "$src")"
-    [[ "$state" != requested || "$step" != merge ]] || _ib_would_expire "$origin" "$(_ib_f .job "$a")" "$head" "$name"
+    note="$(anfs_display "$origin")$([[ "$src" == - ]] || printf ', source %s' "$src")"
+    if [[ "$state" == requested && "$step" == merge ]]; then
+      x=$(_ib_would_expire "$origin" "$(_ib_f .job "$a")" "$head" "$name")
+      note+="${x:+; would expire: $x}"
+    fi
+    anfs_entry --text "$name ${base:0:7}..${head:0:7}  $commits commits, $files files" repos "$name" "$note"
   done < <(yq -p json -o tsv '(.repos // [])[] | [.name, .origin, (.base // "-"), .head, .commits, .files, (.source // "-")] | map(tostring)' "$a")
-  if [[ -f "$d/commits.txt" && "$step" == merge ]]; then printf '\ncommits:\n'; sed 's/^/  /' "$d/commits.txt"; fi
-  if [[ -f "$d/diffstat.txt" && "$step" == merge ]]; then printf 'diffstat:\n'; sed 's/^/  /' "$d/diffstat.txt"; fi
-  if [[ -n "$(yq -p json -oy -r '(.space_yml // [])[]' "$a")" ]]; then
-    printf '\nWARNING: this merge changes a space.yml (what agents may do, who answers):\n'
-    yq -p json -oy -r '(.space_yml // [])[] | "  " + .' "$a"
-  fi
+  if [[ -f "$d/commits.txt" && "$step" == merge ]]; then anfs_block commits "$(< "$d/commits.txt")"; fi
+  if [[ -f "$d/diffstat.txt" && "$step" == merge ]]; then anfs_block diffstat "$(< "$d/diffstat.txt")"; fi
+  anfs_block --label "WARNING: this merge changes a space.yml (what agents may do, who answers)" space_yml \
+    "$(yq -p json -oy -r '(.space_yml // [])[]' "$a")"
   if [[ "$(_ib_f '.verify.argv | length' "$a")" =~ ^[1-9] ]]; then
-    printf '\nverify:    %s: exit 0\n' "$(yq -p json -oy -r '.verify.argv | join(" ")' "$a")"
-    [[ ! -f "$d/verify.log" ]] || { tail -n 20 "$d/verify.log" | sed 's/^/  /'; printf '  (%s)\n' "$(anfs_display "$d/verify.log")"; }
+    anfs_field verify "$(yq -p json -oy -r '.verify.argv | join(" ")' "$a"): exit 0"
+    [[ ! -f "$d/verify.log" ]] || anfs_block --label "Verify log ($(anfs_display "$d/verify.log"))" verify_log "$(tail -n 20 "$d/verify.log")"
   elif [[ "$step" == merge ]]; then
-    printf '\nverify:    no check run by anfsd (a request from anfs inbox request)\n'
+    anfs_field verify "no check run by anfsd (a request from anfs inbox request)"
   fi
-  printf '\napprove runs:\n'
-  yq -p json -oy -r '(.commands // [])[] | "  " + join(" ")' "$a"
-  [[ -z "$(yq -p json -oy -r '(.close // []) | join(" ")' "$a")" ]] || printf '  then %s\n' "$(yq -p json -oy -r '.close | join(" ")' "$a")"
-  if [[ -n "$(yq -p json -oy -r '(.by_hand // [])[]' "$a")" ]]; then
-    printf '\nby hand (anfsd does not):\n'
-    yq -p json -oy -r '(.by_hand // [])[] | "  " + .' "$a"
-  fi
-  if [[ -n "$(yq -p json -oy -r '(.then // [])[]' "$a")" ]]; then
-    printf '\nthen (each its own approval):\n'
-    yq -p json -oy -r '(.then // [])[] | "  " + .' "$a"
-  fi
+  x=$(yq -p json -oy -r '(.commands // [])[] | join(" ")' "$a")
+  [[ -z "$(yq -p json -oy -r '(.close // []) | join(" ")' "$a")" ]] || x+=$'\n'"then $(yq -p json -oy -r '.close | join(" ")' "$a")"
+  anfs_block approve_runs "$x"
+  local -a items=()
+  mapfile -t items < <(yq -p json -oy -r '(.by_hand // [])[]' "$a")
+  anfs_items --label "By hand (anfsd does not)" by_hand ${items[@]+"${items[@]}"}
+  mapfile -t items < <(yq -p json -oy -r '(.then // [])[]' "$a")
+  anfs_items --label "Then (each its own approval)" then ${items[@]+"${items[@]}"}
   if ${CLI_OPT[diff]:-false}; then
-    printf '\n'
-    while IFS=$'\t' read -r origin base head; do
-      [[ -n "$origin" ]] || continue
-      git -C "$origin" --no-pager diff "$base...$head" || true
-    done < <(yq -p json -o tsv '(.repos // [])[] | select(.base != null) | [.origin, .base, .head]' "$a")
+    x=$(yq -p json -o tsv '(.repos // [])[] | select(.base != null) | [.origin, .base, .head]' "$a" |
+      while IFS=$'\t' read -r origin base head; do
+        [[ -n "$origin" ]] || continue
+        git -C "$origin" --no-pager diff "$base...$head" || true
+      done)
+    anfs_block diff "$x"
   fi
-  printf '\nfiles: %s\n' "$(anfs_display "$d")"
+  anfs_field files "$d"
+  anfs_detail
 }
 
-# Said when a waiting merge no longer holds (anfsd records it as expired when it next looks)
+# Why a waiting merge no longer holds (anfsd records it as expired when it next looks); nothing
+# when it does
 _ib_would_expire() {
   local origin="$1" job="$2" head="$3" name="$4" tip main
   tip=$(git -C "$origin" rev-parse -q --verify "refs/heads/$job" 2>/dev/null) || tip=""
   main=$(git -C "$origin" rev-parse -q --verify HEAD 2>/dev/null) || main=""
-  if [[ -z "$tip" ]]; then printf '           would expire: gone (no branch %s)\n' "$job"
-  elif [[ "$tip" != "$head" ]]; then printf '           would expire: moved (%s is at %s)\n' "$job" "${tip:0:7}"
+  if [[ -z "$tip" ]]; then printf 'gone (no branch %s)' "$job"
+  elif [[ "$tip" != "$head" ]]; then printf 'moved (%s is at %s)' "$job" "${tip:0:7}"
   elif [[ -n "$main" ]] && ! git -C "$origin" merge-base --is-ancestor "$main" "$head" 2>/dev/null; then
-    printf '           would expire: diverged (main moved to %s)\n' "${main:0:7}"
+    printf 'diverged (main moved to %s)' "${main:0:7}"
   fi
 }
 
@@ -427,31 +435,31 @@ _ib_show_item() {
     return 0
   fi
   if ${CLI_OPT[log]:-false}; then exec "$ANFS_BIN_DIR/anfs-agents" logs "${d##*/}"; fi
-  printf 'item:      %s (unhandled dispatch work)\n' "${d##*/}"
-  printf 'rule:      %s in %s\n' "$(_ib_f .rule "$r")" "$(_ib_f .space "$r")"
-  printf 'event:     %s %s by %s (%s)\n' "$(_ib_f .event_type "$r")" "$(_ib_f .subject "$r")" "$(_ib_f .actor "$r")" "$(_ib_f .event "$r")"
-  local state out
+  anfs_field id "${d##*/}" "unhandled dispatch work"
+  anfs_field rule "$(_ib_f .rule "$r")" "in $(_ib_f .space "$r")"
+  anfs_field trigger "$(_ib_f .event_type "$r") $(_ib_f .subject "$r") by $(_ib_f .actor "$r")" "$(_ib_f .event "$r")"
+  local state out x
   state=$(_ib_f .state "$r") out=$(_ib_f .outcome "$r")
   if [[ "$state" == submitted ]]; then
-    printf 'state:     held for its %s since %s\n' "$(_ib_f .held "$r")" "$(_ib_f .held_since "$r")"
+    anfs_field --text "held for its $(_ib_f .held "$r") since $(_ib_f .held_since "$r")" state "$state"
   elif [[ "$out" == inbox ]]; then
-    printf 'state:     %s%s, yours: %s\n' "$state" "$(x=$(_ib_f .reason "$r"); [[ -z "$x" ]] || printf ' (%s)' "$x")" "$(_ib_f .outcome_detail "$r")"
-    printf 'run:       %s: %s (%s), job %s\n' "${d##*/}" "$(_ib_f .address "$r")" "$(_ib_f .harness "$r")" "$(_ib_f .job "$r")"
-    [[ -z "$(_ib_f .redispatch_by "$r")" ]] || printf '           redispatched by %s\n' "$(_ib_f .redispatch_by "$r")"
-    printf 'verdict:   %s: %s\n' "$(_ib_f .verdict "$r")" "$(_ib_f .verdict_reason "$r")"
-    [[ -z "$(_ib_f .summary "$r")" ]] || printf '\nsummary:\n%s\n' "$(_ib_f .summary "$r")"
+    x=$(_ib_f .reason "$r")
+    anfs_field state "$state" "${x:+$x; }yours: $(_ib_f .outcome_detail "$r")"
+    anfs_field run "${d##*/}" "$(_ib_f .address "$r") ($(_ib_f .harness "$r")), job $(_ib_f .job "$r")"
+    anfs_field redispatched_by "$(_ib_f .redispatch_by "$r")"
+    anfs_field verdict "$(_ib_f .verdict "$r")" "$(_ib_f .verdict_reason "$r")"
+    anfs_block summary "$(_ib_f .summary "$r")"
     if [[ "$(_ib_f .reason "$r")" == verify && -f "$d/verify.log" ]]; then
-      printf '\nverify:    the last 20 lines (%s)\n' "$(anfs_display "$d/verify.log")"
-      tail -n 20 "$d/verify.log" | sed 's/^/  /'
+      anfs_block --label "Verify log, the last 20 lines ($(anfs_display "$d/verify.log"))" verify_log "$(tail -n 20 "$d/verify.log")"
     fi
   else
-    printf 'state:     %s (%s): %s\n' "$state" "$(_ib_f .reason "$r")" "$(_ib_f .detail "$r")"
+    anfs_field state "$state" "$(_ib_f .reason "$r"): $(_ib_f .detail "$r")"
   fi
-  [[ ! -f "$d/dismissed.json" ]] || printf 'dismissed: by %s\n' "$(_ib_f .actor "$d/dismissed.json")"
-  printf '\nredispatch: anfs inbox redispatch %s [--note TEXT] (a run after all%s)\n' "${d: -8}" \
-    "$( if [[ "$state" == submitted ]]; then echo ': out of the rate'\''s hold now'
+  [[ ! -f "$d/dismissed.json" ]] || anfs_field dismissed "by $(_ib_f .actor "$d/dismissed.json")"
+  anfs_field redispatch "anfs inbox redispatch ${d: -8} [--note TEXT]" "a run after all$( if [[ "$state" == submitted ]]; then echo ': out of the rate'\''s hold now'
         elif [[ "$out" == inbox ]]; then echo ', in the same job; the note is its prompt'\''s last part'; fi )"
-  printf 'dismiss:    anfs inbox dismiss %s --reason TEXT (nobody will)\n' "${d: -8}"
+  anfs_field dismiss "anfs inbox dismiss ${d: -8} --reason TEXT" "nobody will"
+  anfs_detail
 }
 
 # Who answers: the actor and --as as the events record them

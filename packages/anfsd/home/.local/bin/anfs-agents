@@ -74,7 +74,10 @@ cli_cmd unhandled "The events a rule rejected for its queue or rate, never run
 The events a rule rejected for its queue or its rate and never ran: EVENT
 SUBJECT RULE (space/rule) REASON AGE (anfs agents redispatch takes them)" \
   --table "EVENT:event SUBJECT:subject RULE:rule REASON:reason AGE:age :space"
-cli_cmd show "A run: its record, the event that started it, its command line, its job" --arg "run"
+# show's text through lib/anfs/detail.sh; its --json is the run's records as written
+cli_cmd show "A run: its record, the event that started it, its command line, its job" --arg "run" \
+  --detail-json records --detail "run:Name status rule as event job repos[] cwd submitted started ended pid \
+attempt held redispatch land landed[] events files approvals[] summary command event_record:Event_record"
 cli_cmd logs "A run's output as text (claude's stream rendered; --json: as written)" \
   --opt "-f --follow: Keep printing" --arg "run"
 cli_cmd stop "Stop a run
@@ -234,40 +237,51 @@ cmd_show() {
     yq -p json -o tsv '[.id, .state, .reason, .detail, .rule, .space, .space_id, .address, .harness, .model,
       .event_type, .subject, .actor, .event, .job, ((.repos // []) | join(" ")), .cwd, .submitted, .started, .ended,
       .exit, .pid, .pgid, .attempt, .retries] | map(. // "" | tostring | sub("^$"; "-"))' "$rec")
-  printf 'run:       %s\n' "$id"
-  printf 'status:    %s%s%s\n' "$state" "$([[ "$reason" == - ]] || printf ' (%s)' "$reason")" "$([[ "$detail" == - ]] || printf ': %s' "$detail")"
-  printf 'rule:      %s in %s (%s)\n' "$rule" "$space" "$sid"
-  printf 'as:        %s (%s%s)\n' "$addr" "$h" "$([[ "$model" == - ]] || printf ', %s' "$model")"
-  printf 'event:     %s %s by %s (%s)\n' "$etype" "$subj" "$actor" "$ev"
-  if [[ "$job" == - ]]; then printf "job:       none (the space's directory, read-only)\n"
-  else printf 'job:       %s [%s]\n' "$job" "$repos"
+  _v() { [[ "$1" == - ]] && REPLY="" || REPLY="$1"; }
+  anfs_field run "$id"
+  _v "$reason"; local note="$REPLY"
+  _v "$detail"; note+="${REPLY:+${note:+: }$REPLY}"
+  anfs_field status "$state" "$note"
+  anfs_field rule "$rule" "in $space, $sid"
+  _v "$model"; anfs_field as "$addr" "$h${REPLY:+, $REPLY}"
+  anfs_field event "$etype $subj by $actor" "$ev"
+  if [[ "$job" == - ]]; then anfs_field --text "none (the space's directory, read-only)" job ""
+  else anfs_field job "$job"
   fi
-  printf 'cwd:       %s\n' "$cwd"
-  printf 'submitted: %s\nstarted:   %s\nended:     %s%s\n' "$sub" "$st" "$en" "$([[ "$ex" == - ]] || printf ' (exit %s)' "$ex")"
-  printf 'pid:       %s, group %s\nattempt:   %s of %s\n' "$pid" "$pgid" "$att" "$(( ret + 1 ))"
+  _v "$cwd"; anfs_field cwd "$REPLY"
+  _v "$sub"; anfs_field submitted "$REPLY"
+  _v "$st"; anfs_field started "$REPLY"
+  _v "$ex"; local exn="${REPLY:+exit $REPLY}"
+  _v "$en"; anfs_field ended "$REPLY" "$exn"
+  _v "$pid"; anfs_field pid "$REPLY" "${REPLY:+group $pgid}"
+  _v "$att"; anfs_field attempt "${REPLY:+$REPLY of $(( ret + 1 ))}"
   local held hs rd
   IFS=$'\t' read -r held hs rd < <(yq -p json -o tsv '[.held, .held_since, .redispatch_by] | map(. // "" | sub("^$"; "-"))' "$rec")
-  [[ "$held" == - || "$state" != submitted ]] || printf 'held:      %s since %s\n' "$held" "$hs"
-  [[ "$rd" == - ]] || printf 'redispatch: by %s\n' "$rd"
+  [[ "$held" == - || "$state" != submitted ]] || anfs_field held "$held" "since $hs"
+  [[ "$rd" == - ]] || anfs_field redispatch "by $rd"
   # landing (04): its rule's land: steps, what anfsd does now, its approvals (anfs inbox show)
-  local land step
+  local land step a
   land=$(yq -p json -oy -r '(.land // []) | join(", ")' "$rec") step=$(yq -p json -oy -r '.step // ""' "$rec")
   if [[ -n "$land" ]]; then
-    printf 'land:      %s (verify: %s)%s\n' "$land" "$(yq -p json -oy -r '(.verify // []) | join(" ")' "$rec")" "${step:+; now: $step}"
-    yq -p json -oy -r '(.approvals // [])[]' "$rec" | while IFS= read -r a; do printf 'approval:  %s (anfs inbox show %s)\n' "$a" "${a: -8}"; done
-    [[ -z "$(yq -p json -oy -r '(.landed // []) | join(",")' "$rec")" ]] || printf 'landed:    %s\n' "$(yq -p json -oy -r '(.landed // []) | join(", ")' "$rec")"
+    anfs_field land "$land" "verify: $(yq -p json -oy -r '(.verify // []) | join(" ")' "$rec")${step:+; now: $step}"
   fi
-  if [[ -n "$(yq -p json -oy -r '.summary // ""' "$rec")" ]]; then
-    printf '\nsummary:\n%s\n' "$(yq -p json -oy -r '.summary' "$rec")"
-  fi
-  printf '\ncommand:\n'
-  yq -p json -oy -r '(.argv // [])[] | sub("\n"; " ")' "$rec" |
-    awk '{ if (length($0) > 120) print "  " substr($0, 1, 117) "..."; else print "  " $0 }'
-  printf '\nevent:\n  %s\n' "$(cat "$d/event.json" 2>/dev/null || echo -)"
   _ag_pending "$d"
-  printf '\nits events: %s ingested, %s refused%s\n' "$(yq -p json -oy -r '.events_ingested // 0' "$rec")" \
-    "$(yq -p json -oy -r '.events_refused // 0' "$rec")" "$( (( REPLY == 0 )) || printf ', %s bytes not ingested' "$REPLY")"
-  printf '\nfiles: %s\n' "$(anfs_display "$d")"
+  anfs_field events "$(yq -p json -oy -r '.events_ingested // 0' "$rec") ingested, $(yq -p json -oy -r '.events_refused // 0' "$rec") refused$( (( REPLY == 0 )) || printf ', %s bytes not ingested' "$REPLY")"
+  anfs_field files "$d"
+  [[ "$job" == - ]] || anfs_items repos $repos
+  if [[ -n "$land" ]]; then
+    while IFS= read -r a; do
+      [[ -z "$a" ]] || anfs_entry approvals "$a" "anfs inbox show ${a: -8}"
+    done < <(yq -p json -oy -r '(.approvals // [])[]' "$rec")
+    local -a landed=()
+    mapfile -t landed < <(yq -p json -oy -r '(.landed // [])[]' "$rec")
+    anfs_items landed ${landed[@]+"${landed[@]}"}
+  fi
+  anfs_block summary "$(yq -p json -oy -r '.summary // ""' "$rec")"
+  anfs_block command "$(yq -p json -oy -r '(.argv // [])[] | sub("\n"; " ")' "$rec" |
+    awk '{ if (length($0) > 120) print substr($0, 1, 117) "..."; else print $0 }')"
+  anfs_block event_record "$(cat "$d/event.json" 2>/dev/null || echo -)"
+  anfs_detail
 }
 
 # The bytes of a run's spool (events/<scope>/<month>.jsonl) past its cursors (cursors.json), into

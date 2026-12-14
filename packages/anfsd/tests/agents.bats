@@ -107,14 +107,15 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   ag show 0000ccc3
   [ "$status" -eq 0 ]
   [ -z "$stderr" ]
-  [ "${lines[0]}" = "run:       $ID3" ]
-  [ "${lines[1]}" = "status:    completed" ]
-  [ "${lines[2]}" = "rule:      fix-core-report in anfs-dev (abcde23456)" ]
-  [ "${lines[3]}" = "as:        anfs-dev/maintainer (claude, opus)" ]
-  [[ "$output" == *"job:       fix-r-1 [core]"* ]]
-  [[ "$output" == *$'summary:\nFixed it.'* ]]
-  [[ "$output" == *$'command:\n  claude\n  -p\n  --\n  Fix it.  --- footer xxx'*'...'* ]]
-  [[ "$output" == *'"type":"io.anfs.report.filed"'* ]]
+  [ "${lines[0]}" = "Name: $ID3" ]
+  [ "${lines[1]}" = "Status: completed" ]
+  [ "${lines[2]}" = "Rule: fix-core-report (in anfs-dev, abcde23456)" ]
+  [ "${lines[3]}" = "As: anfs-dev/maintainer (claude, opus)" ]
+  [[ "$output" == *$'\nJob: fix-r-1\n'* ]]
+  [[ "$output" == *$'\nRepos:\n  - core\n'* ]]
+  [[ "$output" == *$'\nSummary:\n  Fixed it.'* ]]
+  [[ "$output" == *$'Command:\n  claude\n  -p\n  --\n  Fix it.  --- footer xxx'*'...'* ]]
+  [[ "$output" == *$'\nEvent record:\n  {'*'"type":"io.anfs.report.filed"'* ]]
   ag show "$ID3"
   [ "$status" -eq 0 ]
   ag --json show 0000ccc3
@@ -279,12 +280,12 @@ JSON
   printf '{"abcde23456/2026-10.jsonl":8,"host/2026-10.jsonl":8,"#ingested":3}\n' > "$RUNS/$ID1/cursors.json"
   ag show 0000aaa1
   [ "$status" -eq 0 ]
-  [[ "$output" == *"held:      queue since $NOW"* ]]
-  [[ "$output" == *"redispatch: by shell:person"* ]]
-  [[ "$output" == *"its events: 3 ingested, 1 refused, 8 bytes not ingested"* ]]
+  [[ "$output" == *$'\nHeld: queue (since '"$NOW)"* ]]
+  [[ "$output" == *$'\nRedispatch: by shell:person\n'* ]]
+  [[ "$output" == *$'\nEvents: 3 ingested, 1 refused, 8 bytes not ingested\n'* ]]
   printf '{"abcde23456/2026-10.jsonl":16,"host/2026-10.jsonl":8}\n' > "$RUNS/$ID1/cursors.json"
   ag show 0000aaa1
-  [[ "$output" == *"its events: 3 ingested, 1 refused"$'\n'* ]]
+  [[ "$output" == *$'\nEvents: 3 ingested, 1 refused\n'* ]]
 }
 
 @test "rules: a space whose dispatcher is none shows off" {
@@ -360,8 +361,8 @@ redispatch_log() {
   [[ "${lines[1]}" == "0000bbb2	working (verify)	"* ]]
   ag show 0000aaa1
   [ -z "$stderr" ]  # yq 4.48+ warns on -p json of a .json file with no -o (r-20261024-3)
-  [[ "$output" == *"land:      merge, install (verify: anfs work run fix-r-1 core -- packages/anfs/tests/all); now: merge"* ]]
-  [[ "$output" == *"approval:  01a16b00-0000-7000-8000-0000000a0001 (anfs inbox show 000a0001)"* ]]
+  [[ "$output" == *$'\nLand: merge, install (verify: anfs work run fix-r-1 core -- packages/anfs/tests/all; now: merge)\n'* ]]
+  [[ "$output" == *$'\nApprovals:\n  - 01a16b00-0000-7000-8000-0000000a0001  (anfs inbox show 000a0001)'* ]]
   # anfsd: a process that notes each SIGUSR1
   bash -c 'trap "echo usr1 >> \"$1\"" USR1; while :; do sleep 0.1; done' _ "$T/usr1" &
   local pid=$!

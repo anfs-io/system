@@ -443,10 +443,11 @@ _tc_static() {
   # a detail view goes through lib/anfs/detail.sh: no anfs_result in a cmd_*show* (the old way);
   # the dynamic half (_tc_detail) reports it
   _TC_SHOW_RESULT=$(awk '
-    /^[[:space:]]*(function[[:space:]]+)?cmd_[A-Za-z0-9_]*show[A-Za-z0-9_]*[[:space:]]*\(\)/ { inside = 1 }
-    inside && /anfs_result/ && !/^[[:space:]]*#/ { print FILENAME ":" FNR; n++ }
+    /^[[:space:]]*(function[[:space:]]+)?cmd_[A-Za-z0-9_]*show[A-Za-z0-9_]*[[:space:]]*\(\)/ {
+      inside = 1; fn = $0; sub(/^[[:space:]]*(function[[:space:]]+)?/, "", fn); sub(/[[:space:]]*\(.*/, "", fn) }
+    inside && /anfs_result/ && !/^[[:space:]]*#/ { print fn "=" FILENAME ":" FNR; n++ }
     inside && /^}/ { inside = 0 }
-    n >= 3 { exit }' "${blind[@]}" 2>/dev/null | sed -E "s|^$pkg/home/||" | tr '\n' ' ')
+    n >= 9 { exit }' "${blind[@]}" 2>/dev/null | sed -E "s|=$pkg/home/|=|" | tr '\n' ' ')
   # a tool that records who asked (record.sh) takes --by: the dynamic half checks the commands
   _TC_RECORDS=false
   ! grep -vE '^[[:space:]]*#' <<< "$srcs" |
@@ -663,6 +664,17 @@ _tc_detail() {
     _tc_row "$t" detail-text skip "no detail view" "$id" ""
     return 0
   fi
+  # anfs_result in a cmd_*show*, but a command declared --detail text (its JSON is its own)
+  local r fn shows=""
+  for r in ${_TC_SHOW_RESULT:-}; do
+    fn="${r%%=*}"
+    for name in "${!details[@]}"; do
+      key="${name// /_}"
+      [[ "cmd_${key//-/_}" != "$fn" ]] || { [[ "${details[$name]}" == text ]] && continue 2; break; }
+    done
+    shows+="${r#*=} "
+  done
+  _TC_SHOW_RESULT="$shows"
   if [[ ${#missing[@]} -gt 0 || -n "${_TC_SHOW_RESULT:-}" ]]; then
     _tc_row "$t" detail fail "$(_tc_join "${missing[*]:+no --detail: $(_tc_some "${missing[@]}")}" \
       "${_TC_SHOW_RESULT:+anfs_result in a cmd_*show*: ${_TC_SHOW_RESULT% }}")" "$id" ""

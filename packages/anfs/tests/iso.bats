@@ -555,13 +555,23 @@ EOF
   iso pull debian
   run iso catalog show debian
   [ "$status" -eq 0 ]
-  [[ "$output" == *"catalog:       ~/.local/share/anfs/sources/hi/isos/isos.yml"* ]]
-  [[ "$output" == *"file:          ~/.cache/anfs/isos/debian.iso"* ]]
-  [[ "$output" == *"state:         present"* ]]
-  [[ "$output" == *"sha256:        $SHA"* ]]
+  [ "${lines[0]}" = "Name: hi/debian" ]
+  [[ "$output" == *$'\nCatalog: ~/.local/share/anfs/sources/hi/isos/isos.yml\n'* ]]
+  [[ "$output" == *$'\nFile: ~/.cache/anfs/isos/debian.iso\n'* ]]
+  [[ "$output" == *$'\nStatus: present ('* ]]
+  [[ "$output" == *$'\nSha256: '"$SHA"* ]]
+  # --json: catalog list's keys first, the paths whole; always an array
+  ANFS_JSON=1 run iso catalog show debian
+  [ "$(yq -p json -r '.[0] | [.iso, .status, .file, .catalog] | join(" ")' <<< "$output")" = \
+    "hi/debian present $STORE/debian.iso $HOME/.local/share/anfs/sources/hi/isos/isos.yml" ]
+  [ "$(yq -p json -r '.[0].sha256' <<< "$output")" = "$SHA" ]
   run iso catalog show pve
-  [ "$(grep -c '^url:' <<< "$output")" -eq 2 ]
-  [[ "$output" == *"sha256:        not recorded"* ]]
+  [[ "$output" == *$'\nURLs:\n  - '*$'\n  - '* ]]
+  [ "$(grep -c '^  - ' <<< "$(sed -n '/^URLs:/,/^$/p' <<< "$output")")" -eq 2 ]
+  [[ "$output" == *$'\nSha256: not recorded'* ]]
+  ANFS_JSON=1 run iso catalog show pve
+  [ "$(yq -p json -r '.[0].url | length' <<< "$output")" = 2 ]
+  [ "$(yq -p json -r '.[0].sha256' <<< "$output")" = null ]
   [ "$(iso path pve)" = "$STORE/proxmox.iso" ]
   run iso path nope
   [ "$status" -eq 1 ]
@@ -574,11 +584,13 @@ EOF
   printf -- '- id: deb\n  url: https://x/debian.iso\n' > "$HOME/.config/anfs/isos.yml"
   run iso catalog show 'deb*'
   [ "$status" -eq 0 ]
-  [ "$(grep -c '^id:' <<< "$output")" -eq 2 ]
-  [[ "$output" == "id:            deb"*"same file:     debian"*$'\n\n'"id:            debian"*"same file:     deb"* ]]
+  [ "$(grep -c '^Name:' <<< "$output")" -eq 2 ]
+  [[ "$output" == "Name: local/deb"*$'Same file:\n  - debian\n\nName: hi/debian'*$'Same file:\n  - deb' ]]
+  ANFS_JSON=1 run iso catalog show 'deb*'
+  [ "$(yq -p json -r '[.[].iso] | join(" ")' <<< "$output")" = "local/deb hi/debian" ]
   run iso catalog show pve old
-  [ "$(grep -c '^id:' <<< "$output")" -eq 2 ]
-  [[ "$output" != *"same file:"* ]]
+  [ "$(grep -c '^Name:' <<< "$output")" -eq 2 ]
+  [[ "$output" != *"Same file:"* ]]
   run iso catalog show 'nothing*'
   [ "$status" -eq 1 ]
   [[ "$output" == *"no ISO in the catalog matches nothing*"* ]]
@@ -848,13 +860,19 @@ EOF
 @test "iso catalog show: a product's steps and templates, then each architecture's release; completion offers the releases" {
   publisher
   run iso catalog show deb
-  [[ "$output" == *"arch:          amd64=amd64, arm64=arm64"* ]]
-  [[ "$output" == *"find:          https://x/cur/{arch}/SHA256SUMS"* ]]
-  [[ "$output" == *"amd64:         no release found yet (iso catalog update deb)"* ]]
+  [[ "$output" == *$'\nArchitectures:\n  - amd64=amd64\n  - arm64=arm64\n'* ]]
+  [[ "$output" == *$'\nFind:\n  - https://x/cur/{arch}/SHA256SUMS'* ]]
+  [[ "$output" == *$'\nStatus: unresolved\n'* ]]
+  [[ "$output" == *$'\n  - amd64: no release found yet (iso catalog update deb)'* ]]
+  # every checksum_url a list item: none at column 0 with no label
+  not grep -qE '^https?:' <<< "$output"
   iso catalog update deb >/dev/null
   run iso catalog show deb
-  [[ "$output" == *"amd64:         13.10.0, found "* ]]
-  [[ "$output" == *"debian-13.10.0-amd64-netinst.iso (missing)"* ]]
+  [[ "$output" == *$'\n  - amd64: 13.10.0, found '* ]]
+  [[ "$output" == *"debian-13.10.0-amd64-netinst.iso (missing"* ]]
+  ANFS_JSON=1 run iso catalog show deb
+  [ "$(yq -p json -r '.[0].releases[0] | .architecture + " " + .version + " " + .state' <<< "$output")" = "amd64 13.10.0 missing" ]
+  [ "$(yq -p json -r '.[0].product' <<< "$output")" = true ]
   # the releases once an @ is typed; the ids alone before
   run complete_iso
   [[ "$output" != *"deb@"* ]]

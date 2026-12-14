@@ -849,7 +849,8 @@ store does not have: iso catalog ls --status=missing" --alias ls \
 
 An id, or a glob over the ids. A product shows its find: steps and templates,
 then per architecture the release found; a fixed entry its URLs and sum, and
-the other ids that name the same file." --arg "iso..."
+the other ids that name the same file." --arg "iso..." \
+    --detail "$ANFS_ISO_SHOW_DETAIL" --detail-json array
   cli_cmd "catalog add" "Add an entry of your own, from a URL or a file
 
 In ~/.config/anfs/isos.yml, first in priority. A URL is recorded, and fetched
@@ -1207,8 +1208,17 @@ _anfs_iso_resolve() {
   done
 }
 
+# iso catalog show <id|glob>... (lib/anfs/detail.sh): each entry, iso catalog list's keys first
+# (iso: <source>/<id>, status, architecture, version, file, size, name, catalog), then its URLs and
+# sums; a product its find: steps and each architecture's release. --json: always an array
+ANFS_ISO_SHOW_DETAIL="iso:Name status architecture version file size:- name:Description catalog \
+checksum url[]:URLs checksum_url[]:Checksum_URLs same_file[] sha256 product?:- \
+architectures[architecture,publisher] find[from,match] releases[architecture,version,found,file,state,size,sha256]"
+! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare "catalog show" "$ANFS_ISO_SHOW_DETAIL" array
+
 cmd_iso_show() {
-  local id catalog file field value recorded size others first=true
+  local id catalog file field value recorded size others
+  local -a items=()
   local -A named=()
   local eid ename earch ever efname ekind ecat
   _anfs_iso_need
@@ -1217,63 +1227,72 @@ cmd_iso_show() {
     [[ -z "$efname" || " ${named[$efname]:-} " == *" $eid "* ]] || named[$efname]+="${named[$efname]:+ }$eid"
   done < <(_anfs_iso_entries)
   for id in "${_ANFS_ISO_IDS[@]}"; do
-    $first || echo
-    first=false
     catalog=$(_anfs_iso_catalog_of "${id%%@*}") || _anfs_iso_unknown "$id"
-    echo "id:            $id"
+    anfs_field iso "$(anfs_iso_qualified "$id")"
+    anfs_field name "$(anfs_iso_get "$id" name)"
     if _anfs_iso_is_product "$id"; then
       _anfs_iso_show_product "$id" "$catalog"
+      anfs_detail
       continue
     fi
+    anfs_field product false
     file=$(anfs_iso_file "$id") || return 1
     recorded=""
     [[ ! -f "$file.sha256" ]] || recorded=$(cat "$file.sha256")
     size=$(_anfs_iso_size "$file")
-    for field in name architecture version url checksum checksum_url; do
-      while IFS= read -r value; do
-        [[ -z "$value" ]] || printf '%-14s %s\n' "$field:" "$value"
-      done < <(anfs_iso_get "$id" "$field")
+    anfs_field architecture "$(anfs_iso_get "$id" architecture)"
+    anfs_field version "$(anfs_iso_get "$id" version)"
+    anfs_field checksum "$(anfs_iso_get "$id" checksum)"
+    anfs_field catalog "$catalog"
+    anfs_field file "$file"
+    anfs_field status "$(_anfs_iso_state "$file")" "$size"
+    anfs_field size "$(_anfs_iso_bytes "$file")"
+    anfs_field --text "${recorded:-not recorded}" sha256 "$recorded"
+    for field in url checksum_url; do
+      mapfile -t items < <(anfs_iso_get "$id" "$field")
+      anfs_items "$field" ${items[@]+"${items[@]}"}
     done
-    echo "catalog:       $(anfs_display "$catalog")"
-    echo "file:          $(anfs_display "$file")"
     others=" ${named[${file##*/}]:-} "
     others="${others// ${id%%@*} / }"
-    others="${others# }"
-    others="${others% }"
-    [[ -z "$others" ]] || echo "same file:     $others"
-    echo "state:         $(_anfs_iso_state "$file")${size:+ ($size)}"
-    echo "sha256:        ${recorded:-not recorded}"
+    read -ra items <<< "$others"
+    anfs_items same_file ${items[@]+"${items[@]}"}
+    anfs_detail
   done
+  anfs_detail_end
 }
 
 # A product's entry: its steps and templates, then per architecture the release the cache has
 _anfs_iso_show_product() {
-  local id="$1" catalog="$2" value pair version file sha names date f size
-  local -a ps=()
-  value=$(anfs_iso_get "$id" name)
-  [[ -z "$value" ]] || echo "name:          $value"
-  echo "arch:          $(_anfs_iso_arch_pairs "$id" | sed 's/,/, /g')"
-  while IFS="$ANFS_US" read -r f value; do
-    echo "find:          $f"
-    echo "  match:       $value"
-  done < <(ID="${id%%@*}" SEP="$ANFS_US" yq -r '.[] | select(.id == strenv(ID)) | .find[] | [.from // "", .match // ""] | join(strenv(SEP))' "$catalog" 2>/dev/null)
-  echo "file:          $(anfs_iso_get "$id" file)"
-  while IFS= read -r value; do
-    [[ -z "$value" ]] || echo "url:           $value"
-  done < <(anfs_iso_get "$id" url)
-  value=$(anfs_iso_get "$id" checksum_url)
-  [[ -z "$value" ]] || echo "checksum_url:  $value"
-  echo "catalog:       $(anfs_display "$catalog")"
+  local id="$1" catalog="$2" value pair version file sha names date f size found=false
+  local -a ps=() items=()
+  anfs_field product true
+  anfs_field --label File file "$(anfs_iso_get "$id" file)"
+  anfs_field catalog "$catalog"
   IFS=, read -r -a ps <<< "$(_anfs_iso_arch_pairs "$id")"
+  for pair in "${ps[@]}"; do
+    ! _anfs_iso_cached "${id%%@*}" "${pair%%=*}" >/dev/null || found=true
+  done
+  # the list's status for a product none of whose releases is found yet
+  $found || anfs_field status unresolved
+  for pair in ${ps[@]+"${ps[@]}"}; do
+    anfs_entry --text "$pair" architectures "${pair%%=*}" "" "publisher=${pair#*=}"
+  done
+  while IFS="$ANFS_US" read -r f value; do
+    anfs_entry find "$f" "${value:+match $value}" "match=$value"
+  done < <(ID="${id%%@*}" SEP="$ANFS_US" yq -r '.[] | select(.id == strenv(ID)) | .find[] | [.from // "", .match // ""] | join(strenv(SEP))' "$catalog" 2>/dev/null)
+  mapfile -t items < <(anfs_iso_get "$id" url)
+  anfs_items url ${items[@]+"${items[@]}"}
+  mapfile -t items < <(anfs_iso_get "$id" checksum_url)
+  anfs_items checksum_url ${items[@]+"${items[@]}"}
   for pair in "${ps[@]}"; do
     if IFS=$'\t' read -r version file sha names date < <(_anfs_iso_cached "${id%%@*}" "${pair%%=*}"); then
       f="$ANFS_ISO_HOME/$file"
       size=$(_anfs_iso_size "$f")
-      printf '%-14s %s\n' "${pair%%=*}:" "$version, found $date"
-      printf '  %-12s %s\n' "file:" "$(anfs_display "$f") ($(_anfs_iso_state "$f")${size:+, $size})"
-      printf '  %-12s %s\n' "sha256:" "${sha:-none found}"
+      anfs_entry --text "${pair%%=*}: $version, found $date" releases "${pair%%=*}" \
+        "$(anfs_display "$f") ($(_anfs_iso_state "$f")${size:+, $size}); sha256 ${sha:-none found}" \
+        "version=$version" "found=$date" "file=$f" "state=$(_anfs_iso_state "$f")" "size=$(_anfs_iso_bytes "$f")" "sha256=$sha"
     else
-      printf '%-14s %s\n' "${pair%%=*}:" "no release found yet (iso catalog update ${id%%@*})"
+      anfs_entry --text "${pair%%=*}: no release found yet (iso catalog update ${id%%@*})" releases "${pair%%=*}"
     fi
   done
 }

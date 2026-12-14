@@ -173,33 +173,32 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   ib show 000a0001
   [ "$status" -eq 0 ]
   [ -z "$stderr" ]  # yq 4.48+ warns on -p json of a .json file with no -o (r-20261024-3)
-  [ "${lines[0]}" = "approval:  $A1" ]
-  [ "${lines[1]}" = "step:      merge, yours: person" ]
-  [[ "$output" == *'trigger:   report.filed r-1 "It broke" ('"$EV1"')'* ]]
-  [[ "$output" == *"run:       $RUN1: rule fix-core-report, anfs-dev/maintainer (claude), auth-required"* ]]
-  [[ "$output" == *$'summary:\nFixed it.'* ]]
-  [[ "$output" == *"  core     aaaaaaa..bbbbbbb  3 commits, 7 files"*"source core)"* ]]
-  [[ "$output" == *"would expire: gone (no branch fix-r-1)"* ]]
-  [[ "$output" == *$'commits:\n  core aaaaaaa..bbbbbbb\n  bbbbbbb fix it'* ]]
-  [[ "$output" == *"WARNING: this merge changes a space.yml"*"core: spaces/space.yml (approvals)"* ]]
-  [[ "$output" == *"verify:    anfs work run fix-r-1 core -- packages/anfs/tests/all: exit 0"*"747 passed"* ]]
-  [[ "$output" == *$'approve runs:\n  git -C '"$T/origin merge --ff-only $H40"$'\n  then anfs report close r-1 --commit '"$H40"' --source core'* ]]
-  [[ "$output" == *$'by hand (anfsd does not):\n  core: containers/ui changed'* ]]
-  [[ "$output" == *$'then (each its own approval):\n  install: ppm install core/pcm -y'* ]]
+  [ "${lines[0]}" = "Name: $A1" ]
+  [ "${lines[1]}" = "Step: merge (yours: person)" ]
+  [[ "$output" == *$'\nTrigger: report.filed r-1 "It broke" ('"$EV1)"* ]]
+  [[ "$output" == *$'\nRun: '"$RUN1 (rule fix-core-report, anfs-dev/maintainer (claude), auth-required)"* ]]
+  [[ "$output" == *$'\nSummary:\n  Fixed it.'* ]]
+  [[ "$output" == *$'\nRepos:\n  - core aaaaaaa..bbbbbbb  3 commits, 7 files  ('*"source core; would expire: gone (no branch fix-r-1))"* ]]
+  [[ "$output" == *$'\nCommits:\n  core aaaaaaa..bbbbbbb\n  bbbbbbb fix it'* ]]
+  [[ "$output" == *$'\nWARNING: this merge changes a space.yml (what agents may do, who answers):\n  core: spaces/space.yml (approvals)'* ]]
+  [[ "$output" == *$'\nVerify: anfs work run fix-r-1 core -- packages/anfs/tests/all: exit 0'*"747 passed"* ]]
+  [[ "$output" == *$'\nApprove runs:\n  git -C '"$T/origin merge --ff-only $H40"$'\n  then anfs report close r-1 --commit '"$H40"' --source core'* ]]
+  [[ "$output" == *$'\nBy hand (anfsd does not):\n  - core: containers/ui changed'* ]]
+  [[ "$output" == *$'\nThen (each its own approval):\n  - install: ppm install core/pcm -y'* ]]
   ib --json show 000a0001
   run yq -p json -r '.approval.step + " " + .run.state + " " + (.verify_tail | length | tostring)' <<< "$output"
   [ "$output" = "merge auth-required 3" ]
   # a policy: the values, terminal only
   approval "$A3" policy requested "$NOW" '"was":"merge=person,install=person,push=person","now":"merge=auto,install=person,push=person","terminal":true,"run":""'
   ib show 000a0003
-  [[ "$output" == *"answered only at a terminal: anfs inbox approve 000a0003, the id typed back"* ]]
-  [[ "$output" == *$'in force: merge=person,install=person,push=person\n  the file: merge=auto,install=person,push=person'* ]]
+  [[ "$output" == *$'\nTerminal: answered only at a terminal: anfs inbox approve 000a0003, the id typed back\n'* ]]
+  [[ "$output" == *$'\nPolicy of anfs-dev:\n  In force: merge=person,install=person,push=person\n  The file: merge=auto,install=person,push=person'* ]]
   # unhandled work
   runrec 01a16a00-0000-7000-8000-0000000000b1 rejected stale "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e1 r-2
   ib show 000000b1
-  [[ "$output" == *"item:      01a16a00-0000-7000-8000-0000000000b1 (unhandled dispatch work)"* ]]
-  [[ "$output" == *"state:     rejected (stale): the event is 31h old"* ]]
-  [[ "$output" == *"redispatch: anfs inbox redispatch 000000b1"* ]]
+  [ "${lines[0]}" = "Name: 01a16a00-0000-7000-8000-0000000000b1 (unhandled dispatch work)" ]
+  [[ "$output" == *$'\nState: rejected (stale: the event is 31h old'* ]]
+  [[ "$output" == *$'\nRedispatch: anfs inbox redispatch 000000b1'* ]]
   ib show ffffffff
   [ "$status" -eq 2 ]
   ib show 'x;y'
@@ -319,11 +318,11 @@ JSON
   [[ "${lines[1]}" == "000000c2	dispatch	anfs-dev	report.filed r-8 for fix-core-report (needs-decision: keep the flag?)	-	"*"	decide" ]]
   ANFS_TABLE= ib show 000000c1
   [ "$status" -eq 0 ]
-  [[ "$output" == *"state:     failed (verify), yours: verify failed again: exit 3: the tests broke"* ]]
-  [[ "$output" == *"verdict:   fixed: the flag"* ]]
-  [[ "$output" == *"redispatched by anfsd"* ]]
-  [[ "$output" == *"  12 passed, 1 failed"* ]]
-  [[ "$output" == *"redispatch: anfs inbox redispatch 000000c1 [--note TEXT] (a run after all, in the same job"* ]]
+  [[ "$output" == *$'\nState: failed (verify; yours: verify failed again: exit 3: the tests broke)\n'* ]]
+  [[ "$output" == *$'\nVerdict: fixed (the flag)\n'* ]]
+  [[ "$output" == *$'\nRedispatched by: anfsd\n'* ]]
+  [[ "$output" == *$'\n  12 passed, 1 failed'* ]]
+  [[ "$output" == *$'\nRedispatch: anfs inbox redispatch 000000c1 [--note TEXT] (a run after all, in the same job'* ]]
   ib redispatch 000000c2 --note "keep it" -y
   [ "$status" -eq 0 ]
   [ "$(cat "$STUB/agents.calls")" = "redispatch 01a169de-e9bb-7000-8000-0000000000f2 fix-core-report --again --note keep it -y" ]
