@@ -807,7 +807,10 @@ _tilde() { anfs_display "$1"; }
 #
 # A filter: JSON lines in, JSON lines out, until EOF (plan 02 puts it behind a socket). A request:
 #   {"run":["ppm","list"]}                 {"exit":0,"data":<--json output>} or {"exit":0,"out":"..."}
-#   {"run":[...],"stream":true}            {"out":"<line>"} per line of stdout+stderr, then {"exit":N}
+#   {"run":["ppm","install","x"]}          {"exit":0,"data":[<each line of its --json>]}: an action's
+#                                          JSON Lines (units/cli/09), or "out" when it printed text
+#   {"run":[...],"stream":true}            {"out":"<line>"} per line of stdout+stderr, then {"exit":N};
+#                                          an action's JSON line is {"data":<the object>}
 #   {"run":[...],"yes":true}               the same with -y (before a --, else at the end)
 #   {"version":true}                       {"anfs":"0.2.9","tools":{"ppm":"0.2.5",...}}
 # A failed run is {"exit":N,"error":"<last stderr line>"}; 77 adds "needs":"terminal" and the
@@ -818,8 +821,9 @@ _tilde() { anfs_display "$1"; }
 # list|ls, show, status, path, validate, --version, version (in a group too: pmm image list;
 # through anfs: anfs package list), rules and match (anfs agents: they start nothing), and logs
 # without -f (anfs bus logs). anfs inbox's ls and show are reads; its answers (approve, refuse,
-# redispatch, dismiss) and request are writes, and what needs a terminal answers 77. A read gets --json and
-# ANFS_LOG=off; every run has stdin
+# redispatch, dismiss) and request are writes, and what needs a terminal answers 77. Every run gets
+# --json but a stream of a read (its text, as a person reads it); a read also ANFS_LOG=off. The
+# command a 77 names is the request's, without the --json. Every run has stdin
 # /dev/null, ANFS_RPC=1 (no terminal: confirm and sudo exit 77) and ANFS_RPC_TIMEOUT seconds
 # (60; a stream has none).
 
@@ -892,15 +896,24 @@ _rpc_run() {
     for (( i = 0; i < ${#args[@]}; i++ )); do [[ "${args[i]}" != -- ]] || break; done
     args=(${args[@]+"${args[@]:0:i}"} -y ${args[@]+"${args[@]:i}"})
   fi
-  if $read && ! $stream; then args=(--json ${args[@]+"${args[@]}"}); fi
   _rpc_arr "$tool" ${args[@]+"${args[@]}"}
-  local cmd="$REPLY" dir="$RPC_TMP/run"
+  local cmd="$REPLY" dir="$RPC_TMP/run" obj
+  # --json: a read's list or view; an action's JSON Lines (units/cli/09), streamed or not
+  if ! $read || ! $stream; then args=(--json ${args[@]+"${args[@]}"}); fi
   rm -rf "$dir"; mkdir -p "$dir"
 
   if $stream; then
     set +e
     ( ! $read || export ANFS_LOG=off; exec "$bin" ${args[@]+"${args[@]}"} </dev/null 2>&1 ) |
-      while IFS= read -r line || [[ -n "$line" ]]; do _rpc_str "$line"; printf '{"out":%s}\n' "$REPLY"; done
+      while IFS= read -r line || [[ -n "$line" ]]; do
+        # an action's object, as one line (stderr's text never starts with {)
+        if ! $read && [[ "$line" == '{'*'}' ]] &&
+          obj=$(printf '%s' "$line" | yq -p json -o json -I0 '.' 2>/dev/null) && [[ "$obj" == '{'* ]]; then
+          printf '{"data":%s}\n' "$obj"
+          continue
+        fi
+        _rpc_str "$line"; printf '{"out":%s}\n' "$REPLY"
+      done
     rc=${PIPESTATUS[0]}
     set -e
   else
@@ -940,7 +953,16 @@ _rpc_run() {
   else
     local data first
     first=$(tr -d ' \t\n\r' < "$dir/out" | head -c 1)
-    if $read && [[ "$first" == [\[\{] ]] && data=$(yq -p json -o json -I0 . "$dir/out" 2>/dev/null); then
+    # a read's one JSON value (a list, a view) is the data; several (JSON Lines: an action's, or
+    # a read that says what it did, validate) are an array of them, in order
+    if $read && [[ "$first" == [\[\{] ]] && data=$(yq -p json -o json -I0 . "$dir/out" 2>/dev/null) &&
+      [[ "$data" != *$'\n'* ]]; then
+      printf '{"exit":0,"data":%s}\n' "$data"
+    elif ! $read && [[ -z "$first" ]]; then
+      # an action that printed nothing
+      printf '{"exit":0,"data":[]}\n'
+    elif [[ "$first" == '{' ]] && ! grep -qv '^[[:space:]]*\({.*}\)\{0,1\}[[:space:]]*$' "$dir/out" &&
+      data=$(yq ea -p json -o json -I0 '[.]' "$dir/out" 2>/dev/null); then
       printf '{"exit":0,"data":%s}\n' "$data"
     else
       local out

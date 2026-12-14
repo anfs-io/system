@@ -25,6 +25,22 @@
 #                                failed one), anfs_summary and anfs_next print nothing; errors,
 #                                warnings and data (a list, show, --json) still do
 #
+# An action's --json (units/cli/09) is JSON Lines from the same calls, one object per line on
+# stdout, so every tool has it with no code of its own (anfs_json_lines: --json, and the running
+# command is no list or detail view, which print their own):
+#
+#   anfs_item     {"item":"stack/git","status":"installed","detail":"0.3.0"}   (detail null: none)
+#   anfs_info     {"info":"..."}
+#   anfs_note     {"note":"..."}         (not on stderr)
+#   anfs_warn     {"warning":"..."}      (not on stderr)
+#   anfs_summary  {"summary":"Installed 2 packages","counts":{"installed":1,"kept":1},"exit":0}
+#   anfs_next     {"next":"ppm show stack/git"}
+#
+# The summary waits for the end of the run (the EXIT trap), so its exit is the run's; a next given
+# after it follows it. counts are the anfs_item statuses so far. -q changes none of it (it is data).
+# stderr stays text: errors (anfs_die, anfs_fail, an error's next:), a failed child's lines, and
+# -v's children's output. table.sh's anfs_result is one more line, {"result":{...}}.
+#
 # Colour (one map, every tool; anfs_color_on, anfs_paint), as other tools decide it: on a
 # terminal only; NO_COLOR (any value) or CLICOLOR=0 turns it off; CLICOLOR_FORCE or FORCE_COLOR
 # (non-empty, not 0) turns it on through a pipe; the global --color=auto|always|never beats them
@@ -137,12 +153,16 @@ anfs_on_exit() {
 # which would log a second end. The exit status stays the tool's.
 _anfs_log_end() {
   local rc=$?
+  [[ "$BASHPID" != "$$" ]] || _anfs_jl_flush "$rc"
   [[ "$BASHPID" != "$$" ]] || _anfs_log end "$ANFS_LOG_ID $rc"
   if [[ -n "$_ANFS_EXIT_PREV" ]]; then eval "$_ANFS_EXIT_PREV"; fi
   return "$rc"
 }
 
-anfs_info() { anfs_quiet || printf '%s\n' "$*"; }
+anfs_info() {
+  if anfs_json_lines; then _anfs_jl info "$*"; return 0; fi
+  anfs_quiet || printf '%s\n' "$*"
+}
 
 # True with -q/--quiet: what an action says of itself is not printed (06's A; units/cli.md)
 anfs_quiet() { _anfs_truthy "${ANFS_QUIET:-}"; }
@@ -192,6 +212,7 @@ _anfs_say() {
 }
 
 anfs_warn() {
+  if anfs_json_lines; then _anfs_jl warning "$*"; _anfs_log warn "$*"; return 0; fi
   anfs_log_tool
   anfs_paint 2 warn "warning:"
   printf '%s: %s %s\n' "$ANFS_LOG_TOOL" "$REPLY" "$*" >&2
@@ -201,6 +222,7 @@ anfs_warn() {
 # What the tool is doing, on stderr (stdout is the command's data): no warning, logged as info.
 # -q leaves it out.
 anfs_note() {
+  if anfs_json_lines; then _anfs_jl note "$*"; _anfs_log info "$*"; return 0; fi
   ! anfs_quiet || return 0
   anfs_log_tool
   printf '%s: %s\n' "$ANFS_LOG_TOOL" "$*" >&2
@@ -249,6 +271,14 @@ anfs_next() {
   local fd=1
   [[ "${1:-}" != --err ]] || { fd=2; shift; }
   [[ -n "${1:-}" ]] || return 0
+  if (( fd == 1 )) && anfs_json_lines; then
+    _anfs_jstr "$*"
+    # after a summary that waits for the end of the run, this waits too (it follows it)
+    if [[ -n "${_ANFS_JL_SUMMARY:-}" ]]; then _ANFS_JL_AFTER+=("{\"next\":$REPLY}")
+    else printf '{"next":%s}\n' "$REPLY"
+    fi
+    return 0
+  fi
   ! anfs_quiet || return 0
   anfs_paint "$fd" cmd "$*"
   if (( fd == 2 )); then printf 'next: %s\n' "$REPLY" >&2
@@ -279,6 +309,18 @@ anfs_item() {
     failed|refused|missing|invalid|rejected) tone=error ;;
     skipped|outdated|kept|partial|stale|pending|blocked) tone=warn ;;
   esac
+  if anfs_json_lines; then
+    local j
+    _anfs_jstr "$thing"; j="{\"item\":$REPLY"
+    _anfs_jstr "$verb"; j+=",\"status\":$REPLY"
+    if [[ $# -gt 0 ]]; then _anfs_jstr "$*"; j+=",\"detail\":$REPLY}"; else j+=',"detail":null}'; fi
+    [[ -n "${_ANFS_JL_N[$verb]+x}" ]] || _ANFS_JL_ORDER+=("$verb")
+    _ANFS_JL_N[$verb]=$(( ${_ANFS_JL_N[$verb]:-0} + 1 ))
+    [[ "$tone" != error ]] || _ANFS_JL_FAILED=1
+    printf '%s\n' "$j"
+    anfs_run_report
+    return 0
+  fi
   # -q: only what failed (06's A; the run's tail and log still follow it)
   if anfs_quiet && [[ "$tone" != error ]]; then ANFS_RUN_TAIL=""; return 0; fi
   printf -v pad '%-*s' 10 "$verb"
@@ -303,6 +345,7 @@ anfs_run_report() {
 # The closing line of an action: what it did, with the time since the tool started when it is
 # a second or more ("Installed 2 packages in 41s"). Usage: anfs_summary <line>
 anfs_summary() {
+  if anfs_json_lines; then _anfs_jl_summary "$*"; return 0; fi
   ! anfs_quiet || return 0
   local t=$SECONDS
   if (( t >= 1 )); then printf '%s in %ss\n' "$*" "$t"; else printf '%s\n' "$*"; fi
@@ -338,7 +381,11 @@ anfs_run() {
   anfs_run_log
   printf -v ind '%*s' "$ANFS_ITEM_INDENT" ""
   printf '== %s: %s\n' "$label" "$*" >> "$ANFS_RUN_LOG" 2>/dev/null || true
-  if anfs_verbose; then
+  if anfs_verbose && anfs_json_lines; then
+    # --json's stdout is the action's objects: the children's lines go to stderr
+    "$@" > >(tee -a "$ANFS_RUN_LOG" | sed "s/^/$ind/" >&2) 2>&1 || rc=$?
+    wait $! 2>/dev/null || true
+  elif anfs_verbose; then
     "$@" > >(tee -a "$ANFS_RUN_LOG" | sed "s/^/$ind/") 2>&1 || rc=$?
     # the indenting process substitution has finished writing before the next line prints
     wait $! 2>/dev/null || true
@@ -361,6 +408,75 @@ anfs_run() {
     ${ANFS_RUN_DEFER:-false} || anfs_run_report
   fi
   return "$rc"
+}
+
+# --- An action's --json: JSON Lines (units/cli/09) -------------------------------------------
+
+# The statuses anfs_item gave, in the order first seen, and how many of each; whether one failed;
+# a summary waiting for the end of the run, and what follows it
+declare -gA _ANFS_JL_N=()
+_ANFS_JL_ORDER=() _ANFS_JL_FAILED=0 _ANFS_JL_SUMMARY="" _ANFS_JL_AFTER=()
+
+# True when what an action says is JSON Lines: --json was given (ANFS_JSON, cli.sh) and the
+# running command (CLI_COMMAND) is not a list (--table) or a detail view (--detail), whose --json
+# is their own (a list's note stays on stderr, so its array is all of stdout)
+anfs_json_lines() {
+  case "${ANFS_JSON:-}" in ""|0|false|no|off) return 1 ;; esac
+  local c="${CLI_COMMAND:-}"
+  [[ -n "$c" ]] || return 0
+  if declare -p CLI_TABLE &>/dev/null && [[ -n "${CLI_TABLE[$c]:-}" ]]; then return 1; fi
+  if declare -p CLI_DETAIL &>/dev/null && [[ -n "${CLI_DETAIL[$c]:-}" ]]; then return 1; fi
+  return 0
+}
+
+# A JSON string for <text>, quotes included, into REPLY (control characters as \u00XX)
+_anfs_jstr() {
+  local LC_ALL=C s="$1" out="" c i
+  s=${s//\\/\\\\} s=${s//\"/\\\"}
+  s=${s//$'\n'/\\n} s=${s//$'\r'/\\r} s=${s//$'\t'/\\t}
+  if [[ "$s" == *[$'\x01'-$'\x1f']* ]]; then
+    for (( i = 0; i < ${#s}; i++ )); do
+      c=${s:i:1}
+      [[ "$c" != [$'\x01'-$'\x1f'] ]] || printf -v c '\\u%04x' "'$c"
+      out+=$c
+    done
+    s=$out
+  fi
+  REPLY="\"$s\""
+}
+
+# One object {"<key>": "<text>"} on stdout. Usage: _anfs_jl <key> <text>
+_anfs_jl() {
+  _anfs_jstr "$2"
+  printf '{"%s":%s}\n' "$1" "$REPLY"
+}
+
+# The summary: held for the end of the run (so its exit is the run's) when this is the tool's own
+# process with its EXIT trap (anfs_log_start); else at once, its exit 1 when an item failed
+_anfs_jl_summary() {
+  local s k counts=""
+  for k in ${_ANFS_JL_ORDER[@]+"${_ANFS_JL_ORDER[@]}"}; do
+    _anfs_jstr "$k"
+    counts+=",$REPLY:${_ANFS_JL_N[$k]}"
+  done
+  _anfs_jstr "$1"
+  s="{\"summary\":$REPLY,\"counts\":{${counts#,}}"
+  if [[ -n "${_ANFS_LOG_STARTED:-}" && "$BASHPID" == "$$" ]]; then
+    _ANFS_JL_SUMMARY="$s" _ANFS_JL_AFTER=()
+  else
+    printf '%s,"exit":%d}\n' "$s" "$_ANFS_JL_FAILED"
+  fi
+}
+
+# At the end of the run (_anfs_log_end): the summary held, with the run's exit, then what followed
+# it. Never fails: stdout may be gone. Usage: _anfs_jl_flush <exit>
+_anfs_jl_flush() {
+  [[ -n "${_ANFS_JL_SUMMARY:-}" ]] || return 0
+  {
+    printf '%s,"exit":%d}\n' "$_ANFS_JL_SUMMARY" "$1"
+    [[ ${#_ANFS_JL_AFTER[@]} -eq 0 ]] || printf '%s\n' "${_ANFS_JL_AFTER[@]}"
+  } 2>/dev/null || true
+  _ANFS_JL_SUMMARY="" _ANFS_JL_AFTER=()
 }
 
 anfs_debug() {

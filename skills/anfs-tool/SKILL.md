@@ -46,7 +46,9 @@ bats packages/<name>/tests </dev/null
 the description is one string under 80 characters (quoted: a SHOULD, a `warn`), the libraries and
 `cli_cmd`, every setting the code reads is in `<name>.env` (and the config group with it), tests,
 completion, the claims rules below (`claims`, `stack-blind`, `calls`), onboarding's text (`onboard`: below), no `Error:` lines, the help's sizes per level and its 80 columns, the bare help's time, an unknown command,
-`--json` valid, a list in 80 columns, no colour when piped. Run it after every change to the
+`--json` valid (every list; every command that previews, run `-n --json`, prints JSON only), a
+list in 80 columns, the detail views (`detail`, `detail-json`, `detail-text`), no colour when
+piped. Run it after every change to the
 tool; a `fail` is not done. A script in `bin/` that is not a tool is named in `package.yml`'s
 `meta.scripts: [<name>]`; the check skips it, and takes everything else in `bin/` as a tool.
 
@@ -89,8 +91,9 @@ by someone who has never heard of anfs, ppm, vsm or fnox.
 - SHOULD give a step a `topic:` (the heading it is asked under: "About you", "Passwords") and a
   `summary` a newcomer reads ("Already set up: Your SSH key").
 
-`anfs tool check`'s `onboard` row fails a declared question with no prompt or no help, and a listed
-choice whose label is a `source/name` id.
+`anfs tool check`'s `onboard` row fails a declared question with no prompt or no help, one whose
+prompt or help names a tool (core's, or a command the package ships), one with a `source/name` id
+in its prompt, and a listed choice whose label is an id.
 
 ### Lists and output (AGENTS.md "Lists and --json", "Detail views and --json", "Messages, Debugging and the Log")
 
@@ -99,16 +102,39 @@ choice whose label is a `source/name` id.
 - MUST keep a list's default columns to what fits 80 columns; a long value (a URL, a path, a key)
   is `--json` or `--columns` only. SHOULD have at most 5 default columns.
 - MUST print every detail view (`show`, `info`, a one-object `status`) through `lib/anfs/detail.sh`
-  from a `--detail` declaration (`anfs_field`, `anfs_items`, `anfs_detail`): `Name:` first, a
-  list for whatever can hold several values, its `--json` keys the list's and more. MUST NOT
-  answer a show's `--json` with `anfs_result` or hand-written JSON. A document as written or a
-  check whose answer is its exit code declares `--detail text`.
+  from a `--detail` declaration (`anfs_field`, `anfs_items`, `anfs_entry`, `anfs_detail`). The
+  text: `Name:` first, `Status:` the list's word; whatever can hold several values a list
+  (`Label:` alone, then `  - <item>`), however many it holds; a blank line between sections;
+  an exception marked on its item (`  - jq  (not installed by ppm: kept on remove)`), what is
+  normal unmarked; who asked is `Requested by:`, a list. MUST NOT pad labels into a column or
+  repeat a label. The JSON: the list's keys, then more; a fact is a key (`by_ppm: false`), never
+  the note's words. MUST NOT answer a show's `--json` with `anfs_result` or hand-written JSON. A
+  document as written or a check whose answer is its exit code declares `--detail text`.
+- MUST make what the tool manages a first-class list (`<thing> list`, through `anfs_table`),
+  never free text inside another command's output: what a package brings in is `ppm software
+  list`, not lines in `ppm upgrade`'s. Another command that shows those things reads that list's
+  rows.
+- MUST keep one source of truth: a command that previews (`-n`) prints the lists it acts on, the
+  same rows its run acts on, each through its list's declaration (`ppm upgrade -n` is `ppm list`'s
+  and `ppm software list`'s rows); its `--json` those lists' arrays (`{"packages":[...],
+  "software":[...]}`).
 - MUST NOT rename or remove a `--json` key another tool may read; a tool reads another's list with
   `--json`, never by column.
 - MUST say an action as ppm install does: what is about to happen (when more than was named), one
   `anfs_item` per thing, `anfs_summary` when more than one or one failed, `anfs_next` when a next
   step is obvious. MUST run a child (brew, git, podman, npm) through `anfs_run`: its output never
   reaches the terminal at default verbosity.
+- MUST say an action only through those helpers (and `anfs_info`, `anfs_note`, `anfs_warn`):
+  its `--json` is then JSON Lines from the same calls, with no code of the tool's
+  (`{"item":...}`, `{"note":...}`, `{"summary":...,"counts":...,"exit":N}`, `{"next":...}`;
+  AGENTS.md "Messages"). MUST NOT `echo` or `printf` an action's lines, or write an `if
+  anfs_json_on` branch that prints JSON by hand: under `--json` stdout is nothing but JSON.
+- SHOULD end an action that made or changed one thing a caller will want by name with
+  `anfs_result`, typed by the key's end (`noted? true`, `count# 3`, `tags[] "$list"`; else a
+  string, empty null): one more line, `{"result":{...}}`.
+- MUST NOT ask a question but through `anfs_confirm`, `anfs_ask`, `anfs_choose`, `anfs_prompt` or
+  `-i`: they refuse under `--json` without `-y` (77, needs a terminal), so a program is never
+  left waiting.
 - MUST speak through `anfs_info`, `anfs_note`, `anfs_warn`, `anfs_die`/`anfs_fail` (and the
   `_next` forms): one line, `<tool>: <what is wrong>`, paths in `~` form (`anfs_display`). MUST NOT
   `echo "Error: ..."`, print banners (`==`), or "Done!".

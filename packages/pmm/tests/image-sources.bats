@@ -196,10 +196,10 @@ base: ghcr.io/x/macos:latest"
   run cli_call "image new" x --from nosuch
   [ "$status" -eq 1 ]
   [ ! -e "$PMM_IMAGES_HOME/x" ]
-  # --json: one object and nothing else
+  # --json: JSON Lines and nothing else, its result last
   ANFS_JSON=true run cli_call "image new" web2 --from d
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -r '.id + " " + .dir' <<< "$output")" = "local/web2 $PMM_IMAGES_HOME/web2" ]
+  [ "$(yq -p json -r 'select(has("result")) | .result.id + " " + .result.dir' <<< "$output")" = "local/web2 $PMM_IMAGES_HOME/web2" ]
 }
 
 @test "new --from: with its source it is that image; a plain name that is another image from there is said" {

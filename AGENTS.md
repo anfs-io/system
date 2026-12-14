@@ -936,7 +936,8 @@ the caller's `container.yml` (`toolkit: read|write`, pcm above).
 | Request | Answer |
 | --- | --- |
 | `{"run":["ppm","list"]}` | `{"exit":0,"data":<the --json output, parsed>}`, or `{"exit":0,"out":"..."}` for text |
-| `{"run":[...],"stream":true}` | `{"out":"<line>"}` per line of stdout and stderr, then `{"exit":N}` |
+| `{"run":["ppm","install","x"]}` | an action: `{"exit":0,"data":[<each line of its --json>]}` (its JSON Lines, "Messages"; `[]`: it printed nothing; a read whose `--json` is JSON Lines too, `pcm validate`), or `"out"` when it printed text |
+| `{"run":[...],"stream":true}` | `{"out":"<line>"}` per line of stdout and stderr, then `{"exit":N}`; an action's JSON line is `{"data":<the object>}` |
 | `{"run":[...],"yes":true}` | the same with `-y` (before a `--`, else last) |
 | `{"version":true}` | `{"anfs":"0.2.9","tools":{"ppm":"0.2.5",...}}`, the installed tools |
 | anything else | `{"error":"..."}`; the next line is still read |
@@ -948,12 +949,15 @@ the caller's `container.yml` (`toolkit: read|write`, pcm above).
   `version` (in a group too, `pmm image list`; through anfs, `anfs package list`), `logs` without
   `-f` (`anfs bus logs`), plus `version`. Everything else is a write, refused under `--grant read` (the default).
 - **Each run**: stdin `/dev/null`, `ANFS_RPC=1`, a timeout of `ANFS_RPC_TIMEOUT` seconds (60;
-  `{"exit":124,...}`; a stream has none). A read gets `--json` and `ANFS_LOG=off` (a poll is not
-  an event). A failure is `{"exit":N,"error":"<last stderr line>"}`.
+  `{"exit":124,...}`; a stream has none). Every run gets `--json` but a read's stream (its text,
+  as a person reads it): a read's list or view, an action's JSON Lines (units/cli/09). A read also
+  gets `ANFS_LOG=off` (a poll is not an event). A failure is `{"exit":N,"error":"<last stderr
+  line>"}`. anfs-ui shows a streamed action's objects as the lines the tool prints at a terminal
+  (`Anfs::RPC.line`).
 - **77, needs a terminal**: a confirm without `yes`, or sudo that cannot run unattended (under
   `ANFS_RPC` there is never a terminal), answers
   `{"exit":77,"needs":"terminal","command":[...],"error":"..."}`, for a UI to say "run this in a
-  terminal".
+  terminal". The command is the request's, without the `--json` the API added.
 
 ### The listener (lib/anfs/listener.sh)
 
@@ -1542,8 +1546,11 @@ sort** (cli.sh and table.sh have the detail):
   declared with `[]` (`provides[]`) is a list: its items shown separated by spaces, and an array
   in JSON.
 - `--json` is an option `cli.sh` gives every tool, taken anywhere on the line up to a `--`. It is
-  not passed on to a tool this one runs. `anfs_result k v ...` is the `--json` answer of a command
-  that changes something; `anfs_json_on` asks whether it was given.
+  not passed on to a tool this one runs. `anfs_result k v ...` is what a command that changes
+  something did, one line `{"result":{...}}` of its JSON Lines ("Messages, Debugging and the
+  Log"), typed by the key's end: `k?` a boolean, `k#` a number, `k[]` a list (items one per line),
+  else a string; empty is `null`. In a list or a `--detail text` view it is the object alone
+  (`anfs report status`). `anfs_json_on` asks whether `--json` was given.
 - **A tool reads another tool's list with `--json`, never by column.** stack's ovm reads
   `wsm ls --json`; anfs-dev's `anfs work` reads `wsm repo ls`, `ppm container` and
   `ppm vm` read `pcm list` and `pmm list`; the round trips read `ppm list --json`, `pmm list
@@ -1611,7 +1618,7 @@ The keys, which are the interface:
 | `wsm events ls`, `anfs events ls` | `--json` is not this table's array: the event lines as stored, one per line; the rows' keys are `event`, `subject`, `space`, `by` |
 | `anfs report list` | `id` (`r-<date>-<n>`, or `<owner>/<repo>#<n>`), `status` (`open`, `fixed`, `available`, as `report status` judges it), `package` (the report's `Package:`; null: none), `title`, `age` (a file's: days from the id's date, `3d`; GitHub's: from the issue's creation, `45s`, `12m`, `3h`, `2d`) |
 | `anfs report check` | `check` (`report-to`, `file`, `gh`, `gh-auth`, `origin core`, `origin stack`, `skill`), `status` (`ok`, `fail`), `detail` |
-| `anfs tool check` | `check` (`<tool or package> <check>`: `package.yml`, `description`, `tests`, `libraries`, `settings`, `completion`, `errors`, `stack-blind`, `calls`, `claims`, `help-levels`, `help-time`, `command-help`, `help-width`, `unknown-command`, `json`, `list-width`, `color`; a script: `tool`), `status` (`ok`, `fail`, `warn`, `skip`), `detail`, `package` (`source/name`, or the directory), `rule` (06's H1, H2, H3, H8, L1, E1, C1; null: a package rule) (the last two `--json` only) |
+| `anfs tool check` | `check` (`<tool or package> <check>`: `package.yml`, `description`, `tests`, `libraries`, `settings`, `completion`, `errors`, `stack-blind`, `calls`, `claims`, `help-levels`, `help-time`, `command-help`, `help-width`, `unknown-command`, `json`, `list-width`, `detail`, `detail-json`, `detail-text`, `onboard`, `color`; a script: `tool`), `status` (`ok`, `fail`, `warn`, `skip`), `detail`, `package` (`source/name`, or the directory), `rule` (06's H1, H2, H3, H8, L1, E1, C1; null: a package rule) (the last two `--json` only) |
 | `anfs bus status` | `service` (`nats`, `jetstream`, `anfsd`, `shipper`, `dispatch`, `harness <name>`, `linger`), `status` (`ok`, `fail`, `stopped`, `not installed`, `lag`, `off`), `detail` |
 | `anfs agents ls` | `run` (the run id's last 8), `status` (the state, and a failure's or rejection's reason: `failed (timeout)`), `rule`, `role`, `space` (the path), `harness`, `job` (null: `job: none`), `age` (since submitted), `id` (the whole run id), `state`, `reason` (the last three `--json` only) |
 | `anfs agents rules` | `rule`, `status` (`ok`, `invalid`, `disabled`, `unenforced`, `partial`), `space`, `on` (`report.filed package=core/* to=file`), `as`, `harness`, `reason` (why it is invalid), `job` (its name template), `space_id` (the last three `--json` only) |
@@ -1905,7 +1912,8 @@ functions in the bootstrap files did not change.
 **Exit codes:** 0 done; 1 what was asked for is not there or could not be done; 2 ambiguous;
 64 used wrongly; 69 something this needs is missing; 73 already exists; 75 locked (busy);
 77 needs a person at a terminal (`anfs_confirm` with no terminal and no `-y`, `-i` with no terminal, sudo with no
-terminal and no `SUDO_ASKPASS`: ppm's `_system_sudo`, anfs's `implode --all`).
+terminal and no `SUDO_ASKPASS`: ppm's `_system_sudo`, anfs's `implode --all`; any question under `--json`
+without `-y`, units/cli/09).
 
 **Completion asks the tool.** `<tool> __complete <words...>` answers from the declarations: the
 last word is the one being typed, and the answer is candidates, one per line,
@@ -1993,6 +2001,37 @@ Every tool says things through `anfs_info` (stdout), `anfs_warn`, `anfs_note`, `
 no `warning:`, and `-q` leaves it out. A tool's own `warn`/`die` are one-line aliases of these.
 Don't `echo "tool: ..." >&2` in new code.
 
+**An action's `--json` is JSON Lines, from the same calls** (units/cli/09), so every tool on the
+helpers has it with no code of its own: one object per line on stdout, as it happens (a ui shows
+progress), when `--json` was given and the running command is not a list (`--table`) or a detail
+view (`--detail`), which print their own (`anfs_json_lines` says which):
+
+```
+{"note":"starting the podman machine"}                                   anfs_note (not on stderr)
+{"info":"..."}                                                           anfs_info
+{"item":"stack/git","status":"installed","detail":"0.3.0"}               anfs_item (detail null: none)
+{"warning":"..."}                                                        anfs_warn (not on stderr)
+{"result":{"id":"r-1","noted":true}}                                     anfs_result (table.sh)
+{"summary":"Installed 2 packages","counts":{"installed":1,"kept":1},"exit":0}   anfs_summary
+{"next":"ppm show stack/git"}                                            anfs_next
+```
+
+- The summary waits for the end of the run (log.sh's EXIT trap), so its `exit` is the run's; a
+  `next` given after it follows it. `counts` are the `anfs_item` statuses so far, in the order
+  first seen. Outside a tool's own process (a library sourced, a subshell) it prints at once, its
+  `exit` 1 when an item failed.
+- stderr stays text: errors (`anfs_die`, `anfs_fail`, an error's `next:`), a failed child's lines,
+  `-v`'s children's output. `-q` changes nothing in the JSON (it is data). The run logs stay text.
+- **`--json` asks nothing**: a command that would ask (`anfs_confirm`, `anfs_ask`, `anfs_choose`,
+  `anfs_prompt`, `-i`) exits 77 without `-y`, at a terminal too (`_cli_json_asks`), as it does
+  with no terminal.
+- A tool that prints an action's lines itself (`echo`) is not on the helpers: under `--json` it
+  prints text. ppm's notes are `{"note":"<package>: ..."}`, its own lines `ppm_say` (anfs_info, or
+  echo in install.sh's bootstrap). `anfs tool check`'s `json` row runs every command that
+  previews (`-n --json`) and fails one that prints anything but JSON.
+- The bus is not this: an event says "something changed" to every listener; `--json` answers the
+  one caller.
+
 - **`-d`/`--debug` and `--trace` come before the command** on every tool (`--json`, above, goes
   anywhere) (`cli.sh` strips them in
   `cli_dispatch`; a tool that looks at its arguments first calls `cli_globals`). `ppm` also takes
@@ -2016,7 +2055,7 @@ NOT, each pointing here.
 
 | Command | Does |
 | --- | --- |
-| `anfs tool new <name> [--source S] [--description TEXT] [--records]` | writes `<source>/packages/<name>/` from `lib/anfs/tool/template/`: `package.yml` (the description quoted), `home/.local/bin/<name>` on bash, paths, log, cli, table and config (a `list` through `anfs_table`, `show`, the config group; with `--records`, `install` and `remove` on `lib/anfs/record.sh`: `--by <claim>` stored and matched as given, default `manual`, an item removed once nobody asks for it, the template's `#{{if records}}` blocks), `home/.config/<name>/<name>.env`, `home/.config/sh/20-tools/<name>.sh` (`anfs_complete`), `tests/<name>.bats` (a temp HOME, every XDG directory in it) and a README. The source: an alias or a directory; default the person's own (`gitsrc_own_repo`). A package that is there: 73. A name is `[a-z][a-z0-9-]*`, not `anfs-*`; the description one line under 80, no `"`, `\`, `$` or backquote (64). Written beside and moved into place; `--json`: `package`, `path` |
+| `anfs tool new <name> [--source S] [--description TEXT] [--records]` | writes `<source>/packages/<name>/` from `lib/anfs/tool/template/`: `package.yml` (the description quoted), `home/.local/bin/<name>` on bash, paths, log, cli, table and config (a `list` through `anfs_table`, `show`, the config group; with `--records`, `install` and `remove` on `lib/anfs/record.sh`: `--by <claim>` stored and matched as given, default `manual`, an item removed once nobody asks for it, the template's `#{{if records}}` blocks), `home/.config/<name>/<name>.env`, `home/.config/sh/20-tools/<name>.sh` (`anfs_complete`), `tests/<name>.bats` (a temp HOME, every XDG directory in it) and a README. The source: an alias or a directory; default the person's own (`gitsrc_own_repo`). A package that is there: 73. A name is `[a-z][a-z0-9-]*`, not `anfs-*`; the description one line under 80, no `"`, `\`, `$` or backquote (64). Written beside and moved into place; `--json`: its item, then `{"result":{"package","path"}}` |
 | `anfs tool check <package>...` | `CHECK STATUS DETAIL` (keys `check`: `<tool or package> <check>`, `status`: `ok`, `fail`, `warn`, `skip`, `detail`; `package`, `rule`: 06's H1, H2, H3, H8, L1, E1, C1, `--json` only). Exit 1 on a `fail`. A package is a name (the highest-priority source's), `source/name` or its directory |
 
 - **What check tests.** The package: `package.yml` parses and has a version; the description is
@@ -2031,13 +2070,21 @@ NOT, each pointing here.
   wsm); `calls`, each call to another tool's `install` or `remove` (`ppm`, `psm`, `anfs
   package|skill`; `lib/anfs/tool/calls.awk`: quoted text with a space, heredocs and comments left
   out) passes `--by`; `claims`, a tool that sources `record.sh` has `--by` in its `install` and
-  `remove` `--help` flags (`skip`: no record.sh).
+  `remove` `--help` flags (`skip`: no record.sh). `onboard` (a package with `onboard:`
+  questions): each has a prompt and a help, names no tool (core's, or a command the package
+  ships) in either, has no `source/name` id in its prompt, and no listed choice is labelled by an
+  id.
   Then, run: bare ≤ 15, `-h` ≤ 40, `--help` ≤ 80 lines, all three different (H1); every command's
   `-h` ≤ 25 and `--help` ≤ 60, a group's ≤ 25 (H1); every help line ≤ 80 at `COLUMNS=80` (H2); the
   bare help's best of three under 200 ms (H3; over it is a `warn`: a loaded machine misses it); an
   unknown command exits 64 in ≤ 3 lines ending `next: <tool> -h` (H8); every `list` and `<group>
-  list`'s `--json` parses; on a terminal (`ANFS_TABLE=aligned`, width 80) its rows fit 80 (L1;
-  `skip` when it has none in an empty HOME); no escape code in any piped output (C1). A command
+  list`'s `--json` parses, and every command that previews (`-n` in its `-h`), run `-n --json`
+  with no arguments, prints nothing but JSON on stdout (`json`; one that needs an argument, 64,
+  is not counted; units/cli/09: it runs on a PATH of the temp HOME's tools, bash, yq, `/usr/bin`
+  and `/bin`, so no brew, podman, op or gh is in reach); on a terminal (`ANFS_TABLE=aligned`,
+  width 80) its rows fit 80 (L1; `skip` when it has none in an empty HOME); the detail views
+  (`detail`, `detail-json`, `detail-text`: "Detail views and --json"); no escape code in any piped
+  output (C1). A command
   whose `-h` exits 69 (what it runs is not there: anfs's tool aliases) is skipped and counted.
 - **Where it runs**: a temp HOME (`$TMPDIR/anfs-tool-check.*`, removed after each package), every
   XDG directory and `XDG_RUNTIME_DIR` inside it, the package's `home/` linked in file by file as
@@ -2103,7 +2150,8 @@ to use it is `skills/anfs-bug-report` (it only runs `anfs report`, never `gh`).
   `owner/repo#N`; `status` reads `gh issue view`'s state and the last `Fixed in` comment.
 - `-n` calls no `gh` and makes no record. `--json`: `new` is one object (`id`, `to`, `repo`, `file`, `url`,
   `title`, `filed`, `duplicates` as `[{number, state, title, url}]`, `report`); `diag`
-  `{"diagnostics": ...}`; `status`, `wait` and `close` `anfs_result` objects.
+  `{"result":{"diagnostics": ...}}`; `status` an `anfs_result` object (`--detail text`), `wait` and
+  `close` `{"result":{...}}` lines.
 - ppm's trackers are read as files (as `onboard.sh` does): a report is wanted most when ppm is
   what is broken.
 

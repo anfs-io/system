@@ -195,7 +195,7 @@ postgres database, don't run `./provision` by hand: that skips varlock and pcm's
 
 ```sh
 pcm provision postgres --as myapp database=myapp           # KEY=VALUE lines on stdout
-pcm provision postgres --as myapp database=myapp --json    # one object
+pcm provision postgres --as myapp database=myapp --json    # JSON Lines; the pairs: {"result":{...}}
 pcm deprovision postgres --as myapp database=myapp         # when the app is gone
 ```
 

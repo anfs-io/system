@@ -32,6 +32,9 @@
 # (stack:, space:); a call to another tool's install or remove passes --by (tool/calls.awk).
 # Detail views (units/cli/08): every show, info and non-table status declares --detail; the
 # first row of a list shown with --json (the declared keys, the list's among them) and as text.
+# Actions (units/cli/09): every command that previews (-n), run `-n --json` with no arguments on a
+# PATH with nothing that changes the machine, prints only JSON on stdout (the json row, with the
+# lists'). Onboarding: a question names no tool and shows no id in its prompt.
 #
 # Like everything in lib/anfs/ but bash.sh: functions only, the bash floor (5.2). Needs log.sh,
 # cli.sh, table.sh, sources.sh (the anfs command has them).
@@ -189,12 +192,9 @@ anfs_tool_new() {
   fi
   mv "$tmp" "$dir" || { rm -rf "$tmp"; anfs_die "could not write $(anfs_display "$dir")"; }
 
-  if anfs_json_on; then
-    anfs_result package "${_TOOL_ALIAS:+$_TOOL_ALIAS/}$name" path "$dir"
-    return 0
-  fi
   anfs_item_width "$name"
   anfs_item "$name" created "$(anfs_display "$dir")"
+  anfs_result package "${_TOOL_ALIAS:+$_TOOL_ALIAS/}$name" path "$dir"
   if [[ -n "$_TOOL_ALIAS" ]]; then anfs_next "ppm install $_TOOL_ALIAS/$name"
   else anfs_next "anfs tool check $(anfs_display "$dir")"
   fi
@@ -249,6 +249,30 @@ _tc_run() {
     XDG_STATE_HOME="$_TC_H/.local/state" XDG_CACHE_HOME="$_TC_H/.cache" XDG_RUNTIME_DIR="$_TC_T/run" \
     ANFS_LOG=off ANFS_EVENTS=off ${_TC_ENV[@]+"${_TC_ENV[@]}"} \
     ${to[@]+"${to[@]}"} "$@" </dev/null >"$_TC_T/out" 2>"$_TC_T/err" || _TC_RC=$?
+}
+
+# True when the last run's help (a command's -h) lists -n, --dry-run: a command that previews
+_tc_previews() {
+  grep -qE -- '(^|[[:space:]])-n, --dry-run([[:space:]]|$)' "$_TC_T/out" 2>/dev/null
+}
+
+# The PATH an action runs on (_tc_run_safe): the temp HOME's bin, bash and yq, /usr/bin, /bin
+_tc_safe_path() {
+  local c p
+  mkdir -p "$_TC_T/safe"
+  for c in bash yq; do
+    p=$(command -v "$c" 2>/dev/null) || continue
+    [[ -e "$_TC_T/safe/$c" ]] || ln -s "$p" "$_TC_T/safe/$c"
+  done
+  _TC_SAFE_PATH="$_TC_H/.local/bin:$_TC_T/safe:/usr/bin:/bin"
+}
+
+# _tc_run on the safe PATH
+_tc_run_safe() {
+  local keep="$_TC_PATH"
+  _TC_PATH="$_TC_SAFE_PATH"
+  _tc_run "$@"
+  _TC_PATH="$keep"
 }
 
 # The package <dir> linked into a fresh temp HOME, file by file, as ppm links it; anfs's libraries
@@ -319,8 +343,9 @@ _tc_package() {
 }
 
 # Onboarding's text is a newcomer's (skills/anfs-tool, "Onboarding text"): every declared question
-# of the package's onboard steps has a prompt and a help (why it is asked), and no listed choice
-# shows a source/name id as its label. A row only when the package declares questions.
+# of the package's onboard steps has a prompt and a help (why it is asked), names no tool (core's,
+# or a command the package ships) in either, has no source/name id in its prompt, and no listed
+# choice shows a source/name id as its label. A row only when the package declares questions.
 _tc_onboard() {
   local pkg="$1" id="$2" name="${1##*/}" n bad
   n=$(yq -r '[.onboard.steps[]?.questions[]?] | length' "$pkg/package.yml" 2>/dev/null || echo 0)
@@ -331,6 +356,21 @@ _tc_onboard() {
     _tc_row "$name" onboard fail "a question without a prompt or a help (why it is asked): $bad" "$id" ""
     return 0
   fi
+  # no tool's name (core's tools, the package's own commands) in a prompt or its help, no
+  # source/name id in a prompt: a newcomer has never heard of them
+  local tools="anfs ppm pcm pmm psm wsm" f
+  for f in "$pkg"/home/.local/bin/*; do [[ ! -f "$f" ]] || tools+=" ${f##*/}"; done
+  bad=$(yq -r '.onboard.steps[]?.questions[]? | [.name, (.prompt // ""), (.help // "")] | @tsv' "$pkg/package.yml" 2>/dev/null |
+    awk -F'\t' -v tools="$tools" '
+      BEGIN { n = split(tools, t, " ") }
+      { text = " " tolower($2 " " $3) " "; gsub(/[^a-z0-9\/-]+/, " ", text)
+        for (i = 1; i <= n; i++) if (index(text, " " t[i] " ")) { print $1 ": names " t[i]; next }
+        if (match(" " $2 " ", /[ (][a-z][a-z0-9-]*\/[a-z0-9][a-z0-9-]*[ ),.?:]/)) { print $1 ": an id in its prompt"; next } }' |
+    paste -sd' ' -)
+  if [[ -n "$bad" ]]; then
+    _tc_row "$name" onboard fail "a question a newcomer cannot read (a tool's name or an id): $bad" "$id" ""
+    return 0
+  fi
   bad=$(yq -r '.onboard.steps[]?.questions[]? | .name as $q | .choices | select(kind == "seq") | .[] |
       ((select(kind == "map") | (.label // .value // "" | tostring)), (select(kind == "scalar") | sub(": .*", ""))) |
       select(test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")) | $q + ": " + .' "$pkg/package.yml" 2>/dev/null | paste -sd' ' -)
@@ -338,7 +378,7 @@ _tc_onboard() {
     _tc_row "$name" onboard fail "a choice labelled with an id, not a name a person knows: $bad" "$id" ""
     return 0
   fi
-  _tc_row "$name" onboard ok "$n question$( (( n == 1 )) || echo s), each with a prompt and a help; choices named" "$id" ""
+  _tc_row "$name" onboard ok "$n question$( (( n == 1 )) || echo s), each with a prompt and a help; no tool names or ids; choices named" "$id" ""
 }
 
 # The code of tool <t> in package <dir>: its command and its libraries (lib/<t>/), one per line;
@@ -485,7 +525,7 @@ _tc_measure() {
 # The run checks of tool <t> (its executable in the temp HOME)
 _tc_dynamic() {
   local t="$1" id="$2" bin="$_TC_H/.local/bin/$1" bare short long w name sub kind t0 t1 ms best=999999 i c
-  local -a cmds=() lists=()
+  local -a cmds=() lists=() previews=()
   _TC_WIDE=() _TC_LONG=() _TC_COLOR=() _TC_OUTS=0 _TC_ENV=()
   local cli_name="$t"
   [[ "$t" != anfs-* ]] || cli_name="anfs ${t#anfs-}"
@@ -532,12 +572,14 @@ _tc_dynamic() {
       while IFS= read -r sub; do
         [[ -n "$sub" && "$sub" != -* ]] || continue
         _tc_run "$bin" "$name" "$sub" -h; _tc_measure "$name $sub -h" 25
+        ! _tc_previews || previews+=("$name $sub")
         _tc_run "$bin" "$name" "$sub" --help; _tc_measure "$name $sub --help" 60
         n=$((n + 1))
         [[ "$sub" != list ]] || lists+=("$name list")
       done < <(cut -f1 "$_TC_T/out")
     else
       _tc_measure "$name -h" 25
+      ! _tc_previews || previews+=("$name")
       _tc_run "$bin" "$name" --help; _tc_measure "$name --help" 60
       n=$((n + 1))
       [[ "$name" != list ]] || lists+=(list)
@@ -590,17 +632,32 @@ _tc_dynamic() {
     elif (( _TC_W > 80 )); then wide+=("$l $_TC_W")
     fi
   done
+  # an action's --json is JSON only (units/cli/09): every command that previews (-n), run as
+  # `-n --json` with no arguments, prints nothing but JSON on stdout. Nothing it needs that could
+  # change the machine is in reach: the temp HOME's tools, bash and yq, /usr/bin and /bin (no
+  # brew, podman, op, gh, nor /usr/sbin). One that needs an argument (64) is not counted
+  local -a pran=() pneed=()
+  _tc_safe_path
+  for l in ${previews[@]+"${previews[@]}"}; do
+    read -ra words <<< "$l"
+    _tc_run_safe "$bin" "${words[@]}" -n --json
+    if (( _TC_RC == 64 )); then pneed+=("$l"); continue; fi
+    if [[ -s "$_TC_T/out" ]] && ! yq -p json '.' "$_TC_T/out" >/dev/null 2>&1; then bad+=("$l -n"); continue; fi
+    pran+=("$l -n")
+  done
+  if [[ ${#lists[@]} -eq 0 && ${#previews[@]} -eq 0 ]]; then
+    _tc_row "$t" json skip "no list, no -n" "$id" ""
+  elif [[ ${#bad[@]} -gt 0 ]]; then
+    _tc_row "$t" json fail "not JSON: $(_tc_some "${bad[@]}")" "$id" ""
+  elif [[ ${#ran[@]} -eq 0 && ${#pran[@]} -eq 0 ]]; then
+    _tc_row "$t" json skip "$(_tc_join "${failed[*]:+$(_tc_some "${failed[@]}") (in an empty HOME)}" "${pneed[*]:+-n needs arguments: $(_tc_some "${pneed[@]}")}")" "$id" ""
+  else
+    _tc_row "$t" json ok "$(_tc_join "${ran[*]:+valid: $(_tc_some "${ran[@]}")}" "${pran[*]:+JSON only: $(_tc_some "${pran[@]}")}" \
+      "${failed[*]:+$(_tc_some "${failed[@]}")}")" "$id" ""
+  fi
   if [[ ${#lists[@]} -eq 0 ]]; then
-    _tc_row "$t" json skip "no list" "$id" ""
     _tc_row "$t" list-width skip "no list" "$id" L1
   else
-    if [[ ${#bad[@]} -gt 0 ]]; then
-      _tc_row "$t" json fail "not JSON: ${bad[*]}" "$id" ""
-    elif [[ ${#ran[@]} -eq 0 ]]; then
-      _tc_row "$t" json skip "$(_tc_some "${failed[@]}") (in an empty HOME)" "$id" ""
-    else
-      _tc_row "$t" json ok "valid: $(IFS=,; echo "${ran[*]}" | sed 's/,/, /g')${failed[*]:+; $(_tc_some "${failed[@]}")}" "$id" ""
-    fi
     if [[ ${#wide[@]} -gt 0 ]]; then
       _tc_row "$t" list-width fail "wider than 80: $(_tc_some "${wide[@]}")" "$id" L1
     elif [[ ${#ran[@]} -gt ${#empty[@]} ]]; then

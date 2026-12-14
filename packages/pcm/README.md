@@ -67,7 +67,7 @@ host, and `pcm deprovision` undoes it:
 
 ```sh
 pcm provision postgres --as partitia/shop database=shop          # URL=... HOST=... PASSWORD=...
-pcm provision postgres --as partitia/shop database=shop --json   # {"URL":"...",...}
+pcm provision postgres --as partitia/shop database=shop --json   # JSON Lines: notes, then {"result":{"URL":"...",...}}
 pcm deprovision postgres --as partitia/shop database=shop
 ```
 

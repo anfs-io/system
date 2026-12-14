@@ -15,7 +15,9 @@
 # install and remove record who asked (lib/anfs/record.sh): a record per item in
 # ~/.local/state/{{tool}}/installed/<item>.yml, its by: list. --by is the caller's label, stored
 # as given and matched as given on remove (manual when none); {{tool}} never reads meaning into
-# one. An item goes only when nobody asks for it any more.
+# one. An item goes only when nobody asks for it any more. They say what they did only through
+# anfs_item, anfs_summary and anfs_next, so their --json is JSON Lines from the same calls, and
+# remove's question is 77 under --json without -y (core's AGENTS.md, "Messages").
 #{{end}}
 set -euo pipefail
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)

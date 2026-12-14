@@ -117,7 +117,7 @@ expand_packages() {
       if meta_supported "$dir"; then
         supported+=("$p")
       else
-        echo "Skipping $p: not supported on $(platform)"
+        ppm_say "Skipping $p: not supported on $(platform)"
       fi
     done
     [[ ${#supported[@]} -gt 0 ]] || { anfs_warn "No packages in $label support $(platform)"; exit 1; }
@@ -125,8 +125,8 @@ expand_packages() {
 
     # remove asks for every run (cmd_remove); install only for this, more than was named
     if [[ "$verb" == install ]]; then
-      echo "About to $verb all packages (${#PACKAGES[@]}) from $label:"
-      printf '  %s\n' "${PACKAGES[@]}"
+      ppm_say "About to $verb all packages (${#PACKAGES[@]}) from $label:"
+      for p in "${PACKAGES[@]}"; do ppm_say "  $p"; done
       ${dry_run:-false} || anfs_confirm "install $arg installs ${#PACKAGES[@]} packages" "Install them?"
     fi
     EXPANDED_PACKAGES+=("${PACKAGES[@]}")

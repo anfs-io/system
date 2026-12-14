@@ -86,8 +86,10 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
 @test "new: the person's own source by default; a name with a dash; --json" {
   run anfs tool new my-tool --json
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -r '.package' <<< "$output")" = user/my-tool ]
-  [ "$(yq -p json -r '.path' <<< "$output")" = "$SRC/packages/my-tool" ]
+  # an action's JSON Lines (units/cli/09): the item, then the result
+  [ "$(yq -p json -r 'select(has("item")) | .status' <<< "$output")" = created ]
+  [ "$(yq -p json -r 'select(has("result")) | .result.package' <<< "$output")" = user/my-tool ]
+  [ "$(yq -p json -r 'select(has("result")) | .result.path' <<< "$output")" = "$SRC/packages/my-tool" ]
   grep -qx '#MY_TOOL_STALE_DAYS=30' "$SRC/packages/my-tool/home/.config/my-tool/my-tool.env"
   [ "$(yq -r '.description' "$SRC/packages/my-tool/package.yml")" = "my-tool, an anfs tool" ]
 }
@@ -182,7 +184,7 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   ! grep -q 'install' "$SRC/packages/plain/tests/plain.bats"
   ENV_EXTRA="ANFS_TEST_LIB=$LIB" run run_env bats "$d/tests/rec.bats"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [[ "$output" == *"1..12"* ]]
+  [[ "$output" == *"1..13"* ]]
   run anfs tool check "$d"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *$'rec claims\tok\t--by on install remove'* ]]
@@ -272,4 +274,49 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   run anfs tool check -h
   [ "$status" -eq 0 ]
   (( ${#lines[@]} <= 25 ))
+}
+
+@test "check: json: a command that previews (-n), run -n --json, prints JSON only (units/cli/09)" {
+  run anfs tool new demo
+  local b="$SRC/packages/demo/home/.local/bin/demo"
+  run anfs tool check "$SRC/packages/demo"
+  [[ "$output" == *$'demo json\tok\tvalid: list, config list'* ]]
+  # a prune that previews: text under --json fails; through the helpers it passes
+  sed -i.bak 's/^anfs_config_declare$/cli_cmd prune "Delete stale items" --opt "-n --dry-run: Say what would go"\ncmd_prune() { echo "would delete alpha"; }\nanfs_config_declare/' "$b"
+  rm -f "$b.bak"
+  run anfs tool check "$SRC/packages/demo"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'demo json\tfail\tnot JSON: prune -n'* ]]
+  sed -i.bak 's/^cmd_prune() { echo "would delete alpha"; }$/cmd_prune() { anfs_item alpha "would delete"; }/' "$b"
+  rm -f "$b.bak"
+  run anfs tool check "$SRC/packages/demo"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *$'demo json\tok\tvalid: list, config list; JSON only: prune -n'* ]]
+}
+
+@test "check: onboard: a question that names a tool, or an id in its prompt, fails" {
+  run anfs tool new demo
+  local d="$SRC/packages/demo"
+  cat >> "$d/package.yml" <<'YML'
+onboard:
+  steps:
+    - name: pick
+      questions:
+        - name: thing
+          prompt: Which thing should we keep?
+          help: It is where your notes go.
+YML
+  run anfs tool check "$d"
+  [[ "$output" == *$'demo onboard\tok\t1 question, each with a prompt and a help; no tool names or ids; choices named'* ]]
+  sed -i.bak 's/It is where your notes go./ppm installs it for you./' "$d/package.yml"
+  run anfs tool check "$d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'demo onboard\tfail\ta question a newcomer cannot read (a tool\'s name or an id): thing: names ppm'* ]]
+  sed -i.bak -e 's/ppm installs it for you./Why./' -e 's/Which thing should we keep?/Keep stack\/notes?/' "$d/package.yml"
+  run anfs tool check "$d"
+  [[ "$output" == *"thing: an id in its prompt"* ]]
+  # the tool's own name counts too
+  sed -i.bak 's/Keep stack\/notes?/Should demo keep them?/' "$d/package.yml"
+  run anfs tool check "$d"
+  [[ "$output" == *"thing: names demo"* ]]
 }

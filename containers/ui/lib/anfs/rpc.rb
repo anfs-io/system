@@ -18,6 +18,19 @@ module Anfs
       new(url, token: env["ANFS_RPC_TOKEN"]) unless url.empty?
     end
 
+    # An action's --json object (core's log.sh: item, info, note, warning, summary, next; table.sh:
+    # result) as the line the tool prints for a person
+    def self.line(data)
+      return data.to_s unless data.is_a?(Hash)
+
+      return "  #{data.values_at("item", "status", "detail").compact.join("  ")}" if data.key?("item")
+      return "next: #{data["next"]}" if data.key?("next")
+      return "warning: #{data["warning"]}" if data.key?("warning")
+
+      text = data["summary"] || data["info"] || data["note"]
+      text ? text.to_s : JSON.generate(data.fetch("result", data))
+    end
+
     attr_reader :url
 
     def initialize(url, token: nil, timeout: 90)
@@ -27,8 +40,9 @@ module Anfs
       @target = parse(url)
     end
 
-    # One request and its answer. With a block, each {"out":...} line is yielded until the last
-    # answer, which is returned (a stream has no timeout).
+    # One request and its answer. With a block, each line of a stream is yielded, as text, until
+    # the last answer, which is returned (a stream has no timeout): {"out":...} as it is, an
+    # action's object ({"data":...}, units/cli/09) as the line the tool prints at a terminal.
     def call(request, &)
       connect do |io|
         send_lines(io, request)
@@ -65,6 +79,7 @@ module Anfs
     def read_answer(io)
       each_answer(io) do |answer|
         next yield(answer["out"]) if block_given? && answer.key?("out") && !answer.key?("exit")
+        next yield(self.class.line(answer["data"])) if block_given? && answer.key?("data") && !answer.key?("exit")
 
         return answer
       end

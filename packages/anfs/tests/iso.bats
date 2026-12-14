@@ -350,7 +350,7 @@ EOF
   run iso pull -f debian
   [ "$(wc -l < "$CURL_LOG")" -eq $((n + 1)) ]
   ANFS_JSON=true run iso pull debian
-  [ "$output" = "{\"id\":\"debian\",\"file\":\"$STORE/debian.iso\"}" ]
+  [ "$output" = "{\"result\":{\"id\":\"debian\",\"file\":\"$STORE/debian.iso\"}}" ]
 }
 
 @test "iso pull: a wrong pinned sum fails and leaves no file; an unknown id downloads nothing" {
@@ -491,7 +491,7 @@ EOF
 
   # readable again: only the stray goes, and --json answers with one object
   printf '%s\n' "$good" > "$T/sources/hi/isos/isos.yml"
-  [ "$(ANFS_JSON=true iso prune -y 2>/dev/null)" = '{"deleted":"1"}' ]
+  [ "$(ANFS_JSON=true iso prune -y 2>/dev/null)" = '{"result":{"deleted":1}}' ]
   [ -f "$STORE/debian.iso" ] && [ -f "$STORE/proxmox.iso" ] && [ ! -e "$STORE/stray.iso" ]
 }
 

@@ -1655,7 +1655,7 @@ cmd_iso_prune() {
   mapfile -t strays < <(_anfs_iso_strays)
   if [[ ${#strays[@]} -eq 0 ]]; then
     anfs_json_on || anfs_info "Nothing to prune in $(anfs_display "$ANFS_ISO_HOME")"
-    anfs_result deleted 0
+    anfs_result deleted# 0
     return 0
   fi
   for f in "${strays[@]}"; do
@@ -1664,7 +1664,7 @@ cmd_iso_prune() {
   anfs_confirm "this deletes ${#strays[@]} files no catalog entry names from $(anfs_display "$ANFS_ISO_HOME")" "Delete them?"
   rm -f "${strays[@]}"
   anfs_json_on || anfs_info "Deleted ${#strays[@]} files"
-  anfs_result deleted "${#strays[@]}"
+  anfs_result deleted# "${#strays[@]}"
 }
 
 # What ls and rm offer on a tab press: the store's files, by name (an id or a glob works too)

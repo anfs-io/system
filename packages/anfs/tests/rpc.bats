@@ -46,6 +46,9 @@ cli_cmd remove "Asks first" --opt "-y --yes: Do not ask" --arg "what"
 cli_cmd fail "Fails"
 cli_cmd hang "Hangs"
 cli_cmd noisy "Out and err"
+cli_cmd act "An action on the helpers" --opt "-y --yes: Do not ask" --arg "what..."
+cli_cmd quiet "Prints nothing"
+cli_cmd validate "A read that says what it did"
 cmd_list() { if anfs_json_on; then echo '[{"name":"core/a b","v":1}]'; else echo "core/a b 1"; fi; }
 cmd_path() { echo "/x/\$1"; }
 cmd_show() { printf '<%s>\n' "\$@"; }
@@ -55,6 +58,9 @@ cmd_fail() { echo "first" >&2; echo "the last line" >&2; exit 3; }
 # A grandchild, as a tool's \$(yq ...) on a hung mount: the timeout must reach past the tool's children
 cmd_hang() { local x; x=\$(bash -c 'echo \$\$ > "\$1"; exec sleep 30' - "$BATS_TEST_TMPDIR/hang.pid"; true); }
 cmd_noisy() { echo one; echo two >&2; echo three; }
+cmd_act() { anfs_note "starting"; for w; do anfs_item "\$w" installed; done; anfs_summary "Installed \$# things"; anfs_next "ppm show \$1"; echo "text on stderr" >&2; }
+cmd_quiet() { :; }
+cmd_validate() { anfs_info "No services to validate"; anfs_next "anfs src list"; }
 cli_dispatch "\$@"
 SH
   chmod +x "$BIN/ppm"
@@ -337,4 +343,37 @@ SH
     run rpc <<<"{\"run\":[\"anfs\",\"bus\",$w]}"
     [[ "$output" == *'refused: a write request ('*') under --grant read'* ]] || { echo "$w: $output"; false; }
   done
+}
+
+# --- units/cli/09: actions answer with their JSON Lines --------------------------------------
+
+@test "an action gets --json: data is the array of its JSON lines; text is still out; nothing printed is []" {
+  run rpc --grant write <<<'{"run":["ppm","act","a","b"]}'
+  [ "$output" = '{"exit":0,"data":[{"note":"starting"},{"item":"a","status":"installed","detail":null},{"item":"b","status":"installed","detail":null},{"summary":"Installed 2 things","counts":{"installed":2},"exit":0},{"next":"ppm show a"}]}' ]
+  run rpc --grant write <<<'{"run":["ppm","install","a"]}'
+  [ "$output" = '{"exit":0,"out":"installed"}' ]
+  [ "$(cat "$ARGS")" = a ]
+  run rpc --grant write <<<'{"run":["ppm","quiet"]}'
+  [ "$output" = '{"exit":0,"data":[]}' ]
+}
+
+@test "stream: an action's JSON lines are {\"data\":...}, its text {\"out\":...}; a read's stream stays text" {
+  run rpc --grant write <<<'{"run":["ppm","act","a"],"stream":true}'
+  [ "${lines[0]}" = '{"data":{"note":"starting"}}' ]
+  [ "${lines[1]}" = '{"data":{"item":"a","status":"installed","detail":null}}' ]
+  [[ " ${lines[*]} " == *' {"out":"text on stderr"} '* ]]
+  [[ " ${lines[*]} " == *' {"data":{"summary":"Installed 1 things","counts":{"installed":1},"exit":0}} {"data":{"next":"ppm show a"}} '* ]]
+  [ "${lines[${#lines[@]}-1]}" = '{"exit":0}' ]
+  run rpc <<<'{"run":["ppm","list"],"stream":true}'
+  [ "$output" = $'{"out":"core/a b 1"}\n{"exit":0}' ]
+}
+
+@test "a read whose --json is JSON Lines (it says what it did): data is the array of them" {
+  run rpc <<<'{"run":["ppm","validate"]}'
+  [ "$output" = '{"exit":0,"data":[{"info":"No services to validate"},{"next":"anfs src list"}]}' ]
+}
+
+@test "a 77 names the request's command, without the --json the API added" {
+  run rpc --grant write <<<'{"run":["ppm","remove","x"],"stream":true}'
+  [ "${lines[${#lines[@]}-1]}" = '{"exit":77,"needs":"terminal","command":["ppm","remove","x"]}' ]
 }

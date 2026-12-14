@@ -1045,7 +1045,7 @@ cmd_report_note() {
     printf '\n### Note (%s)\n\n%s\n' "$day" "$text" >> "$rec" || anfs_die "could not write $(anfs_display "$rec")"
     _anfs_report_publish --at "${_R_FILE%/*}" report.noted "$id"
     _anfs_report_render_unless_anfsd noted "$id" "$rec" "$_R_FILE"
-    if anfs_json_on; then anfs_result id "$id" noted true file "$_R_FILE" record "$rec"
+    if anfs_json_on; then anfs_result id "$id" noted? true file "$_R_FILE" record "$rec"
     else anfs_info "$id: noted ($(anfs_display "$_R_FILE"))"
     fi
     return 0
@@ -1059,7 +1059,7 @@ cmd_report_note() {
   fi
   rm -f "$tmp"
   _anfs_report_publish --host report.noted "$id"
-  if anfs_json_on; then anfs_result id "$id" noted true
+  if anfs_json_on; then anfs_result id "$id" noted? true
   else anfs_info "$id: noted"
   fi
 }

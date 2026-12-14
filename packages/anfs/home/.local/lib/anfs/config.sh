@@ -366,11 +366,11 @@ cmd_config_unset() {
   fi
   for name in "$@"; do
     if [[ -n "${_CF_FOUND[$name]:-}" ]]; then
-      if anfs_json_on; then anfs_result name "$name" removed true file "$file"
+      if anfs_json_on; then anfs_result name "$name" removed? true file "$file"
       else anfs_info "$name removed ($shown)"
       fi
     else
-      if anfs_json_on; then anfs_result name "$name" removed false file "$file"
+      if anfs_json_on; then anfs_result name "$name" removed? false file "$file"
       else anfs_info "$name is not in $shown: nothing to remove"
       fi
     fi

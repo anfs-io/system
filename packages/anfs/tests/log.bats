@@ -305,3 +305,117 @@ SH
   ANFS_QUIET=true run --separate-stderr bash -c "source '$LIB/log.sh'; CLI_TOOL=demo; anfs_note 'starting'"
   [ -z "$stderr" ]
 }
+
+# --- units/cli/09: an action's --json is JSON Lines, from the same calls ----------------------
+
+# A tool with an action, a list and a detail view, as the real ones are built
+_jl_tool() {
+  cat > "$TOOL.jl" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+source "$LIB/log.sh"
+source "$LIB/cli.sh"
+source "$LIB/table.sh"
+source "$LIB/detail.sh"
+CLI_TOOL=demo
+cli_cmd install "Acts" --arg "what..."
+cli_cmd list "A list" --table "THING:thing STATUS:status"
+cli_cmd show "One" --arg "what" --detail "thing:Name status"
+cli_cmd rm "Asks" --opt "-y --yes: Do not ask" --arg "what"
+cmd_install() {
+  anfs_info "Installing \$# things"
+  anfs_note "starting the machine"
+  for t; do
+    case "\$t" in
+      bad) anfs_item "\$t" failed "exit 1" ;;
+      old) anfs_item "\$t" kept "still asked for by \"manual\"" ;;
+      *) anfs_item "\$t" installed ;;
+    esac
+  done
+  anfs_warn "careful"
+  anfs_summary "Installed \$# things"
+  anfs_next "demo show \$1"
+  [[ " \$* " != *" bad "* ]] || exit 1
+}
+cmd_list() { anfs_note "a list's note"; anfs_row a ok | anfs_table; }
+cmd_show() { anfs_note "a show's note"; anfs_field thing "\$1"; anfs_field status ok; anfs_detail; }
+cmd_rm() { anfs_confirm "rm deletes \$1" "Remove?"; anfs_item "\$1" removed; }
+cli_dispatch "\$@"
+SH
+  chmod +x "$TOOL.jl"
+}
+
+@test "--json: an action's helpers are JSON Lines on stdout; the summary last, with the run's exit and counts" {
+  _jl_tool
+  run --separate-stderr "$TOOL.jl" install a old --json
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+  [ "${lines[0]}" = '{"info":"Installing 2 things"}' ]
+  [ "${lines[1]}" = '{"note":"starting the machine"}' ]
+  [ "${lines[2]}" = '{"item":"a","status":"installed","detail":null}' ]
+  [ "${lines[3]}" = '{"item":"old","status":"kept","detail":"still asked for by \"manual\""}' ]
+  [ "${lines[4]}" = '{"warning":"careful"}' ]
+  [ "${lines[5]}" = '{"summary":"Installed 2 things","counts":{"installed":1,"kept":1},"exit":0}' ]
+  [ "${lines[6]}" = '{"next":"demo show a"}' ]
+  [ "${#lines[@]}" -eq 7 ]
+  # every line is JSON
+  printf '%s\n' "$output" | yq -p json '.' >/dev/null
+  # the warning and the note are logged still
+  grep -q 'warn: careful' "$LOG"
+}
+
+@test "--json: a failed run's summary carries its exit; -q changes nothing; errors stay text on stderr" {
+  _jl_tool
+  run --separate-stderr "$TOOL.jl" install a bad --json -q
+  [ "$status" -eq 1 ]
+  [ "${lines[3]}" = '{"item":"bad","status":"failed","detail":"exit 1"}' ]
+  [ "${lines[5]}" = '{"summary":"Installed 2 things","counts":{"installed":1,"failed":1},"exit":1}' ]
+  [ "${lines[6]}" = '{"next":"demo show a"}' ]
+  # without --json: the text as before
+  run --separate-stderr "$TOOL.jl" install a
+  [ "${lines[0]}" = "Installing 1 things" ]
+  [[ "$stderr" == *"demo: starting the machine"* && "$stderr" == *"demo: warning: careful"* ]]
+}
+
+@test "--json: a list's and a detail view's notes stay on stderr, so their JSON is all of stdout" {
+  _jl_tool
+  run --separate-stderr "$TOOL.jl" list --json
+  [ "$stderr" = "demo: a list's note" ]
+  [ "$(printf '%s' "$output" | yq -p json -o json -I0 '.')" = '[{"thing":"a","status":"ok"}]' ]
+  run --separate-stderr "$TOOL.jl" show x --json
+  [ "$stderr" = "demo: a show's note" ]
+  [ "$(printf '%s' "$output" | yq -p json -r '.thing')" = x ]
+}
+
+@test "--json: a command that would ask exits 77 without -y, even at a terminal; with -y it runs" {
+  _jl_tool
+  # a terminal, as gum.bats makes one: a gum stub that would answer yes
+  mkdir -p "$BATS_TEST_TMPDIR/gum"
+  printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/gum/gum"
+  chmod +x "$BATS_TEST_TMPDIR/gum/gum"
+  PATH="$BATS_TEST_TMPDIR/gum:$PATH" ANFS_TEST_TERMINAL=1 ANFS_TEST_GUM=1 run "$TOOL.jl" rm x </dev/null
+  [ "$output" = '  x             removed' ]
+  PATH="$BATS_TEST_TMPDIR/gum:$PATH" ANFS_TEST_TERMINAL=1 ANFS_TEST_GUM=1 run --separate-stderr "$TOOL.jl" rm x --json </dev/null
+  [ "$status" -eq 77 ]
+  [ -z "$output" ]
+  [[ "$stderr" == "demo: rm deletes x; --json asks nothing: pass -y"* ]]
+  run "$TOOL.jl" rm x --json -y </dev/null
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"item":"x","status":"removed","detail":null}' ]
+  # no terminal: the message it always gave
+  run "$TOOL.jl" rm x --json </dev/null
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"pass -y to confirm without a terminal" ]]
+  # -i with --json: 77 too
+  ANFS_TEST_TERMINAL=1 run "$TOOL.jl" rm -i --json
+  [ "$status" -eq 77 ]
+}
+
+@test "--json: anfs_summary outside the tool's own run (a library sourced): at once, exit 1 when an item failed" {
+  run bash -c "source '$LIB/log.sh'; ANFS_JSON=true; anfs_item a failed; anfs_summary 'Did 1'; anfs_next 'x y'"
+  [ "${lines[1]}" = '{"summary":"Did 1","counts":{"failed":1},"exit":1}' ]
+  [ "${lines[2]}" = '{"next":"x y"}' ]
+  # control characters escaped
+  run bash -c "source '$LIB/log.sh'; ANFS_JSON=true; anfs_note \$'a\tb\x01c'"
+  [ "$output" = '{"note":"a\tb\u0001c"}' ]
+}

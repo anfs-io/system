@@ -156,10 +156,10 @@ EOF
   [[ "$output" != *"Recent failures"* ]]
 }
 
-@test "diag --json is one object" {
+@test "diag --json is one object, its result" {
   t --json report diag
   [ "$status" -eq 0 ]
-  [[ "$output" == '{"diagnostics":"### Diagnostics\n\n- anfs: '* ]]
+  [[ "$output" == '{"result":{"diagnostics":"### Diagnostics\n\n- anfs: '* ]]
 }
 
 # --- new: a file ----------------------------------------------------------------------------

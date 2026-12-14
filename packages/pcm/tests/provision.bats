@@ -91,11 +91,13 @@ podman() {
   [ "$(cat "$HOOK_LOG")" == "provision|db|db|external|from-schema " ]
 }
 
-@test "provision: --json prints one object of the pairs" {
+@test "provision: --json is JSON Lines, the pairs its result (the note names the keys only)" {
   touch "$RUNNING_FILE"
   ANFS_JSON=true run --separate-stderr cli_call provision db </dev/null
   [ "$status" -eq 0 ]
-  [ "$output" == '{"URL":"postgres://u:s3cret-value@db:5432/x","PASSWORD":"s3cret-value"}' ]
+  [ -z "$stderr" ]
+  [ "${lines[0]}" == '{"note":"provisioned db for db: URL PASSWORD"}' ]
+  [ "${lines[1]}" == '{"result":{"URL":"postgres://u:s3cret-value@db:5432/x","PASSWORD":"s3cret-value"}}' ]
 }
 
 @test "provision: no hook is an error, and nothing starts" {

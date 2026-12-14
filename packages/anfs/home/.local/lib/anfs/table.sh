@@ -22,7 +22,12 @@
 #   anfs_sorted                            rows with a sort key as their first field: sorted by it
 #                                          (stable), the key dropped. A list by name whose first
 #                                          column is source/name keeps a name's rows together
-#   anfs_result <key> <value>...           with --json, one object (what a command did); else nothing
+#   anfs_result <key> <value>...           with --json, one line {"result":{...}} (what an action
+#                                          did; units/cli/09; in a list or a detail view, declared
+#                                          --detail text, the object alone); else nothing. Typed by the key's
+#                                          end: key? a boolean (true/false, yes/no, 1/0), key# a
+#                                          number, key[] a list (its items one per line); else a
+#                                          string. Empty is null (a list: []). A wrong value: 70
 #   anfs_json_on                           true when --json was given (cli.sh sets ANFS_JSON)
 #   anfs_list_match <row>                  true when the row passes the running list's patterns
 #                                          and filters: for a list whose --json is not the
@@ -447,15 +452,45 @@ anfs_sorted() {
 
 anfs_result() {
   anfs_json_on || return 0
-  local first=true
-  printf '{'
+  local k v out="" item items
   while [[ $# -ge 2 ]]; do
-    $first || printf ','
-    first=false
-    _anfs_json_str "$1"
-    printf ':'
-    _anfs_json_str "$2"
+    k="$1" v="$2"
     shift 2
+    case "$k" in
+      *\?)
+        k="${k%\?}"
+        case "${v,,}" in
+          true|yes|1|on) v=true ;;
+          false|no|0|off) v=false ;;
+          "") v=null ;;
+          *) _anfs_result_err "$k? is true or false, not '$v'" ;;
+        esac ;;
+      *\#)
+        k="${k%\#}"
+        if [[ -z "$v" ]]; then v=null
+        elif [[ ! "$v" =~ ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$ ]]; then _anfs_result_err "$k# is a number, not '$v'"
+        fi ;;
+      *\[\])
+        k="${k%\[\]}" items=""
+        while IFS= read -r item; do
+          [[ -n "$item" ]] || continue
+          items+=",$(_anfs_json_str "$item")"
+        done <<< "$v"
+        v="[${items#,}]" ;;
+      *)
+        if [[ -z "$v" ]]; then v=null; else v=$(_anfs_json_str "$v"); fi ;;
+    esac
+    out+=",$(_anfs_json_str "$k"):$v"
   done
-  printf '}\n'
+  # a list's or a detail view's own JSON (a --detail text check's answer: report status) is the
+  # object alone; an action's is a line of its JSON Lines
+  if declare -F anfs_json_lines >/dev/null && ! anfs_json_lines; then printf '{%s}\n' "${out#,}"
+  else printf '{"result":{%s}}\n' "${out#,}"
+  fi
+}
+
+# A wrong anfs_result call is the tool's bug: exit 70 (EX_SOFTWARE)
+_anfs_result_err() {
+  printf '%s: anfs_result: %s\n' "${CLI_TOOL:-${0##*/}}" "$1" >&2
+  exit 70
 }

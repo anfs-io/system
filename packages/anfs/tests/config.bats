@@ -137,7 +137,7 @@ t() {
   t fake config get FAKE_DIR
   [ "$output" = "$HOME/d" ]
   t fake config set FAKE_X=1 --json
-  [ "$output" = '{"name":"FAKE_X","value":"1","file":"'"$CFG/fake/fake.local.env"'"}' ]
+  [ "$output" = '{"result":{"name":"FAKE_X","value":"1","file":"'"$CFG/fake/fake.local.env"'"}}' ]
 }
 
 @test "set: through a link to the local file, the file it points to is written" {

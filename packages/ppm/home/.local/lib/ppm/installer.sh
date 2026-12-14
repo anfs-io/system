@@ -178,8 +178,8 @@ _drop_satisfied_deps() {
   done
   RESOLVE_ORDER=(${order[@]+"${order[@]}"})
   RESOLVE_DIRS=(${dirs[@]+"${dirs[@]}"})
-  [[ -z "$kept" ]] || echo "Installed and current, left as is (-r installs them again):$kept"
-  [[ -z "$claimed" ]] || echo "Installed, left as is, now asked for by ${PPM_CLAIM:-manual} too:$claimed"
+  [[ -z "$kept" ]] || ppm_say "Installed and current, left as is (-r installs them again):$kept"
+  [[ -z "$claimed" ]] || ppm_say "Installed, left as is, now asked for by ${PPM_CLAIM:-manual} too:$claimed"
 }
 
 # `ppm install -n`: each resolved layer's plan, as an install would carry it out (lib/anfs/link.sh),
@@ -207,7 +207,7 @@ _install_plan() {
 # Remove one or more packages as requested by the user
 cmd_remove() {
   expand_packages "remove" "$@"
-  echo "About to remove: ${EXPANDED_PACKAGES[*]}"
+  ppm_say "About to remove: ${EXPANDED_PACKAGES[*]}"
   anfs_confirm "remove takes away ${EXPANDED_PACKAGES[*]} and the software ppm installed for them" "Remove?"
   remover "${EXPANDED_PACKAGES[@]}"
   _ppm_callback_emit package.removed ${PPM_REMOVED[@]+"${PPM_REMOVED[@]}"}
@@ -311,7 +311,7 @@ remover() {
   for pkg in "$@"; do
     found=$(_remove_layers "$pkg")
     if [[ -z "$found" ]]; then
-      ${keep_tracker:-false} || echo "Not installed: $pkg"
+      ${keep_tracker:-false} || ppm_say "Not installed: $pkg"
       continue
     fi
     layers="$layers$found"$'\n'
@@ -327,10 +327,10 @@ remover() {
          meta_is_installed "$repo_name" "$pkg_name"; then
         _ppm_remove_decide "$repo_name" "$pkg_name"
         case "$REPLY" in
-          keep) echo "$PPM_DECIDE_MSG"; continue ;;
+          keep) ppm_say "$PPM_DECIDE_MSG"; continue ;;
           refuse) next="$next$repo_name"$'\t'"$pkg_name"$'\t'"$pkg_dir"$'\n'; continue ;;
         esac
-        [[ -z "$PPM_DECIDE_MSG" ]] || echo "$PPM_DECIDE_MSG"
+        [[ -z "$PPM_DECIDE_MSG" ]] || ppm_say "$PPM_DECIDE_MSG"
       fi
       _remove_layer "$repo_name" "$pkg_name" "$pkg_dir"
       progress=true
@@ -382,7 +382,7 @@ _remove_layer() {
   PPM_CURRENT_PACKAGE="$repo_name/$pkg_name"
 
   if [[ -z "$pkg_dir" ]]; then
-    echo "Remove $repo_name/$pkg_name (no source has it any more: undone from its tracker)"
+    ppm_say "Remove $repo_name/$pkg_name (no source has it any more: undone from its tracker)"
     files=$(meta_installed_files "$repo_name" "$pkg_name")
     [[ -z "$files" ]] ||
       anfs_unlink "$ANFS_SOURCES_HOME/$repo_name/packages/$pkg_name/home" "$HOME" <(printf '%s\n' "$files")
@@ -391,7 +391,7 @@ _remove_layer() {
     done <<< "$(meta_installed_links "$repo_name" "$pkg_name")"
     pkg_dir=""
   else
-    echo "Remove $repo_name/$pkg_name"
+    ppm_say "Remove $repo_name/$pkg_name"
     [[ -f "$pkg_dir/install.sh" ]] && has_hook=true
 
     # Phase 1: pre_remove hook — a non-zero return aborts the removal unless -f
@@ -687,7 +687,7 @@ _remove_installed_deps() {
       user_message "Not removed (Homebrew is owned by $(brew_owner 2>/dev/null || echo nobody)):$uninstall"
       continue
     fi
-    echo "Uninstalling $manager:$uninstall"
+    ppm_say "Uninstalling $manager:$uninstall"
     if [[ "$manager" == "cask" ]]; then
       brew uninstall --cask $uninstall </dev/null || user_message "Could not uninstall cask:$uninstall"
     else

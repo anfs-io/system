@@ -183,4 +183,21 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ "$status" -eq 77 ]
   [ -f "$ITEMS/notes" ]
 }
+
+@test "--json: install and remove are JSON Lines, an object per item, the summary with the exit" {
+  run --separate-stderr "$TOOL" install notes todo --json
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = '{"item":"notes","status":"installed","detail":"asked for by manual"}' ]
+  [ "${lines[2]}" = '{"summary":"Installed 2 items","counts":{"installed":2},"exit":0}' ]
+  # nothing but JSON on stdout
+  yq -p json '.' <<< "$output" >/dev/null
+  run --separate-stderr "$TOOL" rm -y notes nope --json
+  [ "$status" -eq 1 ]
+  [ "${lines[1]}" = '{"item":"nope","status":"failed","detail":"not installed"}' ]
+  [[ "${lines[2]}" == '{"summary":'*'"counts":{"removed":1,"failed":1},"exit":1}' ]]
+  # --json asks nothing: without -y it is 77, whether or not there is a terminal
+  run "$TOOL" rm todo --json
+  [ "$status" -eq 77 ]
+  [ -f "$ITEMS/todo" ]
+}
 #{{end}}

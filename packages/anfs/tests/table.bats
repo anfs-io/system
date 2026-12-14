@@ -36,7 +36,7 @@ cmd_ls() {
 cli_cmd args "Print the arguments" --passthrough --arg "[word...]"
 cmd_args() { printf '<%s>' "\$@"; echo; anfs_json_on && echo json || echo plain; }
 cli_cmd did "Do something"
-cmd_did() { anfs_json_on || echo "done it"; anfs_result what it count 2; }
+cmd_did() { anfs_json_on || echo "done it"; anfs_result what it count# 2; }
 cli_dispatch "\$@"
 SH
   chmod +x "$TOOL"
@@ -122,11 +122,25 @@ rows() {
   [ "$output" = '[{"a":"2345672345","b":"true","c":"null"}]' ]
 }
 
-@test "anfs_result: an object with --json, nothing without" {
+@test "anfs_result: one line {\"result\":{...}} with --json, nothing without" {
   run anfs_result id abc path "/x y"
   [ -z "$output" ]
   ANFS_JSON=true run anfs_result id abc path "/x y"
-  [ "$output" = '{"id":"abc","path":"/x y"}' ]
+  [ "$output" = '{"result":{"id":"abc","path":"/x y"}}' ]
+  ANFS_JSON=true run anfs_result
+  [ "$output" = '{"result":{}}' ]
+}
+
+@test "anfs_result: typed by the key's end (? a boolean, # a number, [] a list); empty is null" {
+  ANFS_JSON=true run anfs_result id 0042 noted? yes gone? false n# 3 x# -1.5 tags[] $'a\nb c' none[] "" commit ""
+  [ "$output" = '{"result":{"id":"0042","noted":true,"gone":false,"n":3,"x":-1.5,"tags":["a","b c"],"none":[],"commit":null}}' ]
+  ANFS_JSON=true run anfs_result maybe? ""
+  [ "$output" = '{"result":{"maybe":null}}' ]
+  # a wrong value is the tool's bug: 70
+  ANFS_JSON=true run anfs_result n# 2x
+  [ "$status" -eq 70 ]
+  ANFS_JSON=true run anfs_result ok? perhaps
+  [ "$status" -eq 70 ]
 }
 
 @test "--json is taken before the command and after it" {
@@ -159,7 +173,7 @@ rows() {
   run "$TOOL" did
   [ "$output" = "done it" ]
   run "$TOOL" did --json
-  [ "$output" = '{"what":"it","count":"2"}' ]
+  [ "$output" = '{"result":{"what":"it","count":2}}' ]
 }
 
 @test "--json is listed in help" {

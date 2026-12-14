@@ -72,12 +72,14 @@
 #
 # EVERY TOOL ALSO TAKES
 #   -d/--debug, --trace      before the command (log.sh)
-#   --json                   anywhere on the line up to a `--` (table.sh)
+#   --json                   anywhere on the line up to a `--` (table.sh; an action's: log.sh).
+#                            It asks nothing: a question without -y is 77 (_cli_json_asks)
 #   -y/--yes                 after any command: anfs_confirm does not ask. A command that asks
 #                            declares it too, to say in its help what it skips
 #   -i/--interactive         after any command: ask for each positional argument, then each value
-#                            option, not given (CLI_OPT[interactive]). Needs a terminal (else 77);
-#                            with -y it is a usage error. cli_call does not pass it on by itself
+#                            option, not given (CLI_OPT[interactive]). Needs a terminal and no
+#                            --json (else 77); with -y it is a usage error. cli_call does not
+#                            pass it on by itself
 #   --version, -h/--help     and `<command> --help`, `help <command>`
 #   __complete <words...>    what tab completion asks; see cmd_completion
 #   __summaries              each command's name and summary, a NUL after each (registry.bats
@@ -731,6 +733,7 @@ _cli_parse() {
 
   if ${CLI_OPT[interactive]:-false}; then
     ! ${CLI_OPT[yes]:-false} || cli_usage_err "-i and -y: one asks, the other does not"
+    _cli_json_asks "-i asks for what is not given"
     if ! _cli_terminal; then
       echo "$CLI_TOOL: -i needs a terminal" >&2
       exit "$CLI_EX_TERMINAL"
@@ -973,6 +976,16 @@ cli_dispatch() {
   fi
 }
 
+# --json is a program's answer: nobody is there to be asked (units/cli/09). A command that would
+# ask, given --json, exits 77 (needs a terminal), as it does with no terminal. Usage:
+# _cli_json_asks "<what would be asked>"
+_cli_json_on() { case "${ANFS_JSON:-}" in ""|0|false|no|off) return 1 ;; *) return 0 ;; esac; }
+_cli_json_asks() {
+  _cli_json_on || return 0
+  echo "$CLI_TOOL: $1; --json asks nothing: pass -y, or run it at a terminal without --json" >&2
+  exit "$CLI_EX_TERMINAL"
+}
+
 # Ask before something that cannot be undone, the same way in every tool. True at once with
 # -y/--yes (CLI_OPT[yes]). Without a terminal there is nobody to ask: it says what would have
 # happened and to pass -y, and exits 77 (CLI_EX_TERMINAL). Anything but a y exits 1, with
@@ -985,6 +998,7 @@ anfs_confirm() {
     echo "$CLI_TOOL: $1; pass -y to confirm without a terminal" >&2
     exit "$CLI_EX_TERMINAL"
   fi
+  _cli_json_asks "$1"
   if _cli_gum; then
     anfs_prompt confirm "$2" no
     answer="$REPLY"
@@ -1004,7 +1018,8 @@ anfs_ask() {
   local what="$1" question="$2" default="${3:-}"
   REPLY="$default"
   if ${CLI_OPT[yes]:-false} && [[ -n "$default" ]]; then return 0; fi
-  if [[ ! -t 0 ]]; then
+  ${CLI_OPT[yes]:-false} || [[ ! -t 0 ]] || _cli_json_asks "$question needs an answer (or pass $what)"
+  if [[ ! -t 0 ]] || { ${CLI_OPT[yes]:-false} && _cli_json_on; }; then
     echo "$CLI_TOOL: $question needs an answer; pass $what" >&2
     exit "$CLI_EX_USAGE"
   fi
@@ -1028,6 +1043,7 @@ anfs_choose() {
   shift 2
   REPLY="${1%%: *}"
   ! ${CLI_OPT[yes]:-false} || return 0
+  [[ ! -t 0 ]] || _cli_json_asks "$question needs an answer (or pass $what)"
   if [[ ! -t 0 ]]; then
     echo "$CLI_TOOL: $question needs an answer; pass $what" >&2
     exit "$CLI_EX_USAGE"
@@ -1065,6 +1081,7 @@ anfs_prompt() {
   local type="$1" question="$2" default="${3:-}" help="" line i hint w lead=""
   local -a values=() labels=() named=() picked=()
   shift 3 2>/dev/null || shift $#
+  _cli_json_asks "${question%%$'\n'*} needs an answer"
   if [[ "$question" == *$'\n'* ]]; then
     help="${question#*$'\n'}" question="${question%%$'\n'*}"
     # wrapped to the width of a terminal's 80 columns, each line indented under the question

@@ -3,7 +3,7 @@
 # not a pcm definition (a Rails app run on the host, partitia's `pt services`)
 # Sourced by ~/.local/bin/pcm; defines functions only.
 #
-#   pcm provision   <service> [--as NAME] [key=value...]   (--json: one object)
+#   pcm provision   <service> [--as NAME] [key=value...]   (--json: {"result":{the pairs}})
 #   pcm deprovision <service> [--as NAME] [key=value...]
 #
 # The hook runs as `up` and `remove` run it for a dependent (hook_run, deps.sh): from the service's
@@ -65,7 +65,7 @@ cmd_provision() {
     while IFS= read -r line; do
       [[ -n "$line" ]] && kv+=("${line%%=*}" "${line#*=}")
     done <<< "$pairs"
-    if (( ${#kv[@]} )); then anfs_result "${kv[@]}"; else echo '{}'; fi
+    anfs_result ${kv[@]+"${kv[@]}"}
   elif [[ -n "$pairs" ]]; then
     printf '%s\n' "$pairs"
   fi

@@ -135,11 +135,22 @@ user_message() {
   echo "${prefix}${msg}" >> "$PPM_MSG_FILE"
 }
 
+# A line of an action's own output: anfs_info's (-q leaves it out; --json makes it {"info":...})
+# when lib/anfs/log.sh is loaded, else echo (install.sh's bootstrap, bash 3.2, has no log.sh)
+ppm_say() {
+  if declare -F anfs_info >/dev/null; then anfs_info "$*"; else echo "$*"; fi
+}
+
 flush_user_messages() {
   # 06's A8: one `note <package>: ...` line each, after the summary; no banner. A message's
   # further lines are indented under its first
-  # -q: no notes (lib/anfs/log.sh's anfs_quiet)
-  if [[ -s "$PPM_MSG_FILE" ]] && ! { declare -F anfs_quiet >/dev/null && anfs_quiet; }; then
+  # -q: no notes (lib/anfs/log.sh's anfs_quiet). --json: a {"note":"<package>: ..."} each (units/cli/09)
+  if [[ -s "$PPM_MSG_FILE" ]] && declare -F anfs_json_lines >/dev/null && anfs_json_lines; then
+    while IFS= read -r line; do
+      [[ ! "$line" =~ ^\[([^]]*)\]\ (.*)$ ]] || line="${BASH_REMATCH[1]}: ${BASH_REMATCH[2]}"
+      anfs_note "$(printf '%b' "$line")"
+    done < "$PPM_MSG_FILE"
+  elif [[ -s "$PPM_MSG_FILE" ]] && ! { declare -F anfs_quiet >/dev/null && anfs_quiet; }; then
     while IFS= read -r line; do
       local head="note:" padding="      "
       if [[ "$line" =~ ^\[([^]]*)\]\ (.*)$ ]]; then

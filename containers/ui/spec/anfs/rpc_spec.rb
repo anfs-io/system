@@ -97,6 +97,26 @@ RSpec.describe "the toolkit API client" do
       expect(@api.connections(1).first.last).to eq("run" => %w[ppm install stack/ruby], "stream" => true, "yes" => true)
     end
 
+    it "shows an action's JSON lines (its --json, units/cli/09) as the lines a person reads" do
+      api do |_request, answer|
+        answer.call({ data: { "note" => "starting" } })
+        answer.call({ data: { "item" => "stack/ruby", "status" => "installed", "detail" => "3.4.1" } })
+        answer.call({ data: { "item" => "stack/git", "status" => "kept", "detail" => nil } })
+        answer.call({ data: { "warning" => "careful" } })
+        answer.call({ out: "a child's line" })
+        answer.call({ data: { "summary" => "Installed 1 package", "counts" => { "installed" => 1 }, "exit" => 0 } })
+        answer.call({ data: { "next" => "ppm show stack/ruby" } })
+        answer.call({ data: { "result" => { "id" => "x" } } })
+        answer.call({ exit: 0 })
+      end
+
+      job = run(packages, "install", "stack/ruby")
+
+      expect(job).to have_attributes(status: "ok", exit_code: 0)
+      expect(job.output).to eq(["starting", "  stack/ruby  installed  3.4.1", "  stack/git  kept", "warning: careful",
+                                "a child's line", "Installed 1 package", "next: ppm show stack/ruby", '{"id":"x"}'])
+    end
+
     it "asks for yes on every kind's command: every tool takes -y" do
       api { |_request, answer| answer.call({ exit: 0 }) }
 
