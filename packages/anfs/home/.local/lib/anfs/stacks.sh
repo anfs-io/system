@@ -8,7 +8,7 @@
 #   description: ...
 #   stacks: [lgat/base]               # installed first; same or lower-priority source (ppm's rule)
 #   packages: [stack/ruby]            # each key a resource directory, its value a list of
-#   skills: [lgat/rails-conventions]  # source/name; an entry may be a one-key map with status:
+#   skills: [lgat/rails-conventions]  # source/name (any psm address: owner/repo[:skill]); an entry may be a one-key map with status:
 #   spaces:     [{ lgat/: { status: installed } }]    # a wsm spec (an id or a prefix); installed|cloned
 #   containers: [{ core/anfs-ui: { status: running } }]  # running|stopped (machines too)
 #   machines: []
@@ -471,6 +471,8 @@ _stack_install_kind() {
   shift
   bin="$ANFS_BIN_DIR/$(stack_tool "$k")"
   case "$k" in
+    # psm records who asks: a stack (the person's list), not a hand (plan resources/03-skills)
+    skills) "$bin" install -y --stack "$@" ;;
     # -y: a stack may hold a whole source (source/), which each tool asks about
     *) "$bin" install -y "$@" ;;
   esac
@@ -574,8 +576,9 @@ stack_remove() {
     bin="$ANFS_BIN_DIR/$(stack_tool "$k")"
     read -ra items <<< "${todo[$k]}"
     echo "== $(stack_tool "$k") remove ${items[*]}"
-    # Confirmed above: every tool's remove asks
-    "$bin" remove -y "${items[@]}" || rc=1
+    # Confirmed above: every tool's remove asks. psm lets go of the stack's claim only.
+    if [[ "$k" == skills ]]; then "$bin" remove -y --stack "${items[@]}" || rc=1
+    else "$bin" remove -y "${items[@]}" || rc=1; fi
   done
   if [[ $rc -eq 0 ]]; then
     for q in "${names[@]}"; do

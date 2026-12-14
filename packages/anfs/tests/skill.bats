@@ -138,3 +138,93 @@ STUB
   run anfs_skill_remove "" a
   [ "$status" -eq 1 ]
 }
+
+# --- addresses and live links (plan resources/03-skills) ----------------------------------------
+
+# Sources for the address tests: <alias> at $T/srcs/<alias>, listed with an optional URL
+src() {
+  mkdir -p "$T/srcs/$1" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
+  ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
+  printf '%s  %s\n' "${2:-$T/srcs/$1}" "$1" >> "$HOME/.config/anfs/user.list"
+}
+sk() { mkdir -p "$T/srcs/$1/skills/$2"; echo s > "$T/srcs/$1/skills/$2/SKILL.md"; }
+addr_lib() {
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+  unset ANFS_CONFIG_HOME ANFS_SOURCES_HOME
+  source "$LIB/paths.sh"
+  source "$LIB/sources.sh"
+  source "$LIB/resolve.sh"
+  anfs_gitsrc_env
+}
+
+@test "parse: source/name and a bare name link; owner/repo[:skill] is npx's; the interception" {
+  src top git@github.com:org/top.git
+  src low
+  sk top a
+  sk low a
+  sk low b
+  addr_lib
+  anfs_skill_parse top/a
+  [ "$ANFS_SKILL_HOW $ANFS_SKILL_NAME $ANFS_SKILL_ADDR $ANFS_SKILL_SHADOWED" = "link a top/a low" ]
+  [ "$ANFS_SKILL_DIR" = "$(cd -P "$T/srcs/top/skills/a" && pwd)" ]
+  anfs_skill_parse b
+  [ "$ANFS_SKILL_HOW $ANFS_SKILL_ADDR" = "link low/b" ]
+  anfs_skill_parse owner/repo
+  [ "$ANFS_SKILL_HOW|$ANFS_SKILL_NAME|$ANFS_SKILL_REPO|$ANFS_SKILL_ADDR" = "npx|*|owner/repo|owner/repo" ]
+  anfs_skill_parse git@gitlab.com:o/r:one
+  [ "$ANFS_SKILL_HOW|$ANFS_SKILL_NAME|$ANFS_SKILL_REPO" = "npx|one|git@gitlab.com:o/r" ]
+  # the repo is a source's, or the skill is one a source has: linked
+  anfs_skill_parse https://github.com/org/top.git:a
+  [ "$ANFS_SKILL_HOW $ANFS_SKILL_ADDR" = "link top/a" ]
+  anfs_skill_parse someone/else:b
+  [ "$ANFS_SKILL_HOW $ANFS_SKILL_ADDR" = "link low/b" ]
+  ! anfs_skill_parse org/top
+  ! anfs_skill_parse top/nope
+  [ "$ANFS_SKILL_ERR" = "no skill 'nope' in top" ]
+  ! anfs_skill_parse nope
+  ! anfs_skill_parse ""
+}
+
+@test "link, state, unlink: the directory linked in .agents and each declared folder; the shared folder once" {
+  src acme
+  sk acme a
+  addr_lib
+  local s="$HOME/.local/share/anfs/sources/ai/packages" t="$XDG_STATE_HOME/ppm/installed/ai"
+  src ai
+  mkdir -p "$T/srcs/ai/packages/claude" "$T/srcs/ai/packages/oc" "$t"
+  printf 'meta:\n  agent: claude-code\n  skills: {user: ~/.claude/skills, project: .claude/skills}\n' > "$T/srcs/ai/packages/claude/package.yml"
+  printf 'meta:\n  agent: opencode\n  skills: {user: [~/.agents/skills], project: [.agents/skills]}\n' > "$T/srcs/ai/packages/oc/package.yml"
+  echo 'version: 0.1.0' | tee "$t/claude.yml" > "$t/oc.yml"
+  local d; d=$(cd -P "$T/srcs/acme/skills/a" && pwd)
+  anfs_skill_places "$HOME" user
+  [ "${ANFS_SKILL_PLACES[*]}" = "$HOME/.agents/skills $HOME/.claude/skills" ]
+  [ "$(anfs_skill_link_state "$HOME" user a "$d")" = missing ]
+  anfs_skill_link "$HOME" user a "$d"
+  [ ${#ANFS_SKILL_MADE[@]} -eq 2 ]
+  [ "$(cd -P "$HOME/.claude/skills/a" && pwd)" = "$d" ]
+  [ "$(anfs_skill_link_state "$HOME" user a "$d")" = ok ]
+  # a project: below the base
+  mkdir -p "$T/space"
+  anfs_skill_link "$T/space" project a "$d"
+  [ -L "$T/space/.agents/skills/a" ] && [ -L "$T/space/.claude/skills/a" ]
+  # something else at the shared place: replaced; a link anywhere else stays on unlink
+  rm "$HOME/.agents/skills/a"; mkdir "$HOME/.agents/skills/a"
+  [ "$(anfs_skill_link_state "$HOME" user a "$d")" = replaced ]
+  ! anfs_skill_link "$HOME" user a "$d"
+  [[ "${ANFS_SKILL_BLOCKED[0]}" == "$HOME/.agents/skills/a"$'\t'"in the way" ]]
+  anfs_skill_unlink_dir "$HOME" user a "$d"
+  [ ! -e "$HOME/.claude/skills/a" ] && [ -d "$HOME/.agents/skills/a" ]
+  # without a dir: any link into a source's skills/<name>, dangling too
+  rm -rf "$T/srcs/acme/skills/a"
+  anfs_skill_unlink_dir "$T/space" project a
+  [ ! -L "$T/space/.agents/skills/a" ] && [ ! -L "$T/space/.claude/skills/a" ]
+}
+
+@test "agent_folders: what the packages declaring an agent name, installed or not" {
+  src ai
+  mkdir -p "$T/srcs/ai/packages/claude"
+  printf 'meta:\n  agent: [claude-code, x]\n  skills: {user: ~/.claude/skills}\n' > "$T/srcs/ai/packages/claude/package.yml"
+  addr_lib
+  [ "$(anfs_skill_agent_folders claude-code user)" = "~/.claude/skills" ]
+  [ -z "$(anfs_skill_agent_folders pi user)" ]
+}

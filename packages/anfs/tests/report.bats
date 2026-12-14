@@ -770,6 +770,20 @@ skill_installed() {
   [[ "$output" == *"skill"$'\t'"fail"$'\t'"anfs-bug-report: not installed (psm install core/anfs-bug-report)"* ]]
 }
 
+@test "check: a linked skill (psm, a source's) is judged by its links, not npx: ok, then not in a harness's folder" {
+  mkdir -p "$SRC/core/skills/anfs-bug-report" "$HOME/.agents/skills" "$HOME/.claude/skills"
+  echo s > "$SRC/core/skills/anfs-bug-report/SKILL.md"
+  printf 'meta:\n  agent: claude-code\n  skills: {user: ~/.claude/skills}\n' > "$SRC/core/packages/claude-code/package.yml"
+  ln -s "$SRC/core/skills/anfs-bug-report" "$HOME/.agents/skills/anfs-bug-report"
+  ln -s "$SRC/core/skills/anfs-bug-report" "$HOME/.claude/skills/anfs-bug-report"
+  t report check
+  [[ "$output" == *"skill"$'\t'"ok"$'\t'"anfs-bug-report: linked for every harness"* ]]
+  ! grep -q 'list -g --json' "$T/npx.log"
+  rm "$HOME/.claude/skills/anfs-bug-report"
+  t report check
+  [[ "$output" == *"skill"$'\t'"fail"$'\t'"anfs-bug-report: linked, not in every harness's folder (psm sync)"* ]]
+}
+
 @test "check, github: no gh on PATH" {
   skill_installed '"Claude Code"'
   # the system's directories, without any gh
@@ -814,7 +828,7 @@ skill_installed() {
   sed -i.bak 's#/.agents/skills/#/elsewhere/#' "$T/skills.json"
   t report check
   [ "$status" -eq 1 ]
-  [[ "$output" == *"skill"$'\t'"fail"$'\t'"anfs-bug-report: installed for Claude Code, not every agent (psm sync core)"* ]]
+  [[ "$output" == *"skill"$'\t'"fail"$'\t'"anfs-bug-report: installed for Claude Code, not every agent (psm sync)"* ]]
   t --json report check
   [ "$status" -eq 1 ]
   [[ "$output" == '[{"check":"report-to","status":"ok","detail":"github (default, ~/.config/anfs/anfs.env)"}'* ]]

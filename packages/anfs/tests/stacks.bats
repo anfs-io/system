@@ -215,7 +215,7 @@ packages: [p/c]'
   [[ "$output" == *"anfs install lgat/app (with core/base):"* ]]
   run cat "$LOG"
   [ "${lines[0]}" = "ppm install -y stack/git stack/ruby" ]
-  [ "${lines[1]}" = "psm install -y core/s1" ]
+  [ "${lines[1]}" = "psm install -y --stack core/s1" ]
   [ "${lines[2]}" = "wsm install -y lgat/" ]
   [ "${lines[3]}" = "pcm install -y core/ui core/db" ]
   [ "${lines[4]}" = "pmm install -y core/vm" ]
@@ -387,7 +387,7 @@ YML
   [ "$status" -eq 0 ]
   run cat "$LOG"
   [ "${lines[0]}" = "ppm install -y stack/git stack/ruby" ]
-  [ "${lines[1]}" = "psm install -y core/s1" ]
+  [ "${lines[1]}" = "psm install -y --stack core/s1" ]
   [ "${#lines[@]}" -eq 2 ]
   [ "$(yq -r '.build' "$RECORDS/lgat/app.yml")" = true ]
   [ "$(yq -r '[.resources[].kind] | unique | join(" ")' "$RECORDS/lgat/app.yml")" = "packages skills" ]
@@ -464,6 +464,15 @@ YML
   run cat "$LOG"
   [ "$output" = "ppm remove -y stack/git" ]
   [ ! -f "$RECORDS/core/base.yml" ]
+}
+
+@test "remove: psm lets go of the stack's claim only (--stack): a skill the person added by hand stays" {
+  run "$ANFS" install -y core/base </dev/null
+  : > "$LOG"
+  run "$ANFS" remove -y base </dev/null
+  [ "$status" -eq 0 ]
+  run cat "$LOG"
+  [ "${lines[0]}" = "psm remove -y --stack core/s1" ]
 }
 
 @test "remove: a stack that is not installed is 1" {

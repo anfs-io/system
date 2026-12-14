@@ -1126,8 +1126,20 @@ _anfs_report_check_file() {
 }
 
 _anfs_report_check_skill() {
-  local agents have status
+  local agents have status dir l="$HOME/.agents/skills/$ANFS_REPORT_SKILL"
   _anfs_report_need anfs_skill_load skill.sh
+  # A source's skill is linked (psm, plan resources/03-skills): the links say, no npx needed
+  if [[ -L "$l" ]]; then
+    if ! dir=$(cd -P -- "$l" 2>/dev/null && pwd -P); then
+      _anfs_report_row skill fail "$ANFS_REPORT_SKILL: a dangling link (psm prune, then psm install core/$ANFS_REPORT_SKILL)"
+      return 0
+    fi
+    case "$(anfs_skill_link_state "$HOME" user "$ANFS_REPORT_SKILL" "$dir")" in
+      ok) _anfs_report_row skill ok "$ANFS_REPORT_SKILL: linked for every harness" ;;
+      *)  _anfs_report_row skill fail "$ANFS_REPORT_SKILL: linked, not in every harness's folder (psm sync)" ;;
+    esac
+    return 0
+  fi
   if ! anfs_skill_require 2>/dev/null; then
     _anfs_report_row skill fail "npx not found, so the skills CLI cannot say (ppm install node)"
     return 0
@@ -1138,7 +1150,7 @@ _anfs_report_check_skill() {
   status=$(anfs_skill_status "$ANFS_REPORT_SKILL" "$agents")
   case "$status" in
     ok)      _anfs_report_row skill ok "$ANFS_REPORT_SKILL: installed for ${have:-every agent}" ;;
-    partial) _anfs_report_row skill fail "$ANFS_REPORT_SKILL: installed for ${have:-none}, not every agent (psm sync core)" ;;
+    partial) _anfs_report_row skill fail "$ANFS_REPORT_SKILL: installed for ${have:-none}, not every agent (psm sync)" ;;
     *)       _anfs_report_row skill fail "$ANFS_REPORT_SKILL: not installed (psm install core/$ANFS_REPORT_SKILL)" ;;
   esac
 }
