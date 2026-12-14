@@ -268,13 +268,14 @@ cmd_prune() {
   collect_repos
   _ppm_prune_plan
   if [[ ${#PPM_PRUNE[@]} -eq 0 ]]; then
-    echo "Nothing to prune: every installed package is asked for"
+    ppm_say "Nothing to prune: every installed package is asked for"
     return 0
   fi
-  echo "Nobody asks for:"
-  printf '  %s\n' "${PPM_PRUNE[@]}"
+  local p
+  ppm_say "Nobody asks for:"
+  for p in "${PPM_PRUNE[@]}"; do ppm_say "  $p"; done
   if ${dry_run:-false}; then
-    echo "Nothing removed (-n)"
+    ppm_say "Nothing removed (-n)"
     return 0
   fi
   anfs_confirm "prune removes ${#PPM_PRUNE[@]} packages nobody asks for" "Remove them?"

@@ -586,14 +586,14 @@ cmd_prune() {
     done <<< "$INSTALLED"
   fi
   if [[ ${#dead[@]} -eq 0 && ${#orphans[@]} -eq 0 ]]; then
-    echo "Nothing to prune"
+    anfs_info "Nothing to prune"
     return 0
   fi
   for n in ${dead[@]+"${dead[@]}"}; do
     IFS='|' read -r addr name where by <<< "$n"
-    printf 'dead        %s: no source has %s (asked for by %s)\n' "$addr" "$name" "${by:-nobody}"
+    anfs_info "$(printf 'dead        %s: no source has %s (asked for by %s)' "$addr" "$name" "${by:-nobody}")"
   done
-  for n in ${orphans[@]+"${orphans[@]}"}; do printf 'unrecorded  %s\n' "$n"; done
+  for n in ${orphans[@]+"${orphans[@]}"}; do anfs_info "unrecorded  $n"; done
   $dry && return 0
   anfs_confirm "prune removes $(( ${#dead[@]} + ${#orphans[@]} )) skills nobody has or asks for" "Remove them?"
   # A dead entry goes whole, with every claim on it; its links are the ones into its directory
@@ -601,7 +601,7 @@ cmd_prune() {
     IFS='|' read -r addr name where by <<< "$n"
     _uninstall "$addr" "$name" link "$where"
     _rec_del "$addr" || rc=1
-    echo "forget $addr"
+    anfs_info "forget $addr"
   done
   if [[ ${#orphans[@]} -gt 0 ]]; then
     anfs_skill_remove -g "${orphans[@]}" || rc=1
