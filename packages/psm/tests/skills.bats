@@ -348,25 +348,48 @@ psm() { "$PSM" "$@"; }
   [ -L "$HOME/.agents/skills/hello" ]
 }
 
-@test "prune: an unrecorded npx skill, asking first; a link whose skill is gone is said, kept with its claims" {
+@test "prune: an unrecorded npx skill and a dead link (claims and links), asking first; -n only says" {
   source_dir acme
   skill acme hello
-  psm add acme/hello owner/repo >/dev/null
+  skill acme keep
+  psm install -y --stack acme/base acme/hello >/dev/null
+  psm add acme/hello acme/keep owner/repo >/dev/null
   rm -rf "$T/srcs/acme/skills/hello"
   : > "$NPX_LOG"
   export NPX_LIST='[{"name":"stray","agents":["Pi"],"source":""},{"name":"x","agents":["Pi"],"source":"owner/repo"}]'
   run psm prune </dev/null
   [ "$status" -eq 77 ]
-  [[ "$output" == *"missing src  acme/hello: still asked for by manual (psm remove acme/hello)"* ]]
+  [[ "$output" == *"dead        acme/hello: no source has hello (asked for by stack:acme/base,manual)"* ]]
   [[ "$output" == *"unrecorded  stray"* ]]
   [[ "$output" != *"unrecorded  x"* ]]   # what a recorded * repo installed is asked for
+  [[ "$output" != *"acme/keep"* ]]
+  run psm prune -n </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"dead        acme/hello"* && "$output" == *"unrecorded  stray"* ]]
+  [ ! -s "$NPX_LOG" ]
+  [ -L "$HOME/.agents/skills/hello" ] && [ -L "$HOME/.claude/skills/hello" ]
+  [ "$(yq -r '[.skills[].address] | join(" ")' "$REC")" = "acme/hello acme/keep owner/repo" ]
   run psm prune -y
   [ "$status" -eq 0 ]
   [ "$(cat "$NPX_LOG")" = "remove stray -g -y -a pi" ]
-  [ "$(yq -r '[.skills[].address] | join(" ")' "$REC")" = "acme/hello owner/repo" ]
-  run psm rm -y acme/hello
-  [ "$status" -eq 0 ]
+  [ "$(yq -r '[.skills[].address] | join(" ")' "$REC")" = "acme/keep owner/repo" ]
   [ ! -L "$HOME/.agents/skills/hello" ] && [ ! -L "$HOME/.claude/skills/hello" ]
+  [ -L "$HOME/.agents/skills/keep" ] && [ -L "$HOME/.claude/skills/keep" ]
+  export NPX_LIST='[]'
+  run psm prune -y
+  [ "$output" = "Nothing to prune" ]
+}
+
+@test "prune: a moved skill is not dead (sync re-links it)" {
+  source_dir acme
+  source_dir beta
+  skill acme hello
+  psm add acme/hello >/dev/null
+  mkdir -p "$T/srcs/beta/skills" && mv "$T/srcs/acme/skills/hello" "$T/srcs/beta/skills/hello"
+  run psm prune -y
+  [ "$status" -eq 0 ]
+  [ "$output" = "Nothing to prune" ]
+  [ "$(yq -r '.skills[0].address' "$REC")" = acme/hello ]
 }
 
 @test "old ~/.config/psm configs are no longer read, and said so; the repo commands are gone" {

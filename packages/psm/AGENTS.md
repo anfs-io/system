@@ -65,9 +65,11 @@ nothing of the links, and `npx skills update` leaves them alone, as intended.
   stays and fails (`in the way of <addr>: ...`). A dangling link there is replaced.
 - `psm sync` puts every recorded skill in place for what is installed now (ppm's callback runs it
   when an agent package comes); `update` is `npx skills update -g` (when anything is npx's), then
-  sync; `prune` removes npx skills nobody recorded (`unrecorded`), asking. A link whose skill no
-  source has is still asked for: prune says so (`missing src  <addr>: still asked for by ...`) and
-  leaves it to `psm remove`.
+  sync; `prune` removes npx skills nobody recorded (`unrecorded`) and links whose skill no source has
+  (`dead`: neither its address nor its name resolves, so not a `moved` one, which sync re-links):
+  the entry goes whole, every claim with it, and its links in `~/.agents/skills` and each
+  harness's folder (the ones into its recorded directory). It asks (`-y` does not); `-n` only
+  says (decided 2026-12-14, plan resources/05-records open question 5).
 - `psm agents rm <id>` unlinks psm's links from the folder that agent's package declares (unless
   it is the shared `~/.agents/skills` or an installed harness still declares it), then npx's.
 

@@ -704,9 +704,9 @@ else is npx's, and whoever asks sets the scope.** `packages/psm/AGENTS.md` has t
   a link) or npx's version, and who asked (`by`: `manual`, `stack:<source>/<stack>`; Records,
   below). `psm remove [--stack <id>]` drops one claim and removes the skill only when nobody
   asks. A linked skill's directory is re-resolved, not trusted: one moved to another source is
-  `moved` in `psm ls`, and `psm sync` links it from there, claims kept. `prune` takes npx skills
-  nobody recorded, and only says which links lost their skill (`missing src`, still asked for:
-  `psm remove`). `~/.config/psm/*.yml` and `psm repo` are gone (`example.yml` is the migration
+  `moved` in `psm ls`, and `psm sync` links it from there, claims kept. `prune [-n] [-y]` takes npx skills
+  nobody recorded and dead links (no source has the skill, by address or name: not `moved`):
+  their entries, every claim on them, and their links; it asks first, `-n` only says. `~/.config/psm/*.yml` and `psm repo` are gone (`example.yml` is the migration
   note).
 - Package-attached skills (`package.yml` `skills:`) are not built (the plan's step 5, waiting
   for the person); `psm install <source>/` (every skill of a source) stays until they are.

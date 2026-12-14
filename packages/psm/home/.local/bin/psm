@@ -65,8 +65,15 @@ cli_cmd remove "Let go of skills; removed once nobody asks for them" --alias rm 
   --opt "--stack STACK: A stack lets go (anfs remove runs this); else by hand" --arg "skill..."
 cli_cmd sync "Put every recorded skill in place for every harness"
 cli_cmd update "Update the npx skills, then sync"
-cli_cmd prune "Remove npx skills nobody recorded; say which links lost their skill" \
-  --opt "-y --yes: Do not ask before removing them"
+cli_cmd prune "Remove npx skills nobody recorded, and links whose skill is gone
+
+Remove what nobody asks for any more: an npx skill the record does
+not name (unrecorded), and a recorded link whose skill no source has
+(dead): its entry, every claim on it, and its links in ~/.agents/skills
+and each harness's folder. A skill moved to another source is not dead:
+psm sync links it from there." \
+  --opt "-y --yes: Do not ask before removing them" \
+  --opt "-n --dry-run: Say what would be removed; change nothing"
 cli_group agents "The agents skills are installed for"
 cli_cmd "agents list" "Agent ids detected from installed ppm packages" --alias ls \
   --table "AGENT:agent"
@@ -435,7 +442,7 @@ cmd_sync() {
       # Re-resolved, not trusted: a skill moved to another source (or its source's checkout
       # moved) is linked from where it is now, its claims kept
       if ! _skill_resolve "$addr" "$name"; then
-        warn "$addr: no source has the skill $name any more (psm remove $addr)"
+        warn "$addr: no source has the skill $name any more (psm prune, or psm remove $addr)"
         rc=1
         continue
       fi
@@ -532,19 +539,16 @@ cmd_remove() {
 }
 
 cmd_prune() {
-  local addr name how where by n _a src _p
-  local -a lost=() orphans=()
+  local dry=${CLI_OPT[dry-run]:-false} addr name how where by n _a src _p rc=0
+  local -a dead=() orphans=()
   local -A names=() repos=()
   while IFS='|' read -r addr name how where by; do
     [[ -n "$addr" ]] || continue
     names[$name]=1
     [[ "$how" != npx || "$name" != '*' ]] || repos[$where]=1
-    if [[ "$how" == link ]] && ! _skill_resolve "$addr" "$name"; then lost+=("$addr|$by"); fi
+    # Dead: no source has it, at its address or by its name (a moved skill resolves: sync's)
+    if [[ "$how" == link ]] && ! _skill_resolve "$addr" "$name"; then dead+=("$addr|$name|$where|$by"); fi
   done < <(_rec_rows)
-  # A link whose skill no source has is still asked for: said, never pruned with its claims
-  for n in ${lost[@]+"${lost[@]}"}; do
-    printf 'missing src  %s: still asked for by %s (psm remove %s)\n' "${n%%|*}" "${n#*|}" "${n%%|*}"
-  done
   if anfs_skill_require 2>/dev/null; then
     _load_installed
     while IFS='|' read -r n _a src _p; do
@@ -553,13 +557,28 @@ cmd_prune() {
       orphans+=("$n")
     done <<< "$INSTALLED"
   fi
-  if [[ ${#orphans[@]} -eq 0 ]]; then
+  if [[ ${#dead[@]} -eq 0 && ${#orphans[@]} -eq 0 ]]; then
     echo "Nothing to prune"
     return 0
   fi
-  for n in "${orphans[@]}"; do printf 'unrecorded  %s\n' "$n"; done
-  anfs_confirm "prune removes ${#orphans[@]} skills nobody asks for" "Remove them?"
-  anfs_skill_remove -g "${orphans[@]}"
+  for n in ${dead[@]+"${dead[@]}"}; do
+    IFS='|' read -r addr name where by <<< "$n"
+    printf 'dead        %s: no source has %s (asked for by %s)\n' "$addr" "$name" "${by:-nobody}"
+  done
+  for n in ${orphans[@]+"${orphans[@]}"}; do printf 'unrecorded  %s\n' "$n"; done
+  $dry && return 0
+  anfs_confirm "prune removes $(( ${#dead[@]} + ${#orphans[@]} )) skills nobody has or asks for" "Remove them?"
+  # A dead entry goes whole, with every claim on it; its links are the ones into its directory
+  for n in ${dead[@]+"${dead[@]}"}; do
+    IFS='|' read -r addr name where by <<< "$n"
+    _uninstall "$addr" "$name" link "$where"
+    _rec_del "$addr" || rc=1
+    echo "forget $addr"
+  done
+  if [[ ${#orphans[@]} -gt 0 ]]; then
+    anfs_skill_remove -g "${orphans[@]}" || rc=1
+  fi
+  return $rc
 }
 
 # --- Agents -------------------------------------------------------------------------------------
