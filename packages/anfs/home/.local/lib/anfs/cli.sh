@@ -17,7 +17,7 @@
 #   cli_dispatch "$@"
 #
 # DECLARING
-#   cli_cmd <name> "<summary>" [--alias <name>]... [--opt "<spec>"]... [--arg "<spec>"]... [--passthrough]
+#   cli_cmd <name> "<summary>" [--alias <name>]... [--opt "<spec>"]... [--arg "<spec>"]... [--passthrough] [--asks]
 #           [--table "<HEADER:key>..."]
 #   cli_group <name> "<summary>"       a command that only holds sub-commands
 #     [--default <sub>]                options with no sub-command go to <name> <sub>
@@ -37,6 +37,9 @@
 #                                      The word is its kind.
 #   --passthrough                      options the command does not declare are left for it, in
 #                                      place among its arguments (pcm ps: flags go on to podman).
+#   --asks                             under -i the command asks for what it needs itself
+#                                      (anfs onboard: declared questions, anfs_prompt); cli.sh
+#                                      only checks the terminal (77) and -y (64)
 #   --arg "device: What it names"      an argument's help, after ": ", for the sections help
 #   --example "<command line>  # what it does"
 #                                      an example for the sections help, as typed; the comment is
@@ -176,6 +179,9 @@ declare -gA CLI_KIND=()
 declare -gA CLI_ALIAS_TO=() CLI_ALIAS_LIST=()
 # name -> its options and arguments, one per line (options: short, long, kind, help)
 declare -gA CLI_OPTSPEC=() CLI_ARGSPEC=() CLI_PASS=()
+# name -> 1 when the command asks for what it needs under -i itself (cli_cmd --asks): cli.sh
+# checks the terminal and -y, and asks nothing (anfs onboard: its questions are declared)
+declare -gA CLI_ASKS=()
 # name -> its arguments' help ("spec<US>help" lines) and its examples (one per line)
 declare -gA CLI_ARGHELP=() CLI_EXAMPLES=()
 # Whether this help is the long one (--help, help <command>)
@@ -250,6 +256,7 @@ cli_cmd() {
         ;;
       --example) CLI_EXAMPLES[$name]+="${2:?cli_cmd $name: --example needs a line}"$'\n'; shift 2 ;;
       --passthrough) CLI_PASS[$name]=1; shift ;;
+      --asks) CLI_ASKS[$name]=1; shift ;;
       --table) table="${2:?cli_cmd $name: --table needs its columns}"; shift 2 ;;
       *) echo "$CLI_TOOL: cli_cmd $name: unknown declaration '$1'" >&2; return 1 ;;
     esac
@@ -718,7 +725,7 @@ _cli_parse() {
       echo "$CLI_TOOL: -i needs a terminal" >&2
       exit "$CLI_EX_TERMINAL"
     fi
-    _cli_ask_missing "$name"
+    [[ -n "${CLI_ASKS[$name]:-}" ]] || _cli_ask_missing "$name"
   fi
 
   while IFS= read -r spec; do
@@ -989,6 +996,79 @@ anfs_choose() {
   fi
   echo "$CLI_TOOL: '$answer' is not one of 1-$#; nothing done" >&2
   exit 1
+}
+
+# Ask one question of a person, the same way in every tool; the answer is left in REPLY. The
+# caller has made sure someone is there (_cli_terminal); this only asks.
+#   type     input (a line), confirm (REPLY yes|no), select (one of the choices, or a value typed
+#            in its place: the caller checks it), multi (any of them; REPLY one per line)
+#   default  the answer Enter takes: a value; confirm's yes|no; multi's values, space-separated
+#   choice   "value", "value<TAB>description" or "value: description"
+# End of input is "nothing done", exit 1.
+# Usage: anfs_prompt <type> "<question>" "<default>" [choice...]
+anfs_prompt() {
+  local type="$1" question="$2" default="${3:-}" line i hint w
+  local -a values=() labels=() picked=()
+  shift 3 2>/dev/null || shift $#
+  for line in "$@"; do
+    if [[ "$line" == *$'\t'* ]]; then values+=("${line%%$'\t'*}") labels+=("${line#*$'\t'}")
+    elif [[ "$line" == *": "* ]]; then values+=("${line%%: *}") labels+=("${line#*: }")
+    else values+=("$line") labels+=("")
+    fi
+  done
+  case "$type" in
+    confirm)
+      [[ "$default" == no ]] && hint="y/N" || hint="Y/n"
+      printf '%s [%s]: ' "$question" "$hint" >&2
+      _cli_prompt_read || return
+      case "$REPLY" in
+        [yY]*) REPLY=yes ;;
+        [nN]*) REPLY=no ;;
+        *) [[ "$default" == no ]] && REPLY=no || REPLY=yes ;;
+      esac
+      ;;
+    select|multi)
+      printf '%s\n' "$question" >&2
+      hint=""
+      for i in "${!values[@]}"; do
+        printf '  %d) %-20s %s\n' "$((i + 1))" "${values[$i]}" "${labels[$i]}" >&2
+        [[ "$type" != select || "${values[$i]}" != "$default" ]] || hint=$((i + 1))
+      done
+      if [[ "$type" == select ]]; then
+        printf 'Choice%s: ' "${default:+ [${hint:-$default}]}" >&2
+        _cli_prompt_read || return
+        [[ -n "$REPLY" ]] || { REPLY="$default"; return 0; }
+        if [[ "$REPLY" =~ ^[0-9]+$ ]] && (( REPLY >= 1 && REPLY <= ${#values[@]} )); then
+          REPLY="${values[$((REPLY - 1))]}"
+        fi
+        return 0
+      fi
+      printf 'Which? (numbers or names; Enter: %s; - for none): ' "${default:-none}" >&2
+      _cli_prompt_read || return
+      [[ -n "$REPLY" ]] || REPLY="$default"
+      [[ "$REPLY" != - ]] || REPLY=""
+      for w in ${REPLY//,/ }; do
+        if [[ "$w" =~ ^[0-9]+$ ]] && (( w >= 1 && w <= ${#values[@]} )); then w="${values[$((w - 1))]}"; fi
+        [[ " ${picked[*]-} " == *" $w "* ]] || picked+=("$w")
+      done
+      REPLY=""
+      [[ ${#picked[@]} -eq 0 ]] || REPLY=$(printf '%s\n' "${picked[@]}")
+      ;;
+    *)
+      printf '%s%s: ' "$question" "${default:+ [$default]}" >&2
+      _cli_prompt_read || return
+      [[ -n "$REPLY" ]] || REPLY="$default"
+      ;;
+  esac
+  return 0
+}
+
+# A line of an answer into REPLY; end of input is "nothing done", exit 1
+_cli_prompt_read() {
+  if ! IFS= read -r REPLY; then
+    printf '\n%s: nothing done\n' "$CLI_TOOL" >&2
+    exit 1
+  fi
 }
 
 # The tool's version, into CLI_VERSION, when the tool did not set one: its package's, from the

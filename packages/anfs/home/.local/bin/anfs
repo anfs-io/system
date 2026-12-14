@@ -147,8 +147,9 @@ and no other installed stack holds, in reverse order" --alias rm \
   --opt "-y --yes: Do not ask before removing" \
   --opt "-t --target TARGET: Where: host (the default; the only one for now)" --arg "stack..."
 cli_cmd path "Print a stack's directory" --arg "stack"
-# A step's options are declared by the package that owns it (package.yml onboard.options), so
-# they are read only when the line is about onboard: one yq over the sources' package.yml files
+# A step's options are its questions, declared by the package that owns it (package.yml
+# onboard.steps[].questions; anfs's own in core/anfs's), so they are read only when the line is
+# about onboard: one yq over the sources' package.yml files
 _onboard_opts=()
 if [[ " $* " == *" onboard "* ]] && declare -F onboard_options >/dev/null; then
   while IFS= read -r _spec; do
@@ -165,10 +166,8 @@ Each step looks at the machine first, so a rerun does only
 what is missing. No step named means all of them." \
   --opt "--check: Only report each step's state; exit 1 when one is still to do" \
   --opt "-y --yes: Take every proposal without asking" \
-  --opt "--install PACKAGE: A package on offer to install (or all); may be repeated" \
-  --opt "--repo REPO: Your repo: local, new (also published, by a package that can), or a git URL" \
   ${_onboard_opts[@]+"${_onboard_opts[@]}"} \
-  --arg "[step...]" \
+  --arg "[step...]" --asks \
   --table "STEP:step PACKAGE:package STATUS:status DETAIL:detail"
 cli_cmd implode "Remove everything the toolkit put on this machine
 

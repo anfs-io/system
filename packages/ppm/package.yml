@@ -1,6 +1,6 @@
-version: 0.6.1
+version: 0.6.2
 author: rjayroach
-description: The package manager (ppm), installs and links packages from sources
+description: "The package manager (ppm), installs and links packages from sources"
 # Not anfs, though its snippets call anfs's helpers: anfs depends on ppm, so the two are always
 # installed together (install.sh links both)
 # ~/.local/lib/ppm is one link: a library a pull brings is there at once, with no reinstall. Other

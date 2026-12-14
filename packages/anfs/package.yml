@@ -1,4 +1,4 @@
-version: 0.11.0
+version: 0.12.0
 author: rjayroach
 description: "The anfs command and the libraries every tool shares"
 # core/anfs is the anfs command and the libraries every tool shares. It depends on what the anfs
@@ -9,3 +9,33 @@ description: "The anfs command and the libraries every tool shares"
 depends: [ppm]
 # ~/.local/lib/anfs is one link: a library a pull brings is there at once, with no reinstall
 links: [.local/lib/anfs/]
+# anfs onboard's own steps (lib/anfs/onboard.sh runs them; the questions are declared as any
+# package's are: core AGENTS.md, "Your Customization Repo"). packages runs first.
+onboard:
+  steps:
+    - name: packages
+      summary: What your sources offer to install
+      questions:
+        - name: install
+          type: multi
+          kind: PACKAGE
+          prompt: Packages on offer to install (or all)
+          choices: {run: [anfs, __offers]}
+    - name: repo
+      summary: "Your own repo, the 'user' source"
+      questions:
+        - name: repo
+          type: select
+          prompt: "Your own repo: your packages, containers and skills, and this machine's source list"
+          choices:
+            - "local: start one on this machine"
+            - "new: start one, and publish it (a package that can: stack/git, on GitHub)"
+            - "url: one you have (its git URL next)"
+            - "skip: not now"
+          default: local
+          # a git URL or a path is taken too, as --repo-url
+          check: '^(git@|https?://|ssh://|file://|/|~)'
+        - name: repo-url
+          kind: URL
+          prompt: Your repo's git URL (or a path)
+          when: {repo: url}

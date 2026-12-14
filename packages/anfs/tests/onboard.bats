@@ -70,10 +70,12 @@ onboard:
     - name: first
       summary: Pick a color
       before: [repo]
+      questions:
+        - name: color
+          prompt: Your color
+          check: '^[a-z]+$'
     - name: last-one
       after: [repo]
-  options:
-    - "--color COLOR: Your color"
 YML
   cat > "$SOURCES/demo/packages/alpha/install.sh" <<'SH'
 onboard_first_detect() {
@@ -114,6 +116,50 @@ onboard_mid_detect() { onboard_state optional; onboard_detail "up to you"; retur
 onboard_mid() { onboard_mid_detect; }
 SH
 
+  # demo/gamma: declared questions of every kind; choices and a default from commands
+  package gamma <<'YML'
+version: 0.1.0
+onboard:
+  offer: "Gamma"
+  steps:
+    - name: pick
+      questions:
+        - name: flavor
+          type: select
+          prompt: A flavor
+          choices: {run: [flavors]}
+          default: {run: [flavor-now]}
+        - name: toppings
+          type: multi
+          prompt: Toppings
+          choices: [nuts, "fudge: hot fudge", sprinkles]
+          default: [fudge]
+        - name: cone
+          type: confirm
+          prompt: In a cone
+          default: false
+        - name: why
+          prompt: Why
+          when: {flavor: other}
+        - name: later
+          prompt: Asked by the step only
+          collect: false
+YML
+  cat > "$SOURCES/demo/packages/gamma/install.sh" <<'SH'
+onboard_pick_detect() {
+  [[ -f "$HOME/pick.done" ]] || { onboard_detail "nothing picked"; return 1; }
+  onboard_detail "$(cat "$HOME/pick.done")"
+}
+onboard_pick() {
+  ! onboard_pick_detect || return 0
+  printf '%s|%s|%s|%s|%s\n' "$(onboard_opt flavor)" "$(onboard_opt toppings)" "$(onboard_opt cone)" "$(onboard_opt why)" "$(onboard_opt later)" > "$HOME/pick.done"
+  onboard_pick_detect
+}
+SH
+  printf '#!/bin/sh\nprintf "vanilla\\tthe plain one\\nmint\\nother\\n"\n' > "$HOME/.local/bin/flavors"
+  printf '#!/bin/sh\necho mint\n' > "$HOME/.local/bin/flavor-now"
+  chmod +x "$HOME/.local/bin/flavors" "$HOME/.local/bin/flavor-now"
+
   # demo/plain: a package that takes no part
   package plain <<'YML'
 version: 0.1.0
@@ -137,7 +183,7 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   onboard --check
   [ "$status" -eq 1 ]
   [ "$(state packages)" = optional ]
-  [[ "$(col packages 4)" == "on offer: demo/alpha demo/beta (--install)" ]]
+  [[ "$(col packages 4)" == "on offer: demo/alpha demo/beta demo/gamma (--install)" ]]
   [ "$(state repo)" = todo ]
   [ "$(order)" = "shell packages repo " ]
   [ ! -s "$PPMLOG" ]
@@ -147,9 +193,9 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
 @test "an installed package's steps join the walk, ordered by before and after" {
   onboard -y --install all --color red --repo local
   [ "$status" -eq 0 ]
-  grep -qx "install demo/alpha demo/beta" "$PPMLOG"
+  grep -qx "install demo/alpha demo/beta demo/gamma" "$PPMLOG"
   # The steps of what was just installed ran in this same walk
-  [ "$(order)" = "shell packages first mid repo last-one " ]
+  [ "$(order)" = "shell packages first mid repo last-one pick " ]
   [ "$(col first 2)" = demo/alpha ]
   [ "$(col mid 2)" = demo/beta ]
   [ "$(cat "$HOME/first.done")" = red ]
@@ -169,7 +215,7 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
 }
 
 @test "an option no package declares is a usage error" {
-  onboard -y --flavor mint
+  onboard -y --no-such-thing mint
   [ "$status" -eq 64 ]
 }
 
@@ -257,9 +303,66 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   [[ "$output" == *"does not define onboard_first_detect"* ]]
 }
 
-@test "help lists the options packages declare" {
+@test "help lists the options the questions make, anfs's own too" {
   run "$ANFS" onboard --help
   [ "$status" -eq 0 ]
   [[ "$output" == *"--color"*"Your color"* ]]
-  [[ "$output" == *"--install"* ]]
+  [[ "$output" == *"--install <PACKAGE>"*"Packages on offer to install (or all); may be"*"repeated"* ]]
+  [[ "$output" == *"--repo <REPO>"*"(local, new,"*"url, skip)"* ]]
+  [[ "$output" == *"--toppings <TOPPINGS>  Toppings (nuts, fudge, sprinkles); may be repeated"* ]]
+  [[ "$output" == *"--cone <YES|NO>"* ]]
+  [[ "$output" == *"--later"* ]]
+}
+
+# --- declared questions ------------------------------------------------------------------------
+
+@test "questions: -y takes each default, a command's too; when: and collect: false are not asked" {
+  onboard -y --install gamma pick
+  [ "$status" -eq 1 ]                     # repo was not named
+  [ "$(state pick)" = ok ]
+  [ "$(cat "$HOME/pick.done")" = "mint|fudge|no||" ]
+}
+
+@test "questions: an answer given is checked against the choices and the check" {
+  onboard -y --install gamma --toppings bacon pick
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"--toppings is not 'bacon' (one of: nuts, fudge, sprinkles)"* ]]
+  onboard -y --install alpha --color "Not A Color" first
+  [ "$status" -eq 64 ]
+  onboard -y --repo bogus repo
+  [ "$status" -eq 64 ]
+  [ ! -e "$USER_REPO" ]
+}
+
+@test "questions: a person at a terminal is asked what is missing, again when it is refused" {
+  mkdir -p "$INSTALLED/demo"
+  touch "$INSTALLED/demo/gamma.yml" "$INSTALLED/demo/alpha.yml"
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard pick first <<< $'Blue 2\nblue\n3\n1 3\ny\nwhy not'
+  [ "$(state pick)" = ok ]
+  [ "$(cat "$HOME/pick.done")" = "other|nuts sprinkles|yes|why not|" ]
+  [ "$(cat "$HOME/first.done")" = blue ]
+  [[ "$output" == *"  1) vanilla"*"the plain one"* ]]
+  [[ "$output" == *"Choice [2]: "* ]]
+  [[ "$output" == *"'Blue 2' is not an answer this takes"* ]]
+}
+
+@test "questions: -i asks only what the steps lack, not every option (cli_cmd --asks)" {
+  mkdir -p "$INSTALLED/demo"
+  touch "$INSTALLED/demo/alpha.yml"
+  ANFS_TEST_TERMINAL=1 run "$ANFS" onboard -i first <<< 'teal'
+  [ "$(state first)" = ok ]
+  [ "$(cat "$HOME/first.done")" = teal ]
+  [[ "$output" != *"(PACKAGE)"* ]]
+  run "$ANFS" onboard -i first < /dev/null
+  [ "$status" -eq 77 ]
+}
+
+@test "repo: --repo url takes --repo-url; --repo skip leaves it" {
+  onboard -y --repo skip repo
+  [ "$status" -eq 0 ]
+  [ "$(state repo)" = skip ]
+  git init -q --bare "$ST/mine.git"
+  onboard -y --repo url --repo-url "file://$ST/mine.git" repo
+  [ "$status" -eq 0 ]
+  [ -d "$USER_REPO/.git" ]
 }

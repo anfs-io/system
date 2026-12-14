@@ -10,8 +10,12 @@
 #         summary: Sign in to GitHub
 #         after: [key, pm]                 steps it follows; names no installed package has are
 #         before: [repo]                   ignored, so these never require another package
-#     options:
-#       - "--name NAME: Your name, for git"       the spec cli_cmd --opt takes (lib/anfs/cli.sh)
+#         questions:                       what the step needs from the person; each is an
+#           - name: name                   option of anfs onboard too (--name NAME), and the walk
+#             prompt: Your name, for git   answers it before the step runs (asked, -y's default,
+#             default: {run: [git, config, --global, user.name]}   or an answers file)
+#
+# The question's keys (type, choices, default, check, when, collect) are lib/anfs/onboard.sh's.
 #
 # and defining, in its install.sh, for each step (a dash in the name is an underscore here):
 #
@@ -24,8 +28,10 @@
 # so onboarding never runs code from a package you did not choose.
 #
 # Each call is its own ppm process (`ppm __onboard <repo/pkg> <function>`), so what steps share
-# goes through the run's facts file, with the functions below. An option the person gave is
-# onboard_opt <name> whichever package declared it.
+# goes through the run's facts file, with the functions below. A question's answer (an option
+# given, an answer asked or collected) is onboard_opt <name>, whichever package declared it; the
+# step still asks for one it lacks (onboard_ask, onboard_choose), which without a terminal is a
+# usage error naming the option.
 #
 #   onboard_get <key> / onboard_set <key> <value>    facts: name, email, pm, vault, pubkey, gh_login, ...
 #   onboard_opt <name>                               the value of --<name>, or nothing
