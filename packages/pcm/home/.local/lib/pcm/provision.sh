@@ -43,7 +43,7 @@ cmd_provision() {
   if [[ -n "$(project_containers "$HOOK_ID")" ]]; then
     check_not_running_elsewhere "$HOOK_ID" || return 1
   else
-    anfs_warn "starting $HOOK_ID (to provision for $HOOK_AS)"
+    anfs_note "starting $HOOK_ID (to provision for $HOOK_AS)"
     compose_command up "$HOOK_ID" >&2 || { anfs_warn "could not start $HOOK_ID"; return 1; }
   fi
   wait_healthy "$HOOK_ID" || return 1
@@ -58,7 +58,7 @@ cmd_provision() {
     [[ -n "$line" ]] && keys+=" ${line%%=*}"
   done <<< "$pairs"
   # The key names only: the values are secrets, and anfs_warn logs
-  anfs_warn "provisioned $HOOK_ID for $HOOK_AS:${keys:- (it printed no KEY=VALUE)}"
+  anfs_note "provisioned $HOOK_ID for $HOOK_AS:${keys:- (it printed no KEY=VALUE)}"
 
   if anfs_json_on; then
     local -a kv=()
@@ -85,5 +85,5 @@ cmd_deprovision() {
     anfs_warn "deprovisioning $HOOK_ID for $HOOK_AS failed"
     return 1
   }
-  anfs_warn "deprovisioned $HOOK_ID for $HOOK_AS"
+  anfs_note "deprovisioned $HOOK_ID for $HOOK_AS"
 }

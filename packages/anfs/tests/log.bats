@@ -48,7 +48,7 @@ SH
   run --separate-stderr "$TOOL" say warn careful
   [ "$status" -eq 0 ]
   [ -z "$output" ]
-  [ "$stderr" = "demo: careful" ]
+  [ "$stderr" = "demo: warning: careful" ]
   grep -Eq '^[0-9T:+-]+ demo\[[0-9]+\] warn: careful$' "$LOG"
 }
 
@@ -188,7 +188,7 @@ SH
 
 @test "ANFS_LOG=off writes no file" {
   ANFS_LOG=off run "$TOOL" say warn x
-  [ "$output" = "demo: x" ]
+  [ "$output" = "demo: warning: x" ]
   [ ! -e "$ANFS_STATE_HOME" ]
 }
 
@@ -197,17 +197,17 @@ SH
   mkdir "$LOG"
   run "$TOOL" say warn still
   [ "$status" -eq 0 ]
-  [ "$output" = "demo: still" ]
+  [ "$output" = "demo: warning: still" ]
 }
 
 # --- 06-ux-review: colour, next:, an action's lines, the run's log -----------------------------
 
-@test "colour: anfs_die's and anfs_warn's tool name red and yellow on a terminal only; the words the same" {
+@test "colour: anfs_die's tool name red, anfs_warn's warning: yellow, on a terminal only; the words the same" {
   ANFS_LOG=off run bash -c "source '$LIB/log.sh'; CLI_TOOL=demo; anfs_warn 'look out'; anfs_die 'it broke'"
   [ "$status" -eq 1 ]
-  [ "$output" = $'demo: look out\ndemo: it broke' ]
+  [ "$output" = $'demo: warning: look out\ndemo: it broke' ]
   CLICOLOR_FORCE=1 ANFS_LOG=off run bash -c "source '$LIB/log.sh'; CLI_TOOL=demo; anfs_warn 'look out'; anfs_die 'it broke'"
-  [ "$output" = $'\033[33mdemo:\033[0m look out\n\033[31mdemo:\033[0m it broke' ]
+  [ "$output" = $'demo: \033[33mwarning:\033[0m look out\n\033[31mdemo:\033[0m it broke' ]
   NO_COLOR=1 CLICOLOR_FORCE=1 ANFS_LOG=off run bash -c "source '$LIB/log.sh'; CLI_TOOL=demo; anfs_die 'it broke'"
   [ "$output" = "demo: it broke" ]
 }
@@ -293,5 +293,15 @@ SH
     anfs_next 'demo up -v b'; anfs_warn careful; printf 'data\n'; anfs_die_next 'demo -h' broke"
   [ "$status" -eq 1 ]
   [ "$output" = $'  b             failed     exit 1\ndata' ]
-  [ "$stderr" = $'demo: careful\ndemo: broke' ]
+  [ "$stderr" = $'demo: warning: careful\ndemo: broke' ]
+}
+
+@test "anfs_note: <tool>: <msg> on stderr, no warning:, logged as info; -q leaves it out" {
+  export ANFS_STATE_HOME="$BATS_TEST_TMPDIR/state"
+  run --separate-stderr bash -c "source '$LIB/log.sh'; CLI_TOOL=demo; anfs_note 'starting the machine'"
+  [ -z "$output" ]
+  [ "$stderr" = "demo: starting the machine" ]
+  grep -q "info.*starting the machine" "$ANFS_STATE_HOME/anfs.log"
+  ANFS_QUIET=true run --separate-stderr bash -c "source '$LIB/log.sh'; CLI_TOOL=demo; anfs_note 'starting'"
+  [ -z "$stderr" ]
 }

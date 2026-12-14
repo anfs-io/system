@@ -31,6 +31,10 @@ anfs_gitsrc_env
 export ANFS_ISO_ARCH="${ANFS_ISO_ARCH:-$ISO_ARCH}"
 
 CLI_TOOL=iso
+CLI_DESCRIPTION="ISOs: the catalog of installers, and the store they are downloaded into"
+CLI_COMMON="list pull path catalog"
+# On a terminal a list too wide is cut in FILE, the long one (lib/anfs/table.sh)
+ANFS_TABLE_FLEX=FILE
 anfs_iso_cli
 ! declare -F anfs_config_declare >/dev/null || anfs_config_declare
 cli_standard

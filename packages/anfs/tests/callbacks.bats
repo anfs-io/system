@@ -98,7 +98,7 @@ SH
   anfs_callback_register toola good "listener ok"
   run anfs_callback_emit toola thing.removed x
   [ "$status" -eq 0 ]
-  [[ "$output" == *"toola: callback of bad for toola thing.removed failed (exit 1): false"* ]]
+  [[ "$output" == *"toola: warning: callback of bad for toola thing.removed failed (exit 1): false"* ]]
   run cat "$CALLS"
   [ "$output" = "ok thing.removed x" ]
 }

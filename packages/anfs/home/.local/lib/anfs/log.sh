@@ -2,7 +2,9 @@
 # anfs: what a tool says, and the log every tool writes
 #
 #   anfs_info  <msg>...          stdout: the tool's normal output
-#   anfs_warn  <msg>...          stderr, "<tool>: <msg>"
+#   anfs_warn  <msg>...          stderr, "<tool>: warning: <msg>" (warning: yellow)
+#   anfs_note  <msg>...          stderr, "<tool>: <msg>": what is happening, not a warning (the
+#                                podman machine starting); -q leaves it out
 #   anfs_die   <msg>...          stderr, then exit 1
 #   anfs_fail  <code> <msg>...   stderr, then exit <code>
 #   anfs_debug <msg>...          stderr, only when debugging is on
@@ -190,8 +192,19 @@ _anfs_say() {
 }
 
 anfs_warn() {
-  _anfs_say warn "$*"
+  anfs_log_tool
+  anfs_paint 2 warn "warning:"
+  printf '%s: %s %s\n' "$ANFS_LOG_TOOL" "$REPLY" "$*" >&2
   _anfs_log warn "$*"
+}
+
+# What the tool is doing, on stderr (stdout is the command's data): no warning, logged as info.
+# -q leaves it out.
+anfs_note() {
+  ! anfs_quiet || return 0
+  anfs_log_tool
+  printf '%s: %s\n' "$ANFS_LOG_TOOL" "$*" >&2
+  _anfs_log info "$*"
 }
 
 anfs_die() {

@@ -148,7 +148,6 @@
 #     <tool> <cmd> --help    -h, plus the details, the examples, the global flags in full
 #   A concept longer than --help is a topic: cli_topic <name> "<summary>" declares it, a function
 #   topic_<name> (dashes as _) prints it; `<tool> help <name>` shows it, `help topics` lists them.
-#   CLI_HELP_STYLE=classic: the old one-block help (until every tool is checked; then it goes).
 #   Help never reads the network or changes anything: a tool that does work before cli_dispatch
 #   (a pull) skips it when cli_wants_help "$@".
 #
@@ -179,8 +178,7 @@ declare -gA CLI_ALIAS_TO=() CLI_ALIAS_LIST=()
 declare -gA CLI_OPTSPEC=() CLI_ARGSPEC=() CLI_PASS=()
 # name -> its arguments' help ("spec<US>help" lines) and its examples (one per line)
 declare -gA CLI_ARGHELP=() CLI_EXAMPLES=()
-# classic (unset) or sections; and whether this help is the long one (--help, help <command>)
-CLI_HELP_STYLE="${CLI_HELP_STYLE:-}"
+# Whether this help is the long one (--help, help <command>)
 _CLI_HELP_LONG=false
 # Which help: bare (the tool alone), short (-h), long (--help, help)
 _CLI_HELP_LEVEL=short
@@ -368,8 +366,6 @@ cli_wants_help() {
   return 1
 }
 
-# True when help is in sections (the default; CLI_HELP_STYLE=classic is the old one)
-_cli_sections() { [[ "${CLI_HELP_STYLE:-sections}" != classic ]]; }
 
 # The command an alias stands for, or the name itself
 cli_resolve() {
@@ -1024,47 +1020,6 @@ cli_package_version() {
 
 # --- Help ----------------------------------------------------------------------------------
 
-# One row of a command list: its usage in a column, then the first line of its summary. The rest
-# is the command's own help (<tool> <command> -h), as completion shows the first line only.
-_cli_help_row() {
-  local usage="$1" summary="$2" width="$3" first
-  first="${summary%%$'\n'*}"
-  if (( ${#usage} > width )); then
-    printf '  %s\n  %-*s  %s\n' "$usage" "$width" "" "$first"
-  else
-    printf '  %-*s  %s\n' "$width" "$usage" "$first"
-  fi
-}
-
-# How a command reads in a list: its name, its aliases, what it takes. <prefix> is the group's
-# name and a space when the list is a group's.
-_cli_help_usage() {
-  local name="$1" prefix="${2:-}" leaf aliases
-  leaf="${name#"$prefix"}"
-  aliases="${CLI_ALIAS_LIST[$name]:-}"
-  case "${CLI_KIND[$name]:-}" in
-    cmd)   _cli_synopsis "$name"; REPLY="$leaf${aliases:+, ${aliases// /, }}${REPLY:+ $REPLY}" ;;
-    group) _cli_children "$name"; REPLY="$leaf <$REPLY>" ;;
-    *)     REPLY="" ;;
-  esac
-}
-
-# The commands under <scope> ("" for the top level, or a group) in <section> ("": the ones in
-# none), in _CH_USAGES and _CH_SUMMARIES; numbered in a section declared with --steps
-_cli_help_collect() {
-  local scope="$1" section="$2" i name step=0
-  _CH_USAGES=() _CH_SUMMARIES=()
-  for i in "${!CLI_NAMES[@]}"; do
-    name="${CLI_NAMES[$i]}"
-    _cli_in_section "$name" "$scope" "$section" || continue
-    _cli_help_usage "$name" "${scope:+$scope }"
-    if [[ -n "${CLI_SECTION_STEPS[$scope$_CLI_US$section]:-}" ]]; then
-      step=$((step + 1)) REPLY="$step. $REPLY"
-    fi
-    _CH_USAGES+=("$REPLY") _CH_SUMMARIES+=("${CLI_SUMMARIES[$i]}")
-  done
-}
-
 # True when <name> is listed under <scope> ("" or a group: its sub-commands, grandchildren too)
 # in <section> ("": none)
 _cli_in_section() {
@@ -1076,101 +1031,19 @@ _cli_in_section() {
   [[ "${CLI_SECTION[$1]:-}" == "$3" ]]
 }
 
-# The commands of <scope> ("" for the top level, or a group): usage lines in one column, then
-# summaries; the ones in no section under "Commands:", then each section under its title
-cli_help_commands() {
-  local scope="${1:-}" s i width=0
-  _cli_sections_of "$scope"
-  local -a secs=("" ${_CLI_SECS[@]+"${_CLI_SECS[@]}"})
-  for s in "${secs[@]}"; do
-    _cli_help_collect "$scope" "$s"
-    for i in "${!_CH_USAGES[@]}"; do
-      (( ${#_CH_USAGES[$i]} <= width )) || width=${#_CH_USAGES[$i]}
-    done
-  done
-  (( width <= 34 )) || width=34
-  for s in "${secs[@]}"; do
-    _cli_help_collect "$scope" "$s"
-    [[ ${#_CH_USAGES[@]} -gt 0 ]] || continue
-    printf '\n%s:\n' "${s:-Commands}"
-    for i in "${!_CH_USAGES[@]}"; do
-      _cli_help_row "${_CH_USAGES[$i]}" "${_CH_SUMMARIES[$i]}" "$width"
-    done
-  done
-}
+# The whole help: bare, -h or --help (_CLI_HELP_LEVEL)
+cli_help() { _cli_s_top; }
 
-cli_help() {
-  ! _cli_sections || { _cli_s_top; return 0; }
-  echo "Usage: $CLI_TOOL <command> [args]"
-  cli_help_commands ""
-  echo ""
-  echo "Options, before the command:"
-  echo "  -d, --debug        Show debug output (always written to the log: anfs log)"
-  echo "  -v, --verbose      Show what the tool runs, as it runs"
-  echo "  -q, --quiet        Only errors, warnings and data"
-  echo "  --color WHEN       auto, always or never"
-  echo "  --trace            Trace every command the tool runs"
-  echo "  --json             Lists as JSON (anywhere on the line)"
-  echo "  -y, --yes          Do not ask (after any command)"
-  echo "  -i, --interactive  Ask for what is not given (after any command)"
-  echo "  --version          Print the version"
-  echo "  -h, --help         This help; after a command, that command's"
-  if declare -F cli_help_epilogue >/dev/null; then
-    echo ""
-    cli_help_epilogue
-  fi
-}
+# One command's help, or a group's
+cli_help_command() { _cli_s_command "$1"; }
 
-# One command's help, or a group's: how it is used, what it does, its options or sub-commands
-cli_help_command() {
-  ! _cli_sections || { _cli_s_command "$1"; return 0; }
-  local name="$1" i short long kind help width=0 label summary
-  local -a labels=() helps=()
-  echo "Usage: $CLI_TOOL $(cli_usage_line "$name")"
-  for i in "${!CLI_NAMES[@]}"; do
-    [[ "${CLI_NAMES[$i]}" == "$name" ]] || continue
-    summary="${CLI_SUMMARIES[$i]}"
-    # the details alone when they begin as the summary's line does: no line said twice
-    [[ "$summary" != *$'\n\n'* || "${summary#*$'\n\n'}" != "${summary%%$'\n'*}"* ]] ||
-      summary="${summary#*$'\n\n'}"
-    [[ -z "$summary" ]] || printf '\n%s\n' "$summary"
-  done
-  [[ -z "${CLI_ALIAS_LIST[$name]:-}" ]] || printf '\nAlias: %s\n' "${CLI_ALIAS_LIST[$name]// /, }"
-  if [[ "${CLI_KIND[$name]:-}" == group ]]; then
-    cli_help_commands "$name"
-    [[ -z "${CLI_GROUP_DEFAULT[$name]:-}" ]] ||
-      printf '\nOptions with no command go to %s %s.\n' "$name" "${CLI_GROUP_DEFAULT[$name]}"
-    return 0
-  fi
-  while IFS="$_CLI_US" read -r short long kind help; do
-    [[ -n "$short$long" ]] || continue
-    label="${short}${short:+${long:+, }}${long}${kind:+ $kind}"
-    labels+=("$label") helps+=("$help")
-    (( ${#label} <= width )) || width=${#label}
-  done <<< "${CLI_OPTSPEC[$name]:-}"
-  [[ ${#labels[@]} -eq 0 ]] || printf '\nOptions:\n'
-  for i in "${!labels[@]}"; do
-    printf '  %-*s  %s\n' "$width" "${labels[$i]}" "${helps[$i]}"
-  done
-  [[ -n "${CLI_TABLE[$name]:-}" ]] || return 0
-  _cli_list_help "$name" classic
-  printf '\nList flags:\n'
-  width=0
-  for i in "${!_CL_LABELS[@]}"; do (( ${#_CL_LABELS[$i]} <= width )) || width=${#_CL_LABELS[$i]}; done
-  for i in "${!_CL_LABELS[@]}"; do
-    printf '  %-*s  %s\n' "$width" "${_CL_LABELS[$i]}" "${_CL_HELPS[$i]}"
-  done
-  printf '\n%s\n' "$_CL_MORE"
-}
-
-# The list flags of a --table command, for help: labels (classic: [pattern...]; sections:
-# [PATTERN]…) in _CL_LABELS, their help in _CL_HELPS; the rule of a VALUE in _CL_MORE
+# The list flags of a --table command, for help: labels ([PATTERN]…) in _CL_LABELS, their help in _CL_HELPS; the rule of a VALUE in _CL_MORE
 _cli_list_help() {
   local name="$1" first="${CLI_TABLE_KEYS[$1]%% *}"
   _cli_table_keys "$name"
   _CL_LABELS=() _CL_HELPS=()
   if [[ -n "${CLI_TABLE_PATTERNS[$name]:-}" ]]; then
-    if [[ "$2" == classic ]]; then _CL_LABELS+=("[pattern...]"); else _CL_LABELS+=("[PATTERN]…"); fi
+    _CL_LABELS+=("[PATTERN]…")
     _CL_HELPS+=("Only rows whose ${first%\[\]} matches one of these globs (node*)")
   fi
   _CL_LABELS+=("--<key>=<VALUE>")
@@ -1184,7 +1057,7 @@ whole flag (\`--status=^a,b\`: neither). Flags AND, case-insensitive; a
 list key matches when any of its items does."
 }
 
-# --- Help in sections (CLI_HELP_STYLE=sections) --------------------------------------------
+# --- Help in sections --------------------------------------------------------------------
 
 # The colours, empty when off: headings, names (flags, commands), placeholders, code, quiet
 _cli_s_colors() {
@@ -1472,13 +1345,16 @@ _cli_s_bare() {
     done
     [[ -z "$line" ]] || printf '  %s\n' "$line"
   fi
-  printf '\n%s' "$_CS_Q"
-  if [[ -n "$CLI_COMMON" ]]; then printf 'All %s commands: %s -h' "$n" "$CLI_TOOL"
-  else printf 'Each in a line: %s -h' "$CLI_TOOL"
+  local foot topics=""
+  if [[ -n "$CLI_COMMON" ]]; then foot="All $n commands: $CLI_TOOL -h"
+  else foot="Each in a line: $CLI_TOOL -h"
   fi
-  printf ' · everything: %s --help' "$CLI_TOOL"
-  [[ ${#CLI_TOPICS[@]} -eq 0 ]] || printf ' · topics: %s help topics' "$CLI_TOOL"
-  printf '%s\n' "$_CS_0"
+  foot+=" · everything: $CLI_TOOL --help"
+  [[ ${#CLI_TOPICS[@]} -eq 0 ]] || topics="topics: $CLI_TOOL help topics"
+  # one line when it fits 80 (a long tool name: the topics on a line of their own)
+  if [[ -n "$topics" ]] && (( ${#foot} + 3 + ${#topics} <= 80 )); then foot+=" · $topics" topics=""; fi
+  printf '\n%s%s%s\n' "$_CS_Q" "$foot" "$_CS_0"
+  [[ -z "$topics" ]] || printf '%s%s%s\n' "$_CS_Q" "${topics^}" "$_CS_0"
 }
 
 # One command's help, or a group's

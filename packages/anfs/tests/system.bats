@@ -55,6 +55,7 @@ stub() {
 t="${0##*/}" have="$ST/${0##*/}.have"
 touch "$have"
 case "$*" in *--json*) ;; *) echo "$t $*" >> "$LOG" ;; esac
+[ "${1:-}" != -q ] || shift  # anfs runs each tool quietly
 cmd="$1"; shift
 # --stack <id> is who asks (ppm, psm): not a resource
 args=(); while [ $# -gt 0 ]; do case "$1" in --stack) shift 2 ;; *) args+=("$1"); shift ;; esac; done
@@ -125,8 +126,8 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
 @test "implode: the other stacks first (last installed first), then the tools, system, ppm" {
   run "$ANFS" install -y system </dev/null
   [ "$status" -eq 0 ]
-  grep -qx "pcm install -y core/ui" "$LOG"   # the dashboard, then its status: running
-  grep -qx "pcm up core/ui" "$LOG"
+  grep -qx "pcm -q install -y core/ui" "$LOG"   # the dashboard, then its status: running
+  grep -qx "pcm -q up core/ui" "$LOG"
   "$ANFS" install -y lgat/app </dev/null
   "$ANFS" install -y lgat/web </dev/null
   yq -i '.installed_at = "2026-01-01T00:00:00Z"' "$RECORDS/core/system.yml"
@@ -184,7 +185,7 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
 @test "anfs src install works without a system record" {
   run "$ANFS" src install -y lgat </dev/null
   [ "$status" -eq 0 ]
-  grep -qx "ppm install -y lgat/" "$LOG"
+  grep -qx "ppm -q install -y lgat/" "$LOG"
   [ ! -d "$RECORDS" ]
 }
 
@@ -193,6 +194,6 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   run "$ANFS" src install -y lgat </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"pmm is not installed: skipping lgat/ machines (ppm install core/pmm)"* ]]
-  grep -qx "psm install -y lgat/" "$LOG"
+  grep -qx "psm -q install -y lgat/" "$LOG"
   not grep -q '^pmm' "$LOG"
 }

@@ -43,7 +43,7 @@ cmd_implode() {
   local rc=0 project ids
   if $have_podman; then
     for project in $projects; do
-      anfs_warn "removing $project"
+      anfs_note "removing $project"
       ids=$(podman ps -aq --filter "label=$PCM_LABEL_NAME=$project")
       [[ -z "$ids" ]] || podman rm -f -v $ids >/dev/null || rc=1
       project_objects_rm "$project" -v || rc=1
@@ -59,7 +59,7 @@ cmd_implode() {
   # Service data first: rootless podman leaves subuid-owned files only `podman unshare` removes
   remove_data_dir "$PCM_VOLUMES_HOME" || rc=1
   if $machine; then
-    anfs_warn "removing the podman machine"
+    anfs_note "removing the podman machine"
     podman machine rm -f >/dev/null 2>&1 || true
     if [[ -n "$(podman machine list --format '{{.Name}}' 2>/dev/null)" ]]; then
       anfs_warn "podman machine rm failed"; rc=1

@@ -277,54 +277,9 @@ SH
 
 # --- help -----------------------------------------------------------------------------------
 
-@test "classic: help lists each command once, its aliases after its name, its usage generated" {
-  export CLI_HELP_STYLE=classic
-  run "$TOOL" help
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"  list, ls [-a] [filter]"*"List the things"* ]]
-  [[ "$output" == *"  remove, rm [-y] [-f] <thing>..."*"Remove things"* ]]
-  # a list shows the summary's first line; the rest is the command's own help
-  [[ "$output" != *"belongs to them"* ]]
-  [[ "$output" == *"  link <add|remove|list>"*"Things linked to places"* ]]
-  [[ "$output" != *"hidden"* ]]
-  [[ "$output" != *"link add"* ]]
-  [[ "$output" == *"--version"* ]]
-  # ls is not a line of its own
-  not grep -qE '^  ls( |$)' <<< "$output"
-}
-
-@test "classic: a command's own help: usage, summary, alias, options" {
-  export CLI_HELP_STYLE=classic
-  run "$TOOL" remove --help
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "Usage: demo remove [-y] [-f] <thing>..." ]
-  [[ "$output" == *"Alias: rm"* ]]
-  [[ "$output" == *"-y, --yes    Do not ask"* ]]
-  [[ "$output" == *"-f, --force  Even if used"* ]]
-  [[ "$output" == *$'\nRemove things\n\nAnd what belongs to them'* ]]
-  run "$TOOL" help rm
-  [ "${lines[0]}" = "Usage: demo remove [-y] [-f] <thing>..." ]
-  run "$TOOL" help link add
-  [ "${lines[0]}" = "Usage: demo link add [--to SPEC] [--as NAME] [dir]" ]
-}
-
-@test "classic: a group on its own, or with --help, shows its sub-commands" {
-  export CLI_HELP_STYLE=classic
-  run "$TOOL" link
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "Usage: demo link <add|remove|list>" ]
-  [[ "$output" == *"  add [--to SPEC] [--as NAME] [dir]"*"Link a directory"* ]]
-  [[ "$output" == *"  remove, rm [dir]"* ]]
-  run "$TOOL" link --help
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"  list, ls"* ]]
-}
-
 @test "--version, and -h for help" {
   run "$TOOL" --version
   [ "$output" = "demo 1.2.3" ]
-  CLI_HELP_STYLE=classic run "$TOOL" -h
-  [[ "${lines[0]}" == "Usage: demo <command> [args]" ]]
   run "$TOOL" -h
   [[ "${lines[0]}" == "Usage: demo [FLAGS] <COMMAND>" ]]
 }
@@ -660,19 +615,27 @@ summaries_ok() {
   not grep -rqs anfs_config_declare "$root/psm/home/.local"
 }
 
-# --- help in sections (CLI_HELP_STYLE=sections) ---------------------------------------------
+# --- help in sections ----------------------------------------------------------------------
 
-@test "sections: the default; CLI_HELP_STYLE=classic is the old help" {
-  run "$TOOL" remove -h
+@test "sections: the only help; CLI_HELP_STYLE is gone (classic is not read)" {
+  CLI_HELP_STYLE=classic run "$TOOL" remove -h
   [ "${lines[0]}" = "Remove things" ]
   [[ "$output" == *"Usage: demo remove [FLAGS] <THING>…"* ]]
-  CLI_HELP_STYLE=classic run "$TOOL" remove -h
-  [[ "$output" == "Usage: demo remove [-y] [-f] <thing>..."* ]]
-  [[ "$output" != *"Global flags:"* ]]
+  [[ "$output" != *"[-y] [-f] <thing>..."* ]]
+  # a list shows a summary's first line; the rest is the command's own help
+  run "$TOOL" -h
+  [[ "$output" == *"remove, rm"*"Remove things"* && "$output" != *"belongs to them"* ]]
+  [[ "$output" != *"hidden"* && "$output" != *"link add"* ]]
+  not grep -qE '^  ls( |$)' <<< "$output"
+  run "$TOOL" help rm
+  [[ "$output" == *"Usage: demo remove [FLAGS] <THING>…"* ]]
+  run "$TOOL" link
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Usage: demo link <COMMAND>"* && "$output" == *"remove, rm"* ]]
 }
 
 @test "sections: a command's -h is its summary, usage, arguments, flags, global flags" {
-  CLI_HELP_STYLE=sections run "$TOOL" remove -h
+  run "$TOOL" remove -h
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "Remove things" ]
   [[ "$output" == *"Usage: demo remove [FLAGS] <THING>…"* ]]
@@ -687,19 +650,19 @@ summaries_ok() {
 }
 
 @test "sections: --help and help <command> add the details" {
-  CLI_HELP_STYLE=sections run "$TOOL" remove --help
+  run "$TOOL" remove --help
   [[ "$output" == *"which only its own help says"* ]]
   [[ "$output" == *"Global flags:"$'\n'*"-d, --debug"*"-v, --verbose"*"-h, --help"* ]]
-  CLI_HELP_STYLE=sections run "$TOOL" help remove
+  run "$TOOL" help remove
   [[ "$output" == *"which only its own help says"* ]]
 }
 
 @test "sections: a group lists its commands by name; the tool's help, its commands and globals" {
-  CLI_HELP_STYLE=sections run "$TOOL" link -h
+  run "$TOOL" link -h
   [[ "$output" == *"Usage: demo link <COMMAND>"* ]]
   [[ "$output" == *"Commands:"*"add "*"Link a directory"*"remove, rm"*"Unlink"* ]]
   [[ "$output" != *"[--to SPEC]"* ]]
-  CLI_HELP_STYLE=sections run "$TOOL" --help
+  run "$TOOL" --help
   [[ "$output" == *"Usage: demo [FLAGS] <COMMAND>"* && "$output" == *"--version"* ]]
   [[ "$output" == *"link "*"Things linked to places"* ]]
 }
@@ -728,23 +691,20 @@ cli_standard
 cli_dispatch "\$@"
 SH
   chmod +x "$BATS_TEST_TMPDIR/sec"
-  local style
-  for style in classic sections; do
-    run env CLI_HELP_STYLE="$style" NO_COLOR=1 "$BATS_TEST_TMPDIR/sec" dev -h
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"Commands:"*"list"*"Every device"*"Add:"*"1. find"*"What is there"*"2. define"*"Into the file"*"Remove:"*"remove"*"Out of the file"* ]]
-    [[ "$output" != *"1. remove"* && "$output" != *"3."* ]]
-    # one column for every section: the summaries start in the same place
-    local a b
-    a="${output%%Every device*}"; a="${a##*$'\n'}"
-    b="${output%%Into the file*}"; b="${b##*$'\n'}"
-    [ "${#a}" -eq "${#b}" ]
-    # the section in dev is dev's alone: host's commands, and the top level's, are in none
-    run env CLI_HELP_STYLE="$style" NO_COLOR=1 "$BATS_TEST_TMPDIR/sec" host -h
-    [[ "$output" == *"Commands:"*"list"*"show"* && "$output" != *"Remove:"* && "$output" != *"Add:"* ]]
-    run env CLI_HELP_STYLE="$style" NO_COLOR=1 "$BATS_TEST_TMPDIR/sec" -h
-    [[ "$output" == *"top"*"dev"*"host"*"later"* && "$output" != *"Add:"* && "$output" != *"Remove:"* ]]
-  done
+  run env NO_COLOR=1 "$BATS_TEST_TMPDIR/sec" dev -h
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Commands:"*"list"*"Every device"*"Add:"*"1. find"*"What is there"*"2. define"*"Into the file"*"Remove:"*"remove"*"Out of the file"* ]]
+  [[ "$output" != *"1. remove"* && "$output" != *"3."* ]]
+  # one column for every section: the summaries start in the same place
+  local a b
+  a="${output%%Every device*}"; a="${a##*$'\n'}"
+  b="${output%%Into the file*}"; b="${b##*$'\n'}"
+  [ "${#a}" -eq "${#b}" ]
+  # the section in dev is dev's alone: host's commands, and the top level's, are in none
+  run env NO_COLOR=1 "$BATS_TEST_TMPDIR/sec" host -h
+  [[ "$output" == *"Commands:"*"list"*"show"* && "$output" != *"Remove:"* && "$output" != *"Add:"* ]]
+  run env NO_COLOR=1 "$BATS_TEST_TMPDIR/sec" -h
+  [[ "$output" == *"top"*"dev"*"host"*"later"* && "$output" != *"Add:"* && "$output" != *"Remove:"* ]]
   # the numbers are help's alone: the command is its name
   run "$BATS_TEST_TMPDIR/sec" dev find
   [ "$output" = found ]
@@ -759,7 +719,7 @@ SH
 set -euo pipefail
 source "$LIB/log.sh"
 source "$LIB/cli.sh"
-CLI_TOOL=ex CLI_HELP_STYLE=sections
+CLI_TOOL=ex
 cli_cmd up "Start a thing, \\\`fast\\\`" --opt "--share PATH: Share a directory" \
   --arg "thing: The thing to start" --arg "[snapshot]" \
   --example "ex up web  # the web thing" --example "ex up db before"
@@ -806,7 +766,7 @@ SH
   [[ "$output" == *"Global flags:"$'\n'*"-d, --debug"*"--version"* ]]
   [ "$bare" != "$short" ] && [ "$short" != "$output" ] && [ "$bare" != "$output" ]
   run "$TOOL" help
-  [ "$output" = "$(CLI_HELP_STYLE= "$TOOL" --help)" ]
+  [ "$output" = "$("$TOOL" --help)" ]
 }
 
 @test "levels: CLI_COMMON lists those commands in the bare help, each with its summary" {
@@ -1106,22 +1066,15 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   [ "${lines[0]}" = "cim: unknown option '--status'" ]
 }
 
-@test "lists: help shows the list flags, classic and in sections (--help: -h says where)" {
+@test "lists: help shows the list flags (--help: -h says where)" {
   lister
-  export CLI_HELP_STYLE=classic
   run "$LISTER" device list -h
-  [[ "$output" == *"List flags:"*"[pattern...]"*"Only rows whose device matches one of these globs"* ]]
-  [[ "$output" == *"--<key>=<VALUE>"*"Only rows whose <key> matches: device, status, next, tags, serial"* ]]
-  [[ "$output" == *"--sort=<KEYS>"*"--columns=<KEYS>"*"a leading ^ negates the"* ]]
-  run "$LISTER" device ports -h
-  [[ "$output" == *"List flags:"* && "$output" != *"[pattern...]  "* ]]
-  CLI_HELP_STYLE=sections run "$LISTER" device list -h
   [[ "$output" == *"Usage: cim device list [FLAGS] [PATTERN]…"* ]]
   [[ "$output" != *"List flags:"* && "$output" == *"(cim device list --help)"* ]]
-  CLI_HELP_STYLE=sections run "$LISTER" device list --help
+  run "$LISTER" device list --help
   [[ "$output" == *"List flags:"*"[PATTERN]…"*"--<key>=<VALUE>"*"Only rows whose <key> matches: device,"*"--sort=<KEYS>"*"--columns=<KEYS>"* ]]
   [[ "$output" == *"a leading ^"*"negates the whole flag"* ]]
-  CLI_HELP_STYLE=sections run "$LISTER" device ports --help
+  run "$LISTER" device ports --help
   [[ "$output" == *"Usage: cim device ports [FLAGS] <DEVICE>"* && "$output" != *"[PATTERN]"* ]]
   [[ "$output" == *"List flags:"*"--<key>=<VALUE>"*"port, status"* ]]
 }

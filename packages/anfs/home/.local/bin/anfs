@@ -74,6 +74,8 @@ if [[ -f "$ANFS_LIB_DIR/listener.sh" ]]; then source "$ANFS_LIB_DIR/listener.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/cli.sh"
 CLI_TOOL=anfs
+CLI_DESCRIPTION="the toolkit: stacks of packages, containers, VMs, skills and spaces"
+CLI_COMMON="list install remove show src"
 # The config group (lib/anfs/config.sh): anfs's own settings, and --all for every tool's
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/config.sh" ]]; then source "$ANFS_LIB_DIR/config.sh"; fi
@@ -286,8 +288,9 @@ _anfs_forward() {
 
 cli_help_epilogue() {
   cat <<'EOF'
-A source is a git repo (or a local directory) listed in ~/.config/anfs/user.list (yours,
-highest priority) or system.list (shipped). `anfs src list` shows what each one provides.
+A source is a git repo (or a local directory) listed in ~/.config/anfs/user.list
+(yours, highest priority) or system.list (shipped). `anfs src list` shows what
+each one provides.
 EOF
 }
 
@@ -317,7 +320,7 @@ cmd_events_list() {
 # that is a file (or -) goes to anfsd validate as it is, the others are SPECs, as events ls takes
 _events_specs() {
   local sid rc=0 out
-  [[ -x "$ANFS_BIN_DIR/wsm" ]] || anfs_fail 69 "a spec needs wsm (ppm install core/wsm)"
+  [[ -x "$ANFS_BIN_DIR/wsm" ]] || anfs_fail_next 69 "ppm install core/wsm" "a spec needs wsm"
   out=$("$ANFS_BIN_DIR/wsm" __event_spaces "$@" </dev/null) || rc=$?
   (( rc == 0 )) || exit "$rc"
   while IFS= read -r sid; do
@@ -454,7 +457,7 @@ cmd_src_install() {
   for src in "${srcs[@]}"; do
     [[ "$(gitsrc_index "$src")" != 9999 ]] || die "'$src' is not a source (anfs src list; anfs src add <url> $src)"
     dir=$(gitsrc_dir "$src")
-    [[ -d "$dir" ]] || die "source '$src' is not cloned yet (anfs src update $src)"
+    [[ -d "$dir" ]] || anfs_die_next "anfs src update $src" "source '$src' is not cloned yet"
     for t in $ANFS_TOOLS; do
       tld=$(anfs_tool_dir "$t")
       [[ -d "$dir/$tld" ]] && plan="$plan  $src: $tld ($t)"$'\n'
@@ -466,8 +469,10 @@ cmd_src_install() {
   $yes || confirm "install changes this machine" "Install?"
 
   # One tool at a time across all the sources: packages bring the software containers and skills
-  # run on, and spaces come last so whatever they open has been installed
-  local rc=0
+  # run on, and spaces come last so whatever they open has been installed. Each runs quietly
+  # (-q: only what failed), and anfs says a line for each (units/cli/06's A)
+  local rc=0 n=0 failed=""
+  anfs_item_width $ANFS_TOOLS
   for t in $ANFS_TOOLS; do
     local -a specs=()
     tld=$(anfs_tool_dir "$t")
@@ -477,13 +482,24 @@ cmd_src_install() {
     [[ ${#specs[@]} -gt 0 ]] || continue
     # Not every tool is in the system stack (pmm is not): one that is missing is skipped, said so
     if [[ ! -x "$ANFS_BIN_DIR/$t" ]]; then
-      echo "== $t is not installed: skipping ${specs[*]} $tld (ppm install core/$t)" >&2
+      anfs_warn "$t is not installed: skipping ${specs[*]} $tld (ppm install core/$t)"
       continue
     fi
-    echo "== $t install ${specs[*]}"
     # Confirmed above: a whole source is what each tool asks about
-    tool "$t" install -y "${specs[@]}" || rc=1
+    n=$((n + 1))
+    if tool "$t" -q install -y "${specs[@]}"; then
+      anfs_item "$t" installed "${specs[*]} $tld"
+    else
+      rc=1 failed+="$t "
+      anfs_item "$t" failed "${specs[*]} $tld"
+    fi
   done
+  if [[ -n "$failed" ]]; then
+    anfs_summary "Installed ${srcs[*]}: ${failed% } failed"
+    anfs_next "anfs src install -v ${srcs[*]}"
+  elif (( n > 1 )); then
+    anfs_summary "Installed ${srcs[*]} with $n tools"
+  fi
   return $rc
 }
 

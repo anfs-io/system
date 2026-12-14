@@ -149,7 +149,7 @@ start_deps() {
     else
       edges_publish "$dep" || { _pcm_dep_failed "$dep" "its edge"; return 1; }
       start_deps "$dep" "$chain $service" || return 1
-      ${PCM_ITEMS:-false} || anfs_warn "starting $dep (required by $service)"
+      ${PCM_ITEMS:-false} || anfs_note "starting $dep (required by $service)"
       compose_flags "$dep" || { _pcm_dep_failed "$dep" "its compose flags"; return 1; }
       ensure_mount_dirs "$dep"
       if ${PCM_ITEMS:-false}; then

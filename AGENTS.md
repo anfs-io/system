@@ -1621,7 +1621,7 @@ cli_dispatch "$@"
 - `cli_before_command`, if the tool defines it, runs between the line being read and the command.
   ppm uses it (below).
 - **Help has four levels** (units/cli/06-ux-review, H), sectioned and coloured in every tool
-  (`CLI_HELP_STYLE=classic` is the old block, until every tool is checked): `<tool>` alone is a
+  (there is no other style): `<tool>` alone is a
   short overview (≤ 15 lines: `CLI_DESCRIPTION`, else package.yml's `description:`; the
   `CLI_COMMON="list install ..."` commands with their summaries, else every name packed);
   `-h` every command in a line and the global flags in one (≤ 40); `--help` and `help` add the
@@ -1819,12 +1819,15 @@ quiet"; `anfs_color_on [fd]`): only on a terminal; `NO_COLOR` (any value) or `CL
 `CLICOLOR_FORCE=1`); `--color` beats them all. There is no `ANFS_COLOR`. Only the 16 basic ANSI
 colours (SGR 30-37, bold, dim), so the terminal's theme decides the shades. `anfs_paint <fd>
 <tone> <text>`: red errors (anfs_die's tool
-name), yellow warnings (anfs_warn's), cyan a command (`next:`), dim what is secondary; the word
+name), yellow warnings (anfs_warn's `warning:`), cyan a command (`next:`), dim what is secondary; the word
 is always there.
 
-Every tool says things through `anfs_info` (stdout), `anfs_warn`, `anfs_die`, `anfs_fail <code>`
-and `anfs_debug` (stderr, as `<tool>: <msg>`; the name is `$CLI_TOOL`). A tool's own `warn`/`die`
-are one-line aliases of these. Don't `echo "tool: ..." >&2` in new code.
+Every tool says things through `anfs_info` (stdout), `anfs_warn`, `anfs_note`, `anfs_die`,
+`anfs_fail <code>` and `anfs_debug` (stderr, as `<tool>: <msg>`; the name is `$CLI_TOOL`).
+`anfs_warn` says `<tool>: warning: <msg>`: something is wrong but the command goes on.
+`anfs_note` is what the tool is doing that is not its output (`pcm: starting the podman machine`):
+no `warning:`, and `-q` leaves it out. A tool's own `warn`/`die` are one-line aliases of these.
+Don't `echo "tool: ..." >&2` in new code.
 
 - **`-d`/`--debug` and `--trace` come before the command** on every tool (`--json`, above, goes
   anywhere) (`cli.sh` strips them in

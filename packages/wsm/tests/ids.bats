@@ -44,7 +44,7 @@ setup() {
   run wsm id
   [ "$output" = acmetech22 ]
   run wsm id acme/main/bare
-  [ "$status" -eq 1 ] && [[ "$output" == *"acme/main/bare has no id (wsm id --new acme/main/bare)"* ]]
+  [ "$status" -eq 1 ] && [[ "$output" == *"acme/main/bare has no id"$'\n'"next: wsm id --new acme/main/bare"* ]]
   cd "$BATS_TEST_TMPDIR"
   run wsm id
   [ "$status" -eq 1 ] && [[ "$output" == *"not inside a space"* ]]
@@ -134,7 +134,7 @@ emit_at() {
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *space.made* ]]
   run wsm events ls acme/
   [ "$status" -eq 0 ]
-  [[ "$output" == *"acme/main/bare has no id, so no events (wsm id --new acme/main/bare)"* ]]
+  [[ "$output" == *"warning: acme/main/bare has no id, so no events (wsm id --new acme/main/bare)"* ]]
   [[ "$output" == *space.made* && "$output" == *report.filed* && "$output" != *other.thing* ]]
   run wsm events ls acme/main/bare
   [ "$status" -eq 1 ]
@@ -144,7 +144,7 @@ emit_at() {
   run wsm events ls
   [ "$status" -eq 1 ] && [[ "$output" == *"has no id, so no events"* ]]
   run wsm __event_spaces acme/main/
-  [ "$output" = $'wsm: acme/main/bare has no id, so no events (wsm id --new acme/main/bare)\nacmetech22' ]
+  [ "$output" = $'wsm: warning: acme/main/bare has no id, so no events (wsm id --new acme/main/bare)\nacmetech22' ]
 }
 
 @test "wsm events ls -f --once ends when the space's event is appended" {

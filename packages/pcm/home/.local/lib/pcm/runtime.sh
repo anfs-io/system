@@ -378,7 +378,7 @@ pcm_podman_ready() {
     pcm_machine_memory || return 1
     podman info >/dev/null 2>&1 && return 0
   else
-    anfs_warn "creating the podman machine (once)"
+    anfs_note "creating the podman machine (once)"
     # Ours to remove on implode (a machine that was already there is not), recorded before init so
     # a machine that fails to init or start is still removed. "clean": podman had no machine state
     # before this, so implode may delete what podman wrote for it too.
@@ -392,7 +392,7 @@ pcm_podman_ready() {
     anfs_run "podman machine init" -- podman machine init ${PCM_MACHINE_MEMORY:+--memory "$PCM_MACHINE_MEMORY"} ||
       { anfs_warn "podman machine init failed"; return 1; }
   fi
-  anfs_warn "starting the podman machine"
+  anfs_note "starting the podman machine"
   anfs_run "podman machine start" -- podman machine start || { anfs_warn "podman machine start failed"; return 1; }
 }
 

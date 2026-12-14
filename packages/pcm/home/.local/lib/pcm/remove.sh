@@ -102,12 +102,12 @@ cmd_remove() {
     compose_flags "$id" || return 1
 
     if [[ "$NAMED" != *" $id "* ]]; then
-      anfs_warn "stopping dependent service $id"
+      anfs_note "stopping dependent service $id"
       compose_run "$id" "${FLAGS[@]}" down || { anfs_warn "failed to stop $id; nothing more removed"; return 1; }
       continue
     fi
 
-    anfs_warn "removing $id"
+    anfs_note "removing $id"
     # pcm run's one-offs first, whatever the compose provider's down does with them
     oneoffs=$(oneoff_containers "$id" | paste -sd ' ' -) || true
     [[ -z "$oneoffs" ]] || podman rm -f $oneoffs >/dev/null || { anfs_warn "failed to remove $id's one-offs: $oneoffs"; rc=1; }

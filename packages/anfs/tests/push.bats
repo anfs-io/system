@@ -98,7 +98,7 @@ calls() { wc -l < "$T/$1.calls" | tr -d ' '; }
   [[ "$output" == *$'loose\tno upstream\ttopic\t-'* ]]
   [[ "$output" == *$'loose2\tdetached\t-\t-'* ]]
   [[ "$output" == *$'moved\trejected\tmain\torigin/main'* ]]
-  [[ "$output" == *"anfs: moved: rejected: ! [rejected] main -> main (fetch first)"* ]]
+  [[ "$output" == *"anfs: warning: moved: rejected: ! [rejected] main -> main (fetch first)"* ]]
   [[ "$output" == *$'dirty\tpushed 1 (uncommitted changes left)\tmain\torigin/main'* ]]
   [ "$(at_remote ahead)" = "$(at_clone ahead)" ]
   [ "$(at_remote dirty)" = "$(at_clone dirty)" ]

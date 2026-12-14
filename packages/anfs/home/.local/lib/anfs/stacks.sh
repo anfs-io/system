@@ -419,6 +419,12 @@ stack_install() {
   [[ ${#there[@]} -eq 0 ]] || printf '  already installed: %s\n' "${there[*]}"
   # A stack is a group: the plan above is more than the names typed
   $yes || anfs_confirm "install changes this machine" "Install?"
+  # Then a line per resource (units/cli/06's A): each tool runs quietly (-q), saying only what
+  # failed; anfs says what each resource is now
+  local -a names=()
+  for line in "${rows[@]}"; do IFS="$_STACK_US" read -r k r s f <<< "$line"; names+=("$r"); done
+  anfs_item_width ${names[@]+"${names[@]}"}
+  STACK_DONE=0 STACK_FAILED=() STACK_SAID=()
 
   # The records: what each one held already (before is never flipped to false), and what was
   # there before this run and no other stack's record holds
@@ -482,13 +488,19 @@ stack_install() {
       # Each stack's record claims what it holds, there already or not: one run per stack, with
       # --stack (what is installed is left as it is, and claimed)
       _stack_claim_kind "$k" "${rows[@]}" || rc=1
+      local -a claimed=()
+      for line in "${rows[@]}"; do
+        IFS="$_STACK_US" read -r kk r s f <<< "$line"
+        [[ "$kk" != "$k" ]] || claimed+=("$r")
+      done
+      _stack_report "$k" ${claimed[@]+"${claimed[@]}"}
     elif [[ ${#items[@]} -gt 0 ]]; then
-      echo "== $(stack_tool "$k") install ${items[*]}"
       if ! _stack_install_kind "$k" "${items[@]}"; then
         rc=1
         # What failed to install gets no status: pcm install is pcm up already
         for r in "${items[@]}"; do nostatus[$k|$r]=1; done
       fi
+      _stack_report "$k" "${items[@]}"
     fi
     # Recorded as the install goes, so a failed one leaves what it did
     for q in "${STACK_ORDER[@]}"; do
@@ -511,7 +523,37 @@ stack_install() {
     done
     [[ ${#st[@]} -eq 0 ]] || _stack_apply_status "${st[@]}" || rc=1
   fi
+  local n=$(( STACK_DONE + ${#STACK_FAILED[@]} ))
+  if (( ${#STACK_FAILED[@]} > 0 )); then
+    anfs_summary "Installed $STACK_DONE of $n resources of ${STACK_TOP[*]}"
+    anfs_next "anfs install -v ${STACK_TOP[*]}"
+  elif (( n > 0 )); then
+    anfs_summary "Installed ${STACK_TOP[*]}: $n resources"
+  fi
   return $rc
+}
+
+# A resource's line, once: what it is now that its tool ran (installed, or present: there
+# before; failed). Reads the tool's list again. Usage: _stack_report <kind> <resource>...
+_stack_report() {
+  local k="$1" r verb
+  shift
+  [[ $# -gt 0 ]] || return 0
+  stack_have_load "$k"
+  for r in "$@"; do
+    [[ " ${STACK_SAID[*]-} " != *" $k|$r "* ]] || continue
+    STACK_SAID+=("$k|$r")
+    if stack_actual "$k" "$r"; then
+      verb=installed
+      [[ "${before[$k|$r]:-false}" != true ]] || verb=present
+      [[ "$k:$REPLY" != spaces:partial ]] || verb=partial
+      anfs_item "$r" "$verb" "${k%s}"
+      STACK_DONE=$((STACK_DONE + 1))
+    else
+      anfs_item "$r" failed "${k%s}"
+      STACK_FAILED+=("$r")
+    fi
+  done
 }
 
 # Whether pcm says containers can't run on this machine: `pcm machine supported` is 69 (its
@@ -538,8 +580,9 @@ _stack_install_kind() {
   local k="$1" bin
   shift
   bin="$ANFS_BIN_DIR/$(stack_tool "$k")"
-  # -y: a stack may hold a whole source (source/), which each tool asks about
-  "$bin" install -y "$@"
+  # -y: a stack may hold a whole source (source/), which each tool asks about; -q: only what
+  # failed (anfs says a line per resource)
+  "$bin" -q install -y "$@"
 }
 
 # Install kind <k> (packages, skills) of <rows> for each stack resolved, with the stack's claim
@@ -558,8 +601,7 @@ _stack_claim_kind() {
       [[ "$kk" == "$k" && "$closure" == *" $f "* ]] && items+=("$r")
     done
     [[ ${#items[@]} -gt 0 ]] || continue
-    echo "== $(stack_tool "$k") install --stack $q ${items[*]}"
-    if ! "$bin" install -y --stack "$q" "${items[@]}"; then
+    if ! "$bin" -q install -y --stack "$q" "${items[@]}"; then
       rc=1
       for r in "${items[@]}"; do nostatus[$k|$r]=1; done
     fi
@@ -587,15 +629,28 @@ _stack_apply_status() {
   for cmd in "pcm up" "pcm stop" "pmm up" "pmm stop" "wsm repo install"; do
     [[ -n "${by[$cmd]:-}" ]] || continue
     read -ra items <<< "${by[$cmd]}"
-    echo "== $cmd ${items[*]}"
+    local verb=started one=0
+    case "$cmd" in *stop) verb=stopped ;; wsm*) verb=cloned ;; esac
     if [[ "$cmd" == "wsm repo install" ]]; then
-      for r in "${items[@]}"; do "$ANFS_BIN_DIR/wsm" repo install "$r" || rc=1; done
+      for r in "${items[@]}"; do
+        one=0
+        "$ANFS_BIN_DIR/wsm" -q repo install "$r" || { one=1; rc=1; }
+        _stack_status_item "$r" "$verb" "$one"
+      done
     else
       # shellcheck disable=SC2086
-      "$ANFS_BIN_DIR/${cmd%% *}" ${cmd#* } "${items[@]}" || rc=1
+      "$ANFS_BIN_DIR/${cmd%% *}" -q ${cmd#* } "${items[@]}" || { one=1; rc=1; }
+      for r in "${items[@]}"; do _stack_status_item "$r" "$verb" "$one"; done
     fi
   done
   return $rc
+}
+
+# A status: entry's line: <resource> <verb> (started, stopped, cloned), or failed
+_stack_status_item() {
+  if [[ "$3" == 0 ]]; then anfs_item "$1" "$2" status
+  else anfs_item "$1" failed status; STACK_FAILED+=("$1")
+  fi
 }
 
 # The installed stack <spec> names (a record), qualified, into REPLY

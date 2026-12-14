@@ -73,6 +73,8 @@ stub() {
 t="${0##*/}" have="$ST/${0##*/}.have"
 touch "$have"
 case "$*" in *--json*|"machine supported") ;; *) echo "${PPM_MISSING_BY:+PPM_MISSING_BY=$PPM_MISSING_BY }$t $*" >> "$LOG" ;; esac
+# -q: anfs runs each tool quietly (a global flag, before the command)
+[ "${1:-}" != -q ] || shift
 cmd="$1"; shift
 # --stack <id> is who asks (ppm, psm): not a resource
 args=(); while [ $# -gt 0 ]; do case "$1" in --stack) shift 2 ;; *) args+=("$1"); shift ;; esac; done
@@ -216,18 +218,23 @@ packages: [p/c]'
   run "$ANFS" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"anfs install lgat/app (with core/base):"* ]]
+  # a line per resource, as it is now that its tool ran quietly (-q), then a summary
+  [[ "$output" =~ $'\n'"  stack/git "\ +installed\ +package ]]
+  [[ "$output" =~ $'\n'"  core/ui "\ +installed\ +container ]]
+  [[ "$output" == *"Installed lgat/app: "*" resources"* ]]
+  [[ "$output" != *"== "* ]]
   run cat "$LOG"
   # packages and skills: each stack's claim (--stack), its closure's resources
-  [ "${lines[0]}" = "ppm install -y --stack core/base stack/git" ]
-  [ "${lines[1]}" = "ppm install -y --stack lgat/app stack/git stack/ruby" ]
-  [ "${lines[2]}" = "psm install -y --stack core/base core/s1" ]
-  [ "${lines[3]}" = "psm install -y --stack lgat/app core/s1" ]
-  [ "${lines[4]}" = "wsm install -y lgat/" ]
-  [ "${lines[5]}" = "pcm install -y core/ui core/db" ]
-  [ "${lines[6]}" = "pmm install -y core/vm" ]
-  [ "${lines[7]}" = "pcm up core/ui" ]
-  [ "${lines[8]}" = "pmm stop core/vm" ]
-  [ "${lines[9]}" = "wsm repo install lgat/" ]
+  [ "${lines[0]}" = "ppm -q install -y --stack core/base stack/git" ]
+  [ "${lines[1]}" = "ppm -q install -y --stack lgat/app stack/git stack/ruby" ]
+  [ "${lines[2]}" = "psm -q install -y --stack core/base core/s1" ]
+  [ "${lines[3]}" = "psm -q install -y --stack lgat/app core/s1" ]
+  [ "${lines[4]}" = "wsm -q install -y lgat/" ]
+  [ "${lines[5]}" = "pcm -q install -y core/ui core/db" ]
+  [ "${lines[6]}" = "pmm -q install -y core/vm" ]
+  [ "${lines[7]}" = "pcm -q up core/ui" ]
+  [ "${lines[8]}" = "pmm -q stop core/vm" ]
+  [ "${lines[9]}" = "wsm -q repo install lgat/" ]
   [ "${#lines[@]}" -eq 10 ]
   # a record for the stack and one for what it depends on
   [ -f "$RECORDS/lgat/app.yml" ]
@@ -244,7 +251,7 @@ packages: [p/c]'
   run "$ANFS" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"already installed: core/ui"* ]]
-  grep -qx "pcm install -y core/db" "$LOG"
+  grep -qx "pcm -q install -y core/db" "$LOG"
   b() { yq -r ".resources[] | select(.resource == \"$2\") | .before" "$RECORDS/$1.yml"; }
   [ "$(b lgat/app core/ui)" = true ]
   [ "$(b lgat/app core/db)" = false ]
@@ -253,7 +260,7 @@ packages: [p/c]'
   [ "$status" -eq 0 ]
   # nothing missing: no install but the claims (ppm and psm leave what is there), the statuses again
   not grep -q "^\(wsm\|pcm\|pmm\) install" "$LOG"
-  grep -qx "ppm install -y --stack lgat/app stack/git stack/ruby" "$LOG"
+  grep -qx "ppm -q install -y --stack lgat/app stack/git stack/ruby" "$LOG"
   [ "$(b lgat/app core/ui)" = true ]
   [ "$(b lgat/app core/db)" = false ]
   [ "$(yq -r '.resources | length' "$RECORDS/lgat/app.yml")" = 7 ]
@@ -283,7 +290,7 @@ pcm_from_ppm() {
   mv "$HOME/.local/bin/pcm" "$ST/pcm.bin"
   [ "${1:-}" = none ] && return 0
   sed -i.bak '2a\
-case " $* " in " install "*" core/pcm "*) cp "$ST/pcm.bin" "$HOME/.local/bin/pcm" ;; esac
+case " $* " in *" install "*" core/pcm "*) cp "$ST/pcm.bin" "$HOME/.local/bin/pcm" ;; esac
 ' "$HOME/.local/bin/ppm"
 }
 
@@ -297,9 +304,9 @@ YML
   run "$ANFS" install -y core/sys </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
-  [ "${lines[0]}" = "ppm install -y --stack core/sys core/pcm stack/git" ]
-  [ "${lines[1]}" = "pcm install -y core/ui" ]
-  [ "${lines[2]}" = "pcm up core/ui" ]
+  [ "${lines[0]}" = "ppm -q install -y --stack core/sys core/pcm stack/git" ]
+  [ "${lines[1]}" = "pcm -q install -y core/ui" ]
+  [ "${lines[2]}" = "pcm -q up core/ui" ]
   [ "${#lines[@]}" -eq 3 ]
   [ "$(yq -r '.resources[] | select(.resource == "core/ui") | .before' "$RECORDS/core/sys.yml")" = false ]
 }
@@ -315,10 +322,10 @@ YML
   run "$ANFS" install -y lgat/top </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
-  [ "${lines[0]}" = "ppm install -y --stack core/tools core/pcm" ]
-  [ "${lines[1]}" = "ppm install -y --stack lgat/top core/pcm" ]
+  [ "${lines[0]}" = "ppm -q install -y --stack core/tools core/pcm" ]
+  [ "${lines[1]}" = "ppm -q install -y --stack lgat/top core/pcm" ]
   # core/ui was there once pcm could be asked: only core/db is installed
-  [ "${lines[2]}" = "pcm install -y core/db" ]
+  [ "${lines[2]}" = "pcm -q install -y core/db" ]
   [ "${#lines[@]}" -eq 3 ]
   b() { yq -r ".resources[] | select(.resource == \"$1\") | .before" "$RECORDS/lgat/top.yml"; }
   [ "$(b core/ui)" = true ]
@@ -335,7 +342,7 @@ YML
   [ "$status" -eq 69 ]
   [[ "$output" == *"pcm is still not installed after the packages"* ]]
   run cat "$LOG"
-  [ "${lines[0]}" = "ppm install -y --stack core/sys core/pcm" ]
+  [ "${lines[0]}" = "ppm -q install -y --stack core/sys core/pcm" ]
   [ "${#lines[@]}" -eq 1 ]
   [ "$(yq -r '[.resources[].kind] | join(" ")' "$RECORDS/core/sys.yml")" = packages ]
 }
@@ -362,13 +369,13 @@ YML
   [[ "$output" == *"pcm: this Mac has no hardware virtualization"* ]]
   [[ "$output" == *"anfs: containers need virtualization: on a host that has it, pcm up core/ui core/db"* ]]
   run cat "$LOG"
-  [ "${lines[1]}" = "ppm install -y --stack lgat/app stack/git stack/ruby" ]
-  [ "${lines[4]}" = "wsm install -y lgat/" ]
-  [ "${lines[5]}" = "pmm install -y core/vm" ]
+  [ "${lines[1]}" = "ppm -q install -y --stack lgat/app stack/git stack/ruby" ]
+  [ "${lines[4]}" = "wsm -q install -y lgat/" ]
+  [ "${lines[5]}" = "pmm -q install -y core/vm" ]
   # no pcm install, no pcm up; the other statuses still run
   not grep -q "^pcm " "$LOG"
-  grep -qx "pmm stop core/vm" "$LOG"
-  grep -qx "wsm repo install lgat/" "$LOG"
+  grep -qx "pmm -q stop core/vm" "$LOG"
+  grep -qx "wsm -q repo install lgat/" "$LOG"
   # recorded, not there: the stack is partial
   [ "$(yq -r '[.resources[] | select(.kind == "containers") | .resource] | join(" ")' "$RECORDS/lgat/app.yml")" = "core/ui core/db" ]
   run "$ANFS" list </dev/null
@@ -379,17 +386,17 @@ YML
   echo core/ui > "$ST/pcm.fail"
   run "$ANFS" install -y lgat/app </dev/null
   [ "$status" -eq 1 ]
-  grep -qx "pcm install -y core/ui core/db" "$LOG"
+  grep -qx "pcm -q install -y core/ui core/db" "$LOG"
   not grep -q "^pcm up" "$LOG"
-  grep -qx "pmm stop core/vm" "$LOG"
+  grep -qx "pmm -q stop core/vm" "$LOG"
 }
 
 @test "install: a pcm that doesn't know machine supported (not 69) installs as before" {
   printf '#!/bin/bash\n[ "$1" = list ] && { echo "[]"; exit 0; }\n[ "$1" = machine ] && exit 64\necho "pcm $*" >> "$LOG"\n' > "$HOME/.local/bin/pcm"
   run "$ANFS" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
-  grep -qx "pcm install -y core/ui core/db" "$LOG"
-  grep -qx "pcm up core/ui" "$LOG"
+  grep -qx "pcm -q install -y core/ui core/db" "$LOG"
+  grep -qx "pcm -q up core/ui" "$LOG"
 }
 
 @test "install --build: only ppm and psm, no status; recorded" {
@@ -397,8 +404,8 @@ YML
   run "$ANFS" install -y --build lgat/app </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
-  [ "${lines[1]}" = "ppm install -y --stack lgat/app stack/git stack/ruby" ]
-  [ "${lines[3]}" = "psm install -y --stack lgat/app core/s1" ]
+  [ "${lines[1]}" = "ppm -q install -y --stack lgat/app stack/git stack/ruby" ]
+  [ "${lines[3]}" = "psm -q install -y --stack lgat/app core/s1" ]
   [ "${#lines[@]}" -eq 4 ]
   [ "$(yq -r '.build' "$RECORDS/lgat/app.yml")" = true ]
   [ "$(yq -r '[.resources[].kind] | unique | join(" ")' "$RECORDS/lgat/app.yml")" = "packages skills" ]
@@ -437,7 +444,7 @@ YML
   run "$ANFS" install -y lgat/sp </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
-  [ "$output" = "wsm install -y lgat/ other/x" ]
+  [ "$output" = "wsm -q install -y lgat/ other/x" ]
   run "$ANFS" show lgat/sp </dev/null
   [[ "$output" == *$'spaces\tlgat/\t-\tinstalled'* ]]
   run "$ANFS" list </dev/null
@@ -616,7 +623,7 @@ resources:
   [ ! -s "$LOG" ]
   run "$ANFS" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
-  grep -qx "ppm install -y --stack lgat/app stack/git stack/ruby" "$LOG"
+  grep -qx "ppm -q install -y --stack lgat/app stack/git stack/ruby" "$LOG"
   run "$ANFS" install --help
   [[ "$output" == *"--yes"* ]]
   : > "$LOG"
@@ -643,7 +650,7 @@ resources:
   run "$ANFS" src install -y lgat core </dev/null
   [ "$status" -eq 0 ]
   run grep '^wsm' "$LOG"
-  [ "$output" = "wsm install -y lgat/ core/" ]
+  [ "$output" = "wsm -q install -y lgat/ core/" ]
 }
 
 @test "src install: every resource of a source, tool by tool" {
@@ -651,8 +658,8 @@ resources:
   run "$ANFS" src install -y core </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
-  [ "${lines[0]}" = "ppm install -y core/" ]
-  [ "${lines[1]}" = "psm install -y core/" ]
+  [ "${lines[0]}" = "ppm -q install -y core/" ]
+  [ "${lines[1]}" = "psm -q install -y core/" ]
   : > "$LOG"
   # a whole source: asked about
   run "$ANFS" src install core </dev/null

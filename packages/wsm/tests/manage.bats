@@ -180,10 +180,13 @@ YML
   wsm install acme/main/tech >/dev/null
   run wsm repo ls
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'acme/main/tech/repos/alpha\tclean\t'"$a"* ]]
-  [[ "$output" == *$'acme/spikes/tech/beta\tnot installed\t'"$b"* ]]
+  # the URL is --json's (and --columns'): a person's list fits 80
+  [[ "$output" == *$'acme/main/tech/repos/alpha\tclean'* && "$output" != *"$a"* ]]
+  [[ "$output" == *$'acme/spikes/tech/beta\tnot installed'* ]]
+  run wsm repo ls --columns=repository,url
+  [[ "$output" == *$'acme/main/tech/repos/alpha\t'"$a"* && "$output" == *$'acme/spikes/tech/beta\t'"$b"* ]]
   ANFS_TABLE=aligned run wsm repo ls
-  [[ "${lines[0]}" == "REPOSITORY"*"STATUS"*"URL" ]]
+  [[ "${lines[0]}" == "REPOSITORY"*"STATUS"* && "${lines[0]}" != *URL* ]]
   run wsm repo ls --json
   local json="$output"
   run yq -p json -r '.[0] | keys | join(" ")' <<< "$json"
@@ -203,7 +206,7 @@ YML
   rm "$HOME/spaces/acme/main/tech/repos/alpha/new"
   git -C "$HOME/spaces/acme/main/tech/repos/alpha" -c user.email=t@t -c user.name=t commit -qm x --allow-empty
   run wsm repo ls acme/main/tech
-  [[ "$output" == *$'acme/main/tech/repos/alpha\tunpushed\t'* ]]
+  [[ "$output" == *$'acme/main/tech/repos/alpha\tunpushed'* ]]
   rm -rf "$HOME/spaces/acme/main/tech/repos/alpha"
   run wsm repo ls acme/main/tech
   [[ "$output" == *"missing"* ]]

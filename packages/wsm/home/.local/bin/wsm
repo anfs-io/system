@@ -94,6 +94,8 @@ ANFS_RESOLVE_MARKER=space.yml
 ANFS_RESOLVE_FIRST=true
 
 CLI_TOOL=wsm
+CLI_DESCRIPTION="spaces: directories of your sources, linked into place with their repositories"
+CLI_COMMON="list install remove cd repo"
 CLI_EX_USAGE=64
 # A lease's row: lease list's columns, and lease holder's --json (_lease_row). SINCE is the claim's
 # HH:MM and RENEWED how long ago; claimed and renewed are the times as written
@@ -121,8 +123,11 @@ cli_cmd path "Print that path; no QUERY means the installed space containing ." 
   --opt "-s --source: Its directory in the source" --arg "[query]"
 cli_cmd implode "Unlink every installed space and delete wsm's state" --opt "-y --yes: Do not ask before imploding"
 cli_group repo "The repositories the spaces' space.yml files declare"
-cli_cmd "repo list" "Each repository under SPEC, and its git state" --alias ls --arg "[spec]" \
-  --table "REPOSITORY:repository STATUS:status URL:url :ahead :space :path :dir"
+cli_cmd "repo list" "Each repository under SPEC, and its git state
+
+Its URL is --json only (or --columns=repository,url)." --alias ls --arg "[spec]" --example "wsm repo ls lgat/" \
+  --example "wsm repo ls --status=dirty,unpushed" \
+  --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir"
 cli_cmd "repo install" "Clone the repositories installed spaces declare
 
 Clone what the installed spaces under SPEC declare and is missing, or
@@ -237,56 +242,99 @@ cmd_cd() {
   exit 1
 }
 
+# The manual is in help topics (wsm help topics); --help only points there (units/cli/06, H4)
 cli_help_epilogue() {
-  cat <<'EOF'
-A space is any directory of a source's spaces/ with a space.yml, at any depth; its id is the
-source and its path (spaces/space.yml is the space <source>). A file belongs to the nearest
-space above it; a file under no space is not linked.
+  echo "A space is a source's directory with a space.yml (wsm help spaces)."
+  printf 'Spaces home: %s\n' "$(_display "$(_spaces_home)")"
+}
 
-  depends: [lgat/tech, org]   # installed first: an id, or a path in this source (or a lower one)
-  repositories:               # cloned into the space's directory
+cli_topic spaces "What a space is, and its space.yml"
+cli_topic install "What install links, copies and clones; what remove takes"
+cli_topic repositories "A space's clones: never pulled, ssh, push"
+cli_topic move "Moving a space to another source"
+cli_topic query "What cd and path take: an id, its end, a source"
+
+topic_spaces() {
+  cat <<'TOPIC'
+A space is any directory of a source's spaces/ with a space.yml, at any
+depth; its id is the source and its path (spaces/space.yml is the space
+<source>). A file belongs to the nearest space above it; a file under no
+space is not linked.
+
+  depends: [lgat/tech, org]  # installed first: an id, or a path in this
+                             # source (or a lower one)
+  repositories:              # cloned into the space's directory
     - url: git@github.com:you/thing
-      path: repos/thing       # optional: git's name for it
-      ref: main               # optional
-  skills:                     # installed into the space's directory, for this space only
-    - core/pmm-images         # a source's skill (psm's addresses): linked, live, git-excluded
-    - owner/repo:a-skill      # anything else: npx skills (owner/repo alone: every skill)
-    - repo: ./skills          # the older form, npx's: a repo (a path relative to this
-      skills: [a-skill]       #   space.yml), its skills (all when left out)
-  links:                      # how the space's files are linked (each on its own by default)
-    - docs/                   # a directory as one link
-    - {path: notes.md, platforms: [macos]}   # only on those platforms
-    - src: ~/.local/share/anfs/sources   # a link out of the tree (relative); ~ and $VAR expanded;
-      dest: sources           #   relative: from the space's directory; dest defaults to the basename
-  files: [local.conf]         # copied when missing, then yours: never overwritten, left by remove
+      path: repos/thing      # optional: git's name for it
+      ref: main              # optional
+  skills:                    # installed into the space's directory, for
+                             # this space only
+    - core/pmm-images        # a source's skill (psm's addresses): linked,
+                             # live, git-excluded
+    - owner/repo:a-skill     # anything else: npx skills (owner/repo
+                             # alone: every skill)
+    - repo: ./skills         # the older form, npx's: a repo (a path
+      skills: [a-skill]      # relative to this space.yml), its skills
+                             # (all when left out)
+  links:                     # how the space's files are linked (each on
+                             # its own by default)
+    - docs/                  # a directory as one link
+    - {path: notes.md, platforms: [macos]}  # only on those platforms
+    - src: ~/.local/share/anfs/sources      # a link out of the tree
+      dest: sources          # (relative); ~ and $VAR expanded; relative:
+                             # from the space's directory; dest defaults
+                             # to the basename
+  files: [local.conf]        # copied when missing, then yours: never
+                             # overwritten, left by remove
 
-install links each space into $WSM_SPACES_HOME/<source>/<path>/ (a relative link per file, so
-directories stay real), then clones its repositories. A prefix (lgat/, lgat/tech/) is every space
-at or under it; installing a space does not install the spaces above it. Re-running install links
-what is missing and removes the links whose file left the source; it never pulls. Anything in the
-way fails the space; -f moves it aside, and remove never puts it back.
+Nothing is recorded: list reads the state off the links (ok, partial with
+what is missing, wrong, in the way or left over, or not in the source).
+TOPIC
+}
 
-install copies the files: that are missing, then makes the links: out of the tree (a src that is
-not there is said, not made) and installs the skills,
-for the agents ppm installed (meta.agent; installing one installs them). remove takes the skills
-and the links that still point at their src first.
+topic_install() {
+  cat <<'TOPIC'
+install links each space into $WSM_SPACES_HOME/<source>/<path>/ (a relative
+link per file, so directories stay real), then clones its repositories. A
+prefix (lgat/, lgat/tech/) is every space at or under it; installing a space
+does not install the spaces above it. Re-running install links what is
+missing and removes the links whose file left the source; it never pulls.
+Anything in the way fails the space; -f moves it aside, and remove never puts
+it back.
 
-A repository is cloned when it is missing and never pulled or deleted: what is checked out is
-yours. repo ssh switches a clone's origin from GitHub https to ssh; repo push pushes the ones you
-name, those under a spec (repo push cnfs/) that are ahead, or every one ahead of its upstream (--all).
+install copies the files: that are missing, then makes the links: out of
+the tree (a src that is not there is said, not made) and installs the
+skills, for the agents ppm installed (meta.agent; installing one installs
+them). remove takes the skills and the links that still point at their src
+first.
+TOPIC
+}
 
-Nothing is recorded: list reads the state off the links (ok, partial with what is missing, wrong,
-in the way or left over, or not in the source).
+topic_repositories() {
+  cat <<'TOPIC'
+A repository is cloned when it is missing and never pulled or deleted: what
+is checked out is yours. repo ssh switches a clone's origin from GitHub https
+to ssh; repo push pushes the ones you name, those under a spec (repo push
+cnfs/) that are ahead, or every one ahead of its upstream (--all). repo list
+shows each one's state; its url is in --json (or --columns=repository,url).
+TOPIC
+}
 
-move takes a space and every space under it to another source, with its history (commits in
-both, nothing pushed); when it is installed its directory moves too, clones and your files
-inside untouched, and its links are made again. Ids are not rewritten: what names the old id (a
-depends:, a stack, an ovm vault link) is listed by the check, and is yours to edit.
+topic_move() {
+  cat <<'TOPIC'
+move takes a space and every space under it to another source, with its
+history (commits in both, nothing pushed); when it is installed its
+directory moves too, clones and your files inside untouched, and its links
+are made again. Ids are not rewritten: what names the old id (a depends:, a
+stack, an ovm vault link) is listed by the check, and is yours to edit.
+TOPIC
+}
 
-QUERY (cd, path) is an installed id, or the end of one (web, tech/web); failing those, a source
-names its directory. An ambiguous query exits 2.
-EOF
-  printf '\nSpaces home: %s\n' "$(_display "$(_spaces_home)")"
+topic_query() {
+  cat <<'TOPIC'
+QUERY (cd, path) is an installed id, or the end of one (web, tech/web);
+failing those, a source names its directory. An ambiguous query exits 2.
+TOPIC
 }
 
 # --- Output helpers -----------------------------------------------------------------------
@@ -611,7 +659,7 @@ _specs_expand() {
     if [[ "$spec" != */* ]] && anfs_is_source "$spec"; then
       fail "$EX_NOTFOUND" "$spec has no space.yml at spaces/, so no space $spec: $spec/ is every space in it"
     fi
-    fail "$EX_NOTFOUND" "no space matches '$spec' (wsm ls)"
+    anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no space matches '$spec'"
   done
 }
 
@@ -2119,7 +2167,7 @@ cmd_move() {
     fail "$EX_USAGE" "'$id' names no source: wsm move <source>/<path> <to-source>"
   fi
   anfs_is_source "$from" || fail "$EX_USAGE" "'$id' names no source: wsm move <source>/<path> <to-source>"
-  [[ -n "${SPACE_DIR[$id]:-}" ]] || fail "$EX_NOTFOUND" "no space $id (wsm ls)"
+  [[ -n "${SPACE_DIR[$id]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no space $id"
   p="${SPACE_PATH[$id]}" parent=""
   [[ "$p" != */* ]] || parent="${p%/*}"
   # The space and those under it, parents first
@@ -2271,7 +2319,7 @@ _resolve_query() {
       Q_DIR="$ROOT/$q"
       return 0
     fi
-    fail "$EX_NOTFOUND" "no installed space matching '$1' (wsm ls)"
+    anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no installed space matching '$1'"
   fi
   if [[ ${#ids[@]} -gt 1 ]]; then
     warn "'$1' is ambiguous:"
@@ -2384,7 +2432,7 @@ cmd_id() {
     case "$ANFS_EV_SIDRC" in
       0) printf '%s\n' "$ANFS_EV_SID"; return 0 ;;
       2) fail 1 "${ANFS_EV_SPATH:-this space} has an invalid id: '$REPLY' (10 of a-z0-9)" ;;
-      *) fail 1 "${ANFS_EV_SPATH:-this space} has no id (wsm id --new ${ANFS_EV_SPATH:-<space>})" ;;
+      *) anfs_fail_next 1 "wsm id --new ${ANFS_EV_SPATH:-<space>}" "${ANFS_EV_SPATH:-this space} has no id" ;;
     esac
   fi
   _spec_ok "$spec"
@@ -2396,7 +2444,7 @@ cmd_id() {
       case "${SID_RC[$id]}" in
         0) printf '%s\n' "${SID[$id]}"; return 0 ;;
         2) fail 1 "$id has an invalid id: '${SID_BAD[$id]}' (10 of a-z0-9)" ;;
-        *) fail 1 "$id has no id (wsm id --new $id)" ;;
+        *) anfs_fail_next 1 "wsm id --new $id" "$id has no id" ;;
       esac
     fi
     for id in "${EXPANDED[@]}"; do
@@ -2472,7 +2520,7 @@ cmd_events_list() {
   ANFS_EVENTS_DIRS=() ANFS_EVENTS_EVERY=false
   if [[ $# -eq 0 ]]; then
     anfs_events_space_at "$PWD" || fail "$EX_NOTFOUND" "not inside a space: wsm events ls <spec>"
-    [[ -n "$ANFS_EV_SID" ]] || fail 1 "${ANFS_EV_SPATH:-this space} has no id, so no events (wsm id --new ${ANFS_EV_SPATH:-<space>})"
+    [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id --new ${ANFS_EV_SPATH:-<space>}" "${ANFS_EV_SPATH:-this space} has no id, so no events"
     ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/$ANFS_EV_SID")
   else
     local out
@@ -2500,12 +2548,12 @@ _lease_space() {
     _ids_load
     _specs_expand "$spec"
     local id="${EXPANDED[0]}"
-    [[ -n "${SID[$id]:-}" ]] || fail 1 "$id has no id, so no lease (wsm id --new $id)"
+    [[ -n "${SID[$id]:-}" ]] || anfs_fail_next 1 "wsm id --new $id" "$id has no id, so no lease"
     _LS_SID="${SID[$id]}" _LS_SPATH="$id" _LS_SDIR="${SPACE_DIR[$id]}"
     return 0
   fi
   anfs_events_space_at "$PWD" || fail "$EX_NOTFOUND" "not inside a space: run it in one${2:+ ($2)}"
-  [[ -n "$ANFS_EV_SID" ]] || fail 1 "${ANFS_EV_SPATH:-this space} has no id, so no lease (wsm id --new ${ANFS_EV_SPATH:-<space>})"
+  [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id --new ${ANFS_EV_SPATH:-<space>}" "${ANFS_EV_SPATH:-this space} has no id, so no lease"
   _LS_SID="$ANFS_EV_SID" _LS_SPATH="$ANFS_EV_SPATH" _LS_SDIR="${ANFS_EV_SFILE%/*}"
 }
 
@@ -2996,7 +3044,7 @@ cmd_repo_install() {
     while IFS= read -r url && IFS= read -r path && IFS= read -r ref; do
       [[ "$path" == "$REPO_PATH" ]] && found=true
     done < <(_repo_entries "${SPACE_DIR[$REPO_SPACE]}/space.yml")
-    $found || fail "$EX_NOTFOUND" "$REPO_SPACE declares no repository $REPO_PATH (wsm repo ls $REPO_SPACE)"
+    $found || anfs_fail_next "$EX_NOTFOUND" "wsm repo ls $REPO_SPACE" "$REPO_SPACE declares no repository $REPO_PATH"
     [[ -n "${INSTALLED[$REPO_SPACE]:-}" ]] ||
       fail "$EX_NOTFOUND" "$REPO_SPACE is not installed: wsm install $REPO_SPACE clones its repositories"
     _space_repositories "$REPO_SPACE" "$dry" "$REPO_PATH"
@@ -3044,7 +3092,7 @@ cmd_repo_ssh() {
       fi
     done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
   done
-  [[ -z "$spec" ]] || $any || fail "$EX_NOTFOUND" "no space '$spec' (wsm ls)"
+  [[ -z "$spec" ]] || $any || anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no space '$spec'"
 }
 
 # `wsm repo push [SPEC|REPOSITORY...] [--all] [-n]`: every repository the spaces declare (a valid
@@ -3110,9 +3158,9 @@ cmd_repo_push() {
       SP_PREFIX=true kids=false
       for i in "${!ANFS_PUSH_IDS[@]}"; do _spec_match "${sp[$i]}" && { kids=true; break; }; done
       ! $kids || fail 1 "no repositories in space '$arg'; did you mean $arg/?"
-      fail 1 "no repositories in space '$arg' (wsm repo ls $arg/)"
+      anfs_fail_next 1 "wsm repo ls $arg/" "no repositories in space '$arg'"
     fi
-    fail 1 "no repositories in the spaces under '$arg' (wsm repo ls $arg)"
+    anfs_fail_next 1 "wsm repo ls $arg" "no repositories in the spaces under '$arg'"
   done
   # Only specs, and none of their repositories can be pushed (not cloned, no upstream)
   if [[ $# -gt 0 && ${#names[@]} -eq 0 ]]; then
@@ -3144,7 +3192,7 @@ cmd_new() {
   fi
 
   srcdir=$(gitsrc_dir "$src")
-  [[ -d "$srcdir" ]] || fail "$EX_NOTFOUND" "source '$src' is not cloned (anfs src update)"
+  [[ -d "$srcdir" ]] || anfs_fail_next "$EX_NOTFOUND" "anfs src update" "source '$src' is not cloned"
   dir="$srcdir/spaces${path:+/$path}"
   id="$src${path:+/$path}"
   [[ ! -e "$dir/space.yml" ]] || fail "$EX_EXISTS" "already a space: $id ($(_display "$dir"))"
@@ -3352,7 +3400,7 @@ _skill_select() {
     [[ -z "$spec" ]] || _spec_match "$id" || continue
     SEL+=("$id")
   done
-  [[ -z "$spec" || ${#SEL[@]} -gt 0 ]] || fail "$EX_NOTFOUND" "no space matches '$spec' (wsm ls)"
+  [[ -z "$spec" || ${#SEL[@]} -gt 0 ]] || anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no space matches '$spec'"
 }
 
 # `wsm skill ls [SPEC]`: every skill the spaces under SPEC declare, and its state in the space's

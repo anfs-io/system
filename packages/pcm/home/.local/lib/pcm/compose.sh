@@ -134,7 +134,7 @@ compose_command() {
       ensure_mount_dirs "$service"
     elif [[ "$subcmd" == "down" && "$NAMED" != *" $service "* ]]; then
       # Options like -v apply only to the services the user named
-      $PCM_ITEMS || anfs_warn "stopping dependent service $service"
+      $PCM_ITEMS || anfs_note "stopping dependent service $service"
       service_args=()
     fi
     # Already down: compose down would print an error per container and for the pod

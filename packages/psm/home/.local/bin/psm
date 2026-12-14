@@ -47,6 +47,8 @@ source "$ANFS_LIB_DIR/cli.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/table.sh"
 CLI_TOOL=psm
+CLI_DESCRIPTION="skills: agent skills from your sources (linked, live) or npx"
+CLI_COMMON="list install remove sync"
 cli_cmd install "Install skills at the user scope, and record who asked
 
 Install each address at the user scope and record it. A source's
@@ -111,29 +113,50 @@ trap '[[ -z "$PSM_RUN_LOCK" ]] || anfs_record_unlock "$PSM_RUN_LOCK"' EXIT
 
 cmd_cd() { echo "psm cd needs the psm shell function (source ~/.config/sh/20-tools/psm.sh)" >&2; exit 1; }
 
+# The manual is in help topics (psm help topics); --help only points there (units/cli/06, H4)
 cli_help_epilogue() {
-  cat <<'EOF'
-Addresses:
-  core/pmm-images            a source's skill: linked, live (edits show at once)
-  pmm-images                 the highest-priority source's skill of that name
-  owner/repo                 every skill of a repo, through npx skills
-  owner/repo:<skill>         one of them (a source's skill of that name wins)
+  echo "A skill is core/pmm-images, pmm-images, owner/repo or owner/repo:<skill>."
+}
 
+cli_topic addresses "What add and remove take: a source's skill, or npx's"
+cli_topic records "Who asks for a skill, and when it is removed"
+cli_topic live "A linked skill is its source's checkout, live"
+cli_topic harnesses "The agents skills are installed for"
+
+topic_addresses() {
+  cat <<'TOPIC'
+  core/pmm-images      a source's skill: linked, live (edits show at once)
+  pmm-images           the highest-priority source's skill of that name
+  owner/repo           every skill of a repo, through npx skills
+  owner/repo:<skill>   one of them (a source's skill of that name wins)
+TOPIC
+}
+
+topic_records() {
+  cat <<'TOPIC'
 Who asks sets the scope. The person's list is a stack's skills: (stack.yml in
 their user source; anfs install <stack>); psm add is this host's, by hand.
-psm records each install in $PSM_STATE_HOME/skills.yml: the address (and
-the ones it was asked for by), how (link or npx), the source's commit or
-npx's version, and who asked (manual, stack:<source>/<stack>). remove takes a
-skill away only once nobody asks for it. A skill moved to another source
-is linked from there by sync. A space's skills are wsm's (space.yml skills:).
+psm records each install in $PSM_STATE_HOME/skills.yml: the address (and the
+ones it was asked for by), how (link or npx), the source's commit or npx's
+version, and who asked (manual, stack:<source>/<stack>). remove takes a skill
+away only once nobody asks for it. A skill moved to another source is linked
+from there by sync. A space's skills are wsm's (space.yml skills:).
+TOPIC
+}
 
+topic_live() {
+  cat <<'TOPIC'
 Live means the checkout's branch: a linked skill is whatever branch its
 source's checkout is on. Work in a worktree; the skill changes everywhere
 when the branch is merged.
+TOPIC
+}
 
-Harnesses: a package with meta.agent is an agent npx installs for; its
-meta.skills.user names the folder psm links source skills into too.
-EOF
+topic_harnesses() {
+  cat <<'TOPIC'
+A package with meta.agent is an agent npx installs for; its meta.skills.user
+names the folder psm links source skills into too.
+TOPIC
 }
 
 # Messages and the log are anfs's (lib/anfs/log.sh)
@@ -398,6 +421,9 @@ _npx_status() {
 cmd_list() {
   local all=${CLI_OPT[all]:-false} addr name how where by asked ref agents="" st npx=false
   local -A seen=()
+  # empty: what is installed, and where the rest is (units/cli/06's L4)
+  local ANFS_TABLE_EMPTY="" ANFS_TABLE_EMPTY_NEXT=""
+  $all || ANFS_TABLE_EMPTY="no skills installed" ANFS_TABLE_EMPTY_NEXT="psm ls --all"
   _old_configs
   if _rec_rows | awk -F'|' '$3 == "npx" { f = 1 } END { exit !f }'; then
     npx=true

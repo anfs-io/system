@@ -907,7 +907,7 @@ _anfs_iso_need() {
 }
 
 _anfs_iso_unknown() {
-  anfs_die "no ISO '$1' in the catalog (list them with: iso catalog ls)"
+  anfs_die_next "iso catalog ls" "no ISO '$1' in the catalog"
 }
 
 # Warn about each catalog file that cannot be read; true when there is one
@@ -1022,7 +1022,7 @@ _anfs_iso_catalog_path() {
     return 0
   done
   if f=$(_anfs_iso_catalog_of "${want%%@*}"); then dirname "$f"; return 0; fi
-  anfs_die "$want is no source with a catalog and no id in one (iso src ls lists them)"
+  anfs_die_next "iso src ls" "$want is no source with a catalog and no id in one"
 }
 
 # The sources that have a catalog, for a tab press (src cd and path): local, and each source's directory name
@@ -1203,7 +1203,7 @@ _anfs_iso_resolve() {
       matched=true
       [[ -n "${seen[$id ]:-}" ]] || { seen[$id ]=1; _ANFS_ISO_IDS+=("$id"); _ANFS_ISO_ARCHS+=(""); }
     done
-    $matched || anfs_die "no ISO in the catalog matches $arg (list them with: iso catalog ls)"
+    $matched || anfs_die_next "iso catalog ls" "no ISO in the catalog matches $arg"
   done
 }
 

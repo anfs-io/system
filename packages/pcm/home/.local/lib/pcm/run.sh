@@ -85,7 +85,7 @@ cmd_run() {
     _run_sibling_running "$id" "$dep" || missing+=("$dep")
   done < <(_run_compose_deps "$id" "$csvc")
   if (( ${#missing[@]} )); then
-    anfs_warn "starting ${missing[*]} of $id (required by $csvc)"
+    anfs_note "starting ${missing[*]} of $id (required by $csvc)"
     compose_flags "$id" || return 1
     compose_run "$id" "${FLAGS[@]}" up -d "${missing[@]}" >&2 || return 1
     wait_healthy "$id" || return 1
@@ -99,6 +99,6 @@ cmd_run() {
   [[ -t 0 && -t 1 ]] || args+=(-T)
   ONEOFF=true compose_flags "$id" || return 1
   compose_run "$id" "${FLAGS[@]}" "${args[@]}" "$csvc" "$@" || rc=$?
-  ! $keep || anfs_warn "kept $name (pcm remove $(svc_name "$id") deletes it, or: podman rm $name)"
+  ! $keep || anfs_note "kept $name (pcm remove $(svc_name "$id") deletes it, or: podman rm $name)"
   return $rc
 }

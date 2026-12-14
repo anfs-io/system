@@ -169,7 +169,7 @@ t() {
 @test "set with the name in the environment: written, a warning, and get prints the environment's" {
   t FAKE_X=5 fake config set FAKE_X=300
   [ "$status" -eq 0 ]
-  [[ "$output" == *"fake: FAKE_X is set in the environment (5), which wins over fake.local.env"* ]]
+  [[ "$output" == *"fake: warning: FAKE_X is set in the environment (5), which wins over fake.local.env"* ]]
   grep -qx FAKE_X=300 "$CFG/fake/fake.local.env"
   t FAKE_X=5 fake config get FAKE_X
   [ "$output" = 5 ]
