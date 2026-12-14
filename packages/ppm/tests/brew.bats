@@ -11,6 +11,10 @@ setup() {
   local anfs="$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs"
   mkdir -p "$BATS_TEST_TMPDIR/home" "$BATS_TEST_TMPDIR/bin"
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
+  # every XDG dir in the temp HOME: anfs_run writes its run log under the state dir
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+  export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
+  unset ANFS_STATE_HOME ANFS_RUN_LOG
   export ANFS_LOG=off
   unset PPM_BREW_UPDATE_CACHE_DURATION HOMEBREW_UPDATE_CACHE_DURATION
   PPM_CACHE_HOME="$HOME/.cache/ppm"
