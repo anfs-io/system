@@ -98,11 +98,12 @@ cmd_image_build() {
   local force=${CLI_OPT[force]:-false} arch="${CLI_OPT[arch]:-}" console=${CLI_OPT[console]:-false}
   local test=${CLI_OPT[test]:-false} arg
   PMM_IMAGE_VERBOSE=${CLI_OPT[verbose]:-false}
+  ! anfs_verbose || PMM_IMAGE_VERBOSE=true
   local -a specs=("$@")
   local id a
   for arg in "${specs[@]}"; do
     id=$(img_canon_or_die "$arg")
-    validate_image_quiet "$id" || die "$id does not validate (pmm image validate $id)"
+    validate_image_quiet "$id" || anfs_die_next "pmm image validate $id" "$id does not validate"
     a=$(img_pick_arch "$id" "$arch")
     build_one "$id" "$a" "$force" "$console"
     $test && test_one "$id" "$a"
@@ -123,7 +124,7 @@ build_one() {
   case $rc in
     0) ;;
     1) die "$id: its parent has no $arch build" ;;
-    *) die "$id: no build key (pmm image validate $id)" ;;
+    *) anfs_die_next "pmm image validate $id" "$id: no build key" ;;
   esac
   if ! $force && build_present "$name" "$arch" "$key" "$(img_backend "$id")"; then
     # the build is there, whichever record names it: the key is everything that went into it
@@ -176,7 +177,7 @@ _build_qemu() {
   vars="$BUILD_W/efivars.fd"
   start=$(date +%s)
 
-  echo "== build $id ($arch) -> $key"
+  echo "Building $id ($arch): $key"
   if [[ -z "$parent" ]]; then
     distro=$(img_distro "$id")
     iso=$(iso_fetch "$id" "$arch")
@@ -260,7 +261,7 @@ _provision() {
   local log="$1" label="$2" start rc=0
   shift 2
   start=$(date +%s)
-  printf '== %s' "$label"
+  printf '  %s' "$label"
   echo "== $label" >> "$log"
   if [[ "${PMM_IMAGE_VERBOSE:-false}" == true ]]; then
     echo
@@ -269,8 +270,8 @@ _provision() {
     "$@" >> "$log" 2>&1 || rc=$?
   fi
   if [[ $rc -ne 0 ]]; then
-    echo " FAILED (exit $rc)"
-    tail -n 20 "$log" >&2
+    echo " failed (exit $rc)"
+    tail -n 10 "$log" | sed 's/^/    /' >&2
     die "$label failed; the whole output is in $(tilde "$log")"
   fi
   [[ "${PMM_IMAGE_VERBOSE:-false}" == true ]] || echo " ($(( $(date +%s) - start ))s)"
@@ -278,7 +279,7 @@ _provision() {
 
 # Wait for the installer VM to power off; progress every minute. 124 on timeout.
 _wait_installer() {
-  local pid="$1" timeout="$2" log="$3" console="$4" start elapsed last=0 rc=0
+  local pid="$1" timeout="$2" log="$3" console="$4" start elapsed last=0 rc=0 progress=false
   start=$(date +%s)
   while pid_alive "$pid"; do
     elapsed=$(( $(date +%s) - start ))
@@ -290,12 +291,20 @@ _wait_installer() {
     fi
     if [[ "$console" != true ]] && (( elapsed - last >= 60 )); then
       last=$elapsed
-      # the installer draws with cursor movements: each escape sequence starts a new line
-      (( elapsed > 0 )) && echo "  installing, $((elapsed / 60))m: $(tail -c 4000 "$log" 2>/dev/null | tr '\033\r' '\n\n' |
-        sed -E 's/^\[[0-9;?]*[A-Za-z]//' | tr -cd '[:print:]\n' | sed 's/^ *//; s/ *$//' | grep -E '[A-Za-z]{3,}.{9,}' | tail -n1 | cut -c1-70)"
+      if [[ "${PMM_IMAGE_VERBOSE:-false}" == true ]]; then
+        # -v: the end of the log too; the installer draws with cursor movements: each escape
+        # sequence starts a new line
+        (( elapsed > 0 )) && echo "  installing, $((elapsed / 60))m: $(tail -c 4000 "$log" 2>/dev/null | tr '\033\r' '\n\n' |
+          sed -E 's/^\[[0-9;?]*[A-Za-z]//' | tr -cd '[:print:]\n' | sed 's/^ *//; s/ *$//' | grep -E '[A-Za-z]{3,}.{9,}' | tail -n1 | cut -c1-70)"
+      elif [[ -t 1 ]] && (( elapsed > 0 )); then
+        # one line, rewritten in place, on a terminal only (06's A6); never on a pipe
+        printf '\r  installing, %sm' "$((elapsed / 60))"
+        progress=true
+      fi
     fi
     sleep 5
   done
+  ! $progress || printf '\r\033[K'
   wait "$pid" || rc=$?
   return $rc
 }

@@ -65,7 +65,7 @@ records() {
   [ -z "$output" ]
   run cli_call "snapshot list" ghost
   [ "$status" -eq 1 ]
-  [[ "$output" == *"service 'ghost' not found (see: pcm list)"* ]]
+  [[ "$output" == *"service 'ghost' not found"*"next: pcm list"* ]]
 }
 
 @test "snapshot create: with no name, named for the time; says how to go back to it" {
@@ -90,7 +90,7 @@ records() {
 @test "snapshot create: nothing to snapshot is 1; a bad name is refused" {
   run cli_call "snapshot create" app s1
   [ "$status" -eq 1 ]
-  [[ "$output" == *"a/app has no containers to snapshot (pcm up app)"* ]]
+  [[ "$output" == *"a/app has no containers to snapshot"*"next: pcm up app"* ]]
   run cli_call "snapshot create" app Bad
   [ "$status" -eq 1 ]
   [[ "$output" == *"snapshot names are lowercase"* ]]
@@ -117,7 +117,7 @@ records() {
   ACTIVE=s1 records s1
   run cli_call "snapshot remove" -y app nope
   [ "$status" -eq 1 ]
-  [[ "$output" == *"a/app has no snapshot 'nope' (pcm snapshot list app)"* ]]
+  [[ "$output" == *"a/app has no snapshot 'nope'"*"next: pcm snapshot list app"* ]]
   run cli_call "snapshot remove" -y app s1
   [ "$status" -eq 1 ]
   [[ "$output" == *"a/app runs from snapshot s1"* ]]
@@ -127,10 +127,10 @@ records() {
 @test "reset: an unknown service or snapshot is 1, as pmm's; it asks before replacing data" {
   run cli_call reset ghost
   [ "$status" -eq 1 ]
-  [[ "$output" == *"service 'ghost' not found (see: pcm list)"* ]]
+  [[ "$output" == *"service 'ghost' not found"*"next: pcm list"* ]]
   run cli_call reset -y app nope
   [ "$status" -eq 1 ]
-  [[ "$output" == *"a/app has no snapshot 'nope' (pcm snapshot list app)"* ]]
+  [[ "$output" == *"a/app has no snapshot 'nope'"*"next: pcm snapshot list app"* ]]
   run cli_call reset app </dev/null
   [ "$status" -eq 77 ]
 }
@@ -138,14 +138,14 @@ records() {
 @test "exec: an unknown service is 1; no command is 64, as pmm's; not running is 1" {
   run cli_call exec ghost -- ls
   [ "$status" -eq 1 ]
-  [[ "$output" == *"service 'ghost' not found (see: pcm list)"* ]]
+  [[ "$output" == *"service 'ghost' not found"*"next: pcm list"* ]]
   run cli_call exec app --
   [ "$status" -eq 64 ]
   run cmd_exec app --
   [[ "$output" == *"a command to run: pcm exec app -- <cmd>... (pcm shell app logs in)"* ]]
   run cli_call exec app -- ls
   [ "$status" -eq 1 ]
-  [[ "$output" == *"a/app is not running (pcm up app)"* ]]
+  [[ "$output" == *"a/app is not running"*"next: pcm up app"* ]]
 }
 
 @test "shell: -- <cmd> is exec, as pmm's; -u and -s go with it" {

@@ -54,13 +54,13 @@ mach_find() {
       M_ID="$PMM_FILE_SOURCE/$spec" M_NAME="$spec"
       return 0
     fi
-    mach_exists "$spec" || die "machine '$spec' not found (see: pmm list -a)"
+    mach_exists "$spec" || anfs_die_next "pmm list -a" "machine '$spec' not found"
     M_NAME="$spec"
     mach_orphan "$spec" || M_ID="$PMM_FILE_SOURCE/$spec"
     anfs_debug "$spec: a project's machine, ${M_ID:-an orphan} ($(file_of "$spec"))"
     return 0
   fi
-  mach_exists "$spec" || die "machine '$spec' not found (see: pmm list)"
+  mach_exists "$spec" || anfs_die_next "pmm list" "machine '$spec' not found"
   [[ "$(state_get "$spec" '.settings | tag')" != '!!map' ]] || M_ID="$PMM_RUN_SOURCE/$spec"
 }
 
@@ -108,7 +108,7 @@ cmd_list() {
 
 cmd_path() {
   mach_find "$1"
-  ! mach_is_run "$M_ID" || die "$M_NAME has no definition: it was run from an image (pmm show $M_NAME prints its settings)"
+  ! mach_is_run "$M_ID" || anfs_die_next "pmm show $M_NAME" "$M_NAME has no definition: it was run from an image (show prints its settings)"
   [[ -n "$M_ID" ]] || die "$M_NAME has no definition any more"
   mach_def_dir "$M_ID"
 }
@@ -127,7 +127,7 @@ cmd_install() {
     if [[ "$arg" == */ ]]; then
       src="${arg%/}"
       # images and networks are directories of the source's machines/: without it, there are none
-      catalog_source_dir "$src" >/dev/null || die "'$src' is not a source with machines/ (see: anfs src list)"
+      catalog_source_dir "$src" >/dev/null || anfs_die_next "anfs src list" "'$src' is not a source with machines/"
       [[ "$PMM_INSTALL" == validate ]] ||
         anfs_confirm "install $arg builds, installs and makes everything $src defines" "Install it all?"
       # in a subshell: the images' catalog is loaded there, the machines' stays loaded here

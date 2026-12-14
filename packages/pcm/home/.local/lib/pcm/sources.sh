@@ -27,7 +27,7 @@ is_service() {
 # The id a service spec names, or exit 1 saying it is not there, as pmm's mach_find does
 # Usage: id=$(svc_find <spec>) || return 1
 svc_find() {
-  canon "${1:-}" || anfs_fail 1 "service '${1:-}' not found (see: pcm list)"
+  canon "${1:-}" || anfs_fail_next 1 "pcm list" "service '${1:-}' not found"
 }
 
 # Where a definition is from, as pmm's FROM says it: local, or source/<alias>
@@ -98,7 +98,7 @@ cmd_install() {
   for arg in "$@"; do
     if [[ "$arg" == */ ]]; then
       src="${arg%/}"
-      dir=$(source_dir "$src") || { anfs_warn "'$src' is not a source with containers (see: anfs src list)"; return 1; }
+      dir=$(source_dir "$src") || anfs_fail_next 1 "anfs src list" "'$src' is not a source with containers"
       anfs_confirm "install $arg starts every service $src defines" "Install them?"
       for id in $(all_ids); do
         [[ "$(svc_src "$id")" == "$src" ]] && services+=("$id")
@@ -108,8 +108,7 @@ cmd_install() {
     fi
   done
   if [[ ${#services[@]} -eq 0 ]]; then
-    echo "Usage: pcm install <service|source/>..." >&2
-    return 1
+    cli_usage_err "install needs a <service> or a <source/>"
   fi
   cmd_up "${services[@]}"
 }

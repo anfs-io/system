@@ -109,7 +109,7 @@ ifaces_record() {
     net=$(iface_def "$id" "$i" network)
     # one `pmm network create` made is there already, and has no definition to install it from
     if ! net_installed "$net"; then
-      nid=$(net_canon "$net") || die "$name: network '$net' not found (pmm network list)"
+      nid=$(net_canon "$net") || anfs_die_next "pmm network list" "$name: network '$net' not found"
       net_install "$nid" >&2
     fi
     net_up "$net"
@@ -123,7 +123,7 @@ ifaces_record() {
       if [[ -z "$addr" ]]; then
         addr=$(net_free_address "$net") || die "$net has no address left for $name"
       elif grep -qx "$addr" <<< "$(net_addresses "$net")"; then
-        die "$addr on $net is another machine's (pmm network show $net)"
+        anfs_die_next "pmm network show $net" "$addr on $net is another machine's"
       fi
       net_reserve add "$net" "$mac" "$(mach_flat "$name")" "$addr"
     fi

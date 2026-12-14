@@ -20,7 +20,7 @@ PCM_EXTERNAL_DEPENDENT=external
 _hook_command_args() {
   local hook_name="$1" arg
   shift
-  HOOK_ID=$(canon "${1:-}") || cli_usage_err "unknown service '${1:-}' (see: pcm list)"
+  HOOK_ID=$(canon "${1:-}") || anfs_fail_next 64 "pcm list" "unknown service '${1:-}'"
   shift
   HOOK_AS="${CLI_OPT[as]:-$PCM_EXTERNAL_DEPENDENT}"
   [[ "$HOOK_AS" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]*$ ]] ||

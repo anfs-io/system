@@ -200,10 +200,10 @@ check_memory() {
 pcm_machine_resize() {
   local mib="$1"
   if [[ "$(podman machine inspect --format '{{.State}}' 2>/dev/null)" == running ]]; then
-    podman machine stop >&2 || { anfs_warn "podman machine stop failed"; return 1; }
+    anfs_run "podman machine stop" -- podman machine stop || { anfs_warn "podman machine stop failed"; return 1; }
   fi
-  podman machine set --memory "$mib" >&2 || { anfs_warn "podman machine set --memory $mib failed"; return 1; }
-  podman machine start >&2 || { anfs_warn "podman machine start failed"; return 1; }
+  anfs_run "podman machine set" -- podman machine set --memory "$mib" || { anfs_warn "podman machine set --memory $mib failed"; return 1; }
+  anfs_run "podman machine start" -- podman machine start || { anfs_warn "podman machine start failed"; return 1; }
 }
 
 # `pcm machine resize [size]` (macOS): stop, set, start the podman machine. No size: what runs

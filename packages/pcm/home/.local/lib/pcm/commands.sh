@@ -2,33 +2,41 @@
 # pcm library: the commands, declared (lib/anfs/cli.sh). Usage lines, help, the check of what was
 # typed and tab completion all come from here. Sourced by ~/.local/bin/pcm, and by the tests.
 
-cli_cmd list "Every definition and its state: CONTAINER STATUS VERSION FROM
+cli_cmd list "Every service defined, and its state
 
-Every definition and its state: CONTAINER STATUS VERSION FROM. STATUS
-is running, stopped (its containers exist), shadowed (a higher-priority
-source defines the name), or none (never started). FROM is source/<alias>
-or local. What runs is pcm ps" --alias ls \
-  --table "CONTAINER:container STATUS:status VERSION:version FROM:from :description :upstream :license :url :memory :toolkit"
-cli_cmd show "A service: its definition, images, data, containers and ports
+Every definition and its state: CONTAINER STATUS VERSION. STATUS is
+running, stopped (its containers exist), shadowed (a higher-priority source
+defines the name), or none (never started). FROM (source/<alias> or local)
+is --columns or --json only: CONTAINER says it. What runs is pcm ps" --alias ls \
+  --example "pcm ls --status=running" --example "pcm ls --columns=container,status,from" \
+  --table "CONTAINER:container STATUS:status VERSION:version :from :description :upstream :license :url :memory :toolkit"
+cli_cmd show "A service: definition, images, data, containers, ports
 
 Definition (container.yml), images, env names, dependencies, data,
-containers, ports and mounts (declared ones when nothing is created)" --arg "service"
-cli_cmd path "Print the definition directory" --arg "service"
+containers, ports and mounts (declared ones when nothing is created)" --arg "service" \
+  --example "pcm show postgres"
+cli_cmd path "Print the definition directory" --arg "service" --example "pcm path postgres"
 cli_cmd cd "Change to a service definition (requires the pcm shell function)" --arg "[service]"
 cli_cmd install "Validate and start services
 
 Validate and start services; source/ is every service that
 source defines (\`anfs install\` uses this)" \
-  --opt "-y --yes: Do not ask before installing a whole source/" --arg "service-spec..."
+  --opt "-y --yes: Do not ask before installing a whole source/" --arg "service-spec..." \
+  --example "pcm install postgres" --example "pcm install stack/  # every service stack defines (asks)"
 cli_cmd up "Start services
 
-Start services, detached unless -d/--detach is given; other
-options go on to podman compose" --passthrough --arg "service..."
+Start services (detached) and what they depend on: a line for each, and
+next: what to run. What podman compose, varlock and the hooks print goes to
+the run's log; -v shows it. Other options go on to podman compose" \
+  --passthrough --arg "service..." \
+  --example "pcm up glitchtip  # and postgres, valkey: what it depends on" \
+  --example "pcm up -v glitchtip  # show what podman compose prints"
 cli_cmd down "Stop services
 
 Stop services; refuses if running services depend on them;
 other options go on to podman compose" --alias stop --passthrough \
-  --opt "-f --force: Stop the dependents first" --arg "service..."
+  --opt "-f --force: Stop the dependents first" --arg "service..." \
+  --example "pcm down glitchtip" --example "pcm down -f postgres  # and what runs on it"
 cli_cmd remove "Down, then delete everything pcm created for it
 
 Down, then delete everything pcm created for it: containers,
@@ -55,7 +63,10 @@ SERVICE (the compose service; a one-off's own name, which logs -s takes)
 IMAGE PORTS FROM (as pcm list's). Every definition, running or not, is
 pcm list; podman's own view is podman ps --filter label=io.pcm.id" \
   --table "NAME:name STATUS:status SERVICE:service IMAGE:image PORTS:ports[] FROM:from :container :oneoff"
-cli_cmd exec "Run a command in a running service's container: <service> -- <cmd>..." --passthrough \
+cli_cmd exec "Run a command in a running service's container
+
+Run a command in a running service's container: <service> -- <cmd>..." --passthrough \
+  --example "pcm exec postgres -- psql -U postgres" \
   --opt "-u --user USER: As that user" --opt "-s --service NAME: In that compose service" \
   --arg "service" --arg "cmd..."
 cli_cmd logs "A service's logs
@@ -65,7 +76,8 @@ containers, or -s NAME's; one-offs only when -s names one (pcm ps). Other
 options, or any after --, go on to compose logs" --passthrough \
   --opt "-f --follow: Keep following" --opt "--tail N: The last N lines of each" \
   --opt "--since TIME: From then on (a timestamp, or 10m)" \
-  --opt "-s --service NAME: Of that compose service, or that one-off" --arg "service"
+  --opt "-s --service NAME: Of that compose service, or that one-off" --arg "service" \
+  --example "pcm logs glitchtip -f" --example "pcm logs glitchtip -s worker --tail 50"
 cli_cmd run "A one-off container of a service
 
 A one-off container of a service (compose run): its image, env,

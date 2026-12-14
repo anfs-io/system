@@ -15,7 +15,7 @@ test_one() {
   local id="$1" arch="$2" name disk key script user sshkey port sock w pid rc=0
   name=$(img_bname "$id")
   [[ "$(img_backend "$id")" == tart ]] && { tart_test "$id"; return; }
-  disk=$(build_disk "$name" "$arch") || die "$id has no $arch build (pmm image build $id)"
+  disk=$(build_disk "$name" "$arch") || anfs_die_next "pmm image build $id" "$id has no $arch build"
   key=$(meta_get "$name" "$arch" .cache_key)
   script=$(img_test_script "$id") || true
   [[ -n "$script" ]] || { echo "$id has no test.sh; nothing to test"; return 0; }

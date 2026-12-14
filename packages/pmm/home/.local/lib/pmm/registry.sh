@@ -216,14 +216,14 @@ cmd_image_list() {
   fi
 
   _image_row() {  # <source> <state>: the build in B_*
-    anfs_row "$B_NAME" "${1:+$1/}$B_NAME" "$2" "$arch" "$B_KEY" "$B_DISK" "$B_BACKEND" "$B_USER" "$B_SSHKEY" \
-      "$(holders_of "$B_NAME" "$arch" "$B_KEY" | paste -sd' ' -)" "$B_AT" "$B_TESTED"
+    anfs_row "$B_NAME" "${1:+$1/}$B_NAME" "$2" "$arch" "$B_AT" "$(holders_of "$B_NAME" "$arch" "$B_KEY" | paste -sd' ' -)" \
+      "$B_KEY" "$B_DISK" "$B_BACKEND" "$B_USER" "$B_SSHKEY" "$B_TESTED"
   }
   {
     for id in ${ids[@]+"${ids[@]}"}; do
       name=$(img_name "$id")
       if [[ "$(canon "$name")" != "$id" ]]; then
-        anfs_row "$name" "$id" shadowed "" "" "" "$(img_backend "$id")" "" "" "" "" ""
+        anfs_row "$name" "$id" shadowed "" "" "" "" "" "$(img_backend "$id")" "" "" ""
         continue
       fi
       seen[$name]=1
@@ -233,7 +233,7 @@ cmd_image_list() {
         _image_row "$(img_src "$id")" "$(_build_state "$id" "$arch")"
         n=$((n + 1))
       done
-      [[ $n -gt 0 ]] || anfs_row "$name" "$id" unbuilt "" "" "" "$(img_backend "$id")" "$(img_user "$id" 2>/dev/null || true)" "" "" "" ""
+      [[ $n -gt 0 ]] || anfs_row "$name" "$id" unbuilt "" "" "" "" "" "$(img_backend "$id")" "$(img_user "$id" 2>/dev/null || true)" "" ""
     done
     for f in "$PMM_DATA_HOME"/images/*/*/meta.yml; do
       [[ -f "$f" ]] || continue

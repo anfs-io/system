@@ -385,7 +385,7 @@ $real $real/two.fix" ]
   cli_call down web >/dev/null
   run cli_call provision web
   [ "$status" -ne 0 ]
-  [[ "$output" == *"is not running (pmm up --provision"* ]]
+  [[ "$output" == *"is not running"*"next: pmm up --provision"* ]]
 }
 
 @test "provision on tart: through the stock account's sudo and the askpass helper, taken out after" {

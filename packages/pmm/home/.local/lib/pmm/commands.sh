@@ -79,8 +79,12 @@ name, named for the time" --opt "-y --yes: Do not ask before replacing a snapsho
   --arg "machine" --arg "[snapshot]"
 cli_cmd "snapshot remove" "Delete a snapshot" --alias rm --opt "-y --yes: Do not ask before deleting" --arg "machine" --arg "snapshot"
 cli_group image "What machines run from: definitions and their builds"
-cli_cmd "image list" "Images, a row per built arch: IMAGE STATUS ARCH KEY ..." --alias ls \
-  --table "IMAGE:image STATUS:status ARCH:arch KEY:key DISK:disk BACKEND:backend USER:user SSHKEY:sshkey HELD:held[] BUILT:built TESTED:tested"
+cli_cmd "image list" "Images, a row per built arch: IMAGE STATUS ARCH BUILT HELD
+
+Images, a row per built arch: IMAGE STATUS ARCH BUILT HELD. KEY, DISK,
+BACKEND, USER, SSHKEY and TESTED are --columns or --json only." --alias ls \
+  --example "pmm image ls --status=stale" --example "pmm image ls --columns=image,arch,key,disk" \
+  --table "IMAGE:image STATUS:status ARCH:arch BUILT:built HELD:held[] :key :disk :backend :user :sshkey :tested"
 cli_cmd "image show" "Definition, its from: chain, every file a build reads, and its builds" --arg "image"
 cli_cmd "image new" "A new image definition: a child or a copy of one
 

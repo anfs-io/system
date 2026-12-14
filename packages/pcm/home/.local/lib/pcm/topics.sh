@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# pcm library: the help topics (`pcm help <topic>`, cli.sh's cli_topic): the concepts too
+# long for --help (units/cli/06-ux-review, H4). Sourced by bin/pcm and the tests.
+
+cli_topic services "What a <service> is: names, sources, labels, logs"
+cli_topic manifest "container.yml: version, description, memory and the rest"
+cli_topic dependencies "x-pcm.depends_on, and the provision hooks that feed a service"
+cli_topic ingress "x-pcm.ingress: a hostname route through the proxy"
+cli_topic one-offs "pcm run: a one-off container of a service"
+cli_topic configuration ".env.schema, varlock, local.env and fnox"
+cli_topic validation "What pcm validate (and so pcm up) checks"
+
+topic_services() {
+  cat <<'EOF'
+A <service> is `name` or `source/name`. A plain name resolves to the
+highest-priority source that defines it: local ($PCM_CONTAINERS_HOME), then
+the anfs sources in order. Only one service of a name runs at a time;
+`source/name` picks which definition.
+
+Sources:
+  local  $PCM_CONTAINERS_HOME/<name>/compose.yml (a directory there without
+         compose.yml is only settings, local.env, for a <name> defined
+         elsewhere)
+  anfs   ~/.local/share/anfs/sources/<source>/containers/<name>/compose.yml
+         (every anfs source with a containers/ directory: anfs src list)
+
+Runtime: every service runs as compose project <name> (a definition's
+top-level name: is ignored) and its containers carry the labels io.pcm.id
+(source/name), io.pcm.name and io.pcm.source; ps, list, show and remove find
+them by those.
+
+Logs: `pcm logs <service> [-s NAME] [-f] [--tail N]`, from any shell. Other
+compose subcommands work in zsh and bash through the podman wrapper in pcm.sh
+(its logs is pcm logs):
+
+  podman compose --pcm restart postgres
+
+What `pcm up` and `pcm down` run (podman compose, varlock, the hooks) goes to
+the run's log, ~/.local/state/anfs/runs/; `pcm up -v` shows it.
+EOF
+}
+
+topic_manifest() {
+  cat <<'EOF'
+A service's container.yml beside its compose.yml says what it is:
+
+  version: 0.1.0
+  description: Postgres, shared by the services that need a database
+  upstream: docker.io/library/postgres:17   # what it is built from
+  license: PostgreSQL
+  url: https://www.postgresql.org
+  memory: 512m                              # what it needs; also its limit
+
+Every key but version is optional; an unknown one is a validate error.
+memory: is each of its containers' limit whatever compose says (a different
+mem_limit is an error), and `pcm up` checks there is room for it: on Linux in
+the host's available memory, on macOS in the podman machine beside what
+already runs. A machine with nothing running is resized to fit (plus
+PCM_MACHINE_HEADROOM MiB, default 1024); with something running pcm refuses,
+naming what a resize would stop: `pcm machine resize [size]` does it. Nothing
+shrinks the machine.
+EOF
+}
+
+topic_dependencies() {
+  cat <<'EOF'
+A service's compose.yml may declare other pcm services it needs:
+
+  x-pcm:
+    depends_on:
+      postgres:
+        database: glitchtip
+
+`pcm up` starts any that aren't running, waits for them to be healthy,
+attaches the service to the shared network and runs the dependency's
+`provision` hook (if present) with the settings as key=value args. Each
+KEY=VALUE line the hook prints is exported to the service's compose as
+PCM_<DEP>_<KEY>, e.g. PCM_POSTGRES_URL. A value already set in the
+environment wins. `pcm remove` runs the dependency's `deprovision` hook (if
+present) with the same settings.
+
+Provisioning for a consumer outside pcm (an app run on the host):
+
+  pcm provision postgres --as partitia/shop database=shop  # URL=... HOST=...
+  pcm deprovision postgres --as partitia/shop database=shop
+
+provision starts the service if it is not running (as `pcm up` does), waits
+for it to be healthy and runs its provision hook as up does for a dependent:
+under varlock, with PCM_DEPENDENT set to the --as name (default: external)
+and the key=value args as its settings. stdout is only the hook's KEY=VALUE
+lines (--json: one object); they are secrets, so only their names are
+logged. The args are the command line, which the log records: settings, not
+secrets. deprovision never starts the service: when it is not running, what
+it provisioned is left in place and it exits 1. Either exits 1 with no hook.
+EOF
+}
+
+topic_ingress() {
+  cat <<'EOF'
+A service may declare a hostname route instead of (or as well as) a host
+port:
+
+  x-pcm:
+    ingress:
+      service: server        # compose service (default: the only one)
+      port: 3000             # its container port
+      healthcheck: /healthz  # default /up
+      hosts: ${APP_HOSTS}    # default <name>.$PCM_INGRESS_DOMAIN (localhost)
+
+It is routed by the active proxy: the definition with `x-pcm.provides:
+proxy`, or the one PCM_PROXY names when several do. The service implicitly
+depends on it, so `pcm up` starts the proxy first. The proxy's `labels` hook
+gets the ingress as key=value args and prints the labels pcm sets on the
+container; its `provision` hook prints the URL, exported as PCM_INGRESS_URL.
+EOF
+}
+
+topic_one_offs() {
+  cat <<'EOF'
+`pcm run <service> [--] <cmd>...` runs a command in a new container of the
+service, as `podman compose run` does: its image, env (with local.env),
+network, mounts and labels, plus io.pcm.oneoff=true. It is removed on exit
+unless --keep. list, exec, shell and snapshot leave one-offs out; ps shows
+them (<name>-run-<hex>), show names the kept ones, remove and implode delete
+them. There is no `pcm run <image>`: for a throwaway run of a stock image,
+plain `podman run --rm <image>` is the right tool, not a way around pcm.
+EOF
+}
+
+topic_configuration() {
+  cat <<'EOF'
+A service's .env.schema declares every variable its compose.yml uses, with
+types and defaults. pcm runs compose and provision hooks through `varlock
+run` from the service directory, so values resolve as environment > .env >
+.env.schema defaults, and invalid values stop the command.
+
+Put this machine's overrides in $PCM_CONTAINERS_HOME/<name>/local.env
+(KEY=VALUE lines), not next to the schema in a clone: they apply to whichever
+source's definition of <name> runs. They are exported before varlock runs,
+below anything already in the environment. What pcm records for a service
+(the tunnel token) is $PCM_STATE_HOME/containers/<name>/state.env, read below
+local.env.
+
+If fnox is installed and a fnox.toml is in the service directory or
+$PCM_CONFIG_HOME, the call is wrapped in `fnox exec` so its secrets are in
+the environment first.
+EOF
+}
+
+topic_validation() {
+  cat <<'EOF'
+errors    env that doesn't pass the service's .env.schema (or no schema when
+          compose.yml uses variables)
+          volumes that aren't bind mounts under ${PCM_VOLUMES_HOME}/<service>/
+          (read-only :ro mounts from the service directory are allowed);
+          unknown or cyclic x-pcm.depends_on; an unknown x-pcm.provides
+          role; x-pcm.ingress with a bad service, port, healthcheck or host,
+          or with no single proxy (or one without a labels hook)
+warnings  image-declared VOLUMEs with nothing mounted there (pulled images
+          only); host ports also published by another pcm service; an
+          ingress host also routed to another service; a top-level name:
+          other than the service name
+
+Other host paths must be listed in the service's compose.yml, and must exist:
+
+  x-pcm:
+    allow_mounts:
+      - ${PCM_PODMAN_SOCKET}
+
+PCM_PODMAN_SOCKET is set to the podman API socket (inside the podman machine
+VM on macOS) for services that reference it.
+EOF
+}

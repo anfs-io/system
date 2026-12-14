@@ -71,7 +71,7 @@ local_ssh() {
   run cmd_image_build d
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"== 20-x.fix"*"== finalize"* ]]
+  [[ "$output" == *"  20-x.fix"*"  finalize"* ]]
   e="$FIX/env.20-x.fix"
   cat "$e"
   grep -qx 'ANFS_IMAGE_NAME=d' "$e"
@@ -119,7 +119,7 @@ local_ssh() {
   run cmd_image_build d
   echo "$output"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"== 20-x.fix FAILED (exit 7)"* ]]
+  [[ "$output" == *"  20-x.fix failed (exit 7)"* ]]
   [[ "$output" == *"  | fix ran 20-x.fix"* ]]
   [[ "$output" == *"20-x.fix failed; the whole output is in"* ]]
   [[ "$output" != *"30-after.sh"* ]]
@@ -289,7 +289,7 @@ local_ssh() {
   run cmd_image_build d
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"== 10-a.sh"*"== 20-b.fix"*"== 30-c.sh"*"== 40-d.fix"*"== finalize"* ]]
+  [[ "$output" == *"  10-a.sh"*"  20-b.fix"*"  30-c.sh"*"  40-d.fix"*"  finalize"* ]]
   [ "$(grep -c "'bash' '-s'" "$PMM_CALLS")" -eq 3 ]   # the two scripts and finalize
   sh=$(grep "'bash' '-s'" "$PMM_CALLS" | head -n1)
   echo "$sh"
@@ -427,7 +427,7 @@ exec su -l u -c bash -l -s" ]
   run cmd_image_build m
   echo "$output"; cat "$PMM_CALLS"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"== 10-p.sh"*"== 20-x.fix"*"Rebooting"* ]]
+  [[ "$output" == *"  10-p.sh"*"  20-x.fix"*"Rebooting"* ]]
   key=$(meta_get m arm64 .cache_key)
   [ -f "$TART_STUB/pmm-image-m-$key" ]
   # the helper goes in, every step is root through it, and it comes out before the reboot

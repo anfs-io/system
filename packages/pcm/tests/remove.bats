@@ -17,7 +17,7 @@ setup() {
   [[ "$output" == *"pcm: usage: pcm remove [-y] [-f] <service>..."* ]]
   run cli_call remove ghost
   [ "$status" -eq 1 ]
-  [[ "$output" == *"service 'ghost' not found (see: pcm list)"* ]]
+  [[ "$output" == *"service 'ghost' not found"*"next: pcm list"* ]]
   run cli_call remove --bogus app
   [ "$status" -eq 64 ]
   [[ "$output" == *"unknown option '--bogus'"* ]]

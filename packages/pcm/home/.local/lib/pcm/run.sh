@@ -41,7 +41,7 @@ _run_sibling_running() {
 
 cmd_run() {
   local id csvc="${CLI_OPT[service]:-}" user="${CLI_OPT[user]:-}" keep=${CLI_OPT[keep]:-false}
-  id=$(canon "${1:-}") || cli_usage_err "unknown service '${1:-}' (see: pcm list)"
+  id=$(canon "${1:-}") || anfs_fail_next 64 "pcm list" "unknown service '${1:-}'"
   shift
   [[ "${1:-}" != -- ]] || shift
 

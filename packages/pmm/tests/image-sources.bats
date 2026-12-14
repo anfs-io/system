@@ -17,7 +17,10 @@ setup() { setup_images; }
   [[ "$output" == *"local/web"$'\t'"unbuilt"$'\t'"-"* ]]
   [[ "$output" == *"acme/web"$'\t'"shadowed"$'\t'"-"* ]]
   ANFS_TABLE=aligned run cli_call "image list"
-  [[ "${lines[0]}" == "IMAGE"*"STATUS"*"ARCH"*"KEY"* ]]
+  # KEY, DISK, BACKEND, USER, SSHKEY, TESTED are --columns/--json only (units/cli/06's L1)
+  [[ "${lines[0]}" =~ ^IMAGE\ +STATUS\ +ARCH\ +BUILT\ +HELD$ ]]
+  run cli_call "image list" --columns=image,key
+  [[ "$output" == *"local/web"$'\t'"-"* ]]
   ANFS_JSON=true run cli_call "image list"
   run yq -p json -r '.[] | select(.status == "shadowed") | .image' <<< "$output"
   [ "$output" = "acme/web" ]

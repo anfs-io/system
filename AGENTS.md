@@ -227,8 +227,9 @@ toolkit: write                              # the toolkit API (anfs rpc): read o
   needs goes into `compose.yml`: it stays plain compose (`x-pcm` aside). A service without a
   `container.yml` is still valid (version `-`), with a warning. Leave a field out rather than
   guess it.
-- `pcm list` has `VERSION` and `FROM` (`local`, `source/<alias>`, as pmm's); its `--json` adds
-  `description`, `upstream`, `license`, `url`, `memory`, `toolkit`. `pcm ps` is what runs, a row
+- `pcm list` has `VERSION`; `FROM` (`local`, `source/<alias>`, as pmm's) is `--columns`/`--json`
+  only, since `CONTAINER` says it (units/cli/06's L3); its `--json` adds `description`,
+  `upstream`, `license`, `url`, `memory`, `toolkit`. `pcm ps` is what runs, a row
   per running container (`lib/pcm/inspect.sh`): `NAME` (the service's) `STATUS` (podman's) `SERVICE`
   (the compose service; a one-off's own name, what `pcm logs -s` takes) `IMAGE PORTS FROM`; it
   takes the list flags, not podman's (podman's own view: `podman ps --filter label=io.pcm.id`).
@@ -313,7 +314,7 @@ toolkit: write                              # the toolkit API (anfs rpc): read o
 pmm is the one tool for machines: it runs them, and `pmm image ...` builds what they run from
 (pim, which used to build the images, was folded in). An image is built once and any number of
 machines run from it, the way instances run from an AMI, each with its own name, disk and
-settings. `pmm help` documents the definitions; the shape:
+settings. `pmm help definition` documents the definitions; the shape:
 
 ```
 machines/<name>/machine.yml    image (or media), profile, cpus, memory, disk, shares, ports, user, arch
@@ -443,7 +444,7 @@ machines:
 
 `pmm image list|show|new|build|test|export|remove|prune|path|cd|validate`. An image is
 `machines/images/<name>/` in any source, or in `~/.config/pmm/machines/images/` (the implicit
-`local` source, `PMM_IMAGES_HOME`). `pmm help` documents the definition; the shape:
+`local` source, `PMM_IMAGES_HOME`). `pmm help images` documents the definition; the shape:
 
 ```
 machines/images/<name>/
@@ -634,7 +635,7 @@ same provisioner works wherever the guest is:
 ### Networks (Linux)
 
 `machines/networks/<name>/network.yml` is a kind of its own, below pmm's directory in a source
-(and `~/.config/pmm/machines/networks/` locally). `pmm help` documents it; the shape:
+(and `~/.config/pmm/machines/networks/` locally). `pmm help networks` documents it; the shape:
 
 ```yaml
 kind: nat                 # nat | isolated | bridged
@@ -1517,11 +1518,11 @@ The keys, which are the interface:
 | Command | Keys |
 | --- | --- |
 | `ppm list` (what is installed, by default; `--all`, a pattern or a filter: every package; `--json`: every package, always. `--status=installed,outdated,gone`: what is installed; an installed package no source has is listed too) | `package` (`source/name`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; `gone`: installed, and no source has the package any more; null: not installed), `version` (the installed one, else the source's), `description` (package.yml's; null: none), `categories` (a list: package.yml's `categories:`), `by` (a list: who asked, Records; `[]` when not installed) (the last three `--json` only) |
-| `pcm list` | `container` (`source/name`), `status` (`running`, `stopped`, either with `, shadowed`, or `shadowed`; null: never started), `version`, `from` (`source/<alias>`, `local`, as `pmm list`'s); `description`, `upstream`, `license`, `url`, `memory`, `toolkit` (from `container.yml`; `--json` only) |
+| `pcm list` | `container` (`source/name`), `status` (`running`, `stopped`, either with `, shadowed`, or `shadowed`; null: never started), `version`, `from` (`source/<alias>`, `local`, as `pmm list`'s; `--columns`/`--json` only); `description`, `upstream`, `license`, `url`, `memory`, `toolkit` (from `container.yml`; `--json` only) |
 | `pcm ps` | `name` (the service's name), `status` (podman's: `Up 2 hours (healthy)`), `service` (the compose service; a one-off's container name), `image`, `ports` (a list: `127.0.0.1:5432->5432/tcp`), `from` (as `pcm list`'s); `container` (podman's name), `oneoff` (`true`; null) (the last two `--json` only) |
 | `pcm snapshot list` | `name`, `status` (`active`: the one the service runs from; null) |
 | `pmm list` (`-a`: in a project, every machine, not only the project's) | `machine` (`source/name`; the plain name: run from an image, or the definition is gone; `<project>/<name>`: a project's), `status` (`running`, `stopped`, `defined`, `shadowed`, `orphan`: a project's whose pmm.yml is gone, moved or no longer has it, `running, orphan`), `image`, `address`, `from` (`source/<alias>`, `local`, or a project's pmm.yml, its whole path; null: run from an image, or the definition is gone) |
-| `pmm image list` | `image` (`source/name`; the plain name: the definition is gone), `status` (`built`, `stale`, `unbuilt`, `shadowed`), `arch` (null: not built), `key`, `disk` (a tart build: its VM's name), `backend`, `user`, `sshkey`, `held` (a list: `web1`, `web1@s1`), `built` (when), `tested` (true when this build passed `image test`) |
+| `pmm image list` | `image` (`source/name`; the plain name: the definition is gone), `status` (`built`, `stale`, `unbuilt`, `shadowed`), `arch` (null: not built), `built` (when), `held` (a list: `web1`, `web1@s1`); `key`, `disk` (a tart build: its VM's name), `backend`, `user`, `sshkey`, `tested` (true when this build passed `image test`) (`--columns`/`--json` only) |
 | `pmm network list` | `network` (`source/name`; the plain name: made with `network create`, or the definition is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |
 | `psm list` | `skill` (the address as recorded, canonical: `<source>/<name>`, `owner/repo`, `owner/repo:<name>`), `status` (`ok`, `partial`, `missing`, `replaced`, `moved`: its skill is elsewhere now, `psm sync` links it; `missing src`, `waiting`, `unknown`; with `--all` also null: a source's skill not installed, and `shadowed`), `how` (`link`, `npx`), `by` (`manual`, `stack:<source>/<stack>`, comma-separated), `name`, `path` (the skill's directory as last linked, or the npx repo), `asked` (a list: the addresses it was asked for by), `ref` (a link: the source's commit; npx: its version; null: unknown) (the last four `--json` only) |
 | `wsm list` | `space` (the id: `lgat`, `lgat/tech/web`), `status` (`ok`, `partial`, `not in the source`, `invalid`: space.yml's `links:` or `files:` refused, the note its first error; null: not installed), `dir` (null: not installed), `note` (`2 missing, 1 leftover`: the counts of `missing`, `wrong`, `in the way` and `leftover`, then `coordinator outdated`; then `no id`, `invalid id`, `duplicate id (also <space>)`), `missing`, `wrong`, `in_the_way`, `leftover` (counts, `--json` only), `id` (the space's `id:`; null: none); `wsm list <id> --json` adds `files` (`[{file, status}]`) and `links` (`[{dest, src, status}]`: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`) |
@@ -1628,7 +1629,9 @@ cli_dispatch "$@"
   usage, arguments and flags (≤ 25); `<cmd> --help` the details, list flags, examples and
   global flags too (≤ 60). Help wraps at the terminal's width, 80 when unknown, at most 100.
   A concept longer than that is a topic: `cli_topic <name> "<summary>"` and a function
-  `topic_<name>`, shown by `<tool> help <name>`, listed by `help topics`. **Help never reads
+  `topic_<name>`, shown by `<tool> help <name>`, listed by `help topics` (pcm's and pmm's are
+  `lib/<tool>/topics.sh`: their manuals; `cli_help_epilogue` is a line or two that points
+  there). **Help never reads
   the network or changes anything**: a tool that works before `cli_dispatch` (pcm's and pmm's
   pulls, ppm's source check) skips that when `cli_wants_help "$@"`.
 - **Errors are short**: an unknown command is one line, the nearest command (`did you mean
@@ -1704,7 +1707,7 @@ tool's main object runs from, and `pmm image` is the reference for it: besides t
 they wrap, with `stop` as `down`'s alias in both and `ssh` as `pmm shell`'s (pmm's `run` is its own
 command: a machine from an image). **pcm and pmm share a command name only where the meaning is the
 same** (units/machines/03-cli-parity), with the same syntax, flags and list semantics: `list` is
-the definitions and their state, ending in `FROM`; `ps` is what is running, ending in `FROM`;
+the definitions and their state (`FROM` a default column in pmm's, `--columns` in pcm's); `ps` is what is running, ending in `FROM`;
 `exec <thing> [--] <cmd>...` runs a command, `shell <thing> [-- <cmd>...]` logs in (with a command
 it is `exec`), `-u USER` in both; `snapshot list|create|remove` and `reset [-y] <thing>
 [snapshot]`; a name that is not there is exit 1 (`service 'x' not found (see: pcm list)`, as

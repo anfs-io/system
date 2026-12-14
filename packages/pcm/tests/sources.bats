@@ -63,21 +63,24 @@ setup() {
   [ "$output" = "$T/src/a/containers/postgres" ]
   run cmd_path nope
   [ "$status" -eq 1 ]
-  [ "$output" = "pcm: service 'nope' not found (see: pcm list)" ]
+  [ "$output" = "pcm: service 'nope' not found"$'\n'"next: pcm list" ]
 }
 
-@test "list: CONTAINER STATUS VERSION FROM, sorted by name then priority, shadowed marked" {
-  # On a terminal (lib/anfs/table.sh): headers and aligned columns
+@test "list: CONTAINER STATUS VERSION, sorted by name then priority, shadowed marked; FROM on --columns" {
+  # On a terminal (lib/anfs/table.sh): headers and aligned columns; FROM repeats CONTAINER's
+  # source, so it is not a default column (units/cli/06's L3)
   ANFS_TABLE=aligned run cli_call list
-  [ "${lines[0]}" = "CONTAINER   STATUS    VERSION  FROM" ]
-  [ "${lines[1]}" = "local/mine  -         -        local" ]
-  [ "${lines[2]}" = "a/only-a    -         -        source/a" ]
-  [ "${lines[3]}" = "a/postgres  -         -        source/a" ]
-  [ "${lines[4]}" = "b/postgres  shadowed  -        source/b" ]
+  [ "${lines[0]}" = "CONTAINER   STATUS    VERSION" ]
+  [ "${lines[1]}" = "local/mine  -         -" ]
+  [ "${lines[2]}" = "a/only-a    -         -" ]
+  [ "${lines[3]}" = "a/postgres  -         -" ]
+  [ "${lines[4]}" = "b/postgres  shadowed  -" ]
   # Piped: the rows, tab-separated
   run cli_call list
-  [ "${lines[0]}" = "local/mine"$'\t'"-"$'\t'"-"$'\t'"local" ]
+  [ "${lines[0]}" = "local/mine"$'\t'"-"$'\t'"-" ]
   [ "${#lines[@]}" -eq 4 ]
+  run cli_call list --columns=container,from
+  [ "${lines[3]}" = "b/postgres"$'\t'"source/b" ]
 }
 
 @test "list --json: container, status, for a tool that reads it" {
@@ -94,8 +97,8 @@ setup() {
     echo '[{"Id":"1","Names":["postgres_db_1"],"State":"running","Status":"Up","Labels":{"io.pcm.id":"b/postgres"}}]'
   }
   run cli_call list
-  [ "${lines[2]}" = "a/postgres"$'\t'"-"$'\t'"-"$'\t'"source/a" ]
-  [ "${lines[3]}" = "b/postgres"$'\t'"running, shadowed"$'\t'"-"$'\t'"source/b" ]
+  [ "${lines[2]}" = "a/postgres"$'\t'"-"$'\t'"-" ]
+  [ "${lines[3]}" = "b/postgres"$'\t'"running, shadowed"$'\t'"-" ]
 }
 
 @test "list: the list flags: patterns over CONTAINER, --status, --sort" {

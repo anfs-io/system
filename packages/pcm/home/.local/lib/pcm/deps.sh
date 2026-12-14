@@ -116,6 +116,9 @@ provision() {
   done < <(hook_pairs <<< "$output")
 }
 
+# A dependency's failed line, in an up a person runs (PCM_ITEMS)
+_pcm_dep_failed() { ! ${PCM_ITEMS:-false} || _pcm_item "$1" failed "$2"; }
+
 # Start and provision a service's x-pcm dependencies (recursively).
 # Leaves the provisioned env for the service in PROVISIONED. $3 `declared`: only the ones
 # x-pcm.depends_on lists, for the service itself (`pcm run`); its dependencies' in full.
@@ -140,20 +143,32 @@ start_deps() {
       return 1
     fi
 
+    local verb=running
     if [[ -n "$(project_containers "$dep")" ]]; then
-      check_not_running_elsewhere "$dep" || return 1
+      check_not_running_elsewhere "$dep" || { _pcm_dep_failed "$dep" "another definition runs"; return 1; }
     else
-      edges_publish "$dep" || return 1
+      edges_publish "$dep" || { _pcm_dep_failed "$dep" "its edge"; return 1; }
       start_deps "$dep" "$chain $service" || return 1
-      anfs_warn "starting $dep (required by $service)"
-      compose_flags "$dep" || return 1
+      ${PCM_ITEMS:-false} || anfs_warn "starting $dep (required by $service)"
+      compose_flags "$dep" || { _pcm_dep_failed "$dep" "its compose flags"; return 1; }
       ensure_mount_dirs "$dep"
-      compose_run "$dep" "${FLAGS[@]}" up -d || return 1
+      if ${PCM_ITEMS:-false}; then
+        local rc=0
+        anfs_run "up $dep" -- compose_run "$dep" "${FLAGS[@]}" up -d || rc=$?
+        (( rc == 0 )) || { _pcm_dep_failed "$dep" "podman compose up exited $rc"; return 1; }
+      else
+        compose_run "$dep" "${FLAGS[@]}" up -d || return 1
+      fi
+      verb=started
     fi
 
-    wait_healthy "$dep" || return 1
+    wait_healthy "$dep" || { _pcm_dep_failed "$dep" "not healthy after ${PCM_HEALTH_TIMEOUT}s"; return 1; }
     PROVISIONED=()
-    provision "$service" "$dep" "$spec" || return 1
+    provision "$service" "$dep" "$spec" || { _pcm_dep_failed "$dep" "its provision hook for $(svc_name "$service")"; return 1; }
+    if ${PCM_ITEMS:-false}; then
+      _pcm_item "$dep" "$verb"
+      _pcm_privileges "$dep"
+    fi
     collected+=(${PROVISIONED[@]+"${PROVISIONED[@]}"})
   done
 

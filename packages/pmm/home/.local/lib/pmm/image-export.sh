@@ -10,7 +10,7 @@ cmd_image_export() {
   name=$(img_bname "$id")
   arch=$(img_pick_arch "$id" "$arch")
   [[ "$(img_backend "$id")" == qemu ]] || die "export writes qcow2; $id is a $(img_backend "$id") image"
-  disk=$(build_disk "$name" "$arch") || die "$id has no $arch build (pmm image build $id)"
+  disk=$(build_disk "$name" "$arch") || anfs_die_next "pmm image build $id" "$id has no $arch build"
   key=$(meta_get "$name" "$arch" .cache_key)
   [[ -n "$out" ]] || out="$PMM_DATA_HOME/exports/$name-$arch-$key.qcow2"
   [[ ! -e "$out" ]] || confirm "$(tilde "$out") exists; export overwrites it" "Overwrite $(tilde "$out")?"

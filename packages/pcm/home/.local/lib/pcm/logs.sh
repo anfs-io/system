@@ -19,7 +19,7 @@ _logs_containers() {
 
 cmd_logs() {
   local id csvc="${CLI_OPT[service]:-}" ctrs running=""
-  id=$(canon "${1:-}") || cli_usage_err "unknown service '${1:-}' (see: pcm list)"
+  id=$(canon "${1:-}") || anfs_fail_next 64 "pcm list" "unknown service '${1:-}'"
   shift
   local -a opts=() oneoffs=() csvcs=()
   ! ${CLI_OPT[follow]:-false} || opts+=(-f)
@@ -41,7 +41,7 @@ cmd_logs() {
 
   ctrs=$(_logs_containers "$id" "$csvc")
   if [[ -z "$ctrs" ]]; then
-    anfs_warn "$id has no containers${csvc:+ of compose service $csvc} (pcm up $(svc_name "$id"))"
+    anfs_warn "$id has no containers${csvc:+ of compose service $csvc}"; anfs_next --err "pcm up $(svc_name "$id")"
     return 1
   fi
   # The definition its containers were started from, when another source's is running

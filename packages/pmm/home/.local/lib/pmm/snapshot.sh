@@ -42,7 +42,7 @@ cmd_snapshot_create() {
   name="$M_NAME"
   [[ -n "$snap" ]] || snap=$(date +%Y%m%d-%H%M%S)
   snap_ok "$snap" || die "snapshot names are lowercase letters, digits, . _ -"
-  mach_exists "$name" || die "$name is not made yet (pmm up $name)"
+  mach_exists "$name" || anfs_die_next "pmm up $name" "$name is not made yet"
   [[ ! -d "$(snap_dir "$name")/$snap" ]] || confirm "snapshot $snap of $name exists; this replaces it" "Replace snapshot $snap?"
   mach_running "$name" && { was=true; mach_stop "$name"; }
   if [[ "$(state_get "$name" .backend)" == tart ]]; then
@@ -72,7 +72,7 @@ cmd_snapshot_remove() {
   local name snap="$2"
   mach_find "$1"
   name="$M_NAME"
-  grep -qx "$snap" <<< "$(mach_snapshots "$name")" || die "$name has no snapshot '$snap' (pmm snapshot list $name)"
+  grep -qx "$snap" <<< "$(mach_snapshots "$name")" || anfs_die_next "pmm snapshot list $name" "$name has no snapshot '$snap'"
   confirm "remove deletes the snapshot" "Delete $name's snapshot $snap?"
   if [[ "$(state_get "$name" .backend)" == tart ]]; then
     tart delete "$(tart_vm "$name")-snap-$snap" >/dev/null 2>&1 || true
@@ -89,7 +89,7 @@ cmd_reset() {
   local name id snap="${2:-}" was=false d s vm
   mach_find "$1"
   name="$M_NAME" id="$M_ID"
-  [[ -z "$snap" ]] || grep -qx "$snap" <<< "$(mach_snapshots "$name")" || die "$name has no snapshot '$snap' (pmm snapshot list $name)"
+  [[ -z "$snap" ]] || grep -qx "$snap" <<< "$(mach_snapshots "$name")" || anfs_die_next "pmm snapshot list $name" "$name has no snapshot '$snap'"
   [[ -n "$snap" || -n "$id" ]] || die "$name's definition is gone: it can only be reset to a snapshot"
   confirm "reset replaces the machine's disk" "Reset $name${snap:+ to $snap}?"
   mach_running "$name" && { was=true; mach_stop "$name"; }

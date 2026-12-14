@@ -97,7 +97,7 @@ net_find() {
     return 0
   fi
   [[ "$spec" != */* ]] && net_installed "$spec" && return 0
-  die "network '$spec' not found (see: pmm network list)"
+  anfs_die_next "pmm network list" "network '$spec' not found"
 }
 
 # True for a name machines can be on: a defined network, or an installed one with no definition
@@ -249,7 +249,7 @@ net_machines() {
 # Install a network from its definition. Again on an installed one only makes sure it is up.
 net_install() {
   local id="$1"
-  validate_network_quiet "$id" || die "$id does not validate (pmm validate)"
+  validate_network_quiet "$id" || anfs_die_next "pmm validate" "$id does not validate"
   net_make "${id#*/}" "$id" "$(net_get "$id" .kind)" "$(net_get "$id" .subnet)" "$(net_get "$id" .domain)" "$(net_get "$id" .interface)"
 }
 
@@ -294,7 +294,7 @@ net_up() {
   case "$(net_status "$name")" in
     active) ;;
     inactive) net_virsh net-start "pmm-$name" >/dev/null || die "network $name did not start" ;;
-    *) die "network $name is gone from this host (pmm network remove $name, then install it again)" ;;
+    *) anfs_die_next "pmm network remove $name" "network $name is gone from this host: remove it, then install it again" ;;
   esac
   bridge_allow "$(net_state_get "$name" .bridge)"
 }
@@ -477,7 +477,7 @@ cmd_network_show() {
 
 cmd_network_path() {
   net_find "$1"
-  [[ -n "$N_ID" ]] || die "$N_NAME has no definition (pmm network show $N_NAME prints its settings)"
+  [[ -n "$N_ID" ]] || anfs_die_next "pmm network show $N_NAME" "$N_NAME has no definition (show prints its settings)"
   net_def_dir "$N_ID"
 }
 
@@ -487,7 +487,7 @@ cmd_network_create() {
   local name="$1" kind="${CLI_OPT[kind]:-}" subnet="${CLI_OPT[subnet]:-}" iface="${CLI_OPT[interface]:-}" domain="${CLI_OPT[domain]:-}" out
   net_name_ok "$name" || die "network names are lowercase letters, digits, . _ - and at most 11 characters"
   ! net_canon "$name" >/dev/null || anfs_fail 73 "$name is defined ($(net_canon "$name")): pmm network install $name"
-  ! net_installed "$name" || anfs_fail 73 "$name already exists (pmm network show $name)"
+  ! net_installed "$name" || anfs_fail_next 73 "pmm network show $name" "$name already exists"
   [[ -n "$kind" ]] || cli_usage_err "--kind is required (${PMM_NET_KINDS// /, })"
   V_ERRORS=0 V_WARNINGS=0
   out=$(validate_network_settings "$name" "$kind" "$subnet" "$iface" "$domain"; echo "rc:$V_ERRORS")
@@ -506,7 +506,7 @@ cmd_network_install() {
   for arg in "$@"; do
     if [[ "$arg" == */ ]]; then
       src="${arg%/}"
-      net_source_dir "$src" >/dev/null || die "'$src' is not a source with networks (see: anfs src list)"
+      net_source_dir "$src" >/dev/null || anfs_die_next "anfs src list" "'$src' is not a source with networks"
       [[ "$PMM_INSTALL" == validate ]] || anfs_confirm "install $arg makes every network $src defines" "Install them?"
       while IFS= read -r id; do
         [[ "${id%%/*}" != "$src" ]] || ids+=("$id")

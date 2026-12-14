@@ -31,7 +31,7 @@ setup() {
   ANFS_JSON=true run cli_call "image list"
   echo "$output"
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -r '.[0] | keys | join(" ")' <<< "$output")" = "image status arch key disk backend user sshkey held built tested" ]
+  [ "$(yq -p json -r '.[0] | keys | join(" ")' <<< "$output")" = "image status arch built held key disk backend user sshkey tested" ]
   [ "$(yq -p json -r 'length' <<< "$output")" = 2 ]
   [ "$(yq -p json -r '.[0].image' <<< "$output")" = local/d ]
   [ "$(yq -p json -r '.[0].arch' <<< "$output")" = arm64 ]

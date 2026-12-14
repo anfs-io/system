@@ -61,7 +61,7 @@ setup() {
   run cmd_image_build d
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"== 10-base.sh"*"== 50-app.sh"*"== finalize"* ]]
+  [[ "$output" == *"  10-base.sh"*"  50-app.sh"*"  finalize"* ]]
   grep -q -- '-kernel .*install.a64/vmlinuz -initrd .*/initrd -append auto=true priority=critical preseed/file=/preseed.cfg console=ttyAMA0' "$PMM_CALLS"
   grep -q 'ssh .*poweroff' "$PMM_CALLS"
   key=$(meta_get d arm64 .cache_key)
@@ -80,7 +80,7 @@ setup() {
   load_images
   run cmd_image_build d
   [ "$status" -eq 0 ]
-  [[ "$output" == *"== finalize"* ]]
+  [[ "$output" == *"  finalize"* ]]
   [[ "$output" != *"10-base.sh"* ]]
   [ "$(cd "$PMM_LIB_DIR/defaults" && find . -type f)" = ./finalize.sh ]
 }
@@ -134,7 +134,7 @@ setup() {
   [ "$(cat "$PMM_DATA_HOME/images/d/arm64/$pkey.qcow2")" = MARK ]
   run cli_call "image build" -f c
   [ "$status" -eq 0 ]
-  [[ "$output" == *"== build local/c"* ]]
+  [[ "$output" == *"Building local/c"* ]]
 }
 
 @test "a build that is there is never built again: an earlier build the definition is back at is taken as it is" {
@@ -174,8 +174,8 @@ setup() {
   run cmd_image_build debian-13
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"core/debian-13 (arm64) is up to date ($pkey)"*"== build user/debian-13"* ]]
-  [[ "$output" != *"== build core/debian-13"* ]]
+  [[ "$output" == *"core/debian-13 (arm64) is up to date ($pkey)"*"Building user/debian-13"* ]]
+  [[ "$output" != *"Building core/debian-13"* ]]
   [ "$(cat "$d/$pkey.qcow2")" = MARK ]
   [ "$(meta_get debian-13@core arm64 .cache_key)" = "$pkey" ]
   [ "$(meta_get debian-13@core arm64 .built_at)" = "$at" ]
@@ -246,7 +246,7 @@ setup() {
   run cmd_image_build debian-13
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"== build core/debian-13"*"== 10-base.sh"*"== build user/debian-13"*"== 50-mine.sh"* ]]
+  [[ "$output" == *"Building core/debian-13"*"  10-base.sh"*"Building user/debian-13"*"  50-mine.sh"* ]]
   d="$PMM_DATA_HOME/images/debian-13/arm64"
   key=$(meta_get debian-13 arm64 .cache_key)
   pkey=$(meta_get debian-13@core arm64 .cache_key)

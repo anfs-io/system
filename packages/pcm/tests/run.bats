@@ -356,11 +356,65 @@ down_runner() {
   run cli_call down app </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" != *"Error:"* ]]
-  [[ "$output" == *"a/app is not running"* ]]
+  [[ "$output" == *"a/app"*"stopped"*"(it was not running)"* ]]
   [ ! -s "$COMPOSE_LOG" ]
   grep -qxF "pod rm -f pod_app" "$CALLS"
   not grep -q "^volume rm" "$CALLS"
   run compose_command down -v app </dev/null
   [ "$status" -eq 0 ]
   grep -qxF "volume rm -f app_data" "$CALLS"
+}
+
+# units/cli/03 (06's A): pcm up and down as a person runs them say a line per service, a summary
+# and next:; what podman compose prints is in the run's log (-v shows it)
+@test "up: a line per service, the summary and next:; compose's output only in the run's log" {
+  export ANFS_STATE_HOME="$T/anfs/state"
+  define "$T/src/a/containers" db
+  define "$T/src/a/containers" app 'services:
+  app:
+    image: docker.io/library/alpine:3
+x-pcm:
+  depends_on: [db]'
+  echo "version: 0.1.0" | tee "$T/src/a/containers/db/container.yml" > "$T/src/a/containers/app/container.yml"
+  load_sources
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "$COMPOSE_LOG"\necho "compose noise $*"\nexit "${FAKE_RC:-0}"\n' > "$T/bin/compose"
+  run cli_call up app </dev/null
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Starting a/app and 1 dependency" ]
+  [[ "${lines[1]}" =~ ^\ \ a/db\ +started$ ]]
+  [[ "${lines[2]}" =~ ^\ \ a/app\ +started$ ]]
+  [[ "${lines[3]}" =~ ^Started\ 2\ services ]]
+  [ "${lines[4]}" = "next: pcm logs app -f" ]
+  [[ "$output" != *"compose noise"* ]]
+  grep -q "compose noise" "$T"/anfs/state/runs/pcm-*.log
+  # -v: compose's output too, indented
+  ANFS_VERBOSE=1 run cli_call up app </dev/null
+  [[ "$output" == *"    compose noise"* ]]
+}
+
+@test "up: a failed compose is the service's failed line, its last lines, the log and next: -v" {
+  export ANFS_STATE_HOME="$T/anfs/state"
+  define "$T/src/a/containers" app
+  echo "version: 0.1.0" > "$T/src/a/containers/app/container.yml"
+  load_sources
+  printf '#!/usr/bin/env bash\necho "Error: image pull failed"\nexit 3\n' > "$T/bin/compose"
+  run cli_call up app </dev/null
+  [ "$status" -ne 0 ]
+  [[ "${lines[0]}" =~ ^\ \ a/app\ +failed\ +podman\ compose\ up\ exited\ 3$ ]]
+  [[ "$output" == *"  Error: image pull failed"* ]]
+  [[ "$output" == *"log: "*"/runs/pcm-"*".log"* ]]
+  [[ "$output" == *"Started 0 of 1 service"* ]]
+  [[ "$output" == *"next: pcm up -v app" ]]
+}
+
+@test "down: a line per service" {
+  export ANFS_STATE_HOME="$T/anfs/state"
+  define "$T/src/a/containers" app
+  load_sources
+  RUNNING=app
+  podman() { echo "$*" >> "$CALLS"; [[ "$1" != ps ]] || echo app_app_1; return 0; }
+  run cli_call down app </dev/null
+  [ "$status" -eq 0 ]
+  [[ "${lines[0]}" =~ ^\ \ a/app\ +stopped$ ]]
+  [ "${#lines[@]}" -eq 1 ]
 }

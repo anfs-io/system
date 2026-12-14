@@ -73,7 +73,7 @@ podman() {
   RUNNING=""
   run cli_call logs app </dev/null
   [ "$status" -eq 1 ]
-  [[ "$output" == *"a/app has no containers (pcm up app)"* ]]
+  [[ "$output" == *"a/app has no containers"*"next: pcm up app"* ]]
   [ ! -s "$COMPOSE_LOG" ]
   RUNNING="web"
   run cli_call logs app -s worker </dev/null

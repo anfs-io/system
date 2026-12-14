@@ -60,7 +60,7 @@ cmd_exec() {
   [[ "${1:-}" != -- ]] || shift
   [[ $# -gt 0 ]] || cli_usage_err "a command to run: pcm exec $(svc_name "$id") -- <cmd>... (pcm shell $(svc_name "$id") logs in)"
   ctr=$(_box_container "$id" "$csvc")
-  [[ -n "$ctr" ]] || { anfs_warn "$id is not running (pcm up $(svc_name "$id"))"; return 1; }
+  [[ -n "$ctr" ]] || { anfs_warn "$id is not running"; anfs_next --err "pcm up $(svc_name "$id")"; return 1; }
   local tty=() as=()
   [[ -t 0 && -t 1 ]] && tty=(-t)
   [[ -n "$user" ]] && as=(-u "$user" -w "$(_box_home "$ctr" "$user")")
@@ -87,7 +87,7 @@ cmd_shell() {
     return
   fi
   ctr=$(_box_container "$id" "$csvc")
-  [[ -n "$ctr" ]] || { anfs_warn "$id is not running (pcm up $(svc_name "$id"))"; return 1; }
+  [[ -n "$ctr" ]] || { anfs_warn "$id is not running"; anfs_next --err "pcm up $(svc_name "$id")"; return 1; }
   shell=$(podman exec "$ctr" getent passwd "${user:-root}" 2>/dev/null | cut -d: -f7)
   cli_call exec "$id" ${args[@]+"${args[@]}"} -- "${shell:-/bin/sh}" -l
 }
@@ -145,7 +145,7 @@ cmd_snapshot_create() {
   [[ "$snap" =~ ^[a-z0-9][a-z0-9_.-]*$ && "$snap" != active ]] ||
     { anfs_warn "snapshot names are lowercase letters, digits, . _ - (and not 'active')"; return 1; }
   [[ ! -f "$dir/$snap" ]] || anfs_confirm "snapshot $snap of $id exists; this replaces it" "Replace snapshot $snap?"
-  [[ -n "$(project_containers "$id" -a)" ]] || { anfs_warn "$id has no containers to snapshot (pcm up $(svc_name "$id"))"; return 1; }
+  [[ -n "$(project_containers "$id" -a)" ]] || { anfs_warn "$id has no containers to snapshot"; anfs_next --err "pcm up $(svc_name "$id")"; return 1; }
 
   mkdir -p "$dir"
   : > "$dir/$snap.new"
@@ -180,7 +180,7 @@ cmd_snapshot_remove() {
   id=$(svc_find "${1:-}") || return 1
   name=$(svc_name "$id")
   grep -qxF -- "$snap" <<< "$(svc_snapshots "$id")" ||
-    anfs_fail 1 "$id has no snapshot '$snap' (pcm snapshot list $name)"
+    anfs_fail_next 1 "pcm snapshot list $name" "$id has no snapshot '$snap'"
   [[ "$(svc_snapshot_active "$id")" != "$snap" ]] ||
     anfs_fail 1 "$id runs from snapshot $snap: pcm reset $name (to its definition) or to another snapshot first"
   anfs_confirm "remove deletes the snapshot" "Delete $id's snapshot $snap?"
@@ -201,7 +201,7 @@ cmd_reset() {
   dir=$(_snapshot_dir "$id")
   data="$PCM_VOLUMES_HOME/$(svc_name "$id")"
   [[ -z "$snap" || -f "$dir/$snap" ]] ||
-    anfs_fail 1 "$id has no snapshot '$snap' (pcm snapshot list $(svc_name "$id"))"
+    anfs_fail_next 1 "pcm snapshot list $(svc_name "$id")" "$id has no snapshot '$snap'"
   anfs_confirm "reset replaces $id's data" "Reset $id to ${snap:-its definition, with fresh data}?"
 
   if [[ -n "$(project_containers "$id" -a)" ]]; then

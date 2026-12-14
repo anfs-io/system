@@ -262,7 +262,7 @@ tart_test() {
   name=$(img_name "$id")
   key=$(meta_get "$(img_bname "$id")" arm64 .cache_key)
   built=$(tart_vm_build "$name" "$key")
-  tart_exists "$built" || die "$id has no tart build (pmm image build $id)"
+  tart_exists "$built" || anfs_die_next "pmm image build $id" "$id has no tart build"
   script=$(img_test_script "$id") || true
   [[ -n "$script" ]] || { echo "$id has no test.sh; nothing to test"; return 0; }
   _tart_boot "$id"

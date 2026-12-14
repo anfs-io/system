@@ -1,0 +1,268 @@
+#!/usr/bin/env bash
+# pmm library: the help topics (`pmm help <topic>`, cli.sh's cli_topic): the concepts too
+# long for --help (units/cli/06-ux-review, H4). Sourced by bin/pmm and the tests.
+
+cli_topic machines "What a machine is: defined or run, names, builds, its files"
+cli_topic projects "A pmm.yml: a directory's own machines"
+cli_topic definition "machine.yml: image, media, size, shares, networks, provision"
+cli_topic networks "network.yml: nat, isolated and bridged networks (Linux)"
+cli_topic images "An image's directory: image.yml, the answer file, steps, files"
+cli_topic provisioners "What runs a provision step: check, fingerprint, run"
+cli_topic builds "How a build is cached, finalized and kept"
+
+topic_machines() {
+  cat <<'EOF'
+A machine is defined, or was run from an image. `pmm run debian-13` makes one
+from the image and starts it: its settings are the command line's, kept with
+its disk until `pmm remove`, and no definition is written. `pmm up web1`
+starts a machine that is defined (making it first), or one an earlier `run`
+made. `pmm show` prints a machine's settings as the YAML a definition holds:
+keeping one that was run is a copy into machines/<name>/machine.yml (pmm help
+definition).
+
+A <machine> is `name` or `source/name`. A plain name resolves to the
+highest-priority source that defines it: local ($PMM_MACHINES_HOME), then the
+anfs sources in order. The name alone is the machine: its disk, its
+snapshots, what `up` and `shell` act on. In a project (pmm help projects) a
+plain name is the file's machine first.
+
+A machine runs from an image's build, the way an instance runs from an AMI:
+any number per image, each on the build it was created from until `pmm
+reset` moves it onto the current one. `pmm image` manages the images: `pmm
+image build debian-13`, then `pmm run debian-13`.
+
+Files: a machine in $PMM_DATA_HOME/machines/<name>/ (its disk, and state.yml:
+the build it is on, and for one that was run from an image its settings), its
+snapshots in $PMM_DATA_HOME/snapshots/<name>/, runtime state in
+$PMM_STATE_HOME/run/<name>/. macOS guests (tart) are in tart's own store as
+pmm-<name>.
+
+`ssh <machine>` works for running machines where ~/.ssh/config includes
+~/.ssh/config.d/*.conf: core/pmm's 05-pmm.conf there includes
+$PMM_STATE_HOME/ssh_config, which up and down rewrite.
+EOF
+}
+
+topic_projects() {
+  cat <<'EOF'
+A project is a directory with a pmm.yml: pmm finds it in the current
+directory or the nearest parent (short of $HOME and /), or `-f FILE` before
+the command (or PMM_FILE) names it. `pmm init [image]` writes a starter. Its
+machines are an entry each under machines:, with the keys of a machine.yml
+(pmm help definition):
+
+  machines:
+    mac:
+      image: anfs-test-macos
+      shares: [".:work"]        # a relative PATH is from the file's directory
+      gui: window
+      provision:
+        - sh: provision/mac.sh
+
+In a project a plain name is the file's machine first, then the catalog's
+(-d says which); up, down, provision and validate with no machine are the
+file's; list and ps show the project's machines (-a: all).
+
+A file's machine is <project>/<name> everywhere else: <project> is the
+directory's name and a hash of its path, so two projects may each have a
+mac. Its disk and record are in $PMM_DATA_HOME/machines/<project>/<name>/,
+its ssh Host is <name>.<project>, and moving or deleting the directory leaves
+it an orphan (pmm list), which `pmm remove <project>/<name>` removes.
+EOF
+}
+
+topic_definition() {
+  cat <<'EOF'
+machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME:
+
+  image: debian-13     an image, name or source/name; required unless media:
+                       is given
+  media: [proxmox]     ISOs (a CD) and disk images (a USB drive) to boot from
+                       when the disk does not: a file, or an id in the ISO
+                       catalog (`iso catalog ls`; downloaded into
+                       ~/.cache/anfs/isos when the machine starts, or ahead of
+                       time by `iso pull`). With no image: a blank machine, an
+                       empty disk for what the media install (qemu)
+  profile: medium      a named shape (below)
+  cpus: 4              each of these overrides the profile
+  memory: 8G           8G, 512M, or a number of MB
+  disk: 40G            grows the machine's disk; growing the filesystem is the
+                       image's job (a blank machine: its disk's size, 20G
+                       unless set)
+  shares: ["~/src:ro"] PATH[:tag][:ro]; mounted at /mnt/<tag> (qemu),
+                       "/Volumes/My Shared Files/<tag>" (tart). In a pmm.yml a
+                       relative PATH is from its directory
+  ports: ["8080:80"]   host:guest, on 127.0.0.1; for a machine on no network
+  interfaces:          the networks it is on (Linux, qemu); the first is where
+                       ssh goes (pmm help networks)
+    - network: lab     a pmm network, installed with the machine if it is not
+      address: 10.20.0.11
+                       optional: kept for it either way, and its name resolves
+                       there
+      mac: 52:54:00:.. optional: minted once and kept
+  user: admin          who `pmm shell` logs in as (default: the image's user)
+  arch: arm64          default: the host's
+  gui: window          a screen at up: window (qemu's or tart's), vnc (qemu:
+                       VNC on 127.0.0.1; tart: the guest's Screen Sharing,
+                       vnc://<address>), or none, the default. `up --gui` /
+                       `--vnc` for one run
+  provision:           steps run in the machine after its first up
+    - sh: setup.sh     (state.yml's provisioned:), and again by `pmm
+                       provision` or `up --provision`: <provisioner>: <path>,
+                       the path from the definition's directory (a
+                       project's: its file's). A provisioner as an image's
+                       step has it (pmm help provisioners), told
+                       ANFS_MACHINE_NAME too, ANFS_IMAGE_DIR being that
+                       directory
+
+Profiles: machines/profiles.yml in a source, a map of name to {cpus, memory,
+disk}; a higher-priority source wins by name. A setting is the first of: the
+machine's own, its profile's, the profile its image names (image.yml
+machine.profile), then 2 cpus and 2048 MB.
+EOF
+}
+
+topic_networks() {
+  cat <<'EOF'
+machines/networks/<name>/network.yml in a source, or in $PMM_NETWORKS_HOME.
+`pmm network create` makes one with no definition (`pmm network show` prints
+it as one):
+
+  kind: nat            nat (out through the host), isolated (machines and the
+                       host only), bridged (onto a bridge the host already has)
+  subnet: 10.20.0.0/24 nat and isolated: required. The host is .1, DHCP hands
+                       out the upper half, machines get the lowest free
+                       address unless they name one
+  interface: br0       bridged: the host's bridge. Addresses and names are the
+                       LAN's
+  domain: lab          optional: web1.lab as well as web1
+
+A machine with no interfaces has qemu's user-mode network: ssh and any ports:
+are forwarded on 127.0.0.1 only. The host setup networks need is one package:
+ppm install core/pmm-network.
+EOF
+}
+
+topic_images() {
+  cat <<'EOF'
+An <image> is `name` or `source/name`, resolved like a machine: local
+($PMM_IMAGES_HOME), then the anfs sources in order.
+
+machines/images/<name>/ in a source, or in $PMM_IMAGES_HOME. The directory
+holds everything a build reads except pmm's finalize step (qemu); `pmm image
+show` lists it, `pmm image new` starts one.
+
+image.yml
+  backend: qemu (default) | tart
+  distro: debian | fedora | macos
+  arch: [arm64, amd64]
+  iso: {<arch>: <id>}  (qemu, from an ISO) an id in the ISO catalog (`iso
+                       catalog ls`), whose entry pins a sha256
+  from: <image>        a qcow2 overlay on another image's build; resolves to
+                       the same or a lower-priority source, like a dependency.
+                       Its own name is the next layer down: an image built on
+                       the one it overrides
+  base: <oci image>    (tart)
+  build: {cpus: 2, memory: 2048, disk: 20G}
+                       what a build boots with, and the size of the image's
+                       disk
+  machine: {profile: medium, min: {cpus: 2, memory: 4G, disk: 20G}}
+                       the profile its machines get, and their minimums
+  user: {name: pmm, password_hash: <crypt>, authorized_keys: [...]}
+  vars: {HOSTNAME: x, ...}
+                       the answer file's ${VAR}s, all of them but what pmm
+                       sets: USER FULLNAME PASSWORD_HASH KS_PASSWORD
+                       SSH_PUBKEY IMAGE ARCH, and HOSTNAME (the image's name)
+                       unless vars: sets it
+  timeouts: {install: 3600, ssh: 600}
+
+preseed.cfg | kickstart.ks
+  the answer file a root image installs with (required; a from: image has
+  none). ${VAR} is substituted, $${VAR} is a literal ${VAR}, a name neither
+  vars: nor pmm sets is an error
+
+provision/*
+  the steps, run in name order after the install, each by the provisioner its
+  extension names (pmm help provisioners). A from: image runs its own only:
+  its parent's are in the build it starts from
+  10-base.sh           a script, run as root in the guest. It sees
+                       ANFS_IMAGE_NAME, _ARCH, _BACKEND, _DISTRO, _USER,
+                       _FILES and _SSH_PUBKEY
+  50-toolkit.anfs      installs the anfs toolkit as the image's user. YAML:
+                       sources: pushed (the guest clones them; the default) |
+                       host (this machine's clones are copied in), repo:
+                       <url>, packages: [...], installer: <url>
+
+files/      copied to the guest for the steps ($ANFS_IMAGE_FILES)
+test.sh     what `pmm image test` runs: the image's, else the nearest up its
+            from: chain
+README.md   what the image is for; never read by a build
+
+Access: each root image gets its own ssh key ($PMM_DATA_HOME/keys/<image>);
+the user's password is locked unless user.password_hash is set.
+
+Files: ISOs in $ANFS_ISO_HOME (~/.cache/anfs/isos, shared with ventoy: `pmm
+iso`), builds in $PMM_DATA_HOME/images/<name>/<arch>/, exports in
+$PMM_DATA_HOME/exports/.
+EOF
+}
+
+topic_provisioners() {
+  cat <<'EOF'
+A provisioner is an executable named for the extension of the steps it runs,
+the first of $PMM_CONFIG_HOME/provisioners/<ext> (yours, or what another
+package stows there) and ~/.local/lib/pmm/provisioners/<ext> (pmm's own sh
+and anfs). A step nothing provides fails `image validate`. It is called with
+a verb, in the image's directory:
+
+  check               prints what is missing on the host and fails; nothing
+                      printed is ready
+  fingerprint <step>  prints, one per line, the files the step's result
+                      depends on, the step first (a directory: the tree under
+                      it). They are hashed into the build key; one that is
+                      not there fails `image validate`
+  run <step>          runs the step against the guest; its output is the
+                      step's log, a non-zero exit fails the build
+
+Every verb gets what is being built; run also gets the guest, as a way to run
+something in it rather than an ssh session:
+
+  ANFS_IMAGE_NAME _ARCH _BACKEND _DISTRO   what is being built
+  ANFS_IMAGE_USER             the image's user
+  ANFS_IMAGE_DIR              the definition directory
+  ANFS_IMAGE_WORK             an empty directory for the call, deleted after
+  ANFS_IMAGE_GUEST_EXEC       a command line that runs its arguments as root
+                              in the guest, stdin passed through
+  ANFS_IMAGE_GUEST_PUSH       a command line that copies a local path to an
+                              absolute guest path, as root (a directory: its
+                              contents)
+  ANFS_IMAGE_GUEST_TRANSPORT  ssh, and with it ANFS_IMAGE_GUEST_HOST, _PORT,
+                              _USER and _KEY, for one that brings its own
+                              connection
+  ANFS_IMAGE_FILES            where files/ is in the guest; empty with none
+  ANFS_IMAGE_SSH_PUBKEY       the image's public key
+
+pmm keeps the order, files/, the log and finalize.
+EOF
+}
+
+topic_builds() {
+  cat <<'EOF'
+Every qemu build ends with pmm's finalize step (package caches, logs, ssh
+host keys regenerated on first boot, machine-id); a tart build ends with a
+reboot.
+
+Builds are cached by a hash of image.yml (but description:, machine:,
+timeouts: and the arch and iso lists), the answer file, what each step's
+fingerprint names, files/, this arch's ISO's sha256 and the parent's build;
+`image build` is a no-op while that hash is unchanged.
+
+A build a machine, a snapshot or another image's build is on is kept: `image
+prune` leaves it, `image remove` refuses, and so does `image build -f`, which
+would replace its disk.
+
+A build writes the installer's output and each step's to its log; it prints
+one line per step with its time. `pmm image build -v` shows the steps'
+output.
+EOF
+}

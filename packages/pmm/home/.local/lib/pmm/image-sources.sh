@@ -24,7 +24,7 @@ img_dir()       { catalog_dir "$1"; }
 # priority index <min>: from: passes its own source's index, so a parent is in the same or a
 # lower-priority source), or die naming the spec
 img_canon_or_die() {
-  canon "$1" || die "image '$1' not found (see: pmm image list)"
+  canon "$1" || anfs_die_next "pmm image list" "image '$1' not found"
 }
 
 cmd_image_path() {
@@ -34,7 +34,7 @@ cmd_image_path() {
   if $disk; then
     arch="${arch:-$(host_arch)}"
     local d
-    d=$(build_disk "$(img_bname "$id")" "$arch") || die "$id has no $arch build (pmm image build $id)"
+    d=$(build_disk "$(img_bname "$id")" "$arch") || anfs_die_next "pmm image build $id" "$id has no $arch build"
     echo "$d"
   else
     img_dir "$id"
@@ -69,11 +69,11 @@ cmd_image_new() {
     src="$PMM_LOCAL_SOURCE" dest="$PMM_IMAGES_HOME/$name"
   else
     gitsrc_collect
-    [[ " ${GITSRC_NAMES[*]} " == *" $src "* ]] || die "no source '$src' (see: anfs src list)"
+    [[ " ${GITSRC_NAMES[*]} " == *" $src "* ]] || anfs_die_next "anfs src list" "no source '$src'"
     dest="$(gitsrc_dir "$src")/machines/images/$name"
   fi
   [[ ! -e "$dest" ]] || anfs_fail 73 "$(tilde "$dest") exists"
-  base=$(canon "${from:-$copy}") || die "image '${from:-$copy}' not found (see: pmm image list)"
+  base=$(canon "${from:-$copy}") || anfs_die_next "pmm image list" "image '${from:-$copy}' not found"
 
   if [[ -n "$copy" ]]; then
     mkdir -p "$(dirname "$dest")"

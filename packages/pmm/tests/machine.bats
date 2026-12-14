@@ -193,7 +193,7 @@ teardown() {
   cli_call down deb >/dev/null
   run cli_call exec deb -- true
   [ "$status" -ne 0 ]
-  [[ "$output" == *"deb is not running (pmm up deb)"* ]]
+  [[ "$output" == *"deb is not running"*"next: pmm up deb"* ]]
 }
 
 @test "exec and shell name the command cmd, as pcm's; down is stop too" {

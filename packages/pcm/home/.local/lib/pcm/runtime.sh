@@ -389,11 +389,11 @@ pcm_podman_ready() {
     else
       echo clean > "$PCM_STATE_HOME/machine-created"
     fi
-    podman machine init ${PCM_MACHINE_MEMORY:+--memory "$PCM_MACHINE_MEMORY"} >&2 ||
+    anfs_run "podman machine init" -- podman machine init ${PCM_MACHINE_MEMORY:+--memory "$PCM_MACHINE_MEMORY"} ||
       { anfs_warn "podman machine init failed"; return 1; }
   fi
   anfs_warn "starting the podman machine"
-  podman machine start >&2 || { anfs_warn "podman machine start failed"; return 1; }
+  anfs_run "podman machine start" -- podman machine start || { anfs_warn "podman machine start failed"; return 1; }
 }
 
 # Give the podman machine PCM_MACHINE_MEMORY MiB when it has another amount. Memory can only be
@@ -409,9 +409,9 @@ pcm_machine_memory() {
   if [[ "$(podman machine inspect --format '{{.State}}' 2>/dev/null)" == running ]]; then
     running=$(podman ps --format '{{.Names}}' 2>/dev/null | paste -sd ' ' -)
     [[ -z "$running" ]] || anfs_warn "restarting the machine stops these containers: $running"
-    podman machine stop >&2 || { anfs_warn "podman machine stop failed"; return 1; }
+    anfs_run "podman machine stop" -- podman machine stop || { anfs_warn "podman machine stop failed"; return 1; }
   fi
-  podman machine set --memory "$want" >&2 || { anfs_warn "podman machine set --memory $want failed"; return 1; }
+  anfs_run "podman machine set" -- podman machine set --memory "$want" || { anfs_warn "podman machine set --memory $want failed"; return 1; }
 }
 
 # Export PCM_PODMAN_SOCKET if any of the given services use it: the podman API

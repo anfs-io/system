@@ -220,7 +220,7 @@ mach_provision() {
   [[ -n "$id" ]] || die "$name's definition is gone: it has no steps to run"
   mapfile -t steps < <(mach_steps "$id")
   [[ ${#steps[@]} -gt 0 ]] || return 0
-  mach_running "$name" || die "$name is not running (pmm up --provision $name)"
+  mach_running "$name" || anfs_die_next "pmm up --provision $name" "$name is not running"
   r=$(run_dir "$name")
   key=$(cat "$r/key" 2>/dev/null) || key=""
   [[ -n "$key" ]] || die "$name has no login of pmm's: its steps cannot run"

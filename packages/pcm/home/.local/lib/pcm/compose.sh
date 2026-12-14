@@ -2,6 +2,31 @@
 # pcm library: up, down and the `podman compose --pcm` wrapper
 # Sourced by ~/.local/bin/pcm; defines functions only.
 
+# up and down as a person runs them (cmd_up, cmd_down; 06's A): a line per service, a summary,
+# next:, and what podman compose prints in the run's log (anfs_run; -v shows it). The podman
+# wrapper and provision keep compose's own output (PCM_ITEMS unset).
+PCM_ITEMS=false
+
+# A service's line in an up or down: the item, and a failure counted (PCM_FAILED)
+_pcm_item() {
+  local service="$1" verb="$2"
+  shift 2
+  [[ " ${PCM_SAID[*]-} " != *" $service "* ]] || return 0
+  PCM_SAID+=("$service")
+  anfs_item "$service" "$verb" "$@"
+  if [[ "$verb" == failed ]]; then PCM_FAILED+=("$service"); else PCM_DONE+=("$service"); fi
+}
+
+# Each privilege a service declares, with the reason it was declared: nothing elevated starts
+# unannounced
+_pcm_privileges() {
+  local key reason
+  while IFS='|' read -r key reason; do
+    [[ -n "$key" ]] && anfs_warn "$1 runs with $key: $reason"
+  done < <(declared_privileges "$1")
+  return 0
+}
+
 # Run a compose subcommand against each named service
 # PRE holds compose global options that belong before the subcommand
 compose_command() {
@@ -15,9 +40,9 @@ compose_command() {
   done
 
   if [[ ${#services[@]} -eq 0 ]]; then
-    echo "Usage: pcm $subcmd [options] <service>..." >&2
-    echo "Available services:" >&2
-    cli_call list >&2
+    local w
+    for w in ${args[@]+"${args[@]}"}; do [[ "$w" == -* ]] || anfs_warn "service '$w' not found"; done
+    anfs_next --err "pcm list"
     return 1
   fi
 
@@ -40,13 +65,10 @@ compose_command() {
     # Room for what starts: memory: (container.yml), against the host or the podman machine
     check_memory "${CLOSURE[@]}" || return 1
     check_ports_free "${CLOSURE[@]}" || return 1
-    # Nothing elevated starts unannounced: each privilege, with the reason it was declared
-    local key reason
-    for arg in "${CLOSURE[@]}"; do
-      while IFS='|' read -r key reason; do
-        [[ -n "$key" ]] && anfs_warn "$arg runs with $key: $reason"
-      done < <(declared_privileges "$arg")
-    done
+    # Nothing elevated starts unannounced (with items: under each service's line)
+    if ! $PCM_ITEMS; then
+      for arg in "${CLOSURE[@]}"; do _pcm_privileges "$arg"; done
+    fi
   fi
 
   # down: running dependents are stopped first, which needs --force unless they were named too
@@ -79,6 +101,25 @@ compose_command() {
 
   export_podman_socket "${services[@]}"
 
+  # What is about to happen, when it is more than was named
+  local -a named=("${services[@]}")
+  PCM_SAID=() PCM_DONE=() PCM_FAILED=()
+  if $PCM_ITEMS; then
+    local ANFS_RUN_DEFER=true extra
+    if [[ "$subcmd" == up ]]; then
+      named=()
+      for arg in "${services[@]}"; do named+=("$arg"); done
+      extra=$(( ${#CLOSURE[@]} - ${#services[@]} ))
+      (( extra <= 0 )) || anfs_info "Starting ${services[*]} and $extra $( ((extra == 1)) && echo dependency || echo dependencies)"
+      anfs_item_width "${CLOSURE[@]}"
+    else
+      named=($NAMED)
+      extra=$(( ${#services[@]} - ${#named[@]} ))
+      (( extra <= 0 )) || anfs_info "Stopping ${named[*]} and $extra $( ((extra == 1)) && echo dependent || echo dependents)"
+      anfs_item_width "${services[@]}"
+    fi
+  fi
+
   # One compose invocation per service so each keeps its own project
   local service rc=0 v
   local -a service_args
@@ -86,25 +127,45 @@ compose_command() {
     service_args=(${args[@]+"${args[@]}"})
     PROVISIONED=()
     if [[ "$subcmd" == "up" ]]; then
-      check_not_running_elsewhere "$service" || { rc=1; continue; }
+      check_not_running_elsewhere "$service" || { rc=1; ! $PCM_ITEMS || _pcm_item "$service" failed "another definition runs"; continue; }
       # Before its dependencies start: an edge's own service may need what add sets up
-      edges_publish "$service" || { rc=1; continue; }
-      start_deps "$service" || { rc=1; continue; }
+      edges_publish "$service" || { rc=1; ! $PCM_ITEMS || _pcm_item "$service" failed "its edge"; continue; }
+      start_deps "$service" || { rc=1; ! $PCM_ITEMS || _pcm_item "$service" failed "a dependency"; continue; }
       ensure_mount_dirs "$service"
     elif [[ "$subcmd" == "down" && "$NAMED" != *" $service "* ]]; then
       # Options like -v apply only to the services the user named
-      anfs_warn "stopping dependent service $service"
+      $PCM_ITEMS || anfs_warn "stopping dependent service $service"
       service_args=()
     fi
     # Already down: compose down would print an error per container and for the pod
     if [[ "$subcmd" == "down" && -z "$(project_containers "$service" -a)" ]]; then
-      anfs_warn "$service is not running"
+      if $PCM_ITEMS; then _pcm_item "$service" stopped "(it was not running)"; else anfs_warn "$service is not running"; fi
       v=""
       [[ " ${service_args[*]-} " != *" -v "* && " ${service_args[*]-} " != *" --volumes "* ]] || v=-v
       project_objects_rm "$(svc_name "$service")" $v || { anfs_warn "failed to stop $service; not stopping the rest"; return 1; }
       continue
     fi
-    compose_flags "$service" || { rc=1; continue; }
+    compose_flags "$service" || { rc=1; ! $PCM_ITEMS || _pcm_item "$service" failed "its compose flags"; continue; }
+    if $PCM_ITEMS; then
+      local crc=0
+      anfs_run "$subcmd $service" -- compose_run "$service" ${PRE[@]+"${PRE[@]}"} "${FLAGS[@]}" "$subcmd" ${service_args[@]+"${service_args[@]}"} || crc=$?
+      if (( crc == 0 )); then
+        if [[ "$subcmd" == up ]]; then
+          _pcm_item "$service" started $(_pcm_up_fact)
+          _pcm_privileges "$service"
+        else
+          _pcm_item "$service" stopped
+        fi
+        continue
+      fi
+      rc=$crc
+      _pcm_item "$service" failed "podman compose $subcmd exited $rc"
+      if [[ "$subcmd" == "down" ]]; then
+        _pcm_items_end down "${named[@]}"
+        return $rc
+      fi
+      continue
+    fi
     compose_run "$service" ${PRE[@]+"${PRE[@]}"} "${FLAGS[@]}" "$subcmd" ${service_args[@]+"${service_args[@]}"} || {
       rc=$?
       # An orderly shutdown stops at the first failure
@@ -114,7 +175,33 @@ compose_command() {
       fi
     }
   done
+  ! $PCM_ITEMS || _pcm_items_end "$subcmd" "${named[@]}"
   return $rc
+}
+
+# The fact on an up's line: the URL its ingress was given (PROVISIONED)
+_pcm_up_fact() {
+  local p
+  for p in ${PROVISIONED[@]+"${PROVISIONED[@]}"}; do
+    [[ "$p" != PCM_INGRESS_URL=* ]] || { echo "${p#*=}"; return 0; }
+  done
+}
+
+# The end of an up or down: a summary when more than one service or a failure, then next:
+# (an up's logs, or the failed one again with -v). Usage: _pcm_items_end <up|down> <named>...
+_pcm_items_end() {
+  local subcmd="$1" verb=Started word=services
+  shift
+  [[ "$subcmd" == up ]] || verb=Stopped
+  local n=$(( ${#PCM_DONE[@]} + ${#PCM_FAILED[@]} ))
+  (( n != 1 )) || word=service
+  if (( ${#PCM_FAILED[@]} > 0 )); then
+    anfs_summary "$verb ${#PCM_DONE[@]} of $n $word"
+    anfs_next "pcm $subcmd -v ${PCM_FAILED[0]#*/}"
+  else
+    (( n <= 1 )) || anfs_summary "$verb $n $word"
+    [[ "$subcmd" != up || $# -eq 0 ]] || anfs_next "pcm logs ${1#*/} -f"
+  fi
 }
 
 # Internal: entry point for `podman compose --pcm ...` (--pcm already stripped).
@@ -149,8 +236,9 @@ compose_wrapper() {
   compose_command "$@"
 }
 
-cmd_up()   { compose_command up "$@"; }
+cmd_up()   { local PCM_ITEMS=true; compose_command up "$@"; }
 cmd_down() {
+  local PCM_ITEMS=true
   # --force is pcm's (dependents stop first), read by compose_command among the arguments
   if ${CLI_OPT[force]:-false}; then compose_command down --force "$@"; else compose_command down "$@"; fi
 }

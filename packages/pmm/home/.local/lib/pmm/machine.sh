@@ -133,8 +133,8 @@ machine_create() {
   qemu_accel_warn "$arch"
   # not in an || list: errexit must stay on inside the build
   image_ensure_built "$image" "$arch" >&2
-  [[ $? -eq 0 ]] || die "$image did not build (pmm image build $image)"
-  image_build "$image" "$arch" || die "$image has no $arch build (pmm image build $image)"
+  [[ $? -eq 0 ]] || anfs_die_next "pmm image build $image" "$image did not build"
+  image_build "$image" "$arch" || anfs_die_next "pmm image build $image" "$image has no $arch build"
   ifaces_release "$name"
   if [[ "$B_BACKEND" == tart ]]; then
     anfs_require tart "ppm install core/pmm"
@@ -190,7 +190,7 @@ cmd_run() {
   fi
   mach_name_ok "$name" || die "machine names are $PMM_NAME_RULE"
   ! id=$(canon "$name") || anfs_fail 73 "$name is defined ($id): pmm up $name"
-  ! mach_exists "$name" || anfs_fail 73 "$name already exists (pmm show $name)"
+  ! mach_exists "$name" || anfs_fail_next 73 "pmm show $name" "$name already exists"
 
   args=(image "$image" profile "${CLI_OPT[profile]:-}" cpus "${CLI_OPT[cpus]:-}" memory "${CLI_OPT[memory]:-}"
         disk "${CLI_OPT[disk]:-}" user "${CLI_OPT[user]:-}" arch "${CLI_OPT[arch]:-}")
@@ -277,7 +277,7 @@ cmd_up() {
       continue
     fi
     [[ -n "$M_ID" ]] || die "$M_NAME's definition is gone: there is nothing to read its settings from"
-    validate_quiet "$M_ID" || die "$M_ID does not validate (pmm validate $M_NAME)"
+    validate_quiet "$M_ID" || anfs_die_next "pmm validate $M_NAME" "$M_ID does not validate"
     # the limit is checked before a machine that is not made yet is cloned
     if ! mach_exists "$M_NAME"; then
       [[ "$(_def_backend "$M_ID")" != tart ]] || macos_limit "$M_NAME"
@@ -315,7 +315,7 @@ _up_qemu() {
   local d arch user sshkey cpus mem port sock r p s tag vars host m kind="" blank=false vnc base
   local -a first=() later=()
   d=$(mdir "$name")
-  [[ -f "$d/disk.qcow2" ]] || die "$name has no disk (pmm reset $name)"
+  [[ -f "$d/disk.qcow2" ]] || anfs_die_next "pmm reset $name" "$name has no disk"
   arch=$(state_get "$name" .arch)
   qemu_accel_warn "$arch"
   sshkey=$(state_get "$name" .sshkey)
@@ -423,7 +423,7 @@ _up_tart() {
   shift 2
   local -a shares=("$@")
   vm=$(tart_vm "$name")
-  tart_exists "$vm" || die "$name has no tart VM (pmm reset $name)"
+  tart_exists "$vm" || anfs_die_next "pmm reset $name" "$name has no tart VM"
   sshkey=$(state_get "$name" .sshkey)
   user=$(mach_get "$id" .user "$(state_get "$name" .user)")
   base=$(mach_base "$id")
@@ -460,7 +460,7 @@ _up_tart() {
 _mach_ssh() {
   local name="$1" r user cmd="" ip
   shift
-  mach_running "$name" || die "$name is not running (pmm up $name)"
+  mach_running "$name" || anfs_die_next "pmm up $name" "$name is not running"
   r=$(run_dir "$name")
   [[ -n "$(cat "$r/key" 2>/dev/null)" ]] || die "$name has no image, so pmm has no login for it: use its screen (pmm up --gui) or its own ssh"
   user=$(cat "$r/user")
