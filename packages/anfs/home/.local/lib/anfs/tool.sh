@@ -357,14 +357,28 @@ _tc_onboard() {
     return 0
   fi
   # no tool's name (core's tools, the package's own commands) in a prompt or its help, no
-  # source/name id in a prompt: a newcomer has never heard of them
-  local tools="anfs ppm pcm pmm psm wsm" f
+  # source/name id in a prompt: a newcomer has never heard of them. A tool's name counts as written
+  # (case-sensitive: "Bitwarden", the product, is not the command bitwarden) or in backticks (any
+  # case); a word that is a package's title (title: in its source's packages) is a product's name.
+  local tools="anfs ppm pcm pmm psm wsm" titles="" f
   for f in "$pkg"/home/.local/bin/*; do [[ ! -f "$f" ]] || tools+=" ${f##*/}"; done
+  for f in "${pkg%/*}"/*/package.yml; do
+    [[ ! -f "$f" ]] || titles+="$(yq -r '.title // ""' "$f" 2>/dev/null)"$'\x1f'
+  done
   bad=$(yq -r '.onboard.steps[]?.questions[]? | [.name, (.prompt // ""), (.help // "")] | @tsv' "$pkg/package.yml" 2>/dev/null |
-    awk -F'\t' -v tools="$tools" '
-      BEGIN { n = split(tools, t, " ") }
-      { text = " " tolower($2 " " $3) " "; gsub(/[^a-z0-9\/-]+/, " ", text)
-        for (i = 1; i <= n; i++) if (index(text, " " t[i] " ")) { print $1 ": names " t[i]; next }
+    awk -F'\t' -v tools="$tools" -v titles="$titles" '
+      BEGIN { n = split(tools, t, " "); m = split(titles, tl, "\037"); for (i = 1; i <= m; i++) title[tl[i]] = 1 }
+      function named(w,  i) { for (i = 1; i <= n; i++) if (w == t[i]) return t[i]; return "" }
+      { text = " " $2 " " $3 " "; hit = ""
+        while (!hit && match(text, /`[^`]*`/)) {
+          code = tolower(substr(text, RSTART + 1, RLENGTH - 2))
+          text = substr(text, 1, RSTART - 1) " " substr(text, RSTART + RLENGTH)
+          gsub(/[^a-z0-9\/_-]+/, " ", code); k = split(code, cw, " ")
+          for (j = 1; j <= k && !hit; j++) hit = named(cw[j])
+        }
+        gsub(/[^A-Za-z0-9\/-]+/, " ", text); k = split(text, w, " ")
+        for (j = 1; j <= k && !hit; j++) if (!(w[j] in title)) hit = named(w[j])
+        if (hit != "") { print $1 ": names " hit; next }
         if (match(" " $2 " ", /[ (][a-z][a-z0-9-]*\/[a-z0-9][a-z0-9-]*[ ),.?:]/)) { print $1 ": an id in its prompt"; next } }' |
     paste -sd' ' -)
   if [[ -n "$bad" ]]; then

@@ -78,7 +78,8 @@ by someone who has never heard of anfs, ppm, vsm or fnox.
 - MUST write prompts and onboarding text for a newcomer: the `prompt` is the question as a person
   would ask it ("What is your full name?"), with no tool names (anfs, ppm, vsm, fnox, psm, a
   tool of your own) and no ids (`source/name`, a step's name); those belong in `-v`, `--help`
-  (the question's `flag:`) and `--answers -n`'s detail.
+  (the question's `flag:`) and `--answers -n`'s detail. A product's name as people write it is
+  fine ("Bitwarden", "1Password"); its command (`bitwarden`, `bw`) is not.
 - MUST give every question a `help`: one line saying why it is asked ("It goes on every change
   you save with git"), shown under it.
 - MUST show choices by human names: a listed choice is `{value, label, help}` (the value is what

@@ -320,3 +320,59 @@ YML
   run anfs tool check "$d"
   [[ "$output" == *"thing: names demo"* ]]
 }
+
+@test "check: onboard: a product's name is not a tool's; a command as written or in backticks is" {
+  run anfs tool new vault
+  local d="$SRC/packages/vault"
+  cat >> "$d/package.yml" <<'YML'
+onboard:
+  steps:
+    - name: pick
+      questions:
+        - name: email
+          prompt: What email do you sign in to Vault with?
+          help: Your Vault password is never asked for here.
+YML
+  # "Vault", as written, is the product: the command vault is lowercase
+  run anfs tool check "$d"
+  [[ "$output" == *$'vault onboard\tok\t1 question'* ]] || { echo "$output"; return 1; }
+  # the command in backticks, any case, names the tool
+  sed -i.bak 's/Your Vault password is never asked for here./Run `Vault login` later./' "$d/package.yml"
+  run anfs tool check "$d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"email: names vault"* ]]
+  # a core tool's name, lowercase in prose, still counts
+  sed -i.bak 's/Run `Vault login` later./wsm keeps it./' "$d/package.yml"
+  run anfs tool check "$d"
+  [[ "$output" == *"email: names wsm"* ]]
+  # in backticks too
+  sed -i.bak 's/wsm keeps it./It is kept by `ppm`./' "$d/package.yml"
+  run anfs tool check "$d"
+  [[ "$output" == *"email: names ppm"* ]]
+  # an id is still refused
+  sed -i.bak -e 's/It is kept by `ppm`./Why./' -e 's/What email do you sign in to Vault with?/Sign in to user\/vault?/' "$d/package.yml"
+  run anfs tool check "$d"
+  [[ "$output" == *"email: an id in its prompt"* ]]
+}
+
+@test "check: onboard: a word that is a package's title is a product's name, even lowercase" {
+  run anfs tool new vault
+  local d="$SRC/packages/vault"
+  printf 'title: vault\n' >> "$d/package.yml"
+  cat >> "$d/package.yml" <<'YML'
+onboard:
+  steps:
+    - name: pick
+      questions:
+        - name: email
+          prompt: What email do you sign in to vault with?
+          help: It stays on this computer.
+YML
+  run anfs tool check "$d"
+  [[ "$output" == *$'vault onboard\tok\t1 question'* ]] || { echo "$output"; return 1; }
+  # in backticks it is the command
+  sed -i.bak 's/sign in to vault with/sign in to `vault` with/' "$d/package.yml"
+  run anfs tool check "$d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"email: names vault"* ]]
+}

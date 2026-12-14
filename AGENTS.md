@@ -2077,7 +2077,9 @@ NOT, each pointing here.
   `remove` `--help` flags (`skip`: no record.sh). `onboard` (a package with `onboard:`
   questions): each has a prompt and a help, names no tool (core's, or a command the package
   ships) in either, has no `source/name` id in its prompt, and no listed choice is labelled by an
-  id.
+  id. A tool's name counts as written (case-sensitive: "Bitwarden", the product, is not the
+  command `bitwarden`) or in backticks (any case); a word that is a package's `title:` (its
+  source's packages) is a product's name.
   Then, run: bare ≤ 15, `-h` ≤ 40, `--help` ≤ 80 lines, all three different (H1); every command's
   `-h` ≤ 25 and `--help` ≤ 60, a group's ≤ 25 (H1); every help line ≤ 80 at `COLUMNS=80` (H2); the
   bare help's best of three under 200 ms (H3; over it is a `warn`: a loaded machine misses it); an
