@@ -37,6 +37,8 @@ _OB_SEP="|"
 # The steps of this run, in order: name, the package it is from (empty: anfs's own), summary
 OB_NAMES=() OB_PKGS=() OB_SUMMARIES=()
 OB_FACTS=""
+# True when the step just run installed a package (an installs: true answer)
+OB_INSTALLED=false
 
 # --- facts -------------------------------------------------------------------------------------
 
@@ -128,6 +130,12 @@ _ob_own_yml() {
 #       when: {repo: url}               asked only when another answer is that value
 #       collect: false                  never asked before the step runs: an option only, the
 #                                       step asks for it itself (ssh's authorize)
+#       installs: true                  the answer is a package (select) or packages (multi):
+#                                       installed (ppm install --by manual) before the step
+#                                       runs, so its steps join the walk. Its choices are
+#                                       typically what the sources offer for something:
+#                                       {run: [ppm, list, --all, --meta, vsm.backend,
+#                                       "--columns=package,value"]}, installed or not
 #
 # A command (run:) is an argument list, never a shell; its first word is the toolkit's tool when
 # ~/.local/bin has it, else it is found on PATH. It must only read: it runs while answers are
@@ -136,27 +144,27 @@ _ob_own_yml() {
 # The questions read, one entry per question, in declaration order: the step's name, the file,
 # and where it is in the file (step and question index); then its fields
 OQ_STEP=() OQ_FILE=() OQ_SI=() OQ_QI=() OQ_NAME=() OQ_TYPE=() OQ_PROMPT=() OQ_KIND=() OQ_CHECK=()
-OQ_WHEN=() OQ_COLLECT=()
+OQ_WHEN=() OQ_COLLECT=() OQ_INSTALLS=()
 
 # Read the questions of the steps declared in these package.yml files
 _ob_questions_load() {
-  local file step si qi name type prompt kind check when collect
+  local file step si qi name type prompt kind check when collect installs
   OQ_STEP=() OQ_FILE=() OQ_SI=() OQ_QI=() OQ_NAME=() OQ_TYPE=() OQ_PROMPT=() OQ_KIND=() OQ_CHECK=()
-  OQ_WHEN=() OQ_COLLECT=()
+  OQ_WHEN=() OQ_COLLECT=() OQ_INSTALLS=()
   [[ $# -gt 0 ]] || return 0
   # Each field starts with "=", so an empty one is not folded away by read's tab splitting
-  while IFS=$'\t' read -r file step si qi name type prompt kind check when collect; do
+  while IFS=$'\t' read -r file step si qi name type prompt kind check when collect installs; do
     [[ -n "$file" && "$name" != "=" ]] || continue
     OQ_FILE+=("${file#=}") OQ_STEP+=("${step#=}") OQ_SI+=("${si#=}") OQ_QI+=("${qi#=}")
     OQ_NAME+=("${name#=}") OQ_TYPE+=("${type#=}") OQ_PROMPT+=("${prompt#=}") OQ_KIND+=("${kind#=}")
-    OQ_CHECK+=("${check#=}") OQ_WHEN+=("${when#=}") OQ_COLLECT+=("${collect#=}")
+    OQ_CHECK+=("${check#=}") OQ_WHEN+=("${when#=}") OQ_COLLECT+=("${collect#=}") OQ_INSTALLS+=("${installs#=}")
   done < <(yq -N -r '.onboard.steps as $steps | ($steps // [] | to_entries[]) as $s | ($s.value.questions // [] | to_entries[]) as $q |
       ["=" + filename, "=" + $s.value.name, "=" + ($s.key | tostring), "=" + ($q.key | tostring),
        "=" + ($q.value.name // ""), "=" + ($q.value.type // "input"),
        "=" + (($q.value.prompt // "") | sub("[\t\n]+", " ")), "=" + ($q.value.kind // ""),
        "=" + ($q.value.check // ""),
        "=" + (($q.value.when // {}) | to_entries | map(.key + "=" + (.value | tostring)) | join(",")),
-       "=" + ($q.value.collect | tostring)] | join("\t")' "$@" 2>/dev/null)
+       "=" + ($q.value.collect | tostring), "=" + ($q.value.installs | tostring)] | join("\t")' "$@" 2>/dev/null)
 }
 
 # Run a declared command (an argument list from package.yml) for its output; nothing on failure
@@ -620,11 +628,32 @@ _ob_step() {
 }
 
 # A step, applied: looked at first; when it is not done, what its questions lack is answered
-# (_ob_ask_step), then it runs
+# (_ob_ask_step), the packages an `installs: true` answer names are installed, then it runs
 _ob_apply() {
   ! _ob_step "$1" "$2" detect || return 0
   _ob_ask_step "$1"
+  _ob_install_picks "$1"
   _ob_step "$1" "$2" apply
+}
+
+# The packages the step's `installs: true` questions were answered with, installed when they are
+# not: on the person's behalf, so with their claim
+_ob_install_picks() {
+  local step="$1" i p
+  local -a pick=()
+  for i in "${!OQ_NAME[@]}"; do
+    [[ "${OQ_STEP[$i]}" == "$step" && "${OQ_INSTALLS[$i]}" == true ]] || continue
+    _ob_q_when "$i" || continue
+    while IFS= read -r p; do
+      [[ -n "$p" ]] || continue
+      _ob_pkg_installed "$p" || pick+=("$p")
+    done <<< "${CLI_OPT[${OQ_NAME[$i]}]:-}"
+  done
+  [[ ${#pick[@]} -gt 0 ]] || return 0
+  anfs_info "   installing ${pick[*]}"
+  tool ppm install --by manual "${pick[@]}" || anfs_die "ppm install ${pick[*]} failed"
+  hash -r
+  OB_INSTALLED=true
 }
 
 complete_step() {
@@ -656,16 +685,30 @@ cmd_onboard() {
 
   if ! $check; then
     # Every step is looked at, in order, because a later one needs what an earlier one found
-    # (GitHub your key, the repo your name); only the named ones may change anything
-    for i in "${!OB_NAMES[@]}"; do
-      name="${OB_NAMES[$i]}"
-      if _ob_wanted "$name"; then
-        anfs_info "== $name${OB_SUMMARIES[$i]:+: ${OB_SUMMARIES[$i]}}"
-        _ob_apply "$name" "${OB_PKGS[$i]}" || true
-        anfs_info "   $(_ob_get _detail)"
-      else
-        _ob_step "$name" "${OB_PKGS[$i]}" detect || true
-      fi
+    # (GitHub your key, the repo your name); only the named ones may change anything. A step
+    # whose answer installed a package (installs: true) brings that package's steps: the walk
+    # looks again and goes on with those it has not seen.
+    local seen=" " again=true
+    while $again; do
+      again=false
+      for i in "${!OB_NAMES[@]}"; do
+        name="${OB_NAMES[$i]}"
+        [[ "$seen" != *" $name "* ]] || continue
+        seen+="$name "
+        OB_INSTALLED=false
+        if _ob_wanted "$name"; then
+          anfs_info "== $name${OB_SUMMARIES[$i]:+: ${OB_SUMMARIES[$i]}}"
+          _ob_apply "$name" "${OB_PKGS[$i]}" || true
+          anfs_info "   $(_ob_get _detail)"
+        else
+          _ob_step "$name" "${OB_PKGS[$i]}" detect || true
+        fi
+        if $OB_INSTALLED; then
+          _ob_discover
+          again=true
+          break
+        fi
+      done
     done
     anfs_info ""
   fi

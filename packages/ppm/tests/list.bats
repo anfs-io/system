@@ -43,8 +43,8 @@ setup() {
   PPM_INSTALLED_DIR="$T/state/installed"
   mkdir -p "$PPM_INSTALLED_DIR"
   force=false yes=true
-  cli_cmd list "Packages" --alias ls --opt "-a --all: Every package" \
-    --table "PACKAGE:package STATUS:status VERSION:version :description :categories[] :by[]"
+  cli_cmd list "Packages" --alias ls --opt "-a --all: Every package" --opt "--meta KEY: meta.KEY" \
+    --table "PACKAGE:package STATUS:status VERSION:version :description :categories[] :by[] :value"
   # completion's cache, kept in the test's directories
   export XDG_CACHE_HOME="$T/cache"
 }
@@ -129,7 +129,7 @@ fixture() {
   fixture
   ANFS_TABLE=json run list
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","package","status","version"]]' ]
+  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","package","status","value","version"]]' ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/nvim") | .status' <<< "$output")" = "null" ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/zsh") | .status + " " + .version' <<< "$output")" = "outdated 0.9.0" ]
   [ "$(yq -p json -r '.[] | select(.package == "stack/git") | .status + " " + .version' <<< "$output")" = "installed 0.2.0" ]
@@ -142,10 +142,34 @@ fixture() {
   printf 'version: 1.0.0\ncategories: pdt\n' > "$ANFS_SOURCES_HOME/stack/packages/nvim/package.yml"
   ANFS_TABLE=json run list
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","package","status","version"]]' ]
+  [ "$(yq -p json -o json -I0 '[.[] | keys | sort] | unique' <<< "$output")" = '[["by","categories","description","package","status","value","version"]]' ]
   [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/git") | [.description, .categories]' <<< "$output")" = '["Git, with its config: aliases and hooks",["pde","ai"]]' ]
   [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/nvim") | [.description, .categories]' <<< "$output")" = '[null,["pdt"]]' ]
   [ "$(yq -p json -o json -I0 '.[] | select(.package == "stack/zsh") | [.description, .categories]' <<< "$output")" = '[null,[]]' ]
+}
+
+@test "list --meta: only the packages declaring meta.<dotted key>, installed or not with --all, with its value" {
+  fixture
+  printf 'version: 0.2.0\nmeta: {vsm: {backend: 1password}}\n' > "$ANFS_SOURCES_HOME/stack/packages/git/package.yml"
+  printf 'version: 1.0.0\nmeta: {vsm: {backend: [bitwarden, vaultwarden]}, agent: nvim}\n' > "$ANFS_SOURCES_HOME/stack/packages/nvim/package.yml"
+  pkg user odd 0.1.0
+  printf 'version: 0.1.0\nmeta: {vsm: {backend: {kind: x}}}\n' > "$ANFS_SOURCES_HOME/user/packages/odd/package.yml"
+  ANFS_TABLE=json run list --meta vsm.backend
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '.[] | .package + "=" + .value' <<< "$output" | sort | paste -sd' ' -)" = 'stack/git=1password stack/nvim=bitwarden vaultwarden user/odd={"kind":"x"}' ]
+  # a person's table: what is installed, the value as VALUE; --all the rest
+  ANFS_TABLE=aligned run list --meta vsm.backend
+  [[ "${lines[0]}" =~ ^PACKAGE\ +STATUS\ +VERSION\ +VALUE$ ]]
+  [ "${#lines[@]}" -eq 2 ]
+  [[ "${lines[1]}" =~ ^stack/git\ +installed\ +0.2.0\ +1password$ ]]
+  ANFS_TABLE=tsv run list --all --meta vsm.backend
+  [ "${#lines[@]}" -eq 3 ]
+  [ "${lines[2]}" = "$(printf 'stack/nvim\t-\t1.0.0\tbitwarden vaultwarden')" ]
+  # a key nobody declares: nothing; one that is no key: a usage error
+  ANFS_TABLE=json run list --meta nope
+  [ "$output" = "[]" ]
+  run list --meta 'vsm..x'
+  [ "$status" -eq 64 ]
 }
 
 @test "list: the description stays out of the table a person reads" {

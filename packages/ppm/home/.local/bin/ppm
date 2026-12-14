@@ -70,9 +70,11 @@ categories). --json has who asked for each (by)
 What is installed (and outdated, and gone) by default; --all adds what the
 sources have that is not installed. --json is every package, always." --alias ls \
   --opt "-a --all: Every package the sources have, installed or not" \
+  --opt "--meta KEY: Only packages declaring meta.KEY (dotted), with its value (VALUE)" \
   --example "ppm ls  # what is installed" --example "ppm ls --all 'node*'  # every node package" \
   --example "ppm ls --status=outdated  # what has a newer version" \
-  --table "PACKAGE:package STATUS:status VERSION:version :description :categories[] :by[]"
+  --example "ppm ls --all --meta vsm.backend  # vsm's backends, installed or not" \
+  --table "PACKAGE:package STATUS:status VERSION:version :description :categories[] :by[] :value"
 cli_group category "The categories packages are grouped in (package.yml categories:)"
 cli_cmd "category list" "Each category, with its number of packages" --alias ls \
   --table "CATEGORY:category PACKAGES:packages"

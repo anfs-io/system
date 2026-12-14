@@ -52,8 +52,10 @@ if [ "\$1" = __onboard ]; then exec "$packages/ppm/home/.local/bin/ppm" "\$@"; f
 echo "\$*" >> "$PPMLOG"
 [ "\$1" = install ] || exit 0
 shift
+by=""
 for arg in "\$@"; do
-  case "\$arg" in -*) continue ;; esac
+  [ "\$by" != next ] || { by="\$arg"; continue; }
+  case "\$arg" in --by) by=next; continue ;; -*) continue ;; esac
   mkdir -p "$INSTALLED/\${arg%%/*}"
   touch "$INSTALLED/\$arg.yml"
   [ "\$arg" != user/anfs ] || ln -sf "$SOURCES/user/packages/anfs/home/.config/anfs/user.list" "$HOME/.config/anfs/user.list"
@@ -159,6 +161,48 @@ SH
   printf '#!/bin/sh\nprintf "vanilla\\tthe plain one\\nmint\\nother\\n"\n' > "$HOME/.local/bin/flavors"
   printf '#!/bin/sh\necho mint\n' > "$HOME/.local/bin/flavor-now"
   chmod +x "$HOME/.local/bin/flavors" "$HOME/.local/bin/flavor-now"
+
+  # demo/delta: a step whose answer is a package to install (installs: true); demo/epsilon, that
+  # package, brings a step of its own
+  package delta <<'YML'
+version: 0.1.0
+onboard:
+  steps:
+    - name: store
+      questions:
+        - name: store
+          type: select
+          prompt: Where to keep things
+          choices: ["demo/epsilon: the e store", "demo/zeta: the z store"]
+          installs: true
+YML
+  cat > "$SOURCES/demo/packages/delta/install.sh" <<'SH'
+onboard_store_detect() {
+  [[ -n "$(compgen -G "$HOME/.local/state/ppm/installed/demo/[ez]*.yml")" ]] || { onboard_detail "no store"; return 1; }
+  onboard_detail "a store"
+}
+onboard_store() { onboard_store_detect; }
+SH
+  package epsilon <<'YML'
+version: 0.1.0
+onboard:
+  steps:
+    - name: account
+      questions:
+        - name: acct
+          prompt: Your account
+YML
+  cat > "$SOURCES/demo/packages/epsilon/install.sh" <<'SH'
+onboard_account_detect() {
+  [[ -f "$HOME/acct.done" ]] || { onboard_detail "no account"; return 1; }
+  onboard_detail "account $(cat "$HOME/acct.done")"
+}
+onboard_account() {
+  ! onboard_account_detect || return 0
+  onboard_opt acct > "$HOME/acct.done"
+  onboard_account_detect
+}
+SH
 
   # demo/plain: a package that takes no part
   package plain <<'YML'
@@ -365,4 +409,17 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   onboard -y --repo url --repo-url "file://$ST/mine.git" repo
   [ "$status" -eq 0 ]
   [ -d "$USER_REPO/.git" ]
+}
+
+@test "installs: the answer is a package, installed with the person's claim; its steps join the walk" {
+  mkdir -p "$INSTALLED/demo"
+  touch "$INSTALLED/demo/delta.yml"
+  onboard -y --repo skip --store demo/epsilon --acct ada
+  [ "$status" -eq 0 ]
+  grep -qx "install --by manual demo/epsilon" "$PPMLOG"
+  [ "$(order)" = "shell packages repo store account " ]
+  [ "$(col account 4)" = "account ada" ]
+  cp "$PPMLOG" "$ST/ppm.before"
+  onboard -y --repo skip --store demo/epsilon
+  cmp "$PPMLOG" "$ST/ppm.before"           # done: nothing installed again
 }

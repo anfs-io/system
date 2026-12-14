@@ -501,11 +501,20 @@ _tracker_remove_file() {
 # --table): the patterns, the filters (--status=installed,outdated: what is installed;
 # --categories=ai) and --sort are the standard list flags (lib/anfs/table.sh).
 cmd_list() {
-  local pkg line
-  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() seen=()
+  local pkg line meta_key="${CLI_OPT[meta]:-}"
+  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=() seen=()
   _list_about
   _list_by
   collect_packages
+  # --meta KEY: only the packages that declare it, its value a column of its own on a terminal
+  if [[ -n "$meta_key" ]]; then
+    [[ "$meta_key" =~ ^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$ ]] ||
+      cli_usage_err "--meta is a key under meta:, dotted (vsm.backend), not '$meta_key'"
+    _list_meta "$meta_key"
+    if [[ -z "${CLI_COLUMNS:-}" ]] && ! anfs_json_on && [[ "${ANFS_TABLE:-}" != json ]]; then
+      CLI_COLUMNS="package,status,version,value"
+    fi
+  fi
   # What is installed by default (06's L5); --all, a pattern or a filter (--status=, --categories=)
   # adds the rest. --json
   # is every package, always: other tools read it
@@ -517,6 +526,7 @@ cmd_list() {
     for pkg in ${PACKAGES[@]+"${PACKAGES[@]}"}; do
       seen[$pkg]=1
       if [[ -n "$have" && ! -f "$PPM_INSTALLED_DIR/$pkg.yml" ]]; then continue; fi
+      [[ -z "$meta_key" || -n "${PPM_LIST_META[$pkg]+set}" ]] || continue
       _list_row "$pkg"
     done
     for pkg in "$PPM_INSTALLED_DIR"/*/*.yml; do
@@ -524,6 +534,7 @@ cmd_list() {
       line="${pkg%.yml}"
       line="${line#"$PPM_INSTALLED_DIR"/}"
       [[ -z "${seen[$line]:-}" ]] || continue
+      [[ -z "$meta_key" || -n "${PPM_LIST_META[$line]+set}" ]] || continue
       _list_row "$line"
     done
   } | anfs_table
@@ -536,6 +547,23 @@ _list_by() {
   _ppm_by_load
   local q
   for q in "${!PPM_BY_OF[@]}"; do PPM_LIST_BY[$q]="${PPM_BY_OF[$q]}"; done
+}
+
+# PPM_LIST_META["repo/pkg"]: the value of meta.<key> (a dotted path) for every package of the
+# loaded sources that declares it: a scalar as it is, a list space-separated, a map as JSON. One
+# yq call. ppm never reads meta itself: this is for the tools that do (vsm's backends).
+_list_meta() {
+  local -a metas=()
+  local meta path="" part value
+  while IFS= read -r meta; do metas+=("$meta"); done < <(_package_metas)
+  for part in ${1//./ }; do path+="[\"$part\"]"; done
+  while IFS=$'\t' read -r meta value; do
+    [[ -n "$meta" ]] || continue
+    meta="${meta#"$ANFS_SOURCES_HOME"/}"
+    meta="${meta%/package.yml}"
+    PPM_LIST_META["${meta/\/packages\//\/}"]="${value#=}"
+  done < <(_yq_metas "select(.meta$path != null) | .meta$path as \$v | filename + \"\\t=\" + ((\$v | select(kind == \"scalar\") | tostring) // (\$v | select(kind == \"seq\") | map(tostring) | join(\" \")) // (\$v | @json) | sub(\"[\\t\\n]+\", \" \"))" \
+    ${metas[@]+"${metas[@]}"})
 }
 
 # ppm category list: each category the loaded sources declare, with its number of names
@@ -565,20 +593,20 @@ _list_about() {
 # more: ppm remove takes it away from its tracker) or empty (not installed; - on a terminal, null in
 # JSON). The version is the installed one when installed, else the source's.
 _list_row() {
-  local have src meta="$ANFS_SOURCES_HOME/${1%%/*}/packages/${1#*/}/package.yml"
+  local have src meta="$ANFS_SOURCES_HOME/${1%%/*}/packages/${1#*/}/package.yml" m="$ANFS_US${PPM_LIST_META[$1]:-}"
   src=$(_installed_version "$meta")
   if [[ ! -f "$PPM_INSTALLED_DIR/$1.yml" ]]; then
-    anfs_row "$1" "" "$src" "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US"
+    anfs_row "$1" "" "$src" "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US$m"
     return
   fi
   have=$(_installed_version "$PPM_INSTALLED_DIR/$1.yml")
   if [[ ! -f "$meta" ]]; then
-    anfs_row "$1" gone "$have" "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US${PPM_LIST_BY[$1]:-}"
+    anfs_row "$1" gone "$have" "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US${PPM_LIST_BY[$1]:-}$m"
   elif [[ -n "$src" && "$src" != "$have" && "$src" != "?" \
         && "$(printf '%s\n%s\n' "$have" "$src" | sort -V | tail -n1)" == "$src" ]]; then
-    anfs_row "$1" outdated "$have" "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US${PPM_LIST_BY[$1]:-}"
+    anfs_row "$1" outdated "$have" "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US${PPM_LIST_BY[$1]:-}$m"
   else
-    anfs_row "$1" installed "$have" "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US${PPM_LIST_BY[$1]:-}"
+    anfs_row "$1" installed "$have" "${PPM_LIST_ABOUT[$1]:-$ANFS_US}$ANFS_US${PPM_LIST_BY[$1]:-}$m"
   fi
 }
 
@@ -611,7 +639,7 @@ cmd_show() {
   local package_name="${pkg##*/}"
   matches=$(find_package_dirs "$pkg") || anfs_die_next "ppm list --all '${package_name}*'" "package '$pkg' not found"
   local files=${CLI_OPT[files]:-false} word
-  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=()
+  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=()
 
   while IFS=$'\t' read -r -u 3 repo_index repo_name package_dir; do
     echo "package: $repo_name/$package_name"
