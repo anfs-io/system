@@ -1,6 +1,6 @@
-version: 0.2.0
+version: 0.2.1
 author: rjayroach
-description: The skills manager (psm), installs agent skills at the user scope: source skills linked, the rest through npx
+description: "Agent skills at the user scope: source skills linked live, the rest through npx"
 depends:
   - anfs
   - node
