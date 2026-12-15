@@ -72,6 +72,14 @@ class App < Roda
 
   route do |r|
     check_host_authorization!
+    # The Tailwind CSS bin/tailwind built (Anfs::Styles: at start, and on change in development)
+    r.get "tailwind.css" do
+      next unless (file = Anfs::Styles.file)
+
+      response["content-type"] = "text/css; charset=utf-8"
+      response["cache-control"] = "no-cache"
+      File.read(file)
+    end
     r.public
 
     r.root { page("Overview", "overview") }

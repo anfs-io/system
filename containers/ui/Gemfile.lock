@@ -68,7 +68,15 @@ GEM
       parser (>= 3.3.7.2)
       prism (~> 1.7)
     ruby-progressbar (1.13.0)
+    ruby_ui (1.6.0)
     securerandom (0.4.1)
+    sin_lru_redux (2.5.3)
+    tailwind_merge (1.5.6)
+      sin_lru_redux (~> 2.5)
+    tailwindcss-ruby (4.3.5)
+    tailwindcss-ruby (4.3.5-aarch64-linux-gnu)
+    tailwindcss-ruby (4.3.5-arm64-darwin)
+    tailwindcss-ruby (4.3.5-x86_64-linux-gnu)
     unicode-display_width (3.3.0)
       unicode-emoji (~> 4.3)
     unicode-emoji (4.3.0)
@@ -91,6 +99,9 @@ DEPENDENCIES
   roda (~> 3.0)
   rspec (~> 3.0)
   rubocop (~> 1.21)
+  ruby_ui (~> 1.6)
+  tailwind_merge (~> 1.5)
+  tailwindcss-ruby (~> 4.3)
 
 CHECKSUMS
   ast (2.4.3) sha256=954615157c1d6a382bc27d690d973195e79db7f55e9765ac7c481c60bdb4d383
@@ -126,7 +137,14 @@ CHECKSUMS
   rubocop (1.92.0) sha256=2af68041fb2e70bd9321d0479b49fad07f8008a3d0758c83347b4917128c56e0
   rubocop-ast (1.50.0) sha256=b9ca88300da0803ee222ad20cdb30494c0a784eed06fdc35d254b06d662788db
   ruby-progressbar (1.13.0) sha256=80fc9c47a9b640d6834e0dc7b3c94c9df37f08cb072b7761e4a71e22cff29b33
+  ruby_ui (1.6.0) sha256=f845573284d39e391f3d7a1ed93ca3bc84f797ba094a7a2e91cf13ff11aa0550
   securerandom (0.4.1) sha256=cc5193d414a4341b6e225f0cb4446aceca8e50d5e1888743fac16987638ea0b1
+  sin_lru_redux (2.5.3) sha256=d9bcc184537cb0781cccfb283a18d36c5b820cf811b2637b398b55e98f4cecbd
+  tailwind_merge (1.5.6) sha256=bf9b492446af3caafb4a4976465153eb800f6b4df2538974dee0e4acc5457530
+  tailwindcss-ruby (4.3.5) sha256=e5f6fb317ea5db194671a56aee49ee13316b24a3f9da067ec4decaf9c40518cd
+  tailwindcss-ruby (4.3.5-aarch64-linux-gnu) sha256=aae5e9440d0502ece1ddef1624dfe279e9493acf1f3ce1cc7d87542df3c982e8
+  tailwindcss-ruby (4.3.5-arm64-darwin) sha256=de0e242baa47e42dd1dc364b94034cedfbbffa1a5832c6519f16ec5890f81e97
+  tailwindcss-ruby (4.3.5-x86_64-linux-gnu) sha256=500cd9659df2b4bdeaee30db317c913295eab23ef0d2d85e80f963814a5b6f5a
   unicode-display_width (3.3.0) sha256=4b7aa66a4b11db50f6f7e98411215cd0dd10eaecb665d36eec5bcacb3fa0b613
   unicode-emoji (4.3.0) sha256=11c02fa73290378c066bb0562cd4c87d8e1b706fbbe0059ca12746a4244de8ce
   uri (1.1.2) sha256=89292e98eabbef6248b0a0ed5e7e398e152f83f17560023a6d94a7f492b169fb

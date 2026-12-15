@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# How the ui starts (the Containerfile's CMD, both targets; on the host too): its styles built
+# (bin/tailwind: the ui, ruby_ui and every mounted plugin, which a release image only has at run
+# time, so a build at image build alone would miss their classes), then Puma. In development the
+# build keeps watching, so a view's new classes are there on the next request. A failed build
+# leaves the page with what it had (a release image's public/tailwind.css, or app.css alone).
+set -uo pipefail
+cd "$(dirname "$0")/.."
+bin/tailwind || echo "anfs-ui: bin/tailwind failed; the styles are what they were" >&2
+if [[ "${RACK_ENV:-development}" == development ]]; then
+  bin/tailwind --watch &
+fi
+exec bundle exec puma --pidfile "${TMPDIR:-/tmp}/puma.pid"

@@ -7,6 +7,7 @@ import KeysController from "./controllers/keys_controller.js"
 import LocalTimeController from "./controllers/local_time_controller.js"
 import SortController from "./controllers/sort_controller.js"
 import TipController from "./controllers/tip_controller.js"
+import RubyUiComboboxController from "./controllers/ruby_ui/combobox_controller.js"
 
 // Exported for the plugins: a plugin's public/index.js does
 //   import { application } from "/app.js"
@@ -19,3 +20,6 @@ application.register("keys", KeysController)
 application.register("local-time", LocalTimeController)
 application.register("sort", SortController)
 application.register("tip", TipController)
+// ruby_ui's components name their controllers ruby-ui--<name>: the ones copied from the gem
+// (public/controllers/ruby_ui/) are registered so
+application.register("ruby-ui--combobox", RubyUiComboboxController)

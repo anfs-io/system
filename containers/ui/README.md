@@ -14,7 +14,17 @@ Every Status header has a `?` in a circle beside its label (Spaces' Note too): i
 
 Packages are grouped by source, in the sources' order: a row per source (its name, how many packages, how many of each status) opens and closes its packages (`accordion` controller). The groups open are kept per browser (`localStorage`), so an update's re-render and the next visit keep them; without JS every group is open. Typing a filter opens the groups it matches in and hides the others; clearing it brings back the groups as they were. Sorting sorts within each group. A package's categories (`categories:` in its package.yml) are tags in the Categories column, filterable as `category:<name>`, and hovering (or focusing) its name shows its description (`description:`), with the browser's title as the fallback without JS.
 
-The accordion is ruby_ui's (rubyui.com) Accordion adapted, not the gem: its components carry Tailwind classes (merged by `tailwind_merge`) and its controller animates with the `motion` npm package, neither of which the ui has. The ui keeps its pattern (an item with an open value, a trigger and an icon, its chevron) in its own Phlex markup and CSS, on a table's `<tbody>` so the groups stay one sortable, filterable table.
+The accordion is still the ui's own (ruby_ui's Accordion's pattern in its Phlex markup and app.css, on a table's `<tbody>` so the groups stay one sortable, filterable table); pages move to ruby_ui gradually (below).
+
+## Styles: Tailwind and ruby_ui
+
+The ui is styled by Tailwind CSS 4 and [ruby_ui](https://rubyui.com)'s Phlex components (decided 2026-12-16), beside its hand-written `public/app.css`, which keeps working while pages move over one at a time.
+
+- **No Node.** Tailwind is the `tailwindcss-ruby` gem, which ships Tailwind's standalone binary. `bin/tailwind` builds from `assets/app.tailwind.css` (Tailwind's theme and utilities, no preflight: its reset would restyle every page app.css styles; `@source` the ui's `views/`, `lib/`, `app.rb`, `plugin_routes.rb`), adding the sources only known when it runs: ruby_ui's components in the installed gem, and **every plugin in `ANFS_UI_PLUGINS`**, so a plugin's classes exist. It writes `$TMPDIR/anfs-ui/tailwind.css` (`ANFS_UI_TAILWIND_CSS`; `/app` is read-only), served at `/tailwind.css`.
+- **The cascade** (`public/styles.css`, linked first): `@layer app, theme, base, components, utilities`, app.css imported into `app`, the lowest, so a utility class (a ruby_ui component's) wins over an app.css element rule (`button`, `th`). A plugin's `plugin.css` stays outside the layers and wins over both. ruby_ui's colour names (`bg-background`, `text-muted-foreground`, `border-border`, …) are mapped in `assets/app.tailwind.css` onto app.css's variables (`--surface`, `--text`, `--muted`, `--line`), so its components match the pages and follow the system's dark mode; its own `:root` block is not used (its `--muted` is a background, app.css's a text colour).
+- **Starting** (`bin/serve`, the Containerfile's CMD in both targets, and on the host): `bin/tailwind` once, then Puma. **Development** adds `bin/tailwind --watch` beside Puma. A watcher inside the podman machine on macOS never hears an edit made on the host (no inotify across the mount), so each page also rebuilds the CSS first when a ui or plugin source is newer than the build (`Anfs::Styles.refresh`, ~150 ms), and the layout links it as `/tailwind.css?v=<mtime>` with `data-turbo-track="reload"`, so a new build reloads the page at the next visit: edit a view's classes, reload, see them.
+- **Release**: the CSS is built at image build (`public/tailwind.css`) **and again at every start**, because plugins are mounted at `/plugins` when the container runs, after the image was built: a CSS built only at image build would miss every plugin's classes. The image's build is the fallback when the start's fails (`Anfs::Styles.file`); with neither, the pages have app.css alone.
+- **ruby_ui** (1.6, with `tailwind_merge`): its gem's own require defines nothing (its generator is Rails-only), so `lib/anfs/ruby_ui.rb` makes `RubyUI` a `Phlex::Kit` and requires every component from the gem (not `Codeblock`, which needs rouge). A view does `include RubyUI` and calls them by name, `Badge(variant: :outline, size: :sm, class: "px-0") { "ready" }` (classes merged: yours win), or `render RubyUI::Badge.new(...)`. A component's Stimulus controller works only when it is copied from the gem into `public/controllers/ruby_ui/` (imports pointed at `public/vendor/`, no import map) and registered in `app.js` as `ruby-ui--<name>`; until then its `data-action`s do nothing. Copied: `combobox` (with `@floating-ui/dom`, vendored in `public/vendor/floating-ui/`). Known gaps of 1.6: DataTableSearch's controller submits only on `input` (a select needs your own), DataTable's frame takes no attributes (render the `turbo-frame` yourself for `data-turbo-action="advance"`), its sort and page links target `_top`, DataTableSortHead replaces `class` instead of merging, its pagy adapter calls `pagy.items` (gone in pagy 9).
 
 ## Plugins
 
@@ -34,9 +44,9 @@ What `define`'s block gives:
 - `read(tool, *argv)`: the tool's `--json`, any shape (`Anfs::CLI#read`, beside the list-only `run`), through the toolkit API or from `ANFS_BIN`, kept 15 s and forgotten when a command started from the plugin ends. A tool outside the toolkit is reachable only as its package's `meta.rpc` allows (core AGENTS.md "The toolkit API").
 - `action name { |params| argv or nil }`: a form posted to `/<name>/action` with `verb=<name>` (and `subject`) runs the argv the block returns as a job (Activity lists it; the ui's checks: same origin, local unless `ANFS_UI_REMOTE_ACTIONS=1`); nil, or anything not an array of strings, is 422. The answer is a Turbo Stream into `#plugin-flash` (put `Views::PluginFlash.new` on the page); when the job ends the page is refreshed in place (a Turbo morph, the scroll kept).
 
-What every plugin may use: `Views::Markdown.new(text)` (kramdown; raw HTML in the text is shown as text, `javascript:` and other addresses dropped, ``` fences, task boxes), `Views::Sortable`, `Views::Help`, `Views::Clock`, `Views::PluginFlash`, the filter controller (`key:value` words over a row's `data-tokens`), badges (`badge tone-good|warn|bad|mute`), and the keyboard layer: every page's `<body>` has the `keys` controller (`public/controllers/keys_controller.js`, `public/keys.js`): J/K (and the arrows) move through the page's `data-keys-row` elements (`aria-selected`, a `keys:select` event on the row), Enter opens the selected one (`data-href`, else its first link), `/` goes to the filter, `?` lists the keys, Esc leaves a field, closes a popover or goes to the page's `data-keys-back`; any element with `data-key="s"` (`"mod+k"`, `"mod+shift+."`: ⌘ or Ctrl) and `data-key-label` is clicked by its key, the selected row's first. A plugin's `public/index.js` imports the ui's Stimulus application (`import { application } from "/app.js"`) and registers its controllers as `<name>--<controller>`. A plugin brings no gems: one it needs goes into this Gemfile, reviewed here. One that fails to load is skipped, named on the Overview with its error.
+What every plugin may use: Tailwind's utilities and ruby_ui's components (`include RubyUI`; "Styles" above: a plugin's files are scanned, so its classes exist), `Views::Markdown.new(text)` (kramdown; raw HTML in the text is shown as text, `javascript:` and other addresses dropped, ``` fences, task boxes), `Views::Sortable`, `Views::Help`, `Views::Clock`, `Views::PluginFlash`, the filter controller (`key:value` words over a row's `data-tokens`), badges (`badge tone-good|warn|bad|mute`), and the keyboard layer: every page's `<body>` has the `keys` controller (`public/controllers/keys_controller.js`, `public/keys.js`): J/K (and the arrows) move through the page's `data-keys-row` elements (`aria-selected`, a `keys:select` event on the row), Enter opens the selected one (`data-href`, else its first link), `/` goes to the filter, `?` lists the keys, Esc leaves a field, closes a popover or goes to the page's `data-keys-back`; any element with `data-key="s"` (`"mod+k"`, `"mod+shift+."`: ⌘ or Ctrl) and `data-key-label` is clicked by its key, the selected row's first. A plugin's `public/index.js` imports the ui's Stimulus application (`import { application } from "/app.js"`) and registers its controllers as `<name>--<controller>`. A plugin brings no gems: one it needs goes into this Gemfile, reviewed here. One that fails to load is skipped, named on the Overview with its error.
 
-On the host, `ANFS_UI_PLUGINS` is set by hand: `ANFS_UI_PLUGINS=~/.local/share/anfs/sources/stack/packages/chorus/ui bundle exec puma`.
+On the host, `ANFS_UI_PLUGINS` is set by hand: `ANFS_UI_PLUGINS=~/.local/share/anfs/sources/stack/packages/chorus/ui bin/serve`.
 
 ## Run
 
@@ -70,7 +80,7 @@ Or on the host, for quick work on it with the tools reachable:
 
 ```sh
 bundle install
-bundle exec puma        # http://localhost:9292, on the host's bus (its port file and users/reader)
+bin/serve               # the styles (bin/tailwind), then puma: http://localhost:9292, on the host's bus
 ```
 
 **The tools, two modes, one switch** (`Anfs::RPC.from_env`): with `ANFS_RPC_URL` set (`tcp://host:port` or `unix:///path`; pcm sets it from `container.yml`'s `toolkit: write`) every list and command goes through the toolkit API: lists as `{"run":[...]}`, commands as a stream with `yes`. The token line goes first when `ANFS_RPC_TOKEN` is set. Without it the tools run from `ANFS_BIN` (on the host). With neither, every panel says the tools are not reachable. A command that needs a terminal (exit 77) shows "Run this in a terminal: <command>"; a write refused under a read grant says so.
@@ -93,8 +103,8 @@ Reads and re-renders an event causes are coalesced: the first at once, then at m
 
 | Target | What |
 |---|---|
-| `dev` | Ruby and the gems (`bundle install` from `Gemfile.lock`), no app source. `compose.yml` builds it and mounts this directory read-only at `/app`, with `RACK_ENV=development` |
-| `release` | `dev` plus `COPY . /app`, `RACK_ENV=production`: what a published image will be |
+| `dev` | Ruby and the gems (`bundle install` from `Gemfile.lock`, Tailwind's binary among them), no app source. `compose.yml` builds it and mounts this directory read-only at `/app`, with `RACK_ENV=development`; `bin/serve` builds the styles, watches them and starts Puma |
+| `release` | `dev` plus `COPY . /app`, `RACK_ENV=production`, the styles built into `public/tailwind.css` (the fallback); `bin/serve` builds them again at start, with the plugins: what a published image will be |
 
 Gems are in the image (`/usr/local/bundle`) and puma writes only under `/tmp`, so `/app` stays read-only. In development `config.ru` reloads `views/` when a file changes (rack-unreloader), so a view edited on the host shows on the next request. `app.rb` and `lib/` hold the store, the hub and the poller's threads, which a reload would orphan: restart for those.
 
@@ -102,6 +112,7 @@ Gems are in the image (`/usr/local/bundle`) and puma writes only under `/tmp`, s
 |---|---|---|
 | `HOST` | `localhost` | Address to bind; `0.0.0.0` for every interface |
 | `PORT` | `9292` | Port to listen on |
+| `ANFS_UI_TAILWIND_CSS` | `$TMPDIR/anfs-ui/tailwind.css` | Where `bin/tailwind` writes the built CSS and the app reads it |
 | `ANFS_RPC_URL` | none | The toolkit API: `tcp://host:port` or `unix:///path`. Set, it replaces `ANFS_BIN` and `anfs.log` |
 | `ANFS_RPC_TOKEN` | none | Sent as the first line, `{"token":"..."}` (the macOS listener) |
 | `ANFS_BIN` | `~/.local/bin` | Where the tools are without `ANFS_RPC_URL`; when one is not there its panel says the tools are not reachable |
@@ -143,7 +154,8 @@ bin/plugin-spec ~/.local/share/anfs/sources/stack/packages/chorus/ui
 | `lib/anfs/jobs.rb` | Commands that change something, run in the background: a kind's row action, or any owner's argv (a plugin's) |
 | `lib/anfs/plugin.rb`, `plugin_routes.rb` | Plugins: the loader, `Anfs::Plugin.define`, and the app's side (routes, pages, actions) |
 | `bin/plugin-spec`, `spec/plugin_helper.rb` | A plugin's specs, with the ui's bundle |
+| `bin/serve`, `bin/tailwind`, `assets/app.tailwind.css`, `lib/anfs/styles.rb`, `lib/anfs/ruby_ui.rb` | Styles: how the ui starts, the Tailwind build, where it is, ruby_ui's components ("Styles") |
 | `views/` | Phlex components (`Views::Markdown`, `Views::PluginNav`, `Views::PluginFlash` for plugins); `Views::Sortable` (components.rb) makes a table sortable: `sortable_table(key)`, `sort_header(label, type:, help:)`, cells' `data-sort-value`; `Views::Help` a column's popover; `Views::Clock#clock(time)` writes a time for the browser to show in its zone |
-| `public/` | CSS, the Stimulus controllers (filter, sort, local-time, accordion, help, tip, keys), `keys.js` (what a key is called), `sort.js` (how values compare), `local_time.js` (how times show), `place.js` (where a popover or tooltip goes), vendored Turbo 8.0.23 and Stimulus 3.2.2 |
+| `public/` | CSS (`styles.css`: the layers; `app.css`), the Stimulus controllers (filter, sort, local-time, accordion, help, tip, keys; ruby_ui's in `controllers/ruby_ui/`), `keys.js` (what a key is called), `sort.js` (how values compare), `local_time.js` (how times show), `place.js` (where a popover or tooltip goes), vendored Turbo 8.0.23, Stimulus 3.2.2 and Floating UI 1.8.0 (`vendor/floating-ui/`, ruby_ui's popovers) |
 
 To add a kind of asset, add an entry to `KINDS`. To give its rows a button, give the entry an `action`. Nothing else needs to change.

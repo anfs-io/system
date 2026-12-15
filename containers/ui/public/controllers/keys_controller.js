@@ -100,7 +100,8 @@ export default class extends Controller {
   }
 
   filter() {
-    const input = document.querySelector("main [data-keys-filter], main input[type=search]")
+    // data-keys-filter first, wherever it is: a page may have other search fields (a menu's)
+    const input = document.querySelector("main [data-keys-filter]") ?? document.querySelector("main input[type=search]")
     if (!input) return false
     input.focus()
     input.select?.()

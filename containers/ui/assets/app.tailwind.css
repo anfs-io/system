@@ -1,0 +1,44 @@
+/* anfs-ui's Tailwind: what bin/tailwind builds (into Anfs::Styles.built, served at /tailwind.css;
+   public/styles.css puts it above app.css in the cascade). bin/tailwind's entry imports this and
+   adds the @source lines only known when it runs: ruby_ui's components in the installed gem, and
+   every mounted plugin (ANFS_UI_PLUGINS), so a plugin's classes exist.
+
+   Theme and utilities only, no preflight: Tailwind's reset would restyle every page app.css
+   styles. Pages move to utilities and ruby_ui gradually. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@source "../views";
+@source "../lib";
+@source "../app.rb";
+@source "../plugin_routes.rb";
+
+/* ruby_ui's colour names on the ui's own variables (app.css: light-dark()), so its components
+   match the pages and follow the system's dark mode. Not its :root block: its --muted (a
+   background) is not app.css's --muted (a text colour). */
+@theme inline {
+  --color-background: var(--surface);
+  --color-foreground: var(--text);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--text);
+  --color-primary-foreground: var(--surface);
+  --color-secondary: var(--bg);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--bg);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--bg);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--bad);
+  --color-destructive-foreground: var(--surface);
+  --color-warning: var(--warn);
+  --color-warning-foreground: var(--surface);
+  --color-success: var(--good);
+  --color-success-foreground: var(--surface);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--muted);
+}

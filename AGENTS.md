@@ -1242,6 +1242,14 @@ This repo (`core/`) contains:
 - `containers/ui/` — anfs-ui, the toolkit's dashboard (Roda, Phlex, Puma), a pcm service the
   `chorus` stack runs (`pcm up ui` on the base). Its `Containerfile` has a `dev` target (Ruby and the gems; compose mounts the
   directory read-only at `/app` and `views/` reload) and a `release` one (the source copied in).
+  Styled by Tailwind 4 (the `tailwindcss-ruby` gem's standalone binary, no Node) and ruby_ui's Phlex
+  components (`include RubyUI`, `lib/anfs/ruby_ui.rb`), beside app.css (in the lowest cascade layer,
+  `public/styles.css`) while pages move over: both targets start with `bin/serve`, which builds the
+  CSS with `bin/tailwind` over the ui, the ruby_ui gem and every plugin in `ANFS_UI_PLUGINS` (mounted
+  at run time, so a release image builds again at start; its image-build CSS is the fallback) into
+  `$TMPDIR/anfs-ui/tailwind.css`, then Puma; in development it also watches, and a page rebuilds it
+  when a source is newer (a watcher in the podman machine misses host edits on macOS). The ui's
+  README, "Styles".
   Its own suite: `cd containers/ui && bundle exec rspec && bundle exec rubocop` (or in its dev
   image: `podman run --rm -v $PWD:/app:ro localhost/anfs-ui:dev bundle exec rspec`); a plugin's,
   `containers/ui/bin/plugin-spec <plugin dir>`. Plugins (other packages' pages, `meta.ui.plugin`)

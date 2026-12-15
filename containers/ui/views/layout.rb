@@ -35,7 +35,12 @@ module Views
           meta(name: "turbo-refresh-scroll", content: "preserve")
           title { "#{@title} · anfs" }
           link(rel: "icon", href: "/favicon.svg", type: "image/svg+xml")
-          link(rel: "stylesheet", href: "/app.css")
+          # app.css under Tailwind's layers (public/styles.css), Tailwind (tracked: a new build is a
+          # reload on the next Turbo visit), then the plugins' own
+          link(rel: "stylesheet", href: "/styles.css")
+          if (styles = Anfs::Styles.href)
+            link(rel: "stylesheet", href: styles, data: { turbo_track: "reload" })
+          end
           @nav.stylesheets.each { link(rel: "stylesheet", href: it) }
           script(type: "module", src: "/app.js")
           @nav.scripts.each { script(type: "module", src: it) }
