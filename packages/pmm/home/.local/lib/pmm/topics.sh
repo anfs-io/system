@@ -234,8 +234,10 @@ provision/*
                        _FILES and _SSH_PUBKEY
   50-toolkit.anfs      installs the anfs toolkit as the image's user. YAML:
                        sources: pushed (the guest clones them; the default) |
-                       host (this machine's clones are copied in), repo:
-                       <url>, packages: [...], installer: <url>
+                       host (this machine's clones are copied in and
+                       install.sh --sources links them; no user.list is
+                       written), repo: <url> (host: or a host source's
+                       alias), packages: [...], installer: <url>
 
 files/      copied to the guest for the steps ($ANFS_IMAGE_FILES)
 test.sh     what `pmm image test` runs: the image's, else the nearest up its
