@@ -1,13 +1,36 @@
 # frozen_string_literal: true
 
 module Views
+  # A status as a badge (ruby_ui's): one colour language for every kind, from its tone
+  # (Anfs.tone: good, warn, bad, mute). tone: gives one for a text that is no status (a plugin's).
   class Badge < Phlex::HTML
-    def initialize(status)
+    VARIANTS = { good: :success, warn: :warning, bad: :destructive, mute: :outline }.freeze
+
+    def initialize(status, tone: nil, title: nil)
       @status = status.to_s
+      @tone = (tone || Anfs.tone(@status)).to_sym
+      @title = title
     end
 
     def view_template
-      span(class: "badge tone-#{Anfs.tone(@status)}") { @status }
+      render RubyUI::Badge.new(variant: VARIANTS.fetch(@tone, :outline), size: :sm, title: @title,
+                               class: "badge tone-#{@tone} whitespace-nowrap font-normal") { @status }
+    end
+  end
+
+  # Until a list first arrives: its shape (ruby_ui's Skeleton), not a word. lines: how many
+  class Loading < Phlex::HTML
+    WIDTHS = %w[w-full w-2/3 w-1/2 w-5/6 w-3/4].freeze
+
+    def initialize(lines: 3, height: "h-3")
+      @lines = lines
+      @height = height
+    end
+
+    def view_template
+      div(class: "loading space-y-2", aria_busy: "true", aria_label: "Loading") do
+        @lines.times { render RubyUI::Skeleton.new(class: "#{@height} #{WIDTHS[it % WIDTHS.size]}") }
+      end
     end
   end
 

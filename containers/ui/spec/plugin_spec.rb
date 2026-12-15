@@ -56,10 +56,10 @@ RSpec.describe "a ui plugin" do
   it "adds its nav entries after the kinds, before Events, with a count, the current one marked" do
     get "/hello/waiting"
 
-    nav = last_response.body[%r{<nav>.*</nav>}m]
-    expect(nav).to include('<a href="/hello" class="plugin-nav">Hello</a>')
-    expect(nav).to include('<a href="/hello/waiting" class="plugin-nav" aria-current="page">Waiting' \
-                           '<span class="count">2</span>')
+    nav = last_response.body[%r{<nav class="site-nav.*</nav>}m]
+    expect(nav).to match(%r{<a href="/hello" class="plugin-nav [^"]*">Hello</a>})
+    waiting = %r{<a href="/hello/waiting" class="plugin-nav [^"]*" aria-current="page">Waiting<span class="count }
+    expect(nav).to match(waiting).and match(%r{<span class="count [^"]*">2</span>})
     expect(nav.index("/skills")).to be < nav.index("/hello")
     expect(nav.index("/hello")).to be < nav.index("/events")
   end

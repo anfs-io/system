@@ -16,7 +16,7 @@ module Views
       div(id: "overview") do
         a(href: "/events") { render BusLine.new(bus: @bus) }
         plugin_failures
-        section(class: "tiles") do
+        section(class: "tiles mb-7 grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(210px,1fr))]") do
           Anfs::KINDS.each_value { |kind| tile(kind, @store[kind.key]) }
         end
         matrix
@@ -35,28 +35,34 @@ module Views
       end
     end
 
+    # A kind as a card (ruby_ui's): its count, a bar of its statuses, each status a link to them
     def tile(kind, snapshot)
-      article(class: "tile") do
-        a(href: "/#{kind.key}", class: "tile-head") do
-          span { kind.label }
-          strong { snapshot&.result&.ok? ? snapshot.result.rows.size.to_s : "–" }
+      render RubyUI::Card.new(class: "tile rounded-lg p-4 shadow-xs transition-colors hover:border-ring") do
+        a(href: "/#{kind.key}", class: "tile-head mb-3 flex items-baseline justify-between hover:no-underline") do
+          span(class: "text-sm font-medium text-muted-foreground") { kind.label }
+          strong(class: "text-2xl leading-none font-semibold tabular-nums") do
+            snapshot&.result&.ok? ? snapshot.result.rows.size.to_s : "–"
+          end
         end
         if snapshot.nil?
-          p(class: "muted") { "Loading…" }
+          render Loading.new
         elsif snapshot.result.ok?
           breakdown(kind, Anfs.tally(kind, snapshot.result.rows))
         else
-          p(class: "tone-bad") { snapshot.result.error.lines.first }
+          p(class: "tone-bad m-0 text-xs [overflow-wrap:anywhere]") { snapshot.result.error.lines.first }
         end
       end
     end
 
     def breakdown(kind, tally)
       render Bar.new(tally)
-      ul(class: "legend") do
+      ul(class: "legend m-0 mt-2.5 list-none space-y-0.5 p-0 text-xs") do
         tally.each do |status, count|
           li do
-            a(href: filter_href(kind, "status", status), class: "tone-#{Anfs.tone(status)}") { "#{count} #{status}" }
+            a(href: filter_href(kind, "status", status), class: "tone-#{Anfs.tone(status)}") do
+              span(class: "tabular-nums") { count.to_s }
+              plain " #{status}"
+            end
           end
         end
       end

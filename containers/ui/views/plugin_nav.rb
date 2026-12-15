@@ -14,10 +14,14 @@ module Views
 
     def view_template
       entries.each do |plugin, nav|
-        a(href: nav.path, class: "plugin-nav", **(nav == here ? { aria_current: "page" } : {})) do
+        a(href: nav.path, class: "plugin-nav #{Layout::LINK}", **(nav == here ? { aria_current: "page" } : {})) do
           plain nav.label
           count = plugin.count(nav)
-          span(class: "count") { count.to_s } if count.is_a?(Integer) && count.positive?
+          if count.is_a?(Integer) && count.positive?
+            span(class: "count ml-1.5 rounded-full bg-warning px-1.5 text-xs font-semibold text-warning-foreground") do
+              count.to_s
+            end
+          end
         end
       end
     end

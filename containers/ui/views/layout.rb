@@ -13,6 +13,11 @@ module Views
   class Layout < Phlex::HTML
     register_element :turbo_stream_source
 
+    # The nav's links, a plugin's too (PluginNav)
+    LINK = "rounded-md px-2.5 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground " \
+           "hover:no-underline aria-[current=page]:bg-accent aria-[current=page]:font-medium " \
+           "aria-[current=page]:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+
     # nav: the plugins' entries and assets (PluginNav)
     def initialize(title:, show:, nonce:, content:, nav: PluginNav.new)
       @title = title
@@ -35,6 +40,7 @@ module Views
           meta(name: "turbo-refresh-scroll", content: "preserve")
           title { "#{@title} · anfs" }
           link(rel: "icon", href: "/favicon.svg", type: "image/svg+xml")
+          script(src: "/theme.js")
           # app.css under Tailwind's layers (public/styles.css), Tailwind (tracked: a new build is a
           # reload on the next Turbo visit), then the plugins' own
           link(rel: "stylesheet", href: "/styles.css")
@@ -56,15 +62,30 @@ module Views
 
     private
 
+    # One bar, sticky: the brand, the kinds, the plugins' pages, then Events, Activity and the theme.
+    # A phone scrolls it sideways.
     def navigation
-      nav do
-        a(href: "/", class: "brand", **current("overview")) { "anfs" }
+      nav(class: "site-nav sticky top-0 z-30 flex items-center gap-0.5 overflow-x-auto whitespace-nowrap border-b " \
+                 "border-border bg-background/90 px-4 py-2 backdrop-blur") do
+        a(href: "/", class: "brand mr-3 px-2 text-base font-bold tracking-tight", **current("overview")) { "anfs" }
         Anfs::KINDS.each_value do |kind|
-          a(href: "/#{kind.key}", **current(kind.key)) { kind.label }
+          a(href: "/#{kind.key}", class: LINK, **current(kind.key)) { kind.label }
         end
         render @nav
-        a(href: "/events", class: "activity", **current("events")) { "Events" }
-        a(href: "/jobs", **current("jobs")) { "Activity" }
+        a(href: "/events", class: "activity ml-auto #{LINK}", **current("events")) { "Events" }
+        a(href: "/jobs", class: LINK, **current("jobs")) { "Activity" }
+        theme_toggle
+      end
+    end
+
+    # ruby_ui's ThemeToggle: dark or light, kept in the browser (public/theme.js applies it early)
+    def theme_toggle
+      render RubyUI::ThemeToggle.new(class: "theme-toggle ml-1 text-muted-foreground", title: "Dark or light") do
+        svg(xmlns: "http://www.w3.org/2000/svg", viewbox: "0 0 24 24", fill: "none", stroke: "currentColor",
+            stroke_width: "2", stroke_linecap: "round", stroke_linejoin: "round", class: "size-4",
+            aria_hidden: "true") do |s|
+          s.path(d: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z")
+        end
       end
     end
 

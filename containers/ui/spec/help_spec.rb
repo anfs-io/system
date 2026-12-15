@@ -22,6 +22,11 @@ RSpec.describe "help and the packages page" do
     last_response.body
   end
 
+  # A status's badge (Views::Badge: ruby_ui's, its tone a class)
+  def badge(status)
+    %r{<span class="[^"]*badge tone-#{Anfs.tone(status)}[^"]*">#{Regexp.escape(CGI.escapeHTML(status))}</span>}
+  end
+
   # The popover with id, as one string.
   def popover(page, id) = page[%r{<div id="#{id}" popover class="help-pop".*?</dl></div>}m]
 
@@ -35,7 +40,7 @@ RSpec.describe "help and the packages page" do
       help = popover(page, id)
       expect(help).to include("<strong>#{kind.label}: Status</strong>")
       kind.meanings.each do |status, meaning|
-        expect(help).to include(%(<dt><span class="badge tone-#{Anfs.tone(status)}">#{CGI.escapeHTML(status)}</span>))
+        expect(help).to match(/<dt>#{badge(status)}/)
         expect(help).to include("<dd>#{CGI.escapeHTML(meaning)}</dd>")
       end
     end
@@ -48,7 +53,7 @@ RSpec.describe "help and the packages page" do
       Rack::MockRequest.new(images_app).get("/images", "HTTP_HOST" => "localhost").body
     end
     help = popover(page, "help-images-status")
-    expect(help).to include('<span class="badge tone-warn">stale</span>', "changed since", "Build makes it again")
+    expect(help).to match(badge("stale")).and include("changed since", "Build makes it again")
   end
 
   it "explains Spaces' Note column, each note in code" do
@@ -62,7 +67,7 @@ RSpec.describe "help and the packages page" do
     help = popover(body("/jobs"), "help-jobs-status")
     expect(body("/jobs")).to include('popovertarget="help-jobs-status"')
     Anfs::Jobs::STATUSES.values.reduce({}, :merge).each_key do |status|
-      expect(help).to include(%(<span class="badge tone-#{Anfs.tone(status)}">#{status}</span>))
+      expect(help).to match(badge(status))
     end
   end
 

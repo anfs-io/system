@@ -9,6 +9,15 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 
+/* Dark mode: the system's (app.css: color-scheme: light dark, light-dark() colours), or the nav's
+   toggle (ruby_ui's ThemeToggle: .dark or .light on <html>, public/theme.js before the paint).
+   dark: utilities follow the same class. */
+@custom-variant dark (&:where(.dark, .dark *));
+@layer base {
+  :root.dark { color-scheme: dark; }
+  :root.light { color-scheme: light; }
+}
+
 @source "../views";
 @source "../lib";
 @source "../app.rb";
