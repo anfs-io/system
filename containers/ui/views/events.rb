@@ -6,12 +6,16 @@ module Views
   class BusLine < Phlex::HTML
     include Clock
 
+    # The state at a glance: a dot in its tone, pulsing while it connects
+    TONES = { connected: "bg-success", broken: "bg-destructive", unreachable: "bg-destructive" }.freeze
+
     def initialize(bus:)
       @bus = bus
     end
 
     def view_template
-      p(class: "bus") do
+      p(class: "bus flex flex-wrap items-center gap-x-1") do
+        dot
         case @bus.state
         when :connected
           span(class: "tone-good") { "Bus connected" }
@@ -35,6 +39,13 @@ module Views
         end
       end
     end
+
+    private
+
+    def dot
+      span(class: "mr-1 inline-block size-2 shrink-0 rounded-full #{TONES.fetch(@bus.state, "bg-ring animate-pulse")}",
+           aria_hidden: "true")
+    end
   end
 
   # The latest events from the bus, newest first: the bus made visible.
@@ -49,8 +60,16 @@ module Views
 
     def view_template
       section(id: "events", class: "panel") do
+        header(class: "page-head") do
+          h1 { "Events" }
+          code { "anfs events ls" }
+        end
         render BusLine.new(bus: @bus)
-        next p(class: "muted") { "No events since the dashboard started." } if @events.empty?
+        if @events.empty?
+          next render RubyUI::Card.new(class: "empty max-w-2xl rounded-lg p-5 text-muted-foreground shadow-xs") do
+            "No events since the dashboard started."
+          end
+        end
 
         div(class: "scroll") do
           sortable_table("events") do
@@ -72,7 +91,7 @@ module Views
     def event_row(entry)
       tr do
         td(data: { sort_value: sort_value(entry.time) }) { clock(entry.time) }
-        td { code { entry.type } }
+        td { code(class: "rounded bg-muted px-1.5 py-0.5") { entry.type } }
         td { entry.subject || span(class: "muted") { "–" } }
         td { entry.space }
         td { entry.by }

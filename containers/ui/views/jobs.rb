@@ -28,9 +28,12 @@ module Views
 
     def view_template
       section(id: "jobs", class: "panel") do
+        header(class: "page-head") do
+          h1 { "Activity" }
+          span(class: "muted") { "Commands started from this dashboard, newest first; a restart of the ui clears it." }
+        end
         next empty if @jobs.empty?
 
-        p(class: "muted") { "Commands started from this dashboard, newest first. Cleared when the ui restarts." }
         div(class: "scroll") do
           sortable_table("jobs") do
             thead do
@@ -56,9 +59,11 @@ module Views
 
     # What would show here, where to start one, and that a restart clears it.
     def empty
-      div(class: "empty") do
-        p { "Nothing yet. Commands you start from this dashboard show here, with their output:" }
-        ul do
+      render RubyUI::Card.new(class: "empty max-w-2xl rounded-lg p-5 shadow-xs") do
+        p(class: "mt-0 font-medium") do
+          "Nothing yet. Commands you start from this dashboard show here, with their output:"
+        end
+        ul(class: "space-y-1 pl-5 [&_a]:font-medium [&_a]:underline [&_a]:underline-offset-4") do
           Anfs::KINDS.each_value.select(&:action).each do |kind|
             li do
               a(href: "/#{kind.key}") { kind.label }
@@ -66,11 +71,9 @@ module Views
             end
           end
         end
-        p(class: "muted") do
-          "The list is in memory: a restart of the ui clears it. Commands run in a terminal are not listed."
-        end
+        p(class: "muted mb-0") { "Commands run in a terminal are not listed." }
         unless @may_act
-          p(class: "muted") do
+          p(class: "muted mb-0") do
             plain "This browser sees no buttons: only the machine running the ui does, unless "
             code { "ANFS_UI_REMOTE_ACTIONS=1" }
             plain "."
@@ -107,7 +110,7 @@ module Views
           render Badge.new(@job.status == "failed" && @job.exit_code ? "failed (exit #{@job.exit_code})" : @job.status)
           a(href: @job.back.first, class: "muted") { @job.back.last } if @job.back
         end
-        pre(class: "output") { @job.output.join("\n") }
+        pre(class: "output shadow-xs") { @job.output.join("\n") }
       end
     end
   end

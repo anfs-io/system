@@ -94,24 +94,11 @@ caption.sort-control { display: none; caption-side: top; text-align: left; }
 .page-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 16px; margin-bottom: 16px; }
 .page-head h1 { margin: 0; font-size: 20px; }
 .page-head code { color: var(--muted); }
-.page-head input {
-  flex: 1 1 260px;
-  max-width: 420px;
-  margin-left: auto;
-  padding: 6px 10px;
-  font: inherit;
-  color: inherit;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
 
 .panel > p { font-size: 12px; margin: 8px 2px; }
 .empty { max-width: 640px; }
 .empty p, .empty ul { margin: 8px 2px; }
 .empty li { margin: 4px 0; }
-.failure { border: 1px solid var(--bad); border-radius: 8px; padding: 12px 16px; background: var(--surface); }
-.failure pre { margin: 8px 0 0; white-space: pre-wrap; }
 
 td.action { text-align: right; white-space: nowrap; }
 td.action form { display: inline; margin-left: 8px; }
@@ -246,7 +233,6 @@ tbody[data-state="closed"] > tr:not(.group) { display: none; }
   main { padding: 12px; }
   th, td { padding: 6px 8px; }
   .matrix td { min-width: 64px; }
-  .page-head input { flex-basis: 100%; max-width: none; margin-left: 0; }
   td.action form { margin-left: 4px; }
 
   /* A listing row becomes a card: its first cell as the title, the rest

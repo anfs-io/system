@@ -20,7 +20,7 @@ module Views
     def view_template
       section(id: "panel-#{@kind.key}", class: "panel") do
         if @snapshot.nil?
-          p(class: "muted") { "Loading…" }
+          div(class: "scroll p-4") { render Loading.new(lines: 6, height: "h-4") }
         elsif @snapshot.result.ok?
           listing
         else
@@ -89,7 +89,10 @@ module Views
       form(method: "post", action: "/#{@kind.key}/action", data: confirmation(verb, subject)) do
         input(type: "hidden", name: "verb", value: verb)
         input(type: "hidden", name: "subject", value: subject)
-        button { verb.capitalize }
+        render RubyUI::Button.new(type: :submit, variant: :outline, size: :sm,
+                                  class: "h-7 min-w-17 px-2.5 #{"text-destructive" if verb == "remove"}") do
+          verb.capitalize
+        end
       end
     end
 
@@ -117,9 +120,8 @@ module Views
     def failure(result)
       return terminal(result) if result.needs_terminal?
 
-      div(class: "failure") do
-        strong { "#{@kind.command} failed#{" (exit #{result.exit_code})" if result.exit_code}" }
-        pre { result.error }
+      alert(:destructive, "#{@kind.command} failed#{" (exit #{result.exit_code})" if result.exit_code}") do
+        pre(class: "m-0 whitespace-pre-wrap") { result.error }
       end
     end
   end
@@ -212,10 +214,17 @@ module Views
     end
 
     def terminal(result)
-      div(class: "failure") do
-        strong { "Run this in a terminal:" }
-        pre { Array(result.command).join(" ") }
-        p(class: "muted") { result.error }
+      alert(:warning, "Run this in a terminal:") do
+        pre(class: "m-0 whitespace-pre-wrap text-foreground") { Array(result.command).join(" ") }
+        p(class: "muted m-0 mt-1") { result.error }
+      end
+    end
+
+    # ruby_ui's Alert: why a list could not be read, and what to do
+    def alert(variant, title, &)
+      render RubyUI::Alert.new(variant:, class: "failure") do
+        render RubyUI::AlertTitle.new(class: "mb-1 font-semibold") { title }
+        render(RubyUI::AlertDescription.new(class: "text-sm"), &)
       end
     end
   end
@@ -233,9 +242,14 @@ module Views
         header(class: "page-head") do
           h1 { @kind.label }
           code { @kind.command }
-          input(type: "search", name: "q", value: @query, placeholder:,
-                autocomplete: "off", data: { filter_target: "input", action: "input->filter#apply" })
-          span(class: "muted", data: { filter_target: "count" })
+          div(class: "relative ml-auto w-full max-w-md basis-64 grow sm:w-auto") do
+            render RubyUI::Input.new(type: "search", name: "q", value: @query, placeholder:, autocomplete: "off",
+                                     aria_label: "Filter #{@kind.label}", class: "pr-8",
+                                     data: { filter_target: "input", action: "input->filter#apply" })
+            kbd(class: "pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground",
+                aria_hidden: "true") { "/" }
+          end
+          span(class: "muted tabular-nums", data: { filter_target: "count" })
         end
         render @panel
       end

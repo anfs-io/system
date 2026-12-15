@@ -316,8 +316,8 @@ RSpec.describe App do
       get "/jobs"
 
       expect(last_response.body).to include('id="jobs"', "ppm install -y stack/node", "failed")
-      expect(last_response.body).to include("Commands started from this dashboard, newest first. " \
-                                            "Cleared when the ui restarts.")
+      expect(last_response.body).to include("Commands started from this dashboard, newest first; " \
+                                            "a restart of the ui clears it.")
       expect(last_response.body).not_to include("Nothing yet")
       expect(last_response.body).to include('<a href="/jobs/ab12" class="reason">ppm: &lt;no&gt;</a>')
     end
