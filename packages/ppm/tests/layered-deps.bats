@@ -288,6 +288,8 @@ core_layer_first() {
   [[ "$output" == *"  core/base     failed     its install hooks exited 3"*"brew: SHA256 mismatch"*"log: "*"/runs/"*".log"* ]]
   [[ "$output" == *"Installed 2 of 3 packages"* ]]
   [[ "$output" == *"next: ppm install -v core/base" ]]
+  # any package failed is the run failed (anfs-eokn): pmm provision reads the exit
+  [ "$status" -eq 1 ]
   # -v: the hook's output shown, indented (core/base was recorded: it runs again named)
   ANFS_VERBOSE=true run cmd_install core/base
   [[ "$output" == *"                brew: SHA256 mismatch"* ]]

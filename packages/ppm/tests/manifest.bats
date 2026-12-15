@@ -342,7 +342,8 @@ op_pkg() {
   pkg stack good "depends: [bad]"
   file stack good .goodrc g
   run cmd_install stack/good
-  [ "$status" -eq 0 ]
+  # the others install; the run failed (anfs-eokn)
+  [ "$status" -eq 1 ]
   # its line says it failed; the errors are its note, after the summary (06's A8)
   [[ "$output" == *"  stack/bad "*"failed     invalid package.yml"* ]]
   [[ "$output" == *"note stack/bad: ERROR: invalid package.yml, not installed:"* ]]

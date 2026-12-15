@@ -114,7 +114,10 @@ cmd_install() {
     anfs_summary "Installed $n $word"
   fi
   flush_user_messages
-  [[ ${#PPM_FAILED[@]} -eq 0 ]] || anfs_next "ppm install -v ${PPM_FAILED[0]}"
+  # any package failed is the run failed (anfs-eokn): pmm provision and a stack read the exit
+  [[ ${#PPM_FAILED[@]} -gt 0 ]] || return 0
+  anfs_next "ppm install -v ${PPM_FAILED[0]}"
+  return 1
 }
 
 # Run a command in $HOME (mise reads the global config there)
