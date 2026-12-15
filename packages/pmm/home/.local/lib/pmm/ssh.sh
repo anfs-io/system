@@ -64,7 +64,10 @@ EXEC
 x="$(dirname "$0")/exec"
 [[ $# -eq 2 && -e "$1" ]] || { echo "usage: push <local path> <guest path>" >&2; exit 64; }
 if [[ -d "$1" ]]; then
-  tar -C "$1" -cf - . | "$x" sh -c 'mkdir -p "$1" && tar -C "$1" --no-same-owner -xf -' sh "$2"
+  # No Mac metadata (anfs-njkz): macOS's bsdtar writes each file's xattrs as an AppleDouble ._
+  # entry (COPYFILE_DISABLE stops it) and as pax headers (--no-xattrs), which a Linux guest's GNU
+  # tar extracts as files or warns about; a ._ file already in the tree is not sent either
+  COPYFILE_DISABLE=1 tar -C "$1" --no-xattrs --exclude='._*' -cf - . | "$x" sh -c 'mkdir -p "$1" && tar -C "$1" --no-same-owner -xf -' sh "$2"
 else
   "$x" sh -c 'mkdir -p "$(dirname "$1")" && cat > "$1"' sh "$2" < "$1"
 fi

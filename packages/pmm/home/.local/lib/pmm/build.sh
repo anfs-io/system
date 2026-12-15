@@ -204,7 +204,7 @@ _build_qemu() {
       fedora) render "$(img_answer_file "$id")" > "$BUILD_W/inject/ks.cfg" ;;
     esac
     cp "$sshkey.pub" "$BUILD_W/inject/pmm/authorized_keys"
-    ( cd "$BUILD_W/inject" && find . -mindepth 1 |
+    ( cd "$BUILD_W/inject" && find . -mindepth 1 | COPYFILE_DISABLE=1 \
         bsdtar --format newc --uid 0 --gid 0 --uname root --gname root -cf - -T - ) | gzip -9n > "$BUILD_W/inject.cpio.gz"
     cat "$BUILD_W/$INST_INITRD" "$BUILD_W/inject.cpio.gz" > "$BUILD_W/initrd"
 

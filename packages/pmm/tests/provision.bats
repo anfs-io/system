@@ -127,6 +127,29 @@ local_ssh() {
   not ls "$PMM_DATA_HOME"/images/d/arm64/*.qcow2* 2>/dev/null
 }
 
+@test "push from macOS: no AppleDouble ._ files in the guest for a tree whose files carry xattrs (anfs-njkz)" {
+  command -v xattr >/dev/null 2>&1 || skip "no xattr: not macOS, where bsdtar writes ._ entries"
+  local_ssh
+  echo key > "$T/k"; echo pub > "$T/k.pub"
+  guest_ssh_qemu "$T/g" "$T/k" 2222 pmm
+  mkdir -p "$T/tree/sub" "$T/tree2"
+  echo one > "$T/tree/a"; echo two > "$T/tree/sub/b"
+  xattr -w com.apple.provenance x "$T/tree/a"
+  xattr -w com.apple.provenance x "$T/tree/sub/b"
+  # a ._ file already in the tree (a copy from a FAT disk) is left behind too
+  echo junk > "$T/tree/._c"
+  # the guest's tar (GNU tar in a Linux guest extracts ._ entries as files): what arrives, kept;
+  # macOS's own tar would fold them back into xattrs and hide them
+  mkdir -p "$T/gtar"
+  printf '#!/bin/bash\nfor a in "$@"; do [[ "$a" != -xf ]] || { cat > "%s/stream"; exit 0; }; done\nexec /usr/bin/tar "$@"\n' "$T" > "$T/gtar/tar"
+  chmod +x "$T/gtar/tar"
+  PATH="$T/gtar:$PATH" "$T/g/push" "$T/tree" "$T/guest/tree"
+  # the raw stream (tar headers name each entry in plain bytes)
+  grep -aq 'sub/b' "$T/stream"
+  not grep -aq '\._' "$T/stream"
+  not grep -aq 'xattr\.com\.apple' "$T/stream"
+}
+
 @test "the two guest scripts: arguments arrive as they were given, stdin passes through, push copies a file and a tree" {
   local_ssh
   echo key > "$T/k"; echo pub > "$T/k.pub"
