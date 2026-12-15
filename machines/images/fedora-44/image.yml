@@ -1,22 +1,12 @@
-# Fedora 44 Server from the netinst ISO. Everything the build reads is in this directory:
-# kickstart.ks (rendered with vars: below), provision/, test.sh. `pmm image show fedora-44` lists it.
-version: 0.1.0
-description: Fedora 44 base image
+# Fedora 44 from Fedora's own Cloud Base image (Generic qcow2: cloud-init built in, no installer).
+# What machines run from: a machine's user_data: is its first boot (units/machines/09).
+# Everything the build reads is in this directory: provision/, test.sh. `pmm image show
+# fedora-44` lists it. The installer build, for exports and hardware, is fedora-44-netinst.
+version: 0.2.0
+description: Fedora 44 base image (Fedora Cloud Base)
 distro: fedora
 arch: [arm64, amd64]
 # a release in the ISO catalog (isos/isos.yml; `iso catalog ls`), which pins its sha256 per arch
-iso:
-  arm64: fedora-server-netinst@44
-  amd64: fedora-server-netinst@44
-# what the build runs with: Anaconda needs more than pmm's 2048 MB
-build:
-  memory: 4096
-timeouts:
-  install: 3600
-# what kickstart.ks's ${VAR}s are replaced with. pmm adds USER, FULLNAME, KS_PASSWORD,
-# SSH_PUBKEY, IMAGE and ARCH; a name the file uses that is in neither fails the build
-vars:
-  HOSTNAME: fedora
-  LOCALE: en_US.UTF-8
-  KEYBOARD: us
-  TIMEZONE: UTC
+cloud_image:
+  arm64: fedora-cloud-base@44
+  amd64: fedora-cloud-base@44

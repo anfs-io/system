@@ -224,14 +224,18 @@ teardown() {
   [[ "$output" == *"machine 'nope' not found"* ]]
 }
 
-@test "shell and exec: the command goes to the machine's port as its user, or as -u" {
+@test "shell and exec: the command goes to the machine's port as its user, or as -u; exec's argv as given, shell's a line" {
   cli_call run deb >/dev/null
   : > "$PMM_CALLS"
   cli_call exec deb -- uname -a
-  grep -qx "ssh uname -a" "$PMM_CALLS"
+  grep -qx "ssh 'uname' '-a'" "$PMM_CALLS"
+  # each word one argument: quoted for the guest's shell, a quote in one too, an empty one kept
   : > "$PMM_CALLS"
-  cli_call shell deb -- ls -l /tmp     # shell with a command is exec
-  grep -qx "ssh ls -l /tmp" "$PMM_CALLS"
+  cli_call exec deb -- printf '%s\n' 'a b' '$HOME' "it's" ''
+  grep -qxF "ssh 'printf' '%s\n' 'a b' '\$HOME' 'it'\\''s' ''" "$PMM_CALLS"
+  : > "$PMM_CALLS"
+  cli_call shell deb -- 'cd /tmp && ls' -l   # shell with a command: a line the guest's shell parses
+  grep -qx "ssh cd /tmp && ls -l" "$PMM_CALLS"
   run cli_call exec deb
   [ "$status" -eq 64 ]
   run cli_call exec deb --

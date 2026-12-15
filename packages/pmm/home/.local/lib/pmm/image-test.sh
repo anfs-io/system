@@ -29,6 +29,10 @@ test_one() {
   [[ "$arch" == arm64 ]] && { cp "${disk%.qcow2}-efivars.fd" "$w/efivars.fd"; chmod u+w "$w/efivars.fd"; }
   qemu_argv "$arch" "$(img_setting "$id" .build.cpus 2)" "$(img_setting "$id" .build.memory 2048)" "$disk" "$w/efivars.fd" "$port"
   QEMU_ARGV+=(-snapshot)
+  if img_cloud "$id"; then
+    img_seed "$id" "$w" "pmm-test-$(seed_hostname "$name")-$arch-$key-$(date +%s)" "$sshkey.pub"
+    qemu_argv_seed "$w/seed.iso" "$disk"
+  fi
   qemu_argv_io false "$w/serial.log" "$sock"
   echo "== test $id ($arch, $key) with $(tilde "$script")"
   "${QEMU_ARGV[@]}" &

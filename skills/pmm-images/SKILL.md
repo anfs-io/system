@@ -1,6 +1,6 @@
 ---
 name: pmm-images
-description: "Create or edit pmm VM image definitions — the image.yml, answer file (preseed.cfg / kickstart.ks), provision steps, files/, test.sh and README in an anfs source (a repo's machines/images/<name>/, or ~/.config/pmm/machines/images/<name>/). Use when the user wants a new VM image, to add software or configuration to one (a provision step), to change a shipped image such as debian-13 without forking it (from: its own name), to point an image at an ISO, to write a provisioner (what runs a kind of step, e.g. ansible), or to make `pmm image validate` pass."
+description: "Create or edit pmm VM image definitions — the image.yml, cloud image or answer file (preseed.cfg / kickstart.ks), provision steps, files/, test.sh and README in an anfs source (a repo's machines/images/<name>/, or ~/.config/pmm/machines/images/<name>/), and a machine's first boot (user_data:, cloud-init). Use when the user wants a new VM image, to add software or configuration to one (a provision step), to change a shipped image such as debian-13 without forking it (from: its own name), to point an image at an ISO or a distro's cloud image, to write a machine's user_data, to write a provisioner (what runs a kind of step, e.g. ansible), or to make `pmm image validate` pass."
 ---
 
 # pmm image definitions
@@ -12,7 +12,7 @@ and it holds everything a build reads. Nothing is hidden in pmm except the last 
 ```
 machines/images/<name>/
   image.yml                    what it is
-  preseed.cfg | kickstart.ks   a root image's answer file (Debian | Fedora): required
+  preseed.cfg | kickstart.ks   an ISO root image's answer file (Debian | Fedora): required
   provision/*                  the steps, run in name order, each by its extension's provisioner
   files/                       copied to the guest for the steps
   test.sh                      what `pmm image test` runs
@@ -30,7 +30,7 @@ has it; `source/name` picks one (`pmm image list` shows the shadowed ones):
 
 1. `local`: `~/.config/pmm/machines/images/<name>/` (`$PMM_IMAGES_HOME`), not in git
 2. every anfs source with a `machines/images/` directory, in anfs's order: `user.list` entries,
-   then `system.list` (`core` ships `debian-13` and `fedora-44`; the anfs-dev source adds `anfs-dev` and
+   then `system.list` (`core` ships `debian-13` and `fedora-44`, and their ISO installs `-netinst`; the anfs-dev source adds `anfs-dev` and
    `anfs-test-macos`)
 
 A source is a clone under `~/.local/share/anfs/sources/<alias>/`. pmm reads definitions straight
@@ -39,7 +39,7 @@ commits). Scratch or machine-only: the local source.
 
 Before writing one, read a shipped image as a model: `pmm image cd debian-13`.
 
-## Two kinds of image
+## Kinds of image
 
 **A child (`from:`)** is a qcow2 overlay on another image's build. It has no ISO and no answer
 file: it inherits the parent's user, ssh key, architectures and `test.sh`, and runs only its own
@@ -47,10 +47,19 @@ steps on top. This is almost always what is wanted.
 
     pmm image new web --from debian-13          # image.yml, an empty provision/, a README
 
-**A root** installs from an ISO, unattended, with its own answer file. Start one by copying an
-image of the same distro and changing the copy:
+**A root from a cloud image** (`cloud_image:`) starts from the distro's own cloud qcow2
+(cloud-init built in, no installer): a copy of it is booted with a NoCloud seed that gives pmm's
+login, then the steps run. core's `debian-13` and `fedora-44` are these, and they are what
+machines run from (units/machines/09). The image keeps no ssh key: every boot pmm makes of it, a
+child's build, `image test`, a machine, gets the key from a seed, so the image is generic (an
+export, a push). A child of one is one too.
 
-    pmm image new my-debian --copy debian-13    # the whole directory under a new name
+**A root from an ISO** installs unattended with its own answer file: core's `debian-13-netinst`
+and `fedora-44-netinst`, for images that leave pmm (an export to hardware, a ventoy stick, cim).
+Its key is in the image, and its machines get no seed (`user_data:` is refused on them). Start
+one by copying an image of the same distro and changing the copy:
+
+    pmm image new my-debian --copy debian-13-netinst    # the whole directory under a new name
 
 `image new` writes to the local source; `--source <alias>` writes into a source's clone instead.
 It refuses a directory that exists (exit 73).
@@ -66,10 +75,13 @@ from: debian-13                           # a child. A root has the next four in
 
 distro: debian                            # debian | fedora (qemu); macos (tart)
 arch: [arm64, amd64]
-iso:                                      # releases in the ISO catalog, one per arch
+cloud_image:                              # a cloud image root: releases in the catalog, per arch
+  arm64: debian-13-generic@20261209-2687
+  amd64: debian-13-generic@20261209-2687
+iso:                                      # or an ISO root (not both): releases in the catalog
   arm64: debian-netinst@13.7.0
   amd64: debian-netinst@13.7.0
-vars:                                     # every ${VAR} the answer file uses
+vars:                                     # an ISO root's: every ${VAR} the answer file uses
   HOSTNAME: debian
   TIMEZONE: UTC
 
@@ -83,7 +95,10 @@ timeouts: {install: 3600, ssh: 600}
 
 - `build:` is the build's; `machine:` is what `pmm run` gives a machine by default. A machine's
   own settings win over both.
-- A child ignores `distro`, `arch`, `iso` and `base` (its root's apply), and `validate` warns.
+- A child ignores `distro`, `arch`, `iso`, `cloud_image` and `base` (its root's apply), and
+  `validate` warns.
+- A cloud image root has no answer file and no `vars:` (`validate` warns about either); its
+  `user.authorized_keys` go in its seed.
 - `backend: tart` with `base: <oci image>` is a macOS image (Apple silicon); see
   anfs-dev's `anfs-test-macos`.
 
@@ -113,6 +128,10 @@ one its entry **pins**, with the sum per architecture:
 The sum is part of the build key and is read with no network, so a release whose sum is not
 pinned (only found, or only in a `checksum_url`) fails `validate`. A fixed entry (no `find:`,
 `architecture:` and `checksum: sha256:<hex>`) works too, named by its id.
+A cloud image is named the same way (`cloud_image.<arch>: <id>@<version>`), from the same
+catalog: core's `debian-13-generic` (Debian publishes only SHA512SUMS, so its sha256 are
+pinned by hand after checking against them) and `fedora-cloud-base`. A newer cloud image is a
+new release pinned under `releases:` and `cloud_image:` pointed at it.
 `iso catalog add <url> --id <id> --sha256 <hex>` adds such an entry to your own catalog;
 `iso pull <id>@<version>` downloads ahead of a build. To use a mirror, repeat the id in
 `~/.config/anfs/isos.yml` with another `url` and the same `releases:`.
@@ -177,8 +196,9 @@ systemctl enable nginx
 - A step nothing provides (`50-site.yml` with no `yml` provisioner installed) fails `validate`,
   and so does a file with no extension: nothing in `provision/` is silently skipped. A directory
   there is not a step. `validate` warns about an empty one.
-- An image must leave DHCP running on every ethernet interface: pmm configures nothing in a
-  guest. `debian-13` does (dhcpcd); a child inherits it.
+- An ISO image must leave DHCP running on every ethernet interface: pmm configures nothing in
+  that guest. `debian-13-netinst` does (dhcpcd); a child inherits it. A cloud image's seed asks
+  cloud-init for DHCP on every interface itself.
 
 ## Writing a provisioner
 
@@ -271,12 +291,45 @@ as `shadowed`; both are built (core's build is recorded beside yours), and
 This adds to an image. To change what its **installer** does (partitioning, the mirror, the
 package set), make a root under a new name with `--copy`.
 
+## A machine's first boot: user_data
+
+A machine on a cloud image (a pmm.yml entry, a machine.yml) can say what its first boot does, in
+cloud-init's terms; `pmm help user-data` is the reference:
+
+```yaml
+machines:
+  t1:
+    image: debian-13
+    user_data: |                 # or a map, or a file's path (a machine.yml: user-data.yaml beside it)
+      #cloud-config
+      users:
+        - name: tester
+          sudo: ALL=(ALL) NOPASSWD:ALL     # a test machine's user only
+          shell: /bin/bash
+          ssh_authorized_keys: [ssh-ed25519 AAAA... me]
+      packages: [git]
+      write_files: [{path: /etc/motd, content: hello}]
+      runcmd: [[touch, /var/tmp/first-boot]]
+      mounts: [[tmpfs, /scratch, tmpfs, "size=256m", "0", "0"]]
+```
+
+- It runs **once**, at first boot; `pmm up` returns when it has (and warns when cloud-init failed:
+  `pmm exec t1 -- cloud-init status --long`). `pmm reset t1` (onto the build, a fresh disk) runs
+  it again; a reset to a snapshot does not; `pmm provision` never does (it reruns `provision:`).
+- pmm adds its own login: the machine's `user:` (else the image's) is cloud-init's default user
+  with passwordless sudo and the image's key; don't set `system_info.default_user`.
+- What belongs in an image (built once, every machine) is a provision step; what is one
+  machine's (a test user, a marker, a mount) is its `user_data`. Plain images, specifics in the
+  machine's file.
+- `pmm exec <machine> -- <argv>` passes each word as one argument (nothing is parsed again);
+  `pmm shell <machine> -- '<line>'` is a line for the guest's shell.
+
 ## Builds and the key
 
 `pmm image build <image>` builds its parents first and is a no-op while the **build key** is
 unchanged: a hash of `image.yml` (without `description`, `machine`, `timeouts`, and the `arch`
-and `iso` lists), the answer file, each step (what its provisioner's `fingerprint` names), `files/`, the pinned sum of the ISO this arch
-installs from, pmm's finalize step and the parent's key. `README.md` is not in it. `pmm image list` says `stale` when the definition changed since the build. A machine
+`iso` and `cloud_image` lists), the answer file, each step (what its provisioner's `fingerprint`
+names), `files/`, the pinned sum of the ISO or cloud image this arch starts from, pmm's finalize step and the parent's key. `README.md` is not in it. `pmm image list` says `stale` when the definition changed since the build. A machine
 stays on the build it was made from until `pmm reset <machine>`.
 
 ## Workflow
@@ -284,8 +337,8 @@ stays on the build it was made from until `pmm reset <machine>`.
 1. `pmm image new <name> --from <image>` (or `--copy`), then edit.
 2. `pmm image validate <name>`: fix every error, read every warning.
 3. `pmm image show <name>`: every file you expect a build to read is listed, with the right path.
-4. `pmm image build --test <name>`: several minutes for a root (the installer), under a minute
-   for a child. `--console` shows the installer when it hangs.
+4. `pmm image build --test <name>`: several minutes for an ISO root (the installer), about a
+   minute for a cloud image root or a child. `--console` shows the installer when it hangs.
 5. `pmm run <name> --rm`, `pmm shell <name>`: look at the result.
 6. Write the README: what it is, its user, what a child inherits. Commit in the source's repo.
 
@@ -299,6 +352,9 @@ stays on the build it was made from until `pmm reset <machine>`.
 | `the catalog entry '<id>' pins no sha256` | give the entry `checksum: sha256:<hex>` |
 | `iso.arm64: an inline url and sha256 are gone` | move them to a catalog entry and name its id |
 | `iso.amd64 is missing` | every arch in `arch:` needs an id, or drop the arch |
+| `cloud_image.arm64: the catalog pins no sha256` | pin the release's sum under the entry's `releases:` |
+| `iso: and cloud_image: are two kinds of root` | keep one: a cloud image, or an ISO with its answer file |
+| `preseed.cfg is ignored: a cloud image is not installed` | delete it, or make the root an ISO one |
 | `scripts/ is never run` / `scripts: is gone` | rename the directory `provision/`; delete the key |
 | `anfs: is gone: a step holds it now` | move the key's contents to `provision/50-toolkit.anfs` |
 | `nothing provides .yml steps` | install the package that ships that provisioner, or the file is not a step: move it out of `provision/` |

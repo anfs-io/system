@@ -38,10 +38,15 @@ cli_cmd down "Shut machines down (guest poweroff, then QMP, then kill)" --alias 
 cli_cmd provision "Run a running machine's provision: steps again" --arg "[machine...]"
 cli_cmd shell "Log in to a running machine
 
-Log in to a running machine; with -- <cmd>... it is exec. Other
-options go on to ssh" \
+Log in to a running machine; with -- <cmd>... it runs a command line,
+which the guest's shell parses (as ssh does). Other options go on to
+ssh" \
   --alias ssh --passthrough --opt "-u --user USER: As that user" --arg "machine" --arg "[cmd...]"
-cli_cmd exec "Run a command in a running machine: <machine> -- <cmd>..." \
+cli_cmd exec "Run a command in a running machine: <machine> -- <cmd>...
+
+Run a command in a running machine: <machine> -- <cmd>... Its argv
+is passed as given: no word is parsed again by the guest's shell (a
+shell line: exec <machine> -- sh -c '...')" \
   --passthrough --opt "-u --user USER: As that user" --arg "machine" --arg "cmd..."
 cli_cmd logs "What a machine's last up logged
 
@@ -68,7 +73,11 @@ under the project's old name, which its pmm up adopts" --alias ls \
   --opt "-a --all: Every machine, in a project too" \
   --table "MACHINE:machine STATUS:status IMAGE:image ADDRESS:address FROM:from"
 cli_cmd show "Settings, the build it is on, snapshots" --arg "machine"
-cli_cmd reset "Recreate the machine from a snapshot, or onto its image's current build" \
+cli_cmd reset "Recreate the machine from a snapshot, or onto its image's current build
+
+Recreate the machine from a snapshot, or onto its image's current build.
+Onto the build it is a fresh disk, and its user_data runs again at its
+first boot; from a snapshot it does not (pmm help user-data)" \
   --opt "-y --yes: Do not ask before replacing its disk" --arg "machine" --arg "[snapshot]"
 cli_cmd remove "Stop and delete machines and their snapshots; a definition is kept" \
   --alias rm --opt "-y --yes: Do not ask before deleting" --arg "machine..."

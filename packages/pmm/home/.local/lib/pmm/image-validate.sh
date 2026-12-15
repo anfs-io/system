@@ -21,6 +21,21 @@ _validate_iso() {
   return 0
 }
 
+# The cloud image a root names for <arch> (cloud_image:): a release in the catalog with a pinned
+# sha256, as an ISO is
+_validate_cloud() {
+  local id="$1" arch="$2" ref
+  ref=$(img_cloud_id "$id" "$arch")
+  if [[ -z "$ref" ]]; then
+    _v_err "cloud_image.$arch is missing: an id in the ISO catalog (iso catalog ls), the distro's cloud qcow2"
+  elif ! anfs_iso_known "$ref"; then
+    _v_err "cloud_image.$arch: no image '$ref' in the catalog (iso catalog ls)"
+  elif [[ -z "$(iso_sha256 "$ref" "$arch")" ]]; then
+    _v_err "cloud_image.$arch: the catalog pins no sha256 for '$ref' on $arch (a product's releases: {<version>: {sha256: {$arch: <hex>}}}: the sum is part of the build's key)"
+  fi
+  return 0
+}
+
 # Check one image, printing its problems; adds to V_ERRORS / V_WARNINGS
 validate_image() {
   local id="$1" dir yml backend from distro arch a f
@@ -35,7 +50,7 @@ validate_image() {
   from=$(img_get "$id" .from)
   if [[ -n "$from" ]]; then
     img_chain "$id" >/dev/null 2>"$PMM_STATE_HOME/.chain.err" || { _v_err "$(cat "$PMM_STATE_HOME/.chain.err")"; return; }
-    for f in distro iso base arch vars user; do
+    for f in distro iso cloud_image base arch vars user; do
       [[ "$(yq -r "has(\"$f\")" "$yml")" != true ]] || _v_warn "$f: is ignored on a from: image (its root's applies)"
     done
     [[ "$(img_backend "$(img_root "$id")")" == "$backend" ]] || _v_err "backend $backend differs from its root's"
@@ -46,7 +61,19 @@ validate_image() {
     while IFS= read -r a; do
       case "$(arch_norm "$a")" in arm64|amd64) ;; *) _v_err "arch '$a' (arm64 or amd64)" ;; esac
     done < <(img_list "$id" .arch)
-    if [[ "$backend" == qemu ]]; then
+    if [[ "$backend" == qemu && "$(yq -r 'has("cloud_image")' "$yml")" == true ]]; then
+      # a distro's cloud image: no installer, no answer file; cloud-init and a seed at first boot
+      [[ -n "$distro" ]] || _v_err "distro: is required (debian, fedora: what the cloud image is)"
+      [[ "$(yq -r 'has("iso")' "$yml")" != true ]] || _v_err "iso: and cloud_image: are two kinds of root: one of them"
+      [[ "$(yq -r '.cloud_image | tag' "$yml")" == "!!map" ]] || _v_err "cloud_image: is a map of arch to a release in the catalog ({arm64: <id>@<version>})"
+      while IFS= read -r arch; do
+        _validate_cloud "$id" "$arch"
+      done < <(img_arches "$id")
+      for f in preseed.cfg kickstart.ks; do
+        [[ ! -f "$dir/$f" ]] || _v_warn "$f is ignored: a cloud image is not installed (cloud_image:)"
+      done
+      [[ "$(yq -r 'has("vars")' "$yml")" != true ]] || _v_warn "vars: are an answer file's, and a cloud image has none"
+    elif [[ "$backend" == qemu ]]; then
       case "$distro" in
         debian|fedora) ;;
         "") _v_err "distro: is required (debian or fedora)" ;;

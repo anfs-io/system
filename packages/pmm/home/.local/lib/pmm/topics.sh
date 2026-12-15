@@ -4,11 +4,12 @@
 
 cli_topic machines "What a machine is: defined or run, names, builds, its files"
 cli_topic projects "A pmm.yml: a directory's own machines, in Compose's terms"
-cli_topic definition "machine.yml: image, media, size, volumes, networks, provision"
+cli_topic definition "machine.yml: image, media, size, volumes, networks, provision, user_data"
 cli_topic networks "A host's networks (networks.yml) and a project's (Linux)"
 cli_topic images "An image's directory: image.yml, the answer file, steps, files"
 cli_topic provisioners "What runs a provision step: check, fingerprint, run"
 cli_topic builds "How a build is cached, finalized and kept"
+cli_topic user-data "A machine's first boot: user_data:, cloud-init, the seed"
 
 topic_machines() {
   cat <<'EOF'
@@ -125,7 +126,11 @@ machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME:
                        see
   depends_on: [db]     a pmm.yml's machines that `up` starts first
   x-anything:          an extension: pmm ignores it
-  user: admin          who `pmm shell` logs in as (default: the image's user)
+  user: admin          who `pmm shell` logs in as (default: the image's user);
+                       on a cloud image, the account its seed makes
+  user_data: |         its first boot, cloud-init's #cloud-config (a cloud
+    #cloud-config      image's machines: pmm help user-data); a map, or a
+    packages: [git]    file's path, too
   arch: arm64          default: the host's
   gui: window          a screen at up: window (qemu's or tart's), vnc (qemu:
                        VNC on 127.0.0.1; tart: the guest's Screen Sharing,
@@ -189,6 +194,14 @@ image.yml
   arch: [arm64, amd64]
   iso: {<arch>: <id>}  (qemu, from an ISO) an id in the ISO catalog (`iso
                        catalog ls`), whose entry pins a sha256
+  cloud_image: {<arch>: <id>}
+                       (qemu, a distro's cloud image instead of an ISO) an id
+                       in the same catalog, pinned the same way. No answer
+                       file: the build is a copy of it, booted with a
+                       NoCloud seed (pmm help user-data), and so is every
+                       boot of a machine on it. debian-13 and fedora-44 are;
+                       debian-13-netinst and fedora-44-netinst install from
+                       the ISO (for exports and hardware)
   from: <image>        a qcow2 overlay on another image's build; resolves to
                        the same or a lower-priority source, like a dependency.
                        Its own name is the next layer down: an image built on
@@ -208,8 +221,8 @@ image.yml
   timeouts: {install: 3600, ssh: 600}
 
 preseed.cfg | kickstart.ks
-  the answer file a root image installs with (required; a from: image has
-  none). ${VAR} is substituted, $${VAR} is a literal ${VAR}, a name neither
+  the answer file a root image installs with (required from an ISO; a from:
+  image and a cloud image have none). ${VAR} is substituted, $${VAR} is a literal ${VAR}, a name neither
   vars: nor pmm sets is an error
 
 provision/*
@@ -230,7 +243,9 @@ test.sh     what `pmm image test` runs: the image's, else the nearest up its
 README.md   what the image is for; never read by a build
 
 Access: each root image gets its own ssh key ($PMM_DATA_HOME/keys/<image>);
-the user's password is locked unless user.password_hash is set.
+the user's password is locked unless user.password_hash is set. An image from
+an ISO has the key in it; a cloud image's is given by the seed at every boot
+and taken out at the end of its build, so the image is generic.
 
 Files: ISOs in $ANFS_ISO_HOME (~/.cache/anfs/isos, shared with ventoy: `pmm
 iso`), builds in $PMM_DATA_HOME/images/<name>/<arch>/, exports in
@@ -284,8 +299,9 @@ host keys regenerated on first boot, machine-id); a tart build ends with a
 reboot.
 
 Builds are cached by a hash of image.yml (but description:, machine:,
-timeouts: and the arch and iso lists), the answer file, what each step's
-fingerprint names, files/, this arch's ISO's sha256 and the parent's build;
+timeouts: and the arch, iso and cloud_image lists), the answer file, what
+each step's fingerprint names, files/, this arch's ISO's or cloud image's
+sha256 and the parent's build;
 `image build` is a no-op while that hash is unchanged.
 
 A build a machine, a snapshot or another image's build is on is kept: `image
@@ -295,5 +311,65 @@ would replace its disk.
 A build writes the installer's output and each step's to its log; it prints
 one line per step with its time. `pmm image build -v` shows the steps'
 output.
+EOF
+}
+
+topic_user_data() {
+  cat <<'EOF'
+user_data: is a machine's first boot, in cloud-init's terms (#cloud-config).
+A machine on an image built from a distro's cloud image (debian-13,
+fedora-44: image.yml cloud_image:) boots with a NoCloud seed pmm writes at
+create (a CIDATA volume: meta-data, user-data, network-config), and
+cloud-init runs it:
+
+  machines:
+    t1:
+      image: debian-13
+      user_data: |
+        #cloud-config
+        users:
+          - name: tester
+            sudo: ALL=(ALL) NOPASSWD:ALL     # a test machine's user only
+            shell: /bin/bash
+            ssh_authorized_keys: [ssh-ed25519 AAAA... me]
+        packages: [git, jq]
+        write_files:
+          - path: /etc/motd
+            content: a throwaway machine
+        runcmd:
+          - [touch, /var/tmp/first-boot]
+        mounts:
+          - [tmpfs, /scratch, tmpfs, "size=256m", "0", "0"]
+
+The value is a string whose first line is #cloud-config, a YAML map (the same
+keys), or a path to a file from the definition's directory (user_data:
+user-data.yaml). A source's machine.yml with no user_data: reads a
+user-data.yaml beside it. `pmm validate` checks it: YAML, the header, the
+shape of users, packages, write_files, runcmd, bootcmd, mounts and
+ssh_authorized_keys; a key pmm does not know cloud-init by is warned about
+and passed on.
+
+pmm's own login is added to it: its user (the machine's user:, else the
+image's) is cloud-init's default user, with passwordless sudo and a locked
+password, and the image's key is in ssh_authorized_keys (top-level keys of
+yours go to that user too). meta-data's instance-id is the machine and its
+build, and network-config is DHCP on every ethernet interface.
+
+When it runs: at first boot only, as cloud-init does. `pmm reset <machine>`
+onto the build makes a fresh disk and runs it again; `pmm reset <machine>
+<snapshot>` does not (the snapshot's disk remembers the instance). `pmm
+provision` reruns pmm's own provision: steps, never user_data. Changing
+user_data changes nothing on a made machine until its reset.
+
+Not here: tart (macOS) machines (no cloud-init: a subset over ssh is
+planned), and images installed from an ISO (debian-13-netinst,
+fedora-44-netinst): validate refuses user_data on both. The seed is in the
+machine's directory ($PMM_DATA_HOME/machines/<name>/seed/ and seed.iso).
+What cloud-init did: pmm exec <machine> -- cloud-init status --long, or
+pmm exec <machine> -- sudo cat /var/log/cloud-init-output.log.
+
+`pmm exec <machine> -- <cmd>...` passes its argv as given (each word quoted
+for the guest's shell), so an agent need not quote twice; `pmm shell
+<machine> -- '<line>'` is a line the guest's shell parses.
 EOF
 }

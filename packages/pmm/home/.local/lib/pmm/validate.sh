@@ -67,6 +67,12 @@ validate_machine() {
   v=$(mach_get "$id" .gui)
   case "$v" in ""|window|vnc|none) ;; *) _v_err "gui '$v' (window, vnc or none)" ;; esac
   while IFS= read -r line; do [[ -z "$line" ]] || _v_err "$line"; done < <(mach_steps_problems "$id")
+  while IFS= read -r line; do
+    case "$line" in
+      error*) _v_err "${line#error }" ;;
+      warning*) _v_warn "${line#warning }" ;;
+    esac
+  done < <(user_data_problems "$id")
 
   validate_networks "$id"
 

@@ -63,19 +63,19 @@ user: {name: dev}')"
   core_source
   load_images
   echo "ssh-ed25519 AAAA k" > "$T/k.pub"
-  tpl_load core/debian-13 arm64 "$T/k.pub"
-  render "$(img_answer_file core/debian-13)" > "$T/p"
+  tpl_load core/debian-13-netinst arm64 "$T/k.pub"
+  render "$(img_answer_file core/debian-13-netinst)" > "$T/p"
   grep -q 'passwd/username string pmm' "$T/p"
   grep -q 'mirror/http/hostname string deb.debian.org' "$T/p"
   grep -q 'mirror/http/proxy string $' "$T/p"
   grep -q 'tasksel/first multiselect standard, ssh-server' "$T/p"
-  tpl_load core/fedora-44 arm64 "$T/k.pub"
-  render "$(img_answer_file core/fedora-44)" > "$T/k"
+  tpl_load core/fedora-44-netinst arm64 "$T/k.pub"
+  render "$(img_answer_file core/fedora-44-netinst)" > "$T/k"
   grep -q 'sshkey --username=pmm "ssh-ed25519 AAAA k"' "$T/k"
   grep -q 'repo=fedora-$releasever&arch=$basearch' "$T/k"
   grep -q -- '--hostname=fedora' "$T/k"
   # a variable its image.yml does not set is an error, not a default: Debian's file, Fedora's vars
-  run render "$(img_answer_file core/debian-13)"
+  run render "$(img_answer_file core/debian-13-netinst)"
   [ "$status" -ne 0 ]
   [[ "$output" == *"unknown variable \${DOMAIN}"* ]]
 }

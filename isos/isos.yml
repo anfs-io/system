@@ -1,9 +1,9 @@
-# The ISO catalog of this source (lib/anfs/iso.sh): the ISOs core's images install from. Each
-# entry is a product that finds its releases (`iso catalog update`); an image names a release of one
-# (image.yml's iso.<arch>: debian-netinst@13.7.0), which the entry pins under releases: with its
-# sums, since the sum is part of the build's key: `iso pull debian-netinst@13.7.0` fetches
-# ahead of time what `pmm image build debian-13` would, with no page read. The fields are
-# documented in lib/anfs/iso.sh.
+# The ISO catalog of this source (lib/anfs/iso.sh): the ISOs core's images install from, and the
+# cloud images they start from (below). Each entry is a product that finds its releases (`iso
+# catalog update`); an image names a release of one (image.yml's iso.<arch>: debian-netinst@13.7.0,
+# or cloud_image.<arch>), which the entry pins under releases: with its sums, since the sum is part
+# of the build's key: `iso pull debian-netinst@13.7.0` fetches ahead of time what `pmm image build
+# debian-13-netinst` would, with no page read. The fields are documented in lib/anfs/iso.sh.
 ---
 - id: debian-netinst
   name: Debian netinst
@@ -42,3 +42,42 @@
       sha256:
         amd64: ae20c06bea746913cadea7d80463e13f4bf55bee4df2918111c921c674b70283
         arm64: a93ebd0322cda5a439039710b727ac1899a06e1c11876cfdf7f27c25b8262cc3
+
+# The distros' cloud images (qcow2, cloud-init built in): what core's debian-13 and fedora-44 start
+# from (image.yml's cloud_image:, units/machines/09). Not ISOs, but boot media all the same: the
+# same store, downloader and pinning. Debian publishes SHA512SUMS only, which this catalog cannot
+# read, so its sums are pinned here (sha256 of the files, checked against Debian's SHA512SUMS when
+# pinned); Fedora's CHECKSUM is sha256. Debian's `generic`, not `genericcloud`: the cloud kernel
+# has no 9p (CONFIG_NET_9P), which pmm's volumes are.
+- id: debian-13-generic
+  name: Debian 13 generic cloud image (qcow2)
+  arch: [amd64, arm64]
+  find:
+    - from: https://cloud.debian.org/images/cloud/trixie/
+      match: 'href="(20[0-9]{6}-[0-9]+)/"'
+  file: debian-13-generic-{arch}-{version}.qcow2
+  url: https://cloud.debian.org/images/cloud/trixie/{version}/{file}
+  releases:
+    20261209-2687:
+      sha256:
+        amd64: 3db3aaee83a82db1f4988b7f486d3768318dd75af1a20af13a507196364b499e
+        arm64: 3debe85f49f39ee713dffd3aa55cfd19080abd1d254a13a7601b6469c5592530
+
+- id: fedora-cloud-base
+  name: Fedora Cloud Base Generic (qcow2)
+  arch: {amd64: x86_64, arm64: aarch64}
+  find:
+    - from: https://dl.fedoraproject.org/pub/fedora/linux/releases/
+      match: 'href="([0-9]+)/"'
+    - from: https://dl.fedoraproject.org/pub/fedora/linux/releases/{version}/Cloud/{arch}/images/
+      match: 'Fedora-Cloud-Base-Generic-{version}-([0-9.]+)\.{arch}\.qcow2'
+      as: respin
+  file: Fedora-Cloud-Base-Generic-{version}-{respin}.{arch}.qcow2
+  url: https://dl.fedoraproject.org/pub/fedora/linux/releases/{version}/Cloud/{arch}/images/{file}
+  checksum_url: https://dl.fedoraproject.org/pub/fedora/linux/releases/{version}/Cloud/{arch}/images/Fedora-Cloud-{version}-{respin}-{arch}-CHECKSUM
+  releases:
+    "44":
+      respin: "1.7"
+      sha256:
+        amd64: 28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f
+        arm64: 55c60a3b80d3616a08705afd0459e75fe9f03c54aba7a46e4002a41a72fa0d5b

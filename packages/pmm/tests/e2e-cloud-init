@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# pmm's cloud-init, for real (units/machines/09): a cloud image built and tested, then a project's
+# machine whose user_data makes a user (its own key, sudo), writes a file, runs a command, mounts
+# a tmpfs and installs a package; pmm exec's argv; a snapshot's reset does not run user_data
+# again, a reset onto the build does. qemu with hvf (macOS) or kvm (Linux), the host's arch.
+# Usage: packages/pmm/tests/e2e-cloud-init [debian|fedora]   (default: debian)
+#
+# The same isolation as tests/e2e: the working tree's pmm and lib/anfs, a temp HOME, this repo as
+# the source `core`; only anfs's ISO store is the real one (the cloud images download into it once
+# and stay there). The machine is t09-<distro>/box, in a project in the temp dir.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PMM="$here/../home/.local/bin/pmm"
+root=$(mktemp -d "${TMPDIR:-/tmp}/pmm-e2e-ci.XXXXXX")
+export ANFS_ISO_HOME="${ANFS_ISO_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/anfs/isos}"
+export HOME="$root/home"
+export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
+unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_WORK ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE
+mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
+ln -s "$here/../../anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
+repo="$(cd "$here/../../.." && pwd)"
+ln -s "$repo" "$HOME/.local/share/anfs/sources/core"
+printf '%s  core\n' "$repo" > "$HOME/.config/anfs/user.list"
+export ANFS_LOG=off
+export PMM_LIB_DIR="$here/../home/.local/lib/pmm"
+export PMM_CONFIG_HOME="$root/pmm/config" PMM_DATA_HOME="$root/pmm/data" PMM_STATE_HOME="$root/pmm/state"
+export PMM_CACHE_HOME="$root/pmm/cache"
+export PMM_MACHINES_HOME="$PMM_CONFIG_HOME/machines" PMM_IMAGES_HOME="$PMM_CONFIG_HOME/machines/images"
+export PMM_SSH_PORT_BASE="${PMM_SSH_PORT_BASE:-2442}"
+if [[ -n "${PMM_SOCK_DIR:-}" ]]; then
+  mkdir -p "$PMM_SOCK_DIR"
+  export PMM_SOCK_DIR=$(mktemp -d "${PMM_SOCK_DIR%/}/e2e-ci.XXXXXX")
+else
+  export PMM_SOCK_DIR=$(mktemp -d /tmp/pmm-e2e-ci.XXXXXX)
+fi
+export TART_HOME="$root/no-tart"
+case "${1:-debian}" in
+  debian) img=debian-13 distro=debian ;;
+  fedora) img=fedora-44 distro=fedora ;;
+  *) echo "usage: e2e-cloud-init [debian|fedora]" >&2; exit 64 ;;
+esac
+
+status=0
+step() {
+  local what="$1"; shift
+  local t0=$(date +%s)
+  if "$@" > "$root/step.log" 2>&1; then
+    echo "  ok    $what ($(( $(date +%s) - t0 ))s)"
+  else
+    echo "  FAIL  $what"; sed 's/^/        /' "$root/step.log" | tail -n 25; status=1
+  fi
+}
+pmm() { "$PMM" "$@"; }
+
+proj="$root/t09-$distro"
+mkdir -p "$proj/share"
+echo shared > "$proj/share/f"
+ssh-keygen -q -t ed25519 -N '' -C t09-tester -f "$root/tester"
+cat > "$proj/pmm.yml" <<EOF
+machines:
+  box:
+    image: $img
+    volumes: ["./share:/work"]
+    user_data: |
+      #cloud-config
+      users:
+        - name: tester
+          sudo: ALL=(ALL) NOPASSWD:ALL
+          shell: /bin/bash
+          ssh_authorized_keys: ["$(cat "$root/tester.pub")"]
+      packages: [jq]
+      write_files:
+        - path: /etc/t09-file
+          content: written by user_data
+      runcmd:
+        - [sh, -c, "date +%s%N >> /var/tmp/t09-runs"]
+      mounts:
+        - [tmpfs, /t09-tmp, tmpfs, "size=16m", "0", "0"]
+EOF
+cd "$proj"
+x() { pmm exec box -- "$@"; }
+runs() { x cat /var/tmp/t09-runs; }
+eq() { [[ "$1" == "$2" ]] || { echo "got:  $1"; echo "want: $2"; return 1; }; }
+as_tester() {
+  local port
+  port=$(pmm list --json | yq -p json -r '.[] | select(.machine == "box" or .machine == "t09-'"$distro"'/box") | .address')
+  ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o BatchMode=yes \
+    -o IdentitiesOnly=yes -i "$root/tester" -p "${port##*:}" tester@127.0.0.1 sudo -n true
+}
+check_file()  { eq "$(x cat /etc/t09-file)" "written by user_data"; }
+check_once()  { eq "$(runs | wc -l | tr -d ' ')" 1; }
+check_vol()   { eq "$(x cat /work/f)" shared; }
+check_argv()  { eq "$(x printf '<%s>' 'a b' '$HOME' '*' "it's" '')" "<a b><\$HOME><*><it's><>"; }
+check_line()  { eq "$(pmm shell box -- 'echo $((1+2))')" 3; }
+check_same()  { eq "$(runs)" "$first"; }
+check_fresh() { local r; r=$(runs); eq "$(printf '%s\n' "$r" | wc -l | tr -d ' ')" 1 && [[ "$r" != "$first" ]]; }
+reboot()      { pmm down box && pmm up box; }
+
+echo "== $img: the image"
+step "image validate"          pmm image validate "$img"
+step "image build"             pmm image build "$img"
+step "image test"              pmm image test "$img"
+
+echo "== t09-$distro/box: user_data at first boot"
+step "validate"                pmm validate
+step "up"                      pmm up box
+[[ $status -eq 0 ]] || { echo "  (the rest needs the machine up: cleaning up)"; pmm logs t09-$distro/box 2>/dev/null | tail -n 20 | sed 's/^/        /'; }
+if [[ $status -eq 0 ]]; then
+step "the user, its key, sudo" as_tester
+step "write_files"             check_file
+step "runcmd ran once"         check_once
+step "mounts"                  x findmnt -n -t tmpfs /t09-tmp
+step "packages"                x jq --version
+step "the volume (9p)"         check_vol
+step "pmm's user has sudo"     x sudo -n true
+
+echo "== exec's argv"
+step "argv as given"           check_argv
+step "shell -- a line"         check_line
+
+echo "== once: a reboot, a snapshot's reset; again: a reset onto the build"
+first=$(runs || true)
+step "down, up"                reboot
+step "not again after up"      check_same
+step "snapshot create"         pmm snapshot create -y box s1
+step "reset to the snapshot"   pmm reset -y box s1
+step "not again after it"      check_same
+step "reset onto the build"    pmm reset -y box
+step "again on the fresh disk" check_fresh
+step "the user again"          x id tester
+fi
+
+echo "== cleanup"
+step "rm"                     pmm rm -y box
+step "image rm"               pmm image rm -y "$img"
+step "implode"                pmm implode -y
+cd /
+rm -rf "$PMM_SOCK_DIR"
+left=$(find "$root/pmm" -type f 2>/dev/null | head -5)
+[[ -z "$left" ]] || { echo "  FAIL  left behind: $left"; status=1; }
+rm -rf "$root"
+[[ $status -eq 0 ]] && echo "e2e-cloud-init $distro: passed" || echo "e2e-cloud-init $distro: FAILED"
+exit $status

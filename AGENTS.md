@@ -400,7 +400,9 @@ settings. `pmm help definition` documents the definitions; the shape:
 
 ```
 machines/<name>/machine.yml    image (or media), size, cpus, memory, disk, volumes, ports, networks,
-                               environment, user, arch, gui, provision, description; x-* ignored
+                               environment, user, arch, gui, provision, user_data, description;
+                               x-* ignored
+machines/<name>/user-data.yaml its user_data when machine.yml has none (cloud-init, below)
 machines/sizes.yml             name: {cpus, memory, disk}
 machines/images/<name>/        an image: image.yml and everything its build reads (Images, below)
 ```
@@ -435,8 +437,12 @@ machines/images/<name>/        an image: image.yml and everything its build read
   `pmm network remove` never delete one. `pmm show` and `pmm network show` print the settings
   (their `--json` as keys), so keeping something made on the fly is writing them into a
   definition; the YAML they used to end with is gone (units/cli/08).
-- **`shell` logs in, `exec` runs a command** (`pmm exec web1 -- uname -a`); `shell web1 -- cmd`
-  is `exec`, as pcm's. **Snapshots are a group**: `pmm snapshot list|create|remove`; `pmm reset <machine>
+- **`shell` logs in, `exec` runs a command** (`pmm exec web1 -- uname -a`). `exec` passes its
+  argv as given (units/machines/09, 02's question 6): each word is quoted for the guest's shell
+  (`shq`), so `pmm exec web1 -- printf '%s\n' 'a b' '$HOME'` prints `a b` and `$HOME`, and an
+  agent never quotes twice; a shell line is `exec web1 -- sh -c '...'`. `shell web1 -- <words>`
+  is ssh's way: the words joined into a line the guest's shell parses (anfs-dev's round trip
+  passes `'bash -s'` so). **Snapshots are a group**: `pmm snapshot list|create|remove`; `pmm reset <machine>
   [snapshot]` goes back to one.
 - **`pmm logs <machine> [-f] [-n N] [--provision]`** (units/machines/08): its logs live in
   `$PMM_STATE_HOME/logs/machine-<flat name>/` (`mach_log_dir`), kept across `down` and taken by
@@ -519,7 +525,41 @@ machines/images/<name>/        an image: image.yml and everything its build read
   machine's image, arch, backend and user, `ANFS_IMAGE_DIR` the machine's directory,
   `ANFS_IMAGE_FILES` empty, and `ANFS_MACHINE_NAME`. `validate` checks each step's provisioner
   (and its `check`) and file. No fingerprint: nothing is cached.
-- **Not yet:** extra disks; networks on macOS; installing a blank machine unattended.
+- **A machine's first boot is cloud-init's** (`user_data:`, `lib/pmm/cloudinit.sh`,
+  units/machines/09; `pmm help user-data`). A machine on an image whose root is a distro's cloud
+  image (`cloud_image:`, below: core's `debian-13`, `fedora-44`) gets a NoCloud seed at create:
+  `$PMM_DATA_HOME/machines/<name>/seed/` (meta-data, user-data, network-config, kept to be read)
+  and `seed.iso`, an ISO 9660 volume labelled `CIDATA` that bsdtar writes (macOS ships it,
+  core/qemu installs it on Linux; no xorriso, mkisofs or mtools), attached read-only at every
+  `up` (`qemu_argv_seed`, which also gives the disk `bootindex=0`: a cloud image boots from its
+  removable path, found by PCI address, and `-drive if=virtio` devices follow every `-device`).
+  - **user-data** is the machine's `user_data:` (a string whose first line is `#cloud-config`, a
+    YAML map, or a path from the definition's directory; a source's machine.yml with none reads
+    `user-data.yaml` beside it) with pmm's login added (`seed_user_data`): the machine's `user:`
+    (else the image's) is cloud-init's default user (`system_info.default_user`, passwordless
+    sudo, password locked), `users:` starts with `default`, and the image's public key is appended
+    to the top-level `ssh_authorized_keys` (which are the default user's). So the image carries no
+    key: a cloud build's poweroff takes it out (`ssh_poweroff_unkey`) and every boot pmm makes,
+    the build's own, `image test`'s and a machine's, has a seed with it (05-push: a pulled image
+    needs keys at first boot).
+  - **meta-data**'s `instance-id` is `<mach_flat name>-<build key>` (recorded as `seed:` in
+    state.yml); `local-hostname` the machine's name. A fresh disk (create, `pmm reset` onto the
+    build) runs user_data again; a snapshot's disk remembers the instance, so its reset does not.
+    snapshot.sh copies only the disk, vars and record, and `mach_seed` writes a missing seed again
+    from the recorded id before the boot.
+  - **network-config**: DHCP on every interface named `e*` (an image need not run its own DHCP on
+    each, as the netinst Debian's dhcpcd does).
+  - **First boot only** (the person, 2026-12-15): cloud-init's rule. `pmm provision` reruns pmm's
+    own steps, never user_data; a changed user_data reaches a made machine at its next reset.
+    `up` waits for `cloud-init status --wait` once ssh answers and warns when it ended in error
+    (`seed_wait`), so user_data has run when `up` returns and before the provision steps.
+  - `validate` checks it (`user_data_problems`): the file, the `#cloud-config` header, YAML, the
+    shapes of `users`, `packages`, `write_files`, `runcmd`, `bootcmd`, `mounts`,
+    `ssh_authorized_keys`; a top-level key not in `PMM_CLOUD_KEYS` is a warning and passed on.
+    user_data on an image installed from an ISO, on a tart machine (macOS: the half of 09 still to
+    build) or on a blank machine is an error.
+- **Not yet:** extra disks; networks on macOS; installing a blank machine unattended; user_data
+  on tart (macOS) machines.
 
 ### Projects: a pmm.yml (lib/pmm/project.sh)
 
@@ -577,9 +617,10 @@ networks:
 
 ```
 machines/images/<name>/
-  image.yml       backend (qemu|tart), distro, arch, iso.<arch>: <catalog id> | from: <image> | base,
+  image.yml       backend (qemu|tart), distro, arch, iso.<arch> | cloud_image.<arch>: <catalog id>
+                  | from: <image> | base,
                   user, vars, build: {cpus, memory, disk}, machine:
-  preseed.cfg | kickstart.ks   a root image's answer file (${VAR} templated): required
+  preseed.cfg | kickstart.ks   an ISO root image's answer file (${VAR} templated): required
   provision/*     the steps, in name order after the install, each run by the provisioner its
                   extension names: 10-base.sh (a script, as root in the guest), 50-toolkit.anfs
   files/          copied to the guest for the steps
@@ -622,7 +663,17 @@ machines/images/<name>/
   what replaced them, as does an `anfs:` key (it is a step, `provision/50-toolkit.anfs`). So
   does a key `build:` does not have, or a value that is not a number or a size. A `from:` image's `distro`, `iso`, `base`, `arch`, `vars` and `user` are warned about:
   its root's apply.
-- **Root images install from an ISO, unattended.** The kernel and initrd are read out of the ISO
+- **A root image is a distro's cloud image or is installed from an ISO** (units/machines/09,
+  decided 2026-12-15: cloud images for machines, the installer builds for exports and hardware).
+  `cloud_image.<arch>` names a release in the same catalog as an ISO, pinned the same way
+  (core's `isos/isos.yml`: `debian-13-generic`, `fedora-cloud-base`; Debian publishes only
+  SHA512SUMS, so its sha256 are pinned by hand after checking those). Its build is a copy of the
+  qcow2 (`qemu-img convert`: the store's file is never a backing file) grown to `build.disk`,
+  booted with a seed of pmm's login, then the steps and finalize as any build; no answer file
+  (`img_answer_file` fails, `validate` warns about one and about `vars:`), no installer. Every
+  image built on it is one too (`img_cloud` reads the root). core's `debian-13` and `fedora-44`
+  are cloud images; `debian-13-netinst` and `fedora-44-netinst` are the ISO installs they were.
+- **Root images from an ISO install unattended.** The kernel and initrd are read out of the ISO
   and the rendered answer file (plus the image's public key) is appended to the initrd as one
   more cpio archive, which the kernel unpacks with the rest: no HTTP server, no network
   dependency on the host. The installer powers the VM off (`-no-reboot`), then pmm boots the disk.
@@ -642,7 +693,7 @@ machines/images/<name>/
     compares, so a machine made from the shadowed definition holds its build like any other.
   - `prune` deletes a `meta@<source>.yml` whose definition is gone.
 - **Builds are cached by key**: a hash of `image.yml` (minus `description`, `machine`, `timeouts`,
-  `arch` and `iso`: the ids), the arch, the ISO's pinned sha256, the answer file, each step (its
+  `arch`, `iso` and `cloud_image`: the ids), the arch, the ISO's (or cloud image's) pinned sha256, the answer file, each step (its
   name, its provisioner and what its `fingerprint` names), `files/`, pmm's finalize step and the
   parent's key. `README.md` is not in it, nor is what
   another arch installs from; `build: {cpus, memory}` are.
@@ -663,7 +714,8 @@ machines/images/<name>/
 - **`test` is not `validate`.** `image validate` checks a definition without booting anything;
   `image test` (and `image build --test`) boots a throwaway copy of the build and runs `test.sh`.
   `image export` writes the build, and any `from:` chain under it, as one standalone qcow2.
-- **Access is by key only.** Each root image has its own ed25519 key in `$PMM_DATA_HOME/keys/`;
+- **Access is by key only.** Each root image has its own ed25519 key in `$PMM_DATA_HOME/keys/`
+  (an ISO image has it in the image; a cloud image's is given by the seed at each boot);
   the user's password is locked unless `user.password_hash` is set. ssh is forwarded on
   127.0.0.1 only.
 - **qemu**: hvf on macOS and kvm on Linux for a guest of the host's arch, TCG emulation
@@ -3634,6 +3686,11 @@ fixture and the test boxes are in the anfs-dev source (`packages/dev/tests/`, `c
 pmm, for real (qemu, hvf/kvm; a few minutes for Debian on Apple silicon):
 
 ```
+packages/pmm/tests/e2e-cloud-init [debian|fedora]
+    # a cloud image built and tested; a project's machine (t09-<distro>/box) whose user_data
+    # makes a user with its key and sudo, writes a file, runs a command, mounts a tmpfs, installs
+    # a package; the volume; exec's argv and shell's line; user_data once across a reboot and a
+    # snapshot's reset, again after a reset onto the build; everything removed
 packages/pmm/tests/e2e [debian|fedora]
     # the image: validate, show (every file the build reads), build --test, a cache-hit rebuild,
     # export -c, qemu-img check; a child (image new --from, one step) built on it and run; then two

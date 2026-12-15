@@ -1,8 +1,5 @@
 #!/bin/bash
-# fedora-44: the guest agent, cloud-init for wherever the image goes next
+# fedora-44: the guest agent (for pmm show's addresses); the cloud image has the rest
 set -euo pipefail
-dnf install -y -q cloud-init cloud-utils-growpart qemu-guest-agent curl ca-certificates
+dnf install -y -q qemu-guest-agent curl ca-certificates
 systemctl enable qemu-guest-agent || true
-cat > /etc/cloud/cloud.cfg.d/90_pmm.cfg <<'CFG'
-datasource_list: [ NoCloud, ConfigDrive, OpenStack, Ec2, GCE, Azure, None ]
-CFG

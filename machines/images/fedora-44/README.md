@@ -1,31 +1,30 @@
 # fedora-44
 
-Fedora 44 Server, installed unattended from the netinst ISO (packages come from the mirrors, so
-a build needs the network).
+Fedora 44 from Fedora's own Cloud Base image (Generic, qcow2): cloud-init built in, no installer.
+What machines run from; for an image that leaves pmm (an export to hardware, a ventoy stick, cim)
+there is `fedora-44-netinst`, installed from the netinst ISO.
 
 | File | What it is |
 | --- | --- |
-| `image.yml` | arm64 and amd64, the ISO ids (`isos/isos.yml` pins their sums), 4 GB for the build, the answer file's `vars:` |
-| `kickstart.ks` | Anaconda's answers: one plain partition, `@core`, the user, SELinux enforcing |
-| `provision/10-base.sh` | cloud-init, growpart, the guest agent |
+| `image.yml` | arm64 and amd64, the cloud image's id (`isos/isos.yml` pins each arch's sum) |
+| `provision/10-base.sh` | the guest agent |
 | `test.sh` | what `pmm image test fedora-44` checks on a throwaway boot |
 
-`pmm image show fedora-44` lists each with its path, and the ISO each arch installs from.
+`pmm image show fedora-44` lists each with its path, and the cloud image each arch starts from.
 
 ## What a machine gets
 
-- **User** `pmm`, in `wheel` with passwordless sudo, password locked. Login is by the image's own
-  ssh key (`$PMM_DATA_HOME/keys/fedora-44/`). Root is locked.
-- **SELinux** enforcing, firewalld with ssh open.
-- **Network**: NetworkManager, as Fedora Server ships it.
-- **A new machine at every boot of a copy**: pmm's finalize step empties `/etc/machine-id` and
-  removes the ssh host keys; they are made again on first boot.
+- **A first boot from a seed** (cloud-init's NoCloud, units/machines/09): the machine's
+  `user_data:` runs then, once. `pmm reset` onto the build runs it again; a snapshot's reset does
+  not.
+- **User** `pmm` (the machine's `user:` when it sets one), cloud-init's default user: passwordless
+  sudo, password locked, its key given by the seed (the image carries none).
+- **SELinux** enforcing. **Network**: NetworkManager, DHCP on every ethernet interface (the seed's
+  network-config).
+- **A new machine at every boot of a copy**: pmm's finalize step empties `/etc/machine-id`,
+  removes the ssh host keys and cleans cloud-init's record.
 
 ## Building on it
 
-A child (`pmm image new app --from fedora-44`) starts from this build's disk and inherits the
-user, the key and this `test.sh`. To change what the installer does, copy it
-(`pmm image new my-fedora --copy fedora-44`) and edit `vars:` or `kickstart.ks`.
-
-The build takes longer than Debian's (Anaconda, and every package downloaded): `timeouts.install`
-is an hour.
+A child (`pmm image new app --from fedora-44`) starts from this build's disk and inherits its
+steps' result and this `test.sh`; its boots get a seed as this one's do.

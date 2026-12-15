@@ -79,10 +79,11 @@ answer_name() {
 }
 
 # The answer file <id>'s root image installs with: where it has to be, there or not. Fails for a
-# distro with no installer (a tart image has none)
+# distro with no installer (a tart image has none) and for a cloud image (cloud_image:)
 img_answer_file() {
   local root file
   root=$(img_root "$1")
+  ! img_cloud "$root" || return 1
   file=$(answer_name "$(img_get "$root" .distro)") || return 1
   echo "$(img_dir "$root")/$file"
 }

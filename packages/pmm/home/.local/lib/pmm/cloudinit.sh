@@ -1,0 +1,302 @@
+#!/usr/bin/env bash
+# pmm library: a machine's first boot in cloud-init's terms — user_data:, the NoCloud seed, and
+# the images that boot with one. Sourced by ~/.local/bin/pmm; functions only. (units/machines/09)
+#
+# An image whose root is a distro's cloud image (image.yml cloud_image:, below) runs cloud-init at
+# every first boot, and pmm hands it a NoCloud seed then: an ISO 9660 volume labelled CIDATA
+# (bsdtar writes it: macOS ships bsdtar, core/qemu installs it on Linux) with three files:
+#   meta-data       instance-id and local-hostname. A machine's instance-id is its name and the
+#                   build it is on, so a disk made fresh (create, `pmm reset` onto a build) runs
+#                   user_data again and a snapshot's disk, which remembers the id, does not
+#   user-data       the machine's user_data: (#cloud-config), with pmm's own login added: its user
+#                   is the first of users: (passwordless sudo, password locked, the image's public
+#                   key, and the document's top-level ssh_authorized_keys). So a build carries no
+#                   key (its poweroff takes it out: a pushed image is generic) and every boot pmm
+#                   makes gets one
+#   network-config  DHCP on every ethernet interface, however many networks the machine is on
+# Builds and `image test` boot with a seed too (no user_data: only pmm's login).
+#
+# user_data: on a machine is a #cloud-config document: inline (a string whose first line is
+# #cloud-config, or a YAML map), a path to one from the definition's directory, or, for a source's
+# machine.yml with no user_data:, a user-data.yaml beside it. cloud-init runs it at first boot
+# only; `pmm provision` reruns pmm's own steps, never user_data.
+
+# The top-level keys pmm knows cloud-init by. Anything else is warned about by validate and passed
+# on as it is: cloud-init has more modules than this, and a newer one may have more still.
+PMM_CLOUD_KEYS="users groups ssh_authorized_keys ssh_pwauth ssh_keys ssh_deletekeys ssh_genkeytypes \
+ssh_import_id disable_root packages package_update package_upgrade package_reboot_if_required apt \
+yum_repos snap write_files runcmd bootcmd mounts mount_default_fields swap hostname fqdn \
+preserve_hostname manage_etc_hosts prefer_fqdn_over_hostname timezone locale keyboard ntp chpasswd \
+password power_state final_message growpart resize_rootfs disk_setup fs_setup ca_certs random_seed \
+phone_home rsyslog system_info merge_how merge_type"
+
+# --- the image side -----------------------------------------------------------------------------
+
+# The cloud image <id>'s root names for <arch> (a release in the ISO catalog, as iso: is); nothing
+# when the root installs from an ISO instead
+img_cloud_id() {
+  yq -r ".cloud_image.$2 | select(tag == \"!!str\")" "$(img_yml "$(img_root "$1")")" 2>/dev/null || true
+}
+
+# True when <id>'s root is a cloud image: its builds, and machines on them, boot with a seed
+img_cloud() {
+  [[ "$(yq -r 'has("cloud_image")' "$(img_yml "$(img_root "$1" 2>/dev/null)")" 2>/dev/null)" == true ]]
+}
+
+# Print the path of <id>'s cloud image for <arch> in the store, downloading and verifying it when
+# needed (the same store, downloader and pinning as an ISO: lib/anfs/iso.sh)
+cloud_fetch() {
+  local id="$1" arch="$2" ref file
+  ref=$(img_cloud_id "$id" "$arch")
+  [[ -n "$ref" ]] || anfs_die_next "pmm image validate $id" "$id: cloud_image.$arch names no image"
+  [[ -n "$(iso_sha256 "$ref" "$arch")" ]] || die "$id: the cloud image '$ref' has no pinned sha256 for $arch in the catalog (iso catalog show ${ref%%@*})"
+  file=$(anfs_iso_fetch_id --arch "$arch" "$ref") || die "$id: the cloud image '$ref' could not be downloaded and verified"
+  echo "$file"
+}
+
+# The machine side asks in a subshell that loads the images (settings.sh): true when <image>'s
+# machines boot with a seed
+image_cloud_init() {
+  ( load_images; id=$(canon "$1") || exit 1; img_cloud "$id" )
+}
+
+# --- user_data ----------------------------------------------------------------------------------
+
+# Where a machine's user_data comes from: inline | map | <path> | "" (none). A source's machine.yml
+# with no user_data: has a user-data.yaml beside it read as if it named it.
+# Usage: mach_user_data_kind <id>
+mach_user_data_kind() {
+  local id="$1" tag v base
+  tag=$(mach_q "$id" '.user_data | tag' 2>/dev/null) || tag=""
+  case "$tag" in
+    '!!map') echo map ;;
+    '!!str')
+      v=$(mach_q "$id" '.user_data' 2>/dev/null)
+      # a document has lines (a | block keeps its last newline); a path is one line
+      if [[ "$v" == '#'* || "$(mach_q "$id" '.user_data | test("\n")' 2>/dev/null)" == true ]]; then echo inline
+      else
+        base=$(mach_base "$id")
+        if [[ "$v" == /* || -z "$base" ]]; then echo "$v"; else echo "$base/$v"; fi
+      fi ;;
+    '!!null'|'')
+      if ! mach_is_run "$id" && ! mach_is_file "$id" && [[ -f "$(mach_base "$id")/user-data.yaml" ]]; then
+        echo "$(mach_base "$id")/user-data.yaml"
+      fi ;;
+    *) echo "?$tag" ;;
+  esac
+}
+
+# The machine's user_data as a #cloud-config document, its header line included; nothing when it
+# has none. Fails when the file it names is not there.
+# Usage: mach_user_data <id>
+mach_user_data() {
+  local kind
+  kind=$(mach_user_data_kind "$1")
+  case "$kind" in
+    "") return 0 ;;
+    inline) mach_q "$1" '.user_data' ;;
+    map) printf '#cloud-config\n'; mach_q "$1" '.user_data' | yq -o yaml '.' ;;
+    \?*) return 1 ;;
+    *) [[ -f "$kind" ]] || return 1; cat "$kind" ;;
+  esac
+}
+
+# The problems of a #cloud-config document (stdin), one per line: "error ..." or "warning ..."
+# Usage: cloud_config_problems <what> < document
+cloud_config_problems() {
+  local what="$1" doc first k t
+  doc=$(cat)
+  first="${doc%%$'\n'*}"
+  first="${first%$'\r'}"
+  if [[ "$first" != "#cloud-config" ]]; then
+    echo "error $what is not a #cloud-config document: its first line is #cloud-config (a script or MIME user-data is not taken)"
+    return 0
+  fi
+  if ! yq -e 'true' >/dev/null 2>&1 <<< "$doc"; then
+    echo "error $what does not parse as YAML"
+    return 0
+  fi
+  t=$(yq -r 'tag' <<< "$doc" 2>/dev/null)
+  case "$t" in
+    '!!map') ;;
+    '!!null') echo "warning $what is empty: only pmm's login is set up"; return 0 ;;
+    *) echo "error $what is not a map of cloud-init's keys"; return 0 ;;
+  esac
+  while IFS= read -r k; do
+    [[ -n "$k" ]] || continue
+    [[ " $PMM_CLOUD_KEYS " == *" $k "* ]] || echo "warning $what: $k: is not a key pmm knows cloud-init by; it is passed on as it is"
+  done < <(yq -r 'keys | .[]' <<< "$doc" 2>/dev/null)
+  for k in users packages write_files runcmd bootcmd mounts ssh_authorized_keys; do
+    t=$(K="$k" yq -r '.[strenv(K)] | tag' <<< "$doc" 2>/dev/null)
+    [[ "$t" == '!!null' || "$t" == '!!seq' ]] || echo "error $what: $k: is a list"
+  done
+  [[ "$(yq -r '[.users[]? | select(tag == "!!map" and (has("name") | not))] | length' <<< "$doc" 2>/dev/null)" == 0 ]] ||
+    echo "error $what: users: an entry that is a map has a name:"
+  [[ "$(yq -r '[.write_files[]? | select(tag != "!!map" or (has("path") | not))] | length' <<< "$doc" 2>/dev/null)" == 0 ]] ||
+    echo "error $what: write_files: each entry is a map with a path:"
+  [[ "$(yq -r 'has("system_info")' <<< "$doc" 2>/dev/null)" != true ]] ||
+    echo "warning $what: system_info: is deprecated in user-data (cloud-init 24.2): the first boot ends degraded"
+  return 0
+}
+
+# A machine's user_data: where it is, that it is one, and that its machine runs it: the image's
+# root is a cloud image (qemu). Prints "error ..." / "warning ..." lines, as media_problem does.
+# Usage: user_data_problems <id>
+user_data_problems() {
+  local id="$1" kind image what=user_data
+  kind=$(mach_user_data_kind "$id")
+  [[ -n "$kind" ]] || return 0
+  case "$kind" in
+    \?*) echo "error user_data: is a #cloud-config document: a string (its first line #cloud-config), a map, or a file's path"; return 0 ;;
+    inline|map) ;;
+    *) what="user_data $(tilde "$kind")"
+       [[ -f "$kind" ]] || { echo "error user_data: $(tilde "$kind") is not there"; return 0; } ;;
+  esac
+  mach_user_data "$id" | cloud_config_problems "$what"
+  image=$(mach_get "$id" .image)
+  if [[ -z "$image" ]]; then
+    echo "error user_data: a blank machine has no first boot pmm configures (it has no image)"
+  elif image_def_dir "$image" >/dev/null 2>&1 && ! image_cloud_init "$image"; then
+    if [[ "$(_image_backend "$image")" == tart ]]; then
+      echo "error user_data: is not applied on a tart (macOS) machine yet: macOS has no cloud-init (units/machines/09, the macOS half)"
+    else
+      echo "error user_data: $image installs from an ISO and has no seeded first boot: use an image built from a distro's cloud image (cloud_image:, as debian-13 and fedora-44)"
+    fi
+  fi
+  return 0
+}
+
+# The backend of an image's definition (a subshell that loads the images)
+_image_backend() {
+  ( load_images; id=$(canon "$1") || exit 0; img_backend "$id" )
+}
+
+# --- the seed -----------------------------------------------------------------------------------
+
+# The user-data pmm writes: the person's document (stdin, maybe empty) with pmm's login added.
+# <user> is the first of users:, with passwordless sudo, a locked password and <keys> (one per
+# line) after the document's top-level ssh_authorized_keys (which cloud-init would give the
+# distro's default user: there is none, pmm's user is that one) and the keys of the document's
+# own entry for <user>, whose other settings (groups) are kept. "default" in users: is dropped.
+# Not system_info.default_user: cloud-init deprecates it in user-data, and a first boot with a
+# deprecation ends "degraded".
+# Usage: seed_user_data <user> <keys> < document
+seed_user_data() {
+  local doc
+  doc=$(cat)
+  printf '#cloud-config\n'
+  printf '%s\n' "$doc" | U="$1" K="$2" yq -o yaml '... comments = "" | (. // {}) |
+    ((.users // []) | map(select(. != "default"))) as $all |
+    ($all | map(select(tag == "!!map" and .name == strenv(U))) | .[0] // {}) as $mine |
+    ($all | map(select(. != strenv(U) and (tag != "!!map" or .name != strenv(U))))) as $others |
+    (strenv(K) | split("\n") | map(select(. != ""))) as $keys |
+    .users = [$mine * {"name": strenv(U), "gecos": ($mine.gecos // strenv(U)), "lock_passwd": true,
+                       "shell": ($mine.shell // "/bin/bash"), "sudo": "ALL=(ALL) NOPASSWD:ALL",
+                       "ssh_authorized_keys": (($mine.ssh_authorized_keys // []) + (.ssh_authorized_keys // []) + $keys)}]
+             + $others |
+    del(.ssh_authorized_keys) | ... style = ""'
+}
+
+# A hostname from a machine's or an image's name: its last part, what a hostname may hold
+seed_hostname() {
+  local h="${1##*/}"
+  h=$(printf '%s' "$h" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9-' '-')
+  h="${h#-}"
+  echo "${h:0:63}"
+}
+
+# Write a NoCloud seed: <dir>/seed/ (the three files, kept to be read) and <dir>/seed.iso, the
+# volume a boot attaches (qemu_argv_seed).
+# Usage: seed_write <dir> <instance-id> <hostname> <user> <keys> < user_data (maybe empty)
+seed_write() {
+  local dir="$1" iid="$2" host="$3" user="$4" keys="$5" s
+  s="$dir/seed"
+  anfs_require bsdtar "ppm install core/qemu"
+  rm -rf "$s" "$dir/seed.iso"
+  mkdir -p "$s"
+  printf 'instance-id: %s\nlocal-hostname: %s\n' "$iid" "$host" > "$s/meta-data"
+  seed_user_data "$user" "$keys" > "$s/user-data" || die "could not write the seed's user-data"
+  cat > "$s/network-config" <<'NET'
+version: 2
+ethernets:
+  pmm:
+    match:
+      name: "e*"
+    dhcp4: true
+NET
+  bsdtar --format iso9660 --options 'iso9660:volume-id=CIDATA,iso9660:rockridge' \
+    -cf "$dir/seed.iso" -C "$s" meta-data user-data network-config || die "could not write the seed $(tilde "$dir/seed.iso")"
+}
+
+# The seed volume, read-only (it takes no boot index). The disk is made bootindex 0 (qemu_argv's
+# -drive if=virtio takes none, as qemu_argv_media does it when media boot first): a cloud image
+# boots from its removable path, which UEFI finds by the disk's PCI address, and a qemu's -drive
+# if=virtio devices are placed after every -device, so a volume more or less moves the disk. With
+# a boot index qemu tells the firmware which device that is, wherever it is.
+# Usage: qemu_argv_seed <seed.iso> <disk>
+qemu_argv_seed() {
+  local i
+  for i in "${!QEMU_ARGV[@]}"; do
+    if [[ "${QEMU_ARGV[$i]}" == "file=$2,format=qcow2,if=virtio" ]]; then
+      QEMU_ARGV[i]="file=$2,format=qcow2,if=none,id=disk0"
+      QEMU_ARGV+=(-device "virtio-blk-pci,drive=disk0,bootindex=0")
+      break
+    fi
+  done
+  QEMU_ARGV+=(-drive "file=${1//,/,,},format=raw,if=virtio,readonly=on")
+}
+
+# A machine's seed, made at create: its user_data, pmm's login for its user, and its instance-id
+# (<machine>-<build key>), recorded in its state.yml as seed:. Nothing for a machine whose image
+# is not a cloud image. B_* is the build it is made on (image_build).
+# Usage: mach_seed_make <name> <id> <user>
+mach_seed_make() {
+  local name="$1" id="$2" user="$3" iid doc
+  image_cloud_init "$B_SOURCE/$B_NAME" || return 0
+  iid="$(mach_flat "$name")-$B_KEY"
+  doc=$(mach_user_data "$id") || die "$name's user_data is not there (pmm validate $name)"
+  printf '%s\n' "$doc" | seed_write "$(mdir "$name")" "$iid" "$(seed_hostname "$name")" "$user" "$(cat "$B_SSHKEY.pub" 2>/dev/null)"
+  I="$iid" yq -i '.seed = strenv(I)' "$(state_file "$name")"
+}
+
+# Before a boot: the seed of a machine that has one recorded, written again when its file is gone
+# (a snapshot's copy of the disk has no seed beside it). Its instance-id is the recorded one, so
+# cloud-init sees the machine it already set up and runs nothing again. Prints the seed's path;
+# nothing for a machine with none.
+# Usage: mach_seed <name> <id>
+mach_seed() {
+  local name="$1" id="$2" iid d user doc=""
+  iid=$(state_get "$name" .seed)
+  [[ -n "$iid" ]] || return 0
+  d=$(mdir "$name")
+  if [[ ! -f "$d/seed.iso" ]]; then
+    user=$(mach_get "$id" .user "$(state_get "$name" .user)")
+    [[ -z "$id" ]] || doc=$(mach_user_data "$id" 2>/dev/null) || doc=""
+    printf '%s\n' "$doc" | seed_write "$d" "$iid" "$(seed_hostname "$name")" "$user" "$(cat "$(state_get "$name" .sshkey).pub" 2>/dev/null)"
+  fi
+  echo "$d/seed.iso"
+}
+
+# A build's or a test's seed: pmm's login only (the image's user and key, and image.yml's
+# user.authorized_keys), in <dir>
+# Usage: img_seed <id> <dir> <instance-id> <pubkey file>
+img_seed() {
+  local id="$1" dir="$2" iid="$3" pub="$4" keys
+  keys="$(cat "$pub")"$'\n'"$(img_list "$(img_root "$id")" .user.authorized_keys)"
+  seed_write "$dir" "$iid" "$(seed_hostname "$(img_name "$id")")" "$(img_user "$id")" "$keys" < /dev/null
+}
+
+# Wait for cloud-init to finish this boot (a first boot runs user_data; any later one returns at
+# once), and say when it did not finish well. Never fails: the machine is up either way.
+# Usage: seed_wait <name> <key> <port> <user>
+seed_wait() {
+  local name="$1" rc=0
+  pmm_ssh "$2" "$3" "$4" "timeout $PMM_SSH_TIMEOUT cloud-init status --wait" >/dev/null 2>&1 || rc=$?
+  case $rc in
+    0) ;;
+    2) warn "cloud-init finished $name's first boot with warnings: pmm exec $name -- cloud-init status --long" ;;
+    124) warn "cloud-init had not finished on $name after ${PMM_SSH_TIMEOUT}s: pmm exec $name -- cloud-init status --long" ;;
+    *) warn "cloud-init failed on $name (exit $rc): pmm exec $name -- cloud-init status --long; pmm exec $name -- sudo cat /var/log/cloud-init-output.log" ;;
+  esac
+  return 0
+}

@@ -153,6 +153,8 @@ machine_create() {
   _state_keep "$name" "$keep"
   _state_origin "$name" "$id"
   [[ "$B_BACKEND" == tart ]] || ifaces_record "$name" "$id" "$old" "$old_mac"
+  # a cloud image's machine: its first boot's seed (cloudinit.sh), for the user pmm logs in as
+  [[ "$B_BACKEND" == tart ]] || mach_seed_make "$name" "$id" "${user:-$B_USER}"
 }
 
 # Make <name> from its settings <id> without starting it, and say so. What `pmm install` does
@@ -317,7 +319,7 @@ _up_qemu() {
   local name="$1" id="$2" console="$3"
   shift 3
   local -a ports=("$@")
-  local d arch user sshkey cpus mem port sock r p tag vars host m kind="" blank=false vnc host_dir guest ro
+  local d arch user sshkey cpus mem port sock r p tag vars host m kind="" blank=false vnc host_dir guest ro seed
   local -a first=() later=()
   d=$(mdir "$name")
   [[ -f "$d/disk.qcow2" ]] || anfs_die_next "pmm reset $name" "$name has no disk"
@@ -352,6 +354,9 @@ _up_qemu() {
   for m in ${UP_MEDIA[@]+"${UP_MEDIA[@]}"}; do first+=("$(media_file "$m")"); done
   while IFS= read -r m; do [[ -z "$m" ]] || later+=("$(media_file "$m")"); done < <(mach_list "$id" .media)
   qemu_argv_media "$d/disk.qcow2" "${#first[@]}" "${first[@]}" "${later[@]}"
+  # a cloud image's machine boots with its NoCloud seed every time (cloudinit.sh)
+  seed=$(mach_seed "$name" "$id")
+  [[ -z "$seed" ]] || qemu_argv_seed "$seed" "$d/disk.qcow2"
   kind="${UP_GUI:-}"
   [[ -z "$kind" ]] || qemu_argv_display "$arch" "$kind"
   # the volumes: the command line's (from where it ran), the definition's (from its file's
@@ -416,6 +421,8 @@ _up_qemu() {
     PMM_SSH_HOST="${host:-127.0.0.1}" pmm_ssh "$sshkey" "$port" "$user" "sudo -n mkdir -p $(shq "$guest") && sudo -n mount -t 9p -o trans=virtio,version=9p2000.L,msize=512000 $tag $(shq "$guest")" ||
       warn "could not mount the volume $tag at $guest"
   done
+  # a seeded first boot is done when up returns: user_data has run (or failed, said here)
+  [[ -z "$seed" ]] || PMM_SSH_HOST="${host:-127.0.0.1}" seed_wait "$name" "$sshkey" "$port" "$user"
   ssh_config_write
   if [[ -n "$host" ]]; then echo "$name is up: pmm shell $name  (ssh $user@$host -i $(tilde "$sshkey"))"
   else echo "$name is up: pmm shell $name  (ssh -p $port $user@127.0.0.1 -i $(tilde "$sshkey"))"
@@ -462,18 +469,24 @@ _up_tart() {
 # --- shell, down, ps ----------------------------------------------------------------------------
 
 # Log in to a running machine, or run a command in it when there are words
-# Usage: _mach_ssh <name> [word...]
+# Usage: _mach_ssh <name> <argv|line> [word...]
+# argv (exec): each word is one argument, quoted for the guest's shell, which so runs exactly
+# that argv: `pmm exec x -- printf '%s\n' 'a b' '$HOME'` prints a b and $HOME as given. line
+# (shell -- ...): like ssh itself, the words are joined and the guest's shell parses them, so
+# `pmm shell x -- 'cd /tmp && ls'` works.
 _mach_ssh() {
-  local name="$1" r user cmd="" ip
-  shift
+  local name="$1" how="$2" r user cmd="" ip a
+  shift 2
   mach_running "$name" || anfs_die_next "pmm up $name" "$name is not running"
   r=$(run_dir "$name")
   [[ -n "$(cat "$r/key" 2>/dev/null)" ]] || die "$name has no image, so pmm has no login for it: use its screen (pmm up --gui) or its own ssh"
   user=$(cat "$r/user")
   [[ -z "${CLI_OPT[user]:-}" ]] || user="${CLI_OPT[user]}"
-  # Like ssh itself: the words are joined and the guest's shell parses them, so both
-  # `pmm exec x -- ls -l /tmp` and `pmm exec x -- 'cd /tmp && ls'` work
-  cmd="$*"
+  if [[ "$how" == argv ]]; then
+    for a in "$@"; do cmd+="${cmd:+ }$(shq "$a")"; done
+  else
+    cmd="$*"
+  fi
   if [[ "$(cat "$r/backend")" == tart ]]; then
     ip=$(tart ip "$(tart_vm "$name")" --wait 30 2>/dev/null) || die "$name has no address"
     if [[ -n "$cmd" ]]; then _tart_ssh "$(cat "$r/key")" "$ip" "$user" "$cmd"
@@ -493,21 +506,23 @@ _mach_ssh() {
   fi
 }
 
-# `pmm shell <machine>`: log in. With `-- cmd...` it is `pmm exec`.
+# `pmm shell <machine>`: log in. With `-- cmd...` it runs a command line, which the guest's shell
+# parses (as ssh's); `pmm exec` passes argv instead
 cmd_shell() {
   mach_find "$1"
   shift
   [[ "${1:-}" == "--" ]] && shift
-  _mach_ssh "$M_NAME" "$@"
+  _mach_ssh "$M_NAME" line "$@"
 }
 
-# `pmm exec <machine> -- <cmd>...`: run a command in it
+# `pmm exec <machine> -- <cmd>...`: run a command in it, its argv as given: no word is parsed again
+# by the guest's shell (a shell line: exec x -- sh -c '...', or shell x -- '...')
 cmd_exec() {
   mach_find "$1"
   shift
   [[ "${1:-}" == "--" ]] && shift
   [[ $# -gt 0 ]] || cli_usage_err "a command to run: pmm exec $M_NAME -- <cmd>... (pmm shell $M_NAME logs in)"
-  _mach_ssh "$M_NAME" "$@"
+  _mach_ssh "$M_NAME" argv "$@"
 }
 
 # `pmm down [machine...]`: in a project, none named is every machine of its file

@@ -88,3 +88,17 @@ guest_ssh_qemu() {
 ssh_poweroff() {
   pmm_ssh "$1" "$2" "$3" 'sudo -n systemctl poweroff || sudo -n poweroff || sudo -n shutdown -h now' || true
 }
+
+# A cloud image's build ends here: the image's key is taken out of its user's authorized_keys and
+# the guest powers off, in one login (after it, the key no longer logs in). Its builds and every
+# boot of it get pmm's login from a seed (cloudinit.sh), so the image keeps no key: generic,
+# wherever it is pushed or exported. Only that key goes; user.authorized_keys are the seed's too.
+# Usage: ssh_poweroff_unkey <key> <port> <user>   (for qemu_stop)
+ssh_poweroff_unkey() {
+  local script
+  # shellcheck disable=SC2016
+  script='f="$(getent passwd "$1" | cut -d: -f6)/.ssh/authorized_keys"
+if [ -f "$f" ]; then grep -vxF "$2" "$f" > "$f.pmm" || true; cat "$f.pmm" > "$f"; rm -f "$f.pmm"; sync; fi
+systemctl poweroff || poweroff'
+  pmm_ssh "$1" "$2" "$3" "sudo -n sh -c $(shq "$script") sh $(shq "$3") $(shq "$(cat "$1.pub")")" || true
+}

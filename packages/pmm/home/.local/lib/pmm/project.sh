@@ -395,6 +395,15 @@ machines:
     # gui: window                a screen: window | vnc | none (the default); up --gui / --vnc
     # provision:                 run once, after the first up; pmm provision runs them again
     #   - sh: provision.sh       <provisioner>: <path relative to this file>
+    # user_data: |               its first boot, cloud-init's (a cloud image: pmm help user-data);
+    #   #cloud-config            run once; pmm reset onto the build runs it again
+    #   users:
+    #     - name: tester
+    #       sudo: ALL=(ALL) NOPASSWD:ALL
+    #       shell: /bin/bash
+    #   packages: [git]
+    #   write_files: [{path: /etc/motd, content: "hello"}]
+    #   runcmd: [[touch, /var/tmp/first-boot]]
 # networks:                      the project's own, made with its machines (<project>_<name>)
 #   back: {kind: isolated, subnet: 10.30.0.0/24}
 #   lan: {external: true}        a host network (pmm network list)

@@ -11,11 +11,11 @@
 #
 # The keys are Compose's where the meaning is the same (image, volumes, ports, networks,
 # environment, depends_on; an x- key is an extension pmm ignores) and pmm's own otherwise (media,
-# size, cpus, memory, disk, user, arch, gui, provision). The old shares:, interfaces: and profile:
+# size, cpus, memory, disk, user, arch, gui, provision), and cloud-init's user_data (cloudinit.sh). The old shares:, interfaces: and profile:
 # are not read: validate names what replaced them (PMM_OLD_KEYS). Compose's profiles: (a service
 # started only when its profile is asked for) is not a machine key: the name stays free for it.
 
-PMM_KEYS="version image media size cpus memory disk volumes ports networks environment depends_on user arch gui provision description"
+PMM_KEYS="version image media size cpus memory disk volumes ports networks environment depends_on user arch gui provision user_data description"
 declare -gA PMM_OLD_KEYS=(
   [shares]="volumes: (HOST:GUEST[:ro], the guest path where it is mounted: \"./:/work\")"
   [interfaces]="networks: (a list of names, or name: {ipv4_address, mac_address}, as Compose's)"

@@ -89,17 +89,21 @@ scripts: {defaults: false}')"
 @test "the shipped images validate: every file a build reads is in the image, every ISO in core's catalog" {
   core_source
   # (anfs-dev and anfs-test-macos are the anfs-dev source's images, validated there)
-  v core/debian-13 core/fedora-44
+  v core/debian-13 core/fedora-44 core/debian-13-netinst core/fedora-44-netinst
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"2 image(s): 0 error(s), 0 warning(s)"* ]]
-  [ "$(img_steps core/fedora-44)" = "$(img_dir core/fedora-44)/provision/10-base.sh" ]
+  [[ "$output" == *"4 image(s): 0 error(s), 0 warning(s)"* ]]
+  [ "$(img_steps core/fedora-44-netinst)" = "$(img_dir core/fedora-44-netinst)/provision/10-base.sh" ]
   not grep -rn '^anfs:' "$BATS_TEST_DIRNAME/../../../machines/images"
   # the releases are core's own entries' pinned ones, for each arch, found with no network
-  [ "$(img_iso_id core/debian-13 arm64)" = debian-netinst@13.7.0 ]
-  [ "$(img_iso_id core/fedora-44 amd64)" = fedora-server-netinst@44 ]
-  for i in debian-13 fedora-44; do for a in arm64 amd64; do
+  [ "$(img_iso_id core/debian-13-netinst arm64)" = debian-netinst@13.7.0 ]
+  [ "$(img_iso_id core/fedora-44-netinst amd64)" = fedora-server-netinst@44 ]
+  for i in debian-13-netinst fedora-44-netinst; do for a in arm64 amd64; do
     [[ "$(iso_sha256 "$(img_iso_id "core/$i" "$a")" "$a")" =~ ^[0-9a-f]{64}$ ]]
+  done; done
+  # the cloud images' too
+  for i in debian-13 fedora-44; do for a in arm64 amd64; do
+    [[ "$(iso_sha256 "$(img_cloud_id "core/$i" "$a")" "$a")" =~ ^[0-9a-f]{64}$ ]]
   done; done
   [ "$(iso_sha256 debian-netinst@13.7.0 amd64)" = a7ef94ac2fb9a7fec454552abd629b7cc9d5155c886165a45649f5ce6167e355 ]
   # a release it does not pin has no sum here, whatever iso catalog update found

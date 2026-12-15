@@ -95,12 +95,14 @@ meta_write_build() {
   fi
   ID="$id" NAME="$(img_name "$id")" ARCH="$arch" KEY="$key" BACKEND="$(img_backend "$id")" \
   PARENT="$parent" PKEY="$pkey" PDISK="$pdisk" USER_="$(img_user "$id")" AT="$(now_iso)" \
-  ISO="$( [[ -z "$parent" && "$(img_backend "$id")" == qemu ]] && img_iso_id "$id" "$arch")" \
+  ISO="$( [[ -z "$parent" && "$(img_backend "$id")" == qemu ]] && ! img_cloud "$id" && img_iso_id "$id" "$arch")" \
+  CLOUD="$( [[ -z "$parent" ]] && img_cloud "$id" && img_cloud_id "$id" "$arch")" \
     yq -n '.id = strenv(ID) | .name = strenv(NAME) | .arch = strenv(ARCH) | .backend = strenv(BACKEND)
            | .cache_key = strenv(KEY) | .disk = strenv(KEY) + ".qcow2" | .user = strenv(USER_)
            | .built_at = strenv(AT)
            | .parent = (strenv(PARENT) | select(. != "") | {"id": ., "cache_key": strenv(PKEY), "disk": strenv(PDISK)})
            | .iso = (strenv(ISO) | select(. != ""))
+           | .cloud_image = (strenv(CLOUD) | select(. != ""))
            | .tested_key = null | .exports = []' > "$(meta_file "$name" "$arch").tmp"
   mv "$(meta_file "$name" "$arch").tmp" "$(meta_file "$name" "$arch")"
   _meta_settle "$id" "$arch"
@@ -250,6 +252,7 @@ cmd_image_list() {
 #   answer <file>                    the root's answer file (qemu), there or not
 #   var <name> <value> <base64>      the root's vars:; <value> has \n for a newline, to be one line
 #   iso <arch> <id> <file> <state>   the ISO each arch installs from: present | missing | unknown
+#   cloud <arch> <id> <file> <state> the cloud image each arch starts from (cloud_image:), the same
 #   base <oci image>                 tart
 #   step <label> <image> <file> <provisioner>   the provision steps, the root's first; then
 #                                    finalize, pmm's (no image; qemu)
@@ -270,12 +273,15 @@ _image_plan() {
       file=$(var_value "$line")
       anfs_row var "${line%%=*}" "${file//$'\n'/\\n}" "${line#*=}"
     done < <(img_vars "$id")
+    local kind=iso
+    ! img_cloud "$root" || kind=cloud
     while IFS= read -r arch; do
-      iso=$(img_iso_id "$id" "$arch") file="" state=unknown
+      if [[ "$kind" == cloud ]]; then iso=$(img_cloud_id "$id" "$arch"); else iso=$(img_iso_id "$id" "$arch"); fi
+      file="" state=unknown
       if [[ -n "$iso" ]] && anfs_iso_known "$iso" && file=$(anfs_iso_file --offline --arch "$arch" "$iso" 2>/dev/null); then
         [[ -f "$file" ]] && state=present || state=missing
       fi
-      anfs_row iso "$arch" "$iso" "$file" "$state"
+      anfs_row "$kind" "$arch" "$iso" "$file" "$state"
     done < <(img_arches "$id")
   fi
   for (( i = ${#chain[@]} - 1; i >= 0; i-- )); do
@@ -302,7 +308,7 @@ _pmm_image_build_keys() {
   done
 }
 PMM_IMAGE_SHOW_DETAIL="image:Name definition backend distro user answer base test logs from[] arch[] \
-vars[] isos[]:ISOs provision[]$(_pmm_image_build_keys)"
+vars[] isos[]:ISOs cloud_images[]:Cloud_images provision[]$(_pmm_image_build_keys)"
 ! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare "image show" "$PMM_IMAGE_SHOW_DETAIL" records
 
 cmd_image_show() {
@@ -339,6 +345,8 @@ cmd_image_show() {
     case "$kind" in
       var) anfs_entry vars "$a=$b" ;;
       iso) anfs_entry --text "$a: ${b:-(none)}" isos "$a" \
+             "$([[ -z "$c" ]] || echo "$(tilde "$c"), $d")$([[ -z "$b" || "$d" != unknown ]] || echo "not in the catalog")" ;;
+      cloud) anfs_entry --text "$a: ${b:-(none)}" cloud_images "$a" \
              "$([[ -z "$c" ]] || echo "$(tilde "$c"), $d")$([[ -z "$b" || "$d" != unknown ]] || echo "not in the catalog")" ;;
     esac
   done <<< "$plan"
@@ -380,7 +388,7 @@ cmd_image_show() {
 # The same as one JSON object. Values are strings, null for what is not there; lists are lists
 _image_show_json() {
   local id="$1" plan="$2" name arch kind a b c d sep h
-  local answer=null base=null test=null logs=null vars="" isos="" steps="" builds="" chain="" arches=""
+  local answer=null base=null test=null logs=null vars="" isos="" clouds="" steps="" builds="" chain="" arches=""
   _js() { if [[ -n "$1" ]]; then _anfs_json_str "$1"; else printf 'null'; fi; }
   name=$(img_name "$id")
   while IFS="$ANFS_US" read -r kind a b c d; do
@@ -391,6 +399,7 @@ _image_show_json() {
       logs)   logs=$(_js "$a") ;;
       var)    vars+="${vars:+,}$(_anfs_json_str "$a"):$(_anfs_json_str "$(var_value "=$c")")" ;;
       iso)    isos+="${isos:+,}$(_anfs_json_str "$a"):{\"id\":$(_js "$b"),\"file\":$(_js "$c"),\"state\":$(_js "$d")}" ;;
+      cloud)  clouds+="${clouds:+,}$(_anfs_json_str "$a"):{\"id\":$(_js "$b"),\"file\":$(_js "$c"),\"state\":$(_js "$d")}" ;;
       step)   steps+="${steps:+,}{\"step\":$(_js "$a"),\"image\":$(_js "$b"),\"file\":$(_js "$c"),\"provisioner\":$(_js "$d")}" ;;
     esac
   done <<< "$plan"
@@ -404,8 +413,8 @@ _image_show_json() {
   done
   printf '{"id":%s,"definition":%s,"from":[%s],"backend":%s,"distro":%s,"arch":[%s],"user":%s,' \
     "$(_js "$id")" "$(_js "$(img_dir "$id")")" "$chain" "$(_js "$(img_backend "$id")")" "$(_js "$(img_distro "$id")")" "$arches" "$(_js "$(img_user "$id")")"
-  printf '"answer":%s,"vars":{%s},"iso":{%s},"base":%s,"provision":[%s],"test":%s,"logs":%s,"builds":[%s]}\n' \
-    "$answer" "$vars" "$isos" "$base" "$steps" "$test" "$logs" "$builds"
+  printf '"answer":%s,"vars":{%s},"iso":{%s},"cloud_image":{%s},"base":%s,"provision":[%s],"test":%s,"logs":%s,"builds":[%s]}\n' \
+    "$answer" "$vars" "$isos" "$clouds" "$base" "$steps" "$test" "$logs" "$builds"
 }
 
 # `pmm image remove [-y] [-f] <image>...`: delete every build; the definition stays. A build a
