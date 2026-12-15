@@ -11,7 +11,7 @@ setup_file() {
   [[ "${ANFS_TESTS_PMM_PCM:-}" == 1 ]] || skip "pmm tests are off (ANFS_TESTS_PMM_PCM=1 runs them)"
 }
 #
-# There is one catalog per process (lib/anfs/catalog.sh), so a suite is set up for machines
+# There is one catalog per process (lib/anfs/resolve.sh), so a suite is set up for machines
 # (setup_pmm) or for images (setup_images). What a machine suite needs of an image is a build:
 # fake_build leaves what `pmm image build` would.
 
@@ -52,7 +52,7 @@ _setup_home() {
   ln -sfn "$anfs" "$HOME/.local/lib/anfs"
   PMM="$BATS_TEST_DIRNAME/../home/.local/bin/pmm"
   # shellcheck source=/dev/null
-  source "$anfs/paths.sh"; source "$anfs/log.sh"; source "$anfs/sources.sh"; source "$anfs/catalog.sh"; source "$anfs/iso.sh"; source "$anfs/cli.sh"; source "$anfs/config.sh"; source "$anfs/table.sh"
+  source "$anfs/paths.sh"; source "$anfs/log.sh"; source "$anfs/sources.sh"; source "$anfs/resolve.sh"; source "$anfs/iso.sh"; source "$anfs/cli.sh"; source "$anfs/config.sh"; source "$anfs/table.sh"
   CLI_TOOL=pmm
   anfs_tool_paths pmm
   anfs_gitsrc_env

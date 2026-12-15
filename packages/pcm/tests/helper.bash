@@ -28,7 +28,7 @@ pcm_setup() {
   # shellcheck source=/dev/null
   source "$ANFS_LIB/sources.sh"
   # shellcheck source=/dev/null
-  source "$ANFS_LIB/catalog.sh"
+  source "$ANFS_LIB/resolve.sh"
   # shellcheck source=/dev/null
   source "$ANFS_LIB/table.sh"
   # shellcheck source=/dev/null

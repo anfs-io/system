@@ -6,19 +6,44 @@
 # Inside pcm a service is its id, `source/name`. The name alone is its runtime identity:
 # compose project, ${PCM_VOLUMES_HOME}/<name>/, the PCM_<NAME>_* provisioned env.
 
-# Finding definitions across the sources is anfs's (lib/anfs/catalog.sh); these are pcm's names
-# for it. A service is a directory with a compose.yml, in a source's containers/ or in
-# $PCM_CONTAINERS_HOME, which comes first.
-load_sources()  { catalog_load containers compose.yml "$PCM_LOCAL_SOURCE" "$PCM_CONTAINERS_HOME"; }
-source_dir()    { catalog_source_dir "$1"; }
+# Finding definitions is anfs's one lookup library (lib/anfs/resolve.sh); these are pcm's names
+# for it. A service is a directory with a compose.yml, in $PCM_CONTAINERS_HOME (local, first) or a
+# source's containers/.
+load_sources()  { anfs_catalog containers compose.yml "$PCM_LOCAL_SOURCE" "$PCM_CONTAINERS_HOME"; }
+source_dir()    { anfs_source_kdir "$1"; }
 svc_name()      { echo "${1#*/}"; }
 svc_src()       { echo "${1%%/*}"; }
-svc_dir()       { catalog_dir "$1"; }
-# Resolve a service spec (name or source/name) to its id. A plain name resolves to the
-# highest-priority source that defines it — on the command line and in x-pcm.depends_on alike.
-canon()         { catalog_canon "$1"; }
-all_ids()       { catalog_all_ids; }
-effective_ids() { catalog_effective_ids; }
+svc_dir()       { anfs_dir "$1"; }
+# Resolve a service spec (name or source/name) to its id: a plain name is the highest-priority
+# origin that defines it. [min] searches from that priority index down (dep_canon).
+canon()         { anfs_id "$@"; }
+all_ids()       { anfs_ids; }
+effective_ids() { anfs_effective_ids; }
+
+# A dependency of service <id>, as x-pcm.depends_on names it, to its id: the dependency rule
+# (resolve.sh): in the service's own origin or a lower-priority one, bare or source/name. What pcm
+# adds itself (the active proxy, an edge: service_deps) is a host setting, not a definition's
+# dependency, and resolves as the command line does.
+# Usage: dep=$(dep_canon <id> <spec>)
+dep_canon() {
+  local d
+  while IFS= read -r d; do
+    [[ "$d" == "$2" ]] || continue
+    canon "$2" "$(anfs_source_index "$(svc_src "$1")")"
+    return
+  done < <(declared_deps "$1" 2>/dev/null)
+  canon "$2"
+}
+
+# Why dep_canon found nothing: no such service, or only above the service's own origin
+dep_unknown() {
+  local id
+  if id=$(canon "$2"); then
+    echo "'$2' is $id, above $(svc_src "$1"): a dependency is in the service's own source or a lower-priority one"
+  else
+    echo "unknown service '$2'"
+  fi
+}
 
 is_service() {
   canon "$1" >/dev/null

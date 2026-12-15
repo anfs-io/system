@@ -21,7 +21,7 @@ source "$ANFS_LIB_DIR/callbacks.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/sources.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/catalog.sh"
+source "$ANFS_LIB_DIR/resolve.sh"
 anfs_tool_paths pcm
 anfs_gitsrc_env
 : "${PCM_CONTAINERS_HOME:=$PCM_CONFIG_HOME/containers}"

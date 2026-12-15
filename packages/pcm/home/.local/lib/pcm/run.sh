@@ -60,7 +60,7 @@ cmd_run() {
   CLOSURE=("$id")
   while IFS= read -r spec; do
     [[ -n "$spec" ]] || continue
-    if dep=$(canon "$spec"); then dep_closure "$dep"; fi
+    if dep=$(dep_canon "$id" "$spec"); then dep_closure "$dep"; fi
   done < <(declared_deps "$id")
   export_podman_socket "${CLOSURE[@]}"
   if ! validate_services "${CLOSURE[@]}"; then

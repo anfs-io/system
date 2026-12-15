@@ -1,18 +1,53 @@
 #!/usr/bin/env bash
-# anfs: finding resources in sources, and ordering them by their dependencies
+# anfs: the one lookup library — finding a kind's definitions across a tool's origins, resolving a
+# name to one (or, for ppm, to every layer), and ordering them by their dependencies
 #
-# A resource is a directory <source>/<dir>/<name>/, where <dir> is a tool's top-level directory
-# (packages, containers, skills, spaces). Every tool names them the same three ways:
+# A definition is a directory <origin>/<name>/: a source's <dir>/ (packages, containers,
+# machines/images, skills, spaces, stacks: a tool's top-level directory) or the tool's own local
+# directory (pcm's $PCM_CONTAINERS_HOME, pmm's machines and images), which comes first. Every tool
+# names them the same three ways:
 #
-#   name           every source that has it, in priority order; each match is a layer
-#   source/name    that source only
-#   source/        every resource of the tool's kind in that source
+#   name           the highest-priority origin that has it; the others are shadowed
+#                  (ppm alone, ANFS_RESOLVE_LAYERS=true: every origin that has it, each a layer)
+#   source/name    that origin only
+#   source/        every definition of the kind in that origin
 #
-# Sources come from sources.sh (gitsrc_collect, gitsrc_dir), in priority order. Only the ones
-# holding <dir>/ count for a tool, and their position in that filtered list is what layering and
-# the dependency rule compare: a dependency resolves to the same or a lower-priority source.
+# The rule, for every kind:
+#   1. the tool's local origin first, when it has one, then the sources in priority order
+#      (sources.sh: gitsrc_collect); only the sources holding <dir>/ count;
+#   2. the same name in two origins: the higher wins (ppm's layering is ppm's alone);
+#   3. a dependency resolves in the dependent's origin or a lower one, bare or qualified.
+# Positions in the filtered list (index 0 the highest) are what 2 and 3 compare.
 #
-# Requires sources.sh. Functions only; written for the bash floor (5.2, see bash.sh).
+#   anfs_sources <dir> [<local alias> <local dir>]
+#       ANFS_SRC_NAMES  the origins' names (aliases; the local one first)
+#       ANFS_SRC_DIRS   each source's root (empty for the local origin)
+#       ANFS_SRC_KDIRS  each origin's directory of the kind, holding <name>/
+#   anfs_catalog <dir> <marker> <local alias> <local dir>
+#       anfs_sources with a local origin, and the file a definition holds (ANFS_RESOLVE_MARKER):
+#       pcm (containers, compose.yml), pmm (machines, machine.yml; machines/images, image.yml)
+#   anfs_find <dir> <spec> [min]      every match: "index<TAB>origin<TAB>dir" lines
+#   anfs_id <spec> [min]              the id (origin/name) a spec names: the first match
+#   anfs_source_index <origin>        its index; 9999 for none
+#   anfs_source_kdir <origin>         its directory of the kind; 1 for none
+#   anfs_dir <id>                     a definition's directory
+#   anfs_list <dir> [origin...]       every definition as origin/name, shadowed ones included
+#   anfs_ids, anfs_effective_ids      every id; the one each bare name resolves to
+#   anfs_resolve <dir> <deps_fn> <spec>...   dependency order (below)
+#
+# One kind per process at a time: anfs_sources sets what the others read. A tool with two kinds
+# (pmm) loads one, uses it, then loads the other.
+#
+# ANFS_RESOLVE_MARKER names a file a definition must hold (compose.yml, image.yml, space.yml), so
+# a plain directory (a directory on the way to a nested space, machines/images beside the
+# machines) is not one. ANFS_NAME_NEST=true is for a kind whose names nest to any depth (wsm's
+# spaces); otherwise a name is one path segment.
+#
+# Requires sources.sh (and log.sh for anfs_warn). Functions only; written for the bash floor
+# (5.2, see bash.sh).
+
+# What anfs_sources filled last (see the header)
+ANFS_SRC_NAMES=() ANFS_SRC_DIRS=() ANFS_SRC_KDIRS=() ANFS_SRC_KIND=""
 
 # The word for one resource of a kind, for messages
 anfs_kind() {
@@ -26,20 +61,34 @@ anfs_kind() {
   esac
 }
 
-# Fill ANFS_SRC_NAMES and ANFS_SRC_DIRS with the sources holding <dir>/, in priority order
-# Usage: anfs_sources <dir>
+# Fill ANFS_SRC_NAMES, ANFS_SRC_DIRS and ANFS_SRC_KDIRS with the local origin, when given, then
+# the sources holding <dir>/, in priority order. A source whose alias is the local one is ignored.
+# Usage: anfs_sources <dir> [<local alias> <local dir>]
 anfs_sources() {
-  local tld="$1" i name dir
-  ANFS_SRC_NAMES=() ANFS_SRC_DIRS=()
+  local tld="$1" local_name="${2:-}" local_dir="${3:-}" i name dir
+  ANFS_SRC_NAMES=() ANFS_SRC_DIRS=() ANFS_SRC_KDIRS=() ANFS_SRC_KIND="$tld"
+  if [[ -n "$local_name" ]]; then
+    ANFS_SRC_NAMES+=("$local_name") ANFS_SRC_DIRS+=("") ANFS_SRC_KDIRS+=("$local_dir")
+  fi
   gitsrc_collect
   for i in "${!GITSRC_NAMES[@]}"; do
     name="${GITSRC_NAMES[$i]}"
     gitsrc_dir_reply "$name"
     dir="$REPLY"
     [[ -d "$dir/$tld" ]] || continue
-    ANFS_SRC_NAMES+=("$name")
-    ANFS_SRC_DIRS+=("$dir")
+    if [[ -n "$local_name" && "$name" == "$local_name" ]]; then
+      anfs_warn "ignoring source alias '$name': reserved for $local_dir"
+      continue
+    fi
+    ANFS_SRC_NAMES+=("$name") ANFS_SRC_DIRS+=("$dir") ANFS_SRC_KDIRS+=("$dir/$tld")
   done
+}
+
+# anfs_sources with a local origin, for a kind whose definitions hold <marker>
+# Usage: anfs_catalog <dir> <marker> <local alias> <local dir>
+anfs_catalog() {
+  ANFS_RESOLVE_MARKER="$2"
+  anfs_sources "$1" "$3" "$4"
 }
 
 # True when <name> is a source holding <dir>/ (call anfs_sources first)
@@ -52,21 +101,60 @@ anfs_is_source() {
   return 1
 }
 
-# Every resource of <dir> as source/name, in priority order, optionally only from the named
-# sources (call anfs_sources first)
-# Usage: anfs_list <dir> [source...]
+# Every definition of the kind as origin/name, in priority order, shadowed ones included,
+# optionally only from the named origins (call anfs_sources first)
+# Usage: anfs_list <dir> [origin...]
 anfs_list() {
-  local tld="$1" i name want entry
+  local i name want entry marker="${ANFS_RESOLVE_MARKER:-}"
   shift
   want=" $* "
   for i in "${!ANFS_SRC_NAMES[@]}"; do
     name="${ANFS_SRC_NAMES[$i]}"
     [[ $# -eq 0 || "$want" == *" $name "* ]] || continue
-    for entry in "${ANFS_SRC_DIRS[$i]}/$tld"/*/; do
-      [[ -d "$entry" ]] && echo "$name/$(basename "$entry")"
+    for entry in "${ANFS_SRC_KDIRS[$i]}"/*/; do
+      [[ -d "$entry" ]] || continue
+      [[ -z "$marker" || -f "$entry$marker" ]] || continue
+      echo "$name/$(basename "$entry")"
     done
   done
   return 0
+}
+
+# Every id, then the one each bare name resolves to (the first in priority order)
+anfs_ids() { anfs_list "$ANFS_SRC_KIND"; }
+anfs_effective_ids() {
+  local id
+  local -A seen=()
+  while IFS= read -r id; do
+    [[ -z "${seen[${id#*/}]:-}" ]] || continue
+    seen[${id#*/}]=1
+    echo "$id"
+  done < <(anfs_list "$ANFS_SRC_KIND")
+}
+
+# An origin's priority index (0 is the highest), or 9999 for none
+anfs_source_index() {
+  local i
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
+    [[ "${ANFS_SRC_NAMES[$i]}" == "$1" ]] && { echo "$i"; return 0; }
+  done
+  echo 9999
+}
+
+# An origin's directory of the kind; 1 for none
+anfs_source_kdir() {
+  local i
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
+    [[ "${ANFS_SRC_NAMES[$i]}" == "$1" ]] && { echo "${ANFS_SRC_KDIRS[$i]}"; return 0; }
+  done
+  return 1
+}
+
+# A definition's directory, from its id (origin/name); 1 for an unknown origin
+anfs_dir() {
+  local dir
+  dir=$(anfs_source_kdir "${1%%/*}") || return 1
+  echo "$dir/${1#*/}"
 }
 
 # Split a spec into _ANFS_SRC (empty when unqualified) and _ANFS_NAME. A name is one path segment,
@@ -89,21 +177,25 @@ _anfs_split() {
   fi
 }
 
-# Every match for a spec: one "index<TAB>source<TAB>dir" line per layer; false if none.
-# min_index skips higher-priority sources (the dependency rule). Call anfs_sources first.
-# ANFS_RESOLVE_MARKER names a file the resource directory must hold (wsm: space.yml), so a plain
-# directory on the way to a nested one is not a resource. With it, a source and an empty name
-# (ANFS_NAME_NEST: the spec is the source alone) is <source>/<dir>/ itself.
+# Every match for a spec: one "index<TAB>origin<TAB>dir" line per origin that has it, in priority
+# order; false if none. min_index skips higher-priority origins (the dependency rule). Call
+# anfs_sources first. With ANFS_RESOLVE_MARKER the directory must hold that file; with it and
+# ANFS_NAME_NEST, a source and an empty name (the spec is the source alone) is <source>/<dir>/.
+# Without ANFS_NAME_NEST a name is one segment: source/a/b names nothing.
 # Usage: anfs_find <dir> <spec> [min_index]
 anfs_find() {
-  local tld="$1" spec="$2" min="${3:-0}" src name i d found=false marker="${ANFS_RESOLVE_MARKER:-}"
+  local spec="$2" min="${3:-0}" src name i d found=false marker="${ANFS_RESOLVE_MARKER:-}"
   _anfs_split "$spec"
   src="$_ANFS_SRC" name="$_ANFS_NAME"
-  [[ -n "$name" || ( -n "$src" && -n "$marker" ) ]] || return 1
+  if [[ "${ANFS_NAME_NEST:-false}" == true ]]; then
+    [[ -n "$name" || ( -n "$src" && -n "$marker" ) ]] || return 1
+  else
+    [[ -n "$name" && "$name" != */* ]] || return 1
+  fi
   for i in "${!ANFS_SRC_NAMES[@]}"; do
     [[ $i -lt $min ]] && continue
     [[ -n "$src" && "${ANFS_SRC_NAMES[$i]}" != "$src" ]] && continue
-    d="${ANFS_SRC_DIRS[$i]}/$tld${name:+/$name}"
+    d="${ANFS_SRC_KDIRS[$i]}${name:+/$name}"
     [[ -d "$d" ]] || continue
     [[ -z "$marker" || -f "$d/$marker" ]] || continue
     printf '%s\t%s\t%s\n' "$i" "${ANFS_SRC_NAMES[$i]}" "$d"
@@ -112,26 +204,36 @@ anfs_find() {
   $found
 }
 
+# The id a spec names, the highest-priority match at or below <min>: origin/name; 1 for none
+# Usage: id=$(anfs_id <spec> [min])
+anfs_id() {
+  local m src
+  [[ -n "${1:-}" ]] || return 1
+  m=$(anfs_find "$ANFS_SRC_KIND" "$1" "${2:-0}") || return 1
+  m="${m%%$'\n'*}" m="${m#*$'\t'}" src="${m%%$'\t'*}"
+  _anfs_split "$1"
+  echo "$src${_ANFS_NAME:+/$_ANFS_NAME}"
+}
+
 # --- dependency order ----------------------------------------------------------------------------
 #
 # anfs_resolve <dir> <deps_fn> <spec>... fills, deps first:
-#   ANFS_ORDER       source/name
-#   ANFS_ORDER_DIRS  the resource directories
-# <deps_fn> <resource_dir> prints the names that resource depends on, one per line. Every layer of
-# a name is resolved together and the layers land next to each other, highest priority first, so
-# a tool installing them in order can let higher layers win (ppm's shared skip list).
-# A dependency on a sibling layer (user/git depends on stack/git) is satisfied by the group itself.
-# A bare dependency must be found in the dependent's source or a lower-priority one, and is then
-# every layer of the name, the higher ones included (core/pmm's `anfs` is user/anfs and core/anfs),
-# as the name alone resolves; source/name is that layer only.
+#   ANFS_ORDER       origin/name
+#   ANFS_ORDER_DIRS  the definitions' directories
+# <deps_fn> <definition dir> prints the names that definition depends on, one per line. A name is
+# its first match (the higher wins). A dependency must be found in the dependent's origin or a
+# lower-priority one; source/name is that origin only, and refused above the dependent.
 # Unknown names and cycles are fatal: a half-ordered install is worse than none.
 #
-# ANFS_RESOLVE_FIRST=true takes only the highest-priority match of each name instead of every
-# layer. Layers are how packages override each other file by file; for a kind that does not
-# merge (spaces), every match would install every source's resource of that name.
+# ANFS_RESOLVE_LAYERS=true (ppm's alone) takes every match of a name instead: each is a layer,
+# resolved together and landing next to each other, highest priority first, so a tool installing
+# them in order can let higher layers win (ppm's shared skip list). A dependency on a sibling layer
+# (user/git depends on stack/git) is satisfied by the group itself; a bare dependency found at or
+# below the dependent is then every layer of the name, the higher ones included (core/pmm's
+# `anfs` is user/anfs and core/anfs), as the name alone resolves.
 #
 # ANFS_NAME_NEST=true and ANFS_RESOLVE_MARKER (see _anfs_split, anfs_find) are for wsm, whose
-# names are paths of any depth: a resource is then source/path, or the source alone (its root).
+# names are paths of any depth: a definition is then source/path, or the source alone (its root).
 
 anfs_resolve() {
   local tld="$1" deps_fn="$2" spec
@@ -154,7 +256,7 @@ _anfs_resolve_one() {
     exit 1
   }
 
-  if [[ "${ANFS_RESOLVE_FIRST:-false}" == true ]]; then
+  if [[ "${ANFS_RESOLVE_LAYERS:-false}" != true ]]; then
     matches="${matches%%$'\n'*}"
   elif [[ "$min" -gt 0 && -z "$_ANFS_SRC" ]]; then
     # A bare dependency found at or below the dependent is that name with every layer, as the

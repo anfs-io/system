@@ -386,13 +386,16 @@ _anfs_skill_repo_source() {
   return 1
 }
 
-# The caller's ANFS_SRC_NAMES/_DIRS (wsm's are its spaces' sources) are kept: these read skills/'s
+# The caller's ANFS_SRC_NAMES/_DIRS/_KDIRS (wsm's are its spaces' sources) are kept: these read
+# skills/'s
 _anfs_skill_keep_sources() {
-  local f="$1" rc=0
+  local f="$1" rc=0 kind="$ANFS_SRC_KIND"
   shift
   local -a names=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"}) dirs=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
+  local -a kdirs=(${ANFS_SRC_KDIRS[@]+"${ANFS_SRC_KDIRS[@]}"})
   "$f" "$@" || rc=$?
   ANFS_SRC_NAMES=(${names[@]+"${names[@]}"}) ANFS_SRC_DIRS=(${dirs[@]+"${dirs[@]}"})
+  ANFS_SRC_KDIRS=(${kdirs[@]+"${kdirs[@]}"}) ANFS_SRC_KIND="$kind"
   return $rc
 }
 

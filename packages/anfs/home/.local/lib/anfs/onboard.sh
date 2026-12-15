@@ -468,6 +468,8 @@ _ob_resolve() {
   [[ $# -gt 0 ]] || return 0
   (
     local i q file
+    # packages layer, as ppm resolves them (resolve.sh)
+    ANFS_RESOLVE_LAYERS=true
     anfs_sources packages
     anfs_resolve packages _ob_deps "$@" >/dev/null 2>&1
     for i in "${!ANFS_ORDER[@]}"; do

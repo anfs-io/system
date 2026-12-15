@@ -16,8 +16,8 @@ setup() {
 }
 
 @test "sources: local first, then the lists in order" {
-  [ "${SRC_NAMES[*]}" = "local a b" ]
-  [ "${SRC_DIRS[1]}" = "$T/src/a/containers" ]
+  [ "${ANFS_SRC_NAMES[*]}" = "local a b" ]
+  [ "${ANFS_SRC_KDIRS[1]}" = "$T/src/a/containers" ]
 }
 
 @test "canon: a plain name resolves to the highest-priority source" {

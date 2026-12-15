@@ -7,20 +7,20 @@
 # it; a definition a higher one shadows is listed and nothing else. A machine `pmm run` made from
 # an image has a name and no definition (settings.sh).
 
-# Finding definitions is anfs's (lib/anfs/catalog.sh); these are pmm's names for it. A machine is
+# Finding definitions is anfs's one lookup library (lib/anfs/resolve.sh); these are pmm's names for it. A machine is
 # a directory with a machine.yml, in a source's machines/ or in $PMM_MACHINES_HOME (a person's own, on this host), which is first.
 # machines/ also holds images/ and networks/ (image-sources.sh, network.sh), which have no
 # machine.yml and so are never taken for machines.
 # canon, all_ids and effective_ids answer for the catalog loaded last: this one, or the images'
 # (image-sources.sh).
 # The project (project.sh) is loaded with them: a pmm.yml here or above, or -f.
-load_machines() { catalog_load machines machine.yml "$PMM_LOCAL_SOURCE" "$PMM_MACHINES_HOME"; load_networks; project_load; }
+load_machines() { anfs_catalog machines machine.yml "$PMM_LOCAL_SOURCE" "$PMM_MACHINES_HOME"; load_networks; project_load; }
 mach_name()     { echo "${1#*/}"; }
 mach_src()      { echo "${1%%/*}"; }
-mach_def_dir()  { if mach_is_file "$1"; then dirname "$(mach_yml "$1")"; else catalog_dir "$1"; fi; }
-canon()         { catalog_canon "$@"; }
-all_ids()       { catalog_all_ids; }
-effective_ids() { catalog_effective_ids; }
+mach_def_dir()  { if mach_is_file "$1"; then dirname "$(mach_yml "$1")"; else anfs_dir "$1"; fi; }
+canon()         { anfs_id "$@"; }
+all_ids()       { anfs_ids; }
+effective_ids() { anfs_effective_ids; }
 
 name_ok() { [[ "$1" =~ ^[a-z0-9][a-z0-9_.-]*$ ]]; }
 # A machine's name: not `images` or `networks`, which are the directories beside the machines,
@@ -127,7 +127,7 @@ cmd_install() {
     if [[ "$arg" == */ ]]; then
       src="${arg%/}"
       # images and networks are directories of the source's machines/: without it, there are none
-      catalog_source_dir "$src" >/dev/null || anfs_die_next "anfs src list" "'$src' is not a source with machines/"
+      anfs_source_kdir "$src" >/dev/null || anfs_die_next "anfs src list" "'$src' is not a source with machines/"
       [[ "$PMM_INSTALL" == validate ]] ||
         anfs_confirm "install $arg builds, installs and makes everything $src defines" "Install it all?"
       # in a subshell: the images' catalog is loaded there, the machines' stays loaded here

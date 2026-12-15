@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
-# lib/anfs/resolve.sh: finding resources in the sources that hold a tool's directory, and ordering
+# lib/anfs/resolve.sh, the one lookup library: finding definitions in a tool's local origin and the
+# sources that hold its directory, resolving a name (first match, or ppm's layers), and ordering
 # them by dependency. One tool's directory stands in for all: the code never looks at which.
 # Run: bats packages/anfs/tests/
 
@@ -8,6 +9,9 @@ load not
 setup() {
   local lib="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
   # shellcheck source=/dev/null
+  export ANFS_LOG=off
+  CLI_TOOL=tool
+  source "$lib/log.sh"
   source "$lib/sources.sh"
   source "$lib/resolve.sh"
 
@@ -74,6 +78,7 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
   res hi git
   res lo git
   anfs_sources things
+  ANFS_RESOLVE_LAYERS=true
   anfs_resolve things deps_of git
   [ "${ANFS_ORDER[*]}" = "hi/git lo/git" ]
 }
@@ -91,6 +96,7 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
   res hi git lo/git
   res lo git
   anfs_sources things
+  ANFS_RESOLVE_LAYERS=true
   anfs_resolve things deps_of git
   [ "${ANFS_ORDER[*]}" = "hi/git lo/git" ]
 }
@@ -104,16 +110,30 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
   [[ "$output" == *"circular dependency"* ]]
 }
 
-@test "resolve: ANFS_RESOLVE_FIRST takes one match per name, at or below the dependent" {
+@test "resolve: a name is its first match, a dependency the first at or below the dependent" {
   res hi org
   res mid tech org
   res mid org
   res lo org
   anfs_sources things
-  ANFS_RESOLVE_FIRST=true anfs_resolve things deps_of mid/tech
+  anfs_resolve things deps_of mid/tech
   [ "${ANFS_ORDER[*]}" = "mid/org mid/tech" ]
-  ANFS_RESOLVE_FIRST=true anfs_resolve things deps_of org
+  anfs_resolve things deps_of org
   [ "${ANFS_ORDER[*]}" = "hi/org" ]
+  # a qualified dependency above the dependent is refused too
+  res lo app hi/org
+  run anfs_resolve things deps_of lo/app
+  [ "$status" -ne 0 ]
+}
+
+@test "resolve: ANFS_RESOLVE_LAYERS (ppm's) takes every layer; the default the first" {
+  res hi git
+  res lo git
+  anfs_sources things
+  anfs_resolve things deps_of git
+  [ "${ANFS_ORDER[*]}" = "hi/git" ]
+  ANFS_RESOLVE_LAYERS=true anfs_resolve things deps_of git
+  [ "${ANFS_ORDER[*]}" = "hi/git lo/git" ]
 }
 
 @test "find: ANFS_NAME_NEST takes the first segment as the source only when it is one" {
@@ -154,19 +174,22 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
   res lo main/org
   touch "$T/sources/hi/things/main/tech/marker" "$T/sources/lo/things/main/org/marker" "$T/sources/lo/things/marker"
   anfs_sources things
-  ANFS_NAME_NEST=true ANFS_RESOLVE_MARKER=marker ANFS_RESOLVE_FIRST=true anfs_resolve things deps_of hi/main/tech
+  ANFS_NAME_NEST=true ANFS_RESOLVE_MARKER=marker anfs_resolve things deps_of hi/main/tech
   [ "${ANFS_ORDER[*]}" = "lo/main/org lo hi/main/tech" ]
   [ "${ANFS_ORDER_DIRS[1]}" = "$T/sources/lo/things" ]
 }
 
-@test "find: without ANFS_NAME_NEST a spec with a / is qualified, as before" {
+@test "find: without ANFS_NAME_NEST a spec with a / is qualified, and a name is one segment" {
   res hi git
   res lo git
+  res lo a/b
   anfs_sources things
   run anfs_find things lo/git
   [ "${#lines[@]}" -eq 1 ]
   run anfs_find things git
   [ "${#lines[@]}" -eq 2 ]
+  run anfs_find things lo/a/b
+  [ "$status" -ne 0 ]
 }
 
 @test "resolve: a bare dependency is every layer of the name, found at or below the dependent" {
@@ -174,6 +197,7 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
   res lo base
   res lo app base
   anfs_sources things
+  ANFS_RESOLVE_LAYERS=true
   anfs_resolve things deps_of lo/app
   [ "${ANFS_ORDER[*]}" = "hi/base lo/base lo/app" ]
   # source/name is that layer only
@@ -183,4 +207,98 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
   # a layer named already is not ordered twice
   anfs_resolve things deps_of hi/base lo/app
   [ "${ANFS_ORDER[*]}" = "hi/base lo/base lo/app" ]
+}
+
+# --- a local origin and a marker (anfs_catalog: pcm's services, pmm's images and machines) ---
+
+# thing <name> <dir>: a definition, a directory with the marker file
+thing() { mkdir -p "$2/$1"; : > "$2/$1/thing.yml"; }
+
+# hi, lo hold things/ (lo also a directory without the marker); plain has none; mine is local
+catalog() {
+  printf 'file:///x/hi.git  hi\nfile:///x/lo.git  lo\nfile:///x/plain.git  plain\n' > "$GITSRC_USER_LIST"
+  mkdir -p "$T/sources/plain"
+  thing mine "$T/local"
+  thing web "$T/sources/hi/things"
+  thing web "$T/sources/lo/things"
+  thing db "$T/sources/lo/things"
+  mkdir -p "$T/sources/lo/things/not-one"
+  anfs_catalog things thing.yml local "$T/local"
+}
+
+@test "catalog: the local origin first, then the sources that hold the kind, in priority order" {
+  catalog
+  [ "${ANFS_SRC_NAMES[*]}" = "local hi lo" ]
+  [ "${ANFS_SRC_KDIRS[0]}" = "$T/local" ]
+  [ -z "${ANFS_SRC_DIRS[0]}" ]
+  [ "${ANFS_SRC_DIRS[2]}" = "$T/sources/lo" ]
+  [ "$(anfs_source_kdir lo)" = "$T/sources/lo/things" ]
+  [ "$(anfs_source_index local)" = 0 ]
+  [ "$(anfs_source_index lo)" = 2 ]
+  [ "$(anfs_source_index plain)" = 9999 ]
+  run anfs_source_kdir plain
+  [ "$status" -eq 1 ]
+}
+
+@test "catalog: a source whose alias is the local one is ignored, and said so" {
+  printf 'file:///x/local.git  local\n' > "$GITSRC_SYSTEM_LIST"
+  mkdir -p "$T/sources/local/things"
+  catalog
+  run anfs_catalog things thing.yml local "$T/local"
+  [[ "$output" == *"ignoring source alias 'local'"* ]]
+  [ "${ANFS_SRC_NAMES[*]}" = "local hi lo" ]
+  [ "${ANFS_SRC_KDIRS[0]}" = "$T/local" ]
+}
+
+@test "id: a plain name is the highest-priority origin that has it; source/name is itself" {
+  catalog
+  [ "$(anfs_id web)" = hi/web ]
+  [ "$(anfs_id lo/web)" = lo/web ]
+  [ "$(anfs_id mine)" = local/mine ]
+  [ "$(anfs_id db)" = lo/db ]
+  [ "$(anfs_dir lo/db)" = "$T/sources/lo/things/db" ]
+  [ "$(anfs_dir local/mine)" = "$T/local/mine" ]
+}
+
+@test "id refuses what is not a definition: unknown, without the marker, or too deep" {
+  catalog
+  run anfs_id nope
+  [ "$status" -eq 1 ]
+  run anfs_id lo/not-one
+  [ "$status" -eq 1 ]
+  run anfs_id hi/db
+  [ "$status" -eq 1 ]
+  run anfs_id a/b/c
+  [ "$status" -eq 1 ]
+  run anfs_id ""
+  [ "$status" -eq 1 ]
+}
+
+@test "id from a priority index: only that origin or lower ones (the dependency rule)" {
+  catalog
+  [ "$(anfs_id web 2)" = lo/web ]
+  run anfs_id hi/web 2
+  [ "$status" -eq 1 ]
+  run anfs_id mine 1
+  [ "$status" -eq 1 ]
+}
+
+@test "ids: every definition, shadowed ones too; effective_ids one per name" {
+  catalog
+  run anfs_ids
+  [ "${lines[*]}" = "local/mine hi/web lo/db lo/web" ]
+  run anfs_effective_ids
+  [ "${lines[*]}" = "local/mine hi/web lo/db" ]
+  run anfs_list things lo
+  [ "${lines[*]}" = "lo/db lo/web" ]
+}
+
+@test "resolve over a catalog: the local origin may depend on anything, a source not on local" {
+  catalog
+  printf 'web\n' > "$T/local/mine/deps"
+  printf 'mine\n' > "$T/sources/lo/things/db/deps"
+  anfs_resolve things deps_of local/mine
+  [ "${ANFS_ORDER[*]}" = "hi/web local/mine" ]
+  run anfs_resolve things deps_of lo/db
+  [ "$status" -ne 0 ]
 }

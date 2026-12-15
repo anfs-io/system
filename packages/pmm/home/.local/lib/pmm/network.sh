@@ -23,7 +23,7 @@ PMM_NET_KINDS="nat isolated bridged"
 NET_SRC_NAMES=() NET_SRC_DIRS=()
 
 # The sources holding machines/networks/, in priority order, the local one first. Reads the source list
-# catalog_load collected (load_machines calls this).
+# anfs_catalog collected (load_machines calls this).
 load_networks() {
   local i dir
   NET_SRC_NAMES=("$PMM_LOCAL_SOURCE") NET_SRC_DIRS=("$PMM_NETWORKS_HOME")

@@ -282,6 +282,11 @@ toolkit: write                              # the toolkit API (anfs rpc): read o
   `anfs_conf_read`, never sourced, nothing expanded), keyed by the name, so they apply to whichever
   source's definition of it runs. A directory with only `local.env` is settings, not a definition:
   it is in no list, shadows nothing and is not completed; a name resolves through the sources.
+- **`x-pcm.depends_on` follows the dependency rule** ("Source Precedence"): a name resolves in the
+  service's own origin or a lower-priority one (`dep_canon`, `lib/pcm/sources.sh`), bare or
+  `source/name`; one only a higher origin has is a `validate` error that says so. A local service
+  may depend on anything; a source's never on a local one. The proxy and edges pcm adds itself
+  (`x-pcm.ingress`) are host settings and resolve as the command line does.
   Beside a local definition's `compose.yml` it is the same file. Precedence: the environment >
   `local.env` > the definition's `.env.schema` defaults (`export_env_overrides` exports it before
   varlock runs). `pcm show` prints `Settings: <file>` when it exists; `pcm validate` warns about a
@@ -367,10 +372,10 @@ machines/networks/<name>/      a network (network.yml)
   `large` and `xlarge`. A setting is the first of: the machine's own, its profile's, the profile
   its image names (`machine.profile`), then 2 cpus and 2048 MB (a tart machine: what its build
   has). An image's `machine.min` fails `validate`, `run` and `up`.
-- **One catalog per process** (`catalog.sh`), and pmm has two: `bin/pmm` loads the images' for
-  `pmm image ...` and the machines' otherwise. What the machine side needs of an image
-  (`image_def_dir`, `image_build`, `image_ensure_built` in `settings.sh`) is asked in a subshell
-  that loads the images' catalog. `__complete` loads neither.
+- **One kind loaded per process** (`resolve.sh`'s `anfs_catalog`), and pmm has two: `bin/pmm`
+  loads the images for `pmm image ...` and the machines otherwise. What the machine side needs of
+  an image (`image_def_dir`, `image_build`, `image_ensure_built` in `settings.sh`) is asked in a
+  subshell that loads the images. `__complete` loads neither.
 - **Apple allows two macOS guests running at once.** `pmm up` counts tart's running macOS guests,
   whoever started them, and refuses a third before it clones or boots anything.
 - `pmm install` (what `anfs src install` and a stack's `machines:` run) makes and starts defined machines; `pmm install
@@ -924,7 +929,7 @@ help` documents the commands.
   links into the source (not into clones or live spaces). `implode` does that for every space,
   then deletes `$WSM_STATE_HOME`, backups included.
 - Names nest to any depth in `resolve.sh` (`ANFS_NAME_NEST`, `ANFS_RESOLVE_MARKER=space.yml`);
-  spaces don't layer (`ANFS_RESOLVE_FIRST`).
+  spaces don't layer: a name is its highest-priority source's (the rule for every kind but ppm's).
 
 ## The toolkit API (anfs rpc)
 
@@ -1969,12 +1974,14 @@ aliases of these; don't write another):
 - `anfs_display <path>` shows a path with `~` for home, whether it is spelled as `$HOME` or as what
   `$HOME` resolves to; `anfs_canon <dir>` resolves one (paths.sh).
 - `anfs_require <command> [hint]` (log.sh) stops with 69 when something is missing.
-- **`lib/anfs/catalog.sh`** finds the definitions of one kind across the sources and resolves a
-  name to one: `catalog_load <kind> <marker> <local alias> <local dir>`, then `catalog_canon`,
-  `catalog_dir`, `catalog_all_ids`, `catalog_effective_ids`. pcm (`containers`, `compose.yml`) and
-  pmm (`machines`, `machine.yml`; `machines/images`, `image.yml`) are built on it; a new tool with
-  definitions in sources uses it too.
-  One catalog per process: a tool with two kinds loads one, uses it, then loads the other.
+- **`lib/anfs/resolve.sh`** is the one lookup library ("Source Precedence" has the rule): every
+  tool finds its definitions through it. `anfs_sources <dir>` (ppm, wsm, stacks, psm) or
+  `anfs_catalog <dir> <marker> <local alias> <local dir>` (a tool with a local origin: pcm's
+  `containers`, `compose.yml`; pmm's `machines`, `machine.yml` and `machines/images`, `image.yml`),
+  then `anfs_id <spec> [min]`, `anfs_dir`, `anfs_ids`, `anfs_effective_ids`,
+  `anfs_source_index`, `anfs_source_kdir`, `anfs_find`, `anfs_resolve`. A new tool with
+  definitions in sources uses it too. One kind loaded per process: a tool with two loads one,
+  uses it, then loads the other.
 
 ### Messages, Debugging and the Log (lib/anfs/log.sh)
 
@@ -2931,8 +2938,21 @@ Sources come from two lists, read in priority order: `user.list` (yours) first, 
 `system.list` (shipped defaults). An alias declared in both is taken from `user.list`.
 `anfs src add/remove/ssh` only ever edit `user.list`; `anfs src list` shows both, with what each
 source provides. The order is global — one order for every tool — and within it each tool sees
-only the sources holding its directory. When a package exists in multiple repos, each copy is a
-layer:
+only the sources holding its directory.
+
+**One rule for every kind** (`lib/anfs/resolve.sh`, the one lookup library; decided 2026-12-15,
+the docs' `units/machines/06-lookup`):
+
+1. **Origins, in order**: the tool's local origin when it has one (pcm's
+   `~/.config/pcm/containers`, pmm's machines and images directories: the alias `local`), then the
+   sources holding the kind's directory, in priority order.
+2. **The same name in two origins: the higher wins**; the others are shadowed (listed, never what
+   the bare name means). `source/name` names exactly that one.
+3. **A dependency resolves in the dependent's origin or a lower one**, bare or qualified: ppm's
+   `depends:`, wsm's `depends:`, a stack's `stacks:`, pmm's image `from:`, pcm's
+   `x-pcm.depends_on`. A source never depends on what only a higher source (or `local`) has.
+4. **Layering is ppm's alone** (`ANFS_RESOLVE_LAYERS`): when a package exists in multiple repos,
+   each copy is a layer:
 
 - `ppm install git` installs every `git` package in source order (e.g. `user/git`, then `stack/git`). The layers share one skip list (`PPM_SKIP_FILE`, exact paths), so files linked by a higher-priority layer are skipped by lower ones. This lets personal repos override individual files.
 - `ppm install stack/git` installs only that layer. The layers need not come in one run: a link
@@ -3107,7 +3127,7 @@ around the two others. A tool without a `cmd_move` has no move (pcm, pmm and psm
     position down (moving *down* can lose them); a `stacks/*/stack.yml` in any source naming
     `<from>/<name>`. Each with the file that says so. Nothing is rewritten.
   - Notes: the layers before and after (a kind that layers), which source a bare name finds
-    after (`ANFS_RESOLVE_FIRST`), the branches the commits land on, and that nothing is pushed.
+    after (a kind that does not layer: every one but ppm's), the branches the commits land on, and that nothing is pushed.
   - Positions are in the whole source order: the destination may not hold `<dir>/` yet.
     `deps-fn` is what the tool gives `anfs_resolve` (`meta_depends`, `_space_deps`); without it
     the dependency checks are skipped and said. A nesting kind (`ANFS_NAME_NEST`,
@@ -3242,8 +3262,6 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
   platform.sh  # platform() (macos/debian/fedora) and os() (macos/linux), bash 3.2, bootstrap set
   log.sh       # anfs_info/warn/die/fail/debug, the log file (anfs log), ANFS_DEBUG, ANFS_TRACE
   callbacks.sh # anfs_callback_register/unregister/emit/list/file: events across processes
-  catalog.sh   # the definitions of one kind across the sources (pcm's services, pmm's images):
-               # catalog_load, catalog_canon, catalog_all_ids
   events.sh    # the event log: space ids (anfs_space_id_new/_read/_write), anfs_publish (one CloudEvent
                # per line in STATE, built by _anfs_ev_envelope only), anfs_events_space_at/_named, and
                # events ls (anfs_events_cli, anfs_events_ls; read through _anfs_ev_parse only). anfs
@@ -3322,9 +3340,10 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
                # anfs's lists
   cli.sh       # the command line: cli_cmd / cli_group declarations, and from them help, the
                # check of the line (CLI_OPT), `__complete`, cli_call, anfs_confirm
-  resolve.sh   # anfs_sources <dir>, anfs_find, anfs_list, anfs_resolve <dir> <deps_fn> (layered
-               # topo sort with the same-or-lower-priority dependency rule; ANFS_RESOLVE_FIRST for
-               # kinds that don't layer; ANFS_NAME_NEST for names that nest to any depth, the
+  resolve.sh   # the one lookup library: anfs_sources <dir> [local], anfs_catalog (a local origin
+               # and a marker: pcm, pmm), anfs_find, anfs_id, anfs_list, anfs_ids, anfs_resolve
+               # <dir> <deps_fn> (topo sort with the same-or-lower-priority dependency rule; the
+               # first match of a name, ANFS_RESOLVE_LAYERS for ppm's layers; ANFS_NAME_NEST for names that nest to any depth, the
                # first segment the source when it is one, and ANFS_RESOLVE_MARKER for the file a
                # resource directory must hold: wsm's spaces, lgat/tech/web and the root lgat)
 packages/ppm/home/.local/lib/ppm/

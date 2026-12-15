@@ -144,8 +144,9 @@ in its prompt, and a listed choice whose label is an id.
 
 ### Where things go (AGENTS.md "Where files go", "Configuration", "Records", "Linking")
 
-- MUST read definitions only from the sources (`lib/anfs/catalog.sh`), plus the tool's `local`
-  source (its config directory), and resolve a bare name to the highest-priority source's.
+- MUST read definitions only from the sources (`lib/anfs/resolve.sh`'s `anfs_catalog`), plus the
+  tool's `local` source (its config directory), and resolve a bare name to the highest-priority
+  source's; a dependency between definitions resolves in the dependent's source or a lower one.
 - MUST put each file by what it is: CONFIG only what the person declared (never as a side
   effect), STATE what the tool recorded, DATA what it manages, CACHE what can be rebuilt.
 - MUST document every setting in `<tool>.env` (`#NAME=default`, the tool's prefix) and call

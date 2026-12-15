@@ -15,7 +15,8 @@ topic_services() {
 A <service> is `name` or `source/name`. A plain name resolves to the
 highest-priority source that defines it: local ($PCM_CONTAINERS_HOME), then
 the anfs sources in order. Only one service of a name runs at a time;
-`source/name` picks which definition.
+`source/name` picks which definition. A name in x-pcm.depends_on resolves
+in the service's own source or a lower-priority one (local's: anywhere).
 
 Sources:
   local  $PCM_CONTAINERS_HOME/<name>/compose.yml (a directory there without

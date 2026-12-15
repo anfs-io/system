@@ -110,8 +110,8 @@ size_mb() {
 
 profile_file() {
   local i f
-  for i in "${!SRC_DIRS[@]}"; do
-    f="${SRC_DIRS[$i]}/profiles.yml"
+  for i in "${!ANFS_SRC_KDIRS[@]}"; do
+    f="${ANFS_SRC_KDIRS[$i]}/profiles.yml"
     [[ -f "$f" ]] || continue
     [[ "$(P="$1" yq -r 'has(strenv(P))' "$f" 2>/dev/null)" == true ]] && { echo "$f"; return 0; }
   done
@@ -127,7 +127,7 @@ profile_get() {
 
 # --- the image ----------------------------------------------------------------------------------
 # The machines' catalog is the one loaded while a machine command runs, and there is one per
-# process (lib/anfs/catalog.sh). So what a machine needs from its image is asked in a subshell
+# process (lib/anfs/resolve.sh). So what a machine needs from its image is asked in a subshell
 # that loads the images' catalog, and comes back as text.
 
 # The definition directory of <image>; fails when nothing defines it

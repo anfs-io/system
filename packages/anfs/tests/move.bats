@@ -347,6 +347,7 @@ EOF
   put c packages/git/package.yml two
   commit a t "1700000000 +0000" a
   commit c t "1700000000 +0000" c
+  ANFS_RESOLVE_LAYERS=true
   run anfs_move_check packages c/git b deps
   [ "$status" -eq 0 ]
   [[ "$output" == *"note"$'\t'"layers"$'\t'"git: a, c -> a, b"* ]]
@@ -354,7 +355,7 @@ EOF
 
 @test "nested: a space and the one under it move as one; a dependent on the inner one is found" {
   src a b
-  ANFS_NAME_NEST=true ANFS_RESOLVE_MARKER=space.yml ANFS_RESOLVE_FIRST=true
+  ANFS_NAME_NEST=true ANFS_RESOLVE_MARKER=space.yml
   sdeps() { yq -r '.depends[]?' "$1/space.yml" 2>/dev/null || true; }
   put a spaces/space.yml "{}"
   put a spaces/tech/web/space.yml "{}"

@@ -230,8 +230,8 @@ check_deps() {
   local svc="$1" spec dep cycle names=" "
   while IFS= read -r spec; do
     [[ -n "$spec" ]] || continue
-    if ! dep=$(canon "$spec"); then
-      v_error "$svc" "x-pcm.depends_on: unknown service '$spec'"
+    if ! dep=$(dep_canon "$svc" "$spec"); then
+      v_error "$svc" "x-pcm.depends_on: $(dep_unknown "$svc" "$spec")"
     elif [[ "$names" == *" $(svc_name "$dep") "* ]]; then
       v_error "$svc" "x-pcm.depends_on: depends on '$(svc_name "$dep")' twice; only one runs at a time"
     else

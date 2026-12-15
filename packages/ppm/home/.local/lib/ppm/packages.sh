@@ -3,6 +3,10 @@
 # and the list/show/path/deps commands
 # Predates the bash floor (5.2), hence no associative arrays; new code need not avoid them
 
+# Packages layer: every source's package of a name is a layer, installed together (resolve.sh's
+# ANFS_RESOLVE_LAYERS, ppm's alone; every other kind's name is its highest-priority definition)
+ANFS_RESOLVE_LAYERS=true
+
 # --- Discovery ---
 
 # Collect "repo/pkg" names into PACKAGES, optionally filtered to specific repos
@@ -161,7 +165,7 @@ find_package_dir() {
 #   RESOLVE_DIRS   — parallel array of package directories
 # Layers of one name land next to each other, highest priority first, so install() links them
 # against one shared skip list (PPM_SKIP_FILE). The algorithm is anfs's (anfs_resolve in
-# lib/anfs/resolve.sh), which wsm uses for spaces too.
+# lib/anfs/resolve.sh), which wsm uses for spaces too, taking the first match where ppm takes layers.
 # Usage: resolve_deps pkg1 [pkg2 ...]
 resolve_deps() {
   anfs_resolve packages meta_depends "$@"

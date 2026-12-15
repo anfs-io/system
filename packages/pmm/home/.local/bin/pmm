@@ -22,7 +22,7 @@ source "$ANFS_LIB_DIR/callbacks.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/sources.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/catalog.sh"
+source "$ANFS_LIB_DIR/resolve.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/iso.sh"
 anfs_tool_paths pmm
@@ -123,7 +123,7 @@ shift
 if [[ "$cmd" == "install" || "$cmd ${1:-}" == "image build" ]] && ! cli_wants_help "$cmd" "$@"; then
   gitsrc_update_stale >&2 || true
 fi
-# One catalog per process (lib/anfs/catalog.sh): images for the image commands, machines for
+# One kind loaded per process (lib/anfs/resolve.sh): images for the image commands, machines for
 # the rest. A tab press reads file names only and loads neither.
 case "$cmd" in
   completion|__complete|help|-h|--help|--version|iso|config|init) ;;

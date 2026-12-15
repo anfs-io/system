@@ -44,7 +44,7 @@ remove_summary() {
 
   while IFS= read -r spec; do
     [[ -n "$spec" ]] || continue
-    dep=$(canon "$spec") || continue
+    dep=$(dep_canon "$id" "$spec") || continue
     has_hook deprovision "$dep" || continue
     if [[ -n "$(project_containers "$dep")" ]]; then
       echo "  deprovision  $dep $(dep_settings "$id" "$spec" | paste -sd ' ' -)"
@@ -133,7 +133,7 @@ cmd_remove() {
     # After the service is down, so nothing holds what is being deprovisioned open
     while IFS= read -r spec; do
       [[ -n "$spec" ]] || continue
-      dep=$(canon "$spec") || continue
+      dep=$(dep_canon "$id" "$spec") || continue
       has_hook deprovision "$dep" || continue
       [[ -n "$(project_containers "$dep")" ]] || continue
       run_hook deprovision "$id" "$dep" "$spec" >&2 || { anfs_warn "deprovisioning $dep for $id failed"; rc=1; }

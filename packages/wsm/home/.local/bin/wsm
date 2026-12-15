@@ -90,8 +90,7 @@ trap '_wsm_callback_emit; [[ -z "$WSM_TMP" ]] || rm -rf -- "$WSM_TMP"' EXIT
 # one, and a resource is a directory holding a space.yml
 ANFS_NAME_NEST=true
 ANFS_RESOLVE_MARKER=space.yml
-# A space is one directory, the highest-priority one: spaces do not layer like packages
-ANFS_RESOLVE_FIRST=true
+# A space is one directory, the highest-priority one: spaces do not layer (resolve.sh's rule)
 
 CLI_TOOL=wsm
 CLI_DESCRIPTION="spaces: directories of your sources, linked into place with their repositories"

@@ -64,7 +64,8 @@ which pcm exports before varlock runs (a `.env` in a clone would dirty it).
 # pcm service: `pcm up <name>`. Every variable, with its default, lives in .env.schema.
 
 x-pcm:                             # optional
-  depends_on:                      # other pcm definitions this one needs (name or source/name)
+  depends_on:                      # other pcm definitions this one needs (name or source/name),
+                                   # found in this definition's source or a lower-priority one
     postgres:                      # map form: settings passed to postgres's provision hook
       database: <name>
   # depends_on: [postgres]         # list form: no settings

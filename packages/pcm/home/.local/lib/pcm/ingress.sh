@@ -144,7 +144,7 @@ is_ingress_dep() {
   local proxy dep
   has_ingress "$1" || return 1
   proxy=$(active_proxy) || return 1
-  dep=$(canon "$2") || return 1
+  dep=$(dep_canon "$1" "$2") || return 1
   [[ "$dep" == "$proxy" ]]
 }
 

@@ -101,7 +101,7 @@ x-pcm:
   [[ "$output" == *"dependency cycle"* ]]
 }
 
-@test "dependencies resolve by priority, and dependents are found" {
+@test "dependencies resolve in the service's own source or a lower one, and dependents are found" {
   add_source b
   define "$T/src/b/containers" db
   define "$PCM_CONTAINERS_HOME" db
@@ -111,8 +111,38 @@ x-pcm:
 x-pcm:
   depends_on: [db]'
   load_sources
-  [ "$(dep_ids a/app)" = "local/db" ]
-  [ "$(service_dependents local/db)" = "a/app" ]
+  # local/db is higher than a: the dependency rule (lib/anfs/resolve.sh) passes it by
+  [ "$(dep_ids a/app)" = "b/db" ]
+  [ "$(service_dependents b/db)" = "a/app" ]
+  [ -z "$(service_dependents local/db)" ]
+  # a local service may depend on anything below it
+  define "$PCM_CONTAINERS_HOME" mine 'services:
+  app:
+    image: docker.io/library/alpine:3
+x-pcm:
+  depends_on: [db]'
+  [ "$(dep_ids local/mine)" = "local/db" ]
+}
+
+@test "depends_on: a dependency only a higher-priority source has is an error, saying so" {
+  add_source b
+  define "$T/src/a/containers" db
+  define "$T/src/b/containers" app 'services:
+  app:
+    image: docker.io/library/alpine:3
+x-pcm:
+  depends_on: [db]'
+  validate b/app
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"'db' is a/db, above b"* ]]
+  define "$T/src/b/containers" app2 'services:
+  app:
+    image: docker.io/library/alpine:3
+x-pcm:
+  depends_on: [a/db]'
+  validate b/app2
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"'a/db' is a/db, above b"* ]]
 }
 
 @test "dependents are found when the dependency is not the last one listed" {

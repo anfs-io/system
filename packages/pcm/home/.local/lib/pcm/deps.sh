@@ -29,7 +29,7 @@ declared_deps() {
 dep_ids() {
   local spec
   while IFS= read -r spec; do
-    [[ -n "$spec" ]] && canon "$spec"
+    [[ -n "$spec" ]] && dep_canon "$1" "$spec"
   done < <(service_deps "$1")
   return 0
 }
@@ -138,8 +138,8 @@ start_deps() {
   done < <("$lister" "$service")
 
   for spec in ${specs[@]+"${specs[@]}"}; do
-    if ! dep=$(canon "$spec"); then
-      anfs_warn "$service depends on unknown service '$spec'"
+    if ! dep=$(dep_canon "$service" "$spec"); then
+      anfs_warn "$service: $(dep_unknown "$service" "$spec")"
       return 1
     fi
 

@@ -375,7 +375,7 @@ _anfs_move_layers() {
     fi
   done
   $others || return 0
-  if [[ "${ANFS_RESOLVE_FIRST:-false}" == true ]]; then
+  if [[ "${ANFS_RESOLVE_LAYERS:-false}" != true ]]; then
     [[ "${before%%,*}" == "${after%%,*}" ]] ||
       _anfs_move_line note shadowing "a bare $_AM_NAME names ${before%%,*}/$_AM_NAME now, ${after%%,*}/$_AM_NAME after the move"
   else
