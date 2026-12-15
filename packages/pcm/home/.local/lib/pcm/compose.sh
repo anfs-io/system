@@ -176,9 +176,15 @@ compose_command() {
       ! $PCM_ITEMS || _pcm_item "$service" skipped "(nothing to build: its images are pulled)"
       continue
     fi
+    # up: a container on an image its tag no longer names (pcm build since) is made again
+    if [[ "$subcmd" == up ]] && _pcm_image_stale "$service"; then
+      service_args+=(--force-recreate)
+    fi
     if $PCM_ITEMS; then
-      local crc=0
-      anfs_run "$subcmd $service" -- compose_run "$service" ${PRE[@]+"${PRE[@]}"} "${FLAGS[@]}" "$subcmd" ${service_args[@]+"${service_args[@]}"} || crc=$?
+      local crc=0 runner=compose_run
+      [[ "$subcmd" != up ]] || runner=_pcm_compose_up
+      [[ "$subcmd" != down ]] || runner=_pcm_compose_down
+      anfs_run "$subcmd $service" -- "$runner" "$service" ${PRE[@]+"${PRE[@]}"} "${FLAGS[@]}" "$subcmd" ${service_args[@]+"${service_args[@]}"} || crc=$?
       if (( crc == 0 )); then
         if [[ "$subcmd" == up ]]; then
           _pcm_item "$service" started $(_pcm_up_fact)
@@ -191,14 +197,21 @@ compose_command() {
         continue
       fi
       rc=$crc
-      _pcm_item "$service" failed "podman compose $subcmd exited $rc"
+      if [[ -n "$PCM_UP_MISSING" ]]; then
+        _pcm_item "$service" failed "$PCM_UP_MISSING"
+      else
+        _pcm_item "$service" failed "podman compose $subcmd exited $rc"
+      fi
       if [[ "$subcmd" == "down" ]]; then
         _pcm_items_end down "${named[@]}"
         return $rc
       fi
       continue
     fi
-    compose_run "$service" ${PRE[@]+"${PRE[@]}"} "${FLAGS[@]}" "$subcmd" ${service_args[@]+"${service_args[@]}"} || {
+    local runner=compose_run
+    [[ "$subcmd" != up ]] || runner=_pcm_compose_up
+    [[ "$subcmd" != down ]] || runner=_pcm_compose_down
+    "$runner" "$service" ${PRE[@]+"${PRE[@]}"} "${FLAGS[@]}" "$subcmd" ${service_args[@]+"${service_args[@]}"} || {
       rc=$?
       # An orderly shutdown stops at the first failure
       if [[ "$subcmd" == "down" ]]; then
@@ -209,6 +222,71 @@ compose_command() {
   done
   ! $PCM_ITEMS || _pcm_items_end "$subcmd" "${named[@]}"
   return $rc
+}
+
+# compose up, then the proof: podman compose may exit 0 with the build failed and nothing
+# created (anfs-p81v: podman-compose logs "Build command failed", tries to pull, and goes on), so
+# up is done only when each of the service's compose services has a container and one runs.
+# What is missing goes to stderr (the run's log, whose tail a failed item shows) and to
+# PCM_UP_MISSING (the item's reason). Usage: _pcm_compose_up <service> <compose args>...
+PCM_UP_MISSING=""
+_pcm_compose_up() {
+  local service="$1"
+  PCM_UP_MISSING=""
+  compose_run "$@" || return
+  local name file want have running=0 c st s
+  local -a missing=()
+  name=$(svc_name "$service")
+  file=$(compose_file "$service")
+  have=$(podman ps -a --filter "label=$PCM_LABEL_NAME=$name" --filter "label!=$PCM_LABEL_ONEOFF" \
+    --format '{{index .Labels "com.docker.compose.service"}} {{.State}}') || have=""
+  while read -r c st; do
+    [[ -n "$c" ]] || continue
+    [[ "$st" != running ]] || running=$((running + 1))
+  done <<< "$have"
+  # The compose services up starts: those not behind a profile, or the project's picked ones
+  want=$(yq -r '.services // {} | to_entries | .[] | select((.value.profiles // []) | length == 0) | .key' "$file" 2>/dev/null) || want=""
+  if is_project "$service" && [[ ${#picked[@]} -gt 0 ]]; then want=$(printf '%s\n' "${picked[@]}"); fi
+  while read -r s; do
+    [[ -n "$s" ]] || continue
+    grep -q "^$s " <<< "$have" || missing+=("$s")
+  done <<< "$want"
+  if (( ${#missing[@]} > 0 )); then
+    PCM_UP_MISSING="no container for ${missing[*]}: its build or create failed (podman compose up exited 0)"
+  elif (( running == 0 )); then
+    PCM_UP_MISSING="no container running: it exited at once (pcm logs $name)"
+  else
+    return 0
+  fi
+  echo "pcm: $PCM_UP_MISSING" >&2
+  return 1
+}
+
+# compose down, then what it left: a stopped container (a crash-looping restart: policy) pins
+# its image, so podman rmi and a rebuild's new image would fail on it (anfs-bt32)
+_pcm_compose_down() {
+  local service="$1" c
+  compose_run "$@" || return
+  # Some of a project's services: the others' containers are not this down's
+  ! is_project "$service" || [[ ${#picked[@]} -eq 0 ]] || return 0
+  for c in $(project_containers "$service" -a); do
+    podman rm -f "$c" >/dev/null || { echo "pcm: could not remove $c" >&2; return 1; }
+  done
+  return 0
+}
+
+# True when a container of service $1 runs an image other than the one its image name (tag)
+# names now: pcm build made a new one, and compose up alone would start the old container again
+# (anfs-bt32)
+_pcm_image_stale() {
+  local c img ref now
+  for c in $(project_containers "$1" -a); do
+    read -r img ref < <(podman inspect --format '{{.Image}} {{.ImageName}}' "$c" 2>/dev/null) || continue
+    [[ -n "$img" && -n "$ref" ]] || continue
+    now=$(podman image inspect --format '{{.Id}}' "$ref" 2>/dev/null) || continue
+    [[ -z "$now" || "$now" == "$img" ]] || return 0
+  done
+  return 1
 }
 
 # The fact on an up's line: the URL its ingress was given (PROVISIONED)

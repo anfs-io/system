@@ -388,7 +388,17 @@ YML
 }
 
 @test "install: a pcm that doesn't know machine supported (not 69) installs as before" {
-  printf '#!/bin/bash\n[ "$1" = list ] && { echo "[]"; exit 0; }\n[ "$1" = machine ] && exit 64\necho "pcm $*" >> "$LOG"\n' > "$HOME/.local/bin/pcm"
+  # its list: nothing until its install ran, then both running (a resource not there fails)
+  cat > "$HOME/.local/bin/pcm" <<'SH'
+#!/bin/bash
+if [ "$1" = list ]; then
+  if [ -e "$ST/pcm.done" ]; then echo '[{"container":"core/ui","status":"running"},{"container":"core/db","status":"running"}]'; else echo '[]'; fi
+  exit 0
+fi
+[ "$1" = machine ] && exit 64
+[ "$2" != install ] || touch "$ST/pcm.done"
+echo "pcm $*" >> "$LOG"
+SH
   run "$ANFS" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
   grep -qx "pcm -q install -y core/ui core/db" "$LOG"
@@ -423,6 +433,16 @@ YML
   run "$ANFS" install -y lgat/app </dev/null
   [ "$status" -eq 1 ]
   [ "$(yq -r '.resources[] | select(.kind == "packages") | .resource' "$RECORDS/lgat/app.yml" | wc -l | tr -d ' ')" = 2 ]
+}
+
+@test "install: a resource its tool says installed but is not there fails the install (exit 1, N of M)" {
+  # pcm install exits 0 and pcm up too, but nothing runs (anfs-p81v): the resource failed
+  printf '#!/bin/bash\n[ "$1" = -q ] && shift\ncase "$1" in list) echo "[]" ;; *) echo "pcm $*" >> "$LOG" ;; esac\nexit 0\n' > "$HOME/.local/bin/pcm"
+  chmod +x "$HOME/.local/bin/pcm"
+  run "$ANFS" install -y lgat/app </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"core/db"*"failed"* ]]
+  [[ "$output" == *"Installed "*" of "*" resources of lgat/app"* ]]
 }
 
 @test "spaces: is not a stack's (machines/08): a stack naming spaces is refused, saying wsm installs them" {

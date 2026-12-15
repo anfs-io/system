@@ -275,6 +275,15 @@ plugins: ui.plugin                          # packages' code it takes: their met
   so compose recreates the container). `pcm show` lists them (`plugins`, with the directory);
   `validate` errors on a declared directory that is missing or not one a package may declare, and
   on a `plugins:` that is not a meta path. core/ui takes `ui.plugin` (its README, "Plugins").
+- **`up` is done when its containers are** (`_pcm_compose_up`, lib/pcm/compose.sh, anfs-p81v):
+  podman compose can exit 0 with the build failed and nothing created, so after compose up each of
+  the service's compose services (those behind no profile, or a project's named ones) must have a
+  container and one must run; otherwise the service's line is `failed` with the reason (`no
+  container for <svc>: its build or create failed`, `no container running`), the run's tail shows
+  the build's error, and the exit is 1. A container on an image other than the one its image name
+  names now (`pcm build` since) is made again (`--force-recreate`, anfs-bt32), and `down` removes a
+  container compose left behind (a stopped one pins its image). A stack's install fails (exit 1)
+  whenever a resource's line is `failed`, whatever its tool's exit said.
 - `pcm list` has `VERSION`; `FROM` (`local`, `source/<alias>`, as pmm's) is `--columns`/`--json`
   only, since `CONTAINER` says it (units/cli/06's L3); its `--json` adds `description`,
   `upstream`, `license`, `url`, `memory`, `toolkit`. `pcm ps` is what runs, a row

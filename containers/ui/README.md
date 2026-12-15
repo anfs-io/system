@@ -53,8 +53,9 @@ On the host, `ANFS_UI_PLUGINS` is set by hand: `ANFS_UI_PLUGINS=~/.local/share/a
 ```sh
 pcm up ui               # http://localhost:9292 (bound to 127.0.0.1 only)
 pcm down ui && pcm up ui   # after an edit outside views/
-# after a Gemfile change the dev image needs building again: pcm up reuses the one it has
-pcm down ui && podman rmi localhost/anfs-ui:dev && pcm up ui
+# after a Gemfile change the dev image needs building again; pcm up then makes the container
+# again on the new image (a container on an image its tag no longer names is recreated)
+pcm build ui && pcm up ui
 ```
 
 Where it listens is `.env.schema` (`varlock load --path .` checks it). Overrides go in `~/.config/pcm/containers/ui/local.env`, then `pcm up ui` (it recreates the container when its environment changed):

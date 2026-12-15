@@ -545,6 +545,9 @@ stack_install() {
   fi
   local n=$(( STACK_DONE + ${#STACK_FAILED[@]} ))
   if (( ${#STACK_FAILED[@]} > 0 )); then
+    # A resource that failed fails the install, whatever its tool's exit said (anfs-p81v: a
+    # pcm install that exited 0 with no container), so a provision step stops on it
+    rc=1
     anfs_summary "Installed $STACK_DONE of $n resources of ${STACK_TOP[*]}"
     anfs_next "anfs install -v ${STACK_TOP[*]}"
   elif (( n > 0 )); then
