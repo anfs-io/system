@@ -2,6 +2,7 @@
 # anfs_repo_* — one git clone at one path: name it, clone it, read its state, pull it, switch its
 # origin to ssh. `anfs src` (sources.sh) and `wsm repo` both use it; policy is theirs (sources pull
 # on a TTL and skip a dirty clone; space repositories are never pulled). sources.sh loads it.
+# Nothing here resets a branch: an update fast-forwards or rebases cleanly, or changes nothing.
 #
 # Like everything in lib/anfs/ it only defines functions, depends on no tool, and is safe under
 # `set -euo pipefail`. Written for the bash floor (5.2, see bash.sh); not in the bootstrap set
@@ -146,11 +147,47 @@ anfs_ago() {
   fi
 }
 
-# Pull the clone at <dir> (quiet). 2 without pulling when it is dirty; 1 when the pull fails (no
-# upstream, unreachable, a conflict).
+# Bring the clone at <dir> up to its upstream (quiet) without ever dropping a commit (anfs-ox8c):
+# fetch, then fast-forward. A branch with commits its upstream lacks is never reset: when the
+# upstream moved too, its commits are rebased onto it only when that applies cleanly, else nothing
+# changes. --ff-only: a fast-forward or nothing, never a rebase (the automatic updates: no commit
+# is rewritten unasked). Only git speaks, on error. Sets ANFS_REPO_UPSTREAM (origin/main),
+# ANFS_REPO_REBASED (how many commits were rebased; 0: none) and, on 3, ANFS_REPO_UNPUSHED (the
+# commits the upstream lacks, "<short sha> <subject>" a line, newest first).
+# 0 up to date, fast-forwarded or rebased; 1 git failed (no upstream, a detached HEAD,
+# unreachable); 2 dirty: nothing done; 3 its commits and the upstream's diverged and were not
+# rebased (a conflict, or --ff-only): nothing changed.
 anfs_repo_update() {
-  ! anfs_repo_dirty "$1" || return 2
-  git -C "$1" pull -q
+  local ff_only=false dir ahead behind
+  [[ "${1:-}" != --ff-only ]] || { ff_only=true; shift; }
+  dir="$1"
+  ANFS_REPO_UPSTREAM="" ANFS_REPO_REBASED=0 ANFS_REPO_UNPUSHED=""
+  ! anfs_repo_dirty "$dir" || return 2
+  ANFS_REPO_UPSTREAM=$(git -C "$dir" rev-parse -q --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null) || {
+    ANFS_REPO_UPSTREAM=""
+    if git -C "$dir" symbolic-ref -q HEAD >/dev/null; then echo "fatal: no upstream for the current branch" >&2
+    else echo "fatal: a detached HEAD: no branch to update" >&2
+    fi
+    return 1
+  }
+  git -C "$dir" fetch -q || return 1
+  ahead=$(git -C "$dir" rev-list --count '@{upstream}..HEAD') || return 1
+  behind=$(git -C "$dir" rev-list --count 'HEAD..@{upstream}') || return 1
+  (( behind > 0 )) || return 0
+  if (( ahead == 0 )); then
+    git -C "$dir" merge -q --ff-only '@{upstream}'
+    return
+  fi
+  if ! $ff_only; then
+    if git -C "$dir" -c rebase.autoStash=false -c rebase.updateRefs=false \
+         rebase -q --no-autosquash '@{upstream}' >/dev/null 2>&1; then
+      ANFS_REPO_REBASED=$ahead
+      return 0
+    fi
+    git -C "$dir" rebase --abort >/dev/null 2>&1 || true
+  fi
+  ANFS_REPO_UNPUSHED=$(git -C "$dir" log --format='%h %s' '@{upstream}..HEAD')
+  return 3
 }
 
 # Push the current branch of the clone at <dir> to its upstream: plain `git push` (quiet), never

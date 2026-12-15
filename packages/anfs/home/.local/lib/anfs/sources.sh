@@ -747,7 +747,7 @@ gitsrc_stale() {
 gitsrc_update() {
   local auto=false
   [[ "${1:-}" == "--auto" ]] && { auto=true; shift; }
-  local wanted=" $* " all_updated=true i repo_url repo_name dir skipped=() failed=()
+  local wanted=" $* " all_updated=true i repo_url repo_name dir skipped=() failed=() kept=()
 
   gitsrc_collect
 
@@ -791,17 +791,37 @@ gitsrc_update() {
     fi
 
     echo "Updating: $repo_name"
-    local before
+    local before rc=0
     before=$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null) || before=""
-    if anfs_repo_update "$dir"; then
-      gitsrc_mark_updated "$repo_name"
-      _gitsrc_moved "$repo_name" "$before" "$dir"
-    else
-      gitsrc_mark_failed "$repo_name"
-      failed+=("$repo_name")
-      all_updated=false
+    if $auto; then anfs_repo_update --ff-only "$dir" || rc=$?
+    else anfs_repo_update "$dir" || rc=$?
     fi
+    case $rc in
+      0)
+        gitsrc_mark_updated "$repo_name"
+        _gitsrc_moved "$repo_name" "$before" "$dir"
+        (( ANFS_REPO_REBASED == 0 )) ||
+          echo "Rebased $repo_name: $(_gitsrc_commits "$ANFS_REPO_REBASED") of yours onto $ANFS_REPO_UPSTREAM (not pushed yet)"
+        ;;
+      3)
+        gitsrc_mark_failed "$repo_name"
+        kept+=("$repo_name")
+        all_updated=false
+        $auto || _gitsrc_kept "$repo_name" "$dir"
+        ;;
+      *)
+        gitsrc_mark_failed "$repo_name"
+        failed+=("$repo_name")
+        all_updated=false
+        ;;
+    esac
   done
+
+  if $auto && [[ ${#kept[@]} -gt 0 ]]; then
+    local klist
+    printf -v klist '%s, ' "${kept[@]}"
+    echo "Not updated (commits of yours, and the upstream moved): ${klist%, } — $GITSRC_TOOL src update rebases them, or says why it cannot"
+  fi
 
   if $auto && [[ ${#failed[@]} -gt 0 ]]; then
     local flist
@@ -819,7 +839,47 @@ gitsrc_update() {
     fi
   fi
 
+  $auto || _gitsrc_unpushed "$@"
   $all_updated
+}
+
+# "1 commit", "3 commits"
+_gitsrc_commits() {
+  if (( $1 == 1 )); then echo "1 commit"; else echo "$1 commits"; fi
+}
+
+# What src update says when a source's commits and its upstream diverged and the commits do not
+# rebase cleanly (anfs_repo_update's 3): the commits, that nothing changed, and how to keep them.
+# Nothing in anfs resets a source: they stay where they are until the person decides.
+_gitsrc_kept() {
+  local name="$1" dir="$2" n tip line
+  n=$(grep -c . <<< "$ANFS_REPO_UNPUSHED")
+  tip="${ANFS_REPO_UNPUSHED%%$'\n'*}" tip="${tip%% *}"
+  echo "Not updating $name: $(_gitsrc_commits "$n") here are not on $ANFS_REPO_UPSTREAM, which moved too, and they do not rebase cleanly onto it:"
+  while IFS= read -r line; do echo "  $line"; done <<< "$ANFS_REPO_UNPUSHED"
+  echo "Nothing was changed. Keep them before anything moves this branch:"
+  echo "  rebase them by hand, then push: git -C $dir rebase $ANFS_REPO_UPSTREAM; $GITSRC_TOOL src push $name"
+  echo "  or keep them on a branch: git -C $dir branch unpushed-$tip $tip"
+}
+
+# The last lines of src update: one per source (of those named; every one when none is) whose
+# checkout has commits its upstream lacks ("core: 3 unpushed", as of the fetch the update just
+# did), or whose branch tracks none; then how to push them. Linked checkouts too: nothing pulls
+# them, but work in them is as easily lost.
+_gitsrc_unpushed() {
+  local wanted=" $* " i name dir names=()
+  for i in "${!GITSRC_NAMES[@]}"; do
+    name="${GITSRC_NAMES[$i]}" dir="$GITSRC_REPOS_DIR/${GITSRC_NAMES[$i]}"
+    [[ $# -eq 0 || "$wanted" == *" $name "* ]] || continue
+    anfs_repo_state "$dir" || continue
+    if [[ -z "$ANFS_REPO_BRANCH" ]]; then continue
+    elif [[ -z "$ANFS_REPO_UPSTREAM" ]]; then echo "$name: branch $ANFS_REPO_BRANCH tracks no upstream (unpushed)"
+    elif [[ -n "$ANFS_REPO_AHEAD" ]] && (( ANFS_REPO_AHEAD > 0 )); then
+      echo "$name: $ANFS_REPO_AHEAD unpushed"
+      names+=("$name")
+    fi
+  done
+  [[ ${#names[@]} -eq 0 ]] || echo "Push them: $GITSRC_TOOL src push ${names[*]}"
 }
 
 # source.updated for <alias> when its HEAD is not <before> any more (events.sh's anfs_publish, when

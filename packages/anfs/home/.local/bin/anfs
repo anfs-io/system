@@ -128,8 +128,15 @@ cli_cmd "src remove" "Take a source off your list" --alias rm \
 cli_cmd "src ssh" "Switch GitHub HTTPS sources and their remotes to SSH" --arg "[source]"
 cli_cmd "src update" "Clone missing sources and pull the others
 
-(Local paths are linked,
-never pulled)" --arg "[source...]"
+Clone missing sources and bring the others up to their upstream,
+never dropping a commit: a branch the upstream is ahead of is
+fast-forwarded; one with commits of its own is rebased onto it only
+when that applies cleanly, else left as it is, its commits named,
+with how to keep them (nothing in anfs resets a source). A source
+with uncommitted changes is skipped. It ends with a line per source
+that has unpushed commits (core: 3 unpushed). Local paths are
+linked, never pulled" --arg "[source...]" \
+  --example "anfs src update core"
 cli_cmd "src push" "Push the current branch of each source to its upstream
 
 Push the current branch of each source to its upstream (plain git

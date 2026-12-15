@@ -1799,7 +1799,7 @@ The keys, which are the interface:
 | `wsm repo list` | `repository` (`<space id>/<path>`), `status` (a clone's state, below; `missing`, `not a repo`, `not installed`, `no path`, `invalid`), `url`, `ahead`, `space`, `path`, `dir` (the clone's path; null while its space is not installed) (the last four `--json` only) |
 | `anfs list` | `stack` (`source/name`), `status` (`installed`; `partial`: a record whose resources are not all there; null: not installed), `version` (the source's stack.yml) |
 | `anfs show <stack>` | `kind` (`stacks`, then the resource kinds in install order), `resource`, `declared` (the manifest's `status:`, null when none), `actual` (the tool's word: `installed`, `running`, `stopped`, `partial`; null: not there), `from` (the stack that brought it in) |
-| `anfs src list` | `source` (the alias), `status` (a clone's state, below; `local`: not a git repo; `missing`), `branch` (null: detached, or not a clone), `ahead`, `behind` (commits HEAD lacks that its upstream has; both as of the last fetch, numbers, as `src show`'s, null: no upstream or not a clone), `fetched_ago` (`3h ago`; null: never known), then `--json` only (and `--columns`): `url` (the clone's `origin`; a linked source's target; the list's URL when it is not cloned), `list` (`user`, `system`), `provides` (a list), `upstream` (`origin/main`), `fetched` (ISO 8601 UTC: git's FETCH_HEAD, or `src update`'s last clone or pull, the later), `path` (the source's directory). The terminal's columns are where each stands, in 80 columns; the long values are `anfs src show`'s. `--fetch` fetches every clone first (linked ones too; with patterns, those they match), all at once, and pulls nothing: a fetch that fails is a warning (`<source>: fetch failed: <git's line>`) and exit 1, the list still printed. It is a flag of the read commands, not a verb: `src update` pulls (moves the branch, skips a dirty clone), a fetch moves only the remote-tracking refs, so it is safe on a working copy |
+| `anfs src list` | `source` (the alias), `status` (a clone's state, below; `local`: not a git repo; `missing`), `branch` (null: detached, or not a clone), `ahead`, `behind` (commits HEAD lacks that its upstream has; both as of the last fetch, numbers, as `src show`'s, null: no upstream or not a clone), `fetched_ago` (`3h ago`; null: never known), then `--json` only (and `--columns`): `url` (the clone's `origin`; a linked source's target; the list's URL when it is not cloned), `list` (`user`, `system`), `provides` (a list), `upstream` (`origin/main`), `fetched` (ISO 8601 UTC: git's FETCH_HEAD, or `src update`'s last clone or pull, the later), `path` (the source's directory). The terminal's columns are where each stands, in 80 columns; the long values are `anfs src show`'s. `--fetch` fetches every clone first (linked ones too; with patterns, those they match), all at once, and pulls nothing: a fetch that fails is a warning (`<source>: fetch failed: <git's line>`) and exit 1, the list still printed. It is a flag of the read commands, not a verb: `src update` pulls (moves the branch, skips a dirty clone, never drops a commit: "Syncing a source"), a fetch moves only the remote-tracking refs, so it is safe on a working copy |
 | `anfs src push`, `wsm repo push` | `source` / `repository` (as the tool's list names it), `status` (`pushed N`, `pushed N (uncommitted changes left)`, `pushed N (after version bump)`, `rejected (after version bump)`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`; `-n`: `would push N`), `branch`, `upstream` (null: none), `commits` (ahead of the upstream), `error` (git's first error line when rejected) (the last two `--json` only). Exit 1 when one was not pushed (`up to date` is not a failure). `lib/anfs/repo.sh`'s `anfs_repo_push_cli` is both commands: names (resolved before anything is pushed) or `--all` (every one ahead), neither is a usage error that lists the ones ahead. `anfs_repo_push` pushes once more, once, when the push failed with the line `error: bumped: push again` (anfs-dev's pre-push hook committed the version bumps) and HEAD moved; a second failure is `rejected (after version bump)`, never a third push |
 | `iso list [pattern...] [--status=…]` (the store; the same columns as `iso catalog list`) | `iso` (`<source>/<id>`, as `ppm list`'s `package`: the id whose entry names the file, its source the catalog whose entry counts, `local` for yours; one row for each that does; else the one it was fetched for, from `<file>.id`, or one whose `file:` template it fits; null: none), `architecture` (the entry's, else what the file name says; null: neither), `version` (null: an entry with none), `status` (`verified`: its sum recorded; `unverified`; `outdated`: a release its entry has moved on from; `unlisted`: no entry names it; `unknown`: a catalog cannot be read; `partial`: a download not finished), `file`, `size` (bytes in JSON) |
 | `iso catalog list [--status S] [--missing]` (the catalog) | `iso` (`<source>/<id>`: the entry's id, one namespace across catalogs, and the source whose catalog defines it; `local`: yours), `status` (`present`, `missing`, `unverified`: there, with no recorded sum; `invalid`: the entry's file name is missing or has a `/`; `unresolved`: a product no `iso catalog update` has found a release of), `architecture` (one row per entry and architecture; a product's pinned releases a row each too), `version` (the release: a product's newest found, a pinned one, a fixed entry's `version:`), `file`, `size` (bytes in JSON), `name`, `catalog` (the `isos.yml` that defines the entry) |
@@ -3192,6 +3192,48 @@ the docs' `units/machines/06-lookup`):
   on what it ships (`depends: [node]` resolves to `core/node`, and to any higher layer of node too:
   a bare dependency is the whole layered package, `anfs_resolve`).
 
+## Syncing a source: never drop a commit (anfs-ox8c)
+
+A commit that exists on one machine only is lost by a reset onto its upstream (2026-12-15: a fix
+on the other Mac, thrown away by `git reset --hard origin/main` after a pull, found again only in
+the reflog; that Mac's docs and runtime held weeks of unpushed commits nobody had seen).
+
+- **`anfs src update` never drops a commit** (`anfs_repo_update`, lib/anfs/repo.sh): it fetches,
+  then fast-forwards a branch the upstream is ahead of. A branch with commits its upstream lacks
+  is never reset: when the upstream moved too, they are rebased onto it only when that applies
+  cleanly (`Rebased core: 2 commits of yours onto origin/main (not pushed yet)`); otherwise the
+  rebase is aborted, nothing changes, and it says so, naming them, and goes on to the next source
+  (exit 1):
+
+  ```
+  Not updating core: 2 commits here are not on origin/main, which moved too, and they do not rebase cleanly onto it:
+    7adf088 mine: other.txt
+    3922487 mine: same.txt
+  Nothing was changed. Keep them before anything moves this branch:
+    rebase them by hand, then push: git -C ~/.local/share/anfs/sources/core rebase origin/main; anfs src push core
+    or keep them on a branch: git -C ~/.local/share/anfs/sources/core branch unpushed-7adf088 7adf088
+  ```
+
+  The automatic update (a stale source, before `ppm install`, `anfs install`, ...) only
+  fast-forwards (`anfs_repo_update --ff-only`): no commit is rewritten unasked; a diverged source
+  is one line, `Not updated (commits of yours, and the upstream moved): core — anfs src update
+  rebases them, or says why it cannot`, and retried after the TTL. There is no `--force`: to
+  throw commits away is the person's, by hand, after they are kept on a branch.
+- **Unpushed work is said**: `src update` ends with a line per source (of those it was given)
+  whose branch has commits its upstream lacks, `core: 3 unpushed`, or tracks none (`core: branch
+  wip tracks no upstream (unpushed)`), linked checkouts included, then `Push them: anfs src push
+  <sources>`. `anfs src ls` has `AHEAD`; `wsm repo ls` says `unpushed` (the count is its `--json`'s
+  `ahead`).
+- **Nothing in core runs `reset --hard` on a source** (`src-update.bats` checks sources.sh,
+  repo.sh and bin/anfs). `anfs move`'s `reset --keep` undoes its own failed replay, back to the
+  HEAD it recorded, and touches no upstream.
+- **The rule, for agents and people:** never `git reset --hard` or `git reset --keep` onto an
+  upstream (`origin/main`) while the branch has commits it lacks (`git log @{u}..HEAD`, `anfs src
+  ls`'s AHEAD). Push them, or keep them on a branch (`git branch <name> <sha>`) first. A sync
+  that would drop commits stops and asks the person; it never decides for them.
+- Tests: `packages/anfs/tests/src-update.bats` (the real anfs in a temp HOME, bare remotes over
+  file://), `repo.bats`.
+
 ## Linking (lib/anfs/link.sh)
 
 ppm, wsm and `install.sh` put files in place with one library, `lib/anfs/link.sh` (GNU Stow did
@@ -3467,6 +3509,10 @@ wsm space as `~/spaces/anfs-dev/docs`). Follow the Chorus methodology:
 3. Implement and test
 4. Write `<sub>-log.md` beside the plan on completion (`02d-log.md`, `polish-log.md`)
 
+**Never `git reset --hard` or `reset --keep` a clone onto an upstream with unpushed commits** (a
+source, a worktree, the docs, runtime): push them or keep them on a branch first; a sync that
+would drop commits stops and asks the person ("Syncing a source: never drop a commit").
+
 ### Lib Structure
 
 ppm is the `core/ppm` package: the `ppm` script and its libraries live under
@@ -3560,7 +3606,8 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
                # anfs_move_cli (see "Moving a resource between sources"); the one place that commits
   repo.sh      # one clone at one path: anfs_repo_name (the directory git clone would make),
                # anfs_repo_clone <url> <dir> [ref], anfs_repo_status, anfs_repo_ahead,
-               # anfs_repo_dirty, anfs_repo_update (pull; 2 when dirty), anfs_repo_ssh_url,
+               # anfs_repo_dirty, anfs_repo_update (fetch, fast-forward or a clean rebase,
+               # never a reset; 2 when dirty, 3 diverged and left as it was), anfs_repo_ssh_url,
                # anfs_repo_ssh, anfs_repo_push <dir> [-n] (plain git push of the current branch;
                # its outcome as the exit status). No policy, no messages: anfs src and wsm repo
                # keep theirs, except anfs_repo_push_cli, the push command both share (names or
