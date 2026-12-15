@@ -49,7 +49,13 @@ cli_cmd noisy "Out and err"
 cli_cmd act "An action on the helpers" --opt "-y --yes: Do not ask" --arg "what..."
 cli_cmd quiet "Prints nothing"
 cli_cmd validate "A read that says what it did"
-cmd_list() { if anfs_json_on; then echo '[{"name":"core/a b","v":1}]'; else echo "core/a b 1"; fi; }
+cmd_list() {
+  # RPC_TEST_BIG: a large answer (chorus's list), after a blank line, past any pipe's buffer
+  if [[ -n "\${RPC_TEST_BIG:-}" ]] && anfs_json_on; then
+    printf '\n  ['; local i; for ((i = 0; i < 3000; i++)); do printf '{"name":"core/p%05d","pad":"%0100d"},' "\$i" 0; done
+    printf '{"name":"last"}]\n'; return
+  fi
+  if anfs_json_on; then echo '[{"name":"core/a b","v":1}]'; else echo "core/a b 1"; fi; }
 cmd_path() { echo "/x/\$1"; }
 cmd_show() { printf '<%s>\n' "\$@"; }
 cmd_install() { printf '%s\n' "\$@" > "$ARGS"; echo installed; }
@@ -76,6 +82,13 @@ rpc() { "$ANFS" rpc "$@"; }
   run rpc <<<'{"run":["ppm","list"]}'
   [ "$status" -eq 0 ]
   [ "$output" = '{"exit":0,"data":[{"name":"core/a b","v":1}]}' ]
+}
+
+@test "a large read is answered (no SIGPIPE on the first character's read)" {
+  RPC_TEST_BIG=1 run rpc <<<'{"run":["ppm","list"]}'
+  [ "$status" -eq 0 ] || { echo "$output" | head -c 300; return 1; }
+  [[ "$output" == '{"exit":0,"data":[{"name":"core/p00000",'* ]]
+  [[ "$output" == *'{"name":"last"}]}' ]]
 }
 
 @test "a non-JSON answer is out" {

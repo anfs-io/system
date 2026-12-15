@@ -1060,7 +1060,9 @@ _rpc_run() {
     printf '{"exit":%d,"error":%s}\n' "$rc" "$REPLY"
   else
     local data first
-    first=$(tr -d ' \t\n\r' < "$dir/out" | head -c 1)
+    # the first character that is not white space, read without a pipe: `tr | head -c 1` kills tr
+    # with SIGPIPE on a large output (chorus's list), and pipefail ended the API without an answer
+    first=$(awk 'match($0, /[^ \t\r]/) { print substr($0, RSTART, 1); exit }' "$dir/out")
     # a read's one JSON value (a list, a view) is the data; several (JSON Lines: an action's, or
     # a read that says what it did, validate) are an array of them, in order
     if $read && [[ "$first" == [\[\{] ]] && data=$(yq -p json -o json -I0 . "$dir/out" 2>/dev/null) &&
