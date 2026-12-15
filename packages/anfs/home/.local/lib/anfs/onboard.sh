@@ -1391,7 +1391,20 @@ _ob_collect_summary() {
 # (--by manual), `dep:<layer>` for what those depend on; what an earlier step would have
 # installed by then is said so.
 
-_ob_say() { printf '%s\n' "$*"; }
+# A line of the plan: text as written; under --json an {"info":...} line (log.sh's JSON Lines,
+# units/cli/09: anfs_info), a blank line left out. Text not through anfs_info: the plan is -n's
+# output, so -q keeps it.
+_ob_say() {
+  if anfs_json_lines; then [[ -z "$*" ]] || anfs_info "$*"; return 0; fi
+  printf '%s\n' "$*"
+}
+
+# A step's outcome under --json: {"item":<step>,"status":<would run|done|skipped>,"detail":...}, so
+# the summary counts them; the text says it in the plan's own lines
+_ob_dry_item() {
+  anfs_json_lines || return 0
+  anfs_item "$@"
+}
 
 # A multi's answer (one per line) as one line
 _ob_join() { local v="${1//$'\n'/, }"; printf '%s\n' "${v%, }"; }
@@ -1515,16 +1528,19 @@ _ob_dry_step() {
     state=$(_ob_get _state) detail=$(_ob_get _detail)
     if [[ "$state" == skip ]]; then
       _ob_say "   skipped${detail:+: $detail}"
+      _ob_dry_item "$name" skipped ${detail:+"$detail"}
       return 0
     fi
     if [[ $rc -eq 0 ]]; then
       _ob_say "   done${detail:+: $detail}; nothing to do"
+      _ob_dry_item "$name" done ${detail:+"$detail"}
       OB_DRY_DONE=$((OB_DRY_DONE + 1))
       return 0
     fi
     [[ -z "$detail" ]] || _ob_say "   now: $detail"
   fi
   _ob_dry_answers "$name"
+  _ob_dry_item "$name" "would run" ${pkg:+"$pkg"}
 
   case "$name:$pkg" in
     profile:)
@@ -1667,6 +1683,8 @@ cmd_onboard() {
     return
   fi
   if $dry; then
+    # an action, not the list the command declares (that is the state, without -n)
+    anfs_json_action
     _ob_dry "$@"
     return
   fi

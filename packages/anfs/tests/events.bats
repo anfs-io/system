@@ -522,12 +522,13 @@ stdin: {}" ]
   # no anfsd: the error names core/anfsd; bash validates nothing itself
   run --separate-stderr ev validate
   [ "$status" -eq 69 ]
-  [[ "$stderr" == *"events validate runs anfsd validate (anfs install chorus, or ppm install core/anfsd)"* ]]
+  [[ "$stderr" == *"events validate runs anfsd validate, the validator core/anfsd ships"*"next: ppm install core/anfsd"* ]]
+  [[ "$stderr" != *"anfs install chorus"* ]]
   # no core/nats either (the base): the same, without its bus.sh
   rm "$HOME/.local/lib/anfs.d/nats"
   run --separate-stderr ev ANFSD_BIN="$T/anfsd" validate
   [ "$status" -eq 69 ]
-  [[ "$stderr" == *"no anfsd: events validate runs anfsd validate (anfs install chorus, or ppm install core/anfsd)"* ]]
+  [[ "$stderr" == *"no anfsd: events validate runs anfsd validate, the validator core/anfsd ships"*"next: ppm install core/anfsd"* ]]
   ln -s "$PKGS/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   # nothing in the log: said, exit 0
   rm -rf "$EV"

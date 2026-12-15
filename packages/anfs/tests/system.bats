@@ -116,7 +116,12 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   # a plain volume (allowed), not pcm 0.13's optional x-pcm.mounts source:, which is gone
   yq -r '.services.ui.volumes[]' "$REPO/containers/ui/compose.yml" | grep -qx '${HOME}/.local/state/nats/users/reader:/run/secrets/anfs-bus-reader:ro'
   [ "$(yq -r '.["x-pcm"].mounts // [] | length' "$REPO/containers/ui/compose.yml")" = 0 ]
-  ! grep -rq "anfs install chorus" "$REPO/containers/ui/lib" "$REPO/containers/ui/views"
+  not grep -rq "anfs install chorus" "$REPO/containers/ui/lib" "$REPO/containers/ui/views"
+}
+
+@test "core's code names no stack of another source: no 'anfs install chorus' (events validate names core/anfsd)" {
+  [ -d "$REPO/packages/anfs/home" ]
+  not grep -rIq "anfs install chorus" "$REPO"/packages/*/home
 }
 
 @test "the base has no bus commands: anfs --help names none, anfs bus is unknown, core/anfs ships no bus.sh" {

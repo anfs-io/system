@@ -220,7 +220,7 @@ gitsrc_list_file() {
 # terminal's columns are where each stands (they fit 80 columns); the long ones (url, provides,
 # path) are --json, --columns and `src show`'s.
 # shellcheck disable=SC2034 # the command's declaration
-GITSRC_LIST_TABLE="SOURCE:source STATUS:status BRANCH:branch AHEAD:ahead BEHIND:behind FETCHED:fetched_ago \
+GITSRC_LIST_TABLE="SOURCE:source STATUS:status BRANCH:branch AHEAD:ahead# BEHIND:behind# FETCHED:fetched_ago \
 :url :list :provides[] :upstream :fetched :path"
 gitsrc_list() {
   local user_file
@@ -283,6 +283,21 @@ gitsrc_fetch() {
 # A warning: anfs_warn when the tool loaded log.sh, else on stderr
 _gitsrc_warn() {
   if declare -F anfs_warn >/dev/null; then anfs_warn "$*"; else echo "${GITSRC_TOOL:-anfs}: warning: $*" >&2; fi
+}
+
+# An error, the command going on (the caller returns): `<tool>: <msg>` on stderr, logged with log.sh
+_gitsrc_err() {
+  if declare -F _anfs_say >/dev/null; then _anfs_say error "$*"; _anfs_log error "$*"
+  else echo "${GITSRC_TOOL:-anfs}: $*" >&2; fi
+}
+
+# An error, then exit <code>: anfs_fail when the tool loaded log.sh, else `<tool>: <msg>` on stderr
+_gitsrc_fail() {
+  local code="$1"
+  shift
+  if declare -F anfs_fail >/dev/null; then anfs_fail "$code" "$*"; fi
+  echo "${GITSRC_TOOL:-anfs}: $*" >&2
+  exit "$code"
 }
 
 # --- src show ----------------------------------------------------------------------------------
@@ -399,33 +414,34 @@ gitsrc_add() {
   local top=false
   [[ "${1:-}" == "--top" ]] && { top=true; shift; }
 
-  if [[ $# -eq 0 ]]; then
-    echo "Error: src add requires a git URL"
-    echo "Usage: $GITSRC_TOOL src add [--top] <git-url> [alias]"
-    exit 1
-  fi
+  [[ $# -gt 0 ]] || _gitsrc_fail 64 "src add needs a git URL or a directory (usage: $GITSRC_TOOL src add [--top] <url> [alias])"
 
-  local url="$1" user_file
+  local url="$1" user_file path
+  # A local path: it must be a directory, and is listed whole (a relative one means nothing to the
+  # next command, run from elsewhere); `~` stays as written
+  if ! gitsrc_is_git_url "$url"; then
+    path="$url"
+    [[ "$path" != "~"* ]] || path="$HOME${path:1}"
+    [[ -d "$path" ]] || _gitsrc_fail 1 "$url is neither a git URL nor a directory"
+    [[ "$url" == /* || "$url" == "~"* ]] || url=$(cd -- "$url" && pwd)
+    url="${url%/}"
+    [[ -n "$url" ]] || url=/
+  fi
   user_file=$(gitsrc_user_list_file)
   mkdir -p "$(dirname "$user_file")"
   touch "$user_file"
 
   local alias="${2:-$(anfs_repo_name "$url")}"
-  if [[ -z "$alias" ]]; then
-    echo "Error: $url names no directory: give the source an alias" >&2
-    exit 64
-  fi
+  [[ -n "$alias" ]] || _gitsrc_fail 64 "$url names no directory: give the source an alias"
   local entry="$url  $alias"
   # local is every tool's own config directory, the implicit source (pcm, pmm, psm)
-  if [[ "$alias" == local ]]; then
-    echo "Error: 'local' is reserved (each tool's own config directory): give the source another alias" >&2
-    exit 64
-  fi
+  [[ "$alias" != local ]] || _gitsrc_fail 64 "'local' is reserved (each tool's own config directory): give the source another alias"
 
   # Already listed (match the first column)
   if awk '{print $1}' "$user_file" 2>/dev/null | grep -qxF "$url"; then
     echo "Source already exists: $url"
-    return 0
+    _gitsrc_add_link "$url"
+    return
   fi
 
   if $top; then
@@ -438,15 +454,30 @@ gitsrc_add() {
     echo "$entry" >> "$user_file"
   fi
   echo "Added source: $url ($alias)"
+  _gitsrc_add_link "$url" "$alias"
+}
+
+# A local path is linked as soon as it is added (gitsrc_link_local), not at the next `src update`:
+# every reader finds it at once. <alias> defaults to the one the user list gives <url>. False
+# when the link could not be made (something in the way); the source stays listed.
+_gitsrc_add_link() {
+  local url="$1" alias="${2:-}" line
+  gitsrc_is_git_url "$url" && return 0
+  if [[ -z "$alias" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      gitsrc_parse_line "$line" || continue
+      [[ "$GITSRC_LINE_URL" == "$url" ]] || continue
+      alias="${GITSRC_LINE_NAME:-$(anfs_repo_name "$url")}"
+      break
+    done < "$(gitsrc_user_list_file)"
+  fi
+  [[ -n "$alias" ]] || return 0
+  gitsrc_link_local "$url" "$alias"
 }
 
 # Remove an entry from the user list by URL (first column) or alias (last column)
 gitsrc_remove() {
-  if [[ $# -eq 0 ]]; then
-    echo "Error: src remove requires a URL or alias"
-    echo "Usage: $GITSRC_TOOL src remove <url-or-alias>"
-    exit 1
-  fi
+  [[ $# -gt 0 ]] || _gitsrc_fail 64 "src remove needs a URL or an alias (usage: $GITSRC_TOOL src remove <url-or-alias>)"
 
   local target="$1" user_file tmp
   user_file=$(gitsrc_user_list_file)
@@ -532,7 +563,7 @@ gitsrc_add_own() {
   local url="$1" fb="$GITSRC_OWN_FALLBACK" alias dir to
   if [[ "$url" == "~"* ]]; then url="$HOME${url:1}"; fi
   if ! gitsrc_is_git_url "$url"; then
-    [[ -d "$url" ]] || { echo "Error: $url is neither a git URL nor a directory" >&2; return 1; }
+    [[ -d "$url" ]] || { _gitsrc_err "$url is neither a git URL nor a directory"; return 1; }
     alias="$fb"
     if gitsrc_own_alias "$url" "$url"; then alias="$REPLY"; else _gitsrc_own_warn "$url" "$fb"; fi
     gitsrc_add --top "$url" "$alias" >&2
@@ -557,7 +588,7 @@ gitsrc_add_own() {
     gitsrc_url_norm "$o"; o="$REPLY"
     gitsrc_url_norm "$url"
     if [[ -z "$o" || "$o" != "$REPLY" ]]; then
-      echo "Warning: $(anfs_display "$to" 2>/dev/null || echo "$to") is not a clone of $url; keeping the source as '$fb'" >&2
+      _gitsrc_warn "$(anfs_display "$to" 2>/dev/null || echo "$to") is not a clone of $url; keeping the source as '$fb'" >&2
       echo "$fb"
       return 0
     fi
@@ -572,7 +603,7 @@ gitsrc_add_own() {
 }
 
 _gitsrc_own_warn() {
-  echo "Warning: $1's anfs package lists no source for the repo itself ($GITSRC_OWN_LIST); it is the '$2' source, and once that list is linked nothing lists it: add a line '<its url>  <alias>' to it" >&2
+  _gitsrc_warn "$1's anfs package lists no source for the repo itself ($GITSRC_OWN_LIST); it is the '$2' source, and once that list is linked nothing lists it: add a line '<its url>  <alias>' to it" >&2
 }
 
 # The alias of your own repo (the source whose user.list ~/.config/anfs/user.list links to; else

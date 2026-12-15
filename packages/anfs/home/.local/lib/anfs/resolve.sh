@@ -252,8 +252,7 @@ _anfs_resolve_one() {
   _anfs_split "$spec"
   name="$_ANFS_NAME"
   matches=$(anfs_find "$tld" "$spec" "$min") || {
-    echo "Error: $(anfs_kind "$tld") '$spec' not found" >&2
-    exit 1
+    _gitsrc_fail 1 "$(anfs_kind "$tld") '$spec' not found"
   }
 
   if [[ "${ANFS_RESOLVE_LAYERS:-false}" != true ]]; then
@@ -271,8 +270,7 @@ _anfs_resolve_one() {
     qualified="$src${name:+/$name}"
     [[ -n "${_ANFS_RESOLVED[$qualified]:-}" ]] && continue
     if [[ -n "${_ANFS_RESOLVING[$qualified]:-}" ]]; then
-      echo "Error: circular dependency: $qualified" >&2
-      exit 1
+      _gitsrc_fail 1 "circular dependency: $qualified"
     fi
     _ANFS_RESOLVING[$qualified]=1 group[$qualified]=1
     names+=("$qualified") dirs+=("$dir") idxs+=("$idx")

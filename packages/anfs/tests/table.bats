@@ -213,6 +213,40 @@ drows() {
   [[ "$output" == *"anfs_table: other declares no --table"* ]]
 }
 
+@test "typed keys: # a number and ? a boolean in --json only; named without the mark everywhere else" {
+  declared
+  cli_cmd tl "Typed" --table "NAME:name AHEAD:ahead# OK:ok? :n#"
+  CLI_COMMAND=tl
+  trows() { anfs_row a 2 yes 1.5; anfs_row b "" no ""; anfs_row c 10 "" 0; }
+  ANFS_TABLE=json run anfs_table < <(trows)
+  [ "$status" -eq 0 ]
+  [ "$output" = '[{"name":"a","ahead":2,"ok":true,"n":1.5},{"name":"b","ahead":null,"ok":false,"n":null},{"name":"c","ahead":10,"ok":null,"n":0}]' ]
+  # the text as given
+  ANFS_TABLE=tsv run anfs_table < <(trows)
+  [ "${lines[0]}" = $'a\t2\tyes' ]
+  # the key's name in filters, --sort (numeric) and --columns
+  [ "${CLI_TABLE_KEYS[tl]}" = "name ahead ok n" ]
+  CLI_SORT=-ahead
+  ANFS_TABLE=tsv run anfs_table < <(trows)
+  [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "c a b" ]
+  CLI_SORT="" CLI_COLUMNS=ahead,name CLI_FILTER[ok]=yes
+  ANFS_TABLE=json run anfs_table < <(trows)
+  [ "$output" = '[{"ahead":2,"name":"a"}]' ]
+  # a value that is not its type: the tool's bug, 70
+  CLI_COLUMNS="" CLI_FILTER=()
+  ANFS_TABLE=json run anfs_table < <(anfs_row x two yes 1)
+  [ "$status" -eq 70 ]
+  [[ "$output" == *"ahead# is a number, not 'two'"* ]]
+  ANFS_TABLE=json run anfs_table < <(anfs_row x 1 maybe 1)
+  [ "$status" -eq 70 ]
+  # named columns take the marks too
+  ANFS_TABLE=json run anfs_table "A B" "a# b?" < <(anfs_row 3 1)
+  [ "$output" = '[{"a":3,"b":true}]' ]
+  # a mark that is no type is refused at load
+  run cli_cmd bad "Bad" --table "A:a!"
+  [ "$status" -ne 0 ]
+}
+
 @test "anfs_table with its columns named takes no list flags: a screen of several tables" {
   declared
   CLI_FILTER[status]=nothing CLI_SORT=-name

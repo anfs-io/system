@@ -44,6 +44,9 @@
 # starts with `~`. JSON has the raw values: the whole path, null for an empty field, and a string
 # for everything else. A key ending in [] is a list: its field holds the items separated by
 # spaces, shown as they are and given as an array in JSON ("provides[]" -> "provides": ["a","b"]).
+# A key ending in # is a number in JSON ("ahead#" -> "ahead": 2), in ? a boolean (true, yes, 1;
+# false, no, 0), as anfs_result and detail.sh type theirs; a value that is not one is exit 70.
+# The key is its name without the mark everywhere else (--ahead=, --sort=ahead, --columns=ahead).
 #
 # LISTS. A command whose output is one table declares it (cli_cmd --table "HEADER:key ...") and
 # calls anfs_table bare. The rows are then, in this order:
@@ -176,6 +179,25 @@ anfs_table() {
     fi
   fi
 
+  # a key's JSON type by its end: [] a list, # a number, ? a boolean; else a string. Declared
+  # (CLI_TABLE_TYPES: the keys are names here), or on the key given (anfs_table "<H>" "<keys>")
+  local -a jt=()
+  local typed=" "
+  if [[ $# -eq 0 && -n "${CLI_COMMAND:-}" ]] && declare -p CLI_TABLE_TYPES &>/dev/null; then
+    typed=" ${CLI_TABLE_TYPES[$CLI_COMMAND]:-} "
+  fi
+  for j in "${!keys[@]}"; do
+    case "${keys[$j]}" in
+      *"[]") jt[j]=list ;;
+      *'#') jt[j]=number keys[j]="${keys[$j]%?}" ;;
+      *'?') jt[j]=bool keys[j]="${keys[$j]%?}" ;;
+      *) if [[ "$typed" == *" ${keys[$j]}#"* ]]; then jt[j]=number
+         elif [[ "$typed" == *" ${keys[$j]}?"* ]]; then jt[j]=bool
+         else jt[j]=string
+         fi ;;
+    esac
+  done
+
   if [[ "$form" == json ]]; then
     printf '['
     for i in "${!rows[@]}"; do
@@ -186,7 +208,7 @@ anfs_table() {
         (( j == 0 )) || printf ','
         _anfs_json_str "${keys[$j]%\[\]}"
         printf ':'
-        if [[ "${keys[$j]}" == *"[]" ]]; then
+        if [[ "${jt[$j]}" == list ]]; then
           read -ra items <<< "${f[$j]:-}"
           printf '['
           for k in "${!items[@]}"; do
@@ -194,8 +216,18 @@ anfs_table() {
             _anfs_json_str "${items[$k]}"
           done
           printf ']'
-        elif [[ -n "${f[$j]:-}" ]]; then _anfs_json_str "${f[$j]}"
-        else printf 'null'
+        elif [[ -z "${f[$j]:-}" ]]; then printf 'null'
+        elif [[ "${jt[$j]}" == number ]]; then
+          [[ "${f[$j]}" =~ ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$ ]] ||
+            _anfs_table_err "${keys[$j]}# is a number, not '${f[$j]}'"
+          printf '%s' "${f[$j]}"
+        elif [[ "${jt[$j]}" == bool ]]; then
+          case "${f[$j],,}" in
+            true|yes|1) printf true ;;
+            false|no|0) printf false ;;
+            *) _anfs_table_err "${keys[$j]}? is true or false, not '${f[$j]}'" ;;
+          esac
+        else _anfs_json_str "${f[$j]}"
         fi
       done
       printf '}'
@@ -490,6 +522,12 @@ anfs_result() {
 }
 
 # A wrong anfs_result call is the tool's bug: exit 70 (EX_SOFTWARE)
+# A row whose value is not its key's type: the tool's bug, 70
+_anfs_table_err() {
+  printf '%s: anfs_table: %s\n' "${CLI_TOOL:-${0##*/}}" "$1" >&2
+  exit 70
+}
+
 _anfs_result_err() {
   printf '%s: anfs_result: %s\n' "${CLI_TOOL:-${0##*/}}" "$1" >&2
   exit 70

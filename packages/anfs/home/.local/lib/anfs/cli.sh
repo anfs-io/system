@@ -219,9 +219,10 @@ declare -gA CLI_SECTION=() CLI_SECTIONS_IN=() CLI_SECTION_STEPS=() _CLI_CUR_SECT
 declare -gA CLI_GROUP_DEFAULT=()
 _CLI_NEXT_SECTION="" _CLI_NEXT_STEPS=""
 _CLI_US=$'\x1f'
-# name -> its --table as declared, its headers (space-separated) and its keys (all, [] kept); and
-# 1 when it takes patterns (it declares no --arg)
-declare -gA CLI_TABLE=() CLI_TABLE_HEADS=() CLI_TABLE_KEYS=() CLI_TABLE_PATTERNS=()
+# name -> its --table as declared, its headers (space-separated) and its keys (all, [] kept, # and
+# ? dropped); its typed scalar keys as declared (ahead#, linked?); and 1 when it takes patterns
+# (it declares no --arg)
+declare -gA CLI_TABLE=() CLI_TABLE_HEADS=() CLI_TABLE_KEYS=() CLI_TABLE_TYPES=() CLI_TABLE_PATTERNS=()
 # What the running list was given: its patterns, its filters (key -> value, one per line),
 # --sort and --columns (keys as declared)
 CLI_PATTERNS=() CLI_SORT="" CLI_COLUMNS=""
@@ -281,12 +282,15 @@ cli_cmd() {
 # A --table declaration, checked: HEADER:key or :key (JSON only, after the headed ones), no key
 # twice, none reserved, none an --opt of the command's. A refusal is the tool's bug: 64 at load.
 _cli_table_declare() {
-  local name="$1" tok head key heads="" keys="" short long kind help json_only=false
+  local name="$1" tok head key heads="" keys="" types="" short long kind help json_only=false
   local -A seen=()
   for tok in $2; do
     [[ "$tok" == *:* ]] || _cli_decl_err "$name" "--table: '$tok' is not HEADER:key (or :key)"
     head="${tok%%:*}" key="${tok#*:}"
-    [[ "$key" =~ ^[a-z][a-z0-9_]*(\[\])?$ ]] || _cli_decl_err "$name" "--table: '$key' is no key (a-z, 0-9, _; [] for a list)"
+    [[ "$key" =~ ^[a-z][a-z0-9_]*(\[\]|#|\?)?$ ]] ||
+      _cli_decl_err "$name" "--table: '$key' is no key (a-z, 0-9, _; [] a list, # a number, ? a boolean)"
+    # a typed scalar (# or ?) is its name everywhere but in --json (CLI_TABLE_TYPES, table.sh)
+    case "$key" in *'#'|*'?') types+="${types:+ }$key" key="${key%?}" ;; esac
     [[ " $CLI_LIST_RESERVED " != *" ${key%\[\]} "* ]] ||
       _cli_decl_err "$name" "--table: '${key%\[\]}' is reserved (${CLI_LIST_RESERVED// /, })"
     [[ -z "${seen[${key%\[\]}]:-}" ]] || _cli_decl_err "$name" "--table: '${key%\[\]}' twice"
@@ -307,6 +311,7 @@ _cli_table_declare() {
   done <<< "${CLI_OPTSPEC[$name]:-}"
   # shellcheck disable=SC2034 # table.sh's
   CLI_TABLE[$name]="$2" CLI_TABLE_HEADS[$name]="$heads" CLI_TABLE_KEYS[$name]="$keys"
+  CLI_TABLE_TYPES[$name]="$types"
   if [[ -z "${CLI_ARGSPEC[$name]:-}" ]]; then
     CLI_TABLE_PATTERNS[$name]=1
     CLI_ARGSPEC[$name]="[pattern...]"$'\n'

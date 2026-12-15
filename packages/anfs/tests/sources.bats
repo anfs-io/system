@@ -256,6 +256,49 @@ remote() {
   [ ! -L "$T/repos/mine" ]
 }
 
+@test "add: a local path is linked at once (no src update), listed whole; a missing one is refused" {
+  mkdir -p "$T/mine" "$T/sub/rel"
+  run gitsrc_add "$T/mine"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Added source: $T/mine (mine)"*"Linked: $T/mine (mine)"* ]]
+  [ "$(readlink "$T/repos/mine")" = "$T/mine" ]
+  # a relative path is listed absolute; the alias as given
+  run bash -c 'cd "$1/sub" && source "$2" && GITSRC_USER_LIST=$1/config/user.list GITSRC_REPOS_DIR=$1/repos gitsrc_add rel/ there' _ "$T" "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/sources.sh"
+  [ "$status" -eq 0 ]
+  grep -qxF "$T/sub/rel  there" "$GITSRC_USER_LIST"
+  [ "$(readlink "$T/repos/there")" = "$T/sub/rel" ]
+  # added again: linked again when the link went away
+  rm "$T/repos/mine"
+  run gitsrc_add "$T/mine"
+  [[ "$output" == *"Source already exists"*"Linked: $T/mine (mine)"* ]]
+  [ -L "$T/repos/mine" ]
+  # in the way: listed, the link not made, false
+  mkdir -p "$T/other" "$T/repos/other"
+  run gitsrc_add "$T/other"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"in the way"* ]]
+  grep -q "^$T/other " "$GITSRC_USER_LIST"
+  # not a directory: refused, not listed
+  run gitsrc_add "$T/nope"
+  [ "$status" -eq 1 ]
+  [ "$output" = "tool: $T/nope is neither a git URL nor a directory" ]
+  not grep -q nope "$GITSRC_USER_LIST"
+}
+
+@test "add, remove: no Error: lines; a usage error is 64 (anfs_fail when log.sh is loaded)" {
+  run gitsrc_add
+  [ "$status" -eq 64 ]
+  [[ "$output" == "tool: src add needs a git URL"* ]]
+  run gitsrc_remove
+  [ "$status" -eq 64 ]
+  source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/log.sh"
+  ANFS_LOG=off CLI_TOOL=anfs
+  run gitsrc_add file:///x/one.git local
+  [ "$status" -eq 64 ]
+  [[ "$output" == "anfs: 'local' is reserved"* ]]
+  not grep -nE "(echo|printf)[^#]*[\"']Error[: ]" "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/sources.sh" "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/resolve.sh"
+}
+
 @test "provides: the GITSRC_DIRS a source has, shown by list" {
   mkdir -p "$T/repos/a/packages" "$T/repos/a/spaces" "$T/repos/b"
   printf 'file:///x/a.git  a\nfile:///x/b.git  b\n' > "$GITSRC_USER_LIST"

@@ -81,7 +81,7 @@ validate() {
   PPM_JSON='[{"package":"b/nats","by":["stack:b/chorus","container:b/ui"]},{"package":"b/anfsd","by":["container:b/ui"]}]'
   run ensure_packages b/ui
   [ "$status" -eq 0 ]
-  ! grep -q "ppm install" "$PPM_CALLS"
+  not grep -q "ppm install" "$PPM_CALLS"
 
   PPM_JSON='[{"package":"b/nats","by":["stack:b/chorus"]},{"package":"b/anfsd","by":["container:b/ui"]}]'
   run ensure_packages b/ui
@@ -165,5 +165,5 @@ services:
   [[ "$output" == *"packages     b/anfsd b/nats"* ]]
   grep -qxF "ppm remove -y --by container:b/ui b/nats b/anfsd" "$PPM_CALLS"
   grep -qxF "ppm remove -y --by container:local/x b/nats" "$PPM_CALLS"
-  ! grep -q "b/other" <(grep "ppm remove" "$PPM_CALLS")
+  not grep -q "b/other" < <(grep "ppm remove" "$PPM_CALLS")
 }

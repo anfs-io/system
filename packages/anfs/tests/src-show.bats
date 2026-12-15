@@ -97,6 +97,8 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
   [ "$(lkey a status)" = clean ]
   [ "$(lkey a ahead)" = 0 ]
   [ "$(lkey a behind)" = 1 ]
+  # numbers, as src show's: only the types changed, not the shape
+  [ "$(yq -p json -r '.[] | select(.source == "a") | (.ahead | tag) + " " + (.behind | tag)' <<< "$output")" = "!!int !!int" ]
   [ "$(lkey a upstream)" = origin/main ]
   [ "$(lkey a url)" = "file://$T/remotes/a.git" ]
   [ "$(lkey a list)" = user ]

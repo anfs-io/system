@@ -118,7 +118,10 @@ pulled)" --arg "source" \
   --opt "--fetch: Fetch the source first (git fetch: nothing is pulled)" \
   --example "anfs src show core --fetch" \
   --detail "$GITSRC_SHOW_DETAIL"
-cli_cmd "src add" "Add a source to your list (and clone it)" \
+cli_cmd "src add" "Add a source to your list (a directory is linked at once)
+
+A git URL is cloned by the next src update; a directory is linked into
+the sources at once (and listed whole, never pulled)." \
   --opt "--top: Before your other sources (highest priority)" --arg "url" --arg "[alias]"
 cli_cmd "src remove" "Take a source off your list" --alias rm \
   --opt "-y --yes: Do not ask before taking it off" --arg "source"

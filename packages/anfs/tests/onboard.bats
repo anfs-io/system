@@ -706,6 +706,24 @@ YML
   [ ! -e "$HOME/first.done" ]
 }
 
+@test "-n --json: the plan as JSON Lines (cli/09): its lines info, each step an item, the summary counting them" {
+  mkdir -p "$INSTALLED/demo"
+  touch "$INSTALLED/demo/alpha.yml"
+  echo blue > "$HOME/first.done"
+  run bash -c '"$1" onboard -n --repo skip --json 2>/dev/null </dev/null' _ "$ANFS"
+  [ "$status" -eq 0 ]
+  # nothing but JSON on stdout, one object per line
+  jq -e . <<< "$output" >/dev/null
+  [ "$(jq -sr '[.[] | select(.item == "first")][0] | .status + " " + .detail' <<< "$output")" = "done color blue" ]
+  [ "$(jq -sr '[.[] | select(.item == "repo")][0].status' <<< "$output")" = skipped ]
+  jq -se 'any(.[]; .info // "" | startswith("== first"))' <<< "$output" >/dev/null
+  # the summary last, counting the steps by status
+  jq -se '.[-1] | (.summary | startswith("dry run:")) and .counts.done >= 1 and .exit == 0' <<< "$output" >/dev/null
+  # the text is as it was: no item lines
+  onboard -n --repo skip
+  [[ "$output" != *'{"'* ]]
+}
+
 @test "-n is applying's: with --collect or --check it is a usage error" {
   onboard -n --collect -y
   [ "$status" -eq 64 ]

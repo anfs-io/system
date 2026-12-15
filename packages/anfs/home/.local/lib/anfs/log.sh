@@ -419,15 +419,20 @@ _ANFS_JL_ORDER=() _ANFS_JL_FAILED=0 _ANFS_JL_SUMMARY="" _ANFS_JL_AFTER=()
 
 # True when what an action says is JSON Lines: --json was given (ANFS_JSON, cli.sh) and the
 # running command (CLI_COMMAND) is not a list (--table) or a detail view (--detail), whose --json
-# is their own (a list's note stays on stderr, so its array is all of stdout)
+# is their own (a list's note stays on stderr, so its array is all of stdout). A command declared
+# a list that only acts in this run (anfs onboard -n: its list is the state, without -n) calls
+# anfs_json_action first: its lines are JSON Lines.
 anfs_json_lines() {
   case "${ANFS_JSON:-}" in ""|0|false|no|off) return 1 ;; esac
   local c="${CLI_COMMAND:-}"
-  [[ -n "$c" ]] || return 0
+  [[ -n "$c" && -z "${_ANFS_JL_ACTION:-}" ]] || return 0
   if declare -p CLI_TABLE &>/dev/null && [[ -n "${CLI_TABLE[$c]:-}" ]]; then return 1; fi
   if declare -p CLI_DETAIL &>/dev/null && [[ -n "${CLI_DETAIL[$c]:-}" ]]; then return 1; fi
   return 0
 }
+
+# This run of the running command is an action, though it is declared a list or a detail view
+anfs_json_action() { _ANFS_JL_ACTION=1; }
 
 # A JSON string for <text>, quotes included, into REPLY (control characters as \u00XX)
 _anfs_jstr() {
