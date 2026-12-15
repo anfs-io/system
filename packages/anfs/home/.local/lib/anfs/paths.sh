@@ -49,6 +49,13 @@ fi
 [[ -n "${XDG_DATA_HOME:-}" ]]   || XDG_DATA_HOME="$HOME/.local/share"
 [[ -n "${XDG_STATE_HOME:-}" ]]  || XDG_STATE_HOME="$HOME/.local/state"
 [[ -n "${XDG_CACHE_HOME:-}" ]]  || XDG_CACHE_HOME="$HOME/.cache"
+# The user's runtime directory when no login set it (su -l, sudo -u, a provision step: anfs-2y2l):
+# systemd's /run/user/<uid>, when it is there and ours, as a login session sets it. systemctl
+# --user and rootless podman find the user's manager and D-Bus through it; exported, so the tools
+# and hooks a tool runs find them too
+if [[ -z "${XDG_RUNTIME_DIR:-}" && -d "${_ANFS_RUNTIME_PARENT:-/run/user}/$UID" && -O "${_ANFS_RUNTIME_PARENT:-/run/user}/$UID" ]]; then
+  export XDG_RUNTIME_DIR="${_ANFS_RUNTIME_PARENT:-/run/user}/$UID"
+fi
 
 : "${ANFS_CONFIG_HOME:=$XDG_CONFIG_HOME/anfs}"
 : "${ANFS_DATA_HOME:=$XDG_DATA_HOME/anfs}"

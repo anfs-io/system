@@ -242,3 +242,12 @@ unexported" ]
   [ "${lines[0]}" = "[ ANFS_UPDATE_CACHE_DURATION PCM_HEALTH_TIMEOUT]" ]
   [ "${lines[1]}" = "[unset]" ]
 }
+
+@test "XDG_RUNTIME_DIR unset (su -l, a provision step): the user's runtime directory when there and ours, as a login sets it (anfs-2y2l)" {
+  mkdir -p "$BATS_TEST_TMPDIR/run/$(id -u)"
+  ( unset XDG_RUNTIME_DIR; export _ANFS_RUNTIME_PARENT="$BATS_TEST_TMPDIR/run"; in_paths 'echo "$XDG_RUNTIME_DIR"; env | grep -c ^XDG_RUNTIME_DIR='
+    [ "${lines[0]}" = "$BATS_TEST_TMPDIR/run/$(id -u)" ] && [ "${lines[1]}" = 1 ] )
+  # none there: left unset; one set: kept
+  ( unset XDG_RUNTIME_DIR; export _ANFS_RUNTIME_PARENT="$BATS_TEST_TMPDIR/none"; in_paths 'echo "${XDG_RUNTIME_DIR:-unset}"'; [ "$output" = unset ] )
+  ( export XDG_RUNTIME_DIR=/x _ANFS_RUNTIME_PARENT="$BATS_TEST_TMPDIR/run"; in_paths 'echo "$XDG_RUNTIME_DIR"'; [ "$output" = /x ] )
+}
