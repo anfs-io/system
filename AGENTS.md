@@ -2080,7 +2080,7 @@ aliases of these; don't write another):
   input not shown. onboarding's questions use it.
 - **gum** (Charm's, `brew: [gum]` in core/anfs) is how a question is asked when it is on `PATH`
   and a person is at a terminal (stdin and stderr; `_cli_gum`): `anfs_prompt`'s `select` is `gum
-  choose` (`gum filter` past `CLI_GUM_CHOOSE_MAX`, 10), `multi` the same with `--no-limit`, the
+  choose` (`gum filter`, which narrows as you type, past `CLI_GUM_CHOOSE_MAX`, 5), `multi` the same with `--no-limit`, the
   default `--selected`; `input` is `gum input --value <default>`, `secret` `--password`, `confirm`
   `gum confirm`. A choice is shown `value  description` (commas made `;`, gum's `--selected` being
   a comma list) and its value is the answer; Escape or Ctrl-C is "nothing done", 1. `-i`

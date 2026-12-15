@@ -49,6 +49,8 @@ cli_cmd remove "Remove things" --arg "thing..."
 cmd_remove() { show "\$@"; }
 cli_cmd ask "Ask one question" --arg "type" --arg "[default]" --arg "[choice...]"
 cmd_ask() { local t="\$1"; shift; anfs_prompt "\$t" "The question" "\$@"; printf 'REPLY=%s\n' "\${REPLY//\$'\n'/,}"; }
+cli_cmd pick "Choose one" --opt "--which W: The answer"
+cmd_pick() { anfs_choose --which "Which one" "personal: 1password, my.1password.com" "bitwarden: bitwarden, bitwarden.com" "work: 1password, work.example"; printf 'REPLY=%s\n' "\$REPLY"; }
 cli_cmd sure "Confirm"
 cmd_sure() { anfs_confirm "it goes" "Go?"; echo went; }
 cli_standard
@@ -79,6 +81,14 @@ asked() { sed -n "${1}p" "$GUMLOG"; }
   run "$TOOL" ask select "" a b c d e f g h i j k l
   [ "${lines[-1]}" = "REPLY=k" ]
   [ "$(asked 2)" = "filter --header The question" ]
+  # past CLI_GUM_CHOOSE_MAX (5) a list is one you type to narrow
+  queue "f"
+  run "$TOOL" ask select "" a b c d e f
+  [ "${lines[-1]}" = "REPLY=f" ]
+  [ "$(asked 3)" = "filter --header The question" ]
+  queue "e"
+  run "$TOOL" ask select "" a b c d e
+  [[ "$(asked 4)" == "choose --header The question"* ]]
 }
 
 @test "input takes the default as its value; secret is --password; confirm says yes or no" {
@@ -169,4 +179,35 @@ SH
   [ "${lines[2]}" = "  1) A cat — the usual" ]
   [ "${lines[3]}" = "  2) A dog" ]
   [[ "$output" != *"cat)"* && "$output" == *"REPLY=dog" ]]
+}
+
+@test "anfs_choose: gum's picker, each option described, the first preselected" {
+  queue "bitwarden  bitwarden; bitwarden.com"
+  run "$TOOL" pick
+  [ "$status" -eq 0 ]
+  [ "${lines[-1]}" = "REPLY=bitwarden" ]
+  [ "$(asked 1)" = "choose --selected personal  1password; my.1password.com --header Which one personal  1password; my.1password.com bitwarden  bitwarden; bitwarden.com work  1password; work.example" ]
+}
+
+@test "anfs_choose without gum: a number, a value or the start of one; Enter the first; -y the first unasked" {
+  export ANFS_TEST_GUM=0
+  run "$TOOL" pick <<< "2"
+  [[ "${lines[-1]}" == *"REPLY=bitwarden" ]]
+  [[ "$output" == *"  1) personal: 1password, my.1password.com"* && "$output" == *"Choice [1]: "* ]]
+  run "$TOOL" pick <<< "work"
+  [[ "${lines[-1]}" == *"REPLY=work" ]]
+  run "$TOOL" pick <<< "bit"
+  [[ "${lines[-1]}" == *"REPLY=bitwarden" ]]
+  run "$TOOL" pick <<< ""
+  [[ "${lines[-1]}" == *"REPLY=personal" ]]
+  run "$TOOL" pick <<< "nosuch"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"'nosuch' is not one of 1-3; nothing done"* ]]
+  run "$TOOL" pick -y </dev/null
+  [[ "${lines[-1]}" == *"REPLY=personal" ]]
+  [ ! -s "$GUMLOG" ]
+  # nobody at a terminal: refused, naming the option
+  ANFS_TEST_TERMINAL=0 run "$TOOL" pick </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"pass --which"* ]]
 }

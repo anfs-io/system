@@ -1036,15 +1036,17 @@ anfs_ask() {
 
 # Ask for one of several; the choice (its first word, before any ": description") is left in
 # REPLY. The first option is the default: Enter takes it, and so does -y/--yes. Without a
-# terminal and without -y it is refused as a usage error naming <what>, like anfs_ask.
+# terminal and without -y it is refused as a usage error naming <what>, like anfs_ask. The plain
+# list takes the option's number, its value, or the start of one value; gum's is a picker (past
+# CLI_GUM_CHOOSE_MAX choices, one you type to narrow).
 # Usage: anfs_choose "<what>" "<the question>" "<option>[: <description>]"...
 anfs_choose() {
-  local what="$1" question="$2" answer i
+  local what="$1" question="$2" answer i hit=0 o
   shift 2
   REPLY="${1%%: *}"
   ! ${CLI_OPT[yes]:-false} || return 0
-  [[ ! -t 0 ]] || _cli_json_asks "$question needs an answer (or pass $what)"
-  if [[ ! -t 0 ]]; then
+  ! _cli_terminal || _cli_json_asks "$question needs an answer (or pass $what)"
+  if ! _cli_terminal; then
     echo "$CLI_TOOL: $question needs an answer; pass $what" >&2
     exit "$CLI_EX_USAGE"
   fi
@@ -1056,13 +1058,23 @@ anfs_choose() {
   for ((i = 1; i <= $#; i++)); do
     printf '  %d) %s\n' "$i" "${!i}" >&2
   done
-  read -r -p "Choice [1]: " answer
+  printf 'Choice [1]: ' >&2
+  IFS= read -r answer || true
+  answer="${answer#"${answer%%[![:space:]]*}"}"
+  answer="${answer%"${answer##*[![:space:]]}"}"
   [[ -n "$answer" ]] || answer=1
   if [[ "$answer" =~ ^[0-9]+$ ]] && (( answer >= 1 && answer <= $# )); then
     REPLY="${!answer%%: *}"
     return 0
   fi
-  echo "$CLI_TOOL: '$answer' is not one of 1-$#; nothing done" >&2
+  # A value, or the start of exactly one
+  for o in "$@"; do
+    o="${o%%: *}"
+    [[ "$o" == "$answer" ]] && { REPLY="$o"; return 0; }
+    [[ "$o" != "$answer"* ]] || { hit=$((hit + 1)); REPLY="$o"; }
+  done
+  (( hit == 1 )) && return 0
+  echo "$CLI_TOOL: '$answer' is not one of 1-$#$( (( hit > 1 )) && echo ": it starts more than one"); nothing done" >&2
   exit 1
 }
 
@@ -1205,8 +1217,9 @@ _cli_gum() {
   [[ -t 0 && -t 2 ]] || [[ "${ANFS_TEST_TERMINAL:-}" == 1 && "${ANFS_TEST_GUM:-}" == 1 ]]
 }
 
-# The longest list gum choose shows; a longer one is gum filter (type to narrow)
-CLI_GUM_CHOOSE_MAX=10
+# The longest list gum choose shows; a longer one is gum filter (type to narrow; gum choose
+# cannot). Kept short: a person picking among more than a handful would rather type
+CLI_GUM_CHOOSE_MAX=5
 
 # anfs_prompt with gum: input (--password for a secret), confirm, choose (--no-limit for multi),
 # filter for a long list. A choice shows as "value  description", a named one as "label — help",
