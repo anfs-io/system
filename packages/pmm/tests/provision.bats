@@ -379,11 +379,20 @@ commit() { git -C "$T/srcs/$1" add -A && git -C "$T/srcs/$1" -c user.name=t -c u
   [[ "$output" == *"copying source s1"*"anfs install (host: stack/zsh stack/git)"* ]]
   src=$(cd "$T/srcs/s1" && pwd -P)
   [ "$(cat "$FIX/guest")" = "exec sh -c echo ~u
-push $src /home/u/.local/share/anfs/sources/s1
+push $src /home/u/.local/share/anfs/host-sources/s1
 exec chown -R u: /home/u/.local
 exec su -l u -c bash -l -s" ]
-  grep -qx "bash ~/.local/share/anfs/sources/core/install.sh --repo 'git@x:me/dots.git' 'stack/zsh' 'stack/git'" "$FIX/script"
-  grep -qxF '$HOME/.local/share/anfs/sources/s1  s1' "$FIX/script"
+  # install.sh links what the lists name from the copies (--sources): no user.list is written,
+  # which would be in the way of a repo's own (the --repo pattern: rws/anfs, user/anfs)
+  grep -qx "bash '/home/u/.local/share/anfs/host-sources/core/install.sh' --sources '/home/u/.local/share/anfs/host-sources' --repo 'git@x:me/dots.git' 'stack/zsh' 'stack/git'" "$FIX/script"
+  not grep -q 'user.list' "$FIX/script"
+  # repo: naming a host source is its copy, so an unpushed repo is what the guest gets
+  printf 'sources: host\nrepo: s1\n' > "$T/50-kit.anfs"
+  run anfs run "$T/50-kit.anfs"
+  [ "$status" -eq 0 ]
+  grep -qx "bash '/home/u/.local/share/anfs/host-sources/core/install.sh' --sources '/home/u/.local/share/anfs/host-sources' --repo '/home/u/.local/share/anfs/host-sources/s1'" "$FIX/script"
+  printf 'sources: host\nrepo: git@x:me/dots.git\npackages: [stack/zsh, stack/git]\n' > "$T/50-kit.anfs"
+  : > "$FIX/guest"
   [ "$(head -n1 "$FIX/script")" = 'set -euo pipefail' ]
   grep -q 'export XDG_RUNTIME_DIR="/run/user/$(id -u)"' "$FIX/script"
   # pushed: nothing is copied; install.sh is fetched in the guest, from where the step says

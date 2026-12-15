@@ -802,7 +802,12 @@ same provisioner works wherever the guest is:
 - **`sh`** pipes the script to `bash -s` in the guest with every `ANFS_IMAGE_*` that means
   something there: not the `GUEST` ones, nor `DIR` and `WORK`, which are paths on the host.
 - **`anfs`** installs the toolkit: `sources: pushed` (the guest clones them; the default) or
-  `host` (this machine's source clones are copied in), `repo:`, `packages:`, `installer:`; any
+  `host` (this machine's source clones are copied to the guest's
+  `~/.local/share/anfs/host-sources/`, and `install.sh --sources` links from there each source
+  the guest's lists name: `system.list`, and `repo:`'s `user.list`; no `user.list` is written, so
+  a repo's own, the `--repo` pattern, is never in the way; a source neither names is copied and
+  unused), `repo:` (`install.sh --repo`; in host mode an alias of a host source is its copy, so an
+  unpushed repo works), `packages:`, `installer:`; any
   other key is refused by `fingerprint`, so by `validate` (a misspelt `sources:` would be the
   default). Each value is quoted for the guest's shell. It is
   the proof that the seam carries a provisioner that runs on the host and has inputs outside

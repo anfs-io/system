@@ -5,10 +5,15 @@
 #
 #   sources: pushed       install.sh is fetched in the guest, which clones every source itself
 #                         (the default)
-#          | host         this machine's source clones are copied in, in its priority order: the
-#                         image gets exactly the host's sources, uncommitted changes included,
-#                         and needs no network for them
-#   repo: <git url>       a customization repo (install.sh --repo)
+#          | host         this machine's source clones are copied into the guest's
+#                         ~/.local/share/anfs/host-sources/<alias>, uncommitted changes included,
+#                         and install.sh runs with --sources there: every source the guest's lists
+#                         name (system.list, and repo:'s user.list) is linked from its copy, never
+#                         cloned, so the sources need no network. A source no list names is copied
+#                         and not used
+#   repo: <git url>       a customization repo (install.sh --repo): your sources, through its
+#        | <alias>        user.list. In host mode an alias of a host source is its copy, so an
+#                         unpushed repo works; a URL is cloned in the guest
 #   packages: [stack/zsh]   installed after the toolkit
 #   installer: <url>      pushed: where install.sh is fetched from (default: anfs-io/system's main)
 #
@@ -91,7 +96,7 @@ case "$verb" in
     m=$(mode)
     user="${ANFS_IMAGE_USER:?}"
     repo=$(get .repo)
-    pkgs="" args="${repo:+ --repo $(shq "$repo")}"
+    pkgs="" args=""
     while IFS= read -r p; do
       [[ -z "$p" ]] || { pkgs+="${pkgs:+ }$p"; args+=" $(shq "$p")"; }
     done < <(yq -p yaml -r '[.packages] | flatten | .[] | select(. != null)' "$step" 2>/dev/null)
@@ -107,25 +112,23 @@ case "$verb" in
         # shellcheck disable=SC2086
         home=$(${ANFS_IMAGE_GUEST_EXEC:?} sh -c "echo ~$user")
         [[ "$home" == /* ]] || die "the guest has no user '$user'"
-        list=""
-        while read -r name url dir; do
+        stage="$home/.local/share/anfs/host-sources"
+        while read -r name _ dir; do
           echo "copying source $name"
           # shellcheck disable=SC2086
-          ${ANFS_IMAGE_GUEST_PUSH:?} "$dir" "$home/.local/share/anfs/sources/$name" || die "copying source $name into the guest failed"
-          if gitsrc_is_git_url "$url"; then list+="$url  $name"$'\n'
-          else list+="\$HOME/.local/share/anfs/sources/$name  $name"$'\n'
-          fi
+          ${ANFS_IMAGE_GUEST_PUSH:?} "$dir" "$stage/$name" || die "copying source $name into the guest failed"
+          [[ "$repo" != "$name" ]] || repo="$stage/$name"
         done < <(host_sources)
-        # pushed as root: the clones, and the directories made on the way to them, are the user's
+        # pushed as root: the copies, and the directories made on the way to them, are the user's
         # shellcheck disable=SC2086
         $ANFS_IMAGE_GUEST_EXEC chown -R "$user:" "$home/.local"
+        args=" --sources $(shq "$stage")${repo:+ --repo $(shq "$repo")}$args"
         {
           echo "$head"
-          echo 'mkdir -p ~/.config/anfs'
-          printf 'cat > ~/.config/anfs/user.list <<LIST\n%sLIST\n' "$list"
-          echo "bash ~/.local/share/anfs/sources/core/install.sh$args"
+          echo "bash $(shq "$stage/core/install.sh")$args"
         } > "$script" ;;
       pushed)
+        args="${repo:+ --repo $(shq "$repo")}$args"
         {
           echo "$head"
           echo "curl -fsSL $(shq "$(get .installer "$INSTALLER")") | bash -s --$args"

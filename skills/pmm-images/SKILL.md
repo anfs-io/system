@@ -164,16 +164,20 @@ that runs it. pmm ships two:
 
   ```yaml
   # provision/50-toolkit.anfs
-  sources: host            # this machine's source clones are copied in | pushed (the default):
-                           # the guest fetches install.sh and clones them itself
-  repo: git@github.com:me/dots.git    # optional: install.sh --repo
+  sources: host            # this machine's source clones are copied in and install.sh links
+                           # them (--sources) | pushed (the default): the guest fetches
+                           # install.sh and clones them itself
+  repo: lgat               # optional: install.sh --repo, your sources (its user.list); in host
+                           # mode an alias of a host source is its copy, else a git URL
   packages: [stack/zsh]               # optional: installed after the toolkit
   installer: https://example.org/install.sh   # optional, pushed: where install.sh is fetched
                                               # from (default: anfs-io/system's main)
   ```
 
   Those four keys are all there are: `validate` refuses any other (a misspelt `sources:` would
-  silently be `pushed`).
+  silently be `pushed`). The guest gets the sources its lists name: `system.list`'s (core,
+  stack) and those `repo:`'s `user.list` names. Without `repo:` that is the system sources only,
+  so a step whose `packages:` come from another source needs a `repo:` that lists it.
 
 A `.sh` step:
 
