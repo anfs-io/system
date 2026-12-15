@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "kramdown"
-
 module Views
   # Markdown as HTML (kramdown, pure Ruby), for text a tool hands over: a chorus item's sections.
   # The text is not trusted: raw HTML in it is shown as its text (a tag's content kept, the tag and
@@ -27,6 +25,9 @@ module Views
     FENCE = /^([ \t]*)```+[ \t]*([\w+-]*)[ \t]*$/
 
     def self.html(text)
+      # Here, not at load: a running dev container on an image from before kramdown (its Gemfile
+      # changed: pcm down ui, podman rmi localhost/anfs-ui:dev, pcm up ui) still loads views/
+      require "kramdown"
       source = text.gsub(FENCE) { "#{Regexp.last_match(1)}~~~ #{Regexp.last_match(2)}".rstrip }
       doc = Kramdown::Document.new(source, input: "kramdown", auto_ids: false, smart_quotes: %w[apos apos quot quot])
       clean(doc.root)
