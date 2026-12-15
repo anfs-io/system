@@ -244,7 +244,7 @@ _pcm_compose_up() {
   name=$(svc_name "$service")
   file=$(compose_file "$service")
   have=$(podman ps -a --filter "label=$PCM_LABEL_NAME=$name" --filter "label!=$PCM_LABEL_ONEOFF" \
-    --format '{{index .Labels "com.docker.compose.service"}} {{.State}}') || have=""
+    --format '{{.Label "com.docker.compose.service"}} {{.State}}') || have=""
   while read -r c st; do
     [[ -n "$c" ]] || continue
     [[ "$st" != running ]] || running=$((running + 1))
