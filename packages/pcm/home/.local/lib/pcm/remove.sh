@@ -79,6 +79,10 @@ remove_summary() {
     fi
   done < <(service_deps "$id")
 
+  local pkgs
+  pkgs=$(pkg_claimed_by "$(pkg_claim "$id")" | paste -sd ' ' -)
+  [[ -z "$pkgs" ]] || echo "  packages     $pkgs  (let go of: each removed once nobody else asks for it)"
+
   while IFS= read -r c; do users+="${users:+, }$c"; done < <(service_dependents "$id")
   [[ -z "$users" ]] || echo "  used by      $users  (anything they keep in $name goes with it)"
   return 0
@@ -86,8 +90,8 @@ remove_summary() {
 
 # `pcm remove <service>... [-y] [-f|--force]`: stop the services and delete everything pcm created
 # for them — containers (`pcm run`'s one-offs too), networks, anonymous volumes, images compose built, their data dir and
-# generated override, what pcm recorded for them (state.env) — and run each dependency's
-# unbind hook. Running dependents are stopped first, which needs --force. The definition, its
+# generated override, what pcm recorded for them (state.env) — run each dependency's
+# unbind hook, and let go of the packages it asked ppm for (packages.sh). Running dependents are stopped first, which needs --force. The definition, its
 # local.env and its source are never touched.
 cmd_remove() {
   local yes=${CLI_OPT[yes]:-false} force=${CLI_OPT[force]:-false} arg id
@@ -177,6 +181,8 @@ cmd_remove() {
     # what pcm recorded for it (a tunnel token: fetched again on the next up)
     rm -rf "$(pcm_state_dir "$id")"
     snapshot_forget "$id"
+    # the packages it asked for (container.yml depends:), now nothing of it runs
+    release_packages "$id" || rc=1
   done
   return $rc
 }

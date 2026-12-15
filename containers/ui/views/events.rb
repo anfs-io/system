@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module Views
-  # One line on the bus: connected, connecting, unreachable with why and the next try, or off (no
-  # bus on this host).
+  # One line on the bus: connected, connecting, unreachable (down) with why and the next try, or
+  # broken (core/nats's credentials missing: reinstall it).
   class BusLine < Phlex::HTML
     include Clock
 
@@ -18,10 +18,12 @@ module Views
           plain " since "
           clock(@bus.since)
           plain " (#{@bus.detail}): lists change as events come."
-        when :off
-          span(class: "muted") { "Bus off" }
+        when :broken
+          strong(class: "tone-bad") { "Bus broken" }
+          plain " since "
+          clock(@bus.since)
           plain ": #{@bus.detail}. "
-          plain "Lists are re-read every #{Anfs::RECONCILE / 60} minutes and after each command run from here."
+          plain "Lists are re-read every #{Anfs::RECONCILE / 60} minutes meanwhile."
         when :unreachable
           strong(class: "tone-bad") { "Bus unreachable" }
           plain " since "

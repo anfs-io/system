@@ -56,7 +56,7 @@ both, several compose services), `dockge` (extra allowed mount).
 | File | Required | Purpose |
 |------|----------|---------|
 | `compose.yml` | yes | The compose project, plus the `x-pcm` block |
-| `container.yml` | yes (validate warns without it) | `version: 0.1.0`, and when known `description`, `upstream` (the image or base it is built from), `license`, `url`, `memory` (`512m`: what it needs, also its limit; don't set `mem_limit` in compose). No other keys |
+| `container.yml` | yes (validate warns without it) | `version: 0.1.0`, and when known `description`, `upstream` (the image or base it is built from), `license`, `url`, `memory` (`512m`: what it needs, also its limit; don't set `mem_limit` in compose), `toolkit` (`read`/`write`), `depends` (packages it needs on the host, as a package's `depends:`: `[nats, anfsd]`; pcm has ppm install them before it starts, and `pcm remove` lets go of them). No other keys. A file a package makes that the service mounts: depend on the package and mount it plainly (`volumes:` + `x-pcm.allow_mounts`), never make the mount optional |
 | `.env.schema` | if `compose.yml` uses any `${VAR}` | Declares every variable, with type and default |
 | `bind` | no, executable | Hook other definitions call when they depend on this one |
 | `unbind` | with `bind`, if it creates anything | Undoes `bind` when a dependent is removed |
@@ -157,19 +157,6 @@ x-pcm:
 
 The only set today is `anfs-sources`, the source repos resolved to their real paths. Generated
 mounts are not in `volumes:`, so the volume rules above don't apply to them.
-
-**An optional host path** is an entry with `source:` and no `set:`: mounted only while the path
-exists, so the service starts without it (core/ui mounts core/nats's reader file this way, and
-runs without the bus). A host path the service cannot do without stays in `volumes:` and
-`allow_mounts`.
-
-```yaml
-x-pcm:
-  mounts:
-    - source: ${HOME}/.local/state/nats/users/reader   # absolute, after ${VAR} expansion
-      target: /run/secrets/anfs-bus-reader
-      service: ui           # optional, as above; read-only unless readonly: false
-```
 
 ### Snapshots, run, exec, shell and logs
 

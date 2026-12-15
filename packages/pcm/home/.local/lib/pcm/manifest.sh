@@ -12,12 +12,14 @@
 #   toolkit: write                          the toolkit's API (anfs rpc), read or write: pcm hands
 #                                           the service the address and its grant's token (macOS)
 #                                           or the grant's socket (Linux); absent, nothing
+#   depends: [nats, anfsd]                  packages it needs on the host: pcm has ppm install them
+#                                           before it starts (packages.sh)
 #
 # Every key is optional beside version; an unknown one is a validate error. compose.yml stays
 # plain compose: nothing here moves into it. A service without a container.yml is still valid
 # (version -), with a warning.
 
-PCM_MANIFEST_KEYS="version description upstream license url memory toolkit"
+PCM_MANIFEST_KEYS="version description upstream license url memory toolkit depends"
 
 # MiB the podman machine gets on top of what its containers need: its own OS
 : "${PCM_MACHINE_HEADROOM:=1024}"
@@ -95,6 +97,7 @@ check_manifest() {
   toolkit=$(manifest_get "$svc" toolkit)
   [[ -z "$toolkit" || "$toolkit" == read || "$toolkit" == write ]] ||
     v_error "$svc" "container.yml: toolkit '$toolkit' is read or write"
+  check_package_deps "$svc"
 
   memory=$(manifest_get "$svc" memory)
   [[ -n "$memory" ]] || return 0

@@ -2,8 +2,14 @@
 
 module Anfs
   class Bus
-    # No bus on this host (Config#password): the state is off, not unreachable.
-    class Off < Error; end
+    # The reader's credentials are missing or unreadable (Config#password): core/nats, which makes
+    # them and which the ui depends on (container.yml depends:), is broken or half-installed. Not
+    # unreachable: no retry fixes it until the package is put right.
+    class Broken < Error; end
+
+    # What to do about Broken
+    REINSTALL = "core/nats is broken or half-installed: reinstall it (ppm install -r core/nats), " \
+                "then pcm down ui && pcm up ui"
 
     # Where the bus is and who the ui is on it. ANFS_BUS_URL, ANFS_BUS_USER, ANFS_BUS_PASSWORD_FILE;
     # unset (or empty, as compose passes an unset variable), core/nats's own on this host: its port
@@ -17,14 +23,15 @@ module Anfs
             password_file: set["ANFS_BUS_PASSWORD_FILE"] || File.join(nats, "users/reader"))
       end
 
-      # The reader's password, read at each connect. No file at all is no bus on this host (Off):
-      # core/nats is not installed, so its reader file is neither made nor mounted.
+      # The reader's password, read at each connect. core/nats makes the file when it is installed
+      # and pcm mounts it (a required mount), so none, or one that cannot be read, is Broken.
       def password
         File.read(password_file).strip
       rescue Errno::ENOENT
-        raise Off, "no bus here: the chorus stack is not installed (anfs install chorus)"
+        raise Broken, "no reader password at #{password_file}: #{REINSTALL}"
       rescue SystemCallError => e
-        raise Error, "cannot read the bus password (#{password_file}): #{e.class.name.split("::").last}"
+        why = e.class.name.split("::").last
+        raise Broken, "cannot read the reader password at #{password_file} (#{why}): #{REINSTALL}"
       end
 
       def self.nats_dir(env)

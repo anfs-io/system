@@ -116,7 +116,8 @@ RSpec.describe Anfs::Bus do
 
     expect(sleeps).to eq([1, 2, 5, 10, 30, 60, 60, 60])
     expect(lines.size).to eq(1)
-    expect(lines.first).to start_with("anfs-ui: bus unreachable: cannot connect to nats://127.0.0.1:47222: ")
+    expect(lines.first).to start_with("anfs-ui: bus unreachable: cannot connect to nats://127.0.0.1:47222 " \
+                                      "(is it running? anfs bus status): ")
     expect(status.current).to have_attributes(state: :unreachable, retry_at: be > Time.now + 50)
   end
 
@@ -135,24 +136,38 @@ RSpec.describe Anfs::Bus do
     expect(sleeps).to eq([1, 2, 1, 2])
   end
 
-  it "is off, looked for again every 60 s, when there is no password file (no bus here)" do
+  it "is broken, looked for again every 60 s, when there is no password file (core/nats half-installed)" do
     File.delete(password_file)
 
     run(->(*) { raise "never" }, stop: 2)
 
-    expect(status.current.state).to eq(:off)
-    expect(status.current.detail).to eq("no bus here: the chorus stack is not installed (anfs install chorus)")
+    expect(status.current.state).to eq(:broken)
+    expect(status.current.detail).to eq("no reader password at #{password_file}: core/nats is broken or " \
+                                        "half-installed: reinstall it (ppm install -r core/nats), " \
+                                        "then pcm down ui && pcm up ui")
+    expect(status.current.detail).not_to include("chorus")
     expect(sleeps).to eq([60, 60])
+    expect(lines).to eq(["anfs-ui: bus broken: #{status.current.detail}"])
   end
 
-  it "says when the password file cannot be read" do
+  it "is broken when the password file cannot be read" do
     File.delete(password_file)
     Dir.mkdir(password_file) # unreadable as a file, even for root
 
     run(->(*) { raise "never" })
 
+    expect(status.current.state).to eq(:broken)
+    expect(status.current.detail).to start_with("cannot read the reader password at #{password_file} (EISDIR): " \
+                                                "core/nats is broken or half-installed: reinstall it")
+  end
+
+  it "says an unreachable bus is down: is it running, and anfs bus status, never an install" do
+    run(->(*) { raise Errno::ECONNREFUSED, "connect(2) for 127.0.0.1:47222" })
+
     expect(status.current.state).to eq(:unreachable)
-    expect(status.current.detail).to eq("cannot read the bus password (#{password_file}): EISDIR; next try in 1s")
+    expect(status.current.detail)
+      .to start_with("cannot connect to nats://127.0.0.1:47222 (is it running? anfs bus status): ")
+    expect(status.current.detail).not_to include("install")
   end
 
   it "never logs or shows the password, or a URL's user and password" do

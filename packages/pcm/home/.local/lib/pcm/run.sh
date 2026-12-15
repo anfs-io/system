@@ -87,6 +87,7 @@ cmd_run() {
     if dep=$(dep_canon "$id" "$spec"); then dep_closure "$dep"; fi
   done < <(declared_deps "$id")
   export_podman_socket "${CLOSURE[@]}"
+  ensure_packages "${CLOSURE[@]}" || return 1
   if ! validate_services "${CLOSURE[@]}"; then
     anfs_warn "not running $id: validation failed with $VALIDATE_ERRORS error(s)"
     return 1

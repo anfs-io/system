@@ -86,8 +86,14 @@ A service's container.yml beside its compose.yml says what it is:
   license: PostgreSQL
   url: https://www.postgresql.org
   memory: 512m                              # what it needs; also its limit
+  depends: [nats, anfsd]                    # packages it needs on the host
 
 Every key but version is optional; an unknown one is a validate error.
+depends: names packages as a package's depends: does (bare: every layer;
+source/name: that one), in its own source or a lower one. pcm up, install and
+run have ppm install them first (ppm install --if-missing --by
+container:<id>), so whatever it needs from them is there before it starts;
+pcm remove lets go of them (each removed once nobody else asks for it).
 memory: is each of its containers' limit whatever compose says (a different
 mem_limit is an error), and `pcm up` checks there is room for it: on Linux in
 the host's available memory, on macOS in the podman machine beside what

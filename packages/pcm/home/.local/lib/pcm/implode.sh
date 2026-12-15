@@ -10,11 +10,13 @@
 #   - the shared network
 #   - $PCM_DATA_HOME (service data), $PCM_STATE_HOME, $PCM_CACHE_HOME, $PCM_CONFIG_HOME
 #   - on macOS, the podman machine, when pcm created it (a machine that predates pcm is kept)
+#   - every container's claim on a package (container.yml depends:, packages.sh): ppm removes each
+#     package nobody else asks for
 # Pulled images and podman itself are left alone (podman goes with ppm's implode).
 cmd_implode() {
   local yes=${CLI_OPT[yes]:-false}
 
-  local have_podman=false projects="" network="${PCM_SHARED_NETWORK:-dev-net}" machine=false
+  local have_podman=false projects="" claims="" network="${PCM_SHARED_NETWORK:-dev-net}" machine=false
   [[ "$OSTYPE" == darwin* && -f "$PCM_STATE_HOME/machine-created" ]] && command -v podman >/dev/null 2>&1 && machine=true
   if command -v podman >/dev/null 2>&1 && podman info >/dev/null 2>&1; then
     have_podman=true
@@ -32,6 +34,8 @@ cmd_implode() {
     fi
     local dir
     $machine && echo "  machine      the podman machine pcm created"
+    claims=$(pkg_container_claims)
+    [[ -z "$claims" ]] || echo "  packages     $(cut -f2 <<< "$claims" | sort -u | paste -sd ' ' -)  (let go of: each removed once nobody else asks for it)"
     for dir in "$PCM_DATA_HOME" "$PCM_STATE_HOME" "$PCM_CACHE_HOME" "$PCM_CONFIG_HOME"; do
       [[ -e "$dir" ]] && echo "  directory    $(tilde "$dir")"
     done
@@ -55,6 +59,15 @@ cmd_implode() {
     ids=$(podman images -q --filter "label=$PCM_LABEL_SNAPSHOT" 2>/dev/null | sort -u)
     [[ -z "$ids" ]] || podman rmi -f $ids >/dev/null || rc=1
   fi
+
+  # The packages containers asked for, by each container's claim
+  local claim
+  local -a pkgs=()
+  while IFS= read -r claim; do
+    [[ -n "$claim" ]] || continue
+    mapfile -t pkgs < <(awk -F'\t' -v c="$claim" '$1 == c { print $2 }' <<< "$claims")
+    ppm remove -y --by "$claim" "${pkgs[@]}" || { anfs_warn "letting go of ${pkgs[*]} for ${claim#container:} failed"; rc=1; }
+  done < <([[ -z "$claims" ]] || cut -f1 <<< "$claims" | sort -u)
 
   # Service data first: rootless podman leaves subuid-owned files only `podman unshare` removes
   remove_data_dir "$PCM_VOLUMES_HOME" || rc=1

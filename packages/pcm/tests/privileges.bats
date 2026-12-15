@@ -136,45 +136,6 @@ services:
   [ "$(grep -c "\"$a:/work/a\"" "$(override_file a/box)")" -eq 1 ]
 }
 
-@test "mounts: source: is an optional host mount, in the override only while the path exists" {
-  define "$T/src/a/containers" box "x-pcm:
-  mounts:
-    - source: $T/bus/reader
-      target: /run/secrets/reader
-      service: box
-services:
-  box:
-    image: docker.io/library/alpine:3
-  other:
-    image: docker.io/library/alpine:3"
-  validate a/box
-  [ "$status" -eq 0 ]
-  load_sources
-  compose_flags a/box
-  not grep -q /run/secrets/reader "$(override_file a/box)"
-  mkdir -p "$T/bus" && echo pw > "$T/bus/reader"
-  compose_flags a/box
-  # the one compose service named only
-  [ "$(grep -c "\"$T/bus/reader:/run/secrets/reader:ro\"" "$(override_file a/box)")" -eq 1 ]
-}
-
-@test "mounts: source: with a set, or a relative source, is an error" {
-  define "$T/src/a/containers" box 'x-pcm:
-  mounts:
-    - set: anfs-sources
-      source: /x
-      target: /src
-    - source: relative/path
-      target: /run/x
-services:
-  box:
-    image: docker.io/library/alpine:3'
-  validate a/box
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"a set takes no source"* ]]
-  [[ "$output" == *"source must be an absolute host path"* ]]
-}
-
 @test "snapshot: the active snapshot's image is pinned in the override" {
   define "$T/src/a/containers" db
   mkdir -p "$PCM_STATE_HOME/snapshots/db"

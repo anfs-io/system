@@ -111,9 +111,9 @@ PCM_SHOW_MOUNTS_FORMAT='{{$n := .Name}}{{range .Mounts}}{{$n}}	{{.Source}} -> {{
 # containers with their ports and mounts, or what it declares when nothing is created
 PCM_SHOW_DETAIL="container:Name status version from:- description upstream license url memory toolkit \
 path running_from:- data data_size:- settings state_env:State shadowed_by also_in[] images[image,service] \
-depends_on[container,state] used_by[container,state] env[]:Reads_env secrets[] provides \
+depends_on[container,state] packages[] used_by[container,state] env[]:Reads_env secrets[] provides \
 ingress{} ingress.hosts[] ingress.service ingress.port ingress.proxy \
-privileges[name,reason] mounts[set,target,read_only?,service,source] snapshots[name,active?] oneoffs[]:One-offs \
+privileges[name,reason] mounts[set,target,read_only?,service] snapshots[name,active?] oneoffs[]:One-offs \
 containers[name,status,ports] container_mounts[container,source,destination,read_only?] \
 declared[service,kind,value]:Declared_(not_created)"
 ! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare show "$PCM_SHOW_DETAIL"
@@ -193,6 +193,10 @@ cmd_show() {
     st=$(name_state "$(svc_name "$other")" "$containers")
     anfs_entry depends_on "$other" "$st" "state=$st"
   done
+  # container.yml depends: as written (pcm up has ppm install them)
+  local -a pkgdeps=()
+  mapfile -t pkgdeps < <(manifest_depends "$id")
+  anfs_items packages ${pkgdeps[@]+"${pkgdeps[@]}"}
   for other in ${users[@]+"${users[@]}"}; do
     st=$(name_state "$(svc_name "$other")" "$containers")
     anfs_entry used_by "$other" "$st" "state=$st"
@@ -217,14 +221,14 @@ cmd_show() {
     anfs_field --text "${proxy:-no proxy}" proxy "$proxy"
     anfs_group_end
   fi
-  local pkey preason pset pcsvc ptarget pro psrc
+  local pkey preason pset pcsvc ptarget pro
   while IFS='|' read -r pkey preason; do
     [[ -z "$pkey" ]] || anfs_entry --text "$pkey: $preason" privileges "$pkey" "" "reason=$preason"
   done < <(declared_privileges "$id")
-  while IFS='|' read -r pset pcsvc ptarget pro psrc; do
+  while IFS='|' read -r pset pcsvc ptarget pro; do
     [[ -n "$pset" ]] || continue
-    anfs_entry --text "$pset${psrc:+ $psrc} at $ptarget$([[ "$pro" == true ]] && echo ' (read-only)')${pcsvc:+ in $pcsvc}${psrc:+, when it exists}" \
-      mounts "$pset" "" "target=$ptarget" "read_only=$([[ "$pro" == true ]] && echo true || echo false)" "service=$pcsvc" "source=$psrc"
+    anfs_entry --text "$pset at $ptarget$([[ "$pro" == true ]] && echo ' (read-only)')${pcsvc:+ in $pcsvc}" \
+      mounts "$pset" "" "target=$ptarget" "read_only=$([[ "$pro" == true ]] && echo true || echo false)" "service=$pcsvc"
   done < <(mount_sets "$id")
   local active snap
   active=$(svc_snapshot_active "$id")

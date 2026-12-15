@@ -111,6 +111,14 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   [ -n "$(yq -r '.description // ""' "$chorus")" ]
 }
 
+@test "the dashboard depends on the bus: core/ui's container.yml depends: nats and anfsd; its reader mount is required" {
+  [ "$(yq -r '.depends | join(" ")' "$REPO/containers/ui/container.yml")" = "nats anfsd" ]
+  # a plain volume (allowed), not pcm 0.13's optional x-pcm.mounts source:, which is gone
+  yq -r '.services.ui.volumes[]' "$REPO/containers/ui/compose.yml" | grep -qx '${HOME}/.local/state/nats/users/reader:/run/secrets/anfs-bus-reader:ro'
+  [ "$(yq -r '.["x-pcm"].mounts // [] | length' "$REPO/containers/ui/compose.yml")" = 0 ]
+  ! grep -rq "anfs install chorus" "$REPO/containers/ui/lib" "$REPO/containers/ui/views"
+}
+
 @test "the base has no bus commands: anfs --help names none, anfs bus is unknown, core/anfs ships no bus.sh" {
   run "$ANFS" --help
   [ "$status" -eq 0 ]

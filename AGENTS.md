@@ -88,8 +88,8 @@ decision 20). Nothing in the base needs it: every tool writes its events to the 
 and anfsd ships what is on disk when it first starts (a file with no cursor is read from its
 start). The bus's commands (`anfs bus`, `anfs agents`, `anfs inbox`) are core/anfsd's `anfs-<name>`
 executables, so the base has none (`anfs bus` is an unknown command there), and the bus's
-library is core/nats's (`~/.local/lib/anfs.d/nats/bus.sh`). The dashboard runs without the bus
-(its reader file is an optional mount: "Bus off"); `pcm up ui` runs it on the base. pmm and qemu are not in it: `ppm install core/pmm`. `anfs implode`, in order:
+library is core/nats's (`~/.local/lib/anfs.d/nats/bus.sh`). The dashboard depends on the bus
+(core/ui's `container.yml` `depends: [nats, anfsd]`), so `pcm up ui` on the base brings it too. pmm and qemu are not in it: `ppm install core/pmm`. `anfs implode`, in order:
 every other installed stack removed (last installed first, from the records' `installed_at`), each
 installed tool's implode but ppm's (wsm psm pmm pcm; a tool that is not installed is never
 called), `anfs remove system` with `core/ppm` and `core/anfs` kept (`STACK_REMOVE_KEEP`), then
@@ -195,7 +195,7 @@ resources/05-records). The tools share how they write one, not its layout:
   person: `ppm install`, `psm add`; `hand`, its name before 2026-12-14, is read as `manual`
   everywhere and written back as `manual`); ppm's own is `dep:<source>/<pkg>` (an installed layer
   depends on it). Callers' labels, e.g.: `stack:<source>/<stack>` (`anfs install|remove` of a
-  stack), `space:<id>` (a space's), `package:<source>/<pkg>` (a package asks for it; not built
+  stack), `container:<source>/<name>` (pcm: a container's `depends:`), `space:<id>` (a space's), `package:<source>/<pkg>` (a package asks for it; not built
   yet), `onboard`. **A thing is removed only when its `by` is empty.** The docs say "requested by";
   ppm's `claims.yml` (`ppm file claim`) is about who owns a file and keeps its name.
 - **ppm** (`lib/ppm/by.sh`):
@@ -241,12 +241,28 @@ license: PostgreSQL
 url: https://www.postgresql.org
 memory: 512m                                # what it needs; also its limit
 toolkit: write                              # the toolkit API (anfs rpc): read or write; absent, none
+depends: [nats, anfsd]                      # packages it needs on the host; pcm installs them first
 ```
 
 - Every key but `version` is optional; an unknown key is a `pcm validate` error. Nothing anfs
   needs goes into `compose.yml`: it stays plain compose (`x-pcm` aside). A service without a
   `container.yml` is still valid (version `-`), with a warning. Leave a field out rather than
   guess it.
+- **`depends:` is the packages the service needs on the host**, as a package's `depends:` (bare:
+  every layer; `source/name`: that one), under the dependency rule (the service's own source or a
+  lower one; a local definition or a project's, anything; `validate` errors on a name no source
+  has or only a higher one has, `lib/pcm/packages.sh`). Every route that starts it (`pcm up`,
+  `install`, `run`, and so `anfs install` of a stack) has ppm install them first: `ppm install -y
+  --if-missing --by container:<id> <missing>`, once per service of the closure that declares any,
+  before validate (so a file a package makes, core/nats's reader password, is there to mount); one
+  `ppm list --json` first, and no ppm run when each is installed and already claimed by it. A
+  failed install starts nothing. `pcm remove` lets go (`ppm remove -y --by container:<id>`: each
+  package goes once nobody else asks for it; its summary lists them), `pcm implode` lets go of
+  every `container:` claim. `pcm show` says them (`packages`). A container depends on what it
+  needs, never says "install X": core/ui `depends: [nats, anfsd]`, so the bus comes with it by any
+  route (chorus decision 20, the person 2026-12-15). (pcm 0.13's optional `x-pcm.mounts`
+  `source:`, a host path mounted only when it existed, is gone with it: a mount a service needs
+  is required; pcm 0.14.)
 - `pcm list` has `VERSION`; `FROM` (`local`, `source/<alias>`, as pmm's) is `--columns`/`--json`
   only, since `CONTAINER` says it (units/cli/06's L3); its `--json` adds `description`,
   `upstream`, `license`, `url`, `memory`, `toolkit`. `pcm ps` is what runs, a row
@@ -1139,14 +1155,15 @@ This repo (`core/`) contains:
   reaches the tools through the toolkit API (`lib/anfs/rpc.rb`, `ANFS_RPC_URL`/`ANFS_RPC_TOKEN`:
   lists, commands streamed with `yes`); without `ANFS_RPC_URL` it runs them from `ANFS_BIN` (on
   the host). It hears what changes from the bus, as NATS's `reader` (`lib/anfs/bus.rb`, the durable
-  consumer `ui` on `ANFS`; the password an optional read-only mount of `users/reader` (`x-pcm.mounts`'
-  `source:`: mounted only when core/nats made it), the address
+  consumer `ui` on `ANFS`; the password a read-only mount of `users/reader`, which core/nats makes:
+  the ui's `container.yml` `depends: [nats, anfsd]` has pcm install them first), the address
   `ANFS_UI_BUS_URL`), updates only the kind an event names (container.* from the event's data;
   lease.* of the `coordinator` role into Spaces' Coordinator column, from the event's data;
   `source.updated` and `podman.*` with one list of that kind; the 2 s guard on both), and lists
   every kind again every 5 minutes (Spaces with `wsm lease list`: `lease` is a read group of the
-  toolkit API). The bus is optional: no reader file is "Bus off" (looked for every 60 s);
-  unreachable, it says so on the page and retries (1, 2, 5, 10, 30, then 60 s). `/events` shows the latest events.
+  toolkit API). The bus is a dependency, never an install hint: unreachable (down) says so with
+  `anfs bus status` and retries (1, 2, 5, 10, 30, then 60 s); a missing or unreadable reader file is
+  "Bus broken" (core/nats half-installed: `ppm install -r core/nats`), looked for every 60 s. `/events` shows the latest events.
   Each kind's `statuses:` (`lib/anfs/kinds.rb`) is what each status means, the Status column's `?` help: a status a list starts to give needs a meaning there, and the keys table in "Lists and --json" is what its spec holds it to
 - `install.sh` — bootstrap installer for new machines (installs the irreducible prereqs —
   Homebrew, yq, mise — clones this repo, links the base packages `core/anfs` and `core/ppm`,
@@ -1823,7 +1840,7 @@ in the detail. Nothing but the JSON on stdout (06's A5); `-q` changes nothing.
 | Command | Keys |
 | --- | --- |
 | `ppm show` (an array: a name in several sources is each) | `ppm list`'s `package`, `status` (null: not installed), `version` (the installed one, else the source's), `description`, `categories`, `by`, `title` (package.yml's, null when none); then `source_version` (package.yml's: the text's Version), `installed_version`, `config_only` (boolean), `dependencies`, `platforms`, `brew` and `cask` (`[{name, by_ppm, declared}]`: `by_ppm` false is `(not installed by ppm: kept on remove)`, `declared` false `(no longer declared)`; `by_ppm` null when not installed), `system`, `placed` (`[{path, kind: link\|copy, platforms, state, target}]`), `manifest_errors`, `upgraded` (`[{name, version, manager, at}]`), `resources` (an object: kind -> items), `stowed`, `files` (`--files`: the package's own, `home/...`) |
-| `pcm show` | `pcm list`'s `container`, `status` (the list's word: `running`, `stopped`, `, shadowed`; null: none of this definition's containers; the text says the name's state, `not created`, or `unknown` when podman is unreachable), `version`, `from`, `description`, `upstream`, `license`, `url`, `memory`, `toolkit`; then `path`, `running_from` (the definition the name's containers came from, when not this one), `data` (the volumes directory), `data_size`, `settings` (`local.env`), `state_env`, `shadowed_by`, `also_in`, `images` (`[{image, service}]`), `depends_on` and `used_by` (`[{container, state}]`), `env`, `secrets` (names only), `provides`, `ingress` (`{hosts, service, port, proxy}`), `privileges` (`[{name, reason}]`), `mounts` (`[{set, target, read_only, service}]`), `snapshots` (`[{name, active}]`), `oneoffs`, `containers` (`[{name, status, ports}]`), `container_mounts` (`[{container, source, destination, read_only}]`), `declared` (nothing created: `[{service, kind: port\|mount, value}]`) |
+| `pcm show` | `pcm list`'s `container`, `status` (the list's word: `running`, `stopped`, `, shadowed`; null: none of this definition's containers; the text says the name's state, `not created`, or `unknown` when podman is unreachable), `version`, `from`, `description`, `upstream`, `license`, `url`, `memory`, `toolkit`; then `path`, `running_from` (the definition the name's containers came from, when not this one), `data` (the volumes directory), `data_size`, `settings` (`local.env`), `state_env`, `shadowed_by`, `also_in`, `images` (`[{image, service}]`), `depends_on` and `used_by` (`[{container, state}]`), `packages` (`container.yml` `depends:`, as written), `env`, `secrets` (names only), `provides`, `ingress` (`{hosts, service, port, proxy}`), `privileges` (`[{name, reason}]`), `mounts` (`[{set, target, read_only, service}]`), `snapshots` (`[{name, active}]`), `oneoffs`, `containers` (`[{name, status, ports}]`), `container_mounts` (`[{container, source, destination, read_only}]`), `declared` (nothing created: `[{service, kind: port\|mount, value}]`) |
 | `pmm show` | `pmm list`'s `machine` (as the list names it: `source/name`, a project's `<project>/<name>`, a run one's plain name), `status`, `image`, `address`, `from`; then `definition` (the directory or pmm.yml; null: none or gone), `size` (`profile` before pmm 0.7), `cpus`, `memory` (null: the default, which the text names), `disk_size`, `gui`, `screen`, `build` (the build key it is on), `arch`, `backend`, `newer_build` (boolean: its image has a newer build), `provisioned`, `vm` (tart), `disk` (qemu), `created`, `volumes` (`host:guest[:ro]`, as written), `ports`, `media`, `provision` (`[{provisioner, path}]`), `networks` (not made yet: the definition's), `interfaces` (`[{network, address, mac}]`: the made ones), `snapshots` |
 | `pmm network show` | `pmm network list`'s `network`, `status`, `kind`, `subnet`, `machines` (comma-separated, as the list's); then `definition`, `bridge`, `interface` (bridged), `host`, `dhcp`, `dhcp_from`, `dhcp_to`, `machines_from`, `domain`, `members` (`[{machine, mac, address}]`: the text's Machines) |
 | `pmm image show` | `--detail-json records`: `_image_show_json`'s keys, unchanged: `id`, `definition`, `from`, `backend`, `distro`, `arch`, `user`, `answer`, `vars`, `iso` (arch -> `{id, file, state}`), `base`, `provision` (`[{step, image, file, provisioner}]`), `test`, `logs`, `builds` |
@@ -3060,7 +3077,7 @@ the docs' `units/machines/06-lookup`):
    the bare name means). `source/name` names exactly that one.
 3. **A dependency resolves in the dependent's origin or a lower one**, bare or qualified: ppm's
    `depends:`, a stack's `stacks:`, pmm's image `from:`, pcm's
-   `x-pcm.depends_on`. A source never depends on what only a higher source (or `local`) has.
+   `x-pcm.depends_on` and a container's `depends:` (packages). A source never depends on what only a higher source (or `local`) has.
 4. **Layering is ppm's alone** (`ANFS_RESOLVE_LAYERS`): when a package exists in multiple repos,
    each copy is a layer:
 

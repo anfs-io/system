@@ -78,6 +78,9 @@ compose_command() {
       dep_closure "$arg"
     done
     export_podman_socket "${CLOSURE[@]}"
+    # The packages they depend on (container.yml depends:) first: what they make (core/nats's
+    # reader file) is what validate then finds and the service mounts
+    ensure_packages "${CLOSURE[@]}" || return 1
     if ! validate_services "${CLOSURE[@]}"; then
       anfs_warn "not starting ${services[*]}: validation failed with $VALIDATE_ERRORS error(s)"
       return 1

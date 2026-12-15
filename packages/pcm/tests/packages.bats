@@ -1,0 +1,169 @@
+#!/usr/bin/env bats
+# container.yml depends: (lib/pcm/packages.sh): the packages a service needs on the host, under the
+# dependency rule; ppm installs them (claim container:<id>) before up and run validate and start,
+# and remove and implode let go of them. ppm and podman are stubbed.
+# Run: ANFS_TESTS_PMM_PCM=1 bats packages/pcm/tests/packages.bats
+
+load helper
+
+setup() {
+  pcm_setup
+  add_source a   # higher priority
+  add_source b
+  mkdir -p "$T/src/a/packages/high" "$T/src/b/packages/nats" "$T/src/b/packages/anfsd"
+  for p in a/packages/high b/packages/nats b/packages/anfsd; do echo "version: 0.1.0" > "$T/src/$p/package.yml"; done
+  define "$T/src/b/containers" ui
+  export ANFS_TABLE=tsv
+  PPM_CALLS="$T/ppm.calls" PPM_JSON="[]"
+  : > "$PPM_CALLS"
+}
+
+# ppm: records each call; list prints PPM_JSON; install runs PPM_ON_INSTALL (what the package makes)
+ppm() {
+  echo "ppm $*" >> "$PPM_CALLS"
+  case "$1" in
+    list) echo "$PPM_JSON" ;;
+    install) [[ -z "${PPM_ON_INSTALL:-}" ]] || eval "$PPM_ON_INSTALL" ;;
+  esac
+}
+
+manifest() { printf 'version: 0.1.0\n%s\n' "$2" > "$T/src/$1/containers/${3:-ui}/container.yml"; }
+
+validate() {
+  load_sources
+  run validate_services "$@"
+}
+
+# --- validate -----------------------------------------------------------------
+
+@test "validate: depends: in the service's own source or a lower one, bare or source/name" {
+  manifest b "depends: [nats, b/anfsd]"
+  validate b/ui
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"error"* ]]
+}
+
+@test "validate: depends: an unknown package, one only a higher source has, a missing source, not a list" {
+  manifest b "depends: [ghost, high, zz/nats]"
+  validate b/ui
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"depends: unknown package 'ghost'"* ]]
+  [[ "$output" == *"depends: 'high' is a/high, above b: a dependency is in the service's own source or a lower-priority one"* ]]
+  [[ "$output" == *"depends: 'zz/nats': no source 'zz'"* ]]
+
+  manifest b "depends: nats"
+  validate b/ui
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"depends: is a list of packages"* ]]
+}
+
+@test "validate: a local definition may depend on any source's package" {
+  define "$PCM_CONTAINERS_HOME" mine
+  printf 'version: 0.1.0\ndepends: [high, nats]\n' > "$PCM_CONTAINERS_HOME/mine/container.yml"
+  validate local/mine
+  [ "$status" -eq 0 ]
+}
+
+# --- ensure_packages ----------------------------------------------------------
+
+@test "ensure: ppm installs what is missing, claimed by the container" {
+  manifest b "depends: [nats, anfsd]"
+  load_sources
+  run ensure_packages b/ui
+  [ "$status" -eq 0 ]
+  grep -qxF "ppm list --json --status=installed,outdated,gone" "$PPM_CALLS"
+  grep -qxF "ppm install -y --if-missing --by container:b/ui nats anfsd" "$PPM_CALLS"
+}
+
+@test "ensure: no ppm install when each is installed and already claimed; only the unclaimed one otherwise" {
+  manifest b "depends: [nats, anfsd]"
+  load_sources
+  PPM_JSON='[{"package":"b/nats","by":["stack:b/chorus","container:b/ui"]},{"package":"b/anfsd","by":["container:b/ui"]}]'
+  run ensure_packages b/ui
+  [ "$status" -eq 0 ]
+  ! grep -q "ppm install" "$PPM_CALLS"
+
+  PPM_JSON='[{"package":"b/nats","by":["stack:b/chorus"]},{"package":"b/anfsd","by":["container:b/ui"]}]'
+  run ensure_packages b/ui
+  grep -qxF "ppm install -y --if-missing --by container:b/ui nats" "$PPM_CALLS"
+}
+
+@test "ensure: a service with no depends: runs no ppm; a bad name or a failed install starts nothing" {
+  manifest b ""
+  load_sources
+  run ensure_packages b/ui
+  [ "$status" -eq 0 ]
+  [ ! -s "$PPM_CALLS" ]
+
+  manifest b "depends: [ghost]"
+  run ensure_packages b/ui
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not starting b/ui: container.yml depends: unknown package 'ghost'"* ]]
+
+  manifest b "depends: [nats]"
+  ppm() { [[ "$1" != install ]] || return 1; echo "[]"; }
+  run ensure_packages b/ui
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not starting b/ui: installing what it depends on failed (ppm install nats)"* ]]
+}
+
+# --- up, remove, implode ------------------------------------------------------
+
+@test "up: the packages are installed before validate, so a file one makes is there to mount" {
+  manifest b "depends: [nats]"
+  define "$T/src/b/containers" ui "x-pcm:
+  allow_mounts:
+    - $T/state/nats/users/reader
+services:
+  ui:
+    image: docker.io/library/alpine:3
+    volumes:
+      - $T/state/nats/users/reader:/run/secrets/anfs-bus-reader:ro"
+  load_sources
+  pcm_podman_ready() { return 0; }
+  export_podman_socket() { :; }
+  PPM_ON_INSTALL="mkdir -p '$T/state/nats/users' && echo pw > '$T/state/nats/users/reader'"
+  validate_services() { echo "validate: $( [[ -f "$T/state/nats/users/reader" ]] && echo there || echo missing)"; return 1; }
+  run compose_command up b/ui
+  [[ "$output" == *"validate: there"* ]]
+  grep -qxF "ppm install -y --if-missing --by container:b/ui nats" "$PPM_CALLS"
+}
+
+@test "validate: a missing allowed mount of a service with depends: says up installs them" {
+  OSTYPE=linux-gnu   # macOS does not check allowed mounts on the host (they are in the VM)
+  manifest b "depends: [nats]"
+  define "$T/src/b/containers" ui "x-pcm:
+  allow_mounts:
+    - $T/nope/reader
+services:
+  ui:
+    image: docker.io/library/alpine:3
+    volumes:
+      - $T/nope/reader:/r:ro"
+  validate b/ui
+  [[ "$output" == *"does not exist (it depends on nats: pcm up ui installs them)"* ]]
+}
+
+@test "remove: lets go of the packages the container claimed, and says so first" {
+  manifest b "depends: [nats, anfsd]"
+  load_sources
+  PPM_JSON='[{"package":"b/nats","by":["stack:b/chorus","container:b/ui"]},{"package":"b/anfsd","by":["container:b/ui"]},{"package":"b/other","by":["manual"]}]'
+  project_objects_rm() { return 0; }
+  compose_flags() { FLAGS=(); }
+  CLI_OPT[yes]=true
+  run cmd_remove b/ui
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"packages     b/nats b/anfsd  (let go of: each removed once nobody else asks for it)"* ]]
+  grep -qxF "ppm remove -y --by container:b/ui b/nats b/anfsd" "$PPM_CALLS"
+}
+
+@test "implode: lets go of every container's claim" {
+  load_sources
+  PPM_JSON='[{"package":"b/nats","by":["container:b/ui","container:local/x"]},{"package":"b/anfsd","by":["container:b/ui"]},{"package":"b/other","by":["manual"]}]'
+  CLI_OPT[yes]=true
+  run cmd_implode
+  [[ "$output" == *"packages     b/anfsd b/nats"* ]]
+  grep -qxF "ppm remove -y --by container:b/ui b/nats b/anfsd" "$PPM_CALLS"
+  grep -qxF "ppm remove -y --by container:local/x b/nats" "$PPM_CALLS"
+  ! grep -q "b/other" <(grep "ppm remove" "$PPM_CALLS")
+}

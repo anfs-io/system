@@ -6,18 +6,15 @@
 # Ruby and the gems only, with this directory mounted read-only at /app, so an edit on the host
 # shows on the next request (views/; for the rest: pcm down ui && pcm up ui). It reaches the tools
 # through the toolkit API: container.yml's toolkit: write has pcm add ANFS_RPC_URL (and on macOS
-# ANFS_RPC_TOKEN, or on Linux the socket's mount). When the bus is there (the chorus stack:
-# core/nats, core/anfsd) it hears what changes from it as its reader user: the address is
-# ANFS_UI_BUS_URL, the password core/nats's own file, mounted read-only (never in the environment,
-# the image or a log). The mount is optional (x-pcm.mounts source:): without core/nats the ui
-# starts with no bus, says "Bus off" and re-reads its lists; after `anfs install chorus`,
-# `pcm down ui && pcm up ui` mounts it.
+# ANFS_RPC_TOKEN, or on Linux the socket's mount). It hears what changes from the bus (core/nats,
+# core/anfsd) as its reader user: the address is ANFS_UI_BUS_URL, the password core/nats's own file,
+# mounted read-only (never in the environment, the image or a log). The bus is a dependency:
+# container.yml's depends: has pcm install core/nats and core/anfsd before the ui starts, so the
+# file is there.
 
 x-pcm:
-  mounts:
-    - source: ${HOME}/.local/state/nats/users/reader
-      target: /run/secrets/anfs-bus-reader
-      service: ui
+  allow_mounts:
+    - ${HOME}/.local/state/nats/users/reader
 
 services:
   ui:
@@ -39,3 +36,4 @@ services:
       - "${ANFS_UI_BIND}:${ANFS_UI_PORT}:9292"
     volumes:
       - .:/app:ro
+      - ${HOME}/.local/state/nats/users/reader:/run/secrets/anfs-bus-reader:ro

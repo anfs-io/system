@@ -104,6 +104,16 @@ RSpec.describe App do
                                             "No events since the dashboard started")
     end
 
+    it "says the bus is broken, how to put core/nats right, and never to install chorus" do
+      bus.broken("no reader password at /run/secrets/anfs-bus-reader: core/nats is broken or half-installed: " \
+                 "reinstall it (ppm install -r core/nats), then pcm down ui && pcm up ui", 60)
+
+      get "/events"
+
+      expect(last_response.body).to include("Bus broken", "ppm install -r core/nats", "every 5 minutes")
+      expect(last_response.body).not_to include("Bus off", "anfs install chorus")
+    end
+
     it "shows the bus's state on the overview" do
       bus.connected("nats://host.containers.internal:47222")
 
