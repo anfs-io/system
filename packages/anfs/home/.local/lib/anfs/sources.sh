@@ -159,7 +159,8 @@ gitsrc_provides() {
 
 # One row per entry of a list file: alias, status, url, which list, what it provides. The url is
 # the clone's origin when the source is cloned (what it really pulls from: `src ssh` switches it,
-# and the list's URL is only used for the first clone), else the list's.
+# and the list's URL is only used for the first clone), the link's path when it is linked (it is
+# never pulled), else the list's.
 gitsrc_list_file() {
   local file="$1" list="$2" line url
   [[ -n "$file" && -f "$file" ]] || return 0
@@ -167,7 +168,9 @@ gitsrc_list_file() {
     gitsrc_parse_line "$line" || continue
     url="$GITSRC_LINE_URL"
     gitsrc_dir_reply "$GITSRC_LINE_NAME"
-    if [[ -e "$REPLY/.git" ]]; then
+    if [[ -L "$REPLY" ]]; then
+      url=$(readlink "$REPLY")   # a linked source is where it is: nothing pulls it (gitsrc_update)
+    elif [[ -e "$REPLY/.git" ]]; then
       url=$(git -C "$REPLY" remote get-url origin 2>/dev/null) || url="$GITSRC_LINE_URL"
     fi
     anfs_row "$GITSRC_LINE_NAME" "$(gitsrc_status "$GITSRC_LINE_NAME")" "$url" "$list" \
@@ -446,6 +449,13 @@ gitsrc_ssh() {
       fi
     fi
 
+    # A linked source is someone's checkout elsewhere (a local path, install.sh --sources): its
+    # origin is theirs
+    if [[ -L "$repo_dir" ]]; then
+      $changed || echo "$name: a link to $(readlink "$repo_dir"), not a clone: its origin is left alone"
+      continue
+    fi
+
     if remote=$(anfs_repo_ssh "$repo_dir"); then
       echo "$name: origin -> $remote$($sys && echo "; $sys_name's https URL is only used for the first clone")"
       changed=true
@@ -498,7 +508,9 @@ gitsrc_stale() {
 }
 
 # `src update [--auto] [alias...]`: clone missing and pull existing git sources, all of them or the
-# named aliases. Local paths are never cloned or pulled. Sources with uncommitted changes are
+# named aliases. Local paths are never cloned or pulled, and neither is a source whose directory
+# is a link, whatever its line says (`install.sh --sources`, or a local --repo whose own user.list
+# names it by URL): it is a checkout elsewhere, someone's working copy (gitsrc_linked). Sources with uncommitted changes are
 # skipped and stay stale. False if any was skipped or failed. Each source whose HEAD moved (a
 # clone, a pull that brought commits) is a source.updated event in the host scope (subject the
 # alias; from, to: the commits), when the tool has events.sh (anfs does): anfs report wait reads a
@@ -519,6 +531,11 @@ gitsrc_update() {
     [[ $# -eq 0 || "$wanted" == *" $repo_name "* ]] || continue
     if ! gitsrc_is_git_url "$repo_url"; then
       gitsrc_link_local "$repo_url" "$repo_name" || all_updated=false
+      continue
+    fi
+
+    if gitsrc_linked "$repo_name"; then
+      $auto || echo "Not pulling $repo_name: a link to $(readlink "$dir") (a local checkout)"
       continue
     fi
 
@@ -609,12 +626,19 @@ gitsrc_link_local() {
   echo "Linked: $path ($name)"
 }
 
-# Update only the git sources that are stale; fresh ones aren't touched
+# True when source <alias>'s directory under GITSRC_REPOS_DIR is a link: a checkout that lives
+# elsewhere, never cloned or pulled (gitsrc_update)
+gitsrc_linked() {
+  [[ -L "$GITSRC_REPOS_DIR/$1" ]]
+}
+
+# Update only the git sources that are stale; fresh ones aren't touched, nor linked ones
 gitsrc_update_stale() {
   local stale=() i
   gitsrc_collect
   for i in "${!GITSRC_NAMES[@]}"; do
     gitsrc_is_git_url "${GITSRC_URLS[$i]}" || continue
+    ! gitsrc_linked "${GITSRC_NAMES[$i]}" || continue
     if gitsrc_stale "${GITSRC_NAMES[$i]}"; then
       stale+=("${GITSRC_NAMES[$i]}")
     fi

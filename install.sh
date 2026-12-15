@@ -33,7 +33,10 @@
 #   8. With --repo: adds your customization repo (highest priority) under the alias its own
 #      user.list gives it ("user" when it names none) and installs its anfs package, whose
 #      user.list (a link into the repo) is your source list
-#   9. Runs 'anfs src update', installs your login shell's package from stack (bash or zsh:
+#   9. With --sources DIR: every source it would clone (core, the lists') that DIR has is linked
+#      from DIR/<alias> instead, before anything would clone it; `anfs src update` never pulls a
+#      linked source (a checkout elsewhere: unpushed work, read-only is fine)
+#  10. Runs 'anfs src update', installs your login shell's package from stack (bash or zsh:
 #      without it nothing puts Homebrew on an interactive shell's PATH), then 'anfs install
 #      system': the stack core/system, the whole toolkit — pcm, psm, wsm and the software they
 #      run on (podman, varlock, node) — tracked like any package and recorded as a stack, so
@@ -41,6 +44,7 @@
 #
 # FILES CREATED:
 #   ~/.local/share/anfs/sources/<alias>/  one clone per source; anfs/ is the toolkit's own repo
+#                                         (with --sources, a link to DIR/<alias> where DIR has it)
 #   ~/.local/bin/{anfs,ppm,pcm,psm,wsm}   the commands (linked)
 #   ~/.local/lib/{anfs,ppm,pcm}/          their libraries; lib/anfs (one link) is what every tool shares
 #   ~/.config/anfs/system.list            default sources (linked from core/anfs)
@@ -50,7 +54,8 @@
 #   ~/.local/state/ppm/installed/         what ppm installed
 #
 # EXTERNAL FETCHES:
-#   https://github.com/anfs-io/system.git                                  the anfs repo
+#   https://github.com/anfs-io/system.git                                  the anfs repo (not
+#                                                                      with --sources DIR/core)
 #   https://raw.githubusercontent.com/anfs-io/system/...                  ppm's libraries and anfs's
 #                                                                      bootstrap set, only when piped
 #                                                                      (no checkout to read)
@@ -67,6 +72,10 @@
 #   --repo <url>    your customization repo (see `anfs onboard`), a git URL or a local path, added
 #                   under the alias its own user.list gives it ("user" when it names none)
 #                   (or set ANFS_INSTALL_REPO)
+#   --sources DIR   local checkouts for the sources, one directory per alias (DIR/core, DIR/stack,
+#                   ...): each source it would clone that DIR has is linked from there instead,
+#                   and never pulled; the rest are cloned as usual. For unpushed work: a test
+#                   machine's mounted working trees (or set ANFS_INSTALL_SOURCES)
 #   --script-only   only clone anfs and link the base packages (needs yq: the
 #                   base packages' package.yml says how they are linked)
 #   --skip-deps     skip prerequisites and Homebrew setup (you manage them)
@@ -136,10 +145,42 @@ die()  { echo -e "${RED}Error:${NC} $*" >&2; exit 1; }
 # PATH when the base packages are linked (stow_base).
 clone_anfs() {
   mkdir -p "$BIN_DIR" "$ANFS_SOURCES_HOME" "$ANFS_CONFIG_HOME"
+  link_source core
   if [[ ! -e "$ANFS_REPO_DIR" ]]; then
     command -v git >/dev/null 2>&1 || die "git is required to clone anfs (drop --skip-deps to install it)"
     git clone "$ANFS_REPO_URL" "$ANFS_REPO_DIR"
   fi
+}
+
+
+# --sources DIR: link source <alias> from DIR/<alias> when DIR has it and the source is not there
+# yet. One already there (a re-run, a clone) is left, with a warning when it is not DIR's.
+# `anfs src update` never clones or pulls a linked source (lib/anfs/sources.sh, gitsrc_linked).
+link_source() {
+  local alias="$1" from dest
+  [[ -n "$sources_dir" ]] || return 0
+  from="$sources_dir/$alias"
+  dest="$ANFS_SOURCES_HOME/$alias"
+  [[ -d "$from" ]] || return 0
+  if [[ -e "$dest" || -L "$dest" ]]; then
+    [[ -L "$dest" && "$(readlink "$dest")" == "$from" ]] ||
+      warn "$dest is already there; not linking $from (remove it to use DIR's)"
+    return 0
+  fi
+  mkdir -p "$ANFS_SOURCES_HOME"
+  ln -s "$from" "$dest"
+  info "Linked source $alias: $from"
+}
+
+
+# --sources DIR: link every source the lists name (system.list, and user.list once --repo put
+# it there) that DIR has, before `anfs src update` (or ppm's automatic update) would clone it
+link_sources() {
+  local alias
+  [[ -n "$sources_dir" ]] || return 0
+  for alias in $(anfs src list --json | yq -p json -r '.[].source'); do
+    link_source "$alias"
+  done
 }
 
 
@@ -160,13 +201,17 @@ fetch() {
 # bootstrap set: os() and platform() (platform.sh), and link.sh, manifest.sh and files.sh, which
 # ppm's installer.sh links and copies with. This runs before
 # the clone: the prerequisites it installs are what provide git. The libraries come from, in order:
-#   1. the checkout this script is running from (./install.sh, bash /src/ppm/install.sh)
-#   2. an existing clone (a re-run)
-#   3. a download from GitHub (curl ... | bash has no checkout)
+#   1. the checkout this script is running from (./install.sh, bash /src/core/install.sh)
+#   2. --sources DIR's core (curl ... | bash -s -- --sources DIR)
+#   3. an existing clone (a re-run)
+#   4. a download from GitHub (curl ... | bash has no checkout)
 source_libs() {
   local root="" tmp f
   [[ -f "$PPM_INSTALLER_PATH" ]] && root="$(cd "$(dirname "$PPM_INSTALLER_PATH")" && pwd)"
-  [[ -n "$root" && -f "$root/$PPM_LIB_SUBDIR/core.sh" ]] || root="$ANFS_REPO_DIR"
+  if [[ -z "$root" || ! -f "$root/$PPM_LIB_SUBDIR/core.sh" ]]; then
+    root="$ANFS_REPO_DIR"
+    [[ -z "$sources_dir" || ! -f "$sources_dir/core/$PPM_LIB_SUBDIR/core.sh" ]] || root="$sources_dir/core"
+  fi
 
   # installer.sh defines functions named install and remove; install.sh never runs those
   # commands itself, and child processes (the Homebrew installer) don't inherit them
@@ -432,6 +477,7 @@ main() {
   local skip_deps=false script_only=false want_shell="${ANFS_INSTALL_SHELL:-true}"
   installed_shell=""
   repo_url="${ANFS_INSTALL_REPO:-}"
+  sources_dir="${ANFS_INSTALL_SOURCES:-}"
   local packages=()
 
   while [[ $# -gt 0 ]]; do
@@ -442,6 +488,11 @@ main() {
       --repo)
         [[ $# -ge 2 ]] || die "--repo requires a URL"
         repo_url="$2"
+        shift
+        ;;
+      --sources)
+        [[ $# -ge 2 ]] || die "--sources requires a directory"
+        sources_dir="$2"
         shift
         ;;
       -*) die "Unknown option: $1" ;;
@@ -462,6 +513,10 @@ EOF
   echo -e "Agent Native Full Stack${NC}"
 
   [[ "$(id -u)" -ne 0 ]] || die "Run as your normal user, not root (Homebrew refuses to run as root)"
+  if [[ -n "$sources_dir" ]]; then
+    [[ -d "$sources_dir" ]] || die "--sources: $sources_dir is not a directory"
+    sources_dir="$(cd "$sources_dir" && pwd)"
+  fi
 
   source_libs
 
@@ -491,7 +546,11 @@ EOF
   clone_anfs   # after the prerequisites: they are what provide git
   stow_base
   setup_known_hosts
-  [[ -z "$repo_url" ]] || install_repo
+  link_sources   # before anything that may clone them: --repo's ppm install updates stale ones
+  if [[ -n "$repo_url" ]]; then
+    install_repo
+    link_sources   # the repo's user.list may name more
+  fi
   anfs src update || warn "anfs src update skipped or failed for one or more sources"
   [[ "$want_shell" != true ]] || install_shell
   install_packages ${packages[@]+"${packages[@]}"}

@@ -3146,6 +3146,16 @@ the alias its own list gives it: `git@github.com:you/anfs  you` makes it `you`.
   `user.list` was linked (`user/anfs`'s links then stopped core/anfs's install).
 - `ppm file claim` defaults to it (`PPM_DEFAULT_REPO` unset: `ppm_user_repo`).
 - Local-path sources are never pulled: after pushing it, set its line in `user.list` to the git URL.
+  Nor is a source whose directory is a link, whatever its line says (`gitsrc_linked`): a local
+  `--repo` whose own `user.list` names it by URL, or `install.sh --sources`'s links. `anfs src
+  list` shows the link's path as its URL, and `anfs src ssh` leaves its origin alone.
+- **`install.sh --sources DIR`** (`ANFS_INSTALL_SOURCES`; the docs' `units/setup/07`): local
+  checkouts, `DIR/<alias>`, for the sources install.sh would clone: core (in place of the clone;
+  piped, its bootstrap libraries too) and every source the lists name (`system.list`, and the
+  repo's `user.list` after `--repo`), linked before anything would clone them (`link_sources`,
+  before `install_repo` and again after it). A directory no list names is not made a source (`anfs
+  src add`); a source directory already there is left. The round trips and `ppm container|vm
+  install` (anfs-dev) install this way: no pre-linking or `user.list` of their own.
 
 ## Homebrew Ownership
 
@@ -3523,7 +3533,7 @@ hand with `ANFS_TESTS_PMM_PCM=1` (ROADMAP.md, "Last"). Agents do not turn them b
 ```
 bats packages/anfs/tests     # lib/anfs: paths.sh's settings (conf.bats; settings.bats: each tool's <tool>.env
                              # documents what it reads), sources.sh, repo.sh, skill.sh, resolve.sh, link.sh, manifest.sh, files.sh,
-                             # bash.sh (the floor, the bootstrap set),
+                             # bash.sh (the floor, the bootstrap set), install.sh --sources (install-sources.bats),
                              # log.sh, callbacks.sh, table.sh, cli.sh (registry.bats), anfs callbacks/log,
                              # move.sh (move.bats: fixture repositories, bare remotes over file://),
                              # report.sh (report.bats: gh, podman and npx stubbed; no network),

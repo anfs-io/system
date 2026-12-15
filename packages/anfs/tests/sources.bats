@@ -440,3 +440,48 @@ file:///x/other.git  other")
   gitsrc_own_repo
   [ "$REPLY" = user ]
 }
+
+@test "linked: a git-URL source whose directory is a link is never pulled, by update or the automatic one" {
+  local a
+  a=$(remote a)
+  # a checkout elsewhere (install.sh --sources, a local --repo whose list names it by URL)
+  git clone -q "${a#file://}" "$T/checkout"
+  printf '%s  a\n' "$a" > "$GITSRC_USER_LIST"
+  mkdir -p "$T/repos"
+  ln -s "$T/checkout" "$T/repos/a"
+  # a commit upstream the checkout must not get
+  git -C "$T/work/a" commit -q --allow-empty -m later
+  git -C "$T/work/a" push -q "${a#file://}" HEAD:refs/heads/main
+  local head
+  head=$(git -C "$T/checkout" rev-parse HEAD)
+
+  run gitsrc_update
+  [ "$status" -eq 0 ]
+  [ "$output" = "Not pulling a: a link to $T/checkout (a local checkout)" ]
+  [ "$(git -C "$T/checkout" rev-parse HEAD)" = "$head" ]
+  [ -L "$T/repos/a" ]
+
+  run gitsrc_update --auto a
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+
+  gitsrc_linked a
+  run gitsrc_update_stale
+  [ -z "$output" ]
+  [ "$(git -C "$T/checkout" rev-parse HEAD)" = "$head" ]
+}
+
+@test "linked: src list shows the link's path, src ssh leaves its origin alone" {
+  mkdir -p "$T/checkout" "$T/repos"
+  git -C "$T/checkout" init -q
+  git -C "$T/checkout" remote add origin https://github.com/me/s.git
+  printf 'https://github.com/me/s.git  s\n' > "$GITSRC_SYSTEM_LIST"
+  ln -s "$T/checkout" "$T/repos/s"
+  gitsrc_collect
+  run gitsrc_list_file "$GITSRC_SYSTEM_LIST" system
+  [[ "$output" == "s"$'\x1f'*$'\x1f'"$T/checkout"$'\x1f'"system"* ]]
+
+  run gitsrc_ssh s
+  [ "$output" = "s: a link to $T/checkout, not a clone: its origin is left alone" ]
+  [ "$(git -C "$T/checkout" remote get-url origin)" = https://github.com/me/s.git ]
+}

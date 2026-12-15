@@ -181,6 +181,12 @@ ppm install -f user/anfs
   of the toolkit).
 - `--skip-deps` skips the prerequisites and Homebrew entirely, for a machine where you manage them
   yourself. ppm still needs `git` and `yq` on your PATH (it links files itself: no GNU Stow).
+- `--sources DIR` (or `ANFS_INSTALL_SOURCES`) installs from local checkouts, one directory per
+  source (`DIR/core`, `DIR/stack`, ...): each source the installer would clone that DIR has is
+  linked from there instead, and `anfs src update` never pulls it. For unpushed work, such as a
+  test machine with your working trees mounted: `bash /src/core/install.sh --sources /src`, with
+  `--repo /src/<your repo>` too if you have one. Checkouts no list names are not sources: `anfs
+  src add DIR/<alias>`.
 - To read the script before running it, download it, `chmod +x` it and run it — the one-liners
   above are a convenience, not a requirement.
 
