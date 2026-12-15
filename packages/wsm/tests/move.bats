@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # wsm move: a space and the spaces under it go to another source with their history
-# (lib/anfs/move.sh); when installed, the directory under the root moves in one rename (clones,
-# copies and the user's files untouched) and the links are made again from the new source.
+# (lib/anfs/move.sh); when installed, the directory under the root moves in one rename (clones
+# and the user's files untouched) and the links are made again from the new source.
 # The sources are git repositories made here.
 # Run: bats packages/wsm/tests/move.bats
 
@@ -21,10 +21,8 @@ setup() {
   space_def a tech/web <<EOF
 repositories: [{url: "file://$APP", path: repos/app}]
 links: [{src: $OUT, dest: out}]
-files: [local.conf]
 EOF
   space_file a tech/web/notes.md
-  space_file a tech/web/local.conf
   space_def a tech/web/api <<<'{}'
   space_file a tech/web/api/api.md
   space_def a ops <<<'{}'
@@ -51,7 +49,6 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   wsm install -y a/tech/web/ >/dev/null
   echo mine > "$ROOT/a/tech/web/mine.txt"
   echo scratch > "$ROOT/a/tech/web/repos/app/untracked"
-  echo changed > "$ROOT/a/tech/web/local.conf"
   local head st ino
   head=$(git -C "$ROOT/a/tech/web/repos/app" rev-parse HEAD)
   st=$(git -C "$ROOT/a/tech/web/repos/app" status --porcelain)
@@ -66,7 +63,6 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   [ "$(git -C "$ROOT/b/tech/web/repos/app" status --porcelain)" = "$st" ]
   [ "$(inode "$ROOT/b/tech/web/repos/app")" = "$ino" ]
   [ "$(cat "$ROOT/b/tech/web/mine.txt")" = mine ]
-  [ "$(cat "$ROOT/b/tech/web/local.conf")" = changed ]
   [[ "$(readlink "$ROOT/b/tech/web/notes.md")" == *"/srcs/b/spaces/tech/web/notes.md" || "$(readlink "$ROOT/b/tech/web/notes.md")" == *"/sources/b/spaces/tech/web/notes.md" ]]
   [ "$(cat "$ROOT/b/tech/web/api/api.md")" = tech/web/api/api.md ]
   [ "$(cd "$ROOT/b/tech/web/out" && pwd -P)" = "$OUT" ]
@@ -106,19 +102,6 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   run wsm move a/tech/web b
   [ "$status" -eq 0 ]
   [ "$(cat "$calls")" = "heard space.removed a/tech/web a/tech/web/api"$'\n'"heard space.installed b/tech/web b/tech/web/api" ]
-}
-
-@test "ids: a space that depends on it by id refuses the move; -f moves it, and that space then names nothing" {
-  space_def a ops <<<'depends: [a/tech/web]'
-  commit_all a ops
-  run wsm move a/tech/web b
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"a/ops depends on a/tech/web, which names a: it never resolves after the move"*"/a/spaces/ops/space.yml"* ]]
-  run wsm move -f a/tech/web b
-  [ "$status" -eq 0 ]
-  run wsm install a/ops
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"no space"* || "$output" == *"not found"* ]]
 }
 
 @test "a relative links: src out of the moved directory: refused, then -f" {

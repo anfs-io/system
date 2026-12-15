@@ -16,7 +16,7 @@ setup() {
 x-pcm:
   provides: proxy'
   proxy_hook labels 'echo a=b'
-  proxy_hook provision 'for a in "$@"; do if [[ $a == hosts=* ]]; then h=${a#hosts=}; echo "URL=http://${h%%,*}:8088"; fi; done'
+  proxy_hook bind 'for a in "$@"; do if [[ $a == hosts=* ]]; then h=${a#hosts=}; echo "URL=http://${h%%,*}:8088"; fi; done'
   # A fake edge: records its calls, runs service "tun"
   define "$T/src/a/containers" tun 'services:
   tun:
@@ -86,12 +86,12 @@ int.example.com: { provider: local }'
   define_app
   load_sources
   PROVISIONED=()
-  provision a/app a/traefik a/traefik
+  bind_dep a/app a/traefik a/traefik
   [ "${PROVISIONED[0]}" = "PCM_INGRESS_URL=http://app.localhost:8088" ]
 
   echo 'APP_HOSTS=crm.example.com,app.localhost' > "$PCM_CONTAINERS_HOME/app/local.env"
   PROVISIONED=()
-  provision a/app a/traefik a/traefik
+  bind_dep a/app a/traefik a/traefik
   [ "${PROVISIONED[0]}" = "PCM_INGRESS_URL=https://crm.example.com" ]
 }
 

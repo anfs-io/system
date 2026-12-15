@@ -158,47 +158,18 @@ setup() {
   [ ! -e "$HOME/spaces" ]
 }
 
-# --- depends -------------------------------------------------------------------------------
+# --- depends: (gone, units/machines/08) --------------------------------------------------
 
-@test "dependencies first: a path in the same source, an id of another" {
-  mksource other >/dev/null
+@test "depends: is gone: the space is invalid, saying so, and nothing is installed" {
   space_def acme main/org <<<'repositories: []'
-  space_def other net <<<'repositories: []'
-  space_def acme main/tech <<<'depends: [main/org, other/net]'
+  space_def acme main/tech <<<'depends: [main/org]'
   run wsm install acme/main/tech
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"space acme/main/org"*"space other/net"*"space acme/main/tech"* ]]
-  [ -L "$HOME/spaces/other/net/space.yml" ]
-}
-
-@test "a bare dependency is this source's, else a lower-priority one's; never a sibling by name" {
-  mksource other >/dev/null
-  # other is lower priority (listed after acme)
-  space_def acme main/tech <<<'depends: [org]'
-  space_def acme main/org <<<'repositories: []'
-  space_def other org <<<'repositories: []'
-  run wsm install acme/main/tech
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"space other/org"* && "$output" != *"acme/main/org"* ]]
-  # the root space of another source by its alias
-  space_def other <<<'repositories: []'
-  space_def acme ops <<<'depends: [other]'
-  run wsm install acme/ops
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"space other -> ~/spaces/other"* ]]
-}
-
-@test "an unknown dependency or a cycle fails before anything is created" {
-  space_def acme tech <<<'depends: [nope]'
-  run wsm install acme/tech
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"space 'nope' not found"* ]]
-  space_def acme tech <<<'depends: [org]'
-  space_def acme org <<<'depends: [acme/tech]'
-  run wsm install acme/tech
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"circular dependency"* ]]
-  [ ! -e "$HOME/spaces" ]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"invalid space.yml, acme/main/tech not installed"* ]]
+  [[ "$output" == *"depends: is gone (no space used it): install each space you need"* ]]
+  [ ! -e "$HOME/spaces/acme/main/org/space.yml" ]
+  run wsm ls acme/main/tech
+  [[ "$output" == *$'\tinvalid\t'*"depends: is gone"* ]]
 }
 
 # --- the root ------------------------------------------------------------------------------
@@ -384,7 +355,7 @@ YML
   [ "$(yq -p json -r '[.[] | .status] | join(" ")' <<< "$output")" = "invalid invalid" ]
 }
 
-@test "a ref is checked out after the clone" {
+@test "a repository's ref: is gone: the space is invalid, nothing cloned" {
   local a
   a=$(mkbare alpha other)
   space_def acme a <<YML
@@ -394,8 +365,9 @@ repositories:
     ref: other
 YML
   run wsm install acme/a
-  [ "$status" -eq 0 ]
-  [ -f "$HOME/spaces/acme/a/repos/alpha/BRANCH" ]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"repositories: $a: ref: is gone"* ]]
+  [ ! -e "$HOME/spaces/acme/a/repos/alpha" ]
 }
 
 @test "re-running keeps clones and never pulls" {
@@ -476,4 +448,25 @@ YML
   run cat "$BATS_TEST_TMPDIR/finds"
   [ -n "$output" ]
   [[ "$output" != *"$HOME/spaces"* ]]
+}
+
+# --- containers: and machines: (units/machines/08) ------------------------------------------
+
+@test "containers: and machines: are references: shown by ls --json, never started; another form is invalid" {
+  space_def acme tech <<'YML'
+containers: [postgres, stack/valkey]
+machines: [debian-13]
+YML
+  run wsm install acme/tech
+  [ "$status" -eq 0 ]
+  [ "$(wsm ls acme/tech --json | yq -p json -r '.[0].containers | join(",")')" = "postgres,stack/valkey" ]
+  [ "$(wsm ls acme/tech --json | yq -p json -r '.[0].machines | join(",")')" = "debian-13" ]
+  space_def acme ops <<'YML'
+containers: [{image: postgres}]
+machines: debian-13
+YML
+  run wsm install acme/ops
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"containers: an entry is a name or source/name (a reference: the definition is pcm's)"* ]]
+  [[ "$output" == *"containers: and machines: are lists of names"* ]]
 }

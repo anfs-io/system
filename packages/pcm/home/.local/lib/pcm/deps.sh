@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pcm library: x-pcm.depends_on: resolution, provisioning, start and shutdown order
+# pcm library: x-pcm.depends_on: resolution, binding, start and shutdown order
 # Sourced by ~/.local/bin/pcm; defines functions only.
 
 # Services listed in x-pcm.depends_on (list or map form), as written, then the implicit ones of a
@@ -46,20 +46,21 @@ dep_settings() {
 
 # Hooks a definition may ship for the services that depend on it, each an executable file in
 # its directory, run from there under varlock with the dependency's resolved env:
-#   provision    on `up` of a dependent, once the dependency is healthy; prints KEY=VALUE
-#   deprovision  on `remove` of a dependent, after it is down; undoes what provision created
+#   bind    on `up` of a dependent, once the dependency is healthy; prints KEY=VALUE
+#   unbind  on `remove` of a dependent, after it is down; undoes what bind created (not on
+#           `down`: a dependent that is stopped keeps its data and its credentials)
 # Both get the dependent's settings for it (x-pcm.depends_on map form) as key=value args, and
 # PCM_SERVICE, PCM_PROJECT (the dependency) and PCM_DEPENDENT (the service) in the environment.
-# A proxy's hooks get the service's ingress as their settings instead (ingress.sh). `pcm provision`
-# and `pcm deprovision` run them for a consumer that is not a pcm definition (provision.sh).
+# A proxy's hooks get the service's ingress as their settings instead (ingress.sh). `pcm bind`
+# and `pcm unbind` run them for a consumer that is not a pcm definition (bind.sh).
 
 has_hook() {
   [[ -x "$(svc_dir "$2")/$1" ]]
 }
 
-# Run hook $1 of service $2 for a dependent named $3 (a pcm service's name, or what `pcm provision
-# --as` says), with the key=value settings $4.... Prints the hook's stdout (unredacted:
-# provision's carries connection details). `up`, `remove` and `pcm provision` all run hooks here.
+# Run hook $1 of service $2 for a dependent named $3 (a pcm service's name, or what `pcm bind
+# --as` says), with the key=value settings $4.... Prints the hook's stdout (unredacted: bind's
+# carries connection details). `up`, `remove` and `pcm bind` all run hooks here.
 hook_run() {
   local hook_name="$1" dep="$2" dependent="$3" hook
   shift 3
@@ -81,7 +82,7 @@ run_hook() {
   hook_run "$hook_name" "$dep" "$(svc_name "$service")" ${settings[@]+"${settings[@]}"}
 }
 
-# The KEY=VALUE lines of a provision hook's output (stdin); anything else it printed is dropped
+# The KEY=VALUE lines of a bind hook's output (stdin); anything else it printed is dropped
 hook_pairs() {
   local line
   while IFS= read -r line; do
@@ -90,14 +91,14 @@ hook_pairs() {
   return 0
 }
 
-# Run dependency $2's provision hook for service $1 ($3: the spec as written).
+# Run dependency $2's bind hook for service $1 ($3: the spec as written).
 # Hook output lines KEY=VALUE are appended to PROVISIONED as PCM_<DEP>_<KEY>=VALUE, or under the
 # role's prefix when the dependency provides one (PCM_INGRESS_URL from the proxy).
-provision() {
+bind_dep() {
   local service="$1" dep="$2" spec="$3" output line
-  has_hook provision "$dep" || return 0
-  output=$(run_hook provision "$service" "$dep" "$spec") || {
-    anfs_warn "provisioning $dep for $service failed"
+  has_hook bind "$dep" || return 0
+  output=$(run_hook bind "$service" "$dep" "$spec") || {
+    anfs_warn "binding $dep for $service failed"
     return 1
   }
 
@@ -119,7 +120,7 @@ provision() {
 # A dependency's failed line, in an up a person runs (PCM_ITEMS)
 _pcm_dep_failed() { ! ${PCM_ITEMS:-false} || _pcm_item "$1" failed "$2"; }
 
-# Start and provision a service's x-pcm dependencies (recursively).
+# Start and bind a service's x-pcm dependencies (recursively).
 # Leaves the provisioned env for the service in PROVISIONED. $3 `declared`: only the ones
 # x-pcm.depends_on lists, for the service itself (`pcm run`); its dependencies' in full.
 start_deps() {
@@ -164,7 +165,7 @@ start_deps() {
 
     wait_healthy "$dep" || { _pcm_dep_failed "$dep" "not healthy after ${PCM_HEALTH_TIMEOUT}s"; return 1; }
     PROVISIONED=()
-    provision "$service" "$dep" "$spec" || { _pcm_dep_failed "$dep" "its provision hook for $(svc_name "$service")"; return 1; }
+    bind_dep "$service" "$dep" "$spec" || { _pcm_dep_failed "$dep" "its bind hook for $(svc_name "$service")"; return 1; }
     if ${PCM_ITEMS:-false}; then
       _pcm_item "$dep" "$verb"
       _pcm_privileges "$dep"

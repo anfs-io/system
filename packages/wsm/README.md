@@ -25,8 +25,8 @@ A file under no space (with no `space.yml` above it) is not linked, and wsm warn
 
 `wsm install lgat/tech` links that space's files into `$WSM_SPACES_HOME/lgat/tech/`, one relative
 link per file (so the directories stay real and what you put in them stays yours), then clones the
-repositories its `space.yml` declares. It installs the spaces it `depends:` on first, but not the
-spaces above it.
+repositories its `space.yml` declares. It installs only the spaces named, not the spaces above
+it.
 
 There is one root, `WSM_SPACES_HOME` (default `~/spaces`). Set it in
 `~/.config/wsm/wsm.local.env` (`wsm.env` beside it documents it), or with `wsm config set WSM_SPACES_HOME=<dir>`; `wsm help` prints the value in use. A source's spaces are always under
@@ -50,7 +50,7 @@ wsm comes with anfs (`core/wsm`, part of the base install), and `anfs src instal
 | `wsm skill ls [SPEC]` | Each skill the spaces under `SPEC` declare, and its state in the space: `SKILL STATUS REPO` (`ok`, `partial`, `missing`, `waiting` for an agent, `*` for a whole remote repo; a linked one `replaced`, `missing src`; `-` while the space is not installed) |
 | `wsm skill install [SPEC] [-n]` | Installs the declared skills of the installed spaces under `SPEC` into their directories (the skills half of `install`) |
 | `wsm skill rm [-y] SPEC...` | Asks, then removes a space's declared skills from it, or one (`<space id>/<name>`); skills it does not declare stay |
-| `wsm install [SPEC...] [-n] [-f] [-y]` | Links spaces into `$WSM_SPACES_HOME/<id>`, copies their `files:`, clones their repositories, makes their `links:` out of the tree and installs their `skills:`, dependencies first. With no `SPEC`, the space at `.`, which must hold a `space.yml` |
+| `wsm install [SPEC...] [-n] [-f] [-y]` | Links spaces into `$WSM_SPACES_HOME/<id>`, clones their repositories, makes their `links:` out of the tree and installs their `skills:`. With no `SPEC`, the space at `.`, which must hold a `space.yml` |
 | `wsm remove [-y] SPEC...` | Asks, then unlinks installed spaces; cloned repos and your own files stay |
 | `wsm new [SOURCE/]PATH` | Creates a space in a source, with a new id; installs it when the space around it is installed |
 | `wsm id [SPEC] [--new]` | Prints a space's id (`id:` in its `space.yml`; no `SPEC`: the space around `.`; a prefix: `SPACE STATUS ID` rows, STATUS `ok`, `no id`, `invalid id` or `duplicate id`). `--new` writes one into each space `SPEC` names that has none, and never changes one. `wsm ls` notes `no id` and `duplicate id` |
@@ -138,38 +138,36 @@ changed.
 ## space.yml
 
 ```yaml
-depends: [lgat/tech, org]   # installed first: an id, or a path in this source (or a lower one)
 repositories:               # paths relative to the space's directory
   - url: git@github.com:lgat/app
     path: repos/app         # optional; left out, the name git clone would use (app)
-    ref: main               # optional; a branch, tag or commit, checked out after the clone
   - url: git@github.com:lgat/docs    # cloned into docs
 skills:                     # agent skills in the space's directory, for it alone
   - core/pmm-images                  # a source's skill: linked, live (git-excluded)
   - vercel-labs/agent-skills:deploy-to-vercel   # anything else: npx skills (no :skill: all)
   - repo: ./skills                   # the older form, npx's: a repo or a path relative to
     skills: [a-skill]                #   this space.yml, and its skills (all when left out)
-links:                      # how the space's files are linked: each on its own unless said here
-  - docs/                            # a directory as one link: a file added upstream is there at once
-  - {path: notes.md, platforms: [macos]}   # only on those platforms (macos, linux, debian, fedora)
-  - src: ~/.local/share/anfs/sources # a link out of the tree: ~ and $VAR expanded; relative: from
-    dest: sources                    #   the space's directory; dest: src's basename, inside the space
-files:                      # copied when missing, then yours: never overwritten, left by remove
-  - local.conf
+links:                      # links out of the tree (each of the space's own files is linked on its own)
+  - src: ~/.local/share/anfs/sources # ~ and $VAR expanded; relative: from the space's directory
+    dest: sources                    # dest: src's basename, inside the space
+containers: [postgres, stack/valkey] # what the space works with: references (pcm's names)
+machines: [debian-13]                #   and pmm's; never started by wsm
 ```
 
-`links:` and `files:` are the vocabulary a package's `package.yml` has (`lib/anfs/manifest.sh`;
-core's AGENTS.md, "package.yml", has the table and every refusal). A refused one makes the space
-`invalid` in `wsm ls` (the first error is its note) and `wsm install` says every error and links
-nothing: a `links:` path without a trailing `/`, a path not in the space, a directory link that
-holds, is or lies in a child space or a repository, a directory link at a hidden directory when the
-space declares `skills:` (the skills CLI writes there), `space.yml` in `files:`, and the rest of
-the list. A `src:` entry wrong on its own (an unset variable, a `dest` that leaves the space) is
-only that entry: `invalid`, warned and skipped while the rest installs (`wsm install` exits 1).
+**What went** (units/machines/08, wsm 0.17: no space used them): `depends:`, `files:`, a
+repository's `ref:`, and every `links:` entry but `{src, dest}` (a directory as one link `docs/`,
+`{path, platforms}`). A `space.yml` that still has one is `invalid` in `wsm ls` (the first error
+is its note) and `wsm install` says every error and installs nothing; each error says what to do
+instead (install each space you need; keep the file in the space, where it is linked; check out
+what you want in the clone).
 
-`depends` resolves the way ppm's package dependencies do: an id names its source (by its alias on
-this machine), and a bare path is the declaring source's, else a lower-priority one's. Spaces do
-not layer: an id means one space, the highest-priority one.
+A `src:` entry wrong on its own (an unset variable, a `dest` that leaves the space) is only that
+entry: `invalid`, warned and skipped while the rest installs (`wsm install` exits 1).
+
+**`containers:` and `machines:`** name what the space works with, as a stack's lists do: a name or
+`source/name`, references only (the definition is pcm's or pmm's). wsm checks their form (anything
+else makes the space `invalid`) and shows them (`wsm ls <id> --json`: `containers`, `machines`);
+it never starts them: `pcm up` and `pmm up` do.
 
 A repository's id is `<space id>/<path>` (`lgat/tech/web/app`). Its path may not leave the space,
 lie inside a child space or hold one (`invalid`), so the longest prefix of an id that is a space is
@@ -181,11 +179,6 @@ left as it is. `wsm ls <id> --json`'s `links` has each one's state: `ok`, `missi
 (said, not made, not a failure: the target may come later), `wrong` (a link elsewhere), `in the
 way`, `invalid`. `wrong` and `in the way` fail install; `-f` moves them aside as for files. `remove` takes a
 link only while it still points at its `src`.
-
-**`files:`** are copied when missing at install (after the files are linked, before the clones),
-and never touched again: edit them. A copy that is missing or in the way makes the space `partial`;
-one that differs does not. `wsm ls <id> --json`'s `copies` has each one's state (`missing`,
-`present`, `differs`, `in the way`). `remove` leaves them, so their directory stays.
 
 **A source's skill** (`<source>/<name>`, psm's addresses) is linked, never copied: its directory at
 `.agents/skills/<name>` and in each installed harness's project folder (`meta.skills.project`,
@@ -209,8 +202,7 @@ and repositories added since, and drops the links to files the source no longer 
 
 ## How it is kept
 
-- **Linked, as ppm links packages** (`lib/anfs/link.sh`): one relative link per file (a directory
-  link one link), exactly as `stow --no-folding` wrote them, so a clone never lands in the source. Every file is linked,
+- **Linked, as ppm links packages** (`lib/anfs/link.sh`): one relative link per file, exactly as `stow --no-folding` wrote them, so a clone never lands in the source. Every file is linked,
   `README.*`, `LICENSE.*` and `.gitignore` included; only `.DS_Store` is not. Anything already in
   the way fails that space before anything is linked, every file named. **`-f` moves it aside**,
   to `$WSM_STATE_HOME/backup/<source>/<path>` (`.1`, `.2` when taken), and links; nothing puts it
@@ -224,8 +216,7 @@ and repositories added since, and drops the links to files the source no longer 
 - **No root inside a source**: the source would be linked into itself, and the clones would land
   in it.
 - **wsm acts only on what it derives from the source**: the spaces' files, its leftovers, the
-  repository paths (cloned when missing, never pulled, never deleted), the `links:` dests, the
-  `files:` copies (made when missing, never changed or removed after), and
+  repository paths (cloned when missing, never pulled, never deleted), the `links:` dests, and
   what the skills CLI writes for the skills a space declares. Your files, your links and
   other tools' links in the tree (ovm's) are never listed, changed or removed.
 - **remove and implode only take links** still pointing at the space's files, the leftovers, and

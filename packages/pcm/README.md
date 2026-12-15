@@ -13,7 +13,7 @@ like packages: `pcm up postgres` runs `stack/postgres` unless a higher-priority 
 containers/<name>/
   compose.yml     # the service; x-pcm: keys for dependencies and allowed mounts
   .env.schema     # every variable compose.yml uses, with types and defaults (varlock)
-  provision       # optional: dependency hook (see stack's postgres)
+  bind            # optional: dependency hook (see stack's postgres); unbind undoes it
   README.md
 ```
 
@@ -59,19 +59,19 @@ pcm logs app -s worker -f      # follow compose service worker
 pcm logs app -- -t             # anything after -- goes on to compose logs
 ```
 
-## Provisioning for a consumer outside pcm
+## Binding a consumer outside pcm
 
-A definition's `provision` hook normally runs for another definition that lists it under
-`x-pcm.depends_on`. `pcm provision` runs it for anything else, such as a Rails app run on the
-host, and `pcm deprovision` undoes it:
+A definition's `bind` hook normally runs for another definition that lists it under
+`x-pcm.depends_on`. `pcm bind` runs it for anything else, such as a Rails app run on the
+host, and `pcm unbind` undoes it:
 
 ```sh
-pcm provision postgres --as partitia/shop database=shop          # URL=... HOST=... PASSWORD=...
-pcm provision postgres --as partitia/shop database=shop --json   # JSON Lines: notes, then {"result":{"URL":"...",...}}
-pcm deprovision postgres --as partitia/shop database=shop
+pcm bind postgres --as partitia/shop database=shop          # URL=... HOST=... PASSWORD=...
+pcm bind postgres --as partitia/shop database=shop --json   # JSON Lines: notes, then {"result":{"URL":"...",...}}
+pcm unbind postgres --as partitia/shop database=shop
 ```
 
-`provision` starts the service if it is not running (with what it depends on, as `pcm up` does)
+`bind` starts the service if it is not running (with what it depends on, as `pcm up` does)
 and waits until it is healthy (`PCM_HEALTH_TIMEOUT`). Then it runs the hook the way `up` runs it for
 a dependent: from the definition's directory under varlock, with `PCM_SERVICE`, `PCM_PROJECT` and
 `PCM_DEPENDENT` (the `--as` name, `external` by default). The `key=value` args are passed as the
@@ -79,7 +79,7 @@ hook's arguments, just as a dependent's `depends_on` settings are. stdout is onl
 `KEY=VALUE` lines, and messages go to stderr. The values are secrets: pcm logs only their names. The
 args are part of the command line, which the anfs log records, so they are settings, not secrets.
 
-`deprovision` runs the `deprovision` hook with the same env and args. It never starts the service:
+`unbind` runs the `unbind` hook with the same env and args. It never starts the service:
 when the service is not running, it says what was left in place and exits 1. Both commands exit 1
 when the definition has no such hook.
 

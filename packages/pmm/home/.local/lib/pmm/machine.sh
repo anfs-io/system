@@ -382,7 +382,10 @@ _up_qemu() {
     mach_gone_if_rm "$name"
     return 0
   fi
-  qemu_argv_io false "$r/serial.log" "$sock"
+  local slog
+  slog="$(mach_log_dir "$name")/serial.log"
+  mkdir -p "$(dirname "$slog")"
+  qemu_argv_io false "$slog" "$sock"
   if [[ "$kind" == window ]]; then
     # a window is qemu's own, in the foreground: closing it, or the guest powering off, ends the run
     echo "Starting $name in a window (close it, or power the guest off, to return)"
@@ -402,12 +405,12 @@ _up_qemu() {
   # Nothing to wait for where pmm has no login (a blank machine) or the disk is not what boots
   if $blank || [[ ${#first[@]} -gt 0 ]]; then
     ssh_config_write
-    echo "Started $name ($arch, $(qemu_accel "$arch")), booting $([[ ${#first[@]} -gt 0 ]] && basename "${first[0]}" || echo "its disk, then its media"); serial: $(tilde "$r/serial.log"); pmm down $name"
+    echo "Started $name ($arch, $(qemu_accel "$arch")), booting $([[ ${#first[@]} -gt 0 ]] && basename "${first[0]}" || echo "its disk, then its media"); serial: pmm logs $name; pmm down $name"
     return 0
   fi
   echo "Started $name ($arch, $(qemu_accel "$arch")); waiting for ssh${host:+ at $host}"
   PMM_SSH_HOST="${host:-127.0.0.1}" wait_ssh "$sshkey" "$port" "$user" "$PMM_SSH_TIMEOUT" "$(cat "$r/pid")" ||
-    die "no ssh; see $(tilde "$r/serial.log")"
+    die "no ssh; see $(tilde "$slog") (pmm logs $name)"
   for p in ${SHARE_TAGS[@]+"${!SHARE_TAGS[@]}"}; do
     tag="${SHARE_TAGS[$p]}" guest="${SHARE_GUESTS[$p]}"
     PMM_SSH_HOST="${host:-127.0.0.1}" pmm_ssh "$sshkey" "$port" "$user" "sudo -n mkdir -p $(shq "$guest") && sudo -n mount -t 9p -o trans=virtio,version=9p2000.L,msize=512000 $tag $(shq "$guest")" ||
@@ -430,13 +433,16 @@ _up_tart() {
   _tart_volumes "$id"
   r=$(run_dir "$name")
   mkdir -p "$r"
-  pid=$(_tart_run "$vm" "$r/tart.log" ${TART_DIRS[@]+"${TART_DIRS[@]}"})
+  local tlog
+  tlog="$(mach_log_dir "$name")/tart.log"
+  mkdir -p "$(dirname "$tlog")"
+  pid=$(_tart_run "$vm" "$tlog" ${TART_DIRS[@]+"${TART_DIRS[@]}"})
   printf '%s\n' "$pid" > "$r/pid"
   printf '%s\n' tart > "$r/backend"
   printf '%s\n' arm64 > "$r/arch"
   printf '%s\n' "$user" > "$r/user"
   printf '%s\n' "$sshkey" > "$r/key"
-  ip=$(tart ip "$vm" --wait 180 2>/dev/null) || die "$vm got no address; see $(tilde "$r/tart.log")"
+  ip=$(tart ip "$vm" --wait 180 2>/dev/null) || die "$vm got no address; see $(tilde "$tlog") (pmm logs $name)"
   printf '%s\n' "$ip" > "$r/ip"
   printf '%s\n' 22 > "$r/port"
   case "${TART_GUI:-}" in
@@ -646,6 +652,40 @@ mach_delete() {
   name_dir_rm "$PMM_DATA_HOME/machines" "$name"
   name_dir_rm "$PMM_DATA_HOME/snapshots" "$name"
   name_dir_rm "$PMM_STATE_HOME/run" "$name"
+  rm -rf "$(mach_log_dir "$name")"
+}
+
+# --- logs ---------------------------------------------------------------------------------------
+
+# A machine's logs, kept after it stops (its run dir is not): what its last up wrote, and its
+# provision steps' (provision.sh)
+mach_log_dir() { echo "$PMM_STATE_HOME/logs/machine-$(mach_flat "$1")"; }
+
+# `pmm logs <machine> [-f] [-n N]`: what the machine's last up logged. qemu: the guest's serial
+# console (the boot, the kernel, getty: what the guest itself writes there). tart has no serial
+# console: there it is pmm's own log of the run, what `tart run` printed. Neither is the guest's
+# journal (pmm exec <machine> -- journalctl). --provision: the provision steps' log instead.
+cmd_logs() {
+  local name log n="${CLI_OPT[lines]:-}" backend
+  mach_find "${1:-}"
+  name="$M_NAME"
+  if ${CLI_OPT[provision]:-false}; then
+    log="$(mach_log_dir "$name")/provision.log"
+  else
+    backend=$(state_get "$name" .backend)
+    if [[ "$backend" == tart ]]; then log="$(mach_log_dir "$name")/tart.log"
+    else log="$(mach_log_dir "$name")/serial.log"
+    fi
+  fi
+  [[ -f "$log" ]] || anfs_fail_next 1 "pmm up $name" "$name has no $(basename "$log" .log) log yet: it is written by its up"
+  [[ -z "$n" || "$n" =~ ^[0-9]+$ ]] || cli_usage_err "-n takes a number of lines, not '$n'"
+  if ${CLI_OPT[follow]:-false}; then
+    tail -n "${n:-+1}" -f "$log"
+  elif [[ -n "$n" ]]; then
+    tail -n "$n" "$log"
+  else
+    cat "$log"
+  fi
 }
 
 # `pmm rm [-y] <machine>...`: stop and delete machines and their snapshots. A definition is never

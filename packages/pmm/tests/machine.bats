@@ -146,6 +146,26 @@ teardown() {
   mach_exists deb
 }
 
+@test "logs: the serial console of the last up, kept after down; -n, --provision; gone with the machine" {
+  run cli_call logs deb
+  [ "$status" -ne 0 ]
+  cli_call run deb >/dev/null
+  log="$PMM_STATE_HOME/logs/machine-deb/serial.log"
+  grep -q -- "-serial file:$log" "$PMM_CALLS"
+  printf 'boot\nkernel\nlogin:\n' > "$log"
+  cli_call down deb >/dev/null
+  run cli_call logs deb
+  [ "$status" -eq 0 ]
+  [ "$output" = $'boot\nkernel\nlogin:' ]
+  run cli_call logs -n 1 deb
+  [ "$output" = "login:" ]
+  run cli_call logs --provision deb
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"deb has no provision log yet"* ]]
+  cli_call remove -y deb >/dev/null
+  [ ! -e "$PMM_STATE_HOME/logs/machine-deb" ]
+}
+
 @test "run --disk grows the overlay" {
   cli_call run deb --name big --no-start --disk 40G >/dev/null
   grep -q "qemu-img resize -q $PMM_DATA_HOME/machines/big/disk.qcow2 40G" "$PMM_CALLS"

@@ -48,8 +48,6 @@ description: the app
 stacks: [core/base]
 packages: [stack/ruby]
 skills: [core/s1]
-spaces:
-  - lgat/: { status: cloned }
 containers:
   - core/ui: { status: running }
   - core/db
@@ -231,13 +229,11 @@ packages: [p/c]'
   [ "${lines[1]}" = "ppm -q install -y --by stack:lgat/app --if-missing stack/git stack/ruby" ]
   [ "${lines[2]}" = "psm -q install -y --by stack:core/base core/s1" ]
   [ "${lines[3]}" = "psm -q install -y --by stack:lgat/app core/s1" ]
-  [ "${lines[4]}" = "wsm -q install -y lgat/" ]
-  [ "${lines[5]}" = "pcm -q install -y core/ui core/db" ]
-  [ "${lines[6]}" = "pmm -q install -y core/vm" ]
-  [ "${lines[7]}" = "pcm -q up core/ui" ]
-  [ "${lines[8]}" = "pmm -q stop core/vm" ]
-  [ "${lines[9]}" = "wsm -q repo install lgat/" ]
-  [ "${#lines[@]}" -eq 10 ]
+  [ "${lines[4]}" = "pcm -q install -y core/ui core/db" ]
+  [ "${lines[5]}" = "pmm -q install -y core/vm" ]
+  [ "${lines[6]}" = "pcm -q up core/ui" ]
+  [ "${lines[7]}" = "pmm -q stop core/vm" ]
+  [ "${#lines[@]}" -eq 8 ]
   # a record for the stack and one for what it depends on
   [ -f "$RECORDS/lgat/app.yml" ]
   [ -f "$RECORDS/core/base.yml" ]
@@ -265,7 +261,7 @@ packages: [p/c]'
   grep -qx "ppm -q install -y --by stack:lgat/app --if-missing stack/git stack/ruby" "$LOG"
   [ "$(b lgat/app core/ui)" = true ]
   [ "$(b lgat/app core/db)" = false ]
-  [ "$(yq -r '.resources | length' "$RECORDS/lgat/app.yml")" = 7 ]
+  [ "$(yq -r '.resources | length' "$RECORDS/lgat/app.yml")" = 6 ]
 }
 
 @test "install: what another stack's record holds is not 'before'" {
@@ -372,12 +368,10 @@ YML
   [[ "$output" == *"anfs: containers need virtualization: on a host that has it, pcm up core/ui core/db"* ]]
   run cat "$LOG"
   [ "${lines[1]}" = "ppm -q install -y --by stack:lgat/app --if-missing stack/git stack/ruby" ]
-  [ "${lines[4]}" = "wsm -q install -y lgat/" ]
-  [ "${lines[5]}" = "pmm -q install -y core/vm" ]
+  [ "${lines[4]}" = "pmm -q install -y core/vm" ]
   # no pcm install, no pcm up; the other statuses still run
   not grep -q "^pcm " "$LOG"
   grep -qx "pmm -q stop core/vm" "$LOG"
-  grep -qx "wsm -q repo install lgat/" "$LOG"
   # recorded, not there: the stack is partial
   [ "$(yq -r '[.resources[] | select(.kind == "containers") | .resource] | join(" ")' "$RECORDS/lgat/app.yml")" = "core/ui core/db" ]
   run "$ANFS" list </dev/null
@@ -431,26 +425,13 @@ YML
   [ "$(yq -r '.resources[] | select(.kind == "packages") | .resource' "$RECORDS/lgat/app.yml" | wc -l | tr -d ' ')" = 2 ]
 }
 
-@test "spaces: a prefix is installed when every space under it is, partial when some are" {
+@test "spaces: is not a stack's (machines/08): a stack naming spaces is refused, saying wsm installs them" {
   stack lgat sp <<'YML'
-spaces: [lgat/, lgat/main/tech, other/x]
+spaces: [lgat/]
 YML
-  printf 'lgat/main/tech\nlgat/main/org\nother/x\n' > "$ST/wsm.spaces"
   run "$ANFS" show lgat/sp </dev/null
-  [[ "$output" == *$'spaces\tlgat/\t-\t-'* ]]
-  have wsm lgat/main/tech
-  run "$ANFS" show lgat/sp </dev/null
-  [[ "$output" == *$'spaces\tlgat/\t-\tpartial'* ]]
-  [[ "$output" == *$'spaces\tlgat/main/tech\t-\tinstalled'* ]]
-  # one wsm install for every space still missing; a partial prefix is installed again
-  run "$ANFS" install -y lgat/sp </dev/null
-  [ "$status" -eq 0 ]
-  run cat "$LOG"
-  [ "$output" = "wsm -q install -y lgat/ other/x" ]
-  run "$ANFS" show lgat/sp </dev/null
-  [[ "$output" == *$'spaces\tlgat/\t-\tinstalled'* ]]
-  run "$ANFS" list </dev/null
-  [[ "$output" == *$'lgat/sp\tinstalled'* ]]
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"stack lgat/sp: spaces: is no longer a stack's (a space is installed with wsm install)"* ]]
 }
 
 # --- remove --------------------------------------------------------------------------------------
@@ -467,10 +448,9 @@ YML
   run cat "$LOG"
   [ "${lines[0]}" = "pmm remove -y core/vm" ]
   [ "${lines[1]}" = "pcm remove -y core/db" ]
-  [ "${lines[2]}" = "wsm remove -y lgat/" ]
-  [ "${lines[3]}" = "psm remove -y --by stack:lgat/app core/s1" ]
-  [ "${lines[4]}" = "ppm remove -y --by stack:lgat/app stack/ruby stack/git" ]
-  [ "${#lines[@]}" -eq 5 ]
+  [ "${lines[2]}" = "psm remove -y --by stack:lgat/app core/s1" ]
+  [ "${lines[3]}" = "ppm remove -y --by stack:lgat/app stack/ruby stack/git" ]
+  [ "${#lines[@]}" -eq 4 ]
   [ ! -f "$RECORDS/lgat/app.yml" ]
   [ -f "$RECORDS/core/base.yml" ]
 }

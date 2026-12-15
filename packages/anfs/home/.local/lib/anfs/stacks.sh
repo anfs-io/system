@@ -9,9 +9,10 @@
 #   stacks: [lgat/base]               # installed first; same or lower-priority source (ppm's rule)
 #   packages: [stack/ruby]            # each key a resource directory, its value a list of
 #   skills: [lgat/rails-conventions]  # source/name (any psm address: owner/repo[:skill]); an entry may be a one-key map with status:
-#   spaces:     [{ lgat/: { status: installed } }]    # a wsm spec (an id or a prefix); installed|cloned
 #   containers: [{ core/anfs-ui: { status: running } }]  # running|stopped (machines too)
 #   machines: []
+#
+# No spaces: (dropped by units/machines/08, unused): a space is installed with `wsm install`.
 #
 # The order is anfs's, not the manifest's: the stacks depended on (depth-first, each once), then
 # STACK_KINDS. Each kind is installed by its tool, once, with all of that kind's resources.
@@ -22,7 +23,7 @@
 # `--by stack:<id> --if-missing` to ppm (psm: --by; it has no --if-missing, installing again only
 # puts links back), remove passes `--by stack:<id>` so they let go of that claim, and the tool
 # removes what nobody else asks for. The tools are stack-blind: stack:<id> is a label anfs makes
-# and they store. For the other kinds (spaces, containers, machines: their tools take no claims) the record
+# and they store. For the other kinds (containers, machines: their tools take no claims) the record
 # says whether it was there before (before: true is never removed, and neither is what another
 # record holds). A record written before claims (no claims: true) is migrated once
 # (_stack_migrate): its packages' and skills' before: become the tools' claims.
@@ -31,7 +32,7 @@
 
 # Lines of fields with empty ones in them are joined by this, not a tab (read folds tabs)
 _STACK_US=$'\x1f'
-STACK_KINDS="packages skills spaces containers machines"
+STACK_KINDS="packages skills containers machines"
 STACK_BUILD_KINDS="packages skills"
 # The kinds whose tools record who asked (by:): a stack claims them, and lets go of them
 STACK_CLAIM_KINDS="packages skills"
@@ -42,7 +43,7 @@ ANFS_STACKS_STATE="$ANFS_STATE_HOME/stacks"
 stack_tool() {
   case "$1" in
     packages) echo ppm ;; skills) echo psm ;;
-    spaces) echo wsm ;; containers) echo pcm ;; machines) echo pmm ;;
+    containers) echo pcm ;; machines) echo pmm ;;
     *) return 1 ;;
   esac
 }
@@ -70,7 +71,8 @@ _stack_load() {
   for key in $(yq -r 'keys | .[]' "$file"); do
     case "$key" in
       version|description) continue ;;
-      stacks|packages|skills|spaces|containers|machines) ;;
+      stacks|packages|skills|containers|machines) ;;
+      spaces) _stack_fail 64 "stack $q: spaces: is no longer a stack's (a space is installed with wsm install)" ;;
       *) _stack_fail 64 "stack $q: unknown key '$key' (stack.yml takes version, description, stacks, $STACK_KINDS)" ;;
     esac
     t=$(K="$key" yq -r '.[strenv(K)] | tag' "$file")
@@ -95,9 +97,7 @@ _stack_load() {
       if [[ -n "$status" ]]; then
         case "$key:$status" in
           containers:running|containers:stopped|machines:running|machines:stopped) ;;
-          spaces:installed|spaces:cloned) ;;
           containers:*|machines:*) _stack_fail 64 "stack $q: $key: $name: status '$status' (running or stopped)" ;;
-          spaces:*) _stack_fail 64 "stack $q: $key: $name: status '$status' (installed or cloned)" ;;
           *) _stack_fail 64 "stack $q: $key: $name: $key take no status" ;;
         esac
       fi
@@ -215,33 +215,14 @@ stack_have_load() {
       skills) STACK_HAVE[$kind]=$("$bin" list --json </dev/null 2>/dev/null |
         yq -p json -r '.[] | select(.status == "ok" or .status == "partial") | (.status | sub("^ok$"; "installed")) as $s |
           ([.skill] + (.asked // []) | unique | .[]) + "\t" + $s') || true ;;
-      # Every space, installed or not: a prefix (lgat/) is installed when every space under it is
-      spaces) STACK_HAVE[$kind]=$("$bin" list --json </dev/null 2>/dev/null |
-        yq -p json -r '.[] | select(.status != "not in the source") | .space + "\t" + ((.status // "") | sub("^ok$"; "installed"))') || true ;;
     esac
   done
 }
 
 # The actual state of <resource> of <kind> into REPLY (a bare name matches any source's); false
-# when it is not there. After stack_have_load. A spaces entry is a wsm spec: an id is its space's
-# state; a prefix (lgat/, a bare tech/) is installed when it has spaces and all are installed,
-# partial when some are, absent when none.
+# when it is not there. After stack_have_load.
 stack_actual() {
-  local kind="$1" want="$2" r a n=0 inst=0 some=0 p
-  if [[ "$kind" == spaces && "$want" == */ ]]; then
-    p="${want%/}"
-    while IFS=$'\t' read -r r a; do
-      [[ -n "$r" ]] || continue
-      [[ "$r" == "$p" || "$r" == "$p"/* || "$r" == */"$p" || "$r" == */"$p"/* ]] || continue
-      n=$((n + 1))
-      [[ "$a" != installed ]] || inst=$((inst + 1))
-      [[ -z "$a" ]] || some=$((some + 1))
-    done <<< "${STACK_HAVE[$kind]:-}"
-    REPLY=""
-    [[ $some -gt 0 ]] || return 1
-    if [[ $inst -eq $n ]]; then REPLY=installed; else REPLY=partial; fi
-    return 0
-  fi
+  local kind="$1" want="$2" r a
   while IFS=$'\t' read -r r a; do
     [[ -n "$r" && -n "$a" ]] || continue
     if [[ "$r" == "$want" || "$r" == */"$want" ]]; then REPLY="$a"; return 0; fi
@@ -414,8 +395,7 @@ stack_install() {
     for line in "${rows[@]}"; do
       IFS="$_STACK_US" read -r kk r s f <<< "$line"
       [[ "$kk" == "$k" ]] || continue
-      # A partial spaces entry is installed again: wsm links what is missing
-      if stack_actual "$k" "$r" && [[ "$k:$REPLY" != spaces:partial ]]; then there+=("$r"); else todo[$k]+="$r "; fi
+      if stack_actual "$k" "$r"; then there+=("$r"); else todo[$k]+="$r "; fi
       list+=" $r${s:+ ($s)}"
     done
     printf '  %-11s %s%s\n' "$k" "$(stack_tool "$k")" "$list"
@@ -467,9 +447,8 @@ stack_install() {
         [[ "$kk" == "$k" ]] || continue
         before[$k|$r]=false
         if stack_actual "$k" "$r"; then
-          s="$REPLY"
           _stack_holder "$held" "$k|$r" || before[$k|$r]=true
-          [[ "$k:$s" == spaces:partial ]] || continue
+          continue
         fi
         todo[$k]+="$r "
       done
@@ -550,7 +529,6 @@ _stack_report() {
     if stack_actual "$k" "$r"; then
       verb=installed
       [[ "${before[$k|$r]:-false}" != true ]] || verb=present
-      [[ "$k:$REPLY" != spaces:partial ]] || verb=partial
       anfs_item "$r" "$verb" "${k%s}"
       STACK_DONE=$((STACK_DONE + 1))
     else
@@ -628,27 +606,18 @@ _stack_apply_status() {
       containers:stopped) by[pcm stop]+="$r " ;;
       machines:running)   by[pmm up]+="$r " ;;
       machines:stopped)   by[pmm stop]+="$r " ;;
-      spaces:cloned)      by[wsm repo install]+="$r " ;;
     esac
   done
   local cmd
   local -a items
-  for cmd in "pcm up" "pcm stop" "pmm up" "pmm stop" "wsm repo install"; do
+  for cmd in "pcm up" "pcm stop" "pmm up" "pmm stop"; do
     [[ -n "${by[$cmd]:-}" ]] || continue
     read -ra items <<< "${by[$cmd]}"
     local verb=started one=0
-    case "$cmd" in *stop) verb=stopped ;; wsm*) verb=cloned ;; esac
-    if [[ "$cmd" == "wsm repo install" ]]; then
-      for r in "${items[@]}"; do
-        one=0
-        "$ANFS_BIN_DIR/wsm" -q repo install "$r" || { one=1; rc=1; }
-        _stack_status_item "$r" "$verb" "$one"
-      done
-    else
-      # shellcheck disable=SC2086
-      "$ANFS_BIN_DIR/${cmd%% *}" -q ${cmd#* } "${items[@]}" || { one=1; rc=1; }
-      for r in "${items[@]}"; do _stack_status_item "$r" "$verb" "$one"; done
-    fi
+    case "$cmd" in *stop) verb=stopped ;; esac
+    # shellcheck disable=SC2086
+    "$ANFS_BIN_DIR/${cmd%% *}" -q ${cmd#* } "${items[@]}" || { one=1; rc=1; }
+    for r in "${items[@]}"; do _stack_status_item "$r" "$verb" "$one"; done
   done
   return $rc
 }

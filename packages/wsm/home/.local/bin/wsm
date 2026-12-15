@@ -40,7 +40,7 @@ source "$HOME/.local/lib/anfs/bash.sh"
 source "$HOME/.local/lib/anfs/paths.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/log.sh"
-# The platform, the linker, the manifests (links:, files:), copies (and the lock, atomic writes),
+# The platform, the linker, the manifests (links:), the lock and atomic writes (files.sh),
 # agent skills, the event log (space ids, events ls) and leases. lib/anfs is
 # one link into core/anfs, so a library a pull brings is there at once
 for _wsm_lib in platform link manifest files skill events lease; do
@@ -248,7 +248,7 @@ cli_help_epilogue() {
 }
 
 cli_topic spaces "What a space is, and its space.yml"
-cli_topic install "What install links, copies and clones; what remove takes"
+cli_topic install "What install links and clones; what remove takes"
 cli_topic repositories "A space's clones: never pulled, ssh, push"
 cli_topic move "Moving a space to another source"
 cli_topic query "What cd and path take: an id, its end, a source"
@@ -260,12 +260,9 @@ depth; its id is the source and its path (spaces/space.yml is the space
 <source>). A file belongs to the nearest space above it; a file under no
 space is not linked.
 
-  depends: [lgat/tech, org]  # installed first: an id, or a path in this
-                             # source (or a lower one)
   repositories:              # cloned into the space's directory
     - url: git@github.com:you/thing
       path: repos/thing      # optional: git's name for it
-      ref: main              # optional
   skills:                    # installed into the space's directory, for
                              # this space only
     - core/pmm-images        # a source's skill (psm's addresses): linked,
@@ -275,16 +272,19 @@ space is not linked.
     - repo: ./skills         # the older form, npx's: a repo (a path
       skills: [a-skill]      # relative to this space.yml), its skills
                              # (all when left out)
-  links:                     # how the space's files are linked (each on
-                             # its own by default)
-    - docs/                  # a directory as one link
-    - {path: notes.md, platforms: [macos]}  # only on those platforms
-    - src: ~/.local/share/anfs/sources      # a link out of the tree
+  links:                     # links out of the tree (the space's own
+                             # files are each linked on its own)
+    - src: ~/.local/share/anfs/sources
       dest: sources          # (relative); ~ and $VAR expanded; relative:
                              # from the space's directory; dest defaults
                              # to the basename
-  files: [local.conf]        # copied when missing, then yours: never
-                             # overwritten, left by remove
+  containers: [postgres]     # what the space works with: references
+  machines: [debian-13]      # (pcm's, pmm's names), shown by wsm show;
+                             # pcm up and pmm up start them
+
+depends:, files:, a repository's ref:, a directory link (docs/) and
+platforms: went in wsm 0.17 (no space used them): a space.yml that has one
+is invalid, its error naming what to do instead.
 
 Nothing is recorded: list reads the state off the links (ok, partial with
 what is missing, wrong, in the way or left over, or not in the source).
@@ -301,8 +301,7 @@ missing and removes the links whose file left the source; it never pulls.
 Anything in the way fails the space; -f moves it aside, and remove never puts
 it back.
 
-install copies the files: that are missing, then makes the links: out of
-the tree (a src that is not there is said, not made) and installs the
+install makes the links: out of the tree (a src that is not there is said, not made) and installs the
 skills, for the agents ppm installed (meta.agent; installing one installs
 them). remove takes the skills and the links that still point at their src
 first.
@@ -324,8 +323,8 @@ topic_move() {
 move takes a space and every space under it to another source, with its
 history (commits in both, nothing pushed); when it is installed its
 directory moves too, clones and your files inside untouched, and its links
-are made again. Ids are not rewritten: what names the old id (a depends:, a
-stack, an ovm vault link) is listed by the check, and is yours to edit.
+are made again. Ids are not rewritten: what names the old id (an ovm vault
+link) is listed by the check, and is yours to edit.
 TOPIC
 }
 
@@ -866,14 +865,6 @@ _space_counts() {
       "in the way") C_WAY=$((C_WAY + 1)) ;;
     esac
   done
-  # files: a copy that is missing or in the way counts; one that differs is the user's
-  _copies_plan "$id"
-  while IFS= read -r line; do
-    case "$line" in
-      missing$'\t'*) C_MISSING=$((C_MISSING + 1)) ;;
-      "in the way"$'\t'*) C_WAY=$((C_WAY + 1)) ;;
-    esac
-  done <<< "$CP_LINES"
   _leftovers_of "$id"
   C_LEFT=${#LEFT[@]}
   [[ $C_MISSING -eq 0 ]] || note+="${note:+, }$C_MISSING missing"
@@ -907,17 +898,16 @@ _wsm_blocked() {
   return 1
 }
 
-# Link one space's files into <root>/<source>/<path> (lib/anfs/link.sh), as its manifest says (a
-# directory link is one link), and copy its files: when missing (lib/anfs/files.sh): a relative link
-# per file, so every directory is real and what install clones lands in the root, never in the
-# source. All or nothing: anything in the way of a link or a copy fails the space before anything
-# is linked or copied, unless -f moves it aside. Then its leftovers go. An invalid manifest fails
+# Link one space's files into <root>/<source>/<path> (lib/anfs/link.sh): a relative link per file,
+# so every directory is real and what install clones lands in the root, never in the source. All
+# or nothing: anything in the way of a link fails the space before anything is linked, unless -f
+# moves it aside. Then its leftovers go. An invalid manifest fails
 # the space, every error said.
 # Usage: _install_space <id> <dry> <force>
 _install_space() {
   local id="$1" dry="$2" force="$3" src="${SPACE_SRC[$1]}" p="${SPACE_PATH[$1]}" sd r dir
-  local plan class rest f why rc=0 made=0 total=0 conflicts=0 list copies=0 e
-  local -a aside=() left=() cpaside=()
+  local plan class rest f why rc=0 made=0 total=0 conflicts=0 list e
+  local -a aside=() left=()
   sd="${SRC_SD[$src]}" r="$ROOT/$src" dir=$(_space_home "$id")
   _mf_plan "$id"
   if [[ -n "${MF_ERR[$id]}" ]]; then
@@ -930,33 +920,12 @@ _install_space() {
   for f in "${FILES[@]}"; do list+="${p:+$p/}$f"$'\n'; done
   echo "space $id -> $(_display "$dir")"
 
-  # The copies first: one in the way stops the links too
-  _copies_plan "$id"
-  local cpbad=0
-  while IFS= read -r class; do
-    rest="${class#*$'\t'}" class="${class%%$'\t'*}"
-    [[ -n "$class" ]] || continue
-    f="${rest%%$'\t'*}" why=""
-    [[ "$rest" != *$'\t'* ]] || why="${rest#*$'\t'}"
-    case "$class" in
-      missing) copies=$((copies + 1)) ;;
-      "in the way")
-        if $force && ! _wsm_blocked "$why"; then
-          cpaside+=("$f") copies=$((copies + 1))
-        else
-          warn "in the way: $(_display "$dir/$f")${why:+ ($why)}"
-          cpbad=$((cpbad + 1))
-        fi
-        ;;
-    esac
-  done <<< "$CP_LINES"
-
   # Every link is as apply writes it (the check said so, relative): nothing to plan
   local fresh=true
   for f in "${FILES[@]}"; do
     [[ "${FSTATE["$src|${p:+$p/}$f"]:-}" == ok && -z "${FABS["$src|${p:+$p/}$f"]:-}" ]] || { fresh=false; break; }
   done
-  if $fresh && ! $force && [[ $cpbad -eq 0 ]]; then
+  if $fresh && ! $force; then
     _leftovers_of "$id"
     left=(${LEFT[@]+"${LEFT[@]}"})
     if ! $dry; then
@@ -964,21 +933,19 @@ _install_space() {
         rm -f -- "$r/$f"
         [[ "$f" != */* ]] || _rmdir_empty_up "$r/${f%/*}" "$r"
       done
-      _copies_apply "$id" || return 1
     fi
     printf '  %s 0 of %d file(s)' "$($dry && echo "would link" || echo linked)" "${#FILES[@]}"
-    [[ $copies -eq 0 ]] || printf ', %s %d' "$($dry && echo "would copy" || echo copied)" "$copies"
     [[ ${#left[@]} -eq 0 ]] || printf ', %s %d leftover(s)' "$($dry && echo "would unlink" || echo unlinked)" "${#left[@]}"
     printf '\n'
     return 0
   fi
 
-  # Not a dry run and no copy in the way: apply at once, which links only when nothing is in the
-  # way, and prints the plan it carried out (one classification); else the plan alone
+  # Not a dry run: apply at once, which links only when nothing is in the way, and prints the plan
+  # it carried out (one classification); else the plan alone
   _wsm_tmp
   printf '%s' "$list" > "$WSM_TMP/install.list"
   local applied=false
-  if $dry || [[ $cpbad -gt 0 ]]; then
+  if $dry; then
     plan=$(anfs_link_plan "$sd" "$r" "$WSM_TMP/install.list") || rc=$?
   else
     plan=$(anfs_link_apply "$sd" "$r" "$WSM_TMP/install.list") || rc=$?
@@ -1007,7 +974,6 @@ _install_space() {
         ;;
     esac
   done
-  conflicts=$((conflicts + cpbad))
   if [[ $conflicts -gt 0 ]]; then
     $force || warn "wsm install -f $id moves them aside"
     return 1
@@ -1025,27 +991,13 @@ _install_space() {
       rm -f -- "$r/$f"
       [[ "$f" != */* ]] || _rmdir_empty_up "$r/${f%/*}" "$r"
     done
-    for f in ${cpaside[@]+"${cpaside[@]}"}; do _backup "$src" "${p:+$p/}$f"; done
-    _copies_apply "$id" || return 1
   else
     for f in ${aside[@]+"${aside[@]}"}; do echo "  would move aside $(_display "$r/$f")"; done
-    for f in ${cpaside[@]+"${cpaside[@]}"}; do echo "  would move aside $(_display "$dir/$f")"; done
   fi
 
   printf '  %s %d of %d file(s)' "$($dry && echo "would link" || echo linked)" "$made" "$total"
-  [[ $copies -eq 0 ]] || printf ', %s %d' "$($dry && echo "would copy" || echo copied)" "$copies"
   [[ ${#left[@]} -eq 0 ]] || printf ', %s %d leftover(s)' "$($dry && echo "would unlink" || echo unlinked)" "${#left[@]}"
   printf '\n'
-}
-
-# Copy space <id>'s files: that are missing (lib/anfs/files.sh); what is there is left as it is
-_copies_apply() {
-  local id="$1"
-  [[ -n "${MF_COPIES[$id]:-}" ]] || return 0
-  _home_of "$id"
-  mkdir -p -- "$REPLY"
-  anfs_files_apply "${SPACE_DIR[$id]}" "$REPLY" <(printf '%s' "${MF_COPIES[$id]}") >/dev/null ||
-    { warn "copying failed for $(_display "$REPLY")"; return 1; }
 }
 
 # Unlink an installed space: its files that still point at their source file, its leftovers, then
@@ -1133,8 +1085,9 @@ _repo_path_ok() {
   return 0
 }
 
-# The repositories a space.yml declares, three lines each: url, path, ref. A path left out is
-# the one git clone would use (anfs_repo_name, lib/anfs/repo.sh), and a trailing / is dropped.
+# The repositories a space.yml declares, three lines each: url, path, ref (always empty: ref: went
+# with units/machines/08, no space used it, and a space that has one is invalid). A path left out
+# is the one git clone would use (anfs_repo_name, lib/anfs/repo.sh), and a trailing / is dropped.
 _repo_entries() {
   [[ -f "$1" ]] || return 0
   local url path ref
@@ -1143,7 +1096,7 @@ _repo_entries() {
     [[ -n "$path" ]] || { anfs_repo_name_reply "$url"; path="$REPLY"; }
     while [[ "$path" == */ ]]; do path="${path%/}"; done
     printf '%s\n%s\n%s\n' "$url" "$path" "$ref"
-  done < <(yq -r '.repositories[]? | [(.url // ""), (.path // ""), (.ref // "")] | .[]' "$1" 2>/dev/null)
+  done < <(yq -r '.repositories[]? | [(.url // ""), (.path // ""), ""] | .[]' "$1" 2>/dev/null)
 }
 
 # Why repository <path> of space <id> cannot be, into REPLY (empty when it can): a path that
@@ -1256,12 +1209,12 @@ _in_repository() {
 
 # --- The manifest: links:, files: and skills: -------------------------------------------------
 #
-# A space.yml's links: and files: are the vocabulary a package.yml has (lib/anfs/manifest.sh):
-#   links:  - docs/                       a directory of the space as one link
-#           - {path: p, platforms: [...]} only on those platforms
-#           - {src: s, dest: d}           a link at d (default: s's basename) to s, relative; ~ and
+# A space.yml's links: are read as a package.yml's are (lib/anfs/manifest.sh), but only one form
+# is a space's since units/machines/08 (the rest, and files:, no space used; WSM_MF_EXTRA refuses
+# them):
+#   links:  - {src: s, dest: d}           a link at d (default: s's basename) to s, relative; ~ and
 #                                         $VAR expanded, a relative s is from the space's directory
-#   files:  - p | {path, platforms}       copied when missing, then the user's; remove leaves it
+#   containers:, machines: [name | source/name]   references (pcm's, pmm's): shown, never started
 #   skills: [<address> | {repo, skills?}] agent skills in the space's directory: an address that
 #                                         names a source's skill is linked (lib/anfs/skill.sh,
 #                                         live), anything else and {repo} go to the skills CLI with
@@ -1269,10 +1222,26 @@ _in_repository() {
 # Every space a command needs is read with one yq (_meta_load), skills: in the same call. A space
 # whose manifest is refused is invalid: listed so, installed not at all.
 #   MF_ROWS[id]                            its links:/files: rows; META_SKILLS[id] its skills:
-#   MF_LINKS MF_SRCS MF_COPIES MF_OFF MF_DIRS MF_ERR [id]   its plan (_mf_plan), as ANFS_MF_*
+#   MF_LINKS MF_SRCS MF_OFF MF_DIRS MF_ERR [id]   its plan (_mf_plan), as ANFS_MF_*
 
+# The yq read with links: and files: (lib/anfs/manifest.sh's extra lines): skills: (X rows), and
+# as errors (E rows: the space is invalid, its first one the note) what units/machines/08 dropped
+# because no space used it (depends:, files:, a repository's ref:, a links: entry that is not
+# {src, dest}) and containers:/machines: entries that are not references (a name or source/name)
+WSM_MF_EXTRA='(.skills[]? | select(tag == "!!map") | [fileIndex, "X", (.repo // ""), ((.skills // []) | join(",")), (.skills | tag)] | join(strenv(ANFS_MF_SEP))), (.skills[]? | select(tag == "!!str") | [fileIndex, "X", ., "", "!!addr"] | join(strenv(ANFS_MF_SEP)))'
+WSM_MF_EXTRA+=', (select(.depends != null) | [fileIndex, "E", "depends: is gone (no space used it): install each space you need"] | join(strenv(ANFS_MF_SEP)))'
+WSM_MF_EXTRA+=', (select(.files != null) | [fileIndex, "E", "files: is gone (no space used it): keep the file in the space, it is linked"] | join(strenv(ANFS_MF_SEP)))'
+WSM_MF_EXTRA+=', (.repositories[]? | select(tag == "!!map") | select(.ref != null) | [fileIndex, "E", "repositories: " + (.url // "") + ": ref: is gone (no space used it): what is checked out is yours"] | join(strenv(ANFS_MF_SEP)))'
+# (yq: one select per case; values, not has(): reading a key, as manifest.sh does, makes it)
+WSM_MF_LINK_GONE='": only {src, dest}, a link out of the tree, is left (a directory as one link and platforms: went, no space used them)"'
+WSM_MF_EXTRA+=', (.links[]? | select(tag == "!!str") | [fileIndex, "E", "links: " + . + '"$WSM_MF_LINK_GONE"'] | join(strenv(ANFS_MF_SEP)))'
+WSM_MF_EXTRA+=', (.links[]? | select(tag == "!!map") | select(.path != null) | [fileIndex, "E", "links: " + (.path | tostring) + '"$WSM_MF_LINK_GONE"'] | join(strenv(ANFS_MF_SEP)))'
+WSM_MF_EXTRA+=', (.links[]? | select(tag == "!!map") | select(.path == null) | select(.platforms != null) | [fileIndex, "E", "links: an entry" + '"$WSM_MF_LINK_GONE"'] | join(strenv(ANFS_MF_SEP)))'
+WSM_MF_EXTRA+=', ((.containers, .machines) | select(tag != "!!null") | select(tag != "!!seq") | [fileIndex, "E", "containers: and machines: are lists of names"] | join(strenv(ANFS_MF_SEP)))'
+WSM_MF_EXTRA+=', (.containers[]? | ((select((tag == "!!str") | not)), (select(tag == "!!str") | select(test("^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$") | not))) | [fileIndex, "E", "containers: an entry is a name or source/name (a reference: the definition is pcm'"'"'s)"] | join(strenv(ANFS_MF_SEP)))'
+WSM_MF_EXTRA+=', (.machines[]? | ((select((tag == "!!str") | not)), (select(tag == "!!str") | select(test("^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$") | not))) | [fileIndex, "E", "machines: an entry is a name or source/name (a reference: the definition is pmm'"'"'s)"] | join(strenv(ANFS_MF_SEP)))'
 declare -A MF_ROWS=() META_SKILLS=() META_DONE=() MF_DONE=()
-declare -A MF_LINKS=() MF_SRCS=() MF_COPIES=() MF_OFF=() MF_DIRS=() MF_ERR=() MF_INVALID=()
+declare -A MF_LINKS=() MF_SRCS=() MF_OFF=() MF_DIRS=() MF_ERR=() MF_INVALID=()
 WSM_PLATFORM=""
 _meta_load() {
   local id f i line rest sep="$ANFS_US"
@@ -1284,8 +1253,7 @@ _meta_load() {
   done
   [[ ${#files[@]} -gt 0 ]] || return 0
   local out
-  out=$(ANFS_MF_YQ_EXTRA='(.skills[]? | select(tag == "!!map") | [fileIndex, "X", (.repo // ""), ((.skills // []) | join(",")), (.skills | tag)] | join(strenv(ANFS_MF_SEP))), (.skills[]? | select(tag == "!!str") | [fileIndex, "X", ., "", "!!addr"] | join(strenv(ANFS_MF_SEP)))' \
-    anfs_manifest_read "${files[@]}")
+  out=$(ANFS_MF_YQ_EXTRA="$WSM_MF_EXTRA" anfs_manifest_read "${files[@]}")
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     i="${line%%$'\t'*}" rest="${line#*$'\t'}"
@@ -1308,7 +1276,7 @@ _mf_plan() {
   [[ -z "${MF_DONE[$id]:-}" ]] || return 0
   MF_DONE[$id]=1
   _meta_load "$id"
-  MF_SRCS[$id]="" MF_COPIES[$id]="" MF_OFF[$id]="" MF_DIRS[$id]="" MF_ERR[$id]="" MF_INVALID[$id]=""
+  MF_SRCS[$id]="" MF_OFF[$id]="" MF_DIRS[$id]="" MF_ERR[$id]="" MF_INVALID[$id]=""
   if [[ -z "${MF_ROWS[$id]}" ]]; then
     MF_LINKS[$id]="${SPACE_FILES[$id]}"
     return 0
@@ -1350,7 +1318,7 @@ _mf_plan() {
     MF_LINKS[$id]="${SPACE_FILES[$id]}"
     return 0
   fi
-  MF_LINKS[$id]="$ANFS_MF_LINKS" MF_SRCS[$id]="$ANFS_MF_SRCS" MF_COPIES[$id]="$ANFS_MF_COPIES"
+  MF_LINKS[$id]="$ANFS_MF_LINKS" MF_SRCS[$id]="$ANFS_MF_SRCS"
   MF_OFF[$id]="$ANFS_MF_OFF" MF_DIRS[$id]="$ANFS_MF_DIRS" MF_INVALID[$id]="$ANFS_MF_INVALID"
 }
 
@@ -1452,21 +1420,6 @@ _remove_links() {
     [[ "${LK_DEST[$i]}" != */* ]] || _rmdir_empty_up "$home/${LK_DEST[$i]%/*}" "$home"
   done
   return 0
-}
-
-# --- files: ---
-
-# The copies of space <id> planned (anfs_files_plan, from its directory in the source to its
-# directory under the root), into CP_LINES ("<state>\t<path>[\t<detail>]"); nothing when it has
-# none
-CP_LINES=""
-_copies_plan() {
-  local id="$1"
-  CP_LINES=""
-  _mf_plan "$id"
-  [[ -n "${MF_COPIES[$id]:-}" ]] || return 0
-  _home_of "$id"
-  CP_LINES=$(anfs_files_plan "${SPACE_DIR[$id]}" "$REPLY" <(printf '%s' "${MF_COPIES[$id]}") 2>/dev/null) || true
 }
 
 # --- skills: ---
@@ -1955,16 +1908,6 @@ _coord_unset() {
 
 # --- install ------------------------------------------------------------------------------
 
-# The spaces a space depends on (anfs_resolve's deps callback): ids, or paths that resolve from
-# the declaring source down. A trailing / is dropped: a dependency is one space.
-_space_deps() {
-  local file="$1/space.yml" dep
-  [[ -f "$file" ]] || return 0
-  while IFS= read -r dep; do
-    [[ -n "$dep" ]] && printf '%s\n' "${dep%/}"
-  done < <(yq -r '.depends[]? // ""' "$file" 2>/dev/null)
-}
-
 # Refuse a root inside a source checkout: the source would be linked into itself, and what
 # install clones would land in it
 _target_check() {
@@ -2029,12 +1972,10 @@ cmd_install() {
   _specs_expand "${specs[@]}"
   ! $prefix || $dry || anfs_confirm "install ${specs[*]} installs every space under a prefix: ${EXPANDED[*]}" "Install them?"
 
-  # Dependency order; a missing space or a cycle exits here, before anything is linked
-  ANFS_ORDER=() ANFS_ORDER_DIRS=()
-  ( anfs_resolve spaces _space_deps "${EXPANDED[@]}" ) >/dev/null || exit "$EX_NOTFOUND"
-  anfs_resolve spaces _space_deps "${EXPANDED[@]}"
+  # The order given (a space depends on none: depends: went with units/machines/08)
+  ANFS_ORDER=("${EXPANDED[@]}")
   for id in "${ANFS_ORDER[@]}"; do
-    [[ -n "${SPACE_DIR[$id]:-}" ]] || fail "$EX_NOTFOUND" "no space $id (a dependency's name is an id or a path: wsm ls)"
+    [[ -n "${SPACE_DIR[$id]:-}" ]] || fail "$EX_NOTFOUND" "no space $id (wsm ls)"
     _in_list "${SPACE_SRC[$id]}" ${srcs[@]+"${srcs[@]}"} || srcs+=("${SPACE_SRC[$id]}")
   done
 
@@ -2114,8 +2055,8 @@ cmd_remove() {
 # `wsm move <source/path> <to-source> [-n] [-f]`: a space, and every space under it (its directory
 # in the source holds them), moves to another source with its history (lib/anfs/move.sh: commits
 # in both, nothing pushed). When it is installed, its directory under the root moves too, in one
-# rename (the clones, the user's files and the copies go with it untouched), and the links are
-# made again from the new source. Ids are not rewritten anywhere: a dependency, a stack or an ovm
+# rename (the clones and the user's files go with it untouched), and the links are
+# made again from the new source. Ids are not rewritten anywhere: an ovm
 # vault link that names <from>/<path> is listed by the check and edited by the person.
 
 # A relative links: src or skills: repo of space <id> that leaves the moved directory <top> (a
@@ -2176,7 +2117,7 @@ cmd_move() {
   done
   mapfile -t moved < <(for x in "${moved[@]}"; do printf '%s\t%s\n' "${#x}" "$x"; done | sort -n | cut -f2-)
 
-  anfs_move_check "${fl[@]}" spaces "$id" "$to" _space_deps || rc=$?
+  anfs_move_check "${fl[@]}" spaces "$id" "$to" || rc=$?
   if (( rc != 0 )); then
     if (( rc == 1 )); then warn "move refused: -f moves despite what it says"; else warn "move refused"; fi
     return "$rc"
@@ -2294,7 +2235,7 @@ cmd_move() {
     if git -C "$c" worktree repair >/dev/null 2>&1; then echo "  worktrees repaired: ${c#"$dest"/}"
     else warn "worktrees of $(_display "$c") not repaired: git -C $(_display "$c") worktree repair"; fi
   done
-  echo "ids are not rewritten: what names ${id} (a vault link of ovm's, a depends:) now names nothing"
+  echo "ids are not rewritten: what names ${id} (a vault link of ovm's) now names nothing"
   (( failed == 0 )) || fail 1 "the source moved; wsm install $to/$p"
 }
 
@@ -2968,8 +2909,8 @@ cmd_list() {
     _json "${f#"${p:+$p/}"}"; files+="$sep{\"file\":$REPLY,\"status\":\"leftover\"}"
     sep=,
   done
-  # Its links out of the tree and its copies (an installed space's): dest, src, state; path, state
-  local links="" copies="" i line
+  # Its links out of the tree (an installed space's): dest, src, state
+  local links="" i
   sep=""
   if [[ -n "${INSTALLED[$detail]:-}" ]]; then
     _links_eval "$detail"
@@ -2979,17 +2920,12 @@ cmd_list() {
       _json "${LK_STATE[$i]}"; links+=",\"status\":$REPLY}"
       sep=,
     done
-    sep=""
-    _copies_plan "$detail"
-    while IFS= read -r line; do
-      [[ -n "$line" ]] || continue
-      f="${line#*$'\t'}" f="${f%%$'\t'*}"
-      _json "$f"; copies+="$sep{\"path\":$REPLY"
-      _json "${line%%$'\t'*}"; copies+=",\"status\":$REPLY}"
-      sep=,
-    done <<< "$CP_LINES"
   fi
-  printf '%s,"files":[%s],"links":[%s],"copies":[%s]}]\n' "${out%\}]}" "$files" "$links" "$copies"
+  # What it declares it works with (references, never started by wsm): as written
+  local refs
+  refs=$(yq -o=json -I=0 '{"containers": [.containers[]? | select(tag == "!!str")], "machines": [.machines[]? | select(tag == "!!str")]}' "${SPACE_DIR[$detail]}/space.yml" 2>/dev/null) || refs='{"containers":[],"machines":[]}'
+  refs="${refs#\{}" refs="${refs%\}}"
+  printf '%s,"files":[%s],"links":[%s],%s}]\n' "${out%\}]}" "$files" "$links" "$refs"
 }
 
 # `wsm repo ls [SPEC]`: the repositories the space.yml files under SPEC declare, and their state
@@ -3200,23 +3136,19 @@ cmd_new() {
   cat > "$dir/space.yml" <<EOF
 # $id: \`wsm install $id\` links this directory's files into \$WSM_SPACES_HOME/$id
 id: $REPLY                 # this space's id: never change it (wsm id; the event log is filed by it)
-#depends: [other]          # spaces installed first: an id (<source>/<path>), or a path in this source
 repositories: []
 #  - url: git@github.com:you/thing
 #    path: repos/thing     # optional: git's name for it
-#    ref: main             # optional
 #skills:                   # installed into this space's directory (wsm skill), for this space only
 #  - core/pmm-images       # a source's skill: linked (live), listed in the repo's .git/info/exclude
 #  - owner/repo:a-skill    # anything else: npx skills (owner/repo alone: every skill in it)
 #  - repo: ./skills        # the older form, npx's: a repo or a path relative to this space.yml,
 #    skills: [a-skill]     #   and its skills (every one when left out)
-#links:                    # how this space's files are linked (each file on its own by default)
-#  - docs/                 # a directory as one link
-#  - {path: notes.md, platforms: [macos]}   # only on those platforms (macos, linux, debian, fedora)
-#  - src: ~/somewhere      # a link out of the tree: ~ and \$VAR expanded; relative: from the space's directory
+#links:                    # links out of the tree (each of this space's own files is linked on its own)
+#  - src: ~/somewhere      # ~ and \$VAR expanded; relative: from the space's directory
 #    dest: somewhere       # optional: src's basename; must stay inside the space
-#files:                    # copied when missing, then yours: never overwritten, left by remove
-#  - local.conf
+#containers: [postgres]    # what the space works with, by name (pcm's); pcm up starts them
+#machines: [debian-13]     # the same for machines (pmm's); pmm up starts them
 EOF
   printf 'created %s\n' "$(_display "$dir/space.yml")"
 

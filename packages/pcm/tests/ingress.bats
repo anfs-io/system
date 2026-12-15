@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # x-pcm.ingress and x-pcm.provides: the implicit proxy dependency, proxy selection, the labels
-# hook in the generated override, role-prefixed provision output, and validation.
+# hook in the generated override, role-prefixed bind output, and validation.
 # Run: bats packages/pcm/tests/
 
 load helper
@@ -229,11 +229,11 @@ x-pcm:
   grep -q 'external: true' "$(override_file a/traefik)"
 }
 
-@test "a proxy's provision output is PCM_INGRESS_*; a plain dependency's stays PCM_<NAME>_*" {
+@test "a proxy's bind output is PCM_INGRESS_*; a plain dependency's stays PCM_<NAME>_*" {
   define_proxy traefik
-  hook traefik provision 'for a in "$@"; do if [[ $a == hosts=* ]]; then echo "URL=http://${a#hosts=}:8080"; fi; done'
+  hook traefik bind 'for a in "$@"; do if [[ $a == hosts=* ]]; then echo "URL=http://${a#hosts=}:8080"; fi; done'
   define "$T/src/a/containers" db
-  hook db provision 'echo URL=postgres://db'
+  hook db bind 'echo URL=postgres://db'
   define "$T/src/a/containers" app 'services:
   web:
     image: docker.io/library/alpine:3
@@ -243,8 +243,8 @@ x-pcm:
     port: 3000'
   load_sources
   PROVISIONED=()
-  provision a/app a/traefik a/traefik
-  provision a/app a/db db
+  bind_dep a/app a/traefik a/traefik
+  bind_dep a/app a/db db
   [ "${PROVISIONED[0]}" = "PCM_INGRESS_URL=http://app.localhost:8080" ]
   [ "${PROVISIONED[1]}" = "PCM_DB_URL=postgres://db" ]
 }

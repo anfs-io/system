@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
-# pcm provision / pcm deprovision (units/pcm/02-provision): a service's hooks for a consumer that
+# pcm bind / pcm unbind (units/pcm/02-provision): a service's hooks for a consumer that
 # is not a pcm definition. podman is a stub whose `ps` finds the service running when $T/running
 # exists; the compose runner is a script that records its arguments and creates $T/running on up;
 # varlock is a script that records its arguments and runs the hook with a schema variable set.
-# Run: ANFS_TESTS_PMM_PCM=1 bats packages/pcm/tests/provision.bats
+# Run: ANFS_TESTS_PMM_PCM=1 bats packages/pcm/tests/bind.bats
 
 load helper
 bats_require_minimum_version 1.5.0
@@ -43,12 +43,12 @@ EOF
   # The definition: one compose service, a schema, and hooks that record what they got
   define "$T/src/a/containers" db
   printf '# @type=string\nDB_SCHEMA_VAR=from-schema\n' > "$T/src/a/containers/db/.env.schema"
-  hook provision 'echo "provision: working for $PCM_DEPENDENT" >&2
+  hook bind 'echo "bind: working for $PCM_DEPENDENT" >&2
 echo "not a pair"
 echo "URL=postgres://u:s3cret-value@db:5432/x"
 echo "PASSWORD=s3cret-value"
 echo "lower=ignored"'
-  hook deprovision 'echo "deprovision: dropping for $PCM_DEPENDENT"
+  hook unbind 'echo "unbind: dropping for $PCM_DEPENDENT"
 echo "dropped" >&2'
   load_sources
 }
@@ -70,116 +70,116 @@ podman() {
   esac
 }
 
-@test "provision, running: the hook under varlock with pcm's env and the args; only KEY=VALUE on stdout" {
+@test "bind, running: the hook under varlock with pcm's env and the args; only KEY=VALUE on stdout" {
   touch "$RUNNING_FILE"
-  run --separate-stderr cli_call provision db --as partitia/shop database=shop </dev/null
+  run --separate-stderr cli_call bind db --as partitia/shop database=shop </dev/null
   [ "$status" -eq 0 ]
   [ "$output" == $'URL=postgres://u:s3cret-value@db:5432/x\nPASSWORD=s3cret-value' ]
-  [[ "$stderr" == *"provision: working for partitia/shop"* ]]
-  [[ "$stderr" == *"provisioned a/db for partitia/shop: URL PASSWORD"* ]]
-  [ "$(cat "$HOOK_LOG")" == "provision|db|db|partitia/shop|from-schema database=shop" ]
-  [[ "$(cat "$VARLOCK_LOG")" == *"run --inject vars --no-redact-stdout -- "*"/db/provision database=shop"* ]]
+  [[ "$stderr" == *"bind: working for partitia/shop"* ]]
+  [[ "$stderr" == *"bound a/db for partitia/shop: URL PASSWORD"* ]]
+  [ "$(cat "$HOOK_LOG")" == "bind|db|db|partitia/shop|from-schema database=shop" ]
+  [[ "$(cat "$VARLOCK_LOG")" == *"run --inject vars --no-redact-stdout -- "*"/db/bind database=shop"* ]]
   [ ! -s "$COMPOSE_LOG" ]   # nothing started
 }
 
-@test "provision, stopped: started as up starts it (compose up -d), then provisioned" {
-  run --separate-stderr cli_call provision db </dev/null
+@test "bind, stopped: started as up starts it (compose up -d), then bound" {
+  run --separate-stderr cli_call bind db </dev/null
   [ "$status" -eq 0 ]
   grep -q -- ' up -d$' "$COMPOSE_LOG"
   [[ "$stderr" == *"compose says hello"* ]]   # compose's output is not the consumer's
   [ "$output" == $'URL=postgres://u:s3cret-value@db:5432/x\nPASSWORD=s3cret-value' ]
-  [ "$(cat "$HOOK_LOG")" == "provision|db|db|external|from-schema " ]
+  [ "$(cat "$HOOK_LOG")" == "bind|db|db|external|from-schema " ]
 }
 
-@test "provision: --json is JSON Lines, the pairs its result (the note names the keys only)" {
+@test "bind: --json is JSON Lines, the pairs its result (the note names the keys only)" {
   touch "$RUNNING_FILE"
-  ANFS_JSON=true run --separate-stderr cli_call provision db </dev/null
+  ANFS_JSON=true run --separate-stderr cli_call bind db </dev/null
   [ "$status" -eq 0 ]
   [ -z "$stderr" ]
-  [ "${lines[0]}" == '{"note":"provisioned db for db: URL PASSWORD"}' ]
+  [ "${lines[0]}" == '{"note":"bound db for db: URL PASSWORD"}' ]
   [ "${lines[1]}" == '{"result":{"URL":"postgres://u:s3cret-value@db:5432/x","PASSWORD":"s3cret-value"}}' ]
 }
 
-@test "provision: no hook is an error, and nothing starts" {
-  rm "$T/src/a/containers/db/provision"
-  run cli_call provision db </dev/null
+@test "bind: no hook is an error, and nothing starts" {
+  rm "$T/src/a/containers/db/bind"
+  run cli_call bind db </dev/null
   [ "$status" -eq 1 ]
-  [[ "$output" == *"a/db has no provision hook"* ]]
+  [[ "$output" == *"a/db has no bind hook"* ]]
   [ ! -s "$COMPOSE_LOG" ]
   [ ! -s "$HOOK_LOG" ]
 }
 
-@test "provision: a hook that fails prints nothing on stdout and exits 1" {
-  hook provision 'echo "URL=half"; exit 3'
+@test "bind: a hook that fails prints nothing on stdout and exits 1" {
+  hook bind 'echo "URL=half"; exit 3'
   touch "$RUNNING_FILE"
-  run --separate-stderr cli_call provision db </dev/null
+  run --separate-stderr cli_call bind db </dev/null
   [ "$status" -eq 1 ]
   [ -z "$output" ]
-  [[ "$stderr" == *"provisioning a/db for external failed"* ]]
+  [[ "$stderr" == *"binding a/db for external failed"* ]]
 }
 
-@test "provision: refused while another definition of the name runs" {
+@test "bind: refused while another definition of the name runs" {
   touch "$RUNNING_FILE"
   OTHER_ID=b/db
-  run cli_call provision db </dev/null
+  run cli_call bind db </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"db is already running from b/db"* ]]
   [ ! -s "$HOOK_LOG" ]
 }
 
 @test "usage: a service, a known one, settings as key=value, a sane --as" {
-  run cli_call provision </dev/null
+  run cli_call bind </dev/null
   [ "$status" -eq 64 ]
-  [[ "$output" == *"usage: pcm provision [--as NAME] <service> [setting...]"* ]]
-  run cli_call provision ghost </dev/null
+  [[ "$output" == *"usage: pcm bind [--as NAME] <service> [setting...]"* ]]
+  run cli_call bind ghost </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"unknown service 'ghost'"* ]]
-  run cli_call provision db notapair </dev/null
+  run cli_call bind db notapair </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"not a key=value setting: 'notapair'"* ]]
-  run cli_call deprovision db --as 'two words' </dev/null
+  run cli_call unbind db --as 'two words' </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"--as"* ]]
   [ ! -s "$HOOK_LOG" ]
 }
 
-@test "deprovision, running: the hook with the same env and args, its output on stderr" {
+@test "unbind, running: the hook with the same env and args, its output on stderr" {
   touch "$RUNNING_FILE"
-  run --separate-stderr cli_call deprovision db --as smoke-test database=x </dev/null
+  run --separate-stderr cli_call unbind db --as smoke-test database=x </dev/null
   [ "$status" -eq 0 ]
   [ -z "$output" ]
-  [[ "$stderr" == *"deprovision: dropping for smoke-test"* ]]
-  [ "$(cat "$HOOK_LOG")" == "deprovision|db|db|smoke-test|from-schema database=x" ]
+  [[ "$stderr" == *"unbind: dropping for smoke-test"* ]]
+  [ "$(cat "$HOOK_LOG")" == "unbind|db|db|smoke-test|from-schema database=x" ]
   [ ! -s "$COMPOSE_LOG" ]
 }
 
-@test "deprovision, stopped: not started, says what is left in place, exits 1" {
-  run cli_call deprovision db --as smoke-test database=x </dev/null
+@test "unbind, stopped: not started, says what is left in place, exits 1" {
+  run cli_call unbind db --as smoke-test database=x </dev/null
   [ "$status" -eq 1 ]
-  [[ "$output" == *"a/db is not running; what it provisioned for smoke-test (database=x) is left in place"* ]]
+  [[ "$output" == *"a/db is not running; what it bound for smoke-test (database=x) is left in place"* ]]
   [ ! -s "$COMPOSE_LOG" ]
   [ ! -s "$HOOK_LOG" ]
 }
 
-@test "deprovision: no hook is an error" {
-  rm "$T/src/a/containers/db/deprovision"
+@test "unbind: no hook is an error" {
+  rm "$T/src/a/containers/db/unbind"
   touch "$RUNNING_FILE"
-  run cli_call deprovision db </dev/null
+  run cli_call unbind db </dev/null
   [ "$status" -eq 1 ]
-  [[ "$output" == *"a/db has no deprovision hook"* ]]
+  [[ "$output" == *"a/db has no unbind hook"* ]]
 }
 
 @test "the log: key names, never a value" {
   export ANFS_LOG=on ANFS_STATE_HOME="$T/anfs/state"
   touch "$RUNNING_FILE"
-  run cli_call provision db --as smoke-test </dev/null
+  run cli_call bind db --as smoke-test </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"s3cret-value"* ]]
-  grep -q "provisioned a/db for smoke-test: URL PASSWORD" "$T/anfs/state/anfs.log"
+  grep -q "bound a/db for smoke-test: URL PASSWORD" "$T/anfs/state/anfs.log"
   not grep -q "s3cret-value" "$T/anfs/state/anfs.log"
 }
 
-@test "up's provisioning is unchanged: a dependent gets PCM_DB_* from the same hook" {
+@test "up's binding is unchanged: a dependent gets PCM_DB_* from the same hook" {
   define "$T/src/a/containers" app 'x-pcm:
   depends_on:
     db:
@@ -192,15 +192,31 @@ services:
   PROVISIONED=()
   start_deps a/app
   [ "${PROVISIONED[*]}" == "PCM_DB_URL=postgres://u:s3cret-value@db:5432/x PCM_DB_PASSWORD=s3cret-value" ]
-  [ "$(cat "$HOOK_LOG")" == "provision|db|db|app|from-schema database=app" ]
+  [ "$(cat "$HOOK_LOG")" == "bind|db|db|app|from-schema database=app" ]
 }
 
-@test "completion: provision and deprovision are commands, and take a service" {
+@test "completion: bind and unbind are commands, and take a service" {
   run cli_dispatch __complete "" </dev/null
-  [[ "$output" == *$'\n'provision* && "$output" == *$'\n'deprovision* ]]
+  [[ "$output" == *$'\n'bind* && "$output" == *$'\n'unbind* ]]
   define "$PCM_CONTAINERS_HOME" mine   # completion reads file names: the local source's here
-  run cli_dispatch __complete provision "" </dev/null
+  run cli_dispatch __complete bind "" </dev/null
   [[ "$output" == *mine* ]]
-  run cli_dispatch __complete deprovision "" </dev/null
+  run cli_dispatch __complete unbind "" </dev/null
   [[ "$output" == *mine* ]]
+}
+
+@test "the old names: pcm provision and deprovision name the new command; an old hook file fails validate" {
+  # bin/pcm asks bind_old_form before dispatching
+  grep -q '^bind_old_form "$cmd"$' "$PCM_PKG/home/.local/bin/pcm"
+  run bind_old_form provision
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"'pcm provision' is now 'pcm bind'"* ]]
+  run bind_old_form deprovision
+  [[ "$output" == *"'pcm deprovision' is now 'pcm unbind'"* ]]
+  run bind_old_form bind
+  [ "$status" -eq 0 ]
+  hook provision 'echo URL=x'
+  VALIDATE_ERRORS=0
+  run check_old_hooks a/db
+  [[ "$output" == *"a/db: error: its 'provision' hook is now 'bind' (rename the file: pcm help dependencies)"* ]]
 }

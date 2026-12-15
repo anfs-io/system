@@ -45,29 +45,27 @@ description: LGAT's rails app and what it runs on
 stacks: [lgat/base]                      # installed first
 packages: [stack/ruby, stack/rails]
 skills: [lgat/rails-conventions]
-spaces:
-  - lgat/: { status: installed }         # installed|cloned
 containers:
   - core/ui: { status: running }         # running|stopped
 machines: []                             # running|stopped
 ```
 
 - **Keys**: `version`, `description`, `stacks` and the resource directories (`packages skills
-  spaces containers machines`). Anything else is 64, naming it (`show` and `install`).
+  containers machines`). Anything else is 64, naming it (`show` and `install`). `spaces:` was a
+  kind until units/machines/08 dropped it (unused): it is 64 saying `wsm install` installs a space.
 - **An entry** is a string (`source/name`, what the tool's list prints, or a bare name) or a
   one-key map whose value may hold `status:` and nothing else. `status:` is checked against the
-  kind: `running|stopped` for containers and machines, `installed|cloned` for spaces; other kinds
-  take none (64). Absent means the tool's default after install.
+  kind: `running|stopped` for containers and machines; other kinds take none (64). Absent means the tool's default after install.
 - **`stacks:`** resolve recursively with ppm's layering rule (a stack depends on its own source or
   a lower-priority one); a cycle is 1, naming the chain. The order is depth-first, each stack
   once, dependencies first; then the kinds in anfs's order, not the manifest's: packages, skills,
-  spaces, containers, machines. Remove is the reverse.
+  containers, machines. Remove is the reverse.
 
 | Command | What |
 | --- | --- |
 | `anfs list` (`ls`) | `STACK STATUS VERSION`: every stack in every source (and installed ones whose definition is gone); STATUS `installed`, `partial`, `-` |
 | `anfs show <stack>` | `KIND RESOURCE DECLARED ACTUAL FROM`, the stacks it depends on first, after a `<stack> <version>: <description>` line (not in `--json`) |
-| `anfs install <stack>... [-y] [-t host] [--build]` | prints the plan, confirms (a stack is a group), installs kind by kind, then applies `status:` (`pcm up\|stop`, `pmm up\|stop`, `wsm repo install` for `cloned`) |
+| `anfs install <stack>... [-y] [-t host] [--build]` | prints the plan, confirms (a stack is a group), installs kind by kind, then applies `status:` (`pcm up\|stop`, `pmm up\|stop`) |
 | `anfs remove <stack>... [-y] [-t host]` (`rm`) | the reverse, from the record: lists what it removes, what it lets go of (packages, skills: their tool removes each once nobody else asks) and what it keeps (and why), confirms |
 | `anfs path <stack>` | the stack's directory |
 | `anfs src install <source>...` | every resource of a source, tool by tool (what `anfs install <source>` was) |
@@ -86,11 +84,9 @@ reinstalled: what is there is claimed by `stack:core/system`, and a tracker with
 `manual`, so `anfs remove system` would keep it; implode removes it anyway). Tests:
 `packages/anfs/tests/system.bats`.
 
-- Each claimless kind's tool runs once with every resource of that kind still missing (`wsm
-  install`, `pcm install`, `pmm install`); packages and skills, once per stack (below). A resource already there is
-  not reinstalled; a `partial` spaces entry is (wsm links what is missing).
-- A `spaces:` entry is a wsm spec: an id (`lgat/tech`) or a prefix (`lgat/`). A prefix is
-  `installed` when it has spaces and every one is, `partial` when some are, absent when none.
+- Each claimless kind's tool runs once with every resource of that kind still missing (`pcm
+  install`, `pmm install`); packages and skills, once per stack (below). A resource already there
+  is not reinstalled.
 - A tool not installed for a kind the stack has is 69 (`ppm install core/<tool>`), checked with
   the plan, before anything runs, unless the packages it installs (its own or its stacks') hold
   the tool (a package of its name: `system`'s `core/pcm` for `core/ui`); that tool is checked
@@ -115,7 +111,7 @@ reinstalled: what is there is claimed by `stack:core/system`, and a tracker with
   is anfs's, and they never read anything into it.
   (A bare-name package with a layer not installed gets that layer: ppm resolves it.)
 - What is there is asked of each tool with `--json` ("Lists and --json"): `ppm list --status=installed,outdated,gone`
-  (`status` not null), `psm list` (`ok`, `partial`; a skill under its `skill` and each of its `asked` addresses), `wsm list` (`ok`, `partial`; every row, for prefixes), `pcm list`
+  (`status` not null), `psm list` (`ok`, `partial`; a skill under its `skill` and each of its `asked` addresses), `pcm list`
   (`status` not null nor `shadowed`), `pmm list` (`running`, `stopped`). A bare name matches any
   source's.
 
@@ -331,12 +327,19 @@ toolkit: write                              # the toolkit API (anfs rpc): read o
   a project's compose services without `-s`; compose logs reads the containers the file defines,
   so one-offs are out unless `-s` names one (then `podman logs`). No containers is 1. The zsh
   `podman compose --pcm logs` goes through `compose_wrapper` to it. Agents use `pcm logs`.
-- **Provisioning for a consumer outside pcm** (`pcm provision|deprovision <service> [--as NAME]
-  [key=value...]`, `lib/pcm/provision.sh`): the hook through `hook_run` (`lib/pcm/deps.sh`), the
-  one `up` and `remove` use for a dependent, with `PCM_DEPENDENT` the `--as` name (`external`).
-  provision starts the service with `compose_command up` when it is not running, then
-  `wait_healthy`; stdout is `hook_pairs` (the KEY=VALUE lines), `--json` an object. Values are
-  never logged, only key names. deprovision never starts the service (exit 1, left in place).
+- **Binding** (units/machines/08: service binding, Cloud Foundry's and Kubernetes' term; pmm keeps
+  `provision`, configuring inside a guest). A dependency's hooks are the executable files `bind`
+  (on a dependent's `up`, once healthy: KEY=VALUE lines, exported as `PCM_<DEP>_<KEY>`; `bind_dep`
+  in deps.sh) and `unbind` (on a dependent's `remove` only: `down` keeps the data and the
+  credentials). Until pcm 0.11 they were `provision`/`deprovision`: a definition with an old one
+  fails validate (`check_old_hooks`), and `pcm provision`/`deprovision` exit 64 naming the new
+  command (`bind_old_form`); no alias.
+- **Binding a consumer outside pcm** (`pcm bind|unbind <service> [--as NAME] [key=value...]`,
+  `lib/pcm/bind.sh`): the hook through `hook_run` (`lib/pcm/deps.sh`), the one `up` and `remove`
+  use for a dependent, with `PCM_DEPENDENT` the `--as` name (`external`). bind starts the service
+  with `compose_command up` when it is not running, then `wait_healthy`; stdout is `hook_pairs`
+  (the KEY=VALUE lines), `--json` an object. Values are never logged, only key names. unbind never
+  starts the service (exit 1, left in place).
 - Core's own service is `containers/ui` (anfs-ui, see Repository Layout): built from its
   `Containerfile` (`build: target: dev`), the service directory mounted read-only at `/app`, its
   port on `127.0.0.1` unless its `.env.schema`'s `ANFS_UI_BIND` says otherwise; `toolkit: write`.
@@ -387,6 +390,11 @@ machines/images/<name>/        an image: image.yml and everything its build read
 - **`shell` logs in, `exec` runs a command** (`pmm exec web1 -- uname -a`); `shell web1 -- cmd`
   is `exec`, as pcm's. **Snapshots are a group**: `pmm snapshot list|create|remove`; `pmm reset <machine>
   [snapshot]` goes back to one.
+- **`pmm logs <machine> [-f] [-n N] [--provision]`** (units/machines/08): its logs live in
+  `$PMM_STATE_HOME/logs/machine-<flat name>/` (`mach_log_dir`), kept across `down` and taken by
+  `remove`: qemu's serial console (`serial.log`); tart has no serial console, so `tart.log` is
+  pmm's own log of the tart run, and the help says so; `--provision` is the last provision run's
+  log. One that is not there yet exits 1 (`has no <x> log yet`).
 - **A machine stays on the build it was created from.** `state.yml` beside its disk records the
   image, arch, backend, build key, user and ssh key, and everything after it is made reads that, so
   a machine does not need its image's definition, or its own, to be stopped, reached or removed.
@@ -793,19 +801,27 @@ help` documents the commands.
   trailing `/`) is every space at or under it. The first segment is the source when it is the
   alias of a source with `spaces/` (an alias wins over another source's top-level directory of the
   same name); otherwise the spec is a path, from the highest-priority source that has it.
-  Installing a space installs its dependencies, never the spaces above it. A spec that names
+  Installing a space installs only it (a space has no dependencies since units/machines/08),
+  never the spaces above it. A spec that names
   nothing fails before anything is touched.
-- **`space.yml`**: `depends:` (ids, or paths resolved from the declaring source down, as ppm's
-  layering rule; a bare `org` is `<this source>/org`, never a sibling) and `repositories: [{url,
-  path?, ref?}]`, cloned into the space's directory (a path left out is git's name for it). A
+- **`space.yml`**: `repositories: [{url, path?}]`, cloned into the space's directory (a path left out is git's name for it). A
   repository's id is `<space id>/<path>`; a path that leaves the space, lies inside a child space or
   holds one is `invalid` (warned, counted as failed), so the longest prefix of an id that is a
   space is its space (`_repo_split`). Cloned with `anfs_repo_clone` (`lib/anfs/repo.sh`; a failed
-  clone or checkout of the ref leaves nothing). Install never pulls (wsm never calls
+  clone leaves nothing). Install never pulls (wsm never calls
   `anfs_repo_update`: what is checked out is the user's), and never deletes a clone.
-- **`space.yml`'s `links:` and `files:`** are a package's vocabulary (`lib/anfs/manifest.sh`,
-  "package.yml" above), over the space's own files: `docs/` is one link, `{path, platforms}` only
-  on those platforms, `{src, dest?}` a link out of the tree, `files:` copies.
+- **What units/machines/08 dropped** (no space used them; wsm 0.17): `depends:`, `files:`, a
+  repository's `ref:`, and every `links:` entry but `{src, dest?}` (`docs/`, `{path, platforms}`).
+  Each is an error row of wsm's yq (`WSM_MF_EXTRA`, beside lib/anfs/manifest.sh's read), so a
+  space.yml that has one is `invalid` (NOTE its first error) and `wsm install` fails it, every
+  error said, each naming what to do instead. wsm no longer uses `anfs_resolve` (`_space_deps` is
+  gone), nor lib/anfs/files.sh's copies.
+- **`space.yml`'s `containers:` and `machines:`**: references, as a stack's lists (a name or
+  `source/name`; any other form, or not a list, is `invalid`). wsm shows them (`wsm ls <id>
+  --json`: `containers`, `machines`, as written) and never starts them: `pcm up`/`pmm up` do
+  (units/machines/08, decision 4).
+- **`space.yml`'s `links:`** are read with a package's vocabulary (`lib/anfs/manifest.sh`,
+  "package.yml" above), but only `{src, dest?}`, a link out of the tree, is a space's.
   - `{src, dest?}`: `src` has `~` and `$NAME`/`${NAME}` expanded from the environment (no `eval`),
     a relative one is from the space's directory; `dest` defaults to `src`'s basename and must
     stay inside the space. Made **relative** with `anfs_link_one`; an absolute link that resolves
@@ -818,15 +834,9 @@ help` documents the commands.
     the way` fail the entry, `-f` moves them aside as for files. `remove` deletes one only while it
     still resolves to `src`. They overlap with ovm's vault links into a space; a dest and an ovm
     link at one path meet as `in the way` on whichever comes second.
-  - `files:` are copied when missing (after the links, before the clones), never touched again,
-    left by `remove`. A missing or in-the-way copy counts in `wsm ls` (`partial`); one that
-    differs does not. `wsm ls <id> --json` adds `copies: [{path, status}]`.
-  - A refused manifest (every refusal of a package's, plus wsm's own:
-    a directory link that holds, is or lies in a child space or a repository; a directory link
-    at a hidden directory when the space declares `skills:`, where the CLI writes; `space.yml` in
-    `files:` or a path entry) makes the space `invalid` in `wsm ls` (its first error the NOTE) and
-    `wsm install` fails it with every error, nothing linked.
-  - The leftover walk never enters a directory link (a mirror that is a link is skipped).
+  - A refused manifest (every refusal of a package's, plus wsm's own above) makes the space
+    `invalid` in `wsm ls` (its first error the NOTE) and `wsm install` fails it with every error,
+    nothing linked.
 - **`space.yml`'s `skills:`** (`[<address> | {repo, skills?}]`): agent skills in the space's
   directory. A string is psm's address ("psm: skills"): a source's skill is **linked** at
   `<dir>/.agents/skills/<name>` and in each installed harness's project folder
@@ -900,15 +910,12 @@ help` documents the commands.
     source` row.
   - The old `~/.local/state/wsm/installed/` trackers are neither read nor deleted.
 - **`wsm ls [SPEC]`**: `SPACE STATUS DIR NOTE`. STATUS is null (not installed), `ok`, `partial`
-  (NOTE counts `missing`, `wrong`, `in the way`, `leftover`; `links:` and `files:` count in the
-  first three), `invalid` (its manifest is refused; NOTE is the first error) or `not in the
+  (NOTE counts `missing`, `wrong`, `in the way`, `leftover`; `links:` count in the first three), `invalid` (its manifest is refused; NOTE is the first error) or `not in the
   source`. `wsm ls <id> --json` adds `files: [{file, status}]` (the check's states
-  plus `leftover`, relative to the space) and `links: [{dest, src, status}]`. The installed
-  spaces' `links:` are read with one yq per run. `copies` (`[{path, status}]`) is the space's
-  `files:`. `wsm status` is gone; drift across the machine is `anfs status` (linker plan 03).
+  plus `leftover`, relative to the space), `links: [{dest, src, status}]`, `containers` and
+  `machines`. The installed spaces' `links:` are read with one yq per run. `wsm status` is gone; drift across the machine is `anfs status` (linker plan 03).
 - **wsm acts only on what it derives from the source**: the spaces' files (links), their
-  leftovers, the repository paths, `links:` dests, `files:` copies (made when missing, never
-  changed or removed after), the skill directories and lock the skills CLI writes for declared
+  leftovers, the repository paths, `links:` dests, the skill directories and lock the skills CLI writes for declared
   skills, and `space.yml`. The user's files, their links and other tools' (ovm's links into
   vaults) are never listed, changed or removed.
 - **A space's id** (`id:` in `space.yml`, "Events" below): `wsm new` writes one, `wsm id [SPEC]`
@@ -1659,7 +1666,7 @@ The keys, which are the interface:
 | `pmm image list` | `image` (`source/name`; the plain name: the definition is gone), `status` (`built`, `stale`, `unbuilt`, `shadowed`), `arch` (null: not built), `built` (when), `held` (a list: `web1`, `web1@s1`); `key`, `disk` (a tart build: its VM's name), `backend`, `user`, `sshkey`, `tested` (true when this build passed `image test`) (`--columns`/`--json` only) |
 | `pmm network list` | `network` (`source/name`; the plain name: made with `network create`, or the definition is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |
 | `psm list` | `skill` (the address as recorded, canonical: `<source>/<name>`, `owner/repo`, `owner/repo:<name>`), `status` (`ok`, `partial`, `missing`, `replaced`, `moved`: its skill is elsewhere now, `psm sync` links it; `missing src`, `waiting`, `unknown`; with `--all` also null: a source's skill not installed, and `shadowed`), `how` (`link`, `npx`), `by` (`manual`, `stack:<source>/<stack>`, comma-separated), `name`, `path` (the skill's directory as last linked, or the npx repo), `asked` (a list: the addresses it was asked for by), `ref` (a link: the source's commit; npx: its version; null: unknown) (the last four `--json` only) |
-| `wsm list` | `space` (the id: `lgat`, `lgat/tech/web`), `status` (`ok`, `partial`, `not in the source`, `invalid`: space.yml's `links:` or `files:` refused, the note its first error; null: not installed), `dir` (null: not installed), `note` (`2 missing, 1 leftover`: the counts of `missing`, `wrong`, `in the way` and `leftover`, then `coordinator outdated`; then `no id`, `invalid id`, `duplicate id (also <space>)`), `missing`, `wrong`, `in_the_way`, `leftover` (counts, `--json` only), `id` (the space's `id:`; null: none); `wsm list <id> --json` adds `files` (`[{file, status}]`) and `links` (`[{dest, src, status}]`: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`) |
+| `wsm list` | `space` (the id: `lgat`, `lgat/tech/web`), `status` (`ok`, `partial`, `not in the source`, `invalid`: space.yml refused (a `links:` entry, a dropped key, a `containers:`/`machines:` entry), the note its first error; null: not installed), `dir` (null: not installed), `note` (`2 missing, 1 leftover`: the counts of `missing`, `wrong`, `in the way` and `leftover`, then `coordinator outdated`; then `no id`, `invalid id`, `duplicate id (also <space>)`), `missing`, `wrong`, `in_the_way`, `leftover` (counts, `--json` only), `id` (the space's `id:`; null: none); `wsm list <id> --json` adds `files` (`[{file, status}]`), `links` (`[{dest, src, status}]`: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`), `containers` and `machines` (the names as written) |
 | `wsm skill list` | `skill` (`<space id>/<name>`; `<space id>/*` for a whole remote repo), `status` (`ok`, `partial`, `missing`, `waiting`: no agent yet, `*`; a linked one `replaced`, `missing src`; null: the space is not installed), `repo` (as the CLI is given it: a path resolved; a linked skill's address), `space`, `name` (the last three `--json` only) |
 | `wsm repo list` | `repository` (`<space id>/<path>`), `status` (a clone's state, below; `missing`, `not a repo`, `not installed`, `no path`, `invalid`), `url`, `ahead`, `space`, `path`, `dir` (the clone's path; null while its space is not installed) (the last four `--json` only) |
 | `anfs list` | `stack` (`source/name`), `status` (`installed`; `partial`: a record whose resources are not all there; null: not installed), `version` (the source's stack.yml) |
@@ -2998,7 +3005,7 @@ the docs' `units/machines/06-lookup`):
 2. **The same name in two origins: the higher wins**; the others are shadowed (listed, never what
    the bare name means). `source/name` names exactly that one.
 3. **A dependency resolves in the dependent's origin or a lower one**, bare or qualified: ppm's
-   `depends:`, wsm's `depends:`, a stack's `stacks:`, pmm's image `from:`, pcm's
+   `depends:`, a stack's `stacks:`, pmm's image `from:`, pcm's
    `x-pcm.depends_on`. A source never depends on what only a higher source (or `local`) has.
 4. **Layering is ppm's alone** (`ANFS_RESOLVE_LAYERS`): when a package exists in multiple repos,
    each copy is a layer:

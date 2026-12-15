@@ -4,7 +4,7 @@
 
 # `pcm implode [-y]`: delete everything pcm has created on this machine, whichever definition it
 # came from. Unlike remove it works from the runtime labels, not the definitions, so containers
-# whose definition is gone (a source removed, a link dangling) go too. Deprovision hooks are not
+# whose definition is gone (a source removed, a link dangling) go too. Unbind hooks are not
 # run: whatever they would undo lives in a dependency that is being deleted as well.
 #   - every container labelled io.pcm.name, and the pods, compose networks and volumes of those projects
 #   - the shared network

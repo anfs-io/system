@@ -5,7 +5,7 @@
 cli_topic services "What a <service> is: names, sources, labels, logs"
 cli_topic projects "A compose.yml of your own: a project, <project>/<service>"
 cli_topic manifest "container.yml: version, description, memory and the rest"
-cli_topic dependencies "x-pcm.depends_on, and the provision hooks that feed a service"
+cli_topic dependencies "x-pcm.depends_on, and the bind hooks that feed a service"
 cli_topic ingress "x-pcm.ingress: a hostname route through the proxy"
 cli_topic one-offs "pcm run: a one-off container of a service"
 cli_topic configuration ".env.schema, varlock, local.env and fnox"
@@ -109,25 +109,31 @@ A service's compose.yml may declare other pcm services it needs:
 
 `pcm up` starts any that aren't running, waits for them to be healthy,
 attaches the service to the shared network and runs the dependency's
-`provision` hook (if present) with the settings as key=value args. Each
+`bind` hook (if present) with the settings as key=value args. Each
 KEY=VALUE line the hook prints is exported to the service's compose as
 PCM_<DEP>_<KEY>, e.g. PCM_POSTGRES_URL. A value already set in the
-environment wins. `pcm remove` runs the dependency's `deprovision` hook (if
-present) with the same settings.
+environment wins. `pcm remove` runs the dependency's `unbind` hook (if
+present) with the same settings; `pcm down` does not: a stopped service
+keeps its data and its credentials.
 
-Provisioning for a consumer outside pcm (an app run on the host):
+The hooks are executable files beside the dependency's compose.yml, `bind`
+and `unbind` (service binding, as Cloud Foundry and Kubernetes say it).
+Until pcm 0.11 they were `provision` and `deprovision`: a definition that
+still has one fails validate, naming the new file.
 
-  pcm provision postgres --as partitia/shop database=shop  # URL=... HOST=...
-  pcm deprovision postgres --as partitia/shop database=shop
+Binding a consumer outside pcm (an app run on the host):
 
-provision starts the service if it is not running (as `pcm up` does), waits
-for it to be healthy and runs its provision hook as up does for a dependent:
+  pcm bind postgres --as partitia/shop database=shop    # URL=... HOST=...
+  pcm unbind postgres --as partitia/shop database=shop
+
+bind starts the service if it is not running (as `pcm up` does), waits
+for it to be healthy and runs its bind hook as up does for a dependent:
 under varlock, with PCM_DEPENDENT set to the --as name (default: external)
 and the key=value args as its settings. stdout is only the hook's KEY=VALUE
 lines (--json: one object); they are secrets, so only their names are
 logged. The args are the command line, which the log records: settings, not
-secrets. deprovision never starts the service: when it is not running, what
-it provisioned is left in place and it exits 1. Either exits 1 with no hook.
+secrets. unbind never starts the service: when it is not running, what it
+bound is left in place and it exits 1. Either exits 1 with no hook.
 EOF
 }
 
@@ -147,7 +153,7 @@ It is routed by the active proxy: the definition with `x-pcm.provides:
 proxy`, or the one PCM_PROXY names when several do. The service implicitly
 depends on it, so `pcm up` starts the proxy first. The proxy's `labels` hook
 gets the ingress as key=value args and prints the labels pcm sets on the
-container; its `provision` hook prints the URL, exported as PCM_INGRESS_URL.
+container; its `bind` hook prints the URL, exported as PCM_INGRESS_URL.
 EOF
 }
 
@@ -166,7 +172,7 @@ EOF
 topic_configuration() {
   cat <<'EOF'
 A service's .env.schema declares every variable its compose.yml uses, with
-types and defaults. pcm runs compose and provision hooks through `varlock
+types and defaults. pcm runs compose and the bind hooks through `varlock
 run` from the service directory, so values resolve as environment > .env >
 .env.schema defaults, and invalid values stop the command.
 

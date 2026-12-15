@@ -45,11 +45,11 @@ remove_summary() {
   while IFS= read -r spec; do
     [[ -n "$spec" ]] || continue
     dep=$(dep_canon "$id" "$spec") || continue
-    has_hook deprovision "$dep" || continue
+    has_hook unbind "$dep" || continue
     if [[ -n "$(project_containers "$dep")" ]]; then
-      echo "  deprovision  $dep $(dep_settings "$id" "$spec" | paste -sd ' ' -)"
+      echo "  unbind       $dep $(dep_settings "$id" "$spec" | paste -sd ' ' -)"
     else
-      echo "  deprovision  $dep is not running; what it provisioned is left in place"
+      echo "  unbind       $dep is not running; what it bound is left in place"
     fi
   done < <(service_deps "$id")
 
@@ -61,7 +61,7 @@ remove_summary() {
 # `pcm remove <service>... [-y] [-f|--force]`: stop the services and delete everything pcm created
 # for them — containers (`pcm run`'s one-offs too), networks, anonymous volumes, images compose built, their data dir and
 # generated override, what pcm recorded for them (state.env) — and run each dependency's
-# deprovision hook. Running dependents are stopped first, which needs --force. The definition, its
+# unbind hook. Running dependents are stopped first, which needs --force. The definition, its
 # local.env and its source are never touched.
 cmd_remove() {
   local yes=${CLI_OPT[yes]:-false} force=${CLI_OPT[force]:-false} arg id
@@ -130,13 +130,13 @@ cmd_remove() {
       }
     fi
 
-    # After the service is down, so nothing holds what is being deprovisioned open
+    # After the service is down, so nothing holds what is being unbound open
     while IFS= read -r spec; do
       [[ -n "$spec" ]] || continue
       dep=$(dep_canon "$id" "$spec") || continue
-      has_hook deprovision "$dep" || continue
+      has_hook unbind "$dep" || continue
       [[ -n "$(project_containers "$dep")" ]] || continue
-      run_hook deprovision "$id" "$dep" "$spec" >&2 || { anfs_warn "deprovisioning $dep for $id failed"; rc=1; }
+      run_hook unbind "$id" "$dep" "$spec" >&2 || { anfs_warn "unbinding $dep for $id failed"; rc=1; }
     done < <(service_deps "$id")
     edges_unpublish "$id" || rc=1
 

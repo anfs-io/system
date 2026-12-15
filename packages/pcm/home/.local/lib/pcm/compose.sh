@@ -4,7 +4,7 @@
 
 # up and down as a person runs them (cmd_up, cmd_down; 06's A): a line per service, a summary,
 # next:, and what podman compose prints in the run's log (anfs_run; -v shows it). The podman
-# wrapper and provision keep compose's own output (PCM_ITEMS unset).
+# wrapper and bind keep compose's own output (PCM_ITEMS unset).
 PCM_ITEMS=false
 
 # A service's line in an up or down: the item, and a failure counted (PCM_FAILED)

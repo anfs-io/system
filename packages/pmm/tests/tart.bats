@@ -28,8 +28,13 @@ teardown() {
   [ "$(state_get m1 .boot.user)" = admin ]
   [ -z "$(held mac)" ]
   [ "$(mach_address m1)" = 192.168.64.9 ]
+  # logs: tart has no serial console; pmm's own log of the run, kept after down
+  [ -f "$PMM_STATE_HOME/logs/machine-m1/tart.log" ]
+  echo "tart ran" > "$PMM_STATE_HOME/logs/machine-m1/tart.log"
   run cli_call down m1
   [ "$(mach_state m1)" = stopped ]
+  run cli_call logs m1
+  [ "$output" = "tart ran" ]
 }
 
 @test "the macOS limit: a third running guest is refused before anything is cloned" {

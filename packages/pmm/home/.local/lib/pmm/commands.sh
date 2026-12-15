@@ -43,6 +43,15 @@ options go on to ssh" \
   --alias ssh --passthrough --opt "-u --user USER: As that user" --arg "machine" --arg "[cmd...]"
 cli_cmd exec "Run a command in a running machine: <machine> -- <cmd>..." \
   --passthrough --opt "-u --user USER: As that user" --arg "machine" --arg "cmd..."
+cli_cmd logs "What a machine's last up logged
+
+What the machine's last up logged, kept after it stops. qemu: the guest's
+serial console (boot, kernel, what the guest writes there). tart has no
+serial console: on tart it is pmm's own log of the run (what tart run
+printed). Not the guest's journal: pmm exec <machine> -- journalctl" \
+  --opt "-f --follow: Keep following" --opt "-n --lines N: The last N lines" \
+  --opt "--provision: The provision steps' log instead" --arg "machine" \
+  --example "pmm logs web1 -f" --example "pmm logs --provision web1"
 cli_cmd ps "Running machines: NAME ARCH BACKEND PID SSH FROM
 
 Running machines: NAME ARCH BACKEND PID SSH FROM. In a project, its

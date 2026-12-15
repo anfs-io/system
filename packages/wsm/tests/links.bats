@@ -2,8 +2,8 @@
 # links: in space.yml: the vocabulary a package.yml has (lib/anfs/manifest.sh). {src, dest} links
 # out of the tree, relative (anfs_link_one), states ok, missing, missing src, wrong, in the way; -f
 # moves what is in the way aside; remove takes a link only while it still points at its src.
-# Directory links, path entries with platforms, files: copies; a refused manifest makes the space
-# invalid.
+# Directory links, path entries, platforms: and files: went with units/machines/08 (no space used
+# them): each makes the space invalid, as a refused manifest does.
 # Run: bats packages/wsm/tests/links.bats
 
 load helper
@@ -166,100 +166,33 @@ EOF
   [[ "$output" == *"#skills:"* ]]
   [[ "$output" == *"#links:"* ]]
   [[ "$output" == *'$VAR expanded'* ]]
-  [[ "$output" == *"#files:"* ]]
+  [[ "$output" == *"#containers: [postgres]"* && "$output" == *"#machines: [debian-13]"* ]]
+  [[ "$output" != *"#files:"* && "$output" != *"depends"* && "$output" != *"ref:"* && "$output" != *"platforms"* ]]
   [[ "$output" != *"absolute"* ]]
   [ "$(yq -r '.repositories | length' "$T/srcs/acme/spaces/fresh/space.yml")" = 0 ]
 }
 
-# --- linker 02: directory links, platforms, files: -------------------------------------------
+# --- what went (units/machines/08): directory links, path entries, platforms:, files: ----------
 
-@test "a directory link: one link, ok in ls; a file added in the source is there; the leftover walk does not enter it" {
-  space_def acme tech <<<'links: [docs/]'
+@test "a directory link, a path entry with platforms: and files: make the space invalid, each said" {
   space_file acme tech/docs/a.md a
-  space_file acme tech/notes.md n
-  run wsm install acme/tech
-  [ "$status" -eq 0 ]
-  [ -L "$H/docs" ] && [[ "$(readlink "$H/docs")" != /* ]] && [ -L "$H/notes.md" ]
-  space_file acme tech/docs/b.md b
-  [ "$(cat "$H/docs/b.md")" = b ]
-  # a dangling link inside the source's directory is the source's, not a leftover
-  ln -s nowhere "$T/srcs/acme/spaces/tech/docs/dangling"
-  run wsm ls acme/tech
-  [[ "$output" == *$'\tok\t'* ]]
-  [ "$(wsm ls acme/tech --json | yq -p json -r '.[0].files[] | select(.file == "docs") | .status')" = ok ]
-  run wsm install acme/tech
-  [ -L "$T/srcs/acme/spaces/tech/docs/dangling" ]
-  wsm remove -y acme/tech >/dev/null
-  [ ! -e "$H/docs" ] && [ -f "$T/srcs/acme/spaces/tech/docs/a.md" ]
-}
-
-@test "a directory link holding a child space, or a hidden directory with skills:, is invalid" {
-  space_def acme tech <<<'links: [team/]'
-  space_def acme tech/team/web <<<'repositories: []'
-  run wsm ls acme/tech
-  [[ "$output" == *$'\tinvalid\t'*"the directory link team/ holds the space acme/tech/team/web"* ]]
-  run wsm install acme/tech
-  [ "$status" -eq 1 ]
+  space_file acme tech/local.conf l
   space_def acme tech <<'EOF'
-links: [.agents/]
-skills: [{repo: owner/repo}]
+links:
+  - docs/
+  - {path: notes.md, platforms: [linux]}
+  - {src: ~/x, platforms: [macos]}
+files: [local.conf]
 EOF
-  space_file acme tech/.agents/x x
-  run wsm ls acme/tech
-  [[ "$output" == *"where the skills CLI writes"* ]]
-}
-
-@test "a path entry with platforms: [linux] on macOS is not linked and not counted missing" {
-  space_def acme tech <<<'links: [{path: linux.conf, platforms: [linux]}]'
-  space_file acme tech/linux.conf l
-  space_file acme tech/all.conf a
-  run wsm install acme/tech
-  [ "$status" -eq 0 ]
-  [ ! -e "$H/linux.conf" ] && [ -L "$H/all.conf" ]
-  run wsm ls acme/tech
-  [[ "$output" == *$'\tok\t'* ]]
-}
-
-@test "files: copied when missing, then left; differs is not partial, missing is; remove leaves it" {
-  space_def acme tech <<<'files: [local.conf]'
-  space_file acme tech/local.conf defaults
-  run wsm install acme/tech
-  [ "$status" -eq 0 ]
-  [ -f "$H/local.conf" ] && [ ! -L "$H/local.conf" ]
-  echo mine > "$H/local.conf"
-  wsm install acme/tech >/dev/null
-  [ "$(cat "$H/local.conf")" = mine ]
-  run wsm ls acme/tech
-  [[ "$output" == *$'\tok\t'* ]]
-  [ "$(wsm ls acme/tech --json | yq -p json -r '.[0].copies[0].status')" = differs ]
-  rm "$H/local.conf"
-  run wsm ls acme/tech
-  [[ "$output" == *$'\tpartial\t'*"1 missing"* ]]
-  wsm install acme/tech >/dev/null
-  [ "$(cat "$H/local.conf")" = defaults ]
-  wsm remove -y acme/tech >/dev/null
-  [ "$(cat "$H/local.conf")" = defaults ] && [ ! -e "$H/space.yml" ]
-}
-
-@test "files: in the way fails the space before anything is linked; -f moves it aside" {
-  space_def acme tech <<<'files: [local.conf]'
-  space_file acme tech/local.conf defaults
-  mkdir -p "$H/local.conf"
   run wsm install acme/tech
   [ "$status" -eq 1 ]
-  [[ "$output" == *"in the way: ~/spaces/acme/tech/local.conf (a directory)"* ]]
+  [[ "$output" == *"links: docs/: only {src, dest}"* ]]
+  [[ "$output" == *"links: notes.md: only {src, dest}"* ]]
+  [[ "$output" == *"links: an entry: only {src, dest}"* ]]
+  [[ "$output" == *"files: is gone (no space used it)"* ]]
   [ ! -e "$H/space.yml" ]
-  run wsm install -f acme/tech
-  [ "$status" -eq 0 ]
-  [ "$(cat "$H/local.conf")" = defaults ]
-  [ -d "$XDG_STATE_HOME/wsm/backup/acme/tech/local.conf" ]
-}
-
-@test "space.yml in files: is refused" {
-  space_def acme tech <<<'files: [space.yml]'
-  run wsm install acme/tech
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"space.yml is how wsm knows the space is installed"* ]]
+  run wsm ls acme/tech
+  [[ "$output" == *$'\tinvalid\t'* ]]
 }
 
 @test "wsm add makes a relative link through anfs_link_one" {

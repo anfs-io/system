@@ -244,7 +244,7 @@ mach_provision() {
   while IFS= read -r e; do
     [[ -z "$e" || " ${PROV_ENV[*]%%=*} " == *" ${e%%=*} "* ]] || PROV_ENV+=("$e")
   done < <(mach_env "$id")
-  log="$PMM_STATE_HOME/logs/machine-$(mach_flat "$name")"
+  log=$(mach_log_dir "$name")
   mkdir -p "$log"
   log="$log/provision.log"
   : > "$log"

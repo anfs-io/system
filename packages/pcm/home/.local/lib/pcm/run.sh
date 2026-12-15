@@ -5,13 +5,13 @@
 # `pcm run <service> [-s NAME] [-u USER] [--keep] [--] [cmd...]` is `podman compose run` with what
 # `pcm up` gives the service: its compose.yml and pcm's override (the one-off's own file, see
 # compose_flags: labelled io.pcm.oneoff, no ingress labels, no network alias), its env (the schema,
-# local.env, state.env, fnox, what its dependencies' provision hooks print). It is named
+# local.env, state.env, fnox, what its dependencies' bind hooks print). It is named
 # <name>-run-<hex> and removed on exit unless --keep. The commands that mean the service's own
 # containers leave one-offs out (label!=io.pcm.oneoff); ps shows them, show names the kept ones,
 # remove and implode delete them. A stock image has no `pcm run`: `podman run --rm <image>`.
 #
 # What it starts first is what the definition says it requires, as up starts it: x-pcm.depends_on
-# (started, waited for, provisioned) but not the implicit proxy and edges of an ingress service (a
+# (started, waited for, bound) but not the implicit proxy and edges of an ingress service (a
 # one-off gets no route), and the compose service's own depends_on, started through the service's
 # ordinary override when not running. The one-off itself runs --no-deps.
 

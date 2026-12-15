@@ -115,6 +115,8 @@ esac
 
 # `pcm snapshot <service> [name]` was the command before the group: an error naming the new one
 [[ "$cmd" != snapshot ]] || snapshot_old_form "$@"
+# `pcm provision`/`deprovision` are bind/unbind since 0.11 (bind.sh)
+bind_old_form "$cmd"
 
 # __compose is the podman wrapper's plumbing (pcm.sh), not a command
 if [[ "$cmd" == "__compose" ]]; then

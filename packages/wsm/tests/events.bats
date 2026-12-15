@@ -9,7 +9,7 @@ setup() {
   wsm_setup
   mksource acme >/dev/null
   space_def acme <<<'repositories: []'
-  space_def acme main/tech <<<'depends: [acme]'
+  space_def acme main/tech <<<'repositories: []'
   space_def acme main/org <<<'repositories: []' 
   CALLS="$BATS_TEST_TMPDIR/calls"
   REGISTRATIONS="$XDG_STATE_HOME/anfs/callbacks/wsm.yml"
@@ -24,7 +24,7 @@ SH
 }
 
 @test "install emits once, with every space that became installed; the root space is its alias" {
-  run wsm install acme/main/tech
+  run wsm install acme acme/main/tech
   [ "$status" -eq 0 ]
   run cat "$CALLS"
   [ "$output" = "heard space.installed acme acme/main/tech" ]
@@ -72,7 +72,7 @@ SH
 }
 
 @test "implode emits remove, and the registrations outlive wsm's state" {
-  wsm install acme/main/tech >/dev/null
+  wsm install acme acme/main/tech >/dev/null
   rm "$CALLS"
   run wsm implode -y
   [ "$status" -eq 0 ]
@@ -82,14 +82,14 @@ SH
   # They are the listener's, kept by anfs: a later install is heard without registering again
   [ -f "$REGISTRATIONS" ]
   rm "$CALLS"
-  wsm install acme/main/tech >/dev/null
+  wsm install acme acme/main/tech >/dev/null
   run cat "$CALLS"
   [ "$output" = "heard space.installed acme acme/main/tech" ]
 }
 
 @test "a listener that fails or is gone does not fail the command" {
   printf 'test/broken: false\ntest/gone: no-such-command x\ntest/listener: listener heard\n' > "$REGISTRATIONS"
-  run wsm install acme/main/tech
+  run wsm install acme acme/main/tech
   [ "$status" -eq 0 ]
   [[ "$output" == *"callback of test/broken for wsm space.installed failed"* ]]
   [[ "$output" != *"test/gone"* ]]

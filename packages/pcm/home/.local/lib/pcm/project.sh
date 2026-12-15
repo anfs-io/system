@@ -185,7 +185,7 @@ services:
 #   data: {}
 # x-pcm:                           pcm's keys; podman compose ignores them
 #   depends_on:                    catalog services this project needs (pcm list -a)
-#     postgres: {database: app}    settings for its provision hook
+#     postgres: {database: app}    settings for its bind hook
 #   ingress: {hosts: [app.localhost], service: $name, port: 80}
 EOF
   anfs_info "Wrote $f"

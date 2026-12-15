@@ -1,6 +1,6 @@
 ---
 name: pcm-containers
-description: Create or edit pcm (Personal Container Manager) container definitions — the compose.yml, .env.schema, optional provision hook and README in an anfs source (a repo's containers/<name>/, or ~/.config/pcm/containers/<name>/). Use when the user wants to add a new container/service to pcm, wire one service to another (x-pcm.depends_on, e.g. "give it a postgres database"), write or fix an .env.schema, or make `pcm validate` pass.
+description: Create or edit pcm (Personal Container Manager) container definitions — the compose.yml, .env.schema, optional bind hook and README in an anfs source (a repo's containers/<name>/, or ~/.config/pcm/containers/<name>/). Use when the user wants to add a new container/service to pcm, wire one service to another (x-pcm.depends_on, e.g. "give it a postgres database"), write or fix an .env.schema, or make `pcm validate` pass.
 ---
 
 # pcm container definitions
@@ -48,7 +48,7 @@ app}`), so `podman compose` still runs it. `pcm init` writes a starter; `pcm up`
 Write a definition (below) only for a service shared across apps.
 
 Before writing a new one, read an existing definition as a model:
-`postgres` and `valkey` (shared dependencies with provision hooks), `twenty` (depends on
+`postgres` and `valkey` (shared dependencies with bind hooks), `twenty` (depends on
 both, several compose services), `dockge` (extra allowed mount).
 
 ## Files
@@ -58,8 +58,8 @@ both, several compose services), `dockge` (extra allowed mount).
 | `compose.yml` | yes | The compose project, plus the `x-pcm` block |
 | `container.yml` | yes (validate warns without it) | `version: 0.1.0`, and when known `description`, `upstream` (the image or base it is built from), `license`, `url`, `memory` (`512m`: what it needs, also its limit; don't set `mem_limit` in compose). No other keys |
 | `.env.schema` | if `compose.yml` uses any `${VAR}` | Declares every variable, with type and default |
-| `provision` | no, executable | Hook other definitions call when they depend on this one |
-| `deprovision` | with `provision`, if it creates anything | Undoes `provision` when a dependent is removed |
+| `bind` | no, executable | Hook other definitions call when they depend on this one |
+| `unbind` | with `bind`, if it creates anything | Undoes `bind` when a dependent is removed |
 | `README.md` | recommended | What it is, how to start it, anything non-obvious |
 
 Never ship a `.env`: the user overrides defaults in `~/.config/pcm/containers/<name>/local.env`,
@@ -75,7 +75,7 @@ which pcm exports before varlock runs (a `.env` in a clone would dirty it).
 x-pcm:                             # optional
   depends_on:                      # other pcm definitions this one needs (name or source/name),
                                    # found in this definition's source or a lower-priority one
-    postgres:                      # map form: settings passed to postgres's provision hook
+    postgres:                      # map form: settings passed to postgres's bind hook
       database: <name>
   # depends_on: [postgres]         # list form: no settings
   allow_mounts:                    # extra host paths this definition may mount
@@ -188,35 +188,35 @@ done. `pcm remove` and `pcm implode` delete a service's snapshots with it.
 - **Startup:** for each `x-pcm.depends_on` entry, `pcm up` does four things in order:
   1. starts the dependency if it isn't running
   2. waits until its healthchecks pass (`PCM_HEALTH_TIMEOUT`, default 120s)
-  3. runs its `provision` hook with the map settings as `key=value` args
+  3. runs its `bind` hook with the map settings as `key=value` args
   4. exports each `KEY=VALUE` the hook prints as `PCM_<DEP>_<KEY>` (dep upper-cased, `-`→`_`)
 - **Existing values:** a value already in the environment wins over one the hook prints.
 - **Shared network:** definitions with dependencies, or listed in
   `PCM_ATTACHED_SERVICES`, join the shared network (`PCM_SHARED_NETWORK`, default `dev-net`). They also keep their project's
-  default network. Reach a dependency by the container name it provisions (e.g. `HOST`).
+  default network. Reach a dependency by the container name it gives (e.g. `HOST`).
 - **Stopping:** `pcm down` refuses while running definitions depend on the target, unless `--force`
   is passed.
 - **Rules:** dependencies must name existing definitions, with no cycles.
 
-### Provisioning for a consumer outside pcm
+### Binding a consumer outside pcm
 
 When the consumer is not a pcm definition, for example a Rails app run on the host that needs a
-postgres database, don't run `./provision` by hand: that skips varlock and pcm's environment. Use:
+postgres database, don't run `./bind` by hand: that skips varlock and pcm's environment. Use:
 
 ```sh
-pcm provision postgres --as myapp database=myapp           # KEY=VALUE lines on stdout
-pcm provision postgres --as myapp database=myapp --json    # JSON Lines; the pairs: {"result":{...}}
-pcm deprovision postgres --as myapp database=myapp         # when the app is gone
+pcm bind postgres --as myapp database=myapp           # KEY=VALUE lines on stdout
+pcm bind postgres --as myapp database=myapp --json    # JSON Lines; the pairs: {"result":{...}}
+pcm unbind postgres --as myapp database=myapp         # when the app is gone
 ```
 
-- `provision` starts the service if needed, waits for it to be healthy, then runs the hook as `up`
+- `bind` starts the service if needed, waits for it to be healthy, then runs the hook as `up`
   does for a dependent. `--as` sets `PCM_DEPENDENT` (default `external`), and the `key=value` args
   are the hook's settings.
 - The keys are the hook's own (`URL`, not `PCM_POSTGRES_URL`). The consumer maps them to its own
   variables, e.g. `DATABASE_URL`.
-- Treat the output as secrets: don't echo it into logs or commit it. Only `pcm provision`'s key
+- Treat the output as secrets: don't echo it into logs or commit it. Only `pcm bind`'s key
   names are logged. Don't pass secrets as args, because the command line is logged.
-- `deprovision` doesn't start a stopped service. It says what was left in place and exits 1.
+- `unbind` doesn't start a stopped service. It says what was left in place and exits 1.
 - Both commands exit 1 if the definition has no such hook.
 - A host-run app reaches the service on its published host port, not by the container name in
   `HOST`/`URL`, which only resolves on the shared network. Postgres's hook prints the container
@@ -224,7 +224,7 @@ pcm deprovision postgres --as myapp database=myapp         # when the app is gon
 
 ## .env.schema
 
-This is a [varlock](https://varlock.dev) schema. pcm runs compose and provision hooks through
+This is a [varlock](https://varlock.dev) schema. pcm runs compose and bind hooks through
 `varlock run` from the definition directory. Values resolve as environment > `.env` > schema
 defaults, and invalid values stop the command.
 
@@ -253,7 +253,7 @@ APP_PORT=8080
 
 ## Injected by pcm — do not set
 # Connection URL for the shared pcm postgres (x-pcm.depends_on in compose.yml).
-# Optional because pcm only provisions it on `up`; `down`, `logs` etc. run without it.
+# Optional because pcm only binds it on `up`; `down`, `logs` etc. run without it.
 # @optional @sensitive @type=url
 PCM_POSTGRES_URL=
 # Root of pcm service volumes.
@@ -272,12 +272,12 @@ PCM_VOLUMES_HOME=
   - `PCM_VOLUMES_HOME`: always, `@required`.
   - `PCM_PODMAN_SOCKET`: the podman API socket, set only when `compose.yml` references it.
     `@required`, and list it in `allow_mounts`.
-  - `PCM_<DEP>_<KEY>`: from dependency provisioning, `@optional`.
+  - `PCM_<DEP>_<KEY>`: from dependency binding, `@optional`.
 
-## provision hook
+## bind hook
 
 This is only needed when other definitions depend on this one and need something set up or
-passed back, like a database and its connection URL. Model it on `postgres/provision`.
+passed back, like a database and its connection URL. Model it on `postgres/bind`.
 
 - **How it's run:** `#!/usr/bin/env bash`, `set -euo pipefail`, executable (`chmod +x`). pcm runs it
   from this definition's directory under varlock, so this definition's schema variables are set.
@@ -291,12 +291,12 @@ passed back, like a database and its connection URL. Model it on `postgres/provi
 - **Output:** `KEY=VALUE` lines on stdout (upper-case keys) and nothing else. Send logs and
   progress to stderr. Document the keys in the header comment.
 
-## deprovision hook
+## unbind hook
 
-The mirror of `provision`: `pcm remove <dependent>` runs it after the dependent is down, while
-this definition is running, with the same `key=value` args and env. It undoes what `provision`
+The mirror of `bind`: `pcm remove <dependent>` runs it after the dependent is down, while
+this definition is running, with the same `key=value` args and env. It undoes what `bind`
 created for that dependent (postgres drops the dependent's database). Model it on
-`postgres/deprovision`.
+`postgres/unbind`.
 
 - Never destroy anything shared: when the settings point at a default/shared resource (postgres's
   admin database), log to stderr and exit 0.
@@ -312,7 +312,7 @@ before varlock resolves.
 
 ## Workflow
 
-1. Create `<name>/` with `compose.yml` and `.env.schema`, plus `provision`/`deprovision` and
+1. Create `<name>/` with `compose.yml` and `.env.schema`, plus `bind`/`unbind` and
    `README.md` if needed.
 2. `cd <name> && varlock load --path .` to check the schema on its own.
 3. `pcm validate <name>`. Fix every error. Treat warnings (image VOLUMEs, host-port clashes with
