@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # anfs: the bus, NATS with JetStream and anfsd, as their packages (core/nats, core/anfsd) install
-# them and `anfs bus` (core/anfsd's anfs-bus) runs them. One definition of each service, of NATS's
+# them and `anfs bus` (core/anfsd's anfs-bus) runs them. core/nats's, ~/.local/lib/anfs.d/nats/
+# (one link): the base (core/system) has no bus and ships nothing of it (units/chorus.md decision
+# 20); the chorus stack installs core/nats and core/anfsd. One definition of each service, of NATS's
 # rendered config and of where anfsd's binary is, so the hooks and anfs bus never disagree.
 #
 #   NATS     ~/.local/state/nats/ (0700): server.conf (0600, rendered from nats.env: never edit),
@@ -110,7 +112,7 @@ anfs_bus_nats_conf() {
   tmp=$(mktemp "$NATS_STATE_HOME/.server.conf.XXXXXX") || return 1
   chmod 600 "$tmp"
   cat > "$tmp" <<CONF
-# Written by core/nats (lib/anfs/bus.sh) from ~/.config/nats/nats.env and nats.local.env;
+# Written by core/nats (lib/anfs.d/nats/bus.sh) from ~/.config/nats/nats.env and nats.local.env;
 # anfs bus restart nats writes it again. Never edit: change the settings.
 listen: 127.0.0.1:$ANFS_NATS_PORT
 http: 127.0.0.1:$ANFS_NATS_HTTP_PORT

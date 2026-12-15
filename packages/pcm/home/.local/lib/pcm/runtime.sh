@@ -154,11 +154,18 @@ compose_flags() {
 
 # The volumes x-pcm.mounts generates for compose service $2 of service $1, as override lines
 _override_mount_sets() {
-  local svc="$1" key="$2" set csvc target ro lines=""
-  while IFS='|' read -r set csvc target ro; do
+  local svc="$1" key="$2" set csvc target ro src path lines=""
+  while IFS='|' read -r set csvc target ro src; do
     [[ -n "$set" && ( -z "$csvc" || "$csvc" == "$key" ) ]] || continue
     case "$set" in
       anfs-sources) lines+="$(mount_set_anfs_sources "$target" "$ro")"$'\n' ;;
+      # a host path mounted only when it is there (on macOS the podman machine shares $HOME at
+      # the same path, so the host's answer is the VM's)
+      optional)
+        path=$(expand_vars "$svc" "$src")
+        [[ -e "$path" ]] || continue
+        lines+="      - \"$path:$target$([[ "$ro" == true ]] && echo :ro)\""$'\n'
+        ;;
     esac
   done < <(mount_sets "$svc")
   lines+="$(_override_toolkit_volume "$svc")"$'\n'

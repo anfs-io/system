@@ -158,6 +158,19 @@ x-pcm:
 The only set today is `anfs-sources`, the source repos resolved to their real paths. Generated
 mounts are not in `volumes:`, so the volume rules above don't apply to them.
 
+**An optional host path** is an entry with `source:` and no `set:`: mounted only while the path
+exists, so the service starts without it (core/ui mounts core/nats's reader file this way, and
+runs without the bus). A host path the service cannot do without stays in `volumes:` and
+`allow_mounts`.
+
+```yaml
+x-pcm:
+  mounts:
+    - source: ${HOME}/.local/state/nats/users/reader   # absolute, after ${VAR} expansion
+      target: /run/secrets/anfs-bus-reader
+      service: ui           # optional, as above; read-only unless readonly: false
+```
+
 ### Snapshots, run, exec, shell and logs
 
 - `pcm run <svc> [-s compose-svc] [-u user] [--keep] -- cmd` runs a command in a new one-off

@@ -15,7 +15,8 @@ log). AGENTS.md, "The bus" and "Dispatch"; the code and its own
 docs are in anfs-io/runtime.
 
 ```bash
-ppm install core/nats core/anfsd
+anfs install chorus                 # the chorus stack: core/nats, core/anfsd, the dashboard, chorus
+ppm install core/nats core/anfsd    # or the bus alone
 anfs bus status                     # nats, jetstream, anfsd, the shipper's lag, the recorder, dispatch, podman, notify, inbox
 anfs bus logs anfsd -f
 anfs bus restart anfsd

@@ -398,26 +398,39 @@ check_privileges() {
   return 0
 }
 
-# Mount sets pcm generates (x-pcm.mounts), one "set|compose-service|target|readonly" per line;
+# Mounts pcm generates (x-pcm.mounts), one "set|compose-service|target|readonly|source" per line;
 # an empty compose-service means every service of the definition. readonly is true unless it says
-# false (not `// true`: yq's // treats an explicit false as missing)
+# false (not `// true`: yq's // treats an explicit false as missing). An entry with source: (a host
+# path, unexpanded) and no set: is the set `optional`: mounted only when the path exists, so a
+# service can start without what another package makes (core/ui without core/nats's reader file)
 mount_sets() {
-  yq eval '.["x-pcm"].mounts // [] | .[] | (.set // "") + "|" + (.service // "") + "|" + (.target // "") + "|" + ((.readonly == false) | not | tostring)' "$(compose_file "$1")"
+  yq eval '.["x-pcm"].mounts // [] | .[] | (.set // ((.source // "") | sub(".+"; "optional"))) + "|" + (.service // "") + "|" + (.target // "") + "|" + ((.readonly == false) | not | tostring) + "|" + (.source // "")' "$(compose_file "$1")"
 }
 
 PCM_MOUNT_SETS="anfs-sources"
 
 check_mount_sets() {
-  local svc="$1" set csvc target ro services
+  local svc="$1" set csvc target ro src services path
   services=" $(yq eval '.services // {} | keys | .[]' "$(compose_file "$svc")" | paste -sd ' ' -) "
-  while IFS='|' read -r set csvc target ro; do
+  while IFS='|' read -r set csvc target ro src; do
     [[ -n "$set$target" ]] || continue
-    if [[ " $PCM_MOUNT_SETS " != *" $set "* ]]; then
-      v_error "$svc" "x-pcm.mounts: unknown set '$set' (known: $PCM_MOUNT_SETS)"
+    if [[ -n "$src" && "$set" != optional ]]; then
+      v_error "$svc" "x-pcm.mounts ($set): a set takes no source; an optional host mount is source: without set:"
+      continue
+    fi
+    if [[ "$set" != optional && " $PCM_MOUNT_SETS " != *" $set "* ]]; then
+      v_error "$svc" "x-pcm.mounts: unknown set '$set' (known: $PCM_MOUNT_SETS, or source: for an optional host path)"
     elif [[ "$target" != /* ]]; then
       v_error "$svc" "x-pcm.mounts ($set): target must be an absolute path in the container"
     elif [[ -n "$csvc" && "$services" != *" $csvc "* ]]; then
       v_error "$svc" "x-pcm.mounts ($set): no service '$csvc' in compose.yml"
+    elif [[ "$set" == optional ]]; then
+      path=$(expand_vars "$svc" "$src")
+      if [[ "$path" != /* ]]; then
+        v_error "$svc" "x-pcm.mounts ($src): source must be an absolute host path"
+      elif [[ "$path" == */../* || "$path" == */.. ]]; then
+        v_error "$svc" "x-pcm.mounts ($src): source must not contain '..'"
+      fi
     fi
   done < <(mount_sets "$svc")
   return 0

@@ -135,12 +135,24 @@ RSpec.describe Anfs::Bus do
     expect(sleeps).to eq([1, 2, 1, 2])
   end
 
+  it "is off, looked for again every 60 s, when there is no password file (no bus here)" do
+    File.delete(password_file)
+
+    run(->(*) { raise "never" }, stop: 2)
+
+    expect(status.current.state).to eq(:off)
+    expect(status.current.detail).to eq("no bus here: the chorus stack is not installed (anfs install chorus)")
+    expect(sleeps).to eq([60, 60])
+  end
+
   it "says when the password file cannot be read" do
     File.delete(password_file)
+    Dir.mkdir(password_file) # unreadable as a file, even for root
 
     run(->(*) { raise "never" })
 
-    expect(status.current.detail).to eq("cannot read the bus password (#{password_file}): ENOENT; next try in 1s")
+    expect(status.current.state).to eq(:unreachable)
+    expect(status.current.detail).to eq("cannot read the bus password (#{password_file}): EISDIR; next try in 1s")
   end
 
   it "never logs or shows the password, or a URL's user and password" do
@@ -178,13 +190,13 @@ RSpec.describe Anfs::Bus do
   end
 
   # The real thing: the pinned nats-server on a random port in a temp dir, the reader with the
-  # permissions core/nats gives it (lib/anfs/bus.sh), the stream as anfsd makes it.
+  # permissions core/nats gives it (its lib/anfs.d/nats/bus.sh), the stream as anfsd makes it.
   describe "against nats-server" do
     let(:permissions) do
       %w[$JS.API.INFO $JS.API.STREAM.INFO.ANFS $JS.API.CONSUMER.*.ANFS.> $JS.API.CONSUMER.DURABLE.CREATE.ANFS.>
          $JS.API.CONSUMER.MSG.NEXT.ANFS.> $JS.ACK.ANFS.>]
     end
-    let(:bus_sh) { File.expand_path("../../../../packages/anfs/home/.local/lib/anfs/bus.sh", __dir__) }
+    let(:bus_sh) { File.expand_path("../../../../packages/nats/home/.local/lib/anfs.d/nats/bus.sh", __dir__) }
     let(:server) { which("nats-server") }
     let(:url) { "nats://127.0.0.1:#{@port}" }
     let(:config) { Anfs::Bus::Config.new(url:, user: "reader", password_file:) }

@@ -434,6 +434,58 @@ YML
   [[ "$output" == *"stack lgat/sp: spaces: is no longer a stack's (a space is installed with wsm install)"* ]]
 }
 
+@test "install: a container a stack no longer declares is let go of: left running, out of its record" {
+  stack core sys <<'YML'
+packages: [stack/git]
+containers:
+  - core/ui: { status: running }
+YML
+  run "$ANFS" install -y core/sys </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(yq -r '[.resources[] | select(.kind == "containers") | .resource] | join(" ")' "$RECORDS/core/sys.yml")" = core/ui ]
+  # core/system 0.2.0's change: the dashboard leaves the base
+  stack core sys <<<'packages: [stack/git]'
+  : > "$LOG"
+  run "$ANFS" install -y core/sys </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"anfs: core/sys no longer has containers core/ui: left as it is, no longer core/sys's to remove"* ]]
+  not grep -q '^pcm' "$LOG"
+  [ "$(yq -r '[.resources[] | select(.kind == "containers")] | length' "$RECORDS/core/sys.yml")" = 0 ]
+  grep -qx 'core/ui running' "$ST/pcm.have"
+  : > "$LOG"
+  run "$ANFS" remove -y core/sys </dev/null
+  [ "$status" -eq 0 ]
+  not grep -q '^pcm' "$LOG"
+}
+
+@test "install: a stack that takes over what another record still holds records it as not there before" {
+  # an old core/sys record holds core/ui; the new manifest dropped it, and lgat/bus declares it
+  stack core sys <<'YML'
+packages: [stack/git]
+containers:
+  - core/ui: { status: running }
+YML
+  "$ANFS" install -y core/sys </dev/null
+  stack core sys <<<'packages: [stack/git]'
+  stack lgat bus <<'YML'
+stacks: [core/sys]
+packages: [stack/nats]
+containers:
+  - core/ui: { status: running }
+YML
+  : > "$LOG"
+  run "$ANFS" install -y lgat/bus </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"core/sys no longer has containers core/ui"* ]]
+  [ "$(yq -r '.resources[] | select(.resource == "core/ui") | .before' "$RECORDS/lgat/bus.yml")" = false ]
+  [ "$(yq -r '[.resources[] | select(.kind == "containers")] | length' "$RECORDS/core/sys.yml")" = 0 ]
+  # so removing the bus's stack removes the dashboard it now holds
+  : > "$LOG"
+  run "$ANFS" remove -y lgat/bus </dev/null
+  [ "$status" -eq 0 ]
+  grep -qx "pcm remove -y core/ui" "$LOG"
+}
+
 # --- remove --------------------------------------------------------------------------------------
 
 @test "remove: the claimless kinds this stack installed and no other record holds; ppm and psm let go; reverse order" {

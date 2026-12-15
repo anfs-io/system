@@ -78,10 +78,18 @@ machines: []                             # running|stopped
 | `anfs path <stack>` | the stack's directory |
 | `anfs src install <source>...` | every resource of a source, tool by tool (what `anfs install <source>` was) |
 
-**`system`** (`stacks/system/stack.yml`) is the toolkit: `core/anfs`, `ppm`, `pcm`, `psm`, `wsm`
-and `podman`, `node`, `varlock`, and the dashboard `core/ui` (`status: running`: started on
-install; it reaches the tools through the toolkit API). `install.sh` ends with `anfs install system -y` (then any extra
-packages). pmm and qemu are not in it: `ppm install core/pmm`. `anfs implode`, in order:
+**`system`** (`stacks/system/stack.yml`) is the toolkit, **the base**: `core/anfs`, `ppm`, `pcm`,
+`psm`, `wsm` and `podman`, `node`, `varlock`, and the skills; **no background process** (no
+container, no machine, no service). `install.sh` ends with `anfs install system -y` (then any extra
+packages). **Scaling up** (several machines, agents run for you) is the stack `chorus`, in the stack
+source (`stack/stacks/chorus`: core can name no stack/ resource): `stacks: [core/system]`, core/nats
+and core/anfsd (the bus), `core/ui` running and `stack/chorus` (anfs-io/docs `units/chorus.md`
+decision 20). Nothing in the base needs it: every tool writes its events to the per-space log files,
+and anfsd ships what is on disk when it first starts (a file with no cursor is read from its
+start). The bus's commands (`anfs bus`, `anfs agents`, `anfs inbox`) are core/anfsd's `anfs-<name>`
+executables, so the base has none (`anfs bus` is an unknown command there), and the bus's
+library is core/nats's (`~/.local/lib/anfs.d/nats/bus.sh`). The dashboard runs without the bus
+(its reader file is an optional mount: "Bus off"); `pcm up ui` runs it on the base. pmm and qemu are not in it: `ppm install core/pmm`. `anfs implode`, in order:
 every other installed stack removed (last installed first, from the records' `installed_at`), each
 installed tool's implode but ppm's (wsm psm pmm pcm; a tool that is not installed is never
 called), `anfs remove system` with `core/ppm` and `core/anfs` kept (`STACK_REMOVE_KEEP`), then
@@ -97,7 +105,7 @@ reinstalled: what is there is claimed by `stack:core/system`, and a tracker with
   is not reinstalled.
 - A tool not installed for a kind the stack has is 69 (`ppm install core/<tool>`), checked with
   the plan, before anything runs, unless the packages it installs (its own or its stacks') hold
-  the tool (a package of its name: `system`'s `core/pcm` for `core/ui`); that tool is checked
+  the tool (a package of its name: `system`'s `core/pcm` for `chorus`'s `core/ui`); that tool is checked
   once the packages have run, before its kind (69 if it is still missing), and what it has is
   read then.
 - Containers on a machine that can't run them (`pcm machine supported` is 69: a Mac VM) are a
@@ -1107,11 +1115,12 @@ This repo (`core/`) contains:
 - `packages/{podman,varlock,node}` — the software the tools run on, part of the base install;
   `packages/qemu` is pmm's, installed with it
 - `packages/{nats,anfsd}` — the bus: NATS with JetStream (pinned binaries) and anfsd (anfs-io/runtime's
-  daemon, pinned or built from source), each a service of the user's, and `anfs bus` (core/anfsd).
-  Not part of the base install yet ("The bus")
-- `stacks/system/` — the toolkit as a stack: `core/anfs`, `core/ppm`, `core/pcm`, `core/psm`,
-  `core/wsm` and `podman`, `node`, `varlock`, and `core/ui` running. Not pmm or qemu
-  (`ppm install core/pmm`)
+  daemon, pinned or built from source), each a service of the user's, the bus's library
+  (core/nats's `lib/anfs.d/nats/bus.sh`) and `anfs bus|agents|inbox` (core/anfsd). Not in the base:
+  the stack source's `chorus` stack installs them ("The bus")
+- `stacks/system/` — the toolkit as a stack, the base: `core/anfs`, `core/ppm`, `core/pcm`, `core/psm`,
+  `core/wsm` and `podman`, `node`, `varlock`; no background process. Not pmm or qemu
+  (`ppm install core/pmm`), not the bus nor `core/ui` (the `chorus` stack)
 - `packages/pmm-network` — the root-owned host setup pmm's networks need (Linux); not part of the
   base install
 - dev/test tooling (`anfs work`, `anfs hooks` and the git hooks, `ppm container`, `ppm vm`, `ppm
@@ -1123,20 +1132,21 @@ This repo (`core/`) contains:
 - `machines/images/` — the base VM images (`debian-13`, `fedora-44`), each with its answer file,
   steps, test and README; other sources build on them with `from:`. Core has no machine
   definitions: the test boxes are anfs-dev's
-- `containers/ui/` — anfs-ui, the toolkit's dashboard (Roda, Phlex, Puma), a pcm service in the
-  `system` stack. Its `Containerfile` has a `dev` target (Ruby and the gems; compose mounts the
+- `containers/ui/` — anfs-ui, the toolkit's dashboard (Roda, Phlex, Puma), a pcm service the
+  `chorus` stack runs (`pcm up ui` on the base). Its `Containerfile` has a `dev` target (Ruby and the gems; compose mounts the
   directory read-only at `/app` and `views/` reload) and a `release` one (the source copied in).
   Its own suite: `cd containers/ui && bundle exec rspec && bundle exec rubocop`. In a container it
   reaches the tools through the toolkit API (`lib/anfs/rpc.rb`, `ANFS_RPC_URL`/`ANFS_RPC_TOKEN`:
   lists, commands streamed with `yes`); without `ANFS_RPC_URL` it runs them from `ANFS_BIN` (on
   the host). It hears what changes from the bus, as NATS's `reader` (`lib/anfs/bus.rb`, the durable
-  consumer `ui` on `ANFS`; the password a read-only mount of `users/reader`, the address
+  consumer `ui` on `ANFS`; the password an optional read-only mount of `users/reader` (`x-pcm.mounts`'
+  `source:`: mounted only when core/nats made it), the address
   `ANFS_UI_BUS_URL`), updates only the kind an event names (container.* from the event's data;
   lease.* of the `coordinator` role into Spaces' Coordinator column, from the event's data;
   `source.updated` and `podman.*` with one list of that kind; the 2 s guard on both), and lists
   every kind again every 5 minutes (Spaces with `wsm lease list`: `lease` is a read group of the
-  toolkit API). The bus is required: unreachable, it says so on the page and
-  retries (1, 2, 5, 10, 30, then 60 s). `/events` shows the latest events.
+  toolkit API). The bus is optional: no reader file is "Bus off" (looked for every 60 s);
+  unreachable, it says so on the page and retries (1, 2, 5, 10, 30, then 60 s). `/events` shows the latest events.
   Each kind's `statuses:` (`lib/anfs/kinds.rb`) is what each status means, the Status column's `?` help: a status a list starts to give needs a meaning there, and the keys table in "Lists and --json" is what its spec holds it to
 - `install.sh` — bootstrap installer for new machines (installs the irreducible prereqs —
   Homebrew, yq, mise — clones this repo, links the base packages `core/anfs` and `core/ppm`,
@@ -2512,6 +2522,12 @@ the same command (anfs's tool alias).
 
 ## The bus (core/nats, core/anfsd)
 
+**Not in the base** (`core/system`): the `chorus` stack (the stack source's) installs it, with the
+dashboard running. `lib/anfs.d/nats/bus.sh` (core/nats's, one link) holds the bus's definitions,
+shared by core/nats's and core/anfsd's hooks, `anfs bus|agents|inbox` and `anfs events validate`
+(which finds anfsd through it, 69 without it): the service specs, NATS's users and server.conf
+(`anfs_bus_nats_*`), anfsd's binary (`anfs_bus_anfsd_bin`: ANFSD_BIN or the release).
+
 The event log on NATS JetStream, for programs (anfsd's consumers, the ui in its container): every line of every month file is published, as it is, exactly once per event id. NATS is the
 broker; anfsd (anfs-io/runtime, Go) ships, dispatches and supervises ("Dispatch"), and renders the
 report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemon/` (02a, 02b, 02c).
@@ -3375,9 +3391,6 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
                # tests). The bus's two; listener.sh (socket-activated) stays as it is
   pins.sh      # pinned release binaries: anfs_pin_read/_fetch (pins.yml; sha256 checked; CACHE, then
                # DATA), anfs_pin_link/_unlink (~/.local/bin). core/nats and core/anfsd
-  bus.sh       # the bus's definitions, shared by core/nats's and core/anfsd's hooks and anfs bus: the
-               # service specs, NATS's users and server.conf (anfs_bus_nats_*), anfsd's binary
-               # (anfs_bus_anfsd_bin: ANFSD_BIN or the release). See "The bus"
   report.sh    # anfs report (anfs_report_cli: new, diag, check, status, list, show, close, wait, and the
                # __sink plumbing): the issue with its diagnostics, filed where ANFS_REPORT_TO says (a
                # file report's record in STATE, the file a view of the records), and followed to its

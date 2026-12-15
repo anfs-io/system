@@ -5,13 +5,17 @@ NATS with JetStream, the anfs bus: `nats-server` and the `nats` CLI at pinned ve
 yours. anfsd (core/anfsd) publishes the event log to it; programs subscribe. AGENTS.md, "The bus".
 
 ```bash
-ppm install core/nats        # usually with core/anfsd: ppm install core/nats core/anfsd
+anfs install chorus          # the chorus stack: with core/anfsd, the dashboard and chorus
+ppm install core/nats        # alone, or with core/anfsd: ppm install core/nats core/anfsd
 anfs bus status
 anfs bus nats -- stream info ANFS
 ```
 
 ## What it puts where
 
+- `~/.local/lib/anfs.d/nats/` (one link): `bus.sh`, the bus's definitions (the services, NATS's
+  users and `server.conf`, where anfsd is), shared by core/anfsd and `anfs bus`. The base
+  (core/system) ships nothing of the bus.
 - `~/.local/share/nats/<version>/{nats-server,nats}`, linked from `~/.local/bin`; the downloads
   in `~/.cache/nats/<version>/` (checked against the pins; a mismatch installs nothing).
 - `~/.local/state/nats/` (0700): `server.conf` (0600, rendered from the settings: never edit it),

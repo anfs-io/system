@@ -6,9 +6,11 @@ require "nats/client"
 module Anfs
   # The bus (NATS with JetStream, core/nats and anfsd) as its `reader` user: the durable consumer
   # `ui` on stream ANFS, every subject (anfs.>), new events only when it is first made. Yields
-  # each CloudEvent (a Hash), then acks it. Runs forever: an unreachable bus, a refused login or a
-  # missing password file is retried after 1, 2, 5, 10, 30, then every 60 s. The client's own
-  # reconnecting is off, so this loop is the only one.
+  # each CloudEvent (a Hash), then acks it. Runs forever: an unreachable bus or a refused login is
+  # retried after 1, 2, 5, 10, 30, then every 60 s. No password file at all is no bus here (the
+  # chorus stack, core/nats, not installed): the state is off, looked for again every 60 s, so
+  # installing it later needs no restart beyond the mount's. The client's own reconnecting is off,
+  # so this loop is the only one.
   #
   # The password is read from a file at each connect (in the container a read-only mount of
   # core/nats's users/reader), passed to the client apart from the URL, and redacted from every
@@ -38,11 +40,9 @@ module Anfs
       loop do
         session(&)
       rescue StandardError => e
-        failures = 0 if @was_connected
-        retry_in = @backoff.fetch(failures, @backoff.last)
-        @status.unreachable("#{redact(message(e))}; next try in #{retry_in}s", retry_in)
-        failures += 1
-        @sleep.call(retry_in)
+        failures = 0 if @was_connected || e.is_a?(Off)
+        @sleep.call(said(e, failures))
+        failures += 1 unless e.is_a?(Off)
       end
     end
 
@@ -66,6 +66,15 @@ module Anfs
                                  connect_timeout: 5)
     end
 
+    # Why there is no bus, into the status; the seconds until the next try.
+    def said(error, failures)
+      return @backoff.last.tap { @status.off(error.message, it) } if error.is_a?(Off)
+
+      @backoff.fetch(failures, @backoff.last).tap do |retry_in|
+        @status.unreachable("#{redact(message(error))}; next try in #{retry_in}s", retry_in)
+      end
+    end
+
     # Errors from a step, said as that step's failure.
     def phase(what)
       yield
@@ -75,11 +84,7 @@ module Anfs
       raise Error, "#{what}: #{message(e)}"
     end
 
-    def password
-      @password = File.read(@config.password_file).strip
-    rescue SystemCallError => e
-      raise Error, "cannot read the bus password (#{@config.password_file}): #{e.class.name.split("::").last}"
-    end
+    def password = (@password = @config.password)
 
     def subscribe(jetstream)
       begin

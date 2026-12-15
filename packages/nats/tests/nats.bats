@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# core/nats's hooks (lib/anfs/{pins,service,bus}.sh): the pinned nats-server and nats CLI fetched
+# core/nats's hooks (lib/anfs/{pins,service}.sh, its own lib/anfs.d/nats/bus.sh): the pinned nats-server and nats CLI fetched
 # into DATA and linked, ~/.local/state/nats rendered (users, server.conf, port), the service
 # written and loaded; post_remove unloads and deletes it and the links, keeps STATE. A temp HOME;
 # curl serves fixture archives whose sums this file pins (a copy of the package with its own
@@ -242,7 +242,7 @@ systemctl --user daemon-reload" ]
 }
 
 @test "nats.env documents every setting bus.sh reads for NATS, and nothing else" {
-  local lib="$REPO/packages/anfs/home/.local/lib/anfs/bus.sh" n
+  local lib="$REPO/packages/nats/home/.local/lib/anfs.d/nats/bus.sh" n
   local read shipped
   read=$(grep -oE '\$\{ANFS_NATS_[A-Z_]+:?[-=]' "$lib" | sed -E 's/^\$\{//; s/:?[-=]$//' | sort -u)
   shipped=$(sed -nE 's/^#?(ANFS_NATS_[A-Z_]+)=.*/\1/p' "$REPO/packages/nats/home/.config/nats/nats.env" | sort -u)

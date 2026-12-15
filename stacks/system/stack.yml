@@ -1,12 +1,11 @@
-version: 0.1.2
+version: 0.2.0
 description: The anfs toolkit itself, what install.sh installs and anfs implode removes
-# The tools and the software they run on: pcm brings podman and varlock, psm node.
-# Not pmm, pmm-network or qemu: those are `ppm install core/pmm` (or a stack that names them).
+# The base: the tools and the software they run on (pcm brings podman and varlock, psm node), and
+# no background process. Not pmm, pmm-network or qemu: those are `ppm install core/pmm` (or a stack
+# that names them). Not the bus (core/nats, core/anfsd) nor the dashboard (core/ui): scaling up to
+# several machines and orchestrated agents is the `chorus` stack, stack's stacks/chorus
+# (units/chorus.md decision 20); `pcm up ui` runs the dashboard here without it.
 packages: [core/anfs, core/ppm, core/pcm, core/psm, core/wsm, core/podman, core/node, core/varlock]
-# The dashboard, started on install: it reaches the tools through the toolkit API (its container.yml
-# says toolkit: write; core/anfs's post_install loads the listener).
-containers:
-  - core/ui: { status: running }
 # The skills every host's agents need to work with anfs (linked from this source, live). Until a
 # package can ask for its own skills (resources/03-skills, step 5), the toolkit's stack asks.
 skills: [core/anfs-bug-report, core/anfs-interactions]

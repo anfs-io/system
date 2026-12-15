@@ -1,6 +1,6 @@
 # anfsd
 #
-# core/anfsd's hooks: anfsd, the anfs daemon (anfs-io/runtime; lib/anfs/bus.sh). post_install
+# core/anfsd's hooks: anfsd, the anfs daemon (anfs-io/runtime; core/nats's lib/anfs.d/nats/bus.sh). post_install
 # fetches the pinned release (pins.yml, lib/anfs/pins.sh) into ~/.local/share/anfsd/<version>/ and
 # links it from ~/.local/bin; ANFSD_BIN (anfsd.local.env) runs one built from source instead, and
 # is enough while no release is pinned. Then the service is written and loaded (io.anfs.anfsd,
@@ -11,10 +11,12 @@ _anfsd_pkg() {
   local here lib f
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   lib="$here/../anfs/home/.local/lib/anfs"
-  for f in paths service pins bus; do
+  for f in paths service pins; do
     # shellcheck source=/dev/null
     source "$lib/$f.sh"
   done
+  # shellcheck source=/dev/null
+  source "$here/../nats/home/.local/lib/anfs.d/nats/bus.sh"
   ANFSD_PKG_DIR="$here"
   anfs_bus_paths
 }

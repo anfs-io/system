@@ -19,6 +19,7 @@ setup() {
   export ANFS_LOG=off ANFS_EVENTS=off ANFS_TABLE=tsv USER=t STUB="$T/stub"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.config/anfsd" "$STUB" "$T/sys"
   ln -s "$REPO/packages/anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
+  mkdir -p "$HOME/.local/lib/anfs.d" && ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   ln -s "$REPO/packages/anfs/home/.local/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-inbox" "$HOME/.local/bin/anfs-inbox"
   ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"

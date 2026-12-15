@@ -40,7 +40,9 @@
 #      without it nothing puts Homebrew on an interactive shell's PATH), then 'anfs install
 #      system': the stack core/system, the whole toolkit — pcm, psm, wsm and the software they
 #      run on (podman, varlock, node) — tracked like any package and recorded as a stack, so
-#      `anfs implode` can take it all out again. Then any requested packages
+#      `anfs implode` can take it all out again. The base starts no background process: the bus,
+#      the dashboard and chorus are the stack `chorus` (anfs install chorus), never installed
+#      here. Then any requested packages
 #
 # FILES CREATED:
 #   ~/.local/share/anfs/sources/<alias>/  one clone per source; anfs/ is the toolkit's own repo

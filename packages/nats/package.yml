@@ -1,10 +1,12 @@
-version: 0.1.2
+version: 0.2.0
 author: rjayroach
 description: NATS with JetStream, the anfs bus that anfsd publishes the event log to
 # NATS with JetStream, the anfs bus: nats-server and the nats CLI, pinned release binaries
 # (pins.yml), not brew's; a launchd agent or a systemd user unit (lib/anfs/service.sh) on
 # 127.0.0.1:47222. anfsd (core/anfsd) publishes the event log to it.
 platforms: [macos, linux]
+# ~/.local/lib/anfs.d/nats is one link: bus.sh, the bus's definitions core/anfsd and anfs bus share
+links: [.local/lib/anfs.d/nats/]
 # the nats CLI ships as a zip; macOS has unzip
 system:
   linux: [unzip]

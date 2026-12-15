@@ -52,9 +52,15 @@ wget -qO- https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/insta
 curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash
 ```
 
-Run it as your normal user, not root. Open a new shell when it finishes, then `anfs src list` to
-see the sources, `ppm list` to see what packages are available, and `anfs` on its own for the
-commands.
+Run it as your normal user, not root. It installs the base, the stack `core/system`: the tools and
+what they run on, and nothing that keeps running in the background. Open a new shell when it
+finishes, then `anfs src list` to see the sources, `ppm list` to see what packages are available,
+and `anfs` on its own for the commands.
+
+**Scaling up** (several machines, agents working for you): `anfs install chorus` adds the bus (NATS
+and anfsd, as services of yours), the dashboard running at http://localhost:9292 and chorus, which
+manages your agent harnesses; `anfs remove chorus` takes them away again. Nothing in the base
+needs it: your events stay in the log files, and the bus picks up their history when it starts.
 
 ## Getting Started
 
@@ -214,7 +220,7 @@ is `id:` in its `space.yml` (`wsm id`).
 
 ## The bus
 
-`ppm install core/nats core/anfsd` puts every event on NATS JetStream as well (the stream `ANFS`,
+The `chorus` stack (`anfs install chorus`, or `ppm install core/nats core/anfsd` alone) puts every event on NATS JetStream as well (the stream `ANFS`,
 subjects `anfs.<space id|host>.<type without io.>`, e.g. `anfs.<id>.anfs.report.filed`, 90 days or
 1 GiB; the files keep everything; the event spec is https://github.com/anfs-io/events), for programs
 to subscribe to: NATS on `127.0.0.1:47222` and anfsd, which ships the files, each a service of

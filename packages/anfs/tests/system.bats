@@ -91,13 +91,38 @@ SH
 # The line number of the first log line matching <pattern>
 at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
 
-@test "the system manifest validates: the toolkit, its dashboard and nothing else" {
+@test "the system manifest validates: the toolkit and nothing else, no background process" {
   run "$ANFS" show core/system
   [ "$status" -eq 0 ]
   for p in anfs ppm pcm psm wsm podman node varlock; do [[ "$output" == *"core/$p"* ]]; done
-  [[ "$output" == *core/ui* ]]
-  [ "$(yq -r '.containers[0]["core/ui"].status' "$REPO/stacks/system/stack.yml")" = running ]
   [[ "$output" != *pmm* && "$output" != *qemu* ]]
+  # the base (units/chorus.md decision 20): no container, no machine, not the bus nor the dashboard
+  [[ "$output" != *core/ui* && "$output" != *core/nats* && "$output" != *core/anfsd* ]]
+  [ "$(yq -r '(.containers // []) + (.machines // []) | length' "$REPO/stacks/system/stack.yml")" = 0 ]
+}
+
+@test "the chorus stack (stack's, beside this checkout): the bus, the dashboard running, chorus" {
+  local chorus="$REPO/../stack/stacks/chorus/stack.yml"
+  [ -f "$chorus" ] || skip "no stack checkout beside core"
+  run yq -r '.packages | join(" ")' "$chorus"
+  [ "$output" = "core/nats core/anfsd stack/chorus" ]
+  [ "$(yq -r '.containers[0]["core/ui"].status' "$chorus")" = running ]
+  [ "$(yq -r '.stacks | join(" ")' "$chorus")" = core/system ]
+  [ -n "$(yq -r '.description // ""' "$chorus")" ]
+}
+
+@test "the base has no bus commands: anfs --help names none, anfs bus is unknown, core/anfs ships no bus.sh" {
+  run "$ANFS" --help
+  [ "$status" -eq 0 ]
+  not grep -qE '^  (bus|inbox|agents)( |$)' <<< "$output"
+  [[ "$output" != *NATS* && "$output" != *nats* ]]
+  run "$ANFS" bus status
+  [ "$status" -eq 64 ]
+  [ ! -e "$REPO/packages/anfs/home/.local/lib/anfs/bus.sh" ]
+  # they are core/anfsd's, found once it is installed (the chorus stack)
+  ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-bus" "$HOME/.local/bin/anfs-bus"
+  run "$ANFS" --help
+  grep -qE '^  bus ' <<< "$output"
 }
 
 @test "core/anfs depends on ppm and nothing else" {
@@ -126,8 +151,7 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
 @test "implode: the other stacks first (last installed first), then the tools, system, ppm" {
   run "$ANFS" install -y system </dev/null
   [ "$status" -eq 0 ]
-  grep -qx "pcm -q install -y core/ui" "$LOG"   # the dashboard, then its status: running
-  grep -qx "pcm -q up core/ui" "$LOG"
+  not grep -q '^pcm' "$LOG"   # the base starts nothing
   "$ANFS" install -y lgat/app </dev/null
   "$ANFS" install -y lgat/web </dev/null
   yq -i '.installed_at = "2026-01-01T00:00:00Z"' "$RECORDS/core/system.yml"

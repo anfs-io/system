@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
 module Anfs
-  # The bus's state for the pages: connecting, connected, or unreachable (why, and when the next
-  # try is). It logs one line per change of state and tells the hub ("bus").
+  # The bus's state for the pages: connecting, connected, unreachable (why, and when the next
+  # try is), or off (no bus on this host: the chorus stack is not installed). It logs one line per
+  # change of state and tells the hub ("bus").
   class BusStatus
     State = Data.define(:state, :since, :detail, :retry_at) do
       def connected? = state == :connected
@@ -25,6 +26,8 @@ module Anfs
     def connected(url) = change(:connected, url, nil)
 
     def unreachable(detail, retry_in) = change(:unreachable, detail, Time.now + retry_in)
+
+    def off(detail, retry_in) = change(:off, detail, Time.now + retry_in)
 
     private
 

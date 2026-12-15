@@ -12,7 +12,8 @@ end
 
 require_relative "app"
 
-# The bus is required: unreachable, the page says so and the lists are only reconciled.
+# The bus is optional (the chorus stack): off or unreachable, the page says so and the lists are
+# only reconciled.
 bus = Anfs::Bus.new(config: Anfs::Bus::Config.from_env, status: App.opts[:bus_status])
 poller = Anfs::Poller.new(store: App.opts[:store], hub: App.opts[:hub], bus:).start
 App.opts[:events] = poller.events

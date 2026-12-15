@@ -710,12 +710,17 @@ anfs_events_validate() {
     anfs_info "no event files"
     return 0
   fi
-  if ! declare -F anfs_bus_anfsd_bin >/dev/null; then
+  # anfsd is the chorus stack's (core/anfsd, after core/nats, whose bus.sh says where it is): an
+  # optional path, the base has neither
+  local buslib="${ANFS_LIB_DIR%/anfs}/anfs.d/nats/bus.sh"
+  if ! declare -F anfs_bus_anfsd_bin >/dev/null && [[ -f "$buslib" ]]; then
     # shellcheck source=/dev/null
-    source "$ANFS_LIB_DIR/bus.sh"
+    source "$buslib"
   fi
+  declare -F anfs_bus_anfsd_bin >/dev/null ||
+    anfs_fail 69 "no anfsd: events validate runs anfsd validate (anfs install chorus, or ppm install core/anfsd)"
   declare -p ANFS_BUS_SVC_ANFSD >/dev/null 2>&1 || anfs_bus_paths
-  anfs_bus_anfsd_bin || anfs_fail 69 "no anfsd${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN}: events validate runs anfsd validate (ppm install core/anfsd)"
+  anfs_bus_anfsd_bin || anfs_fail 69 "no anfsd${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN}: events validate runs anfsd validate (anfs install chorus, or ppm install core/anfsd)"
   bin="$REPLY"
   "$bin" validate "${files[@]}"
 }

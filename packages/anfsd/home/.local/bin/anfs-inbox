@@ -52,14 +52,18 @@ fi
 source "$HOME/.local/lib/anfs/bash.sh"
 # shellcheck source=/dev/null
 source "$HOME/.local/lib/anfs/paths.sh"
-if [[ ! -f "$ANFS_LIB_DIR/bus.sh" ]]; then
-  echo "anfs inbox: $ANFS_LIB_DIR has no bus.sh; install core/anfs again" >&2
+# The bus's definitions are core/nats's (anfsd depends on it)
+ANFS_BUS_LIB="${ANFS_LIB_DIR%/anfs}/anfs.d/nats/bus.sh"
+if [[ ! -f "$ANFS_BUS_LIB" ]]; then
+  echo "anfs inbox: no ${ANFS_BUS_LIB/#$HOME/\~}: install core/nats again (or the chorus stack: anfs install chorus)" >&2
   exit 69
 fi
-for _lib in log cli table service bus events; do
+for _lib in log cli table service events; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_lib.sh"
 done
+# shellcheck source=/dev/null
+source "$ANFS_BUS_LIB"
 unset _lib
 
 CLI_TOOL="anfs inbox"

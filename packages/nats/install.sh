@@ -1,23 +1,25 @@
 # nats
 #
-# core/nats's hooks: NATS with JetStream, the anfs bus (lib/anfs/bus.sh). post_install fetches the
+# core/nats's hooks: NATS with JetStream, the anfs bus (lib/anfs.d/nats/bus.sh, this package's). post_install fetches the
 # pinned nats-server and nats CLI (pins.yml, lib/anfs/pins.sh) into ~/.local/share/nats/<version>/
 # and links them from ~/.local/bin; makes ~/.local/state/nats/ (0700: a password per user, made
 # once; server.conf rendered from nats.env; the port); writes and loads the service
 # (lib/anfs/service.sh: io.anfs.nats, anfs-nats.service). post_remove unloads and deletes the
 # service and the links; DATA, the store and the passwords stay (anfs implode removes STATE).
 #
-# The libs are sourced from core/anfs in this checkout, not from ~/.local/lib: post_remove runs
-# after the unstow.
+# The libs are sourced from this checkout (core/anfs's, and this package's bus.sh), not from
+# ~/.local/lib: post_remove runs after the unstow.
 
 _nats_pkg() {
   local here lib f
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   lib="$here/../anfs/home/.local/lib/anfs"
-  for f in paths service pins bus; do
+  for f in paths service pins; do
     # shellcheck source=/dev/null
     source "$lib/$f.sh"
   done
+  # shellcheck source=/dev/null
+  source "$here/home/.local/lib/anfs.d/nats/bus.sh"
   NATS_PKG_DIR="$here"
   anfs_bus_paths
 }

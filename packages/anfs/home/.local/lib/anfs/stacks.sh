@@ -344,6 +344,40 @@ _stack_target() {
     _stack_fail 64 "-t $1: only host for now (container: and machine: targets are plan 04)"
 }
 
+# A container or a machine a stack's record holds that its manifest no longer declares (core/ui,
+# which core/system 0.2.0 dropped for the chorus stack: units/chorus.md decision 20) is let go of
+# at the next install: left on the machine as it is, out of the record, so `anfs remove` of the
+# stack never removes it and a stack that declares it now holds it. Said, one line each. Packages
+# and skills dropped from a manifest keep their claims (BACKLOG). Rows: stack_resources' lines;
+# REC_LINES and old (stack_install's) are changed in place.
+_stack_let_go_dropped() {
+  local q k r f b s line closure kept found kk rr ff
+  for q in "${STACK_ORDER[@]}"; do
+    [[ -n "${REC_LINES[$q]//$'\n'/}" ]] || continue
+    closure=$(_stack_closure_set "$q")
+    kept=""
+    while IFS=$'\t' read -r k r f b; do
+      [[ -n "$k" ]] || continue
+      found=false
+      if _stack_claims "$k"; then
+        found=true
+      else
+        for line in "$@"; do
+          IFS="$_STACK_US" read -r kk rr s ff <<< "$line"
+          [[ "$kk" == "$k" && "$rr" == "$r" && "$closure" == *" $ff "* ]] && { found=true; break; }
+        done
+      fi
+      if $found; then
+        kept+="$k"$'\t'"$r"$'\t'"$f"$'\t'"$b"$'\n'
+      else
+        echo "anfs: $q no longer has $k $r: left as it is, no longer $q's to remove" >&2
+        unset "old[$q|$k|$r]"
+      fi
+    done <<< "${REC_LINES[$q]}"
+    REC_LINES[$q]="$kept"
+  done
+}
+
 # `anfs install <stack>...`
 stack_install() {
   local yes="$1" build="$2" target="$3"
@@ -411,9 +445,7 @@ stack_install() {
   STACK_DONE=0 STACK_FAILED=() STACK_SAID=()
 
   # The records: what each one held already (before is never flipped to false), and what was
-  # there before this run and no other stack's record holds
-  local held
-  held=$(_stack_held_elsewhere "${STACK_ORDER[@]}")
+  # there before this run and no stack's record holds
   declare -A old=()
   for q in "${STACK_ORDER[@]}"; do
     local file
@@ -424,11 +456,16 @@ stack_install() {
     [[ "$(yq -r '.build' "$file")" == true ]] || REC_BUILD[$q]=false
     while IFS=$'\t' read -r k r f b; do [[ -n "$k" ]] && old[$q|$k|$r]=1; done <<< "${REC_LINES[$q]}"
   done
+  _stack_let_go_dropped "${rows[@]}"
+  # A resource any record holds (these stacks' too: core/system's core/ui, when the chorus stack
+  # takes it over) is anfs's, never "there before"
+  local held_any
+  held_any=$(_stack_held_elsewhere)
   local -A before=()
   for line in "${rows[@]}"; do
     IFS="$_STACK_US" read -r k r s f <<< "$line"
     before[$k|$r]=false
-    if stack_actual "$k" "$r" && ! _stack_holder "$held" "$k|$r"; then before[$k|$r]=true; fi
+    if stack_actual "$k" "$r" && ! _stack_holder "$held_any" "$k|$r"; then before[$k|$r]=true; fi
   done
 
   local rc=0 closure
@@ -447,7 +484,7 @@ stack_install() {
         [[ "$kk" == "$k" ]] || continue
         before[$k|$r]=false
         if stack_actual "$k" "$r"; then
-          _stack_holder "$held" "$k|$r" || before[$k|$r]=true
+          _stack_holder "$held_any" "$k|$r" || before[$k|$r]=true
           continue
         fi
         todo[$k]+="$r "

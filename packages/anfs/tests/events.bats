@@ -22,6 +22,9 @@ setup() {
   export HOME="$T/home"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$T/out"
   ln -s "$PKGS/anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
+  # core/nats's bus.sh (anfs events validate finds anfsd through it): the chorus stack's
+  mkdir -p "$HOME/.local/lib/anfs.d"
+  ln -s "$PKGS/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   ln -s "$PKGS/anfs/home/.local/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$PKGS/wsm/home/.local/bin/wsm" "$HOME/.local/bin/wsm"
   SRC="$T/srcs/acme"
@@ -519,7 +522,13 @@ stdin: {}" ]
   # no anfsd: the error names core/anfsd; bash validates nothing itself
   run --separate-stderr ev validate
   [ "$status" -eq 69 ]
-  [[ "$stderr" == *"events validate runs anfsd validate (ppm install core/anfsd)"* ]]
+  [[ "$stderr" == *"events validate runs anfsd validate (anfs install chorus, or ppm install core/anfsd)"* ]]
+  # no core/nats either (the base): the same, without its bus.sh
+  rm "$HOME/.local/lib/anfs.d/nats"
+  run --separate-stderr ev ANFSD_BIN="$T/anfsd" validate
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"no anfsd: events validate runs anfsd validate (anfs install chorus, or ppm install core/anfsd)"* ]]
+  ln -s "$PKGS/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   # nothing in the log: said, exit 0
   rm -rf "$EV"
   run --separate-stderr ev ANFSD_BIN="$T/anfsd" validate

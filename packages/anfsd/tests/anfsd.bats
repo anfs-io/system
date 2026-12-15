@@ -24,6 +24,7 @@ setup() {
   ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
   cp -R "$REPO/packages/anfsd" "$T/core/packages/anfsd"
   ln -s "$REPO/packages/anfs" "$T/core/packages/anfs"
+  ln -s "$REPO/packages/nats" "$T/core/packages/nats"  # its bus.sh
   PKG="$T/core/packages/anfsd"
   printf '#!/bin/sh\necho v0.4.0\n' > "$T/fx/anfsd"
   chmod +x "$T/fx/anfsd"
