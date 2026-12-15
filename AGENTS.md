@@ -450,6 +450,17 @@ machines/images/<name>/        an image: image.yml and everything its build read
 - **A qemu machine is a qcow2 overlay on the build**, so the build is kept while the machine, or
   a snapshot taken on it, exists (Images, below). **A tart machine is a clone**, `pmm-<name>` in
   tart's store, and keeps nothing.
+- **Snapshots cost nothing on either backend** (pmm 0.8, the person's parity ask 2026-12-15): tart's
+  is a clone (APFS copy-on-write); qemu's is a qcow2 layer (`snapshot.sh`'s header). `snapshot
+  create` moves the disk to `snapshots/<name>/.layers/<id>.qcow2`, frozen, and the machine goes
+  on over a new empty overlay; `reset <m> <snap>` is a new empty overlay on the snapshot's layer;
+  `snapshot remove` drops the snapshot's link, and a layer goes only when no snapshot, no disk and
+  no layer above them stands on it (`snap_gc`, from each layer's `<id>.parent` and the machine's
+  `layer` file), so no chain breaks and nothing is rebased; `reset` with no snapshot is the build
+  again, as before. Not internal snapshots (`qemu-img snapshot`): they live in the disk that a
+  reset onto a newer build replaces. A full-copy snapshot from before 0.8 becomes a layer by a
+  move at the machine's next snapshot command (`snap_migrate`); a rename (`mach_rename`)
+  re-points the moved chain's paths (`snap_repath`, `qemu-img rebase -u`).
 - **Making a machine builds its image first** when its build is not current (`pmm image build`).
   Several minutes the first time.
 - **Sizes** (`size:`, `pmm run --size`; `profile:`, `profiles.yml` and `--profile` before pmm

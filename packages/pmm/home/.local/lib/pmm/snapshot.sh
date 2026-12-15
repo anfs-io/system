@@ -1,11 +1,27 @@
 #!/usr/bin/env bash
 # pmm library: snapshots of a machine, and reset. Sourced by ~/.local/bin/pmm; functions only.
 #
-# A qemu snapshot is a copy of the machine's disk, its UEFI vars and its record, in
-# $PMM_DATA_HOME/snapshots/<name>/<snapshot>/. The copy is still an overlay on the build the
-# machine was on, and its copy of the record says which: that keeps the build (holders_of,
-# registry.sh, lists it as <name>@<snapshot>). A tart snapshot is a clone,
-# pmm-<name>-snap-<snapshot>.
+# A qemu snapshot costs what a tart one does: nothing is copied (qcow2's own copy-on-write, as
+# tart's clones are APFS's). Taking one freezes the machine's disk as a layer and the machine goes
+# on, on a new empty overlay over it; resetting to one is a new empty overlay over its layer. The
+# layers are $PMM_DATA_HOME/snapshots/<name>/.layers/<id>.qcow2, never written again once frozen
+# (each names the one under it by its path, as qcow2 does: a move re-points them, snap_repath),
+# each beside <id>.parent (the layer it stands on, empty: on the build, or on nothing for a blank
+# machine). A snapshot, $PMM_DATA_HOME/snapshots/<name>/<snapshot>/, is disk.qcow2 (a link to its
+# layer), its UEFI vars and its copy of the record, which says which build it is on: that keeps
+# the build (holders_of, registry.sh, lists it as <name>@<snapshot>). The machine's directory
+# says which layer its disk stands on in `layer` (none: on the build). Removing a snapshot
+# removes its link; a layer goes when no snapshot and no machine disk stands on it, through
+# any chain (snap_gc), so no chain is ever broken and nothing is rebased.
+#
+# Why overlays and not qcow2's internal snapshots (qemu-img snapshot -c/-a): internal ones live
+# inside the machine's disk, so `pmm reset` onto a newer build, which makes a new disk, would
+# take them with it, and a snapshot on an old build would have to keep that whole disk; a layer
+# is a file that keeps only what changed, stays on its own build, and is dropped by itself.
+#
+# Snapshots before pmm 0.8 were full copies (a disk.qcow2 file in the snapshot): the first
+# snapshot command on the machine makes each one a layer by moving it, at no cost (snap_migrate).
+# A tart snapshot is a clone, pmm-<name>-snap-<snapshot>.
 
 snap_ok() { [[ "$1" =~ ^[a-z0-9][a-z0-9_.-]*$ ]]; }
 
@@ -21,6 +37,93 @@ mach_snapshots() {
     [[ -f "${d}disk.qcow2" ]] && basename "$d"
   done
   return 0
+}
+
+layer_dir() { echo "$(snap_dir "$1")/.layers"; }
+
+# The layer <name>'s snapshot <snap> is (its id), into REPLY
+snap_layer() {
+  REPLY=$(readlink "$(snap_dir "$1")/$2/disk.qcow2" 2>/dev/null) || REPLY=""
+  REPLY=${REPLY##*/}
+  REPLY=${REPLY%.qcow2}
+}
+
+# Make each of <name>'s snapshots from before pmm 0.8 (a full copy of the disk) a layer: moved,
+# not copied, so it costs nothing, and read as every other from then on
+snap_migrate() {
+  local name="$1" d id ld
+  ld=$(layer_dir "$name")
+  for d in "$(snap_dir "$name")"/*/; do
+    [[ -f "${d}disk.qcow2" && ! -L "${d}disk.qcow2" ]] || continue
+    id="$(basename "$d")-$(date -u +%Y%m%dT%H%M%S)-$$-$RANDOM"
+    mkdir -p "$ld"
+    mv "${d}disk.qcow2" "$ld/$id.qcow2"
+    : > "$ld/$id.parent"
+    ln -s "../.layers/$id.qcow2" "${d}disk.qcow2"
+  done
+  return 0
+}
+
+# Delete <name>'s layers nothing stands on: neither a snapshot, nor its disk, nor (through
+# .parent) a layer one of them stands on. The snapshots' directory goes when it is empty
+snap_gc() {
+  local name="$1" ld d id f
+  local -A keep=()
+  local -a todo=()
+  ld=$(layer_dir "$name")
+  if [[ -d "$ld" ]]; then
+    for d in "$(snap_dir "$name")"/*/; do
+      [[ -L "${d}disk.qcow2" ]] || continue
+      snap_layer "$name" "$(basename "$d")"
+      [[ -z "$REPLY" ]] || todo+=("$REPLY")
+    done
+    [[ ! -s "$(mdir "$name")/layer" ]] || todo+=("$(cat "$(mdir "$name")/layer")")
+    while (( ${#todo[@]} )); do
+      id=${todo[0]}
+      todo=("${todo[@]:1}")
+      [[ -n "$id" && -z "${keep[$id]:-}" ]] || continue
+      keep[$id]=1
+      [[ ! -s "$ld/$id.parent" ]] || todo+=("$(cat "$ld/$id.parent")")
+    done
+    for f in "$ld"/*.qcow2; do
+      [[ -e "$f" ]] || continue
+      id=${f##*/}
+      id=${id%.qcow2}
+      [[ -n "${keep[$id]:-}" ]] || rm -f "$f" "$ld/$id.parent"
+    done
+    rmdir "$ld" 2>/dev/null || true
+  fi
+  rmdir "$(snap_dir "$name")" 2>/dev/null || true
+  [[ "$name" != */* ]] || rmdir "$PMM_DATA_HOME/snapshots/${name%%/*}" 2>/dev/null || true
+}
+
+# Point <name>'s disk and layers at the layers' paths again, after they moved (mach_rename): a
+# qcow2 names what it stands on by its full path. Only the header changes (rebase -u)
+snap_repath() {
+  local name="$1" ld f id parent
+  ld=$(layer_dir "$name")
+  for f in "$ld"/*.parent; do
+    [[ -f "$f" ]] || continue
+    parent=$(cat "$f")
+    [[ -n "$parent" ]] || continue
+    id=${f##*/}
+    qemu-img rebase -q -u -F qcow2 -b "$ld/$parent.qcow2" "$ld/${id%.parent}.qcow2" ||
+      die "could not point $name's layer ${id%.parent} at its new place"
+  done
+  if [[ -s "$(mdir "$name")/layer" ]]; then
+    qemu-img rebase -q -u -F qcow2 -b "$ld/$(cat "$(mdir "$name")/layer").qcow2" "$(mdir "$name")/disk.qcow2" ||
+      die "could not point $name's disk at its snapshot's layer"
+  fi
+  return 0
+}
+
+# A new, empty disk for <name> over the layer <id>, which it then stands on. qemu-img takes the
+# layer's size, so a disk grown with disk: stays grown
+snap_overlay() {
+  local name="$1" id="$2" d
+  d=$(mdir "$name")
+  disk_overlay "$d/disk.qcow2" "$(layer_dir "$name")/$id.qcow2" || die "could not make $name's disk over its snapshot"
+  printf '%s\n' "$id" > "$d/layer"
 }
 
 # `pmm snapshot list <machine>`: NAME BUILD (the build the snapshot is on; a tart one has none)
@@ -56,11 +159,21 @@ cmd_snapshot_create() {
       tart clone "$vm-snap-$snap" "$vm"
     fi
   else
-    d=$(mdir "$name") s="$(snap_dir "$name")/$snap"
+    # Freeze the disk as a layer (moved, never copied); the machine goes on over it
+    local ld id parent=""
+    snap_migrate "$name"
+    d=$(mdir "$name") s="$(snap_dir "$name")/$snap" ld=$(layer_dir "$name")
+    id="$snap-$(date -u +%Y%m%dT%H%M%S)-$$-$RANDOM"
+    [[ ! -s "$d/layer" ]] || parent=$(cat "$d/layer")
     rm -rf "$s"
-    mkdir -p "$s"
-    cp "$d/disk.qcow2" "$d/state.yml" "$s/"
+    mkdir -p "$s" "$ld"
+    mv "$d/disk.qcow2" "$ld/$id.qcow2"
+    printf '%s' "$parent" > "$ld/$id.parent"
+    ln -s "../.layers/$id.qcow2" "$s/disk.qcow2"
+    cp "$d/state.yml" "$s/"
     [[ ! -f "$d/efivars.fd" ]] || cp "$d/efivars.fd" "$s/"
+    snap_overlay "$name" "$id"
+    snap_gc "$name"
   fi
   echo "Saved snapshot $snap of $name (pmm reset $name $snap)"
   ! $was || cli_call up "$name"
@@ -77,8 +190,10 @@ cmd_snapshot_remove() {
   if [[ "$(state_get "$name" .backend)" == tart ]]; then
     tart delete "$(tart_vm "$name")-snap-$snap" >/dev/null 2>&1 || true
   else
+    # Its link goes; its layer only when nothing else stands on it (snap_gc)
+    snap_migrate "$name"
     rm -rf "$(snap_dir "$name")/$snap"
-    rmdir "$(snap_dir "$name")" 2>/dev/null || true
+    snap_gc "$name"
   fi
   echo "Removed snapshot $snap of $name"
 }
@@ -102,13 +217,20 @@ cmd_reset() {
       machine_create "$name" "$id"
     fi
   elif [[ -n "$snap" ]]; then
+    # A new, empty disk over the snapshot's layer: nothing copied
+    snap_migrate "$name"
+    snap_layer "$name" "$snap"
+    [[ -n "$REPLY" && -f "$(layer_dir "$name")/$REPLY.qcow2" ]] || die "$name's snapshot $snap has no disk"
     d=$(mdir "$name") s="$(snap_dir "$name")/$snap"
     rm -rf "$d"
     mkdir -p "$d"
-    cp "$s/disk.qcow2" "$s/state.yml" "$d/"
+    snap_overlay "$name" "$REPLY"
+    cp "$s/state.yml" "$d/"
     [[ ! -f "$s/efivars.fd" ]] || cp "$s/efivars.fd" "$d/"
+    snap_gc "$name"
   else
     machine_create "$name" "$id"
+    snap_gc "$name"
   fi
   echo "Reset $name${snap:+ to $snap}"
   ! $was || cli_call up "$name"

@@ -266,7 +266,7 @@ teardown() {
   (load_images; [ -z "$(holders_of deb arm64 "$KEY")" ] && [ "$(holders_of deb arm64 dddddddddddddddd)" = web1 ])
 }
 
-@test "snapshot and reset: a copy that holds the build too; reset to it puts the disk and the record back" {
+@test "snapshot and reset: a layer that holds the build too; reset to it is a new overlay on it and the record back" {
   cli_call run deb --name web1 --no-start >/dev/null
   echo one > "$PMM_DATA_HOME/machines/web1/disk.qcow2"
   run cli_call "snapshot create" web1 s1
@@ -286,9 +286,14 @@ teardown() {
   echo two > "$PMM_DATA_HOME/machines/web1/disk.qcow2"
   run cli_call reset -y web1 nope
   [ "$status" -ne 0 ]
+  : > "$PMM_CALLS"
   run cli_call reset -y web1 s1
   [ "$status" -eq 0 ]
-  [ "$(cat "$PMM_DATA_HOME/machines/web1/disk.qcow2")" = one ]
+  # nothing copied: a new disk over s1's layer, which holds what the disk had
+  layer=$(readlink -f "$PMM_DATA_HOME/snapshots/web1/s1/disk.qcow2")
+  [ "$(cat "$layer")" = one ]
+  grep -qx "qemu-img create -q -f qcow2 -b $PMM_DATA_HOME/snapshots/web1/.layers/s1-[^ ]*\.qcow2 -F qcow2 $PMM_DATA_HOME/machines/web1/disk.qcow2" "$PMM_CALLS"
+  [ ! -s "$PMM_DATA_HOME/machines/web1/disk.qcow2" ]
   [ "$(state_get web1 .key)" = "$KEY" ]
   run cli_call reset web1 s1 </dev/null
   [ "$status" -ne 0 ]     # asks, and there is no terminal
@@ -319,6 +324,10 @@ teardown() {
   [[ "$(held deb)" != *"web1@s1"* ]]
   cli_call "snapshot remove" -y web1 "$(mach_snapshots web1)" >/dev/null
   [ "$(held deb)" = web1 ]
+  # the disk still stands on the layers the snapshots froze: kept until a reset onto the build
+  [ -z "$(mach_snapshots web1)" ]
+  [ "$(ls "$PMM_DATA_HOME/snapshots/web1/.layers" | grep -c 'qcow2$')" = 2 ]
+  cli_call reset -y web1 >/dev/null
   [ ! -e "$PMM_DATA_HOME/snapshots/web1" ]
 }
 

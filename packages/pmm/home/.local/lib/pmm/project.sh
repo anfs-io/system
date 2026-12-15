@@ -172,13 +172,22 @@ project_adopt() {
 # Move a stopped machine to another name: its directory, snapshots, tart VMs, record and
 # reservations. Usage: mach_rename <old> <new>
 mach_rename() {
-  local old="$1" new="$2" vm net bridge mac addr
+  local old="$1" new="$2" vm net bridge mac addr i
+  local -a vms=() moved=()
   if [[ "$(state_get "$old" .backend)" == tart ]]; then
-    while IFS= read -r vm; do
+    # The machine and its snapshots move together or not at all: a snapshot left under the old
+    # name would be one the new name does not list
+    mapfile -t vms < <(_tart_names | grep -E "^$(tart_vm "$old")(-snap-.*)?\$" || true)
+    for vm in ${vms[@]+"${vms[@]}"}; do
       [[ -n "$vm" ]] || continue
-      tart rename "$vm" "$(tart_vm "$new")${vm#"$(tart_vm "$old")"}" >/dev/null ||
-        die "could not rename the tart VM $vm"
-    done < <(_tart_names | grep -E "^$(tart_vm "$old")(-snap-.*)?\$" || true)
+      if ! tart rename "$vm" "$(tart_vm "$new")${vm#"$(tart_vm "$old")"}" >/dev/null; then
+        for (( i = ${#moved[@]} - 1; i >= 0; i-- )); do
+          tart rename "$(tart_vm "$new")${moved[i]#"$(tart_vm "$old")"}" "${moved[i]}" >/dev/null 2>&1 || true
+        done
+        die "could not rename the tart VM $vm; $old is as it was"
+      fi
+      moved+=("$vm")
+    done
   else
     while IFS=$'\t' read -r net bridge mac addr; do
       [[ -n "$net" && "$addr" != - ]] && net_installed "$net" || continue
@@ -195,6 +204,8 @@ mach_rename() {
     name_dir_rm "$PMM_DATA_HOME/snapshots" "$old"
   fi
   name_dir_rm "$PMM_STATE_HOME/run" "$old"
+  # A disk and the layers under it name them by their paths, which moved with the snapshots
+  [[ "$(state_get "$new" .backend)" == tart ]] || snap_repath "$new"
   P="${new%%/*}" yq -i '.project = strenv(P)' "$(state_file "$new")"
 }
 

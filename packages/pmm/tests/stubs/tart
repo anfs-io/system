@@ -17,7 +17,8 @@ case "$cmd" in
     printf ']\n' ;;
   get) [[ -f "$TART_STUB/$1" ]] && echo '{"OS":"darwin"}' ;;
   clone) [[ -f "$TART_STUB/$1" ]] || exit 1; echo stopped > "$TART_STUB/$2" ;;
-  rename) mv "$TART_STUB/$1" "$TART_STUB/$2" ;;
+  # a test makes one rename fail with $TART_STUB/.fail-rename-<vm>
+  rename) [[ ! -e "$TART_STUB/.fail-rename-$1" ]] || exit 1; mv "$TART_STUB/$1" "$TART_STUB/$2" ;;
   delete) [[ -f "$TART_STUB/$1" ]] || exit 2; rm -f "$TART_STUB/$1" ;;
   set) : ;;
   stop) echo stopped > "$TART_STUB/$1"

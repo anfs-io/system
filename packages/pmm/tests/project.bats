@@ -425,6 +425,35 @@ zed source/lab" ]
   [ ! -e "$TART_STUB/pmm-m.${old%/*}" ]
 }
 
+@test "adoption on tart: show and snapshot ls list the same snapshots, every one; a failed rename leaves it as it was" {
+  # the person's vm-mac/mac (2026-12-15): two snapshots, adopted under the project's new name
+  project "$P" "machines: {m: {image: mac}}"
+  in_dir "$P"
+  cli_call up m >/dev/null
+  cli_call "snapshot create" m anfs-plain >/dev/null
+  cli_call "snapshot create" m clean >/dev/null
+  cli_call down m >/dev/null
+  old="$(project_id_old "$P")/m"
+  mach_rename app/m "$old"
+  P2="${old%/*}" yq -i '.project = strenv(P2)' "$(state_file "$old")"
+  # one snapshot's rename fails: nothing is moved, the old name has all of them
+  touch "$TART_STUB/.fail-rename-pmm-m.${old%/*}-snap-clean"
+  run cli_call up m
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"could not rename the tart VM pmm-m.${old%/*}-snap-clean; $old is as it was"* ]]
+  [ -f "$TART_STUB/pmm-m.${old%/*}" ]
+  [ -f "$TART_STUB/pmm-m.${old%/*}-snap-anfs-plain" ]
+  [ ! -e "$TART_STUB/pmm-m.app" ]
+  [ "$(mach_snapshots "$old" | sort | xargs)" = "anfs-plain clean" ]
+  rm "$TART_STUB/.fail-rename-pmm-m.${old%/*}-snap-clean"
+  cli_call up m >/dev/null
+  cli_call down m >/dev/null
+  ANFS_JSON=true run cli_call show app/m
+  [ "$(yq -p json -r '.snapshots | sort | join(" ")' <<< "$output")" = "anfs-plain clean" ]
+  ANFS_JSON=true run cli_call "snapshot list" app/m
+  [ "$(yq -p json -r '[.[].name] | sort | join(" ")' <<< "$output")" = "anfs-plain clean" ]
+}
+
 @test "gui on tart: window drops --no-graphics, vnc is tart's --vnc and a vnc:// address; --gui and --vnc override the file" {
   project "$P" "$(printf 'machines:\n  win: {image: mac, gui: window}\n  vnc: {image: mac, gui: vnc}\n  plain: {image: mac}')"
   in_dir "$P"
