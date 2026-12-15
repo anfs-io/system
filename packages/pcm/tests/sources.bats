@@ -110,9 +110,9 @@ setup() {
   [ "$(paste -sd' ' - <<< "$output")" = "local/mine b/postgres a/postgres a/only-a" ]
 }
 
-@test "list takes no options: an unknown one is a usage error, not ignored; no -a (pcm has no projects)" {
+@test "list's options: an unknown one is a usage error, not ignored; -a is pmm's (projects)" {
   run cli_call list -a
-  [ "$status" -eq 64 ]
+  [ "$status" -eq 0 ]
   run cli_call list --names
   [ "$status" -eq 64 ]
   [[ "$output" == *"pcm: unknown option '--names'"* ]]
@@ -167,7 +167,7 @@ JSON
   [ "$(cut -f1 <<< "$output")" = postgres ]
   run cli_call ps --from=local
   [ "$(cut -f1 <<< "$output")" = mine ]
-  run cli_call ps -a
+  run cli_call ps --filter x
   [ "$status" -eq 64 ]
 }
 

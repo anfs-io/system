@@ -5,7 +5,7 @@ set -euo pipefail
 
 # Paths and sources come from anfs: one source list for every tool (`anfs src`), each source
 # cloned once under ~/.local/share/anfs/sources; pmm reads the machines/
-# directory of each (machines, and below it images/ and networks/)
+# directory of each (machines, and below it images/)
 if [[ ! -f "$HOME/.local/lib/anfs/paths.sh" ]]; then
   echo "pmm: ~/.local/lib/anfs is missing or out of date; run: ppm install -f core/anfs" >&2
   exit 1
@@ -36,9 +36,10 @@ anfs_gitsrc_env
 : "${PMM_IMAGES_HOME:=$PMM_MACHINES_HOME/images}"
 : "${PMM_IMAGE_INSTALL_TIMEOUT:=3600}"
 : "${PMM_IMAGE_SSH_TIMEOUT:=600}"
-# Networks: local definitions, libvirt, and what qemu's bridge helper needs (pmm-network sets
-# the last two up). The backend is libvirt on Linux; there is none elsewhere yet
-: "${PMM_NETWORKS_HOME:=$PMM_MACHINES_HOME/networks}"
+# Networks: the host's (networks.yml, pmm's config: not in sources), libvirt, and what qemu's
+# bridge helper needs (pmm-network sets the last two up). The backend is libvirt on Linux; there
+# is none elsewhere yet
+: "${PMM_NETWORKS_FILE:=$PMM_CONFIG_HOME/networks.yml}"
 : "${PMM_LIBVIRT_URI:=qemu:///system}"
 : "${PMM_BRIDGE_CONF:=/etc/qemu/pmm-bridge.conf}"
 if [[ -z "${PMM_BRIDGE_HELPER:-}" ]]; then
@@ -53,7 +54,7 @@ fi
 if [[ -z "${PMM_NET_BACKEND:-}" ]]; then
   [[ "$(uname -s)" == Linux ]] && PMM_NET_BACKEND=libvirt || PMM_NET_BACKEND=none
 fi
-export PMM_CONFIG_HOME PMM_DATA_HOME PMM_STATE_HOME PMM_CACHE_HOME PMM_MACHINES_HOME PMM_NETWORKS_HOME PMM_IMAGES_HOME
+export PMM_CONFIG_HOME PMM_DATA_HOME PMM_STATE_HOME PMM_CACHE_HOME PMM_MACHINES_HOME PMM_NETWORKS_FILE PMM_IMAGES_HOME
 
 # The implicit, highest-priority source: a person's own definitions on this host, machines in
 # $PMM_MACHINES_HOME and images in $PMM_IMAGES_HOME. `pmm image new` is the one command that

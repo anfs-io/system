@@ -84,6 +84,21 @@ ORDER=()
 CLOSURE=()
 VALIDATE_ERRORS=0
 
+# -f FILE (--file) before the command names a project's Compose file, as PCM_FILE does
+# (project.sh); it is taken out here, among the other options that may come first
+pre=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -f|--file) [[ $# -ge 2 ]] || { echo "pcm: $1 takes a file" >&2; exit 64; }
+               export PCM_FILE="$2"; shift 2; continue ;;
+    --file=*) export PCM_FILE="${1#--file=}" ;;
+    -d|--debug|-v|--verbose|--trace|--json) pre+=("$1") ;;
+    *) break ;;
+  esac
+  shift
+done
+set -- ${pre[@]+"${pre[@]}"} "$@"
+
 # Subcommand dispatch; pcm alone is the short overview (cli.sh's bare help)
 [[ $# -gt 0 ]] || { cli_dispatch; exit; }
 cmd=$(cli_resolve "$1")
@@ -94,7 +109,7 @@ if [[ "$cmd" == "up" || "$cmd" == "install" ]] && ! cli_wants_help "$cmd" "$@"; 
   gitsrc_update_stale >&2 || true
 fi
 case "$cmd" in
-  completion|help|-h|--help|config) ;;
+  completion|help|-h|--help|config|init) ;;
   *) load_sources ;;
 esac
 

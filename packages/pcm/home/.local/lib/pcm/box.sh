@@ -55,8 +55,9 @@ _copy_data() {
 cmd_exec() {
   local id user="" csvc="" ctr
   id=$(svc_find "${1:-}") || return 1
-  shift
   user="${CLI_OPT[user]:-}" csvc="${CLI_OPT[service]:-}"
+  [[ -n "$csvc" ]] || csvc=$(project_svc "$1")
+  shift
   [[ "${1:-}" != -- ]] || shift
   [[ $# -gt 0 ]] || cli_usage_err "a command to run: pcm exec $(svc_name "$id") -- <cmd>... (pcm shell $(svc_name "$id") logs in)"
   ctr=$(_box_container "$id" "$csvc")
@@ -76,9 +77,10 @@ _box_home() {
 cmd_shell() {
   local id user="" csvc="" ctr shell
   id=$(svc_find "${1:-}") || return 1
+  user="${CLI_OPT[user]:-}" csvc="${CLI_OPT[service]:-}"
+  [[ -n "$csvc" ]] || csvc=$(project_svc "$1")
   shift
   [[ "${1:-}" != -- ]] || shift
-  user="${CLI_OPT[user]:-}" csvc="${CLI_OPT[service]:-}"
   local args=()
   [[ -n "$user" ]] && args+=(-u "$user")
   [[ -n "$csvc" ]] && args+=(-s "$csvc")
@@ -134,11 +136,18 @@ cmd_snapshot_list() {
   done < <(svc_snapshots "$id") | anfs_table
 }
 
+# A project's data is in podman's named volumes, which a snapshot does not copy: snapshots and
+# reset are the catalog's for now
+_snapshot_catalog_only() {
+  ! is_project "$1" || anfs_fail 1 "$(svc_name "$1") is a project: its volumes are podman's (<project>_<name>), which snapshots do not copy; snapshots and reset are the catalog's"
+}
+
 # `pcm snapshot create [-y] <service> [name]`: save the service as it is. With no name it is
 # named for the time, as pmm's is.
 cmd_snapshot_create() {
   local id snap dir key ctr image
   id=$(svc_find "${1:-}") || return 1
+  _snapshot_catalog_only "$id"
   snap="${2:-}"
   [[ -n "$snap" ]] || snap=$(date +%Y%m%d-%H%M%S)
   dir=$(_snapshot_dir "$id")
@@ -163,7 +172,8 @@ cmd_snapshot_create() {
   done < <(yq eval '.services | keys | .[]' "$(compose_file "$id")")
   mv "$dir/$snap.new" "$dir/$snap"
 
-  local data="$PCM_VOLUMES_HOME/$(svc_name "$id")" saved
+  local data saved
+  data=$(svc_volumes "$id")
   saved=$(_snapshot_data "$id" "$snap")
   remove_data_dir "$saved"
   if [[ -d "$data" ]]; then
@@ -197,9 +207,10 @@ cmd_snapshot_remove() {
 cmd_reset() {
   local id snap="${2:-}"
   id=$(svc_find "${1:-}") || return 1
+  _snapshot_catalog_only "$id"
   local dir data
   dir=$(_snapshot_dir "$id")
-  data="$PCM_VOLUMES_HOME/$(svc_name "$id")"
+  data=$(svc_volumes "$id")
   [[ -z "$snap" || -f "$dir/$snap" ]] ||
     anfs_fail_next 1 "pcm snapshot list $(svc_name "$id")" "$id has no snapshot '$snap'"
   anfs_confirm "reset replaces $id's data" "Reset $id to ${snap:-its definition, with fresh data}?"

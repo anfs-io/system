@@ -22,7 +22,7 @@ _setup_home() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_JSON ANFS_ISO_HOME PMM_DISPLAY DISPLAY WAYLAND_DISPLAY
-  unset PMM_CONFIG_HOME PMM_DATA_HOME PMM_STATE_HOME PMM_CACHE_HOME PMM_MACHINES_HOME PMM_NETWORKS_HOME PMM_IMAGES_HOME
+  unset PMM_CONFIG_HOME PMM_DATA_HOME PMM_STATE_HOME PMM_CACHE_HOME PMM_MACHINES_HOME PMM_NETWORKS_FILE PMM_IMAGES_HOME PMM_FILE
   unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
   unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
   unset PMM_KVM_DEV
@@ -62,7 +62,7 @@ _setup_home() {
   PMM_SSH_TIMEOUT=5 PMM_INSTALL=up PMM_MACOS_LIMIT=2
   PMM_IMAGES_HOME="$PMM_MACHINES_HOME/images" PMM_IMAGE_INSTALL_TIMEOUT=60 PMM_IMAGE_SSH_TIMEOUT=5
   # Networks: no backend, as on macOS, until a suite asks for libvirt (setup_net)
-  PMM_NETWORKS_HOME="$PMM_MACHINES_HOME/networks" PMM_NET_BACKEND=none PMM_NET_CHECK=true
+  PMM_NETWORKS_FILE="$PMM_CONFIG_HOME/networks.yml" PMM_NET_BACKEND=none PMM_NET_CHECK=true
   PMM_LIBVIRT_URI=qemu:///system PMM_BRIDGE_CONF="$T/etc/pmm-bridge.conf" PMM_BRIDGE_HELPER="$T/etc/helper"
   PMM_SYS_NET="$T/sys" PMM_SSH_CONFIG="$PMM_STATE_HOME/ssh_config"
   export VIRSH_STUB="$T/virsh"
@@ -104,10 +104,11 @@ setup_net() {
 }
 host_bridge() { mkdir -p "$PMM_SYS_NET/$1/bridge"; }
 
-# network <dir> <yaml>: write machines/networks/<name>/network.yml under a source dir (or $PMM_NETWORKS_HOME)
+# network <name> <yaml>: the host network <name> in pmm's config ($PMM_NETWORKS_FILE)
 network() {
-  mkdir -p "$1"
-  printf '%s\n' "$2" > "$1/network.yml"
+  mkdir -p "$(dirname "$PMM_NETWORKS_FILE")"
+  [[ -f "$PMM_NETWORKS_FILE" ]] || : > "$PMM_NETWORKS_FILE"
+  N="$1" V="$2" yq -i '.[strenv(N)] = (strenv(V) | from_yaml)' "$PMM_NETWORKS_FILE"
 }
 
 # An anfs source <alias> holding machines/ (and machines/images/), listed and linked like `anfs src update` does

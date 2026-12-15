@@ -38,6 +38,15 @@ each clone clean, dirty or unpushed. `pcm install <source>/` starts every defini
 - Shared settings: `PCM_SHARED_NETWORK` and `PCM_ATTACHED_SERVICES`, documented in
   `~/.config/pcm/pcm.env`; this machine's values in `~/.config/pcm/pcm.local.env`
 
+**Not a definition: a project.** An app's own `compose.yml` (or `compose.yaml`,
+`docker-compose.y*ml`) in its repo is a pcm project, found from the current directory upwards
+(`pcm help projects`): no `container.yml` needed, its top-level `name:` (or its directory's name)
+is the project, its services `<project>/<service>`, its volumes Compose's own (named volumes,
+`<project>_<name>`; only anonymous ones fail validate), its variables Compose's `.env`. Put pcm's
+keys under `x-pcm` (`depends_on` may name anything in the catalog, e.g. `postgres: {database:
+app}`), so `podman compose` still runs it. `pcm init` writes a starter; `pcm up` there starts it.
+Write a definition (below) only for a service shared across apps.
+
 Before writing a new one, read an existing definition as a model:
 `postgres` and `valkey` (shared dependencies with provision hooks), `twenty` (depends on
 both, several compose services), `dockge` (extra allowed mount).

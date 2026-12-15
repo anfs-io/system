@@ -239,6 +239,11 @@ mach_provision() {
   PROV_ENV=("ANFS_IMAGE_NAME=${image#*/}" "ANFS_IMAGE_ARCH=$(state_get "$name" .arch)" "ANFS_IMAGE_BACKEND=$backend"
             "ANFS_IMAGE_DISTRO=$distro" "ANFS_IMAGE_USER=$(state_get "$name" .user)" "ANFS_IMAGE_DIR=$PROV_DIR"
             "ANFS_IMAGE_FILES=" "ANFS_MACHINE_NAME=${name##*/}" "${GUEST_ENV[@]}")
+  # the machine's environment: (Compose's), after pmm's own so it cannot hide them
+  local e
+  while IFS= read -r e; do
+    [[ -z "$e" || " ${PROV_ENV[*]%%=*} " == *" ${e%%=*} "* ]] || PROV_ENV+=("$e")
+  done < <(mach_env "$id")
   log="$PMM_STATE_HOME/logs/machine-$(mach_flat "$name")"
   mkdir -p "$log"
   log="$log/provision.log"

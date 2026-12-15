@@ -9,7 +9,7 @@ A source is a git repo (or a local directory) that may hold any of:
 | --- | --- | --- |
 | `packages/` | `ppm` | software and dotfiles: files linked into place (`lib/anfs/link.sh`) plus install hooks (most of this file) |
 | `containers/` | `pcm` | podman compose services (`containers/<name>/compose.yml`) |
-| `machines/` | `pmm` | machines (`machines/<name>/machine.yml`), the VM images they run from (`machines/images/<name>/image.yml`) and the networks they are on (`machines/networks/<name>/network.yml`); see pmm |
+| `machines/` | `pmm` | machines (`machines/<name>/machine.yml`) and the VM images they run from (`machines/images/<name>/image.yml`); a host's networks are pmm's config, not in sources; see pmm |
 | `skills/` | `psm` | agent skills (`skills/<name>/SKILL.md`), linked live where they are asked for (psm, wsm) |
 | `spaces/` | `wsm` | spaces (`spaces/**/space.yml`: any directory with one, at any depth; see wsm) |
 | `stacks/` | `anfs` | stacks: manifests of the others, applied together (`stacks/<name>/stack.yml`; see "Stacks") |
@@ -23,10 +23,10 @@ resources is each tool's own `install` (`ppm install lgat/rails`, `pcm install l
 `psm install lgat/skill`, `wsm install lgat/tech`; `source/` means all of that kind).
 
 **One tool, one top-level directory** (`anfs_tool_dir <tool>` in `paths.sh`); `isos/` is anfs's,
-shared. What a tool keeps below its directory is its own: pmm has `machines/images/` and
-`machines/networks/` beside the machines, and `pmm install source/` does images, networks,
-machines in that order itself. `anfs src list`'s `provides` therefore says `machines` for a
-source with any of the three, and `isos` and `stacks` for anfs's own.
+shared. What a tool keeps below its directory is its own: pmm has `machines/images/` beside the
+machines, and `pmm install source/` does images, then machines, itself. `anfs src list`'s
+`provides` therefore says `machines` for a source with either, and `isos` and `stacks` for
+anfs's own.
 
 What the tools share lives in `lib/anfs/` and nothing else does: paths (`paths.sh`), the
 source lists and clones (`sources.sh`), and finding resources plus ordering them by dependency
@@ -241,7 +241,26 @@ toolkit: write                              # the toolkit API (anfs rpc): read o
   per running container (`lib/pcm/inspect.sh`): `NAME` (the service's) `STATUS` (podman's) `SERVICE`
   (the compose service; a one-off's own name, what `pcm logs -s` takes) `IMAGE PORTS FROM`; it
   takes the list flags, not podman's (podman's own view: `podman ps --filter label=io.pcm.id`).
-  pcm has no projects, so neither takes pmm's `-a`.
+  In a project (below) both show only its services, `<project>/<service>`; `-a` everything.
+- **Projects: any Compose file** (`lib/pcm/project.sh`, units/machines/07). `compose.yaml`,
+  `compose.yml`, `docker-compose.yaml` or `docker-compose.yml` in the current directory or the
+  nearest parent, short of `$HOME`, or `pcm -f <file>` (before the command) / `PCM_FILE`; a pcm
+  definition's own directory (a `container.yml`, or in `$PCM_CONTAINERS_HOME` or a source's
+  `containers/`) is never one. The project is its directory's name as Compose normalizes it, or its
+  top-level `name:`; inside pcm it is one service, id `@/<project>` (`is_project`), run as compose
+  project `<project>` (so `podman compose` there drives the same containers), labelled
+  `io.pcm.id=@/<project>`, `io.pcm.source=@`. Its compose services are `<project>/<service>`
+  (`project_canon`, `project_svc`: the compose argument, or `-s`, a name picks); in the directory a
+  plain name is the file's service first, then the catalog's. `up`, `down`, `validate` with none
+  named act on the project. Its volumes are Compose's (named ones, `<project>_<name>`, and bind
+  mounts as written; only an anonymous one fails validate); `svc_volumes` (pcm's data dir for a
+  service: `$PCM_VOLUMES_HOME/<name>`, a project's `$PCM_DATA_HOME/projects/<project>`),
+  `pcm_state_dir`, `pcm_local_env` and `override_file` keep a project's things apart from a
+  catalog service of the same name. Its variables are Compose's (`.env`) unless an `.env.schema`
+  is beside it; no `container.yml` is needed. `x-pcm.depends_on` from a project names anything in
+  the catalog (`dep_canon`: it is the highest origin); nothing resolves a dependency to a project.
+  Snapshots and reset refuse a project (its data is podman's volumes). `pcm init [image] [--name
+  N]` writes a starter. No `depends_on` between pcm and pmm (stacks/04-boxes).
 - **Snapshots are a group**, as pmm's (`lib/pcm/box.sh`): `pcm snapshot list <service>` (`NAME
   STATUS`, `active` the one it runs from), `create [-y] <service> [name]` (no name: named for the
   time), `remove [-y] <service> <snapshot>` (its images, data and record; never the active one).
@@ -330,16 +349,26 @@ machines run from it, the way instances run from an AMI, each with its own name,
 settings. `pmm help definition` documents the definitions; the shape:
 
 ```
-machines/<name>/machine.yml    image (or media), profile, cpus, memory, disk, shares, ports, user, arch
+machines/<name>/machine.yml    image (or media), profile, cpus, memory, disk, volumes, ports, networks,
+                               environment, user, arch, gui, provision, description; x-* ignored
 machines/profiles.yml          name: {cpus, memory, disk}
 machines/images/<name>/        an image: image.yml and everything its build reads (Images, below)
-machines/networks/<name>/      a network (network.yml)
 ```
+
+- **Compose's keys** (units/machines/07): `volumes:` (`HOST:GUEST[:ro]` or `{source, target,
+  read_only}`; HOST relative to the definition's directory, `/*` each directory under it at
+  `GUEST/<dir>`; `mach_volumes`, `vol_expand`), `networks:` (a list of names, or `name:
+  {ipv4_address, mac_address}`; `mach_nets`), `environment:` (a map or `KEY=value` list, what the
+  provision steps see; pmm's own names win), `depends_on:` (a project's machines only), `x-*`
+  extensions. The old `shares:` and `interfaces:` are a validate error naming the new key
+  (`PMM_OLD_KEYS`). A volume is mounted at GUEST: qemu's 9p tag is GUEST's basename (`vol_tag`) and
+  the guest mounts it there over ssh; tart's `--dir` puts it under `/Volumes/My Shared Files/<tag>`
+  and pmm links GUEST to that (`_tart_link_volumes`, with the boot account's sudo).
 
 - **A name is one machine.** A definition is `source/name`; the name alone is the disk, the
   snapshots and the runtime record, so the machine `web1` is the highest-priority source's `web1`.
   A definition a higher one shadows is listed and nothing else.
-  `images` and `networks` are not machine names: they are the directories beside the machines,
+  `images` and `networks` are not machine names: `images` is the directory beside the machines,
   and `validate` and `run --name` refuse them. So is `image-...`: a tart machine is the VM
   `pmm-<name>`, and `pmm-image-...` are the builds.
 - **A machine is defined or was run from an image.** `pmm run debian-13 --cpus 4` makes a machine
@@ -379,7 +408,7 @@ machines/networks/<name>/      a network (network.yml)
 - **Apple allows two macOS guests running at once.** `pmm up` counts tart's running macOS guests,
   whoever started them, and refuses a third before it clones or boots anything.
 - `pmm install` (what `anfs src install` and a stack's `machines:` run) makes and starts defined machines; `pmm install
-  source/` builds the source's images, installs its networks, then its machines.
+  source/` builds the source's images, then makes its machines.
   `PMM_INSTALL=create` builds and makes but starts nothing, and `PMM_INSTALL=validate` only
   validates, which is what the round trips use (no KVM in a podman box).
 - **The sockets of running machines** (QMP, the guest agent) are RUNTIME, in `PMM_SOCK_DIR`, by
@@ -428,18 +457,27 @@ Vagrantfile: in the current directory or the nearest parent, short of `$HOME` an
 is pmm without a project, unchanged. `pmm init [image] [--name N]` writes a starter.
 
 ```yaml
+name: lab                       # optional: else the directory's name
 machines:
-  mac: {image: anfs-test-macos, shares: [".:work"], gui: window, provision: [{sh: provision/mac.sh}]}
-  deb: {image: debian-13}
+  mac: {image: anfs-test-macos, volumes: ["./:/work"], gui: window, provision: [{sh: provision/mac.sh}]}
+  deb: {image: debian-13, networks: [back], depends_on: [mac]}
+networks:
+  back: {kind: isolated, subnet: 10.30.0.0/24}   # the project's own: lab_back
+  lan: {external: true}                          # a host network
 ```
 
 - **One parser.** Each entry takes exactly a `machine.yml`'s keys, read through `mach_q` like a
   definition's and a run machine's settings, and checked by `validate_machine`. Its id is
   `@/<project>/<name>` (`mach_is_file`); `mach_yml` is the file, `mach_base` its directory, from
-  which a relative share PATH (`.` is the directory, its name the tag) and the steps are read.
+  which a relative volume HOST and the steps are read.
   `pmm validate` with no machine checks the file's shape and its machines; `up` validates first.
-- **Identity.** A project is `<directory name>-<8 hex of the sha256 of its physical path>`
-  (`project_id`), so two projects named `app` differ. A file's machine is `<project>/<name>`
+- **Identity: Compose's rule.** A project is its directory's name, normalized as Compose does, or
+  its top-level `name:` (`project_id`). Two directories of one name collide as in Compose: `up`
+  refuses a machine of the name made from another file (`project_adopt`) and says to give one a
+  `name:`. Machines made before pmm 0.5 under `<directory>-<8 hex of its path's sha256>`
+  (`project_id_old`) are `renamed` in `pmm list -a`; the project's next `up` adopts a stopped one
+  (`mach_rename`: its directories, the tart VM and its snapshots, its reservations, its record) and
+  refuses with `pmm down <old name>` first for a running one. A file's machine is `<project>/<name>`
   everywhere a name is a place (`mdir`, `run_dir`, `snap_dir`: a level deeper than the catalog's),
   and `<name>.<project>` where it must be one word (`mach_flat`: the tart VM `pmm-<name>.<project>`,
   the sockets, the ssh Host, a libvirt reservation). Its `state.yml` records `file:` and `project:`.
@@ -447,11 +485,16 @@ machines:
   list, ps, implode, holds, networks, the ssh config and `free_port` read.
 - **A plain name in a project** is the file's machine first, then the catalog's (`mach_find`;
   `-d` says which). `<project>/<name>` names a project's machine from anywhere. `up`, `down`,
-  `provision` and `validate` with no machine act on the file's; `list` and `ps` show the project's
-  (`-a`: all, the project's first).
+  `provision` and `validate` with no machine act on the file's (`up` in `depends_on:` order,
+  `project_order`); `list` and `ps` show the project's (`-a`: all, the project's first).
+- **A project's networks** (top-level `networks:`) are its own: made with its first machine on
+  one as `<project>_<name>` (`project_net_make`, recorded with `project:`), removed with its last
+  machine (`project_nets_gc`); `external: true` (with an optional `name:`) names a host network.
 - **Orphans.** Moving or deleting the directory, or taking a machine out of the file, leaves it an
   `orphan` in `pmm list` (`mach_orphan`: its recorded file gone, another project's now, or not
-  defining it); `remove <project>/<name>` still removes it, and `up` refuses it.
+  defining it); `remove <project>/<name>` still removes it, and `up` refuses it from elsewhere.
+  `up` in a file that is now the project's (the directory moved: the name is the identity) makes
+  that file the machine's (`project_adopt` rewrites `file:`).
 - **A reader of `pmm list --json`** that may run inside a project passes `-a`.
 
 ### Images
@@ -648,18 +691,22 @@ same provisioner works wherever the guest is:
 
 ### Networks (Linux)
 
-`machines/networks/<name>/network.yml` is a kind of its own, below pmm's directory in a source
-(and `~/.config/pmm/machines/networks/` locally). `pmm help networks` documents it; the shape:
+Networks are not in sources (units/resources.md, decided 2026-12-15): a host's networks are pmm's
+config, `~/.config/pmm/networks.yml` (`PMM_NETWORKS_FILE`; `local/<name>` in `pmm network list`),
+or made by `pmm network create`; a project's are its `pmm.yml`'s. `pmm help networks` documents
+them; an entry's shape:
 
 ```yaml
-kind: nat                 # nat | isolated | bridged
-subnet: 10.20.0.0/24      # nat, isolated: required
-interface: br0            # bridged: a bridge the host already has
-domain: lab               # optional
+lab:
+  kind: nat               # nat | isolated | bridged
+  subnet: 10.20.0.0/24    # nat, isolated: required
+  interface: br0          # bridged: a bridge the host already has
+  domain: lab             # optional
 ```
 
 - **libvirt is used for networks only.** A nat or isolated network is a libvirt network
-  `pmm-<name>` on a bridge of the same name (so a name is at most 11 characters), with libvirt's
+  `pmm-<name>` on a bridge of the same name (`net_lv`: a name over 11 characters, as a project's
+  `<project>_<name>` often is, is `pmm-<8 hex of its sha256>`), with libvirt's
   dnsmasq for DHCP and DNS. pmm starts every qemu itself and attaches each interface with
   `-netdev bridge`, through qemu's setuid bridge helper. A bridged network defines nothing: it is
   the name of a host bridge, and **pmm never creates or changes a host bridge**.
@@ -668,7 +715,8 @@ domain: lab               # optional
   and `/etc/qemu/bridge.conf` including `/etc/qemu/pmm-bridge.conf`, which the `libvirt` group
   writes. pmm adds a network's bridge there itself, so nothing after the package asks for root.
   `net_host_problems` (network.sh) says what a host lacks; validate, install and up all use it.
-- **A machine lists `interfaces:`** (`{network, address, mac}`). At create each gets a MAC, kept in
+- **A machine lists `networks:`** (names, or `name: {ipv4_address, mac_address}`, as Compose's;
+  `iface_defs` reads them as `network|address|mac`). At create each gets a MAC, kept in
   `state.yml` across `reset`; on a nat or isolated network it also gets an address to keep (its
   own, or the lowest free one; DHCP's own range is the upper half of the subnet), reserved in
   libvirt under the machine's name (`virsh net-update ... ip-dhcp-host`). Nothing is configured in
@@ -678,12 +726,13 @@ domain: lab               # optional
   nic (`qemu_argv` with no port; `PMM_SSH_HOST` in ssh.sh). A machine whose interfaces are
   all bridged keeps the user-mode nic and its forwarded port; `pmm show` asks the guest agent for
   the LAN's address.
-- **A machine's networks are installed with it**, as its image is built with it; `pmm install
-  source/` installs the source's networks first. `pmm network remove` is refused while machines
-  are on the network.
+- **A machine's networks are installed with it**, as its image is built with it (a host network
+  from networks.yml; a project's own made). `pmm network install` takes networks.yml's names only
+  (`source/` is refused: networks are not in sources). `pmm network remove` is refused while
+  machines are on the network.
 - **`pmm network create <name> --kind K ...` makes a network with no definition**, as `podman
   network create` does: its record (`$PMM_DATA_HOME/networks/<name>/state.yml`, which every
-  installed network has) is all of it, and a machine's `interfaces:` names it like any other
+  installed network has) is all of it, and a machine's `networks:` names it like any other
   (`net_known`, `net_setting` in network.sh). It is listed with no source.
 - **`$PMM_STATE_HOME/ssh_config`** (`PMM_SSH_CONFIG`) holds a `Host` entry per running machine
   (any backend), rewritten by up and down. core/pmm links `~/.ssh/config.d/05-pmm.conf`, one
@@ -691,7 +740,7 @@ domain: lab               # optional
   includes that directory (stack/ssh) and pmm never writes into `~/.ssh`. implode deletes the
   state file; `ppm remove core/pmm` unlinks the fragment. A moved `XDG_STATE_HOME` needs the
   fragment claimed and pointed there (`ppm file claim`).
-- `PMM_NET_BACKEND` is `libvirt` on Linux and `none` elsewhere, where a machine with interfaces
+- `PMM_NET_BACKEND` is `libvirt` on Linux and `none` elsewhere, where a machine with networks
   does not validate. The tests stub `virsh` (`tests/stubs/virsh`) and point `PMM_BRIDGE_CONF`,
   `PMM_BRIDGE_HELPER` and `PMM_SYS_NET` at a temp dir (`setup_net` in the helper).
 
@@ -1603,10 +1652,10 @@ The keys, which are the interface:
 | --- | --- |
 | `ppm list` (what is installed, by default; `--all`, a pattern or a filter: every package; `--json`: every package, always. `--status=installed,outdated,gone`: what is installed; an installed package no source has is listed too) | `package` (`source/name`), `status` (`installed`, `outdated`: the source's `package.yml` version is newer; `gone`: installed, and no source has the package any more; null: not installed), `version` (the installed one, else the source's), `latest` (the source's version, what `ppm upgrade` installs; null: gone), `description` (package.yml's; null: none), `categories` (a list: package.yml's `categories:`), `by` (a list: who asked, Records; `[]` when not installed), `value` (with `--meta <key>`: the package's `meta.<key>`, and only the packages that declare it; null otherwise), `title` (package.yml's `title:`, a person's name for the package; null: none) (the last five `--json` only, or `--columns`; `--meta` shows `VALUE`) |
 | `ppm software list` (`--greedy`: casks that update themselves count, brew's) | `software` (the formula, cask or mise tool as the package declares it, a tap's formula by its own name; a hook's thing as `upgrade_check` names it; the package's `source/name` for a hook with no check, or whose check lists nothing), `status` (`current`; `outdated`: a newer version waits, `ppm upgrade` brings it; `missing`: declared, not installed; `pinned`: a newer formula waits and `brew pin` holds it; `unknown`: its manager could not be asked, a hook without `upgrade_check` or whose check failed, or while completion runs), `kind` (`brew`, `cask`, `mise`, `hook`, `system`: a distro package, Linux only, shown, never upgraded but by `--system`), `version` (installed; null: missing), `latest` (null: missing or unknown), `packages` (a list: the installed layers that declare it), `by_ppm` (`true`: ppm installed it, its tracker's `installed_deps`, every mise tool and hook thing; null: it was there before, or a system package) (the last `--json` only) |
-| `pcm list` | `container` (`source/name`), `status` (`running`, `stopped`, either with `, shadowed`, or `shadowed`; null: never started), `version`, `from` (`source/<alias>`, `local`, as `pmm list`'s; `--columns`/`--json` only); `description`, `upstream`, `license`, `url`, `memory`, `toolkit` (from `container.yml`; `--json` only) |
-| `pcm ps` | `name` (the service's name), `status` (podman's: `Up 2 hours (healthy)`), `service` (the compose service; a one-off's container name), `image`, `ports` (a list: `127.0.0.1:5432->5432/tcp`), `from` (as `pcm list`'s); `container` (podman's name), `oneoff` (`true`; null) (the last two `--json` only) |
+| `pcm list` (`-a`: in a project, the catalog too) | `container` (`source/name`; a project's `<project>/<service>`), `status` (`running`, `stopped`, either with `, shadowed`, or `shadowed`; null: never started), `version`, `from` (`source/<alias>`, `local`, or a project's file, as `pmm list`'s; `--columns`/`--json` only); `description`, `upstream`, `license`, `url`, `memory`, `toolkit` (from `container.yml`; `--json` only) |
+| `pcm ps` (`-a` as `pcm list`'s) | `name` (the service's name; a project's `<project>/<service>`), `status` (podman's: `Up 2 hours (healthy)`), `service` (the compose service; a one-off's container name), `image`, `ports` (a list: `127.0.0.1:5432->5432/tcp`), `from` (as `pcm list`'s; another project's: `project`); `container` (podman's name), `oneoff` (`true`; null) (the last two `--json` only) |
 | `pcm snapshot list` | `name`, `status` (`active`: the one the service runs from; null) |
-| `pmm list` (`-a`: in a project, every machine, not only the project's) | `machine` (`source/name`; the plain name: run from an image, or the definition is gone; `<project>/<name>`: a project's), `status` (`running`, `stopped`, `defined`, `shadowed`, `orphan`: a project's whose pmm.yml is gone, moved or no longer has it, `running, orphan`), `image`, `address`, `from` (`source/<alias>`, `local`, or a project's pmm.yml, its whole path; null: run from an image, or the definition is gone) |
+| `pmm list` (`-a`: in a project, every machine, not only the project's) | `machine` (`source/name`; the plain name: run from an image, or the definition is gone; `<project>/<name>`: a project's), `status` (`running`, `stopped`, `defined`, `shadowed`, `orphan`: a project's whose pmm.yml is gone, moved or no longer has it, `running, orphan`, `renamed`: a project's made under its pre-0.5 name, which its next `up` adopts, `running, renamed`), `image`, `address`, `from` (`source/<alias>`, `local`, or a project's pmm.yml, its whole path; null: run from an image, or the definition is gone) |
 | `pmm image list` | `image` (`source/name`; the plain name: the definition is gone), `status` (`built`, `stale`, `unbuilt`, `shadowed`), `arch` (null: not built), `built` (when), `held` (a list: `web1`, `web1@s1`); `key`, `disk` (a tart build: its VM's name), `backend`, `user`, `sshkey`, `tested` (true when this build passed `image test`) (`--columns`/`--json` only) |
 | `pmm network list` | `network` (`source/name`; the plain name: made with `network create`, or the definition is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |
 | `psm list` | `skill` (the address as recorded, canonical: `<source>/<name>`, `owner/repo`, `owner/repo:<name>`), `status` (`ok`, `partial`, `missing`, `replaced`, `moved`: its skill is elsewhere now, `psm sync` links it; `missing src`, `waiting`, `unknown`; with `--all` also null: a source's skill not installed, and `shadowed`), `how` (`link`, `npx`), `by` (`manual`, `stack:<source>/<stack>`, comma-separated), `name`, `path` (the skill's directory as last linked, or the npx repo), `asked` (a list: the addresses it was asked for by), `ref` (a link: the source's commit; npx: its version; null: unknown) (the last four `--json` only) |
@@ -1723,7 +1772,7 @@ in the detail. Nothing but the JSON on stdout (06's A5); `-q` changes nothing.
 | --- | --- |
 | `ppm show` (an array: a name in several sources is each) | `ppm list`'s `package`, `status` (null: not installed), `version` (the installed one, else the source's), `description`, `categories`, `by`, `title` (package.yml's, null when none); then `source_version` (package.yml's: the text's Version), `installed_version`, `config_only` (boolean), `dependencies`, `platforms`, `brew` and `cask` (`[{name, by_ppm, declared}]`: `by_ppm` false is `(not installed by ppm: kept on remove)`, `declared` false `(no longer declared)`; `by_ppm` null when not installed), `system`, `placed` (`[{path, kind: link\|copy, platforms, state, target}]`), `manifest_errors`, `upgraded` (`[{name, version, manager, at}]`), `resources` (an object: kind -> items), `stowed`, `files` (`--files`: the package's own, `home/...`) |
 | `pcm show` | `pcm list`'s `container`, `status` (the list's word: `running`, `stopped`, `, shadowed`; null: none of this definition's containers; the text says the name's state, `not created`, or `unknown` when podman is unreachable), `version`, `from`, `description`, `upstream`, `license`, `url`, `memory`, `toolkit`; then `path`, `running_from` (the definition the name's containers came from, when not this one), `data` (the volumes directory), `data_size`, `settings` (`local.env`), `state_env`, `shadowed_by`, `also_in`, `images` (`[{image, service}]`), `depends_on` and `used_by` (`[{container, state}]`), `env`, `secrets` (names only), `provides`, `ingress` (`{hosts, service, port, proxy}`), `privileges` (`[{name, reason}]`), `mounts` (`[{set, target, read_only, service}]`), `snapshots` (`[{name, active}]`), `oneoffs`, `containers` (`[{name, status, ports}]`), `container_mounts` (`[{container, source, destination, read_only}]`), `declared` (nothing created: `[{service, kind: port\|mount, value}]`) |
-| `pmm show` | `pmm list`'s `machine` (as the list names it: `source/name`, a project's `<project>/<name>`, a run one's plain name), `status`, `image`, `address`, `from`; then `definition` (the directory or pmm.yml; null: none or gone), `profile`, `cpus`, `memory` (null: the default, which the text names), `disk_size`, `gui`, `screen`, `build` (the build key it is on), `arch`, `backend`, `newer_build` (boolean: its image has a newer build), `provisioned`, `vm` (tart), `disk` (qemu), `created`, `shares`, `ports`, `media`, `provision` (`[{provisioner, path}]`), `networks` (not made yet: the definition's), `interfaces` (`[{network, address, mac}]`), `snapshots` |
+| `pmm show` | `pmm list`'s `machine` (as the list names it: `source/name`, a project's `<project>/<name>`, a run one's plain name), `status`, `image`, `address`, `from`; then `definition` (the directory or pmm.yml; null: none or gone), `profile`, `cpus`, `memory` (null: the default, which the text names), `disk_size`, `gui`, `screen`, `build` (the build key it is on), `arch`, `backend`, `newer_build` (boolean: its image has a newer build), `provisioned`, `vm` (tart), `disk` (qemu), `created`, `volumes` (`host:guest[:ro]`, as written), `ports`, `media`, `provision` (`[{provisioner, path}]`), `networks` (not made yet: the definition's), `interfaces` (`[{network, address, mac}]`: the made ones), `snapshots` |
 | `pmm network show` | `pmm network list`'s `network`, `status`, `kind`, `subnet`, `machines` (comma-separated, as the list's); then `definition`, `bridge`, `interface` (bridged), `host`, `dhcp`, `dhcp_from`, `dhcp_to`, `machines_from`, `domain`, `members` (`[{machine, mac, address}]`: the text's Machines) |
 | `pmm image show` | `--detail-json records`: `_image_show_json`'s keys, unchanged: `id`, `definition`, `from`, `backend`, `distro`, `arch`, `user`, `answer`, `vars`, `iso` (arch -> `{id, file, state}`), `base`, `provision` (`[{step, image, file, provisioner}]`), `test`, `logs`, `builds` |
 | `iso catalog show` | always an array: `iso`, `status`, `architecture`, `version`, `file`, `size`, `name`, `catalog` (catalog list's), `checksum`, `url`, `checksum_url` (lists), `same_file`, `sha256`, `product`, `architectures` (`[{architecture, publisher}]`), `find` (`[{from, match}]`), `releases` (`[{architecture, version, found, file, state, size, sha256}]`); a product none of whose releases is found yet is `unresolved` |
@@ -3472,7 +3521,7 @@ bats packages/wsm/tests      # wsm: install (spaces at any depth, ownership, spe
                              # wsm events ls (ids.bats; space_def writes an id unless NOID=1)
 bats packages/pmm/tests      # pmm: images (sources, templates, validate, qemu argv, build, provisioners, list,
                              # what is on a build), machines (sources, profiles, validate, run/up/exec/snapshots/reset/
-                             # remove, the macOS limit, media), networks and interfaces. qemu, ssh, tart
+                             # remove, the macOS limit, media), networks, projects. qemu, ssh, tart
                              # and virsh are stubbed, and PMM_SOCK_DIR is the suite's own
 ```
 

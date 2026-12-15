@@ -31,15 +31,18 @@ argv() { qemu_argv "$@"; echo "${QEMU_ARGV[*]}"; }
   [ "$(qemu_accel amd64)" = tcg ]
 }
 
-@test "extra port forwards and a read-only 9p share" {
-  mkdir -p "$T/share"
-  SHARE_TAGS=()
+@test "extra port forwards and a read-only 9p volume, tagged for its guest path" {
+  mkdir -p "$T/share" "$T/other"
+  SHARE_TAGS=() SHARE_GUESTS=()
   qemu_argv arm64 2 2048 /d.qcow2 /v.fd 2222 8080:80
-  qemu_argv_share "$T/share:src:ro"
+  qemu_argv_share "$T/share" /usr/src true
+  qemu_argv_share "$T/other" /opt/src false
   [[ "${QEMU_ARGV[*]}" == *"hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:8080-:80"* ]]
   [[ "${QEMU_ARGV[*]}" == *"path=$T/share,security_model=none,readonly=on"* ]]
-  [[ "${QEMU_ARGV[*]}" == *"mount_tag=src"* ]]
-  [ "${SHARE_TAGS[0]}" = src ]
+  [[ "${QEMU_ARGV[*]}" == *"mount_tag=src "* ]]
+  [[ "${QEMU_ARGV[*]}" == *"path=$T/other,security_model=none -device virtio-9p-pci,fsdev=fs"*",mount_tag=src2"* ]]
+  [ "${SHARE_TAGS[*]}" = "src src2" ]
+  [ "${SHARE_GUESTS[*]}" = "/usr/src /opt/src" ]
 }
 
 @test "installer: kernel, injected initrd, append, no reboot" {

@@ -20,6 +20,7 @@ _logs_containers() {
 cmd_logs() {
   local id csvc="${CLI_OPT[service]:-}" ctrs running=""
   id=$(canon "${1:-}") || anfs_fail_next 64 "pcm list" "unknown service '${1:-}'"
+  [[ -n "$csvc" ]] || csvc=$(project_svc "$1")
   shift
   local -a opts=() oneoffs=() csvcs=()
   ! ${CLI_OPT[follow]:-false} || opts+=(-f)

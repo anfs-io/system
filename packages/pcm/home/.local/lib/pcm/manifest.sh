@@ -77,6 +77,8 @@ check_manifest() {
   local svc="$1" file k version memory want key limit toolkit
   file=$(manifest_file "$svc")
   if [[ ! -f "$file" ]]; then
+    # a project has none unless it wants one: it is a Compose file
+    is_project "$svc" && return 0
     v_warn "$svc" "no container.yml (version, description, upstream, license, url, memory, toolkit)"
     return 0
   fi

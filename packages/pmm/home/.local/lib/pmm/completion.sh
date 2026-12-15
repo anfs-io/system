@@ -89,19 +89,16 @@ complete_profile() {
   done | awk '!seen[$0]++'
 }
 complete_arch() { printf '%s\n' arm64 amd64; }
-# Every network: its name, and source/name; then the installed ones whose definition is gone
+# Every network: the host's (networks.yml, read as text), then the installed ones
 complete_network() {
-  local f name
+  local f line
   {
-    for f in "$PMM_NETWORKS_HOME"/*/network.yml "$ANFS_SOURCES_HOME"/*/machines/networks/*/network.yml; do
-      [[ -f "$f" ]] || continue
-      f="${f%/network.yml}"
-      name="${f##*/}"
-      printf '%s\n' "$name"
-      [[ "$f" == "$PMM_NETWORKS_HOME"/* ]] && continue
-      f="${f%/machines/networks/*}"
-      printf '%s/%s\n' "${f##*/}" "$name"
-    done
+    f="${PMM_NETWORKS_FILE:-$PMM_CONFIG_HOME/networks.yml}"
+    if [[ -f "$f" ]]; then
+      while IFS= read -r line; do
+        [[ "$line" =~ ^([A-Za-z0-9][A-Za-z0-9_.-]*): ]] && printf '%s\n' "${BASH_REMATCH[1]}"
+      done < "$f"
+    fi
     for f in "$PMM_DATA_HOME"/networks/*/state.yml; do
       [[ -f "$f" ]] || continue
       f="${f%/state.yml}"
@@ -109,13 +106,5 @@ complete_network() {
     done
   } | awk '!seen[$0]++'
 }
-complete_network_spec() {
-  local d
-  complete_network
-  for d in "$ANFS_SOURCES_HOME"/*/machines/networks; do
-    [[ -d "$d" ]] || continue
-    d="${d%/machines/networks}"
-    printf '%s/\n' "${d##*/}"
-  done
-}
+complete_network_spec() { complete_network; }
 complete_kind() { printf '%s\n' nat isolated bridged; }

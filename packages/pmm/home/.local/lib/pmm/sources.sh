@@ -9,12 +9,12 @@
 
 # Finding definitions is anfs's one lookup library (lib/anfs/resolve.sh); these are pmm's names for it. A machine is
 # a directory with a machine.yml, in a source's machines/ or in $PMM_MACHINES_HOME (a person's own, on this host), which is first.
-# machines/ also holds images/ and networks/ (image-sources.sh, network.sh), which have no
-# machine.yml and so are never taken for machines.
+# machines/ also holds images/ (image-sources.sh), which has no machine.yml and so is never taken
+# for a machine. Networks are not in sources (network.sh).
 # canon, all_ids and effective_ids answer for the catalog loaded last: this one, or the images'
 # (image-sources.sh).
 # The project (project.sh) is loaded with them: a pmm.yml here or above, or -f.
-load_machines() { anfs_catalog machines machine.yml "$PMM_LOCAL_SOURCE" "$PMM_MACHINES_HOME"; load_networks; project_load; }
+load_machines() { anfs_catalog machines machine.yml "$PMM_LOCAL_SOURCE" "$PMM_MACHINES_HOME"; project_load; }
 mach_name()     { echo "${1#*/}"; }
 mach_src()      { echo "${1%%/*}"; }
 mach_def_dir()  { if mach_is_file "$1"; then dirname "$(mach_yml "$1")"; else anfs_dir "$1"; fi; }
@@ -68,7 +68,8 @@ mach_find() {
 # machine run from an image, or one whose definition is gone, has no source and is its plain name;
 # a project's is <project>/<name>. STATUS: running, stopped, defined (not made yet), shadowed (a
 # higher-priority source defines the name), orphan (a project's whose file is gone, moved, or no
-# longer has it). FROM: source/<alias>, local, or the project's file. In a project only its
+# longer has it), renamed (a project's made under the project's name before pmm 0.5: the
+# project's pmm up adopts it). FROM: source/<alias>, local, or the project's file. In a project only its
 # machines are listed; -a lists all, the project's first. A tool that wants the names reads
 # `pmm list --json` (lib/anfs/table.sh).
 cmd_list() {
@@ -97,7 +98,9 @@ cmd_list() {
       [[ -z "${seen[$name]:-}" ]] || continue
       mach_in_view "$name" || continue
       st=$(mach_state "$name")
-      if mach_orphan "$name"; then
+      if mach_renamed "$name"; then
+        [[ "$st" == running ]] && st="running, renamed" || st=renamed
+      elif mach_orphan "$name"; then
         [[ "$st" == running ]] && st="running, orphan" || st=orphan
       fi
       [[ "$name" == "$PMM_PROJECT/"* ]] && d=0 || d=1
@@ -115,7 +118,7 @@ cmd_path() {
 
 # `pmm install <machine|source/>...`: create and start (PMM_INSTALL=create: only create;
 # validate: only validate). source/ is everything that source defines, in the order one needs
-# the other: its images are built, its networks installed, then its machines made.
+# the other: its images are built, then its machines made (with their networks).
 cmd_install() {
   local arg id src
   local -a machines=()
@@ -126,7 +129,7 @@ cmd_install() {
   for arg in "$@"; do
     if [[ "$arg" == */ ]]; then
       src="${arg%/}"
-      # images and networks are directories of the source's machines/: without it, there are none
+      # images are a directory of the source's machines/: without it, there are none
       anfs_source_kdir "$src" >/dev/null || anfs_die_next "anfs src list" "'$src' is not a source with machines/"
       [[ "$PMM_INSTALL" == validate ]] ||
         anfs_confirm "install $arg builds, installs and makes everything $src defines" "Install it all?"
@@ -135,9 +138,6 @@ cmd_install() {
         # not in an || list: errexit must stay on inside a build
         ( load_images; images_install "$src" )
         [[ $? -eq 0 ]] || return 1
-      fi
-      if net_source_dir "$src" >/dev/null; then
-        cli_call "network install" -y "$arg"
       fi
       for id in $(all_ids); do
         [[ "$(mach_src "$id")" == "$src" ]] && machines+=("$id")

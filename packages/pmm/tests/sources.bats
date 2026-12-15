@@ -121,17 +121,18 @@ setup() {
   [ "$output" = deb ]
   run complete_profile
   [ "$output" = "$(printf 'small\nlarge')" ]
-  # images and networks are below machines/, in a source and in the local mirror
+  # images are below machines/, in a source and in the local mirror; networks are not in
+  # sources: a source's machines/networks/ is nothing to pmm, the host's are networks.yml
   image "$T/srcs/acme/machines/images/app" "from: deb"
-  network "$T/srcs/acme/machines/networks/lab" "kind: nat"
-  network "$PMM_NETWORKS_HOME/mine" "kind: nat"
-  [ "$PMM_NETWORKS_HOME" = "$PMM_MACHINES_HOME/networks" ]
+  mkdir -p "$T/srcs/acme/machines/networks/lab"
+  printf 'kind: nat\n' > "$T/srcs/acme/machines/networks/lab/network.yml"
+  network mine "kind: nat"
   run complete_image
   [ "$output" = "$(printf 'deb\napp\nacme/app')" ]
   run complete_network
-  [ "$output" = "$(printf 'mine\nlab\nacme/lab')" ]
+  [ "$output" = mine ]
   run complete_network_spec
-  [[ "$output" == *"acme/"* ]]
+  [ "$output" = mine ]
   run complete_machine
   [ "$output" = "$(printf 'mine\nweb\nacme/web')" ]
 }
@@ -139,12 +140,14 @@ setup() {
 @test "images and networks are machines/'s directories, never machine names" {
   add_source acme
   image "$T/srcs/acme/machines/images/app" "from: deb"
-  network "$T/srcs/acme/machines/networks/lab" "$(printf 'kind: nat\nsubnet: 10.20.0.0/24')"
+  mkdir -p "$T/srcs/acme/machines/networks/lab"
+  printf 'kind: nat\nsubnet: 10.20.0.0/24\n' > "$T/srcs/acme/machines/networks/lab/network.yml"
   machine "$T/srcs/acme/machines/web" "image: app"
   load_machines
-  # neither directory is listed as a machine, and the image and the network are found in them
+  # neither directory is listed as a machine; the image is found in its, and a network in a
+  # source is nothing (networks are not in sources)
   [ "$(all_ids | tr '\n' ' ')" = "acme/web " ]
-  [ "$(net_canon lab)" = acme/lab ]
+  not net_canon lab
   [ "$(image_def_dir app)" = "$HOME/.local/share/anfs/sources/acme/machines/images/app" ]
   # a machine.yml in one of them is refused by validate, and nothing makes a machine of the name
   machine "$T/srcs/acme/machines/images" "image: deb"

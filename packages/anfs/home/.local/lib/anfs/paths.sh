@@ -68,7 +68,7 @@ ANFS_BOOTSTRAP_RECORD="$ANFS_STATE_HOME/bootstrap"
 ANFS_TOOLS="ppm pcm pmm psm wsm"
 
 # The top-level directory of a source each tool reads: one tool, one directory. What a tool keeps
-# below it is its own (pmm: machines/images/ and machines/networks/, and the order it installs them)
+# below it is its own (pmm: machines/images/, and the order it installs them)
 anfs_tool_dir() {
   case "$1" in
     ppm) echo packages ;;

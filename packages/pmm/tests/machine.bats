@@ -17,7 +17,7 @@ teardown() {
 
 @test "run --no-start: an overlay on the build and the record; no definition is written" {
   before=$(find "$PMM_CONFIG_HOME" | sort)
-  run cli_call run deb --name web1 --no-start --cpus 4 --memory 8G -p 8080:80 --share "$T:src:ro"
+  run cli_call run deb --name web1 --no-start --cpus 4 --memory 8G -p 8080:80 --volume "$T:/src:ro"
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Created web1 from local/deb ($KEY)"* ]]
@@ -26,6 +26,7 @@ teardown() {
   [ "$(state_get web1 '.settings.cpus | tag')" = '!!int' ]
   [ "$(state_get web1 .settings.memory)" = 8G ]
   [ "$(state_get web1 '.settings.ports[0]')" = 8080:80 ]
+  [ "$(state_get web1 '.settings.volumes[0]')" = "$T:/src:ro" ]
   [ ! -e "$PMM_STATE_HOME/draft/web1.yml" ]
   grep -qx "image build --arch arm64 deb" "$PMM_CALLS"
   grep -q "qemu-img create -q -f qcow2 -b $BASE -F qcow2 $PMM_DATA_HOME/machines/web1/disk.qcow2" "$PMM_CALLS"
@@ -95,7 +96,7 @@ teardown() {
 @test "run: the settings live with the disk: down, then up, starts it with them; remove leaves no trace" {
   mkdir -p "$T/x"
   before=$(find "$PMM_CONFIG_HOME" | sort)
-  run cli_call run --cpus 4 --share "$T/x" deb
+  run cli_call run --cpus 4 --volume "$T/x:/x" deb
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"deb is up: pmm shell deb"* ]]
@@ -105,16 +106,17 @@ teardown() {
   : > "$PMM_CALLS"
   run cli_call up deb
   [ "$status" -eq 0 ]
-  grep -q -- "-smp 4 .*file=$PMM_DATA_HOME/machines/deb/disk.qcow2.*path=$T/x,security_model=none" "$PMM_CALLS"
+  rx="$T/x"
+  grep -q -- "-smp 4 .*file=$PMM_DATA_HOME/machines/deb/disk.qcow2.*path=$rx,security_model=none" "$PMM_CALLS"
   # show prints them, and --json has them as keys
   run cli_call show deb
   echo "$output"
   [ "${lines[0]}" = "Name: deb" ]
   [[ "$output" == *$'\nDefinition: none: it was run from an image'* ]]
   [[ "$output" == *$'\nCpus: 4\n'* ]]
-  [[ "$output" == *$'\nShares:\n  - '"$T/x"* ]]
+  [[ "$output" == *$'\nVolumes:\n  - '"$rx:/x"* ]]
   ANFS_JSON=true run cli_call show deb
-  [ "$(yq -p json -r '.image + " " + .cpus + " " + .shares[0] + " " + .status' <<< "$output")" = "local/deb 4 $T/x stopped" ]
+  [ "$(yq -p json -r '.image + " " + .cpus + " " + .volumes[0] + " " + .status' <<< "$output")" = "local/deb 4 $rx:/x running" ]
   # reset keeps them: they are nowhere else
   cli_call reset -y deb >/dev/null
   [ "$(state_get deb .settings.cpus)" = 4 ]

@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# pmm library: networks — definitions across the sources, and the `network` commands.
+# pmm library: networks — the host's, and a project's — and the `network` commands.
 # Sourced by ~/.local/bin/pmm; functions only.
 #
-# A network is machines/networks/<name>/network.yml in a source, or in $PMM_NETWORKS_HOME (a
-# person's own, on this host, and first). Its id is `source/name`; the name alone is the network,
-# as with machines. One made with `pmm network create` has no definition: its record is all of it.
+# Networks are not in sources (units/resources.md, decided 2026-12-15): no network definition is
+# portable, its subnet or bridge being the host's and its LAN's. A host's networks are its pmm
+# config, $PMM_NETWORKS_FILE (~/.config/pmm/networks.yml: name -> {kind, subnet, interface,
+# domain}), each `local/<name>`, or made with `pmm network create`. A project's pmm.yml declares
+# its own under its top-level networks: (Compose's): made with its machines, named
+# <project>_<name>, and `external: true` names a host network instead (project.sh).
 #
-# On Linux a nat or isolated network is a libvirt network, pmm-<name>, on a bridge of the same
-# name: libvirt makes the bridge and runs dnsmasq on it for DHCP and DNS. A bridged network is a
-# bridge the host already has; pmm defines nothing for it. Either way the bridge is added to the
-# list qemu's bridge helper is allowed ($PMM_BRIDGE_CONF), since pmm starts qemu itself.
+# On Linux a nat or isolated network is a libvirt network on a bridge of the same name, pmm-<name>
+# (net_lv; a name too long for an interface's 15 characters is pmm-<a hash of it>): libvirt makes
+# the bridge and runs dnsmasq on it for DHCP and DNS. A bridged network is a bridge the host
+# already has; pmm defines nothing for it. Either way the bridge is added to the list qemu's
+# bridge helper is allowed ($PMM_BRIDGE_CONF), since pmm starts qemu itself.
 # What was installed is recorded in $PMM_DATA_HOME/networks/<name>/state.yml, so a network can be
 # listed, used and removed with no definition: one that has gone, or one there never was.
 #
@@ -20,80 +24,52 @@
 PMM_NET_KEYS="kind subnet interface domain description"
 PMM_NET_KINDS="nat isolated bridged"
 
-NET_SRC_NAMES=() NET_SRC_DIRS=()
-
-# The sources holding machines/networks/, in priority order, the local one first. Reads the source list
-# anfs_catalog collected (load_machines calls this).
-load_networks() {
-  local i dir
-  NET_SRC_NAMES=("$PMM_LOCAL_SOURCE") NET_SRC_DIRS=("$PMM_NETWORKS_HOME")
-  for i in "${!GITSRC_NAMES[@]}"; do
-    [[ "${GITSRC_NAMES[$i]}" != "$PMM_LOCAL_SOURCE" ]] || continue
-    dir="$(gitsrc_dir "${GITSRC_NAMES[$i]}")/machines/networks"
-    [[ -d "$dir" ]] || continue
-    NET_SRC_NAMES+=("${GITSRC_NAMES[$i]}") NET_SRC_DIRS+=("$dir")
-  done
-}
-
-net_source_dir() {
-  local i
-  for i in "${!NET_SRC_NAMES[@]}"; do
-    [[ "${NET_SRC_NAMES[$i]}" == "$1" ]] && { echo "${NET_SRC_DIRS[$i]}"; return 0; }
-  done
-  return 1
-}
-
-net_def_dir() {
-  local dir
-  dir=$(net_source_dir "${1%%/*}") || return 1
-  echo "$dir/${1#*/}"
-}
-net_yml() { echo "$(net_def_dir "$1")/network.yml"; }
-
-# name or source/name -> id; a plain name is the highest-priority source that has it
+# The host's network <name> from the config: local/<name>; a spec is a name or local/<name>
 net_canon() {
-  local spec="$1" i
+  local spec="$1" n
   [[ -n "$spec" && "$spec" != */*/* ]] || return 1
   if [[ "$spec" == */* ]]; then
-    [[ -f "$(net_def_dir "$spec" 2>/dev/null)/network.yml" ]] || return 1
-    echo "$spec"
-    return 0
+    [[ "${spec%%/*}" == "$PMM_LOCAL_SOURCE" ]] || return 1
   fi
-  for i in "${!NET_SRC_NAMES[@]}"; do
-    [[ -f "${NET_SRC_DIRS[$i]}/$spec/network.yml" ]] && { echo "${NET_SRC_NAMES[$i]}/$spec"; return 0; }
-  done
-  return 1
+  n="${spec#*/}"
+  [[ -f "$PMM_NETWORKS_FILE" ]] || return 1
+  [[ "$(N="$n" yq -r 'select(tag == "!!map") | has(strenv(N))' "$PMM_NETWORKS_FILE" 2>/dev/null)" == true ]] || return 1
+  echo "$PMM_LOCAL_SOURCE/$n"
 }
 
+# Every network the config defines, as local/<name>
 net_all_ids() {
-  local i dir
-  for i in "${!NET_SRC_NAMES[@]}"; do
-    for dir in "${NET_SRC_DIRS[$i]}"/*/; do
-      [[ -f "${dir}network.yml" ]] && echo "${NET_SRC_NAMES[$i]}/$(basename "$dir")"
-    done
-  done
-  return 0
+  [[ -f "$PMM_NETWORKS_FILE" ]] || return 0
+  yq -r 'select(tag == "!!map") | keys | .[]' "$PMM_NETWORKS_FILE" 2>/dev/null | sed "s|^|$PMM_LOCAL_SOURCE/|" || true
 }
 
-# A scalar from network.yml, or <default>
+# A setting of the config's network <id>, or <default>
 # Usage: net_get <id> <yq path> [default]
 net_get() {
   local v
-  v=$(yq -r "($2) | select(. != null)" "$(net_yml "$1")" 2>/dev/null) || v=""
+  v=$(N="${1#*/}" yq -r "(.[strenv(N)]$2) | select(. != null)" "$PMM_NETWORKS_FILE" 2>/dev/null) || v=""
   [[ -n "$v" ]] && echo "$v" || echo "${3:-}"
+}
+
+# The libvirt network and bridge of network <name>: pmm-<name>, or pmm-<8 hex of its sha256>
+# when that is longer than an interface name's 15 characters (a project's <project>_<name>)
+net_lv() {
+  if [[ ${#1} -le 11 ]]; then echo "pmm-$1"
+  else echo "pmm-$(printf '%s' "$1" | _sha256 | cut -c1-8)"
+  fi
 }
 
 # The kernel caps an interface name at 15 characters, and the bridge is pmm-<name>
 net_name_ok() { name_ok "$1" && [[ ${#1} -le 11 ]]; }
 
-# Resolve a network spec. Sets N_NAME, and N_ID to its definition's id, or to nothing for an
-# installed network whose definition is gone. Dies when there is neither, or on a shadowed id.
+# Resolve a network spec. Sets N_NAME, and N_ID to its config's id (local/<name>), or to nothing
+# for an installed network the config does not define (made with network create, or a project's).
+# Dies when there is neither.
 net_find() {
   local spec="$1" id
   N_ID="" N_NAME="${spec#*/}"
   if id=$(net_canon "$spec"); then
-    N_ID=$(net_canon "$N_NAME")
-    [[ "$N_ID" == "$id" ]] || die "$id is shadowed by $N_ID: the network $N_NAME is $N_ID's"
+    N_ID="$id"
     return 0
   fi
   [[ "$spec" != */* ]] && net_installed "$spec" && return 0
@@ -162,7 +138,7 @@ net_state_get() {
 
 # The bridge machines attach to: pmm's own for nat and isolated, the host's for bridged
 # Usage: net_bridge <kind> <name> <interface>
-net_bridge() { [[ "$1" == bridged ]] && echo "$3" || echo "pmm-$2"; }
+net_bridge() { [[ "$1" == bridged ]] && echo "$3" || net_lv "$2"; }
 
 net_virsh() { "${PMM_VIRSH:-virsh}" -c "$PMM_LIBVIRT_URI" "$@"; }
 
@@ -211,9 +187,9 @@ net_xml() {
   local name="$1" kind="$2" domain="$4"
   subnet_parse "$3" || return 1
   echo "<network>"
-  echo "  <name>pmm-$name</name>"
+  echo "  <name>$(net_lv "$name")</name>"
   [[ "$kind" != nat ]] || echo "  <forward mode='nat'/>"
-  echo "  <bridge name='pmm-$name' stp='on' delay='0'/>"
+  echo "  <bridge name='$(net_lv "$name")' stp='on' delay='0'/>"
   [[ -z "$domain" ]] || echo "  <domain name='$domain' localOnly='yes'/>"
   echo "  <ip address='$(int_ip $((SN_BASE + 1)))' netmask='$SN_MASK'>"
   echo "    <dhcp>"
@@ -229,8 +205,8 @@ net_status() {
   if [[ "$(net_state_get "$name" .kind)" == bridged ]]; then
     bridge_exists "$(net_state_get "$name" .bridge)" && echo active || echo missing
   elif [[ "$PMM_NET_BACKEND" != libvirt ]]; then echo missing
-  elif net_virsh net-list --name 2>/dev/null | grep -x "pmm-$name" >/dev/null; then echo active
-  elif net_virsh net-list --all --name 2>/dev/null | grep -x "pmm-$name" >/dev/null; then echo inactive
+  elif net_virsh net-list --name 2>/dev/null | grep -x "$(net_lv "$name")" >/dev/null; then echo active
+  elif net_virsh net-list --all --name 2>/dev/null | grep -x "$(net_lv "$name")" >/dev/null; then echo inactive
   else echo missing
   fi
 }
@@ -254,12 +230,14 @@ net_install() {
 }
 
 # Make a network: define it in libvirt, have it start with the host, start it, let qemu attach to
-# its bridge, and record it. <id> is its definition's, or nothing (`pmm network create`).
+# its bridge, and record it. <id> is its config's (local/<name>), a project's (@/<project>/<name>:
+# its record says the project, and it goes with the project's last machine), or nothing (`pmm
+# network create`).
 # Usage: net_make <name> <id> <kind> <subnet> <domain> <interface>
 net_make() {
-  local name="$1" id="$2" kind="$3" subnet="$4" domain="$5" iface="$6" bridge f tmp
+  local name="$1" id="$2" kind="$3" subnet="$4" domain="$5" iface="$6" bridge f tmp lv
   net_require
-  bridge=$(net_bridge "$kind" "$name" "$iface")
+  bridge=$(net_bridge "$kind" "$name" "$iface") lv=$(net_lv "$name")
   if net_installed "$name"; then
     [[ "$(net_state_get "$name" .kind)" == "$kind" && "$(net_state_get "$name" .subnet)" == "$subnet" &&
        "$(net_state_get "$name" .bridge)" == "$bridge" && "$(net_state_get "$name" .domain)" == "$domain" ]] ||
@@ -275,9 +253,9 @@ net_make() {
     net_xml "$name" "$kind" "$subnet" "$domain" > "$tmp"
     net_virsh net-define "$tmp" >/dev/null || { rm -f "$tmp"; die "libvirt did not take $name's definition"; }
     rm -f "$tmp"
-    net_virsh net-autostart "pmm-$name" >/dev/null || warn "$name will not start with the host"
-    net_virsh net-start "pmm-$name" >/dev/null ||
-      { net_virsh net-undefine "pmm-$name" >/dev/null 2>&1 || true; die "$name did not start (is $subnet in use on this host?)"; }
+    net_virsh net-autostart "$lv" >/dev/null || warn "$name will not start with the host"
+    net_virsh net-start "$lv" >/dev/null ||
+      { net_virsh net-undefine "$lv" >/dev/null 2>&1 || true; die "$name did not start (is $subnet in use on this host?)"; }
   fi
   bridge_allow "$bridge"
   f=$(net_state_file "$name")
@@ -285,6 +263,7 @@ net_make() {
   ID="$id" KIND="$kind" SUBNET="$subnet" BRIDGE="$bridge" DOMAIN="$domain" AT="$(now_iso)" \
     yq -n '.id = (strenv(ID) | select(. != "")) | .kind = strenv(KIND) | .bridge = strenv(BRIDGE) | .created_at = strenv(AT)
            | .subnet = (strenv(SUBNET) | select(. != "")) | .domain = (strenv(DOMAIN) | select(. != ""))' > "$f"
+  [[ "$id" != "$PMM_FILE_SOURCE/"* ]] || P="$(cut -d/ -f2 <<< "$id")" yq -i '.project = strenv(P)' "$f"
   echo "Installed network $name ($kind, ${subnet:-on $bridge})"
 }
 
@@ -293,7 +272,7 @@ net_up() {
   local name="$1"
   case "$(net_status "$name")" in
     active) ;;
-    inactive) net_virsh net-start "pmm-$name" >/dev/null || die "network $name did not start" ;;
+    inactive) net_virsh net-start "$(net_lv "$name")" >/dev/null || die "network $name did not start" ;;
     *) anfs_die_next "pmm network remove $name" "network $name is gone from this host: remove it, then install it again" ;;
   esac
   bridge_allow "$(net_state_get "$name" .bridge)"
@@ -303,9 +282,9 @@ net_up() {
 net_delete() {
   local name="$1"
   if [[ "$(net_state_get "$name" .kind)" != bridged && "$PMM_NET_BACKEND" == libvirt ]]; then
-    net_virsh net-destroy "pmm-$name" >/dev/null 2>&1 || true
-    net_virsh net-undefine "pmm-$name" >/dev/null 2>&1 || true
-    bridge_disallow "pmm-$name"
+    net_virsh net-destroy "$(net_lv "$name")" >/dev/null 2>&1 || true
+    net_virsh net-undefine "$(net_lv "$name")" >/dev/null 2>&1 || true
+    bridge_disallow "$(net_lv "$name")"
   fi
   rm -rf "${PMM_DATA_HOME:?}/networks/$name"
 }
@@ -319,11 +298,11 @@ net_reserve() {
   local -a flags=(--config)
   [[ "$(net_status "$name")" != active ]] || flags+=(--live)
   if [[ "$verb" == add ]]; then
-    net_virsh net-update "pmm-$name" delete ip-dhcp-host "<host mac='$3'/>" "${flags[@]}" >/dev/null 2>&1 || true
-    net_virsh net-update "pmm-$name" add ip-dhcp-host "$xml" "${flags[@]}" >/dev/null ||
+    net_virsh net-update "$(net_lv "$name")" delete ip-dhcp-host "<host mac='$3'/>" "${flags[@]}" >/dev/null 2>&1 || true
+    net_virsh net-update "$(net_lv "$name")" add ip-dhcp-host "$xml" "${flags[@]}" >/dev/null ||
       die "could not reserve $5 for $4 on $name"
   else
-    net_virsh net-update "pmm-$name" delete ip-dhcp-host "$xml" "${flags[@]}" >/dev/null 2>&1 || true
+    net_virsh net-update "$(net_lv "$name")" delete ip-dhcp-host "$xml" "${flags[@]}" >/dev/null 2>&1 || true
   fi
 }
 
@@ -349,16 +328,15 @@ net_free_address() {
 
 # --- validate -----------------------------------------------------------------------------------
 
-# Check one network definition, printing its problems; adds to V_ERRORS / V_WARNINGS
+# Check one of the config's networks, printing its problems; adds to V_ERRORS / V_WARNINGS
 validate_network() {
-  local id="$1" yml k
-  yml=$(net_yml "$id")
-  yq -e 'true' "$yml" >/dev/null 2>&1 || { _v_err "network.yml does not parse"; return; }
-  [[ "$(yq -r 'tag' "$yml")" == "!!map" ]] || { _v_err "network.yml is not a map"; return; }
+  local id="$1" k
+  [[ "$(N="${id#*/}" yq -r '.[strenv(N)] | tag' "$PMM_NETWORKS_FILE" 2>/dev/null)" == "!!map" ]] ||
+    { _v_err "${id#*/}: is not a map of settings ($PMM_NET_KEYS)"; return; }
   net_name_ok "${id#*/}" || _v_err "the name '${id#*/}': lowercase letters, digits, . _ - and at most 11 characters"
   while IFS= read -r k; do
     [[ " $PMM_NET_KEYS " == *" $k "* ]] || _v_err "$k: is not a network setting ($PMM_NET_KEYS)"
-  done < <(yq -r 'keys | .[]' "$yml")
+  done < <(N="${id#*/}" yq -r '.[strenv(N)] | keys | .[]' "$PMM_NETWORKS_FILE")
 
   validate_network_settings "${id#*/}" "$(net_get "$id" .kind)" "$(net_get "$id" .subnet)" "$(net_get "$id" .interface)" "$(net_get "$id" .domain)"
 }
@@ -374,10 +352,10 @@ validate_network_settings() {
       elif ! subnet_parse "$subnet"; then _v_err "subnet '$subnet' is not a network address with a prefix of 16 to 28 (10.20.0.0/24)"
       else
         while IFS= read -r other; do
-          [[ "${other#*/}" != "$name" && "$(net_canon "${other#*/}")" == "$other" ]] || continue
+          [[ "${other#*/}" != "$name" ]] || continue
           [[ "$(net_get "$other" .subnet)" != "$subnet" ]] || _v_err "subnet $subnet is also $other's"
         done < <(net_all_ids)
-        # and the networks that have no definition (pmm network create)
+        # and the networks the config does not define (network create, a project's)
         for f in "$PMM_DATA_HOME"/networks/*/state.yml; do
           [[ -f "$f" ]] || continue
           other=$(basename "$(dirname "$f")")
@@ -411,20 +389,16 @@ validate_network_quiet() {
 
 # --- commands -----------------------------------------------------------------------------------
 
-# `pmm network list`: NETWORK STATUS KIND SUBNET MACHINES. NETWORK is source/name; one made with
-# `network create`, or whose definition is gone, has no source and is its plain name. STATUS:
-# active, inactive (installed, not started), missing (installed, and gone from the host), defined
-# (not installed), shadowed.
+# `pmm network list`: NETWORK STATUS KIND SUBNET MACHINES. NETWORK is local/<name> for the
+# config's (networks.yml); one made with `network create`, a project's (<project>_<name>), or one
+# the config no longer has, is its plain name. STATUS: active, inactive (installed, not started),
+# missing (installed, and gone from the host), defined (not installed).
 cmd_network_list() {
   local id name d
   local -A seen=()
   {
     while IFS= read -r id; do
       name="${id#*/}"
-      if [[ "$(net_canon "$name")" != "$id" ]]; then
-        anfs_row "$name" "$id" shadowed "$(net_get "$id" .kind)" "$(net_get "$id" .subnet "$(net_get "$id" .interface)")" ""
-        continue
-      fi
       seen[$name]=1
       anfs_row "$name" "$id" "$(net_installed "$name" && net_status "$name" || echo defined)" \
         "$(net_get "$id" .kind)" "$(net_get "$id" .subnet "$(net_get "$id" .interface)")" "$(net_machines "$name" | paste -sd, -)"
@@ -449,7 +423,9 @@ cmd_network_show() {
   net_find "$1"
   name="$N_NAME" id="$N_ID"
   anfs_field network "${id:-$name}"
-  if [[ -n "$id" ]]; then anfs_field definition "$(net_def_dir "$id")" "${id%%/*}"
+  if [[ -n "$id" ]]; then anfs_field definition "$PMM_NETWORKS_FILE" "$name"
+  elif [[ "$(net_state_get "$name" .id)" == "$PMM_FILE_SOURCE/"* ]]; then
+    anfs_field --text "the project $(net_state_get "$name" .project)'s (its pmm.yml's networks:)" definition ""
   elif [[ -n "$(net_state_get "$name" .id)" ]]; then anfs_field --text gone definition ""
   else anfs_field --text "none: it was made with pmm network create" definition ""
   fi
@@ -461,7 +437,7 @@ cmd_network_show() {
     anfs_field interface "$(net_setting "$name" interface)"
     anfs_field --label - subnet "$(net_setting "$name" interface)"
   else
-    anfs_field bridge "pmm-$name"
+    anfs_field bridge "$(net_lv "$name")"
     if subnet_parse "$subnet"; then
       anfs_field subnet "$subnet" "host $(int_ip $((SN_BASE + 1)))"
       anfs_field host "$(int_ip $((SN_BASE + 1)))"
@@ -488,8 +464,8 @@ cmd_network_show() {
 
 cmd_network_path() {
   net_find "$1"
-  [[ -n "$N_ID" ]] || anfs_die_next "pmm network show $N_NAME" "$N_NAME has no definition (show prints its settings)"
-  net_def_dir "$N_ID"
+  [[ -n "$N_ID" ]] || anfs_die_next "pmm network show $N_NAME" "$N_NAME has no definition in $(tilde "$PMM_NETWORKS_FILE") (show prints its settings)"
+  echo "$PMM_NETWORKS_FILE"
 }
 
 # `pmm network create <network> --kind K [--subnet CIDR] [--interface IF] [--domain D]`: make a
@@ -497,7 +473,7 @@ cmd_network_path() {
 cmd_network_create() {
   local name="$1" kind="${CLI_OPT[kind]:-}" subnet="${CLI_OPT[subnet]:-}" iface="${CLI_OPT[interface]:-}" domain="${CLI_OPT[domain]:-}" out
   net_name_ok "$name" || die "network names are lowercase letters, digits, . _ - and at most 11 characters"
-  ! net_canon "$name" >/dev/null || anfs_fail 73 "$name is defined ($(net_canon "$name")): pmm network install $name"
+  ! net_canon "$name" >/dev/null || anfs_fail 73 "$name is in $(tilde "$PMM_NETWORKS_FILE"): pmm network install $name"
   ! net_installed "$name" || anfs_fail_next 73 "pmm network show $name" "$name already exists"
   [[ -n "$kind" ]] || cli_usage_err "--kind is required (${PMM_NET_KINDS// /, })"
   V_ERRORS=0 V_WARNINGS=0
@@ -510,30 +486,19 @@ cmd_network_create() {
   anfs_result name "$name" kind "$kind"
 }
 
-# `pmm network install <network|source/>...`: source/ is every network that source defines
+# `pmm network install <network>...`: make the config's networks (networks.yml) now; a machine's
+# are made with it anyway
 cmd_network_install() {
-  local arg id src
+  local arg id
   local -a ids=()
   for arg in "$@"; do
-    if [[ "$arg" == */ ]]; then
-      src="${arg%/}"
-      net_source_dir "$src" >/dev/null || anfs_die_next "anfs src list" "'$src' is not a source with networks"
-      [[ "$PMM_INSTALL" == validate ]] || anfs_confirm "install $arg makes every network $src defines" "Install them?"
-      while IFS= read -r id; do
-        [[ "${id%%/*}" != "$src" ]] || ids+=("$id")
-      done < <(net_all_ids)
-    else
-      net_find "$arg"
-      [[ -n "$N_ID" ]] || die "$N_NAME has no definition to install it from"
-      ids+=("$N_ID")
-    fi
+    [[ "$arg" != */ ]] || cli_usage_err "networks are not in sources: a host's are $(tilde "$PMM_NETWORKS_FILE") (pmm help networks)"
+    net_find "$arg"
+    [[ -n "$N_ID" ]] || die "$N_NAME is not in $(tilde "$PMM_NETWORKS_FILE"): nothing to install it from"
+    ids+=("$N_ID")
   done
   [[ ${#ids[@]} -gt 0 ]] || { echo "No networks to install"; return 0; }
   for id in "${ids[@]}"; do
-    if [[ "$(net_canon "${id#*/}")" != "$id" ]]; then
-      echo "${id#*/}: $id is shadowed by $(net_canon "${id#*/}")"
-      continue
-    fi
     if [[ "$PMM_INSTALL" == validate ]]; then
       validate_network_quiet "$id" && echo "$id ok" || die "$id does not validate"
     else
@@ -557,7 +522,7 @@ cmd_network_remove() {
   for i in "${!names[@]}"; do
     net_installed "${names[$i]}" && net_delete "${names[$i]}"
     if [[ -n "${ids[$i]}" ]]; then
-      echo "Removed network ${names[$i]} (still defined by ${ids[$i]%%/*})"
+      echo "Removed network ${names[$i]} (still in $(tilde "$PMM_NETWORKS_FILE"))"
     else
       echo "Removed network ${names[$i]}"
     fi

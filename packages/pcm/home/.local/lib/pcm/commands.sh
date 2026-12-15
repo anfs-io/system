@@ -7,7 +7,10 @@ cli_cmd list "Every service defined, and its state
 Every definition and its state: CONTAINER STATUS VERSION. STATUS is
 running, stopped (its containers exist), shadowed (a higher-priority source
 defines the name), or none (never started). FROM (source/<alias> or local)
-is --columns or --json only: CONTAINER says it. What runs is pcm ps" --alias ls \
+is --columns or --json only: CONTAINER says it. In a project (a
+compose.yml here or above, or -f) only its services, <project>/<service>;
+-a, the catalog too. What runs is pcm ps" --alias ls \
+  --opt "-a --all: The catalog too, in a project" \
   --example "pcm ls --status=running" --example "pcm ls --columns=container,status,from" \
   --table "CONTAINER:container STATUS:status VERSION:version :from :description :upstream :license :url :memory :toolkit"
 # show's keys (--detail): PCM_SHOW_DETAIL, declared by lib/pcm/inspect.sh, where cmd_show is
@@ -27,16 +30,18 @@ source defines (\`anfs install\` uses this)" \
 cli_cmd up "Start services
 
 Start services (detached) and what they depend on: a line for each, and
-next: what to run. What podman compose, varlock and the hooks print goes to
-the run's log; -v shows it. Other options go on to podman compose" \
-  --passthrough --arg "service..." \
+next: what to run. In a project, none named is the project; a name of its
+file's is that compose service. What podman compose, varlock and the hooks
+print goes to the run's log; -v shows it. Other options go on to podman
+compose" \
+  --passthrough --arg "[service...]" \
   --example "pcm up glitchtip  # and postgres, valkey: what it depends on" \
   --example "pcm up -v glitchtip  # show what podman compose prints"
 cli_cmd down "Stop services
 
-Stop services; refuses if running services depend on them;
-other options go on to podman compose" --alias stop --passthrough \
-  --opt "-f --force: Stop the dependents first" --arg "service..." \
+Stop services; refuses if running services depend on them; in a
+project, none named is the project; other options go on to podman compose" --alias stop --passthrough \
+  --opt "-f --force: Stop the dependents first" --arg "[service...]" \
   --example "pcm down glitchtip" --example "pcm down -f postgres  # and what runs on it"
 cli_cmd remove "Down, then delete everything pcm created for it
 
@@ -61,8 +66,10 @@ cli_cmd ps "Running containers: NAME STATUS SERVICE IMAGE PORTS FROM
 
 Running containers, a row each: NAME (the service's) STATUS (podman's)
 SERVICE (the compose service; a one-off's own name, which logs -s takes)
-IMAGE PORTS FROM (as pcm list's). Every definition, running or not, is
+IMAGE PORTS FROM (as pcm list's). A project's are <project>/<service>; in a
+project only its own, -a every one. Every definition, running or not, is
 pcm list; podman's own view is podman ps --filter label=io.pcm.id" \
+  --opt "-a --all: Every container, in a project too" \
   --table "NAME:name STATUS:status SERVICE:service IMAGE:image PORTS:ports[] FROM:from :container :oneoff"
 cli_cmd exec "Run a command in a running service's container
 
@@ -115,8 +122,15 @@ Recreate the service from a snapshot, or from its definition
 with fresh data; replaces its data" --opt "-y --yes: Do not ask before replacing its data" --arg "service" --arg "[snapshot]"
 cli_cmd validate "Check definitions (all if none given); up runs it first
 
-Check definitions against pcm conventions (all if none given);
-\`up\` runs it before starting anything" --arg "[service...]"
+Check definitions against pcm conventions (all if none given; in a
+project, the project); \`up\` runs it before starting anything" --arg "[service...]"
+cli_cmd init "Write a starter compose.yml here: one service, pcm's keys commented
+
+Write a starter compose.yml here (or -f FILE before the command): one
+service, pcm's keys (x-pcm) commented. Any Compose file is a pcm project:
+pcm help projects" \
+  --opt "--name NAME: The compose service's name (default: the image's)" --arg "[image]" \
+  --example "pcm init docker.io/library/postgres:17"
 cli_group machine "The podman machine containers run in (macOS)"
 cli_cmd "machine resize" "Stop, resize and start the podman machine
 

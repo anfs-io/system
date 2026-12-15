@@ -16,7 +16,8 @@ pcm_containers() {
 # $HOME shown as ~
 tilde() { anfs_display "$1"; }
 
-# `pcm ps`: what runs, a row per running container pcm made: NAME (the service's name) STATUS
+# `pcm ps`: what runs, a row per running container pcm made: NAME (the service's name; a
+# project's <project>/<service>, and in a project only its own unless -a) STATUS
 # (podman's: Up 2 hours (healthy)) SERVICE (the compose service; a one-off's own name, which
 # `pcm logs -s` takes) IMAGE PORTS FROM (local or source/<alias>, as in pcm list and pmm ps);
 # --json adds container (podman's name) and oneoff. The list flags (patterns over NAME, --<key>)
@@ -37,7 +38,13 @@ cmd_ps() {
     ] | join("|")' <<< "$json" | tr -d '\t' |
     while IFS='|' read -r name status csvc image ports src ctr oneoff; do
       [[ -n "$ctr" ]] || continue
-      [[ -z "$src" ]] || src=$([[ "$src" == "$PCM_LOCAL_SOURCE" ]] && echo "$src" || echo "source/$src")
+      if [[ "$src" == "$PCM_FILE_SOURCE" ]]; then
+        [[ "$oneoff" == true ]] || name="$name/$csvc"
+        if [[ "${name%%/*}" == "$PCM_PROJECT" ]]; then src=$(tilde "$PCM_PROJECT_FILE"); else src=project; fi
+      elif [[ -n "$src" ]]; then
+        src=$([[ "$src" == "$PCM_LOCAL_SOURCE" ]] && echo "$src" || echo "source/$src")
+      fi
+      pcm_in_view "$name" || continue
       anfs_row "$name $ctr" "$name" "$status" "$csvc" "$image" "$ports" "$src" "$ctr" "$oneoff"
     done | anfs_sorted | anfs_table
 }
@@ -159,7 +166,8 @@ cmd_show() {
   anfs_field url "${MANIFEST[4]}"
   anfs_field memory "${MANIFEST[5]}"
   anfs_field toolkit "${MANIFEST[6]}"
-  local data="$PCM_VOLUMES_HOME/$name" size=""
+  local data size=""
+  data=$(svc_volumes "$id")
   [[ -d "$data" ]] && size=$(du -sh "$data" 2>/dev/null | cut -f1)
   anfs_field data "$data" "$([[ -d "$data" ]] && echo "$size" || echo 'none yet')"
   anfs_field data_size "$size"

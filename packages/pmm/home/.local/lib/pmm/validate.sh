@@ -18,7 +18,10 @@ validate_machine() {
   mach_name_ok "${id##*/}" || _v_err "the name '${id##*/}': $PMM_NAME_RULE"
 
   while IFS= read -r k; do
-    [[ " $PMM_KEYS " == *" $k "* ]] || _v_err "$k: is not a machine setting ($PMM_KEYS)"
+    [[ " $PMM_KEYS " != *" $k "* && "$k" != x-* ]] || continue
+    if [[ -n "${PMM_OLD_KEYS[$k]:-}" ]]; then _v_err "$k: is now ${PMM_OLD_KEYS[$k]}"
+    else _v_err "$k: is not a machine setting ($PMM_KEYS, or an x- extension)"
+    fi
   done < <(mach_q "$id" 'keys | .[]')
 
   image=$(mach_get "$id" .image)
@@ -56,23 +59,61 @@ validate_machine() {
   while IFS= read -r v; do
     [[ -z "$v" || "$v" =~ ^[0-9]+:[0-9]+$ ]] || _v_err "ports: '$v' is not host:guest"
   done < <(mach_list "$id" .ports)
-  base=""
-  ! mach_is_file "$id" || base=$(mach_base "$id")
-  while IFS= read -r v; do
-    [[ -n "$v" ]] || continue
-    path=$(share_expand "$v" "$base"); path="${path%%:*}"; path="${path%/\*}"
-    [[ -d "$path" ]] || _v_warn "shares: $path is not a directory here"
-  done < <(mach_list "$id" .shares)
+  validate_volumes "$id"
+  validate_compose_keys "$id"
 
   v=$(mach_get "$id" .gui)
   case "$v" in ""|window|vnc|none) ;; *) _v_err "gui '$v' (window, vnc or none)" ;; esac
   while IFS= read -r line; do [[ -z "$line" ]] || _v_err "$line"; done < <(mach_steps_problems "$id")
 
-  validate_interfaces "$id"
+  validate_networks "$id"
 
   if [[ -n "$image" && "$V_ERRORS" -eq 0 ]]; then
     while IFS= read -r line; do [[ -z "$line" ]] || _v_err "$line"; done < <(min_problems "$id")
   fi
+  return 0
+}
+
+# A machine's volumes: Compose's short syntax (HOST:GUEST[:ro|:rw]) or long ({source, target,
+# read_only}); a guest path is absolute; a host path that is not a directory here is a warning
+validate_volumes() {
+  local id="$1" host guest ro path base
+  case "$(mach_q "$id" '.volumes | tag' 2>/dev/null)" in
+    '!!null'|''|'!!seq') ;;
+    *) _v_err "volumes: is a list (- ./:/work)"; return 0 ;;
+  esac
+  base=$(mach_base "$id")
+  while IFS=$'\t' read -r host guest ro; do
+    [[ -n "$host$guest" ]] || continue
+    if [[ -z "$guest" ]]; then _v_err "volumes: '$host' is not HOST:GUEST[:ro] (the guest path where it is mounted: ./:/work)"; continue; fi
+    [[ "$guest" == /* ]] || _v_err "volumes: the guest path '$guest' is not absolute"
+    case "$host" in
+      .*|/*|~*|'${ANFS_SOURCES_HOME}'*) ;;
+      *) _v_err "volumes: '$host' is a named volume, which a machine has not: a host path (./, /, ~)"; continue ;;
+    esac
+    path=$(vol_host "$host" "$base"); path="${path%/\*}"
+    [[ -d "$path" ]] || _v_warn "volumes: $path is not a directory here"
+  done < <(mach_volumes "$id")
+  return 0
+}
+
+# environment: and depends_on:, Compose's shapes; depends_on: names machines of the same file
+validate_compose_keys() {
+  local id="$1" t d
+  t=$(mach_q "$id" '.environment | tag' 2>/dev/null)
+  case "$t" in '!!null'|''|'!!map'|'!!seq') ;; *) _v_err "environment: is a map (KEY: value) or a list (KEY=value)" ;; esac
+  if [[ "$t" == '!!seq' ]]; then
+    while IFS= read -r d; do
+      [[ "$d" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || _v_err "environment: '$d' is not KEY=value"
+    done < <(mach_env "$id")
+  fi
+  t=$(mach_q "$id" '.depends_on | tag' 2>/dev/null)
+  case "$t" in '!!null'|'') return 0 ;; '!!map'|'!!seq') ;; *) _v_err "depends_on: is a list of machines"; return 0 ;; esac
+  if ! mach_is_file "$id"; then _v_err "depends_on: is for a pmm.yml's machines (the same file's)"; return 0; fi
+  while IFS= read -r d; do
+    [[ "$d" != "${id##*/}" ]] || { _v_err "depends_on: $d is this machine"; continue; }
+    project_has "$d" "$(mach_yml "$id")" || _v_err "depends_on: '$d' is not a machine of this file"
+  done < <(mach_deps "$id")
   return 0
 }
 

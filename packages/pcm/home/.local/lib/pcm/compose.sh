@@ -33,11 +33,22 @@ compose_command() {
   local subcmd="$1"
   shift
 
-  local -a services=() args=()
-  local arg id
+  local -a services=() args=() picked=()
+  local arg id s
   for arg in "$@"; do
-    if id=$(canon "$arg"); then services+=("$id"); else args+=("$arg"); fi
+    if [[ "$arg" != -* ]] && id=$(canon "$arg"); then
+      # A project's compose service (<project>/<service>, or its plain name) is compose's argument
+      if is_project "$id"; then
+        s=$(project_svc "$arg")
+        [[ -z "$s" ]] || picked+=("$s")
+      fi
+      in_list "$id" ${services[@]+"${services[@]}"} || services+=("$id")
+    else
+      args+=("$arg")
+    fi
   done
+  # A project named whole, beside its services: all of it
+  if [[ -n "$PCM_PROJECT" ]] && { in_list "$PCM_PROJECT" "$@" || in_list "$PCM_FILE_SOURCE/$PCM_PROJECT" "$@"; }; then picked=(); fi
 
   if [[ ${#services[@]} -eq 0 ]]; then
     local w
@@ -125,6 +136,7 @@ compose_command() {
   local -a service_args
   for service in "${services[@]}"; do
     service_args=(${args[@]+"${args[@]}"})
+    ! is_project "$service" || service_args+=(${picked[@]+"${picked[@]}"})
     PROVISIONED=()
     if [[ "$subcmd" == "up" ]]; then
       check_not_running_elsewhere "$service" || { rc=1; ! $PCM_ITEMS || _pcm_item "$service" failed "another definition runs"; continue; }
@@ -236,9 +248,21 @@ compose_wrapper() {
   compose_command "$@"
 }
 
-cmd_up()   { local PCM_ITEMS=true; compose_command up "$@"; }
+# True when a service is among the arguments (not only options); none named is the project's
+# (project.sh), outside one a usage error
+_pcm_named() {
+  local a
+  for a in "$@"; do [[ "$a" == -* ]] || return 0; done
+  return 1
+}
+cmd_up() {
+  local PCM_ITEMS=true
+  _pcm_named "$@" || { project_default "up needs a <service>" >/dev/null; set -- "$@" "$PCM_FILE_SOURCE/$PCM_PROJECT"; }
+  compose_command up "$@"
+}
 cmd_down() {
   local PCM_ITEMS=true
+  _pcm_named "$@" || { project_default "down needs a <service>" >/dev/null; set -- "$@" "$PCM_FILE_SOURCE/$PCM_PROJECT"; }
   # --force is pcm's (dependents stop first), read by compose_command among the arguments
   if ${CLI_OPT[force]:-false}; then compose_command down --force "$@"; else compose_command down "$@"; fi
 }

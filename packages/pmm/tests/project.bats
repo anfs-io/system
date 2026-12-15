@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # project.sh: a project's pmm.yml — found here or above (or -f), its machines read and validated as
-# a source's machine.yml, <project>/<name> as their identity and state, FROM in list and ps,
-# orphans, shares relative to the file, gui on tart and qemu, provision: once and again
+# a source's machine.yml in Compose's terms, <project>/<name> as their identity and state (the
+# directory's name, name:, the old names adopted), FROM in list and ps, orphans, volumes at guest
+# paths, depends_on and environment, gui on tart and qemu, provision: once and again
 load helper
 
 setup() {
@@ -42,7 +43,7 @@ case "$1" in
   fingerprint) echo "$2" ;;
   run)
     echo "$(pwd -P) $2" >> "$FIX/runs"
-    env | grep -E '^ANFS_(IMAGE|MACHINE)_' | LC_ALL=C sort > "$FIX/env.$(basename "$2")"
+    env | grep -E '^(ANFS_(IMAGE|MACHINE)_|ROLE=)' | LC_ALL=C sort > "$FIX/env.$(basename "$2")"
     $ANFS_IMAGE_GUEST_EXEC id -u
     exit "$(cat "$FIX/rc" 2>/dev/null || echo 0)" ;;
 esac
@@ -55,7 +56,7 @@ EOF
   mkdir -p "$P/src/lib"
   in_dir "$P/src/lib"
   [ "$PMM_PROJECT_FILE" = "$(cd -P "$P" && pwd)/pmm.yml" ]
-  [[ "$PMM_PROJECT" =~ ^app-[0-9a-f]{8}$ ]]
+  [ "$PMM_PROJECT" = app ]
   # nothing at $HOME or above it counts, however near
   project "$HOME" "machines: {h: {image: deb}}"
   project "$T" "machines: {t: {image: deb}}"
@@ -89,12 +90,22 @@ EOF
   [ "$(yq -p json -r '.[] | .machine + " " + .from' <<< "$output")" = "local/web1 local" ]
 }
 
-@test "the project: the directory's name and a hash of its path, so two apps differ" {
-  mkdir -p "$T/a/app" "$T/b/app" "$T/My Project!"
-  [ "$(project_id "$T/a/app")" != "$(project_id "$T/b/app")" ]
-  [[ "$(project_id "$T/a/app")" =~ ^app-[0-9a-f]{8}$ ]]
-  [[ "$(project_id "$T/My Project!")" =~ ^my-project--[0-9a-f]{8}$ ]]
-  [ "$(project_id "$T/a/app")" = "$(project_id "$T/a/../a/app")" ]
+@test "the project: the directory's name, as Compose's; name: overrides it" {
+  mkdir -p "$T/a/app" "$T/b/app" "$T/My Project!" "$T/.Hidden.Dir"
+  [ "$(project_id "$T/a/app")" = app ]
+  [ "$(project_id "$T/b/app")" = app ]                # Compose's rule: one name, one project
+  [ "$(project_id "$T/My Project!")" = myproject ]
+  [ "$(project_id "$T/.Hidden.Dir")" = hiddendir ]
+  project "$T/b/app" "$(printf 'name: other\nmachines: {web: {image: deb}}')"
+  [ "$(project_id "$T/b/app" "$T/b/app/pmm.yml")" = other ]
+  # the old name, which project_adopt looks for
+  [[ "$(project_id_old "$T/a/app")" =~ ^app-[0-9a-f]{8}$ ]]
+  # name: is a word
+  project "$P" "$(printf 'name: Bad.Name\nmachines: {web: {image: deb}}')"
+  in_dir "$P"
+  run cli_call validate
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"name 'Bad.Name': lowercase letters, digits"* ]]
 }
 
 @test "the format: an entry is checked as a machine.yml is, with gui: and provision:; validate checks the file" {
@@ -134,8 +145,19 @@ EOF
   in_dir "$P"
   run cli_call validate
   [ "$status" -ne 0 ]
-  [[ "$output" == *"machine: is not a pmm.yml key (machines)"* ]]
+  [[ "$output" == *"machine: is not a pmm.yml key (name machines networks, or an x- extension)"* ]]
   [[ "$output" == *"machines: is empty or missing"* ]]
+  # Compose's keys: x- extensions anywhere, the old keys named for what replaced them
+  project "$P" "$(printf 'x-common: &c {cpus: 2}\nmachines:\n  web: {image: deb, x-note: hi, shares: [.], environment: [NOPE], depends_on: [ghost, web]}')"
+  in_dir "$P"
+  run cli_call validate
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"x-note"* && "$output" != *"x-common"* ]]
+  [[ "$output" == *'shares: is now volumes: (HOST:GUEST[:ro], the guest path where it is mounted: "./:/work")'* ]]
+  [[ "$output" == *"environment: 'NOPE' is not KEY=value"* ]]
+  [[ "$output" == *"depends_on: 'ghost' is not a machine of this file"* ]]
+  [[ "$output" == *"depends_on: web is this machine"* ]]
   # up validates first
   project "$P" "$(printf 'machines:\n  web: {image: deb, gui: big}')"
   in_dir "$P"
@@ -205,12 +227,19 @@ EOF
   [ "$status" -eq 0 ]
   [ ! -e "$PMM_STATE_HOME/run/$id" ]
   [ ! -e "$PMM_STATE_HOME/run/${id%/*}" ]
-  # two projects, one name: two machines
+  # two directories of one name are one project (Compose's rule): the second is refused, and a
+  # name: of its own makes it another
   project "$T/work2/app" "machines: {web: {image: deb}}"
   in_dir "$T/work2/app"
   run cli_call up
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"app/web was made from "*"/work/app/pmm.yml, another project of the name app: give one of them a name:"* ]]
+  project "$T/work2/app" "$(printf 'name: app2\nmachines: {web: {image: deb}}')"
+  in_dir "$T/work2/app"
+  run cli_call up
   [ "$status" -eq 0 ]
-  [ "$(mach_made | grep -c '/web$')" -eq 2 ]
+  [ "$(mach_made | grep '/web$' | LC_ALL=C sort | paste -sd' ' -)" = "app/web app2/web" ]
 }
 
 @test "list and ps: FROM; in a project its own machines, -a all of them with the project's first; orphans" {
@@ -257,20 +286,30 @@ zed source/lab" ]
   not mach_exists "$id"
   [ ! -e "$PMM_DATA_HOME/machines/${id%/*}" ]
   [ "$(held deb)" = zed ]
-  # in its new place it is another project, and a machine taken out of the file is an orphan too
+  # in its new place it is the same project (the directory's name): its machines follow it
   in_dir "$T/moved/app"
-  [ "$PMM_PROJECT" != "${id%/*}" ]
+  [ "$PMM_PROJECT" = "${id%/*}" ]
   cli_call up idle >/dev/null
+  [ "$(state_get "$PMM_PROJECT/idle" .file)" = "$PMM_PROJECT_FILE" ]
   cli_call down idle >/dev/null
+  # moved again: its next up there makes the new file its own
+  mv "$T/moved" "$T/again"
+  in_dir "$T/again/app"
+  run cli_call up idle
+  echo "$output"
+  [[ "$output" == *"$PMM_PROJECT/idle is "*"/again/app/pmm.yml's now (it was made from "*"/moved/app/pmm.yml)"* ]]
+  [ "$(state_get "$PMM_PROJECT/idle" .file)" = "$PMM_PROJECT_FILE" ]
+  cli_call down idle >/dev/null
+  mv "$T/again" "$T/moved"
   project "$T/moved/app" "machines: {web: {image: deb}}"
   in_dir "$T/moved/app"
   ANFS_JSON=true run cli_call list
   [ "$(yq -p json -r ".[] | select(.machine == \"$PMM_PROJECT/idle\") | .status" <<< "$output")" = orphan ]
 }
 
-@test "shares: a relative PATH is from the file's directory, . is the directory itself; the command line's from here" {
-  mkdir -p "$P/data" "$T/here"
-  project "$P" "$(printf 'machines:\n  q: {image: deb, shares: [".", "data:d:ro"]}\n  m: {image: mac, shares: [".:work"]}')"
+@test "volumes: HOST:GUEST, mounted at GUEST; a relative HOST is from the file's directory, a /* one each directory; the command line's from here" {
+  mkdir -p "$P/data" "$T/here" "$T/srcs/one" "$T/srcs/two"
+  project "$P" "$(printf 'machines:\n  q: {image: deb, volumes: ["./:/work", {source: ./data, target: /srv/data, read_only: true}, "%s/*:/src:ro"]}\n  m: {image: mac, volumes: [".:/Users/owner/work"]}' "$T/srcs")"
   in_dir "$P"
   run cli_call validate
   echo "$output"
@@ -278,15 +317,112 @@ zed source/lab" ]
   [[ "$output" != *"is not a directory"* ]]
   real=$(cd -P "$P" && pwd)
   cd "$T"
-  run cli_call up q --share here
+  run cli_call up q --volume here:/here
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$(argv)" == *"path=$real,security_model=none -device virtio-9p-pci,fsdev=fs"*",mount_tag=app"* ]]
-  [[ "$(argv)" == *"path=$real/data,security_model=none,readonly=on -device virtio-9p-pci,fsdev=fs"*",mount_tag=d"* ]]
-  [[ "$(argv)" == *"path=here,security_model=none"* ]]
+  rt=$(cd -P "$T" && pwd)
+  [[ "$(argv)" == *"path=$rt/here,security_model=none -device virtio-9p-pci,fsdev=fs"*",mount_tag=here"* ]]
+  [[ "$(argv)" == *"path=$real,security_model=none -device virtio-9p-pci,fsdev=fs"*",mount_tag=work"* ]]
+  [[ "$(argv)" == *"path=$real/data,security_model=none,readonly=on -device virtio-9p-pci,fsdev=fs"*",mount_tag=data"* ]]
+  [[ "$(argv)" == *"path=$T/srcs/one,security_model=none,readonly=on -device virtio-9p-pci,fsdev=fs"*",mount_tag=one"* ]]
+  # each is mounted at its guest path
+  grep -q "sudo -n mkdir -p '/work' && sudo -n mount -t 9p .* work '/work'" "$PMM_CALLS"
+  grep -q "mount -t 9p .* data '/srv/data'" "$PMM_CALLS"
+  grep -q "mount -t 9p .* two '/src/two'" "$PMM_CALLS"
+  run cli_call show q
+  [[ "$output" == *$'\nVolumes:\n  - ./:/work\n  - ./data:/srv/data:ro\n  - '"$T/srcs"$'/*:/src:ro'* ]]
+  # tart mounts each under My Shared Files, and pmm links its guest path there
   run cli_call up m
+  echo "$output"
   [ "$status" -eq 0 ]
   grep -q "tart run --no-graphics --dir=work:$real pmm-m.$PMM_PROJECT" "$PMM_CALLS"
+  grep -q "ssh SUDO_ASKPASS=/tmp/pmm-askpass sudo -A sh -s" "$PMM_CALLS"
+  # what is not HOST:GUEST, a relative guest path, a named volume
+  project "$P" "$(printf 'machines:\n  q: {image: deb, volumes: [".", "./:work", "cache:/cache"]}')"
+  in_dir "$P"
+  run cli_call validate
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"volumes: '.' is not HOST:GUEST[:ro]"* ]]
+  [[ "$output" == *"the guest path 'work' is not absolute"* ]]
+  [[ "$output" == *"'cache' is a named volume"* ]]
+}
+
+@test "depends_on: up with no machine starts each after what it depends on; a cycle is refused; environment: reaches the provision steps" {
+  fix_provisioner
+  : > "$P/one.fix"
+  project "$P" "$(printf 'machines:\n  web: {image: deb, depends_on: [db], environment: {ROLE: web, ANFS_MACHINE_NAME: no}, provision: [{fix: one.fix}]}\n  db: {image: deb, depends_on: {cache: {condition: service_started}}}\n  cache: {image: deb}')"
+  in_dir "$P"
+  run cli_call up
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$(grep -o 'machines/app/[a-z]*/disk.qcow2' "$PMM_CALLS" | grep -v snapshot | awk -F/ '!seen[$3]++ { print $3 }' | paste -sd' ' -)" = "cache db web" ]
+  # the machine's environment reaches its steps; pmm's own names win over it
+  grep -qx "ROLE=web" "$FIX/env.one.fix"
+  grep -qx "ANFS_MACHINE_NAME=web" "$FIX/env.one.fix"
+  project_order web
+  [ "${PROJECT_ORDER[*]}" = "cache db web" ]
+  project "$P" "$(printf 'machines:\n  a: {image: deb, depends_on: [b]}\n  b: {image: deb, depends_on: [a]}')"
+  in_dir "$P"
+  run cli_call up
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"depends_on: a cycle through"* ]]
+}
+
+@test "adoption: a machine made under the project's old name is renamed in list -a and ps -a; up adopts it once it is stopped" {
+  project "$P" "machines: {web: {image: deb}}"
+  in_dir "$P"
+  cli_call up web >/dev/null
+  old="$(project_id_old "$P")/web"
+  # as pmm 0.4 left it: its record and its runtime state under <dir>-<hash>
+  mkdir -p "$PMM_STATE_HOME/run/${old%/*}"
+  mv "$PMM_STATE_HOME/run/app/web" "$PMM_STATE_HOME/run/$old"
+  rmdir "$PMM_STATE_HOME/run/app"
+  mkdir -p "$PMM_DATA_HOME/machines/${old%/*}"
+  mv "$PMM_DATA_HOME/machines/app/web" "$PMM_DATA_HOME/machines/$old"
+  rmdir "$PMM_DATA_HOME/machines/app"
+  P2="${old%/*}" yq -i '.project = strenv(P2)' "$PMM_DATA_HOME/machines/$old/state.yml"
+  ANFS_JSON=true run cli_call list -a
+  echo "$output"
+  [ "$(yq -p json -r ".[] | select(.machine == \"$old\") | .status + \" \" + .from" <<< "$output")" = "running, renamed $PMM_PROJECT_FILE" ]
+  ANFS_JSON=true run cli_call ps -a
+  [ "$(yq -p json -r '.[].name' <<< "$output")" = "$old" ]
+  run cli_call up
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"$old is app/web under the project's old name: stop it, and pmm up adopts it"* ]]
+  cli_call down "$old" >/dev/null
+  run cli_call up
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"adopted $old as app/web"* ]]
+  mach_exists app/web
+  not mach_exists "$old"
+  [ ! -e "$PMM_DATA_HOME/machines/${old%/*}" ]
+  [ "$(state_get app/web .project)" = app ]
+  [ "$(held deb)" = app/web ]
+  # once: the next up is a plain one
+  cli_call down >/dev/null
+  run cli_call up
+  [[ "$output" != *adopted* ]]
+}
+
+@test "adoption on tart: the VM and its snapshots are renamed" {
+  project "$P" "machines: {m: {image: mac}}"
+  in_dir "$P"
+  cli_call up m >/dev/null
+  cli_call "snapshot create" m s1 >/dev/null
+  cli_call down m >/dev/null
+  old="$(project_id_old "$P")/m"
+  mach_rename app/m "$old"
+  P2="${old%/*}" yq -i '.project = strenv(P2)' "$(state_file "$old")"
+  [ -f "$TART_STUB/pmm-m.${old%/*}" ]
+  [ -f "$TART_STUB/pmm-m.${old%/*}-snap-s1" ]
+  run cli_call up m
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ -f "$TART_STUB/pmm-m.app" ]
+  [ -f "$TART_STUB/pmm-m.app-snap-s1" ]
+  [ ! -e "$TART_STUB/pmm-m.${old%/*}" ]
 }
 
 @test "gui on tart: window drops --no-graphics, vnc is tart's --vnc and a vnc:// address; --gui and --vnc override the file" {

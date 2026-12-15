@@ -31,7 +31,7 @@ remove_summary() {
   containers=$(oneoff_containers "$id" | paste -sd ' ' -) || true
   [[ -z "$containers" ]] || echo "  one-offs     $containers"
 
-  data="$PCM_VOLUMES_HOME/$name"
+  data=$(svc_volumes "$id")
   if [[ -d "$data" ]]; then
     size=$(du -sh "$data" 2>/dev/null | cut -f1)
     echo "  data         $(tilde "$data")  $size  (deleted)"
@@ -140,10 +140,10 @@ cmd_remove() {
     done < <(service_deps "$id")
     edges_unpublish "$id" || rc=1
 
-    remove_data_dir "$PCM_VOLUMES_HOME/$(svc_name "$id")" || { anfs_warn "could not delete $id's data"; rc=1; }
+    remove_data_dir "$(svc_volumes "$id")" || { anfs_warn "could not delete $id's data"; rc=1; }
     rm -f "$(override_file "$id")" "$(ONEOFF=true override_file "$id")"
     # what pcm recorded for it (a tunnel token: fetched again on the next up)
-    rm -rf "${PCM_STATE_HOME:?}/containers/$(svc_name "$id")"
+    rm -rf "$(pcm_state_dir "$id")"
     snapshot_forget "$id"
   done
   return $rc

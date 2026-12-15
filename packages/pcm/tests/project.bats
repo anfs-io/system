@@ -1,0 +1,243 @@
+#!/usr/bin/env bats
+# pcm's project files (units/machines/07): any Compose file, found from here upwards, is a project:
+# @/<project> inside pcm, compose project <project>, its services <project>/<service>; its
+# volumes its own; x-pcm.depends_on into the catalog; init, -a. podman is a stub that records its
+# calls; the compose runner is a script that records its arguments.
+# Run: ANFS_TESTS_PMM_PCM=1 bats packages/pcm/tests/project.bats
+
+load helper
+
+setup() {
+  pcm_setup
+  add_source a
+  OSTYPE=linux-gnu
+  PCM_ATTACHED_SERVICES=""
+  CALLS="$T/podman.calls" COMPOSE_LOG="$T/compose.log"
+  export COMPOSE_LOG
+  : > "$CALLS"
+  : > "$COMPOSE_LOG"
+  mkdir -p "$T/bin"
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "$COMPOSE_LOG"\nexit 0\n' > "$T/bin/compose"
+  chmod +x "$T/bin/compose"
+  RUNNER=("$T/bin/compose")
+  PS_JSON='[]'
+  P="$T/work/My App"
+  mkdir -p "$P/src"
+  unset PCM_FILE
+}
+
+podman() {
+  echo "$*" >> "$CALLS"
+  case "$1" in
+    ps) [[ "$*" != *"--format json"* ]] || echo "$PS_JSON"; return 0 ;;
+    pod) [[ "$2" != exists ]]; return ;;
+    volume|network) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+DEFAULT_PROJECT='services:
+  web:
+    image: docker.io/library/nginx:alpine
+  cache:
+    image: docker.io/library/valkey:8
+    volumes: ["data:/data"]
+volumes:
+  data: {}'
+project() {
+  printf '%s\n' "${2:-$DEFAULT_PROJECT}" > "$1/${3:-compose.yml}"
+}
+
+@test "found from here upwards, as Compose's files; named for its directory or name:; not at \$HOME, not in a definition" {
+  project "$P"
+  cd "$P/src"
+  load_sources
+  [ "$PCM_PROJECT" = myapp ]
+  [ "$PCM_PROJECT_FILE" = "$(cd -P "$P" && pwd)/compose.yml" ]
+  # compose.yaml is Compose's first choice
+  project "$P" "services: {x: {image: a}}" compose.yaml
+  load_sources
+  [ "$PCM_PROJECT_FILE" = "$(cd -P "$P" && pwd)/compose.yaml" ]
+  # name: overrides the directory
+  project "$P" "name: shop
+services: {x: {image: a}}" compose.yaml
+  load_sources
+  [ "$PCM_PROJECT" = shop ]
+  # -f (PCM_FILE) names one, a directory its file
+  mkdir -p "$T/other"
+  project "$T/other" "services: {y: {image: a}}" docker-compose.yml
+  PCM_FILE="$T/other" load_sources
+  [ "$PCM_PROJECT" = other ]
+  PCM_FILE="$T/nope.yml" run load_sources
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"nope.yml: no such file (-f, PCM_FILE)"* ]]
+  # nothing at $HOME counts
+  project "$HOME" "services: {h: {image: a}}"
+  mkdir -p "$HOME/x"
+  cd "$HOME/x"
+  load_sources
+  [ -z "$PCM_PROJECT" ]
+  # a definition's directory is the catalog's
+  define "$T/src/a/containers" app
+  cd "$T/src/a/containers/app"
+  load_sources
+  [ -z "$PCM_PROJECT" ]
+  mkdir -p "$T/def" && project "$T/def" && touch "$T/def/container.yml"
+  cd "$T/def"
+  load_sources
+  [ -z "$PCM_PROJECT" ]
+}
+
+@test "names: the project, <project>/<service>, a plain name of the file's first; the rest the catalog's" {
+  define "$T/src/a/containers" web
+  define "$T/src/a/containers" postgres
+  project "$P"
+  cd "$P"
+  load_sources
+  [ "$(canon myapp)" = @/myapp ]
+  [ "$(canon @/myapp)" = @/myapp ]
+  [ "$(canon myapp/cache)" = @/myapp ]
+  [ "$(canon web)" = @/myapp ]
+  [ "$(project_svc web)" = web ]
+  [ "$(project_svc myapp/cache)" = cache ]
+  [ -z "$(project_svc myapp)" ]
+  [ "$(canon a/web)" = a/web ]
+  [ "$(canon postgres)" = a/postgres ]
+  run canon myapp/nope
+  [ "$status" -ne 0 ]
+  [ "$(svc_dir @/myapp)" = "$(cd -P "$P" && pwd)" ]
+  [ "$(compose_file @/myapp)" = "$PCM_PROJECT_FILE" ]
+  [ "$(svc_volumes @/myapp)" = "$PCM_DATA_HOME/projects/myapp" ]
+  [ "$(svc_volumes a/web)" = "$PCM_VOLUMES_HOME/web" ]
+  [ "$(pcm_state_dir @/myapp)" = "$PCM_STATE_HOME/projects/myapp" ]
+  [ "$(override_file @/myapp)" = "$PCM_CACHE_HOME/projects/myapp.override.yml" ]
+  # outside the directory the catalog's web is web
+  cd "$T"
+  load_sources
+  [ "$(canon web)" = a/web ]
+}
+
+@test "up: none named is the project, as compose project <project>; a service of it is compose's argument" {
+  project "$P"
+  cd "$P/src"
+  load_sources
+  run cli_call up </dev/null
+  echo "$output"
+  [ "$status" -eq 0 ]
+  local f
+  f=$(cd -P "$P" && pwd)/compose.yml
+  [ "$(tail -n1 "$COMPOSE_LOG")" = "-p myapp -f $f -f $PCM_CACHE_HOME/projects/myapp.override.yml up -d" ]
+  [ "$(yq '.services.web.labels["io.pcm.id"]' "$PCM_CACHE_HOME/projects/myapp.override.yml")" = @/myapp ]
+  [ "$(yq '.services.cache.labels["io.pcm.name"]' "$PCM_CACHE_HOME/projects/myapp.override.yml")" = myapp ]
+  run cli_call up web myapp/cache </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$(tail -n1 "$COMPOSE_LOG")" == *" up -d web cache" ]]
+  run cli_call down </dev/null
+  [ "$status" -eq 0 ]
+  # outside a project, a service is needed
+  cd "$T"
+  load_sources
+  run cli_call up </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"up needs a <service>; or run it where a compose.yml is"* ]]
+}
+
+@test "validate: a project's volumes are Compose's, its variables its .env; only an anonymous volume is refused" {
+  project "$P" 'services:
+  web:
+    image: docker.io/library/nginx:${TAG:-alpine}
+    volumes: ["data:/data", "./conf:/etc/nginx/conf.d:ro", "/srv/x:/x"]
+volumes:
+  data: {}'
+  cd "$P"
+  load_sources
+  run cli_call validate </dev/null
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"pcm: valid: @/myapp"* ]]
+  [[ "$output" != *"container.yml"* ]]
+  project "$P" 'services:
+  web:
+    image: docker.io/library/nginx:alpine
+    volumes: ["/data"]'
+  run cli_call validate </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"anonymous volume; name it (a top-level volumes: entry, made as <project>_<name>)"* ]]
+}
+
+@test "x-pcm.depends_on: a project names anything in the catalog; nothing in the catalog finds the project" {
+  add_source b
+  define "$T/src/b/containers" postgres
+  define "$T/src/a/containers" app 'services:
+  app: {image: docker.io/library/alpine:3}
+x-pcm:
+  depends_on: [web]'
+  project "$P" 'services:
+  web: {image: docker.io/library/nginx:alpine}
+x-pcm:
+  depends_on: [postgres]'
+  cd "$P"
+  load_sources
+  [ "$(dep_canon @/myapp postgres)" = b/postgres ]
+  run dep_canon a/app web
+  [ "$status" -ne 0 ]
+}
+
+@test "list and ps: in a project only its services, <project>/<service>; -a everything" {
+  define "$T/src/a/containers" postgres
+  project "$P"
+  cd "$P"
+  load_sources
+  PS_JSON='[{"Id":"1","Names":["myapp-web-1"],"State":"running","Status":"Up","Image":"nginx","Labels":{"io.pcm.id":"@/myapp","io.pcm.name":"myapp","io.pcm.source":"@","com.docker.compose.service":"web"}},
+    {"Id":"2","Names":["postgres-db-1"],"State":"running","Status":"Up","Image":"pg","Labels":{"io.pcm.id":"a/postgres","io.pcm.name":"postgres","io.pcm.source":"a","com.docker.compose.service":"db"}}]'
+  ANFS_JSON=true run cli_call list </dev/null
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '[.[] | .container + ":" + .status] | join(",")' <<< "$output")" = "myapp/cache:,myapp/web:running" ]
+  [ "$(yq -p json -r '.[0].from' <<< "$output")" = "$(anfs_display "$PCM_PROJECT_FILE")" ]
+  ANFS_JSON=true run cli_call list -a </dev/null
+  [ "$(yq -p json -r '[.[] | .container] | join(",")' <<< "$output")" = "myapp/cache,myapp/web,a/postgres" ]
+  ANFS_JSON=true run cli_call ps </dev/null
+  echo "$output"
+  [ "$(yq -p json -r '[.[] | .name + ":" + .service] | join(",")' <<< "$output")" = "myapp/web:web" ]
+  ANFS_JSON=true run cli_call ps -a </dev/null
+  [ "$(yq -p json -r '[.[] | .name] | join(",")' <<< "$output")" = "myapp/web,postgres" ]
+  # outside the project its containers are still <project>/<service>
+  cd "$T"
+  load_sources
+  ANFS_JSON=true run cli_call ps </dev/null
+  [ "$(yq -p json -r '[.[] | .name + ":" + .from] | join(",")' <<< "$output")" = "myapp/web:project,postgres:source/a" ]
+}
+
+@test "remove: a project's data is never the catalog's of its name; snapshots are the catalog's" {
+  project "$P"
+  mkdir -p "$PCM_VOLUMES_HOME/myapp"
+  touch "$PCM_VOLUMES_HOME/myapp/keep"
+  cd "$P"
+  load_sources
+  run cli_call remove -y myapp </dev/null
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ -f "$PCM_VOLUMES_HOME/myapp/keep" ]
+  run cli_call "snapshot create" myapp </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"myapp is a project: its volumes are podman's"* ]]
+}
+
+@test "init: a starter compose.yml that is a project; never over one" {
+  mkdir -p "$T/fresh"
+  cd "$T/fresh"
+  run cli_call init </dev/null
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$(yq '.services.nginx.image' compose.yml)" = docker.io/library/nginx:alpine ]
+  load_sources
+  [ "$PCM_PROJECT" = fresh ]
+  run cli_call validate </dev/null
+  [ "$status" -eq 0 ]
+  run cli_call init </dev/null
+  [ "$status" -eq 73 ]
+  rm compose.yml
+  run cli_call init --name db docker.io/library/postgres:17 </dev/null
+  [ "$(yq '.services.db.image' compose.yml)" = docker.io/library/postgres:17 ]
+}

@@ -95,7 +95,8 @@ v_warn() {
 check_env() {
   local svc="$1"
   if [[ ! -f "$(svc_dir "$svc")/.env.schema" ]]; then
-    if grep -q '\${' "$(compose_file "$svc")"; then
+    # A project's variables are Compose's (its .env, the environment)
+    if ! is_project "$svc" && grep -q '\${' "$(compose_file "$svc")"; then
       v_error "$svc" "compose.yml uses variables but there is no .env.schema"
     fi
     return 0
@@ -116,6 +117,7 @@ check_env() {
 check_volumes() {
   local svc="$1" key type src target ro path where name line dir vols
   local -a allowed=()
+  if is_project "$svc"; then check_project_volumes "$svc"; return 0; fi
   dir=$(svc_dir "$svc")
   name=$(svc_name "$svc")
   vols="$PCM_VOLUMES_HOME/$name"
@@ -174,6 +176,20 @@ check_volumes() {
   while IFS= read -r line; do
     [[ -n "$line" ]] && v_error "$svc" "declares named volume '$line' under top-level volumes:"
   done < <(yq eval '.volumes // {} | keys | .[]' "$(compose_file "$svc")")
+  return 0
+}
+
+# A project's volumes are Compose's: named ones (declared under the top-level volumes:, made as
+# <project>_<name>) and bind mounts where the file says. Only an anonymous one is refused: a new
+# one for every container, data that nothing finds again.
+check_project_volumes() {
+  local svc="$1" key type src target ro
+  while IFS='|' read -r key type src target ro; do
+    case "$type" in
+      invalid) v_error "$svc" "services.$key.volumes: can't parse '$src'" ;;
+      anonymous) v_error "$svc" "services.$key.volumes $target: anonymous volume; name it (a top-level volumes: entry, made as <project>_<name>)" ;;
+    esac
+  done < <(service_mounts "$svc")
   return 0
 }
 
@@ -301,6 +317,7 @@ check_ports_free() {
 # pcm runs every service as compose project <name>, so a different top-level name: is ignored
 check_project_name() {
   local svc="$1" declared
+  ! is_project "$svc" || return 0
   declared=$(yq eval '.name // ""' "$(compose_file "$svc")")
   if [[ -n "$declared" && "$declared" != "$(svc_name "$svc")" ]]; then
     v_warn "$svc" "top-level name: '$declared' is ignored; pcm runs it as project '$(svc_name "$svc")'"
@@ -431,6 +448,8 @@ cmd_validate() {
   local -a services=()
   local svc id
   check_local_dirs
+  # In a project, none named is the project
+  [[ $# -gt 0 || -z "$PCM_PROJECT" ]] || set -- "$PCM_FILE_SOURCE/$PCM_PROJECT"
   if [[ $# -eq 0 ]]; then
     while IFS= read -r svc; do
       [[ -n "$svc" ]] && services+=("$svc")

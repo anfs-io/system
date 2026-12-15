@@ -14,9 +14,9 @@ teardown() {
   return 0
 }
 
-@test "up: a clone of the build named pmm-<machine>, with the definition's shares; no hold" {
+@test "up: a clone of the build named pmm-<machine>, with the definition's volumes; no hold" {
   mkdir -p "$T/share"
-  machine "$PMM_MACHINES_HOME/m1" "$(printf 'image: mac\ncpus: 6\nmemory: 8G\nshares: ["%s:src:ro"]' "$T/share")"
+  machine "$PMM_MACHINES_HOME/m1" "$(printf 'image: mac\ncpus: 6\nmemory: 8G\nvolumes: ["%s:/usr/local/src:ro"]' "$T/share")"
   load_machines
   run cli_call up m1
   echo "$output"

@@ -12,7 +12,7 @@ With --media and no image: a blank machine" \
   --opt "--no-start: Make it and leave it stopped" \
   --opt "--profile PROFILE: A named shape" \
   --opt "--cpus N: Virtual CPUs" --opt "--memory SIZE: 8G, 512M, or MB" \
-  --opt "--disk SIZE: Grow its disk to this (a blank machine: its size)" --opt "--share PATH: Share a directory: PATH[:tag][:ro]" \
+  --opt "--disk SIZE: Grow its disk to this (a blank machine: its size)" --opt "--volume VOLUME: Mount a directory: HOST:GUEST[:ro]" \
   --opt "-p --publish PORT: Forward a port: host:guest" \
   --opt "--media MEDIA: An ISO or disk image to boot from when its disk does not: a file, or an ISO's id. With no image: a blank machine" \
   --opt "--user USER: Who shell logs in as" \
@@ -23,7 +23,8 @@ cli_cmd up "Start machines: a defined one is made first if it is not yet
 
 Start machines: a defined one is made first if it is not yet. In a
 project (a pmm.yml here or above, or -f), none named is all of its
-machines. A machine's provision: steps run after its first up; --provision
+machines, each after its depends_on:. A machine's provision: steps run
+after its first up; --provision
 runs them again. Its gui: (window, vnc) is the screen unless --gui or --vnc
 says otherwise" \
   --opt "--console: Attach to its console" \
@@ -31,7 +32,7 @@ says otherwise" \
   --opt "--vnc: Give it a screen over VNC (tart: the guest's Screen Sharing)" \
   --opt "--provision: Run its provision: steps again" \
   --opt "--media MEDIA: For this run, boot from an ISO or disk image first: a file, or an ISO's id" \
-  --opt "--share PATH: For this run, share a directory: PATH[:tag][:ro]" \
+  --opt "--volume VOLUME: For this run, mount a directory: HOST:GUEST[:ro]" \
   --opt "-p --publish PORT: For this run, forward a port: host:guest" --arg "[machine...]"
 cli_cmd down "Shut machines down (guest poweroff, then QMP, then kill)" --alias stop --arg "[machine...]"
 cli_cmd provision "Run a running machine's provision: steps again" --arg "[machine...]"
@@ -53,7 +54,8 @@ Every machine, defined, made or running: MACHINE STATUS IMAGE ADDRESS
 FROM. FROM is source/<alias>, local, or a project's pmm.yml. In a
 project, its own machines; -a, every one, the project's first. A
 project's machine whose file is gone, moved or no longer has it is
-orphan: pmm remove <project>/<name> removes it" --alias ls \
+orphan: pmm remove <project>/<name> removes it; renamed is one made
+under the project's old name, which its pmm up adopts" --alias ls \
   --opt "-a --all: Every machine, in a project too" \
   --table "MACHINE:machine STATUS:status IMAGE:image ADDRESS:address FROM:from"
 cli_cmd show "Settings, the build it is on, snapshots" --arg "machine"
@@ -112,25 +114,24 @@ cli_cmd "image validate" "Check definitions (all if none given); build runs it f
 cli_group network "Networks machines are on: names, fixed addresses, bridges (Linux)"
 cli_cmd "network list" "Networks: NETWORK STATUS KIND SUBNET MACHINES" --alias ls \
   --table "NETWORK:network STATUS:status KIND:kind SUBNET:subnet MACHINES:machines"
-cli_cmd "network create" "Make a network now; recorded with pmm's data, no definition" \
+cli_cmd "network create" "Make a network now; recorded with pmm's data, not in networks.yml" \
   --opt "--kind KIND: nat, isolated or bridged" --opt "--subnet CIDR: For nat and isolated: 10.20.0.0/24" \
   --opt "--interface BRIDGE: For bridged: a bridge the host has" \
   --opt "--domain DOMAIN: Names resolve under it: web1.lab" --arg "network"
 cli_cmd "network show" "Settings, bridge, addresses, the machines on it" --arg "network"
-cli_cmd "network path" "Print the definition directory" --arg "network"
-cli_cmd "network install" "Make networks from their definitions
+cli_cmd "network path" "Print the file a host's networks are in (networks.yml)" --arg "network"
+cli_cmd "network install" "Make the host's networks from networks.yml
 
-Make networks from their definitions; source/ is every network
-that source defines. A machine's networks are installed with it" \
-  --opt "-y --yes: Do not ask before installing a whole source/" --arg "network-spec..."
+Make the host's networks from ~/.config/pmm/networks.yml. A machine's
+networks are made with it; a project's own with its machines" --arg "network..."
 cli_cmd "network remove" "Take networks away
 
-Take networks away; refused while machines are on one. A definition
+Take networks away; refused while machines are on one. networks.yml
 is kept" --alias rm --opt "-y --yes: Do not ask before taking them away" --arg "network..."
 cli_cmd install "Create and start machines
 
 Create and start machines; source/ is everything that source defines:
-its images are built, its networks installed, then its machines (\`anfs
+its images are built, then its machines (\`anfs
 install\` uses this). PMM_INSTALL=create starts nothing, PMM_INSTALL=validate
 only validates" --opt "-y --yes: Do not ask before installing a whole source/" --arg "machine-spec..."
 cli_cmd implode "Stop every machine and delete everything pmm created

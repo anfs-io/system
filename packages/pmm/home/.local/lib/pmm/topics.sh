@@ -3,9 +3,9 @@
 # long for --help (units/cli/06-ux-review, H4). Sourced by bin/pmm and the tests.
 
 cli_topic machines "What a machine is: defined or run, names, builds, its files"
-cli_topic projects "A pmm.yml: a directory's own machines"
-cli_topic definition "machine.yml: image, media, size, shares, networks, provision"
-cli_topic networks "network.yml: nat, isolated and bridged networks (Linux)"
+cli_topic projects "A pmm.yml: a directory's own machines, in Compose's terms"
+cli_topic definition "machine.yml: image, media, size, volumes, networks, provision"
+cli_topic networks "A host's networks (networks.yml) and a project's (Linux)"
 cli_topic images "An image's directory: image.yml, the answer file, steps, files"
 cli_topic provisioners "What runs a provision step: check, fingerprint, run"
 cli_topic builds "How a build is cached, finalized and kept"
@@ -47,27 +47,41 @@ topic_projects() {
   cat <<'EOF'
 A project is a directory with a pmm.yml: pmm finds it in the current
 directory or the nearest parent (short of $HOME and /), or `-f FILE` before
-the command (or PMM_FILE) names it. `pmm init [image]` writes a starter. Its
-machines are an entry each under machines:, with the keys of a machine.yml
-(pmm help definition):
+the command (or PMM_FILE) names it. `pmm init [image]` writes a starter. It
+is Compose's shape: machines: as Compose's services:, each with the keys of
+a machine.yml (pmm help definition), the project's own networks:, and x-
+keys pmm ignores:
 
+  name: lab                     # optional: the project's name
   machines:
     mac:
       image: anfs-test-macos
-      shares: [".:work"]        # a relative PATH is from the file's directory
+      volumes: ["./:/work"]     # HOST:GUEST; HOST from the file's directory
       gui: window
       provision:
         - sh: provision/mac.sh
+    deb: {image: debian-13, networks: [back], depends_on: [mac]}
+  networks:
+    back: {kind: isolated, subnet: 10.30.0.0/24}   # <project>_back
+    lan: {external: true}                          # a host network
 
 In a project a plain name is the file's machine first, then the catalog's
 (-d says which); up, down, provision and validate with no machine are the
-file's; list and ps show the project's machines (-a: all).
+file's (up: each after its depends_on:); list and ps show the project's
+machines (-a: all).
 
 A file's machine is <project>/<name> everywhere else: <project> is the
-directory's name and a hash of its path, so two projects may each have a
-mac. Its disk and record are in $PMM_DATA_HOME/machines/<project>/<name>/,
-its ssh Host is <name>.<project>, and moving or deleting the directory leaves
-it an orphan (pmm list), which `pmm remove <project>/<name>` removes.
+directory's name, as Compose's, or the file's name:. Two directories of one
+name are one project, as in Compose: give one a name:. Its disk and record
+are in $PMM_DATA_HOME/machines/<project>/<name>/, its ssh Host is
+<name>.<project>, and moving or deleting the directory leaves it an orphan
+(pmm list), which `pmm remove <project>/<name>` removes; a `pmm up` in its
+new place (the same project's file) takes it back. A machine made
+before pmm 0.5, under <directory>-<hash>, is renamed in `pmm list -a`: the
+project's next `pmm up` adopts it (stop it first).
+
+A project's own networks are made with its first machine on one, named
+<project>_<name>, and go with the last (`pmm rm`).
 EOF
 }
 
@@ -89,17 +103,28 @@ machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME:
   disk: 40G            grows the machine's disk; growing the filesystem is the
                        image's job (a blank machine: its disk's size, 20G
                        unless set)
-  shares: ["~/src:ro"] PATH[:tag][:ro]; mounted at /mnt/<tag> (qemu),
-                       "/Volumes/My Shared Files/<tag>" (tart). In a pmm.yml a
-                       relative PATH is from its directory
+  volumes:            HOST:GUEST[:ro] (Compose's short syntax; or {source,
+    - ~/src:/src:ro    target, read_only}): mounted at GUEST. HOST may be ~,
+                       ${ANFS_SOURCES_HOME}, or end in /* (each directory in
+                       it, at GUEST/<name>); in a pmm.yml a relative HOST is
+                       from its directory. tart: under "/Volumes/My Shared
+                       Files/<tag>", linked at GUEST after boot (a new
+                       top-level path on macOS needs the image's
+                       /etc/synthetic.conf)
   ports: ["8080:80"]   host:guest, on 127.0.0.1; for a machine on no network
-  interfaces:          the networks it is on (Linux, qemu); the first is where
-                       ssh goes (pmm help networks)
-    - network: lab     a pmm network, installed with the machine if it is not
-      address: 10.20.0.11
+  networks: [lab]      the networks it is on (Linux, qemu), Compose's two
+                       forms; the first is where ssh goes (pmm help networks)
+    lab:               a host network, made with the machine if it is not
+                       (in a pmm.yml: one of its networks:)
+      ipv4_address: 10.20.0.11
                        optional: kept for it either way, and its name resolves
                        there
-      mac: 52:54:00:.. optional: minted once and kept
+      mac_address: 52:54:00:..
+                       optional: minted once and kept
+  environment:         KEY: value (or - KEY=value): what its provision steps
+                       see
+  depends_on: [db]     a pmm.yml's machines that `up` starts first
+  x-anything:          an extension: pmm ignores it
   user: admin          who `pmm shell` logs in as (default: the image's user)
   arch: arm64          default: the host's
   gui: window          a screen at up: window (qemu's or tart's), vnc (qemu:
@@ -124,9 +149,10 @@ EOF
 
 topic_networks() {
   cat <<'EOF'
-machines/networks/<name>/network.yml in a source, or in $PMM_NETWORKS_HOME.
-`pmm network create` makes one with no definition (`pmm network show` prints
-its settings):
+Networks are not in sources: no network is portable. A host's are pmm's
+config, ~/.config/pmm/networks.yml ($PMM_NETWORKS_FILE), a name each with
+these settings, or made with `pmm network create` (`pmm network show`
+prints its settings):
 
   kind: nat            nat (out through the host), isolated (machines and the
                        host only), bridged (onto a bridge the host already has)
@@ -137,7 +163,11 @@ its settings):
                        LAN's
   domain: lab          optional: web1.lab as well as web1
 
-A machine with no interfaces has qemu's user-mode network: ssh and any ports:
+A pmm.yml's top-level networks: are the project's own (the same settings),
+made with its machines and named <project>_<name>; `external: true` (and
+name:) names a host network instead (pmm help projects).
+
+A machine with no networks has qemu's user-mode network: ssh and any ports:
 are forwarded on 127.0.0.1 only. The host setup networks need is one package:
 ppm install core/pmm-network.
 EOF

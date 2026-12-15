@@ -118,20 +118,28 @@ qemu_argv_installer() {
               -kernel "$2" -initrd "$3" -append "$4" -no-reboot)
 }
 
-# Add a virtio-9p share: <path>[:tag][:ro]
+# Add a volume, a virtio-9p share mounted at <guest> once the guest is up (SHARE_TAGS and
+# SHARE_GUESTS, in step). Its tag is the guest path's last part (at most 31 characters), made
+# unique with a number.
+# Usage: qemu_argv_share <host dir> <guest path> <ro: true|false>
 qemu_argv_share() {
-  local spec="$1" path tag ro="" n="${#QEMU_ARGV[@]}"
-  path="${spec%%:*}"
-  tag=$(basename "$path")
-  case "$spec" in
-    *:*:ro) tag=$(echo "$spec" | cut -d: -f2); ro=",readonly=on" ;;
-    *:ro) ro=",readonly=on" ;;
-    *:*) tag="${spec#*:}" ;;
-  esac
-  [[ -d "$path" ]] || die "share: $path is not a directory"
+  local path="$1" guest="$2" ro="" n="${#QEMU_ARGV[@]}" tag base i=1
+  [[ "$3" != true ]] || ro=",readonly=on"
+  [[ -d "$path" ]] || die "volume: $path is not a directory"
+  base=$(vol_tag "$guest")
+  tag="$base"
+  while [[ " ${SHARE_TAGS[*]-} " == *" $tag "* ]]; do i=$((i + 1)); tag="${base:0:28}$i"; done
   QEMU_ARGV+=(-fsdev "local,id=fs$n,path=${path//,/,,},security_model=none$ro"
               -device "virtio-9p-pci,fsdev=fs$n,mount_tag=$tag")
-  SHARE_TAGS+=("$tag")
+  SHARE_TAGS+=("$tag") SHARE_GUESTS+=("$guest")
+}
+
+# A volume's tag, from its guest path: the last part, what a tag may hold, at most 31 characters
+vol_tag() {
+  local t
+  t=$(basename "$1" | tr -c 'A-Za-z0-9_.\n-' '_')
+  [[ -n "$t" && "$t" != / && "$t" != _ ]] || t=root
+  echo "${t:0:31}"
 }
 
 # Serial to a log file (and the monitor off), or to the terminal with --console

@@ -9,14 +9,19 @@
 # Finding definitions is anfs's one lookup library (lib/anfs/resolve.sh); these are pcm's names
 # for it. A service is a directory with a compose.yml, in $PCM_CONTAINERS_HOME (local, first) or a
 # source's containers/.
-load_sources()  { anfs_catalog containers compose.yml "$PCM_LOCAL_SOURCE" "$PCM_CONTAINERS_HOME"; }
+# A project's file (project.sh) is the highest origin, outside the catalog: its id is @/<project>.
+load_sources()  { anfs_catalog containers compose.yml "$PCM_LOCAL_SOURCE" "$PCM_CONTAINERS_HOME"; pcm_project_load; }
 source_dir()    { anfs_source_kdir "$1"; }
 svc_name()      { echo "${1#*/}"; }
 svc_src()       { echo "${1%%/*}"; }
-svc_dir()       { anfs_dir "$1"; }
-# Resolve a service spec (name or source/name) to its id: a plain name is the highest-priority
-# origin that defines it. [min] searches from that priority index down (dep_canon).
-canon()         { anfs_id "$@"; }
+svc_dir()       { if is_project "$1"; then echo "$PCM_PROJECT_DIR"; else anfs_dir "$1"; fi; }
+# Resolve a service spec (name or source/name) to its id: in a project, the project's first
+# (project_canon); else the highest-priority origin that defines it. [min] searches the catalog
+# from that priority index down (dep_canon).
+canon() {
+  [[ $# -ne 1 ]] || ! project_canon "$1" || return 0
+  anfs_id "$@"
+}
 all_ids()       { anfs_ids; }
 effective_ids() { anfs_effective_ids; }
 
@@ -27,12 +32,14 @@ effective_ids() { anfs_effective_ids; }
 # Usage: dep=$(dep_canon <id> <spec>)
 dep_canon() {
   local d
+  # A project depends on anything in the catalog: it is the highest origin
+  if is_project "$1"; then anfs_id "$2"; return; fi
   while IFS= read -r d; do
     [[ "$d" == "$2" ]] || continue
     canon "$2" "$(anfs_source_index "$(svc_src "$1")")"
     return
   done < <(declared_deps "$1" 2>/dev/null)
-  canon "$2"
+  anfs_id "$2"
 }
 
 # Why dep_canon found nothing: no such service, or only above the service's own origin
@@ -57,10 +64,23 @@ svc_find() {
 
 # Where a definition is from, as pmm's FROM says it: local, or source/<alias>
 svc_from() {
-  [[ "$(svc_src "$1")" == "$PCM_LOCAL_SOURCE" ]] && echo "$PCM_LOCAL_SOURCE" || echo "source/$(svc_src "$1")"
+  if is_project "$1"; then tilde "$PCM_PROJECT_FILE"
+  elif [[ "$(svc_src "$1")" == "$PCM_LOCAL_SOURCE" ]]; then echo "$PCM_LOCAL_SOURCE"
+  else echo "source/$(svc_src "$1")"
+  fi
 }
 
-# `pcm list`: CONTAINER (source/name) STATUS VERSION FROM, by name then priority. VERSION is
+# Where service $1's data is on the host, that pcm makes and removes: the catalog's
+# ${PCM_VOLUMES_HOME}/<name>; a project's $PCM_DATA_HOME/projects/<project> (its named volumes
+# are podman's, <project>_<name>: remove takes them with compose down --volumes)
+svc_volumes() {
+  if is_project "$1"; then echo "$PCM_DATA_HOME/projects/$(svc_name "$1")"
+  else echo "$PCM_VOLUMES_HOME/$(svc_name "$1")"
+  fi
+}
+
+# `pcm list`: CONTAINER (source/name) STATUS VERSION FROM, by name then priority. In a project
+# (project.sh) only its services, <project>/<service>, FROM its file; -a adds the catalog. VERSION is
 # container.yml's (- without one); FROM is local or source/<alias>, as in pmm list; --json also
 # has its description, upstream, license, url, memory. STATUS: running or stopped when that
 # definition's containers exist (from the io.pcm.id label), shadowed when a higher-priority
@@ -70,8 +90,10 @@ cmd_list() {
   local id winner
 
   local -a ids=()
-  while IFS= read -r id; do ids+=("$id"); done < <(all_ids)
-  if [[ ${#ids[@]} -eq 0 ]]; then
+  if [[ -z "$PCM_PROJECT" || "${CLI_OPT[all]:-false}" == true ]]; then
+    while IFS= read -r id; do ids+=("$id"); done < <(all_ids)
+  fi
+  if [[ ${#ids[@]} -eq 0 && -z "$PCM_PROJECT" ]]; then
     echo "No services found; add a source with: anfs src add <git-url> [alias]" >&2
     anfs_table < /dev/null
     return 0
@@ -94,6 +116,8 @@ cmd_list() {
   # manifest's fields after the status. The columns are the command's (cli_cmd --table): the
   # patterns, the filters and --sort are the standard list flags (lib/anfs/table.sh)
   local i status
+  {
+  project_list_rows
   for i in "${!ids[@]}"; do
     id="${ids[$i]}"
     winner=$(canon "$(svc_name "$id")")
@@ -104,8 +128,9 @@ cmd_list() {
     esac
     [[ "$winner" != "$id" ]] && status="${status:+$status, }shadowed"
     manifest_fields "$id"
-    anfs_row "$(svc_name "$id") $(printf '%04d' "$i")" "$id" "$status" "${MANIFEST[0]}" "$(svc_from "$id")" "${MANIFEST[@]:1}"
-  done | anfs_sorted | anfs_table
+    anfs_row "1$(svc_name "$id") $(printf '%04d' "$i")" "$id" "$status" "${MANIFEST[0]}" "$(svc_from "$id")" "${MANIFEST[@]:1}"
+  done
+  } | anfs_sorted | anfs_table
 }
 
 cmd_path() {

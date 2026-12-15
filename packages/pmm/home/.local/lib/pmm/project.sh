@@ -1,20 +1,28 @@
 #!/usr/bin/env bash
 # pmm library: a project's machines — a pmm.yml in the current directory or the nearest parent
-# (or named by -f / PMM_FILE), several machines in it, each with the keys a source's machine.yml
-# has. Sourced by ~/.local/bin/pmm; functions only.
+# (or named by -f / PMM_FILE), in Compose's terms: machines: as Compose's services:, each with the
+# keys a source's machine.yml has, and the project's own networks:. Sourced by ~/.local/bin/pmm;
+# functions only.
 #
+#   name: lab                       # optional: the project's name (else its directory's)
 #   machines:
-#     mac: {image: anfs-test-macos, shares: [".:work"], gui: window, provision: [{sh: setup.sh}]}
+#     mac: {image: anfs-test-macos, volumes: ["./:/work"], gui: window, provision: [{sh: setup.sh}]}
+#     deb: {image: debian-13, networks: [back], depends_on: [mac]}
+#   networks:
+#     back: {kind: isolated, subnet: 10.30.0.0/24}   # made with it: <project>_back
+#     lan: {external: true}                          # a host network (pmm network list)
 #
 # A source's machines are the catalog; a file's are the project's. A file's machine is
-# <project>/<name>, where <project> is the directory's name and a hash of its path, so two
-# projects named app differ. That full name is the machine everywhere a name is a place: its disk
-# and record ($PMM_DATA_HOME/machines/<project>/<name>/), its runtime record, its snapshots. Where
-# a name must be one word (a tart VM, a socket, an ssh Host) it is <name>.<project> (mach_flat).
-# Its id, for mach_q and the rest of settings.sh, is @/<project>/<name>: the source that is a file.
+# <project>/<name>, where <project> is the directory's name, as Compose's (a top-level name:
+# overrides it). That full name is the machine everywhere a name is a place: its disk and record
+# ($PMM_DATA_HOME/machines/<project>/<name>/), its runtime record, its snapshots. Where a name must
+# be one word (a tart VM, a socket, an ssh Host) it is <name>.<project> (mach_flat). Its id, for
+# mach_q and the rest of settings.sh, is @/<project>/<name>: the source that is a file.
 #
 # Moving or deleting the directory leaves the machine an orphan: `pmm list` says so, and `pmm
 # remove <project>/<name>` still removes it. Its record keeps the file it came from (file:).
+# Until pmm 0.5 a project was <directory>-<8 hex of its path's sha256>; a machine made under that
+# name is `renamed` in `pmm list -a`, and the project's next `pmm up` adopts it (project_adopt).
 
 PMM_FILE_SOURCE=@
 PMM_PROJECT="" PMM_PROJECT_FILE="" PMM_PROJECT_DIR=""
@@ -22,10 +30,25 @@ PMM_PROJECT="" PMM_PROJECT_FILE="" PMM_PROJECT_DIR=""
 # True for the id of a file's machine
 mach_is_file() { [[ "$1" == "$PMM_FILE_SOURCE/"* ]]; }
 
-# The project of a directory: its name, lowercased and cut to what a machine name allows, and
-# the first 8 hex of the sha256 of its physical path
-# Usage: project_id <dir>
+# The project of a pmm.yml: its top-level name:, else its directory's name normalized as
+# Compose normalizes one (lowercase; letters, digits, _ and -; starting with a letter or digit)
+# Usage: project_id <dir> [file]
 project_id() {
+  local d base f="${2:-$1/pmm.yml}"
+  if [[ -f "$f" ]]; then
+    base=$(yq -r '.name // "" | select(tag == "!!str")' "$f" 2>/dev/null) || base=""
+    [[ -z "$base" ]] || { echo "$base"; return 0; }
+  fi
+  d=$(anfs_canon "$1") || d="$1"
+  base=$(basename "$d" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_\n-')
+  base="${base#"${base%%[a-z0-9]*}"}"
+  echo "${base:-project}"
+}
+
+# A project's name before pmm 0.5: the directory's name, cut to 24, and the first 8 hex of the
+# sha256 of its physical path (what project_adopt looks for)
+# Usage: project_id_old <dir>
+project_id_old() {
   local d base
   d=$(anfs_canon "$1") || d="$1"
   base=$(basename "$d" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_.\n-' '-')
@@ -33,6 +56,10 @@ project_id() {
   base="${base:0:24}"
   echo "${base:-project}-$(printf '%s' "$d" | _sha256 | cut -c1-8)"
 }
+
+# A project's name is what a machine name allows, and a word: no dot (the one-word form is
+# <name>.<project>), no slash
+project_name_ok() { [[ "$1" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; }
 
 # The pmm.yml for <dir>: there or in the nearest parent, short of $HOME and /. Fails for none.
 # One fork (where $HOME really is: /var is /private/var on macOS): completion asks it on a tab press.
@@ -60,7 +87,7 @@ project_load() {
   fi
   d=$(anfs_canon "$(dirname "$f")")
   PMM_PROJECT_DIR="$d" PMM_PROJECT_FILE="$d/$(basename "$f")"
-  PMM_PROJECT=$(project_id "$d")
+  PMM_PROJECT=$(project_id "$d" "$PMM_PROJECT_FILE")
   anfs_debug "project $PMM_PROJECT: $PMM_PROJECT_FILE"
 }
 
@@ -98,8 +125,151 @@ mach_orphan() {
   f=$(file_of "$1")
   [[ -n "$f" && -f "$f" ]] || return 0
   project_has "${1#*/}" "$f" || return 0
-  [[ "$(project_id "$(dirname "$f")")" == "${1%%/*}" ]] || return 0
+  [[ "$(project_id "$(dirname "$f")" "$f")" == "${1%%/*}" ]] || return 0
   return 1
+}
+
+# True when a made machine is a project's under the name the project had before pmm 0.5: its file
+# is there, defines it, and is now the project of another name. `pmm up` there adopts it.
+# Usage: mach_renamed <project>/<name>
+mach_renamed() {
+  local f p="${1%%/*}"
+  [[ "$1" == */* && "$p" =~ -[0-9a-f]{8}$ ]] || return 1
+  f=$(state_get "$1" .file)
+  [[ -n "$f" && -f "$f" ]] && project_has "${1#*/}" "$f" || return 1
+  [[ "$(project_id_old "$(dirname "$f")")" == "$p" && "$(project_id "$(dirname "$f")" "$f")" != "$p" ]]
+}
+
+# The once-only step from a project's old name to its own (pmm 0.5): when the current project's
+# machine <project>/<name> is not made and <old project>/<name> is, from this same file, it is
+# moved to the new name (its disk or tart VM, snapshots, record, reservations). A running one is
+# left: it is stopped first. Also refuses a machine of this name another project's file made (two
+# directories of one name: Compose's rule; name: tells them apart).
+# Usage: project_adopt <name> <id>
+project_adopt() {
+  local name="$1" id="$2" old f
+  mach_is_file "$id" && [[ "$name" == "$PMM_PROJECT/"* ]] || return 0
+  if mach_exists "$name"; then
+    f=$(state_get "$name" .file)
+    [[ -z "$f" || "$f" == "$PMM_PROJECT_FILE" || ! -f "$f" ]] || ! project_has "${name#*/}" "$f" ||
+      die "$name was made from $(tilde "$f"), another project of the name $PMM_PROJECT: give one of them a name: (pmm help projects)"
+    # Its file moved (or no longer has it) and this one is the project's now: Compose's identity
+    # is the name, so this file is its file from here on
+    if [[ -n "$f" && "$f" != "$PMM_PROJECT_FILE" ]]; then
+      F="$PMM_PROJECT_FILE" yq -i '.file = strenv(F)' "$(state_file "$name")"
+      anfs_note "$name is $(tilde "$PMM_PROJECT_FILE")'s now (it was made from $(tilde "$f"))"
+    fi
+    return 0
+  fi
+  old="$(project_id_old "$PMM_PROJECT_DIR")/${name#*/}"
+  [[ "$old" != "$name" ]] && mach_exists "$old" || return 0
+  [[ "$(state_get "$old" .file)" == "$PMM_PROJECT_FILE" ]] || return 0
+  mach_running "$old" && anfs_die_next "pmm down $old" "$old is $name under the project's old name: stop it, and pmm up adopts it"
+  mach_rename "$old" "$name"
+  anfs_note "adopted $old as $name: a project is named for its directory now, as Compose's"
+}
+
+# Move a stopped machine to another name: its directory, snapshots, tart VMs, record and
+# reservations. Usage: mach_rename <old> <new>
+mach_rename() {
+  local old="$1" new="$2" vm net bridge mac addr
+  if [[ "$(state_get "$old" .backend)" == tart ]]; then
+    while IFS= read -r vm; do
+      [[ -n "$vm" ]] || continue
+      tart rename "$vm" "$(tart_vm "$new")${vm#"$(tart_vm "$old")"}" >/dev/null ||
+        die "could not rename the tart VM $vm"
+    done < <(_tart_names | grep -E "^$(tart_vm "$old")(-snap-.*)?\$" || true)
+  else
+    while IFS=$'\t' read -r net bridge mac addr; do
+      [[ -n "$net" && "$addr" != - ]] && net_installed "$net" || continue
+      net_reserve delete "$net" "$mac" "$(mach_flat "$old")" "$addr"
+      net_reserve add "$net" "$mac" "$(mach_flat "$new")" "$addr"
+    done < <(mach_ifaces "$old")
+  fi
+  mkdir -p "$(dirname "$(mdir "$new")")"
+  mv "$(mdir "$old")" "$(mdir "$new")"
+  name_dir_rm "$PMM_DATA_HOME/machines" "$old"
+  if [[ -d "$(snap_dir "$old")" ]]; then
+    mkdir -p "$(dirname "$(snap_dir "$new")")"
+    mv "$(snap_dir "$old")" "$(snap_dir "$new")"
+    name_dir_rm "$PMM_DATA_HOME/snapshots" "$old"
+  fi
+  name_dir_rm "$PMM_STATE_HOME/run" "$old"
+  P="${new%%/*}" yq -i '.project = strenv(P)' "$(state_file "$new")"
+}
+
+# The machines named, each after what it depends on (depends_on:, the file's own; Compose's
+# order), into PROJECT_ORDER. A name not of the file keeps its place. Dies on a cycle.
+# Usage: project_order <name>...
+project_order() {
+  local n
+  local -A state=()
+  PROJECT_ORDER=()
+  _project_visit() {
+    local m="$1" d
+    case "${state[$m]:-}" in
+      done) return 0 ;;
+      busy) die "depends_on: a cycle through $m ($(tilde "$PMM_PROJECT_FILE"))" ;;
+    esac
+    state[$m]=busy
+    if [[ "$m" != */* ]] && project_has "$m"; then
+      while IFS= read -r d; do [[ -z "$d" ]] || _project_visit "$d"; done < <(mach_deps "$(project_mid "$m")")
+    fi
+    state[$m]=done
+    PROJECT_ORDER+=("$m")
+  }
+  for n in "$@"; do _project_visit "$n"; done
+}
+
+# --- a project's networks (Compose's top-level networks:) -----------------------------------------
+
+# True when <file>'s top-level networks: has <key>
+project_net_declared() {
+  [[ "$(K="$2" yq -r '.networks // {} | select(tag == "!!map") | has(strenv(K))' "$1" 2>/dev/null)" == true ]]
+}
+# True when <file>'s network <key> is external: true (a host network)
+project_net_external() {
+  [[ "$(K="$2" yq -r '.networks[strenv(K)].external // false' "$1" 2>/dev/null)" == true ]]
+}
+# A setting of <file>'s network <key>. Usage: project_net_get <file> <key> <yq path>
+project_net_get() {
+  K="$2" yq -r "(.networks[strenv(K)] // {})$3 | select(. != null)" "$1" 2>/dev/null || true
+}
+# The host's name for <file>'s network <key> in <project>: its name:, the host network an external
+# one names (name:, else the key), or <project>_<key> (Compose's)
+# Usage: project_net_real <file> <project> <key>
+project_net_real() {
+  local n
+  n=$(project_net_get "$1" "$3" .name)
+  if [[ -n "$n" ]]; then echo "$n"
+  elif project_net_external "$1" "$3"; then echo "$3"
+  else echo "${2}_$3"
+  fi
+}
+
+# Make the project's own network <real name> a machine <id> of it is on, from the file
+# Usage: project_net_make <id> <real name>
+project_net_make() {
+  local id="$1" real="$2" f p key k
+  f=$(mach_yml "$id") p=$(cut -d/ -f2 <<< "$id")
+  while IFS= read -r k; do
+    [[ "$(project_net_real "$f" "$p" "$k")" == "$real" ]] && ! project_net_external "$f" "$k" && { key="$k"; break; }
+  done < <(yq -r '.networks // {} | keys | .[]' "$f" 2>/dev/null)
+  [[ -n "${key:-}" ]] || return 1
+  net_make "$real" "$PMM_FILE_SOURCE/$p/$key" "$(project_net_get "$f" "$key" .kind)" "$(project_net_get "$f" "$key" .subnet)" \
+    "$(project_net_get "$f" "$key" .domain)" "$(project_net_get "$f" "$key" .interface)"
+}
+
+# Take away a project's own networks no made machine is on any more (after a pmm rm)
+project_nets_gc() {
+  local d name
+  for d in "$PMM_DATA_HOME"/networks/*/; do
+    [[ -f "${d}state.yml" ]] || continue
+    name=$(basename "$d")
+    [[ -n "$(net_state_get "$name" .project)" && -z "$(net_machines "$name")" ]] || continue
+    net_delete "$name"
+    echo "Removed network $name (the project $(net_state_get "$name" .project)'s; no machine is on it)"
+  done
 }
 
 # The one word for a machine: <name>.<project> for a file's, the name for the catalog's
@@ -138,19 +308,50 @@ project_specs() {
   [[ ${#PROJECT_SPECS[@]} -gt 0 ]] || anfs_fail 1 "$(tilde "$PMM_PROJECT_FILE") defines no machines"
 }
 
-# The file's own checks, beside each machine's: it parses, and machines: is a map of names
+# The file's own checks, beside each machine's: it parses; name:, machines: (a map of names) and
+# networks: (the project's own, or external: true), and x- extensions, are its keys
+PMM_PROJECT_KEYS="name machines networks"
+PMM_PROJECT_NET_KEYS="$PMM_NET_KEYS external name"
 validate_project_file() {
-  local f="$1" k
+  local f="$1" k n t p
   yq -e 'true' "$f" >/dev/null 2>&1 || { _v_err "it does not parse"; return; }
   [[ "$(yq -r 'tag' "$f")" == "!!map" ]] || { _v_err "it is not a map"; return; }
   while IFS= read -r k; do
-    [[ -z "$k" || "$k" == machines ]] || _v_err "$k: is not a pmm.yml key (machines)"
+    [[ -z "$k" || " $PMM_PROJECT_KEYS " == *" $k "* || "$k" == x-* ]] ||
+      _v_err "$k: is not a pmm.yml key ($PMM_PROJECT_KEYS, or an x- extension)"
   done < <(yq -r 'keys | .[]' "$f" 2>/dev/null)
+  n=$(yq -r '.name // "" | select(tag == "!!str")' "$f" 2>/dev/null) || n=""
+  [[ "$(yq -r '.name | tag' "$f")" =~ ^(!!str|!!null)$ ]] || _v_err "name: is the project's name, a word"
+  [[ -z "$n" ]] || project_name_ok "$n" || _v_err "name '$n': lowercase letters, digits, _ and -, starting with a letter or digit"
   case "$(yq -r '.machines | tag' "$f")" in
     '!!map') ;;
     '!!null') _v_err "machines: is empty or missing" ;;
     *) _v_err "machines: is not a map of names to settings" ;;
   esac
+  t=$(yq -r '.networks | tag' "$f")
+  case "$t" in
+    '!!null') return 0 ;;
+    '!!map') ;;
+    *) _v_err "networks: is a map of names to settings (Compose's top-level networks:)"; return 0 ;;
+  esac
+  p=$(project_id "$(dirname "$f")" "$f")
+  while IFS= read -r n; do
+    [[ -n "$n" ]] || continue
+    [[ "$(K="$n" yq -r '.networks[strenv(K)] | tag' "$f")" =~ ^(!!map|!!null)$ ]] || { _v_err "networks.$n: is a map of settings"; continue; }
+    while IFS= read -r k; do
+      [[ " $PMM_PROJECT_NET_KEYS " == *" $k "* ]] || _v_err "networks.$n.$k: is not a network setting ($PMM_PROJECT_NET_KEYS)"
+    done < <(K="$n" yq -r '.networks[strenv(K)] // {} | keys | .[]' "$f" 2>/dev/null)
+    if project_net_external "$f" "$n"; then
+      [[ -z "$(project_net_get "$f" "$n" .kind)$(project_net_get "$f" "$n" .subnet)" ]] ||
+        _v_err "networks.$n: an external network is the host's: its settings are its own (pmm network show)"
+      net_known "$(project_net_real "$f" "$p" "$n")" ||
+        _v_err "networks.$n: the host network '$(project_net_real "$f" "$p" "$n")' is not here (pmm network list)"
+    else
+      validate_network_settings "$(project_net_real "$f" "$p" "$n")" "$(project_net_get "$f" "$n" .kind)" \
+        "$(project_net_get "$f" "$n" .subnet)" "$(project_net_get "$f" "$n" .interface)" "$(project_net_get "$f" "$n" .domain)"
+    fi
+  done < <(yq -r '.networks | keys | .[]' "$f" 2>/dev/null)
+  return 0
 }
 
 # `pmm init [image] [--name NAME]`: a starter pmm.yml here (or at -f), one machine, every other
@@ -163,8 +364,10 @@ cmd_init() {
   [[ ! -e "$f" ]] || anfs_fail 73 "$f exists"
   image_def_dir "$image" >/dev/null 2>&1 || warn "image '$image' is not defined here (pmm image list): pmm validate will say so"
   cat > "$f" <<EOF
-# pmm.yml: the machines of this directory (pmm help). pmm up starts them, pmm ps and pmm list
-# show them, pmm down stops them; a machine here is <name> in this directory and below.
+# pmm.yml: the machines of this directory, in Compose's terms (pmm help projects). pmm up starts
+# them, pmm ps and pmm list show them, pmm down stops them; a machine here is <name> in this
+# directory and below, $(project_id "$(anfs_canon "$(dirname "$f")")")/<name> from anywhere.
+# name: myproject                the project's name (default: this directory's)
 machines:
   $name:
     image: $image
@@ -172,13 +375,18 @@ machines:
     # cpus: 4                    each of these overrides the profile
     # memory: 8G
     # disk: 40G
-    # shares: [".:work"]         PATH[:tag][:ro], a PATH relative to this file; /mnt/<tag> on qemu,
-    #                            "/Volumes/My Shared Files/<tag>" on tart
+    # volumes: ["./:/work"]      HOST:GUEST[:ro], HOST relative to this file, mounted at GUEST
     # ports: ["8080:80"]         host:guest, on 127.0.0.1 (qemu)
+    # environment: {KEY: value}  what the provision steps see
+    # depends_on: [db]           machines of this file that start first
+    # networks: [back]           the file's networks: below (Linux, qemu)
     # user: admin                who pmm shell logs in as (default: the image's user)
     # gui: window                a screen: window | vnc | none (the default); up --gui / --vnc
     # provision:                 run once, after the first up; pmm provision runs them again
     #   - sh: provision.sh       <provisioner>: <path relative to this file>
+# networks:                      the project's own, made with its machines (<project>_<name>)
+#   back: {kind: isolated, subnet: 10.30.0.0/24}
+#   lan: {external: true}        a host network (pmm network list)
 EOF
   echo "Wrote $(tilde "$(anfs_canon "$(dirname "$f")")/$(basename "$f")"): $name from $image; pmm up $name"
 }

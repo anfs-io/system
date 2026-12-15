@@ -3,11 +3,11 @@
 # Sourced by ~/.local/bin/pcm; defines functions only.
 
 compose_file() {
-  echo "$(svc_dir "$1")/compose.yml"
+  if is_project "$1"; then echo "$PCM_PROJECT_FILE"; else echo "$(svc_dir "$1")/compose.yml"; fi
 }
 
 # Everything pcm creates carries these labels (set by the override compose_flags writes):
-#   io.pcm.id      source/name of the definition it was started from
+#   io.pcm.id      source/name of the definition it was started from (@/<project>: a project's)
 #   io.pcm.name    the service name, its runtime identity
 #   io.pcm.source  the source
 #   io.pcm.oneoff  "true" on a one-off from `pcm run` (run.sh), and only there
@@ -75,7 +75,9 @@ check_not_running_elsewhere() {
 override_file() {
   local kind=override
   [[ "${ONEOFF:-}" == true ]] && kind=run.override
-  echo "$PCM_CACHE_HOME/$(svc_name "$1").$kind.yml"
+  if is_project "$1"; then echo "$PCM_CACHE_HOME/projects/$(svc_name "$1").$kind.yml"
+  else echo "$PCM_CACHE_HOME/$(svc_name "$1").$kind.yml"
+  fi
 }
 
 # Resolve compose -f flags for a service into FLAGS: its compose.yml, then a generated override
@@ -249,14 +251,23 @@ uses_fnox() {
 # name, so it applies to whichever source's definition of the name wins; beside a local
 # definition's compose.yml it is the same file
 pcm_local_env() {
-  echo "$PCM_CONTAINERS_HOME/$(svc_name "$1")/local.env"
+  if is_project "$1"; then echo "$PCM_CONFIG_HOME/projects/$(svc_name "$1")/local.env"
+  else echo "$PCM_CONTAINERS_HOME/$(svc_name "$1")/local.env"
+  fi
 }
 
 # What pcm itself recorded for service $1 on this machine: $PCM_STATE_HOME/containers/<name>/
 # state.env (mode 0600; today only the cloudflare-tunnel edge's TUNNEL_TOKEN, fetched and fetched
 # again: STATE, not the person's local.env). Keyed by the name, like local.env
 pcm_state_env() {
-  echo "$PCM_STATE_HOME/containers/$(svc_name "$1")/state.env"
+  echo "$(pcm_state_dir "$1")/state.env"
+}
+# What pcm records for service $1: $PCM_STATE_HOME/containers/<name>, a project's
+# $PCM_STATE_HOME/projects/<project>
+pcm_state_dir() {
+  if is_project "$1"; then echo "$PCM_STATE_HOME/projects/$(svc_name "$1")"
+  else echo "$PCM_STATE_HOME/containers/$(svc_name "$1")"
+  fi
 }
 
 # Export service $1's local.env, then its state.env (KEY=VALUE lines, read by lib/anfs's
@@ -437,7 +448,7 @@ ensure_mount_dirs() {
   while IFS='|' read -r key type src target ro; do
     [[ "$type" == "bind" ]] || continue
     path=$(expand_vars "$1" "$src")
-    if under "$path" "$PCM_VOLUMES_HOME/$(svc_name "$1")" && [[ ! -e "$path" ]]; then
+    if under "$path" "$(svc_volumes "$1")" && [[ ! -e "$path" ]]; then
       mkdir -p "$path"
     fi
   done < <(service_mounts "$1")

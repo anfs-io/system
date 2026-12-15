@@ -3,6 +3,7 @@
 # long for --help (units/cli/06-ux-review, H4). Sourced by bin/pcm and the tests.
 
 cli_topic services "What a <service> is: names, sources, labels, logs"
+cli_topic projects "A compose.yml of your own: a project, <project>/<service>"
 cli_topic manifest "container.yml: version, description, memory and the rest"
 cli_topic dependencies "x-pcm.depends_on, and the provision hooks that feed a service"
 cli_topic ingress "x-pcm.ingress: a hostname route through the proxy"
@@ -38,6 +39,40 @@ compose subcommands work in zsh and bash through the podman wrapper in pcm.sh
 
 What `pcm up` and `pcm down` run (podman compose, varlock, the hooks) goes to
 the run's log, ~/.local/state/anfs/runs/; `pcm up -v` shows it.
+EOF
+}
+
+topic_projects() {
+  cat <<'EOF'
+Any Compose file is a pcm project: compose.yaml, compose.yml,
+docker-compose.yaml or docker-compose.yml in the current directory or the
+nearest parent (short of $HOME), or the one -f FILE names before the command
+(PCM_FILE). A pcm definition's own directory (container.yml, or in the
+catalog) is not a project. pcm init writes a starter.
+
+  name: myapp                     # optional: else the directory's name
+  services:
+    web: {image: docker.io/library/nginx:alpine, ports: ["8080:80"]}
+    cache: {image: docker.io/library/valkey:8, volumes: ["data:/data"]}
+  volumes:
+    data: {}                      # podman's, myapp_data
+  x-pcm:                          # pcm's keys; podman compose ignores them
+    depends_on: {postgres: {database: myapp}}
+
+The project is its directory's name (Compose's rule: lowercase letters,
+digits, _ and -), or its top-level name:. It runs as compose project
+<project>, as `podman compose` there would, so either may start or stop it.
+Its compose services are <project>/<service>; in the directory and below a
+plain name is the file's service first, then the catalog's. With none
+named, up, down and validate act on the project; list and ps show only its
+services (-a: everything).
+
+Its volumes are its own: named volumes as Compose makes them
+(<project>_<name>) and bind mounts where the file says; pcm remove takes the
+named ones. Only an anonymous volume is refused. Its variables are Compose's
+(.env), or an .env.schema beside the file. x-pcm.depends_on may name
+anything in the catalog; nothing in the catalog depends on a project.
+Snapshots and reset are the catalog's.
 EOF
 }
 

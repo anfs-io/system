@@ -107,7 +107,7 @@ step "image remove is refused while the child is built on it" bash -c "! '$PMM' 
 step "image remove web"               pmm image remove -y web
 
 echo "== $img: machines"
-step "run --no-start: a, with a read-only share" pmm run "$img" --name a --no-start --profile small --share "$root/share:sh:ro"
+step "run --no-start: a, with a read-only volume at /mnt/sh" pmm run "$img" --name a --no-start --profile small --volume "$root/share:/mnt/sh:ro"
 step "no definition was written"      bash -c "[ ! -e '$PMM_MACHINES_HOME/a' ] && [ \"\$('$PMM' list --json | yq -p json -r '.[] | select(.machine == \"a\") | .status')\" = stopped ]"
 step "the build is held by a"         bash -c "'$PMM' image list --json $img | yq -p json -e '.[0].held | contains([\"a\"])'"
 step "up a"                           pmm up a

@@ -2,7 +2,8 @@
 # pmm library: a machine's interfaces on pmm networks, and the ssh config fragment.
 # Sourced by ~/.local/bin/pmm; functions only.
 #
-# machine.yml lists them: interfaces: [{network: lab, address: 10.20.0.11, mac: 52:54:...}].
+# A machine's networks: (Compose's) lists them: [lab], or {lab: {ipv4_address: 10.20.0.11,
+# mac_address: 52:54:...}}; in a pmm.yml a name is the file's own network or an external one.
 # At create each gets a MAC, minted once and kept in the machine's record (state.yml), so a lease
 # and a reservation survive down, up and reset. On a nat or isolated network each also gets an
 # address to keep (its own, or the first one free), reserved in the network's DHCP under the
@@ -12,21 +13,32 @@
 # ssh goes to the first interface with an address pmm knows, and such a machine has no user-mode
 # nic. One whose interfaces are all bridged keeps it, and its forwarded port.
 
-PMM_IFACE_KEYS="network address mac"
+PMM_IFACE_KEYS="ipv4_address mac_address"
 
 mac_ok()   { [[ "$1" =~ ^[0-9a-f]{2}(:[0-9a-f]{2}){5}$ ]]; }
 # qemu's own prefix, and three random bytes
 mac_mint() { printf '52:54:00:%02x:%02x:%02x\n' $((RANDOM % 256)) $((RANDOM % 256)) $((RANDOM % 256)); }
 
-# How many interfaces a definition lists
-iface_count() {
-  local n
-  n=$(mach_q "$1" '.interfaces | length' 2>/dev/null) || n=0
-  [[ "$n" =~ ^[0-9]+$ ]] && echo "$n" || echo 0
+# A definition's interfaces, from its networks: (Compose's), in order, one per line:
+# network|address|mac, the network by the name it has on this host (net_real)
+# Usage: iface_defs <id>
+iface_defs() {
+  local net addr mac
+  while IFS='|' read -r net addr mac; do
+    [[ -n "$net" ]] || continue
+    printf '%s|%s|%s\n' "$(net_real "$1" "$net")" "$addr" "$mac"
+  done < <(mach_nets "$1")
 }
 
-# Usage: iface_def <id> <index> <network|address|mac>
-iface_def() { mach_get "$1" ".interfaces[$2].$3"; }
+# The name a machine's networks: entry <name> has on this host: a project's own network is
+# <project>_<name> (or its name:), an external one the host network it names (project.sh); a
+# source's or a run machine's names a host network as it is
+# Usage: net_real <id> <name>
+net_real() {
+  if mach_is_file "$1"; then project_net_real "$(mach_yml "$1")" "$(cut -d/ -f2 <<< "$1")" "$2"
+  else echo "$2"
+  fi
+}
 
 # A machine's interfaces as made, one per line: network<TAB>bridge<TAB>mac<TAB>address (- for none)
 mach_ifaces() {
@@ -35,33 +47,54 @@ mach_ifaces() {
   yq -r '.interfaces[]? | [.network, .bridge, .mac, .address // "-"] | @tsv' "$f" 2>/dev/null || true
 }
 
-# Check a definition's interfaces, printing its problems; adds to V_ERRORS / V_WARNINGS
-validate_interfaces() {
-  local id="$1" n i k net nid kind addr mac line
+# Check a definition's networks:, printing its problems; adds to V_ERRORS / V_WARNINGS
+validate_networks() {
+  local id="$1" t i=0 k name net kind addr mac line
   local -A seen=()
-  n=$(iface_count "$id")
-  [[ "$(mach_q "$id" '.interfaces | tag' 2>/dev/null)" =~ ^(!!seq|!!null)$ ]] ||
-    { _v_err "interfaces: is a list of {network, address, mac}"; return 0; }
-  (( n > 0 )) || return 0
-  for (( i = 0; i < n; i++ )); do
-    while IFS= read -r k; do
-      [[ " $PMM_IFACE_KEYS " == *" $k "* ]] || _v_err "interfaces[$i].$k: is not an interface setting ($PMM_IFACE_KEYS)"
-    done < <(mach_q "$id" ".interfaces[$i] | keys | .[]" 2>/dev/null)
-    net=$(iface_def "$id" "$i" network) addr=$(iface_def "$id" "$i" address) mac=$(iface_def "$id" "$i" mac)
-    if [[ -z "$net" ]]; then _v_err "interfaces[$i]: network: is required"; continue; fi
-    [[ -z "${seen[$net]:-}" ]] || _v_err "interfaces[$i]: $net is listed twice"
-    seen[$net]=1
-    [[ -z "$mac" ]] || mac_ok "$mac" || _v_err "interfaces[$i]: mac '$mac' (52:54:00:12:34:56, lowercase)"
-    if ! net_known "$net"; then
-      _v_err "interfaces[$i]: network '$net' not found (pmm network list)"
-      continue
+  t=$(mach_q "$id" '.networks | tag' 2>/dev/null)
+  case "$t" in
+    '!!null'|'') return 0 ;;
+    '!!seq')
+      [[ "$(mach_q "$id" '[.networks[] | select(tag != "!!str")] | length' 2>/dev/null)" == 0 ]] ||
+        { _v_err "networks: a list holds names (- lan)"; return 0; } ;;
+    '!!map')
+      while IFS=$'\t' read -r name k; do
+        [[ -z "$k" || " $PMM_IFACE_KEYS " == *" $k "* ]] || _v_err "networks.$name.$k: is not a machine's network setting ($PMM_IFACE_KEYS)"
+      done < <(mach_q "$id" '.networks | to_entries | .[] | select(.value | tag == "!!map") | .key as $n | .value | keys | .[] | [$n, .] | @tsv' 2>/dev/null)
+      [[ "$(mach_q "$id" '[.networks[] | select(tag != "!!map" and tag != "!!null")] | length' 2>/dev/null)" == 0 ]] ||
+        { _v_err "networks: a map is name: {ipv4_address, mac_address}"; return 0; } ;;
+    *) _v_err "networks: is a list of names, or name: {ipv4_address, mac_address} (Compose's)"; return 0 ;;
+  esac
+  while IFS='|' read -r name addr mac; do
+    [[ -n "$name" ]] || continue
+    [[ -z "${seen[$name]:-}" ]] || _v_err "networks: $name is listed twice"
+    seen[$name]=1
+    [[ -z "$mac" ]] || mac_ok "$mac" || _v_err "networks.$name: mac_address '$mac' (52:54:00:12:34:56, lowercase)"
+    if mach_is_file "$id"; then
+      if ! project_net_declared "$(mach_yml "$id")" "$name"; then
+        _v_err "networks: '$name' is not one of the file's networks: (declare it there; external: true for a host network)"
+        continue
+      fi
+      net=$(net_real "$id" "$name")
+      if project_net_external "$(mach_yml "$id")" "$name"; then
+        net_known "$net" || { _v_err "networks: $name is the host network '$net', which is not here (pmm network list)"; continue; }
+        kind=$(net_setting "$net" kind) line=$(net_setting "$net" subnet)
+      else
+        kind=$(project_net_get "$(mach_yml "$id")" "$name" .kind) line=$(project_net_get "$(mach_yml "$id")" "$name" .subnet)
+      fi
+    else
+      net="$name"
+      if ! net_known "$net"; then
+        _v_err "networks: '$net' not found (pmm network list; a host's are $(tilde "$PMM_NETWORKS_FILE"))"
+        continue
+      fi
+      kind=$(net_setting "$net" kind) line=$(net_setting "$net" subnet)
     fi
-    kind=$(net_setting "$net" kind)
     [[ -z "$addr" ]] && continue
-    if [[ "$kind" == bridged ]]; then _v_err "interfaces[$i]: address: $net is bridged, and its addresses are the LAN's"
-    elif ! subnet_has "$(net_setting "$net" subnet)" "$addr"; then _v_err "interfaces[$i]: $addr is not an address in $net ($(net_setting "$net" subnet))"
+    if [[ "$kind" == bridged ]]; then _v_err "networks.$name: ipv4_address: $name is bridged, and its addresses are the LAN's"
+    elif ! subnet_has "$line" "$addr"; then _v_err "networks.$name: $addr is not an address in $name ($line)"
     fi
-  done
+  done < <(mach_nets "$id")
   [[ -z "$(mach_list "$id" .ports)" ]] || ! iface_known_address "$id" ||
     _v_warn "ports: are forwards on 127.0.0.1 for a machine with no network; this one is reached at its address"
   while IFS= read -r line; do [[ -z "$line" ]] || _v_err "$line"; done < <(net_host_problems)
@@ -70,13 +103,18 @@ validate_interfaces() {
 
 # True when a definition has an interface on a nat or isolated network: pmm will know its address
 iface_known_address() {
-  local id="$1" n i net
-  n=$(iface_count "$id")
-  for (( i = 0; i < n; i++ )); do
-    net=$(iface_def "$id" "$i" network)
-    net_known "$net" || continue
-    [[ "$(net_setting "$net" kind)" == bridged ]] || return 0
-  done
+  local id="$1" net name _a _m kind
+  while IFS='|' read -r name _a _m; do
+    [[ -n "$name" ]] || continue
+    if mach_is_file "$id" && ! project_net_external "$(mach_yml "$id")" "$name"; then
+      kind=$(project_net_get "$(mach_yml "$id")" "$name" .kind)
+    else
+      net=$(net_real "$id" "$name")
+      net_known "$net" || continue
+      kind=$(net_setting "$net" kind)
+    fi
+    [[ "$kind" == bridged ]] || return 0
+  done < <(mach_nets "$id")
   return 1
 }
 
@@ -92,33 +130,33 @@ ifaces_release() {
 }
 
 # Record a machine's interfaces from its definition, and reserve their addresses. Its networks
-# are installed first, as its image is built first. <old> is what mach_ifaces said before the
+# are made first (the config's, or its project's own), as its image is built first. <old> is what mach_ifaces said before the
 # record was rewritten (a reset): a network it was already on keeps its MAC, and its address
 # unless the definition now names one.
 # <old mac> is the user-mode nic's.
 # Usage: ifaces_record <name> <id> <old> <old mac>
 ifaces_record() {
-  local name="$1" id="$2" old="$3" f n i net nid kind bridge mac addr was
+  local name="$1" id="$2" old="$3" f net nid kind bridge mac addr was dmac daddr
   f=$(state_file "$name")
   # the user-mode nic's own MAC: qemu's default is the same on every machine
   mac="${4:-}"; [[ -n "$mac" ]] || mac=$(mac_mint)
   MAC="$mac" yq -i '.mac = strenv(MAC)' "$f"
-  n=$(iface_count "$id")
-  (( n > 0 )) || return 0
-  for (( i = 0; i < n; i++ )); do
-    net=$(iface_def "$id" "$i" network)
+  while IFS='|' read -r net daddr dmac; do
+    [[ -n "$net" ]] || continue
     # one `pmm network create` made is there already, and has no definition to install it from
     if ! net_installed "$net"; then
-      nid=$(net_canon "$net") || anfs_die_next "pmm network list" "$name: network '$net' not found"
-      net_install "$nid" >&2
+      if nid=$(net_canon "$net"); then net_install "$nid" >&2
+      elif mach_is_file "$id" && project_net_make "$id" "$net" >&2; then :
+      else anfs_die_next "pmm network list" "$name: network '$net' not found"
+      fi
     fi
     net_up "$net"
     kind=$(net_state_get "$net" .kind) bridge=$(net_state_get "$net" .bridge)
     was=$(awk -F'\t' -v n="$net" '$1 == n { print $3 "\t" $4; exit }' <<< "$old")
-    mac=$(iface_def "$id" "$i" mac); [[ -n "$mac" ]] || mac="${was%%$'\t'*}"; [[ -n "$mac" ]] || mac=$(mac_mint)
+    mac="$dmac"; [[ -n "$mac" ]] || mac="${was%%$'\t'*}"; [[ -n "$mac" ]] || mac=$(mac_mint)
     addr=""
     if [[ "$kind" != bridged ]]; then
-      addr=$(iface_def "$id" "$i" address)
+      addr="$daddr"
       [[ -n "$addr" || -z "$was" || "${was#*$'\t'}" == - ]] || addr="${was#*$'\t'}"
       if [[ -z "$addr" ]]; then
         addr=$(net_free_address "$net") || die "$net has no address left for $name"
@@ -130,7 +168,7 @@ ifaces_record() {
     NET="$net" BRIDGE="$bridge" MAC="$mac" \
       yq -i '.interfaces += [{"network": strenv(NET), "bridge": strenv(BRIDGE), "mac": strenv(MAC)}]' "$f"
     [[ -z "$addr" ]] || ADDR="$addr" yq -i '.interfaces[-1].address = strenv(ADDR)' "$f"
-  done
+  done < <(iface_defs "$id")
 }
 
 # Fill QEMU_NICS with a machine's interfaces, in order, and set IFACE_SSH to the address ssh

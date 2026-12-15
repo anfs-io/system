@@ -112,7 +112,50 @@ _tart_wait() {  # <secs> <command...>: until the command succeeds
   done
 }
 
-# --dir arguments for shares: path[:tag][:ro]; a path ending in /* is each directory in it, tagged
+# A machine's volumes as tart's --dir arguments (TART_DIRS), and where each goes in the guest
+# (TART_VOL_TAGS, TART_VOL_GUESTS, in step): tart mounts every one under "/Volumes/My Shared
+# Files/<tag>", and _tart_link_volumes links the guest path there once the guest is up. VOL_EXTRA
+# (this run's) first: an earlier guest path wins.
+# Usage: _tart_volumes <id>
+_tart_volumes() {
+  local id="$1" host guest ro tag base i
+  TART_DIRS=() TART_VOL_TAGS=() TART_VOL_GUESTS=()
+  while IFS=$'\t' read -r host guest ro; do
+    [[ -n "$guest" ]] || continue
+    [[ " ${TART_VOL_GUESTS[*]-} " != *" $guest "* ]] || continue
+    [[ -d "$host" ]] || die "volume: $host is not a directory"
+    base=$(vol_tag "$guest") tag="$base" i=1
+    while [[ " ${TART_VOL_TAGS[*]-} " == *" $tag "* ]]; do i=$((i + 1)); tag="${base:0:28}$i"; done
+    TART_DIRS+=("--dir=$tag:$(cd "$host" && pwd -P)$([[ "$ro" != true ]] || echo :ro)")
+    TART_VOL_TAGS+=("$tag") TART_VOL_GUESTS+=("$guest")
+  done < <(vol_expand "$id" "$(mach_base "$id")")
+}
+
+# Make each volume's guest path the directory tart mounted: a link to "/Volumes/My Shared
+# Files/<tag>" through the bootstrap account's sudo, unless the path is there already (an image's
+# own /etc/synthetic.conf, say). macOS's / is read-only: a new top-level path needs
+# synthetic.conf and a reboot, which pmm does not do; it says so.
+# Usage: _tart_link_volumes <name> <key> <ip>
+_tart_link_volumes() {
+  local name="$1" key="$2" ip="$3" i tag guest script=""
+  [[ ${#TART_VOL_TAGS[@]} -gt 0 ]] || return 0
+  for i in "${!TART_VOL_TAGS[@]}"; do
+    tag="${TART_VOL_TAGS[$i]}" guest="${TART_VOL_GUESTS[$i]}"
+    script+="[ -e $(shq "$guest") ] || { mkdir -p \"\$(dirname $(shq "$guest"))\" && ln -s $(shq "/Volumes/My Shared Files/$tag") $(shq "$guest"); } || echo $(shq "$guest")"$'\n'
+  done
+  BOOT_USER=$(state_get "$name" .boot.user) BOOT_PW=$(state_get "$name" .boot.password)
+  local failed=""
+  if [[ -n "$BOOT_USER" ]] && printf '#!/bin/sh\necho %s\n' "$(shq "$BOOT_PW")" |
+       _tart_ssh "$key" "$ip" "$BOOT_USER" "umask 077; cat > $TART_ASKPASS && chmod 700 $TART_ASKPASS" 2>/dev/null; then
+    failed=$(printf '%s' "$script" | _tart_ssh "$key" "$ip" "$BOOT_USER" "SUDO_ASKPASS=$TART_ASKPASS sudo -A sh -s; rm -f $TART_ASKPASS" 2>/dev/null) ||
+      failed="${TART_VOL_GUESTS[*]}"
+  else
+    failed="${TART_VOL_GUESTS[*]}"
+  fi
+  [[ -z "$failed" ]] || warn "$name: could not link $(paste -sd' ' - <<< "$failed") (a new top-level path on macOS needs /etc/synthetic.conf: the image's); each is under \"/Volumes/My Shared Files/\""
+}
+
+# --dir arguments for an image's shares (image.yml): path[:tag][:ro]; a path ending in /* is each directory in it, tagged
 # by its name. An earlier spec wins over a later one of the same tag. In the guest they appear
 # under "/Volumes/My Shared Files/<tag>".
 # Usage: _tart_dirs [spec...]

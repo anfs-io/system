@@ -8,8 +8,17 @@
 # same keys, and its id is `-/<name>`, the source that is no source. A project's machine is an
 # entry of its pmm.yml's machines:, the same keys again, and its id is `@/<project>/<name>`
 # (project.sh). Everything below reads all three through mach_q, so nothing else knows which it is.
+#
+# The keys are Compose's where the meaning is the same (image, volumes, ports, networks,
+# environment, depends_on; an x- key is an extension pmm ignores) and pmm's own otherwise (media,
+# profile, cpus, memory, disk, user, arch, gui, provision). The old shares: and interfaces: are
+# not read: validate names what replaced them (PMM_OLD_KEYS).
 
-PMM_KEYS="version image media profile cpus memory disk shares ports interfaces user arch gui provision description"
+PMM_KEYS="version image media profile cpus memory disk volumes ports networks environment depends_on user arch gui provision description"
+declare -gA PMM_OLD_KEYS=(
+  [shares]="volumes: (HOST:GUEST[:ro], the guest path where it is mounted: \"./:/work\")"
+  [interfaces]="networks: (a list of names, or name: {ipv4_address, mac_address}, as Compose's)"
+)
 PMM_RUN_SOURCE=-
 
 # True for the id of a machine that was run from an image
@@ -74,23 +83,105 @@ settings_write() {
   done
 }
 
-# A share as written, with ~ and ${ANFS_SOURCES_HOME} expanded; with a <base> (a project's
-# directory), a relative PATH is from there: `.` is the directory itself, and its name the tag
-# Usage: share_expand <spec> [base]
-share_expand() {
-  local s="${1/\$\{ANFS_SOURCES_HOME\}/$ANFS_SOURCES_HOME}" base="${2:-}" p rest=""
+# A machine's volumes, one per line: HOST<TAB>GUEST<TAB>ro (true|false). Compose's short syntax
+# (HOST:GUEST[:ro|:rw]) or its long one ({source, target, read_only}). HOST is as written: see
+# vol_host for where it is.
+# Usage: mach_volumes <id>
+mach_volumes() {
+  local v host guest mode
+  while IFS= read -r v; do
+    [[ -n "$v" ]] || continue
+    vol_split "$v" || { printf '%s\t\t\n' "$v"; continue; }
+    printf '%s\t%s\t%s\n' "$V_HOST" "$V_GUEST" "$V_RO"
+  done < <(mach_q "$1" '.volumes[]? | select(tag == "!!map") |= ((.source // "") + ":" + (.target // "") + ((.read_only // false) | tostring | sub("true", ":ro") | sub("false", "")))' 2>/dev/null || true)
+}
+
+# Take a volume's short syntax apart: V_HOST, V_GUEST, V_RO (true|false). Fails when it is not
+# HOST:GUEST[:ro|:rw].
+vol_split() {
+  local s="$1" mode=""
+  V_HOST="" V_GUEST="" V_RO=false
+  case "$s" in
+    *:ro) mode=ro; s="${s%:ro}" ;;
+    *:rw) mode=rw; s="${s%:rw}" ;;
+  esac
+  [[ "$s" == *:* ]] || return 1
+  V_HOST="${s%:*}" V_GUEST="${s##*:}"
+  [[ -n "$V_HOST" && -n "$V_GUEST" ]] || return 1
+  [[ "$mode" != ro ]] || V_RO=true
+}
+
+# Where a volume's HOST is: ~ and ${ANFS_SOURCES_HOME} expanded; with a <base> (the directory of
+# the file it is from), a relative path is from there (`.` is the directory itself). A HOST that
+# ends in /* is kept so: each directory in it is a volume of its own (vol_expand).
+# Usage: vol_host <host> [base]
+vol_host() {
+  local s="${1/\$\{ANFS_SOURCES_HOME\}/$ANFS_SOURCES_HOME}" base="${2:-}"
   [[ "$s" != "~"* ]] || s="$HOME${s#\~}"
   if [[ -n "$base" && "$s" != /* ]]; then
-    p="${s%%:*}"
-    [[ "$s" != *:* ]] || rest=":${s#*:}"
-    case "$p" in
-      .|./) p="$base" ;;
-      ./*) p="$base/${p#./}" ;;
-      *) p="$base/$p" ;;
+    case "$s" in
+      .|./) s="$base" ;;
+      ./*) s="$base/${s#./}" ;;
+      *) s="$base/$s" ;;
     esac
-    s="$p$rest"
   fi
-  echo "$s"
+  echo "${s%/}"
+}
+
+# A machine's volumes as mounts, one per line: HOST<TAB>GUEST<TAB>ro, HOST resolved (vol_host)
+# and a HOST/* made one line per directory in it, at GUEST/<its name>. Command-line ones first
+# (already resolved, HOST:GUEST[:ro] each in VOL_EXTRA), then the definition's from <base>.
+# Usage: vol_expand <id> <base>
+vol_expand() {
+  local id="$1" base="$2" host guest ro d v
+  {
+    for v in ${VOL_EXTRA[@]+"${VOL_EXTRA[@]}"}; do
+      vol_split "$v" && printf '%s\t%s\t%s\n' "$V_HOST" "$V_GUEST" "$V_RO"
+    done
+    [[ -z "$id" ]] || mach_volumes "$id"
+  } | while IFS=$'\t' read -r host guest ro; do
+    [[ -n "$guest" ]] || continue
+    host=$(vol_host "$host" "$base")
+    if [[ "$host" == */\* ]]; then
+      for d in "${host%/\*}"/*/; do
+        [[ -d "$d" ]] || continue
+        d="${d%/}"
+        printf '%s\t%s\t%s\n' "$d" "${guest%/}/$(basename "$d")" "$ro"
+      done
+    else
+      printf '%s\t%s\t%s\n' "$host" "$guest" "$ro"
+    fi
+  done
+}
+
+# A volume given on the command line (--volume HOST:GUEST[:ro]): its HOST from here, made whole
+# Usage: vol_arg <spec>
+vol_arg() {
+  local h
+  vol_split "$1" || cli_usage_err "--volume is HOST:GUEST[:ro] ('$1')"
+  h=$(vol_host "$V_HOST" "$(pwd -P)")
+  echo "$h:$V_GUEST$([[ "$V_RO" != true ]] || echo :ro)"
+}
+
+# A machine's networks, one per line: NAME|ipv4_address|mac_address (| as the separator: read's
+# IFS would fold two tabs into one). Compose's two forms: a list of names, or a map of name to
+# {ipv4_address, mac_address} (or nothing).
+# Usage: mach_nets <id>
+mach_nets() {
+  mach_q "$1" '(.networks | select(tag == "!!seq") | .[] | . + "||"),
+    (.networks | select(tag == "!!map") | to_entries | .[] | .key + "|" + (.value.ipv4_address // "") + "|" + (.value.mac_address // ""))' 2>/dev/null |
+    grep -v '^$' || true
+}
+
+# A machine's environment (Compose's: a map, or a list of KEY=VALUE), one KEY=VALUE per line
+mach_env() {
+  mach_q "$1" '(.environment | select(tag == "!!map") | to_entries | .[] | .key + "=" + ((.value // "") | tostring)),
+    (.environment | select(tag == "!!seq") | .[] | tostring)' 2>/dev/null | grep -v '^$' || true
+}
+
+# The machines a machine waits for (Compose's depends_on: a list, or a map of name to {condition})
+mach_deps() {
+  mach_q "$1" '(.depends_on | select(tag == "!!seq") | .[]), (.depends_on | select(tag == "!!map") | keys | .[])' 2>/dev/null | grep -v '^$' || true
 }
 
 # 8G -> 8192, 512M -> 512, 2048 -> 2048 (MB); fails on anything else
