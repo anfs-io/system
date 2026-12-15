@@ -271,7 +271,12 @@ fnox_stub() {
   cat > "$T/bin/fnox" <<'STUB'
 #!/usr/bin/env bash
 echo "fnox $*" >> "$STUB/fnox.log"
-[[ "$1" == get && -f "$STUB/secrets/$2" ]] || exit 1
+# NAME.locked: the provider could not be read (1Password's Touch ID timed out), as fnox says it
+if [[ "$1" == get && -f "$STUB/secrets/$2.locked" ]]; then
+  printf 'Error: fnox::provider::error\n\n  x 1Password: authorization timeout\n' >&2; exit 1
+fi
+[[ "$1" == get && -f "$STUB/secrets/$2" ]] || {
+  printf "Error: fnox::secret::not_found\n\n  x Secret '%s' not found in profile 'default'\n" "$2" >&2; exit 1; }
 cat "$STUB/secrets/$2"
 STUB
   chmod +x "$T/bin/fnox"
@@ -353,4 +358,20 @@ STUB
   [[ "$output" == *"no password for this host at the hub (the secret ANFS_NATS_LEAF_MBP2"* && "$output" != *FAIL* ]]
   not grep -q 'remotes' "$NS/server.conf"
   grep -qx 'ANFS_NATS_NO_PASSWORD=mbp2' "$NS/link.env"
+}
+
+@test "leaf and hub: a secret fnox could not read (locked, Touch ID) is not 'no password', and never says vsm secret add (anfs-x8pq)" {
+  fnox_stub
+  touch "$STUB/secrets/ANFS_NATS_LEAF_MBP2.locked"
+  printf 'ANFS_NATS_LEAF_URL=nats-leaf://mini:7422\nANFS_NATS_HUB_NAME=mini\n' > "$HOME/.config/nats/nats.local.env"
+  ANFS_HOST=mbp2 ANFS_SERVICE_OS=macos run hook post_install
+  [[ "$output" == *"could not read the secret ANFS_NATS_LEAF_MBP2 (1Password locked, or Touch ID not approved? fnox: Error: fnox::provider::error): unlock, then anfs bus restart nats"* ]] || { echo "$output"; false; }
+  [[ "$output" != *"vsm secret add"* && "$output" != *"no password"* ]]
+  grep -qx 'ANFS_NATS_UNREAD=mbp2' "$NS/link.env"
+  not grep -q 'NO_PASSWORD' "$NS/link.env"
+  # the hub, for a leaf whose secret it could not read
+  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.0.1\nANFS_NATS_LEAVES=mbp2\n' > "$HOME/.config/nats/nats.local.env"
+  ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
+  [[ "$output" == *"could not read the secret ANFS_NATS_LEAF_MBP2 for the leaf mbp2"* && "$output" != *"vsm secret add"* ]] || { echo "$output"; false; }
+  grep -qx 'ANFS_NATS_UNREAD=mbp2' "$NS/link.env"
 }

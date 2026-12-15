@@ -518,4 +518,9 @@ n2" ]
   printf 'ANFS_NATS_ROLE=leaf\nANFS_NATS_DOMAIN=mbp2\nANFS_NATS_HUB_DOMAIN=mini\nANFS_NATS_NO_PASSWORD=mbp2\n' > "$NS/link.env"
   ANFS_SERVICE_OS=macos bus status
   [[ "$output" == *$'link\tfail\tnot joined to mini: no password (make the secret ANFS_NATS_LEAF_MBP2'* ]]
+  # a secret fnox could not read (anfs-x8pq): unlock, never make it again
+  printf 'ANFS_NATS_ROLE=leaf\nANFS_NATS_DOMAIN=mbp2\nANFS_NATS_HUB_DOMAIN=mini\nANFS_NATS_UNREAD=mbp2\n' > "$NS/link.env"
+  ANFS_SERVICE_OS=macos bus status
+  [[ "$output" == *$'link\tfail\tnot joined to mini: could not read the secret ANFS_NATS_LEAF_MBP2 (1Password locked, or Touch ID not approved?): unlock, then anfs bus restart nats'* ]] || { echo "$output"; false; }
+  [[ "$output" != *"vsm secret add"* ]]
 }

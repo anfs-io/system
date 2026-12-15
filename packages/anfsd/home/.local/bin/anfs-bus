@@ -210,16 +210,21 @@ _bus_ago() {
 # hub; last seen is when anfs bus status last saw it up (link.seen). A host with no password
 # (ANFS_NATS_NO_PASSWORD) is a fail naming the secret to make.
 _bus_status_link() {
-  local role leafz names h up lag active nopw now seen f
+  local role leafz names h up lag active nopw unread now seen f
   anfs_bus_link_read || return 0
   role="${ANFS_BUS_LINK_IN[ANFS_NATS_ROLE]:-alone}"
   [[ "$role" == hub || "$role" == leaf ]] || return 0
-  nopw=" ${ANFS_BUS_LINK_IN[ANFS_NATS_NO_PASSWORD]:-} "
+  nopw=" ${ANFS_BUS_LINK_IN[ANFS_NATS_NO_PASSWORD]:-} " unread=" ${ANFS_BUS_LINK_IN[ANFS_NATS_UNREAD]:-} "
   if ! $NATS_UP; then _bus_row link fail "NATS is not answering"; return; fi
   leafz=$(_bus_http leafz) || leafz="{}"
   names=" $(yq -p json -oy -r '[(.leafs // [])[] | .name // ""] | join(" ")' <<< "$leafz" 2>/dev/null) "
   if [[ "$role" == hub ]]; then
     for h in ${ANFS_BUS_LINK_IN[ANFS_NATS_SOURCES]:-}; do
+      if [[ "$unread" == *" $h "* ]]; then
+        anfs_bus_secret_name "$h"
+        _bus_row "link $h" fail "could not read the secret $REPLY (1Password locked, or Touch ID not approved?): unlock, then anfs bus restart nats"
+        continue
+      fi
       if [[ "$nopw" == *" $h "* ]]; then
         anfs_bus_secret_name "$h"
         _bus_row "link $h" fail "no password: make the secret $REPLY (vsm secret add $REPLY), then anfs bus restart nats"
@@ -244,6 +249,11 @@ _bus_status_link() {
   fi
   h="${ANFS_BUS_LINK_IN[ANFS_NATS_HUB_DOMAIN]:-}"
   f="$NATS_STATE_HOME/link.seen"
+  if [[ "$unread" == *" ${ANFS_BUS_LINK_IN[ANFS_NATS_DOMAIN]:-} "* ]]; then
+    anfs_bus_secret_name "${ANFS_BUS_LINK_IN[ANFS_NATS_DOMAIN]:-}"
+    _bus_row link fail "not joined to $h: could not read the secret $REPLY (1Password locked, or Touch ID not approved?): unlock, then anfs bus restart nats"
+    return
+  fi
   if [[ "$nopw" == *" ${ANFS_BUS_LINK_IN[ANFS_NATS_DOMAIN]:-} "* ]]; then
     anfs_bus_secret_name "${ANFS_BUS_LINK_IN[ANFS_NATS_DOMAIN]:-}"
     _bus_row link fail "not joined to $h: no password (make the secret $REPLY: vsm secret add $REPLY), then anfs bus restart nats"

@@ -36,7 +36,8 @@
 #            server.conf (0600, STATE). link.env (0600) says what anfsd and anfs bus need:
 #            ANFS_NATS_ROLE, ANFS_NATS_HOST (this host's name, any role: anfsd's host when its
 #            environment has no ANFS_HOST), ANFS_NATS_DOMAIN, ANFS_NATS_SOURCES (hub), ANFS_NATS_HUB_DOMAIN and
-#            ANFS_NATS_HUB_URL (leaf), ANFS_NATS_NO_PASSWORD (the hosts whose secret was not found).
+#            ANFS_NATS_HUB_URL (leaf), ANFS_NATS_NO_PASSWORD (the hosts whose secret was not found),
+#            ANFS_NATS_UNREAD (those whose secret fnox could not read: locked, not approved).
 #   units    io.anfs.nats / anfs-nats.service; io.anfs.anfsd / anfsd.service (after NATS,
 #            KillMode=process). lib/anfs/service.sh writes, loads and asks them.
 #
@@ -85,14 +86,29 @@ _anfs_bus_host() {
 anfs_bus_secret_name() { local h="${1^^}"; REPLY="ANFS_NATS_LEAF_${h//-/_}"; }
 
 # A leaf host's password into REPLY: the variable of that name, else fnox get (when fnox is
-# here); 1 when neither has it. Never printed, never on a command line but fnox's own name
+# here). 1 when neither has it (no fnox, fnox's not_found, or an empty value); 2 when fnox could
+# not read it (1Password locked, Touch ID not approved or timed out, a provider down: anfs-x8pq),
+# its first error line in ANFS_BUS_SECRET_ERR. Making the secret again would break the link (the
+# hub has the old one), so the two are told apart. Never printed, never on a command line but
+# fnox's own name
 anfs_bus_secret() {
   anfs_bus_secret_name "$1"
-  local name="$REPLY" v=""
-  REPLY=""
+  local name="$REPLY" v="" err rc=0
+  REPLY="" ANFS_BUS_SECRET_ERR=""
   if [[ -n "${!name:-}" ]]; then REPLY="${!name}"; return 0; fi
   command -v fnox >/dev/null 2>&1 || return 1
-  v=$(fnox get "$name" 2>/dev/null) || v=""
+  err=$(mktemp "${TMPDIR:-/tmp}/anfs-fnox.XXXXXX") || return 2
+  v=$(fnox get "$name" 2>"$err") || rc=$?
+  if (( rc != 0 )); then
+    if grep -q -e 'secret::not_found' -e 'not found in profile' "$err"; then rc=1
+    else
+      ANFS_BUS_SECRET_ERR=$(grep -m1 -v '^[[:space:]]*$' "$err" | sed 's/^[[:space:]]*//' | cut -c1-200)
+      rc=2
+    fi
+    rm -f -- "$err"
+    return $rc
+  fi
+  rm -f -- "$err"
   v="${v%$'\n'}"
   [[ -n "$v" ]] || return 1
   REPLY="$v"
@@ -202,7 +218,7 @@ anfs_bus_nats_users() {
 anfs_bus_nats_conf() {
   local f="$NATS_STATE_HOME/server.conf" tmp
   local -A pw=()
-  local u layers="" name="anfs" domain="" leafnodes="" nopw="" l
+  local u layers="" name="anfs" domain="" leafnodes="" nopw="" unread="" l rc
   anfs_bus_link || { echo "anfs: $ANFS_BUS_LINK_ERR" >&2; return 1; }
   if [[ "$ANFS_BUS_ROLE" != alone ]]; then
     name="anfs-$ANFS_BUS_HOST"
@@ -212,7 +228,14 @@ anfs_bus_nats_conf() {
   if [[ "$ANFS_BUS_ROLE" == hub ]]; then
     local users=""
     for l in ${ANFS_BUS_LEAVES[@]+"${ANFS_BUS_LEAVES[@]}"}; do
-      if ! anfs_bus_secret "$l"; then
+      rc=0
+      anfs_bus_secret "$l" || rc=$?
+      if (( rc == 2 )); then
+        anfs_bus_secret_name "$l"
+        echo "anfs: could not read the secret $REPLY for the leaf $l (1Password locked, or Touch ID not approved?${ANFS_BUS_SECRET_ERR:+ fnox: $ANFS_BUS_SECRET_ERR}): unlock, then anfs bus restart nats; it cannot join until then" >&2
+        unread+="${unread:+ }$l"
+        continue
+      elif (( rc != 0 )); then
         anfs_bus_secret_name "$l"
         echo "anfs: no password for the leaf $l (the secret $REPLY: vsm secret add $REPLY): it cannot join" >&2
         nopw+="${nopw:+ }$l"
@@ -233,7 +256,9 @@ leafnodes {
   }
 }"
   elif [[ "$ANFS_BUS_ROLE" == leaf ]]; then
-    if anfs_bus_secret "$ANFS_BUS_HOST"; then
+    rc=0
+    anfs_bus_secret "$ANFS_BUS_HOST" || rc=$?
+    if (( rc == 0 )); then
       _anfs_bus_urlenc "$REPLY"
       leafnodes="
 leafnodes {
@@ -245,6 +270,10 @@ leafnodes {
     }
   ]
 }"
+    elif (( rc == 2 )); then
+      anfs_bus_secret_name "$ANFS_BUS_HOST"
+      echo "anfs: could not read the secret $REPLY (1Password locked, or Touch ID not approved?${ANFS_BUS_SECRET_ERR:+ fnox: $ANFS_BUS_SECRET_ERR}): unlock, then anfs bus restart nats; not joined until then" >&2
+      unread="$ANFS_BUS_HOST"
     else
       anfs_bus_secret_name "$ANFS_BUS_HOST"
       echo "anfs: no password for this host at the hub (the secret $REPLY: vsm secret add $REPLY): not joined" >&2
@@ -318,6 +347,7 @@ CONF
       echo "ANFS_NATS_HUB_URL=$ANFS_BUS_HUB_URL"
     fi
     [[ -z "$nopw" ]] || echo "ANFS_NATS_NO_PASSWORD=$nopw"
+    [[ -z "$unread" ]] || echo "ANFS_NATS_UNREAD=$unread"
   } > "$tmp"
   mv -f -- "$tmp" "$NATS_STATE_HOME/link.env"
 }

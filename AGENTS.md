@@ -2677,10 +2677,13 @@ link.env's `ANFS_NATS_SOURCES`); a leaf's anfsd records the hub's `ANFS` (durabl
 stream sources one that sources it, so nothing loops; the leaf's remote denies `anfs.>` both ways.
 A leaf host's password is the secret `ANFS_NATS_LEAF_<HOST>` (upper case, `-` as `_`), the same on
 both hosts: the environment, else `fnox get` (`vsm secret add` makes it); it is written only into
-server.conf (0600) and never printed; one not found is a warning and that host left out.
+server.conf (0600) and never printed; one not found is a warning and that host left out. One
+fnox could not read (1Password locked, Touch ID not approved or timed out: anything but fnox's
+`not_found`) is told apart (anfs-x8pq): "could not read the secret ...: unlock, then anfs bus restart
+nats", never `vsm secret add`, which would make a password the other host does not have.
 `link.env` (0600, beside server.conf) is what anfsd and `anfs bus` read: `ANFS_NATS_ROLE`,
 `ANFS_NATS_HOST`, `ANFS_NATS_DOMAIN`, `ANFS_NATS_SOURCES` and `ANFS_NATS_LEAF_ADDR` (hub),
-`ANFS_NATS_HUB_DOMAIN` and `ANFS_NATS_HUB_URL` (leaf), `ANFS_NATS_NO_PASSWORD`. `anfs bus status`
+`ANFS_NATS_HUB_DOMAIN` and `ANFS_NATS_HUB_URL` (leaf), `ANFS_NATS_NO_PASSWORD`, `ANFS_NATS_UNREAD`. `anfs bus status`
 has a link row: a hub's per leaf (up or down, its source's lag, last seen from /jsz's `active`), a
 leaf's (up or down, last seen up). Dispatch and the report sink act only on this host's events.
 `anfs events ls` adds a HOST column when more than one host's events are listed; `anfs report
