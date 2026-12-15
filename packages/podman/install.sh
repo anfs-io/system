@@ -5,10 +5,31 @@ install_linux() {
 
   # Podman API socket for docker-compatible clients (dockge, dev containers, testcontainers)
   if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+    _podman_user_bus || return
     systemctl --user enable --now podman.socket
   else
     user_message "No systemd user session, so the podman API socket was not enabled.\nRun 'podman system service --time=0 &' when a docker-compatible client needs it."
   fi
+}
+
+# The user's D-Bus (anfs-fn05). apt installs dbus-user-session (this package's) while the user's
+# systemd manager is already running, which then never gets dbus.socket: no /run/user/<uid>/bus,
+# and rootless podman falls back from the systemd cgroup manager to cgroupfs, whose builds fail
+# ("sd-bus call: Interactive authentication required") until every session of the user ends (a
+# reboot, with lingering). So: the manager re-reads its units and starts the socket, and podman
+# must then say systemd. A pod made meanwhile on cgroupfs is pcm's to remake (pcm up).
+_podman_user_bus() {
+  systemctl --user is-active --quiet dbus.socket 2>/dev/null && return 0
+  systemctl --user daemon-reload 2>/dev/null || true
+  if systemctl --user start dbus.socket 2>/dev/null; then
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
+    podman system migrate >/dev/null 2>&1 || true
+    if [[ "$(podman info --format '{{.Host.CgroupManager}}' 2>/dev/null)" == systemd ]]; then
+      user_message "Started the user's D-Bus (dbus.socket): dbus-user-session was installed under a running session, and rootless podman needs it"
+      return 0
+    fi
+  fi
+  ppm_fail "rootless podman has no user D-Bus (dbus-user-session was installed under a running session): run systemctl --user start dbus.socket, or log out of every session (a reboot), then ppm install core/podman"
 }
 
 # Rootless podman maps container IDs onto a subordinate range from /etc/subuid and /etc/subgid.

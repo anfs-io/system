@@ -47,6 +47,7 @@ setup() {
       inspect) echo "${CONTAINER_IMAGE:-sha256:old} localhost/anfs-ui:dev" ;;
       image) echo "${TAG_IMAGE:-sha256:old}" ;;
       rm) return 0 ;;
+      pod) case "$2" in exists) [[ -n "${POD_EXISTS:-}" ]] ;; rm) return 0 ;; esac ;;
       network|volume) [[ "$2" == ls ]] ;;
       *) return 1 ;;
     esac
@@ -94,4 +95,18 @@ setup() {
   run cmd_down b/ui
   [ "$status" -eq 0 ]
   grep -qxF "podman rm -f ui_ui_1" "$CALLS"
+}
+
+@test "up: a pod left with no container (a failed up, or one made on cgroupfs before the user bus: anfs-fn05) is removed first" {
+  POD_EXISTS=1
+  run cmd_up b/ui
+  grep -qxF "podman pod rm -f pod_ui" "$CALLS"
+  # removed before compose ran
+  [ "$(grep -n "pod rm" "$CALLS" | cut -d: -f1)" -lt "$(grep -n "^compose" "$CALLS" | cut -d: -f1)" ]
+
+  # a pod whose containers are there is compose's own: left alone
+  : > "$CALLS"
+  CONTAINERS="ui running"
+  run cmd_up b/ui
+  not grep -q "pod rm" "$CALLS"
 }

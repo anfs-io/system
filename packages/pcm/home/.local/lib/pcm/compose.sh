@@ -233,6 +233,11 @@ PCM_UP_MISSING=""
 _pcm_compose_up() {
   local service="$1"
   PCM_UP_MISSING=""
+  # A pod with none of its containers is a leftover (a failed up; one made on cgroupfs before the
+  # user's D-Bus, which fails every later up with "cgroup is not set": anfs-fn05): made again
+  if [[ -z "$(project_containers "$service" -a)" ]] && ! is_project "$service"; then
+    project_objects_rm "$(svc_name "$service")" || echo "pcm: could not remove what $service's last run left (podman pod ls)" >&2
+  fi
   compose_run "$@" || return
   local name file want have running=0 c st s
   local -a missing=()
