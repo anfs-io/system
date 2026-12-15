@@ -111,7 +111,7 @@ PCM_SHOW_MOUNTS_FORMAT='{{$n := .Name}}{{range .Mounts}}{{$n}}	{{.Source}} -> {{
 # containers with their ports and mounts, or what it declares when nothing is created
 PCM_SHOW_DETAIL="container:Name status version from:- description upstream license url memory toolkit \
 path running_from:- data data_size:- settings state_env:State shadowed_by also_in[] images[image,service] \
-depends_on[container,state] packages[] used_by[container,state] env[]:Reads_env secrets[] provides \
+depends_on[container,state] packages[] plugins[package,dir] used_by[container,state] env[]:Reads_env secrets[] provides \
 ingress{} ingress.hosts[] ingress.service ingress.port ingress.proxy \
 privileges[name,reason] mounts[set,target,read_only?,service] snapshots[name,active?] oneoffs[]:One-offs \
 containers[name,status,ports] container_mounts[container,source,destination,read_only?] \
@@ -197,6 +197,15 @@ cmd_show() {
   local -a pkgdeps=()
   mapfile -t pkgdeps < <(manifest_depends "$id")
   anfs_items packages ${pkgdeps[@]+"${pkgdeps[@]}"}
+  # container.yml plugins: the installed packages that declare it, and the directory pcm mounts
+  local ppath psrc ppkg prel pdir
+  ppath=$(manifest_plugins "$id")
+  if [[ -n "$ppath" ]]; then
+    while IFS='|' read -r psrc ppkg prel pdir; do
+      [[ -n "$ppkg" ]] || continue
+      anfs_entry plugins "$psrc/$ppkg" "${pdir:-missing: $prel}" "dir=${pdir:-}"
+    done < <(plugin_list "$ppath")
+  fi
   for other in ${users[@]+"${users[@]}"}; do
     st=$(name_state "$(svc_name "$other")" "$containers")
     anfs_entry used_by "$other" "$st" "state=$st"

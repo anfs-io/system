@@ -17,7 +17,10 @@ require_relative "app"
 bus = Anfs::Bus.new(config: Anfs::Bus::Config.from_env, status: App.opts[:bus_status])
 poller = Anfs::Poller.new(store: App.opts[:store], hub: App.opts[:hub], bus:).start
 App.opts[:events] = poller.events
-# Re-read a tool's lists as soon as a command run from here has finished.
-App.opts[:jobs] = Anfs::Jobs.new(hub: App.opts[:hub], on_finish: ->(kind) { poller.nudge(kind.tool) })
+# Re-read a tool's lists as soon as a command run from here has finished; a plugin forgets what it
+# read, and its page is refreshed.
+App.opts[:jobs] = Anfs::Jobs.new(hub: App.opts[:hub], on_finish: lambda { |owner|
+  owner.is_a?(Anfs::Plugin) ? owner.changed! : poller.nudge(owner.tool)
+})
 
 run defined?(Unreloader) ? Unreloader : App.freeze.app

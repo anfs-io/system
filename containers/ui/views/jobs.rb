@@ -105,7 +105,7 @@ module Views
         header(class: "page-head") do
           h1 { code { @job.title } }
           render Badge.new(@job.status == "failed" && @job.exit_code ? "failed (exit #{@job.exit_code})" : @job.status)
-          a(href: "/#{@job.key}", class: "muted") { "Back to #{Anfs::KINDS.fetch(@job.key).label.downcase}" }
+          a(href: @job.back.first, class: "muted") { @job.back.last } if @job.back
         end
         pre(class: "output") { @job.output.join("\n") }
       end

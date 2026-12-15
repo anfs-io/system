@@ -185,7 +185,8 @@ RSpec.describe App do
       expect(last_response.body).to match(/value="up">.{0,80}value="web1"/)
     end
 
-    it "offers install or remove on spaces, build on unbuilt or stale images, install on skills partial, missing or replaced" do
+    it "offers install or remove on spaces, build on unbuilt or stale images, " \
+       "install on skills partial, missing or replaced" do
       ok = ->(rows) { Anfs::Result.new(rows:, error: nil, exit_code: 0) }
       store.put("images", ok[[{ "image" => "core/debian-13", "status" => "built", "arch" => "arm64" },
                               { "image" => "core/fedora-44", "status" => "unbuilt", "arch" => nil },
@@ -205,7 +206,8 @@ RSpec.describe App do
       expect(last_response.body.scan(/name="subject" value="([^"]+)"/)).to eq([["core/fedora-44"], ["core/alpine"]])
 
       get "/skills"
-      expect(last_response.body.scan(/value="install">.{0,60}value="([^"]+)"/)).to eq([["pony/ponytail:ponytail"], ["stack/bye"]])
+      expect(last_response.body.scan(/value="install">.{0,60}value="([^"]+)"/))
+        .to eq([["pony/ponytail:ponytail"], ["stack/bye"]])
     end
 
     it "offers nothing on kinds without actions, nor on rows whose status offers none" do

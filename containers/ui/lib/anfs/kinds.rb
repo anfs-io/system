@@ -44,6 +44,9 @@ module Anfs
     # takes -y (core AGENTS.md): the click was the answer.
     def action_command(verb, subject) = [tool, *args[...-1], verb, "-y", subject]
 
+    # Where a command's page (Activity) links back to
+    def back = ["/#{key}", "Back to #{label.downcase}"]
+
     def status = ->(row) { row["status"] || (unset.respond_to?(:call) ? unset[row] : unset) }
 
     # status => what it means, healthiest first.
@@ -220,7 +223,8 @@ module Anfs
                warn: { "partial" => "Installed, but not for every agent or harness folder: Install puts it back." },
                bad: {
                  "missing" => "Recorded, not installed: Install installs it.",
-                 "replaced" => "Something else is where its link goes (npx skills add by hand): Install puts the link back.",
+                 "replaced" => "Something else is where its link goes (npx skills add by hand): " \
+                               "Install puts the link back.",
                  "missing src" => "Its skill is gone from the source: psm prune in a terminal."
                },
                mute: {

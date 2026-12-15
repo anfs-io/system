@@ -64,6 +64,22 @@ RSpec.describe Anfs::Jobs do
     expect(keys.uniq).to contain_exactly("job:#{job.id}", "jobs", "packages")
   end
 
+  it "runs any owner's argv (a plugin's action), under its key, linking back where it says" do
+    tool "chorus", %(echo "ran: $*")
+    owner = Struct.new(:key, :back).new("plugin:items", ["/items", "Back to Items"])
+    queue = hub.subscribe
+
+    job = jobs.command(owner:, verb: "state", subject: "anfs-x", argv: %w[chorus state anfs-x done])
+    expect(finished.pop(timeout: 5)).to eq(owner)
+
+    expect(job).to have_attributes(key: "plugin:items", back: ["/items", "Back to Items"], status: "ok",
+                                   title: "chorus state anfs-x done", output: ["ran: state anfs-x done"])
+    expect(jobs.command(owner:, verb: "state", subject: "anfs-y", argv: %w[chorus nope])).not_to be_nil
+    finished.pop(timeout: 5)
+    sleep 0.05
+    expect(Array.new(queue.size) { queue.pop }).to include("plugin:items", "job:#{job.id}")
+  end
+
   it "gives the newest job per subject of a kind" do
     tool "ppm", "exit 0"
     run(packages, "install", "stack/ruby")

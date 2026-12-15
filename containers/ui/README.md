@@ -16,6 +16,28 @@ Packages are grouped by source, in the sources' order: a row per source (its nam
 
 The accordion is ruby_ui's (rubyui.com) Accordion adapted, not the gem: its components carry Tailwind classes (merged by `tailwind_merge`) and its controller animates with the `motion` npm package, neither of which the ui has. The ui keeps its pattern (an item with an open value, a trigger and an icon, its chevron) in its own Phlex markup and CSS, on a table's `<tbody>` so the groups stay one sortable, filterable table.
 
+## Plugins
+
+Other packages add pages (anfs-skck). A package declares `meta: {ui: {plugin: <dir>}}` in its package.yml (a directory inside it, not under `home/`; stack/chorus's `ui/` is the Items pages); `container.yml`'s `plugins: ui.plugin` has pcm mount each installed one read-only at `/plugins/<source>/<package>` and list them in `ANFS_UI_PLUGINS` (core AGENTS.md "pcm: containers"). Installing or removing one takes `pcm up ui` (the container is recreated). A plugin's directory:
+
+| Path | What |
+|---|---|
+| `plugin.rb` | `Anfs::Plugin.define("items", label: "Items") { ... }`, once (`lib/anfs/plugin.rb`) |
+| `views/` | Phlex, under `Views::<Name>`; loaded before `plugin.rb`, reloaded on change in development as the ui's are |
+| `public/` | served at `/plugins/<name>/`; `index.js` and `plugin.css`, when there, are added to every page |
+| `spec/` | its specs, run with the ui's bundle: `bin/plugin-spec <dir>` |
+
+What `define`'s block gives:
+
+- `nav label, path, count: -> { n }`: entries after the kinds, before Events and Activity; the count (kept 30 s) is shown beside it when not zero; the entry whose path is the longest prefix of the page's is the current one.
+- `routes { |r| ... }`: Roda routing under the plugin's prefix (its name; refused when the ui or a kind has it: `stream events jobs up plugins`, the kinds' keys), inside the host check. The block runs in the app: `plugin` is the plugin, `plugin_page(title, component)` renders a page in the layout (its nav, keys, CSP), `response.set_cookie` keeps a setting per browser.
+- `read(tool, *argv)`: the tool's `--json`, any shape (`Anfs::CLI#read`, beside the list-only `run`), through the toolkit API or from `ANFS_BIN`, kept 15 s and forgotten when a command started from the plugin ends. A tool outside the toolkit is reachable only as its package's `meta.rpc` allows (core AGENTS.md "The toolkit API").
+- `action name { |params| argv or nil }`: a form posted to `/<name>/action` with `verb=<name>` (and `subject`) runs the argv the block returns as a job (Activity lists it; the ui's checks: same origin, local unless `ANFS_UI_REMOTE_ACTIONS=1`); nil, or anything not an array of strings, is 422. The answer is a Turbo Stream into `#plugin-flash` (put `Views::PluginFlash.new` on the page); when the job ends the page is refreshed in place (a Turbo morph, the scroll kept).
+
+What every plugin may use: `Views::Markdown.new(text)` (kramdown; raw HTML in the text is shown as text, `javascript:` and other addresses dropped, ``` fences, task boxes), `Views::Sortable`, `Views::Help`, `Views::Clock`, `Views::PluginFlash`, the filter controller (`key:value` words over a row's `data-tokens`), badges (`badge tone-good|warn|bad|mute`), and the keyboard layer: every page's `<body>` has the `keys` controller (`public/controllers/keys_controller.js`, `public/keys.js`): J/K (and the arrows) move through the page's `data-keys-row` elements (`aria-selected`, a `keys:select` event on the row), Enter opens the selected one (`data-href`, else its first link), `/` goes to the filter, `?` lists the keys, Esc leaves a field, closes a popover or goes to the page's `data-keys-back`; any element with `data-key="s"` (`"mod+k"`, `"mod+shift+."`: ⌘ or Ctrl) and `data-key-label` is clicked by its key, the selected row's first. A plugin's `public/index.js` imports the ui's Stimulus application (`import { application } from "/app.js"`) and registers its controllers as `<name>--<controller>`. A plugin brings no gems: one it needs goes into this Gemfile, reviewed here. One that fails to load is skipped, named on the Overview with its error.
+
+On the host, `ANFS_UI_PLUGINS` is set by hand: `ANFS_UI_PLUGINS=~/.local/share/anfs/sources/stack/packages/chorus/ui bundle exec puma`.
+
 ## Run
 
 ```sh
@@ -93,9 +115,15 @@ Gems are in the image (`/usr/local/bundle`) and puma writes only under `/tmp`, s
 
 ```sh
 bundle exec rspec       # the bus's specs also run against a throwaway nats-server when one is on PATH,
-                        # and sort_spec runs node --test spec/js (sort.js, local_time.js, place.js) when node is
+                        # and sort_spec runs node --test spec/js (sort.js, local_time.js, place.js, keys.js) when node is
 bundle exec rubocop
+# or in the dev image, without the gems on the host:
+podman run --rm -v "$PWD":/app:ro localhost/anfs-ui:dev sh -c 'bundle exec rspec && bundle exec rubocop'
+# a plugin's specs and RuboCop, with this ui's bundle (the dev image; --host: here)
+bin/plugin-spec ~/.local/share/anfs/sources/stack/packages/chorus/ui
 ```
+
+`spec/plugin_helper.rb` is what a plugin's specs require: `plugin_app(dir) { |argv| data }` loads the plugin with its reads answered by a `FakeAPI` (the block gets each request's argv; record the tool's real `--json` as fixtures), `plugin_jobs.started` is what its actions started, `act(path, params)` posts as this machine. The ui's own suite holds the seam with `spec/fixtures/plugins/hello` (nav, route, read, action, assets; `broken` fails to load).
 
 ## Layout
 
@@ -112,8 +140,10 @@ bundle exec rubocop
 | `lib/anfs/container_rows.rb` | Containers kept current from container.* events |
 | `lib/anfs/coordinators.rb` | Each space's coordinator (Spaces' Coordinator column) from `wsm lease list` and lease.* events |
 | `lib/anfs/coalescer.rb`, `event_log.rb` | The 2 s guard for re-renders; the latest events for `/events` |
-| `lib/anfs/jobs.rb` | Commands that change something, run in the background |
-| `views/` | Phlex components; `Views::Sortable` (components.rb) makes a table sortable: `sortable_table(key)`, `sort_header(label, type:, help:)`, cells' `data-sort-value`; `Views::Help` a column's popover; `Views::Clock#clock(time)` writes a time for the browser to show in its zone |
-| `public/` | CSS, the Stimulus controllers (filter, sort, local-time, accordion, help, tip), `sort.js` (how values compare), `local_time.js` (how times show), `place.js` (where a popover or tooltip goes), vendored Turbo 8.0.23 and Stimulus 3.2.2 |
+| `lib/anfs/jobs.rb` | Commands that change something, run in the background: a kind's row action, or any owner's argv (a plugin's) |
+| `lib/anfs/plugin.rb`, `plugin_routes.rb` | Plugins: the loader, `Anfs::Plugin.define`, and the app's side (routes, pages, actions) |
+| `bin/plugin-spec`, `spec/plugin_helper.rb` | A plugin's specs, with the ui's bundle |
+| `views/` | Phlex components (`Views::Markdown`, `Views::PluginNav`, `Views::PluginFlash` for plugins); `Views::Sortable` (components.rb) makes a table sortable: `sortable_table(key)`, `sort_header(label, type:, help:)`, cells' `data-sort-value`; `Views::Help` a column's popover; `Views::Clock#clock(time)` writes a time for the browser to show in its zone |
+| `public/` | CSS, the Stimulus controllers (filter, sort, local-time, accordion, help, tip, keys), `keys.js` (what a key is called), `sort.js` (how values compare), `local_time.js` (how times show), `place.js` (where a popover or tooltip goes), vendored Turbo 8.0.23 and Stimulus 3.2.2 |
 
 To add a kind of asset, add an entry to `KINDS`. To give its rows a button, give the entry an `action`. Nothing else needs to change.

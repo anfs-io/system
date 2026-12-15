@@ -1,0 +1,33 @@
+# frozen_string_literal: true
+
+RSpec.describe Views::Markdown do
+  def html(text) = described_class.new(text).call
+
+  it "renders kramdown: headings, emphasis, code, tables, ``` fences" do
+    out = html("## Plan\n\n*a* `b <c>`\n\n```ruby\nx < 1\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n")
+
+    expect(out).to include('<div class="markdown">', "<h2>Plan</h2>", "<em>a</em>", "<code>b &lt;c&gt;</code>",
+                           "<td>1</td>", "x &lt; 1")
+    expect(out).to match(%r{<pre><code class="language-ruby">x &lt; 1\n</code></pre>})
+  end
+
+  it "shows HTML in the text as text, drops comments, on* attributes and kramdown's raw output" do
+    out = html("hi <b onclick=\"x()\">b</b> <script>alert(1)</script>\n\n<div onmouseover=y>d</div>\n\n<!-- c -->\n\n" \
+               "{::nomarkdown}<img src=x onerror=z>{:/}\n\n*t*{: onclick=\"w()\"}\n")
+
+    expect(out).not_to match(/<(script|b|img)\b|onclick|onmouseover|<!--/)
+    expect(out.scan("<div").size).to eq(1) # its own
+    expect(out).to include("alert(1)", "&lt;img src=x onerror=z&gt;", "<em>t</em>")
+  end
+
+  it "keeps http(s), mailto, paths and anchors in links, and drops any other address" do
+    out = html("[a](javascript:alert(1)) [b](https://x.y) [c](../notes/n.md) [d](#t) [e](mailto:a@b) [f](data:x)")
+
+    expect(out).to include("<a>a</a>", '<a href="https://x.y">b</a>', '<a href="../notes/n.md">c</a>',
+                           '<a href="#t">d</a>', '<a href="mailto:a@b">e</a>', "<a>f</a>")
+  end
+
+  it "shows a task line's box" do
+    expect(html("- [x] T001 done\n- [ ] T002 not\n")).to include("<li>☑ T001 done</li>", "<li>☐ T002 not</li>")
+  end
+end

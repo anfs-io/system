@@ -7,14 +7,19 @@ require "socket"
 
 require_relative "lib/anfs"
 require_relative "views/components"
+require_relative "views/markdown"
+require_relative "views/plugin_nav"
 require_relative "views/layout"
 require_relative "views/overview"
 require_relative "views/panel"
 require_relative "views/jobs"
 require_relative "views/events"
 require_relative "event_stream"
+require_relative "plugin_routes"
 
 class App < Roda
+  include PluginRoutes
+
   # A page on any website can make the browser call localhost. Answering only
   # to our own names stops it reading the inventory through DNS rebinding.
   HOSTS = [
@@ -35,6 +40,9 @@ class App < Roda
   # What the bus delivered lately (the poller's, from config.ru), and whether it is reachable.
   opts[:events] = Anfs::EventLog.new
   opts[:bus_status] = Anfs::BusStatus.new(hub: opts[:hub])
+  # Other packages' pages (ANFS_UI_PLUGINS, pcm's plugins: ui.plugin), their views reloaded in
+  # development as the ui's are
+  opts[:plugins] = Anfs::Plugins.new(reloader: defined?(Unreloader) ? Unreloader : nil)
   # There is no login. Running commands is for whoever is sitting at this
   # machine, unless this says other machines may too.
   opts[:remote_actions] = ENV["ANFS_UI_REMOTE_ACTIONS"] == "1"
@@ -54,6 +62,8 @@ class App < Roda
     csp.form_action :self
     csp.frame_ancestors :none
   end
+  # response.set_cookie: a plugin's setting kept per browser (the Items plugin's project)
+  plugin :cookies, same_site: :strict, http_only: true
   plugin :custom_block_results
   handle_block_result(Phlex::SGML, &:call)
   plugin :not_found do
@@ -69,8 +79,11 @@ class App < Roda
     r.get "stream" do
       next unless (watch = watch(r.params["show"].to_s))
 
+      # A plugin's page: a refresh when its command ends, nothing to render here
+      content = watch.content || -> {}
+
       r.halt [200, EventStream::HEADERS.dup,
-              EventStream.new(hub: opts[:hub], target: watch.target, keys: watch.keys, &watch.content)]
+              EventStream.new(hub: opts[:hub], target: watch.target, keys: watch.keys, &content)]
     end
 
     r.get("events") { page("Events", "events") }
@@ -80,7 +93,15 @@ class App < Roda
       r.get(String) { |id| page("Activity", "job:#{id}") }
     end
 
+    # A plugin's assets: its public/, same origin (the CSP holds)
+    r.on "plugins", String do |name|
+      next unless (plugin = plugins[name]) && File.directory?(plugin.public_dir)
+
+      r.run Rack::Files.new(plugin.public_dir)
+    end
+
     r.on String do |key|
+      next plugin_route(r, plugins[key]) if plugins[key]
       next unless (kind = Anfs::KINDS[key])
 
       r.get(true) { page(kind.label, key) }
@@ -92,6 +113,7 @@ class App < Roda
 
   def store = opts[:store]
   def jobs = opts[:jobs]
+  def plugins = opts[:plugins]
   def bus = opts[:bus_status].current
 
   def watch(show)
@@ -100,12 +122,16 @@ class App < Roda
     when "events" then watch_events
     when "jobs" then Watch.new("jobs", ["jobs"], -> { Views::JobList.new(jobs: jobs.all, may_act: may_act?) })
     when /\Ajob:(\h+)\z/ then watch_job(show, Regexp.last_match(1))
+    when /\Aplugin:([a-z0-9-]+)\z/ then watch_plugin(show, Regexp.last_match(1))
     else watch_kind(Anfs::KINDS[show])
     end
   end
 
   # Every kind and the bus; not the events or the jobs' output, which change far more often.
-  def watch_overview = Watch.new("overview", [*Anfs::KINDS.keys, "bus"], -> { Views::Overview.new(store:, bus:) })
+  def watch_overview
+    Watch.new("overview", [*Anfs::KINDS.keys, "bus"],
+              -> { Views::Overview.new(store:, bus:, plugin_failures: plugins.failures) })
+  end
 
   def watch_events = Watch.new("events", %w[events bus], -> { Views::Events.new(events: opts[:events].all, bus:) })
 
@@ -129,9 +155,13 @@ class App < Roda
     if (kind = Anfs::KINDS[show])
       content = Views::KindPage.new(kind:, panel: content, query: request.params["q"].to_s)
     end
+    layout(title, show, content)
+  end
+
+  def layout(title, show, content)
     nonce = SecureRandom.base64(16)
     content_security_policy.add_style_src(:self, [:nonce, nonce])
-    Views::Layout.new(title:, show:, nonce:, content:)
+    Views::Layout.new(title:, show:, nonce:, content:, nav: Views::PluginNav.new(plugins:, path: request.path))
   end
 
   # Runs the action a row offers, and only that: the verb and subject must be

@@ -242,6 +242,7 @@ url: https://www.postgresql.org
 memory: 512m                                # what it needs; also its limit
 toolkit: write                              # the toolkit API (anfs rpc): read or write; absent, none
 depends: [nats, anfsd]                      # packages it needs on the host; pcm installs them first
+plugins: ui.plugin                          # packages' code it takes: their meta path (below)
 ```
 
 - Every key but `version` is optional; an unknown key is a `pcm validate` error. Nothing anfs
@@ -263,6 +264,17 @@ depends: [nats, anfsd]                      # packages it needs on the host; pcm
   route (chorus decision 20, the person 2026-12-15). (pcm 0.13's optional `x-pcm.mounts`
   `source:`, a host path mounted only when it existed, is gone with it: a mount a service needs
   is required; pcm 0.14.)
+- **`plugins:` is the code other packages add to the service** (`lib/pcm/plugins.sh`, anfs-skck):
+  a path under package.yml's `meta:` (`ui.plugin`). At every `up` (the override is written then)
+  one `ppm list --meta <path> --json` finds the installed packages that declare it (`meta: {ui:
+  {plugin: ui}}`: a directory inside the package, never under `home/`, no `..`), and each one's
+  directory (in its source's clone, links followed) is mounted read-only at
+  `/plugins/<source>/<package>` in every compose service, listed colon-separated in
+  `ANFS_<FIRST>_PLUGINS` (`ANFS_UI_PLUGINS`; empty when none): pcm's own mounts, so no
+  `x-pcm.allow_mounts`. A package installed or removed takes `pcm up` again (the override changed,
+  so compose recreates the container). `pcm show` lists them (`plugins`, with the directory);
+  `validate` errors on a declared directory that is missing or not one a package may declare, and
+  on a `plugins:` that is not a meta path. core/ui takes `ui.plugin` (its README, "Plugins").
 - `pcm list` has `VERSION`; `FROM` (`local`, `source/<alias>`, as pmm's) is `--columns`/`--json`
   only, since `CONTAINER` says it (units/cli/06's L3); its `--json` adds `description`,
   `upstream`, `license`, `url`, `memory`, `toolkit`. `pcm ps` is what runs, a row
@@ -1129,6 +1141,17 @@ the caller's `container.yml` (`toolkit: read|write`, pcm above).
 - **Only the toolkit's tools**: `run[0]` is `anfs` or one of `ANFS_TOOLS`, run from
   `$ANFS_BIN_DIR` (never `PATH`); the rest is an argv, never a shell string or `eval`. Refused:
   `anfs rpc`, any tool's `implode`.
+- **A tool outside the toolkit, declared by its own package** (anfs-skck: stack/chorus for the
+  ui's Items pages): `meta: {rpc: {tool: chorus, read: [list, show, "project list"], write:
+  [state, set]}}`. Only the package of that name may declare it (stack/x cannot widen chorus,
+  nor anyone a toolkit tool), installed (`installed` or `outdated`). Its verbs are explicit: the
+  verb is `run[1]` (a group's, `"project list"`, `run[1]` and `run[2]`) with no option before it,
+  a read as declared (read grant) or a write (write grant only); anything else from that tool is
+  `{"error":"refused: chorus <verb> is not in its package's meta.rpc"}` under either grant. The
+  binary is still `$ANFS_BIN_DIR/<tool>`. The declarations are one `ppm list --meta rpc --json`,
+  cached in `$ANFS_STATE_HOME/rpc/tools` (`tool<TAB>reads<TAB>writes`) and read again when
+  anything in ppm's tracker (`$XDG_STATE_HOME/ppm/installed`) is newer: an install, upgrade or
+  removal. `packages/anfs/tests/rpc-declared.bats`.
 - **The grant**: a read is a tool's `list|ls`, `show`, `status`, `path`, `validate`, `--version`,
   `version` (in a group too, `pmm image list`; through anfs, `anfs package list`), `logs` without
   `-f` (`anfs bus logs`), plus `version`. Everything else is a write, refused under `--grant read` (the default).
@@ -1219,7 +1242,10 @@ This repo (`core/`) contains:
 - `containers/ui/` — anfs-ui, the toolkit's dashboard (Roda, Phlex, Puma), a pcm service the
   `chorus` stack runs (`pcm up ui` on the base). Its `Containerfile` has a `dev` target (Ruby and the gems; compose mounts the
   directory read-only at `/app` and `views/` reload) and a `release` one (the source copied in).
-  Its own suite: `cd containers/ui && bundle exec rspec && bundle exec rubocop`. In a container it
+  Its own suite: `cd containers/ui && bundle exec rspec && bundle exec rubocop` (or in its dev
+  image: `podman run --rm -v $PWD:/app:ro localhost/anfs-ui:dev bundle exec rspec`); a plugin's,
+  `containers/ui/bin/plugin-spec <plugin dir>`. Plugins (other packages' pages, `meta.ui.plugin`)
+  are its README's "Plugins". In a container it
   reaches the tools through the toolkit API (`lib/anfs/rpc.rb`, `ANFS_RPC_URL`/`ANFS_RPC_TOKEN`:
   lists, commands streamed with `yes`); without `ANFS_RPC_URL` it runs them from `ANFS_BIN` (on
   the host). It hears what changes from the bus, as NATS's `reader` (`lib/anfs/bus.rb`, the durable
@@ -1425,7 +1451,10 @@ depends:
   "the packages that provide X to tool Y", from the sources rather than what is installed: vsm's
   onboarding offers its backends with it (`ppm list --all --meta vsm.backend
   --columns=package,value`); chorus's harnesses, psm's skill folders, pdm's providers and pmm's
-  provisioners can ask it the same way.
+  provisioners can ask it the same way. Two such keys are read by core: `meta: {ui: {plugin:
+  <dir>}}`, pages the package adds to core/ui (pcm's `plugins:`, the ui's README "Plugins"), and
+  `meta: {rpc: {tool:, read:, write:}}`, its own tool's verbs `anfs rpc` may run ("The toolkit
+  API").
   Package metadata goes here rather than in a new top-level key, which would be a declared resource.
 
 **How the files are placed: `links:`, `files:`, `platforms:`** (`lib/anfs/manifest.sh`; the same

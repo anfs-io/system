@@ -27,12 +27,14 @@ module Anfs
     KEEP = 50
     MAX_LINES = 2000
 
-    Job = Struct.new(:id, :key, :subject, :verb, :command, :status, :exit_code, :output, :started_at) do
+    # key: the hub key its owner's page follows (a kind's key, plugin:<name>); back: [href, label],
+    # where its page links back to.
+    Job = Struct.new(:id, :key, :subject, :verb, :command, :status, :exit_code, :output, :started_at, :back) do
       def running? = status == RUNNING
       def title = command.join(" ")
     end
 
-    # on_finish is called with the kind once its command has ended.
+    # on_finish is called with the owner (a kind, a plugin) once its command has ended.
     def initialize(hub:, bin_dir: ENV.fetch("ANFS_BIN", File.expand_path("~/.local/bin")), on_finish: nil,
                    rpc: RPC.from_env)
       @hub = hub
@@ -43,11 +45,16 @@ module Anfs
       @jobs = []
     end
 
-    # Nil when the subject already has a command running.
-    def start(kind, verb, subject)
-      return unless (job = claim(kind, verb, subject))
+    # A kind's row action. Nil when the subject already has a command running.
+    def start(kind, verb, subject) = command(owner: kind, verb:, subject:, argv: kind.action_command(verb, subject))
 
-      Thread.new { run(job, kind) }
+    # Any command for an owner (a kind; a plugin's action, argv as the plugin gave it): its key is
+    # the hub key the owner's page follows, its back where the job's page links. Nil when owner's
+    # subject already has a command running.
+    def command(owner:, verb:, subject:, argv:)
+      return unless (job = claim(owner, verb, subject, argv))
+
+      Thread.new { run(job, owner) }
       announce(job)
       job
     end
@@ -61,24 +68,25 @@ module Anfs
 
     private
 
-    def claim(kind, verb, subject)
+    def claim(owner, verb, subject, argv)
       @mutex.synchronize do
-        next if @jobs.any? { it.running? && it.key == kind.key && it.subject == subject }
+        next if @jobs.any? { it.running? && it.key == owner.key && it.subject == subject }
 
-        job = Job.new(SecureRandom.hex(4), kind.key, subject, verb, kind.action_command(verb, subject), RUNNING,
-                      nil, [], Time.now)
+        job = Job.new(SecureRandom.hex(4), owner.key, subject, verb, argv, RUNNING, nil, [], Time.now, owner.back)
         @jobs.unshift(job).slice!(KEEP..)
         job
       end
     end
 
-    def run(job, kind)
+    def run(job, owner)
       @rpc ? remote(job) : local(job)
     rescue StandardError => e # whatever happens, the job must not stay "running"
       append(job, e.message)
       finish(job, nil)
     ensure
-      @on_finish&.call(kind)
+      # The owner first (a plugin forgets what it read), then its page hears the job ended
+      @on_finish&.call(owner)
+      announce(job)
     end
 
     # Own process group: stopping the server from a terminal must not cut an
@@ -119,7 +127,6 @@ module Anfs
         job.exit_code = exit_code
         job.status = FINISHED.fetch(exit_code, FAILED)
       end
-      announce(job)
     end
 
     def announce(job) = ["job:#{job.id}", "jobs", job.key].each { @hub.publish(it) }

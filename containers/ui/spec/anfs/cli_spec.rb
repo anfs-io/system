@@ -42,6 +42,19 @@ RSpec.describe Anfs::CLI do
     expect(cli.run("pim", "list").error).to eq("pim: expected a JSON list")
   end
 
+  it "reads a --json of any shape (a detail view, a plugin's read), here and through the toolkit API" do
+    tool "chorus", %(echo "{\\"args\\":\\"$*\\"}")
+
+    expect(cli.read("chorus", "show", "anfs-x").rows).to eq({ "args" => "show anfs-x --json" })
+
+    api = FakeAPI.new { |request, reply| reply.call({ "exit" => 0, "data" => { "run" => request["run"] } }) }
+    remote = described_class.new(rpc: Anfs::RPC.new(api.url))
+    expect(remote.read("chorus", "show", "anfs-x").rows).to eq({ "run" => %w[chorus show anfs-x] })
+    expect(remote.run("chorus", "show", "anfs-x").error).to eq("chorus: expected a JSON list")
+  ensure
+    api&.close
+  end
+
   it "reports a tool that is not there, as in a container, without running anything" do
     expect(cli.run("nope", "list")).to have_attributes(ok?: false, exit_code: nil,
                                                        error: "nope: #{described_class::UNAVAILABLE}")

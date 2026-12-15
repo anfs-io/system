@@ -22,10 +22,10 @@ module Anfs
     # result) as the line the tool prints for a person
     def self.line(data)
       return data.to_s unless data.is_a?(Hash)
-
       return "  #{data.values_at("item", "status", "detail").compact.join("  ")}" if data.key?("item")
-      return "next: #{data["next"]}" if data.key?("next")
-      return "warning: #{data["warning"]}" if data.key?("warning")
+
+      prefixed = %w[next warning].find { data.key?(it) }
+      return "#{prefixed}: #{data[prefixed]}" if prefixed
 
       text = data["summary"] || data["info"] || data["note"]
       text ? text.to_s : JSON.generate(data.fetch("result", data))
@@ -78,8 +78,10 @@ module Anfs
 
     def read_answer(io)
       each_answer(io) do |answer|
-        next yield(answer["out"]) if block_given? && answer.key?("out") && !answer.key?("exit")
-        next yield(self.class.line(answer["data"])) if block_given? && answer.key?("data") && !answer.key?("exit")
+        if block_given? && !answer.key?("exit")
+          next yield(answer["out"]) if answer.key?("out")
+          next yield(self.class.line(answer["data"])) if answer.key?("data")
+        end
 
         return answer
       end

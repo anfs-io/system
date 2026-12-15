@@ -5,14 +5,17 @@ module Views
   class Overview < Phlex::HTML
     include Sortable
 
-    def initialize(store:, bus:)
+    # plugin_failures: the plugins that did not load (Anfs::Plugins#failures), named with their error
+    def initialize(store:, bus:, plugin_failures: [])
       @store = store
       @bus = bus
+      @plugin_failures = plugin_failures
     end
 
     def view_template
       div(id: "overview") do
         a(href: "/events") { render BusLine.new(bus: @bus) }
+        plugin_failures
         section(class: "tiles") do
           Anfs::KINDS.each_value { |kind| tile(kind, @store[kind.key]) }
         end
@@ -21,6 +24,16 @@ module Views
     end
 
     private
+
+    def plugin_failures
+      @plugin_failures.each do |failure|
+        p(class: "plugin-failure tone-bad") do
+          plain "Plugin not loaded: "
+          code { failure.dir }
+          plain " (#{failure.error})"
+        end
+      end
+    end
 
     def tile(kind, snapshot)
       article(class: "tile") do

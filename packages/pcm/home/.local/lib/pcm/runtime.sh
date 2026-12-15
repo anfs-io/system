@@ -125,6 +125,7 @@ compose_flags() {
   local override key
   override=$(override_file "$service")
   mkdir -p "$(dirname "$override")"
+  plugin_override "$service"
   {
     echo "services:"
     while IFS= read -r key; do
@@ -141,7 +142,7 @@ compose_flags() {
       elif [[ -n "$network" ]]; then
         printf '    networks:\n      - default\n      - %s\n' "$network"
       fi
-      _override_toolkit_env "$service"
+      _override_env "$service"
       _override_mount_sets "$service" "$key"
       _override_memory "$service"
       _override_snapshot_image "$service" "$key"
@@ -162,6 +163,7 @@ _override_mount_sets() {
     esac
   done < <(mount_sets "$svc")
   lines+="$(_override_toolkit_volume "$svc")"$'\n'
+  lines+="${PLUGIN_VOLUMES:-}"
   [[ -n "${lines//$'\n'/}" ]] || return 0
   printf '    volumes:\n%s' "$lines"
 }
@@ -216,10 +218,19 @@ toolkit_token() {
 _override_toolkit_env() {
   [[ -n "$(toolkit_grant "$1")" ]] || return 0
   if _toolkit_macos; then
-    printf '    environment:\n      ANFS_RPC_URL: "tcp://host.containers.internal:%s"\n      ANFS_RPC_TOKEN: "${ANFS_RPC_TOKEN:-}"\n' "$(toolkit_port)"
+    printf '      ANFS_RPC_URL: "tcp://host.containers.internal:%s"\n      ANFS_RPC_TOKEN: "${ANFS_RPC_TOKEN:-}"\n' "$(toolkit_port)"
   else
-    printf '    environment:\n      ANFS_RPC_URL: "unix:///run/anfs/rpc.sock"\n'
+    printf '      ANFS_RPC_URL: "unix:///run/anfs/rpc.sock"\n'
   fi
+}
+
+# The override's one environment: block for service $1: the toolkit's and the plugins' (PLUGIN_ENV,
+# from plugin_override)
+_override_env() {
+  local lines
+  lines="$(_override_toolkit_env "$1")"$'\n'"${PLUGIN_ENV:-}"
+  [[ -n "${lines//$'\n'/}" ]] || return 0
+  printf '    environment:\n%s' "$lines"
 }
 
 _override_toolkit_volume() {

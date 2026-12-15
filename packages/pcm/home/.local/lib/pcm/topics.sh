@@ -87,6 +87,7 @@ A service's container.yml beside its compose.yml says what it is:
   url: https://www.postgresql.org
   memory: 512m                              # what it needs; also its limit
   depends: [nats, anfsd]                    # packages it needs on the host
+  plugins: ui.plugin                        # packages' code it takes (meta: path)
 
 Every key but version is optional; an unknown one is a validate error.
 depends: names packages as a package's depends: does (bare: every layer;
@@ -94,6 +95,12 @@ source/name: that one), in its own source or a lower one. pcm up, install and
 run have ppm install them first (ppm install --if-missing --by
 container:<id>), so whatever it needs from them is there before it starts;
 pcm remove lets go of them (each removed once nobody else asks for it).
+plugins: is a path under package.yml's meta: (ui.plugin); every installed
+package that declares it (meta: {ui: {plugin: ui}}, a directory inside the
+package, not home/) has it mounted read-only at /plugins/<source>/<package>,
+listed in ANFS_<FIRST>_PLUGINS (ANFS_UI_PLUGINS); pcm show lists them, and
+validate errors on one whose directory is missing. A package installed or
+removed takes pcm up again.
 memory: is each of its containers' limit whatever compose says (a different
 mem_limit is an error), and `pcm up` checks there is room for it: on Linux in
 the host's available memory, on macOS in the podman machine beside what

@@ -1,7 +1,10 @@
-version: 0.5.0
+version: 0.6.0
 description: anfs-ui, the toolkit's dashboard (Roda, Phlex, Puma)
 upstream: docker.io/library/ruby:4.0.7-slim
 toolkit: write
 # The bus it follows: pcm installs these (ppm install --if-missing --by container:core/ui) before
 # the ui starts. core/nats makes the reader password compose.yml mounts; core/anfsd makes the stream.
 depends: [nats, anfsd]
+# Other packages' pages (anfs-skck): pcm mounts every installed package's meta.ui.plugin directory
+# read-only at /plugins/<source>/<package> and lists them in ANFS_UI_PLUGINS (stack/chorus: Items).
+plugins: ui.plugin

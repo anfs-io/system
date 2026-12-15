@@ -36,16 +36,20 @@ module Anfs
       @rpc = rpc
     end
 
-    def run(tool, *) = @rpc ? remote(tool, *) : local(tool, *)
+    # A list: rows is an array, anything else is a failure
+    def run(tool, *) = @rpc ? remote(tool, *, list: true) : local(tool, *, list: true)
+
+    # A tool's --json of any shape (a detail view, a plugin's read): rows is the value as parsed
+    def read(tool, *) = @rpc ? remote(tool, *, list: false) : local(tool, *, list: false)
 
     private
 
-    def local(tool, *)
+    def local(tool, *argv, list:)
       path = File.join(@bin_dir, tool)
       return failure("#{tool}: #{UNAVAILABLE}", nil) unless File.executable?(path)
 
-      out, err, status = capture(path, *, "--json")
-      status.success? ? parse(tool, out) : failure(err.strip, status.exitstatus)
+      out, err, status = capture(path, *argv, "--json")
+      status.success? ? rows(tool, JSON.parse(out), list:) : failure(err.strip, status.exitstatus)
     rescue JSON::ParserError
       failure("#{tool}: output was not JSON", 0)
     rescue Timeout
@@ -55,19 +59,20 @@ module Anfs
     end
 
     # The API adds --json and ANFS_LOG=off to a read itself.
-    def remote(tool, *)
-      answer = @rpc.call({ run: [tool, *] })
+    def remote(tool, *argv, list:)
+      answer = @rpc.call({ run: [tool, *argv] })
       return failure(answer["error"].to_s, answer["exit"], answer["command"]) if answer["error"] || answer["exit"] != 0
+      return failure("#{tool}: output was not JSON", 0) unless list || answer.key?("data")
 
-      rows(tool, answer["data"])
+      rows(tool, answer["data"], list:)
     rescue RPC::Error => e
       failure(e.message, nil)
     end
 
-    def parse(tool, out) = rows(tool, JSON.parse(out))
+    def rows(tool, rows, list: true)
+      return Result.new(rows:, error: nil, exit_code: 0) if !list || rows.is_a?(Array)
 
-    def rows(tool, rows)
-      rows.is_a?(Array) ? Result.new(rows:, error: nil, exit_code: 0) : failure("#{tool}: expected a JSON list", 0)
+      failure("#{tool}: expected a JSON list", 0)
     end
 
     def failure(message, exit_code, command = nil)

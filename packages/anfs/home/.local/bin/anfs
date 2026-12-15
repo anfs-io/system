@@ -874,6 +874,14 @@ _tilde() { anfs_display "$1"; }
 # command a 77 names is the request's, without the --json. Every run has stdin
 # /dev/null, ANFS_RPC=1 (no terminal: confirm and sudo exit 77) and ANFS_RPC_TIMEOUT seconds
 # (60; a stream has none).
+#
+# A tool outside the toolkit (stack's chorus) is reachable when its own package declares it,
+# with its verbs explicit: meta: {rpc: {tool: chorus, read: [list, show], write: [state, set]}}.
+# Only the package of that name may (a package cannot widen another tool, nor a toolkit tool); a
+# verb is argv[1] (or "group verb", argv[1] and [2]), with no option before it; anything else
+# from that tool is refused under either grant. The declarations are `ppm list --meta rpc`'s,
+# installed packages only, cached in $ANFS_STATE_HOME/rpc/tools and read again when ppm's
+# tracker ($XDG_STATE_HOME/ppm/installed) has changed since.
 
 RPC_GROUPS=" agents bus file image inbox iso lease link machine network repo skill snapshot src "
 RPC_READ=" list ls show status path validate --version version rules match "
@@ -922,20 +930,72 @@ _rpc_verb() {
   done
 }
 
+# The declared tools (meta.rpc), into RPC_DECL_READ and RPC_DECL_WRITE: tool => " verb ... "
+# (a group's verb as group:verb). From the cache, made again when ppm's tracker is newer.
+_rpc_declared() {
+  [[ -z "${RPC_DECL_LOADED:-}" ]] || return 0
+  RPC_DECL_LOADED=1
+  declare -gA RPC_DECL_READ=() RPC_DECL_WRITE=()
+  local cache="$ANFS_STATE_HOME/rpc/tools" tracker="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"
+  local tool rv wv
+  if [[ ! -f "$cache" ]] || { [[ -d "$tracker" ]] && [[ -n "$(find "$tracker" -newer "$cache" -print -quit 2>/dev/null)" ]]; }; then
+    _rpc_declared_build "$cache" || return 0
+  fi
+  while IFS=$'\t' read -r tool rv wv; do
+    [[ "$tool" =~ ^[a-z][a-z0-9-]*$ && " anfs $ANFS_TOOLS " != *" $tool "* ]] || continue
+    RPC_DECL_READ[$tool]=" $rv " RPC_DECL_WRITE[$tool]=" $wv "
+  done < "$cache"
+}
+
+# Write the cache: one line per installed package that declares meta.rpc for its own name,
+# "tool<TAB>read verbs<TAB>write verbs" (space-separated; "group verb" as group:verb)
+_rpc_declared_build() {
+  local cache="$1" json
+  [[ -x "$ANFS_BIN_DIR/ppm" ]] || return 1
+  json=$(ANFS_LOG=off "$ANFS_BIN_DIR/ppm" list --meta rpc --json </dev/null 2>/dev/null) || return 1
+  mkdir -p "${cache%/*}"
+  printf '%s' "$json" | yq -p json -o tsv '
+    .[] | select(.status == "installed" or .status == "outdated") | . as $p
+    | (.value | from_yaml) as $v | select(($v | tag) == "!!map" and $v.tool == ($p.package | sub(".*/"; "")))
+    | [$v.tool,
+       ([($v.read // [])[] | tostring | sub(" +"; ":")] | join(" ")),
+       ([($v.write // [])[] | tostring | sub(" +"; ":")] | join(" "))]' > "$cache.$$" 2>/dev/null ||
+    { rm -f "$cache.$$"; return 1; }
+  mv "$cache.$$" "$cache"
+}
+
 # Run RPC_ARGV and answer. Usage: _rpc_run <stream> <yes>
 _rpc_run() {
-  local stream="$1" yes="$2" tool="${RPC_ARGV[0]:-}" bin read=false rc=0 i
+  local stream="$1" yes="$2" tool="${RPC_ARGV[0]:-}" bin read=false rc=0 i declared=false
   local -a args=("${RPC_ARGV[@]:1}")
-  [[ "$tool" =~ ^[a-z]+$ && " anfs $ANFS_TOOLS " == *" $tool "* ]] ||
-    { _rpc_error "not a toolkit tool: $tool (anfs ${ANFS_TOOLS})"; return 0; }
+  if [[ "$tool" =~ ^[a-z][a-z0-9-]*$ && " anfs $ANFS_TOOLS " != *" $tool "* ]]; then
+    _rpc_declared
+    [[ -z "${RPC_DECL_READ[$tool]+x}" ]] || declared=true
+  fi
+  [[ "$tool" =~ ^[a-z]+$ && " anfs $ANFS_TOOLS " == *" $tool "* ]] || $declared ||
+    { _rpc_error "not a toolkit tool: $tool (anfs ${ANFS_TOOLS}, or a package's meta.rpc)"; return 0; }
   bin="$ANFS_BIN_DIR/$tool"
   [[ -x "$bin" && ! -d "$bin" ]] || { _rpc_error "$tool is not installed"; return 0; }
-  _rpc_verb "$tool" ${args[@]+"${args[@]}"}
+  if $declared; then
+    # Its declared verbs only, as argv[1] (or argv[1] argv[2] for a group's)
+    local v1="${args[0]:-}" v2="${args[1]:-}"
+    RPC_VERB=$v1
+    if [[ "$v1" == --version || "${RPC_DECL_READ[$tool]}" == *" $v1 "* ]]; then read=true
+    elif [[ "${RPC_DECL_WRITE[$tool]}" == *" $v1 "* ]]; then :
+    elif [[ -n "$v2" && "${RPC_DECL_READ[$tool]}" == *" $v1:$v2 "* ]]; then read=true RPC_VERB="$v1 $v2"
+    elif [[ -n "$v2" && "${RPC_DECL_WRITE[$tool]}" == *" $v1:$v2 "* ]]; then RPC_VERB="$v1 $v2"
+    else
+      _rpc_error "refused: $tool ${v1:-(no verb)} is not in its package's meta.rpc"
+      return 0
+    fi
+  else
+    _rpc_verb "$tool" ${args[@]+"${args[@]}"}
+    [[ "$tool $RPC_VERB" != "anfs rpc" ]] || { _rpc_error "refused: anfs rpc"; return 0; }
+    [[ -z "$RPC_VERB" || "$RPC_READ" != *" $RPC_VERB "* ]] || read=true
+    if [[ "$RPC_VERB" == logs && " ${args[*]} " != *" -f "* && " ${args[*]} " != *" --follow "* ]]; then read=true; fi
+    [[ -n "$RPC_VERB" ]] || read=true   # the tool's help
+  fi
   [[ "$RPC_VERB" != implode ]] || { _rpc_error "refused: implode"; return 0; }
-  [[ "$tool $RPC_VERB" != "anfs rpc" ]] || { _rpc_error "refused: anfs rpc"; return 0; }
-  [[ -z "$RPC_VERB" || "$RPC_READ" != *" $RPC_VERB "* ]] || read=true
-  if [[ "$RPC_VERB" == logs && " ${args[*]} " != *" -f "* && " ${args[*]} " != *" --follow "* ]]; then read=true; fi
-  [[ -n "$RPC_VERB" ]] || read=true   # the tool's help
   if ! $read && [[ "$RPC_GRANT" != write ]]; then
     _rpc_error "refused: a write request (${RPC_VERB}) under --grant read"
     return 0
