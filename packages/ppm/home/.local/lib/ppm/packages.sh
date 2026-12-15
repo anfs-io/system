@@ -391,6 +391,28 @@ meta_mark_installed() {
   _tracker_write "$tracker" "$text" || { ppm_fail "could not write $tracker"; return 1; }
 }
 
+# Mark an installed package's hooks as failed (anfs-2y2l): its tracker keeps what was placed, so
+# remove undoes it, and says why; ppm list's status is then failed, and the next install (a
+# dependency, --if-missing, a stack's) does it again rather than leave it as installed. The next
+# install that passes writes the tracker anew, without it.
+# Usage: meta_mark_failed <repo_name> <package_name> <why>
+meta_mark_failed() {
+  local tracker out
+  tracker=$(_tracker_path "$1" "$2")
+  [[ -s "$tracker" ]] || return 0
+  out=$(W="$3" yq '.failed = strenv(W)' "$tracker") || return 1
+  _tracker_write "$tracker" "$out"$'\n'
+}
+
+# Whether a tracker file says its install's hooks failed (a read, not yq: once per package in a
+# list)
+_tracker_failed() {
+  local line
+  [[ -f "$1" ]] || return 1
+  while IFS= read -r line; do [[ "$line" != failed:* ]] || return 0; done < "$1"
+  return 1
+}
+
 # Record a path a resource handler created, so remove can find it without re-reading package.yml
 # (the package directory may be gone by then). Seeds the tracker when the handler runs before
 # meta_mark_installed has written one, which is the normal order on a first install (a seed has no
@@ -599,7 +621,8 @@ _list_about() {
 
 # The state of "repo/pkg" as ppm list says it, into PPM_LS_STATUS, PPM_LS_HAVE (the installed
 # version) and PPM_LS_SRC (the source's): installed (the source's version is the tracker's, or not
-# newer), outdated (the source's is newer), gone (installed, and no source has the package any
+# newer), outdated (the source's is newer), failed (its hooks failed: the next install does it
+# again), gone (installed, and no source has the package any
 # more: ppm remove takes it away from its tracker) or empty (not installed). ppm upgrade asks the
 # same (its packages are ppm list --status=outdated's rows).
 _list_status() {
@@ -609,6 +632,8 @@ _list_status() {
   PPM_LS_HAVE=$(_installed_version "$PPM_INSTALLED_DIR/$1.yml")
   if [[ ! -f "$meta" ]]; then
     PPM_LS_STATUS=gone
+  elif _tracker_failed "$PPM_INSTALLED_DIR/$1.yml"; then
+    PPM_LS_STATUS=failed
   elif [[ -n "$PPM_LS_SRC" && "$PPM_LS_SRC" != "$PPM_LS_HAVE" && "$PPM_LS_SRC" != "?" \
         && "$(printf '%s\n%s\n' "$PPM_LS_HAVE" "$PPM_LS_SRC" | sort -V | tail -n1)" == "$PPM_LS_SRC" ]]; then
     PPM_LS_STATUS=outdated

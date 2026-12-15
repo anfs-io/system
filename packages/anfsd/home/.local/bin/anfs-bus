@@ -482,7 +482,7 @@ _bus_say() {
 }
 
 cmd_start() {
-  local s
+  local s rc=0
   _bus_svcs "${1:-}"
   for s in "${SVCS[@]}"; do _bus_need "$s"; done
   for s in "${SVCS[@]}"; do
@@ -490,9 +490,9 @@ cmd_start() {
     anfs_service_state "$REPLY"
     if [[ "$REPLY" == running\ * ]]; then _bus_say "$s" "already running"; continue; fi
     _bus_spec "$s"
-    anfs_service_load "$REPLY"
-    _bus_say "$s" started
+    if anfs_service_load "$REPLY"; then _bus_say "$s" started; else _bus_say "$s" failed; rc=1; fi
   done
+  return $rc
 }
 
 cmd_stop() {
@@ -507,7 +507,7 @@ cmd_stop() {
 }
 
 cmd_restart() {
-  local s
+  local s rc=0
   _bus_svcs "${1:-}"
   for s in "${SVCS[@]}"; do _bus_need "$s"; done
   for s in "${SVCS[@]}"; do
@@ -519,9 +519,9 @@ cmd_restart() {
       anfs_bus_anfsd_unit || anfs_die "no anfsd to run${ANFSD_BIN:+: ANFSD_BIN=$ANFSD_BIN is not an executable file} (ppm install core/anfsd)"
     fi
     _bus_spec "$s"
-    anfs_service_load "$REPLY"
-    _bus_say "$s" restarted
+    if anfs_service_load "$REPLY"; then _bus_say "$s" restarted; else _bus_say "$s" failed; rc=1; fi
   done
+  return $rc
 }
 
 cmd_reload() {

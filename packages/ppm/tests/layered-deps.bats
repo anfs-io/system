@@ -292,3 +292,28 @@ core_layer_first() {
   ANFS_VERBOSE=true run cmd_install core/base
   [[ "$output" == *"                brew: SHA256 mismatch"* ]]
 }
+
+@test "a package whose hooks failed is failed in its tracker and ppm list, and the next install does it again (anfs-2y2l)" {
+  export ANFS_STATE_HOME="$BATS_TEST_TMPDIR/anfs-state"
+  echo "post_install() { echo 'no systemd user manager' >&2; return 1; }" > "$ANFS_SOURCES_HOME/core/packages/base/install.sh"
+  run cmd_install core/app
+  [[ "$output" == *"  core/base     failed     its install hooks exited 1"* ]]
+  [ "$(yq -r '.failed' "$PPM_INSTALLED_DIR/core/base.yml")" = "its install hooks exited 1" ]
+  _list_status core/base
+  [ "$PPM_LS_STATUS" = failed ]
+  # the next install of what depends on it (base not named): base again, not "left as is"
+  echo "post_install() { echo base >> \"$MARK\"; }" > "$ANFS_SOURCES_HOME/core/packages/base/install.sh"
+  run cmd_install core/app
+  [[ "$output" == *"  core/base     reinstalled"* ]]
+  grep -qx base "$MARK"
+  [ "$(yq -r '.failed // "none"' "$PPM_INSTALLED_DIR/core/base.yml")" = none ]
+  _list_status core/base
+  [ "$PPM_LS_STATUS" = installed ]
+  # --if-missing (a stack's claim, pcm's depends:) does it again too
+  echo "post_install() { return 1; }" > "$ANFS_SOURCES_HOME/core/packages/base/install.sh"
+  run cmd_install core/base
+  : > "$MARK"
+  echo "post_install() { echo base >> \"$MARK\"; }" > "$ANFS_SOURCES_HOME/core/packages/base/install.sh"
+  if_missing=true run cmd_install core/base
+  grep -qx base "$MARK"
+}

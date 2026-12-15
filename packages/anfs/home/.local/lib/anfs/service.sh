@@ -17,8 +17,10 @@
 # Restart=on-failure, RestartSec=5. Normal priority on both: no ProcessType, Nice= or IO class,
 # since anfsd's runs (an agent, its verify: and tests) inherit what the service gets.
 #
-# Loading never fails an install: no GUI session or no systemd user manager is a warning (launchd
-# loads the agent at the next login). Unloading is done only when this HOME's unit file exists
+# On macOS no GUI session is a warning and success (launchd loads the agent at the next login). On
+# Linux a unit that could not be enabled and started is a failure (exit 1, the reason on stderr):
+# with no systemd user manager nothing would ever start it, and an install that said installed
+# would be skipped by the next one (anfs-2y2l). Unloading is done only when this HOME's unit file exists
 # (the launchd label is per user, not per HOME: a test's HOME must not unload the real one).
 # launchctl and systemctl are called through _anfs_svc_launchctl/_systemctl, and the platform is
 # ANFS_SERVICE_OS (macos, linux) when set, so tests stub them.
@@ -121,8 +123,8 @@ _anfs_svc_loaded() {
   _anfs_svc_launchctl print "gui/$(id -u)/${_sl[label]}" >/dev/null 2>&1
 }
 
-# Load (and so start) <spec>; one already running is restarted (a new binary or config). Never
-# fails: a warning.
+# Load (and so start) <spec>; one already running is restarted (a new binary or config). macOS:
+# never fails (a warning). Linux: 1 when it could not be enabled or started, saying why.
 anfs_service_load() {
   local -n _sv="$1"
   anfs_service_file "$1"
@@ -139,11 +141,15 @@ anfs_service_load() {
     echo "anfs: could not load ${_sv[label]} (no GUI session?); it loads at the next login" >&2
     return 0
   else
-    command -v systemctl >/dev/null 2>&1 &&
-      _anfs_svc_systemctl daemon-reload 2>/dev/null &&
-      _anfs_svc_systemctl enable "${_sv[unit]}" 2>/dev/null &&
-      _anfs_svc_systemctl restart "${_sv[unit]}" 2>/dev/null ||
-      { echo "anfs: could not enable ${_sv[unit]} (no systemd user manager?); later: systemctl --user enable --now ${_sv[unit]}" >&2; return 0; }
+    if ! command -v systemctl >/dev/null 2>&1 || ! _anfs_svc_systemctl daemon-reload 2>/dev/null; then
+      echo "anfs: could not enable ${_sv[unit]}: no systemd user manager (log in as the user, or loginctl enable-linger $(id -un), then install again)" >&2
+      return 1
+    fi
+    if ! _anfs_svc_systemctl enable "${_sv[unit]}" 2>/dev/null || ! _anfs_svc_systemctl restart "${_sv[unit]}" 2>/dev/null; then
+      echo "anfs: could not start ${_sv[unit]} (systemctl --user status ${_sv[unit]}; journalctl --user -u ${_sv[unit]})" >&2
+      return 1
+    fi
+    return 0
   fi
 }
 

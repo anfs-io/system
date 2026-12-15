@@ -213,11 +213,14 @@ systemctl --user restart anfs-nats.service" ]
   [ ! -e "$PLIST" ]
 }
 
-@test "no user manager or GUI session: the install goes on, with a warning" {
+@test "Linux, no user manager: the install fails, saying why and how (anfs-2y2l); macOS, no GUI session: a warning" {
   FAIL=1 ANFS_SERVICE_OS=linux run hook post_install
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"could not enable anfs-nats.service"* ]]
+  [[ "$output" == *"could not enable anfs-nats.service: no systemd user manager (log in as the user, or loginctl enable-linger"* ]]
+  [[ "$output" == *"FAIL: the bus's service anfs-nats.service is not running"* ]]
   [ -f "$UNIT" ]
+  FAIL=1 ANFS_SERVICE_OS=macos run hook post_install
+  [[ "$output" == *"could not load io.anfs.nats (no GUI session?); it loads at the next login"* ]]
+  [[ "$output" != *FAIL* ]]
 }
 
 @test "post_remove: unloaded, the unit and the links deleted; STATE and DATA kept" {

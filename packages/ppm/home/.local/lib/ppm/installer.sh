@@ -136,7 +136,8 @@ _ppm_hooks() {
 # Take out of RESOLVE_ORDER/RESOLVE_DIRS the dependencies already satisfied: a name none of
 # EXPANDED_PACKAGES names whose every resolved layer is installed and current (the tracker's
 # version is the source's). Its links, hooks and tracker are left as they are; -r installs it again.
-# A name whose layers are not all installed, or one of them outdated, is installed whole.
+# A name whose layers are not all installed, or one of them outdated or failed (its hooks), is
+# installed whole.
 # --if-missing (if_missing) leaves a name asked for as it is too when every layer is installed, at
 # any version: the caller asks for it to be there, and its claim is recorded (by.sh) as for a
 # satisfied dependency.
@@ -162,6 +163,8 @@ _drop_satisfied_deps() {
       want=$(_installed_version "$dir/package.yml")
       if $named; then [[ -n "$have" ]] || satisfied=false
       else [[ -n "$have" && "$have" == "$want" ]] || satisfied=false; fi
+      # a layer whose hooks failed is not there yet (anfs-2y2l): installed again
+      ! _tracker_failed "$PPM_INSTALLED_DIR/${RESOLVE_ORDER[$layer]}.yml" || satisfied=false
       layer=$((layer + 1))
     done
     if $satisfied && $named; then
@@ -275,6 +278,7 @@ install_single_package() {
     [[ "$manager" == "brew" ]] && new_brew="$new" || new_cask="$new"
   done
   meta_mark_installed "$repo_name" "$pkg_name" "$pkg_dir" "$STOWED_FILES" "$new_brew" "$new_cask" "$STOWED_SRCS"
+  (( hook_rc == 0 )) || meta_mark_failed "$repo_name" "$pkg_name" "$why"
   _ppm_emit_installed "$repo_name" "$pkg_name" "$ppm_ev_from"
   # its line: what happened, the version (a hook that failed: the tracker is written as before,
   # and the line says so, with the hook's last lines and the log)

@@ -35,7 +35,7 @@ post_install() {
     ppm_fail "ANFSD_BIN=$ANFSD_BIN is not an executable file"
     return
   fi
-  anfs_service_load ANFS_BUS_SVC_ANFSD
+  anfs_service_load ANFS_BUS_SVC_ANFSD || { ppm_fail "anfsd's service anfsd.service is not running (above): the install is not done; ppm install core/anfsd tries again"; return; }
   user_message "anfsd ships the event log to NATS (${ANFS_BUS_ANFSD_FROM:-release}); anfs bus status"
 }
 

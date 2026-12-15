@@ -363,6 +363,16 @@ systemctl --user stop anfs-nats.service" ]
   [ "$status" -eq 69 ]
 }
 
+@test "Linux: a service systemd could not start is failed, exit 1, not started (anfs-2y2l)" {
+  installed linux
+  printf '#!/usr/bin/env bash\necho "systemctl $*" >> "$STUB/svc.log"\n[[ "$2" != restart ]]\n' > "$T/bin/systemctl"
+  ANFS_SERVICE_OS=linux bus start anfsd
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"anfsd: started"* ]]
+  [[ "$output$stderr" == *"could not start anfsd.service"* ]]
+  [[ "$output$stderr" == *"anfsd: failed"* ]]
+}
+
 @test "logs: the files on macOS, the journal on Linux; -f follows" {
   installed
   printf 'n1\nn2\n' > "$NS/nats-server.log"
