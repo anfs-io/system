@@ -142,6 +142,25 @@ services: {x: {image: a}}" compose.yaml
   [[ "$output" == *"up needs a <service>; or run it where a compose.yml is"* ]]
 }
 
+@test "build: none named is the project; <project>/<service> is compose's argument" {
+  project "$P" 'services:
+  web:
+    build: .
+  tests:
+    build: {context: ., dockerfile: Tests.Containerfile}'
+  cd "$P/src"
+  load_sources
+  run cli_call build </dev/null
+  [ "$status" -eq 0 ]
+  local f
+  f=$(cd -P "$P" && pwd)/compose.yml
+  [ "$(tail -n1 "$COMPOSE_LOG")" = "-p myapp -f $f -f $PCM_CACHE_HOME/projects/myapp.override.yml build" ]
+  [[ "$output" =~ @/myapp\ +built ]]
+  run cli_call build myapp/tests </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$(tail -n1 "$COMPOSE_LOG")" == *" build tests" ]]
+}
+
 @test "validate: a project's volumes are Compose's, its variables its .env; only an anonymous volume is refused" {
   project "$P" 'services:
   web:
@@ -163,6 +182,25 @@ volumes:
   run cli_call validate </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"anonymous volume; name it (a top-level volumes: entry, made as <project>_<name>)"* ]]
+}
+
+@test "validate: a variable in another's default is refused with its line (podman-compose cannot read it); \$\$ and comments are not" {
+  project "$P" 'services:
+  web:
+    image: docker.io/library/nginx:alpine
+    # ${A:-${B}} in a comment is nothing
+    command: ["sh", "-c", "echo $${A:-$${B}}"]
+    volumes:
+      - ${DATA:-${HOME}/x}:/data
+    environment:
+      E: ${A:-${B}/y}'
+  cd "$P"
+  load_sources
+  run cli_call validate </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"compose.yml line 7: '- \${DATA:-\${HOME}/x}:/data' has a variable in another's default, which podman-compose cannot read"* ]]
+  [[ "$output" == *"compose.yml line 9: 'E: \${A:-\${B}/y}'"* ]]
+  [[ "$output" != *"line 4"* && "$output" != *"line 5"* ]]
 }
 
 @test "x-pcm.depends_on: a project names anything in the catalog; nothing in the catalog finds the project" {

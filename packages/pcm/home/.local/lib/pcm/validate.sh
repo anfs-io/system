@@ -112,6 +112,20 @@ check_env() {
   return 0
 }
 
+# A variable inside another's default (${A:-${B}/x}) is Compose's, but podman-compose (pcm's
+# runner) does not read it: a volume becomes "volume [...] not defined in top level" and any
+# other value is left half-expanded (${B/x}). Refused with the line, before compose sees it.
+check_nested_vars() {
+  local svc="$1" n line
+  while IFS=: read -r n line; do
+    [[ -n "$n" ]] || continue
+    line="${line#"${line%%[![:space:]]*}"}"
+    [[ "$line" != "#"* ]] || continue
+    v_error "$svc" "$(basename "$(compose_file "$svc")") line $n: '$line' has a variable in another's default, which podman-compose cannot read; make the default a plain value"
+  done < <(sed 's/\$\$//g' "$(compose_file "$svc")" | grep -nE '\$\{[^}]*\$\{' || true)
+  return 0
+}
+
 # Volumes must be bind mounts under ${PCM_VOLUMES_HOME}/<service>/,
 # or read-only mounts from the service directory
 check_volumes() {
@@ -417,6 +431,7 @@ validate_services() {
     check_env "$svc"
     check_manifest "$svc"
     check_project_name "$svc"
+    check_nested_vars "$svc"
     check_volumes "$svc"
     check_privileges "$svc"
     check_mount_sets "$svc"

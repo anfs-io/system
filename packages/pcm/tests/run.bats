@@ -58,7 +58,7 @@ podman() {
         else [[ -z "$NETWORKS" ]] || printf '%s\n' $NETWORKS; fi
       fi
       return 0 ;;
-    rm) return 0 ;;
+    rm|rmi) return 0 ;;
     unshare) shift; command "$@" ;;
     *) return 1 ;;
   esac
@@ -108,6 +108,61 @@ run_override() { yq "$1" "$PCM_CACHE_HOME/$2.run.override.yml"; }
   load_sources
   FAKE_RC=3 run cli_call run app -- false </dev/null
   [ "$status" -eq 3 ]
+}
+
+@test "a command's non-zero exit: its status, without podman compose's own Error: executing line" {
+  define "$T/src/a/containers" app
+  load_sources
+  printf '#!/usr/bin/env bash\necho "the command said no" >&2\necho "Error: executing /opt/homebrew/bin/podman-compose -p app run --rm -T app false: exit status 3" >&2\nexit 3\n' > "$T/bin/compose"
+  run cli_call run app -- false </dev/null
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"the command said no"* ]]
+  [[ "$output" != *"Error: executing"* ]]
+}
+
+@test "a built image not there yet is built first, quietly (the run's log; -v shows it); one that is there is not" {
+  export ANFS_STATE_HOME="$T/anfs/state"
+  define "$T/src/a/containers" app 'services:
+  app:
+    build: .'
+  load_sources
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "$COMPOSE_LOG"\n[[ "$*" != *" build "* ]] || echo "STEP 1/9: FROM alpine"\n' > "$T/bin/compose"
+  run cli_call run app -- true </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$(sed -n 1p "$COMPOSE_LOG")" == *" build app" ]]
+  [[ "$(run_line)" == *" run --name app-run-"* ]]
+  [[ "$output" == *"building app of a/app"* ]]
+  [[ "$output" != *"STEP 1/9"* ]]
+  grep -q "STEP 1/9" "$T"/anfs/state/runs/pcm-*.log
+  ANFS_VERBOSE=1 run cli_call run app -- true </dev/null
+  [[ "$output" == *"    STEP 1/9"* ]]
+  # there: podman has app_app (podman-compose's name for it)
+  podman() { echo "$*" >> "$CALLS"; [[ "$1 $2 $3" == "image exists app_app" ]]; }
+  : > "$COMPOSE_LOG"
+  run cli_call run app -- true </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(wc -l < "$COMPOSE_LOG")" -eq 1 ]
+}
+
+@test "build: the services with build:, a line each, compose's output in the run's log; pulled ones are skipped" {
+  export ANFS_STATE_HOME="$T/anfs/state"
+  define "$T/src/a/containers" app 'services:
+  app:
+    build: .'
+  define "$T/src/a/containers" stock
+  echo "version: 0.1.0" | tee "$T/src/a/containers/app/container.yml" > "$T/src/a/containers/stock/container.yml"
+  load_sources
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "$COMPOSE_LOG"\necho "compose noise"\n' > "$T/bin/compose"
+  run cli_call build app stock --no-cache </dev/null
+  [ "$status" -eq 0 ]
+  [[ "${lines[0]}" =~ ^\ \ a/app\ +built$ ]]
+  [[ "${lines[1]}" =~ ^\ \ a/stock\ +skipped\ +\(nothing\ to\ build ]]
+  [[ "$output" != *"compose noise"* ]]
+  [ "$(wc -l < "$COMPOSE_LOG")" -eq 1 ]
+  [[ "$(cat "$COMPOSE_LOG")" =~ ^-p\ app\ -f\ [^\ ]*/compose\.yml\ -f\ [^\ ]*/app\.override\.yml\ build\ --no-cache$ ]]
+  run cli_call build </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"build needs a <service>"* ]]
 }
 
 @test "-s: the only compose service by default; several need one; an unknown one is an error" {
@@ -213,7 +268,8 @@ x-pcm:
   touch "$PCM_CACHE_HOME/app.run.override.yml"
   run cli_call remove -y app </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\nOne-offs:\n  - app-run-abc123\n  - app-run-def456'* ]]
+  # remove's summary (remove_summary), not show's detail view
+  [[ "$output" == *$'\n  one-offs     app-run-abc123 app-run-def456\n'* ]]
   grep -qxF "rm -f app-run-abc123 app-run-def456" "$CALLS"
   [ ! -e "$PCM_CACHE_HOME/app.run.override.yml" ]
 }
@@ -281,7 +337,7 @@ rmi_runner() {
   export BUILT
   run cli_call remove -y app </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"images       the ones compose built"* ]]
+  [[ "$output" == *"  image        app  (built here; deleted)"* ]]
   grep -q -- ' down --volumes --remove-orphans --rmi local$' "$COMPOSE_LOG"
   : > "$COMPOSE_LOG"
   SHOWN="" BUILT=""
@@ -289,6 +345,35 @@ rmi_runner() {
   [ "$status" -eq 0 ]
   [[ "$output" != *"Error:"* ]]
   [ ! -s "$COMPOSE_LOG" ]
+  # already down, the image compose's down would have deleted goes all the same
+  grep -qxF "rmi --ignore -f app" "$CALLS"
+}
+
+@test "remove: a built image image: names with a namespace is kept, as compose's down --rmi local keeps it, and said so" {
+  define "$T/src/a/containers" app 'services:
+  app:
+    build: .
+    image: localhost/app-tests:latest
+  job:
+    build: ./job'
+  load_sources
+  rmi_runner
+  SHOWN=a/app BUILT=localhost/app
+  export BUILT
+  run cli_call remove -y app </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"  image        localhost/app-tests:latest  (kept: image: names it, which compose's down keeps; podman rmi localhost/app-tests:latest)"* ]]
+  [[ "$output" == *"  image        app_job  (built here; deleted)"* ]]
+  grep -q -- ' --rmi local$' "$COMPOSE_LOG"
+  # only the named one: no --rmi (podman-compose's rmi of nothing is an error)
+  define "$T/src/a/containers" app 'services:
+  app:
+    build: .
+    image: localhost/app-tests:latest'
+  : > "$COMPOSE_LOG"
+  run cli_call remove -y app </dev/null
+  [ "$status" -eq 0 ]
+  grep -q -- ' down --volumes --remove-orphans$' "$COMPOSE_LOG"
 }
 
 # A compose runner that, like podman-compose 1.6, stops and removes every container it defines and

@@ -61,6 +61,15 @@ compose_command() {
     args+=(-d)
   fi
 
+  # build: the services as validate sees them, podman there; what they depend on is not built
+  if [[ "$subcmd" == "build" ]]; then
+    pcm_podman_ready || return 1
+    if ! validate_services "${services[@]}"; then
+      anfs_warn "not building ${services[*]}: validation failed with $VALIDATE_ERRORS error(s)"
+      return 1
+    fi
+  fi
+
   # up: validate the services and everything they depend on before touching podman
   if [[ "$subcmd" == "up" ]]; then
     pcm_podman_ready || return 1
@@ -123,6 +132,8 @@ compose_command() {
       extra=$(( ${#CLOSURE[@]} - ${#services[@]} ))
       (( extra <= 0 )) || anfs_info "Starting ${services[*]} and $extra $( ((extra == 1)) && echo dependency || echo dependencies)"
       anfs_item_width "${CLOSURE[@]}"
+    elif [[ "$subcmd" == build ]]; then
+      anfs_item_width "${services[@]}"
     else
       named=($NAMED)
       extra=$(( ${#services[@]} - ${#named[@]} ))
@@ -158,6 +169,10 @@ compose_command() {
       continue
     fi
     compose_flags "$service" || { rc=1; ! $PCM_ITEMS || _pcm_item "$service" failed "its compose flags"; continue; }
+    if [[ "$subcmd" == build ]] && ! builds_images "$service"; then
+      ! $PCM_ITEMS || _pcm_item "$service" skipped "(nothing to build: its images are pulled)"
+      continue
+    fi
     if $PCM_ITEMS; then
       local crc=0
       anfs_run "$subcmd $service" -- compose_run "$service" ${PRE[@]+"${PRE[@]}"} "${FLAGS[@]}" "$subcmd" ${service_args[@]+"${service_args[@]}"} || crc=$?
@@ -165,6 +180,8 @@ compose_command() {
         if [[ "$subcmd" == up ]]; then
           _pcm_item "$service" started $(_pcm_up_fact)
           _pcm_privileges "$service"
+        elif [[ "$subcmd" == build ]]; then
+          _pcm_item "$service" built
         else
           _pcm_item "$service" stopped
         fi
@@ -204,7 +221,7 @@ _pcm_up_fact() {
 _pcm_items_end() {
   local subcmd="$1" verb=Started word=services
   shift
-  [[ "$subcmd" == up ]] || verb=Stopped
+  case "$subcmd" in down) verb=Stopped ;; build) verb=Built ;; esac
   local n=$(( ${#PCM_DONE[@]} + ${#PCM_FAILED[@]} ))
   (( n != 1 )) || word=service
   if (( ${#PCM_FAILED[@]} > 0 )); then
@@ -259,6 +276,11 @@ cmd_up() {
   local PCM_ITEMS=true
   _pcm_named "$@" || { project_default "up needs a <service>" >/dev/null; set -- "$@" "$PCM_FILE_SOURCE/$PCM_PROJECT"; }
   compose_command up "$@"
+}
+cmd_build() {
+  local PCM_ITEMS=true
+  _pcm_named "$@" || { project_default "build needs a <service>" >/dev/null; set -- "$@" "$PCM_FILE_SOURCE/$PCM_PROJECT"; }
+  compose_command build "$@"
 }
 cmd_down() {
   local PCM_ITEMS=true

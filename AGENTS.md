@@ -322,6 +322,21 @@ toolkit: write                              # the toolkit API (anfs rpc): read o
   that means a service's own containers filters `label!=io.pcm.oneoff` (`project_containers`,
   `pcm_containers`, `_box_container`); `ps` shows one-offs, `show` names kept ones, `remove` and
   `implode` delete them. There is no `pcm run <image>`: a stock image is `podman run --rm`.
+  A compose service with `build:` whose image is not there is built first through `anfs_run`
+  (the run's log; `-v` shows it), not inside compose run where the build would mix with the
+  command's output; podman compose's own `Error: executing <provider> ...: exit status N` line
+  is dropped from stderr, the exit is the command's.
+- **Builds** (`pcm build [service...] [-- opts]`, `compose_command build`): `podman compose build`
+  with `compose_flags`, resolved as `up` resolves (in a project none named is the project,
+  `<project>/<service>` that compose service), validated first (`validate_services`, not the
+  dependencies), a line per service (`built`, or `skipped` with no `build:`), compose's output in
+  the run's log. up and run build only a missing image; build is how a changed Containerfile
+  reaches them. `remove` deletes what Compose's `down --rmi local` deletes (`built_images`: a
+  `build:` service with no `image:`, or podman-compose's rule, an `image:` without a `/`), also
+  when the service is already down, and says it keeps an image `image:` names.
+- **validate refuses a variable in another's default** (`${A:-${B}/x}`, `check_nested_vars`):
+  Compose's, but podman-compose leaves it half-expanded (a volume is then "not defined in top
+  level"); the error names the line. `$$` and comment lines are not read.
 - **Logs** (`pcm logs <service> [-s NAME] [-f] [--tail N] [--since T] [-- opts]`,
   `lib/pcm/logs.sh`): `compose_run ... logs` with `compose_flags`, as `up` runs compose, so all of
   a project's compose services without `-s`; compose logs reads the containers the file defines,

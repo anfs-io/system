@@ -39,6 +39,29 @@ _run_sibling_running() {
     --format '{{.Names}}')" ]]
 }
 
+# True when compose service $2 of service $1 has build: and its image is not there: its image:,
+# else podman-compose's names for a built one (<project>_<service>, or with -)
+_run_needs_build() {
+  local id="$1" csvc="$2" image project
+  [[ "$(yq eval ".services[\"$csvc\"] | has(\"build\")" "$(compose_file "$id")")" == true ]] || return 1
+  image=$(yq eval ".services[\"$csvc\"].image // \"\"" "$(compose_file "$id")")
+  project=$(svc_name "$id")
+  if [[ -n "$image" ]]; then
+    load_env "$id" 2>/dev/null || true
+    image=$(expand_vars "$id" "$image")
+    podman image exists "$image" 2>/dev/null && return 1
+  else
+    podman image exists "${project}_$csvc" 2>/dev/null && return 1
+    podman image exists "${project}-$csvc" 2>/dev/null && return 1
+  fi
+  return 0
+}
+
+# stderr of compose run without podman compose's line for a non-zero exit of its provider
+_run_drop_exit_line() {
+  grep --line-buffered -vE '^Error: executing .*compose.*: exit status [0-9]+$' || true
+}
+
 cmd_run() {
   local id csvc="${CLI_OPT[service]:-}" user="${CLI_OPT[user]:-}" keep=${CLI_OPT[keep]:-false}
   id=$(canon "${1:-}") || anfs_fail_next 64 "pcm list" "unknown service '${1:-}'"
@@ -88,7 +111,7 @@ cmd_run() {
   if (( ${#missing[@]} )); then
     anfs_note "starting ${missing[*]} of $id (required by $csvc)"
     compose_flags "$id" || return 1
-    compose_run "$id" "${FLAGS[@]}" up -d "${missing[@]}" >&2 || return 1
+    anfs_run "up ${missing[*]}" -- compose_run "$id" "${FLAGS[@]}" up -d "${missing[@]}" || return 1
     wait_healthy "$id" || return 1
   fi
 
@@ -99,7 +122,16 @@ cmd_run() {
   [[ -z "$user" ]] || args+=(-u "$user")
   [[ -t 0 && -t 1 ]] || args+=(-T)
   ONEOFF=true compose_flags "$id" || return 1
-  compose_run "$id" "${FLAGS[@]}" "${args[@]}" "$csvc" "$@" || rc=$?
+  # Its image first, when it is built here and not there yet (compose run would build it, its
+  # output mixed into the command's): as up's, in the run's log; -v shows it
+  if _run_needs_build "$id" "$csvc"; then
+    anfs_note "building $csvc of $id"
+    anfs_run "build $csvc" -- compose_run "$id" "${FLAGS[@]}" build "$csvc" || return 1
+  fi
+  # The command's exit is the run's; podman compose's own line for it (Error: executing
+  # <provider> ...: exit status N) is left out
+  compose_run "$id" "${FLAGS[@]}" "${args[@]}" "$csvc" "$@" 2> >(_run_drop_exit_line >&2) || rc=$?
+  wait $! 2>/dev/null || true
   ! $keep || anfs_note "kept $name (pcm remove $(svc_name "$id") deletes it, or: podman rm $name)"
   return $rc
 }

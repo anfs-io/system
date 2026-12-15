@@ -37,6 +37,17 @@ compose" \
   --passthrough --arg "[service...]" \
   --example "pcm up glitchtip  # and postgres, valkey: what it depends on" \
   --example "pcm up -v glitchtip  # show what podman compose prints"
+cli_cmd build "Build services' images
+
+Build the images of services whose compose.yml has build: (podman compose
+build), with pcm's env and override as up gives them; nothing is started. In
+a project, none named is the project; a name of its file's is that compose
+service. up and run build an image only when it is not there: build is how a
+changed Containerfile reaches them. What podman compose prints goes to the
+run's log; -v shows it. Other options go on to podman compose build" \
+  --passthrough --arg "[service...]" \
+  --example "pcm build  # in a project: its services" \
+  --example "pcm build -v myapp/tests --no-cache"
 cli_cmd down "Stop services
 
 Stop services; refuses if running services depend on them; in a
