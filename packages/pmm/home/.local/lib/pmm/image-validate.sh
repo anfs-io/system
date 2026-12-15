@@ -118,6 +118,7 @@ validate_image() {
       done < <(yq -r '.build | to_entries | .[] | .key + "=" + (.value | tostring)' "$yml")
     fi
   fi
+  [[ "$(yq -r '.machine | has("profile")' "$yml" 2>/dev/null)" != true ]] || _v_err "machine.profile: is now machine.size (a named size: machines/sizes.yml)"
   [[ "$(yq -r 'has("anfs")' "$yml")" != true ]] || _v_err "anfs: is gone: a step holds it now (provision/50-toolkit.anfs, with the same keys)"
   return 0
 }

@@ -10,7 +10,7 @@ _v_warn() { echo "  warning  $*"; V_WARNINGS=$((V_WARNINGS + 1)); }
 # Check one machine definition, printing its problems; adds to V_ERRORS / V_WARNINGS. A source's
 # machine.yml and an entry of a project's pmm.yml are checked alike: they are read alike (mach_q).
 validate_machine() {
-  local id="$1" yml k v image profile path line what=machine.yml base
+  local id="$1" yml k v image size path line what=machine.yml base
   yml=$(mach_yml "$id")
   ! mach_is_file "$id" || what="machines.${id##*/}"
   yq -e 'true' "$yml" >/dev/null 2>&1 || { _v_err "$what does not parse"; return; }
@@ -19,6 +19,8 @@ validate_machine() {
 
   while IFS= read -r k; do
     [[ " $PMM_KEYS " != *" $k "* && "$k" != x-* ]] || continue
+    # a run machine's record from before pmm 0.7: pmm wrote profile: there (mach_size reads it)
+    ! { [[ "$k" == profile ]] && mach_is_run "$id"; } || continue
     if [[ -n "${PMM_OLD_KEYS[$k]:-}" ]]; then _v_err "$k: is now ${PMM_OLD_KEYS[$k]}"
     else _v_err "$k: is not a machine setting ($PMM_KEYS, or an x- extension)"
     fi
@@ -40,11 +42,11 @@ validate_machine() {
     image=""
   fi
 
-  profile=$(mach_get "$id" .profile)
-  [[ -z "$profile" ]] || profile_file "$profile" >/dev/null || _v_err "profile '$profile' not found (machines/profiles.yml in a source)"
-  if [[ -z "$profile" && -n "$image" ]]; then
-    profile=$(image_machine_get "$image" .profile)
-    [[ -z "$profile" ]] || profile_file "$profile" >/dev/null || _v_warn "$image's profile '$profile' not found: 2 cpus and 2048 MB unless set here"
+  size=$(mach_get "$id" .size)
+  [[ -z "$size" ]] || size_file "$size" >/dev/null || _v_err "$(size_missing "$size")"
+  if [[ -z "$size" && -n "$image" ]]; then
+    size=$(image_machine_get "$image" .size)
+    [[ -z "$size" ]] || size_file "$size" >/dev/null || _v_warn "$image's $(size_missing "$size"): 2 cpus and 2048 MB unless set here"
   fi
 
   v=$(mach_setting "$id" cpus)

@@ -97,8 +97,8 @@ machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME:
                        ~/.cache/anfs/isos when the machine starts, or ahead of
                        time by `iso pull`). With no image: a blank machine, an
                        empty disk for what the media install (qemu)
-  profile: medium      a named shape (below)
-  cpus: 4              each of these overrides the profile
+  size: medium         a named size (below)
+  cpus: 4              each of these overrides the size
   memory: 8G           8G, 512M, or a number of MB
   disk: 40G            grows the machine's disk; growing the filesystem is the
                        image's job (a blank machine: its disk's size, 20G
@@ -140,10 +140,11 @@ machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME:
                        ANFS_MACHINE_NAME too, ANFS_IMAGE_DIR being that
                        directory
 
-Profiles: machines/profiles.yml in a source, a map of name to {cpus, memory,
-disk}; a higher-priority source wins by name. A setting is the first of: the
-machine's own, its profile's, the profile its image names (image.yml
-machine.profile), then 2 cpus and 2048 MB.
+Sizes: machines/sizes.yml in a source, a map of name to {cpus, memory, disk};
+a higher-priority source wins by name. A setting is the first of: the
+machine's own, its size's, the size its image names (image.yml machine.size),
+then 2 cpus and 2048 MB. (profile: and profiles.yml were their names before
+pmm 0.7: validate says so. Compose's profiles: is not a machine key.)
 EOF
 }
 
@@ -196,8 +197,8 @@ image.yml
   build: {cpus: 2, memory: 2048, disk: 20G}
                        what a build boots with, and the size of the image's
                        disk
-  machine: {profile: medium, min: {cpus: 2, memory: 4G, disk: 20G}}
-                       the profile its machines get, and their minimums
+  machine: {size: medium, min: {cpus: 2, memory: 4G, disk: 20G}}
+                       the size its machines get, and their minimums
   user: {name: pmm, password_hash: <crypt>, authorized_keys: [...]}
   vars: {HOSTNAME: x, ...}
                        the answer file's ${VAR}s, all of them but what pmm

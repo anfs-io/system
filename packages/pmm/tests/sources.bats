@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# sources.sh / settings.sh: finding machines across sources, profiles, validate
+# sources.sh / settings.sh: finding machines across sources, sizes, validate
 load helper
 
 setup() {
@@ -36,16 +36,16 @@ setup() {
   [ "$status" -eq 64 ]
 }
 
-@test "profiles: the higher-priority source wins by name; a setting is the machine's, then the profile's" {
+@test "sizes: the higher-priority source wins by name; a setting is the machine's, then the size's" {
   add_source acme
-  printf 'small: {cpus: 1, memory: 1G}\nlarge: {cpus: 8, memory: 16G, disk: 80G}\n' > "$T/srcs/acme/machines/profiles.yml"
-  printf 'large: {cpus: 6, memory: 12G}\n' > "$PMM_MACHINES_HOME/profiles.yml"
-  machine "$PMM_MACHINES_HOME/a" "$(printf 'image: deb\nprofile: large\nmemory: 4G')"
+  printf 'small: {cpus: 1, memory: 1G}\nlarge: {cpus: 8, memory: 16G, disk: 80G}\n' > "$T/srcs/acme/machines/sizes.yml"
+  printf 'large: {cpus: 6, memory: 12G}\n' > "$PMM_MACHINES_HOME/sizes.yml"
+  machine "$PMM_MACHINES_HOME/a" "$(printf 'image: deb\nsize: large\nmemory: 4G')"
   machine "$PMM_MACHINES_HOME/b" "image: deb"
   load_machines
-  [ "$(profile_get small cpus)" = 1 ]
-  [ "$(profile_get large cpus)" = 6 ]
-  [ -z "$(profile_get large disk)" ]     # the whole profile is the local one's
+  [ "$(size_get small cpus)" = 1 ]
+  [ "$(size_get large cpus)" = 6 ]
+  [ -z "$(size_get large disk)" ]     # the whole size is the local one's
   [ "$(mach_setting local/a cpus)" = 6 ]
   [ "$(mach_setting local/a memory)" = 4G ]
   [ -z "$(mach_setting local/b cpus)" ]
@@ -54,13 +54,13 @@ setup() {
   [ "$status" -ne 0 ]
 }
 
-@test "profiles: the image names the default (image.yml machine.profile)" {
-  fake_build nas cccccccccccccccc 'machine: {profile: big, min: {memory: 8G, cpus: 2}}'
-  printf 'big: {cpus: 4, memory: 16G}\n' > "$PMM_MACHINES_HOME/profiles.yml"
+@test "sizes: the image names the default (image.yml machine.size)" {
+  fake_build nas cccccccccccccccc 'machine: {size: big, min: {memory: 8G, cpus: 2}}'
+  printf 'big: {cpus: 4, memory: 16G}\n' > "$PMM_MACHINES_HOME/sizes.yml"
   machine "$PMM_MACHINES_HOME/n1" "image: nas"
   machine "$PMM_MACHINES_HOME/n2" "$(printf 'image: nas\nmemory: 4G')"
   load_machines
-  [ "$(mach_profile local/n1)" = big ]
+  [ "$(mach_size local/n1)" = big ]
   [ "$(mach_setting local/n1 memory)" = 16G ]
   run cmd_validate n1
   [ "$status" -eq 0 ]
@@ -69,9 +69,9 @@ setup() {
   [[ "$output" == *"memory 4G is below nas's minimum of 8G"* ]]
 }
 
-@test "validate: an unknown key, a missing image, a bad size, port and profile" {
+@test "validate: an unknown key, a missing image, a bad size, port and named size" {
   machine "$PMM_MACHINES_HOME/ok" "$(printf 'image: deb\ncpus: 2\nmemory: 2G\ndisk: 30G\nports: ["8080:80"]')"
-  machine "$PMM_MACHINES_HOME/bad" "$(printf 'image: nope\ndisks: []\nmemory: lots\nports: [http]\nprofile: huge\ndisk: 40')"
+  machine "$PMM_MACHINES_HOME/bad" "$(printf 'image: nope\ndisks: []\nmemory: lots\nports: [http]\nsize: huge\ndisk: 40')"
   machine "$PMM_MACHINES_HOME/none" "cpus: 2"
   load_machines
   run cmd_validate ok
@@ -83,12 +83,36 @@ setup() {
   [[ "$output" == *"image 'nope' not found"* ]]
   [[ "$output" == *"memory 'lots'"* ]]
   [[ "$output" == *"ports: 'http' is not host:guest"* ]]
-  [[ "$output" == *"profile 'huge' not found"* ]]
+  [[ "$output" == *"size 'huge' not found (machines/sizes.yml in a source)"* ]]
   [[ "$output" == *"disk '40'"* ]]
   run cmd_validate none
   [[ "$output" == *"image: is required"* ]]
   run cmd_validate
   [[ "$output" == *"3 machine(s):"* ]]
+}
+
+@test "sizes: profile:, machine.profile and profiles.yml were their names: validate says what replaced them" {
+  printf 'small: {cpus: 1}\n' > "$PMM_MACHINES_HOME/profiles.yml"
+  machine "$PMM_MACHINES_HOME/old" "$(printf 'image: deb\nprofile: small')"
+  machine "$PMM_MACHINES_HOME/s" "$(printf 'image: deb\nsize: small')"
+  load_machines
+  run cmd_validate old
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"profile: is now size: (a named size"* ]]
+  # a size only an old profiles.yml defines: the rename is said, not a size gone missing
+  run cmd_validate s
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"size 'small' not found: ~/"*"/profiles.yml is now sizes.yml (rename it)"* ]]
+  mv "$PMM_MACHINES_HOME/profiles.yml" "$PMM_MACHINES_HOME/sizes.yml"
+  run cmd_validate s
+  [ "$status" -eq 0 ]
+  [ "$(mach_setting local/s cpus)" = 1 ]
+  # an image's machine.profile is machine.size now
+  image "$PMM_IMAGES_HOME/olds" "$(printf 'distro: debian\narch: [arm64]\niso: {arm64: t-arm64}\nmachine: {profile: small}')"
+  load_images
+  run cmd_image_validate olds
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"machine.profile: is now machine.size"* ]]
 }
 
 @test "install: source/ is every machine of the source; PMM_INSTALL=validate only validates" {
@@ -108,18 +132,18 @@ setup() {
   [ "$status" -ne 0 ]
 }
 
-@test "completion: machines by file name, with source/name; images and profiles" {
+@test "completion: machines by file name, with source/name; images and sizes" {
   add_source acme
   machine "$T/srcs/acme/machines/web" "image: deb"
   machine "$PMM_MACHINES_HOME/mine" "image: deb"
-  printf 'small: {cpus: 1}\n# a comment\nlarge:\n  cpus: 8\n' > "$T/srcs/acme/machines/profiles.yml"
+  printf 'small: {cpus: 1}\n# a comment\nlarge:\n  cpus: 8\n' > "$T/srcs/acme/machines/sizes.yml"
   run complete_machine
   [ "$output" = "$(printf 'mine\nweb\nacme/web')" ]
   run complete_machine_spec
   [[ "$output" == *"acme/"* ]]
   run complete_image
   [ "$output" = deb ]
-  run complete_profile
+  run complete_size
   [ "$output" = "$(printf 'small\nlarge')" ]
   # images are below machines/, in a source and in the local mirror; networks are not in
   # sources: a source's machines/networks/ is nothing to pmm, the host's are networks.yml

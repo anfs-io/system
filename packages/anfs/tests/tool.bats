@@ -9,6 +9,8 @@
 # links to bash 5, yq, bats and timeout, a brew that does nothing, then the system's.
 # Run: bats packages/anfs/tests/tool.bats
 
+load not
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
 
@@ -180,8 +182,8 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   [ "$status" -eq 1 ]
   # without it: none of that
   run anfs tool new plain
-  ! grep -q 'record.sh\|cmd_install\|--by' "$SRC/packages/plain/home/.local/bin/plain"
-  ! grep -q 'install' "$SRC/packages/plain/tests/plain.bats"
+  not grep -q 'record.sh\|cmd_install\|--by' "$SRC/packages/plain/home/.local/bin/plain"
+  not grep -q '@test "install' "$SRC/packages/plain/tests/plain.bats"
   ENV_EXTRA="ANFS_TEST_LIB=$LIB" run run_env bats "$d/tests/rec.bats"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"1..13"* ]]
@@ -200,8 +202,20 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   rm -f "$b.bak"
   run anfs tool check "$SRC/packages/rec"
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'rec claims\tfail\trecords who asked (record.sh); no --by on: remove'* ]]
+  [[ "$output" == *$'rec claims\tfail\trecords who asked (by:, record.sh); no --by on: remove'* ]]
   [[ "$output" == *$'rec stack-blind\tfail\tmatches a caller\'s claim: .local/bin/rec:'* ]]
+}
+
+@test "check: claims: a tool on record.sh only for its lock records nobody's claim: skip, not fail" {
+  run anfs tool new locker
+  local b="$SRC/packages/locker/home/.local/bin/locker"
+  # cim's shape: record.sh sourced, the run lock taken, no by: and no --by
+  sed -i.bak 's/^cli_dispatch "\$@"$/source "$ANFS_LIB_DIR\/record.sh"\n_lock() { anfs_record_lock "$HOME\/run.lock" \&\& anfs_record_unlock "$HOME\/run.lock"; }\ncli_dispatch "$@"/' "$b"
+  rm -f "$b.bak"
+  grep -q 'record.sh' "$b"
+  run anfs tool check "$SRC/packages/locker"
+  echo "$output"
+  [[ "$output" == *$'locker claims\tskip\trecords nobody\'s claim (no by:, no --by)'* ]]
 }
 
 @test "check: each rule fails what breaks it; exit 1" {

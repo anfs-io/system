@@ -87,7 +87,7 @@ esac
 PROBE
 chmod +x "$PMM_CONFIG_HOME/provisioners/probe"
 mkdir -p "$root/share" "$PMM_MACHINES_HOME" && echo shared > "$root/share/f"
-printf 'small: {cpus: 1, memory: 1G}\n' > "$PMM_MACHINES_HOME/profiles.yml"
+printf 'small: {cpus: 1, memory: 1G}\n' > "$PMM_MACHINES_HOME/sizes.yml"
 
 echo "== $img: the image"
 step "image validate"                 pmm image validate "$img"
@@ -107,13 +107,13 @@ step "image remove is refused while the child is built on it" bash -c "! '$PMM' 
 step "image remove web"               pmm image remove -y web
 
 echo "== $img: machines"
-step "run --no-start: a, with a read-only volume at /mnt/sh" pmm run "$img" --name a --no-start --profile small --volume "$root/share:/mnt/sh:ro"
+step "run --no-start: a, with a read-only volume at /mnt/sh" pmm run "$img" --name a --no-start --size small --volume "$root/share:/mnt/sh:ro"
 step "no definition was written"      bash -c "[ ! -e '$PMM_MACHINES_HOME/a' ] && [ \"\$('$PMM' list --json | yq -p json -r '.[] | select(.machine == \"a\") | .status')\" = stopped ]"
 step "the build is held by a"         bash -c "'$PMM' image list --json $img | yq -p json -e '.[0].held | contains([\"a\"])'"
 step "up a"                           pmm up a
 step "exec runs a command"            bash -c "'$PMM' exec a -- 'cat /mnt/sh/f; echo kept > kept' | grep -qx shared"
 step "the share is read-only"         bash -c "! '$PMM' exec a -- touch /mnt/sh/x"
-step "the profile's one cpu"          bash -c "'$PMM' shell a -- nproc | grep -qx 1"
+step "the size's one cpu"             bash -c "'$PMM' shell a -- nproc | grep -qx 1"
 step "run: a second machine, started" pmm run "$img" --name b
 step "ps lists both"                  bash -c "[ \"\$('$PMM' ps --json | yq -p json -r '[.[].name] | sort | join(\",\")')\" = a,b ]"
 step "b has its own disk"             bash -c "! '$PMM' shell b -- test -e kept"

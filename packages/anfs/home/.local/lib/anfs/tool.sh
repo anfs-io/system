@@ -502,10 +502,16 @@ _tc_static() {
     inside && /anfs_result/ && !/^[[:space:]]*#/ { print fn "=" FILENAME ":" FNR; n++ }
     inside && /^}/ { inside = 0 }
     n >= 9 { exit }' "${blind[@]}" 2>/dev/null | sed -E "s|=$pkg/home/|=|" | tr '\n' ' ')
-  # a tool that records who asked (record.sh) takes --by: the dynamic half checks the commands
+  # a tool that records who asked takes --by: the dynamic half checks the commands. Recording is
+  # using claims (record.sh's by: functions, its claim word check, or a --by of its own), not
+  # sourcing record.sh: a tool may take only its run lock or atomic writes (cim's per-site lock)
   _TC_RECORDS=false
-  ! grep -vE '^[[:space:]]*#' <<< "$srcs" |
-    grep -qE -- 'record\.sh|for[[:space:]]+[A-Za-z_]+[[:space:]]+in[^;]*[[:space:]]record([[:space:]]|;)' ||
+  local -a own=()
+  for f in "${blind[@]}"; do
+    case "$f" in */lib/anfs/record.sh) ;; *) own+=("$f") ;; esac
+  done
+  [[ ${#own[@]} -eq 0 ]] || ! grep -hvE '^[[:space:]]*#' "${own[@]}" 2>/dev/null |
+    grep -qE -- '(^|[^A-Za-z0-9_])(_?anfs_record_(by|claim|unclaim|set_by|unclaimed|word)([^A-Za-z0-9_(]|$)|CLI_OPT\[by\]|--by[[:space:]]+[A-Z]+:)' ||
     _TC_RECORDS=true
   $cli
 }
@@ -691,14 +697,14 @@ _tc_dynamic() {
       grep -qE -- '^[[:space:]]+(-[A-Za-z], )?--by([[:space:]]|$)' "$_TC_T/out" || noby+=("$c")
     done
     if [[ ${#noby[@]} -gt 0 ]]; then
-      _tc_row "$t" claims fail "records who asked (record.sh); no --by on: ${noby[*]}" "$id" ""
+      _tc_row "$t" claims fail "records who asked (by:, record.sh); no --by on: ${noby[*]}" "$id" ""
     elif [[ ${#has[@]} -eq 0 ]]; then
-      _tc_row "$t" claims fail "records who asked (record.sh), and has no install or remove" "$id" ""
+      _tc_row "$t" claims fail "records who asked (by:, record.sh), and has no install or remove" "$id" ""
     else
       _tc_row "$t" claims ok "--by on ${has[*]}" "$id" ""
     fi
   else
-    _tc_row "$t" claims skip "records nothing (no record.sh)" "$id" ""
+    _tc_row "$t" claims skip "records nobody's claim (no by:, no --by)" "$id" ""
   fi
   _tc_detail "$t" "$id" "$bin"
   if [[ ${#_TC_COLOR[@]} -gt 0 ]]; then

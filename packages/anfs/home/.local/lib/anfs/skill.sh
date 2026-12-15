@@ -329,32 +329,35 @@ _anfs_skill_link_lib() {
   declare -F anfs_link_one >/dev/null || . "${ANFS_LIB_DIR:-$HOME/.local/lib/anfs}/link.sh"
 }
 
+# A skill's matches through the lookup library (resolve.sh's anfs_find over anfs_sources skills):
+# "index<TAB>source<TAB>dir" per source that has <spec> (name or source/name), highest first. The
+# marker and the one-segment rule are set per call: wsm, which runs this too, sets its own
+# (space.yml, nested names) for the whole process.
+_anfs_skill_find() {
+  ANFS_RESOLVE_MARKER=SKILL.md ANFS_NAME_NEST=false anfs_find skills "$1"
+}
+
 # The skill <name> of source <alias>, into ANFS_SKILL_DIR (canonical); 1 when it has none
 _anfs_skill_in_source() {
-  local i
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
-    [[ "${ANFS_SRC_NAMES[$i]}" == "$1" ]] || continue
-    [[ -f "${ANFS_SRC_DIRS[$i]}/skills/$2/SKILL.md" ]] || return 1
-    ANFS_SKILL_DIR=$(cd -P -- "${ANFS_SRC_DIRS[$i]}/skills/$2" && pwd -P) || return 1
-    return 0
-  done
-  return 1
+  local m
+  m=$(_anfs_skill_find "$1/$2") || return 1
+  m="${m%%$'\n'*}"
+  ANFS_SKILL_DIR=$(cd -P -- "${m##*$'\t'}" && pwd -P) || return 1
 }
 
 # The highest-priority source with skill <name>, into ANFS_SKILL_SRC and _DIR; the lower ones that
 # have it too into ANFS_SKILL_SHADOWED
 _anfs_skill_by_name() {
-  local i n="$1"
+  local i src d
   ANFS_SKILL_SRC="" ANFS_SKILL_DIR="" ANFS_SKILL_SHADOWED=""
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
-    [[ -f "${ANFS_SRC_DIRS[$i]}/skills/$n/SKILL.md" ]] || continue
+  while IFS=$'\t' read -r i src d; do
     if [[ -z "$ANFS_SKILL_SRC" ]]; then
-      ANFS_SKILL_SRC="${ANFS_SRC_NAMES[$i]}"
-      ANFS_SKILL_DIR=$(cd -P -- "${ANFS_SRC_DIRS[$i]}/skills/$n" && pwd -P) || return 1
+      ANFS_SKILL_SRC="$src"
+      ANFS_SKILL_DIR=$(cd -P -- "$d" && pwd -P) || return 1
     else
-      ANFS_SKILL_SHADOWED+="${ANFS_SKILL_SHADOWED:+ }${ANFS_SRC_NAMES[$i]}"
+      ANFS_SKILL_SHADOWED+="${ANFS_SKILL_SHADOWED:+ }$src"
     fi
-  done
+  done < <(_anfs_skill_find "$1" || true)
   [[ -n "$ANFS_SKILL_SRC" ]]
 }
 

@@ -367,9 +367,9 @@ machines run from it, the way instances run from an AMI, each with its own name,
 settings. `pmm help definition` documents the definitions; the shape:
 
 ```
-machines/<name>/machine.yml    image (or media), profile, cpus, memory, disk, volumes, ports, networks,
+machines/<name>/machine.yml    image (or media), size, cpus, memory, disk, volumes, ports, networks,
                                environment, user, arch, gui, provision, description; x-* ignored
-machines/profiles.yml          name: {cpus, memory, disk}
+machines/sizes.yml             name: {cpus, memory, disk}
 machines/images/<name>/        an image: image.yml and everything its build reads (Images, below)
 ```
 
@@ -378,8 +378,9 @@ machines/images/<name>/        an image: image.yml and everything its build read
   `GUEST/<dir>`; `mach_volumes`, `vol_expand`), `networks:` (a list of names, or `name:
   {ipv4_address, mac_address}`; `mach_nets`), `environment:` (a map or `KEY=value` list, what the
   provision steps see; pmm's own names win), `depends_on:` (a project's machines only), `x-*`
-  extensions. The old `shares:` and `interfaces:` are a validate error naming the new key
-  (`PMM_OLD_KEYS`). A volume is mounted at GUEST: qemu's 9p tag is GUEST's basename (`vol_tag`) and
+  extensions. The old `shares:`, `interfaces:` and `profile:` are a validate error naming the
+  new key (`PMM_OLD_KEYS`). Compose's `profiles:` (a service started only when its profile is
+  asked for) is not a machine key, and the name stays free for that meaning (not built). A volume is mounted at GUEST: qemu's 9p tag is GUEST's basename (`vol_tag`) and
   the guest mounts it there over ssh; tart's `--dir` puts it under `/Volumes/My Shared Files/<tag>`
   and pmm links GUEST to that (`_tart_link_volumes`, with the boot account's sudo).
 
@@ -419,11 +420,16 @@ machines/images/<name>/        an image: image.yml and everything its build read
   tart's store, and keeps nothing.
 - **Making a machine builds its image first** when its build is not current (`pmm image build`).
   Several minutes the first time.
-- **Profiles** are found like every other resource: the first source in priority order whose
-  `machines/profiles.yml` has the name is the whole profile. `stack` ships `small`, `medium`,
-  `large` and `xlarge`. A setting is the first of: the machine's own, its profile's, the profile
-  its image names (`machine.profile`), then 2 cpus and 2048 MB (a tart machine: what its build
-  has). An image's `machine.min` fails `validate`, `run` and `up`.
+- **Sizes** (`size:`, `pmm run --size`; `profile:`, `profiles.yml` and `--profile` before pmm
+  0.7, renamed so Compose's `profiles:` keeps its meaning; the person's decision 2026-12-15) are
+  found like every other resource: the first source in priority order whose `machines/sizes.yml`
+  has the name is the whole size (`size_file`; the local origin's is
+  `$PMM_MACHINES_HOME/sizes.yml`). `stack` ships `small`, `medium`, `large` and `xlarge`. A
+  setting is the first of: the machine's own, its size's, the size its image names
+  (`machine.size`), then 2 cpus and 2048 MB (a tart machine: what its build has). A
+  `profiles.yml` is not read; a size only one still defines fails validate saying to rename it
+  (`size_missing`). A run machine's record from before 0.7 holds `profile:`, which pmm wrote: it
+  is still read there (`mach_size`), and validate passes it. An image's `machine.min` fails `validate`, `run` and `up`.
 - **One kind loaded per process** (`resolve.sh`'s `anfs_catalog`), and pmm has two: `bin/pmm`
   loads the images for `pmm image ...` and the machines otherwise. What the machine side needs of
   an image (`image_def_dir`, `image_build`, `image_ensure_built` in `settings.sh`) is asked in a
@@ -631,10 +637,11 @@ machines/images/<name>/
 - **`image list` is one row per built arch**, or one row with a null arch for an image with no
   build. `state` is `built`, `stale` (the definition changed since, or is gone), `unbuilt` or
   `shadowed`.
-- `machine:` in `image.yml` (`{profile: medium, min: {cpus, memory, disk}}`) is for the machines
+- `machine:` in `image.yml` (`{size: medium, min: {cpus, memory, disk}}`; `machine.profile` is a
+  validate error) is for the machines
   run from it and never read by a build, so it is left out of the cache key.
 - `build: {cpus, memory, disk}` in `image.yml` is the build's: what the installer runs with and
-  the size of the image's disk. What a machine gets is its own setting or its profile's. The file
+  the size of the image's disk. What a machine gets is its own setting or its size's. The file
   reads as two blocks: `build:` and `machine:`.
 - **Where things are**: builds in `$PMM_DATA_HOME/images/<name>/<arch>/`, keys in
   `$PMM_DATA_HOME/keys/<name>/`, exports in `$PMM_DATA_HOME/exports/`, build workspaces and logs
@@ -773,8 +780,9 @@ One model (plan resources/03-skills, decided 2026-12-14): **a source's skill is 
 else is npx's, and whoever asks sets the scope.** `packages/psm/AGENTS.md` has the detail.
 
 - **Addresses** (`lib/anfs/skill.sh`'s `anfs_skill_parse`, shared by psm and wsm):
-  `<source>/<name>` or a bare `<name>` (the highest-priority source's; a lower one is shadowed)
-  is a source's skill (`skills/<name>/SKILL.md`); `owner/repo`, `owner/repo:<skill>` and URLs are
+  `<source>/<name>` or a bare `<name>` (the highest-priority source's; a lower one is shadowed:
+  resolve.sh's `anfs_find` with the marker `SKILL.md`, set per call) is a source's skill
+  (`skills/<name>/SKILL.md`); `owner/repo`, `owner/repo:<skill>` and URLs are
   `npx skills`'s. psm intercepts: an npx address whose repo is a source's (its URL in the source
   lists), or whose `:<skill>` a source has, is that source's skill.
 - **A source's skill is linked, never copied and never through npx**: its whole directory, one
@@ -1794,7 +1802,7 @@ in the detail. Nothing but the JSON on stdout (06's A5); `-q` changes nothing.
 | --- | --- |
 | `ppm show` (an array: a name in several sources is each) | `ppm list`'s `package`, `status` (null: not installed), `version` (the installed one, else the source's), `description`, `categories`, `by`, `title` (package.yml's, null when none); then `source_version` (package.yml's: the text's Version), `installed_version`, `config_only` (boolean), `dependencies`, `platforms`, `brew` and `cask` (`[{name, by_ppm, declared}]`: `by_ppm` false is `(not installed by ppm: kept on remove)`, `declared` false `(no longer declared)`; `by_ppm` null when not installed), `system`, `placed` (`[{path, kind: link\|copy, platforms, state, target}]`), `manifest_errors`, `upgraded` (`[{name, version, manager, at}]`), `resources` (an object: kind -> items), `stowed`, `files` (`--files`: the package's own, `home/...`) |
 | `pcm show` | `pcm list`'s `container`, `status` (the list's word: `running`, `stopped`, `, shadowed`; null: none of this definition's containers; the text says the name's state, `not created`, or `unknown` when podman is unreachable), `version`, `from`, `description`, `upstream`, `license`, `url`, `memory`, `toolkit`; then `path`, `running_from` (the definition the name's containers came from, when not this one), `data` (the volumes directory), `data_size`, `settings` (`local.env`), `state_env`, `shadowed_by`, `also_in`, `images` (`[{image, service}]`), `depends_on` and `used_by` (`[{container, state}]`), `env`, `secrets` (names only), `provides`, `ingress` (`{hosts, service, port, proxy}`), `privileges` (`[{name, reason}]`), `mounts` (`[{set, target, read_only, service}]`), `snapshots` (`[{name, active}]`), `oneoffs`, `containers` (`[{name, status, ports}]`), `container_mounts` (`[{container, source, destination, read_only}]`), `declared` (nothing created: `[{service, kind: port\|mount, value}]`) |
-| `pmm show` | `pmm list`'s `machine` (as the list names it: `source/name`, a project's `<project>/<name>`, a run one's plain name), `status`, `image`, `address`, `from`; then `definition` (the directory or pmm.yml; null: none or gone), `profile`, `cpus`, `memory` (null: the default, which the text names), `disk_size`, `gui`, `screen`, `build` (the build key it is on), `arch`, `backend`, `newer_build` (boolean: its image has a newer build), `provisioned`, `vm` (tart), `disk` (qemu), `created`, `volumes` (`host:guest[:ro]`, as written), `ports`, `media`, `provision` (`[{provisioner, path}]`), `networks` (not made yet: the definition's), `interfaces` (`[{network, address, mac}]`: the made ones), `snapshots` |
+| `pmm show` | `pmm list`'s `machine` (as the list names it: `source/name`, a project's `<project>/<name>`, a run one's plain name), `status`, `image`, `address`, `from`; then `definition` (the directory or pmm.yml; null: none or gone), `size` (`profile` before pmm 0.7), `cpus`, `memory` (null: the default, which the text names), `disk_size`, `gui`, `screen`, `build` (the build key it is on), `arch`, `backend`, `newer_build` (boolean: its image has a newer build), `provisioned`, `vm` (tart), `disk` (qemu), `created`, `volumes` (`host:guest[:ro]`, as written), `ports`, `media`, `provision` (`[{provisioner, path}]`), `networks` (not made yet: the definition's), `interfaces` (`[{network, address, mac}]`: the made ones), `snapshots` |
 | `pmm network show` | `pmm network list`'s `network`, `status`, `kind`, `subnet`, `machines` (comma-separated, as the list's); then `definition`, `bridge`, `interface` (bridged), `host`, `dhcp`, `dhcp_from`, `dhcp_to`, `machines_from`, `domain`, `members` (`[{machine, mac, address}]`: the text's Machines) |
 | `pmm image show` | `--detail-json records`: `_image_show_json`'s keys, unchanged: `id`, `definition`, `from`, `backend`, `distro`, `arch`, `user`, `answer`, `vars`, `iso` (arch -> `{id, file, state}`), `base`, `provision` (`[{step, image, file, provisioner}]`), `test`, `logs`, `builds` |
 | `iso catalog show` | always an array: `iso`, `status`, `architecture`, `version`, `file`, `size`, `name`, `catalog` (catalog list's), `checksum`, `url`, `checksum_url` (lists), `same_file`, `sha256`, `product`, `architectures` (`[{architecture, publisher}]`), `find` (`[{from, match}]`), `releases` (`[{architecture, version, found, file, state, size, sha256}]`); a product none of whose releases is found yet is `unresolved` |
@@ -2151,8 +2159,10 @@ NOT, each pointing here.
   `lib/anfs/stacks.sh` compares against a caller's claim prefix (`stack:`, and `space:` outside
   wsm); `calls`, each call to another tool's `install` or `remove` (`ppm`, `psm`, `anfs
   package|skill`; `lib/anfs/tool/calls.awk`: quoted text with a space, heredocs and comments left
-  out) passes `--by`; `claims`, a tool that sources `record.sh` has `--by` in its `install` and
-  `remove` `--help` flags (`skip`: no record.sh). `onboard` (a package with `onboard:`
+  out) passes `--by`; `claims`, a tool that records who asked (its own code calls record.sh's `by:`
+  functions or claim-word check, or reads or declares a `--by`) has `--by` in its `install` and
+  `remove` `--help` flags (`skip`: it uses no claims; sourcing `record.sh` only for the run lock
+  or atomic writes, as cim does, is not recording). `onboard` (a package with `onboard:`
   questions): each has a prompt and a help, names no tool (core's, or a command the package
   ships) in either, has no `source/name` id in its prompt, and no listed choice is labelled by an
   id. A tool's name counts as written (case-sensitive: "Bitwarden", the product, is not the
@@ -3542,7 +3552,7 @@ bats packages/wsm/tests      # wsm: install (spaces at any depth, ownership, spe
                              # npx stubbed: it logs its cwd), wsm move (move.bats), space ids and
                              # wsm events ls (ids.bats; space_def writes an id unless NOID=1)
 bats packages/pmm/tests      # pmm: images (sources, templates, validate, qemu argv, build, provisioners, list,
-                             # what is on a build), machines (sources, profiles, validate, run/up/exec/snapshots/reset/
+                             # what is on a build), machines (sources, sizes, validate, run/up/exec/snapshots/reset/
                              # remove, the macOS limit, media), networks, projects. qemu, ssh, tart
                              # and virsh are stubbed, and PMM_SOCK_DIR is the suite's own
 ```
@@ -3556,7 +3566,7 @@ pmm, for real (qemu, hvf/kvm; a few minutes for Debian on Apple silicon):
 packages/pmm/tests/e2e [debian|fedora]
     # the image: validate, show (every file the build reads), build --test, a cache-hit rebuild,
     # export -c, qemu-img check; a child (image new --from, one step) built on it and run; then two
-    # machines from the one build (a profile, a share, run), exec, down, up again (the disk and
+    # machines from the one build (a size, a volume, run), exec, down, up again (the disk and
     # the settings persist), snapshot/reset, reset onto the build, the build kept while a machine
     # or a snapshot is on it (image remove is refused), prune, rm, implode
 ```

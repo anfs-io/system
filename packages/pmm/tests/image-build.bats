@@ -15,7 +15,7 @@ setup() {
 @test "cache key: stable under key order, description, machine: and README.md" {
   load_images
   k1=$(build_key local/d arm64)
-  image "$PMM_IMAGES_HOME/d" "$(printf 'description: two\nmachine: {profile: large}\n%s' "$(deb_yml | awk 'NR>1' ; deb_yml | head -n1)")"
+  image "$PMM_IMAGES_HOME/d" "$(printf 'description: two\nmachine: {size: large}\n%s' "$(deb_yml | awk 'NR>1' ; deb_yml | head -n1)")"
   echo "# d" > "$PMM_IMAGES_HOME/d/README.md"
   [ "$(build_key local/d arm64)" = "$k1" ]
   [ "$(build_key local/d amd64)" != "$k1" ]
@@ -161,7 +161,9 @@ setup() {
   add_source core
   image "$T/srcs/core/machines/images/debian-13" "$(deb_yml)"
   load_images
-  cmd_image_build debian-13 >/dev/null
+  # under run: a build in the test's own shell ends bats' run of the test, unreported
+  run cmd_image_build debian-13
+  [ "$status" -eq 0 ]
   d="$PMM_DATA_HOME/images/debian-13/arm64"
   pkey=$(meta_get debian-13 arm64 .cache_key)
   at=$(meta_get debian-13 arm64 .built_at)
@@ -210,7 +212,7 @@ setup() {
   [ "$(meta_get debian-13 arm64 .tested_key)" = "$pkey" ]
   [ ! -e "$d/meta@core.yml" ]
   # the override's build is superseded: prune takes it, and keeps what m1 is on
-  run cmd_image_prune
+  run cli_call "image prune" -y
   [[ "$output" == *"Pruned (1 superseded disks)"* ]]
   [ ! -e "$d/$key.qcow2" ] && [ -f "$d/$pkey.qcow2" ]
 }

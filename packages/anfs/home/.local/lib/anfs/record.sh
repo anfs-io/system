@@ -43,7 +43,10 @@
 # A claim is one word: letters, digits and : / . _ @ + - (64 otherwise). The claim functions are 1
 # when the file is missing or yq cannot read it, the file untouched.
 #
-# Needs files.sh (anfs_lock, anfs_write_atomic) and yq. Functions only, the bash floor (5.2).
+# Needs files.sh (anfs_lock, anfs_write_atomic), sourced here when it is not loaded yet (a tool may
+# source this file alone, for the lock), and yq. Functions only, the bash floor (5.2).
+
+declare -F anfs_lock >/dev/null || source "${BASH_SOURCE[0]%/*}/files.sh"
 
 # Locks this process took, so unlock never removes an ancestor's
 _ANFS_RECORD_MINE=" "

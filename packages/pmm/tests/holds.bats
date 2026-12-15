@@ -136,6 +136,6 @@ setup() {
 }
 
 @test "the cache key ignores machine:, which a build never reads" {
-  image "$PMM_IMAGES_HOME/d" "$(deb_yml 'machine: {profile: large}')"
+  image "$PMM_IMAGES_HOME/d" "$(deb_yml 'machine: {size: large}')"
   [ "$(build_key local/d arm64)" = "$KEY" ]
 }

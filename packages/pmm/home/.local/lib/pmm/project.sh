@@ -371,8 +371,8 @@ cmd_init() {
 machines:
   $name:
     image: $image
-    # profile: medium            a named shape (machines/profiles.yml): small, medium, large, xlarge
-    # cpus: 4                    each of these overrides the profile
+    # size: medium               a named size (machines/sizes.yml): small, medium, large, xlarge
+    # cpus: 4                    each of these overrides the size
     # memory: 8G
     # disk: 40G
     # volumes: ["./:/work"]      HOST:GUEST[:ro], HOST relative to this file, mounted at GUEST

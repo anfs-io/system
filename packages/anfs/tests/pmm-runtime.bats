@@ -27,7 +27,7 @@ setup() {
   source "$anfs/paths.sh"; source "$anfs/log.sh"
   CLI_TOOL=pmm
   anfs_tool_paths pmm
-  for f in core settings machine interfaces; do
+  for f in core settings machine interfaces project; do
     # shellcheck source=/dev/null
     source "$lib/$f.sh"
   done

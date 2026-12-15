@@ -28,8 +28,8 @@ iso: {arm64: {url: https://x/a.iso, sha256: $SHA}}"
   [ "$status" -ne 0 ]
   [[ "$output" == *"iso.arm64: no ISO 'nosuch' in the catalog"* ]]
   [[ "$output" == *"iso.amd64 is missing"* ]]
-  [[ "$output" == *"iso.arm64: the catalog entry 'loose' pins no sha256"* ]]
-  [[ "$output" == *"iso.arm64: an inline url and sha256 are gone; name an id in the ISO catalog"* ]]
+  [[ "$output" == *"iso.arm64: the catalog pins no sha256 for 'loose' on arm64"* ]]
+  [[ "$output" == *"iso.arm64: an inline url and sha256 are gone; name a release in the ISO catalog"* ]]
   # and a build says the same instead of installing from an unpinned file
   run cmd_image_build l
   [ "$status" -ne 0 ]

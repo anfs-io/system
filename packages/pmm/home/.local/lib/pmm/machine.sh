@@ -192,7 +192,7 @@ cmd_run() {
   ! id=$(canon "$name") || anfs_fail 73 "$name is defined ($id): pmm up $name"
   ! mach_exists "$name" || anfs_fail_next 73 "pmm show $name" "$name already exists"
 
-  args=(image "$image" profile "${CLI_OPT[profile]:-}" cpus "${CLI_OPT[cpus]:-}" memory "${CLI_OPT[memory]:-}"
+  args=(image "$image" size "${CLI_OPT[size]:-}" cpus "${CLI_OPT[cpus]:-}" memory "${CLI_OPT[memory]:-}"
         disk "${CLI_OPT[disk]:-}" user "${CLI_OPT[user]:-}" arch "${CLI_OPT[arch]:-}")
   while IFS= read -r k; do [[ -z "$k" ]] || args+=("volumes[]" "$(vol_arg "$k")"); done <<< "${CLI_OPT[volume]:-}"
   while IFS= read -r k; do [[ -z "$k" ]] || args+=("ports[]" "$k"); done <<< "${CLI_OPT[publish]:-}"
@@ -543,7 +543,7 @@ cmd_ps() {
 # `pmm show <machine>` (lib/anfs/detail.sh): pmm list's keys first (machine, status, image,
 # address, from), then its settings and where they are from, the build it is on, its snapshots.
 # A setting left to its default is the default's word in the text, null in --json
-PMM_SHOW_DETAIL="machine:Name status image address from:- definition profile cpus memory \
+PMM_SHOW_DETAIL="machine:Name status image address from:- definition size cpus memory \
 disk_size gui screen build arch backend:- newer_build?:- provisioned vm disk created \
 volumes[] ports[] media[] provision[provisioner,path] networks[] interfaces[network,address,mac] snapshots[]"
 ! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare show "$PMM_SHOW_DETAIL"
@@ -572,7 +572,7 @@ cmd_show() {
   anfs_field status "$st" "$v"
   anfs_field address "$(mach_address "$name")"
   if [[ -n "$id" ]]; then
-    v=$(mach_profile "$id"); anfs_field profile "$v" "$([[ -z "$v" ]] || profile_file "$v" >/dev/null || echo "not found")"
+    v=$(mach_size "$id"); anfs_field size "$v" "$([[ -z "$v" ]] || size_file "$v" >/dev/null || echo "not found")"
     # With nothing set a qemu machine gets 2 cpus and 2048 MB, a tart one what its build has
     backend=$(state_get "$name" .backend); [[ -n "$backend" ]] || backend=$(_def_backend "$id")
     v=$(mach_setting "$id" cpus); anfs_field --text "${v:-$([[ "$backend" == tart ]] && echo "the build's" || echo 2)}" cpus "$v"

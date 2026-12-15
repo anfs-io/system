@@ -308,7 +308,7 @@ remote() {
   [[ " $(gitsrc_provides core) " == *" containers "* ]]
   [[ " $(gitsrc_provides core) " == *" machines "* ]]
   [ "$(ls "$core/containers")" = ui ]
-  [ -z "$(find "$core/machines" -mindepth 1 -maxdepth 1 ! -name images ! -name profiles.yml)" ]
+  [ -z "$(find "$core/machines" -mindepth 1 -maxdepth 1 ! -name images ! -name sizes.yml)" ]
 }
 
 # --- your own repo (gitsrc_add_own, gitsrc_own_alias, gitsrc_own_repo) ----------------------------

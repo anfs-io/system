@@ -78,10 +78,10 @@ complete_source() {
     printf '%s\n' "${d##*/}"
   done
 }
-# The names at the top level of each profiles.yml
-complete_profile() {
+# The names at the top level of each sizes.yml
+complete_size() {
   local f line
-  for f in "$PMM_MACHINES_HOME"/profiles.yml "$ANFS_SOURCES_HOME"/*/machines/profiles.yml; do
+  for f in "$PMM_MACHINES_HOME"/sizes.yml "$ANFS_SOURCES_HOME"/*/machines/sizes.yml; do
     [[ -f "$f" ]] || continue
     while IFS= read -r line; do
       [[ "$line" =~ ^([A-Za-z0-9][A-Za-z0-9_.-]*): ]] && printf '%s\n' "${BASH_REMATCH[1]}"

@@ -10,7 +10,7 @@ With --media and no image: a blank machine" \
   --opt "--name NAME: Its name" \
   --opt "--rm: Remove it when it is shut down" \
   --opt "--no-start: Make it and leave it stopped" \
-  --opt "--profile PROFILE: A named shape" \
+  --opt "--size SIZE: A named size: small, medium, large, xlarge" \
   --opt "--cpus N: Virtual CPUs" --opt "--memory SIZE: 8G, 512M, or MB" \
   --opt "--disk SIZE: Grow its disk to this (a blank machine: its size)" --opt "--volume VOLUME: Mount a directory: HOST:GUEST[:ro]" \
   --opt "-p --publish PORT: Forward a port: host:guest" \

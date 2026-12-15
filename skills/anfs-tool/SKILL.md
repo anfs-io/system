@@ -160,6 +160,8 @@ in its prompt, and a listed choice whose label is an id.
 
 - MUST: a tool that installs things takes `--by <claim>` on `install` and `remove`, stores the label
   as given (default `manual`) and matches it as given on remove, dropping only that claim.
+  The `claims` row looks at the use of claims (record.sh's `by:` functions, a `--by`), not at
+  `source record.sh`: a tool that takes only record.sh's run lock or atomic writes is a `skip`.
 - MUST NOT interpret a claim label, or know what a stack, a space or onboarding is: only the caller
   knows what its label means. No `stack:*)` case, no `test("^stack:")`.
 - MUST: a tool that installs or removes through another tool passes `--by <its own label>` (anfs

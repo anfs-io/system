@@ -117,3 +117,12 @@ by() { anfs_record_by "$@" | paste -sd' ' -; }
   [ -d "$lock" ]
   anfs_record_unlock "$lock"
 }
+
+@test "record.sh alone: it sources files.sh for the lock and the writes (a tool may source only it)" {
+  lock="$T/alone.lock"
+  run env -u ANFS_RECORD_HELD bash -c "source '$LIBDIR/record.sh'; anfs_record_lock '$lock' 2 && anfs_record_write '$T/alone.yml' 'a: 1' && anfs_record_unlock '$lock' && cat '$T/alone.yml'"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$output" = "a: 1" ]
+  [ ! -d "$lock" ]
+}

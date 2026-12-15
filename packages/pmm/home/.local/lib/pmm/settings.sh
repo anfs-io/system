@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pmm library: what a machine is made of — its settings, profiles, what it needs to know of its
+# pmm library: what a machine is made of — its settings, sizes, what it needs to know of its
 # image, and the record of what it was created from. Sourced by ~/.local/bin/pmm; functions only.
 
 # --- the settings -------------------------------------------------------------------------------
@@ -11,13 +11,15 @@
 #
 # The keys are Compose's where the meaning is the same (image, volumes, ports, networks,
 # environment, depends_on; an x- key is an extension pmm ignores) and pmm's own otherwise (media,
-# profile, cpus, memory, disk, user, arch, gui, provision). The old shares: and interfaces: are
-# not read: validate names what replaced them (PMM_OLD_KEYS).
+# size, cpus, memory, disk, user, arch, gui, provision). The old shares:, interfaces: and profile:
+# are not read: validate names what replaced them (PMM_OLD_KEYS). Compose's profiles: (a service
+# started only when its profile is asked for) is not a machine key: the name stays free for it.
 
-PMM_KEYS="version image media profile cpus memory disk volumes ports networks environment depends_on user arch gui provision description"
+PMM_KEYS="version image media size cpus memory disk volumes ports networks environment depends_on user arch gui provision description"
 declare -gA PMM_OLD_KEYS=(
   [shares]="volumes: (HOST:GUEST[:ro], the guest path where it is mounted: \"./:/work\")"
   [interfaces]="networks: (a list of names, or name: {ipv4_address, mac_address}, as Compose's)"
+  [profile]="size: (a named size: small, medium, large, xlarge; machines/sizes.yml)"
 )
 PMM_RUN_SOURCE=-
 
@@ -195,11 +197,24 @@ size_mb() {
   fi
 }
 
-# --- profiles -----------------------------------------------------------------------------------
-# machines/profiles.yml in each source (and in $PMM_MACHINES_HOME): a map of name to
-# {cpus, memory, disk}. The first source in priority order that has the name is the profile.
+# --- sizes --------------------------------------------------------------------------------------
+# machines/sizes.yml in each source (and in $PMM_MACHINES_HOME): a map of name to
+# {cpus, memory, disk}. The first source in priority order that has the name is the size.
+# (profiles.yml, its name before pmm 0.7, is not read: size_old_file finds one, for the message.)
 
-profile_file() {
+size_file() {
+  local i f
+  for i in "${!ANFS_SRC_KDIRS[@]}"; do
+    f="${ANFS_SRC_KDIRS[$i]}/sizes.yml"
+    [[ -f "$f" ]] || continue
+    [[ "$(P="$1" yq -r 'has(strenv(P))' "$f" 2>/dev/null)" == true ]] && { echo "$f"; return 0; }
+  done
+  return 1
+}
+
+# A profiles.yml (sizes.yml's name before pmm 0.7) that still defines <size>: what a "not found"
+# names, so the rename is said rather than a size gone missing
+size_old_file() {
   local i f
   for i in "${!ANFS_SRC_KDIRS[@]}"; do
     f="${ANFS_SRC_KDIRS[$i]}/profiles.yml"
@@ -209,10 +224,19 @@ profile_file() {
   return 1
 }
 
-# Usage: profile_get <profile> <cpus|memory|disk>
-profile_get() {
+# Why <size> is not found, for validate: the file it is still in under its old name, or where
+# sizes are
+size_missing() {
   local f
-  f=$(profile_file "$1") || return 0
+  if f=$(size_old_file "$1"); then echo "size '$1' not found: $(tilde "$f") is now sizes.yml (rename it)"
+  else echo "size '$1' not found (machines/sizes.yml in a source)"
+  fi
+}
+
+# Usage: size_get <size> <cpus|memory|disk>
+size_get() {
+  local f
+  f=$(size_file "$1") || return 0
   P="$1" K="$2" yq -r '.[strenv(P)][strenv(K)] | select(. != null)' "$f" 2>/dev/null || true
 }
 
@@ -257,22 +281,24 @@ image_ensure_built() {
 
 # --- settings -----------------------------------------------------------------------------------
 
-# The profile a definition gets: its own, else the one its image names
-mach_profile() {
+# The size a definition gets: its own, else the one its image names. A run machine's record
+# written before pmm 0.7 says profile: (pmm wrote it, so it is still read there)
+mach_size() {
   local p
-  p=$(mach_get "$1" .profile)
-  [[ -n "$p" ]] || p=$(image_machine_get "$(mach_get "$1" .image)" .profile)
+  p=$(mach_get "$1" .size)
+  if [[ -z "$p" ]] && mach_is_run "$1"; then p=$(mach_get "$1" .profile); fi
+  [[ -n "$p" ]] || p=$(image_machine_get "$(mach_get "$1" .image)" .size)
   echo "$p"
 }
 
-# cpus, memory or disk: the machine's own value, else its profile's; nothing when neither says
+# cpus, memory or disk: the machine's own value, else its size's; nothing when neither says
 # Usage: mach_setting <id> <cpus|memory|disk>
 mach_setting() {
   local v p
   v=$(mach_get "$1" ".$2")
   if [[ -z "$v" ]]; then
-    p=$(mach_profile "$1")
-    [[ -z "$p" ]] || v=$(profile_get "$p" "$2")
+    p=$(mach_size "$1")
+    [[ -z "$p" ]] || v=$(size_get "$p" "$2")
   fi
   echo "$v"
 }

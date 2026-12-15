@@ -131,6 +131,26 @@ teardown() {
   [ "$(yq -p json -r 'length' <<< "$output")" = 0 ]
 }
 
+@test "run --size: a named size, kept as size: in the record; a record from before 0.7 says profile:, still read" {
+  printf 'small: {cpus: 1, memory: 1G}\n' > "$PMM_MACHINES_HOME/sizes.yml"
+  run cli_call run --no-start --size small deb
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$(state_get deb .settings.size)" = small ]
+  [ "$(mach_setting -/deb cpus)" = 1 ]
+  run cli_call show deb
+  [[ "$output" == *$'\nSize: small\n'* ]]
+  # pmm wrote profile: before 0.7: the record is pmm's, so it is read, and up validates it
+  yq -i '.settings.profile = .settings.size | del(.settings.size)' "$(state_file deb)"
+  [ "$(mach_setting -/deb memory)" = 1G ]
+  run cli_call up deb
+  echo "$output"
+  [ "$status" -eq 0 ]
+  grep -q -- "-smp 1 -m 1024 " "$PMM_CALLS"
+  run cli_call run --profile small --name x deb
+  [ "$status" -eq 64 ]
+}
+
 @test "run --rm: the machine goes when it is shut down" {
   run cli_call run --rm deb
   [ "$status" -eq 0 ]
@@ -172,8 +192,8 @@ teardown() {
 }
 
 @test "up: several machines of one image, each with its own disk, port and settings" {
-  printf 'small: {cpus: 1, memory: 1G}\n' > "$PMM_MACHINES_HOME/profiles.yml"
-  machine "$PMM_MACHINES_HOME/a" "$(printf 'image: deb\nprofile: small\nports: ["8080:80"]')"
+  printf 'small: {cpus: 1, memory: 1G}\n' > "$PMM_MACHINES_HOME/sizes.yml"
+  machine "$PMM_MACHINES_HOME/a" "$(printf 'image: deb\nsize: small\nports: ["8080:80"]')"
   machine "$PMM_MACHINES_HOME/b" "$(printf 'image: deb\ncpus: 4\nmemory: 4G\nuser: admin')"
   load_machines
   run cli_call up a b
