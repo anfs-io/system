@@ -284,6 +284,12 @@ plugins: ui.plugin                          # packages' code it takes: their met
   names now (`pcm build` since) is made again (`--force-recreate`, anfs-bt32), and `down` removes a
   container compose left behind (a stopped one pins its image). A stack's install fails (exit 1)
   whenever a resource's line is `failed`, whatever its tool's exit said.
+- **`host.containers.internal` is the host's loopback on both platforms** (anfs-zwoc): macOS's
+  gvproxy does it; on Linux core/podman links (Linux only) `~/.config/containers/containers.conf.d/50-anfs.conf`:
+  `host_containers_internal_ip = "169.254.1.3"` and pasta's `--map-host-loopback 169.254.1.3`
+  (podman's own `--map-guest-addr 169.254.1.2`, the host's address, is left). So the ui reaches the
+  bus on 127.0.0.1:47222 at the same URL on both; every container can reach the host's loopback
+  services, as on macOS. A running container gets it after podman's network restarts (`pcm down`, `pcm up`).
 - `pcm list` has `VERSION`; `FROM` (`local`, `source/<alias>`, as pmm's) is `--columns`/`--json`
   only, since `CONTAINER` says it (units/cli/06's L3); its `--json` adds `description`,
   `upstream`, `license`, `url`, `memory`, `toolkit`. `pcm ps` is what runs, a row

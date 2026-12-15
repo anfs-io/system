@@ -81,3 +81,12 @@ hook() {
   [[ "$output" != *FAIL* ]]
   not grep -q "start dbus.socket" "$STUB/log"
 }
+
+@test "Linux only: the drop-in gives host.containers.internal an address pasta maps to the host's loopback (anfs-zwoc)" {
+  local pkg="$BATS_TEST_DIRNAME/.." conf=.config/containers/containers.conf.d/50-anfs.conf
+  [ "$(yq -r '.links[] | select(.path == "'"$conf"'") | .platforms | join(",")' "$pkg/package.yml")" = linux ]
+  grep -qx 'host_containers_internal_ip = "169.254.1.3"' "$pkg/home/$conf"
+  grep -qx 'pasta_options = \["--map-host-loopback", "169.254.1.3"\]' "$pkg/home/$conf"
+  # not podman's own --map-guest-addr 169.254.1.2, which maps to the host's address
+  not grep -q '169.254.1.2"' "$pkg/home/$conf"
+}

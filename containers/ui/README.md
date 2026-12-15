@@ -73,7 +73,7 @@ ANFS_UI_HOSTS=mymac.local,192.168.1.20
 | `ANFS_UI_PORT` | `9292` | Host port (the container's is 9292) |
 | `ANFS_UI_HOSTS` | none | Names and IPs you browse to, when not localhost |
 | `ANFS_UI_REMOTE_ACTIONS` | `0` | `1` lets other machines run commands. No login, and the container holds the toolkit's write grant |
-| `ANFS_UI_BUS_URL` | `nats://host.containers.internal:47222` | Where the container reaches NATS; change it only with `ANFS_NATS_PORT` in `nats.local.env` |
+| `ANFS_UI_BUS_URL` | `nats://host.containers.internal:47222` | Where the container reaches NATS; change it only with `ANFS_NATS_PORT` in `nats.local.env`. NATS listens on the host's loopback: on macOS gvproxy reaches it there, on Linux core/podman's `containers.conf.d/50-anfs.conf` maps `host.containers.internal` to it (pasta's `--map-host-loopback`) |
 
 The reader's password is not a setting: `compose.yml` mounts core/nats's own `~/.local/state/nats/users/reader` read-only at `/run/secrets/anfs-bus-reader` (allowed by `x-pcm.allow_mounts`); core/nats, installed first, makes it. It is never in the image, the environment or a log.
 
