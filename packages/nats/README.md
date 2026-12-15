@@ -36,6 +36,23 @@ subscribes to `anfs.>` and keeps its own consumers on `ANFS` (the ui's: `ui`, wi
 `ANFS_NATS_MAX_FILE` (JetStream's disk cap), `ANFS_NATS_MAX_MEM`, `ANFS_BUS_LAYERS` (the layers
 that publish directly: a user each; none by default).
 
+## Several hosts, one bus
+
+A host is alone (the default), the hub, or a leaf of one hub, over the tailnet (anfs-io/docs
+`units/remote-agents/03-one-bus`):
+
+    # the hub (nats.local.env)                 # a leaf
+    ANFS_NATS_HUB=true                         ANFS_NATS_LEAF_URL=nats-leaf://<hub>:7422
+    ANFS_NATS_LEAF_LISTEN=<tailscale ip -4>
+    ANFS_NATS_LEAVES=<leaf host> ...
+
+Each host's NATS is its own JetStream domain, named by `ANFS_HOST` (anfs.env; else the short host
+name). The hub's `ANFS` sources every leaf's, and a leaf's anfsd records the hub's. The leaf
+listener takes one address and never a wildcard. A leaf host's password is the secret
+`ANFS_NATS_LEAF_<HOST>` (`vsm secret add ANFS_NATS_LEAF_<HOST> --vault <vault>`), which is read
+with `fnox get` on both hosts and written only into server.conf. `link.env` beside it is what
+anfsd and `anfs bus status` (the link rows) read.
+
 On Debian, a user service runs only while you are logged in unless `loginctl enable-linger $USER`
 (by hand; `anfs bus status` says so).
 

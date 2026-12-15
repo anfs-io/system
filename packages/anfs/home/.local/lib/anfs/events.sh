@@ -15,11 +15,16 @@
 #   {"specversion":"1.0","id":"<UUIDv7>","source":"/anfs/spaces/<space id>"|"/anfs/host",
 #    "type":"io.anfs.<noun>.<verb>","subject":"...","time":"<UTC, ms>Z",
 #    "datacontenttype":"application/json","actor":"<who>","actorspace":"<space id>",
-#    "actorrole":"<role>","spacepath":"<wsm path>","anfsv":1,"data":{<string>:<string>...}}
+#    "actorrole":"<role>","spacepath":"<wsm path>","host":"<host>","anfsv":1,
+#    "data":{<string>:<string>...}}
 #
-# subject, actorspace, actorrole and spacepath are left out when they have no value. Nothing in it
-# depends on the host or a file path: the space id is the identity, spacepath only says what wsm
-# called the space when it was written. anfs_publish takes the short type (report.filed). Attribute
+# subject, actorspace, actorrole, spacepath and host are left out when they have no value. The
+# space id is the identity, spacepath only says what wsm called the space when it was written.
+# THE HOST (spec 1.3.0, the host extension): the host the event was written on, ANFS_HOST (the
+# environment, or anfs.local.env) else this host's short name ($HOSTNAME before its first dot),
+# lower-cased, any character but a-z, 0-9 and - made -, at most 63 (anfs_events_host; anfsd's
+# config.Host is the same). When the bus joins hosts (core/nats: a hub and its leaves), it is how
+# their events are told apart; a reader takes an event with none as its own host's. anfs_publish takes the short type (report.filed). Attribute
 # strings (subject, actor, spacepath) hold no control character; data values may (escaped); no
 # string holds DEL, a C1 control or bytes that are not UTF-8: such an emit is refused, a warning.
 # The reader takes any layer's events (io.cnfs.*, /cnfs/spaces/<id>/...; data any JSON object).
@@ -289,13 +294,42 @@ anfs_uuid7() {
     $(( SRANDOM & 0xfff )) $(( 0x8000 | (SRANDOM & 0x3fff) )) $(( SRANDOM & 0xffff )) "$SRANDOM"
 }
 
+# This host's name as the host extension writes it, into REPLY ("" when none can be made): see the
+# header. Worked out once per process.
+_ANFS_EV_HOST="" _ANFS_EV_HOST_DONE=false
+anfs_events_host() {
+  if ! $_ANFS_EV_HOST_DONE; then
+    local raw set="${ANFS_HOST:-}"
+    _ANFS_EV_HOST_DONE=true
+    # anfs's setting where anfs's settings are not loaded (core/nats's hooks, anfs bus, chorus)
+    if [[ -z "$set" ]] && declare -F anfs_conf_value >/dev/null && anfs_conf_value anfs ANFS_HOST; then set="$REPLY"; fi
+    for raw in "$set" "${HOSTNAME:-}"; do
+      _anfs_ev_hostname "$raw"
+      [[ -z "$REPLY" ]] || { _ANFS_EV_HOST="$REPLY"; break; }
+    done
+  fi
+  REPLY="$_ANFS_EV_HOST"
+}
+
+# A raw host name as the host extension's value, into REPLY ("" when nothing is left): before the
+# first dot, lower-cased, other characters -, the -s at the ends dropped, at most 63
+_anfs_ev_hostname() {
+  local LC_ALL=C h="${1#"${1%%[![:space:]]*}"}"
+  h="${h%%.*}" h="${h,,}" h="${h//[!a-z0-9-]/-}"
+  while [[ "$h" == -* ]]; do h="${h#-}"; done
+  while [[ "$h" == *- ]]; do h="${h%-}"; done
+  h="${h:0:63}"
+  while [[ "$h" == *- ]]; do h="${h%-}"; done
+  REPLY="$h"
+}
+
 # THE ENVELOPE, built here and only here, into REPLY: a CloudEvents 1.0 event in the structured JSON
 # format, our profile version 1 (anfsv). Readers go through _anfs_ev_parse. Arguments: <id> <time>
 # <space id> <space path> <short type> <subject> <actor> <as: "<space id> <role>" or ""> <data: the
-# members, already JSON>. Empty is absent: an optional attribute with no value is left out. data
-# is last, which the bash reader relies on.
+# members, already JSON> [<host>]. Empty is absent: an optional attribute with no value is left
+# out. data is last, which the bash reader relies on.
 _anfs_ev_envelope() {
-  local id="$1" t="$2" sid="$3" spath="$4" type="$5" subject="$6" actor="$7" as="$8" data="$9" l
+  local id="$1" t="$2" sid="$3" spath="$4" type="$5" subject="$6" actor="$7" as="$8" data="$9" host="${10:-}" l
   l="{\"specversion\":\"1.0\",\"id\":\"$id\",\"source\":\""
   if [[ -n "$sid" ]]; then l+="/anfs/spaces/$sid\""; else l+="/anfs/host\""; fi
   l+=",\"type\":\"io.anfs.$type\""
@@ -307,6 +341,7 @@ _anfs_ev_envelope() {
     l+=",\"actorrole\":\"${as##* }\""
   fi
   if [[ -n "$spath" ]]; then _anfs_ev_str "$spath"; l+=",\"spacepath\":$REPLY"; fi
+  [[ -z "$host" ]] || l+=",\"host\":\"$host\""
   REPLY="$l,\"anfsv\":1,\"data\":{$data}}"
 }
 
@@ -388,7 +423,8 @@ _anfs_publish() {
   TZ=UTC printf -v t '%(%Y-%m-%dT%H:%M:%S)T' $(( ms / 1000 ))
   printf -v t '%s.%03dZ' "$t" $(( ms % 1000 ))
 
-  _anfs_ev_envelope "$id" "$t" "$sid" "$spath" "$type" "$subject" "$actor" "$as" "$data"
+  anfs_events_host
+  _anfs_ev_envelope "$id" "$t" "$sid" "$spath" "$type" "$subject" "$actor" "$as" "$data" "$REPLY"
   line="$REPLY"
 
   local max=$ANFS_EVENT_MAX root="$ANFS_EVENTS_HOME"
@@ -420,18 +456,19 @@ anfs_events_cli() {
   cli_cmd "events list" "The event log's events, oldest first
 
 The events of $what, oldest first: EVENT (time, type), SUBJECT,
-SPACE, BY. -f keeps printing new ones; -f --once ends at the
+SPACE, BY, and HOST (where it was written) when the events shown come
+from more than one host (a bus joining hosts). -f keeps printing new ones; -f --once ends at the
 first match (how an agent waits: wsm events ls -f --once
 --type report.closed --subject <report id>). The list flags filter
 them: --type (short, report.*, or full, io.anfs.report.*), --subject,
---by (the actor and its role), --actor; --json is the lines as stored" --alias ls \
+--by (the actor and its role), --actor, --host; --json is the lines as stored" --alias ls \
     --opt "--since WHEN: Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)" \
     --opt "--after ID: Only events after this event id, by id order, not log position: a line can arrive late with an older id (a run's own events, another layer's); to resume without a gap, use --cursor" \
     --opt "--cursor FILE: Read from the log positions FILE holds (from the ends of the current files when it does not exist yet), in log order, and save the positions reached into it: resumes exactly, whatever the ids" \
     --opt "-f --follow: Keep printing new events as they are appended" \
     --opt "--once: With -f, print the first match and exit 0" \
     "$@" --arg "[spec...]" \
-    --table "EVENT:event SUBJECT:subject SPACE:space BY:by :type[] :actor"
+    --table "EVENT:event SUBJECT:subject SPACE:space BY:by :host :type[] :actor"
 }
 
 # THE ACCESSOR: an event line's attributes into EV_* (ID TIME SID SPATH TYPE (short: without
@@ -466,6 +503,7 @@ _anfs_ev_parse() {
   _anfs_ev_attr actor "$head"; EV_ACTOR="$REPLY"
   _anfs_ev_attr actorrole "$head"; EV_ROLE="$REPLY"
   _anfs_ev_attr spacepath "$head"; EV_SPATH="$REPLY"
+  _anfs_ev_attr host "$head"; EV_HOST="$REPLY"
   return 0
 }
 
@@ -481,15 +519,33 @@ _anfs_ev_match() {
 }
 
 # The parsed line's row, into REPLY: EVENT (time and short type), SUBJECT, SPACE, BY (the actor
-# as its role); then, for the filters and --columns, type (the short type and the full) and actor
+# as its role); then, for the filters and --columns, host (the event's, else this host's: spec
+# 1.3.0), type (the short type and the full) and actor
 _anfs_ev_row() {
-  local space="${EV_SPATH:-$EV_SID}" types="$EV_TYPE"
+  local space="${EV_SPATH:-$EV_SID}" types="$EV_TYPE" host="$EV_HOST"
   [[ -n "$EV_SID$EV_SPATH" ]] || space=host
   [[ "$EV_FULLTYPE" == "$EV_TYPE" ]] || types+=" $EV_FULLTYPE"
+  [[ -n "$host" ]] || { anfs_events_host; host="$REPLY"; }
   # shellcheck disable=SC2153 # table.sh's
   local IFS="$ANFS_US"
-  local -a f=("${EV_TIME:0:19}Z $EV_TYPE" "$EV_SUBJECT" "$space" "$EV_ACTOR${EV_ROLE:+ as $EV_ROLE}" "$types" "$EV_ACTOR")
+  local -a f=("${EV_TIME:0:19}Z $EV_TYPE" "$EV_SUBJECT" "$space" "$EV_ACTOR${EV_ROLE:+ as $EV_ROLE}" "$host" "$types" "$EV_ACTOR")
   REPLY="${f[*]}"
+}
+
+# The HOST column (spec 1.3.0): shown, after SPACE, when the events listed come from more than one
+# host and no --columns was given; _EV_HOSTS holds the hosts seen ("" for an event with none,
+# which is this host's)
+declare -gA _EV_HOSTS=()
+_anfs_ev_host_column() {
+  local h here n=0
+  anfs_events_host; here="$REPLY"
+  declare -A seen=()
+  for h in "${!_EV_HOSTS[@]}"; do
+    [[ "$h" != . ]] || h="$here"
+    [[ -n "${seen[$h]:-}" ]] || { seen[$h]=1; n=$(( n + 1 )); }
+  done
+  (( n > 1 )) && [[ -z "${CLI_COLUMNS:-}" ]] || return 0
+  CLI_COLUMNS="event,subject,space,host,by"
 }
 
 # One matching line as it is printed
@@ -579,6 +635,7 @@ anfs_events_ls() {
   local follow=${CLI_OPT[follow]:-false} once=${CLI_OPT[once]:-false} since="${CLI_OPT[since]:-}"
   local d f files name line out="" nfiles=0 now
   local -a lines=() matched=()
+  _EV_HOSTS=()
   _EVF_AFTER="${CLI_OPT[after]:-}" _EVF_SINCE="" _EVF_JSON=false _EVF_FORM="" _EVF_NOCACHE=""
   anfs_json_on && _EVF_JSON=true
   $follow && _EVF_FORM=tsv
@@ -613,7 +670,9 @@ anfs_events_ls() {
       fi
       nfiles=$(( nfiles + 1 ))
       for line in ${lines[@]+"${lines[@]}"}; do
-        _anfs_ev_match "$line" && matched+=("$EV_ID$ANFS_US$line")
+        _anfs_ev_match "$line" || continue
+        matched+=("$EV_ID$ANFS_US$line")
+        _EV_HOSTS[${EV_HOST:-.}]=1
       done
     done
   done
@@ -622,6 +681,7 @@ anfs_events_ls() {
     mapfile -t matched < <(printf '%s\n' "${matched[@]}" | LC_ALL=C sort -t"$ANFS_US" -k1,1)
   fi
   matched=(${matched[@]+"${matched[@]#*"$ANFS_US"}"})
+  _anfs_ev_host_column
   if $once && (( ${#matched[@]} )); then
     _anfs_ev_parse "${matched[0]}"
     _anfs_ev_print "$(_anfs_ev_out "${matched[0]}")"$'\n'

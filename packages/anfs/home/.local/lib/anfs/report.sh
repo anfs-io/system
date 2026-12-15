@@ -7,7 +7,8 @@
 #   anfs report check                                   can this machine file one: CHECK STATUS DETAIL
 #   anfs report status <id>                             open, fixed or available (exit 0, 1, 1; 2 unknown)
 #   anfs report list [id...] [--status=S] [--package=PKG]   ID STATUS PACKAGE TITLE AGE of where they are filed
-#   anfs report show <id>                               the report (the record; GitHub: the issue)
+#   anfs report show <id> [--host H]                    the report (the record; GitHub: the issue;
+#                                                       filed on another host: from its event)
 #   anfs report close <id> --commit SHA [--source S] [--reason T]  the fix: recorded, closed
 #   anfs report close <id> --reason TEXT                closed with no fix (not a bug; anfsd's)
 #   anfs report reopen <id> [--reason TEXT]             open again
@@ -35,7 +36,8 @@
 #           Sections written before the records (no record) are text only: closed by hand.
 #
 # EVENTS (lib/anfs/events.sh): `new` emits report.filed (data: package, title, to, and repo for
-# GitHub), `close` report.closed (data: commit, source, reason), `reopen` report.reopened
+# GitHub; for a file's report also summary, its text without the diagnostics, cut to at most
+# 2048 bytes as JSON, and summary_cut=true when it was cut: spec 1.3.0's REGISTRY), `close` report.closed (data: commit, source, reason), `reopen` report.reopened
 # (data: reason) and `note` report.noted, into the file's space, or the host
 # scope for GitHub; -n emits nothing. `wait` waits on events: it reads the state once, then
 # follows the report's scope and the host scope and reads it again only on this report's
@@ -59,6 +61,14 @@
 #   fixed      closed, and the commit is not (yet) in this host's checkout of the source
 #   available  the commit is an ancestor of HEAD in the source's live checkout
 #              ($ANFS_SOURCES_HOME/<alias>), or with ANFS_WORK in the job's worktree of it
+#
+# ANOTHER HOST'S REPORT (remote-agents/03). A file's record is on the host that filed it, and an
+# id is unique per host and space. When the bus joins hosts, a hub's log holds every host's events
+# (each event names its host), and a leaf's holds the hub's: `show <id> --host H`, or `show <id>`
+# with no record here, reads the report.filed of that id (and host) from this host's log and prints
+# it from its data (title, package, the summary; its status from the report.closed and
+# report.reopened that followed), naming where the whole record is. No ssh and no bus call: the
+# event is in the files. Two hosts' reports with one id and no --host: an error naming the hosts.
 #
 # THE LIST. `list` (ls) reads where ANFS_REPORT_TO files them, read-only. A file: its `## r-<date>-<n>`
 # entries in file order, each one's state judged as `status` does (from its record; an entry
@@ -123,8 +133,13 @@ the newest 100), oldest first. --package=PKG: on that package's source's repo
 (default core's); --status=open: only the open ones" --alias ls \
     --table "ID:id STATUS:status PACKAGE:package TITLE:title AGE:age"
   # a document as written (detail.sh's exempt): the record, or gh's issue view
-  cli_cmd "report show" "Print a report: its record (a file's), or the GitHub issue" --arg "id" \
-    --detail text
+  cli_cmd "report show" "Print a report: its record (a file's), or the GitHub issue
+
+Print a report: its record (a file's), or the GitHub issue. A report filed on
+another host (a bus joining hosts): from its report.filed event in this host's
+log (the title, package and summary; the diagnostics stay on that host)" \
+    --opt "--host HOST: The host it was filed on (default: this one, else the one whose event names it)" \
+    --arg "id" --detail text
   cli_cmd "report close" "Record the commit that fixes a report and close it
 
 Record the commit that fixes a report and close it; with --reason and no
@@ -439,7 +454,9 @@ cmd_report_new() {
     mkdir -p "${_R_FILE%/*}" || anfs_die "cannot make $(anfs_display "${_R_FILE%/*}")"
     _anfs_report_new_record "$rdir" "$_R_FILE" "$title" "$report" || anfs_die "could not write the record in $(anfs_display "$rdir")"
     id="$REPLY"
-    _anfs_report_publish --at "${_R_FILE%/*}" report.filed "$id" ${_R_PKG:+"package=$_R_PKG"} "title=$title" to=file
+    _anfs_report_summary "$text" "$title"
+    _anfs_report_publish --at "${_R_FILE%/*}" report.filed "$id" ${_R_PKG:+"package=$_R_PKG"} "title=$title" to=file \
+      ${REPLY:+"summary=$REPLY"} ${_R_CUT:+summary_cut=true}
     _anfs_report_render_unless_anfsd filed "$id" "$_R_RECORD" "$_R_FILE"
     if anfs_json_on; then _anfs_report_json "$id" "" "$_R_FILE" "" true "" "$report" "$title"
     else anfs_info "$id: filed in $(anfs_display "$_R_FILE")"
@@ -483,6 +500,39 @@ cmd_report_new() {
 }
 
 # --- events (lib/anfs/events.sh) ---------------------------------------------------------------
+
+# The summary report.filed carries (spec 1.3.0's REGISTRY), into REPLY: the body file's text and
+# the sections given, without the diagnostics; _R_CUT=1 when it was cut so that, as JSON, it takes
+# at most 2048 bytes and the whole event stays well under the limit with the stamp's room (3000
+# for the title and the summary together). Cut on a character: a UTF-8 sequence is never split.
+_anfs_report_summary() {
+  local text="$1" title="$2" o h s="" budget n
+  _R_CUT=""
+  _anfs_report_need _anfs_ev_str events.sh
+  [[ -z "$text" ]] || s+="$text"$'\n\n'
+  for o in expected actual steps; do
+    [[ -n "${CLI_OPT[$o]:-}" ]] || continue
+    case "$o" in expected) h="What was expected" ;; actual) h="What happened" ;; steps) h="Steps to reproduce" ;; esac
+    s+="### $h"$'\n\n'"${CLI_OPT[$o]}"$'\n\n'
+  done
+  s="${s%$'\n\n'}"
+  # what an event cannot carry (a DEL, a C1 control, bytes that are not UTF-8): no summary, rather
+  # than no event
+  _anfs_ev_text_ok "$s" || { REPLY=""; _R_CUT=1; return 0; }
+  _anfs_ev_str "$title"; n=$(LC_ALL=C; printf '%s' "${#REPLY}")
+  budget=$(( 3000 - n ))
+  (( budget <= 2048 )) || budget=2048
+  (( budget > 0 )) || { REPLY=""; _R_CUT=1; return 0; }
+  while :; do
+    _anfs_ev_str "$s"; n=$(LC_ALL=C; printf '%s' "${#REPLY}")
+    (( n > budget )) || break
+    _R_CUT=1
+    # cut by the excess in bytes (at least one), then back to a whole character
+    s=$(LC_ALL=C; k=$(( ${#s} - (n - budget) - 1 )); (( k > 0 )) || k=0; printf '%s' "${s:0:k}")
+    while [[ -n "$s" ]] && ! _anfs_ev_text_ok "$s"; do s=$(LC_ALL=C; printf '%s' "${s:0:${#s}-1}"); done
+  done
+  REPLY="$s"
+}
 
 # report.filed and report.closed, into the scope the report is filed in: a file's space (the
 # nearest space.yml above it), or the host scope for GitHub. Never fails the command.
@@ -872,8 +922,19 @@ cmd_report_list() {
 }
 
 cmd_report_show() {
-  local id="$1" rec
+  local id="$1" rec host="${CLI_OPT[host]:-}" here
   _anfs_report_parse_id "$id" || anfs_fail 2 "'$id' is no report id (r-<date>-<n>, or owner/repo#<n>)"
+  if [[ "$_R_KIND" == file ]]; then
+    _anfs_report_need anfs_events_host events.sh
+    anfs_events_host; here="$REPLY"
+    if [[ -n "$host" ]]; then _anfs_ev_hostname "$host"; host="$REPLY"; fi
+    # not this host's, or no record of it here: from its event
+    if [[ -n "$host" && "$host" != "$here" ]] || ! _anfs_report_dest_try || [[ "$_R_TO" != file ]] ||
+       { _anfs_report_records "${_R_FILE%/*}"; [[ ! -f "$REPLY/$id.md" ]]; }; then
+      _anfs_report_show_event "$id" "$host" "$here"
+      return
+    fi
+  fi
   if [[ "$_R_KIND" == github ]]; then
     anfs_require gh "brew install gh"
     if anfs_json_on; then
@@ -892,6 +953,73 @@ cmd_report_show() {
   fi
   cat -- "$rec"
 }
+
+# A report filed on another host, from its events in this host's log (see the header): the
+# report.filed of <id> (on <host> when given), its status from the report.closed and
+# report.reopened of the same id and host after it. 2 when none is here
+_anfs_report_show_event() {
+  local id="$1" want="$2" here="$3" f line h status="open" at="" title pkg summary cut spath actor
+  local -A filed=()
+  _R_EV_LATER=()
+  for f in "$ANFS_EVENTS_HOME"/*/*.jsonl; do
+    [[ -f "$f" ]] || continue
+    while IFS= read -r line; do
+      _anfs_ev_parse "$line" || continue
+      [[ "$EV_SUBJECT" == "$id" ]] || continue
+      h="${EV_HOST:-$here}"
+      [[ -z "$want" || "$h" == "$want" ]] || continue
+      case "$EV_TYPE" in
+        report.filed) filed[$h]="$line" ;;
+        report.closed|report.reopened) _R_EV_LATER+=("$EV_ID $h $line") ;;
+      esac
+    done < <(grep -F "\"subject\":\"$id\"" "$f" 2>/dev/null)
+  done
+  if (( ${#filed[@]} == 0 )); then
+    if [[ -n "$want" && "$want" != "$here" ]]; then
+      anfs_fail 2 "no report $id from $want in this host's log (a hub holds every host's events, a leaf the hub's: anfs bus status)"
+    fi
+    _anfs_report_dest_try || true
+    anfs_fail 2 "no report $id here: no record${_R_FILE:+ in $(anfs_display "$ANFS_STATE_HOME/reports")}, and no report.filed of it in this host's log"
+  fi
+  if (( ${#filed[@]} > 1 )); then
+    anfs_fail 2 "$id was filed on more than one host ($(printf '%s\n' "${!filed[@]}" | LC_ALL=C sort | paste -sd, - | sed 's/,/, /g')): anfs report show $id --host <host>"
+  fi
+  h="${!filed[*]}" line="${filed[$h]}"
+  _anfs_ev_parse "$line"
+  spath="${EV_SPATH:-${EV_SID:-host}}" actor="$EV_ACTOR" at="$EV_TIME"
+  IFS=$'\t' read -r title pkg cut < <(yq -p json -oy -r '[.data.title // "", .data.package // "", .data.summary_cut // ""] | @tsv' <<< "$line")
+  summary=$(yq -p json -oy -r '.data.summary // ""' <<< "$line")
+  # its status: the last close or reopen of this id on that host, in id (time) order
+  local later
+  later=$(printf '%s\n' ${_R_EV_LATER[@]+"${_R_EV_LATER[@]}"} | LC_ALL=C sort | awk -v h="$h" '$2 == h' | tail -n 1)
+  if [[ -n "$later" ]]; then
+    line="${later#* * }"
+    _anfs_ev_parse "$line"
+    if [[ "$EV_TYPE" == report.closed ]]; then
+      local commit src reason
+      IFS=$'\t' read -r commit src reason < <(yq -p json -oy -r '[.data.commit // "-", .data.source // "?", .data.reason // "-"] | @tsv' <<< "$line")
+      status=closed
+      [[ "$commit" == - ]] || status+=": fixed in $src $commit"
+      [[ "$reason" == - ]] || status+=": $reason"
+    fi
+  fi
+  if anfs_json_on; then
+    anfs_result id "$id" host "$h" status "$status" title "$title" package "$pkg" space "$spath" by "$actor" \
+      filed "$at" summary "$summary" "cut?" "${cut:-false}" from event
+    return 0
+  fi
+  printf '## %s %s\n\nStatus: %s\nFiled on %s, in %s, %s, by %s\n' "$id" "$title" "$status" "$h" "$spath" "$at" "$actor"
+  [[ -z "$pkg" ]] || printf 'Package: `%s`\n' "$pkg"
+  printf '\n'
+  if [[ -n "$summary" ]]; then printf '%s\n' "$summary"; else printf '(no summary: filed by an anfs before remote-agents/03)\n'; fi
+  printf '\n'
+  if [[ "$cut" == true ]]; then
+    anfs_info "cut: the whole report, with its diagnostics, is on $h (anfs report show $id there)"
+  else
+    anfs_info "from its event; the diagnostics are on $h (anfs report show $id there)"
+  fi
+}
+_R_EV_LATER=()
 
 # The scopes a report's events go to, and source.updated's (the host scope), into ANFS_EVENTS_DIRS
 _anfs_report_scopes() {

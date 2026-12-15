@@ -477,3 +477,35 @@ n2" ]
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ "${lines[9]}" = "post-merge core	failed	failed at 0123456 (2026-10-24T13:00:00Z): 858 passed, 1 failed, 61 files, 8 at a time, 99s; report r-20261024-3 (noted)" ]
 }
+
+@test "status: the link (remote-agents/03): a hub's row per leaf (up, lag, last seen; down soft; no password a fail); a leaf's; none alone" {
+  installed
+  nats_up
+  # alone: no row
+  printf 'ANFS_NATS_ROLE=alone\n' > "$NS/link.env"
+  ANFS_SERVICE_OS=macos bus status
+  [[ "$output" != *link* ]]
+  # a hub of mbp2 (up), air (down), old (not sourced yet), nopw (no password)
+  printf 'ANFS_NATS_ROLE=hub\nANFS_NATS_DOMAIN=mini\nANFS_NATS_SOURCES=mbp2 air old nopw\nANFS_NATS_NO_PASSWORD=nopw\n' > "$NS/link.env"
+  echo '{"leafnodes":1,"leafs":[{"name":"anfs-mbp2","account":"$G","rtt":"2ms"}]}' > "$STUB/http/leafz"
+  yq -p json -o json -i '.account_details[0].stream_detail[0].sources = [
+      {"name":"ANFS","external":{"api":"$JS.mbp2.API"},"lag":0,"active":4000000000},
+      {"name":"ANFS","external":{"api":"$JS.air.API"},"lag":3,"active":7200000000000}]' "$STUB/http/jsz"
+  ANFS_SERVICE_OS=macos bus status
+  [[ "$output" == *$'link mbp2\tok\tup: a leaf of this hub, its ANFS sourced, 0 behind; last seen 4s ago'* ]] || { echo "$output"; false; }
+  [[ "$output" == *$'link air\tdown\tnot connected (asleep, or off the tailnet); last seen 2h ago: its events wait on it'* ]]
+  [[ "$output" == *$'link old\tfail\tdown, and ANFS does not source it'* ]]
+  [[ "$output" == *$'link nopw\tfail\tno password: make the secret ANFS_NATS_LEAF_NOPW (vsm secret add ANFS_NATS_LEAF_NOPW)'* ]]
+  # a leaf: up, then down with when it was last seen up
+  printf 'ANFS_NATS_ROLE=leaf\nANFS_NATS_DOMAIN=mbp2\nANFS_NATS_HUB_DOMAIN=mini\nANFS_NATS_HUB_URL=nats-leaf://mini:7422\n' > "$NS/link.env"
+  echo '{"leafnodes":1,"leafs":[{"name":"anfs-mini","account":"$G"}]}' > "$STUB/http/leafz"
+  ANFS_SERVICE_OS=macos bus status
+  [[ "$output" == *$'link\tok\tup: a leaf of mini (nats-leaf://mini:7422); this host\'s ANFS is sourced there'* ]] || { echo "$output"; false; }
+  seen=$(cat "$NS/link.seen")
+  echo '{"leafnodes":0,"leafs":[]}' > "$STUB/http/leafz"
+  ANFS_SERVICE_OS=macos bus status
+  [[ "$output" == *$'link\tdown\tnot connected to mini (nats-leaf://mini:7422: off, asleep, or the secret wrong: anfs bus logs nats); last seen '"$seen"'; events wait here'* ]]
+  printf 'ANFS_NATS_ROLE=leaf\nANFS_NATS_DOMAIN=mbp2\nANFS_NATS_HUB_DOMAIN=mini\nANFS_NATS_NO_PASSWORD=mbp2\n' > "$NS/link.env"
+  ANFS_SERVICE_OS=macos bus status
+  [[ "$output" == *$'link\tfail\tnot joined to mini: no password (make the secret ANFS_NATS_LEAF_MBP2'* ]]
+}

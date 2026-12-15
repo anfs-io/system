@@ -2614,6 +2614,29 @@ shared by core/nats's and core/anfsd's hooks, `anfs bus|agents|inbox` and `anfs 
 no stack of another source, so not the chorus stack; `system.bats` holds it to that): the service specs, NATS's users and server.conf
 (`anfs_bus_nats_*`), anfsd's binary (`anfs_bus_anfsd_bin`: ANFSD_BIN or the release).
 
+**Several hosts, one bus** (anfs-io/docs `units/remote-agents/03-one-bus/`, the event spec 1.3.0).
+Every event carries `host` (events.sh's `anfs_events_host`: `ANFS_HOST`, anfs.env's, else the short
+host name, lower-cased; the spec's `host.form`). A host is alone (the default), the hub
+(`ANFS_NATS_HUB=true`: a leaf listener on `ANFS_NATS_LEAF_LISTEN`, one address, never a wildcard;
+a NATS user per host of `ANFS_NATS_LEAVES`) or a leaf (`ANFS_NATS_LEAF_URL=nats-leaf://<hub>:7422`),
+in nats.env. Each host's NATS is its own JetStream domain, named after the host. **A star**: each
+host keeps its own `ANFS`; the hub's `ANFS` sources every leaf's through its domain (anfsd, from
+link.env's `ANFS_NATS_SOURCES`); a leaf's anfsd records the hub's `ANFS` (durable
+`anfsd-recorder-<host>` on the hub) into its own `.bus.jsonl`, its own events skipped by id. No
+stream sources one that sources it, so nothing loops; the leaf's remote denies `anfs.>` both ways.
+A leaf host's password is the secret `ANFS_NATS_LEAF_<HOST>` (upper case, `-` as `_`), the same on
+both hosts: the environment, else `fnox get` (`vsm secret add` makes it); it is written only into
+server.conf (0600) and never printed; one not found is a warning and that host left out.
+`link.env` (0600, beside server.conf) is what anfsd and `anfs bus` read: `ANFS_NATS_ROLE`,
+`ANFS_NATS_HOST`, `ANFS_NATS_DOMAIN`, `ANFS_NATS_SOURCES` and `ANFS_NATS_LEAF_ADDR` (hub),
+`ANFS_NATS_HUB_DOMAIN` and `ANFS_NATS_HUB_URL` (leaf), `ANFS_NATS_NO_PASSWORD`. `anfs bus status`
+has a link row: a hub's per leaf (up or down, its source's lag, last seen from /jsz's `active`), a
+leaf's (up or down, last seen up). Dispatch and the report sink act only on this host's events.
+`anfs events ls` adds a HOST column when more than one host's events are listed; `anfs report
+show <id> --host H` reads another host's report from its `report.filed` event (data `summary`,
+at most 2048 bytes of the report text without its diagnostics, `summary_cut` when cut): no ssh,
+no call over the bus.
+
 The event log on NATS JetStream, for programs (anfsd's consumers, the ui in its container): every line of every month file is published, as it is, exactly once per event id. NATS is the
 broker; anfsd (anfs-io/runtime, Go) ships, dispatches and supervises ("Dispatch"), and renders the
 report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemon/` (02a, 02b, 02c).

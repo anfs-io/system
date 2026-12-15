@@ -22,6 +22,10 @@
 #                                  queued, the last result and its report). Exit 1 when one is
 #                                  not ok (off, podman's away, notify unavailable and a failed
 #                                  post-merge suite are not; waiting items are not)
+#                                  A link row (several hosts, one bus: core/nats's link.env):
+#                                  a hub's per leaf host (up or down, its stream's lag, last
+#                                  seen), a leaf's (up or down, its hub); down is not a failure,
+#                                  a missing password is
 #   start|stop|restart [nats|anfsd]  load, unload, or write again and load (both when none named;
 #                                  restart nats renders server.conf from nats.env first)
 #   reload                         SIGHUP to anfsd: it reads the dispatch rules again
@@ -187,6 +191,73 @@ _bus_status_recorder() {
     _bus_row recorder fail "no consumer anfsd-recorder on ANFS (an anfsd before v0.4.0: anfs bus restart anfsd)"
   else
     _bus_row recorder stopped "anfsd is not running"
+  fi
+}
+
+# A duration for people, from nanoseconds: 4s, 12m, 3h, 2d
+_bus_ago() {
+  local s=$(( ${1:-0} / 1000000000 ))
+  if (( s < 60 )); then REPLY="${s}s"
+  elif (( s < 3600 )); then REPLY="$(( s / 60 ))m"
+  elif (( s < 172800 )); then REPLY="$(( s / 3600 ))h"
+  else REPLY="$(( s / 86400 ))d"
+  fi
+}
+
+# The link between hosts (remote-agents/03; core/nats's link.env, as rendered): none alone. A hub:
+# a row per leaf host, up (a leaf connection from it, /leafz) or down, and its stream's source on
+# ANFS (/jsz: its lag, and when the hub last heard from it, last seen). A leaf: up or down, the
+# hub; last seen is when anfs bus status last saw it up (link.seen). A host with no password
+# (ANFS_NATS_NO_PASSWORD) is a fail naming the secret to make.
+_bus_status_link() {
+  local role leafz names h up lag active nopw now seen f
+  anfs_bus_link_read || return 0
+  role="${ANFS_BUS_LINK_IN[ANFS_NATS_ROLE]:-alone}"
+  [[ "$role" == hub || "$role" == leaf ]] || return 0
+  nopw=" ${ANFS_BUS_LINK_IN[ANFS_NATS_NO_PASSWORD]:-} "
+  if ! $NATS_UP; then _bus_row link fail "NATS is not answering"; return; fi
+  leafz=$(_bus_http leafz) || leafz="{}"
+  names=" $(yq -p json -oy -r '[(.leafs // [])[] | .name // ""] | join(" ")' <<< "$leafz" 2>/dev/null) "
+  if [[ "$role" == hub ]]; then
+    for h in ${ANFS_BUS_LINK_IN[ANFS_NATS_SOURCES]:-}; do
+      if [[ "$nopw" == *" $h "* ]]; then
+        anfs_bus_secret_name "$h"
+        _bus_row "link $h" fail "no password: make the secret $REPLY (vsm secret add $REPLY), then anfs bus restart nats"
+        continue
+      fi
+      up=down
+      [[ "$names" != *" anfs-$h "* ]] || up=up
+      read -r lag active < <(H="$h" yq -p json -oy -r '[(.account_details // [])[] | (.stream_detail // [])[] | select(.name == "ANFS") |
+          (.sources // [])[] | select((.external.api // "") == "$JS." + strenv(H) + ".API")] | .[0] // {} |
+          [(.lag // ""), (.active // "")] | join(" ")' <<< "$_BUS_JSZ" 2>/dev/null) || lag=""
+      seen="never"
+      if [[ -n "$active" && "$active" != -1 ]]; then _bus_ago "$active"; seen="$REPLY ago"; fi
+      if [[ "$up" == up ]]; then
+        _bus_row "link $h" ok "up: a leaf of this hub, its ANFS sourced${lag:+, $lag behind}; last seen $seen"
+      elif [[ -z "$lag" ]]; then
+        _bus_row "link $h" fail "down, and ANFS does not source it (anfsd reads ANFS_NATS_SOURCES at its start: anfs bus restart anfsd)"
+      else
+        _bus_row "link $h" down "not connected (asleep, or off the tailnet); last seen $seen: its events wait on it" soft
+      fi
+    done
+    return
+  fi
+  h="${ANFS_BUS_LINK_IN[ANFS_NATS_HUB_DOMAIN]:-}"
+  f="$NATS_STATE_HOME/link.seen"
+  if [[ "$nopw" == *" ${ANFS_BUS_LINK_IN[ANFS_NATS_DOMAIN]:-} "* ]]; then
+    anfs_bus_secret_name "${ANFS_BUS_LINK_IN[ANFS_NATS_DOMAIN]:-}"
+    _bus_row link fail "not joined to $h: no password (make the secret $REPLY: vsm secret add $REPLY), then anfs bus restart nats"
+    return
+  fi
+  # a leaf has one leaf connection: its hub's (named anfs-<hub>)
+  if [[ "$names" =~ [^[:space:]] ]]; then
+    now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    printf '%s\n' "$now" > "$f" 2>/dev/null || true
+    _bus_row link ok "up: a leaf of $h (${ANFS_BUS_LINK_IN[ANFS_NATS_HUB_URL]:-}); this host's ANFS is sourced there"
+  else
+    seen="never"
+    [[ ! -s "$f" ]] || seen=$(< "$f")
+    _bus_row link down "not connected to $h (${ANFS_BUS_LINK_IN[ANFS_NATS_HUB_URL]:-}: off, asleep, or the secret wrong: anfs bus logs nats); last seen $seen; events wait here" soft
   fi
 }
 
@@ -389,6 +460,7 @@ cmd_status() {
   _BUS_ROWS=() _BUS_BAD=()
   _bus_status_nats
   _bus_status_jetstream
+  _bus_status_link
   _bus_status_anfsd
   _bus_status_shipper
   _bus_status_recorder

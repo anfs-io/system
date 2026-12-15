@@ -932,3 +932,65 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   run yq -p json -r '.type + " " + .subject' <<< "$(last_event host)"
   [ "$output" = "io.anfs.report.noted acme/core#7" ]
 }
+
+# --- another host's report (remote-agents/03) ---------------------------------------------------
+
+@test "events: a file report's report.filed carries its summary (no diagnostics); a long one is cut on a character, summary_cut" {
+  to_file
+  mkdir -p "$HOME/notes"
+  printf 'id: notesspc22\n' > "$HOME/notes/space.yml"
+  t ANFS_EVENTS=on ANFS_HOST=mbp2 report --package core/pcm --title "pcm up" --expected "it starts" --actual "exit 1" --steps "pcm up x"
+  [ "$status" -eq 0 ] && [ -z "$stderr" ]
+  run yq -p json -r '.host + "|" + .data.summary + "|" + (.data.summary_cut // "none")' <<< "$(last_event notesspc22)"
+  [ "$output" = $'mbp2|### What was expected\n\nit starts\n\n### What happened\n\nexit 1\n\n### Steps to reproduce\n\npcm up x|none' ]
+  # 3000 bytes of text with multi-byte characters: cut to at most 2048 bytes as JSON, valid UTF-8
+  printf 'é%.0s' {1..1500} > "$T/body"
+  t ANFS_EVENTS=on ANFS_HOST=mbp2 report --title "long" --body-file "$T/body"
+  [ "$status" -eq 0 ] && [ -z "$stderr" ]
+  line=$(last_event notesspc22)
+  [ "$(yq -p json -r '.data.summary_cut' <<< "$line")" = true ]
+  n=$(yq -p json -o json -I0 '.data.summary' <<< "$line" | LC_ALL=C wc -c | tr -d ' ')
+  (( n <= 2049 && n > 1900 ))
+  yq -p json -r '.data.summary' <<< "$line" | iconv -f UTF-8 -t UTF-8 >/dev/null
+  (( $(printf '%s\n' "$line" | LC_ALL=C wc -c) <= 4096 - 512 ))
+}
+
+@test "show: a report filed on another host, from its event (no record here); its status from report.closed; --host; two hosts, one id" {
+  to_file
+  mkdir -p "$HOME/notes"
+  printf 'id: notesspc22\n' > "$HOME/notes/space.yml"
+  t ANFS_EVENTS=on ANFS_HOST=mbp2 report --package core/pcm --title "pcm up" --actual "exit 1"
+  id="r-$DAY-1"
+  # the record is mbp2's: not here
+  rm "$HOME/.local/state/anfs/reports/notesspc22/$id.md"
+  t ANFS_HOST=mini report show "$id"
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "## $id pcm up" ]
+  [ "${lines[1]}" = "Status: open" ]
+  [[ "${lines[2]}" == "Filed on mbp2, in notesspc22, "*", by shell:"* ]]
+  [ "${lines[3]}" = 'Package: `core/pcm`' ]
+  [[ "$output" == *$'### What happened\n\nexit 1'* ]]
+  [[ "${lines[-1]}" == "from its event; the diagnostics are on mbp2 (anfs report show $id there)" ]]
+  t ANFS_HOST=mini --json report show "$id"
+  [ "$(yq -p json -r '.host + " " + .status + " " + .from + " " + (.cut | tostring)' <<< "$output")" = "mbp2 open event false" ]
+  # closed on mbp2
+  printf '{"specversion":"1.0","id":"%s","source":"/anfs/spaces/notesspc22","type":"io.anfs.report.closed","subject":"%s","time":"2099-01-01T00:00:00.000Z","datacontenttype":"application/json","actor":"shell:x","host":"mbp2","anfsv":1,"data":{"commit":"abcdef1","source":"core"}}\n' \
+    "f4865fd5-a000-7000-8000-000000000000" "$id" >> "$HOME/.local/state/anfs/events/notesspc22/$(date -u +%Y-%m).bus.jsonl"
+  t ANFS_HOST=mini report show "$id"
+  [ "${lines[1]}" = "Status: closed: fixed in core abcdef1" ]
+  # this host has a report of the same id (ids are per host and space): show is its record;
+  # --host mbp2 is mbp2's
+  printf '## %s mine\n\nStatus: open\n\nx\n' "$id" > "$HOME/.local/state/anfs/reports/notesspc22/$id.md"
+  printf '{"specversion":"1.0","id":"f4865fd5-b000-7000-8000-000000000000","source":"/anfs/spaces/notesspc22","type":"io.anfs.report.filed","subject":"%s","time":"2099-01-01T00:00:00.000Z","datacontenttype":"application/json","actor":"shell:x","host":"mini","anfsv":1,"data":{"title":"mine","to":"file"}}\n' \
+    "$id" >> "$HOME/.local/state/anfs/events/notesspc22/$(date -u +%Y-%m).jsonl"
+  t ANFS_HOST=mini report show "$id"
+  [ "${lines[0]}" = "## $id mine" ]
+  t ANFS_HOST=mini report show "$id" --host mbp2
+  [ "${lines[0]}" = "## $id pcm up" ]
+  # no record here and two hosts' events: which one
+  rm "$HOME/.local/state/anfs/reports/notesspc22/$id.md"
+  t ANFS_HOST=studio report show "$id"
+  [ "$status" -eq 2 ] && [[ "$stderr" == *"filed on more than one host (mbp2, mini): anfs report show $id --host <host>"* ]]
+  t ANFS_HOST=mini report show "$id" --host air
+  [ "$status" -eq 2 ] && [[ "$stderr" == *"no report $id from air in this host's log"* ]]
+}

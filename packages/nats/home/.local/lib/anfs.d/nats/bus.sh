@@ -20,6 +20,23 @@
 #   anfsd    ~/.local/share/anfsd/<version>/anfsd (the pinned release, linked from ~/.local/bin),
 #            or ANFSD_BIN (anfsd.local.env: one built from source); ~/.local/state/anfsd/
 #            (cursors.json, anfsd.pid, anfsd.log on macOS).
+#   LINK     several hosts, one bus (remote-agents/03; the event spec 1.3.0, "Several hosts"):
+#            alone (the default), a hub (ANFS_NATS_HUB=true: a leaf node listener on
+#            ANFS_NATS_LEAF_LISTEN:ANFS_NATS_LEAF_PORT only, never a wildcard address; a NATS
+#            user per host in ANFS_NATS_LEAVES) or a leaf (ANFS_NATS_LEAF_URL=nats-leaf://<hub>:7422,
+#            as this host's user). Each host's NATS is its own JetStream domain, named after the
+#            host (anfs_events_host: ANFS_HOST, else the short host name), its server
+#            anfs-<host>; nothing on anfs.> crosses the link by itself (the leaf's remote denies
+#            it both ways; a leaf's user on the hub has a password and no permissions, which
+#            nats-server's leafnode authorization does not take): the hub's ANFS sources each leaf's
+#            (anfsd, from link.env), a leaf's anfsd records the hub's. A leaf host's password is
+#            the secret ANFS_NATS_LEAF_<HOST> (upper case, - as _), the same on the hub and the
+#            leaf: the environment, else fnox get (vsm makes the item and the line in your
+#            secrets.toml); never a file in a repo, never printed. It is written into
+#            server.conf (0600, STATE). link.env (0600) says what anfsd and anfs bus need:
+#            ANFS_NATS_ROLE, ANFS_NATS_HOST (this host's name, any role: anfsd's host when its
+#            environment has no ANFS_HOST), ANFS_NATS_DOMAIN, ANFS_NATS_SOURCES (hub), ANFS_NATS_HUB_DOMAIN and
+#            ANFS_NATS_HUB_URL (leaf), ANFS_NATS_NO_PASSWORD (the hosts whose secret was not found).
 #   units    io.anfs.nats / anfs-nats.service; io.anfs.anfsd / anfsd.service (after NATS,
 #            KillMode=process). lib/anfs/service.sh writes, loads and asks them.
 #
@@ -28,10 +45,14 @@
 
 ANFS_BUS_NATS_USERS="anfsd admin reader"
 # The JetStream API a consumer of ANFS needs (its own durable consumers, fetch, ack): reader's and
-# every layer's publisher's; never stream management
+# every layer's publisher's; never stream management. The $JS.*.API forms reach another domain's
+# ANFS over a leaf connection (a leaf reading its hub's: chorus-notify)
 ANFS_BUS_CONSUMER_API='"$JS.API.INFO", "$JS.API.STREAM.INFO.ANFS",
           "$JS.API.CONSUMER.*.ANFS.>", "$JS.API.CONSUMER.DURABLE.CREATE.ANFS.>",
-          "$JS.API.CONSUMER.MSG.NEXT.ANFS.>", "$JS.ACK.ANFS.>"'
+          "$JS.API.CONSUMER.MSG.NEXT.ANFS.>", "$JS.ACK.ANFS.>",
+          "$JS.*.API.INFO", "$JS.*.API.STREAM.INFO.ANFS",
+          "$JS.*.API.CONSUMER.*.ANFS.>", "$JS.*.API.CONSUMER.DURABLE.CREATE.ANFS.>",
+          "$JS.*.API.CONSUMER.MSG.NEXT.ANFS.>"'
 
 # The layers' publisher users (ANFS_BUS_LAYERS, nats.env: space-separated namespaces) into
 # ANFS_BUS_LAYER_USERS; with "warn", one line for each name that cannot be one (not
@@ -47,6 +68,98 @@ anfs_bus_layers() {
     [[ " ${ANFS_BUS_LAYER_USERS[*]} " == *" $l "* ]] || ANFS_BUS_LAYER_USERS+=("$l")
   done
   return 0
+}
+
+# --- several hosts, one bus ------------------------------------------------------------------
+
+# This host's name (the host extension's, events.sh's anfs_events_host), into REPLY
+_anfs_bus_host() {
+  if ! declare -F anfs_events_host >/dev/null; then
+    # shellcheck source=/dev/null
+    source "$ANFS_LIB_DIR/events.sh"
+  fi
+  anfs_events_host
+}
+
+# The name of a leaf host's password secret: ANFS_NATS_LEAF_<HOST>, upper case, - as _
+anfs_bus_secret_name() { local h="${1^^}"; REPLY="ANFS_NATS_LEAF_${h//-/_}"; }
+
+# A leaf host's password into REPLY: the variable of that name, else fnox get (when fnox is
+# here); 1 when neither has it. Never printed, never on a command line but fnox's own name
+anfs_bus_secret() {
+  anfs_bus_secret_name "$1"
+  local name="$REPLY" v=""
+  REPLY=""
+  if [[ -n "${!name:-}" ]]; then REPLY="${!name}"; return 0; fi
+  command -v fnox >/dev/null 2>&1 || return 1
+  v=$(fnox get "$name" 2>/dev/null) || v=""
+  v="${v%$'\n'}"
+  [[ -n "$v" ]] || return 1
+  REPLY="$v"
+}
+
+# A password as a URL's userinfo: what is not unreserved, percent-encoded
+_anfs_bus_urlenc() {
+  local LC_ALL=C s="$1" out="" c i
+  for (( i = 0; i < ${#s}; i++ )); do
+    c="${s:i:1}"
+    if [[ "$c" == [A-Za-z0-9._~-] ]]; then out+="$c"; else printf -v c '%%%02X' "'$c"; out+="$c"; fi
+  done
+  REPLY="$out"
+}
+
+# The link's settings into ANFS_BUS_ROLE (alone, hub, leaf), ANFS_BUS_HOST, ANFS_BUS_LEAVES (the
+# hub's leaf hosts), ANFS_BUS_LEAF_ADDR (the hub's listener, host:port), ANFS_BUS_HUB_URL and
+# ANFS_BUS_HUB_NAME (a leaf's hub and its domain); 1 with ANFS_BUS_LINK_ERR when a setting is wrong
+anfs_bus_link() {
+  local hub="${ANFS_NATS_HUB:-false}" url="${ANFS_NATS_LEAF_URL:-}" listen="${ANFS_NATS_LEAF_LISTEN:-}"
+  local port="${ANFS_NATS_LEAF_PORT:-7422}" l h
+  ANFS_BUS_ROLE=alone ANFS_BUS_LEAVES=() ANFS_BUS_LEAF_ADDR="" ANFS_BUS_HUB_URL="" ANFS_BUS_HUB_NAME="" ANFS_BUS_LINK_ERR=""
+  _anfs_bus_host; ANFS_BUS_HOST="$REPLY"
+  case "$hub" in
+    true|false) ;;
+    *) ANFS_BUS_LINK_ERR="ANFS_NATS_HUB is true or false: $hub"; return 1 ;;
+  esac
+  if [[ "$hub" == true && -n "$url" ]]; then
+    ANFS_BUS_LINK_ERR="ANFS_NATS_HUB=true and ANFS_NATS_LEAF_URL: a host is a hub or a leaf, not both"; return 1
+  fi
+  [[ "$hub" == true || -n "$url" ]] || return 0
+  if [[ -z "$ANFS_BUS_HOST" ]]; then
+    ANFS_BUS_LINK_ERR="this host has no name for the bus (set ANFS_HOST in ~/.config/anfs/anfs.local.env)"; return 1
+  fi
+  if [[ "$hub" == true ]]; then
+    [[ "$port" =~ ^[0-9]+$ ]] && (( port > 0 && port < 65536 )) ||
+      { ANFS_BUS_LINK_ERR="ANFS_NATS_LEAF_PORT is a port: $port"; return 1; }
+    # an address of this host's, never every one: the tailnet's (tailscale ip -4) or its name
+    case "$listen" in
+      "") ANFS_BUS_LINK_ERR="ANFS_NATS_HUB=true needs ANFS_NATS_LEAF_LISTEN, the one address the leaf listener takes (the tailnet's: tailscale ip -4)"; return 1 ;;
+      0.0.0.0|::|"[::]"|"*"|0|::0)
+        ANFS_BUS_LINK_ERR="ANFS_NATS_LEAF_LISTEN=$listen listens on every address: name one (the tailnet's: tailscale ip -4)"; return 1 ;;
+    esac
+    [[ "$listen" =~ ^[A-Za-z0-9.:-]+$ || "$listen" =~ ^\[[0-9A-Fa-f:]+\]$ ]] ||
+      { ANFS_BUS_LINK_ERR="ANFS_NATS_LEAF_LISTEN is an address or a host name: $listen"; return 1; }
+    if [[ "$listen" == *:*:* && "$listen" != \[* ]]; then listen="[$listen]"; fi
+    for l in ${ANFS_NATS_LEAVES:-}; do
+      _anfs_ev_hostname "$l"; h="$REPLY"
+      if [[ -z "$h" || "$h" != "$l" || "$h" == "$ANFS_BUS_HOST" ]]; then
+        ANFS_BUS_LINK_ERR="ANFS_NATS_LEAVES: '$l' is not another host's name (a-z, 0-9, -; not this host, $ANFS_BUS_HOST)"; return 1
+      fi
+      [[ " ${ANFS_BUS_LEAVES[*]} " == *" $h "* ]] || ANFS_BUS_LEAVES+=("$h")
+    done
+    ANFS_BUS_ROLE=hub ANFS_BUS_LEAF_ADDR="$listen:$port"
+    return 0
+  fi
+  # a leaf: nats-leaf://<hub>[:port], no user or password in it (those are the secret's)
+  if [[ ! "$url" =~ ^nats-leaf://([A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(:([0-9]+))?/?$ ]]; then
+    ANFS_BUS_LINK_ERR="ANFS_NATS_LEAF_URL is nats-leaf://<hub's tailnet name>[:7422], with no user or password in it: $url"; return 1
+  fi
+  h="${BASH_REMATCH[1]}"
+  ANFS_BUS_HUB_URL="nats-leaf://$h:${BASH_REMATCH[3]:-7422}"
+  _anfs_ev_hostname "${ANFS_NATS_HUB_NAME:-$h}"; ANFS_BUS_HUB_NAME="$REPLY"
+  if [[ -z "$ANFS_BUS_HUB_NAME" || "$ANFS_BUS_HUB_NAME" =~ ^[0-9-]+$ || "$ANFS_BUS_HUB_NAME" == "$ANFS_BUS_HOST" ]]; then
+    ANFS_BUS_LINK_ERR="the hub's host name is not known from $url: set ANFS_NATS_HUB_NAME (its ANFS_HOST)"; return 1
+  fi
+  ANFS_BUS_ROLE=leaf
 }
 
 # The paths and settings of both (NATS_*_HOME, ANFSD_*_HOME; nats.env, anfsd.env), and the two
@@ -83,11 +196,61 @@ anfs_bus_nats_users() {
   done
 }
 
-# Render server.conf (0600) and the port file from the settings; the users must exist
+# Render server.conf (0600), link.env (0600) and the port file from the settings; the users
+# must exist. A link with a wrong setting writes nothing (1, the reason on stderr); a leaf host's
+# password not found is a warning, that host left out (the hub: its user; a leaf: the remote)
 anfs_bus_nats_conf() {
   local f="$NATS_STATE_HOME/server.conf" tmp
   local -A pw=()
-  local u layers=""
+  local u layers="" name="anfs" domain="" leafnodes="" nopw="" l
+  anfs_bus_link || { echo "anfs: $ANFS_BUS_LINK_ERR" >&2; return 1; }
+  if [[ "$ANFS_BUS_ROLE" != alone ]]; then
+    name="anfs-$ANFS_BUS_HOST"
+    domain="
+  domain: $ANFS_BUS_HOST"
+  fi
+  if [[ "$ANFS_BUS_ROLE" == hub ]]; then
+    local users=""
+    for l in ${ANFS_BUS_LEAVES[@]+"${ANFS_BUS_LEAVES[@]}"}; do
+      if ! anfs_bus_secret "$l"; then
+        anfs_bus_secret_name "$l"
+        echo "anfs: no password for the leaf $l (the secret $REPLY: vsm secret add $REPLY): it cannot join" >&2
+        nopw+="${nopw:+ }$l"
+        continue
+      fi
+      # user and password only: nats-server's leafnode authorization takes no permissions (a
+      # leaf's user is in the hub's account, as trusted as the host). anfs.> does not cross by
+      # itself: the leaf denies it both ways, the hub sources a leaf's stream through its domain
+      users+="
+      {user: \"$l\", password: $(_anfs_bus_q "$REPLY")}"
+    done
+    leafnodes="
+leafnodes {
+  listen: $(_anfs_bus_q "$ANFS_BUS_LEAF_ADDR")
+  authorization {
+    users: [$users
+    ]
+  }
+}"
+  elif [[ "$ANFS_BUS_ROLE" == leaf ]]; then
+    if anfs_bus_secret "$ANFS_BUS_HOST"; then
+      _anfs_bus_urlenc "$REPLY"
+      leafnodes="
+leafnodes {
+  remotes: [
+    {
+      url: $(_anfs_bus_q "nats-leaf://$ANFS_BUS_HOST:$REPLY@${ANFS_BUS_HUB_URL#nats-leaf://}")
+      deny_imports: [\"anfs.>\"]
+      deny_exports: [\"anfs.>\"]
+    }
+  ]
+}"
+    else
+      anfs_bus_secret_name "$ANFS_BUS_HOST"
+      echo "anfs: no password for this host at the hub (the secret $REPLY: vsm secret add $REPLY): not joined" >&2
+      nopw="$ANFS_BUS_HOST"
+    fi
+  fi
   [[ "$ANFS_NATS_PORT" =~ ^[0-9]+$ && "$ANFS_NATS_HTTP_PORT" =~ ^[0-9]+$ ]] ||
     { echo "anfs: ANFS_NATS_PORT and ANFS_NATS_HTTP_PORT are ports: $ANFS_NATS_PORT, $ANFS_NATS_HTTP_PORT" >&2; return 1; }
   [[ "$ANFS_NATS_MAX_FILE" =~ ^[0-9]+([KMGT]i?B?)?$ && "$ANFS_NATS_MAX_MEM" =~ ^[0-9]+([KMGT]i?B?)?$ ]] ||
@@ -116,12 +279,12 @@ anfs_bus_nats_conf() {
 # anfs bus restart nats writes it again. Never edit: change the settings.
 listen: 127.0.0.1:$ANFS_NATS_PORT
 http: 127.0.0.1:$ANFS_NATS_HTTP_PORT
-server_name: anfs
+server_name: $name
 max_payload: 64KB
 jetstream {
   store_dir: $(_anfs_bus_q "$NATS_STATE_HOME")
   max_file_store: $ANFS_NATS_MAX_FILE
-  max_memory_store: $ANFS_NATS_MAX_MEM
+  max_memory_store: $ANFS_NATS_MAX_MEM$domain
 }
 authorization {
   users: [
@@ -137,10 +300,38 @@ authorization {
       }
     }$layers
   ]
-}
+}$leafnodes
 CONF
   mv -f -- "$tmp" "$f"
   printf '%s\n' "$ANFS_NATS_PORT" > "$NATS_STATE_HOME/port"
+  tmp=$(mktemp "$NATS_STATE_HOME/.link.env.XXXXXX") || return 1
+  chmod 600 "$tmp"
+  {
+    echo "# Written by core/nats (lib/anfs.d/nats/bus.sh) with server.conf: what anfsd and anfs bus read"
+    echo "ANFS_NATS_ROLE=$ANFS_BUS_ROLE"
+    [[ -z "$ANFS_BUS_HOST" ]] || echo "ANFS_NATS_HOST=$ANFS_BUS_HOST"
+    [[ "$ANFS_BUS_ROLE" == alone ]] || echo "ANFS_NATS_DOMAIN=$ANFS_BUS_HOST"
+    [[ "$ANFS_BUS_ROLE" != hub ]] || echo "ANFS_NATS_SOURCES=${ANFS_BUS_LEAVES[*]}"
+    [[ "$ANFS_BUS_ROLE" != hub ]] || echo "ANFS_NATS_LEAF_ADDR=$ANFS_BUS_LEAF_ADDR"
+    if [[ "$ANFS_BUS_ROLE" == leaf ]]; then
+      echo "ANFS_NATS_HUB_DOMAIN=$ANFS_BUS_HUB_NAME"
+      echo "ANFS_NATS_HUB_URL=$ANFS_BUS_HUB_URL"
+    fi
+    [[ -z "$nopw" ]] || echo "ANFS_NATS_NO_PASSWORD=$nopw"
+  } > "$tmp"
+  mv -f -- "$tmp" "$NATS_STATE_HOME/link.env"
+}
+
+# link.env as rendered (what is in force: the settings may have changed since) into
+# ANFS_BUS_LINK_IN (an associative array of its NAME=value lines); 1 when there is none
+anfs_bus_link_read() {
+  local line
+  declare -gA ANFS_BUS_LINK_IN=()
+  [[ -f "$NATS_STATE_HOME/link.env" ]] || return 1
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ ^([A-Z_]+)=(.*)$ ]] || continue
+    ANFS_BUS_LINK_IN[${BASH_REMATCH[1]}]="${BASH_REMATCH[2]}"
+  done < "$NATS_STATE_HOME/link.env"
 }
 
 # The client URL and the admin password (for anfs bus nats), into NATS_URL_FOR and NATS_ADMIN_PW;

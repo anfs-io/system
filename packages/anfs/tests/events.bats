@@ -439,8 +439,8 @@ SPEC_EX="$BATS_TEST_DIRNAME/fixtures/events-spec/examples"
     [ "$output" = "$want" ] || { echo "$f: $output, not $want"; false; }
     n=$(( n + 1 ))
   done < <(yq -p json -r '.examples[] | select(.valid) | [.file, .subject, (.rule // "")] | @tsv' "$SPEC_EX/index.json")
-  [ "$n" -eq 19 ]
-  [ "$(cat "$BATS_TEST_DIRNAME/fixtures/events-spec/VERSION")" = "anfs-io/events 1.0.0 (not tagged yet: commit 9037124 of branch agents-05a)" ]
+  [ "$n" -eq 29 ]
+  [ "$(cat "$BATS_TEST_DIRNAME/fixtures/events-spec/VERSION")" = "anfs-io/events 1.3.0 (not tagged yet: commit 4a59ee0 of branch one-bus)" ]
 }
 
 # Another layer's events in the log: cnfs's, published to NATS and recorded by anfsd into
@@ -753,4 +753,53 @@ deadline" ]
   run ev ls acme --cursor "$T/c"
   [ "${#lines[@]}" -eq 1 ]
   [[ "$output" == *r-oct* ]]
+}
+
+# --- the host (spec 1.3.0) --------------------------------------------------------------------
+
+@test "emit: host is ANFS_HOST (as a short name), else this host's; after spacepath, in the canonical order" {
+  cd "$SRC/spaces/tech"
+  run emit ANFS_HOST=Mbp2.local report.filed r-1 to=file
+  [ "$status" -eq 0 ]
+  [ "$(attr acmetech22 .host)" = mbp2 ]
+  grep -q '"spacepath":"acme/tech","host":"mbp2","anfsv":1,"data":' "$EV/acmetech22"/*.jsonl
+  run emit ANFS_HOST='my_host!' report.filed r-2 to=file
+  [ "$(attr acmetech22 .host)" = my-host ]
+  # none set: bash's HOSTNAME, before its first dot, lower-cased
+  want=$(bash -c 'h="${HOSTNAME%%.*}"; h="${h,,}"; printf %s "${h//[!a-z0-9-]/-}"')
+  run emit report.filed r-3 to=file
+  [ "$(attr acmetech22 .host)" = "$want" ]
+  # the host as the spec's schema wants it, through the library's own name making
+  run clean bash -c 'source "$HOME/.local/lib/anfs/paths.sh"; source "$ANFS_LIB_DIR/events.sh"
+    for h in "Roberts-MacBook-Pro.local" " MINI " "-x-" "..." "$(printf "a%.0s" {1..70})"; do _anfs_ev_hostname "$h"; echo "[$REPLY]"; done'
+  [ "${lines[0]}" = "[roberts-macbook-pro]" ] && [ "${lines[1]}" = "[mini]" ] && [ "${lines[2]}" = "[x]" ] && [ "${lines[3]}" = "[]" ]
+  [ "${lines[4]}" = "[$(printf 'a%.0s' {1..63})]" ]
+}
+
+@test "anfs events ls: a HOST column when the events come from more than one host; --host filters; one host, none" {
+  cd "$SRC/spaces/tech"
+  emit ANFS_HOST=mini report.filed r-1 to=file
+  emit ANFS_HOST=mini report.closed r-1 commit=abc1234
+  run --separate-stderr ev ANFS_HOST=mini ANFS_TABLE=tsv ls --all
+  [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 2 ]
+  [ "$(awk -F'\t' '{ print NF }' <<< "${lines[0]}")" = 4 ]
+  # an event from another host, as a hub's recorder writes it (the .bus.jsonl)
+  m=$(ls "$EV/acmetech22"/*.jsonl | head -n 1); m="${m##*/}"; m="${m%.jsonl}"
+  emit ANFS_HOST=mbp2 report.filed r-1 to=file
+  tail -n 1 "$EV/acmetech22/$m.jsonl" > "$T/x" && sed -i.bak '$d' "$EV/acmetech22/$m.jsonl" && cat "$T/x" >> "$EV/acmetech22/$m.bus.jsonl"
+  run --separate-stderr ev ANFS_HOST=mini ANFS_TABLE=tsv ls --all
+  [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 3 ]
+  [ "$(cut -f4 <<< "${lines[0]}")" = mini ] && [ "$(cut -f4 <<< "${lines[2]}")" = mbp2 ]
+  [ "$(awk -F'\t' '{ print NF }' <<< "${lines[2]}")" = 5 ]
+  # on a terminal's form: the header
+  run --separate-stderr ev ANFS_HOST=mini ANFS_TABLE=aligned ls --all
+  [[ "${lines[0]}" =~ ^EVENT\ +SUBJECT\ +SPACE\ +HOST\ +BY ]]
+  run --separate-stderr ev ANFS_HOST=mini ANFS_TABLE=tsv ls --all --host=mbp2
+  [ "${#lines[@]}" -eq 1 ] && [[ "${lines[0]}" == *report.filed* ]]
+  # one host left after a filter: no HOST column
+  [ "$(awk -F'\t' '{ print NF }' <<< "${lines[0]}")" = 4 ]
+  # an event with no host is this host's
+  printf '%s\n' "$(sed 's/,"host":"mini"//' "$EV/acmetech22/$m.jsonl" | head -n 1)" > "$EV/acmetech22/$m.jsonl"
+  run --separate-stderr ev ANFS_HOST=mini ANFS_TABLE=tsv ls --all --host=mini
+  [ "${#lines[@]}" -eq 1 ]
 }
