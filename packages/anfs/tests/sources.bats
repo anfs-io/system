@@ -119,10 +119,14 @@ remote() {
   [ -f "$T/cache/updated/a" ]
 
   echo change >> "$T/repos/b/README"
-  run gitsrc_list
+  CLI_COLUMNS=source,status,url,list,provides run gitsrc_list
   [ "${lines[0]}" = "a"$'\t'"clean"$'\t'"$a"$'\t'"user"$'\t'"-" ]
   [ "${lines[1]}" = "b"$'\t'"dirty"$'\t'"$b"$'\t'"user"$'\t'"-" ]
   [ "${lines[2]}" = "c"$'\t'"missing"$'\t'"file:///nowhere/c.git"$'\t'"system"$'\t'"-" ]
+  # the default columns: where each stands (branch, ahead, behind, fetched: the clone src update made)
+  run gitsrc_list
+  [[ "${lines[0]}" == "a"$'\t'"clean"$'\t'"main"$'\t'"0"$'\t'"0"$'\t'*"s ago" ]]
+  [ "${lines[2]}" = "c"$'\t'"missing"$'\t'"-"$'\t'"-"$'\t'"-"$'\t'"-" ]
 
   run gitsrc_update b
   [ "$status" -eq 1 ]
@@ -259,7 +263,7 @@ remote() {
   gitsrc_collect
   [ "$(gitsrc_provides a)" = "packages spaces" ]
   [ -z "$(gitsrc_provides b)" ]
-  run gitsrc_list
+  CLI_COLUMNS=source,status,provides run gitsrc_list
   [[ "${lines[0]}" == "a"$'\t'*$'\t'"packages spaces" ]]
   [[ "${lines[1]}" == "b"$'\t'*$'\t'"-" ]]
   # A list in JSON is a list

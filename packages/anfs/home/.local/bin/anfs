@@ -13,6 +13,7 @@
 #
 # Commands:
 #   src <add|remove|list|ssh|update>   the source lists (~/.config/anfs/{user,system}.list)
+#   src show <source> [--fetch]        one source: where it stands, what it holds
 #   src push [source...|--all] [-n]    push sources ahead of their upstream (lib/anfs/repo.sh)
 #   list | show | install | remove | path   stacks (lib/anfs/stacks.sh): the manifest, applied
 #                                      tool by tool, and its record for remove
@@ -96,8 +97,27 @@ if [[ -f "$ANFS_LIB_DIR/events.sh" ]]; then source "$ANFS_LIB_DIR/events.sh"; fi
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/interaction.sh" ]]; then source "$ANFS_LIB_DIR/interaction.sh"; fi
 cli_group src "The sources every tool reads"
-cli_cmd "src list" "The sources in priority order: status, and what each provides" --alias ls \
+cli_cmd "src list" "The sources in priority order, and where each stands
+
+The sources in priority order, yours first: each one's state, branch,
+commits ahead of and behind its upstream, and when it last fetched (as
+of that fetch: --fetch makes it current, pulling nothing). The URL,
+the list, what it provides and its path are --json's (or --columns);
+anfs src show has everything about one" --alias ls \
+  --opt "--fetch: Fetch each source first (git fetch: nothing is pulled)" \
+  --example "anfs src ls --fetch     # ahead and behind, as the remotes are now" \
+  --example "anfs src ls --columns=source,status,provides" \
   --table "$GITSRC_LIST_TABLE"
+cli_cmd "src show" "Everything about one source: where it stands, what it holds
+
+One source: its list, URL and path (and whether it is a link to a
+checkout elsewhere), branch and upstream, commits ahead and behind,
+when it last fetched, uncommitted changes, the last commit, what it
+provides and how many of each. --fetch fetches it first (nothing is
+pulled)" --arg "source" \
+  --opt "--fetch: Fetch the source first (git fetch: nothing is pulled)" \
+  --example "anfs src show core --fetch" \
+  --detail "$GITSRC_SHOW_DETAIL"
 cli_cmd "src add" "Add a source to your list (and clone it)" \
   --opt "--top: Before your other sources (highest priority)" --arg "url" --arg "[alias]"
 cli_cmd "src remove" "Take a source off your list" --alias rm \
@@ -329,8 +349,8 @@ _anfs_forward() {
 cli_help_epilogue() {
   cat <<'EOF'
 A source is a git repo (or a local directory) listed in ~/.config/anfs/user.list
-(yours, highest priority) or system.list (shipped). `anfs src list` shows what
-each one provides.
+(yours, highest priority) or system.list (shipped). `anfs src list` shows where
+each one stands; `anfs src show <source>` everything about one.
 EOF
 }
 
@@ -441,7 +461,25 @@ tool() {
 confirm() { anfs_confirm "$@"; }
 
 # `anfs src ...`: the work is lib/anfs/sources.sh's
-cmd_src_list()   { _need_lib anfs_table table.sh; gitsrc_list; }
+cmd_src_list() {
+  local rc=0
+  _need_lib anfs_table table.sh
+  if ${CLI_OPT[fetch]:-false}; then
+    gitsrc_fetch --match ${CLI_PATTERNS[@]+"${CLI_PATTERNS[@]}"} || rc=1
+  fi
+  gitsrc_list
+  # the table a person reads (a terminal, or the aligned form asked for): where the rest is
+  if [[ -t 1 || "${ANFS_TABLE:-}" == aligned ]] && ! anfs_json_on; then anfs_next --err "anfs src show <source>"; fi
+  return "$rc"
+}
+cmd_src_show() {
+  local rc=0
+  gitsrc_collect
+  [[ "$(gitsrc_index "$1")" != 9999 ]] || anfs_fail 69 "no source '$1' (anfs src list)"
+  if ${CLI_OPT[fetch]:-false}; then gitsrc_fetch "$1" || rc=1; fi
+  gitsrc_show "$1"
+  return "$rc"
+}
 cmd_src_add()    { if ${CLI_OPT[top]:-false}; then gitsrc_add --top "$@"; else gitsrc_add "$@"; fi; }
 cmd_src_remove() {
   anfs_confirm "src remove takes $1 off your list" "Remove source $1?"

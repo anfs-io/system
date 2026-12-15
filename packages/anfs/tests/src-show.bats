@@ -1,0 +1,233 @@
+#!/usr/bin/env bats
+# `anfs src show <source>` and `anfs src list`'s sync columns (branch, ahead, behind, fetched) and
+# --fetch: the real anfs in a temp HOME (every XDG directory in it); every source is cloned from a
+# temporary bare repo under the test's directory (file://), so nothing reaches the network.
+# Run: bats packages/anfs/tests/src-show.bats
+
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
+
+bats_require_minimum_version 1.5.0
+
+load not
+
+setup() {
+  local packages="$BATS_TEST_DIRNAME/../.." tools="$BATS_TEST_TMPDIR/tools" t
+  ANFS="$packages/anfs/home/.local/bin/anfs"
+  T="$BATS_TEST_TMPDIR"
+  export HOME="$T/home"
+  SOURCES="$HOME/.local/share/anfs/sources"
+  mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$tools" "$SOURCES"
+  ln -s "$(cd "$packages/anfs/home/.local/lib/anfs" && pwd)" "$HOME/.local/lib/anfs"
+  for t in bash git yq; do ln -s "$(command -v "$t")" "$tools/$t"; done
+  export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
+  unset ANFS_JSON COLUMNS
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
+  export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
+  export ANFS_CONFIG_HOME="$XDG_CONFIG_HOME/anfs" ANFS_DATA_HOME="$XDG_DATA_HOME/anfs"
+  export ANFS_CACHE_HOME="$XDG_CACHE_HOME/anfs" ANFS_STATE_HOME="$XDG_STATE_HOME/anfs" ANFS_SOURCES_HOME="$SOURCES"
+  export WSM_CONFIG_HOME="$XDG_CONFIG_HOME/wsm" WSM_DATA_HOME="$XDG_DATA_HOME/wsm" WSM_CACHE_HOME="$XDG_CACHE_HOME/wsm"
+  export WSM_STATE_HOME="$XDG_STATE_HOME/wsm" WSM_SPACES_HOME="$HOME/spaces" ANFSD_STATE_HOME="$XDG_STATE_HOME/anfsd"
+  mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+  export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+  : > "$HOME/.config/anfs/user.list"
+  : > "$HOME/.config/anfs/system.list"
+}
+
+# Source <alias> in [list] (user): a bare remote with one commit on main (a package and a space in
+# it), cloned into the sources
+source_of() {
+  local bare="$T/remotes/$1.git" work="$T/work/$1"
+  git init -q --bare -b main "$bare"
+  git init -q -b main "$work"
+  mkdir -p "$work/packages/p1" "$work/packages/p2" "$work/spaces/a/b"
+  echo "version: 0.1.0" > "$work/packages/p1/package.yml"
+  echo "version: 0.1.0" > "$work/packages/p2/package.yml"
+  echo "id: a" > "$work/spaces/a/space.yml"
+  echo "id: a/b" > "$work/spaces/a/b/space.yml"
+  git -C "$work" add -A
+  git -C "$work" commit -qm "init $1"
+  git -C "$work" push -q "$bare" main
+  printf 'file://%s  %s\n' "$bare" "$1" >> "$HOME/.config/anfs/${2:-user}.list"
+  git clone -q "file://$bare" "$SOURCES/$1"
+}
+
+# <n> commits pushed to source <alias>'s remote by someone else (its clone does not have them)
+upstream_commits() {
+  local i
+  for (( i = 0; i < $2; i++ )); do git -C "$T/work/$1" commit -q --allow-empty -m "up$i"; done
+  git -C "$T/work/$1" push -q "$T/remotes/$1.git" main
+}
+
+# anfs ... --json (the form --json asks for: not the tests' tsv)
+json() { ANFS_TABLE= "$ANFS" "$@" --json; }
+
+# One key of `src list --json`'s row for <alias>
+lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
+
+@test "src list: behind as of the last fetch; --fetch makes it current and pulls nothing" {
+  source_of a
+  upstream_commits a 2
+  git -C "$SOURCES/a" commit -q --allow-empty -m mine
+  local head
+  head=$(git -C "$SOURCES/a" rev-parse HEAD)
+
+  run "$ANFS" src list
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "a"$'\t'"unpushed"$'\t'"main"$'\t'"1"$'\t'"0"$'\t'"-" ]
+
+  run "$ANFS" src list --fetch
+  [ "$status" -eq 0 ]
+  [[ "${lines[0]}" == "a"$'\t'"unpushed"$'\t'"main"$'\t'"1"$'\t'"2"$'\t'*"s ago" ]]
+  # fetched, not pulled: the branch and the tree are where they were
+  [ "$(git -C "$SOURCES/a" rev-parse HEAD)" = "$head" ]
+  [ -z "$(git -C "$SOURCES/a" status --porcelain)" ]
+}
+
+@test "src list --json: the old keys kept, and branch, behind, upstream, fetched, path" {
+  source_of a
+  mkdir -p "$SOURCES/a/skills"
+  upstream_commits a 1
+  run json src list --fetch
+  [ "$status" -eq 0 ]
+  run yq -p json -r '.[0] | to_entries | map(.key) | join(" ")' <<< "$output"
+  [ "$output" = "source status branch ahead behind fetched_ago url list provides upstream fetched path" ]
+  run json src list
+  [ "$(lkey a status)" = clean ]
+  [ "$(lkey a ahead)" = 0 ]
+  [ "$(lkey a behind)" = 1 ]
+  [ "$(lkey a upstream)" = origin/main ]
+  [ "$(lkey a url)" = "file://$T/remotes/a.git" ]
+  [ "$(lkey a list)" = user ]
+  [ "$(lkey a path)" = "$SOURCES/a" ]
+  [ "$(lkey a 'provides | join(",")')" = "packages,skills,spaces" ]
+  [[ "$(lkey a fetched)" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]]
+}
+
+@test "src list: a fresh clone's fetched is its clone (src update's record); none known is -" {
+  source_of a
+  run json src list
+  [ "$(lkey a fetched)" = null ]
+  mkdir -p "$ANFS_CACHE_HOME/updated"
+  echo $(( $(date +%s) - 7200 )) > "$ANFS_CACHE_HOME/updated/a"
+  run json src list
+  [ "$(lkey a fetched_ago)" = "2h ago" ]
+}
+
+@test "src list: on a terminal it fits 80 columns, uncut, with no URL; next: src show" {
+  source_of anfs-admin
+  source_of core system
+  git -C "$SOURCES/core" checkout -q -b a-feature-branch
+  echo x > "$SOURCES/core/x"
+  ANFS_TABLE=aligned ANFS_TABLE_WIDTH=0 run --separate-stderr "$ANFS" src list
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "SOURCE      STATUS              BRANCH            AHEAD  BEHIND  FETCHED" ]
+  local l
+  for l in "${lines[@]}"; do [ "${#l}" -le 80 ]; done
+  [[ "$output" != *"…"* && "$output" != *"file://"* ]]
+  [[ "${lines[2]}" == "core "*"dirty, no upstream"*"a-feature-branch"*" -"* ]]
+  [ "$stderr" = "next: anfs src show <source>" ]
+  # piped: rows only
+  run --separate-stderr "$ANFS" src list
+  [ -z "$stderr" ]
+}
+
+@test "src list --fetch: a remote that is gone is a warning and exit 1; the list is still shown" {
+  source_of a
+  source_of b
+  upstream_commits b 1
+  rm -rf "$T/remotes/a.git"
+  run --separate-stderr "$ANFS" src list --fetch
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"a: fetch failed: "* ]]
+  [ "${#lines[@]}" -eq 2 ]
+  [[ "${lines[1]}" == "b"$'\t'"clean"$'\t'"main"$'\t'"0"$'\t'"1"$'\t'* ]]
+}
+
+@test "src list --fetch <pattern>: only the sources the pattern names are fetched" {
+  source_of a
+  source_of b
+  upstream_commits a 1
+  upstream_commits b 1
+  run "$ANFS" src list --fetch 'a*'
+  [ "${#lines[@]}" -eq 1 ]
+  [[ "${lines[0]}" == "a"$'\t'*$'\t'"1"$'\t'* ]]
+  run json src list
+  [ "$(lkey b behind)" = 0 ]
+}
+
+@test "src show: the detail view, every section" {
+  source_of a
+  upstream_commits a 1
+  git -C "$SOURCES/a" fetch -q
+  git -C "$SOURCES/a" commit -q --allow-empty -m "my change"
+  echo x >> "$SOURCES/a/packages/p1/package.yml"
+  echo new > "$SOURCES/a/new"
+  run "$ANFS" src show a
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Name: a" ]
+  [ "${lines[1]}" = "Status: dirty, unpushed (1 changed, 1 untracked)" ]
+  [ "${lines[2]}" = "List: user" ]
+  [ "${lines[3]}" = "URL: file://$T/remotes/a.git" ]
+  [ "${lines[4]}" = "Path: ~/.local/share/anfs/sources/a" ]
+  [ "${lines[5]}" = "Branch: main" ]
+  [ "${lines[6]}" = "Upstream: origin/main" ]
+  [ "${lines[7]}" = "Ahead: 1" ]
+  [ "${lines[8]}" = "Behind: 1" ]
+  [[ "${lines[9]}" =~ ^Fetched:\ [0-9-]{10}T[0-9:]{8}Z\ \([0-9]+s\ ago\)$ ]]
+  [[ "$output" == *$'\n\nLast commit:\n  SHA: '*$'\n  Subject: my change\n  Date: '* ]]
+  [[ "$output" == *$'\n\nProvides:\n  - packages\n  - spaces\n'* ]]
+  [[ "$output" == *$'\n\nResources:\n  Packages: 2\n  Spaces: 2' ]]
+  # nothing padded, no label twice
+  not grep -qE '^[A-Za-z][A-Za-z ]*: {2,}' <<< "$output"
+}
+
+@test "src show --json: typed (numbers, booleans, objects), the list's keys among its own" {
+  source_of a
+  upstream_commits a 3
+  run "$ANFS" src show a --fetch --json
+  [ "$status" -eq 0 ]
+  run yq -p json -o json -I0 '[.ahead, .behind, .changed, .untracked, .linked, .counts.packages, .counts.spaces, .counts.machines]' <<< "$output"
+  [ "$output" = '[0,3,0,0,false,2,2,null]' ]
+  run "$ANFS" src show a --json
+  run yq -p json -r '(.commit | keys | join(" ")) + "|" + .commit.subject + "|" + .status + "|" + .branch + "|" + (.provides | join(","))' <<< "$output"
+  [ "$output" = "sha subject date|init a|clean|main|packages,spaces" ]
+  local lk sk
+  run json src list
+  lk=$(yq -p json -r '.[0] | keys | .[]' <<< "$output" | sort)
+  run "$ANFS" src show a --json
+  sk=$(yq -p json -r 'keys | .[]' <<< "$output" | sort)
+  [ -z "$(comm -23 <(echo "$lk") <(echo "$sk"))" ]
+}
+
+@test "src show: a linked source (install.sh --sources) says where it links to; its URL is that path" {
+  git init -q -b main "$T/checkout"
+  git -C "$T/checkout" commit -q --allow-empty -m first
+  printf 'git@example.invalid:me/s.git  s\n' >> "$HOME/.config/anfs/system.list"
+  ln -s "$T/checkout" "$SOURCES/s"
+  run "$ANFS" src show s
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\nStatus: no upstream\nList: system\nURL: '"$T/checkout"$'\n'*"Links to: $T/checkout"$'\nBranch: main\nUpstream: none\nFetched: never\n'* ]]
+  run "$ANFS" src show s --json
+  [ "$(yq -p json -r '.linked' <<< "$output")" = true ]
+  [ "$(yq -p json -r '.ahead' <<< "$output")" = null ]
+}
+
+@test "src show: a source not cloned yet is missing, with what its list says; an unknown one is 69" {
+  printf 'file:///nowhere/c.git  c\n' >> "$HOME/.config/anfs/user.list"
+  run "$ANFS" src show c
+  [ "$status" -eq 0 ]
+  [ "$output" = $'Name: c\nStatus: missing\nList: user\nURL: file:///nowhere/c.git\nPath: ~/.local/share/anfs/sources/c' ]
+  run --separate-stderr "$ANFS" src show nope
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"no source 'nope' (anfs src list)"* ]]
+}
+
+@test "src show: a source's name completes" {
+  source_of alpha
+  source_of beta system
+  run "$ANFS" __complete src show ""
+  [ "$status" -eq 0 ]
+  [[ "$output" == *alpha* && "$output" == *beta* ]]
+}

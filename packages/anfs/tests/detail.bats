@@ -55,6 +55,8 @@ cli_cmd info "One thing" --detail "thing:Name"
 cmd_info() { anfs_field thing x; anfs_field \${KEY:-thing} y; anfs_detail; }
 cli_cmd check "A check" --detail text
 cmd_check() { anfs_field thing x; }
+cli_cmd count "Numbers" --detail "thing:Name n# m# rec{} rec.k#"
+cmd_count() { anfs_field thing x; anfs_field n "\${N-0}"; anfs_group rec; anfs_field k 2.5; anfs_group_end; anfs_detail; }
 cli_cmd bare "No declaration"
 cmd_bare() { anfs_field thing x; }
 cli_dispatch "\$@"
@@ -132,6 +134,19 @@ SH
   [[ "$output" == "Name: core/one"* ]]
   run "$TOOL" show one -q --json
   [ "$(yq -p json -r '.[0].thing' <<< "$output")" = core/one ]
+}
+
+@test "a number (key#): bare in the JSON, as given in the text; empty null; not a number, 70" {
+  run "$TOOL" count
+  [ "$status" -eq 0 ]
+  [ "$output" = $'Name: x\nN: 0\n\nRec:\n  K: 2.5' ]
+  ANFS_JSON=true run "$TOOL" count
+  [ "$output" = '{"thing":"x","n":0,"m":null,"rec":{"k":2.5}}' ]
+  N= ANFS_JSON=true run "$TOOL" count
+  [ "$output" = '{"thing":"x","n":null,"m":null,"rec":{"k":2.5}}' ]
+  N=12a run "$TOOL" count
+  [ "$status" -eq 70 ]
+  [[ "$output" == *"'n' is a number: '12a' is not one"* ]]
 }
 
 @test "a key not declared, a command with no --detail, one declared text: exit 70, saying which" {

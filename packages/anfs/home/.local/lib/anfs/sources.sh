@@ -157,31 +157,71 @@ gitsrc_provides() {
   echo "${out# }"
 }
 
-# One row per entry of a list file: alias, status, url, which list, what it provides. The url is
-# the clone's origin when the source is cloned (what it really pulls from: `src ssh` switches it,
-# and the list's URL is only used for the first clone), the link's path when it is linked (it is
-# never pulled), else the list's.
+# When source <alias> (at <dir>) last fetched, as an epoch in REPLY (empty: never known): git's
+# FETCH_HEAD (a fetch or a pull, anfs's or by hand), or the last clone or pull `src update`
+# recorded, whichever is later (a fresh clone writes no FETCH_HEAD)
+gitsrc_fetched_reply() {
+  local mark="" f
+  f=$(gitsrc_updated_file "$1")
+  [[ ! -f "$f" ]] || read -r mark < "$f" || true
+  [[ "$mark" =~ ^[0-9]+$ ]] || mark=""
+  anfs_repo_fetched "$2"
+  [[ -z "$mark" ]] || [[ -n "$REPLY" && "$REPLY" -ge "$mark" ]] || REPLY="$mark"
+}
+
+# An epoch as ISO 8601 UTC, into REPLY (empty stays empty)
+_gitsrc_iso() {
+  if [[ -n "$1" ]]; then TZ=UTC printf -v REPLY '%(%Y-%m-%dT%H:%M:%SZ)T' "$1"; else REPLY=""; fi
+}
+
+# One source's facts for list and show, into GITSRC_S_*: its directory (PATH), what it pulls from
+# (URL: the clone's origin when cloned, since `src ssh` switches it and the list's URL is only used
+# for the first clone; the link's target when linked, as it is never pulled; else the list's),
+# LINK (the link's target; empty: not a link), STATE (anfs_repo_status's word) and repo.sh's
+# ANFS_REPO_* for a clone (anfs_repo_state), FETCHED (epoch) and FETCHED_AGO (from <now>)
+gitsrc_facts() {
+  local name="$1" listurl="$2" now="$3"
+  gitsrc_dir_reply "$name"
+  GITSRC_S_PATH="$REPLY" GITSRC_S_URL="$listurl" GITSRC_S_LINK="" GITSRC_S_FETCHED="" GITSRC_S_FETCHED_AGO=""
+  [[ ! -L "$GITSRC_S_PATH" ]] || GITSRC_S_LINK=$(readlink "$GITSRC_S_PATH")
+  if anfs_repo_state "$GITSRC_S_PATH"; then
+    GITSRC_S_STATE="$ANFS_REPO_STATE"
+    if [[ -n "$GITSRC_S_LINK" ]]; then
+      GITSRC_S_URL="$GITSRC_S_LINK"   # a linked source is where it is: nothing pulls it (gitsrc_update)
+    else
+      GITSRC_S_URL=$(git -C "$GITSRC_S_PATH" remote get-url origin 2>/dev/null) || GITSRC_S_URL="$listurl"
+    fi
+    gitsrc_fetched_reply "$name" "$GITSRC_S_PATH"
+    GITSRC_S_FETCHED="$REPLY"
+    [[ -z "$REPLY" ]] || { anfs_ago "$REPLY" "$now"; GITSRC_S_FETCHED_AGO="$REPLY"; }
+  else
+    [[ -z "$GITSRC_S_LINK" ]] || GITSRC_S_URL="$GITSRC_S_LINK"
+    if [[ -d "$GITSRC_S_PATH" ]]; then GITSRC_S_STATE=local; else GITSRC_S_STATE=missing; fi
+  fi
+}
+
+# One row per entry of a list file (the columns of GITSRC_LIST_TABLE)
 gitsrc_list_file() {
-  local file="$1" list="$2" line url
+  local file="$1" list="$2" line now
   [[ -n "$file" && -f "$file" ]] || return 0
+  printf -v now '%(%s)T' -1
   while IFS= read -r line || [[ -n "$line" ]]; do
     gitsrc_parse_line "$line" || continue
-    url="$GITSRC_LINE_URL"
-    gitsrc_dir_reply "$GITSRC_LINE_NAME"
-    if [[ -L "$REPLY" ]]; then
-      url=$(readlink "$REPLY")   # a linked source is where it is: nothing pulls it (gitsrc_update)
-    elif [[ -e "$REPLY/.git" ]]; then
-      url=$(git -C "$REPLY" remote get-url origin 2>/dev/null) || url="$GITSRC_LINE_URL"
-    fi
-    anfs_row "$GITSRC_LINE_NAME" "$(gitsrc_status "$GITSRC_LINE_NAME")" "$url" "$list" \
-      "$(gitsrc_provides "$GITSRC_LINE_NAME")" "$(gitsrc_dir_reply "$GITSRC_LINE_NAME"; anfs_repo_ahead "$REPLY")"
+    gitsrc_facts "$GITSRC_LINE_NAME" "$GITSRC_LINE_URL" "$now"
+    _gitsrc_iso "$GITSRC_S_FETCHED"
+    anfs_row "$GITSRC_LINE_NAME" "$GITSRC_S_STATE" "$ANFS_REPO_BRANCH" "$ANFS_REPO_AHEAD" "$ANFS_REPO_BEHIND" \
+      "$GITSRC_S_FETCHED_AGO" "$GITSRC_S_URL" "$list" "$(gitsrc_provides "$GITSRC_LINE_NAME")" \
+      "$ANFS_REPO_UPSTREAM" "$REPLY" "$GITSRC_S_PATH"
   done < "$file"
 }
 
 # `src list`: the sources in priority order, yours first (lib/anfs/table.sh; --json has provides
-# as a list), in these columns: the command that runs it declares them (cli_cmd --table)
+# as a list), in these columns: the command that runs it declares them (cli_cmd --table). The
+# terminal's columns are where each stands (they fit 80 columns); the long ones (url, provides,
+# path) are --json, --columns and `src show`'s.
 # shellcheck disable=SC2034 # the command's declaration
-GITSRC_LIST_TABLE="SOURCE:source STATUS:status URL:url LIST:list PROVIDES:provides[] :ahead"
+GITSRC_LIST_TABLE="SOURCE:source STATUS:status BRANCH:branch AHEAD:ahead BEHIND:behind FETCHED:fetched_ago \
+:url :list :provides[] :upstream :fetched :path"
 gitsrc_list() {
   local user_file
   user_file=$(gitsrc_user_list_read)
@@ -194,6 +234,163 @@ gitsrc_list() {
     gitsrc_list_file "$user_file" user
     gitsrc_list_file "$GITSRC_SYSTEM_LIST" system
   } | anfs_table
+}
+
+# `src list --fetch`, `src show --fetch`: fetch every clone (linked ones too: a fetch moves only
+# the remote-tracking refs, never the branch or the working tree), or the named aliases, or those
+# matching the globs given with --match, all at once; a local directory and a missing source are
+# skipped. Each failure is a warning (`<alias>: fetch failed: <git's line>`); false when one
+# failed. Nothing is pulled: that is `src update`.
+gitsrc_fetch() {
+  local match=false i name dir n=0 failed=false g ok tmp
+  [[ "${1:-}" != --match ]] || { match=true; shift; }
+  local -a names=() pids=() errs=()
+  gitsrc_collect
+  for i in "${!GITSRC_NAMES[@]}"; do
+    name="${GITSRC_NAMES[$i]}"
+    if [[ $# -gt 0 ]]; then
+      ok=false
+      for g in "$@"; do
+        if $match; then
+          # shellcheck disable=SC2053 # a glob
+          [[ "${name,,}" != ${g,,} ]] || { ok=true; break; }
+        else
+          [[ "$name" != "$g" ]] || { ok=true; break; }
+        fi
+      done
+      $ok || continue
+    fi
+    gitsrc_dir_reply "$name"
+    dir="$REPLY"
+    [[ -d "$dir/.git" || -f "$dir/.git" ]] || continue
+    [[ -n "${tmp:-}" ]] || tmp=$(mktemp -d)
+    names+=("$name") errs+=("$tmp/$n")
+    ( if anfs_repo_fetch "$dir"; then : > "${errs[$n]}"; else printf '%s\n' "$REPLY" > "${errs[$n]}"; fi ) &
+    pids+=("$!")
+    n=$(( n + 1 ))
+  done
+  for i in "${!pids[@]}"; do
+    wait "${pids[$i]}" || true
+    if [[ -s "${errs[$i]}" ]]; then
+      failed=true
+      _gitsrc_warn "${names[$i]}: fetch failed: $(< "${errs[$i]}")"
+    fi
+  done
+  [[ -z "${tmp:-}" ]] || rm -rf -- "$tmp"
+  ! $failed
+}
+
+# A warning: anfs_warn when the tool loaded log.sh, else on stderr
+_gitsrc_warn() {
+  if declare -F anfs_warn >/dev/null; then anfs_warn "$*"; else echo "${GITSRC_TOOL:-anfs}: warning: $*" >&2; fi
+}
+
+# --- src show ----------------------------------------------------------------------------------
+
+# How many definitions of each kind a source holds, by the file each holds (what its tool reads;
+# spaces at any depth). Counted only for the kinds it provides.
+# shellcheck disable=SC2034 # the command's declaration
+GITSRC_SHOW_DETAIL="source:Name status branch ahead# behind# fetched_ago:- url:URL list provides[] upstream \
+fetched path linked?:- link:Links_to changed#:- untracked#:- \
+commit{}:Last_commit commit.sha:SHA commit.subject commit.date \
+counts{}:Resources counts.packages# counts.containers# counts.machines# counts.images# counts.skills# \
+counts.spaces# counts.stacks#"
+
+# The definitions under <dir> whose directory holds <marker>, one level down; into REPLY
+_gitsrc_count() {
+  local -a m=()
+  shopt -s nullglob
+  m=("$1"/*/"$2")
+  shopt -u nullglob
+  REPLY=${#m[@]}
+}
+
+# True when list <file> names source <alias>
+_gitsrc_in_list() {
+  local line
+  [[ -n "$1" && -f "$1" ]] || return 1
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    gitsrc_parse_line "$line" || continue
+    [[ "$GITSRC_LINE_NAME" != "$2" ]] || return 0
+  done < "$1"
+  return 1
+}
+
+# `src show <alias>`: one source, everything about it (detail.sh; GITSRC_SHOW_DETAIL). 69 when
+# it is in neither list.
+gitsrc_show() {
+  local name="$1" i url="" list="" now note="" k
+  gitsrc_collect
+  i=$(gitsrc_index "$name")
+  if [[ "$i" == 9999 ]]; then
+    if declare -F anfs_fail >/dev/null; then anfs_fail 69 "no source '$name' (anfs src list)"; fi
+    echo "${GITSRC_TOOL:-anfs}: no source '$name'" >&2
+    return 69
+  fi
+  url="${GITSRC_URLS[$i]}"
+  list=system
+  ! _gitsrc_in_list "$(gitsrc_user_list_read)" "$name" || list=user
+  printf -v now '%(%s)T' -1
+  gitsrc_facts "$name" "$url" "$now"
+
+  anfs_field source "$name"
+  if [[ "$GITSRC_S_STATE" == dirty* ]]; then
+    note="$ANFS_REPO_CHANGED changed, $ANFS_REPO_UNTRACKED untracked"
+  fi
+  anfs_field status "$GITSRC_S_STATE" "$note"
+  anfs_field list "$list"
+  anfs_field url "$GITSRC_S_URL"
+  anfs_field path "$GITSRC_S_PATH"
+  if [[ -n "$GITSRC_S_LINK" ]]; then
+    anfs_field linked true
+    anfs_field link "$GITSRC_S_LINK"
+  else
+    anfs_field linked false
+  fi
+  if [[ "$GITSRC_S_STATE" != local && "$GITSRC_S_STATE" != missing ]]; then
+    local shown="(detached)"
+    [[ -z "$ANFS_REPO_BRANCH" ]] || shown="$ANFS_REPO_BRANCH"
+    anfs_field --text "$shown" branch "$ANFS_REPO_BRANCH"
+    shown=none
+    [[ -z "$ANFS_REPO_UPSTREAM" ]] || shown="$ANFS_REPO_UPSTREAM"
+    anfs_field --text "$shown" upstream "$ANFS_REPO_UPSTREAM"
+    anfs_field ahead "$ANFS_REPO_AHEAD"
+    anfs_field behind "$ANFS_REPO_BEHIND"
+    _gitsrc_iso "$GITSRC_S_FETCHED"
+    anfs_field --text "${REPLY:-never}" fetched "$REPLY" "$GITSRC_S_FETCHED_AGO"
+    anfs_field fetched_ago "$GITSRC_S_FETCHED_AGO"
+    anfs_field changed "$ANFS_REPO_CHANGED"
+    anfs_field untracked "$ANFS_REPO_UNTRACKED"
+    anfs_repo_last_commit "$GITSRC_S_PATH"
+    if [[ -n "$ANFS_REPO_SHA" ]]; then
+      anfs_group commit
+      anfs_field sha "$ANFS_REPO_SHA"
+      anfs_field subject "$ANFS_REPO_SUBJECT"
+      anfs_field date "$ANFS_REPO_DATE"
+      anfs_group_end
+    fi
+  fi
+  # shellcheck disable=SC2046 # words
+  anfs_items provides $(gitsrc_provides "$name")
+  if [[ -d "$GITSRC_S_PATH" ]]; then
+    local d="$GITSRC_S_PATH" any=false n
+    for k in packages containers machines images skills spaces stacks; do
+      case "$k" in
+        packages) [[ -d "$d/packages" ]] || continue; _gitsrc_count "$d/packages" package.yml ;;
+        containers) [[ -d "$d/containers" ]] || continue; _gitsrc_count "$d/containers" compose.yml ;;
+        machines) [[ -d "$d/machines" ]] || continue; _gitsrc_count "$d/machines" machine.yml ;;
+        images) [[ -d "$d/machines/images" ]] || continue; _gitsrc_count "$d/machines/images" image.yml ;;
+        skills) [[ -d "$d/skills" ]] || continue; _gitsrc_count "$d/skills" SKILL.md ;;
+        spaces) [[ -d "$d/spaces" ]] || continue; REPLY=$(find "$d/spaces" -name space.yml -type f 2>/dev/null | wc -l); REPLY="${REPLY//[[:space:]]/}" ;;
+        stacks) [[ -d "$d/stacks" ]] || continue; _gitsrc_count "$d/stacks" stack.yml ;;
+      esac
+      n="$REPLY"
+      $any || { anfs_group counts; any=true; }
+      anfs_field "$k" "$n"
+    done
+    ! $any || anfs_group_end
+  fi
+  anfs_detail
 }
 
 # --- src add / remove --------------------------------------------------------------------------

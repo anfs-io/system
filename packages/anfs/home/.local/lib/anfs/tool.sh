@@ -784,7 +784,7 @@ _tc_detail() {
       if [[ "$(yq -p json -r "$path | type" "$_TC_T/out" 2>/dev/null)" != "!!map" ]]; then
         jbad+=("$name: not $([[ "$path" == . ]] && echo an object || echo 'an array of objects')")
       else
-        want=$(for key in $decl; do key="${key%%:*}"; key="${key%%[\[\{?]*}"; [[ "$key" == *.* ]] || echo "$key"; done | sort)
+        want=$(for key in $decl; do key="${key%%:*}"; key="${key%%[\[\{?#]*}"; [[ "$key" == *.* ]] || echo "$key"; done | sort)
         got=$(yq -p json -r "$path | keys | .[]" "$_TC_T/out" | sort)
         miss=$(comm -23 <(echo "$lkeys") <(echo "$got") | tr '\n' ' ')
         if [[ "$want" != "$got" ]]; then jbad+=("$name: keys are not those declared")

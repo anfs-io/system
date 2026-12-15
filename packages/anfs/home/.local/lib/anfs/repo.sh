@@ -51,27 +51,98 @@ anfs_repo_dirty() {
   [[ -n "$(git -C "$1" status --porcelain 2>/dev/null)" ]]
 }
 
+# Where a clone stands, from one `git status --porcelain=v2 --branch` (read only: no fetch, and
+# no index refresh written, --no-optional-locks). False when <dir> is not a clone. Sets:
+#   ANFS_REPO_BRANCH     the branch checked out (empty: a detached HEAD)
+#   ANFS_REPO_UPSTREAM   the branch it tracks (origin/main; empty: none)
+#   ANFS_REPO_AHEAD      commits the upstream lacks, as of the last fetch (empty: no upstream,
+#   ANFS_REPO_BEHIND     or its ref is gone); commits the upstream has that HEAD lacks
+#   ANFS_REPO_CHANGED    tracked files changed, staged or not (unmerged ones too)
+#   ANFS_REPO_UNTRACKED  untracked files (not ignored ones)
+#   ANFS_REPO_STATE      anfs_repo_status's word
+anfs_repo_state() {
+  local dir="$1" out line push="" dirty=""
+  ANFS_REPO_BRANCH="" ANFS_REPO_UPSTREAM="" ANFS_REPO_AHEAD="" ANFS_REPO_BEHIND=""
+  ANFS_REPO_CHANGED=0 ANFS_REPO_UNTRACKED=0 ANFS_REPO_STATE=""
+  [[ -d "$dir/.git" || -f "$dir/.git" ]] || return 1
+  out=$(git --no-optional-locks -C "$dir" status --porcelain=v2 --branch 2>/dev/null) || out=""
+  while IFS= read -r line; do
+    case "$line" in
+      "# branch.head (detached)") ;;
+      "# branch.head "*) ANFS_REPO_BRANCH="${line#"# branch.head "}" ;;
+      "# branch.upstream "*) ANFS_REPO_UPSTREAM="${line#"# branch.upstream "}" ;;
+      "# branch.ab "*)
+        line="${line#"# branch.ab +"}"
+        ANFS_REPO_AHEAD="${line%% *}" ANFS_REPO_BEHIND="${line##*-}" ;;
+      "? "*) ANFS_REPO_UNTRACKED=$(( ANFS_REPO_UNTRACKED + 1 )) ;;
+      [12u]" "*) ANFS_REPO_CHANGED=$(( ANFS_REPO_CHANGED + 1 )) ;;
+    esac
+  done <<< "$out"
+  (( ANFS_REPO_CHANGED + ANFS_REPO_UNTRACKED == 0 )) || dirty=dirty
+  if [[ -z "$ANFS_REPO_AHEAD" ]]; then push="no upstream"
+  elif (( ANFS_REPO_AHEAD > 0 )); then push=unpushed
+  fi
+  if [[ -n "$dirty" && -n "$push" ]]; then ANFS_REPO_STATE="$dirty, $push"
+  elif [[ -n "$dirty$push" ]]; then ANFS_REPO_STATE="$dirty$push"
+  else ANFS_REPO_STATE=clean
+  fi
+}
+
 # State of a directory: clean, dirty (uncommitted or untracked changes), unpushed (commits its
 # upstream does not have, as of the last fetch), no upstream (a branch that tracks none, or no
 # branch), "dirty, unpushed", "dirty, no upstream", local (exists, not a git repo) or missing.
 # Reads only the clone: no fetch.
 anfs_repo_status() {
-  local dir="$1" dirty="" push="" ahead
-  if [[ -d "$dir/.git" || -f "$dir/.git" ]]; then
-    ! anfs_repo_dirty "$dir" || dirty=dirty
-    if ! ahead=$(git -C "$dir" rev-list --count '@{upstream}..HEAD' 2>/dev/null); then
-      push="no upstream"
-    elif (( ahead > 0 )); then
-      push=unpushed
-    fi
-    if [[ -n "$dirty" && -n "$push" ]]; then echo "$dirty, $push"
-    elif [[ -n "$dirty$push" ]]; then echo "$dirty$push"
-    else echo clean
-    fi
-  elif [[ -d "$dir" ]]; then
-    echo local
-  else
-    echo missing
+  if anfs_repo_state "$1"; then echo "$ANFS_REPO_STATE"
+  elif [[ -d "$1" ]]; then echo local
+  else echo missing
+  fi
+}
+
+# When the clone last fetched (a fetch or a pull: git's FETCH_HEAD), as an epoch in REPLY; empty
+# when it never has (a fresh clone writes none) or <dir> is not a clone
+anfs_repo_fetched() {
+  local f
+  REPLY=""
+  f=$(git -C "$1" rev-parse -q --git-path FETCH_HEAD 2>/dev/null) || return 0
+  [[ "$f" == /* ]] || f="$1/$f"
+  [[ -f "$f" ]] || return 0
+  REPLY=$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null) || REPLY=""
+  [[ "$REPLY" =~ ^[0-9]+$ ]] || REPLY=""
+}
+
+# Fetch the clone at <dir> from its remotes (quiet; never asks for a password): the remote-tracking
+# refs move, the branch and the working tree do not. 1 when it fails, git's first error line in
+# REPLY.
+anfs_repo_fetch() {
+  local err
+  REPLY=""
+  err=$(GIT_TERMINAL_PROMPT=0 git -C "$1" fetch -q 2>&1 >/dev/null) && return 0
+  _anfs_repo_push_err "$err"
+  [[ "$REPLY" != "git push failed" ]] || REPLY="git fetch failed"
+  return 1
+}
+
+# The last commit of the clone at <dir>: ANFS_REPO_SHA (short), ANFS_REPO_SUBJECT, ANFS_REPO_DATE
+# (the committer's, ISO 8601); all empty when there is none
+anfs_repo_last_commit() {
+  local out
+  ANFS_REPO_SHA="" ANFS_REPO_SUBJECT="" ANFS_REPO_DATE=""
+  out=$(git -C "$1" log -1 --format='%h%x1f%cI%x1f%s' 2>/dev/null) || return 0
+  [[ -n "$out" ]] || return 0
+  IFS=$'\x1f' read -r ANFS_REPO_SHA ANFS_REPO_DATE ANFS_REPO_SUBJECT <<< "$out"
+}
+
+# How long ago <epoch> was, from [now], into REPLY: 12s ago, 3m ago, 2h ago, 4d ago
+anfs_ago() {
+  local now="${2:-}" s
+  [[ -n "$now" ]] || printf -v now '%(%s)T' -1
+  s=$(( now - $1 ))
+  (( s >= 0 )) || s=0
+  if (( s < 120 )); then REPLY="${s}s ago"
+  elif (( s < 7200 )); then REPLY="$(( s / 60 ))m ago"
+  elif (( s < 172800 )); then REPLY="$(( s / 3600 ))h ago"
+  else REPLY="$(( s / 86400 ))d ago"
   fi
 }
 

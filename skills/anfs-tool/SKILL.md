@@ -16,6 +16,16 @@ The levels are RFC 2119's: MUST, MUST NOT, SHOULD, MAY. The rules here point int
 `AGENTS.md` (`~/.local/share/anfs/sources/core/AGENTS.md`); read the section named before
 changing what it governs.
 
+## 0. Ask the tools first
+
+MUST inspect anfs state with anfs's own tools before writing your own commands: the sources
+(`anfs src ls [--fetch]`, `anfs src show <source>`: branch, ahead, behind, last fetch, changes),
+packages (`ppm list`, `ppm show`), containers, machines, skills, spaces, stacks (`pcm`, `pmm`,
+`psm`, `wsm`, `anfs ls`/`show`) and events (`anfs events ls`), with `--json` when a program
+reads it. When no tool can answer, note the gap in the project's BACKLOG (the question, what is
+missing), then fall back to git, find or yq. A gap is a list or a show to add, the way `anfs src
+show` came from a git loop over the sources (core AGENTS.md, "What This Is").
+
 ## 1. Generate
 
 ```bash

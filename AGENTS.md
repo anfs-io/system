@@ -32,6 +32,14 @@ What the tools share lives in `lib/anfs/` and nothing else does: paths (`paths.s
 source lists and clones (`sources.sh`), and finding resources plus ordering them by dependency
 (`resolve.sh`). What `install` *does* stays in each tool.
 
+**Inspect anfs state with anfs's own tools first.** Before writing your own commands (a git loop
+over the sources, a `find` over `~/.local/state`, a `yq` over a record), ask the tool that owns
+the state: the sources (`anfs src ls [--fetch]`, `anfs src show <source>`: branch, ahead, behind,
+last fetch, changes), packages (`ppm list`, `ppm show`), containers and machines (`pcm`, `pmm`),
+skills (`psm ls`), spaces (`wsm ls`, `wsm repo ls`), stacks (`anfs ls`, `anfs show`), events
+(`anfs events ls`), each with `--json` for a program. If no tool can answer, note the gap in the
+project's BACKLOG (what you asked, what was missing), then fall back to your own commands.
+
 ## Stacks (lib/anfs/stacks.sh)
 
 A stack is a manifest of resources to install together: `stacks/<name>/stack.yml` in a source,
@@ -1694,7 +1702,7 @@ The keys, which are the interface:
 | `wsm repo list` | `repository` (`<space id>/<path>`), `status` (a clone's state, below; `missing`, `not a repo`, `not installed`, `no path`, `invalid`), `url`, `ahead`, `space`, `path`, `dir` (the clone's path; null while its space is not installed) (the last four `--json` only) |
 | `anfs list` | `stack` (`source/name`), `status` (`installed`; `partial`: a record whose resources are not all there; null: not installed), `version` (the source's stack.yml) |
 | `anfs show <stack>` | `kind` (`stacks`, then the resource kinds in install order), `resource`, `declared` (the manifest's `status:`, null when none), `actual` (the tool's word: `installed`, `running`, `stopped`, `partial`; null: not there), `from` (the stack that brought it in) |
-| `anfs src list` | `source` (the alias), `status` (a clone's state, below; `local`: not a git repo; `missing`), `url` (the clone's `origin`; the list's URL when it is not cloned), `list` (`user`, `system`), `provides` (a list), `ahead` (`--json` only) |
+| `anfs src list` | `source` (the alias), `status` (a clone's state, below; `local`: not a git repo; `missing`), `branch` (null: detached, or not a clone), `ahead`, `behind` (commits HEAD lacks that its upstream has; both as of the last fetch, null: no upstream or not a clone), `fetched_ago` (`3h ago`; null: never known), then `--json` only (and `--columns`): `url` (the clone's `origin`; a linked source's target; the list's URL when it is not cloned), `list` (`user`, `system`), `provides` (a list), `upstream` (`origin/main`), `fetched` (ISO 8601 UTC: git's FETCH_HEAD, or `src update`'s last clone or pull, the later), `path` (the source's directory). The terminal's columns are where each stands, in 80 columns; the long values are `anfs src show`'s. `--fetch` fetches every clone first (linked ones too; with patterns, those they match), all at once, and pulls nothing: a fetch that fails is a warning (`<source>: fetch failed: <git's line>`) and exit 1, the list still printed. It is a flag of the read commands, not a verb: `src update` pulls (moves the branch, skips a dirty clone), a fetch moves only the remote-tracking refs, so it is safe on a working copy |
 | `anfs src push`, `wsm repo push` | `source` / `repository` (as the tool's list names it), `status` (`pushed N`, `pushed N (uncommitted changes left)`, `pushed N (after version bump)`, `rejected (after version bump)`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`; `-n`: `would push N`), `branch`, `upstream` (null: none), `commits` (ahead of the upstream), `error` (git's first error line when rejected) (the last two `--json` only). Exit 1 when one was not pushed (`up to date` is not a failure). `lib/anfs/repo.sh`'s `anfs_repo_push_cli` is both commands: names (resolved before anything is pushed) or `--all` (every one ahead), neither is a usage error that lists the ones ahead. `anfs_repo_push` pushes once more, once, when the push failed with the line `error: bumped: push again` (anfs-dev's pre-push hook committed the version bumps) and HEAD moved; a second failure is `rejected (after version bump)`, never a third push |
 | `iso list [pattern...] [--status=…]` (the store; the same columns as `iso catalog list`) | `iso` (`<source>/<id>`, as `ppm list`'s `package`: the id whose entry names the file, its source the catalog whose entry counts, `local` for yours; one row for each that does; else the one it was fetched for, from `<file>.id`, or one whose `file:` template it fits; null: none), `architecture` (the entry's, else what the file name says; null: neither), `version` (null: an entry with none), `status` (`verified`: its sum recorded; `unverified`; `outdated`: a release its entry has moved on from; `unlisted`: no entry names it; `unknown`: a catalog cannot be read; `partial`: a download not finished), `file`, `size` (bytes in JSON) |
 | `iso catalog list [--status S] [--missing]` (the catalog) | `iso` (`<source>/<id>`: the entry's id, one namespace across catalogs, and the source whose catalog defines it; `local`: yours), `status` (`present`, `missing`, `unverified`: there, with no recorded sum; `invalid`: the entry's file name is missing or has a `/`; `unresolved`: a product no `iso catalog update` has found a release of), `architecture` (one row per entry and architecture; a product's pinned releases a row each too), `version` (the release: a product's newest found, a pinned one, a fixed entry's `version:`), `file`, `size` (bytes in JSON), `name`, `catalog` (the `isos.yml` that defines the entry) |
@@ -1716,8 +1724,11 @@ The keys, which are the interface:
 A clone's state (`anfs_repo_status` in `lib/anfs/repo.sh`, for `anfs src list` and `wsm repo list`): `clean`, `dirty`
 (uncommitted or untracked changes), `unpushed` (commits its upstream lacks, as of the last fetch;
 nothing is fetched), `no upstream` (a branch that tracks none, or a detached HEAD), or `dirty, `
-followed by either of the last two. `ahead` is the count of unpushed commits (null: no upstream,
-or not a clone).
+followed by either of the last two. `ahead` is the count of unpushed commits, `behind` of the
+upstream's commits HEAD lacks (null: no upstream, or not a clone). A behind clone is not a state
+of its own: the status says what you can act on here, `behind` what `src update` would bring.
+`anfs_repo_state` reads all of it with one `git --no-optional-locks status --porcelain=v2
+--branch` (nothing written, not even the index).
 
 On a terminal (not piped, not `--json`, colour on: log.sh's `anfs_color_on`) `anfs_table` colors a `STATUS` cell
 that needs attention, by its first word, from the one map (units/cli/06-ux-review's C2): red what
@@ -1757,7 +1768,8 @@ cmd_show() {
 ```
 
 - **The declaration** (`--detail`, `detail.sh` has the detail): `<key><shape>[:<Label>]` each.
-  Shapes: none, one value; `?` a boolean; `[]` a list of strings; `[name,fact,flag?]` a list of
+  Shapes: none, one value; `?` a boolean; `#` a number (`ahead#`: `2` in the JSON, not `"2"`);
+  `[]` a list of strings; `[name,fact,flag?]` a list of
   objects (the item under the first key, then its facts); `{}` an object, its members declared
   as `<key>.<member>` after it, or none (a map: whatever the command emits). The label is the
   key in sentence case unless given (`_` a space); `-` is `--json` only. A key emitted that is not
@@ -1806,6 +1818,7 @@ in the detail. Nothing but the JSON on stdout (06's A5); `-q` changes nothing.
 | `pmm network show` | `pmm network list`'s `network`, `status`, `kind`, `subnet`, `machines` (comma-separated, as the list's); then `definition`, `bridge`, `interface` (bridged), `host`, `dhcp`, `dhcp_from`, `dhcp_to`, `machines_from`, `domain`, `members` (`[{machine, mac, address}]`: the text's Machines) |
 | `pmm image show` | `--detail-json records`: `_image_show_json`'s keys, unchanged: `id`, `definition`, `from`, `backend`, `distro`, `arch`, `user`, `answer`, `vars`, `iso` (arch -> `{id, file, state}`), `base`, `provision` (`[{step, image, file, provisioner}]`), `test`, `logs`, `builds` |
 | `iso catalog show` | always an array: `iso`, `status`, `architecture`, `version`, `file`, `size`, `name`, `catalog` (catalog list's), `checksum`, `url`, `checksum_url` (lists), `same_file`, `sha256`, `product`, `architectures` (`[{architecture, publisher}]`), `find` (`[{from, match}]`), `releases` (`[{architecture, version, found, file, state, size, sha256}]`); a product none of whose releases is found yet is `unresolved` |
+| `anfs src show` | `anfs src list`'s keys (`ahead` and `behind` numbers here), then `linked` (boolean: the source's directory is a link to a checkout elsewhere, `install.sh --sources`), `link` (its target; the text's Links to), `changed`, `untracked` (numbers: files), `commit` (`{sha, subject, date}`: the last commit, short sha, the committer's ISO date), `counts` (numbers per kind, null for one it does not provide: `packages`, `containers`, `machines`, `images`, `skills`, `spaces` (at any depth), `stacks`, by the file each definition holds; the text's Resources). Status's note is `N changed, N untracked` when dirty. `--fetch` fetches it first (as `src list --fetch`); 69 for a source in neither list |
 | `anfs agents show`, `anfs inbox show` | `--detail-json records`: the run's (and approval's) records as written; the text through the library |
 | `anfs report status`, `anfs report show` | `--detail text`: a check, and a document as written |
 

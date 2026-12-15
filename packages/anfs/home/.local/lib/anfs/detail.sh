@@ -19,6 +19,7 @@
 # library whose tests run the command's function directly). A token is <key><shape>[:<Label>]:
 #   key        a-z, 0-9, _; the JSON key. A dotted key (resources.pcm) is a member of an object
 #   shape      none: one value (a string)      ?: a boolean (true, false)
+#              #: a number (an integer or a decimal; the text shows it as given)
 #              []: a list of strings           [name,by_ppm?,...]: a list of objects, each the
 #                                              item's value under the first key, then its facts
 #              {}: an object; its members declared after it as <key>.<member>, or none: a map,
@@ -103,7 +104,7 @@ anfs_detail_declare() {
   if [[ "$spec" != text ]]; then
     local -A seen=()
     for tok in $spec; do
-      [[ "$tok" =~ ^([a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?)(\?|\[\]|\[[a-z][a-z0-9_]*\??(,[a-z][a-z0-9_]*\??)*\]|\{\})?(:(.+))?$ ]] ||
+      [[ "$tok" =~ ^([a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?)(\?|#|\[\]|\[[a-z][a-z0-9_]*\??(,[a-z][a-z0-9_]*\??)*\]|\{\})?(:(.+))?$ ]] ||
         { _anfs_detail_decl_err "$name" "--detail: '$tok' is not <key>[shape][:Label]"; return; }
       key="${BASH_REMATCH[1]}"
       [[ -z "${seen[$key]:-}" ]] || { _anfs_detail_decl_err "$name" "--detail: '$key' twice"; return; }
@@ -156,10 +157,11 @@ _anfs_detail_use() {
   for tok in ${CLI_DETAIL[$cmd]}; do
     label=""
     [[ "$tok" != *:* ]] || { label="${tok#*:}"; tok="${tok%%:*}"; }
-    key="${tok%%[\[\{?]*}" shape="${tok#"$key"}"
+    key="${tok%%[\[\{?#]*}" shape="${tok#"$key"}"
     case "$shape" in
       "") _AD_KIND[$key]=field ;;
       "?") _AD_KIND[$key]=bool ;;
+      "#") _AD_KIND[$key]=num ;;
       "[]") _AD_KIND[$key]=list ;;
       "{}") _AD_KIND[$key]=map ;;
       *) _AD_KIND[$key]=objs; shape="${shape#\[}"; _AD_FACTS[$key]="${shape%\]}" ;;
@@ -250,6 +252,11 @@ anfs_field() {
         "") ;;
         *) _anfs_detail_err "'$key' is a boolean: '$value' is not true or false"; return ;;
       esac
+      ;;
+    num)
+      [[ -z "$value" ]] || [[ "$value" =~ ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$ ]] ||
+        { _anfs_detail_err "'$key' is a number: '$value' is not one"; return; }
+      [[ -z "$value" ]] || _AD_V[$key]="$value"
       ;;
     *) _anfs_detail_err "'$key' is a $k, not one value"; return ;;
   esac
@@ -409,7 +416,7 @@ anfs_block() {
 _anfs_detail_json_key() {
   local key="$1" m out=""
   case "${_AD_KIND[$key]:-${_AD_MKIND[$key]:-}}" in
-    field|bool) REPLY="${_AD_V[$key]:-null}" ;;
+    field|bool|num) REPLY="${_AD_V[$key]:-null}" ;;
     list|objs) REPLY="[${_AD_V[$key]:-}]" ;;
     obj|map)
       for m in ${_AD_MEMBERS[$key]:-} ${_AD_MAPKEYS[$key]:-}; do
