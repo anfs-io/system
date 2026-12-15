@@ -10,4 +10,8 @@ anfsd:
   version: v0.5.0
   asset: anfsd-{version}-{os}-{arch}.tar.gz
   bin: anfsd
-  sha256: {}
+  sha256:
+    darwin-arm64: ba33d8c8d6ce661d05fbb5c6bc2582fba994ccfad4b1bef6bea4d20e541878bf
+    darwin-amd64: f529922ed6803a960e411258510dd8b79689736937e29f720015571533cf6a43
+    linux-amd64: c6dc579830ffd64ae60a152ad2810902676dcd338f5df36b81d88d81fef58b16
+    linux-arm64: 959c854711bbe685ff17b4315a9ea81789a6b89e5e28ea7bb2d06f7d324bcb83
