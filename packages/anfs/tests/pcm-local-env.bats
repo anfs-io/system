@@ -41,7 +41,7 @@ setup() {
   [ "$(canon app)" = a/app ]
   run canon local/app
   [ "$status" -ne 0 ]
-  run cmd_list
+  run cli_call list   # as the command line runs it: its --table is cli_cmd's (lib/anfs/cli.sh)
   [ "$status" -eq 0 ]
   [[ "$output" == *"a/app"* && "$output" != *"local/app"* && "$output" != *shadowed* ]]
 }

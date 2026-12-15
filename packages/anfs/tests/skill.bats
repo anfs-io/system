@@ -5,6 +5,7 @@
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
+load not  # not <command>: tests/not.bash
 
 setup() {
   LIB="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
@@ -178,11 +179,11 @@ addr_lib() {
   [ "$ANFS_SKILL_HOW $ANFS_SKILL_ADDR" = "link top/a" ]
   anfs_skill_parse someone/else:b
   [ "$ANFS_SKILL_HOW $ANFS_SKILL_ADDR" = "link low/b" ]
-  ! anfs_skill_parse org/top
-  ! anfs_skill_parse top/nope
+  not anfs_skill_parse org/top
+  not anfs_skill_parse top/nope
   [ "$ANFS_SKILL_ERR" = "no skill 'nope' in top" ]
-  ! anfs_skill_parse nope
-  ! anfs_skill_parse ""
+  not anfs_skill_parse nope
+  not anfs_skill_parse ""
 }
 
 @test "link, state, unlink: the directory linked in .agents and each declared folder; the shared folder once" {
@@ -210,7 +211,7 @@ addr_lib() {
   # something else at the shared place: replaced; a link anywhere else stays on unlink
   rm "$HOME/.agents/skills/a"; mkdir "$HOME/.agents/skills/a"
   [ "$(anfs_skill_link_state "$HOME" user a "$d")" = replaced ]
-  ! anfs_skill_link "$HOME" user a "$d"
+  not anfs_skill_link "$HOME" user a "$d"
   [[ "${ANFS_SKILL_BLOCKED[0]}" == "$HOME/.agents/skills/a"$'\t'"in the way" ]]
   anfs_skill_unlink_dir "$HOME" user a "$d"
   [ ! -e "$HOME/.claude/skills/a" ] && [ -d "$HOME/.agents/skills/a" ]

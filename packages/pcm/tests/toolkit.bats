@@ -20,11 +20,18 @@ setup() {
   printf 'version: 0.1.0\ntoolkit: write\n' > "$T/src/a/containers/ui/container.yml"
   printf 'version: 0.1.0\n' > "$T/src/a/containers/plain/container.yml"
   PCM_ATTACHED_SERVICES=""
+  setup_showenv
 }
 
 override() { yq "$1" "$(override_file "a/$2")"; }
-# The compose runner: prints the environment it was given
-showenv() { env; }
+# The compose runner: prints the environment it was given. A program, not a function: pcm execs
+# its runner (in_service_dir)
+setup_showenv() {
+  mkdir -p "$T/bin"
+  printf '#!/bin/sh\nexec env\n' > "$T/bin/showenv"
+  chmod +x "$T/bin/showenv"
+  PATH="$T/bin:$PATH"
+}
 
 @test "validate: toolkit is read or write" {
   load_sources

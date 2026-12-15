@@ -95,8 +95,9 @@ podman() {
   touch "$RUNNING_FILE"
   ANFS_JSON=true run --separate-stderr cli_call bind db </dev/null
   [ "$status" -eq 0 ]
-  [ -z "$stderr" ]
-  [ "${lines[0]}" == '{"note":"bound db for db: URL PASSWORD"}' ]
+  # stderr is the hook's own line only (the fixture's); pcm's lines are JSON on stdout
+  [ "$stderr" == "bind: working for external" ]
+  [ "${lines[0]}" == '{"note":"bound a/db for external: URL PASSWORD"}' ]
   [ "${lines[1]}" == '{"result":{"URL":"postgres://u:s3cret-value@db:5432/x","PASSWORD":"s3cret-value"}}' ]
 }
 

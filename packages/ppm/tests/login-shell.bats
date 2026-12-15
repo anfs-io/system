@@ -6,6 +6,7 @@
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
+load ../../anfs/tests/not  # not <command>: tests/not.bash
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../home/.local/lib/ppm"
@@ -102,7 +103,7 @@ chsh_calls() { grep -c '^chsh' "$LOG" 2>/dev/null || true; }
   CURRENT="$SH/zsh"
   ppm_login_shell zsh "$SH/zsh"
   grep -q '^getent passwd me' "$LOG"
-  ! grep -q '^dscl' "$LOG"
+  not grep -q '^dscl' "$LOG"
 }
 
 @test "a path that does not exist: nothing happens" {
@@ -136,5 +137,5 @@ chsh_calls() { grep -c '^chsh' "$LOG" 2>/dev/null || true; }
   SUDO_ASKPASS=/bin/false run ppm_login_shell zsh "$SH/zsh"
   [ "$(chsh_calls)" = 0 ]
   grep -q "zsh is not your login shell yet" "$PPM_MSG_FILE"
-  ! grep -qx "$SH/zsh" "$PPM_ETC_SHELLS"
+  not grep -qx "$SH/zsh" "$PPM_ETC_SHELLS"
 }

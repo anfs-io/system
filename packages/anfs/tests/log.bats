@@ -284,7 +284,7 @@ SH
   [ "$(CLICOLOR=0 FORCE_COLOR=1 c)" = off ]
   # only the 16 basic colours: every tone's SGR is 30-37 (bold, dim) or nothing
   run bash -c "source '$LIB/log.sh'; for t in error warn cmd head dim other; do anfs_tone_sgr \$t; echo \"\$REPLY\"; done"
-  ! grep -qE '(^|;)(38|48|9[0-7]|10[0-7])(;|$)' <<< "$output"
+  not grep -qE '(^|;)(38|48|9[0-7]|10[0-7])(;|$)' <<< "$output"
 }
 
 @test "-q: anfs_info, anfs_item (but failed), anfs_summary and anfs_next say nothing; errors and warnings do" {

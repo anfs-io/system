@@ -165,7 +165,7 @@ license: MIT'
   [ "$status" -eq 0 ]
   [ "$(yq -p json -o json -I0 'with_entries(select(.key | test("^(container|status|version|from|description|upstream|license|url|memory|toolkit)$")))' <<< "$output")" = "$row" ]
   [ "$(yq -p json -r '.path' <<< "$output")" = "$T/src/a/containers/web" ]
-  [ "$(yq -p json -o json -I0 '.images' <<< "$output")" = '[{"image":"docker.io/library/alpine:3","service":"web"}]' ]
+  [ "$(yq -p json -o json -I0 '.images' <<< "$output")" = '[{"image":"docker.io/library/alpine:3","service":"app"}]' ]
   [ "$(yq -p json -o json -I0 '.depends_on' <<< "$output")" = '[]' ]
 }
 
@@ -173,7 +173,9 @@ license: MIT'
   define "$T/src/a/containers" web
   load_sources
   run cmd_show web
-  [[ "$output" == *$'\nImages:\n  - docker.io/library/alpine:3\n'* ]]
+  [[ "$output" == *$'\nImages:\n  - docker.io/library/alpine:3'* ]]
+  grep -qx '  - docker.io/library/alpine:3' <<< "$output"
+  [[ "$output" != *"(app)"* ]]
 }
 
 @test "show: images per compose service; build: is built from its Containerfile" {
@@ -358,6 +360,7 @@ memory: 1g'
   load_sources
   CLI_OPT[yes]=false
   run cmd_machine_resize 4g </dev/null
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"pass -y to confirm without a terminal"* ]]
   not called "machine set --memory 4096"
 }

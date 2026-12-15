@@ -778,7 +778,7 @@ skill_installed() {
   ln -s "$SRC/core/skills/anfs-bug-report" "$HOME/.claude/skills/anfs-bug-report"
   t report check
   [[ "$output" == *"skill"$'\t'"ok"$'\t'"anfs-bug-report: linked for every harness"* ]]
-  ! grep -q 'list -g --json' "$T/npx.log"
+  not grep -q 'list -g --json' "$T/npx.log"
   rm "$HOME/.claude/skills/anfs-bug-report"
   t report check
   [[ "$output" == *"skill"$'\t'"fail"$'\t'"anfs-bug-report: linked, not in every harness's folder (psm sync)"* ]]

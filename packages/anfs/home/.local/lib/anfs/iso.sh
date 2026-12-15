@@ -989,8 +989,9 @@ _anfs_iso_state() {
   fi
 }
 
+# A file's size as ls -h gives it, the same on both: macOS's ls says bytes as 18B, GNU's as 18
 _anfs_iso_size() {
-  [[ ! -f "$1" ]] || ls -lhL "$1" | awk '{ print $5 }'
+  [[ ! -f "$1" ]] || ls -lhL "$1" | awk '{ s = $5; sub(/B$/, "", s); print s }'
 }
 
 # The files in the store no entry names now (strays, and releases an entry has moved on from),

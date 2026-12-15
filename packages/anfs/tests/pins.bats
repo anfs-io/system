@@ -4,6 +4,7 @@
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
+load not  # not <command>: tests/not.bash
 
 
 setup() {
@@ -67,19 +68,19 @@ YML
 
 @test "a wrong sum, a missing directory, both or neither of bin and dir: nothing in DATA, the error said" {
   pins 'dir: tool-{version#v}' "$(printf '%064d' 0)"
-  ! anfs_pin_fetch "$BATS_TEST_TMPDIR/pins.yml" tool tool
+  not anfs_pin_fetch "$BATS_TEST_TMPDIR/pins.yml" tool tool
   [[ "$PIN_ERR" == *"sha256 $SUM, pinned 000"* ]]
   [ ! -e "$XDG_DATA_HOME/tool/v1.2.0/tool-1.2.0" ]
   pins 'dir: nope'
-  ! anfs_pin_fetch "$BATS_TEST_TMPDIR/pins.yml" tool tool
+  not anfs_pin_fetch "$BATS_TEST_TMPDIR/pins.yml" tool tool
   [[ "$PIN_ERR" == *"holds no directory nope"* ]]
   pins 'dir: x
   bin: y'
-  ! anfs_pin_read "$BATS_TEST_TMPDIR/pins.yml" tool
+  not anfs_pin_read "$BATS_TEST_TMPDIR/pins.yml" tool
   [[ "$PIN_ERR" == *"bin or dir (one)"* ]]
   pins ''
-  ! anfs_pin_read "$BATS_TEST_TMPDIR/pins.yml" tool
+  not anfs_pin_read "$BATS_TEST_TMPDIR/pins.yml" tool
   [[ "$PIN_ERR" == *"bin or dir (one)"* ]]
   pins 'dir: ../x'
-  ! anfs_pin_read "$BATS_TEST_TMPDIR/pins.yml" tool
+  not anfs_pin_read "$BATS_TEST_TMPDIR/pins.yml" tool
 }

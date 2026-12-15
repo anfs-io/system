@@ -89,7 +89,20 @@ EOF
 
 @test "no npx: a warning, not a failure; a space without skills never asks for it" {
   rm "$BATS_TEST_TMPDIR/bin/npx"
-  local p; p=$(printf '%s' "$PATH" | tr ':' '\n' | grep -v 'mise\|node' | paste -sd: -)
+  # PATH without any npx: mise's and node's directories out; a directory that has one among other
+  # tools (Homebrew's node in /opt/homebrew/bin) becomes links to its programs but npx
+  local p="" d f farm="$BATS_TEST_TMPDIR/nonpx"
+  while IFS= read -r d; do
+    [[ -n "$d" && "$d" != *mise* && "$d" != *node* ]] || continue
+    if [[ -e "$d/npx" ]]; then
+      mkdir -p "$farm/${#p}"
+      for f in "$d"/*; do [[ "${f##*/}" == npx ]] || ln -s "$f" "$farm/${#p}/"; done
+      d="$farm/${#p}"
+    fi
+    p+="${p:+:}$d"
+  done < <(printf '%s' "$PATH" | tr ':' '\n')
+  PATH="$p" run command -v npx
+  [ "$status" -ne 0 ]
   space_def acme plain <<<'repositories: []'
   PATH="$p" run wsm install acme/plain
   [ "$status" -eq 0 ]
@@ -372,7 +385,7 @@ EOF
   run wsm skill rm -y acme/tech/hello
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/spaces/acme/tech/.agents/skills/hello" ] && [ ! -e "$HOME/spaces/acme/tech/.claude/skills/hello" ]
-  ! grep -q hello "$x"
+  not grep -q hello "$x"
   [ -f "$BATS_TEST_TMPDIR/srcs/lib/skills/hello/SKILL.md" ]
 }
 
