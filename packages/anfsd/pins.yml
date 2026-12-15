@@ -7,11 +7,7 @@
 # Until then no platform is pinned, and the install needs ANFSD_BIN (a build from source; README).
 anfsd:
   repo: anfs-io/runtime
-  version: v0.4.0
+  version: v0.5.0
   asset: anfsd-{version}-{os}-{arch}.tar.gz
   bin: anfsd
-  sha256:
-    darwin-amd64: 0df0f34ad3b0a7a698c8180af544c702a7d97a3b594bd8905f0bbd3ed9f480b6
-    darwin-arm64: a71d81364cd83a89c25d4e3cfb027254211ca36ab1aae9e936dc7f9a82735066
-    linux-amd64: ad4beacee907d08daa36d07ec9178f64454b91a93fe7c6aafbf65b9abccf558a
-    linux-arm64: 2a4d47864d1e1696abe6e4f6a7e05e988873be969aec4bec94c3fbe31805a497
+  sha256: {}
