@@ -13,6 +13,8 @@ validate_machine() {
   local id="$1" yml k v image size path line what=machine.yml base
   yml=$(mach_yml "$id")
   ! mach_is_file "$id" || what="machines.${id##*/}"
+  # yq missing is not the file's fault (anfs-5if9): "does not parse" would say it is
+  anfs_require yq "not on PATH: core/system installs it with Homebrew; is Homebrew's bin on your PATH?"
   yq -e 'true' "$yml" >/dev/null 2>&1 || { _v_err "$what does not parse"; return; }
   [[ "$(mach_q "$id" tag)" == "!!map" ]] || { _v_err "$what is not a map"; return; }
   mach_name_ok "${id##*/}" || _v_err "the name '${id##*/}': $PMM_NAME_RULE"

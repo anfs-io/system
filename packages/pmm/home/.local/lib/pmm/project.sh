@@ -325,6 +325,8 @@ PMM_PROJECT_KEYS="name machines networks"
 PMM_PROJECT_NET_KEYS="$PMM_NET_KEYS external name"
 validate_project_file() {
   local f="$1" k n t p
+  # yq missing is not the file's fault (anfs-5if9): "does not parse" would say it is
+  anfs_require yq "not on PATH: core/system installs it with Homebrew; is Homebrew's bin on your PATH?"
   yq -e 'true' "$f" >/dev/null 2>&1 || { _v_err "it does not parse"; return; }
   [[ "$(yq -r 'tag' "$f")" == "!!map" ]] || { _v_err "it is not a map"; return; }
   while IFS= read -r k; do

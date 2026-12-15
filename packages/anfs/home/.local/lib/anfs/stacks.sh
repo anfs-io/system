@@ -63,6 +63,8 @@ declare -gA STACK_VERSION=() STACK_DESC=() STACK_RES=() STACK_NEEDS=() STACK_DIR
 _stack_load() {
   local q="$1" dir="$2" file="$2/stack.yml" key line t name vtag status extra n
   [[ -f "$file" ]] || _stack_fail 1 "stack $q has no stack.yml ($(anfs_display "$dir"))"
+  # yq missing is not the file's fault (anfs-5if9): the shape check below would read it as one
+  command -v yq >/dev/null 2>&1 || _stack_fail 69 "yq is required (not on PATH: core/system installs it with Homebrew; is Homebrew's bin on your PATH?)"
   [[ "$(yq -r 'tag' "$file" 2>/dev/null)" == '!!map' ]] || _stack_fail 64 "stack $q: stack.yml is not a map"
   STACK_DIR[$q]="$dir"
   STACK_VERSION[$q]=$(yq -r '.version // ""' "$file")

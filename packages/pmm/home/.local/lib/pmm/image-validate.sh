@@ -41,6 +41,8 @@ validate_image() {
   local id="$1" dir yml backend from distro arch a f
   dir=$(img_dir "$id")
   yml="$dir/image.yml"
+  # yq missing is not the file's fault (anfs-5if9): "does not parse" would say it is
+  anfs_require yq "not on PATH: core/system installs it with Homebrew; is Homebrew's bin on your PATH?"
   yq -e '.' "$yml" >/dev/null 2>&1 || yq -e 'true' "$yml" >/dev/null 2>&1 || { _v_err "image.yml does not parse"; return; }
   [[ "$(yq -r 'tag' "$yml")" == "!!map" ]] || { _v_err "image.yml is not a map"; return; }
 

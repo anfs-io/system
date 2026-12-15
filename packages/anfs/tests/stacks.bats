@@ -445,6 +445,14 @@ SH
   [[ "$output" == *"Installed "*" of "*" resources of lgat/app"* ]]
 }
 
+@test "install: yq not on PATH says so (69), not that stack.yml is not a map (anfs-5if9)" {
+  rm "$BATS_TEST_TMPDIR/tools/yq"
+  run "$ANFS" install -y lgat/app </dev/null
+  [ "$status" -eq 69 ]
+  [[ "$output" == *"yq is required (not on PATH"* ]]
+  [[ "$output" != *"not a map"* ]]
+}
+
 @test "spaces: is not a stack's (machines/08): a stack naming spaces is refused, saying wsm installs them" {
   stack lgat sp <<'YML'
 spaces: [lgat/]

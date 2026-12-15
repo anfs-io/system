@@ -602,3 +602,13 @@ $real $real/two.fix" ]
   [[ "$output" != *nope* ]]
   [[ "$output" != *image* ]]
 }
+
+@test "validate with no yq on PATH says yq is required (69), not that the file does not parse (anfs-5if9)" {
+  project "$P" "machines: {web: {image: deb}}"
+  in_dir "$P"
+  mkdir -p "$T/noyq"
+  PATH="$T/noyq" run validate_project_file "$P/pmm.yml"
+  [ "$status" -eq 69 ]
+  [[ "$output" == *"yq is required (not on PATH"* ]]
+  [[ "$output" != *"does not parse"* ]]
+}
