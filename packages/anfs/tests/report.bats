@@ -994,3 +994,207 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   t ANFS_HOST=mini report show "$id" --host air
   [ "$status" -eq 2 ] && [[ "$stderr" == *"no report $id from air in this host's log"* ]]
 }
+
+# --- a chorus project as the target (format 2: items, not the file) ----------------------------
+
+# A chorus format-2 source in a space: $DOCS (git, one commit), its README naming the format, an
+# item of a migrated report (r-20261022-4) and MIGRATION.md's row of another (r-20261022-5);
+# ANFS_REPORT_TO its BACKLOG.md stub
+chorus_docs() {
+  DOCS="$HOME/sp/docs"
+  mkdir -p "$DOCS/items" "$DOCS/units"
+  printf 'id: projspc234\n' > "$HOME/sp/space.yml"
+  printf '# docs\n\nchorus-format: 2\n' > "$DOCS/README.md"
+  printf '# Backlog\n\nMoved to items/.\n' > "$DOCS/BACKLOG.md"
+  printf -- '---\ntype: unit\nid: cli\nobjective: "x"\nstate: active\n---\n' > "$DOCS/units/cli.md"
+  printf -- '---\ntype: item\nid: proj-ab12\ntitle: "an old report"\nkind: bug\nstate: ready\nreport: r-20261022-4\ncreated: 2026-10-22\n---\n\nStatus: open\n\nold text\n' \
+    > "$DOCS/items/proj-ab12-an-old-report.md"
+  printf -- '---\ntype: item\nid: proj-cd34\ntitle: "another"\nkind: bug\nstate: ready\ncreated: 2026-10-22\n---\n\nold\n' \
+    > "$DOCS/items/proj-cd34-another.md"
+  printf '| Was | Id | File |\n|---|---|---|\n| `BACKLOG.md#r-20261022-5` | proj-cd34 | [items/proj-cd34-another.md](items/proj-cd34-another.md) |\n' > "$DOCS/MIGRATION.md"
+  git -C "$DOCS" init -q -b main
+  git -C "$DOCS" add -A
+  git -C "$DOCS" -c user.name=t -c user.email=t@t commit -q -m docs
+  printf 'ANFS_REPORT_TO=~/sp/docs/BACKLOG.md\nANFS_HOST=mbp2\n' > "$CFG/anfs/anfs.local.env"
+  BACKLOG0=$(cat "$DOCS/BACKLOG.md")
+}
+
+# This host's part on the bus (core/nats's link.env)
+bus_role() { mkdir -p "$HOME/.local/state/nats"; printf 'ANFS_NATS_ROLE=%s\nANFS_NATS_HOST=mbp2\n' "$1" > "$HOME/.local/state/nats/link.env"; }
+
+# anfs report __sink with one event line, as anfsd runs it
+sink() {
+  run --separate-stderr bash -c 'printf "%s\n" "$1" | env -i HOME="$HOME" PATH="$2" ANFS_LOG=off ANFS_EVENTS=off anfs report __sink' _ "$1" "$T/bin:$HOME/.local/bin:$SYSPATH"
+}
+
+# The new items (not the fixture's)
+new_items() { ls "$DOCS/items" | grep -v -e '^proj-ab12-' -e '^proj-cd34-' || true; }
+
+# One field of an item's front matter
+fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { print substr($0, length(k) + 3) }' "$1"; }
+
+@test "chorus project: new is an item (the id by FORMAT.md's rule, no chorus here), never the file; close, reopen and note change its state and log" {
+  chorus_docs
+  t ANFS_EVENTS=on report new --package core/pcm --title 'pcm "up" fails' --actual "exit 1"
+  [ "$status" -eq 0 ]
+  id="r-$DAY-1"
+  [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
+  [ "$(new_items | wc -l | tr -d ' ')" -eq 1 ]
+  f="$DOCS/items/$(new_items)"
+  # the project's prefix (its items'), 4 of base36, the slug as chorus makes it
+  [[ "${f##*/}" =~ ^proj-[0-9a-z]{4}-pcm-up-fails\.md$ ]]
+  iid="${f##*/}"; iid="${iid:0:9}"
+  [ "$(fm "$f" id)" = "$iid" ]
+  [ "$(fm "$f" type)" = item ]
+  [ "$(fm "$f" kind)" = bug ]
+  [ "$(fm "$f" state)" = ready ]
+  [ "$(fm "$f" title)" = '"pcm \"up\" fails"' ]
+  [ "$(fm "$f" report)" = "$id" ]
+  [ "$(fm "$f" aka)" = "[$id]" ]
+  [ "$(fm "$f" created)" = "$(date +%Y-%m-%d)" ]
+  [[ "$(fm "$f" generated)" == '{by: "process:anfs-report", at: "'* ]]
+  grep -qx '## Spec' "$f"
+  grep -qxF "Filed with \`anfs report\` on mbp2 as $id." "$f"
+  grep -qxF 'Package: `core/pcm`' "$f"
+  grep -qx '### What happened' "$f"
+  grep -qx '### Diagnostics' "$f"
+  ! grep -q '^Status: ' "$f"
+  [ "$(sed -n '/^## Log$/,$p' "$f")" = "$(printf '## Log\n\n### %s\n\n- %s filed on mbp2.' "$(date +%Y-%m-%d)" "$id")" ]
+  # the record is as before
+  grep -qx 'Status: open' "$HOME/.local/state/anfs/reports/projspc234/$id.md"
+  # closed: done, closed:, a line under today's entry
+  sha=$(git -C "$SRC/core" rev-parse --short HEAD)
+  t report close "$id" --commit "$sha"
+  [ "$status" -eq 0 ]
+  [ "$(fm "$f" state)" = done ]
+  [ "$(fm "$f" closed)" = "$(date +%Y-%m-%d)" ]
+  [ "$(tail -n 1 "$f")" = "- $id: fixed in core $sha ($(date +%Y-%m-%d))" ]
+  [ "$(grep -c '^### ' <(sed -n '/^## Log$/,$p' "$f"))" -eq 1 ]
+  t report reopen "$id"
+  [ "$(fm "$f" state)" = ready ]
+  [ -z "$(fm "$f" closed)" ]
+  [ "$(tail -n 1 "$f")" = "- $id: open again ($(date +%Y-%m-%d))" ]
+  printf 'failed again\n\non abc\n' > "$T/note"
+  t report note "$id" --body-file "$T/note"
+  [ "$status" -eq 0 ]
+  [ "$(fm "$f" state)" = ready ]
+  [ "$(tail -n 4 "$f")" = "$(printf -- '- %s: note 1 (%s)\n  failed again\n\n  on abc' "$id" "$(date +%Y-%m-%d)")" ]
+  [ "$(new_items | wc -l | tr -d ' ')" -eq 1 ]
+  [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
+}
+
+@test "chorus project, __sink: the item once however often it runs, its line names the item; committed, nothing; a migrated report is updated, not filed again" {
+  chorus_docs
+  mkdir -p "$HOME/.local/state/anfsd"
+  sleep 300 </dev/null >/dev/null 2>&1 3>&- & local pid=$!
+  echo "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
+  t ANFS_EVENTS=on report new --title "sunk" --actual a
+  [ "$status" -eq 0 ]
+  [ -z "$(new_items)" ]
+  id="r-$DAY-1"
+  ev=$(last_event projspc234)
+  sink "$ev"
+  [ "$status" -eq 0 ]
+  f="$DOCS/items/$(new_items)"
+  iid="${f##*/}"; iid="${iid:0:9}"
+  [ "$output" = "$(printf 'item\t%s\t%s\tfiled\tsunk\t%s' "$f" "$id" "$iid")" ]
+  # not committed yet: said again (anfsd commits it then); committed: nothing
+  sink "$ev"
+  [ "$output" = "$(printf 'item\t%s\t%s\tfiled\tsunk\t%s' "$f" "$id" "$iid")" ]
+  git -C "$DOCS" add -A && git -C "$DOCS" -c user.name=t -c user.email=t@t commit -q -m x
+  sink "$ev"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  [ "$(new_items | wc -l | tr -d ' ')" -eq 1 ]
+  t ANFS_EVENTS=on report close "$id" --reason "not a bug"
+  ev=$(last_event projspc234)
+  sink "$ev"
+  [ "$output" = "$(printf 'item\t%s\t%s\tclosed\tclosed: not a bug (%s)\t%s' "$f" "$id" "$(date +%Y-%m-%d)" "$iid")" ]
+  [ "$(fm "$f" state)" = done ]
+  git -C "$DOCS" -c user.name=t -c user.email=t@t commit -qa -m y
+  sink "$ev"
+  [ -z "$output" ]
+  # migrated reports: the item whose report: names it, and MIGRATION.md's row; no new item
+  mkdir -p "$HOME/.local/state/anfs/reports/projspc234"
+  for r in r-20261022-4 r-20261022-5; do
+    printf '## %s old\n\nStatus: fixed in core abc1234 (2026-12-16)\n\nx\n' "$r" > "$HOME/.local/state/anfs/reports/projspc234/$r.md"
+    sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-00000000000'"${r: -1}"'","source":"/anfs/spaces/projspc234","type":"io.anfs.report.closed","subject":"'"$r"'","actor":"x","host":"mbp2","anfsv":1,"data":{"commit":"abc1234"}}'
+    [ "$status" -eq 0 ]
+    [[ "$output" == item$'\t'* ]]
+  done
+  [ "$(new_items | wc -l | tr -d ' ')" -eq 1 ]
+  for g in "$DOCS/items/proj-ab12-an-old-report.md" "$DOCS/items/proj-cd34-another.md"; do
+    [ "$(fm "$g" state)" = done ]
+    grep -q '^- r-20261022-[45]: fixed in core abc1234 (2026-12-16)$' "$g"
+  done
+  # a filed event of a migrated report changes nothing
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000009","source":"/anfs/spaces/projspc234","type":"io.anfs.report.filed","subject":"r-20261022-4","actor":"x","host":"mbp2","anfsv":1,"data":{"title":"old","to":"file"}}'
+  git -C "$DOCS" add -A && git -C "$DOCS" -c user.name=t -c user.email=t@t commit -q -m z
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000009","source":"/anfs/spaces/projspc234","type":"io.anfs.report.filed","subject":"r-20261022-4","actor":"x","host":"mbp2","anfsv":1,"data":{"title":"old","to":"file"}}'
+  [ -z "$output" ]
+  [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
+  kill "$pid"; wait "$pid" 2>/dev/null || true
+}
+
+@test "chorus project, the one bus: a leaf writes nothing there; the hub writes another host's report from its events; a plain file takes this host's only" {
+  chorus_docs
+  bus_role leaf
+  t ANFS_EVENTS=on report new --title "on a leaf" --actual a
+  [ "$status" -eq 0 ]
+  ev=$(last_event projspc234)
+  sink "$ev"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  [ -z "$(new_items)" ]
+  [ -z "$(git -C "$DOCS" status --porcelain)" ]
+  # the hub: sapphire's report.filed (its summary), then its close
+  bus_role hub
+  filed='{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a1","source":"/anfs/spaces/projspc234","type":"io.anfs.report.filed","subject":"r-20261215-3","time":"2026-12-15T10:00:00.000Z","actor":"shell:x","host":"sapphire","anfsv":1,"data":{"package":"core/pmm","title":"bus test from sapphire","to":"file","summary":"### What happened\n\nit broke"}}'
+  sink "$filed"
+  [ "$status" -eq 0 ]
+  f="$DOCS/items/$(new_items)"
+  [[ "${f##*/}" == proj-????-bus-test-from-sapphire.md ]]
+  [[ "$output" == item$'\t'"$f"$'\tr-20261215-3\tfiled\tbus test from sapphire\t'proj-* ]]
+  grep -qxF 'Filed with `anfs report` on sapphire as r-20261215-3.' "$f"
+  grep -qxF 'Package: `core/pmm`' "$f"
+  grep -qx 'it broke' "$f"
+  grep -qF 'is on sapphire: `anfs report show r-20261215-3` there.' "$f"
+  [ "$(fm "$f" created)" = 2026-12-15 ]
+  # this host's report of the same id is another item
+  printf '## r-20261215-3 mine\n\nStatus: open\n\nx\n' > "$HOME/.local/state/anfs/reports/projspc234/r-20261215-3.md"
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a2","source":"/anfs/spaces/projspc234","type":"io.anfs.report.filed","subject":"r-20261215-3","actor":"x","host":"mbp2","anfsv":1,"data":{"title":"mine","to":"file"}}'
+  [ "$(new_items | wc -l | tr -d ' ')" -eq 2 ]
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a3","source":"/anfs/spaces/projspc234","type":"io.anfs.report.closed","subject":"r-20261215-3","time":"2026-12-16T01:00:00.000Z","actor":"x","host":"sapphire","anfsv":1,"data":{"commit":"abcdef1","source":"core"}}'
+  [ "$status" -eq 0 ]
+  [ "$(fm "$f" state)" = done ]
+  [ "$(tail -n 1 "$f")" = "- r-20261215-3: fixed in core abcdef1 (2026-12-16)" ]
+  [ "$(new_items | wc -l | tr -d ' ')" -eq 2 ]
+  # another space's event: nothing
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a4","source":"/anfs/spaces/zzzzz23456","type":"io.anfs.report.filed","subject":"r-20261215-9","actor":"x","host":"sapphire","anfsv":1,"data":{"title":"t","to":"file"}}'
+  [ -z "$output" ]
+  # a plain file on the hub: another host's report is not this host's to render
+  notes_space
+  printf 'ANFS_REPORT_TO=~/notes/bugs.md\nANFS_HOST=mbp2\n' > "$CFG/anfs/anfs.local.env"
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a5","source":"/anfs/spaces/notesspc22","type":"io.anfs.report.filed","subject":"r-20261215-4","actor":"x","host":"sapphire","anfsv":1,"data":{"title":"t","to":"file"}}'
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  [ ! -e "$HOME/notes/bugs.md" ]
+  [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
+}
+
+@test "chorus project: chorus new item allocates the id when chorus is installed" {
+  chorus_docs
+  cat > "$T/bin/chorus" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$STUB_DIR/chorus.log"
+src=""; while [[ $# -gt 0 ]]; do [[ "$1" != --source ]] || src="$2"; shift; done
+printf -- '---\ntype: item\nid: proj-zz99\n---\n' > "$src/items/proj-zz99-from-chorus.md"
+printf '{"result":{"id":"proj-zz99","path":"%s"}}\n' "$src/items/proj-zz99-from-chorus.md"
+STUB
+  chmod +x "$T/bin/chorus"
+  t report new --title "via chorus" --actual a
+  [ "$status" -eq 0 ]
+  [ "$(new_items)" = proj-zz99-from-chorus.md ]
+  [ "$(cat "$T/chorus.log")" = "new item --source $DOCS --kind bug --state ready --json -- via chorus" ]
+  f="$DOCS/items/proj-zz99-from-chorus.md"
+  [ "$(fm "$f" id)" = proj-zz99 ]
+  [ "$(fm "$f" report)" = "r-$DAY-1" ]
+  grep -qx '## Log' "$f"
+}
