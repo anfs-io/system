@@ -22,9 +22,11 @@ module Views
     HELP = "help-jobs-status"
 
     # may_act: false for a viewer the buttons are not shown to (another machine, without ANFS_UI_REMOTE_ACTIONS).
-    def initialize(jobs:, may_act: true)
+    # params: the page's query (?page=, ?per=: Anfs::Pager)
+    def initialize(jobs:, may_act: true, params: {})
       @jobs = jobs
       @may_act = may_act
+      @params = params
     end
 
     def view_template
@@ -33,6 +35,7 @@ module Views
         p(class: "muted") { "Commands started from this dashboard, newest first; a restart of the ui clears it." }
         next empty if @jobs.empty?
 
+        pager = Anfs::Pager.new(@jobs, path: "/jobs", params: @params)
         div(class: "scroll") do
           sortable_table("jobs") do
             thead do
@@ -43,10 +46,11 @@ module Views
               end
             end
             tbody do
-              @jobs.each { |job| job_row(job) }
+              pager.rows.each { |job| job_row(job) }
             end
           end
         end
+        render Pager.new(pager:, noun: "commands", label: "Commands pages")
         render Help.new(id: HELP, title: "Activity: Status", terms: Anfs::Jobs::STATUSES.values.reduce({}, :merge),
                         badges: true)
       end

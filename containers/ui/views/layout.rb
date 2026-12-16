@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+require "digest"
+require "rack/utils"
+require "uri"
+
 module Views
   # The page shell. `show` names what this page displays ("overview", "events",
   # a kind key, or plugin:<name> for a plugin's page); the event stream sends
@@ -17,6 +21,9 @@ module Views
   # data-key="<key>" (data-key-label says what it does) is clicked by its key.
   class Layout < Phlex::HTML
     register_element :turbo_stream_source
+
+    # What of a page's query its event stream renders with: a list's filter and page (Anfs::Pager)
+    STREAMED = %w[q all page per].freeze
 
     # A place in the top bar
     LINK = "inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm text-muted-foreground hover:bg-accent " \
@@ -45,14 +52,16 @@ module Views
       activity: ["M22 12h-4l-3 9L9 3l-3 9H2"]
     }.freeze
 
-    # nav: the plugins' places and assets (PluginNav); bus: the bus's state (its dot in the top bar)
-    def initialize(title:, show:, nonce:, content:, nav: PluginNav.new, bus: nil) # rubocop:disable Metrics/ParameterLists
+    # nav: the plugins' places and assets (PluginNav); bus: the bus's state (its dot in the top bar);
+    # query: the page's query string, which its event stream renders with (a list's page and filter)
+    def initialize(title:, show:, nonce:, content:, nav: PluginNav.new, bus: nil, query: "") # rubocop:disable Metrics/ParameterLists
       @title = title
       @show = show
       @nonce = nonce
       @content = content
       @nav = nav
       @bus = bus
+      @query = query.to_s
     end
 
     def view_template
@@ -67,7 +76,7 @@ module Views
           end
           tab_bar
           render KeysHelp.new
-          turbo_stream_source(src: "/stream?show=#{@show}")
+          stream_source
         end
       end
     end
@@ -83,6 +92,15 @@ module Views
     end
 
     private
+
+    # The event stream, with the page's query (a list's page, per and filter), so what it sends is
+    # this page's; a plugin's page is refreshed whole, at its own address. Its id names the query: a
+    # Turbo morph to another query (the filter typed) puts a new element in, which connects again.
+    def stream_source
+      params = @show.start_with?("plugin:") ? [] : Rack::Utils.parse_query(@query).slice(*STREAMED).to_a
+      src = "/stream?show=#{@show}#{"&#{URI.encode_www_form(params)}" unless params.empty?}"
+      turbo_stream_source(src:, id: "stream-#{Digest::SHA1.hexdigest(src)[0, 12]}")
+    end
 
     def head_tags
       meta(charset: "utf-8")

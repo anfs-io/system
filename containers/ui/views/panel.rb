@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "uri"
+
 module Views
   # One kind as a table. This is the unit the event stream replaces.
   class Panel < Phlex::HTML
@@ -15,15 +17,19 @@ module Views
     # (anfs-xhlj 9; public/controllers/filter_controller.js), unless a filter asks for its status
     ABSENT = ["not created", "not installed", "available"].freeze
 
-    # jobs is the latest job per subject, or nil for a viewer who may not act.
-    def initialize(kind:, snapshot:, jobs: nil)
+    # jobs is the latest job per subject, or nil for a viewer who may not act. params: the page's
+    # query: q (the filter's words), all=1 (the absent too), page and per (Anfs::Pager).
+    def initialize(kind:, snapshot:, jobs: nil, params: {})
       @kind = kind
       @snapshot = snapshot
       @jobs = jobs if kind.action
+      @params = params.to_h
+      @words = @params["q"].to_s.downcase.split
+      @all = @params["all"] == "1"
     end
 
     def view_template
-      section(id: "panel-#{@kind.key}", class: "panel") do
+      section(id: "panel-#{@kind.key}", class: "panel", data: counts) do
         if @snapshot.nil?
           div(class: "scroll p-4") { render Loading.new(lines: 6, height: "h-4") }
         elsif @snapshot.result.ok?
@@ -36,8 +42,11 @@ module Views
 
     private
 
+    # The rows the filter keeps (the server's, as the filter controller's: anfs-i1rk), in the page's
+    # order, then this page of them; a grouped kind's groups are within the page, each saying its
+    # whole size
     def listing
-      rows = attention_first(@snapshot.result.rows)
+      pager = Anfs::Pager.new(shown, path: "/#{@kind.key}", params: @params)
       div(class: "scroll") do
         sortable_table(@kind.key) do
           thead do
@@ -50,9 +59,10 @@ module Views
               th if @jobs
             end
           end
-          @kind.grouped ? groups(@snapshot.result.rows) : tbody { rows.each { |row| table_row(row) } }
+          @kind.grouped ? groups(pager.rows) : tbody { pager.rows.each { |row| table_row(row) } }
         end
       end
+      render Pager.new(pager:, noun: "#{@kind.id}s", label: "#{@kind.label} pages")
       help
     end
 
@@ -73,14 +83,6 @@ module Views
       end
     end
 
-    def column_cell(row, key, index)
-      if @kind.tags[key] then tags(row[key])
-      elsif index.zero? then first_cell(row, row[key])
-      else cell(row[key])
-      end
-      reason(@kind.action[row]&.last) if index.zero? && @jobs
-    end
-
     # The one thing that can be done to this row, or how it is going.
     def action(verb = nil, subject = nil)
       return if verb.nil?
@@ -92,6 +94,7 @@ module Views
         a(href: "/jobs/#{job.id}", class: "tone-bad", title: job.output.last) { "#{job.verb} #{job.status}" }
       end
       form(method: "post", action: "/#{@kind.key}/action", data: confirmation(verb, subject)) do
+        input(type: "hidden", name: "back", value: back) unless back.empty?
         input(type: "hidden", name: "verb", value: verb)
         input(type: "hidden", name: "subject", value: subject)
         render RubyUI::Button.new(type: :submit, variant: :outline, size: :sm,
@@ -100,6 +103,9 @@ module Views
         end
       end
     end
+
+    # This page's query, sent with an action so its answer renders the same page
+    def back = @back ||= URI.encode_www_form(@params.slice("q", "all", "page", "per"))
 
     # A command that needs a terminal did not fail, but did not happen either: say what to run.
     def failed?(job) = ["failed", Anfs::Jobs::NEEDS_TERMINAL_STATUS].include?(job&.status)
@@ -128,6 +134,59 @@ module Views
       alert(:destructive, "#{@kind.command} failed#{" (exit #{result.exit_code})" if result.exit_code}") do
         pre(class: "m-0 whitespace-pre-wrap") { result.error }
       end
+    end
+  end
+
+  # What a panel shows of its rows (anfs-i1rk): the filter's, on the server, then a page of them
+  class Panel
+    private
+
+    # Every row in the page's order: a grouped kind's by group (its sources' order), attention first
+    # within each; else attention first
+    def ordered
+      @ordered ||= begin
+        rows = @snapshot.result.rows
+        @kind.grouped ? rows.group_by(&@kind.source).values.flat_map { attention_first(it) } : attention_first(rows)
+      end
+    end
+
+    # What the words match (each in the row's text or its tokens)
+    def matched = @matched ||= ordered.select { |row| @words.all? { text(row).include?(it) } }
+
+    def absent?(row) = ABSENT.include?(@kind.status[row].to_s)
+
+    # The absent are hidden unless Show all, a status: word, or every row is absent
+    def hides_absent?
+      !@all && @words.none? { it.start_with?("status:") } && matched.count { absent?(it) } < matched.size
+    end
+
+    def shown = @shown ||= hides_absent? ? matched.reject { absent?(it) } : matched
+
+    # What the filter controller says and offers: shown of total, and Show all while some are absent
+    def counts
+      return {} unless @snapshot&.result&.ok?
+
+      { total: ordered.size, shown: shown.size, absent: matched.count { absent?(it) }, matched: matched.size,
+        query: @params["q"].to_s, all: (@all ? "1" : nil) }.compact
+    end
+
+    # A row's words, as the filter controller reads them: its cells' text, its status and action, its
+    # tokens
+    def text(row)
+      @texts ||= {}.compare_by_identity
+      @texts[row] ||= begin
+        status = @kind.status[row].to_s
+        cells = @kind.columns.each_value.map { Array(row[it]).map { home(it.to_s) }.join(", ") }
+        [*cells, status, @kind.action[row]&.first, tokens(row, status)].compact.join(" ").downcase
+      end
+    end
+
+    def column_cell(row, key, index)
+      if @kind.tags[key] then tags(row[key])
+      elsif index.zero? then first_cell(row, row[key])
+      else cell(row[key])
+      end
+      reason(@kind.action[row]&.last) if index.zero? && @jobs
     end
   end
 
@@ -185,14 +244,16 @@ module Views
     # unless the browser remembers it open, or the filter matches in it; open without JS.
     def groups(rows)
       span = @kind.columns.size + (@jobs ? 2 : 1)
-      # the groups in the list's order (its sources'), each one's rows attention first
+      whole = shown.group_by(&@kind.source)
+      # the groups in the list's order (its sources'), each one's rows attention first (ordered);
+      # the header counts the whole group, the page shows its part
       rows.group_by(&@kind.source).each do |source, members|
         name = source || "no source"
-        members = attention_first(members)
+        all = whole.fetch(source, members)
         tbody(data: { controller: "accordion", accordion_key_value: @kind.key, accordion_name_value: name,
-                      accordion_attention_value: attention?(members).to_s, filter_target: "group" }) do
+                      accordion_attention_value: attention?(all).to_s, filter_target: "group" }) do
           tr(class: "group", data: { sort_fixed: true }) do
-            th(colspan: span, scope: "rowgroup") { group_toggle(name, members) }
+            th(colspan: span, scope: "rowgroup") { group_toggle(name, all) }
           end
           members.each { |row| table_row(row) }
         end

@@ -73,20 +73,36 @@ RSpec.describe App do
   end
 
   it "lists a kind with filter tokens on each row" do
-    get "/containers"
+    get "/containers", all: "1"
 
     expect(last_response.body).to include('id="panel-containers"', "postgres", "pcm list --json")
     expect(last_response.body).to include('data-tokens="source:stack status:not-created"')
   end
 
-  it "puts the rows that need attention first, and marks the absent ones (hidden until Show all)" do
+  it "puts the rows that need attention first, and leaves the absent ones out until Show all (?all=1)" do
     get "/containers"
 
+    body = last_response.body
+    expect(body).to include("stack/postgres", 'data-total="2" data-shown="1" data-absent="1" data-matched="2"')
+    expect(body).not_to include("stack/redis")
+    expect(body).to include('data-filter-target="all"', 'aria-label="About this list"', 'id="about-containers"')
+
+    get "/containers", all: "1"
     body = last_response.body
     expect(body.index("stack/postgres")).to be < body.index("stack/redis") # running before not created
     expect(body).to match(/<tr data-filter-target="row" data-tokens="[^"]*status:not-created" data-absent="true">/)
     expect(body).not_to match(/status:running" data-absent/)
-    expect(body).to include('data-filter-target="all"', 'aria-label="About this list"', 'id="about-containers"')
+    expect(body).to include('data-shown="2"', 'data-all="1"')
+  end
+
+  it "filters on the server with the words the filter typed (?q=), each in a row's text or tokens" do
+    get "/packages", q: "status:outdated"
+    expect(last_response.body).to include("core/ppm", 'data-shown="1"', 'data-query="status:outdated"')
+    expect(last_response.body).not_to include("stack/ruby")
+
+    get "/packages", q: "RUBY category:pde"
+    expect(last_response.body).to include("stack/ruby")
+    expect(last_response.body).not_to include("core/ppm")
   end
 
   it "shortens the home directory and keeps the filter from the address" do
@@ -148,6 +164,21 @@ RSpec.describe App do
       expect(body).not_to include("io.cnfs", ">partitia<")
       expect(body.index("report.filed")).to be < body.index("container.died")
       expect(body).to include("Bus: connecting")
+    end
+
+    it "pages the events, newest first, 50 a page, and says when a page is past the last" do
+      120.times do |n|
+        events.add({ "type" => "io.anfs.package.installed", "subject" => format("s%03d", n),
+                     "source" => "/anfs/host", "time" => "2026-10-23T19:22:07Z" })
+      end
+
+      get "/events", page: "2"
+      subjects = last_response.body.scan(%r{<td>(s\d{3})</td>}).flatten
+      expect(subjects).to eq((20..69).to_a.reverse.map { format("s%03d", it) })
+      expect(last_response.body).to include("51–100 of 120 events", 'src="/stream?show=events&page=2"')
+
+      get "/events", page: "4"
+      expect(last_response.body).to include("There is no page 4", 'href="/events?page=3"')
     end
 
     it "says the bus is unreachable, why, and that lists are only reconciled" do
@@ -220,18 +251,81 @@ RSpec.describe App do
     expect(last_response.body).not_to match(/<script(?![^>]*src=)|style=/)
   end
 
+  describe "long lists, a page at a time (anfs-i1rk)" do
+    let(:store) do
+      packages = (1..120).map do |n|
+        { "package" => "#{n <= 70 ? "stack" : "core"}/p#{format("%03d", n)}", "status" => "installed",
+          "version" => "0.1.0", "description" => nil, "categories" => n.even? ? %w[even] : [] }
+      end
+      store_with(ROWS.merge("packages" => packages))
+    end
+
+    def names = last_response.body.scan(%r{(?:stack|core)/<wbr>(p\d{3})}).flatten
+
+    it "shows 50 rows, groups within the page saying their whole size, and the pages under them" do
+      get "/packages"
+
+      expect(names).to eq((1..50).map { format("p%03d", it) })
+      expect(last_response.body).to include("<strong>stack</strong>", '<span class="muted">70 packages</span>')
+      expect(last_response.body).not_to include("<strong>core</strong>")
+      expect(last_response.body).to include("1–50 of 120 packages")
+      expect(last_response.body).to match(%r{href="/packages\?page=2"[^>]*rel="next"})
+    end
+
+    it "shows page 2's rows, a group carried over, and keeps the filter and per in its links" do
+      get "/packages", page: "2"
+      expect(names).to eq((51..100).map { format("p%03d", it) })
+      expect(last_response.body).to include("<strong>stack</strong>", "<strong>core</strong>",
+                                            '<span class="muted">50 packages</span>')
+
+      get "/packages", q: "category:even", per: "20", page: "2"
+      expect(names).to eq((42..80).step(2).map { format("p%03d", it) })
+      expect(last_response.body).to include("21–40 of 60 packages")
+      expect(last_response.body).to match(%r{href="/packages\?q=category%3Aeven&per=20"[^>]*rel="prev"})
+      expect(last_response.body).to match(%r{href="/packages\?q=category%3Aeven&page=3&per=20"[^>]*rel="next"})
+      expect(last_response.body).to include('name="back" value="q=category%3Aeven&page=2&per=20"')
+      expect(last_response.body)
+        .to include('src="/stream?show=packages&q=category%3Aeven&page=2&per=20"')
+    end
+
+    it "says a page past the last is not there, and links the last" do
+      get "/packages", page: "9"
+
+      expect(last_response).to be_ok
+      expect(names).to be_empty
+      expect(last_response.body).to include("There is no page 9", 'href="/packages?page=3"')
+    end
+
+    it "renders the event stream's panel for the page it was opened with" do
+      store = self.store
+      klass = Class.new(described_class) { opts[:store] = store }
+      watch = klass.new(Rack::MockRequest.env_for("/stream")).send(:watch, "packages", { "page" => "3" })
+
+      expect(watch.content.call.call).to include("101–120 of 120 packages")
+    end
+
+    it "answers an action with the page it was posted from" do
+      jobs = self.jobs
+      allow(jobs).to receive(:start)
+      post "/packages/action", { verb: "remove", subject: "core/p120", back: "page=3" },
+           "HTTP_ORIGIN" => "http://localhost"
+
+      expect(last_response.body).to include("101–120 of 120 packages")
+    end
+  end
+
   describe "actions" do
     let(:origin) { { "HTTP_ORIGIN" => "http://localhost" } }
 
     def act(kind, verb, subject, env = origin) = post("/#{kind}/action", { verb:, subject: }, env)
 
     it "offers each row the one thing that can be done to it" do
-      get "/packages"
+      get "/packages", all: "1"
       expect(last_response.body).to match(%r{name="verb" value="remove">.{0,80}value="stack/ruby"})
       expect(last_response.body).to match(%r{name="verb" value="install">.{0,80}value="stack/node"})
       expect(last_response.body).to include('data-turbo-confirm="Remove stack/ruby?"')
 
-      get "/containers"
+      get "/containers", all: "1"
       expect(last_response.body).to match(%r{value="down">.{0,80}value="stack/postgres"})
       expect(last_response.body).to match(%r{value="up">.{0,80}value="stack/redis"})
 
@@ -253,7 +347,7 @@ RSpec.describe App do
                               { "skill" => "stack/bye", "status" => "replaced", "how" => "link" },
                               { "skill" => "o/r", "status" => "waiting", "how" => "npx" }]])
 
-      get "/spaces"
+      get "/spaces", all: "1"
       expect(last_response.body).to match(%r{value="remove">.{0,80}value="user/dev/gems"})
       expect(last_response.body).to match(%r{value="install">.{0,80}value="user/dev/old"})
 
@@ -305,12 +399,12 @@ RSpec.describe App do
       job = Anfs::Jobs::Job.new("ab12", "packages", "stack/node", "install", [], "running", nil, ["ppm: boom"])
       allow(jobs).to receive(:latest).with("packages").and_return("stack/node" => job)
 
-      get "/packages"
+      get "/packages", all: "1"
       expect(last_response.body).to include('<a href="/jobs/ab12" class="busy">install…</a>')
       expect(last_response.body).not_to include('name="subject" value="stack/node"')
 
       job.status = "failed"
-      get "/packages"
+      get "/packages", all: "1"
       expect(last_response.body).to include("install failed", 'name="subject" value="stack/node"')
       expect(last_response.body).to include('<a href="/jobs/ab12" class="reason">ppm: boom</a>')
     end
@@ -376,6 +470,22 @@ RSpec.describe App do
                                             "a restart of the ui clears it.")
       expect(last_response.body).not_to include("Nothing yet")
       expect(last_response.body).to include('<a href="/jobs/ab12" class="reason">ppm: &lt;no&gt;</a>')
+    end
+
+    it "pages the commands, 50 a page, ?per= kept" do
+      many = (1..60).map do |n|
+        Anfs::Jobs::Job.new(format("%04x", n), "packages", "stack/p#{n}", "install", ["ppm", "install", "p#{n}"],
+                            "ok", 0, [], Time.now)
+      end
+      allow(jobs).to receive(:all).and_return(many)
+
+      get "/jobs", page: "2"
+      expect(last_response.body.scan(/ppm install (p\d+)</).flatten).to eq((51..60).map { "p#{it}" })
+      expect(last_response.body).to include("51–60 of 60 commands")
+
+      get "/jobs", per: "20", page: "3"
+      expect(last_response.body).to include("41–60 of 60 commands")
+      expect(last_response.body).to match(%r{href="/jobs\?page=2&per=20"[^>]*rel="prev"})
     end
 
     it "shows a failed push with what git said" do

@@ -1,17 +1,27 @@
 import { Controller } from "../vendor/stimulus.js"
+import { refetch, countText } from "../filter.js"
 
-// Hides table rows that do not contain every word typed. The words are
-// matched against a row's text plus its data-tokens (source:x status:y category:z).
-// A grouped table's groups (accordion controllers on its tbodies) show while
-// something in them matches, opened (forced) while a filter is typed, and hide when nothing does.
-// The absent rows (data-absent: not created, not installed, available) are hidden too until Show
-// all (?all=1 in the address), or a status: word asks for them; when every row is absent they show.
+// A kind page's filter. The server filters and pages the list (anfs-i1rk: Views::Panel with
+// Anfs::Pager): ?q= words, ?all=1 for the absent too, ?page= and ?per=. Typing hides at once the rows
+// of this page that do not contain every word (a row's text plus its data-tokens: source:x status:y
+// category:z), then, after a pause, fetches the page again with the words, from page 1 (a Turbo
+// visit that replaces the address: a morph, the field and the scroll kept). Show all does the same
+// with all=1. A grouped table's groups (accordion controllers on its tbodies) show while something
+// in them matches, opened (forced) while a filter is typed. The absent rows (data-absent: not
+// created, not installed, available) are hidden until Show all, or a status: word asks for them;
+// when every row is absent they show. The count and Show all are the server's (the panel's data-*)
+// once the page shows the words typed.
 export default class extends Controller {
   static targets = ["input", "row", "count", "group", "all"]
+  static values = { delay: { type: Number, default: 300 } }
 
   connect() {
     this.all = new URL(location.href).searchParams.get("all") === "1"
     this.apply()
+  }
+
+  disconnect() {
+    clearTimeout(this.timer)
   }
 
   // The event stream replaces the whole table, so rows arrive again unfiltered.
@@ -26,6 +36,11 @@ export default class extends Controller {
   toggleAll() {
     this.all = !this.all
     this.apply()
+  }
+
+  // What the server rendered: the panel's counts and the filter it applied
+  get server() {
+    return this.element.querySelector("section.panel[data-total]")?.dataset
   }
 
   apply() {
@@ -44,14 +59,24 @@ export default class extends Controller {
       group.hidden = (words.length > 0 || hideAbsent) && !matched
       group.setAttribute("data-accordion-forced-value", String(words.length > 0 && matched))
     }
-    const total = this.rowTargets.length
-    this.countTarget.textContent = shown < total ? `${shown} of ${total}` : `${shown}`
-    if (this.hasAllTarget) {
-      this.allTarget.classList.toggle("hidden", absent === 0 || absent === total)
-      this.allTarget.setAttribute("aria-pressed", String(this.all))
-      this.allTarget.textContent = this.all ? "Hide the absent" : `Show all ${total}`
+    const server = this.server
+    const next = server ? refetch(location.href, this.inputTarget.value, this.all, server) : null
+    if (server && !next) {
+      this.show(Number(server.shown), Number(server.total), Number(server.absent), Number(server.matched))
+    } else {
+      this.show(shown, this.rowTargets.length, absent, this.rowTargets.length)
     }
     this.remember()
+    if (next) this.fetch(next)
+  }
+
+  show(shown, total, absent, matched) {
+    this.countTarget.textContent = countText(shown, total)
+    if (this.hasAllTarget) {
+      this.allTarget.classList.toggle("hidden", absent === 0 || absent === matched)
+      this.allTarget.setAttribute("aria-pressed", String(this.all))
+      this.allTarget.textContent = this.all ? "Hide the absent" : `Show all ${matched}`
+    }
   }
 
   // Keep the filter in the address bar so a reload or a shared link keeps it.
@@ -61,5 +86,14 @@ export default class extends Controller {
     query ? url.searchParams.set("q", query) : url.searchParams.delete("q")
     this.all ? url.searchParams.set("all", "1") : url.searchParams.delete("all")
     history.replaceState(history.state, "", url)
+  }
+
+  // The page again with the filter, after a pause in the typing
+  fetch(href) {
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => {
+      if (window.Turbo) window.Turbo.visit(href, { action: "replace" })
+      else location.replace(href)
+    }, this.delayValue)
   }
 }

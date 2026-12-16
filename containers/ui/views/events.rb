@@ -54,9 +54,11 @@ module Views
     include Clock
     include ActivityTabs
 
-    def initialize(events:, bus:)
+    # params: the page's query (?page=, ?per=: Anfs::Pager)
+    def initialize(events:, bus:, params: {})
       @events = events
       @bus = bus
+      @params = params
     end
 
     def view_template
@@ -69,6 +71,7 @@ module Views
           end
         end
 
+        pager = Anfs::Pager.new(@events, path: "/events", params: @params)
         div(class: "scroll") do
           sortable_table("events") do
             thead do
@@ -77,9 +80,10 @@ module Views
                 %w[Type Subject Space By].each { sort_header(it) }
               end
             end
-            tbody { @events.each { |entry| event_row(entry) } }
+            tbody { pager.rows.each { |entry| event_row(entry) } }
           end
         end
+        render Pager.new(pager:, noun: "events", label: "Events pages")
         p(class: "muted") { "The latest #{Anfs::EventLog::KEEP}. Every one: anfs events ls --all" }
       end
     end

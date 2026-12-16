@@ -6,6 +6,9 @@ gem "kramdown", "~> 2.5"
 # GitHub-flavoured Markdown for items (lists after a line, code spans across a hard wrap, tables)
 gem "kramdown-parser-gfm", "~> 1.1"
 gem "nats-pure", "~> 2.7"
+# Pagination's maths (page, count, series, links that keep the query): Pagy::Offset over an array, no
+# helpers (Views::Pager draws it with ruby_ui's Pagination)
+gem "pagy", "~> 43.8"
 gem "phlex", "~> 2.0"
 gem "puma"
 gem "roda", "~> 3.0"

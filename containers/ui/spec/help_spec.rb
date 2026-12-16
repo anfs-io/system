@@ -91,7 +91,7 @@ RSpec.describe "help and the packages page" do
 
   describe "the packages page" do
     it "groups the packages by source, in the list's order, each an accordion with its count and statuses" do
-      page = body("/packages")
+      page = body("/packages?all=1")
       groups = page.scan(/<tbody data-controller="accordion" data-accordion-key-value="packages" (?:[^>]*)>/)
       expect(groups.map { it[/name-value="([^"]+)"/, 1] }).to eq(%w[stack core])
       expect(groups).to all(include('data-filter-target="group"'))
@@ -107,7 +107,7 @@ RSpec.describe "help and the packages page" do
     end
 
     it "shows the categories as tags, filterable as category:<name>" do
-      page = body("/packages")
+      page = body("/packages?all=1")
       expect(page).to include('data-tokens="source:stack status:installed category:pde category:pdt"',
                               '<td data-sort-value="pde, pdt"><span class="tag">pde</span><span class="tag">pdt</span>',
                               'data-tokens="source:stack status:available"')
@@ -115,7 +115,7 @@ RSpec.describe "help and the packages page" do
     end
 
     it "gives a package's name its description as a tooltip, its title without JS" do
-      page = body("/packages")
+      page = body("/packages?all=1")
       expect(page).to include('<span class="tip" title="Ruby with its build deps, and gem, pry, RuboCop and LSP ' \
                               'config" tabindex="0" data-controller="tip">stack/<wbr>ruby</span>')
       expect(page).to include('<td data-sort-value="stack/node">stack/<wbr>node</td>') # none: no tip

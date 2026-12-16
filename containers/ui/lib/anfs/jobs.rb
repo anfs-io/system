@@ -24,7 +24,8 @@ module Anfs
       bad: { FAILED => "Ended with an error, or could not start: the last line of its output says why." }
     }.freeze
     REFUSED = "This dashboard may only read: its container.yml says toolkit: read, or the token is the read one."
-    KEEP = 50
+    # The latest kept, newest first; Activity pages them (Anfs::Pager, 50 a page)
+    KEEP = 200
     MAX_LINES = 2000
 
     # key: the hub key its owner's page follows (a kind's key, plugin:<name>); back: [href, label],

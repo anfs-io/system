@@ -7,6 +7,7 @@ require "socket"
 
 require_relative "lib/anfs"
 require_relative "views/components"
+require_relative "views/pager"
 require_relative "views/markdown"
 require_relative "views/failure"
 require_relative "views/plugin_nav"
@@ -96,7 +97,7 @@ class App < Roda
     r.get("system") { page("System", "system") }
 
     r.get "stream" do
-      next unless (watch = watch(r.params["show"].to_s))
+      next unless (watch = watch(r.params["show"].to_s, r.GET))
 
       # A plugin's page: a refresh when its command ends, nothing to render here
       content = watch.content || -> {}
@@ -135,15 +136,17 @@ class App < Roda
   def plugins = opts[:plugins]
   def bus = opts[:bus_status].current
 
-  def watch(show)
+  # params: the page's query (a long list's page, per, filter: Anfs::Pager), the same from the page
+  # and from its event stream (the layout puts the page's query on the stream's address)
+  def watch(show, params = {})
     case show
     when "overview" then watch_overview
     when "system" then watch_system
-    when "events" then watch_events
-    when "jobs" then Watch.new("jobs", ["jobs"], -> { Views::JobList.new(jobs: jobs.all, may_act: may_act?) })
+    when "events" then watch_events(params)
+    when "jobs" then watch_jobs(params)
     when /\Ajob:(\h+)\z/ then watch_job(show, Regexp.last_match(1))
     when /\Aplugin:([a-z0-9-]+)\z/ then watch_plugin(show, Regexp.last_match(1))
-    else watch_kind(Anfs::KINDS[show])
+    else watch_kind(Anfs::KINDS[show], params)
     end
   end
 
@@ -161,23 +164,29 @@ class App < Roda
     Watch.new("system", Anfs::KINDS.keys, -> { Views::System.new(store:, plugin_failures: plugins.failures) })
   end
 
-  def watch_events = Watch.new("events", %w[events bus], -> { Views::Events.new(events: opts[:events].all, bus:) })
+  def watch_events(params)
+    Watch.new("events", %w[events bus], -> { Views::Events.new(events: opts[:events].all, bus:, params:) })
+  end
+
+  def watch_jobs(params)
+    Watch.new("jobs", ["jobs"], -> { Views::JobList.new(jobs: jobs.all, may_act: may_act?, params:) })
+  end
 
   def watch_job(show, id)
     Watch.new("job-#{id}", [show], -> { Views::JobPanel.new(job: jobs[id]) }) if jobs[id]
   end
 
-  def watch_kind(kind)
+  def watch_kind(kind, params = {})
     return unless kind
 
     latest = -> { jobs.latest(kind.key) if may_act? }
     Watch.new("panel-#{kind.key}", [kind.key],
-              -> { Views::Panel.new(kind:, snapshot: store[kind.key], jobs: latest.call) })
+              -> { Views::Panel.new(kind:, snapshot: store[kind.key], jobs: latest.call, params:) })
   end
 
   # Nil, and so a 404, for something that cannot be shown.
   def page(title, show)
-    return unless (watch = watch(show))
+    return unless (watch = watch(show, request.GET))
 
     content = watch.content.call
     if (kind = Anfs::KINDS[show])
@@ -189,7 +198,8 @@ class App < Roda
   def layout(title, show, content)
     nonce = SecureRandom.base64(16)
     content_security_policy.add_style_src(:self, [:nonce, nonce])
-    Views::Layout.new(title:, show:, nonce:, content:, bus:, nav: Views::PluginNav.new(plugins:, path: request.path))
+    Views::Layout.new(title:, show:, nonce:, content:, bus:, nav: Views::PluginNav.new(plugins:, path: request.path),
+                      query: request.query_string)
   end
 
   # Runs the action a row offers, and only that: the verb and subject must be
@@ -200,7 +210,7 @@ class App < Roda
 
     jobs.start(kind, verb, subject)
     response["content-type"] = TURBO_STREAM
-    Views::Stream.new(target: "panel-#{kind.key}", content: watch_kind(kind).content.call)
+    Views::Stream.new(target: "panel-#{kind.key}", content: watch_kind(kind, back_params).content.call)
   end
 
   def offered?(kind, verb, subject) = kind.action && store.rows(kind.key).any? { kind.action[it] == [verb, subject] }
@@ -213,6 +223,10 @@ class App < Roda
   rescue StandardError
     content.call
   end
+
+  # The page an action was posted from: its query (the page and filter it showed), which the row's
+  # form sends as back= (no referer: the policy is no-referrer)
+  def back_params = Rack::Utils.parse_query(request.params["back"].to_s)
 
   def refuse(status)
     response.status = status

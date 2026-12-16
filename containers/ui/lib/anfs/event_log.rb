@@ -6,7 +6,8 @@ module Anfs
   # The latest events from the bus, newest first, for the events page. In memory: a restart
   # starts it empty (`anfs events ls` reads the complete record).
   class EventLog
-    KEEP = 100
+    # Paged on the events page (Anfs::Pager, 50 a page)
+    KEEP = 500
 
     # type: the short type (the event spec, anfs-io/events: io.anfs. dropped from anfs's types,
     # io. from another layer's: cnfs.partitia.report.filed). space: the space's path when the
