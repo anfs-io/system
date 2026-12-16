@@ -454,8 +454,8 @@ _upgrade_system() {
     fi
     case "$(platform)" in
       debian)
-        anfs_run "apt-get update" -- sudo -n env DEBIAN_FRONTEND=noninteractive apt-get update -qq </dev/null &&
-          anfs_run "apt-get upgrade" -- sudo -n env DEBIAN_FRONTEND=noninteractive apt-get upgrade -y </dev/null || rc=$?
+        anfs_run "apt-get update" -- sudo -n env DEBIAN_FRONTEND=noninteractive apt-get "${PPM_APT_OPTS[@]}" update -qq </dev/null &&
+          anfs_run "apt-get upgrade" -- sudo -n env DEBIAN_FRONTEND=noninteractive apt-get "${PPM_APT_OPTS[@]}" upgrade -y </dev/null || rc=$?
         ;;
       fedora) anfs_run "dnf upgrade" -- sudo -n dnf upgrade -y </dev/null || rc=$? ;;
     esac

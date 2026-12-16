@@ -349,6 +349,25 @@ YML
   [ "$(yq -r '[.resources[].kind] | join(" ")' "$RECORDS/core/sys.yml")" = packages ]
 }
 
+@test "install: a provided tool whose package failed says the packages failed, not 'still not installed' (anfs-khyn run 8)" {
+  # ppm's run failed as a whole (its batched apt-get on a fresh Debian host: the dpkg lock held)
+  pcm_from_ppm none
+  sed -i.bak '2a\
+case " $* " in *" install "*) echo "ERROR: Failed to install system packages: podman" >\&2; exit 1 ;; esac
+' "$HOME/.local/bin/ppm"
+  stack core sys <<'YML'
+packages: [core/pcm, stack/git]
+containers: [core/ui]
+YML
+  run "$ANFS" install -y core/sys </dev/null
+  [ "$status" -eq 1 ] || { echo "$status: $output"; return 1; }
+  [[ "$output" == *"Failed to install system packages: podman"* ]]
+  [[ "$output" == *"core/pcm"*"failed"* ]]
+  [[ "$output" == *"anfs: pcm is not installed: core/pcm failed (said above), and core/sys has containers; once that is fixed, run anfs install core/sys again"* ]] ||
+    { echo "$output"; return 1; }
+  [[ "$output" != *"still not installed"* ]]
+}
+
 @test "install: packages that need sudo with nobody to give it (ppm 77) is 77, the ask said, nothing after (anfs-d29d)" {
   pcm_from_ppm none
   sed -i.bak '2a\

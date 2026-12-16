@@ -498,8 +498,19 @@ stack_install() {
     [[ -n "${need[$k]:-}" ]] || continue
     # Its tool came with the packages: what is there, now that it can be asked
     if [[ -n "${later[$k]:-}" ]]; then
-      [[ -x "$ANFS_BIN_DIR/$(stack_tool "$k")" ]] ||
-        _stack_fail 69 "$(stack_tool "$k") is still not installed after the packages, and the stack has $k (ppm install core/$(stack_tool "$k"))"
+      if [[ ! -x "$ANFS_BIN_DIR/$(stack_tool "$k")" ]]; then
+        # Its package failed (ppm said why above: a whole run fails when its batched system or
+        # brew packages do, a held dpkg lock on a fresh Debian host; anfs-khyn run 8): that is the
+        # failure, not a tool missing
+        local t fp=""
+        t=$(stack_tool "$k")
+        for r in ${STACK_FAILED[@]+"${STACK_FAILED[@]}"}; do
+          [[ "$r" == "$t" || "$r" == */"$t" ]] && { fp="$r"; break; }
+        done
+        [[ -z "$fp" ]] ||
+          _stack_fail 1 "$t is not installed: $fp failed (said above), and ${STACK_TOP[*]} has $k; once that is fixed, run anfs install ${STACK_TOP[*]} again"
+        _stack_fail 69 "$t is still not installed after the packages, and the stack has $k (ppm install core/$t)"
+      fi
       stack_have_load "$k"
       todo[$k]=""
       for line in "${rows[@]}"; do

@@ -113,14 +113,20 @@ system_pkg_missing() {
   esac
 }
 
+# apt-get's options for every run of it: wait up to PPM_APT_LOCK_WAIT seconds (default 600) for
+# the dpkg lock a fresh Debian host's unattended-upgrades holds for minutes after its first boot,
+# rather than exit 100 at once (anfs-khyn run 8: core/system's batched podman install failed, so
+# the whole ppm run did). Usage: sudo apt-get "${PPM_APT_OPTS[@]}" <command> ...
+PPM_APT_OPTS=(-o "DPkg::Lock::Timeout=${PPM_APT_LOCK_WAIT:-600}")
+
 # Install system packages with the distro package manager (prompts for sudo at most once)
 system_pkg_install() {
   local what="$*"
   case "$(platform)" in
     debian)
       _system_sudo "$what" || return 1
-      sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq </dev/null &&
-        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$@" </dev/null
+      sudo DEBIAN_FRONTEND=noninteractive apt-get "${PPM_APT_OPTS[@]}" update -qq </dev/null &&
+        sudo DEBIAN_FRONTEND=noninteractive apt-get "${PPM_APT_OPTS[@]}" install -y "$@" </dev/null
       ;;
     fedora)
       _system_sudo "$what" || return 1

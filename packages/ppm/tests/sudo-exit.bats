@@ -83,3 +83,11 @@ setup() {
   [ ! -f "$PPM_INSTALLED_DIR/core/pod.yml" ]
   [ "$(cat "$BATS_TEST_TMPDIR/sudo.log")" = "sudo -n true" ]
 }
+
+@test "install: system packages wait for the dpkg lock (a fresh Debian host's unattended-upgrades; anfs-khyn run 8)" {
+  printf '#!/bin/sh\necho "sudo $*" >> "%s/sudo.log"\n[ "$1" = -n ] && exit 0\nexit 0\n' "$BATS_TEST_TMPDIR" > "$BATS_TEST_TMPDIR/bin/sudo"
+  run cmd_install core/pod
+  [ "$status" -eq 0 ] || { echo "$status: $output"; return 1; }
+  grep -q "apt-get -o DPkg::Lock::Timeout=600 update -qq" "$BATS_TEST_TMPDIR/sudo.log" || { cat "$BATS_TEST_TMPDIR/sudo.log"; return 1; }
+  grep -q "apt-get -o DPkg::Lock::Timeout=600 install -y podman uidmap" "$BATS_TEST_TMPDIR/sudo.log"
+}

@@ -513,8 +513,8 @@ HOOK
   run cmd_upgrade
   [ "$status" -eq 0 ]
   [[ "$output" == *"  system        upgraded   2 packages (apt)"* ]]
-  grep -q "apt-get update -qq" "$LOG"
-  grep -q "apt-get upgrade -y" "$LOG"
+  grep -q "apt-get -o DPkg::Lock::Timeout=600 update -qq" "$LOG"
+  grep -q "apt-get -o DPkg::Lock::Timeout=600 upgrade -y" "$LOG"
   # without --system, apt is never asked
   : > "$LOG"
   CLI_OPT[system]=false
