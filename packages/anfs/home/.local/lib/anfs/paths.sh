@@ -297,17 +297,26 @@ anfs_canon() { (cd -P -- "$1" 2>/dev/null && pwd -P); }
 
 # A systemd user unit directory (~/.config/systemd/user) after its units are removed: the empty
 # *.wants and *.requires directories `systemctl enable` made in it (only empty ones: another
-# unit's links keep theirs), then it and its parent when empty. A bare rmdir left
-# ~/.config/systemd/user/default.target.wants behind after implode (anfs-khyn's run 4).
-# Usage: anfs_unit_dir_prune <dir>
+# unit's links keep theirs), then it and each parent while empty, up to but never $XDG_CONFIG_HOME
+# (~/.config/systemd/user, then ~/.config/systemd); a dir not under $XDG_CONFIG_HOME, only itself.
+# A bare rmdir left ~/.config/systemd/user/default.target.wants behind after implode (anfs-khyn's
+# run 4); one parent only, and only from anfs's units, left the empty ~/.config/systemd/user and
+# ~/.config/systemd when podman.socket went last (run 5). Usage: anfs_unit_dir_prune <dir>
 anfs_unit_dir_prune() {
-  local d="${1%/}" w
-  [[ -n "$d" && -d "$d" && ! -L "$d" ]] || return 0
+  local d="${1%/}" w top="${XDG_CONFIG_HOME:-$HOME/.config}"
+  top="${top%/}"
+  [[ -n "$d" && -d "$d" && ! -L "$d" && "$d" != "$top" ]] || return 0
   for w in "$d"/*.wants "$d"/*.requires; do
     [[ -d "$w" && ! -L "$w" ]] || continue
     rmdir -- "$w" 2>/dev/null || true
   done
-  rmdir -- "$d" 2>/dev/null && rmdir -- "${d%/*}" 2>/dev/null
+  rmdir -- "$d" 2>/dev/null || return 0
+  [[ -n "$top" && "$d" == "$top"/* ]] || return 0
+  d="${d%/*}"
+  while [[ "$d" == "$top"/* && ! -L "$d" ]]; do
+    rmdir -- "$d" 2>/dev/null || break
+    d="${d%/*}"
+  done
   return 0
 }
 

@@ -96,7 +96,8 @@ hook() {
 
 # A hook as ppm runs it, with ppm's helpers (lib/ppm/core.sh) and its state in the temp dir
 ppm_hook() {
-  PPM_STATE_HOME="$HOME/.local/state/ppm" bash -c 'source "$2/../ppm/home/.local/lib/ppm/core.sh"
+  PPM_STATE_HOME="$HOME/.local/state/ppm" bash -c 'source "$2/../anfs/home/.local/lib/anfs/paths.sh"
+    source "$2/../ppm/home/.local/lib/ppm/core.sh"
     user_message() { printf "msg: %b\n" "$*"; }; ppm_fail() { printf "FAIL: %s\n" "$*"; return 1; }
     source "$2/install.sh"; _podman_subids() { :; }; "$1"' _ "$1" "$BATS_TEST_DIRNAME/.."
 }
@@ -115,13 +116,29 @@ ppm_hook() {
   [ -d "$XDG_CONFIG_HOME/systemd" ]   # there before
 }
 
-@test "remove: a wants directory that was there before, or holds another unit, stays" {
+@test "remove: the unit dir and ~/.config/systemd anfs made before go once empty; never \$XDG_CONFIG_HOME (anfs-khyn's run 5)" {
   echo active > "$STUB/dbus"
+  # anfs's listener made the unit dir before podman's install, so ppm never recorded it
   mkdir -p "$XDG_CONFIG_HOME/systemd/user/sockets.target.wants"
   ppm_hook install_linux >/dev/null
+  run ppm_hook remove_linux
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ ! -e "$XDG_CONFIG_HOME/systemd" ] || { find "$XDG_CONFIG_HOME/systemd"; return 1; }
+  [ -d "$XDG_CONFIG_HOME" ]
+}
+
+@test "remove: a unit dir holding another unit stays, and so do its parents" {
+  echo active > "$STUB/dbus"
+  mkdir -p "$XDG_CONFIG_HOME/systemd/user"
+  touch "$XDG_CONFIG_HOME/systemd/user/anfs-nats.service"
+  ppm_hook install_linux >/dev/null
   ppm_hook remove_linux >/dev/null
-  [ -d "$XDG_CONFIG_HOME/systemd/user/sockets.target.wants" ]
-  rm -rf "$XDG_CONFIG_HOME/systemd"
+  [ -f "$XDG_CONFIG_HOME/systemd/user/anfs-nats.service" ]
+  [ ! -e "$XDG_CONFIG_HOME/systemd/user/sockets.target.wants" ]
+}
+
+@test "remove: a wants directory holding another unit stays" {
+  echo active > "$STUB/dbus"
   ppm_hook install_linux >/dev/null
   touch "$XDG_CONFIG_HOME/systemd/user/sockets.target.wants/other.socket"
   ppm_hook remove_linux >/dev/null

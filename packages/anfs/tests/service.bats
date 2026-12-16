@@ -154,3 +154,19 @@ load_unit() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ ! -e "$HOME/.config/systemd" ] || { find "$HOME/.config/systemd"; return 1; }
 }
+
+@test "unit dir prune: empty dirs go up to \$XDG_CONFIG_HOME, never it nor above; a dir outside it alone" {
+  run bash -c 'source "$1/paths.sh"
+    export XDG_CONFIG_HOME="$HOME/cfg"
+    mkdir -p "$XDG_CONFIG_HOME/systemd/user/default.target.wants"
+    anfs_unit_dir_prune "$XDG_CONFIG_HOME/systemd/user"
+    [ ! -e "$XDG_CONFIG_HOME/systemd" ] && [ -d "$XDG_CONFIG_HOME" ] || exit 1
+    # a unit dir not under $XDG_CONFIG_HOME: only its own empty dirs, nothing above it
+    mkdir -p "$HOME/elsewhere/units/sockets.target.wants"
+    anfs_unit_dir_prune "$HOME/elsewhere/units"
+    [ ! -e "$HOME/elsewhere/units" ] && [ -d "$HOME/elsewhere" ] || exit 2
+    # $XDG_CONFIG_HOME itself as the unit dir: never removed
+    rmdir "$XDG_CONFIG_HOME"; mkdir -p "$XDG_CONFIG_HOME"
+    anfs_unit_dir_prune "$XDG_CONFIG_HOME"; [ -d "$XDG_CONFIG_HOME" ] || exit 3' _ "$REPO/packages/anfs/home/.local/lib/anfs" </dev/null
+  [ "$status" -eq 0 ] || { echo "status $status: $output"; find "$HOME"; return 1; }
+}
