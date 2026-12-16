@@ -51,10 +51,15 @@ remove_from_file() {
   shift
   [[ -f "$file" ]] || return 0
 
+  # No sed: the line is a fixed string, whatever it holds (a / ended GNU sed's address, anfs-2tjw).
+  # Written back into the same file (cat >), so a link stays a link and the mode is kept.
+  local tmp
   for string in "$@"; do
-    if _string_in_file "$string" "$file"; then
-      _sed_inplace "/^$(printf '%s' "$string" | sed 's/[^^]/[&]/g; s/\^/\\^/g')$/d" "$file"
-    fi
+    _string_in_file "$string" "$file" || continue
+    tmp=$(mktemp "${TMPDIR:-/tmp}/ppm-lines.XXXXXX")
+    grep -vxF -- "$string" "$file" > "$tmp" || true
+    cat "$tmp" > "$file"
+    rm -f "$tmp"
   done
 }
 
