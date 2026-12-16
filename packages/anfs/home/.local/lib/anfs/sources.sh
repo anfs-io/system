@@ -640,13 +640,13 @@ gitsrc_remove() {
 
 # `src set-url <alias> <url>`: your list's entry for <alias> takes <url>, in one write; its place
 # (priority) and active: stay. A local path is taken as src add takes it (a directory, listed
-# whole). A clone's origin follows a git URL; a source whose directory is a link (a checkout
-# elsewhere) keeps its own origin, and a local path is linked as add links one (a clone in the way
-# stays, said). Refused: an old-format list (convert it first: gitsrc_list_writable), an alias
+# whole). A clone of the old URL has its origin follow a git URL (another origin is left, said);
+# a source whose directory is a link (a checkout elsewhere) keeps its own origin, and a local path
+# is linked as add links one (a clone in the way stays, said). Refused: an old-format list (convert it first: gitsrc_list_writable), an alias
 # your list does not have (system.yml is anfs's), a url another of your sources has.
 gitsrc_set_url() {
   [[ $# -eq 2 ]] || _gitsrc_fail 64 "src set-url needs an alias and a URL (usage: $GITSRC_TOOL src set-url <alias> <url>)"
-  local alias="$1" url="$2" user_file path old="" j dir origin
+  local alias="$1" url="$2" user_file path old="" j dir origin o
   if ! gitsrc_is_git_url "$url"; then
     path="$url"
     [[ "$path" != "~"* ]] || path="$HOME${path:1}"
@@ -683,8 +683,17 @@ gitsrc_set_url() {
   elif [[ -L "$dir" ]]; then
     echo "$alias: a link to $(readlink "$dir"), not a clone: its origin is left alone"
   elif origin=$(git -C "$dir" remote get-url origin 2>/dev/null) && [[ "$origin" != "$url" ]]; then
-    git -C "$dir" remote set-url origin "$url" || _gitsrc_fail 1 "could not set $dir's origin to $url"
-    echo "$alias: origin -> $url"
+    # only a clone of the old URL (any form of it) follows; an origin set otherwise is its own (a
+    # repo made in place and pushed by hand, gh repo create's)
+    gitsrc_url_norm "$origin"; o="$REPLY"
+    gitsrc_url_norm "$old"
+    if [[ "$o" == "$REPLY" ]]; then
+      git -C "$dir" remote set-url origin "$url" || _gitsrc_fail 1 "could not set $dir's origin to $url"
+      echo "$alias: origin -> $url"
+    else
+      gitsrc_url_norm "$url"
+      [[ "$o" == "$REPLY" ]] || echo "$alias: origin is $origin, not $old: left alone"
+    fi
   fi
 }
 

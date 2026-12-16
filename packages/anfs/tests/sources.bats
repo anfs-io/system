@@ -215,7 +215,21 @@ entries() {
   run gitsrc_set_url a git@github.com:me/a.git
   [ "${lines[1]}" = "a: origin -> git@github.com:me/a.git" ]
   [ "$(git -C "$T/repos/a" remote get-url origin)" = git@github.com:me/a.git ]
-  # a local source (linked, as onboard's repo step leaves it), published: its link stays
+  # an origin that is not the old URL is its own: left, said; one that is the new URL already, silent
+  git -C "$T/repos/a" remote set-url origin file:///elsewhere/a.git
+  run gitsrc_set_url a https://github.com/me/a2
+  [ "${lines[1]}" = "a: origin is file:///elsewhere/a.git, not git@github.com:me/a.git: left alone" ]
+  [ "$(git -C "$T/repos/a" remote get-url origin)" = file:///elsewhere/a.git ]
+  run gitsrc_set_url a file:///elsewhere/a.git
+  [ "$output" = "Source a: https://github.com/me/a2 -> file:///elsewhere/a.git" ]
+  # a repo made in place (the source's directory itself, onboard's), its origin pushed to: as it is
+  yml "$GITSRC_USER_LIST" "file:///x/a.git a" "$T/repos/p p"
+  mkdir -p "$T/repos/p"; git -C "$T/repos/p" init -q
+  git -C "$T/repos/p" remote add origin git@github.com:me/p.git
+  run gitsrc_set_url p git@github.com:me/p.git
+  [ "$output" = "Source p: $T/repos/p -> git@github.com:me/p.git" ]
+  # a local source (linked), published: its link stays
+  yml "$GITSRC_USER_LIST" "file:///x/a.git a" "$T/work/l l"
   ln -s "$T/work/l" "$T/repos/l"
   run gitsrc_set_url l git@github.com:me/l.git
   [ "${lines[1]}" = "l: a link to $T/work/l, not a clone: its origin is left alone" ]

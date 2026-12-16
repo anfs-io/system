@@ -84,8 +84,9 @@ goes), then write your repo's `packages/anfs/home/.config/anfs/user.yml` from it
 
 **Changing a source's URL.** `anfs src set-url <alias> <url>` rewrites your list's entry in one
 write, its place and `active:` kept (an old-format `user.list` is refused with the convert message;
-a source only `system.yml` lists is not edited). A clone's origin follows a git URL; a source
-whose directory is a link to a checkout elsewhere keeps its origin; a directory is linked.
+a source only `system.yml` lists is not edited). A clone of the old URL has its origin follow a
+git URL (another origin is its own: left, and said); a source whose directory is a link to a
+checkout elsewhere keeps its origin; a directory is linked.
 
 **Renaming a source.** `anfs src rename [-n] <old> <new>` gives a source another alias and takes
 everything the host keeps about it along (`lib/anfs/rename.sh`): the clone (`sources/<old>` to
