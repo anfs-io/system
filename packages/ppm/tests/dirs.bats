@@ -1,0 +1,149 @@
+#!/usr/bin/env bats
+# The directories ppm made (anfs-ii85): linking a package records each directory it had to make
+# ($PPM_STATE_HOME/dirs), a hook may record its own (ppm_dirs_made), and a remove takes away those
+# of them that are empty then, deepest first: never one that was there before, one that holds
+# anything, or an XDG base directory (~/.config, ~/.local/lib...). Found by anfs-khyn's lifecycle
+# run 3: implode left ~/.config/opm, ~/.config/wsm, ~/.local/lib/vsm.d, ~/.local/lib/wsm.d.
+# ppm's libs and anfs's are sourced from this clone, with $HOME, every XDG dir, the sources and the
+# state in the temp dir.
+# Run: bats packages/ppm/tests/dirs.bats
+
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
+
+teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
+
+setup() {
+  local lib="$BATS_TEST_DIRNAME/../home/.local/lib/ppm"
+  local anfs="$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs"
+
+  mkdir -p "$BATS_TEST_TMPDIR/home"
+  export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+  export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
+  export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
+  GITSRC_USER_LIST="$BATS_TEST_TMPDIR/user.list"
+  GITSRC_SYSTEM_LIST="$BATS_TEST_TMPDIR/system.list"
+  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_LINK_LOCAL=false
+  # user (the person's) first, then core: user layers over core
+  printf 'file:///x/user.git  user\n' > "$GITSRC_USER_LIST"
+  printf 'file:///x/core.git  core\n' > "$GITSRC_SYSTEM_LIST"
+  PPM_STATE_HOME="$XDG_STATE_HOME/ppm"
+  PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
+  export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
+  mkdir -p "$PPM_INSTALLED_DIR"
+  export ANFS_LOG=off
+  CLI_TOOL=ppm
+
+  # shellcheck source=/dev/null
+  source "$anfs/sources.sh"
+  source "$anfs/resolve.sh"
+  source "$anfs/cli.sh"
+  source "$anfs/log.sh"
+  source "$anfs/callbacks.sh"
+  source "$anfs/link.sh"
+  source "$anfs/manifest.sh"
+  source "$anfs/files.sh"
+  source "$lib/core.sh"
+  source "$anfs/platform.sh"
+  source "$lib/platform.sh"
+  source "$lib/packages.sh"
+  source "$lib/file.sh"
+  source "$lib/installer.sh"
+  source "$lib/implode.sh"
+
+  collect_repos() {
+    anfs_sources packages
+    REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
+    REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
+  }
+  is_repo_name() { [[ -d "$ANFS_SOURCES_HOME/$1/packages" ]]; }
+  update_ppm_if_needed() { :; }
+  update_brew_if_needed() { :; }
+  brew_missing() { :; }
+  cask_missing() { :; }
+  system_pkg_missing() { :; }
+
+  config=false force=false reinstall=false skip_deps=false yes=true dry_run=false
+  DIRS="$PPM_STATE_HOME/dirs"
+  # core/opm: deep new directories, one under ~/.local/lib (a base dir, made here too)
+  pkg core opm
+  file core opm .config/opm/opm.env opm
+  file core opm .local/lib/vsm.d/opm.sh opm
+  # core/sh and core/tools share ~/.config/sh/20-tools
+  pkg core sh
+  file core sh .config/sh/20-tools/sh.sh sh
+  pkg core tools
+  file core tools .config/sh/20-tools/tools.sh tools
+}
+
+pkg() { mkdir -p "$ANFS_SOURCES_HOME/$1/packages/$2"; echo "version: 0.1.0" > "$ANFS_SOURCES_HOME/$1/packages/$2/package.yml"; }
+file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3")"; echo "$4" > "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3"; }
+
+@test "install records the directories linking made; remove takes them away, not the base dirs" {
+  cmd_install core/opm >/dev/null
+  grep -qx .config/opm "$DIRS"
+  grep -qx .local/lib/vsm.d "$DIRS"
+  run remover core/opm
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.config/opm" ] && [ ! -e "$HOME/.local/lib/vsm.d" ]
+  [ -d "$HOME/.config" ] && [ -d "$HOME/.local/lib" ]
+  ! grep -qx .config/opm "$DIRS"
+}
+
+@test "a directory that was there before stays, empty or not" {
+  mkdir -p "$HOME/.config/opm"
+  cmd_install core/opm >/dev/null
+  ! grep -qx .config/opm "$DIRS"
+  remover core/opm >/dev/null
+  [ -d "$HOME/.config/opm" ]
+  [ ! -e "$HOME/.local/lib/vsm.d" ]
+}
+
+@test "a directory that holds anything stays (and is still ppm's, for a later remove)" {
+  cmd_install core/opm >/dev/null
+  echo mine > "$HOME/.config/opm/mine"
+  remover core/opm >/dev/null
+  [ -f "$HOME/.config/opm/mine" ]
+  grep -qx .config/opm "$DIRS"
+}
+
+@test "a directory two packages link into goes with the last of them" {
+  cmd_install core/sh >/dev/null
+  cmd_install core/tools >/dev/null
+  remover core/sh >/dev/null
+  [ -L "$HOME/.config/sh/20-tools/tools.sh" ]
+  remover core/tools >/dev/null
+  [ ! -e "$HOME/.config/sh" ]
+}
+
+@test "a reinstall (-r) keeps the directories" {
+  cmd_install core/opm >/dev/null
+  reinstall=true run cmd_install core/opm
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/.config/opm/opm.env" ]
+  grep -qx .config/opm "$DIRS"
+}
+
+@test "a hook's own directories: ppm_dirs_missing before, ppm_dirs_made after, ppm_prune_dirs on remove" {
+  mkdir -p "$HOME/.config/systemd"
+  local made
+  made=$(ppm_dirs_missing .config/systemd/user/sockets.target.wants)
+  [ "$made" = $'.config/systemd/user/sockets.target.wants\n.config/systemd/user' ]
+  mkdir -p "$HOME/.config/systemd/user/sockets.target.wants"
+  ppm_dirs_made $made
+  ppm_prune_dirs .config/systemd/user/sockets.target.wants
+  [ ! -e "$HOME/.config/systemd/user" ]
+  [ -d "$HOME/.config/systemd" ]
+}
+
+@test "implode: what remove left for a package removed earlier (a stack's) is gone too" {
+  cmd_install core/opm >/dev/null
+  echo x > "$HOME/.config/opm/later"
+  remover core/opm >/dev/null
+  rm "$HOME/.config/opm/later"
+  yes=true run cmd_implode
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.config/opm" ]
+}

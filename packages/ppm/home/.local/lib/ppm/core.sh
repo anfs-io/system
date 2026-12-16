@@ -63,6 +63,61 @@ remove_from_file() {
   done
 }
 
+# --- The directories ppm made (anfs-ii85) ---
+#
+# $PPM_STATE_HOME/dirs lists them, relative to $HOME, one per line: what linking a package had to
+# make (stow_package), and what a hook made and said so (ppm_dirs_made). A remove takes away those
+# that are empty then (ppm_prune_dirs): never one that was there before, one that holds anything,
+# or an XDG base directory. Hooks may call all three (core/podman's systemd wants directory).
+
+PPM_BASE_DIRS=" .config .cache .local .local/bin .local/lib .local/share .local/state "
+
+# The directories among <rel>... and their parents that are not there yet, one per line, deepest
+# first. Usage: made=$(ppm_dirs_missing <rel dir>...)   (before making them)
+ppm_dirs_missing() {
+  local d
+  for d in "$@"; do
+    while [[ -n "$d" && "$d" != . && ! -d "$HOME/$d" ]]; do
+      printf '%s\n' "$d"
+      if [[ "$d" == */* ]]; then d="${d%/*}"; else d=""; fi
+    done
+  done
+}
+
+# Record <rel dir>... as ppm's, each one that is a directory now (not a link). Usage: ppm_dirs_made $made
+ppm_dirs_made() {
+  [[ -n "${PPM_STATE_HOME:-}" ]] || return 0
+  local d f="$PPM_STATE_HOME/dirs"
+  for d in "$@"; do
+    [[ -n "$d" && -d "$HOME/$d" && ! -L "$HOME/$d" ]] || continue
+    [[ "$PPM_BASE_DIRS" != *" $d "* ]] || continue
+    if [[ -f "$f" ]] && grep -qxF -- "$d" "$f"; then continue; fi
+    mkdir -p "$PPM_STATE_HOME"
+    printf '%s\n' "$d" >> "$f"
+  done
+}
+
+# Remove each of <rel dir>... and then its parents, while each is ppm's (recorded), empty and no
+# base directory; the removed ones leave the record. Usage: ppm_prune_dirs <rel dir>...
+ppm_prune_dirs() {
+  local f="${PPM_STATE_HOME:-}/dirs" d gone="" tmp
+  [[ -n "${PPM_STATE_HOME:-}" && -f "$f" ]] || return 0
+  for d in "$@"; do
+    while [[ -n "$d" && "$d" != . && "$PPM_BASE_DIRS" != *" $d "* ]]; do
+      grep -qxF -- "$d" "$f" || break
+      rmdir "$HOME/$d" 2>/dev/null || break
+      gone="$gone$d"$'\n'
+      if [[ "$d" == */* ]]; then d="${d%/*}"; else d=""; fi
+    done
+  done
+  [[ -n "$gone" ]] || return 0
+  tmp=$(mktemp "${TMPDIR:-/tmp}/ppm-dirs.XXXXXX")
+  printf '%s' "$gone" > "$tmp"
+  grep -vxF -f "$tmp" "$f" > "$f.new" || true
+  mv -f "$f.new" "$f"
+  rm -f "$tmp"
+}
+
 _string_in_file() {
   local string="$1" file="$2"
   grep -qxF "$string" "$file" 2>/dev/null

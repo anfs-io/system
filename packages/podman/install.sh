@@ -6,10 +6,30 @@ install_linux() {
   # Podman API socket for docker-compatible clients (dockge, dev containers, testcontainers)
   if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
     _podman_user_bus || return
+    # the wants directory enabling makes is ppm's (ppm_dirs_made), so remove takes it away when
+    # empty; one that was there before is never touched (anfs-ii85)
+    local made=""
+    ! declare -F ppm_dirs_missing >/dev/null || made=$(ppm_dirs_missing "$(_podman_wants_rel)")
     systemctl --user enable --now podman.socket
+    # shellcheck disable=SC2086
+    ! declare -F ppm_dirs_made >/dev/null || ppm_dirs_made $made
   else
     user_message "No systemd user session, so the podman API socket was not enabled.\nRun 'podman system service --time=0 &' when a docker-compatible client needs it."
   fi
+}
+
+# What install_linux enabled: the API socket, disabled and stopped; the wants directory the install
+# made, when nothing else is in it (anfs-ii85). Nothing without a user manager (nothing was enabled).
+remove_linux() {
+  command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1 || return 0
+  systemctl --user disable --now podman.socket >/dev/null 2>&1 || true
+  ! declare -F ppm_prune_dirs >/dev/null || ppm_prune_dirs "$(_podman_wants_rel)"
+}
+
+# The user's sockets.target.wants, relative to $HOME (where ppm records the directories it made)
+_podman_wants_rel() {
+  local d="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/sockets.target.wants"
+  echo "${d#"$HOME"/}"
 }
 
 # The user's D-Bus (anfs-fn05). apt installs dbus-user-session (this package's) while the user's

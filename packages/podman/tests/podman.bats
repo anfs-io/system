@@ -27,6 +27,9 @@ case "$1" in
   show-environment) [[ ! -e "$STUB/no-manager" ]] ;;
   is-active) [[ "$(cat "$STUB/dbus" 2>/dev/null || echo inactive)" == active ]] && echo active || { echo inactive; exit 3; } ;;
   start) [[ "$2" != dbus.socket || -e "$STUB/no-start" ]] || echo active > "$STUB/dbus"; [[ ! -e "$STUB/no-start" ]] ;;
+  # enable makes the wants link (and its directories), disable takes the link away, as systemd does
+  enable) w="$XDG_CONFIG_HOME/systemd/user/sockets.target.wants"; mkdir -p "$w"; ln -sf /usr/lib/systemd/user/podman.socket "$w/podman.socket" ;;
+  disable) rm -f "$XDG_CONFIG_HOME/systemd/user/sockets.target.wants/podman.socket" ;;
   *) exit 0 ;;
 esac
 SH
@@ -89,4 +92,45 @@ hook() {
   grep -qx 'pasta_options = \["--map-host-loopback", "169.254.1.3"\]' "$pkg/home/$conf"
   # not podman's own --map-guest-addr 169.254.1.2, which maps to the host's address
   not grep -q '169.254.1.2"' "$pkg/home/$conf"
+}
+
+# A hook as ppm runs it, with ppm's helpers (lib/ppm/core.sh) and its state in the temp dir
+ppm_hook() {
+  PPM_STATE_HOME="$HOME/.local/state/ppm" bash -c 'source "$2/../ppm/home/.local/lib/ppm/core.sh"
+    user_message() { printf "msg: %b\n" "$*"; }; ppm_fail() { printf "FAIL: %s\n" "$*"; return 1; }
+    source "$2/install.sh"; _podman_subids() { :; }; "$1"' _ "$1" "$BATS_TEST_DIRNAME/.."
+}
+
+@test "remove: podman.socket disabled and stopped; the wants directories the install made are gone (anfs-ii85)" {
+  echo active > "$STUB/dbus"
+  mkdir -p "$XDG_CONFIG_HOME/systemd"
+  run ppm_hook install_linux
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qx "systemctl --user enable --now podman.socket" "$STUB/log"
+  [ -L "$XDG_CONFIG_HOME/systemd/user/sockets.target.wants/podman.socket" ]
+  run ppm_hook remove_linux
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qx "systemctl --user disable --now podman.socket" "$STUB/log"
+  [ ! -e "$XDG_CONFIG_HOME/systemd/user" ]
+  [ -d "$XDG_CONFIG_HOME/systemd" ]   # there before
+}
+
+@test "remove: a wants directory that was there before, or holds another unit, stays" {
+  echo active > "$STUB/dbus"
+  mkdir -p "$XDG_CONFIG_HOME/systemd/user/sockets.target.wants"
+  ppm_hook install_linux >/dev/null
+  ppm_hook remove_linux >/dev/null
+  [ -d "$XDG_CONFIG_HOME/systemd/user/sockets.target.wants" ]
+  rm -rf "$XDG_CONFIG_HOME/systemd"
+  ppm_hook install_linux >/dev/null
+  touch "$XDG_CONFIG_HOME/systemd/user/sockets.target.wants/other.socket"
+  ppm_hook remove_linux >/dev/null
+  [ -e "$XDG_CONFIG_HOME/systemd/user/sockets.target.wants/other.socket" ]
+}
+
+@test "remove with no user manager: nothing asked of systemd, no failure" {
+  touch "$STUB/no-manager"
+  run ppm_hook remove_linux
+  [ "$status" -eq 0 ]
+  not grep -q "disable" "$STUB/log"
 }

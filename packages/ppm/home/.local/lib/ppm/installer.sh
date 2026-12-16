@@ -434,11 +434,24 @@ _remove_layer() {
     _remove_declared_resources "$repo_name" "$pkg_name"
     _remove_installed_deps "$repo_name" "$pkg_name" "$pkg_dir"
     _backup_restore "$repo_name/$pkg_name"
+    _ppm_prune_layer_dirs "$repo_name" "$pkg_name"
     _ppm_emit_removed "$repo_name" "$pkg_name" meta_mark_removed "$repo_name" "$pkg_name"
     ! declare -F anfs_callback_unregister >/dev/null || anfs_callback_unregister ppm "$repo_name/$pkg_name"
     ! declare -F _ppm_by_drop_dep >/dev/null || _ppm_by_drop_dep "$repo_name/$pkg_name"
     PPM_REMOVED+=("$repo_name/$pkg_name")
   fi
+}
+
+# The directories ppm made that a removed layer's links sat in, now empty: gone (ppm_prune_dirs,
+# lib/ppm/core.sh; anfs-ii85). Read from its tracker, before it is dropped.
+_ppm_prune_layer_dirs() {
+  declare -F ppm_prune_dirs >/dev/null || return 0
+  local rel
+  local -a dirs=()
+  while IFS= read -r rel; do
+    [[ "$rel" != */* ]] || dirs+=("${rel%/*}")
+  done < <(meta_installed_files "$1" "$2"; meta_installed_links "$1" "$2" | cut -f1)
+  [[ ${#dirs[@]} -eq 0 ]] || ppm_prune_dirs "${dirs[@]}"
 }
 
 # --- Events (lib/anfs/events.sh's anfs_publish, when ppm sourced it; install.sh does not) ---
@@ -912,6 +925,17 @@ stow_package() {
       "${PPM_CURRENT_PACKAGE:-$pkg_dir}" "$bad" >&2
     return 1
   fi
+  # The directories placing these will make, recorded as ppm's once made (ppm_dirs_made)
+  local parents="" made=""
+  while IFS=$'\t' read -r kind class rel why; do
+    [[ "$rel" == */* && "$class" != skip ]] || continue
+    parents="$parents${rel%/*}"$'\n'
+  done <<< "$_PPM_PLAN"
+  if [[ -n "$parents" ]] && declare -F ppm_dirs_missing >/dev/null; then
+    while IFS= read -r rel; do
+      [[ -z "$rel" ]] || made="$made$(ppm_dirs_missing "$rel")"$'\n'
+    done < <(printf '%s' "$parents" | sort -u)
+  fi
   # A lower layer's links this one replaces: no longer that layer's
   while IFS=$'\t' read -r rel why; do
     [[ -n "$rel" ]] || continue
@@ -938,6 +962,10 @@ stow_package() {
       *) anfs_link_one "$why" "$HOME/$rel" || return 1 ;;
     esac
   done <<< "$_PPM_PLAN"
+
+  if [[ -n "${made//$'\n'/}" ]] && declare -F ppm_dirs_made >/dev/null; then
+    while IFS= read -r rel; do [[ -z "$rel" ]] || ppm_dirs_made "$rel"; done <<< "$made"
+  fi
 
   # What this layer placed, for the tracker and for the layers below it
   STOWED_FILES=$(printf '%s' "$ANFS_MF_LINKS" | grep -vxF -f "$PPM_SKIP_FILE" || true)

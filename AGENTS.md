@@ -1719,6 +1719,14 @@ Available functions packages can call from their hooks:
   (`bash`, `zsh`), only when `<name>` is `PPM_LOGIN_SHELL` (below, Shell Integration).
 - `anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" <function> [--on <event>...]` — call from
   `post_install` to hear about every later run (below).
+- `ppm_dirs_missing <dir>...`, `ppm_dirs_made <dir>...`, `ppm_prune_dirs <dir>...` (dirs relative
+  to `$HOME`) — the directories ppm made (`$PPM_STATE_HOME/dirs`). Linking records each directory
+  it had to make, and removing a package removes those its links sat in once they are empty
+  (deepest first, up the parents); implode, every one left. Never one that was there before, one
+  that holds anything, or an XDG base directory (`~/.config`, `~/.local/{bin,lib,share,state}`,
+  `~/.cache`). A hook that makes its own: `made=$(ppm_dirs_missing <dir>)` before, `ppm_dirs_made
+  $made` after, `ppm_prune_dirs <dir>` in its remove hook (core/podman's systemd wants directory;
+  anfs-ii85).
 
 ### Post-run Callbacks
 

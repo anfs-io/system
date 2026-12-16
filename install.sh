@@ -419,6 +419,8 @@ setup_known_hosts() {
 stow_base() {
   local pkg dir
   local force=false   # read by stow_package
+  # where stow_package records the directories it makes (ppm_dirs_made), as ppm's own runs do
+  local PPM_STATE_HOME="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}"
   for pkg in $ANFS_BASE_PACKAGES; do
     dir="$ANFS_REPO_DIR/packages/$pkg"
     _reset_skip_file

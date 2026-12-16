@@ -69,6 +69,13 @@ cmd_implode() {
   # Links into the sources that no tracker knew about (a tracker lost, a file moved by hand)
   _implode_sweep_links
   _implode_prune_dirs "$tracked_dirs"
+  # and every other directory ppm made that is empty now (a stack's package removed before, whose
+  # directory still held something then: anfs-ii85)
+  if [[ -f "$PPM_STATE_HOME/dirs" ]] && declare -F ppm_prune_dirs >/dev/null; then
+    local -a made=()
+    while IFS= read -r rel; do [[ -z "$rel" ]] || made+=("$rel"); done < <(sort -r "$PPM_STATE_HOME/dirs")
+    [[ ${#made[@]} -eq 0 ]] || ppm_prune_dirs "${made[@]}"
+  fi
 
   for dir in "$PPM_STATE_HOME" "$PPM_DATA_HOME" "$PPM_CACHE_HOME" "$PPM_CONFIG_HOME" "$PPM_LIB_DIR" "$PPM_EXT_DIR"; do
     [[ -e "$dir" ]] || continue
