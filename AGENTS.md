@@ -1176,8 +1176,9 @@ the caller's `container.yml` (`toolkit: read|write`, pcm above).
   `anfs rpc`, any tool's `implode`.
 - **A tool outside the toolkit, declared by its own package** (anfs-skck: stack/chorus for the
   ui's Items pages): `meta: {rpc: {tool: chorus, read: [list, show, "project list"], write:
-  [state, set]}}`. Only the package of that name may declare it (stack/x cannot widen chorus,
-  nor anyone a toolkit tool), installed (`installed` or `outdated`). Its verbs are explicit: the
+  [state, set]}}`. Only the package of that name may declare it, or the package that ships it
+  (its ppm tracker records the link `.local/bin/<tool>`, which one package alone can own:
+  stack/tailscale's `tsm`); stack/x cannot widen chorus, nor anyone a toolkit tool; installed (`installed` or `outdated`). Its verbs are explicit: the
   verb is `run[1]` (a group's, `"project list"`, `run[1]` and `run[2]`) with no option before it,
   a read as declared (read grant) or a write (write grant only); anything else from that tool is
   `{"error":"refused: chorus <verb> is not in its package's meta.rpc"}` under either grant. The

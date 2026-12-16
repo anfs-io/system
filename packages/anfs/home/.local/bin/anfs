@@ -877,7 +877,8 @@ _tilde() { anfs_display "$1"; }
 #
 # A tool outside the toolkit (stack's chorus) is reachable when its own package declares it,
 # with its verbs explicit: meta: {rpc: {tool: chorus, read: [list, show], write: [state, set]}}.
-# Only the package of that name may (a package cannot widen another tool, nor a toolkit tool); a
+# Only the package of that name may, or the package that ships it (its tracker records the link
+# .local/bin/<tool>: stack/tailscale's tsm); a package cannot widen another tool, nor a toolkit tool; a
 # verb is argv[1] (or "group verb", argv[1] and [2]), with no option before it; anything else
 # from that tool is refused under either grant. The declarations are `ppm list --meta rpc`'s,
 # installed packages only, cached in $ANFS_STATE_HOME/rpc/tools and read again when ppm's
@@ -937,30 +938,45 @@ _rpc_declared() {
   RPC_DECL_LOADED=1
   declare -gA RPC_DECL_READ=() RPC_DECL_WRITE=()
   local cache="$ANFS_STATE_HOME/rpc/tools" tracker="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"
-  local tool rv wv
+  local tool rv wv line
   if [[ ! -f "$cache" ]] || { [[ -d "$tracker" ]] && [[ -n "$(find "$tracker" -newer "$cache" -print -quit 2>/dev/null)" ]]; }; then
     _rpc_declared_build "$cache" || return 0
   fi
-  while IFS=$'\t' read -r tool rv wv; do
+  # Split by hand: read would fold an empty field (no reads) and take the writes for reads
+  while IFS= read -r line; do
+    tool=${line%%$'\t'*} line=${line#*$'\t'}
+    rv=${line%%$'\t'*} wv=${line#*$'\t'}
     [[ "$tool" =~ ^[a-z][a-z0-9-]*$ && " anfs $ANFS_TOOLS " != *" $tool "* ]] || continue
     RPC_DECL_READ[$tool]=" $rv " RPC_DECL_WRITE[$tool]=" $wv "
   done < "$cache"
 }
 
-# Write the cache: one line per installed package that declares meta.rpc for its own name,
-# "tool<TAB>read verbs<TAB>write verbs" (space-separated; "group verb" as group:verb)
+# Write the cache: one line per installed package that declares meta.rpc for its own name, or for
+# a tool it ships (its tracker, ppm's record of the links it made, has .local/bin/<tool>: only one
+# package can own that link), "tool<TAB>read verbs<TAB>write verbs" (space-separated; "group
+# verb" as group:verb)
 _rpc_declared_build() {
-  local cache="$1" json
+  local cache="$1" json rows pkg tool rv wv
+  local tracker="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"
   [[ -x "$ANFS_BIN_DIR/ppm" ]] || return 1
   json=$(ANFS_LOG=off "$ANFS_BIN_DIR/ppm" list --meta rpc --json </dev/null 2>/dev/null) || return 1
   mkdir -p "${cache%/*}"
-  printf '%s' "$json" | yq -p json -o tsv '
+  # | between the fields: read folds empty tab-separated ones (no reads would shift the writes)
+  rows=$(printf '%s' "$json" | yq -p json -r '
     .[] | select(.status == "installed" or .status == "outdated") | . as $p
-    | (.value | from_yaml) as $v | select(($v | tag) == "!!map" and $v.tool == ($p.package | sub(".*/"; "")))
-    | [$v.tool,
+    | (.value | from_yaml) as $v | select(($v | tag) == "!!map" and ($v.tool | tag) == "!!str")
+    | [$p.package, $v.tool,
        ([($v.read // [])[] | tostring | sub(" +"; ":")] | join(" ")),
-       ([($v.write // [])[] | tostring | sub(" +"; ":")] | join(" "))]' > "$cache.$$" 2>/dev/null ||
-    { rm -f "$cache.$$"; return 1; }
+       ([($v.write // [])[] | tostring | sub(" +"; ":")] | join(" "))] | join("|")' 2>/dev/null) || return 1
+  while IFS='|' read -r pkg tool rv wv; do
+    [[ -n "$pkg" && "$tool" =~ ^[a-z][a-z0-9-]*$ ]] || continue
+    if [[ "$tool" != "${pkg##*/}" ]]; then
+      [[ "$pkg" == */* && -f "$tracker/$pkg.yml" ]] || continue
+      [[ -n "$(TOOL=".local/bin/$tool" yq '.files[] | select(. == strenv(TOOL))' "$tracker/$pkg.yml" 2>/dev/null)" ]] ||
+        continue
+    fi
+    printf '%s\t%s\t%s\n' "$tool" "$rv" "$wv"
+  done <<< "$rows" > "$cache.$$" || { rm -f "$cache.$$"; return 1; }
   mv "$cache.$$" "$cache"
 }
 

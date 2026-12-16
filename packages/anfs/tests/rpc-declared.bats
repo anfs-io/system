@@ -117,3 +117,27 @@ rpc() { "$ANFS" rpc "$@"; }
   run rpc <<<'{"run":["chorus","list"]}'
   [ "$output" = '{"error":"chorus is not installed"}' ]
 }
+
+@test "a package may declare a tool it ships (its tracker links .local/bin/<tool>), not one it does not" {
+  cat > "$META" <<'J'
+[{"package":"stack/tailscale","status":"installed","value":"{\"tool\":\"tsm\",\"read\":[\"serve list\"]}"},
+ {"package":"stack/thief","status":"installed","value":"{\"tool\":\"chorus\",\"read\":[\"lint\"],\"write\":[]}"},
+ {"package":"stack/wr","status":"installed","value":"{\"tool\":\"wrt\",\"write\":[\"set\"]}"}]
+J
+  printf 'files:\n  - ".local/bin/tsm"\n' > "$HOME/.local/state/ppm/installed/stack/tailscale.yml"
+  printf 'files:\n  - ".local/bin/other"\n' > "$HOME/.local/state/ppm/installed/stack/thief.yml"
+  printf 'files:\n  - ".local/bin/wrt"\n' > "$HOME/.local/state/ppm/installed/stack/wr.yml"
+  for t in tsm wrt; do
+    printf '#!/usr/bin/env bash\nprintf "[\\"%%s\\"" "%s"; for a; do printf ",\\"%%s\\"" "$a"; done; echo "]"\n' "$t" > "$BIN/$t"
+    chmod +x "$BIN/$t"
+  done
+  run rpc <<<'{"run":["tsm","serve","list"]}'
+  [ "$output" = '{"exit":0,"data":["tsm","--json","serve","list"]}' ]
+  run rpc <<<'{"run":["tsm","join"]}'
+  [[ "$output" == '{"error":"refused: tsm join is not in its package'*'meta.rpc"}' ]]
+  run rpc --grant write <<<'{"run":["chorus","lint"]}'
+  [[ "$output" == '{"error":"not a toolkit tool: chorus'* ]]
+  # no reads: the write stays a write (refused under the read grant)
+  run rpc <<<'{"run":["wrt","set"]}'
+  [ "$output" = '{"error":"refused: a write request (set) under --grant read"}' ]
+}
