@@ -656,6 +656,15 @@ _gitsrc_alias_of() {
 
 # `src add [--top] [--inactive] <url> [alias]`: an entry in your list, at its end (--top: its
 # start); --inactive writes active: false
+# A local path is used in place, so it must have files: a bare repository (a push target, say)
+# has none, and linking it finds nothing in it. Refused, with the file:// URL that clones it.
+_gitsrc_not_bare() {
+  local p
+  [[ "$(git -C "$1" rev-parse --is-bare-repository 2>/dev/null)" == true ]] || return 0
+  p=$(cd -- "$1" && pwd)
+  _gitsrc_fail 1 "$1 is a bare git repository, with no files to use in place: give it as file://$p to clone it"
+}
+
 gitsrc_add() {
   local top=false inactive=false
   while [[ "${1:-}" == --top || "${1:-}" == --inactive ]]; do
@@ -673,6 +682,7 @@ gitsrc_add() {
     path="$url"
     [[ "$path" != "~"* ]] || path="$HOME${path:1}"
     [[ -d "$path" ]] || _gitsrc_fail 1 "$url is neither a git URL nor a directory"
+    _gitsrc_not_bare "$path"
     [[ "$url" == /* || "$url" == "~"* ]] || url=$(cd -- "$url" && pwd)
     url="${url%/}"
     [[ -n "$url" ]] || url=/
@@ -758,6 +768,7 @@ gitsrc_set_url() {
     path="$url"
     [[ "$path" != "~"* ]] || path="$HOME${path:1}"
     [[ -d "$path" ]] || _gitsrc_fail 1 "$url is neither a git URL nor a directory"
+    _gitsrc_not_bare "$path"
     [[ "$url" == /* || "$url" == "~"* ]] || url=$(cd -- "$url" && pwd)
     url="${url%/}"
     [[ -n "$url" ]] || url=/
@@ -892,6 +903,7 @@ gitsrc_add_own() {
   if [[ "$url" == "~"* ]]; then url="$HOME${url:1}"; fi
   if ! gitsrc_is_git_url "$url"; then
     [[ -d "$url" ]] || { _gitsrc_err "$url is neither a git URL nor a directory"; return 1; }
+    _gitsrc_not_bare "$url"
     alias="$fb"
     if gitsrc_own_alias "$url" "$url"; then alias="$REPLY"; else _gitsrc_own_warn "$url" "$fb"; fi
     gitsrc_add --top "$url" "$alias" >&2

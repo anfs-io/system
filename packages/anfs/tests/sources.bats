@@ -444,6 +444,23 @@ entries() {
   not grep -q nope "$GITSRC_USER_LIST"
 }
 
+@test "add, add_own: a bare repository is refused, with the file:// URL that clones it (no working tree to use in place)" {
+  url=$(remote bare)
+  bare="${url#file://}"
+  run gitsrc_add "$bare" lc
+  [ "$status" -eq 1 ]
+  [ "$output" = "tool: $bare is a bare git repository, with no files to use in place: give it as $url to clone it" ]
+  [ ! -e "$T/repos/lc" ]
+  not grep -q lc "$GITSRC_USER_LIST"
+  run gitsrc_add_own "$bare"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"is a bare git repository"*"give it as $url to clone it"* ]]
+  [ ! -e "$T/repos/user" ]
+  # its file:// URL is cloned
+  run gitsrc_add "$url" lc
+  [ "$status" -eq 0 ]
+}
+
 @test "add, remove: no Error: lines; a usage error is 64 (anfs_fail when log.sh is loaded)" {
   run gitsrc_add
   [ "$status" -eq 64 ]

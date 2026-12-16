@@ -317,6 +317,29 @@ record_existing_homes() {
   bootstrap_set checked_homes "$(echo $ANFS_TOOL_HOMES)"
 }
 
+# Linux: a Homebrew prefix with no Homebrew in it that this user can write (a person made it for
+# them, as brew_prefix_ask says). Homebrew's installer needs no sudo for that prefix, so it counts
+# as created. macOS's installer needs sudo whatever is there.
+brew_prefix_writable() {
+  [[ "$(platform)" != macos ]] || return 1
+  local p
+  for p in $PPM_BREW_PREFIXES; do
+    [[ "$p" != */opt/homebrew ]] || continue
+    [[ -d "$p" && -w "$p" ]] && return 0
+  done
+  return 1
+}
+
+# What to ask an admin when the prefix needs sudo: on Linux, what makes it done (the prefix, owned
+# by this user; a rerun then installs Homebrew into it with no sudo). Empty on macOS (the default).
+brew_prefix_ask() {
+  [[ "$(platform)" != macos ]] || return 0
+  local p user
+  for p in $PPM_BREW_PREFIXES; do [[ "$p" == */opt/homebrew ]] || break; done
+  user=$(id -un)
+  echo "Installing Homebrew needs sudo; ask an admin to create the Homebrew prefix for $user: sudo mkdir -p $p && sudo chown -R $user ${p%/*} (then run this again)"
+}
+
 # Install Homebrew if needed, load its environment, and make sure the base tools are present.
 # Only the owner of the installation installs anything; other users are told what to ask for.
 setup_brew() {
@@ -324,7 +347,9 @@ setup_brew() {
   prefix=$(brew_prefix)
 
   if [[ -z "$prefix" ]]; then
-    _system_sudo "create the Homebrew prefix" || die "sudo is required to install Homebrew"
+    if ! brew_prefix_writable; then
+      _system_sudo "create the Homebrew prefix" "$(brew_prefix_ask)" || die "sudo is required to install Homebrew"
+    fi
     info "Installing Homebrew; $(id -un) will own it"
     NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" </dev/null
     prefix=$(brew_prefix)
