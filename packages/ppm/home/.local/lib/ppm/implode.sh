@@ -82,7 +82,9 @@ cmd_implode() {
     echo "Deleting ${dir/#$HOME/~}"
     rm -rf "${dir:?}"
   done
-  rm -f "$BIN_DIR/ppm"
+  # ppm's own link, as paths.sh places it (ANFS_BIN_DIR): never $BIN_DIR, which a shell's rc exports
+  # as the real ~/.local/bin and a test sourcing this file inherits (anfs-ycgo)
+  rm -f "$HOME/.local/bin/ppm"
   rm -f "${TMPDIR:-/tmp}"/ppm-messages.* 2>/dev/null || true
   echo "ppm imploded. Open a new shell: this one still has ppm's functions loaded."
 }

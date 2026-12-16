@@ -11,6 +11,7 @@ load ../../anfs/tests/not
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
+unset BIN_DIR "${!PPM_@}" "${!PCM_@}" "${!PSM_@}" "${!WSM_@}"  # nor a shell's: implode removes under them (anfs-ycgo)
 
 teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
 
@@ -147,4 +148,15 @@ file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3")"; echo
   yes=true run cmd_implode
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/.config/opm" ]
+}
+
+@test "implode removes ppm's own link in ~/.local/bin, never \$BIN_DIR's: a shell's BIN_DIR is the real one (anfs-ycgo)" {
+  # the host's zsh/bash rc exports BIN_DIR=~/.local/bin; here a decoy outside the test HOME
+  mkdir -p "$BATS_TEST_TMPDIR/host-bin" "$HOME/.local/bin"
+  ln -s /nonexistent/ppm "$BATS_TEST_TMPDIR/host-bin/ppm"
+  ln -s /nonexistent/ppm "$HOME/.local/bin/ppm"
+  BIN_DIR="$BATS_TEST_TMPDIR/host-bin" yes=true run cmd_implode
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -L "$BATS_TEST_TMPDIR/host-bin/ppm" ]
+  [ ! -L "$HOME/.local/bin/ppm" ]
 }

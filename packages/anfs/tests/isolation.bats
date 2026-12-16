@@ -131,3 +131,39 @@ unsets() {
   done < <(covered)
   [ -z "$bad" ] || { printf '%s' "$bad"; return 1; }
 }
+
+# The suite guard, setup_suite.bash (anfs-ycgo): bats loads it from the first file's directory, so
+# every suite's directory has it, a link to anfs's
+@test "every suite's directory has the guard, setup_suite.bash, a link to anfs's" {
+  local d bad=""
+  for d in "$REPO"/packages/*/tests; do
+    [[ "$d" == */packages/anfs/tests ]] && continue
+    [[ "$(readlink "$d/setup_suite.bash" 2>/dev/null)" == ../../anfs/tests/setup_suite.bash ]] || bad+=" ${d#"$REPO"/}"
+  done
+  [ -z "$bad" ] || { echo "no guard:$bad"; return 1; }
+}
+
+# A probe suite run with the guard, as a host runs it: HOME is a fake real home exporting what a
+# shell's rc does; <body> is its one test
+guarded() {
+  local P="$BATS_TEST_TMPDIR/probe" R="$BATS_TEST_TMPDIR/real"
+  mkdir -p "$P" "$R/.local/bin" "$BATS_TEST_TMPDIR/elsewhere"
+  ln -s "$REPO/packages/anfs/tests/setup_suite.bash" "$P/setup_suite.bash"
+  ln -s ../../tool "$R/.local/bin/ppm"
+  printf '@test probe {\n%s\n}\n' "$1" > "$P/probe.bats"
+  run env HOME="$R" BIN_DIR="$R/.local/bin" PSM_CONFIG_HOME="$R/.config/psm" ELSEWHERE_HOME="$BATS_TEST_TMPDIR/elsewhere" \
+    PPM_FPATH="/opt/x:$R/.local/share/zsh" BATS_LIB_PATH="$R/lib" PATH="$R/.local/bin:$PATH" bats "$P/probe.bats" </dev/null
+}
+
+@test "the guard unsets what names the real home, keeps the rest, takes the real ~/.local/bin off PATH" {
+  # shellcheck disable=SC2016
+  guarded '[ -z "${BIN_DIR+x}${PSM_CONFIG_HOME+x}${PPM_FPATH+x}" ] && [ -n "$ELSEWHERE_HOME" ] && [ -n "$BATS_LIB_PATH" ] && [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]'
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "the guard fails the run when the real ~/.local/bin loses an entry, naming it" {
+  # shellcheck disable=SC2016
+  guarded 'rm "$HOME/.local/bin/ppm"'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"lost or changed during this run"*"ppm ../../tool"* ]] || { echo "$output"; return 1; }
+}
