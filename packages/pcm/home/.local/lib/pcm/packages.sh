@@ -90,6 +90,28 @@ pkg_claimed_by() {
   CLAIM="$1" yq -p json -o yaml eval '.[] | select((.by // []) | any_c(. == strenv(CLAIM))) | .package' - <<< "$json" 2>/dev/null || true
 }
 
+# Service $1's depends: that no installed layer satisfies (a bare name: any layer of it; source/
+# name: that one), one per line; one `ppm list`. No ppm: every one. What validate asks of a file a
+# dependency makes (core/nats's reader): missing while the dependency is not installed yet is
+# what up's ensure_packages puts right, so not an error (anfs-khyn's run 4: an upgrade validated
+# core/ui before core/nats was installed)
+pkg_deps_not_installed() {
+  local json have spec
+  local -a specs=()
+  while IFS= read -r spec; do [[ -n "$spec" ]] && specs+=("$spec"); done < <(manifest_depends "$1")
+  (( ${#specs[@]} > 0 )) || return 0
+  if command -v ppm >/dev/null 2>&1 || declare -F ppm >/dev/null; then
+    json=$(ppm list --json --status=installed,outdated 2>/dev/null) || json=""
+  fi
+  have=" "
+  [[ -z "${json:-}" ]] ||
+    have=" $(yq -p json -o yaml eval '.[] | .package' - <<< "$json" 2>/dev/null | paste -sd ' ' -) "
+  for spec in "${specs[@]}"; do
+    if [[ "$spec" == */* ]]; then [[ "$have" == *" $spec "* ]] || echo "$spec"
+    else [[ "$have" == *"/$spec "* ]] || echo "$spec"; fi
+  done
+}
+
 # Before `up` or `run` starts services $@ (the closure: what they depend on too): each one's
 # depends: installed and claimed. One ppm run per service that declares any; none, no ppm. A
 # service whose packages are all installed and already claimed by it needs no ppm install: one

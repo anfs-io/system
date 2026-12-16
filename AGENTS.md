@@ -261,7 +261,7 @@ plugins: ui.plugin                          # packages' code it takes: their met
   has or only a higher one has, `lib/pcm/packages.sh`). Every route that starts it (`pcm up`,
   `install`, `run`, and so `anfs install` of a stack) has ppm install them first: `ppm install -y
   --if-missing --by container:<id> <missing>`, once per service of the closure that declares any,
-  before validate (so a file a package makes, core/nats's reader password, is there to mount); one
+  before validate (so a file a package makes, core/nats's reader password, is there to mount); a validate that runs without them (`pcm validate`, an upgrade's) takes an allowed mount that is missing while a package of `depends:` is not installed yet as a warning, an error once they all are (anfs-khyn's run 4); one
   `ppm list --json` first, and no ppm run when each is installed and already claimed by it. A
   failed install starts nothing. `pcm remove` lets go (`ppm remove -y --by container:<id>`: each
   package goes once nobody else asks for it; its summary lists them), `pcm implode` lets go of

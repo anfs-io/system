@@ -166,10 +166,20 @@ check_volumes() {
         if [[ "$path" == */podman.sock ]]; then
           v_error "$svc" "$where: podman API socket $path not found; enable it with: systemctl --user enable --now podman.socket"
         else
-          # A file a package it depends on makes (core/ui's core/nats reader): up installs it first
-          local pdeps
+          # A file a package it depends on makes (core/ui's core/nats reader): up installs them
+          # before it validates, so while one is not installed yet it is a warning, not an error
+          # (an upgrade, a validate of everything); with them all installed it is an error
+          local pdeps pending
           pdeps=$(manifest_depends "$svc" | paste -sd ' ' -)
-          v_error "$svc" "$where: allowed mount '$src' ($path) does not exist${pdeps:+ (it depends on $pdeps: pcm up $(svc_name "$svc") installs them)}"
+          pending=""
+          [[ -z "$pdeps" ]] || pending=$(pkg_deps_not_installed "$svc" | paste -sd ' ' -)
+          if [[ -n "$pending" ]]; then
+            v_warn "$svc" "$where: allowed mount '$src' ($path) does not exist yet: it depends on $pending, not installed (pcm up $(svc_name "$svc") installs them first)"
+          elif [[ -n "$pdeps" ]]; then
+            v_error "$svc" "$where: allowed mount '$src' ($path) does not exist, though $pdeps (what it depends on) are installed: ppm install -r $pdeps"
+          else
+            v_error "$svc" "$where: allowed mount '$src' ($path) does not exist"
+          fi
         fi
       fi
       continue

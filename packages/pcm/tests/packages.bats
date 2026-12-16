@@ -140,8 +140,31 @@ services:
     image: docker.io/library/alpine:3
     volumes:
       - $T/nope/reader:/r:ro"
+  # nats not installed yet (an upgrade from before core/ui's depends:): a warning, valid
   validate b/ui
-  [[ "$output" == *"does not exist (it depends on nats: pcm up ui installs them)"* ]]
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"does not exist yet: it depends on nats, not installed (pcm up ui installs them first)"* ]]
+
+  # nats installed and still no file: an error
+  PPM_JSON='[{"package":"b/nats","by":["container:b/ui"]}]'
+  validate b/ui
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"does not exist, though nats (what it depends on) are installed: ppm install -r nats"* ]]
+}
+
+@test "validate: a missing allowed mount of a service with no depends: is an error" {
+  OSTYPE=linux-gnu
+  define "$T/src/b/containers" ui "x-pcm:
+  allow_mounts:
+    - $T/nope/reader
+services:
+  ui:
+    image: docker.io/library/alpine:3
+    volumes:
+      - $T/nope/reader:/r:ro"
+  validate b/ui
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"allowed mount '$T/nope/reader' ($T/nope/reader) does not exist"* ]]
 }
 
 @test "remove: lets go of the packages the container claimed, and says so first" {
