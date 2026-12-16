@@ -75,11 +75,11 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
 
   run "$ANFS" src list
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "a"$'\t'"unpushed"$'\t'"main"$'\t'"1"$'\t'"0"$'\t'"-" ]
+  [ "${lines[0]}" = "a"$'\t'"unpushed"$'\t'"main"$'\t'"1"$'\t'"0"$'\t'"-"$'\t'"true" ]
 
   run "$ANFS" src list --fetch
   [ "$status" -eq 0 ]
-  [[ "${lines[0]}" == "a"$'\t'"unpushed"$'\t'"main"$'\t'"1"$'\t'"2"$'\t'*"s ago" ]]
+  [[ "${lines[0]}" == "a"$'\t'"unpushed"$'\t'"main"$'\t'"1"$'\t'"2"$'\t'*"s ago"$'\t'"true" ]]
   # fetched, not pulled: the branch and the tree are where they were
   [ "$(git -C "$SOURCES/a" rev-parse HEAD)" = "$head" ]
   [ -z "$(git -C "$SOURCES/a" status --porcelain)" ]
@@ -92,7 +92,7 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
   run json src list --fetch
   [ "$status" -eq 0 ]
   run yq -p json -r '.[0] | to_entries | map(.key) | join(" ")' <<< "$output"
-  [ "$output" = "source status branch ahead behind fetched_ago url list provides upstream fetched path" ]
+  [ "$output" = "source status branch ahead behind fetched_ago active url list provides upstream fetched path" ]
   run json src list
   [ "$(lkey a status)" = clean ]
   [ "$(lkey a ahead)" = 0 ]
@@ -124,7 +124,7 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
   echo x > "$SOURCES/core/x"
   ANFS_TABLE=aligned ANFS_TABLE_WIDTH=0 run --separate-stderr "$ANFS" src list
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "SOURCE      STATUS              BRANCH            AHEAD  BEHIND  FETCHED" ]
+  [ "${lines[0]}" = "SOURCE      STATUS              BRANCH            AHEAD  BEHIND  FETCHED  ACTIVE" ]
   local l
   for l in "${lines[@]}"; do [ "${#l}" -le 80 ]; done
   [[ "$output" != *"…"* && "$output" != *"file://"* ]]
@@ -171,13 +171,14 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
   [ "${lines[0]}" = "Name: a" ]
   [ "${lines[1]}" = "Status: dirty, unpushed (1 changed, 1 untracked)" ]
   [ "${lines[2]}" = "List: user" ]
-  [ "${lines[3]}" = "URL: file://$T/remotes/a.git" ]
-  [ "${lines[4]}" = "Path: ~/.local/share/anfs/sources/a" ]
-  [ "${lines[5]}" = "Branch: main" ]
-  [ "${lines[6]}" = "Upstream: origin/main" ]
-  [ "${lines[7]}" = "Ahead: 1" ]
-  [ "${lines[8]}" = "Behind: 1" ]
-  [[ "${lines[9]}" =~ ^Fetched:\ [0-9-]{10}T[0-9:]{8}Z\ \([0-9]+s\ ago\)$ ]]
+  [ "${lines[3]}" = "Active: true" ]
+  [ "${lines[4]}" = "URL: file://$T/remotes/a.git" ]
+  [ "${lines[5]}" = "Path: ~/.local/share/anfs/sources/a" ]
+  [ "${lines[6]}" = "Branch: main" ]
+  [ "${lines[7]}" = "Upstream: origin/main" ]
+  [ "${lines[8]}" = "Ahead: 1" ]
+  [ "${lines[9]}" = "Behind: 1" ]
+  [[ "${lines[10]}" =~ ^Fetched:\ [0-9-]{10}T[0-9:]{8}Z\ \([0-9]+s\ ago\)$ ]]
   [[ "$output" == *$'\n\nLast commit:\n  SHA: '*$'\n  Subject: my change\n  Date: '* ]]
   [[ "$output" == *$'\n\nProvides:\n  - packages\n  - spaces\n'* ]]
   [[ "$output" == *$'\n\nResources:\n  Packages: 2\n  Spaces: 2' ]]
@@ -210,7 +211,7 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
   ln -s "$T/checkout" "$SOURCES/s"
   run "$ANFS" src show s
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\nStatus: no upstream\nList: system\nURL: '"$T/checkout"$'\n'*"Links to: $T/checkout"$'\nBranch: main\nUpstream: none\nFetched: never\n'* ]]
+  [[ "$output" == *$'\nStatus: no upstream\nList: system\nActive: true\nURL: '"$T/checkout"$'\n'*"Links to: $T/checkout"$'\nBranch: main\nUpstream: none\nFetched: never\n'* ]]
   run "$ANFS" src show s --json
   [ "$(yq -p json -r '.linked' <<< "$output")" = true ]
   [ "$(yq -p json -r '.ahead' <<< "$output")" = null ]
@@ -220,10 +221,28 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
   printf 'file:///nowhere/c.git  c\n' >> "$HOME/.config/anfs/user.list"
   run "$ANFS" src show c
   [ "$status" -eq 0 ]
-  [ "$output" = $'Name: c\nStatus: missing\nList: user\nURL: file:///nowhere/c.git\nPath: ~/.local/share/anfs/sources/c' ]
+  [ "$output" = $'Name: c\nStatus: missing\nList: user\nActive: true\nURL: file:///nowhere/c.git\nPath: ~/.local/share/anfs/sources/c' ]
   run --separate-stderr "$ANFS" src show nope
   [ "$status" -eq 69 ]
   [[ "$stderr" == *"no source 'nope' (anfs src list)"* ]]
+}
+
+@test "src list, show: user.yml and system.yml; an inactive source says so (the old .list then unread)" {
+  rm "$HOME/.config/anfs/user.list" "$HOME/.config/anfs/system.list"
+  printf 'sources:\n  me: {url: file:///nowhere/me.git}\n  org: {url: file:///nowhere/org.git, active: false}\n' > "$HOME/.config/anfs/user.yml"
+  printf 'sources:\n  core: {url: file:///nowhere/core.git}\n' > "$HOME/.config/anfs/system.yml"
+  printf 'file:///nowhere/old.git  old\n' > "$HOME/.config/anfs/user.list"
+  run "$ANFS" src list
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 3 ]
+  [ "${lines[1]}" = "org"$'\t'"missing"$'\t'"-"$'\t'"-"$'\t'"-"$'\t'"-"$'\t'"false" ]
+  run "$ANFS" src show org
+  [[ "$output" == *$'\nActive: false (only a full name (org/<name>) reaches its definitions; none is installed by a bare one)\n'* ]]
+  run "$ANFS" src add --inactive file:///nowhere/two.git
+  [ "$output" = "Added source: file:///nowhere/two.git (two, inactive)" ]
+  run json src list
+  [ "$(lkey two active)" = false ]
+  [ "$(lkey me active)" = true ]
 }
 
 @test "src show: a source's name completes" {

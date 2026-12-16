@@ -215,6 +215,7 @@ _anfs_tool_package() {
     return 0
   fi
   for i in "${!GITSRC_NAMES[@]}"; do
+    [[ "${GITSRC_ACTIVE[$i]:-true}" == true ]] || continue   # an inactive source: its full name only
     gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
     [[ ! -f "$REPLY/packages/$spec/package.yml" ]] || { REPLY="$REPLY/packages/$spec"; return 0; }
   done
@@ -292,10 +293,10 @@ _tc_home() {
     done < <(cd "$pkg/home" && find . \( -type f -o -type l \) ! -name .DS_Store)
   fi
   [[ -e "$_TC_H/.local/lib/anfs" ]] || ln -s "$(anfs_canon "$ANFS_LIB_DIR")" "$_TC_H/.local/lib/anfs"
-  # no sources: a tool finds none to read, and none to pull (core/anfs's own system.list too)
+  # no sources: a tool finds none to read, and none to pull (core/anfs's own system.yml too)
   mkdir -p "$_TC_H/.config/anfs"
-  rm -f "$_TC_H/.config/anfs/system.list" "$_TC_H/.config/anfs/user.list"
-  : > "$_TC_H/.config/anfs/system.list"
+  rm -f "$_TC_H/.config/anfs/system.yml" "$_TC_H/.config/anfs/user.yml"
+  printf 'sources: {}\n' > "$_TC_H/.config/anfs/system.yml"
   # the caller's own bin is not on the path: what runs is what the temp HOME has, and the system's
   local p out=""
   local IFS=:

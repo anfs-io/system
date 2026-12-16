@@ -29,9 +29,10 @@ pmm reads definitions from **sources**, in priority order. A plain name is the f
 has it; `source/name` picks one (`pmm image list` shows the shadowed ones):
 
 1. `local`: `~/.config/pmm/machines/images/<name>/` (`$PMM_IMAGES_HOME`), not in git
-2. every anfs source with a `machines/images/` directory, in anfs's order: `user.list` entries,
-   then `system.list` (`core` ships `debian-13` and `fedora-44`, and their ISO installs `-netinst`; the anfs-dev source adds `anfs-dev` and
-   `anfs-test-macos`)
+2. every anfs source with a `machines/images/` directory, in anfs's order: `user.yml` entries,
+   then `system.yml` (`core` ships `debian-13` and `fedora-44`, and their ISO installs `-netinst`; the anfs-dev source adds `anfs-dev` and
+   `anfs-test-macos`). A source with `active: false` in those lists is passed over by a plain
+   name: only `source/name` reaches its images (`lgat/solana-dev`)
 
 A source is a clone under `~/.local/share/anfs/sources/<alias>/`. pmm reads definitions straight
 from it: `pmm image cd <image>` lands in the repo, and edits are committed there (pmm never
@@ -167,7 +168,7 @@ that runs it. pmm ships two:
   sources: host            # this machine's source clones are copied in and install.sh links
                            # them (--sources) | pushed (the default): the guest fetches
                            # install.sh and clones them itself
-  repo: lgat               # optional: install.sh --repo, your sources (its user.list); in host
+  repo: lgat               # optional: install.sh --repo, your sources (its user.yml); in host
                            # mode an alias of a host source is its copy, else a git URL
   packages: [stack/zsh]               # optional: installed after the toolkit
   installer: https://example.org/install.sh   # optional, pushed: where install.sh is fetched
@@ -175,8 +176,8 @@ that runs it. pmm ships two:
   ```
 
   Those four keys are all there are: `validate` refuses any other (a misspelt `sources:` would
-  silently be `pushed`). The guest gets the sources its lists name: `system.list`'s (core,
-  stack) and those `repo:`'s `user.list` names. Without `repo:` that is the system sources only,
+  silently be `pushed`). The guest gets the sources its lists name: `system.yml`'s (core,
+  stack) and those `repo:`'s `user.yml` names. Without `repo:` that is the system sources only,
   so a step whose `packages:` come from another source needs a `repo:` that lists it.
 
 A `.sh` step:

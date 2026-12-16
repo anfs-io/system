@@ -12,7 +12,7 @@
 # it adds the commands that span the tools: install a whole source, and implode the whole toolkit.
 #
 # Commands:
-#   src <add|remove|list|ssh|update>   the source lists (~/.config/anfs/{user,system}.list)
+#   src <add|remove|list|ssh|update>   the source lists (~/.config/anfs/{user,system}.yml)
 #   src show <source> [--fetch]        one source: where it stands, what it holds
 #   src push [source...|--all] [-n]    push sources ahead of their upstream (lib/anfs/repo.sh)
 #   list | show | install | remove | path   stacks (lib/anfs/stacks.sh): the manifest, applied
@@ -121,8 +121,12 @@ pulled)" --arg "source" \
 cli_cmd "src add" "Add a source to your list (a directory is linked at once)
 
 A git URL is cloned by the next src update; a directory is linked into
-the sources at once (and listed whole, never pulled)." \
-  --opt "--top: Before your other sources (highest priority)" --arg "url" --arg "[alias]"
+the sources at once (and listed whole, never pulled). An inactive source
+is cloned and updated too, but a bare name never reaches what it defines
+(nor installs its package layers): only its full name, <alias>/<name>." \
+  --opt "--top: Before your other sources (highest priority)" \
+  --opt "--inactive: Listed with active: false (reached only by full name)" \
+  --example "anfs src add --inactive git@github.com:lgat-io/anfs lgat" --arg "url" --arg "[alias]"
 cli_cmd "src remove" "Take a source off your list" --alias rm \
   --opt "-y --yes: Do not ask before taking it off" --arg "source"
 cli_cmd "src ssh" "Switch GitHub HTTPS sources and their remotes to SSH" --arg "[source]"
@@ -358,9 +362,11 @@ _anfs_forward() {
 
 cli_help_epilogue() {
   cat <<'EOF'
-A source is a git repo (or a local directory) listed in ~/.config/anfs/user.list
-(yours, highest priority) or system.list (shipped). `anfs src list` shows where
-each one stands; `anfs src show <source>` everything about one.
+A source is a git repo (or a local directory) listed in ~/.config/anfs/user.yml
+(yours, highest priority) or system.yml (shipped), as sources: {<alias>: {url:
+<url>}}. One with active: false is cloned and updated like the rest, but only
+its full name (<alias>/<name>) reaches what it defines. `anfs src list` shows
+where each one stands; `anfs src show <source>` everything about one.
 EOF
 }
 
@@ -490,14 +496,19 @@ cmd_src_show() {
   gitsrc_show "$1"
   return "$rc"
 }
-cmd_src_add()    { if ${CLI_OPT[top]:-false}; then gitsrc_add --top "$@"; else gitsrc_add "$@"; fi; }
+cmd_src_add() {
+  local -a o=()
+  ! ${CLI_OPT[top]:-false} || o+=(--top)
+  ! ${CLI_OPT[inactive]:-false} || o+=(--inactive)
+  gitsrc_add ${o[@]+"${o[@]}"} "$@"
+}
 cmd_src_remove() {
   anfs_confirm "src remove takes $1 off your list" "Remove source $1?"
   gitsrc_remove "$@"
 }
 cmd_src_ssh()    { gitsrc_ssh "$@"; }
 cmd_src_update() { gitsrc_update "$@"; }
-# Plumbing (install.sh --repo): add your own repo under the alias its user.list gives it; prints the alias
+# Plumbing (install.sh --repo): add your own repo under the alias its user.yml gives it; prints the alias
 cmd_src___own()  { gitsrc_add_own "$@"; }
 # `anfs src push`: every source and where it is, for lib/anfs/repo.sh's push command
 cmd_src_push() {

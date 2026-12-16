@@ -24,8 +24,12 @@ commands are for, not how to type them.
 Packages — like containers, skills and spaces — come from source repositories, read from two
 lists:
 
-- `user.list` — yours, edited by `anfs src` (both live in `~/.config/anfs/`)
-- `system.list` — the defaults, shipped by this package
+- `user.yml` — yours, edited by `anfs src` (both live in `~/.config/anfs/`)
+- `system.yml` — the defaults, shipped by core/anfs
+
+A bare name (`ppm install git`) is every layer of it in the **active** sources; a source listed
+with `active: false` is reached only by its full name (`ppm install lgat/solana`), so its layers
+are never installed by a bare one (core/anfs README, "Source lists").
 
 The user list is read first, and within the merged result the order is the priority order. An alias
 that appears in both lists is taken from yours, which is how you replace a default repo with your

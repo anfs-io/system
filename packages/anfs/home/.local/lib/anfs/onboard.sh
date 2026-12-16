@@ -29,7 +29,7 @@
 # _login_shell() and the gitsrc_* functions already set up for anfs's lists.
 
 # The alias a repo onboard starts gets (ppm's PPM_USER_REPO_ALIAS, lib/ppm/core.sh). One you
-# already have keeps the alias its own user.list gives it (gitsrc_add_own); which source is yours
+# already have keeps the alias its own user.yml gives it (gitsrc_add_own); which source is yours
 # is gitsrc_own_repo's answer.
 ONBOARD_USER_ALIAS=user
 _OB_SEP="|"
@@ -76,11 +76,12 @@ _ob_propose() {
 
 # --- what the sources declare ------------------------------------------------------------------
 
-# Every package.yml of every source, the higher-priority source first
+# Every package.yml of every active source, the higher-priority source first
 _ob_all_ymls() {
   local name file
   gitsrc_collect
   for name in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
+    gitsrc_active "$name" || continue
     for file in "$ANFS_SOURCES_HOME/$name"/packages/*/package.yml; do
       [[ -f "$file" ]] && printf '%s\n' "$file"
     done
@@ -530,6 +531,7 @@ _ob_pkg_yml() {
   fi
   gitsrc_collect
   for name in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
+    gitsrc_active "$name" || continue
     if [[ -f "$ANFS_SOURCES_HOME/$name/packages/$1/package.yml" ]]; then
       printf '%s\n' "$ANFS_SOURCES_HOME/$name/packages/$1/package.yml"
       return 0
@@ -607,12 +609,14 @@ _ob_discover() {
 # no source has a profile, there is no question; `none` (-y's default) keeps today's walk, the
 # steps of what is installed.
 
-# "source/onboard-x<TAB>description" for every profile, the higher-priority source first; none last
+# "source/onboard-x<TAB>description" for every profile of the active sources, the higher-priority
+# source first; none last
 _ob_profiles() {
   local name dir desc
   local -A seen=()
   gitsrc_collect
   for name in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
+    gitsrc_active "$name" || continue
     for dir in "$ANFS_SOURCES_HOME/$name"/stacks/onboard-*/; do
       [[ -f "$dir/stack.yml" ]] || continue
       dir="${dir%/}"
@@ -825,7 +829,7 @@ _ob_commit() {
 }
 
 # Start your own repo: a git repo at sources/user with an anfs package (a layer of the shipped
-# one) that holds user.list, stowed, so your source list lives in your repo from here on.
+# one) that holds user.yml, stowed, so your source list lives in your repo from here on.
 _onboard_repo_init() {
   local alias="$ONBOARD_USER_ALIAS" dir="$1"
   local config_dir="$dir/packages/anfs/home/.config/anfs"
@@ -850,13 +854,13 @@ _onboard_repo_init() {
   # At the top of the list, as a local path: never pulled until it has a remote. The repo's copy
   # of the list must list the repo itself, or once it is stowed nothing registers the source.
   gitsrc_add --top "$dir" "$alias" >/dev/null
-  cp "$ANFS_USER_LIST" "$config_dir/user.list"
-  # -f swaps the plain user.list for the link into the repo (ppm keeps the plain one as a backup)
+  cp "$ANFS_USER_LIST" "$config_dir/user.yml"
+  # -f swaps the plain user.yml for the link into the repo (ppm keeps the plain one as a backup)
   tool ppm install --by manual -f "$alias/anfs" || anfs_die "ppm install -f $alias/anfs failed"
   _ob_commit "$dir" "anfs onboard: the user source"
 }
 
-# A repo you already have: listed first under the alias its own user.list gives it, cloned, and
+# A repo you already have: listed first under the alias its own user.yml gives it, cloned, and
 # its anfs package stowed over the plain list (what install.sh --repo does)
 _onboard_repo_use() {
   local alias url="$1" dir
@@ -865,7 +869,7 @@ _onboard_repo_use() {
   if [[ -d "$dir/packages/anfs" ]]; then
     tool ppm install --by manual -f "$alias/anfs" || anfs_die "ppm install -f $alias/anfs failed"
   else
-    anfs_warn "$url has no anfs package; ~/.config/anfs/user.list stays a plain file"
+    anfs_warn "$url has no anfs package; ~/.config/anfs/user.yml stays a plain file"
   fi
 }
 
@@ -1570,7 +1574,7 @@ _ob_dry_step() {
         "") _ob_say "   would ask which (local, new, url, skip)" ;;
         skip) _ob_say "   would leave it: none for now" ;;
         local|new)
-          _ob_say "   would start your repo at $(anfs_display "$ANFS_SOURCES_HOME/$ONBOARD_USER_ALIAS") (git init; listed first, as $ONBOARD_USER_ALIAS) and stow its user.list over yours: ppm install --by manual -f $ONBOARD_USER_ALIAS/anfs"
+          _ob_say "   would start your repo at $(anfs_display "$ANFS_SOURCES_HOME/$ONBOARD_USER_ALIAS") (git init; listed first, as $ONBOARD_USER_ALIAS) and stow its user.yml over yours: ppm install --by manual -f $ONBOARD_USER_ALIAS/anfs"
           [[ "$mode" != new ]] || _ob_say "   and leave putting it on GitHub to the step that publishes it (stack/git's publish)"
           ;;
         *)
@@ -1579,7 +1583,7 @@ _ob_dry_step() {
           if [[ -z "$url" ]]; then
             _ob_say "   would clone your repo: its URL asked at apply"
           else
-            _ob_say "   would clone $url, list it first under the alias its own user.list gives it, and stow its anfs package: ppm install --by manual -f <alias>/anfs"
+            _ob_say "   would clone $url, list it first under the alias its own user.yml gives it, and stow its anfs package: ppm install --by manual -f <alias>/anfs"
           fi
           ;;
       esac

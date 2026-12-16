@@ -8,8 +8,10 @@
 # It is configured with variables:
 #
 #   GITSRC_TOOL           name used in messages and usage (ppm, pcm)
-#   GITSRC_USER_LIST      your list, edited by `src add/remove/ssh`; highest priority
-#   GITSRC_SYSTEM_LIST    the shipped list (linked by a package); never edited
+#   GITSRC_USER_LIST      your list (user.yml), edited by `src add/remove/ssh`; highest priority
+#   GITSRC_SYSTEM_LIST    the shipped list (system.yml, linked by a package); never edited
+#   GITSRC_SYSTEM_LIST_FALLBACK  read when no system list is there (anfs: core's own copy in its
+#                         clone, so a host whose link is not made yet still finds core and stack)
 #   GITSRC_REPOS_DIR      where git sources are cloned, one directory per alias
 #   GITSRC_CACHE_DIR      holds updated/<alias>: epoch of each repo's last clone or pull
 #   GITSRC_UPDATE_TTL     seconds before a repo is stale for gitsrc_update_stale (default 86400)
@@ -23,8 +25,19 @@
 #   gitsrc_hook_user_list_file  echo the user list to write (ppm migrates a legacy name here)
 #   gitsrc_hook_user_list_read  echo the user list to read, or nothing
 #
-# Source list format, one per line: <git-url-or-path> [alias]  (alias defaults to the directory git
-# clone would make: anfs_repo_name)
+# Source list format, YAML, the shape of a space.yml's repos; the order is priority:
+#
+#   sources:
+#     rjayroach: {url: git@github.com:rjayroach/anfs}
+#     lgat:      {url: git@github.com:lgat-io/anfs, active: false}
+#     mine:      {url: ~/dev/mine}
+#
+# The key is the source's alias, url a git URL or a local path. An inactive source (active: false)
+# is cloned and updated like the rest, but its definitions are reachable only by their full name
+# (lgat/solana), never by a bare one through priority, so its package layers are never installed
+# on the host either (resolve.sh). A <name>.yml that is not there yet is read from the old <name>.list
+# beside it (one "<git-url-or-path> [alias]" per line, every source active), so a host keeps
+# working until its lists are converted; it is never written (gitsrc_list_writable).
 
 # One clone at one path (repo.sh), from the directory this file really lives in: its link resolved,
 # so a pull that brings repo.sh works before core/anfs is installed again
@@ -60,9 +73,28 @@ gitsrc_user_list_file() {
 gitsrc_user_list_read() {
   if declare -F gitsrc_hook_user_list_read >/dev/null; then
     gitsrc_hook_user_list_read
-  elif [[ -f "$GITSRC_USER_LIST" ]]; then
-    echo "$GITSRC_USER_LIST"
+  else
+    _gitsrc_list_path "$GITSRC_USER_LIST"
+    echo "$REPLY"
   fi
+}
+
+# The system list to read from, or nothing when there is none
+gitsrc_system_list_read() {
+  _gitsrc_list_path "$GITSRC_SYSTEM_LIST" "${GITSRC_SYSTEM_LIST_FALLBACK:-}"
+  echo "$REPLY"
+}
+
+# The file list <file> is read from, into REPLY (empty: none): <file>, else for a .yml the old
+# .list beside it, else <fallback>
+_gitsrc_list_path() {
+  REPLY=""
+  [[ -n "$1" ]] || return 0
+  if [[ -f "$1" ]]; then REPLY="$1"
+  elif [[ "$1" == *.yml && -f "${1%.yml}.list" ]]; then REPLY="${1%.yml}.list"
+  elif [[ -n "${2:-}" && -f "$2" ]]; then REPLY="$2"
+  fi
+  return 0
 }
 
 # True for a git URL, false for a local path
@@ -70,7 +102,19 @@ gitsrc_is_git_url() {
   [[ "$1" == git@* || "$1" == *://* ]]
 }
 
-# Parse one list line into GITSRC_LINE_URL and GITSRC_LINE_NAME; false for blanks and comments
+# True when list <file> is in the old format: not YAML (no top-level sources:) and some line names
+# a source. An empty or comments-only file is neither, and reads as no sources.
+gitsrc_list_old() {
+  local line
+  [[ -f "$1" ]] || return 1
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" != sources:* ]] || return 1
+  done < "$1"
+  grep -qvE '^[[:space:]]*(#|$)' "$1"
+}
+
+# Parse one old-format list line into GITSRC_LINE_URL and GITSRC_LINE_NAME; false for blanks and
+# comments
 gitsrc_parse_line() {
   GITSRC_LINE_URL="" GITSRC_LINE_NAME=""
   [[ -z "$1" || "$1" =~ ^[[:space:]]*# ]] && return 1
@@ -84,27 +128,74 @@ gitsrc_parse_line() {
   [[ -n "$GITSRC_LINE_NAME" ]]
 }
 
-# Read both lists into GITSRC_URLS and GITSRC_NAMES (array order is priority order). User entries
-# come first; an alias declared in both lists is taken from the user list.
+# The entries of list <file>, in its order, into GITSRC_E_NAMES, GITSRC_E_URLS and
+# GITSRC_E_ACTIVE (true or false); none when there is no such file. YAML through yq, the old
+# format line by line. What a file held is kept with what it read to, so a process that reads
+# the lists again and again (every lookup collects) runs yq once per list until one changes.
+declare -gA _GITSRC_MEMO_TEXT=() _GITSRC_MEMO_ROWS=()
+gitsrc_read_list() {
+  local file="$1" text="" rows="" line name url inactive
+  GITSRC_E_NAMES=() GITSRC_E_URLS=() GITSRC_E_ACTIVE=()
+  [[ -n "$file" && -f "$file" ]] || return 0
+  IFS= read -r -d '' text < "$file" || true
+  if [[ -n "${_GITSRC_MEMO_TEXT[$file]+x}" && "${_GITSRC_MEMO_TEXT[$file]}" == "$text" ]]; then
+    rows="${_GITSRC_MEMO_ROWS[$file]}"
+  elif gitsrc_list_old "$file"; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      gitsrc_parse_line "$line" || continue
+      rows+="$GITSRC_LINE_NAME"$'\t'false$'\t'"$GITSRC_LINE_URL"$'\n'
+    done <<< "$text"
+  elif [[ "$text" == *sources:* ]]; then
+    if ! rows=$(yq -p yaml -r '(.sources // {}) | to_entries | .[]
+        | [.key, (.value.active == false), (.value.url // "" | tostring)] | @tsv' "$file" 2>/dev/null); then
+      _gitsrc_warn "$file is not a source list (sources: {<alias>: {url: <git url or path>}}); ignoring it"
+      rows=""
+    fi
+    [[ -z "$rows" ]] || rows+=$'\n'
+  fi
+  _GITSRC_MEMO_TEXT[$file]="$text" _GITSRC_MEMO_ROWS[$file]="$rows"
+  # the url last: an empty field between tabs would be lost (a tab is IFS whitespace)
+  while IFS=$'\t' read -r name inactive url; do
+    [[ -n "$name" ]] || continue
+    if [[ -z "$url" ]]; then _gitsrc_warn "$file: source '$name' has no url; ignoring it"; continue; fi
+    GITSRC_E_NAMES+=("$name") GITSRC_E_URLS+=("$url")
+    if [[ "$inactive" == true ]]; then GITSRC_E_ACTIVE+=(false); else GITSRC_E_ACTIVE+=(true); fi
+  done <<< "$rows"
+}
+
+# Read both lists into GITSRC_URLS, GITSRC_NAMES and GITSRC_ACTIVE (array order is priority
+# order). User entries come first; an alias declared in both lists is taken from the user list,
+# its active: too.
 gitsrc_collect() {
   GITSRC_URLS=()
   GITSRC_NAMES=()
+  GITSRC_ACTIVE=()
 
-  local seen=" " file line
-  for file in "$(gitsrc_user_list_read)" "$GITSRC_SYSTEM_LIST"; do
-    [[ -n "$file" && -f "$file" ]] || continue
-    while IFS= read -r line || [ -n "$line" ]; do
-      gitsrc_parse_line "$line" || continue
-
+  local seen=" " file j
+  for file in "$(gitsrc_user_list_read)" "$(gitsrc_system_list_read)"; do
+    gitsrc_read_list "$file"
+    for j in "${!GITSRC_E_NAMES[@]}"; do
       # Dedup by alias; the first occurrence (user list) wins
-      [[ "$seen" == *" $GITSRC_LINE_NAME "* ]] && continue
-      seen="$seen$GITSRC_LINE_NAME "
-
-      GITSRC_URLS+=("$GITSRC_LINE_URL")
-      GITSRC_NAMES+=("$GITSRC_LINE_NAME")
-      gitsrc_debug "Source: $GITSRC_LINE_URL -> $GITSRC_LINE_NAME"
-    done < "$file"
+      [[ "$seen" == *" ${GITSRC_E_NAMES[$j]} "* ]] && continue
+      seen="$seen${GITSRC_E_NAMES[$j]} "
+      GITSRC_URLS+=("${GITSRC_E_URLS[$j]}")
+      GITSRC_NAMES+=("${GITSRC_E_NAMES[$j]}")
+      GITSRC_ACTIVE+=("${GITSRC_E_ACTIVE[$j]}")
+      gitsrc_debug "Source: ${GITSRC_E_URLS[$j]} -> ${GITSRC_E_NAMES[$j]} (active: ${GITSRC_E_ACTIVE[$j]})"
+    done
   done
+}
+
+# True when collected source <alias> is active (or is no source: only a listed inactive one is
+# not). Call gitsrc_collect first.
+gitsrc_active() {
+  local i
+  for i in "${!GITSRC_NAMES[@]}"; do
+    [[ "${GITSRC_NAMES[$i]}" == "$1" ]] || continue
+    [[ "${GITSRC_ACTIVE[$i]:-true}" == true ]]
+    return
+  done
+  return 0
 }
 
 # Position of an alias in the collected sources (lower is higher priority); 9999 if absent
@@ -202,37 +293,41 @@ gitsrc_facts() {
 
 # One row per entry of a list file (the columns of GITSRC_LIST_TABLE)
 gitsrc_list_file() {
-  local file="$1" list="$2" line now
+  local file="$1" list="$2" j now
   [[ -n "$file" && -f "$file" ]] || return 0
   printf -v now '%(%s)T' -1
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    gitsrc_parse_line "$line" || continue
-    gitsrc_facts "$GITSRC_LINE_NAME" "$GITSRC_LINE_URL" "$now"
+  gitsrc_read_list "$file"
+  local -a names=(${GITSRC_E_NAMES[@]+"${GITSRC_E_NAMES[@]}"}) urls=(${GITSRC_E_URLS[@]+"${GITSRC_E_URLS[@]}"})
+  local -a active=(${GITSRC_E_ACTIVE[@]+"${GITSRC_E_ACTIVE[@]}"})
+  for j in "${!names[@]}"; do
+    gitsrc_facts "${names[$j]}" "${urls[$j]}" "$now"
     _gitsrc_iso "$GITSRC_S_FETCHED"
-    anfs_row "$GITSRC_LINE_NAME" "$GITSRC_S_STATE" "$ANFS_REPO_BRANCH" "$ANFS_REPO_AHEAD" "$ANFS_REPO_BEHIND" \
-      "$GITSRC_S_FETCHED_AGO" "$GITSRC_S_URL" "$list" "$(gitsrc_provides "$GITSRC_LINE_NAME")" \
+    anfs_row "${names[$j]}" "$GITSRC_S_STATE" "$ANFS_REPO_BRANCH" "$ANFS_REPO_AHEAD" "$ANFS_REPO_BEHIND" \
+      "$GITSRC_S_FETCHED_AGO" "${active[$j]}" "$GITSRC_S_URL" "$list" "$(gitsrc_provides "${names[$j]}")" \
       "$ANFS_REPO_UPSTREAM" "$REPLY" "$GITSRC_S_PATH"
-  done < "$file"
+  done
 }
 
 # `src list`: the sources in priority order, yours first (lib/anfs/table.sh; --json has provides
 # as a list), in these columns: the command that runs it declares them (cli_cmd --table). The
 # terminal's columns are where each stands (they fit 80 columns); the long ones (url, provides,
-# path) are --json, --columns and `src show`'s.
+# path) are --json, --columns and `src show`'s. ACTIVE is false for a source whose definitions
+# only its full name reaches (active: false).
 # shellcheck disable=SC2034 # the command's declaration
 GITSRC_LIST_TABLE="SOURCE:source STATUS:status BRANCH:branch AHEAD:ahead# BEHIND:behind# FETCHED:fetched_ago \
-:url :list :provides[] :upstream :fetched :path"
+ACTIVE:active? :url :list :provides[] :upstream :fetched :path"
 gitsrc_list() {
-  local user_file
+  local user_file system_file
   user_file=$(gitsrc_user_list_read)
-  if [[ -z "$user_file" && ! -f "$GITSRC_SYSTEM_LIST" ]]; then
+  system_file=$(gitsrc_system_list_read)
+  if [[ -z "$user_file" && -z "$system_file" ]]; then
     if anfs_json_on; then echo '[]'; else echo "No sources configured"; fi
     return 0
   fi
   gitsrc_collect
   {
     gitsrc_list_file "$user_file" user
-    gitsrc_list_file "$GITSRC_SYSTEM_LIST" system
+    gitsrc_list_file "$system_file" system
   } | anfs_table
 }
 
@@ -305,7 +400,7 @@ _gitsrc_fail() {
 # How many definitions of each kind a source holds, by the file each holds (what its tool reads;
 # spaces at any depth). Counted only for the kinds it provides.
 # shellcheck disable=SC2034 # the command's declaration
-GITSRC_SHOW_DETAIL="source:Name status branch ahead# behind# fetched_ago:- url:URL list provides[] upstream \
+GITSRC_SHOW_DETAIL="source:Name status branch ahead# behind# fetched_ago:- url:URL list active? provides[] upstream \
 fetched path linked?:- link:Links_to changed#:- untracked#:- \
 commit{}:Last_commit commit.sha:SHA commit.subject commit.date \
 counts{}:Resources counts.packages# counts.containers# counts.machines# counts.images# counts.skills# \
@@ -322,12 +417,11 @@ _gitsrc_count() {
 
 # True when list <file> names source <alias>
 _gitsrc_in_list() {
-  local line
-  [[ -n "$1" && -f "$1" ]] || return 1
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    gitsrc_parse_line "$line" || continue
-    [[ "$GITSRC_LINE_NAME" != "$2" ]] || return 0
-  done < "$1"
+  local n
+  gitsrc_read_list "$1"
+  for n in ${GITSRC_E_NAMES[@]+"${GITSRC_E_NAMES[@]}"}; do
+    [[ "$n" != "$2" ]] || return 0
+  done
   return 1
 }
 
@@ -354,6 +448,9 @@ gitsrc_show() {
   fi
   anfs_field status "$GITSRC_S_STATE" "$note"
   anfs_field list "$list"
+  if gitsrc_active "$name"; then anfs_field active true
+  else anfs_field active false "only a full name ($name/<name>) reaches its definitions; none is installed by a bare one"
+  fi
   anfs_field url "$GITSRC_S_URL"
   anfs_field path "$GITSRC_S_PATH"
   if [[ -n "$GITSRC_S_LINK" ]]; then
@@ -410,11 +507,59 @@ gitsrc_show() {
 
 # --- src add / remove --------------------------------------------------------------------------
 
-gitsrc_add() {
-  local top=false
-  [[ "${1:-}" == "--top" ]] && { top=true; shift; }
+# A new list's first lines (gitsrc_list_writable)
+GITSRC_LIST_HEAD='# Your anfs sources, highest priority first (anfs src add and remove edit it). Each one is
+# cloned and updated; one with active: false is reached only by its full name (<alias>/<name>).
+sources:'
 
-  [[ $# -gt 0 ]] || _gitsrc_fail 64 "src add needs a git URL or a directory (usage: $GITSRC_TOOL src add [--top] <url> [alias])"
+# True when list <file> may be written: it is YAML, or not there at all (then it is made, with
+# GITSRC_LIST_HEAD); a warning and false when it is in the old format, or only the old .list beside
+# it is there: that is converted by hand (core/anfs README, "Source lists"), never by a tool.
+gitsrc_list_writable() {
+  local f="$1" old=""
+  if [[ -f "$f" ]]; then gitsrc_list_old "$f" && old="$f"
+  elif [[ "$f" == *.yml && -f "${f%.yml}.list" ]]; then old="${f%.yml}.list"
+  fi
+  if [[ -n "$old" ]]; then
+    _gitsrc_err "$old is a source list in the old format: write it as ${f##*/} (sources: {<alias>: {url: <url>}}) first"
+    return 1
+  fi
+  [[ -f "$f" ]] || { mkdir -p "$(dirname "$f")"; printf '%s\n' "$GITSRC_LIST_HEAD" > "$f"; }
+}
+
+# Run yq <expr> over list <file> and write the result back into it, through a link (your list is
+# often one into your repo: yq -i would put a plain file in its place). Variables for the
+# expression come in the environment (strenv).
+_gitsrc_list_edit() {
+  local f="$1" out
+  out=$(yq -p yaml -o yaml "$2" "$f") || { _gitsrc_err "could not edit $f"; return 1; }
+  printf '%s\n' "$out" > "$f"
+}
+
+# The alias list <file> gives <url>, into REPLY; false when it lists no such url
+_gitsrc_alias_of() {
+  local j
+  REPLY=""
+  gitsrc_read_list "$1"
+  for j in ${GITSRC_E_URLS[@]+"${!GITSRC_E_URLS[@]}"}; do
+    [[ "${GITSRC_E_URLS[$j]}" == "$2" ]] || continue
+    REPLY="${GITSRC_E_NAMES[$j]}"
+    return 0
+  done
+  return 1
+}
+
+# `src add [--top] [--inactive] <url> [alias]`: an entry in your list, at its end (--top: its
+# start); --inactive writes active: false
+gitsrc_add() {
+  local top=false inactive=false
+  while [[ "${1:-}" == --top || "${1:-}" == --inactive ]]; do
+    [[ "$1" == --top ]] && top=true
+    [[ "$1" == --inactive ]] && inactive=true
+    shift
+  done
+
+  [[ $# -gt 0 ]] || _gitsrc_fail 64 "src add needs a git URL or a directory (usage: $GITSRC_TOOL src add [--top] [--inactive] <url> [alias])"
 
   local url="$1" user_file path
   # A local path: it must be a directory, and is listed whole (a relative one means nothing to the
@@ -428,32 +573,34 @@ gitsrc_add() {
     [[ -n "$url" ]] || url=/
   fi
   user_file=$(gitsrc_user_list_file)
-  mkdir -p "$(dirname "$user_file")"
-  touch "$user_file"
 
   local alias="${2:-$(anfs_repo_name "$url")}"
   [[ -n "$alias" ]] || _gitsrc_fail 64 "$url names no directory: give the source an alias"
-  local entry="$url  $alias"
   # local is every tool's own config directory, the implicit source (pcm, pmm, psm)
   [[ "$alias" != local ]] || _gitsrc_fail 64 "'local' is reserved (each tool's own config directory): give the source another alias"
+  [[ "$alias" =~ ^[A-Za-z0-9._-]+$ ]] || _gitsrc_fail 64 "'$alias' is not an alias (letters, digits, . _ -)"
+  gitsrc_list_writable "$user_file" || exit 1
 
-  # Already listed (match the first column)
-  if awk '{print $1}' "$user_file" 2>/dev/null | grep -qxF "$url"; then
+  # Already listed
+  if _gitsrc_alias_of "$user_file" "$url"; then
     echo "Source already exists: $url"
     _gitsrc_add_link "$url"
     return
   fi
-
-  if $top; then
-    local tmp
-    tmp=$(mktemp)
-    echo "$entry" > "$tmp"
-    cat "$user_file" >> "$tmp"
-    mv "$tmp" "$user_file"
-  else
-    echo "$entry" >> "$user_file"
+  if _gitsrc_in_list "$user_file" "$alias"; then
+    _gitsrc_fail 1 "your list has a source '$alias' already, with another url: give this one another alias"
   fi
-  echo "Added source: $url ($alias)"
+
+  local expr='{"url": strenv(U)}'
+  ! $inactive || expr='{"url": strenv(U), "active": false}'
+  if $top; then
+    A="$alias" U="$url" _gitsrc_list_edit "$user_file" \
+      ".sources = ({strenv(A): $expr} + (.sources // {})) | .sources[strenv(A)] style=\"flow\"" || exit 1
+  else
+    A="$alias" U="$url" _gitsrc_list_edit "$user_file" \
+      ".sources[strenv(A)] = $expr | .sources[strenv(A)] style=\"flow\"" || exit 1
+  fi
+  echo "Added source: $url ($alias$($inactive && echo ", inactive"))"
   _gitsrc_add_link "$url" "$alias"
 }
 
@@ -461,52 +608,46 @@ gitsrc_add() {
 # every reader finds it at once. <alias> defaults to the one the user list gives <url>. False
 # when the link could not be made (something in the way); the source stays listed.
 _gitsrc_add_link() {
-  local url="$1" alias="${2:-}" line
+  local url="$1" alias="${2:-}"
   gitsrc_is_git_url "$url" && return 0
-  if [[ -z "$alias" ]]; then
-    while IFS= read -r line || [[ -n "$line" ]]; do
-      gitsrc_parse_line "$line" || continue
-      [[ "$GITSRC_LINE_URL" == "$url" ]] || continue
-      alias="${GITSRC_LINE_NAME:-$(anfs_repo_name "$url")}"
-      break
-    done < "$(gitsrc_user_list_file)"
+  if [[ -z "$alias" ]] && _gitsrc_alias_of "$(gitsrc_user_list_file)" "$url"; then
+    alias="$REPLY"
   fi
   [[ -n "$alias" ]] || return 0
   gitsrc_link_local "$url" "$alias"
 }
 
-# Remove an entry from the user list by URL (first column) or alias (last column)
+# Remove an entry from the user list by URL or alias
 gitsrc_remove() {
   [[ $# -gt 0 ]] || _gitsrc_fail 64 "src remove needs a URL or an alias (usage: $GITSRC_TOOL src remove <url-or-alias>)"
 
-  local target="$1" user_file tmp
+  local target="$1" user_file alias=""
   user_file=$(gitsrc_user_list_file)
 
-  # awk rather than sed: URLs contain the usual sed delimiters
-  if [[ -f "$user_file" ]] &&
-     awk -v t="$target" '$1 == t || $NF == t { found=1 } END { exit !found }' "$user_file" 2>/dev/null; then
-    tmp=$(awk -v t="$target" '$1 != t && $NF != t' "$user_file")
-    if [[ -n "$tmp" ]]; then
-      printf '%s\n' "$tmp" > "$user_file"
-    else
-      : > "$user_file"
-    fi
-    echo "Removed source: $target"
-  else
+  if [[ -f "$user_file" || ( "$user_file" == *.yml && -f "${user_file%.yml}.list" ) ]]; then
+    gitsrc_list_writable "$user_file" || return 1
+  fi
+  if _gitsrc_in_list "$user_file" "$target"; then alias="$target"
+  elif _gitsrc_alias_of "$user_file" "$target"; then alias="$REPLY"
+  fi
+  if [[ -z "$alias" ]]; then
     echo "Source not found in user list: $target ($(basename "$GITSRC_SYSTEM_LIST") is $GITSRC_TOOL-managed)"
     return 1
   fi
+  A="$alias" _gitsrc_list_edit "$user_file" 'del(.sources[strenv(A)])' || return 1
+  echo "Removed source: $target"
 }
 
 # --- your own repo ------------------------------------------------------------------------------
 #
-# Your customization repo is a source whose anfs package ships user.list: once that package is
-# installed, ~/.config/anfs/user.list is a link into it, and the repo is listed there under the
-# alias its own list gives it (`git@github.com:you/anfs  you`). Before it lists itself, or when it
-# does not, it is `user` (GITSRC_OWN_FALLBACK).
+# Your customization repo is a source whose anfs package ships user.yml: once that package is
+# installed, ~/.config/anfs/user.yml is a link into it, and the repo is listed there under the
+# alias its own list gives it (`you: {url: git@github.com:you/anfs}`). Before it lists itself, or
+# when it does not, it is `user` (GITSRC_OWN_FALLBACK). A repo whose package still ships the old
+# user.list is read from that until it is converted.
 
 GITSRC_OWN_FALLBACK=user
-GITSRC_OWN_LIST=packages/anfs/home/.config/anfs/user.list
+GITSRC_OWN_LIST=packages/anfs/home/.config/anfs/user.yml
 
 # A git URL in one form for comparing: host/path, without a scheme, user, port, .git or a trailing
 # slash, the host in lower case and a GitHub path too (git@github.com:O/r.git, ssh://git@github.com/o/r and https://github.com/o/r
@@ -525,21 +666,22 @@ gitsrc_url_norm() {
   if [[ "$h" == github.com ]]; then REPLY="${u,,}"; else REPLY="$h${u#"${u%%/*}"}"; fi
 }
 
-# The alias <dir>'s own user.list gives the repo: the entry whose URL is <url> or the clone's
+# The alias <dir>'s own user.yml gives the repo: the entry whose URL is <url> or the clone's
 # origin (gitsrc_url_norm), or whose path is <dir>. Into REPLY; false when it names none (or the
-# repo ships no user.list).
+# repo ships no user.yml, nor the old user.list).
 gitsrc_own_alias() {
-  local dir="$1" url="${2:-}" list want=" " origin cdir u line p
-  list="$dir/$GITSRC_OWN_LIST"
+  local dir="$1" url="${2:-}" list want=" " origin cdir u j p
+  _gitsrc_list_path "$dir/$GITSRC_OWN_LIST"
+  list="$REPLY"
   REPLY=""
-  [[ -f "$list" ]] || return 1
+  [[ -n "$list" ]] || return 1
   cdir=$(cd -P -- "$dir" 2>/dev/null && pwd -P) || return 1
   if [[ -n "$url" ]] && gitsrc_is_git_url "$url"; then gitsrc_url_norm "$url"; want+="$REPLY "; fi
   origin=$(git -C "$dir" remote get-url origin 2>/dev/null) || origin=""
   if [[ -n "$origin" ]]; then gitsrc_url_norm "$origin"; want+="$REPLY "; fi
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    gitsrc_parse_line "$line" || continue
-    u="$GITSRC_LINE_URL"
+  gitsrc_read_list "$list"
+  for j in ${GITSRC_E_URLS[@]+"${!GITSRC_E_URLS[@]}"}; do
+    u="${GITSRC_E_URLS[$j]}"
     if gitsrc_is_git_url "$u"; then
       gitsrc_url_norm "$u"
       [[ "$want" == *" $REPLY "* ]] || continue
@@ -548,15 +690,15 @@ gitsrc_own_alias() {
       p=$(cd -P -- "$u" 2>/dev/null && pwd -P) || continue
       [[ "$p" == "$cdir" ]] || continue
     fi
-    REPLY="$GITSRC_LINE_NAME"
+    REPLY="${GITSRC_E_NAMES[$j]}"
     return 0
-  done < "$list"
+  done
   REPLY=""
   return 1
 }
 
 # Add your own repo (<url>: a git URL or a local path) at the top of your list, under the alias its
-# own user.list gives it, and clone or link it there. A git URL is cloned as `user` first (its list
+# own user.yml gives it, and clone or link it there. A git URL is cloned as `user` first (its list
 # is in the clone), then moved to its own alias. No such alias: `user`, with a warning. Messages on
 # stderr; the alias on stdout. What install.sh --repo and anfs onboard run.
 gitsrc_add_own() {
@@ -603,15 +745,15 @@ gitsrc_add_own() {
 }
 
 _gitsrc_own_warn() {
-  _gitsrc_warn "$1's anfs package lists no source for the repo itself ($GITSRC_OWN_LIST); it is the '$2' source, and once that list is linked nothing lists it: add a line '<its url>  <alias>' to it" >&2
+  _gitsrc_warn "$1's anfs package lists no source for the repo itself ($GITSRC_OWN_LIST); it is the '$2' source, and once that list is linked nothing lists it: add '<alias>: {url: <its url>}' under its sources:" >&2
 }
 
-# The alias of your own repo (the source whose user.list ~/.config/anfs/user.list links to; else
+# The alias of your own repo (the source whose user.yml ~/.config/anfs/user.yml links to; else
 # `user` when that is listed), into REPLY; false when there is none. Call gitsrc_collect first.
 gitsrc_own_repo() {
   local f t i d
   REPLY=""
-  f=$(gitsrc_user_list_file 2>/dev/null) || f=""
+  f=$(gitsrc_user_list_read 2>/dev/null) || f=""
   if [[ -n "$f" && -L "$f" ]]; then
     t=$(cd -P -- "$(dirname "$f")" 2>/dev/null && cd -P -- "$(dirname "$(readlink "$f")")" 2>/dev/null && pwd -P) || t=""
     for i in "${!GITSRC_NAMES[@]}"; do
@@ -628,13 +770,12 @@ gitsrc_own_repo() {
 # --- src ssh -----------------------------------------------------------------------------------
 
 # Rewrite a GitHub HTTPS entry to SSH in one list file; false if the file doesn't list the URL
+# (or cannot be written: the old format)
 gitsrc_ssh_rewrite_in_file() {
-  local file="$1" url="$2" tmp
-  [[ -f "$file" ]] || return 1
-  awk -v u="$url" '$1 == u { f=1 } END { exit !f }' "$file" || return 1
-  tmp=$(awk -v old="$url" -v new="$(anfs_repo_ssh_url "$url")" \
-    '$1 == old { sub(/^[^[:space:]]+/, new) } { print }' "$file")
-  printf '%s\n' "$tmp" > "$file"
+  local file="$1" url="$2"
+  _gitsrc_alias_of "$file" "$url" || return 1
+  gitsrc_list_writable "$file" || return 1
+  A="$REPLY" U="$(anfs_repo_ssh_url "$url")" _gitsrc_list_edit "$file" '.sources[strenv(A)].url = strenv(U)'
 }
 
 # Switch GitHub HTTPS entries of the user list and the origin remotes of cloned sources to SSH.
@@ -671,8 +812,7 @@ gitsrc_ssh() {
         fi
       done
       # An https entry that only lives in the system list, which is not edited
-      if ! $changed && [[ -f "$GITSRC_SYSTEM_LIST" ]] &&
-         awk -v u="$url" '$1 == u { f=1 } END { exit !f }' "$GITSRC_SYSTEM_LIST"; then
+      if ! $changed && _gitsrc_alias_of "$(gitsrc_system_list_read)" "$url"; then
         sys=true
       fi
     fi
@@ -737,7 +877,7 @@ gitsrc_stale() {
 
 # `src update [--auto] [alias...]`: clone missing and pull existing git sources, all of them or the
 # named aliases. Local paths are never cloned or pulled, and neither is a source whose directory
-# is a link, whatever its line says (`install.sh --sources`, or a local --repo whose own user.list
+# is a link, whatever its line says (`install.sh --sources`, or a local --repo whose own user.yml
 # names it by URL): it is a checkout elsewhere, someone's working copy (gitsrc_linked). Sources with uncommitted changes are
 # skipped and stay stale. False if any was skipped or failed. Each source whose HEAD moved (a
 # clone, a pull that brought commits) is a source.updated event in the host scope (subject the
@@ -948,6 +1088,7 @@ anfs_gitsrc_env() {
   GITSRC_QUIET_SKIPPED="${ANFS_QUIET_SKIPPED_REPOS:-false}"
   GITSRC_USER_LIST="$ANFS_USER_LIST"
   GITSRC_SYSTEM_LIST="$ANFS_SYSTEM_LIST"
+  GITSRC_SYSTEM_LIST_FALLBACK="$ANFS_SOURCES_HOME/core/packages/anfs/home/.config/anfs/system.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_CACHE_DIR="$ANFS_CACHE_HOME"
   GITSRC_LINK_LOCAL=false

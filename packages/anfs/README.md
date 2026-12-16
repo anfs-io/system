@@ -7,7 +7,7 @@ The `anfs` command and everything the tools share:
 | `~/.local/bin/anfs` | `anfs src` (and `anfs src install <source>`; `anfs src push [source...\|--all] [-n]` pushes the current branch of each source ahead of its upstream, plain `git push`, one row each, pushed once more when the pre-push hook bumped versions and said `bumped: push again`), the stacks (`anfs list|show|install|remove|path`), `anfs implode`, `anfs iso` (the `iso` tool below) |
 | `~/.local/bin/iso` | the ISO catalog and the store every tool shares (`lib/anfs/iso.sh`): `iso ls\|pull\|rm\|path\|prune\|add\|update\|show`, and `iso catalog ls\|rm\|sources`; `ISO_ARCH` (amd64) is what an id means, in `~/.config/iso/iso.env`. pmm and ventoy call the library, not the command |
 | `~/.local/lib/anfs/` (one link: a library a pull brings is there at once) | the libraries every tool sources: `platform.sh` (`platform`, `os`), `link.sh`, `manifest.sh` and `files.sh` (how packages and spaces are placed: links, `links:`/`files:`/`platforms:`, copies), `paths.sh` (where everything lives, and every tool's settings: `anfs_load_conf`), `sources.sh` (the source lists), `repo.sh` (one clone at one path: clone, state, pull, ssh, push; and the `push` command `anfs src` and `wsm repo` share), `resolve.sh` (the one lookup library: finding definitions in a tool's local origin and the sources, ordering them by dependency), `stacks.sh` (stacks: the manifest, install and remove, the record), `iso.sh` (the ISO store, its catalog and the `iso` commands) |
-| `~/.config/anfs/system.list` | the default sources (`anfs src ssh` switches a clone's `origin`, never this list: its URL is only used for the first clone; `anfs src list` shows the origin) |
+| `~/.config/anfs/system.yml` | the default sources (`anfs src ssh` switches a clone's `origin`, never this list: its URL is only used for the first clone; `anfs src list` shows the origin) |
 | `~/.config/anfs/anfs.env` | anfs's own settings (`ANFS_*`, shared by the tools) and Homebrew's, each documented with its default; each tool ships its own `~/.config/<tool>/<tool>.env` |
 | `~/.config/sh/10-lib/anfs.sh` | the shell wrapper that reloads the shell after `anfs install`, `remove` and `src install` |
 
@@ -50,11 +50,37 @@ the toolkit — `pcm`, `psm`, `wsm` and the `podman`, `varlock` and `node` they 
 `core/system`: `anfs install system` installs it (install.sh does), `anfs implode` removes it.
 
 **Customizing it.** Your own repo's `anfs` package (`user/anfs`, which `anfs onboard` creates) is
-a layer of this one: its `user.list` holds your sources (and an `anfs.env` there would replace this
+a layer of this one: its `user.yml` holds your sources (and an `anfs.env` there would replace this
 one whole). This machine's values go in `~/.config/anfs/anfs.local.env` (each tool's in
 `~/.config/<tool>/<tool>.local.env`). The environment wins over both files. `anfs config list`
 shows anfs's settings and where each is from, `anfs config list --all` every installed tool's, and
 `<tool> config set NAME=value` writes that tool's local file.
+
+**Source lists.** `~/.config/anfs/user.yml` (yours: `anfs src add`, `remove` and `ssh` edit it, or
+a link into your repo) and `system.yml` (shipped), read in that order, in the shape of a
+space.yml's repos; the order is priority:
+
+```yaml
+sources:
+  rjayroach: {url: git@github.com:rjayroach/anfs}
+  lgat:      {url: git@github.com:lgat-io/anfs, active: false}
+  mine:      {url: ~/dev/mine}          # a local path: linked, never pulled
+```
+
+An **inactive** source (`active: false`; `anfs src add --inactive`) is cloned and updated like the
+rest (`anfs src update`), but a bare name never reaches what it defines: `lgat/solana`, `lgat/rails`
+do, `solana` does not, so none of its package layers is installed on the host by a bare name (an
+`anfs` install takes no `lgat/anfs`). A bare dependency of one of its own definitions is still found
+in it. `anfs src list` has an ACTIVE column.
+
+The old format (`user.list`, `system.list`: one `<git-url-or-path> [alias]` per line) is still
+read when the `.yml` beside it is not there, every source active, so a host keeps working until
+it is converted; nothing writes it (`anfs src add` says to convert first) and nothing converts
+it. To convert a host: `ppm install -f core/anfs` (links `system.yml`; the old `system.list` link
+goes), then write your repo's `packages/anfs/home/.config/anfs/user.yml` from its `user.list`
+(each line `<url>  <alias>` becomes `<alias>: {url: <url>}`, in the same order), `git rm` the
+`user.list`, and `ppm install -f <your alias>/anfs`. Without a repo of your own, write
+`~/.config/anfs/user.yml` itself and remove `user.list`.
 
 `tests/` holds the bats suites for `lib/anfs` (see AGENTS.md, Testing); the end-to-end round
 trips are in the anfs-dev source.

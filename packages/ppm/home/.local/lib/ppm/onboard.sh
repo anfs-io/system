@@ -110,8 +110,14 @@ onboard_user_repo() {
 }
 
 onboard_user_repo_url() {
-  [[ -f "$ANFS_USER_LIST" ]] || return 0
-  awk -v a="$(ppm_user_repo)" '$1 !~ /^#/ && NF >= 2 && $NF == a { print $1; exit }' "$ANFS_USER_LIST"
+  local a j
+  a=$(ppm_user_repo)
+  gitsrc_read_list "$(gitsrc_user_list_read)"
+  for j in ${GITSRC_E_NAMES[@]+"${!GITSRC_E_NAMES[@]}"}; do
+    [[ "${GITSRC_E_NAMES[$j]}" == "$a" ]] || continue
+    printf '%s\n' "${GITSRC_E_URLS[$j]}"
+    return 0
+  done
 }
 
 onboard_commit() {

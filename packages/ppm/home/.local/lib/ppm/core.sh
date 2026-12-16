@@ -5,9 +5,9 @@
 # 3.2. Keep it parseable and runnable there: no bash 4+ syntax (see lib/anfs/bash.sh)
 
 # Your customization repo: created by `anfs onboard` as the "user" source; registered by
-# `install.sh --repo <url>` under the alias its own user.list gives it (lib/anfs/sources.sh,
+# `install.sh --repo <url>` under the alias its own user.yml gives it (lib/anfs/sources.sh,
 # gitsrc_add_own), "user" when that names none. Highest priority, and the default repo for `ppm
-# file claim`. Which source it is: ppm_user_repo (the one whose user.list is linked).
+# file claim`. Which source it is: ppm_user_repo (the one whose user.yml is linked).
 PPM_USER_REPO_ALIAS=user
 
 # The alias of your customization repo (gitsrc_own_repo), else PPM_USER_REPO_ALIAS

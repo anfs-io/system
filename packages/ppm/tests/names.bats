@@ -87,3 +87,27 @@ ppm() {
   [ "$status" -eq 0 ]
   not test -e "$HOME/.local/state/ppm/installed/t/1pkg.yml"
 }
+
+@test "an inactive source (anfs-xe2c): a bare name installs no layer of it; its full name does" {
+  local org="$T/srcs/org"
+  mkdir -p "$org/packages/1pkg/home/.config/1pkg" "$org/packages/solo/home"
+  printf 'version: 0.1.0\n' > "$org/packages/1pkg/package.yml"
+  echo org > "$org/packages/1pkg/home/.config/1pkg/org"
+  printf 'version: 0.1.0\n' > "$org/packages/solo/package.yml"
+  echo solo > "$org/packages/solo/home/.solo"
+  ln -s "$org" "$HOME/.local/share/anfs/sources/org"
+  rm "$HOME/.config/anfs/user.list" "$HOME/.config/anfs/system.list"
+  printf 'sources:\n  org: {url: %s, active: false}\n  t: {url: %s}\n' "$org" "$SRC" > "$HOME/.config/anfs/user.yml"
+  printf 'sources: {}\n' > "$HOME/.config/anfs/system.yml"
+  run ppm install 1pkg
+  [ "$status" -eq 0 ]
+  [ -f "$HOME/.local/state/ppm/installed/t/1pkg.yml" ]
+  [ ! -e "$HOME/.local/state/ppm/installed/org/1pkg.yml" ]
+  not test -e "$HOME/.config/1pkg/org"
+  run ppm install solo
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"package 'solo' not found (org/solo: in an inactive source, reached only by its full name)"* ]]
+  run ppm install org/solo
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/.solo" ]
+}

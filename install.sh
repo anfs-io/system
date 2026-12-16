@@ -22,17 +22,17 @@
 #   5. Clones anfs to ~/.local/share/anfs/sources/core (git is available now) and links its two
 #      base packages into $HOME as their package.yml says: anfs (the anfs command, the libraries
 #      every tool shares — ~/.local/lib/anfs, one directory link — anfs's settings, anfs.env,
-#      and system.list) and ppm (the ppm command, its libraries, its settings, ppm.env, and shell
+#      and system.yml) and ppm (the ppm command, its libraries, its settings, ppm.env, and shell
 #      integration).
 #      That is what puts ~/.local/bin/{anfs,ppm} on PATH. Files protected with `ppm file protect`
 #      are left alone.
 #   6. Adds GitHub's published SSH host keys to ~/.ssh/known_hosts
 #   7. Writes nothing into ~/.config but those links (core AGENTS.md, "Where files go"): no
-#      user.list (`anfs src add` makes it) and no settings file (a machine's own values are yours
+#      user.yml (`anfs src add` makes it) and no settings file (a machine's own values are yours
 #      to put in ~/.config/<tool>/<tool>.local.env)
 #   8. With --repo: adds your customization repo (highest priority) under the alias its own
-#      user.list gives it ("user" when it names none) and installs its anfs package, whose
-#      user.list (a link into the repo) is your source list
+#      user.yml gives it ("user" when it names none) and installs its anfs package, whose
+#      user.yml (a link into the repo) is your source list
 #   9. With --sources DIR: every source it would clone (core, the lists') that DIR has is linked
 #      from DIR/<alias> instead, before anything would clone it; `anfs src update` never pulls a
 #      linked source (a checkout elsewhere: unpushed work, read-only is fine)
@@ -49,8 +49,8 @@
 #                                         (with --sources, a link to DIR/<alias> where DIR has it)
 #   ~/.local/bin/{anfs,ppm,pcm,psm,wsm}   the commands (linked)
 #   ~/.local/lib/{anfs,ppm,pcm}/          their libraries; lib/anfs (one link) is what every tool shares
-#   ~/.config/anfs/system.list            default sources (linked from core/anfs)
-#   ~/.config/anfs/user.list              with --repo only: your sources (a link into your repo)
+#   ~/.config/anfs/system.yml             default sources (linked from core/anfs)
+#   ~/.config/anfs/user.yml               with --repo only: your sources (a link into your repo)
 #   ~/.config/anfs/anfs.env               anfs's settings, documented (linked from core/anfs); each
 #                                         tool links its own ~/.config/<tool>/<tool>.env
 #   ~/.local/state/ppm/installed/         what ppm installed
@@ -72,7 +72,7 @@
 #
 # OPTIONS:
 #   --repo <url>    your customization repo (see `anfs onboard`), a git URL or a local path, added
-#                   under the alias its own user.list gives it ("user" when it names none)
+#                   under the alias its own user.yml gives it ("user" when it names none)
 #                   (or set ANFS_INSTALL_REPO)
 #   --sources DIR   local checkouts for the sources, one directory per alias (DIR/core, DIR/stack,
 #                   ...): each source it would clone that DIR has is linked from there instead,
@@ -129,7 +129,7 @@ ANFS_BOOTSTRAP_LIBS="platform.sh link.sh manifest.sh files.sh"
 
 # This script's own path; empty when piped (curl ... | bash), a file when run from a checkout
 PPM_INSTALLER_PATH="${BASH_SOURCE[0]:-}"
-ANFS_USER_LIST=$ANFS_CONFIG_HOME/user.list
+ANFS_USER_LIST=$ANFS_CONFIG_HOME/user.yml
 
 # From https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
 # (verified against api.github.com/meta); written directly instead of trusting ssh-keyscan
@@ -175,8 +175,8 @@ link_source() {
 }
 
 
-# --sources DIR: link every source the lists name (system.list, and user.list once --repo put
-# it there) that DIR has, before `anfs src update` (or ppm's automatic update) would clone it
+# --sources DIR: link every source the lists name (system.yml, and user.yml once --repo put it
+# there; inactive ones too: they are cloned like the rest) that DIR has, before `anfs src update` (or ppm's automatic update) would clone it
 link_sources() {
   local alias
   [[ -n "$sources_dir" ]] || return 0
@@ -402,10 +402,10 @@ stow_base() {
 
 
 # --repo: your customization repo (see `anfs onboard`), a git URL or a local path, registered at
-# the top of your list (highest priority) under the alias its own user.list gives it (`anfs src
+# the top of your list (highest priority) under the alias its own user.yml gives it (`anfs src
 # __own`: the entry naming its URL or origin, GitHub's ssh and https forms alike, or its path),
 # "user" with a warning when it names none. Its anfs package is a layer of core/anfs; installing it
-# with -f replaces the user.list `anfs src add` wrote with the repo's copy, which lists the repo
+# with -f replaces the user.yml `anfs src add` wrote with the repo's copy, which lists the repo
 # itself under that same alias, and puts its anfs.env (if it ships one) over the default.
 install_repo() {
   local alias pkg_dir
@@ -413,13 +413,13 @@ install_repo() {
   pkg_dir="$ANFS_SOURCES_HOME/$alias/packages/anfs"
 
   if [[ ! -d "$pkg_dir" ]]; then
-    warn "$repo_url has no anfs package; ~/.config/anfs/user.list stays a plain file"
+    warn "$repo_url has no anfs package; ~/.config/anfs/user.yml stays a plain file"
     return 0
   fi
 
   ppm install -f "$alias/anfs"
 
-  if [[ -e "$pkg_dir/home/.config/anfs/user.list" && ! -L "$ANFS_USER_LIST" ]]; then
+  if [[ -e "$pkg_dir/home/.config/anfs/user.yml" && ! -L "$ANFS_USER_LIST" ]]; then
     warn "$ANFS_USER_LIST is not a link into your repo; edits there won't be saved in it"
   fi
 }
@@ -551,7 +551,7 @@ EOF
   link_sources   # before anything that may clone them: --repo's ppm install updates stale ones
   if [[ -n "$repo_url" ]]; then
     install_repo
-    link_sources   # the repo's user.list may name more
+    link_sources   # the repo's user.yml may name more
   fi
   anfs src update || warn "anfs src update skipped or failed for one or more sources"
   [[ "$want_shell" != true ]] || install_shell

@@ -2,7 +2,7 @@
 # anfs onboard (lib/anfs/onboard.sh, lib/ppm/onboard.sh): the runner, with the real anfs and ppm
 # commands in a temp $HOME. The steps come from a fixture source (demo) whose packages declare
 # them the way any package does; `ppm install` is stubbed (it records the package as installed and
-# links user.list), `ppm __onboard` is the real one. No network.
+# links user.yml), `ppm __onboard` is the real one. No network.
 # The steps real packages bring (git, ssh, vsm) are tested where they live, in the stack repo.
 # Run: bats packages/anfs/tests/
 
@@ -36,8 +36,8 @@ setup() {
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_JSON
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1
 
-  printf '# Your anfs sources\n' > "$HOME/.config/anfs/user.list"
-  echo "$SOURCES/demo  demo" > "$HOME/.config/anfs/system.list"
+  printf '# Your anfs sources\nsources: {}\n' > "$HOME/.config/anfs/user.yml"
+  printf 'sources:\n  demo: {url: %s}\n' "$SOURCES/demo" > "$HOME/.config/anfs/system.yml"
   # The shell row reads the login shell of whoever runs the tests: say its package is installed
   for t in bash zsh fish sh dash; do touch "$INSTALLED/stack/$t.yml"; done
 
@@ -45,7 +45,7 @@ setup() {
   PPMLOG="$ST/ppm.log"
   : > "$PPMLOG"
 
-  # ppm: the real one for the plumbing; install only records, and links user.list the way stow would
+  # ppm: the real one for the plumbing; install only records, and links user.yml the way stow would
   cat > "$HOME/.local/bin/ppm" <<SH
 #!/bin/bash
 if [ "\$1" = __onboard ]; then exec "$packages/ppm/home/.local/bin/ppm" "\$@"; fi
@@ -58,7 +58,7 @@ for arg in "\$@"; do
   case "\$arg" in --by) by=next; continue ;; -*) continue ;; esac
   mkdir -p "$INSTALLED/\${arg%%/*}"
   touch "$INSTALLED/\$arg.yml"
-  [ "\$arg" != user/anfs ] || ln -sf "$SOURCES/user/packages/anfs/home/.config/anfs/user.list" "$HOME/.config/anfs/user.list"
+  [ "\$arg" != user/anfs ] || ln -sf "$SOURCES/user/packages/anfs/home/.config/anfs/user.yml" "$HOME/.config/anfs/user.yml"
 done
 SH
   chmod +x "$HOME/.local/bin/ppm"
@@ -305,12 +305,12 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   [ "$(git -C "$USER_REPO" rev-list --count HEAD)" = 1 ]
 }
 
-@test "repo: a local one is a git repo whose anfs package owns user.list, listed first" {
+@test "repo: a local one is a git repo whose anfs package owns user.yml, listed first" {
   onboard -y --repo local repo
   [ "$status" -eq 0 ]
   [ -d "$USER_REPO/.git" ]
-  [ -L "$HOME/.config/anfs/user.list" ]
-  [ "$(head -n 1 "$HOME/.config/anfs/user.list")" = "$USER_REPO  user" ]
+  [ -L "$HOME/.config/anfs/user.yml" ]
+  [ "$(yq -r '.sources | to_entries | .[0] | .key + " " + .value.url' "$HOME/.config/anfs/user.yml")" = "user $USER_REPO" ]
   grep -qx "install --by manual -f user/anfs" "$PPMLOG"
   [ "$(git -C "$USER_REPO" rev-list --count HEAD)" = 1 ]
   [ -z "$(git -C "$USER_REPO" status --porcelain)" ]
@@ -321,7 +321,7 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   git init -q --bare "$ST/mine.git"
   git init -q "$work"
   mkdir -p "$work/packages/anfs/home/.config/anfs"
-  echo "file://$ST/mine.git  user" > "$work/packages/anfs/home/.config/anfs/user.list"
+  printf 'sources:\n  user: {url: "file://%s/mine.git"}\n' "$ST" > "$work/packages/anfs/home/.config/anfs/user.yml"
   git -C "$work" add -A
   git -C "$work" -c user.name=t -c user.email=t@t commit -q -m init
   git -C "$work" push -q "$ST/mine.git" HEAD

@@ -698,13 +698,13 @@ resources:
 }
 
 @test "src remove asks before taking a source off the list" {
-  printf 'file:///x/mine.git  mine\n' >> "$HOME/.config/anfs/user.list"
+  printf 'sources:\n  mine: {url: file:///x/mine.git}\n' > "$HOME/.config/anfs/user.yml"
   run "$ANFS" src remove mine </dev/null
   [ "$status" -eq 77 ]
-  grep -q ' mine$' "$HOME/.config/anfs/user.list"
+  grep -q '^  mine:' "$HOME/.config/anfs/user.yml"
   run "$ANFS" src rm -y mine </dev/null
   [ "$status" -eq 0 ]
-  not grep -q ' mine$' "$HOME/.config/anfs/user.list"
+  not grep -q 'mine' "$HOME/.config/anfs/user.yml"
 }
 
 # --- anfs src install ----------------------------------------------------------------------------

@@ -10,7 +10,7 @@
 # Every tool, anfs included, gets <dir>/<tool> and nothing else:
 #   ~/.local/bin/<tool>                 the commands
 #   ~/.local/lib/<tool>/                their libraries; lib/anfs is this directory
-#   ~/.config/anfs/{system,user}.list   the source lists (anfs src)
+#   ~/.config/anfs/{system,user}.yml    the source lists (anfs src; the old .list until converted)
 #   ~/.config/<tool>/<tool>.env         a tool's settings, shipped (linked) by its package; anfs's
 #                                       own (ANFS_*, HOMEBREW_*) are ~/.config/anfs/anfs.env
 #   ~/.config/<tool>/<tool>.local.env   this machine's values (yours, never shipped)
@@ -62,8 +62,8 @@ fi
 : "${ANFS_CACHE_HOME:=$XDG_CACHE_HOME/anfs}"
 : "${ANFS_STATE_HOME:=$XDG_STATE_HOME/anfs}"
 ANFS_SOURCES_HOME="$ANFS_DATA_HOME/sources"
-ANFS_USER_LIST="$ANFS_CONFIG_HOME/user.list"
-ANFS_SYSTEM_LIST="$ANFS_CONFIG_HOME/system.list"
+ANFS_USER_LIST="$ANFS_CONFIG_HOME/user.yml"
+ANFS_SYSTEM_LIST="$ANFS_CONFIG_HOME/system.yml"
 # The lib/anfs the rest is sourced from: this file's directory (the job's, after a hand-over)
 ANFS_LIB_DIR="${BASH_SOURCE[0]%/*}"
 ANFS_BIN_DIR="$HOME/.local/bin"

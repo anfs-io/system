@@ -225,7 +225,8 @@ brew_env
 # Entrypoint for commands that need a source list
 main() {
   # help needs no sources (06's H3)
-  if ! cli_wants_help "$@" && [[ ! -f "$ANFS_SYSTEM_LIST" && ! -f "$ANFS_USER_LIST" ]]; then
+  # (the lists as gitsrc reads them: the old .list too until converted, core's own system.yml)
+  if ! cli_wants_help "$@" && _ppm_gitsrc_env && [[ -z "$(gitsrc_user_list_read)$(gitsrc_system_list_read)" ]]; then
     echo "ppm: no sources configured (expected $ANFS_USER_LIST or $ANFS_SYSTEM_LIST)" >&2
     exit 1
   fi

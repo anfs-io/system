@@ -35,6 +35,21 @@ setup() {
   [ "$(cat "$HOME/spaces/acme/a/b/c/c.md")" = a/b/c/c.md ]
 }
 
+@test "an inactive source's space: its full id installs it, a bare path does not reach it" {
+  mksource org >/dev/null
+  # the sources as YAML, org inactive (anfs-xe2c)
+  rm "$HOME/.config/anfs/user.list"
+  printf 'sources:\n  acme: {url: %s}\n  org: {url: %s, active: false}\n' \
+    "$BATS_TEST_TMPDIR/srcs/acme" "$BATS_TEST_TMPDIR/srcs/org" > "$HOME/.config/anfs/user.yml"
+  space_def org solana <<<'repositories: []'
+  run wsm install solana
+  [ "$status" -ne 0 ]
+  [ ! -e "$HOME/spaces/org/solana" ]
+  run wsm install org/solana
+  [ "$status" -eq 0 ]
+  [ -L "$HOME/spaces/org/solana/space.yml" ]
+}
+
 @test "a file under no space is not linked, and is warned about once" {
   space_def acme a/b/c <<<'repositories: []'
   space_file acme a/x.md

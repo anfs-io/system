@@ -302,3 +302,49 @@ catalog() {
   run anfs_resolve things deps_of lo/db
   [ "$status" -ne 0 ]
 }
+
+# --- inactive sources (anfs-xe2c) -----------------------------------------------------------------
+
+# The same priority, mid inactive (YAML lists)
+inactive_mid() {
+  rm -f "$GITSRC_USER_LIST"
+  GITSRC_USER_LIST="$T/user.yml"
+  printf 'sources:\n  hi: {url: file:///x/hi.git}\n  mid: {url: file:///x/mid.git, active: false}\n  lo: {url: file:///x/lo.git}\n' > "$GITSRC_USER_LIST"
+}
+
+@test "inactive: a bare name passes over it, its full name reaches it" {
+  inactive_mid
+  res mid a; res lo a; res mid only
+  anfs_sources things
+  [ "${ANFS_SRC_NAMES[*]}" = "mid lo" ]
+  [ "${ANFS_SRC_ACTIVE[*]}" = "false true" ]
+  run anfs_find things a
+  [ "$output" = "1"$'\t'"lo"$'\t'"$T/sources/lo/things/a" ]
+  run anfs_find things mid/a
+  [[ "$output" == 0$'\t'mid$'\t'* ]]
+  run anfs_find things only
+  [ "$status" -ne 0 ]
+  [ "$(anfs_inactive_hint only)" = " (mid/only: in an inactive source, reached only by its full name)" ]
+  [ -z "$(anfs_inactive_hint mid/only)" ]
+  # listed in full, but no bare name resolves to it
+  [ "$(anfs_ids)" = "$(printf 'mid/a\nmid/only\nlo/a')" ]
+  [ "$(anfs_effective_ids)" = "lo/a" ]
+}
+
+@test "inactive: its layers are not a bare name's (ppm); its own bare dependencies are found in it" {
+  inactive_mid
+  res hi git; res mid git; res lo git
+  res mid app helper git; res mid helper
+  anfs_sources things
+  ANFS_RESOLVE_LAYERS=true anfs_resolve things deps_of git
+  [ "${ANFS_ORDER[*]}" = "hi/git lo/git" ]
+  # by its full name: its definition, its own bare helper, and git's active layers at or below it
+  # with its own
+  ANFS_RESOLVE_LAYERS=true anfs_resolve things deps_of mid/app
+  [ "${ANFS_ORDER[*]}" = "mid/helper hi/git mid/git lo/git mid/app" ]
+  anfs_resolve things deps_of mid/app
+  [ "${ANFS_ORDER[*]}" = "mid/helper mid/git mid/app" ]
+  run anfs_resolve things deps_of app
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"not found (mid/app: in an inactive source"* ]]
+}

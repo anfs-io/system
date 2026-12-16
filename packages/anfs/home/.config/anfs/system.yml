@@ -1,0 +1,16 @@
+# anfs system source list — shipped and managed by the core/anfs package.
+# Do NOT edit: it is a symlink into the anfs repo; changes here dirty the repo and stop
+# `anfs src update`. Add your own sources with `anfs src add` (they go in user.yml and take
+# priority). To keep a copy of your own instead, `ppm file protect ~/.config/anfs/system.yml`
+# makes it a plain file ppm never links again (`ppm file unprotect`, then `ppm install -f
+# core/anfs`, links it back).
+#
+# The shape of a space.yml's repos, highest priority first: sources: {<alias>: {url: <git url or
+# path>}}; active: false is a source cloned and updated like the rest whose definitions only its
+# full name reaches (<alias>/<name>), and whose package layers are never installed by a bare name.
+# Each source may hold packages/ (ppm), containers/ (pcm), machines/ (pmm), skills/ (psm),
+# spaces/ (wsm) and stacks/ (anfs).
+# core is last: everything else may layer over it, and depend on what it ships (podman, node...).
+sources:
+  stack: {url: https://github.com/anfs-io/stack}
+  core: {url: https://github.com/anfs-io/system}

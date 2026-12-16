@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # The XDG rule (AGENTS.md, "Where files go"): an install writes nothing into a config directory
-# but what a package links. install.sh seeds no user.list; core's hooks make no directory under
+# but what a package links. install.sh seeds no user.yml; core's hooks make no directory under
 # ~/.config. pcm's token and pmm's sockets and ssh entries: pcm-local-env.bats, pmm-runtime.bats.
 # Run: bats packages/anfs/tests/xdg.bats
 
@@ -32,8 +32,8 @@ setup() {
   [ -z "$output" ] || { echo "$output"; return 1; }
 }
 
-@test "install.sh seeds no user.list: anfs src add makes it" {
+@test "install.sh seeds no user.yml: anfs src add makes it" {
   not grep -n 'install_configs' "$REPO/install.sh"
   not grep -nE '>[[:space:]]*"?\$ANFS_USER_LIST' "$REPO/install.sh"
-  grep -q 'touch "$user_file"' "$REPO/packages/anfs/home/.local/lib/anfs/sources.sh"
+  grep -q 'printf .%s\\n. "$GITSRC_LIST_HEAD" > "$f"' "$REPO/packages/anfs/home/.local/lib/anfs/sources.sh"
 }

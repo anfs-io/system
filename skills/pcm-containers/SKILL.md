@@ -16,9 +16,10 @@ source that has it, and `source/name` picks one explicitly (`pcm list` shows sha
 
 1. `local` — `$PCM_CONTAINERS_HOME/<name>/` = `~/.config/pcm/containers/<name>/` with a
    `compose.yml`, not in git
-2. every anfs source holding a `containers/` directory, in anfs's order: `user.list` entries
-   (`anfs src add <git-url> [alias]`), then `system.list` (shipped; `core` = the `core-pcm`
+2. every anfs source holding a `containers/` directory, in anfs's order: `user.yml` entries
+   (`anfs src add <git-url> [alias]`), then `system.yml` (shipped; `core` = the `core-pcm`
    repo, `pdt` has `dnsmasq` and `netboot`). `anfs src list` shows what each source provides.
+   A source with `active: false` is passed over by a plain name: only `source/name` reaches it.
 
 A source is cloned once to `~/.local/share/anfs/sources/<alias>/` and may hold `packages/`,
 `skills/` and `spaces/` next to its `containers/<name>/`. pcm runs definitions straight from the

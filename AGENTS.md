@@ -849,7 +849,7 @@ same provisioner works wherever the guest is:
 - **`anfs`** installs the toolkit: `sources: pushed` (the guest clones them; the default) or
   `host` (this machine's source clones are copied to the guest's
   `~/.local/share/anfs/host-sources/`, and `install.sh --sources` links from there each source
-  the guest's lists name: `system.list`, and `repo:`'s `user.list`; no `user.list` is written, so
+  the guest's lists name: `system.yml`, and `repo:`'s `user.yml`; no `user.yml` is written, so
   a repo's own, the `--repo` pattern, is never in the way; a source neither names is copied and
   unused), `repo:` (`install.sh --repo`; in host mode an alias of a host source is its copy, so an
   unpushed repo works), `packages:`, `installer:`; any
@@ -1239,15 +1239,15 @@ Every source is cloned once under `~/.local/share/anfs/sources/`:
 ```
 ~/.local/share/anfs/sources/   (each directory is named by its source alias)
   core/             ← this repo (the toolkit itself; anfs-io/system)
-  stack/            ← the other default source (system.list): the packages, containers and skills
-  <you>/            ← your customization repo, highest priority: under the alias its own user.list
+  stack/            ← the other default source (system.yml): the packages, containers and skills
+  <you>/            ← your customization repo, highest priority: under the alias its own user.yml
                       gives it (`user` when it names none, and for one `anfs onboard` starts)
 ```
 
 This repo (`core/`) contains:
 - `packages/anfs/` — the toolkit's own package: the `anfs` command, the libraries every tool
   sources (`~/.local/lib/anfs`: paths, sources, resolve), the source list and the toolkit's
-  settings (`~/.config/anfs/{system.list,anfs.env}`). It depends on what the `anfs` command runs
+  settings (`~/.config/anfs/{system.yml,anfs.env}`). It depends on what the `anfs` command runs
   and nothing else (`ppm`); the whole toolkit is the stack `core/system` (`stacks/system/`). Its `tests/` hold the shared-lib bats
   suites (Testing; the round trips are anfs-dev's).
 - `packages/ppm/` — ppm itself: the `ppm` command, its libraries (`~/.local/lib/ppm`, one link;
@@ -1325,7 +1325,7 @@ person declared.
 
 | Kind | Holds | Where | Examples |
 | --- | --- | --- | --- |
-| CONFIG | what the person declares: by hand, or by an explicit `set`/`add` command; **never** as a side effect of another command or an install. Also what a package links there (a declaration in a repo) and the local definition directories | `$XDG_CONFIG_HOME/<tool>` (`<TOOL>_CONFIG_HOME`) | `<tool>.env` (linked), `<tool>.local.env` (`config set`), `user.list` (`anfs src add`), `isos.yml` (`iso catalog add`), pcm's `containers/` and pmm's `machines/` (the `local` source, like Quadlet's `~/.config/containers/systemd`) |
+| CONFIG | what the person declares: by hand, or by an explicit `set`/`add` command; **never** as a side effect of another command or an install. Also what a package links there (a declaration in a repo) and the local definition directories | `$XDG_CONFIG_HOME/<tool>` (`<TOOL>_CONFIG_HOME`) | `<tool>.env` (linked), `<tool>.local.env` (`config set`), `user.yml` (`anfs src add`), `isos.yml` (`iso catalog add`), pcm's `containers/` and pmm's `machines/` (the `local` source, like Quadlet's `~/.config/containers/systemd`) |
 | STATE | what a tool records about what it did | `$XDG_STATE_HOME/<tool>` | trackers, stack records, backups, a machine's run (`run/<name>/`, its pid with it), pmm's `ssh_config`, pcm's `containers/<name>/state.env` (a fetched tunnel token), the event log, the reports' records and the interaction candidates (`anfs/events/`, `anfs/reports/`, `anfs/interactions/`), the test runs' history (`anfs/tests/<YYYY-MM>.jsonl`, Testing), anfsd's runs (`anfsd/runs/<run id>/`) |
 | DATA | content a tool manages | `$XDG_DATA_HOME/<tool>` | sources, volumes, disks, builds, keys, ruby's `default-gems` (a list packages add to) |
 | CACHE | what can be rebuilt | `$XDG_CACHE_HOME/<tool>` | compose overrides, ISOs, update stamps |
@@ -1334,7 +1334,7 @@ person declared.
 - **A side effect never writes CONFIG.** An install hook makes no empty directory, seeds no
   template and writes no default there; a command that runs (`up`, `install`) records what it
   learned in STATE. A file another command needs is made by the command that writes it
-  (`anfs src add` makes `user.list`, `pmm image new` makes `machines/images/`), and every reader
+  (`anfs src add` makes `user.yml`, `pmm image new` makes `machines/images/`), and every reader
   takes a missing one as empty.
 - **Secrets a tool fetches are STATE** (mode 0600 in a 0700 directory), read below the person's
   own file: pcm reads a container's `local.env`, then `state.env`.
@@ -3043,10 +3043,11 @@ need not be up; a run is its id or the id's last 8 characters:
 
 ## Key Files
 
-- `~/.config/anfs/system.list` — default sources, linked from `core/anfs` (don't edit: `anfs src
+- `~/.config/anfs/system.yml` — default sources, linked from `core/anfs` (don't edit: `anfs src
   ssh` switches a system source's clone `origin` and leaves the list, whose URL is only used for
-  the first clone; `anfs src list` shows the origin)
-- `~/.config/anfs/user.list` — your sources (made and edited by `anfs src add/remove/ssh`, or a link into your repo); higher priority than system.list
+  the first clone; `anfs src list` shows the origin). Not linked yet (a pull before `ppm install
+  -f core/anfs`): read from core's clone
+- `~/.config/anfs/user.yml` — your sources (made and edited by `anfs src add/remove/ssh`, or a link into your repo); higher priority than system.yml. Either list in the old format (`*.list`, one `<url> [alias]` per line) is read when its `.yml` is not there, never written (Source Precedence)
 - `~/.local/share/anfs/sources/<alias>/` — one clone per source; a local-path source is a link here
 - `~/.cache/anfs/updated/<alias>` — each source's last successful clone/pull. `ppm install`,
   `pcm up`/`install` and `anfs install` auto-update only the sources older than
@@ -3232,10 +3233,33 @@ Rules:
 
 ## Source Precedence
 
-Sources come from two lists, read in priority order: `user.list` (yours) first, then
-`system.list` (shipped defaults). An alias declared in both is taken from `user.list`.
-`anfs src add/remove/ssh` only ever edit `user.list`; `anfs src list` shows both, with what each
-source provides. `anfs src add <dir>` links a directory into the sources at once (listed whole,
+Sources come from two lists, read in priority order: `user.yml` (yours) first, then
+`system.yml` (shipped defaults). An alias declared in both is taken from `user.yml` (its
+`active:` too). `anfs src add/remove/ssh` only ever edit `user.yml`; `anfs src list` shows both,
+with what each source provides and whether it is active. The format is a space.yml's repos, the
+order the priority (anfs-xe2c, 2026-12-16):
+
+```yaml
+sources:
+  rjayroach: {url: git@github.com:rjayroach/anfs}
+  lgat:      {url: git@github.com:lgat-io/anfs, active: false}
+```
+
+**An inactive source** (`active: false`; `anfs src add --inactive`; not `skip:`, which would read as
+"don't clone") is cloned and updated like the rest (`src update`, `src push`, `src list`), but a
+bare name passes over it in every tool (`anfs_find`, `anfs_effective_ids`, wsm's bare paths, pcm's
+`depends:` check, `anfs tool check <name>`, onboard's offers and profiles): `lgat/solana` reaches
+its machine, `solana` does not, and `ppm install anfs` installs no `lgat/anfs` layer. So every host
+can clone every source, identically, with only the person's own active and no conflicts between
+their `anfs` layers (anfs-6p3i). A bare dependency of one of its own definitions is still found in
+it (the dependent's origin, `anfs_find`'s `own`). A "not found" for a bare name only an inactive
+source has names it (`anfs_inactive_hint`).
+
+The old format (`user.list`/`system.list`, one `<git-url-or-path> [alias]` per line) is read when
+the `.yml` beside it is not there (every source active), so a host keeps working until converted
+by hand (core/anfs README, "Source lists"); the writers refuse it (`gitsrc_list_writable`) and
+nothing converts it. The lists are parsed by yq once per process per content (`gitsrc_read_list`'s
+memo), however often a tool collects. `anfs src add <dir>` links a directory into the sources at once (listed whole,
 never pulled; one that is not there is refused, 1); a git URL is cloned by the next `src update`. The order is global — one order for every tool — and within it each tool sees
 only the sources holding its directory.
 
@@ -3262,7 +3286,7 @@ the docs' `units/machines/06-lookup`):
   plan's `other` and stops the install (`-f` removes it); a real file stays a conflict (`-f`
   moves it aside). Removing the higher layer takes its files away, as when both came in one run;
   installing the lower one again puts its own back.
-- `core` is last in `system.list`, so every other source may layer over its packages and depend
+- `core` is last in `system.yml`, so every other source may layer over its packages and depend
   on what it ships (`depends: [node]` resolves to `core/node`, and to any higher layer of node too:
   a bare dependency is the whole layered package, `anfs_resolve`).
 
@@ -3377,12 +3401,12 @@ directory into another, skipping a set, and says who a link points into.
 
 ## Your Customization Repo
 
-Your own repo is the source whose `anfs` package's `user.list` is linked at
-`~/.config/anfs/user.list` (`gitsrc_own_repo` in `lib/anfs/sources.sh`; ppm's `ppm_user_repo`, for
+Your own repo is the source whose `anfs` package's `user.yml` is linked at
+`~/.config/anfs/user.yml` (`gitsrc_own_repo` in `lib/anfs/sources.sh`; ppm's `ppm_user_repo`, for
 hooks), else the source `user` (`PPM_USER_REPO_ALIAS` in `core.sh`) when one is listed. It has
-the alias its own list gives it: `git@github.com:you/anfs  you` makes it `you`.
+the alias its own list gives it: `you: {url: git@github.com:you/anfs}` makes it `you`.
 
-- `anfs onboard` (its `repo` step, `lib/anfs/onboard.sh`) creates it locally: `git init` at `~/.local/share/anfs/sources/user`, an `anfs` package holding `user.list` (listing the repo itself, as a local path), registered at the top of `user.list`, then `ppm install -f user/anfs` swaps the plain `user.list` for a link into the repo. `--repo url --repo-url <url>` (or `--repo <url>`) does what `install.sh --repo` does; `--repo new` is `local` plus stack/git's `publish` step creating it on GitHub and rewriting the `user` line to that URL; `--repo skip` leaves it (the row is `skip`). This replaced `ppm customize`.
+- `anfs onboard` (its `repo` step, `lib/anfs/onboard.sh`) creates it locally: `git init` at `~/.local/share/anfs/sources/user`, an `anfs` package holding `user.yml` (listing the repo itself, as a local path), registered at the top of `user.yml`, then `ppm install -f user/anfs` swaps the plain `user.yml` for a link into the repo. `--repo url --repo-url <url>` (or `--repo <url>`) does what `install.sh --repo` does; `--repo new` is `local` plus stack/git's `publish` step creating it on GitHub and rewriting the `user` entry's url to it; `--repo skip` leaves it (the row is `skip`). This replaced `ppm customize`.
 - `anfs onboard [--check] [step...]` is the whole walk from a fresh install, and it is extensible: anfs owns only the runner and two steps, `packages` (what the sources offer and is not installed) and `repo`. Every other step belongs to an installed package:
   - **Declared** in `package.yml` under `onboard:` (a key ppm owns): `offer` (one line, read while the package is *not* installed, so no code of a package you did not choose ever runs) and `steps` (`name`, `summary`, `after`, `before`; names nobody has are ignored, so they never require another package; and `questions`). anfs's own two are declared the same way, in core/anfs's `package.yml`.
   - **Questions** (setup/06, `lib/anfs/onboard.sh`): per question a `name`, a `type` (`input`, the default; `confirm`, answered `yes`/`no`; `select`; `multi`), a `prompt` (the label: the question as a newcomer would be asked it, "What is your full name?"), a `help` (one line, why it is asked, shown under the question), a `flag` (the option's help for whoever types it; default the prompt), `choices` (a list of `{value, label, help}` maps, the label shown and the value the answer, or of `value` / `"value: description"`; or `{run: [cmd, arg...]}` printing `value<TAB>label<TAB>help` lines, label and help optional: vsm's `ppm list --all --meta vsm.backend --columns=package,title`), `none` (a `multi`'s extra choice `none`, labelled so, "Neither": it picks nothing, and an `installs:` question installs nothing for it), `power: true` (never asked of a newcomer: the default is taken, or the option; `--<name> ask` asks it: the profile and the extra packages), a `default` (a value, a list for `multi`, `{run: [...]}`: its first line, every line for `multi`, or `{answer: <question>}`: that question's answer when it has one, else the `run:`; `{user}` in a value is this machine's user name), a `check` (an extended regex every answer must match; a `select` answer that is none of a listed choice must match it), `when: {other: value}` (asked only then), `kind` (the option's value word; default the name upper-cased) `collect: false` (an option only: the step asks for it itself, ssh's `authorize`), `secret: true` (an `input` asked hidden, never written to an answers file nor to the facts: given when applying) and `installs: true` (the answer names a package, or packages for a `multi`: the walk installs those not installed, `ppm install --by manual`, before the step runs, then looks for the steps they bring; vsm's `backend`, whose choices are `ppm list --all --meta vsm.backend`). A `run:` is an argument list, never a shell: its first word is `anfs` itself, a tool in `~/.local/bin`, else found on `PATH`; it must only read (it runs while answers are collected), and one that fails gives nothing. **What a question says is a newcomer's** (`skills/anfs-tool`, "Onboarding text", MUSTs; `anfs tool check`'s `onboard` row fails a question with no prompt or help, and a listed choice labelled with a `source/name` id): no tool names (anfs, ppm, vsm, fnox, psm) and no ids in a prompt, a help or a choice a newcomer sees; a package is shown by its `title:`. **Every question is an option of `anfs onboard`** (`--<name> <KIND>`, its `flag` (else its prompt) as the help, a listed choice set and `; may be repeated` added): derived, never written twice, read from every source's packages when the line is about onboard, so `--install ssh --key local` works in one go. Before a step that is not done runs (its detect first), the walk answers what its questions lack: given (an option) and checked (64 when the question does not take it); else a person at a terminal is asked (`anfs_prompt`, again until the answer is one it takes); else `-y` takes the default; else the step asks itself, which without a terminal is its usage error naming the option. The answer is `CLI_OPT[<name>]` and `onboard_opt <name>` in the step. `anfs onboard` is `cli_cmd --asks`: `-i` asks only what the steps lack, never every option.
@@ -3393,29 +3417,29 @@ the alias its own list gives it: `git@github.com:you/anfs  you` makes it `you`.
   - **Run** by `ppm __onboard <repo/pkg> <function>`, one process per call, so steps share what they learn through a facts file that lasts for the run. Exit 0 is done, 1 is not done, anything else ends the walk (64: a question no option answered).
   - Nothing is recorded: a rerun does only what is missing. `-y` takes proposals but never installs an offer, authorizes a key, picks a vault or publishes a repo; those need their option.
   - `stack/git` (identity; github and publish, each a `confirm` question, `--github`/`--publish yes|no`: github's sign-in needs a browser, so with no terminal the step is skipped with a `next:` line and `-y` unattended goes on), `stack/ssh` (key, access) and `stack/vsm` (backend) use it. (`stack/1password`'s 1Password steps, pm, pm-key and pm-github, were removed in anfs-dev's secrets/03: secrets setup is vsm's; onboarding is being redesigned, `units/onboarding.md`.) Tests: `packages/anfs/tests/onboard.bats` (the runner, with a fixture source) and stack's `packages/git/tests/onboard.bats` (those steps, with `gh` and `ssh-add` stubbed).
-- Its `anfs` package is a layer of `core/anfs`, so files it ships win over the toolkit's defaults: its `user.list`, and an `anfs.env` of its own if it wants one (it replaces core's whole; a machine's values belong in `anfs.local.env`, a tool's in `~/.config/<tool>/<tool>.local.env`).
+- Its `anfs` package is a layer of `core/anfs`, so files it ships win over the toolkit's defaults: its `user.yml`, and an `anfs.env` of its own if it wants one (it replaces core's whole; a machine's values belong in `anfs.local.env`, a tool's in `~/.config/<tool>/<tool>.local.env`).
 - `install.sh --repo <url>` (a git URL or a local path) and `anfs onboard --repo <url>` add it with
   `gitsrc_add_own` (`anfs src __own <url>`, plumbing, prints the alias): at the top of the list,
-  under the alias its own `user.list` gives it, then `ppm install -f <alias>/anfs`. The entry is
+  under the alias its own `user.yml` gives it, then `ppm install -f <alias>/anfs`. The entry is
   found by URL (the given one, or the clone's `origin`; `gitsrc_url_norm` makes GitHub's ssh and
   https forms one) or, for a local path, by the path. A git URL is cloned as `user` first (the list
   is in the clone), then moved to its alias (a clone of the same repo already there is used
   instead; another repo there keeps it `user`). A list that names it nowhere: `user`, with a
   warning, since once that list is linked nothing would list the repo. Before this, `--repo`
   always used `user`, so a repo whose list names itself otherwise dropped off the list when its
-  `user.list` was linked (`user/anfs`'s links then stopped core/anfs's install).
+  list was linked (`user/anfs`'s links then stopped core/anfs's install).
 - `ppm file claim` defaults to it (`PPM_DEFAULT_REPO` unset: `ppm_user_repo`).
-- Local-path sources are never pulled: after pushing it, set its line in `user.list` to the git URL.
+- Local-path sources are never pulled: after pushing it, set its `url:` in `user.yml` to the git URL.
   Nor is a source whose directory is a link, whatever its line says (`gitsrc_linked`): a local
-  `--repo` whose own `user.list` names it by URL, or `install.sh --sources`'s links. `anfs src
+  `--repo` whose own `user.yml` names it by URL, or `install.sh --sources`'s links. `anfs src
   list` shows the link's path as its URL, and `anfs src ssh` leaves its origin alone.
 - **`install.sh --sources DIR`** (`ANFS_INSTALL_SOURCES`; the docs' `units/setup/07`): local
   checkouts, `DIR/<alias>`, for the sources install.sh would clone: core (in place of the clone;
-  piped, its bootstrap libraries too) and every source the lists name (`system.list`, and the
-  repo's `user.list` after `--repo`), linked before anything would clone them (`link_sources`,
+  piped, its bootstrap libraries too) and every source the lists name (`system.yml`, and the
+  repo's `user.yml` after `--repo`; inactive ones too), linked before anything would clone them (`link_sources`,
   before `install_repo` and again after it). A directory no list names is not made a source (`anfs
   src add`); a source directory already there is left. The round trips and `ppm container|vm
-  install` (anfs-dev) install this way: no pre-linking or `user.list` of their own.
+  install` (anfs-dev) install this way: no pre-linking or `user.yml` of their own.
 
 ## Homebrew Ownership
 

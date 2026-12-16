@@ -8,11 +8,11 @@
 #          | host         this machine's source clones are copied into the guest's
 #                         ~/.local/share/anfs/host-sources/<alias>, uncommitted changes included,
 #                         and install.sh runs with --sources there: every source the guest's lists
-#                         name (system.list, and repo:'s user.list) is linked from its copy, never
+#                         name (system.yml, and repo:'s user.yml) is linked from its copy, never
 #                         cloned, so the sources need no network. A source no list names is copied
 #                         and not used
 #   repo: <git url>       a customization repo (install.sh --repo): your sources, through its
-#        | <alias>        user.list. In host mode an alias of a host source is its copy, so an
+#        | <alias>        user.yml. In host mode an alias of a host source is its copy, so an
 #                         unpushed repo works; a URL is cloned in the guest
 #   packages: [stack/zsh]   installed after the toolkit
 #   installer: <url>      pushed: where install.sh is fetched from (default: anfs-io/system's main)
