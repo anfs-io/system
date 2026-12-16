@@ -198,17 +198,22 @@ stack_resources() {
 # --- what is there: the tools' lists, read with --json -------------------------------------------
 
 # STACK_HAVE[kind] holds "resource<TAB>actual" lines for what the kind's tool has installed. A tool
-# that is not installed has nothing.
+# that is not installed has nothing. STACK_GONE_PACKAGES: the installed packages no source has any
+# more (ppm's gone), one per line.
 declare -gA STACK_HAVE=()
+STACK_GONE_PACKAGES=""
 stack_have_load() {
-  local kind bin
+  local kind bin json
   for kind in "$@"; do
     bin="$ANFS_BIN_DIR/$(stack_tool "$kind")"
     STACK_HAVE[$kind]=""
+    [[ "$kind" != packages ]] || STACK_GONE_PACKAGES=""
     [[ -x "$bin" ]] || continue
     case "$kind" in
-      packages) STACK_HAVE[$kind]=$("$bin" list --status=installed,outdated,gone --json </dev/null 2>/dev/null |
-        yq -p json -r '.[] | select(.status != null) | .package + "\tinstalled"') || true ;;
+      packages)
+        json=$("$bin" list --status=installed,outdated,gone --json </dev/null 2>/dev/null) || json=""
+        STACK_HAVE[$kind]=$(yq -p json -r '.[] | select(.status != null) | .package + "\tinstalled"' <<< "$json" 2>/dev/null) || true
+        STACK_GONE_PACKAGES=$(yq -p json -r '.[] | select(.status == "gone") | .package' <<< "$json" 2>/dev/null) || true ;;
       containers) STACK_HAVE[$kind]=$("$bin" list --json </dev/null 2>/dev/null |
         yq -p json -r '.[] | select(.status != null and .status != "shadowed") | .container + "\t" + (.status | sub(", shadowed$"; ""))') || true ;;
       machines) STACK_HAVE[$kind]=$("$bin" list --json </dev/null 2>/dev/null |
@@ -293,8 +298,10 @@ _stack_record_write() {
 # that was there before the stack (before: true) keeps the person's claim (ppm: a tracker with no
 # by: is manual; psm: manual added). One the stack installed itself (before: false) is the stack's
 # alone (ppm: PPM_MISSING_BY=none), so anfs remove still removes it. Then the record is written
-# again without before: for them. A tool that fails leaves the record as it was (said; tried again
-# next time).
+# again without before: for them. A claimed package no source has any more (ppm's gone: renamed,
+# dropped) cannot be installed to claim it: it is skipped with a warning and the rest migrates
+# (anfs-9q1t; its tracker stays as it is: `ppm list --status=gone`). A tool that fails leaves the
+# record as it was (said; tried again next time).
 _stack_migrate() {
   local f q k kk r fr b bin ok out loaded=false
   local -a mine=() theirs=() all=()
@@ -309,6 +316,10 @@ _stack_migrate() {
       mine=() theirs=() all=()
       while IFS=$'\t' read -r kk r fr b; do
         [[ "$kk" == "$k" ]] && stack_actual "$k" "$r" || continue
+        if [[ "$k" == packages ]] && _stack_gone_package "$r"; then
+          echo "anfs: $q claims $r, which no source has any more: skipped (ppm list --status=gone; ppm remove $r when nothing needs it)" >&2
+          continue
+        fi
         all+=("$r")
         if [[ "$b" == true ]]; then theirs+=("$r"); else mine+=("$r"); fi
       done < <(stack_record_resources "$f")
@@ -337,6 +348,16 @@ _stack_migrate() {
     out=$(yq '.claims = true | (.resources[] | select(.kind == "packages" or .kind == "skills")) |= del(.before)' "$f") &&
       printf '%s\n' "$out" > "$f.tmp" && mv "$f.tmp" "$f"
   done
+}
+
+# Whether package <r> (a bare name matches any source's) is installed and gone: no source has it
+_stack_gone_package() {
+  local g
+  while IFS= read -r g; do
+    [[ -n "$g" ]] || continue
+    [[ "$g" == "$1" || "$g" == */"$1" ]] && return 0
+  done <<< "$STACK_GONE_PACKAGES"
+  return 1
 }
 
 # --- the commands --------------------------------------------------------------------------------

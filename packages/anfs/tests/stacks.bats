@@ -111,6 +111,10 @@ case "$t:$cmd" in
   wsm:remove)
     for a in $(expand "$@"); do grep -vx "$a .*" "$have" > "$have.n" || true; mv "$have.n" "$have"; done ;;
   *:install)
+    # ppm: an installed package no source has any more (gone) is not found
+    if [ "$t" = ppm ]; then
+      for a in "$@"; do grep -qx -- "$a gone" "$have" && { echo "ppm: package '$a' not found" >&2; exit 1; }; done
+    fi
     for a in "$@"; do
       case "$a" in -*) continue ;; esac
       grep -qx "$a .*" "$have" || echo "$a $([ "$t" = pcm ] || [ "$t" = pmm ] && echo running || echo ok)" >> "$have"
@@ -124,7 +128,7 @@ case "$t:$cmd" in
     sep="" ; printf '['
     while read -r n s; do
       case "$t" in
-        ppm) printf '%s{"package":"%s","status":"installed","version":"0.1.0"}' "$sep" "$n" ;;
+        ppm) printf '%s{"package":"%s","status":"%s","version":"0.1.0"}' "$sep" "$n" "$([ "$s" = gone ] && echo gone || echo installed)" ;;
         psm) printf '%s{"skill":"%s","status":"%s"}' "$sep" "$n" "$s" ;;
         pcm) printf '%s{"container":"%s","status":"%s"}' "$sep" "$n" "$s" ;;
         pmm) printf '%s{"machine":"%s","status":"%s","image":null,"address":null}' "$sep" "$n" "$s" ;;
@@ -596,6 +600,30 @@ YML
   # then the remove, from the migrated record: a let go for each, the container kept (before)
   grep -qx "ppm remove -y --by stack:lgat/old stack/ruby stack/git" "$LOG"
   not grep -q "pcm remove" "$LOG"
+}
+
+@test "migration: a claimed package no source has any more (gone) is skipped with a warning; the migration completes (anfs-9q1t)" {
+  have ppm stack/git
+  have ppm stack/op gone
+  mkdir -p "$RECORDS/rws"
+  printf 'stack: rws/backplane
+version: "0.1.0"
+build: false
+resources:
+  - { kind: packages, resource: "stack/git", from: "rws/backplane", before: true }
+  - { kind: packages, resource: "stack/op", from: "rws/backplane", before: false }
+' > "$RECORDS/rws/backplane.yml"
+  run "$ANFS" install -y core/base </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"rws/backplane claims stack/op, which no source has any more: skipped"* ]]
+  [[ "$output" != *"not migrated yet"* ]]
+  grep -qx "ppm install -y --by stack:rws/backplane --if-missing stack/git" "$LOG"
+  not grep -q "install.*stack/op" "$LOG"
+  [ "$(yq -r '.claims' "$RECORDS/rws/backplane.yml")" = true ]
+  # once: the next run does not migrate it again
+  : > "$LOG"
+  run "$ANFS" install -y core/base </dev/null
+  [[ "$output" != *"stack/op"* ]]
 }
 
 @test "migration: the record is rewritten with claims: true and no before: for packages and skills" {

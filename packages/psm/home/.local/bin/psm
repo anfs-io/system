@@ -323,8 +323,67 @@ _load_installed() {
   INSTALLED="$ANFS_SKILL_INSTALLED"
 }
 
+# Whether directory <copy> is a copy of the source skill <dir> (an npx copy, or one from before
+# psm): it has a SKILL.md, and each of its files is, byte for byte, one of the versions of the same
+# path the source has (its git history, any branch, and the file as it is now); a link in it is one
+# to the same path of <dir>. False with the first file that is not, into REPLY. Never guesses: a
+# file the source never had, or a changed one, is the person's.
+# Usage: _skill_precopy <copy> <dir>
+_skill_precopy() {
+  local copy="$1" dir="$2" top="" prefix="" known="" f rel h t
+  REPLY=""
+  [[ -f "$copy/SKILL.md" ]] || { REPLY="it has no SKILL.md"; return 1; }
+  if top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null); then
+    prefix=$(git -C "$dir" rev-parse --show-prefix 2>/dev/null) || prefix=""
+    known=$(git -C "$top" log --all --no-renames --format= --raw --no-abbrev -- "$prefix" 2>/dev/null |
+      awk -F'\t' '{ split($1, a, " "); if (a[4] !~ /^0+$/) print $2 " " a[4] }' | sed "s|^${prefix}||")
+  fi
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    rel="${f#"$copy"/}"
+    [[ "${rel##*/}" != .DS_Store ]] || continue
+    if [[ -L "$f" ]]; then
+      t=$(cd -P -- "$(dirname "$f")" 2>/dev/null && cd -P -- "$(dirname "$(readlink "$f")")" 2>/dev/null && pwd -P)/$(basename "$(readlink "$f")") || t=""
+      [[ "$t" == "$(cd -P -- "$dir" && pwd -P)/$rel" ]] || { REPLY="$rel is a link elsewhere"; return 1; }
+      continue
+    fi
+    h=$(git hash-object -- "$f" 2>/dev/null) || { REPLY="$rel cannot be read"; return 1; }
+    [[ -f "$dir/$rel" && "$(git hash-object -- "$dir/$rel" 2>/dev/null)" == "$h" ]] && continue
+    grep -qxF -- "$rel $h" <<< "$known" && continue
+    REPLY="$rel is not one of $ANFS_SKILL_ADDR's versions"
+    return 1
+  done < <(find "$copy" -mindepth 1 \( -type f -o -type l \) 2>/dev/null)
+  return 0
+}
+
+# A plain directory of the skill's name where its link goes (a harness folder, or the shared place
+# npx does not know of): one from before psm, a copy of the source's (_skill_precopy), is moved into
+# $PSM_STATE_HOME/backup/<time>/ (its path under $HOME kept), said; anything else is left, and why
+# goes into PRECOPY_WHY[<path>] for the in-the-way message.
+declare -A PRECOPY_WHY=()
+_move_precopies() {
+  local p l bak stamp
+  PRECOPY_WHY=()
+  anfs_skill_places "$HOME" user
+  for p in "${ANFS_SKILL_PLACES[@]}"; do
+    l="$p/$ANFS_SKILL_NAME"
+    [[ -d "$l" && ! -L "$l" ]] || continue
+    if ! _skill_precopy "$l" "$ANFS_SKILL_DIR"; then
+      PRECOPY_WHY[$l]="not a copy of $ANFS_SKILL_ADDR: $REPLY"
+      continue
+    fi
+    printf -v stamp '%(%Y%m%dT%H%M%S)T' -1
+    bak="$PSM_STATE_HOME/backup/$stamp/${l#"$HOME"/}"
+    mkdir -p "$(dirname "$bak")"
+    [[ ! -e "$bak" ]] || bak="$bak.$$"
+    mv -- "$l" "$bak" || { PRECOPY_WHY[$l]="could not be moved to $(_abbreviate "$bak")"; continue; }
+    echo "backup $(_abbreviate "$l"): a copy of $ANFS_SKILL_ADDR from before psm, moved to $(_abbreviate "$bak")"
+  done
+}
+
 # Link the parsed source skill at the user scope. An npx copy of the same name at the shared place
-# is npx's, so npx removes it first (the source wins); anything else in the way stays and fails.
+# is npx's, so npx removes it first (the source wins); a copy from before psm is moved into the
+# backup (_move_precopies); anything else in the way stays and fails.
 _link_skill() {
   local shared="$HOME/.agents/skills/$ANFS_SKILL_NAME" b
   if [[ -e "$shared" && ! -L "$shared" ]]; then
@@ -335,9 +394,10 @@ _link_skill() {
       LOADED=false
     fi
   fi
+  _move_precopies
   if ! anfs_skill_link "$HOME" user "$ANFS_SKILL_NAME" "$ANFS_SKILL_DIR"; then
     for b in "${ANFS_SKILL_BLOCKED[@]}"; do
-      warn "in the way of $ANFS_SKILL_ADDR: $(_abbreviate "${b%%$'\t'*}") (${b#*$'\t'}): move it away, then psm install $ANFS_SKILL_ADDR"
+      warn "in the way of $ANFS_SKILL_ADDR: $(_abbreviate "${b%%$'\t'*}") (${b#*$'\t'}${PRECOPY_WHY[${b%%$'\t'*}]:+; ${PRECOPY_WHY[${b%%$'\t'*}]}}): move it away, then psm install $ANFS_SKILL_ADDR"
     done
     return 1
   fi

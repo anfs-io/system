@@ -166,8 +166,10 @@ resources:
   ppm install -y --by stack:<id> --if-missing ...`, so `anfs remove` still removes it; `before:
   true`: the person's claim kept, ppm's `manual` for a tracker with no `by:`, `psm install` by hand
   too; then `psm remove -y --by stack ...` drops psm 0.2's bare `stack` claim). Then
-  the record says `claims: true` and its packages and skills lose `before:`. A tool that fails or
-  is missing leaves the record as it was, said, and it is tried again next time.
+  the record says `claims: true` and its packages and skills lose `before:`. A claimed package no
+  source has any more (ppm's `gone`: stack/op, renamed stack/1password) is skipped with a warning
+  and the rest migrates (anfs-9q1t). A tool that fails or is missing leaves the record as it was,
+  said, and it is tried again next time.
 
 ## Records (lib/anfs/record.sh)
 

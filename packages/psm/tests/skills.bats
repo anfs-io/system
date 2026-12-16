@@ -482,3 +482,47 @@ callback() {
   [ ! -s "$T/said" ]
   [ "$(cat "$XDG_STATE_HOME/psm/agents")" = pi ]
 }
+
+# anfs-9q1t: a plain ~/.claude/skills/<name> from before psm (an npx copy) in the way of the link.
+# A copy whose every file is a version the source's history has is moved into psm's backup and the
+# link made; anything else is left, saying why.
+git_source() {
+  source_dir acme
+  skill acme hello
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t GIT_CONFIG_GLOBAL=/dev/null
+  git -C "$T/srcs/acme" init -q
+  echo "old notes" > "$T/srcs/acme/skills/hello/notes.md"
+  git -C "$T/srcs/acme" add -A && git -C "$T/srcs/acme" commit -qm v1
+  # the copy is of v1
+  mkdir -p "$HOME/.claude/skills"
+  cp -R "$T/srcs/acme/skills/hello" "$HOME/.claude/skills/hello"
+  echo "new notes" > "$T/srcs/acme/skills/hello/notes.md"
+  git -C "$T/srcs/acme" commit -qam v2
+}
+
+@test "a pre-psm copy of the skill (an older version of its files) in a harness folder is moved to the backup, then linked" {
+  git_source
+  run psm install acme/hello
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"backup"*"~/.claude/skills/hello"*"a copy of acme/hello from before psm"* ]]
+  [ "$(cd -P "$HOME/.claude/skills/hello" && pwd)" = "$T/srcs/acme/skills/hello" ]
+  local b
+  b=$(find "$XDG_STATE_HOME/psm/backup" -path '*/.claude/skills/hello/notes.md')
+  [ "$(cat "$b")" = "old notes" ]
+}
+
+@test "a plain skill directory that is not a copy (a file changed, or one the source never had) is left, saying why" {
+  git_source
+  echo "mine" >> "$HOME/.claude/skills/hello/notes.md"
+  run psm install acme/hello
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"in the way of acme/hello"*"~/.claude/skills/hello"*"notes.md is not one of acme/hello's versions"* ]]
+  [ "$(tail -1 "$HOME/.claude/skills/hello/notes.md")" = mine ]
+  [ ! -L "$HOME/.claude/skills/hello" ]
+  git -C "$T/srcs/acme" show HEAD~1:skills/hello/notes.md > "$HOME/.claude/skills/hello/notes.md"
+  echo extra > "$HOME/.claude/skills/hello/extra.md"
+  run psm install acme/hello
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"extra.md is not one of acme/hello's versions"* ]]
+  [ -f "$HOME/.claude/skills/hello/extra.md" ]
+}

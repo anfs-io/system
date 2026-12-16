@@ -62,8 +62,13 @@ nothing of the links, and `npx skills update` leaves them alone, as intended.
   npx). `--all` adds every source's skill not recorded (status null) and the shadowed ones.
   `anfs` reads `skill` and `status` (`ok`, `partial` count as installed).
 - `psm install <addr>` again puts a `replaced` link back: an npx copy of that name at the shared
-  place is removed through npx first (`anfs_skill_remove -g`, scoped); anything else in the way
-  stays and fails (`in the way of <addr>: ...`). A dangling link there is replaced.
+  place is removed through npx first (`anfs_skill_remove -g`, scoped). A plain directory of the
+  name in the shared place or a harness folder (`~/.claude/skills/<name>`, from before psm) that is
+  a copy of the source's skill (a SKILL.md, and every file byte for byte one of the versions of
+  that path in the source's git history or as it is now) is moved to
+  `$PSM_STATE_HOME/backup/<time>/<its path under ~>`, said (`backup ...`). Anything else in the way
+  stays and fails (`in the way of <addr>: ...`, with the file that is not the source's). A dangling
+  link there is replaced.
 - `psm sync` puts every recorded skill in place for what is installed now (ppm's callback runs it
   when an agent package comes); `update` is `npx skills update -g` (when anything is npx's), then
   sync; `prune` removes npx skills nobody recorded (`unrecorded`) and links whose skill no source has
