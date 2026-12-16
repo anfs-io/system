@@ -183,7 +183,7 @@ anfs_rpc_listener_remove() {
   done
   if $had; then
     _anfs_rpc_systemctl daemon-reload >/dev/null 2>&1 || true
-    rmdir "$ANFS_RPC_UNIT_DIR" "$(dirname "$ANFS_RPC_UNIT_DIR")" 2>/dev/null || true
+    anfs_unit_dir_prune "$ANFS_RPC_UNIT_DIR"
   fi
   return 0
 }

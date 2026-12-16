@@ -133,6 +133,24 @@ systemctl --user daemon-reload" ]
   [ ! -e "$HOME/.config/systemd" ]
 }
 
+@test "Linux post_remove: the empty .wants dirs enable made go too; one holding another unit's link stays" {
+  ANFS_RPC_OS=linux hook post_install
+  # what systemctl enable makes (the stub does not)
+  mkdir -p "$UNITS/sockets.target.wants" "$UNITS/default.target.wants"
+  ANFS_RPC_OS=linux run hook post_remove
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.config/systemd" ] || { find "$HOME/.config/systemd"; return 1; }
+
+  ANFS_RPC_OS=linux hook post_install
+  mkdir -p "$UNITS/sockets.target.wants" "$UNITS/default.target.wants"
+  ln -s /usr/lib/systemd/user/podman.socket "$UNITS/sockets.target.wants/podman.socket"
+  ANFS_RPC_OS=linux run hook post_remove
+  [ "$status" -eq 0 ]
+  [ -L "$UNITS/sockets.target.wants/podman.socket" ]
+  [ ! -e "$UNITS/default.target.wants" ]
+  [ ! -e "$UNITS/anfs-rpc.socket" ]
+}
+
 @test "Linux: no user manager: the install goes on, with a warning" {
   FAIL=1 ANFS_RPC_OS=linux run hook post_install
   [ "$status" -eq 0 ]

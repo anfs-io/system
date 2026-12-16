@@ -143,3 +143,14 @@ load_unit() {
   [ ! -e "$STUB/svc.log" ] || not grep -q loginctl "$STUB/svc.log"
   [ ! -e "$STATE" ]
 }
+
+@test "Linux remove: the unit gone, the empty .wants dir enable made gone, then the unit dir" {
+  echo yes > "$STUB/linger"
+  run bash -c 'source "$1/paths.sh"; source "$1/service.sh"
+    declare -A S=([unit]=anfs-test.service [desc]="a test" [by]=core/test)
+    anfs_service_write S /bin/true; anfs_service_load S
+    mkdir -p "$ANFS_SVC_UNIT_DIR/default.target.wants"   # what systemctl enable makes (stubbed here)
+    anfs_service_remove S' _ "$REPO/packages/anfs/home/.local/lib/anfs" </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ ! -e "$HOME/.config/systemd" ] || { find "$HOME/.config/systemd"; return 1; }
+}

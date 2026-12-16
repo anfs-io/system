@@ -246,7 +246,7 @@ anfs_service_remove() {
     _anfs_svc_systemctl disable --now "${_sr[unit]}" >/dev/null 2>&1 || true
     rm -f -- "$f"
     _anfs_svc_systemctl daemon-reload >/dev/null 2>&1 || true
-    rmdir "$ANFS_SVC_UNIT_DIR" "${ANFS_SVC_UNIT_DIR%/*}" 2>/dev/null || true
+    anfs_unit_dir_prune "$ANFS_SVC_UNIT_DIR"
   fi
   return 0
 }

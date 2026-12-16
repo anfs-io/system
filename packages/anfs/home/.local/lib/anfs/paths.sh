@@ -295,6 +295,22 @@ anfs_display() {
 # The canonical path of an existing directory: no symlinks, no dots. Returns 1 when there is none.
 anfs_canon() { (cd -P -- "$1" 2>/dev/null && pwd -P); }
 
+# A systemd user unit directory (~/.config/systemd/user) after its units are removed: the empty
+# *.wants and *.requires directories `systemctl enable` made in it (only empty ones: another
+# unit's links keep theirs), then it and its parent when empty. A bare rmdir left
+# ~/.config/systemd/user/default.target.wants behind after implode (anfs-khyn's run 4).
+# Usage: anfs_unit_dir_prune <dir>
+anfs_unit_dir_prune() {
+  local d="${1%/}" w
+  [[ -n "$d" && -d "$d" && ! -L "$d" ]] || return 0
+  for w in "$d"/*.wants "$d"/*.requires; do
+    [[ -d "$w" && ! -L "$w" ]] || continue
+    rmdir -- "$w" 2>/dev/null || true
+  done
+  rmdir -- "$d" 2>/dev/null && rmdir -- "${d%/*}" 2>/dev/null
+  return 0
+}
+
 # anfs's own settings, for every tool (ANFS_*, HOMEBREW_*); the tool's own come with anfs_tool_paths
 [[ -v ANFS_CONF_LOADED ]] || ANFS_CONF_LOADED=""
 export -n ANFS_CONF_LOADED
