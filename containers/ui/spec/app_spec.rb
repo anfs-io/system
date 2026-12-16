@@ -115,7 +115,7 @@ RSpec.describe App do
   it "shows each space's coordinator, its holder and status" do
     get "/spaces"
 
-    expect(last_response.body).to include('data-sort-column="Coordinator"', "claude:5a52b1c0 (listening)")
+    expect(last_response.body).to include('data-sort-key="holder"', "claude:5a52b1c0 (listening)")
   end
 
   it "shows a tool's error in place of its table" do
@@ -362,10 +362,10 @@ RSpec.describe App do
 
     it "offers nothing on kinds without actions, nor on rows whose status offers none" do
       get "/stacks"
-      expect(last_response.body).not_to include("<form")
+      expect(last_response.body).not_to include('<form method="post"')
 
       get "/sources" # dirty and clean: nothing to push
-      expect(last_response.body).not_to include("<form")
+      expect(last_response.body).not_to include('<form method="post"')
     end
 
     it "offers push on a source with unpushed commits, dirty or not, and starts anfs src push" do
@@ -432,7 +432,7 @@ RSpec.describe App do
       remote = origin.merge("REMOTE_ADDR" => "192.168.1.20")
 
       get "/packages", {}, remote
-      expect(last_response.body).not_to include("<form")
+      expect(last_response.body).not_to include('<form method="post"')
 
       act "packages", "install", "stack/node", remote
       expect(last_response.status).to eq(403)

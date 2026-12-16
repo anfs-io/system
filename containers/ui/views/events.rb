@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+# Its columns are Anfs::Sort's, at load: development loads the views before lib/ (config.ru)
+require_relative "../lib/anfs/sort"
+
 module Views
   # One line on the bus: connected, connecting, unreachable (down) with why and the next try, or
   # broken (core/nats's credentials missing: reinstall it).
@@ -50,11 +53,20 @@ module Views
 
   # The latest events from the bus, newest first: the bus made visible.
   class Events < Phlex::HTML
-    include Sortable
     include Clock
     include ActivityTabs
 
-    # params: the page's query (?page=, ?per=: Anfs::Pager)
+    # The columns a header sorts by (Anfs::Sort, anfs-6vcb: the whole log, then paged); none chosen,
+    # the newest first
+    COLUMNS = [
+      Anfs::Sort::Column.new(key: "time", label: "Time", type: "time", value: :time.to_proc),
+      Anfs::Sort::Column.new(key: "type", label: "Type", value: :type.to_proc),
+      Anfs::Sort::Column.new(key: "subject", label: "Subject", value: :subject.to_proc),
+      Anfs::Sort::Column.new(key: "space", label: "Space", value: :space.to_proc),
+      Anfs::Sort::Column.new(key: "by", label: "By", value: :by.to_proc)
+    ].freeze
+
+    # params: the page's query (?page=, ?per=: Anfs::Pager; ?sort=, ?dir=: Anfs::Sort)
     def initialize(events:, bus:, params: {})
       @events = events
       @bus = bus
@@ -71,13 +83,17 @@ module Views
           end
         end
 
-        pager = Anfs::Pager.new(@events, path: "/events", params: @params)
+        sort = Anfs::Sort.new(COLUMNS, params: @params)
+        pager = Anfs::Pager.new(sort.apply(@events), path: "/events", params: @params)
         div(class: "scroll") do
-          sortable_table("events") do
+          render SortSelect.new(sort:, path: "/events", params: @params)
+          table(data: { sort_key: "events" }) do
             thead do
               tr do
-                sort_header("Time", type: "time")
-                %w[Type Subject Space By].each { sort_header(it) }
+                COLUMNS.each do |column|
+                  render SortHead.new(sort:, key: column.key, href: sort.href("/events", @params, column.key),
+                                      class: "px-3")
+                end
               end
             end
             tbody { pager.rows.each { |entry| event_row(entry) } }
@@ -92,7 +108,7 @@ module Views
 
     def event_row(entry)
       tr do
-        td(data: { sort_value: sort_value(entry.time) }) { clock(entry.time) }
+        td { clock(entry.time) }
         td { code(class: "rounded bg-muted px-1.5 py-0.5") { entry.type } }
         td { entry.subject || span(class: "muted") { "–" } }
         td { entry.space }

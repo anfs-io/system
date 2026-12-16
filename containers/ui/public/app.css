@@ -89,6 +89,12 @@ th[aria-sort] { color: var(--text); }
 th[aria-sort="ascending"] > button.sort::after { content: " ▲"; }
 th[aria-sort="descending"] > button.sort::after { content: " ▼"; }
 
+/* The server's sort (Views::SortHead, Views::SortSelect: anfs-6vcb): the header is a link; the phone's
+   two selects are shown only where a panel's headers are hidden (below). */
+th.sort-head > a { color: inherit; }
+.sort-select { display: none; }
+.sort-select > form { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+
 /* The phone's sort control (Views::Sortable#sort_control): a caption, shown only on a phone (below),
    where a panel's headers are hidden. */
 caption.sort-control { display: none; caption-side: top; text-align: left; }
@@ -260,6 +266,7 @@ tbody[data-state="closed"] > tr:not(.group) { display: none; }
      beneath it, status and button down the right-hand side. */
   .panel thead { display: none; }
   .panel caption.sort-control { display: table-caption; }
+  .panel .sort-select { display: block; }
   .panel tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 12px; }
   .panel tr[hidden] { display: none; }
   .panel tr.group { display: block; padding: 0; }

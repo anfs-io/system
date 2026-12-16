@@ -109,7 +109,7 @@ RSpec.describe "help and the packages page" do
     it "shows the categories as tags, filterable as category:<name>" do
       page = body("/packages?all=1")
       expect(page).to include('data-tokens="source:stack status:installed category:pde category:pdt"',
-                              '<td data-sort-value="pde, pdt"><span class="tag">pde</span><span class="tag">pdt</span>',
+                              '<td><span class="tag">pde</span><span class="tag">pdt</span>',
                               'data-tokens="source:stack status:available"')
       expect(page).to include('placeholder="Filter, e.g. source:stack status:dirty category:pde…"')
     end
@@ -118,7 +118,7 @@ RSpec.describe "help and the packages page" do
       page = body("/packages?all=1")
       expect(page).to include('<span class="tip" title="Ruby with its build deps, and gem, pry, RuboCop and LSP ' \
                               'config" tabindex="0" data-controller="tip">stack/<wbr>ruby</span>')
-      expect(page).to include('<td data-sort-value="stack/node">stack/<wbr>node</td>') # none: no tip
+      expect(page).to include("<td>stack/<wbr>node</td>") # none: no tip
     end
 
     it "keeps the other kinds one table body, ungrouped" do

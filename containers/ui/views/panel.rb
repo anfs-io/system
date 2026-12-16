@@ -5,7 +5,7 @@ require "uri"
 module Views
   # One kind as a table. This is the unit the event stream replaces.
   class Panel < Phlex::HTML
-    include Sortable
+    include Sortable # sort_value
     include Clock
 
     HOME = Dir.home
@@ -18,7 +18,8 @@ module Views
     ABSENT = ["not created", "not installed", "available"].freeze
 
     # jobs is the latest job per subject, or nil for a viewer who may not act. params: the page's
-    # query: q (the filter's words), all=1 (the absent too), page and per (Anfs::Pager).
+    # query: q (the filter's words), all=1 (the absent too), page and per (Anfs::Pager), sort and dir
+    # (Anfs::Sort).
     def initialize(kind:, snapshot:, jobs: nil, params: {})
       @kind = kind
       @snapshot = snapshot
@@ -42,20 +43,22 @@ module Views
 
     private
 
-    # The rows the filter keeps (the server's, as the filter controller's: anfs-i1rk), in the page's
-    # order, then this page of them; a grouped kind's groups are within the page, each saying its
-    # whole size
+    # The rows the filter keeps (the server's, as the filter controller's: anfs-i1rk), in the order
+    # chosen by a header (Anfs::Sort, anfs-6vcb: the whole list, then paged), else the page's (attention
+    # first); then this page of them. A grouped kind sorts within its groups, each saying its whole size.
     def listing
-      pager = Anfs::Pager.new(shown, path: "/#{@kind.key}", params: @params)
+      pager = Anfs::Pager.new(sorted, path: "/#{@kind.key}", params: @params)
       div(class: "scroll") do
-        sortable_table(@kind.key) do
+        render SortSelect.new(sort:, path: "/#{@kind.key}", params: @params, help: column_help)
+        table(data: { sort_key: @kind.key }) do
           thead do
             tr do
               @kind.columns.each do |header, key|
-                sort_header(header, type: ("version" if key == "version"),
+                render SortHead.new(sort:, key:, href: sort_href(key), class: "px-3",
                                     help: (help_id(header) if @kind.help[header]))
               end
-              sort_header("Status", help: help_id("Status"))
+              render SortHead.new(sort:, key: "status", href: sort_href("status"), class: "px-3",
+                                  help: help_id("Status"))
               th if @jobs
             end
           end
@@ -76,7 +79,7 @@ module Views
       status = @kind.status[row].to_s
       tr(data: { filter_target: "row", tokens: tokens(row, status), absent: ("true" if ABSENT.include?(status)) }) do
         @kind.columns.each_value.with_index do |key, index|
-          td(data: { sort_value: home(sort_value(row[key])) }) { column_cell(row, key, index) }
+          td { column_cell(row, key, index) }
         end
         td(class: "status") { render Badge.new(status) }
         td(class: "action") { action(*@kind.action[row]) } if @jobs
@@ -105,7 +108,7 @@ module Views
     end
 
     # This page's query, sent with an action so its answer renders the same page
-    def back = @back ||= URI.encode_www_form(@params.slice("q", "all", "page", "per"))
+    def back = @back ||= URI.encode_www_form(@params.slice("q", "all", "page", "per", "sort", "dir"))
 
     # A command that needs a terminal did not fail, but did not happen either: say what to run.
     def failed?(job) = ["failed", Anfs::Jobs::NEEDS_TERMINAL_STATUS].include?(job&.status)
@@ -134,6 +137,38 @@ module Views
       alert(:destructive, "#{@kind.command} failed#{" (exit #{result.exit_code})" if result.exit_code}") do
         pre(class: "m-0 whitespace-pre-wrap") { result.error }
       end
+    end
+  end
+
+  # A panel's order (anfs-6vcb): a header's choice, on the server, over the whole list
+  class Panel
+    private
+
+    # The columns, as Anfs::Sort reads them: each by its value as the cell shows it (a path under the
+    # home as ~), versions as versions; the status by its word
+    def sort
+      @sort ||= begin
+        columns = @kind.columns.map do |header, key|
+          Anfs::Sort::Column.new(key:, label: header, type: ("version" if key == "version"),
+                                 value: ->(row) { home(sort_value(row[key])) })
+        end
+        status = Anfs::Sort::Column.new(key: "status", label: "Status", value: ->(row) { @kind.status[row].to_s })
+        Anfs::Sort.new([*columns, status], params: @params)
+      end
+    end
+
+    def sort_href(key) = sort.href("/#{@kind.key}", @params, key)
+
+    # The whole list in the order chosen: within each group for a grouped kind
+    def sorted
+      return shown unless sort.chosen?
+
+      @kind.grouped ? shown.group_by(&@kind.source).values.flat_map { sort.apply(it) } : sort.apply(shown)
+    end
+
+    # The columns' ? for the phone, where the headers are hidden
+    def column_help
+      [["Status", help_id("Status")], *@kind.help.keys.map { [it, help_id(it)] }]
     end
   end
 

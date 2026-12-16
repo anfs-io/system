@@ -6,6 +6,7 @@ import HelpController from "./controllers/help_controller.js"
 import KeysController from "./controllers/keys_controller.js"
 import LocalTimeController from "./controllers/local_time_controller.js"
 import SortController from "./controllers/sort_controller.js"
+import SortFormController from "./controllers/sort_form_controller.js"
 import TipController from "./controllers/tip_controller.js"
 import RubyUiComboboxController from "./controllers/ruby_ui/combobox_controller.js"
 import RubyUiDropdownMenuController from "./controllers/ruby_ui/dropdown_menu_controller.js"
@@ -22,6 +23,7 @@ application.register("help", HelpController)
 application.register("keys", KeysController)
 application.register("local-time", LocalTimeController)
 application.register("sort", SortController)
+application.register("sort-form", SortFormController)
 application.register("tip", TipController)
 // ruby_ui's components name their controllers ruby-ui--<name>: the ones copied from the gem
 // (public/controllers/ruby_ui/) are registered so

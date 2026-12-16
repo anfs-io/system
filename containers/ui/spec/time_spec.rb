@@ -32,19 +32,17 @@ RSpec.describe Views::Clock do
     expect(view.new(nil).call).to eq('<span class="muted">–</span>')
   end
 
-  it "is used for every time the pages show, sort values untouched" do
+  it "is used for every time the pages show" do
     job = Anfs::Jobs::Job.new("ab12", "packages", "stack/node", "install", %w[ppm install -y stack/node], "ok", 0, [],
                               Time.utc(2026, 10, 24, 8, 1, 2))
     jobs = Views::Stream.new(target: "jobs", content: Views::JobList.new(jobs: [job])).call
-    expect(jobs).to include('<td data-sort-value="2026-10-24T08:01:02.000Z"><a href="/jobs/ab12">' \
-                            '<time datetime="2026-10-24T08:01:02.000Z"')
+    expect(jobs).to include('<td><a href="/jobs/ab12"><time datetime="2026-10-24T08:01:02.000Z"')
 
     log = Anfs::EventLog.new
     log.add({ "type" => "io.anfs.run.started", "time" => "2026-10-23T21:22:07.804+02:00" })
     bus = Anfs::BusStatus::State.new(state: :connected, since: Time.utc(2026, 10, 23, 1), detail: "x", retry_at: nil)
     events = Views::Events.new(events: log.all, bus:).call
-    expect(events).to include('<td data-sort-value="2026-10-23T19:22:07.804Z">' \
-                              '<time datetime="2026-10-23T19:22:07.804Z"',
+    expect(events).to include('<td><time datetime="2026-10-23T19:22:07.804Z"',
                               'since <time datetime="2026-10-23T01:00:00.000Z"')
 
     snapshot = Anfs::Store::Snapshot.new(result: Anfs::Result.new(rows: [], error: nil, exit_code: 0),

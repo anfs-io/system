@@ -22,8 +22,9 @@ module Views
   class Layout < Phlex::HTML
     register_element :turbo_stream_source
 
-    # What of a page's query its event stream renders with: a list's filter and page (Anfs::Pager)
-    STREAMED = %w[q all page per].freeze
+    # What of a page's query its event stream renders with: a list's filter, page (Anfs::Pager) and
+    # order (Anfs::Sort), a detail page's way back (Anfs::Back)
+    STREAMED = %w[q all page per sort dir back].freeze
 
     # A place in the top bar
     LINK = "inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm text-muted-foreground hover:bg-accent " \

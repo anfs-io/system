@@ -8,6 +8,8 @@ require "socket"
 require_relative "lib/anfs"
 require_relative "views/components"
 require_relative "views/pager"
+require_relative "views/sorting"
+require_relative "views/crumbs"
 require_relative "views/markdown"
 require_relative "views/failure"
 require_relative "views/plugin_nav"
@@ -144,7 +146,7 @@ class App < Roda
     when "system" then watch_system
     when "events" then watch_events(params)
     when "jobs" then watch_jobs(params)
-    when /\Ajob:(\h+)\z/ then watch_job(show, Regexp.last_match(1))
+    when /\Ajob:(\h+)\z/ then watch_job(show, Regexp.last_match(1), params)
     when /\Aplugin:([a-z0-9-]+)\z/ then watch_plugin(show, Regexp.last_match(1))
     else watch_kind(Anfs::KINDS[show], params)
     end
@@ -172,8 +174,9 @@ class App < Roda
     Watch.new("jobs", ["jobs"], -> { Views::JobList.new(jobs: jobs.all, may_act: may_act?, params:) })
   end
 
-  def watch_job(show, id)
-    Watch.new("job-#{id}", [show], -> { Views::JobPanel.new(job: jobs[id]) }) if jobs[id]
+  # params: back, the list it was opened from (Views::JobPanel's breadcrumb)
+  def watch_job(show, id, params = {})
+    Watch.new("job-#{id}", [show], -> { Views::JobPanel.new(job: jobs[id], back: params["back"]) }) if jobs[id]
   end
 
   def watch_kind(kind, params = {})

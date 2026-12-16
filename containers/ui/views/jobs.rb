@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
+# Its columns are Anfs::Sort's, at load: development loads the views before lib/ (config.ru)
+require_relative "../lib/anfs/sort"
+
 module Views
   # Every command run from the dashboard since it started, newest first.
   class JobList < Phlex::HTML
-    include Sortable
     include Clock
     include ActivityTabs
 
@@ -20,9 +22,16 @@ module Views
     }.freeze
 
     HELP = "help-jobs-status"
+    # The columns a header sorts by (Anfs::Sort, anfs-6vcb: every command, then paged); none chosen,
+    # the newest first
+    COLUMNS = [
+      Anfs::Sort::Column.new(key: "started", label: "Started", type: "time", value: :started_at.to_proc),
+      Anfs::Sort::Column.new(key: "command", label: "Command", value: :title.to_proc),
+      Anfs::Sort::Column.new(key: "status", label: "Status", value: :status.to_proc)
+    ].freeze
 
     # may_act: false for a viewer the buttons are not shown to (another machine, without ANFS_UI_REMOTE_ACTIONS).
-    # params: the page's query (?page=, ?per=: Anfs::Pager)
+    # params: the page's query (?page=, ?per=: Anfs::Pager; ?sort=, ?dir=: Anfs::Sort)
     def initialize(jobs:, may_act: true, params: {})
       @jobs = jobs
       @may_act = may_act
@@ -35,14 +44,17 @@ module Views
         p(class: "muted") { "Commands started from this dashboard, newest first; a restart of the ui clears it." }
         next empty if @jobs.empty?
 
-        pager = Anfs::Pager.new(@jobs, path: "/jobs", params: @params)
+        sort = Anfs::Sort.new(COLUMNS, params: @params)
+        pager = Anfs::Pager.new(sort.apply(@jobs), path: "/jobs", params: @params)
         div(class: "scroll") do
-          sortable_table("jobs") do
+          render SortSelect.new(sort:, path: "/jobs", params: @params, help: [["Status", HELP]])
+          table(data: { sort_key: "jobs" }) do
             thead do
               tr do
-                sort_header("Started", type: "time")
-                sort_header("Command")
-                sort_header("Status", help: HELP)
+                COLUMNS.each do |column|
+                  render SortHead.new(sort:, key: column.key, href: sort.href("/jobs", @params, column.key),
+                                      class: "px-3", help: (HELP if column.key == "status"))
+                end
               end
             end
             tbody do
@@ -59,6 +71,14 @@ module Views
 
   class JobList
     private
+
+    # This page of the list, as a command's page goes back to it (Anfs::Back)
+    def list_path
+      @list_path ||= begin
+        query = URI.encode_www_form(@params.to_h.slice("page", "per", "sort", "dir"))
+        query.empty? ? "/jobs" : "/jobs?#{query}"
+      end
+    end
 
     # What would show here, where to start one, and that a restart clears it.
     def empty
@@ -88,10 +108,10 @@ module Views
     # Every cell is a link: on a phone the row is a card, and a tap anywhere
     # on it should open the output.
     def job_row(job)
-      href = "/jobs/#{job.id}"
+      href = Anfs::Back.link("/jobs/#{job.id}", list_path, plain: "/jobs")
       tr do
-        td(data: { sort_value: sort_value(job.started_at) }) { a(href:) { clock(job.started_at) } }
-        td(data: { sort_value: job.title }) do
+        td { a(href:) { clock(job.started_at) } }
+        td do
           a(href:) { code { job.title } }
           a(href:, class: "reason") { job.output.last } if job.status != "ok" && !job.running? && job.output.any?
         end
@@ -100,14 +120,17 @@ module Views
     end
   end
 
-  # One command and what it has printed so far.
+  # One command and what it has printed so far, under its breadcrumb (Activity › Commands › the
+  # command), Commands going back to the list as it was (back: its page and order, Anfs::Back)
   class JobPanel < Phlex::HTML
-    def initialize(job:)
+    def initialize(job:, back: nil)
       @job = job
+      @back = Anfs::Back.path(back, allowed: ["/jobs"], fallback: "/jobs")
     end
 
     def view_template
-      section(id: "job-#{@job.id}", class: "panel") do
+      section(id: "job-#{@job.id}", class: "panel", data: { keys_back: @back }) do
+        render Crumbs.new(trail: [["Activity", nil], ["Commands", @back], [@job.title, nil]])
         header(class: "page-head") do
           h1 { code { @job.title } }
           render Badge.new(@job.status == "failed" && @job.exit_code ? "failed (exit #{@job.exit_code})" : @job.status)
