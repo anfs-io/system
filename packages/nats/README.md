@@ -53,11 +53,15 @@ listener takes one address and never a wildcard. A leaf host's password is the s
 with `fnox get` on both hosts and written only into server.conf. `link.env` beside it is what
 anfsd and `anfs bus status` (the link rows) read.
 
-On Debian, a user service runs only while you are logged in unless `loginctl enable-linger $USER`
-(by hand; `anfs bus status` says so).
+On Linux, a user service runs only while you are logged in unless systemd lingers for you. The
+install turns linger on when it is off (lib/anfs/service.sh): `loginctl enable-linger $USER`
+(polkit allows it from your own login), then `sudo -n`, else it prints
+`sudo loginctl enable-linger $USER` for you to run; it never prompts or fails. `ANFS_LINGER=false`
+in `~/.config/anfs/anfs.local.env` leaves it alone. `anfs bus status`'s `linger` row says whether
+it is on, and if not what the install tried and what refused it.
 
 ## Bumping a version
 
 Change `version` in `pins.yml`, run `tests/pins --print` (it fetches the assets) and paste the
 sums; `tests/pins` checks them. The bats tests (`bats packages/nats/tests`) never reach the
-network: curl, launchctl and systemctl are stubs.
+network: curl, launchctl, systemctl, loginctl and sudo are stubs.

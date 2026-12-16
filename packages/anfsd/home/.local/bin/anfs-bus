@@ -15,7 +15,8 @@
 #                                  uses (found, its version), podman (anfsd following podman
 #                                  events: connected, or away with the error and the next try;
 #                                  off); notify (anfsd's OS notifications: the notifier and how
-#                                  many today; off; unavailable, why); on Linux linger; inbox (anfs inbox: approvals and
+#                                  many today; off; unavailable, why); on Linux linger (and what
+#                                  the install tried: anfs-bfq9); inbox (anfs inbox: approvals and
 #                                  unhandled work waiting on the person, the oldest, a policy
 #                                  change named); a post-merge row per source a space's
 #                                  post_merge: ran (the suite on main after it moved: running,
@@ -458,11 +459,23 @@ _bus_status_postmerge() {
 
 _bus_status_linger() {
   [[ "$(anfs_service_os)" == linux ]] || return 0
-  local v
-  v=$(loginctl show-user "${USER:-$(id -un)}" -p Linger --value 2>/dev/null) || v=""
-  if [[ "$v" == yes ]]; then _bus_row linger ok "the bus runs without a login"
-  else _bus_row linger off "loginctl enable-linger ${USER:-$(id -un)}: without it the bus stops when you log out"
+  local v u="${USER:-$(id -un)}" res="" when="" how="" said
+  v=$(loginctl show-user "$u" -p Linger --value 2>/dev/null) || v=""
+  if [[ "$v" == yes ]]; then _bus_row linger ok "the bus runs without a login"; return 0; fi
+  if [[ "${ANFS_LINGER:-true}" == false ]]; then
+    _bus_row linger off "ANFS_LINGER=false: install leaves it off (the bus stops when you log out)" soft
+    return 0
   fi
+  # what the install tried (lib/anfs/service.sh's anfs_service_linger)
+  [[ ! -f "$ANFS_STATE_HOME/linger" ]] || IFS=$'\t' read -r res when how < "$ANFS_STATE_HOME/linger" || true
+  [[ "$when" =~ ^[0-9]+$ ]] && printf -v when '%(%F %R)T' "$when"
+  case "$res" in
+    refused) said="install tried $when: $how" ;;
+    enabled) said="install turned it on $when through $how; it is off now" ;;
+    optout)  said="install left it off $when: ANFS_LINGER was false" ;;
+    *)       said="install has not tried: an anfs before 0.39.0" ;;
+  esac
+  _bus_row linger off "sudo loginctl enable-linger $u: without it the bus stops when you log out ($said)"
 }
 
 cmd_status() {

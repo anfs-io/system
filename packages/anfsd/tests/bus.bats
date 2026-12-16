@@ -52,7 +52,9 @@ if [[ "$2" == show ]]; then f="$STUB/systemd/${@: -1}"; [[ -f "$f" ]] && cat "$f
 exit 0
 STUB
   printf '#!/bin/sh\necho "journalctl $*"\n' > "$T/bin/journalctl"
-  printf '#!/bin/sh\ncat "$STUB/linger" 2>/dev/null || echo no\n' > "$T/bin/loginctl"
+  # loginctl show-user: $STUB/linger (no); enable-linger refused, as is sudo -n: never this host's
+  printf '#!/bin/sh\ncase "$*" in *show-user*) cat "$STUB/linger" 2>/dev/null || echo no ;; *) echo "Access denied" >&2; exit 1 ;; esac\n' > "$T/bin/loginctl"
+  printf '#!/bin/sh\necho "sudo: a password is required" >&2\nexit 1\n' > "$T/bin/sudo"
   chmod +x "$T/bin/"*
   # the stubs, yq and bash, and the system's: never a harness of the person's (claude, pi, agy...)
   mkdir -p "$T/sys"
@@ -263,12 +265,29 @@ JSON
   [ "$status" -eq 1 ]
   [ "${lines[2]}" = "anfsd	ok	pid $p, dev (from source: $T/dev-anfsd)" ]
   [ "${lines[7]}" = "notify	unavailable	no notify-send" ]
-  [ "${lines[8]}" = "linger	off	loginctl enable-linger $USER: without it the bus stops when you log out" ]
+  [ "${lines[8]}" = "linger	off	sudo loginctl enable-linger $USER: without it the bus stops when you log out (install has not tried: an anfs before 0.39.0)" ]
   echo yes > "$STUB/linger"
   ANFS_SERVICE_OS=linux bus status
   kill "$p"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ "${lines[8]}" = "linger	ok	the bus runs without a login" ]
+}
+
+@test "status: linger says whether install tried, and what refused it (anfs-bfq9)" {
+  local st="$HOME/.local/state/anfs/linger"
+  mkdir -p "${st%/*}"
+  printf 'refused\t1765900800\tloginctl: Access denied; sudo -n: sudo: a password is required\n' > "$st"
+  ANFS_SERVICE_OS=linux bus status linger
+  [ "$status" -eq 1 ]
+  [[ "$output" == "linger	off	sudo loginctl enable-linger $USER: without it the bus stops when you log out (install tried "*": loginctl: Access denied; sudo -n: sudo: a password is required)" ]] || { echo "$output"; false; }
+  printf 'enabled\t1765900800\tloginctl\n' > "$st"
+  ANFS_SERVICE_OS=linux bus status linger
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"(install turned it on "*" through loginctl; it is off now)" ]] || { echo "$output"; false; }
+  # the person's choice: said, and not a failure
+  ANFS_LINGER=false ANFS_SERVICE_OS=linux bus status linger
+  [ "$status" -eq 0 ]
+  [ "$output" = "linger	off	ANFS_LINGER=false: install leaves it off (the bus stops when you log out)" ]
 }
 
 @test "status: podman: connected, away (the error, the next try; exit 0), off (exit 0), no state, anfsd down" {

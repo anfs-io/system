@@ -40,6 +40,9 @@ STUB
   for t in launchctl systemctl; do
     printf '#!/bin/sh\necho "%s $*" >> "%s/svc.log"\ncase "$1" in print) exit 113 ;; esac\n[ -z "$FAIL" ]\n' "$t" "$STUB" > "$T/bin/$t"
   done
+  # never this host's linger or sudo (lib/anfs/service.sh turns linger on): linger off, both refuse
+  printf '#!/bin/sh\ncase "$*" in *show-user*) echo no ;; *) echo "Access denied" >&2; exit 1 ;; esac\n' > "$T/bin/loginctl"
+  printf '#!/bin/sh\necho "sudo: a password is required" >&2\nexit 1\n' > "$T/bin/sudo"
   chmod +x "$T/bin/"*
   export PATH="$T/bin:$PATH"
   PLIST="$HOME/Library/LaunchAgents/io.anfs.anfsd.plist"

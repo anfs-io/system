@@ -25,6 +25,12 @@
 # launchctl and systemctl are called through _anfs_svc_launchctl/_systemctl, and the platform is
 # ANFS_SERVICE_OS (macos, linux) when set, so tests stub them.
 #
+# Linger (Linux, anfs-bfq9): a user unit runs without a login only while systemd lingers for the
+# user. Loading a unit turns it on when it is off (anfs_service_linger): loginctl (polkit's
+# set-self-linger, allowed to an active session's user without a password), then sudo -n, else the
+# one-line command for the person; never a prompt, never a failure. ANFS_LINGER=false (anfs.env)
+# leaves it alone. What was tried is ~/.local/state/anfs/linger (anfs bus status says it).
+#
 # Functions only, the bash floor. Needs paths.sh.
 
 # macos or linux
@@ -117,6 +123,47 @@ anfs_service_write() {
   fi
 }
 
+# Turn systemd's linger on for this user when it is off (Linux; nothing on macOS or without
+# loginctl). Never fails, never prompts. REPLY: on (it was), enabled (now), refused, optout.
+# Records in $ANFS_STATE_HOME/linger one line: <result> TAB <epoch> TAB <how, or what refused>; a
+# refusal recorded in the last minute is not tried again (the next hook of the same install).
+# What happened is said through ppm's user_message when a hook runs it, else on stderr.
+_anfs_svc_say() { if declare -F user_message >/dev/null; then user_message "$1"; else echo "anfs: $1" >&2; fi; }
+anfs_service_linger() {
+  local user v f="$ANFS_STATE_HOME/linger" err1 err2 how="" res when now
+  REPLY=on
+  [[ "$(anfs_service_os)" == linux ]] && command -v loginctl >/dev/null 2>&1 || return 0
+  user=$(id -un)
+  v=$(loginctl show-user "$user" -p Linger --value 2>/dev/null </dev/null) || v=""
+  [[ "$v" != yes ]] || return 0
+  mkdir -p -- "$ANFS_STATE_HOME" 2>/dev/null || true
+  printf -v now '%(%s)T' -1
+  if [[ "${ANFS_LINGER:-true}" == false ]]; then
+    REPLY=optout
+    printf 'optout\t%s\tANFS_LINGER=false\n' "$now" > "$f" 2>/dev/null || true
+    return 0
+  fi
+  if [[ -f "$f" ]] && IFS=$'\t' read -r res when _ < "$f" && [[ "$res" == refused && "$when" =~ ^[0-9]+$ ]] &&
+     (( now - when < 60 )); then
+    REPLY=refused
+    return 0
+  fi
+  if err1=$(loginctl --no-ask-password enable-linger "$user" 2>&1 </dev/null); then how=loginctl
+  elif command -v sudo >/dev/null 2>&1 && err2=$(sudo -n loginctl --no-ask-password enable-linger "$user" 2>&1 </dev/null); then how="sudo -n"
+  fi
+  if [[ -n "$how" ]]; then
+    REPLY=enabled
+    printf 'enabled\t%s\t%s\n' "$now" "$how" > "$f" 2>/dev/null || true
+    _anfs_svc_say "linger on for $user ($how): the bus runs without a login"
+    return 0
+  fi
+  REPLY=refused
+  err1="${err1%%$'\n'*}" err2="${err2:-no sudo}"; err2="${err2%%$'\n'*}"
+  printf 'refused\t%s\tloginctl: %s; sudo -n: %s\n' "$now" "${err1:-refused}" "${err2:-refused}" > "$f" 2>/dev/null || true
+  _anfs_svc_say "linger is off, so the bus stops when you log out: sudo loginctl enable-linger $user (tried: loginctl: ${err1:-refused}; sudo -n: ${err2:-refused})"
+  return 0
+}
+
 # Whether launchd has <spec> loaded
 _anfs_svc_loaded() {
   local -n _sl="$1"
@@ -141,14 +188,28 @@ anfs_service_load() {
     echo "anfs: could not load ${_sv[label]} (no GUI session?); it loads at the next login" >&2
     return 0
   else
-    if ! command -v systemctl >/dev/null 2>&1 || ! _anfs_svc_systemctl daemon-reload 2>/dev/null; then
-      echo "anfs: could not enable ${_sv[unit]}: no systemd user manager (log in as the user, or loginctl enable-linger $(id -un), then install again)" >&2
-      return 1
+    command -v systemctl >/dev/null 2>&1 || { echo "anfs: could not enable ${_sv[unit]}: no systemd user manager (no systemctl)" >&2; return 1; }
+    if ! _anfs_svc_systemctl daemon-reload 2>/dev/null; then
+      # no user manager (su -l, a provision step: anfs-2y2l): linger starts one; wait for it
+      anfs_service_linger
+      local try ok=""
+      if [[ "$REPLY" == enabled ]]; then
+        [[ -n "${XDG_RUNTIME_DIR:-}" ]] || export XDG_RUNTIME_DIR="${_ANFS_RUNTIME_PARENT:-/run/user}/$UID"
+        for try in 1 2 3 4 5 6 7 8 9 10; do
+          _anfs_svc_systemctl daemon-reload 2>/dev/null && { ok=1; break; }
+          sleep 1
+        done
+      fi
+      if [[ -z "$ok" ]]; then
+        echo "anfs: could not enable ${_sv[unit]}: no systemd user manager (log in as the user, or sudo loginctl enable-linger $(id -un), then install again)" >&2
+        return 1
+      fi
     fi
     if ! _anfs_svc_systemctl enable "${_sv[unit]}" 2>/dev/null || ! _anfs_svc_systemctl restart "${_sv[unit]}" 2>/dev/null; then
       echo "anfs: could not start ${_sv[unit]} (systemctl --user status ${_sv[unit]}; journalctl --user -u ${_sv[unit]})" >&2
       return 1
     fi
+    anfs_service_linger
     return 0
   fi
 }
