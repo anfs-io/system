@@ -156,6 +156,23 @@ setup() {
   [ "$(cat "$PMM_DATA_HOME/images/d/arm64/$k1.qcow2")" = MARK ]
 }
 
+@test "from: a child's own build.disk grows its overlay; none leaves the parent's size (anfs-bc22)" {
+  image "$PMM_IMAGES_HOME/c" "$(printf 'from: d\nbuild: {disk: 80G}')"
+  image "$PMM_IMAGES_HOME/e" "from: d"
+  load_images
+  run cmd_image_build c
+  echo "$output"
+  [ "$status" -eq 0 ]
+  ckey=$(meta_get c arm64 .cache_key)
+  grep -q "qemu-img resize -q $PMM_DATA_HOME/images/c/arm64/$ckey.qcow2.part 80G" "$PMM_CALLS"
+  [[ "$output" == *"Disk grown to 80G"* ]]
+  [[ "$output" == *"note: local/c installs from an ISO: its partitions are not grown"* ]]
+  : > "$PMM_CALLS"
+  run cmd_image_build e
+  [ "$status" -eq 0 ]
+  not grep -q "qemu-img resize" "$PMM_CALLS"
+}
+
 @test "from: its own name: adding the override, and removing it, never rebuilds the root under what is on it" {
   add_source user
   add_source core

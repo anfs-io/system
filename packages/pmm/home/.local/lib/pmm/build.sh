@@ -154,7 +154,7 @@ build_one() {
 
 _build_qemu() {
   local id="$1" arch="$2" key="$3" parent="$4" console="$5"
-  local bname user sshkey cpus mem size dir logs port sock vars start rc=0 distro iso timeout
+  local bname user sshkey cpus mem size dir logs port sock vars start rc=0 distro iso timeout grow
   bname=$(img_bname "$id")
   user=$(img_user "$id")
   sshkey=$(img_key "$id")
@@ -227,6 +227,16 @@ _build_qemu() {
     pdisk=$(build_disk "$(img_bname "$parent")" "$arch") || die "$parent has no $arch build"
     disk_overlay "$BUILD_PART" "$pdisk"
     [[ "$arch" == arm64 ]] && { cp "${pdisk%.qcow2}-efivars.fd" "$vars"; chmod u+w "$vars"; }
+    # its own build.disk grows the overlay (anfs-bc22); none is its parent's size. A cloud image's
+    # cloud-init grows the root partition and filesystem at the boot below (growpart, every boot);
+    # one installed from an ISO has its partitions grown by a provision step, if at all
+    grow=$(img_get "$id" .build.disk)
+    if [[ -n "$grow" ]]; then
+      qemu-img resize -q "$BUILD_PART" "$grow" ||
+        die "could not grow the disk to $grow (build.disk): a disk does not shrink below its parent's ($parent)"
+      echo "Disk grown to $grow"
+      img_cloud "$id" || echo "note: $id installs from an ISO: its partitions are not grown (a provision step grows them)"
+    fi
   fi
 
   # Boot the installed disk and provision it. A cloud image's gets pmm's login from a seed, as

@@ -778,7 +778,11 @@ machines/images/<name>/
   run from it and never read by a build, so it is left out of the cache key.
 - `build: {cpus, memory, disk}` in `image.yml` is the build's: what the installer runs with and
   the size of the image's disk. What a machine gets is its own setting or its size's. The file
-  reads as two blocks: `build:` and `machine:`.
+  reads as two blocks: `build:` and `machine:`. A child's own `build.disk` grows its overlay
+  (`qemu-img resize`, anfs-bc22; none is its parent's size, and a smaller one fails: a disk does
+  not shrink); on a cloud image cloud-init's growpart and resizefs grow the root at the build's
+  boot, as at a machine's with `disk:`; one installed from an ISO gets a note, and a provision
+  step grows its partitions.
 - **Where things are**: builds in `$PMM_DATA_HOME/images/<name>/<arch>/`, keys in
   `$PMM_DATA_HOME/keys/<name>/`, exports in `$PMM_DATA_HOME/exports/`, build workspaces and logs
   in `$PMM_STATE_HOME/{build,logs}`, ISOs in anfs's store (`lib/anfs/iso.sh`). Settings that are
