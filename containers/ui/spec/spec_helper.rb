@@ -41,13 +41,29 @@ ROWS = {
   ]
 }.freeze
 
+# What `tsm serve list --json` answers on a host whose ui (9292) and a VM's (19292, on :8443) are
+# served (stack/tailscale's real output, the host renamed)
+SERVE_LIST = JSON.parse(File.read(File.join(__dir__, "fixtures/tsm/serve-list.json"))).freeze
+
+# A Tailnet whose `tsm serve list` is the toolkit API's answer the block gives (a FakeAPI: never
+# the real tool), read at once
+def tailnet_answering(port: 9292, &answer)
+  api = FakeAPI.new { |request, reply| reply.call(answer.call(request["run"])) }
+  (@fake_apis ||= []) << api
+  Anfs::Tailnet.new(cli: Anfs::CLI.new(rpc: Anfs::RPC.new(api.url, timeout: 2)), port:).tap(&:refresh)
+end
+
 def store_with(rows = ROWS)
   Anfs::Store.new.tap do |store|
     rows.each { |key, list| store.put(key, Anfs::Result.new(rows: list, error: nil, exit_code: 0)) }
   end
 end
 
+# The specs' default: tsm is not there (never the host's own)
+App.opts[:tailnet] = Anfs::Tailnet.new(cli: Anfs::CLI.new(bin_dir: File.join(__dir__, "no-tools"), rpc: nil))
+
 RSpec.configure do |config|
+  config.after { @fake_apis&.each(&:close) }
   config.example_status_persistence_file_path = ".rspec_status"
   config.disable_monkey_patching!
   config.expect_with(:rspec) { it.syntax = :expect }

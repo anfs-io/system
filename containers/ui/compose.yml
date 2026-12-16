@@ -28,6 +28,8 @@ services:
       HOST: 0.0.0.0
       PORT: "9292"
       ANFS_UI_BIND: "${ANFS_UI_BIND}"
+      # The host port it is published on: its tailnet address is the Serve entry that reaches it
+      ANFS_UI_PORT: "${ANFS_UI_PORT}"
       ANFS_UI_HOSTS: "${ANFS_UI_HOSTS}"
       ANFS_UI_REMOTE_ACTIONS: "${ANFS_UI_REMOTE_ACTIONS}"
       ANFS_BUS_URL: "${ANFS_UI_BUS_URL}"

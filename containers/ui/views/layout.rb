@@ -207,6 +207,8 @@ module Views
           Anfs::KINDS.each_value do |kind|
             render(RubyUI::DropdownMenuItem.new(href: "/#{kind.key}", **current_kind(kind))) { kind.label }
           end
+          render RubyUI::DropdownMenuSeparator.new
+          render(RubyUI::DropdownMenuItem.new(href: "/system#phone")) { "Open on your phone" }
         end
       end
     end

@@ -1,6 +1,8 @@
 import "./vendor/turbo.js"
 import { Application } from "./vendor/stimulus.js"
 import AccordionController from "./controllers/accordion_controller.js"
+import CopyController from "./controllers/copy_controller.js"
+import DismissController from "./controllers/dismiss_controller.js"
 import FilterController from "./controllers/filter_controller.js"
 import HelpController from "./controllers/help_controller.js"
 import KeysController from "./controllers/keys_controller.js"
@@ -18,6 +20,8 @@ import RubyUiToggleController from "./controllers/ruby_ui/toggle_controller.js"
 // and registers its controllers named <plugin>--<name> (items--board).
 export const application = Application.start()
 application.register("accordion", AccordionController)
+application.register("copy", CopyController)
+application.register("dismiss", DismissController)
 application.register("filter", FilterController)
 application.register("help", HelpController)
 application.register("keys", KeysController)

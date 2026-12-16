@@ -14,6 +14,7 @@ require_relative "views/markdown"
 require_relative "views/failure"
 require_relative "views/plugin_nav"
 require_relative "views/layout"
+require_relative "views/phone"
 require_relative "views/overview"
 require_relative "views/panel"
 require_relative "views/jobs"
@@ -47,6 +48,9 @@ class App < Roda
   # Other packages' pages (ANFS_UI_PLUGINS, pcm's plugins: ui.plugin), their views reloaded in
   # development as the ui's are
   opts[:plugins] = Anfs::Plugins.new(reloader: defined?(Unreloader) ? Unreloader : nil)
+  # Where this ui is on the tailnet (tsm serve list, through the toolkit API): System's "Open on
+  # your phone", and a line on Home
+  opts[:tailnet] = Anfs::Tailnet.new(hub: opts[:hub])
   # There is no login. Running commands is for whoever is sitting at this
   # machine, unless this says other machines may too.
   opts[:remote_actions] = ENV["ANFS_UI_REMOTE_ACTIONS"] == "1"
@@ -136,6 +140,7 @@ class App < Roda
   def store = opts[:store]
   def jobs = opts[:jobs]
   def plugins = opts[:plugins]
+  def tailnet = opts[:tailnet]
   def bus = opts[:bus_status].current
 
   # params: the page's query (a long list's page, per, filter: Anfs::Pager), the same from the page
@@ -155,15 +160,19 @@ class App < Roda
   # Every kind, the bus, the commands' ends and the plugins' (what waits on you); not the events or
   # the jobs' output, which change far more often.
   def watch_overview
-    Watch.new("overview", [*Anfs::KINDS.keys, "bus", "jobs", *plugins.map(&:key)],
+    Watch.new("overview", [*Anfs::KINDS.keys, "bus", "jobs", Anfs::Tailnet::KEY, *plugins.map(&:key)],
               lambda {
                 Views::Overview.new(store:, bus:, plugin_failures: plugins.failures, jobs: jobs.all,
-                                    needs: plugins.flat_map(&:needs_you))
+                                    needs: plugins.flat_map(&:needs_you), tailnet: tailnet.current)
               })
   end
 
   def watch_system
-    Watch.new("system", Anfs::KINDS.keys, -> { Views::System.new(store:, plugin_failures: plugins.failures) })
+    Watch.new("system", [*Anfs::KINDS.keys, Anfs::Tailnet::KEY],
+              lambda {
+                Views::System.new(store:, plugin_failures: plugins.failures, tailnet: tailnet.current,
+                                  hosts: opts.fetch(:hosts, HOSTS))
+              })
   end
 
   def watch_events(params)

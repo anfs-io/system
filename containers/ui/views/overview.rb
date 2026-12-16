@@ -15,12 +15,14 @@ module Views
 
     # plugin_failures: the plugins that did not load (Anfs::Plugins#failures); needs: the plugins'
     # attention ([[Anfs::Plugin::Attention, [Anfs::Plugin::Line]]]); jobs: the commands run from here
-    def initialize(store:, bus:, plugin_failures: [], needs: [], jobs: [])
+    # tailnet: where the ui is on the tailnet (Anfs::Tailnet::Answer), for the phone's line
+    def initialize(store:, bus:, plugin_failures: [], needs: [], jobs: [], tailnet: nil) # rubocop:disable Metrics/ParameterLists
       @store = store
       @bus = bus
       @plugin_failures = plugin_failures
       @needs = needs
       @jobs = jobs
+      @tailnet = tailnet
     end
 
     def view_template
@@ -33,6 +35,7 @@ module Views
         shown.each { |title, lines, tone| card(title, lines, tone:) }
         quiet if waiting.empty? && shown.empty?
         counts
+        render PhoneHint.new(tailnet: @tailnet)
       end
     end
 
@@ -145,9 +148,11 @@ module Views
 
     TONE_TEXT = { warn: "text-warning", bad: "text-destructive" }.freeze
 
-    def initialize(store:, plugin_failures: [])
+    # tailnet, hosts: the phone section's (Views::Phone)
+    def initialize(store:, plugin_failures: [], tailnet: nil, hosts: [])
       @store = store
       @plugin_failures = plugin_failures
+      @phone = Phone.new(tailnet:, hosts:)
     end
 
     def view_template
@@ -157,6 +162,7 @@ module Views
         section(class: "tiles mb-7 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3") do
           Anfs::KINDS.each_value { |kind| tile(kind, @store[kind.key]) }
         end
+        render @phone
         h2(class: "mb-2 text-sm font-semibold") { "Sources and what they provide" }
         matrix
       end
@@ -252,8 +258,6 @@ module Views
       end
     end
 
-    def filter_href(kind, field, value)
-      "/#{kind.key}?q=#{field}:#{value.tr(" ", "-")}"
-    end
+    def filter_href(kind, field, value) = "/#{kind.key}?q=#{field}:#{value.tr(" ", "-")}"
   end
 end
