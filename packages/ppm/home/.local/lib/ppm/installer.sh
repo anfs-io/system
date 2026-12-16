@@ -390,18 +390,15 @@ _remove_layers() {
 # its tracker alone: its links that still point where the package was, its links out of the tree.
 # Usage: _remove_layer <repo> <pkg> [package_dir]
 _remove_layer() {
-  local repo_name="$1" pkg_name="$2" pkg_dir="${3:-}" has_hook=false files rel
+  local repo_name="$1" pkg_name="$2" pkg_dir="${3:-}" has_hook=false rel
   PPM_CURRENT_PACKAGE="$repo_name/$pkg_name"
 
   if [[ -z "$pkg_dir" ]]; then
     ppm_say "Remove $repo_name/$pkg_name (no source has it any more: undone from its tracker)"
-    files=$(meta_installed_files "$repo_name" "$pkg_name")
-    [[ -z "$files" ]] ||
-      anfs_unlink "$ANFS_SOURCES_HOME/$repo_name/packages/$pkg_name/home" "$HOME" <(printf '%s\n' "$files")
-    while IFS=$'\t' read -r rel pkg_dir; do
-      [[ -z "$rel" ]] || anfs_unlink_src "$HOME/$rel" "$pkg_dir"
-    done <<< "$(meta_installed_links "$repo_name" "$pkg_name")"
-    pkg_dir=""
+    _remove_gone_links "$repo_name" "$pkg_name"
+    for rel in ${PPM_GONE_LEFT[@]+"${PPM_GONE_LEFT[@]}"}; do
+      ppm_say "  left ~/$rel: not a link into where $repo_name/$pkg_name was"
+    done
   else
     ppm_say "Remove $repo_name/$pkg_name"
     [[ -f "$pkg_dir/install.sh" ]] && has_hook=true
@@ -445,6 +442,38 @@ _remove_layer() {
     ! declare -F _ppm_by_drop_dep >/dev/null || _ppm_by_drop_dep "$repo_name/$pkg_name"
     PPM_REMOVED+=("$repo_name/$pkg_name")
   fi
+}
+
+# A layer whose package is gone (no source has it): the paths its tracker records (its files and
+# its links out of the tree), each removed only when it is a link that still points into where the
+# package was (<source>/packages/<pkg>, dangling or not) and no other installed layer's tracker
+# records that path now. Nothing else is touched: a file, a directory, a link elsewhere is left,
+# its path (relative to ~) into PPM_GONE_LEFT; PPM_GONE_REMOVED counts the links removed. A path
+# another layer claims is neither. No hook runs: the package's install.sh is gone with it.
+# Usage: _remove_gone_links <repo> <pkg>
+PPM_GONE_LEFT=() PPM_GONE_REMOVED=0
+_remove_gone_links() {
+  local q="$1/$2" old rel t other
+  local -A claimed=()
+  PPM_GONE_LEFT=() PPM_GONE_REMOVED=0
+  _anfs_link_canon "$ANFS_SOURCES_HOME/$1/packages/$2"; old="$_ANFS_P"
+  for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
+    [[ -f "$t" ]] || continue
+    other="${t#"$PPM_INSTALLED_DIR"/}"
+    [[ "${other%.yml}" != "$q" ]] || continue
+    while IFS= read -r rel; do
+      [[ -z "$rel" ]] || claimed[$rel]=1
+    done < <(yq -r '(.files[]? // ""), (.links[]?.dest // "")' "$t" 2>/dev/null)
+  done
+  while IFS= read -r rel; do
+    [[ -n "$rel" && -z "${claimed[$rel]:-}" ]] || continue
+    [[ -e "$HOME/$rel" || -L "$HOME/$rel" ]] || continue
+    if [[ -L "$HOME/$rel" ]] && _anfs_link_resolve "$HOME/$rel" && [[ "$_ANFS_P" == "$old"/* ]]; then
+      rm -f -- "$HOME/$rel" && PPM_GONE_REMOVED=$((PPM_GONE_REMOVED + 1))
+    else
+      PPM_GONE_LEFT+=("$rel")
+    fi
+  done < <(meta_installed_files "$1" "$2"; meta_installed_links "$1" "$2" | cut -f1)
 }
 
 # The directories ppm made that a removed layer's links sat in, now empty: gone (ppm_prune_dirs,

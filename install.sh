@@ -514,6 +514,9 @@ install_packages() {
     exit 77
   fi
   (( rc == 0 )) || exit "$rc"
+  # What an old host left, as an upgrade clears it (ppm upgrade's first step; anfs-k1hm): the
+  # packages no source has any more, the skill directories from before psm. A line each
+  ppm __tidy || warn "clearing what the old install left failed: run ppm upgrade"
   local pkg
   for pkg in "$@"; do
     ppm install "$pkg"

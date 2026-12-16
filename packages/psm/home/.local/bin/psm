@@ -727,6 +727,62 @@ cmd_agents_remove() {
   [[ $failed -eq 0 ]]
 }
 
+# Plumbing for an upgrade (ppm upgrade, install.sh's rerun: ppm's ppm_tidy; anfs-k1hm): each plain
+# directory in a skills folder (~/.agents/skills, each harness's) named as a source's skill (the
+# one a bare name is: the highest-priority source's) is from before psm. A copy of that skill
+# (_skill_precopy, the rule psm add itself moves one by: every file the skill's as it is now or as
+# its source's history has it; old psm copied an older version) is `psm add`ed: moved into
+# $PSM_STATE_HOME/backup/<time>/ and linked (_link_skill), recorded by hand. Anything else (a file
+# of the person's, a change) is left, every run, until the person moves it; nothing is ever
+# deleted. A name with one copy that is not is not added at all. One line each,
+# "<path>\t<verb>\t<fact>" (linked, kept, failed), for ppm to print; nothing when none.
+cmd___adopt() {
+  local src name dir p l addr out bak rc=0
+  local -A skill=() same=() differs=() why=()
+  local -a order=()
+  anfs_sources skills
+  while IFS='|' read -r src name dir; do
+    [[ -z "$name" || -n "${skill[$name]:-}" ]] || skill[$name]="$src/$name|$dir"
+  done < <(anfs_skill_source_skills)
+  anfs_skill_places "$HOME" user
+  for p in "${ANFS_SKILL_PLACES[@]}"; do
+    for l in "$p"/*; do
+      [[ -d "$l" && ! -L "$l" ]] || continue
+      name="${l##*/}"
+      [[ -n "${skill[$name]:-}" ]] || continue
+      [[ -n "${same[$name]+x}${differs[$name]+x}" ]] || order+=("$name")
+      if ANFS_SKILL_ADDR="${skill[$name]%%|*}" _skill_precopy "$l" "${skill[$name]#*|}"; then
+        same[$name]+="$l"$'\n'
+      else
+        differs[$name]+="$l"$'\n' why[$l]="$REPLY"
+      fi
+    done
+  done
+  for name in ${order[@]+"${order[@]}"}; do
+    addr="${skill[$name]%%|*}"
+    if [[ -n "${differs[$name]:-}" ]]; then
+      while IFS= read -r l; do
+        [[ -z "$l" ]] || printf '%s\tkept\tfrom before psm, not a copy of %s (%s): left as it is; move it away, then psm add %s\n' \
+          "$(_abbreviate "$l")" "$addr" "${why[$l]}" "$addr"
+      done <<< "${differs[$name]}"
+      continue
+    fi
+    if out=$(cmd_install "$addr" 2>&1); then
+      while IFS= read -r l; do
+        [[ -n "$l" ]] || continue
+        bak=$(sed -n "s|^backup $(_abbreviate "$l"): .*, moved to ||p" <<< "$out")
+        bak="${bak%%$'\n'*}"
+        printf '%s\tlinked\tfrom before psm, a copy of %s: moved to %s, linked (psm add %s)\n' \
+          "$(_abbreviate "$l")" "$addr" "${bak:-the backup}" "$addr"
+      done <<< "${same[$name]}"
+    else
+      rc=1
+      printf '%s\tfailed\tpsm add %s: %s\n' "$(_abbreviate "${same[$name]%%$'\n'*}")" "$addr" "$(tail -n1 <<< "$out")"
+    fi
+  done
+  return $rc
+}
+
 cmd_path() {
   echo "$PSM_CONFIG_HOME"
 }

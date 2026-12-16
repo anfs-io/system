@@ -201,6 +201,18 @@ hooks' output is in the run's log (`-v` shows it). It exits 1 when anything wait
 upgraded. Each upgrade is recorded in the tracker of the package that brought it
 (`upgraded.<kind>.<name>`: the version and when), and `ppm show` says it.
 
+First (not with `-n`), a run clears what an old host left, asking nothing, a line each (`ppm
+__tidy` is the same step, for install.sh's rerun):
+- A package installed whose source has it no more (`ppm list`'s `gone`: stack/op, renamed
+  stack/1password): its links that still point into where it was, dangling or not, and its tracker
+  go; no hook runs, its software stays. A path another installed package records now is left, and
+  anything else at one of its paths (a file of yours, a link elsewhere) is left and named. `ppm
+  remove` of a gone package unlinks the same way.
+- A plain directory in a skills folder from before psm, named as a source's skill (`psm
+  __adopt`): a copy of the skill (its files as the source has them now or had them, old psm's
+  copies), it is moved into psm's backup and linked (`psm add`); anything else (your own change)
+  is left and named on every run until you move it.
+
 ## The Software Packages Bring In
 
 `ppm software list` (`ls`) is everything the installed packages bring in, one row per thing: the

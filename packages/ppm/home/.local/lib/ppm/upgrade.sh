@@ -27,6 +27,10 @@
 # thing upgraded is recorded in the tracker of the packages that brought it:
 # upgraded.<kind>.<name>: {version, at}.
 #
+# First (not -n), what an old host left (ppm_tidy): each installed package no source has any more
+# is cleared, and each skill directory from before psm is linked or named. install.sh's rerun does
+# the same (`ppm __tidy`).
+#
 # Not the bootstrap set: bash 5 (ppm re-execs under it).
 
 # The plan (_upgrade_plan), one row per thing that waits, in the order they are done
@@ -40,6 +44,8 @@ cmd_upgrade() {
     update_brew_if_needed
   fi
   collect_repos
+  # what an old host left (gone packages, pre-psm skill dirs) first, as the sources now say
+  $dry || ppm_tidy
   _upgrade_layers "$@"
   local n=${#PPM_UP_LAYERS[@]} word=packages
   (( n != 1 )) || word=package
@@ -478,4 +484,61 @@ _upgrade_record() {
     out=$(K="$2" N="$3" V="$4" T="$at" yq '.upgraded[strenv(K)][strenv(N)] = {"version": strenv(V), "at": strenv(T)}' "$t") &&
       _tracker_write "$t" "$out"$'\n' || ppm_fail "could not record the upgrade of $3 in $q's tracker" || true
   done
+}
+
+# --- What an old host left (anfs-k1hm) ------------------------------------------------------------
+#
+# An upgrade clears it by itself, asking nothing, a line each:
+#   gone    an installed package no source has any more (stack/op, renamed stack/1password): its
+#           links that still point into where it was and its tracker go (_remove_gone_links, as
+#           ppm remove does it); no hook runs, its software and backups stay, a path another
+#           package claims stays, anything else at one of its paths is left and named
+#   skills  a plain directory from before psm in a skills folder, named as a source's skill (psm
+#           __adopt): a copy of the skill (as its source has or had it), moved into psm's backup
+#           and linked (psm add); else left and named, every run, until the person moves it
+# Only a package whose source is here: a source not cloned or not listed is not its package gone.
+
+ppm_tidy() {
+  _tidy_gone
+  _tidy_skills
+}
+
+# install.sh's rerun (plumbing: not in the help)
+cmd___tidy() {
+  collect_repos
+  ppm_tidy
+  flush_user_messages
+}
+
+_tidy_gone() {
+  local t q repo pkg fact rel
+  for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
+    [[ -f "$t" ]] || continue
+    q="${t#"$PPM_INSTALLED_DIR"/}" q="${q%.yml}" repo="${q%%/*}" pkg="${q#*/}"
+    [[ -d "$ANFS_SOURCES_HOME/$repo/packages" && ! -f "$ANFS_SOURCES_HOME/$repo/packages/$pkg/package.yml" ]] || continue
+    PPM_CURRENT_PACKAGE="$q"
+    _remove_gone_links "$repo" "$pkg"
+    _ppm_prune_layer_dirs "$repo" "$pkg"
+    _ppm_emit_removed "$repo" "$pkg" meta_mark_removed "$repo" "$pkg"
+    ! declare -F anfs_callback_unregister >/dev/null || anfs_callback_unregister ppm "$q"
+    ! declare -F _ppm_by_drop_dep >/dev/null || _ppm_by_drop_dep "$q"
+    fact="no source has it: $PPM_GONE_REMOVED $( (( PPM_GONE_REMOVED == 1 )) && echo link || echo links) and its tracker removed"
+    if (( ${#PPM_GONE_LEFT[@]} )); then
+      fact+="; left (not its links):"
+      for rel in "${PPM_GONE_LEFT[@]}"; do fact+=" ~/$rel"; done
+    fi
+    anfs_item "$q" cleared "$fact"
+  done
+  PPM_CURRENT_PACKAGE=""
+}
+
+# psm's lines (psm __adopt: "<thing>\t<verb>\t<fact>"), when psm is installed here (its link in
+# ~/.local/bin: never another psm on PATH)
+_tidy_skills() {
+  local out thing verb fact psm="$HOME/.local/bin/psm"
+  [[ -x "$psm" ]] || return 0
+  out=$("$psm" __adopt </dev/null) || ppm_fail "psm __adopt failed: run psm sync" || true
+  while IFS=$'\t' read -r thing verb fact; do
+    [[ -z "$thing" ]] || anfs_item "$thing" "$verb" "$fact"
+  done <<< "$out"
 }
