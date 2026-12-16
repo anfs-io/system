@@ -3052,7 +3052,7 @@ need not be up; a run is its id or the id's last 8 characters:
   ssh` switches a system source's clone `origin` and leaves the list, whose URL is only used for
   the first clone; `anfs src list` shows the origin). Not linked yet (a pull before `ppm install
   -f core/anfs`): read from core's clone
-- `~/.config/anfs/user.yml` — your sources (made and edited by `anfs src add/remove/ssh`, or a link into your repo); higher priority than system.yml. Either list in the old format (`*.list`, one `<url> [alias]` per line) is read when its `.yml` is not there, never written (Source Precedence)
+- `~/.config/anfs/user.yml` — your sources (made and edited by `anfs src add/remove/ssh/rename`, or a link into your repo); higher priority than system.yml. Either list in the old format (`*.list`, one `<url> [alias]` per line) is read when its `.yml` is not there, never written (Source Precedence)
 - `~/.local/share/anfs/sources/<alias>/` — one clone per source; a local-path source is a link here
 - `~/.cache/anfs/updated/<alias>` — each source's last successful clone/pull. `ppm install`,
   `pcm up`/`install` and `anfs install` auto-update only the sources older than
@@ -3240,7 +3240,7 @@ Rules:
 
 Sources come from two lists, read in priority order: `user.yml` (yours) first, then
 `system.yml` (shipped defaults). An alias declared in both is taken from `user.yml` (its
-`active:` too). `anfs src add/remove/ssh` only ever edit `user.yml`; `anfs src list` shows both,
+`active:` too). `anfs src add/remove/ssh/rename` only ever edit `user.yml`; `anfs src list` shows both,
 with what each source provides and whether it is active. The format is a space.yml's repos, the
 order the priority (anfs-xe2c, 2026-12-16):
 
@@ -3267,6 +3267,23 @@ nothing converts it. The lists are parsed by yq once per process per content (`g
 memo), however often a tool collects. `anfs src add <dir>` links a directory into the sources at once (listed whole,
 never pulled; one that is not there is refused, 1); a git URL is cloned by the next `src update`. The order is global — one order for every tool — and within it each tool sees
 only the sources holding its directory.
+
+**Renaming a source** is `anfs src rename [-n] <old> <new>` (`lib/anfs/rename.sh`, anfs-3p0x;
+README, "Renaming a source"), never a `mv`: an alias is written into every record that names a
+resource. What it rewrites, `<old>/<x>` to `<new>/<x>` (a label's prefix kept): `sources/<old>` (moved,
+a link `<old>` -> `<new>` kept while it runs, taken away at the end when no link goes through it;
+one moved by hand is that state), `$ANFS_CACHE_HOME/updated/<old>`, `user.yml`'s key; ppm's
+`installed/<old>/*.yml` (moved; a tracker under both names merged: `by`, `files`, `links`,
+`resources`, `installed_deps` the union) and every tracker's `by:` and paths into the clone,
+`installed/claims.yml` (claimant, owner), `backup/manifest` (owner); anfs's `callbacks/*.yml` keys
+and `stacks/<old>/*.yml` (moved; `stack`, `resources[].resource`, `.from` in every record); psm's
+`skills.yml` (a linked skill's `address`, `asked`, `dir`; every `by`; an npx skill's owner/repo is
+GitHub's, left); pmm's `machines/**/state.yml` (`image`, paths; a machine's name stays); wsm's
+`$WSM_SPACES_HOME/<old>` (wsm records nothing else). Then every link into `sources/<old>/` (the
+trackers' `files` and `links` dests, `claims.yml`'s files, the skills folders, the spaces root's
+mirror of `spaces/`) is made again in link.sh's relative form. It installs, removes and runs
+nothing else (no hook), under ppm's and psm's run locks. The event log keeps the old alias (history).
+A new record that stores a source-qualified id belongs in rename.sh too.
 
 **One rule for every kind** (`lib/anfs/resolve.sh`, the one lookup library; decided 2026-12-15,
 the docs' `units/machines/06-lookup`):

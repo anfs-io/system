@@ -14,6 +14,7 @@
 # Commands:
 #   src <add|remove|list|ssh|update>   the source lists (~/.config/anfs/{user,system}.yml)
 #   src show <source> [--fetch]        one source: where it stands, what it holds
+#   src rename [-n] <old> <new>        a source's new alias: clone, list, records, claims, links
 #   src push [source...|--all] [-n]    push sources ahead of their upstream (lib/anfs/repo.sh)
 #   list | show | install | remove | path   stacks (lib/anfs/stacks.sh): the manifest, applied
 #                                      tool by tool, and its record for remove
@@ -129,6 +130,18 @@ is cloned and updated too, but a bare name never reaches what it defines
   --example "anfs src add --inactive git@github.com:lgat-io/anfs lgat" --arg "url" --arg "[alias]"
 cli_cmd "src remove" "Take a source off your list" --alias rm \
   --opt "-y --yes: Do not ask before taking it off" --arg "source"
+cli_cmd "src rename" "Give a source another alias; everything about it follows
+
+The clone moves (sources/<old> to sources/<new>; one already moved by
+hand, with sources/<old> a link to it, is finished), your list's entry
+is renamed, every record and claim that names <old>/<name> names
+<new>/<name> (ppm's trackers, by: labels and claims.yml, the backup
+manifest, callbacks, stack records, psm's skills, pmm's machines) and
+every link into the clone is made again into the new one, relative.
+The spaces root's <old> directory moves with it. Nothing is installed or
+removed and no hook runs. Refused when <new> is another source" \
+  --opt "-n --dry-run: Print the plan; change nothing" \
+  --example "anfs src rename -n user rjayroach" --arg "old" --arg "new"
 cli_cmd "src ssh" "Switch GitHub HTTPS sources and their remotes to SSH" --arg "[source]"
 cli_cmd "src update" "Clone missing sources and pull the others
 
@@ -507,6 +520,16 @@ cmd_src_remove() {
   gitsrc_remove "$@"
 }
 cmd_src_ssh()    { gitsrc_ssh "$@"; }
+cmd_src_rename() {
+  local l
+  # the linker, atomic writes and the run locks, the skills folders, then the rename itself
+  for l in link files record skill rename; do
+    # shellcheck source=/dev/null
+    if [[ -f "$ANFS_LIB_DIR/$l.sh" ]]; then source "$ANFS_LIB_DIR/$l.sh"; fi
+  done
+  _need_lib anfs_src_rename rename.sh
+  anfs_src_rename "$@"
+}
 cmd_src_update() { gitsrc_update "$@"; }
 # Plumbing (install.sh --repo): add your own repo under the alias its user.yml gives it; prints the alias
 cmd_src___own()  { gitsrc_add_own "$@"; }
