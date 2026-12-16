@@ -158,3 +158,18 @@ install_fns() {
   [[ "$output" == *"stays a plain file"* ]]
   [ ! -e "$BATS_TEST_TMPDIR/calls" ]
 }
+
+@test "install_packages: anfs install system's 77 (sudo nobody here can give) is install.sh's 77, said; no extra package tried (anfs-d29d)" {
+  anfs() { echo "anfs: installing core/system needs sudo (said above)" >&2; return 77; }
+  ppm() { echo "ppm $*" >> "$BATS_TEST_TMPDIR/calls"; }
+  install_fns
+  run install_packages stack/extra
+  [ "$status" -eq 77 ] || { echo "$status: $output"; return 1; }
+  [[ "$output" == *"needs sudo"* ]]
+  [[ "$output" == *"run install.sh again"* ]]
+  [ ! -e "$BATS_TEST_TMPDIR/calls" ]
+  # any other failure is the same as before: the run stops with it
+  anfs() { return 3; }
+  run install_packages
+  [ "$status" -eq 3 ]
+}

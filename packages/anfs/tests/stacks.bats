@@ -349,6 +349,24 @@ YML
   [ "$(yq -r '[.resources[].kind] | join(" ")' "$RECORDS/core/sys.yml")" = packages ]
 }
 
+@test "install: packages that need sudo with nobody to give it (ppm 77) is 77, the ask said, nothing after (anfs-d29d)" {
+  pcm_from_ppm none
+  sed -i.bak '2a\
+case " $* " in *" install "*) echo "ppm: Installing system packages needs sudo; ask an admin to install: podman uidmap (it needs sudo: run it in a terminal, or set SUDO_ASKPASS)" >\&2; exit 77 ;; esac
+' "$HOME/.local/bin/ppm"
+  stack core sys <<'YML'
+packages: [core/pcm, stack/git]
+skills: [core/s1]
+containers: [core/ui]
+YML
+  run "$ANFS" install -y core/sys </dev/null
+  [ "$status" -eq 77 ] || { echo "$status: $output"; return 1; }
+  [[ "$output" == *"needs sudo; ask an admin to install: podman uidmap"* ]]
+  [[ "$output" == *"anfs: installing core/sys needs sudo"* ]]
+  [[ "$output" != *"still not installed"* ]]
+  [ ! -s "$LOG" ] || { cat "$LOG"; return 1; }   # no psm, no pcm (the ppm stub exits before its log line)
+}
+
 @test "install: a provided tool does not excuse one that is not provided: 69 before anything" {
   pcm_from_ppm
   rm "$HOME/.local/bin/pmm"

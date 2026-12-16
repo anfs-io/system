@@ -108,6 +108,10 @@ reinstalled: what is there is claimed by `stack:core/system`, and a tracker with
   the tool (a package of its name: `system`'s `core/pcm` for `chorus`'s `core/ui`); that tool is checked
   once the packages have run, before its kind (69 if it is still missing), and what it has is
   read then.
+- A tool that exits 77 (a step needs sudo and nobody here can give it: no terminal, no
+  `SUDO_ASKPASS`; ppm's system packages) stops the install once that kind is recorded: 77, the
+  tool's own line saying what to run, then `anfs: installing <stack> needs sudo`; no later kind
+  runs (no misleading "still not installed"). install.sh passes it on as its own 77 (anfs-d29d).
 - Containers on a machine that can't run them (`pcm machine supported` is 69: a Mac VM) are a
   warning, not a failure: pcm's line, then `anfs: containers need virtualization: on a host that
   has it, pcm up <containers>`; no `pcm install`, no container status, the rest goes on and the

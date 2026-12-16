@@ -465,7 +465,7 @@ stack_install() {
   local -a names=()
   for line in "${rows[@]}"; do IFS="$_STACK_US" read -r k r s f <<< "$line"; names+=("$r"); done
   anfs_item_width ${names[@]+"${names[@]}"}
-  STACK_DONE=0 STACK_FAILED=() STACK_SAID=()
+  STACK_DONE=0 STACK_FAILED=() STACK_SAID=() STACK_NEEDS_SUDO=false
 
   # The records: what each one held already (before is never flipped to false), and what was
   # there before this run and no stack's record holds
@@ -556,6 +556,13 @@ stack_install() {
       done
       _stack_record_write "$q"
     done
+    # A tool exited 77: a step needs sudo, and there is nobody here to give it (no terminal, no
+    # SUDO_ASKPASS). The tool said what; nothing after it can work (the tools the packages bring),
+    # so the install stops here with 77, which install.sh and a remote caller pass on (anfs-d29d)
+    if $STACK_NEEDS_SUDO; then
+      anfs_summary "Installed $STACK_DONE of $(( STACK_DONE + ${#STACK_FAILED[@]} )) resources of ${STACK_TOP[*]}"
+      _stack_fail 77 "installing ${STACK_TOP[*]} needs sudo (said above): have an admin run that, or run anfs install ${STACK_TOP[*]} in a terminal; then run it again"
+    fi
   done
 
   if ! $build; then
@@ -626,8 +633,11 @@ _stack_install_kind() {
   shift
   bin="$ANFS_BIN_DIR/$(stack_tool "$k")"
   # -y: a stack may hold a whole source (source/), which each tool asks about; -q: only what
-  # failed (anfs says a line per resource)
-  "$bin" -q install -y "$@"
+  # failed (anfs says a line per resource). 77 (a step needs sudo nobody can give here): noted
+  local trc=0
+  "$bin" -q install -y "$@" || trc=$?
+  (( trc != 77 )) || STACK_NEEDS_SUDO=true
+  return $trc
 }
 
 # Install kind <k> (packages, skills) of <rows> for each stack resolved, with the stack's claim
@@ -649,8 +659,11 @@ _stack_claim_kind() {
     [[ ${#items[@]} -gt 0 ]] || continue
     local -a how=(--by "stack:$q")
     [[ "$k" != packages ]] || how+=(--if-missing)
-    if ! "$bin" -q install -y "${how[@]}" "${items[@]}"; then
+    local trc=0
+    "$bin" -q install -y "${how[@]}" "${items[@]}" || trc=$?
+    if (( trc != 0 )); then
       rc=1
+      (( trc != 77 )) || STACK_NEEDS_SUDO=true
       for r in "${items[@]}"; do nostatus[$k|$r]=1; done
     fi
   done

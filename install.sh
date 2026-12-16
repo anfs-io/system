@@ -497,7 +497,15 @@ install_shell() {
 install_packages() {
   # The toolkit is the stack core/system: ppm, pcm, psm, wsm and the software they run on, each
   # tracked by ppm (re-linking the base packages) and recorded by anfs, so implode reverses it
-  anfs install system -y
+  # 77: a step needs sudo and nobody here can give it (no terminal, no SUDO_ASKPASS); the tool said
+  # what. Passed on as 77, so a remote caller knows to have it done and run this again (anfs-d29d)
+  local rc=0
+  anfs install system -y || rc=$?
+  if (( rc == 77 )); then
+    warn "the toolkit needs sudo for a step (said above): once an admin has done it, or in a terminal, run install.sh again"
+    exit 77
+  fi
+  (( rc == 0 )) || exit "$rc"
   local pkg
   for pkg in "$@"; do
     ppm install "$pkg"
