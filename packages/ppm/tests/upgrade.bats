@@ -465,6 +465,20 @@ E
   not grep -q post_install "$LOG"
 }
 
+@test "a package installed again: its hooks' notes are said after the summary, not left in the run's log (anfs-bfq9)" {
+  cat > "$ANFS_SOURCES_HOME/core/packages/base/install.sh" <<'HOOK'
+post_install() { user_message "a note"; user_notice "linger enabled: the bus runs without a login"; }
+HOOK
+  bump core base 0.1.1
+  run cmd_upgrade core/base
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"core/base"*"updated"*"note core/base: a note"*"note core/base: linger enabled: the bus runs without a login"* ]] || { echo "$output"; return 1; }
+  bump core base 0.1.2
+  ANFS_QUIET=1 run cmd_upgrade core/base
+  [ "$status" -eq 0 ]
+  [ "$output" = "note core/base: linger enabled: the bus runs without a login" ] || { echo "$output"; return 1; }
+}
+
 @test "-q: nothing said when all went well; a failure still is" {
   brew_outdated > "$STATE/brew.json" <<< "brew podman 5.6.1 5.7.0"
   ANFS_QUIET=1 run cmd_upgrade

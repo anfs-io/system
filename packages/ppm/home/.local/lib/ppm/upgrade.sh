@@ -370,9 +370,12 @@ _upgrade_hooks() {
 # --- Packages whose source is newer ---------------------------------------------------------------
 
 # Install the outdated layers again, as ppm install would (its own lines into the run's log; -v
-# shows them as install prints them). The run asks for nothing new: no claim is added to them
+# shows them as install prints them). The run asks for nothing new: no claim is added to them.
+# Its hooks' notes stay queued for the upgrade's own flush, after its summary: flushed inside,
+# they went into the run's log with the rest (bp1: linger turned on, nothing said, anfs-bfq9)
 _upgrade_install() {
   ( PPM_CLAIM="" config=false force=false reinstall=false skip_deps=false dry_run=false if_missing=false
+    flush_user_messages() { :; }
     cmd_install "$@" )
 }
 
