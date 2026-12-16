@@ -67,6 +67,19 @@ setup() {
   [ -L "$HOME/.local/bin/anfs" ]
 }
 
+@test "--script-only rerun: an installed higher layer's live link its tracker lost is left too (anfs-ymo3)" {
+  run /bin/bash "$REPO/install.sh" --script-only --sources "$DIR"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  mkdir -p "$SOURCES/rws/packages/anfs/home/.config/anfs" "$HOME/.local/state/ppm/installed/rws"
+  echo "version: 0.1.0" > "$SOURCES/rws/packages/anfs/package.yml"
+  echo "# rws" > "$SOURCES/rws/packages/anfs/home/.config/anfs/anfs.env"
+  ln -sfn "../../.local/share/anfs/sources/rws/packages/anfs/home/.config/anfs/anfs.env" "$HOME/.config/anfs/anfs.env"
+  printf 'version: 0.1.0\nfiles:\n  - .config/anfs/user.yml\n' > "$HOME/.local/state/ppm/installed/rws/anfs.yml"
+  run /bin/bash "$REPO/install.sh" --script-only --sources "$DIR"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$HOME/.config/anfs/anfs.env")" = "# rws" ]
+}
+
 @test "--sources: ANFS_INSTALL_SOURCES, a relative DIR made absolute" {
   cd "$BATS_TEST_TMPDIR"
   ANFS_INSTALL_SOURCES=src run /bin/bash "$REPO/install.sh" --script-only

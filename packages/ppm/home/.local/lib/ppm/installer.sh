@@ -847,8 +847,11 @@ _pkg_blocked() {
 # when they do not place that layer (its source not listed now: a list being converted, an
 # inactive source; or install.sh's bootstrap, which reads no lists), what is installed decides:
 # a layer whose tracker holds <rel> owns its link, and is never replaced, -f or not (anfs-d7ro).
-# False for anything else, and outside an install. This is the shared skip list's rule when the
-# layers are not installed in one run together.
+# An installed layer (it has a tracker) whose live link this is owns it too, though its tracker
+# lost the path: a lower layer never drops a link a higher installed layer provides, and the path
+# goes back into that layer's tracker, as for a higher layer the lists place (anfs-ymo3: neither
+# tracker held anfs.env, and the link went). False for anything else, and outside an install.
+# This is the shared skip list's rule when the layers are not installed in one run together.
 # Usage: _pkg_layer_link <why> <rel>
 _pkg_layer_link() {
   local why="$1" rel="$2" src cur_repo cur_pkg r seen_cur=false seen_src=false tracker
@@ -860,7 +863,7 @@ _pkg_layer_link() {
   if declare -F find_package_dirs >/dev/null; then
     while IFS=$'\t' read -r _ r _; do
       if [[ "$r" == "$cur_repo" ]]; then
-        $seen_src && { REPLY=higher; return 0; }
+        $seen_src && { REPLY=higher; _pkg_layer_keep "$src" "$cur_pkg" "$rel"; return 0; }
         seen_cur=true
       elif [[ "$r" == "$src" ]]; then
         $seen_cur && { REPLY=lower; return 0; }
@@ -870,8 +873,21 @@ _pkg_layer_link() {
   fi
   tracker="${PPM_INSTALLED_DIR:-}/$src/$cur_pkg.yml"
   [[ -n "${PPM_INSTALLED_DIR:-}" && -f "$tracker" ]] || return 1
-  R="$rel" yq -e '.files[]? | select(. == strenv(R))' "$tracker" >/dev/null 2>&1 || return 1
+  # <why> is where the live link points: that layer's own file of <rel>
   REPLY=installed
+  _pkg_layer_keep "$src" "$cur_pkg" "$rel"
+}
+
+# A higher or installed layer keeps its link of <rel>: back into its tracker when the tracker lost
+# it (anfs-ymo3), so its remove takes the link and nothing else's install drops it.
+# Usage: _pkg_layer_keep <repo> <pkg> <rel>
+_pkg_layer_keep() {
+  local tracker="${PPM_INSTALLED_DIR:-}/$1/$2.yml"
+  [[ -n "${PPM_INSTALLED_DIR:-}" && -f "$tracker" ]] || return 0
+  ! R="$3" yq -e '.files[]? | select(. == strenv(R))' "$tracker" >/dev/null 2>&1 || return 0
+  ! ${dry_run:-false} || return 0
+  declare -F _tracker_add_file >/dev/null || return 0
+  _tracker_add_file "$1" "$2" "" "$3" || true
 }
 
 # Link a package into $HOME as its manifest says, after one plan over everything it places:

@@ -349,3 +349,24 @@ core_layer_first() {
   [ "$status" -eq 0 ]
   [[ "$(owner .config/base/base.env)" == *"/core/packages/base/"* ]]
 }
+
+# --- a layer's link across runs when the lists do not place both layers (anfs-ymo3) --------------
+
+@test "layers: core again keeps a higher installed layer's link its tracker lost, and records it there (anfs-ymo3)" {
+  cmd_install base >/dev/null
+  both_layers
+  # the user layer's tracker without the file (anfs-khyn run 3: neither tracker had anfs.env)
+  yq -i '.files = []' "$PPM_INSTALLED_DIR/user/base.yml"
+  force=true run cmd_install core/base
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  both_layers
+  [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/user/base.yml")" = ".config/base/base.env" ]
+  [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/core/base.yml")" = ".config/base/rc" ]
+  # the same with the user source not listed now
+  yq -i '.files = []' "$PPM_INSTALLED_DIR/user/base.yml"
+  : > "$GITSRC_USER_LIST"
+  force=true run cmd_install core/base
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  both_layers
+  [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/user/base.yml")" = ".config/base/base.env" ]
+}
