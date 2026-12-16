@@ -9,6 +9,11 @@
 # name (e.g. user/git, stack/git) add to one list so lower-priority layers skip files linked by
 # higher ones. cmd_install starts it again when moving on to a different package name.
 PPM_SKIP_FILE=""
+# Who each layer-made entry of PPM_SKIP_FILE is for, "<rel><TAB><source>" per line (a temp file
+# next to it): the layer that placed it, or the higher or installed layer whose link a lower one
+# left. A layer of the name installed later in the same run takes back its own and a lower one's
+# (_skip_release): the run's order is not always highest first (anfs-ymo3)
+PPM_SKIP_BY=""
 
 # The mise tomls the current run linked (absolute, newline-separated): _mise_install_declared
 # installs what they name, and nothing a layer left unlinked (another platform's, a lower layer's)
@@ -912,6 +917,7 @@ stow_package() {
     return 2
   fi
   debug "Linking $pkg_dir"
+  _skip_release
   _pkg_plan "$pkg_dir" || return 1
 
   while IFS=$'\t' read -r kind class rel why; do
@@ -921,7 +927,7 @@ stow_package() {
         if _pkg_blocked "$why"; then bad+="  * $why: $rel"$'\n'
         elif _pkg_layer_link "$why" "$rel"; then
           if [[ "$REPLY" == lower ]]; then over+="$rel"$'\t'"${why%%/*}"$'\n'
-          else printf '%s\n' "$rel" >> "$PPM_SKIP_FILE"; fi
+          else _skip_add "${why%%/*}" "$rel"; fi
         elif ${force:-false}; then rm -f -- "$HOME/$rel"
         else bad+="  * existing target is stowed to a different package: $rel => $why"$'\n'; fi
         ;;
@@ -985,8 +991,7 @@ stow_package() {
 
   # What this layer placed, for the tracker and for the layers below it
   STOWED_FILES=$(printf '%s' "$ANFS_MF_LINKS" | grep -vxF -f "$PPM_SKIP_FILE" || true)
-  { printf '%s' "$ANFS_MF_LINKS$ANFS_MF_COPIES"; printf '%s' "$ANFS_MF_SRCS" | cut -f1; } |
-    grep -vxF -f "$PPM_SKIP_FILE" >> "$PPM_SKIP_FILE" || true
+  _skip_add_placed
   _collect_mise_tomls "$home" "$STOWED_FILES"
 }
 
@@ -1040,6 +1045,65 @@ _reset_skip_file() {
     PPM_SKIP_FILE=$(mktemp "${TMPDIR:-/tmp}/ppm-skip.XXXXXX")
   fi
   _protected_list > "$PPM_SKIP_FILE"
+  if [[ -z "${PPM_SKIP_BY:-}" ]]; then
+    PPM_SKIP_BY=$(mktemp "${TMPDIR:-/tmp}/ppm-skip-by.XXXXXX")
+  fi
+  : > "$PPM_SKIP_BY"
+}
+
+# Skip <rel> for the rest of the name's layers, as <source>'s (a higher or installed layer's link
+# the current one leaves). Usage: _skip_add <source> <rel>
+_skip_add() {
+  printf '%s\n' "$2" >> "$PPM_SKIP_FILE"
+  [[ -z "${PPM_SKIP_BY:-}" ]] || printf '%s\t%s\n' "$2" "$1" >> "$PPM_SKIP_BY"
+}
+
+# What the current manifest (ANFS_MF_*) placed, not skipped: skipped by the layers after it, as the
+# current layer's (PPM_CURRENT_PACKAGE)
+_skip_add_placed() {
+  local placed rel src="${PPM_CURRENT_PACKAGE%%/*}"
+  placed=$({ printf '%s' "$ANFS_MF_LINKS$ANFS_MF_COPIES"; printf '%s' "$ANFS_MF_SRCS" | cut -f1; } |
+    grep -vxF -f "$PPM_SKIP_FILE" || true)
+  [[ -n "$placed" ]] || return 0
+  printf '%s\n' "$placed" >> "$PPM_SKIP_FILE"
+  [[ -n "${PPM_SKIP_BY:-}" && -n "$src" ]] || return 0
+  while IFS= read -r rel; do
+    [[ -z "$rel" ]] || printf '%s\t%s\n' "$rel" "$src" >> "$PPM_SKIP_BY"
+  done <<< "$placed"
+}
+
+# Before the current layer (PPM_CURRENT_PACKAGE) plans: the skip list's entries that are its own
+# (a lower layer installed before it in this run left its link) or a lower layer's (one placed
+# before it: the lists place that layer below) come off, so the plan keeps its own link and
+# replaces a lower one's (_pkg_layer_link). Resolve puts the layers of a name highest first, but
+# a layer named alone (core/anfs) comes before the ones a bare dependency adds later (core/podman's
+# `anfs`: lcuser/anfs): the lower layer's skip then hid the higher's own link, its tracker lost it
+# and the stale-link cleanup removed it (anfs-ymo3, anfs-khyn's run 4). Protected paths stay.
+_skip_release() {
+  [[ -n "${PPM_SKIP_BY:-}" && -s "$PPM_SKIP_BY" && -n "${PPM_CURRENT_PACKAGE:-}" ]] || return 0
+  local cur="${PPM_CURRENT_PACKAGE%%/*}" pkg="${PPM_CURRENT_PACKAGE#*/}" rel src r seen=false
+  local lower=" " drop="" keep=""
+  # the sources below the current one, in the lists' order (none placed: only its own come off)
+  if declare -F find_package_dirs >/dev/null; then
+    while IFS=$'\t' read -r _ r _; do
+      [[ -n "$r" ]] || continue
+      if [[ "$r" == "$cur" ]]; then seen=true
+      elif $seen; then lower="$lower$r "; fi
+    done < <(find_package_dirs "$pkg" 2>/dev/null)
+  fi
+  while IFS=$'\t' read -r rel src; do
+    [[ -n "$rel" ]] || continue
+    if [[ "$src" == "$cur" || "$lower" == *" $src "* ]]; then drop="$drop$rel"$'\n'
+    else keep="$keep$rel"$'\t'"$src"$'\n'; fi
+  done < "$PPM_SKIP_BY"
+  [[ -n "$drop" ]] || return 0
+  # what is protected, or another layer still holds, stays skipped
+  drop=$(printf '%s' "$drop" | grep -vxF -f <(_protected_list; printf '%s' "$keep" | cut -f1) || true)
+  [[ -n "$drop" ]] || return 0
+  local tmp
+  tmp=$(grep -vxF -f <(printf '%s\n' "$drop") "$PPM_SKIP_FILE" || true)
+  printf '%s\n' "$tmp" | sed '/^$/d' > "$PPM_SKIP_FILE"
+  printf '%s' "$keep" > "$PPM_SKIP_BY"
 }
 
 # The plan stow_package would carry out, for `ppm install -n`: one line per path (links, copies,
@@ -1053,6 +1117,7 @@ plan_package() {
     printf '  invalid package.yml: not installed%s\n' "$(_pkg_manifest_errors)"
     return 1
   fi
+  _skip_release
   _pkg_plan "$pkg_dir" || return 1
   while IFS=$'\t' read -r kind class rel why; do
     [[ -n "$kind" ]] || continue
@@ -1062,8 +1127,8 @@ plan_package() {
         if _pkg_blocked "$why"; then stop=true
         elif [[ "$class" == other ]] && _pkg_layer_link "$why" "$rel"; then
           if [[ "$REPLY" == lower ]]; then word=replace why="${why%%/*}'s layer of it, a lower one"
-          elif [[ "$REPLY" == higher ]]; then word=skip why="${why%%/*}'s layer of it, a higher one"; printf '%s\n' "$rel" >> "$PPM_SKIP_FILE"
-          else word=skip why="${why%%/*}'s layer of it, installed (its source is not listed now)"; printf '%s\n' "$rel" >> "$PPM_SKIP_FILE"; fi
+          elif [[ "$REPLY" == higher ]]; then _skip_add "${why%%/*}" "$rel"; word=skip why="${why%%/*}'s layer of it, a higher one"
+          else _skip_add "${why%%/*}" "$rel"; word=skip why="${why%%/*}'s layer of it, installed (its source is not listed now)"; fi
         else
           [[ "$class" == other ]] && why="$why; -f removes the link" || why="$why; -f moves it aside"
           ${force:-false} || stop=true
@@ -1086,8 +1151,7 @@ plan_package() {
   while IFS=$'\t' read -r p plats; do
     [[ -z "$p" ]] || printf '  %-9s %s  (%s)\n' off "~/$p" "$plats"
   done <<< "$ANFS_MF_OFF"
-  { printf '%s' "$ANFS_MF_LINKS$ANFS_MF_COPIES"; printf '%s' "$ANFS_MF_SRCS" | cut -f1; } |
-    grep -vxF -f "$PPM_SKIP_FILE" >> "$PPM_SKIP_FILE" || true
+  _skip_add_placed
   ! $stop
 }
 

@@ -230,7 +230,8 @@ mine() {
   echo stack > "$PKG/home/.config/tool/a+b.c"
   echo stack > "$PKG/home/.config/tool/aab.c"
   echo stack > "$PKG/home/.config/tool/a+bxc"
-  force=false stow_package "$user"
+  # each layer as install_single_package stows it: PPM_CURRENT_PACKAGE its own
+  PPM_CURRENT_PACKAGE=user/tool force=false stow_package "$user"
   [ "$(sort <<< "$STOWED_FILES")" = "$(printf '%s\n' .config/tool/a+b.c .config/tool/rc)" ]
   force=false stow_package "$PKG"
   [ "$(sort <<< "$STOWED_FILES")" = "$(printf '%s\n' .config/tool/a+bxc .config/tool/aab.c)" ]

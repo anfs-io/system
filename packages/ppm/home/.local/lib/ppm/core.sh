@@ -162,7 +162,7 @@ PPM_MSG_FILE=$(mktemp "${TMPDIR:-/tmp}/ppm-messages.XXXXXX")
 # does not chain itself.
 _ppm_on_exit() {
   local rc=$?
-  rm -f "$PPM_MSG_FILE" ${PPM_SKIP_FILE:+"$PPM_SKIP_FILE"}
+  rm -f "$PPM_MSG_FILE" ${PPM_SKIP_FILE:+"$PPM_SKIP_FILE"} ${PPM_SKIP_BY:+"$PPM_SKIP_BY"}
   [ -z "${PPM_RUN_LOCK:-}" ] || anfs_record_unlock "$PPM_RUN_LOCK"
   # the chained trap sees the status in $? (bats reads it); a bare `(exit 1)` would end the
   # shell here under set -e
