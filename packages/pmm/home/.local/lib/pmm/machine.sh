@@ -68,9 +68,9 @@ macos_limit() {
   local -a up=()
   while IFS= read -r vm; do
     [[ -n "$vm" && "$vm" != "$(tart_vm "$name")" ]] || continue
-    [[ "$(tart get "$vm" --format json 2>/dev/null | yq -p json -r '.OS // "darwin"' 2>/dev/null || echo darwin)" == darwin ]] || continue
+    [[ "$(tart get "$vm" --format json 2>/dev/null | yq -p json -o yaml -r '.OS // "darwin"' 2>/dev/null || echo darwin)" == darwin ]] || continue
     up+=("${vm#pmm-}")
-  done < <(tart list --format json 2>/dev/null | yq -p json -r '.[] | select(.Source == "local" and .Running == true) | .Name' 2>/dev/null)
+  done < <(tart list --format json 2>/dev/null | yq -p json -o yaml -r '.[] | select(.Source == "local" and .Running == true) | .Name' 2>/dev/null)
   (( ${#up[@]} < PMM_MACOS_LIMIT )) ||
     die "macOS runs $PMM_MACOS_LIMIT macOS guests at once and ${#up[@]} are up (${up[*]}); pmm down one first"
 }

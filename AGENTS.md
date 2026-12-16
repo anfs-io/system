@@ -3297,7 +3297,12 @@ The old format (`user.list`/`system.list`, one `<git-url-or-path> [alias]` per l
 the `.yml` beside it is not there (every source active), so a host keeps working until converted
 by hand (core/anfs README, "Source lists"); the writers refuse it (`gitsrc_list_writable`) and
 nothing converts it. The lists are parsed by yq once per process per content (`gitsrc_read_list`'s
-memo), however often a tool collects. `anfs src add <dir>` links a directory into the sources at once (listed whole,
+memo), however often a tool collects. The writers (`src add`, `remove`, `set-url`, `ssh`,
+`rename`: `_gitsrc_list_edit`) change only the entry they touch, as a line edit that keeps every
+other line byte for byte (comments, quoting, inline maps, order), so a list that is a link into
+your repo is not left dirty by a round trip (anfs-lssr); the edit is written only when yq reads
+it as the yq change would make the list, else (a shape the line edit does not know) yq's output
+is. `anfs src add <dir>` links a directory into the sources at once (listed whole,
 never pulled; one that is not there is refused, 1); a git URL is cloned by the next `src update`. The order is global — one order for every tool — and within it each tool sees
 only the sources holding its directory.
 

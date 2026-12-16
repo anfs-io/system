@@ -1484,7 +1484,7 @@ _skill_rows() {
 _skill_lock() {
   local f="$1/skills-lock.json"
   [[ -f "$f" ]] || return 0
-  WSM_SEP="$ANFS_US" yq -p json -r '.skills // {} | to_entries[] | .key + strenv(WSM_SEP) + (.value.source // "")' "$f" 2>/dev/null || true
+  WSM_SEP="$ANFS_US" yq -p json -o yaml -r '.skills // {} | to_entries[] | .key + strenv(WSM_SEP) + (.value.source // "")' "$f" 2>/dev/null || true
 }
 
 # The skills space <id> declares, by name, into SK_NAMES: the named ones, and for a remote "*" what
@@ -1698,7 +1698,7 @@ _skills_tidy() {
   local home="$1" d n
   _home_ok "$home" || return 0
   if [[ -f "$home/skills-lock.json" ]]; then
-    n=$(yq -p json -r '.skills // {} | length' "$home/skills-lock.json" 2>/dev/null) || n=""
+    n=$(yq -p json -o yaml -r '.skills // {} | length' "$home/skills-lock.json" 2>/dev/null) || n=""
     [[ "$n" != 0 ]] || rm -f -- "$home/skills-lock.json"
   fi
   for d in "$home"/.*/skills "$home"/.*/*/skills; do

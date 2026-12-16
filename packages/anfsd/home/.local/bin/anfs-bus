@@ -398,7 +398,7 @@ _bus_status_notify() {
     return
   fi
   # never an empty field: read would join two tabs into one
-  IFS=$'\t' read -r state via day sent err < <(yq -p json -r '[.state // "-", .via // "-", .day // "-", .sent // 0, .error // "-"] | @tsv' "$f" 2>/dev/null) || state=""
+  IFS=$'\t' read -r state via day sent err < <(yq -p json -o yaml -r '[.state // "-", .via // "-", .day // "-", .sent // 0, .error // "-"] | @tsv' "$f" 2>/dev/null) || state=""
   [[ "$day" == "$(date +%F)" ]] || sent=0
   case "$state" in
     ok)          _bus_row notify ok "$via, $sent sent today" ;;

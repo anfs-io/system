@@ -255,7 +255,7 @@ xfer_ssh_put() {
   name=$(yq -r .image "$man") arch=$(yq -r .arch "$man") key=$(yq -r .key "$man")
   # the build there already: nothing to copy
   have=$(xfer_ssh_pmm "$host" --json image show "$name" 2>/dev/null </dev/null |
-    A="$arch" yq -p json -r '.builds[] | select(.arch == strenv(A) and .state == "built") | .key' 2>/dev/null) || have=""
+    A="$arch" yq -p json -o yaml -r '.builds[] | select(.arch == strenv(A) and .state == "built") | .key' 2>/dev/null) || have=""
   if [[ "$have" == "$key" ]]; then
     anfs_info "$host has $name ($arch) $key already"
     return 0
@@ -278,7 +278,7 @@ xfer_ssh_get() {
   anfs_info "Exporting $name ($arch) on $host" >&2
   out=$(xfer_ssh_pmm "$host" --json image export -c -y --arch "$arch" "$name" </dev/null) ||
     anfs_fail 69 "$host: pmm image export $name failed there"
-  rman=$(grep '"result"' <<< "$out" | tail -n1 | yq -p json -r '.result.manifest // ""' 2>/dev/null) || rman=""
+  rman=$(grep '"result"' <<< "$out" | tail -n1 | yq -p json -o yaml -r '.result.manifest // ""' 2>/dev/null) || rman=""
   [[ "$rman" == /* ]] || anfs_fail 69 "$host: pmm image export did not say where its manifest is"
   rdir=$(dirname "$rman")
   xfer_rsync "$host:$rman" "$dir/" >&2 || anfs_fail 69 "could not copy the manifest from $host"

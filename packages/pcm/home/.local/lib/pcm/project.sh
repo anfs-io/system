@@ -148,7 +148,7 @@ project_list_rows() {
   json=$(podman ps -a --filter "label=$PCM_LABEL_ID=$PCM_FILE_SOURCE/$PCM_PROJECT" \
     --filter "label!=$PCM_LABEL_ONEOFF" --format json 2>/dev/null) || json=""
   [[ -n "$json" ]] || json='[]'
-  states=$(yq -p json -r '.[] | (.Labels["com.docker.compose.service"] // "") + "=" + .State' <<< "$json" 2>/dev/null) || states=""
+  states=$(yq -p json -o yaml -r '.[] | (.Labels["com.docker.compose.service"] // "") + "=" + .State' <<< "$json" 2>/dev/null) || states=""
   while IFS= read -r svc; do
     [[ -n "$svc" ]] || continue
     st=""

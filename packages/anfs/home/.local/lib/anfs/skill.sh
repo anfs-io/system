@@ -168,7 +168,7 @@ anfs_skill_is_local() {
 ANFS_SKILL_INSTALLED=""
 anfs_skill_load() {
   ANFS_SKILL_INSTALLED=$(anfs_skill_cli "$1" list --json 2>/dev/null \
-    | yq -p json -r '.[] | [.name, ((.agents // []) | join(",")), (.source // ""), (.path // "")] | join("|")' 2>/dev/null) || true
+    | yq -p json -o yaml -r '.[] | [.name, ((.agents // []) | join(",")), (.source // ""), (.path // "")] | join("|")' 2>/dev/null) || true
 }
 
 # The agent display names <name> is installed for (after load); 1 when it is not installed

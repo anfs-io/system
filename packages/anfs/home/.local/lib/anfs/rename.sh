@@ -204,10 +204,11 @@ _rn_step_list() {
   [[ -n "$RN_LIST" ]] || return 0
   f=$(gitsrc_user_list_file)
   if [[ "$RN_LIST" == drop ]]; then
-    $RN_DRY || A="$RN_OLD" _gitsrc_list_edit "$f" 'del(.sources[strenv(A)])' || return 1
+    $RN_DRY || A="$RN_OLD" _gitsrc_list_edit "$f" 'del(.sources[strenv(A)])' del "$RN_OLD" || return 1
     _rn_item "$(_rn_disp "$f")" rewrite rewritten "$RN_OLD's entry dropped: $RN_NEW lists the same source"
   else
-    $RN_DRY || _gitsrc_list_edit "$f" '.sources |= with_entries(select(.key == strenv(RN_OLD)).key = strenv(RN_NEW))' || return 1
+    $RN_DRY || _gitsrc_list_edit "$f" '.sources |= with_entries(select(.key == strenv(RN_OLD)).key = strenv(RN_NEW))' \
+      rename "$RN_OLD" "$RN_NEW" || return 1
     _rn_item "$(_rn_disp "$f")" rewrite rewritten "$RN_OLD: -> $RN_NEW:"
   fi
 }

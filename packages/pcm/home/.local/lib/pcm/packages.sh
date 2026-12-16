@@ -87,7 +87,7 @@ pkg_claimed_by() {
   local json
   json=$(ppm list --json --status=installed,outdated,gone 2>/dev/null) || return 0
   [[ -n "$json" ]] || return 0
-  CLAIM="$1" yq -p json eval '.[] | select((.by // []) | any_c(. == strenv(CLAIM))) | .package' - <<< "$json" 2>/dev/null || true
+  CLAIM="$1" yq -p json -o yaml eval '.[] | select((.by // []) | any_c(. == strenv(CLAIM))) | .package' - <<< "$json" 2>/dev/null || true
 }
 
 # Before `up` or `run` starts services $@ (the closure: what they depend on too): each one's
@@ -146,5 +146,5 @@ pkg_container_claims() {
   command -v ppm >/dev/null 2>&1 || declare -F ppm >/dev/null || return 0
   json=$(ppm list --json --status=installed,outdated,gone 2>/dev/null) || return 0
   [[ -n "$json" ]] || return 0
-  yq -p json eval '.[] | .package as $p | (.by // [])[] | select(test("^container:")) | . + "	" + $p' - <<< "$json" 2>/dev/null || true
+  yq -p json -o yaml eval '.[] | .package as $p | (.by // [])[] | select(test("^container:")) | . + "	" + $p' - <<< "$json" 2>/dev/null || true
 }

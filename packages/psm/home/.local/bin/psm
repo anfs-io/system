@@ -234,7 +234,7 @@ _rec_ref() {
     src=$(cd -P -- "$ANFS_SKILL_DIR/../.." 2>/dev/null && pwd -P) || return 0
     git -C "$src" rev-parse --short HEAD 2>/dev/null || true
   elif [[ "$ANFS_SKILL_NAME" != '*' && -f "$lock" ]]; then
-    PSM_N="$ANFS_SKILL_NAME" yq -p json -r '.skills[strenv(PSM_N)] | (.skillFolderHash // .version // "")' "$lock" 2>/dev/null || true
+    PSM_N="$ANFS_SKILL_NAME" yq -p json -o yaml -r '.skills[strenv(PSM_N)] | (.skillFolderHash // .version // "")' "$lock" 2>/dev/null || true
   fi
 }
 

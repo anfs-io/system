@@ -58,7 +58,7 @@ sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1;
 # A scalar of the step, or <default>
 get() {
   local v
-  v=$(yq -p yaml -r "($1) | select(. != null)" "$step" 2>/dev/null) || v=""
+  v=$(yq -p yaml -o yaml -r "($1) | select(. != null)" "$step" 2>/dev/null) || v=""
   [[ -n "$v" ]] && echo "$v" || echo "${2:-}"
 }
 
@@ -69,20 +69,20 @@ get() {
 MODE="" USE="" USE_GIVEN=false GUEST=()
 mode() {
   local m k t
-  yq -p yaml -e 'tag == "!!map" or tag == "!!null"' "$step" >/dev/null 2>&1 || die "$(basename "$step") is not a YAML map"
-  k=$(yq -p yaml -r '(. // {}) | keys | .[]' "$step" 2>/dev/null | grep -vxE 'sources|repo|packages|installer' | paste -sd' ' -) || true
+  yq -p yaml -o yaml -e 'tag == "!!map" or tag == "!!null"' "$step" >/dev/null 2>&1 || die "$(basename "$step") is not a YAML map"
+  k=$(yq -p yaml -o yaml -r '(. // {}) | keys | .[]' "$step" 2>/dev/null | grep -vxE 'sources|repo|packages|installer' | paste -sd' ' -) || true
   [[ -z "$k" ]] || die "$(basename "$step"): $k: not a key of an .anfs step (sources, repo, packages, installer)"
-  t=$(yq -p yaml -r '.sources | tag' "$step" 2>/dev/null) || t=""
+  t=$(yq -p yaml -o yaml -r '.sources | tag' "$step" 2>/dev/null) || t=""
   case "$t" in
     '!!seq')
       m=host USE_GIVEN=true
-      USE=$(yq -p yaml -r '.sources[]' "$step") ;;
+      USE=$(yq -p yaml -o yaml -r '.sources[]' "$step") ;;
     '!!map')
-      m=$(yq -p yaml -r '.sources | keys | .[]' "$step" | paste -sd' ' -)
-      [[ "$(yq -p yaml -r '.sources[] | tag' "$step")" == '!!seq' ]] ||
+      m=$(yq -p yaml -o yaml -r '.sources | keys | .[]' "$step" | paste -sd' ' -)
+      [[ "$(yq -p yaml -o yaml -r '.sources[] | tag' "$step")" == '!!seq' ]] ||
         die "$(basename "$step"): sources: as a map is {host: [<alias>...]} or {pushed: [<alias>...]}"
       USE_GIVEN=true
-      USE=$(yq -p yaml -r '.sources[][]' "$step") ;;
+      USE=$(yq -p yaml -o yaml -r '.sources[][]' "$step") ;;
     *) m=$(get .sources pushed) ;;
   esac
   case "$m" in host|pushed) MODE="$m" ;; *) die "$(basename "$step"): sources must be host or pushed (or a list of sources), not '$m'" ;; esac
@@ -217,7 +217,7 @@ case "$verb" in
     pkgs="" args=""
     while IFS= read -r p; do
       [[ -z "$p" ]] || { pkgs+="${pkgs:+ }$p"; args+=" $(shq "$p")"; }
-    done < <(yq -p yaml -r '[.packages] | flatten | .[] | select(. != null)' "$step" 2>/dev/null)
+    done < <(yq -p yaml -o yaml -r '[.packages] | flatten | .[] | select(. != null)' "$step" 2>/dev/null)
     script="${ANFS_IMAGE_WORK:?}/install.sh"
     # What starts every install. su -l from a session that is already one gets no new login
     # session, and so no XDG_RUNTIME_DIR: without it a hook finds no systemd user session

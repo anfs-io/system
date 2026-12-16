@@ -212,15 +212,15 @@ stack_have_load() {
     case "$kind" in
       packages)
         json=$("$bin" list --status=installed,outdated,gone --json </dev/null 2>/dev/null) || json=""
-        STACK_HAVE[$kind]=$(yq -p json -r '.[] | select(.status != null) | .package + "\tinstalled"' <<< "$json" 2>/dev/null) || true
-        STACK_GONE_PACKAGES=$(yq -p json -r '.[] | select(.status == "gone") | .package' <<< "$json" 2>/dev/null) || true ;;
+        STACK_HAVE[$kind]=$(yq -p json -o yaml -r '.[] | select(.status != null) | .package + "\tinstalled"' <<< "$json" 2>/dev/null) || true
+        STACK_GONE_PACKAGES=$(yq -p json -o yaml -r '.[] | select(.status == "gone") | .package' <<< "$json" 2>/dev/null) || true ;;
       containers) STACK_HAVE[$kind]=$("$bin" list --json </dev/null 2>/dev/null |
-        yq -p json -r '.[] | select(.status != null and .status != "shadowed") | .container + "\t" + (.status | sub(", shadowed$"; ""))') || true ;;
+        yq -p json -o yaml -r '.[] | select(.status != null and .status != "shadowed") | .container + "\t" + (.status | sub(", shadowed$"; ""))') || true ;;
       machines) STACK_HAVE[$kind]=$("$bin" list --json </dev/null 2>/dev/null |
-        yq -p json -r '.[] | select(.status == "running" or .status == "stopped") | .machine + "\t" + .status') || true ;;
+        yq -p json -o yaml -r '.[] | select(.status == "running" or .status == "stopped") | .machine + "\t" + .status') || true ;;
       # A skill under each address it was asked for by too (an npx address psm intercepted)
       skills) STACK_HAVE[$kind]=$("$bin" list --json </dev/null 2>/dev/null |
-        yq -p json -r '.[] | select(.status == "ok" or .status == "partial") | (.status | sub("^ok$"; "installed")) as $s |
+        yq -p json -o yaml -r '.[] | select(.status == "ok" or .status == "partial") | (.status | sub("^ok$"; "installed")) as $s |
           ([.skill] + (.asked // []) | unique | .[]) + "\t" + $s') || true ;;
     esac
   done

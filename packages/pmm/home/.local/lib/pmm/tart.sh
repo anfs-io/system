@@ -41,7 +41,7 @@ _tart_image_vms() {
 }
 
 _tart_names() {
-  tart list --format json 2>/dev/null | yq -p json -r '.[] | select(.Source == "local") | .Name' 2>/dev/null
+  tart list --format json 2>/dev/null | yq -p json -o yaml -r '.[] | select(.Source == "local") | .Name' 2>/dev/null
 }
 # The names are read whole first: grep -q leaves at its first match, and under pipefail a writer
 # cut short by that would make the answer "no"
@@ -51,7 +51,7 @@ tart_exists() {
   grep -qx "$1" <<< "$names"
 }
 _tart_state() {
-  tart list --format json 2>/dev/null | yq -p json -r ".[] | select(.Name == \"$1\") | .State" 2>/dev/null
+  tart list --format json 2>/dev/null | yq -p json -o yaml -r ".[] | select(.Name == \"$1\") | .State" 2>/dev/null
 }
 
 # The bootstrap account of <id>'s root image: sets BOOT_USER, BOOT_PW

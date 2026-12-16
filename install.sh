@@ -180,7 +180,7 @@ link_source() {
 link_sources() {
   local alias
   [[ -n "$sources_dir" ]] || return 0
-  for alias in $(anfs src list --json | yq -p json -r '.[].source'); do
+  for alias in $(anfs src list --json | yq -p json -o yaml -r '.[].source'); do
     link_source "$alias"
   done
 }

@@ -1007,7 +1007,7 @@ _rpc_declared_build() {
   json=$(ANFS_LOG=off "$ANFS_BIN_DIR/ppm" list --meta rpc --json </dev/null 2>/dev/null) || return 1
   mkdir -p "${cache%/*}"
   # | between the fields: read folds empty tab-separated ones (no reads would shift the writes)
-  rows=$(printf '%s' "$json" | yq -p json -r '
+  rows=$(printf '%s' "$json" | yq -p json -o yaml -r '
     .[] | select(.status == "installed" or .status == "outdated") | . as $p
     | (.value | from_yaml) as $v | select(($v | tag) == "!!map" and ($v.tool | tag) == "!!str")
     | [$p.package, $v.tool,
@@ -1169,7 +1169,7 @@ _rpc_token() {
 _rpc_request() {
   local f="$RPC_TMP/req" n i
   local -a h
-  if ! printf '%s' "$1" | yq -p json -0 'tag, ((.run | tag) // ""), (.stream // false), (.yes // false), (.version // false), (.run[]? | (tag, .))' > "$f" 2>/dev/null; then
+  if ! printf '%s' "$1" | yq -p json -o yaml -0 'tag, ((.run | tag) // ""), (.stream // false), (.yes // false), (.version // false), (.run[]? | (tag, .))' > "$f" 2>/dev/null; then
     _rpc_error "not a JSON request"; return 0
   fi
   mapfile -d '' -t h < "$f"

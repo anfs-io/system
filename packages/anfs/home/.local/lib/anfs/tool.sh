@@ -642,7 +642,7 @@ _tc_dynamic() {
     read -ra words <<< "$l"
     _tc_run "$bin" "${words[@]}" --json
     if (( _TC_RC != 0 )); then failed+=("$l: exit $_TC_RC"); continue; fi
-    yq -p json '.' "$_TC_T/out" >/dev/null 2>&1 || { bad+=("$l"); continue; }
+    yq -p json -o yaml '.' "$_TC_T/out" >/dev/null 2>&1 || { bad+=("$l"); continue; }
     ran+=("$l")
     _tc_run "$bin" "${words[@]}"; _tc_measure "$l" 0
     _TC_ENV=(ANFS_TABLE=aligned ANFS_TABLE_WIDTH=80)
@@ -663,7 +663,7 @@ _tc_dynamic() {
     read -ra words <<< "$l"
     _tc_run_safe "$bin" "${words[@]}" -n --json
     if (( _TC_RC == 64 )); then pneed+=("$l"); continue; fi
-    if [[ -s "$_TC_T/out" ]] && ! yq -p json '.' "$_TC_T/out" >/dev/null 2>&1; then bad+=("$l -n"); continue; fi
+    if [[ -s "$_TC_T/out" ]] && ! yq -p json -o yaml '.' "$_TC_T/out" >/dev/null 2>&1; then bad+=("$l -n"); continue; fi
     pran+=("$l -n")
   done
   if [[ ${#lists[@]} -eq 0 && ${#previews[@]} -eq 0 ]]; then
@@ -771,22 +771,22 @@ _tc_detail() {
     read -ra sw <<< "$name"
     _tc_run "$bin" "${lw[@]}" --json
     first=""
-    (( _TC_RC != 0 )) || first=$(yq -p json -r '.[0] // {} | to_entries | .[0].value // ""' "$_TC_T/out" 2>/dev/null) || first=""
+    (( _TC_RC != 0 )) || first=$(yq -p json -o yaml -r '.[0] // {} | to_entries | .[0].value // ""' "$_TC_T/out" 2>/dev/null) || first=""
     if [[ -z "$first" || "$first" == null ]]; then none+=("$name"); continue; fi
     local lkeys
-    lkeys=$(yq -p json -r '.[0] | keys | .[]' "$_TC_T/out" 2>/dev/null | sort)
+    lkeys=$(yq -p json -o yaml -r '.[0] | keys | .[]' "$_TC_T/out" 2>/dev/null | sort)
     # --json
     _tc_run "$bin" "${sw[@]}" "$first" --json
-    if (( _TC_RC != 0 )) || ! yq -p json '.' "$_TC_T/out" >/dev/null 2>&1; then
+    if (( _TC_RC != 0 )) || ! yq -p json -o yaml '.' "$_TC_T/out" >/dev/null 2>&1; then
       jbad+=("$name $first: exit $_TC_RC or not JSON")
     elif [[ "${modes[$name]:-}" != records ]]; then
       local want got path='.' miss
       [[ "${modes[$name]:-}" != array ]] || path='.[0]'
-      if [[ "$(yq -p json -r "$path | type" "$_TC_T/out" 2>/dev/null)" != "!!map" ]]; then
+      if [[ "$(yq -p json -o yaml -r "$path | type" "$_TC_T/out" 2>/dev/null)" != "!!map" ]]; then
         jbad+=("$name: not $([[ "$path" == . ]] && echo an object || echo 'an array of objects')")
       else
         want=$(for key in $decl; do key="${key%%:*}"; key="${key%%[\[\{?#]*}"; [[ "$key" == *.* ]] || echo "$key"; done | sort)
-        got=$(yq -p json -r "$path | keys | .[]" "$_TC_T/out" | sort)
+        got=$(yq -p json -o yaml -r "$path | keys | .[]" "$_TC_T/out" | sort)
         miss=$(comm -23 <(echo "$lkeys") <(echo "$got") | tr '\n' ' ')
         if [[ "$want" != "$got" ]]; then jbad+=("$name: keys are not those declared")
         elif [[ -n "$miss" ]]; then jbad+=("$name: lacks the list's ${miss% }")

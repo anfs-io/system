@@ -234,7 +234,7 @@ check_image_volumes() {
       if [[ "$covered" != true ]]; then
         v_warn "$svc" "services.$key: image $image declares VOLUME $vol but nothing is mounted there; podman creates a new anonymous volume for every container"
       fi
-    done < <(podman image inspect --format '{{json .Config.Volumes}}' "$image" | yq -p json '. // {} | keys | .[]')
+    done < <(podman image inspect --format '{{json .Config.Volumes}}' "$image" | yq -p json -o yaml '. // {} | keys | .[]')
   done < <(yq eval '.services // {} | to_entries | .[] | .key + "|" + (.value.image // "")' "$(compose_file "$svc")")
   return 0
 }

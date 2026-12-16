@@ -194,7 +194,7 @@ ga_address() {
   # the agent answers a moment after it is asked, and only while the channel is held open; a
   # reply nobody waited for is still queued, so the last line is this one's
   { printf '{"execute":"guest-network-get-interfaces"}\n'; sleep 1; } | socat - "UNIX-CONNECT:$sock" 2>/dev/null | tail -n1 |
-    MAC="$2" yq -p json -r '.return[]? | select(."hardware-address" == strenv(MAC)) | ."ip-addresses"[]?
+    MAC="$2" yq -p json -o yaml -r '.return[]? | select(."hardware-address" == strenv(MAC)) | ."ip-addresses"[]?
                             | select(."ip-address-type" == "ipv4") | ."ip-address"' 2>/dev/null | head -n1 || true
 }
 

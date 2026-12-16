@@ -146,7 +146,7 @@ gitsrc_read_list() {
       rows+="$GITSRC_LINE_NAME"$'\t'false$'\t'"$GITSRC_LINE_URL"$'\n'
     done <<< "$text"
   elif [[ "$text" == *sources:* ]]; then
-    if ! rows=$(yq -p yaml -r '(.sources // {}) | to_entries | .[]
+    if ! rows=$(yq -p yaml -o yaml -r '(.sources // {}) | to_entries | .[]
         | [.key, (.value.active == false), (.value.url // "" | tostring)] | @tsv' "$file" 2>/dev/null); then
       _gitsrc_warn "$file is not a source list (sources: {<alias>: {url: <git url or path>}}); ignoring it"
       rows=""
@@ -527,13 +527,118 @@ gitsrc_list_writable() {
   [[ -f "$f" ]] || { mkdir -p "$(dirname "$f")"; printf '%s\n' "$GITSRC_LIST_HEAD" > "$f"; }
 }
 
-# Run yq <expr> over list <file> and write the result back into it, through a link (your list is
-# often one into your repo: yq -i would put a plain file in its place). Variables for the
-# expression come in the environment (strenv).
+# Change list <file> by yq <expr> and write it back, through a link (your list is often one into
+# your repo: yq -i would put a plain file in its place). Variables for the expression come in the
+# environment (strenv). <op> [<arg>...] is the same change as a line edit, which leaves every other
+# line byte for byte (comments, quoting, inline maps, order: anfs-lssr): add-end|add-top <alias>
+# <url> [inactive], del <alias>, url <alias> <url>, rename <alias> <new>. The line edit is written
+# only when yq reads it as <expr> would make the list; else (a list in a shape it does not know)
+# yq's own output is.
 _gitsrc_list_edit() {
-  local f="$1" out
-  out=$(yq -p yaml -o yaml "$2" "$f") || { _gitsrc_err "could not edit $f"; return 1; }
+  local f="$1" expr="$2" want got out
+  shift 2
+  want=$(yq -p yaml -o json -I0 "$expr" "$f") || { _gitsrc_err "could not edit $f"; return 1; }
+  if [[ $# -gt 0 ]] && out=$(_gitsrc_list_lines "$f" "$@") &&
+     got=$(printf '%s\n' "$out" | yq -p yaml -o json -I0 . 2>/dev/null) && [[ "$got" == "$want" ]]; then
+    printf '%s\n' "$out" > "$f"
+    return
+  fi
+  out=$(yq -p yaml -o yaml "$expr" "$f") || { _gitsrc_err "could not edit $f"; return 1; }
   printf '%s\n' "$out" > "$f"
+}
+
+# List <file> with <op> (_gitsrc_list_edit) done on its lines, on stdout; false when the list is
+# not one the line edit knows: a block `sources:` map of one entry a key, each an inline
+# {url: ...} map or a block map with a url: line.
+_gitsrc_list_lines() {
+  OP="$2" KEY="$3" VAL="${4:-}" INACTIVE="${5:-}" awk '
+    function ind(s) { match(s, /^ */); return RLENGTH }
+    function bare(s) { sub(/^[ \t]+/, "", s); return s }
+    function skip(s,  t) { t = bare(s); return t == "" || substr(t, 1, 1) == "#" }
+    # the key of a "key: ..." line, its text after the colon in REST, its quote in KQ
+    function keyof(s,  t, q, i) {
+      t = bare(s); KQ = ""
+      q = substr(t, 1, 1)
+      if (q == "\"" || q == "\047") {
+        i = index(substr(t, 2), q); if (!i || substr(t, i + 2, 1) != ":") return ""
+        KQ = q; REST = substr(t, i + 3); return substr(t, 2, i - 1)
+      }
+      i = index(t, ":"); if (!i) return ""
+      REST = substr(t, i + 1); t = substr(t, 1, i - 1); sub(/[ \t]+$/, "", t); return t
+    }
+    # <v> as a YAML scalar quoted with <q> (none: plain when it may be, else double-quoted)
+    function scal(v, q,  o, i, c) {
+      if (q == "" && v ~ /^[A-Za-z0-9~\/._@+][A-Za-z0-9~\/._@:+=%-]*$/ && v !~ /:$/) return v
+      if (q == "\047") { o = ""; for (i = 1; i <= length(v); i++) { c = substr(v, i, 1); o = o c; if (c == "\047") o = o c }; return q o q }
+      o = ""; for (i = 1; i <= length(v); i++) { c = substr(v, i, 1); if (c == "\\" || c == "\"") o = o "\\"; o = o c }
+      return "\"" o "\""
+    }
+    # <s> with the scalar at <p> (in flow: <flow>) replaced by <v>, in its own quoting
+    function repl(s, p, v, flow,  q, t, i, e) {
+      q = substr(s, p, 1); t = substr(s, p + 1)
+      if (q == "\047") { e = 0; for (i = 1; i <= length(t); i++) if (substr(t, i, 1) == q) { if (substr(t, i + 1, 1) == q) i++; else { e = i; break } } }
+      else if (q == "\"") { e = 0; for (i = 1; i <= length(t); i++) { if (substr(t, i, 1) == "\\") i++; else if (substr(t, i, 1) == q) { e = i; break } } }
+      else {
+        q = ""; t = substr(s, p)
+        if (flow) { match(t, /^[^,}]*/) } else { if (!match(t, / #/)) RSTART = length(t) + 1; RLENGTH = RSTART - 1 }
+        e = RLENGTH; while (e > 0 && substr(t, e, 1) ~ /[ \t]/) e--
+        return substr(s, 1, p - 1) scal(v, q) substr(t, e + 1)
+      }
+      if (!e) return ""
+      return substr(s, 1, p - 1) scal(v, q) substr(t, e + 1)
+    }
+    { L[++n] = $0 }
+    END {
+      op = ENVIRON["OP"]; key = ENVIRON["KEY"]; val = ENVIRON["VAL"]
+      for (i = 1; i <= n; i++) if (L[i] ~ /^sources:[ \t]*(#.*)?$/) { s = i; break }
+      if (!s) exit 1
+      e = n + 1
+      for (i = s + 1; i <= n; i++) if (!skip(L[i]) && ind(L[i]) == 0) { e = i; break }
+      ei = 0; m = 0; hit = 0
+      for (i = s + 1; i < e; i++) {
+        if (skip(L[i])) continue
+        if (!ei) ei = ind(L[i])
+        if (ind(L[i]) < ei) exit 1
+        if (ind(L[i]) > ei) { if (!m) exit 1; last[m] = i; continue }
+        k = keyof(L[i]); if (k == "") exit 1
+        m++; first[m] = i; last[m] = i; name[m] = k
+        if (k == key) { hit = m; hq = KQ; hrest = REST }
+      }
+      if (!ei) ei = 2
+      pad = sprintf("%" ei "s", "")
+      if (op == "add-end" || op == "add-top") {
+        if (hit) exit 1
+        line = pad scal(key, "") ": {url: " scal(val, "") (ENVIRON["INACTIVE"] != "" ? ", active: false" : "") "}"
+        at = op == "add-top" ? (m ? first[1] - 1 : s) : (m ? last[m] : s)
+        for (i = 1; i <= n; i++) { print L[i]; if (i == at) print line }
+        exit 0
+      }
+      if (!hit) exit 1
+      a = first[hit]; b = last[hit]
+      if (op == "del") { for (i = 1; i <= n; i++) if (i < a || i > b) print L[i]; exit 0 }
+      if (op == "rename") {
+        p = index(L[a], hq key hq ":")
+        L[a] = substr(L[a], 1, p - 1) scal(val, hq) substr(L[a], p + length(hq key hq))
+      } else if (op == "url") {
+        t = hrest; sub(/^[ \t]+/, "", t)
+        if (substr(t, 1, 1) == "{") {
+          if (!match(L[a], /[{,][ \t]*url[ \t]*:[ \t]*/)) exit 1
+          r = repl(L[a], RSTART + RLENGTH, val, 1)
+          if (r == "") exit 1
+          L[a] = r
+        } else {
+          if (t != "" && substr(t, 1, 1) != "#") exit 1
+          for (i = a + 1; i <= b; i++) {
+            if (skip(L[i]) || keyof(L[i]) != "url") continue
+            match(L[i], /^ *url[ \t]*:[ \t]*/)
+            r = repl(L[i], RLENGTH + 1, val, 0); if (r == "") exit 1
+            L[i] = r; done = 1; break
+          }
+          if (!done) exit 1
+        }
+      } else exit 1
+      for (i = 1; i <= n; i++) print L[i]
+    }' "$1"
 }
 
 # The alias list <file> gives <url>, into REPLY; false when it lists no such url
@@ -595,10 +700,12 @@ gitsrc_add() {
   ! $inactive || expr='{"url": strenv(U), "active": false}'
   if $top; then
     A="$alias" U="$url" _gitsrc_list_edit "$user_file" \
-      ".sources = ({strenv(A): $expr} + (.sources // {})) | .sources[strenv(A)] style=\"flow\"" || exit 1
+      ".sources = ({strenv(A): $expr} + (.sources // {})) | .sources[strenv(A)] style=\"flow\"" \
+      add-top "$alias" "$url" "$($inactive && echo inactive)" || exit 1
   else
     A="$alias" U="$url" _gitsrc_list_edit "$user_file" \
-      ".sources[strenv(A)] = $expr | .sources[strenv(A)] style=\"flow\"" || exit 1
+      ".sources[strenv(A)] = $expr | .sources[strenv(A)] style=\"flow\"" \
+      add-end "$alias" "$url" "$($inactive && echo inactive)" || exit 1
   fi
   echo "Added source: $url ($alias$($inactive && echo ", inactive"))"
   _gitsrc_add_link "$url" "$alias"
@@ -634,7 +741,7 @@ gitsrc_remove() {
     echo "Source not found in user list: $target ($(basename "$GITSRC_SYSTEM_LIST") is $GITSRC_TOOL-managed)"
     return 1
   fi
-  A="$alias" _gitsrc_list_edit "$user_file" 'del(.sources[strenv(A)])' || return 1
+  A="$alias" _gitsrc_list_edit "$user_file" 'del(.sources[strenv(A)])' del "$alias" || return 1
   echo "Removed source: $target"
 }
 
@@ -674,7 +781,7 @@ gitsrc_set_url() {
   if [[ "$old" == "$url" ]]; then
     echo "Source $alias is $url already"
   else
-    A="$alias" U="$url" _gitsrc_list_edit "$user_file" '.sources[strenv(A)].url = strenv(U)' || exit 1
+    A="$alias" U="$url" _gitsrc_list_edit "$user_file" '.sources[strenv(A)].url = strenv(U)' url "$alias" "$url" || exit 1
     echo "Source $alias: $old -> $url"
   fi
   dir="$GITSRC_REPOS_DIR/$alias"
@@ -857,10 +964,11 @@ gitsrc_own_repo() {
 # Rewrite a GitHub HTTPS entry to SSH in one list file; false if the file doesn't list the URL
 # (or cannot be written: the old format)
 gitsrc_ssh_rewrite_in_file() {
-  local file="$1" url="$2"
+  local file="$1" url="$2" ssh
   _gitsrc_alias_of "$file" "$url" || return 1
   gitsrc_list_writable "$file" || return 1
-  A="$REPLY" U="$(anfs_repo_ssh_url "$url")" _gitsrc_list_edit "$file" '.sources[strenv(A)].url = strenv(U)'
+  ssh=$(anfs_repo_ssh_url "$url")
+  A="$REPLY" U="$ssh" _gitsrc_list_edit "$file" '.sources[strenv(A)].url = strenv(U)' url "$REPLY" "$ssh"
 }
 
 # Switch GitHub HTTPS entries of the user list and the origin remotes of cloned sources to SSH.
