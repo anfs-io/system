@@ -371,8 +371,11 @@ _stack_target() {
 # which core/system 0.2.0 dropped for the chorus stack: units/chorus.md decision 20) is let go of
 # at the next install: left on the machine as it is, out of the record, so `anfs remove` of the
 # stack never removes it and a stack that declares it now holds it. Said, one line each. Packages
-# and skills dropped from a manifest keep their claims (BACKLOG). Rows: stack_resources' lines;
-# REC_LINES and old (stack_install's) are changed in place.
+# and skills dropped from a manifest keep their claims (BACKLOG) while they are installed; one
+# installed no more (stack/op, renamed stack/1password: ppm upgrade's tidy cleared it, no source
+# has it; anfs-khyn run 8) leaves the record silently, nothing to let go of, so the stack reads
+# installed, not partial. Rows: stack_resources' lines; REC_LINES and old (stack_install's) are
+# changed in place. Reads STACK_HAVE (stack_have_load, done by then for the kinds the rows have).
 _stack_let_go_dropped() {
   local q k r f b s line closure kept found kk rr ff
   for q in "${STACK_ORDER[@]}"; do
@@ -382,13 +385,18 @@ _stack_let_go_dropped() {
     while IFS=$'\t' read -r k r f b; do
       [[ -n "$k" ]] || continue
       found=false
-      if _stack_claims "$k"; then
-        found=true
-      else
-        for line in "$@"; do
-          IFS="$_STACK_US" read -r kk rr s ff <<< "$line"
-          [[ "$kk" == "$k" && "$rr" == "$r" && "$closure" == *" $ff "* ]] && { found=true; break; }
-        done
+      for line in "$@"; do
+        IFS="$_STACK_US" read -r kk rr s ff <<< "$line"
+        [[ "$kk" == "$k" && "$rr" == "$r" && "$closure" == *" $ff "* ]] && { found=true; break; }
+      done
+      if ! $found && _stack_claims "$k"; then
+        # its claim stays while it is installed; gone, it is dropped without a word
+        if [[ -z "${STACK_HAVE[$k]+x}" || ! -x "$ANFS_BIN_DIR/$(stack_tool "$k")" ]] || stack_actual "$k" "$r"; then
+          found=true
+        else
+          unset "old[$q|$k|$r]"
+          continue
+        fi
       fi
       if $found; then
         kept+="$k"$'\t'"$r"$'\t'"$f"$'\t'"$b"$'\n'

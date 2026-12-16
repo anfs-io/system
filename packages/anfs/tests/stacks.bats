@@ -527,6 +527,27 @@ YML
   not grep -q '^pcm' "$LOG"
 }
 
+@test "install: a package a stack no longer declares and is installed no more leaves its record; the stack is installed, not partial (anfs-khyn run 8)" {
+  # lc-base's upgrade: its old record holds stack/op, which its manifest renamed stack/1password
+  # and ppm upgrade's tidy cleared (no source has it)
+  stack core sys <<<'packages: [stack/git, stack/op]'
+  run "$ANFS" install -y core/sys </dev/null
+  [ "$status" -eq 0 ]
+  stack core sys <<<'packages: [stack/git, stack/1password]'
+  sed -i.bak '/^stack\/op /d' "$ST/ppm.have"
+  run "$ANFS" install -y core/sys </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(yq -r '[.resources[] | select(.kind == "packages") | .resource] | join(" ")' "$RECORDS/core/sys.yml")" = "stack/git stack/1password" ] ||
+    { cat "$RECORDS/core/sys.yml"; return 1; }
+  run "$ANFS" list </dev/null
+  [[ "$output" == *"core/sys"$'\t'"installed"* ]] || { echo "$output"; return 1; }
+  # one still installed keeps its claim, and its place in the record (BACKLOG)
+  stack core sys <<<'packages: [stack/1password]'
+  run "$ANFS" install -y core/sys </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(yq -r '[.resources[] | select(.kind == "packages") | .resource] | join(" ")' "$RECORDS/core/sys.yml")" = "stack/git stack/1password" ]
+}
+
 @test "install: a stack that takes over what another record still holds records it as not there before" {
   # an old core/sys record holds core/ui; the new manifest dropped it, and lgat/bus declares it
   stack core sys <<'YML'
