@@ -78,7 +78,7 @@ load_unit() {
   [ "$(cat "$STUB/linger")" = yes ]
   grep -qx "loginctl --no-ask-password enable-linger $(id -un)" "$STUB/svc.log"
   not grep -q '^sudo' "$STUB/svc.log"
-  [[ "$output" == *"msg: linger on for $(id -un) (loginctl): the bus runs without a login"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"msg: linger enabled: the bus runs without a login ($(id -un), loginctl)"* ]] || { echo "$output"; false; }
   [ "$(cut -f1,3 "$STATE")" = "enabled	loginctl" ]
 }
 
@@ -88,7 +88,7 @@ load_unit() {
   [ "$status" -eq 0 ]
   [ "$(cat "$STUB/linger")" = yes ]
   grep -qx "sudo -n loginctl --no-ask-password enable-linger $(id -un)" "$STUB/svc.log"
-  [[ "$output" == *"msg: linger on for $(id -un) (sudo -n): the bus runs without a login"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"msg: linger enabled: the bus runs without a login ($(id -un), sudo -n)"* ]] || { echo "$output"; false; }
   [ "$(cut -f1,3 "$STATE")" = "enabled	sudo -n" ]
 }
 

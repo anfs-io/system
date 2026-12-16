@@ -195,6 +195,13 @@ user_message() {
   echo "${prefix}${msg}" >> "$PPM_MSG_FILE"
 }
 
+# user_message for what changed on the host outside the package (a system setting: systemd's
+# linger): queued the same way, and said under -q too, where notes are not (anfs install runs ppm
+# with -q: bp1 never saw that linger was turned on, anfs-bfq9). The line starts with a marker that
+# flush_user_messages strips.
+PPM_NOTICE_MARK=$'\x01'
+user_notice() { user_message "$PPM_NOTICE_MARK$*"; }
+
 # A line of an action's own output: anfs_info's (-q leaves it out; --json makes it {"info":...})
 # when lib/anfs/log.sh is loaded, else echo (install.sh's bootstrap, bash 3.2, has no log.sh)
 ppm_say() {
@@ -204,14 +211,20 @@ ppm_say() {
 flush_user_messages() {
   # 06's A8: one `note <package>: ...` line each, after the summary; no banner. A message's
   # further lines are indented under its first
-  # -q: no notes (lib/anfs/log.sh's anfs_quiet). --json: a {"note":"<package>: ..."} each (units/cli/09)
+  # -q: no notes (lib/anfs/log.sh's anfs_quiet) but user_notice's. --json: a {"note":"<package>:
+  # ..."} each (units/cli/09)
+  local quiet=false
+  ! { declare -F anfs_quiet >/dev/null && anfs_quiet; } || quiet=true
   if [[ -s "$PPM_MSG_FILE" ]] && declare -F anfs_json_lines >/dev/null && anfs_json_lines; then
     while IFS= read -r line; do
+      line="${line/$PPM_NOTICE_MARK/}"
       [[ ! "$line" =~ ^\[([^]]*)\]\ (.*)$ ]] || line="${BASH_REMATCH[1]}: ${BASH_REMATCH[2]}"
       anfs_note "$(printf '%b' "$line")"
     done < "$PPM_MSG_FILE"
-  elif [[ -s "$PPM_MSG_FILE" ]] && ! { declare -F anfs_quiet >/dev/null && anfs_quiet; }; then
+  elif [[ -s "$PPM_MSG_FILE" ]]; then
     while IFS= read -r line; do
+      if [[ "$line" == *"$PPM_NOTICE_MARK"* ]]; then line="${line/$PPM_NOTICE_MARK/}"
+      elif $quiet; then continue; fi
       local head="note:" padding="      "
       if [[ "$line" =~ ^\[([^]]*)\]\ (.*)$ ]]; then
         head="note ${BASH_REMATCH[1]}:" line="${BASH_REMATCH[2]}"

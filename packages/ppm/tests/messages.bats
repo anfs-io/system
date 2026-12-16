@@ -27,3 +27,21 @@ setup() {
   not grep -n 'mktemp /tmp' "$LIB/core.sh"
   grep -q 'rm -f "${TMPDIR:-/tmp}"/ppm-messages' "$LIB/implode.sh"
 }
+
+@test "-q: user_message's notes are left out, user_notice's said (a changed host setting: linger, anfs-bfq9)" {
+  run env TMPDIR="$BATS_TEST_TMPDIR/tmp" ANFS_LOG=off ANFS_QUIET=1 bash -c '
+    source "$1/log.sh"; source "$2/core.sh"; trap - EXIT
+    PPM_CURRENT_PACKAGE=core/nats
+    user_message "a note"; user_notice "linger enabled: the bus runs without a login"
+    flush_user_messages' _ "$ANFS" "$LIB"
+  [ "$status" -eq 0 ]
+  [ "$output" = "note core/nats: linger enabled: the bus runs without a login" ] || { echo "$output"; return 1; }
+
+  run env TMPDIR="$BATS_TEST_TMPDIR/tmp" ANFS_LOG=off bash -c '
+    source "$1/log.sh"; source "$2/core.sh"; trap - EXIT
+    PPM_CURRENT_PACKAGE=core/nats
+    user_message "a note"; user_notice "linger enabled"
+    flush_user_messages' _ "$ANFS" "$LIB"
+  [ "$output" = "note core/nats: a note
+note core/nats: linger enabled" ] || { echo "$output"; return 1; }
+}

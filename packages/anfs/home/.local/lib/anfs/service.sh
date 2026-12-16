@@ -127,8 +127,14 @@ anfs_service_write() {
 # loginctl). Never fails, never prompts. REPLY: on (it was), enabled (now), refused, optout.
 # Records in $ANFS_STATE_HOME/linger one line: <result> TAB <epoch> TAB <how, or what refused>; a
 # refusal recorded in the last minute is not tried again (the next hook of the same install).
-# What happened is said through ppm's user_message when a hook runs it, else on stderr.
-_anfs_svc_say() { if declare -F user_message >/dev/null; then user_message "$1"; else echo "anfs: $1" >&2; fi; }
+# What happened is said through ppm's user_notice when a hook runs it (a note even under -q, which
+# anfs install runs ppm with: a changed host setting is never silent), user_message with an older
+# ppm, else on stderr.
+_anfs_svc_say() {
+  if declare -F user_notice >/dev/null; then user_notice "$1"
+  elif declare -F user_message >/dev/null; then user_message "$1"
+  else echo "anfs: $1" >&2; fi
+}
 anfs_service_linger() {
   local user v f="$ANFS_STATE_HOME/linger" err1 err2 how="" res when now
   REPLY=on
@@ -154,7 +160,7 @@ anfs_service_linger() {
   if [[ -n "$how" ]]; then
     REPLY=enabled
     printf 'enabled\t%s\t%s\n' "$now" "$how" > "$f" 2>/dev/null || true
-    _anfs_svc_say "linger on for $user ($how): the bus runs without a login"
+    _anfs_svc_say "linger enabled: the bus runs without a login ($user, $how)"
     return 0
   fi
   REPLY=refused
