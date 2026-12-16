@@ -51,6 +51,9 @@ class App < Roda
   # Where this ui is on the tailnet (tsm serve list, through the toolkit API): System's "Open on
   # your phone", and a line on Home
   opts[:tailnet] = Anfs::Tailnet.new(hub: opts[:hub])
+  # Whether app.rb and lib/ on disk are still what this process started with: if not, every page
+  # says to restart it (the views reload; those do not)
+  opts[:stale] = Anfs::Stale.new
   # There is no login. Running commands is for whoever is sitting at this
   # machine, unless this says other machines may too.
   opts[:remote_actions] = ENV["ANFS_UI_REMOTE_ACTIONS"] == "1"
@@ -211,7 +214,7 @@ class App < Roda
     nonce = SecureRandom.base64(16)
     content_security_policy.add_style_src(:self, [:nonce, nonce])
     Views::Layout.new(title:, show:, nonce:, content:, bus:, nav: Views::PluginNav.new(plugins:, path: request.path),
-                      query: request.query_string)
+                      query: request.query_string, stale: opts[:stale]&.message)
   end
 
   # Runs the action a row offers, and only that: the verb and subject must be

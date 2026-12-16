@@ -2,7 +2,8 @@
 
 # In development the views are reloaded when they change, so an edit on the host shows on the
 # next request. Only views/: app.rb and lib/ hold the store, the hub and the poller's threads,
-# which a reload would orphan (for those: pcm down ui && pcm up ui).
+# which a reload would orphan (for those: pcm down ui && pcm up ui; pcm up alone does not restart
+# it, and every page says so while it is needed: Anfs::Stale).
 if ENV["RACK_ENV"] == "development"
   require "phlex"
   require "rack/unreloader"

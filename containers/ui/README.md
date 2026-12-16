@@ -66,7 +66,8 @@ On the host, `ANFS_UI_PLUGINS` is set by hand: `ANFS_UI_PLUGINS=~/.local/share/a
 
 ```sh
 pcm up ui               # http://localhost:9292 (bound to 127.0.0.1 only)
-pcm down ui && pcm up ui   # after an edit to app.rb or lib/ (views/ and a plugin's code reload)
+pcm down ui && pcm up ui   # after an edit to app.rb or lib/ (views/ and a plugin's code reload); every page says so
+                           # while it is needed (Anfs::Stale: container.yml's version, or app.rb and lib/ changed)
 # after a Gemfile change the dev image needs building again; pcm up then makes the container
 # again on the new image (a container on an image its tag no longer names is recreated)
 pcm build ui && pcm up ui

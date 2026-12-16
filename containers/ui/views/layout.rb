@@ -54,8 +54,10 @@ module Views
     }.freeze
 
     # nav: the plugins' places and assets (PluginNav); bus: the bus's state (its dot in the top bar);
-    # query: the page's query string, which its event stream renders with (a list's page and filter)
-    def initialize(title:, show:, nonce:, content:, nav: PluginNav.new, bus: nil, query: "") # rubocop:disable Metrics/ParameterLists
+    # query: the page's query string, which its event stream renders with (a list's page and filter);
+    # stale: what to say when the code on disk is not what is running (Anfs::Stale), else nil
+    def initialize(title:, show:, nonce:, content:, nav: PluginNav.new, bus: nil, query: "", stale: nil) # rubocop:disable Metrics/ParameterLists
+      @stale = stale
       @title = title
       @show = show
       @nonce = nonce
@@ -72,6 +74,7 @@ module Views
         body(data: { controller: "keys" }) do
           a(href: "#main", class: "skip-link") { "Skip to content" }
           top_bar
+          stale_banner
           main(id: "main", tabindex: "-1", class: "pb-[calc(5rem+env(safe-area-inset-bottom))] sm:pb-6") do
             render @content
           end
@@ -153,6 +156,15 @@ module Views
   # The layout's places: the top bar's, the System menu, the phone's tab bar
   class Layout
     private
+
+    # The code on disk is not what is running (Anfs::Stale): the restart it needs
+    def stale_banner
+      return unless @stale
+
+      div(role: "status", class: "stale bg-warning text-warning-foreground") do
+        p(class: "mx-auto max-w-[1400px] px-4 py-2 text-sm font-medium sm:px-6") { @stale }
+      end
+    end
 
     def places
       @places ||= [

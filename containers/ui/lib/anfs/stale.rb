@@ -1,0 +1,66 @@
+# frozen_string_literal: true
+
+require "yaml"
+
+module Anfs
+  # Whether the code this process started with is still the code on disk (anfs-30d7). In
+  # development the views and the plugins' lib reload (config.ru, anfs-xhlj), but app.rb, lib/ and
+  # the other top-level Ruby are loaded once: a new or changed file there (core/ui 0.12.0's
+  # Anfs::Back) is missing until the process restarts, and `pcm build ui && pcm up ui` does not
+  # restart it (the dev image does not change: the source is mounted). Every page says so, with the
+  # command, while it is so: container.yml's version on disk against the one it started with, and
+  # the files' names, sizes and times. Read again at most every `every` seconds.
+  class Stale
+    FILES = %w[app.rb config.ru event_stream.rb plugin_routes.rb container.yml lib/**/*.rb].freeze
+    RESTART = "pcm down ui && pcm up ui"
+
+    attr_reader :started_version
+
+    def initialize(root: File.expand_path("../..", __dir__), every: 2,
+                   clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
+      @root = root
+      @every = every
+      @clock = clock
+      @started = fingerprint
+      @started_version = version
+      @checked_at = clock.call
+      @message = nil
+    end
+
+    # What a page says, or nil when the code on disk is what is running
+    def message
+      now = @clock.call
+      return @message if now - @checked_at < @every
+
+      @checked_at = now
+      @message = (fingerprint == @started ? nil : say)
+    end
+
+    def version
+      YAML.safe_load_file(File.join(@root, "container.yml"))&.fetch("version", nil)&.to_s
+    rescue StandardError
+      nil
+    end
+
+    private
+
+    def say
+      now = version
+      what = if now && now != @started_version
+               "anfs-ui #{now} is on disk, #{@started_version || "an older one"} is running"
+             else
+               "anfs-ui's code changed on disk since it started"
+             end
+      "#{what}: restart it (#{RESTART}) to run it"
+    end
+
+    def fingerprint
+      Dir.glob(FILES, base: @root).sort.map do |path|
+        stat = File.stat(File.join(@root, path))
+        [path, stat.size, stat.mtime.to_f]
+      rescue SystemCallError
+        [path]
+      end
+    end
+  end
+end
