@@ -15,6 +15,7 @@
 #   installer.sh   install, remove (and the package.* events, lib/anfs/events.sh)
 #   software.sh    software list (what the packages brought in: brew, cask, mise, hooks, system)
 #   upgrade.sh     upgrade (brings what software list says is outdated up to date; --system)
+#   check.sh       check (every installed package's links, read-only: lib/anfs/link.sh)
 #   by.sh          who asked for each package (by:), the dependents guard on remove, prune
 #   file.sh        file (add, claim, reset, protect, unprotect)
 #   move.sh        move (a package to another source, with its history: lib/anfs/move.sh)
@@ -145,6 +146,20 @@ cli_cmd prune "Remove the packages nobody asks for any more" \
 cli_cmd show "A package: layers, dependencies, what is installed" \
   --opt "--files: Its files too: what is linked, and the package's home/" --arg "package" \
   --example "ppm show pcm" --example "ppm show --files core/pcm"
+cli_cmd check "Verify every installed package's links on this host; read-only
+
+Verify every installed package's links on this host: each path its
+tracker holds is ok, missing, wrong (a link elsewhere), in the way (a
+file or a directory there), missing src (the package no longer has the
+file) or gone (no source has the package). A higher installed layer's
+link is ok for a lower one (layer in --json). Changes nothing. On a
+terminal only what is not ok is listed (--all: every path), then a
+summary; --json is every path. Exit 1 when any is not ok." \
+  --opt "-a --all: Every path, the ok ones too" \
+  --example "ppm check  # what is not ok, and the summary" \
+  --example "ppm check pcm core/anfs  # those packages' links" \
+  --example "ppm check --json  # every path, for a program" \
+  --table "PACKAGE:package STATE:state PATH:path :layer :target"
 cli_cmd deps "A package's dependency tree" --arg "package..." --example "ppm deps pcm"
 cli_cmd path "Print a package's directory" --opt "-a --all: Say every layer that has it (stderr)" \
   --arg "package" --example "ppm path pcm"

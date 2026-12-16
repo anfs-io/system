@@ -110,6 +110,12 @@ file inside a directory link given its own platforms, a path that is not in `hom
 platform) is refused, with every error, and the package is not installed. The full table is core's
 AGENTS.md, "package.yml".
 
+`ppm check [pkg...]` verifies what is placed, host-wide and read-only: every path an installed
+package's tracker holds is `ok`, `missing`, `wrong` (a link elsewhere), `in the way`, `missing src`
+(the package no longer has it) or `gone` (no source has the package). A higher installed layer's
+link is ok for a lower one. A terminal lists what is not ok (`--all`: everything) and a summary;
+`--json` is every path; exit 1 when any is not ok.
+
 ## Who Asked: Removing and Pruning
 
 Each installed package's tracker (`~/.local/state/ppm/installed/<source>/<package>.yml`) says who
