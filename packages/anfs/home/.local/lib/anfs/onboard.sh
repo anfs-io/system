@@ -869,7 +869,9 @@ _onboard_repo_use() {
   if [[ -d "$dir/packages/anfs" ]]; then
     tool ppm install --by manual -f "$alias/anfs" || anfs_die "ppm install -f $alias/anfs failed"
   else
-    anfs_warn "$url has no anfs package; ~/.config/anfs/user.yml stays a plain file"
+    local list="$ANFS_CONFIG_HOME/user.yml"
+    if [[ -L "$list" ]]; then anfs_warn "$url has no anfs package; ~/.config/anfs/user.yml stays a link (to $(readlink "$list"))"
+    else anfs_warn "$url has no anfs package; ~/.config/anfs/user.yml stays a plain file"; fi
   fi
 }
 

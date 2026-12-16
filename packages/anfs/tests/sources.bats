@@ -561,6 +561,26 @@ sources:
   [ -d "$T/repos/user/packages/anfs" ]
 }
 
+@test "own: a rerun, the repo listed and cloned under its own alias already (its user.yml linked): that alias, no warning" {
+  local url
+  url=$(own_remote me <<<"sources: {me: {url: 'file://$T/remotes/me.git'}}")
+  gitsrc_add_own "$url" >/dev/null 2>&1
+  # install.sh --repo's ppm install -f me/anfs: your list is the repo's own
+  ln -sf "$T/repos/me/packages/anfs/home/.config/anfs/user.yml" "$GITSRC_USER_LIST"
+  run gitsrc_add_own "$url"
+  [ "$status" -eq 0 ]
+  [ "${lines[${#lines[@]}-1]}" = me ]
+  [[ "$output" != *"lists no source for the repo itself"* ]]
+  [ ! -e "$T/repos/user" ]
+  [ "$(entries "$GITSRC_USER_LIST")" = "me file://$T/remotes/me.git true" ]
+  # the URL in another form (.git dropped, a trailing slash) is the same repo
+  run gitsrc_add_own "${url%.git}/"
+  [ "${lines[${#lines[@]}-1]}" = me ]
+  [[ "$output" != *"lists no source"* ]]
+  [ ! -e "$T/repos/user" ]
+  [ "$(entries "$GITSRC_USER_LIST")" = "me file://$T/remotes/me.git true" ]
+}
+
 @test "own_repo: the source whose user.yml is linked; else 'user' when listed; else none" {
   local url
   url=$(own_remote me <<<"sources: {me: {url: 'file://$T/remotes/me.git'}}")

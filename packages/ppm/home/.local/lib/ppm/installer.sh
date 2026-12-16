@@ -829,27 +829,36 @@ _pkg_blocked() {
 
 # Whether <why>, the owner of a link in the way (link.sh's other: "<source>/<path in it>"), is the
 # same path <rel> of another layer of the package being installed (PPM_CURRENT_PACKAGE): REPLY is
-# lower (this layer replaces it: a higher layer replaces a file whole) or higher (this layer leaves
-# it). False for anything else, and outside an install (install.sh's bootstrap links no layers).
-# This is the shared skip list's rule when the layers are not installed in one run together.
+# lower (this layer replaces it: a higher layer replaces a file whole), higher (this layer leaves
+# it) or installed (left too). The order is the sources listed in this run (find_package_dirs);
+# when they do not place that layer (its source not listed now: a list being converted, an
+# inactive source; or install.sh's bootstrap, which reads no lists), what is installed decides:
+# a layer whose tracker holds <rel> owns its link, and is never replaced, -f or not (anfs-d7ro).
+# False for anything else, and outside an install. This is the shared skip list's rule when the
+# layers are not installed in one run together.
 # Usage: _pkg_layer_link <why> <rel>
 _pkg_layer_link() {
-  local why="$1" rel="$2" src cur_repo cur_pkg r seen_cur=false seen_src=false
+  local why="$1" rel="$2" src cur_repo cur_pkg r seen_cur=false seen_src=false tracker
   REPLY=""
-  [[ -n "${PPM_CURRENT_PACKAGE:-}" ]] && declare -F find_package_dirs >/dev/null || return 1
+  [[ -n "${PPM_CURRENT_PACKAGE:-}" ]] || return 1
   cur_repo="${PPM_CURRENT_PACKAGE%%/*}" cur_pkg="${PPM_CURRENT_PACKAGE#*/}"
   src="${why%%/*}"
   [[ "$src" != "$cur_repo" && "$why" == "$src/packages/$cur_pkg/home/$rel" ]] || return 1
-  while IFS=$'\t' read -r _ r _; do
-    if [[ "$r" == "$cur_repo" ]]; then
-      $seen_src && { REPLY=higher; return 0; }
-      seen_cur=true
-    elif [[ "$r" == "$src" ]]; then
-      $seen_cur && { REPLY=lower; return 0; }
-      seen_src=true
-    fi
-  done < <(find_package_dirs "$cur_pkg" 2>/dev/null)
-  return 1
+  if declare -F find_package_dirs >/dev/null; then
+    while IFS=$'\t' read -r _ r _; do
+      if [[ "$r" == "$cur_repo" ]]; then
+        $seen_src && { REPLY=higher; return 0; }
+        seen_cur=true
+      elif [[ "$r" == "$src" ]]; then
+        $seen_cur && { REPLY=lower; return 0; }
+        seen_src=true
+      fi
+    done < <(find_package_dirs "$cur_pkg" 2>/dev/null)
+  fi
+  tracker="${PPM_INSTALLED_DIR:-}/$src/$cur_pkg.yml"
+  [[ -n "${PPM_INSTALLED_DIR:-}" && -f "$tracker" ]] || return 1
+  R="$rel" yq -e '.files[]? | select(. == strenv(R))' "$tracker" >/dev/null 2>&1 || return 1
+  REPLY=installed
 }
 
 # Link a package into $HOME as its manifest says, after one plan over everything it places:
@@ -858,8 +867,8 @@ _pkg_layer_link() {
 # in the way, or -f cleared it: a link into the sources deleted, anything else moved to the backup
 # dir (_backup_file). A copy that differs is the user's and never cleared. Files in PPM_SKIP_FILE
 # (a higher layer's, or protected) are skipped. A link of a lower layer of the same package (an
-# earlier run's) is replaced, and dropped from that layer's tracker; a higher layer's is left
-# (_pkg_layer_link).
+# earlier run's) is replaced, and dropped from that layer's tracker; a higher layer's, or an
+# installed layer's whose source is not listed now, is left (_pkg_layer_link).
 # Sets STOWED_FILES (the links, a directory link as one path) and STOWED_SRCS ("<dest>\t<src>"),
 # globals for the tracker (stow_package must add to PPM_SKIP_FILE in this shell), and adds the mise
 # tomls it linked to PPM_MISE_TOMLS. Returns 1 when something is in the way, 2 when the manifest is
@@ -1009,7 +1018,8 @@ plan_package() {
         if _pkg_blocked "$why"; then stop=true
         elif [[ "$class" == other ]] && _pkg_layer_link "$why" "$rel"; then
           if [[ "$REPLY" == lower ]]; then word=replace why="${why%%/*}'s layer of it, a lower one"
-          else word=skip why="${why%%/*}'s layer of it, a higher one"; printf '%s\n' "$rel" >> "$PPM_SKIP_FILE"; fi
+          elif [[ "$REPLY" == higher ]]; then word=skip why="${why%%/*}'s layer of it, a higher one"; printf '%s\n' "$rel" >> "$PPM_SKIP_FILE"
+          else word=skip why="${why%%/*}'s layer of it, installed (its source is not listed now)"; printf '%s\n' "$rel" >> "$PPM_SKIP_FILE"; fi
         else
           [[ "$class" == other ]] && why="$why; -f removes the link" || why="$why; -f moves it aside"
           ${force:-false} || stop=true

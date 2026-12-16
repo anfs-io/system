@@ -319,3 +319,33 @@ core_layer_first() {
   if_missing=true run cmd_install core/base
   grep -qx base "$MARK"
 }
+
+# anfs-d7ro: a layer's link ownership from what is installed (the trackers), not only the sources
+# listed in this run: a higher layer whose source is not listed now (a list being converted, an
+# inactive source) still owns its link, -f or not
+
+@test "layers: a higher layer installed whose source is not listed now keeps its link under -f" {
+  cmd_install base >/dev/null
+  both_layers
+  : > "$GITSRC_USER_LIST"
+  force=true run cmd_install core/base
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"conflicts"* ]]
+  both_layers
+  [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/user/base.yml")" = ".config/base/base.env" ]
+  dry_run=true run cmd_install core/base
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skip"*"~/.config/base/base.env"*"user's layer of it"* ]]
+}
+
+@test "layers: a link of a layer no longer installed (no tracker) is still another package's: -f removes it" {
+  cmd_install base >/dev/null
+  : > "$GITSRC_USER_LIST"
+  rm "$PPM_INSTALLED_DIR/user/base.yml"
+  run cmd_install core/base
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"stowed to a different package"* ]]
+  force=true run cmd_install core/base
+  [ "$status" -eq 0 ]
+  [[ "$(owner .config/base/base.env)" == *"/core/packages/base/"* ]]
+}

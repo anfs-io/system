@@ -387,16 +387,17 @@ setup_known_hosts() {
 # `ppm file protect` detached, so
 # a re-run leaves protected files alone exactly as `ppm install` does. The plan keeps what is
 # already linked and replaces a dangling link into the sources (a file that moved out of a
-# package). A live link into any *other* package belongs to a higher-priority layer (a user/anfs
-# that ships its own anfs.env is the documented case) and stops the run as a conflict, as do plain files: the
-# bootstrap never force-removes.
+# package). A live link of the same path of an installed layer of the package (ppm's tracker holds
+# it: your repo's anfs, whose anfs.env is linked over core's) is that layer's and left, so a rerun
+# after --repo is idempotent (anfs-d7ro). Any other live link into another package stops the run
+# as a conflict, as do plain files: the bootstrap never force-removes.
 stow_base() {
   local pkg dir
   local force=false   # read by stow_package
   for pkg in $ANFS_BASE_PACKAGES; do
     dir="$ANFS_REPO_DIR/packages/$pkg"
     _reset_skip_file
-    stow_package "$dir"
+    PPM_CURRENT_PACKAGE="core/$pkg" stow_package "$dir"
   done
 }
 
@@ -413,7 +414,11 @@ install_repo() {
   pkg_dir="$ANFS_SOURCES_HOME/$alias/packages/anfs"
 
   if [[ ! -d "$pkg_dir" ]]; then
-    warn "$repo_url has no anfs package; ~/.config/anfs/user.yml stays a plain file"
+    if [[ -L "$ANFS_USER_LIST" ]]; then
+      warn "$repo_url has no anfs package; ~/.config/anfs/user.yml stays a link (to $(readlink "$ANFS_USER_LIST"))"
+    else
+      warn "$repo_url has no anfs package; ~/.config/anfs/user.yml stays a plain file"
+    fi
     return 0
   fi
 

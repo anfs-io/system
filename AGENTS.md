@@ -3304,7 +3304,11 @@ the docs' `units/machines/06-lookup`):
   in the way that is the same path of another layer of the same name (`_pkg_layer_link`) follows
   the same rule as the skip list. A lower layer's link is replaced, no `-f` (the plan says
   `replace`), and dropped from that layer's tracker; a higher layer's is left (`skip`), so
-  `ppm install stack/git` after `user/git` keeps user's files. Any other package's link is the
+  `ppm install stack/git` after `user/git` keeps user's files. The order is the sources listed in
+  the run; a layer they do not place (its source not listed now, or install.sh's bootstrap, which
+  reads no lists) owns its link when its tracker holds the path, and keeps it, `-f` or not
+  (anfs-d7ro: `ppm install -f core/anfs` and a rerun of install.sh leave your repo's anfs.env).
+  Any other package's link is the
   plan's `other` and stops the install (`-f` removes it); a real file stays a conflict (`-f`
   moves it aside). Removing the higher layer takes its files away, as when both came in one run;
   installing the lower one again puts its own back.

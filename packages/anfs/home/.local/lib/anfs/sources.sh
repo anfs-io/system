@@ -697,12 +697,32 @@ gitsrc_own_alias() {
   return 1
 }
 
+# The alias list <file> gives the git repo <url>, in any of its forms (gitsrc_url_norm), into
+# REPLY; false when it lists none
+_gitsrc_alias_of_repo() {
+  local j want
+  REPLY=""
+  gitsrc_url_norm "$2"; want="$REPLY"
+  gitsrc_read_list "$1"
+  for j in ${GITSRC_E_URLS[@]+"${!GITSRC_E_URLS[@]}"}; do
+    gitsrc_is_git_url "${GITSRC_E_URLS[$j]}" || continue
+    gitsrc_url_norm "${GITSRC_E_URLS[$j]}"
+    [[ "$REPLY" == "$want" ]] || continue
+    REPLY="${GITSRC_E_NAMES[$j]}"
+    return 0
+  done
+  REPLY=""
+  return 1
+}
+
 # Add your own repo (<url>: a git URL or a local path) at the top of your list, under the alias its
 # own user.yml gives it, and clone or link it there. A git URL is cloned as `user` first (its list
-# is in the clone), then moved to its own alias. No such alias: `user`, with a warning. Messages on
-# stderr; the alias on stdout. What install.sh --repo and anfs onboard run.
+# is in the clone), then moved to its own alias. No such alias: `user`, with a warning. A git URL
+# your list has already (in any form: a rerun of install.sh --repo, whose list is the repo's own by
+# then) is the source it has, under its alias there. Messages on stderr; the alias on stdout. What
+# install.sh --repo and anfs onboard run.
 gitsrc_add_own() {
-  local url="$1" fb="$GITSRC_OWN_FALLBACK" alias dir to
+  local url="$1" fb="$GITSRC_OWN_FALLBACK" alias dir to listed=false
   if [[ "$url" == "~"* ]]; then url="$HOME${url:1}"; fi
   if ! gitsrc_is_git_url "$url"; then
     [[ -d "$url" ]] || { _gitsrc_err "$url is neither a git URL nor a directory"; return 1; }
@@ -713,16 +733,22 @@ gitsrc_add_own() {
     echo "$alias"
     return 0
   fi
-  gitsrc_add --top "$url" "$fb" >&2
+  if _gitsrc_alias_of_repo "$(gitsrc_user_list_file)" "$url"; then
+    fb="$REPLY" listed=true
+  else
+    gitsrc_add --top "$url" "$fb" >&2
+  fi
   gitsrc_update "$fb" >&2 || return 1
   dir="$GITSRC_REPOS_DIR/$fb"
   if ! gitsrc_own_alias "$dir" "$url"; then
-    _gitsrc_own_warn "$url" "$fb"
+    [[ "$fb" != "$GITSRC_OWN_FALLBACK" ]] || _gitsrc_own_warn "$url" "$fb"
     echo "$fb"
     return 0
   fi
   alias="$REPLY"
   [[ "$alias" != "$fb" ]] || { echo "$fb"; return 0; }
+  # listed already under an alias of its own that its list does not give: kept as it is
+  if $listed && [[ "$fb" != "$GITSRC_OWN_FALLBACK" ]]; then echo "$fb"; return 0; fi
   to="$GITSRC_REPOS_DIR/$alias"
   if [[ -e "$to" || -L "$to" ]]; then
     local o=""

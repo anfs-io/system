@@ -48,6 +48,25 @@ setup() {
   [ "$(readlink "$SOURCES/core")" = "$DIR/core" ]
 }
 
+@test "--script-only rerun: a higher layer's link (rws/anfs's anfs.env, installed) is left; exit 0 (anfs-d7ro)" {
+  run /bin/bash "$REPO/install.sh" --script-only --sources "$DIR"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  # the repo's anfs layer installed over core's: its anfs.env linked, its tracker written
+  mkdir -p "$SOURCES/rws/packages/anfs/home/.config/anfs" "$HOME/.local/state/ppm/installed/rws"
+  echo "version: 0.1.0" > "$SOURCES/rws/packages/anfs/package.yml"
+  echo "# rws" > "$SOURCES/rws/packages/anfs/home/.config/anfs/anfs.env"
+  ln -sfn "../../.local/share/anfs/sources/rws/packages/anfs/home/.config/anfs/anfs.env" "$HOME/.config/anfs/anfs.env"
+  printf 'version: 0.1.0\nfiles:\n  - .config/anfs/anfs.env\n' > "$HOME/.local/state/ppm/installed/rws/anfs.yml"
+  local before
+  before=$(readlink "$HOME/.config/anfs/anfs.env")
+  run /bin/bash "$REPO/install.sh" --script-only --sources "$DIR"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" != *"conflicts"* ]]
+  [ "$(readlink "$HOME/.config/anfs/anfs.env")" = "$before" ]
+  [ "$(cat "$HOME/.config/anfs/anfs.env")" = "# rws" ]
+  [ -L "$HOME/.local/bin/anfs" ]
+}
+
 @test "--sources: ANFS_INSTALL_SOURCES, a relative DIR made absolute" {
   cd "$BATS_TEST_TMPDIR"
   ANFS_INSTALL_SOURCES=src run /bin/bash "$REPO/install.sh" --script-only
@@ -118,4 +137,24 @@ install_fns() {
   [ "${lines[3]}" = "    install_repo" ]
   [[ "${lines[4]}" == "    link_sources"* ]]
   [[ "${lines[6]}" == "  anfs src update"* ]]
+}
+
+@test "install_repo: a repo with no anfs package says what your user.yml is, a link or a plain file" {
+  anfs() { [ "$1 $2" = "src __own" ] && echo plain; }
+  ppm() { echo "ppm $*" >> "$BATS_TEST_TMPDIR/calls"; }
+  install_fns
+  repo_url=git@example.com:o/plain
+  mkdir -p "$HOME/.config/anfs" "$SOURCES/plain" "$SOURCES/rws/packages/anfs/home/.config/anfs"
+  echo 'sources: {}' > "$SOURCES/rws/packages/anfs/home/.config/anfs/user.yml"
+  ln -s "$SOURCES/rws/packages/anfs/home/.config/anfs/user.yml" "$HOME/.config/anfs/user.yml"
+  run install_repo
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"git@example.com:o/plain has no anfs package"* ]]
+  [[ "$output" != *"plain file"* ]]
+  [[ "$output" == *"stays a link"* ]]
+  rm "$HOME/.config/anfs/user.yml"
+  echo 'sources: {}' > "$HOME/.config/anfs/user.yml"
+  run install_repo
+  [[ "$output" == *"stays a plain file"* ]]
+  [ ! -e "$BATS_TEST_TMPDIR/calls" ]
 }
