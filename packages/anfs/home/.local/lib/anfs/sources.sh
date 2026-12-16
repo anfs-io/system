@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # gitsrc — git source repositories: two source lists, one directory per source, and the
-# `src add|remove|list|ssh|update` command. anfs owns the sources (`anfs src`, configured by
+# `src add|remove|set-url|list|ssh|update` command. anfs owns the sources (`anfs src`, configured by
 # anfs_gitsrc_env at the bottom); every anfs tool reads its own top-level directory of each.
 #
 # Like everything in lib/anfs/ (what every tool sources), it only defines functions, depends on no
@@ -8,7 +8,7 @@
 # It is configured with variables:
 #
 #   GITSRC_TOOL           name used in messages and usage (ppm, pcm)
-#   GITSRC_USER_LIST      your list (user.yml), edited by `src add/remove/ssh`; highest priority
+#   GITSRC_USER_LIST      your list (user.yml), edited by `src add/remove/set-url/ssh`; highest priority
 #   GITSRC_SYSTEM_LIST    the shipped list (system.yml, linked by a package); never edited
 #   GITSRC_SYSTEM_LIST_FALLBACK  read when no system list is there (anfs: core's own copy in its
 #                         clone, so a host whose link is not made yet still finds core and stack)
@@ -636,6 +636,56 @@ gitsrc_remove() {
   fi
   A="$alias" _gitsrc_list_edit "$user_file" 'del(.sources[strenv(A)])' || return 1
   echo "Removed source: $target"
+}
+
+# `src set-url <alias> <url>`: your list's entry for <alias> takes <url>, in one write; its place
+# (priority) and active: stay. A local path is taken as src add takes it (a directory, listed
+# whole). A clone's origin follows a git URL; a source whose directory is a link (a checkout
+# elsewhere) keeps its own origin, and a local path is linked as add links one (a clone in the way
+# stays, said). Refused: an old-format list (convert it first: gitsrc_list_writable), an alias
+# your list does not have (system.yml is anfs's), a url another of your sources has.
+gitsrc_set_url() {
+  [[ $# -eq 2 ]] || _gitsrc_fail 64 "src set-url needs an alias and a URL (usage: $GITSRC_TOOL src set-url <alias> <url>)"
+  local alias="$1" url="$2" user_file path old="" j dir origin
+  if ! gitsrc_is_git_url "$url"; then
+    path="$url"
+    [[ "$path" != "~"* ]] || path="$HOME${path:1}"
+    [[ -d "$path" ]] || _gitsrc_fail 1 "$url is neither a git URL nor a directory"
+    [[ "$url" == /* || "$url" == "~"* ]] || url=$(cd -- "$url" && pwd)
+    url="${url%/}"
+    [[ -n "$url" ]] || url=/
+  fi
+  user_file=$(gitsrc_user_list_file)
+  _gitsrc_list_path "$user_file"
+  if [[ -n "$REPLY" ]]; then gitsrc_list_writable "$user_file" || exit 1; fi
+  gitsrc_read_list "$REPLY"
+  for j in ${GITSRC_E_NAMES[@]+"${!GITSRC_E_NAMES[@]}"}; do
+    if [[ "${GITSRC_E_NAMES[$j]}" == "$alias" ]]; then old="${GITSRC_E_URLS[$j]}"
+    elif [[ "${GITSRC_E_URLS[$j]}" == "$url" ]]; then
+      _gitsrc_fail 1 "your source '${GITSRC_E_NAMES[$j]}' has $url already"
+    fi
+  done
+  if [[ -z "$old" ]]; then
+    if _gitsrc_in_list "$(gitsrc_system_list_read)" "$alias"; then
+      _gitsrc_fail 1 "'$alias' is in $(basename "$GITSRC_SYSTEM_LIST"), which is not edited: $GITSRC_TOOL src add $url $alias lists it in yours, ahead of it"
+    fi
+    _gitsrc_fail 1 "no source '$alias' in your list ($GITSRC_TOOL src list)"
+  fi
+  if [[ "$old" == "$url" ]]; then
+    echo "Source $alias is $url already"
+  else
+    A="$alias" U="$url" _gitsrc_list_edit "$user_file" '.sources[strenv(A)].url = strenv(U)' || exit 1
+    echo "Source $alias: $old -> $url"
+  fi
+  dir="$GITSRC_REPOS_DIR/$alias"
+  if ! gitsrc_is_git_url "$url"; then
+    _gitsrc_add_link "$url" "$alias" || true
+  elif [[ -L "$dir" ]]; then
+    echo "$alias: a link to $(readlink "$dir"), not a clone: its origin is left alone"
+  elif origin=$(git -C "$dir" remote get-url origin 2>/dev/null) && [[ "$origin" != "$url" ]]; then
+    git -C "$dir" remote set-url origin "$url" || _gitsrc_fail 1 "could not set $dir's origin to $url"
+    echo "$alias: origin -> $url"
+  fi
 }
 
 # --- your own repo ------------------------------------------------------------------------------

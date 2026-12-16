@@ -56,7 +56,7 @@ one whole). This machine's values go in `~/.config/anfs/anfs.local.env` (each to
 shows anfs's settings and where each is from, `anfs config list --all` every installed tool's, and
 `<tool> config set NAME=value` writes that tool's local file.
 
-**Source lists.** `~/.config/anfs/user.yml` (yours: `anfs src add`, `remove` and `ssh` edit it, or
+**Source lists.** `~/.config/anfs/user.yml` (yours: `anfs src add`, `remove`, `set-url` and `ssh` edit it, or
 a link into your repo) and `system.yml` (shipped), read in that order, in the shape of a
 space.yml's repos; the order is priority:
 
@@ -81,6 +81,11 @@ goes), then write your repo's `packages/anfs/home/.config/anfs/user.yml` from it
 (each line `<url>  <alias>` becomes `<alias>: {url: <url>}`, in the same order), `git rm` the
 `user.list`, and `ppm install -f <your alias>/anfs`. Without a repo of your own, write
 `~/.config/anfs/user.yml` itself and remove `user.list`.
+
+**Changing a source's URL.** `anfs src set-url <alias> <url>` rewrites your list's entry in one
+write, its place and `active:` kept (an old-format `user.list` is refused with the convert message;
+a source only `system.yml` lists is not edited). A clone's origin follows a git URL; a source
+whose directory is a link to a checkout elsewhere keeps its origin; a directory is linked.
 
 **Renaming a source.** `anfs src rename [-n] <old> <new>` gives a source another alias and takes
 everything the host keeps about it along (`lib/anfs/rename.sh`): the clone (`sources/<old>` to

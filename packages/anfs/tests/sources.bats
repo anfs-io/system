@@ -194,6 +194,65 @@ entries() {
   grep -q sys "$GITSRC_SYSTEM_LIST"
 }
 
+@test "set-url: one write, the entry's place and active: kept; through the link" {
+  mkdir -p "$T/repo"
+  yml "$T/repo/user.yml" "file:///x/a.git a" "file:///x/b.git b inactive" "file:///x/c.git c"
+  ln -s "$T/repo/user.yml" "$GITSRC_USER_LIST"
+  run gitsrc_set_url b git@github.com:me/b.git
+  [ "$status" -eq 0 ]
+  [ "$output" = "Source b: file:///x/b.git -> git@github.com:me/b.git" ]
+  [ -L "$GITSRC_USER_LIST" ]
+  [ "$(entries "$T/repo/user.yml")" = "$(printf 'a file:///x/a.git true\nb git@github.com:me/b.git false\nc file:///x/c.git true')" ]
+  run gitsrc_set_url b git@github.com:me/b.git
+  [ "$output" = "Source b is git@github.com:me/b.git already" ]
+}
+
+@test "set-url: a clone's origin follows; a linked source keeps its own; a directory is linked" {
+  yml "$GITSRC_USER_LIST" "file:///x/a.git a" "$T/work/l l"
+  mkdir -p "$T/repos/a" "$T/work/l" "$T/work/m"
+  git -C "$T/repos/a" init -q
+  git -C "$T/repos/a" remote add origin file:///x/a.git
+  run gitsrc_set_url a git@github.com:me/a.git
+  [ "${lines[1]}" = "a: origin -> git@github.com:me/a.git" ]
+  [ "$(git -C "$T/repos/a" remote get-url origin)" = git@github.com:me/a.git ]
+  # a local source (linked, as onboard's repo step leaves it), published: its link stays
+  ln -s "$T/work/l" "$T/repos/l"
+  run gitsrc_set_url l git@github.com:me/l.git
+  [ "${lines[1]}" = "l: a link to $T/work/l, not a clone: its origin is left alone" ]
+  [ "$(readlink "$T/repos/l")" = "$T/work/l" ]
+  # a directory: listed whole and linked
+  run gitsrc_set_url l "$T/work/m"
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$T/repos/l")" = "$T/work/m" ]
+  entries "$GITSRC_USER_LIST" | grep -qxF "l $T/work/m true"
+}
+
+@test "set-url: refused for an old-format list, an alias not yours, a url another source has" {
+  yml "$GITSRC_USER_LIST" "file:///x/a.git a" "file:///x/b.git b"
+  yml "$GITSRC_SYSTEM_LIST" "file:///s/sys.git sys"
+  run gitsrc_set_url b file:///x/a.git
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"your source 'a' has file:///x/a.git already"* ]]
+  run gitsrc_set_url sys file:///s/new.git
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"'sys' is in system.yml, which is not edited: tool src add file:///s/new.git sys"* ]]
+  grep -q 'file:///s/sys.git' "$GITSRC_SYSTEM_LIST"
+  run gitsrc_set_url nope file:///x/n.git
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no source 'nope' in your list"* ]]
+  run gitsrc_set_url a "$T/missing"
+  [ "$status" -eq 1 ]
+  run gitsrc_set_url a
+  [ "$status" -eq 64 ]
+  rm "$GITSRC_USER_LIST"
+  printf 'file:///x/a.git  a\n' > "$T/config/user.list"
+  run gitsrc_set_url a file:///x/z.git
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"user.list is a source list in the old format: write it as user.yml"* ]]
+  [ ! -e "$GITSRC_USER_LIST" ]
+  grep -qxF 'file:///x/a.git  a' "$T/config/user.list"
+}
+
 @test "update clones, list shows clean/dirty/missing, dirty repos are skipped" {
   local a b
   a=$(remote a); b=$(remote b)

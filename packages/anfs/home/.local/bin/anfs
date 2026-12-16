@@ -14,6 +14,7 @@
 # Commands:
 #   src <add|remove|list|ssh|update>   the source lists (~/.config/anfs/{user,system}.yml)
 #   src show <source> [--fetch]        one source: where it stands, what it holds
+#   src set-url <source> <url>        your list's entry takes another URL; the clone's origin too
 #   src rename [-n] <old> <new>        a source's new alias: clone, list, records, claims, links
 #   src push [source...|--all] [-n]    push sources ahead of their upstream (lib/anfs/repo.sh)
 #   list | show | install | remove | path   stacks (lib/anfs/stacks.sh): the manifest, applied
@@ -130,6 +131,15 @@ is cloned and updated too, but a bare name never reaches what it defines
   --example "anfs src add --inactive git@github.com:lgat-io/anfs lgat" --arg "url" --arg "[alias]"
 cli_cmd "src remove" "Take a source off your list" --alias rm \
   --opt "-y --yes: Do not ask before taking it off" --arg "source"
+cli_cmd "src set-url" "Give a source of your list another URL; its place stays
+
+Your list's entry for the source takes the URL, in one write: its
+place (priority) and active: stay. A clone's origin follows a git URL;
+a source that is a link to a checkout elsewhere keeps its origin; a
+directory is linked, as src add links one. An old-format user.list is
+refused (convert it first); a source only system.yml lists is not
+edited (src add lists it in yours)." \
+  --example "anfs src set-url rjayroach git@github.com:rjayroach/anfs.git" --arg "source" --arg "url"
 cli_cmd "src rename" "Give a source another alias; everything about it follows
 
 The clone moves (sources/<old> to sources/<new>; one already moved by
@@ -519,6 +529,7 @@ cmd_src_remove() {
   anfs_confirm "src remove takes $1 off your list" "Remove source $1?"
   gitsrc_remove "$@"
 }
+cmd_src_set_url() { gitsrc_set_url "$@"; }
 cmd_src_ssh()    { gitsrc_ssh "$@"; }
 cmd_src_rename() {
   local l
