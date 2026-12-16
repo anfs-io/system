@@ -222,6 +222,52 @@ mine() {
   [ "$(cat "$HOME/.config/tool/rc")" = "from the package" ]
 }
 
+# Another package's live link at .config/tool/rc, installed: <source>/<name>, its tracker holding it
+other_pkg() {
+  local p="$ANFS_SOURCES_HOME/$1/packages/$2"
+  mkdir -p "$p/home/.config/tool" "$HOME/.config/tool" "$PPM_INSTALLED_DIR/$1"
+  echo "from $1/$2" > "$p/home/.config/tool/rc"
+  ln -s "../../.local/share/anfs/sources/$1/packages/$2/home/.config/tool/rc" "$HOME/.config/tool/rc"
+  printf 'version: 1\nfiles:\n  - .config/tool/rc\n  - .config/tool/other\n' > "$PPM_INSTALLED_DIR/$1/$2.yml"
+}
+
+@test "replaces: a live link of a package it names is taken over without -f, and off that package's tracker (anfs-7834)" {
+  printf 'version: 0.1.0\nreplaces: [dev]\n' > "$PKG/package.yml"
+  other_pkg extra dev
+  force=false run stow_package "$PKG"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/.config/tool/rc")" = "from the package" ]
+  [ "$(meta_installed_files extra dev)" = .config/tool/other ]
+  # -n says so, and would not stop
+  rm "$HOME/.config/tool/rc"
+  other_pkg extra dev
+  _reset_skip_file
+  force=false run plan_package "$PKG"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"replace   ~/.config/tool/rc  (extra/dev's, which this package replaces)"* ]]
+}
+
+@test "replaces: <source>/<name> names only that source's; a package it does not name is still in the way" {
+  printf 'version: 0.1.0\nreplaces: [extra/dev]\n' > "$PKG/package.yml"
+  other_pkg more dev
+  force=false run stow_package "$PKG"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"existing target is stowed to a different package: .config/tool/rc"* ]]
+  [[ "$(readlink "$HOME/.config/tool/rc")" == */more/packages/dev/* ]]
+  printf 'version: 0.1.0\nreplaces: [other]\n' > "$PKG/package.yml"
+  force=false run stow_package "$PKG"
+  [ "$status" -eq 1 ]
+  printf 'version: 0.1.0\nreplaces: [more/dev]\n' > "$PKG/package.yml"
+  force=false run stow_package "$PKG"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/.config/tool/rc")" = "from the package" ]
+}
+
+@test "replaces is ppm's own key, not a resource" {
+  printf 'version: 0.1.0\nreplaces: [dev]\n' > "$PKG/package.yml"
+  [ -z "$(meta_extra_keys "$PKG")" ]
+}
+
 @test "layers: the higher layer's files are skipped by exact name, + and . included" {
   local user="$ANFS_SOURCES_HOME/user/packages/tool"
   mkdir -p "$user/home/.config/tool"

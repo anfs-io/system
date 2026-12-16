@@ -111,6 +111,12 @@ file inside a directory link given its own platforms, a path that is not in `hom
 platform) is refused, with every error, and the package is not installed. The full table is core's
 AGENTS.md, "package.yml".
 
+A file that moves from one package to another is declared by the package it moves to:
+`replaces: [dev]` (a package's name, any source's, or `<source>/<name>`). An install of it takes over
+that package's live link at the same path with no `-f`, and takes the path off that package's
+tracker, so the other package's next version (without the file) has nothing to clear (core/anfs's
+`anfs-work`, from anfs-dev/dev: anfs-7834). A dangling link into the sources is replaced anyway.
+
 `ppm check [pkg...]` verifies what is placed, host-wide and read-only: every path an installed
 package's tracker holds is `ok`, `missing`, `wrong` (a link elsewhere), `in the way`, `missing src`
 (the package no longer has it) or `gone` (no source has the package). A higher installed layer's

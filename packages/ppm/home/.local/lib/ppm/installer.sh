@@ -924,6 +924,46 @@ _pkg_layer_keep() {
   _tracker_add_file "$1" "$2" "" "$3" || true
 }
 
+# Whether <why>, the owner of a live link in the way (link.sh's other: "<source>/<path in it>"), is
+# the same path <rel> of a package <pkg_dir>'s package.yml `replaces:` names: a file that moved
+# here from that package (anfs-7834: anfs-work, from anfs-dev/dev to core/anfs). An entry is a
+# package's name (any source's) or <source>/<name>. REPLY is "<source>\t<name>": the link is taken
+# over with no -f, and the path comes off that package's tracker, so its next install (the version
+# without the file) has nothing to clear and `ppm check` nothing to miss. False for anything else.
+# Usage: _pkg_replaces <pkg_dir> <why> <rel>
+_pkg_replaces() {
+  local why="$2" rel="$3" src name e
+  REPLY=""
+  [[ -f "$1/package.yml" ]] || return 1
+  src="${why%%/*}"
+  [[ "$why" == "$src"/packages/*/home/"$rel" ]] || return 1
+  name="${why#"$src"/packages/}"
+  name="${name%%/home/"$rel"}"
+  [[ "$name" != */* ]] || return 1
+  [[ "$src/$name" != "${PPM_CURRENT_PACKAGE:-}" ]] || return 1
+  while IFS= read -r e; do
+    [[ -n "$e" ]] || continue
+    if [[ "$e" == "$name" || "$e" == "$src/$name" ]]; then
+      REPLY="$src"$'\t'"$name"
+      return 0
+    fi
+  done < <(yq -r '.replaces // [] | .[]' "$1/package.yml" 2>/dev/null)
+  return 1
+}
+
+# Take <rel> off the tracker of <source> <name>: _tracker_remove_file, or the same edit where it is
+# not loaded (install.sh's bootstrap sources installer.sh without packages.sh)
+# Usage: _pkg_tracker_drop <source> <name> <rel>
+_pkg_tracker_drop() {
+  if declare -F _tracker_remove_file >/dev/null; then
+    _tracker_remove_file "$1" "$2" "$3"
+    return
+  fi
+  local tracker="${PPM_INSTALLED_DIR:-}/$1/$2.yml"
+  [[ -n "${PPM_INSTALLED_DIR:-}" && -f "$tracker" ]] || return 0
+  F="$3" yq -i 'del(.files[] | select(. == strenv(F)))' "$tracker"
+}
+
 # Link a package into $HOME as its manifest says, after one plan over everything it places:
 # home/'s files and directory links, its links out of the tree (links: {src}) and its copies
 # (files:). Everything in the way is listed in one block and nothing is touched unless nothing is
@@ -955,8 +995,9 @@ stow_package() {
       link:other)
         if _pkg_blocked "$why"; then bad+="  * $why: $rel"$'\n'
         elif _pkg_layer_link "$why" "$rel"; then
-          if [[ "$REPLY" == lower ]]; then over+="$rel"$'\t'"${why%%/*}"$'\n'
+          if [[ "$REPLY" == lower ]]; then over+="$rel"$'\t'"${why%%/*}"$'\t'"${PPM_CURRENT_PACKAGE#*/}"$'\n'
           else _skip_add "${why%%/*}" "$rel"; fi
+        elif _pkg_replaces "$pkg_dir" "$why" "$rel"; then over+="$rel"$'\t'"$REPLY"$'\n'
         elif ${force:-false}; then rm -f -- "$HOME/$rel"
         else bad+="  * existing target is stowed to a different package: $rel => $why"$'\n'; fi
         ;;
@@ -987,11 +1028,12 @@ stow_package() {
       [[ -z "$rel" ]] || made="$made$(ppm_dirs_missing "$rel")"$'\n'
     done < <(printf '%s' "$parents" | sort -u)
   fi
-  # A lower layer's links this one replaces: no longer that layer's
-  while IFS=$'\t' read -r rel why; do
+  # A lower layer's links this one replaces, and a package's that replaces: names: no longer theirs
+  local name
+  while IFS=$'\t' read -r rel why name; do
     [[ -n "$rel" ]] || continue
     rm -f -- "$HOME/$rel"
-    _tracker_remove_file "$why" "${PPM_CURRENT_PACKAGE#*/}" "$rel"
+    _pkg_tracker_drop "$why" "$name" "$rel"
   done <<< "$over"
 
   if [[ -n "$ANFS_MF_LINKS" && -d "$home" ]]; then
@@ -1158,6 +1200,8 @@ plan_package() {
           if [[ "$REPLY" == lower ]]; then word=replace why="${why%%/*}'s layer of it, a lower one"
           elif [[ "$REPLY" == higher ]]; then _skip_add "${why%%/*}" "$rel"; word=skip why="${why%%/*}'s layer of it, a higher one"
           else _skip_add "${why%%/*}" "$rel"; word=skip why="${why%%/*}'s layer of it, installed (its source is not listed now)"; fi
+        elif [[ "$class" == other ]] && _pkg_replaces "$pkg_dir" "$why" "$rel"; then
+          word=replace why="${REPLY%%$'\t'*}/${REPLY#*$'\t'}'s, which this package replaces"
         else
           [[ "$class" == other ]] && why="$why; -f removes the link" || why="$why; -f moves it aside"
           ${force:-false} || stop=true

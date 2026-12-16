@@ -1,4 +1,4 @@
-version: 0.14.0
+version: 0.15.0
 author: rjayroach
 description: "The ANFS package manager - Install and link packages from ANFS sources"
 # Not anfs, though its snippets call anfs's helpers: anfs depends on ppm, so the two are always

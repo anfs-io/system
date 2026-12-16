@@ -153,3 +153,63 @@ said() {
   [ "$(cat "$HOME/.config/opm/opm.env")" = "OPM_X=1" ]
   [ "$(cat "$HOME/.config/zsh/op.zsh")" = ".config/zsh/op.zsh" ]
 }
+
+# anfs work moved from anfs-dev/dev to core/anfs (anfs-7834). anfs-dev/dev at <version>, as a
+# local-path source anfs-dev, with anfs-hooks and, given `work`, anfs-work (each a line naming it)
+dev_at() {
+  local p="$T/anfs-dev/packages/dev"
+  rm -rf "$p"
+  mkdir -p "$p/home/.local/bin"
+  echo "version: $1" > "$p/package.yml"
+  printf '#!/bin/sh\necho dev-hooks\n' > "$p/home/.local/bin/anfs-hooks"
+  [[ "${2:-}" != work ]] || printf '#!/bin/sh\necho dev-work\n' > "$p/home/.local/bin/anfs-work"
+  chmod +x "$p"/home/.local/bin/*
+}
+
+# A host before the move: the toolkit, and anfs-dev/dev 0.1.0 installed with its anfs-work, which
+# core/anfs's tracker does not hold (core/anfs did not ship it)
+dev_host() {
+  run install_sh
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  dev_at 0.1.0 work
+  ln -s "$T/anfs-dev" "$S/anfs-dev"
+  printf 'sources:\n  anfs-dev: {url: %s}\n' "$T/anfs-dev" >> "$HOME/.config/anfs/user.yml"
+  run timeout 120 ppm install -f -y anfs-dev/dev </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  yq -i 'del(.files[] | select(. == ".local/bin/anfs-work"))' "$ST/ppm/installed/core/anfs.yml"
+  [ "$("$HOME/.local/bin/anfs-work")" = dev-work ]
+}
+
+# After core/anfs's install: its link, off dev's tracker; then dev's new version, without it
+moved() {
+  [[ "$(readlink "$HOME/.local/bin/anfs-work")" == *core/packages/anfs/home/.local/bin/anfs-work ]] ||
+    { echo "anfs-work -> $(readlink "$HOME/.local/bin/anfs-work")"; return 1; }
+  not grep -q "anfs-work" "$ST/ppm/installed/anfs-dev/dev.yml" || { cat "$ST/ppm/installed/anfs-dev/dev.yml"; return 1; }
+  run timeout 120 ppm check </dev/null
+  [ "$status" -eq 0 ] || { echo "ppm check, old dev: $output"; return 1; }
+  dev_at 0.2.0
+  run timeout 120 ppm install -y anfs-dev/dev </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$(readlink "$HOME/.local/bin/anfs-work")" == *core/packages/anfs/home/.local/bin/anfs-work ]]
+  [ "$(ls "$HOME"/.local/bin/ | grep -c '^anfs-work')" -eq 1 ]
+  [ -L "$HOME/.local/bin/anfs-hooks" ]
+  run timeout 120 ppm check </dev/null
+  [ "$status" -eq 0 ] || { echo "ppm check, new dev: $output"; return 1; }
+  run timeout 60 anfs work list </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "anfs-work moves from anfs-dev/dev to core/anfs: ppm install core/anfs takes the link, dev's new version drops it (anfs-7834)" {
+  dev_host
+  run timeout 300 ppm install -y core/anfs </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q 'anfs-work' "$ST/ppm/installed/core/anfs.yml"
+  moved
+}
+
+@test "anfs-work moves from anfs-dev/dev to core/anfs: install.sh's rerun takes the link too (anfs-7834)" {
+  dev_host
+  run install_sh
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  moved
+}

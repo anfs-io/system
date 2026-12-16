@@ -1308,9 +1308,10 @@ This repo (`core/`) contains:
   (`ppm install core/pmm`), not the bus nor `core/ui` (the `chorus` stack)
 - `packages/pmm-network` — the root-owned host setup pmm's networks need (Linux); not part of the
   base install
-- dev/test tooling (`anfs work`, `anfs hooks` and the git hooks, `ppm container`, `ppm vm`, `ppm
+- dev/test tooling (`anfs hooks` and the git hooks, `ppm container`, `ppm vm`, `ppm
   user`), the round trips and the test boxes are the anfs-dev source's
-  (`anfs-io/dev-anfs`), not here
+  (`anfs-io/dev-anfs`), not here. `anfs work` (jobs in their own worktrees) is core/anfs's: a
+  dispatch rule's `job:` needs it on every host that runs anfsd (anfs-7834)
 - `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
 - `isos/isos.yml` — the ISOs the base images install from: the catalog entries their `image.yml`
   names by id, each with a pinned sha256 (`iso pull`)
@@ -1582,6 +1583,12 @@ files:
   package's links); a copy that `differs` is never touched; nothing on the way (a file where a
   directory goes, a link out of `$HOME`, a path through another package's directory link, a
   directory holding another package's links) is ever cleared.
+- **`replaces: [<name> | <source>/<name>]`**: files that moved here from another package. A live
+  link in the way (the plan's `other`) that is that package's link of the same path is taken over
+  with no `-f` (`-n`: `replace`, "<source>/<name>'s, which this package replaces") and the path
+  comes off that package's tracker (`_pkg_replaces`, installer.sh; install.sh's `stow_base` too).
+  Any other package's link stays in the way. core/anfs's `replaces: [dev]`: `anfs-work`, from
+  anfs-dev/dev (anfs-7834).
 - The tracker's `files` are the links made, a directory link as one path; `links:` holds the links
   out of the tree (`{dest, src}`); copies are not recorded. All three join `PPM_SKIP_FILE`.
 - Each tool says which entry kinds it takes (`ANFS_MF_KINDS`); ppm and wsm take all of them.
@@ -1869,7 +1876,7 @@ sort** (cli.sh and table.sh have the detail):
   else a string; empty is `null`. In a list or a `--detail text` view it is the object alone
   (`anfs report status`). `anfs_json_on` asks whether `--json` was given.
 - **A tool reads another tool's list with `--json`, never by column.** stack's ovm reads
-  `wsm ls --json`; anfs-dev's `anfs work` reads `wsm repo ls`, `ppm container` and
+  `wsm ls --json`; `anfs work` reads `wsm repo ls`, `ppm container` and
   `ppm vm` read `pcm list` and `pmm list`; the round trips read `ppm list --json`, `pmm list
   --json`, `pmm image list --json`, `pmm network list --json` and `psm ls --json`. Keys may be added to a list; renaming or
   removing one breaks its readers. The piped form is for a person's own pipes. There is no
@@ -2176,7 +2183,8 @@ seam by which a package adds a command, and it is anfs's alone:
   into `lib/ppm.d/<package>/` (`stack/ruby`'s `install_gem`) and `ppm_resource_<key>` handlers. The `cmd_`
   functions anfs-dev/dev still links there (`ppm container`, `ppm vm`, `ppm user`) are
   the last of that use, until anfs-dev's plan 03 replaces them.
-- anfs-dev/dev's `anfs work` and `anfs hooks` are the first (`packages/dev/README.md` there).
+- core/anfs's own `anfs work` (`packages/anfs/README.md`, "Jobs: anfs work"), core/anfsd's `anfs
+  bus`, `anfs agents` and `anfs inbox`, and anfs-dev/dev's `anfs hooks` use it.
 
 **The verbs are the same everywhere.** `list` (alias `ls`), `remove` (alias `rm`), `install`,
 `show`, `path`, `cd`, `validate`, `implode`, at the top level and in groups (`psm agents list`,
@@ -2882,8 +2890,8 @@ post_merge:                      # optional: a source's suite, run on its main e
   value is invalid, said in `--json` (`approvals_error`), and read as all `person`; a
   `post_merge:` that is not a map of a source to a non-empty argv (no templates; the program a
   clean relative path or on anfsd's PATH) is none, said in `--json` (`post_merge_error`). Statuses: `ok`, `invalid`, `disabled`, `unavailable` (valid,
-  but this host lacks a program it needs: its harness on anfsd's PATH, or `anfs work`, the package
-  anfs-dev/dev, for a `job:`; not loaded, the reason says what to install; `anfs bus status`'s
+  but this host lacks a program it needs: its harness on anfsd's PATH, or `anfs work`
+  (`anfs-work`, core/anfs's since anfs-7834) for a `job:`; not loaded, the reason says what to install; `anfs bus status`'s
   dispatch row says `unavailable`, exit 1; a disabled rule stays `disabled`, with the same as a
   warning), `unenforced` (pi: no permission system), `partial` (opencode, antigravity: no
   read/write split), `off` (valid, but the space says `dispatcher: none`).
@@ -4001,7 +4009,7 @@ It runs the working tree's pmm under a temp `HOME` with its own `PMM_SOCK_DIR` a
 the source `core` (its images, and the catalog their ISOs are in); only the ISO store is the
 real one.
 
-**Jobs testing at once** (anfs-dev's `anfs work`: a job is `~/work/<job>/`, worktrees on one
+**Jobs testing at once** (core/anfs's `anfs work`: a job is `~/work/<job>/`, worktrees on one
 branch). `anfs work run <job> [repo] -- <cmd>` sets the job's variables, from its number `n`, and
 runs the command in the job's directory or that repo's worktree (`anfs work run a core -- bats
 packages/pmm/tests`); the tests use the variables when they are set:

@@ -255,7 +255,7 @@ has_preamble() {
            stack/packages/{tailscale/home/.local/bin/tsm,pikvm/home/.local/bin/pikvm,ventoy/home/.local/bin/ventoy} \
            stack/packages/{obsidian/home/.local/bin/ovm,ruby/home/.local/bin/gem-local,git/home/.local/bin/git-account} \
            stack/packages/{rpi-imager/home/.local/bin/rpi-imager,firstmate/home/.local/bin/firstmate} \
-           anfs-dev/packages/dev/home/.local/bin/{anfs-work,anfs-hooks} user/packages/pjm/home/.local/bin/pjm; do
+           anfs-dev/packages/dev/home/.local/bin/anfs-hooks user/packages/pjm/home/.local/bin/pjm; do
     [[ -f "$root/$f" ]] || continue
     n=$((n + 1))
     has_preamble "$root/$f"

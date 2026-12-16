@@ -269,7 +269,7 @@ meta_deps() {
 # `meta:` is ppm's but ppm never reads it: a free-form map for other packages to read, such as the
 # `meta.agent` ids core/psm syncs skills to, or the `meta.fnox.wrap` commands and variables
 # stack/fnox wraps. Put package metadata there, not in a top-level key.
-PPM_CORE_KEYS="version author title description depends platforms categories brew cask system meta onboard links files"
+PPM_CORE_KEYS="version author title description depends platforms categories brew cask system meta onboard links files replaces"
 
 # Top-level keys of a package.yml that ppm core does not own, one per line
 # Usage: meta_extra_keys <package_dir>

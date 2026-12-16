@@ -1,4 +1,4 @@
-version: 0.40.1
+version: 0.41.0
 author: rjayroach
 description: "The anfs command and the libraries every tool shares"
 # core/anfs is the anfs command and the libraries every tool shares. It depends on what the anfs
@@ -12,6 +12,9 @@ depends: [ppm]
 brew: [gum]
 # ~/.local/lib/anfs is one link: a library a pull brings is there at once, with no reinstall
 links: [.local/lib/anfs/]
+# anfs work (~/.local/bin/anfs-work) moved here from anfs-dev/dev (anfs-7834): a host with dev's
+# old version installed has its link there; this install takes it over and off dev's tracker
+replaces: [dev]
 # anfs onboard's own steps (lib/anfs/onboard.sh runs them; the questions are declared as any
 # package's are: core AGENTS.md, "Your Customization Repo"). profile, then packages, run first.
 # What a question says is for a newcomer (skills/anfs-tool, "Onboarding text"): the prompt is the
