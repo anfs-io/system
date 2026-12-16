@@ -273,3 +273,66 @@ $UD"
   [ "$(yq -r 'has("ssh_authorized_keys")' <<< "$out")" = false ]
   [ "$(seed_hostname "t09/Web_1")" = web-1 ]
 }
+
+@test "volumes: the seed gives pmm's user the host user's uid (and gid), so it writes them; none without volumes (anfs-i7hy)" {
+  mkdir -p "$P/work"
+  project "machines:
+  vols:
+    image: cloud
+    volumes: [./work:/workspace]
+  novols:
+    image: cloud"
+  in_dir "$P"
+  cli_call up vols novols >/dev/null
+  u="$(seed vols)/seed/user-data"
+  [ "$(yq -r '.users[0].uid' "$u")" = "$(id -u)" ]
+  [ "$(yq -r '.users[0].uid | tag' "$u")" = '!!int' ]
+  [ "$(yq -r '.bootcmd[0][0:3] | join(" ")' "$u")" = "cloud-init-per instance pmm-volume-ids" ]
+  [ "$(yq -r '.bootcmd[0][7:] | join(" ")' "$u")" = "pmm $(id -u) $(id -g)" ]
+  u="$(seed novols)/seed/user-data"
+  [ "$(yq -r '.users[0] | has("uid")' "$u")" = false ]
+  [ "$(yq -r 'has("bootcmd")' "$u")" = false ]
+}
+
+@test "seed_user_data: ids: users: uid, a once-per-instance bootcmd before the document's; the document's own uid: wins" {
+  out=$(printf '#cloud-config\nbootcmd: [[echo, hi]]\n' | seed_user_data pmm k1 501:20)
+  [ "$(yq -r '.users[0].uid' <<< "$out")" = 501 ]
+  [ "$(yq -r '.bootcmd | length' <<< "$out")" = 2 ]
+  [ "$(yq -r '.bootcmd[0][6:] | join(" ")' <<< "$out")" = "pmm-volume-ids pmm 501 20" ]
+  [ "$(yq -r '.bootcmd[1][0]' <<< "$out")" = echo ]
+  out=$(printf '#cloud-config\nusers: [{name: pmm, uid: 7}]\n' | seed_user_data pmm k1 501:20)
+  [ "$(yq -r '.users[0].uid' <<< "$out")" = 7 ]
+  [ "$(yq -r 'has("bootcmd")' <<< "$out")" = false ]
+}
+
+@test "the bootcmd: usermod to a free uid, groupmod to a free gid; a uid or gid the guest has is left (anfs-i7hy)" {
+  local b="$T/guest-bin" log="$T/guest.log"
+  mkdir -p "$b"
+  # a guest: pmm is 1000:1000; uid 777 is bob's; gid 20 is dialout
+  cat > "$b/id" <<'S'
+#!/bin/sh
+case "$1" in -u) echo 1000 ;; -g) echo 1000 ;; -gn) echo pmm ;; esac
+S
+  cat > "$b/getent" <<'S'
+#!/bin/sh
+case "$1 $2" in
+  "passwd pmm") echo "pmm:x:1000:1000::/home/pmm:/bin/bash" ;;
+  "passwd 777") echo "bob:x:777:777::/home/bob:/bin/bash" ;;
+  "group 20") echo "dialout:x:20:" ;;
+  *) exit 2 ;;
+esac
+S
+  for c in usermod groupmod find; do printf '#!/bin/sh\necho "%s $*" >> "%s"\n' "$c" "$log" > "$b/$c"; done
+  chmod +x "$b"/*
+  PATH="$b:$PATH" sh -c "$SEED_UID_SH" _ pmm 501 20
+  [ "$(cat "$log")" = "usermod -u 501 pmm" ]
+  : > "$log"
+  PATH="$b:$PATH" sh -c "$SEED_UID_SH" _ pmm 501 501
+  [ "$(head -n2 "$log")" = $'usermod -u 501 pmm\ngroupmod -g 501 pmm' ]
+  grep -q '^find /home/pmm -xdev -gid 1000 -exec chgrp -h 501' "$log"
+  : > "$log"
+  run env PATH="$b:$PATH" sh -c "$SEED_UID_SH" _ pmm 777 20
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"uid 777 belongs to bob in this guest: pmm keeps uid 1000"* ]]
+  [ ! -s "$log" ]
+}

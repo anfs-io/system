@@ -111,7 +111,9 @@ machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME:
                        from its directory. tart: under "/Volumes/My Shared
                        Files/<tag>", linked at GUEST after boot (a new
                        top-level path on macOS needs the image's
-                       /etc/synthetic.conf)
+                       /etc/synthetic.conf). qemu (9p): a cloud image's
+                       user gets the host user's uid at first boot, so
+                       it writes them (pmm help user-data)
   ports: ["8080:80"]   host:guest, on 127.0.0.1; for a machine on no network
   networks: [lab]      the networks it is on (Linux, qemu), Compose's two
                        forms; the first is where ssh goes (pmm help networks)
@@ -356,6 +358,12 @@ image's) is cloud-init's default user, with passwordless sudo and a locked
 password, and the image's key is in ssh_authorized_keys (top-level keys of
 yours go to that user too). meta-data's instance-id is the machine and its
 build, and network-config is DHCP on every ethernet interface.
+
+A machine with volumes: gives that user the host user's uid (users: uid,
+and a bootcmd once per instance that usermods the user the build made), and
+its gid when the guest has no group of that id: a 9p volume's files are the
+host user's, so the user writes them. A uid another guest account has is
+left, said in the boot's log; a uid: of your own for the user wins.
 
 When it runs: at first boot only, as cloud-init does. `pmm reset <machine>`
 onto the build makes a fresh disk and runs it again; `pmm reset <machine>

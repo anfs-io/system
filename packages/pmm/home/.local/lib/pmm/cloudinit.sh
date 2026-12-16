@@ -180,21 +180,60 @@ _image_backend() {
 # own entry for <user>, whose other settings (groups) are kept. "default" in users: is dropped.
 # Not system_info.default_user: cloud-init deprecates it in user-data, and a first boot with a
 # deprecation ends "degraded".
-# Usage: seed_user_data <user> <keys> < document
+# <ids> (uid[:gid], seed_volume_ids) is the host user's, for a machine with volumes (anfs-i7hy):
+# <user> gets that uid (users: uid when cloud-init makes it; when the build already made it,
+# usermod in a bootcmd run once per instance, before sshd and any login) and the gid when its own
+# group is the user's and no group in the guest has that id. A uid another guest account holds is
+# left alone and said in the boot's log. The document's own uid: for <user> wins.
+# Usage: seed_user_data <user> <keys> [ids] < document
 seed_user_data() {
-  local doc
+  local doc pu="" pg=""
   doc=$(cat)
+  if [[ -n "${3:-}" ]]; then pu="${3%%:*}"; [[ "$3" != *:* ]] || pg="${3#*:}"; fi
   printf '#cloud-config\n'
-  printf '%s\n' "$doc" | U="$1" K="$2" yq -o yaml '... comments = "" | (. // {}) |
+  printf '%s\n' "$doc" | U="$1" K="$2" PU="$pu" PG="$pg" S="$SEED_UID_SH" yq -o yaml '... comments = "" | (. // {}) |
     ((.users // []) | map(select(. != "default"))) as $all |
     ($all | map(select(tag == "!!map" and .name == strenv(U))) | .[0] // {}) as $mine |
     ($all | map(select(. != strenv(U) and (tag != "!!map" or .name != strenv(U))))) as $others |
     (strenv(K) | split("\n") | map(select(. != ""))) as $keys |
+    (strenv(PU) != "" and ($mine | has("uid") | not)) as $map |
     .users = [$mine * {"name": strenv(U), "gecos": ($mine.gecos // strenv(U)), "lock_passwd": true,
                        "shell": ($mine.shell // "/bin/bash"), "sudo": "ALL=(ALL) NOPASSWD:ALL",
                        "ssh_authorized_keys": (($mine.ssh_authorized_keys // []) + (.ssh_authorized_keys // []) + $keys)}]
              + $others |
+    (select($map) | .users[0].uid) = env(PU) |
+    (select($map) | .bootcmd) = [["cloud-init-per", "instance", "pmm-volume-ids", "sh", "-c", strenv(S),
+                                  "pmm-volume-ids", strenv(U), strenv(PU), strenv(PG)]] + (.bootcmd // []) |
     del(.ssh_authorized_keys) | ... style = ""'
+}
+
+# What the bootcmd runs as root (sh -c <this> _ <user> <uid> <gid>): the user made by the build
+# takes the host's ids. usermod -u moves its home's files with it; a group's files are moved here.
+SEED_UID_SH='u=$1 uid=$2 gid=$3 rc=0
+id -u "$u" >/dev/null 2>&1 || exit 0
+old=$(id -u "$u") oldg=$(id -g "$u") home=$(getent passwd "$u" | cut -d: -f6)
+if [ "$old" != "$uid" ]; then
+  if getent passwd "$uid" >/dev/null; then
+    echo "pmm: uid $uid belongs to $(getent passwd "$uid" | cut -d: -f1) in this guest: $u keeps uid $old, and may not write its volumes" >&2
+  else
+    usermod -u "$uid" "$u" && echo "pmm: $u is uid $uid, the host user, to write its volumes" || rc=1
+  fi
+fi
+if [ -n "$gid" ] && [ "$oldg" != "$gid" ] && [ "$(id -gn "$u")" = "$u" ] && ! getent group "$gid" >/dev/null; then
+  groupmod -g "$gid" "$u" && find "$home" -xdev -gid "$oldg" -exec chgrp -h "$gid" {} + || rc=1
+fi
+exit $rc'
+
+# The host user's ids (uid:gid) a machine with volumes gives its user (seed_user_data); nothing
+# for a machine with none, or for root. qemu's 9p shares with security_model=none: a file is the
+# host user's, and the guest checks access against that uid.
+# Usage: seed_volume_ids <id>
+seed_volume_ids() {
+  local u
+  [[ -n "${VOL_EXTRA[*]+x}" || -n "$(mach_volumes "$1")" ]] || return 0
+  u=$(id -u)
+  [[ "$u" != 0 ]] || return 0
+  echo "$u:$(id -g)"
 }
 
 # A hostname from a machine's or an image's name: its last part, what a hostname may hold
@@ -207,15 +246,15 @@ seed_hostname() {
 
 # Write a NoCloud seed: <dir>/seed/ (the three files, kept to be read) and <dir>/seed.iso, the
 # volume a boot attaches (qemu_argv_seed).
-# Usage: seed_write <dir> <instance-id> <hostname> <user> <keys> < user_data (maybe empty)
+# Usage: seed_write <dir> <instance-id> <hostname> <user> <keys> [ids] < user_data (maybe empty)
 seed_write() {
-  local dir="$1" iid="$2" host="$3" user="$4" keys="$5" s
+  local dir="$1" iid="$2" host="$3" user="$4" keys="$5" ids="${6:-}" s
   s="$dir/seed"
   anfs_require bsdtar "ppm install core/qemu"
   rm -rf "$s" "$dir/seed.iso"
   mkdir -p "$s"
   printf 'instance-id: %s\nlocal-hostname: %s\n' "$iid" "$host" > "$s/meta-data"
-  seed_user_data "$user" "$keys" > "$s/user-data" || die "could not write the seed's user-data"
+  seed_user_data "$user" "$keys" "$ids" > "$s/user-data" || die "could not write the seed's user-data"
   cat > "$s/network-config" <<'NET'
 version: 2
 ethernets:
@@ -255,7 +294,7 @@ mach_seed_make() {
   image_cloud_init "$B_SOURCE/$B_NAME" || return 0
   iid="$(mach_flat "$name")-$B_KEY"
   doc=$(mach_user_data "$id") || die "$name's user_data is not there (pmm validate $name)"
-  printf '%s\n' "$doc" | seed_write "$(mdir "$name")" "$iid" "$(seed_hostname "$name")" "$user" "$(cat "$B_SSHKEY.pub" 2>/dev/null)"
+  printf '%s\n' "$doc" | seed_write "$(mdir "$name")" "$iid" "$(seed_hostname "$name")" "$user" "$(cat "$B_SSHKEY.pub" 2>/dev/null)" "$(seed_volume_ids "$id")"
   I="$iid" yq -i '.seed = strenv(I)' "$(state_file "$name")"
 }
 
@@ -272,7 +311,7 @@ mach_seed() {
   if [[ ! -f "$d/seed.iso" ]]; then
     user=$(mach_get "$id" .user "$(state_get "$name" .user)")
     [[ -z "$id" ]] || doc=$(mach_user_data "$id" 2>/dev/null) || doc=""
-    printf '%s\n' "$doc" | seed_write "$d" "$iid" "$(seed_hostname "$name")" "$user" "$(cat "$(state_get "$name" .sshkey).pub" 2>/dev/null)"
+    printf '%s\n' "$doc" | seed_write "$d" "$iid" "$(seed_hostname "$name")" "$user" "$(cat "$(state_get "$name" .sshkey).pub" 2>/dev/null)" "$([[ -z "$id" ]] || seed_volume_ids "$id")"
   fi
   echo "$d/seed.iso"
 }

@@ -576,6 +576,20 @@ machines/images/<name>/        an image: image.yml and everything its build read
     from the recorded id before the boot.
   - **network-config**: DHCP on every interface named `e*` (an image need not run its own DHCP on
     each, as the netinst Debian's dhcpcd does).
+  - **Volumes are written as the host user** (anfs-i7hy). qemu's 9p shares with
+    `security_model=none`: a file in a volume is the host user's (uid 501 on macOS), and the guest
+    checks access against that uid, so the image's user (uid 1000) could not write its project. A
+    machine with `volumes:` (or `up --volume` at its create) gets the host user's ids in its seed
+    (`seed_volume_ids`, `seed_user_data`'s third argument): `users:`'s `uid:` (when cloud-init
+    makes the user) and a `bootcmd` run once per instance (`cloud-init-per instance
+    pmm-volume-ids`, `SEED_UID_SH`), before sshd and any login, which `usermod -u`s the user the
+    build made (its home's files follow) and `groupmod -g`s its own group to the host's gid when
+    no guest group has that id (macOS's 20 is Debian's `dialout`: the gid stays). A uid another
+    guest account holds is left, and the boot's log says so. Not for root on the host, not when
+    the document's own entry for the user has `uid:`, not on tart (its `--dir` shares map
+    ownership already). The user is then a system uid (< 1000) on a macOS host: nothing pmm runs
+    minds. Not virtiofs: qemu on macOS has no virtiofsd, and 9p's `mapped-*` models store the
+    guest's view of ownership in xattrs, not the host user's access.
   - **First boot only** (the person, 2026-12-15): cloud-init's rule. `pmm provision` reruns pmm's
     own steps, never user_data; a changed user_data reaches a made machine at its next reset.
     `up` waits for `cloud-init status --wait` once ssh answers and warns when it ended in error
