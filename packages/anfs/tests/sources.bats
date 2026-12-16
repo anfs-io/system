@@ -665,7 +665,7 @@ sources:
   [ "$status" -eq 1 ]
   [[ "$output" == *"is not a clone of"*"--as <alias>"* ]]
   [ ! -e "$T/repos/user" ]
-  ! grep -qF "$url" "$GITSRC_USER_LIST" 2>/dev/null
+  not grep -qF "$url" "$GITSRC_USER_LIST" 2>/dev/null
   # its list's name taken, the repo's name free: the clone made is taken back
   rm -rf "$T/remotes/me.git" "$T/work/me" "$T/repos/me"
   url=$(own_remote me <<<"sources: {you: {url: 'file://$T/remotes/me.git'}}")
@@ -674,7 +674,7 @@ sources:
   [ "$status" -eq 1 ]
   [[ "$output" == *"names it 'you'"*"--as <alias>"* ]]
   [ ! -e "$T/repos/me" ]
-  ! grep -qF "$url" "$GITSRC_USER_LIST" 2>/dev/null
+  not grep -qF "$url" "$GITSRC_USER_LIST" 2>/dev/null
 }
 
 @test "own: a rerun, the repo listed and cloned under its own alias already (its user.yml linked): that alias, no warning" {

@@ -1094,7 +1094,7 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   grep -qxF 'Package: `core/pcm`' "$f"
   grep -qx '### What happened' "$f"
   grep -qx '### Diagnostics' "$f"
-  ! grep -q '^Status: ' "$f"
+  not grep -q '^Status: ' "$f"
   [ "$(sed -n '/^## Log$/,$p' "$f")" = "$(printf '## Log\n\n### %s\n\n- %s filed on mbp2.' "$(date +%Y-%m-%d)" "$id")" ]
   # the record is as before
   grep -qx 'Status: open' "$HOME/.local/state/anfs/reports/projspc234/$id.md"

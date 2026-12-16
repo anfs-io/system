@@ -7,6 +7,7 @@
 # ppm's libs and anfs's are sourced from this clone, with $HOME, every XDG dir, the sources and the
 # state in the temp dir.
 # Run: bats packages/ppm/tests/dirs.bats
+load ../../anfs/tests/not
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
@@ -89,13 +90,13 @@ file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/packages/$2/home/$3")"; echo
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/.config/opm" ] && [ ! -e "$HOME/.local/lib/vsm.d" ]
   [ -d "$HOME/.config" ] && [ -d "$HOME/.local/lib" ]
-  ! grep -qx .config/opm "$DIRS"
+  not grep -qx .config/opm "$DIRS"
 }
 
 @test "a directory that was there before stays, empty or not" {
   mkdir -p "$HOME/.config/opm"
   cmd_install core/opm >/dev/null
-  ! grep -qx .config/opm "$DIRS"
+  not grep -qx .config/opm "$DIRS"
   remover core/opm >/dev/null
   [ -d "$HOME/.config/opm" ]
   [ ! -e "$HOME/.local/lib/vsm.d" ]
