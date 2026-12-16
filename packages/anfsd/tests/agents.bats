@@ -385,3 +385,48 @@ redispatch_log() {
   [[ "$stderr" == *"refused: ANFS_RUN is set"*"a run cannot redispatch"* ]]
   [ ! -d "$HOME/.local/state/anfsd/redispatch" ]
 }
+
+@test "pause, status, resume: the flag anfsd reads (its first line who and why); resume removes it and sends anfsd SIGHUP (anfs-f03d)" {
+  ag status
+  [ "$status" -eq 0 ] && [[ "$stderr$output" == *"not paused"* ]]
+  ANFS_ACTOR=shell:t ag pause --reason "the spend looks wrong"
+  [ "$status" -eq 0 ]
+  grep -Eq '^since 20[0-9-]+T[0-9:]+Z by shell:t: the spend looks wrong$' "$HOME/.local/state/anfsd/paused"
+  ag pause
+  [ "$status" -eq 0 ] && [[ "$output" == *"already paused: since"* ]]
+  ag status --json
+  [ "$(yq -p json -oy -r '.result.paused' <<< "$output")" = true ]
+  [[ "$(yq -p json -oy -r '.result.reason' <<< "$output")" == *"the spend looks wrong" ]]
+  # a stand-in anfsd: resume signals it
+  bash -c 'trap "echo hup > \"$1\"; exit 0" HUP; while :; do sleep 0.1; done' _ "$T/hup" </dev/null >/dev/null 2>&1 &
+  local pid=$!
+  printf '%s\n' "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
+  ag resume
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.local/state/anfsd/paused" ]
+  for _ in $(seq 50); do [[ -f "$T/hup" ]] && break; sleep 0.1; done
+  [ "$(cat "$T/hup")" = hup ]
+  ag resume
+  [[ "$output" == *"not paused"* ]]
+  ag pause --reason $'two\nlines'
+  [ "$status" -eq 64 ]
+}
+
+@test "stop: a run that is a systemd unit is stopped through systemctl --user kill on the unit (anfs-f03d)" {
+  cat > "$T/bin/systemctl" <<'SH'
+#!/bin/sh
+echo "$*" >> "$STUB/systemctl.log"
+case "$*" in *is-active*) [ ! -f "$STUB/killed" ] ;; *kill*) : > "$STUB/killed" ;; esac
+SH
+  chmod +x "$T/bin/systemctl"
+  sleep 300 </dev/null >/dev/null 2>&1 &
+  local pid=$! pss
+  pss=$(ps -o lstart= -p "$pid" | tr -s ' ' | sed 's/^ //;s/ $//')
+  EXTRA='"unit":"anfs-run-'$ID1'.service"' fixture "$ID1" working "" "$NOW" "" "$pid" "$pid" "$pss"
+  ag stop "${ID1: -8}" -y
+  kill "$pid" 2>/dev/null || true
+  [ "$status" -eq 0 ]
+  [ "$(head -n 1 "$STUB/systemctl.log")" = "--user kill --kill-whom=all --signal=SIGTERM anfs-run-$ID1.service" ]
+  [[ "$output" == *stopped* ]]
+  [ -f "$RUNS/$ID1/cancel" ]
+}

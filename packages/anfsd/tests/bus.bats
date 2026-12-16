@@ -179,6 +179,23 @@ JSON
   [ "${#lines[@]}" -eq 12 ]
 }
 
+@test "status: a rule this host lacks a program for is unavailable (not invalid), with the first reason; the pause flag is its own row (anfs-f03d)" {
+  installed
+  nats_up
+  cat > "$STUB/rules.json" <<'JSON'
+[{"rule":"fix-core-report","status":"unavailable","space":"anfs-dev","harness":"claude","reason":"job: needs anfs work (ppm install anfs-dev/dev)"},
+ {"rule":"fix-stack-report","status":"unavailable","space":"anfs-dev","harness":"claude","reason":"job: needs anfs work (ppm install anfs-dev/dev)"}]
+JSON
+  printf '#!/bin/sh\necho "2.1.296 (Claude Code)"\n' > "$T/bin/claude"
+  chmod +x "$T/bin/claude"
+  printf 'since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row\n' > "$AS/paused"
+  ANFS_SERVICE_OS=macos bus status
+  [ "$status" -eq 1 ]
+  [ "${lines[5]}" = "dispatch	unavailable	0 rules loaded, 0 disabled, 2 unavailable here (job: needs anfs work (ppm install anfs-dev/dev)), 0 invalid (anfs agents rules); 0 working, 0 queued, 0 held" ]
+  [ "${lines[6]}" = "pause	paused	since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row (anfs agents resume)" ]
+  [ "${lines[7]}" = "harness claude	ok	$T/bin/claude, 2.1.296 (Claude Code)" ]
+}
+
 @test "status: NATS down and anfsd stopped: each says so, exit 1; nothing installed says how" {
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]

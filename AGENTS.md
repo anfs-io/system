@@ -2873,8 +2873,7 @@ post_merge:                      # optional: a source's suite, run on its main e
   rules come from every installed space with an id (`wsm ls --json`), at anfsd's start, on `anfs
   bus reload` (SIGHUP) and on a `source.updated`. A rule that fails is `invalid` (the reason in
   `--json`) and not loaded; the space's others load. Refused: an unknown key, an unknown template
-  name, `on.type` matching `run.*` (a run would start runs), a harness not on anfsd's PATH, `job:`
-  without `anfs work` (anfs-dev/dev), `access:` at `/` or `$HOME` itself, and in `args:` anything
+  name, `on.type` matching `run.*` (a run would start runs), `access:` at `/` or `$HOME` itself, and in `args:` anything
   that skips permissions or overrides what anfsd hands the harness (`--dangerously-skip-permissions`,
   `--auto`, `--permission-mode`, `--settings`, `--add-dir`, `--sandbox`, `--tools`, `--mcp-config`,
   `--plugin-dir`, `--bare`, ...), `land:` with a step that is not merge, install or push, out of
@@ -2882,9 +2881,35 @@ post_merge:                      # optional: a source's suite, run on its main e
   without `land:`), a `verify:` program not on anfsd's PATH. An `approvals:` with another step or
   value is invalid, said in `--json` (`approvals_error`), and read as all `person`; a
   `post_merge:` that is not a map of a source to a non-empty argv (no templates; the program a
-  clean relative path or on anfsd's PATH) is none, said in `--json` (`post_merge_error`). Statuses: `ok`, `invalid`, `disabled`, `unenforced` (pi: no
-  permission system), `partial` (opencode, antigravity: no read/write split), `off` (valid, but the
-  space says `dispatcher: none`).
+  clean relative path or on anfsd's PATH) is none, said in `--json` (`post_merge_error`). Statuses: `ok`, `invalid`, `disabled`, `unavailable` (valid,
+  but this host lacks a program it needs: its harness on anfsd's PATH, or `anfs work`, the package
+  anfs-dev/dev, for a `job:`; not loaded, the reason says what to install; `anfs bus status`'s
+  dispatch row says `unavailable`, exit 1; a disabled rule stays `disabled`, with the same as a
+  warning), `unenforced` (pi: no permission system), `partial` (opencode, antigravity: no
+  read/write split), `off` (valid, but the space says `dispatcher: none`).
+- **Spend, and the kill switches** (anfs-f03d; anfs-3cvx decision 7: in anfsd, no proxy), checked
+  before every start, so they hold runs back and drop none: **the pause flag**
+  (`~/.local/state/anfsd/paused`, one line: since, by whom, why): `anfs agents pause [--reason
+  T]`, `resume` (the flag removed, SIGHUP), `status`; while it is there no run starts, queued ones
+  wait, working ones go on (`anfs agents stop`). **The breaker**: `ANFSD_BREAKER` (3) runs failing
+  in a row on the host (exit, timeout, spawn, job) write the flag (by anfsd); a completed run or a
+  resume resets the count. **The budget per event**: a run's cost is its harness's figure (claude's
+  `total_cost_usd`; a run with a budget whose harness said nothing is charged its whole allowance,
+  `cost_estimated`), kept in `run.json` (`cost_usd`) and summed per trigger event across its runs
+  (retries, redispatches); a run whose event has spent its role's `budget_usd` is `run.rejected
+  reason=budget`, and a run that starts gets what is left as `--max-budget-usd`. **The daily
+  ceiling** `ANFSD_DAILY_USD` (20; `off`): the host's spend over 24 h, plus the working runs'
+  allowances, plus the next run's, stays under it, else nothing starts until older spend leaves the
+  window. `run.completed`/`run.failed` carry `spent_usd` (and `spent_estimated`). `anfs bus
+  status` has a `pause` row while the flag is there (exit 1).
+- **The trace** (anfs-3cvx decision 6): an event with a `traceparent` (and `tracestate`) gives its
+  run `TRACEPARENT` (and `TRACESTATE`), which `claude -p` and its children read; anfsd's own never
+  passes.
+- **Runs as systemd units** (Linux, `ANFSD_RUN_UNITS=systemd`; anfs-3cvx decision 4): a run is
+  `systemd-run --user --wait --unit=anfs-run-<run id>.service --collect` with
+  `KillMode=control-group`, `RuntimeMaxSec` (timeout plus 30 s), its environment by `--setenv`
+  and its output appended to `out.log`; a timeout and `anfs agents stop` are `systemctl --user kill
+  --kill-whom=all` on the unit (`unit` in `run.json`). The default, and macOS, is a process group.
 - **Templates** in `job.name` and the prompt: `{{id}}`, `{{type}}`, `{{subject}}`, `{{time}}`,
   `{{space}}`, `{{actor}}`, `{{data.<key>}}`, `{{run}}`, `{{job}}` (the last two not in
   `job.name`); in `job.name` a value is lowered and anything outside `[a-z0-9-]` becomes `-`.

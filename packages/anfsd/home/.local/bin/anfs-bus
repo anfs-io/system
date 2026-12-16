@@ -325,12 +325,15 @@ _bus_status_shipper() {
 # dispatch: the rules anfsd would load (anfsd rules --json, its one parser) and the runs, from
 # their records; then one row per harness the rules use: found on PATH, and its version
 _bus_status_dispatch() {
-  local json loaded disabled off invalid working=0 queued=0 held=0 st f h bin v
+  local json loaded disabled off invalid unavail why working=0 queued=0 held=0 st f h bin v
   if ! anfs_bus_anfsd_bin; then _bus_row dispatch fail "no anfsd to read the rules"; return; fi
   if ! json=$("$REPLY" rules --json 2>/dev/null); then _bus_row dispatch fail "anfsd rules failed (anfs agents rules)"; return; fi
-  read -r loaded disabled off invalid < <(yq -p json -oy -r '[([.[] | select(.status == "ok" or .status == "unenforced" or .status == "partial")] | length),
+  read -r loaded disabled off invalid unavail < <(yq -p json -oy -r '[([.[] | select(.status == "ok" or .status == "unenforced" or .status == "partial")] | length),
     ([.[] | select(.status == "disabled")] | length), ([.[] | select(.status == "off")] | length),
-    ([.[] | select(.status == "invalid")] | length)] | join(" ")' <<< "$json")
+    ([.[] | select(.status == "invalid")] | length), ([.[] | select(.status == "unavailable")] | length)] | join(" ")' <<< "$json")
+  # unavailable (anfs-f03d): a valid rule this host lacks a program for (its harness, anfs work);
+  # the first one's reason says what to install
+  why=$(yq -p json -oy -r '[.[] | select(.status == "unavailable") | .reason] | .[0] // ""' <<< "$json")
   # a submitted run is queued, or held (02d: waiting for its rule's rate or its role's queue)
   for f in "$ANFSD_STATE_HOME"/runs/*/run.json; do
     [[ -f "$f" ]] || continue
@@ -342,8 +345,11 @@ _bus_status_dispatch() {
     esac
   done
   st=ok
+  (( unavail == 0 )) || st=unavailable
   (( invalid == 0 )) || st=fail
-  _bus_row dispatch "$st" "$loaded rules loaded, $disabled disabled, $( (( off == 0 )) || echo "$off off (dispatcher: none), ")$invalid invalid$( (( invalid == 0 )) || echo ' (anfs agents rules)'); $working working, $queued queued, $held held"
+  _bus_row dispatch "$st" "$loaded rules loaded, $disabled disabled, $( (( off == 0 )) || echo "$off off (dispatcher: none), ")$( (( unavail == 0 )) || echo "$unavail unavailable here ($why), ")$invalid invalid$( (( invalid + unavail == 0 )) || echo ' (anfs agents rules)'); $working working, $queued queued, $held held"
+  # the pause flag (anfs agents pause, or anfsd's breaker): no run starts while it is there
+  [[ ! -f "$ANFSD_STATE_HOME/paused" ]] || _bus_row pause paused "$(head -n 1 "$ANFSD_STATE_HOME/paused") (anfs agents resume)"
   while IFS= read -r h; do
     [[ -n "$h" ]] || continue
     bin="$h"

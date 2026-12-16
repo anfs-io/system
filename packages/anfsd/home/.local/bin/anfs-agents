@@ -24,7 +24,13 @@
 #                              SIGKILL 30 s later; anfsd says run.canceled. Asks first. A run
 #                              waiting on an approval: the marker and SIGUSR1 (it expires)
 #   rules                      RULE STATUS SPACE ON AS HARNESS (ok, invalid, disabled,
+#                              unavailable: this host lacks its harness or anfs work,
 #                              unenforced, partial; the reason in --json)
+#   pause [--reason TEXT]      no run starts until resume; queued runs wait, working ones go on
+#                              (anfsd's pause flag, ~/.local/state/anfsd/paused; its breaker
+#                              writes it too, after ANFSD_BREAKER runs failing in a row)
+#   resume                     the flag removed, SIGHUP: what waits starts
+#   status                     paused or not, and why
 #
 # The lists take the standard list flags (cli_cmd --table, lib/anfs/cli.sh): a space is
 # --space=lgat/web, a subtree --space='lgat,lgat/*'.
@@ -86,14 +92,16 @@ cli_cmd logs "A run's output as text (claude's stream rendered; --json: as writt
   --opt "-f --follow: Keep printing" --arg "run"
 cli_cmd stop "Stop a run
 
-Stop a run: the cancel marker, SIGTERM to its process group, SIGKILL 30 s
-later; anfsd says run.canceled. A run that has not started is canceled before it starts" \
+Stop a run: the cancel marker, SIGTERM to its process group (a run that is a
+systemd unit: to every process of the unit), SIGKILL 30 s later; anfsd says
+run.canceled. A run that has not started is canceled before it starts" \
   --opt "-a --all: Every run not ended" --opt "-y --yes: Do not ask" --arg "[run]"
 cli_cmd rules "The dispatch rules of the installed spaces
 
 The dispatch rules of the installed spaces: RULE STATUS SPACE ON AS HARNESS
-(ok, invalid, disabled, unenforced, partial, off: the space's dispatcher is none;
-the reason, overflow and hold in --json)" \
+(ok, invalid, disabled, unavailable: valid, but this host lacks its harness or
+anfs work, unenforced, partial, off: the space's dispatcher is none; the reason,
+overflow and hold in --json)" \
   --table "RULE:rule STATUS:status SPACE:space ON:on AS:as HARNESS:harness :reason :job :space_id"
 cli_cmd redispatch "A run for an event after all, found by its id in the log
 
@@ -106,6 +114,15 @@ its start" \
   --opt "--again: Also when the rule already handled the event (a failed run's second try)" \
   --opt "--note TEXT: Appended to the run's prompt" \
   --opt "-y --yes: Do not ask" --arg "event" --arg "[rule]"
+cli_cmd pause "Start no run until resume (queued runs wait; working ones go on)
+
+Pause dispatch: anfsd starts no run until anfs agents resume; what is queued
+waits, nothing is dropped, working runs go on (anfs agents stop for them). The
+flag is ~/.local/state/anfsd/paused; anfsd's breaker writes it too, after
+ANFSD_BREAKER runs failing in a row" \
+  --opt "--reason TEXT: Why (said by anfs bus status and anfsd's log)"
+cli_cmd resume "Start runs again after a pause (or the breaker)"
+cli_cmd status "Whether dispatch is paused, and why"
 cli_cmd match "What each rule would do with an event, writing nothing
 
 What each rule would do with an event, starting and writing nothing: an event
@@ -321,7 +338,7 @@ _ag_group_alive() { kill -0 -- "-$1" 2>/dev/null; }
 
 # Stop one run (its directory): the marker, SIGTERM to the group, SIGKILL after the grace
 _ag_stop_one() {
-  local d="$1" by state pid pgid pss now i
+  local d="$1" by state pid pgid pss now i unit
   by="${ANFS_ACTOR:-shell:${USER:-$(id -un)}}"
   IFS=$'\t' read -r state pid pgid pss < <(yq -p json -o tsv -r '[.state, (.pid // 0), (.pgid // 0), (.ps_start // "")]' "$d/run.json")
   if _ag_ended "$state"; then
@@ -337,6 +354,18 @@ _ag_stop_one() {
   fi
   if [[ "$state" != working ]] || (( pgid <= 0 )); then
     _ag_say "${d##*/}" "canceled before it starts"
+    return 0
+  fi
+  # a run that is a transient systemd unit (ANFSD_RUN_UNITS=systemd): every process of the unit
+  unit=$(yq -p json -oy -r '.unit // ""' "$d/run.json")
+  if [[ -n "$unit" ]]; then
+    systemctl --user kill --kill-whom=all --signal=SIGTERM "$unit" 2>/dev/null || true
+    for (( i = 0; i < ANFS_AGENTS_GRACE * 5; i++ )); do
+      systemctl --user is-active --quiet "$unit" 2>/dev/null || { _ag_say "${d##*/}" stopped; return 0; }
+      sleep 0.2
+    done
+    systemctl --user kill --kill-whom=all --signal=SIGKILL "$unit" 2>/dev/null || true
+    _ag_say "${d##*/}" "killed (SIGKILL after ${ANFS_AGENTS_GRACE}s)"
     return 0
   fi
   # the recorded process, not one that took its pid since
@@ -450,6 +479,43 @@ cmd_redispatch() {
     if anfs_json_on; then anfs_result event "$id" request "$req" status waiting
     else anfs_info "anfsd is not running: the request waits for anfsd's start ($(anfs_display "$req"))"
     fi
+  fi
+}
+
+# dispatch's pause flag (anfsd's guard.go reads its first line)
+PAUSED="$ANFSD_STATE_HOME/paused"
+
+cmd_pause() {
+  local reason="${CLI_OPT[reason]:-paused by hand}" by
+  by="${ANFS_ACTOR:-shell:${USER:-$(id -un)}}"
+  [[ "$reason" != *$'\n'* ]] || anfs_fail 64 "--reason is one line"
+  if [[ -f "$PAUSED" ]]; then
+    if anfs_json_on; then anfs_result paused? true status already; else anfs_info "already paused: $(head -n 1 "$PAUSED")"; fi
+    return 0
+  fi
+  mkdir -p -- "$ANFSD_STATE_HOME"
+  TZ=UTC printf 'since %(%Y-%m-%dT%H:%M:%SZ)T by %s: %s\n' -1 "$by" "$reason" > "$PAUSED.tmp" && mv -f -- "$PAUSED.tmp" "$PAUSED"
+  if anfs_json_on; then anfs_result paused? true status paused
+  else anfs_info "paused: no run starts until anfs agents resume (working runs go on: anfs agents stop)"
+  fi
+}
+
+cmd_resume() {
+  if [[ ! -f "$PAUSED" ]]; then
+    if anfs_json_on; then anfs_result paused? false status "not paused"; else anfs_info "not paused"; fi
+    return 0
+  fi
+  rm -f -- "$PAUSED"
+  # anfsd's reload wakes its scheduler (what waits starts, the breaker's count reset)
+  if _ag_anfsd_pid; then kill -HUP "$REPLY" 2>/dev/null || true; fi
+  if anfs_json_on; then anfs_result paused? false status resumed; else anfs_info "resumed"; fi
+}
+
+cmd_status() {
+  if [[ -f "$PAUSED" ]]; then
+    if anfs_json_on; then anfs_result paused? true reason "$(head -n 1 "$PAUSED")"; else anfs_info "paused $(head -n 1 "$PAUSED")"; fi
+  else
+    if anfs_json_on; then anfs_result paused? false; else anfs_info "not paused"; fi
   fi
 }
 
