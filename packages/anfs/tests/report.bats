@@ -552,13 +552,49 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   t ANFS_REPORT_TO=~/old/BACKLOG.md report new --title three --actual a
   [ "$output" = "r-$DAY-5: filed in ~/old/BACKLOG.md" ]
   [ -f "$HOME/.local/state/anfs/reports/host/r-$DAY-5.md" ]
-  # which stays text only: status says so, close says to edit it by hand
+  # which becomes its record at its first status (anfs-hsj3), saying so; close then works
   t ANFS_REPORT_TO=~/old/BACKLOG.md report status "r-$DAY-4"
+  [ "$status" -eq 1 ]
+  [[ "$output" == "r-$DAY-4: open"* ]]
+  [[ "$stderr" == *"its record made from its section"* ]]
+  rec="$HOME/.local/state/anfs/reports/host/r-$DAY-4.md"
+  [ "$(cat "$rec")" = "$(printf '## r-%s-4 an old one\n\nStatus: open' "$DAY")" ]
+  sha=$(git -C "$SRC/core" rev-parse HEAD)
+  t ANFS_REPORT_TO=~/old/BACKLOG.md report close "r-$DAY-4" --commit "$sha"
+  [ "$status" -eq 0 ]
+  grep -qx "Status: fixed in core $sha (.*)" "$rec"
+  grep -qx "Status: fixed in core $sha (.*)" "$HOME/old/BACKLOG.md"
+  [ "$(grep -c '^## r-' "$HOME/old/BACKLOG.md")" -eq 2 ]
+  # a section with no Status line is open, and its record gets one
+  printf '\n## r-%s-7 older still\n\nsome text\n' "$DAY" >> "$HOME/old/BACKLOG.md"
+  t ANFS_REPORT_TO=~/old/BACKLOG.md report close "r-$DAY-7" --reason "gone"
+  [ "$status" -eq 0 ]
+  [ "$(sed -n 3p "$HOME/.local/state/anfs/reports/host/r-$DAY-7.md")" = "Status: closed: gone ($(date +%Y-%m-%d))" ]
+  t ANFS_REPORT_TO=~/old/BACKLOG.md report status "r-$DAY-8"
   [ "$status" -eq 2 ]
-  [[ "$stderr" == *"a report filed before the records is text only"* ]]
-  t ANFS_REPORT_TO=~/old/BACKLOG.md report close "r-$DAY-4" --commit abcdef1
-  [ "$status" -eq 2 ]
-  [[ "$stderr" == *"edit its Status line by hand"* ]]
+  [[ "$stderr" == *"no report r-$DAY-8 in"* ]]
+}
+
+@test "a record under an older scope's directory: status, close and note find it, moving it once (anfs-hsj3)" {
+  to_file
+  old="$HOME/.local/state/anfs/reports/tkj76y3nfx"
+  mkdir -p "$old" "$HOME/notes"
+  printf '## r-20261025-1 old scope\n\nStatus: open\n\nbody\n' > "$old/r-20261025-1.md"
+  cat "$old/r-20261025-1.md" > "$HOME/notes/bugs.md"
+  t report status r-20261025-1
+  [ "$status" -eq 1 ]
+  [[ "$output" == "r-20261025-1: open"* ]]
+  [[ "$stderr" == *"its record moved from ~/.local/state/anfs/reports/tkj76y3nfx"* ]]
+  rec="$HOME/.local/state/anfs/reports/host/r-20261025-1.md"
+  [ -f "$rec" ] && [ ! -e "$old/r-20261025-1.md" ]
+  sha=$(git -C "$SRC/core" rev-parse HEAD)
+  t report close r-20261025-1 --commit "$sha"
+  [ "$status" -eq 0 ]
+  [[ "$stderr" != *moved* ]]
+  grep -qx "Status: fixed in core $sha (.*)" "$rec"
+  grep -qx "Status: fixed in core $sha (.*)" "$HOME/notes/bugs.md"
+  t report status r-20261025-1
+  [ "$status" -eq 0 ]
 }
 
 @test "ten new at once: ten ids, ten records, ten sections" {

@@ -33,7 +33,9 @@
 #           under a mkdir lock beside the file. When anfsd is
 #           not running (no live pid in anfsd.pid) or events are off, `new` and `close` render
 #           themselves; the render is idempotent, so a daemon that comes up later changes nothing.
-#           Sections written before the records (no record) are text only: closed by hand.
+#           A section written before the records (no record) becomes its record at its first
+#           status, close, reopen or note; a record under another scope's directory (the
+#           space's id changed) is moved into this scope's then too.
 #   a file in a chorus project (format 2: its README's "chorus-format: 2", or items/ and units/
 #           around the file; BACKLOG.md there is a stub): the record as above, but the view is an
 #           item of the project (items/<id>-<slug>.md, kind bug), never the file, and only the
@@ -369,6 +371,44 @@ _anfs_report_records() {
   _R_SCOPE=host
   if anfs_events_space_at "$1" && [[ -n "$ANFS_EV_SID" ]]; then _R_SCOPE="$ANFS_EV_SID"; fi
   REPLY="$ANFS_STATE_HOME/reports/$_R_SCOPE"
+}
+
+# The record of <id>, a report of <file>, into REPLY (its path in the file's scope, _R_RDIR that
+# scope's directory); 1 when there is none. A record in another scope's directory under reports/
+# (the space's id changed, or the file moved to the host scope: ids are unique by date and number)
+# is moved into this one, once, saying so; a section of <file> written before the records (text
+# only) becomes its record, once, saying so, with `Status: open` when it had no Status line;
+# with a third argument, --records, not (show: a section may be another host's, from its event).
+_anfs_report_record_of() {
+  local id="$1" file="$2" only="${3:-}" rdir rec f
+  _anfs_report_records "${file%/*}"; rdir="$REPLY" _R_RDIR="$REPLY"
+  rec="$rdir/$id.md"
+  if [[ -f "$rec" ]]; then REPLY="$rec"; return 0; fi
+  for f in "$ANFS_STATE_HOME"/reports/*/"$id.md"; do
+    [[ -f "$f" ]] || continue
+    mkdir -p -- "$rdir" && mv -n -- "$f" "$rec" && [[ -f "$rec" && ! -e "$f" ]] ||
+      anfs_die "could not move $(anfs_display "$f") to $(anfs_display "$rdir")"
+    anfs_note "$id: its record moved from $(anfs_display "${f%/*}") to $(anfs_display "$rdir")"
+    REPLY="$rec"
+    return 0
+  done
+  [[ "$only" != --records ]] || return 1
+  _anfs_report_file_status "$file" "$id" || return 1
+  mkdir -p -- "$rdir" || anfs_die "cannot make $(anfs_display "$rdir")"
+  if ! ( set -C; awk -v id="$id" '
+      $0 == "## " id || index($0, "## " id " ") == 1 { in_s = 1; print; next }
+      in_s && /^## / { exit }
+      in_s { s = s $0 "\n"; if ($0 ~ /^Status: /) st = 1 }
+      END {
+        sub(/\n+$/, "\n", s)
+        if (!st) { printf "\nStatus: open\n"; sub(/^\n+/, "\n", s) }
+        printf "%s", s
+      }
+    ' "$file" > "$rec" ) 2>/dev/null; then
+    [[ -f "$rec" ]] || anfs_die "could not write $(anfs_display "$rec")"
+  fi
+  anfs_note "$id: its record made from its section in $(anfs_display "$file") (filed before the records)"
+  REPLY="$rec"
 }
 
 # The next id for today in <record dir> (and above the headings of <file>), into REPLY; not made
@@ -1186,9 +1226,8 @@ _anfs_report_state() {
       _R_DETAIL="$id is a file's report, and ANFS_REPORT_TO is github"
       return 2
     fi
-    _anfs_report_records "${_R_FILE%/*}"
-    if ! _anfs_report_file_status "$REPLY/$id.md" "$id"; then
-      _R_DETAIL="no report $id in $(anfs_display "$REPLY") (a report filed before the records is text only)"
+    if ! _anfs_report_record_of "$id" "$_R_FILE" || ! _anfs_report_file_status "$REPLY" "$id"; then
+      _R_DETAIL="no report $id in $(anfs_display "$_R_RDIR"), another scope's records or $(anfs_display "$_R_FILE")"
       return 2
     fi
     _anfs_report_status_of "$REPLY"
@@ -1391,7 +1430,7 @@ cmd_report_show() {
     if [[ -n "$host" ]]; then _anfs_ev_hostname "$host"; host="$REPLY"; fi
     # not this host's, or no record of it here: from its event
     if [[ -n "$host" && "$host" != "$here" ]] || ! _anfs_report_dest_try || [[ "$_R_TO" != file ]] ||
-       { _anfs_report_records "${_R_FILE%/*}"; [[ ! -f "$REPLY/$id.md" ]]; }; then
+       ! _anfs_report_record_of "$id" "$_R_FILE" --records; then
       _anfs_report_show_event "$id" "$host" "$here"
       return
     fi
@@ -1405,8 +1444,9 @@ cmd_report_show() {
   fi
   _anfs_report_dest
   [[ "$_R_TO" == file ]] || anfs_fail 2 "$id is a file's report, and ANFS_REPORT_TO is github"
-  _anfs_report_records "${_R_FILE%/*}"; rec="$REPLY/$id.md"
-  [[ -f "$rec" ]] || anfs_fail 2 "no report $id in $(anfs_display "$REPLY") (a report filed before the records is text only: $(anfs_display "$_R_FILE"))"
+  _anfs_report_record_of "$id" "$_R_FILE" ||
+    anfs_fail 2 "no report $id in $(anfs_display "$_R_RDIR"), another scope's records or $(anfs_display "$_R_FILE")"
+  rec="$REPLY"
   if anfs_json_on; then
     _anfs_report_file_status "$rec" "$id"
     anfs_result id "$id" status "$REPLY" record "$rec" file "$_R_FILE" report "$(< "$rec")"
@@ -1628,9 +1668,9 @@ cmd_report_note() {
   if [[ "$_R_KIND" == file ]]; then
     _anfs_report_dest
     [[ "$_R_TO" == file ]] || anfs_fail 2 "$id is a file's report, and ANFS_REPORT_TO is github"
-    _anfs_report_records "${_R_FILE%/*}"; rec="$REPLY/$id.md"
-    _anfs_report_file_status "$rec" "$id" ||
-      anfs_fail 2 "no report $id in $(anfs_display "$REPLY") (a report filed before the records is text only)"
+    _anfs_report_record_of "$id" "$_R_FILE" ||
+      anfs_fail 2 "no report $id in $(anfs_display "$_R_RDIR"), another scope's records or $(anfs_display "$_R_FILE")"
+    rec="$REPLY"
     printf '\n### Note (%s)\n\n%s\n' "$day" "$text" >> "$rec" || anfs_die "could not write $(anfs_display "$rec")"
     _anfs_report_publish --at "${_R_FILE%/*}" report.noted "$id"
     _anfs_report_render_unless_anfsd noted "$id" "$rec" "$_R_FILE"
@@ -1660,9 +1700,9 @@ _anfs_report_set_status() {
   shift 3
   _anfs_report_dest
   [[ "$_R_TO" == file ]] || anfs_fail 2 "$id is a file's report, and ANFS_REPORT_TO is github"
-  _anfs_report_records "${_R_FILE%/*}"; rec="$REPLY/$id.md"
-  _anfs_report_file_status "$rec" "$id" ||
-    anfs_fail 2 "no report $id in $(anfs_display "$REPLY") (a report filed before the records is text only: edit its Status line by hand)"
+  _anfs_report_record_of "$id" "$_R_FILE" ||
+    anfs_fail 2 "no report $id in $(anfs_display "$_R_RDIR"), another scope's records or $(anfs_display "$_R_FILE")"
+  rec="$REPLY"
   # the record's Status line only (a temp file beside it, mv)
   tmp=$(mktemp "${rec%/*}/.${rec##*/}.XXXXXX") || anfs_die "cannot write beside $(anfs_display "$rec")"
   if ! awk -v st="Status: $st" '
