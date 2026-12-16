@@ -121,10 +121,41 @@ cli_cmd "image build" "Build an image (and its from: parents) unless the build i
   --opt "--test: Run test.sh on the result" --arg "image..."
 cli_cmd "image test" "Boot a throwaway copy of the build and run the image's test.sh" \
   --opt "--arch ARCH: Of that architecture" --arg "image"
-cli_cmd "image export" "Write the build as one standalone qcow2" \
+cli_cmd "image export" "Write the build as one standalone qcow2 and its manifest" \
   --opt "-c --compress: Compressed" --opt "-o --output FILE: There (default: \$PMM_DATA_HOME/exports/<image>-<arch>-<key>.qcow2)" \
   --opt "--arch ARCH: Of that architecture" \
   --opt "-y --yes: Do not ask before overwriting an -o file that exists" --arg "image"
+cli_cmd "image import" "Make an export this host's build of its image
+
+Make an export (a qcow2 and the manifest export writes beside it) this
+host's current build of its image, verified: the checksums, and the
+definition key, which must be this host's definition's (the whole from:
+chain), else it is refused. machines run from it; its parents need no
+build here" \
+  --opt "-f --force: Import it though the definition here differs: stale, built again at a machine's up" \
+  --opt "-n --dry-run: Check the manifest and say what it would do; change nothing" \
+  --opt "--name NAME: As that image (its definition here must be the one the build is of)" \
+  --opt "--arch ARCH: Refuse unless the build is of that architecture" \
+  --opt "--move: Move the files rather than copy them (push and pull do)" \
+  --opt "--from FROM: Where it came from, for its record" \
+  --opt "--inbox: Print the directory push copies into, and make it" --arg "[file]" \
+  --example "pmm image import ~/Downloads/solana-dev-arm64-0123456789abcdef.qcow2"
+cli_cmd "image push" "Copy a build to another host, a build there too
+
+Export the build (compressed; an export of it already there is used), copy
+it to the host over ssh (rsync: resumable, compressed) and import it
+there. A host is an ssh host: the tailnet name. s3:// and oci:// are
+later transports" \
+  --opt "-n --dry-run: Say what it would do; change nothing" \
+  --opt "--arch ARCH: Of that architecture" --arg "image" --arg "host" \
+  --example "pmm image push solana-dev mbp2"
+cli_cmd "image pull" "Copy another host's build here, a build here too
+
+Export the image's build on the host, copy it here over ssh (rsync:
+resumable, compressed) and import it" \
+  --opt "-n --dry-run: Say what it would do; change nothing" \
+  --opt "--arch ARCH: Of that architecture" --arg "image" --arg "host" \
+  --example "pmm image pull solana-dev sapphire"
 cli_cmd "image remove" "Delete every build of the image; the definition is kept" --alias rm \
   --opt "-y --yes: Do not ask before deleting" --opt "-f --force: Even if other builds or machines are on it" --arg "image..."
 cli_cmd "image prune" "Delete superseded builds nothing is on" --opt "-y --yes: Do not ask before deleting"

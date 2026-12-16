@@ -268,6 +268,14 @@ and taken out at the end of its build, so the image is generic.
 Files: ISOs in $ANFS_ISO_HOME (~/.cache/anfs/isos, shared with ventoy: `pmm
 iso`), builds in $PMM_DATA_HOME/images/<name>/<arch>/, exports in
 $PMM_DATA_HOME/exports/.
+
+Between hosts: `image export` writes the qcow2 (its from: chain in it), its
+UEFI vars and a manifest (the build key, the definition key, checksums, the
+root image's ssh key). `image import <file>` makes that this host's build,
+refused unless this host's definition is the same (-f: imported stale).
+`image push <image> <host>` and `image pull <image> <host>` do both over ssh
+(rsync: resumable, compressed; host: the tailnet name), importing on the
+receiving side; an imported build needs no parent built.
 EOF
 }
 

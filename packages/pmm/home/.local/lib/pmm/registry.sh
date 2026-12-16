@@ -193,10 +193,29 @@ holders_of() {
 # built | stale for <id>'s <arch> build, which is B_KEY, built from B_ID (build_read): stale when
 # the definition has changed since, or another source's definition of the name is what was built
 _build_state() {
-  local current
-  if [[ "$B_ID" == "$1" ]] && current=$(build_key "$1" "$2" 2>/dev/null) && [[ "$current" == "$B_KEY" ]]; then echo built
+  if [[ "$B_ID" == "$1" ]] && build_is_current "$1" "$2" "$B_KEY"; then echo built
   else echo stale
   fi
+}
+
+# True when the build <key> is what <id>'s definition makes for <arch> now: its build key is
+# <key>, or <key> was imported (image import) for the definition key <id> has now
+build_is_current() {
+  local current
+  if current=$(build_key "$1" "$2" 2>/dev/null) && [[ "$current" == "$3" ]]; then return 0; fi
+  [[ "$(meta_get "$(img_bname "$1")" "$2" .cache_key)" == "$3" ]] && build_imported_current "$1" "$2"
+}
+
+# True when <id>'s current <arch> build was imported, is there, and its definition key is the one
+# <id> has now: then it is current though its parents are not built here
+build_imported_current() {
+  local name ik key current
+  name=$(img_bname "$1")
+  ik=$(meta_get "$name" "$2" .imported.definition_key)
+  [[ -n "$ik" && "$(meta_get "$name" "$2" .id)" == "$1" ]] || return 1
+  key=$(meta_get "$name" "$2" .cache_key)
+  [[ -n "$key" && -f "$(meta_dir "$name" "$2")/$key.qcow2" ]] || return 1
+  current=$(def_key "$1" "$2" 2>/dev/null) && [[ "$current" == "$ik" ]]
 }
 
 # `pmm image list [pattern...]`: every image, one row per built arch, IMAGE (source/name) first.
@@ -303,8 +322,8 @@ _image_plan() {
 _pmm_image_build_keys() {
   local a
   for a in arm64 amd64; do
-    printf ' build_%s{}:Build_%s build_%s.key build_%s.built build_%s.vm build_%s.disk build_%s.tested build_%s.parent build_%s.held[]:Held_by build_%s.stale' \
-      "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a"
+    printf ' build_%s{}:Build_%s build_%s.key build_%s.built build_%s.vm build_%s.disk build_%s.tested build_%s.parent build_%s.held[]:Held_by build_%s.imported build_%s.stale' \
+      "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a"
   done
 }
 PMM_IMAGE_SHOW_DETAIL="image:Name definition backend distro user answer base test logs from[] arch[] \
@@ -377,7 +396,9 @@ cmd_image_show() {
     [[ -z "$a" ]] || anfs_field parent "$a" "$(meta_get "$bname" "$arch" .parent.cache_key)"
     mapfile -t items < <(holders_of "$name" "$arch")
     anfs_items held ${items[@]+"${items[@]}"}
-    if current=$(build_key "$id" "$arch" 2>/dev/null) && [[ "$current" != "$key" ]]; then
+    a=$(meta_get "$bname" "$arch" .imported.at)
+    [[ -z "$a" ]] || anfs_field imported "$a" "$(meta_get "$bname" "$arch" .imported.from)"
+    if ! build_is_current "$id" "$arch" "$key"; then
       anfs_field stale "the definition changed since (pmm image build $name)"
     fi
     anfs_group_end

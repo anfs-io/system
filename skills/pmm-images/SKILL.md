@@ -342,6 +342,23 @@ unchanged: a hash of `image.yml` (without `description`, `machine`, `timeouts`, 
 names), `files/`, the pinned sum of the ISO or cloud image this arch starts from, pmm's finalize step and the parent's key. `README.md` is not in it. `pmm image list` says `stale` when the definition changed since the build. A machine
 stays on the build it was made from until `pmm reset <machine>`.
 
+## Sharing a build between hosts
+
+A long build (solana-dev, about two hours) is made once and copied, not built on every host:
+
+    pmm image push solana-dev mbp2          # from the host that built it; mbp2: an ssh host (tailnet name)
+    pmm image pull solana-dev sapphire      # or from the host that wants it
+    pmm image push -n solana-dev mbp2       # what it would do
+
+Either exports the build (one compressed qcow2, its `from:` chain in it, and a manifest), copies
+it with rsync over ssh (run it again to continue a broken copy) and runs `pmm image import`
+on the receiving host. The receiver must have the **same definition** (its sources at the same
+commits: the definition key covers the whole chain); otherwise the import is refused, and `-f`
+imports it stale, which a machine's `up` builds again. An imported build needs none of its
+parents built there. Both hosts need pmm; `--arch` picks the build (both Macs and the Pis are
+arm64). By hand: `pmm image export -c <image>`, copy the three files, `pmm image import <file>`.
+`s3://` (R2) and `oci://` (a registry) are later transports, not yet.
+
 ## Workflow
 
 1. `pmm image new <name> --from <image>` (or `--copy`), then edit.

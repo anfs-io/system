@@ -659,7 +659,7 @@ networks:
 
 ### Images
 
-`pmm image list|show|new|build|test|export|remove|prune|path|cd|validate`. An image is
+`pmm image list|show|new|build|test|export|import|push|pull|remove|prune|path|cd|validate`. An image is
 `machines/images/<name>/` in any source, or in `~/.config/pmm/machines/images/` (the implicit
 `local` source, `PMM_IMAGES_HOME`). `pmm help images` documents the definition; the shape:
 
@@ -762,6 +762,36 @@ machines/images/<name>/
 - **`test` is not `validate`.** `image validate` checks a definition without booting anything;
   `image test` (and `image build --test`) boots a throwaway copy of the build and runs `test.sh`.
   `image export` writes the build, and any `from:` chain under it, as one standalone qcow2.
+- **A build moves between hosts as an export** (`lib/pmm/image-export.sh`, `image-transfer.sh`;
+  anfs-6733). `export` writes `<out>.qcow2`, `<out>-efivars.fd` (arm64) and
+  `<out>.manifest.yml` (0600): `format: pmm-export-v1`, image, id, arch, `key` (the build key),
+  `definition_key`, `tested_key`, `sha256` of each file, and the root image's ssh key (an ISO
+  image has it in its disk). An export already there for the same key and compression is reused.
+  - **The definition key** (`def_key`, `build.sh`) is what `build_key` hashes with the parent's
+    definition key where `build_key` has its build's: it needs no build, so two hosts with the
+    same definitions (the whole chain) agree on it. A root's is its build key. It is null in the
+    manifest of a build whose definition changed since (the import is then stale).
+  - **`image import <file>`** (the qcow2 or its manifest) makes it this host's current build:
+    `<key>.qcow2` in `images/<name>/<arch>/`, a `meta.yml` with `imported: {at, from, sha256,
+    definition_key}`, the root's key in `keys/` when this host has none. Refused (65) on a bad
+    checksum, a missing manifest, another `--arch`, an ISO root whose key here differs, and a
+    definition key that is not this host's (or no definition here); `-f` imports it stale
+    (`imported.definition_key: null`), so a machine's `up` builds it here. A disk with that key
+    already there is recorded, never written again. `--move` (push and pull) empties the inbox.
+  - **An imported build is current while its definition key is** (`build_imported_current`,
+    `build_is_current`): `build_one` returns before building its parents, `image list` and
+    `show` say built. Its record has no `parent:` (the export is flat), so `prune` and
+    `dependents_of_disk` treat it as a root.
+  - **`image push <image> <host>` / `pull <image> <host>`** are export + a transport's `put`, and
+    a transport's `get` + import. A transport `<t>` is `xfer_<t>_put <place> <manifest>` and
+    `xfer_<t>_get <place> <image> <arch> <dir>` (prints the manifest); the place's form picks it
+    (`xfer_kind`): a plain name is an ssh host (the tailnet name), `s3://` (R2) and `oci://` (an
+    RWS registry, oras) are documented stubs (69). ssh: `rsync --partial --compress` over
+    `$PMM_SSH` into the far side's `$PMM_CACHE_HOME/inbox` (`image import --inbox` prints it),
+    then `pmm image import --move` there; pull runs `pmm --json image export -c` there and
+    copies back. A push whose build the far side has (`image show --json`) copies nothing. The
+    far pmm is `$PMM_REMOTE_PMM` with `$PMM_REMOTE_PATH` before PATH (a non-interactive ssh
+    shell has no rc). Tests replace `PMM_SSH` with `tests/stubs/fake-remote-ssh` (a second HOME).
 - **Access is by key only.** Each root image has its own ed25519 key in `$PMM_DATA_HOME/keys/`
   (an ISO image has it in the image; a cloud image's is given by the seed at each boot);
   the user's password is locked unless `user.password_hash` is set. ssh is forwarded on
@@ -791,7 +821,8 @@ machines/images/<name>/
   boot, as at a machine's with `disk:`; one installed from an ISO gets a note, and a provision
   step grows its partitions.
 - **Where things are**: builds in `$PMM_DATA_HOME/images/<name>/<arch>/`, keys in
-  `$PMM_DATA_HOME/keys/<name>/`, exports in `$PMM_DATA_HOME/exports/`, build workspaces and logs
+  `$PMM_DATA_HOME/keys/<name>/`, exports in `$PMM_DATA_HOME/exports/`, pushed and pulled files
+  waiting for their import in `$PMM_CACHE_HOME/inbox/`, build workspaces and logs
   in `$PMM_STATE_HOME/{build,logs}`, ISOs in anfs's store (`lib/anfs/iso.sh`). Settings that are
   only about images are `PMM_IMAGE_*` (`PMM_IMAGE_INSTALL_TIMEOUT`, `PMM_IMAGE_SSH_TIMEOUT`).
 - **Out of scope:** deploying to hypervisors or clouds (Proxmox, AWS). pmm's job with an image
