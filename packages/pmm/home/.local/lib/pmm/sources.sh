@@ -51,6 +51,11 @@ mach_names_load() {
     [[ -n "${PMM_NAME_ID[$n]:-}" ]] || PMM_NAME_ID[$n]="$id"
   done < <(all_ids)
 }
+# The source that defines <id>: its alias for a source's definition; nothing for a local, a
+# project's or a run machine
+mach_source_of() {
+  mach_is_run "$1" || mach_is_file "$1" || [[ "${1%%/*}" == "$PMM_LOCAL_SOURCE" || "$1" != */* ]] || echo "${1%%/*}"
+}
 # The machine name of a catalog definition
 mach_named() { echo "${PMM_ID_NAME[$1]:-$(mach_instance "$1")}"; }
 # The definition that has the machine name <name>; false for none
@@ -102,7 +107,7 @@ mach_find() {
     anfs_debug "$spec: a project's machine, ${M_ID:-an orphan} ($(file_of "$spec"))"
     return 0
   fi
-  mach_exists "$spec" || anfs_die_next "pmm list" "machine '$spec' not found"
+  mach_exists "$spec" || anfs_die_next "pmm list" "machine '$spec' not found$(anfs_inactive_hint "$spec")"
   [[ "$(state_get "$spec" '.settings | tag')" != '!!map' ]] || M_ID="$PMM_RUN_SOURCE/$spec"
 }
 

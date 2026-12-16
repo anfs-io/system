@@ -174,7 +174,8 @@ cmd_validate() {
   else
     for spec in "$@"; do
       if [[ -n "$PMM_PROJECT" && "$spec" != */* ]] && project_has "$spec"; then id=$(project_mid "$spec")
-      else id=$(canon "$spec") || anfs_die_next "pmm list" "machine '$spec' is not defined"
+      elif [[ "$spec" != */* ]] && id=$(mach_owner "$spec"); then :     # a machine's name: lgat-solana
+      else id=$(canon "$spec") || anfs_die_next "pmm list" "machine '$spec' is not defined$(anfs_inactive_hint "$spec")"
       fi
       ids+=("$id")
     done

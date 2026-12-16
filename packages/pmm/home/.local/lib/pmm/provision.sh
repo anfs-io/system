@@ -176,7 +176,9 @@ provision_steps() {
 # machine's first up (state.yml's provisioned: says when), and again with `pmm provision` or
 # `up --provision`: in the running machine, through the same provisioners and contract as an
 # image's steps. A provisioner is told what the machine is on (ANFS_IMAGE_*, ANFS_IMAGE_DIR being
-# the machine's directory) and ANFS_MACHINE_NAME, and runs there.
+# the machine's directory), ANFS_MACHINE_NAME, and ANFS_MACHINE_SOURCE: the source that defines
+# it (lgat for lgat/solana; empty for a local, a project's or a run machine). The anfs provisioner
+# installs that source in the guest by default (anfs-j9p7).
 
 # <id>'s steps, one per line: <provisioner> TAB <path as written> TAB <path>. A step that is not
 # a one-key map is <error> TAB <what it is>.
@@ -238,7 +240,8 @@ mach_provision() {
   PROV_DIR=$(mach_base "$id")
   PROV_ENV=("ANFS_IMAGE_NAME=${image#*/}" "ANFS_IMAGE_ARCH=$(state_get "$name" .arch)" "ANFS_IMAGE_BACKEND=$backend"
             "ANFS_IMAGE_DISTRO=$distro" "ANFS_IMAGE_USER=$(state_get "$name" .user)" "ANFS_IMAGE_DIR=$PROV_DIR"
-            "ANFS_IMAGE_FILES=" "ANFS_MACHINE_NAME=${name##*/}" "${GUEST_ENV[@]}")
+            "ANFS_IMAGE_FILES=" "ANFS_MACHINE_NAME=${name##*/}" "ANFS_MACHINE_SOURCE=$(mach_source_of "$id")"
+            "${GUEST_ENV[@]}")
   # the machine's environment: (Compose's), after pmm's own so it cannot hide them
   local e
   while IFS= read -r e; do

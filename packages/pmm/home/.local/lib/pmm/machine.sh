@@ -569,8 +569,8 @@ cmd_show() {
   local -a items=()
   mach_find "$1"
   name="$M_NAME" id="$M_ID"
+  # the machine's name (lgat-solana); its definition (lgat/solana) is Definition's source
   machine="$name"
-  if [[ -n "$id" ]] && ! mach_is_run "$id" && ! mach_is_file "$id"; then machine="$(mach_src "$id")/$name"; fi
   st=$(mach_state "$name")
   [[ -n "$id" || "$name" != */* ]] || { [[ "$st" == running ]] && st="running, orphan" || st=orphan; }
   anfs_field machine "$machine"

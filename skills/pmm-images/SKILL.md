@@ -30,7 +30,7 @@ has it; `source/name` picks one (`pmm image list` shows the shadowed ones):
 
 1. `local`: `~/.config/pmm/machines/images/<name>/` (`$PMM_IMAGES_HOME`), not in git
 2. every anfs source with a `machines/images/` directory, in anfs's order: `user.yml` entries,
-   then `system.yml` (`core` ships `debian-13` and `fedora-44`, and their ISO installs `-netinst`; the anfs-dev source adds `anfs-dev` and
+   then `system.yml` (`core` ships `debian-13` and `fedora-44`, and their ISO installs `-netinst`; `stack` ships images by capability, `solana-dev` and `rails-dev`, for the machines an organization's source defines; the anfs-dev source adds `anfs-dev` and
    `anfs-test-macos`). A source with `active: false` in those lists is passed over by a plain
    name: only `source/name` reaches its images (`lgat/solana-dev`)
 
@@ -177,8 +177,13 @@ that runs it. pmm ships two:
 
   Those four keys are all there are: `validate` refuses any other (a misspelt `sources:` would
   silently be `pushed`). The guest gets the sources its lists name: `system.yml`'s (core,
-  stack) and those `repo:`'s `user.yml` names. Without `repo:` that is the system sources only,
-  so a step whose `packages:` come from another source needs a `repo:` that lists it.
+  stack) and those `repo:`'s `user.yml` names. Without `repo:` an image's step gets the system
+  sources only. A **machine's** step (`provision: [{anfs: x.anfs}]` in a source's
+  machine.yml) also gets the source that defines it, by convention (`lgat/solana`: lgat): the
+  provisioner writes the guest's `user.yml` with it, and host mode copies only it and the
+  system sources. `sources: [cnfs]` (host mode) or `sources: {pushed: [cnfs]}` names the user
+  sources instead, `[]` none. The person's own source (the one `~/.config/anfs/user.yml` links
+  into) goes in no VM: left out by convention, refused when named (anfs-j9p7).
 
 A `.sh` step:
 

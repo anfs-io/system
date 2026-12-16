@@ -348,10 +348,21 @@ git_source() {
   echo one > "$T/srcs/$1/f"
   commit "$1" one
 }
+# A git source in the system list (core and stack's place): what every guest gets
+git_sys_source() {
+  mkdir -p "$T/srcs/$1"
+  ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
+  [[ -f "$HOME/.config/anfs/system.yml" ]] || echo 'sources:' > "$HOME/.config/anfs/system.yml"
+  printf '  %s: {url: "%s"}\n' "$1" "$T/srcs/$1" >> "$HOME/.config/anfs/system.yml"
+  git -C "$T/srcs/$1" init -q
+  echo one > "$T/srcs/$1/f"
+  commit "$1" one
+}
 commit() { git -C "$T/srcs/$1" add -A && git -C "$T/srcs/$1" -c user.name=t -c user.email=t@t commit -q -m "$2"; }
 
 @test "the anfs step, host mode: the key changes when a source gains a commit, or a change; pushed mode's does not" {
-  git_source s1
+  git_sys_source s1
+  git_source u1     # a user source: an image's guest gets none, so it is not in the key
   d="$PMM_IMAGES_HOME/d"
   echo 'sources: host' > "$d/provision/50-toolkit.anfs"
   load_images
@@ -366,8 +377,10 @@ commit() { git -C "$T/srcs/$1" add -A && git -C "$T/srcs/$1" -c user.name=t -c u
   commit s1 two
   k3=$(build_key local/d arm64)
   [ "$k3" != "$k2" ] && [ "$k3" != "$k1" ]
+  echo two > "$T/srcs/u1/f"; commit u1 two
+  [ "$(build_key local/d arm64)" = "$k3" ]
   # another source is another build
-  git_source s2
+  git_sys_source s2
   [ "$(build_key local/d arm64)" != "$k3" ]
   # pushed: the guest clones them, so what the host has is not part of it
   echo 'sources: pushed' > "$d/provision/50-toolkit.anfs"
@@ -377,11 +390,12 @@ commit() { git -C "$T/srcs/$1" add -A && git -C "$T/srcs/$1" -c user.name=t -c u
   echo 'sources: sideways' > "$d/provision/50-toolkit.anfs"
   run cmd_image_validate d
   [ "$status" -ne 0 ]
-  [[ "$output" == *"provision/50-toolkit.anfs: anfs: 50-toolkit.anfs: sources must be host or pushed, not 'sideways'"* ]]
+  [[ "$output" == *"provision/50-toolkit.anfs: anfs: 50-toolkit.anfs: sources must be host or pushed (or a list of sources), not 'sideways'"* ]]
 }
 
 @test "the anfs provisioner: runs on the host, and reaches the guest only through what it is given" {
-  git_source s1
+  git_sys_source s1
+  git_source u1     # a user source the step does not ask for: never copied
   # a guest that is not ssh: the two command lines log what they are asked, and answer for ~u
   printf '%s\n' '#!/bin/sh' 'echo "exec $*" >> "$FIX/guest"' 'case "$*" in "sh -c echo ~u") echo /home/u ;; su*) cat > "$FIX/script" ;; esac' > "$T/gexec"
   printf '%s\n' '#!/bin/sh' 'echo "push $*" >> "$FIX/guest"' > "$T/gpush"
@@ -399,21 +413,24 @@ commit() { git -C "$T/srcs/$1" add -A && git -C "$T/srcs/$1" -c user.name=t -c u
   run anfs run "$T/50-kit.anfs"
   echo "$output"; cat "$FIX/guest" "$FIX/script"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"copying source s1"*"anfs install (host: stack/zsh stack/git)"* ]]
+  [[ "$output" == *"copying source s1"*"anfs install (host; sources: s1; stack/zsh stack/git)"* ]]
+  [[ "$output" != *"copying source u1"* ]]
   src=$(cd "$T/srcs/s1" && pwd -P)
   [ "$(cat "$FIX/guest")" = "exec sh -c echo ~u
 push $src /home/u/.local/share/anfs/host-sources/s1
 exec chown -R u: /home/u/.local
 exec su -l u -c bash -l -s" ]
-  # install.sh links what the lists name from the copies (--sources): no user.list is written,
-  # which would be in the way of a repo's own (the --repo pattern: rws/anfs, user/anfs)
+  # install.sh links what the lists name from the copies (--sources): no user list is written for
+  # a guest that gets no user source, which would be in the way of a repo's own (the --repo
+  # pattern: rws/anfs, user/anfs)
   grep -qx "bash '/home/u/.local/share/anfs/host-sources/core/install.sh' --sources '/home/u/.local/share/anfs/host-sources' --repo 'git@x:me/dots.git' 'stack/zsh' 'stack/git'" "$FIX/script"
   not grep -q 'user.list' "$FIX/script"
+  not grep -q 'user.yml' "$FIX/script"
   # repo: naming a host source is its copy, so an unpushed repo is what the guest gets
-  printf 'sources: host\nrepo: s1\n' > "$T/50-kit.anfs"
+  printf 'sources: host\nrepo: u1\n' > "$T/50-kit.anfs"
   run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
-  grep -qx "bash '/home/u/.local/share/anfs/host-sources/core/install.sh' --sources '/home/u/.local/share/anfs/host-sources' --repo '/home/u/.local/share/anfs/host-sources/s1'" "$FIX/script"
+  grep -qx "bash '/home/u/.local/share/anfs/host-sources/core/install.sh' --sources '/home/u/.local/share/anfs/host-sources' --repo '/home/u/.local/share/anfs/host-sources/u1'" "$FIX/script"
   printf 'sources: host\nrepo: git@x:me/dots.git\npackages: [stack/zsh, stack/git]\n' > "$T/50-kit.anfs"
   : > "$FIX/guest"
   [ "$(head -n1 "$FIX/script")" = 'set -euo pipefail' ]
@@ -444,6 +461,96 @@ exec su -l u -c bash -l -s" ]
   run anfs run "$T/50-kit.anfs"
   [ "$status" -ne 0 ]
   [[ "$output" == *"the guest has no user 'u'"* ]]
+}
+
+@test "the anfs provisioner, what goes inside: a machine's source by convention, sources: overrides, never the person's own (anfs-j9p7)" {
+  git_sys_source core
+  git_sys_source stack
+  git_source lgat
+  git_source cnfs
+  git_source me
+  # the person's own source: the user list is a link into its packages/anfs (rjayroach/anfs's way)
+  own="$T/srcs/me/packages/anfs/home/.config/anfs"
+  mkdir -p "$own"
+  printf 'sources:\n  me: {url: "%s"}\n  lgat: {url: "git@github.com:lgat-io/anfs", active: false}\n  cnfs: {url: "%s", active: false}\n' \
+    "$T/srcs/me" "$T/srcs/cnfs" > "$own/user.yml"
+  rm -f "$HOME/.config/anfs/user.list"
+  ln -s "$own/user.yml" "$HOME/.config/anfs/user.yml"
+  printf '%s\n' '#!/bin/sh' 'echo "exec $*" >> "$FIX/guest"' 'case "$*" in "sh -c echo ~u") echo /home/u ;; su*) cat > "$FIX/script" ;; esac' > "$T/gexec"
+  printf '%s\n' '#!/bin/sh' 'echo "push $*" >> "$FIX/guest"' > "$T/gpush"
+  chmod +x "$T/gexec" "$T/gpush"
+  mkdir -p "$T/work"
+  anfs() { env ANFS_IMAGE_GUEST_EXEC="$T/gexec" ANFS_IMAGE_GUEST_PUSH="$T/gpush" ANFS_IMAGE_GUEST_TRANSPORT=buildah \
+    ANFS_IMAGE_USER=u ANFS_IMAGE_WORK="$T/work" ANFS_MACHINE_NAME=lgat-solana "$PMM_LIB_DIR/provisioners/anfs" "$@"; }
+  pushes() { sed -n 's|^push [^ ]* /home/u/.local/share/anfs/host-sources/||p' "$FIX/guest" | paste -sd' ' -; }
+  # a machine lgat defines: lgat, with core and stack; not cnfs, not me
+  printf 'sources: host\n' > "$T/50-kit.anfs"
+  : > "$FIX/guest"
+  ANFS_MACHINE_SOURCE=lgat run anfs run "$T/50-kit.anfs"
+  echo "$output"; cat "$FIX/script"
+  [ "$status" -eq 0 ]
+  [ "$(pushes)" = "lgat core stack" ]
+  [[ "$output" == *"anfs install (host; sources: core stack lgat)"* ]]
+  grep -qx '  lgat: {url: "/home/u/.local/share/anfs/host-sources/lgat"}' "$FIX/script"
+  not grep -q 'cnfs\|  me:' "$FIX/script"
+  grep -q 'anfs/user.yml' "$FIX/script"
+  ANFS_MACHINE_SOURCE=lgat run anfs fingerprint "$T/50-kit.anfs"
+  [ "$(cut -d' ' -f1 "$T/work/sources" | paste -sd' ' -)" = "lgat core stack" ]
+  # the script writes the list in a guest, unless it is a repo:'s link
+  g="$T/guest-home"; mkdir -p "$g"
+  HOME="$g" XDG_CONFIG_HOME= bash -c "$(sed -n '/^f=/,/^fi$/p' "$FIX/script")"
+  yq -r '.sources | keys | .[]' "$g/.config/anfs/user.yml" | grep -qx lgat
+  # pushed: the guest clones lgat from its url
+  printf 'sources: pushed\n' > "$T/50-kit.anfs"
+  : > "$FIX/guest"
+  ANFS_MACHINE_SOURCE=lgat run anfs run "$T/50-kit.anfs"
+  [ "$status" -eq 0 ]
+  [ -z "$(pushes)" ]
+  grep -qx '  lgat: {url: "git@github.com:lgat-io/anfs"}' "$FIX/script"
+  # ...but not a source the host has at a local path
+  ANFS_MACHINE_SOURCE=cnfs run anfs run "$T/50-kit.anfs"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"cnfs is at a local path on this host"*"sources: {host: [cnfs]}"* ]]
+  # sources: overrides: a list (host mode), a one-key map, none
+  printf 'sources: [cnfs]\n' > "$T/50-kit.anfs"
+  : > "$FIX/guest"
+  ANFS_MACHINE_SOURCE=lgat run anfs run "$T/50-kit.anfs"
+  [ "$status" -eq 0 ]
+  [ "$(pushes)" = "cnfs core stack" ]
+  printf 'sources: {pushed: [lgat]}\n' > "$T/50-kit.anfs"
+  run anfs run "$T/50-kit.anfs"
+  [ "$status" -eq 0 ]
+  grep -qx '  lgat: {url: "git@github.com:lgat-io/anfs"}' "$FIX/script"
+  printf 'sources: []\n' > "$T/50-kit.anfs"
+  : > "$FIX/guest"
+  ANFS_MACHINE_SOURCE=lgat run anfs run "$T/50-kit.anfs"
+  [ "$status" -eq 0 ]
+  [ "$(pushes)" = "core stack" ]
+  not grep -q 'user.yml' "$FIX/script"
+  # the person's own source goes in no VM: by convention it is left out, named it is refused
+  printf 'sources: host\n' > "$T/50-kit.anfs"
+  : > "$FIX/guest"
+  ANFS_MACHINE_SOURCE=me run anfs run "$T/50-kit.anfs"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"me is your own source: it goes in no VM"* ]]
+  [ "$(pushes)" = "core stack" ]
+  printf 'sources: [me]\n' > "$T/50-kit.anfs"
+  run anfs run "$T/50-kit.anfs"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"me is your own source: it goes in no VM"* ]]
+  printf 'sources: [nope]\n' > "$T/50-kit.anfs"
+  run anfs fingerprint "$T/50-kit.anfs"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"nope is not one of this host's sources"* ]]
+  printf 'sources: {sideways: [lgat]}\n' > "$T/50-kit.anfs"
+  run anfs fingerprint "$T/50-kit.anfs"
+  [ "$status" -ne 0 ]
+  # an image's step (no machine) gets no user source
+  printf 'sources: host\n' > "$T/50-kit.anfs"
+  : > "$FIX/guest"
+  run anfs run "$T/50-kit.anfs"
+  [ "$status" -eq 0 ]
+  [ "$(pushes)" = "core stack" ]
 }
 
 @test "tart: the steps are root through an askpass helper pmm installs first and removes after the last" {

@@ -369,6 +369,20 @@ lab-zed source/lab" ]
   [[ "$output" == *"depends_on: a cycle through"* ]]
 }
 
+@test "provision: a source's machine is told its name, <source>-<name>, and its source (anfs-j9p7)" {
+  fix_provisioner
+  add_source lab
+  machine "$T/srcs/lab/machines/box" "$(printf 'image: deb\nprovision: [{fix: box.fix}]')"
+  : > "$T/srcs/lab/machines/box/box.fix"
+  load_machines
+  run cli_call up lab/box
+  echo "$output"
+  [ "$status" -eq 0 ]
+  grep -qx "ANFS_MACHINE_NAME=lab-box" "$FIX/env.box.fix"
+  grep -qx "ANFS_MACHINE_SOURCE=lab" "$FIX/env.box.fix"
+  [ "$(mach_source_of local/web)" = "" ] && [ "$(mach_source_of -/web)" = "" ] && [ "$(mach_source_of lab/box)" = lab ]
+}
+
 @test "adoption: a machine made under the project's old name is renamed in list -a and ps -a; up adopts it once it is stopped" {
   project "$P" "machines: {web: {image: deb}}"
   in_dir "$P"
@@ -517,6 +531,7 @@ lab-zed source/lab" ]
   [ "$(cat "$FIX/runs")" = "$real $real/steps/one.fix
 $real $real/two.fix" ]
   grep -qx "ANFS_MACHINE_NAME=web" "$FIX/env.one.fix"
+  grep -qx "ANFS_MACHINE_SOURCE=" "$FIX/env.one.fix"     # a project's machine: no source
   grep -qx "ANFS_IMAGE_NAME=deb" "$FIX/env.one.fix"
   grep -qx "ANFS_IMAGE_DIR=$real" "$FIX/env.one.fix"
   grep -qx "ANFS_IMAGE_GUEST_TRANSPORT=ssh" "$FIX/env.one.fix"

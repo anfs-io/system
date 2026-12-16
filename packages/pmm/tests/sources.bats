@@ -63,6 +63,9 @@ setup() {
   mach_find lgat-solana; [ "$M_ID" = lgat/lgat-solana ]
   run cmd_validate cnfs/rails
   [ "$status" -eq 0 ]
+  run cmd_validate cnfs-rails
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"cnfs/rails ok"* ]]
   run cmd_validate cnfs/bad
   [ "$status" -ne 0 ]
   [[ "$output" == *"name: 'images'"* ]]
@@ -79,6 +82,26 @@ setup() {
   run complete_machine
   grep -qx lgat-rails <<< "$output"; grep -qx cnfs-rails <<< "$output"; grep -qx cnfs/rails <<< "$output"
   not grep -q lgat-lgat-solana <<< "$output"
+}
+
+@test "naming: an inactive source's machine by its full name or its machine name, never a bare name (anfs-j9p7, anfs-xe2c)" {
+  mkdir -p "$T/srcs/lgat/machines/solana"
+  ln -sfn "$T/srcs/lgat" "$HOME/.local/share/anfs/sources/lgat"
+  printf 'sources:\n  lgat: {url: "%s", active: false}\n' "$T/srcs/lgat" > "$HOME/.config/anfs/user.yml"
+  machine "$T/srcs/lgat/machines/solana" "image: deb"
+  load_machines
+  mach_find lgat/solana;  [ "$M_ID" = lgat/solana ] && [ "$M_NAME" = lgat-solana ]
+  mach_find lgat-solana;  [ "$M_ID" = lgat/solana ]
+  run mach_find solana
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"lgat/solana: in an inactive source"* ]]
+  run cmd_validate lgat-solana
+  [ "$status" -eq 0 ]
+  PMM_INSTALL=create run cli_call install lgat/solana
+  [ "$status" -eq 0 ]
+  mach_exists lgat-solana
+  run cli_call show lgat-solana
+  [ "${lines[0]}" = "Name: lgat-solana" ]
 }
 
 @test "sizes: the higher-priority source wins by name; a setting is the machine's, then the size's" {
