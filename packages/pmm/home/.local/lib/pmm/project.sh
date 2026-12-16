@@ -294,7 +294,7 @@ mach_flat() {
 mach_from() {
   local name="$1" id="${2-}"
   if [[ "$name" == */* ]]; then file_of "$name"; return 0; fi
-  [[ $# -ge 2 ]] || id=$(canon "$name" 2>/dev/null) || id=""
+  [[ $# -ge 2 ]] || id=$(mach_owner "$name") || id=""
   case "$id" in
     "") ;;
     "$PMM_RUN_SOURCE"/*) ;;

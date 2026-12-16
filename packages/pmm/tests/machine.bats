@@ -343,12 +343,12 @@ teardown() {
   cli_call run deb --name web1 --no-start >/dev/null
   PMM_INSTALL=create cli_call install db mine >/dev/null
   cli_call "snapshot create" web1 s1 >/dev/null
-  [ "$(held deb)" = "db mine web1 web1@s1" ]
+  [ "$(held deb)" = "acme-db mine web1 web1@s1" ]
   run cli_call remove -y web1 db mine
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Removed web1"* ]]
-  [[ "$output" == *"Removed db (still defined by acme)"* ]]
+  [[ "$output" == *"Removed acme-db (still defined by acme)"* ]]
   [[ "$output" == *"Removed mine (still defined by local)"* ]]
   [ -z "$(held deb)" ]
   [ ! -d "$PMM_DATA_HOME/machines/web1" ] && [ ! -d "$PMM_DATA_HOME/snapshots/web1" ]

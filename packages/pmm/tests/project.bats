@@ -257,13 +257,13 @@ $PMM_PROJECT/web running $PMM_PROJECT_FILE" ]
   ANFS_JSON=true run cli_call list -a
   [ "$(yq -p json -r '.[] | .machine + " " + .status + " " + .from' <<< "$output")" = "$PMM_PROJECT/idle defined $PMM_PROJECT_FILE
 $PMM_PROJECT/web running $PMM_PROJECT_FILE
-local/web defined local
-lab/zed running source/lab" ]
+lab/zed running source/lab
+local/web defined local" ]
   ANFS_JSON=true run cli_call ps
   [ "$(yq -p json -r '.[] | .name + " " + .from' <<< "$output")" = "$PMM_PROJECT/web $PMM_PROJECT_FILE" ]
   ANFS_JSON=true run cli_call ps -a
   [ "$(yq -p json -r '.[] | .name + " " + .from' <<< "$output" | LC_ALL=C sort)" = "$PMM_PROJECT/web $PMM_PROJECT_FILE
-zed source/lab" ]
+lab-zed source/lab" ]
   id="$PMM_PROJECT/web" file="$PMM_PROJECT_FILE"
   # outside any project: every machine, as before
   cd "$T"; load_machines
@@ -285,7 +285,7 @@ zed source/lab" ]
   [ "$status" -eq 0 ]
   not mach_exists "$id"
   [ ! -e "$PMM_DATA_HOME/machines/${id%/*}" ]
-  [ "$(held deb)" = zed ]
+  [ "$(held deb)" = lab-zed ]
   # in its new place it is the same project (the directory's name): its machines follow it
   in_dir "$T/moved/app"
   [ "$PMM_PROJECT" = "${id%/*}" ]

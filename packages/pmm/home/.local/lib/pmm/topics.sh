@@ -21,11 +21,15 @@ made. `pmm show` prints a machine's settings (`--json`: as keys): keeping one
 that was run is writing them into machines/<name>/machine.yml (pmm help
 definition).
 
-A <machine> is `name` or `source/name`. A plain name resolves to the
-highest-priority source that defines it: local ($PMM_MACHINES_HOME), then the
-anfs sources in order. The name alone is the machine: its disk, its
-snapshots, what `up` and `shell` act on. In a project (pmm help projects) a
-plain name is the file's machine first.
+A machine's name is its disk, its snapshots, what `up` and `shell` act on.
+A source's definition makes the machine <source>-<name> (lgat/solana is
+lgat-solana; a directory already named lgat-... is not prefixed again), a
+local one ($PMM_MACHINES_HOME) its plain name, and machine.yml's name: any
+name. A <machine> is that name, `source/name`, or a plain definition name,
+which resolves to the highest-priority source that defines it: local, then
+the anfs sources in order. A name is one machine: of two definitions that
+give one name, the lower-priority one is shadowed. In a project (pmm help
+projects) a plain name is the file's machine first.
 
 A machine runs from an image's build, the way an instance runs from an AMI:
 any number per image, each on the build it was created from until `pmm
@@ -134,6 +138,8 @@ machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME:
     #cloud-config      image's machines: pmm help user-data); a map, or a
     packages: [git]    file's path, too
   arch: arm64          default: the host's
+  name: lgat-dev       a source's machine's name, instead of <source>-<name>
+                       (pmm help machines); not in a pmm.yml
   gui: window          a screen at up: window (qemu's or tart's), vnc (qemu:
                        VNC on 127.0.0.1; tart: the guest's Screen Sharing,
                        vnc://<address>), or none, the default. `up --gui` /

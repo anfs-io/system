@@ -445,9 +445,14 @@ machines/images/<name>/        an image: image.yml and everything its build read
   the guest mounts it there over ssh; tart's `--dir` puts it under `/Volumes/My Shared Files/<tag>`
   and pmm links GUEST to that (`_tart_link_volumes`, with the boot account's sudo).
 
-- **A name is one machine.** A definition is `source/name`; the name alone is the disk, the
-  snapshots and the runtime record, so the machine `web1` is the highest-priority source's `web1`.
-  A definition a higher one shadows is listed and nothing else.
+- **A name is one machine.** A definition is `source/name`; the machine's name is the disk, the
+  snapshots and the runtime record. A source's definition makes `<source>-<name>` (`lgat/solana`
+  is `lgat-solana`, `cnfs/rails` is `cnfs-rails`: two sources' `rails` never collide), the local
+  source's (`~/.config/pmm/machines/`) its plain name, and a machine.yml's `name:` any name
+  (`mach_instance`, `sources.sh`). A directory already named `<source>-...` is not prefixed again
+  (`lgat/lgat-solana` stays `lgat-solana`). `pmm up` takes the machine's name, `source/name`, or a
+  bare name (the highest-priority source's definition). Two definitions that give one name: the
+  higher-priority one has it, the other is listed as shadowed and nothing else.
   `images` and `networks` are not machine names: `images` is the directory beside the machines,
   and `validate` and `run --name` refuse them. So is `image-...`: a tart machine is the VM
   `pmm-<name>`, and `pmm-image-...` are the builds.

@@ -64,14 +64,17 @@ own; -a, every one" --opt "-a --all: Every machine, in a project too" \
   --table "NAME:name ARCH:arch BACKEND:backend PID:pid SSH:ssh FROM:from"
 cli_cmd list "Every machine, defined, made or running
 
-Every machine, defined, made or running: MACHINE STATUS IMAGE ADDRESS
-FROM. FROM is source/<alias>, local, or a project's pmm.yml. In a
+Every machine, defined, made or running: MACHINE NAME STATUS IMAGE
+ADDRESS FROM. MACHINE is the definition (source/name), NAME the machine
+it makes: a source's is <source>-<name> (lgat/solana is lgat-solana)
+unless its machine.yml sets name:. FROM is source/<alias>, local, or a
+project's pmm.yml. In a
 project, its own machines; -a, every one, the project's first. A
 project's machine whose file is gone, moved or no longer has it is
 orphan: pmm remove <project>/<name> removes it; renamed is one made
 under the project's old name, which its pmm up adopts" --alias ls \
   --opt "-a --all: Every machine, in a project too" \
-  --table "MACHINE:machine STATUS:status IMAGE:image ADDRESS:address FROM:from"
+  --table "MACHINE:machine NAME:name STATUS:status IMAGE:image ADDRESS:address FROM:from"
 cli_cmd show "Settings, the build it is on, snapshots" --arg "machine"
 cli_cmd reset "Recreate the machine from a snapshot, or onto its image's current build
 

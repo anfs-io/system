@@ -185,13 +185,14 @@ cmd_run() {
   if [[ -z "$name" ]]; then
     [[ -n "$image" ]] || cli_usage_err "--name is required for a blank machine"
     name="${image#*/}" n=1
-    while canon "$name" >/dev/null || mach_exists "$name"; do
+    while canon "$name" >/dev/null || mach_owner "$name" >/dev/null || mach_exists "$name"; do
       n=$((n + 1))
       name="${image#*/}-$n"
     done
   fi
   mach_name_ok "$name" || die "machine names are $PMM_NAME_RULE"
   ! id=$(canon "$name") || anfs_fail 73 "$name is defined ($id): pmm up $name"
+  ! id=$(mach_owner "$name") || anfs_fail 73 "$name is $id's machine: pmm up $name"
   ! mach_exists "$name" || anfs_fail_next 73 "pmm show $name" "$name already exists"
 
   args=(image "$image" size "${CLI_OPT[size]:-}" cpus "${CLI_OPT[cpus]:-}" memory "${CLI_OPT[memory]:-}"

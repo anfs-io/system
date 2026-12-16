@@ -18,6 +18,7 @@ validate_machine() {
   yq -e 'true' "$yml" >/dev/null 2>&1 || { _v_err "$what does not parse"; return; }
   [[ "$(mach_q "$id" tag)" == "!!map" ]] || { _v_err "$what is not a map"; return; }
   mach_name_ok "${id##*/}" || _v_err "the name '${id##*/}': $PMM_NAME_RULE"
+  validate_name "$id"
 
   while IFS= read -r k; do
     [[ " $PMM_KEYS " != *" $k "* && "$k" != x-* ]] || continue
@@ -104,6 +105,22 @@ validate_volumes() {
     path=$(vol_host "$host" "$base"); path="${path%/\*}"
     [[ -d "$path" ]] || _v_warn "volumes: $path is not a directory here"
   done < <(mach_volumes "$id")
+  return 0
+}
+
+# name: a catalog definition's machine name (sources.sh, mach_instance), one no other has
+validate_name() {
+  local id="$1" t n owner
+  t=$(mach_q "$id" '.name | tag' 2>/dev/null)
+  if [[ "$t" != '!!null' && -n "$t" ]]; then
+    if mach_is_run "$id" || mach_is_file "$id"; then _v_err "name: is a source's machine's (a pmm.yml's machine is named by its key)"; return 0; fi
+    [[ "$t" == '!!str' ]] || { _v_err "name: is a machine name ($PMM_NAME_RULE)"; return 0; }
+  fi
+  mach_is_run "$id" || mach_is_file "$id" && return 0
+  n=$(mach_named "$id")
+  mach_name_ok "$n" || { _v_err "name: '$n': $PMM_NAME_RULE"; return 0; }
+  owner=$(mach_owner "$n") || owner="$id"
+  [[ "$owner" == "$id" ]] || _v_warn "the machine $n is $owner's: this definition is shadowed"
   return 0
 }
 

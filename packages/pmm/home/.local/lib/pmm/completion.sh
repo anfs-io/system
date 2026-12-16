@@ -3,8 +3,8 @@
 # quickly. They read file names only. Sourced by ~/.local/bin/pmm; functions only.
 
 # Every machine: the project's (a pmm.yml here or above: its names under machines:, read as text),
-# then the catalog's name and source/name, then the ones made: a definition gone, a project's
-# <project>/<name>
+# then the catalog's name, source/name and machine name (<source>-<name>; a name: in a machine.yml
+# is not read here), then the ones made: a definition gone, a project's <project>/<name>
 complete_machine() {
   local f name line in=false
   {
@@ -24,6 +24,7 @@ complete_machine() {
       [[ "$f" == "$PMM_MACHINES_HOME"/* ]] && continue
       f="${f%/machines/*}"
       printf '%s/%s\n' "${f##*/}" "$name"
+      [[ "$name" == "${f##*/}"-* ]] || printf '%s-%s\n' "${f##*/}" "$name"
     done
     for f in "$PMM_DATA_HOME"/machines/*/state.yml "$PMM_DATA_HOME"/machines/*/*/state.yml; do
       [[ -f "$f" ]] || continue

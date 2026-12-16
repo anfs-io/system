@@ -7,33 +7,78 @@ setup() {
   fake_build deb
 }
 
-@test "list and path: local shadows a source; a made machine is stopped; one without a definition lists" {
+@test "list and path: a source's machine is <source>-<name>; a name is one machine; one without a definition lists" {
   add_source acme
   machine "$T/srcs/acme/machines/web" "image: deb"
   machine "$T/srcs/acme/machines/db" "image: deb"
+  machine "$T/srcs/acme/machines/www" "$(printf 'image: deb\nname: web')"
   machine "$PMM_MACHINES_HOME/web" "image: deb"
   load_machines
-  mach_find web;      [ "$M_ID" = local/web ]
-  mach_find db;       [ "$M_ID" = acme/db ]
-  run mach_find acme/web
+  mach_find web;      [ "$M_ID" = local/web ];  [ "$M_NAME" = web ]
+  mach_find db;       [ "$M_ID" = acme/db ];    [ "$M_NAME" = acme-db ]
+  mach_find acme/web; [ "$M_ID" = acme/web ];   [ "$M_NAME" = acme-web ]
+  mach_find acme-web; [ "$M_ID" = acme/web ];   [ "$M_NAME" = acme-web ]
+  run mach_find acme/www
   [ "$status" -ne 0 ]
-  [[ "$output" == *"acme/web is shadowed by local/web"* ]]
+  [[ "$output" == *"acme/www is shadowed by local/web: the machine web is local/web's"* ]]
   state_write "$(state_file old)" local/deb arm64 qemu aaaaaaaaaaaaaaaa /x.qcow2 pmm /k
-  state_write "$(state_file db)" local/deb arm64 qemu aaaaaaaaaaaaaaaa /x.qcow2 pmm /k
+  state_write "$(state_file acme-db)" local/deb arm64 qemu aaaaaaaaaaaaaaaa /x.qcow2 pmm /k
   ANFS_JSON=true run cli_call list
   echo "$output"
-  [ "$(yq -p json -r '.[] | select(.machine == "local/web") | .status' <<< "$output")" = defined ]
-  [ "$(yq -p json -r '.[] | select(.machine == "acme/web") | .status' <<< "$output")" = shadowed ]
-  [ "$(yq -p json -r '.[] | select(.machine == "acme/db") | .status + " " + .image' <<< "$output")" = "stopped local/deb" ]
+  [ "$(yq -p json -r '.[] | select(.machine == "local/web") | .status + " " + .name' <<< "$output")" = "defined web" ]
+  [ "$(yq -p json -r '.[] | select(.machine == "acme/web") | .status + " " + .name' <<< "$output")" = "defined acme-web" ]
+  [ "$(yq -p json -r '.[] | select(.machine == "acme/www") | .status' <<< "$output")" = shadowed ]
+  [ "$(yq -p json -r '.[] | select(.machine == "acme/db") | .status + " " + .image + " " + .from' <<< "$output")" = "stopped local/deb source/acme" ]
   [ "$(yq -p json -r '.[] | select(.machine == "old") | .status' <<< "$output")" = stopped ]
+  [ "$(yq -p json -r '[.[] | select(.name == "acme-db")] | length' <<< "$output")" = 1 ]
   ANFS_TABLE=aligned run cli_call list
-  [[ "${lines[0]}" == "MACHINE"*"STATUS"*"IMAGE"*"ADDRESS"*"FROM" ]]
+  [[ "${lines[0]}" == "MACHINE"*"NAME"*"STATUS"*"IMAGE"*"ADDRESS"*"FROM" ]]
   run cmd_path db
+  [ "$output" = "$HOME/.local/share/anfs/sources/acme/machines/db" ]
+  run cmd_path acme-db
   [ "$output" = "$HOME/.local/share/anfs/sources/acme/machines/db" ]
   run cmd_path old
   [ "$status" -ne 0 ]
   run cli_call list --names
   [ "$status" -eq 64 ]
+}
+
+@test "naming: two sources' rails are two machines; name: and a <source>- directory; validate; run and completion" {
+  add_source lgat
+  add_source cnfs
+  machine "$T/srcs/lgat/machines/rails" "image: deb"
+  machine "$T/srcs/cnfs/machines/rails" "image: deb"
+  machine "$T/srcs/lgat/machines/lgat-solana" "image: deb"
+  machine "$T/srcs/cnfs/machines/box" "$(printf 'image: deb\nname: cnfs-dev')"
+  machine "$T/srcs/cnfs/machines/bad" "$(printf 'image: deb\nname: images')"
+  load_machines
+  [ "$(mach_named lgat/rails)" = lgat-rails ]
+  [ "$(mach_named cnfs/rails)" = cnfs-rails ]
+  [ "$(mach_named lgat/lgat-solana)" = lgat-solana ]   # what lgat's machine was made as before
+  [ "$(mach_named cnfs/box)" = cnfs-dev ]
+  mach_find lgat/rails; [ "$M_NAME" = lgat-rails ]
+  mach_find cnfs/rails; [ "$M_NAME" = cnfs-rails ]
+  mach_find rails;      [ "$M_ID" = lgat/rails ]      # a bare name: the higher-priority source's
+  mach_find cnfs-dev;   [ "$M_ID" = cnfs/box ]
+  mach_find lgat-solana; [ "$M_ID" = lgat/lgat-solana ]
+  run cmd_validate cnfs/rails
+  [ "$status" -eq 0 ]
+  run cmd_validate cnfs/bad
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"name: 'images'"* ]]
+  printf 'machines:\n  m: {image: deb, name: x}\n' > "$T/pmm.yml"
+  # a pmm.yml's machine is named by its key
+  cd "$T"; load_machines
+  run cmd_validate m
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"name: is a source's machine's"* ]]
+  rm "$T/pmm.yml"; cd "$HOME"; load_machines
+  run cli_call run deb --name cnfs-rails --no-start
+  [ "$status" -eq 73 ]
+  [[ "$output" == *"cnfs-rails is cnfs/rails's machine"* ]]
+  run complete_machine
+  grep -qx lgat-rails <<< "$output"; grep -qx cnfs-rails <<< "$output"; grep -qx cnfs/rails <<< "$output"
+  not grep -q lgat-lgat-solana <<< "$output"
 }
 
 @test "sizes: the higher-priority source wins by name; a setting is the machine's, then the size's" {
@@ -126,19 +171,19 @@ setup() {
   not grep -q qemu "$PMM_CALLS"
   PMM_INSTALL=create run cli_call install -y acme/
   [ "$status" -eq 0 ]
-  mach_exists web; mach_exists db
+  mach_exists acme-web; mach_exists acme-db
   not grep -q qemu-system "$PMM_CALLS"
   run cmd_install nope/
   [ "$status" -ne 0 ]
 }
 
-@test "completion: machines by file name, with source/name; images and sizes" {
+@test "completion: machines by file name, with source/name and <source>-<name>; images and sizes" {
   add_source acme
   machine "$T/srcs/acme/machines/web" "image: deb"
   machine "$PMM_MACHINES_HOME/mine" "image: deb"
   printf 'small: {cpus: 1}\n# a comment\nlarge:\n  cpus: 8\n' > "$T/srcs/acme/machines/sizes.yml"
   run complete_machine
-  [ "$output" = "$(printf 'mine\nweb\nacme/web')" ]
+  [ "$output" = "$(printf 'mine\nweb\nacme/web\nacme-web')" ]
   run complete_machine_spec
   [[ "$output" == *"acme/"* ]]
   run complete_image
@@ -158,7 +203,7 @@ setup() {
   run complete_network_spec
   [ "$output" = mine ]
   run complete_machine
-  [ "$output" = "$(printf 'mine\nweb\nacme/web')" ]
+  [ "$output" = "$(printf 'mine\nweb\nacme/web\nacme-web')" ]
 }
 
 @test "images and networks are machines/'s directories, never machine names" {
