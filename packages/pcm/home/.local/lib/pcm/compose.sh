@@ -52,7 +52,7 @@ compose_command() {
 
   if [[ ${#services[@]} -eq 0 ]]; then
     local w
-    for w in ${args[@]+"${args[@]}"}; do [[ "$w" == -* ]] || anfs_warn "service '$w' not found"; done
+    for w in ${args[@]+"${args[@]}"}; do [[ "$w" == -* ]] || anfs_warn "service '$w' not found$(anfs_inactive_hint "$w")"; done
     anfs_next --err "pcm list"
     return 1
   fi

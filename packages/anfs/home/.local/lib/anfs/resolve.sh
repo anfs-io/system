@@ -32,6 +32,7 @@
 #       pcm (containers, compose.yml), pmm (machines, machine.yml; machines/images, image.yml)
 #   anfs_find <dir> <spec> [min [own]]  every match: "index<TAB>origin<TAB>dir" lines
 #   anfs_id <spec> [min]              the id (origin/name) a spec names: the first match
+#   anfs_inactive_ids <name>          the ids a bare name has in the inactive sources
 #   anfs_inactive_hint <spec>         for a "not found": the inactive sources that have it
 #   anfs_source_index <origin>        its index; 9999 for none
 #   anfs_source_kdir <origin>         its directory of the kind; 1 for none
@@ -217,17 +218,26 @@ anfs_find() {
   $found
 }
 
-# For a "not found": when bare <spec> is only in inactive sources, " (<source>/<name> is in an
-# inactive source: name it in full)"; else nothing. Call anfs_sources first.
-anfs_inactive_hint() {
-  local i d ids="" marker="${ANFS_RESOLVE_MARKER:-}"
+# The ids bare <name> has in the inactive sources, one per line in priority order; nothing for a
+# qualified spec. What a bare name passes over: a tool that finds something it already made under
+# that name (pcm's service with data or containers) reaches its definition here, where a new one
+# is never looked for. Call anfs_sources first.
+anfs_inactive_ids() {
+  local i d marker="${ANFS_RESOLVE_MARKER:-}"
   [[ -n "$1" && "$1" != */* ]] || return 0
   for i in "${!ANFS_SRC_NAMES[@]}"; do
     [[ "${ANFS_SRC_ACTIVE[$i]:-true}" != true ]] || continue
     d="${ANFS_SRC_KDIRS[$i]}/$1"
     [[ -d "$d" && ( -z "$marker" || -f "$d/$marker" ) ]] || continue
-    ids+="${ids:+, }${ANFS_SRC_NAMES[$i]}/$1"
+    echo "${ANFS_SRC_NAMES[$i]}/$1"
   done
+}
+
+# For a "not found": when bare <spec> is only in inactive sources, " (<source>/<name> is in an
+# inactive source: name it in full)"; else nothing. Call anfs_sources first.
+anfs_inactive_hint() {
+  local ids
+  ids=$(anfs_inactive_ids "$1" | paste -sd, - | sed 's/,/, /g')
   [[ -z "$ids" ]] || printf ' (%s: in an inactive source, reached only by its full name)' "$ids"
 }
 

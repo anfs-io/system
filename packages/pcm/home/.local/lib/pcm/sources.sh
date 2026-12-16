@@ -16,11 +16,32 @@ svc_name()      { echo "${1#*/}"; }
 svc_src()       { echo "${1%%/*}"; }
 svc_dir()       { if is_project "$1"; then echo "$PCM_PROJECT_DIR"; else anfs_dir "$1"; fi; }
 # Resolve a service spec (name or source/name) to its id: in a project, the project's first
-# (project_canon); else the highest-priority origin that defines it. [min] searches the catalog
-# from that priority index down (dep_canon).
+# (project_canon); else the highest-priority origin that defines it; else, for a service this
+# host already has (svc_exists), its definition in an inactive source (svc_inactive). [min]
+# searches the catalog from that priority index down (dep_canon), active sources only.
 canon() {
   [[ $# -ne 1 ]] || ! project_canon "$1" || return 0
-  anfs_id "$@"
+  anfs_id "$@" && return 0
+  [[ $# -eq 1 ]] && svc_inactive "$1"
+}
+
+# The definition in an inactive source of a service named <name> that this host has: a bare name
+# passes over an inactive source (resolve.sh), so a new service is never started from one, but
+# one made before its source went inactive is still found by its name, to list, show, stop or
+# remove. The first such source in priority order; 1 for none.
+svc_inactive() {
+  local id
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    svc_exists "$id" && { echo "$id"; return 0; }
+  done < <(anfs_inactive_ids "$1")
+  return 1
+}
+
+# True when the host has service <id>: its data directory, or containers labelled with its id
+svc_exists() {
+  [[ -d "$PCM_VOLUMES_HOME/$(svc_name "$1")" ]] && return 0
+  [[ -n "$(podman ps -aq --filter "label=$PCM_LABEL_ID=$1" 2>/dev/null)" ]]
 }
 all_ids()       { anfs_ids; }
 effective_ids() { anfs_effective_ids; }
@@ -59,7 +80,7 @@ is_service() {
 # The id a service spec names, or exit 1 saying it is not there, as pmm's mach_find does
 # Usage: id=$(svc_find <spec>) || return 1
 svc_find() {
-  canon "${1:-}" || anfs_fail_next 1 "pcm list" "service '${1:-}' not found"
+  canon "${1:-}" || anfs_fail_next 1 "pcm list" "service '${1:-}' not found$(anfs_inactive_hint "${1:-}")"
 }
 
 # Where a definition is from, as pmm's FROM says it: local, or source/<alias>
@@ -84,16 +105,23 @@ svc_volumes() {
 # container.yml's (- without one); FROM is local or source/<alias>, as in pmm list; --json also
 # has its description, upstream, license, url, memory. STATUS: running or stopped when that
 # definition's containers exist (from the io.pcm.id label), shadowed when a higher-priority
-# source defines the name. Blank STATUS if podman is unreachable; list never fails on it.
+# source defines the name, inactive when its source is inactive and no active one defines the
+# name (a bare name does not reach it: pcm up <source>/<name>). A service the host has (its data,
+# its containers) that no source defines is listed too, by its id or its name, undefined. Blank
+# STATUS if podman is unreachable; list never fails on it, nor on any one row.
 # A tool that wants the names reads `pcm list --json` (lib/anfs/table.sh).
 cmd_list() {
-  local id winner
+  local id winner catalog=false
 
   local -a ids=()
+  local -A win=() named=()
   if [[ -z "$PCM_PROJECT" || "${CLI_OPT[all]:-false}" == true ]]; then
-    while IFS= read -r id; do ids+=("$id"); done < <(all_ids)
+    catalog=true
+    while IFS= read -r id; do ids+=("$id"); named[$(svc_name "$id")]=1; done < <(all_ids)
+    # The one each bare name reaches, looked up once: never a lookup per row that can fail it
+    while IFS= read -r id; do win[$(svc_name "$id")]="$id"; done < <(effective_ids)
   fi
-  if [[ ${#ids[@]} -eq 0 && -z "$PCM_PROJECT" ]]; then
+  if [[ ${#ids[@]} -eq 0 && -z "$PCM_PROJECT" ]] && ! compgen -G "$PCM_VOLUMES_HOME/*/" >/dev/null; then
     echo "No services found; add a source with: anfs src add <git-url> [alias]" >&2
     anfs_table < /dev/null
     return 0
@@ -115,21 +143,42 @@ cmd_list() {
   # One row per definition, its sort key first (name, then priority index: anfs_sorted); the
   # manifest's fields after the status. The columns are the command's (cli_cmd --table): the
   # patterns, the filters and --sort are the standard list flags (lib/anfs/table.sh)
-  local i status
+  local i status name word d
+  local -A listed=()
   {
   project_list_rows
   for i in "${!ids[@]}"; do
-    id="${ids[$i]}"
-    winner=$(canon "$(svc_name "$id")")
+    id="${ids[$i]}" name=$(svc_name "${ids[$i]}")
+    winner="${win[$name]:-}"
+    [[ -z "$PCM_PROJECT" ]] || ! project_canon "$name" >/dev/null || winner="$PCM_FILE_SOURCE/$PCM_PROJECT"
     status=""
     case "$states" in
       *" $id=running "*) status=running ;;
       *" $id=stopped "*) status=stopped ;;
     esac
-    [[ "$winner" != "$id" ]] && status="${status:+$status, }shadowed"
-    manifest_fields "$id"
-    anfs_row "1$(svc_name "$id") $(printf '%04d' "$i")" "$id" "$status" "${MANIFEST[0]}" "$(svc_from "$id")" "${MANIFEST[@]:1}"
+    word=""
+    if [[ -z "$winner" ]]; then word=inactive
+    elif [[ "$winner" != "$id" ]]; then word=shadowed
+    fi
+    [[ -z "$word" ]] || status="${status:+$status, }$word"
+    manifest_fields "$id" || MANIFEST=("" "" "" "" "" "" "")
+    anfs_row "1$name $(printf '%04d' "$i")" "$id" "$status" "${MANIFEST[0]}" "$(svc_from "$id")" "${MANIFEST[@]:1}"
   done
+  if $catalog; then
+    # What the host has that no source defines: containers by their id, then data by its name
+    for word in $states; do
+      id="${word%=*}" name=$(svc_name "${word%=*}")
+      ! is_project "$id" && [[ -z "${named[$name]:-}" && -z "${listed[$name]:-}" ]] || continue
+      listed[$name]=1
+      anfs_row "1$name 9999" "$id" "${word#*=}, undefined" "" ""
+    done
+    for d in "$PCM_VOLUMES_HOME"/*/; do
+      [[ -d "$d" ]] || continue
+      name=$(basename "$d")
+      [[ -z "${named[$name]:-}" && -z "${listed[$name]:-}" ]] || continue
+      anfs_row "1$name 9999" "$name" undefined "" ""
+    done
+  fi
   } | anfs_sorted | anfs_table
 }
 

@@ -125,7 +125,11 @@ cmd_show() {
   local name dir winner other containers="" reachable=true
   name=$(svc_name "$id")
   dir=$(svc_dir "$id")
-  winner=$(canon "$name")
+  # inactive: no bare name reaches its definition, only an inactive source has the name (canon's
+  # svc_inactive finds it once the host has it)
+  local inactive=false
+  winner=$(canon "$name") || winner=""
+  if ! project_canon "$name" >/dev/null && ! anfs_id "$name" >/dev/null; then inactive=true; fi
   containers=$(pcm_containers) || reachable=false
 
   local -a deps=() users=() others=()
@@ -147,7 +151,9 @@ cmd_show() {
     [[ "$(svc_name "$pid")" == "$name" && "$pid" != "$id" && -z "$from" ]] && from="$pid"
   done <<< "$containers"
   word="$mine"
-  [[ "$winner" == "$id" ]] || word="${word:+$word, }shadowed"
+  if $inactive; then word="${word:+$word, }inactive"
+  elif [[ "$winner" != "$id" ]]; then word="${word:+$word, }shadowed"
+  fi
 
   manifest_fields "$id"
   anfs_field container "$id"
@@ -177,7 +183,7 @@ cmd_show() {
   settings=$(pcm_state_env "$id")
   [[ ! -f "$settings" ]] || anfs_field state_env "$settings"
   anfs_field provides "$(service_role "$id")"
-  [[ "$winner" == "$id" ]] || anfs_field shadowed_by "$winner"
+  [[ -z "$winner" || "$winner" == "$id" ]] || anfs_field shadowed_by "$winner"
 
   anfs_items also_in ${others[@]+"${others[@]}"}
   load_env "$id" 2>/dev/null || true

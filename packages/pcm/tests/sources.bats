@@ -124,6 +124,47 @@ setup() {
   [ "${lines[*]}" = "local/mine mine a/only-a only-a a/postgres postgres b/postgres" ]
 }
 
+@test "an inactive source: what the host has is found by its name, what nothing defines is listed, the list never fails (anfs-l8k3)" {
+  mkdir -p "$T/src/c/containers"
+  define "$T/src/c/containers" twenty
+  define "$T/src/c/containers" fresh
+  define "$T/src/c/containers" made
+  printf 'sources:\n  a: {url: "%s"}\n  b: {url: "%s"}\n  c: {url: "%s", active: false}\n' \
+    "$T/src/a" "$T/src/b" "$T/src/c" > "$ANFS_USER_LIST"
+  mkdir -p "$PCM_VOLUMES_HOME/twenty" "$PCM_VOLUMES_HOME/gone"
+  # c/made has containers; x/old's containers and gone's data have no definition anywhere
+  podman() {
+    [[ "$1" == ps ]] || return 1
+    case "$*" in
+      *"--format json"*) echo '[{"Id":"1","Names":["made_app_1"],"State":"running","Status":"Up","Labels":{"io.pcm.id":"c/made"}},{"Id":"2","Names":["old_app_1"],"State":"exited","Status":"Exited","Labels":{"io.pcm.id":"x/old"}}]' ;;
+      *"io.pcm.id=c/made"*) echo 1 ;;
+    esac
+    return 0
+  }
+  load_sources
+  run cli_call list
+  [ "$status" -eq 0 ]
+  [ "$(grep -E '^(c/|gone|x/)' <<< "$output" | cut -f1,2 | tr '\t' '|' | paste -sd' ' -)" = \
+    "c/fresh|inactive gone|undefined c/made|running, inactive x/old|stopped, undefined c/twenty|inactive" ]
+  [[ "$output" == *"a/postgres"* ]]
+  # A service the host has (data, containers) is found by its bare name; a new one is not
+  [ "$(canon twenty)" = c/twenty ]
+  [ "$(canon made)" = c/made ]
+  run cmd_path twenty
+  [ "$output" = "$T/src/c/containers/twenty" ]
+  ANFS_JSON=true run cli_call show twenty
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '.container + "|" + .status' <<< "$output")" = "c/twenty|inactive" ]
+  run cmd_path fresh
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"service 'fresh' not found (c/fresh: in an inactive source, reached only by its full name)"* ]]
+  [ "$(canon c/fresh)" = c/fresh ]
+  # an active definition of the name still wins
+  mkdir -p "$PCM_VOLUMES_HOME/postgres"
+  define "$T/src/c/containers" postgres
+  [ "$(canon postgres)" = a/postgres ]
+}
+
 @test "install source/: a whole source is asked about (77 without a terminal); a named one is not" {
   cmd_up() { echo "up $*"; }
   run cli_call install b/ </dev/null
