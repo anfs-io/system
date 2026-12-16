@@ -50,6 +50,20 @@ setup() {
 #!/bin/bash
 if [ "\$1" = __onboard ]; then exec "$packages/ppm/home/.local/bin/ppm" "\$@"; fi
 echo "\$*" >> "$PPMLOG"
+# ppm's own options before the command (anfs install runs ppm -q install)
+while [ "\${1#-}" != "\$1" ]; do shift; done
+# list --json: what install recorded, the way ppm lists it (anfs install reads it back after an
+# install, and a package not there is failed: anfs-p81v)
+if [ "\$1" = list ]; then
+  case " \$* " in *" --json "*) ;; *) exit 0 ;; esac
+  sep=""; printf '['
+  for f in "$INSTALLED"/*/*.yml; do
+    [ -f "\$f" ] || continue
+    p="\${f#"$INSTALLED"/}"; printf '%s{"package":"%s","status":"installed"}' "\$sep" "\${p%.yml}"; sep=,
+  done
+  echo ']'
+  exit 0
+fi
 [ "\$1" = install ] || exit 0
 shift
 by=""
