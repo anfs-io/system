@@ -103,15 +103,15 @@ onboard_choose() {
 }
 
 onboard_user_repo() {
-  local dir
-  dir="$ANFS_SOURCES_HOME/$(ppm_user_repo)"
-  [[ -n "$(onboard_user_repo_url)" && -d "$dir" ]] && printf '%s\n' "$dir"
+  local a
+  a=$(ppm_user_repo) || return 0
+  [[ -n "$(onboard_user_repo_url)" && -d "$ANFS_SOURCES_HOME/$a" ]] && printf '%s\n' "$ANFS_SOURCES_HOME/$a"
   return 0
 }
 
 onboard_user_repo_url() {
   local a j
-  a=$(ppm_user_repo)
+  a=$(ppm_user_repo) || return 0
   gitsrc_read_list "$(gitsrc_user_list_read)"
   for j in ${GITSRC_E_NAMES[@]+"${!GITSRC_E_NAMES[@]}"}; do
     [[ "${GITSRC_E_NAMES[$j]}" == "$a" ]] || continue

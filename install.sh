@@ -30,8 +30,9 @@
 #   7. Writes nothing into ~/.config but those links (core AGENTS.md, "Where files go"): no
 #      user.yml (`anfs src add` makes it) and no settings file (a machine's own values are yours
 #      to put in ~/.config/<tool>/<tool>.local.env)
-#   8. With --repo: adds your customization repo (highest priority) under the alias its own
-#      user.yml gives it ("user" when it names none) and installs its anfs package, whose
+#   8. With --repo: adds your customization repo (highest priority) under its name (--as, else the
+#      alias its own user.yml gives it, else the repo's name; never "user", which is the layer:
+#      an old host's "user" source is renamed to its name) and installs its anfs package, whose
 #      user.yml (a link into the repo) is your source list
 #   9. With --sources DIR: every source it would clone (core, the lists') that DIR has is linked
 #      from DIR/<alias> instead, before anything would clone it; `anfs src update` never pulls a
@@ -72,8 +73,10 @@
 #
 # OPTIONS:
 #   --repo <url>    your customization repo (see `anfs onboard`), a git URL or a local path, added
-#                   under the alias its own user.yml gives it ("user" when it names none)
-#                   (or set ANFS_INSTALL_REPO)
+#                   under the alias its own user.yml gives it, else the repo's name (lcuser for
+#                   .../lcuser.git); never "user" (or set ANFS_INSTALL_REPO)
+#   --as <alias>    --repo's alias, whatever its user.yml says (its entry there renamed to it)
+#                   (or set ANFS_INSTALL_AS)
 #   --sources DIR   local checkouts for the sources, one directory per alias (DIR/core, DIR/stack,
 #                   ...): each source it would clone that DIR has is linked from there instead,
 #                   and never pulled; the rest are cloned as usual. For unpushed work: a test
@@ -430,14 +433,17 @@ stow_base() {
 
 
 # --repo: your customization repo (see `anfs onboard`), a git URL or a local path, registered at
-# the top of your list (highest priority) under the alias its own user.yml gives it (`anfs src
-# __own`: the entry naming its URL or origin, GitHub's ssh and https forms alike, or its path),
-# "user" with a warning when it names none. Its anfs package is a layer of core/anfs; installing it
-# with -f replaces the user.yml `anfs src add` wrote with the repo's copy, which lists the repo
-# itself under that same alias, and puts its anfs.env (if it ships one) over the default.
+# the top of your list (highest priority) under its name (`anfs src __own`): --as, else the alias
+# its own user.yml gives it (the entry naming its URL or origin, GitHub's ssh and https forms
+# alike, or its path), else the repo's name, with a warning when its list names none. There is no
+# `user` alias (anfs-xyil): an old host's `user` source (old install.sh's) is renamed to its name
+# first, records and links with it (anfs src rename), in one line. Its anfs package is a layer of
+# core/anfs; installing it with -f replaces the user.yml `anfs src add` wrote with the repo's copy,
+# which lists the repo itself under that same alias, and puts its anfs.env (if it ships one) over
+# the default.
 install_repo() {
   local alias pkg_dir
-  alias=$(anfs src __own "$repo_url") || die "could not add $repo_url as your repo"
+  alias=$(anfs src __own "$repo_url" ${repo_as:+"$repo_as"}) || die "could not add $repo_url as your repo"
   pkg_dir="$ANFS_SOURCES_HOME/$alias/packages/anfs"
 
   if [[ ! -d "$pkg_dir" ]]; then
@@ -519,6 +525,7 @@ main() {
   local skip_deps=false script_only=false want_shell="${ANFS_INSTALL_SHELL:-true}"
   installed_shell=""
   repo_url="${ANFS_INSTALL_REPO:-}"
+  repo_as="${ANFS_INSTALL_AS:-}"
   sources_dir="${ANFS_INSTALL_SOURCES:-}"
   local packages=()
 
@@ -532,6 +539,11 @@ main() {
         repo_url="$2"
         shift
         ;;
+      --as)
+        [[ $# -ge 2 ]] || die "--as requires an alias"
+        repo_as="$2"
+        shift
+        ;;
       --sources)
         [[ $# -ge 2 ]] || die "--sources requires a directory"
         sources_dir="$2"
@@ -542,6 +554,7 @@ main() {
     esac
     shift
   done
+  [[ -z "$repo_as" || -n "$repo_url" ]] || die "--as names --repo's alias: give --repo too"
 
   echo -e "${CYAN}"
   cat << "EOF"

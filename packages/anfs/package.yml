@@ -1,4 +1,4 @@
-version: 0.39.3
+version: 0.40.0
 author: rjayroach
 description: "The anfs command and the libraries every tool shares"
 # core/anfs is the anfs command and the libraries every tool shares. It depends on what the anfs
@@ -72,3 +72,13 @@ onboard:
           flag: Your repo's git URL (or a path)
           check: '^(git@|https?://|ssh://|file://|/|~)'
           when: {repo: url}
+        # an option only: the name of a repo started here (local, new), its source's alias, else
+        # this machine's user name (the step's own default); never user (anfs-xyil: that is the
+        # layer). One you have takes its own name
+        - name: repo-name
+          kind: NAME
+          collect: false
+          prompt: What should your settings repository be called on this computer?
+          help: A short name to tell it apart from the other sources; your user name by default.
+          flag: "The name of a repo started here, its source's alias (default: your user name; never user)"
+          check: '^[A-Za-z0-9._-]+$'

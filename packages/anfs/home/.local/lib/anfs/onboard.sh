@@ -5,7 +5,7 @@
 # through what makes the machine theirs, one step at a time. anfs itself knows two steps:
 #
 #   packages   what the sources offer and is not installed (a package's `onboard.offer`)
-#   repo       your own repo, the "user" source: started on this machine, or one you have
+#   repo       your own repo, a source under its name: started on this machine, or one you have
 #
 # Every other step belongs to an installed package, which declares it in package.yml (`onboard:`)
 # and implements it in its install.sh: stack/git brings your git identity and GitHub, stack/ssh
@@ -28,10 +28,11 @@
 # Sourced by the anfs command, which provides tool() (the other tools, from ~/.local/bin),
 # _login_shell() and the gitsrc_* functions already set up for anfs's lists.
 
-# The alias a repo onboard starts gets (ppm's PPM_USER_REPO_ALIAS, lib/ppm/core.sh). One you
-# already have keeps the alias its own user.yml gives it (gitsrc_add_own); which source is yours
-# is gitsrc_own_repo's answer.
-ONBOARD_USER_ALIAS=user
+# The alias a repo onboard starts gets is its name: --repo-name, by default this machine's user
+# name (_ob_repo_name). There is no `user` alias (anfs-xyil: `user` is the layer, user.yml), so a
+# second source in your list stays unique. One you already have takes its name (gitsrc_add_own:
+# its own user.yml's alias for it, else its repo's name); which source is yours is
+# gitsrc_own_repo's answer.
 _OB_SEP="|"
 
 # The steps of this run, in order: name, the package it is from (empty: anfs's own), summary, and
@@ -828,10 +829,20 @@ _ob_commit() {
     commit -q -m "$msg"
 }
 
-# Start your own repo: a git repo at sources/user with an anfs package (a layer of the shipped
-# one) that holds user.yml, stowed, so your source list lives in your repo from here on.
+# The name of the repo onboard starts, into REPLY: --repo-name, else this machine's user name;
+# 64 when it cannot be an alias (letters, digits, . _ -; not user or local)
+_ob_repo_name() {
+  local n="${CLI_OPT[repo-name]:-}"
+  [[ -n "$n" ]] || n=$(id -un)
+  gitsrc_own_alias_ok "$n" ||
+    anfs_fail 64 "your repo's name '$n' cannot be a source's alias (letters, digits, . _ -; not user or local): give it one with --repo-name NAME"
+  REPLY="$n"
+}
+
+# Start your own repo: a git repo at sources/<its name> with an anfs package (a layer of the
+# shipped one) that holds user.yml, stowed, so your source list lives in your repo from here on.
 _onboard_repo_init() {
-  local alias="$ONBOARD_USER_ALIAS" dir="$1"
+  local alias="${1##*/}" dir="$1"
   local config_dir="$dir/packages/anfs/home/.config/anfs"
 
   if [[ -e "$dir" ]]; then
@@ -857,7 +868,7 @@ _onboard_repo_init() {
   cp "$ANFS_USER_LIST" "$config_dir/user.yml"
   # -f swaps the plain user.yml for the link into the repo (ppm keeps the plain one as a backup)
   tool ppm install --by manual -f "$alias/anfs" || anfs_die "ppm install -f $alias/anfs failed"
-  _ob_commit "$dir" "anfs onboard: the user source"
+  _ob_commit "$dir" "anfs onboard: $alias, your own source"
 }
 
 # A repo you already have: listed first under the alias its own user.yml gives it, cloned, and
@@ -879,7 +890,7 @@ _onboard_repo_use() {
 # it (stack/git, on GitHub) to do so; --repo url is one you have, at --repo-url (a git URL or a
 # path, given as --repo itself too); --repo skip leaves it for later.
 _onboard_repo() {
-  local mode="${CLI_OPT[repo]:-}" dir="$ANFS_SOURCES_HOME/$ONBOARD_USER_ALIAS"
+  local mode="${CLI_OPT[repo]:-}" dir
   ! _onboard_repo_detect || return 0
 
   if [[ -z "$mode" ]]; then
@@ -894,6 +905,8 @@ _onboard_repo() {
 
   case "$mode" in
     new|local)
+      _ob_repo_name
+      dir="$ANFS_SOURCES_HOME/$REPLY"
       _ob_propose "Start your repo at $(anfs_display "$dir")" || return 1
       _onboard_repo_init "$dir" || return 1
       ;;
@@ -1576,7 +1589,8 @@ _ob_dry_step() {
         "") _ob_say "   would ask which (local, new, url, skip)" ;;
         skip) _ob_say "   would leave it: none for now" ;;
         local|new)
-          _ob_say "   would start your repo at $(anfs_display "$ANFS_SOURCES_HOME/$ONBOARD_USER_ALIAS") (git init; listed first, as $ONBOARD_USER_ALIAS) and stow its user.yml over yours: ppm install --by manual -f $ONBOARD_USER_ALIAS/anfs"
+          _ob_repo_name
+          _ob_say "   would start your repo at $(anfs_display "$ANFS_SOURCES_HOME/$REPLY") (git init; listed first, as $REPLY) and stow its user.yml over yours: ppm install --by manual -f $REPLY/anfs"
           [[ "$mode" != new ]] || _ob_say "   and leave putting it on GitHub to the step that publishes it (stack/git's publish)"
           ;;
         *)
@@ -1585,7 +1599,7 @@ _ob_dry_step() {
           if [[ -z "$url" ]]; then
             _ob_say "   would clone your repo: its URL asked at apply"
           else
-            _ob_say "   would clone $url, list it first under the alias its own user.yml gives it, and stow its anfs package: ppm install --by manual -f <alias>/anfs"
+            _ob_say "   would clone $url, list it first under its name (the alias its own user.yml gives it, else the repo's name), and stow its anfs package: ppm install --by manual -f <alias>/anfs"
           fi
           ;;
       esac

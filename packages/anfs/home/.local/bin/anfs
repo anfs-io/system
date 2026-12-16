@@ -162,7 +162,8 @@ when that applies cleanly, else left as it is, its commits named,
 with how to keep them (nothing in anfs resets a source). A source
 with uncommitted changes is skipped. It ends with a line per source
 that has unpushed commits (core: 3 unpushed). Local paths are
-linked, never pulled" --arg "[source...]" \
+linked, never pulled. A source aliased user (an old host's: there
+is no user alias) is then renamed to its name, as src rename does" --arg "[source...]" \
   --example "anfs src update core"
 cli_cmd "src push" "Push the current branch of each source to its upstream
 
@@ -531,19 +532,30 @@ cmd_src_remove() {
 }
 cmd_src_set_url() { gitsrc_set_url "$@"; }
 cmd_src_ssh()    { gitsrc_ssh "$@"; }
-cmd_src_rename() {
+# rename.sh and what it needs: the linker, atomic writes and the run locks, the skills folders
+_rename_libs() {
   local l
-  # the linker, atomic writes and the run locks, the skills folders, then the rename itself
   for l in link files record skill rename; do
     # shellcheck source=/dev/null
     if [[ -f "$ANFS_LIB_DIR/$l.sh" ]]; then source "$ANFS_LIB_DIR/$l.sh"; fi
   done
   _need_lib anfs_src_rename rename.sh
+}
+cmd_src_rename() {
+  _rename_libs
   anfs_src_rename "$@"
 }
-cmd_src_update() { gitsrc_update "$@"; }
-# Plumbing (install.sh --repo): add your own repo under the alias its user.yml gives it; prints the alias
-cmd_src___own()  { gitsrc_add_own "$@"; }
+# An old-shape host's `user` source takes its name after the pull (anfs-xyil: no `user` alias)
+cmd_src_update() {
+  local rc=0
+  gitsrc_update "$@" || rc=$?
+  _rename_libs
+  anfs_src_user_migrate || return 1
+  return "$rc"
+}
+# Plumbing (install.sh --repo): add your own repo under its name (its user.yml's, else its repo's
+# name, or [as]; never `user`, an old-shape host's `user` source renamed first); prints the alias
+cmd_src___own()  { _rename_libs; gitsrc_add_own "$@"; }
 # `anfs src push`: every source and where it is, for lib/anfs/repo.sh's push command
 cmd_src_push() {
   local i

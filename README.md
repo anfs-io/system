@@ -153,8 +153,12 @@ to ask the owner to run.
 ## A New Machine From Your Own Repo
 
 Once you have a customization repo (see [`anfs onboard`](packages/ppm/README.md#your-own-repo)),
-pass its URL to the installer. It is registered as the `user` source — the highest priority one —
-and its `anfs` package is installed, which brings your source list and settings with it:
+pass its URL to the installer. It is registered as the highest priority source, under its name
+(the alias its own `user.yml` gives it, else the repo's name: `my-ppm` below; `--as <alias>` names
+it yourself; never `user`, which is the layer, not an alias), and its `anfs` package is installed,
+which brings your source list and settings with it. A machine set up before 2026-12-16 has the
+repo as a source named `user`: rerunning the installer with `--repo` (or `anfs src update`)
+renames it to its name, records and links with it, by itself:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash -s -- \
@@ -176,9 +180,9 @@ GitHub. When the key lives in 1Password, install its packages from
 the 1Password desktop app, and then register the repo by hand:
 
 ```bash
-anfs src add --top git@github.com:user/my-ppm user
-anfs src update user
-ppm install -f user/anfs
+anfs src add --top git@github.com:user/my-ppm my-ppm
+anfs src update my-ppm
+ppm install -f my-ppm/anfs
 ```
 
 ## Advanced Installation

@@ -819,12 +819,67 @@ gitsrc_set_url() {
 #
 # Your customization repo is a source whose anfs package ships user.yml: once that package is
 # installed, ~/.config/anfs/user.yml is a link into it, and the repo is listed there under the
-# alias its own list gives it (`you: {url: git@github.com:you/anfs}`). Before it lists itself, or
-# when it does not, it is `user` (GITSRC_OWN_FALLBACK). A repo whose package still ships the old
-# user.list is read from that until it is converted.
+# alias its own list gives it (`you: {url: git@github.com:you/anfs}`). **There is no magic alias**
+# (anfs-xyil, the person's decision on anfs-khyn): a repo whose list names no source for it is its
+# repo's name (anfs_repo_name_reply: lcuser for file:///x/lcuser.git), or the alias --as gives, so a
+# second source in user.yml stays unique. `user` is the layer (user.yml vs system.yml), never an
+# alias: a list that names the repo `user` (old install.sh's shape) has that entry renamed to the
+# repo's name, and a host with a `user` source is migrated (rename.sh's anfs_src_user_migrate). A
+# repo whose package still ships the old user.list is read from that until it is converted.
 
-GITSRC_OWN_FALLBACK=user
 GITSRC_OWN_LIST=packages/anfs/home/.config/anfs/user.yml
+
+# True when <alias> may name your own repo: an alias (letters, digits, . _ -), neither `local`
+# (every tool's own config directory) nor `user` (the layer)
+gitsrc_own_alias_ok() {
+  [[ "$1" =~ ^[A-Za-z0-9._-]+$ && "$1" != . && "$1" != .. && "$1" != local && "$1" != user ]]
+}
+
+# True when <dir> is a clone of git URL <url> (its origin, in any form: gitsrc_url_norm)
+_gitsrc_clone_of() {
+  local o
+  o=$(git -C "$1" remote get-url origin 2>/dev/null) || return 1
+  gitsrc_url_norm "$o"; o="$REPLY"
+  gitsrc_url_norm "$2"
+  [[ "$o" == "$REPLY" ]]
+}
+
+# In <dir>'s own list, the entry <from> renamed <to> (dropped when it lists <to> already): what
+# --as, or the end of the `user` alias, makes of a list that names the repo otherwise. Nothing for
+# an old-format list. Says so on stderr: the file is the repo's, to commit.
+_gitsrc_own_rekey() {
+  local dir="$1" from="$2" to="$3" f
+  f="$dir/$GITSRC_OWN_LIST"
+  [[ -f "$f" ]] && ! gitsrc_list_old "$f" && _gitsrc_in_list "$f" "$from" || return 0
+  if _gitsrc_in_list "$f" "$to"; then
+    A="$from" _gitsrc_list_edit "$f" 'del(.sources[strenv(A)])' del "$from" || return 1
+  else
+    RN_OLD="$from" RN_NEW="$to" _gitsrc_list_edit "$f" \
+      '.sources |= with_entries(select(.key == strenv(RN_OLD)).key = strenv(RN_NEW))' rename "$from" "$to" || return 1
+  fi
+  echo "$to: its own list named it '$from', now '$to': commit $GITSRC_OWN_LIST in $to" >&2
+}
+
+# The alias the old `user` source takes (anfs-xyil): its own list's for it, unless that is `user`,
+# else its repo's name (the URL your list gives it, else its clone's origin, else the directory a
+# local path's link names). Into REPLY (empty: it gives none); false when there is no `user`
+# source on this host (listed, or at sources/user). Call gitsrc_collect first.
+gitsrc_user_target() {
+  local dir="$GITSRC_REPOS_DIR/user" i url="" t
+  REPLY=""
+  i=$(gitsrc_index user)
+  [[ "$i" != 9999 || -e "$dir" || -L "$dir" ]] || return 1
+  [[ "$i" == 9999 ]] || url="${GITSRC_URLS[$i]}"
+  [[ -n "$url" ]] || url=$(git -C "$dir" remote get-url origin 2>/dev/null) || url=""
+  if [[ -d "$dir" ]] && gitsrc_own_alias "$dir" "$url" && [[ "$REPLY" != user ]]; then return 0; fi
+  REPLY=""
+  if [[ -L "$dir" ]] && ! gitsrc_is_git_url "$url"; then
+    t=$(cd -P -- "$dir" 2>/dev/null && pwd -P) && anfs_repo_name_reply "$t"
+  elif [[ -n "$url" ]]; then
+    anfs_repo_name_reply "$url"
+  fi
+  return 0
+}
 
 # A git URL in one form for comparing: host/path, without a scheme, user, port, .git or a trailing
 # slash, the host in lower case and a GitHub path too (git@github.com:O/r.git, ssh://git@github.com/o/r and https://github.com/o/r
@@ -892,51 +947,92 @@ _gitsrc_alias_of_repo() {
   return 1
 }
 
-# Add your own repo (<url>: a git URL or a local path) at the top of your list, under the alias its
-# own user.yml gives it, and clone or link it there. A git URL is cloned as `user` first (its list
-# is in the clone), then moved to its own alias. No such alias: `user`, with a warning. A git URL
-# your list has already (in any form: a rerun of install.sh --repo, whose list is the repo's own by
-# then) is the source it has, under its alias there. Messages on stderr; the alias on stdout. What
-# install.sh --repo and anfs onboard run.
+# Add your own repo (<url>: a git URL or a local path) at the top of your list, under its name,
+# and clone or link it there. Its name: [as] (install.sh --repo's --as) when given; else, for a
+# repo your list has already (in any form: a rerun of install.sh --repo, whose list is the repo's
+# own by then), the alias it has there; else the alias its own user.yml gives it; else its repo's
+# name (anfs_repo_name_reply). Never `user` (anfs-xyil): a host with a `user` source has it
+# renamed first (anfs_src_user_migrate, when rename.sh is loaded), and an own list that names the
+# repo `user`, or other than --as, has that entry renamed (_gitsrc_own_rekey). A git URL is cloned
+# under --as or its repo's name first (its list is in the clone), then moved to the alias its list
+# gives. A name taken by another source stops it (1), saying what to do; nothing is guessed.
+# Messages on stderr; the alias on stdout. What install.sh --repo and anfs onboard run.
 gitsrc_add_own() {
-  local url="$1" fb="$GITSRC_OWN_FALLBACK" alias dir to listed=false
+  local url="$1" as="${2:-}" alias="" fb dir to own="" listed=false
   if [[ "$url" == "~"* ]]; then url="$HOME${url:1}"; fi
+  if [[ -n "$as" ]] && ! gitsrc_own_alias_ok "$as"; then
+    _gitsrc_err "--as: '$as' cannot name your repo (letters, digits, . _ -; not user or local)"
+    return 64
+  fi
+  # an old-shape host: its `user` source takes its name before anything is added
+  if declare -F anfs_src_user_migrate >/dev/null; then anfs_src_user_migrate || return 1; fi
+
   if ! gitsrc_is_git_url "$url"; then
     [[ -d "$url" ]] || { _gitsrc_err "$url is neither a git URL nor a directory"; return 1; }
     _gitsrc_not_bare "$url"
-    alias="$fb"
-    if gitsrc_own_alias "$url" "$url"; then alias="$REPLY"; else _gitsrc_own_warn "$url" "$fb"; fi
+    if gitsrc_own_alias "$url" "$url"; then own="$REPLY"; fi
+    alias="$as"
+    [[ -n "$alias" || "$own" == user ]] || alias="$own"
+    if [[ -z "$alias" ]]; then
+      anfs_repo_name_reply "$(cd -P -- "$url" && pwd -P)"
+      alias="$REPLY"
+    fi
+    if ! gitsrc_own_alias_ok "$alias"; then
+      _gitsrc_err "$url: its name '$alias' cannot be an alias (not user or local; letters, digits, . _ -): give it one with --as <alias>"
+      return 64
+    fi
+    [[ -n "$own" ]] || _gitsrc_own_warn "$url" "$alias"
+    [[ -z "$own" || "$own" == "$alias" ]] || _gitsrc_own_rekey "$url" "$own" "$alias"
     gitsrc_add --top "$url" "$alias" >&2
     gitsrc_update "$alias" >&2 || return 1
     echo "$alias"
     return 0
   fi
+
   if _gitsrc_alias_of_repo "$(gitsrc_user_list_file)" "$url"; then
     fb="$REPLY" listed=true
   else
+    fb="$as"
+    if [[ -z "$fb" ]]; then anfs_repo_name_reply "$url"; fb="$REPLY"; fi
+    if ! gitsrc_own_alias_ok "$fb"; then
+      _gitsrc_err "$url: its repo's name '$fb' cannot be an alias (not user or local; letters, digits, . _ -): give it one with --as <alias>"
+      return 64
+    fi
+    to="$GITSRC_REPOS_DIR/$fb"
+    if [[ -e "$to" || -L "$to" ]] && ! _gitsrc_clone_of "$to" "$url"; then
+      _gitsrc_err "$(anfs_display "$to" 2>/dev/null || echo "$to") is there already and is not a clone of $url: move it away, or give your repo another alias with --as <alias>"
+      return 1
+    fi
     gitsrc_add --top "$url" "$fb" >&2
   fi
   gitsrc_update "$fb" >&2 || return 1
   dir="$GITSRC_REPOS_DIR/$fb"
-  if ! gitsrc_own_alias "$dir" "$url"; then
-    [[ "$fb" != "$GITSRC_OWN_FALLBACK" ]] || _gitsrc_own_warn "$url" "$fb"
-    echo "$fb"
+  if gitsrc_own_alias "$dir" "$url"; then own="$REPLY"; else _gitsrc_own_warn "$url" "$fb"; fi
+  if [[ -n "$as" ]]; then alias="$as"
+  elif $listed || [[ -z "$own" || "$own" == user ]]; then alias="$fb"   # listed: kept as it is
+  else alias="$own"
+  fi
+  [[ -z "$own" || "$own" == "$alias" ]] || [[ "$own" != user && -z "$as" ]] ||
+    _gitsrc_own_rekey "$dir" "$own" "$alias"
+  [[ "$alias" != "$fb" ]] || { echo "$fb"; return 0; }
+
+  # --as for a repo listed already: its records follow (anfs src rename)
+  if $listed; then
+    if ! declare -F anfs_src_rename_auto >/dev/null; then
+      _gitsrc_err "$url is the source '$fb': rename it with anfs src rename $fb $alias"
+      return 1
+    fi
+    anfs_src_rename_auto "$fb" "$alias" || return 1
+    echo "$alias"
     return 0
   fi
-  alias="$REPLY"
-  [[ "$alias" != "$fb" ]] || { echo "$fb"; return 0; }
-  # listed already under an alias of its own that its list does not give: kept as it is
-  if $listed && [[ "$fb" != "$GITSRC_OWN_FALLBACK" ]]; then echo "$fb"; return 0; fi
   to="$GITSRC_REPOS_DIR/$alias"
   if [[ -e "$to" || -L "$to" ]]; then
-    local o=""
-    o=$(git -C "$to" remote get-url origin 2>/dev/null) || o=""
-    gitsrc_url_norm "$o"; o="$REPLY"
-    gitsrc_url_norm "$url"
-    if [[ -z "$o" || "$o" != "$REPLY" ]]; then
-      _gitsrc_warn "$(anfs_display "$to" 2>/dev/null || echo "$to") is not a clone of $url; keeping the source as '$fb'" >&2
-      echo "$fb"
-      return 0
+    if ! _gitsrc_clone_of "$to" "$url"; then
+      rm -rf -- "$dir"
+      gitsrc_remove "$fb" >/dev/null
+      _gitsrc_err "$url's own list names it '$alias', but $(anfs_display "$to" 2>/dev/null || echo "$to") is not a clone of it: move it away, or give your repo another alias with --as <alias>"
+      return 1
     fi
     rm -rf -- "$dir"   # the clone just made; the one at its own alias is the same repo
   else
@@ -949,26 +1045,31 @@ gitsrc_add_own() {
 }
 
 _gitsrc_own_warn() {
-  _gitsrc_warn "$1's anfs package lists no source for the repo itself ($GITSRC_OWN_LIST); it is the '$2' source, and once that list is linked nothing lists it: add '<alias>: {url: <its url>}' under its sources:" >&2
+  _gitsrc_warn "$1's anfs package lists no source for the repo itself ($GITSRC_OWN_LIST); it is the '$2' source, and once that list is linked nothing lists it: add '$2: {url: <its url>}' under its sources:" >&2
 }
 
-# The alias of your own repo (the source whose user.yml ~/.config/anfs/user.yml links to; else
-# `user` when that is listed), into REPLY; false when there is none. Call gitsrc_collect first.
+# The alias of your own repo, into REPLY: the source whose user.yml ~/.config/anfs/user.yml links
+# to; else, while your list is a plain file, the first source it lists (gitsrc_add_own puts your
+# repo there: one with no anfs package to link it); false when there is none. No `user` fallback
+# (anfs-xyil). Call gitsrc_collect first.
 gitsrc_own_repo() {
   local f t i d
   REPLY=""
   f=$(gitsrc_user_list_read 2>/dev/null) || f=""
-  if [[ -n "$f" && -L "$f" ]]; then
+  [[ -n "$f" ]] || return 1
+  if [[ -L "$f" ]]; then
     t=$(cd -P -- "$(dirname "$f")" 2>/dev/null && cd -P -- "$(dirname "$(readlink "$f")")" 2>/dev/null && pwd -P) || t=""
     for i in "${!GITSRC_NAMES[@]}"; do
       gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
       d=$(cd -P -- "$REPLY" 2>/dev/null && pwd -P) || continue
       if [[ -n "$t" && "$t" == "$d/${GITSRC_OWN_LIST%/*}" ]]; then REPLY="${GITSRC_NAMES[$i]}"; return 0; fi
     done
+    REPLY=""
+    return 1
   fi
-  REPLY=""
-  [[ "$(gitsrc_index "$GITSRC_OWN_FALLBACK")" != 9999 ]] || return 1
-  REPLY="$GITSRC_OWN_FALLBACK"
+  gitsrc_read_list "$f"
+  [[ ${#GITSRC_E_NAMES[@]} -gt 0 ]] || return 1
+  REPLY="${GITSRC_E_NAMES[0]}"
 }
 
 # --- src ssh -----------------------------------------------------------------------------------

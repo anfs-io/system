@@ -4,20 +4,19 @@
 # BOOTSTRAP SET: install.sh sources this under whatever bash started it, which on a vanilla Mac is
 # 3.2. Keep it parseable and runnable there: no bash 4+ syntax (see lib/anfs/bash.sh)
 
-# Your customization repo: created by `anfs onboard` as the "user" source; registered by
-# `install.sh --repo <url>` under the alias its own user.yml gives it (lib/anfs/sources.sh,
-# gitsrc_add_own), "user" when that names none. Highest priority, and the default repo for `ppm
-# file claim`. Which source it is: ppm_user_repo (the one whose user.yml is linked).
-PPM_USER_REPO_ALIAS=user
+# Your customization repo: started by `anfs onboard` or registered by `install.sh --repo <url>`,
+# under its name (lib/anfs/sources.sh, gitsrc_add_own; there is no `user` alias: anfs-xyil).
+# Highest priority, and the default repo for `ppm file claim`. Which source it is: ppm_user_repo
+# (the one whose user.yml is linked).
 
-# The alias of your customization repo (gitsrc_own_repo), else PPM_USER_REPO_ALIAS
+# The alias of your customization repo (gitsrc_own_repo); nothing, and false, when there is none
 ppm_user_repo() {
   if declare -F gitsrc_own_repo >/dev/null 2>&1; then
     ! declare -F _ppm_gitsrc_env >/dev/null 2>&1 || _ppm_gitsrc_env
     gitsrc_collect
     if gitsrc_own_repo; then echo "$REPLY"; return 0; fi
   fi
-  echo "$PPM_USER_REPO_ALIAS"
+  return 1
 }
 
 # Detect the CPU architecture

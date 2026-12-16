@@ -612,23 +612,39 @@ sources:
   [ "$(entries "$GITSRC_USER_LIST" | head -1)" = "you $dir true" ]
 }
 
-@test "own: a list that names no source for the repo: 'user', with a warning" {
+@test "own: a list that names no source for the repo: its repo's name (never user), with a warning" {
   local url
   url=$(own_remote me <<<"sources: {other: {url: 'file:///x/other.git'}}")
   run gitsrc_add_own "$url"
   [ "$status" -eq 0 ]
-  [ "${lines[${#lines[@]}-1]}" = user ]
+  [ "${lines[${#lines[@]}-1]}" = me ]
   [[ "$output" == *"lists no source for the repo itself"* ]]
-  [ -d "$T/repos/user/packages/anfs" ]
-  [ "$(entries "$GITSRC_USER_LIST" | head -1)" = "user $url true" ]
+  [ -d "$T/repos/me/packages/anfs" ] && [ ! -e "$T/repos/user" ]
+  [ "$(entries "$GITSRC_USER_LIST" | head -1)" = "me $url true" ]
 }
 
-@test "own: no anfs package (no user.yml): 'user'" {
+@test "own: no anfs package (no user.yml): its repo's name" {
   local url
   url=$(remote plain)
   run gitsrc_add_own "$url"
-  [ "${lines[${#lines[@]}-1]}" = user ]
-  [ -f "$T/repos/user/README" ]
+  [ "${lines[${#lines[@]}-1]}" = plain ]
+  [ -f "$T/repos/plain/README" ]
+}
+
+@test "own: a list that names it user: its repo's name, that entry renamed (said, to commit); --as names it" {
+  local url
+  url=$(own_remote me <<<"sources: {user: {url: 'file://$T/remotes/me.git'}}")
+  run gitsrc_add_own "$url"
+  [ "$status" -eq 0 ]
+  [ "${lines[${#lines[@]}-1]}" = me ]
+  [ "$(yq -r '.sources | keys | join(" ")' "$T/repos/me/packages/anfs/home/.config/anfs/user.yml")" = me ]
+  [[ "$output" == *"its own list named it 'user', now 'me': commit"* ]]
+  [ ! -e "$T/repos/user" ]
+  run gitsrc_add_own "$(remote other)" mine
+  [ "${lines[${#lines[@]}-1]}" = mine ]
+  [ -d "$T/repos/mine" ] && [ ! -e "$T/repos/other" ]
+  run gitsrc_add_own "$url" user
+  [ "$status" -eq 64 ]
 }
 
 @test "own: its alias already cloned from the same repo: that clone is used, the new one dropped" {
@@ -641,14 +657,24 @@ sources:
   [ -d "$T/repos/me/.git" ]
 }
 
-@test "own: its alias taken by another repo: kept as 'user', with a warning" {
+@test "own: its name taken by another repo: stops, saying what to do; nothing added" {
   local url
   url=$(own_remote me <<<"file://$T/remotes/me.git  me")
   git clone -q "$(remote other)" "$T/repos/me"
   run gitsrc_add_own "$url"
-  [ "${lines[${#lines[@]}-1]}" = user ]
-  [[ "$output" == *"is not a clone of"* ]]
-  [ -d "$T/repos/user/packages/anfs" ]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"is not a clone of"*"--as <alias>"* ]]
+  [ ! -e "$T/repos/user" ]
+  ! grep -qF "$url" "$GITSRC_USER_LIST" 2>/dev/null
+  # its list's name taken, the repo's name free: the clone made is taken back
+  rm -rf "$T/remotes/me.git" "$T/work/me" "$T/repos/me"
+  url=$(own_remote me <<<"sources: {you: {url: 'file://$T/remotes/me.git'}}")
+  git clone -q "$(remote other2)" "$T/repos/you"
+  run gitsrc_add_own "$url"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"names it 'you'"*"--as <alias>"* ]]
+  [ ! -e "$T/repos/me" ]
+  ! grep -qF "$url" "$GITSRC_USER_LIST" 2>/dev/null
 }
 
 @test "own: a rerun, the repo listed and cloned under its own alias already (its user.yml linked): that alias, no warning" {
@@ -671,23 +697,22 @@ sources:
   [ "$(entries "$GITSRC_USER_LIST")" = "me file://$T/remotes/me.git true" ]
 }
 
-@test "own_repo: the source whose user.yml is linked; else 'user' when listed; else none" {
+@test "own_repo: the source whose user.yml is linked; else a plain list's first; never 'user' by name; else none" {
   local url
   url=$(own_remote me <<<"sources: {me: {url: 'file://$T/remotes/me.git'}}")
-  gitsrc_add_own "$url" >/dev/null 2>&1
+  rm -f "$GITSRC_USER_LIST"
   gitsrc_collect
-  # a plain list: nothing is linked, and no 'user' source
   run gitsrc_own_repo
   [ "$status" -eq 1 ]
+  gitsrc_add_own "$url" >/dev/null 2>&1
+  yml "$GITSRC_USER_LIST" "file:///x/a.git a" "$url me"
+  gitsrc_collect
+  gitsrc_own_repo
+  [ "$REPLY" = a ]
   ln -sf "$T/repos/me/packages/anfs/home/.config/anfs/user.yml" "$GITSRC_USER_LIST"
   gitsrc_collect
   gitsrc_own_repo
   [ "$REPLY" = me ]
-  rm "$GITSRC_USER_LIST"
-  yml "$GITSRC_USER_LIST" "file:///x/u.git user"
-  gitsrc_collect
-  gitsrc_own_repo
-  [ "$REPLY" = user ]
 }
 
 @test "linked: a git-URL source whose directory is a link is never pulled, by update or the automatic one" {

@@ -41,7 +41,9 @@ setup() {
   # The shell row reads the login shell of whoever runs the tests: say its package is installed
   for t in bash zsh fish sh dash; do touch "$INSTALLED/stack/$t.yml"; done
 
-  USER_REPO="$SOURCES/user"
+  # a repo started here is named for this machine's user (--repo-name's default): never user
+  ME=$(id -un)
+  USER_REPO="$SOURCES/$ME"
   PPMLOG="$ST/ppm.log"
   : > "$PPMLOG"
 
@@ -72,7 +74,7 @@ for arg in "\$@"; do
   case "\$arg" in --by) by=next; continue ;; -*) continue ;; esac
   mkdir -p "$INSTALLED/\${arg%%/*}"
   touch "$INSTALLED/\$arg.yml"
-  [ "\$arg" != user/anfs ] || ln -sf "$SOURCES/user/packages/anfs/home/.config/anfs/user.yml" "$HOME/.config/anfs/user.yml"
+  case "\$arg" in core/*) ;; */anfs) ln -sf "$SOURCES/\${arg%%/*}/packages/anfs/home/.config/anfs/user.yml" "$HOME/.config/anfs/user.yml" ;; esac
 done
 SH
   chmod +x "$HOME/.local/bin/ppm"
@@ -324,8 +326,8 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   [ "$status" -eq 0 ]
   [ -d "$USER_REPO/.git" ]
   [ -L "$HOME/.config/anfs/user.yml" ]
-  [ "$(yq -r '.sources | to_entries | .[0] | .key + " " + .value.url' "$HOME/.config/anfs/user.yml")" = "user $USER_REPO" ]
-  grep -qx "install --by manual -f user/anfs" "$PPMLOG"
+  [ "$(yq -r '.sources | to_entries | .[0] | .key + " " + .value.url' "$HOME/.config/anfs/user.yml")" = "$ME $USER_REPO" ]
+  grep -qx "install --by manual -f $ME/anfs" "$PPMLOG"
   [ "$(git -C "$USER_REPO" rev-list --count HEAD)" = 1 ]
   [ -z "$(git -C "$USER_REPO" status --porcelain)" ]
 }
@@ -342,9 +344,12 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
 
   onboard -y --repo "file://$ST/mine.git" repo
   [ "$status" -eq 0 ]
-  [ -d "$USER_REPO/packages/anfs" ]
-  grep -qx "install --by manual -f user/anfs" "$PPMLOG"
+  # its list named it user: it is its repo's name, mine, and that entry is renamed so (anfs-xyil)
+  [ -d "$SOURCES/mine/packages/anfs" ] && [ ! -e "$SOURCES/user" ]
+  grep -qx "install --by manual -f mine/anfs" "$PPMLOG"
   [ "$(col repo 4)" = "file://$ST/mine.git" ]
+  [ "$(yq -r '.sources | keys | join(" ")' "$SOURCES/mine/packages/anfs/home/.config/anfs/user.yml")" = mine ]
+  [[ "$output" == *"commit packages/anfs/home/.config/anfs/user.yml in mine"* ]]
 }
 
 @test "no terminal and no options: the first question is a usage error naming its option" {
@@ -429,8 +434,8 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   [ "$(state repo)" = skip ]
   git init -q --bare "$ST/mine.git"
   onboard -y --repo url --repo-url "file://$ST/mine.git" repo
-  [ "$status" -eq 0 ]
-  [ -d "$USER_REPO/.git" ]
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -d "$SOURCES/mine/.git" ] && [ ! -e "$SOURCES/user" ]   # its repo's name
 }
 
 @test "installs: the answer is a package, installed with the person's claim; its steps join the walk" {

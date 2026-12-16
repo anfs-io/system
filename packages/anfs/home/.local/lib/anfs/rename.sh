@@ -154,6 +154,7 @@ _rn_check() {
     [[ "$f" =~ ^[A-Za-z0-9._-]+$ && "$f" != . && "$f" != .. ]] || RN_REFUSE+=("'$f' is not an alias (letters, digits, . _ -)")
   done
   [[ "$RN_NEW" != local ]] || RN_REFUSE+=("'local' is reserved (each tool's own config directory)")
+  [[ "$RN_NEW" != user ]] || RN_REFUSE+=("'user' is the layer (user.yml), never an alias: give the source its name (anfs-xyil)")
   (( ${#RN_REFUSE[@]} == 0 )) || return 0
 
   ufile=$(gitsrc_user_list_read)
@@ -538,4 +539,54 @@ anfs_src_rename() {
     return 1
   fi
   anfs_summary "Renamed $old to $new: $RN_CHANGES change$( ((RN_CHANGES == 1)) || echo s); nothing removed"
+}
+
+# --- Unattended: the old `user` alias (anfs-xyil) -----------------------------------------------
+#
+# There is no magic `user` source alias (the person's decision on anfs-khyn): a user source's alias
+# is its name, so a second source in user.yml stays unique, and `user` is only the layer
+# (user.yml). Old install.sh registered --repo as `user`; an upgrade migrates such a host by
+# itself: install.sh --repo (gitsrc_add_own) and anfs src update call anfs_src_user_migrate,
+# which renames the `user` source to its name (gitsrc_user_target) with everything above, with
+# no question and one line. Nothing when the host has no `user` source; run again, nothing.
+
+# anfs_src_rename <old> <new> with no -n and nothing printed but one line (stderr) when it is done;
+# a refusal or a failure prints what it said, and is its exit
+anfs_src_rename_auto() {
+  local old="$1" new="$2" out rc=0 n="" f hint=""
+  out=$( CLI_OPT[dry-run]=false; ANFS_JSON="" anfs_src_rename "$old" "$new" 2>&1 ) || rc=$?
+  if (( rc != 0 )); then
+    printf '%s\n' "$out" >&2
+    return "$rc"
+  fi
+  [[ "$out" =~ :\ ([0-9]+)\ change ]] && n="${BASH_REMATCH[1]}"
+  f="$ANFS_SOURCES_HOME/$new"
+  if [[ -n "$(git -C "$f" status --porcelain -- "$GITSRC_OWN_LIST" 2>/dev/null)" ]]; then
+    hint="; its list changed: commit $GITSRC_OWN_LIST in $new"
+  fi
+  echo "anfs: renamed the source '$old' to '$new'${n:+ ($n changes, nothing removed)}$hint" >&2
+}
+
+# The `user` source, if this host has one, renamed to its name. 1 (nothing changed) when it gives
+# no name, or the name is another source's, saying so and what to do; 0 otherwise.
+anfs_src_user_migrate() {
+  local new r why=""
+  gitsrc_collect
+  gitsrc_user_target || return 0
+  new="$REPLY"
+  if [[ -z "$new" ]] || ! gitsrc_own_alias_ok "$new"; then
+    _gitsrc_err "the source 'user' needs a name of its own (there is no 'user' alias) and its repo gives none${new:+ ($new cannot be one)}: rename it yourself: anfs src rename user <alias>"
+    return 1
+  fi
+  _rn_env user "$new"
+  _rn_check
+  if (( ${#RN_REFUSE[@]} > 0 )); then
+    for r in "${RN_REFUSE[@]}"; do why+="${why:+; }$r"; done
+    _gitsrc_err "the source 'user' is to be renamed '$new', its name (there is no 'user' alias), but $why. Nothing changed: rename it yourself: anfs src rename user <alias>"
+    return 1
+  fi
+  anfs_src_rename_auto user "$new" || return 1
+  # its own list may still name it `user` (when your list is not a link into it)
+  _gitsrc_own_rekey "$ANFS_SOURCES_HOME/$new" user "$new"
+  gitsrc_collect
 }

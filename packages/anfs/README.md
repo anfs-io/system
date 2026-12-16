@@ -49,7 +49,8 @@ It depends on `ppm` (what `anfs src install` and the stacks run) and nothing els
 the toolkit — `pcm`, `psm`, `wsm` and the `podman`, `varlock` and `node` they run on — is the stack
 `core/system`: `anfs install system` installs it (install.sh does), `anfs implode` removes it.
 
-**Customizing it.** Your own repo's `anfs` package (`user/anfs`, which `anfs onboard` creates) is
+**Customizing it.** Your own repo's `anfs` package (`<you>/anfs`, which `anfs onboard` creates; `<you>` is its
+name, never `user`) is
 a layer of this one: its `user.yml` holds your sources (and an `anfs.env` there would replace this
 one whole). This machine's values go in `~/.config/anfs/anfs.local.env` (each tool's in
 `~/.config/<tool>/<tool>.local.env`). The environment wins over both files. `anfs config list`

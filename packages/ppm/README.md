@@ -45,8 +45,9 @@ when you ask for exactly one layer.
 
 ## Your Own Repo
 
-`anfs onboard` creates a git repository for this machine's customizations, registers it as the
-`user` source at the top of your list, and moves your source list into it (`anfs onboard repo`
+`anfs onboard` creates a git repository for this machine's customizations, registers it at the
+top of your list under its name (your user name unless `--repo-name` says otherwise; never `user`,
+which is the layer, not an alias), and moves your source list into it (`anfs onboard repo`
 does only that). From then on your
 configuration has somewhere to live that is yours, versioned, and portable to the next machine by
 URL.

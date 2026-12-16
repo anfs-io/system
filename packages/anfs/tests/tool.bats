@@ -5,7 +5,7 @@
 # `anfs tool check` run on it, all passing. When cli.sh changes, this fails first.
 #
 # The real anfs and ppm of this clone in a temp HOME (every XDG directory inside it), their
-# libraries linked from this clone; one local source, user (the person's own). PATH is
+# libraries linked from this clone; one local source, mine (the person's own). PATH is
 # links to bash 5, yq, bats and timeout, a brew that does nothing, then the system's.
 # Run: bats packages/anfs/tests/tool.bats
 
@@ -39,11 +39,11 @@ setup() {
   fi
   printf '#!/bin/sh\nexit 0\n' > "$T/bin/brew"
   chmod +x "$T/bin/brew"
-  # user, a local path, is the person's own source (gitsrc_own_repo: the alias user)
-  SRC="$T/srcs/user"
+  # mine, a local path, is the person's own source (gitsrc_own_repo: a plain list's first)
+  SRC="$T/srcs/mine"
   mkdir -p "$SRC/packages"
-  ln -s "$SRC" "$HOME/.local/share/anfs/sources/user"
-  printf '%s  user\n' "$SRC" > "$HOME/.config/anfs/user.list"
+  ln -s "$SRC" "$HOME/.local/share/anfs/sources/mine"
+  printf '%s  mine\n' "$SRC" > "$HOME/.config/anfs/user.list"
   : > "$HOME/.config/anfs/system.list"
 }
 
@@ -65,7 +65,7 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   run anfs tool new demo --source "$SRC" --description "demo: notes kept as files"
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == *"demo"*"created"*"$SRC/packages/demo"* ]]
-  [ "${lines[1]}" = "next: ppm install user/demo" ]
+  [ "${lines[1]}" = "next: ppm install mine/demo" ]
   local d="$SRC/packages/demo"
   run find "$d" -type f
   [ "${#lines[@]}" -eq 6 ]
@@ -90,7 +90,7 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   [ "$status" -eq 0 ]
   # an action's JSON Lines (units/cli/09): the item, then the result
   [ "$(yq -p json -r 'select(has("item")) | .status' <<< "$output")" = created ]
-  [ "$(yq -p json -r 'select(has("result")) | .result.package' <<< "$output")" = user/my-tool ]
+  [ "$(yq -p json -r 'select(has("result")) | .result.package' <<< "$output")" = mine/my-tool ]
   [ "$(yq -p json -r 'select(has("result")) | .result.path' <<< "$output")" = "$SRC/packages/my-tool" ]
   grep -qx '#MY_TOOL_STALE_DAYS=30' "$SRC/packages/my-tool/home/.config/my-tool/my-tool.env"
   [ "$(yq -r '.description' "$SRC/packages/my-tool/package.yml")" = "my-tool, an anfs tool" ]
@@ -120,7 +120,7 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   [[ -x "$T/bin/bats" ]] || skip "no bats"
   run anfs tool new demo --description "demo: notes kept as files"
   [ "$status" -eq 0 ]
-  run ppm install user/demo
+  run ppm install mine/demo
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ -L "$HOME/.local/bin/demo" ]
   [ -L "$HOME/.config/demo/demo.env" ]
@@ -136,14 +136,14 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"1..8"* ]]
   # the check: no fail, no warn but the time
-  run anfs tool check user/demo
+  run anfs tool check mine/demo
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ -z "$(rows fail)" ]
   run anfs tool check demo --json
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '[.[] | select(.status == "fail")] | length' <<< "$output")" = 0 ]
   [ "$(yq -p json -r '[.[] | select(.check == "demo help-levels")][0].rule' <<< "$output")" = H1 ]
-  [ "$(yq -p json -r '.[0].package' <<< "$output")" = user/demo ]
+  [ "$(yq -p json -r '.[0].package' <<< "$output")" = mine/demo ]
   local c
   for c in package.yml description tests libraries settings completion errors help-levels \
     command-help help-width unknown-command json color detail; do
@@ -266,7 +266,7 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   touch "$SRC/packages/raw/tests/raw.bats"
   printf '#!/bin/sh\ntouch "%s/ran"\n' "$T" > "$SRC/packages/raw/home/.local/bin/raw"
   chmod +x "$SRC/packages/raw/home/.local/bin/raw"
-  run anfs tool check user/raw
+  run anfs tool check mine/raw
   [ "$status" -eq 1 ]
   [[ "$output" == *$'raw libraries\tfail\tno bash.sh paths.sh log.sh cli.sh cli_cmd cli_dispatch'* ]]
   [[ "$output" != *"help-levels"* ]]
@@ -274,7 +274,7 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   # named in meta.scripts: a script, not a tool; not checked as one
   printf 'version: 0.1.0\ndescription: "raw: a plain script"\nmeta:\n  scripts: [raw]\n' \
     > "$SRC/packages/raw/package.yml"
-  run anfs tool check user/raw
+  run anfs tool check mine/raw
   [ "$status" -eq 0 ]
   [[ "$output" == *$'raw tool\tskip\ta script, not a tool (package.yml meta.scripts)'* ]]
   [[ "$output" != *"libraries"* ]]
