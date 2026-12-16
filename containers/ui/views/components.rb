@@ -1,10 +1,14 @@
 # frozen_string_literal: true
 
 module Views
-  # A status as a badge (ruby_ui's): one colour language for every kind, from its tone
-  # (Anfs.tone: good, warn, bad, mute). tone: gives one for a text that is no status (a plugin's).
+  # A status: one colour language for every kind, from its tone (Anfs.tone: good, warn, bad, mute).
+  # tone: gives one for a text that is no status (a plugin's). Only what needs attention (warn, bad)
+  # and what is alive (running) is a badge (ruby_ui's); a normal state is plain quiet text, so
+  # colour keeps its meaning (anfs-xhlj 16: when everything is coloured, colour says nothing).
   class Badge < Phlex::HTML
     VARIANTS = { good: :success, warn: :warning, bad: :destructive, mute: :outline }.freeze
+    # Good, and worth the colour: alive
+    NOTABLE = ["running", "running, shadowed"].freeze # a kind's, and a job's (Anfs::Jobs::RUNNING)
 
     def initialize(status, tone: nil, title: nil)
       @status = status.to_s
@@ -13,9 +17,17 @@ module Views
     end
 
     def view_template
+      return quiet unless badge?
+
       render RubyUI::Badge.new(variant: VARIANTS.fetch(@tone, :outline), size: :sm, title: @title,
                                class: "badge tone-#{@tone} whitespace-nowrap font-normal") { @status }
     end
+
+    private
+
+    def badge? = %i[warn bad].include?(@tone) || NOTABLE.include?(@status)
+
+    def quiet = span(class: "status-text whitespace-nowrap text-xs text-muted-foreground", title: @title) { @status }
   end
 
   # Until a list first arrives: its shape (ruby_ui's Skeleton), not a word. lines: how many
@@ -172,6 +184,41 @@ module Views
       today = utc.strftime("%F") == Time.now.utc.strftime("%F")
       time(datetime: utc.iso8601(3), title: utc.strftime("%Y-%m-%d %H:%M:%S UTC"),
            data: { controller: "local-time" }) { utc.strftime(today ? "%H:%M:%S UTC" : "%b %-d %H:%M UTC") }
+    end
+  end
+
+  # A page's views as tabs (ruby_ui's TabsList and TabsTrigger look, as links: each view is its
+  # own page and URL, so it is a link, not a client-side tab): Activity's Commands and Events, a
+  # plugin's pages. tabs: [[label, href]]; current: the href of this page.
+  class PageTabs < Phlex::HTML
+    def initialize(tabs:, current:, label: "Views")
+      @tabs = tabs
+      @current = current
+      @label = label
+    end
+
+    def view_template
+      nav(aria_label: @label, class: "page-tabs inline-flex h-10 items-center rounded-lg bg-muted p-1 " \
+                                     "text-muted-foreground") do
+        @tabs.each do |text, href|
+          a(href:, aria_current: ("page" if href == @current),
+            class: "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium hover:text-foreground " \
+                   "hover:no-underline aria-[current=page]:bg-background aria-[current=page]:text-foreground " \
+                   "aria-[current=page]:shadow-sm pointer-coarse:h-9") { text }
+        end
+      end
+    end
+  end
+
+  # Activity: what happened, two views (anfs-xhlj 19)
+  module ActivityTabs
+    TABS = [%w[Commands /jobs], %w[Events /events]].freeze
+
+    def activity_head(current)
+      header(class: "page-head") do
+        h1 { "Activity" }
+        render PageTabs.new(tabs: TABS, current:, label: "Activity")
+      end
     end
   end
 

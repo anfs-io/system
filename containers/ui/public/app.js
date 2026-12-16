@@ -8,6 +8,7 @@ import LocalTimeController from "./controllers/local_time_controller.js"
 import SortController from "./controllers/sort_controller.js"
 import TipController from "./controllers/tip_controller.js"
 import RubyUiComboboxController from "./controllers/ruby_ui/combobox_controller.js"
+import RubyUiDropdownMenuController from "./controllers/ruby_ui/dropdown_menu_controller.js"
 import RubyUiThemeToggleController from "./controllers/ruby_ui/theme_toggle_controller.js"
 import RubyUiToggleController from "./controllers/ruby_ui/toggle_controller.js"
 
@@ -25,5 +26,6 @@ application.register("tip", TipController)
 // ruby_ui's components name their controllers ruby-ui--<name>: the ones copied from the gem
 // (public/controllers/ruby_ui/) are registered so
 application.register("ruby-ui--combobox", RubyUiComboboxController)
+application.register("ruby-ui--dropdown-menu", RubyUiDropdownMenuController)
 application.register("ruby-ui--theme-toggle", RubyUiThemeToggleController)
 application.register("ruby-ui--toggle", RubyUiToggleController)

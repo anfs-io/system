@@ -13,7 +13,8 @@ module Anfs
   #     action("state") { |params| ["chorus", "state", params["id"], params["state"]] }  # nil: 422
   #   end
   #
-  # and views/ (Phlex, reloaded in development), public/ (served at /plugins/<name>/: index.js and
+  # and views/ (reloaded in development, as are plugin.rb and lib/: Plugins#refresh), public/
+  # (served at /plugins/<name>/: index.js and
   # plugin.css, added to every page when there), spec/. A plugin brings no gems: it uses the ui's.
   # Its routes run in the app (plugin_page, plugin, request); read(tool, *argv) is a tool's --json
   # through the toolkit API (any shape); an action's argv runs as a job (Activity lists it) through
@@ -23,15 +24,24 @@ module Anfs
     RESERVED = %w[stream events jobs up plugins vendor controllers app.js app.css favicon.svg].freeze
     NAME = /\A[a-z][a-z0-9-]*\z/
     # How long a read's answer is kept: a page's reads are not repeated per keystroke. A job's end
-    # clears them.
+    # clears them. Past its time and within STALE_TTL, the answer kept is still served and a new one
+    # read in the background (stale while revalidate), so a page waits for a tool (chorus list:
+    # seconds) only on its first read, never on the ones after it.
     READ_TTL = 15
     COUNT_TTL = 30
+    STALE_TTL = 600
 
     Nav = Data.define(:label, :path, :count)
+    # What a plugin puts on Home's "needs you": a heading, its page, and the lines (each
+    # {text:, href:, note:}: note a short word after it, as an age)
+    Attention = Data.define(:label, :path, :rows)
+    Line = Data.define(:text, :href, :note) do
+      def initialize(text:, href:, note: nil) = super
+    end
 
     class Error < StandardError; end
 
-    attr_reader :name, :label, :dir, :navs, :actions, :routes_block
+    attr_reader :name, :label, :dir, :navs, :actions, :routes_block, :attentions
 
     # The plugin a plugin.rb defines, while the loader loads it
     def self.define(name, label:, &)
@@ -49,10 +59,10 @@ module Anfs
       @dir = dir
       @cli = cli
       @navs = []
+      @attentions = []
       @actions = {}
-      @routes_block = nil
       @mutex = Mutex.new
-      @cache = {}
+      @cache = {} # key => [when, value]
     end
 
     # The DSL --------------------------------------------------------------------------------------
@@ -60,6 +70,10 @@ module Anfs
     def nav(label, path = "/#{name}", count: nil) = @navs << Nav.new(label:, path:, count:)
 
     def routes(&block) = (@routes_block = block)
+
+    # A section of Home's "needs you": label, the page it links to, and a block giving its lines
+    # (Lines, most urgent first; empty when nothing waits)
+    def attention(label, path, &rows) = @attentions << Attention.new(label:, path:, rows:)
 
     def action(verb, &block) = (@actions[verb.to_s] = block)
 
@@ -93,6 +107,18 @@ module Anfs
       end
     end
 
+    # Each attention with its lines, kept COUNT_TTL seconds; one whose block failed has none
+    def needs_you
+      attentions.map do |attention|
+        lines = cached([:attention, attention.path], COUNT_TTL) do
+          Array(attention.rows.call).grep(Line)
+        rescue StandardError
+          []
+        end
+        [attention, lines]
+      end
+    end
+
     def public_dir = File.join(dir, "public")
 
     # The assets a page adds when the plugin has them: [index.js, plugin.css]
@@ -106,20 +132,44 @@ module Anfs
 
     def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
-    # The block's value, kept ttl seconds under key (when keep says so of it)
-    def cached(key, ttl, keep: ->(_) { true })
-      @mutex.synchronize do
-        hit = @cache[key]
-        return hit.last if hit && now - hit.first < ttl
+    # The block's value, kept ttl seconds under key (when keep says so of it); older, up to
+    # STALE_TTL, it is served while the block runs again in the background (once at a time)
+    def cached(key, ttl, keep: ->(_) { true }, &block)
+      hit = @mutex.synchronize { @cache[key] }
+      if hit
+        age = now - hit.first
+        return hit.last if age < ttl
+        return revalidate(key, keep, block) || hit.last if age < STALE_TTL
       end
-      value = yield
+      store(key, keep, block.call)
+    end
+
+    def store(key, keep, value)
       @mutex.synchronize { @cache[key] = [now, value] } if keep.call(value)
       value
+    end
+
+    # A new value for key, read by a thread; nil (the caller serves the old one)
+    def revalidate(key, keep, block)
+      # key => true while a thread reads it again
+      return if @mutex.synchronize { (@refreshing ||= {})[key] || !(@refreshing[key] = true) }
+
+      Thread.new do
+        store(key, keep, block.call)
+      rescue StandardError
+        nil
+      ensure
+        @mutex.synchronize { @refreshing.delete(key) }
+      end
+      nil
     end
   end
 
   # The plugins ANFS_UI_PLUGINS lists (colon-separated directories), loaded once at start. One that
-  # fails to load is skipped and kept with its error, for the Overview; the ui runs on.
+  # fails to load is skipped and kept with its error, for the Overview; the ui runs on. In
+  # development (a reloader given: config.ru's Unreloader) a plugin's views/ and lib/ reload as the
+  # ui's views do, and its plugin.rb is loaded again when it changes (refresh, on every request), so
+  # an edit to a plugin never needs a restart.
   class Plugins
     Loading = Struct.new(:dir, :cli, :plugin)
     Failure = Data.define(:dir, :error)
@@ -137,7 +187,20 @@ module Anfs
       @reserved = reserved
       @cli = cli
       @reloader = reloader
+      @loaded = {}
       dirs.each { load_one(it) }
+    end
+
+    # In development: a plugin whose plugin.rb or lib/ changed since it was loaded (or that failed,
+    # and changed since) is loaded again: its changed lib/ files first (plugin.rb's require_relative
+    # of them is a no-op once loaded), then plugin.rb
+    def refresh
+      return unless @reloader
+
+      @loaded.to_a.each do |dir, before|
+        now = stamps(dir)
+        reload(dir, changed_libs(before, now)) unless now == before
+      end
     end
 
     def [](name) = @plugins[name]
@@ -145,6 +208,20 @@ module Anfs
     def empty? = @plugins.empty?
 
     private
+
+    def changed_libs(before, now)
+      now.select { |file, mtime| mtime && before[file] != mtime && file.include?("/lib/") }.keys
+    end
+
+    def reload(dir, libs)
+      @plugins.delete_if { |_, plugin| plugin.dir == dir }
+      @failures.reject! { it.dir == dir }
+      libs.each { Kernel.load(it) }
+      load_one(dir)
+    rescue StandardError, ScriptError => e
+      @loaded[dir] = stamps(dir)
+      @failures << Failure.new(dir:, error: "#{e.class}: #{e.message}")
+    end
 
     def load_one(dir)
       plugin = define(dir)
@@ -159,6 +236,8 @@ module Anfs
     def define(dir)
       file = File.join(dir, "plugin.rb")
       raise Plugin::Error, "no plugin.rb in #{dir}" unless File.file?(file)
+
+      @loaded[dir] = stamps(dir)
 
       views(dir)
       loading = Loading.new(dir, @cli, nil)
@@ -178,6 +257,13 @@ module Anfs
         @reloader.require(views)
       else
         Dir[File.join(views, "**", "*.rb")].each { require it }
+      end
+    end
+
+    # What refresh compares: plugin.rb's and every lib/ file's modification time
+    def stamps(dir)
+      [File.join(dir, "plugin.rb"), *Dir[File.join(dir, "lib", "**", "*.rb")]].to_h do |file|
+        [file, File.file?(file) ? File.mtime(file) : nil]
       end
     end
   end

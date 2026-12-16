@@ -33,14 +33,16 @@
   --color-card-foreground: var(--text);
   --color-popover: var(--surface);
   --color-popover-foreground: var(--text);
-  --color-primary: var(--text);
-  --color-primary-foreground: var(--surface);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--on-accent);
   --color-secondary: var(--bg);
   --color-secondary-foreground: var(--text);
   --color-muted: var(--bg);
   --color-muted-foreground: var(--muted);
+  /* ruby_ui's "accent" is a hover/selected background, not our accent colour */
   --color-accent: var(--bg);
   --color-accent-foreground: var(--text);
+  --color-selected: var(--accent-soft);
   --color-destructive: var(--bad);
   --color-destructive-foreground: var(--surface);
   --color-warning: var(--warn);
@@ -49,5 +51,5 @@
   --color-success-foreground: var(--surface);
   --color-border: var(--line);
   --color-input: var(--line);
-  --color-ring: var(--muted);
+  --color-ring: var(--accent);
 }

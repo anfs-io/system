@@ -52,6 +52,7 @@ module Views
   class Events < Phlex::HTML
     include Sortable
     include Clock
+    include ActivityTabs
 
     def initialize(events:, bus:)
       @events = events
@@ -60,10 +61,7 @@ module Views
 
     def view_template
       section(id: "events", class: "panel") do
-        header(class: "page-head") do
-          h1 { "Events" }
-          code { "anfs events ls" }
-        end
+        activity_head("/events")
         render BusLine.new(bus: @bus)
         if @events.empty?
           next render RubyUI::Card.new(class: "empty max-w-2xl rounded-lg p-5 text-muted-foreground shadow-xs") do

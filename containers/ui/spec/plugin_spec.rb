@@ -53,15 +53,22 @@ RSpec.describe "a ui plugin" do
     end
   end
 
-  it "adds its nav entries after the kinds, before Events, with a count, the current one marked" do
+  it "is Work, the second place: its first page, its counts beside it, on a phone the counted page" do
     get "/hello/waiting"
 
-    nav = last_response.body[%r{<nav class="site-nav.*</nav>}m]
-    expect(nav).to match(%r{<a href="/hello" class="plugin-nav [^"]*">Hello</a>})
-    waiting = %r{<a href="/hello/waiting" class="plugin-nav [^"]*" aria-current="page">Waiting<span class="count }
-    expect(nav).to match(waiting).and match(%r{<span class="count [^"]*">2</span>})
-    expect(nav.index("/skills")).to be < nav.index("/hello")
-    expect(nav.index("/hello")).to be < nav.index("/events")
+    top = last_response.body[%r{<header class="site-nav.*?</header>}m]
+    tabs = last_response.body[%r{<nav aria-label="Places" class="tab-bar.*?</nav>}m]
+    expect(top).to match(%r{<a href="/hello" class="[^"]*" aria-current="page">Work<span class="count [^"]*" aria-label="2 waiting on you">2</span></a>}) # rubocop:disable Layout/LineLength
+    expect(tabs.scan(/<a href="([^"]+)"/).flatten).to eq(%w[/ /hello/waiting /system /jobs])
+  end
+
+  it "puts its attention on Home: a card of its lines, the first three, then how many more" do
+    get "/"
+
+    body = last_response.body
+    expect(body).to include(">Waiting on you<", 'href="/hello/w/alpha"', ">alpha<", ">3 days<")
+    expect(body.scan('href="/hello/w/').size).to eq(3)
+    expect(body).to include(">1 more<")
   end
 
   it "serves its routes under its prefix, from what it read through the toolkit API" do
@@ -85,6 +92,84 @@ RSpec.describe "a ui plugin" do
     ui.opts[:plugins]["hello"].changed!
     get "/hello"
     expect(reads.count(%w[ppm list])).to eq(2)
+  end
+
+  it "serves what it read past its time while it reads again in the background (stale while revalidate)" do
+    plugin = ui.opts[:plugins]["hello"]
+    clock = 1000.0
+    allow(plugin).to receive(:now) { clock }
+    get "/hello"
+    clock += Anfs::Plugin::READ_TTL + 1
+    rows.replace([{ "name" => "delta" }])
+
+    get "/hello"
+    expect(last_response.body).to include("alpha") # the old answer, at once
+    Thread.list.each { it.join(2) unless it == Thread.current || it.name }
+    get "/hello"
+    expect(last_response.body).to include("delta")
+
+    clock += Anfs::Plugin::STALE_TTL + 1
+    rows.replace([{ "name" => "epsilon" }])
+    get "/hello"
+    expect(last_response.body).to include("epsilon") # too old to serve: read first
+  end
+
+  it "says what broke on a page that raised, and the restart (pcm down ui && pcm up ui)" do
+    ui.opts[:render_errors] = true
+    get "/hello/boom"
+
+    expect(last_response.status).to eq(500)
+    expect(last_response.body).to include("The Hello page failed (the hello plugin)", "areas?",
+                                          "pcm down ui &amp;&amp; pcm up ui", "<nav")
+  end
+
+  describe "in development (a reloader)" do
+    let(:copy) { Dir.mktmpdir }
+    let(:reloader) { Class.new { def require(path) = Dir[File.join(path, "**", "*.rb")].each { Kernel.load(it) } }.new }
+
+    before { FileUtils.cp_r("#{hello}/.", copy) }
+    after { FileUtils.rm_rf(copy) }
+
+    def later(file, text)
+      File.write(file, text)
+      File.utime(Time.now + 5, Time.now + 5, file)
+    end
+
+    it "loads a plugin's lib/ and plugin.rb again when they change, no restart" do
+      plugins = Anfs::Plugins.new([copy], cli: Anfs::CLI.new(bin_dir: Dir.mktmpdir), reloader:)
+      expect(plugins["hello"].label).to eq("Hello")
+
+      later(File.join(copy, "lib", "hello_words.rb"), "module HelloWords\n  def self.greeting = \"hi again\"\nend\n")
+      later(File.join(copy, "plugin.rb"), File.read(File.join(copy, "plugin.rb")).sub('label: "Hello"', 'label: "Hi"'))
+      plugins.refresh
+
+      expect(plugins["hello"].label).to eq("Hi")
+      expect(HelloWords.greeting).to eq("hi again")
+    ensure
+      Kernel.load(File.join(hello, "lib", "hello_words.rb"))
+    end
+
+    it "keeps a plugin that no longer loads as a failure, and loads it when it is fixed" do
+      plugins = Anfs::Plugins.new([copy], cli: Anfs::CLI.new(bin_dir: Dir.mktmpdir), reloader:)
+      original = File.read(File.join(copy, "plugin.rb"))
+      later(File.join(copy, "plugin.rb"), "raise 'half written'")
+      plugins.refresh
+      expect(plugins["hello"]).to be_nil
+      expect(plugins.failures.map(&:error)).to eq(["RuntimeError: half written"])
+
+      File.write(File.join(copy, "plugin.rb"), original)
+      File.utime(Time.now + 10, Time.now + 10, File.join(copy, "plugin.rb"))
+      plugins.refresh
+      expect(plugins["hello"]).not_to be_nil
+      expect(plugins.failures).to be_empty
+    end
+
+    it "does nothing without a reloader (production)" do
+      plugins = Anfs::Plugins.new([copy], cli: Anfs::CLI.new(bin_dir: Dir.mktmpdir))
+      later(File.join(copy, "plugin.rb"), "raise 'never loaded'")
+      plugins.refresh
+      expect(plugins["hello"]).not_to be_nil
+    end
   end
 
   it "shows a read's failure" do

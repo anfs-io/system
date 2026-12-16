@@ -19,12 +19,57 @@ RSpec.describe App do
 
   before { header "Host", "localhost" }
 
-  it "shows a tile per kind and a row per source on the overview" do
+  it "shows what needs you on Home: broken and behind, each a link to the filtered list, then the counts" do
     get "/"
 
     expect(last_response).to be_ok
-    expect(last_response.body).to include('id="overview"', "1 running", "1 not created", "/containers?q=source:stack")
+    body = last_response.body
+    expect(body).to include('id="overview"', "<h1", "Behind", "packages outdated", "/packages?q=status:outdated")
+    expect(body).to include('aria-label="Counts"', 'href="/containers"', 'href="/system"')
+    expect(body).not_to include("1 not created") # the absent are not news
+  end
+
+  it "says nothing needs you on a quiet day" do
+    ok = ->(rows) { Anfs::Result.new(rows:, error: nil, exit_code: 0) }
+    Anfs::KINDS.each_key { store.put(it, ok[[]]) }
+
+    get "/"
+
+    expect(last_response.body).to include("Nothing needs you.")
+  end
+
+  it "shows a tile per kind and a row per source on System" do
+    get "/system"
+
+    expect(last_response).to be_ok
+    expect(last_response.body).to include('id="system"', "1 running", "1 not created", "/containers?q=source:stack")
     expect(last_response.body).to include("local", "not a source")
+  end
+
+  it "has four places: a top bar on a desktop, a tab bar on a phone, System a menu of every kind" do
+    get "/containers"
+
+    body = last_response.body
+    top = body[%r{<header class="site-nav.*?</header>}m]
+    tabs = body[%r{<nav aria-label="Places" class="tab-bar.*?</nav>}m]
+    expect(top).to include(">Home<", ">System", ">Activity<", 'href="/packages"', 'href="/system"')
+    expect(tabs.scan(/<a href="([^"]+)"/).flatten).to eq(%w[/ /system /jobs])
+    expect(tabs).to match(%r{<a href="/system" class="[^"]*" aria-current="page">})
+    expect(body).to include('<a href="#main" class="skip-link">', '<main id="main"')
+  end
+
+  it "is a web app on a phone's home screen: manifest, icons, theme colour" do
+    get "/"
+
+    expect(last_response.body).to include('<link rel="manifest" href="/manifest.webmanifest">',
+                                          '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
+                                          '<meta name="theme-color" content="#1f2125" ' \
+                                          'media="(prefers-color-scheme: dark)">',
+                                          "viewport-fit=cover")
+    get "/manifest.webmanifest"
+    expect(JSON.parse(last_response.body)).to include("display" => "standalone", "start_url" => "/")
+    get "/apple-touch-icon.png"
+    expect(last_response).to be_ok
   end
 
   it "lists a kind with filter tokens on each row" do
@@ -32,6 +77,16 @@ RSpec.describe App do
 
     expect(last_response.body).to include('id="panel-containers"', "postgres", "pcm list --json")
     expect(last_response.body).to include('data-tokens="source:stack status:not-created"')
+  end
+
+  it "puts the rows that need attention first, and marks the absent ones (hidden until Show all)" do
+    get "/containers"
+
+    body = last_response.body
+    expect(body.index("stack/postgres")).to be < body.index("stack/redis") # running before not created
+    expect(body).to match(/<tr data-filter-target="row" data-tokens="[^"]*status:not-created" data-absent="true">/)
+    expect(body).not_to match(/status:running" data-absent/)
+    expect(body).to include('data-filter-target="all"', 'aria-label="About this list"', 'id="about-containers"')
   end
 
   it "shortens the home directory and keeps the filter from the address" do
@@ -140,7 +195,7 @@ RSpec.describe App do
     end
 
     it "serves every page, saying the tools are not reachable" do
-      ["/", *Anfs::KINDS.keys.map { "/#{it}" }].each do |path|
+      ["/system", *Anfs::KINDS.keys.map { "/#{it}" }].each do |path|
         get path
 
         expect(last_response).to be_ok, "#{path}: #{last_response.status}"
@@ -203,11 +258,12 @@ RSpec.describe App do
       expect(last_response.body).to match(%r{value="install">.{0,80}value="user/dev/old"})
 
       get "/images"
-      expect(last_response.body.scan(/name="subject" value="([^"]+)"/)).to eq([["core/fedora-44"], ["core/alpine"]])
+      expect(last_response.body.scan(/name="subject" value="([^"]+)"/)).to eq([["core/alpine"], ["core/fedora-44"]])
+      # attention (stale) first
 
       get "/skills"
       expect(last_response.body.scan(/value="install">.{0,60}value="([^"]+)"/))
-        .to eq([["pony/ponytail:ponytail"], ["stack/bye"]])
+        .to eq([["stack/bye"], ["pony/ponytail:ponytail"]]) # bad (replaced) before warn (partial)
     end
 
     it "offers nothing on kinds without actions, nor on rows whose status offers none" do

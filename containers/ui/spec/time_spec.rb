@@ -50,6 +50,6 @@ RSpec.describe Views::Clock do
     snapshot = Anfs::Store::Snapshot.new(result: Anfs::Result.new(rows: [], error: nil, exit_code: 0),
                                          changed_at: Time.utc(2026, 10, 23, 2))
     panel = Views::Panel.new(kind: Anfs::KINDS.fetch("stacks"), snapshot:).call
-    expect(panel).to include('Last changed <time datetime="2026-10-23T02:00:00.000Z"')
+    expect(panel).to include('<dt>Last changed</dt><dd><time datetime="2026-10-23T02:00:00.000Z"')
   end
 end

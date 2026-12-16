@@ -5,6 +5,7 @@ module Views
   class JobList < Phlex::HTML
     include Sortable
     include Clock
+    include ActivityTabs
 
     # What a command started from a kind's rows does, for the empty page. Every kind with an action has one.
     DOES = {
@@ -28,10 +29,8 @@ module Views
 
     def view_template
       section(id: "jobs", class: "panel") do
-        header(class: "page-head") do
-          h1 { "Activity" }
-          span(class: "muted") { "Commands started from this dashboard, newest first; a restart of the ui clears it." }
-        end
+        activity_head("/jobs")
+        p(class: "muted") { "Commands started from this dashboard, newest first; a restart of the ui clears it." }
         next empty if @jobs.empty?
 
         div(class: "scroll") do

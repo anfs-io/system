@@ -8,6 +8,7 @@ require "socket"
 require_relative "lib/anfs"
 require_relative "views/components"
 require_relative "views/markdown"
+require_relative "views/failure"
 require_relative "views/plugin_nav"
 require_relative "views/layout"
 require_relative "views/overview"
@@ -69,9 +70,18 @@ class App < Roda
   plugin :not_found do
     "Not found"
   end
+  # A page that raised says what broke and what to do (Views::Failure: a plugin's names it, and the
+  # restart), in the ui's frame when that still renders
+  plugin :error_handler do |error|
+    raise error if ENV["RACK_ENV"] == "test" && !opts[:render_errors]
+
+    failure_page(error)
+  end
 
   route do |r|
     check_host_authorization!
+    # Development: a plugin whose plugin.rb or lib/ changed is loaded again
+    plugins.refresh
     # The Tailwind CSS bin/tailwind built (Anfs::Styles: at start, and on change in development)
     r.get "tailwind.css" do
       next unless (file = Anfs::Styles.file)
@@ -82,7 +92,8 @@ class App < Roda
     end
     r.public
 
-    r.root { page("Overview", "overview") }
+    r.root { page("Home", "overview") }
+    r.get("system") { page("System", "system") }
 
     r.get "stream" do
       next unless (watch = watch(r.params["show"].to_s))
@@ -127,6 +138,7 @@ class App < Roda
   def watch(show)
     case show
     when "overview" then watch_overview
+    when "system" then watch_system
     when "events" then watch_events
     when "jobs" then Watch.new("jobs", ["jobs"], -> { Views::JobList.new(jobs: jobs.all, may_act: may_act?) })
     when /\Ajob:(\h+)\z/ then watch_job(show, Regexp.last_match(1))
@@ -135,10 +147,18 @@ class App < Roda
     end
   end
 
-  # Every kind and the bus; not the events or the jobs' output, which change far more often.
+  # Every kind, the bus, the commands' ends and the plugins' (what waits on you); not the events or
+  # the jobs' output, which change far more often.
   def watch_overview
-    Watch.new("overview", [*Anfs::KINDS.keys, "bus"],
-              -> { Views::Overview.new(store:, bus:, plugin_failures: plugins.failures) })
+    Watch.new("overview", [*Anfs::KINDS.keys, "bus", "jobs", *plugins.map(&:key)],
+              lambda {
+                Views::Overview.new(store:, bus:, plugin_failures: plugins.failures, jobs: jobs.all,
+                                    needs: plugins.flat_map(&:needs_you))
+              })
+  end
+
+  def watch_system
+    Watch.new("system", Anfs::KINDS.keys, -> { Views::System.new(store:, plugin_failures: plugins.failures) })
   end
 
   def watch_events = Watch.new("events", %w[events bus], -> { Views::Events.new(events: opts[:events].all, bus:) })
@@ -169,7 +189,7 @@ class App < Roda
   def layout(title, show, content)
     nonce = SecureRandom.base64(16)
     content_security_policy.add_style_src(:self, [:nonce, nonce])
-    Views::Layout.new(title:, show:, nonce:, content:, nav: Views::PluginNav.new(plugins:, path: request.path))
+    Views::Layout.new(title:, show:, nonce:, content:, bus:, nav: Views::PluginNav.new(plugins:, path: request.path))
   end
 
   # Runs the action a row offers, and only that: the verb and subject must be
@@ -184,6 +204,15 @@ class App < Roda
   end
 
   def offered?(kind, verb, subject) = kind.action && store.rows(kind.key).any? { kind.action[it] == [verb, subject] }
+
+  def failure_page(error)
+    response.status = 500
+    plugin = plugins[request.path.split("/")[1].to_s]
+    content = Views::Failure.new(error:, plugin:)
+    layout("Failed", plugin ? plugin.key : "failed", content).call
+  rescue StandardError
+    content.call
+  end
 
   def refuse(status)
     response.status = status

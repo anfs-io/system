@@ -22,9 +22,21 @@ RSpec.describe "help and the packages page" do
     last_response.body
   end
 
-  # A status's badge (Views::Badge: ruby_ui's, its tone a class)
+  # A status as Views::Badge shows it: a badge (ruby_ui's, its tone a class) when it needs attention or
+  # is alive, else quiet text
   def badge(status)
-    %r{<span class="[^"]*badge tone-#{Anfs.tone(status)}[^"]*">#{Regexp.escape(CGI.escapeHTML(status))}</span>}
+    text = Regexp.escape(CGI.escapeHTML(status))
+    if %i[warn bad].include?(Anfs.tone(status)) || Views::Badge::NOTABLE.include?(status)
+      %r{<span class="[^"]*badge tone-#{Anfs.tone(status)}[^"]*">#{text}</span>}
+    else
+      %r{<span class="status-text [^"]*">#{text}</span>}
+    end
+  end
+
+  it "shows a normal state as quiet text, a badge only for what needs attention or is alive" do
+    expect(Views::Badge.new("clean").call).to include('class="status-text', ">clean<")
+    expect(Views::Badge.new("running").call).to include("badge tone-good")
+    expect(Views::Badge.new("outdated").call).to include("badge tone-warn")
   end
 
   # The popover with id, as one string.
@@ -99,7 +111,7 @@ RSpec.describe "help and the packages page" do
       expect(page).to include('data-tokens="source:stack status:installed category:pde category:pdt"',
                               '<td data-sort-value="pde, pdt"><span class="tag">pde</span><span class="tag">pdt</span>',
                               'data-tokens="source:stack status:available"')
-      expect(page).to include('placeholder="Filter, e.g. source:stack status:dirty category:pde"')
+      expect(page).to include('placeholder="Filter, e.g. source:stack status:dirty category:pde…"')
     end
 
     it "gives a package's name its description as a tooltip, its title without JS" do

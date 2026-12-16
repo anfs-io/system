@@ -66,8 +66,8 @@ RSpec.describe "sortable tables" do
     expect(sources).to include('<td data-sort-value="packages, containers">')
   end
 
-  it "sorts the overview's sources, and the kinds against them by count" do
-    overview = body("/")
+  it "sorts System's sources, and the kinds against them by count" do
+    overview = body("/system")
     expect(overview).to include('<table class="matrix" data-controller="sort" data-sort-key-value="overview">')
     expect(overview).to include(header_button("Source"), header_button("Packages", "number"))
     expect(overview).to include('<th scope="row" data-sort-value="stack">', '<td data-sort-value="2">')
@@ -98,7 +98,7 @@ RSpec.describe "sortable tables" do
     packages = sort_control("Package", "Categories", "Version", "Status",
                             help: [%w[Status help-packages-status]])
     expect(body("/packages")).to include(%(data-sort-key-value="packages">#{packages}<thead>))
-    overview = body("/")
+    overview = body("/system")
     kinds = Anfs::KINDS.values.select { it.sourced == true }.map(&:label)
     expect(overview).to include(%(data-sort-key-value="overview">#{sort_control("Source", *kinds)}))
     expect(overview.scan('<caption class="sort-control">').size).to eq(overview.scan("<table").size)

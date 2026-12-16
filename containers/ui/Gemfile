@@ -3,6 +3,8 @@
 source "https://rubygems.org"
 
 gem "kramdown", "~> 2.5"
+# GitHub-flavoured Markdown for items (lists after a line, code spans across a hard wrap, tables)
+gem "kramdown-parser-gfm", "~> 1.1"
 gem "nats-pure", "~> 2.7"
 gem "phlex", "~> 2.0"
 gem "puma"

@@ -6,12 +6,15 @@ import { Controller } from "../vendor/stimulus.js"
 // have no height to animate. The groups open are kept per table (key) in localStorage, so the
 // event stream's re-render and the next page keep them; forced is the filter's: a group it
 // matches in shows while the filter does, and the remembered state comes back when it is cleared.
+// A group with something to do (attention: outdated, missing) opens by itself until the person
+// closes it, which is kept too (anfs-xhlj 8).
 export default class extends Controller {
-  static values = { key: String, name: String, open: Boolean, forced: Boolean }
+  static values = { key: String, name: String, open: Boolean, forced: Boolean, attention: Boolean }
   static targets = ["trigger"]
 
   connect() {
-    this.openValue = this.load().includes(this.nameValue)
+    this.openValue = this.load().includes(this.nameValue) ||
+      (this.attentionValue && !this.load("closed").includes(this.nameValue))
     this.render()
   }
 
@@ -31,22 +34,28 @@ export default class extends Controller {
     if (this.hasTriggerTarget) this.triggerTarget.setAttribute("aria-expanded", String(this.shown))
   }
 
-  get storageKey() { return `anfs-ui:open:${this.keyValue}` }
+  storageKey(which) { return `anfs-ui:${which}:${this.keyValue}` }
 
-  load() {
+  load(which = "open") {
     try {
-      const names = JSON.parse(localStorage.getItem(this.storageKey))
+      const names = JSON.parse(localStorage.getItem(this.storageKey(which)))
       return Array.isArray(names) ? names : []
     } catch {
       return []
     }
   }
 
+  // The groups open, and the groups with something to do that the person closed
   save() {
-    const names = this.load().filter((name) => name !== this.nameValue)
-    if (this.openValue) names.push(this.nameValue)
+    this.store("open", this.openValue)
+    if (this.attentionValue) this.store("closed", !this.openValue)
+  }
+
+  store(which, member) {
+    const names = this.load(which).filter((name) => name !== this.nameValue)
+    if (member) names.push(this.nameValue)
     try {
-      localStorage.setItem(this.storageKey, JSON.stringify(names))
+      localStorage.setItem(this.storageKey(which), JSON.stringify(names))
     } catch {
       // Storage refused (private window): the group stays as it is until the next re-render.
     }

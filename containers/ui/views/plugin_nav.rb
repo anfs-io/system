@@ -1,10 +1,11 @@
 # frozen_string_literal: true
 
 module Views
-  # The plugins' entries in the nav (after the kinds, before Events and Activity), and their
-  # assets for the layout's head. The entry whose path is the longest prefix of this page's is the
-  # current one; an entry's count (Anfs::Plugin#count) is shown beside it when it is not zero.
-  class PluginNav < Phlex::HTML
+  # The plugins' place in the layout (Work: anfs-xhlj S1 B) and their assets for the head. Work
+  # opens the first plugin's first page; its count is the plugins' counts (Anfs::Plugin#count: what
+  # waits on you), and on a phone it opens the page that count is of. A plugin's own entries are
+  # its pages' tabs (Items: List, Board, Waiting on you).
+  class PluginNav
     attr_reader :plugins
 
     def initialize(plugins: [], path: nil)
@@ -12,29 +13,23 @@ module Views
       @path = path.to_s
     end
 
-    def view_template
-      entries.each do |plugin, nav|
-        a(href: nav.path, class: "plugin-nav #{Layout::LINK}", **(nav == here ? { aria_current: "page" } : {})) do
-          plain nav.label
-          count = plugin.count(nav)
-          if count.is_a?(Integer) && count.positive?
-            span(class: "count ml-1.5 rounded-full bg-warning px-1.5 text-xs font-semibold text-warning-foreground") do
-              count.to_s
-            end
-          end
-        end
-      end
-    end
+    # Where Work goes: the first plugin's first page, nil when there is no plugin
+    def home = plugins.first&.home
+
+    # What waits, over every plugin's counted entries
+    def count = counts.sum { |_, n| n }
+
+    # The first counted entry with something in it (a phone's Work), or nil
+    def counted = counts.find { |_, n| n.positive? }&.first&.path
 
     def stylesheets = plugins.select(&:stylesheet?).map { "/plugins/#{it.name}/plugin.css" }
     def scripts = plugins.select(&:script?).map { "/plugins/#{it.name}/index.js" }
 
     private
 
-    def entries = @entries ||= plugins.flat_map { |plugin| plugin.navs.map { [plugin, it] } }
-
-    def here
-      entries.map(&:last).select { @path == it.path || @path.start_with?("#{it.path}/") }.max_by { it.path.size }
+    def counts
+      @counts ||= plugins.flat_map { |plugin| plugin.navs.select(&:count).map { [it, plugin.count(it)] } }
+                         .select { |_, n| n.is_a?(Integer) }
     end
   end
 

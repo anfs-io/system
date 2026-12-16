@@ -6,6 +6,11 @@ module Views
   # updates for that and nothing else. A plugin's page is refreshed whole (Turbo
   # morphs it, keeping the scroll) when a command run from it ends.
   #
+  # Four places (anfs-xhlj S1 B): Home (what needs you), Work (the plugins' pages: Items), System
+  # (every kind, from a menu) and Activity (commands and events). On a desktop they are the top
+  # bar; on a phone the top bar keeps the brand, the bus and the theme, and the places are a tab
+  # bar at the bottom, under the thumb, so nothing is ever off the edge of the screen.
+  #
   # Every page has the keyboard layer (public/controllers/keys_controller.js):
   # J/K move through a page's rows, Enter opens one, / goes to the filter, ?
   # lists the page's keys, Esc leaves a field or goes back; any element with
@@ -13,74 +18,110 @@ module Views
   class Layout < Phlex::HTML
     register_element :turbo_stream_source
 
-    # The nav's links, a plugin's too (PluginNav)
-    LINK = "rounded-md px-2.5 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground " \
-           "hover:no-underline aria-[current=page]:bg-accent aria-[current=page]:font-medium " \
-           "aria-[current=page]:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+    # A place in the top bar
+    LINK = "inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm text-muted-foreground hover:bg-accent " \
+           "hover:text-foreground hover:no-underline aria-[current=page]:bg-selected " \
+           "aria-[current=page]:font-medium aria-[current=page]:text-primary focus-visible:outline-2 " \
+           "focus-visible:outline-ring"
+    # A place in the phone's tab bar: a 56px target, icon over label
+    TAB = "relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium " \
+          "text-muted-foreground hover:no-underline aria-[current=page]:text-primary focus-visible:outline-2 " \
+          "focus-visible:-outline-offset-2 focus-visible:outline-ring"
 
-    # nav: the plugins' entries and assets (PluginNav)
-    def initialize(title:, show:, nonce:, content:, nav: PluginNav.new)
+    COUNT = "count rounded-full bg-warning px-1.5 text-xs font-semibold text-warning-foreground"
+    TAB_COUNT = "count absolute top-1.5 left-1/2 ml-2 min-w-4 rounded-full bg-warning px-1 text-center text-[10px] " \
+                "leading-4 font-semibold text-warning-foreground"
+
+    MENU_BUTTON = "cursor-pointer border-0 bg-transparent data-[current=true]:bg-selected " \
+                  "data-[current=true]:font-medium data-[current=true]:text-primary"
+
+    Place = Data.define(:key, :label, :href, :icon)
+
+    # Lucide's (ISC) outlines, 24x24, stroke currentColor
+    ICONS = {
+      home: ["M3 10.5 12 3l9 7.5", "M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"],
+      work: ["M9 11l3 3 8-8", "M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"],
+      system: ["M4 4h16v6H4z", "M4 14h16v6H4z", "M8 7h.01", "M8 17h.01"],
+      activity: ["M22 12h-4l-3 9L9 3l-3 9H2"]
+    }.freeze
+
+    # nav: the plugins' places and assets (PluginNav); bus: the bus's state (its dot in the top bar)
+    def initialize(title:, show:, nonce:, content:, nav: PluginNav.new, bus: nil) # rubocop:disable Metrics/ParameterLists
       @title = title
       @show = show
       @nonce = nonce
       @content = content
       @nav = nav
+      @bus = bus
     end
 
     def view_template
       doctype
       html(lang: "en") do
-        head do
-          meta(charset: "utf-8")
-          meta(name: "viewport", content: "width=device-width, initial-scale=1")
-          # Turbo styles its progress bar with an inline <style>; this lets it past the CSP.
-          meta(name: "csp-nonce", content: @nonce)
-          # A plugin's page is refreshed in place (morphed), not reloaded to the top.
-          meta(name: "turbo-refresh-method", content: "morph")
-          meta(name: "turbo-refresh-scroll", content: "preserve")
-          title { "#{@title} · anfs" }
-          link(rel: "icon", href: "/favicon.svg", type: "image/svg+xml")
-          script(src: "/theme.js")
-          # app.css under Tailwind's layers (public/styles.css), Tailwind (tracked: a new build is a
-          # reload on the next Turbo visit), then the plugins' own
-          link(rel: "stylesheet", href: "/styles.css")
-          if (styles = Anfs::Styles.href)
-            link(rel: "stylesheet", href: styles, data: { turbo_track: "reload" })
-          end
-          @nav.stylesheets.each { link(rel: "stylesheet", href: it) }
-          script(type: "module", src: "/app.js")
-          @nav.scripts.each { script(type: "module", src: it) }
-        end
+        head { head_tags }
         body(data: { controller: "keys" }) do
-          navigation
-          main { render @content }
+          a(href: "#main", class: "skip-link") { "Skip to content" }
+          top_bar
+          main(id: "main", tabindex: "-1", class: "pb-[calc(5rem+env(safe-area-inset-bottom))] sm:pb-6") do
+            render @content
+          end
+          tab_bar
           render KeysHelp.new
           turbo_stream_source(src: "/stream?show=#{@show}")
         end
       end
     end
 
+    # Which of the four places a page is in
+    def self.place_of(show)
+      case show.to_s
+      when "overview" then :home
+      when /\Aplugin:/ then :work
+      when "jobs", "events", /\Ajob:/ then :activity
+      else :system
+      end
+    end
+
     private
 
-    # One bar, sticky: the brand, the kinds, the plugins' pages, then Events, Activity and the theme.
-    # A phone scrolls it sideways.
-    def navigation
-      nav(class: "site-nav sticky top-0 z-30 flex items-center gap-0.5 overflow-x-auto whitespace-nowrap border-b " \
-                 "border-border bg-background/90 px-4 py-2 backdrop-blur") do
-        a(href: "/", class: "brand mr-3 px-2 text-base font-bold tracking-tight", **current("overview")) { "anfs" }
-        Anfs::KINDS.each_value do |kind|
-          a(href: "/#{kind.key}", class: LINK, **current(kind.key)) { kind.label }
-        end
-        render @nav
-        a(href: "/events", class: "activity ml-auto #{LINK}", **current("events")) { "Events" }
-        a(href: "/jobs", class: LINK, **current("jobs")) { "Activity" }
-        theme_toggle
+    def head_tags
+      meta(charset: "utf-8")
+      meta(name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover")
+      # Turbo styles its progress bar with an inline <style>; this lets it past the CSP.
+      meta(name: "csp-nonce", content: @nonce)
+      # A plugin's page is refreshed in place (morphed), not reloaded to the top.
+      meta(name: "turbo-refresh-method", content: "morph")
+      meta(name: "turbo-refresh-scroll", content: "preserve")
+      title { "#{@title} · anfs" }
+      web_app
+      script(src: "/theme.js")
+      # app.css under Tailwind's layers (public/styles.css), Tailwind (tracked: a new build is a
+      # reload on the next Turbo visit), then the plugins' own
+      link(rel: "stylesheet", href: "/styles.css")
+      if (styles = Anfs::Styles.href)
+        link(rel: "stylesheet", href: styles, data: { turbo_track: "reload" })
       end
+      @nav.stylesheets.each { link(rel: "stylesheet", href: it) }
+      script(type: "module", src: "/app.js")
+      @nav.scripts.each { script(type: "module", src: it) }
+    end
+
+    # Installed on a phone's home screen: its name, icons, a standalone window, the bar's colour
+    def web_app
+      link(rel: "icon", href: "/favicon.svg", type: "image/svg+xml")
+      link(rel: "manifest", href: "/manifest.webmanifest")
+      link(rel: "apple-touch-icon", href: "/apple-touch-icon.png")
+      meta(name: "apple-mobile-web-app-title", content: "anfs")
+      meta(name: "mobile-web-app-capable", content: "yes")
+      meta(name: "apple-mobile-web-app-capable", content: "yes")
+      meta(name: "theme-color", content: "#ffffff", media: "(prefers-color-scheme: light)")
+      meta(name: "theme-color", content: "#1f2125", media: "(prefers-color-scheme: dark)")
     end
 
     # ruby_ui's ThemeToggle: dark or light, kept in the browser (public/theme.js applies it early)
     def theme_toggle
-      render RubyUI::ThemeToggle.new(class: "theme-toggle ml-1 text-muted-foreground", title: "Dark or light") do
+      render RubyUI::ThemeToggle.new(class: "theme-toggle inline-flex size-9 items-center justify-center " \
+                                            "text-muted-foreground", title: "Dark or light") do
         svg(xmlns: "http://www.w3.org/2000/svg", viewbox: "0 0 24 24", fill: "none", stroke: "currentColor",
             stroke_width: "2", stroke_linecap: "round", stroke_linejoin: "round", class: "size-4",
             aria_hidden: "true") do |s|
@@ -88,8 +129,136 @@ module Views
         end
       end
     end
+  end
 
-    def current(key) = key == @show.split(":").first.sub(/\Ajob\z/, "jobs") ? { aria_current: "page" } : {}
+  # The layout's places: the top bar's, the System menu, the phone's tab bar
+  class Layout
+    private
+
+    def places
+      @places ||= [
+        Place.new(key: :home, label: "Home", href: "/", icon: :home),
+        (Place.new(key: :work, label: "Work", href: @nav.home, icon: :work) if @nav.home),
+        Place.new(key: :system, label: "System", href: "/system", icon: :system),
+        Place.new(key: :activity, label: "Activity", href: "/jobs", icon: :activity)
+      ].compact
+    end
+
+    def here = self.class.place_of(@show)
+
+    def current(place) = place.key == here ? { aria_current: "page" } : {}
+
+    # Sticky: the brand, the places (a desktop's), the bus and the theme
+    def top_bar
+      header(class: "site-nav sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur " \
+                    "pt-[env(safe-area-inset-top)]") do
+        div(class: "mx-auto flex h-12 max-w-[1400px] items-center gap-1 px-4 sm:px-6") do
+          a(href: "/", class: "brand mr-4 text-base font-bold tracking-tight hover:no-underline") { "anfs" }
+          nav(aria_label: "Places", class: "hidden items-center gap-1 sm:flex") do
+            places.each { it.key == :system ? system_menu(it) : top_link(it) }
+          end
+          div(class: "ml-auto flex items-center gap-1") do
+            bus_dot
+            theme_toggle
+          end
+        end
+      end
+    end
+
+    def top_link(place)
+      a(href: place.href, class: LINK, **current(place)) do
+        plain place.label
+        count(place)
+      end
+    end
+
+    # System on a desktop: a menu of every kind (ruby_ui's DropdownMenu), the System page first
+    def system_menu(place)
+      render RubyUI::DropdownMenu.new(class: "system-menu relative", options: { placement: "bottom-start" }) do
+        render RubyUI::DropdownMenuTrigger.new do
+          button(type: "button", class: "#{LINK} #{MENU_BUTTON}",
+                 aria_haspopup: "menu", data: { current: (here == :system).to_s }) do
+            plain place.label
+            chevron
+          end
+        end
+        render MenuContent.new(class: "w-52") do
+          render(RubyUI::DropdownMenuItem.new(href: "/system", class: "font-medium")) { "All of System" }
+          render RubyUI::DropdownMenuSeparator.new
+          Anfs::KINDS.each_value do |kind|
+            render(RubyUI::DropdownMenuItem.new(href: "/#{kind.key}", **current_kind(kind))) { kind.label }
+          end
+        end
+      end
+    end
+
+    def current_kind(kind) = @show == kind.key ? { aria_current: "page" } : {}
+
+    def chevron
+      svg(viewbox: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2", class: "size-3.5",
+          aria_hidden: "true") { |s| s.path(d: "m6 9 6 6 6-6") }
+    end
+
+    # The phone's places, fixed at the bottom, clear of the home indicator
+    def tab_bar
+      nav(aria_label: "Places", class: "tab-bar fixed inset-x-0 bottom-0 z-30 flex border-t border-border " \
+                                       "bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden") do
+        places.each do |place|
+          a(href: tab_href(place), class: TAB, **current(place)) do
+            icon(place.icon)
+            span { place.label }
+            count(place, tab: true)
+          end
+        end
+      end
+    end
+
+    # On a phone Work opens what waits on you, when something does (anfs-xhlj 4: the phone is for
+    # reading and answering)
+    def tab_href(place) = place.key == :work ? (@nav.counted || place.href) : place.href
+
+    def icon(name)
+      svg(viewbox: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round",
+          stroke_linejoin: "round", class: "size-5", aria_hidden: "true") do |s|
+        ICONS.fetch(name).each { s.path(d: it) }
+      end
+    end
+
+    # Work's count: what waits on you, from the plugins (PluginNav#count)
+    def count(place, tab: false)
+      return unless place.key == :work && (n = @nav.count).positive?
+
+      span(class: tab ? TAB_COUNT : COUNT, aria_label: "#{n} waiting on you") { n.to_s }
+    end
+
+    # The bus as a dot (Events says more); in words only when it is down
+    def bus_dot
+      return unless @bus
+
+      down = %i[unreachable broken].include?(@bus.state)
+      a(href: "/events", class: "bus-dot inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-xs " \
+                                "text-muted-foreground hover:bg-accent hover:no-underline",
+        title: BusDot.title(@bus), aria_label: BusDot.title(@bus)) do
+        span(class: "inline-block size-2 rounded-full #{BusLine::TONES.fetch(@bus.state, "bg-ring animate-pulse")}",
+             aria_hidden: "true")
+        span(class: "font-medium text-destructive") { "Bus down" } if down
+      end
+    end
+  end
+
+  # ruby_ui's DropdownMenuContent without its style attribute (the CSP allows no inline style; the
+  # controller places it through the CSSOM, which the CSP allows): its width and corner as classes
+  class MenuContent < RubyUI::DropdownMenuContent
+    private
+
+    def wrapper_attrs = super.except(:style).merge(class: [*super[:class], "w-max top-0 left-0"])
+  end
+
+  # What the bus dot says, in words (its title)
+  module BusDot
+    WORDS = { connected: "Bus connected", unreachable: "Bus unreachable", broken: "Bus broken" }.freeze
+
+    def self.title(bus) = "#{WORDS.fetch(bus.state, "Bus connecting")}: see Events"
   end
 
   # What ? opens: every key of this page, from its data-key elements and the ones every page has.

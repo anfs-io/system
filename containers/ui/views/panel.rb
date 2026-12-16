@@ -9,6 +9,11 @@ module Views
     HOME = Dir.home
     # The actions that ask first: a removal, and a push (it leaves the machine).
     CONFIRM = %w[remove push].freeze
+    # Rows that need attention first, healthy ones after, the absent last (anfs-xhlj 8)
+    RANK = { bad: 0, warn: 1, good: 2, mute: 3 }.freeze
+    # What is not there (not created, not installed, available): hidden until "Show all"
+    # (anfs-xhlj 9; public/controllers/filter_controller.js), unless a filter asks for its status
+    ABSENT = ["not created", "not installed", "available"].freeze
 
     # jobs is the latest job per subject, or nil for a viewer who may not act.
     def initialize(kind:, snapshot:, jobs: nil)
@@ -32,7 +37,7 @@ module Views
     private
 
     def listing
-      rows = @snapshot.result.rows
+      rows = attention_first(@snapshot.result.rows)
       div(class: "scroll") do
         sortable_table(@kind.key) do
           thead do
@@ -45,21 +50,21 @@ module Views
               th if @jobs
             end
           end
-          @kind.grouped ? groups(rows) : tbody { rows.each { |row| table_row(row) } }
+          @kind.grouped ? groups(@snapshot.result.rows) : tbody { rows.each { |row| table_row(row) } }
         end
       end
       help
-      p(class: "muted") do
-        plain "Last changed "
-        clock(@snapshot.changed_at)
-      end
+    end
+
+    def attention_first(rows)
+      rows.each_with_index.sort_by { |row, i| [RANK.fetch(Anfs.tone(@kind.status[row].to_s)), i] }.map(&:first)
     end
 
     # data-tokens gives the filter exact terms (source:stack status:running category:pde)
     # alongside the row's visible text.
     def table_row(row)
       status = @kind.status[row].to_s
-      tr(data: { filter_target: "row", tokens: tokens(row, status) }) do
+      tr(data: { filter_target: "row", tokens: tokens(row, status), absent: ("true" if ABSENT.include?(status)) }) do
         @kind.columns.each_value.with_index do |key, index|
           td(data: { sort_value: home(sort_value(row[key])) }) { column_cell(row, key, index) }
         end
@@ -154,7 +159,21 @@ module Views
 
     def help_id(header) = "help-#{@kind.key}-#{header.downcase}"
 
+    # The ? beside the page's title (KindPage): what the list is read with, and when it last changed
+    def about
+      div(id: "about-#{@kind.key}", popover: true, class: "help-pop", role: "dialog", aria_label: @kind.label) do
+        strong { @kind.label }
+        dl do
+          dt { "Read with" }
+          dd { code { @kind.command } }
+          dt { "Last changed" }
+          dd { clock(@snapshot.changed_at) }
+        end
+      end
+    end
+
     def help
+      about
       render Help.new(id: help_id("Status"), title: "#{@kind.label}: Status", terms: @kind.meanings, badges: true)
       @kind.help.each do |header, terms|
         render Help.new(id: help_id(header), title: "#{@kind.label}: #{header}", terms:)
@@ -166,10 +185,12 @@ module Views
     # unless the browser remembers it open, or the filter matches in it; open without JS.
     def groups(rows)
       span = @kind.columns.size + (@jobs ? 2 : 1)
+      # the groups in the list's order (its sources'), each one's rows attention first
       rows.group_by(&@kind.source).each do |source, members|
         name = source || "no source"
+        members = attention_first(members)
         tbody(data: { controller: "accordion", accordion_key_value: @kind.key, accordion_name_value: name,
-                      filter_target: "group" }) do
+                      accordion_attention_value: attention?(members).to_s, filter_target: "group" }) do
           tr(class: "group", data: { sort_fixed: true }) do
             th(colspan: span, scope: "rowgroup") { group_toggle(name, members) }
           end
@@ -177,6 +198,9 @@ module Views
         end
       end
     end
+
+    # A group with something to do opens unless the person closed it (anfs-xhlj 8)
+    def attention?(members) = members.any? { %i[bad warn].include?(Anfs.tone(@kind.status[it].to_s)) }
 
     def group_toggle(name, members)
       button(type: "button", class: "group-toggle", aria_expanded: "true",
@@ -240,8 +264,13 @@ module Views
     def view_template
       div(data: { controller: "filter" }) do
         header(class: "page-head") do
-          h1 { @kind.label }
-          code { @kind.command }
+          h1(class: "flex items-center") do
+            plain @kind.label
+            button(type: "button", class: "help", popovertarget: "about-#{@kind.key}", aria_label: "About this list",
+                   title: "About this list", data: { controller: "help", action: "help#place" }) do
+              "?"
+            end
+          end
           div(class: "relative ml-auto w-full max-w-md basis-64 grow sm:w-auto") do
             render RubyUI::Input.new(type: "search", name: "q", value: @query, placeholder:, autocomplete: "off",
                                      aria_label: "Filter #{@kind.label}", class: "pr-8",
@@ -250,6 +279,11 @@ module Views
                 aria_hidden: "true") { "/" }
           end
           span(class: "muted tabular-nums", data: { filter_target: "count" })
+          render RubyUI::Button.new(variant: :ghost, size: :sm, class: "show-all hidden h-8 pointer-coarse:h-11",
+                                    aria_pressed: "false",
+                                    data: { filter_target: "all", action: "filter#toggleAll" }) do
+            "Show all"
+          end
         end
         render @panel
       end
@@ -257,6 +291,6 @@ module Views
 
     private
 
-    def placeholder = "Filter, e.g. source:stack status:dirty#{" category:pde" if @kind.tags.any?}"
+    def placeholder = "Filter, e.g. source:stack status:dirty#{" category:pde" if @kind.tags.any?}…"
   end
 end
