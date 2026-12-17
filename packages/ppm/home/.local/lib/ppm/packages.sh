@@ -259,11 +259,10 @@ meta_deps() {
   return 0
 }
 
-# --- Declared resources ---
+# --- The keys ppm reads ---
 #
-# Top-level package.yml keys ppm itself owns. Any other key is a declared resource: the installer
-# hands it to ppm_resource_<key>, a function another package contributes in PPM_EXT_DIR/<package>/.
-# A key with no handler is not an error: the installer reports it in the end-of-run messages.
+# Top-level package.yml keys ppm owns. Any other key makes the package.yml invalid (installer.sh,
+# _pkg_key_errors): not installed, and `ppm show` says why.
 # `title:` is the package's name for a person, what a choice shows a newcomer (`title: 1Password`
 # for stack/1password: anfs onboard's password managers); optional, the name otherwise.
 # `meta:` is ppm's but ppm never reads it: a free-form map for other packages to read, such as the
@@ -271,7 +270,7 @@ meta_deps() {
 # stack/fnox wraps. Put package metadata there, not in a top-level key.
 PPM_CORE_KEYS="version author title description depends platforms categories brew cask system meta onboard links files replaces"
 
-# Top-level keys of a package.yml that ppm core does not own, one per line
+# Top-level keys of a package.yml that ppm does not own (each an error), one per line
 # Usage: meta_extra_keys <package_dir>
 meta_extra_keys() {
   local meta="$1/package.yml" key
@@ -279,6 +278,19 @@ meta_extra_keys() {
   for key in $(yq -r 'keys | .[]' "$meta" 2>/dev/null); do
     [[ " $PPM_CORE_KEYS " == *" $key "* ]] || echo "$key"
   done
+}
+
+# A top-level key ppm does not own (PPM_CORE_KEYS) makes the package.yml invalid, one line each in
+# ANFS_MF_ERR: metadata goes under meta:, and a typo is caught rather than ignored. 1 when any.
+# Usage: _pkg_key_errors <package_dir>
+_pkg_key_errors() {
+  local key rc=0
+  while IFS= read -r key; do
+    [[ -n "$key" ]] || continue
+    ANFS_MF_ERR="${ANFS_MF_ERR}unknown key '$key': not a key ppm reads (put metadata under meta:)"$'\n'
+    rc=1
+  done < <(meta_extra_keys "$1")
+  return "$rc"
 }
 
 # Add items to a newline-separated list, skipping empty items and duplicates (keeps first-seen order)
@@ -329,15 +341,14 @@ meta_mark_installed() {
   timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
   # Read before the tracker is rewritten
-  local brew cask resources="" upgraded="" by="" had=false was_config=false c
+  local brew cask upgraded="" by="" had=false was_config=false c
   brew=$(_list_add "$(meta_installed_deps "$repo_name" "$pkg_name" brew)" $new_brew)
   cask=$(_list_add "$(meta_installed_deps "$repo_name" "$pkg_name" cask)" $new_cask)
   if [[ -f "$tracker" ]]; then
-    # Resource handlers run before this write, so their record has to survive it
-    resources=$(yq -r 'select(.resources != null) | {"resources": .resources}' "$tracker" 2>/dev/null)
-    # and so does what ppm upgrade recorded (upgraded.<kind>.<name>: {version, at})
+    # What ppm upgrade recorded survives the rewrite (upgraded.<kind>.<name>: {version, at})
     upgraded=$(yq -r 'select(.upgraded != null) | {"upgraded": .upgraded}' "$tracker" 2>/dev/null)
-    # A tracker with a version was an install; one without is a resource handler's seed
+    # A tracker with a version was an install; one without (a seed an older ppm's declared-resource
+    # handler left; nothing writes one now) is no install of its own
     if yq -e 'has("version")' "$tracker" >/dev/null 2>&1; then
       had=true
       [[ "$(yq -r '.config_only // false' "$tracker" 2>/dev/null)" != true ]] || was_config=true
@@ -385,7 +396,6 @@ meta_mark_installed() {
     [[ -z "$brew" ]] || text+="  brew:"$'\n'"$(printf '    - %s\n' $brew)"$'\n'
     [[ -z "$cask" ]] || text+="  cask:"$'\n'"$(printf '    - %s\n' $cask)"$'\n'
   fi
-  [[ -z "$resources" ]] || text+="$resources"$'\n'
   [[ -z "$upgraded" ]] || text+="$upgraded"$'\n'
 
   _tracker_write "$tracker" "$text" || { ppm_fail "could not write $tracker"; return 1; }
@@ -411,37 +421,6 @@ _tracker_failed() {
   [[ -f "$1" ]] || return 1
   while IFS= read -r line; do [[ "$line" != failed:* ]] || return 0; done < "$1"
   return 1
-}
-
-# Record a path a resource handler created, so remove can find it without re-reading package.yml
-# (the package directory may be gone by then). Seeds the tracker when the handler runs before
-# meta_mark_installed has written one, which is the normal order on a first install (a seed has no
-# version, so it is no install of its own: by: comes from the install).
-# Usage: meta_add_resource <repo_name> <package_name> <key> <path>
-meta_add_resource() {
-  local tracker out
-  tracker=$(_tracker_path "$1" "$2")
-  [[ -s "$tracker" ]] || _tracker_write "$tracker" $'{}\n' || return 1
-  out=$(K="$3" P="$4" yq '.resources[strenv(K)] = ((.resources[strenv(K)] // []) + [strenv(P)] | unique)' "$tracker") || return 1
-  _tracker_write "$tracker" "$out"$'\n'
-}
-
-# Paths a resource handler recorded for a package, one per line
-# Usage: meta_resources <repo_name> <package_name> <key>
-meta_resources() {
-  local tracker
-  tracker=$(_tracker_path "$1" "$2")
-  [[ -f "$tracker" ]] || return 0
-  K="$3" yq -r '.resources[strenv(K)][]?' "$tracker" 2>/dev/null
-}
-
-# Resource keys recorded for a package, one per line
-# Usage: meta_resource_keys <repo_name> <package_name>
-meta_resource_keys() {
-  local tracker
-  tracker=$(_tracker_path "$1" "$2")
-  [[ -f "$tracker" ]] || return 0
-  yq -r '.resources // {} | keys | .[]' "$tracker" 2>/dev/null
 }
 
 # Remove the tracker file for a package
@@ -677,7 +656,7 @@ PPM_SHOW_DETAIL="package:Name status version:- description categories[] by[]:Req
 source_version:Version installed_version:- config_only?:- dependencies[] platforms[] \
 brew[name,by_ppm?,declared?] cask[name,by_ppm?,declared?] system[] \
 placed[path,kind,platforms,state,target] manifest_errors[]:Invalid_package.yml_(not_installed_by_ppm_install) \
-upgraded[name,version,manager,at] resources{} stowed[]:Stowed_files files[]"
+upgraded[name,version,manager,at] stowed[]:Stowed_files files[]"
 ! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare show "$PPM_SHOW_DETAIL" array
 
 # The declared formulas (or casks) of a package, the exception marked: the tracker's
@@ -789,13 +768,6 @@ cmd_show() {
       done < <(yq -r '.upgraded // {} | to_entries[] | .key as $k | .value | to_entries[] |
         [$k, .key, (.value.version // ""), (.value.at // "")] | @tsv' "$tracker" 2>/dev/null)
 
-      local key
-      while IFS= read -r key; do
-        [[ -n "$key" ]] || continue
-        mapfile -t items < <(meta_resources "$repo_name" "$package_name" "$key")
-        anfs_items --label "Resources ($key)" "resources.$key" ${items[@]+"${items[@]}"}
-      done < <(meta_resource_keys "$repo_name" "$package_name")
-
       if $files; then
         mapfile -t items < <(meta_installed_files "$repo_name" "$package_name" | sed "/./s|^|$HOME/|")
         anfs_items stowed ${items[@]+"${items[@]}"}
@@ -825,9 +797,12 @@ _show_placement() {
   local repo="$1" pkg="$2" dir="$3" rows kind p dest plats line label state installed=false how
   [[ -f "$dir/package.yml" ]] || return 0
   rows=$(anfs_manifest_read "$dir/package.yml")
-  [[ -n "$rows" ]] || return 0
   meta_is_installed "$repo" "$pkg" && installed=true
-  if ! anfs_manifest_plan "$rows" "$dir/home" "$(platform)"; then
+  local plan_rc=0
+  if [[ -n "$rows" ]]; then anfs_manifest_plan "$rows" "$dir/home" "$(platform)" || plan_rc=$?; else ANFS_MF_ERR=""; fi
+  _pkg_key_errors "$dir" || plan_rc=2
+  (( plan_rc != 0 )) || [[ -n "$rows" ]] || return 0
+  if (( plan_rc != 0 )); then
     local -a errs=()
     while IFS= read -r line; do [[ -z "$line" ]] || errs+=("$line"); done <<< "$ANFS_MF_ERR"
     anfs_items manifest_errors ${errs[@]+"${errs[@]}"}

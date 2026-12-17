@@ -33,7 +33,7 @@ setup() {
   : > "$HOME/.config/anfs/system.list"
 }
 
-# ext: a package extending ppm with a command (ppm hello) and a resource handler (greeting:)
+# ext: a package extending ppm with a command (ppm hello) and a function another package's hook calls
 ext() {
   local d="$SRC/packages/ext/home/.local/lib/ppm.d/ext"
   mkdir -p "$d"
@@ -41,7 +41,7 @@ ext() {
   cat > "$d/ext.sh" <<'SH'
 cli_cmd hello "Say hello"
 cmd_hello() { echo "hello from ext (ppm's own: $(declare -F install_single_package))"; }
-ppm_resource_greeting() { echo "greeting for $1/$2"; }
+ext_greeting() { echo "greeting for $1" > "$HOME/greeted"; }
 SH
 }
 
@@ -53,16 +53,16 @@ ppm() {
 
 @test "an extension in lib/ppm.d/<package>/ is one directory link, sourced in the run that links it and at startup after" {
   ext
-  # greet needs the handler ext brings, in the same run
+  # greet's hook needs the function ext brings, in the same run
   mkdir -p "$SRC/packages/greet/home/.config/greet"
-  printf 'version: 1.0.0\ndepends: [ext]\ngreeting: hi\n' > "$SRC/packages/greet/package.yml"
+  printf 'version: 1.0.0\ndepends: [ext]\n' > "$SRC/packages/greet/package.yml"
+  printf 'post_install() { ext_greeting t/greet; }\n' > "$SRC/packages/greet/install.sh"
   echo x > "$SRC/packages/greet/home/.config/greet/conf"
   run ppm hello
   [ "$status" -ne 0 ]
   run ppm install t/greet
   [ "$status" -eq 0 ]
-  [[ "$output" == *"greeting for t/greet"* ]]
-  [[ "$output" != *"nothing handles it"* ]]
+  [ "$(cat "$HOME/greeted")" = "greeting for t/greet" ]
   # ppm.d is a real directory; the package's own directory in it is one link into the source
   [ -d "$HOME/.local/lib/ppm.d" ] && not test -L "$HOME/.local/lib/ppm.d"
   [ -L "$HOME/.local/lib/ppm.d/ext" ]
@@ -82,6 +82,19 @@ ppm() {
   not test -e "$HOME/.local/lib/ppm.d/ext"
   run ppm hello
   [ "$status" -ne 0 ]
+}
+
+@test "a top-level key ppm does not own makes the package.yml invalid, naming meta: (no declared resources)" {
+  mkdir -p "$SRC/packages/odd/home/.config/odd"
+  echo x > "$SRC/packages/odd/home/.config/odd/conf"
+  printf 'version: 1.0.0\ngreeting: hi\nmeta: {fine: yes}\n' > "$SRC/packages/odd/package.yml"
+  run ppm install t/odd
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"unknown key 'greeting'"*"meta:"* ]]
+  [[ "$output" != *"unknown key 'meta'"* ]]
+  not test -e "$HOME/.config/odd/conf"
+  run ppm show t/odd
+  [[ "$output" == *"unknown key 'greeting'"* ]]
 }
 
 @test "only lib/ppm.d/<package>/*.sh is sourced: not a file in ppm.d itself, nor one in a subdirectory" {

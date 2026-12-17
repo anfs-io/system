@@ -128,7 +128,7 @@ pkg() {
   [[ "$output" == *"No packages found in category 'ai'"* ]]
 }
 
-@test "categories is a key ppm owns, not a declared resource" {
+@test "categories is a key ppm owns, not an unknown one" {
   pkg stack claude 'categories: [ai]'
   run meta_extra_keys "$ANFS_SOURCES_HOME/stack/packages/claude"
   [ -z "$output" ]

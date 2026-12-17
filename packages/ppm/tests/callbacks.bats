@@ -143,7 +143,7 @@ register() {
   [ "${#lines[@]}" -eq 3 ]
 }
 
-@test "meta is a core key, not a declared resource" {
+@test "meta is a core key; any other top-level key is unknown" {
   local pkg="$BATS_TEST_TMPDIR/pkg"
   mkdir -p "$pkg"
   printf 'version: 0.1.0\nmeta:\n  agent: pi\nwsm: []\n' > "$pkg/package.yml"

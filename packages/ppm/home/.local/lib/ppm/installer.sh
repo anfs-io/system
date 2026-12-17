@@ -264,7 +264,6 @@ install_single_package() {
   fi
   meta_cleanup_stale "$repo_name" "$pkg_name" "$pkg_dir" "$STOWED_FILES" "$STOWED_SRCS"
   _reload_stowed_libs "$STOWED_FILES"
-  _install_declared_resources "$repo_name" "$pkg_name" "$pkg_dir"
 
   if $run_hooks && (( hook_rc == 0 )); then
     anfs_run "install $repo_name/$pkg_name" -- _ppm_hooks "$hook" "install_$(os)" post_install ||
@@ -385,7 +384,7 @@ _remove_layers() {
 }
 
 # Remove one layer: pre_remove (a refusal stops the run unless -f), unlink, remove_<os> and
-# post_remove, then (not for a reinstall) its resources, the software ppm installed for it, the
+# post_remove, then (not for a reinstall) the software ppm installed for it, the
 # backups, the tracker and its callback. A layer whose package is gone (no <dir>) is undone from
 # its tracker alone: its links that still point where the package was, its links out of the tree.
 # Usage: _remove_layer <repo> <pkg> [package_dir]
@@ -433,7 +432,6 @@ _remove_layer() {
   # Phase 4: dependencies ppm installed that nothing else needs, then the tracker
   # (skipped by reinstall, which installs the package again right away)
   if ! ${keep_tracker:-false}; then
-    _remove_declared_resources "$repo_name" "$pkg_name"
     _remove_installed_deps "$repo_name" "$pkg_name" "$pkg_dir"
     _backup_restore "$repo_name/$pkg_name"
     _ppm_prune_layer_dirs "$repo_name" "$pkg_name"
@@ -569,65 +567,12 @@ ppm_callback_invoke() {
   return 0
 }
 
-# --- Declared resources (any package.yml key ppm core does not own) ---
-#
-# ppm owns the keys in PPM_CORE_KEYS (packages.sh). Any other top-level key is handed to
-# ppm_resource_<key>, a function a package contributes in its extension directory,
-# PPM_EXT_DIR/<package>/. The handler gets <repo> <pkg> <package_dir> and records what it created
-# with meta_add_resource, so removal can find it without the package directory.
-#
-# `meta:` is free-form metadata other packages read (core/psm reads `meta.agent`), never a resource.
-# A key with no handler is reported in the end-of-run messages (user_message) and the install
-# carries on.
-
-# Usage: _install_declared_resources <repo_name> <package_name> <package_dir>
-_install_declared_resources() {
-  local repo="$1" pkg="$2" dir="$3" key handler
-  ${config:-false} && return 0
-
-  while IFS= read -r key; do
-    [[ -n "$key" ]] || continue
-    handler="ppm_resource_$key"
-    if ! declare -f "$handler" >/dev/null; then
-      # `meta:` is where free-form metadata belongs, so an unowned top-level key is either a
-      # resource whose provider is missing or a typo. Both deserve saying out loud: the
-      # alternative is a package that declares something and silently does nothing.
-      # (install_single_package already set PPM_CURRENT_PACKAGE, so this is prefixed with it;
-      # the trailing space matters, user_message strips each argument's leading whitespace.)
-      user_message "declares '$key' but nothing handles it. Add the package providing $handler " \
-                   "to depends:, or move it under meta: if it is only metadata."
-      continue
-    fi
-    debug "Handling '$key' resources for $repo/$pkg"
-    # One handler failing must not abandon the run or skip the tracker write
-    "$handler" "$repo" "$pkg" "$dir" || ppm_fail "$repo/$pkg: '$key' resources failed" || true
-  done < <(meta_extra_keys "$dir")
-}
-
-# Usage: _remove_declared_resources <repo_name> <package_name>
-# Reads the keys back from the tracker: the package directory may already be gone.
-_remove_declared_resources() {
-  local repo="$1" pkg="$2" key handler
-  ${config:-false} && return 0
-
-  while IFS= read -r key; do
-    [[ -n "$key" ]] || continue
-    handler="ppm_resource_${key}_remove"
-    if ! declare -f "$handler" >/dev/null; then
-      user_message "'$key' resources were left in place: $(echo $(meta_resources "$repo" "$pkg" "$key"))"
-      continue
-    fi
-    PPM_CURRENT_PACKAGE="$repo/$pkg"
-    "$handler" "$repo" "$pkg" || ppm_fail "$repo/$pkg: removing '$key' resources failed" || true
-  done < <(meta_resource_keys "$repo" "$pkg")
-}
-
 # Re-source the extensions a package just linked into PPM_EXT_DIR (.local/lib/ppm.d/<package>/,
 # one directory link, or a file in it).
 #
 # `ppm` sources them once at startup, so a package installed in this very run — the usual case
-# for `ppm install <thing that depends on a handler>` — would otherwise contribute neither its
-# commands nor its resource handlers until the next invocation.
+# for `ppm install <thing that depends on its commands>` — would otherwise contribute none of its
+# commands until the next invocation.
 # Usage: _reload_stowed_libs <newline-separated stowed files>
 _reload_stowed_libs() {
   local rel lib libs
@@ -811,9 +756,12 @@ meta_cleanup_stale() {
 # invalid: ANFS_MF_ERR lists why.
 # Usage: _pkg_manifest <package_dir>
 _pkg_manifest() {
-  local rows=""
+  local rows="" rc=0
   [[ ! -f "$1/package.yml" ]] || rows=$(anfs_manifest_read "$1/package.yml")
-  anfs_manifest_plan "$rows" "$1/home" "$(platform)"
+  anfs_manifest_plan "$rows" "$1/home" "$(platform)" || rc=$?
+  # the keys (packages.sh; install.sh's bootstrap has no packages.sh, and links only anfs and ppm)
+  ! declare -F _pkg_key_errors >/dev/null || _pkg_key_errors "$1" || rc=2
+  return "$rc"
 }
 
 # ANFS_MF_ERR as the lines of a message

@@ -16,7 +16,7 @@
 #              writer gives (gitsrc_list_writable). The system list is shipped and never edited,
 #              so a source only it lists is refused
 #   ppm        installed/<old>/<pkg>.yml to installed/<new>/ (a tracker <new> has already, from an
-#              install -f under the new name, is merged: who asks, files, links, resources and
+#              install -f under the new name, is merged: who asks, files, links and
 #              software are the union, the rest the newer tracker's); in every tracker, the by:
 #              labels naming <old>/ (dep:<old>/x, stack:<old>/x, container:<old>/x, any --by
 #              label) and paths into the clone; claims.yml's claimant and owner; the backup
@@ -235,7 +235,7 @@ _rn_step_clone() {
   fi
 }
 
-# One tracker merged into another (both ppm's): who asks, files, links, resources and software are
+# One tracker merged into another (both ppm's): who asks, files, links and software are
 # the union; the rest is <into>'s. -n: nothing. Usage: _rn_merge_tracker <from> <into>
 _rn_merge_tracker() {
   local out
@@ -246,11 +246,9 @@ _rn_merge_tracker() {
     | .by = ((($a.by // []) + ($b.by // [])) | unique)
     | .files = ((($a.files // []) + ($b.files // [])) | unique)
     | .links = ((($a.links // []) + ($b.links // [])) | unique_by(.dest))
-    | .resources = (($a.resources // {}) *+ ($b.resources // {}) | map_values(unique))
     | .installed_deps = (($a.installed_deps // {}) *+ ($b.installed_deps // {}) | map_values(unique))
     | with(select((.by | length) == 0); del(.by)) | with(select((.files | length) == 0); del(.files))
     | with(select((.links | length) == 0); del(.links))
-    | with(select((.resources | length) == 0); del(.resources))
     | with(select((.installed_deps | length) == 0); del(.installed_deps))
   ' "$1" "$2") || { RN_FAILED+=("$(_rn_disp "$2")"); return 1; }
   anfs_write_atomic "$2" "$out"$'\n' || { RN_FAILED+=("$(_rn_disp "$2")"); return 1; }

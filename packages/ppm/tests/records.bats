@@ -140,16 +140,14 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   cmd_install core/app >/dev/null
   [ "$(yq -r '.version' "$(tracker core/app)")" = 0.1.0 ]
   [ -z "$(find "$PPM_INSTALLED_DIR" -name '.*tmp*')" ]
-  meta_add_resource core tool things /x/y
-  [ "$(yq -r '.resources.things[0]' "$(tracker core/tool)")" = /x/y ]
-  [ -z "$(find "$PPM_INSTALLED_DIR" -name '.*tmp*')" ]
 }
 
-@test "a resource handler's seed is no install of its own: the install's claims are its by" {
-  meta_add_resource core base things /x/y
+@test "a seed an older ppm left (a tracker with no version) is no install of its own: the install's claims are its by" {
+  mkdir -p "$PPM_INSTALLED_DIR/core"
+  printf 'resources:\n  things: [/x/y]\n' > "$(tracker core/base)"
   cmd_install core/app >/dev/null
   [ "$(by core/base)" = "dep:core/app" ]
-  [ "$(yq -r '.resources.things[0]' "$(tracker core/base)")" = /x/y ]
+  [ "$(yq -r '.version' "$(tracker core/base)")" != null ]
 }
 
 @test "the run lock: another run's is 75, the holder's children pass, a dead holder's is broken" {

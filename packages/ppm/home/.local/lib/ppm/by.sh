@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Who asked for each installed package: the tracker's `by:` list (plan resources/05-records; the
+# Who asked for each installed package: the tracker's `by:` list (plan catalog/05-records; the
 # shared helpers and the vocabulary are lib/anfs/record.sh's), the dependents guard on remove, and
 # `ppm prune`.
 #
@@ -38,7 +38,7 @@ _ppm_by_missing() { [[ "${PPM_MISSING_BY:-manual}" == none ]] || echo manual; }
 
 # Every tracker's layer and who asks for it, in one yq call: PPM_BY_OF[repo/pkg]="claim ...". A
 # tracker with no by: is manual when it records a version (written before by: existed), else nobody
-# (a resource handler's seed, before the install wrote the tracker).
+# (a seed an older ppm's declared-resource handler left; nothing writes one now).
 _ppm_by_load() {
   declare -gA PPM_BY_OF=()
   local -a trackers=()

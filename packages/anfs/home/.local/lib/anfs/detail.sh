@@ -17,13 +17,13 @@
 #
 # DECLARING (cli_cmd --detail "<token> ...", or anfs_detail_declare <command> "<tokens>" from a
 # library whose tests run the command's function directly). A token is <key><shape>[:<Label>]:
-#   key        a-z, 0-9, _; the JSON key. A dotted key (resources.pcm) is a member of an object
+#   key        a-z, 0-9, _; the JSON key. A dotted key (counts.pcm) is a member of an object
 #   shape      none: one value (a string)      ?: a boolean (true, false)
 #              #: a number (an integer or a decimal; the text shows it as given)
 #              []: a list of strings           [name,by_ppm?,...]: a list of objects, each the
 #                                              item's value under the first key, then its facts
 #              {}: an object; its members declared after it as <key>.<member>, or none: a map,
-#                  whose members are whatever the command emits (resources.<kind>)
+#                  whose members are whatever the command emits (counts.<kind>)
 #   Label      the text's label, _ for a space (Requested_by); default the key, sentence case
 #              (requested_by: Requested by). -: the key is in --json only
 #   text       (the whole declaration) exempt: a document as written, a prompt, a pass-through,

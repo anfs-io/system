@@ -195,7 +195,7 @@ fixture() {
   [ "${lines[0]}" = "$(printf 'stack/git\tinstalled\t0.2.0\t0.2.0')" ]
 }
 
-@test "show: the description under the package's name; description is ppm's key, not a resource" {
+@test "show: the description under the package's name; description is ppm's key, not an unknown one" {
   mkdir -p "$ANFS_SOURCES_HOME/stack/packages/git"
   printf 'version: 0.2.0\ndescription: Git and its config\n' > "$ANFS_SOURCES_HOME/stack/packages/git/package.yml"
   run meta_extra_keys "$ANFS_SOURCES_HOME/stack/packages/git"

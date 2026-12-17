@@ -263,7 +263,7 @@ other_pkg() {
   [ "$(cat "$HOME/.config/tool/rc")" = "from the package" ]
 }
 
-@test "replaces is ppm's own key, not a resource" {
+@test "replaces is ppm's own key, not an unknown one" {
   printf 'version: 0.1.0\nreplaces: [dev]\n' > "$PKG/package.yml"
   [ -z "$(meta_extra_keys "$PKG")" ]
 }

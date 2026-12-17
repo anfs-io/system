@@ -10,7 +10,7 @@
 #     destination, exactly those (a higher layer's files and protected ones are left alone; a
 #     directory link is one entry). The links out of the tree (links: {src}) point outside the
 #     package and stay as they are; copies (files:) are the user's
-#   - the tracker, unchanged (version, files, links, installed_deps, resources), under the new source
+#   - the tracker, unchanged (version, files, links, installed_deps, upgraded), under the new source
 #   - claims (claimant and owner), the callback registration (else ppm_callback_invoke looks for
 #     install.sh in the old directory), the backup manifest's owner (else ppm remove never puts the
 #     user's original file back)

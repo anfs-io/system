@@ -193,7 +193,7 @@ catalog/05-records). The tools share how they write one, not its layout:
 
 | Tool | Its record of what is installed | Who asked (`by:`) |
 | --- | --- | --- |
-| ppm | a tracker per package layer, `~/.local/state/ppm/installed/<source>/<pkg>.yml` (`version`, `installed_at`, `by`, `config_only`, `files`, `links`, `installed_deps`, `resources`, `upgraded`) | yes |
+| ppm | a tracker per package layer, `~/.local/state/ppm/installed/<source>/<pkg>.yml` (`version`, `installed_at`, `by`, `config_only`, `files`, `links`, `installed_deps`, `upgraded`) | yes |
 | psm | one file, `$PSM_STATE_HOME/skills.yml`, an entry per address (psm: skills, above) | yes |
 | anfs stacks | `~/.local/state/anfs/stacks/<source>/<stack>.yml`: what the stack did (Stacks) | the tools' `by:` for packages and skills; `before:` for the rest |
 | pcm, pmm, wsm | podman's labels, a machine's `state.yml`, a space's links: the thing itself | not yet |
@@ -222,7 +222,7 @@ catalog/05-records). The tools share how they write one, not its layout:
     ("ensure installed") leaves what it names as it is when every layer is installed, at any
     version, and claims it; independent of the claim (anfs passes it for a stack).
   - A tracker with no `by:` (written before it existed) reads as `manual`: nothing installed already
-    is ever pruned unasked. A resource handler's seed (no `version`) is nobody's.
+    is ever pruned unasked. A seed (no `version`: an older ppm's declared-resource handler wrote one; nothing does now) is nobody's.
     `PPM_MISSING_BY=none` (anfs's stack-record migration only) makes such a tracker nobody's when a claim is
     added to it.
   - `ppm remove [--by <claim>]` drops that claim; a layer goes only when nobody else asks for it
@@ -236,7 +236,7 @@ catalog/05-records). The tools share how they write one, not its layout:
     lists).
   - **From the record**: a layer whose source no longer has its package (`gone` in `ppm list`) is
     removed from its tracker (`ppm remove <source>/<pkg>` or a bare name): its links that still
-    point where the package was, its links out of the tree, resources, brew deps, backups, the
+    point where the package was, its links out of the tree, brew deps, backups, the
     tracker; no hooks. A bare name removes only the layers installed, and runs only their hooks
     (`Not installed: <name>` when none is); `<source>/<pkg>` with a source runs its remove as
     before, installed or not. `implode` removes whatever asked.
@@ -1627,7 +1627,7 @@ depends:
   <dir>}}`, pages the package adds to core/ui (pcm's `plugins:`, the ui's README "Plugins"), and
   `meta: {rpc: {tool:, read:, write:}}`, its own tool's verbs `anfs rpc` may run ("The toolkit
   API").
-  Package metadata goes here rather than in a new top-level key, which would be a declared resource.
+  Package metadata goes here rather than in a new top-level key, which makes the package.yml invalid ("The keys ppm reads").
 
 **How the files are placed: `links:`, `files:`, `platforms:`** (`lib/anfs/manifest.sh`; the same
 vocabulary in a space's `space.yml`, see wsm). Everything under `home/` is linked file by file,
@@ -1744,38 +1744,25 @@ cask:
   is `current`.
 - `-c` skips all of this, like hooks.
 
-### Declared Resources (a package.yml key ppm core does not own)
+### The keys ppm reads (and no others)
 
 ppm owns `version`, `author`, `title` (the package's name for a person, "1Password": what onboarding's choices show; optional), `description`, `depends`, `platforms`, `categories`, `brew`, `cask`, `system`, `meta`, `onboard`,
-`links` and `files` (`PPM_CORE_KEYS` in `packages.sh`). **Any other top-level key is a declared resource**: during
-`install_single_package`, right after stow and before the `install_<os>`/`post_install` hooks, ppm
-calls `ppm_resource_<key> <repo> <package> <package_dir>` — a function another package contributes
-in its extension directory, `~/.local/lib/ppm.d/<package>/` (Linking). (wsm used to declare spaces this way, with a
-`wsm:` key; spaces are now a source's `spaces/` directory, which is the better seam for anything
-that is not a package: give it a top-level directory and a tool, not a package.yml key.)
-
-- The handler records what it created with `meta_add_resource <repo> <pkg> <key> <path>`. That
-  lands in the tracker under `resources:`, which `meta_mark_installed` preserves across the
-  rewrite at the end of the install, and which `ppm show` prints.
-- On remove, ppm calls `ppm_resource_<key>_remove <repo> <package>` and the handler reads the
-  paths back with `meta_resources`. The keys come from the *tracker*, not from package.yml: the
-  package directory may already be gone. With no `_remove` handler, ppm just reports the paths.
-- **A key with no handler is reported** in the end-of-run messages, without failing the install:
-  since `meta:` is where metadata for other packages belongs, an unowned top-level key is either a
-  resource whose provider is not installed (add it to `depends:`) or a typo. Declaring something
-  and silently doing nothing is the one outcome worth ruling out.
-- A handler that fails is `ppm_fail`ed and the run continues: one unreachable git remote must not
-  abandon the rest of the install or skip the tracker write.
-- `-c` skips resources entirely, like hooks and declared deps.
+`links`, `files` and `replaces` (`PPM_CORE_KEYS` in `packages.sh`). **Any other top-level key makes the
+package.yml invalid** (`_pkg_key_errors`): `unknown key '<key>': not a key ppm reads (put metadata
+under meta:)`, the package is not installed, and `ppm show` lists it under the manifest's errors.
+Metadata for other tools goes under `meta:`; a typo is caught rather than silently ignored.
+(ppm's "declared resources", a top-level key another package's `ppm_resource_<key>` handler
+implemented, were removed in core/ppm 0.17.0 (anfs-d0jy): no package in any source used one. wsm
+declared spaces that way once; anything that is not a package is a source's top-level directory
+with a tool, not a package.yml key.)
 
 Libraries a package links into `~/.local/lib/ppm.d/<package>/` are **re-sourced as soon as
-they are linked** (`_reload_stowed_libs`), so `ppm install <thing that depends on a handler>` gets
-the handler in that same run rather than needing a second one. That applies to contributed commands too.
+they are linked** (`_reload_stowed_libs`), so `ppm install <thing that depends on them>` gets
+their functions (a hook helper, a contributed command) in that same run rather than needing a second one.
 
 Load order: ppm's own `lib/ppm/*.sh`, then `lib/ppm.d/*/*.sh` (by package, then file), so a
-contributed lib is sourced after ppm's own and *can* redefine core functions. Don't:
-`ppm_resource_<key>` is the supported seam, and a redefinition silently wins over ppm core with no
-way to tell.
+contributed lib is sourced after ppm's own and *can* redefine core functions. Don't: a
+redefinition silently wins over ppm core with no way to tell.
 
 ### install.sh Hooks
 
@@ -2069,13 +2056,13 @@ prints a detail view another way, and no tool writes a JSON branch for one.
 
 ```bash
 cli_cmd show "A package" --arg package --detail-json array \
-  --detail "package:Name status description categories[] brew[name,by_ppm?] resources{} by[]:Requested_by"
+  --detail "package:Name status description categories[] brew[name,by_ppm?] upgraded[name,version] by[]:Requested_by"
 cmd_show() {
   anfs_field package "$repo/$name"                 # Name: core/pcm          "package": "core/pcm"
   anfs_field status "$word" "v$have"               # Status: outdated (v0.4.3)  "status": "outdated"
   anfs_items --header categories "${cats[@]}"      # in the header: Categories: / - ai
   anfs_entry brew jq "not installed by ppm: kept on remove" by_ppm=false
-  anfs_items --label "Resources ($k)" "resources.$k" "${items[@]}"
+  anfs_entry upgraded jq "" version=1.7.1
   anfs_items by "${by[@]}"                         # a section: blank line, Requested by: / - manual
   anfs_detail                                      # print it (several: once each, then anfs_detail_end)
 }
@@ -2126,7 +2113,7 @@ in the detail. Nothing but the JSON on stdout (06's A5); `-q` changes nothing.
 
 | Command | Keys |
 | --- | --- |
-| `ppm show` (an array: a name in several sources is each) | `ppm list`'s `package`, `status` (null: not installed), `version` (the installed one, else the source's), `description`, `categories`, `by`, `title` (package.yml's, null when none); then `source_version` (package.yml's: the text's Version), `installed_version`, `config_only` (boolean), `dependencies`, `platforms`, `brew` and `cask` (`[{name, by_ppm, declared}]`: `by_ppm` false is `(not installed by ppm: kept on remove)`, `declared` false `(no longer declared)`; `by_ppm` null when not installed), `system`, `placed` (`[{path, kind: link\|copy, platforms, state, target}]`), `manifest_errors`, `upgraded` (`[{name, version, manager, at}]`), `resources` (an object: kind -> items), `stowed`, `files` (`--files`: the package's own, `home/...`) |
+| `ppm show` (an array: a name in several sources is each) | `ppm list`'s `package`, `status` (null: not installed), `version` (the installed one, else the source's), `description`, `categories`, `by`, `title` (package.yml's, null when none); then `source_version` (package.yml's: the text's Version), `installed_version`, `config_only` (boolean), `dependencies`, `platforms`, `brew` and `cask` (`[{name, by_ppm, declared}]`: `by_ppm` false is `(not installed by ppm: kept on remove)`, `declared` false `(no longer declared)`; `by_ppm` null when not installed), `system`, `placed` (`[{path, kind: link\|copy, platforms, state, target}]`), `manifest_errors`, `upgraded` (`[{name, version, manager, at}]`), `stowed`, `files` (`--files`: the package's own, `home/...`) |
 | `pcm show` | `pcm list`'s `container`, `status` (the list's word: `running`, `stopped`, `, shadowed`; null: none of this definition's containers; the text says the name's state, `not created`, or `unknown` when podman is unreachable), `version`, `from`, `description`, `upstream`, `license`, `url`, `memory`, `toolkit`; then `path`, `running_from` (the definition the name's containers came from, when not this one), `data` (the volumes directory), `data_size`, `settings` (`local.env`), `state_env`, `shadowed_by`, `also_in`, `images` (`[{image, service}]`), `depends_on` and `used_by` (`[{container, state}]`), `packages` (`container.yml` `depends:`, as written), `env`, `secrets` (names only), `provides`, `ingress` (`{hosts, service, port, proxy}`), `privileges` (`[{name, reason}]`), `mounts` (`[{set, target, read_only, service}]`), `snapshots` (`[{name, active}]`), `oneoffs`, `containers` (`[{name, status, ports}]`), `container_mounts` (`[{container, source, destination, read_only}]`), `declared` (nothing created: `[{service, kind: port\|mount, value}]`) |
 | `pmm show` | `pmm list`'s `machine` (as the list names it: `source/name`, a project's `<project>/<name>`, a run one's plain name), `status`, `image`, `address`, `from`; then `definition` (the directory or pmm.yml; null: none or gone), `size` (`profile` before pmm 0.7), `cpus`, `memory` (null: the default, which the text names), `disk_size`, `gui`, `screen`, `build` (the build key it is on), `arch`, `backend`, `newer_build` (boolean: its image has a newer build), `provisioned`, `vm` (tart), `disk` (qemu), `created`, `volumes` (`host:guest[:ro]`, as written), `ports`, `media`, `provision` (`[{provisioner, path}]`), `networks` (not made yet: the definition's), `interfaces` (`[{network, address, mac}]`: the made ones), `snapshots` |
 | `pmm network show` | `pmm network list`'s `network`, `status`, `kind`, `subnet`, `machines` (comma-separated, as the list's); then `definition`, `bridge`, `interface` (bridged), `host`, `dhcp`, `dhcp_from`, `dhcp_to`, `machines_from`, `domain`, `members` (`[{machine, mac, address}]`: the text's Machines) |
@@ -2266,7 +2253,7 @@ seam by which a package adds a command, and it is anfs's alone:
 - `-d`, `--trace` and `--json` given to anfs are passed on, to a package's command and a tool alike.
 - `anfs <name> cd ...` goes through the shell function: it `cd`s to `anfs <name> path ...`.
 - The other tools get no such seam. ppm keeps what is about packages: hook helpers a package links
-  into `lib/ppm.d/<package>/` (`stack/ruby`'s `install_gem`) and `ppm_resource_<key>` handlers. The `cmd_`
+  into `lib/ppm.d/<package>/` (`stack/ruby`'s `install_gem`). The `cmd_`
   functions anfs-dev/dev still links there (`ppm container`, `ppm vm`, `ppm user`) are
   the last of that use, until anfs-dev's plan 03 replaces them.
 - core/anfs's own `anfs work` (`packages/anfs/README.md`, "Jobs: anfs work"), core/anfsd's `anfs
@@ -3229,7 +3216,7 @@ need not be up; a run is its id or the id's last 8 characters:
 - `~/.config/anfs/anfs.env` — anfs's settings (`ANFS_*`, Homebrew's), linked from core/anfs (see
   Configuration); `~/.config/<tool>/<tool>.env` each tool's, linked from its package
 - `~/.config/<tool>/<tool>.local.env` — this machine's values (yours, never shipped)
-- `~/.local/state/ppm/installed/<repo>/<pkg>.yml` — per-package install tracker (version, timestamp, `by` (who asked: Records), `config_only`, linked `files` — a directory link is one —, `links` out of the tree, `installed_deps`, `resources`); written atomically under `~/.local/state/ppm/run.lock`
+- `~/.local/state/ppm/installed/<repo>/<pkg>.yml` — per-package install tracker (version, timestamp, `by` (who asked: Records), `config_only`, linked `files` — a directory link is one —, `links` out of the tree, `installed_deps`, `upgraded`); written atomically under `~/.local/state/ppm/run.lock`
 - `~/.local/state/anfs/callbacks/ppm.yml` — packages registered for post-run callbacks (`anfs_callback_register ppm ...`; lib/anfs/callbacks.sh)
 - `~/.local/state/ppm/installed/protected.yml` — files `ppm file protect` detached from ppm; seeded into the installer's skip list so they are never re-linked
 - `~/.local/state/wsm/backup/` — what `wsm install -f` moved aside; wsm's only state (what is installed is read off the links)
@@ -3446,7 +3433,7 @@ definition. What it rewrites, `<old>/<x>` to `<new>/<x>` (a label's prefix kept)
 a link `<old>` -> `<new>` kept while it runs, taken away at the end when no link goes through it;
 one moved by hand is that state), `$ANFS_CACHE_HOME/updated/<old>`, `user.yml`'s key; ppm's
 `installed/<old>/*.yml` (moved; a tracker under both names merged: `by`, `files`, `links`,
-`resources`, `installed_deps` the union) and every tracker's `by:` and paths into the clone,
+`installed_deps` the union) and every tracker's `by:` and paths into the clone,
 `installed/claims.yml` (claimant, owner), `backup/manifest` (owner); anfs's `callbacks/*.yml` keys
 and `stacks/<old>/*.yml` (moved; `stack`, `resources[].resource`, `.from` in every record); psm's
 `skills.yml` (a linked skill's `address`, `asked`, `dir`; every `by`; an npx skill's owner/repo is
@@ -3955,8 +3942,8 @@ packages/ppm/home/.local/lib/ppm/
   installer.sh   # install (and install -n), remove; install_single_package(), remover(),
                  # stow_package() (the manifest, one plan over links, copies and links out of the tree,
                  # -f, then all of them), plan_package() (-n), unstow_package(),
-                 # PPM_SKIP_FILE, _backup_file(), _install_declared_resources()/
-                 # _remove_declared_resources(), _reload_stowed_libs()
+                 # PPM_SKIP_FILE, _backup_file(), _pkg_manifest() (with
+                 # _pkg_key_errors: unknown keys), _reload_stowed_libs()
   file.sh        # file claim|reset|protect|unprotect (file_command), claims.yml, protected.yml
   move.sh        # move: cmd_move over lib/anfs/move.sh (unlink, tree, tracker, relink, renames)
   implode.sh     # implode: every installed package removed, dependents first, then ppm's dirs

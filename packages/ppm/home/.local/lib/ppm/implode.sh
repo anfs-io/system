@@ -2,7 +2,7 @@
 # The implode command: remove everything ppm has put on this machine
 #
 # Removes every installed package the way `ppm remove` would (hooks, unlinking, the brew formulas and
-# casks ppm installed, declared resources), dependents before their dependencies. core/anfs
+# casks ppm installed), dependents before their dependencies. core/anfs
 # depends on ppm, so it goes first; ppm keeps running from what it already loaded.
 # Then deletes ppm's own directories. Left alone:
 #   - the bootstrap software install.sh brews untracked (Homebrew, yq, mise, bash)
@@ -11,8 +11,6 @@
 #     or `anfs implode`, which does. A pcm with running containers refuses removal in its
 #     pre_remove hook, which stops this run.
 #   - the sources under ~/.local/share/anfs: they are anfs's (anfs implode deletes them)
-#   - space contents: the wsm resource handler only deletes a space under -f, and implode never
-#     passes it
 
 cmd_implode() {
   local yes="${yes:-false}"
