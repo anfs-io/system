@@ -490,10 +490,12 @@ entries() {
   run yq -p json -r '.[] | .source + ":" + (.provides | join("+")) + ":" + (.provides | length | tostring)' <<< "$output"
   [ "${lines[0]}" = "a:packages+spaces:2" ]
   [ "${lines[1]}" = "b::0" ]
-  # One directory per tool: images and networks are below machines/, so a source with either
-  # provides machines, and a top-level images/ is nobody's
-  mkdir -p "$T/repos/b/machines/images/x" "$T/repos/b/images"
-  [ "$(gitsrc_provides b)" = "machines" ]
+  # pmm's kinds are machines/ and images/ (networks are below machines/, and are nothing there)
+  GITSRC_DIRS="packages containers machines images skills spaces"
+  mkdir -p "$T/repos/b/images/x"
+  [ "$(gitsrc_provides b)" = "images" ]
+  mkdir -p "$T/repos/b/machines/networks"
+  [ "$(gitsrc_provides b)" = "machines images" ]
 }
 
 @test "ssh: rewrites user-list https entries; the system list is never edited, its URL only used to clone" {
@@ -521,17 +523,17 @@ entries() {
   [[ "$output" != *"https://github.com/me/s.git"* ]]
 }
 
-@test "provides: core's containers/ is ui only (the test boxes are anfs-dev's), machines/ only images" {
+@test "provides: core's containers/ is ui only (the test boxes are anfs-dev's), images/ and no machines" {
   local core
   core=$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)
   echo "$core  core" > "$GITSRC_USER_LIST"
-  GITSRC_DIRS="packages containers machines skills spaces"
+  GITSRC_DIRS="packages containers machines images skills spaces"
   GITSRC_LINK_LOCAL=true
   gitsrc_collect
   [[ " $(gitsrc_provides core) " == *" containers "* ]]
-  [[ " $(gitsrc_provides core) " == *" machines "* ]]
+  [[ " $(gitsrc_provides core) " == *" images "* ]]
   [ "$(ls "$core/containers")" = ui ]
-  [ -z "$(find "$core/machines" -mindepth 1 -maxdepth 1 ! -name images ! -name sizes.yml)" ]
+  [ -z "$(git -C "$core" ls-files machines)" ]
 }
 
 # --- your own repo (gitsrc_add_own, gitsrc_own_alias, gitsrc_own_repo) ----------------------------

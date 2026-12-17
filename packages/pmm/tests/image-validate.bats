@@ -94,7 +94,7 @@ scripts: {defaults: false}')"
   [ "$status" -eq 0 ]
   [[ "$output" == *"4 image(s): 0 error(s), 0 warning(s)"* ]]
   [ "$(img_steps core/fedora-44-netinst)" = "$(img_dir core/fedora-44-netinst)/provision/10-base.sh" ]
-  not grep -rn '^anfs:' "$BATS_TEST_DIRNAME/../../../machines/images"
+  not grep -rn '^anfs:' "$BATS_TEST_DIRNAME/../../../images"
   # the releases are core's own entries' pinned ones, for each arch, found with no network
   [ "$(img_iso_id core/debian-13-netinst arm64)" = debian-netinst@13.7.0 ]
   [ "$(img_iso_id core/fedora-44-netinst amd64)" = fedora-server-netinst@44 ]

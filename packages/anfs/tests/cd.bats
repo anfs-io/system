@@ -12,7 +12,7 @@ setup() {
   PKGS="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   T="$BATS_TEST_TMPDIR"
   mkdir -p "$T/bin" "$T/home/.local/bin" "$T/target" "$T/stale" "$T/cfg/pcm/containers" \
-           "$T/cfg/pmm/machines/images" "$T/data/anfs/sources" "$T/psmcfg" "$T/wsroot"
+           "$T/cfg/pmm/machines" "$T/cfg/pmm/images" "$T/data/anfs/sources" "$T/psmcfg" "$T/wsroot"
   # A stub prints a path for `[sub] path ARG`: ok -> target (exit 0), stale -> stale (exit 3),
   # anything else -> exit 4, nothing printed. No ARG: the tool's own no-argument answer.
   for tool in ppm pcm pmm psm wsm anfs; do
@@ -63,7 +63,7 @@ expected() {
       ppm) echo "0 $T/data/anfs/sources" ;;
       pcm) echo "0 $T/cfg/pcm/containers" ;;
       pmm) echo "0 $T/cfg/pmm/machines" ;;
-      "pmm image") echo "0 $T/cfg/pmm/machines/images" ;;
+      "pmm image") echo "0 $T/cfg/pmm/images" ;;
       wsm) echo "0 $T/wsroot" ;;
     esac
   done

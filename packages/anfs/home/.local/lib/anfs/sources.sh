@@ -491,7 +491,10 @@ gitsrc_show() {
         packages) [[ -d "$d/packages" ]] || continue; _gitsrc_count "$d/packages" package.yml ;;
         containers) [[ -d "$d/containers" ]] || continue; _gitsrc_count "$d/containers" compose.yml ;;
         machines) [[ -d "$d/machines" ]] || continue; _gitsrc_count "$d/machines" machine.yml ;;
-        images) [[ -d "$d/machines/images" ]] || continue; _gitsrc_count "$d/machines/images" image.yml ;;
+        images) # images/; machines/images/ before core/pmm 0.15.0, still read for one release
+          if [[ -d "$d/images" ]]; then _gitsrc_count "$d/images" image.yml
+          elif [[ -d "$d/machines/images" ]]; then _gitsrc_count "$d/machines/images" image.yml
+          else continue; fi ;;
         skills) [[ -d "$d/skills" ]] || continue; _gitsrc_count "$d/skills" SKILL.md ;;
         spaces) [[ -d "$d/spaces" ]] || continue; REPLY=$(find "$d/spaces" -name space.yml -type f 2>/dev/null | wc -l); REPLY="${REPLY//[[:space:]]/}" ;;
         stacks) [[ -d "$d/stacks" ]] || continue; _gitsrc_count "$d/stacks" stack.yml ;;

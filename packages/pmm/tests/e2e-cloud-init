@@ -27,7 +27,7 @@ export ANFS_LOG=off
 export PMM_LIB_DIR="$here/../home/.local/lib/pmm"
 export PMM_CONFIG_HOME="$root/pmm/config" PMM_DATA_HOME="$root/pmm/data" PMM_STATE_HOME="$root/pmm/state"
 export PMM_CACHE_HOME="$root/pmm/cache"
-export PMM_MACHINES_HOME="$PMM_CONFIG_HOME/machines" PMM_IMAGES_HOME="$PMM_CONFIG_HOME/machines/images"
+export PMM_MACHINES_HOME="$PMM_CONFIG_HOME/machines" PMM_IMAGES_HOME="$PMM_CONFIG_HOME/images"
 export PMM_SSH_PORT_BASE="${PMM_SSH_PORT_BASE:-2442}"
 if [[ -n "${PMM_SOCK_DIR:-}" ]]; then
   mkdir -p "$PMM_SOCK_DIR"

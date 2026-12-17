@@ -6,8 +6,8 @@ setup() { setup_images; }
 
 @test "list and path: local shadows a source; source/name picks one" {
   add_source acme
-  image "$T/srcs/acme/machines/images/web" "$(deb_yml)"
-  image "$T/srcs/acme/machines/images/db" "$(deb_yml)"
+  image "$T/srcs/acme/images/web" "$(deb_yml)"
+  image "$T/srcs/acme/images/db" "$(deb_yml)"
   image "$PMM_IMAGES_HOME/web" "$(deb_yml)"
   load_images
   [ "$(canon web)" = local/web ]
@@ -25,20 +25,43 @@ setup() { setup_images; }
   run yq -p json -r '.[] | select(.status == "shadowed") | .image' <<< "$output"
   [ "$output" = "acme/web" ]
   run cli_call "image path" acme/db
-  [ "$output" = "$HOME/.local/share/anfs/sources/acme/machines/images/db" ]
+  [ "$output" = "$HOME/.local/share/anfs/sources/acme/images/db" ]
   run cli_call "image list" --names
   [ "$status" -eq 64 ]
   [[ "$output" == *"pmm: unknown option '--names'"* ]]
   [[ "$output" == *"pmm: usage: pmm image list"* ]]
 }
 
+@test "machines/images/ (before 0.15): read for one release when a source has no images/, with a warning once; images/ wins beside it" {
+  add_source old
+  add_source both
+  rmdir "$T/srcs/old/images"
+  image "$T/srcs/old/machines/images/legacy" "$(deb_yml)"
+  image "$T/srcs/both/images/new" "$(deb_yml)"
+  image "$T/srcs/both/machines/images/stale" "$(deb_yml)"
+  run load_images
+  [[ "$output" == *"old: machines/images/ is deprecated, read for one release: move it to images/"*"git mv machines/images images"* ]]
+  [[ "$output" == *"both: machines/images/ is not read beside images/"* ]]
+  load_images 2>/dev/null
+  [ "$(canon legacy)" = old/legacy ]
+  [ "$(img_dir old/legacy)" = "$HOME/.local/share/anfs/sources/old/machines/images/legacy" ]
+  [ "$(canon new)" = both/new ]
+  not canon stale
+  # once per source and process
+  run load_images
+  [ -z "$output" ]
+  # the machines' catalog never reads it as a machine
+  load_machines
+  not canon legacy
+}
+
 @test "from: resolves in the same or a lower-priority source, never a higher one" {
   add_source hi
   add_source lo
-  image "$T/srcs/lo/machines/images/base" "$(deb_yml)"
-  image "$T/srcs/lo/machines/images/app" "from: top"
-  image "$T/srcs/hi/machines/images/top" "$(deb_yml)"
-  image "$T/srcs/hi/machines/images/svc" "from: base"
+  image "$T/srcs/lo/images/base" "$(deb_yml)"
+  image "$T/srcs/lo/images/app" "from: top"
+  image "$T/srcs/hi/images/top" "$(deb_yml)"
+  image "$T/srcs/hi/images/svc" "from: base"
   load_images
   [ "$(img_chain hi/svc | paste -sd' ' -)" = "hi/svc lo/base" ]
   run img_chain lo/app
@@ -49,10 +72,10 @@ setup() { setup_images; }
 @test "from: naming its own name is the next layer down; cycles are refused" {
   add_source hi
   add_source lo
-  image "$T/srcs/lo/machines/images/base" "$(deb_yml)"
-  image "$T/srcs/hi/machines/images/base" "from: base"
-  image "$T/srcs/hi/machines/images/a" "from: b"
-  image "$T/srcs/hi/machines/images/b" "from: a"
+  image "$T/srcs/lo/images/base" "$(deb_yml)"
+  image "$T/srcs/hi/images/base" "from: base"
+  image "$T/srcs/hi/images/a" "from: b"
+  image "$T/srcs/hi/images/b" "from: a"
   load_images
   [ "$(img_root hi/base)" = lo/base ]
   [ "$(img_distro hi/base)" = debian ]
@@ -115,21 +138,21 @@ setup() { setup_images; }
   echo "$output"
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "Name: local/d" ]
-  [[ "$output" == *$'\nAnswer: ~/.config/pmm/machines/images/d/preseed.cfg\n'* ]]
+  [[ "$output" == *$'\nAnswer: ~/.config/pmm/images/d/preseed.cfg\n'* ]]
   [[ "$output" == *$'\nVars:\n  - TIMEZONE=UTC\n  - TASKSEL=standard, ssh-server\n'* ]]
   [[ "$output" == *$'\nISOs:\n  - arm64: t-arm64  (~/.cache/anfs/isos/a.iso, present)\n  - amd64: t-amd64  (~/.cache/anfs/isos/b.iso, missing)\n'* ]]
-  [[ "$output" == *$'\nProvision:\n  - 10-base.sh       ~/.config/pmm/machines/images/d/provision/10-base.sh\n  - finalize         (pmm) '*"/defaults/finalize.sh"* ]]
-  [[ "$output" == *$'\nTest: ~/.config/pmm/machines/images/d/test.sh\n'* ]]
+  [[ "$output" == *$'\nProvision:\n  - 10-base.sh       ~/.config/pmm/images/d/provision/10-base.sh\n  - finalize         (pmm) '*"/defaults/finalize.sh"* ]]
+  [[ "$output" == *$'\nTest: ~/.config/pmm/images/d/test.sh\n'* ]]
   [[ "$output" == *$'\nLogs: ~/.local/state/pmm/logs/d-arm64/\n'* ]]
   # the child: its root's answer file and test, its parent's steps, then its own, finalize; a
   # step nothing provides is said
   run cli_call "image show" c
   echo "$output"
   [[ "$output" == *$'\nFrom:\n  - local/d\n'* ]]
-  [[ "$output" == *$'\nAnswer: ~/.config/pmm/machines/images/d/preseed.cfg\n'* ]]
+  [[ "$output" == *$'\nAnswer: ~/.config/pmm/images/d/preseed.cfg\n'* ]]
   # the paths line up after the longest label
-  [[ "$output" == *"10-base.sh       ~/.config/pmm/machines/images/d/provision/10-base.sh"*"20-c.sh          ~/.config/pmm/machines/images/c/provision/20-c.sh"*"30-kit.anfs      ~/.config/pmm/machines/images/c/provision/30-kit.anfs"$'\n'*"40-site.yml      ~/.config/pmm/machines/images/c/provision/40-site.yml  (nothing provides .yml steps)"*"finalize         (pmm)"* ]]
-  [[ "$output" == *$'\nTest: ~/.config/pmm/machines/images/d/test.sh\n'* ]]
+  [[ "$output" == *"10-base.sh       ~/.config/pmm/images/d/provision/10-base.sh"*"20-c.sh          ~/.config/pmm/images/c/provision/20-c.sh"*"30-kit.anfs      ~/.config/pmm/images/c/provision/30-kit.anfs"$'\n'*"40-site.yml      ~/.config/pmm/images/c/provision/40-site.yml  (nothing provides .yml steps)"*"finalize         (pmm)"* ]]
+  [[ "$output" == *$'\nTest: ~/.config/pmm/images/d/test.sh\n'* ]]
   # --json: the same, as one object
   ANFS_JSON=true run cli_call "image show" c
   echo "$output"
@@ -177,7 +200,7 @@ base: ghcr.io/x/macos:latest"
   run cli_call "image new" web --from d
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Created local/web: ~/.config/pmm/machines/images/web"* ]]
+  [[ "$output" == *"Created local/web: ~/.config/pmm/images/web"* ]]
   [ "$(yq -r .from "$PMM_IMAGES_HOME/web/image.yml")" = d ]
   [ -d "$PMM_IMAGES_HOME/web/provision" ] && [ -z "$(ls "$PMM_IMAGES_HOME/web/provision")" ]
   [ -f "$PMM_IMAGES_HOME/web/README.md" ]
@@ -205,8 +228,8 @@ base: ghcr.io/x/macos:latest"
 @test "new --from: with its source it is that image; a plain name that is another image from there is said" {
   add_source user
   add_source core
-  image "$T/srcs/user/machines/images/deb" "from: deb"
-  image "$T/srcs/core/machines/images/deb" "$(deb_yml)"
+  image "$T/srcs/user/images/deb" "from: deb"
+  image "$T/srcs/core/images/deb" "$(deb_yml)"
   load_images
   # the name is user/deb; core/deb was asked for
   run cli_call "image new" web --from core/deb
@@ -226,7 +249,7 @@ base: ghcr.io/x/macos:latest"
   # a higher source's image cannot be built on: written as asked, and it does not validate
   run cli_call "image new" low2 --from user/deb --source core
   [ "$status" -eq 0 ]
-  [ "$(yq -r .from "$T/srcs/core/machines/images/low2/image.yml")" = user/deb ]
+  [ "$(yq -r .from "$T/srcs/core/images/low2/image.yml")" = user/deb ]
   [[ "$output" == *"core/low2 does not validate yet"* ]]
 }
 
@@ -240,7 +263,7 @@ base: ghcr.io/x/macos:latest"
   run cli_call "image new" d2 --copy d --source acme
   echo "$output"
   [ "$status" -eq 0 ]
-  n="$T/srcs/acme/machines/images/d2"
+  n="$T/srcs/acme/images/d2"
   [ ! -e "$PMM_IMAGES_HOME/d2" ]
   diff -r "$PMM_IMAGES_HOME/d" "$n"
   [ "$(canon d2)" = acme/d2 ]
@@ -275,8 +298,8 @@ base: ghcr.io/x/macos:latest"
 
 @test "install source/: its images first; validate-only with PMM_INSTALL=validate, built otherwise" {
   add_source acme
-  image "$T/srcs/acme/machines/images/web" "$(deb_yml)"
-  image "$T/srcs/acme/machines/images/bad" "distro: plan9"
+  image "$T/srcs/acme/images/web" "$(deb_yml)"
+  image "$T/srcs/acme/images/bad" "distro: plan9"
   machine "$T/srcs/acme/machines/m1" "image: web"
   load_machines     # install is a machine command: it loads the images' catalog itself
   PMM_INSTALL=validate run cli_call install acme/
@@ -284,7 +307,7 @@ base: ghcr.io/x/macos:latest"
   [[ "$output" == *"acme/web ok"* ]]
   [[ "$output" == *"distro 'plan9' has no installer"* ]]
   [[ "$output" != *"acme/m1"* ]]     # the images did not validate: it stops there
-  rm -rf "$T/srcs/acme/machines/images/bad"
+  rm -rf "$T/srcs/acme/images/bad"
   cmd_image_build() { echo "build $*"; }
   PMM_INSTALL=validate run cli_call install acme/
   [ "$status" -eq 0 ]
@@ -301,7 +324,7 @@ base: ghcr.io/x/macos:latest"
 
 @test "completion: the image group's sub-commands, and images by file name" {
   add_source acme
-  image "$T/srcs/acme/machines/images/web" "$(deb_yml)"
+  image "$T/srcs/acme/images/web" "$(deb_yml)"
   image "$PMM_IMAGES_HOME/mine" "$(deb_yml)"
   run "$PMM" __complete image ""
   [[ "$output" == *"new"$'\t'*"build"$'\t'*"test"$'\t'*"export"$'\t'*"prune"$'\t'* ]]
@@ -320,7 +343,7 @@ base: ghcr.io/x/macos:latest"
 @test "completion: image names in under 100 ms" {
   [[ -n "${EPOCHREALTIME:-}" ]] || skip "no microsecond clock in this bash"
   add_source acme
-  image "$T/srcs/acme/machines/images/web" "$(deb_yml)"
+  image "$T/srcs/acme/images/web" "$(deb_yml)"
   image "$PMM_IMAGES_HOME/mine" "$(deb_yml)"
   local start end best=999999 i
   # The best of three, as registry.bats measures the library: the first run pays for a cold file cache

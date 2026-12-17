@@ -215,7 +215,7 @@ setup() {
   [ "$output" = "$(printf 'small\nlarge')" ]
   # images are below machines/, in a source and in the local mirror; networks are not in
   # sources: a source's machines/networks/ is nothing to pmm, the host's are networks.yml
-  image "$T/srcs/acme/machines/images/app" "from: deb"
+  image "$T/srcs/acme/images/app" "from: deb"
   mkdir -p "$T/srcs/acme/machines/networks/lab"
   printf 'kind: nat\n' > "$T/srcs/acme/machines/networks/lab/network.yml"
   network mine "kind: nat"
@@ -231,6 +231,8 @@ setup() {
 
 @test "images and networks are machines/'s directories, never machine names" {
   add_source acme
+  # the old layout (machines/images/, before 0.15): read for one release when there is no images/
+  rmdir "$T/srcs/acme/images"
   image "$T/srcs/acme/machines/images/app" "from: deb"
   mkdir -p "$T/srcs/acme/machines/networks/lab"
   printf 'kind: nat\nsubnet: 10.20.0.0/24\n' > "$T/srcs/acme/machines/networks/lab/network.yml"

@@ -74,13 +74,14 @@ ANFS_BOOTSTRAP_RECORD="$ANFS_STATE_HOME/bootstrap"
 # the quick container installs, and wsm's spaces come last. Implode runs them in reverse.
 ANFS_TOOLS="ppm pcm pmm psm wsm"
 
-# The top-level directory of a source each tool reads: one tool, one directory. What a tool keeps
-# below it is its own (pmm: machines/images/, and the order it installs them)
+# The top-level directories (kinds) of a source each tool reads, space-separated: one each, but
+# pmm's two, machines/ and images/ (it builds the images, then makes the machines). The order it
+# installs them is the tool's own. `images/` was `machines/images/` until core/pmm 0.15.0
 anfs_tool_dir() {
   case "$1" in
     ppm) echo packages ;;
     pcm) echo containers ;;
-    pmm) echo machines ;;
+    pmm) echo machines images ;;
     psm) echo skills ;;
     wsm) echo spaces ;;
     *) return 1 ;;

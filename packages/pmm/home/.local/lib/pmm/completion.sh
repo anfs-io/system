@@ -60,13 +60,14 @@ complete_machine_spec() {
 # Every image: its name, and source/name
 complete_image() {
   local f name
-  for f in "$PMM_IMAGES_HOME"/*/image.yml "$ANFS_SOURCES_HOME"/*/machines/images/*/image.yml; do
+  for f in "$PMM_IMAGES_HOME"/*/image.yml "$ANFS_SOURCES_HOME"/*/images/*/image.yml \
+    "$ANFS_SOURCES_HOME"/*/machines/images/*/image.yml; do
     [[ -f "$f" ]] || continue
     f="${f%/image.yml}"
     name="${f##*/}"
     printf '%s\n' "$name"
     [[ "$f" == "$PMM_IMAGES_HOME"/* ]] && continue
-    f="${f%/machines/images/*}"
+    f="${f%/images/*}" f="${f%/machines}"
     printf '%s/%s\n' "${f##*/}" "$name"
   done | awk '!seen[$0]++'
 }

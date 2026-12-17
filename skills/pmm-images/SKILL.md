@@ -1,6 +1,6 @@
 ---
 name: pmm-images
-description: "Create or edit pmm VM image definitions — the image.yml, cloud image or answer file (preseed.cfg / kickstart.ks), provision steps, files/, test.sh and README in an anfs source (a repo's machines/images/<name>/, or ~/.config/pmm/machines/images/<name>/), and a machine's first boot (user_data:, cloud-init). Use when the user wants a new VM image, to add software or configuration to one (a provision step), to change a shipped image such as debian-13 without forking it (from: its own name), to point an image at an ISO or a distro's cloud image, to write a machine's user_data, to write a provisioner (what runs a kind of step, e.g. ansible), or to make `pmm image validate` pass."
+description: "Create or edit pmm VM image definitions — the image.yml, cloud image or answer file (preseed.cfg / kickstart.ks), provision steps, files/, test.sh and README in an anfs source (a repo's images/<name>/, or ~/.config/pmm/images/<name>/), and a machine's first boot (user_data:, cloud-init). Use when the user wants a new VM image, to add software or configuration to one (a provision step), to change a shipped image such as debian-13 without forking it (from: its own name), to point an image at an ISO or a distro's cloud image, to write a machine's user_data, to write a provisioner (what runs a kind of step, e.g. ansible), or to make `pmm image validate` pass."
 ---
 
 # pmm image definitions
@@ -10,7 +10,7 @@ built once, any number of machines run from the build. An **image definition** i
 and it holds everything a build reads. Nothing is hidden in pmm except the last step (finalize).
 
 ```
-machines/images/<name>/
+images/<name>/
   image.yml                    what it is
   preseed.cfg | kickstart.ks   an ISO root image's answer file (Debian | Fedora): required
   provision/*                  the steps, run in name order, each by its extension's provisioner
@@ -28,8 +28,9 @@ directory. Read it before changing an image and again after.
 pmm reads definitions from **sources**, in priority order. A plain name is the first source that
 has it; `source/name` picks one (`pmm image list` shows the shadowed ones):
 
-1. `local`: `~/.config/pmm/machines/images/<name>/` (`$PMM_IMAGES_HOME`), not in git
-2. every anfs source with a `machines/images/` directory, in anfs's order: `user.yml` entries,
+1. `local`: `~/.config/pmm/images/<name>/` (`$PMM_IMAGES_HOME`), not in git
+2. every anfs source with an `images/` directory (a kind of its own; `machines/images/` before
+   pmm 0.15 is still read for one release, with a warning: `git mv machines/images images`), in anfs's order: `user.yml` entries,
    then `system.yml` (`core` ships `debian-13` and `fedora-44`, and their ISO installs `-netinst`; `stack` ships images by capability, `solana-dev` and `rails-dev`, for the machines an organization's source defines; the anfs-dev source adds `anfs-dev` and
    `anfs-test-macos`). A source with `active: false` in those lists is passed over by a plain
    name: only `source/name` reaches its images (`lgat/solana-dev`)

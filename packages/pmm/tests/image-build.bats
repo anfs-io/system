@@ -176,7 +176,7 @@ setup() {
 @test "from: its own name: adding the override, and removing it, never rebuilds the root under what is on it" {
   add_source user
   add_source core
-  image "$T/srcs/core/machines/images/debian-13" "$(deb_yml)"
+  image "$T/srcs/core/images/debian-13" "$(deb_yml)"
   load_images
   # under run: a build in the test's own shell ends bats' run of the test, unreported
   run cmd_image_build debian-13
@@ -187,7 +187,7 @@ setup() {
   meta_set debian-13 arm64 '.tested_key = strenv(v)' "$pkey"
   echo MARK > "$d/$pkey.qcow2"
   # a higher source overrides it: core's is the same build, now under its own record
-  image "$T/srcs/user/machines/images/debian-13" "from: debian-13"
+  image "$T/srcs/user/images/debian-13" "from: debian-13"
   load_images
   : > "$PMM_CALLS"
   run cmd_image_build debian-13
@@ -216,7 +216,7 @@ setup() {
   [[ "$output" == *"m1 debian-13/arm64 built on, or running from, its build $pkey"* ]]
 
   # the override goes: core's is the name's build again, the same disk, and one record
-  rm -rf "$T/srcs/user/machines/images/debian-13"
+  rm -rf "$T/srcs/user/images/debian-13"
   load_images
   : > "$PMM_CALLS"
   run cmd_image_build debian-13
@@ -237,15 +237,15 @@ setup() {
 @test "prune: the record of a shadowed definition that is gone goes" {
   add_source user
   add_source core
-  image "$T/srcs/core/machines/images/debian-13" "$(deb_yml)"
-  image "$T/srcs/user/machines/images/debian-13" "from: debian-13"
+  image "$T/srcs/core/images/debian-13" "$(deb_yml)"
+  image "$T/srcs/user/images/debian-13" "from: debian-13"
   load_images
   cmd_image_build debian-13 >/dev/null
   d="$PMM_DATA_HOME/images/debian-13/arm64"
   [ -f "$d/meta@core.yml" ]
   run cmd_image_prune
   [ -f "$d/meta@core.yml" ]
-  rm -rf "$T/srcs/core/machines/images/debian-13"
+  rm -rf "$T/srcs/core/images/debian-13"
   load_images
   run cmd_image_prune
   [ ! -e "$d/meta@core.yml" ]
@@ -256,10 +256,10 @@ setup() {
 @test "from: its own name: a user source's debian-13 with one step builds on core's, and both builds stay" {
   add_source user
   add_source core
-  image "$T/srcs/core/machines/images/debian-13" "$(deb_yml)"
-  mkdir -p "$T/srcs/core/machines/images/debian-13/provision"; echo 'echo base' > "$T/srcs/core/machines/images/debian-13/provision/10-base.sh"
-  image "$T/srcs/user/machines/images/debian-13" "from: debian-13"
-  mkdir -p "$T/srcs/user/machines/images/debian-13/provision"; echo 'echo mine' > "$T/srcs/user/machines/images/debian-13/provision/50-mine.sh"
+  image "$T/srcs/core/images/debian-13" "$(deb_yml)"
+  mkdir -p "$T/srcs/core/images/debian-13/provision"; echo 'echo base' > "$T/srcs/core/images/debian-13/provision/10-base.sh"
+  image "$T/srcs/user/images/debian-13" "from: debian-13"
+  mkdir -p "$T/srcs/user/images/debian-13/provision"; echo 'echo mine' > "$T/srcs/user/images/debian-13/provision/50-mine.sh"
   load_images
   [ "$(canon debian-13)" = user/debian-13 ]
   run cmd_image_build debian-13

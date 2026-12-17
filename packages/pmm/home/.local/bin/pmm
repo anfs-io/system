@@ -4,8 +4,8 @@ set -euo pipefail
 [ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
 
 # Paths and sources come from anfs: one source list for every tool (`anfs src`), each source
-# cloned once under ~/.local/share/anfs/sources; pmm reads the machines/
-# directory of each (machines, and below it images/)
+# cloned once under ~/.local/share/anfs/sources; pmm reads two kinds of each, machines/ and
+# images/ (machines/images/ before 0.15, still read for one release)
 if [[ ! -f "$HOME/.local/lib/anfs/paths.sh" ]]; then
   echo "pmm: ~/.local/lib/anfs is missing or out of date; run: ppm install -f core/anfs" >&2
   exit 1
@@ -33,7 +33,16 @@ anfs_gitsrc_env
 : "${PMM_INSTALL:=up}"
 : "${PMM_MACOS_LIMIT:=2}"
 # Images: local definitions, and how long a build waits for the installer and then for ssh
-: "${PMM_IMAGES_HOME:=$PMM_MACHINES_HOME/images}"
+# ~/.config/pmm/images (a kind of its own, as in a source); ~/.config/pmm/machines/images before
+# 0.15, still read for one release when it holds an image and the new one is not there
+if [[ -z "${PMM_IMAGES_HOME:-}" ]]; then
+  PMM_IMAGES_HOME="$PMM_CONFIG_HOME/images"
+  if [[ ! -d "$PMM_IMAGES_HOME" ]] && compgen -G "$PMM_MACHINES_HOME/images/*/image.yml" >/dev/null; then
+    PMM_IMAGES_HOME="$PMM_MACHINES_HOME/images"
+    [[ "${ANFS_SRC_OLD_QUIET:-}" == 1 ]] ||
+      anfs_warn "local: ~/.config/pmm/machines/images is deprecated, read for one release: mv ${PMM_MACHINES_HOME/#"$HOME"/\~}/images ${PMM_CONFIG_HOME/#"$HOME"/\~}/images"
+  fi
+fi
 : "${PMM_IMAGE_INSTALL_TIMEOUT:=3600}"
 : "${PMM_IMAGE_SSH_TIMEOUT:=600}"
 # Networks: the host's (networks.yml, pmm's config: not in sources), libvirt, and what qemu's

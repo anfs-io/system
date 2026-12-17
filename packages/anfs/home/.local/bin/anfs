@@ -613,8 +613,9 @@ cmd_src_install() {
     dir=$(gitsrc_dir "$src")
     [[ -d "$dir" ]] || anfs_die_next "anfs src update $src" "source '$src' is not cloned yet"
     for t in $ANFS_TOOLS; do
-      tld=$(anfs_tool_dir "$t")
-      [[ -d "$dir/$tld" ]] && plan="$plan  $src: $tld ($t)"$'\n'
+      for tld in $(anfs_tool_dir "$t"); do
+        [[ -d "$dir/$tld" ]] && plan="$plan  $src: $tld ($t)"$'\n'
+      done
     done
   done
   [[ -n "$plan" ]] || die "nothing to install: ${srcs[*]} hold none of: $GITSRC_DIRS"
@@ -629,9 +630,13 @@ cmd_src_install() {
   anfs_item_width $ANFS_TOOLS
   for t in $ANFS_TOOLS; do
     local -a specs=()
-    tld=$(anfs_tool_dir "$t")
+    tld=""
     for src in "${srcs[@]}"; do
-      [[ -d "$(gitsrc_dir "$src")/$tld" ]] && specs+=("$src/")
+      local k has=""
+      for k in $(anfs_tool_dir "$t"); do
+        [[ -d "$(gitsrc_dir "$src")/$k" ]] && has+="${has:+ }$k"
+      done
+      [[ -z "$has" ]] || { specs+=("$src/"); tld="$has"; }
     done
     [[ ${#specs[@]} -gt 0 ]] || continue
     # Not every tool is in the system stack (pmm is not): one that is missing is skipped, said so

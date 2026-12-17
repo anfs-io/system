@@ -16,8 +16,8 @@ setup() {
   fi
   # the definitions, in a source both hosts have
   add_source s
-  image "$T/srcs/s/machines/images/deb" "$(printf 'distro: debian\narch: [arm64]\niso: {arm64: t-arm64}')"
-  image "$T/srcs/s/machines/images/app" "from: deb"
+  image "$T/srcs/s/images/deb" "$(printf 'distro: debian\narch: [arm64]\niso: {arm64: t-arm64}')"
+  image "$T/srcs/s/images/app" "from: deb"
   load_images
   build deb
   build app
@@ -110,7 +110,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   [ "$status" -eq 0 ]
   [ ! -d "$FAR_HOME/.local/share/pmm/images/deb" ]   # -n changes nothing
   # the far host's definition differs (a step it has and the build has not)
-  mkdir -p "$T/srcs/s/machines/images/deb/provision"; echo 'echo x' > "$T/srcs/s/machines/images/deb/provision/50-x.sh"
+  mkdir -p "$T/srcs/s/images/deb/provision"; echo 'echo x' > "$T/srcs/s/images/deb/provision/50-x.sh"
   run far image import "$f"
   [ "$status" -eq 65 ]
   [[ "$output" == *"is not the one the build is of"* ]]
@@ -118,7 +118,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   [ "$status" -eq 0 ]
   run far --json image show deb
   [ "$(yq -p json -r '.builds[0].state' <<< "$output")" = stale ]
-  rm -rf "$T/srcs/s/machines/images/deb/provision" "$FAR_HOME/.local/share/pmm/images"
+  rm -rf "$T/srcs/s/images/deb/provision" "$FAR_HOME/.local/share/pmm/images"
   # a corrupt copy
   echo junk >> "$f"
   run far image import "$f"

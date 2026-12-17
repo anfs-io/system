@@ -3,7 +3,7 @@
 # name to one (or, for ppm, to every layer), and ordering them by their dependencies
 #
 # A definition is a directory <origin>/<name>/: a source's <dir>/ (packages, containers,
-# machines/images, skills, spaces, stacks: a tool's top-level directory) or the tool's own local
+# machines, images, skills, spaces, stacks: a kind, a top-level directory) or the tool's own local
 # directory (pcm's $PCM_CONTAINERS_HOME, pmm's machines and images), which comes first. Every tool
 # names them the same three ways:
 #
@@ -27,9 +27,11 @@
 #       ANFS_SRC_DIRS   each source's root (empty for the local origin)
 #       ANFS_SRC_KDIRS  each origin's directory of the kind, holding <name>/
 #       ANFS_SRC_ACTIVE true or false: whether a bare name reaches it (the local origin: true)
-#   anfs_catalog <dir> <marker> <local alias> <local dir>
+#   anfs_catalog <dir> <marker> <local alias> <local dir> [<old dir>]
 #       anfs_sources with a local origin, and the file a definition holds (ANFS_RESOLVE_MARKER):
-#       pcm (containers, compose.yml), pmm (machines, machine.yml; machines/images, image.yml)
+#       pcm (containers, compose.yml), pmm (machines, machine.yml; images, image.yml). <old dir>:
+#       where a source kept the kind before (pmm's machines/images), read for one release when
+#       the source has no <dir>/, with a warning (ANFS_SRC_OLD_DIR; once per source and process)
 #   anfs_find <dir> <spec> [min [own]]  every match: "index<TAB>origin<TAB>dir" lines
 #   anfs_id <spec> [min]              the id (origin/name) a spec names: the first match
 #   anfs_inactive_ids <name>          the ids a bare name has in the inactive sources
@@ -45,7 +47,7 @@
 # (pmm) loads one, uses it, then loads the other.
 #
 # ANFS_RESOLVE_MARKER names a file a definition must hold (compose.yml, image.yml, space.yml), so
-# a plain directory (a directory on the way to a nested space, machines/images beside the
+# a plain directory (a directory on the way to a nested space, an old machines/images beside the
 # machines) is not one. ANFS_NAME_NEST=true is for a kind whose names nest to any depth (wsm's
 # spaces); otherwise a name is one path segment.
 #
@@ -54,6 +56,9 @@
 
 # What anfs_sources filled last (see the header)
 ANFS_SRC_NAMES=() ANFS_SRC_DIRS=() ANFS_SRC_KDIRS=() ANFS_SRC_ACTIVE=() ANFS_SRC_KIND=""
+# anfs_catalog's <old dir> (empty: none), and the sources already warned about it
+ANFS_SRC_OLD_DIR=""
+declare -gA _ANFS_SRC_OLD_SAID=()
 
 # The word for one resource of a kind, for messages
 anfs_kind() {
@@ -71,7 +76,7 @@ anfs_kind() {
 # the sources holding <dir>/, in priority order. A source whose alias is the local one is ignored.
 # Usage: anfs_sources <dir> [<local alias> <local dir>]
 anfs_sources() {
-  local tld="$1" local_name="${2:-}" local_dir="${3:-}" i name dir
+  local tld="$1" local_name="${2:-}" local_dir="${3:-}" i name dir kdir
   ANFS_SRC_NAMES=() ANFS_SRC_DIRS=() ANFS_SRC_KDIRS=() ANFS_SRC_ACTIVE=() ANFS_SRC_KIND="$tld"
   if [[ -n "$local_name" ]]; then
     ANFS_SRC_NAMES+=("$local_name") ANFS_SRC_DIRS+=("") ANFS_SRC_KDIRS+=("$local_dir") ANFS_SRC_ACTIVE+=(true)
@@ -81,21 +86,39 @@ anfs_sources() {
     name="${GITSRC_NAMES[$i]}"
     gitsrc_dir_reply "$name"
     dir="$REPLY"
-    [[ -d "$dir/$tld" ]] || continue
+    kdir="$dir/$tld"
+    if [[ -n "$ANFS_SRC_OLD_DIR" && -d "$dir/$ANFS_SRC_OLD_DIR" ]]; then
+      if [[ ! -d "$kdir" ]]; then
+        kdir="$dir/$ANFS_SRC_OLD_DIR"
+        _anfs_src_old_said "$name" "$name: $ANFS_SRC_OLD_DIR/ is deprecated, read for one release: move it to $tld/ (cd ${dir/#"$HOME"/\~} && git mv $ANFS_SRC_OLD_DIR $tld)"
+      else
+        _anfs_src_old_said "$name" "$name: $ANFS_SRC_OLD_DIR/ is not read beside $tld/: move what it holds into $tld/"
+      fi
+    fi
+    [[ -d "$kdir" ]] || continue
     if [[ -n "$local_name" && "$name" == "$local_name" ]]; then
       anfs_warn "ignoring source alias '$name': reserved for $local_dir"
       continue
     fi
-    ANFS_SRC_NAMES+=("$name") ANFS_SRC_DIRS+=("$dir") ANFS_SRC_KDIRS+=("$dir/$tld")
+    ANFS_SRC_NAMES+=("$name") ANFS_SRC_DIRS+=("$dir") ANFS_SRC_KDIRS+=("$kdir")
     ANFS_SRC_ACTIVE+=("${GITSRC_ACTIVE[$i]:-true}")
   done
 }
 
-# anfs_sources with a local origin, for a kind whose definitions hold <marker>
-# Usage: anfs_catalog <dir> <marker> <local alias> <local dir>
+# anfs_sources with a local origin, for a kind whose definitions hold <marker>; <old dir>: where
+# a source kept them before, read when it has no <dir>/ (deprecated: a warning, once)
+# Usage: anfs_catalog <dir> <marker> <local alias> <local dir> [<old dir>]
 anfs_catalog() {
-  ANFS_RESOLVE_MARKER="$2"
+  ANFS_RESOLVE_MARKER="$2" ANFS_SRC_OLD_DIR="${5:-}"
   anfs_sources "$1" "$3" "$4"
+  ANFS_SRC_OLD_DIR=""
+}
+
+# Warn about a source's old directory once per process (stderr; ANFS_SRC_OLD_QUIET=1: not at all)
+_anfs_src_old_said() {
+  [[ -z "${_ANFS_SRC_OLD_SAID[$1]:-}" ]] || return 0
+  _ANFS_SRC_OLD_SAID[$1]=1
+  [[ "${ANFS_SRC_OLD_QUIET:-}" == 1 ]] || anfs_warn "$2"
 }
 
 # True when <name> is a source holding <dir>/ (call anfs_sources first)

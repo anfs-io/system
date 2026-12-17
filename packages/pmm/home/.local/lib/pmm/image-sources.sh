@@ -6,14 +6,15 @@
 # directories and the ssh key.
 
 # Finding definitions is anfs's one lookup library (lib/anfs/resolve.sh). An image is a directory
-# with an image.yml, in a source's machines/images/ or in $PMM_IMAGES_HOME, which comes first.
+# with an image.yml, in a source's images/ (machines/images/ before 0.15: still read for one
+# release when the source has no images/, with a warning) or in $PMM_IMAGES_HOME, which comes first.
 #
 # There is one catalog per process, and machines are the other kind (sources.sh): canon,
 # all_ids and effective_ids answer for whichever was loaded last. The `image` commands run with
 # this one loaded. What a machine needs to know about its image is asked in a subshell that
 # loads it (image_def_dir, image_build and image_ensure_built in settings.sh), so the machines'
 # catalog is still there afterwards.
-load_images()   { anfs_catalog machines/images image.yml "$PMM_LOCAL_SOURCE" "$PMM_IMAGES_HOME"; }
+load_images()   { anfs_catalog images image.yml "$PMM_LOCAL_SOURCE" "$PMM_IMAGES_HOME" machines/images; }
 source_dir()    { anfs_source_kdir "$1"; }
 source_index()  { anfs_source_index "$1"; }
 img_name()      { echo "${1#*/}"; }
@@ -70,7 +71,7 @@ cmd_image_new() {
   else
     gitsrc_collect
     [[ " ${GITSRC_NAMES[*]} " == *" $src "* ]] || anfs_die_next "anfs src list" "no source '$src'"
-    dest="$(gitsrc_dir "$src")/machines/images/$name"
+    dest="$(gitsrc_dir "$src")/images/$name"
   fi
   [[ ! -e "$dest" ]] || anfs_fail 73 "$(tilde "$dest") exists"
   base=$(canon "${from:-$copy}") || anfs_die_next "pmm image list" "image '${from:-$copy}' not found"

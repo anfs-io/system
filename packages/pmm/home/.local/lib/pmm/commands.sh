@@ -114,7 +114,7 @@ cli_cmd "image new" "A new image definition: a child or a copy of one
 A new definition, in \$PMM_IMAGES_HOME: a child of an image (--from), or
 a copy of one to change, which is how a root image is started (--copy)" \
   --opt "--from IMAGE: Built on that image" --opt "--copy IMAGE: A copy of that image's directory" \
-  --opt "--source SOURCE: In that source's machines/images/ instead" --arg "name"
+  --opt "--source SOURCE: In that source's images/ instead" --arg "name"
 cli_cmd "image build" "Build an image (and its from: parents) unless the build is current" \
   --opt "-f --force: Rebuild" --opt "-v --verbose: Show the steps' output" \
   --opt "--arch ARCH: For that architecture" --opt "--console: Show the installer's console" \

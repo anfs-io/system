@@ -177,8 +177,9 @@ cmd_install() {
   for arg in "$@"; do
     if [[ "$arg" == */ ]]; then
       src="${arg%/}"
-      # images are a directory of the source's machines/: without it, there are none
-      anfs_source_kdir "$src" >/dev/null || anfs_die_next "anfs src list" "'$src' is not a source with machines/"
+      # machines/ and images/ (or the old machines/images/) are pmm's: a source with either
+      anfs_source_kdir "$src" >/dev/null || ( load_images; anfs_source_kdir "$src" >/dev/null ) ||
+        anfs_die_next "anfs src list" "'$src' is not a source with machines/ or images/"
       [[ "$PMM_INSTALL" == validate ]] ||
         anfs_confirm "install $arg builds, installs and makes everything $src defines" "Install it all?"
       # in a subshell: the images' catalog is loaded there, the machines' stays loaded here

@@ -12,11 +12,11 @@ everything installable. A source may hold any of:
 | --- | --- | --- |
 | `packages/` | `ppm` | software and dotfiles: files linked into place (`lib/anfs/link.sh`) plus install hooks (most of this file) |
 | `containers/` | `pcm` | podman compose services (`containers/<name>/compose.yml`) |
-| `machines/` | `pmm` | machines (`machines/<name>/machine.yml`) and the VM images they run from (`machines/images/<name>/image.yml`, until images become their own kind, `images/`); a host's networks are pmm's config, not in sources; see pmm |
+| `machines/` | `pmm` | machines (`machines/<name>/machine.yml`, and the standard sizes `machines/sizes.yml`); a host's networks are pmm's config, not in sources; see pmm |
 | `skills/` | `psm` | agent skills (`skills/<name>/SKILL.md`), linked live where they are asked for (psm, wsm) |
 | `spaces/` | `wsm` | spaces (`spaces/**/space.yml`: any directory with one, at any depth; see wsm) |
 | `stacks/` | `anfs` | stacks: manifests of the others, applied together (`stacks/<name>/stack.yml`; see "Stacks") |
-| `images/` | `pmm` (builds them) | to come: VM images promoted out of `machines/images/` (anfs-fxou) |
+| `images/` | `pmm` (builds them) | the VM images machines run from (`images/<name>/image.yml`); `machines/images/` before core/pmm 0.15.0, still read for one release (see Images) |
 | `roles/` | none: a shared library | to come: how a host is configured (Ansible roles first), applied by the tools' sub-commands: pmm (image builds), cim (real hosts) |
 | `resources/` | none: a shared library | to come: things made outside this host (OpenTofu, Pulumi: Proxmox VMs, cloud, DNS), applied by the tools that make them |
 
@@ -34,10 +34,10 @@ definitions is each tool's own `install` (`ppm install lgat/rails`, `pcm install
 
 **One tool, one top-level directory** (`anfs_tool_dir <tool>` in `paths.sh`); `isos/` is anfs's,
 shared, and `roles/` and `resources/` are shared libraries no tool owns (each applies them
-through its own sub-commands; there is no `anfs role` or `anfs resource`). What a tool keeps below its directory is its own: pmm has `machines/images/` beside the
-machines, and `pmm install source/` does images, then machines, itself. `anfs src list`'s
-`provides` therefore says `machines` for a source with either, and `isos` and `stacks` for
-anfs's own.
+through its own sub-commands; there is no `anfs role` or `anfs resource`). pmm is the one tool
+with two kinds, `machines/` and `images/` (`anfs_tool_dir pmm` says both), and `pmm install
+source/` does images, then machines, itself. `anfs src list`'s `provides` lists each kind a
+source has, and `isos` and `stacks` for anfs's own.
 
 What the tools share lives in `lib/anfs/` and nothing else does: paths (`paths.sh`), the
 source lists and clones (`sources.sh`), and finding definitions in the catalog plus ordering them by
@@ -484,7 +484,7 @@ machines/<name>/machine.yml    image (or media), size, cpus, memory, disk, disks
                                user_data, description; x-* ignored
 machines/<name>/user-data.yaml its user_data when machine.yml has none (cloud-init, below)
 machines/sizes.yml             name: {cpus, memory, disk}
-machines/images/<name>/        an image: image.yml and everything its build reads (Images, below)
+images/<name>/                 an image (a kind of its own, beside machines/): image.yml and everything its build reads (Images, below)
 ```
 
 - **Compose's keys** (units/machines/07): `volumes:` (`HOST:GUEST[:ro]` or `{source, target,
@@ -726,11 +726,21 @@ networks:
 ### Images
 
 `pmm image list|show|new|build|test|export|import|push|pull|remove|prune|path|cd|validate`. An image is
-`machines/images/<name>/` in any source, or in `~/.config/pmm/machines/images/` (the implicit
-`local` source, `PMM_IMAGES_HOME`). `pmm help images` documents the definition; the shape:
+`images/<name>/` in any source, or in `~/.config/pmm/images/` (the implicit `local` source,
+`PMM_IMAGES_HOME`: a definition the person declares is CONFIG, laid out as in a source).
+
+**Images were `machines/images/`** before core/pmm 0.15.0 (anfs-fxou): a source with no `images/`
+but a `machines/images/` is read from there for one release, with a warning once per source and
+run (`anfs_catalog`'s `<old dir>`, resolve.sh: `git mv machines/images images`); beside an
+`images/` it is not read (warned). The local `~/.config/pmm/machines/images/` likewise, when it
+holds an image and `~/.config/pmm/images/` is not there (bin/pmm). A build is keyed by what the
+definition holds (image.yml, the answer file, the steps' fingerprints, `files/`), never its path,
+so a moved image's build stays current.
+
+`pmm help images` documents the definition; the shape:
 
 ```
-machines/images/<name>/
+images/<name>/
   image.yml       backend (qemu|tart), distro, arch, iso.<arch> | cloud_image.<arch>: <catalog id>
                   | from: <image> | base,
                   user, vars, build: {cpus, memory, disk}, machine:
@@ -792,8 +802,8 @@ machines/images/<name>/
   more cpio archive, which the kernel unpacks with the rest: no HTTP server, no network
   dependency on the host. The installer powers the VM off (`-no-reboot`), then pmm boots the disk.
 - **`from:` images are qcow2 overlays** on their parent's build. `from:` resolves like a
-  dependency: to the same or a lower-priority source, so `lgat/machines/images/app` may build on
-  `core/machines/images/debian-13` but not the reverse. Naming its own name is the next layer down:
+  dependency: to the same or a lower-priority source, so `lgat/images/app` may build on
+  `core/images/debian-13` but not the reverse. Naming its own name is the next layer down:
   `you/debian-13` with `from: debian-13` is core's plus its own steps, and is what `debian-13`
   then means. Both are built. A name is one build record (`meta.yml`), so the shadowed
   definition's is `meta@<source>.yml` in the same directory, its disk beside the other's
@@ -1394,7 +1404,7 @@ This repo (`core/`) contains:
 - `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
 - `isos/isos.yml` — the ISOs the base images install from: the catalog entries their `image.yml`
   names by id, each with a pinned sha256 (`iso pull`)
-- `machines/images/` — the base VM images (`debian-13`, `fedora-44`), each with its answer file,
+- `images/` — the base VM images (`debian-13`, `fedora-44`), each with its answer file,
   steps, test and README; other sources build on them with `from:`. Core has no machine
   definitions: the test boxes are anfs-dev's
 - `containers/ui/` — anfs-ui, the toolkit's dashboard (Roda, Phlex, Puma), a pcm service the
@@ -1458,7 +1468,7 @@ person declared.
 - **A side effect never writes CONFIG.** An install hook makes no empty directory, seeds no
   template and writes no default there; a command that runs (`up`, `install`) records what it
   learned in STATE. A file another command needs is made by the command that writes it
-  (`anfs src add` makes `user.yml`, `pmm image new` makes `machines/images/`), and every reader
+  (`anfs src add` makes `user.yml`, `pmm image new` makes `images/`), and every reader
   takes a missing one as empty.
 - **Secrets a tool fetches are STATE** (mode 0600 in a 0700 directory), read below the person's
   own file: pcm reads a container's `local.env`, then `state.env`.
@@ -2370,8 +2380,9 @@ aliases of these; don't write another):
 - `anfs_require <command> [hint]` (log.sh) stops with 69 when something is missing.
 - **`lib/anfs/resolve.sh`** is the one lookup library ("Source Precedence" has the rule): every
   tool finds its definitions through it. `anfs_sources <dir>` (ppm, wsm, stacks, psm) or
-  `anfs_catalog <dir> <marker> <local alias> <local dir>` (a tool with a local origin: pcm's
-  `containers`, `compose.yml`; pmm's `machines`, `machine.yml` and `machines/images`, `image.yml`),
+  `anfs_catalog <dir> <marker> <local alias> <local dir> [<old dir>]` (a tool with a local origin: pcm's
+  `containers`, `compose.yml`; pmm's `machines`, `machine.yml` and `images`, `image.yml`, old dir
+  `machines/images`),
   then `anfs_id <spec> [min]`, `anfs_dir`, `anfs_ids`, `anfs_effective_ids`,
   `anfs_source_index`, `anfs_source_kdir`, `anfs_find`, `anfs_resolve`. A new tool with
   definitions in sources uses it too. One kind loaded per process: a tool with two loads one,
