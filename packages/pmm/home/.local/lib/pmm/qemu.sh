@@ -294,6 +294,32 @@ qmp() {
   printf '{"execute":"qmp_capabilities"}\n{"execute":"%s"}\n' "$cmd" | socat -t2 - "UNIX-CONNECT:$sock" 2>/dev/null
 }
 
+# Run QMP commands (each a JSON line) in one session, in order. The replies (not the greeting, not
+# events) go into QMP_OUT, one per line, the capabilities' first. Fails when the socket is not
+# there, a reply is an error (its desc in QMP_ERR), or one is missing
+# Usage: qmp_do <qmp socket> <json>...
+qmp_do() {
+  local sock="$1" out
+  shift
+  QMP_OUT="" QMP_ERR=""
+  [[ -S "$sock" ]] || { QMP_ERR="no QMP socket"; return 1; }
+  out=$({ printf '{"execute":"qmp_capabilities"}\n'; printf '%s\n' "$@"; } |
+        socat -t5 - "UNIX-CONNECT:$sock" 2>/dev/null) || true
+  QMP_OUT=$(grep -E '^\{"(return|error)"' <<< "$out" || true)
+  if grep -q '^{"error"' <<< "$QMP_OUT"; then
+    QMP_ERR=$(grep -m1 '^{"error"' <<< "$QMP_OUT" | yq -p json -r '.error.desc // "error"' 2>/dev/null) || QMP_ERR=error
+    return 1
+  fi
+  [[ "$(grep -c . <<< "$QMP_OUT")" -eq $(($# + 1)) ]] || { QMP_ERR="no reply from qemu"; return 1; }
+}
+
+# A JSON string of <text>
+json_str() {
+  local s="${1//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  printf '"%s"' "$s"
+}
+
 # Wait up to <secs> for <pid> to exit
 wait_exit() {
   local pid="$1" secs="$2" i

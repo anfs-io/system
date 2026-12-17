@@ -552,6 +552,29 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   reset onto a newer build replaces. A full-copy snapshot from before 0.8 becomes a layer by a
   move at the machine's next snapshot command (`snap_migrate`); a rename (`mach_rename`)
   re-points the moved chain's paths (`snap_repath`, `qemu-img rebase -u`).
+- **A running qemu machine is snapshotted running** (pmm 0.18, anfs-74nh; before, `snapshot
+  create` stopped it and ran `up`, so a lab's nodes each printed "Started ... waiting for ssh").
+  `snap_freeze_live`: QMP `stop` (drains and flushes), each qcow2 disk moved to its layer and a new
+  overlay put at its path with `qemu-img create -u` (qemu holds the disk's lock; the size is
+  `query-block`'s), then `blockdev-add` of each overlay (`backing: null`) and one `transaction` of
+  `blockdev-snapshot`s, then `cont`. The overlay's header names the layer, as an offline one's does,
+  so the next boot reads the same chain; a raw extra disk is copied while paused. The drives are
+  found by device (`virtio0`/`disk0`, `xdisk-<name>`): after a switch `query-block`'s `file` is a
+  `json:` string. A failed switch puts every file back (`blockdev-del`, the moves undone) and
+  resumes. What is saved is crash-consistent; `--stop` shuts down and starts again for a clean disk,
+  as does a tart machine or one without a QMP socket or socat (`snap_live_ok`). `qmp_do` (qemu.sh)
+  is one QMP session of several commands, failing on an error reply.
+- **A project's snapshot** (anfs-74nh, anfs-j0v8's G4: a lab's checkpoint): `pmm snapshot create
+  --all [name]` takes every machine of the current pmm.yml (`snap_project`: each must be made, in
+  `depends_on` order). Running ones are all paused first, then each frozen, then all resumed: one
+  instant for the cluster; one that fails drops the snapshot from every machine. With `--stop`, or
+  when one cannot be paused, the running ones are stopped together (`mach_stop_all`, in parallel)
+  and started again by one `up` in `depends_on` order: a cluster restarted a node at a time is
+  worse than all at once. `pmm reset --all <name>` refuses unless every machine has it, stops the
+  running ones together, resets each and starts them in that order. `pmm snapshot list --all`:
+  NAME MACHINES MISSING. `--json` on the two actions is `{"result":{project, snapshot, machines,
+  restarted}}` (create adds `running`: taken running), for cim's metal provider. Tests:
+  `tests/snapshot-project.bats` (a fake QMP socat).
 - **A lab's machines** (anfs-whxu's Proxmox lab). `nested: true` (anfs-mh3b) gives a machine
   virtualization of its own: `nested_check` (qemu.sh) asks the host and `up` (and create) refuse,
   saying why and the fix, before anything is made or booted: Linux amd64 kvm_intel's or kvm_amd's

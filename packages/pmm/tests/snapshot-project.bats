@@ -1,0 +1,219 @@
+#!/usr/bin/env bats
+# A project's snapshot (anfs-74nh): snapshot create --all, reset --all, snapshot list --all, and a
+# running machine snapshotted running (paused through QMP, not restarted). The machines are a
+# pmm.yml's two, db and web (web depends_on db), started with the stubs; their build and disks
+# are then small real qcow2 files and qemu-img is the real one, as in snapshot-qcow2.bats. QMP is
+# a fake socat ($QMP_DIR: each socket's query-block, fail-<command> to make one fail); nothing
+# boots. Skipped when qemu-img or qemu-io is not installed.
+# Run: ANFS_TESTS_PMM_PCM=1 bats packages/pmm/tests/snapshot-project.bats </dev/null
+load helper
+
+setup() {
+  setup_pmm
+  local q io
+  q=$(type -ap qemu-img | grep -v "/tests/stubs/" | head -n 1 || true)
+  io=$(type -ap qemu-io | head -n 1 || true)
+  [[ -n "$q" && -n "$io" ]] || skip "qemu-img and qemu-io are not installed"
+  fake_build deb
+  P="$T/work/app"
+  mkdir -p "$P"
+  printf 'machines:\n  web: {image: deb, depends_on: [db]}\n  db: {image: deb}\n' > "$P/pmm.yml"
+  cd "$P" && load_machines
+  cli_call up >/dev/null
+  REAL="$T/real"
+  mkdir -p "$REAL"
+  ln -s "$q" "$REAL/qemu-img"
+  ln -s "$io" "$REAL/qemu-io"
+  export PATH="$REAL:$PATH"
+  BASE="$PMM_DATA_HOME/images/deb/arm64/aaaaaaaaaaaaaaaa.qcow2"
+  rm -f "$BASE"
+  qemu-img create -q -f qcow2 "$BASE" 4M
+  qemu-io -f qcow2 -c 'write -q -P 0x01 0 256k' "$BASE" >/dev/null
+  local m
+  for m in db web; do
+    rm -f "$(disk $m)"
+    qemu-img create -q -f qcow2 -b "$BASE" -F qcow2 "$(disk $m)"
+  done
+  export QMP_DIR="$T/qmp"
+  mkdir -p "$QMP_DIR"
+}
+
+teardown() {
+  local f
+  for f in "$PMM_STATE_HOME"/run/*/pid "$PMM_STATE_HOME"/run/*/*/pid; do [[ -f "$f" ]] && kill "$(cat "$f")" 2>/dev/null; done
+  return 0
+}
+
+disk() { echo "$PMM_DATA_HOME/machines/app/$1/disk.qcow2"; }
+snap() { echo "$PMM_DATA_HOME/snapshots/app/$1/$2/disk.qcow2"; }
+put() { qemu-io -f qcow2 -c "write -q -P $2 $3 64k" "$1" >/dev/null; }
+has() {
+  local out
+  out=$(qemu-io -f qcow2 -c "read -q -P $2 $3 64k" "$1" 2>&1)
+  [[ "$out" != *"failed"* && "$out" != *"rror"* ]] || { echo "$1 at $3: $out"; return 1; }
+}
+inode() { stat -f %i "$1" 2>/dev/null || stat -c %i "$1"; }
+backing() { qemu-img info --output=json "$1" | yq -p json -r '.["backing-filename"]'; }
+# the machines qemu was started for since the line <n> of the calls, in order
+started_since() { tail -n +"$1" "$PMM_CALLS" | grep '^qemu-system' | grep -o 'machines/app/[a-z]*/disk.qcow2' | awk -F/ '{ print $3 }' | paste -sd' ' -; }
+
+# QMP for the running machines: a socket each, and a socat that answers as qemu would
+qmp_fake() {
+  local m sock
+  mkdir -p "$T/fakeqmp"
+  cat > "$T/fakeqmp/socat" <<'EOF'
+#!/usr/bin/env bash
+sock=""; for a; do [[ "$a" == UNIX-CONNECT:* ]] && sock=${a#UNIX-CONNECT:}; done
+b=$(basename "$sock" .qmp)
+echo '{"QMP": {"version": {}, "capabilities": []}}'
+while IFS= read -r line; do
+  cmd=$(sed -n 's/.*"execute":"\([^"]*\)".*/\1/p' <<< "$line")
+  echo "qmp $b $cmd" >> "$PMM_CALLS"
+  if [[ -f "$QMP_DIR/fail-$cmd" ]]; then echo "{\"error\": {\"class\": \"GenericError\", \"desc\": \"no $cmd\"}}"; continue; fi
+  case "$cmd" in
+    query-block) cat "$QMP_DIR/$b.blocks" ;;
+    blockdev-add)
+      f=$(sed -n 's/.*"filename":"\([^"]*\)".*/\1/p' <<< "$line")
+      echo "qmp $b overlay $(basename "$(qemu-img info --output=json "$f" | yq -p json -r '.["backing-filename"]')")" >> "$PMM_CALLS"
+      echo '{"return": {}}' ;;
+    stop) echo '{"timestamp": {"seconds": 1}, "event": "STOP"}'; echo '{"return": {}}' ;;
+    *) echo '{"return": {}}' ;;
+  esac
+done
+EOF
+  chmod +x "$T/fakeqmp/socat"
+  export PATH="$T/fakeqmp:$PATH"
+  for m in db web; do
+    sock=$(mach_sock "app/$m")
+    mkdir -p "$(dirname "$sock")"
+    rm -f "$sock"
+    python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$sock"
+    printf '{"return": [{"device": "virtio0", "inserted": {"node-name": "#block1%s", "image": {"virtual-size": 4194304}}}, {"device": "cd0"}]}\n' "$m" \
+      > "$QMP_DIR/$(basename "$sock" .qmp).blocks"
+  done
+}
+
+@test "create --all on running machines with no QMP: stopped together, saved, started again in depends_on order" {
+  put "$(disk db)" 0xaa 0
+  put "$(disk web)" 0xbb 0
+  n=$(($(wc -l < "$PMM_CALLS") + 1))
+  run cli_call "snapshot create" --all s1
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Stopping app/db"* && "$output" == *"Stopping app/web"* ]]
+  [[ "$output" == *"Saved snapshot s1 of app's 2 machines, stopped for it (pmm reset --all s1)"* ]]
+  [ "$(started_since "$n")" = "db web" ]
+  # both stopped before either was saved or started: every Stopping comes before the first Saved
+  [ "$(grep -n '^Stopping' <<< "$output" | tail -n1 | cut -d: -f1)" -lt "$(grep -n '^Saved' <<< "$output" | head -n1 | cut -d: -f1)" ]
+  has "$(snap db s1)" 0xaa 0
+  has "$(snap web s1)" 0xbb 0
+  mach_running app/db
+  mach_running app/web
+}
+
+@test "create --all with QMP: every machine paused, then frozen, then resumed; none restarted; the disks are layers" {
+  qmp_fake
+  put "$(disk db)" 0xaa 0
+  put "$(disk web)" 0xbb 0
+  before=$(inode "$(disk web)")
+  n=$(($(wc -l < "$PMM_CALLS") + 1))
+  ANFS_JSON=true run cli_call "snapshot create" --all s1
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '.result | [.project, .snapshot, (.machines | join(",")), .running, (.restarted | length)] | join(" ")' <<< "$output")" = "app s1 db,web true 0" ]
+  # nothing started again, nothing stopped
+  [ -z "$(started_since "$n")" ]
+  mach_running app/db
+  mach_running app/web
+  # the order: both paused before any disk was switched, both resumed after
+  qmp=$(tail -n +"$n" "$PMM_CALLS" | grep '^qmp' | grep -v 'qmp_capabilities\|overlay' | awk '{ print $2 ":" $3 }' | paste -sd' ' -)
+  [ "$qmp" = "db.app:stop web.app:stop db.app:query-block db.app:blockdev-add db.app:transaction web.app:query-block web.app:blockdev-add web.app:transaction db.app:cont web.app:cont" ]
+  # the overlay qemu was given stands on the layer the disk was moved to, moved not copied
+  [ "$(readlink -f "$(snap web s1)")" = "$(readlink -f "$(backing "$(disk web)")")" ]
+  grep -q "^qmp web.app overlay $(basename "$(readlink -f "$(snap web s1)")")$" "$PMM_CALLS"
+  [ "$(inode "$(readlink -f "$(snap web s1)")")" = "$before" ]
+  [ "$(cat "$PMM_DATA_HOME/machines/app/web/layer").qcow2" = "$(basename "$(readlink -f "$(snap web s1)")")" ]
+  [ "$(qemu-img info --output=json "$(disk web)" | yq -p json -r '.["virtual-size"]')" = 4194304 ]
+  has "$(disk web)" 0xbb 0
+  has "$(disk web)" 0x01 64k
+  has "$(snap db s1)" 0xaa 0
+  qemu-img check -q "$(disk db)"
+  run cli_call "snapshot list" --all
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 's1\tdb web\t-')" ]
+}
+
+@test "a single running machine with QMP is paused, not restarted; --stop restarts it" {
+  qmp_fake
+  put "$(disk web)" 0xbb 0
+  n=$(($(wc -l < "$PMM_CALLS") + 1))
+  run cli_call "snapshot create" web s1
+  [ "$status" -eq 0 ]
+  [ "$output" = "Saved snapshot s1 of app/web (pmm reset app/web s1)" ]
+  [ -z "$(started_since "$n")" ]
+  [ "$(tail -n +"$n" "$PMM_CALLS" | grep '^qmp web.app' | grep -c 'stop\|cont')" = 2 ]
+  has "$(snap web s1)" 0xbb 0
+  n=$(($(wc -l < "$PMM_CALLS") + 1))
+  run cli_call "snapshot create" --stop web s2
+  [ "$status" -eq 0 ]
+  [ "$(started_since "$n")" = web ]
+  ! tail -n +"$n" "$PMM_CALLS" | grep -q '^qmp web.app stop'
+}
+
+@test "a failed switch: every disk back where it was, no snapshot on any machine, every machine resumed" {
+  qmp_fake
+  put "$(disk db)" 0xaa 0
+  : > "$QMP_DIR/fail-transaction"
+  before=$(inode "$(disk db)")
+  run cli_call "snapshot create" --all s1
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"none was taken"* && "$output" == *"--all --stop s1"* ]]
+  [ "$(inode "$(disk db)")" = "$before" ]
+  [ "$(backing "$(disk db)")" = "$BASE" ]
+  has "$(disk db)" 0xaa 0
+  [ ! -e "$PMM_DATA_HOME/snapshots/app/db/s1" ]
+  [ ! -e "$PMM_DATA_HOME/snapshots/app/web/s1" ]
+  [ -z "$(ls "$PMM_DATA_HOME/snapshots/app/db/.layers" 2>/dev/null)" ]
+  grep -q '^qmp db.app blockdev-del' "$PMM_CALLS"
+  grep -q '^qmp db.app cont' "$PMM_CALLS"
+  grep -q '^qmp web.app cont' "$PMM_CALLS"
+  mach_running app/web
+}
+
+@test "reset --all: every machine to the snapshot, the running ones stopped together and started in depends_on order" {
+  put "$(disk db)" 0xaa 0
+  put "$(disk web)" 0xbb 0
+  cli_call down >/dev/null
+  cli_call "snapshot create" --all s1 >/dev/null
+  put "$(disk db)" 0xcc 0
+  put "$(disk web)" 0xdd 0
+  cli_call up >/dev/null
+  n=$(($(wc -l < "$PMM_CALLS") + 1))
+  run cli_call reset -y --all s1
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Reset db to s1"*"Reset web to s1"* ]]
+  [ "$(started_since "$n")" = "db web" ]
+  has "$(disk db)" 0xaa 0
+  has "$(disk web)" 0xbb 0
+}
+
+@test "a snapshot one machine lacks: list --all says which; reset --all refuses and changes nothing; --all outside a project is refused" {
+  cli_call down >/dev/null
+  cli_call "snapshot create" db only >/dev/null
+  cli_call "snapshot create" --all both >/dev/null
+  run cli_call "snapshot list" --all
+  [ "$status" -eq 0 ]
+  [ "$(sort <<< "$output")" = "$(printf 'both\tdb web\t-\nonly\tdb\tweb')" ]
+  put "$(disk db)" 0xcc 0
+  run cli_call reset -y --all only
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"not every machine has the snapshot 'only': web"* ]]
+  has "$(disk db)" 0xcc 0
+  run cli_call reset -y --all
+  [ "$status" -eq 64 ]
+  cd "$T" && load_machines
+  run cli_call "snapshot create" --all x
+  [ "$status" -eq 64 ]
+}

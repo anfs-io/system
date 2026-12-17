@@ -80,8 +80,13 @@ cli_cmd reset "Recreate the machine from a snapshot, or onto its image's current
 
 Recreate the machine from a snapshot, or onto its image's current build.
 Onto the build it is a fresh disk, and its user_data runs again at its
-first boot; from a snapshot it does not (pmm help user-data)" \
-  --opt "-y --yes: Do not ask before replacing its disk" --arg "machine" --arg "[snapshot]"
+first boot; from a snapshot it does not (pmm help user-data). --all
+<snapshot>: every machine of the project (pmm.yml) from that snapshot,
+which each must have; the running ones are stopped together and started
+again in depends_on order" \
+  --opt "-y --yes: Do not ask before replacing its disk" \
+  --opt "-a --all: Every machine of the project, from the snapshot named" \
+  --arg "[machine]" --arg "[snapshot]" --example "pmm reset --all installed"
 cli_cmd remove "Stop and delete machines and their snapshots; a definition is kept" \
   --alias rm --opt "-y --yes: Do not ask before deleting" --arg "machine..."
 cli_cmd path "Print the definition directory" --arg "machine"
@@ -93,13 +98,25 @@ its machines); up runs it first" --arg "[machine...]"
 cli_cmd init "Write a starter pmm.yml here: one machine, the other keys commented" \
   --opt "--name NAME: The machine's name (default: the image's)" --arg "[image]"
 cli_group snapshot "Saved copies of a machine's disk"
-cli_cmd "snapshot list" "A machine's snapshots: NAME BUILD" --alias ls --arg "machine" \
+cli_cmd "snapshot list" "A machine's snapshots: NAME BUILD
+
+A machine's snapshots: NAME BUILD. --all, the project's: NAME MACHINES
+MISSING, which of its machines have each snapshot and which do not" \
+  --alias ls --opt "-a --all: The project's machines (pmm.yml)" --arg "[machine]" \
   --table "NAME:name BUILD:build"
 cli_cmd "snapshot create" "Save the machine's disk
 
-Save the machine's disk (stopped first, restarted after); with no
-name, named for the time" --opt "-y --yes: Do not ask before replacing a snapshot of that name" \
-  --arg "machine" --arg "[snapshot]"
+Save the machine's disk; with no name, named for the time. A running
+qemu machine is paused for it, a moment, not restarted: the disk is
+saved as a power cut would leave it. --stop shuts it down for it and
+starts it again (a clean disk); a tart machine always is. --all [name]:
+every machine of the project (pmm.yml) at the same instant; with
+--stop, or a machine that cannot be paused, they are stopped together
+and started again in depends_on order" \
+  --opt "-y --yes: Do not ask before replacing a snapshot of that name" \
+  --opt "-a --all: Every machine of the project; the one argument is the snapshot's name" \
+  --opt "--stop: Shut the machines down for it, and start them again" \
+  --arg "[machine]" --arg "[snapshot]" --example "pmm snapshot create --all installed"
 cli_cmd "snapshot remove" "Delete a snapshot" --alias rm --opt "-y --yes: Do not ask before deleting" --arg "machine" --arg "snapshot"
 cli_group image "What machines run from: definitions and their builds"
 cli_cmd "image list" "Images, a row per built arch: IMAGE STATUS ARCH BUILT HELD

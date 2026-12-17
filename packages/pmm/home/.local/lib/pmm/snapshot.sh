@@ -196,9 +196,198 @@ snap_overlay() {
   printf '%s\n' "$id" > "$d/layer"
 }
 
-# `pmm snapshot list <machine>`: NAME BUILD (the build the snapshot is on; a tart one has none)
+# --- taking one ---------------------------------------------------------------------------------
+#
+# A running qemu machine is snapshotted running (pmm 0.18, anfs-74nh): paused (QMP stop, which
+# drains and flushes its disks), each qcow2 disk moved to its layer and a new empty overlay put at
+# its place (qemu-img create -u: the running qemu holds the disk's lock, so the size is qemu's),
+# and qemu told to write there from now on (blockdev-add, then one transaction of
+# blockdev-snapshot: every disk or none), then resumed (cont). qemu goes on holding the moved file
+# open, read-only under the overlay; the overlay names the layer's path in its header, as an
+# offline snapshot's does, so the next boot reads the same chain. The guest sees a pause of a
+# moment, no reboot. What is saved is crash-consistent: the disks as a power cut at that instant
+# would leave them (with --all, every machine's at the same instant); --stop shuts the machines
+# down for it instead, as before 0.18, for a clean disk. A tart machine, or a qemu one without a
+# QMP socket (or socat), is always stopped and started again.
+
+# True when <name> runs and can be snapshotted running
+snap_live_ok() {
+  [[ "$(state_get "$1" .backend)" != tart ]] && mach_running "$1" && [[ -S "$(mach_sock "$1")" ]] &&
+    command -v socat >/dev/null 2>&1
+}
+
+snap_pause()  { qmp_do "$(mach_sock "$1")" '{"execute":"stop"}' || { warn "could not pause $1: $QMP_ERR"; return 1; }; }
+snap_resume() { qmp_do "$(mach_sock "$1")" '{"execute":"cont"}' || warn "could not resume $1 (pmm down $1; pmm up $1): $QMP_ERR"; }
+
+# A new snapshot's layer id, and the snapshot's directory made empty (a replaced one goes)
+snap_new() {
+  SNAP_ID="$2-$(date -u +%Y%m%dT%H%M%S)-$$-$RANDOM"
+  SNAP_DIR="$(snap_dir "$1")/$2"
+  rm -rf "$SNAP_DIR"
+  mkdir -p "$SNAP_DIR" "$(layer_dir "$1")"
+}
+
+# What a snapshot keeps beside its disk's layer: the layer it stands on, the link, the record and
+# the UEFI vars; the machine's disk then stands on the new layer
+# Usage: snap_record <name> <id> <snapshot dir> <parent layer>
+snap_record() {
+  local name="$1" id="$2" s="$3" d
+  d=$(mdir "$name")
+  printf '%s' "$4" > "$(layer_dir "$name")/$id.parent"
+  ln -s "../.layers/$id.qcow2" "$s/disk.qcow2"
+  cp "$d/state.yml" "$s/"
+  [[ ! -f "$d/efivars.fd" ]] || cp "$d/efivars.fd" "$s/"
+}
+
+# Freeze a stopped qemu machine's disk as the snapshot <snap> (moved, never copied); the machine
+# goes on over it
+snap_freeze() {
+  local name="$1" snap="$2" d parent=""
+  snap_migrate "$name"
+  d=$(mdir "$name")
+  [[ ! -s "$d/layer" ]] || parent=$(cat "$d/layer")
+  snap_new "$name" "$snap"
+  mv "$d/disk.qcow2" "$(layer_dir "$name")/$SNAP_ID.qcow2"
+  snap_record "$name" "$SNAP_ID" "$SNAP_DIR" "$parent"
+  snap_overlay "$name" "$SNAP_ID"
+  snap_disks_freeze "$name" "$SNAP_ID" "$SNAP_DIR"
+  snap_gc "$name"
+}
+
+# The same for a paused qemu machine, its disks switched to their new overlays by QMP (above).
+# Fails (returns 1, with why) with every file back where it was
+snap_freeze_live() {
+  local name="$1" snap="$2" sock d ld id parent="" blocks f n devs x l node size tag i ok=true
+  local -a files=() layers=() nodes=() sizes=() tags=() adds=() acts=()
+  sock=$(mach_sock "$name") d=$(mdir "$name") ld=$(layer_dir "$name")
+  snap_migrate "$name"
+  [[ ! -s "$d/layer" ]] || parent=$(cat "$d/layer")
+  id="$snap-$(date -u +%Y%m%dT%H%M%S)-$$-$RANDOM"
+  qmp_do "$sock" '{"execute":"query-block"}' || { warn "$name: query-block: $QMP_ERR"; return 1; }
+  blocks=$(tail -n1 <<< "$QMP_OUT")
+  # each qcow2 disk's drive: the system disk is virtio0 (disk0 beside extra disks, or with a
+  # seed), an extra disk xdisk-<name> (qemu.sh). Its node is the top one, whatever qemu calls it
+  for f in "$d/disk.qcow2" "$d"/disk-*.qcow2; do
+    [[ -f "$f" ]] || continue
+    if [[ "$f" == "$d/disk.qcow2" ]]; then devs="disk0 virtio0" l="$ld/$id.qcow2"
+    else n=${f##*/disk-}; n=${n%.qcow2}; devs="xdisk-$n" l="$ld/$id+$n.qcow2"
+    fi
+    node="" size=""
+    for x in $devs; do
+      node=$(D="$x" yq -p json -r '.return[] | select(.device == strenv(D)) | .inserted."node-name" // ""' <<< "$blocks" 2>/dev/null) || node=""
+      [[ -z "$node" ]] || { size=$(D="$x" yq -p json -r '.return[] | select(.device == strenv(D)) | .inserted.image."virtual-size" // ""' <<< "$blocks" 2>/dev/null); break; }
+    done
+    [[ -n "$node" && -n "$size" ]] || { warn "$name: qemu has no drive for ${f##*/}"; return 1; }
+    tag="pmm$(date +%s)$RANDOM${#files[@]}"
+    files+=("$f") layers+=("$l") nodes+=("$node") sizes+=("$size") tags+=("$tag")
+    adds+=("{\"execute\":\"blockdev-add\",\"arguments\":{\"driver\":\"qcow2\",\"node-name\":\"$tag\",\"file\":{\"driver\":\"file\",\"filename\":$(json_str "$f")},\"backing\":null}}")
+    acts+=("{\"type\":\"blockdev-snapshot\",\"data\":{\"node\":$(json_str "$node"),\"overlay\":\"$tag\"}}")
+  done
+  mkdir -p "$ld"
+  for i in "${!files[@]}"; do
+    mv "${files[$i]}" "${layers[$i]}" &&
+      qemu-img create -q -f qcow2 -u -b "${layers[$i]}" -F qcow2 "${files[$i]}" "${sizes[$i]}" || { ok=false; break; }
+  done
+  if $ok && ! qmp_do "$sock" "${adds[@]}" "{\"execute\":\"transaction\",\"arguments\":{\"actions\":[$(IFS=,; echo "${acts[*]}")]}}"; then
+    warn "$name: $QMP_ERR"
+    ok=false
+  fi
+  if ! $ok; then
+    for tag in "${tags[@]}"; do qmp_do "$sock" "{\"execute\":\"blockdev-del\",\"arguments\":{\"node-name\":\"$tag\"}}" || true; done
+    for i in "${!files[@]}"; do
+      [[ -f "${layers[$i]}" ]] || continue
+      rm -f "${files[$i]}"
+      mv "${layers[$i]}" "${files[$i]}"
+    done
+    return 1
+  fi
+  SNAP_ID="$id"
+  SNAP_DIR="$(snap_dir "$name")/$snap"
+  rm -rf "$SNAP_DIR"
+  mkdir -p "$SNAP_DIR"
+  snap_record "$name" "$id" "$SNAP_DIR" "$parent"
+  printf '%s\n' "$id" > "$d/layer"
+  # a raw disk has no layers: copied while the machine is paused
+  for f in "$d"/disk-*.raw; do
+    [[ -f "$f" ]] || continue
+    file_clone "$f" "$SNAP_DIR/${f##*/}" || warn "could not copy $name's disk ${f##*/} into its snapshot"
+  done
+  snap_gc "$name"
+}
+
+# A tart machine's snapshot, a clone; one that ran is recreated from it, not restarted: a
+# restarted original has been seen to come back without the writes the clone captured
+# Usage: snap_tart <name> <snap> <was running: true|false>
+snap_tart() {
+  local vm
+  vm=$(tart_vm "$1")
+  tart delete "$vm-snap-$2" >/dev/null 2>&1 || true
+  tart clone "$vm" "$vm-snap-$2"
+  if $3; then
+    tart delete "$vm" >/dev/null
+    tart clone "$vm-snap-$2" "$vm"
+  fi
+}
+
+# Stop machines together: each one's shutdown at once, all waited for. Prints which
+mach_stop_all() {
+  local n
+  for n; do
+    anfs_json_on || echo "Stopping $n"
+    mach_stop "$n" >/dev/null 2>&1 &
+  done
+  wait
+  ssh_config_write
+}
+
+# --- a project's machines, together (--all) -----------------------------------------------------
+
+# The current project's machines, each after what it depends on: SNAP_SPECS (as the file names
+# them) and SNAP_NAMES (<project>/<name>), in step. Every one must be made
+snap_project() {
+  local s
+  SNAP_SPECS=() SNAP_NAMES=()
+  project_specs "--all is a project's machines"
+  project_order "${PROJECT_SPECS[@]}"
+  for s in "${PROJECT_ORDER[@]}"; do
+    mach_find "$s"
+    mach_exists "$M_NAME" || anfs_die_next "pmm up" "$s is not made yet: --all is every machine of $(tilde "$PMM_PROJECT_FILE")"
+    SNAP_SPECS+=("$s") SNAP_NAMES+=("$M_NAME")
+  done
+}
+
+# Start the machines <spec>... again, each after what it depends on (up's order)
+snap_restart() {
+  [[ $# -gt 0 ]] || return 0
+  if anfs_json_on; then cli_call up "$@" >&2; else cli_call up "$@"; fi
+}
+
+# `pmm snapshot list <machine>`: NAME BUILD (the build the snapshot is on; a tart one has none).
+# --all: the project's snapshots, NAME MACHINES MISSING (which machines have it, which do not)
 cmd_snapshot_list() {
-  local name snap
+  local name snap i
+  if ${CLI_OPT[all]:-false}; then
+    [[ $# -eq 0 ]] || cli_usage_err "--all takes no machine"
+    snap_project
+    local -A has=()
+    local -a order=()
+    for i in "${!SNAP_NAMES[@]}"; do
+      while IFS= read -r snap; do
+        [[ -n "$snap" ]] || continue
+        [[ -n "${has[$snap]+set}" ]] || order+=("$snap")
+        has[$snap]="${has[$snap]:+${has[$snap]} }${SNAP_SPECS[$i]}"
+      done < <(mach_snapshots "${SNAP_NAMES[$i]}")
+    done
+    for snap in ${order[@]+"${order[@]}"}; do
+      local missing=""
+      for i in "${!SNAP_SPECS[@]}"; do
+        [[ " ${has[$snap]} " == *" ${SNAP_SPECS[$i]} "* ]] || missing+="${missing:+ }${SNAP_SPECS[$i]}"
+      done
+      anfs_row "$snap" "${has[$snap]}" "$missing"
+    done | anfs_table "NAME MACHINES MISSING" "name machines[] missing[]"
+    return 0
+  fi
+  [[ $# -ge 1 ]] || cli_usage_err "a machine, or --all for the project's"
   mach_find "$1"
   name="$M_NAME"
   while IFS= read -r snap; do
@@ -207,47 +396,111 @@ cmd_snapshot_list() {
   done < <(mach_snapshots "$name") | anfs_table
 }
 
-# `pmm snapshot create <machine> [name]`: save the machine's disk (shut down first, restarted
-# after). With no name it is named for the time.
+# `pmm snapshot create [--stop] <machine> [name]`: save the machine's disk. A running qemu machine
+# is paused for it, not restarted (above); --stop, a tart machine, or no QMP: shut down first,
+# started after. With no name it is named for the time. --all [name]: every machine of the
+# project, at the same instant
 cmd_snapshot_create() {
-  local name snap="${2:-}" was=false d s vm
+  local name snap was=false stop=${CLI_OPT[stop]:-false}
+  if ${CLI_OPT[all]:-false}; then
+    [[ $# -le 1 ]] || cli_usage_err "--all takes a snapshot's name, no machine"
+    snap_create_all "${1:-}"
+    return
+  fi
+  [[ $# -ge 1 ]] || cli_usage_err "a machine, or --all for the project's"
+  snap="${2:-}"
   mach_find "$1"
   name="$M_NAME"
   [[ -n "$snap" ]] || snap=$(date +%Y%m%d-%H%M%S)
   snap_ok "$snap" || die "snapshot names are lowercase letters, digits, . _ -"
   mach_exists "$name" || anfs_die_next "pmm up $name" "$name is not made yet"
   [[ ! -d "$(snap_dir "$name")/$snap" ]] || confirm "snapshot $snap of $name exists; this replaces it" "Replace snapshot $snap?"
+  if ! $stop && snap_live_ok "$name"; then
+    snap_pause "$name" || die "$name could not be paused: pmm snapshot create --stop $name $snap shuts it down for it"
+    trap 'snap_resume "$name"' INT TERM
+    if snap_freeze_live "$name" "$snap"; then was=ok; fi
+    snap_resume "$name"
+    trap - INT TERM
+    [[ "$was" == ok ]] || die "could not snapshot $name running (nothing changed): pmm snapshot create --stop $name $snap shuts it down for it"
+    echo "Saved snapshot $snap of $name (pmm reset $name $snap)"
+    return 0
+  fi
   mach_running "$name" && { was=true; mach_stop "$name"; }
-  if [[ "$(state_get "$name" .backend)" == tart ]]; then
-    vm=$(tart_vm "$name")
-    tart delete "$vm-snap-$snap" >/dev/null 2>&1 || true
-    tart clone "$vm" "$vm-snap-$snap"
-    # Recreated from the snapshot rather than restarted: a restarted original has been seen to
-    # come back without the writes the clone captured
-    if $was; then
-      tart delete "$vm" >/dev/null
-      tart clone "$vm-snap-$snap" "$vm"
-    fi
-  else
-    # Freeze the disk as a layer (moved, never copied); the machine goes on over it
-    local ld id parent=""
-    snap_migrate "$name"
-    d=$(mdir "$name") s="$(snap_dir "$name")/$snap" ld=$(layer_dir "$name")
-    id="$snap-$(date -u +%Y%m%dT%H%M%S)-$$-$RANDOM"
-    [[ ! -s "$d/layer" ]] || parent=$(cat "$d/layer")
-    rm -rf "$s"
-    mkdir -p "$s" "$ld"
-    mv "$d/disk.qcow2" "$ld/$id.qcow2"
-    printf '%s' "$parent" > "$ld/$id.parent"
-    ln -s "../.layers/$id.qcow2" "$s/disk.qcow2"
-    cp "$d/state.yml" "$s/"
-    [[ ! -f "$d/efivars.fd" ]] || cp "$d/efivars.fd" "$s/"
-    snap_overlay "$name" "$id"
-    snap_disks_freeze "$name" "$id" "$s"
-    snap_gc "$name"
+  if [[ "$(state_get "$name" .backend)" == tart ]]; then snap_tart "$name" "$snap" "$was"
+  else snap_freeze "$name" "$snap"
   fi
   echo "Saved snapshot $snap of $name (pmm reset $name $snap)"
   ! $was || cli_call up "$name"
+}
+
+# `pmm snapshot create --all [name]`: every machine of the project. Running ones are all paused
+# first and resumed after (every disk saved at the same instant); with --stop, or when one cannot
+# be (a tart machine, no QMP), they are all shut down together and started again in depends_on
+# order: a cluster restarted one node at a time is worse than all at once
+snap_create_all() {
+  local snap="$1" i n live=true ok=true
+  local -a running=() paused=() taken=() restart=()
+  snap_project
+  [[ -n "$snap" ]] || snap=$(date +%Y%m%d-%H%M%S)
+  snap_ok "$snap" || die "snapshot names are lowercase letters, digits, . _ -"
+  for n in "${SNAP_NAMES[@]}"; do
+    [[ ! -d "$(snap_dir "$n")/$snap" ]] || { confirm "snapshot $snap exists; this replaces it on every machine" "Replace snapshot $snap?"; break; }
+  done
+  ! ${CLI_OPT[stop]:-false} || live=false
+  for i in "${!SNAP_NAMES[@]}"; do
+    n=${SNAP_NAMES[$i]}
+    mach_running "$n" || continue
+    running+=("$i")
+    snap_live_ok "$n" || live=false
+  done
+  if $live; then
+    trap 'for n in ${paused[@]+"${paused[@]}"}; do snap_resume "$n"; done' INT TERM
+    for i in ${running[@]+"${running[@]}"}; do
+      snap_pause "${SNAP_NAMES[$i]}" || { ok=false; break; }
+      paused+=("${SNAP_NAMES[$i]}")
+    done
+    if $ok; then
+      for i in "${!SNAP_NAMES[@]}"; do
+        n=${SNAP_NAMES[$i]}
+        if [[ " ${paused[*]-} " == *" $n "* ]]; then snap_freeze_live "$n" "$snap" || { ok=false; break; }
+        elif [[ "$(state_get "$n" .backend)" == tart ]]; then snap_tart "$n" "$snap" false
+        else snap_freeze "$n" "$snap"
+        fi
+        taken+=("$n")
+      done
+    fi
+    for n in ${paused[@]+"${paused[@]}"}; do snap_resume "$n"; done
+    trap - INT TERM
+    if ! $ok; then
+      # a checkpoint is every machine's or none: the ones taken go (their disks stay where they are)
+      for n in ${taken[@]+"${taken[@]}"}; do
+        if [[ "$(state_get "$n" .backend)" == tart ]]; then tart delete "$(tart_vm "$n")-snap-$snap" >/dev/null 2>&1 || true
+        else rm -rf "$(snap_dir "$n")/$snap"; snap_gc "$n"
+        fi
+      done
+      die "could not snapshot the project's machines running (none was taken): pmm snapshot create --all --stop $snap shuts them down for it"
+    fi
+  else
+    local -a stopping=()
+    for i in ${running[@]+"${running[@]}"}; do stopping+=("${SNAP_NAMES[$i]}") restart+=("${SNAP_SPECS[$i]}"); done
+    [[ ${#stopping[@]} -eq 0 ]] || mach_stop_all "${stopping[@]}"
+    for i in "${!SNAP_NAMES[@]}"; do
+      n=${SNAP_NAMES[$i]}
+      if [[ "$(state_get "$n" .backend)" == tart ]]; then
+        snap_tart "$n" "$snap" "$([[ " ${stopping[*]-} " == *" $n "* ]] && echo true || echo false)"
+      else snap_freeze "$n" "$snap"
+      fi
+      taken+=("$n")
+    done
+  fi
+  if ! anfs_json_on; then
+    for n in "${SNAP_SPECS[@]}"; do echo "Saved snapshot $snap of $n"; done
+    echo "Saved snapshot $snap of $PMM_PROJECT's ${#SNAP_SPECS[@]} machines$($live || [[ ${#restart[@]} -eq 0 ]] || echo ", stopped for it") (pmm reset --all $snap)"
+  fi
+  snap_restart ${restart[@]+"${restart[@]}"}
+  anfs_result project "$PMM_PROJECT" snapshot "$snap" "machines[]" "$(printf '%s\n' "${SNAP_SPECS[@]}")" \
+    "running?" "$([[ ${#running[@]} -gt 0 ]] && $live && echo true || echo false)" \
+    "restarted[]" "$(printf '%s\n' ${restart[@]+"${restart[@]}"})"
 }
 
 # `pmm snapshot remove [-y] <machine> <snapshot>`: delete one; with it goes what it kept of its
@@ -269,16 +522,11 @@ cmd_snapshot_remove() {
   echo "Removed snapshot $snap of $name"
 }
 
-# `pmm reset [-y] <machine> [snapshot]`: recreate the machine from a snapshot, or from its
-# image's current build
-cmd_reset() {
-  local name id snap="${2:-}" was=false d s vm
-  mach_find "$1"
-  name="$M_NAME" id="$M_ID"
-  [[ -z "$snap" ]] || grep -qx "$snap" <<< "$(mach_snapshots "$name")" || anfs_die_next "pmm snapshot list $name" "$name has no snapshot '$snap'"
-  [[ -n "$snap" || -n "$id" ]] || die "$name's definition is gone: it can only be reset to a snapshot"
-  confirm "reset replaces the machine's disk" "Reset $name${snap:+ to $snap}?"
-  mach_running "$name" && { was=true; mach_stop "$name"; }
+# Recreate a stopped machine <name> (its definition <id>) from its snapshot <snap>, or from its
+# image's current build when <snap> is empty
+# Usage: snap_reset <name> <id> [snap]
+snap_reset() {
+  local name="$1" id="$2" snap="${3:-}" d s vm
   if [[ "$(state_get "$name" .backend)" == tart ]]; then
     vm=$(tart_vm "$name")
     if [[ -n "$snap" ]]; then
@@ -304,6 +552,52 @@ cmd_reset() {
     machine_create "$name" "$id"
     snap_gc "$name"
   fi
+}
+
+# `pmm reset [-y] <machine> [snapshot]`: recreate the machine from a snapshot, or from its
+# image's current build. --all <snapshot>: every machine of the project from that snapshot
+cmd_reset() {
+  local name id snap was=false
+  if ${CLI_OPT[all]:-false}; then
+    [[ $# -eq 1 ]] || cli_usage_err "--all takes a snapshot's name, no machine"
+    reset_all "$1"
+    return
+  fi
+  [[ $# -ge 1 ]] || cli_usage_err "a machine, or --all <snapshot> for the project's"
+  snap="${2:-}"
+  mach_find "$1"
+  name="$M_NAME" id="$M_ID"
+  [[ -z "$snap" ]] || grep -qx "$snap" <<< "$(mach_snapshots "$name")" || anfs_die_next "pmm snapshot list $name" "$name has no snapshot '$snap'"
+  [[ -n "$snap" || -n "$id" ]] || die "$name's definition is gone: it can only be reset to a snapshot"
+  confirm "reset replaces the machine's disk" "Reset $name${snap:+ to $snap}?"
+  mach_running "$name" && { was=true; mach_stop "$name"; }
+  snap_reset "$name" "$id" "$snap"
   echo "Reset $name${snap:+ to $snap}"
   ! $was || cli_call up "$name"
+}
+
+# `pmm reset --all <snapshot>`: every machine of the project has it, or nothing is done. The
+# running ones are stopped together and started again, after the reset, in depends_on order
+reset_all() {
+  local snap="$1" i n missing=""
+  local -a stopping=() restart=()
+  snap_project
+  for i in "${!SNAP_NAMES[@]}"; do
+    grep -qx "$snap" <<< "$(mach_snapshots "${SNAP_NAMES[$i]}")" || missing+="${missing:+, }${SNAP_SPECS[$i]}"
+  done
+  [[ -z "$missing" ]] || anfs_die_next "pmm snapshot list --all" "not every machine has the snapshot '$snap': $missing"
+  confirm "reset replaces every machine's disk" "Reset $PMM_PROJECT's ${#SNAP_NAMES[@]} machines to $snap?"
+  for i in "${!SNAP_NAMES[@]}"; do
+    mach_running "${SNAP_NAMES[$i]}" || continue
+    stopping+=("${SNAP_NAMES[$i]}") restart+=("${SNAP_SPECS[$i]}")
+  done
+  [[ ${#stopping[@]} -eq 0 ]] || mach_stop_all "${stopping[@]}"
+  for i in "${!SNAP_NAMES[@]}"; do
+    mach_find "${SNAP_SPECS[$i]}"
+    snap_reset "${SNAP_NAMES[$i]}" "$M_ID" "$snap"
+    anfs_json_on || echo "Reset ${SNAP_SPECS[$i]} to $snap"
+  done
+  snap_restart ${restart[@]+"${restart[@]}"}
+  anfs_result project "$PMM_PROJECT" snapshot "$snap" "machines[]" "$(printf '%s\n' "${SNAP_SPECS[@]}")" \
+    "restarted[]" "$(printf '%s\n' ${restart[@]+"${restart[@]}"})"
 }
