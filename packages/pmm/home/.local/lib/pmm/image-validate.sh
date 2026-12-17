@@ -75,18 +75,24 @@ validate_image() {
   from=$(img_get "$id" .from)
   if [[ -n "$from" ]]; then
     img_chain "$id" >/dev/null 2>"$PMM_STATE_HOME/.chain.err" || { _v_err "$(cat "$PMM_STATE_HOME/.chain.err")"; return; }
-    for f in distro iso cloud_image base arch vars user; do
+    for f in distro iso cloud_image base arch vars user installer; do
       [[ "$(yq -r "has(\"$f\")" "$yml")" != true ]] || _v_warn "$f: is ignored on a from: image (its root's applies)"
     done
     [[ "$(img_backend "$(img_root "$id")")" == "$backend" ]] || _v_err "backend $backend differs from its root's"
+    # its build would boot its parent's over ssh, and an installer image has no login of pmm's
+    [[ -z "$(img_installer "$id")" ]] ||
+      _v_err "from: $(img_root "$id") is installed by the $(img_installer "$id") installer and has no pmm login: nothing can be built on it"
   else
     distro=$(img_get "$id" .distro)
     # the name reaches a root shell in the guest as it is (~<user>): an account's name only
-    [[ "$(img_user "$id")" =~ ^[a-z_][a-z0-9_-]*$ ]] || _v_err "user.name '$(img_user "$id")' is not an account's name (a letter or _, then letters, digits, _ and -)"
+    [[ "$(yq -r 'has("installer")' "$yml")" == true || "$(img_user "$id")" =~ ^[a-z_][a-z0-9_-]*$ ]] || _v_err "user.name '$(img_user "$id")' is not an account's name (a letter or _, then letters, digits, _ and -)"
     while IFS= read -r a; do
       case "$(arch_norm "$a")" in arm64|amd64) ;; *) _v_err "arch '$a' (arm64 or amd64)" ;; esac
     done < <(img_list "$id" .arch)
-    if [[ "$backend" == qemu && "$(yq -r 'has("cloud_image")' "$yml")" == true ]]; then
+    if [[ "$backend" == qemu && "$(yq -r 'has("installer")' "$yml")" == true ]]; then
+      # installed by a kind of its own (install.sh)
+      _validate_installer "$id"
+    elif [[ "$backend" == qemu && "$(yq -r 'has("cloud_image")' "$yml")" == true ]]; then
       # a distro's cloud image: no installer, no answer file; cloud-init and a seed at first boot
       [[ -n "$distro" ]] || _v_err "distro: is required (debian, fedora: what the cloud image is)"
       [[ "$(yq -r 'has("iso")' "$yml")" != true ]] || _v_err "iso: and cloud_image: are two kinds of root: one of them"
@@ -122,6 +128,7 @@ validate_image() {
       fi
     else
       [[ "$distro" == macos || -z "$distro" ]] || _v_err "distro '$distro': the tart backend builds macos"
+      [[ "$(yq -r 'has("installer")' "$yml")" != true ]] || _v_err "installer: is the qemu backend's (an ISO installed by a kind)"
       [[ -n "$(img_get "$id" .base)" ]] || _v_err "base: is required for a tart image (an OCI image)"
       [[ "$(host_os)" == darwin && "$(host_arch)" == arm64 ]] || _v_warn "tart images build only on Apple silicon macOS"
     fi
@@ -137,6 +144,7 @@ validate_image() {
   prov_image_env "$id" "$(img_arches "$id" 2>/dev/null | head -n1)"
   for f in "$dir"/provision/*; do
     [[ -f "$f" ]] || continue   # a directory is not a step: a provisioner's own tree may be one
+    [[ -z "$from" && -n "$(img_installer "$id")" ]] && break   # refused above (_validate_installer)
     ext=$(prov_ext "$f") || { _v_err "provision/$(basename "$f") has no extension: a step's provisioner is its extension (10-base.sh)"; continue; }
     bin=$(prov_bin "$ext") || { _v_err "provision/$(basename "$f"): nothing provides .$ext steps: install the package that does"; continue; }
     [[ -s "$f" ]] || _v_warn "provision/$(basename "$f") is empty"

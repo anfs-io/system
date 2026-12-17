@@ -56,7 +56,13 @@ img_arches() {
   a=$(img_list "$(img_root "$1")" .arch | while read -r x; do arch_norm "$x"; done)
   [[ -n "$a" ]] && echo "$a" || host_arch
 }
-img_user() { img_get "$(img_root "$1")" .user.name pmm; }
+# An installer image's is none: its installer is not pmm's and makes its own accounts (install.sh)
+img_user() {
+  local root
+  root=$(img_root "$1")
+  [[ -z "$(img_get "$root" .installer)" ]] || return 0
+  img_get "$root" .user.name pmm
+}
 
 # The arch to build or run: --arch, else the host's; it must be one the image supports
 img_pick_arch() {

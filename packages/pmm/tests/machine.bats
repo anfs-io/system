@@ -171,7 +171,8 @@ teardown() {
   [ "$status" -ne 0 ]
   cli_call run deb >/dev/null
   log="$PMM_STATE_HOME/logs/machine-deb/serial.log"
-  grep -q -- "-serial file:$log" "$PMM_CALLS"
+  # the console is a socket beside the QMP one, its output still in the log (anfs-3oay)
+  grep -q -- "-chardev socket,id=ser0,path=$PMM_SOCK_DIR/deb.serial,server=on,wait=off,logfile=$log -serial chardev:ser0" "$PMM_CALLS"
   printf 'boot\nkernel\nlogin:\n' > "$log"
   cli_call down deb >/dev/null
   run cli_call logs deb

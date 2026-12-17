@@ -72,7 +72,7 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   [[ "$(argv)" == *"-display none"* ]]
   run cli_call shell nas
   [ "$status" -ne 0 ]
-  [[ "$output" == *"nas has no image, so pmm has no login for it"* ]]
+  [[ "$output" == *"pmm has no login in nas"* ]]
   not grep -q IdentityFile "$PMM_SSH_CONFIG"
   grep -q "^Host nas" "$PMM_SSH_CONFIG"
   cli_call down nas

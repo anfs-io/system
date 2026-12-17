@@ -78,7 +78,8 @@ build_read() {
   fi
   [[ "$tested" != "$B_KEY" ]] || B_TESTED=true
   if root=$(img_root "$B_ID" 2>/dev/null) && [[ -n "$root" && -f "$(img_yml "$root")" ]]; then
-    B_SSHKEY="$PMM_DATA_HOME/keys/$(img_name "$root")/id_ed25519"
+    # an installer image has none: pmm has no login in it (install.sh)
+    [[ -n "$(img_get "$root" .installer)" ]] || B_SSHKEY="$PMM_DATA_HOME/keys/$(img_name "$root")/id_ed25519"
     [[ "$B_BACKEND" != tart ]] || { _tart_boot "$B_ID"; B_BOOT_USER="$BOOT_USER" B_BOOT_PW="$BOOT_PW"; }
   fi
   return 0
@@ -287,6 +288,8 @@ _image_plan() {
     anfs_row base "$(img_get "$root" .base)"
   else
     f=$(img_answer_file "$id") && anfs_row answer "$f"
+    f=$(img_installer "$id")
+    [[ -z "$f" ]] || anfs_row installer "$f" "$(inst_bin "$f" || true)"
     while IFS= read -r line; do
       [[ "$line" == *=* ]] || continue
       file=$(var_value "$line")
@@ -307,8 +310,8 @@ _image_plan() {
     cid="${chain[$i]}"
     while IFS= read -r f; do anfs_row step "$(basename "$f")" "$cid" "$f" "$(prov_ext "$f" || true)"; done < <(img_steps "$cid")
   done
-  # a tart build ends with a reboot instead (tart_build)
-  [[ "$(img_backend "$root")" == tart ]] || anfs_row step finalize "" "$(img_finalize)" sh
+  # a tart build ends with a reboot instead (tart_build); an installer image's with its install
+  [[ "$(img_backend "$root")" == tart || -n "$(img_installer "$id")" ]] || anfs_row step finalize "" "$(img_finalize)" sh
   f=$(img_test_script "$id" 2>/dev/null) || f=""
   [[ -z "$f" ]] || anfs_row test "$f"
   arch=$(host_arch)
@@ -326,7 +329,7 @@ _pmm_image_build_keys() {
       "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a"
   done
 }
-PMM_IMAGE_SHOW_DETAIL="image:Name definition backend distro user answer base test logs from[] arch[] \
+PMM_IMAGE_SHOW_DETAIL="image:Name definition backend distro user answer installer base test logs from[] arch[] \
 vars[] isos[]:ISOs cloud_images[]:Cloud_images provision[]$(_pmm_image_build_keys)"
 ! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare "image show" "$PMM_IMAGE_SHOW_DETAIL" records
 
@@ -346,6 +349,7 @@ cmd_image_show() {
   while IFS="$ANFS_US" read -r kind a b c d; do
     case "$kind" in
       answer) anfs_field answer "$a" "$([[ -f "$a" ]] || echo missing)" ;;
+      installer) anfs_field installer "$a" "$(if [[ -n "$b" ]]; then tilde "$b"; else echo "nothing provides it"; fi)" ;;
       base)   anfs_field base "$a" ;;
       test)   anfs_field test "$a" ;;
       logs)   $hastest || anfs_field --text "(none: image test has nothing to run)" test ""
@@ -409,12 +413,13 @@ cmd_image_show() {
 # The same as one JSON object. Values are strings, null for what is not there; lists are lists
 _image_show_json() {
   local id="$1" plan="$2" name arch kind a b c d sep h
-  local answer=null base=null test=null logs=null vars="" isos="" clouds="" steps="" builds="" chain="" arches=""
+  local answer=null installer=null base=null test=null logs=null vars="" isos="" clouds="" steps="" builds="" chain="" arches=""
   _js() { if [[ -n "$1" ]]; then _anfs_json_str "$1"; else printf 'null'; fi; }
   name=$(img_name "$id")
   while IFS="$ANFS_US" read -r kind a b c d; do
     case "$kind" in
       answer) answer=$(_js "$a") ;;
+      installer) installer="{\"kind\":$(_js "$a"),\"file\":$(_js "$b")}" ;;
       base)   base=$(_js "$a") ;;
       test)   test=$(_js "$a") ;;
       logs)   logs=$(_js "$a") ;;
@@ -434,8 +439,8 @@ _image_show_json() {
   done
   printf '{"id":%s,"definition":%s,"from":[%s],"backend":%s,"distro":%s,"arch":[%s],"user":%s,' \
     "$(_js "$id")" "$(_js "$(img_dir "$id")")" "$chain" "$(_js "$(img_backend "$id")")" "$(_js "$(img_distro "$id")")" "$arches" "$(_js "$(img_user "$id")")"
-  printf '"answer":%s,"vars":{%s},"iso":{%s},"cloud_image":{%s},"base":%s,"provision":[%s],"test":%s,"logs":%s,"builds":[%s]}\n' \
-    "$answer" "$vars" "$isos" "$clouds" "$base" "$steps" "$test" "$logs" "$builds"
+  printf '"answer":%s,"installer":%s,"vars":{%s},"iso":{%s},"cloud_image":{%s},"base":%s,"provision":[%s],"test":%s,"logs":%s,"builds":[%s]}\n' \
+    "$answer" "$installer" "$vars" "$isos" "$clouds" "$base" "$steps" "$test" "$logs" "$builds"
 }
 
 # `pmm image remove [-y] [-f] <image>...`: delete every build; the definition stays. A build a

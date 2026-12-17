@@ -52,10 +52,15 @@ mach_stop() {
     ip=$(tart ip "$(tart_vm "$name")" --wait 10 2>/dev/null || cat "$r/ip")
     _tart_shutdown "$(tart_vm "$name")" "$(cat "$r/pid")" "$(cat "$r/key")" "$ip"
   else
-    PMM_SSH_HOST=$(mach_ssh_host "$name") qemu_stop "$(cat "$r/pid")" "$(mach_sock "$name")" ssh_poweroff "$(cat "$r/key")" "$(cat "$r/port")" "$(cat "$r/user")"
+    if [[ -n "$(cat "$r/key" 2>/dev/null)" ]]; then
+      PMM_SSH_HOST=$(mach_ssh_host "$name") qemu_stop "$(cat "$r/pid")" "$(mach_sock "$name")" ssh_poweroff "$(cat "$r/key")" "$(cat "$r/port")" "$(cat "$r/user")"
+    else
+      # no login of pmm's (a blank machine, an installer image's): ACPI at once, not after ssh's wait
+      qemu_stop "$(cat "$r/pid")" "$(mach_sock "$name")"
+    fi
   fi
   name_dir_rm "$PMM_STATE_HOME/run" "$name"
-  rm -f "$(mach_sock "$name")" "$(mach_ga "$name")"
+  rm -f "$(mach_sock "$name")" "$(mach_ga "$name")" "$(qemu_serial_sock "$(mach_sock "$name")")"
   ssh_config_write
 }
 
@@ -377,6 +382,8 @@ _up_qemu() {
   QEMU_NICS=()
   SHARE_TAGS=() SHARE_GUESTS=()
   [[ -n "$(state_get "$name" .image)" ]] || blank=true
+  # an installer image's machine has no login of pmm's either (install.sh): nothing to wait for
+  [[ -n "$sshkey" ]] || blank=true
   for m in ${UP_MEDIA[@]+"${UP_MEDIA[@]}"}; do first+=("$(media_file "$m")"); done
   while IFS= read -r m; do [[ -z "$m" ]] || later+=("$(media_file "$m")"); done < <(mach_list "$id" .media)
   qemu_argv_media "$d/disk.qcow2" "${#first[@]}" "${first[@]}" "${later[@]}"
@@ -509,7 +516,7 @@ _mach_ssh() {
   shift 2
   mach_running "$name" || anfs_die_next "pmm up $name" "$name is not running"
   r=$(run_dir "$name")
-  [[ -n "$(cat "$r/key" 2>/dev/null)" ]] || die "$name has no image, so pmm has no login for it: use its screen (pmm up --gui) or its own ssh"
+  [[ -n "$(cat "$r/key" 2>/dev/null)" ]] || die "pmm has no login in $name (no image, or one an installer kind installed): use its screen (pmm up --gui), its own ssh or its web UI"
   user=$(cat "$r/user")
   [[ -z "${CLI_OPT[user]:-}" ]] || user="${CLI_OPT[user]}"
   if [[ "$how" == argv ]]; then

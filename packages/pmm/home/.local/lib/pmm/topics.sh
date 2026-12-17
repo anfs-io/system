@@ -6,7 +6,7 @@ cli_topic machines "What a machine is: defined or run, names, builds, its files"
 cli_topic projects "A pmm.yml: a directory's own machines, in Compose's terms"
 cli_topic definition "machine.yml: image, media, size, volumes, networks, provision, user_data"
 cli_topic networks "A host's networks (networks.yml) and a project's (Linux)"
-cli_topic images "An image's directory: image.yml, the answer file, steps, files"
+cli_topic images "An image's directory: image.yml, the answer file or installer, steps, files"
 cli_topic provisioners "What runs a provision step: check, fingerprint, run"
 cli_topic builds "How a build is cached, finalized and kept"
 cli_topic user-data "A machine's first boot: user_data:, cloud-init, the seed"
@@ -221,7 +221,7 @@ show` lists it, `pmm image new` starts one.
 
 image.yml
   backend: qemu (default) | tart
-  distro: debian | fedora | proxmox | macos
+  distro: debian | fedora | proxmox | macos (any name with installer:)
   arch: [arm64, amd64]
   iso: {<arch>: <id>}  (qemu, from an ISO) an id in the ISO catalog (`iso
                        catalog ls`), whose entry pins a sha256
@@ -233,6 +233,8 @@ image.yml
                        boot of a machine on it. debian-13 and fedora-44 are;
                        debian-13-netinst and fedora-44-netinst install from
                        the ISO (for exports and hardware)
+  installer: <kind>    (qemu, with iso:) installed by an installer kind, not
+                       an answer file (below)
   from: <image>        a qcow2 overlay on another image's build; resolves to
                        the same or a lower-priority source, like a dependency.
                        Its own name is the next layer down: an image built on
@@ -253,7 +255,7 @@ image.yml
 
 preseed.cfg | kickstart.ks | answer.toml
   the answer file a root image installs with (required from an ISO; a from:
-  image and a cloud image have none). ${VAR} is substituted, $${VAR} is a literal ${VAR}, a name neither
+  image, a cloud image and an installer: image have none). ${VAR} is substituted, $${VAR} is a literal ${VAR}, a name neither
   vars: nor pmm sets is an error
 
 distro: proxmox (amd64 only)
@@ -264,6 +266,43 @@ distro: proxmox (amd64 only)
   when installed, else in a throwaway podman or docker container), cached in
   $PMM_CACHE_HOME/proxmox/ by their hash, and booted as a CD (-no-reboot).
   answer.toml must have [first-boot] source = "from-iso". stack/proxmox is one
+
+installer: <kind>
+  For an installer that reads no answer file (TrueNAS's, through its own
+  API). The kind is an executable, the first of
+  $PMM_CONFIG_HOME/installers/<kind> (where a package stows one:
+  stack/pmm-installers ships truenas) and ~/.local/lib/pmm/installers/<kind>
+  (pmm ships none), called in the image's directory like a provisioner:
+    check        prints what the host lacks and fails; run by validate
+    fingerprint  prints the files the install depends on (the kind's own
+                 file to rebuild when it changes); in the build key with the
+                 kind's name
+    run          installs: pmm has booted the ISO as a CD on the empty disk
+                 (-no-reboot, qemu's user-mode network); the kind ends the
+                 VM (the guest's reboot or poweroff). Its output is
+                 installer.log; the console's is install.log
+  It is told ANFS_IMAGE_NAME _ARCH _BACKEND _DISTRO _DIR, and
+    ANFS_INSTALL_KIND _DIR _ARCH   what is being installed
+    ANFS_INSTALL_WORK              an empty directory for the call
+    ANFS_INSTALL_VARS              image.yml's vars:, as a JSON file
+    ANFS_INSTALL_STATE             $PMM_STATE_HOME/installs/<image>/ (0700):
+                                   what the install keeps (an admin
+                                   password, 0600, never printed)
+  and run also
+    ANFS_INSTALL_QMP               the VM's QMP socket
+    ANFS_INSTALL_SERIAL            the serial console's socket (its output
+                                   is in ANFS_INSTALL_SERIAL_LOG too)
+    ANFS_INSTALL_FORWARD           `$ANFS_INSTALL_FORWARD 8080` forwards a
+                                   free 127.0.0.1 port to the guest's 8080
+                                   and prints it
+    ANFS_INSTALL_FIRMWARE          bios (amd64) or uefi (arm64)
+    ANFS_INSTALL_TIMEOUT           timeouts.install
+  pmm has no login in such an image: its build is the install (no ssh, no
+  provision steps, which validate refuses, no finalize, user: ignored),
+  nothing can be from: it, a machine run from it is not waited for and
+  `pmm shell` has nothing to log in with, and its test.sh runs on the host
+  with ANFS_TEST_FORWARD, _QMP, _SERIAL, _SERIAL_LOG, _TIMEOUT
+  (timeouts.ssh) and ANFS_INSTALL_STATE, against a throwaway boot
 
 provision/*
   the steps, run in name order after the install, each by the provisioner its
@@ -286,7 +325,8 @@ provision/*
 
 files/      copied to the guest for the steps ($ANFS_IMAGE_FILES)
 test.sh     what `pmm image test` runs: the image's, else the nearest up its
-            from: chain
+            from: chain. As root in the guest; an installer image's on the
+            host (installer: above)
 README.md   what the image is for; never read by a build
 
 Access: each root image gets its own ssh key ($PMM_DATA_HOME/keys/<image>);
@@ -351,11 +391,12 @@ topic_builds() {
   cat <<'EOF'
 Every qemu build ends with pmm's finalize step (package caches, logs, ssh
 host keys regenerated on first boot, machine-id); a tart build ends with a
-reboot.
+reboot, and an installer image's with its install (pmm has no login in it).
 
 Builds are cached by a hash of image.yml (but description:, machine:,
-timeouts: and the arch, iso and cloud_image lists), the answer file, what
-each step's fingerprint names, files/, this arch's ISO's or cloud image's
+timeouts: and the arch, iso and cloud_image lists), the answer file (or the
+installer kind and what its fingerprint names), what each step's
+fingerprint names, files/, this arch's ISO's or cloud image's
 sha256 and the parent's build;
 `image build` is a no-op while that hash is unchanged.
 

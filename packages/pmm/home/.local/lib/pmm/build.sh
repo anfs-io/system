@@ -5,7 +5,9 @@
 # the rendered answer file (and the image's public key) are appended to the initrd as one more
 # cpio archive — the kernel unpacks every archive it is given — and the installer runs unattended
 # until it powers the VM off. A Proxmox VE root (distro: proxmox) boots a derived ISO with its
-# answer embedded instead (proxmox.sh). A root from a distro's cloud image (cloud_image:) starts as a copy
+# answer embedded instead (proxmox.sh). A root with installer: <kind> boots the ISO as it is and
+# its kind does the install (install.sh); it has no login of pmm's, so its build ends there: no
+# ssh, no steps, no finalize. A root from a distro's cloud image (cloud_image:) starts as a copy
 # of it, and every boot of it and of what is built on it has a NoCloud seed with pmm's login
 # (cloudinit.sh). A child image (from:) starts as a qcow2 overlay on its parent's build instead. Both then boot from disk, have each provision step run by its provisioner
 # (provision.sh), run pmm's finalize step, shut down, and are registered under a key hashing
@@ -41,6 +43,10 @@ _image_key() {
     [[ -n "$pkey" ]] || return 1
   fi
   steps=$(key_steps "$id" "$arch") || return 2
+  local inst=""
+  if [[ -z "$parent" && -n "$(img_installer "$id")" ]]; then
+    inst=$(key_installer "$id" "$arch") || return 2
+  fi
   {
     echo "$PMM_IMAGE_BUILD_VERSION"
     yq -o=json -I0 'del(.description, .machine, .iso, .cloud_image, .arch, .timeouts) | sort_keys(..)' "$dir/image.yml"
@@ -52,6 +58,8 @@ _image_key() {
       f=$(img_answer_file "$id") && [[ -f "$f" ]] && echo "answer $(_sha256 < "$f")"
       # a proxmox root's login is pmm's first-boot script, on its ISO
       [[ "$(img_get "$id" .distro)" != proxmox ]] || echo "first-boot $(_sha256 < "$(proxmox_first_boot)")"
+      # an installer root's kind, and what its fingerprint names
+      [[ -z "$inst" ]] || printf '%s\n' "$inst"
     elif [[ "$mode" == def ]]; then
       echo "parent-definition $pkey"
     else
@@ -64,7 +72,8 @@ _image_key() {
         if [[ -L "$f" ]]; then echo "file $f -> $(readlink "$f")"; else echo "file $f $(_sha256 < "$f")"; fi
       done)
     fi
-    echo "finalize $(_sha256 < "$(img_finalize)")"
+    # an installer image has no finalize step: it is never booted over ssh
+    [[ -n "$inst" ]] || echo "finalize $(_sha256 < "$(img_finalize)")"
   } | _sha256 | cut -c1-16
 }
 
@@ -176,10 +185,12 @@ build_one() {
 
 _build_qemu() {
   local id="$1" arch="$2" key="$3" parent="$4" console="$5"
-  local bname user sshkey cpus mem size dir logs port sock vars start rc=0 distro iso timeout grow
+  local bname user sshkey="" cpus mem size dir logs port sock vars start rc=0 distro iso timeout grow
+  local nologin=false
   bname=$(img_bname "$id")
   user=$(img_user "$id")
-  sshkey=$(img_key "$id")
+  # an installer image has no login of pmm's: no key is made for it
+  [[ -n "$(img_installer "$id")" ]] && nologin=true || sshkey=$(img_key "$id")
   cpus=$(img_setting "$id" .build.cpus 2)
   mem=$(img_setting "$id" .build.memory 2048)
   size=$(img_setting "$id" .build.disk 20G)
@@ -213,6 +224,9 @@ _build_qemu() {
     qemu-img convert -q -O qcow2 "$src" "$BUILD_PART" || die "could not copy $(tilde "$src")"
     qemu-img resize -q "$BUILD_PART" "$size" || die "could not grow the disk to $size"
     efivars_new "$arch" "$vars"
+  elif [[ -z "$parent" ]] && $nologin; then
+    # installer: <kind>: the ISO as it is, and the kind does the install (install.sh)
+    inst_build "$id" "$arch" "$cpus" "$mem" "$size" "$vars" "$port" "$sock" "$logs" "$console"
   elif [[ -z "$parent" && "$(img_distro "$id")" == proxmox ]]; then
     # Proxmox VE: a derived ISO with the answer and pmm's first-boot script in it, booted as a CD
     local piso
@@ -283,39 +297,42 @@ _build_qemu() {
   fi
 
   # Boot the installed disk and provision it. A cloud image's gets pmm's login from a seed, as
-  # every boot of it does (cloudinit.sh); this build's own instance
-  qemu_argv "$arch" "$cpus" "$mem" "$BUILD_PART" "$vars" "$port"
-  if img_cloud "$id"; then
-    img_seed "$id" "$BUILD_W" "pmm-build-$(seed_hostname "$bname")-$arch-$key" "$sshkey.pub"
-    qemu_argv_seed "$BUILD_W/seed.iso" "$BUILD_PART"
-  fi
-  qemu_argv_io false "$logs/boot.log" "$sock"
-  "${QEMU_ARGV[@]}" &
-  BUILD_PID=$!
-  echo "$BUILD_PID" > "$BUILD_W/pid"
-  echo "Booting; waiting for ssh"
-  wait_ssh "$sshkey" "$port" "$user" "$(img_get "$id" .timeouts.ssh "$PMM_IMAGE_SSH_TIMEOUT")" "$BUILD_PID" ||
-    die "no ssh; see $(tilde "$logs/boot.log")"
+  # every boot of it does (cloudinit.sh); this build's own instance. An installer image has no
+  # login of pmm's: its build is the install (install.sh)
+  if ! $nologin; then
+    qemu_argv "$arch" "$cpus" "$mem" "$BUILD_PART" "$vars" "$port"
+    if img_cloud "$id"; then
+      img_seed "$id" "$BUILD_W" "pmm-build-$(seed_hostname "$bname")-$arch-$key" "$sshkey.pub"
+      qemu_argv_seed "$BUILD_W/seed.iso" "$BUILD_PART"
+    fi
+    qemu_argv_io false "$logs/boot.log" "$sock"
+    "${QEMU_ARGV[@]}" &
+    BUILD_PID=$!
+    echo "$BUILD_PID" > "$BUILD_W/pid"
+    echo "Booting; waiting for ssh"
+    wait_ssh "$sshkey" "$port" "$user" "$(img_get "$id" .timeouts.ssh "$PMM_IMAGE_SSH_TIMEOUT")" "$BUILD_PID" ||
+      die "no ssh; see $(tilde "$logs/boot.log")"
 
-  # From here to the shutdown the guest is reached the way a provisioner reaches it
-  guest_ssh_qemu "$BUILD_W/guest" "$sshkey" "$port" "$user"
-  prov_image_env "$id" "$arch"
-  PROV_ENV+=("${GUEST_ENV[@]}")
-  if [[ -z "$parent" ]] && ! img_cloud "$id"; then
-    local extra
-    extra=$(img_list "$id" .user.authorized_keys)
-    [[ -z "$extra" ]] || printf '%s\n' "$extra" | "$GUEST_DIR/exec" sh -c "cat >> ~$user/.ssh/authorized_keys"
-  fi
-  : > "$logs/provision.log"
-  provision_steps "$id" "$logs/provision.log"
-  _provision "$logs/provision.log" finalize prov_run "$(img_finalize)"
+    # From here to the shutdown the guest is reached the way a provisioner reaches it
+    guest_ssh_qemu "$BUILD_W/guest" "$sshkey" "$port" "$user"
+    prov_image_env "$id" "$arch"
+    PROV_ENV+=("${GUEST_ENV[@]}")
+    if [[ -z "$parent" ]] && ! img_cloud "$id"; then
+      local extra
+      extra=$(img_list "$id" .user.authorized_keys)
+      [[ -z "$extra" ]] || printf '%s\n' "$extra" | "$GUEST_DIR/exec" sh -c "cat >> ~$user/.ssh/authorized_keys"
+    fi
+    : > "$logs/provision.log"
+    provision_steps "$id" "$logs/provision.log"
+    _provision "$logs/provision.log" finalize prov_run "$(img_finalize)"
 
-  echo "Shutting down"
-  if img_cloud "$id"; then qemu_stop "$BUILD_PID" "$sock" ssh_poweroff_unkey "$sshkey" "$port" "$user"
-  else qemu_stop "$BUILD_PID" "$sock" ssh_poweroff "$sshkey" "$port" "$user"
+    echo "Shutting down"
+    if img_cloud "$id"; then qemu_stop "$BUILD_PID" "$sock" ssh_poweroff_unkey "$sshkey" "$port" "$user"
+    else qemu_stop "$BUILD_PID" "$sock" ssh_poweroff "$sshkey" "$port" "$user"
+    fi
+    wait "$BUILD_PID" 2>/dev/null || true
+    BUILD_PID=""
   fi
-  wait "$BUILD_PID" 2>/dev/null || true
-  BUILD_PID=""
 
   mv "$BUILD_PART" "$dir/$key.qcow2"
   BUILD_PART=""
@@ -323,7 +340,7 @@ _build_qemu() {
   meta_write_build "$id" "$arch" "$key" "$parent"
   _build_cleanup
   anfs_on_exit ''; trap - INT TERM
-  rm -f "$sock"
+  rm -f "$sock" "$(qemu_serial_sock "$sock")"
   echo "Built $id ($arch) in $(( $(date +%s) - start ))s: $(tilde "$dir/$key.qcow2")"
 }
 

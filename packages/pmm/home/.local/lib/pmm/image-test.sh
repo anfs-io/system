@@ -19,6 +19,8 @@ test_one() {
   key=$(meta_get "$name" "$arch" .cache_key)
   script=$(img_test_script "$id") || true
   [[ -n "$script" ]] || { echo "$id has no test.sh; nothing to test"; return 0; }
+  # pmm has no login in an installer image: its test runs on the host, against the boot's ports
+  [[ -z "$(img_installer "$id")" ]] || { _test_on_host "$id" "$arch" "$disk" "$key" "$script"; return; }
   user=$(img_user "$id")
   sshkey=$(img_key "$id")
   w="$PMM_STATE_HOME/build/test-$name-$arch"
@@ -49,12 +51,69 @@ test_one() {
   qmp "$sock" quit >/dev/null || true
   wait_exit "$pid" 10 || kill -9 "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
-  rm -rf "$w" "$sock"
+  rm -rf "$w" "$sock" "$(qemu_serial_sock "$sock")"
+  _test_record "$id" "$name" "$arch" "$key" "$rc"
+}
+
+# Record <id>'s build as tested when the test passed (rc 0), and say how it went
+_test_record() {
+  local id="$1" name="$2" arch="$3" key="$4" rc="$5"
   if [[ $rc -eq 0 ]]; then
     meta_set "$name" "$arch" '.tested_key = strenv(v)' "$key"
     echo "Tested $id ($arch)"
   else
     echo "The test of $id ($arch) FAILED"
   fi
-  return $rc
+  return "$rc"
+}
+
+# An installer image's test (install.sh): pmm has no login in it, so test.sh runs on the host, in
+# the image's directory, while a throwaway boot of the build (-snapshot) runs. It reaches the guest
+# through what it is given: ANFS_IMAGE_* (what was built; no GUEST ones, no FILES), and
+#   ANFS_TEST_FORWARD   `$ANFS_TEST_FORWARD <guest port>` forwards a free 127.0.0.1 port to that
+#                       port of the guest and prints it (install.sh's forward)
+#   ANFS_TEST_QMP       the boot's QMP socket
+#   ANFS_TEST_SERIAL    its serial console's socket; ANFS_TEST_SERIAL_LOG the console's log
+#   ANFS_TEST_TIMEOUT   seconds the guest may take to come up (timeouts.ssh): the script waits
+#                       for what it tests, pmm cannot tell when the guest is up
+#   ANFS_INSTALL_STATE  what the install kept (an admin password), to read, never to print
+# Its output is the test's, prefixed as a step's is; a non-zero exit fails the test.
+_test_on_host() {
+  local id="$1" arch="$2" disk="$3" key="$4" script="$5" name w port sock pid rc=0
+  name=$(img_bname "$id")
+  w="$PMM_STATE_HOME/build/test-$name-$arch"
+  rm -rf "$w"; mkdir -p "$w"
+  port=$(free_port)
+  echo "$port" > "$w/port"
+  sock="$(sock_dir)/.test-$name-$arch.qmp"
+  [[ "$arch" == arm64 ]] && { cp "${disk%.qcow2}-efivars.fd" "$w/efivars.fd"; chmod u+w "$w/efivars.fd"; }
+  qemu_argv "$arch" "$(img_setting "$id" .build.cpus 2)" "$(img_setting "$id" .build.memory 2048)" "$disk" "$w/efivars.fd" "$port"
+  QEMU_ARGV+=(-snapshot)
+  qemu_argv_io false "$w/serial.log" "$sock"
+  inst_forward_script "$w/forward" "$sock"
+  prov_image_env "$id" "$arch"
+  echo "== test $id ($arch, $key) with $(tilde "$script"), on this host"
+  "${QEMU_ARGV[@]}" &
+  pid=$!
+  # the QMP socket is there once qemu is: the script's first forward needs it
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -S "$sock" ]] || ! pid_alive "$pid" || sleep 1; done
+  PROV_ENV+=(ANFS_IMAGE_FILES= "ANFS_TEST_FORWARD=$w/forward" "ANFS_TEST_QMP=$sock"
+            "ANFS_TEST_SERIAL=$(qemu_serial_sock "$sock")" "ANFS_TEST_SERIAL_LOG=$w/serial.log"
+            "ANFS_TEST_TIMEOUT=$(img_get "$id" .timeouts.ssh "$PMM_IMAGE_SSH_TIMEOUT")"
+            "ANFS_INSTALL_STATE=$(inst_state "$id")")
+  _test_host_script "$script" || rc=$?
+  qmp "$sock" quit >/dev/null || true
+  wait_exit "$pid" 10 || kill -9 "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  rm -rf "$w" "$sock" "$(qemu_serial_sock "$sock")"
+  _test_record "$id" "$name" "$arch" "$key" "$rc"
+}
+
+# Run test.sh on the host as PROV_ENV says, in the image's directory; its output prefixed as a
+# step's is
+_test_host_script() {
+  local l
+  ( cd "$PROV_DIR" && env "${PROV_ENV[@]}" bash "$1" < /dev/null 2>&1 ) |
+    while IFS= read -r l || [[ -n "$l" ]]; do printf '  | %s\n' "$l"; done
+  return "${PIPESTATUS[0]}"
 }

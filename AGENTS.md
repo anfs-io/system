@@ -742,7 +742,7 @@ so a moved image's build stays current.
 ```
 images/<name>/
   image.yml       backend (qemu|tart), distro, arch, iso.<arch> | cloud_image.<arch>: <catalog id>
-                  | from: <image> | base,
+                  | from: <image> | base, installer: <kind> (with iso:, no answer file),
                   user, vars, build: {cpus, memory, disk}, machine:
   preseed.cfg | kickstart.ks | answer.toml   an ISO root image's answer file (${VAR} templated): required
   provision/*     the steps, in name order after the install, each run by the provisioner its
@@ -764,6 +764,16 @@ images/<name>/
   `reboot-mode = "power-off"`). The first-boot script is in the build key. `validate`: amd64
   only, `[first-boot] source = "from-iso"` required; an arm64 host and no assistant or container
   runtime are warnings. First built and tested on a real host (amd64 Debian 13, kvm nested) 2026-12-17 (anfs-6do3's log): the assistant runs with `--tmp` in the workspace (it writes beside its input otherwise, and the store is mounted read-only) and its output goes to stderr (`proxmox_iso`'s stdout is the path); pmm's ssh never sends the host's locale (`PMM_SSH_ENV`).
+- **An installer root** (`installer: <kind>`, `lib/pmm/install.sh`, anfs-3oay; stack's
+  `truenas`) is installed from its ISO by an executable of its own, for an installer that reads
+  no answer file (TrueNAS's, driven through its own API). pmm boots the ISO as it is, as a CD on
+  the empty disk (`-boot order=d -no-reboot`, the user-mode network), and the kind does the
+  install and ends the VM; "Installer kinds" below. **pmm has no login in such an image**, and
+  nothing is faked to give it one: the build is the install (no ssh boot, no provision steps:
+  `validate` refuses them; no finalize; `user:` is warned about and `img_user` is empty; no ssh
+  key is made), no image can be `from:` it (`validate`), its `test.sh` runs on the host
+  (`_test_on_host`), a machine run from it is not waited for (as a blank machine is), `pmm shell`
+  refuses it, and `pmm down` goes to ACPI at once (any machine with no key of pmm's).
 - **The directory is complete.** Everything a build reads is in it, as in a pcm service
   directory, except `lib/pmm/defaults/finalize.sh` (and a proxmox root's first-boot script), which is pmm's so that no image can skip it.
   pmm ships no answer file, no step and no test: a root image has its own answer file or fails
@@ -829,7 +839,7 @@ images/<name>/
     compares, so a machine made from the shadowed definition holds its build like any other.
   - `prune` deletes a `meta@<source>.yml` whose definition is gone.
 - **Builds are cached by key**: a hash of `image.yml` (minus `description`, `machine`, `timeouts`,
-  `arch`, `iso` and `cloud_image`: the ids), the arch, the ISO's (or cloud image's) pinned sha256, the answer file, each step (its
+  `arch`, `iso` and `cloud_image`: the ids), the arch, the ISO's (or cloud image's) pinned sha256, the answer file (an installer root: its kind and what the kind's `fingerprint` names, and no finalize), each step (its
   name, its provisioner and what its `fingerprint` names), `files/`, pmm's finalize step and the
   parent's key. `README.md` is not in it, nor is what
   another arch installs from; `build: {cpus, memory}` are.
@@ -909,7 +919,8 @@ images/<name>/
   boot, as at a machine's with `disk:`; one installed from an ISO gets a note, and a provision
   step grows its partitions.
 - **Where things are**: builds in `$PMM_DATA_HOME/images/<name>/<arch>/`, keys in
-  `$PMM_DATA_HOME/keys/<name>/`, exports in `$PMM_DATA_HOME/exports/`, pushed and pulled files
+  `$PMM_DATA_HOME/keys/<name>/`, what an installer kind generates (an admin password) in
+  `$PMM_STATE_HOME/installs/<name>/` (0700; STATE, as pcm's generated role passwords are), exports in `$PMM_DATA_HOME/exports/`, pushed and pulled files
   waiting for their import in `$PMM_CACHE_HOME/inbox/`, build workspaces and logs
   in `$PMM_STATE_HOME/{build,logs}`, ISOs in anfs's store (`lib/anfs/iso.sh`). Settings that are
   only about images are `PMM_IMAGE_*` (`PMM_IMAGE_INSTALL_TIMEOUT`, `PMM_IMAGE_SSH_TIMEOUT`).
@@ -989,6 +1000,47 @@ same provisioner works wherever the guest is:
   pmm's own).
 - Provisioners stay in `lib/pmm/provisioners/` until pcm builds images with them; then they move
   to `lib/anfs/provisioners/`.
+
+### Installer kinds (lib/pmm/install.sh)
+
+The provisioner pattern one step earlier (anfs-wvhe, decided 2026-12-17; anfs-3oay): `installer:
+<kind>` in a root's `image.yml` names an executable, the first of
+`$PMM_CONFIG_HOME/installers/<kind>` (where a package stows one: `stack/pmm-installers` ships
+`truenas`) and `~/.local/lib/pmm/installers/<kind>` (pmm's own: it ships none). pmm does not change
+to gain a kind. Verbs, in the image's directory with an empty stdin:
+
+| Verb | Does |
+| --- | --- |
+| `check` | Prints what the host lacks and fails; nothing printed is ready. `validate` runs it |
+| `fingerprint` | Prints, one per line, the files the install depends on (absolute or from the image's directory; a directory is its tree). pmm hashes them into the build key after `installer <kind>`. None is allowed; the kind's own file is in the key only when it prints it (a kind whose change is another build prints `$0`). Failing or naming what is not there fails `validate` and the build (`key_installer`) |
+| `run` | Installs. pmm has started qemu with the ISO as a CD on the empty build disk (`-no-reboot`), the user-mode network (ssh's forward and nothing else) and the serial socket; the kind ends the VM (the guest's reboot or poweroff ends qemu). Its output is the build's `installer.log` (`-v` streams it), the console's is `install.log`. A non-zero exit, `timeouts.install`, or the VM still running that long after fails the build |
+
+| Variable | |
+| --- | --- |
+| `ANFS_IMAGE_NAME`, `_ARCH`, `_BACKEND`, `_DISTRO`, `_DIR` | what is being built (`_USER` is empty) |
+| `ANFS_INSTALL_KIND`, `_DIR`, `_ARCH` | the kind, the image's directory, the arch |
+| `ANFS_INSTALL_WORK` | an empty directory for the call, deleted after it |
+| `ANFS_INSTALL_VARS` | a JSON file: `image.yml`'s `vars:` (`{}` with none) |
+| `ANFS_INSTALL_STATE` | `$PMM_STATE_HOME/installs/<image>/` (0700): what the install generates and keeps, an admin password at 0600, never printed or logged. Kept across builds: a kind reuses what it finds |
+| `ANFS_INSTALL_QMP` | `run`: the VM's QMP socket (one client at a time: connect, send, close) |
+| `ANFS_INSTALL_SERIAL`, `_SERIAL_LOG` | `run`: the serial console's socket (empty with `--console`) and its log |
+| `ANFS_INSTALL_FORWARD` | `run`: a command, `$ANFS_INSTALL_FORWARD <guest port>`, that forwards a free 127.0.0.1 port (from `PMM_SSH_PORT_BASE`+600) to that port of the guest and prints it: qemu's `hostfwd_add` on `net0` through QMP's `human-monitor-command` (`inst_forward_script`). How a kind reaches an installer's service at the guest's DHCP address (10.0.2.15 on the user-mode network) with no libvirt network and no port declared ahead |
+| `ANFS_INSTALL_FIRMWARE` | `run`: `bios` (amd64, SeaBIOS) or `uefi` (arm64) |
+| `ANFS_INSTALL_TIMEOUT` | `run`: `timeouts.install` |
+
+- **An installer image's `test.sh` runs on the host** (`_test_on_host`, `image-test.sh`), in the
+  image's directory, while a `-snapshot` boot of the build runs: it has `ANFS_IMAGE_*` (no
+  `GUEST` ones), `ANFS_TEST_FORWARD` (the same forward command), `ANFS_TEST_QMP`,
+  `ANFS_TEST_SERIAL`, `ANFS_TEST_SERIAL_LOG`, `ANFS_TEST_TIMEOUT` (`timeouts.ssh`: the script
+  waits for what it tests, as pmm cannot tell when such a guest is up) and `ANFS_INSTALL_STATE`.
+- **The serial console is a socket** for every qemu run (`qemu_argv_io`): `-chardev
+  socket,id=ser0,path=<sock dir>/<name>.serial,server=on,wait=off,logfile=<log> -serial
+  chardev:ser0`, beside `<name>.qmp` (`qemu_serial_sock`). qemu writes the output to the log
+  whether or not anything is connected, so `pmm logs` and the build logs are as they were, and a
+  kind (or a later `steps` kind, anfs-a5mu) can type into the console. `--console` is stdio, as
+  before.
+- A kind is an entry point: a bash one sources `lib/anfs/bash.sh` first; one in another language
+  is a bash wrapper doing that and calling it (stack's `truenas` runs a stdlib Python client).
 
 ### Networks (Linux)
 
@@ -1472,7 +1524,7 @@ person declared.
 | Kind | Holds | Where | Examples |
 | --- | --- | --- | --- |
 | CONFIG | what the person declares: by hand, or by an explicit `set`/`add` command; **never** as a side effect of another command or an install. Also what a package links there (a declaration in a repo) and the local definition directories | `$XDG_CONFIG_HOME/<tool>` (`<TOOL>_CONFIG_HOME`) | `<tool>.env` (linked), `<tool>.local.env` (`config set`), `user.yml` (`anfs src add`), `isos.yml` (`iso catalog add`), pcm's `containers/` and pmm's `machines/` (the `local` source, like Quadlet's `~/.config/containers/systemd`) |
-| STATE | what a tool records about what it did | `$XDG_STATE_HOME/<tool>` | trackers, stack records, backups, a machine's run (`run/<name>/`, its pid with it), pmm's `ssh_config`, pcm's `containers/<name>/state.env` (a fetched tunnel token, the shared postgres's generated role passwords), the event log, the reports' records and the interaction candidates (`anfs/events/`, `anfs/reports/`, `anfs/interactions/`), the test runs' history (`anfs/tests/<YYYY-MM>.jsonl`, Testing), anfsd's runs (`anfsd/runs/<run id>/`) |
+| STATE | what a tool records about what it did | `$XDG_STATE_HOME/<tool>` | trackers, stack records, backups, a machine's run (`run/<name>/`, its pid with it), pmm's `ssh_config`, pcm's `containers/<name>/state.env` (a fetched tunnel token, the shared postgres's generated role passwords), pmm's `installs/<image>/` (what an installer kind generates: an admin password), the event log, the reports' records and the interaction candidates (`anfs/events/`, `anfs/reports/`, `anfs/interactions/`), the test runs' history (`anfs/tests/<YYYY-MM>.jsonl`, Testing), anfsd's runs (`anfsd/runs/<run id>/`) |
 | DATA | content a tool manages | `$XDG_DATA_HOME/<tool>` | sources, volumes, disks, builds, keys, ruby's `default-gems` (a list packages add to) |
 | CACHE | what can be rebuilt | `$XDG_CACHE_HOME/<tool>` | compose overrides, ISOs, update stamps |
 | RUNTIME | sockets and temp files that die with the session | Linux: `$XDG_RUNTIME_DIR`; macOS: `/tmp` (socket paths are short) or `$TMPDIR`; always overridable for tests | pmm's sockets (`PMM_SOCK_DIR`, default `$XDG_RUNTIME_DIR/pmm` on Linux, `/tmp/pmm-<uid>` on macOS), anfs's RPC sockets (systemd's `%t`), ppm's message file (`$TMPDIR`) |

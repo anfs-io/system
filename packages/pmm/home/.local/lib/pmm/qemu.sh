@@ -265,14 +265,27 @@ vol_tag() {
   echo "${t:0:31}"
 }
 
-# Serial to a log file (and the monitor off), or to the terminal with --console
+# The serial console (and the monitor off), or the terminal with --console. The console is a
+# socket beside the QMP one (qemu_serial_sock: <name>.serial for <name>.qmp) whose output qemu
+# also writes to <serial log>, so the log is kept as it was and something can type into the
+# console (an installer kind: ANFS_INSTALL_SERIAL). Nobody connected, the output still reaches
+# the log (anfs-3oay).
 # Usage: qemu_argv_io <console:true|false> <serial log> <qmp socket>
 qemu_argv_io() {
+  local ser
   if [[ "$1" == true ]]; then QEMU_ARGV+=(-serial mon:stdio)
-  else QEMU_ARGV+=(-monitor none -serial "file:$2")
+  else
+    ser=$(qemu_serial_sock "$3")
+    rm -f "$ser"
+    QEMU_ARGV+=(-monitor none
+                -chardev "socket,id=ser0,path=${ser//,/,,},server=on,wait=off,logfile=${2//,/,,}"
+                -serial chardev:ser0)
   fi
   QEMU_ARGV+=(-qmp "unix:$3,server=on,wait=off")
 }
+
+# The serial console's socket of the VM whose QMP socket is <qmp socket>
+qemu_serial_sock() { echo "${1%.qmp}.serial"; }
 
 # Send one QMP command; prints the reply
 qmp() {
