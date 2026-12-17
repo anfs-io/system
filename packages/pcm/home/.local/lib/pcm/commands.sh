@@ -135,6 +135,37 @@ cli_cmd reset "Recreate the service from a snapshot or its definition
 
 Recreate the service from a snapshot, or from its definition
 with fresh data; replaces its data" --opt "-y --yes: Do not ask before replacing its data" --arg "service" --arg "[snapshot]"
+cli_cmd outdated "Services whose image has a newer tag in its registry
+
+A row per image tag variable (image: \${X_IMAGE}:\${X_TAG}), from the
+registry's tags (podman search --list-tags; nothing pulled): STATUS is
+current, minor (a newer tag in the same major), major (a newer major every
+dependent allows), blocked (the newest major is outside a dependent's
+container.yml requires: range) or unknown (the registry could not be
+asked). PINNED is what runs (local.env over the schema), TARGET what pcm
+upgrade installs, NEXT the newest major, SOURCE the source's own pin (the
+schema's default; a note says when it is behind)" --arg "[service...]" \
+  --example "pcm outdated" --example "pcm outdated postgres --json" \
+  --table "SERVICE:service STATUS:status PINNED:pinned TARGET:target NEXT:next SOURCE:source :source_behind? :variable :image :latest :dependents[] :blocked_by[]"
+cli_cmd upgrade "Upgrade a service's image, carrying its data over
+
+Upgrade a service to a newer image tag: the newest its dependents'
+container.yml requires: allows (--to: that one). Pulls it, stops the
+service, backs up its volume (\$PCM_DATA_HOME/upgrades/<name>/), pins the
+tag in its local.env, runs its upgrade hook (the data migration; a new
+major needs one), starts it and waits healthy; on a failure, restores the
+backup and the old pin. Refused while a dependent runs. -n prints the plan
+(pcm outdated's row and the hook's upgrade_check) and changes nothing;
+--json is one object, {services, steps}" \
+  --opt "-n --dry-run: Print the plan; change nothing" \
+  --opt "-y --yes: Do not ask before stopping and upgrading it" \
+  --opt "--to TAG: This tag, not the newest allowed" \
+  --opt "--from DIR: The old data is DIR, moved aside (the volume does not hold it); with --from-tag" \
+  --opt "--from-tag TAG: The version that left --from's data (17-alpine)" \
+  --arg "service" \
+  --example "pcm upgrade -n postgres  # what would happen" \
+  --example "pcm upgrade postgres" \
+  --example "pcm upgrade postgres --from ~/.local/share/pcm/volumes/postgres/pgdata-17.old --from-tag 17-alpine"
 cli_cmd validate "Check definitions (all if none given); up runs it first
 
 Check definitions against pcm conventions (all if none given; in a

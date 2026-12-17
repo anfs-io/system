@@ -1,0 +1,537 @@
+#!/usr/bin/env bash
+# pcm library: pcm outdated and pcm upgrade (anfs-hsf3): a service's image tag against its
+# registry, checked against what its dependents support, and the upgrade with its data migration.
+# Sourced by ~/.local/bin/pcm; defines functions only.
+#
+#   pcm outdated [service...]                       a row per image tag variable (read-only)
+#   pcm upgrade [-n] [-y] [--to TAG] [--from DIR --from-tag TAG] <service>
+#
+# pcm owns the flow; a definition says how its data moves through executable hooks beside its
+# compose.yml, as with bind and unbind (deps.sh):
+#
+#   upgrade <old-tag> <new-tag>        the data migration: run with the service stopped, its
+#                                      volume backed up and the new tag pinned. A non-zero exit
+#                                      rolls the upgrade back
+#   upgrade_check <old-tag> <new-tag>  optional, read-only: a line per thing upgrade would do
+#                                      (-n prints them); non-zero: it cannot run as things are
+#
+# Both run through hook_run (from the definition's directory, under varlock), with
+# PCM_DEPENDENT=pcm-upgrade and PCM_UPGRADE_DATA (the volume dir), PCM_UPGRADE_BACKUP (the run's
+# backup dir; -n: empty), PCM_UPGRADE_SOURCE (--from's dir; empty: the old data is in the volume),
+# PCM_UPGRADE_FROM_IMAGE and PCM_UPGRADE_TO_IMAGE. Without a hook a minor or a patch is the new
+# image and a restart, and a new major is refused.
+#
+# A dependent says which versions of a service it supports in its container.yml, `requires:
+# {postgres: "17-18"}` (range_parse: "17-18", "15-", "-18", "7.2-", "18"; a bound compares at its
+# own precision, so 17-18 takes 18.4). The flow refuses a target one of them excludes.
+#
+# Tags: a compose image whose tag is one schema variable (`${POSTGRES_IMAGE}:${POSTGRES_TAG}`).
+# A tag is its numeric prefix and the rest (18-alpine: 18 and -alpine); the registry's tags
+# (podman search --list-tags) are compared with the same rest and as many numbers as the pin has,
+# so 18-alpine looks at 19-alpine and 18.4-alpine at 18.7-alpine. The pin pcm upgrade writes is
+# this host's, `<X>_TAG=` in ~/.config/pcm/containers/<name>/local.env (an explicit command, so
+# CONFIG: core's XDG rule); the source's own pin, the schema's default, is said when it is
+# behind, for someone to bump for every host.
+
+PCM_UPGRADE_DEPENDENT=pcm-upgrade
+
+# --- versions and ranges ------------------------------------------------------------------------
+
+# Split tag $1 into TAG_VER (its numeric prefix: 18, 18.4) and TAG_REST (-alpine); false when it
+# has no numeric prefix (latest, a digest)
+tag_parse() {
+  [[ "$1" =~ ^([0-9]+(\.[0-9]+)*)(.*)$ ]] || return 1
+  TAG_VER="${BASH_REMATCH[1]}" TAG_REST="${BASH_REMATCH[3]}"
+}
+
+# The number of parts of version $1 (18.4: 2)
+ver_parts() {
+  local -a p
+  IFS=. read -ra p <<< "$1"
+  echo "${#p[@]}"
+}
+
+# Version $1 cut or padded with zeros to $2 parts
+ver_at() {
+  local -a p
+  local i out=""
+  IFS=. read -ra p <<< "$1"
+  for (( i = 0; i < $2; i++ )); do out+="${out:+.}${p[i]:-0}"; done
+  echo "$out"
+}
+
+# Compare versions $1 and $2 part by part (missing parts are 0): prints -1, 0 or 1
+ver_cmp() {
+  local -a a b
+  local i n x y
+  IFS=. read -ra a <<< "$1"
+  IFS=. read -ra b <<< "$2"
+  n=${#a[@]}
+  (( ${#b[@]} <= n )) || n=${#b[@]}
+  for (( i = 0; i < n; i++ )); do
+    x=$((10#${a[i]:-0})) y=$((10#${b[i]:-0}))
+    (( x == y )) && continue
+    (( x < y )) && { echo -1; return 0; }
+    echo 1; return 0
+  done
+  echo 0
+}
+
+ver_major() { echo "${1%%.*}"; }
+
+_ver_re='[0-9]+(\.[0-9]+)*'
+
+# A range's bounds into RANGE_LO and RANGE_HI (empty: open); false when it does not parse or its
+# low bound is above its high one. "18" alone is the major 18 (both bounds)
+range_parse() {
+  local r="$1"
+  RANGE_LO="" RANGE_HI=""
+  if [[ "$r" =~ ^($_ver_re)$ ]]; then
+    RANGE_LO="$r" RANGE_HI="$r"
+  elif [[ "$r" =~ ^($_ver_re)?-($_ver_re)?$ && "$r" != - ]]; then
+    RANGE_LO="${r%%-*}" RANGE_HI="${r#*-}"
+  else
+    return 1
+  fi
+  [[ -z "$RANGE_LO" || -z "$RANGE_HI" ]] && return 0
+  [[ "$(ver_cmp "$RANGE_LO" "$RANGE_HI")" != 1 ]]
+}
+
+# True when range $1 takes version $2; each bound compares at its own precision
+range_allows() {
+  range_parse "$1" || return 1
+  local v="$2"
+  if [[ -n "$RANGE_LO" && "$(ver_cmp "$(ver_at "$v" "$(ver_parts "$RANGE_LO")")" "$RANGE_LO")" == -1 ]]; then return 1; fi
+  if [[ -n "$RANGE_HI" && "$(ver_cmp "$(ver_at "$v" "$(ver_parts "$RANGE_HI")")" "$RANGE_HI")" == 1 ]]; then return 1; fi
+  return 0
+}
+
+# --- requires: (container.yml) ------------------------------------------------------------------
+
+# Service $1's requires:, "name|range" lines as written
+manifest_requires() {
+  local file
+  file=$(manifest_file "$1")
+  [[ -f "$file" ]] || return 0
+  yq eval '.requires // {} | select(tag == "!!map") | to_entries | .[] | .key + "|" + (.value | tostring)' "$file" 2>/dev/null || true
+}
+
+# validate: requires: is a map of services to ranges; a service not in x-pcm.depends_on is a
+# warning (the range then constrains nothing it runs on)
+check_requires() {
+  local svc="$1" file name range dep deps
+  file=$(manifest_file "$svc")
+  [[ -f "$file" ]] || return 0
+  [[ "$(yq eval '.requires | tag' "$file" 2>/dev/null)" != "!!null" ]] || return 0
+  if [[ "$(yq eval '.requires | tag' "$file" 2>/dev/null)" != "!!map" ]]; then
+    v_error "$svc" "container.yml: requires: is a map of services to version ranges ({postgres: \"17-18\"})"
+    return 0
+  fi
+  deps=$'\n'"$(dep_ids "$svc")"$'\n'
+  while IFS='|' read -r name range; do
+    [[ -n "$name" ]] || continue
+    range_parse "$range" ||
+      v_error "$svc" "container.yml: requires: $name: '$range' is not a range (17-18, 15-, -18, 18)"
+    if ! dep=$(dep_canon "$svc" "$name" 2>/dev/null); then
+      v_error "$svc" "container.yml: requires: $name: no such service"
+    elif [[ "$deps" != *$'\n'"$dep"$'\n'* ]]; then
+      v_warn "$svc" "container.yml: requires: $name is not in x-pcm.depends_on"
+    fi
+  done < <(manifest_requires "$svc")
+  return 0
+}
+
+# The range dependent $1 declares for service $2 (an id); empty when it states none
+required_range() {
+  local name range
+  while IFS='|' read -r name range; do
+    [[ -n "$name" ]] || continue
+    [[ "$(dep_canon "$1" "$name" 2>/dev/null)" == "$2" ]] && { echo "$range"; return 0; }
+  done < <(manifest_requires "$1")
+  return 0
+}
+
+# The dependents of service $1 whose range excludes version $2: "<dependent>:<range>" lines
+dependents_excluding() {
+  local d r
+  while IFS= read -r d; do
+    [[ -n "$d" ]] || continue
+    r=$(required_range "$d" "$1")
+    [[ -z "$r" ]] || range_allows "$r" "$2" || echo "$d:$r"
+  done < <(service_dependents "$1")
+  return 0
+}
+
+# --- tags and the registry ----------------------------------------------------------------------
+
+# Service $1's image tag variables, "VAR|repository" lines, once each (the repository as its
+# first image with that tag names it, expanded). Needs load_env "$1" in the calling shell
+tag_vars() {
+  local key image seen=" " var repo
+  while IFS='|' read -r key image; do
+    [[ "$image" =~ ^(.+):\$\{([A-Za-z_][A-Za-z0-9_]*)\}$ ]] || continue
+    var="${BASH_REMATCH[2]}" repo="${BASH_REMATCH[1]}"
+    [[ "$seen" != *" $var "* ]] || continue
+    seen+="$var "
+    echo "$var|$(expand_vars "$1" "$repo")"
+  done < <(yq eval '.services // {} | to_entries | .[] | .key + "|" + (.value.image // "")' "$(compose_file "$1")" 2>/dev/null)
+  return 0
+}
+
+# The default service $1's .env.schema gives variable $2: the source's own pin
+schema_default() {
+  local schema
+  schema="$(svc_dir "$1")/.env.schema"
+  [[ -f "$schema" ]] || return 0
+  sed -n "s/^$2=//p" "$schema" | tail -n1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"
+}
+
+# The tags of repository $1, one per line, asked once per run; false when the registry cannot be
+# asked
+declare -gA PCM_REGISTRY_TAGS=()
+registry_tags() {
+  local out
+  if [[ -z "${PCM_REGISTRY_TAGS[$1]+x}" ]]; then
+    out=$(podman search --list-tags --limit 100000 --format '{{.Tag}}' "$1" 2>/dev/null) || out=$'\x01'
+    PCM_REGISTRY_TAGS[$1]="$out"
+  fi
+  [[ "${PCM_REGISTRY_TAGS[$1]}" != $'\x01' ]] || return 1
+  printf '%s\n' "${PCM_REGISTRY_TAGS[$1]}"
+}
+
+# The plan for service $1's tag variable $2 of repository $3, into UP_*: PINNED (what runs:
+# local.env over the schema), SOURCE (the schema's), LATEST (the newest in the pinned major),
+# NEXT (the newest major), TARGET (the newest every dependent allows), STATUS, DEPENDENTS and
+# BLOCKED_BY (lists), SOURCE_BEHIND (true/false)
+upgrade_plan() {
+  local id="$1" var="$2" repo="$3" t ver rest parts major cand excl
+  local -a cands=()
+  UP_VAR="$var" UP_REPO="$repo"
+  UP_PINNED=$(env_value "$id" "$var")
+  UP_SOURCE=$(schema_default "$id" "$var")
+  UP_LATEST="" UP_NEXT="" UP_TARGET="" UP_STATUS=unknown UP_BEHIND_OF="" UP_BLOCKED_BY=() UP_DEPENDENTS=() UP_SOURCE_BEHIND=false
+  while IFS= read -r t; do [[ -n "$t" ]] && UP_DEPENDENTS+=("$t"); done < <(service_dependents "$id")
+
+  tag_parse "$UP_PINNED" || return 0
+  ver="$TAG_VER" rest="$TAG_REST" parts=$(ver_parts "$TAG_VER") major=$(ver_major "$TAG_VER")
+  UP_LATEST="$UP_PINNED"
+  local tags
+  tags=$(registry_tags "$repo") || return 0
+  # the newer tags at the pin's precision and with its rest, oldest first
+  while IFS= read -r t; do
+    tag_parse "$t" || continue
+    [[ "$TAG_REST" == "$rest" && "$(ver_parts "$TAG_VER")" == "$parts" ]] || continue
+    [[ "$(ver_cmp "$TAG_VER" "$ver")" == 1 ]] || continue
+    cands+=("$TAG_VER")
+  done <<< "$tags"
+  _upgrade_source_behind "$ver" "$rest"
+  if (( ${#cands[@]} == 0 )); then UP_STATUS=current; return 0; fi
+  mapfile -t cands < <(printf '%s\n' "${cands[@]}" | sort -t. -n -k1,1 -k2,2 -k3,3 -k4,4 -u)
+
+  for cand in "${cands[@]}"; do
+    if [[ "$(ver_major "$cand")" == "$major" ]]; then UP_LATEST="$cand$rest"; else UP_NEXT="$cand$rest"; fi
+    [[ -n "$(dependents_excluding "$id" "$cand")" ]] || UP_TARGET="$cand$rest"
+  done
+  # what stops the newest: the newest major's excluders, else the newest's
+  local newest="${cands[${#cands[@]}-1]}"
+  [[ -z "$UP_NEXT" ]] || { tag_parse "$UP_NEXT"; newest="$TAG_VER"; }
+  while IFS= read -r excl; do [[ -n "$excl" ]] && UP_BLOCKED_BY+=("$excl"); done < <(dependents_excluding "$id" "$newest")
+  if (( ${#UP_BLOCKED_BY[@]} > 0 )); then UP_STATUS=blocked
+  elif [[ "$(ver_major "${UP_TARGET%"$rest"}")" != "$major" ]]; then UP_STATUS=major
+  else UP_STATUS=minor
+  fi
+  _upgrade_source_behind "$ver" "$rest"
+}
+
+# UP_SOURCE_BEHIND: the source's pin (same rest and precision) is older than the pin or the target
+# (UP_BEHIND_OF: the tag it is behind)
+_upgrade_source_behind() {
+  local ver="$1" rest="$2" newest="$1"
+  UP_SOURCE_BEHIND=false UP_BEHIND_OF="$UP_PINNED"
+  [[ -z "$UP_TARGET" ]] || { tag_parse "$UP_TARGET"; newest="$TAG_VER"; UP_BEHIND_OF="$UP_TARGET"; }
+  tag_parse "$UP_SOURCE" || return 0
+  [[ "$TAG_REST" == "$rest" ]] || return 0
+  [[ "$(ver_cmp "$TAG_VER" "$newest")" != -1 ]] || UP_SOURCE_BEHIND=true
+}
+
+# The plan as a row (cli_cmd outdated's --table)
+_upgrade_row() {
+  anfs_row "$1" "$UP_STATUS" "$UP_PINNED" "$UP_TARGET" "$UP_NEXT" "$UP_SOURCE" "$UP_SOURCE_BEHIND" \
+    "$UP_VAR" "$UP_REPO" "$UP_LATEST" "${UP_DEPENDENTS[*]-}" "${UP_BLOCKED_BY[*]-}"
+}
+
+# What the plan's text says beside its row, a line each: a blocked major, the source's pin behind
+_upgrade_notes() {
+  local svc="$1" b
+  if (( ${#UP_BLOCKED_BY[@]} > 0 )); then
+    for b in "${UP_BLOCKED_BY[@]}"; do
+      echo "$(svc_name "$svc"): ${UP_NEXT:-a newer tag} is blocked: ${b%:*} requires $(svc_name "$svc") ${b##*:}"
+    done
+  fi
+  ! $UP_SOURCE_BEHIND ||
+    echo "$(svc_name "$svc"): the source pins $UP_VAR=$UP_SOURCE ($(tilde "$(svc_dir "$svc")/.env.schema")); $UP_BEHIND_OF is $([[ "$UP_BEHIND_OF" == "$UP_PINNED" ]] && echo "pinned here" || echo out): bump it there for every host"
+}
+
+# --- pcm outdated -------------------------------------------------------------------------------
+
+cmd_outdated() {
+  local -a ids=() notes=()
+  local svc id var repo st up="" out="" line
+  if [[ $# -eq 0 ]]; then
+    while IFS= read -r svc; do [[ -n "$svc" ]] && ids+=("$svc"); done < <(effective_ids)
+  else
+    for svc in "$@"; do ids+=("$(svc_find "$svc")"); done
+  fi
+  for id in ${ids[@]+"${ids[@]}"}; do
+    load_env "$id" || { anfs_warn "$id: its environment does not load (pcm validate $(svc_name "$id"))"; continue; }
+    while IFS='|' read -r var repo; do
+      [[ -n "$var" ]] || continue
+      upgrade_plan "$id" "$var" "$repo"
+      out+="$(_upgrade_row "$id")"$'\n'
+      while IFS= read -r line; do [[ -n "$line" ]] && notes+=("$line"); done < <(_upgrade_notes "$id")
+      case "$UP_STATUS" in minor|major) [[ -n "$up" ]] || up="$id" ;; esac
+    done < <(tag_vars "$id")
+  done
+  printf '%s' "$out" | anfs_table
+  anfs_json_on && return 0
+  for line in ${notes[@]+"${notes[@]}"}; do anfs_note "$line"; done
+  [[ -z "$up" ]] || anfs_next "pcm upgrade -n $(svc_name "$up")"
+}
+
+# --- pcm upgrade --------------------------------------------------------------------------------
+
+# Run hook $1 of service $2 for an upgrade from tag $3 to $4, with the PCM_UPGRADE_* env
+_upgrade_hook() {
+  local hook="$1" id="$2" from="$3" to="$4"
+  (
+    export PCM_UPGRADE_DATA="$UP_DATA" PCM_UPGRADE_BACKUP="${UP_BACKUP:-}" PCM_UPGRADE_SOURCE="${UP_FROM_DIR:-}"
+    export PCM_UPGRADE_FROM_IMAGE="$UP_REPO:$from" PCM_UPGRADE_TO_IMAGE="$UP_REPO:$to"
+    hook_run "$hook" "$id" "$PCM_UPGRADE_DEPENDENT" "$from" "$to"
+  )
+}
+
+# Set variable $2 to $3 in service $1's local.env (a line replaced, else added); $3 empty with
+# $4 "unset": the line removed, and the file when nothing is left
+_upgrade_pin() {
+  local file tmp
+  file=$(pcm_local_env "$1")
+  mkdir -p "$(dirname "$file")"
+  tmp="$file.pcm-upgrade.$$"
+  if [[ "${4:-}" == unset ]]; then
+    [[ -f "$file" ]] || return 0
+    grep -v "^$2=" "$file" > "$tmp" || true
+    if [[ -s "$tmp" ]]; then mv "$tmp" "$file"; else rm -f "$tmp" "$file"; fi
+    return 0
+  fi
+  if [[ -f "$file" ]] && grep -q "^$2=" "$file"; then
+    awk -v k="$2" -v v="$3" 'index($0, k "=") == 1 { print k "=" v; next } { print }' "$file" > "$tmp"
+  else
+    { [[ ! -f "$file" ]] || cat "$file"; echo "$2=$3"; } > "$tmp"
+  fi
+  mv "$tmp" "$file"
+}
+
+# Move a data dir, keeping ownership (rootless podman's subuid-owned files: podman unshare)
+_upgrade_mv() {
+  if [[ "$OSTYPE" != darwin* ]]; then podman unshare mv "$1" "$2"; else mv "$1" "$2"; fi
+}
+
+# Stop service $1 when it runs
+_upgrade_stop() {
+  [[ -n "$(project_containers "$1" -a)" ]] || return 0
+  compose_flags "$1" || return 1
+  anfs_run "down $(svc_name "$1")" -- _pcm_compose_down "$1" "${FLAGS[@]}" down
+}
+
+# Start service $1 and wait until it is healthy
+_upgrade_start() {
+  compose_flags "$1" || return 1
+  ensure_mount_dirs "$1"
+  anfs_run "up $(svc_name "$1")" -- _pcm_compose_up "$1" "${FLAGS[@]}" up -d || return 1
+  wait_healthy "$1"
+}
+
+# Put service $1 back as it was: stopped, the failed data kept in the backup, the backup's data
+# copied back, the old pin, started
+_upgrade_rollback() {
+  local id="$1" name ok=true
+  name=$(svc_name "$id")
+  _upgrade_stop "$id" || ok=false
+  if [[ -e "$UP_DATA" ]]; then _upgrade_mv "$UP_DATA" "$UP_BACKUP/failed-data" || ok=false; fi
+  if [[ -d "$UP_BACKUP/data" ]]; then _copy_data "$UP_BACKUP/data" "$UP_DATA" || ok=false; fi
+  if [[ -n "$UP_OLD_PIN" ]]; then _upgrade_pin "$id" "$UP_VAR" "$UP_OLD_PIN"
+  else _upgrade_pin "$id" "$UP_VAR" "" unset
+  fi
+  if $ok; then anfs_item "$name" restored "$(tilde "$UP_BACKUP/data") (the failed data: $(tilde "$UP_BACKUP/failed-data"))"
+  else anfs_item "$name" failed "restoring $(tilde "$UP_BACKUP/data") into $(tilde "$UP_DATA")"
+  fi
+  if _upgrade_start "$id"; then anfs_item "$name" started "$UP_FROM (healthy)"
+  else anfs_item "$name" failed "starting $UP_FROM again"
+  fi
+}
+
+cmd_upgrade() {
+  local dry=${CLI_OPT[dry-run]:-false} id name var repo n=0 major=false
+  local to="${CLI_OPT[to]:-}" from_dir="${CLI_OPT[from]:-}" from_tag="${CLI_OPT[from-tag]:-}"
+  id=$(svc_find "${1:-}")
+  name=$(svc_name "$id")
+  ! is_project "$id" || anfs_fail_next 64 "pcm help projects" "$id is a project: its images are its own Compose file's"
+  if [[ -n "$from_dir" || -n "$from_tag" ]]; then
+    [[ -n "$from_dir" && -n "$from_tag" ]] || cli_usage_err "--from DIR and --from-tag TAG go together: the old data and the version that left it"
+    [[ -d "$from_dir" ]] || cli_usage_err "--from: '$from_dir' is not a directory"
+    tag_parse "$from_tag" || cli_usage_err "--from-tag: '$from_tag' is not a version tag (17-alpine)"
+    from_dir=$(cd "$from_dir" && pwd -P)
+  fi
+  [[ -z "$to" ]] || tag_parse "$to" || cli_usage_err "--to: '$to' is not a version tag (19-alpine)"
+
+  load_env "$id" || anfs_fail_next 1 "pcm validate $name" "$id: its environment does not load"
+  while IFS='|' read -r var repo; do [[ -n "$var" ]] && n=$((n + 1)); done < <(tag_vars "$id")
+  (( n > 0 )) || anfs_fail_next 1 "pcm show $name" "$id has no image whose tag is a variable (image: \${X_IMAGE}:\${X_TAG}): nothing pcm can upgrade"
+  (( n == 1 )) || anfs_fail_next 1 "pcm outdated $name" "$id has $n image tag variables: pcm upgrade takes one (not yet several)"
+  IFS='|' read -r var repo < <(tag_vars "$id")
+  upgrade_plan "$id" "$var" "$repo"
+
+  UP_FROM="${from_tag:-$UP_PINNED}" UP_FROM_DIR="$from_dir" UP_DATA=$(svc_volumes "$id") UP_BACKUP=""
+  if [[ -z "$to" ]]; then
+    if [[ -n "$from_dir" ]]; then to="$UP_PINNED"; else to="$UP_TARGET"; fi
+  fi
+  if [[ -z "$to" ]]; then
+    case "$UP_STATUS" in
+      blocked)
+        local b
+        for b in "${UP_BLOCKED_BY[@]}"; do anfs_warn "$name: $UP_NEXT is out, and ${b%:*} requires $name ${b##*:}"; done
+        anfs_fail_next 1 "pcm outdated $name" "nothing $name's dependents allow is newer than $UP_PINNED" ;;
+      unknown) anfs_fail_next 1 "pcm outdated $name" "$name's registry could not be asked for the tags of $repo (or $UP_PINNED is not a version tag); --to TAG names one" ;;
+    esac
+    anfs_info "Nothing to upgrade: $name is current at $UP_PINNED"
+    return 0
+  fi
+  [[ "$to" != "$UP_FROM" ]] || { anfs_info "Nothing to upgrade: $name is at $to"; return 0; }
+  tag_parse "$UP_FROM"; local from_ver="$TAG_VER" from_rest="$TAG_REST"
+  tag_parse "$to"; local to_ver="$TAG_VER"
+  [[ "$TAG_REST" == "$from_rest" ]] || anfs_warn "$name: $to is not a $from_rest tag like $UP_FROM"
+  [[ "$(ver_cmp "$to_ver" "$from_ver")" == 1 ]] ||
+    anfs_fail_next 1 "pcm outdated $name" "$to is not newer than $UP_FROM: pcm upgrade does not go back (pcm reset, a snapshot)"
+  local excl refused=false
+  while IFS= read -r excl; do
+    [[ -n "$excl" ]] || continue
+    anfs_warn "$name: ${excl%:*} requires $name ${excl##*:}, which $to is not"
+    refused=true
+  done < <(dependents_excluding "$id" "$to_ver")
+  $refused && anfs_fail_next 1 "pcm outdated $name" "not upgrading $name to $to: a dependent does not support it"
+  [[ "$(ver_major "$to_ver")" == "$(ver_major "$from_ver")" ]] || major=true
+  if $major && ! has_hook upgrade "$id"; then
+    anfs_fail_next 1 "pcm help dependencies" "$name $UP_FROM → $to is a new major, and $name has no upgrade hook to carry its data over"
+  fi
+
+  # What the hook would do; a check that fails stops the run here
+  local steps="" crc=0 line
+  if has_hook upgrade_check "$id"; then
+    steps=$(_upgrade_hook upgrade_check "$id" "$UP_FROM" "$to") || crc=$?
+  fi
+
+  if $dry; then
+    UP_TARGET="$to"
+    if anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; then
+      local js=""
+      while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        _anfs_jstr "$line"; js+="${js:+,}$REPLY"
+      done <<< "$steps"
+      printf '{"services":%s,"steps":[%s]}\n' "$(_upgrade_row "$id" | ANFS_TABLE=json anfs_table "${CLI_TABLE_HEADS[outdated]}" "${CLI_TABLE_KEYS[outdated]}")" "$js"
+      return 0
+    fi
+    _upgrade_row "$id" | anfs_table "${CLI_TABLE_HEADS[outdated]}" "${CLI_TABLE_KEYS[outdated]}"
+    while IFS= read -r line; do [[ -z "$line" ]] || anfs_note "$line"; done < <(_upgrade_notes "$id")
+    anfs_info ""
+    anfs_info "$name $UP_FROM → $to$($major && echo " (a new major)")${from_dir:+, from $(tilde "$from_dir")} (-n: nothing is changed):"
+    if [[ -n "$steps" ]]; then printf '%s\n' "$steps" | sed 's/^/  /'
+    elif has_hook upgrade "$id" && ! has_hook upgrade_check "$id"; then echo "  its upgrade hook (it has no upgrade_check to say what it does)"
+    elif has_hook upgrade "$id"; then echo "  its upgrade hook"
+    else echo "  the new image and a restart (no upgrade hook)"
+    fi
+    (( crc == 0 )) || { anfs_warn "$name: its upgrade_check says it cannot run as things are (exit $crc)"; return 1; }
+    local args=""
+    [[ -z "${CLI_OPT[to]:-}" ]] || args+=" --to $to"
+    [[ -z "$from_dir" ]] || args+=" --from $(tilde "$from_dir") --from-tag $from_tag"
+    anfs_next "pcm upgrade$args $name"
+    return 0
+  fi
+  if (( crc != 0 )); then
+    [[ -z "$steps" ]] || printf '%s\n' "$steps" >&2
+    anfs_fail_next 1 "pcm upgrade -n $name" "$name's upgrade_check says the upgrade cannot run as things are (exit $crc)"
+  fi
+
+  # A dependent running would lose its database under it
+  local d running_deps=""
+  for d in ${UP_DEPENDENTS[@]+"${UP_DEPENDENTS[@]}"}; do
+    [[ -z "$(project_containers "$d")" ]] || running_deps+=" $(svc_name "$d")"
+  done
+  [[ -z "$running_deps" ]] ||
+    anfs_fail_next 1 "pcm down$running_deps" "not upgrading $name while its dependents run:$running_deps (stop them first)"
+
+  local stamp
+  stamp=$(date +%Y%m%dT%H%M%S)
+  UP_BACKUP="$PCM_DATA_HOME/upgrades/$name/$UP_FROM-$stamp"
+  anfs_confirm "upgrading $name $UP_FROM → $to stops it, backs up $(tilde "$UP_DATA") to $(tilde "$UP_BACKUP") and $(has_hook upgrade "$id" && echo "runs its upgrade hook" || echo "restarts it on the new image")" \
+    "Upgrade $name from $UP_FROM to $to?"
+
+  UP_OLD_PIN=""
+  [[ ! -f "$(pcm_local_env "$id")" ]] || UP_OLD_PIN=$(sed -n "s/^$var=//p" "$(pcm_local_env "$id")" | tail -n1)
+  UP_WAS_RUNNING=false
+  [[ -z "$(project_containers "$id")" ]] || UP_WAS_RUNNING=true
+
+  anfs_info "Upgrading $name: $UP_FROM → $to$($major && echo " (a new major)")"
+  anfs_item_width "$name"
+  local ANFS_RUN_DEFER=true rc=0
+  anfs_run "pull $repo:$to" -- podman pull "$repo:$to" || rc=$?
+  if (( rc != 0 )); then anfs_item "$name" failed "pulling $repo:$to"; anfs_next "pcm upgrade -v $name"; return 1; fi
+  anfs_item "$name" pulled "$repo:$to"
+  _upgrade_stop "$id" || { anfs_item "$name" failed "stopping it"; anfs_next "pcm upgrade -v $name"; return 1; }
+  ! $UP_WAS_RUNNING || anfs_item "$name" stopped
+  mkdir -p "$UP_BACKUP"
+  if [[ -d "$UP_DATA" ]]; then
+    _copy_data "$UP_DATA" "$UP_BACKUP/data" || {
+      anfs_item "$name" failed "backing up $(tilde "$UP_DATA")"
+      ! $UP_WAS_RUNNING || _upgrade_start "$id" || true
+      anfs_next "pcm upgrade -v $name"; return 1
+    }
+  fi
+  printf 'FROM=%s\nTO=%s\nVARIABLE=%s\nPREVIOUS_PIN=%s\nSOURCE=%s\n' "$UP_FROM" "$to" "$var" "$UP_OLD_PIN" "$from_dir" > "$UP_BACKUP/upgrade.env"
+  anfs_item "$name" "backed up" "$(tilde "$UP_DATA") to $(tilde "$UP_BACKUP")"
+
+  if [[ "$to" != "$UP_PINNED" ]]; then
+    _upgrade_pin "$id" "$var" "$to"
+    anfs_item "$name" pinned "$var=$to in $(tilde "$(pcm_local_env "$id")")"
+  fi
+
+  local failed=""
+  if has_hook upgrade "$id"; then
+    anfs_run "upgrade hook $name $UP_FROM $to" -- _upgrade_hook upgrade "$id" "$UP_FROM" "$to" || rc=$?
+    if (( rc == 0 )); then anfs_item "$name" migrated "its upgrade hook, $UP_FROM → $to"
+    else failed="its upgrade hook exited $rc"; anfs_item "$name" failed "$failed"
+    fi
+  fi
+  if [[ -z "$failed" ]]; then
+    if _upgrade_start "$id"; then
+      anfs_item "$name" started "$to (healthy)"
+    else
+      failed="starting $to"; anfs_item "$name" failed "$failed"
+    fi
+  fi
+
+  if [[ -n "$failed" ]]; then
+    _upgrade_rollback "$id"
+    anfs_summary "Upgrade of $name failed ($failed): back on $UP_FROM"
+    anfs_next "pcm upgrade -v $name"
+    return 1
+  fi
+  anfs_summary "Upgraded $name $UP_FROM → $to (the backup: $(tilde "$UP_BACKUP"))"
+  if (( ${#UP_DEPENDENTS[@]} > 0 )); then
+    local names=""
+    for d in "${UP_DEPENDENTS[@]}"; do names+=" $(svc_name "$d")"; done
+    anfs_next "pcm up$names"
+  else
+    anfs_next "pcm logs $name --tail 50"
+  fi
+}

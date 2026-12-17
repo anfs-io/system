@@ -147,6 +147,20 @@ lines (--json: one object); they are secrets, so only their names are
 logged. The args are the command line, which the log records: settings, not
 secrets. unbind never starts the service: when it is not running, what it
 bound is left in place and it exits 1. Either exits 1 with no hook.
+
+Versions and upgrades. A dependent says which versions of a service it
+supports in its container.yml:
+
+  requires: {postgres: "17-18", valkey: "7-"}
+
+pcm outdated lists each service whose image tag (${X_TAG}) has a newer
+one in its registry; pcm upgrade <service> installs the newest every
+dependent allows (pulls, stops, backs up the volume, pins X_TAG in its
+local.env, runs its `upgrade` hook, starts it; on a failure, puts the
+backup and the old pin back). The hooks, beside compose.yml:
+`upgrade <old-tag> <new-tag>` carries the data over (a new major is refused
+without one) and `upgrade_check` says, read-only, what it would do (pcm
+upgrade -n prints it). Dependents must be stopped first.
 EOF
 }
 

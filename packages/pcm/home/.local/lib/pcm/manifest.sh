@@ -17,12 +17,15 @@
 #   plugins: ui.plugin                      the installed packages whose meta: declares this path
 #                                           mounted read-only at /plugins/<source>/<package>
 #                                           (plugins.sh)
+#   requires: {postgres: "17-18"}           the versions of the services it depends on that it
+#                                           supports: pcm upgrade refuses a target outside one
+#                                           (upgrade.sh)
 #
 # Every key is optional beside version; an unknown one is a validate error. compose.yml stays
 # plain compose: nothing here moves into it. A service without a container.yml is still valid
 # (version -), with a warning.
 
-PCM_MANIFEST_KEYS="version description upstream license url memory toolkit depends plugins"
+PCM_MANIFEST_KEYS="version description upstream license url memory toolkit depends plugins requires"
 
 # MiB the podman machine gets on top of what its containers need: its own OS
 : "${PCM_MACHINE_HEADROOM:=1024}"
@@ -102,6 +105,7 @@ check_manifest() {
     v_error "$svc" "container.yml: toolkit '$toolkit' is read or write"
   check_package_deps "$svc"
   check_plugins "$svc"
+  check_requires "$svc"
 
   memory=$(manifest_get "$svc" memory)
   [[ -n "$memory" ]] || return 0

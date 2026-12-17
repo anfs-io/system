@@ -1,6 +1,6 @@
 ---
 name: pcm-containers
-description: Create or edit pcm (Personal Container Manager) container definitions — the compose.yml, .env.schema, optional bind hook and README in an anfs source (a repo's containers/<name>/, or ~/.config/pcm/containers/<name>/). Use when the user wants to add a new container/service to pcm, wire one service to another (x-pcm.depends_on, e.g. "give it a postgres database"), write or fix an .env.schema, or make `pcm validate` pass.
+description: Create or edit pcm (Personal Container Manager) container definitions — the compose.yml, .env.schema, optional bind and upgrade hooks and README in an anfs source (a repo's containers/<name>/, or ~/.config/pcm/containers/<name>/). Use when the user wants to add a new container/service to pcm, wire one service to another (x-pcm.depends_on, e.g. "give it a postgres database"), write or fix an .env.schema, or make `pcm validate` pass.
 ---
 
 # pcm container definitions
@@ -40,12 +40,13 @@ This is why pcm exists: one of each infrastructure service per machine, not one 
 - **Say which versions of a shared service it supports.** From the upstream's docs for the
   version pinned (its requirements page, its release notes), the range of each shared service's
   major it supports, with the page: in its README under `## Shared services` (`postgres: 17-18,
-  docs.gitlab.com/install/requirements`), and "unstated" where the docs say nothing. A
-  machine-readable form (container.yml `requires: {postgres: "17-18"}`) is proposed with `pcm
-  upgrade` (anfs-hsf3), not read yet: don't write the key until pcm reads it.
+  docs.gitlab.com/install/requirements`), and "unstated" where the docs say nothing; and the
+  same range in its container.yml, `requires: {postgres: "17-18", valkey: "7-"}` (`"15-"`: no
+  upper bound stated; leave a service out where the docs say nothing). `pcm validate` checks
+  it; `pcm upgrade` refuses a shared service's new tag that a dependent's range excludes.
   Whether a shared service is behind its upstream, and the upgrade with its data migration, are
-  `pcm upgrade -n` and `pcm upgrade <service>`'s once they exist, never done by hand from this
-  skill.
+  `pcm outdated` / `pcm upgrade -n <service>` and `pcm upgrade <service>`'s, never done by hand
+  from this skill.
 
 ## Where definitions live
 
@@ -95,10 +96,12 @@ both, several compose services), `dockge` (extra allowed mount).
 | File | Required | Purpose |
 |------|----------|---------|
 | `compose.yml` | yes | The compose project, plus the `x-pcm` block |
-| `container.yml` | yes (validate warns without it) | `version: 0.1.0`, and when known `description`, `upstream` (the image or base it is built from), `license`, `url`, `memory` (`512m`: what it needs, also its limit; don't set `mem_limit` in compose), `toolkit` (`read`/`write`), `depends` (packages it needs on the host, as a package's `depends:`: `[nats, anfsd]`; pcm has ppm install them before it starts, and `pcm remove` lets go of them). No other keys. A file a package makes that the service mounts: depend on the package and mount it plainly (`volumes:` + `x-pcm.allow_mounts`), never make the mount optional |
+| `container.yml` | yes (validate warns without it) | `version: 0.1.0`, and when known `description`, `upstream` (the image or base it is built from), `license`, `url`, `memory` (`512m`: what it needs, also its limit; don't set `mem_limit` in compose), `toolkit` (`read`/`write`), `depends` (packages it needs on the host, as a package's `depends:`: `[nats, anfsd]`; pcm has ppm install them before it starts, and `pcm remove` lets go of them), `requires` (the versions of the shared services it depends on that it supports: `{postgres: "17-18"}`, above). No other keys. A file a package makes that the service mounts: depend on the package and mount it plainly (`volumes:` + `x-pcm.allow_mounts`), never make the mount optional |
 | `.env.schema` | if `compose.yml` uses any `${VAR}` | Declares every variable, with type and default |
 | `bind` | no, executable | Hook other definitions call when they depend on this one |
 | `unbind` | with `bind`, if it creates anything | Undoes `bind` when a dependent is removed |
+| `upgrade` | only if a new image cannot read its data as it is | `pcm upgrade`'s data migration (below) |
+| `upgrade_check` | with `upgrade`, recommended | Read-only: what `upgrade` would do (`pcm upgrade -n`) |
 | `README.md` | recommended | What it is, how to start it, anything non-obvious |
 
 Never ship a `.env`: the user overrides defaults in `~/.config/pcm/containers/<name>/local.env`,
@@ -342,6 +345,33 @@ created for that dependent (postgres drops the dependent's database and its role
 - Idempotent (`--if-exists`), output to stderr only. A non-zero exit is reported and the rest of
   the remove still happens.
 - If this definition isn't running, pcm skips the hook and says what was left in place.
+
+## upgrade hook
+
+`pcm upgrade <service>` moves a service to a newer image tag (the image's tag must be one schema
+variable, `${X_IMAGE}:${X_TAG}`): it pulls the image, stops the service, backs up its volume
+(`~/.local/share/pcm/upgrades/<name>/`), pins `X_TAG` in its `local.env`, runs the `upgrade`
+hook if there is one, starts it and waits healthy; on a failure it restores the backup and the
+old pin. Without the hook a minor is the new image and a restart, and a new major is refused.
+Most apps need none: they migrate their own database on start. Ship one when the new image cannot
+read the old data (postgres's majors), or has preconditions (GitLab's required upgrade stops:
+`upgrade_check` refuses). Model it on `postgres/upgrade`.
+
+- **How it's run:** `upgrade <old-tag> <new-tag>`, as bind is (from the directory, under varlock,
+  this definition's schema set, `#!/usr/bin/env bash`, `set -euo pipefail`, executable), with the
+  service stopped and the new tag already in its env. Extra env: `PCM_UPGRADE_DATA` (its volume),
+  `PCM_UPGRADE_BACKUP` (the run's backup dir: keep a dump there), `PCM_UPGRADE_SOURCE` (the old
+  data, when `pcm upgrade --from <dir>` says it was moved aside; empty: it is in the volume),
+  `PCM_UPGRADE_FROM_IMAGE`, `PCM_UPGRADE_TO_IMAGE`.
+- **Behavior:** carries the data over in the volume where the new image reads it, through
+  temporary containers of its own (unique names, `--network none`, removed on exit); never
+  deletes the old data (move it aside), never starts the old data itself (a copy). Exit non-zero
+  on any failure: pcm rolls back. Progress to stderr (the run's log).
+- **`upgrade_check`:** the same arguments and env, but `PCM_UPGRADE_BACKUP` empty; changes
+  nothing; prints a line per thing `upgrade` would do; exits 1, saying why on stderr, when it
+  cannot run as things are. `pcm upgrade -n` prints it, and `pcm upgrade` runs it first.
+- **Test it** against throwaway containers in a temp dir, never pcm's volumes, under bash 3.2
+  and 5: `postgres/tests/upgrade.bats`.
 
 ## Secrets
 
