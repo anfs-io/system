@@ -7,7 +7,9 @@
 #   run <step>           the script is piped to bash in the guest. It sees every ANFS_IMAGE_*
 #                        this was called with that means something there: NAME, ARCH, BACKEND,
 #                        DISTRO, USER, FILES, SSH_PUBKEY. Not the GUEST ones (how the host
-#                        reaches it), nor DIR and WORK (paths on the host)
+#                        reaches it), nor DIR and WORK (paths on the host). A machine's step
+#                        also sees ANFS_MACHINE_NAME and ANFS_MACHINE_SOURCE, and the machine's
+#                        environment: (the names ANFS_MACHINE_ENV lists)
 set -euo pipefail
 # The bash floor: provisioners are their own processes, so each sources it (lib/anfs/bash.sh)
 # shellcheck source=/dev/null
@@ -21,6 +23,12 @@ case "${1:-}" in
     env=()
     for v in $(compgen -v ANFS_IMAGE_); do
       case "$v" in ANFS_IMAGE_GUEST_*|ANFS_IMAGE_DIR|ANFS_IMAGE_WORK) ;; *) env+=("$v=${!v}") ;; esac
+    done
+    for v in $(compgen -v ANFS_MACHINE_); do
+      [[ "$v" == ANFS_MACHINE_ENV ]] || env+=("$v=${!v}")
+    done
+    for v in ${ANFS_MACHINE_ENV:-}; do
+      [[ -z "${!v+x}" ]] || env+=("$v=${!v}")
     done
     # shellcheck disable=SC2086
     exec ${ANFS_IMAGE_GUEST_EXEC:?} env ${env[@]+"${env[@]}"} bash -s < "$step" ;;

@@ -247,6 +247,11 @@ mach_provision() {
   while IFS= read -r e; do
     [[ -z "$e" || " ${PROV_ENV[*]%%=*} " == *" ${e%%=*} "* ]] || PROV_ENV+=("$e")
   done < <(mach_env "$id")
+  # the names of the machine's own environment:, for a provisioner that passes it on to the guest
+  # (sh): it cannot tell them from the host's environment otherwise
+  local envnames=""
+  while IFS= read -r e; do [[ -z "$e" ]] || envnames+="${envnames:+ }${e%%=*}"; done < <(mach_env "$id")
+  PROV_ENV+=("ANFS_MACHINE_ENV=$envnames")
   log=$(mach_log_dir "$name")
   mkdir -p "$log"
   log="$log/provision.log"
