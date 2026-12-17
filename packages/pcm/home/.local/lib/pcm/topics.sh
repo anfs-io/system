@@ -193,8 +193,8 @@ Put this machine's overrides in $PCM_CONTAINERS_HOME/<name>/local.env
 (KEY=VALUE lines), not next to the schema in a clone: they apply to whichever
 source's definition of <name> runs. They are exported before varlock runs,
 below anything already in the environment. What pcm records for a service
-(the tunnel token) is $PCM_STATE_HOME/containers/<name>/state.env, read below
-local.env.
+(the tunnel token, postgres's role passwords) is
+$PCM_STATE_HOME/containers/<name>/state.env, read below local.env.
 
 If fnox is installed and a fnox.toml is in the service directory or
 $PCM_CONFIG_HOME, the call is wrapped in `fnox exec` so its secrets are in

@@ -364,8 +364,9 @@ plugins: ui.plugin                          # packages' code it takes: their met
   it is in no list, shadows nothing and is not completed; a name resolves through the sources.
 - **One of each infrastructure service, shared** (pcm's reason to exist; the person,
   2026-12-17): a service needing a database or a key-value store depends on the shared
-  `postgres` (`{database: <name>}`) and `valkey` (`{}`) through `x-pcm.depends_on` and turns
-  off any its image bundles; ingress is the proxy (`x-pcm.ingress`), traces go to `telemetry`.
+  `postgres` (`{database: <name>}`: its own database and a login role owning it, never the
+  superuser; the role's generated password in postgres's `state.env`, STATE) and `valkey`
+  (`{}`) through `x-pcm.depends_on` and turns off any its image bundles; ingress is the proxy (`x-pcm.ingress`), traces go to `telemetry`.
   Its own copy only when the upstream cannot run on the shared one (a version or an extension
   bind cannot give), the person agreeing, under `## Not shared` in its README. The
   `pcm-containers` skill has the rule and how.
@@ -1410,7 +1411,7 @@ person declared.
 | Kind | Holds | Where | Examples |
 | --- | --- | --- | --- |
 | CONFIG | what the person declares: by hand, or by an explicit `set`/`add` command; **never** as a side effect of another command or an install. Also what a package links there (a declaration in a repo) and the local definition directories | `$XDG_CONFIG_HOME/<tool>` (`<TOOL>_CONFIG_HOME`) | `<tool>.env` (linked), `<tool>.local.env` (`config set`), `user.yml` (`anfs src add`), `isos.yml` (`iso catalog add`), pcm's `containers/` and pmm's `machines/` (the `local` source, like Quadlet's `~/.config/containers/systemd`) |
-| STATE | what a tool records about what it did | `$XDG_STATE_HOME/<tool>` | trackers, stack records, backups, a machine's run (`run/<name>/`, its pid with it), pmm's `ssh_config`, pcm's `containers/<name>/state.env` (a fetched tunnel token), the event log, the reports' records and the interaction candidates (`anfs/events/`, `anfs/reports/`, `anfs/interactions/`), the test runs' history (`anfs/tests/<YYYY-MM>.jsonl`, Testing), anfsd's runs (`anfsd/runs/<run id>/`) |
+| STATE | what a tool records about what it did | `$XDG_STATE_HOME/<tool>` | trackers, stack records, backups, a machine's run (`run/<name>/`, its pid with it), pmm's `ssh_config`, pcm's `containers/<name>/state.env` (a fetched tunnel token, the shared postgres's generated role passwords), the event log, the reports' records and the interaction candidates (`anfs/events/`, `anfs/reports/`, `anfs/interactions/`), the test runs' history (`anfs/tests/<YYYY-MM>.jsonl`, Testing), anfsd's runs (`anfsd/runs/<run id>/`) |
 | DATA | content a tool manages | `$XDG_DATA_HOME/<tool>` | sources, volumes, disks, builds, keys, ruby's `default-gems` (a list packages add to) |
 | CACHE | what can be rebuilt | `$XDG_CACHE_HOME/<tool>` | compose overrides, ISOs, update stamps |
 | RUNTIME | sockets and temp files that die with the session | Linux: `$XDG_RUNTIME_DIR`; macOS: `/tmp` (socket paths are short) or `$TMPDIR`; always overridable for tests | pmm's sockets (`PMM_SOCK_DIR`, default `$XDG_RUNTIME_DIR/pmm` on Linux, `/tmp/pmm-<uid>` on macOS), anfs's RPC sockets (systemd's `%t`), ppm's message file (`$TMPDIR`) |

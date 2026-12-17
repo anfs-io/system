@@ -14,9 +14,12 @@ several compose services (twenty runs `server` and `worker`).
 This is why pcm exists: one of each infrastructure service per machine, not one per app.
 
 - **A service that needs a database or a key-value store uses the shared pcm ones**, through
-  `x-pcm.depends_on`: `postgres: {database: <name>}` (its own database, from postgres's `bind`)
-  and `valkey: {}` (its own logical db, from valkey's `bind`); it reads the `PCM_POSTGRES_*` and
-  `PCM_VALKEY_*` values bind injects. Never its own Postgres, Redis or Valkey compose service,
+  `x-pcm.depends_on`: `postgres: {database: <name>}` (its own database and a login role of its
+  own that owns it, from postgres's `bind`; never the superuser) and `valkey: {}` (its own
+  logical db, from valkey's `bind`); it reads the `PCM_POSTGRES_*` and `PCM_VALKEY_*` values
+  bind injects, and only those (no user or password of its own for them). An extension its
+  migrations cannot create as a database owner (an untrusted one, e.g. `amcheck`) goes in
+  `extensions=` for bind to create. Never its own Postgres, Redis or Valkey compose service,
   and never one bundled in its image.
 - **Turn the bundled ones off.** Leave the upstream compose file's `postgres`/`redis` services out.
   An all-in-one ("omnibus") image that starts its own database or Redis inside has a setting
@@ -33,7 +36,16 @@ This is why pcm exists: one of each infrastructure service per machine, not one 
   it, e.g. a postgres `extensions=` setting), and the person agrees. Then the README says
   which, why, and with what evidence, under a `## Not shared` heading. A version pin in the
   upstream's own compose file is not that: check the upstream's documented requirements against
-  the shared version (penpot pins postgres 15 and runs on the shared 17).
+  the shared version (penpot pins postgres 15 and runs on the shared 18).
+- **Say which versions of a shared service it supports.** From the upstream's docs for the
+  version pinned (its requirements page, its release notes), the range of each shared service's
+  major it supports, with the page: in its README under `## Shared services` (`postgres: 17-18,
+  docs.gitlab.com/install/requirements`), and "unstated" where the docs say nothing. A
+  machine-readable form (container.yml `requires: {postgres: "17-18"}`) is proposed with `pcm
+  upgrade` (anfs-hsf3), not read yet: don't write the key until pcm reads it.
+  Whether a shared service is behind its upstream, and the upgrade with its data migration, are
+  `pcm upgrade -n` and `pcm upgrade <service>`'s once they exist, never done by hand from this
+  skill.
 
 ## Where definitions live
 
@@ -137,9 +149,9 @@ services:
 Also:
 
 - **Image VOLUMEs:** if the image declares a `VOLUME`, mount something at that path, or podman
-  creates a new anonymous volume on every run (a warning). Postgres mounts
-  `${PCM_VOLUMES_HOME}/postgres` at `/var/lib/postgresql/data` and sets `PGDATA` to a
-  subdirectory.
+  creates a new anonymous volume on every run (a warning). Postgres 18 mounts
+  `${PCM_VOLUMES_HOME}/postgres` at the image's `/var/lib/postgresql`, its cluster in `18/docker/`
+  (the image's `PGDATA`).
 - **Non-root images:** add `:U` so rootless podman chowns the host directory
   (`.../uploads:/code/uploads:U`).
 
@@ -322,7 +334,7 @@ passed back, like a database and its connection URL. Model it on `postgres/bind`
 
 The mirror of `bind`: `pcm remove <dependent>` runs it after the dependent is down, while
 this definition is running, with the same `key=value` args and env. It undoes what `bind`
-created for that dependent (postgres drops the dependent's database). Model it on
+created for that dependent (postgres drops the dependent's database and its role). Model it on
 `postgres/unbind`.
 
 - Never destroy anything shared: when the settings point at a default/shared resource (postgres's

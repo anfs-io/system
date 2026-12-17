@@ -268,8 +268,9 @@ pcm_local_env() {
 }
 
 # What pcm itself recorded for service $1 on this machine: $PCM_STATE_HOME/containers/<name>/
-# state.env (mode 0600; today only the cloudflare-tunnel edge's TUNNEL_TOKEN, fetched and fetched
-# again: STATE, not the person's local.env). Keyed by the name, like local.env
+# state.env (mode 0600: the cloudflare-tunnel edge's TUNNEL_TOKEN, fetched and fetched again, and
+# stack/postgres's bind's ROLE_PASSWORD_<role>, generated once: STATE, not the person's
+# local.env). Keyed by the name, like local.env
 pcm_state_env() {
   echo "$(pcm_state_dir "$1")/state.env"
 }
