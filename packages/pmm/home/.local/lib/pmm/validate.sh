@@ -69,6 +69,9 @@ validate_machine() {
 
   v=$(mach_get "$id" .gui)
   case "$v" in ""|window|vnc|none) ;; *) _v_err "gui '$v' (window, vnc or none)" ;; esac
+  v=$(mach_get "$id" .nested)
+  case "$v" in ""|true|false) ;; *) _v_err "nested '$v' (true or false)" ;; esac
+  validate_disks "$id"
   while IFS= read -r line; do [[ -z "$line" ]] || _v_err "$line"; done < <(mach_steps_problems "$id")
   while IFS= read -r line; do
     case "$line" in
@@ -105,6 +108,44 @@ validate_volumes() {
     path=$(vol_host "$host" "$base"); path="${path%/\*}"
     [[ -d "$path" ]] || _v_warn "volumes: $path is not a directory here"
   done < <(mach_volumes "$id")
+  return 0
+}
+
+# disks: a list of {name, size, format}. A name is what the guest sees (the disk's serial:
+# /dev/disk/by-id/virtio-<name>, at most 20 characters) and its file's (disk-<name>.<format>)
+validate_disks() {
+  local id="$1" t n i k name size fmt
+  local -A seen=()
+  t=$(mach_q "$id" '.disks | tag' 2>/dev/null)
+  case "$t" in
+    '!!null'|'') return 0 ;;
+    '!!seq') ;;
+    *) _v_err "disks: is a list (- {name: osd, size: 20G})"; return 0 ;;
+  esac
+  n=$(mach_q "$id" '.disks | length')
+  for (( i = 0; i < n; i++ )); do
+    if [[ "$(mach_q "$id" ".disks[$i] | tag")" != '!!map' ]]; then
+      _v_err "disks: '$(mach_q "$id" ".disks[$i]")' is not a map: {name, size, format}"
+      continue
+    fi
+    name=$(mach_q "$id" ".disks[$i].name // \"\"")
+    size=$(mach_q "$id" ".disks[$i].size // \"\"")
+    fmt=$(mach_q "$id" ".disks[$i].format // \"\"")
+    while IFS= read -r k; do
+      case "$k" in name|size|format|"") ;; *) _v_err "disks: ${name:-an entry}'s $k: is not a disk setting (name, size, format)" ;; esac
+    done < <(mach_q "$id" ".disks[$i] | keys | .[]")
+    if [[ -z "$name" ]]; then _v_err "disks: an entry has no name"; continue; fi
+    if [[ ! "$name" =~ ^[a-z0-9][a-z0-9_-]{0,19}$ ]]; then
+      _v_err "disks: the name '$name' (lowercase letters, digits, - and _, at most 20: the guest's /dev/disk/by-id/virtio-<name>)"
+      continue
+    fi
+    [[ -z "${seen[$name]:-}" ]] || _v_err "disks: $name is named twice"
+    seen[$name]=1
+    if [[ -z "$size" ]]; then _v_err "disks: $name has no size"
+    elif [[ ! "$size" =~ ^[1-9][0-9]*[GMT]$ ]]; then _v_err "disks: $name's size '$size' (40G, 512M)"
+    fi
+    case "$fmt" in ""|qcow2|raw) ;; *) _v_err "disks: $name's format '$fmt' (qcow2 or raw)" ;; esac
+  done
   return 0
 }
 

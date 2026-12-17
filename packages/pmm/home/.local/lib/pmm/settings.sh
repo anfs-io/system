@@ -11,12 +11,12 @@
 #
 # The keys are Compose's where the meaning is the same (image, volumes, ports, networks,
 # environment, depends_on; an x- key is an extension pmm ignores) and pmm's own otherwise (media,
-# size, cpus, memory, disk, user, arch, gui, provision, and name: a catalog definition's machine
-# name, sources.sh), and cloud-init's user_data (cloudinit.sh). The old shares:, interfaces: and profile:
+# size, cpus, memory, disk, disks, user, arch, gui, nested, provision, and name: a catalog
+# definition's machine name, sources.sh), and cloud-init's user_data (cloudinit.sh). The old shares:, interfaces: and profile:
 # are not read: validate names what replaced them (PMM_OLD_KEYS). Compose's profiles: (a service
 # started only when its profile is asked for) is not a machine key: the name stays free for it.
 
-PMM_KEYS="version image media size cpus memory disk volumes ports networks environment depends_on user arch gui provision user_data description name"
+PMM_KEYS="version image media size cpus memory disk disks volumes ports networks environment depends_on user arch gui nested provision user_data description name"
 declare -gA PMM_OLD_KEYS=(
   [shares]="volumes: (HOST:GUEST[:ro], the guest path where it is mounted: \"./:/work\")"
   [interfaces]="networks: (a list of names, or name: {ipv4_address, mac_address}, as Compose's)"
@@ -185,6 +185,56 @@ mach_env() {
 # The machines a machine waits for (Compose's depends_on: a list, or a map of name to {condition})
 mach_deps() {
   mach_q "$1" '(.depends_on | select(tag == "!!seq") | .[]), (.depends_on | select(tag == "!!map") | keys | .[])' 2>/dev/null | grep -v '^$' || true
+}
+
+# True when a machine asks for nested virtualization (nested: true; nested_check, qemu.sh)
+mach_nested() { [[ "$(mach_get "$1" .nested)" == true ]]; }
+
+# --- extra disks ----------------------------------------------------------------------------------
+# disks: a list of {name, size, format}, each a disk of the machine's own beside its disk.qcow2:
+# disk-<name>.qcow2 (the default) or disk-<name>.raw. Made when the machine is (machine_create) or,
+# added later, at its next up; attached at every up (qemu_argv_disks); kept across down; gone with
+# remove, and new and empty again with a reset onto the build. In its snapshots: a qcow2 one as a
+# layer beside the disk's, a raw one as a copy (snapshot.sh). Its size and format are what they
+# were when it was made.
+
+# A machine's disks, one per line: NAME<TAB>SIZE<TAB>FORMAT (qcow2 when not given)
+mach_disks() {
+  mach_q "$1" '.disks[]? | select(tag == "!!map") | (.name // "") + "\t" + ((.size // "") | tostring) + "\t" + (.format // "qcow2")' 2>/dev/null |
+    grep -v '^$' || true
+}
+
+# The file of <name>'s disk <disk>: the one made (either format), else where <format> would be
+# Usage: disk_file <name> <disk> <format>
+disk_file() {
+  local d f
+  d=$(mdir "$1")
+  for f in "$d/disk-$2.qcow2" "$d/disk-$2.raw"; do [[ ! -f "$f" ]] || { echo "$f"; return; }; done
+  echo "$d/disk-$2.${3:-qcow2}"
+}
+
+# A disk file's format, from its name
+disk_fmt() { [[ "$1" == *.raw ]] && echo raw || echo qcow2; }
+
+# Make <name>'s disks that are not made yet (disks:); say which of its disk files its definition no
+# longer names (they are not attached, and stay until reset or remove)
+# Usage: mach_disks_ensure <name> <id>
+mach_disks_ensure() {
+  local name="$1" id="$2" n size fmt f
+  local -A named=()
+  while IFS=$'\t' read -r n size fmt; do
+    [[ -n "$n" ]] || continue
+    named[$n]=1
+    f=$(disk_file "$name" "$n" "$fmt")
+    [[ ! -f "$f" ]] || continue
+    disk_create "$f" "$size" "$fmt" || die "could not make $name's disk $n ($size, $fmt)"
+  done < <(mach_disks "$id")
+  for f in "$(mdir "$name")"/disk-*.qcow2 "$(mdir "$name")"/disk-*.raw; do
+    [[ -f "$f" ]] || continue
+    n=${f##*/disk-}; n=${n%.*}
+    [[ -n "${named[$n]:-}" ]] || warn "$name's ${f##*/} is not in its disks: any more, so it is not attached (pmm reset or pmm remove deletes it)"
+  done
+  return 0
 }
 
 # 8G -> 8192, 512M -> 512, 2048 -> 2048 (MB); fails on anything else

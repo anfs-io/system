@@ -22,6 +22,60 @@
 # Snapshots before pmm 0.8 were full copies (a disk.qcow2 file in the snapshot): the first
 # snapshot command on the machine makes each one a layer by moving it, at no cost (snap_migrate).
 # A tart snapshot is a clone, pmm-<name>-snap-<snapshot>.
+#
+# A machine's extra disks (disks:, settings.sh) are in its snapshots, so a reset brings back the
+# disks a guest's state was taken with (a Ceph OSD or a ZFS pool that disagrees with its node's
+# root disk is a broken one). A qcow2 disk is frozen with the root disk, as a layer of the same id,
+# <id>+<disk>.qcow2 beside <id>.qcow2, and goes on over a new overlay: free, and gone with its
+# layer (snap_gc). A raw disk has no layers: it is copied into the snapshot, disk-<disk>.raw (a
+# clone where the filesystem has them: APFS, btrfs, XFS), and copied back by a reset.
+
+# Copy <src> to <dst>, a clone (copy-on-write) where the filesystem can, sparse otherwise
+file_clone() {
+  if [[ "$(host_os)" == darwin ]]; then cp -c "$1" "$2" 2>/dev/null || cp "$1" "$2"
+  else cp --reflink=auto --sparse=always "$1" "$2"
+  fi
+}
+
+# What a qcow2 file stands on (its backing file), or nothing
+disk_backing() {
+  qemu-img info --output=json "$1" 2>/dev/null | yq -p json -r '.["backing-filename"] // ""' 2>/dev/null || true
+}
+
+# Freeze <name>'s extra disks with its disk, as the layer <id>, into the snapshot <dir>
+# Usage: snap_disks_freeze <name> <id> <snapshot dir>
+snap_disks_freeze() {
+  local name="$1" id="$2" s="$3" f n ld
+  ld=$(layer_dir "$name")
+  for f in "$(mdir "$name")"/disk-*.qcow2; do
+    [[ -f "$f" ]] || continue
+    n=${f##*/disk-}; n=${n%.qcow2}
+    mv "$f" "$ld/$id+$n.qcow2"
+    disk_overlay "$f" "$ld/$id+$n.qcow2" || die "could not make $name's disk $n over its snapshot"
+  done
+  for f in "$(mdir "$name")"/disk-*.raw; do
+    [[ -f "$f" ]] || continue
+    file_clone "$f" "$s/${f##*/}" || die "could not copy $name's disk ${f##*/} into its snapshot"
+  done
+  return 0
+}
+
+# <name>'s extra disks as its snapshot (the layer <id>, the snapshot <dir>) has them
+# Usage: snap_disks_thaw <name> <id> <snapshot dir>
+snap_disks_thaw() {
+  local name="$1" id="$2" s="$3" f n d
+  d=$(mdir "$name")
+  for f in "$(layer_dir "$name")/$id+"*.qcow2; do
+    [[ -f "$f" ]] || continue
+    n=${f##*/"$id+"}; n=${n%.qcow2}
+    disk_overlay "$d/disk-$n.qcow2" "$f" || die "could not make $name's disk $n over its snapshot"
+  done
+  for f in "$s"/disk-*.raw; do
+    [[ -f "$f" ]] || continue
+    file_clone "$f" "$d/${f##*/}" || die "could not copy $name's disk ${f##*/} back from its snapshot"
+  done
+  return 0
+}
 
 snap_ok() { [[ "$1" =~ ^[a-z0-9][a-z0-9_.-]*$ ]]; }
 
@@ -89,6 +143,7 @@ snap_gc() {
       [[ -e "$f" ]] || continue
       id=${f##*/}
       id=${id%.qcow2}
+      id=${id%%+*}      # an extra disk's layer, <id>+<disk>, goes with its layer <id>
       [[ -n "${keep[$id]:-}" ]] || rm -f "$f" "$ld/$id.parent"
     done
     rmdir "$ld" 2>/dev/null || true
@@ -114,6 +169,21 @@ snap_repath() {
     qemu-img rebase -q -u -F qcow2 -b "$ld/$(cat "$(mdir "$name")/layer").qcow2" "$(mdir "$name")/disk.qcow2" ||
       die "could not point $name's disk at its snapshot's layer"
   fi
+  # the extra disks' layers and overlays: each on its disk's layer of the id below, when it stands
+  # on one at all (a disk added after a snapshot stands on nothing)
+  local n under
+  for f in "$ld"/*+*.qcow2 "$(mdir "$name")"/disk-*.qcow2; do
+    [[ -f "$f" && -n "$(disk_backing "$f")" ]] || continue
+    if [[ "$f" == "$ld/"* ]]; then
+      id=${f##*/}; n=${id#*+}; n=${n%.qcow2}; id=${id%%+*}
+      under=$(cat "$ld/$id.parent" 2>/dev/null)
+    else
+      n=${f##*/disk-}; n=${n%.qcow2}
+      under=$(cat "$(mdir "$name")/layer" 2>/dev/null)
+    fi
+    [[ -n "$under" && -f "$ld/$under+$n.qcow2" ]] || continue
+    qemu-img rebase -q -u -F qcow2 -b "$ld/$under+$n.qcow2" "$f" || die "could not point $name's disk $n at its new place"
+  done
   return 0
 }
 
@@ -173,6 +243,7 @@ cmd_snapshot_create() {
     cp "$d/state.yml" "$s/"
     [[ ! -f "$d/efivars.fd" ]] || cp "$d/efivars.fd" "$s/"
     snap_overlay "$name" "$id"
+    snap_disks_freeze "$name" "$id" "$s"
     snap_gc "$name"
   fi
   echo "Saved snapshot $snap of $name (pmm reset $name $snap)"
@@ -225,6 +296,7 @@ cmd_reset() {
     rm -rf "$d"
     mkdir -p "$d"
     snap_overlay "$name" "$REPLY"
+    snap_disks_thaw "$name" "$REPLY" "$s"
     cp "$s/state.yml" "$d/"
     [[ ! -f "$s/efivars.fd" ]] || cp "$s/efivars.fd" "$d/"
     snap_gc "$name"

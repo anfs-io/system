@@ -139,7 +139,7 @@ setup() {
 
 @test "validate: an unknown key, a missing image, a bad size, port and named size" {
   machine "$PMM_MACHINES_HOME/ok" "$(printf 'image: deb\ncpus: 2\nmemory: 2G\ndisk: 30G\nports: ["8080:80"]')"
-  machine "$PMM_MACHINES_HOME/bad" "$(printf 'image: nope\ndisks: []\nmemory: lots\nports: [http]\nsize: huge\ndisk: 40')"
+  machine "$PMM_MACHINES_HOME/bad" "$(printf 'image: nope\ndrives: []\nmemory: lots\nports: [http]\nsize: huge\ndisk: 40')"
   machine "$PMM_MACHINES_HOME/none" "cpus: 2"
   load_machines
   run cmd_validate ok
@@ -147,7 +147,7 @@ setup() {
   [[ "$output" == *"local/ok ok"* ]]
   run cmd_validate bad
   [ "$status" -ne 0 ]
-  [[ "$output" == *"disks: is not a machine setting"* ]]
+  [[ "$output" == *"drives: is not a machine setting"* ]]
   [[ "$output" == *"image 'nope' not found"* ]]
   [[ "$output" == *"memory 'lots'"* ]]
   [[ "$output" == *"ports: 'http' is not host:guest"* ]]

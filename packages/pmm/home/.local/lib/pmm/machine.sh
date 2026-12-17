@@ -105,6 +105,23 @@ _state_origin() {
   F="$(mach_yml "$2")" P="${1%%/*}" yq -i '.file = strenv(F) | .project = strenv(P)' "$(state_file "$1")"
 }
 
+# Refuse a machine that asks for nested virtualization on a host that cannot give it, saying why
+# and what would (nested_check, qemu.sh)
+# Usage: mach_nested_ok <name> <id> <arch>
+mach_nested_ok() {
+  local why
+  mach_nested "$2" || return 0
+  why=$(nested_check "$3") && return 0
+  die "$1 asks for nested virtualization (nested: true), and $why"
+}
+
+# A tart machine has neither extra disks nor nested virtualization here: both are qemu's
+# Usage: tart_lab_refuse <name> <id>
+tart_lab_refuse() {
+  [[ -z "$(mach_disks "$2")" ]] || die "$1 is a tart machine: disks: is qemu's"
+  ! mach_nested "$2" || die "$1 is a tart machine: nested: is qemu's"
+}
+
 # Make <name> from its settings <id>: its disk on the image's current build, and its record.
 # The image is built first unless its build is current (image build is a no-op then).
 machine_create() {
@@ -119,6 +136,7 @@ machine_create() {
   old=$(mach_ifaces "$name") old_mac=$(state_get "$name" .mac)
   if [[ -z "$image" ]]; then
     # a blank machine: an empty disk for what its media install (media.sh)
+    mach_nested_ok "$name" "$id" "$arch"
     ifaces_release "$name"
     rm -rf "$d"
     mkdir -p "$d"
@@ -128,6 +146,7 @@ machine_create() {
     _state_keep "$name" "$keep"
     _state_origin "$name" "$id"
     ifaces_record "$name" "$id" "$old" "$old_mac"
+    mach_disks_ensure "$name" "$id"
     return 0
   fi
   qemu_accel_warn "$arch"
@@ -135,6 +154,7 @@ machine_create() {
   image_ensure_built "$image" "$arch" >&2
   [[ $? -eq 0 ]] || anfs_die_next "pmm image build $image" "$image did not build"
   image_build "$image" "$arch" || anfs_die_next "pmm image build $image" "$image has no $arch build"
+  if [[ "$B_BACKEND" == tart ]]; then tart_lab_refuse "$name" "$id"; else mach_nested_ok "$name" "$id" "$arch"; fi
   ifaces_release "$name"
   if [[ "$B_BACKEND" == tart ]]; then
     anfs_require tart "ppm install core/pmm"
@@ -153,6 +173,8 @@ machine_create() {
   _state_keep "$name" "$keep"
   _state_origin "$name" "$id"
   [[ "$B_BACKEND" == tart ]] || ifaces_record "$name" "$id" "$old" "$old_mac"
+  # its extra disks, after the record: a run machine's settings are in it (disks:)
+  [[ "$B_BACKEND" == tart ]] || mach_disks_ensure "$name" "$id"
   # a cloud image's machine: its first boot's seed (cloudinit.sh), for the user pmm logs in as
   [[ "$B_BACKEND" == tart ]] || mach_seed_make "$name" "$id" "${user:-$B_USER}"
 }
@@ -326,6 +348,9 @@ _up_qemu() {
   [[ -f "$d/disk.qcow2" ]] || anfs_die_next "pmm reset $name" "$name has no disk"
   arch=$(state_get "$name" .arch)
   qemu_accel_warn "$arch"
+  mach_nested_ok "$name" "$id" "$arch"
+  local -x QEMU_NESTED=""
+  ! mach_nested "$id" || QEMU_NESTED=true
   sshkey=$(state_get "$name" .sshkey)
   user=$(mach_get "$id" .user "$(state_get "$name" .user)")
   cpus=$(mach_setting "$id" cpus); cpus="${cpus:-2}"
@@ -358,6 +383,9 @@ _up_qemu() {
   # a cloud image's machine boots with its NoCloud seed every time (cloudinit.sh)
   seed=$(mach_seed "$name" "$id")
   [[ -z "$seed" ]] || qemu_argv_seed "$seed" "$d/disk.qcow2"
+  # its extra disks: made if added since, attached after its own (disks:)
+  mach_disks_ensure "$name" "$id"
+  qemu_argv_disks "$name" "$id"
   kind="${UP_GUI:-}"
   [[ -z "$kind" ]] || qemu_argv_display "$arch" "$kind"
   # the volumes: the command line's (from where it ran), the definition's (from its file's
@@ -435,6 +463,7 @@ _up_qemu() {
 _up_tart() {
   local name="$1" id="$2" vm r pid ip sshkey user
   vm=$(tart_vm "$name")
+  tart_lab_refuse "$name" "$id"
   tart_exists "$vm" || anfs_die_next "pmm reset $name" "$name has no tart VM"
   sshkey=$(state_get "$name" .sshkey)
   user=$(mach_get "$id" .user "$(state_get "$name" .user)")
@@ -560,8 +589,8 @@ cmd_ps() {
 # address, from), then its settings and where they are from, the build it is on, its snapshots.
 # A setting left to its default is the default's word in the text, null in --json
 PMM_SHOW_DETAIL="machine:Name status image address from:- definition size cpus memory \
-disk_size gui screen build arch backend:- newer_build?:- provisioned vm disk created \
-volumes[] ports[] media[] provision[provisioner,path] networks[] interfaces[network,address,mac] snapshots[]"
+disk_size gui nested? screen build arch backend:- newer_build?:- provisioned vm disk created \
+volumes[] ports[] media[] disks[name,size,format,file] provision[provisioner,path] networks[] interfaces[network,address,mac] snapshots[]"
 ! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare show "$PMM_SHOW_DETAIL"
 
 cmd_show() {
@@ -595,6 +624,7 @@ cmd_show() {
     v=$(mach_setting "$id" memory); anfs_field --text "${v:-$([[ "$backend" == tart ]] && echo "the build's" || echo 2048)}" memory "$v"
     anfs_field disk_size "$(mach_setting "$id" disk)"
     anfs_field gui "$(mach_get "$id" .gui)"
+    if mach_nested "$id"; then anfs_field nested true; else anfs_field --label - nested false; fi
   fi
   if mach_running "$name" && [[ -f "$(run_dir "$name")/screen" ]]; then
     v=$(cat "$(run_dir "$name")/screen")
@@ -630,6 +660,14 @@ cmd_show() {
     anfs_items volumes ${items[@]+"${items[@]}"}
     mapfile -t items < <(mach_list "$id" .ports); anfs_items ports ${items[@]+"${items[@]}"}
     mapfile -t items < <(mach_list "$id" .media); anfs_items media ${items[@]+"${items[@]}"}
+    local dn ds df dfile
+    while IFS=$'\t' read -r dn ds df; do
+      [[ -n "$dn" ]] || continue
+      dfile=$(disk_file "$name" "$dn" "$df")
+      [[ -f "$dfile" ]] || dfile=""
+      [[ -z "$dfile" ]] || df=$(disk_fmt "$dfile")
+      anfs_entry disks "$dn" "$ds, $df" "size=$ds" "format=$df" "file=$dfile"
+    done < <(mach_disks "$id")
     local prov path
     while IFS=$'\t' read -r prov path _; do
       [[ -n "$prov" ]] || continue

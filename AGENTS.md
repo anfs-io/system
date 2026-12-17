@@ -432,9 +432,9 @@ machines run from it, the way instances run from an AMI, each with its own name,
 settings. `pmm help definition` documents the definitions; the shape:
 
 ```
-machines/<name>/machine.yml    image (or media), size, cpus, memory, disk, volumes, ports, networks,
-                               environment, user, arch, gui, provision, user_data, description;
-                               x-* ignored
+machines/<name>/machine.yml    image (or media), size, cpus, memory, disk, disks, volumes, ports,
+                               networks, environment, user, arch, gui, nested, provision,
+                               user_data, description; x-* ignored
 machines/<name>/user-data.yaml its user_data when machine.yml has none (cloud-init, below)
 machines/sizes.yml             name: {cpus, memory, disk}
 machines/images/<name>/        an image: image.yml and everything its build reads (Images, below)
@@ -505,6 +505,21 @@ machines/images/<name>/        an image: image.yml and everything its build read
   reset onto a newer build replaces. A full-copy snapshot from before 0.8 becomes a layer by a
   move at the machine's next snapshot command (`snap_migrate`); a rename (`mach_rename`)
   re-points the moved chain's paths (`snap_repath`, `qemu-img rebase -u`).
+- **A lab's machines** (anfs-whxu's Proxmox lab). `nested: true` (anfs-mh3b) gives a machine
+  virtualization of its own: `nested_check` (qemu.sh) asks the host and `up` (and create) refuse,
+  saying why and the fix, before anything is made or booted: Linux amd64 kvm_intel's or kvm_amd's
+  `nested` parameter (`$PMM_SYS_MODULE`); Linux arm64 `kvm-arm.mode=nested` on the kernel's command
+  line (`$PMM_PROC_CMDLINE`), then `virtualization=on`; macOS an M3 or later (`$PMM_HOST_CPU`),
+  macOS 15 and QEMU 11.1 (hvf's nested virtualization landed in 11.1), `virtualization=on`; an
+  Intel Mac's hvf and any tcg guest never. amd64's `-cpu host` is every kvm guest's already.
+  `disks:` (anfs-0hby) is a list of `{name, size, format}` (qcow2 or raw): `disk-<name>.<format>`
+  beside `disk.qcow2`, made at create or at the up after it is added (`mach_disks_ensure`),
+  attached as virtio disks with the name as the serial (`/dev/disk/by-id/virtio-<name>`), kept
+  across down, gone with remove, new after a reset onto the build. **In snapshots**, so a reset
+  brings back the disks the guest's state was taken with (an OSD or a pool that disagrees with its
+  node's root disk is broken): a qcow2 one is a layer of the snapshot's id, `<id>+<name>.qcow2`,
+  gone with it (`snap_gc`); a raw one is copied into the snapshot (`file_clone`: a clone on APFS,
+  btrfs, XFS). Neither on tart: `up` says so. Tests: `tests/lab.bats`, snapshot-qcow2.bats.
 - **Making a machine builds its image first** when its build is not current (`pmm image build`).
   Several minutes the first time.
 - **Sizes** (`size:`, `pmm run --size`; `profile:`, `profiles.yml` and `--profile` before pmm
@@ -610,7 +625,7 @@ machines/images/<name>/        an image: image.yml and everything its build read
     `ssh_authorized_keys`; a top-level key not in `PMM_CLOUD_KEYS` is a warning and passed on.
     user_data on an image installed from an ISO, on a tart machine (macOS: the half of 09 still to
     build) or on a blank machine is an error.
-- **Not yet:** extra disks; networks on macOS; installing a blank machine unattended; user_data
+- **Not yet:** networks on macOS; installing a blank machine unattended; user_data
   on tart (macOS) machines.
 
 ### Projects: a pmm.yml (lib/pmm/project.sh)

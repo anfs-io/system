@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# --version: what nested_check reads (PMM_STUB_QEMU_VERSION)
+[[ "${1:-}" != --version ]] || { echo "QEMU emulator version ${PMM_STUB_QEMU_VERSION:-11.1.4}"; exit 0; }
 # The installer (-kernel) "powers off" at once; a disk boot runs until killed, as a VM would
 echo "qemu-system-aarch64 $*" >> "$PMM_CALLS"
 for a; do [[ "$a" == -kernel ]] && exit "${PMM_STUB_INSTALL_RC:-0}"; done

@@ -69,7 +69,10 @@ qemu_console() { [[ "$1" == arm64 ]] && echo ttyAMA0 || echo ttyS0; }
 
 # Fill QEMU_ARGV with the machine for a guest: accel, cpu, memory, firmware, the disk, rng, nics.
 # The user-mode nic forwards 127.0.0.1:<ssh port> to the guest's 22; with no port there is none.
-# QEMU_MAC, when set, is its MAC. QEMU_NICS, when set, holds more nics (qemu_nic_bridge), which
+# QEMU_NESTED=true gives the guest virtualization of its own (nested:, nested_check says whether
+# the host can): an arm64 guest's machine gets EL2 (virtualization=on); an amd64 guest's -cpu host,
+# which every kvm guest has, carries VMX or SVM through when kvm's nested is on. QEMU_MAC, when
+# set, is its MAC. QEMU_NICS, when set, holds more nics (qemu_nic_bridge), which
 # follow it: with no user-mode nic the first of them is the guest's first interface.
 # Usage: qemu_argv <arch> <cpus> <memory MB> <disk> <efivars|""> <ssh port|""> [hostfwd host:guest...]
 qemu_argv() {
@@ -79,7 +82,7 @@ qemu_argv() {
   [[ "$accel" == tcg ]] && cpu=max || cpu=host
   QEMU_ARGV=("$(qemu_bin "$arch")")
   case "$arch" in
-    arm64) QEMU_ARGV+=(-machine virt,highmem=on) ;;
+    arm64) QEMU_ARGV+=(-machine "virt,highmem=on$([[ "${QEMU_NESTED:-}" != true ]] || echo ,virtualization=on)") ;;
     amd64) QEMU_ARGV+=(-machine q35) ;;
   esac
   if [[ "$accel" == tcg ]]; then QEMU_ARGV+=(-accel tcg,thread=multi)
@@ -99,6 +102,113 @@ qemu_argv() {
     QEMU_ARGV+=(-netdev "user,id=net0,$fwd" -device "virtio-net-pci,netdev=net0${QEMU_MAC:+,mac=$QEMU_MAC}")
   fi
   QEMU_ARGV+=(${QEMU_NICS[@]+"${QEMU_NICS[@]}"} -display none)
+}
+
+# --- nested virtualization ----------------------------------------------------------------------
+# A machine with nested: true runs hypervisors of its own (a Proxmox node, anfs-whxu's lab). What
+# the host needs:
+#   Linux, amd64 (kvm): -cpu host, and kvm_intel's or kvm_amd's nested parameter on
+#     (/sys/module/kvm_*/parameters/nested: Y or 1; the default on current kernels, AMD's for long)
+#   Linux, arm64 (kvm): the kernel booted with kvm-arm.mode=nested (Linux 6.16+, a CPU with
+#     FEAT_NV2: Armv8.4 and later; not a Raspberry Pi's Cortex-A76), and virtualization=on
+#   macOS (hvf): QEMU 11.1 or later (hvf's nested virtualization and vGIC landed in 11.1,
+#     2026-08), macOS 15 (Apple's EL2 API) and an M3 or later; virtualization=on. An Intel Mac's
+#     hvf has none
+#   tcg (an emulated guest): refused; nested guests under emulation are of no use
+# PMM_SYS_MODULE, PMM_PROC_CMDLINE, PMM_HOST_CPU and PMM_MACOS_VERSION stand in for the host's
+# own (tests).
+
+# The host's CPU, as the OS names it (Apple M3 Max)
+host_cpu() {
+  if [[ -n "${PMM_HOST_CPU:-}" ]]; then echo "$PMM_HOST_CPU"; return; fi
+  case "$(host_os)" in
+    darwin) sysctl -n machdep.cpu.brand_string 2>/dev/null || echo unknown ;;
+    *) sed -n 's/^model name[[:space:]]*:[[:space:]]*//p' /proc/cpuinfo 2>/dev/null | head -n 1 ;;
+  esac
+}
+
+# macOS's version (15.5)
+macos_version() {
+  if [[ -n "${PMM_MACOS_VERSION:-}" ]]; then echo "$PMM_MACOS_VERSION"; return; fi
+  sw_vers -productVersion 2>/dev/null || echo 0
+}
+
+# The version of the qemu that runs <arch> guests (11.1.4)
+qemu_version() {
+  "$(qemu_bin "$1")" --version 2>/dev/null | sed -n 's/^QEMU emulator version \([0-9][0-9.]*\).*/\1/p' | head -n 1
+}
+
+# True when version <a> is at least <b> (major.minor)
+ver_ge() {
+  local a="$1" b="$2" am an bm bn
+  am=${a%%.*}; an=${a#*.}; an=${an%%.*}; [[ "$a" == *.* ]] || an=0
+  bm=${b%%.*}; bn=${b#*.}; bn=${bn%%.*}; [[ "$b" == *.* ]] || bn=0
+  [[ "$am" =~ ^[0-9]+$ && "$an" =~ ^[0-9]+$ ]] || return 1
+  (( am > bm || (am == bm && an >= bn) ))
+}
+
+# Whether this host can give an <arch> guest nested virtualization. Prints why not (and the fix)
+# and fails; prints nothing when it can.
+nested_check() {
+  local arch="$1" dev="${PMM_KVM_DEV:-/dev/kvm}" sys="${PMM_SYS_MODULE:-/sys/module}" m f v chip n
+  case "$(qemu_accel "$arch")" in
+    tcg)
+      if [[ "$arch" != "$(host_arch)" ]]; then
+        echo "an $arch guest on an $(host_arch) host is emulated (tcg), and nested virtualization needs the host's own (kvm or hvf)"
+      else
+        echo "this $arch guest would be emulated (tcg): $dev is missing or not writable, and nested virtualization needs kvm"
+      fi
+      return 1 ;;
+    kvm)
+      if [[ "$arch" == arm64 ]]; then
+        grep -qw 'kvm-arm.mode=nested' "${PMM_PROC_CMDLINE:-/proc/cmdline}" 2>/dev/null && return 0
+        echo "the host's kernel was not booted with kvm-arm.mode=nested: add it to the kernel's command line (GRUB_CMDLINE_LINUX in /etc/default/grub, then sudo update-grub) and reboot. It needs Linux 6.16 or later and a CPU with FEAT_NV2 (Armv8.4+; a Raspberry Pi's Cortex-A76 has none)"
+        return 1
+      fi
+      for m in kvm_intel kvm_amd; do
+        f="$sys/$m/parameters/nested"
+        [[ -f "$f" ]] || continue
+        v=$(cat "$f" 2>/dev/null)
+        case "$v" in Y|y|1) return 0 ;; esac
+        echo "$m's nested is off ($f is $v): echo 'options $m nested=1' | sudo tee /etc/modprobe.d/kvm.conf, then reload it with no VMs running (sudo modprobe -r $m && sudo modprobe $m) or reboot"
+        return 1
+      done
+      echo "neither kvm_intel nor kvm_amd is loaded ($sys): is virtualization (VT-x, or AMD's SVM Mode) on in the firmware?"
+      return 1 ;;
+    hvf)
+      if [[ "$arch" != arm64 ]]; then
+        echo "hvf on an Intel Mac has no nested virtualization"
+        return 1
+      fi
+      chip=$(host_cpu)
+      n=""
+      [[ "$chip" =~ Apple\ M([0-9]+) ]] && n="${BASH_REMATCH[1]}"
+      if [[ -z "$n" ]] || (( n < 3 )); then
+        echo "hvf's nested virtualization needs an M3 or later (Apple's EL2 support), and this is $chip"
+        return 1
+      fi
+      v=$(macos_version)
+      ver_ge "$v" 15 || { echo "hvf's nested virtualization needs macOS 15 or later, and this is $v"; return 1; }
+      v=$(qemu_version "$arch")
+      ver_ge "${v:-0}" 11.1 || { echo "hvf's nested virtualization needs QEMU 11.1 or later, and this is ${v:-unknown} (brew upgrade qemu)"; return 1; }
+      return 0 ;;
+  esac
+}
+
+# --- extra disks ---------------------------------------------------------------------------------
+
+# Attach <name>'s extra disks (disks:, made by mach_disks_ensure) as virtio disks, each with its
+# name as its serial: the guest finds it at /dev/disk/by-id/virtio-<name>, whatever its order
+# Usage: qemu_argv_disks <name> <id>
+qemu_argv_disks() {
+  local n size fmt f
+  while IFS=$'\t' read -r n size fmt; do
+    [[ -n "$n" ]] || continue
+    f=$(disk_file "$1" "$n" "$fmt")
+    [[ -f "$f" ]] || continue
+    QEMU_ARGV+=(-drive "file=${f//,/,,},format=$(disk_fmt "$f"),if=none,id=xdisk-$n"
+                -device "virtio-blk-pci,drive=xdisk-$n,serial=$n")
+  done < <(mach_disks "$2")
 }
 
 # Add a nic on a host bridge to QEMU_NICS, through qemu's bridge helper (which must be allowed
@@ -187,7 +297,7 @@ qemu_stop() {
   wait_exit "$pid" 5 || true
 }
 
-# Create a qcow2 disk (or an overlay on <backing>)
-# Usage: disk_create <path> <size> | disk_overlay <path> <backing>
-disk_create()  { qemu-img create -q -f qcow2 "$1" "$2"; }
+# Create a qcow2 disk, or a raw one (or an overlay on <backing>)
+# Usage: disk_create <path> <size> [qcow2|raw] | disk_overlay <path> <backing>
+disk_create()  { qemu-img create -q -f "${3:-qcow2}" "$1" "$2"; }
 disk_overlay() { qemu-img create -q -f qcow2 -b "$2" -F qcow2 "$1"; }

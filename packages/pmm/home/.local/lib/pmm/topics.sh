@@ -108,6 +108,16 @@ machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME:
   disk: 40G            grows the machine's disk; growing the filesystem is the
                        image's job (a blank machine: its disk's size, 20G
                        unless set)
+  disks:               more disks of its own (qemu), for Ceph OSDs or a ZFS
+    - name: osd        pool: name (the guest's /dev/disk/by-id/virtio-<name>;
+      size: 20G        lowercase, at most 20), size, format (qcow2, the
+      format: qcow2    default, or raw). Made beside its disk when the machine
+                       is (or at the next up, added later), attached at every
+                       up, kept across down, gone with remove, new and empty
+                       after a reset onto the build. In its snapshots: a qcow2
+                       one as a layer, as its disk; a raw one as a copy (a
+                       clone on APFS, btrfs, XFS). Its size and format are
+                       what they were when it was made
   volumes:            HOST:GUEST[:ro] (Compose's short syntax; or {source,
     - ~/src:/src:ro    target, read_only}): mounted at GUEST. HOST may be ~,
                        ${ANFS_SOURCES_HOME}, or end in /* (each directory in
@@ -144,6 +154,14 @@ machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME:
                        VNC on 127.0.0.1; tart: the guest's Screen Sharing,
                        vnc://<address>), or none, the default. `up --gui` /
                        `--vnc` for one run
+  nested: true         virtualization of its own (qemu): it runs a hypervisor
+                       (Proxmox, KVM). The host's CPU is passed through and up
+                       refuses a host that cannot, saying why. Linux amd64:
+                       kvm_intel's or kvm_amd's nested on
+                       (/sys/module/kvm_*/parameters/nested). Linux arm64:
+                       kvm-arm.mode=nested on the kernel's command line.
+                       macOS: an M3 or later, macOS 15 and QEMU 11.1 (an M1
+                       or M2 has none). Never an emulated (tcg) guest
   provision:           steps run in the machine after its first up
     - sh: setup.sh     (state.yml's provisioned:), and again by `pmm
                        provision` or `up --provision`: <provisioner>: <path>,
