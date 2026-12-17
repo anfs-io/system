@@ -180,17 +180,22 @@ dev_host() {
   [ "$("$HOME/.local/bin/anfs-work")" = dev-work ]
 }
 
+# ~/.local/bin/anfs-work is a link to this checkout's core/anfs's (whatever the checkout's directory
+# is named: a worktree's is not core)
+core_work() {
+  [ -L "$HOME/.local/bin/anfs-work" ] && [ "$HOME/.local/bin/anfs-work" -ef "$REPO/packages/anfs/home/.local/bin/anfs-work" ]
+}
+
 # After core/anfs's install: its link, off dev's tracker; then dev's new version, without it
 moved() {
-  [[ "$(readlink "$HOME/.local/bin/anfs-work")" == *core/packages/anfs/home/.local/bin/anfs-work ]] ||
-    { echo "anfs-work -> $(readlink "$HOME/.local/bin/anfs-work")"; return 1; }
+  core_work || { echo "anfs-work -> $(readlink "$HOME/.local/bin/anfs-work")"; return 1; }
   not grep -q "anfs-work" "$ST/ppm/installed/anfs-dev/dev.yml" || { cat "$ST/ppm/installed/anfs-dev/dev.yml"; return 1; }
   run timeout 120 ppm check </dev/null
   [ "$status" -eq 0 ] || { echo "ppm check, old dev: $output"; return 1; }
   dev_at 0.2.0
   run timeout 120 ppm install -y anfs-dev/dev </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [[ "$(readlink "$HOME/.local/bin/anfs-work")" == *core/packages/anfs/home/.local/bin/anfs-work ]]
+  core_work
   [ "$(ls "$HOME"/.local/bin/ | grep -c '^anfs-work')" -eq 1 ]
   [ -L "$HOME/.local/bin/anfs-hooks" ]
   run timeout 120 ppm check </dev/null

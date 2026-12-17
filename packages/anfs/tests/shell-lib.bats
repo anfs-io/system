@@ -16,8 +16,11 @@ setup() {
   LOG="$T/calls"
   mkdir -p "$H/.local/bin" "$H/.local/lib" "$BIN"
   : > "$LOG"
-  BASH5=bash
-  [ -x "${HOMEBREW_PREFIX:-/nonexistent}/bin/bash" ] && BASH5="$HOMEBREW_PREFIX/bin/bash"
+  # Homebrew's bash when there is one, else the PATH's, as a path: a script run under env -i (its
+  # PATH /usr/bin:/bin) would find macOS's 3.2 by the bare name. A setup's last command decides
+  # its status, so no bare `[ ] &&` here (anfsd's post-merge runs with no HOMEBREW_PREFIX)
+  BASH5="$(command -v bash)"
+  if [ -x "${HOMEBREW_PREFIX:-/nonexistent}/bin/bash" ]; then BASH5="$HOMEBREW_PREFIX/bin/bash"; fi
   "$BASH5" -c '[ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -ge 52 ]' || skip "$BASH5 is older than 5.2"
   command -v zsh >/dev/null || skip "no zsh"
 }

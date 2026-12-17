@@ -4,7 +4,7 @@
 # What a package placed is its tracker's (files: the links into its home/, a directory link as one
 # path; links: the links out of the tree, {dest, src}); copies (files: in package.yml) are the
 # user's and not checked. Each path is checked with lib/anfs/link.sh, one anfs_link_check over
-# every package (one readlink for every link), and gets a state:
+# every package (one readlink for every link), and gets a status:
 #   ok          the link ppm made (link.sh's ok); or a higher installed layer of the same package
 #               holds it (layer: that source): the layer rule of _pkg_layer_link (anfs-d7ro)
 #   missing     nothing there
@@ -15,9 +15,9 @@
 # A layer is higher when it comes first in the sources' order; one the lists do not place (its
 # source not listed now) holds its link as installed, as install leaves it.
 #
-# Rows: PACKAGE STATE PATH, and in --json the layer that holds an ok link and a links: entry's
+# Rows: PACKAGE STATUS PATH, and in --json the layer that holds an ok link and a links: entry's
 # target. A terminal shows what is not ok (--all: every path); --json and a pipe every path. The
-# patterns are packages (pcm, core/pcm); --state=missing filters. Exit 1 when a path the run
+# patterns are packages (pcm, core/pcm); --status=missing filters. Exit 1 when a path the run
 # covers is not ok.
 
 cmd_check() {

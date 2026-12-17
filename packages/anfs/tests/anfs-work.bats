@@ -260,10 +260,14 @@ docs_space() {
   commit "$ANFS_WORK_HOME/one/core"
   run work show one
   [ "$status" -eq 0 ]
-  [[ "$output" == *"number 1"* ]]
+  [[ "$output" == *"Name: one"*"Number: 1"* ]] || { echo "$output"; return 1; }
   [[ "$output" == *"core"*"branch one, 1 ahead of main"* ]]
   [[ "$output" == *"PMM_SSH_PORT_BASE=2322"* ]]
   [ "${lines[-1]}" = "run its tools on live data: ANFS_WORK=one <tool> ..." ]
+  run work show one --json
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '[.job, .number, (.repos[] | select(.name == "core") | .branch + " " + .ahead)] | join("|")' <<< "$output")" = "one|1|one 1" ] || { echo "$output"; return 1; }
+  [ "$(yq -p json -r '.env[] | select(. == "PMM_SSH_PORT_BASE=*")' <<< "$output")" = PMM_SSH_PORT_BASE=2322 ]
   run work cd one
   [ "$status" -eq 1 ]
   [[ "$output" == *"shell function"* ]]
@@ -419,9 +423,10 @@ docs_space() {
 }
 
 @test "new: jobs made at the same moment get different numbers" {
-  local j
-  for j in p1 p2 p3 p4; do work new "$j" core >/dev/null & done
-  wait
+  local j pids=()
+  for j in p1 p2 p3 p4; do work new "$j" core >/dev/null & pids+=($!); done
+  # those four, not a bare wait: that would wait for bats's own per-test timer too (BATS_TEST_TIMEOUT)
+  wait "${pids[@]}"
   run bash -c 'for f in "$1"/*/.job.yml; do yq -r .number "$f"; done | sort -n | tr "\n" " "' _ "$ANFS_WORK_HOME"
   [ "$output" = "1 2 3 4 " ]
   [ ! -e "$ANFS_WORK_HOME/.numbers.lock" ]

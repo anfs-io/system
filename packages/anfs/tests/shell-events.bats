@@ -11,8 +11,11 @@ setup() {
   LIB="$(cd "$BATS_TEST_DIRNAME/.." && pwd)/home/.config/sh/10-lib/anfs-events.sh"
   S="$BATS_TEST_TMPDIR/script"
   E="$BATS_TEST_TMPDIR/expected"
-  BASH5=bash
-  [ -x "${HOMEBREW_PREFIX:-/nonexistent}/bin/bash" ] && BASH5="$HOMEBREW_PREFIX/bin/bash"
+  # Homebrew's bash when there is one, else the PATH's, as a path: a script run under env -i (its
+  # PATH /usr/bin:/bin) would find macOS's 3.2 by the bare name. A setup's last command decides
+  # its status, so no bare `[ ] &&` here (anfsd's post-merge runs with no HOMEBREW_PREFIX)
+  BASH5="$(command -v bash)"
+  if [ -x "${HOMEBREW_PREFIX:-/nonexistent}/bin/bash" ]; then BASH5="$HOMEBREW_PREFIX/bin/bash"; fi
 }
 
 # The script on stdin, after a line that sources the library ($lib, its path)

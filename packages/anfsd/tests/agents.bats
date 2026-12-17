@@ -394,9 +394,11 @@ redispatch_log() {
   grep -Eq '^since 20[0-9-]+T[0-9:]+Z by shell:t: the spend looks wrong$' "$HOME/.local/state/anfsd/paused"
   ag pause
   [ "$status" -eq 0 ] && [[ "$output" == *"already paused: since"* ]]
+  ag status
+  [ "$status" -eq 0 ] && [[ "$output" == *"Status: paused"*"By: shell:t"*"Reason: the spend looks wrong"* ]] || { echo "$output"; return 1; }
   ag status --json
-  [ "$(yq -p json -oy -r '.result.paused' <<< "$output")" = true ]
-  [[ "$(yq -p json -oy -r '.result.reason' <<< "$output")" == *"the spend looks wrong" ]]
+  [ "$(yq -p json -oy -r '[.status, .paused, .by, .reason] | join("|")' <<< "$output")" = "paused|true|shell:t|the spend looks wrong" ] || { echo "$output"; return 1; }
+  [[ "$(yq -p json -oy -r '.since' <<< "$output")" =~ ^20[0-9-]+T[0-9:]+Z$ ]]
   # a stand-in anfsd: resume signals it
   bash -c 'trap "echo hup > \"$1\"; exit 0" HUP; while :; do sleep 0.1; done' _ "$T/hup" </dev/null >/dev/null 2>&1 &
   local pid=$!

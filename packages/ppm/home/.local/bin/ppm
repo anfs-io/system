@@ -159,7 +159,7 @@ summary; --json is every path. Exit 1 when any is not ok." \
   --example "ppm check  # what is not ok, and the summary" \
   --example "ppm check pcm core/anfs  # those packages' links" \
   --example "ppm check --json  # every path, for a program" \
-  --table "PACKAGE:package STATE:state PATH:path :layer :target"
+  --table "PACKAGE:package STATUS:status PATH:path :layer :target"
 cli_cmd deps "A package's dependency tree" --arg "package..." --example "ppm deps pcm"
 cli_cmd path "Print a package's directory" --opt "-a --all: Say every layer that has it (stderr)" \
   --arg "package" --example "ppm path pcm"

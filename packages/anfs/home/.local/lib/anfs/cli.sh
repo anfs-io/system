@@ -2022,14 +2022,17 @@ _cli_list_values() {
 # (anfs_list_completing): a slow list may skip slow work.
 _cli_list_refresh() {
   local -a words=()
-  local pid i
+  local pid end
   read -ra words <<< "$1"
   set -m
   ANFS_TABLE=tsv ANFS_LIST_COMPLETING=1 "${BASH_SOURCE[-1]}" "${words[@]}" </dev/null >/dev/null 2>&1 &
   pid=$!
   set +m
-  for (( i = 0; i < 100; i++ )); do
-    kill -0 "$pid" 2>/dev/null || break
+  # 2 s by the clock, not by a count of sleeps: on a loaded host each sleep's fork takes its own
+  # time, and 100 of them outlasted a slow list (post-merge, anfs-9690). Microseconds, whatever the
+  # locale's decimal separator
+  end=$(( ${EPOCHREALTIME//[!0-9]/} + 2000000 ))
+  while kill -0 "$pid" 2>/dev/null && (( ${EPOCHREALTIME//[!0-9]/} < end )); do
     sleep 0.02
   done
   if kill -0 "$pid" 2>/dev/null; then kill -TERM -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true; fi

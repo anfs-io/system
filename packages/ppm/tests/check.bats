@@ -5,6 +5,9 @@
 # and the trackers are the test's.
 # Run: bats packages/ppm/tests/check.bats
 
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
+
 setup() {
   local lib="$BATS_TEST_DIRNAME/../home/.local/lib/ppm"
   local anfs="$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs"
@@ -45,7 +48,7 @@ setup() {
   PPM_INSTALLED_DIR="$HOME/.local/state/ppm/installed"
   mkdir -p "$PPM_INSTALLED_DIR"
   cli_cmd check "Verify" --opt "-a --all: Every path" \
-    --table "PACKAGE:package STATE:state PATH:path :layer :target"
+    --table "PACKAGE:package STATUS:status PATH:path :layer :target"
 }
 
 check() { cli_call check "$@"; }
@@ -78,13 +81,13 @@ fixture() {
   link stack git .gitconfig; link stack git .config/git/ignore; link stack zsh .zshrc
 }
 
-state() { yq -p json -r ".[] | select(.package == \"$1\" and .path == \"$HOME/$2\") | .state + \" \" + (.layer // \"-\")" <<< "$output"; }
+state() { yq -p json -r ".[] | select(.package == \"$1\" and .path == \"$HOME/$2\") | .status + \" \" + (.layer // \"-\")" <<< "$output"; }
 
 @test "check: every link in place is ok, exit 0; a terminal lists none, the summary counts them" {
   fixture
   ANFS_TABLE=json run check
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -r '[.[] | .state] | unique | join(",")' <<< "$output")" = ok ]
+  [ "$(yq -p json -r '[.[] | .status] | unique | join(",")' <<< "$output")" = ok ]
   [ "$(yq -p json -r 'length' <<< "$output")" = 3 ]
   ANFS_TABLE=aligned run check
   [ "$status" -eq 0 ]
@@ -118,7 +121,7 @@ state() { yq -p json -r ".[] | select(.package == \"$1\" and .path == \"$HOME/$2
   [ "$(grep -v "^ppm:" <<< "$output" | cut -f1 | sort -u)" = stack/zsh ]
   ANFS_TABLE=tsv run check stack/git
   [ "$status" -eq 1 ]
-  ANFS_TABLE=tsv run check --state=^ok
+  ANFS_TABLE=tsv run check --status=^ok
   [ "$status" -eq 1 ]
   [ "$(grep -v "^ppm:" <<< "$output" | cut -f2,3)" = "$(printf 'missing\t~/.gitconfig')" ]
 }

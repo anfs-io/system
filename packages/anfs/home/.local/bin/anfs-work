@@ -55,26 +55,34 @@ CLI_TOOL="anfs work"
 # What git's hooks are wired to (anfs hooks, anfs-dev/dev's; nothing when it is not installed)
 ANFS_WORK_HOOKS_DIR="$XDG_CONFIG_HOME/git/ppm-hooks"
 
-cli_cmd new "Make a job: a worktree of each repo on a new branch <job>, cut from REF
-(default: each repo's main). A repo is a source's alias, or a repository an
-installed space clones (docs). With no repo: core" \
+cli_cmd new "Make a job: a worktree of each repo on a new branch <job>
+
+The branches are cut from REF (default: each repo's main). A repo is a source's
+alias, or a repository an installed space clones (docs). With no repo: core" \
   --opt "--from REF: Cut the branches from REF" --arg "job" --arg "[repo...]"
 cli_cmd add "Another repo joins a job: a worktree on the job's branch" --arg "job" --arg "repo..."
-cli_cmd list "Every job: JOB BRANCH REPOS STATUS NUMBER. A job's status is the worst of its
-repos': missing, dirty, ahead N, clean, merged" --alias ls \
+cli_cmd list "Every job: its branch, repos, status and number
+
+A job's status is the worst of its repos': missing, dirty, ahead N, clean, merged" --alias ls \
   --table "JOB:job BRANCH:branch REPOS:repos[] STATUS:status NUMBER:number"
-cli_cmd show "One job: each repo's worktree, branch, commits ahead of main and whether it
-is dirty; its number and its variables" --arg "job"
+cli_cmd show "One job: its repos' worktrees and branches, its number and variables
+
+Each repo: its worktree, branch, commits ahead of main and whether it is dirty." --arg "job" \
+  --detail "job:Name number# dir created status repos[name,path,branch,ahead,main,state,origin] env[]"
 cli_cmd path "The job's directory, or one repo's worktree in it" --arg "job" --arg "[repo]"
-cli_cmd cd "Go to the job's directory, or a repo's worktree (the shell function in
-~/.config/sh/10-lib/anfs.sh)" --arg "job" --arg "[repo]"
-cli_cmd env "The job's isolation variables as export lines, after unset ANFS_WORK
-ANFS_WORK_SAID ANFS_EVENTS_SPOOL:
+cli_cmd cd "Go to the job's directory, or a repo's worktree
+
+It needs the anfs shell function (~/.config/sh/10-lib/anfs.sh)." --arg "job" --arg "[repo]"
+cli_cmd env "The job's isolation variables as export lines
+
+After unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENTS_SPOOL:
 eval \"\$(anfs work env <job>)\"" --arg "job"
-cli_cmd run "Run a command with the job's variables set, in the job's directory or in one
-repo's worktree; the command's exit status is run's:
-anfs work run <job> [repo] -- <cmd...>" --passthrough --arg "job" --arg "cmd..."
-cli_cmd remove "Remove the worktrees, the branches merged into main, and the directory.
+cli_cmd run "Run a command with the job's variables set
+
+In the job's directory, or in one repo's worktree; the command's exit status is
+run's: anfs work run <job> [repo] -- <cmd...>" --passthrough --arg "job" --arg "cmd..."
+cli_cmd remove "Remove the worktrees, the branches merged into main, and the directory
+
 Refuses a dirty worktree, a branch with commits not in main, or files in the job's
 directory that are in no worktree (empty directories and Claude Code's .claude/.cc-writes
 are none)" --alias rm \
@@ -433,21 +441,22 @@ cmd_show() {
   _require_yq
   dir=$(_job_dir "$job")
   _job_state "$job"
-  printf 'job      %s (number %s)\n' "$job" "$(_job_number "$job")"
-  printf 'dir      %s\n' "$(anfs_display "$dir")"
-  printf 'created  %s\n' "$(yq -r '.created' "$dir/.job.yml")"
-  printf 'state    %s\n' "$REPLY"
-  echo "repos:"
+  anfs_field job "$job"
+  anfs_field number "$(_job_number "$job")"
+  anfs_field dir "$dir"
+  anfs_field created "$(yq -r '.created' "$dir/.job.yml")"
+  anfs_field status "$REPLY"
   while IFS=$'\t' read -r name origin base main; do
     [[ -n "$name" ]] || continue
     _repo_state "$dir/$name" "$origin" "$base" "$main" "$job"
     branch=$(git -C "$dir/$name" symbolic-ref --short HEAD 2>/dev/null || echo -)
-    printf '  %-10s %s  branch %s, %s ahead of %s, %s  (from %s)\n' "$name" "$(anfs_display "$dir/$name")" \
-      "$branch" "$AHEAD" "$main" "$([[ "$REPLY" == dirty ]] && echo dirty || echo "$REPLY")" "$(anfs_display "$origin")"
+    anfs_entry --text "$(printf '%-10s %s  branch %s, %s ahead of %s, %s  (from %s)' "$name" "$(anfs_display "$dir/$name")" \
+      "$branch" "$AHEAD" "$main" "$REPLY" "$(anfs_display "$origin")")" \
+      repos "$name" "" path="$dir/$name" branch="$branch" ahead="$AHEAD" main="$main" state="$REPLY" origin="$origin"
   done < <(_job_repos "$job")
-  echo "env:"
-  while IFS=$'\t' read -r k v; do printf '  %s=%s\n' "$k" "$v"; done < <(_job_env "$job")
-  echo "run its tools on live data: ANFS_WORK=$job <tool> ..."
+  while IFS=$'\t' read -r k v; do anfs_entry env "$k=$v"; done < <(_job_env "$job")
+  anfs_detail
+  anfs_json_on || echo "run its tools on live data: ANFS_WORK=$job <tool> ..."
 }
 
 cmd_path() {

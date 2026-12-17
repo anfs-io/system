@@ -14,7 +14,9 @@ setup() { export ANFS_LOG=off; source "$anfs/log.sh"; source "$lib/core.sh"; }
 @test "fails" { false; }
 @test "passes" { true; }
 INNER
-  run bats "$BATS_TEST_TMPDIR/inner.bats" </dev/null
+  # without the per-test timeout tests/all exports: the inner run's timer (a sleep of that many
+  # seconds) would hold run's output open, and this test would time out waiting for it
+  run env -u BATS_TEST_TIMEOUT bats "$BATS_TEST_TMPDIR/inner.bats" </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"not ok 1 fails"* ]]
   [[ "$output" == *"ok 2 passes"* ]]

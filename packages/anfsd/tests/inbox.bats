@@ -367,5 +367,6 @@ JSON
   # under --grant write the answer goes on (anfsd's own 77 for what needs a terminal)
   run bash -c 'printf "%s\n" "{\"run\":[\"anfs\",\"inbox\",\"approve\",\"000a0001\"],\"yes\":true}" | "$HOME/.local/bin/anfs" rpc --grant write'
   [[ "${lines[0]}" == '{"exit":0'* ]]
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --wait 60" ]
+  # the API runs a command under --json, which the answer passes on to anfsd
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --wait 60 --json" ]
 }
