@@ -196,6 +196,35 @@ JSON
   [ "${lines[7]}" = "harness claude	ok	$T/bin/claude, 2.1.296 (Claude Code)" ]
 }
 
+@test "status: the dispatch row says the 24 h spend (the runs' cost_usd) against anfsd's ceiling and what working runs hold (anfs-f03d)" {
+  installed
+  nats_up
+  printf '%s\n' '[{"rule":"a","status":"ok","space":"anfs-dev","harness":"claude"}]' > "$STUB/rules.json"
+  printf '#!/bin/sh\necho "2.1.347 (Claude Code)"\n' > "$T/bin/claude"
+  chmod +x "$T/bin/claude"
+  local now old
+  now=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+  old=$(date -u -v-2d +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d '2 days ago' +%Y-%m-%dT%H:%M:%S.000Z)
+  mkdir -p "$AS/runs/r-1" "$AS/runs/r-2" "$AS/runs/r-3" "$AS/runs/r-4"
+  printf '{"state":"completed","ended":"%s","cost_usd":0.093}\n' "$now" > "$AS/runs/r-1/run.json"
+  printf '{"state":"failed","ended":"%s","cost_usd":0.5,"cost_estimated":true}\n' "$now" > "$AS/runs/r-2/run.json"
+  printf '{"state":"completed","ended":"%s","cost_usd":7}\n' "$old" > "$AS/runs/r-3/run.json"
+  printf '{"state":"working","started":"%s"}\n' "$now" > "$AS/runs/r-4/run.json"
+  # no dispatch.json (an anfsd before v0.8.0): the spend alone, said so
+  ANFS_SERVICE_OS=macos bus status
+  [ "${lines[5]}" = "dispatch	ok	1 rules loaded, 0 disabled, 0 invalid; 1 working, 0 queued, 0 held; 0.59 USD spent in 24 h (no dispatch.json: an anfsd before v0.8.0)" ]
+  printf '{"day_usd":0.593,"reserved_usd":2,"ceiling_usd":20,"at":"%s"}\n' "$now" > "$AS/dispatch.json"
+  ANFS_SERVICE_OS=macos bus status
+  [ "${lines[5]}" = "dispatch	ok	1 rules loaded, 0 disabled, 0 invalid; 1 working, 0 queued, 0 held; 0.59 of 20.00 USD spent in 24 h, 2.00 held by working runs" ]
+  printf '{"day_usd":0,"reserved_usd":0,"ceiling_usd":0,"at":"%s"}\n' "$now" > "$AS/dispatch.json"
+  ANFS_SERVICE_OS=macos bus status
+  [ "${lines[5]}" = "dispatch	ok	1 rules loaded, 0 disabled, 0 invalid; 1 working, 0 queued, 0 held; 0.59 USD spent in 24 h (no ceiling)" ]
+  # nothing spent and no file: the row as before
+  rm -rf "$AS/runs" "$AS/dispatch.json"
+  ANFS_SERVICE_OS=macos bus status
+  [ "${lines[5]}" = "dispatch	ok	1 rules loaded, 0 disabled, 0 invalid; 0 working, 0 queued, 0 held" ]
+}
+
 @test "status: NATS down and anfsd stopped: each says so, exit 1; nothing installed says how" {
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]

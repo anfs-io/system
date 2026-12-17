@@ -11,7 +11,8 @@
 #                                  not shipped yet, per scope), recorder (anfsd's consumer
 #                                  anfsd-recorder: what was published to NATS directly, into
 #                                  <scope>/<YYYY-MM>.bus.jsonl), dispatch (the rules loaded, the
-#                                  runs working and queued), a harness row per harness a rule
+#                                  runs working and queued, the 24 h spend against
+#                                  ANFSD_DAILY_USD), a harness row per harness a rule
 #                                  uses (found, its version), podman (anfsd following podman
 #                                  events: connected, or away with the error and the next try;
 #                                  off); notify (anfsd's OS notifications: the notifier and how
@@ -322,6 +323,32 @@ _bus_status_shipper() {
   $lagged || _bus_row shipper ok "nothing to ship"
 }
 
+# The spend against the daily ceiling (anfs-f03d), into REPLY ("" when no run cost anything and
+# anfsd wrote no dispatch.json): the runs' cost_usd that ended in the last 24 h, from their records
+# (current with anfsd down); the ceiling and what working runs hold from anfsd's dispatch.json
+# (ANFSD_DAILY_USD as anfsd read it; an anfsd before v0.8.0 writes none). yq compares the times as
+# times: the cut is RFC 3339, as the records are
+_bus_spend() {
+  local cut day f="$ANFSD_STATE_HOME/dispatch.json" ceiling="" held=0
+  local -a recs=("$ANFSD_STATE_HOME"/runs/*/run.json)
+  cut=$(date -u -v-1d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)
+  day=0.00
+  if [[ -f "${recs[0]}" ]]; then
+    day=$(CUT="$cut" yq -p json -oy 'select(.cost_usd > 0 and (.ended // .started // "") >= strenv(CUT)) | .cost_usd' "${recs[@]}" 2>/dev/null |
+      awk '{ s += $1 } END { printf "%.2f", s }')
+  fi
+  if [[ -f "$f" ]]; then
+    read -r ceiling held < <(yq -p json -oy -r '[(.ceiling_usd // 0), (.reserved_usd // 0)] | join(" ")' "$f" 2>/dev/null) || ceiling=""
+  fi
+  REPLY=""
+  [[ -n "$ceiling" || "$day" != 0.00 ]] || return 0
+  if [[ -z "$ceiling" ]]; then REPLY="$day USD spent in 24 h (no dispatch.json: an anfsd before v0.8.0)"
+  elif awk -v c="$ceiling" 'BEGIN { exit !(c > 0) }'; then REPLY="$day of $(printf '%.2f' "$ceiling") USD spent in 24 h"
+  else REPLY="$day USD spent in 24 h (no ceiling)"
+  fi
+  ! awk -v h="$held" 'BEGIN { exit !(h > 0) }' || REPLY+=", $(printf '%.2f' "$held") held by working runs"
+}
+
 # dispatch: the rules anfsd would load (anfsd rules --json, its one parser) and the runs, from
 # their records; then one row per harness the rules use: found on PATH, and its version
 _bus_status_dispatch() {
@@ -347,7 +374,8 @@ _bus_status_dispatch() {
   st=ok
   (( unavail == 0 )) || st=unavailable
   (( invalid == 0 )) || st=fail
-  _bus_row dispatch "$st" "$loaded rules loaded, $disabled disabled, $( (( off == 0 )) || echo "$off off (dispatcher: none), ")$( (( unavail == 0 )) || echo "$unavail unavailable here ($why), ")$invalid invalid$( (( invalid + unavail == 0 )) || echo ' (anfs agents rules)'); $working working, $queued queued, $held held"
+  _bus_spend
+  _bus_row dispatch "$st" "$loaded rules loaded, $disabled disabled, $( (( off == 0 )) || echo "$off off (dispatcher: none), ")$( (( unavail == 0 )) || echo "$unavail unavailable here ($why), ")$invalid invalid$( (( invalid + unavail == 0 )) || echo ' (anfs agents rules)'); $working working, $queued queued, $held held${REPLY:+; $REPLY}"
   # the pause flag (anfs agents pause, or anfsd's breaker): no run starts while it is there
   [[ ! -f "$ANFSD_STATE_HOME/paused" ]] || _bus_row pause paused "$(head -n 1 "$ANFSD_STATE_HOME/paused") (anfs agents resume)"
   while IFS= read -r h; do

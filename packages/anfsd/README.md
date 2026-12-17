@@ -21,10 +21,10 @@ anfs bus status                     # nats, jetstream, anfsd, the shipper's lag,
 anfs bus logs anfsd -f
 anfs bus restart anfsd
 anfs bus reload                     # the dispatch rules again (SIGHUP)
-anfs agents rules                   # RULE STATUS SPACE ON AS HARNESS
+anfs agents rules                   # RULE STATUS SPACE ON AS HARNESS TOOLS (what a run may use: tools:, else read-only)
 anfs agents match --type report.filed --space anfs-dev --subject r-1 --data to=file \
   --data package=core/pcm          # what the rules would do with that event; starts nothing
-anfs agents ls                      # the runs: RUN STATUS RULE ROLE SPACE HARNESS JOB AGE
+anfs agents ls                      # the runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE
 anfs agents show <run>; anfs agents logs <run> -f; anfs agents stop <run>
 anfs inbox                          # what waits on you: approvals (merge, install, push, policy), unhandled work
                                     # (a verify: that failed again, a needs-decision: redispatch --note or dismiss)

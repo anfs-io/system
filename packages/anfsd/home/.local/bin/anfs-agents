@@ -6,8 +6,10 @@
 # (~/.local/state/anfsd/runs/<run id>/: run.json, event.json, prompt.md, out.log), so it works with
 # anfsd down; the rules come from `anfsd rules --json` (one parser: anfsd's).
 #
-#   ls [--all]                 RUN STATUS RULE ROLE SPACE HARNESS JOB AGE: the runs not ended, and
-#                              those that ended in the last day (--all: every one); a held run's
+#   ls [--all]                 RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE: the runs not
+#                              ended, and those that ended in the last day (--all: every one);
+#                              SPENT is the run's cost_usd in USD (~: estimated, its whole
+#                              allowance: its harness said nothing; -: none recorded); a held run's
 #                              STATUS is held:rate or held:queue; a landing one's (04) the step:
 #                              auth-required (merge) waits on anfs inbox, working (verify)
 #   unhandled                  EVENT SUBJECT RULE REASON AGE: the events a rule rejected for its
@@ -23,9 +25,11 @@
 #   stop <run>|--all [-y]      the cancel marker, then SIGTERM to the run's process group,
 #                              SIGKILL 30 s later; anfsd says run.canceled. Asks first. A run
 #                              waiting on an approval: the marker and SIGUSR1 (it expires)
-#   rules                      RULE STATUS SPACE ON AS HARNESS (ok, invalid, disabled,
-#                              unavailable: this host lacks its harness or anfs work,
-#                              unenforced, partial; the reason in --json)
+#   rules                      RULE STATUS SPACE ON AS HARNESS TOOLS (ok, invalid, disabled,
+#                              unavailable: this host lacks its harness or anfs work, or the
+#                              harness cannot be held to a tool set; the reason in --json).
+#                              TOOLS: what a run may use (tools:, Claude Code's permission
+#                              rules; "(default)" after the read-only set of a rule with none)
 #   pause [--reason TEXT]      no run starts until resume; queued runs wait, working ones go on
 #                              (anfsd's pause flag, ~/.local/state/anfsd/paused; its breaker
 #                              writes it too, after ANFSD_BREAKER runs failing in a row)
@@ -72,13 +76,14 @@ RUNS="$ANFSD_STATE_HOME/runs"
 # How long stop waits after SIGTERM before SIGKILL (a test hook; anfsd's is the same 30 s)
 : "${ANFS_AGENTS_GRACE:=30}"
 
-cli_cmd list "The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB AGE
+cli_cmd list "The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE
 
-The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB AGE. Without --all, the
+The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE. Without --all, the
 runs not ended and those that ended in the last day; a held run is held:rate or
-held:queue (anfs agents unhandled: the events no run took)" --alias ls \
+held:queue (anfs agents unhandled: the events no run took). SPENT is what the
+run cost in USD (~: estimated, its whole allowance; -: nothing recorded)" --alias ls \
   --opt "-a --all: Every run" \
-  --table "RUN:run STATUS:status RULE:rule ROLE:role SPACE:space HARNESS:harness JOB:job AGE:age :id :state :reason"
+  --table "RUN:run STATUS:status RULE:rule ROLE:role SPACE:space HARNESS:harness JOB:job SPENT:spent AGE:age :id :state :reason :spent_usd"
 cli_cmd unhandled "The events a rule rejected for its queue or rate, never run
 
 The events a rule rejected for its queue or its rate and never ran: EVENT
@@ -86,7 +91,7 @@ SUBJECT RULE (space/rule) REASON AGE (anfs agents redispatch takes them)" \
   --table "EVENT:event SUBJECT:subject RULE:rule REASON:reason AGE:age :space"
 # show's text through lib/anfs/detail.sh; its --json is the run's records as written
 cli_cmd show "A run: its record, the event that started it, its command line, its job" --arg "run" \
-  --detail-json records --detail "run:Name status rule as event job repos[] cwd submitted started ended pid \
+  --detail-json records --detail "run:Name status rule as event job repos[] cwd submitted started ended spent pid \
 attempt held redispatch land landed[] events files approvals[] summary command event_record:Event_record"
 cli_cmd logs "A run's output as text (claude's stream rendered; --json: as written)" \
   --opt "-f --follow: Keep printing" --arg "run"
@@ -98,11 +103,12 @@ run.canceled. A run that has not started is canceled before it starts" \
   --opt "-a --all: Every run not ended" --opt "-y --yes: Do not ask" --arg "[run]"
 cli_cmd rules "The dispatch rules of the installed spaces
 
-The dispatch rules of the installed spaces: RULE STATUS SPACE ON AS HARNESS
+The dispatch rules of the installed spaces: RULE STATUS SPACE ON AS HARNESS TOOLS
 (ok, invalid, disabled, unavailable: valid, but this host lacks its harness or
-anfs work, unenforced, partial, off: the space's dispatcher is none; the reason,
-overflow and hold in --json)" \
-  --table "RULE:rule STATUS:status SPACE:space ON:on AS:as HARNESS:harness :reason :job :space_id"
+anfs work, or its harness cannot be held to a tool set; off: the space's
+dispatcher is none; the reason, overflow and hold in --json). TOOLS is what a run
+may use: the rule's or its role's tools:, or the read-only default" \
+  --table "RULE:rule STATUS:status SPACE:space ON:on AS:as HARNESS:harness TOOLS:tools :reason :job :space_id :tools_from"
 cli_cmd redispatch "A run for an event after all, found by its id in the log
 
 A run for an event after all: the event found by its id in the log,
@@ -161,15 +167,16 @@ _ag_run() {
 }
 
 # Every record as tab-separated fields, oldest first (ids sort by time): id state reason rule role
-# space harness job submitted ended held event subject space_id step; an empty one is - (read
-# splits on tabs and would merge two)
+# space harness job submitted ended held event subject space_id step cost (cost_usd, ~ before it
+# when estimated); an empty one is - (read splits on tabs and would merge two)
 _ag_records() {
   local -a files=("$RUNS"/*/run.json)
   [[ -f "${files[0]}" ]] || return 0
   yq -p json -o tsv '[.id, .state, (.reason // "" | sub("^$"; "-")), .rule, .role, .space, .harness,
     (.job // "" | sub("^$"; "-")), .submitted, (.ended // "" | sub("^$"; "-")), (.held // "" | sub("^$"; "-")),
     (.event // "" | sub("^$"; "-")), (.subject // "" | sub("^$"; "-")), (.space_id // "" | sub("^$"; "-")),
-    (.step // "" | sub("^$"; "-"))]' "${files[@]}" | LC_ALL=C sort
+    (.step // "" | sub("^$"; "-")),
+    ((select(.cost_usd > 0) | (.cost_estimated // false | tostring | sub("true"; "~") | sub("false"; "")) + (.cost_usd | tostring)) // "-")]' "${files[@]}" | LC_ALL=C sort
 }
 
 _ag_v() { [[ "$1" == - ]] && REPLY="" || REPLY="$1"; }
@@ -194,11 +201,21 @@ _ag_age() {
 
 _ag_ended() { case "$1" in completed|failed|canceled|rejected) return 0 ;; esac; return 1; }
 
+# A run's cost (_ag_records': -, 0.093 or ~0.25) for a person, into REPLY: USD to the cent, under a
+# cent as <0.01; ~ kept
+_ag_spent() {
+  local c="$1" est=""
+  [[ "$c" != - ]] || { REPLY=-; return 0; }
+  [[ "$c" != "~"* ]] || { est="~"; c="${c#\~}"; }
+  REPLY=$(awk -v c="$c" 'BEGIN { if (c < 0.005) print "<0.01"; else printf "%.2f\n", c }')
+  REPLY="$est$REPLY"
+}
+
 cmd_list() {
-  local all="${CLI_OPT[all]:-false}" id state reason rule role space h job sub ended held ev subj sid step now st
+  local all="${CLI_OPT[all]:-false}" id state reason rule role space h job sub ended held ev subj sid step cost now st spent usd
   now=$EPOCHSECONDS
   {
-    while IFS=$'\t' read -r id state reason rule role space h job sub ended held ev subj sid step; do
+    while IFS=$'\t' read -r id state reason rule role space h job sub ended held ev subj sid step cost; do
       [[ -n "$id" ]] || continue
       _ag_v "$reason"; reason="$REPLY"
       _ag_v "$step"; step="$REPLY"
@@ -209,23 +226,25 @@ cmd_list() {
         _ag_epoch "${ended:-$sub}"
         (( now - REPLY < 86400 )) || continue
       fi
+      _ag_spent "$cost"; spent="$REPLY"
+      usd="${cost#\~}"; [[ "$usd" != - ]] || usd=""
       _ag_epoch "$sub"; _ag_age $(( now - REPLY ))
       st="$state${reason:+ ($reason)}"
       [[ "$state" != submitted || -z "$held" ]] || st="held:$held"
       # landing (04): what anfsd does for it after its harness ended, or the step it waits on
       [[ -z "$step" ]] || st="$state ($step)"
-      anfs_row "${id: -8}" "$st" "$rule" "$role" "$space" "$h" "$job" "$REPLY" "$id" "$state" "$reason"
+      anfs_row "${id: -8}" "$st" "$rule" "$role" "$space" "$h" "$job" "$spent" "$REPLY" "$id" "$state" "$reason" "$usd"
     done < <(_ag_records)
   } | anfs_table
 }
 
 # unhandled: per rule and event, the records are only rejections for queue or rate (02d)
 cmd_unhandled() {
-  local id state reason rule role space h job sub ended held ev subj sid step k now
+  local id state reason rule role space h job sub ended held ev subj sid step cost k now
   local -A handled=() why=() subject=() rulename=() spaceof=() first=() order=()
   local -a keys=()
   now=$EPOCHSECONDS
-  while IFS=$'\t' read -r id state reason rule role space h job sub ended held ev subj sid step; do
+  while IFS=$'\t' read -r id state reason rule role space h job sub ended held ev subj sid step cost; do
     [[ -n "$id" && "$ev" != - ]] || continue
     k="$sid/$rule|$ev"
     if [[ -z "${order[$k]:-}" ]]; then order[$k]=1; keys+=("$k"); first[$k]="$sub"; fi
@@ -274,6 +293,12 @@ cmd_show() {
   _v "$st"; anfs_field started "$REPLY"
   _v "$ex"; local exn="${REPLY:+exit $REPLY}"
   _v "$en"; anfs_field ended "$REPLY" "$exn"
+  # what it cost (its harness's figure; estimated: its whole allowance, the harness said nothing)
+  local cost est
+  IFS=$'\t' read -r cost est < <(yq -p json -o tsv '[(.cost_usd // 0), (.cost_estimated // false)]' "$rec")
+  if awk -v c="$cost" 'BEGIN { exit !(c > 0) }'; then
+    anfs_field spent "$cost USD" "$( [[ "$est" != true ]] || echo "estimated: its whole allowance")"
+  fi
   _v "$pid"; anfs_field pid "$REPLY" "${REPLY:+group $pgid}"
   _v "$att"; anfs_field attempt "${REPLY:+$REPLY of $(( ret + 1 ))}"
   local held hs rd
@@ -407,15 +432,19 @@ cmd_stop() {
 }
 
 cmd_rules() {
-  local json rule st space on as h reason job sid
+  local json rule st space on as h reason job sid tools from
   _ag_anfsd
   json=$("$REPLY" rules --json) || anfs_die "anfsd rules failed"
-  while IFS=$'\t' read -r rule st space on as h reason job sid; do
+  while IFS=$'\t' read -r rule st space on as h reason job sid tools from; do
     [[ -n "$rule" ]] || continue
     _ag_v "$on"; on="$REPLY"; _ag_v "$as"; as="$REPLY"; _ag_v "$h"; h="$REPLY"; _ag_v "$reason"; reason="$REPLY"; _ag_v "$job"; job="$REPLY"; _ag_v "$sid"; sid="$REPLY"
-    anfs_row "$rule" "$st" "$space" "$on" "$as" "$h" "$reason" "$job" "$sid"
+    _ag_v "$from"; from="$REPLY"; _ag_v "$tools"; tools="$REPLY"
+    # the tool set (anfsd v0.8.0, anfs-f03d): - from an older anfsd, which says none
+    [[ "$from" != default ]] || tools+=" (default)"
+    anfs_row "$rule" "$st" "$space" "$on" "$as" "$h" "$tools" "$reason" "$job" "$sid" "$from"
   done < <(yq -p json -o tsv '.[] | [.rule, .status, .space, (.on | sub("^$"; "-")), (.as | sub("^$"; "-")), (.harness | sub("^$"; "-")),
-      (.reason | sub("^$"; "-")), (.job | sub("^$"; "-")), (.space_id | sub("^$"; "-"))]' <<< "$json") | anfs_table
+      (.reason | sub("^$"; "-")), (.job | sub("^$"; "-")), (.space_id | sub("^$"; "-")),
+      ((.tools // []) | join(" ") | sub("^$"; "-")), (.tools_from // "" | sub("^$"; "-"))]' <<< "$json") | anfs_table
 }
 
 # The event's line in the log, by its id, into REPLY: its UUIDv7 milliseconds give the month, then
