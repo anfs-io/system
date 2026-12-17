@@ -15,7 +15,10 @@
 # The files are paths.sh's (anfs_conf_files): <tool>.env, shipped and linked by the package, and
 # <tool>.local.env beside it, this machine's. A tool's settings are the names its shipped file
 # has a line for, active (NAME=value) or commented (#NAME=value, no space after the #: a prose
-# comment is not a setting); `get` and `set` refuse any other name (64). A name only in the
+# comment is not a setting), and those every other installed layer's copy of the file has, core's
+# included, read from the sources (_anfs_config_layers, anfs-qw88: a layer's file replaces core's
+# whole and may lack lines core's has); `get` and `set` refuse any other name (64). `list` says,
+# one line on stderr, when the linked copy lacks names a lower layer declares. A name only in the
 # local file is listed too, FROM local, so a stray line is seen (`unset` takes it away).
 #
 # FROM, the first that applies:
@@ -25,8 +28,11 @@
 #   local    a line in <tool>.local.env
 #   shipped  an active line in <tool>.env
 #   default  the commented line's value: the tool's documented built-in default
+#   layer    a lower layer's active line the linked copy lacks: nothing loads it (the loader reads
+#            the linked file), so `get` has no value (1) and --export leaves it out
 # VALUE is the effective value: a file's with its leading ~ expanded (anfs_conf_expand), as the
-# tool gets it. FILE is the file it came from (the shipped one for default; none for env).
+# tool gets it. FILE is the file it came from (the shipped one, or the lower layer's, for default
+# and layer; none for env).
 # anfs's list has ANFS_WORK when it is set (FROM env: never in a file).
 #
 # `list --all` is anfs's only: anfs, then each directory of $XDG_CONFIG_HOME holding
@@ -68,16 +74,22 @@ default)" --alias ls \
 # --- Reading ----------------------------------------------------------------------------------
 
 # A shipped file's settings, in file order: _CF_S_NAMES, and per name _CF_S_VALUE (as written,
-# unquoted) and _CF_S_KIND (shipped: an active line; default: a commented one). An active line
-# wins over a commented one of the same name; otherwise the first line of a name counts.
+# unquoted), _CF_S_KIND (shipped: an active line; default: a commented one) and _CF_S_FILE. An
+# active line wins over a commented one of the same name; otherwise the first line of a name counts.
+# With <layer> (alias/package), the file is a lower layer's (_anfs_config_layers): it adds only the
+# names no file before it declared, each with _CF_S_LAYER, an active line as kind layer (nothing
+# loads it: the loader reads the linked file only). Usage: _anfs_config_shipped <file> [layer]
 _anfs_config_shipped() {
-  local line kind value name
-  _CF_S_NAMES=()
-  declare -gA _CF_S_VALUE=() _CF_S_KIND=()
-  [[ -f "$1" ]] || return 0
+  local line kind value name file="$1" layer="${2:-}"
+  if [[ -z "$layer" ]]; then
+    _CF_S_NAMES=()
+    declare -gA _CF_S_VALUE=() _CF_S_KIND=() _CF_S_FILE=() _CF_S_LAYER=()
+  fi
+  [[ -f "$file" ]] || return 0
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line#"${line%%[![:space:]]*}"}"
     kind=shipped
+    [[ -z "$layer" ]] || kind=layer
     if [[ "$line" == \#* ]]; then
       line="${line#\#}"
       kind=default
@@ -92,11 +104,80 @@ _anfs_config_shipped() {
     esac
     if [[ -z "${_CF_S_KIND[$name]:-}" ]]; then
       _CF_S_NAMES+=("$name")
-    elif [[ "${_CF_S_KIND[$name]}" == shipped || "$kind" == default ]]; then
+      [[ -z "$layer" ]] || _CF_S_LAYER[$name]="$layer"
+    elif [[ "${_CF_S_FILE[$name]}" != "$file" || "${_CF_S_KIND[$name]}" != default || "$kind" == default ]]; then
       continue
     fi
-    _CF_S_VALUE[$name]="$value" _CF_S_KIND[$name]="$kind"
-  done < "$1"
+    _CF_S_VALUE[$name]="$value" _CF_S_KIND[$name]="$kind" _CF_S_FILE[$name]="$file"
+  done < "$file"
+}
+
+# A path with . and .. taken out, as written (no link resolved), into REPLY (no fork)
+_anfs_config_norm() {
+  local part
+  local -a parts out=()
+  IFS=/ read -ra parts <<< "$1"
+  for part in ${parts[@]+"${parts[@]}"}; do
+    case "$part" in
+      "" | .) ;;
+      ..) (( ${#out[@]} == 0 )) || unset 'out[-1]' ;;
+      *) out+=("$part") ;;
+    esac
+  done
+  local IFS=/
+  REPLY="/${out[*]}"
+}
+
+# A tool's settings, every installed layer's (anfs-qw88): the linked <tool>.env first, then the same
+# file of each other installed layer of its package, read from the sources: ppm's record
+# installed/<alias>/<package>.yml says the layer is installed. Core's last, the others by alias. A
+# layer's file replaces core's whole when linked and may lack lines core's has; the names it lacks
+# are still settings (set, get, list), so what a tool declares does not depend on how current the
+# person's copy is. Precedence is the loader's (anfs_load_conf), unchanged. A shipped file that is
+# no link into the sources (protected, or a test's) is its own only.
+# Into _CF_S_* (_anfs_config_shipped). Usage: _anfs_config_layers <shipped file>
+_anfs_config_layers() {
+  local shipped="$1" target rel linked pkg rec alias core="" f
+  local -a lower=()
+  _CF_S_LINKED=""
+  _anfs_config_shipped "$shipped"
+  [[ -L "$shipped" ]] || return 0
+  _anfs_config_target "$shipped"; _anfs_config_norm "$REPLY"; target="$REPLY"
+  _anfs_config_norm "$ANFS_SOURCES_HOME"
+  [[ "$target" == "$REPLY"/*/packages/*/home/* ]] || return 0
+  rel="${target#"$REPLY"/}"
+  linked="${rel%%/*}" rel="${rel#*/packages/}"
+  pkg="${rel%%/*}" rel="${rel#*/}"
+  for rec in "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"/*/"$pkg.yml"; do
+    alias="${rec%/*}" alias="${alias##*/}"
+    [[ "$alias" != "$linked" ]] || continue
+    f="$ANFS_SOURCES_HOME/$alias/packages/$pkg/$rel"
+    [[ -f "$f" && -f "$rec" ]] || continue
+    if [[ "$alias" == core ]]; then core="$f"; else lower+=("$alias"); fi
+  done
+  [[ -z "$core" ]] || lower+=(core)
+  for alias in ${lower[@]+"${lower[@]}"}; do
+    _anfs_config_shipped "$ANFS_SOURCES_HOME/$alias/packages/$pkg/$rel" "$alias/$pkg"
+  done
+  _CF_S_LINKED="$linked/$pkg"
+}
+
+# One line on stderr when the linked file lacks names a lower layer declares (after
+# _anfs_config_layers): which layer's, and which names. Not an error: they are listed from there.
+_anfs_config_lacking() {
+  local name shipped="$1" layer
+  local -A by=()
+  local -a order=()
+  for name in ${_CF_S_NAMES[@]+"${_CF_S_NAMES[@]}"}; do
+    layer="${_CF_S_LAYER[$name]:-}"
+    [[ -n "$layer" ]] && ! anfs_conf_env_only "$name" || continue
+    [[ -n "${by[$layer]+x}" ]] || order+=("$layer")
+    by[$layer]+="${by[$layer]:+ }$name"
+  done
+  (( ${#order[@]} )) || return 0
+  local msg=""
+  for layer in "${order[@]}"; do msg+="${msg:+; }$layer declares: ${by[$layer]}"; done
+  anfs_note "$(anfs_display "$shipped") ($_CF_S_LINKED) lacks settings $msg (listed from there)"
 }
 
 # True when <name> came from the environment the tool started in: exported, and not by the loader
@@ -116,7 +197,7 @@ _anfs_config_collect() {
   _CF_NAMES=() _CF_VALUES=() _CF_FROM=() _CF_FILES=() _CF_DECLARED=()
   _anfs_conf_dir "$tool"; dir="$REPLY"
   shipped="$dir/$tool.env" local_file="$dir/$tool.local.env"
-  _anfs_config_shipped "$shipped"
+  _anfs_config_layers "$shipped"
   names=(${_CF_S_NAMES[@]+"${_CF_S_NAMES[@]}"})
   _anfs_conf_parse "$local_file"
   for i in "${!_ANFS_CONF_NAMES[@]}"; do
@@ -136,7 +217,7 @@ _anfs_config_collect() {
       _CF_VALUES+=("$REPLY") _CF_FROM+=(local) _CF_FILES+=("$local_file")
     else
       anfs_conf_expand "${_CF_S_VALUE[$name]}"
-      _CF_VALUES+=("$REPLY") _CF_FROM+=("${_CF_S_KIND[$name]}") _CF_FILES+=("$shipped")
+      _CF_VALUES+=("$REPLY") _CF_FROM+=("${_CF_S_KIND[$name]}") _CF_FILES+=("${_CF_S_FILE[$name]}")
     fi
   done
   # The job switch: shown, never read from a file (units/config.md, decision 3)
@@ -195,7 +276,7 @@ cmd_config_list() {
     for t in "${tools[@]}"; do
       _anfs_config_collect "$t"
       for i in "${!_CF_NAMES[@]}"; do
-        [[ "${_CF_FROM[$i]}" != env ]] || continue
+        [[ "${_CF_FROM[$i]}" != env && "${_CF_FROM[$i]}" != layer ]] || continue
         # an empty default sets nothing: the tool's own default is the same, and unset stays unset
         [[ "${_CF_FROM[$i]}" != default || -n "${_CF_VALUES[$i]}" ]] || continue
         _anfs_config_sq "${_CF_VALUES[$i]}"
@@ -208,6 +289,7 @@ cmd_config_list() {
   local ANFS_TABLE_FLEX="${ANFS_TABLE_FLEX:-VALUE}"
   for t in "${tools[@]}"; do
     _anfs_config_collect "$t"
+    _anfs_conf_dir "$t"; _anfs_config_lacking "$REPLY/$t.env"
     for i in "${!_CF_NAMES[@]}"; do
       anfs_row "${_CF_NAMES[$i]}" "${_CF_VALUES[$i]}" "${_CF_FROM[$i]}" "$t" "${_CF_FILES[$i]}"
     done
@@ -236,7 +318,8 @@ cmd_config_get() {
   _anfs_config_collect "$CLI_TOOL"
   if [[ "$1" == ANFS_WORK && "$CLI_TOOL" == anfs ]] && ! [[ -v ANFS_WORK ]]; then return 1; fi
   _anfs_config_declared "$1"
-  # a documented default that is empty is no value
+  # a documented default that is empty is no value; a lower layer's active line is none either
+  [[ "${_CF_FROM[$REPLY]}" != layer ]] || return 1
   [[ "${_CF_FROM[$REPLY]}" != default || -n "${_CF_VALUES[$REPLY]}" ]] || return 1
   printf '%s\n' "${_CF_VALUES[$REPLY]}"
 }
@@ -378,13 +461,13 @@ cmd_config_unset() {
   ! declare -F anfs_config_changed >/dev/null || anfs_config_changed "$@"
 }
 
-# --- Completion: the shipped file read, no fork -------------------------------------------------
+# --- Completion: the shipped files read, no fork -------------------------------------------------
 
 # The settings the tool declares, each followed by <suffix>
 _anfs_config_complete() {
   local name
   _anfs_conf_dir "$CLI_TOOL"
-  _anfs_config_shipped "$REPLY/$CLI_TOOL.env"
+  _anfs_config_layers "$REPLY/$CLI_TOOL.env"
   for name in ${_CF_S_NAMES[@]+"${_CF_S_NAMES[@]}"}; do
     anfs_conf_env_only "$name" || printf '%s%s\n' "$name" "$1"
   done

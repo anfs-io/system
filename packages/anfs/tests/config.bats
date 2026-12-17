@@ -302,3 +302,103 @@ t() {
   [ "$status" -eq 0 ]
   [ "$output" = "$pcm_out" ]
 }
+
+# --- Layers (anfs-qw88) ---------------------------------------------------------------------------
+# A layer's <tool>.env replaces core's whole when linked (core AGENTS.md "Configuration"), and may
+# lack lines core's has. The declared names are every installed layer's, core's included, read from
+# the sources: what the linked copy lacks is still a setting; list shows it and says so.
+
+# A source's package's shipped file, and its ppm record when <installed> is given.
+# Usage: layer <alias> <pkg> <tool> <installed:yes|no> (the file's text on stdin)
+layer() {
+  local d="$HOME/.local/share/anfs/sources/$1/packages/$2/home/.config/$3"
+  mkdir -p "$d"
+  cat > "$d/$3.env"
+  if [[ "$4" == yes ]]; then
+    mkdir -p "$HOME/.local/state/ppm/installed/$1"
+    printf 'version: 0.1.0\nfiles:\n  - ".config/%s/%s.env"\n' "$3" "$3" > "$HOME/.local/state/ppm/installed/$1/$2.yml"
+  fi
+}
+
+# Link ~/.config/<tool>/<tool>.env to <alias>'s copy, relative, as ppm links it
+link_layer() {
+  rm -f "$CFG/$3/$3.env"
+  ln -s "../../.local/share/anfs/sources/$1/packages/$2/home/.config/$3/$3.env" "$CFG/$3/$3.env"
+}
+
+xdg() {
+  t XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
+    XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" "$@"
+}
+
+@test "layers: a name core declares and the linked layer's copy lacks is a setting: set, get, list" {
+  layer core fake fake yes <<'EOF2'
+#FAKE_X=120
+#FAKE_CORE=core-default
+FAKE_ACTIVE=7
+EOF2
+  layer me fake fake yes <<'EOF2'
+# the person's copy, older than core's
+#FAKE_X=60
+EOF2
+  layer other fake fake no <<'EOF2'
+#FAKE_OTHER=1
+EOF2
+  link_layer me fake fake
+  xdg fake config list
+  [ "$status" -eq 0 ]
+  # the linked copy's value wins; core's names follow, core's commented one a default, its active one
+  # FROM layer (nothing loads it: the linked copy is the one read)
+  [[ "$output" == *"$(printf 'FAKE_X\t60\tdefault\tfake')"* ]]
+  [[ "$output" == *"$(printf 'FAKE_CORE\tcore-default\tdefault\tfake')"* ]]
+  [[ "$output" == *"$(printf 'FAKE_ACTIVE\t7\tlayer\tfake')"* ]]
+  # one line says the copy lacks core's names; a source not installed contributes nothing
+  [[ "$output" == *"fake.env (me/fake) lacks settings core/fake declares: FAKE_CORE FAKE_ACTIVE"* ]]
+  [[ "$output" != *FAKE_OTHER* ]]
+  xdg fake config get FAKE_CORE
+  [ "$status" -eq 0 ] && [ "$output" = core-default ]
+  xdg fake config get FAKE_ACTIVE
+  [ "$status" -eq 1 ] && [ -z "$output" ]
+  xdg fake config set FAKE_CORE=mine
+  [ "$status" -eq 0 ]
+  grep -qx 'FAKE_CORE=mine' "$CFG/fake/fake.local.env"
+  xdg fake config list --from=local
+  [[ "$output" == *"$(printf 'FAKE_CORE\tmine\tlocal\tfake')"* ]]
+  xdg fake config set FAKE_OTHER=1
+  [ "$status" -eq 64 ]
+  # completion offers core's names too
+  xdg fake __complete config set ''
+  [[ "$output" == *FAKE_CORE=* ]]
+  # --export leaves out what nothing loads
+  xdg fake config list --export
+  [[ "$output" != *FAKE_ACTIVE* ]]
+}
+
+@test "layers: anfs config set ANFS_REPORT_TO works when the person's anfs.env lacks it" {
+  layer core anfs anfs yes < "$PKGS/anfs/home/.config/anfs/anfs.env"
+  layer me anfs anfs yes <<'EOF2'
+ANFS_QUIET_SKIPPED_REPOS=true
+EOF2
+  link_layer me anfs anfs
+  xdg anfs config set "ANFS_REPORT_TO=~/reports.md"
+  [ "$status" -eq 0 ]
+  grep -qx 'ANFS_REPORT_TO=~/reports.md' "$CFG/anfs/anfs.local.env"
+  xdg anfs config get ANFS_REPORT_TO
+  [ "$output" = "$HOME/reports.md" ]
+  xdg anfs config list
+  [[ "$output" == *"anfs.env (me/anfs) lacks settings core/anfs declares:"*ANFS_REPORT_TO* ]]
+}
+
+@test "layers: a linked copy that lacks nothing says nothing" {
+  layer core fake fake yes <<'EOF2'
+#FAKE_X=120
+EOF2
+  layer me fake fake yes <<'EOF2'
+#FAKE_X=60
+#FAKE_MINE=1
+EOF2
+  link_layer me fake fake
+  xdg fake config list
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'FAKE_X\t60\tdefault\tfake\nFAKE_MINE\t1\tdefault\tfake')" ]
+}

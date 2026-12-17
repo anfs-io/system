@@ -1421,6 +1421,12 @@ Each tool owns its settings, beside its other config (`lib/anfs/paths.sh`, "Sett
 - **anfs's own** are `~/.config/anfs/anfs.env` and `anfs.local.env`: `ANFS_*` (what more than one
   tool shares: the sources' TTL, `ANFS_SKILLS_CLI_VERSION` for psm and wsm, the API's port) and
   Homebrew's `HOMEBREW_NO_AUTO_UPDATE`, `HOMEBREW_NO_ENV_HINTS`, which every tool runs brew with.
+- **A layer's `<tool>.env`** (the person's layer shipping its own anfs.env) replaces core's whole
+  when linked, and may lack lines core's has. What a tool declares is still every installed layer's
+  (ppm's records), core's included, read from the sources: `<tool> config set|get|list` know a
+  name the linked copy lacks (list: FROM `default` for a commented line, `layer` for an active one
+  nothing loads), and `config list` says in one line on stderr which names the copy lacks
+  (anfs-qw88). The loader still reads the linked file only.
 - **Precedence**: the environment, then `<tool>.local.env`, then `<tool>.env`, then the code's
   default. A variable already set is never overwritten, so `PCM_HEALTH_TIMEOUT=300 pcm up x` does
   what it says.
