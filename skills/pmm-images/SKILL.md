@@ -12,7 +12,7 @@ and it holds everything a build reads. Nothing is hidden in pmm except the last 
 ```
 images/<name>/
   image.yml                    what it is
-  preseed.cfg | kickstart.ks   an ISO root image's answer file (Debian | Fedora): required
+  preseed.cfg | kickstart.ks | answer.toml   an ISO root image's answer file (Debian | Fedora | Proxmox): required
   provision/*                  the steps, run in name order, each by its extension's provisioner
   files/                       copied to the guest for the steps
   test.sh                      what `pmm image test` runs
@@ -66,6 +66,15 @@ one by copying an image of the same distro and changing the copy:
 `image new` writes to the local source; `--source <alias>` writes into a source's clone instead.
 It refuses a directory that exists (exit 73).
 
+**A Proxmox VE root** (`distro: proxmox`, amd64 only; stack's `proxmox` is one) installs from
+Proxmox's ISO with an `answer.toml` (its automated installation). pmm embeds it, with pmm's own
+first-boot script (the user, its key, sudo, qemu-guest-agent, vmbr0 to dhcp, the no-subscription
+repositories), in a derived ISO (`proxmox-auto-install-assistant prepare-iso`, natively or in a
+podman/docker container) and boots that as a CD. Keep in the copy's `answer.toml`:
+`[first-boot] source = "from-iso"` (validate requires it), `reboot-mode = "power-off"`,
+`root-ssh-keys = ["${SSH_PUBKEY}"]`, and `[network] source = "from-dhcp"`. Builds need an amd64
+host with KVM; on a Mac only `validate` and `show` are of use.
+
 `from:` resolves like a dependency: to the same or a **lower**-priority source. An image in
 `user` may build on `core/debian-13`; `core` cannot build on yours.
 
@@ -75,7 +84,7 @@ It refuses a directory that exists (exit 73).
 description: One line on what it is       # not part of the build key
 from: debian-13                           # a child. A root has the next four instead:
 
-distro: debian                            # debian | fedora (qemu); macos (tart)
+distro: debian                            # debian | fedora | proxmox (qemu); macos (tart)
 arch: [arm64, amd64]
 cloud_image:                              # a cloud image root: releases in the catalog, per arch
   arm64: debian-13-generic@20261209-2687

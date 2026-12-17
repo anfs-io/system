@@ -4,7 +4,8 @@
 # A root image (no from:) is installed from its ISO: the kernel and initrd are read out of the ISO,
 # the rendered answer file (and the image's public key) are appended to the initrd as one more
 # cpio archive — the kernel unpacks every archive it is given — and the installer runs unattended
-# until it powers the VM off. A root from a distro's cloud image (cloud_image:) starts as a copy
+# until it powers the VM off. A Proxmox VE root (distro: proxmox) boots a derived ISO with its
+# answer embedded instead (proxmox.sh). A root from a distro's cloud image (cloud_image:) starts as a copy
 # of it, and every boot of it and of what is built on it has a NoCloud seed with pmm's login
 # (cloudinit.sh). A child image (from:) starts as a qcow2 overlay on its parent's build instead. Both then boot from disk, have each provision step run by its provisioner
 # (provision.sh), run pmm's finalize step, shut down, and are registered under a key hashing
@@ -49,6 +50,8 @@ _image_key() {
     elif [[ -z "$parent" ]]; then
       echo "iso $(iso_sha256 "$(img_iso_id "$id" "$arch")" "$arch")"
       f=$(img_answer_file "$id") && [[ -f "$f" ]] && echo "answer $(_sha256 < "$f")"
+      # a proxmox root's login is pmm's first-boot script, on its ISO
+      [[ "$(img_get "$id" .distro)" != proxmox ]] || echo "first-boot $(_sha256 < "$(proxmox_first_boot)")"
     elif [[ "$mode" == def ]]; then
       echo "parent-definition $pkey"
     else
@@ -210,6 +213,26 @@ _build_qemu() {
     qemu-img convert -q -O qcow2 "$src" "$BUILD_PART" || die "could not copy $(tilde "$src")"
     qemu-img resize -q "$BUILD_PART" "$size" || die "could not grow the disk to $size"
     efivars_new "$arch" "$vars"
+  elif [[ -z "$parent" && "$(img_distro "$id")" == proxmox ]]; then
+    # Proxmox VE: a derived ISO with the answer and pmm's first-boot script in it, booted as a CD
+    local piso
+    iso=$(iso_fetch "$id" "$arch")
+    tpl_load "$id" "$arch" "$sshkey.pub"
+    piso=$(proxmox_iso "$id" "$arch" "$iso" "$BUILD_W") || die "could not prepare the installer ISO"
+    disk_create "$BUILD_PART" "$size"
+    efivars_new "$arch" "$vars"
+    qemu_argv "$arch" "$cpus" "$mem" "$BUILD_PART" "$vars" "$port"
+    qemu_argv_cd "$piso"
+    qemu_argv_io "$console" "$logs/install.log" "$sock"
+    timeout=$(img_get "$id" .timeouts.install "$PMM_IMAGE_INSTALL_TIMEOUT")
+    echo "Installing proxmox ($(qemu_accel "$arch")); log: $(tilde "$logs/install.log")"
+    "${QEMU_ARGV[@]}" &
+    BUILD_PID=$!
+    echo "$BUILD_PID" > "$BUILD_W/pid"
+    _wait_installer "$BUILD_PID" "$timeout" "$logs/install.log" "$console" || rc=$?
+    BUILD_PID=""
+    [[ $rc -eq 0 ]] || die "the installer failed (exit $rc); see $(tilde "$logs/install.log")"
+    echo "Installed in $(( $(date +%s) - start ))s"
   elif [[ -z "$parent" ]]; then
     distro=$(img_distro "$id")
     iso=$(iso_fetch "$id" "$arch")

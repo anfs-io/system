@@ -13,6 +13,30 @@ v() { load_images; run cmd_image_validate "$@"; }
   [[ "$output" == *"local/d ok"* ]]
 }
 
+@test "proxmox: amd64 only, answer.toml with [first-boot] from the ISO; a non-amd64 host and no assistant are warnings" {
+  pve() {
+    image "$PMM_IMAGES_HOME/$1" "$(printf 'distro: proxmox\narch: [%s]\niso: {amd64: t-amd64, arm64: t-arm64}\nvars: {FQDN: pve.lab}' "$2")"
+    printf '[global]\nfqdn = "${FQDN}"\n%s\n' "$3" > "$PMM_IMAGES_HOME/$1/answer.toml"
+  }
+  pve good amd64 $'[first-boot]\nsource = "from-iso"'
+  PMM_HOST_ARCH=amd64 v good
+  echo "$output"
+  [ "$status" -eq 0 ]
+  pve arm arm64 $'[first-boot]\nsource = "from-iso"'
+  pve nofb amd64 ''
+  pve bad amd64 '[first-boot'
+  PMM_HOST_ARCH=arm64 v arm nofb bad
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"arch 'arm64': pmm builds proxmox for amd64 only"* ]]
+  [[ "$output" == *"[first-boot] source = \"from-iso\" is required"* ]]
+  [[ "$output" == *"answer.toml does not parse as TOML"* ]]
+  [[ "$output" == *"a proxmox image builds on an amd64 host only (this one is arm64)"* ]]
+  rm "$PMM_IMAGES_HOME/good/answer.toml"
+  v good
+  [[ "$output" == *"no answer file: a proxmox image installs with its own answer.toml"* ]]
+}
+
 @test "iso: an id per declared arch, in the catalog, with a pinned sha256; inline url and sha256 are gone" {
   printf -- '- {id: loose, url: https://x/l.iso, checksum_url: https://x/SHA256SUMS}\n' >> "$HOME/.config/anfs/isos.yml"
   image "$PMM_IMAGES_HOME/a" "distro: debian

@@ -36,6 +36,29 @@ _validate_cloud() {
   return 0
 }
 
+# A Proxmox VE root (proxmox.sh): amd64 only; answer.toml's [first-boot] runs pmm's script from
+# the ISO (else nothing gives pmm its login); what a build needs on this host, said as warnings
+_validate_proxmox() {
+  local id="$1" dir a fb
+  dir=$(img_dir "$id")
+  while IFS= read -r a; do
+    [[ "$(arch_norm "$a")" == amd64 ]] || _v_err "arch '$a': pmm builds proxmox for amd64 only"
+  done < <(img_list "$id" .arch)
+  if [[ -f "$dir/answer.toml" ]]; then
+    if ! yq -p toml -o json '.' "$dir/answer.toml" >/dev/null 2>&1; then
+      _v_err "answer.toml does not parse as TOML"
+    else
+      fb=$(yq -p toml -o yaml -r '.["first-boot"].source // ""' "$dir/answer.toml" 2>/dev/null)
+      [[ "$fb" == from-iso ]] ||
+        _v_err "answer.toml: [first-boot] source = \"from-iso\" is required: it runs pmm's login (the user, its key, sudo) on the installed system"
+    fi
+  fi
+  [[ "$(host_arch)" == amd64 ]] || _v_warn "a proxmox image builds on an amd64 host only (this one is $(host_arch))"
+  command -v proxmox-auto-install-assistant >/dev/null || command -v podman >/dev/null || command -v docker >/dev/null ||
+    _v_warn "a build needs proxmox-auto-install-assistant (Proxmox's apt repo), or podman or docker to run it in a container"
+  return 0
+}
+
 # Check one image, printing its problems; adds to V_ERRORS / V_WARNINGS
 validate_image() {
   local id="$1" dir yml backend from distro arch a f
@@ -71,15 +94,16 @@ validate_image() {
       while IFS= read -r arch; do
         _validate_cloud "$id" "$arch"
       done < <(img_arches "$id")
-      for f in preseed.cfg kickstart.ks; do
+      for f in preseed.cfg kickstart.ks answer.toml; do
         [[ ! -f "$dir/$f" ]] || _v_warn "$f is ignored: a cloud image is not installed (cloud_image:)"
       done
       [[ "$(yq -r 'has("vars")' "$yml")" != true ]] || _v_warn "vars: are an answer file's, and a cloud image has none"
     elif [[ "$backend" == qemu ]]; then
       case "$distro" in
         debian|fedora) ;;
-        "") _v_err "distro: is required (debian or fedora)" ;;
-        *) _v_err "distro '$distro' has no installer (debian or fedora)" ;;
+        proxmox) _validate_proxmox "$id" ;;
+        "") _v_err "distro: is required (debian, fedora or proxmox)" ;;
+        *) _v_err "distro '$distro' has no installer (debian, fedora or proxmox)" ;;
       esac
       while IFS= read -r arch; do
         _validate_iso "$id" "$arch"
@@ -103,7 +127,7 @@ validate_image() {
     fi
   fi
 
-  [[ -z "$from" ]] || for f in preseed.cfg kickstart.ks; do
+  [[ -z "$from" ]] || for f in preseed.cfg kickstart.ks answer.toml; do
     [[ ! -f "$dir/$f" ]] || _v_warn "$f is ignored on a from: image (its root's installed it)"
   done
   # Every file in provision/ is a step, and something has to run it: its provisioner is there,

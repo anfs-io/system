@@ -74,6 +74,7 @@ answer_name() {
   case "$1" in
     debian) echo preseed.cfg ;;
     fedora) echo kickstart.ks ;;
+    proxmox) echo answer.toml ;;
     *) return 1 ;;
   esac
 }

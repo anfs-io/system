@@ -221,7 +221,7 @@ show` lists it, `pmm image new` starts one.
 
 image.yml
   backend: qemu (default) | tart
-  distro: debian | fedora | macos
+  distro: debian | fedora | proxmox | macos
   arch: [arm64, amd64]
   iso: {<arch>: <id>}  (qemu, from an ISO) an id in the ISO catalog (`iso
                        catalog ls`), whose entry pins a sha256
@@ -251,10 +251,19 @@ image.yml
                        unless vars: sets it
   timeouts: {install: 3600, ssh: 600}
 
-preseed.cfg | kickstart.ks
+preseed.cfg | kickstart.ks | answer.toml
   the answer file a root image installs with (required from an ISO; a from:
   image and a cloud image have none). ${VAR} is substituted, $${VAR} is a literal ${VAR}, a name neither
   vars: nor pmm sets is an error
+
+distro: proxmox (amd64 only)
+  Proxmox VE from Proxmox's ISO: answer.toml (its automated installation)
+  and pmm's first-boot script (the user, its key, sudo, qemu-guest-agent,
+  vmbr0 to dhcp, the no-subscription repositories) are embedded in a derived
+  ISO by proxmox-auto-install-assistant prepare-iso --fetch-from iso (natively
+  when installed, else in a throwaway podman or docker container), cached in
+  $PMM_CACHE_HOME/proxmox/ by their hash, and booted as a CD (-no-reboot).
+  answer.toml must have [first-boot] source = "from-iso". stack/proxmox is one
 
 provision/*
   the steps, run in name order after the install, each by the provisioner its

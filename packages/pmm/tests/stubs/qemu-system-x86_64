@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # --version: what nested_check reads (PMM_STUB_QEMU_VERSION)
 [[ "${1:-}" != --version ]] || { echo "QEMU emulator version ${PMM_STUB_QEMU_VERSION:-11.1.4}"; exit 0; }
-# The installer (-kernel) "powers off" at once; a disk boot runs until killed, as a VM would
+# The installer (-kernel, or a CD with -no-reboot) "powers off" at once; a disk boot runs until
+# killed, as a VM would
 echo "qemu-system-x86_64 $*" >> "$PMM_CALLS"
-for a; do [[ "$a" == -kernel ]] && exit "${PMM_STUB_INSTALL_RC:-0}"; done
+for a; do [[ "$a" == -kernel || "$a" == -no-reboot ]] && exit "${PMM_STUB_INSTALL_RC:-0}"; done
 for a; do
   if [[ "$a" == -daemonize ]]; then
     pidfile=""; prev=""

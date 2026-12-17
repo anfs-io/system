@@ -82,7 +82,7 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"  finalize"* ]]
   [[ "$output" != *"10-base.sh"* ]]
-  [ "$(cd "$PMM_LIB_DIR/defaults" && find . -type f)" = ./finalize.sh ]
+  [ "$(cd "$PMM_LIB_DIR/defaults" && find . -type f | sort | paste -sd' ' -)" = "./finalize.sh ./proxmox-first-boot.sh" ]
 }
 
 @test "build: the answer file and the key are injected into the initrd" {
@@ -97,6 +97,61 @@ setup() {
   grep -qx './preseed.cfg' "$T/members"
   grep -qx './pmm/authorized_keys' "$T/members"
   grep -q 'passwd/username string pmm' "$w/inject/preseed.cfg"
+}
+
+# A Proxmox VE root (proxmox.sh): the answer and pmm's first-boot script rendered, a derived ISO
+# made by the assistant (a stub here) and cached by their hash, booted as a CD with -no-reboot
+pve_image() {
+  image "$PMM_IMAGES_HOME/pve" "$(printf 'distro: proxmox\narch: [amd64]\niso: {amd64: t-amd64}\nvars: {FQDN: pve.lab}')"
+  printf '[global]\nfqdn = "${FQDN}"\nroot-ssh-keys = ["${SSH_PUBKEY}"]\n\n[first-boot]\nsource = "from-iso"\nordering = "network-online"\n' \
+    > "$PMM_IMAGES_HOME/pve/answer.toml"
+  mkdir -p "$T/pbin"
+  cat > "$T/pbin/proxmox-auto-install-assistant" <<'STUB'
+#!/usr/bin/env bash
+echo "assistant $*" >> "$PMM_CALLS"
+out=""; prev=""
+for a; do [[ "$prev" == --output ]] && out="$a"; prev="$a"; done
+[[ -z "$out" ]] || echo derived > "$out"
+STUB
+  chmod +x "$T/pbin/proxmox-auto-install-assistant"
+  PATH="$T/pbin:$PATH"
+  PMM_HOST_ARCH=amd64
+  echo iso > "$ANFS_ISO_HOME/b.iso"; sleep 1; echo "$SHA" > "$ANFS_ISO_HOME/b.iso.sha256"
+}
+
+@test "proxmox: a derived ISO (answer and first-boot script embedded), cached by their hash, booted as a CD with -no-reboot" {
+  pve_image
+  load_images
+  _build_cleanup() { :; }
+  run cmd_image_build pve
+  echo "$output"
+  [ "$status" -eq 0 ]
+  grep -q "assistant validate-answer .*/answer.toml" "$PMM_CALLS"
+  grep -q "assistant prepare-iso .*b.iso --fetch-from iso --answer-file .*/answer.toml --on-first-boot .*/first-boot.sh --output $PMM_CACHE_HOME/proxmox/[0-9a-f]*.iso.part" "$PMM_CALLS"
+  iso=$(ls "$PMM_CACHE_HOME"/proxmox/*.iso)
+  grep -q -- "-drive file=$iso,media=cdrom,readonly=on -boot order=d -no-reboot" "$PMM_CALLS"
+  not grep -q -- '-kernel' "$PMM_CALLS"
+  # rendered: the answer's variables, the script's user and key
+  w="$PMM_STATE_HOME/build/pve-amd64"
+  grep -qx 'fqdn = "pve.lab"' "$w/answer.toml"
+  grep -q "useradd -m -s /bin/bash 'pmm'" "$w/first-boot.sh"
+  grep -q "ssh-ed25519 AAAAstub pmm" "$w/first-boot.sh"
+  # the next build of another key reuses the ISO: the answer and script are the same
+  : > "$PMM_CALLS"
+  echo 'build: {cpus: 8}' >> "$PMM_IMAGES_HOME/pve/image.yml"
+  run cmd_image_build pve
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"(cached)"* ]]
+  not grep -q assistant "$PMM_CALLS"
+}
+
+@test "proxmox: the build key has pmm's first-boot script; an answer change makes another ISO" {
+  pve_image
+  load_images
+  k1=$(build_key local/pve amd64)
+  echo '# changed' >> "$PMM_IMAGES_HOME/pve/answer.toml"
+  [ "$(build_key local/pve amd64)" != "$k1" ]
+  grep -q '_sha256 < "$(proxmox_first_boot)"' "$PMM_LIB_DIR/build.sh"
 }
 
 @test "build: a failing installer keeps the previous build and leaves no partial disk" {

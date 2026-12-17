@@ -744,7 +744,7 @@ images/<name>/
   image.yml       backend (qemu|tart), distro, arch, iso.<arch> | cloud_image.<arch>: <catalog id>
                   | from: <image> | base,
                   user, vars, build: {cpus, memory, disk}, machine:
-  preseed.cfg | kickstart.ks   an ISO root image's answer file (${VAR} templated): required
+  preseed.cfg | kickstart.ks | answer.toml   an ISO root image's answer file (${VAR} templated): required
   provision/*     the steps, in name order after the install, each run by the provisioner its
                   extension names: 10-base.sh (a script, as root in the guest), 50-toolkit.anfs
   files/          copied to the guest for the steps
@@ -752,8 +752,20 @@ images/<name>/
   README.md       what the image is for and what a machine gets
 ```
 
+- **A Proxmox VE root** (`distro: proxmox`, `lib/pmm/proxmox.sh`, anfs-6do3; stack's `proxmox`).
+  Proxmox's installer reads no answer from the initrd: pmm renders `answer.toml` and its own
+  `defaults/proxmox-first-boot.sh` (the user, its key, passwordless sudo, qemu-guest-agent, vmbr0
+  to dhcp, the no-subscription repositories: pmm's login, as a seed is a cloud image's), and
+  `proxmox-auto-install-assistant prepare-iso --fetch-from iso --on-first-boot` embeds both in a
+  derived ISO, cached in `$PMM_CACHE_HOME/proxmox/<key>.iso` (the ISO's pinned sum, the rendered
+  answer and script). The assistant runs natively when installed, else in a throwaway podman or
+  docker container of Debian trixie with Proxmox's repo (its archive key checked by sha512). The
+  ISO boots as a CD (`-boot order=d -no-reboot`); the installer powers off (answer.toml's
+  `reboot-mode = "power-off"`). The first-boot script is in the build key. `validate`: amd64
+  only, `[first-boot] source = "from-iso"` required; an arm64 host and no assistant or container
+  runtime are warnings. Not yet built on a real host (anfs-6do3's log).
 - **The directory is complete.** Everything a build reads is in it, as in a pcm service
-  directory, except `lib/pmm/defaults/finalize.sh`, which is pmm's so that no image can skip it.
+  directory, except `lib/pmm/defaults/finalize.sh` (and a proxmox root's first-boot script), which is pmm's so that no image can skip it.
   pmm ships no answer file, no step and no test: a root image has its own answer file or fails
   `validate`, and a new root for a distro that has one starts as a copy of it (`image new
   --copy`). `test.sh` is the image's, else the nearest up its `from:` chain; with none,
