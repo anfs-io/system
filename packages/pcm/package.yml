@@ -1,4 +1,4 @@
-version: 0.17.0
+version: 0.17.1
 author: rjayroach
 description: The container manager (pcm), podman compose services with their config
 depends:

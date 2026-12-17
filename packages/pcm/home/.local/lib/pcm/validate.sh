@@ -162,7 +162,10 @@ check_volumes() {
 
     if in_list "$path" ${allowed[@]+"${allowed[@]}"}; then
       # On macOS sources live in the podman machine VM, so they can't be checked from here
-      if [[ "$OSTYPE" != darwin* && ! -e "$path" ]]; then
+      # One under the service's own volumes is pcm's to make: up creates it (ensure_mount_dirs)
+      # after validate, so missing on a first run is not an error (telemetry's default
+      # GRAFANA_DASHBOARDS_DIR, an allowed mount so a project's directory can replace it)
+      if [[ "$OSTYPE" != darwin* && ! -e "$path" ]] && ! under "$path" "$vols"; then
         if [[ "$path" == */podman.sock ]]; then
           v_error "$svc" "$where: podman API socket $path not found; enable it with: systemctl --user enable --now podman.socket"
         else

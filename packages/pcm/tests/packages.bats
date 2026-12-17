@@ -167,6 +167,22 @@ services:
   [[ "$output" == *"allowed mount '$T/nope/reader' ($T/nope/reader) does not exist"* ]]
 }
 
+@test "validate: a missing allowed mount under the service's own volumes is up's to make, not an error" {
+  OSTYPE=linux-gnu
+  define "$T/src/b/containers" ui "x-pcm:
+  allow_mounts:
+    - \${PCM_VOLUMES_HOME}/ui/dashboards
+services:
+  ui:
+    image: docker.io/library/alpine:3
+    volumes:
+      - \${PCM_VOLUMES_HOME}/ui/dashboards:/d:ro"
+  [ ! -e "$PCM_VOLUMES_HOME/ui/dashboards" ]
+  validate b/ui
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" != *"does not exist"* ]]
+}
+
 @test "remove: lets go of the packages the container claimed, and says so first" {
   manifest b "depends: [nats, anfsd]"
   load_sources
