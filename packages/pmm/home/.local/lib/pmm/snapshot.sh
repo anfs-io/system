@@ -210,8 +210,14 @@ snap_overlay() {
 # down for it instead, as before 0.18, for a clean disk. A tart machine, or a qemu one without a
 # QMP socket (or socat), is always stopped and started again.
 
-# True when <name> runs and can be snapshotted running
+# True when <name> runs and can be snapshotted running.
+# OFF unless PMM_SNAPSHOT_LIVE=1 (pmm 0.18.1, anfs-zi1pp): on node2 the running path corrupted
+# nested Proxmox guests' disks (after the transaction qemu read the moved disk's old filename,
+# which by then named the new empty overlay: writes between the previous layer and the snapshot
+# were dropped from the guest's view; pve2's root pool needed a rewind). Every snapshot stops the
+# machine again, as before 0.18, until the running path is fixed and proven on a real host.
 snap_live_ok() {
+  [[ "${PMM_SNAPSHOT_LIVE:-0}" == 1 ]] || return 1
   [[ "$(state_get "$1" .backend)" != tart ]] && mach_running "$1" && [[ -S "$(mach_sock "$1")" ]] &&
     command -v socat >/dev/null 2>&1
 }

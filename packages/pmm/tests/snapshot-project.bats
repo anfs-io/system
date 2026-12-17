@@ -9,6 +9,7 @@
 load helper
 
 setup() {
+  export PMM_SNAPSHOT_LIVE=1   # the running path is opt-in since 0.18.1 (anfs-zi1pp); these test it
   setup_pmm
   local q io
   q=$(type -ap qemu-img | grep -v "/tests/stubs/" | head -n 1 || true)
@@ -179,6 +180,10 @@ EOF
   grep -q '^qmp db.app cont' "$PMM_CALLS"
   grep -q '^qmp web.app cont' "$PMM_CALLS"
   mach_running app/web
+}
+
+@test "0.18.1: the running path is off unless PMM_SNAPSHOT_LIVE=1" {
+  grep -qF '[[ "${PMM_SNAPSHOT_LIVE:-0}" == 1 ]] || return 1' "$BATS_TEST_DIRNAME/../home/.local/lib/pmm/snapshot.sh"
 }
 
 @test "reset --all: every machine to the snapshot, the running ones stopped together and started in depends_on order" {
