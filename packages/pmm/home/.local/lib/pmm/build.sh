@@ -219,6 +219,7 @@ _build_qemu() {
     iso=$(iso_fetch "$id" "$arch")
     tpl_load "$id" "$arch" "$sshkey.pub"
     piso=$(proxmox_iso "$id" "$arch" "$iso" "$BUILD_W") || die "could not prepare the installer ISO"
+    [[ -f "$piso" ]] || die "the installer ISO is not a file: $piso"
     disk_create "$BUILD_PART" "$size"
     efivars_new "$arch" "$vars"
     qemu_argv "$arch" "$cpus" "$mem" "$BUILD_PART" "$vars" "$port"

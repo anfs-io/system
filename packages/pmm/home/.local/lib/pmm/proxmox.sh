@@ -43,7 +43,8 @@ proxmox_iso() {
   else
     mkdir -p "${out%/*}"
     echo "Preparing the installer ISO (proxmox-auto-install-assistant prepare-iso): $(tilde "$out")" >&2
-    proxmox_prepare "$iso" "$w" "$out.part" || { rm -f "$out.part"; return 1; }
+    # its output to stderr: this function's stdout is the ISO's path alone (the caller captures it)
+    proxmox_prepare "$iso" "$w" "$out.part" >&2 || { rm -f "$out.part"; return 1; }
     mv "$out.part" "$out"
   fi
   echo "$out"
