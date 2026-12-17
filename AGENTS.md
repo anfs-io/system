@@ -763,7 +763,7 @@ images/<name>/
   ISO boots as a CD (`-boot order=d -no-reboot`); the installer powers off (answer.toml's
   `reboot-mode = "power-off"`). The first-boot script is in the build key. `validate`: amd64
   only, `[first-boot] source = "from-iso"` required; an arm64 host and no assistant or container
-  runtime are warnings. Not yet built on a real host (anfs-6do3's log).
+  runtime are warnings. First built and tested on a real host (amd64 Debian 13, kvm nested) 2026-12-17 (anfs-6do3's log): the assistant runs with `--tmp` in the workspace (it writes beside its input otherwise, and the store is mounted read-only) and its output goes to stderr (`proxmox_iso`'s stdout is the path); pmm's ssh never sends the host's locale (`PMM_SSH_ENV`).
 - **The directory is complete.** Everything a build reads is in it, as in a pcm service
   directory, except `lib/pmm/defaults/finalize.sh` (and a proxmox root's first-boot script), which is pmm's so that no image can skip it.
   pmm ships no answer file, no step and no test: a root image has its own answer file or fails
