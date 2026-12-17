@@ -362,6 +362,13 @@ plugins: ui.plugin                          # packages' code it takes: their met
   `anfs_conf_read`, never sourced, nothing expanded), keyed by the name, so they apply to whichever
   source's definition of it runs. A directory with only `local.env` is settings, not a definition:
   it is in no list, shadows nothing and is not completed; a name resolves through the sources.
+- **One of each infrastructure service, shared** (pcm's reason to exist; the person,
+  2026-12-17): a service needing a database or a key-value store depends on the shared
+  `postgres` (`{database: <name>}`) and `valkey` (`{}`) through `x-pcm.depends_on` and turns
+  off any its image bundles; ingress is the proxy (`x-pcm.ingress`), traces go to `telemetry`.
+  Its own copy only when the upstream cannot run on the shared one (a version or an extension
+  bind cannot give), the person agreeing, under `## Not shared` in its README. The
+  `pcm-containers` skill has the rule and how.
 - **`x-pcm.depends_on` follows the dependency rule** ("Source Precedence"): a name resolves in the
   service's own origin or a lower-priority one (`dep_canon`, `lib/pcm/sources.sh`), bare or
   `source/name`; one only a higher origin has is a `validate` error that says so. A local service

@@ -9,6 +9,32 @@ pcm runs podman compose projects on a dev machine. Each **container definition**
 directory; pcm's CLI calls it a *service* (`pcm up <service>`). One definition can hold
 several compose services (twenty runs `server` and `worker`).
 
+## Shared infrastructure: use it, never bundle it
+
+This is why pcm exists: one of each infrastructure service per machine, not one per app.
+
+- **A service that needs a database or a key-value store uses the shared pcm ones**, through
+  `x-pcm.depends_on`: `postgres: {database: <name>}` (its own database, from postgres's `bind`)
+  and `valkey: {}` (its own logical db, from valkey's `bind`); it reads the `PCM_POSTGRES_*` and
+  `PCM_VALKEY_*` values bind injects. Never its own Postgres, Redis or Valkey compose service,
+  and never one bundled in its image.
+- **Turn the bundled ones off.** Leave the upstream compose file's `postgres`/`redis` services out.
+  An all-in-one ("omnibus") image that starts its own database or Redis inside has a setting
+  for it: find it in the upstream's docs for an external database and an external Redis (an
+  `enable = false` in its config, an `EXTERNAL_*`/`*_HOST` variable), set it, and point the app's
+  connection settings at the injected values.
+- **The same for the other shared infrastructure** the sources hold (`pcm list`): ingress and
+  TLS through the proxy (`x-pcm.ingress`, traefik), not an image's own Let's Encrypt or a second
+  proxy; traces to `telemetry` (OTLP), not a bundled Prometheus, Grafana or Jaeger (turn the
+  bundled monitoring off). Before writing a definition, look for a shared one that does what an
+  upstream service of the app does.
+- **The only exception:** the upstream cannot run against the shared one (it needs a major
+  version or an extension the shared one cannot give, and `bind` cannot be extended to give
+  it, e.g. a postgres `extensions=` setting), and the person agrees. Then the README says
+  which, why, and with what evidence, under a `## Not shared` heading. A version pin in the
+  upstream's own compose file is not that: check the upstream's documented requirements against
+  the shared version (penpot pins postgres 15 and runs on the shared 17).
+
 ## Where definitions live
 
 pcm reads definitions from **sources**, in priority order; a plain name resolves to the first
@@ -314,7 +340,10 @@ before varlock resolves.
 ## Workflow
 
 1. Create `<name>/` with `compose.yml` and `.env.schema`, plus `bind`/`unbind` and
-   `README.md` if needed.
+   `README.md` if needed. Its database, key-value store, ingress and telemetry are the shared
+   ones ("Shared infrastructure", above): no Postgres, Redis or Valkey of its own, in compose or
+   inside its image; anything not shared is under `## Not shared` in its README, with the
+   reason and the person's agreement.
 2. `cd <name> && varlock load --path .` to check the schema on its own.
 3. `pcm validate <name>`. Fix every error. Treat warnings (image VOLUMEs, host-port clashes with
    other definitions) as bugs unless there's a reason.
