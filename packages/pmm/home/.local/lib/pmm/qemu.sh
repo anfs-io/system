@@ -201,7 +201,20 @@ nested_check() {
 # name as its serial: the guest finds it at /dev/disk/by-id/virtio-<name>, whatever its order
 # Usage: qemu_argv_disks <name> <id>
 qemu_argv_disks() {
-  local n size fmt f
+  local n size fmt f i any=false
+  while IFS=$'\t' read -r n _; do [[ -z "$n" ]] || any=true; done < <(mach_disks "$2")
+  # The system disk boots first: SeaBIOS boots the first virtio disk by PCI slot, and the extra
+  # disks' -device lands before the system disk's -drive if=virtio, so pve1 booted its empty osd
+  # disk (anfs-whxu, node2). Unless media or a seed already gave it a bootindex, it gets 0 here.
+  if $any; then
+    for i in "${!QEMU_ARGV[@]}"; do
+      if [[ "${QEMU_ARGV[$i]}" == *",format=qcow2,if=virtio" && "${QEMU_ARGV[$((i - 1))]}" == -drive ]]; then
+        QEMU_ARGV[i]="${QEMU_ARGV[$i]%,if=virtio},if=none,id=disk0"
+        QEMU_ARGV+=(-device "virtio-blk-pci,drive=disk0,bootindex=0")
+        break
+      fi
+    done
+  fi
   while IFS=$'\t' read -r n size fmt; do
     [[ -n "$n" ]] || continue
     f=$(disk_file "$1" "$n" "$fmt")

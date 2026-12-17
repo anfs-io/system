@@ -158,7 +158,8 @@ kvm_param() { mkdir -p "$PMM_SYS_MODULE/$1/parameters"; echo "$2" > "$PMM_SYS_MO
   [ -f "$D/node/disk-tank.raw" ]
   # each a virtio disk with its name as the serial (/dev/disk/by-id/virtio-<name>), after the
   # machine's own disk
-  grep -q -- "file=$D/node/disk.qcow2,format=qcow2,if=virtio.* -drive file=$D/node/disk-osd.qcow2,format=qcow2,if=none,id=xdisk-osd -device virtio-blk-pci,drive=xdisk-osd,serial=osd -drive file=$D/node/disk-tank.raw,format=raw,if=none,id=xdisk-tank -device virtio-blk-pci,drive=xdisk-tank,serial=tank" "$PMM_CALLS"
+  # the system disk boots first (bootindex 0), whatever PCI slots the extra disks take
+  grep -q -- "file=$D/node/disk.qcow2,format=qcow2,if=none,id=disk0 .*-device virtio-blk-pci,drive=disk0,bootindex=0 -drive file=$D/node/disk-osd.qcow2,format=qcow2,if=none,id=xdisk-osd -device virtio-blk-pci,drive=xdisk-osd,serial=osd -drive file=$D/node/disk-tank.raw,format=raw,if=none,id=xdisk-tank -device virtio-blk-pci,drive=xdisk-tank,serial=tank" "$PMM_CALLS"
   echo data > "$D/node/disk-osd.qcow2"
   cli_call down node >/dev/null
   : > "$PMM_CALLS"
