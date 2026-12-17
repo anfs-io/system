@@ -166,7 +166,7 @@ in its prompt, and a listed choice whose label is an id.
 - MUST, when the tool installs things on someone's behalf, record who asked (`by:`, through
   `lib/anfs/record.sh`) and remove a thing only when nobody asks for it any more.
 
-### Claims: who asked (resources/05-records; tools stay stack-blind)
+### Claims: who asked (catalog/05-records; tools stay stack-blind)
 
 - MUST: a tool that installs things takes `--by <claim>` on `install` and `remove`, stores the label
   as given (default `manual`) and matches it as given on remove, dropping only that claim.

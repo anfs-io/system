@@ -19,15 +19,15 @@ whole stack — the toolchain, the database, the skills, the spaces — as a sin
 anfs src add git@github.com:lgat/lgat-anfs.git lgat
 anfs src update lgat
 anfs src install lgat      # its packages, containers, skills and spaces, in that order
-anfs install lgat/rails    # a stack: the resources its stacks/rails/stack.yml declares
+anfs install lgat/rails    # a stack: the definitions its stacks/rails/stack.yml declares
 ```
 
-Each tool still picks single resources on its own: `ppm install lgat/rails`,
+Each tool still picks single definitions on its own: `ppm install lgat/rails`,
 `pcm install lgat/postgres`, `wsm install lgat/tech`.
 
 Two ideas shape everything else:
 
-- **Your repo wins.** Sources are layered in priority order, and the layering is per resource
+- **Your repo wins.** Sources are layered in priority order, and the layering is per definition
   (per file, for packages), so you can override one thing from a shared repo without forking it.
 - **A machine is disposable.** Everything that makes a machine yours is committed somewhere, so a
   new one is a single install command away — and `anfs implode` takes one back to vanilla, which

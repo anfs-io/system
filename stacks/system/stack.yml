@@ -1,4 +1,4 @@
-version: 0.2.1
+version: 0.2.2
 description: The anfs toolkit itself, what install.sh installs and anfs implode removes
 # The base: the tools and the software they run on (pcm brings podman and varlock, psm node), and
 # no background process. Not pmm, pmm-network or qemu: those are `ppm install core/pmm` (or a stack
@@ -8,5 +8,5 @@ description: The anfs toolkit itself, what install.sh installs and anfs implode 
 # depends:), so `pcm up ui` here installs core/nats and core/anfsd with it.
 packages: [core/anfs, core/ppm, core/pcm, core/psm, core/wsm, core/podman, core/node, core/varlock]
 # The skills every host's agents need to work with anfs (linked from this source, live). Until a
-# package can ask for its own skills (resources/03-skills, step 5), the toolkit's stack asks.
+# package can ask for its own skills (catalog/03-skills, step 5), the toolkit's stack asks.
 skills: [core/anfs-bug-report, core/anfs-interactions]
