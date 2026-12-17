@@ -56,12 +56,13 @@ proxmox_prepare() {
   if command -v proxmox-auto-install-assistant >/dev/null; then
     proxmox-auto-install-assistant validate-answer "$w/answer.toml" &&
       proxmox-auto-install-assistant prepare-iso "$iso" --fetch-from iso \
-        --answer-file "$w/answer.toml" --on-first-boot "$w/first-boot.sh" --output "$out"
+        --answer-file "$w/answer.toml" --on-first-boot "$w/first-boot.sh" --tmp "$w" --output "$out"
     return
   fi
   rt=$(command -v podman || command -v docker) ||
     { warn "a proxmox image needs proxmox-auto-install-assistant (Proxmox's apt repo), or podman or docker to run it in a container"; return 1; }
-  # the store's ISO read where it is; the answer, the script and the result in <workdir>
+  # the store's ISO read where it is (read-only); the answer, the script, the assistant's
+  # temporary files (--tmp: by default it writes beside the input ISO) and the result in <workdir>
   "$rt" run --rm --network host -v "${iso%/*}:/in:ro" -v "$w:/work" "$PMM_PROXMOX_CONTAINER_IMAGE" bash -euc '
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -q >/dev/null && apt-get install -y -q ca-certificates curl >/dev/null
@@ -72,7 +73,7 @@ proxmox_prepare() {
     apt-get update -q >/dev/null && apt-get install -y -q proxmox-auto-install-assistant xorriso >/dev/null
     proxmox-auto-install-assistant validate-answer /work/answer.toml
     proxmox-auto-install-assistant prepare-iso "/in/$3" --fetch-from iso \
-      --answer-file /work/answer.toml --on-first-boot /work/first-boot.sh --output /work/out.iso
+      --answer-file /work/answer.toml --on-first-boot /work/first-boot.sh --tmp /work --output /work/out.iso
   ' _ "$PMM_PROXMOX_KEY_URL" "$PMM_PROXMOX_KEY_SHA512" "${iso##*/}" || return 1
   mv "$w/out.iso" "$out"
 }

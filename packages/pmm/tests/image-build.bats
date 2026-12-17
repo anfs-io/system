@@ -127,7 +127,7 @@ STUB
   echo "$output"
   [ "$status" -eq 0 ]
   grep -q "assistant validate-answer .*/answer.toml" "$PMM_CALLS"
-  grep -q "assistant prepare-iso .*b.iso --fetch-from iso --answer-file .*/answer.toml --on-first-boot .*/first-boot.sh --output $PMM_CACHE_HOME/proxmox/[0-9a-f]*.iso.part" "$PMM_CALLS"
+  grep -q "assistant prepare-iso .*b.iso --fetch-from iso --answer-file .*/answer.toml --on-first-boot .*/first-boot.sh --tmp .* --output $PMM_CACHE_HOME/proxmox/[0-9a-f]*.iso.part" "$PMM_CALLS"
   iso=$(ls "$PMM_CACHE_HOME"/proxmox/*.iso)
   grep -q -- "-drive file=$iso,media=cdrom,readonly=on -boot order=d -no-reboot" "$PMM_CALLS"
   not grep -q -- '-kernel' "$PMM_CALLS"
