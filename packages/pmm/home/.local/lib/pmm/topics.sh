@@ -202,6 +202,13 @@ A pmm.yml's top-level networks: are the project's own (the same settings),
 made with its machines and named <project>_<name>; `external: true` (and
 name:) names a host network instead (pmm help projects).
 
+A machine's networks: can change after it is made: its next `pmm up` (or
+`pmm install` with PMM_INSTALL=create) adds and removes interfaces, moves an
+address's reservation, and takes the definition's order, keeping each MAC it
+had; it says what it changed, a line per interface. `pmm validate` warns
+until then. Nothing is configured in the guest: it runs DHCP on every
+interface, and gets the reserved address from it.
+
 A machine with no networks has qemu's user-mode network: ssh and any ports:
 are forwarded on 127.0.0.1 only. The host setup networks need is one package:
 ppm install core/pmm-network.

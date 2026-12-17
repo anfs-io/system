@@ -317,6 +317,9 @@ cmd_up() {
     if ! mach_exists "$M_NAME"; then
       [[ "$(_def_backend "$M_ID")" != tart ]] || macos_limit "$M_NAME"
       machine_create "$M_NAME" "$M_ID"
+    else
+      # its interfaces: networks: changed since it was made (ifaces_sync), as disks: are
+      ifaces_sync "$M_NAME" "$M_ID"
     fi
     # the screen: the flag's, else the definition's gui:
     gui="$flag"

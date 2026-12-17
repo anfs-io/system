@@ -1098,6 +1098,17 @@ lab:
   libvirt under the machine's name (`virsh net-update ... ip-dhcp-host`). Nothing is configured in
   the guest, so **an image must run DHCP on every ethernet interface** (pmm's Debian default does:
   dhcpcd's service instead of ifupdown's one stanza).
+- **A made machine's interfaces follow its `networks:`**, as its `disks:` do (`mach_disks_ensure`):
+  at `up` of a stopped machine, and at `install` with `PMM_INSTALL=create`, `ifaces_sync`
+  (interfaces.sh) compares `state.yml` with the definition (`ifaces_drift`) and, when they differ,
+  gives back the reservations and records them again with `ifaces_record`, the old record as
+  `<old>`: a network added gets a new MAC and its reservation, one removed is dropped with its
+  reservation, an `ipv4_address` changed keeps the MAC and moves the reservation, and the order is
+  the definition's, each MAC kept. An address another machine holds is refused before anything
+  is given back. `up` prints a line per interface changed; `pmm validate` warns about each
+  difference ("applies at the next up"; "after pmm down" while it runs). pmm still configures
+  nothing in the guest: it runs DHCP on every interface and gets the new reservation from it (a
+  guest with a static address of its own does not move). A tart machine has no such interfaces.
 - **ssh goes to the first interface whose address pmm knows**, and that machine has no user-mode
   nic (`qemu_argv` with no port; `PMM_SSH_HOST` in ssh.sh). A machine whose interfaces are
   all bridged keeps the user-mode nic and its forwarded port; `pmm show` asks the guest agent for

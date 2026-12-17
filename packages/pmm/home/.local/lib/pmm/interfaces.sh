@@ -98,6 +98,16 @@ validate_networks() {
   [[ -z "$(mach_list "$id" .ports)" ]] || ! iface_known_address "$id" ||
     _v_warn "ports: are forwards on 127.0.0.1 for a machine with no network; this one is reached at its address"
   while IFS= read -r line; do [[ -z "$line" ]] || _v_err "$line"; done < <(net_host_problems)
+  # a made machine whose record no longer agrees: what its next up changes (ifaces_sync)
+  [[ "$V_ERRORS" -eq 0 ]] && ! mach_is_run "$id" || return 0
+  if mach_is_file "$id"; then name="${id#*/}"; else name=$(mach_named "$id"); fi
+  mach_exists "$name" && [[ "$(state_get "$name" .backend)" != tart ]] || return 0
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    if mach_running "$name"; then _v_warn "networks: $line, against $name's interfaces: applies at the next up after pmm down"
+    else _v_warn "networks: $line, against $name's interfaces: applies at the next up"
+    fi
+  done < <(ifaces_drift "$name" "$id")
   return 0
 }
 
@@ -169,6 +179,81 @@ ifaces_record() {
       yq -i '.interfaces += [{"network": strenv(NET), "bridge": strenv(BRIDGE), "mac": strenv(MAC)}]' "$f"
     [[ -z "$addr" ]] || ADDR="$addr" yq -i '.interfaces[-1].address = strenv(ADDR)' "$f"
   done < <(iface_defs "$id")
+}
+
+# An interface's address for a person: a bridged one's is the LAN's
+_iface_addr() { [[ "$1" == - ]] && echo "(from the LAN)" || echo "$1"; }
+
+# How a made machine's interfaces (its record) differ from its definition's networks:, one line
+# per interface ("added <net>", "removed <net>", "<net>: <old> -> <new>" for its address or MAC),
+# and "order: <net>, ..." when the networks both have are in another order. Nothing when they
+# agree. An address or MAC the definition leaves out is the one kept: no difference.
+# Usage: ifaces_drift <name> <id>
+ifaces_drift() {
+  local name="$1" id="$2" net addr mac _b
+  local -a defo=() oldo=() dcommon=() ocommon=()
+  local -A om=() oa=() dn=()
+  while IFS=$'\t' read -r net _b mac addr; do
+    [[ -n "$net" ]] || continue
+    oldo+=("$net") om[$net]="$mac" oa[$net]="$addr"
+  done < <(mach_ifaces "$name")
+  while IFS='|' read -r net addr mac; do
+    [[ -n "$net" ]] || continue
+    defo+=("$net") dn[$net]=1
+    if [[ -z "${om[$net]+x}" ]]; then echo "added $net${addr:+ $addr}"; continue; fi
+    dcommon+=("$net")
+    [[ -z "$addr" || "$addr" == "${oa[$net]}" ]] || echo "$net: $(_iface_addr "${oa[$net]}") -> $addr"
+    [[ -z "$mac" || "$mac" == "${om[$net]}" ]] || echo "$net: ${om[$net]} -> $mac"
+  done < <(iface_defs "$id")
+  for net in ${oldo[@]+"${oldo[@]}"}; do
+    if [[ -n "${dn[$net]:-}" ]]; then ocommon+=("$net")
+    else echo "removed $net$([[ "${oa[$net]}" == - ]] || echo " ${oa[$net]}")"
+    fi
+  done
+  [[ "${ocommon[*]:-}" == "${dcommon[*]:-}" ]] || echo "order: $(printf '%s\n' "${defo[@]}" | paste -sd, - | sed 's/,/, /g')"
+}
+
+# Bring a made machine's interfaces to its definition's, as disks: are at up (mach_disks_ensure):
+# a network added gets a MAC and its reservation, one removed gives its reservation back, an
+# address changed keeps the MAC and moves the reservation, and the order is the definition's,
+# each MAC kept. Says what it changed, a line per interface; nothing when the record agrees. The
+# guest is told nothing: it runs DHCP on every interface. Not for a running machine (its nics
+# are qemu's command line) or a tart one (it has none of pmm's).
+# Usage: ifaces_sync <name> <id>
+ifaces_sync() {
+  local name="$1" id="$2" old old_mac drift net _b mac addr was
+  [[ "$(state_get "$name" .backend)" != tart ]] || return 0
+  drift=$(ifaces_drift "$name" "$id")
+  [[ -n "$drift" ]] || return 0
+  old=$(mach_ifaces "$name") old_mac=$(state_get "$name" .mac)
+  # an address another machine holds is refused before anything is given back
+  while IFS='|' read -r net addr mac; do
+    [[ -n "$net" && -n "$addr" ]] || continue
+    was=$(awk -F'\t' -v n="$net" '$1 == n { print $4; exit }' <<< "$old")
+    [[ "$addr" != "$was" ]] || continue
+    ! grep -qx "$addr" <<< "$(net_addresses "$net")" ||
+      anfs_die_next "pmm network show $net" "$name: $addr on $net is another machine's"
+  done < <(iface_defs "$id")
+  ifaces_release "$name"
+  yq -i '.interfaces = []' "$(state_file "$name")"
+  ifaces_record "$name" "$id" "$old" "$old_mac"
+  # a line per interface changed: the record as it was against the record as it is
+  local new
+  new=$(mach_ifaces "$name")
+  while IFS=$'\t' read -r net _b mac addr; do
+    [[ -n "$net" ]] || continue
+    was=$(awk -F'\t' -v n="$net" '$1 == n { print $3 "\t" $4; exit }' <<< "$old")
+    if [[ -z "$was" ]]; then echo "$name: added $net $(_iface_addr "$addr") $mac"
+    elif [[ "$was" != "$mac"$'\t'"$addr" ]]; then
+      echo "$name: $net $(_iface_addr "${was#*$'\t'}") ${was%%$'\t'*} -> $(_iface_addr "$addr") $mac"
+    fi
+  done <<< "$new"
+  while IFS=$'\t' read -r net _b mac addr; do
+    [[ -n "$net" ]] || continue
+    awk -F'\t' -v n="$net" '$1 == n { f = 1 } END { exit !f }' <<< "$new" ||
+      echo "$name: removed $net $(_iface_addr "$addr") $mac"
+  done <<< "$old"
+  ! grep -q '^order: ' <<< "$drift" || echo "$name: interfaces in the definition's $(grep '^order: ' <<< "$drift")"
 }
 
 # Fill QEMU_NICS with a machine's interfaces, in order, and set IFACE_SSH to the address ssh

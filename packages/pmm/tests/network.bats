@@ -369,12 +369,122 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [ "$(yq -p json -r '.[] | select(.network == "myproject_back") | .status + " " + .machines' <<< "$output")" = "active myproject/a,myproject/b" ]
   run cli_call "network show" myproject_back
   [[ "$output" == *"Definition: the project myproject's (its pmm.yml's networks:)"* ]]
+  # a project's machine whose address changed: validate warns, up moves the reservation
+  sed -i.bak 's/10.30.0.5/10.30.0.20/' "$P/pmm.yml"
+  load_machines
+  run cli_call validate a
+  [[ "$output" == *"warning  networks: myproject_back: 10.30.0.5 -> 10.30.0.20, against myproject/a's interfaces: applies at the next up"* ]]
+  run cli_call up a
+  echo "$output"
+  [[ "$output" == *"myproject/a: myproject_back 10.30.0.5 "*" -> 10.30.0.20 "* ]]
+  grep -q "net-update $lv add ip-dhcp-host <host mac='.*' name='a.myproject' ip='10.30.0.20'/>" "$PMM_CALLS"
+  cli_call down a >/dev/null
   cli_call remove -y a >/dev/null
   net_installed myproject_back
   run cli_call remove -y b
   [[ "$output" == *"Removed network myproject_back"* ]]
   not net_installed myproject_back
   net_installed lan                       # a host network is not the project's to take away
+}
+
+@test "networks: changed on a made machine: a network added gets a MAC and its reservation at the next up, and validate says so first" {
+  lab
+  network ring "$(printf 'kind: nat\nsubnet: 10.41.0.0/24')"
+  machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks: [lab]')"
+  load_machines
+  PMM_INSTALL=create cli_call install nas >/dev/null
+  mac0=$(state_get nas '.interfaces[0].mac')
+  [ "$(state_get nas '.interfaces[0].address')" = 10.20.0.2 ]
+  machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks:\n  lab:\n    ipv4_address: 10.20.0.20\n  ring:\n    ipv4_address: 10.41.0.20')"
+  load_machines
+  run cmd_validate nas
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"warning  networks: lab: 10.20.0.2 -> 10.20.0.20, against nas's interfaces: applies at the next up"* ]]
+  [[ "$output" == *"warning  networks: added ring 10.41.0.20, against nas's interfaces: applies at the next up"* ]]
+  : > "$PMM_CALLS"
+  run cli_call up nas
+  echo "$output"
+  [ "$status" -eq 0 ]
+  mac1=$(state_get nas '.interfaces[1].mac')
+  [[ "$output" == *"nas: lab 10.20.0.2 $mac0 -> 10.20.0.20 $mac0"* ]]
+  [[ "$output" == *"nas: added ring 10.41.0.20 $mac1"* ]]
+  [ "$(state_get nas '.interfaces | length')" -eq 2 ]
+  [ "$(state_get nas '.interfaces[0].mac')" = "$mac0" ]          # the MAC is kept
+  [ "$(state_get nas '.interfaces[1].network + " " + .interfaces[1].address + " " + .interfaces[1].bridge')" = "ring 10.41.0.20 pmm-ring" ]
+  mac_ok "$mac1"
+  [ "$mac1" != "$mac0" ]
+  [ "$(net_status ring)" = active ]                     # installed on the way
+  grep -q "net-update pmm-lab delete ip-dhcp-host <host mac='$mac0' name='nas' ip='10.20.0.2'/>" "$PMM_CALLS"
+  grep -q "net-update pmm-lab add ip-dhcp-host <host mac='$mac0' name='nas' ip='10.20.0.20'/>" "$PMM_CALLS"
+  grep -q "net-update pmm-ring add ip-dhcp-host <host mac='$mac1' name='nas' ip='10.41.0.20'/>" "$PMM_CALLS"
+  line=$(grep "machines/nas/disk.qcow2" "$PMM_CALLS" | grep qemu-system | tail -n1)
+  [[ "$line" == *"br=pmm-lab -device virtio-net-pci,netdev=net1,mac=$mac0 -netdev bridge,id=net2,br=pmm-ring -device virtio-net-pci,netdev=net2,mac=$mac1"* ]]
+  run cmd_show nas
+  [[ "$output" == *$'\nInterfaces:\n  - lab 10.20.0.20 '"$mac0"$'\n  - ring 10.41.0.20 '"$mac1"* ]]
+  cli_call down nas >/dev/null
+  # agreeing now: nothing to say, nothing reserved again
+  run cmd_validate nas
+  [[ "$output" == *"0 error(s), 0 warning(s)"* ]]
+  : > "$PMM_CALLS"
+  run cli_call up nas
+  [[ "$output" != *"nas: "*" -> "* && "$output" != *"added"* ]]
+  not grep -q "ip-dhcp-host" "$PMM_CALLS"
+}
+
+@test "networks: changed on a made machine: one removed gives its reservation back; the order is the definition's, each MAC kept" {
+  lab
+  network ring "$(printf 'kind: nat\nsubnet: 10.41.0.0/24')"
+  machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks: [lab, ring]')"
+  load_machines
+  PMM_INSTALL=create cli_call install nas >/dev/null
+  mac0=$(state_get nas '.interfaces[0].mac') mac1=$(state_get nas '.interfaces[1].mac')
+  # the order changed: create (install) brings a stopped machine to its definition too
+  machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks: [ring, lab]')"
+  load_machines
+  run cmd_validate nas
+  [[ "$output" == *"warning  networks: order: ring, lab, against nas's interfaces"* ]]
+  PMM_INSTALL=create run cli_call install nas
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nas: interfaces in the definition's order: ring, lab"* ]]
+  [ "$(state_get nas '[.interfaces[] | .network + "=" + .mac] | join(" ")')" = "ring=$mac1 lab=$mac0" ]
+  [ "$(state_get nas '.interfaces[1].address')" = 10.20.0.2 ]
+  machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks: [ring]')"
+  load_machines
+  run cmd_validate nas
+  [[ "$output" == *"warning  networks: removed lab 10.20.0.2, against nas's interfaces: applies at the next up"* ]]
+  : > "$PMM_CALLS"
+  run cli_call up nas
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nas: removed lab 10.20.0.2 $mac0"* ]]
+  [ "$(state_get nas '[.interfaces[] | .network + "=" + .mac] | join(" ")')" = "ring=$mac1" ]
+  grep -q "net-update pmm-lab delete ip-dhcp-host <host mac='$mac0' name='nas' ip='10.20.0.2'/>" "$PMM_CALLS"
+  not grep -q "net-update pmm-lab add" "$PMM_CALLS"
+  [ -z "$(net_machines lab)" ]
+  # while it runs, validate says the change waits for a down
+  machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks: [ring, lab]')"
+  load_machines
+  run cmd_validate nas
+  [[ "$output" == *"added lab, against nas's interfaces: applies at the next up after pmm down"* ]]
+}
+
+@test "networks: changed on a made machine: an address another machine holds is refused, and nothing is given back" {
+  lab
+  machine "$PMM_MACHINES_HOME/a" "$(printf 'image: deb\nnetworks: {lab: {ipv4_address: 10.20.0.11}}')"
+  machine "$PMM_MACHINES_HOME/b" "$(printf 'image: deb\nnetworks: [lab]')"
+  load_machines
+  PMM_INSTALL=create cli_call install a b >/dev/null
+  machine "$PMM_MACHINES_HOME/b" "$(printf 'image: deb\nnetworks: {lab: {ipv4_address: 10.20.0.11}}')"
+  load_machines
+  : > "$PMM_CALLS"
+  run cli_call up b
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"b: 10.20.0.11 on lab is another machine's"* ]]
+  [ "$(state_get b '.interfaces[0].address')" = 10.20.0.2 ]
+  not grep -q "ip-dhcp-host" "$PMM_CALLS"
 }
 
 @test "implode takes the networks with it" {

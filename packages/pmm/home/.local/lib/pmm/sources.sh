@@ -201,7 +201,9 @@ cmd_install() {
     create)
       for arg in "${machines[@]}"; do
         mach_find "$arg"
-        mach_exists "$M_NAME" || machine_make "$M_NAME" "$M_ID"
+        if ! mach_exists "$M_NAME"; then machine_make "$M_NAME" "$M_ID"
+        elif ! mach_running "$M_NAME"; then ifaces_sync "$M_NAME" "$M_ID"
+        fi
       done ;;
     up) cli_call up "${machines[@]}" ;;
   esac
