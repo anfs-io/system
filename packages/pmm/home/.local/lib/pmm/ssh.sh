@@ -8,12 +8,19 @@
 
 PMM_SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
               -o ConnectTimeout=10 -o BatchMode=yes -o IdentitiesOnly=yes)
+# ssh run without the host's locale: ssh_config's default SendEnv LANG LC_* would pass it (and an
+# -o SendEnv=-... cannot clear it: ssh_config is read after the command line), a guest lacks it
+# (en_SG.UTF-8), and perl's "Setting locale failed" then lands in what a step or test.sh captures
+# (anfs-6do3, node2). SendEnv sends only variables that are set.
+PMM_SSH_ENV=(env -u LANG -u LANGUAGE -u LC_ALL -u LC_CTYPE -u LC_MESSAGES -u LC_NUMERIC -u LC_TIME
+             -u LC_COLLATE -u LC_MONETARY -u LC_ADDRESS -u LC_IDENTIFICATION -u LC_MEASUREMENT
+             -u LC_NAME -u LC_PAPER -u LC_TELEPHONE)
 
 # Usage: pmm_ssh <key> <port> <user> [ssh args / remote command...]
 pmm_ssh() {
   local key="$1" port="$2" user="$3"
   shift 3
-  ssh "${PMM_SSH_OPTS[@]}" -i "$key" -p "$port" "$user@${PMM_SSH_HOST:-127.0.0.1}" "$@"
+  "${PMM_SSH_ENV[@]}" ssh "${PMM_SSH_OPTS[@]}" -i "$key" -p "$port" "$user@${PMM_SSH_HOST:-127.0.0.1}" "$@"
 }
 
 # Wait until sshd answers with its banner (a TCP connect alone is not enough: user-mode
@@ -84,7 +91,7 @@ PUSH
 # Usage: guest_ssh_qemu <dir> <key> <port> <user>
 guest_ssh_qemu() {
   local host="${PMM_SSH_HOST:-127.0.0.1}"
-  guest_ssh "$1" "sudo -n" "$host" "$3" "$4" "$2" ssh "${PMM_SSH_OPTS[@]}" -i "$2" -p "$3" "$4@$host"
+  guest_ssh "$1" "sudo -n" "$host" "$3" "$4" "$2" "${PMM_SSH_ENV[@]}" ssh "${PMM_SSH_OPTS[@]}" -i "$2" -p "$3" "$4@$host"
 }
 
 # The guest's own poweroff (for qemu_stop); the connection drops, so its status is ignored
