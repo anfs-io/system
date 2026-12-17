@@ -170,6 +170,15 @@ filed by it). No SPEC: the space around .; a prefix: SPACE STATUS ID rows
 (STATUS ok, no id, invalid id, duplicate id; with --new kept, new, not written)" \
   --opt "--new: Write an id into each space SPEC names that has none (never changes one); an installed one's coordinator policy is recorded too" \
   --arg "[spec]" --table "SPACE:space STATUS:status ID:id"
+cli_cmd validate "Check space.yml against its schema
+
+Check each space.yml SPEC names (none: the space at .) against its schema
+(~/.local/share/wsm/space.schema.yml): a row per finding, naming the field,
+with the schema's description; ok when there is none. Errors are what wsm
+refuses or the schema does not allow; warnings, what is kept and read as none
+or not read at all. anfsd's keys are anfsd's (anfs agents rules). Exit 1 on
+an error" --arg "[spec]" --example "wsm validate lgat/" \
+  --table "SPACE:space LEVEL:level FIELD:field MESSAGE:message :description"
 anfs_events_cli "the space around . (no SPEC), or the spaces SPEC names: an id
 is that space, x/ the subtree"
 cli_group lease "Leases: a role held in a space by one process at a time
@@ -285,6 +294,11 @@ space is not linked.
 depends:, files:, a repository's ref:, a directory link (docs/) and
 platforms: went in wsm 0.17 (no space used them): a space.yml that has one
 is invalid, its error naming what to do instead.
+
+Every key, anfsd's too, is declared in space.yml's schema
+(~/.local/share/wsm/space.schema.yml: JSON Schema in YAML, each field's
+label, help, default and choices); wsm validate [SPEC] checks a space.yml
+against it.
 
 Nothing is recorded: list reads the state off the links (ok, partial with
 what is missing, wrong, in the way or left over, or not in the source).
@@ -1949,11 +1963,11 @@ _context() {
 # The space at the current directory, which must hold a space.yml: in the tree or in a source's
 # spaces/
 _spec_here() {
-  local here
-  [[ -f space.yml ]] || usage_err "wsm install SPEC... (no space.yml in the current directory)"
+  local here cmd="${1:-install}"
+  [[ -f space.yml ]] || usage_err "wsm $cmd SPEC... (no space.yml in the current directory)"
   here=$(_canon "$PWD") || here="$PWD"
   if ! _context "$here" || ! $CTX_SPACES; then
-    fail "$EX_NOTFOUND" "not inside a source's spaces/ or the spaces tree: wsm install SPEC"
+    fail "$EX_NOTFOUND" "not inside a source's spaces/ or the spaces tree: wsm $cmd SPEC"
   fi
   printf '%s\n' "$CTX_SRC${CTX_REL:+/$CTX_REL}"
 }
@@ -2434,6 +2448,233 @@ cmd_id() {
   for src in "${!touched[@]}"; do
     anfs_json_on || echo "commit it in $(_display "$(gitsrc_dir "$src")")"
   done
+  ! $failed
+}
+
+# --- space.yml's schema, and wsm validate (anfs-18cb) ---------------------------------------------
+#
+# The schema (~/.local/share/wsm/space.schema.yml, beside this script in the package) declares every
+# key of a space.yml once, for wsm validate and for the forms that will edit one (the terminal's,
+# the ui's). It is JSON Schema in YAML, read here with yq and bash alone, so only the part its
+# header names: type, enum, pattern, minLength, properties, additionalProperties: false, required,
+# items, and oneOf whose branches differ by type. A node marked x-wsm-check (wsm's own reader's:
+# manifest, coordinator, anfs, id), x-anfs-owner (anfsd's) or deprecated is not checked here, nor
+# anything below it: the reader that owns it says it, in its own words.
+
+# The schema's path: WSM_SCHEMA, else beside this script (its links followed: ppm links it into
+# ~/.local/bin, the schema into ~/.local/share/wsm)
+_schema_file() {
+  local f="${BASH_SOURCE[0]}" d l
+  if [[ -n "${WSM_SCHEMA:-}" ]]; then REPLY="$WSM_SCHEMA"; return 0; fi
+  while [[ -L "$f" ]]; do
+    l=$(readlink "$f")
+    if [[ "$l" == /* ]]; then f="$l"; else f="$(dirname "$f")/$l"; fi
+  done
+  d=$(cd -P "$(dirname "$f")" && pwd -P)
+  REPLY="${d%/bin}/share/wsm/space.schema.yml"
+}
+
+# The schema's nodes, by pattern (the path of a field in a space.yml, an item as [], so
+# repositories[].url): SCH_KNOWN, SCH_SKIP (checked elsewhere), SCH_DESC (its own, else the nearest
+# enclosing one's), SCH_TYPES (" string object": oneOf's types); by "<pattern>|<type>": SCH_ENUM,
+# SCH_PAT, SCH_MIN, SCH_REQ, SCH_PROPS (space-separated), SCH_CLOSED (additionalProperties: false)
+declare -A SCH_KNOWN=() SCH_SKIP=() SCH_DESC=() SCH_OWN=() SCH_TYPES=() SCH_ENUM=() SCH_PAT=() SCH_MIN=()
+declare -A SCH_REQ=() SCH_PROPS=() SCH_CLOSED=() SCH_GONE=() SCH_BDESC=()
+SCH_LOADED=false
+_schema_load() {
+  $SCH_LOADED && return 0
+  SCH_LOADED=true
+  local f p t en pat min req props addl chk own depr desc q
+  _schema_file; f="$REPLY"
+  [[ -f "$f" ]] || fail "$EX_UNAVAIL" "space.yml's schema is missing: $(_display "$f") (ppm install -f core/wsm)"
+  # Each node whose path is a schema position: (properties.<key> | items | oneOf.<i>)*
+  while IFS="$ANFS_US" read -r p br t en pat min req props addl chk own depr desc; do
+    p="${p:-@}"   # the file itself: @ (a subscript is never empty)
+    SCH_KNOWN[$p]=1
+    [[ -z "$chk$own" && "$depr" != true ]] || SCH_SKIP[$p]=1
+    [[ "$depr" != true ]] || SCH_GONE[$p]=1
+    # a oneOf branch's description is the branch's; the field's is its own
+    if [[ "$br" == true ]]; then SCH_BDESC["$p|$t"]="$desc"
+    elif [[ -n "$desc" ]]; then SCH_OWN[$p]="$desc"; fi
+    [[ -n "$t" ]] || continue
+    SCH_TYPES[$p]+=" $t" q="$p|$t"
+    SCH_ENUM[$q]="$en" SCH_PAT[$q]="$pat" SCH_MIN[$q]="$min" SCH_REQ[$q]="$req" SCH_PROPS[$q]="$props"
+    [[ "$addl" != false ]] || SCH_CLOSED[$q]=1
+  done < <(WSM_SEP="$ANFS_US" yq -r '
+    .. | select(tag == "!!map") |
+    (path | .[] as $s ireduce ({"p": "", "m": "kw", "ok": true};
+      if .m == "kw" then
+        (if $s == "properties" then .m = "name" elif $s == "items" then .p = .p + "[]" elif $s == "oneOf" then .m = "idx" else .ok = false end)
+      elif .m == "name" then (.p = .p + (if .p == "" then "" else "." end) + $s | .m = "kw")
+      else .m = "kw" end)) as $w |
+    select($w.ok and $w.m == "kw") |
+    [$w.p, ((path | .[length - 2:] | .[0] // "") == "oneOf" | tostring), (.type // ""), ((.enum // []) | join(" ")), (.pattern // ""), ((.minLength // "") | tostring),
+     ((.required // []) | join(" ")), ((.properties // {}) | keys | join(" ")), (.additionalProperties | tostring),
+     (.["x-wsm-check"] // ""), (.["x-anfs-owner"] // ""), (.deprecated | tostring), (.description // "")] |
+    join(strenv(WSM_SEP))' "$f" | grep -v '^$')
+  # Each pattern's description: its own, else the nearest enclosing field's (not the file's)
+  for p in "${!SCH_KNOWN[@]}"; do
+    q="$p"
+    while [[ -z "${SCH_OWN[$q]:-}" && "$q" != @ ]]; do
+      if [[ "$q" == *"[]" ]]; then q="${q%\[\]}"
+      elif [[ "$q" == *.* ]]; then q="${q%.*}"
+      else q=@; fi
+    done
+    SCH_DESC[$p]="${SCH_OWN[$q]:-}"
+  done
+}
+
+# A type as a person says it: "a list"
+_schema_word() {
+  case "$1" in
+    string) REPLY="a string" ;; integer|number) REPLY="a number" ;; boolean) REPLY="true or false" ;;
+    array) REPLY="a list" ;; object) REPLY="a map" ;; *) REPLY="$1" ;;
+  esac
+}
+
+# Pattern <p>'s description (or <desc>, a branch's), its first sentence, as " (...)" for a message
+_schema_brief() {
+  local d="${2:-${SCH_DESC[$1]:-}}"
+  d="${d%%. *}" d="${d%.}"
+  REPLY="${d:+ ($d)}"
+}
+
+# Check the space.yml of each space <id>... against the schema (one yq for all of them): a finding
+# is a VAL row (_val_add)
+_schema_check() {
+  local id i disp p tag v keys jt t types want w k q f msg miss at pp
+  local -a files=() ids=()
+  local -A skip=()
+  _schema_load
+  for id in "$@"; do files+=("${SPACE_DIR[$id]}/space.yml") ids+=("$id"); done
+  [[ ${#files[@]} -gt 0 ]] || return 0
+  while IFS="$ANFS_US" read -r i disp p tag v keys; do
+    [[ "$i" =~ ^[0-9]+$ ]] || continue   # yq's --- between the files
+    id="${ids[$i]:-}"
+    [[ -n "$id" ]] || continue
+    [[ -n "$disp" ]] || disp=space.yml p=@
+    # below a node already said, or checked elsewhere: nothing more
+    [[ -z "${skip["$id|space.yml"]:-}" ]] || continue
+    q="$disp"
+    while [[ "$q" == *[.[]* ]]; do
+      if [[ "$q" == *"]" ]]; then q="${q%\[*}"; else q="${q%.*}"; fi
+      [[ -z "${skip["$id|$q"]:-}" ]] || continue 2
+    done
+    # a key the schema does not know was said by its parent
+    if [[ -z "${SCH_KNOWN[$p]:-}" || -n "${SCH_SKIP[$p]:-}" ]]; then skip["$id|$disp"]=1; continue; fi
+    case "$tag" in
+      '!!null') continue ;;
+      '!!str') jt=string ;; '!!int') jt=integer ;; '!!float') jt=number ;; '!!bool') jt=boolean ;;
+      '!!seq') jt=array ;; '!!map') jt=object ;; *) jt=string ;;
+    esac
+    types="${SCH_TYPES[$p]:-}" t=""
+    if [[ -n "$types" ]]; then
+      if [[ " $types " == *" $jt "* ]]; then t="$jt"
+      elif [[ "$jt" == integer && " $types " == *" number "* ]]; then t=number
+      else
+        want=""
+        for w in $types; do _schema_word "$w"; want+="${want:+ or }$REPLY"; done
+        _schema_word "$jt"; msg="is $REPLY: it takes $want"
+        _schema_brief "$p"
+        _val_add "$id" error "$disp" "$msg$REPLY" "${SCH_DESC[$p]:-}"
+        skip["$id|$disp"]=1
+        continue
+      fi
+    fi
+    q="$p|$t"
+    if [[ "$jt" == string || "$jt" == integer || "$jt" == number || "$jt" == boolean ]]; then
+      _schema_brief "$p" "${SCH_BDESC[$q]:-}"
+      if [[ -n "${SCH_ENUM[$q]:-}" && " ${SCH_ENUM[$q]} " != *" $v "* ]]; then
+        _val_add "$id" error "$disp" "$v is not one of ${SCH_ENUM[$q]// /, }$REPLY" "${SCH_DESC[$p]:-}"
+      elif [[ -n "${SCH_MIN[$q]:-}" ]] && (( ${#v} < ${SCH_MIN[$q]} )); then
+        _val_add "$id" error "$disp" "is empty$REPLY" "${SCH_DESC[$p]:-}"
+      elif [[ -n "${SCH_PAT[$q]:-}" ]] && ! [[ "$v" =~ ${SCH_PAT[$q]} ]]; then
+        _val_add "$id" error "$disp" "'$v' is not valid$REPLY" "${SCH_DESC[$p]:-}"
+      fi
+    elif [[ "$jt" == object ]]; then
+      at="$disp." pp="$p."
+      [[ "$p" != @ ]] || at="" pp=""
+      for k in ${SCH_REQ[$q]:-}; do
+        [[ " $keys " != *" $k "* ]] || continue
+        f="$pp$k"
+        _schema_brief "$f"
+        _val_add "$id" error "$at$k" "is required$REPLY" "${SCH_DESC[$f]:-}"
+      done
+      for k in $keys; do
+        f="$pp$k"
+        [[ -z "${SCH_KNOWN[$f]:-}" ]] || continue
+        if [[ -n "${SCH_CLOSED[$q]:-}" ]]; then
+          miss=""
+          for w in ${SCH_PROPS[$q]}; do [[ -n "${SCH_GONE[$pp$w]:-}" ]] || miss+="${miss:+, }$w"; done
+          _val_add "$id" error "$disp" "has no key $k (it takes $miss)" "${SCH_DESC[$p]:-}"
+        else
+          _val_add "$id" warning "$at$k" "not a key of space.yml: kept, wsm does not read it" ""
+        fi
+      done
+    fi
+  done < <(WSM_SEP="$ANFS_US" yq -r '
+    .. | [fileIndex,
+      (path | map(if tag == "!!int" then "[" + tostring + "]" else "." + . end) | join("") | sub("^\."; "")),
+      (path | map(if tag == "!!int" then "[]" else "." + . end) | join("") | sub("^\."; "")),
+      tag,
+      (if tag == "!!map" or tag == "!!seq" then "" else (tostring | sub("\n"; " ")) end),
+      (if tag == "!!map" then (keys | join(" ")) else "" end)] | join(strenv(WSM_SEP))' "${files[@]}" 2>/dev/null)
+}
+
+# A finding of wsm validate: <id> <level> <field> <message> <help>
+declare -A VAL_ROWS=()
+_val_add() { VAL_ROWS[$1]+=$(anfs_row "$1" "$2" "$3" "$4" "$5")$'\n'; }
+
+# `wsm validate [SPEC]`
+cmd_validate() {
+  local spec="${1:-}" id e f url path ref src why rows="" failed=false
+  [[ -n "$spec" ]] || spec=$(_spec_here validate)
+  _spec_ok "$spec"
+  _spaces_load
+  _files_load
+  _root_load
+  _specs_expand "$spec"
+  _ids_load
+  _meta_load "${EXPANDED[@]}"
+  _coord_load "${EXPANDED[@]}"
+  _schema_check "${EXPANDED[@]}"
+  for id in "${EXPANDED[@]}"; do
+    # the space's id, as wsm id says it
+    [[ "${SID_RC[$id]:-1}" != 2 ]] ||
+      _val_add "$id" error id "$id has an invalid id: '${SID_BAD[$id]}' (10 of a-z0-9)" "${SCH_DESC[id]:-}"
+    # the manifest's refusals, as wsm ls and install say them
+    _mf_plan "$id"
+    while IFS= read -r e; do
+      [[ -n "$e" ]] || continue
+      f="${e%%:*}"
+      if [[ ! "$f" =~ ^[a-z_]+$ || -z "${SCH_KNOWN[$f]:-}" ]]; then
+        if [[ "$e" == *link* ]]; then f=links; else f=space.yml; fi
+      fi
+      _val_add "$id" error "$f" "$e" "${SCH_DESC[$f]:-}"
+    done <<< "${MF_ERR[$id]:-}"
+    while IFS=$'\t' read -r e src why; do
+      [[ -n "$why" ]] || continue
+      _val_add "$id" warning links "invalid link in $id, skipped: $why (src: $src)" "${SCH_DESC[links]:-}"
+    done <<< "${MF_INVALID[$id]:-}"
+    # repositories that cannot be where they say, as install says it
+    while IFS= read -r url && IFS= read -r path && IFS= read -r ref; do
+      [[ -n "$path" ]] || continue
+      _repo_invalid "$id" "$path"
+      [[ -z "$REPLY" ]] || _val_add "$id" error repositories "invalid repository $id/$path: $REPLY" "${SCH_DESC[repositories]:-}"
+    done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
+    # coordinator: and anfs:, as wsm install and ls warn
+    _coord_parse "${CO_JSON[$id]:-}"
+    [[ -z "$CO_WARN" ]] || _val_add "$id" warning coordinator "$CO_WARN" "${SCH_DESC[coordinator]:-}"
+    _anfs_parse "$id"
+    [[ -z "$AN_WARN" ]] || _val_add "$id" warning anfs "$AN_WARN" "${SCH_DESC[anfs]:-}"
+    if [[ -z "${VAL_ROWS[$id]:-}" ]]; then
+      rows+=$(anfs_row "$id" ok "" "" "")$'\n'
+    else
+      rows+="${VAL_ROWS[$id]}"
+      [[ "${VAL_ROWS[$id]}" != *"$ANFS_US"error"$ANFS_US"* ]] || failed=true
+    fi
+  done
+  printf '%s' "$rows" | anfs_table
   ! $failed
 }
 

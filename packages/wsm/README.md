@@ -54,6 +54,7 @@ wsm comes with anfs (`core/wsm`, part of the base install), and `anfs src instal
 | `wsm remove [-y] SPEC...` | Asks, then unlinks installed spaces; cloned repos and your own files stay |
 | `wsm new [SOURCE/]PATH` | Creates a space in a source, with a new id; installs it when the space around it is installed |
 | `wsm id [SPEC] [--new]` | Prints a space's id (`id:` in its `space.yml`; no `SPEC`: the space around `.`; a prefix: `SPACE STATUS ID` rows, STATUS `ok`, `no id`, `invalid id` or `duplicate id`). `--new` writes one into each space `SPEC` names that has none, and never changes one. `wsm ls` notes `no id` and `duplicate id` |
+| `wsm validate [SPEC]` | Checks each `space.yml` `SPEC` names (none: the space at `.`) against its schema: `SPACE LEVEL FIELD MESSAGE`, a row per finding naming the field with the schema's description (`--json`: `description`, the whole of it), or `ok`. Errors are what wsm refuses (the manifest's, with `wsm ls`'s and install's words) or the schema does not allow; warnings, what is kept and read as `none` (`coordinator:`, `anfs:`) or not read at all (a key the schema does not know). Exit 1 on an error. "The schema" below |
 | `wsm events ls [SPEC...] [-f [--once]] [--type G] [--subject S] [--since D] [--by A] [--after ID]` | The event log of the space around `.`, or of the spaces `SPEC` names: `EVENT SUBJECT SPACE BY`, oldest first; `--json` the CloudEvent lines. `-f --once` waits for a match (lib/anfs/events.sh; AGENTS.md "Events") |
 | `wsm events ls ... --cursor FILE` | Reads from the log positions FILE holds and saves the ones reached: resumes exactly, whatever the ids (`--after` is id order, and a line can arrive late with an older id) |
 | `wsm lease ls\|holder\|claim\|renew\|release` | Leases: a role held in the space at `.` by one process at a time (`$ANFS_STATE_HOME/leases/<space id>/<role>.json`), live while its pid runs and its renewal is younger than its TTL; `lease.claimed`, `lease.released`, `lease.expired` events. A dispatched run cannot claim (77) (lib/anfs/lease.sh; AGENTS.md "Leases") |
@@ -153,6 +154,20 @@ links:                      # links out of the tree (each of the space's own fil
 containers: [postgres, stack/valkey] # what the space works with: references (pcm's names)
 machines: [debian-13]                #   and pmm's; never started by wsm
 ```
+
+**The schema** (`~/.local/share/wsm/space.schema.yml`, anfs-18cb) declares every key above, and
+anfsd's, once: each field's label (`title`), help (`description`), default, choices (`enum`),
+examples and constraints, for `wsm validate` and for the forms that will edit a space (the
+terminal's and the ui's: one declaration, two renderings). It is JSON Schema (draft 2020-12) in
+YAML, the form editors' YAML language servers read (`# yaml-language-server: $schema=<its $id>`),
+and wsm reads it with yq: only `type`, `enum`, `pattern`, `minLength`, `properties`,
+`additionalProperties: false`, `required`, `items` and a `oneOf` whose branches differ by type are
+checked. A key marked `x-wsm-check` is checked by wsm's own reader, which says it in its own words
+(the manifest's errors, `coordinator:`, `anfs:`, `id:`); `x-anfs-owner: anfsd` keys (`access:`,
+`agents:`, `dispatch:`, `dispatcher:`, `approvals:`, `notify:`, `post_merge:`) are declared for the
+forms and checked by anfsd alone (`anfs agents rules`); `deprecated` keys are the ones that went.
+A key the schema does not know is kept and is a warning, never an error. `wsm ls` and `install`
+are unchanged: what they refuse is what they refused before.
 
 **What went** (units/machines/08, wsm 0.17: no space used them): `depends:`, `files:`, a
 repository's `ref:`, and every `links:` entry but `{src, dest}` (a directory as one link `docs/`,

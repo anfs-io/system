@@ -1,0 +1,264 @@
+# space.yml's schema: every key a space.yml takes, with the label (title), the help (description),
+# the default, the choices (enum) and the examples that both renderings of a space's form show, the
+# terminal's and the ui's (anfs-18cb; one declaration, two renderings: anfs-5993, anfs-2ywq).
+#
+# JSON Schema (draft 2020-12), written in YAML: the form editors' YAML language servers and the
+# ui's form renderers read, and the form core already publishes (anfs-io/events' event.v1.json).
+# `wsm validate` checks a space.yml against it with yq and bash alone, so the schema keeps to the
+# part of JSON Schema that wsm reads (wsm's _schema_rules): type (one), enum, pattern (written so
+# ERE reads it as ECMA-262 does), properties, additionalProperties: false, required, items, and
+# oneOf whose branches differ by type. Anything else in it is for the forms and editors only.
+#
+# Who checks a key, beyond its type:
+#   x-wsm-check: manifest | coordinator | anfs | id   wsm's own reader checks it, with the message
+#       it always gave (wsm ls's invalid, install's errors, the coordinator: warnings); the schema
+#       declares it for the forms and validate says that reader's message, not a second one
+#   x-anfs-owner: anfsd   anfsd's key: wsm links it and neither reads nor checks it; anfsd's
+#       one parser does (`anfs agents rules`), so its rules are not repeated here
+#   deprecated: true      gone (wsm 0.17, units/machines/08): an error, named with what to do instead
+# Keys the schema does not know are kept (a warning, never dropped): the file in git is the source.
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://raw.githubusercontent.com/anfs-io/system/main/packages/wsm/home/.local/share/wsm/space.schema.yml
+title: space.yml
+description: >-
+  A space: a directory of a source's spaces/ with a space.yml, linked into $WSM_SPACES_HOME with
+  its repositories, skills and links (wsm help spaces).
+type: object
+properties:
+  id:
+    title: Id
+    description: >-
+      The space's id, 10 of a-z0-9, written once by wsm new or wsm id --new and never changed: the
+      event log, leases and anfsd's records are filed by it.
+    type: string
+    pattern: "^[a-z0-9]{10}$"
+    examples: [k3x9q2m7wa]
+    readOnly: true
+    x-wsm-check: id
+  repositories:
+    title: Repositories
+    description: >-
+      Git repositories cloned into the space's directory by wsm install. Never pulled, never
+      deleted: what is checked out is yours.
+    type: array
+    default: []
+    items:
+      title: Repository
+      type: object
+      required: [url]
+      additionalProperties: false
+      properties:
+        url:
+          title: URL
+          description: What git clone takes (ssh or https; wsm repo ssh switches a GitHub clone to ssh).
+          type: string
+          minLength: 1
+          examples: ["git@github.com:you/thing"]
+        path:
+          title: Path
+          description: >-
+            Where it is cloned, relative to the space's directory; left out, git's name for it.
+            It stays inside the space, and neither lies in nor holds a child space.
+          type: string
+          examples: [repos/thing]
+        ref:
+          title: Ref (gone)
+          description: >-
+            ref: is gone (no space used it): what is checked out is yours.
+          deprecated: true
+          x-wsm-check: manifest
+  skills:
+    title: Skills
+    description: >-
+      Agent skills installed into the space's directory, for this space only (wsm skill install).
+    type: array
+    default: []
+    items:
+      oneOf:
+        - title: Skill address
+          description: >-
+            A source's skill (psm's address, core/pmm-images): linked, live, git-excluded; anything
+            else (owner/repo:a-skill, owner/repo for all of a repository's) goes to npx skills.
+          type: string
+          minLength: 1
+          examples: [core/pmm-images, "owner/repo:a-skill"]
+        - title: Skills of a repository
+          description: >-
+            The older form, npx's: a repository (owner/repo, a URL, or a path relative to this
+            space.yml) and the skills to take from it.
+          type: object
+          required: [repo]
+          additionalProperties: false
+          properties:
+            repo:
+              title: Repository
+              description: What npx skills takes (owner/repo, a URL, a path relative to this space.yml).
+              type: string
+              minLength: 1
+              examples: [./skills, owner/repo]
+            skills:
+              title: Skills
+              description: The skills to take from it; left out, every one.
+              type: array
+              items:
+                type: string
+                minLength: 1
+  links:
+    title: Links
+    description: >-
+      Links out of the tree (the space's own files are each linked on their own): a link at dest
+      to src.
+    type: array
+    default: []
+    x-wsm-check: manifest
+    items:
+      title: Link
+      type: object
+      required: [src]
+      additionalProperties: false
+      properties:
+        src:
+          title: Source
+          description: >-
+            What the link points at: ~ and $VAR expanded, a relative one from the space's directory.
+          type: string
+          minLength: 1
+          examples: ["~/.local/share/anfs/sources"]
+        dest:
+          title: Destination
+          description: Where the link is, inside the space; left out, src's basename.
+          type: string
+          examples: [sources]
+  containers:
+    title: Containers
+    description: >-
+      The containers the space works with: references to pcm's (a name or source/name). Shown by
+      wsm ls --json, never started: pcm up does.
+    type: array
+    default: []
+    x-wsm-check: manifest
+    items:
+      type: string
+      pattern: "^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$"
+      examples: [postgres, core/nats]
+      x-anfs-choices: pcm
+  machines:
+    title: Machines
+    description: >-
+      The machines the space works with: references to pmm's (a name or source/name). Shown by
+      wsm ls --json, never started: pmm up does.
+    type: array
+    default: []
+    x-wsm-check: manifest
+    items:
+      type: string
+      pattern: "^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$"
+      examples: [debian-13]
+      x-anfs-choices: pmm
+  coordinator:
+    title: Coordinator
+    description: >-
+      Whether a coding agent's session coordinates the space (holds its coordinator lease and
+      listens for its events). Takes effect at the next wsm install.
+    default: claude
+    x-wsm-check: coordinator
+    oneOf:
+      - title: Harness
+        type: string
+        enum: [claude, none]
+      - title: Coordinator policy
+        type: object
+        additionalProperties: false
+        properties:
+          harness:
+            title: Harness
+            description: The coding agent that coordinates, or none.
+            type: string
+            enum: [claude, none]
+            default: claude
+          wake:
+            title: Wake on
+            description: The event types that wake the coordinator (globs, report.filed, run.*).
+            type: array
+            items:
+              type: string
+              pattern: "^[a-z0-9*][a-z0-9.*_-]*$"
+            examples: [[report.filed, "run.*"]]
+          window:
+            title: Window
+            description: How long it gathers events after the first (a duration, 5s, 1m).
+            type: string
+            default: 5s
+            examples: [5s, 1m]
+          arm:
+            title: Armed by
+            description: How the listener is started; task, the model runs it.
+            type: string
+            enum: [hooks, task]
+            default: hooks
+  anfs:
+    title: anfs for agent sessions
+    description: >-
+      Whether anfs acts for coding-agent sessions in the space (claims, listening, the status and
+      inbox lines); left out, the machine's WSM_ANFS. Takes effect at the next wsm install.
+    type: string
+    enum: [enabled, none]
+    x-wsm-check: anfs
+
+  # anfsd's ("Dispatch" in core's AGENTS.md): declared for the forms, checked by anfsd alone
+  dispatcher:
+    title: Dispatcher
+    description: Whether anfsd dispatches the space, or another tool does.
+    type: string
+    enum: [anfsd, none]
+    default: anfsd
+    x-anfs-owner: anfsd
+  approvals:
+    title: Approvals
+    description: >-
+      Who answers each step that lands a run's work: person, or auto (anfsd). In force only once
+      the person accepts it at a terminal.
+    type: object
+    x-anfs-owner: anfsd
+    properties:
+      merge: {title: Merge, type: string, enum: [person, auto], default: person}
+      install: {title: Install, type: string, enum: [person, auto], default: person}
+      push: {title: Push, type: string, enum: [person, auto], default: person}
+  access:
+    title: Access
+    description: Beyond the job, what this space's dispatched agents may reach ({path, mode}).
+    type: array
+    x-anfs-owner: anfsd
+  agents:
+    title: Agents
+    description: The roles the space runs, by name (harness, model, concurrency, queue, budget).
+    type: object
+    x-anfs-owner: anfsd
+  dispatch:
+    title: Dispatch rules
+    description: Which event starts which role (anfs agents rules lists them, and why one is invalid).
+    type: array
+    x-anfs-owner: anfsd
+  notify:
+    title: Notify
+    description: The event types that pop an OS notification; [] none.
+    type: array
+    default: [approval.requested]
+    x-anfs-owner: anfsd
+  post_merge:
+    title: Suite after a merge
+    description: "A source's suite, run by anfsd on its main each time main moves ({source: [argv...]})."
+    type: object
+    x-anfs-owner: anfsd
+
+  # Gone in wsm 0.17 (units/machines/08): no space used them
+  depends:
+    title: Depends (gone)
+    description: "depends: is gone (no space used it): install each space you need."
+    deprecated: true
+    x-wsm-check: manifest
+  files:
+    title: Files (gone)
+    description: "files: is gone (no space used it): keep the file in the space, it is linked."
+    deprecated: true
+    x-wsm-check: manifest

@@ -1026,6 +1026,23 @@ help` documents the commands.
   space.yml that has one is `invalid` (NOTE its first error) and `wsm install` fails it, every
   error said, each naming what to do instead. wsm no longer uses `anfs_resolve` (`_space_deps` is
   gone), nor lib/anfs/files.sh's copies.
+- **`space.yml`'s schema** (anfs-18cb): `packages/wsm/home/.local/share/wsm/space.schema.yml`,
+  JSON Schema (draft 2020-12) in YAML, declares every key (wsm's and anfsd's) once: `title`
+  (label), `description` (help), `default`, `enum`, `examples`, constraints; the source the
+  terminal's and the ui's forms will render from (one declaration, two renderings: anfs-5993,
+  anfs-2ywq). wsm reads it with yq and bash only (`_schema_load`, `_schema_check`): `type`, `enum`,
+  `pattern` (ERE-compatible), `minLength`, `properties`, `additionalProperties: false`, `required`,
+  `items`, type-discriminated `oneOf`; the rest is for forms and editors. `x-wsm-check:
+  manifest|coordinator|anfs|id` marks a key wsm's own reader checks, in its own words, so the
+  schema never says it twice; `x-anfs-owner: anfsd` marks anfsd's keys, declared but checked by
+  anfsd alone; `deprecated` the keys that went. `WSM_SCHEMA` points at another schema (tests).
+  **`wsm validate [SPEC]`** (no SPEC: the space at `.`): `SPACE LEVEL FIELD MESSAGE` (`:description`
+  in `--json`), `ok` or one row per finding: the schema's (`<field>: is a map: it takes a list
+  (<the description's first sentence>)`, `is required`, `has no key k (it takes ...)`), the
+  manifest's `MF_ERR` (and `MF_INVALID` as warnings), `_repo_invalid`'s, `invalid id`, and the
+  coordinator:/anfs: warnings, each with the words wsm ls and install use. A key the schema does
+  not know is a warning (kept: the file in git is the source). Exit 1 on an error. `wsm ls` and
+  `install` do not read the schema: what they refuse is unchanged.
 - **`space.yml`'s `containers:` and `machines:`**: references, as a stack's lists (a name or
   `source/name`; any other form, or not a list, is `invalid`). wsm shows them (`wsm ls <id>
   --json`: `containers`, `machines`, as written) and never starts them: `pcm up`/`pmm up` do
