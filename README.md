@@ -44,7 +44,7 @@ anfs manages itself as a package, so it updates like anything else it installs.
 | --- | --- |
 | Architecture | [Overview](docs/architecture/overview.md) · [Signals, events and work](docs/architecture/signals-events-work.md) |
 | Concepts | [Sources and the catalog](docs/concepts/sources-and-the-catalog.md) |
-| Guides | [A home lab, or a cluster you have](docs/guides/home-lab.md) · [Set up chorus for a project](docs/guides/chorus.md) · [Roda apps: conventions](docs/guides/roda-apps.md) |
+| Guides | [A home lab, or a cluster you have](docs/guides/home-lab.md) · [Set up chorus for a project](docs/guides/chorus.md) |
 | Reference | [Every tool's README](docs/reference/README.md) |
 
 ## Quick Start

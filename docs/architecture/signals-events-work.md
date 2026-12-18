@@ -55,8 +55,7 @@ runs the receiver and the stores:
   it on the site host and points the hosts, the cluster and the NAS at it.
 - An app sends to it with OpenTelemetry. `pcm bind telemetry --as <app> host=localhost` prints
   the addresses (`OTLP_HTTP` is the one for `OTEL_EXPORTER_OTLP_ENDPOINT`); a pcm service that
-  lists `telemetry` in its `x-pcm.depends_on` gets them as `PCM_TELEMETRY_*`. For anfs's Roda apps, see
-  [Roda apps: telemetry](../guides/roda-apps.md#telemetry).
+  lists `telemetry` in its `x-pcm.depends_on` gets them as `PCM_TELEMETRY_*`.
 - Ingest has no authentication or TLS: it listens on `127.0.0.1` on a dev machine and on the
   management network on a site.
 

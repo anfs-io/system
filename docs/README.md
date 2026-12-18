@@ -1,6 +1,6 @@
 # anfs documentation
 
-How anfs works, what you are looking at, and how to get it working. These pages describe anfs as
+For people who use anfs: how it works, what you are looking at, and how to get it working. These pages describe anfs as
 it is now. Each tool's command reference stays in its package's README; [Reference](reference/README.md)
 indexes them.
 
@@ -28,8 +28,6 @@ What to do for a goal.
   to a converged site.
 - [Set up chorus for a project](guides/chorus.md): a docs repo, `chorus.yml`, items, and what
   agents see.
-- [Roda apps: conventions](guides/roda-apps.md): routes, views, input, errors, telemetry and auth
-  for anfs's web apps.
 
 ## Reference
 
@@ -39,5 +37,5 @@ What to do for a goal.
 
 - [anfs.io/architecture](https://anfs.io/architecture/): the public overview of the Agent Native
   Full Stack.
-- [anfs-io/docs](https://github.com/anfs-io/docs): how anfs got here: plans, decisions, the work
-  in progress.
+- [anfs-io/docs](https://github.com/anfs-io/docs): for people who build anfs: its conventions and
+  standards, how it got here, plans, decisions, the work in progress.

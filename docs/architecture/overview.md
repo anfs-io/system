@@ -128,9 +128,6 @@ anfs gives coding agents the same footing as people:
 - **chorus.** stack's `chorus` package manages a project's work from outside its code repos: items,
   units, a guard on default branches, a brief for each session. See [Set up chorus](../guides/chorus.md).
 
-Core does not depend on any one coding agent. The glue for one harness is its own package in
-stack (`stack/claude` for Claude Code).
-
 ## Where things go on disk
 
 Each tool keeps to its own directories and the XDG layout:
