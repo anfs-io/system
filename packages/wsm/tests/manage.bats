@@ -234,6 +234,13 @@ YML
   run wsm show acme/main/tech
   [ "$status" -eq 0 ]
   [[ "$output" == "Name: acme/main/tech"* && "$output" == *"Repositories:"* && "$output" == *"space.yml:"* ]]
+  # a space.yml of two documents (an id: written above a ---) is one space still
+  printf 'id: abcdefghij\n---\ncontainers: [db]\n' > "$BATS_TEST_TMPDIR/srcs/acme/spaces/main/tech/space.yml"
+  run wsm show acme/main/tech --json
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '.id + " " + .containers[0]' <<< "$output")" = "abcdefghij db" ]
+  run wsm ls acme/main/tech --json
+  [ "$(yq -p json -r '.[0].containers[0]' <<< "$output")" = db ]
   # one space, never a prefix; one not defined is 1
   run wsm show acme/main/
   [ "$status" -eq 64 ]

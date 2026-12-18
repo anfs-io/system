@@ -3178,9 +3178,10 @@ cmd_list() {
       sep=,
     done
   fi
-  # What it declares it works with (references, never started by wsm): as written
+  # What it declares it works with (references, never started by wsm): as written. Every document
+  # of the file, merged (a space.yml of two, an id: above a ---, is one object still)
   local refs
-  refs=$(yq -o=json -I=0 '{"containers": [.containers[]? | select(tag == "!!str")], "machines": [.machines[]? | select(tag == "!!str")]}' "${SPACE_DIR[$detail]}/space.yml" 2>/dev/null) || refs='{"containers":[],"machines":[]}'
+  refs=$(yq ea -o=json -I=0 '. as $d ireduce ({}; . * ($d // {})) | {"containers": [.containers[]? | select(tag == "!!str")], "machines": [.machines[]? | select(tag == "!!str")]}' "${SPACE_DIR[$detail]}/space.yml" 2>/dev/null) || refs='{"containers":[],"machines":[]}'
   refs="${refs#\{}" refs="${refs%\}}"
   printf '%s,"files":[%s],"links":[%s],%s}]\n' "${out%\}]}" "$files" "$links" "$refs"
 }
