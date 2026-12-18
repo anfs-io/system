@@ -19,8 +19,8 @@ test("a choice is a flag on <html> and kept in storage, off removing both", () =
   assert.equal(root.dataset.rail, undefined)
   assert.equal(store.map.has("anfs.rail"), false)
   set(root, store, FILTERS, true)
-  assert.equal(root.dataset.eventsFilters, "closed")
-  assert.equal(store.map.get("anfs.events-filters"), "closed")
+  assert.equal(root.dataset.filters, "closed")
+  assert.equal(store.map.get("anfs.filters"), "closed")
 })
 
 test("storage refused or missing: the page has the choice still", () => {

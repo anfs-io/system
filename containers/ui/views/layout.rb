@@ -124,17 +124,29 @@ module Views
       meta(name: "csrf-token", content: context[:app].csrf_token) if context[:app]
       title { "#{@title} · anfs" }
       web_app
-      script(src: "/theme.js")
+      script(src: asset("/theme.js"))
       # app.css under Tailwind's layers (public/styles.css), Tailwind (tracked: a new build is a
       # reload on the next Turbo visit), then the plugins' own
-      link(rel: "stylesheet", href: "/styles.css")
+      link(rel: "stylesheet", href: asset("/styles.css"))
       if (styles = Anfs::Styles.href)
         link(rel: "stylesheet", href: styles, data: { turbo_track: "reload" })
       end
-      @nav.stylesheets.each { link(rel: "stylesheet", href: it) }
-      script(type: "module", src: "/app.js")
-      @nav.scripts.each { script(type: "module", src: it) }
+      @nav.stylesheets.each { link(rel: "stylesheet", href: asset(it)) }
+      modules
     end
+
+    # The modules by their content (Anfs::Assets, anfs-oyg9s): the import map first (every import
+    # to its versioned URL; tracked: a changed module is a reload on the next Turbo visit), then
+    # app.js and the plugins' index.js at those same URLs, so a plugin's "/app.js" is the page's
+    def modules
+      script(type: "importmap", nonce: @nonce, data: { turbo_track: "reload" }) do
+        raw(safe(Anfs::Assets.importmap(@nav.asset_roots)))
+      end
+      script(type: "module", src: asset("/app.js"))
+      @nav.scripts.each { script(type: "module", src: asset(it)) }
+    end
+
+    def asset(url) = Anfs::Assets.path(url, @nav.asset_roots)
 
     # Installed on a phone's home screen: its name, icons, a standalone window, the bar's colour
     def web_app

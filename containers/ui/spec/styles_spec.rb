@@ -25,7 +25,7 @@ RSpec.describe "the styles" do
     expect(last_response.body).to eq(".flex{display:flex}")
 
     get "/"
-    link = %r{<link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/tailwind.css\?v=\d+" }
+    link = %r{<link rel="stylesheet" href="/styles.css\?v=\h{10}"><link rel="stylesheet" href="/tailwind.css\?v=\d+" }
     expect(last_response.body).to match(link)
     expect(last_response.body).to include('data-turbo-track="reload">')
   end
@@ -35,7 +35,7 @@ RSpec.describe "the styles" do
     expect(last_response.status).to eq(404)
 
     get "/"
-    expect(last_response.body).to include('href="/styles.css"')
+    expect(last_response.body).to include('href="/styles.css?v=')
     expect(last_response.body).not_to include("/tailwind.css")
   end
 

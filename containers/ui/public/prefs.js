@@ -1,12 +1,14 @@
 // The layout's per-browser choices (anfs-wcnh2): a flag on <html> (data-<name>, which the Tailwind
 // variants rail-on, filters-closed, sheet-open read) kept in localStorage, so the next page and the
 // next visit have it (public/theme.js puts the kept ones back before the paint). The controllers
-// (rail, event-filters) call these; spec/js/prefs_test.mjs tests them under node.
+// (rail, filter-sidebar) call these; spec/js/prefs_test.mjs tests them under node.
 
 // The icon rail (a trial): "on" or nothing
 export const RAIL = { key: "anfs.rail", attr: "rail", on: "on" }
-// Activity's filter sidebar on a desktop: "closed" or nothing
-export const FILTERS = { key: "anfs.events-filters", attr: "eventsFilters", on: "closed" }
+// A filter sidebar on a desktop (Views::FilterSidebar: Activity's, Work's items): "closed" or
+// nothing, one choice for every page that has one (anfs-oyg9s; core/ui 0.18 kept Activity's as
+// anfs.events-filters, which theme.js reads once)
+export const FILTERS = { key: "anfs.filters", attr: "filters", on: "closed" }
 
 // Whether a choice is on: its flag on the element
 export function isOn(root, pref) {

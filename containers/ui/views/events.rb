@@ -6,6 +6,8 @@ require_relative "../lib/anfs/pager"
 require_relative "../lib/anfs/event_log"
 require_relative "../lib/anfs/event_filters"
 require_relative "../lib/anfs/event_description"
+# Its sidebar is the shared one
+require_relative "filter_sidebar"
 
 module Views
   # One line on the bus: connected, connecting, unreachable (down) with why and the next try, or
@@ -85,7 +87,8 @@ module Views
   # went wrong in the last day by domain, each a link to that list. A row opens the event's page.
   # The sidebar, the summary and the table are one Turbo frame: a filter, a sort or a page reloads
   # it and advances the address; the event stream refreshes the page (a morph) as events come. On a
-  # phone the sidebar is a sheet the Filters button opens (event_filters_controller.js).
+  # phone the sidebar is a sheet the Filters button opens (Views::FilterSidebar, the ui's and the
+  # plugins': filter_sidebar_controller.js).
   class Events < Phlex::HTML
     include ActivityTabs
 
@@ -113,14 +116,10 @@ module Views
           next empty if events.empty?
 
           filters = Anfs::EventFilters.new(events, @params, now: @now)
-          div(class: "events-layout md:flex md:items-start md:gap-5",
-              data: { controller: "event-filters", action: "keydown->event-filters#escape" }) do
-            render EventSidebar.new(filters:)
-            div(class: "events-main min-w-0 flex-1") do
-              toolbar(filters)
-              render EventSummary.new(events:, filters:, now: @now)
-              render EventTable.new(filters:, params: @params, now: @now)
-            end
+          render FilterLayout.new(sidebar: EventSidebar.new(filters:), class: "events-layout") do
+            toolbar(filters)
+            render EventSummary.new(events:, filters:, now: @now)
+            render EventTable.new(filters:, params: @params, now: @now)
           end
         end
       end
@@ -128,19 +127,12 @@ module Views
 
     private
 
-    # The Filters button (on a phone always, on a desktop when the sidebar is folded away), the
-    # count and Clear
+    # The Filters button (a phone's: on a desktop the table's arrow folds the sidebar), the count and
+    # Clear
     def toolbar(filters)
       div(class: "events-toolbar mb-3 flex flex-wrap items-center gap-2") do
-        a(href: "#event-filters", aria_controls: "event-filters", data: { action: "event-filters#open" },
-          class: "events-open inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background " \
-                 "px-2.5 text-sm hover:bg-accent hover:no-underline md:filters-open:hidden pointer-coarse:h-11") do
-          svg(viewbox: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round",
-              class: "size-4", aria_hidden: "true") { |s| s.path(d: "M3 5h18M6 12h12M10 19h4") }
-          plain "Filters"
-          n = filters.active.size + (filters.since || filters.custom? ? 1 : 0) + (filters.query.empty? ? 0 : 1)
-          span(class: "rounded-full bg-selected px-1.5 text-xs text-primary") { n.to_s } if n.positive?
-        end
+        n = filters.active.size + (filters.since || filters.custom? ? 1 : 0) + (filters.query.empty? ? 0 : 1)
+        render FilterOpen.new(target: EventSidebar::ID, count: n)
         span(class: "events-count text-xs text-muted-foreground tabular-nums") { count(filters) }
         if filters.any?
           a(href: filters.cleared(PATH), data: LINK, class: "events-clear text-xs") { "Clear the filters" }
@@ -246,72 +238,33 @@ module Views
   end
 
   # Activity's filters, beside the table (anfs-wcnh2; the pattern of a network controller's event
-  # log): the search; the time as presets (1D 3D 1W 2W 1M) and a custom range; the severity as four
-  # toggles, each a bar in its colour; the domains and the event types (searchable) as checkboxes,
-  # each with how many it would show; group similar; the optional columns. One GET form into the
-  # page's frame: without JS its Apply button sends it; with JS (facets_controller.js) a change
-  # sends it, the search after a pause. Folded away on a desktop by its « (kept per browser), a
-  # sheet on a phone (event_filters_controller.js).
-  class EventSidebar < Phlex::HTML
-    include RubyUI
-
-    SIDEBAR = "events-sidebar md:sticky md:top-16 md:w-64 md:shrink-0 md:filters-closed:hidden " \
-              "max-md:sheet-shut:hidden max-md:fixed max-md:inset-0 max-md:z-40 max-md:overflow-y-auto " \
-              "max-md:bg-background max-md:p-4 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]"
-    HEADING = "mb-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
-    SEGMENT = "inline-flex h-7 flex-1 items-center justify-center rounded px-1.5 text-xs text-muted-foreground " \
-              "hover:text-foreground hover:no-underline aria-[current=true]:bg-background " \
-              "aria-[current=true]:text-foreground aria-[current=true]:shadow-sm pointer-coarse:h-10"
+  # log; Views::FilterSidebar, which the plugins' lists share): the search; the time as presets (1D
+  # 3D 1W 2W 1M) and a custom range; the severity as four toggles, each a bar in its colour; the
+  # domains and the event types (searchable) as checkboxes, each with how many it would show; group
+  # similar; the optional columns.
+  class EventSidebar < FilterSidebar
+    ID = "event-filters"
     TOGGLE = "flex h-8 items-center justify-center rounded-md border border-border bg-background " \
              "hover:bg-accent aria-[current=true]:border-ring aria-[current=true]:bg-selected pointer-coarse:h-11"
-    CHECK = "flex min-h-7 cursor-pointer items-center gap-2 rounded px-1 text-sm hover:bg-accent " \
-            "pointer-coarse:min-h-10"
     # The filters a cell's link sets (no control of their own here): shown as chips, kept as fields
     ELSEWHERE = %w[subject host source space actor].freeze
 
     def initialize(filters:)
       @filters = filters
-    end
-
-    def view_template
-      aside(id: "event-filters", aria_label: "Filters", class: SIDEBAR) do
-        form(method: "get", action: Events::PATH, class: "events-filters flex flex-col gap-4", **form_data) do
-          head
-          hidden_fields
-          search
-          times
-          levels
-          elsewhere
-          checklist("domain", "Domains")
-          types
-          view
-          Button(type: :submit, variant: :secondary, size: :sm, data: { facets_target: "apply" }) { "Apply" }
-        end
-      end
+      super(id: ID, path: Events::PATH, frame: Events::FRAME)
     end
 
     private
 
-    def path = Events::PATH
-
-    def form_data
-      { data: { turbo_frame: Events::FRAME, turbo_action: "advance", controller: "facets",
-                action: "formdata->facets#prune change->facets#changed input->facets#typed" } }
-    end
-
-    # Its title, and « (a desktop: fold it away) or × (a phone: close the sheet)
-    def head
-      div(class: "flex items-center justify-between") do
-        h2(class: "m-0 text-sm font-semibold") { "Filters" }
-        button(type: "button", class: "inline-flex size-8 cursor-pointer items-center justify-center rounded-md " \
-                                      "border-0 bg-transparent text-muted-foreground hover:bg-accent " \
-                                      "pointer-coarse:size-11",
-               title: "Hide the filters", aria_label: "Hide the filters", aria_controls: "event-filters",
-               data: { action: "event-filters#close" }) do
-          span(class: "max-md:hidden", aria_hidden: "true") { "«" }
-          span(class: "md:hidden", aria_hidden: "true") { "×" }
-        end
-      end
+    def sections
+      search(value: @filters.query, placeholder: "Search events…", label: "Search the events (type, subject, data)",
+             max: Anfs::EventFilters::QUERY_MAX)
+      times
+      levels
+      elsewhere
+      choices("domain", "Domains")
+      choices("type", "Events", find: "Find an event type…") { type_words(it) }
+      view
     end
 
     # What rides along: the negations, the preset time, the severity (its toggles are links), the
@@ -325,21 +278,16 @@ module Views
       hidden(Anfs::Pager::PER_KEY, per) if per && per != Anfs::Pager::PER.to_s
     end
 
-    def hidden(name, value) = input(type: "hidden", name:, value:)
-
-    def search
-      Input(type: :search, name: "q", value: @filters.query, autocomplete: "off",
-            placeholder: "Search events…", aria_label: "Search the events (type, subject, data)",
-            maxlength: Anfs::EventFilters::QUERY_MAX, class: "h-8 w-full pointer-coarse:h-11",
-            data: { keys_filter: "" })
-    end
-
-    def section(title, **, &)
-      div(class: "events-section", **) do
-        h3(class: HEADING) { title }
-        yield
+    # A filter's choices as checkboxes with how many each would show (the other filters held)
+    def choices(key, title, find: nil)
+      filter = Anfs::EventFilters::BY_KEY.fetch(key)
+      rows = @filters.choices(filter, max: nil).map do |value, n|
+        [value, block_given? ? yield(value) : value, n, @filters.selected?(key, value)]
       end
+      checklist(key, title, rows, find:, negation: [@filters.negated?(key), @filters.toggled(path, key)])
     end
+
+    def type_words(type) = "#{Anfs::EventDescription.words(type)} · #{Anfs::EventLog.domain(type)}"
   end
 
   # The sidebar's time and severity
@@ -349,16 +297,11 @@ module Views
     # 1D 3D 1W 2W 1M (all time: none chosen), then a custom range, its dates in the viewer's zone
     def times
       section("Time", role: "group", aria_label: "Time") do
-        div(class: "flex h-8 items-center gap-0.5 rounded-md bg-muted p-0.5 pointer-coarse:h-11") do
-          a(href: @filters.within(path, nil), data: Events::LINK, class: SEGMENT,
-            aria_current: ("true" unless @filters.since || @filters.custom?), aria_label: "All time") { "All" }
-          Anfs::EventFilters::SINCE.each do |key, (label, _, offered)|
-            next unless offered
-
-            a(href: @filters.within(path, key), data: Events::LINK, class: SEGMENT,
-              aria_current: ("true" if @filters.since == key), aria_label: "The last #{label}") { label }
-          end
+        all = ["All", @filters.within(path, nil), !(@filters.since || @filters.custom?), "All time"]
+        presets = Anfs::EventFilters::SINCE.filter_map do |key, (label, _, offered)|
+          [label, @filters.within(path, key), @filters.since == key, "The last #{label}"] if offered
         end
+        segmented([all, *presets])
         custom
       end
     end
@@ -395,7 +338,7 @@ module Views
     # A level's toggle: its bar, dimmed when others are chosen and it is not
     def level(level, count, chosen)
       on = chosen.include?(level)
-      a(href: @filters.toggled_level(path, level), data: { **Events::LINK, level: },
+      a(href: @filters.toggled_level(path, level), data: { **link, level: },
         class: "#{TOGGLE} #{"opacity-45" if chosen.any? && !on}",
         aria_current: ("true" if on), title: "#{level.capitalize}: #{count}",
         aria_label: "#{level.capitalize} (#{count})#{", shown" if on}") do
@@ -415,7 +358,7 @@ module Views
                   data: { filter: filter.key }) do
               span(class: "text-muted-foreground") { "#{filter.label}#{" not" if @filters.negated?(filter.key)}" }
               span(class: "truncate font-medium") { values.join(", ") }
-              a(href: @filters.without(path, filter.key), data: Events::LINK, class: "hover:no-underline",
+              a(href: @filters.without(path, filter.key), data: link, class: "hover:no-underline",
                 title: "Remove the #{filter.label.downcase} filter",
                 aria_label: "Remove the #{filter.label.downcase} filter") { "×" }
             end
@@ -423,71 +366,18 @@ module Views
         end
       end
     end
-  end
-
-  # The sidebar's checklists, grouping and columns
-  class EventSidebar
-    private
-
-    # A filter's choices as checkboxes with how many each would show (the other filters held)
-    def checklist(key, title, list_id: nil)
-      filter = Anfs::EventFilters::BY_KEY.fetch(key)
-      choices = @filters.choices(filter, max: nil)
-      section(title) do
-        yield if block_given?
-        excluded(key)
-        ul(id: list_id, class: "events-#{key}s m-0 flex max-h-72 list-none flex-col overflow-y-auto p-0") do
-          choices.each { |value, n| check(key, value, n) }
-        end
-      end
-    end
-
-    def check(key, value, count)
-      li(data: { text: value }) do
-        label(class: "#{CHECK} #{"text-muted-foreground" if count.zero?}") do
-          input(type: "checkbox", name: key, value:, checked: @filters.selected?(key, value),
-                class: "size-3.5 shrink-0 accent-[var(--accent)]")
-          span(class: "min-w-0 flex-1 truncate", title: value) { key == "type" ? type_words(value) : value }
-          span(class: "text-xs tabular-nums text-muted-foreground") { count.to_s }
-        end
-      end
-    end
-
-    def type_words(type) = "#{Anfs::EventDescription.words(type)} · #{Anfs::EventLog.domain(type)}"
-
-    # Negated (not=<key>): the ticked are the ones left out; a link back to showing them
-    def excluded(key)
-      return unless @filters.negated?(key)
-
-      p(class: "mb-1 text-xs text-muted-foreground") do
-        plain "Leaving out the ticked. "
-        a(href: @filters.toggled(path, key), data: Events::LINK) { "Show only them" }
-      end
-    end
-
-    # The event types, searchable (in the page: nothing is sent)
-    def types
-      checklist("type", "Events", list_id: "event-types") do
-        input(type: "search", autocomplete: "off", placeholder: "Find an event type…",
-              aria_label: "Find an event type", data: { list: "#event-types", action: "input->facets#narrow" },
-              class: "mb-1.5 h-7 w-full rounded-md border border-input bg-background px-2 text-xs " \
-                     "placeholder:text-muted-foreground pointer-coarse:h-10")
-      end
-    end
 
     # Group similar, and the optional columns
     def view
       section("View") do
         label(class: CHECK) do
-          input(type: "checkbox", name: "group", value: "1", checked: @filters.group?,
-                class: "size-3.5 shrink-0 accent-[var(--accent)]")
+          input(type: "checkbox", name: "group", value: "1", checked: @filters.group?, class: BOX)
           span(class: "flex-1") { "Group similar" }
           span(class: "text-xs text-muted-foreground") { "type and subject" }
         end
         Anfs::EventFilters::OPTIONAL.each do |column|
           label(class: CHECK) do
-            input(type: "checkbox", name: "col", value: column, checked: @filters.columns.include?(column),
-                  class: "size-3.5 shrink-0 accent-[var(--accent)]")
+            input(type: "checkbox", name: "col", value: column, checked: @filters.columns.include?(column), class: BOX)
             span { "#{column.capitalize} column" }
           end
         end
@@ -529,10 +419,13 @@ module Views
       pager = Anfs::Pager.new(rows, path: Events::PATH, params: @params)
       render SortSelect.new(sort: @filters.sort, path: Events::PATH, params: @params, link: Events::LINK,
                             class: "events-sort mb-2 block sm:hidden")
-      div(class: "events-log overflow-hidden rounded-lg border border-border bg-background shadow-xs") do
-        table(class: "events-table w-full table-fixed text-sm max-sm:block") do
-          thead(class: "bg-muted/40 max-sm:hidden") { tr { headers } }
-          tbody(class: "max-sm:block") { pager.rows.each { row(it) } }
+      div(class: "relative") do
+        render FilterFold.new(target: EventSidebar::ID)
+        div(class: "events-log overflow-hidden rounded-lg border border-border bg-background shadow-xs") do
+          table(class: "events-table w-full table-fixed text-sm max-sm:block") do
+            thead(class: "bg-muted/40 max-sm:hidden") { tr { headers } }
+            tbody(class: "max-sm:block") { pager.rows.each { row(it) } }
+          end
         end
       end
       render Pager.new(pager:, noun: @filters.group? ? "rows" : "events", label: "Events pages", link: Events::LINK)
@@ -540,10 +433,14 @@ module Views
 
     private
 
+    # The arrow too: a folded sidebar comes back from here
     def nothing
-      p(class: "muted events-none") do
-        plain "No event matches. "
-        a(href: @filters.cleared(Events::PATH), data: Events::LINK) { "Clear the filters" }
+      div(class: "relative") do
+        render FilterFold.new(target: EventSidebar::ID)
+        p(class: "muted events-none") do
+          plain "No event matches. "
+          a(href: @filters.cleared(Events::PATH), data: Events::LINK) { "Clear the filters" }
+        end
       end
     end
 

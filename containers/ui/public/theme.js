@@ -5,7 +5,8 @@
 //
 // The layout's other per-browser choices too (anfs-wcnh2; public/prefs.js keeps them, the same
 // keys): the icon rail (localStorage["anfs.rail"] = "on", or ?rail=on|off in any address, kept)
-// and Activity's filter sidebar folded away (localStorage["anfs.events-filters"] = "closed").
+// and a filter sidebar folded away (localStorage["anfs.filters"] = "closed"; Activity's
+// "anfs.events-filters" of core/ui 0.18 taken over).
 try {
   const theme = localStorage.getItem("theme")
   if (theme === "dark" || theme === "light") document.documentElement.classList.add(theme)
@@ -13,7 +14,12 @@ try {
   if (asked === "on") localStorage.setItem("anfs.rail", "on")
   if (asked === "off") localStorage.removeItem("anfs.rail")
   if (localStorage.getItem("anfs.rail") === "on") document.documentElement.dataset.rail = "on"
-  if (localStorage.getItem("anfs.events-filters") === "closed") document.documentElement.dataset.eventsFilters = "closed"
+  const kept = localStorage.getItem("anfs.events-filters")
+  if (kept) {
+    localStorage.setItem("anfs.filters", kept)
+    localStorage.removeItem("anfs.events-filters")
+  }
+  if (localStorage.getItem("anfs.filters") === "closed") document.documentElement.dataset.filters = "closed"
 } catch {
   // storage refused (a private window): the system's theme, no rail, the sidebar open
 }

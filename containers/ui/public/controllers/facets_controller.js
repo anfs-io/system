@@ -2,7 +2,7 @@ import { Controller } from "../vendor/stimulus.js"
 import { blankNames, focusSelector } from "../facets.js"
 import { matches, zonedDate } from "../prefs.js"
 
-// A filter form (Activity's sidebar, Views::EventSidebar; the Items list's bar in stack/chorus is the pattern):
+// A filter form (Views::FilterSidebar's: Activity's, and Work's items in stack/chorus):
 // a GET form whose submission reloads the page's Turbo
 // frame and advances the address bar. Without JS its Apply button sends it; here a ticked choice in
 // the form (a domain, an event type, group similar, a column) or a custom date sends it at once (a
@@ -17,6 +17,9 @@ export default class extends Controller {
   static targets = ["apply", "menu", "add", "find"]
 
   connect() {
+    // The choices the list was made with: a page Back restores is Turbo's copy of it taken as the
+    // change was sent (a box ticked on the way out shows ticked), and its markup is the list's own
+    this.element.reset()
     if (this.hasApplyTarget) this.applyTarget.remove() // a change sends the form; [hidden] would lose to its utilities
     const restore = pending
     pending = null

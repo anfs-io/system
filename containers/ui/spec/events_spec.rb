@@ -214,14 +214,27 @@ RSpec.describe "Activity's event log" do
       sidebar = html[%r{<aside id="event-filters".*?</aside>}m]
       expect(sidebar).to include('name="q"', 'aria-label="The last 1D"', 'href="/events?severity=error&since=3d"',
                                  'aria-label="The last 1M"', 'name="from"', 'name="to"', "Custom range",
-                                 'id="event-types"', 'data-action="input->facets#narrow"', 'name="group" value="1"',
+                                 'id="event-filters-type"', 'data-action="input->facets#narrow"',
+                                 'name="group" value="1"',
                                  'name="col" value="host"', "md:filters-closed:hidden", "max-md:sheet-shut:hidden")
       expect(sidebar.scan(/data-level="(\w+)"/).flatten).to eq(%w[error warn info debug])
       # a toggle adds its level to those chosen, or takes it away
       expect(sidebar).to include('href="/events?severity=error&severity=warn"', 'href="/events"')
       expect(sidebar).to match(/name="type" value="run.failed".*?Run failed · run.*?>1</m)
       expect(sidebar).to include('<input type="hidden" name="severity" value="error">')
-      expect(html).to include('href="#event-filters"', "md:filters-open:hidden")
+      # the phone's Filters button; on a desktop the arrow at the table's top-left corner (anfs-oyg9s)
+      expect(html).to include('href="#event-filters"', 'data-action="filter-sidebar#open"', "md:hidden")
+      expect(html).to include('data-controller="filter-sidebar"', 'data-filter-sidebar-target="sidebar"')
+      fold = html[/<button[^>]*class="filter-fold[^>]*>/]
+      expect(fold).to include('aria-controls="event-filters"', 'data-action="filter-sidebar#toggle"',
+                              'data-filter-sidebar-target="fold"')
+      expect(html.index("filter-fold")).to be < html.index("<thead")
+    end
+
+    it "keeps the arrow when nothing matches, so a folded sidebar comes back" do
+      get "/events", q: "nothing-has-this"
+
+      expect(html).to include("No event matches", "filter-fold")
     end
 
     it "writes each event's line and its time in words, the type in words, the severity as a bar" do

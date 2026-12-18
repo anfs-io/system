@@ -25,6 +25,11 @@ module Views
     def stylesheets = plugins.select(&:stylesheet?).map { "/plugins/#{it.name}/plugin.css" }
     def scripts = plugins.select(&:script?).map { "/plugins/#{it.name}/index.js" }
 
+    # Where the page's assets are: the ui's public/, each plugin's (Anfs::Assets)
+    def asset_roots
+      { "" => Anfs::Assets::UI_PUBLIC }.merge(plugins.to_h { ["/plugins/#{it.name}", it.public_dir] })
+    end
+
     private
 
     def counts

@@ -9,6 +9,7 @@ require_relative "lib/anfs"
 require_relative "views/components"
 require_relative "views/pager"
 require_relative "views/sorting"
+require_relative "views/filter_sidebar"
 require_relative "views/crumbs"
 require_relative "views/markdown"
 require_relative "views/failure"
@@ -79,7 +80,11 @@ class App < Roda
   plugin :route_csrf, require_request_specific_tokens: false, check_header: true,
                       csrf_failure: :empty_403 # rubocop:disable Naming/VariableNumber
   plugin :host_authorization, HOSTS
-  plugin :public
+  # The static files: revalidated on every use (anfs-oyg9s). A browser's heuristic freshness (no
+  # cache-control, an old Last-Modified) kept a module from an earlier ui for hours, beside new ones
+  # it does not fit; the page links them by content as well (Anfs::Assets).
+  NO_CACHE = { "cache-control" => "no-cache" }.freeze
+  plugin :public, headers: NO_CACHE
   plugin :default_headers, "content-type" => "text/html; charset=utf-8", "x-content-type-options" => "nosniff",
                            "x-frame-options" => "deny", "referrer-policy" => "no-referrer"
   plugin :content_security_policy do |csp|
@@ -164,7 +169,7 @@ class App < Roda
     r.on "plugins", String do |name|
       next unless (plugin = plugins[name]) && File.directory?(plugin.public_dir)
 
-      r.run Rack::Files.new(plugin.public_dir)
+      r.run Rack::Files.new(plugin.public_dir, NO_CACHE)
     end
 
     r.on String do |key|
@@ -274,6 +279,7 @@ class App < Roda
   def layout(title, show, content)
     nonce = SecureRandom.base64(16)
     content_security_policy.add_style_src(:self, [:nonce, nonce])
+    content_security_policy.add_script_src(:self, [:nonce, nonce]) # the import map (Anfs::Assets)
     Views::Layout.new(title:, show:, nonce:, content:, bus:, nav: Views::PluginNav.new(plugins:, path: request.path),
                       query: request.query_string, stale: opts[:stale]&.message)
   end

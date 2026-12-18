@@ -122,7 +122,7 @@ RSpec.describe "help and the packages page" do
     end
 
     it "keeps the other kinds one table body, ungrouped" do
-      expect(body("/containers")).not_to include("accordion", "<tbody data-")
+      expect(body("/containers")).not_to include('data-controller="accordion"', "<tbody data-")
     end
   end
 end

@@ -261,8 +261,41 @@ RSpec.describe App do
 
     csp = last_response.headers["content-security-policy"]
     nonce = last_response.body[/name="csp-nonce" content="([^"]+)"/, 1]
-    expect(csp).to include("default-src 'self'", "style-src 'self' 'nonce-#{nonce}'")
-    expect(last_response.body).not_to match(/<script(?![^>]*src=)|style=/)
+    expect(csp).to include("default-src 'self'", "style-src 'self' 'nonce-#{nonce}'",
+                           "script-src 'self' 'nonce-#{nonce}'")
+    # The one inline script: the import map, with the page's nonce
+    expect(last_response.body.scan(/<script(?![^>]*src=)[^>]*>/))
+      .to eq([%(<script type="importmap" nonce="#{nonce}" data-turbo-track="reload">)])
+    expect(last_response.body).not_to match(/style=/)
+  end
+
+  it "links its modules by their content, through an import map, and has them revalidated (anfs-oyg9s)" do
+    get "/"
+    body = last_response.body
+    map = JSON.parse(body[%r{<script type="importmap"[^>]*>(.*?)</script>}m, 1])["imports"]
+    expect(map).to include("/app.js", "/prefs.js", "/local_time.js", "/controllers/filter_sidebar_controller.js",
+                           "/vendor/stimulus.js")
+    expect(map.values).to all(match(/\?v=\h{10}\z/))
+    expect(body).to include(%(<script type="module" src="#{map.fetch("/app.js")}">), %(<script src="/theme.js?v=))
+    expect(body.index('type="importmap"')).to be < body.index('type="module"')
+
+    get map.fetch("/local_time.js")
+    expect(last_response).to be_ok
+    expect(last_response.headers["cache-control"]).to eq("no-cache")
+    expect(last_response.body).to include("export function dayStyle")
+  end
+
+  it "versions a path by its content, and leaves one it does not have as it is" do
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "a.js"), "one")
+      roots = { "/plugins/x" => dir }
+      first = Anfs::Assets.path("/plugins/x/a.js", roots)
+      expect(first).to match(%r{\A/plugins/x/a\.js\?v=\h{10}\z})
+      File.write(File.join(dir, "a.js"), "two!")
+      expect(Anfs::Assets.path("/plugins/x/a.js", roots)).not_to eq(first)
+      expect(Anfs::Assets.path("/plugins/x/../../etc/passwd", roots)).to eq("/plugins/x/../../etc/passwd")
+      expect(Anfs::Assets.path("/elsewhere.js", roots)).to eq("/elsewhere.js")
+    end
   end
 
   describe "long lists, a page at a time (anfs-i1rk)" do
