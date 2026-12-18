@@ -2,7 +2,8 @@
 
 module Views
   # Home's notice (Anfs::Notice), at the top in the middle: an icon, one line, a primary button and
-  # a dismiss. Every notice is rendered, in order, and all but the one to show are hidden: the
+  # a dismiss. Every notice is rendered, in order, and all but the one to show are hidden (the
+  # attribute, and [&[hidden]]:hidden: app.css is the lowest layer, so flex would win over it): the
   # notice controller (public/notice.js) hides what this browser dismissed in its session and shows
   # the next, also when the event stream renders Home again.
   class Notice < Phlex::HTML
@@ -29,7 +30,7 @@ module Views
     def view_template
       return if @notices.empty?
 
-      div(id: "notice", class: "notices", hidden: @shown.nil?,
+      div(id: "notice", class: "notices [&[hidden]]:hidden", hidden: @shown.nil?,
           data: { controller: "notice", notice_cookie_value: Anfs::Notices::COOKIE }) do
         @notices.each { notice(it) }
       end
@@ -40,7 +41,7 @@ module Views
     def notice(notice)
       div(role: "status", hidden: !notice.equal?(@shown),
           class: "notice flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-sm " \
-                 "text-card-foreground shadow-xs sm:px-4",
+                 "text-card-foreground shadow-xs sm:px-4 [&[hidden]]:hidden",
           data: { notice_target: "item", notice_id: notice.id, notice_tone: notice.tone }) do
         icon(notice)
         p(class: "notice-text m-0 min-w-0 flex-1 leading-snug") { notice.text }

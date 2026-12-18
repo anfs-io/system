@@ -38,11 +38,6 @@ RSpec.describe Anfs::Notices do
     expect(described_class.pick(notices, notices.map(&:id))).to be_nil
   end
 
-  it "hides the notices not shown, over their flex (the hidden attribute alone loses to it)" do
-    css = File.read(File.expand_path("../public/app.css", __dir__))
-    expect(css).to include(".notice[hidden], .notices[hidden] { display: none; }")
-  end
-
   describe "on Home" do
     include PluginHelper
 
@@ -63,6 +58,8 @@ RSpec.describe Anfs::Notices do
       expect(notice_ids.size).to eq(2)
       expect(shown).to eq(notice_ids.first)
       expect(body.scan('<div role="status" hidden').size).to eq(1)
+      # the attribute wins over the flex utility only by a utility of its own (app.css is the lowest layer)
+      expect(body.scan(/class="notice flex [^"]*\[&(?:amp;)?\[hidden\]\]:hidden/).size).to eq(2)
     end
 
     it "shows the next when the first is dismissed in the session, and none when all are" do
@@ -76,7 +73,7 @@ RSpec.describe Anfs::Notices do
       set_cookie "#{Anfs::Notices::COOKIE}=#{first}.#{second}"
       get "/"
       expect(shown).to be_nil
-      expect(last_response.body).to include('<div id="notice" class="notices" hidden')
+      expect(last_response.body).to match(/<div id="notice" class="notices[^"]*" hidden/)
     end
   end
 end
