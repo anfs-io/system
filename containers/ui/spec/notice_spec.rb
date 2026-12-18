@@ -38,6 +38,11 @@ RSpec.describe Anfs::Notices do
     expect(described_class.pick(notices, notices.map(&:id))).to be_nil
   end
 
+  it "hides the notices not shown, over their flex (the hidden attribute alone loses to it)" do
+    css = File.read(File.expand_path("../public/app.css", __dir__))
+    expect(css).to include(".notice[hidden], .notices[hidden] { display: none; }")
+  end
+
   describe "on Home" do
     include PluginHelper
 

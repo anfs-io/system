@@ -84,7 +84,7 @@ module Anfs
         next if bad.empty?
 
         status, count = bad.first
-        Notice.new(key: "#{kind.key}-bad", tone: :bad, text: "#{count} #{kind.label.downcase} #{status}",
+        Notice.new(key: "#{kind.key}-bad", tone: :bad, text: "#{kind.label}: #{count} #{status}",
                    href: "/#{kind.key}?q=status:#{status.tr(" ", "-")}", button: "See them")
       end.first(1)
     end

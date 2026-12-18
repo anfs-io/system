@@ -255,6 +255,8 @@ tbody[data-state="closed"] > tr:not(.group) { display: none; }
   pointer-events: none;
 }
 .tooltip[hidden] { display: none; }
+/* Home's notice: all but the one shown are hidden (views/notice.rb), over its flex */
+.notice[hidden], .notices[hidden] { display: none; }
 
 @media (max-width: 700px) {
   main { padding: 12px; }
