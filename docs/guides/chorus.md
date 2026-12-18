@@ -137,3 +137,34 @@ With the dashboard running (`anfs install chorus`, or `pcm up ui`), the Items pa
 http://localhost:9292/items: the list, a board, each item's page, and "Waiting on you" (every
 project's `needs: person` items). Changes from the page run `chorus state` and `chorus set` as
 jobs, and only for a viewer on the same machine.
+
+## 7. What else goes in the source
+
+chorus, the tool and format, holds more than work. Everything the project writes down that is not
+a piece of work is a **document**: a decision, a rule, a review, research. A source that says
+`chorus-format: 2.1` in its README types each in its front matter, so chorus finds it wherever it
+lives and links it both ways (an item lists its research; a document lists what links to it).
+
+| Type | What | Where |
+| --- | --- | --- |
+| `adr` | a decision record, frozen once accepted | `adr/` |
+| `standard` | a rule builders follow, owned by a unit | `standards/` |
+| `guide` | how to do or understand something | `guides/`, or anywhere |
+| `research`, `review`, `findings` | what an evaluation, a review or a gathering found, as of its date | beside its item: `items/<id>-<slug>.research.md` |
+| `report`, `log`, `transcript` | records: what happened | `reports/`, beside their item |
+| `note` | anything else | `notes/` |
+
+```sh
+chorus new doc --type adr "Invoices are immutable"          # adr/myapp-001-invoices-are-immutable.md, status proposed
+chorus new item --attach research myapp-7k3q "PDFKit fits"  # the item's research; its description is the conclusion
+chorus docs --type research                                 # PATH TYPE DATE STATUS UNIT TITLE
+chorus decisions                                            # every ADR and every unit's decision, newest first
+chorus show standards/api.md                                # a document, and what refers to it
+chorus migrate --to 2.1                                     # a source in format 2: front matter written in place
+```
+
+In the dashboard: **Documents** (http://localhost:9292/docs, filtered by type, status, unit, tag
+and date), **Decisions** (`/docs/decisions`), a page per document, and a unit's page
+(`/units/<unit>`: its items, its feature catalog, its documents). The rules (the types, the
+fields, what `chorus lint` checks) are FORMAT.md's
+[§2.9](https://github.com/anfs-io/stack/blob/main/packages/chorus/FORMAT.md#29-documents-format-21).
