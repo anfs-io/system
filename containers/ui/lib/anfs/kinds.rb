@@ -28,6 +28,13 @@ module Anfs
   # `grouped` shows the rows by source, one group each (Packages). `tags` names the columns of a
   # list shown as tags, with the filter word of each (`categories` => `category`: category:pde).
   # `tip` is the key whose text is the first cell's tooltip (a package's description).
+  # The verb a row's DELETE runs (Kind#action_request)
+  REMOVE = "remove"
+  # A row's subject in a path (a package, source/name; a skill, owner/repo:skill), and one with
+  # its verb after it: the app's :row and :row_verb matchers
+  ROW_SUBJECT = %r{[a-z0-9][\w.:@+/-]*}
+  ROW_VERB = /[a-z][a-z-]*/
+
   KIND_DEFAULTS = { unset: nil, sourced: true, action: nil, every: RECONCILE, help: {}, grouped: false, tags: {},
                     tip: nil }.freeze
 
@@ -43,6 +50,13 @@ module Anfs
     # In the list's group, if any: `pmm image list` builds with `pmm image build`. Every command
     # takes -y (core AGENTS.md): the click was the answer.
     def action_command(verb, subject) = [tool, *args[...-1], verb, "-y", subject]
+
+    # A row's action as a request, the verb on the row (the Roda apps standard, anfs-1kqgu):
+    # remove is DELETE /<kind>/<subject>, any other verb POST /<kind>/<subject>/<verb>. The app's
+    # routes match this shape (its :row and :row_verb matchers). [method, path]
+    def action_request(verb, subject)
+      verb == REMOVE ? ["delete", "/#{key}/#{subject}"] : ["post", "/#{key}/#{subject}/#{verb}"]
+    end
 
     # Where a command's page (Activity) links back to
     def back = ["/#{key}", "Back to #{label.downcase}"]

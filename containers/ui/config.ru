@@ -25,6 +25,15 @@ Anfs::Telemetry.install(self)
 bus = Anfs::Bus.new(config: Anfs::Bus::Config.from_env, status: App.opts[:bus_status])
 poller = Anfs::Poller.new(store: App.opts[:store], hub: App.opts[:hub], bus:).start
 App.opts[:events] = poller.events
+# The event log's files (compose.yml mounts the host's read-only at ANFS_UI_EVENTS_DIR; on the host,
+# its own), read once in the background: Activity says so meanwhile, and shows them when read
+events_dir = ENV.fetch("ANFS_UI_EVENTS_DIR") do
+  File.join(ENV.fetch("XDG_STATE_HOME", File.expand_path("~/.local/state")), "anfs", "events")
+end
+Thread.new do
+  poller.events.load(events_dir)
+  App.opts[:hub].publish("events")
+end
 # Re-read a tool's lists as soon as a command run from here has finished; a plugin forgets what it
 # read, and its page is refreshed.
 App.opts[:jobs] = Anfs::Jobs.new(hub: App.opts[:hub], on_finish: lambda { |owner|

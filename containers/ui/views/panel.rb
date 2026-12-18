@@ -96,10 +96,10 @@ module Views
       if failed?(job)
         a(href: "/jobs/#{job.id}", class: "tone-bad", title: job.output.last) { "#{job.verb} #{job.status}" }
       end
-      form(method: "post", action: "/#{@kind.key}/action", data: confirmation(verb, subject)) do
+      # The verb on the row (Kind#action_request): Turbo sends it with the page's CSRF token
+      method, path = @kind.action_request(verb, subject)
+      form(method:, action: path, data: confirmation(verb, subject)) do
         input(type: "hidden", name: "back", value: back) unless back.empty?
-        input(type: "hidden", name: "verb", value: verb)
-        input(type: "hidden", name: "subject", value: subject)
         render RubyUI::Button.new(type: :submit, variant: :outline, size: :sm,
                                   class: "h-7 min-w-17 px-2.5 #{"text-destructive" if verb == "remove"}") do
           verb.capitalize

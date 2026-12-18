@@ -73,7 +73,7 @@ RSpec.describe "a ui plugin" do
     top = last_response.body[%r{<header class="site-nav.*?</header>}m]
     tabs = last_response.body[%r{<nav aria-label="Places" class="tab-bar.*?</nav>}m]
     expect(top).to match(%r{<a href="/hello" class="[^"]*" aria-current="page">Work<span class="count [^"]*" aria-label="2 waiting on you">2</span></a>}) # rubocop:disable Layout/LineLength
-    expect(tabs.scan(/<a href="([^"]+)"/).flatten).to eq(%w[/ /hello/waiting /system /jobs])
+    expect(tabs.scan(/<a href="([^"]+)"/).flatten).to eq(%w[/ /hello/waiting /system /events])
   end
 
   it "puts its attention on Home: a card of its lines, the first three, then how many more" do

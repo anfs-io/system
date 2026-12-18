@@ -1,36 +1,80 @@
 # frozen_string_literal: true
 
+require "json"
 require "time"
 
 module Anfs
-  # The latest events from the bus, newest first, for the events page. In memory: a restart
-  # starts it empty (`anfs events ls` reads the complete record).
+  # The event log, newest first, for Activity (anfs-krb5q): what the log's files held when the ui
+  # started (load: ANFS_UI_EVENTS_DIR, the host's ~/.local/state/anfs/events mounted read-only),
+  # then what the bus delivers. Deduplicated by id (an event read from the files is delivered by the
+  # bus too, at least once), at most KEEP, the oldest dropped. In memory: `anfs events ls` reads the
+  # complete record.
   class EventLog
-    # Paged on the events page (Anfs::Pager, 50 a page)
-    KEEP = 500
+    # The most kept: about a month's on a busy host
+    KEEP = 50_000
+
+    # The severity extension's levels (the event spec 1.4.0, OpenTelemetry's names), lowest first
+    SEVERITIES = %w[debug info warn error].freeze
+    # An event with no severity is its verb's: these are an error, any other info
+    ERROR_VERBS = %w[failed refused denied].freeze
+    # A month file of the log: the spool's, or the recorder's (.bus.jsonl)
+    MONTH_FILE = /\A\d{4}-\d{2}(\.bus)?\.jsonl\z/
 
     # type: the short type (the event spec, anfs-io/events: io.anfs. dropped from anfs's types,
-    # io. from another layer's: cnfs.partitia.report.filed). space: the space's path when the
-    # event has one, else its scope (a space id, or host), from any layer's source.
-    Entry = Data.define(:time, :type, :subject, :space, :by)
+    # io. from another layer's: cnfs.partitia.report.filed); domain: the short type without its verb
+    # (package, cnfs.partitia.report); severity: the event's, else its verb's; space: the space's
+    # path when the event has one, else its scope (a space id, or host), from any layer's source;
+    # by: the actor and its role; event: the event as read, for its page.
+    Entry = Data.define(:id, :time, :type, :domain, :severity, :subject, :source, :host, :space, :by, :actor,
+                        :event) do
+      # Its severity's rank: 0 (debug) to 3 (error)
+      def rank = SEVERITIES.index(severity) || 1
+    end
+
+    # :empty (nothing read yet), :loading, :loaded, or :unmounted (no log to read: only what the bus
+    # brings from the ui's start)
+    attr_reader :state
 
     def initialize(keep: KEEP)
       @keep = keep
       @mutex = Mutex.new
       @entries = []
+      @ids = Set.new
+      @state = :empty
     end
 
+    # One event (a Hash, as parsed): kept unless its id is already here; the entry, or nil
     def add(event)
       entry = self.class.entry(event)
-      @mutex.synchronize { @entries.unshift(entry).slice!(@keep..) }
-      entry
+      @mutex.synchronize do
+        next if entry.id && !@ids.add?(entry.id)
+
+        insert(entry)
+        trim
+        entry
+      end
     end
 
     def all = @mutex.synchronize { @entries.dup }
 
+    def find(id) = @mutex.synchronize { @entries.find { it.id == id } }
+
+    # The log's month files under dir (<scope>/<YYYY-MM>[.bus].jsonl), the newest months first until
+    # KEEP events are read; then merged with what the bus brought meanwhile. A line that is not JSON
+    # is skipped.
+    def load(dir)
+      return @state = :unmounted unless dir && File.directory?(dir)
+
+      @state = :loading
+      merge(read(dir))
+      @state = :loaded
+    end
+
     def self.entry(event)
-      Entry.new(time: time(event["time"]), type: short(event["type"].to_s),
-                subject: event["subject"], space: space(event), by: by(event))
+      type = short(event["type"].to_s)
+      Entry.new(id: event["id"], time: time(event["time"]), type:, domain: domain(type),
+                severity: severity(event), subject: event["subject"], source: event["source"],
+                host: event["host"], space: space(event), by: by(event), actor: event["actor"], event:)
     end
 
     def self.time(value)
@@ -40,6 +84,17 @@ module Anfs
     end
 
     def self.short(type) = type.start_with?("io.anfs.") ? type.delete_prefix("io.anfs.") : type.delete_prefix("io.")
+
+    # The short type without its verb: package (package.failed), cnfs.partitia.report
+    def self.domain(type) = type.include?(".") ? type[0...type.rindex(".")] : type
+
+    # The event's severity when it is a level, else its verb's (spec 1.4.0)
+    def self.severity(event)
+      given = event["severity"]
+      return given if SEVERITIES.include?(given)
+
+      ERROR_VERBS.include?(event["type"].to_s.split(".").last) ? "error" : "info"
+    end
 
     # /<layer>/host or /<layer>/spaces/<id>, each with segments of the layer's after it
     def self.space(event)
@@ -51,6 +106,54 @@ module Anfs
 
     def self.by(event)
       [event["actor"], ("as #{event["actorrole"]}" if event["actorrole"])].compact.join(" ")
+    end
+
+    private
+
+    # Newest first: an event newer than the first goes first (the bus's, nearly always), another
+    # where its time puts it
+    def insert(entry)
+      at = @entries.bsearch_index { newer?(entry, it) } || @entries.size
+      @entries.insert(at, entry)
+    end
+
+    def newer?(entry, other) = (entry.time || Time.at(0)) >= (other.time || Time.at(0))
+
+    def trim
+      return if @entries.size <= @keep
+
+      @entries.slice!(@keep..).each { @ids.delete(it.id) }
+    end
+
+    def merge(entries)
+      @mutex.synchronize do
+        entries.each { @ids.add(it.id) if it.id }
+        @entries = (@entries + entries).uniq { it.id || it.object_id }
+                                       .sort_by { -(it.time || Time.at(0)).to_r }
+        trim
+      end
+    end
+
+    # The month files of every scope, newest month first, until enough are read: their events
+    def read(dir)
+      files = Dir.glob(File.join(dir, "*", "*.jsonl")).select { File.basename(it).match?(MONTH_FILE) }
+      entries = []
+      files.group_by { File.basename(it)[0, 7] }.sort.reverse_each do |_month, month_files|
+        month_files.each { |file| entries.concat(lines(file)) }
+        break if entries.size >= @keep
+      end
+      entries
+    end
+
+    def lines(file)
+      File.foreach(file).filter_map do |line|
+        event = JSON.parse(line)
+        self.class.entry(event) if event.is_a?(Hash) && !@ids.include?(event["id"])
+      rescue JSON::ParserError
+        nil
+      end
+    rescue SystemCallError
+      []
     end
   end
 end

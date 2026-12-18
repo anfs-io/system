@@ -53,7 +53,7 @@ RSpec.describe App do
     top = body[%r{<header class="site-nav.*?</header>}m]
     tabs = body[%r{<nav aria-label="Places" class="tab-bar.*?</nav>}m]
     expect(top).to include(">Home<", ">System", ">Activity<", 'href="/packages"', 'href="/system"')
-    expect(tabs.scan(/<a href="([^"]+)"/).flatten).to eq(%w[/ /system /jobs])
+    expect(tabs.scan(/<a href="([^"]+)"/).flatten).to eq(%w[/ /system /events])
     expect(tabs).to match(%r{<a href="/system" class="[^"]*" aria-current="page">})
     expect(body).to include('<a href="#main" class="skip-link">', '<main id="main"')
   end
@@ -173,7 +173,7 @@ RSpec.describe App do
       end
 
       get "/events", page: "2"
-      subjects = last_response.body.scan(%r{<td>(s\d{3})</td>}).flatten
+      subjects = last_response.body.scan(%r{>(s\d{3})</a>}).flatten
       expect(subjects).to eq((20..69).to_a.reverse.map { format("s%03d", it) })
       expect(last_response.body).to include("51–100 of 120 events", 'src="/stream?show=events&page=2"')
 
@@ -187,7 +187,7 @@ RSpec.describe App do
       get "/events"
 
       expect(last_response.body).to include("Bus unreachable", "Connection refused; next try in 5s", "every 5 minutes",
-                                            "No events since the dashboard started")
+                                            "No events yet")
     end
 
     it "says the bus is broken, how to put core/nats right, and never to install chorus" do
@@ -307,8 +307,10 @@ RSpec.describe App do
     it "answers an action with the page it was posted from" do
       jobs = self.jobs
       allow(jobs).to receive(:start)
-      post "/packages/action", { verb: "remove", subject: "core/p120", back: "page=3" },
-           "HTTP_ORIGIN" => "http://localhost"
+      get "/packages"
+      token = last_response.body[/<meta name="csrf-token" content="([^"]+)"/, 1]
+      delete "/packages/core/p120", { back: "page=3" }, "HTTP_ORIGIN" => "http://localhost",
+                                                        "HTTP_X_CSRF_TOKEN" => token
 
       expect(last_response.body).to include("101–120 of 120 packages")
     end
@@ -317,21 +319,31 @@ RSpec.describe App do
   describe "actions" do
     let(:origin) { { "HTTP_ORIGIN" => "http://localhost" } }
 
-    def act(kind, verb, subject, env = origin) = post("/#{kind}/action", { verb:, subject: }, env)
+    # The verb on the row (Kind#action_request), with the session's CSRF token as Turbo sends it
+    def act(kind, verb, subject, env = origin, token: csrf_token(env))
+      method, path = Anfs::KINDS.fetch(kind).action_request(verb, subject)
+      send(method, path, {}, env.merge(token ? { "HTTP_X_CSRF_TOKEN" => token } : {}))
+    end
+
+    def csrf_token(env = origin)
+      @csrf_token ||= begin
+        get "/", {}, env
+        last_response.body[/<meta name="csrf-token" content="([^"]+)"/, 1]
+      end
+    end
 
     it "offers each row the one thing that can be done to it" do
       get "/packages", all: "1"
-      expect(last_response.body).to match(%r{name="verb" value="remove">.{0,80}value="stack/ruby"})
-      expect(last_response.body).to match(%r{name="verb" value="install">.{0,80}value="stack/node"})
+      expect(last_response.body).to include('<form method="delete" action="/packages/stack/ruby"',
+                                            '<form method="post" action="/packages/stack/node/install"')
       expect(last_response.body).to include('data-turbo-confirm="Remove stack/ruby?"')
 
       get "/containers", all: "1"
-      expect(last_response.body).to match(%r{value="down">.{0,80}value="stack/postgres"})
-      expect(last_response.body).to match(%r{value="up">.{0,80}value="stack/redis"})
+      expect(last_response.body).to include('action="/containers/stack/postgres/down"',
+                                            'action="/containers/stack/redis/up"')
 
       get "/machines"
-      expect(last_response.body).to match(%r{value="down">.{0,80}value="local/debian-13"})
-      expect(last_response.body).to match(/value="up">.{0,80}value="web1"/)
+      expect(last_response.body).to include('action="/machines/local/debian-13/down"', 'action="/machines/web1/up"')
     end
 
     it "offers install or remove on spaces, build on unbuilt or stale images, " \
@@ -348,24 +360,24 @@ RSpec.describe App do
                               { "skill" => "o/r", "status" => "waiting", "how" => "npx" }]])
 
       get "/spaces", all: "1"
-      expect(last_response.body).to match(%r{value="remove">.{0,80}value="user/dev/gems"})
-      expect(last_response.body).to match(%r{value="install">.{0,80}value="user/dev/old"})
+      expect(last_response.body).to include('<form method="delete" action="/spaces/user/dev/gems"',
+                                            'action="/spaces/user/dev/old/install"')
 
       get "/images"
-      expect(last_response.body.scan(/name="subject" value="([^"]+)"/)).to eq([["core/alpine"], ["core/fedora-44"]])
+      expect(last_response.body.scan(%r{action="/images/([^"]+)/build"})).to eq([["core/alpine"], ["core/fedora-44"]])
       # attention (stale) first
 
       get "/skills"
-      expect(last_response.body.scan(/value="install">.{0,60}value="([^"]+)"/))
+      expect(last_response.body.scan(%r{action="/skills/([^"]+)/install"}))
         .to eq([["stack/bye"], ["pony/ponytail:ponytail"]]) # bad (replaced) before warn (partial)
     end
 
     it "offers nothing on kinds without actions, nor on rows whose status offers none" do
       get "/stacks"
-      expect(last_response.body).not_to include('<form method="post"')
+      expect(last_response.body).not_to include('<form method="post"', '<form method="delete"')
 
       get "/sources" # dirty and clean: nothing to push
-      expect(last_response.body).not_to include('<form method="post"')
+      expect(last_response.body).not_to include('<form method="post"', '<form method="delete"')
     end
 
     it "offers push on a source with unpushed commits, dirty or not, and starts anfs src push" do
@@ -374,7 +386,7 @@ RSpec.describe App do
       store.put("sources", Anfs::Result.new(rows:, error: nil, exit_code: 0))
 
       get "/sources"
-      expect(last_response.body.scan(/value="push">.{0,60}value="([^"]+)"/)).to eq([["stack"], ["user"]])
+      expect(last_response.body.scan(%r{action="/sources/([^"]+)/push"})).to eq([["stack"], ["user"]])
       expect(last_response.body).to include('data-turbo-confirm="Push stack?"', 'data-turbo-confirm="Push user?"')
 
       act "sources", "push", "stack"
@@ -401,26 +413,43 @@ RSpec.describe App do
 
       get "/packages", all: "1"
       expect(last_response.body).to include('<a href="/jobs/ab12" class="busy">install…</a>')
-      expect(last_response.body).not_to include('name="subject" value="stack/node"')
+      expect(last_response.body).not_to include('action="/packages/stack/node/install"')
 
       job.status = "failed"
       get "/packages", all: "1"
-      expect(last_response.body).to include("install failed", 'name="subject" value="stack/node"')
+      expect(last_response.body).to include("install failed", 'action="/packages/stack/node/install"')
       expect(last_response.body).to include('<a href="/jobs/ab12" class="reason">ppm: boom</a>')
     end
 
     it "refuses anything a row does not offer" do
-      [%w[packages remove stack/node], %w[packages install stack/nope], %w[packages install -f],
+      [%w[packages remove stack/node], %w[packages install stack/nope],
        %w[containers up stack/postgres], %w[containers up postgres],
        %w[sources update stack]].each do |kind, verb, subject|
         act kind, verb, subject
         expect(last_response.status).to eq(422)
       end
+      # no row is named so; remove is DELETE only; the old /action path is gone
+      act "packages", "install", "-f"
+      expect(last_response.status).to eq(404)
+      post "/packages/stack/ruby/remove", {}, origin.merge("HTTP_X_CSRF_TOKEN" => csrf_token)
+      expect(last_response.status).to eq(404)
+      post "/packages/action", { verb: "install", subject: "stack/node" },
+           origin.merge("HTTP_X_CSRF_TOKEN" => csrf_token)
+      expect(last_response.status).to eq(404)
+      expect(jobs).not_to have_received(:start)
+    end
+
+    it "refuses an action without the session's CSRF token, or with another's" do
+      act "packages", "install", "stack/node", token: nil
+      expect(last_response.status).to eq(403)
+
+      act "packages", "install", "stack/node", token: "x" * 43
+      expect(last_response.status).to eq(403)
       expect(jobs).not_to have_received(:start)
     end
 
     it "refuses a post from another site" do
-      act "packages", "install", "stack/node", "HTTP_ORIGIN" => "http://evil.example"
+      act "packages", "install", "stack/node", { "HTTP_ORIGIN" => "http://evil.example" }
       expect(last_response.status).to eq(403)
 
       act "packages", "install", "stack/node", {}

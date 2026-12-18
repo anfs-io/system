@@ -210,9 +210,10 @@ module Views
     end
   end
 
-  # Activity: what happened, two views (anfs-xhlj 19)
+  # Activity: what happened, two views (anfs-xhlj 19): the event log first (anfs-krb5q), then the
+  # commands run from here
   module ActivityTabs
-    TABS = [%w[Commands /jobs], %w[Events /events]].freeze
+    TABS = [%w[Events /events], %w[Commands /jobs]].freeze
 
     def activity_head(current)
       header(class: "page-head") do

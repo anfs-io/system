@@ -174,7 +174,7 @@ module Views
         Place.new(key: :home, label: "Home", href: "/", icon: :home),
         (Place.new(key: :work, label: "Work", href: @nav.home, icon: :work) if @nav.home),
         Place.new(key: :system, label: "System", href: "/system", icon: :system),
-        Place.new(key: :activity, label: "Activity", href: "/jobs", icon: :activity)
+        Place.new(key: :activity, label: "Activity", href: "/events", icon: :activity)
       ].compact
     end
 

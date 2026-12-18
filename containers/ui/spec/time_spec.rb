@@ -41,8 +41,8 @@ RSpec.describe Views::Clock do
     log = Anfs::EventLog.new
     log.add({ "type" => "io.anfs.run.started", "time" => "2026-10-23T21:22:07.804+02:00" })
     bus = Anfs::BusStatus::State.new(state: :connected, since: Time.utc(2026, 10, 23, 1), detail: "x", retry_at: nil)
-    events = Views::Events.new(events: log.all, bus:).call
-    expect(events).to include('<td><time datetime="2026-10-23T19:22:07.804Z"',
+    events = Views::Events.new(log:, bus:).call
+    expect(events).to include('<time datetime="2026-10-23T19:22:07.804Z"',
                               'since <time datetime="2026-10-23T01:00:00.000Z"')
 
     snapshot = Anfs::Store::Snapshot.new(result: Anfs::Result.new(rows: [], error: nil, exit_code: 0),

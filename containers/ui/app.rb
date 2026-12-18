@@ -111,6 +111,14 @@ class App < Roda
     failure_page(error)
   end
 
+  # An event's id (a UUIDv7, any UUID read), a kind's row (its subject, and with its verb after it):
+  # the routes' matchers, and their paths
+  symbol_matcher(:event_id, /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/)
+  symbol_matcher(:row, /(#{Anfs::ROW_SUBJECT})/)
+  symbol_matcher(:row_verb, %r{(#{Anfs::ROW_SUBJECT})/(#{Anfs::ROW_VERB})})
+  # An event's page, with the list it was opened from (Anfs::Back)
+  path(:event) { |id, back: nil| Anfs::Back.link("/events/#{id}", back) }
+
   # The plugins' matchers and paths, Roda's from here on (and a plugin's again when it reloads)
   opts[:plugins].mount(self)
 
@@ -141,7 +149,11 @@ class App < Roda
               EventStream.new(hub: opts[:hub], target: watch.target, keys: watch.keys, &content)]
     end
 
-    r.get("events") { page("Events", "events") }
+    # Activity's first view: the event log (anfs-krb5q), and one event
+    r.on "events" do
+      r.get(true) { layout("Activity", "events", events_page) }
+      r.get(:event_id) { |id| event_page(id) }
+    end
 
     r.on "jobs" do
       r.get(true) { page("Activity", "jobs") }
@@ -160,7 +172,9 @@ class App < Roda
       next unless (kind = Anfs::KINDS[key])
 
       r.get(true) { page(kind.label, key) }
-      r.post("action") { act(kind, r.params["verb"], r.params["subject"]) }
+      # A row's action, the verb on the row (Kind#action_request, anfs-1kqgu)
+      r.post(:row_verb) { |subject, verb| act(kind, verb, subject) unless verb == Anfs::REMOVE }
+      r.delete(:row) { |subject| act(kind, Anfs::REMOVE, subject) }
     end
   end
 
@@ -206,8 +220,19 @@ class App < Roda
               })
   end
 
-  def watch_events(params)
-    Watch.new("events", %w[events bus], -> { Views::Events.new(events: opts[:events].all, bus:, params:) })
+  # Refreshed whole (a morph at its own address, as a plugin's page): its filters are in its frame's
+  # URL, which the stream's address does not follow
+  def watch_events(_params) = Watch.new(nil, %w[events], nil)
+
+  # now: opts[:now] (a spec's clock), else the time
+  def events_page = Views::Events.new(log: opts[:events], bus:, params: request.GET, now: opts[:now]&.call || Time.now)
+
+  # Nil, and so a 404, for an event the log does not hold
+  def event_page(id)
+    return unless (entry = opts[:events].find(id))
+
+    back = Anfs::Back.path(request.params[Anfs::Back::KEY], allowed: ["/events"], fallback: "/events")
+    layout(entry.type, "events", Views::EventPage.new(entry:, back:))
   end
 
   def watch_jobs(params)
@@ -246,9 +271,11 @@ class App < Roda
   end
 
   # Runs the action a row offers, and only that: the verb and subject must be
-  # what the kind says can be done to a row it currently lists.
+  # what the kind says can be done to a row it currently lists. Same origin, local (or remote actions
+  # allowed) and the session's CSRF token (route_csrf), as a plugin's write: else 403.
   def act(kind, verb, subject)
     refuse(403) unless may_act? && same_origin?
+    check_csrf!
     refuse(422) unless offered?(kind, verb, subject)
 
     jobs.start(kind, verb, subject)
