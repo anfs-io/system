@@ -209,14 +209,14 @@ RSpec.describe App do
   it "shortens the home directory and keeps the filter from the address" do
     get "/spaces", q: "source:user"
 
-    expect(last_response.body).to include("~/<wbr>spaces/<wbr>user/<wbr>dev/<wbr>gems", 'value="source:user"')
+    expect(last_response.body).to include("~/spaces/user/dev/gems", 'value="source:user"')
     expect(last_response.body).not_to include(Dir.home)
   end
 
   it "shows each space's coordinator, its holder and status" do
     get "/spaces"
 
-    expect(last_response.body).to include('data-sort-key="holder"', "claude:5a52b1c0 (listening)")
+    expect(last_response.body).to include('data-sort-key="coordinator"', "claude:5a52b1c0 (listening)")
   end
 
   it "shows a tool's error in place of its table" do

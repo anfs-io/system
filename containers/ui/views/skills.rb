@@ -292,7 +292,7 @@ module Views
     # Where it is from, and how it is installed
     def record
       fact("Space") { plain @skill["space"].to_s } if @skill["space"]
-      fact("Source") { plain Anfs::SkillFilters.source(@skill).to_s } if @skill["how"]
+      fact("Source") { plain Anfs::SkillFilters.source(@skill).to_s } if @skill["how"] && !@skill["space"]
       fact("Repository") { plain @skill["repo"].to_s } if @skill["repo"]
       fact("Installed by") { plain @skill["how"].to_s } if @skill["how"]
     end

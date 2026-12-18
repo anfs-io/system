@@ -26,6 +26,7 @@ require_relative "views/events"
 require_relative "views/resources"
 require_relative "views/row_action"
 require_relative "views/skills"
+require_relative "views/spaces"
 require_relative "event_stream"
 require_relative "plugin_routes"
 
@@ -139,10 +140,17 @@ class App < Roda
   path(:resource) { |slug = nil| Anfs::Resources.path(slug) }
   # A skill's page (its address: psm's skill), with the list it was opened from
   path(:skill) { |address, back: nil| Anfs::Back.link("/skills/#{address}", back) }
+  # A space's page (its id: wsm's space, a path of any depth; no segment of it is skills, which
+  # starts its skills' paths), and a skill it declares (its name), with the list it was opened from
+  SPACE_ID = %r{[a-z0-9][\w.-]*(?:/(?!skills(?:/|\z))[\w.-]+)*}
+  symbol_matcher(:space, /(#{SPACE_ID})/)
+  symbol_matcher(:space_skill, /([\w.@+-]+)/)
+  path(:space) { |space, back: nil| Anfs::Back.link("/spaces/#{space}", back) }
+  path(:space_skill) { |space, skill, back: nil| Anfs::Back.link("/spaces/#{space}/skills/#{skill}", back) }
 
   # The kinds whose page is the shared list page (Views::ListPage, anfs-ewljy), not a Panel: the
   # page is refreshed whole as its list changes, and a row's action answers with that refresh
-  LIST_PAGES = %w[skills].freeze
+  LIST_PAGES = %w[skills spaces].freeze
 
   # The plugins' matchers and paths, Roda's from here on (and a plugin's again when it reloads)
   opts[:plugins].mount(self)
@@ -219,6 +227,15 @@ class App < Roda
       r.get(true) { layout("Skills", "skills", skills_page) }
       r.get(:row) { |address| skill_page(address) }
       kind_writes(r, Anfs::KINDS.fetch("skills"))
+    end
+
+    # Spaces (anfs-iaonu): the list page, a space's page, and a skill it declares (not psm's: its
+    # own, in the space's directory)
+    r.on "spaces" do
+      r.get(true) { layout("Spaces", "spaces", spaces_page) }
+      r.get(:space, "skills", :space_skill) { |space, name| space_skill_page(space, name) }
+      r.get(:space) { |space| space_page(space) }
+      kind_writes(r, Anfs::KINDS.fetch("spaces"))
     end
 
     r.on String do |key|
@@ -322,21 +339,58 @@ class App < Roda
     skill = result.rows if result.ok?
     name = skill&.dig("name") || address
     content = Views::SkillPage.new(trail: [["Skills", list_back(Views::Skills::PATH)], [name, nil]], skill:,
-                                   error: (result unless result.ok?), action: skill_action(address))
+                                   error: (result unless result.ok?), action: row_action("skills", address))
     layout(name, "skills", content)
   end
+
+  # Spaces' list: the kind's rows (with their coordinator); its actions when this viewer may act
+  def spaces_page
+    Views::Spaces.new(snapshot: store["spaces"], jobs: (jobs.latest("spaces") if may_act?),
+                      query: request.query_string)
+  end
+
+  # One space: wsm show (through the toolkit API), its row's coordinator and action, the way back
+  # to the list it was opened from. Nil, and so a 404, for one wsm does not define.
+  def space_page(id)
+    result = cli.read("wsm", "show", id)
+    return if missing?(result)
+
+    back = list_back(Views::Spaces::PATH)
+    content = Views::SpacePage.new(trail: [["Spaces", back], [id, nil]], space: (result.rows if result.ok?),
+                                   row: store.rows("spaces").find { it["space"] == id },
+                                   error: (result unless result.ok?), action: row_action("spaces", id),
+                                   back: (back unless back == Views::Spaces::PATH))
+    layout(id, "spaces", content)
+  end
+
+  # A skill a space declares: wsm skill show, on the skill's page (Spaces › space › skill). Nil, and
+  # so a 404, for one the space does not declare.
+  def space_skill_page(space, name)
+    result = cli.read("wsm", "skill", "show", "#{space}/#{name}")
+    return if missing?(result)
+
+    back = list_back(Views::Spaces::PATH)
+    trail = [["Spaces", back], [space, space_path(space, back: (back unless back == Views::Spaces::PATH))],
+             [name, nil]]
+    content = Views::SkillPage.new(trail:, skill: (result.rows if result.ok?), error: (result unless result.ok?),
+                                   command: "wsm skill show")
+    layout(name, "spaces", content)
+  end
+
+  # A read that found nothing (the tools' exit 1, EX_NOTFOUND): a 404, not a failure to show
+  def missing?(result) = !result.ok? && result.exit_code == 1
 
   # The list a show page was opened from, as it was (Anfs::Back): only that list, else its plain path
   def list_back(path) = Anfs::Back.path(request.params[Anfs::Back::KEY], allowed: [path], fallback: path)
 
-  # The skill's row action, as the list offers it (none for a viewer who may not act)
-  def skill_action(address)
-    kind = Anfs::KINDS.fetch("skills")
-    row = store.rows("skills").find { it["skill"] == address }
+  # A show page's action, as its kind's list offers it for the row (none for a viewer who may not act)
+  def row_action(key, id)
+    kind = Anfs::KINDS.fetch(key)
+    row = store.rows(key).find { it[kind.id] == id }
     verb, subject = kind.action[row] if row && may_act?
     return unless verb
 
-    job = jobs.latest("skills")[subject]
+    job = jobs.latest(key)[subject]
     Views::RowAction.new(kind:, verb:, subject:, job:)
   end
 
