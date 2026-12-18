@@ -236,7 +236,7 @@ module Views
 
         front, body = self.class.split(@skill["skill_md"])
         heading(front)
-        div(class: "skill-body mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]") do
+        div(class: "skill-body mt-4 grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]") do
           aside(class: "skill-properties min-w-0 lg:order-2", aria_label: "Properties") { properties(front) }
           div(class: "min-w-0 max-w-3xl lg:order-1") { text(body) }
         end
