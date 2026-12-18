@@ -11,14 +11,19 @@ module Views
   # (filter_sidebar_controller.js). FilterLayout puts it beside the list.
   #
   # A page's sidebar is a subclass: it gives its sections (sections; section, search, checklist,
-  # segmented, hidden are the parts) and what rides along unseen (hidden_fields: the order, the
-  # page size, the project), and its id, path and frame to super:
+  # facet_list, segmented, hidden are the parts) and what rides along unseen (hidden_fields: the
+  # negations and the order, not_fields and order_fields; the project), and its filters (an
+  # Anfs::Facets: Views::ListPage's), id, path and frame to super:
   #
   #   class Sidebar < Views::FilterSidebar
-  #     def initialize(filters:) = super(id: "item-filters", path: "/items", frame: "items-page")
+  #     def initialize(filters:) = super(filters:, id: "item-filters", path: "/items", frame: "items-page")
+  #     def hidden_fields
+  #       not_fields
+  #       order_fields
+  #     end
   #     def sections
-  #       search(value: @filters.query, placeholder: "Search id or title…")
-  #       checklist("unit", "Units", [["anfs", "anfs", 12, true]], find: "Find a unit…")
+  #       search(value: filters.query, placeholder: "Search id or title…")
+  #       facet_list(ItemFilters["unit"], find: "Find a unit…")
   #     end
   #   end
   class FilterSidebar < Phlex::HTML
@@ -39,11 +44,12 @@ module Views
     FIND = "mb-1.5 h-7 w-full rounded-md border border-input bg-background px-2 text-xs " \
            "placeholder:text-muted-foreground pointer-coarse:h-10"
 
-    attr_reader :id, :path, :frame
+    attr_reader :id, :path, :frame, :filters
 
     # id: the aside's (the Filters button's target); path: the form's action, the list's; frame: the
-    # Turbo frame the form and the sidebar's links reload
-    def initialize(id:, path:, frame:)
+    # Turbo frame the form and the sidebar's links reload; filters: the list's Anfs::Facets
+    def initialize(id:, path:, frame:, filters: nil)
+      @filters = filters
       @id = id
       @path = path
       @frame = frame
@@ -144,6 +150,30 @@ module Views
           a(href:, data: link, class: SEGMENT, aria_current: ("true" if current), aria_label: aria) { text }
         end
       end
+    end
+  end
+
+  # Its parts over the list's Anfs::Facets (anfs-8fdma)
+  class FilterSidebar
+    private
+
+    # A declared facet's choices (Anfs::Facets#choices: each with how many it would show, the others
+    # held) as a checklist, its ticked left out or shown only by the link beside its title. The block
+    # gives a choice's label (default: the value); find: a search over a list longer than find_over.
+    def facet_list(facet, title = facet.label, find: nil, find_over: 0, max: nil)
+      rows = filters.choices(facet, max:).map do |value, n|
+        [value, block_given? ? yield(value) : value, n, filters.selected?(facet.key, value)]
+      end
+      checklist(facet.key, title, rows, find: (find if rows.size > find_over),
+                                        negation: [filters.negated?(facet.key), filters.toggled(path, facet.key)])
+    end
+
+    # What every filtered list keeps unseen: the negations; the order and the page size (order_fields)
+    def not_fields = (filters.negated & filters.selected.keys).each { hidden("not", it) }
+
+    def order_fields
+      filters.sort.pairs.each { |name, value| hidden(name, value) }
+      hidden(Anfs::Pager::PER_KEY, filters.per) if filters.per && filters.per != Anfs::Pager::PER.to_s
     end
   end
 

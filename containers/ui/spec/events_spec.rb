@@ -107,10 +107,9 @@ RSpec.describe "Activity's event log" do
       expect(filters("q=core+pcm").apply.map(&:type)).to eq(%w[package.failed])
 
       f = filters("severity=error&domain=package")
-      expect(f.counts(Anfs::EventFilters::BY_KEY["domain"])).to eq("run" => 1, "package" => 1)
-      expect(f.counts(Anfs::EventFilters::BY_KEY["severity"])).to eq("error" => 1)
-      expect(f.choices(Anfs::EventFilters::BY_KEY["severity"])).to eq([["error", 1], ["warn", 0], ["info", 0],
-                                                                       ["debug", 0]])
+      expect(f.counts(Anfs::EventFilters["domain"])).to eq("run" => 1, "package" => 1)
+      expect(f.counts(Anfs::EventFilters["severity"])).to eq("error" => 1)
+      expect(f.choices(Anfs::EventFilters["severity"])).to eq([["error", 1], ["warn", 0], ["info", 0], ["debug", 0]])
     end
 
     it "takes the presets, a custom range (a date, the whole day; a time) over since, and words in the data" do

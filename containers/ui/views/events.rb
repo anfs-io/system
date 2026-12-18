@@ -1,13 +1,11 @@
 # frozen_string_literal: true
 
 # Its columns are Anfs::EventFilters', at load: development loads the views before lib/ (config.ru)
-require_relative "../lib/anfs/sort"
-require_relative "../lib/anfs/pager"
 require_relative "../lib/anfs/event_log"
 require_relative "../lib/anfs/event_filters"
 require_relative "../lib/anfs/event_description"
-# Its sidebar is the shared one
-require_relative "filter_sidebar"
+# Its page, sidebar and table are the shared ones
+require_relative "list_page"
 
 module Views
   # One line on the bus: connected, connecting, unreachable (down) with why and the next try, or
@@ -112,9 +110,11 @@ module Views
           next empty(events) if events.empty?
 
           filters = Anfs::EventFilters.new(events, @params, now: @now)
-          head = -> { page_head(events, filters) }
-          render FilterLayout.new(sidebar: EventSidebar.new(filters:), head:, class: "events-layout") do
-            render EventTable.new(filters:, params: @params, now: @now)
+          sidebar = EventSidebar.new(filters:)
+          render ListPage.new(filters:, sidebar:, title: "Events", noun: "events", name: "events",
+                              note: (", #{filters.rows.size} rows" if filters.group?),
+                              summary: -> { summary(events, filters) }) do
+            render EventTable.new(filters:, sidebar:, params: @params, now: @now)
           end
         end
       end
@@ -122,30 +122,11 @@ module Views
 
     private
 
-    # The page's header, fixed above the panes on a desktop (anfs-kygen's follow-up): the title, the
-    # Filters button (a phone's: on a desktop the table's arrow folds the sidebar), the count and
-    # Clear; under them the last day's summary and what the log holds
-    def page_head(events, filters)
-      header(class: "page-head events-head") do
-        h1 { "Events" }
-        n = filters.active.size + (filters.since || filters.custom? ? 1 : 0) + (filters.query.empty? ? 0 : 1)
-        div(class: "events-toolbar flex flex-wrap items-center gap-2") do
-          render FilterOpen.new(target: EventSidebar::ID, count: n)
-          span(class: "events-count text-xs text-muted-foreground tabular-nums") { count(filters) }
-          if filters.any?
-            a(href: filters.cleared(PATH), data: LINK, class: "events-clear text-xs") { "Clear the filters" }
-          end
-        end
-        render EventSummary.new(events:, filters:, now: @now)
-        state_line(events)
-      end
-    end
-
-    def count(filters)
-      shown = filters.apply.size
-      total = filters.events.size
-      text = shown == total ? "#{total} events" : "#{shown} of #{total} events"
-      filters.group? ? "#{text}, #{filters.rows.size} rows" : text
+    # Under the header's toolbar (fixed above the panes on a desktop, anfs-kygen's follow-up): the
+    # last day's summary and what the log holds
+    def summary(events, filters)
+      render EventSummary.new(events:, filters:, now: @now)
+      state_line(events)
     end
 
     # What the log holds: read from the files (since when), still reading them, or only the bus's
@@ -254,10 +235,7 @@ module Views
     # The filters a cell's link sets (no control of their own here): shown as chips, kept as fields
     ELSEWHERE = %w[subject host source space actor].freeze
 
-    def initialize(filters:)
-      @filters = filters
-      super(id: ID, path: Events::PATH, frame: Events::FRAME)
-    end
+    def initialize(filters:) = super(filters:, id: ID, path: Events::PATH, frame: Events::FRAME)
 
     private
 
@@ -267,29 +245,18 @@ module Views
       times
       levels
       elsewhere
-      choices("domain", "Domains")
-      choices("type", "Events", find: "Find an event type…") { type_words(it) }
+      facet_list(Anfs::EventFilters["domain"], "Domains")
+      facet_list(Anfs::EventFilters["type"], "Events", find: "Find an event type…") { type_words(it) }
       view
     end
 
     # What rides along: the negations, the preset time, the severity (its toggles are links), the
     # filters a cell set, the order, the page size
     def hidden_fields
-      (@filters.negated & @filters.selected.keys).each { hidden("not", it) }
+      not_fields
       hidden("since", @filters.since) if @filters.since
       %w[severity].concat(ELSEWHERE).each { |key| Array(@filters.selected[key]).each { hidden(key, it) } }
-      @filters.sort.pairs.each { |name, value| hidden(name, value) }
-      per = Array(@filters.params[Anfs::Pager::PER_KEY]).last
-      hidden(Anfs::Pager::PER_KEY, per) if per && per != Anfs::Pager::PER.to_s
-    end
-
-    # A filter's choices as checkboxes with how many each would show (the other filters held)
-    def choices(key, title, find: nil)
-      filter = Anfs::EventFilters::BY_KEY.fetch(key)
-      rows = @filters.choices(filter, max: nil).map do |value, n|
-        [value, block_given? ? yield(value) : value, n, @filters.selected?(key, value)]
-      end
-      checklist(key, title, rows, find:, negation: [@filters.negated?(key), @filters.toggled(path, key)])
+      order_fields
     end
 
     def type_words(type) = "#{Anfs::EventDescription.words(type)} · #{Anfs::EventLog.domain(type)}"
@@ -328,7 +295,7 @@ module Views
 
     # Four toggles, each a bar in its level's colour; several at once; none chosen is every level
     def levels
-      counts = @filters.counts(Anfs::EventFilters::BY_KEY.fetch("severity"))
+      counts = @filters.counts(Anfs::EventFilters["severity"])
       chosen = @filters.negated?("severity") ? [] : Array(@filters.selected["severity"])
       section("Severity", role: "group", aria_label: "Severity") do
         div(class: "grid grid-cols-4 gap-1.5") do
@@ -398,66 +365,40 @@ module Views
   # subject: how many (a link to them), from the first time to the last. On a phone the headers are
   # hidden (a Sort select instead) and a row is two lines: the severity, the time and the domain;
   # then the event and the description; a tap anywhere opens it.
-  class EventTable < Phlex::HTML
+  class EventTable < ListTable
     include Clock
 
     CELL = "px-3 py-1.5 align-middle max-sm:p-0"
     ROW = "relative border-b border-border hover:bg-muted/40 max-sm:flex max-sm:flex-wrap max-sm:items-center " \
           "max-sm:gap-x-2 max-sm:gap-y-0.5 max-sm:px-3 max-sm:py-2"
     VALUE = "rounded-sm hover:underline sm:relative sm:z-10"
-    # The columns, in order: [key, label, sort key or nil, width]
-    MAIN = [%w[domain Domain domain w-28], %w[type Event type w-40],
-            ["description", "Description", nil, nil], %w[severity Severity severity w-20],
-            %w[time Time time w-40]].freeze
+    # The columns, in order (each sorts by its key, Anfs::EventFilters::COLUMNS, but the description)
+    MAIN = [Column.new(key: "domain", label: "Domain", width: "w-28"),
+            Column.new(key: "type", label: "Event", width: "w-40"),
+            Column.new(key: "description", label: "Description", sort: false),
+            Column.new(key: "severity", label: "Severity", width: "w-20"),
+            Column.new(key: "time", label: "Time", width: "w-40")].freeze
     OPTIONAL = { "host" => "w-28", "space" => "w-32", "actor" => "w-32" }.freeze
 
-    def initialize(filters:, params:, now: Time.now)
-      @filters = filters
-      @params = params
+    def initialize(filters:, sidebar:, params:, now: Time.now)
       @now = now
-    end
-
-    def view_template
-      rows = @filters.rows
-      return nothing if rows.empty?
-
-      pager = Anfs::Pager.new(rows, path: Events::PATH, params: @params)
-      render SortSelect.new(sort: @filters.sort, path: Events::PATH, params: @params, link: Events::LINK,
-                            class: "events-sort mb-2 block sm:hidden")
-      div(class: "relative") do
-        render FilterFold.new(target: EventSidebar::ID)
-        div(class: "events-log overflow-hidden rounded-lg border border-border bg-background shadow-xs") do
-          table(class: "events-table w-full table-fixed text-sm max-sm:block") do
-            thead(class: "bg-muted/40 max-sm:hidden") { tr { headers } }
-            tbody(class: "max-sm:block") { pager.rows.each { row(it) } }
-          end
-        end
-      end
-      render Pager.new(pager:, noun: @filters.group? ? "rows" : "events", label: "Events pages", link: Events::LINK)
+      super(filters:, sidebar:, params:, columns: MAIN, name: "events", noun: filters.group? ? "rows" : "events")
     end
 
     private
 
-    # The arrow too: a folded sidebar comes back from here
-    def nothing
-      div(class: "relative") do
-        render FilterFold.new(target: EventSidebar::ID)
-        p(class: "muted events-none") do
-          plain "No event matches. "
-          a(href: @filters.cleared(Events::PATH), data: Events::LINK) { "Clear the filters" }
+    # The events, or folded
+    def records = @filters.rows
+
+    def columns = MAIN + @filters.columns.map { Column.new(key: it, label: it.capitalize, width: OPTIONAL[it]) }
+
+    # Its own box: a plain table
+    def shell(pager)
+      div(class: "events-log #{BOX}") do
+        table(class: "events-table w-full table-fixed text-sm max-sm:block") do
+          thead(class: "bg-muted/40 max-sm:hidden") { tr { headers } }
+          tbody(class: "max-sm:block") { pager.rows.each { row(it) } }
         end
-      end
-    end
-
-    def columns = MAIN + @filters.columns.map { [it, it.capitalize, it, OPTIONAL[it]] }
-
-    def headers
-      columns.each do |_key, label, sort, width|
-        next th(class: "px-3 py-2 text-left text-xs font-medium text-muted-foreground #{width}") { label } unless sort
-
-        render SortHead.new(sort: @filters.sort, key: sort, link: Events::LINK,
-                            href: @filters.href(Events::PATH, order: [sort, @filters.sort.next_dir(sort)]),
-                            class: "px-3 text-xs #{width}")
       end
     end
   end
@@ -506,8 +447,8 @@ module Views
     def folded(fold)
       entry = fold.entry
       selected = @filters.selected.merge("type" => [entry.type], "subject" => [entry.subject || Anfs::EventFilters::NONE])
-      a(href: @filters.href(Events::PATH, selected:, negated: @filters.negated - %w[type subject], group: false),
-        data: Events::LINK, class: "events-fold #{VALUE} shrink-0 rounded-full bg-muted px-1.5 text-xs tabular-nums",
+      a(href: @filters.href(@path, selected:, negated: @filters.negated - %w[type subject], group: false),
+        data: @link, class: "events-fold #{VALUE} shrink-0 rounded-full bg-muted px-1.5 text-xs tabular-nums",
         title: "Every one of these #{fold.count}", aria_label: "#{fold.count} of these: show them") { "×#{fold.count}" }
     end
 
@@ -528,7 +469,7 @@ module Views
     def filter_link(key, value, text: value)
       return span(class: "muted") { "–" } if value.to_s.empty?
 
-      a(href: @filters.only(Events::PATH, key, value.to_s), data: Events::LINK, class: VALUE,
+      a(href: @filters.only(@path, key, value.to_s), data: @link, class: VALUE,
         title: "Only #{key} #{value}") do
         block_given? ? yield : plain(text.to_s)
       end
