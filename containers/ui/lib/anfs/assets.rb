@@ -27,6 +27,16 @@ module Anfs
       file ? "#{url}?v=#{digest(file)}" : url
     end
 
+    # A stylesheet that @imports others (styles.css imports app.css): its digest covers them too, so
+    # a change to app.css is a new URL, and a tracked link reloads the page on the next Turbo visit
+    # (core/ui 0.25: a Turbo visit kept the old app.css, and the new rail drew unstyled).
+    def bundle(url, imports, roots = { "" => UI_PUBLIC })
+      files = [url, *imports].filter_map { file(it, roots) }
+      return url if files.empty?
+
+      "#{url}?v=#{Digest::SHA256.hexdigest(files.map { digest(it) }.join)[0, 10]}"
+    end
+
     # Every module under the roots, by its path: { "/app.js" => "/app.js?v=…" }
     def imports(roots = { "" => UI_PUBLIC })
       roots.flat_map do |prefix, dir|

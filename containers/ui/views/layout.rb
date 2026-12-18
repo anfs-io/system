@@ -117,11 +117,12 @@ module Views
       script(src: asset("/theme.js"))
       # app.css under Tailwind's layers (public/styles.css), Tailwind (tracked: a new build is a
       # reload on the next Turbo visit), then the plugins' own
-      link(rel: "stylesheet", href: asset("/styles.css"))
+      link(rel: "stylesheet", href: Anfs::Assets.bundle("/styles.css", ["/app.css"], @nav.asset_roots),
+           data: { turbo_track: "reload" })
       if (styles = Anfs::Styles.href)
         link(rel: "stylesheet", href: styles, data: { turbo_track: "reload" })
       end
-      @nav.stylesheets.each { link(rel: "stylesheet", href: asset(it)) }
+      @nav.stylesheets.each { link(rel: "stylesheet", href: asset(it), data: { turbo_track: "reload" }) }
       modules
     end
 

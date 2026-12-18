@@ -25,9 +25,22 @@ RSpec.describe "the styles" do
     expect(last_response.body).to eq(".flex{display:flex}")
 
     get "/"
-    link = %r{<link rel="stylesheet" href="/styles.css\?v=\h{10}"><link rel="stylesheet" href="/tailwind.css\?v=\d+" }
+    styles = '<link rel="stylesheet" href="/styles.css\\?v=\\h{10}" data-turbo-track="reload">'
+    link = Regexp.new("#{styles}<link rel=\"stylesheet\" href=\"/tailwind.css\\?v=\\d+\" ")
     expect(last_response.body).to match(link)
     expect(last_response.body).to include('data-turbo-track="reload">')
+  end
+
+  it "versions styles.css by app.css too: a changed app.css is a new URL, so Turbo reloads" do
+    roots = { "" => Dir.mktmpdir }
+    File.write(File.join(roots[""], "styles.css"), '@import url("/app.css");')
+    File.write(File.join(roots[""], "app.css"), ".a{}")
+    before = Anfs::Assets.bundle("/styles.css", ["/app.css"], roots)
+    File.write(File.join(roots[""], "app.css"), ".a{color:red}")
+    expect(Anfs::Assets.bundle("/styles.css", ["/app.css"], roots)).to match(%r{\A/styles\.css\?v=\h{10}\z})
+      .and(satisfy { it != before })
+  ensure
+    FileUtils.rm_rf(roots[""])
   end
 
   it "has app.css alone when nothing is built" do

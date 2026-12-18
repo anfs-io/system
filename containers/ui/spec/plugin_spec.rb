@@ -225,7 +225,8 @@ RSpec.describe "a ui plugin" do
 
   it "adds its script and stylesheet to every page, and serves its public/ at /plugins/<name>/" do
     get "/"
-    expect(last_response.body).to match(%r{<link rel="stylesheet" href="/plugins/hello/plugin.css\?v=\h{10}">})
+    plugin_css = %r{<link rel="stylesheet" href="/plugins/hello/plugin.css\?v=\h{10}" data-turbo-track="reload">}
+    expect(last_response.body).to match(plugin_css)
     expect(last_response.body).to match(%r{<script type="module" src="/plugins/hello/index.js\?v=\h{10}">})
     expect(last_response.body).to match(%r{"/plugins/hello/index.js":"/plugins/hello/index.js\?v=\h{10}"})
 
