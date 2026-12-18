@@ -4,7 +4,7 @@ require "json"
 require "time"
 
 module Anfs
-  # The event log, newest first, for Activity (anfs-krb5q): what the log's files held when the ui
+  # The event log, newest first, for Events (anfs-krb5q): what the log's files held when the ui
   # started (load: ANFS_UI_EVENTS_DIR, the host's ~/.local/state/anfs/events mounted read-only),
   # then what the bus delivers. Deduplicated by id (an event read from the files is delivered by the
   # bus too, at least once), at most KEEP, the oldest dropped. In memory: `anfs events ls` reads the
@@ -24,7 +24,7 @@ module Anfs
     # io. from another layer's: cnfs.partitia.report.filed); domain: the short type without its verb
     # (package, cnfs.partitia.report); severity: the event's, else its verb's; space: the space's
     # path when the event has one, else its scope (a space id, or host), from any layer's source;
-    # by: the actor and its role; event: the event as read, for its page; text: what Activity's search
+    # by: the actor and its role; event: the event as read, for its page; text: what Events' search
     # looks in (the type, subject, actor, space, host and the data's values), lower case.
     Entry = Data.define(:id, :time, :type, :domain, :severity, :subject, :source, :host, :space, :by, :actor,
                         :event, :text) do
@@ -162,7 +162,7 @@ module Anfs
   end
 
   class EventLog
-    # What Activity's search looks in: the type, subject, actor, space, host and the data's values
+    # What Events' search looks in: the type, subject, actor, space, host and the data's values
     # (nested ones too), lower case, made once per event
     module Search
       module_function

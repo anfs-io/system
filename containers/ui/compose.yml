@@ -8,7 +8,7 @@
 # through the toolkit API: container.yml's toolkit: write has pcm add ANFS_RPC_URL (and on macOS
 # ANFS_RPC_TOKEN, or on Linux the socket's mount). It hears what changes from the bus (core/nats,
 # core/anfsd) as its reader user: the address is ANFS_UI_BUS_URL, the password core/nats's own file,
-# mounted read-only (never in the environment, the image or a log); Activity reads the event log's
+# mounted read-only (never in the environment, the image or a log); Events reads the event log's
 # files, mounted read-only, at start. The bus is a dependency:
 # container.yml's depends: has pcm install core/nats and core/anfsd before the ui starts, so the
 # file is there.
@@ -36,7 +36,7 @@ services:
       ANFS_UI_REMOTE_ACTIONS: "${ANFS_UI_REMOTE_ACTIONS}"
       ANFS_BUS_URL: "${ANFS_UI_BUS_URL}"
       ANFS_BUS_PASSWORD_FILE: /run/secrets/anfs-bus-reader
-      # The event log (Activity reads it at start, then follows the bus): the host's, read-only
+      # The event log (Events reads it at start, then follows the bus): the host's, read-only
       ANFS_UI_EVENTS_DIR: /events
       # Traces to the telemetry stack (stack/telemetry's collector), off while empty. Not an
       # x-pcm.depends_on: that would start telemetry with the ui. README: Telemetry.

@@ -38,13 +38,13 @@ module Anfs
   # plugin.css, added to every page when there), spec/. A plugin brings no gems: it uses the ui's.
   # Its routes run in the app (plugin_page, plugin, request); read(tool, *argv) is a tool's --json
   # through the toolkit API (any shape); a write is a route of its own (PATCH, POST, DELETE on the
-  # resource) that calls plugin_act(verb, subject): the action's argv runs as a job (Activity lists
+  # resource) that calls plugin_act(verb, subject): the action's argv runs as a job (Commands lists
   # it), with the ui's checks (same origin, the CSRF token, local unless ANFS_UI_REMOTE_ACTIONS=1).
   class Plugin
     include RouteNames
 
     # What a plugin may not be called: the ui's own paths (and every kind's, checked at load)
-    RESERVED = %w[stream events jobs up plugins vendor controllers app.js app.css favicon.svg].freeze
+    RESERVED = %w[stream events commands jobs up plugins vendor controllers app.js app.css favicon.svg].freeze
     NAME = /\A[a-z][a-z0-9-]*\z/
     # How long a read's answer is kept: a page's reads are not repeated per keystroke. A job's end
     # clears them. Past its time and within STALE_TTL, the answer kept is still served and a new one

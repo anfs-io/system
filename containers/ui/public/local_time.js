@@ -23,7 +23,7 @@ export function full(date, { locale, timeZone } = {}) {
   return `${text} (${zone})`
 }
 
-// The day in words (Activity's events, anfs-wcnh2): "Today at 14:15", "Yesterday at 09:02", else
+// The day in words (the events, anfs-wcnh2): "Today at 14:15", "Yesterday at 09:02", else
 // the date ("16 Dec at 14:15", with the year when it is not this one), in the viewer's zone.
 export function dayStyle(date, { now = new Date(), locale, timeZone } = {}) {
   const at = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", timeZone }).format(date)

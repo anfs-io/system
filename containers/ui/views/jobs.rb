@@ -7,7 +7,6 @@ module Views
   # Every command run from the dashboard since it started, newest first.
   class JobList < Phlex::HTML
     include Clock
-    include ActivityTabs
 
     # What a command started from a kind's rows does, for the empty page. Every kind with an action has one.
     DOES = {
@@ -40,19 +39,19 @@ module Views
 
     def view_template
       section(id: "jobs", class: "panel") do
-        activity_head("/jobs")
+        header(class: "page-head") { h1 { "Commands" } }
         p(class: "muted") { "Commands started from this dashboard, newest first; a restart of the ui clears it." }
         next empty if @jobs.empty?
 
         sort = Anfs::Sort.new(COLUMNS, params: @params)
-        pager = Anfs::Pager.new(sort.apply(@jobs), path: "/jobs", params: @params)
+        pager = Anfs::Pager.new(sort.apply(@jobs), path: "/commands", params: @params)
         div(class: "scroll") do
-          render SortSelect.new(sort:, path: "/jobs", params: @params, help: [["Status", HELP]])
+          render SortSelect.new(sort:, path: "/commands", params: @params, help: [["Status", HELP]])
           table(data: { sort_key: "jobs" }) do
             thead do
               tr do
                 COLUMNS.each do |column|
-                  render SortHead.new(sort:, key: column.key, href: sort.href("/jobs", @params, column.key),
+                  render SortHead.new(sort:, key: column.key, href: sort.href("/commands", @params, column.key),
                                       class: "px-3", help: (HELP if column.key == "status"))
                 end
               end
@@ -63,7 +62,7 @@ module Views
           end
         end
         render Pager.new(pager:, noun: "commands", label: "Commands pages")
-        render Help.new(id: HELP, title: "Activity: Status", terms: Anfs::Jobs::STATUSES.values.reduce({}, :merge),
+        render Help.new(id: HELP, title: "Commands: Status", terms: Anfs::Jobs::STATUSES.values.reduce({}, :merge),
                         badges: true)
       end
     end
@@ -76,7 +75,7 @@ module Views
     def list_path
       @list_path ||= begin
         query = URI.encode_www_form(@params.to_h.slice("page", "per", "sort", "dir"))
-        query.empty? ? "/jobs" : "/jobs?#{query}"
+        query.empty? ? "/commands" : "/commands?#{query}"
       end
     end
 
@@ -108,7 +107,7 @@ module Views
     # Every cell is a link: on a phone the row is a card, and a tap anywhere
     # on it should open the output.
     def job_row(job)
-      href = Anfs::Back.link("/jobs/#{job.id}", list_path, plain: "/jobs")
+      href = Anfs::Back.link("/commands/#{job.id}", list_path, plain: "/commands")
       tr do
         td { a(href:) { clock(job.started_at) } }
         td do
@@ -120,17 +119,17 @@ module Views
     end
   end
 
-  # One command and what it has printed so far, under its breadcrumb (Activity › Commands › the
-  # command), Commands going back to the list as it was (back: its page and order, Anfs::Back)
+  # One command and what it has printed so far, under its breadcrumb (Commands › the command),
+  # Commands going back to the list as it was (back: its page and order, Anfs::Back)
   class JobPanel < Phlex::HTML
     def initialize(job:, back: nil)
       @job = job
-      @back = Anfs::Back.path(back, allowed: ["/jobs"], fallback: "/jobs")
+      @back = Anfs::Back.path(back, allowed: ["/commands"], fallback: "/commands")
     end
 
     def view_template
       section(id: "job-#{@job.id}", class: "panel", data: { keys_back: @back }) do
-        render Crumbs.new(trail: [["Activity", nil], ["Commands", @back], [@job.title, nil]])
+        render Crumbs.new(trail: [["Commands", @back], [@job.title, nil]])
         header(class: "page-head") do
           h1 { code { @job.title } }
           render Badge.new(@job.status == "failed" && @job.exit_code ? "failed (exit #{@job.exit_code})" : @job.status)

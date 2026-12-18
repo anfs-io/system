@@ -73,7 +73,7 @@ RSpec.describe "a ui plugin" do
     top = last_response.body[%r{<header class="site-nav.*?</header>}m]
     tabs = last_response.body[%r{<nav aria-label="Places" class="tab-bar.*?</nav>}m]
     expect(top).to match(%r{<a href="/hello" class="[^"]*" aria-current="page">Work<span class="count [^"]*" aria-label="2 waiting on you">2</span></a>}) # rubocop:disable Layout/LineLength
-    expect(tabs.scan(/<a href="([^"]+)"/).flatten).to eq(%w[/ /hello/waiting /system /events])
+    expect(tabs.scan(/<a href="([^"]+)"/).flatten).to eq(%w[/ /hello/waiting /system /events /commands])
   end
 
   it "is a place on the icon rail too, Work: its label, with its count (anfs-wcnh2)" do
@@ -81,7 +81,8 @@ RSpec.describe "a ui plugin" do
 
     rail = last_response.body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
     expect(rail.scan(/<a href="([^"]+)" title="([^"]+)"/)).to eq([["/", "Home"], ["/hello", "Work: Hello"],
-                                                                  ["/system", "System"], ["/events", "Activity"]])
+                                                                  ["/system", "System"], ["/events", "Events"],
+                                                                  ["/commands", "Commands"]])
     expect(rail).to match(%r{href="/hello" title="Work: Hello" aria-label="Work: Hello" aria-current="page"})
     expect(rail).to include('aria-label="2 waiting on you"')
   end

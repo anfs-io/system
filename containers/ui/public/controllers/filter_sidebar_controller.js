@@ -1,7 +1,7 @@
 import { Controller } from "../vendor/stimulus.js"
 import { FILTERS, isOn, set } from "../prefs.js"
 
-// A filter sidebar (Views::FilterSidebar, anfs-wcnh2, anfs-oyg9s: Activity's, Work's items) and
+// A filter sidebar (Views::FilterSidebar, anfs-wcnh2, anfs-oyg9s: Events', Work's items) and
 // what opens and folds it, on the element around them (Views::FilterLayout). On a desktop it folds
 // away and back: its « or × (close), the arrow at the table's top-left corner (toggle, pointing
 // back out while folded), kept in this browser for every such page (public/prefs.js). On a phone it
@@ -13,11 +13,26 @@ const root = document.documentElement
 
 document.addEventListener("turbo:before-render", () => delete root.dataset.filterSheet)
 
+// On a desktop the sidebar is a pane that scrolls by itself (anfs-kygen); a choice in it reloads the
+// frame around it, which would put a new sidebar at its top. Its scroll is taken as the frame is
+// about to render and given to the new one as it connects; the list beside it starts at its top.
+let kept = null
+document.addEventListener("turbo:before-frame-render", (event) => {
+  const sidebar = event.target.querySelector(".filter-sidebar[id]")
+  kept = sidebar ? { id: sidebar.id, top: sidebar.scrollTop } : null
+})
+
 export default class extends Controller {
   static targets = ["sidebar", "fold"]
 
   connect() {
     this.show()
+  }
+
+  // The sidebar the frame's reload put in: where the one before it was scrolled to
+  sidebarTargetConnected(sidebar) {
+    if (kept?.id === sidebar.id) sidebar.scrollTop = kept.top
+    kept = null
   }
 
   // The fold arrows: expanded or not, as the sidebar is

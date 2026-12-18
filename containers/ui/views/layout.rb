@@ -10,10 +10,11 @@ module Views
   # updates for that and nothing else. A plugin's page is refreshed whole (Turbo
   # morphs it, keeping the scroll) when a command run from it ends.
   #
-  # Four places (anfs-xhlj S1 B): Home (what needs you), Work (the plugins' pages: Items), System
-  # (every kind, from a menu) and Activity (commands and events). On a desktop they are the top
-  # bar; on a phone the top bar keeps the brand, the bus and the theme, and the places are a tab
-  # bar at the bottom, under the thumb, so nothing is ever off the edge of the screen.
+  # Five places (anfs-xhlj S1 B; anfs-kygen: Activity's two tabs became places of their own): Home
+  # (what needs you), Work (the plugins' pages: Items), System (every kind, from a menu), Events (the
+  # event log) and Commands (the commands run from here). On a desktop they are the top bar; on a
+  # phone the top bar keeps the brand, the bus and the theme, and the places are a tab bar at the
+  # bottom, under the thumb, so nothing is ever off the edge of the screen.
   #
   # The icon rail (anfs-wcnh2, a trial): the places (each plugin's own, System's page) as icons down
   # the far left with tooltips, beside the top bar, switched per browser by the top bar's rail
@@ -54,7 +55,8 @@ module Views
       home: ["M3 10.5 12 3l9 7.5", "M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"],
       work: ["M9 11l3 3 8-8", "M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"],
       system: ["M4 4h16v6H4z", "M4 14h16v6H4z", "M8 7h.01", "M8 17h.01"],
-      activity: ["M22 12h-4l-3 9L9 3l-3 9H2"]
+      events: ["M22 12h-4l-3 9L9 3l-3 9H2"],
+      commands: ["M4 17l6-6-6-6", "M12 19h8"]
     }.freeze
 
     # nav: the plugins' places and assets (PluginNav); bus: the bus's state (its dot in the top bar);
@@ -90,12 +92,13 @@ module Views
       end
     end
 
-    # Which of the four places a page is in
+    # Which of the five places a page is in
     def self.place_of(show)
       case show.to_s
       when "overview" then :home
       when /\Aplugin:/ then :work
-      when "jobs", "events", /\Ajob:/ then :activity
+      when "events" then :events
+      when "jobs", /\Ajob:/ then :commands
       else :system
       end
     end
@@ -179,7 +182,8 @@ module Views
         Place.new(key: :home, label: "Home", href: "/", icon: :home),
         (Place.new(key: :work, label: "Work", href: @nav.home, icon: :work) if @nav.home),
         Place.new(key: :system, label: "System", href: "/system", icon: :system),
-        Place.new(key: :activity, label: "Activity", href: "/events", icon: :activity)
+        Place.new(key: :events, label: "Events", href: "/events", icon: :events),
+        Place.new(key: :commands, label: "Commands", href: "/commands", icon: :commands)
       ].compact
     end
 
@@ -272,18 +276,35 @@ module Views
 
       span(class: tab ? TAB_COUNT : COUNT, aria_label: "#{n} waiting on you") { n.to_s }
     end
+  end
 
-    # The bus as a dot (Events says more); in words only when it is down
+  # The bus's dot in the top bar, and its popover
+  class Layout
+    private
+
+    # The bus as a dot (anfs-kygen: the line that said more is gone from the pages): its state and
+    # since when as the dot's title (hover), and in a popover the dot opens (a click, a tap on a
+    # phone); in words only when it is down
     def bus_dot
       return unless @bus
 
       down = %i[unreachable broken].include?(@bus.state)
-      a(href: "/events", class: "bus-dot inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-xs " \
-                                "text-muted-foreground hover:bg-accent hover:no-underline",
-        title: BusDot.title(@bus), aria_label: BusDot.title(@bus)) do
+      button(type: "button", popovertarget: BusDot::ID, title: BusDot.title(@bus), aria_label: BusDot.title(@bus),
+             data: { controller: "help", action: "help#place" },
+             class: "bus-dot inline-flex h-9 min-w-9 cursor-pointer items-center justify-center gap-1.5 rounded-md " \
+                    "border-0 bg-transparent px-2 text-xs text-muted-foreground hover:bg-accent " \
+                    "pointer-coarse:min-w-11") do
         span(class: "inline-block size-2 rounded-full #{BusLine::TONES.fetch(@bus.state, "bg-ring animate-pulse")}",
              aria_hidden: "true")
         span(class: "font-medium text-destructive") { "Bus down" } if down
+      end
+      bus_pop
+    end
+
+    def bus_pop
+      div(id: BusDot::ID, popover: true, class: "help-pop bus-pop text-sm", role: "dialog", aria_label: "The bus") do
+        render BusLine.new(bus: @bus)
+        a(href: "/events", class: "text-primary") { "See the events" }
       end
     end
   end
@@ -323,7 +344,7 @@ module Views
       end
     end
 
-    # The rail: Home, each plugin's pages (Work's), System, Activity; a tooltip each (tip_controller)
+    # The rail: Home, each plugin's pages (Work's), System, Events, Commands; a tooltip each (tip_controller)
     def rail
       nav(aria_label: "Places (rail)", class: RAIL) do
         rail_places.each do |place, label, current|
@@ -360,11 +381,21 @@ module Views
     def wrapper_attrs = super.except(:style).merge(class: [*super[:class], "w-max top-0 left-0"])
   end
 
-  # What the bus dot says, in words (its title)
+  # What the bus dot says, in words (its title): the state, since when (UTC: the popover's line has
+  # the viewer's time) and what it means for the lists
   module BusDot
+    ID = "bus-pop"
     WORDS = { connected: "Bus connected", unreachable: "Bus unreachable", broken: "Bus broken" }.freeze
 
-    def self.title(bus) = "#{WORDS.fetch(bus.state, "Bus connecting")}: see Events"
+    def self.title(bus, now: Time.now)
+      words = WORDS[bus.state]
+      return "Bus connecting…" unless words
+
+      since = bus.since ? " since #{Clock.text(bus.since.getutc, now.getutc, :day)}" : ""
+      return "#{words}#{since} (#{bus.detail}): lists change as events come." if bus.state == :connected
+
+      "#{words}#{since}: #{bus.detail}. Lists are re-read every #{Anfs::RECONCILE / 60} minutes meanwhile."
+    end
   end
 
   # What ? opens: every key of this page, from its data-key elements and the ones every page has.

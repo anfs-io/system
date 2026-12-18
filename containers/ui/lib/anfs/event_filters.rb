@@ -7,7 +7,7 @@ require_relative "pager"
 require_relative "event_log"
 
 module Anfs
-  # Activity's filters over the event log (anfs-krb5q), the pattern of the Items list's filter bar
+  # Events' filters over the event log (anfs-krb5q), the pattern of the Items list's filter bar
   # (stack/chorus's ChorusUi::Filters): each filter declared once, its choices taken from the events,
   # only declared params read, every filter in the GET query string, so a filtered view is a link.
   #

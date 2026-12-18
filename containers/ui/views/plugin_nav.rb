@@ -51,10 +51,10 @@ module Views
       div(id: "plugin-flash", class: "plugin-flash", role: "status", aria_live: "polite") do
         if @job
           plain "Running "
-          a(href: "/jobs/#{@job.id}") { code { @job.title } }
+          a(href: "/commands/#{@job.id}") { code { @job.title } }
           plain ": the page updates when it ends."
         elsif @argv
-          span(class: "tone-warn") { "Already running for this item: see Activity." }
+          span(class: "tone-warn") { "Already running for this item: see Commands." }
         end
       end
     end

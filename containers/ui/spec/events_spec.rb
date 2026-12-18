@@ -155,15 +155,15 @@ RSpec.describe "Activity's event log" do
     end
   end
 
-  it "is where Activity opens: every event, nothing hidden, Events the first tab, Commands the second" do
+  it "is Events, a place of its own: every event, nothing hidden, no tabs, no bus line (anfs-kygen)" do
     get "/events"
 
     expect(last_response).to be_ok
     body = last_response.body
     expect(rows).to eq([5, 4, 3, 2, 1])
-    expect(body.scan(%r{<nav aria-label="Activity".*?</nav>}m).first.scan(/href="([^"]+)"/).flatten)
-      .to eq(%w[/events /jobs])
-    expect(body).to include('href="/events" class=', ">Activity<", "5 events")
+    expect(body).not_to include('<nav aria-label="Activity"', ">Activity<")
+    expect(body[%r{<main.*</main>}m]).not_to include('class="bus ')
+    expect(body).to include("<h1>Events</h1>", 'href="/events" class=', "5 events")
     expect(body).to include('<turbo-frame id="events-page" target="_top">', 'data-controller="facets"')
   end
 
@@ -229,6 +229,22 @@ RSpec.describe "Activity's event log" do
       expect(fold).to include('aria-controls="event-filters"', 'data-action="filter-sidebar#toggle"',
                               'data-filter-sidebar-target="fold"')
       expect(html.index("filter-fold")).to be < html.index("<thead")
+    end
+
+    it "puts the sidebar and the list in panes that scroll each on its own on a desktop, the page fixed (anfs-kygen)" do
+      get "/events"
+
+      sidebar = html[/<aside id="event-filters"[^>]*>/]
+      main = html[/<div class="filter-main[^"]*"/]
+      expect(sidebar).to include("md:overflow-y-auto", "md:overscroll-contain")
+      expect(sidebar).not_to include("md:sticky")
+      expect(main).to include("md:min-h-0", "md:overflow-y-auto", "md:pl-6", "md:filters-closed:-ml-6")
+      # the arrow stays beside the header row as the list scrolls: a sticky line of no height
+      expect(html).to match(/<div class="filter-fold-line[^"]*md:sticky md:top-0"><button[^>]*class="filter-fold /)
+      # the page's height goes to the panes, the table's header stays at the list's top (CSS, no script)
+      css = File.read(File.expand_path("../assets/app.tailwind.css", __dir__))
+      expect(css).to include("body:has(.filter-layout) { display: flex;", "main :has(.filter-layout) {",
+                             ".filter-main thead th { position: sticky; top: 0;")
     end
 
     it "keeps the arrow when nothing matches, so a folded sidebar comes back" do

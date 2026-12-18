@@ -11,7 +11,8 @@ require_relative "filter_sidebar"
 
 module Views
   # One line on the bus: connected, connecting, unreachable (down) with why and the next try, or
-  # broken (core/nats's credentials missing: reinstall it).
+  # broken (core/nats's credentials missing: reinstall it). In the popover of the top bar's bus dot
+  # (Views::Layout#bus_dot; anfs-kygen: no longer a line on a page).
   class BusLine < Phlex::HTML
     include Clock
 
@@ -23,7 +24,7 @@ module Views
     end
 
     def view_template
-      p(class: "bus flex flex-wrap items-center gap-x-1") do
+      p(class: "bus mb-2 flex flex-wrap items-center gap-x-1") do
         dot
         case @bus.state
         when :connected
@@ -80,7 +81,7 @@ module Views
     end
   end
 
-  # Activity's first view (anfs-krb5q, anfs-wcnh2): the event log, every event (nothing hidden by
+  # Events (anfs-krb5q, anfs-wcnh2; a place of its own since anfs-kygen): the event log, every event (nothing hidden by
   # default), as a table the person filters from the sidebar beside it (Anfs::EventFilters: the
   # words, the time, the severity, the domains, the event types; a cell's link for subject, host,
   # space, actor; all in the URL), folds (group similar) and sorts, paged. Above the table, what
@@ -90,8 +91,6 @@ module Views
   # phone the sidebar is a sheet the Filters button opens (Views::FilterSidebar, the ui's and the
   # plugins': filter_sidebar_controller.js).
   class Events < Phlex::HTML
-    include ActivityTabs
-
     register_element :turbo_frame
 
     PATH = "/events"
@@ -99,17 +98,15 @@ module Views
     LINK = { turbo_frame: FRAME, turbo_action: "advance" }.freeze
 
     # log: Anfs::EventLog (its entries and state); params: the page's query
-    def initialize(log:, bus:, params: {}, now: Time.now)
+    def initialize(log:, params: {}, now: Time.now)
       @log = log
-      @bus = bus
       @params = params
       @now = now
     end
 
     def view_template
       section(id: "events", class: "panel") do
-        activity_head(PATH)
-        render BusLine.new(bus: @bus)
+        header(class: "page-head") { h1 { "Events" } }
         turbo_frame(id: FRAME, target: "_top") do
           events = @log.all
           state_line(events)
@@ -237,7 +234,7 @@ module Views
     end
   end
 
-  # Activity's filters, beside the table (anfs-wcnh2; the pattern of a network controller's event
+  # Events' filters, beside the table (anfs-wcnh2; the pattern of a network controller's event
   # log; Views::FilterSidebar, which the plugins' lists share): the search; the time as presets (1D
   # 3D 1W 2W 1M) and a custom range; the severity as four toggles, each a bar in its colour; the
   # domains and the event types (searchable) as checkboxes, each with how many it would show; group
@@ -539,13 +536,13 @@ module Views
   end
 
   # One event (/events/<id>, anfs-krb5q): its type, severity and time; every attribute, each a link
-  # to the log filtered by it where Activity filters by it; its data; the pages of what it names
+  # to the log filtered by it where Events filters by it; its data; the pages of what it names
   # where the ui has one (the package, the container, the source, the space, an item); and the event
   # as stored.
   class EventPage < Phlex::HTML
     include Clock
 
-    # What Activity filters by, by attribute
+    # What Events filters by, by attribute
     FILTERED = { "subject" => "subject", "source" => "source", "host" => "host", "actor" => "actor",
                  "spacepath" => "space", "severity" => "severity" }.freeze
     # An item id, as chorus names them (anfs-7k3q, anfs-krb5q): a link when the ui has Items
@@ -559,7 +556,7 @@ module Views
 
     def view_template
       section(id: "event", class: "panel") do
-        render Crumbs.new(trail: [["Activity", @back], [@entry.type, nil]])
+        render Crumbs.new(trail: [["Events", @back], [@entry.type, nil]])
         header(class: "page-head flex flex-wrap items-center gap-3") do
           h1(class: "m-0 font-mono text-lg") { @entry.type }
           render Severity.new(@entry.severity)

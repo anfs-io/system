@@ -91,10 +91,10 @@ module Views
       return if verb.nil?
 
       job = @jobs[subject]
-      return a(href: "/jobs/#{job.id}", class: "busy") { "#{job.verb}…" } if job&.running?
+      return a(href: "/commands/#{job.id}", class: "busy") { "#{job.verb}…" } if job&.running?
 
       if failed?(job)
-        a(href: "/jobs/#{job.id}", class: "tone-bad", title: job.output.last) { "#{job.verb} #{job.status}" }
+        a(href: "/commands/#{job.id}", class: "tone-bad", title: job.output.last) { "#{job.verb} #{job.status}" }
       end
       # The verb on the row (Kind#action_request): Turbo sends it with the page's CSRF token
       method, path = @kind.action_request(verb, subject)
@@ -116,7 +116,7 @@ module Views
     # Why the last attempt on this row failed, under the row's own cells.
     def reason(subject)
       job = @jobs&.[](subject)
-      a(href: "/jobs/#{job.id}", class: "reason") { job.output.last } if failed?(job) && job.output.any?
+      a(href: "/commands/#{job.id}", class: "reason") { job.output.last } if failed?(job) && job.output.any?
     end
 
     def confirmation(verb, subject) = CONFIRM.include?(verb) ? { turbo_confirm: "#{verb.capitalize} #{subject}?" } : {}

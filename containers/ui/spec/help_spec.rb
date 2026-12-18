@@ -76,8 +76,8 @@ RSpec.describe "help and the packages page" do
   end
 
   it "explains Activity's statuses, every one a job can have" do
-    help = popover(body("/jobs"), "help-jobs-status")
-    expect(body("/jobs")).to include('popovertarget="help-jobs-status"')
+    help = popover(body("/commands"), "help-jobs-status")
+    expect(body("/commands")).to include('popovertarget="help-jobs-status"')
     Anfs::Jobs::STATUSES.values.reduce({}, :merge).each_key do |status|
       expect(help).to match(badge(status))
     end

@@ -26,7 +26,7 @@ bus = Anfs::Bus.new(config: Anfs::Bus::Config.from_env, status: App.opts[:bus_st
 poller = Anfs::Poller.new(store: App.opts[:store], hub: App.opts[:hub], bus:).start
 App.opts[:events] = poller.events
 # The event log's files (compose.yml mounts the host's read-only at ANFS_UI_EVENTS_DIR; on the host,
-# its own), read once in the background: Activity says so meanwhile, and shows them when read
+# its own), read once in the background: Events says so meanwhile, and shows them when read
 events_dir = ENV.fetch("ANFS_UI_EVENTS_DIR") do
   File.join(ENV.fetch("XDG_STATE_HOME", File.expand_path("~/.local/state")), "anfs", "events")
 end

@@ -155,9 +155,9 @@ RSpec.describe "sorting on the server" do
     end
 
     it "sorts Activity and Events on the server, the newest first by default" do
-      expect(body("/jobs").scan(%r{href="/jobs/(\w+)"><time}).flatten).to eq(%w[aa01 aa02 aa03]) # as listed
-      expect(body("/jobs?sort=started").scan(%r{href="/jobs/(\w+)[?"]}).flatten.uniq).to eq(%w[aa02 aa01 aa03])
-      expect(body("/jobs?sort=command&dir=asc").scan(%r{href="/jobs/(\w+)[?"]}).flatten.uniq)
+      expect(body("/commands").scan(%r{href="/commands/(\w+)"><time}).flatten).to eq(%w[aa01 aa02 aa03]) # as listed
+      expect(body("/commands?sort=started").scan(%r{href="/commands/(\w+)[?"]}).flatten.uniq).to eq(%w[aa02 aa01 aa03])
+      expect(body("/commands?sort=command&dir=asc").scan(%r{href="/commands/(\w+)[?"]}).flatten.uniq)
         .to eq(%w[aa02 aa01 aa03])
       expect(last_response.body).to include('aria-sort="ascending" data-sort-key="command"')
 

@@ -154,16 +154,19 @@ class App < Roda
               EventStream.new(hub: opts[:hub], target: watch.target, keys: watch.keys, &content)]
     end
 
-    # Activity's first view: the event log (anfs-krb5q), and one event
+    # Events: the event log (anfs-krb5q), and one event
     r.on "events" do
-      r.get(true) { layout("Activity", "events", events_page) }
+      r.get(true) { layout("Events", "events", events_page) }
       r.get(:event_id) { |id| event_page(id) }
     end
 
-    r.on "jobs" do
-      r.get(true) { page("Activity", "jobs") }
-      r.get(String) { |id| page("Activity", "job:#{id}") }
+    # Commands: the commands run from here, and one (anfs-kygen: a place of its own, at its own path;
+    # Activity's /jobs addresses go there)
+    r.on "commands" do
+      r.get(true) { page("Commands", "jobs") }
+      r.get(String) { |id| page("Commands", "job:#{id}") }
     end
+    r.get("jobs", [String, true]) { |id = nil| r.redirect(moved("/commands#{"/#{id}" if id}"), 301) }
 
     # A plugin's assets: its public/, same origin (the CSP holds)
     r.on "plugins", String do |name|
@@ -231,7 +234,7 @@ class App < Roda
 
   # now: opts[:now] (a spec's clock), else the time
   def events_page
-    Views::Events.new(log: opts[:events], bus:, params: query_lists, now: opts[:now]&.call || Time.now)
+    Views::Events.new(log: opts[:events], params: query_lists, now: opts[:now]&.call || Time.now)
   end
 
   # The query with a repeated key's values as one comma list (domain=a&domain=b: "a,b"), as the
@@ -239,6 +242,9 @@ class App < Roda
   def query_lists
     Rack::Utils.parse_query(request.query_string).transform_values { it.is_a?(Array) ? it.join(",") : it.to_s }
   end
+
+  # An old address's new path, with its query
+  def moved(path) = request.query_string.empty? ? path : "#{path}?#{request.query_string}"
 
   # Nil, and so a 404, for an event the log does not hold
   def event_page(id)

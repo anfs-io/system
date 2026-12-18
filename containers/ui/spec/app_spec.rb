@@ -46,14 +46,15 @@ RSpec.describe App do
     expect(last_response.body).to include("local", "not a source")
   end
 
-  it "has four places: a top bar on a desktop, a tab bar on a phone, System a menu of every kind" do
+  it "has five places: a top bar on a desktop, a tab bar on a phone, System a menu of every kind" do
     get "/containers"
 
     body = last_response.body
     top = body[%r{<header class="site-nav.*?</header>}m]
     tabs = body[%r{<nav aria-label="Places" class="tab-bar.*?</nav>}m]
-    expect(top).to include(">Home<", ">System", ">Activity<", 'href="/packages"', 'href="/system"')
-    expect(tabs.scan(/<a href="([^"]+)"/).flatten).to eq(%w[/ /system /events])
+    expect(top).to include(">Home<", ">System", ">Events<", ">Commands<", 'href="/packages"', 'href="/system"')
+    expect(top).not_to include("Activity")
+    expect(tabs.scan(/<a href="([^"]+)"/).flatten).to eq(%w[/ /system /events /commands])
     expect(tabs).to match(%r{<a href="/system" class="[^"]*" aria-current="page">})
     expect(body).to include('<a href="#main" class="skip-link">', '<main id="main"')
   end
@@ -66,10 +67,10 @@ RSpec.describe App do
     rail = body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
     expect(rail).to include("max-md:hidden rail-off:hidden", 'data-controller="tip"', 'aria-current="page"')
     expect(rail.scan(/<a href="([^"]+)" title="([^"]+)"/)).to eq([["/", "Home"], ["/system", "System"],
-                                                                  ["/events", "Activity"]])
+                                                                  ["/events", "Events"], ["/commands", "Commands"]])
     expect(body).to include('data-controller="rail" data-action="rail#toggle"', 'aria-pressed="false"',
                             '<body data-controller="keys" class="md:rail-on:pl-14">')
-    expect(body[%r{<header class="site-nav.*?</header>}m]).to include(">Activity<") # the top bar stays
+    expect(body[%r{<header class="site-nav.*?</header>}m]).to include(">Events<") # the top bar stays
   end
 
   it "is a web app on a phone's home screen: manifest, icons, theme colour" do
@@ -212,6 +213,22 @@ RSpec.describe App do
 
       expect(last_response.body).to include("Bus broken", "ppm install -r core/nats", "every 5 minutes")
       expect(last_response.body).not_to include("Bus off", "anfs install chorus")
+    end
+
+    it "shows the bus as the top bar's dot: its state and since when on hover, and in a popover on a click or " \
+       "a tap; no line on the page (anfs-kygen)" do
+      bus.connected("nats://host.containers.internal:47222")
+
+      get "/events"
+
+      body = last_response.body
+      dot = body[/<button[^>]*class="bus-dot[^>]*>/]
+      expect(dot).to include('popovertarget="bus-pop"', 'data-action="help#place"',
+                             'title="Bus connected since Today at ',
+                             "(nats://host.containers.internal:47222): lists change as events come.")
+      pop = body[%r{<div id="bus-pop" popover.*?</div>}m]
+      expect(pop).to include("Bus connected", "since <time", 'href="/events"')
+      expect(body[%r{<main.*</main>}m]).not_to include('class="bus ')
     end
 
     it "shows the bus's state on the overview" do
@@ -459,13 +476,13 @@ RSpec.describe App do
       allow(jobs).to receive(:latest).with("packages").and_return("stack/node" => job)
 
       get "/packages", all: "1"
-      expect(last_response.body).to include('<a href="/jobs/ab12" class="busy">install…</a>')
+      expect(last_response.body).to include('<a href="/commands/ab12" class="busy">install…</a>')
       expect(last_response.body).not_to include('action="/packages/stack/node/install"')
 
       job.status = "failed"
       get "/packages", all: "1"
       expect(last_response.body).to include("install failed", 'action="/packages/stack/node/install"')
-      expect(last_response.body).to include('<a href="/jobs/ab12" class="reason">ppm: boom</a>')
+      expect(last_response.body).to include('<a href="/commands/ab12" class="reason">ppm: boom</a>')
     end
 
     it "refuses anything a row does not offer" do
@@ -538,14 +555,27 @@ RSpec.describe App do
 
     before { allow(jobs).to receive(:[]) { |id| job if id == "ab12" } }
 
+    it "is Commands, a place of its own; Activity's /jobs addresses go there (anfs-kygen)" do
+      get "/jobs", page: "2"
+      expect(last_response.status).to eq(301)
+      expect(last_response.location).to eq("/commands?page=2")
+
+      get "/jobs/ab12"
+      expect(last_response.location).to eq("/commands/ab12")
+
+      get "/commands"
+      expect(last_response.body).to include("<h1>Commands</h1>", 'aria-current="page">Commands')
+      expect(last_response.body).not_to include("Activity")
+    end
+
     it "lists what has been run, under a line saying what it is" do
-      get "/jobs"
+      get "/commands"
 
       expect(last_response.body).to include('id="jobs"', "ppm install -y stack/node", "failed")
       expect(last_response.body).to include("Commands started from this dashboard, newest first; " \
                                             "a restart of the ui clears it.")
       expect(last_response.body).not_to include("Nothing yet")
-      expect(last_response.body).to include('<a href="/jobs/ab12" class="reason">ppm: &lt;no&gt;</a>')
+      expect(last_response.body).to include('<a href="/commands/ab12" class="reason">ppm: &lt;no&gt;</a>')
     end
 
     it "pages the commands, 50 a page, ?per= kept" do
@@ -555,13 +585,13 @@ RSpec.describe App do
       end
       allow(jobs).to receive(:all).and_return(many)
 
-      get "/jobs", page: "2"
+      get "/commands", page: "2"
       expect(last_response.body.scan(/ppm install (p\d+)</).flatten).to eq((51..60).map { "p#{it}" })
       expect(last_response.body).to include("51–60 of 60 commands")
 
-      get "/jobs", per: "20", page: "3"
+      get "/commands", per: "20", page: "3"
       expect(last_response.body).to include("41–60 of 60 commands")
-      expect(last_response.body).to match(%r{href="/jobs\?page=2&per=20"[^>]*rel="prev"})
+      expect(last_response.body).to match(%r{href="/commands\?page=2&per=20"[^>]*rel="prev"})
     end
 
     it "shows a failed push with what git said" do
@@ -569,17 +599,17 @@ RSpec.describe App do
                                  ["git@github.com: Permission denied (publickey)."], Time.now)
       allow(jobs).to receive(:all).and_return([push])
 
-      get "/jobs"
+      get "/commands"
       expect(last_response.body).to include("anfs src push -y stack", "failed",
-                                            '<a href="/jobs/cd34" class="reason">git@github.com: Permission denied')
+                                            '<a href="/commands/cd34" class="reason">git@github.com: Permission denied')
     end
 
     it "shows a job's output, and 404 for one it does not know" do
-      get "/jobs/ab12"
+      get "/commands/ab12"
       expect(last_response.body).to include('id="job-ab12"', "failed (exit 1)", "ppm: &lt;no&gt;")
       expect(last_response.body).to include("/stream?show=job:ab12")
 
-      get "/jobs/ffff"
+      get "/commands/ffff"
       expect(last_response.status).to eq(404)
     end
 
@@ -587,7 +617,7 @@ RSpec.describe App do
       let(:jobs) { instance_double(Anfs::Jobs, latest: {}, all: []) }
 
       it "says what shows here, where to start one, and that a restart clears it" do
-        get "/jobs"
+        get "/commands"
 
         body = last_response.body
         expect(body).to include("Commands you start from this dashboard show here, with their output:",
@@ -603,7 +633,7 @@ RSpec.describe App do
         expect(body).not_to include('<a href="/stacks">Stacks</a>:')
         expect(body).not_to include("This browser sees no buttons")
 
-        get "/jobs", {}, "REMOTE_ADDR" => "192.168.1.20"
+        get "/commands", {}, "REMOTE_ADDR" => "192.168.1.20"
         expect(last_response.body).to include("This browser sees no buttons", "ANFS_UI_REMOTE_ACTIONS=1")
       end
 

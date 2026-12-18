@@ -178,7 +178,7 @@ module Views
   # public/local_time.js): the text is the fallback, in UTC, said so.
   module Clock
     # style: :day says the day in words ("Today at 14:15", "Yesterday at 09:02", else the date;
-    # Activity's events, anfs-wcnh2), else the time alone today and the date and time before
+    # the events, anfs-wcnh2), else the time alone today and the date and time before
     def clock(value, style: nil, now: Time.now)
       return span(class: "muted") { "–" } unless value
 
@@ -198,8 +198,8 @@ module Views
   end
 
   # A page's views as tabs (ruby_ui's TabsList and TabsTrigger look, as links: each view is its
-  # own page and URL, so it is a link, not a client-side tab): Activity's Commands and Events, a
-  # plugin's pages. tabs: [[label, href]]; current: the href of this page.
+  # own page and URL, so it is a link, not a client-side tab): a plugin's pages. tabs: [[label,
+  # href]]; current: the href of this page.
   class PageTabs < Phlex::HTML
     def initialize(tabs:, current:, label: "Views")
       @tabs = tabs
@@ -216,19 +216,6 @@ module Views
                    "hover:no-underline aria-[current=page]:bg-background aria-[current=page]:text-foreground " \
                    "aria-[current=page]:shadow-sm pointer-coarse:h-9") { text }
         end
-      end
-    end
-  end
-
-  # Activity: what happened, two views (anfs-xhlj 19): the event log first (anfs-krb5q), then the
-  # commands run from here
-  module ActivityTabs
-    TABS = [%w[Events /events], %w[Commands /jobs]].freeze
-
-    def activity_head(current)
-      header(class: "page-head") do
-        h1 { "Activity" }
-        render PageTabs.new(tabs: TABS, current:, label: "Activity")
       end
     end
   end

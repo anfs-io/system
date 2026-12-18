@@ -73,7 +73,7 @@ RSpec.describe App do
   it "puts what Anfs::Stale says on every page" do
     get "/"
     expect(last_response.body).to include('class="stale', "anfs-ui 0.13.0 is on disk, 0.12.0 is running")
-    get "/jobs"
+    get "/commands"
     expect(last_response.body).to include("anfs-ui 0.13.0 is on disk")
   end
 end

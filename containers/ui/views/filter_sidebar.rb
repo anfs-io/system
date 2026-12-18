@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Views
-  # A list's filters in a sidebar beside it (anfs-wcnh2, anfs-oyg9s): Activity's events, and the
+  # A list's filters in a sidebar beside it (anfs-wcnh2, anfs-oyg9s): Events, and the
   # plugins' lists (stack/chorus's items). One GET form into the page's Turbo frame, every choice in
   # the URL: without JS its Apply button sends it; with JS (facets_controller.js) a ticked box, a
   # date, or the search after a pause sends it, and Back shows the choices its list was made with
@@ -24,7 +24,9 @@ module Views
   class FilterSidebar < Phlex::HTML
     include RubyUI
 
-    SIDEBAR = "filter-sidebar md:sticky md:top-16 md:w-64 md:shrink-0 md:filters-closed:hidden " \
+    # On a desktop a pane of its own (anfs-kygen): the layout's height, scrolling by itself
+    SIDEBAR = "filter-sidebar md:-ml-1 md:w-64 md:shrink-0 md:overflow-y-auto md:overscroll-contain md:pr-2 " \
+              "md:pb-6 md:pl-1 md:filters-closed:hidden " \
               "max-md:sheet-shut:hidden max-md:fixed max-md:inset-0 max-md:z-40 max-md:overflow-y-auto " \
               "max-md:bg-background max-md:p-4 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]"
     HEADING = "mb-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
@@ -146,31 +148,48 @@ module Views
   end
 
   # The sidebar beside the list: the element filter_sidebar_controller.js runs on (open, close,
-  # fold, Esc), the sidebar, then the list (the block)
+  # fold, Esc), the sidebar, then the list (the block).
+  #
+  # On a desktop the two are panes (anfs-kygen): the page is fixed (app.tailwind.css gives the
+  # layout the rest of the viewport's height), and the sidebar and the list scroll each on its own,
+  # the list's table header staying at its pane's top. The list's pane begins with the gap beside
+  # the sidebar (its padding, so FilterFold's arrow in it is not clipped), and takes the gap back
+  # into the page's margin when the sidebar is folded. A filter, a sort or a page reloads the frame:
+  # the list starts at its top, the sidebar keeps its scroll (filter_sidebar_controller.js).
   class FilterLayout < Phlex::HTML
+    MAIN = "filter-main min-w-0 flex-1 md:min-h-0 md:overflow-y-auto md:overscroll-contain md:scroll-pt-10 " \
+           "md:pb-6 md:pl-6 md:filters-closed:-ml-6"
+
     def initialize(sidebar:, **attrs)
       @sidebar = sidebar
       @attrs = attrs
     end
 
     def view_template(&)
-      div(**@attrs, class: "filter-layout md:flex md:items-start md:gap-6 #{@attrs[:class]}",
+      div(**@attrs, class: "filter-layout md:flex md:min-h-0 #{@attrs[:class]}",
                     data: { controller: "filter-sidebar", action: "keydown->filter-sidebar#escape" }) do
         render @sidebar
-        div(class: "filter-main min-w-0 flex-1", &)
+        div(class: MAIN, &)
       end
     end
   end
 
   # The arrow at the list's top-left corner, beside its first column header (anfs-oyg9s), on a
   # desktop: folds the sidebar away (pointing left) and brings it back (pointing right). Put it
-  # first in a relative element around the table: it sits in the gap left of it.
+  # first in a relative element around the table: it sits in the gap left of it, and stays at the
+  # pane's top beside the header as the list scrolls (anfs-kygen: a sticky line of no height).
   class FilterFold < Phlex::HTML
     def initialize(target:)
       @target = target
     end
 
     def view_template
+      div(class: "filter-fold-line z-10 h-0 md:sticky md:top-0") { arrow }
+    end
+
+    private
+
+    def arrow
       button(type: "button", aria_controls: @target, aria_expanded: "true",
              title: "Hide the filters", aria_label: "Hide the filters",
              data: { action: "filter-sidebar#toggle", filter_sidebar_target: "fold" },

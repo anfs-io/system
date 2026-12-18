@@ -62,3 +62,30 @@
   --color-input: var(--line);
   --color-ring: var(--accent);
 }
+
+/* A page with a filter sidebar (Views::FilterLayout: Events, a plugin's list) on a desktop
+   (anfs-kygen): the page stays put, the top bar and everything above the panes fixed, and the
+   sidebar and the list scroll each on its own. The body is the viewport's height; every element
+   from main down to the layout is a column that gives the rest of the height to the one holding the
+   layout (min-height: 0, so it can shrink below its content); what sits beside them (a heading,
+   the tabs) keeps its height. The panes' own overflow is FilterLayout's and FilterSidebar's classes.
+   Unlayered, so it wins over a page's utilities. A phone keeps the page's scroll: there the
+   sidebar is a sheet. */
+@media (min-width: 48rem) {
+  html:has(.filter-layout) { overflow: hidden; }
+  body:has(.filter-layout) { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+  body:has(.filter-layout) > * { flex: none; }
+  body:has(.filter-layout) > main { display: flex; flex: 1 1 0; flex-direction: column; width: 100%;
+    min-height: 0; padding-bottom: 0; }
+  main :has(.filter-layout) { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
+  :is(main, main :has(.filter-layout)) > :not(.filter-layout, :has(.filter-layout)) { flex: none; }
+  main .filter-layout { flex: 1 1 0; }
+
+  /* In the list's pane a table's header row stays at the pane's top: the boxes around the table
+     clip (their rounded corners) rather than scroll, so the pane is the header's scroller, and the
+     header is opaque over the rows going under it (and over their links, which sit at z-10 above
+     the row's own link) */
+  .filter-main :where(.overflow-hidden, .overflow-auto):has(> table, > div > table) { overflow: clip; }
+  .filter-main thead th { position: sticky; top: 0; z-index: 15;
+    background: color-mix(in oklab, var(--bg) 40%, var(--surface)); box-shadow: inset 0 -1px var(--line); }
+}

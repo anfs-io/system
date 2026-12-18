@@ -13,7 +13,7 @@ module Anfs
     NEEDS_TERMINAL_STATUS = "needs a terminal"
     # A command's status once it has ended, by its exit code; any other is FAILED.
     FINISHED = { 0 => "ok", NEEDS_TERMINAL => NEEDS_TERMINAL_STATUS }.freeze
-    # Every status a job can have, by tone, with what it means: Activity's Status help.
+    # Every status a job can have, by tone, with what it means: Commands' Status help.
     STATUSES = {
       good: {
         RUNNING => "Running now: its output grows as it prints.",
@@ -24,7 +24,7 @@ module Anfs
       bad: { FAILED => "Ended with an error, or could not start: the last line of its output says why." }
     }.freeze
     REFUSED = "This dashboard may only read: its container.yml says toolkit: read, or the token is the read one."
-    # The latest kept, newest first; Activity pages them (Anfs::Pager, 50 a page)
+    # The latest kept, newest first; Commands pages them (Anfs::Pager, 50 a page)
     KEEP = 200
     MAX_LINES = 2000
 

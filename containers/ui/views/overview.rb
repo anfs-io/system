@@ -121,7 +121,7 @@ module Views
         lines << Line.new(count: 1, text: "Plugin not loaded: #{failure.dir} (#{failure.error})", href: "/system")
       end
       failed = @jobs.count { it.status == Anfs::Jobs::FAILED && it.started_at > Time.now - DAY }
-      lines << Line.new(count: failed, text: "commands failed today", href: "/jobs") if failed.positive?
+      lines << Line.new(count: failed, text: "commands failed today", href: "/commands") if failed.positive?
       lines + lines(:bad)
     end
 
