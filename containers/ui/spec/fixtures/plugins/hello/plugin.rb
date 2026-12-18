@@ -2,7 +2,7 @@
 
 # The fixture plugin the ui's own specs hold the seam with (spec/plugin_spec.rb): a nav entry with
 # a count, a page from a read, an item page with markdown, an action, an asset, a lib/ file, a page
-# that raises.
+# that raises, a branch (/greetings).
 require_relative "lib/hello_words"
 
 Anfs::Plugin.define("hello", label: "Hello") do
@@ -22,6 +22,11 @@ Anfs::Plugin.define("hello", label: "Hello") do
     end
     r.get("words") { HelloWords.greeting }
     r.get("boom") { raise NoMethodError, "undefined method 'areas?' for module HelloWords" }
+  end
+
+  # another top-level resource of its own: /greetings/<word>
+  branch("greetings") do |r|
+    r.get(String) { |word| plugin_page(word, Views::Hello::Page.new(result: plugin.read("ppm", "show", word))) }
   end
 
   action("greet") do |params|

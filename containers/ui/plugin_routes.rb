@@ -12,11 +12,12 @@ module PluginRoutes
 
   private
 
-  # Its routes, under its prefix (inside the host check); POST <prefix>/action runs an action
-  def plugin_route(route, plugin)
+  # Its routes, under its prefix (inside the host check), or a branch's under the branch's (block:
+  # Plugins#at's); POST <prefix>/action runs an action, under its own prefix only
+  def plugin_route(route, plugin, block = plugin.routes_block)
     @plugin = plugin
-    route.post("action") { plugin_act(plugin, route.params) }
-    instance_exec(route, &plugin.routes_block) if plugin.routes_block
+    route.post("action") { plugin_act(plugin, route.params) } if block.equal?(plugin.routes_block)
+    instance_exec(route, &block) if block
     nil
   end
 

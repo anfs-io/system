@@ -11,7 +11,13 @@ module Anfs
   #     nav "Waiting on you", "/items/waiting", count: -> { ... }   # a number beside it, or nil
   #     routes { |r| r.is { plugin_page("Items", Views::Items::List.new(...)) } }
   #     action("state") { |params| ["chorus", "state", params["id"], params["state"]] }  # nil: 422
+  #     branch("units") { |r| r.get(String) { |unit| plugin_page(unit, ...) } }   # /units/...
   #   end
+  #
+  # A plugin's routes run under its prefix (/<name>); branch(<name>) mounts another top-level
+  # resource of its own (the Roda conventions: a resource with a page of its own is a top-level
+  # path, /units/:unit, not /items/units/:unit), under the same rules as a plugin's name: not the
+  # ui's, a kind's or another plugin's (or its branch's).
   #
   # and views/ (reloaded in development, as are plugin.rb and lib/: Plugins#refresh), public/
   # (served at /plugins/<name>/: index.js and
@@ -58,18 +64,31 @@ module Anfs
       @label = label
       @dir = dir
       @cli = cli
+      @mutex = Mutex.new
+      @cache = {} # key => [when, value]
       @navs = []
       @attentions = []
       @actions = {}
-      @mutex = Mutex.new
-      @cache = {} # key => [when, value]
     end
+
+    # Its other top-level resources: {prefix => routes block} (branch)
+    def branches = (@branches ||= {})
 
     # The DSL --------------------------------------------------------------------------------------
 
     def nav(label, path = "/#{name}", count: nil) = @navs << Nav.new(label:, path:, count:)
 
     def routes(&block) = (@routes_block = block)
+
+    # Another top-level resource's routes: /<prefix>/..., a block as routes' (the request)
+    def branch(prefix, &block)
+      raise Error, "branch #{prefix.inspect}: a name other than the plugin's" if !NAME.match?(prefix) || prefix == name
+
+      branches[prefix] = block
+    end
+
+    # Every top-level path it answers: its name, then its branches
+    def prefixes = [name, *branches.keys]
 
     # A section of Home's "needs you": label, the page it links to, and a block giving its lines
     # (Lines, most urgent first; empty when nothing waits)
@@ -205,9 +224,25 @@ module Anfs
 
     def [](name) = @plugins[name]
     def each(&) = @plugins.each_value(&)
+
+    # What answers a top-level path segment: [plugin, its routes block] (its name's routes, or a
+    # branch's), nil none
+    def at(segment)
+      plugin = @plugins[segment]
+      return [plugin, plugin.routes_block] if plugin
+
+      plugin = @plugins.each_value.find { it.branches.key?(segment) }
+      [plugin, plugin.branches[segment]] if plugin
+    end
+
     def empty? = @plugins.empty?
 
     private
+
+    # Every top-level path the loaded plugins answer
+    def taken = @plugins.each_value.flat_map(&:prefixes)
+
+    def taken?(prefix) = (Plugin::RESERVED + @reserved).include?(prefix) || taken.include?(prefix)
 
     def changed_libs(before, now)
       now.select { |file, mtime| mtime && before[file] != mtime && file.include?("/lib/") }.keys
@@ -225,8 +260,10 @@ module Anfs
 
     def load_one(dir)
       plugin = define(dir)
-      clash = (Plugin::RESERVED + @reserved).include?(plugin.name) || @plugins.key?(plugin.name)
-      raise Plugin::Error, "the name #{plugin.name} is taken (the ui's or another plugin's)" if clash
+      raise Plugin::Error, "the name #{plugin.name} is taken (the ui's or another plugin's)" if taken?(plugin.name)
+
+      prefix = plugin.branches.keys.find { taken?(it) }
+      raise Plugin::Error, "the branch #{prefix} is taken (the ui's or another plugin's)" if prefix
 
       @plugins[plugin.name] = plugin
     rescue StandardError, ScriptError => e

@@ -131,7 +131,7 @@ class App < Roda
     end
 
     r.on String do |key|
-      next plugin_route(r, plugins[key]) if plugins[key]
+      next plugin_route(r, *plugins.at(key)) if plugins.at(key)
       next unless (kind = Anfs::KINDS[key])
 
       r.get(true) { page(kind.label, key) }
@@ -233,7 +233,7 @@ class App < Roda
 
   def failure_page(error)
     response.status = 500
-    plugin = plugins[request.path.split("/")[1].to_s]
+    plugin = plugins.at(request.path.split("/")[1].to_s)&.first
     content = Views::Failure.new(error:, plugin:)
     layout("Failed", plugin ? plugin.key : "failed", content).call
   rescue StandardError

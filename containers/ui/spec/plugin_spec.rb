@@ -44,6 +44,20 @@ RSpec.describe "a ui plugin" do
       expect(plugins.failures.size).to eq(1)
     end
 
+    it "refuses a branch the ui or another plugin answers" do
+      plugins = described_class.new([hello], reserved: %w[greetings], cli: Anfs::CLI.new(bin_dir: Dir.mktmpdir))
+      expect(plugins.failures.map(&:error))
+        .to eq(["Anfs::Plugin::Error: the branch greetings is taken (the ui's or another plugin's)"])
+    end
+
+    it "finds what answers a top-level segment: its name, or a branch" do
+      plugins = described_class.new([hello], cli: Anfs::CLI.new(bin_dir: Dir.mktmpdir))
+      expect(plugins.at("hello").first.name).to eq("hello")
+      expect(plugins.at("greetings").first.name).to eq("hello")
+      expect(plugins.at("greetings").last).to equal(plugins["hello"].branches["greetings"])
+      expect(plugins.at("nope")).to be_nil
+    end
+
     it "names a plugin that did not load on the overview" do
       plugins = described_class.new([broken])
       overview = Views::Overview.new(store: store_with({}), bus: Anfs::BusStatus.new(log: ->(_) {}).current,
@@ -83,6 +97,15 @@ RSpec.describe "a ui plugin" do
 
     get "/hello/nope"
     expect(last_response.status).to eq(404)
+  end
+
+  it "serves a branch's routes at its own top-level path, as the plugin's, with no action there" do
+    get "/greetings/alpha"
+
+    expect(last_response).to be_ok
+    expect(last_response.body).to include("<title>alpha · anfs</title>", "gamma")
+    expect(reads).to include(%w[ppm show alpha])
+    expect(act("/greetings/action", { "verb" => "greet", "subject" => "x" }).status).to eq(404)
   end
 
   it "keeps what it read for a while, and forgets it when told something changed" do
