@@ -17,6 +17,7 @@ require_relative "views/failure"
 require_relative "views/plugin_nav"
 require_relative "views/layout"
 require_relative "views/phone"
+require_relative "views/notice"
 require_relative "views/overview"
 require_relative "views/panel"
 require_relative "views/jobs"
@@ -214,11 +215,15 @@ class App < Roda
   # Every kind, the bus, the commands' ends and the plugins' (what waits on you); not the events or
   # the jobs' output, which change far more often.
   def watch_overview
+    dismissed = Anfs::Notices.dismissed(request.cookies[Anfs::Notices::COOKIE])
     Watch.new("overview", [*Anfs::KINDS.keys, "bus", "jobs", Anfs::Tailnet::KEY, *plugins.map(&:key)],
-              lambda {
-                Views::Overview.new(store:, bus:, plugin_failures: plugins.failures, jobs: jobs.all,
-                                    needs: plugins.flat_map(&:needs_you), tailnet: tailnet.current)
-              })
+              -> { overview(dismissed) })
+  end
+
+  # Home; dismissed: the notice ids this browser dismissed (Views::Notice)
+  def overview(dismissed)
+    Views::Overview.new(store:, bus:, plugin_failures: plugins.failures, jobs: jobs.all, tailnet: tailnet.current,
+                        needs: plugins.flat_map(&:needs_you), notices: plugins.flat_map(&:notices), dismissed:)
   end
 
   def watch_system

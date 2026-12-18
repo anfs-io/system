@@ -15,19 +15,25 @@ module Views
 
     # plugin_failures: the plugins that did not load (Anfs::Plugins#failures); needs: the plugins'
     # attention ([[Anfs::Plugin::Attention, [Anfs::Plugin::Line]]]); jobs: the commands run from here
-    # tailnet: where the ui is on the tailnet (Anfs::Tailnet::Answer), for the phone's line
-    def initialize(store:, bus:, plugin_failures: [], needs: [], jobs: [], tailnet: nil) # rubocop:disable Metrics/ParameterLists
+    # tailnet: where the ui is on the tailnet (Anfs::Tailnet::Answer), for the phone's line;
+    # notices: the plugins' (Anfs::Plugin#notices), after the ui's own; dismissed: the notice ids this
+    # browser dismissed (Views::Notice)
+    def initialize(store:, bus:, plugin_failures: [], needs: [], jobs: [], tailnet: nil, notices: [], # rubocop:disable Metrics/ParameterLists
+                   dismissed: [])
       @store = store
       @bus = bus
       @plugin_failures = plugin_failures
       @needs = needs
       @jobs = jobs
       @tailnet = tailnet
+      @notices = Anfs::Notices.ordered(Anfs::Notices.core(store:, bus:, plugin_failures:, jobs:) + notices)
+      @dismissed = dismissed
     end
 
     def view_template
       div(id: "overview", class: "mx-auto max-w-3xl space-y-4") do
         h1(class: "sr-only") { "Home" }
+        render Notice.new(notices: @notices, dismissed: @dismissed)
         waiting = @needs.reject { |_, lines| lines.empty? }
         waiting.each { |attention, lines| attention_card(attention, lines) }
         shown = [["Broken", broken_lines, "text-destructive"], ["Behind", lines(:warn), "text-warning"]]

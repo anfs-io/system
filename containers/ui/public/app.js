@@ -9,6 +9,7 @@ import FilterSidebarController from "./controllers/filter_sidebar_controller.js"
 import HelpController from "./controllers/help_controller.js"
 import KeysController from "./controllers/keys_controller.js"
 import LocalTimeController from "./controllers/local_time_controller.js"
+import NoticeController from "./controllers/notice_controller.js"
 import SortController from "./controllers/sort_controller.js"
 import SortFormController from "./controllers/sort_form_controller.js"
 import TipController from "./controllers/tip_controller.js"
@@ -30,6 +31,7 @@ application.register("filter-sidebar", FilterSidebarController)
 application.register("help", HelpController)
 application.register("keys", KeysController)
 application.register("local-time", LocalTimeController)
+application.register("notice", NoticeController)
 application.register("sort", SortController)
 application.register("sort-form", SortFormController)
 application.register("tip", TipController)

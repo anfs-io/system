@@ -18,6 +18,7 @@ module Anfs
   #       r.is(:item_id) { |id| r.patch { plugin_act("state", id) } }   # PATCH /items/:id, a job
   #     end
   #     action("state") { |params| ["chorus", "state", params["subject"], params["state"]] }  # nil: 422
+  #     notice { Anfs::Notice.new(key: "items-stale", text: "...", href: "/items", tone: :warn) }  # or nil
   #     branch("units") { |r| r.get(:unit) { |unit| plugin_page(unit, ...) } }   # /units/...
   #   end
   #
@@ -42,6 +43,7 @@ module Anfs
   # /commands/<id>), with the ui's checks (same origin, the CSRF token, local unless ANFS_UI_REMOTE_ACTIONS=1).
   class Plugin
     include RouteNames
+    include PluginNotices
 
     # What a plugin may not be called: the ui's own paths (and every kind's, checked at load)
     RESERVED = %w[stream events commands jobs up plugins vendor controllers app.js app.css favicon.svg].freeze
