@@ -15,6 +15,10 @@ module Views
   # unless ids: gives them GitHub's, under that prefix (a document's: the Resource hub's "doc-"), so
   # its own #anchors work. links: a block each link's address goes through after the check, for a
   # page that knows where its relative links lead (the Resource hub's, anfs-nqwgb 6).
+  #
+  # A ```mermaid fence is a diagram (anfs-zc5w2): its code block in a .diagram box with the diagram
+  # controller (public/controllers/diagram_controller.js), which draws it with the vendored mermaid,
+  # loaded only on a page that has one. Until it is drawn, and if it cannot be, the source shows.
   class Markdown < Phlex::HTML
     UNSAFE = %i[html_element].freeze
     DROPPED = %i[xml_comment xml_pi html_doctype].freeze
@@ -54,8 +58,16 @@ module Views
         clean(child, links)
         next child.children if UNSAFE.include?(child.type)
 
-        child.type == :table ? [table(scrub(child, links))] : [scrub(child, links)]
+        [enclose(scrub(child, links))]
       end
+    end
+
+    # A table in its scroll box, a diagram in its own, anything else as it is
+    def self.enclose(child)
+      return table(child) if child.type == :table
+      return diagram(child) if diagram?(child)
+
+      child
     end
 
     # A link's address as the page's block makes it (links: nil, as it is), checked again after (scrub)
@@ -91,6 +103,16 @@ module Views
     # A table in its own scroll box: a wide one scrolls inside the page, not the page
     def self.table(child)
       box = Kramdown::Element.new(:html_element, "div", { "class" => "markdown-table" }, category: :block)
+      box.children << child
+      box
+    end
+
+    def self.diagram?(child) = child.type == :codeblock && child.options[:lang].to_s.casecmp?("mermaid")
+
+    # A diagram's source in its box, the controller's to draw
+    def self.diagram(child)
+      attrs = { "class" => "diagram", "data-controller" => "diagram" }
+      box = Kramdown::Element.new(:html_element, "div", attrs, category: :block)
       box.children << child
       box
     end

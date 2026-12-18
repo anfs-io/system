@@ -391,3 +391,10 @@ kbd {
 .markdown th, .markdown td { padding: 4px 10px; border: 1px solid var(--line); text-align: left; }
 .markdown ul, .markdown ol { padding-left: 22px; }
 .markdown a { color: var(--accent); text-decoration: underline; }
+/* A ```mermaid diagram (Views::Markdown, diagram_controller.js): drawn, its source hidden; not drawn,
+   the source under a short note. Wide ones scroll in their box, as a table does. */
+.diagram { margin: 8px 0; }
+.diagram-drawn { overflow-x: auto; }
+.diagram-drawn svg { display: block; height: auto; margin: 0 auto; }
+.diagram[data-state="drawn"] > pre { display: none; }
+.diagram-error { margin: 0 0 4px; font-size: 12px; color: var(--bad); }

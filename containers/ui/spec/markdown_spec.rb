@@ -42,4 +42,13 @@ RSpec.describe Views::Markdown do
     expect(out).to match(%r{<li[^>]*>☑ T001 done</li>}).and match(%r{<li[^>]*>☐ T002 not</li>})
     expect(out).not_to include("<input")
   end
+
+  it "puts a ```mermaid fence in a diagram box for the diagram controller, its source as text" do
+    out = html("```mermaid\nflowchart LR\n  A[<b>x</b>] --> B\n```\n{: onclick=\"x()\"}\n\n```ruby\nx\n```\n")
+
+    expect(out).to match(/<div class="diagram" data-controller="diagram">\s*<pre><code class="language-mermaid">/)
+    expect(out).to include("A[&lt;b&gt;x&lt;/b&gt;] --&gt; B")
+    expect(out).not_to include("onclick")
+    expect(out.scan('data-controller="diagram"').size).to eq(1) # not the ruby one
+  end
 end

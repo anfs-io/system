@@ -2,6 +2,7 @@ import "./vendor/turbo.js"
 import { Application } from "./vendor/stimulus.js"
 import AccordionController from "./controllers/accordion_controller.js"
 import CopyController from "./controllers/copy_controller.js"
+import DiagramController from "./controllers/diagram_controller.js"
 import DismissController from "./controllers/dismiss_controller.js"
 import FacetsController from "./controllers/facets_controller.js"
 import FilterController from "./controllers/filter_controller.js"
@@ -25,6 +26,7 @@ import RubyUiToggleController from "./controllers/ruby_ui/toggle_controller.js"
 export const application = Application.start()
 application.register("accordion", AccordionController)
 application.register("copy", CopyController)
+application.register("diagram", DiagramController)
 application.register("dismiss", DismissController)
 application.register("facets", FacetsController)
 application.register("filter", FilterController)

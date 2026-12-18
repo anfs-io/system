@@ -109,7 +109,7 @@ RSpec.describe App do
       expect(body[%r{<div class="rail-foot".*?</div>}m]).to include('aria-current="page"')
     end
 
-    it "renders a document: crumbs, its title, its links rewritten, its anchors, On GitHub, mermaid as code" do
+    it "renders a document: crumbs, its title, its links rewritten, its anchors, On GitHub, a diagram" do
       get "/resources/guides/start"
 
       expect(last_response).to be_ok
@@ -119,6 +119,7 @@ RSpec.describe App do
                               'id="doc-next-steps"', 'href="https://github.com/acme/system/blob/main/packages/ppm/README.md"',
                               'href="https://github.com/acme/system/blob/main/docs/guides/start.md"',
                               'class="language-mermaid"', 'href="https://anfs.io/"')
+      expect(body).to include('<div class="diagram" data-controller="diagram">')
       expect(body.scan("<h1").size).to eq(1)
     end
 
@@ -376,8 +377,9 @@ RSpec.describe App do
     body = last_response.body
     map = JSON.parse(body[%r{<script type="importmap"[^>]*>(.*?)</script>}m, 1])["imports"]
     expect(map).to include("/app.js", "/prefs.js", "/local_time.js", "/controllers/filter_sidebar_controller.js",
-                           "/vendor/stimulus.js")
+                           "/vendor/stimulus.js", "/vendor/mermaid.js", "/controllers/diagram_controller.js")
     expect(map.values).to all(match(/\?v=\h{10}\z/))
+    expect(map.keys.grep(/\.mjs\z/)).to be_empty # mermaid's chunks: by their plain paths, not in every page's map
     expect(body).to include(%(<script type="module" src="#{map.fetch("/app.js")}">), %(<script src="/theme.js?v=))
     expect(body.index('type="importmap"')).to be < body.index('type="module"')
 
@@ -385,6 +387,10 @@ RSpec.describe App do
     expect(last_response).to be_ok
     expect(last_response.headers["cache-control"]).to eq("no-cache")
     expect(last_response.body).to include("export function dayStyle")
+
+    get "/vendor/mermaid/13.0.0/mermaid.esm.min.mjs"
+    expect(last_response).to be_ok
+    expect(last_response.headers["content-type"]).to match(%r{\A(text|application)/javascript})
   end
 
   it "versions a path by its content, and leaves one it does not have as it is" do
