@@ -84,7 +84,8 @@ RSpec.describe App do
                                           'media="(prefers-color-scheme: dark)">',
                                           "viewport-fit=cover")
     get "/manifest.webmanifest"
-    expect(JSON.parse(last_response.body)).to include("display" => "standalone", "start_url" => "/")
+    manifest = JSON.parse(last_response.body)
+    expect(manifest).to include("display" => "standalone", "display_override" => ["minimal-ui"], "start_url" => "/")
     get "/apple-touch-icon.png"
     expect(last_response).to be_ok
   end
