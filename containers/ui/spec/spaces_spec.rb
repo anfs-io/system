@@ -218,6 +218,15 @@ RSpec.describe "Spaces" do
     end
   end
 
+  describe Views::SpaceConfig do
+    it "reads a space.yml of two documents as one, and says when it is not a mapping" do
+      html = described_class.new("id: abcdefghij\n---\nrepositories:\n  - url: u\n    path: p\n").call
+      expect(html).to include(">id</dt>", "abcdefghij", ">repositories</dt>", ">path</th>")
+      expect(described_class.new("- a\n").call).to include("not a mapping")
+      expect(described_class.new(": [").call).to include("not a mapping")
+    end
+  end
+
   describe Anfs::SpaceFilters do
     it "reads the note's troubles without their counts, and the coordinator's lease" do
       expect(described_class.troubles("note" => "2 missing, 3 leftovers, duplicate id (also a/b), no id"))

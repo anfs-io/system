@@ -411,7 +411,8 @@ module Views
 
   # A space.yml as a person reads it: each key with its value; a list of strings a line of them; a
   # list of records (repositories:, skills:) a table, a column per key; a record its keys again.
-  # Text that is not a mapping (or not YAML) says so; the raw text is SpacePage's.
+  # Text that is not a mapping (or not YAML) says so; the raw text is SpacePage's. Its documents are
+  # one, as wsm reads them.
   class SpaceConfig < Phlex::HTML
     TERM = "text-muted-foreground font-mono text-xs pt-0.5"
 
@@ -428,8 +429,10 @@ module Views
 
     private
 
+    # Every document of it, merged (wsm reads a space.yml of two, an id: above a ---, as one)
     def parse
-      YAML.safe_load(@text, permitted_classes: [Date, Time], aliases: false)
+      docs = YAML.safe_load_stream(@text, permitted_classes: [Date, Time], aliases: false).compact
+      docs.all?(Hash) && docs.any? ? docs.reduce(:merge) : docs.first
     rescue Psych::Exception
       nil
     end
