@@ -567,8 +567,11 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   reset onto a newer build replaces. A full-copy snapshot from before 0.8 becomes a layer by a
   move at the machine's next snapshot command (`snap_migrate`); a rename (`mach_rename`)
   re-points the moved chain's paths (`snap_repath`, `qemu-img rebase -u`).
-- **A running qemu machine is snapshotted running** (pmm 0.18, anfs-74nh; before, `snapshot
-  create` stopped it and ran `up`, so a lab's nodes each printed "Started ... waiting for ssh").
+- **A running qemu machine is stopped for a snapshot and started again** (pmm 0.18.1, anfs-zi1pp):
+  the running path below is OFF unless `PMM_SNAPSHOT_LIVE=1` (`snap_live_ok`), because on node2 it
+  corrupted nested guests' disks (after the `transaction` qemu read the moved disk by its old
+  filename, the new empty overlay). It stays opt-in until fixed and proven on a real host. The
+  running path (pmm 0.18, anfs-74nh), when opted in:
   `snap_freeze_live`: QMP `stop` (drains and flushes), each qcow2 disk moved to its layer and a new
   overlay put at its path with `qemu-img create -u` (qemu holds the disk's lock; the size is
   `query-block`'s), then `blockdev-add` of each overlay (`backing: null`) and one `transaction` of
