@@ -1,15 +1,17 @@
 # frozen_string_literal: true
 
 # The fixture plugin the ui's own specs hold the seam with (spec/plugin_spec.rb): a nav entry with
-# a count, a page from a read, an item page with markdown, an action, an asset, a lib/ file, a page
-# that raises, a branch (/greetings).
+# a count, a page from a read, an item page with markdown, a matcher and a path, a write (PATCH
+# /hello/w/:word, an action), an asset, a lib/ file, a page that raises, a branch (/greetings).
 require_relative "lib/hello_words"
 
 Anfs::Plugin.define("hello", label: "Hello") do
   nav "Hello", "/hello"
   nav "Waiting", "/hello/waiting", count: -> { read("ppm", "list").rows&.size }
+  matcher :word, /([a-z]+)/
+  path(:word) { |word| "/hello/w/#{word}" }
   attention "Waiting on you", "/hello/waiting" do
-    %w[alpha beta gamma delta].map { Anfs::Plugin::Line.new(text: it, href: "/hello/w/#{it}", note: "3 days") }
+    %w[alpha beta gamma delta].map { Anfs::Plugin::Line.new(text: it, href: paths.word_path(it), note: "3 days") }
   end
 
   routes do |r|
@@ -21,6 +23,11 @@ Anfs::Plugin.define("hello", label: "Hello") do
       plugin_page("Waiting", Views::Hello::Page.new(result: plugin.read("ppm", "list", "--status", "outdated")))
     end
     r.get("words") { HelloWords.greeting }
+    r.is "w", :word do |word|
+      r.get { word_path(word) }
+      r.patch { plugin_act("greet", word) }
+      r.delete { plugin_act("nope", word) } # no such action: 422
+    end
     r.get("boom") { raise NoMethodError, "undefined method 'areas?' for module HelloWords" }
   end
 

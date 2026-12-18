@@ -114,6 +114,9 @@ module Views
       # A plugin's page is refreshed in place (morphed), not reloaded to the top.
       meta(name: "turbo-refresh-method", content: "morph")
       meta(name: "turbo-refresh-scroll", content: "preserve")
+      # The session's CSRF token: Turbo sends it as X-CSRF-Token with every write it submits (a
+      # plugin's PATCH; route_csrf). Rendered by the app (its context), never elsewhere.
+      meta(name: "csrf-token", content: context[:app].csrf_token) if context[:app]
       title { "#{@title} · anfs" }
       web_app
       script(src: "/theme.js")

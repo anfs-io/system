@@ -105,7 +105,7 @@ RSpec.describe "a ui plugin" do
     expect(last_response).to be_ok
     expect(last_response.body).to include("<title>alpha · anfs</title>", "gamma")
     expect(reads).to include(%w[ppm show alpha])
-    expect(act("/greetings/action", { "verb" => "greet", "subject" => "x" }).status).to eq(404)
+    expect(write("/greetings/action", { "verb" => "greet", "subject" => "x" }, method: :post).status).to eq(404)
   end
 
   it "keeps what it read for a while, and forgets it when told something changed" do
@@ -233,9 +233,42 @@ RSpec.describe "a ui plugin" do
     expect(ui.allocate.send(:watch, "plugin:nope")).to be_nil
   end
 
-  describe "an action" do
-    it "runs the argv the plugin gives as a job, and says so in place of #plugin-flash" do
-      act "/hello/action", verb: "greet", subject: "alpha"
+  describe "its matchers and paths" do
+    it "are Roda's on the app: a route matches by name, a path is a method, the same outside a request" do
+      get "/hello/w/alpha"
+      expect(last_response.body).to eq("/hello/w/alpha")
+      get "/hello/w/Alpha1"
+      expect(last_response.status).to eq(404)
+      expect(ui.symbol_matchers).to include(:word)
+      expect(ui.opts[:plugins]["hello"].paths.word_path("beta")).to eq("/hello/w/beta")
+    end
+
+    it "refuses a name Roda or another plugin has" do
+      plugin = Anfs::Plugin.new("hi", label: "Hi", dir: hello)
+      expect { plugin.matcher(:"bad name", /(x)/) }.to raise_error(Anfs::Plugin::Error)
+      expect { plugin.matcher(:x, /x/) }.to raise_error(Anfs::Plugin::Error, /capture/)
+      expect { plugin.path(:x) }.to raise_error(Anfs::Plugin::Error, /block/)
+
+      Dir.mktmpdir do |dir|
+        File.write(File.join(dir, "plugin.rb"), <<~RUBY)
+          Anfs::Plugin.define("other", label: "Other") { matcher(:word, /([a-z]+)/) }
+        RUBY
+        rest = File.join(dir, "rest")
+        Dir.mkdir(rest)
+        File.write(File.join(rest, "plugin.rb"), 'Anfs::Plugin.define("rest", label: "R") { matcher(:rest, /(.*)/) }')
+        plugins = Anfs::Plugins.new([hello, dir, rest], cli: Anfs::CLI.new(bin_dir: Dir.mktmpdir))
+        expect(plugins.failures.map(&:error))
+          .to eq(["Anfs::Plugin::Error: the matcher word is taken (Roda's or another plugin's)",
+                  "Anfs::Plugin::Error: the matcher rest is taken (Roda's or another plugin's)"])
+      end
+    end
+  end
+
+  describe "a write" do
+    let(:remote) { { "HTTP_ORIGIN" => "http://localhost", "REMOTE_ADDR" => "192.168.1.20" } }
+
+    it "runs the argv the plugin's action gives as a job, and says so in place of #plugin-flash" do
+      write "/hello/w/alpha", {}
 
       expect(plugin_jobs.started).to eq([{ argv: %w[ppm install alpha], subject: "alpha", verb: "greet" }])
       expect(last_response.headers["content-type"]).to start_with("text/vnd.turbo-stream.html")
@@ -243,23 +276,46 @@ RSpec.describe "a ui plugin" do
                                             "ppm install alpha")
     end
 
-    it "is refused (422) when the plugin refuses it or has no such action" do
-      act "/hello/action", verb: "greet", subject: "Alpha; rm"
-      expect(last_response.status).to eq(422)
-      act "/hello/action", verb: "nope", subject: "alpha"
+    it "is refused (422) when the plugin has no such action" do
+      write "/hello/w/alpha", {}, method: :delete
       expect(last_response.status).to eq(422)
       expect(plugin_jobs.started).to be_empty
     end
 
+    it "is refused (403) without the session's CSRF token, or with another's" do
+      token = csrf_token
+      clear_cookies
+      write "/hello/w/alpha", {}, token: token
+      expect(last_response.status).to eq(403)
+      custom_request("PATCH", "/hello/w/alpha", {}, { "HTTP_ORIGIN" => "http://localhost" })
+      expect(last_response.status).to eq(403)
+      expect(plugin_jobs.started).to be_empty
+    end
+
     it "is refused (403) from another site, or another machine without remote actions" do
-      post "/hello/action", { verb: "greet", subject: "alpha" }, { "HTTP_ORIGIN" => "http://evil.example" }
+      token = csrf_token
+      custom_request("PATCH", "/hello/w/alpha", {},
+                     { "HTTP_ORIGIN" => "http://evil.example", "HTTP_X_CSRF_TOKEN" => token })
       expect(last_response.status).to eq(403)
 
       ui.opts[:local_only] = false
-      post "/hello/action", { verb: "greet", subject: "alpha" },
-           { "HTTP_ORIGIN" => "http://localhost", "REMOTE_ADDR" => "192.168.1.20" }
+      custom_request("PATCH", "/hello/w/alpha", {},
+                     remote.merge("HTTP_X_CSRF_TOKEN" => token))
       expect(last_response.status).to eq(403)
       expect(plugin_jobs.started).to be_empty
+    end
+
+    it "runs for another machine when remote actions are allowed" do
+      token = csrf_token
+      ui.opts.merge!(local_only: false, remote_actions: true)
+      custom_request("PATCH", "/hello/w/alpha", {},
+                     remote.merge("HTTP_X_CSRF_TOKEN" => token))
+      expect(last_response).to be_ok
+    end
+
+    it "has no /<name>/action any more" do
+      write "/hello/action", { verb: "greet", subject: "alpha" }, method: :post
+      expect(last_response.status).to eq(404)
     end
   end
 end

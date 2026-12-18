@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "route_names"
+
 module Anfs
   # A ui plugin: pages another package adds to the ui (core AGENTS.md "pcm: containers",
   # container.yml plugins:). A package declares `meta: {ui: {plugin: <dir>}}`; pcm mounts each
@@ -9,9 +11,14 @@ module Anfs
   #   Anfs::Plugin.define("items", label: "Items") do
   #     nav "Items", "/items"
   #     nav "Waiting on you", "/items/waiting", count: -> { ... }   # a number beside it, or nil
-  #     routes { |r| r.is { plugin_page("Items", Views::Items::List.new(...)) } }
-  #     action("state") { |params| ["chorus", "state", params["id"], params["state"]] }  # nil: 422
-  #     branch("units") { |r| r.get(String) { |unit| plugin_page(unit, ...) } }   # /units/...
+  #     matcher :item_id, /([a-z]+-[a-z0-9]{4,})/                   # r.is(:item_id) { |id| ... }
+  #     path(:item) { |id| "/items/#{id}" }                         # item_path(id)
+  #     routes do |r|
+  #       r.is { plugin_page("Items", Views::Items::List.new(...)) }
+  #       r.is(:item_id) { |id| r.patch { plugin_act("state", id) } }   # PATCH /items/:id, a job
+  #     end
+  #     action("state") { |params| ["chorus", "state", params["subject"], params["state"]] }  # nil: 422
+  #     branch("units") { |r| r.get(:unit) { |unit| plugin_page(unit, ...) } }   # /units/...
   #   end
   #
   # A plugin's routes run under its prefix (/<name>); branch(<name>) mounts another top-level
@@ -19,13 +26,23 @@ module Anfs
   # path, /units/:unit, not /items/units/:unit), under the same rules as a plugin's name: not the
   # ui's, a kind's or another plugin's (or its branch's).
   #
+  # Its matchers and paths are Roda's (symbol_matchers, path: Plugins#mount registers them on the
+  # app), so its routes match by name (r.is :item_id) and build URLs as item_path(id); its views
+  # reach the same through their context (context[:app].item_path(id)), and what it computes
+  # outside a request (an attention's lines) through paths (paths.item_path(id)): one definition.
+  # A matcher's or path's name is the plugin's own: another plugin's, or Roda's (d, w, rest), is
+  # refused as a taken branch is.
+  #
   # and views/ (reloaded in development, as are plugin.rb and lib/: Plugins#refresh), public/
   # (served at /plugins/<name>/: index.js and
   # plugin.css, added to every page when there), spec/. A plugin brings no gems: it uses the ui's.
   # Its routes run in the app (plugin_page, plugin, request); read(tool, *argv) is a tool's --json
-  # through the toolkit API (any shape); an action's argv runs as a job (Activity lists it) through
-  # the ui's action path (POST /<name>/action: same origin, local unless ANFS_UI_REMOTE_ACTIONS=1).
+  # through the toolkit API (any shape); a write is a route of its own (PATCH, POST, DELETE on the
+  # resource) that calls plugin_act(verb, subject): the action's argv runs as a job (Activity lists
+  # it), with the ui's checks (same origin, the CSRF token, local unless ANFS_UI_REMOTE_ACTIONS=1).
   class Plugin
+    include RouteNames
+
     # What a plugin may not be called: the ui's own paths (and every kind's, checked at load)
     RESERVED = %w[stream events jobs up plugins vendor controllers app.js app.css favicon.svg].freeze
     NAME = /\A[a-z][a-z0-9-]*\z/
@@ -194,6 +211,7 @@ module Anfs
     Failure = Data.define(:dir, :error)
 
     include Enumerable
+    include RouteNames::Mount
 
     attr_reader :failures
 
@@ -242,6 +260,14 @@ module Anfs
     # Every top-level path the loaded plugins answer
     def taken = @plugins.each_value.flat_map(&:prefixes)
 
+    # Its name and its branches': not the ui's, a kind's or another plugin's
+    def prefixes_free(plugin)
+      raise Plugin::Error, "the name #{plugin.name} is taken (the ui's or another plugin's)" if taken?(plugin.name)
+
+      prefix = plugin.branches.keys.find { taken?(it) }
+      raise Plugin::Error, "the branch #{prefix} is taken (the ui's or another plugin's)" if prefix
+    end
+
     def taken?(prefix) = (Plugin::RESERVED + @reserved).include?(prefix) || taken.include?(prefix)
 
     def changed_libs(before, now)
@@ -260,12 +286,10 @@ module Anfs
 
     def load_one(dir)
       plugin = define(dir)
-      raise Plugin::Error, "the name #{plugin.name} is taken (the ui's or another plugin's)" if taken?(plugin.name)
-
-      prefix = plugin.branches.keys.find { taken?(it) }
-      raise Plugin::Error, "the branch #{prefix} is taken (the ui's or another plugin's)" if prefix
-
+      prefixes_free(plugin)
+      names_free(plugin)
       @plugins[plugin.name] = plugin
+      install(plugin)
     rescue StandardError, ScriptError => e
       @failures << Failure.new(dir:, error: "#{e.class}: #{e.message}")
     end

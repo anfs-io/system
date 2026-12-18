@@ -34,7 +34,7 @@ module Views
   end
 
   # Where a plugin's page says what its last action started: put one on the page
-  # (Views::PluginFlash.new); POST <prefix>/action replaces it. job nil: the subject has a command
+  # (Views::PluginFlash.new); a write's answer (plugin_act) replaces it. job nil: the subject has a command
   # running already.
   class PluginFlash < Phlex::HTML
     def initialize(job: nil, argv: nil)

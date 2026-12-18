@@ -9,8 +9,10 @@
 #                                             block gets the request's run argv and returns the
 #                                             data, or a Hash with "exit"/"error" for a failure
 #   fixture(path)                             a JSON file under the plugin's spec/fixtures, parsed
-#   plugin_jobs                               what its actions started: [{argv:, subject:, verb:}]
-#   act(path, params)                         POST <path> as a same-origin form from this machine
+#   plugin_jobs                               what its writes started: [{argv:, subject:, verb:}]
+#   write(path, params, method: :patch)       PATCH (or :post, :delete) <path> as a same-origin form
+#                                             from this machine, with the session's CSRF token
+#   csrf_token                                that token (the plugin's first page's meta)
 #
 # The fixtures are the tool's real --json output (recorded), so the plugin and the tool stay in
 # step: the tool's own tests hold the shape.
@@ -50,7 +52,10 @@ module PluginHelper
     raise "plugin did not load: #{plugins.failures.map(&:error).join("; ")}" unless plugins.failures.empty?
 
     jobs = plugin_jobs
-    @ui = Class.new(App) { opts.merge!(plugins:, jobs:, store: store_with({}), local_only: true) }
+    @ui = Class.new(App) do
+      opts.merge!(plugins:, jobs:, store: store_with({}), local_only: true)
+      plugins.mount(self)
+    end
     header "Host", "localhost"
     @ui
   end
@@ -65,5 +70,14 @@ module PluginHelper
 
   def plugin_spec_dir = File.dirname(caller_locations.find { it.path.end_with?("_spec.rb") }.path)
 
-  def act(path, params) = post(path, params, { "HTTP_ORIGIN" => "http://localhost" })
+  # The session's CSRF token, as a page gives it (its <meta name="csrf-token">: Turbo sends it)
+  def csrf_token(page = ui.opts[:plugins].first.home)
+    get page
+    last_response.body[/<meta name="csrf-token" content="([^"]+)"/, 1] or raise "no csrf-token on #{page}"
+  end
+
+  def write(path, params, method: :patch, token: csrf_token)
+    custom_request(method.to_s.upcase, path, params,
+                   { "HTTP_ORIGIN" => "http://localhost", "HTTP_X_CSRF_TOKEN" => token })
+  end
 end

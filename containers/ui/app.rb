@@ -63,6 +63,21 @@ class App < Roda
   opts[:local_only] = LOOPBACK.include?(ENV.fetch("ANFS_UI_BIND", nil))
 
   plugin :heartbeat, path: "/up"
+  # The Roda conventions (anfs's standard "Roda apps"): PATCH and DELETE on a resource, ids by name
+  # (symbol_matchers), URLs from one definition (path), params typed and checked (typecast_params). A
+  # plugin's matchers and paths are registered here (Anfs::Plugins#mount, below).
+  plugin :all_verbs
+  plugin :symbol_matchers
+  plugin :path
+  plugin :typecast_params
+  # A write a plugin's route maps onto a job carries a CSRF token (Turbo sends the page's
+  # <meta name="csrf-token"> as X-CSRF-Token). One token per session, not per path and method: a
+  # list's menus write to whichever item is selected. The session's secret is this process's: a
+  # page open across a restart gets 403 on its next write, and a reload mends it.
+  plugin :sessions, secret: SecureRandom.random_bytes(64), key: "anfs_ui.session"
+  # The token from the _csrf param, else the X-CSRF-Token header (check_header: off by default)
+  plugin :route_csrf, require_request_specific_tokens: false, check_header: true,
+                      csrf_failure: :empty_403 # rubocop:disable Naming/VariableNumber
   plugin :host_authorization, HOSTS
   plugin :public
   plugin :default_headers, "content-type" => "text/html; charset=utf-8", "x-content-type-options" => "nosniff",
@@ -76,18 +91,28 @@ class App < Roda
   # response.set_cookie: a plugin's setting kept per browser (the Items plugin's project)
   plugin :cookies, same_site: :strict, http_only: true
   plugin :custom_block_results
-  handle_block_result(Phlex::SGML, &:call)
+  # A view is rendered with the app as its context (context[:app]): its path helpers (Roda's path
+  # plugin, a plugin's own) and the CSRF token
+  handle_block_result(Phlex::SGML) { |view| render_view(view) }
   plugin :not_found do
     "Not found"
   end
   # A page that raised says what broke and what to do (Views::Failure: a plugin's names it, and the
   # restart), in the ui's frame when that still renders
   plugin :error_handler do |error|
+    # A parameter missing or of the wrong type (typecast_params): the request's fault
+    if error.is_a?(Roda::RodaPlugins::TypecastParams::Error)
+      response.status = 400
+      next "Bad request: #{error.param_name}"
+    end
     Anfs::Telemetry.record(error)
     raise error if ENV["RACK_ENV"] == "test" && !opts[:render_errors]
 
     failure_page(error)
   end
+
+  # The plugins' matchers and paths, Roda's from here on (and a plugin's again when it reloads)
+  opts[:plugins].mount(self)
 
   route do |r|
     check_host_authorization!
@@ -138,6 +163,8 @@ class App < Roda
       r.post("action") { act(kind, r.params["verb"], r.params["subject"]) }
     end
   end
+
+  def render_view(view) = view.call(context: { app: self })
 
   private
 
@@ -235,9 +262,9 @@ class App < Roda
     response.status = 500
     plugin = plugins.at(request.path.split("/")[1].to_s)&.first
     content = Views::Failure.new(error:, plugin:)
-    layout("Failed", plugin ? plugin.key : "failed", content).call
+    render_view(layout("Failed", plugin ? plugin.key : "failed", content))
   rescue StandardError
-    content.call
+    render_view(content)
   end
 
   # The page an action was posted from: its query (the page and filter it showed), which the row's
