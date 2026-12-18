@@ -84,10 +84,11 @@ module Views
   # Events (anfs-krb5q, anfs-wcnh2; a place of its own since anfs-kygen): the event log, every event (nothing hidden by
   # default), as a table the person filters from the sidebar beside it (Anfs::EventFilters: the
   # words, the time, the severity, the domains, the event types; a cell's link for subject, host,
-  # space, actor; all in the URL), folds (group similar) and sorts, paged. Above the table, what
-  # went wrong in the last day by domain, each a link to that list. A row opens the event's page.
-  # The sidebar, the summary and the table are one Turbo frame: a filter, a sort or a page reloads
-  # it and advances the address; the event stream refreshes the page (a morph) as events come. On a
+  # space, actor; all in the URL), folds (group similar) and sorts, paged. In the page's header,
+  # fixed above the sidebar and the table on a desktop: the count, Clear, and what went wrong in the
+  # last day by domain, each a link to that list. A row opens the event's page. The header, the
+  # sidebar and the table are one Turbo frame: a filter, a sort or a page reloads it and advances
+  # the address; the event stream refreshes the page (a morph) as events come. On a
   # phone the sidebar is a sheet the Filters button opens (Views::FilterSidebar, the ui's and the
   # plugins': filter_sidebar_controller.js).
   class Events < Phlex::HTML
@@ -106,16 +107,13 @@ module Views
 
     def view_template
       section(id: "events", class: "panel") do
-        header(class: "page-head") { h1 { "Events" } }
         turbo_frame(id: FRAME, target: "_top") do
           events = @log.all
-          state_line(events)
-          next empty if events.empty?
+          next empty(events) if events.empty?
 
           filters = Anfs::EventFilters.new(events, @params, now: @now)
-          render FilterLayout.new(sidebar: EventSidebar.new(filters:), class: "events-layout") do
-            toolbar(filters)
-            render EventSummary.new(events:, filters:, now: @now)
+          head = -> { page_head(events, filters) }
+          render FilterLayout.new(sidebar: EventSidebar.new(filters:), head:, class: "events-layout") do
             render EventTable.new(filters:, params: @params, now: @now)
           end
         end
@@ -124,16 +122,22 @@ module Views
 
     private
 
-    # The Filters button (a phone's: on a desktop the table's arrow folds the sidebar), the count and
-    # Clear
-    def toolbar(filters)
-      div(class: "events-toolbar mb-3 flex flex-wrap items-center gap-2") do
+    # The page's header, fixed above the panes on a desktop (anfs-kygen's follow-up): the title, the
+    # Filters button (a phone's: on a desktop the table's arrow folds the sidebar), the count and
+    # Clear; under them the last day's summary and what the log holds
+    def page_head(events, filters)
+      header(class: "page-head events-head") do
+        h1 { "Events" }
         n = filters.active.size + (filters.since || filters.custom? ? 1 : 0) + (filters.query.empty? ? 0 : 1)
-        render FilterOpen.new(target: EventSidebar::ID, count: n)
-        span(class: "events-count text-xs text-muted-foreground tabular-nums") { count(filters) }
-        if filters.any?
-          a(href: filters.cleared(PATH), data: LINK, class: "events-clear text-xs") { "Clear the filters" }
+        div(class: "events-toolbar flex flex-wrap items-center gap-2") do
+          render FilterOpen.new(target: EventSidebar::ID, count: n)
+          span(class: "events-count text-xs text-muted-foreground tabular-nums") { count(filters) }
+          if filters.any?
+            a(href: filters.cleared(PATH), data: LINK, class: "events-clear text-xs") { "Clear the filters" }
+          end
         end
+        render EventSummary.new(events:, filters:, now: @now)
+        state_line(events)
       end
     end
 
@@ -148,20 +152,24 @@ module Views
     def state_line(events)
       case @log.state
       when :loading
-        p(class: "muted events-state") { "Reading the event log…" }
+        p(class: "muted events-state m-0 w-full") { "Reading the event log…" }
       when :unmounted
-        p(class: "muted events-state") do
+        p(class: "muted events-state m-0 w-full") do
           "Only the events since the ui started: the event log is not mounted (ANFS_UI_EVENTS_DIR). " \
             "Every one: anfs events ls --all"
         end
       else
         return if events.size < Anfs::EventLog::KEEP
 
-        p(class: "muted events-state") { "The latest #{Anfs::EventLog::KEEP}. Every one: anfs events ls --all" }
+        p(class: "muted events-state m-0 w-full") { "The latest #{Anfs::EventLog::KEEP}. Every one: anfs events ls --all" }
       end
     end
 
-    def empty
+    def empty(events)
+      header(class: "page-head events-head") do
+        h1 { "Events" }
+        state_line(events)
+      end
       render RubyUI::Card.new(class: "empty max-w-2xl rounded-lg p-5 text-muted-foreground shadow-xs") do
         @log.state == :loading ? "Reading the event log…" : "No events yet."
       end
@@ -184,7 +192,7 @@ module Views
 
     def view_template
       day = @events.select { it.time && it.time >= @now - DAY && it.rank >= 2 }
-      nav(aria_label: "The last day", class: "events-summary mb-3 flex flex-wrap items-center gap-2") do
+      nav(aria_label: "The last day", class: "events-summary flex w-full flex-wrap items-center gap-2") do
         span(class: "text-sm text-muted-foreground") { "Last day:" }
         next span(class: "text-sm tone-good") { "no errors or warnings" } if day.empty?
 

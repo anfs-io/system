@@ -247,6 +247,18 @@ RSpec.describe "Activity's event log" do
                              ".filter-main thead th { position: sticky; top: 0;")
     end
 
+    it "puts the count, Clear and the last day's summary in the page's header, above the panes" do
+      get "/events", severity: "error"
+
+      head = html[%r{<div class="filter-head[^"]*"><header class="page-head events-head">.*?</header></div>}m]
+      expect(head).to include("<h1>Events</h1>", 'class="events-count', 'class="events-clear',
+                              'class="events-summary', 'data-action="filter-sidebar#open"')
+      expect(html.index("filter-head")).to be > html.index('data-controller="filter-sidebar"')
+      expect(html.index("filter-head")).to be < html.index('<div class="filter-panes')
+      expect(html.index("filter-panes")).to be < html.index("<aside")
+      expect(html[/<div class="filter-main.*/m]).not_to include("events-count", "events-summary")
+    end
+
     it "keeps the arrow when nothing matches, so a folded sidebar comes back" do
       get "/events", q: "nothing-has-this"
 

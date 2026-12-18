@@ -148,28 +148,36 @@ module Views
   end
 
   # The sidebar beside the list: the element filter_sidebar_controller.js runs on (open, close,
-  # fold, Esc), the sidebar, then the list (the block).
+  # fold, Esc), the page's header above them when given (head:), the sidebar, then the list (the
+  # block).
   #
   # On a desktop the two are panes (anfs-kygen): the page is fixed (app.tailwind.css gives the
   # layout the rest of the viewport's height), and the sidebar and the list scroll each on its own,
-  # the list's table header staying at its pane's top. The list's pane begins with the gap beside
-  # the sidebar (its padding, so FilterFold's arrow in it is not clipped), and takes the gap back
-  # into the page's margin when the sidebar is folded. A filter, a sort or a page reloads the frame:
-  # the list starts at its top, the sidebar keeps its scroll (filter_sidebar_controller.js).
+  # the list's table header staying at its pane's top. The head (a component or a proc: the title,
+  # the Filters button, the count, Clear, a summary) sits above both panes and does not scroll; it is
+  # inside the layout so the Filters button reaches the controller, and inside the page's frame so a
+  # filter's reload brings its count. The list's pane begins with the gap beside the sidebar (its
+  # padding, so FilterFold's arrow in it is not clipped), and takes the gap back into the page's
+  # margin when the sidebar is folded. A filter, a sort or a page reloads the frame: the list starts
+  # at its top, the sidebar keeps its scroll (filter_sidebar_controller.js).
   class FilterLayout < Phlex::HTML
     MAIN = "filter-main min-w-0 flex-1 md:min-h-0 md:overflow-y-auto md:overscroll-contain md:scroll-pt-10 " \
            "md:pb-6 md:pl-6 md:filters-closed:-ml-6"
 
-    def initialize(sidebar:, **attrs)
+    def initialize(sidebar:, head: nil, **attrs)
       @sidebar = sidebar
+      @head = head
       @attrs = attrs
     end
 
     def view_template(&)
-      div(**@attrs, class: "filter-layout md:flex md:min-h-0 #{@attrs[:class]}",
+      div(**@attrs, class: "filter-layout md:flex md:min-h-0 md:flex-col #{@attrs[:class]}",
                     data: { controller: "filter-sidebar", action: "keydown->filter-sidebar#escape" }) do
-        render @sidebar
-        div(class: MAIN, &)
+        div(class: "filter-head md:flex-none") { render @head } if @head
+        div(class: "filter-panes md:flex md:min-h-0 md:flex-1") do
+          render @sidebar
+          div(class: MAIN, &)
+        end
       end
     end
   end
