@@ -3,10 +3,12 @@
 module Views
   # The plugins' place in the layout (Work: anfs-xhlj S1 B) and their assets for the head. Work
   # opens the first plugin's first page; its count is the plugins' counts (Anfs::Plugin#count: what
-  # waits on you), and on a phone it opens the page that count is of. A plugin's own entries are
-  # its pages' tabs (Items: List, Board, Waiting on you).
+  # waits on you), and on a phone it opens the page that count is of. Its navs are the rail's
+  # entries (entries: Views::Rail's menu, anfs-nqwgb 2): where each says, with its children; a plugin
+  # whose navs name no section is one entry in Work, its label, its first page, the other navs (and
+  # the first's children) its children, as the rail showed it before.
   class PluginNav
-    attr_reader :plugins
+    attr_reader :plugins, :path
 
     def initialize(plugins: [], path: nil)
       @plugins = plugins.to_a
@@ -30,7 +32,31 @@ module Views
       { "" => Anfs::Assets::UI_PUBLIC }.merge(plugins.to_h { ["/plugins/#{it.name}", it.public_dir] })
     end
 
+    # [[section, Rail::Entry]], the plugins' in their order
+    def entries
+      plugins.flat_map do |plugin|
+        next [[:work, single(plugin)]] unless plugin.sectioned?
+
+        plugin.entries.map { [it.section || :work, entry(plugin, it)] }
+      end
+    end
+
     private
+
+    # A plugin whose navs name no section: one entry, its first page, the rest under it
+    def single(plugin)
+      first, *rest = plugin.entries
+      return Rail::Entry.new(label: plugin.label, href: plugin.home, key: plugin.key, icon: :work) unless first
+
+      Rail::Entry.new(label: plugin.label, href: plugin.home, key: plugin.key, icon: first.icon || :work,
+                      count: plugin.count(first), children: [*plugin.children(first), *rest].map { entry(plugin, it) })
+    end
+
+    def entry(plugin, nav)
+      Rail::Entry.new(label: nav.label, href: nav.path, key: (plugin.key if nav.path == plugin.home),
+                      icon: nav.icon || :work, count: plugin.count(nav),
+                      children: plugin.children(nav).map { entry(plugin, it) })
+    end
 
     def counts
       @counts ||= plugins.flat_map { |plugin| plugin.navs.select(&:count).map { [it, plugin.count(it)] } }

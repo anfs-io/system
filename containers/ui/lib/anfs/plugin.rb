@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "route_names"
+require_relative "plugin_navs"
 
 module Anfs
   # A ui plugin: pages another package adds to the ui (core AGENTS.md "pcm: containers",
@@ -11,6 +12,10 @@ module Anfs
   #   Anfs::Plugin.define("items", label: "Items") do
   #     nav "Items", "/items"
   #     nav "Waiting on you", "/items/waiting", count: -> { ... }   # a number beside it, or nil
+  #     nav "Documents", "/docs", section: :work, icon: :docs do     # the rail's entry, its tree
+  #       nav "Decisions", "/docs/decisions"                         # a child (any depth)
+  #     end
+  #     nav "Clusters", "/clusters", section: :toolkit, children: -> { [...] }   # read per page
   #     matcher :item_id, /([a-z]+-[a-z0-9]{4,})/                   # r.is(:item_id) { |id| ... }
   #     path(:item) { |id| "/items/#{id}" }                         # item_path(id)
   #     routes do |r|
@@ -44,6 +49,7 @@ module Anfs
   class Plugin
     include RouteNames
     include PluginNotices
+    include PluginNavs
 
     # What a plugin may not be called: the ui's own paths (and every kind's, checked at load)
     RESERVED = %w[stream events commands jobs up plugins vendor controllers app.js app.css favicon.svg].freeze
@@ -56,7 +62,7 @@ module Anfs
     COUNT_TTL = 30
     STALE_TTL = 600
 
-    Nav = Data.define(:label, :path, :count)
+    Nav = PluginNavs::Nav
     # What a plugin puts on Home's "needs you": a heading, its page, and the lines (each
     # {text:, href:, note:}: note a short word after it, as an age)
     Attention = Data.define(:label, :path, :rows)
@@ -66,7 +72,7 @@ module Anfs
 
     class Error < StandardError; end
 
-    attr_reader :name, :label, :dir, :navs, :actions, :routes_block, :attentions
+    attr_reader :name, :label, :dir, :actions, :routes_block, :attentions
 
     # The plugin a plugin.rb defines, while the loader loads it
     def self.define(name, label:, &)
@@ -85,7 +91,7 @@ module Anfs
       @cli = cli
       @mutex = Mutex.new
       @cache = {} # key => [when, value]
-      @navs = []
+      @entries = []
       @attentions = []
       @actions = {}
     end
@@ -94,8 +100,6 @@ module Anfs
     def branches = (@branches ||= {})
 
     # The DSL --------------------------------------------------------------------------------------
-
-    def nav(label, path = "/#{name}", count: nil) = @navs << Nav.new(label:, path:, count:)
 
     def routes(&block) = (@routes_block = block)
 

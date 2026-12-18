@@ -59,20 +59,43 @@ RSpec.describe App do
     expect(body).to include('<a href="#main" class="skip-link">', '<main id="main"')
   end
 
-  it "has the icon rail: the places as icons, always shown on a desktop, never on a phone, each tooltip to " \
-     "its right (anfs-wcnh2, anfs-pl69r)" do
+  it "has the rail: Home, then Work, Toolkit (every kind) and Observe, each top-level entry an icon with its " \
+     "tooltip to its right, a menu on hover or focus; never on a phone (anfs-wcnh2, anfs-pl69r, anfs-nqwgb)" do
     get "/events"
 
     body = last_response.body
     rail = body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
-    expect(rail).to include("max-md:hidden", 'data-controller="tip" data-tip-side-value="right"',
-                            'aria-current="page"')
-    expect(rail).not_to include("rail-off")
-    expect(rail.scan(/<a href="([^"]+)" title="([^"]+)"/)).to eq([["/", "Home"], ["/system", "System"],
-                                                                  ["/events", "Events"]])
+    expect(rail).to include('class="rail" data-controller="rail"', "mouseenter->rail#enter", "focusin->rail#focus",
+                            "keydown->rail#key", 'data-controller="tip" data-tip-side-value="right"')
+    expect(rail.scan(/<a href="([^"]+)" class="rail-link"[^>]* title="([^"]+)"/)).to eq(
+      [["/", "Home"], ["/packages", "Packages"], ["/containers", "Containers"], ["/images", "Images"],
+       ["/machines", "Machines"], ["/sources", "Sources"], ["/stacks", "Stacks"], ["/repos", "Repositories"],
+       ["/skills", "Skills"], ["/spaces", "Spaces"], ["/events", "Events"], ["/system", "System"]]
+    )
+    expect(rail.scan(/<p id="rail-section-[a-z]+" class="rail-heading">([^<]+)</).flatten).to eq(%w[Toolkit Observe])
+    expect(rail).to match(%r{<a href="/events" class="rail-link" aria-current="page"})
+    expect(rail).to include('<div class="rail-foot" data-rail-foot=""></div>') # the hub and the profile, later
     expect(body).to include('<body data-controller="keys" class="md:pl-14">')
-    expect(body).not_to include("rail-toggle", 'data-controller="rail"')
-    expect(body[%r{<header class="site-nav.*?</header>}m]).to include(">Events<") # the top bar stays
+    expect(body).not_to include("rail-toggle", "rail-pin")
+  end
+
+  it "keeps the top bar's places only between a phone's width and the rail's (anfs-nqwgb)" do
+    get "/events"
+
+    top = last_response.body[%r{<header class="site-nav.*?</header>}m]
+    expect(top).to include('<nav aria-label="Places" class="hidden items-center gap-1 sm:flex md:hidden">', ">Events<")
+  end
+
+  it "marks a kind's page on the rail, and opens System's tree on System" do
+    get "/packages"
+    rail = last_response.body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
+    expect(rail).to match(%r{<a href="/packages" class="rail-link" aria-current="page"})
+    expect(rail).to include('aria-expanded="false"')
+
+    get "/system"
+    rail = last_response.body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
+    expect(rail).to match(%r{<li class="rail-item" data-open="" data-tree="">.{0,400}href="/system"}m)
+    expect(rail).to include('aria-expanded="true"', 'href="/system#phone"')
   end
 
   it "is a web app on a phone's home screen: manifest, icons, theme colour" do

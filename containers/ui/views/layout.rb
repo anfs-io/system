@@ -12,13 +12,10 @@ module Views
   #
   # Four places (anfs-xhlj S1 B; anfs-kygen; anfs-pl69r: Commands is gone, commands are events): Home
   # (what needs you), Work (the plugins' pages: Items), System (every kind, from a menu) and Events
-  # (the event log). On a desktop they are the top bar; on a phone the top bar keeps the brand, the
-  # bus and the theme, and the places are a tab bar at the bottom, under the thumb, so nothing is
-  # ever off the edge of the screen.
-  #
-  # The icon rail (anfs-wcnh2; always shown since anfs-pl69r): the places (each plugin's own,
-  # System's page) as icons down the far left on a desktop, each with its tooltip to its right;
-  # never on a phone.
+  # (the event log). On a desktop they are the rail (Views::Rail: an icon rail that opens into a
+  # menu of sections, anfs-nqwgb); between a phone's width and the rail's (640-767 px) the top bar;
+  # on a phone the top bar keeps the brand, the bus and the theme, and the places are a tab bar at
+  # the bottom, under the thumb, so nothing is ever off the edge of the screen.
   #
   # Every page has the keyboard layer (public/controllers/keys_controller.js):
   # J/K move through a page's rows, Enter opens one, / goes to the filter, ?
@@ -49,14 +46,6 @@ module Views
                   "data-[current=true]:font-medium data-[current=true]:text-primary"
 
     Place = Data.define(:key, :label, :href, :icon)
-
-    # Lucide's (ISC) outlines, 24x24, stroke currentColor
-    ICONS = {
-      home: ["M3 10.5 12 3l9 7.5", "M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"],
-      work: ["M9 11l3 3 8-8", "M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"],
-      system: ["M4 4h16v6H4z", "M4 14h16v6H4z", "M8 7h.01", "M8 17h.01"],
-      events: ["M22 12h-4l-3 9L9 3l-3 9H2"]
-    }.freeze
 
     # nav: the plugins' places and assets (PluginNav); bus: the bus's state (its dot in the top bar);
     # query: the page's query string, which its event stream renders with (a list's page and filter);
@@ -194,7 +183,8 @@ module Views
                     "pt-[env(safe-area-inset-top)]") do
         div(class: "mx-auto flex h-12 max-w-[1400px] items-center gap-1 px-4 sm:px-6") do
           a(href: "/", class: "brand mr-4 text-base font-bold tracking-tight hover:no-underline") { "anfs" }
-          nav(aria_label: "Places", class: "hidden items-center gap-1 sm:flex") do
+          # From a phone's width to the rail's: the rail has them all beside
+          nav(aria_label: "Places", class: "hidden items-center gap-1 sm:flex md:hidden") do
             places.each { it.key == :system ? system_menu(it) : top_link(it) }
           end
           div(class: "ml-auto flex items-center gap-1") do
@@ -262,7 +252,7 @@ module Views
     def icon(name)
       svg(viewbox: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round",
           stroke_linejoin: "round", class: "size-5", aria_hidden: "true") do |s|
-        ICONS.fetch(name).each { s.path(d: it) }
+        Rail::ICONS.fetch(name).each { s.path(d: it) }
       end
     end
 
@@ -305,11 +295,8 @@ module Views
     end
   end
 
-  # The icon rail (anfs-wcnh2), and the theme's switch
+  # The rail (Views::Rail), and the theme's switch
   class Layout
-    RAIL = "rail fixed bottom-0 left-0 top-[calc(3rem+env(safe-area-inset-top))] z-20 flex w-14 flex-col " \
-           "items-center gap-1 border-r border-border bg-background py-3 max-md:hidden"
-
     private
 
     # ruby_ui's ThemeToggle: dark or light, kept in the browser (public/theme.js applies it early)
@@ -324,34 +311,8 @@ module Views
       end
     end
 
-    # The rail: Home, each plugin's pages (Work's), System, Events; a tooltip each to its right
-    # (tip_controller, side right: on the body, so the rail neither covers nor clips it)
-    def rail
-      nav(aria_label: "Places (rail)", class: RAIL) do
-        rail_places.each do |place, label, current|
-          a(href: place.href, title: label, aria_label: label, aria_current: ("page" if current),
-            data: { controller: "tip", tip_side_value: "right" },
-            class: "relative inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground " \
-                   "hover:bg-accent hover:text-foreground hover:no-underline aria-[current=page]:bg-selected " \
-                   "aria-[current=page]:text-primary focus-visible:outline-2 focus-visible:outline-ring") do
-            icon(place.icon)
-            count(place, tab: true) if place.key == :work
-          end
-        end
-      end
-    end
-
-    # [[place, its tooltip, current]]: Work as a place per plugin (Work: Items), the others as the bar's
-    def rail_places
-      places.flat_map do |place|
-        next [[place, place.label, place.key == here]] unless place.key == :work
-
-        @nav.plugins.map do |plugin|
-          [Place.new(key: :work, label: plugin.label, href: plugin.home, icon: :work), "Work: #{plugin.label}",
-           @show == "plugin:#{plugin.name}"]
-        end
-      end
-    end
+    # The rail: the places in sections, a menu on hover or focus (Views::Rail)
+    def rail = render(Rail.new(menu: Rail::Menu.new(nav: @nav, show: @show)))
   end
 
   # ruby_ui's DropdownMenuContent without its style attribute (the CSP allows no inline style; the

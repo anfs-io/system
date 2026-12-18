@@ -6,7 +6,8 @@ import { beside, place } from "../place.js"
 // the tooltip so the browser's own does not show as well; without JS the title is the tooltip.
 // One element serves the page, on the body, so a table's scroll box (or the rail) does not clip
 // it. Below the element by default; data-tip-side-value="right" puts it to its right, centred
-// (the rail's icons).
+// (the rail's icons). Inside an element with data-tips-off (the rail while it is open, or about to
+// open: its labels say the same) none shows.
 export default class extends Controller {
   static values = { side: String }
 
@@ -28,6 +29,7 @@ export default class extends Controller {
   }
 
   show() {
+    if (this.element.closest("[data-tips-off]")) return
     const tip = tooltip()
     tip.textContent = this.text
     tip.hidden = false

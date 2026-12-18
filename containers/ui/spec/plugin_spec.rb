@@ -76,14 +76,17 @@ RSpec.describe "a ui plugin" do
     expect(tabs.scan(/<a href="([^"]+)"/).flatten).to eq(%w[/ /hello/waiting /system /events])
   end
 
-  it "is a place on the icon rail too, Work: its label, with its count (anfs-wcnh2)" do
+  it "is an entry in the rail's Work, its other navs its tree, the page's branch open, its count (anfs-nqwgb)" do
     get "/hello/waiting"
 
     rail = last_response.body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
-    expect(rail.scan(/<a href="([^"]+)" title="([^"]+)"/)).to eq([["/", "Home"], ["/hello", "Work: Hello"],
-                                                                  ["/system", "System"], ["/events", "Events"]])
-    expect(rail).to match(%r{href="/hello" title="Work: Hello" aria-label="Work: Hello" aria-current="page"})
-    expect(rail).to include('aria-label="2 waiting on you"')
+    expect(rail.scan(/<a href="([^"]+)" class="rail-link"[^>]* title="([^"]+)"/).first(2))
+      .to eq([["/", "Home"], ["/hello", "Hello"]])
+    expect(rail.scan(/<p id="rail-section-[a-z]+" class="rail-heading">([^<]+)</).flatten)
+      .to eq(%w[Work Toolkit Observe])
+    expect(rail).to include('<li class="rail-item" data-open="" data-tree="" data-current="branch">')
+    expect(rail).to match(%r{<a href="/hello/waiting" class="rail-link" aria-current="page" data-depth="1">})
+    expect(rail).to include('aria-label="2 waiting on you"', "rail-n-all", 'aria-expanded="true"')
   end
 
   it "puts its attention on Home: a card of its lines, the first three, then how many more" do
