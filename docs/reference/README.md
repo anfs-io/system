@@ -1,0 +1,104 @@
+# Reference
+
+Each tool's reference is its package's README, kept beside its code. This page indexes them; it
+copies nothing. A tool's built-in help is the other reference: `<tool> help`, `<tool> help
+<command>`, `<tool> help <topic>`.
+
+## The toolkit (core)
+
+| Tool or package | Reference | What it is |
+| --- | --- | --- |
+| `anfs` | [packages/anfs](../../packages/anfs/README.md) | the `anfs` command (sources, stacks, events, reports, the toolkit API) and the libraries every tool shares |
+| `ppm` | [packages/ppm](../../packages/ppm/README.md) | the package manager: install and link packages from the sources |
+| `pcm` | [packages/pcm](../../packages/pcm/README.md) | the container manager: podman compose services with their settings and dependencies |
+| `pmm` | `pmm help`, and its topics: `machines`, `projects`, `definition`, `networks`, `images`, `provisioners`, `builds`, `user-data` | the machine manager: VMs built from images, run on qemu or tart |
+| `psm` | [packages/psm/AGENTS.md](../../packages/psm/AGENTS.md), `psm help` | agent skills at the user scope: source skills linked live, the rest through npx |
+| `wsm` | [packages/wsm](../../packages/wsm/README.md) | the work space manager: spaces from sources, linked into `~/spaces` |
+| `iso` | `iso help` (core/anfs) | the ISO catalog and store that images and machines install from |
+| nats | [packages/nats](../../packages/nats/README.md) | NATS with JetStream: the bus |
+| anfsd | [packages/anfsd](../../packages/anfsd/README.md) | the daemon: ships events, dispatches agents, `anfs bus`, `anfs agents`, `anfs inbox` |
+| podman | [packages/podman](../../packages/podman/README.md) | podman and podman-compose, set up rootless |
+| pmm-network | `pmm help networks` | what a Linux host needs for pmm's networks (libvirt, dnsmasq) |
+| qemu, node, varlock | their `package.yml` | what pmm, psm and pcm run on |
+
+| Container or image | Reference | What it is |
+| --- | --- | --- |
+| anfs-ui | [containers/ui](../../containers/ui/README.md) | the dashboard (Roda, Phlex, Puma); its plugins |
+| `debian-13` | [images/debian-13](../../images/debian-13/README.md) | Debian 13 from Debian's cloud image |
+| `debian-13-netinst` | [images/debian-13-netinst](../../images/debian-13-netinst/README.md) | Debian 13 from the netinst ISO (exports, hardware) |
+| `fedora-44` | [images/fedora-44](../../images/fedora-44/README.md) | Fedora 44 from Fedora Cloud Base |
+| `fedora-44-netinst` | [images/fedora-44-netinst](../../images/fedora-44-netinst/README.md) | Fedora 44 from the netinst ISO |
+
+The tools' own skills are in [skills/](../../skills): `pcm-containers`, `pmm-images`,
+`anfs-bug-report`, `anfs-interactions`, `anfs-tool`.
+
+## The stack source
+
+[anfs-io/stack](https://github.com/anfs-io/stack) groups its packages by category:
+[ai](https://github.com/anfs-io/stack/blob/main/docs/ai.md),
+[pde](https://github.com/anfs-io/stack/blob/main/docs/pde.md),
+[pdt](https://github.com/anfs-io/stack/blob/main/docs/pdt.md),
+[utils](https://github.com/anfs-io/stack/blob/main/docs/utils.md). `ppm show <package>` explains
+any package, README or not. The packages with a README:
+
+| Package | What it is |
+| --- | --- |
+| [`1password`](https://github.com/anfs-io/stack/blob/main/packages/1password/README.md) | 1Password plumbing: the CLI, vsm's plugin, the ssh agent and token forwarding |
+| [`bitwarden`](https://github.com/anfs-io/stack/blob/main/packages/bitwarden/README.md) | Bitwarden plumbing: the bw CLI, vsm's plugin, unlock and its session agent |
+| [`chorus`](https://github.com/anfs-io/stack/blob/main/packages/chorus/README.md) | chorus, an agent-first project manager: projects, guard, brief, reports |
+| [`claude`](https://github.com/anfs-io/stack/blob/main/packages/claude/README.md) | Claude Code (mise) and anfs's coordinator hooks |
+| [`cloud-infrastructure-manager`](https://github.com/anfs-io/stack/blob/main/packages/cloud-infrastructure-manager/README.md) | A site's cloud, from its metal to its services, converged in layers (cim) |
+| [`firstmate`](https://github.com/anfs-io/stack/blob/main/packages/firstmate/README.md) | Firstmate, a coding agent that runs and supervises crewmates, on herdr |
+| [`fnox`](https://github.com/anfs-io/stack/blob/main/packages/fnox/README.md) | fnox, for secrets resolved per directory (1Password and others) |
+| [`gam`](https://github.com/anfs-io/stack/blob/main/packages/gam/README.md) | GAM7, for Google Workspace administration |
+| [`git`](https://github.com/anfs-io/stack/blob/main/packages/git/README.md) | git and gh, your git identity and GitHub account (git-account) |
+| [`go`](https://github.com/anfs-io/stack/blob/main/packages/go/README.md) | Go and gopls, for building anfsd |
+| [`herdr-app`](https://github.com/anfs-io/stack/blob/main/packages/herdr-app/README.md) | The Herdr desktop app on herdr-core: installed from its vendor script; it notifies of updates |
+| [`herdr-tui`](https://github.com/anfs-io/stack/blob/main/packages/herdr-tui/README.md) | herdr's TUI, the terminal workspace with its own server (optional, untried) |
+| [`herdr`](https://github.com/anfs-io/stack/blob/main/packages/herdr/README.md) | herdr-core (hc), terminals for coding agents that stay alive |
+| [`nvim`](https://github.com/anfs-io/stack/blob/main/packages/nvim/README.md) | Neovim, with ripgrep, the tree-sitter CLI (builds parsers) and its plugin config |
+| [`obsidian`](https://github.com/anfs-io/stack/blob/main/packages/obsidian/README.md) | Obsidian vaults (ovm) and the nvim plugin |
+| [`oh-my-bash`](https://github.com/anfs-io/stack/blob/main/packages/oh-my-bash/README.md) | oh-my-bash, a theme, plugins and aliases, on stack/bash |
+| [`oh-my-zsh`](https://github.com/anfs-io/stack/blob/main/packages/oh-my-zsh/README.md) | oh-my-zsh, its plugins and the powerlevel10k prompt, on stack/zsh |
+| [`pmm-installers`](https://github.com/anfs-io/stack/blob/main/packages/pmm-installers/README.md) | pmm's installer kinds: truenas (TrueNAS installed through its installer's API) |
+| [`remotefs`](https://github.com/anfs-io/stack/blob/main/packages/remotefs/README.md) | Named mounts of remote directories over ssh (remotefs) |
+| [`ssh`](https://github.com/anfs-io/stack/blob/main/packages/ssh/README.md) | ssh keys (ssh-key), per-host config in ~/.ssh/config.d, and ssh events |
+| [`tailscale`](https://github.com/anfs-io/stack/blob/main/packages/tailscale/README.md) | Tailscale, and tsm, which joins this host to a tailnet from config |
+| [`ventoy`](https://github.com/anfs-io/stack/blob/main/packages/ventoy/README.md) | Ventoy USB sticks of bootable ISOs, copied from the ISO store (ventoy) |
+| [`vsm`](https://github.com/anfs-io/stack/blob/main/packages/vsm/README.md) | Your vaults and secrets for fnox, on any backend, a plugin per backend (vsm) |
+
+| Container | What it is |
+| --- | --- |
+| [`authentik`](https://github.com/anfs-io/stack/blob/main/containers/authentik/README.md) | Self-hosted identity provider (SSO, OAuth2, OIDC, SAML) |
+| [`cloudflared`](https://github.com/anfs-io/stack/blob/main/containers/cloudflared/README.md) | Cloudflare Tunnel connector, run by the cloudflare-tunnel edge |
+| [`dockge`](https://github.com/anfs-io/stack/blob/main/containers/dockge/README.md) | Web UI for managing compose stacks |
+| [`gitlab`](https://github.com/anfs-io/stack/blob/main/containers/gitlab/README.md) | GitLab CE, self-hosted git, merge requests and CI (on the shared postgres and valkey) |
+| [`glitchtip`](https://github.com/anfs-io/stack/blob/main/containers/glitchtip/README.md) | Self-hosted error tracking (Sentry-compatible) |
+| [`n8n`](https://github.com/anfs-io/stack/blob/main/containers/n8n/README.md) | Workflow automation |
+| [`openbao`](https://github.com/anfs-io/stack/blob/main/containers/openbao/README.md) | The machine-secrets store (KV, transit, AppRole, audit); Raft, static seal, self-init, TLS, daily snapshots |
+| [`penpot`](https://github.com/anfs-io/stack/blob/main/containers/penpot/README.md) | Penpot, the open-source design canvas (self-hosted, with its MCP server) |
+| [`postgres`](https://github.com/anfs-io/stack/blob/main/containers/postgres/README.md) | The shared pcm postgres; dependents get their own database and login role |
+| [`telemetry`](https://github.com/anfs-io/stack/blob/main/containers/telemetry/README.md) | Traces, metrics and logs (otel-collector, tempo, victoriametrics, victorialogs, grafana) |
+| [`traefik`](https://github.com/anfs-io/stack/blob/main/containers/traefik/README.md) | Reverse proxy for pcm ingress |
+| [`valkey`](https://github.com/anfs-io/stack/blob/main/containers/valkey/README.md) | The shared pcm key-value store (Redis-compatible) |
+
+| Image | What it is |
+| --- | --- |
+| [`app-host`](https://github.com/anfs-io/stack/blob/main/images/app-host/README.md) | debian-13 with Docker Engine (Docker's apt repo), the user in docker; a Kamal target |
+| [`proxmox`](https://github.com/anfs-io/stack/blob/main/images/proxmox/README.md) | Proxmox VE 9 from Proxmox's ISO (automated installation); a lab node, amd64 |
+| [`rails-dev`](https://github.com/anfs-io/stack/blob/main/images/rails-dev/README.md) | debian-13 with stack/ruby, stack/rails (libpq and psql), core/node |
+| [`router`](https://github.com/anfs-io/stack/blob/main/images/router/README.md) | debian-13 as a router (nftables, keepalived, FRR, dnsmasq, WireGuard), unconfigured |
+| [`solana-dev`](https://github.com/anfs-io/stack/blob/main/images/solana-dev/README.md) | debian-13 with stack/solana (Agave, cargo-build-sbf, Anchor), pinned by the package |
+| [`truenas`](https://github.com/anfs-io/stack/blob/main/images/truenas/README.md) | TrueNAS 27 installed through its installer's API; the lab's NAS, amd64 |
+
+Stack's stacks: `chorus` (the bus, the dashboard and chorus: scaling up to several machines and
+agents) and `cim-lab` (a lab host). `anfs show <stack>` lists what one installs. Stack's skills
+are in [skills/](https://github.com/anfs-io/stack/tree/main/skills): `chorus`, `project-eval`,
+`ruby-ui`, `ux-design`, `chorus-hello`.
+
+## Specs
+
+- [anfs-io/events](https://github.com/anfs-io/events): the event format, types and subjects on
+  the bus.
+- [chorus format 2](https://github.com/anfs-io/stack/blob/main/packages/chorus/FORMAT.md): how a
+  project's work is written down.

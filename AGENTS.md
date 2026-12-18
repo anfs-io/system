@@ -51,6 +51,19 @@ skills (`psm ls`), spaces (`wsm ls`, `wsm repo ls`), stacks (`anfs ls`, `anfs sh
 (`anfs events ls`), each with `--json` for a program. If no tool can answer, note the gap in the
 project's BACKLOG (what you asked, what was missing), then fall back to your own commands.
 
+## Documentation: docs/ is how it works now
+
+- **`docs/`** (this repo) is the user documentation, always current: how anfs works, what a
+  person is looking at, how to get it working. Markdown and Mermaid, by category
+  (`architecture/`, `concepts/`, `guides/`, `reference/`); the README's table of contents points
+  into it. No history, no "we tried", no item ids in the prose. Guides are use cases, not tool
+  tours. A tool's reference stays in its package's README (core's and stack's); `docs/` links to it
+  and never copies it.
+- **anfs-io/docs** (anfs-dev's chorus source) is how it got here: plans, findings, decisions and
+  why, the work in progress.
+- **A change that alters how something works updates `docs/` in the same commit**, or its message
+  says why not.
+
 ## Stacks (lib/anfs/stacks.sh)
 
 A stack is a manifest of definitions to install together: `stacks/<name>/stack.yml` in a source,
@@ -1557,7 +1570,8 @@ This repo (`core/`) contains:
   package's rc file runs `brew shellenv`, so without one `brew` is "not found" in a new shell;
   `--no-shell` skips it, and a shell with no package gets a hint, never a failure), then
   `anfs install system -y`, then any extra packages)
-- Plans and design docs are not here: they are in [anfs-io/docs](https://github.com/anfs-io/docs)
+- `docs/` — the user documentation ("Documentation" above); plans and design docs are not here:
+  they are in [anfs-io/docs](https://github.com/anfs-io/docs)
 
 The tools don't declare `depends: [anfs]` although they source `lib/anfs`: anfs depends on them,
 and like yq it is base software that is always present.

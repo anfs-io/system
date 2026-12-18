@@ -1,0 +1,145 @@
+# Architecture overview
+
+anfs is a set of small command-line tools that share one model of where things come from. This
+page names the layers and how they connect. Each tool's own README has its commands.
+
+```mermaid
+flowchart TB
+  subgraph SRC["sources: git repos, in priority order"]
+    direction LR
+    you["your repo<br/>(highest)"] --- stack["stack"] --- core["core<br/>(lowest)"]
+  end
+  SRC -->|merged by priority| CAT[("the catalog:<br/>definitions, by kind")]
+
+  CAT --> ppm["ppm<br/>packages/"]
+  CAT --> pcm["pcm<br/>containers/"]
+  CAT --> pmm["pmm<br/>machines/, images/"]
+  CAT --> psm["psm<br/>skills/"]
+  CAT --> wsm["wsm<br/>spaces/"]
+  CAT --> anfs["anfs<br/>stacks/"]
+
+  ppm --> HOST["this host:<br/>software, dotfiles, services, VMs, skills"]
+  pcm --> HOST
+  pmm --> HOST
+  psm --> HOST
+  wsm --> SPACES["~/spaces<br/>projects and their repos"]
+  anfs -->|runs the others| ppm
+
+  HOST -->|events| LOG[("event log<br/>per space, on disk")]
+  SPACES -->|events| LOG
+  LOG -->|shipped by anfsd| BUS{{"the bus<br/>NATS JetStream"}}
+  BUS --> UI["anfs-ui<br/>dashboard"]
+  BUS --> AGENTS["agents<br/>dispatched by anfsd"]
+  AGENTS -->|work in| SPACES
+```
+
+## Sources
+
+A **source** is a git repo (or a local directory) that anfs clones under
+`~/.local/share/anfs/sources/<alias>/`. Sources are listed in priority order: your own list
+(`~/.config/anfs/user.yml`) first, then the shipped defaults (`system.yml`). `anfs src list` shows
+them and what each one provides.
+
+| Source | Repo | Holds |
+| --- | --- | --- |
+| your repo | your own | your packages, settings and overrides; highest priority |
+| `stack` | [anfs-io/stack](https://github.com/anfs-io/stack) | shared packages (shells, editors, languages, agent harnesses), containers (postgres, telemetry, ...), images, skills, stacks |
+| `core` | [anfs-io/system](https://github.com/anfs-io/system) (this repo) | the toolkit itself, the base images, the dashboard; lowest priority, so anything can layer over it |
+
+An organization ships its own source the same way: one repo with any of the directories below.
+See [Sources and the catalog](../concepts/sources-and-the-catalog.md).
+
+## Kinds and the tools that own them
+
+Each top-level directory of a source is a **kind**, and each kind has one tool.
+
+| Directory | Tool | A definition is |
+| --- | --- | --- |
+| `packages/` | `ppm` | software and dotfiles: a `package.yml`, files linked into `$HOME`, install hooks |
+| `containers/` | `pcm` | a podman compose service: `compose.yml` and `container.yml` |
+| `machines/` | `pmm` | a virtual machine: `machine.yml` |
+| `images/` | `pmm` | a VM image that machines run from: `image.yml`, its steps and test |
+| `skills/` | `psm` | an agent skill: `SKILL.md` |
+| `spaces/` | `wsm` | a space: any directory with a `space.yml` |
+| `stacks/` | `anfs` | a manifest of definitions installed together: `stack.yml` |
+
+All definitions of all sources, merged by priority, are **the catalog**. A name means the
+highest-priority source's definition; `source/name` means one exactly.
+
+## Stacks
+
+A **stack** names definitions of several kinds to install together:
+
+| Stack | Source | What it installs |
+| --- | --- | --- |
+| `system` | core | the toolkit: `anfs`, `ppm`, `pcm`, `psm`, `wsm`, and podman, node, varlock. No background process. `install.sh` installs it |
+| `chorus` | stack | the bus (NATS, anfsd), the dashboard running, and chorus. Install it to scale up to several machines or agents |
+| `cim-lab` | stack | a lab host: pmm, qemu, pmm's networks, cim, fnox |
+
+`anfs install <stack>` installs one, `anfs remove <stack>` takes it away again, and `anfs show
+<stack>` says what is declared and what is there.
+
+## Spaces
+
+A **space** is a directory with a `space.yml` and a stable `id:`. wsm links a source's spaces into
+`~/spaces/<source>/<path>/`, clones the repositories each declares, and links the skills it asks
+for. A space is where people and agents work on a project: its events are filed under its id, and
+its `space.yml` can declare roles, dispatch rules and approvals for agents.
+See [wsm's README](../../packages/wsm/README.md).
+
+## The event log and the bus
+
+Every tool appends what it did to an event log, one CloudEvent per line, per space:
+`~/.local/state/anfs/events/<space id>/<YYYY-MM>.jsonl` (`host/` when no space applies).
+`anfs events ls` reads it. The format is a standalone spec,
+[anfs-io/events](https://github.com/anfs-io/events).
+
+The **bus** is optional. The `chorus` stack adds:
+
+| Piece | Package | Does |
+| --- | --- | --- |
+| NATS with JetStream | [core/nats](../../packages/nats/README.md) | the broker, on `127.0.0.1:47222`; the stream `ANFS`, subjects `anfs.<scope>.<type>` |
+| anfsd | [core/anfsd](../../packages/anfsd/README.md) | ships the log files to the stream, records events published directly, follows `podman events`, runs dispatch rules, lands approved work |
+| anfs-ui | [core/ui](../../containers/ui/README.md) | the dashboard at http://localhost:9292; reads the bus, runs tool commands through the toolkit API |
+
+Without the bus nothing is lost: the files are the record, and anfsd ships their history when it
+first starts. Several hosts can share one bus: one host is the hub, the others are leaves.
+
+## The toolkit API
+
+`anfs rpc` is the toolkit as an API for programs: one JSON request per line, one JSON answer per
+line. A socket-activated listener (launchd on macOS, systemd on Linux) puts it in reach of
+containers. A container asks for it in its `container.yml` with `toolkit: read` or `toolkit:
+write`. The dashboard uses it to list and act. See [core/anfs's README](../../packages/anfs/README.md).
+
+## Agents
+
+anfs gives coding agents the same footing as people:
+
+- **Skills.** psm links a source's skills into every installed harness's skills folder; a space's
+  `skills:` links them into that space.
+- **Bug reports.** `anfs report` files a bug with diagnostics, to GitHub or to a file, and
+  `anfs report wait` follows it until the fix is on the host.
+- **Dispatch.** A space's `space.yml` declares roles (`agents:`) and rules (`dispatch:`): an event
+  starts an agent CLI (claude, opencode, pi, antigravity) in a job of its own, supervised by anfsd.
+  What it commits lands (merge, install, push) once the person approves in `anfs inbox`.
+- **Leases.** A role in a space (such as `coordinator`) is held by one process at a time
+  (`wsm lease`), so an interactive session and a dispatched run do not both act as it.
+- **chorus.** stack's `chorus` package manages a project's work from outside its code repos: items,
+  units, a guard on default branches, a brief for each session. See [Set up chorus](../guides/chorus.md).
+
+Core does not depend on any one coding agent. The glue for one harness is its own package in
+stack (`stack/claude` for Claude Code).
+
+## Where things go on disk
+
+Each tool keeps to its own directories and the XDG layout:
+
+| Kind | Where | Holds |
+| --- | --- | --- |
+| config | `~/.config/<tool>/` | what you declare: `<tool>.env` (shipped settings), `<tool>.local.env` (this machine's) |
+| state | `~/.local/state/<tool>/` | what a tool recorded: install records, the event log, machines' runs |
+| data | `~/.local/share/<tool>/` | content: source clones, volumes, disks, image builds |
+| cache | `~/.cache/<tool>/` | what can be rebuilt: ISOs, compose overrides |
+
+`anfs implode` removes everything anfs installed and returns the host to where it started.

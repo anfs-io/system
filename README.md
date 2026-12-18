@@ -8,6 +8,7 @@ tools that share one idea of where things come from:
 | --- | --- | --- |
 | `ppm` | `packages/` | software and dotfiles: a manifest of what a package needs, files symlinked into place, one relative link per file |
 | [`pcm`](packages/pcm/README.md) | `containers/` | podman compose services, with their configuration schema and dependencies |
+| `pmm` | `machines/`, `images/` | virtual machines, and the images they run from (qemu, tart) |
 | `psm` | `skills/` | agent skills, synced to every AI agent installed |
 | [`wsm`](packages/wsm/README.md) | `spaces/` | spaces (any directory with a `space.yml`): linked into `~/spaces`, what they depend on, the repos inside them |
 | `anfs` | — | the sources every tool reads, and the commands that span them |
@@ -34,6 +35,17 @@ Two ideas shape everything else:
   is how the toolkit proves it only writes where it says it does.
 
 anfs manages itself as a package, so it updates like anything else it installs.
+
+## Documentation
+
+[docs/](docs/README.md) explains how anfs works and how to get it working:
+
+| | |
+| --- | --- |
+| Architecture | [Overview](docs/architecture/overview.md) · [Signals, events and work](docs/architecture/signals-events-work.md) |
+| Concepts | [Sources and the catalog](docs/concepts/sources-and-the-catalog.md) |
+| Guides | [A home lab, or a cluster you have](docs/guides/home-lab.md) · [Set up chorus for a project](docs/guides/chorus.md) · [Roda apps: conventions](docs/guides/roda-apps.md) |
+| Reference | [Every tool's README](docs/reference/README.md) |
 
 ## Quick Start
 
@@ -260,9 +272,11 @@ also works on its own.
 | [`anfs`](packages/anfs/README.md) | the anfs command, the libraries every tool shares, the source list and `anfs.env`; depends on everything below |
 | [`ppm`](packages/ppm/README.md) | the package manager: its command, libraries and shell integration |
 | [`pcm`](packages/pcm/README.md) | Personal Container Manager |
+| `pmm` | the machine manager: VMs and their images (`pmm help`); `qemu` and, on Linux, `pmm-network` are what it runs on |
 | `psm` | Personal Skills Manager |
 | [`wsm`](packages/wsm/README.md) | work space manager |
 | `podman`, `varlock`, `node` | what pcm and psm run on |
+| [`nats`](packages/nats/README.md), [`anfsd`](packages/anfsd/README.md) | the bus and its daemon; not in the base: stack's `chorus` stack installs them |
 
 The repo's `skills/` holds the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`). The tooling for
 working on anfs (`anfs work`, the git hooks, the test boxes and the end-to-end round trips) is the

@@ -1,0 +1,139 @@
+# Set up chorus for a project
+
+chorus is an agent-first project manager. A project's work is written down in its **source**,
+a docs repo of its own: one file per piece of work. chorus tells each agent session which project
+it is in, and stops (or warns about) a change on a governed repo's default branch. The code repos
+hold no chorus file.
+
+Reference: [stack/chorus's README](https://github.com/anfs-io/stack/blob/main/packages/chorus/README.md)
+(the commands) and [FORMAT.md](https://github.com/anfs-io/stack/blob/main/packages/chorus/FORMAT.md)
+(the format's rules).
+
+```mermaid
+flowchart LR
+  subgraph DOCS["the project's source (docs repo)"]
+    Y["chorus.yml<br/>name, level, repos"]
+    U["units/UNIT.md"]
+    I["items/ID-SLUG.md"]
+  end
+  subgraph CODE["governed repos"]
+    C1["app"]
+    C2["infra"]
+  end
+  Y -->|governs, by id| CODE
+  AGENT["agent session"] -->|"brief at start,<br/>check at each edit"| CH["chorus"]
+  CH --> Y
+  C1 -->|"commits carry<br/>Chorus-Item: ID"| I
+```
+
+## 1. Install it
+
+| Command | Brings |
+| --- | --- |
+| `ppm install chorus` | the `chorus` command, its harness adapters and its ui pages; no bus |
+| `anfs install chorus` | the `chorus` stack: the above, plus the bus (NATS, anfsd), the dashboard running, and chorus's skill |
+
+Installing the package writes chorus's adapters into each installed harness (Claude Code, OpenCode,
+Pi). `chorus hooks status` says how each is; `chorus hooks install` writes them again.
+
+With the package alone, add the skill agents read for the method: `psm install stack/chorus`.
+
+## 2. Make the project's source
+
+The source is a git repo that anfs knows on this host: a source (`anfs src add <url> <alias>`)
+or a repository of an installed space (its `space.yml`'s `repositories:`). chorus finds projects
+by looking through those two lists (`anfs src ls`, `wsm repo list`), never by path.
+
+A space is the usual home: the project's space clones the docs repo and the code repos side by
+side.
+
+```yaml
+# spaces/myapp/space.yml in your source (alias you): the space you/myapp
+id: k3m9q2x7ab            # wsm id --new writes one
+repositories:
+  - {url: git@github.com:me/myapp-docs, path: docs}
+  - {url: git@github.com:me/myapp}
+```
+
+```sh
+wsm install you/myapp     # links it into ~/spaces/you/myapp and clones its repositories
+wsm repo list             # the repositories' ids: you/myapp/docs, you/myapp/myapp
+```
+
+The docs repo's layout:
+
+```
+README.md           what the project is, and a line of its own: chorus-format: 2
+chorus.yml          the project (step 3)
+units/<unit>.md     a unit: an area of work, its objective and decisions
+items/<id>-<slug>.md  one piece of work: a plan, bug, idea or task
+```
+
+A unit is a file with front matter:
+
+```markdown
+---
+type: unit
+id: billing
+objective: "Customers can pay by card and see their invoices"
+state: active
+---
+
+# billing
+```
+
+## 3. Declare the project
+
+```sh
+chorus project add myapp --source you/myapp/docs --repo you/myapp/myapp
+```
+
+It writes `chorus.yml` in the source; commit it there. Repos are ids: a source's alias, or a wsm
+repository id (the space's path id and the clone's path, as `wsm repo list` prints it).
+
+```yaml
+name: myapp
+prefix: myapp              # item ids: myapp-7k3q
+level: block               # block | warn | off
+repos: [you/myapp/myapp]
+```
+
+`level: block` refuses an agent's edit on a governed repo's default branch; work happens on a
+branch or in a job's worktree. `chorus project list` shows every project found on this host.
+On another machine the project is there after a `git pull` of the source: nothing is registered
+per machine.
+
+## 4. Work
+
+```sh
+chorus new item --kind task --unit billing "Invoices as PDF"   # a fresh id; prints the commit to make
+chorus list --unit billing                                     # ID KIND STATE PROGRESS UNIT TITLE
+chorus show myapp-7k3q
+chorus state myapp-7k3q ready
+chorus units sync                                              # the units' generated item lists
+chorus lint                                                    # the format's rules
+```
+
+- Every commit for an item, in any repo, carries the trailer `Chorus-Item: <id>`. That is how
+  chorus knows an item's progress (active, merged): it is read from git, never written by hand.
+- Commit in the source with `git commit --only -- <paths>`.
+- An item waiting on a person has `needs: person` in its front matter, and the step under the
+  line `**Needs the person:**`.
+
+## 5. What an agent sees
+
+| When | What |
+| --- | --- |
+| the session starts in the project's space or a governed repo | `chorus brief`: the project, its source, where the session is, what is expected |
+| the agent edits a file | `chorus check <path>`: allowed on a branch; on the default branch, warn or block by the level |
+| a block is in the way | the person, not the agent, runs `chorus skip "<reason>"` for a while (an agent's skip is refused) |
+
+The `chorus` skill tells the agent the rest: find the item before changing code, file findings as
+new items, carry the trailer.
+
+## 6. The items in the dashboard
+
+With the dashboard running (`anfs install chorus`, or `pcm up ui`), the Items pages are at
+http://localhost:9292/items: the list, a board, each item's page, and "Waiting on you" (every
+project's `needs: person` items). Changes from the page run `chorus state` and `chorus set` as
+jobs, and only for a viewer on the same machine.

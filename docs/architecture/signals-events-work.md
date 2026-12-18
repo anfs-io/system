@@ -1,0 +1,120 @@
+# Signals, events and work
+
+Three layers carry what happens on a host, and each has one job:
+
+| Layer | What it is | Where it lives | Who reads it |
+| --- | --- | --- | --- |
+| **Signals** | logs, metrics, traces (with the exceptions recorded on them) | stack's `telemetry` service: VictoriaLogs, VictoriaMetrics, Tempo | people in Grafana; an agent looking into an event |
+| **Events** | something happened that someone may act on: a tool's event, an alert | the event log per space, and the bus (NATS JetStream, stream `ANFS`) | anfsd's dispatch rules, the dashboard, agents |
+| **Work** | a bug or a task to do | chorus items in a project's docs repo; `anfs report` reports | people and agents |
+
+**Signals are never the bug list.** A trace with an error, a 404, a log line at `error` is a
+signal. It becomes work only after something decides it is a cause worth fixing, files it once,
+and links the signals behind it.
+
+```mermaid
+flowchart LR
+  subgraph S["signals: stack/telemetry"]
+    APP["apps: OTLP"] -->|"OTLP/HTTP :4318"| COL[otel-collector]
+    DEV["hosts, Proxmox, devices"] --> COL
+    COL --> TEMPO[("Tempo: traces")]
+    COL --> VM[("VictoriaMetrics: metrics")]
+    COL --> VL[("VictoriaLogs: logs")]
+  end
+  subgraph E["events: the anfs bus"]
+    TOOLS["the tools' events<br/>report.filed, container.*, site.*"] --> BUS{{"stream ANFS"}}
+    ALERT["alert rules<br/>(not built yet)"] -.-> BUS
+  end
+  subgraph W["work: chorus"]
+    AG["an agent<br/>dedupes"] -->|"anfs report / chorus new item"| ITEMS[("items, reports")]
+  end
+  VM -.-> ALERT
+  VL -.-> ALERT
+  BUS --> AG
+  BUS --> UI["anfs-ui /events"]
+  AG -. reads .-> TEMPO
+  AG -. reads .-> VL
+```
+
+Dashed lines are not built yet.
+
+## Signals
+
+The `telemetry` container in stack ([its README](https://github.com/anfs-io/stack/blob/main/containers/telemetry/README.md))
+runs the receiver and the stores:
+
+| Port | Service | Takes |
+| --- | --- | --- |
+| 4318, 4317 | otel-collector | OTLP over HTTP and gRPC: traces, metrics, logs |
+| — | Tempo | traces, from the collector |
+| 8428 | VictoriaMetrics | metrics, from the collector, scrapes, Graphite (2003) and Influx (8089) |
+| 9428 | VictoriaLogs | logs, from the collector, journald upload, syslog (1514) |
+| 8080 | Grafana | the three stores as datasources, and the shipped dashboards |
+
+- `pcm up telemetry` runs it on a dev machine. On a site, cim's `pcm-telemetry` service kind runs
+  it on the site host and points the hosts, the cluster and the NAS at it.
+- An app sends to it with OpenTelemetry. `pcm bind telemetry --as <app> host=localhost` prints
+  the addresses (`OTLP_HTTP` is the one for `OTEL_EXPORTER_OTLP_ENDPOINT`); a pcm service that
+  lists `telemetry` in its `x-pcm.depends_on` gets them as `PCM_TELEMETRY_*`. For anfs's Roda apps, see
+  [Roda apps: telemetry](../guides/roda-apps.md#telemetry).
+- Ingest has no authentication or TLS: it listens on `127.0.0.1` on a dev machine and on the
+  management network on a site.
+
+## Events
+
+An event is one CloudEvent ([the spec](https://github.com/anfs-io/events)). The tools write
+their own as they work, to the log of the space they ran in:
+
+| Event types | Written by |
+| --- | --- |
+| `report.filed`, `report.closed`, `report.noted`, `report.reopened` | `anfs report` |
+| `source.updated` | `anfs src update` |
+| `package.installed`, `package.removed`, `package.failed` | `ppm` |
+| `container.*`, `pod.*` | anfsd, from `podman events` |
+| `site.applied`, `site.failed`, `site.blocked` | cim |
+| `run.*`, `approval.*` | anfsd's dispatch and inbox |
+
+`anfs events ls` reads them (`-f` follows). With the bus installed (the `chorus` stack), anfsd
+ships each line to NATS JetStream, where programs subscribe: the dashboard's `/events` page,
+anfsd's dispatch rules, its notifications. Another layer may also publish to the bus directly as
+its own NATS user. See [core/anfsd](../../packages/anfsd/README.md) and
+[core/nats](../../packages/nats/README.md).
+
+### Alerting today
+
+- **There are no alert rules.** The telemetry stack has no vmalert and no Alertmanager, so no
+  signal becomes an event by itself. Grafana's Explore and its dashboards are how signals are read.
+- Proxmox's notifications go to VictoriaLogs (cim sets the webhook), not to the bus.
+- What does reach the bus today is what the tools emit (the table above).
+
+The intended path is a rule in vmalert, through Alertmanager (which groups and repeats, the first
+dedupe), to a webhook that publishes one event on the bus.
+
+## Work
+
+Work is written down where people and agents both find it:
+
+- **chorus items** in a project's docs repo (`chorus new item`), one file per piece of work. See
+  [Set up chorus](../guides/chorus.md).
+- **`anfs report`** for a bug in an anfs tool: it adds the diagnostics a fixer needs and files to
+  GitHub or to a file (`ANFS_REPORT_TO`). It searches for duplicates first. `anfs report wait`
+  follows it until the fix is on the host.
+
+An agent files the work, and it dedupes: it checks the open items for the same cause before it
+files, and files one item per cause, not one per alert.
+
+## Who is the sensor
+
+| Where it happens | The sensor | How it becomes work |
+| --- | --- | --- |
+| **In a terminal**: an agent runs a tool and it fails | the agent itself | it files directly: `anfs report` (the `anfs-bug-report` skill), or `chorus new item` for its project. No telemetry is needed |
+| **In a web app**: a request fails and nobody is watching | automatic sensors: traces, logs, metrics | signal, then an alert rule, then an event on the bus, then an agent that looks at the signals behind it and files one item |
+
+A web app's bug can be silent. A route that answers 404 for a valid id raises no exception: the
+only trace of it is a burst of 404s on one path. That is why a web app needs telemetry and alert
+rules, and why the decision "this is a bug" stays with an agent reading the signals, not with
+the rule.
+
+Dispatch can close the loop: a space's `dispatch:` rule starts an agent on an event type (for
+example `report.filed`), in a job of its own, and anfsd lands what it commits once the person
+approves (`anfs inbox`).

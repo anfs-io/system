@@ -1,0 +1,120 @@
+# Sources and the catalog
+
+Everything anfs installs comes from a **source**: a git repo (or a local directory) listed in
+priority order. This page is how sources are listed, how a name is found among them, and how
+your repo overrides a shared one without forking it.
+
+```mermaid
+flowchart LR
+  U["~/.config/anfs/user.yml<br/>your sources"] --> ORDER
+  S["~/.config/anfs/system.yml<br/>stack, core"] --> ORDER
+  ORDER["one priority order"] --> CLONES["~/.local/share/anfs/sources/ALIAS/"]
+  CLONES --> CAT[("the catalog")]
+  CAT -->|"git"| L1["you/git"]
+  CAT -->|"git"| L2["stack/git"]
+  L1 -. "ppm: both layers, yours first" .-> PPM["ppm install git"]
+  L2 -.-> PPM
+```
+
+## The lists
+
+| File | Holds | Written by |
+| --- | --- | --- |
+| `~/.config/anfs/user.yml` | your sources, first | `anfs src add`, `remove`, `rename`, `set-url`, `ssh` |
+| `~/.config/anfs/system.yml` | the shipped defaults: `stack`, then `core` | shipped by core/anfs |
+
+```yaml
+# user.yml
+sources:
+  you:  {url: git@github.com:you/anfs}
+  lgat: {url: git@github.com:lgat-io/anfs, active: false}
+```
+
+The order in the file is the priority. `anfs src list` shows every source, what kinds it
+provides and whether it is active; `anfs src update` pulls them (it never drops a commit you have
+not pushed); `anfs src push` pushes them.
+
+An **inactive** source (`active: false`) is cloned and updated like the rest, but a bare name
+never finds it: `lgat/solana` reaches its machine, `solana` does not. So every host can clone
+every source, and only the ones you choose answer bare names.
+
+## Definitions, kinds and the catalog
+
+A source holds **definitions**, one directory each, grouped by **kind** (the top-level
+directory). Merged across sources by priority, they are **the catalog**: everything installable.
+
+| Kind | Tool | A definition |
+| --- | --- | --- |
+| `packages/` | ppm | `packages/<name>/package.yml` |
+| `containers/` | pcm | `containers/<name>/compose.yml` and `container.yml` |
+| `machines/` | pmm | `machines/<name>/machine.yml` |
+| `images/` | pmm | `images/<name>/image.yml` |
+| `skills/` | psm | `skills/<name>/SKILL.md` |
+| `spaces/` | wsm | any directory under `spaces/` with a `space.yml` |
+| `stacks/` | anfs | `stacks/<name>/stack.yml` |
+
+A source has any of them, and nothing else is required. `anfs src install <source>` installs
+everything it holds, tool by tool.
+
+## Finding a name
+
+One rule for every kind:
+
+1. **The origins, in order**: the tool's local directory when it has one (pcm's
+   `~/.config/pcm/containers/`, pmm's `~/.config/pmm/machines/` and `images/`: the origin
+   `local`), then the sources holding the kind's directory, in priority order.
+2. **The same name in two origins: the higher wins.** The other is shadowed: listed, but never
+   what the bare name means. `source/name` names exactly one (`stack/postgres`).
+3. **A dependency resolves in its dependent's origin or a lower one.** A package in `stack` may
+   depend on one in `core`; one in `core` may not depend on `stack`. This holds for ppm's
+   `depends:`, a stack's `stacks:`, an image's `from:`, and a container's `x-pcm.depends_on` and
+   `depends:`.
+
+## Layering: packages only
+
+For packages, every source's copy of a name is a **layer**, and `ppm install <name>` installs
+all of them, highest first. A file the higher layer links is skipped by the lower one. So your
+repo can ship one file of `git` (your `.gitconfig`) and take the rest from `stack/git`.
+
+| Command | Installs |
+| --- | --- |
+| `ppm install git` | every layer of `git`: `you/git`, then `stack/git` |
+| `ppm install stack/git` | that layer only |
+
+Every other kind does not layer: the highest-priority definition is the one.
+
+## Your own repo
+
+Your repo is the source at the top of the list. `anfs onboard` makes one (a local git repo with an
+`anfs` package holding your `user.yml`), and `install.sh --repo <url>` puts an existing one in
+place on a new machine. Its `anfs` package is a layer of `core/anfs`, so the source list and
+settings it ships win over the defaults. See [core/anfs's README](../../packages/anfs/README.md)
+and [ppm's README](../../packages/ppm/README.md).
+
+## Stacks
+
+A stack is a manifest of definitions installed together. It names no host; it is a definition
+like any other, found by the same rule.
+
+```yaml
+# stacks/rails/stack.yml
+version: 0.2.0
+description: the rails app and what it runs on
+stacks: [lgat/base]                # installed first
+packages: [stack/ruby, stack/rails]
+skills: [lgat/rails-conventions]
+containers:
+  - core/ui: { status: running }
+machines: []
+```
+
+| Command | Does |
+| --- | --- |
+| `anfs list` | every stack, and whether it is installed |
+| `anfs show <stack>` | what it declares, and what is there |
+| `anfs install <stack>` | prints the plan, asks, installs kind by kind: packages, skills, containers, machines |
+| `anfs remove <stack>` | the reverse; a package or skill another stack or you asked for stays |
+
+A stack's install is recorded (`~/.local/state/anfs/stacks/`), and each package and skill it
+installed is claimed by it (`stack:<source>/<name>`). A thing is removed only when nobody asks
+for it any more.
