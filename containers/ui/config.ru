@@ -16,6 +16,10 @@ end
 
 require_relative "app"
 
+# Traces to the telemetry stack, only when OTEL_EXPORTER_OTLP_ENDPOINT is set (compose.yml:
+# ANFS_UI_OTLP_ENDPOINT); unset, nothing of OpenTelemetry is loaded. /up and /stream untraced.
+Anfs::Telemetry.install(self)
+
 # The bus is a dependency (container.yml depends:): unreachable or broken, the page says so and
 # the lists are only reconciled.
 bus = Anfs::Bus.new(config: Anfs::Bus::Config.from_env, status: App.opts[:bus_status])

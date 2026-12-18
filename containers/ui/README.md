@@ -113,6 +113,23 @@ bin/serve               # the styles (bin/tailwind), then puma: http://localhost
 
 Reads and re-renders an event causes are coalesced: the first at once, then at most one per kind every 2 s. Every kind is also listed every 5 minutes (`Anfs::RECONCILE`), and when a command run from here ends; Spaces with `wsm lease list`, for each space's coordinator (its holder and status: `claude:5a52b1c0 (listening)`; a renewal is no event, so a holder that went on to listen reads `working` until that list). Stacks, packages, images, machines, spaces, repositories and skills have no events yet, so a change made in a terminal shows at the next of those. The bus **unreachable** (down): the overview and the Events page say so, with why, `anfs bus status` to see why on the host ("cannot connect to nats://…:47222 (is it running? anfs bus status): Connection refused"), and the next try (1, 2, 5, 10, 30, then every 60 s), and the 5-minute lists go on. The bus **broken** (the reader's password missing or unreadable: core/nats is broken or half-installed): "Bus broken: … reinstall it (ppm install -r core/nats), then pcm down ui && pcm up ui", looked for again every 60 s, and the 5-minute lists go on. Neither says to install anything: the bus comes with the ui. The stream removed and made again (by hand, with anfsd stopped): the pull on the deleted consumer fails, the ui is unreachable until anfsd makes `ANFS` again, then makes `ui` again (new events only) at its next try; no restart. The password is never logged.
 
+## Telemetry
+
+Traces to stack/telemetry's collector (anfs-37q5x), off by default. On: `ANFS_UI_OTLP_ENDPOINT=http://host.containers.internal:4318` in `~/.config/pcm/containers/ui/local.env` (the host's loopback, macOS and Linux), `pcm up telemetry`, then `pcm down ui && pcm up ui`. compose.yml passes it as `OTEL_EXPORTER_OTLP_ENDPOINT` with `OTEL_SERVICE_NAME=anfs-ui`; it is not an `x-pcm.depends_on`, so the ui never starts telemetry. Empty, `config.ru` loads nothing of OpenTelemetry.
+
+On, `Anfs::Telemetry` (`lib/anfs/telemetry.rb`) configures OpenTelemetry's SDK with the OTLP/HTTP exporter and uses the Rack instrumentation's middleware (`Rack::Events`): one SERVER span per request (`GET`, `url.path`, `http.response.status_code`; a 404 is a span, not an error), `/up` and `/stream` untraced (the heartbeat, and a stream that never ends). The `error_handler` puts the exception on the request's span and makes it an error, as it answers the 500 itself. In Tempo (Grafana, Explore): `{ resource.service.name = "anfs-ui" && status = error }`.
+
+**The collector down** costs a request nothing (measured with the endpoint on a closed port: 2.5 against 2.7 ms median for single requests, 3.0 against 4.0 ms under 16 concurrent clients, which is the span itself, collector or not; memory flat after the first load, about 25 MB more than off for the SDK and the queue; boot as usual):
+
+| | What happens |
+|---|---|
+| A request | Its span ends into the BatchSpanProcessor's queue (a mutex, no I/O); export is the processor's own thread, never a request's |
+| The queue | 2048 spans (`OTEL_BSP_MAX_QUEUE_SIZE`); full, the oldest are dropped. Exported every 5 s, 512 at a time |
+| An export | The SDK retries a refused or timed-out connection up to 5 times, sleeping `rand(2**n)` s. Our 5 s timeout (`OTEL_EXPORTER_OTLP_TIMEOUT`; the processor's own 30 s otherwise) stops new tries, but not a sleep already begun: an export took 5 to 17 s against a closed port. The batch is then dropped |
+| The log | The SDK logs every failed batch; ours logs a warning at most once a minute: `OpenTelemetry: Unable to export 512 spans (and 6 more since the last)` |
+| Stop | `at_exit` gives the last batch 2 s: `podman stop` took 3 s (Puma's 1 s, then 2 s), against 0.2 s off |
+| Boot | The exporter connects at its first export, not at start |
+
 ## The image
 
 `Containerfile` has two targets:
@@ -137,6 +154,7 @@ Gems are in the image (`/usr/local/bundle`) and puma writes only under `/tmp`, s
 | `ANFS_UI_REMOTE_ACTIONS` | off | `1` lets other machines run commands, not only view. There is no login |
 | `ANFS_BUS_URL` | `nats://127.0.0.1:<~/.local/state/nats/port>` | The bus (compose sets it from `ANFS_UI_BUS_URL`) |
 | `ANFS_BUS_USER` | `reader` | Its user |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | none | Telemetry: the collector's OTLP/HTTP base URL (compose sets it from `ANFS_UI_OTLP_ENDPOINT`); unset, off |
 | `ANFS_BUS_PASSWORD_FILE` | `~/.local/state/nats/users/reader` | The file holding its password (in the container `/run/secrets/anfs-bus-reader`) |
 
 ## Test
@@ -169,6 +187,7 @@ bin/plugin-spec ~/.local/share/anfs/sources/stack/packages/chorus/ui
 | `lib/anfs/coordinators.rb` | Each space's coordinator (Spaces' Coordinator column) from `wsm lease list` and lease.* events |
 | `lib/anfs/coalescer.rb`, `event_log.rb` | The 2 s guard for re-renders; the latest events for `/events` |
 | `lib/anfs/tailnet.rb`, `views/phone.rb` | Where the ui is on the tailnet (`tsm serve list`), and System's "Open on your phone" with its QR code |
+| `lib/anfs/telemetry.rb` | Traces to the telemetry stack, when `OTEL_EXPORTER_OTLP_ENDPOINT` is set ("Telemetry") |
 | `lib/anfs/jobs.rb` | Commands that change something, run in the background: a kind's row action, or any owner's argv (a plugin's) |
 | `lib/anfs/plugin.rb`, `plugin_routes.rb` | Plugins: the loader, `Anfs::Plugin.define`, and the app's side (routes, pages, actions) |
 | `bin/plugin-spec`, `spec/plugin_helper.rb` | A plugin's specs, with the ui's bundle |

@@ -83,6 +83,7 @@ class App < Roda
   # A page that raised says what broke and what to do (Views::Failure: a plugin's names it, and the
   # restart), in the ui's frame when that still renders
   plugin :error_handler do |error|
+    Anfs::Telemetry.record(error)
     raise error if ENV["RACK_ENV"] == "test" && !opts[:render_errors]
 
     failure_page(error)

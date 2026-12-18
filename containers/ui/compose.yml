@@ -34,6 +34,10 @@ services:
       ANFS_UI_REMOTE_ACTIONS: "${ANFS_UI_REMOTE_ACTIONS}"
       ANFS_BUS_URL: "${ANFS_UI_BUS_URL}"
       ANFS_BUS_PASSWORD_FILE: /run/secrets/anfs-bus-reader
+      # Traces to the telemetry stack (stack/telemetry's collector), off while empty. Not an
+      # x-pcm.depends_on: that would start telemetry with the ui. README: Telemetry.
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${ANFS_UI_OTLP_ENDPOINT}"
+      OTEL_SERVICE_NAME: anfs-ui
     ports:
       - "${ANFS_UI_BIND}:${ANFS_UI_PORT}:9292"
     volumes:
