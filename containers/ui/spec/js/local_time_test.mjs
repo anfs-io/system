@@ -25,3 +25,13 @@ test("the tooltip in full, with the zone", () => {
   assert.match(text, /10:01:02/)
   assert.match(text, /\(Europe\/Madrid\)$/)
 })
+
+test("the day in words: today, yesterday, else the date, in the viewer's zone", async () => {
+  const { dayStyle } = await import("../../public/local_time.js")
+  assert.equal(dayStyle(new Date("2026-10-24T14:15:00Z"), opts("UTC")), "Today at 14:15")
+  assert.equal(dayStyle(new Date("2026-10-23T09:02:00Z"), opts("UTC")), "Yesterday at 09:02")
+  assert.equal(dayStyle(new Date("2026-10-16T14:15:00Z"), opts("UTC")), "16 Oct at 14:15")
+  assert.equal(dayStyle(new Date("2025-10-16T14:15:00Z"), opts("UTC")), "16 Oct 2025 at 14:15")
+  // 23:00 UTC on the 23rd is already the 24th, today, in Tokyo
+  assert.equal(dayStyle(new Date("2026-10-23T23:00:00Z"), opts("Asia/Tokyo")), "Yesterday at 08:00")
+})

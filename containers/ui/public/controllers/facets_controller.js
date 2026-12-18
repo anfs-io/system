@@ -1,10 +1,12 @@
 import { Controller } from "../vendor/stimulus.js"
 import { blankNames, focusSelector } from "../facets.js"
+import { matches, zonedDate } from "../prefs.js"
 
-// A filter bar (Activity's Views::EventFilterBar; the Items list's in stack/chorus is the pattern):
+// A filter form (Activity's sidebar, Views::EventSidebar; the Items list's bar in stack/chorus is the pattern):
 // a GET form whose submission reloads the page's Turbo
 // frame and advances the address bar. Without JS its Apply button sends it; here a ticked choice in
-// the Add filter menu (ruby_ui's combobox) sends it at once and the search after a pause, Apply
+// the form (a domain, an event type, group similar, a column) or a custom date sends it at once (a
+// date as the start or the end of that day in the viewer's zone) and the search after a pause, Apply
 // goes, blank fields are left out of the URL, and the control that changed has the focus again
 // once the frame is replaced (the menu opened again when the change was in it), from `pending`: the
 // form is a new element by then.
@@ -28,11 +30,22 @@ export default class extends Controller {
   // formdata: drop what is blank, so ?q= never reaches the address bar
   prune(event) {
     for (const name of blankNames(event.formData.entries())) event.formData.delete(name)
+    for (const name of ["from", "to"]) {
+      const value = event.formData.get(name)
+      if (value) event.formData.set(name, zonedDate(value, { ending: name === "to" }))
+    }
+  }
+
+  // A list's own search (the event types'): its entries that do not match hidden, nothing sent
+  narrow(event) {
+    const list = this.element.querySelector(event.target.dataset.list)
+    if (!list) return
+    for (const entry of list.querySelectorAll("[data-text]")) entry.hidden = !matches(entry.dataset.text, event.target.value)
   }
 
   changed(event) {
     const control = event.target
-    if (control.type !== "checkbox") return
+    if (control.type !== "checkbox" && control.type !== "date") return
     this.send(control)
   }
 

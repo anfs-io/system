@@ -76,6 +76,16 @@ RSpec.describe "a ui plugin" do
     expect(tabs.scan(/<a href="([^"]+)"/).flatten).to eq(%w[/ /hello/waiting /system /events])
   end
 
+  it "is a place on the icon rail too, Work: its label, with its count (anfs-wcnh2)" do
+    get "/hello/waiting"
+
+    rail = last_response.body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
+    expect(rail.scan(/<a href="([^"]+)" title="([^"]+)"/)).to eq([["/", "Home"], ["/hello", "Work: Hello"],
+                                                                  ["/system", "System"], ["/events", "Activity"]])
+    expect(rail).to match(%r{href="/hello" title="Work: Hello" aria-label="Work: Hello" aria-current="page"})
+    expect(rail).to include('aria-label="2 waiting on you"')
+  end
+
   it "puts its attention on Home: a card of its lines, the first three, then how many more" do
     get "/"
 

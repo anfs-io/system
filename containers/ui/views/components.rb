@@ -177,13 +177,23 @@ module Views
   # another machine, so the browser shows it in its own zone (public/controllers/local_time_controller.js,
   # public/local_time.js): the text is the fallback, in UTC, said so.
   module Clock
-    def clock(value)
+    # style: :day says the day in words ("Today at 14:15", "Yesterday at 09:02", else the date;
+    # Activity's events, anfs-wcnh2), else the time alone today and the date and time before
+    def clock(value, style: nil, now: Time.now)
       return span(class: "muted") { "–" } unless value
 
       utc = value.getutc
-      today = utc.strftime("%F") == Time.now.utc.strftime("%F")
       time(datetime: utc.iso8601(3), title: utc.strftime("%Y-%m-%d %H:%M:%S UTC"),
-           data: { controller: "local-time" }) { utc.strftime(today ? "%H:%M:%S UTC" : "%b %-d %H:%M UTC") }
+           data: { controller: "local-time", style: }.compact) { Clock.text(utc, now.getutc, style) }
+    end
+
+    # The server's text (UTC), until the local-time controller writes the viewer's
+    def self.text(utc, now, style)
+      days = (Date.new(now.year, now.month, now.day) - Date.new(utc.year, utc.month, utc.day)).to_i
+      return utc.strftime(days.zero? ? "%H:%M:%S UTC" : "%b %-d %H:%M UTC") unless style == :day
+
+      day = { 0 => "Today", 1 => "Yesterday" }[days] || utc.strftime(utc.year == now.year ? "%b %-d" : "%b %-d %Y")
+      "#{day} at #{utc.strftime("%H:%M")} UTC"
     end
   end
 

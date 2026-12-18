@@ -225,7 +225,15 @@ class App < Roda
   def watch_events(_params) = Watch.new(nil, %w[events], nil)
 
   # now: opts[:now] (a spec's clock), else the time
-  def events_page = Views::Events.new(log: opts[:events], bus:, params: request.GET, now: opts[:now]&.call || Time.now)
+  def events_page
+    Views::Events.new(log: opts[:events], bus:, params: query_lists, now: opts[:now]&.call || Time.now)
+  end
+
+  # The query with a repeated key's values as one comma list (domain=a&domain=b: "a,b"), as the
+  # sidebar's checkboxes send them: Rack's request.GET keeps only the last (anfs-wcnh2)
+  def query_lists
+    Rack::Utils.parse_query(request.query_string).transform_values { it.is_a?(Array) ? it.join(",") : it.to_s }
+  end
 
   # Nil, and so a 404, for an event the log does not hold
   def event_page(id)

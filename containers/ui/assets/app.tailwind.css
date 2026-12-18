@@ -13,6 +13,15 @@
    toggle (ruby_ui's ThemeToggle: .dark or .light on <html>, public/theme.js before the paint).
    dark: utilities follow the same class. */
 @custom-variant dark (&:where(.dark, .dark *));
+/* The layout's per-browser choices (anfs-wcnh2), on <html> before the paint (public/theme.js) and
+   by their controllers: the icon rail (rail-on, rail-off), Activity's filter sidebar folded away on a
+   desktop (filters-closed, filters-open) and, on a phone, open as a sheet (sheet-open, sheet-shut). */
+@custom-variant rail-on (&:where(html[data-rail="on"] *));
+@custom-variant rail-off (&:where(html:not([data-rail="on"]) *));
+@custom-variant filters-closed (&:where(html[data-events-filters="closed"] *));
+@custom-variant filters-open (&:where(html:not([data-events-filters="closed"]) *));
+@custom-variant sheet-open (&:where(html[data-filter-sheet="open"] *));
+@custom-variant sheet-shut (&:where(html:not([data-filter-sheet="open"]) *));
 @layer base {
   :root.dark { color-scheme: dark; }
   :root.light { color-scheme: light; }

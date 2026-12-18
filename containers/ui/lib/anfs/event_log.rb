@@ -24,9 +24,10 @@ module Anfs
     # io. from another layer's: cnfs.partitia.report.filed); domain: the short type without its verb
     # (package, cnfs.partitia.report); severity: the event's, else its verb's; space: the space's
     # path when the event has one, else its scope (a space id, or host), from any layer's source;
-    # by: the actor and its role; event: the event as read, for its page.
+    # by: the actor and its role; event: the event as read, for its page; text: what Activity's search
+    # looks in (the type, subject, actor, space, host and the data's values), lower case.
     Entry = Data.define(:id, :time, :type, :domain, :severity, :subject, :source, :host, :space, :by, :actor,
-                        :event) do
+                        :event, :text) do
       # Its severity's rank: 0 (debug) to 3 (error)
       def rank = SEVERITIES.index(severity) || 1
     end
@@ -72,9 +73,12 @@ module Anfs
 
     def self.entry(event)
       type = short(event["type"].to_s)
+      space = space(event)
+      by = by(event)
       Entry.new(id: event["id"], time: time(event["time"]), type:, domain: domain(type),
                 severity: severity(event), subject: event["subject"], source: event["source"],
-                host: event["host"], space: space(event), by: by(event), actor: event["actor"], event:)
+                host: event["host"], space:, by:, actor: event["actor"], event:,
+                text: Search.text(type, event, by, space))
     end
 
     def self.time(value)
@@ -154,6 +158,27 @@ module Anfs
       end
     rescue SystemCallError
       []
+    end
+  end
+
+  class EventLog
+    # What Activity's search looks in: the type, subject, actor, space, host and the data's values
+    # (nested ones too), lower case, made once per event
+    module Search
+      module_function
+
+      def text(type, event, by, space)
+        [type, event["subject"], by, space, event["host"], *values(event["data"])].join(" ").downcase
+      end
+
+      def values(data)
+        case data
+        when Hash then data.values.flat_map { values(it) }
+        when Array then data.flat_map { values(it) }
+        when nil then []
+        else [data.to_s]
+        end
+      end
     end
   end
 end

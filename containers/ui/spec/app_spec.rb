@@ -58,6 +58,20 @@ RSpec.describe App do
     expect(body).to include('<a href="#main" class="skip-link">', '<main id="main"')
   end
 
+  it "has the icon rail as a trial: the places as icons with tooltips, off until the top bar's switch, " \
+     "never on a phone (anfs-wcnh2)" do
+    get "/events"
+
+    body = last_response.body
+    rail = body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
+    expect(rail).to include("max-md:hidden rail-off:hidden", 'data-controller="tip"', 'aria-current="page"')
+    expect(rail.scan(/<a href="([^"]+)" title="([^"]+)"/)).to eq([["/", "Home"], ["/system", "System"],
+                                                                  ["/events", "Activity"]])
+    expect(body).to include('data-controller="rail" data-action="rail#toggle"', 'aria-pressed="false"',
+                            '<body data-controller="keys" class="md:rail-on:pl-14">')
+    expect(body[%r{<header class="site-nav.*?</header>}m]).to include(">Activity<") # the top bar stays
+  end
+
   it "is a web app on a phone's home screen: manifest, icons, theme colour" do
     get "/"
 
@@ -145,7 +159,7 @@ RSpec.describe App do
       end.app
     end
 
-    it "lists the latest events, newest first: time, type, subject, space, by" do
+    it "lists the latest events, newest first: time, type, description; space and by when asked for" do
       events.add({ "type" => "io.anfs.container.died", "subject" => "valkey_valkey_1", "source" => "/anfs/host",
                    "time" => "2026-10-23T19:22:07.804Z", "actor" => "podman" })
       events.add({ "type" => "io.anfs.report.filed", "subject" => "r-20261023-1", "spacepath" => "anfs-dev",
@@ -155,12 +169,12 @@ RSpec.describe App do
                    "source" => "/cnfs/spaces/m2vq7cfr4k/partitia", "time" => "2026-10-23T19:24:00Z",
                    "actor" => "user:u7f3a" })
 
-      get "/events"
+      get "/events?col=space&col=actor"
 
       body = last_response.body
       expect(body).to include('id="events"', "report.filed", "r-20261023-1", "anfs-dev",
                               "claude:2e9431a0 as maintainer", "container.died", "valkey_valkey_1", "host", "podman",
-                              'src="/stream?show=events"', "cnfs.partitia.report.filed", "m2vq7cfr4k")
+                              'src="/stream?show=events', "cnfs.partitia.report.filed", "m2vq7cfr4k")
       expect(body).not_to include("io.cnfs", ">partitia<")
       expect(body.index("report.filed")).to be < body.index("container.died")
       expect(body).to include("Bus: connecting")
@@ -173,7 +187,7 @@ RSpec.describe App do
       end
 
       get "/events", page: "2"
-      subjects = last_response.body.scan(%r{>(s\d{3})</a>}).flatten
+      subjects = last_response.body.scan(/ppm installed (s\d{3})/).flatten
       expect(subjects).to eq((20..69).to_a.reverse.map { format("s%03d", it) })
       expect(last_response.body).to include("51–100 of 120 events", 'src="/stream?show=events&page=2"')
 

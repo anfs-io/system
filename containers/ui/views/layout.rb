@@ -15,6 +15,10 @@ module Views
   # bar; on a phone the top bar keeps the brand, the bus and the theme, and the places are a tab
   # bar at the bottom, under the thumb, so nothing is ever off the edge of the screen.
   #
+  # The icon rail (anfs-wcnh2, a trial): the places (each plugin's own, System's page) as icons down
+  # the far left with tooltips, beside the top bar, switched per browser by the top bar's rail
+  # button (rail_controller.js, or ?rail=on|off in any address); never on a phone.
+  #
   # Every page has the keyboard layer (public/controllers/keys_controller.js):
   # J/K move through a page's rows, Enter opens one, / goes to the filter, ?
   # lists the page's keys, Esc leaves a field or goes back; any element with
@@ -71,9 +75,10 @@ module Views
       doctype
       html(lang: "en") do
         head { head_tags }
-        body(data: { controller: "keys" }) do
+        body(data: { controller: "keys" }, class: "md:rail-on:pl-14") do
           a(href: "#main", class: "skip-link") { "Skip to content" }
           top_bar
+          rail
           stale_banner
           main(id: "main", tabindex: "-1", class: "pb-[calc(5rem+env(safe-area-inset-bottom))] sm:pb-6") do
             render @content
@@ -142,18 +147,6 @@ module Views
       meta(name: "theme-color", content: "#ffffff", media: "(prefers-color-scheme: light)")
       meta(name: "theme-color", content: "#1f2125", media: "(prefers-color-scheme: dark)")
     end
-
-    # ruby_ui's ThemeToggle: dark or light, kept in the browser (public/theme.js applies it early)
-    def theme_toggle
-      render RubyUI::ThemeToggle.new(class: "theme-toggle inline-flex size-9 items-center justify-center " \
-                                            "text-muted-foreground", title: "Dark or light") do
-        svg(xmlns: "http://www.w3.org/2000/svg", viewbox: "0 0 24 24", fill: "none", stroke: "currentColor",
-            stroke_width: "2", stroke_linecap: "round", stroke_linejoin: "round", class: "size-4",
-            aria_hidden: "true") do |s|
-          s.path(d: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z")
-        end
-      end
-    end
   end
 
   # The layout's places: the top bar's, the System menu, the phone's tab bar
@@ -193,6 +186,7 @@ module Views
           end
           div(class: "ml-auto flex items-center gap-1") do
             bus_dot
+            rail_toggle
             theme_toggle
           end
         end
@@ -278,6 +272,70 @@ module Views
         span(class: "inline-block size-2 rounded-full #{BusLine::TONES.fetch(@bus.state, "bg-ring animate-pulse")}",
              aria_hidden: "true")
         span(class: "font-medium text-destructive") { "Bus down" } if down
+      end
+    end
+  end
+
+  # The icon rail and its switch (anfs-wcnh2, a trial), and the theme's switch
+  class Layout
+    RAIL = "rail fixed bottom-0 left-0 top-[calc(3rem+env(safe-area-inset-top))] z-20 flex w-14 flex-col " \
+           "items-center gap-1 border-r border-border bg-background py-3 max-md:hidden rail-off:hidden"
+
+    private
+
+    # ruby_ui's ThemeToggle: dark or light, kept in the browser (public/theme.js applies it early)
+    def theme_toggle
+      render RubyUI::ThemeToggle.new(class: "theme-toggle inline-flex size-9 items-center justify-center " \
+                                            "text-muted-foreground", title: "Dark or light") do
+        svg(xmlns: "http://www.w3.org/2000/svg", viewbox: "0 0 24 24", fill: "none", stroke: "currentColor",
+            stroke_width: "2", stroke_linecap: "round", stroke_linejoin: "round", class: "size-4",
+            aria_hidden: "true") do |s|
+          s.path(d: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z")
+        end
+      end
+    end
+
+    # The icon rail's switch (a desktop's): on or off in this browser
+    def rail_toggle
+      button(type: "button", class: "rail-toggle hidden size-9 cursor-pointer items-center justify-center rounded-md " \
+                                    "border-0 bg-transparent text-muted-foreground hover:bg-accent " \
+                                    "aria-pressed:text-primary md:inline-flex",
+             title: "Icons down the left (a trial)", aria_label: "Icons down the left (a trial)", aria_pressed: "false",
+             data: { controller: "rail", action: "rail#toggle" }) do
+        svg(xmlns: "http://www.w3.org/2000/svg", viewbox: "0 0 24 24", fill: "none", stroke: "currentColor",
+            stroke_width: "2", stroke_linecap: "round", stroke_linejoin: "round", class: "size-4",
+            aria_hidden: "true") do |s|
+          s.path(d: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z")
+          s.path(d: "M9 3v18")
+        end
+      end
+    end
+
+    # The rail: Home, each plugin's pages (Work's), System, Activity; a tooltip each (tip_controller)
+    def rail
+      nav(aria_label: "Places (rail)", class: RAIL) do
+        rail_places.each do |place, label, current|
+          a(href: place.href, title: label, aria_label: label, aria_current: ("page" if current),
+            data: { controller: "tip" },
+            class: "relative inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground " \
+                   "hover:bg-accent hover:text-foreground hover:no-underline aria-[current=page]:bg-selected " \
+                   "aria-[current=page]:text-primary focus-visible:outline-2 focus-visible:outline-ring") do
+            icon(place.icon)
+            count(place, tab: true) if place.key == :work
+          end
+        end
+      end
+    end
+
+    # [[place, its tooltip, current]]: Work as a place per plugin (Work: Items), the others as the bar's
+    def rail_places
+      places.flat_map do |place|
+        next [[place, place.label, place.key == here]] unless place.key == :work
+
+        @nav.plugins.map do |plugin|
+          [Place.new(key: :work, label: plugin.label, href: plugin.home, icon: :work), "Work: #{plugin.label}",
+           @show == "plugin:#{plugin.name}"]
+        end
       end
     end
   end

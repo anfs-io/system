@@ -113,6 +113,38 @@ RSpec.describe "Activity's event log" do
                                                                        ["debug", 0]])
     end
 
+    it "takes the presets, a custom range (a date, the whole day; a time) over since, and words in the data" do
+      expect(filters("since=3d").apply.size).to eq(4)
+      expect(filters("since=30d").apply.size).to eq(5)
+      expect(filters("from=2026-12-10&to=2026-12-10").apply.map(&:type)).to eq(%w[container.started])
+      expect(filters("from=2026-12-18T11:40:00%2B00:00&since=7d").apply.map(&:type)).to eq(%w[report.filed run.failed])
+      expect(filters("from=2026-12-18T11:40:00%2B00:00").since).to be_nil
+      expect(filters("from=yesterday").custom?).to be(false)
+      expect(filters("q=install").apply.map(&:type)).to eq(%w[package.failed])
+    end
+
+    it "folds by type and subject where the first of them is, counting them and their times" do
+      events.add(event("package.failed", "2026-12-18T08:00:00.000Z", id: id(6), subject: "core/pcm"))
+      events.add(event("package.failed", "2026-12-18T09:00:00.000Z", id: id(7), subject: "core/ppm"))
+      f = filters("group=1")
+
+      expect(f.rows.map { [it.entry.id[-1].to_i, it.count] }).to eq([[5, 1], [4, 1], [3, 1], [2, 2], [7, 1], [1, 1]])
+      fold = f.rows[3]
+      expect([fold.first, fold.last]).to eq([Time.utc(2026, 12, 18, 8), Time.utc(2026, 12, 18, 11)])
+      expect(filters("").rows.map(&:count).uniq).to eq([1])
+    end
+
+    it "toggles a severity in its set, keeps the view (group, columns, range) in its links" do
+      f = filters("severity=error&group=1&col=host&col=bogus&from=2026-12-01")
+
+      expect(f.toggled_level("/events",
+                             "warn")).to eq("/events?severity=error&severity=warn&from=2026-12-01&group=1&col=host")
+      expect(f.toggled_level("/events", "error")).to eq("/events?from=2026-12-01&group=1&col=host")
+      expect(f.within("/events", "1d")).to eq("/events?severity=error&since=1d&group=1&col=host")
+      expect(f.cleared("/events")).to eq("/events?group=1&col=host")
+      expect(filters("severity=error&severity=warn&severity=info").toggled_level("/events", "debug")).to eq("/events")
+    end
+
     it "keeps every filter in its links, a cell's link to only its value, page left out" do
       f = filters("severity=error&since=1d&page=2&sort=type&dir=asc")
 
@@ -139,12 +171,15 @@ RSpec.describe "Activity's event log" do
     get "/events", severity: "error"
 
     expect(rows).to eq([4, 2])
-    expect(last_response.body).to include("2 of 5 events", 'aria-label="Severity: Errors"')
+    expect(last_response.body).to include("2 of 5 events", 'aria-label="Error (2), shown"')
     expect(last_response.body).to match(/name="domain" value="run".*?>1</m)
-    expect(last_response.body).to include('aria-current="true" aria-label="Severity: Errors"')
+    expect(last_response.body).to include('aria-current="true" title="Error: 2"')
 
     get "/events", severity: "warn+", domain: "lease"
     expect(rows).to eq([3])
+
+    get "/events?domain=lease&domain=run" # checkboxes: a key repeated, any of them
+    expect(rows).to eq([4, 3])
 
     get "/events", severity: "error", since: "1h", sort: "type", dir: "asc"
     expect(rows).to eq([2, 4])
@@ -167,6 +202,53 @@ RSpec.describe "Activity's event log" do
                             "href=\"/events/#{id(2)}?back=%2Fevents%3Fseverity%3Derror\"",
                             'data-turbo-frame="_top"', "after:absolute after:inset-0", "max-sm:basis-full",
                             "events-sort mb-2 block sm:hidden")
+  end
+
+  describe "the sidebar, the description, folding (anfs-wcnh2)" do
+    def html = last_response.body
+
+    it "puts the filters in a sidebar: search, time presets and a custom range, severity toggles, domains and " \
+       "event types with counts, group similar, the columns" do
+      get "/events", severity: "error"
+
+      sidebar = html[%r{<aside id="event-filters".*?</aside>}m]
+      expect(sidebar).to include('name="q"', 'aria-label="The last 1D"', 'href="/events?severity=error&since=3d"',
+                                 'aria-label="The last 1M"', 'name="from"', 'name="to"', "Custom range",
+                                 'id="event-types"', 'data-action="input->facets#narrow"', 'name="group" value="1"',
+                                 'name="col" value="host"', "md:filters-closed:hidden", "max-md:sheet-shut:hidden")
+      expect(sidebar.scan(/data-level="(\w+)"/).flatten).to eq(%w[error warn info debug])
+      # a toggle adds its level to those chosen, or takes it away
+      expect(sidebar).to include('href="/events?severity=error&severity=warn"', 'href="/events"')
+      expect(sidebar).to match(/name="type" value="run.failed".*?Run failed · run.*?>1</m)
+      expect(sidebar).to include('<input type="hidden" name="severity" value="error">')
+      expect(html).to include('href="#event-filters"', "md:filters-open:hidden")
+    end
+
+    it "writes each event's line and its time in words, the type in words, the severity as a bar" do
+      get "/events"
+
+      expect(html).to include("ppm failed on core/pcm at install", "Package failed", "Today at 11:50 UTC",
+                              "Dec 10 at 10:00 UTC", 'data-style="day"', "h-1.5 w-5")
+      expect(html[%r{<thead.*?</thead>}m].scan(/>(Domain|Event|Description|Severity|Time|Host)</).flatten)
+        .to eq(%w[Domain Event Description Severity Time])
+      get "/events", col: "host"
+      expect(html[%r{<thead.*?</thead>}m]).to include(">Host<")
+      expect(html).to include('name="col" value="host" checked')
+    end
+
+    it "folds the events of one type and subject into a row with how many and their times, group=1 in the URL" do
+      events.add(event("package.failed", "2026-12-18T08:00:00.000Z", id: id(6), subject: "core/pcm"))
+      events.add(event("package.failed", "2026-12-17T08:00:00.000Z", id: id(7), subject: "core/pcm"))
+      get "/events", group: "1"
+
+      expect(rows).to eq([5, 4, 3, 2, 1])
+      expect(html).to include('data-count="3"', ">×3<", "Yesterday at 08:00 UTC", "7 events, 5 rows",
+                              'href="/events?type=package.failed&subject=core%2Fpcm"')
+      expect(html).to include('href="/events?sort=domain&dir=asc&group=1"')
+
+      get "/events", group: "1", q: "pcm", page: "1"
+      expect(rows).to eq([2])
+    end
   end
 
   it "shows an event: every attribute, its data, the pages of what it names, the way back" do

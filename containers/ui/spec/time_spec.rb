@@ -32,6 +32,14 @@ RSpec.describe Views::Clock do
     expect(view.new(nil).call).to eq('<span class="muted">–</span>')
   end
 
+  it "says the day in words for the day style: today, yesterday, else the date (anfs-wcnh2)" do
+    now = Time.utc(2026, 12, 18, 12)
+    expect(Views::Clock.text(Time.utc(2026, 12, 18, 9, 5), now, :day)).to eq("Today at 09:05 UTC")
+    expect(Views::Clock.text(Time.utc(2026, 12, 17, 23, 59), now, :day)).to eq("Yesterday at 23:59 UTC")
+    expect(Views::Clock.text(Time.utc(2026, 12, 1, 7, 0), now, :day)).to eq("Dec 1 at 07:00 UTC")
+    expect(Views::Clock.text(Time.utc(2025, 12, 1, 7, 0), now, :day)).to eq("Dec 1 2025 at 07:00 UTC")
+  end
+
   it "is used for every time the pages show" do
     job = Anfs::Jobs::Job.new("ab12", "packages", "stack/node", "install", %w[ppm install -y stack/node], "ok", 0, [],
                               Time.utc(2026, 10, 24, 8, 1, 2))
