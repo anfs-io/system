@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { place, GAP, MARGIN } from "../../public/place.js"
+import { beside, place, GAP, MARGIN } from "../../public/place.js"
 
 const viewport = { width: 1000, height: 800 }
 const size = { width: 300, height: 200 }
@@ -25,4 +25,17 @@ test("below when neither fits but below has more room; never above the top margi
 
 test("a popover wider than the viewport starts at the margin", () => {
   assert.equal(place({ top: 0, bottom: 10, left: 50 }, { width: 2000, height: 10 }, viewport).left, MARGIN)
+})
+
+test("beside: to the right, centred on the anchor", () => {
+  const anchor = { top: 100, bottom: 140, left: 8, right: 48 }
+  assert.deepEqual(beside(anchor, { width: 80, height: 20 }, viewport), { top: 110, left: 48 + GAP })
+})
+
+test("beside: kept inside the viewport top and bottom; to the left when the right has no room", () => {
+  assert.equal(beside({ top: 0, bottom: 10, left: 8, right: 48 }, { width: 80, height: 40 }, viewport).top, MARGIN)
+  assert.equal(beside({ top: 780, bottom: 800, left: 8, right: 48 }, { width: 80, height: 40 }, viewport).top,
+    800 - 40 - MARGIN)
+  assert.equal(beside({ top: 100, bottom: 140, left: 900, right: 940 }, { width: 80, height: 20 }, viewport).left,
+    900 - GAP - 80)
 })

@@ -1,11 +1,15 @@
 import { Controller } from "../vendor/stimulus.js"
-import { place } from "../place.js"
+import { beside, place } from "../place.js"
 
 // A tooltip for an element with a title (a package's description on its name): shown at once on
 // hover or keyboard focus, beside it, and hidden on leaving, blur or Esc. The title moves into
 // the tooltip so the browser's own does not show as well; without JS the title is the tooltip.
-// One element serves the page, on the body, so a table's scroll box does not clip it.
+// One element serves the page, on the body, so a table's scroll box (or the rail) does not clip
+// it. Below the element by default; data-tip-side-value="right" puts it to its right, centred
+// (the rail's icons).
 export default class extends Controller {
+  static values = { side: String }
+
   connect() {
     this.text = this.element.getAttribute("title") ?? ""
     this.element.removeAttribute("title")
@@ -27,7 +31,8 @@ export default class extends Controller {
     const tip = tooltip()
     tip.textContent = this.text
     tip.hidden = false
-    const { top, left } = place(this.element.getBoundingClientRect(),
+    const at = this.sideValue === "right" ? beside : place
+    const { top, left } = at(this.element.getBoundingClientRect(),
       { width: tip.offsetWidth, height: tip.offsetHeight }, { width: innerWidth, height: innerHeight })
     Object.assign(tip.style, { top: `${top}px`, left: `${left}px` })
   }

@@ -54,7 +54,7 @@ module Views
           a(href: "/commands/#{@job.id}") { code { @job.title } }
           plain ": the page updates when it ends."
         elsif @argv
-          span(class: "tone-warn") { "Already running for this item: see Commands." }
+          span(class: "tone-warn") { "Already running for this item: the page updates when it ends." }
         end
       end
     end

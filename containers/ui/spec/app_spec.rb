@@ -52,24 +52,26 @@ RSpec.describe App do
     body = last_response.body
     top = body[%r{<header class="site-nav.*?</header>}m]
     tabs = body[%r{<nav aria-label="Places" class="tab-bar.*?</nav>}m]
-    expect(top).to include(">Home<", ">System", ">Events<", ">Commands<", 'href="/packages"', 'href="/system"')
-    expect(top).not_to include("Activity")
-    expect(tabs.scan(/<a href="([^"]+)"/).flatten).to eq(%w[/ /system /events /commands])
+    expect(top).to include(">Home<", ">System", ">Events<", 'href="/packages"', 'href="/system"')
+    expect(top).not_to include("Activity", "Commands")
+    expect(tabs.scan(/<a href="([^"]+)"/).flatten).to eq(%w[/ /system /events])
     expect(tabs).to match(%r{<a href="/system" class="[^"]*" aria-current="page">})
     expect(body).to include('<a href="#main" class="skip-link">', '<main id="main"')
   end
 
-  it "has the icon rail as a trial: the places as icons with tooltips, off until the top bar's switch, " \
-     "never on a phone (anfs-wcnh2)" do
+  it "has the icon rail: the places as icons, always shown on a desktop, never on a phone, each tooltip to " \
+     "its right (anfs-wcnh2, anfs-pl69r)" do
     get "/events"
 
     body = last_response.body
     rail = body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
-    expect(rail).to include("max-md:hidden rail-off:hidden", 'data-controller="tip"', 'aria-current="page"')
+    expect(rail).to include("max-md:hidden", 'data-controller="tip" data-tip-side-value="right"',
+                            'aria-current="page"')
+    expect(rail).not_to include("rail-off")
     expect(rail.scan(/<a href="([^"]+)" title="([^"]+)"/)).to eq([["/", "Home"], ["/system", "System"],
-                                                                  ["/events", "Events"], ["/commands", "Commands"]])
-    expect(body).to include('data-controller="rail" data-action="rail#toggle"', 'aria-pressed="false"',
-                            '<body data-controller="keys" class="md:rail-on:pl-14">')
+                                                                  ["/events", "Events"]])
+    expect(body).to include('<body data-controller="keys" class="md:pl-14">')
+    expect(body).not_to include("rail-toggle", 'data-controller="rail"')
     expect(body[%r{<header class="site-nav.*?</header>}m]).to include(">Events<") # the top bar stays
   end
 
@@ -555,91 +557,33 @@ RSpec.describe App do
 
     before { allow(jobs).to receive(:[]) { |id| job if id == "ab12" } }
 
-    it "is Commands, a place of its own; Activity's /jobs addresses go there (anfs-kygen)" do
-      get "/jobs", page: "2"
+    it "has no Commands page: /commands and Activity's /jobs go to Events, an old /jobs/<id> to its command " \
+       "(anfs-pl69r)" do
+      get "/commands", page: "2"
       expect(last_response.status).to eq(301)
-      expect(last_response.location).to eq("/commands?page=2")
+      expect(last_response.location).to eq("/events")
+
+      get "/jobs"
+      expect(last_response.status).to eq(301)
+      expect(last_response.location).to eq("/events")
 
       get "/jobs/ab12"
       expect(last_response.location).to eq("/commands/ab12")
-
-      get "/commands"
-      expect(last_response.body).to include("<h1>Commands</h1>", 'aria-current="page">Commands')
-      expect(last_response.body).not_to include("Activity")
     end
 
-    it "lists what has been run, under a line saying what it is" do
-      get "/commands"
-
-      expect(last_response.body).to include('id="jobs"', "ppm install -y stack/node", "failed")
-      expect(last_response.body).to include("Commands started from this dashboard, newest first; " \
-                                            "a restart of the ui clears it.")
-      expect(last_response.body).not_to include("Nothing yet")
-      expect(last_response.body).to include('<a href="/commands/ab12" class="reason">ppm: &lt;no&gt;</a>')
-    end
-
-    it "pages the commands, 50 a page, ?per= kept" do
-      many = (1..60).map do |n|
-        Anfs::Jobs::Job.new(format("%04x", n), "packages", "stack/p#{n}", "install", ["ppm", "install", "p#{n}"],
-                            "ok", 0, [], Time.now)
-      end
-      allow(jobs).to receive(:all).and_return(many)
-
-      get "/commands", page: "2"
-      expect(last_response.body.scan(/ppm install (p\d+)</).flatten).to eq((51..60).map { "p#{it}" })
-      expect(last_response.body).to include("51–60 of 60 commands")
-
-      get "/commands", per: "20", page: "3"
-      expect(last_response.body).to include("41–60 of 60 commands")
-      expect(last_response.body).to match(%r{href="/commands\?page=2&per=20"[^>]*rel="prev"})
-    end
-
-    it "shows a failed push with what git said" do
-      push = Anfs::Jobs::Job.new("cd34", "sources", "stack", "push", %w[anfs src push -y stack], "failed", 1,
-                                 ["git@github.com: Permission denied (publickey)."], Time.now)
-      allow(jobs).to receive(:all).and_return([push])
-
-      get "/commands"
-      expect(last_response.body).to include("anfs src push -y stack", "failed",
-                                            '<a href="/commands/cd34" class="reason">git@github.com: Permission denied')
+    it "links today's failed commands from Home to the latest's output" do
+      get "/"
+      expect(last_response.body).to include('href="/commands/ab12"', "commands failed today")
     end
 
     it "shows a job's output, and 404 for one it does not know" do
       get "/commands/ab12"
       expect(last_response.body).to include('id="job-ab12"', "failed (exit 1)", "ppm: &lt;no&gt;")
+      expect(last_response.body).to match(%r{<a href="/events" class="[^"]*" aria-current="page">Events</a>})
       expect(last_response.body).to include("/stream?show=job:ab12")
 
       get "/commands/ffff"
       expect(last_response.status).to eq(404)
-    end
-
-    context "with nothing run yet" do
-      let(:jobs) { instance_double(Anfs::Jobs, latest: {}, all: []) }
-
-      it "says what shows here, where to start one, and that a restart clears it" do
-        get "/commands"
-
-        body = last_response.body
-        expect(body).to include("Commands you start from this dashboard show here, with their output:",
-                                "a restart of the ui clears it")
-        expect(body).to include('<a href="/packages">Packages</a>: install or remove a package',
-                                '<a href="/containers">Containers</a>: start (up) or stop (down) a container',
-                                '<a href="/images">Images</a>: build a machine image',
-                                '<a href="/machines">Machines</a>: start (up) or stop (down) a machine',
-                                '<a href="/spaces">Spaces</a>: install or remove a space',
-                                '<a href="/repos">Repositories</a>: clone',
-                                '<a href="/skills">Skills</a>: install a recorded skill again',
-                                '<a href="/sources">Sources</a>: push')
-        expect(body).not_to include('<a href="/stacks">Stacks</a>:')
-        expect(body).not_to include("This browser sees no buttons")
-
-        get "/commands", {}, "REMOTE_ADDR" => "192.168.1.20"
-        expect(last_response.body).to include("This browser sees no buttons", "ANFS_UI_REMOTE_ACTIONS=1")
-      end
-
-      it "says what a command does for every kind that has an action" do
-        expect(Views::JobList::DOES.keys).to match_array(Anfs::KINDS.values.select(&:action).map(&:key))
-      end
     end
   end
 end

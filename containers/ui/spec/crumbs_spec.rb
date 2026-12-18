@@ -48,25 +48,12 @@ RSpec.describe "breadcrumbs" do
 
     def crumbs = last_response.body[%r{<nav aria-label="breadcrumb".*?</nav>}m]
 
-    it "is Commands › the command, Commands going back to the list as it was" do
-      get "/commands?sort=command&dir=desc&per=10"
-      expect(last_response.body)
-        .to include('href="/commands/ab12?back=%2Fcommands%3Fper%3D10%26sort%3Dcommand%26dir%3Ddesc"')
-
-      get "/commands/ab12", back: "/commands?per=10&sort=command&dir=desc"
-      expect(crumbs).to include('href="/commands?per=10&sort=command&dir=desc"', ">Commands</a>",
-                                'aria-current="page"', "ppm install -y stack/node")
-      expect(crumbs).not_to include("Activity")
+    it "is Events › the command (the list of them is gone: anfs-pl69r), Esc going back to its owner's page" do
+      get "/commands/ab12"
+      expect(crumbs).to include('href="/events"', ">Events</a>", 'aria-current="page"', "ppm install -y stack/node")
+      expect(crumbs).not_to include("Commands", "Activity")
       expect(crumbs.scan("<li").size).to eq(3) # two crumbs, a separator
-      expect(last_response.body).to include('data-keys-back="/commands?per=10&sort=command&dir=desc"',
-                                            "Back to packages")
-      expect(last_response.body).to match(/turbo-stream-source src="[^"]*back=%2Fcommands/) # the stream keeps it
-    end
-
-    it "goes back to the plain list for a back that is not one of its own" do
-      get "/commands/ab12", back: "https://evil.example/"
-      expect(crumbs).to include('href="/commands"')
-      expect(crumbs).not_to include("evil")
+      expect(last_response.body).to include('data-keys-back="/packages"', "Back to packages")
     end
 
     it "keeps one line on a phone: the crumbs before the last truncate, the last keeps most of it" do

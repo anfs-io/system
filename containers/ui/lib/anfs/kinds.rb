@@ -58,7 +58,7 @@ module Anfs
       verb == REMOVE ? ["delete", "/#{key}/#{subject}"] : ["post", "/#{key}/#{subject}/#{verb}"]
     end
 
-    # Where a command's page (Commands) links back to
+    # Where a command's page (/commands/<id>) links back to
     def back = ["/#{key}", "Back to #{label.downcase}"]
 
     def status = ->(row) { row["status"] || (unset.respond_to?(:call) ? unset[row] : unset) }

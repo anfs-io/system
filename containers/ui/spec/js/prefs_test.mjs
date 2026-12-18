@@ -1,7 +1,7 @@
 // public/prefs.js under node's own runner: node --test spec/js (sort_spec.rb runs it when node is on PATH).
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { FILTERS, RAIL, isOn, matches, set, toggle, zonedDate } from "../../public/prefs.js"
+import { FILTERS, isOn, matches, set, toggle, zonedDate } from "../../public/prefs.js"
 
 const storage = () => {
   const map = new Map()
@@ -11,25 +11,22 @@ const storage = () => {
 test("a choice is a flag on <html> and kept in storage, off removing both", () => {
   const root = { dataset: {} }
   const store = storage()
-  assert.equal(toggle(root, store, RAIL), true)
-  assert.equal(root.dataset.rail, "on")
-  assert.equal(store.map.get("anfs.rail"), "on")
-  assert.equal(isOn(root, RAIL), true)
-  assert.equal(toggle(root, store, RAIL), false)
-  assert.equal(root.dataset.rail, undefined)
-  assert.equal(store.map.has("anfs.rail"), false)
-  set(root, store, FILTERS, true)
+  assert.equal(toggle(root, store, FILTERS), true)
   assert.equal(root.dataset.filters, "closed")
   assert.equal(store.map.get("anfs.filters"), "closed")
+  assert.equal(isOn(root, FILTERS), true)
+  assert.equal(toggle(root, store, FILTERS), false)
+  assert.equal(root.dataset.filters, undefined)
+  assert.equal(store.map.has("anfs.filters"), false)
 })
 
 test("storage refused or missing: the page has the choice still", () => {
   const root = { dataset: {} }
   const refusing = { setItem() { throw new Error("denied") }, removeItem() { throw new Error("denied") } }
-  assert.equal(set(root, refusing, RAIL, true), true)
-  assert.equal(root.dataset.rail, "on")
-  set(root, null, RAIL, false)
-  assert.equal(root.dataset.rail, undefined)
+  assert.equal(set(root, refusing, FILTERS, true), true)
+  assert.equal(root.dataset.filters, "closed")
+  set(root, null, FILTERS, false)
+  assert.equal(root.dataset.filters, undefined)
 })
 
 test("a date field's value as the start or the end of that day in the viewer's zone", () => {

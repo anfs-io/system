@@ -41,11 +41,6 @@ RSpec.describe Views::Clock do
   end
 
   it "is used for every time the pages show" do
-    job = Anfs::Jobs::Job.new("ab12", "packages", "stack/node", "install", %w[ppm install -y stack/node], "ok", 0, [],
-                              Time.utc(2026, 10, 24, 8, 1, 2))
-    jobs = Views::Stream.new(target: "jobs", content: Views::JobList.new(jobs: [job])).call
-    expect(jobs).to include('<td><a href="/commands/ab12"><time datetime="2026-10-24T08:01:02.000Z"')
-
     log = Anfs::EventLog.new
     log.add({ "type" => "io.anfs.run.started", "time" => "2026-10-23T21:22:07.804+02:00" })
     expect(Views::Events.new(log:).call).to include('<time datetime="2026-10-23T19:22:07.804Z"')

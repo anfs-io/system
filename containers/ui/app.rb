@@ -160,13 +160,14 @@ class App < Roda
       r.get(:event_id) { |id| event_page(id) }
     end
 
-    # Commands: the commands run from here, and one (anfs-kygen: a place of its own, at its own path;
-    # Activity's /jobs addresses go there)
+    # A command run from here and its output, linked from its row, Home and a plugin's flash. The
+    # list of them is gone (anfs-pl69r: commands are events): /commands and Activity's /jobs go to
+    # Events, an old /jobs/<id> to its command
     r.on "commands" do
-      r.get(true) { page("Commands", "jobs") }
-      r.get(String) { |id| page("Commands", "job:#{id}") }
+      r.get(true) { r.redirect("/events", 301) }
+      r.get(String) { |id| page("Command", "job:#{id}") }
     end
-    r.get("jobs", [String, true]) { |id = nil| r.redirect(moved("/commands#{"/#{id}" if id}"), 301) }
+    r.get("jobs", [String, true]) { |id = nil| r.redirect(id ? "/commands/#{id}" : "/events", 301) }
 
     # A plugin's assets: its public/, same origin (the CSP holds)
     r.on "plugins", String do |name|
@@ -203,7 +204,6 @@ class App < Roda
     when "overview" then watch_overview
     when "system" then watch_system
     when "events" then watch_events(params)
-    when "jobs" then watch_jobs(params)
     when /\Ajob:(\h+)\z/ then watch_job(show, Regexp.last_match(1), params)
     when /\Aplugin:([a-z0-9-]+)\z/ then watch_plugin(show, Regexp.last_match(1))
     else watch_kind(Anfs::KINDS[show], params)
@@ -243,9 +243,6 @@ class App < Roda
     Rack::Utils.parse_query(request.query_string).transform_values { it.is_a?(Array) ? it.join(",") : it.to_s }
   end
 
-  # An old address's new path, with its query
-  def moved(path) = request.query_string.empty? ? path : "#{path}?#{request.query_string}"
-
   # Nil, and so a 404, for an event the log does not hold
   def event_page(id)
     return unless (entry = opts[:events].find(id))
@@ -254,13 +251,8 @@ class App < Roda
     layout(entry.type, "events", Views::EventPage.new(entry:, back:))
   end
 
-  def watch_jobs(params)
-    Watch.new("jobs", ["jobs"], -> { Views::JobList.new(jobs: jobs.all, may_act: may_act?, params:) })
-  end
-
-  # params: back, the list it was opened from (Views::JobPanel's breadcrumb)
-  def watch_job(show, id, params = {})
-    Watch.new("job-#{id}", [show], -> { Views::JobPanel.new(job: jobs[id], back: params["back"]) }) if jobs[id]
+  def watch_job(show, id, _params = {})
+    Watch.new("job-#{id}", [show], -> { Views::JobPanel.new(job: jobs[id]) }) if jobs[id]
   end
 
   def watch_kind(kind, params = {})

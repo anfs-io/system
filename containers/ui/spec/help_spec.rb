@@ -75,14 +75,6 @@ RSpec.describe "help and the packages page" do
                             "<dt><code>duplicate id (also &lt;space&gt;)</code></dt>", "wsm id --new")
   end
 
-  it "explains Activity's statuses, every one a job can have" do
-    help = popover(body("/commands"), "help-jobs-status")
-    expect(body("/commands")).to include('popovertarget="help-jobs-status"')
-    Anfs::Jobs::STATUSES.values.reduce({}, :merge).each_key do |status|
-      expect(help).to match(badge(status))
-    end
-  end
-
   it "puts the popovers outside the table, so a phone's sort control opens the same one" do
     page = body("/packages")
     expect(page.index('<div id="help-packages-status"')).to be > page.index("</table>")

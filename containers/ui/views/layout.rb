@@ -10,15 +10,15 @@ module Views
   # updates for that and nothing else. A plugin's page is refreshed whole (Turbo
   # morphs it, keeping the scroll) when a command run from it ends.
   #
-  # Five places (anfs-xhlj S1 B; anfs-kygen: Activity's two tabs became places of their own): Home
-  # (what needs you), Work (the plugins' pages: Items), System (every kind, from a menu), Events (the
-  # event log) and Commands (the commands run from here). On a desktop they are the top bar; on a
-  # phone the top bar keeps the brand, the bus and the theme, and the places are a tab bar at the
-  # bottom, under the thumb, so nothing is ever off the edge of the screen.
+  # Four places (anfs-xhlj S1 B; anfs-kygen; anfs-pl69r: Commands is gone, commands are events): Home
+  # (what needs you), Work (the plugins' pages: Items), System (every kind, from a menu) and Events
+  # (the event log). On a desktop they are the top bar; on a phone the top bar keeps the brand, the
+  # bus and the theme, and the places are a tab bar at the bottom, under the thumb, so nothing is
+  # ever off the edge of the screen.
   #
-  # The icon rail (anfs-wcnh2, a trial): the places (each plugin's own, System's page) as icons down
-  # the far left with tooltips, beside the top bar, switched per browser by the top bar's rail
-  # button (rail_controller.js, or ?rail=on|off in any address); never on a phone.
+  # The icon rail (anfs-wcnh2; always shown since anfs-pl69r): the places (each plugin's own,
+  # System's page) as icons down the far left on a desktop, each with its tooltip to its right;
+  # never on a phone.
   #
   # Every page has the keyboard layer (public/controllers/keys_controller.js):
   # J/K move through a page's rows, Enter opens one, / goes to the filter, ?
@@ -55,8 +55,7 @@ module Views
       home: ["M3 10.5 12 3l9 7.5", "M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"],
       work: ["M9 11l3 3 8-8", "M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"],
       system: ["M4 4h16v6H4z", "M4 14h16v6H4z", "M8 7h.01", "M8 17h.01"],
-      events: ["M22 12h-4l-3 9L9 3l-3 9H2"],
-      commands: ["M4 17l6-6-6-6", "M12 19h8"]
+      events: ["M22 12h-4l-3 9L9 3l-3 9H2"]
     }.freeze
 
     # nav: the plugins' places and assets (PluginNav); bus: the bus's state (its dot in the top bar);
@@ -77,7 +76,7 @@ module Views
       doctype
       html(lang: "en") do
         head { head_tags }
-        body(data: { controller: "keys" }, class: "md:rail-on:pl-14") do
+        body(data: { controller: "keys" }, class: "md:pl-14") do
           a(href: "#main", class: "skip-link") { "Skip to content" }
           top_bar
           rail
@@ -92,13 +91,12 @@ module Views
       end
     end
 
-    # Which of the five places a page is in
+    # Which of the four places a page is in: a command's output is Events' (anfs-pl69r)
     def self.place_of(show)
       case show.to_s
       when "overview" then :home
       when /\Aplugin:/ then :work
-      when "events" then :events
-      when "jobs", /\Ajob:/ then :commands
+      when "events", /\Ajob:/ then :events
       else :system
       end
     end
@@ -182,8 +180,7 @@ module Views
         Place.new(key: :home, label: "Home", href: "/", icon: :home),
         (Place.new(key: :work, label: "Work", href: @nav.home, icon: :work) if @nav.home),
         Place.new(key: :system, label: "System", href: "/system", icon: :system),
-        Place.new(key: :events, label: "Events", href: "/events", icon: :events),
-        Place.new(key: :commands, label: "Commands", href: "/commands", icon: :commands)
+        Place.new(key: :events, label: "Events", href: "/events", icon: :events)
       ].compact
     end
 
@@ -202,7 +199,6 @@ module Views
           end
           div(class: "ml-auto flex items-center gap-1") do
             bus_dot
-            rail_toggle
             theme_toggle
           end
         end
@@ -309,10 +305,10 @@ module Views
     end
   end
 
-  # The icon rail and its switch (anfs-wcnh2, a trial), and the theme's switch
+  # The icon rail (anfs-wcnh2), and the theme's switch
   class Layout
     RAIL = "rail fixed bottom-0 left-0 top-[calc(3rem+env(safe-area-inset-top))] z-20 flex w-14 flex-col " \
-           "items-center gap-1 border-r border-border bg-background py-3 max-md:hidden rail-off:hidden"
+           "items-center gap-1 border-r border-border bg-background py-3 max-md:hidden"
 
     private
 
@@ -328,28 +324,13 @@ module Views
       end
     end
 
-    # The icon rail's switch (a desktop's): on or off in this browser
-    def rail_toggle
-      button(type: "button", class: "rail-toggle hidden size-9 cursor-pointer items-center justify-center rounded-md " \
-                                    "border-0 bg-transparent text-muted-foreground hover:bg-accent " \
-                                    "aria-pressed:text-primary md:inline-flex",
-             title: "Icons down the left (a trial)", aria_label: "Icons down the left (a trial)", aria_pressed: "false",
-             data: { controller: "rail", action: "rail#toggle" }) do
-        svg(xmlns: "http://www.w3.org/2000/svg", viewbox: "0 0 24 24", fill: "none", stroke: "currentColor",
-            stroke_width: "2", stroke_linecap: "round", stroke_linejoin: "round", class: "size-4",
-            aria_hidden: "true") do |s|
-          s.path(d: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z")
-          s.path(d: "M9 3v18")
-        end
-      end
-    end
-
-    # The rail: Home, each plugin's pages (Work's), System, Events, Commands; a tooltip each (tip_controller)
+    # The rail: Home, each plugin's pages (Work's), System, Events; a tooltip each to its right
+    # (tip_controller, side right: on the body, so the rail neither covers nor clips it)
     def rail
       nav(aria_label: "Places (rail)", class: RAIL) do
         rail_places.each do |place, label, current|
           a(href: place.href, title: label, aria_label: label, aria_current: ("page" if current),
-            data: { controller: "tip" },
+            data: { controller: "tip", tip_side_value: "right" },
             class: "relative inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground " \
                    "hover:bg-accent hover:text-foreground hover:no-underline aria-[current=page]:bg-selected " \
                    "aria-[current=page]:text-primary focus-visible:outline-2 focus-visible:outline-ring") do

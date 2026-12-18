@@ -154,13 +154,7 @@ RSpec.describe "sorting on the server" do
       end
     end
 
-    it "sorts Activity and Events on the server, the newest first by default" do
-      expect(body("/commands").scan(%r{href="/commands/(\w+)"><time}).flatten).to eq(%w[aa01 aa02 aa03]) # as listed
-      expect(body("/commands?sort=started").scan(%r{href="/commands/(\w+)[?"]}).flatten.uniq).to eq(%w[aa02 aa01 aa03])
-      expect(body("/commands?sort=command&dir=asc").scan(%r{href="/commands/(\w+)[?"]}).flatten.uniq)
-        .to eq(%w[aa02 aa01 aa03])
-      expect(last_response.body).to include('aria-sort="ascending" data-sort-key="command"')
-
+    it "sorts Events on the server, the newest first by default" do
       types = ->(path) { body(path)[%r{<tbody.*</tbody>}m].scan(/title="(run\.\w)"/).flatten }
       expect(types.call("/events")).to eq(%w[run.a run.b]) # the newest first, as the log keeps them
       expect(types.call("/events?sort=type&dir=desc")).to eq(%w[run.b run.a])

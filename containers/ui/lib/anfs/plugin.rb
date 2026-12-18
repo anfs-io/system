@@ -38,8 +38,8 @@ module Anfs
   # plugin.css, added to every page when there), spec/. A plugin brings no gems: it uses the ui's.
   # Its routes run in the app (plugin_page, plugin, request); read(tool, *argv) is a tool's --json
   # through the toolkit API (any shape); a write is a route of its own (PATCH, POST, DELETE on the
-  # resource) that calls plugin_act(verb, subject): the action's argv runs as a job (Commands lists
-  # it), with the ui's checks (same origin, the CSRF token, local unless ANFS_UI_REMOTE_ACTIONS=1).
+  # resource) that calls plugin_act(verb, subject): the action's argv runs as a job (its page
+  # /commands/<id>), with the ui's checks (same origin, the CSRF token, local unless ANFS_UI_REMOTE_ACTIONS=1).
   class Plugin
     include RouteNames
 

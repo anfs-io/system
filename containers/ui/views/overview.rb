@@ -120,8 +120,10 @@ module Views
       @plugin_failures.each do |failure|
         lines << Line.new(count: 1, text: "Plugin not loaded: #{failure.dir} (#{failure.error})", href: "/system")
       end
-      failed = @jobs.count { it.status == Anfs::Jobs::FAILED && it.started_at > Time.now - DAY }
-      lines << Line.new(count: failed, text: "commands failed today", href: "/commands") if failed.positive?
+      failed = @jobs.select { it.status == Anfs::Jobs::FAILED && it.started_at > Time.now - DAY }
+      if failed.any? # the latest's output (the list of them is gone: anfs-pl69r)
+        lines << Line.new(count: failed.size, text: "commands failed today", href: "/commands/#{failed.first.id}")
+      end
       lines + lines(:bad)
     end
 
