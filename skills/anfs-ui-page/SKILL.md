@@ -1,0 +1,77 @@
+---
+name: anfs-ui-page
+description: Add or change a page of the anfs ui (core/ui, the dashboard), in core or as a package's ui plugin (stack/chorus's ui/ is the example) - a filtered list page built from the shared parts (Anfs::Facets, Views::FilterSidebar's facet_list, Views::ListTable, Views::ListPage), a show page, its entry in the rail (a nav with section:, icon:, children), and the specs and headless Chrome check that prove it. Use when asked for a new ui page or list, a filter sidebar, a table with sortable columns, a rail entry or section, or a ui plugin's pages; not for hand-rolling a list's filters or layout.
+---
+
+# A page of the anfs ui
+
+The rules are the standard **Roda apps** (anfs-dev docs, `standards/roda-apps.md`: paths,
+matchers, Phlex views, the shared list page, the rail). The parts are documented where they live:
+core's `containers/ui/README.md` ("One list page", "Plugins", "Test"). This skill is the order of
+the work and where to look; read those before writing.
+
+## Core or a plugin
+
+- **Core** (`containers/ui/`): pages of the toolkit's own (a kind, Events, System). Routes in
+  `app.rb`, views in `views/`, models in `lib/anfs/`. A kind's rail entry comes from
+  `lib/anfs/kinds.rb` (Toolkit); Observe's are `Views::Rail`'s.
+- **A plugin**: a package's own pages. `meta: {ui: {plugin: ui}}` in its package.yml, and the
+  directory: `plugin.rb` (`Anfs::Plugin.define`), `views/`, `lib/`, `public/`, `spec/`. Copy the
+  shape of `stack/packages/chorus/ui/` (Items, Documents). A plugin brings no gems.
+
+## A list page
+
+Four pieces, never a hand-rolled sidebar, toolbar or table. The worked example is
+`containers/ui/spec/list_page_spec.rb`; the real ones are Events (`views/events.rb`,
+`lib/anfs/event_filters.rb`) and chorus's Items (`ui/views/items_list.rb`, `ui/lib/filters.rb`).
+
+1. **The model**: subclass `Anfs::Facets` (`lib/anfs/facets.rb`, its header is the reference):
+   `facet` per filter, `sorts` its columns (`Anfs::Sort::Column`), `text` for the search;
+   `parse(request.query_string, rows)` in the route. Every choice is in the query string.
+2. **The sidebar**: subclass `Views::FilterSidebar` (`views/filter_sidebar.rb`) with an id, path
+   and Turbo frame; `sections` from `search` and one `facet_list(Filters["key"])` per facet;
+   `hidden_fields` calls `not_fields` and `order_fields`.
+3. **The table**: subclass `Views::ListTable` (`views/list_page.rb`): `COLUMNS` of `Column`
+   (a sortable one gets its `SortHead`; `sort: false` for one that is not), and `row(record)`.
+   Paging, the phone's Sort select, the fold arrow and "nothing matches" with Clear come with it.
+4. **The page**: `Views::ListPage.new(filters:, sidebar:, title:, noun:) { render Table }`,
+   inside the page's Turbo frame.
+
+What you get, and must not break: on a desktop the list and the filters are panes that each
+scroll on their own in a fixed page; the filters fold away (the arrow at the table's corner);
+the header holds the title, the count and Clear (and Filters, which opens the sheet on a phone).
+
+## A show page
+
+A named matcher for the id and a named path for the link (`matcher :thing_id, /.../`,
+`path(:thing) { |id| "/things/#{id}" }`), the route `r.is(:thing_id) { |id| ... }` returning a
+Phlex component (`plugin_page(title, component)` in a plugin). Give it `Views::Crumbs` with
+`Anfs::Back` for the way back; a list of what belongs to it renders the list's own component.
+Chorus's `views/items_item.rb` is one.
+
+## The rail entry
+
+In a plugin, `nav label, path, section:, icon:` (`lib/anfs/plugin_navs.rb`): `section:` is
+`:work`, `:toolkit`, `:observe` or a name of its own (after Toolkit); `icon:` a key of
+`Views::Rail::ICONS` or SVG path data; `count: -> { n }` for a number; a `nav` in its block is a
+child (any depth), `children: -> { [...] }` a tree read when the page is drawn. See chorus's
+`plugin.rb`. A plugin's pages show as tabs (`Views::PageTabs`).
+
+## Tests
+
+- Specs beside the code: core's in `containers/ui/spec/`, a plugin's in its `spec/` with
+  `spec/plugin_helper.rb` (`plugin_app(dir) { |argv| fixture }`, real `--json` recorded as
+  fixtures; `write(path, params)` for a write). Cover the route's HTML (count, Clear, a facet's
+  counts, a sort link, a show page), not only the model.
+- Run them in the dev image, as the README's "Test" says: `podman run --rm -v "$PWD":/app:ro
+  localhost/anfs-ui:dev sh -c 'bundle exec rspec && bundle exec rubocop'` in `containers/ui`;
+  a plugin's with `containers/ui/bin/plugin-spec <plugin dir>`. RuboCop clean.
+
+## The headless Chrome check
+
+Specs do not see layout. Before calling it done, load the page in headless Google Chrome
+(Playwright from npx, `channel: "chrome"`) against a ui running your code (a trial beside the live
+one, or the live ui after `pcm down ui && pcm up ui`), at 1440x900 and 390x844, light and dark:
+tick a box (the count and Clear change, the sidebar keeps its scroll), sort by a header, page,
+fold the filters, open the phone's Filters sheet, scroll each pane on its own; no page errors in
+the console. Say in the item's Log what you checked.
