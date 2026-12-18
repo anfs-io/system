@@ -149,6 +149,14 @@ class App < Roda
       response["cache-control"] = "no-cache"
       File.read(file)
     end
+    # styles.css with its @import of app.css at app.css's versioned URL (anfs-5w57c): a browser that
+    # kept /app.css (it revalidated to a 304 under 0.25) is handed a URL it has never seen
+    r.get "styles.css" do
+      response["content-type"] = "text/css; charset=utf-8"
+      response["cache-control"] = "no-cache"
+      File.read(File.join(Anfs::Assets::UI_PUBLIC, "styles.css"))
+          .sub('url("/app.css")', %(url("#{Anfs::Assets.path("/app.css")}")))
+    end
     r.public
 
     r.root { page("Home", "overview") }

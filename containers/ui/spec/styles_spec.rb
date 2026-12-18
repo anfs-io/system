@@ -31,6 +31,12 @@ RSpec.describe "the styles" do
     expect(last_response.body).to include('data-turbo-track="reload">')
   end
 
+  it "serves styles.css importing app.css at its versioned URL" do
+    get "/styles.css"
+    expect(last_response.headers["cache-control"]).to eq("no-cache")
+    expect(last_response.body).to match(%r{@import url\("/app\.css\?v=\h{10}"\) layer\(app\);})
+  end
+
   it "versions styles.css by app.css too: a changed app.css is a new URL, so Turbo reloads" do
     roots = { "" => Dir.mktmpdir }
     File.write(File.join(roots[""], "styles.css"), '@import url("/app.css");')
