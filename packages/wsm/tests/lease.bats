@@ -101,6 +101,9 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   [ "${#lines[@]}" -eq 3 ]
   [[ "${lines[1]}" == "lease.expired {\"claim\":\"$old\",\"holder\":\"shell:tester\",\"why\":\"dead\",\"renewed\":\""* ]]
   [[ "${lines[2]}" == "lease.claimed {\"claim\":\"$new\","*"\"from\":\"dead\",\"previous\":\"shell:tester\"}" ]]
+  # an expired lease is a warning (the severity extension); a claim is info
+  cat "$EVF"/*.jsonl | grep '"type":"io.anfs.lease.expired"' | grep -q '"severity":"warn"'
+  cat "$EVF"/*.jsonl | grep '"type":"io.anfs.lease.claimed"' | grep -q '"severity":"info"'
 }
 
 @test "a pid alive with another start time is not the holder: why=reused" {

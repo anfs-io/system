@@ -1,5 +1,5 @@
 {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "examples": [
     {"file": "valid/report-filed.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.k3x7q2mbzp.anfs.report.filed", "key": null, "about": "io.anfs.report.filed as anfs report writes it (runtime's bash.jsonl, line 1)"},
     {"file": "valid/report-filed-test.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.abcde23456.anfs.report.filed", "key": null, "about": "io.anfs.report.filed with quotes, a backslash and a tab escaped in data (runtime's bash.jsonl, line 2)"},
@@ -17,6 +17,7 @@
     {"file": "valid/lease-released.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.tkj76y3nfx.anfs.lease.released", "key": null, "about": "io.anfs.lease.released at the session's end, as the role (agents/06a)"},
     {"file": "valid/site-applied.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.abcde23456.anfs.site.applied", "key": null, "about": "io.anfs.site.applied: an entry of a site's layer applied, with its fingerprint (stack cim 0.5.0, core's emitter)"},
     {"file": "valid/site-failed.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.abcde23456.anfs.site.failed", "key": null, "about": "io.anfs.site.failed: an entry's apply failed (stack cim 0.5.0)"},
+    {"file": "valid/site-failed-severity.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.abcde23456.anfs.site.failed", "key": null, "about": "io.anfs.site.failed with severity error, as core's emitter writes it since 1.4.0 (the severity extension, after host)"},
     {"file": "valid/site-blocked.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.host.anfs.site.blocked", "key": null, "about": "io.anfs.site.blocked in the host scope (a site outside any space): the gate refused a layer, no entry (stack cim 0.5.0)"},
     {"file": "valid/as-role.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.tkj76y3nfx.anfs.report.filed", "key": null, "about": "actorspace with actorrole: the actor acted as maintainer of that space"},
     {"file": "valid/unknown-extension.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.tkj76y3nfx.anfs.report.filed", "key": null, "about": "extensions no registry entry names (a string, an integer and a boolean): valid, readers ignore them"},
@@ -75,6 +76,7 @@
     {"file": "invalid/size-4097.jsonl", "valid": false, "rule": "size.max", "schema": false, "subject": null, "key": null, "about": "4097 bytes with the newline: one over"},
     {"file": "invalid/two-lines.jsonl", "valid": false, "rule": "line.one", "schema": false, "subject": null, "key": null, "about": "one event written over two lines"},
     {"file": "invalid/duplicate-member.jsonl", "valid": false, "rule": "json.unique", "schema": false, "subject": null, "key": null, "about": "a member twice (actor): JSON parsers disagree on which wins"},
-    {"file": "invalid/host-bad.jsonl", "valid": false, "rule": "host.form", "schema": true, "subject": null, "key": null, "about": "host MBP2.local: upper case and a dot (the host extension is a short name, a lower-case DNS label)"}
+    {"file": "invalid/host-bad.jsonl", "valid": false, "rule": "host.form", "schema": true, "subject": null, "key": null, "about": "host MBP2.local: upper case and a dot (the host extension is a short name, a lower-case DNS label)"},
+    {"file": "invalid/severity-bad.jsonl", "valid": false, "rule": "severity.value", "schema": true, "subject": null, "key": null, "about": "severity critical: not one of debug, info, warn, error (OpenTelemetry's names, lower-case)"}
   ]
 }

@@ -2157,7 +2157,7 @@ The keys, which are the interface:
 | `anfs callbacks` | `tool`, `listener`, `status`, `handler`, `on` (the events it hears, comma-separated; null: every one) |
 | `<tool> config list` | `name`, `value` (the effective value; null: empty), `from` (`env`, `local`, `shipped`, `default`), `file` (the file it is from; the shipped one for `default`; null for `env`); with `anfs config list --all` a leading `tool` |
 | `wsm id <prefix>/`, `wsm id --new` | `space`, `status` (`--new` only: `new`, `kept`, `invalid id`, `not written`), `id` |
-| `wsm events ls`, `anfs events ls` | `--json` is not this table's array: the event lines as stored, one per line; the rows' keys are `event`, `subject`, `space`, `by` |
+| `wsm events ls`, `anfs events ls` | `--json` is not this table's array: the event lines as stored, one per line; the rows' keys are `event`, `subject`, `space`, `by`, and for the filters and `--columns` `host`, `type`, `actor`, `domain`, `severity`, `source` |
 | `anfs report list` | `id` (`r-<date>-<n>`, or `<owner>/<repo>#<n>`), `status` (`open`, `fixed`, `available`, as `report status` judges it), `package` (the report's `Package:`; null: none), `title`, `age` (a file's: days from the id's date, `3d`; GitHub's: from the issue's creation, `45s`, `12m`, `3h`, `2d`) |
 | `anfs report check` | `check` (`report-to`, `file`, `gh`, `gh-auth`, `origin core`, `origin stack`, `skill`), `status` (`ok`, `fail`), `detail` |
 | `anfs tool check` | `check` (`<tool or package> <check>`: `package.yml`, `description`, `tests`, `libraries`, `settings`, `completion`, `errors`, `stack-blind`, `calls`, `claims`, `help-levels`, `help-time`, `command-help`, `help-width`, `unknown-command`, `json`, `list-width`, `detail`, `detail-json`, `detail-text`, `onboard`, `color`; a script: `tool`), `status` (`ok`, `fail`, `warn`, `skip`), `detail`, `package` (`source/name`, or the directory), `rule` (06's H1, H2, H3, H8, L1, E1, C1; null: a package rule) (the last two `--json` only) |
@@ -2991,6 +2991,12 @@ nats", never `vsm secret add`, which would make a password the other host does n
 `ANFS_NATS_HUB_DOMAIN` and `ANFS_NATS_HUB_URL` (leaf), `ANFS_NATS_NO_PASSWORD`, `ANFS_NATS_UNREAD`. `anfs bus status`
 has a link row: a hub's per leaf (up or down, its source's lag, last seen from /jsz's `active`), a
 leaf's (up or down, last seen up). Dispatch and the report sink act only on this host's events.
+**Severity** (the event spec 1.4.0, the `severity` extension): `debug`, `info`, `warn` or `error`.
+`anfs_publish --severity LEVEL` writes it; without, the verb says (`failed`, `refused`, `denied`:
+`error`; any other `info`), and the reader gives an event that has none the same (`EV_SEVERITY`),
+so every event has one. `lease.expired` is `warn`. `events ls --severity=warn+` is warn and above,
+`--domain` the type without its verb (`package`), `--source` the source.
+
 `anfs events ls` adds a HOST column when more than one host's events are listed; `anfs report
 show <id> --host H` reads another host's report from its `report.filed` event (data `summary`,
 at most 2048 bytes of the report text without its diagnostics, `summary_cut` when cut): no ssh,

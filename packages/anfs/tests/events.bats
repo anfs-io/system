@@ -439,8 +439,8 @@ SPEC_EX="$BATS_TEST_DIRNAME/fixtures/events-spec/examples"
     [ "$output" = "$want" ] || { echo "$f: $output, not $want"; false; }
     n=$(( n + 1 ))
   done < <(yq -p json -r '.examples[] | select(.valid) | [.file, .subject, (.rule // "")] | @tsv' "$SPEC_EX/index.json")
-  [ "$n" -eq 29 ]
-  [ "$(cat "$BATS_TEST_DIRNAME/fixtures/events-spec/VERSION")" = "anfs-io/events 1.3.0 (not tagged yet: commit 4a59ee0 of branch one-bus)" ]
+  [ "$n" -eq 30 ]
+  [ "$(cat "$BATS_TEST_DIRNAME/fixtures/events-spec/VERSION")" = "anfs-io/events 1.4.0 (not tagged yet: commit b162c70 of main)" ]
 }
 
 # Another layer's events in the log: cnfs's, published to NATS and recorded by anfsd into
@@ -762,7 +762,7 @@ deadline" ]
   run emit ANFS_HOST=Mbp2.local report.filed r-1 to=file
   [ "$status" -eq 0 ]
   [ "$(attr acmetech22 .host)" = mbp2 ]
-  grep -q '"spacepath":"acme/tech","host":"mbp2","anfsv":1,"data":' "$EV/acmetech22"/*.jsonl
+  grep -q '"spacepath":"acme/tech","host":"mbp2","severity":"info","anfsv":1,"data":' "$EV/acmetech22"/*.jsonl
   run emit ANFS_HOST='my_host!' report.filed r-2 to=file
   [ "$(attr acmetech22 .host)" = my-host ]
   # none set: bash's HOSTNAME, before its first dot, lower-cased
@@ -802,4 +802,48 @@ deadline" ]
   printf '%s\n' "$(sed 's/,"host":"mini"//' "$EV/acmetech22/$m.jsonl" | head -n 1)" > "$EV/acmetech22/$m.jsonl"
   run --separate-stderr ev ANFS_HOST=mini ANFS_TABLE=tsv ls --all --host=mini
   [ "${#lines[@]}" -eq 1 ]
+}
+
+@test "emit: severity is --severity's, else the verb's (failed, refused, denied: error; else info), after host; a bad one is refused" {
+  cd "$SRC/spaces/tech"
+  emit ANFS_HOST=mini package.failed core/x step=install
+  [ "$(attr acmetech22 .severity)" = error ]
+  grep -q '"host":"mini","severity":"error","anfsv":1,"data":' "$EV/acmetech22"/*.jsonl
+  emit approval.refused r-1
+  [ "$(attr acmetech22 .severity)" = error ]
+  emit report.filed r-1 to=file
+  [ "$(attr acmetech22 .severity)" = info ]
+  emit --severity warn lease.expired acme/tech
+  [ "$(attr acmetech22 .severity)" = warn ]
+  run --separate-stderr emit --severity fatal report.filed r-2 to=file
+  [ "$status" -eq 0 ] && [[ "$stderr" == *"severity 'fatal' is not one of debug info warn error"* ]]
+  [ "$(attr acmetech22 .subject)" = acme/tech ]
+  canonical "$(tail -n 1 "$EV/acmetech22"/*.jsonl)"
+}
+
+@test "anfs events ls: --domain, --severity (warn+ is warn and above; an event with none has its verb's), --source; their columns" {
+  cd "$SRC/spaces/tech"
+  emit report.filed r-1 to=file
+  emit package.failed core/x step=install
+  emit --severity warn lease.expired acme/tech
+  emit --severity debug report.noted r-1
+  # written before 1.4.0: no severity, a failed verb
+  mkdir -p "$EV/host"
+  sed 's/"type":"io.anfs.source.updated"/"type":"io.anfs.tests.failed"/' "$SPEC_EX/valid/source-updated.jsonl" > "$EV/host/2026-10.jsonl"
+  run --separate-stderr ev ANFS_TABLE=tsv ls --all --severity=warn+ --columns=domain,severity,subject
+  [ "$status" -eq 0 ]
+  [ "$output" = "tests	error	core
+package	error	core/x
+lease	warn	acme/tech" ]
+  run --separate-stderr ev ANFS_TABLE=tsv ls --all --severity=error --columns=domain
+  [ "$output" = "tests
+package" ]
+  run --separate-stderr ev ANFS_TABLE=tsv ls --all --severity=^info+ --columns=domain,severity
+  [ "$output" = "report	debug" ]
+  run --separate-stderr ev ANFS_TABLE=tsv ls --all --domain=report --columns=event
+  [ "${#lines[@]}" -eq 2 ]
+  run --separate-stderr ev ANFS_TABLE=tsv ls --all --source=/anfs/host --columns=domain,source
+  [ "$output" = "tests	/anfs/host" ]
+  run --separate-stderr ev ls --all --severity=bad+
+  [ "$status" -eq 64 ] && [[ "$stderr" == *"--severity takes debug, info, warn or error"* ]]
 }

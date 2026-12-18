@@ -32,6 +32,7 @@
       "not": { "pattern": "^00-(0{32}-[0-9a-f]{16}|[0-9a-f]{32}-0{16})-" }
     },
     "tracestate": { "type": "string", "pattern": "^[ -~]{1,512}$" },
+    "severity": { "enum": ["debug", "info", "warn", "error"] },
     "commitment": { "enum": ["confirmed", "finalized"] },
     "anfsv": { "const": 1 },
     "data": {

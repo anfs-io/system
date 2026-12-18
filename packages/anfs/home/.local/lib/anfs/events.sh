@@ -3,7 +3,7 @@
 # STATE), and `events ls`, the one list command `wsm events ls` and `anfs events ls` share (as
 # repo.sh's push is `anfs src push` and `wsm repo push`).
 #
-#   anfs_publish [--at DIR|--host] <type> <subject> [key=value...]
+#   anfs_publish [--at DIR|--host] [--severity LEVEL] <type> <subject> [key=value...]
 #
 # THE LOG: ${XDG_STATE_HOME:-~/.local/state}/anfs/events/<space id>/<YYYY-MM>.jsonl (UTC month),
 # events/host/ for the host scope. One CloudEvent per line (1.0, structured JSON), never rewritten:
@@ -15,7 +15,7 @@
 #   {"specversion":"1.0","id":"<UUIDv7>","source":"/anfs/spaces/<space id>"|"/anfs/host",
 #    "type":"io.anfs.<noun>.<verb>","subject":"...","time":"<UTC, ms>Z",
 #    "datacontenttype":"application/json","actor":"<who>","actorspace":"<space id>",
-#    "actorrole":"<role>","spacepath":"<wsm path>","host":"<host>","anfsv":1,
+#    "actorrole":"<role>","spacepath":"<wsm path>","host":"<host>","severity":"<level>","anfsv":1,
 #    "data":{<string>:<string>...}}
 #
 # subject, actorspace, actorrole, spacepath and host are left out when they have no value. The
@@ -23,7 +23,11 @@
 # THE HOST (spec 1.3.0, the host extension): the host the event was written on, ANFS_HOST (the
 # environment, or anfs.local.env) else this host's short name ($HOSTNAME before its first dot),
 # lower-cased, any character but a-z, 0-9 and - made -, at most 63 (anfs_events_host; anfsd's
-# config.Host is the same). When the bus joins hosts (core/nats: a hub and its leaves), it is how
+# config.Host is the same). THE SEVERITY (spec 1.4.0, the severity extension): debug, info, warn or
+# error (OpenTelemetry's names), --severity's, else the type's verb says: failed, refused, denied
+# give error, any other info (anfs_events_severity); always written. A reader derives the same for
+# an event with none (_anfs_ev_parse's EV_SEVERITY), so events written before 1.4.0 have one too.
+# When the bus joins hosts (core/nats: a hub and its leaves), it is how
 # their events are told apart; a reader takes an event with none as its own host's. anfs_publish takes the short type (report.filed). Attribute
 # strings (subject, actor, spacepath) hold no control character; data values may (escaped); no
 # string holds DEL, a C1 control or bytes that are not UTF-8: such an emit is refused, a warning.
@@ -77,6 +81,28 @@ ANFS_EVENT_STAMP_RESERVE=512
 # The namespaces other layers own (the spec's REGISTRY.md): io.<ns>.* is theirs, its short type
 # <ns>.<rest>; anfs's own types never start with one
 ANFS_EVENT_NAMESPACES="cnfs lgat rws roteoh"
+# The severity extension's levels (spec 1.4.0), lowest first; the verbs an event with none is an
+# error by
+ANFS_EVENT_SEVERITIES="debug info warn error"
+ANFS_EVENT_ERROR_VERBS="failed refused denied"
+
+# The severity of an event of <type> (any form: its last segment is the verb) with severity
+# attribute <given> ("" for none), into REPLY: given when it is a level, else from the verb
+anfs_events_severity() {
+  if [[ -n "${2:-}" && " $ANFS_EVENT_SEVERITIES " == *" $2 "* ]]; then REPLY="$2"; return 0; fi
+  if [[ " $ANFS_EVENT_ERROR_VERBS " == *" ${1##*.} "* ]]; then REPLY=error; else REPLY=info; fi
+}
+
+# The levels at or above <level> as a comma list into REPLY (warn: warn,error); 1 when it is none
+anfs_events_at_or_above() {
+  local l on=false out=""
+  for l in $ANFS_EVENT_SEVERITIES; do
+    [[ "$l" != "$1" ]] || on=true
+    ! $on || out+="${out:+,}$l"
+  done
+  $on || return 1
+  REPLY="$out"
+}
 
 # --- space ids ------------------------------------------------------------------------------
 
@@ -326,10 +352,10 @@ _anfs_ev_hostname() {
 # THE ENVELOPE, built here and only here, into REPLY: a CloudEvents 1.0 event in the structured JSON
 # format, our profile version 1 (anfsv). Readers go through _anfs_ev_parse. Arguments: <id> <time>
 # <space id> <space path> <short type> <subject> <actor> <as: "<space id> <role>" or ""> <data: the
-# members, already JSON> [<host>]. Empty is absent: an optional attribute with no value is left
-# out. data is last, which the bash reader relies on.
+# members, already JSON> [<host> [<severity>]]. Empty is absent: an optional attribute with no value
+# is left out. data is last, which the bash reader relies on.
 _anfs_ev_envelope() {
-  local id="$1" t="$2" sid="$3" spath="$4" type="$5" subject="$6" actor="$7" as="$8" data="$9" host="${10:-}" l
+  local id="$1" t="$2" sid="$3" spath="$4" type="$5" subject="$6" actor="$7" as="$8" data="$9" host="${10:-}" sev="${11:-}" l
   l="{\"specversion\":\"1.0\",\"id\":\"$id\",\"source\":\""
   if [[ -n "$sid" ]]; then l+="/anfs/spaces/$sid\""; else l+="/anfs/host\""; fi
   l+=",\"type\":\"io.anfs.$type\""
@@ -342,6 +368,7 @@ _anfs_ev_envelope() {
   fi
   if [[ -n "$spath" ]]; then _anfs_ev_str "$spath"; l+=",\"spacepath\":$REPLY"; fi
   [[ -z "$host" ]] || l+=",\"host\":\"$host\""
+  [[ -z "$sev" ]] || l+=",\"severity\":\"$sev\""
   REPLY="$l,\"anfsv\":1,\"data\":{$data}}"
 }
 
@@ -357,16 +384,20 @@ anfs_publish() {
 }
 
 _anfs_publish() {
-  local at="" host=false type subject sid="" spath="" actor as="" data="" kv k v line dir us ms t file n
+  local at="" host=false type subject sid="" spath="" actor as="" data="" kv k v line dir us ms t file n sev=""
   _ANFS_EV_WHY=""
   while [[ "${1:-}" == --* ]]; do
     case "$1" in
       --host) host=true; shift ;;
       --at) at="${2:-}"; shift 2 || return 1 ;;
+      --severity)
+        sev="${2:-}"; shift 2 || return 1
+        [[ " $ANFS_EVENT_SEVERITIES " == *" $sev "* ]] || { _ANFS_EV_WHY="severity '$sev' is not one of $ANFS_EVENT_SEVERITIES"; return 1; }
+        ;;
       *) _ANFS_EV_WHY="unknown option $1"; return 1 ;;
     esac
   done
-  [[ $# -ge 2 ]] || { _ANFS_EV_WHY="usage: anfs_publish [--at DIR|--host] <type> <subject> [key=value...]"; return 1; }
+  [[ $# -ge 2 ]] || { _ANFS_EV_WHY="usage: anfs_publish [--at DIR|--host] [--severity LEVEL] <type> <subject> [key=value...]"; return 1; }
   type="$1" subject="$2"
   shift 2
   [[ "$type" =~ ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$ ]] || { _ANFS_EV_WHY="'$type' is not <noun>.<verb>"; return 1; }
@@ -423,8 +454,9 @@ _anfs_publish() {
   TZ=UTC printf -v t '%(%Y-%m-%dT%H:%M:%S)T' $(( ms / 1000 ))
   printf -v t '%s.%03dZ' "$t" $(( ms % 1000 ))
 
+  anfs_events_severity "$type" "$sev"; sev="$REPLY"
   anfs_events_host
-  _anfs_ev_envelope "$id" "$t" "$sid" "$spath" "$type" "$subject" "$actor" "$as" "$data" "$REPLY"
+  _anfs_ev_envelope "$id" "$t" "$sid" "$spath" "$type" "$subject" "$actor" "$as" "$data" "$REPLY" "$sev"
   line="$REPLY"
 
   local max=$ANFS_EVENT_MAX root="$ANFS_EVENTS_HOME"
@@ -460,19 +492,24 @@ SPACE, BY, and HOST (where it was written) when the events shown come
 from more than one host (a bus joining hosts). -f keeps printing new ones; -f --once ends at the
 first match (how an agent waits: wsm events ls -f --once
 --type report.closed --subject <report id>). The list flags filter
-them: --type (short, report.*, or full, io.anfs.report.*), --subject,
---by (the actor and its role), --actor, --host; --json is the lines as stored" --alias ls \
+them: --type (short, report.*, or full, io.anfs.report.*), --domain
+(the type without its verb: package, report), --severity (debug,
+info, warn, error; warn+ is warn and above), --subject, --space,
+--source, --by (the actor and its role), --actor, --host; --json is
+the lines as stored. An event with no severity has its verb's:
+failed, refused and denied are error, the rest info" --alias ls \
     --opt "--since WHEN: Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)" \
     --opt "--after ID: Only events after this event id, by id order, not log position: a line can arrive late with an older id (a run's own events, another layer's); to resume without a gap, use --cursor" \
     --opt "--cursor FILE: Read from the log positions FILE holds (from the ends of the current files when it does not exist yet), in log order, and save the positions reached into it: resumes exactly, whatever the ids" \
     --opt "-f --follow: Keep printing new events as they are appended" \
     --opt "--once: With -f, print the first match and exit 0" \
     "$@" --arg "[spec...]" \
-    --table "EVENT:event SUBJECT:subject SPACE:space BY:by :host :type[] :actor"
+    --table "EVENT:event SUBJECT:subject SPACE:space BY:by :host :type[] :actor :domain :severity :source"
 }
 
 # THE ACCESSOR: an event line's attributes into EV_* (ID TIME SID SPATH TYPE (short: without
-# io.anfs. for anfs's types, without io. for another layer's) FULLTYPE SUBJECT ACTOR ROLE); 1 when
+# io.anfs. for anfs's types, without io. for another layer's) FULLTYPE DOMAIN (the short type
+# without its verb) SOURCE SUBJECT ACTOR ROLE HOST SEVERITY (the event's, else its verb's)); 1 when
 # it is not one of ours (specversion 1.0, anfsv 1). Everything that reads the log goes through
 # this. Any layer's event: SID is the space id of any /<layer>/spaces/<id>[/...] source. The
 # attributes are looked for before "data", which the spec's canonical form puts last (whatever
@@ -497,13 +534,16 @@ _anfs_ev_parse() {
   _anfs_ev_attr time "$head"; EV_TIME="$REPLY"
   _anfs_ev_attr type "$head"; EV_FULLTYPE="$REPLY" EV_TYPE="$REPLY"
   case "$REPLY" in io.anfs.*) EV_TYPE="${REPLY#io.anfs.}" ;; io.*) EV_TYPE="${REPLY#io.}" ;; esac
-  _anfs_ev_attr source "$head"; EV_SID=""
+  EV_DOMAIN="${EV_TYPE%.*}"
+  _anfs_ev_attr source "$head"; EV_SOURCE="$REPLY" EV_SID=""
   [[ ! "$REPLY" =~ ^/[a-z][a-z0-9-]*/spaces/([a-z0-9]{10})(/|$) ]] || EV_SID="${BASH_REMATCH[1]}"
   _anfs_ev_attr subject "$head"; EV_SUBJECT="$REPLY"
   _anfs_ev_attr actor "$head"; EV_ACTOR="$REPLY"
   _anfs_ev_attr actorrole "$head"; EV_ROLE="$REPLY"
   _anfs_ev_attr spacepath "$head"; EV_SPATH="$REPLY"
   _anfs_ev_attr host "$head"; EV_HOST="$REPLY"
+  _anfs_ev_attr severity "$head"
+  anfs_events_severity "$EV_TYPE" "$REPLY"; EV_SEVERITY="$REPLY"
   return 0
 }
 
@@ -520,7 +560,7 @@ _anfs_ev_match() {
 
 # The parsed line's row, into REPLY: EVENT (time and short type), SUBJECT, SPACE, BY (the actor
 # as its role); then, for the filters and --columns, host (the event's, else this host's: spec
-# 1.3.0), type (the short type and the full) and actor
+# 1.3.0), type (the short type and the full), actor, domain, severity (spec 1.4.0) and source
 _anfs_ev_row() {
   local space="${EV_SPATH:-$EV_SID}" types="$EV_TYPE" host="$EV_HOST"
   [[ -n "$EV_SID$EV_SPATH" ]] || space=host
@@ -528,7 +568,8 @@ _anfs_ev_row() {
   [[ -n "$host" ]] || { anfs_events_host; host="$REPLY"; }
   # shellcheck disable=SC2153 # table.sh's
   local IFS="$ANFS_US"
-  local -a f=("${EV_TIME:0:19}Z $EV_TYPE" "$EV_SUBJECT" "$space" "$EV_ACTOR${EV_ROLE:+ as $EV_ROLE}" "$host" "$types" "$EV_ACTOR")
+  local -a f=("${EV_TIME:0:19}Z $EV_TYPE" "$EV_SUBJECT" "$space" "$EV_ACTOR${EV_ROLE:+ as $EV_ROLE}" "$host" "$types" "$EV_ACTOR"
+    "$EV_DOMAIN" "$EV_SEVERITY" "$EV_SOURCE")
   REPLY="${f[*]}"
 }
 
@@ -630,6 +671,23 @@ anfs_events_since() {
   fi
 }
 
+# --severity LEVEL+ (at or above) as the list flag's comma list of levels: warn+ is warn,error
+# (each time the flag is given; ^warn+ is below warn)
+_anfs_ev_severity_filter() {
+  local v neg out="" line
+  [[ -n "${CLI_FILTER[severity]:-}" ]] || return 0
+  while IFS= read -r line; do
+    v="${line#^}" neg="${line%"$v"}"
+    if [[ "$v" == *+ ]]; then
+      anfs_events_at_or_above "${v%+}" ||
+        cli_usage_err "--severity takes debug, info, warn or error, or one with + (warn+: warn and above)"
+      v="$REPLY"
+    fi
+    out+="${out:+$'\n'}$neg$v"
+  done <<< "${CLI_FILTER[severity]}"
+  CLI_FILTER[severity]="$out"
+}
+
 # `events ls`, over the scopes the caller set (ANFS_EVENTS_DIRS, or ANFS_EVENTS_EVERY=true)
 anfs_events_ls() {
   local follow=${CLI_OPT[follow]:-false} once=${CLI_OPT[once]:-false} since="${CLI_OPT[since]:-}"
@@ -647,6 +705,7 @@ anfs_events_ls() {
     anfs_events_since "$since" || cli_usage_err "--since takes 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]]"
     _EVF_SINCE="$REPLY"
   fi
+  _anfs_ev_severity_filter
   [[ -z "${CLI_OPT[cursor]:-}" ]] || { _anfs_ev_ls_cursor "${CLI_OPT[cursor]}"; return; }
 
   # The backlog: every month file (from --since's month), both of a month (the spool's and the

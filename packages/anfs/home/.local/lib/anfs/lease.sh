@@ -311,7 +311,7 @@ anfs_lease_claim() {
     anfs_events_cursor_init "$_L_CURSOR" || anfs_warn "cannot write $(anfs_display "$_L_CURSOR"): the next listen starts from now"
   fi
   if [[ -n "$old_claim" ]]; then
-    _anfs_lease_publish "$sdir" "" lease.expired "$role" claim="$old_claim" holder="$old_actor" why="$why" renewed="$old_renewed"
+    _anfs_lease_publish "$sdir" "" --severity warn lease.expired "$role" claim="$old_claim" holder="$old_actor" why="$why" renewed="$old_renewed"
   fi
   local claim="$L_CLAIM"
   _anfs_lease_publish "$sdir" "$role" lease.claimed "$role" claim="$claim" kind="$kind" session="$session" \
