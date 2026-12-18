@@ -11,7 +11,10 @@ module Views
   # The text is not trusted: raw HTML in it is shown as its text (a tag's content kept, the tag and
   # its attributes dropped; comments dropped), kramdown's raw output ({::nomarkdown}) is text, an
   # on* attribute is dropped, and a link whose address is not http(s), mailto, a path or an anchor
-  # loses it. A task line (`- [x] T001`) shows a box. Headings get no ids (the page has its own).
+  # loses it. A task line (`- [x] T001`) shows a box. Headings get no ids (the page has its own),
+  # unless ids: gives them GitHub's, under that prefix (a document's: the Resource hub's "doc-"), so
+  # its own #anchors work. links: a block each link's address goes through after the check, for a
+  # page that knows where its relative links lead (the Resource hub's, anfs-nqwgb 6).
   class Markdown < Phlex::HTML
     UNSAFE = %i[html_element].freeze
     DROPPED = %i[xml_comment xml_pi html_doctype].freeze
@@ -20,36 +23,46 @@ module Views
     OPTIONS = { input: "GFM", hard_wrap: false, auto_ids: false, gfm_quirks: %i[paragraph_end no_auto_typographic],
                 smart_quotes: %w[apos apos quot quot] }.freeze
 
-    def initialize(text, class_name: "markdown")
+    def initialize(text, class_name: "markdown", ids: nil, links: nil)
       @text = text.to_s
       @class = class_name
+      @ids = ids
+      @links = links
     end
 
     def view_template
-      div(class: @class) { raw(safe(self.class.html(@text))) }
+      div(class: @class) { raw(safe(self.class.html(@text, ids: @ids, links: @links))) }
     end
 
-    def self.html(text)
+    def self.html(text, ids: nil, links: nil)
       # Here, not at load: a running dev container on an image from before these gems (its Gemfile
       # changed: pcm build ui && pcm up ui) still loads views/
       require "kramdown"
       require "kramdown-parser-gfm"
-      doc = Kramdown::Document.new(text, **OPTIONS)
-      clean(doc.root)
+      options = ids ? OPTIONS.merge(auto_ids: true, auto_id_prefix: ids) : OPTIONS
+      doc = Kramdown::Document.new(text, **options)
+      clean(doc.root, links)
       doc.to_html
     end
 
     # Each child kept, made text, unwrapped or dropped, all the way down
-    def self.clean(element)
+    def self.clean(element, links = nil)
       element.children = element.children.flat_map do |child|
         next [] if DROPPED.include?(child.type)
         next [text(child)] if child.type == :raw || checkbox?(child)
 
-        clean(child)
+        clean(child, links)
         next child.children if UNSAFE.include?(child.type)
 
-        child.type == :table ? [table(scrub(child))] : [scrub(child)]
+        child.type == :table ? [table(scrub(child, links))] : [scrub(child, links)]
       end
+    end
+
+    # A link's address as the page's block makes it (links: nil, as it is), checked again after (scrub)
+    def self.link(child, links)
+      return unless links && child.type == :a && LINK.match?(href = child.attr["href"].to_s)
+
+      child.attr["href"] = links.call(href).to_s
     end
 
     # Raw output as its text; GFM's task box as ours
@@ -59,7 +72,8 @@ module Views
       Kramdown::Element.new(:text, child.attr.key?("checked") ? "☑ " : "☐ ")
     end
 
-    def self.scrub(child)
+    def self.scrub(child, links = nil)
+      link(child, links)
       %w[href src].each { |name| child.attr.delete(name) unless LINK.match?(child.attr.fetch(name, "")) }
       child.attr.delete_if { |name, _| name.start_with?("on") }
       box(child) if child.type == :li

@@ -70,13 +70,72 @@ RSpec.describe App do
     expect(rail.scan(/<a href="([^"]+)" class="rail-link"[^>]* title="([^"]+)"/)).to eq(
       [["/", "Home"], ["/packages", "Packages"], ["/containers", "Containers"], ["/images", "Images"],
        ["/machines", "Machines"], ["/sources", "Sources"], ["/stacks", "Stacks"], ["/repos", "Repositories"],
-       ["/skills", "Skills"], ["/spaces", "Spaces"], ["/events", "Events"], ["/system", "System"]]
+       ["/skills", "Skills"], ["/spaces", "Spaces"], ["/events", "Events"], ["/system", "System"],
+       ["/resources", "Resource hub"]]
     )
     expect(rail.scan(/<p id="rail-section-[a-z]+" class="rail-heading">([^<]+)</).flatten).to eq(%w[Toolkit Observe])
     expect(rail).to match(%r{<a href="/events" class="rail-link" aria-current="page"})
-    expect(rail).to include('<div class="rail-foot" data-rail-foot=""></div>') # the hub and the profile, later
+    foot = rail[%r{<div class="rail-foot" data-rail-foot="">.*?</div>}m]
+    expect(foot).to include('<a href="/resources" class="rail-link"', 'title="Resource hub"') # the profile, later
     expect(body).to include('<body data-controller="keys" class="md:pl-14">')
     expect(body).not_to include("rail-toggle", "rail-pin")
+  end
+
+  describe "the Resource hub (anfs-nqwgb 6)" do
+    let(:app) do
+      store = self.store
+      jobs = self.jobs
+      Class.new(described_class) do
+        opts[:store] = store
+        opts[:jobs] = jobs
+        opts[:resources] = Anfs::Resources.new(dir: File.join(__dir__, "fixtures/docs"), store:)
+      end.app
+    end
+
+    before do
+      store.put("sources", Anfs::Result.new(rows: [{ "source" => "core", "url" => "git@github.com:acme/system",
+                                                     "branch" => "main" }], error: nil, exit_code: 0))
+    end
+
+    it "is the index: the table of contents, its links the hub's pages, every document by section, no stream" do
+      get "/resources"
+
+      expect(last_response).to be_ok
+      body = last_response.body
+      expect(body).to include("<h1>Resource hub</h1>", 'href="/resources/guides/start"', 'href="/resources/reference"',
+                              "Every document", ">Architecture<", 'href="/resources/architecture/overview"',
+                              'href="https://github.com/acme/system/tree/main/docs"', "On GitHub")
+      expect(body).not_to include("turbo-stream-source", "<h1>anfs documentation")
+      expect(body[%r{<div class="rail-foot".*?</div>}m]).to include('aria-current="page"')
+    end
+
+    it "renders a document: crumbs, its title, its links rewritten, its anchors, On GitHub, mermaid as code" do
+      get "/resources/guides/start"
+
+      expect(last_response).to be_ok
+      body = last_response.body
+      expect(body).to include("<h1>Getting started</h1>", ">Resource hub</a>", 'href="/resources"',
+                              'href="/resources/architecture/overview#doc-the-bus"', 'href="#doc-next-steps"',
+                              'id="doc-next-steps"', 'href="https://github.com/acme/system/blob/main/packages/ppm/README.md"',
+                              'href="https://github.com/acme/system/blob/main/docs/guides/start.md"',
+                              'class="language-mermaid"', 'href="https://anfs.io/"')
+      expect(body.scan("<h1").size).to eq(1)
+    end
+
+    it "answers 404 for a document it does not hold, and for a path out of docs/" do
+      %w[/resources/guides/missing /resources/../app.rb /resources/guides/start.md /resources/%2e%2e/x].each do |path|
+        get path
+        expect(last_response.status).to eq(404), path
+      end
+    end
+
+    it "is in System on a phone, and in the System menu between a phone and the rail" do
+      get "/system"
+
+      body = last_response.body
+      expect(body).to include('id="resources-link"', '<a href="/resources">core&#39;s documentation</a>')
+      expect(body[%r{<header class="site-nav.*?</header>}m]).to include('href="/resources"')
+    end
   end
 
   it "keeps the top bar's places only between a phone's width and the rail's (anfs-nqwgb)" do

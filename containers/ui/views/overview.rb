@@ -170,7 +170,8 @@ module Views
         section(class: "tiles mb-7 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3") do
           Anfs::KINDS.each_value { |kind| tile(kind, @store[kind.key]) }
         end
-        render @phone
+        # the phone's QR code, and the Resource hub (a phone's way to it: anfs-nqwgb 6)
+        [@phone, Resources::Entry.new].each { render it }
         h2(class: "mb-2 text-sm font-semibold") { "Sources and what they provide" }
         matrix
       end

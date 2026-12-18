@@ -49,9 +49,11 @@ module Views
 
     # nav: the plugins' places and assets (PluginNav); bus: the bus's state (its dot in the top bar);
     # query: the page's query string, which its event stream renders with (a list's page and filter);
-    # stale: what to say when the code on disk is not what is running (Anfs::Stale), else nil
-    def initialize(title:, show:, nonce:, content:, nav: PluginNav.new, bus: nil, query: "", stale: nil) # rubocop:disable Metrics/ParameterLists
+    # stale: what to say when the code on disk is not what is running (Anfs::Stale), else nil; stream:
+    # false, no event stream (a page nothing changes: the Resource hub's)
+    def initialize(title:, show:, nonce:, content:, nav: PluginNav.new, bus: nil, query: "", stale: nil, stream: true) # rubocop:disable Metrics/ParameterLists
       @stale = stale
+      @stream = stream
       @title = title
       @show = show
       @nonce = nonce
@@ -75,7 +77,7 @@ module Views
           end
           tab_bar
           render KeysHelp.new
-          stream_source
+          stream_source if @stream
         end
       end
     end
@@ -221,11 +223,13 @@ module Views
           end
           render RubyUI::DropdownMenuSeparator.new
           render(RubyUI::DropdownMenuItem.new(href: "/system#phone")) { "Open on your phone" }
+          render(RubyUI::DropdownMenuItem.new(href: Anfs::Resources.path, **current_resources)) { Resources::TITLE }
         end
       end
     end
 
     def current_kind(kind) = @show == kind.key ? { aria_current: "page" } : {}
+    def current_resources = @show == "resources" ? { aria_current: "page" } : {}
 
     def chevron
       svg(viewbox: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2", class: "size-3.5",

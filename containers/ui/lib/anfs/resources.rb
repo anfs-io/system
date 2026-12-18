@@ -1,0 +1,189 @@
+# frozen_string_literal: true
+
+require "pathname"
+require "uri"
+
+module Anfs
+  # The Resource hub (anfs-nqwgb 6): core's consumer documentation (core/docs: README.md, its table
+  # of contents; architecture/, concepts/, guides/, reference/), read from the installed core, so it
+  # is offline and the installed version's. compose.yml mounts the source's docs/ read-only at
+  # ANFS_UI_DOCS_DIR (/core/docs); on the host (bundle exec puma) it is this checkout's own docs/.
+  #
+  # A document's slug is its path under docs/ without .md (guides/chorus), a directory's README.md
+  # the directory's (reference); docs/README.md is the index. A slug is word segments only (no dot,
+  # so no ..), and the file it names must be a regular file under the directory's real path (a link
+  # out of it is refused): nothing outside docs/ is ever read.
+  #
+  # Links between the documents are the hub's pages (/resources/...); a link out of docs/ (a
+  # package's README) and the GitHub link of each page go to the file at the source's origin, from
+  # the Sources kind's row (its url and branch: anfs src list), never a URL written here.
+  class Resources
+    SLUG = %r{[A-Za-z0-9][A-Za-z0-9_-]*(?:/[A-Za-z0-9][A-Za-z0-9_-]*)*}
+    # Where docs/ is in its source, and the source it is (the Sources kind's row)
+    IN_SOURCE = "docs"
+    SOURCE = "core"
+    # The prefix of a document's heading ids (Views::Markdown ids:), clear of the page's own ids
+    IDS = "doc-"
+    PATH = "/resources"
+    SECTIONS = { "architecture" => "Architecture", "concepts" => "Concepts", "guides" => "Guides",
+                 "reference" => "Reference" }.freeze
+
+    # slug: its page's (nil: the index); file: under docs/ (guides/chorus.md)
+    Doc = Data.define(:slug, :file, :title, :text) do
+      def section = slug&.include?("/") ? slug.split("/").first : nil
+    end
+
+    # A document's page (nil: the index): the one definition (App's resource_path)
+    def self.path(slug = nil) = slug ? "#{PATH}/#{slug}" : PATH
+
+    def self.default_dir = ENV.fetch("ANFS_UI_DOCS_DIR") { File.expand_path("../../../../docs", __dir__) }
+
+    # dir: docs/; store: the toolkit's lists (the Sources row: where it is on the web)
+    def initialize(dir: self.class.default_dir, store: nil, source: SOURCE)
+      @dir = dir
+      @store = store
+      @source = source
+    end
+
+    def available? = !root.nil?
+
+    def dir = @dir.to_s
+
+    # The index (docs/README.md), or nil
+    def index = read("README.md", nil)
+
+    # The document a slug names, or nil
+    def [](slug)
+      return index if slug.to_s.casecmp?("README")
+      return unless slug.to_s.match?(/\A#{SLUG}\z/o)
+
+      ["#{slug}.md", "#{slug}/README.md"].each do |file|
+        doc = read(file, slug)
+        return doc if doc
+      end
+      nil
+    end
+
+    # Every document but the index, by its file
+    def all
+      return [] unless root
+
+      Dir.glob("**/*.md", base: root.to_s).sort.filter_map do |file|
+        next if file == "README.md"
+
+        slug = file.delete_suffix(".md").delete_suffix("/README")
+        self[slug] if slug.match?(/\A#{SLUG}\z/o)
+      end
+    end
+
+    # The sections (architecture, ...) with their documents, in SECTIONS' order, then any other;
+    # [label, [docs]]
+    def sections
+      all.group_by { section_of(it) }.sort_by { |key, _| [SECTIONS.keys.index(key) || SECTIONS.size, key] }
+         .map { |key, docs| [section_label(key), docs.sort_by { [it.file.end_with?("README.md") ? 0 : 1, it.file] }] }
+    end
+
+    # Its directory under docs/ ("" at the top)
+    def section_of(doc) = doc.file.include?("/") ? doc.file.split("/").first : ""
+
+    def section_label(key) = SECTIONS.fetch(key) { key.empty? ? "Other" : key.tr("_-", "  ").capitalize }
+
+    # Where the source is on the web (nil: its row not read yet, or not a remote that has one)
+    def origin
+      row = @store&.rows("sources")&.find { it["source"] == @source }
+      base = Resources.web(row&.dig("url"))
+      Origin.new(base:, branch: row["branch"].to_s.empty? ? "HEAD" : row["branch"]) if base
+    end
+
+    # A document's file on the web
+    def web(doc) = origin&.url("#{IN_SOURCE}/#{doc.file}")
+
+    # A fragment as the page's heading id ("" for none)
+    def self.anchor(fragment) = fragment.to_s.empty? ? "" : "##{IDS}#{fragment}"
+
+    # A link in a document (from: its file) as the page's: another document, its page; a file out of
+    # docs/ or not a document, the file at the origin (left as it is when there is none); an anchor
+    # under the heading ids' prefix. Any other address (https:, mailto:, /) as it is.
+    def href(link, from:)
+      return link if link.empty? || link.match?(%r{\A(?:[a-z][a-z0-9+.-]*:|/)}i)
+
+      target, fragment = link.split("#", 2)
+      return self.class.anchor(fragment) if target.empty?
+
+      resolve(Pathname.new(File.dirname(from)).join(target).cleanpath.to_s, fragment) || link
+    end
+
+    private
+
+    # path (under docs/, cleaned) as its page, else the file at the origin; nil: neither
+    def resolve(path, fragment)
+      page(path, self.class.anchor(fragment)) || outside(Pathname.new(IN_SOURCE).join(path).cleanpath.to_s, fragment)
+    end
+
+    # A document's page, for a path under docs/
+    def page(path, anchor)
+      return if path.start_with?("../") || path == ".."
+
+      # a document, or a directory (its README.md)
+      return unless path.end_with?(".md") || File.extname(path).empty?
+
+      slug = path.delete_suffix(".md").delete_suffix("/README")
+      return "#{self.class.path}#{anchor}" if %w[README .].include?(slug)
+
+      "#{self.class.path(slug)}#{anchor}" if self[slug]
+    end
+
+    def outside(path, fragment)
+      return if path.start_with?("../") || !origin
+
+      origin.url(path) + (fragment.to_s.empty? ? "" : "##{fragment}")
+    end
+
+    def root
+      @root = nil unless @root&.directory?
+      @root ||= Pathname.new(dir).realpath if File.directory?(dir)
+    rescue SystemCallError
+      nil
+    end
+
+    # file (under docs/) as a Doc, when it is a regular file under the directory's real path
+    def read(file, slug)
+      return unless root
+
+      path = root.join(file)
+      real = path.realpath
+      return unless real.file? && real.to_s.start_with?("#{root}/")
+
+      text = real.read(encoding: "UTF-8")
+      title = text[/\A\s*#[ \t]+(.+?)[ \t#]*$/, 1] || File.basename(file, ".md").tr("_-", "  ").capitalize
+      Doc.new(slug:, file:, title:, text:)
+    rescue SystemCallError
+      nil
+    end
+  end
+
+  # Where a source's files are on the web
+  class Resources
+    # Where the source's files are on the web: https://<host>/<owner>/<repo>, and the branch
+    Origin = Data.define(:base, :branch) do
+      def host = URI(base).host
+
+      def label = host == "github.com" ? "On GitHub" : "On #{host}"
+
+      # The file (or directory: no extension) at path in the source
+      def url(path) = "#{base}/#{File.extname(path).empty? ? "tree" : "blob"}/#{branch}/#{path}"
+    end
+
+    # A git remote as its web address: git@host:owner/repo(.git), ssh://[user@]host[:port]/owner/repo,
+    # https://host/owner/repo(.git); nil for anything else (a path)
+    def self.web(url)
+      url = url.to_s.strip.delete_suffix("/").delete_suffix(".git")
+      host, path = case url
+                   when %r{\Ahttps?://(?:[^@/]+@)?([^/]+)/(.+)\z}, %r{\Assh://(?:[^@/]+@)?([^/:]+)(?::\d+)?/(.+)\z},
+                        %r{\A[^@/:]+@([^/:]+):(?!/)(.+)\z}
+                     [Regexp.last_match(1), Regexp.last_match(2)]
+                   end
+      "https://#{host}/#{path}" if host
+    end
+  end
+end

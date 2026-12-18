@@ -259,7 +259,9 @@ tbody[data-state="closed"] > tr:not(.group) { display: none; }
 /* The rail (views/rail.rb, anfs-wcnh2, anfs-nqwgb): fixed down the left on a desktop, the icons
    alone; open (data-expanded: public/rail.js), a labelled menu of sections over the page, the body
    keeping its padding, so nothing moves under it. An entry's children are its tree, shown only
-   open. The icons stay where they are either way. */
+   open. The icons stay where they are either way. It scrolls on its own, as the list's panes do:
+   the body (its sections and trees) scrolls inside the rail, never the page (overscroll contained),
+   and the foot (the Resource hub, the profile) stays at the bottom. */
 .rail {
   position: fixed; top: calc(3rem + env(safe-area-inset-top)); bottom: 0; left: 0; z-index: 20;
   display: flex; flex-direction: column; width: 3.5rem; overflow: hidden;
@@ -268,7 +270,11 @@ tbody[data-state="closed"] > tr:not(.group) { display: none; }
 }
 .rail[data-expanded] { width: 15rem; box-shadow: 0 10px 32px light-dark(rgb(0 0 0 / .14), rgb(0 0 0 / .55)); }
 @media (max-width: 47.99rem) { .rail { display: none; } }
-.rail-body { flex: 1 1 auto; min-height: 0; padding: .75rem .5rem; overflow: hidden auto; scrollbar-width: none; }
+.rail-body {
+  flex: 1 1 auto; min-height: 0; padding: .75rem .5rem; overflow: hidden auto; overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.rail[data-expanded] .rail-body { scrollbar-width: thin; }
 .rail-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .rail-section { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid var(--line); }
 .rail[data-expanded] .rail-section { border-top-color: transparent; padding-top: .25rem; }
@@ -321,7 +327,12 @@ tbody[data-state="closed"] > tr:not(.group) { display: none; }
 .rail[data-expanded] .rail-item[data-open] > .rail-row .rail-n-all { display: none; }
 .rail[data-expanded] .rail-item[data-open] > .rail-row .rail-n-own { display: inline; }
 /* The lower left: the Resource hub and the profile (anfs-nqwgb 5, 6), when they come */
-.rail-foot { flex: none; padding: .5rem; border-top: 1px solid var(--line); }
+.rail-foot { flex: none; padding: .5rem; border-top: 1px solid var(--line); background: var(--surface); }
+.resource-doc h1 { font-size: 20px; }
+.resource-doc h2 { margin-top: 1.6em; font-size: 17px; }
+.resource-doc h3 { font-size: 15px; }
+.resource-doc h4 { font-size: 14px; }
+.resource-web { white-space: nowrap; }
 .rail-foot:empty { display: none; }
 
 @media (max-width: 700px) {

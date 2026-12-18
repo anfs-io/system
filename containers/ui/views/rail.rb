@@ -9,8 +9,9 @@ module Views
   # Esc closes it until the pointer or the focus leaves. Never on a phone (its tab bar).
   #
   # The sections: Home on its own; Work (each plugin's entries: Items, Documents); Toolkit (every
-  # kind); Observe (Events, System); a plugin's own section after Toolkit. The foot is where the
-  # Resource hub (anfs-nqwgb 6) and the profile (5) go: empty until then.
+  # kind); Observe (Events, System); a plugin's own section after Toolkit. The foot, pinned at the
+  # lower left while the body scrolls: the Resource hub (anfs-nqwgb 6, core's docs), and the
+  # profile (5) to come.
   class Rail < Phlex::HTML
     # The sections in their order; a plugin's own goes after Toolkit, labelled by its name
     SECTIONS = { work: "Work", toolkit: "Toolkit", observe: "Observe" }.freeze
@@ -37,16 +38,17 @@ module Views
     # The rail's entries, and which is current. nav: PluginNav (the plugins' entries, the request's
     # path); show: the page's `show` (Layout)
     class Menu
-      attr_reader :home, :sections
+      attr_reader :home, :sections, :foot
 
       def initialize(nav:, show:)
         @show = show.to_s
         @path = nav.path
         @home = Entry.new(label: "Home", href: "/", key: "overview", icon: :home)
         @sections = build(nav.entries)
+        @foot = [Entry.new(label: Resources::TITLE, href: Anfs::Resources.path, key: "resources", icon: :resources)]
       end
 
-      def entries = [home, *sections.flat_map(&:entries)]
+      def entries = [home, *sections.flat_map(&:entries), *foot]
 
       # The entry the page is (the longest href the path is at or under; else the one its show names;
       # else its place's), and the ones it is under
@@ -115,8 +117,10 @@ module Views
           ul(class: "rail-list") { item(@menu.home, 0) }
           @menu.sections.each { section(it) }
         end
-        # The Resource hub (anfs-nqwgb 6) and the profile (5) go here, at the lower left
-        div(class: "rail-foot", data: { rail_foot: "" })
+        # The Resource hub (anfs-nqwgb 6), and the profile (5) to come, at the lower left
+        div(class: "rail-foot", data: { rail_foot: "" }) do
+          ul(class: "rail-list") { @menu.foot.each { item(it, 0) } }
+        end
       end
     end
 
@@ -228,6 +232,8 @@ module Views
                "M21 16h-4", "M11 3H9"],
       spaces: ["M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 " \
                "2v13a2 2 0 0 0 2 2z"],
+      resources: ["M12 7v14", "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 " \
+                              "1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"],
       hosts: ["M2 4h20v6H2z", "M2 14h20v6H2z", "M6 7h.01", "M6 17h.01"],
       dot: ["M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0"]
     }.freeze

@@ -23,6 +23,7 @@ require_relative "views/overview"
 require_relative "views/panel"
 require_relative "views/jobs"
 require_relative "views/events"
+require_relative "views/resources"
 require_relative "event_stream"
 require_relative "plugin_routes"
 
@@ -58,6 +59,9 @@ class App < Roda
   # Whether app.rb and lib/ on disk are still what this process started with: if not, every page
   # says to restart it (the views reload; those do not)
   opts[:stale] = Anfs::Stale.new
+  # The Resource hub (anfs-nqwgb 6): core's docs as installed (compose.yml mounts them read-only),
+  # their pages' links to the source's origin from the Sources row
+  opts[:resources] = Anfs::Resources.new(store: opts[:store])
   # There is no login. Running commands is for whoever is sitting at this
   # machine, unless this says other machines may too.
   opts[:remote_actions] = ENV["ANFS_UI_REMOTE_ACTIONS"] == "1"
@@ -126,6 +130,9 @@ class App < Roda
   symbol_matcher(:row_verb, %r{(#{Anfs::ROW_SUBJECT})/(#{Anfs::ROW_VERB})})
   # An event's page, with the list it was opened from (Anfs::Back)
   path(:event) { |id, back: nil| Anfs::Back.link("/events/#{id}", back) }
+  # A document of the Resource hub (word segments only: no dot, so no way out of docs/), its page
+  symbol_matcher(:doc, /(#{Anfs::Resources::SLUG})/)
+  path(:resource) { |slug = nil| Anfs::Resources.path(slug) }
 
   # The plugins' matchers and paths, Roda's from here on (and a plugin's again when it reloads)
   opts[:plugins].mount(self)
@@ -163,6 +170,16 @@ class App < Roda
       r.get(:event_id) { |id| event_page(id) }
     end
 
+    # The Resource hub: core's docs (anfs-nqwgb 6); nil, a 404, for a document docs/ does not hold
+    r.on "resources" do
+      r.get(true) { layout(Views::Resources::TITLE, "resources", Views::Resources::Index.new(resources:), stream: false) }
+      r.get(:doc) do |slug|
+        next unless (doc = resources[slug])
+
+        layout(doc.title, "resources", Views::Resources::Page.new(resources:, doc:), stream: false)
+      end
+    end
+
     # A command run from here and its output, linked from its row, Home and a plugin's flash. The
     # list of them is gone (anfs-pl69r: commands are events): /commands and Activity's /jobs go to
     # Events, an old /jobs/<id> to its command
@@ -198,6 +215,7 @@ class App < Roda
   def jobs = opts[:jobs]
   def plugins = opts[:plugins]
   def tailnet = opts[:tailnet]
+  def resources = opts[:resources]
   def bus = opts[:bus_status].current
 
   # params: the page's query (a long list's page, per, filter: Anfs::Pager), the same from the page
@@ -281,12 +299,13 @@ class App < Roda
     layout(title, show, content)
   end
 
-  def layout(title, show, content)
+  # stream: false for a page nothing changes (the Resource hub's): no event stream
+  def layout(title, show, content, stream: true)
     nonce = SecureRandom.base64(16)
     content_security_policy.add_style_src(:self, [:nonce, nonce])
     content_security_policy.add_script_src(:self, [:nonce, nonce]) # the import map (Anfs::Assets)
     Views::Layout.new(title:, show:, nonce:, content:, bus:, nav: Views::PluginNav.new(plugins:, path: request.path),
-                      query: request.query_string, stale: opts[:stale]&.message)
+                      query: request.query_string, stale: opts[:stale]&.message, stream:)
   end
 
   # Runs the action a row offers, and only that: the verb and subject must be
