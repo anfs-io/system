@@ -1078,6 +1078,8 @@ lab:
   subnet: 10.20.0.0/24    # nat, isolated: required
   interface: br0          # bridged: a bridge the host already has
   domain: lab             # optional
+  dns: false              # nat, isolated, optional: libvirt's DNS off, its DHCP kept
+  dns_servers: [10.20.0.1]  # with dns: false: what DHCP names (default the host address)
 ```
 
 - **libvirt is used for networks only.** A nat or isolated network is a libvirt network
@@ -1109,6 +1111,22 @@ lab:
   difference ("applies at the next up"; "after pmm down" while it runs). pmm still configures
   nothing in the guest: it runs DHCP on every interface and gets the new reservation from it (a
   guest with a static address of its own does not move). A tart machine has no such interfaces.
+- **`dns: false` turns libvirt's DNS off on a nat or isolated network** (pmm 0.20, anfs-dh36x),
+  so the host's own DNS server (a site's: cim's pcm-dnsmasq) can listen on the host address's
+  :53, as on a real site. `net_xml` writes `<dns enable='no'/>`: libvirt runs its dnsmasq with
+  `port=0`, DHCP only. dnsmasq names itself as the DNS server (DHCP option 6) only when it
+  listens on 53, and libvirt adds none, so pmm adds `dhcp-option=option:dns-server,<servers>`
+  through libvirt's dnsmasq namespace (`<dnsmasq:options>`, libvirt 5.6+): `dns_servers:`, else
+  the host address. `domain:` is still handed out (option 15). The record keeps `dns: false` and
+  `dns_servers` (comma-separated). **A changed `dns:` on an installed network** is applied by
+  `net_dns_apply` at `up` (`ifaces_dns_sync`, before the machine starts) and at `network
+  install`: the network is defined again from its record, keeping libvirt's `<uuid>`, its
+  bridge's `<mac>` and every `<host>` reservation (`virsh net-dumpxml --inactive`), then
+  destroyed and started. A restart deletes and remakes the bridge, and the taps of running qemus
+  are not put back on it, so it is never done while a machine on the network runs (any project's:
+  `net_machines`): up warns, naming them, and the next up with none running applies it. Nothing
+  when the record agrees (a second up). `pmm validate` warns while it differs. An external
+  network's DNS is its owner's to set; one made by `network create` has no definition to follow.
 - **ssh goes to the first interface whose address pmm knows**, and that machine has no user-mode
   nic (`qemu_argv` with no port; `PMM_SSH_HOST` in ssh.sh). A machine whose interfaces are
   all bridged keeps the user-mode nic and its forwarded port; `pmm show` asks the guest agent for

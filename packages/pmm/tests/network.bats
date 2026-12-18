@@ -496,3 +496,142 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [ ! -f "$PMM_SSH_CONFIG" ]
   not grep -qx "allow pmm-lab" "$PMM_BRIDGE_CONF"
 }
+
+@test "dns: validate: true or false, dns_servers: with false and addresses, none on a bridged or external network" {
+  network ok "$(printf 'kind: nat\nsubnet: 10.40.0.0/24\ndns: false\ndns_servers: [10.40.0.53, 1.1.1.1]')"
+  network one "$(printf 'kind: isolated\nsubnet: 10.41.0.0/24\ndns: false\ndns_servers: 10.41.0.1')"
+  network yes "$(printf 'kind: nat\nsubnet: 10.42.0.0/24\ndns: true')"
+  network word "$(printf 'kind: nat\nsubnet: 10.43.0.0/24\ndns: off')"
+  network srv "$(printf 'kind: nat\nsubnet: 10.44.0.0/24\ndns_servers: [10.44.0.1]')"
+  network badip "$(printf 'kind: nat\nsubnet: 10.45.0.0/24\ndns: false\ndns_servers: [10.45.0.300]')"
+  network br "$(printf 'kind: bridged\ninterface: br0\ndns: false')"
+  load_machines
+  run cli_call validate
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"network local/ok ok"* ]]
+  [[ "$output" == *"network local/one ok"* ]]
+  [[ "$output" == *"network local/yes ok"* ]]
+  [[ "$output" == *"dns 'off': true (libvirt's dnsmasq answers DNS on the host address, the default) or false"* ]]
+  [[ "$output" == *"dns_servers: is for dns: false"* ]]
+  [[ "$output" == *"dns_servers: '10.45.0.300' is not an IPv4 address"* ]]
+  [[ "$output" == *"dns: a bridged network's DNS is the LAN's"* ]]
+  P="$T/work/proj"
+  mkdir -p "$P"
+  printf '%s\n' 'machines:' '  a: {image: deb, networks: [ok]}' 'networks:' '  ok: {external: true, dns: false}' > "$P/pmm.yml"
+  cd "$P" && load_machines
+  run cli_call validate
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"networks.ok: an external network is the host's: its settings are its own"* ]]
+}
+
+@test "dns: false: a new network's libvirt DNS is off and DHCP names the host address, or dns_servers:" {
+  network mgmt "$(printf 'kind: nat\nsubnet: 10.40.0.0/24\ndomain: lab\ndns: false')"
+  network ring "$(printf 'kind: isolated\nsubnet: 10.41.0.0/24\ndns: false\ndns_servers: [10.41.0.53, 1.1.1.1]')"
+  lab
+  load_machines
+  run cli_call "network install" mgmt ring lab
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Installed network mgmt (nat, 10.40.0.0/24, DNS off (DHCP names 10.40.0.1))"* ]]
+  x="$VIRSH_STUB/pmm-mgmt.xml"
+  cat "$x"
+  grep -q "^<network xmlns:dnsmasq='http://libvirt.org/schemas/network/dnsmasq/1.0'>$" "$x"
+  grep -q "<dns enable='no'/>" "$x"
+  grep -q "<domain name='lab' localOnly='yes'/>" "$x"
+  grep -q "<range start='10.40.0.128' end='10.40.0.254'/>" "$x"
+  grep -q "<dnsmasq:option value='dhcp-option=option:dns-server,10.40.0.1'/>" "$x"
+  grep -q "<dnsmasq:option value='dhcp-option=option:dns-server,10.41.0.53,1.1.1.1'/>" "$VIRSH_STUB/pmm-ring.xml"
+  [ "$(net_state_get mgmt '.dns + " " + .dns_servers')" = "false 10.40.0.1" ]
+  # libvirt's own, as before: no namespace, no dns element
+  not grep -q "dns" "$VIRSH_STUB/pmm-lab.xml"
+  grep -qx "<network>" "$VIRSH_STUB/pmm-lab.xml"
+  run cli_call "network show" mgmt
+  echo "$output"
+  [[ "$output" == *"off (DHCP names 10.40.0.1)"* ]]
+  ANFS_JSON=true run cli_call "network show" ring
+  [ "$(yq -p json -r '.dns + " " + .dns_servers' <<< "$output")" = "off 10.41.0.53,1.1.1.1" ]
+  ANFS_JSON=true run cli_call "network show" lab
+  [ "$(yq -p json -r '.dns' <<< "$output")" = libvirt ]
+  # installed again with the same settings: nothing is defined again
+  n=$(grep -c "net-define" "$PMM_CALLS")
+  run cli_call "network install" mgmt
+  [ "$status" -eq 0 ]
+  [ "$(grep -c "net-define" "$PMM_CALLS")" -eq "$n" ]
+}
+
+@test "dns: changed on an installed network: up waits while a machine on it runs, then defines it again (uuid, MAC, reservations kept) and restarts it; a second up changes nothing" {
+  P="$T/work/pve"
+  mkdir -p "$P"
+  printf '%s\n' 'machines:' '  pve1: {image: deb, networks: {mgmt: {ipv4_address: 10.40.0.11}}}' \
+    'networks:' '  mgmt: {kind: nat, subnet: 10.40.0.0/24, name: pve_mgmt}' > "$P/pmm.yml"
+  cd "$P" && load_machines
+  run cli_call up pve1
+  echo "$output"
+  [ "$status" -eq 0 ]
+  x="$VIRSH_STUB/pmm-pve_mgmt.xml"
+  not grep -q dns "$x"
+  mac=$(state_get pve/pve1 '.interfaces[0].mac')
+  # what libvirt adds to a definition: a uuid, the bridge's MAC, and the reservation (net-update)
+  M="$mac" perl -pi -e 's|^(  <name>pmm-pve_mgmt</name>)$|$1\n  <uuid>4d6f0c1e-0000-4000-8000-000000000001</uuid>|;
+    s|^(  <bridge name=.pmm-pve_mgmt. .*/>)$|$1\n  <mac address=\x2752:54:00:11:22:33\x27/>|;
+    s|^(      <range .*/>)$|$1\n      <host mac=\x27$ENV{M}\x27 name=\x27pve1.pve\x27 ip=\x2710.40.0.11\x27/>|' "$x"
+  sed -i.bak 's/name: pve_mgmt}/name: pve_mgmt, dns: false}/' "$P/pmm.yml"
+  load_machines
+  run cli_call validate
+  echo "$output"
+  [[ "$output" == *"warning  networks.mgmt.dns: DNS libvirt's -> off (DHCP names 10.40.0.1): applies at the next up, which restarts pve_mgmt (its DHCP is down a moment); not while machines on it run (pve/pve1): pmm down them first"* ]]
+  n=$(grep -c "net-define" "$PMM_CALLS")
+  run cli_call up pve1
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"DNS libvirt's -> off (DHCP names 10.40.0.1) restarts the network, which drops the links of the machines on it: not while pve/pve1 runs on it. pmm down them, then pmm up"* ]]
+  [ "$(grep -c "net-define" "$PMM_CALLS")" -eq "$n" ]
+  not grep -q dns "$x"
+  cli_call down pve1 >/dev/null
+  run cli_call validate
+  [[ "$output" == *"applies at the next up, which restarts pve_mgmt (its DHCP is down a moment)"* ]]
+  [[ "$output" != *"pmm down them first"* ]]
+  : > "$PMM_CALLS"
+  run cli_call up pve1
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Network pve_mgmt: DNS libvirt's -> off (DHCP names 10.40.0.1); defining it again and restarting it"* ]]
+  cat "$x"
+  grep -q "<dns enable='no'/>" "$x"
+  grep -q "<uuid>4d6f0c1e-0000-4000-8000-000000000001</uuid>" "$x"
+  grep -q "<mac address='52:54:00:11:22:33'/>" "$x"
+  grep -q "<host mac='$mac' name='pve1.pve' ip='10.40.0.11'/>" "$x"
+  grep -q "<dnsmasq:option value='dhcp-option=option:dns-server,10.40.0.1'/>" "$x"
+  # defined, then stopped and started, before the machine starts on it
+  calls=$(grep -n "net-define\|net-destroy pmm-pve_mgmt\|net-start pmm-pve_mgmt\|qemu-system" "$PMM_CALLS" | cut -d: -f2- | awk '{print $4}' | paste -sd' ' -)
+  echo "$calls"
+  [[ "$calls" == "net-define net-destroy net-start"* ]]
+  [ "$(cat "$VIRSH_STUB/pmm-pve_mgmt.state")" = active ]
+  [ "$(state_get pve/pve1 '.interfaces[0].mac + " " + .interfaces[0].address')" = "$mac 10.40.0.11" ]
+  run cli_call validate
+  [[ "$output" != *"DNS"* ]]
+  # a second up: nothing changes
+  cli_call down pve1 >/dev/null
+  : > "$PMM_CALLS"
+  run cli_call up pve1
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Network pve_mgmt: DNS"* ]]
+  not grep -q "net-define\|net-destroy" "$PMM_CALLS"
+  # other servers, then back to libvirt's
+  cli_call down pve1 >/dev/null
+  sed -i.bak 's/dns: false}/dns: false, dns_servers: [10.40.0.53]}/' "$P/pmm.yml"
+  load_machines
+  run cli_call up pve1
+  [[ "$output" == *"Network pve_mgmt: DNS off (DHCP names 10.40.0.1) -> off (DHCP names 10.40.0.53)"* ]]
+  grep -q "dns-server,10.40.0.53'" "$x"
+  cli_call down pve1 >/dev/null
+  sed -i.bak 's/, dns: false, dns_servers: \[10.40.0.53\]}/}/' "$P/pmm.yml"
+  load_machines
+  run cli_call up pve1
+  echo "$output"
+  [[ "$output" == *"Network pve_mgmt: DNS off (DHCP names 10.40.0.53) -> libvirt's"* ]]
+  not grep -q dns "$x"
+  grep -q "<host mac='$mac' name='pve1.pve' ip='10.40.0.11'/>" "$x"
+  [ -z "$(net_state_get pve_mgmt .dns_servers)" ]
+}

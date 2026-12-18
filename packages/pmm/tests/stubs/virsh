@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # virsh, as far as pmm uses it: a network is a file in $VIRSH_STUB holding its state (active or
-# inactive); its XML is kept beside it. Reservations are only logged.
+# inactive); its XML is kept beside it (net-dumpxml prints it). Reservations are only logged.
 echo "virsh $*" >> "$PMM_CALLS"
 [[ "$1" == -c ]] && shift 2
 cmd="$1"; shift
@@ -15,7 +15,12 @@ case "$cmd" in
     name=$(sed -n 's:.*<name>\(.*\)</name>.*:\1:p' "$1")
     [[ -n "$name" ]] || exit 1
     cp "$1" "$VIRSH_STUB/$name.xml"
-    echo inactive > "$VIRSH_STUB/$name.state" ;;
+    # defined again: a running network keeps running, on its old definition until restarted
+    [[ -f "$VIRSH_STUB/$name.state" ]] || echo inactive > "$VIRSH_STUB/$name.state" ;;
+  net-dumpxml)
+    [[ "$1" != --inactive ]] || shift
+    [[ -f "$VIRSH_STUB/$1.xml" ]] || exit 1
+    cat "$VIRSH_STUB/$1.xml" ;;
   net-start) [[ -f "$VIRSH_STUB/$1.state" && "${VIRSH_STUB_START_RC:-0}" == 0 ]] || exit 1; echo active > "$VIRSH_STUB/$1.state" ;;
   net-destroy) [[ -f "$VIRSH_STUB/$1.state" ]] || exit 1; echo inactive > "$VIRSH_STUB/$1.state" ;;
   net-undefine) rm -f "$VIRSH_STUB/$1.state" "$VIRSH_STUB/$1.xml" ;;

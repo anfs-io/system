@@ -197,6 +197,23 @@ prints its settings):
   interface: br0       bridged: the host's bridge. Addresses and names are the
                        LAN's
   domain: lab          optional: web1.lab as well as web1
+  dns: false          nat and isolated, optional: libvirt's dnsmasq stops
+                       answering DNS (it listens on the host address, .1,
+                       port 53, by default) and keeps DHCP, so the host's
+                       own DNS server can listen there, as a real site's.
+                       DHCP then names dns_servers: as the DNS server
+  dns_servers: [10.20.0.1]
+                       with dns: false: an address or a list; default the
+                       host address (where the host's DNS server listens;
+                       without one there, machines on it resolve nothing)
+
+A network's dns: can change after it is made: the next `pmm up` of a machine
+on it (or `pmm network install`) defines it again in libvirt, keeping its
+reservations and MACs, and restarts it, which deletes and remakes its bridge
+and so drops the links of machines on it: it is done only when none of them
+runs (else up warns, naming them: pmm down them, then pmm up), and only when
+the setting changed. `pmm validate` warns until then. Networks are Linux's
+(libvirt) only: on macOS dns: is checked by validate and nothing else.
 
 A pmm.yml's top-level networks: are the project's own (the same settings),
 made with its machines and named <project>_<name>; `external: true` (and

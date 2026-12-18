@@ -307,6 +307,8 @@ cmd_up() {
     mach_find "$spec"
     project_adopt "$M_NAME" "$M_ID"
     if mach_running "$M_NAME"; then
+      # a network's dns: changed: it says it waits for the machines on it to be down
+      [[ -z "$M_ID" ]] || ifaces_dns_sync "$M_ID"
       echo "$M_NAME is running ($(mach_address "$M_NAME"); pmm shell $M_NAME)"
       ! ${CLI_OPT[provision]:-false} || mach_provision "$M_NAME" "$M_ID"
       continue
@@ -321,6 +323,8 @@ cmd_up() {
       # its interfaces: networks: changed since it was made (ifaces_sync), as disks: are
       ifaces_sync "$M_NAME" "$M_ID"
     fi
+    # its networks' DNS: dns: changed since a network was made (restarts it; none of its machines runs)
+    ifaces_dns_sync "$M_ID"
     # the screen: the flag's, else the definition's gui:
     gui="$flag"
     [[ -n "$gui" ]] || gui=$(mach_get "$M_ID" .gui none)

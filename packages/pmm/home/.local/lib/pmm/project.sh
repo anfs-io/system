@@ -268,7 +268,12 @@ project_net_make() {
   done < <(yq -r '.networks // {} | keys | .[]' "$f" 2>/dev/null)
   [[ -n "${key:-}" ]] || return 1
   net_make "$real" "$PMM_FILE_SOURCE/$p/$key" "$(project_net_get "$f" "$key" .kind)" "$(project_net_get "$f" "$key" .subnet)" \
-    "$(project_net_get "$f" "$key" .domain)" "$(project_net_get "$f" "$key" .interface)"
+    "$(project_net_get "$f" "$key" .domain)" "$(project_net_get "$f" "$key" .interface)" "$(project_net_dns "$f" "$key")"
+}
+
+# What <file>'s network <key> says of its DNS, as net_dns_want does
+project_net_dns() {
+  net_dns_want "$(project_net_get "$1" "$2" .dns)" "$(project_net_get "$1" "$2" "$PMM_NET_SERVERS_Q")" "$(project_net_get "$1" "$2" .subnet)"
 }
 
 # Take away a project's own networks no made machine is on any more (after a pmm rm)
@@ -324,7 +329,7 @@ project_specs() {
 PMM_PROJECT_KEYS="name machines networks"
 PMM_PROJECT_NET_KEYS="$PMM_NET_KEYS external name"
 validate_project_file() {
-  local f="$1" k n t p
+  local f="$1" k n t p errs
   # yq missing is not the file's fault (anfs-5if9): "does not parse" would say it is
   anfs_require yq "not on PATH: core/system installs it with Homebrew; is Homebrew's bin on your PATH?"
   yq -e 'true' "$f" >/dev/null 2>&1 || { _v_err "it does not parse"; return; }
@@ -355,13 +360,16 @@ validate_project_file() {
       [[ " $PMM_PROJECT_NET_KEYS " == *" $k "* ]] || _v_err "networks.$n.$k: is not a network setting ($PMM_PROJECT_NET_KEYS)"
     done < <(K="$n" yq -r '.networks[strenv(K)] // {} | keys | .[]' "$f" 2>/dev/null)
     if project_net_external "$f" "$n"; then
-      [[ -z "$(project_net_get "$f" "$n" .kind)$(project_net_get "$f" "$n" .subnet)" ]] ||
+      [[ -z "$(project_net_get "$f" "$n" .kind)$(project_net_get "$f" "$n" .subnet)$(project_net_get "$f" "$n" .dns)$(project_net_get "$f" "$n" .dns_servers)" ]] ||
         _v_err "networks.$n: an external network is the host's: its settings are its own (pmm network show)"
       net_known "$(project_net_real "$f" "$p" "$n")" ||
         _v_err "networks.$n: the host network '$(project_net_real "$f" "$p" "$n")' is not here (pmm network list)"
     else
+      errs=$V_ERRORS
       validate_network_settings "$(project_net_real "$f" "$p" "$n")" "$(project_net_get "$f" "$n" .kind)" \
-        "$(project_net_get "$f" "$n" .subnet)" "$(project_net_get "$f" "$n" .interface)" "$(project_net_get "$f" "$n" .domain)"
+        "$(project_net_get "$f" "$n" .subnet)" "$(project_net_get "$f" "$n" .interface)" "$(project_net_get "$f" "$n" .domain)" \
+        "$(project_net_get "$f" "$n" .dns)" "$(project_net_get "$f" "$n" "$PMM_NET_SERVERS_Q")"
+      [[ "$V_ERRORS" -gt "$errs" ]] || net_dns_drift_warn "networks.$n.dns" "$(project_net_real "$f" "$p" "$n")" "$(project_net_dns "$f" "$n")"
     fi
   done < <(yq -r '.networks | keys | .[]' "$f" 2>/dev/null)
   return 0
@@ -408,6 +416,8 @@ machines:
     #   runcmd: [[touch, /var/tmp/first-boot]]
 # networks:                      the project's own, made with its machines (<project>_<name>)
 #   back: {kind: isolated, subnet: 10.30.0.0/24}
+#   mgmt: {kind: nat, subnet: 10.40.0.0/24, dns: false}
+#                                dns: false: libvirt's DHCP only; this host's DNS answers at .1
 #   lan: {external: true}        a host network (pmm network list)
 EOF
   echo "Wrote $(tilde "$(anfs_canon "$(dirname "$f")")/$(basename "$f")"): $name from $image; pmm up $name"

@@ -256,6 +256,28 @@ ifaces_sync() {
   ! grep -q '^order: ' <<< "$drift" || echo "$name: interfaces in the definition's $(grep '^order: ' <<< "$drift")"
 }
 
+# Give a machine's networks the DNS their definitions say (net_dns_apply): a network made since
+# is so already, one whose dns: changed is defined again and restarted, unless a machine on it
+# runs. A host network is its config's; a project's own is the file's (an external one is its
+# owner's to change); one `pmm network create` made has no definition to follow.
+# Usage: ifaces_dns_sync <id>
+ifaces_dns_sync() {
+  local id="$1" key _a _m net f nid want
+  [[ "$PMM_NET_BACKEND" == libvirt ]] || return 0
+  while IFS='|' read -r key _a _m; do
+    [[ -n "$key" ]] || continue
+    net=$(net_real "$id" "$key")
+    net_installed "$net" || continue
+    if mach_is_file "$id" && f=$(mach_yml "$id") && project_net_declared "$f" "$key" && ! project_net_external "$f" "$key"; then
+      want=$(project_net_dns "$f" "$key") || continue
+    elif nid=$(net_canon "$net"); then
+      want=$(net_dns_want "$(net_get "$nid" .dns)" "$(net_get "$nid" "$PMM_NET_SERVERS_Q")" "$(net_get "$nid" .subnet)") || continue
+    else continue
+    fi
+    net_dns_apply "$net" "$want"
+  done < <(mach_nets "$id")
+}
+
 # Fill QEMU_NICS with a machine's interfaces, in order, and set IFACE_SSH to the address ssh
 # goes to (nothing when no interface has one pmm knows). Each network is started if it is not.
 ifaces_argv() {

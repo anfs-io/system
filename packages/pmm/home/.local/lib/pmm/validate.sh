@@ -209,6 +209,8 @@ cmd_validate() {
       return 1
     fi
     echo "$(tilde "$PMM_PROJECT_FILE") ok"
+    # its warnings (a network's DNS to change at the next up)
+    printf '%s' "${out%rc:*}" | grep '  warning' || true
     while IFS= read -r id; do [[ -z "$id" ]] || ids+=("$(project_mid "$id")"); done < <(project_names)
   elif [[ $# -eq 0 ]]; then
     while IFS= read -r id; do ids+=("$id"); done < <(effective_ids)

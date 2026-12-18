@@ -17,11 +17,20 @@
 # What was installed is recorded in $PMM_DATA_HOME/networks/<name>/state.yml, so a network can be
 # listed, used and removed with no definition: one that has gone, or one there never was.
 #
+# A nat or isolated network's DNS is libvirt's dnsmasq on its host address by default. `dns: false`
+# turns that off and keeps its DHCP, so the host's own DNS server (a site's) can have the host
+# address's port 53: libvirt then runs dnsmasq with port=0, and dnsmasq, not listening on 53,
+# names no DNS server in its leases (option 6), so pmm has it name `dns_servers:` (an address or a
+# list), else the host address, where the site's DNS listens (net_xml). An installed network whose
+# DNS setting changes is defined again and restarted at its next up (net_dns_apply).
+#
 # What the host needs for any of this (libvirt, the helper's setuid bit, the allow list) is the
 # pmm-network package's to set up, once and as root. PMM_NET_BACKEND is libvirt on Linux and none
 # elsewhere.
 
-PMM_NET_KEYS="kind subnet interface domain description"
+PMM_NET_KEYS="kind subnet interface domain dns dns_servers description"
+# dns_servers: an address or a list of them, read as one comma-separated line
+PMM_NET_SERVERS_Q='.dns_servers | [.] | flatten | join(",")'
 PMM_NET_KINDS="nat isolated bridged"
 
 # The host's network <name> from the config: local/<name>; a spec is a name or local/<name>
@@ -181,22 +190,129 @@ bridge_disallow() {
   printf '%s' "${rest:+$rest$'\n'}" > "$PMM_BRIDGE_CONF"
 }
 
-# The libvirt network for a nat or isolated definition
-# Usage: net_xml <name> <kind> <subnet> <domain>
+# The libvirt network for a nat or isolated definition. <dns servers> (comma-separated) turns
+# libvirt's DNS off and has DHCP name them instead; nothing keeps libvirt's. A network defined
+# again keeps its <uuid>, its bridge's <mac> and its reservations (<hosts>: <host .../> lines).
+# Usage: net_xml <name> <kind> <subnet> <domain> [dns servers] [uuid] [mac] [hosts]
 net_xml() {
-  local name="$1" kind="$2" domain="$4"
+  local name="$1" kind="$2" domain="$4" dns="${5:-}" uuid="${6:-}" mac="${7:-}" hosts="${8:-}" h
   subnet_parse "$3" || return 1
-  echo "<network>"
+  if [[ -n "$dns" ]]; then echo "<network xmlns:dnsmasq='http://libvirt.org/schemas/network/dnsmasq/1.0'>"
+  else echo "<network>"
+  fi
   echo "  <name>$(net_lv "$name")</name>"
+  [[ -z "$uuid" ]] || echo "  <uuid>$uuid</uuid>"
   [[ "$kind" != nat ]] || echo "  <forward mode='nat'/>"
   echo "  <bridge name='$(net_lv "$name")' stp='on' delay='0'/>"
+  [[ -z "$mac" ]] || echo "  <mac address='$mac'/>"
   [[ -z "$domain" ]] || echo "  <domain name='$domain' localOnly='yes'/>"
+  [[ -z "$dns" ]] || echo "  <dns enable='no'/>"
   echo "  <ip address='$(int_ip $((SN_BASE + 1)))' netmask='$SN_MASK'>"
   echo "    <dhcp>"
   echo "      <range start='$(int_ip $((SN_BASE + SN_SIZE / 2)))' end='$(int_ip $((SN_BASE + SN_SIZE - 2)))'/>"
+  while IFS= read -r h; do [[ -z "$h" ]] || echo "      $h"; done <<< "$hosts"
   echo "    </dhcp>"
   echo "  </ip>"
+  if [[ -n "$dns" ]]; then
+    echo "  <dnsmasq:options>"
+    echo "    <dnsmasq:option value='dhcp-option=option:dns-server,$dns'/>"
+    echo "  </dnsmasq:options>"
+  fi
   echo "</network>"
+}
+
+# What a definition's dns: and dns_servers: come to: the servers DHCP is to name, comma-separated,
+# when libvirt's DNS is off (dns_servers:, else the host address); nothing for libvirt's own.
+# Fails on settings that do not validate: nothing is to follow them.
+# Usage: net_dns_want <dns> <dns_servers> <subnet>
+net_dns_want() {
+  local s
+  case "$1" in
+    ""|true) [[ -z "$2" ]] ;;
+    false)
+      if [[ -n "$2" ]]; then
+        for s in ${2//,/ }; do ip_int "$s" >/dev/null || return 1; done
+        echo "$2"
+      else
+        subnet_parse "$3" || return 1
+        int_ip $((SN_BASE + 1))
+      fi ;;
+    *) return 1 ;;
+  esac
+}
+
+# A network's DNS for a person, from what net_dns_want says
+net_dns_text() {
+  if [[ -n "$1" ]]; then echo "off (DHCP names ${1//,/, })"; else echo "libvirt's"; fi
+}
+
+# The DNS an installed network has, as net_dns_want says it
+net_dns_have() { net_state_get "$1" .dns_servers; }
+
+# Record an installed network's DNS
+net_dns_record() {
+  local f
+  f=$(net_state_file "$1")
+  if [[ -n "$2" ]]; then W="$2" yq -i '.dns = false | .dns_servers = strenv(W)' "$f"
+  else yq -i 'del(.dns) | del(.dns_servers)' "$f"
+  fi
+}
+
+# The machines on a network that run, comma-separated
+net_running() {
+  local m
+  while IFS= read -r m; do
+    [[ -z "$m" ]] || ! mach_running "$m" || echo "$m"
+  done < <(net_machines "$1") | paste -sd, - | sed 's/,/, /g'
+}
+
+# Give an installed network the DNS its definition says (<want>, as net_dns_want): libvirt's
+# network is defined again, keeping its uuid, its bridge's MAC and its reservations, and
+# restarted. A restart deletes the bridge, and a running machine's qemu tap is not attached to
+# the new one, so it is not done while a machine on the network runs: it says which, and waits
+# for an up when none does. Nothing when the network has it already; once per network a run.
+# Usage: net_dns_apply <name> <want>
+declare -gA PMM_NET_DNS_SEEN=()
+net_dns_apply() {
+  local name="$1" want="$2" have on lv xml uuid mac hosts tmp was
+  [[ -z "${PMM_NET_DNS_SEEN[$name]:-}" ]] || return 0
+  PMM_NET_DNS_SEEN[$name]=1
+  [[ "$PMM_NET_BACKEND" == libvirt && "$(net_state_get "$name" .kind)" != bridged ]] || return 0
+  have=$(net_dns_have "$name")
+  [[ "$have" != "$want" ]] || return 0
+  on=$(net_running "$name")
+  if [[ -n "$on" ]]; then
+    warn "network $name: DNS $(net_dns_text "$have") -> $(net_dns_text "$want") restarts the network, which drops the links of the machines on it: not while $on run$( [[ "$on" == *,* ]] || echo s) on it. pmm down them, then pmm up"
+    return 0
+  fi
+  lv=$(net_lv "$name")
+  xml=$(net_virsh net-dumpxml --inactive "$lv" 2>/dev/null) || die "network $name: libvirt has no $lv (pmm network show $name)"
+  uuid=$(sed -n 's:.*<uuid>\(.*\)</uuid>.*:\1:p' <<< "$xml" | head -n1)
+  mac=$(sed -n "s:.*<mac address=['\"]\([^'\"]*\)['\"].*:\1:p" <<< "$xml" | head -n1)
+  hosts=$(grep -o "<host [^>]*/>" <<< "$xml" || true)
+  was=$(net_status "$name")
+  echo "Network $name: DNS $(net_dns_text "$have") -> $(net_dns_text "$want"); defining it again and restarting it (its DHCP is down a moment; reservations kept)"
+  tmp=$(mktemp "${TMPDIR:-/tmp}/pmm-net.XXXXXX")
+  net_xml "$name" "$(net_state_get "$name" .kind)" "$(net_state_get "$name" .subnet)" "$(net_state_get "$name" .domain)" \
+    "$want" "$uuid" "$mac" "$hosts" > "$tmp"
+  net_virsh net-define "$tmp" >/dev/null || { rm -f "$tmp"; die "libvirt did not take $name's new definition; it is as it was"; }
+  rm -f "$tmp"
+  net_dns_record "$name" "$want"
+  if [[ "$was" == active ]]; then
+    net_virsh net-destroy "$lv" >/dev/null || die "network $name did not stop (virsh net-destroy $lv); its new DNS applies when it is restarted"
+    net_virsh net-start "$lv" >/dev/null || die "network $name did not start again (virsh net-start $lv)"
+  fi
+}
+
+# validate's warning for an installed network whose DNS its definition changes
+# Usage: net_dns_drift_warn <label> <name> <want>
+net_dns_drift_warn() {
+  local have on
+  net_installed "$2" && [[ "$(net_state_get "$2" .kind)" != bridged ]] || return 0
+  have=$(net_dns_have "$2")
+  [[ "$have" != "$3" ]] || return 0
+  on=$(net_running "$2")
+  _v_warn "$1: DNS $(net_dns_text "$have") -> $(net_dns_text "$3"): applies at the next up, which restarts $2 (its DHCP is down a moment)$([[ -z "$on" ]] || echo "; not while machines on it run ($on): pmm down them first")"
 }
 
 # active | inactive | missing, for an installed network
@@ -226,22 +342,24 @@ net_machines() {
 net_install() {
   local id="$1"
   validate_network_quiet "$id" || anfs_die_next "pmm validate" "$id does not validate"
-  net_make "${id#*/}" "$id" "$(net_get "$id" .kind)" "$(net_get "$id" .subnet)" "$(net_get "$id" .domain)" "$(net_get "$id" .interface)"
+  net_make "${id#*/}" "$id" "$(net_get "$id" .kind)" "$(net_get "$id" .subnet)" "$(net_get "$id" .domain)" "$(net_get "$id" .interface)" \
+    "$(net_dns_want "$(net_get "$id" .dns)" "$(net_get "$id" "$PMM_NET_SERVERS_Q")" "$(net_get "$id" .subnet)")"
 }
 
 # Make a network: define it in libvirt, have it start with the host, start it, let qemu attach to
 # its bridge, and record it. <id> is its config's (local/<name>), a project's (@/<project>/<name>:
 # its record says the project, and it goes with the project's last machine), or nothing (`pmm
-# network create`).
-# Usage: net_make <name> <id> <kind> <subnet> <domain> <interface>
+# network create`). <dns> is net_dns_want's: an installed network whose DNS differs is given it.
+# Usage: net_make <name> <id> <kind> <subnet> <domain> <interface> [dns]
 net_make() {
-  local name="$1" id="$2" kind="$3" subnet="$4" domain="$5" iface="$6" bridge f tmp lv
+  local name="$1" id="$2" kind="$3" subnet="$4" domain="$5" iface="$6" dns="${7:-}" bridge f tmp lv
   net_require
   bridge=$(net_bridge "$kind" "$name" "$iface") lv=$(net_lv "$name")
   if net_installed "$name"; then
     [[ "$(net_state_get "$name" .kind)" == "$kind" && "$(net_state_get "$name" .subnet)" == "$subnet" &&
        "$(net_state_get "$name" .bridge)" == "$bridge" && "$(net_state_get "$name" .domain)" == "$domain" ]] ||
       die "$name is installed with other settings; pmm network remove $name, then install it again"
+    net_dns_apply "$name" "$dns"
     net_up "$name"
     echo "$name is installed ($kind, $(net_status "$name"))"
     return 0
@@ -250,7 +368,7 @@ net_make() {
     bridge_exists "$bridge" || die "$name: the host has no bridge '$bridge' (a bridged network uses one that is there; pmm does not make it)"
   else
     tmp=$(mktemp "${TMPDIR:-/tmp}/pmm-net.XXXXXX")
-    net_xml "$name" "$kind" "$subnet" "$domain" > "$tmp"
+    net_xml "$name" "$kind" "$subnet" "$domain" "$dns" > "$tmp"
     net_virsh net-define "$tmp" >/dev/null || { rm -f "$tmp"; die "libvirt did not take $name's definition"; }
     rm -f "$tmp"
     net_virsh net-autostart "$lv" >/dev/null || warn "$name will not start with the host"
@@ -264,7 +382,8 @@ net_make() {
     yq -n '.id = (strenv(ID) | select(. != "")) | .kind = strenv(KIND) | .bridge = strenv(BRIDGE) | .created_at = strenv(AT)
            | .subnet = (strenv(SUBNET) | select(. != "")) | .domain = (strenv(DOMAIN) | select(. != ""))' > "$f"
   [[ "$id" != "$PMM_FILE_SOURCE/"* ]] || P="$(cut -d/ -f2 <<< "$id")" yq -i '.project = strenv(P)' "$f"
-  echo "Installed network $name ($kind, ${subnet:-on $bridge})"
+  [[ -z "$dns" ]] || net_dns_record "$name" "$dns"
+  echo "Installed network $name ($kind, ${subnet:-on $bridge}$([[ -z "$dns" ]] || echo ", DNS $(net_dns_text "$dns")"))"
 }
 
 # Make sure an installed network is there to attach to: start a stopped one
@@ -330,7 +449,7 @@ net_free_address() {
 
 # Check one of the config's networks, printing its problems; adds to V_ERRORS / V_WARNINGS
 validate_network() {
-  local id="$1" k
+  local id="$1" k errs
   [[ "$(N="${id#*/}" yq -r '.[strenv(N)] | tag' "$PMM_NETWORKS_FILE" 2>/dev/null)" == "!!map" ]] ||
     { _v_err "${id#*/}: is not a map of settings ($PMM_NET_KEYS)"; return; }
   net_name_ok "${id#*/}" || _v_err "the name '${id#*/}': lowercase letters, digits, . _ - and at most 11 characters"
@@ -338,14 +457,18 @@ validate_network() {
     [[ " $PMM_NET_KEYS " == *" $k "* ]] || _v_err "$k: is not a network setting ($PMM_NET_KEYS)"
   done < <(N="${id#*/}" yq -r '.[strenv(N)] | keys | .[]' "$PMM_NETWORKS_FILE")
 
-  validate_network_settings "${id#*/}" "$(net_get "$id" .kind)" "$(net_get "$id" .subnet)" "$(net_get "$id" .interface)" "$(net_get "$id" .domain)"
+  errs=$V_ERRORS
+  validate_network_settings "${id#*/}" "$(net_get "$id" .kind)" "$(net_get "$id" .subnet)" "$(net_get "$id" .interface)" "$(net_get "$id" .domain)" \
+    "$(net_get "$id" .dns)" "$(net_get "$id" "$PMM_NET_SERVERS_Q")"
+  [[ "$V_ERRORS" -gt "$errs" ]] ||
+    net_dns_drift_warn dns "${id#*/}" "$(net_dns_want "$(net_get "$id" .dns)" "$(net_get "$id" "$PMM_NET_SERVERS_Q")" "$(net_get "$id" .subnet)")"
 }
 
 # The checks on a network's settings, wherever they are from: a definition, or the command line
 # of `pmm network create`
-# Usage: validate_network_settings <name> <kind> <subnet> <interface> <domain>
+# Usage: validate_network_settings <name> <kind> <subnet> <interface> <domain> [dns] [dns_servers]
 validate_network_settings() {
-  local name="$1" kind="$2" subnet="$3" iface="$4" domain="$5" other f
+  local name="$1" kind="$2" subnet="$3" iface="$4" domain="$5" dns="${6:-}" servers="${7:-}" other f s
   case "$kind" in
     nat|isolated)
       if [[ -z "$subnet" ]]; then _v_err "subnet: is required for a $kind network (10.20.0.0/24)"
@@ -364,17 +487,27 @@ validate_network_settings() {
         done
       fi
       [[ -z "$iface" ]] || _v_err "interface: is for a bridged network"
+      [[ -z "$servers" || "$dns" == false ]] ||
+        _v_err "dns_servers: is for dns: false (what DHCP names when libvirt's DNS is off)"
+      for s in ${servers//,/ }; do
+        ip_int "$s" >/dev/null || _v_err "dns_servers: '$s' is not an IPv4 address"
+      done
       ;;
     bridged)
       [[ -n "$iface" ]] || _v_err "interface: is required for a bridged network (a bridge the host has)"
       [[ -z "$subnet" ]] || _v_err "subnet: a bridged network's addresses are the LAN's"
       [[ -z "$domain" ]] || _v_err "domain: a bridged network's names are the LAN's"
+      [[ -z "$dns$servers" ]] || _v_err "dns: a bridged network's DNS is the LAN's"
       [[ -z "$iface" || "$iface" =~ ^[A-Za-z0-9_.-]{1,15}$ ]] || _v_err "interface '$iface' is not an interface name"
       ;;
     "") _v_err "kind: is required (${PMM_NET_KINDS// /, })" ;;
     *) _v_err "kind '$kind' (${PMM_NET_KINDS// /, })" ;;
   esac
   [[ -z "$domain" || "$domain" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || _v_err "domain '$domain': lowercase letters, digits, . -"
+  case "$dns" in
+    ""|true|false) ;;
+    *) _v_err "dns '$dns': true (libvirt's dnsmasq answers DNS on the host address, the default) or false (DHCP only: the host's own DNS can have it)" ;;
+  esac
   return 0
 }
 
@@ -415,11 +548,11 @@ cmd_network_list() {
 # `pmm network show <network>` (lib/anfs/detail.sh): pmm network list's keys first (network,
 # status, kind, subnet, machines: comma-separated, as the list's), then what it is and who is on it
 PMM_NETWORK_SHOW_DETAIL="network:Name status kind subnet machines:- definition bridge interface:- host:- \
-dhcp dhcp_from:- dhcp_to:- machines_from:- domain members[machine,mac,address]:Machines"
+dhcp dhcp_from:- dhcp_to:- machines_from:- domain dns dns_servers:- members[machine,mac,address]:Machines"
 ! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare "network show" "$PMM_NETWORK_SHOW_DETAIL"
 
 cmd_network_show() {
-  local name id kind subnet m f mac addr
+  local name id kind subnet m f mac addr dns=""
   net_find "$1"
   name="$N_NAME" id="$N_ID"
   anfs_field network "${id:-$name}"
@@ -450,6 +583,11 @@ cmd_network_show() {
       anfs_field subnet "$subnet"
     fi
     anfs_field domain "$(net_setting "$name" domain)"
+    if net_installed "$name"; then dns=$(net_dns_have "$name")
+    elif [[ -n "$id" ]]; then dns=$(net_dns_want "$(net_get "$id" .dns)" "$(net_get "$id" "$PMM_NET_SERVERS_Q")" "$subnet")
+    fi
+    anfs_field --text "$(net_dns_text "$dns")" dns "$([[ -n "$dns" ]] && echo off || echo libvirt)"
+    anfs_field dns_servers "$dns"
   fi
   anfs_field machines "$(net_machines "$name" | paste -sd, -)"
   while IFS= read -r m; do
