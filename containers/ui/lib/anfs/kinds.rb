@@ -234,7 +234,11 @@ module Anfs
              action: ->(row) { ["install", row["skill"]] if %w[partial missing replaced].include?(row["status"]) },
              statuses: {
                good: { "ok" => "Installed: linked (a source's skill) or added by npx for every agent." },
-               warn: { "partial" => "Installed, but not for every agent or harness folder: Install puts it back." },
+               warn: {
+                 "partial" => "Installed, but not for every agent or harness folder: Install puts it back.",
+                 "moved" => "Its skill is in another source now, or its directory moved: psm sync in a terminal " \
+                            "links it from there, its claims kept."
+               },
                bad: {
                  "missing" => "Recorded, not installed: Install installs it.",
                  "replaced" => "Something else is where its link goes (npx skills add by hand): " \

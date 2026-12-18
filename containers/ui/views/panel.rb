@@ -9,8 +9,6 @@ module Views
     include Clock
 
     HOME = Dir.home
-    # The actions that ask first: a removal, and a push (it leaves the machine).
-    CONFIRM = %w[remove push].freeze
     # Rows that need attention first, healthy ones after, the absent last (anfs-xhlj 8)
     RANK = { bad: 0, warn: 1, good: 2, mute: 3 }.freeze
     # What is not there (not created, not installed, available): hidden until "Show all"
@@ -86,40 +84,18 @@ module Views
       end
     end
 
-    # The one thing that can be done to this row, or how it is going.
+    # The one thing that can be done to this row, or how it is going (RowAction)
     def action(verb = nil, subject = nil)
       return if verb.nil?
 
-      job = @jobs[subject]
-      return a(href: "/commands/#{job.id}", class: "busy") { "#{job.verb}…" } if job&.running?
-
-      if failed?(job)
-        a(href: "/commands/#{job.id}", class: "tone-bad", title: job.output.last) { "#{job.verb} #{job.status}" }
-      end
-      # The verb on the row (Kind#action_request): Turbo sends it with the page's CSRF token
-      method, path = @kind.action_request(verb, subject)
-      form(method:, action: path, data: confirmation(verb, subject)) do
-        input(type: "hidden", name: "back", value: back) unless back.empty?
-        render RubyUI::Button.new(type: :submit, variant: :outline, size: :sm,
-                                  class: "h-7 min-w-17 px-2.5 #{"text-destructive" if verb == "remove"}") do
-          verb.capitalize
-        end
-      end
+      render RowAction.new(kind: @kind, verb:, subject:, job: @jobs[subject], back:)
     end
 
     # This page's query, sent with an action so its answer renders the same page
     def back = @back ||= URI.encode_www_form(@params.slice("q", "all", "page", "per", "sort", "dir"))
 
-    # A command that needs a terminal did not fail, but did not happen either: say what to run.
-    def failed?(job) = ["failed", Anfs::Jobs::NEEDS_TERMINAL_STATUS].include?(job&.status)
-
     # Why the last attempt on this row failed, under the row's own cells.
-    def reason(subject)
-      job = @jobs&.[](subject)
-      a(href: "/commands/#{job.id}", class: "reason") { job.output.last } if failed?(job) && job.output.any?
-    end
-
-    def confirmation(verb, subject) = CONFIRM.include?(verb) ? { turbo_confirm: "#{verb.capitalize} #{subject}?" } : {}
+    def reason(subject) = render(RowAction::Reason.new(job: @jobs&.[](subject)))
 
     def cell(value)
       case value

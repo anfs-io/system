@@ -24,6 +24,8 @@ require_relative "views/panel"
 require_relative "views/jobs"
 require_relative "views/events"
 require_relative "views/resources"
+require_relative "views/row_action"
+require_relative "views/skills"
 require_relative "event_stream"
 require_relative "plugin_routes"
 
@@ -56,6 +58,8 @@ class App < Roda
   # Where this ui is on the tailnet (tsm serve list, through the toolkit API): System's "Open on
   # your phone", and a line on Home
   opts[:tailnet] = Anfs::Tailnet.new(hub: opts[:hub])
+  # Reads a page makes beyond the polled lists (a skill's page: psm show), through the toolkit API
+  opts[:cli] = Anfs::CLI.new
   # Whether app.rb and lib/ on disk are still what this process started with: if not, every page
   # says to restart it (the views reload; those do not)
   opts[:stale] = Anfs::Stale.new
@@ -133,6 +137,12 @@ class App < Roda
   # A document of the Resource hub (word segments only: no dot, so no way out of docs/), its page
   symbol_matcher(:doc, /(#{Anfs::Resources::SLUG})/)
   path(:resource) { |slug = nil| Anfs::Resources.path(slug) }
+  # A skill's page (its address: psm's skill), with the list it was opened from
+  path(:skill) { |address, back: nil| Anfs::Back.link("/skills/#{address}", back) }
+
+  # The kinds whose page is the shared list page (Views::ListPage, anfs-ewljy), not a Panel: the
+  # page is refreshed whole as its list changes, and a row's action answers with that refresh
+  LIST_PAGES = %w[skills].freeze
 
   # The plugins' matchers and paths, Roda's from here on (and a plugin's again when it reloads)
   opts[:plugins].mount(self)
@@ -204,14 +214,19 @@ class App < Roda
       r.run Rack::Files.new(plugin.public_dir, NO_CACHE)
     end
 
+    # Skills (anfs-ewljy): the list page, and a skill's page (its address)
+    r.on "skills" do
+      r.get(true) { layout("Skills", "skills", skills_page) }
+      r.get(:row) { |address| skill_page(address) }
+      kind_writes(r, Anfs::KINDS.fetch("skills"))
+    end
+
     r.on String do |key|
       next plugin_route(r, *plugins.at(key)) if plugins.at(key)
       next unless (kind = Anfs::KINDS[key])
 
       r.get(true) { page(kind.label, key) }
-      # A row's action, the verb on the row (Kind#action_request, anfs-1kqgu)
-      r.post(:row_verb) { |subject, verb| act(kind, verb, subject) unless verb == Anfs::REMOVE }
-      r.delete(:row) { |subject| act(kind, Anfs::REMOVE, subject) }
+      kind_writes(r, kind)
     end
   end
 
@@ -219,11 +234,18 @@ class App < Roda
 
   private
 
+  # A row's action, the verb on the row (Kind#action_request, anfs-1kqgu)
+  def kind_writes(branch, kind)
+    branch.post(:row_verb) { |subject, verb| act(kind, verb, subject) unless verb == Anfs::REMOVE }
+    branch.delete(:row) { |subject| act(kind, Anfs::REMOVE, subject) }
+  end
+
   def store = opts[:store]
   def jobs = opts[:jobs]
   def plugins = opts[:plugins]
   def tailnet = opts[:tailnet]
   def resources = opts[:resources]
+  def cli = opts[:cli]
   def bus = opts[:bus_status].current
 
   # params: the page's query (a long list's page, per, filter: Anfs::Pager), the same from the page
@@ -235,6 +257,7 @@ class App < Roda
     when "events" then watch_events(params)
     when /\Ajob:(\h+)\z/ then watch_job(show, Regexp.last_match(1), params)
     when /\Aplugin:([a-z0-9-]+)\z/ then watch_plugin(show, Regexp.last_match(1))
+    when *LIST_PAGES then Watch.new(nil, [show], nil)
     else watch_kind(Anfs::KINDS[show], params)
     end
   end
@@ -284,6 +307,39 @@ class App < Roda
     layout(entry.type, "events", Views::EventPage.new(entry:, back:))
   end
 
+  # Skills' list: the kind's rows; its actions when this viewer may act
+  def skills_page
+    Views::Skills.new(snapshot: store["skills"], jobs: (jobs.latest("skills") if may_act?),
+                      query: request.query_string)
+  end
+
+  # One skill: psm show (through the toolkit API), the way back to the list it was opened from.
+  # Nil, and so a 404, for one psm has no record of.
+  def skill_page(address)
+    result = cli.read("psm", "show", address)
+    return if !result.ok? && result.error.to_s.include?("not installed")
+
+    skill = result.rows if result.ok?
+    name = skill&.dig("name") || address
+    content = Views::SkillPage.new(trail: [["Skills", list_back(Views::Skills::PATH)], [name, nil]], skill:,
+                                   error: (result unless result.ok?), action: skill_action(address))
+    layout(name, "skills", content)
+  end
+
+  # The list a show page was opened from, as it was (Anfs::Back): only that list, else its plain path
+  def list_back(path) = Anfs::Back.path(request.params[Anfs::Back::KEY], allowed: [path], fallback: path)
+
+  # The skill's row action, as the list offers it (none for a viewer who may not act)
+  def skill_action(address)
+    kind = Anfs::KINDS.fetch("skills")
+    row = store.rows("skills").find { it["skill"] == address }
+    verb, subject = kind.action[row] if row && may_act?
+    return unless verb
+
+    job = jobs.latest("skills")[subject]
+    Views::RowAction.new(kind:, verb:, subject:, job:)
+  end
+
   def watch_job(show, id, _params = {})
     Watch.new("job-#{id}", [show], -> { Views::JobPanel.new(job: jobs[id]) }) if jobs[id]
   end
@@ -326,6 +382,14 @@ class App < Roda
 
     jobs.start(kind, verb, subject)
     response["content-type"] = TURBO_STREAM
+    acted(kind)
+  end
+
+  # What a row's action answers: its panel, rendered as the page it was posted from showed it; a list
+  # page's, the page refreshed (a morph, at its own address), as its event stream does
+  def acted(kind)
+    return EventStream::REFRESH if LIST_PAGES.include?(kind.key)
+
     Views::Stream.new(target: "panel-#{kind.key}", content: watch_kind(kind, back_params).content.call)
   end
 
