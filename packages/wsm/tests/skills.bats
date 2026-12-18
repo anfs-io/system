@@ -359,6 +359,43 @@ EOF
   [ "$(ls_field acme/tech status)" = ok ]
 }
 
+@test "skill show: a linked one's directory, links and SKILL.md; an npx one's copy and state; one not declared is 1" {
+  claude_harness
+  src_skill lib hello
+  space_def acme tech <<'EOF'
+skills:
+  - lib/hello
+  - owner/repo:one
+EOF
+  run wsm skill show acme/tech/hello --json
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '[.skill, (.status | tag), .how, .space, .repo, .name, (.links | length)] | join(" ")' <<< "$output")" = "acme/tech/hello !!null link acme/tech lib/hello hello 0" ]
+  wsm install acme/tech >/dev/null
+  local h="$HOME/spaces/acme/tech" d
+  d=$(cd -P "$BATS_TEST_TMPDIR/srcs/lib/skills/hello" && pwd)
+  run wsm skill show acme/tech/hello --json
+  [ "$(yq -p json -r '.status + " " + (.links | map(.path + "=" + .state) | join(" "))' <<< "$output")" = "ok $h/.agents/skills/hello=ok $h/.claude/skills/hello=ok" ]
+  [ "$(cd -P "$(yq -p json -r '.path' <<< "$output")" && pwd)" = "$d" ]
+  [[ "$(yq -p json -r '.skill_md' <<< "$output")" == *"name: hello"* ]]
+  rm "$h/.claude/skills/hello"
+  run wsm skill show acme/tech/hello --json
+  [ "$(yq -p json -r '.status + " " + (.links | map(.state) | join(","))' <<< "$output")" = "partial ok,missing" ]
+  export NPX_LIST='[{"name":"one","agents":["Pi","Claude Code"]}]'
+  mkdir -p "$h/.agents/skills/one"
+  printf -- '---\nname: one\n---\nOne.\n' > "$h/.agents/skills/one/SKILL.md"
+  run wsm skill show acme/tech/one --json
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '[.status, .how, .repo, .path, (.links | map(.state) | join(","))] | join(" ")' <<< "$output")" = "ok npx owner/repo $h/.agents/skills/one ok,missing" ]
+  [[ "$(yq -p json -r '.skill_md' <<< "$output")" == *"One."* ]]
+  run wsm skill show acme/tech/hello
+  [[ "$output" == "Name: acme/tech/hello"* && "$output" == *"Linked in:"* && "$output" == *"SKILL.md:"* ]]
+  run wsm skill show acme/tech/nope
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"acme/tech declares no skill nope"* ]]
+  run wsm skill show hello
+  [ "$status" -eq 64 ]
+}
+
 @test "skills: an unknown source skill fails the space's skills, the rest installed" {
   src_skill lib hello
   space_def acme tech <<<'skills: [lib/hello, lib/nope]'

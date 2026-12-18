@@ -212,6 +212,35 @@ YML
   [[ "$output" == *"missing"* ]]
 }
 
+@test "show: one space, ls's keys, its files, skills and repositories, its space.yml as written" {
+  local a
+  a=$(mkbare alpha)
+  space_def acme main/tech <<YML
+# a comment kept
+repositories:
+  - url: $a
+    path: alpha
+containers: [web]
+YML
+  run wsm show acme/main/tech --json
+  [ "$status" -eq 0 ]
+  local json="$output"
+  [ "$(yq -p json -r 'keys | join(" ")' <<< "$json")" = "space status dir note id coordinator files links containers machines skills repos space_yml" ]
+  [ "$(yq -p json -r '[.space, (.status | tag), .containers[0], (.repos | map(.repository + "=" + .status) | join(","))] | join(" ")' <<< "$json")" = "acme/main/tech !!null web acme/main/tech/alpha=not installed" ]
+  [[ "$(yq -p json -r '.space_yml' <<< "$json")" == "id: "*$'\n# a comment kept\n'* ]]
+  wsm install acme/main/tech >/dev/null
+  run wsm show acme/main/tech --json
+  [ "$(yq -p json -r '[.status, .dir, (.files | map(.file + "=" + .status) | join(",")), .repos[0].status, .repos[0].dir] | join(" ")' <<< "$output")" = "ok $HOME/spaces/acme/main/tech space.yml=ok clean $HOME/spaces/acme/main/tech/alpha" ]
+  run wsm show acme/main/tech
+  [ "$status" -eq 0 ]
+  [[ "$output" == "Name: acme/main/tech"* && "$output" == *"Repositories:"* && "$output" == *"space.yml:"* ]]
+  # one space, never a prefix; one not defined is 1
+  run wsm show acme/main/
+  [ "$status" -eq 64 ]
+  run wsm show acme/nope
+  [ "$status" -eq 1 ]
+}
+
 @test "repo install clones what an installed space declares and is missing; links nothing" {
   local a b
   a=$(mkbare alpha) b=$(mkbare beta)

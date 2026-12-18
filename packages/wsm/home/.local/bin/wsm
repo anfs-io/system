@@ -101,6 +101,12 @@ CLI_EX_USAGE=64
 WSM_LEASE_TABLE="SPACE:space ROLE:role HOLDER:holder STATUS:status SINCE:since RENEWED:renewed_ago :id :kind :session :pid :claim :claimed :renewed :ttl :work_ttl :listener"
 cli_cmd list "The spaces the sources define, and the state of each installed one" --alias ls --arg "[spec]" \
   --table "SPACE:space STATUS:status DIR:dir NOTE:note :missing :wrong :in_the_way :leftover :id :coordinator"
+cli_cmd show "One space: its state, its space.yml, its skills and repositories
+
+One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
+its files and links, then each skill and repository it declares (as skill ls
+and repo ls list them), and its space.yml as written" --arg "space" \
+  --detail "space:Name status dir:Directory note id coordinator files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir]:Repositories space_yml:space.yml"
 cli_cmd install "Link spaces and clone their repositories
 
 Link spaces into \$WSM_SPACES_HOME/<id> and clone their repositories,
@@ -153,6 +159,13 @@ cli_group skill "The agent skills the spaces declare
 The agent skills the spaces' space.yml files declare, installed into each space"
 cli_cmd "skill list" "Each skill an installed space declares, and its state there" --alias ls --arg "[spec]" \
   --table "SKILL:skill STATUS:status REPO:repo :space :name"
+cli_cmd "skill show" "One skill a space declares: its state, where it is, its SKILL.md
+
+One skill a space declares (<space id>/<name>, as skill ls names it): its
+state there, how it is installed (link: a source's skill; npx: the skills
+CLI's copy), its directory, each place in the space it is linked or copied
+to with that one's state, and its SKILL.md as written" --arg "skill" \
+  --detail "skill:Name status how space repo name:- path:Directory links[path,state]:Linked_in skill_md:SKILL.md"
 cli_cmd "skill install" "Install the skills of the installed spaces
 
 Install the skills of the installed spaces under SPEC into their
@@ -3172,9 +3185,59 @@ cmd_list() {
   printf '%s,"files":[%s],"links":[%s],%s}]\n' "${out%\}]}" "$files" "$links" "$refs"
 }
 
+# `wsm show SPACE`: one space (an id, never a prefix): ls's keys and its files and links (ls <id>
+# --json, read back), then the skills and repositories it declares as skill ls and repo ls list
+# them, and its space.yml as written. A read: anfs-ui's space page reads it through the toolkit API.
+cmd_show() {
+  local spec="$1" out id="" tag a b c d e f sep="$ANFS_US"
+  _spec_ok "$spec"
+  [[ "$spec" != */ ]] || usage_err "show takes one space, not a prefix: $spec (wsm ls $spec)"
+  out=$(ANFS_JSON=1 ANFS_TABLE= CLI_COMMAND=list cmd_list "$spec") || exit $?
+  while IFS="$sep" read -r tag a b c d e f; do
+    case "$tag" in
+      h)
+        id="$a"
+        anfs_field space "$a"
+        anfs_field status "$b"
+        anfs_field dir "$c"
+        anfs_field note "$d"
+        anfs_field id "$e"
+        anfs_field coordinator "$f"
+        ;;
+      f) anfs_entry files "$a" "$b" status="$b" ;;
+      l) anfs_entry links "$a" "$c" src="$b" status="$c" ;;
+      c) anfs_entry containers "$a" ;;
+      m) anfs_entry machines "$a" ;;
+    esac
+  done < <(WSM_SEP="$sep" yq -p json -o yaml -r '.[0] | ((["h", .space, .status, .dir, .note, .id, .coordinator] | map(. // "") | join(strenv(WSM_SEP))),
+    (.files[]? | ["f", .file, .status] | map(. // "") | join(strenv(WSM_SEP))),
+    (.links[]? | ["l", .dest, .src, .status] | map(. // "") | join(strenv(WSM_SEP))),
+    (.containers[]? | "c" + strenv(WSM_SEP) + .), (.machines[]? | "m" + strenv(WSM_SEP) + .))' <<< "$out")
+  [[ -n "$id" ]] || fail "$EX_NOTFOUND" "no space $spec (wsm ls)"
+  _require_yq
+  _spaces_load
+  _root_load
+  _state_load false
+  if [[ -n "${SPACE_DIR[$id]:-}" ]]; then
+    _meta_load "$id"
+    ROWS=""
+    _skill_list_rows "$id"
+    while IFS="$sep" read -r a b c d e; do
+      [[ -z "$a" ]] || anfs_entry skills "$a" "$b" status="$b" repo="$c" name="$e"
+    done <<< "$ROWS"
+    ROWS=""
+    _repo_rows "$id"
+    while IFS="$sep" read -r a b c d e f g; do
+      [[ -z "$a" ]] || anfs_entry repos "$a" "$b" status="$b" url="$c" ahead="$d" path="$f" dir="$g"
+    done <<< "$ROWS"
+    anfs_block space_yml "$(cat -- "${SPACE_DIR[$id]}/space.yml")"
+  fi
+  anfs_detail
+}
+
 # `wsm repo ls [SPEC]`: the repositories the space.yml files under SPEC declare, and their state
 cmd_repo_list() {
-  local spec="${1:-}" id url path ref state ahead d
+  local spec="${1:-}" id
   ROWS=""
   [[ -z "$spec" ]] || _spec_ok "$spec"
   _require_yq
@@ -3184,25 +3247,31 @@ cmd_repo_list() {
   _state_load false
   for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
     [[ -z "$spec" ]] || _spec_match "$id" || continue
-    while IFS= read -r url && IFS= read -r path && IFS= read -r ref; do
-      ahead="" d=""
-      if [[ -z "$path" ]]; then
-        state="no path"
-      elif _repo_invalid "$id" "$path" && [[ -n "$REPLY" ]]; then
-        state=invalid
-      elif [[ -z "${INSTALLED[$id]:-}" ]]; then
-        state="not installed"
-      else
-        _home_of "$id"
-        d="$REPLY/$path"
-        state=$(anfs_repo_status "$d")
-        [[ "$state" != local ]] || state="not a repo"
-        ahead=$(anfs_repo_ahead "$d")
-      fi
-      _row "$id/$path" "$state" "$url" "$ahead" "$id" "$path" "$d"
-    done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
+    _repo_rows "$id"
   done
   printf '%s' "$ROWS" | anfs_table
+}
+
+# Space <id>'s repositories as repo ls lists them, onto ROWS (after _state_load)
+_repo_rows() {
+  local id="$1" url path ref state ahead d
+  while IFS= read -r url && IFS= read -r path && IFS= read -r ref; do
+    ahead="" d=""
+    if [[ -z "$path" ]]; then
+      state="no path"
+    elif _repo_invalid "$id" "$path" && [[ -n "$REPLY" ]]; then
+      state=invalid
+    elif [[ -z "${INSTALLED[$id]:-}" ]]; then
+      state="not installed"
+    else
+      _home_of "$id"
+      d="$REPLY/$path"
+      state=$(anfs_repo_status "$d")
+      [[ "$state" != local ]] || state="not a repo"
+      ahead=$(anfs_repo_ahead "$d")
+    fi
+    _row "$id/$path" "$state" "$url" "$ahead" "$id" "$path" "$d"
+  done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
 }
 
 # `wsm repo install [SPEC|REPOSITORY] [-n]`: the clone half of install, for the spaces already
@@ -3582,8 +3651,7 @@ _skill_select() {
 # directory: ok, partial, missing, waiting (no agent yet), * (a whole remote repo); null when the
 # space is not installed. One `skills list` per installed space that declares any.
 cmd_skill_list() {
-  local spec="${1:-}" id row repo names n st
-  local -a list=()
+  local spec="${1:-}" id
   ROWS=""
   [[ -z "$spec" ]] || _spec_ok "$spec"
   _require_yq
@@ -3592,41 +3660,121 @@ cmd_skill_list() {
   _state_load false
   _skill_select "$spec"
   _meta_load ${SEL[@]+"${SEL[@]}"}
-  for id in ${SEL[@]+"${SEL[@]}"}; do
-    _skill_rows "$id"
-    if [[ ${#SK_LINKS[@]} -gt 0 ]]; then
-      local lrow lname ldir laddr
+  for id in ${SEL[@]+"${SEL[@]}"}; do _skill_list_rows "$id"; done
+  printf '%s' "$ROWS" | anfs_table
+}
+
+# Space <id>'s skills as skill ls lists them, onto ROWS (after _state_load and _meta_load)
+_skill_list_rows() {
+  local id="$1" row repo names n st
+  local -a list=()
+  _skill_rows "$id"
+  if [[ ${#SK_LINKS[@]} -gt 0 ]]; then
+    local lrow lname ldir laddr
+    _home_of "$id"
+    for lrow in "${SK_LINKS[@]}"; do
+      IFS='|' read -r lname ldir laddr <<< "$lrow"
+      if [[ -z "${INSTALLED[$id]:-}" ]]; then st=""
+      else st=$(anfs_skill_link_state "$REPLY" project "$lname" "$ldir"); fi
+      _row "$id/$lname" "$st" "$laddr" "$id" "$lname"
+    done
+  fi
+  [[ ${#SK_ROWS[@]} -gt 0 ]] || return 0
+  if [[ -n "${INSTALLED[$id]:-}" ]]; then
+    _agents
+    if [[ -n "$AGENTS" ]]; then
+      _npx_ok || exit "$EX_UNAVAIL"
       _home_of "$id"
-      for lrow in "${SK_LINKS[@]}"; do
-        IFS='|' read -r lname ldir laddr <<< "$lrow"
-        if [[ -z "${INSTALLED[$id]:-}" ]]; then st=""
-        else st=$(anfs_skill_link_state "$REPLY" project "$lname" "$ldir"); fi
-        _row "$id/$lname" "$st" "$laddr" "$id" "$lname"
-      done
+      _home_ok "$REPLY" || exit "$EX_NOTFOUND"
+      anfs_skill_load "$REPLY"
     fi
-    [[ ${#SK_ROWS[@]} -gt 0 ]] || continue
-    if [[ -n "${INSTALLED[$id]:-}" ]]; then
-      _agents
-      if [[ -n "$AGENTS" ]]; then
-        _npx_ok || exit "$EX_UNAVAIL"
-        _home_of "$id"
-        _home_ok "$REPLY" || exit "$EX_NOTFOUND"
-        anfs_skill_load "$REPLY"
-      fi
-    fi
-    for row in "${SK_ROWS[@]}"; do
-      repo="${row#*|}" repo="${repo%%|*}" names="${row#*|*|}" names="${names%|}"
-      IFS=',' read -r -a list <<< "$names"
-      for n in "${list[@]}"; do
-        if [[ -z "${INSTALLED[$id]:-}" ]]; then st=""
-        elif [[ -z "$AGENTS" ]]; then st=waiting
-        elif [[ "$n" == '*' ]]; then st='*'
-        else st=$(anfs_skill_status "$n" "$AGENTS"); fi
-        _row "$id/$n" "$st" "$repo" "$id" "$n"
-      done
+  fi
+  for row in "${SK_ROWS[@]}"; do
+    repo="${row#*|}" repo="${repo%%|*}" names="${row#*|*|}" names="${names%|}"
+    IFS=',' read -r -a list <<< "$names"
+    for n in "${list[@]}"; do
+      if [[ -z "${INSTALLED[$id]:-}" ]]; then st=""
+      elif [[ -z "$AGENTS" ]]; then st=waiting
+      elif [[ "$n" == '*' ]]; then st='*'
+      else st=$(anfs_skill_status "$n" "$AGENTS"); fi
+      _row "$id/$n" "$st" "$repo" "$id" "$n"
     done
   done
-  printf '%s' "$ROWS" | anfs_table
+}
+
+# `wsm skill show <space id>/<name>`: one skill a space declares (as skill ls names it): its state
+# there (skill ls's), how it is installed, its directory (a source's skill's; npx's copy in the
+# space, else a local path's own), each place in the space it is linked or copied to and that one's
+# state, and its SKILL.md as written. A read: anfs-ui's page of a space's skill reads it.
+cmd_skill_show() {
+  local arg="$1" id name row lname ldir laddr how="" repo="" dir="" home="" st="" names n p l lst
+  local -a list=()
+  [[ "$arg" == ?*/?* && "$arg" != */ ]] || usage_err "a skill is <space id>/<name>: $arg (wsm skill ls)"
+  id="${arg%/*}" name="${arg##*/}"
+  _spec_ok "$id"
+  _require_yq
+  _spaces_load
+  _root_load
+  _state_load false
+  _skill_select "$id"
+  [[ ${#SEL[@]} -eq 1 ]] || fail "$EX_NOTFOUND" "no space $id (wsm ls)"
+  id="${SEL[0]}"
+  _meta_load "$id"
+  _skill_rows "$id" 2>/dev/null
+  for row in ${SK_LINKS[@]+"${SK_LINKS[@]}"}; do
+    IFS='|' read -r lname ldir laddr <<< "$row"
+    [[ "$lname" == "$name" ]] || continue
+    how=link dir="$ldir" repo="$laddr"
+    break
+  done
+  if [[ -z "$how" ]]; then
+    for row in ${SK_ROWS[@]+"${SK_ROWS[@]}"}; do
+      p="${row#*|}" p="${p%%|*}" names="${row#*|*|}" names="${names%|}"
+      IFS=',' read -r -a list <<< "$names"
+      for n in "${list[@]}"; do
+        [[ "$n" == "$name" ]] || continue
+        how=npx repo="$p"
+        break 2
+      done
+    done
+  fi
+  [[ -n "$how" ]] || anfs_fail_next "$EX_NOTFOUND" "wsm skill ls $id" "$id declares no skill $name"
+  if [[ -n "${INSTALLED[$id]:-}" ]]; then _home_of "$id"; home="$REPLY"; fi
+  if [[ "$how" == link ]]; then
+    [[ -z "$home" ]] || st=$(anfs_skill_link_state "$home" project "$name" "$dir")
+  else
+    # npx's copy in the space; else a local path's own (the source's), which the CLI copies from
+    if [[ -n "$home" && -d "$home/.agents/skills/$name" ]]; then dir="$home/.agents/skills/$name"
+    elif [[ "$repo" == /* && -d "$repo/$name" ]]; then dir="$repo/$name"; fi
+    if [[ -n "$home" ]]; then
+      _agents
+      if [[ -z "$AGENTS" ]]; then st=waiting
+      elif [[ "$name" == '*' ]]; then st='*'
+      elif _npx_ok && _home_ok "$home"; then
+        anfs_skill_load "$home"
+        st=$(anfs_skill_status "$name" "$AGENTS")
+      fi
+    fi
+  fi
+  anfs_field skill "$id/$name"
+  anfs_field status "$st"
+  anfs_field how "$how"
+  anfs_field space "$id"
+  anfs_field repo "$repo"
+  anfs_field name "$name"
+  anfs_field path "$dir"
+  if [[ -n "$home" && "$name" != '*' ]]; then
+    anfs_skill_places "$home" project
+    for p in "${ANFS_SKILL_PLACES[@]}"; do
+      l="$p/$name"
+      if [[ "$how" == link ]]; then lst=$(anfs_link_src_state "$l" "$dir")
+      elif [[ -e "$l" ]]; then lst=ok
+      else lst=missing; fi
+      anfs_entry links "$l" "$lst" state="$lst"
+    done
+  fi
+  [[ -z "$dir" || ! -f "$dir/SKILL.md" ]] || anfs_block skill_md "$(cat -- "$dir/SKILL.md")"
+  anfs_detail
 }
 
 # `wsm skill install [SPEC] [-n]`: the skills half of install, for the spaces already installed
