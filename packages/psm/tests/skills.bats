@@ -229,6 +229,27 @@ psm() { "$PSM" "$@"; }
   [ "${lines[1]}" = "remove hand -g -y -a pi" ]
 }
 
+@test "show: the record, each link and its state, the SKILL.md; by address, asked address or name" {
+  source_dir acme
+  skill acme hello
+  run psm install --by stack:acme/base acme/hello
+  [ "$status" -eq 0 ]
+  run psm show hello --json
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '[.skill, .status, .how, (.by | join(",")), .name] | join(" ")' <<< "$output")" = "acme/hello ok link stack:acme/base hello" ]
+  [ "$(yq -p json -r '.links | map(.path + "=" + .state) | join(" ")' <<< "$output")" = "$HOME/.agents/skills/hello=ok $HOME/.claude/skills/hello=ok" ]
+  [[ "$(yq -p json -r '.skill_md' <<< "$output")" == *"name: hello"* ]]
+  rm "$HOME/.claude/skills/hello"
+  run psm show acme/hello --json
+  [ "$(yq -p json -r '.status + " " + (.links | map(.state) | join(","))' <<< "$output")" = "partial ok,missing" ]
+  run psm show acme/hello
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Name: acme/hello"* && "$output" == *"SKILL.md:"* ]]
+  run psm show nope
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"not installed: nope"* ]]
+}
+
 @test "install --by records its label; list --json is what anfs reads (skill, status, asked)" {
   source_dir acme
   skill acme hello

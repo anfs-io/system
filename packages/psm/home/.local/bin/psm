@@ -62,6 +62,13 @@ link back that npx replaced." --alias add \
 cli_cmd list "Each recorded skill: ok, partial, missing, replaced, moved, waiting" --alias ls --alias status \
   --opt "-a --all: Every source's skill too, recorded or not" \
   --table "SKILL:skill STATUS:status HOW:how BY:by :name :path :asked[] :ref"
+cli_cmd show "One recorded skill: its record, where it is linked, its SKILL.md
+
+The skill as psm ls lists it, each place it is linked (~/.agents/skills
+and every installed harness's folder) with the link's state, and its
+SKILL.md as written. A skill is its address, an address it was asked
+for by, or its name." --arg "skill" \
+  --detail "skill:Name status how by[] name path asked[] ref links[path,state] skill_md:SKILL.md"
 cli_cmd remove "Let go of skills; removed once nobody asks for them" --alias rm \
   --opt "-y --yes: Do not ask before removing" \
   --opt "--by CLAIM: Who lets go: the label install recorded (default manual)" --arg "skill..."
@@ -480,6 +487,19 @@ _npx_status() {
   if $any; then echo ok; else echo missing; fi
 }
 
+# The state of a recorded entry, as psm ls says it (after _load_installed, for an npx one)
+# Usage: _skill_status <address> <name> <how> <dir or repo> <agents>
+_skill_status() {
+  local addr="$1" name="$2" how="$3" where="$4" agents="$5"
+  if [[ "$how" == link ]]; then
+    # moved: the skill is in another source now, or its directory is (psm sync links it)
+    if _skill_resolve "$addr" "$name" && [[ "$RES_DIR" != "$where" ]]; then echo moved
+    else anfs_skill_link_state "$HOME" user "$name" "$where"; fi
+  else
+    _npx_status "$name" "$where" "$agents"
+  fi
+}
+
 cmd_list() {
   local all=${CLI_OPT[all]:-false} addr name how where by asked ref agents="" st npx=false
   local -A seen=()
@@ -495,14 +515,8 @@ cmd_list() {
   {
     while IFS='|' read -r addr name how where by asked ref; do
       [[ -n "$addr" ]] || continue
-      if [[ "$how" == link ]]; then
-        # moved: the skill is in another source now, or its directory is (psm sync links it)
-        if _skill_resolve "$addr" "$name" && [[ "$RES_DIR" != "$where" ]]; then st=moved
-        else st=$(anfs_skill_link_state "$HOME" user "$name" "$where"); fi
-        seen[$name]=1
-      else
-        st=$(_npx_status "$name" "$where" "$agents")
-      fi
+      st=$(_skill_status "$addr" "$name" "$how" "$where" "$agents")
+      [[ "$how" != link ]] || seen[$name]=1
       anfs_row "$addr" "$st" "$how" "$by" "$name" "$where" "${asked//,/ }" "$ref"
     done < <(_rec_rows full)
     if $all; then
@@ -519,6 +533,45 @@ cmd_list() {
       done < <(anfs_skill_source_skills)
     fi
   } | anfs_table
+}
+
+cmd_show() {
+  local row addr name how where by asked ref agents="" st dir p l lst
+  local -a bys asks
+  row=$(_rec_find "$1") || die "not installed: $1 (psm ls)"
+  IFS='|' read -r addr name how where by <<< "$row"
+  IFS='|' read -r _ _ _ _ _ asked ref < <(_rec_rows full | awk -F'|' -v a="$addr" '$1 == a { print; exit }')
+  if [[ "$how" == npx ]]; then
+    agents=$(_installed_agents)
+    _load_installed
+  fi
+  st=$(_skill_status "$addr" "$name" "$how" "$where" "$agents")
+  # The skill's directory: a link's source (where psm sync links a moved one from), npx's copy
+  dir="$where"
+  [[ "$how" == link ]] || dir="$HOME/.agents/skills/$name"
+  [[ "$st" != moved ]] || dir="$RES_DIR"
+  anfs_field skill "$addr"
+  anfs_field status "$st"
+  anfs_field how "$how"
+  IFS=, read -ra bys <<< "$by"
+  IFS=, read -ra asks <<< "$asked"
+  anfs_items --header by ${bys[@]+"${bys[@]}"}
+  anfs_field name "$name"
+  anfs_field path "$where"
+  anfs_items asked ${asks[@]+"${asks[@]}"}
+  anfs_field ref "$ref"
+  if [[ "$name" != '*' ]]; then
+    anfs_skill_places "$HOME" user
+    for p in "${ANFS_SKILL_PLACES[@]}"; do
+      l="$p/$name"
+      if [[ "$how" == link ]]; then lst=$(anfs_link_src_state "$l" "$where")
+      elif [[ -e "$l" ]]; then lst=ok
+      else lst=missing; fi
+      anfs_entry links "$l" "$lst" state="$lst"
+    done
+  fi
+  [[ ! -f "$dir/SKILL.md" ]] || anfs_block skill_md "$(cat -- "$dir/SKILL.md")"
+  anfs_detail
 }
 
 cmd_sync() {

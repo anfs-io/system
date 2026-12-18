@@ -226,8 +226,11 @@ calls after every install/remove run with the event and the packages involved:
 
 ## Command surface
 
-- `install` (alias `add`), `list` (aliases `ls`, `status`), `remove`, `sync`, `update`, `prune`,
-  `agents list|remove`, `implode`. `path` is plumbing for the `psm cd` function in
+- `install` (alias `add`), `list` (aliases `ls`, `status`), `show`, `remove`, `sync`, `update`,
+  `prune`, `agents list|remove`, `implode`. `show <skill>` is one recorded skill (its address, an
+  address it was asked for by, or its name): `list`'s keys, `links[path,state]` (each place
+  `anfs_skill_places` gives, the link's `anfs_link_src_state`; an npx skill's: there or not) and
+  `skill_md`, the SKILL.md as written (anfs-ui's skill page reads it through the toolkit API). `path` is plumbing for the `psm cd` function in
   `sh/20-tools/psm.sh` (the config directory, where `example.yml` is), kept out of the usage and
   the completion.
 - Commands name other commands in their output ("psm prune", "psm install <addr>"), so renaming
