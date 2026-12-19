@@ -1,39 +1,47 @@
 # anfs documentation
 
-For people who use anfs: how it works, what you are looking at, and how to get it working. These pages describe anfs as
-it is now. Each tool's command reference stays in its package's README; [Reference](reference/README.md)
-indexes them.
+anfs is a set of tools for running your own software on your own machines, with AI agents
+doing much of the work beside you. Start with a guide if you have something to get done; read
+the architecture when you want to know how it fits together. These pages describe anfs as it
+is today. Each tool's full command reference is in its own README, and
+[Reference](reference/README.md) lists them all.
 
 ## Architecture
 
-How the pieces fit.
+How anfs is put together, for when you want the big picture before you dive in, or need to know
+why something works the way it does.
 
-- [Overview](architecture/overview.md): sources, kinds and their tools, stacks, spaces, the event
-  log and the bus, the toolkit API, agents.
-- [Signals, events and work](architecture/signals-events-work.md): telemetry, the bus and chorus
-  items, and how a failure becomes one piece of work.
+- [Overview](architecture/overview.md): the main pieces of anfs, what each one is for, and how
+  they connect.
+- [Signals, events and work](architecture/signals-events-work.md): how anfs notices that
+  something happened on your machines, tells the people and agents who care, and turns a
+  problem into a piece of work someone picks up.
 
 ## Concepts
 
-The ideas the tools share.
+The few ideas that every anfs tool shares. Learn them once and the tools all make sense.
 
-- [Sources and the catalog](concepts/sources-and-the-catalog.md): the source lists, priority,
-  finding a name, layering, your own repo, stacks.
+- [Sources and the catalog](concepts/sources-and-the-catalog.md): where everything anfs
+  installs comes from, and how to add your own without forking anyone else's.
 
 ## Guides
 
-What to do for a goal.
+Step-by-step help for getting something done. Pick the one that matches what you are trying to
+do.
 
-- [A home lab, or a cluster you have](guides/home-lab.md): pmm, pcm and cim, from an empty host
-  to a converged site.
-- [Set up chorus for a project](guides/chorus.md): a docs store (a space's `role: docs`), items, and what
-  agents see.
-- [Grafana on your tailnet](guides/grafana-on-the-tailnet.md): telemetry's Grafana at `/grafana`
-  beside the ui, signed in by your tailnet identity.
+- [A home lab, or a cluster you have](guides/home-lab.md): you have a few machines, or one big
+  one, and want to run your own private cloud on them: your applications on your own hardware,
+  set up from a blank machine to a working site, all of it written down so you can rebuild it.
+- [Set up chorus for a project](guides/chorus.md): you want your AI agents to keep track of the
+  work the way a team would: plans and tasks written down, decisions recorded, and nothing
+  changed on your main code without a plan behind it.
+- [Grafana on your tailnet](guides/grafana-on-the-tailnet.md): you want to see charts of how your
+  machines are doing from your phone or laptop, anywhere, signed in automatically by your
+  Tailscale account, with no extra passwords.
 
 ## Reference
 
-- [Reference](reference/README.md): every tool's README across core and stack, and the specs.
+- [Reference](reference/README.md): every tool's full README, and the specifications.
 
 ## Elsewhere
 
