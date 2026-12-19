@@ -45,6 +45,15 @@ module Views
     MENU_BUTTON = "cursor-pointer border-0 bg-transparent data-[current=true]:bg-selected " \
                   "data-[current=true]:font-medium data-[current=true]:text-primary"
 
+    # Back, forward and reload (anfs-ch4yp): Chrome's installed app shows none of its own, so these
+    # show only there (app.css, the display modes link_status.js's APP_MODES names); a tab has
+    # Chrome's. The history controller does the going, and disables what has nowhere to go.
+    HISTORY = [
+      ["back", "Back (⌘[)", ["m12 19-7-7 7-7", "M19 12H5"]],
+      ["forward", "Forward (⌘])", ["M5 12h14", "m12 5 7 7-7 7"]],
+      ["reload", "Reload (⌘R)", ["M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", "M21 3v5h-5"]]
+    ].freeze
+
     Place = Data.define(:key, :label, :href, :icon)
 
     # nav: the plugins' places and assets (PluginNav); bus: the bus's state (its dot in the top bar);
@@ -67,7 +76,7 @@ module Views
       doctype
       html(lang: "en") do
         head { head_tags }
-        body(data: { controller: "keys" }, class: "md:pl-14") do
+        body(data: { controller: "keys link-status" }, class: "md:pl-14") do
           a(href: "#main", class: "skip-link") { "Skip to content" }
           top_bar
           rail
@@ -180,11 +189,13 @@ module Views
 
     def current(place) = place.key == here ? { aria_current: "page" } : {}
 
-    # Sticky: the brand, the places (a desktop's), the bus and the theme
+    # Sticky: the installed app's back, forward and reload, the brand, the places (a desktop's), the
+    # bus and the theme
     def top_bar
       header(class: "site-nav sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur " \
                     "pt-[env(safe-area-inset-top)]") do
         div(class: "mx-auto flex h-12 max-w-[1400px] items-center gap-1 px-4 sm:px-6") do
+          history_buttons
           a(href: "/", class: "brand mr-4 text-base font-bold tracking-tight hover:no-underline") { "anfs" }
           # From a phone's width to the rail's: the rail has them all beside
           nav(aria_label: "Places", class: "hidden items-center gap-1 sm:flex md:hidden") do
@@ -193,6 +204,18 @@ module Views
           div(class: "ml-auto flex items-center gap-1") do
             bus_dot
             theme_toggle
+          end
+        end
+      end
+    end
+
+    def history_buttons
+      div(class: "app-history", role: "group", aria_label: "History", data: { controller: "history" }) do
+        HISTORY.each do |name, tip, paths|
+          button(type: "button", class: "app-history-button", aria_label: tip[/\A\w+/], title: tip,
+                 data: { action: "history##{name}", history_target: name, controller: "tip" }) do
+            svg(viewbox: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round",
+                stroke_linejoin: "round", class: "size-4", aria_hidden: "true") { |s| paths.each { s.path(d: it) } }
           end
         end
       end

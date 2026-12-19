@@ -8,7 +8,9 @@ import FacetsController from "./controllers/facets_controller.js"
 import FilterController from "./controllers/filter_controller.js"
 import FilterSidebarController from "./controllers/filter_sidebar_controller.js"
 import HelpController from "./controllers/help_controller.js"
+import HistoryController from "./controllers/history_controller.js"
 import KeysController from "./controllers/keys_controller.js"
+import LinkStatusController from "./controllers/link_status_controller.js"
 import LocalTimeController from "./controllers/local_time_controller.js"
 import NoticeController from "./controllers/notice_controller.js"
 import RailController from "./controllers/rail_controller.js"
@@ -32,7 +34,9 @@ application.register("facets", FacetsController)
 application.register("filter", FilterController)
 application.register("filter-sidebar", FilterSidebarController)
 application.register("help", HelpController)
+application.register("history", HistoryController)
 application.register("keys", KeysController)
+application.register("link-status", LinkStatusController)
 application.register("local-time", LocalTimeController)
 application.register("notice", NoticeController)
 application.register("rail", RailController)

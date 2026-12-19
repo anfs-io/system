@@ -77,7 +77,13 @@ RSpec.describe App do
     expect(rail).to match(%r{<a href="/events" class="rail-link" aria-current="page"})
     foot = rail[%r{<div class="rail-foot" data-rail-foot="">.*?</div>}m]
     expect(foot).to include('<a href="/resources" class="rail-link"', 'title="Resource hub"') # the profile, later
-    expect(body).to include('<body data-controller="keys" class="md:pl-14">')
+    expect(body).to include('<body data-controller="keys link-status" class="md:pl-14">')
+    history = body[%r{<div class="app-history".*?</div>}m]
+    expect(history).to include('data-controller="history"')
+    expect(history.scan(/aria-label="(\w+)" title="([^"]+)" data-action="history#(\w+)"/)).to eq(
+      [["Back", "Back (⌘[)", "back"], ["Forward", "Forward (⌘])", "forward"], ["Reload", "Reload (⌘R)", "reload"]]
+    )
+    expect(body.index("app-history")).to be < body.index('class="brand')
     expect(body).not_to include("rail-toggle", "rail-pin")
   end
 

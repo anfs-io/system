@@ -256,6 +256,49 @@ tbody[data-state="closed"] > tr:not(.group) { display: none; }
 }
 .tooltip[hidden] { display: none; }
 
+/* A link's address at the window's foot in the installed app (link_status_controller.js,
+   anfs-ch4yp), as Chrome's status bubble in a tab: bottom-left, bottom-right while the pointer is
+   near it there. Above everything (the tooltip too), never in the pointer's way. */
+.link-status {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  z-index: 110;
+  max-width: min(640px, calc(100vw / 3));
+  padding: 3px 8px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-width: 1px 1px 0 0;
+  border-radius: 0 6px 0 0;
+  box-shadow: 0 0 8px rgb(0 0 0 / .12);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .15s ease, visibility 0s linear .15s;
+}
+.link-status[data-side="right"] { left: auto; right: 0; border-width: 1px 0 0 1px; border-radius: 6px 0 0 0; }
+.link-status.shown { opacity: 1; visibility: visible; transition: opacity .1s ease; }
+
+/* Back, forward and reload before the brand (Views::Layout#history_buttons, anfs-ch4yp): only in
+   the installed app, whose window has none (the display modes link_status.js's APP_MODES names). */
+.app-history { display: none; align-items: center; gap: 2px; margin-right: 8px; margin-left: -8px; }
+@media (display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay) {
+  .app-history { display: flex; }
+}
+.app-history-button {
+  display: inline-flex; align-items: center; justify-content: center; width: 32px; min-width: 0; height: 32px; padding: 0;
+  color: var(--muted); background: transparent; border: 0; border-radius: 6px; cursor: pointer;
+}
+.app-history-button:hover:not(:disabled) { color: var(--text); background: var(--accent-soft); }
+.app-history-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-history-button:disabled { opacity: .4; cursor: default; }
+
 /* The rail (views/rail.rb, anfs-wcnh2, anfs-nqwgb): fixed down the left on a desktop, the icons
    alone; open (data-expanded: public/rail.js), a labelled menu of sections over the page, the body
    keeping its padding, so nothing moves under it. An entry's children are its tree, shown only
