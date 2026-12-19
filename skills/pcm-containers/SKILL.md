@@ -200,6 +200,24 @@ x-pcm:
 The only set today is `anfs-sources`, the source repos resolved to their real paths. Generated
 mounts are not in `volumes:`, so the volume rules above don't apply to them.
 
+### Override files (a setting that changes the shape)
+
+A variable can set a value, but cannot take a key away (a published port that must go, not
+change). For that, the setting picks a compose file of the definition's own, beside compose.yml:
+
+```yaml
+x-pcm:
+  overrides:
+    - grafana-socket.${GRAFANA_SOCKET}.yml   # grafana-socket.false.yml has the port, .true.yml none
+```
+
+pcm expands the name with the service's env and merges the file after compose.yml on every
+`up`, `run` and `down`. It holds `services:` alone, of compose.yml's services, no `image` or
+`build`; `validate` checks its mounts, ports and privileges like compose.yml's, and errors on a
+missing file. Compose merges by adding, so what only one value has goes in that value's file,
+not in compose.yml. Prefer this to a compose profile for a setting (a profile picks services,
+not a service's keys).
+
 ### Snapshots, run, exec, shell and logs
 
 - `pcm run <svc> [-s compose-svc] [-u user] [--keep] -- cmd` runs a command in a new one-off

@@ -213,6 +213,20 @@ $PCM_STATE_HOME/containers/<name>/state.env, read below local.env.
 If fnox is installed and a fnox.toml is in the service directory or
 $PCM_CONFIG_HOME, the call is wrapped in `fnox exec` so its secrets are in
 the environment first.
+
+A setting that changes what compose runs, not only a value (a published
+port that must go, not be set), picks an override file:
+
+  x-pcm:
+    overrides:
+      - grafana-socket.${GRAFANA_SOCKET}.yml
+
+Each is a compose file beside compose.yml, its name expanded with the
+service's env as above, merged after compose.yml (and before pcm's own
+override) by every up, run and down. It holds services: alone, of
+compose.yml's services, without image or build. Compose merges by adding
+and cannot take a key away: what only one value has (the port) goes in
+that value's file, not in compose.yml.
 EOF
 }
 
@@ -225,6 +239,8 @@ errors    env that doesn't pass the service's .env.schema (or no schema when
           unknown or cyclic x-pcm.depends_on; an unknown x-pcm.provides
           role; x-pcm.ingress with a bad service, port, healthcheck or host,
           or with no single proxy (or one without a labels hook)
+          an x-pcm.overrides file that is missing, not beside compose.yml,
+          or holds more than services: of compose.yml's (no image, build)
 warnings  image-declared VOLUMEs with nothing mounted there (pulled images
           only); host ports also published by another pcm service; an
           ingress host also routed to another service; a top-level name:

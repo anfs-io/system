@@ -292,9 +292,9 @@ show_declared() {
   while IFS='|' read -r key entry; do
     entry=$(expand_vars "$id" "$entry")
     anfs_entry --text "$key: port $entry" declared "$key" "" kind=port "value=$entry"
-  done < <(yq eval '.services // {} | to_entries | .[] | .key as $k | (.value.ports // [])[] |
+  done < <(compose_files "$id" | while IFS= read -r f; do yq eval '.services // {} | to_entries | .[] | .key as $k | (.value.ports // [])[] |
     ((select(tag != "!!map") | $k + "|" + tostring),
-     (select(tag == "!!map") | $k + "|" + ((.published // "") | tostring) + ":" + (.target | tostring)))' "$(compose_file "$id")" 2>/dev/null)
+     (select(tag == "!!map") | $k + "|" + ((.published // "") | tostring) + ":" + (.target | tostring)))' "$f" 2>/dev/null; done)
   while IFS='|' read -r key type src target ro; do
     [[ "$type" == tmpfs ]] && continue
     src=$(expand_vars "$id" "$src")

@@ -6,6 +6,37 @@ compose_file() {
   if is_project "$1"; then echo "$PCM_PROJECT_FILE"; else echo "$(svc_dir "$1")/compose.yml"; fi
 }
 
+# x-pcm.overrides: compose files of the definition's own, beside its compose.yml, that compose
+# merges after it (and before pcm's generated override). Each name may hold ${VAR}, expanded
+# with the service's env, so a setting picks the file (telemetry's
+# grafana-socket.${GRAFANA_SOCKET}.yml: the published port is in the false one). The entries as
+# written, one a line
+compose_override_specs() {
+  yq eval '.["x-pcm"].overrides // [] | .[]' "$(compose_file "$1")"
+}
+
+# The paths of service $1's override files, their names expanded (its env loaded: load_env),
+# whether or not they exist (validate says which do not)
+compose_overrides() {
+  local spec dir
+  dir=$(dirname "$(compose_file "$1")")
+  while IFS= read -r spec; do
+    [[ -n "$spec" ]] || continue
+    echo "$dir/$(expand_vars "$1" "$spec")"
+  done < <(compose_override_specs "$1")
+}
+
+# The compose files that exist for service $1, in compose's order: compose.yml, its overrides.
+# What a reader of the merged definition (mounts, ports, privileges) goes through
+compose_files() {
+  local f
+  compose_file "$1"
+  while IFS= read -r f; do
+    [[ -f "$f" ]] && echo "$f"
+  done < <(compose_overrides "$1")
+  return 0
+}
+
 # Everything pcm creates carries these labels (set by the override compose_flags writes):
 #   io.pcm.id      source/name of the definition it was started from (@/<project>: a project's)
 #   io.pcm.name    the service name, its runtime identity
@@ -92,6 +123,16 @@ compose_flags() {
   name=$(svc_name "$service")
 
   FLAGS=(-f "$file")
+
+  # The definition's own overrides (x-pcm.overrides), their names from its env
+  local ov
+  if [[ -n "$(compose_override_specs "$service")" ]]; then
+    load_env "$service" 2>/dev/null || true
+    while IFS= read -r ov; do
+      [[ -f "$ov" ]] || { anfs_warn "$name: x-pcm.overrides: no $(basename "$ov") beside its compose.yml (pcm validate $name)"; return 1; }
+      FLAGS+=(-f "$ov")
+    done < <(compose_overrides "$service")
+  fi
 
   # Attach to the shared network if listed in PCM_ATTACHED_SERVICES (by name or source/name) or
   # it has pcm dependencies

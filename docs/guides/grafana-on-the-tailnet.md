@@ -61,6 +61,10 @@ tsm serve apply
 
 It adds and changes what the file declares and leaves anything else served as it is.
 
+On a Linux site host, telemetry's `GRAFANA_SOCKET=true` puts Grafana on a unix socket with no
+published port, so nothing on loopback takes a forged header (telemetry's README, "On a unix
+socket"); its entry is then a `unix:` target, the socket's path, with no `/grafana` on it.
+
 ## 3. Check it
 
 ```sh

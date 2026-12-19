@@ -27,6 +27,16 @@ schema (the environment > `local.env` > the schema's defaults), for whichever so
 runs. That directory holds a local definition only when it has a `compose.yml`; with only
 `local.env` it is settings, and `pcm show <name>` names the file.
 
+## Override files
+
+A setting that changes what compose runs, not only a value, picks a compose file of the
+definition's own: `x-pcm.overrides: [grafana-socket.${GRAFANA_SOCKET}.yml]`. Each name is
+expanded with the service's env and merged after `compose.yml` (before pcm's generated override)
+by every `up`, `run` and `down`. It holds `services:` alone, of `compose.yml`'s services, without
+`image` or `build`; validate checks its mounts, ports and privileges as `compose.yml`'s. Compose
+merges by adding and cannot take a key away, so what only one value has (a published port) goes
+in that value's file. `pcm help configuration`.
+
 ## One-off commands
 
 `pcm run <service> [--] <cmd>...` runs a command in a new container of a service, as `docker

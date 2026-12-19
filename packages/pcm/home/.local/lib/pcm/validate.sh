@@ -45,40 +45,43 @@ expand_vars() {
 # type is tmpfs, anonymous, invalid, or the declared/short-syntax type; source is unexpanded
 service_mounts() {
   local file kind key a b c d
-  file=$(compose_file "$1")
   local re='^((\$\{[^}]*\}|[^:$])*):([^:]+)(:([^:]*))?$'
-  while IFS='|' read -r kind key a b c d; do
-    if [[ "$kind" == "M" ]]; then
-      if [[ -z "$b" && "$a" != "tmpfs" ]]; then a="anonymous"; fi
-      echo "$key|$a|$b|$c|$d"
-    elif [[ "$a" != *:* ]]; then
-      echo "$key|anonymous||$a|false"
-    elif [[ "$a" =~ $re ]]; then
-      if [[ ",${BASH_REMATCH[5]}," == *,ro,* ]]; then d=true; else d=false; fi
-      echo "$key|bind|${BASH_REMATCH[1]}|${BASH_REMATCH[3]}|$d"
-    else
-      echo "$key|invalid|$a||false"
-    fi
-  done < <(yq eval '.services // {} | to_entries | .[] | .key as $k | (.value.volumes // [])[] |
-    ((select(tag == "!!str") | "S|" + $k + "|" + .),
-     (select(tag == "!!map") | "M|" + $k + "|" + (.type // "volume") + "|" + (.source // "") + "|" + (.target // "") + "|" + ((.read_only // false) | tostring)))' "$file")
+  while IFS= read -r file; do
+    while IFS='|' read -r kind key a b c d; do
+      if [[ "$kind" == "M" ]]; then
+        if [[ -z "$b" && "$a" != "tmpfs" ]]; then a="anonymous"; fi
+        echo "$key|$a|$b|$c|$d"
+      elif [[ "$a" != *:* ]]; then
+        echo "$key|anonymous||$a|false"
+      elif [[ "$a" =~ $re ]]; then
+        if [[ ",${BASH_REMATCH[5]}," == *,ro,* ]]; then d=true; else d=false; fi
+        echo "$key|bind|${BASH_REMATCH[1]}|${BASH_REMATCH[3]}|$d"
+      else
+        echo "$key|invalid|$a||false"
+      fi
+    done < <(yq eval '.services // {} | to_entries | .[] | .key as $k | (.value.volumes // [])[] |
+      ((select(tag == "!!str") | "S|" + $k + "|" + .),
+       (select(tag == "!!map") | "M|" + $k + "|" + (.type // "volume") + "|" + (.source // "") + "|" + (.target // "") + "|" + ((.read_only // false) | tostring)))' "$file")
+  done < <(compose_files "$1")
 }
 
 # Host ports published by service $1, one per line
 service_ports() {
-  local svc="$1" key entry port
-  while IFS='|' read -r key entry; do
-    entry=$(expand_vars "$svc" "$entry")
-    entry="${entry%/*}"
-    case "$entry" in
-      *:*:*) port="${entry#*:}"; port="${port%%:*}" ;;
-      *:*)   port="${entry%%:*}" ;;
-      *)     continue ;;
-    esac
-    [[ -n "$port" ]] && echo "$port"
-  done < <(yq eval '.services // {} | to_entries | .[] | .key as $k | (.value.ports // [])[] |
-    ((select(tag != "!!map") | $k + "|" + tostring),
-     (select(tag == "!!map" and .published != null) | $k + "|" + (.published | tostring) + ":" + (.target | tostring)))' "$(compose_file "$svc")")
+  local svc="$1" key entry port file
+  while IFS= read -r file; do
+    while IFS='|' read -r key entry; do
+      entry=$(expand_vars "$svc" "$entry")
+      entry="${entry%/*}"
+      case "$entry" in
+        *:*:*) port="${entry#*:}"; port="${port%%:*}" ;;
+        *:*)   port="${entry%%:*}" ;;
+        *)     continue ;;
+      esac
+      [[ -n "$port" ]] && echo "$port"
+    done < <(yq eval '.services // {} | to_entries | .[] | .key as $k | (.value.ports // [])[] |
+      ((select(tag != "!!map") | $k + "|" + tostring),
+       (select(tag == "!!map" and .published != null) | $k + "|" + (.published | tostring) + ":" + (.target | tostring)))' "$file")
+  done < <(compose_files "$svc")
   return 0
 }
 
@@ -116,13 +119,54 @@ check_env() {
 # runner) does not read it: a volume becomes "volume [...] not defined in top level" and any
 # other value is left half-expanded (${B/x}). Refused with the line, before compose sees it.
 check_nested_vars() {
-  local svc="$1" n line
-  while IFS=: read -r n line; do
-    [[ -n "$n" ]] || continue
-    line="${line#"${line%%[![:space:]]*}"}"
-    [[ "$line" != "#"* ]] || continue
-    v_error "$svc" "$(basename "$(compose_file "$svc")") line $n: '$line' has a variable in another's default, which podman-compose cannot read; make the default a plain value"
-  done < <(sed 's/\$\$//g' "$(compose_file "$svc")" | grep -nE '\$\{[^}]*\$\{' || true)
+  local svc="$1" n line file
+  while IFS= read -r file; do
+      while IFS=: read -r n line; do
+        [[ -n "$n" ]] || continue
+        line="${line#"${line%%[![:space:]]*}"}"
+        [[ "$line" != "#"* ]] || continue
+        v_error "$svc" "$(basename "$file") line $n: '$line' has a variable in another's default, which podman-compose cannot read; make the default a plain value"
+      done < <(sed 's/\$\$//g' "$file" | grep -nE '\$\{[^}]*\$\{' || true)
+  done < <(compose_files "$svc")
+  return 0
+}
+
+# x-pcm.overrides: each a file beside compose.yml (a plain name once expanded: no directory, not
+# compose.yml), that exists, and changes only what compose.yml's services run with: top-level
+# services: alone (no x-pcm, volumes, networks or name), none that compose.yml lacks, and no
+# image or build (the image is compose.yml's, which pcm upgrade pins)
+check_overrides() {
+  local svc="$1" spec name path base key keys services
+  base=$(compose_file "$svc")
+  services=" $(yq eval '.services // {} | keys | .[]' "$base" | paste -sd ' ' -) "
+  while IFS= read -r spec; do
+    [[ -n "$spec" ]] || continue
+    name=$(expand_vars "$svc" "$spec")
+    if [[ ! "$name" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ || "$name" == "$(basename "$base")" ]]; then
+      v_error "$svc" "x-pcm.overrides: '$spec' ($name) must name a compose file beside compose.yml"
+      continue
+    fi
+    path="$(dirname "$base")/$name"
+    if [[ ! -f "$path" ]]; then
+      v_error "$svc" "x-pcm.overrides: '$spec': there is no $name beside compose.yml"
+      continue
+    fi
+    if ! keys=$(yq eval 'keys | .[]' "$path" 2>/dev/null); then
+      v_error "$svc" "x-pcm.overrides: $name is not YAML"
+      continue
+    fi
+    for key in $keys; do
+      [[ "$key" == services ]] || v_error "$svc" "x-pcm.overrides: $name has top-level '$key'; an override holds services: alone"
+    done
+    while IFS='|' read -r key keys; do
+      [[ -n "$key" ]] || continue
+      if [[ "$services" != *" $key "* ]]; then
+        v_error "$svc" "x-pcm.overrides: $name has service '$key', which compose.yml does not"
+      elif [[ "$keys" == *" image "* || "$keys" == *" build "* ]]; then
+        v_error "$svc" "x-pcm.overrides: $name sets services.$key's image or build, which are compose.yml's"
+      fi
+    done < <(yq eval '.services // {} | to_entries | .[] | .key + "| " + ((.value // {}) | keys | join(" ")) + " "' "$path")
+  done < <(compose_override_specs "$svc")
   return 0
 }
 
@@ -364,23 +408,25 @@ PCM_PRIVILEGE_KEYS="privileged devices cap_add security_opt pid network_mode ipc
 # yq only reads the fields; the decisions are bash's (yq emits a literal even after an empty
 # select, so `select(cond) | "key|" + $k` would report every key).
 service_privileges() {
-  local k priv dev cap sec pid net ipc userns
-  while IFS='|' read -r k priv dev cap sec pid net ipc userns; do
-    [[ -n "$k" ]] || continue
-    [[ "$priv" == true ]] && echo "privileged|$k"
-    [[ "$dev" != 0 ]] && echo "devices|$k"
-    [[ "$cap" != 0 ]] && echo "cap_add|$k"
-    [[ "$sec" != 0 ]] && echo "security_opt|$k"
-    [[ "$pid" == host ]] && echo "pid|$k"
-    [[ "$net" == host ]] && echo "network_mode|$k"
-    [[ "$ipc" == host ]] && echo "ipc|$k"
-    [[ -n "$userns" ]] && echo "userns_mode|$k"
-  done < <(yq eval '.services // {} | to_entries | .[] | [.key,
-      ((.value.privileged // false) | tostring),
-      ((.value.devices // []) | length | tostring),
-      ((.value.cap_add // []) | length | tostring),
-      ((.value.security_opt // []) | length | tostring),
-      (.value.pid // ""), (.value.network_mode // ""), (.value.ipc // ""), (.value.userns_mode // "")] | join("|")' "$(compose_file "$1")")
+  local k priv dev cap sec pid net ipc userns file
+  while IFS= read -r file; do
+    while IFS='|' read -r k priv dev cap sec pid net ipc userns; do
+      [[ -n "$k" ]] || continue
+      [[ "$priv" == true ]] && echo "privileged|$k"
+      [[ "$dev" != 0 ]] && echo "devices|$k"
+      [[ "$cap" != 0 ]] && echo "cap_add|$k"
+      [[ "$sec" != 0 ]] && echo "security_opt|$k"
+      [[ "$pid" == host ]] && echo "pid|$k"
+      [[ "$net" == host ]] && echo "network_mode|$k"
+      [[ "$ipc" == host ]] && echo "ipc|$k"
+      [[ -n "$userns" ]] && echo "userns_mode|$k"
+    done < <(yq eval '.services // {} | to_entries | .[] | [.key,
+        ((.value.privileged // false) | tostring),
+        ((.value.devices // []) | length | tostring),
+        ((.value.cap_add // []) | length | tostring),
+        ((.value.security_opt // []) | length | tostring),
+        (.value.pid // ""), (.value.network_mode // ""), (.value.ipc // ""), (.value.userns_mode // "")] | join("|")' "$file")
+  done < <(compose_files "$1")
   return 0
 }
 
@@ -448,6 +494,7 @@ validate_services() {
     check_manifest "$svc"
     check_project_name "$svc"
     check_nested_vars "$svc"
+    check_overrides "$svc"
     check_volumes "$svc"
     check_privileges "$svc"
     check_mount_sets "$svc"
