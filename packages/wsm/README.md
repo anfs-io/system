@@ -44,7 +44,10 @@ wsm comes with anfs (`core/wsm`, part of the base install), and `anfs src instal
 | --- | --- |
 | `wsm ls [SPEC]` | Every space the sources define, and the state of each installed one: `SPACE STATUS DIR NOTE` |
 | `wsm show SPACE` | One space (an id, not a prefix): `wsm ls`'s state and its files and links, each skill and repository it declares with its state, and its `space.yml` as written (anfs-ui's space page reads `--json`) |
-| `wsm repo ls [SPEC]` | The repositories the `space.yml` files under `SPEC` declare, and their state: `REPOSITORY STATUS URL` |
+| `wsm repo ls [SPEC]` | The repositories the `space.yml` files under `SPEC` declare, and their state: `REPOSITORY STATUS URL` (`--json`: `role` too) |
+| `wsm repo id [SPEC\|REPOSITORY] [--new]` | Each clone's id, `.anfs/id` on its default branch (lib/anfs/repo.sh's `anfs_repo_id`): `REPOSITORY STATUS ID` (`ok`, `no id`, `uncommitted`, `invalid id`, `duplicate id`, `not cloned`); `--new` writes one into each clone that has none, never changes one, and says to commit it |
+| `wsm role ls [SPEC]` | Where each space's `docs` and `register` are: `SPACE ROLE REPOSITORY FROM` (FROM `own`, the ancestor space it comes from, or `default`: register is the top space's docs) |
+| `wsm role show ROLE [SPACE]` | One: the repository a space's role resolves to (no SPACE: the space around `.`) |
 | `wsm repo install [SPEC\|REPOSITORY] [-n]` | Clones what the installed spaces under `SPEC` declare and is missing, or one repository; links nothing, pulls nothing (the clone half of `install`) |
 | `wsm repo ssh [SPEC]` | Switches the clones under `SPEC` whose origin is a GitHub https URL to ssh (`<id>: origin -> git@...`), as `anfs src ssh`. `space.yml` is the source's and is not edited: an https URL in it is noted (`<id>: https in space.yml`) |
 | `wsm repo push [SPEC\|REPOSITORY...] [--all] [-n]` | Pushes the current branch of each named clone (as `repo ls` names it), of the clones under each SPEC (resolved as `repo ls` resolves it: `cnfs/partitia` that space's, `cnfs/` every space under it; ahead ones pushed, the rest `up to date`; a bare id with none of its own but children with some says `did you mean cnfs/?`), or of every one ahead of its upstream (`--all`), with plain `git push`: never forced, no `--set-upstream`; uncommitted changes stay and the commits still go. One row each, `REPOSITORY STATUS BRANCH UPSTREAM` (`pushed N`, `pushed N (after version bump)`: the pre-push hook bumped versions and refused with `bumped: push again`, so it was pushed once more; `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`); `-n` says what would be pushed. Exit 1 when one was not pushed. Neither names nor `--all` lists the ones ahead. As `anfs src push` |
@@ -145,6 +148,11 @@ repositories:               # paths relative to the space's directory
   - url: git@github.com:lgat/app
     path: repos/app         # optional; left out, the name git clone would use (app)
   - url: git@github.com:lgat/docs    # cloned into docs
+    role: docs              # docs, register, reference or code (the default)
+policy:                     # what governs the space (chorus, anfsd)
+  guard: block              # chorus's guard: block | warn | off
+  governs: [core]           # repos beyond the space's tree, by id
+  approvals: {merge: person}   # anfsd's (a top-level approvals: is read for a while)
 skills:                     # agent skills in the space's directory, for it alone
   - core/pmm-images                  # a source's skill: linked, live (git-excluded)
   - vercel-labs/agent-skills:deploy-to-vercel   # anything else: npx skills (no :skill: all)
@@ -157,6 +165,16 @@ containers: [postgres, stack/valkey] # what the space works with: references (pc
 machines: [debian-13]                #   and pmm's; never started by wsm
 ```
 
+**Roles.** A repository's `role:` says what it is to the space: `docs` (its docs store: chorus's
+items and documents), `register` (where its records are), `reference` (read, never governed) or
+`code` (the default). `docs` and `register` are found up the tree: a space's own, else the nearest
+ancestor's (a space's parent is the nearest space above its directory); `register` at the top
+defaults to the top's `docs`. `wsm role ls` shows each space's, `wsm show` its own. A
+repository's id is `.anfs/id` on its default branch (`wsm repo id --new`, then commit it).
+
+**One YAML document.** A `space.yml` is one document: `wsm id --new` writes the id after a
+leading `---`, never before it; `wsm validate` warns about a file of two.
+
 **The schema** (`~/.local/share/wsm/space.schema.yml`, anfs-18cb) declares every key above, and
 anfsd's, once: each field's label (`title`), help (`description`), default, choices (`enum`),
 examples and constraints, for `wsm validate` and for the forms that will edit a space (the
@@ -166,7 +184,7 @@ and wsm reads it with yq: only `type`, `enum`, `pattern`, `minLength`, `properti
 `additionalProperties: false`, `required`, `items` and a `oneOf` whose branches differ by type are
 checked. A key marked `x-wsm-check` is checked by wsm's own reader, which says it in its own words
 (the manifest's errors, `coordinator:`, `anfs:`, `id:`); `x-anfs-owner: anfsd` keys (`access:`,
-`agents:`, `dispatch:`, `dispatcher:`, `approvals:`, `notify:`, `post_merge:`) are declared for the
+`agents:`, `dispatch:`, `dispatcher:`, `policy.approvals`, `notify:`, `post_merge:`) are declared for the
 forms and checked by anfsd alone (`anfs agents rules`); `deprecated` keys are the ones that went.
 A key the schema does not know is kept and is a warning, never an error. `wsm ls` and `install`
 are unchanged: what they refuse is what they refused before.

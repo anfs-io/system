@@ -129,22 +129,31 @@ anfs_space_id_read() {
 }
 
 # Write `id: <id>` into a space.yml (a real file, not a link) that has no id: before its first line
-# that is neither a comment nor blank; a {} file becomes the id alone; another flow mapping is
-# rewritten by yq. Atomic (a temp file beside it, then mv). 1 on any failure.
+# that is neither a comment nor blank, nor the document's opening `---` (the id goes after it, so
+# the file stays one YAML document: anfs-a14pw); a {} file becomes the id alone; another flow
+# mapping is rewritten by yq. Atomic (a temp file beside it, then mv). 1 on any failure.
 anfs_space_id_write() {
-  local f="$1" id="$2" tmp line done=false body=""
+  local f="$1" id="$2" tmp line done=false body="" opened=false
   [[ -f "$f" && ! -L "$f" ]] || return 1
   while IFS= read -r line || [[ -n "$line" ]]; do
-    [[ "$line" =~ ^[[:space:]]*(#.*)?$ ]] || { body="$line"; break; }
+    [[ "$line" =~ ^[[:space:]]*(#.*)?$ ]] && continue
+    if ! $opened && [[ "$line" =~ ^---[[:space:]]*(#.*)?$ ]]; then opened=true; continue; fi
+    body="$line"; break
   done < "$f"
   if [[ "$body" == "{"* && ! "$body" =~ ^\{[[:space:]]*\}[[:space:]]*$ ]]; then
     ID="$id" yq -i -P '.id = strenv(ID)' "$f"
     return
   fi
   tmp=$(mktemp "${f%/*}/.space.yml.XXXXXX") || return 1
+  opened=false
   {
     while IFS= read -r line || [[ -n "$line" ]]; do
       if ! $done && [[ ! "$line" =~ ^[[:space:]]*(#.*)?$ ]]; then
+        if ! $opened && [[ "$line" =~ ^---[[:space:]]*(#.*)?$ ]]; then
+          opened=true
+          printf '%s\n' "$line"
+          continue
+        fi
         done=true
         printf 'id: %s\n' "$id"
         [[ "$line" =~ ^\{[[:space:]]*\}[[:space:]]*$ ]] && continue

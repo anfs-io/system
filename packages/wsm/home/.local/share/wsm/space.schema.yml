@@ -10,7 +10,7 @@
 # oneOf whose branches differ by type. Anything else in it is for the forms and editors only.
 #
 # Who checks a key, beyond its type:
-#   x-wsm-check: manifest | coordinator | anfs | id   wsm's own reader checks it, with the message
+#   x-wsm-check: manifest | coordinator | anfs | id | policy   wsm's own reader checks it, with the message
 #       it always gave (wsm ls's invalid, install's errors, the coordinator: warnings); the schema
 #       declares it for the forms and validate says that reader's message, not a second one
 #   x-anfs-owner: anfsd   anfsd's key: wsm links it and neither reads nor checks it; anfsd's
@@ -61,6 +61,17 @@ properties:
             It stays inside the space, and neither lies in nor holds a child space.
           type: string
           examples: [repos/thing]
+        role:
+          title: Role
+          description: >-
+            What the repository is to the space: docs (its docs store: chorus's items and
+            documents), register (where it publishes notices and reads them), reference (read,
+            never governed: a spec, a vendored repo) or code (what the space's docs store
+            governs). docs and register are looked up the tree (wsm role ls): a space without one
+            uses its parent's, up to the top, whose register is its own docs when it has none.
+          type: string
+          enum: [docs, register, reference, code]
+          default: code
         ref:
           title: Ref (gone)
           description: >-
@@ -205,6 +216,45 @@ properties:
     enum: [enabled, none]
     x-wsm-check: anfs
 
+  policy:
+    title: Policy
+    description: >-
+      How the space works: who answers each step that lands a run's work (approvals), the guard
+      on the repositories its docs store governs (guard), and what it governs beyond its own tree
+      (governs). Inherited down the tree as later steps add to it.
+    type: object
+    properties:
+      approvals:
+        title: Approvals
+        description: >-
+          Who answers each step that lands a run's work: person, or auto (anfsd). In force only
+          once the person accepts it at a terminal.
+        type: object
+        x-anfs-owner: anfsd
+        properties:
+          merge: {title: Merge, type: string, enum: [person, auto], default: person}
+          install: {title: Install, type: string, enum: [person, auto], default: person}
+          push: {title: Push, type: string, enum: [person, auto], default: person}
+      guard:
+        title: Guard
+        description: >-
+          What chorus's guard does with a change on the default branch of a repository the
+          space's docs store governs: block, warn, or off. The machine's CHORUS_LEVEL wins.
+        type: string
+        enum: [block, warn, off]
+        default: block
+      governs:
+        title: Governs
+        description: >-
+          Repositories outside the space's tree that its docs store governs as well, by id: a
+          source's alias (core) or a wsm repository id (anfs-admin/website). Its own tree's code
+          repositories are governed without being named.
+        type: array
+        items:
+          type: string
+          minLength: 1
+          examples: [core, anfs-admin/website]
+
   # anfsd's ("Dispatch" in core's AGENTS.md): declared for the forms, checked by anfsd alone
   dispatcher:
     title: Dispatcher
@@ -214,12 +264,12 @@ properties:
     default: anfsd
     x-anfs-owner: anfsd
   approvals:
-    title: Approvals
+    title: Approvals (moved)
     description: >-
-      Who answers each step that lands a run's work: person, or auto (anfsd). In force only once
-      the person accepts it at a terminal.
+      Moved into policy: (policy.approvals); read here for a while, policy.approvals winning
+      when both are there.
     type: object
-    x-anfs-owner: anfsd
+    x-wsm-check: policy
     properties:
       merge: {title: Merge, type: string, enum: [person, auto], default: person}
       install: {title: Install, type: string, enum: [person, auto], default: person}

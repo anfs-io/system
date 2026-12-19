@@ -12,17 +12,17 @@ Reference: [stack/chorus's README](https://github.com/anfs-io/stack/blob/main/pa
 ```mermaid
 flowchart LR
   subgraph DOCS["the project's source (docs repo)"]
-    Y["chorus.yml<br/>name, level, repos"]
+    Y["chorus.yml<br/>prefix"]
     U["units/UNIT.md"]
     I["items/ID-SLUG.md"]
   end
+  SP["space.yml<br/>role: docs, policy"] -->|its tree, policy.governs| CODE
   subgraph CODE["governed repos"]
     C1["app"]
     C2["infra"]
   end
-  Y -->|governs, by id| CODE
   AGENT["agent session"] -->|"brief at start,<br/>check at each edit"| CH["chorus"]
-  CH --> Y
+  CH --> SP
   C1 -->|"commits carry<br/>Chorus-Item: ID"| I
 ```
 
@@ -40,19 +40,19 @@ With the package alone, add the skill agents read for the method: `psm install s
 
 ## 2. Make the project's source
 
-The source is a git repo that anfs knows on this host: a source (`anfs src add <url> <alias>`)
-or a repository of an installed space (its `space.yml`'s `repositories:`). chorus finds projects
-by looking through those two lists (`anfs src ls`, `wsm repo list`), never by path.
-
-A space is the usual home: the project's space clones the docs repo and the code repos side by
-side.
+The source is a **docs store**: the repository of a space whose `space.yml` gives it `role:
+docs`. chorus finds stores through wsm (`wsm repo list`, `wsm role list`), never by path. The
+space clones the docs repo and the code repos side by side; the store governs the space's code
+repos (and a child space's, when it has no docs of its own).
 
 ```yaml
 # spaces/myapp/space.yml in your source (alias you): the space you/myapp
 id: k3m9q2x7ab            # wsm id --new writes one
 repositories:
-  - {url: git@github.com:me/myapp-docs, path: docs}
-  - {url: git@github.com:me/myapp}
+  - {url: git@github.com:me/myapp-docs, path: docs, role: docs}
+  - {url: git@github.com:me/myapp}          # role: code, the default: governed
+policy:
+  guard: block            # block | warn | off
 ```
 
 ```sh
@@ -64,7 +64,8 @@ The docs repo's layout:
 
 ```
 README.md           what the project is, and a line of its own: chorus-format: 2
-chorus.yml          the project (step 3)
+chorus.yml          the store's settings: its prefix (step 3)
+.anfs/id            the store's id (step 3)
 units/<unit>.md     a unit: an area of work, its objective and decisions
 items/<id>-<slug>.md  one piece of work: a plan, bug, idea or task
 ```
@@ -82,26 +83,20 @@ state: active
 # billing
 ```
 
-## 3. Declare the project
+## 3. Declare the store
 
 ```sh
-chorus project add myapp --source you/myapp/docs --repo you/myapp/myapp
+wsm repo id --new you/myapp/docs          # writes docs/.anfs/id: the store's id
+printf 'prefix: myapp\n' > ~/spaces/you/myapp/docs/chorus.yml   # item ids: myapp-7k3q
 ```
 
-It writes `chorus.yml` in the source; commit it there. Repos are ids: a source's alias, or a wsm
-repository id (the space's path id and the clone's path, as `wsm repo list` prints it).
+Commit `.anfs/id` and `chorus.yml` in the docs repo, and `space.yml` in your source. A code repo
+outside the space's tree is governed by naming it in the policy: `governs: [<id>]`, a source's
+alias or a wsm repository id (as `wsm repo list` prints it).
 
-```yaml
-name: myapp
-prefix: myapp              # item ids: myapp-7k3q
-level: block               # block | warn | off
-repos: [you/myapp/myapp]
-```
-
-`level: block` refuses an agent's edit on a governed repo's default branch; work happens on a
-branch or in a job's worktree. `chorus project list` shows every project found on this host.
-On another machine the project is there after a `git pull` of the source: nothing is registered
-per machine.
+`guard: block` refuses an agent's edit on a governed repo's default branch; work happens on a
+branch or in a job's worktree. `chorus store list` shows every store found on this host. On
+another machine the store is there after a `git pull`: nothing is registered per machine.
 
 ## 4. Work
 

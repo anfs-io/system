@@ -1249,6 +1249,21 @@ help` documents the commands.
   coordinator:/anfs: warnings, each with the words wsm ls and install use. A key the schema does
   not know is a warning (kept: the file in git is the source). Exit 1 on an error. `wsm ls` and
   `install` do not read the schema: what they refuse is unchanged.
+- **Repository roles and policy** (anfs-49apq): a repository entry's `role:` is `docs` (the
+  space's docs store, chorus's), `register`, `reference` (read, never governed) or `code` (the
+  default). `docs` and `register` are found up the tree (`_role_of`: a space's own, else the
+  nearest ancestor's, its parent the longest proper id prefix that is a space; `register` at
+  the top defaults to the top's `docs`; `ROLE_FROM` own, the ancestor, `default`), loaded with
+  one yq over every space.yml (`_roles_load`). `wsm role ls [SPEC]` (`SPACE ROLE REPOSITORY FROM
+  :dir`), `wsm role show ROLE [SPACE]`, `wsm repo ls`'s `role` and `wsm show`'s `roles`.
+  `policy:` is `{approvals (anfsd's, moved from the top level: anfsd reads both a while, wsm
+  validate warns), guard: block|warn|off, governs: [ids]}` (chorus's guard and what a docs store
+  governs beyond its tree). A repository's id is `.anfs/id` on its default branch
+  (lib/anfs/repo.sh: `anfs_repo_id <dir>` 0 id / 1 none / 2 invalid, `anfs_repo_id_file`,
+  `anfs_repo_id_new`, `anfs_repo_id_write`, never changing one); `wsm repo id [SPEC] [--new]`
+  (`REPOSITORY STATUS ID`: `ok`, `no id`, `uncommitted`, `invalid id`, `duplicate id`, `not
+  cloned`). A space.yml is one YAML document: `anfs_space_id_write` puts the id after a leading
+  `---`; `wsm validate` warns about two.
 - **`space.yml`'s `containers:` and `machines:`**: references, as a stack's lists (a name or
   `source/name`; any other form, or not a list, is `invalid`). wsm shows them (`wsm ls <id>
   --json`: `containers`, `machines`, as written) and never starts them: `pcm up`/`pmm up` do
@@ -1358,12 +1373,13 @@ help` documents the commands.
   install's helper: `<space>: coordinator: claude hooks`), before the first line that is not a comment. `wsm ls` says `no id`, `invalid id`
   or `duplicate id (also <space>)` in NOTE, after the counts, and leaves STATUS alone. `wsm events
   ls [SPEC...]` is the event log of the space around `.` or of the spaces SPEC names.
-- **`space.yml`'s `access:`, `agents:`, `dispatch:`, `dispatcher:`, `approvals:`, `notify:` and `post_merge:`** are anfsd's
+- **`space.yml`'s `access:`, `agents:`, `dispatch:`, `dispatcher:`, `policy.approvals` (top-level `approvals:` before anfsd v0.8.1), `notify:` and `post_merge:`** are anfsd's
   ("Dispatch" below): what the space's dispatched agents may reach beyond their job, the roles it
   runs, which event starts which, whether anfsd dispatches the space at all (`dispatcher: anfsd`,
   the default, or `none`, for a space another tool dispatches), and who answers each step that
   lands a run's work (`approvals: {merge, install, push}: person|auto`; in force only once the
-  person accepts it at a terminal: no agent changes its own space's approvals), and which events
+  person accepts it at a terminal: no agent changes its own space's approvals; `policy.approvals`
+  since anfsd v0.8.1), and which events
   pop an OS notification (`notify: [TYPE...]`, default `[approval.requested]`, `[]` none;
   "Notifications" under "The bus"), and which source's suite anfsd runs on its main after main
   moves (`post_merge: {core: [packages/anfs/tests/all, ...]}`; "Dispatch"). wsm links the file (and a rule's `prompt_file:`, as any file) and neither reads nor checks
@@ -1440,11 +1456,11 @@ the caller's `container.yml` (`toolkit: read|write`, pcm above).
   `$ANFS_BIN_DIR` (never `PATH`); the rest is an argv, never a shell string or `eval`. Refused:
   `anfs rpc`, any tool's `implode`.
 - **A tool outside the toolkit, declared by its own package** (anfs-skck: stack/chorus for the
-  ui's Items pages): `meta: {rpc: {tool: chorus, read: [list, show, "project list"], write:
+  ui's Items pages): `meta: {rpc: {tool: chorus, read: [list, show, "store list"], write:
   [state, set]}}`. Only the package of that name may declare it, or the package that ships it
   (its ppm tracker records the link `.local/bin/<tool>`, which one package alone can own:
   stack/tailscale's `tsm`); stack/x cannot widen chorus, nor anyone a toolkit tool; installed (`installed` or `outdated`). Its verbs are explicit: the
-  verb is `run[1]` (a group's, `"project list"`, `run[1]` and `run[2]`) with no option before it,
+  verb is `run[1]` (a group's, `"store list"`, `run[1]` and `run[2]`) with no option before it,
   a read as declared (read grant) or a write (write grant only); anything else from that tool is
   `{"error":"refused: chorus <verb> is not in its package's meta.rpc"}` under either grant. The
   binary is still `$ANFS_BIN_DIR/<tool>`. The declarations are one `ppm list --meta rpc --json`,

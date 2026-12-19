@@ -245,3 +245,29 @@ remote_rev() { git -C "$T/remotes/$1.git" rev-parse "$2"; }
   [ "$rc" -eq 1 ]
   [[ "$REPLY" == fatal:* ]]
 }
+
+@test "id: .anfs/id on the default branch (origin/HEAD, else main); none 1, invalid 2; new writes once" {
+  git init -q -b main "$T/r"
+  git -C "$T/r" commit -q --allow-empty -m init
+  run anfs_repo_id "$T/r"
+  [ "$status" -eq 1 ] && [ -z "$output" ]
+  anfs_repo_id_new; local id="$REPLY"
+  [[ "$id" =~ ^[a-z2-7]{10}$ ]]
+  anfs_repo_id_write "$T/r" "$id"
+  run anfs_repo_id_write "$T/r" "abcdefghij"
+  [ "$status" -eq 2 ] && [ "$(cat "$T/r/.anfs/id")" = "$id" ]
+  # in the working tree only: not the repository's id yet
+  run anfs_repo_id "$T/r"
+  [ "$status" -eq 1 ]
+  anfs_repo_id_file "$T/r" && [ "$REPLY" = "$id" ]
+  git -C "$T/r" add .anfs/id && git -C "$T/r" commit -qm id
+  anfs_repo_id "$T/r" && [ "$REPLY" = "$id" ]
+  # read from the default branch, not the checkout
+  git -C "$T/r" checkout -qb work && git -C "$T/r" rm -q .anfs/id && git -C "$T/r" commit -qm gone
+  anfs_repo_id "$T/r" && [ "$REPLY" = "$id" ]
+  anfs_repo_default_branch "$T/r" && [ "$REPLY" = main ]
+  # invalid
+  git -C "$T/r" checkout -q main && printf 'Not-An-Id\n' > "$T/r/.anfs/id" && git -C "$T/r" commit -qam bad
+  run anfs_repo_id "$T/r"
+  [ "$status" -eq 2 ]
+}

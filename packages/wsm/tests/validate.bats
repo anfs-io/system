@@ -18,13 +18,16 @@ setup() {
   [ "$(yq -r '.type' "$SCHEMA")" = object ]
   run yq -r '.properties | to_entries | .[] | select(.value.title == null or .value.description == null) | .key' "$SCHEMA"
   [ "$status" -eq 0 ] && [ -z "$output" ]
-  for k in id repositories skills links containers machines coordinator anfs; do
+  for k in id repositories skills links containers machines coordinator anfs policy; do
     [ "$(yq -r ".properties.$k.title" "$SCHEMA")" != null ]
     [ "$(yq -r ".properties.$k[\"x-anfs-owner\"]" "$SCHEMA")" = null ]
   done
-  for k in access agents dispatch dispatcher approvals notify post_merge; do
+  for k in access agents dispatch dispatcher notify post_merge; do
     [ "$(yq -r ".properties.$k[\"x-anfs-owner\"]" "$SCHEMA")" = anfsd ]
   done
+  # approvals: moved into policy: (anfs-49apq), anfsd's there; the old key wsm warns about
+  [ "$(yq -r '.properties.policy.properties.approvals["x-anfs-owner"]' "$SCHEMA")" = anfsd ]
+  [ "$(yq -r '.properties.approvals["x-wsm-check"]' "$SCHEMA")" = policy ]
   for k in depends files; do
     [ "$(yq -r ".properties.$k.deprecated" "$SCHEMA")" = true ]
   done
@@ -62,7 +65,7 @@ machines: [debian-13]
 coordinator: {harness: claude, wake: [report.filed, "run.*"], window: 5s, arm: hooks}
 anfs: enabled
 dispatcher: anfsd
-approvals: {merge: person}
+policy: {approvals: {merge: person}, guard: block, governs: [core]}
 access: [{path: ~/x, mode: read}]
 agents: {maintainer: {harness: claude}}
 dispatch: [{name: a, on: {type: report.filed}, as: maintainer, prompt: hi}]
@@ -85,7 +88,7 @@ E
   run wsm validate acme/tech </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *$'acme/tech\terror\trepositories[0].url\tis required (What git clone takes (ssh or https; wsm repo ssh switches a GitHub clone to ssh))'* ]]
-  [[ "$output" == *$'acme/tech\terror\trepositories[1]\thas no key branch (it takes url, path)'* ]]
+  [[ "$output" == *$'acme/tech\terror\trepositories[1]\thas no key branch (it takes url, path, role)'* ]]
   [[ "$output" == *$'acme/tech\terror\tskills[1]\tis a number: it takes a string or a map (Agent skills installed into the space\'s directory, for this space only (wsm skill install))'* ]]
   [[ "$output" == *$'acme/tech\terror\tskills[2].repo\tis required'* ]]
   [[ "$output" != *"skills[0]"* ]]
@@ -148,7 +151,7 @@ E
   space_def acme tech <<'E'
 dispatcher: sometimes
 dispatch: {not: a list}
-approvals: {merge: maybe, other: x}
+policy: {approvals: {merge: maybe, other: x}}
 E
   run wsm validate acme/tech </dev/null
   [ "$status" -eq 0 ]

@@ -26,7 +26,7 @@ What to do for a goal.
 
 - [A home lab, or a cluster you have](guides/home-lab.md): pmm, pcm and cim, from an empty host
   to a converged site.
-- [Set up chorus for a project](guides/chorus.md): a docs repo, `chorus.yml`, items, and what
+- [Set up chorus for a project](guides/chorus.md): a docs store (a space's `role: docs`), items, and what
   agents see.
 - [Grafana on your tailnet](guides/grafana-on-the-tailnet.md): telemetry's Grafana at `/grafana`
   beside the ui, signed in by your tailnet identity.

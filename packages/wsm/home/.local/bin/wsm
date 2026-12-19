@@ -106,7 +106,7 @@ cli_cmd show "One space: its state, its space.yml, its skills and repositories
 One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
 its files and links, then each skill and repository it declares (as skill ls
 and repo ls list them), and its space.yml as written" --arg "space" \
-  --detail "space:Name status dir:Directory note id coordinator files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir]:Repositories space_yml:space.yml"
+  --detail "space:Name status dir:Directory note id coordinator files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir,role]:Repositories roles[role,repository,from]:Roles space_yml:space.yml"
 cli_cmd install "Link spaces and clone their repositories
 
 Link spaces into \$WSM_SPACES_HOME/<id> and clone their repositories,
@@ -132,7 +132,7 @@ cli_cmd "repo list" "Each repository under SPEC, and its git state
 
 Its URL is --json only (or --columns=repository,url)." --alias ls --arg "[spec]" --example "wsm repo ls lgat/" \
   --example "wsm repo ls --status=dirty,unpushed" \
-  --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir"
+  --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir :role"
 cli_cmd "repo install" "Clone the repositories installed spaces declare
 
 Clone what the installed spaces under SPEC declare and is missing, or
@@ -154,6 +154,36 @@ committed the version bumps) is pushed once more, once" \
   --opt "-n --dry-run: Say what would be pushed: the branch, its upstream, the commits" \
   --arg "[spec-or-repository...]" \
   --table "REPOSITORY:repository STATUS:status BRANCH:branch UPSTREAM:upstream :commits :error"
+cli_cmd "repo id" "A repository's id: .anfs/id on its default branch
+
+Each repository under SPEC, or the one REPOSITORY (as repo list names it),
+and its id: the file .anfs/id on its default branch, one line of 10 of
+a-z0-9, never changed (a docs store's index is named by it). STATUS ok, no
+id, uncommitted (in the working tree, not on the default branch yet),
+invalid id, duplicate id, not cloned" \
+  --opt "--new: Write an id into each clone named that has none (never changes one), to commit there" \
+  --arg "[spec|repository]" --example "wsm repo id anfs-dev/docs" --example "wsm repo id --new rws/docs" \
+  --table "REPOSITORY:repository STATUS:status ID:id :dir"
+cli_group role "What each repository is to its space: docs, register, reference, code
+
+A repositories entry's role: in space.yml: docs (the space's docs store),
+register (where it publishes notices), reference (read, never governed) or
+code (the default). docs and register are looked up the tree: a space with
+none asks its parent (the space above it), up to the top, whose register is
+its own docs when it declares none" --default list
+cli_cmd "role list" "Each space's docs and register, as the tree resolves them
+
+Each space under SPEC (none: every space the sources define), and the
+repository each role resolves to for it: FROM own (it declares it), the
+ancestor it came from, or default (register: the top's docs)" --alias ls --arg "[spec]" \
+  --example "wsm role ls anfs-dev" --example "wsm role ls --role=docs --json" \
+  --table "SPACE:space ROLE:role REPOSITORY:repository FROM:from :dir"
+cli_cmd "role show" "The repository a role resolves to for a space
+
+The repository <role> resolves to for SPACE (none: the space around .),
+where it came from (own, the ancestor's id, default) and its clone here
+(--json: space, role, repository, from, dir). 1 when nothing does" --arg "role" --arg "[space]" --example "wsm role show register lgat/technical" \
+  --detail "space:Name role repository from dir:Directory"
 cli_group skill "The agent skills the spaces declare
 
 The agent skills the spaces' space.yml files declare, installed into each space"
@@ -285,6 +315,12 @@ space is not linked.
   repositories:              # cloned into the space's directory
     - url: git@github.com:you/thing
       path: repos/thing      # optional: git's name for it
+      role: docs             # optional: docs, register, reference or
+                             # code (the default); docs and register are
+                             # found up the tree (wsm role ls)
+  policy:                    # what governs the space: guard (block, warn,
+    guard: block             # off), governs (repos beyond its tree, by
+    governs: [core]          # id), approvals (anfsd's)
   skills:                    # installed into the space's directory, for
                              # this space only
     - core/pmm-images        # a source's skill (psm's addresses): linked,
@@ -1235,6 +1271,98 @@ _in_repository() {
     [[ "$rel" == "$path" || "$rel" == "$path"/* ]] && return 0
   done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
   return 1
+}
+
+# --- Roles: what a repository is to its space (anfs-49apq) ------------------------------------
+#
+# A repositories entry's role: (space.schema.yml): docs (the space's docs store, chorus's), register
+# (where the space publishes notices and reads them), reference (read, never governed: a spec, a
+# vendored repo) or code (the default: what a docs store governs). Some roles are looked up the
+# tree (WSM_ROLES_UP): a space without one asks its parent, the nearest space whose id is a prefix
+# of its own (the directory above it in the tree), up to the top; at the top, register is the
+# top's docs when it declares none. A space never needs to know where it sits, only to ask.
+#   REPO_ROLE["<space id>/<path>"]   every repository's role, as declared (code when left out)
+#   ROLE_OWN["<space id>|<role>"]    the first repository of the space with that role (<space id>/<path>)
+
+WSM_ROLES="docs register reference code"
+WSM_ROLES_UP="docs register"
+declare -A REPO_ROLE=() ROLE_OWN=()
+ROLES_LOADED=false
+_roles_load() {
+  $ROLES_LOADED && return 0
+  ROLES_LOADED=true
+  _spaces_load
+  local id i url path role rid
+  local -a files=() ids=()
+  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+    [[ -f "${SPACE_DIR[$id]}/space.yml" ]] || continue
+    files+=("${SPACE_DIR[$id]}/space.yml") ids+=("$id")
+  done
+  [[ ${#files[@]} -gt 0 ]] || return 0
+  while IFS="$ANFS_US" read -r i url path role; do
+    [[ "$i" =~ ^[0-9]+$ ]] || continue
+    id="${ids[$i]:-}"
+    [[ -n "$id" && -n "$url$path" ]] || continue
+    [[ -n "$path" ]] || { anfs_repo_name_reply "$url"; path="$REPLY"; }
+    while [[ "$path" == */ ]]; do path="${path%/}"; done
+    [[ -n "$path" ]] || continue
+    rid="$id/$path"
+    [[ -n "$role" ]] || role=code
+    REPO_ROLE[$rid]="$role"
+    [[ -n "${ROLE_OWN["$id|$role"]:-}" ]] || ROLE_OWN["$id|$role"]="$rid"
+  done < <(WSM_SEP="$ANFS_US" yq -r '.repositories[]? | select(tag == "!!map") |
+      [fileIndex, (.url // "" | tostring), (.path // "" | tostring), (.role // "" | tostring)] | join(strenv(WSM_SEP))' "${files[@]}" 2>/dev/null)
+}
+
+# The parent of space <id> (the nearest space whose id is a proper prefix of its own), into REPLY;
+# 1 at the top
+_space_parent() {
+  local p="$1"
+  REPLY=""
+  while [[ "$p" == */* ]]; do
+    p="${p%/*}"
+    if [[ -n "${SPACE_DIR[$p]:-}" ]]; then REPLY="$p"; return 0; fi
+  done
+  return 1
+}
+
+# What <role> resolves to for space <id>, into REPLY (a repository id, <space>/<path>; empty: none)
+# and ROLE_FROM: own (the space declares it), the ancestor's id it came from, or default (register:
+# the top's docs). After _roles_load
+ROLE_FROM=""
+_role_of() {
+  local id="$1" role="$2" s="$1" top
+  REPLY="" ROLE_FROM=""
+  while :; do
+    if [[ -n "${ROLE_OWN["$s|$role"]:-}" ]]; then
+      REPLY="${ROLE_OWN["$s|$role"]}"
+      if [[ "$s" == "$id" ]]; then ROLE_FROM=own; else ROLE_FROM="$s"; fi
+      return 0
+    fi
+    [[ " $WSM_ROLES_UP " == *" $role "* ]] || return 0
+    top="$s"
+    _space_parent "$s" || break
+    s="$REPLY"
+  done
+  REPLY=""
+  if [[ "$role" == register && -n "${ROLE_OWN["$top|docs"]:-}" ]]; then
+    REPLY="${ROLE_OWN["$top|docs"]}" ROLE_FROM=default
+  fi
+  return 0
+}
+
+# A role's rows for space <id> (each of WSM_ROLES_UP), onto ROWS: space role repository from dir
+_role_rows() {
+  local id="$1" role d rid space path
+  for role in $WSM_ROLES_UP; do
+    _role_of "$id" "$role"
+    rid="$REPLY" d=""
+    if [[ -n "$rid" ]] && _repo_split "$rid" && [[ -n "${INSTALLED[$REPO_SPACE]:-}" ]]; then
+      _home_of "$REPO_SPACE"
+      [[ ! -d "$REPLY/$REPO_PATH" ]] || d="$REPLY/$REPO_PATH"
+    fi
+    _row "$id" "$role" "$rid" "$ROLE_FROM" "$d"
+  done
 }
 
 # --- The manifest: links:, files: and skills: -------------------------------------------------
@@ -2675,6 +2803,17 @@ cmd_validate() {
       _repo_invalid "$id" "$path"
       [[ -z "$REPLY" ]] || _val_add "$id" error repositories "invalid repository $id/$path: $REPLY" "${SCH_DESC[repositories]:-}"
     done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
+    # one YAML document (anfs-a14pw), and approvals: moved into policy: (anfs-49apq)
+    local nd ap
+    nd=$(yq '[document_index] | .[]' "${SPACE_DIR[$id]}/space.yml" 2>/dev/null | sort -u | grep -c . || true)
+    if [[ "${nd:-0}" -gt 1 ]]; then
+      _val_add "$id" warning space.yml "is $nd YAML documents (a --- inside it): a reader of one sees only the first; make it one" ""
+    fi
+    ap=$(yq ea '. as $d ireduce ({}; . * ($d // {})) | [(.approvals != null), (.policy.approvals != null)] | join(" ")' "${SPACE_DIR[$id]}/space.yml" 2>/dev/null) || ap=""
+    case "$ap" in
+      "true true") _val_add "$id" warning approvals "approvals: and policy.approvals: are both here: policy's is read; remove this one" "${SCH_DESC[policy.approvals]:-}" ;;
+      "true false") _val_add "$id" warning approvals "approvals: moved into policy: (policy: {approvals: ...}); read here for now" "${SCH_DESC[policy.approvals]:-}" ;;
+    esac
     # coordinator: and anfs:, as wsm install and ls warn
     _coord_parse "${CO_JSON[$id]:-}"
     [[ -z "$CO_WARN" ]] || _val_add "$id" warning coordinator "$CO_WARN" "${SCH_DESC[coordinator]:-}"
@@ -3227,9 +3366,18 @@ cmd_show() {
       [[ -z "$a" ]] || anfs_entry skills "$a" "$b" status="$b" repo="$c" name="$e"
     done <<< "$ROWS"
     ROWS=""
+    _roles_load
     _repo_rows "$id"
-    while IFS="$sep" read -r a b c d e f g; do
-      [[ -z "$a" ]] || anfs_entry repos "$a" "$b" status="$b" url="$c" ahead="$d" path="$f" dir="$g"
+    while IFS="$sep" read -r a b c d e f g h; do
+      [[ -n "$a" ]] || continue
+      e="$b"
+      [[ "$h" == code ]] || e+=", $h"
+      anfs_entry repos "$a" "$e" status="$b" url="$c" ahead="$d" path="$f" dir="$g" role="$h"
+    done <<< "$ROWS"
+    ROWS=""
+    _role_rows "$id"
+    while IFS="$sep" read -r a b c d e; do
+      [[ -z "$c" ]] || anfs_entry roles "$b" "$c${d:+  ($d)}" role="$b" repository="$c" from="$d"
     done <<< "$ROWS"
     anfs_block space_yml "$(cat -- "${SPACE_DIR[$id]}/space.yml")"
   fi
@@ -3246,11 +3394,140 @@ cmd_repo_list() {
   _root_load
   [[ -z "$spec" ]] || _spec_parse "$spec"
   _state_load false
+  _roles_load
   for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
     [[ -z "$spec" ]] || _spec_match "$id" || continue
     _repo_rows "$id"
   done
   printf '%s' "$ROWS" | anfs_table
+}
+
+# `wsm role ls [SPEC]`: each space's docs and register, as the tree resolves them
+cmd_role_list() {
+  local spec="${1:-}" id
+  ROWS=""
+  [[ -z "$spec" ]] || _spec_ok "$spec"
+  _require_yq
+  _spaces_load
+  _root_load
+  [[ -z "$spec" ]] || _spec_parse "$spec"
+  _state_load false
+  _roles_load
+  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+    [[ -z "$spec" ]] || _spec_match "$id" || continue
+    _role_rows "$id"
+  done
+  printf '%s' "$ROWS" | anfs_table
+}
+
+# `wsm role show ROLE [SPACE]`: the repository it resolves to for the space, and from where
+cmd_role_show() {
+  local role="$1" spec="${2:-}" id d=""
+  [[ " $WSM_ROLES " == *" $role "* ]] || cli_usage_err "$role is not a role (${WSM_ROLES// /, })"
+  if [[ -z "$spec" ]]; then
+    anfs_events_space_at "$PWD" && [[ -n "$ANFS_EV_SPATH" ]] || fail "$EX_NOTFOUND" "not inside a space: wsm role show $role <space>"
+    spec="$ANFS_EV_SPATH"
+  fi
+  _spec_ok "$spec"
+  [[ "$spec" != */ ]] || usage_err "role show takes one space, not a prefix: $spec (wsm role ls $spec)"
+  _require_yq
+  _spaces_load
+  _root_load
+  _specs_expand "$spec"
+  id="${EXPANDED[0]}"
+  _state_load false
+  _roles_load
+  _role_of "$id" "$role"
+  [[ -n "$REPLY" ]] || anfs_fail_next "$EX_NOTFOUND" "wsm role ls $id" "$id: no $role, here or above it"
+  local rid="$REPLY"
+  if _repo_split "$rid" && [[ -n "${INSTALLED[$REPO_SPACE]:-}" ]]; then
+    _home_of "$REPO_SPACE"
+    [[ ! -d "$REPLY/$REPO_PATH" ]] || d="$REPLY/$REPO_PATH"
+  fi
+  anfs_field space "$id"
+  anfs_field role "$role"
+  anfs_field repository "$rid"
+  anfs_field from "${ROLE_FROM:-own}"
+  anfs_field dir "$d"
+  anfs_detail
+}
+
+# `wsm repo id [SPEC|REPOSITORY] [--new]`: each repository's id (lib/anfs/repo.sh's anfs_repo_id: the
+# one place a repository's id is read), or one written where a clone has none
+cmd_repo_id() {
+  local arg="${1:-}" new=${CLI_OPT[new]:-false} id url path ref rid d status rc rows="" failed=false
+  local -a rids=() dirs=()
+  local -A seen=() owners=()
+  ! $new || [[ -n "$arg" ]] || cli_usage_err "--new needs a SPEC or REPOSITORY: wsm repo id --new <repository>"
+  [[ -z "$arg" ]] || _spec_ok "$arg"
+  _require_yq
+  _spaces_load
+  _root_load
+  _state_load false
+  local any=false
+  if [[ -n "$arg" ]]; then
+    _spec_parse "$arg"
+    for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do _spec_match "$id" && { any=true; break; }; done
+  fi
+  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+    while IFS= read -r url && IFS= read -r path && IFS= read -r ref; do
+      [[ -n "$path" ]] || continue
+      rid="$id/$path"
+      if [[ -n "$arg" ]]; then
+        if $any; then _spec_match "$id" || continue
+        else [[ "$rid" == "$arg" ]] || continue; fi
+      fi
+      [[ -z "${seen[$rid]:-}" ]] || continue
+      seen[$rid]=1
+      d=""
+      if [[ -n "${INSTALLED[$id]:-}" ]]; then _home_of "$id"; [[ ! -e "$REPLY/$path/.git" ]] || d="$REPLY/$path"; fi
+      rids+=("$rid") dirs+=("$d")
+    done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
+  done
+  [[ -z "$arg" || ${#rids[@]} -gt 0 ]] || anfs_fail_next "$EX_NOTFOUND" "wsm repo ls" "no space or repository '$arg'"
+  # every id there is, for duplicates (each clone once)
+  local -a ids=() sts=()
+  local i
+  for i in "${!rids[@]}"; do
+    d="${dirs[$i]}" rc=0
+    if [[ -z "$d" ]]; then ids+=(""); sts+=("not cloned"); continue; fi
+    anfs_repo_id "$d" || rc=$?
+    case $rc in
+      0) ids+=("$REPLY"); sts+=(ok); owners[$REPLY]+="${rids[$i]}"$'\n' ;;
+      2) ids+=("$REPLY"); sts+=("invalid id") ;;
+      *) if anfs_repo_id_file "$d"; then ids+=("$REPLY"); sts+=(uncommitted); owners[$REPLY]+="${rids[$i]}"$'\n'
+         else ids+=(""); sts+=("no id"); fi ;;
+    esac
+  done
+  local -a notes=()
+  for i in "${!rids[@]}"; do
+    status="${sts[$i]}" d="${dirs[$i]}"
+    if $new; then
+      case "$status" in
+        "no id")
+          while :; do anfs_repo_id_new; [[ -n "${owners[$REPLY]:-}" ]] || break; done
+          if anfs_repo_id_write "$d" "$REPLY"; then
+            ids[i]="$REPLY" status=new owners[$REPLY]="${rids[$i]}"$'\n'
+            notes+=("commit it in $(_display "$d"): git add $ANFS_REPO_ID_FILE && git commit --only -- $ANFS_REPO_ID_FILE")
+          else
+            status="not written" failed=true
+            warn "${rids[$i]}: could not write $(_display "$d/$ANFS_REPO_ID_FILE")"
+          fi ;;
+        ok|uncommitted) status=kept ;;
+        *) failed=true ;;
+      esac
+    elif [[ "$status" == ok && -n "${ids[$i]}" ]]; then
+      local o other=""
+      while IFS= read -r o; do [[ -z "$o" || "$o" == "${rids[$i]}" ]] || other+="${other:+, }$o"; done <<< "${owners[${ids[$i]}]}"
+      [[ -z "$other" ]] || status="duplicate id (also $other)"
+    fi
+    rows+=$(anfs_row "${rids[$i]}" "$status" "${ids[$i]}" "$d")$'\n'
+  done
+  printf '%s' "$rows" | anfs_table
+  if ! anfs_json_on; then
+    for i in ${notes[@]+"${!notes[@]}"}; do printf '%s\n' "${notes[$i]}"; done
+  fi
+  ! $failed
 }
 
 # Space <id>'s repositories as repo ls lists them, onto ROWS (after _state_load)
@@ -3271,7 +3548,7 @@ _repo_rows() {
       [[ "$state" != local ]] || state="not a repo"
       ahead=$(anfs_repo_ahead "$d")
     fi
-    _row "$id/$path" "$state" "$url" "$ahead" "$id" "$path" "$d"
+    _row "$id/$path" "$state" "$url" "$ahead" "$id" "$path" "$d" "${REPO_ROLE["$id/$path"]:-code}"
   done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
 }
 

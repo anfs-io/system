@@ -159,3 +159,13 @@ emit_at() {
   wait "$bgpid"
   [[ "$(cat "$BATS_TEST_TMPDIR/bg")" == *$'report.closed\tr-2\tacme/main/tech'* ]]
 }
+
+@test "wsm id --new: a file that starts with --- stays one YAML document, the id after it (anfs-a14pw)" {
+  NOID=1 space_def acme dashed <<<$'---\nrepositories: []'
+  run wsm id --new acme/dashed
+  [ "$status" -eq 0 ]
+  [ "$(sed -n 1p "$SD/dashed/space.yml")" = "---" ]
+  [[ "$(sed -n 2p "$SD/dashed/space.yml")" =~ ^id:\ [a-z2-7]{10} ]]
+  [ "$(yq ea '[.] | length' "$SD/dashed/space.yml" | tail -1)" = 1 ]
+  [ "$(yq -r '.repositories | length' "$SD/dashed/space.yml")" = 0 ]
+}

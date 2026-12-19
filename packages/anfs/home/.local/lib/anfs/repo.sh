@@ -259,6 +259,85 @@ anfs_repo_ssh() {
   printf '%s\n' "$new"
 }
 
+# --- A repository's id (anfs-49apq; where it lives is anfs-w3tnj's open question) -----------------
+#
+# Every tool gets a repository's id from anfs_repo_id and nowhere else, so where an id lives is
+# decided here alone (anfs-w3tnj weighs the root commit against a file). Today it is a file,
+# .anfs/id at the repository's root: one line, 10 of a-z0-9 (a space id's shape), read from the
+# default branch (origin/HEAD, else main, else master), so every branch and worktree of a clone
+# has the one id, and an id not yet committed is not one. A docs store carries one (its index is
+# named by it); other repositories may.
+
+ANFS_REPO_ID_FILE=.anfs/id
+
+# The default branch of the clone at <dir> into REPLY: origin/HEAD's, else main, else master; 1
+# when it has none of them
+anfs_repo_default_branch() {
+  local ref
+  REPLY=""
+  if ref=$(git -C "$1" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null) && [[ -n "$ref" ]]; then
+    REPLY="${ref#origin/}"
+    return 0
+  fi
+  for ref in main master; do
+    if git -C "$1" show-ref -q --verify "refs/heads/$ref" 2>/dev/null ||
+       git -C "$1" show-ref -q --verify "refs/remotes/origin/$ref" 2>/dev/null; then
+      REPLY="$ref"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# The id of the repository at <dir> into REPLY. 0 an id; 1 none (no id on its default branch, or
+# not a clone); 2 a value that is not one (REPLY holds it). One git
+anfs_repo_id() {
+  local dir="$1" b out
+  REPLY=""
+  anfs_repo_default_branch "$dir" || return 1
+  b="$REPLY" REPLY=""
+  out=$(git -C "$dir" show "$b:$ANFS_REPO_ID_FILE" 2>/dev/null) ||
+    out=$(git -C "$dir" show "origin/$b:$ANFS_REPO_ID_FILE" 2>/dev/null) || return 1
+  out="${out%%$'\n'*}"
+  out="${out//[[:space:]]/}"
+  REPLY="$out"
+  [[ -n "$REPLY" ]] || return 1
+  [[ "$REPLY" =~ ^[a-z0-9]{10}$ ]] && return 0
+  return 2
+}
+
+# The id in the working tree of the clone at <dir> (committed or not) into REPLY; 1 when there is
+# no file
+anfs_repo_id_file() {
+  local line=""
+  REPLY=""
+  [[ -f "$1/$ANFS_REPO_ID_FILE" ]] || return 1
+  { IFS= read -r line < "$1/$ANFS_REPO_ID_FILE"; } 2>/dev/null || true
+  REPLY="${line//[[:space:]]/}"
+}
+
+# A new id, into REPLY (as a space's: 10 of a-z and 2-7)
+anfs_repo_id_new() {
+  local a=abcdefghijklmnopqrstuvwxyz234567 i
+  REPLY=""
+  for (( i = 0; i < 10; i++ )); do REPLY+="${a:$(( ${SRANDOM:-$RANDOM} % 32 )):1}"; done
+}
+
+# Write <id> as the id of the clone at <dir> (its working tree's .anfs/id, for the person to
+# commit), atomically. 2 when the working tree has one already (REPLY holds it: never changed); 1
+# on a failure or when <dir> is not a clone
+anfs_repo_id_write() {
+  local dir="$1" id="$2" f tmp
+  [[ -e "$dir/.git" ]] || return 1
+  [[ "$id" =~ ^[a-z0-9]{10}$ ]] || return 1
+  if anfs_repo_id_file "$dir"; then return 2; fi
+  f="$dir/$ANFS_REPO_ID_FILE"
+  mkdir -p -- "${f%/*}" || return 1
+  tmp=$(mktemp "${f%/*}/.id.XXXXXX") || return 1
+  { printf '%s\n' "$id" > "$tmp" && mv -f -- "$tmp" "$f"; } || { rm -f -- "$tmp"; return 1; }
+  REPLY="$id"
+}
+
 # --- push, the command: `anfs src push` and `wsm repo push` ----------------------------------------
 
 # `<tool> ... push [name...] [--all] [-n]`. The caller fills ANFS_PUSH_IDS (every repo it has, in
