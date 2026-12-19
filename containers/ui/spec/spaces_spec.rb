@@ -264,8 +264,9 @@ RSpec.describe "Spaces" do
       get "/spaces/lgat/next"
 
       policy = page[%r{<section class="space-policy.*?</section>}m]
-      expect(policy).to include(">Guard<", ">block</code>", 'href="/spaces/lgat#space-yml-L7"', "lgat, line 7",
-                                ">Governs<", ">lgat/admin</code>", 'href="#space-yml-L5"', "this space, line 5",
+      expect(policy).to include(">Guard<", ">block</code>", 'href="/spaces/lgat#space-yml-L7" data-turbo="false"',
+                                "lgat, line 7", ">Governs<", ">lgat/admin</code>",
+                                'href="#space-yml-L5" data-turbo="false"', "this space, line 5",
                                 "Approvals: merge", "default")
       expect(page).to include('id="space-yml-L5"', "governs: [lgat/admin]")
     end

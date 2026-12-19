@@ -313,6 +313,10 @@ module Views
       "notices.demand" => "The spaces this space may name Responsible or Consulted on a notice"
     }.freeze
 
+    # A line's link is the browser's, not Turbo's: only its own navigation marks the line :target and
+    # opens the space.yml it is in (a Turbo visit does neither)
+    NATIVE = { turbo: "false" }.freeze
+
     def initialize(space:)
       @space = space
     end
@@ -349,7 +353,7 @@ module Views
     def from(row)
       span(class: "text-xs text-muted-foreground") do
         case row["from"].to_s
-        when "own" then a(href: "##{SpacePage.line_anchor(row["line"])}") { line_text("this space", row) }
+        when "own" then a(href: "##{SpacePage.line_anchor(row["line"])}", data: NATIVE) { line_text("this space", row) }
         when "default", "" then plain "default"
         else ancestor(row)
         end
@@ -360,7 +364,7 @@ module Views
       space = row["space"].to_s
       base = context[:app]&.space_path(space) || "#{Spaces::PATH}/#{space}"
       plain "from "
-      a(href: "#{base}##{SpacePage.line_anchor(row["line"])}") { line_text(space, row) }
+      a(href: "#{base}##{SpacePage.line_anchor(row["line"])}", data: NATIVE) { line_text(space, row) }
     end
 
     def line_text(label, row) = row["line"].to_s.empty? ? label : "#{label}, line #{row["line"]}"
