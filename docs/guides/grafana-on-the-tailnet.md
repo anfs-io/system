@@ -72,6 +72,22 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/grafana/api/user 
 
 Open `$U/` in a browser on the tailnet: Grafana's home, your avatar top right.
 
+## 4. Show this machine (optional)
+
+Grafana holds only telemetry's own metrics until something sends it more. To see this Mac's CPU,
+memory, disk and network in Site / Node Exporter Full:
+
+```sh
+ppm install stack/node-exporter      # node_exporter on 127.0.0.1:9100, a launchd agent
+echo TELEMETRY_SCRAPE_HOST=true >> ~/.config/pcm/containers/telemetry/local.env
+pcm up telemetry
+curl -s http://127.0.0.1:8428/api/v1/query --data-urlencode 'query=up{job="host-node"}'   # 1
+```
+
+Pick the job `host-node` in the dashboard. The dashboard is written for Linux: on a Mac some
+panels stay empty (the memory ones read Linux's names). Telemetry's README, "This machine", has
+the settings.
+
 ## What it trusts
 
 Grafana believes the header only from `127.0.0.1` and its own container address (where podman's
