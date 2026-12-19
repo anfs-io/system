@@ -30,8 +30,9 @@ copies nothing. A tool's built-in help is the other reference: `<tool> help`, `<
 | `fedora-44-netinst` | [images/fedora-44-netinst](../../images/fedora-44-netinst/README.md) | Fedora 44 from the netinst ISO |
 
 The tools' own skills are in [skills/](../../skills): `pcm-containers`, `pmm-images`,
-`anfs-bug-report`, `anfs-interactions`, `anfs-tool`, and `anfs-ui-page` (a page of the
-ui, linked by stack's `chorus` stack, which runs the ui).
+`anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page` (a page of the
+ui) and `orient` (learning a space chorus manages: its store, the stores above it, then
+search), the last two linked by stack's `chorus` stack.
 ## The stack source
 
 [anfs-io/stack](https://github.com/anfs-io/stack) groups its packages by category:

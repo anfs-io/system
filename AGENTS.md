@@ -1551,7 +1551,7 @@ This repo (`core/`) contains:
   user`), the round trips and the test boxes are the anfs-dev source's
   (`anfs-io/dev-anfs`), not here. `anfs work` (jobs in their own worktrees) is core/anfs's: a
   dispatch rule's `job:` needs it on every host that runs anfsd (anfs-7834)
-- `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
+- `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `orient`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
 - `isos/isos.yml` — the ISOs the base images install from: the catalog entries their `image.yml`
   names by id, each with a pinned sha256 (`iso pull`)
 - `images/` — the base VM images (`debian-13`, `fedora-44`), each with its answer file,
