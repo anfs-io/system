@@ -156,11 +156,11 @@ module Views
 
     TONE_TEXT = { warn: "text-warning", bad: "text-destructive" }.freeze
 
-    # tailnet, hosts: the phone section's (Views::Phone)
-    def initialize(store:, plugin_failures: [], tailnet: nil, hosts: [])
+    # tailnet, hosts: the phone section's (Views::Phone); hub: the Resource hub's sections
+    def initialize(store:, plugin_failures: [], tailnet: nil, hosts: [], hub: [])
       @store = store
       @plugin_failures = plugin_failures
-      @phone = Phone.new(tailnet:, hosts:)
+      @entries = [Phone.new(tailnet:, hosts:), Resources::Entry.new(hub:)]
     end
 
     def view_template
@@ -171,7 +171,7 @@ module Views
           Anfs::KINDS.each_value { |kind| tile(kind, @store[kind.key]) }
         end
         # the phone's QR code, and the Resource hub (a phone's way to it: anfs-nqwgb 6)
-        [@phone, Resources::Entry.new].each { render it }
+        @entries.each { render it }
         h2(class: "mb-2 text-sm font-semibold") { "Sources and what they provide" }
         matrix
       end

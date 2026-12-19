@@ -199,10 +199,13 @@ class App < Roda
     # The Resource hub: core's docs (anfs-nqwgb 6); nil, a 404, for a document docs/ does not hold
     r.on "resources" do
       r.get(true) { layout(Views::Resources::TITLE, "resources", Views::Resources::Index.new(resources:), stream: false) }
+      # a document, else a section of the contents (its home page: anfs-a4jut)
       r.get(:doc) do |slug|
-        next unless (doc = resources[slug])
-
-        layout(doc.title, "resources", Views::Resources::Page.new(resources:, doc:), stream: false)
+        if (doc = resources[slug])
+          layout(doc.title, "resources", Views::Resources::Page.new(resources:, doc:), stream: false)
+        elsif (section = resources.section(slug))
+          layout(section.title, "resources", Views::Resources::SectionPage.new(resources:, section:), stream: false)
+        end
       end
     end
 
@@ -297,7 +300,7 @@ class App < Roda
     Watch.new("system", [*Anfs::KINDS.keys, Anfs::Tailnet::KEY],
               lambda {
                 Views::System.new(store:, plugin_failures: plugins.failures, tailnet: tailnet.current,
-                                  hosts: opts.fetch(:hosts, HOSTS))
+                                  hosts: opts.fetch(:hosts, HOSTS), hub: resources.contents)
               })
   end
 
@@ -422,9 +425,11 @@ class App < Roda
     nonce = SecureRandom.base64(16)
     content_security_policy.add_style_src(:self, [:nonce, nonce])
     content_security_policy.add_script_src(:self, [:nonce, nonce]) # the import map (Anfs::Assets)
-    Views::Layout.new(title:, show:, nonce:, content:, bus:, nav: Views::PluginNav.new(plugins:, path: request.path),
-                      query: request.query_string, stale: opts[:stale]&.message, stream:)
+    Views::Layout.new(title:, show:, nonce:, content:, bus:, nav: plugin_nav, query: request.query_string,
+                      stale: opts[:stale]&.message, stream:, hub: resources.contents)
   end
+
+  def plugin_nav = Views::PluginNav.new(plugins:, path: request.path)
 
   # Runs the action a row offers, and only that: the verb and subject must be
   # what the kind says can be done to a row it currently lists. Same origin, local (or remote actions

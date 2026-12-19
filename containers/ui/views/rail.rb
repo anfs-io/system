@@ -36,16 +36,18 @@ module Views
     Section = Data.define(:key, :label, :entries)
 
     # The rail's entries, and which is current. nav: PluginNav (the plugins' entries, the request's
-    # path); show: the page's `show` (Layout)
+    # path); show: the page's `show` (Layout); hub: the Resource hub's sections, its children
+    # (Anfs::Resources#contents, anfs-a4jut: one level, as Items has Board and the rest)
     class Menu
       attr_reader :home, :sections, :foot
 
-      def initialize(nav:, show:)
+      def initialize(nav:, show:, hub: [])
         @show = show.to_s
         @path = nav.path
         @home = Entry.new(label: "Home", href: "/", key: "overview", icon: :home)
         @sections = build(nav.entries)
-        @foot = [Entry.new(label: Resources::TITLE, href: Anfs::Resources.path, key: "resources", icon: :resources)]
+        @foot = [Entry.new(label: Resources::TITLE, href: Anfs::Resources.path, key: "resources", icon: :resources,
+                           children: hub.map { Entry.new(label: it.title, href: Anfs::Resources.path(it.key)) })]
       end
 
       def entries = [home, *sections.flat_map(&:entries), *foot]

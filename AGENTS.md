@@ -56,7 +56,9 @@ project's BACKLOG (what you asked, what was missing), then fall back to your own
 - **`docs/`** (this repo) is for **consumers**, the people who use the toolkit: how it works now,
   what they are looking at, how to get it working. Always current. Markdown and Mermaid, by
   category (`architecture/`, `concepts/`, `guides/`, `reference/`); the README's table of contents
-  points into it. No history, no "we tried", no item ids in the prose. Guides are consumers' use
+  points into it, and is the ui's: its `##` sections are the Resource hub's sections in the rail
+  (in its order, each a list of `- [Title](dir/page.md): what it is`), so every page must be
+  reached from it (a section's own README.md counts; the ui's `spec/resources_spec.rb` checks). No history, no "we tried", no item ids in the prose. Guides are consumers' use
   cases, never how to build. Architecture goes only as deep as a consumer needs to understand what
   runs. A tool's reference stays in its package's README (core's and stack's); `docs/` links to it
   and never copies it.

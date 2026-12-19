@@ -59,8 +59,11 @@ module Views
     # nav: the plugins' places and assets (PluginNav); bus: the bus's state (its dot in the top bar);
     # query: the page's query string, which its event stream renders with (a list's page and filter);
     # stale: what to say when the code on disk is not what is running (Anfs::Stale), else nil; stream:
-    # false, no event stream (a page nothing changes: the Resource hub's)
-    def initialize(title:, show:, nonce:, content:, nav: PluginNav.new, bus: nil, query: "", stale: nil, stream: true) # rubocop:disable Metrics/ParameterLists
+    # false, no event stream (a page nothing changes: the Resource hub's); hub: the Resource hub's
+    # sections (the rail's children of it)
+    def initialize(title:, show:, nonce:, content:, nav: PluginNav.new, bus: nil, query: "", stale: nil, stream: true, # rubocop:disable Metrics/ParameterLists
+                   hub: [])
+      @hub = hub
       @stale = stale
       @stream = stream
       @title = title
@@ -149,6 +152,11 @@ module Views
     end
 
     def asset(url) = Anfs::Assets.path(url, @nav.asset_roots)
+  end
+
+  # The page as a web app
+  class Layout
+    private
 
     # Installed on a phone's home screen: its name, icons, a standalone window, the bar's colour
     def web_app
@@ -360,7 +368,7 @@ module Views
     end
 
     # The rail: the places in sections, a menu on hover or focus (Views::Rail)
-    def rail = render(Rail.new(menu: Rail::Menu.new(nav: @nav, show: @show)))
+    def rail = render(Rail.new(menu: Rail::Menu.new(nav: @nav, show: @show, hub: @hub)))
   end
 
   # ruby_ui's DropdownMenuContent without its style attribute (the CSP allows no inline style; the

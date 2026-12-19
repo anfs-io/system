@@ -115,6 +115,40 @@ RSpec.describe App do
       expect(body[%r{<div class="rail-foot".*?</div>}m]).to include('aria-current="page"')
     end
 
+    it "has the contents' sections as Resource hub's children in the rail, one level, the current one marked " \
+       "(anfs-a4jut)" do
+      get "/resources/guides/start"
+
+      foot = last_response.body[%r{<div class="rail-foot".*?</nav>}m]
+      link = /<a href="([^"]+)" class="rail-link"[^>]*data-depth="(\d)"[^>]*>.*?"rail-label">([^<]+)/m
+      expect(foot.scan(link)).to eq([["/resources/architecture", "1", "Architecture"],
+                                     ["/resources/guides", "1", "Guides"], ["/resources/reference", "1", "Reference"]])
+      expect(foot).to include('<li class="rail-item" data-open="" data-tree="" data-current="branch">',
+                              '<a href="/resources/guides" class="rail-link" aria-current="page" data-depth="1">')
+      expect(foot).not_to include("/resources/guides/start", "Elsewhere")
+    end
+
+    it "renders a section's home page from README.md when its directory has no README.md of its own" do
+      get "/resources/architecture"
+
+      expect(last_response).to be_ok
+      body = last_response.body
+      expect(body).to include("<h1>Architecture</h1>", "How the pieces fit.", 'href="/resources/architecture/overview"',
+                              "<code>the bus</code>", 'href="https://github.com/acme/system/blob/main/docs/README.md"')
+      expect(body[%r{<nav[^>]*class="crumbs.*?</nav>}m]).to include('href="/resources"', "Resource hub")
+      expect(body.scan("<h1").size).to eq(1)
+
+      get "/resources/reference"
+      expect(last_response.body).to include("<h1>Reference</h1>", "Every tool")
+    end
+
+    it "puts a document under its section in the crumbs" do
+      get "/resources/architecture/overview"
+
+      crumbs = last_response.body[%r{<nav[^>]*class="crumbs.*?</nav>}m]
+      expect(crumbs).to include('href="/resources/architecture"', ">Architecture<")
+    end
+
     it "renders a document: crumbs, its title, its links rewritten, its anchors, On GitHub, a diagram" do
       get "/resources/guides/start"
 
@@ -130,7 +164,8 @@ RSpec.describe App do
     end
 
     it "answers 404 for a document it does not hold, and for a path out of docs/" do
-      %w[/resources/guides/missing /resources/../app.rb /resources/guides/start.md /resources/%2e%2e/x].each do |path|
+      %w[/resources/guides/missing /resources/elsewhere /resources/../app.rb /resources/guides/start.md
+         /resources/%2e%2e/x].each do |path|
         get path
         expect(last_response.status).to eq(404), path
       end
@@ -141,6 +176,9 @@ RSpec.describe App do
 
       body = last_response.body
       expect(body).to include('id="resources-link"', '<a href="/resources">core&#39;s documentation</a>')
+      expect(body[%r{<section id="resources-link".*?</section>}m].scan(/href="([^"]+)"/).flatten).to eq(
+        %w[/resources /resources/architecture /resources/guides /resources/reference]
+      )
       expect(body[%r{<header class="site-nav.*?</header>}m]).to include('href="/resources"')
     end
   end

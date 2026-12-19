@@ -39,7 +39,12 @@ module Views
     end
 
     # The hub on System: the rail's foot on a desktop; on a phone, here (the System tab)
+    # and its sections (hub: Anfs::Resources#contents), as the rail has them
     class Entry < Phlex::HTML
+      def initialize(hub: [])
+        @hub = hub
+      end
+
       def view_template
         section(id: "resources-link", class: "mb-7", aria_labelledby: "resources-link-h") do
           h2(id: "resources-link-h", class: "mb-2 text-sm font-semibold") { TITLE }
@@ -47,6 +52,17 @@ module Views
             a(href: Anfs::Resources.path) { "core's documentation" }
             plain ": how anfs works, its concepts, guides and the reference, as installed."
           end
+          sections
+        end
+      end
+
+      private
+
+      def sections
+        return if @hub.empty?
+
+        ul(class: "resource-sections m-0 mt-2 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-sm") do
+          @hub.each { |section| li { a(href: Anfs::Resources.path(section.key), class: "pointer-coarse:py-2.5") { section.title } } }
         end
       end
     end
@@ -106,6 +122,28 @@ module Views
       end
     end
 
+    # /resources/<section>: a section of the contents (anfs-a4jut) whose directory has no README.md
+    # of its own: its heading, and its text in README.md (the intro, its pages with what each is)
+    class SectionPage < Phlex::HTML
+      def initialize(resources:, section:)
+        @resources = resources
+        @section = section
+      end
+
+      def view_template
+        article(id: "resource", class: "resources mx-auto max-w-3xl") do
+          render Crumbs.new(trail: [[TITLE, Anfs::Resources.path], [@section.title, nil]])
+          header(class: "page-head") do
+            h1 { @section.title }
+            origin = @resources.origin
+            render OnWeb.new(url: origin&.url("#{Anfs::Resources::IN_SOURCE}/README.md"), label: origin&.label)
+          end
+          render Markdown.new(@section.text, class_name: "markdown resource-doc resource-section",
+                                             links: ->(href) { @resources.href(href, from: "README.md") })
+        end
+      end
+    end
+
     # /resources/<slug>: one document
     class Page < Phlex::HTML
       def initialize(resources:, doc:)
@@ -126,10 +164,14 @@ module Views
 
       private
 
-      # Resource hub › its section (its README's page, when it has one) › the document
+      # Resource hub › its section (the contents' that links it, else its directory's README's page,
+      # when it has one) › the document
       def trail
         trail = [[TITLE, Anfs::Resources.path]]
-        if (key = @doc.section)
+        listed = @resources.contents.find { |s| s.docs.any? { it.file == @doc.file } }
+        if listed
+          trail << [listed.title, Anfs::Resources.path(listed.key)] unless listed.key == @doc.slug
+        elsif (key = @doc.section)
           readme = @resources[key]
           trail << [@resources.section_label(key), (Anfs::Resources.path(key) if readme)]
         end

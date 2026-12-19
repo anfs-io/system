@@ -14,6 +14,12 @@ module Anfs
   # so no ..), and the file it names must be a regular file under the directory's real path (a link
   # out of it is refused): nothing outside docs/ is ever read.
   #
+  # The contents (anfs-a4jut): docs/README.md's `##` sections, in its order, are the hub's sections
+  # (the rail's children of Resource hub; a section's home page lists its pages). A section's key is
+  # the directory its links are in (architecture), else its heading's words (a mixed one); a section
+  # none of whose links is a document here (Elsewhere) is not one. unreached: the documents no link
+  # from README.md leads to, through the documents it links (the lint: the contents miss none).
+  #
   # Links between the documents are the hub's pages (/resources/...); a link out of docs/ (a
   # package's README) and the GitHub link of each page go to the file at the source's origin, from
   # the Sources kind's row (its url and branch: anfs src list), never a URL written here.
@@ -27,6 +33,10 @@ module Anfs
     PATH = "/resources"
     SECTIONS = { "architecture" => "Architecture", "concepts" => "Concepts", "guides" => "Guides",
                  "reference" => "Reference" }.freeze
+
+    # A section of the contents: key (its page's slug), heading, its text under the heading (the
+    # intro and the list of its pages, as written) and the documents it links (Docs, in its order)
+    Section = Data.define(:key, :title, :text, :docs)
 
     # slug: its page's (nil: the index); file: under docs/ (guides/chorus.md)
     Doc = Data.define(:slug, :file, :title, :text) do
@@ -157,6 +167,80 @@ module Anfs
       text = real.read(encoding: "UTF-8")
       title = text[/\A\s*#[ \t]+(.+?)[ \t#]*$/, 1] || File.basename(file, ".md").tr("_-", "  ").capitalize
       Doc.new(slug:, file:, title:, text:)
+    rescue SystemCallError
+      nil
+    end
+  end
+
+  # The contents (anfs-a4jut): README.md's sections, and the lint
+  class Resources
+    # The contents: README.md's sections that link a document here (Sections), read again when
+    # README.md changes
+    def contents
+      return [] unless (stamp = mtime("README.md"))
+
+      @contents = nil unless @contents_at == stamp
+      @contents_at = stamp
+      @contents ||= parse_contents(index&.text.to_s)
+    end
+
+    # The section a key names (contents'), or nil
+    def section(key) = contents.find { it.key == key.to_s }
+
+    # The documents (files under docs/, README.md's own aside) no link from README.md reaches
+    def unreached
+      return [] unless root
+
+      seen = Set["README.md"]
+      queue = ["README.md"]
+      while (file = queue.shift)
+        links_of(file).each { queue << it if seen.add?(it) }
+      end
+      Dir.glob("**/*.md", base: root.to_s).sort - seen.to_a
+    end
+
+    private
+
+    # README.md's text as Sections: each `## heading` to the next
+    def parse_contents(text)
+      text.split(/^##[ \t]+/).drop(1).filter_map do |part|
+        title, body = part.split("\n", 2)
+        title = title.strip.sub(/[ \t#]+\z/, "")
+        docs = links_of("README.md", body.to_s).filter_map { self[slug_of(it)] }
+        Section.new(key: section_key(title, docs), title:, text: body.to_s.strip, docs:) unless docs.empty?
+      end
+    end
+
+    # The one directory its documents are in, else its heading's words
+    def section_key(title, docs)
+      dirs = docs.map { section_of(it) }.uniq
+      return dirs.first if dirs.size == 1 && !dirs.first.empty?
+
+      title.downcase.gsub(/[^a-z0-9]+/, "-").gsub(/\A-|-\z/, "")
+    end
+
+    # The documents (files under docs/) a document's links lead to, in its order, once each; none
+    # in a fenced block
+    def links_of(file, text = read(file, nil)&.text)
+      text.to_s.gsub(/^(```|~~~).*?^\1/m, "").scan(/\]\(<?([^)\s>]+)>?(?:\s[^)]*)?\)/).flatten
+          .filter_map { document_at(file, it) }.uniq
+    end
+
+    # The document (its file under docs/) a relative link in file leads to, or nil
+    def document_at(file, link)
+      return if link.match?(%r{\A(?:[a-z][a-z0-9+.-]*:|/|#)}i)
+
+      path = Pathname.new(File.dirname(file)).join(link.split("#", 2).first).cleanpath.to_s
+      return if path.start_with?("../") || path == ".."
+
+      path = File.join(path, "README.md") if File.extname(path).empty?
+      path.sub(%r{\A\./}, "") if path.end_with?(".md") && read(path, nil)
+    end
+
+    def slug_of(file) = file == "README.md" ? "README" : file.delete_suffix(".md").delete_suffix("/README")
+
+    def mtime(file)
+      root&.join(file)&.mtime
     rescue SystemCallError
       nil
     end
