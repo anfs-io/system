@@ -7,8 +7,13 @@ import { diagramOptions, diagramTheme, failureNote } from "../diagram.js"
 // (no inline styles but by nonce): mermaid 13 writes no <style>, its SVG's one style attribute (its
 // size and colours as custom properties) is taken off before the SVG joins the page and set again
 // through CSSOM, which the CSP allows. A source that does not draw stays, under a short note.
+// One import for the page; one that failed (the ui restarting under it) is tried again on the next draw
 let loading
-const mermaid = () => (loading ??= import("../vendor/mermaid.js").then((module) => module.default))
+const mermaid = () =>
+  (loading ??= import("../vendor/mermaid.js").then((module) => module.default, (error) => {
+    loading = undefined
+    throw error
+  }))
 let drawn = 0
 const MIN_WIDTH = 560
 const dark = window.matchMedia("(prefers-color-scheme: dark)")
@@ -43,7 +48,9 @@ export default class extends Controller {
       const { svg } = await lib.render(`diagram-${++drawn}`, this.source)
       if (turn === this.turn && this.element.isConnected) this.show(svg)
     } catch (error) {
-      if (turn === this.turn) this.fail(error)
+      if (turn !== this.turn) return
+      this.theme = undefined // drawn again on the next connect or theme change
+      this.fail(error)
     }
   }
 
