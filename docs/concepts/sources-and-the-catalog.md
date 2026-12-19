@@ -1,8 +1,10 @@
 # Sources and the catalog
 
-Everything anfs installs comes from a **source**: a git repo (or a local directory) listed in
-priority order. This page is how sources are listed, how a name is found among them, and how
-your repo overrides a shared one without forking it.
+Everything anfs installs, a package, a container, a machine image, a skill, comes from a git
+repo: anfs's own, the shared `stack`, an organisation's, and yours. Each of those is a
+**source**. When two of them define the same thing, yours wins, so you can change anything that
+ships with anfs without forking it: put your version in your own repo. This page is how sources
+are listed, how a name is found among them, and how your repo layers over a shared one.
 
 ```mermaid
 flowchart LR

@@ -62,6 +62,13 @@ project's BACKLOG (what you asked, what was missing), then fall back to your own
   cases, never how to build. Architecture goes only as deep as a consumer needs to understand what
   runs. A tool's reference stays in its package's README (core's and stack's); `docs/` links to it
   and never copies it.
+- **The voice of `docs/`: written for a person with a goal.** The reader is someone who wants
+  to get something done (run a home lab, keep their agents' work tracked) and may never have
+  heard of an anfs tool. A page opens with their situation and goal ("So you're setting up a
+  home lab..."), then what they will have at the end, then what they need first; only then the
+  tools, each introduced in plain words the first time ("pcm, which runs containers for you")
+  before any table of them. An index entry (`docs/README.md`, a section's README) describes the
+  goal, never in tool names.
 - **anfs-io/docs** (anfs-dev's chorus source) is for **builders**, who build or extend anfs: its
   conventions and standards (how to write a tool, a Roda app, a ui plugin), internals, and how it
   got here: plans, findings, decisions and why, the work in progress.

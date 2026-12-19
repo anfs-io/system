@@ -1,7 +1,16 @@
 # Architecture overview
 
-anfs is a set of small command-line tools that share one model of where things come from. This
-page names the layers and how they connect. Each tool's own README has its commands.
+anfs is a set of small command-line tools for running your own software on your own machines:
+one installs software and your settings, one runs containers, one makes virtual machines, one
+installs the skills your AI agents read, one sets up a directory per project. They all get what
+they install the same way, from git repos you choose, and they all record what they do where
+people and agents can follow it. This page shows the pieces and how they connect; each tool's
+own README has its commands.
+
+The tools, in plain words first: **ppm** installs packages (software and dotfiles), **pcm** runs
+containers, **pmm** makes virtual machines and their images, **psm** installs agent skills,
+**wsm** sets up spaces (a project's directory with its repos), and **anfs** ties them together
+and installs whole stacks of them at once.
 
 ```mermaid
 flowchart TB

@@ -1,8 +1,30 @@
 # A home lab, or a cluster you have
 
-You have machines (or one big one) and want a private cloud on them: Proxmox nodes in a
-cluster, a router, a NAS, DNS and telemetry, all declared in git and converged by one tool.
-This guide is the path through the tools. Each step links the README with the detail.
+So you're setting up a home lab, or you want to run your own private cloud: your applications on
+your own hardware instead of someone else's. Maybe you have a few machines in a cupboard, one big
+server, or a Proxmox cluster you already run; maybe you'd rather try it all in virtual machines
+first. This guide takes you from a blank machine to a working site.
+
+**At the end** you have a Proxmox cluster (Proxmox turns your machines into one pool you run
+virtual machines on), a router, a NAS for storage, DNS, a secrets store and charts of how it is
+all doing. Every part of it is written down in a git repo of its own, so you change the site by
+editing a file, and can rebuild it from nothing.
+
+**What you need first:**
+
+- One machine to drive it all from: Linux on amd64. If you start with a lab of virtual machines,
+  this machine runs them too, so it needs KVM with nested virtualization turned on, and the
+  memory for the nodes (the example lab below gives each of its three nodes 7 GB).
+- For real machines: machines on the same network as it, which you are happy to erase, or a
+  Proxmox cluster that already runs.
+
+**The tools you'll use**, each with its README for the detail:
+
+- **anfs** and **ppm**, which install everything else for you;
+- **pmm**, which makes virtual machines: here, your lab's nodes, if you start with a lab;
+- **cim**, which reads the files describing your site and changes your machines to match them,
+  one layer at a time;
+- **pcm**, which runs containers for you: here, your site's own services.
 
 | Tool | Role here | Reference |
 | --- | --- | --- |
@@ -114,7 +136,7 @@ networks:
 ```sh
 cd ~/lab/pve
 pmm up                                   # builds the image the first time, then the nodes in order
-pmm snapshot create --all clean          # a checkpoint of the whole lab (running nodes stop and start together)
+pmm snapshot create --all clean          # a checkpoint of the whole lab, every node at the same instant
 pmm reset --all clean                    # back to it
 ```
 

@@ -1,28 +1,46 @@
-# Set up chorus for a project
+# Set up chorus for your work
 
-chorus is an agent-first project manager. A project's work is written down in its **source**,
-a docs repo of its own: one file per piece of work. chorus tells each agent session which project
-it is in, and stops (or warns about) a change on a governed repo's default branch. The code repos
-hold no chorus file.
+So you work on your code with AI agents, and you want them to keep track of the work the way a
+good team would: every piece of work written down before anyone starts on it, decisions recorded
+where the next agent will find them, and nothing changed on your main branch without a plan
+behind it. chorus does that for you, and keeps all of it as plain Markdown files in git.
 
-Reference: [stack/chorus's README](https://github.com/anfs-io/stack/blob/main/packages/chorus/README.md)
+**At the end** your project's work lives in a docs repo beside your code: one file per piece of
+work, one per decision. Every agent session starts with a short brief on what it is working in
+and how; an agent's edit on your main branch is stopped (or warned about); and you can see the
+work, what can start next and what is waiting on you, from the command line or the anfs
+dashboard.
+
+**What you need first:**
+
+- anfs installed, and a source of your own: the git repo that holds your settings, where the
+  project's space will be defined ([Sources and the catalog](../concepts/sources-and-the-catalog.md)).
+- Your code in one or more git repos, and a new, empty git repo for the project's docs.
+- An agent harness chorus works with: Claude Code, OpenCode or Pi.
+
+**The tools you'll use:** **chorus**, which keeps the work and guards your main branch; **wsm**,
+which sets up a *space*, one directory per project under `~/spaces` with its repos cloned side by
+side; and **psm**, which installs *skills*, the instructions your agents read for how to work.
+
+The full reference is chorus's [README](https://github.com/anfs-io/stack/blob/main/packages/chorus/README.md)
 (the commands) and [FORMAT.md](https://github.com/anfs-io/stack/blob/main/packages/chorus/FORMAT.md)
-(the format's rules).
+(the rules of the files).
 
 ```mermaid
 flowchart LR
-  subgraph DOCS["the project's source (docs repo)"]
+  SP["space.yml<br/>repositories, policy"] -->|"role: docs"| DOCS
+  subgraph DOCS["the docs store (your docs repo)"]
     Y["chorus.yml<br/>prefix"]
     U["units/UNIT.md"]
     I["items/ID-SLUG.md"]
   end
-  SP["space.yml<br/>role: docs, policy"] -->|its tree, policy.governs| CODE
+  SP -->|"role: code<br/>(the default)"| CODE
   subgraph CODE["governed repos"]
     C1["app"]
     C2["infra"]
   end
   AGENT["agent session"] -->|"brief at start,<br/>check at each edit"| CH["chorus"]
-  CH --> SP
+  CH -->|"finds stores<br/>through wsm"| SP
   C1 -->|"commits carry<br/>Chorus-Item: ID"| I
 ```
 
@@ -30,47 +48,58 @@ flowchart LR
 
 | Command | Brings |
 | --- | --- |
-| `ppm install chorus` | the `chorus` command, its harness adapters and its ui pages; no bus |
-| `anfs install chorus` | the `chorus` stack: the above, plus the bus (NATS, anfsd), the dashboard running, and chorus's skill |
+| `ppm install chorus` | the `chorus` command, its harness adapters and its pages in the dashboard |
+| `anfs install chorus` | the `chorus` stack: the above, plus the bus (NATS, anfsd) for several machines or agents, the dashboard running, and the skills |
 
-Installing the package writes chorus's adapters into each installed harness (Claude Code, OpenCode,
-Pi). `chorus hooks status` says how each is; `chorus hooks install` writes them again.
+Installing writes chorus's adapter into each harness you have installed. `chorus hooks status`
+says how each one is; after you install a harness later, run `chorus hooks install`.
 
-With the package alone, add the skill agents read for the method: `psm install stack/chorus`.
+With the package alone, add the skills: `psm install stack/chorus core/orient` (how to work in a
+project chorus manages, and how to learn one you have never seen).
 
-## 2. Make the project's source
+## 2. A space for the project
 
-The source is a **docs store**: the repository of a space whose `space.yml` gives it `role:
-docs`. chorus finds stores through wsm (`wsm repo list`, `wsm role list`), never by path. The
-space clones the docs repo and the code repos side by side; the store governs the space's code
-repos (and a child space's, when it has no docs of its own).
+A space is defined in your source, by a `space.yml`, and installed into `~/spaces`. Its docs repo
+has `role: docs`: that makes it the project's **docs store**, the place chorus keeps the work.
+Every other repo is code (the default role), and the store **governs** it: chorus guards its main
+branch.
+
+```sh
+wsm new you/myapp           # spaces/myapp/space.yml in your source (alias you), with a new id
+```
+
+Then edit that `space.yml`:
 
 ```yaml
-# spaces/myapp/space.yml in your source (alias you): the space you/myapp
-id: k3m9q2x7ab            # wsm id --new writes one
+id: k3m9q2x7ab              # wsm new wrote it
 repositories:
   - {url: git@github.com:me/myapp-docs, path: docs, role: docs}
-  - {url: git@github.com:me/myapp}          # role: code, the default: governed
+  - {url: git@github.com:me/myapp}           # code: governed
 policy:
-  guard: block            # block | warn | off
+  guard: block              # block (the default) | warn | off
 ```
 
 ```sh
-wsm install you/myapp     # links it into ~/spaces/you/myapp and clones its repositories
-wsm repo list             # the repositories' ids: you/myapp/docs, you/myapp/myapp
+wsm install you/myapp       # ~/spaces/you/myapp, with docs/ and myapp/ cloned in it
+wsm repo list you/myapp     # their ids: you/myapp/docs, you/myapp/myapp
 ```
 
-The docs repo's layout:
+`guard: block` refuses an agent's edit on a governed repo's default branch, so work happens on a
+branch or in a worktree; `warn` lets it through and tells the agent. A repo outside the space is
+governed by naming it: `governs: [<id>]` under `policy:`, a source's alias or an id from `wsm repo
+list`.
 
-```
-README.md           what the project is, and a line of its own: chorus-format: 2
-chorus.yml          the store's settings: its prefix (step 3)
-.anfs/id            the store's id (step 3)
-units/<unit>.md     a unit: an area of work, its objective and decisions
-items/<id>-<slug>.md  one piece of work: a plan, bug, idea or task
+## 3. Make the docs repo a store
+
+In `~/spaces/you/myapp/docs`:
+
+```sh
+wsm repo id --new you/myapp/docs          # writes .anfs/id: the store's id
+printf 'prefix: myapp\n' > chorus.yml      # item ids: myapp-7k3q
 ```
 
-A unit is a file with front matter:
+and a `README.md` that says what the project is, with the line `chorus-format: 2.1` on its own.
+Work is grouped in **units**, areas of work, one file each:
 
 ```markdown
 ---
@@ -83,83 +112,95 @@ state: active
 # billing
 ```
 
-## 3. Declare the store
-
-```sh
-wsm repo id --new you/myapp/docs          # writes docs/.anfs/id: the store's id
-printf 'prefix: myapp\n' > ~/spaces/you/myapp/docs/chorus.yml   # item ids: myapp-7k3q
+```
+README.md               what the project is; chorus-format: 2.1
+chorus.yml              the store's settings: its prefix
+.anfs/id                the store's id
+units/<unit>.md         a unit: an area of work, its objective and decisions
+items/<id>-<slug>.md    one piece of work: a plan, bug, idea or task
 ```
 
-Commit `.anfs/id` and `chorus.yml` in the docs repo, and `space.yml` in your source. A code repo
-outside the space's tree is governed by naming it in the policy: `governs: [<id>]`, a source's
-alias or a wsm repository id (as `wsm repo list` prints it).
-
-`guard: block` refuses an agent's edit on a governed repo's default branch; work happens on a
-branch or in a job's worktree. `chorus store list` shows every store found on this host. On
-another machine the store is there after a `git pull`: nothing is registered per machine.
-
-## 4. Work
+Commit these in the docs repo, and `space.yml` in your source. Nothing is registered per machine:
+chorus finds every store through wsm, so on another machine the project is there after a `git
+pull` and `wsm install`. Check it:
 
 ```sh
-chorus new item --kind task --unit billing "Invoices as PDF"   # a fresh id; prints the commit to make
-chorus list --unit billing                                     # ID KIND STATE PROGRESS UNIT TITLE
-chorus show myapp-7k3q
-chorus state myapp-7k3q ready
-chorus units sync                                              # the units' generated item lists
-chorus lint                                                    # the format's rules
+chorus store list                    # STORE SPACE LEVEL SOURCE REPOS: myapp, and what it governs
+chorus brief ~/spaces/you/myapp      # what an agent starting there is told
+chorus lint                          # the files against the format's rules
 ```
 
-- Every commit for an item, in any repo, carries the trailer `Chorus-Item: <id>`. That is how
-  chorus knows an item's progress (active, merged): it is read from git, never written by hand.
-- Commit in the source with `git commit --only -- <paths>`.
-- An item waiting on a person has `needs: person` in its front matter, and the step under the
-  line `**Needs the person:**`.
-
-## 5. What an agent sees
+## 4. What an agent sees
 
 | When | What |
 | --- | --- |
-| the session starts in the project's space or a governed repo | `chorus brief`: the project, its source, where the session is, what is expected |
-| the agent edits a file | `chorus check <path>`: allowed on a branch; on the default branch, warn or block by the level |
-| a block is in the way | the person, not the agent, runs `chorus skip "<reason>"` for a while (an agent's skip is refused) |
+| a session starts in the space or a governed repo | `chorus brief`: the project, its store, where the session is, what is expected of it |
+| the agent edits a file | `chorus check <path>`: allowed on a branch; on the default branch, warned or blocked by the guard |
+| a block is in the way | you, not the agent, run `chorus skip "<reason>"` to let changes through for a while (default an hour); an agent's skip is refused |
 
-The `chorus` skill tells the agent the rest: find the item before changing code, file findings as
-new items, carry the trailer.
+The `chorus` skill tells the agent the rest: find the item before changing code, file what it
+finds as new items, and put the trailer `Chorus-Item: <id>` on every commit for an item, in any
+repo. That trailer is how chorus knows an item is active or merged: progress is read from git,
+never written by hand.
 
-## 6. The items in the dashboard
+## 5. The daily loop
 
-With the dashboard running (`anfs install chorus`, or `pcm up ui`), the Items pages are at
-http://localhost:9292/items: the list, a board, each item's page, and "Waiting on you" (every
-project's `needs: person` items). Changes from the page run `chorus state` and `chorus set` as
-jobs, and only for a viewer on the same machine.
+```sh
+chorus new item --kind task --unit billing "Invoices as PDF"   # a fresh id; prints the commit to make
+chorus ls --unit billing                                       # ID KIND STATE PROGRESS UNIT TITLE
+chorus show myapp-7k3q
+chorus state myapp-7k3q ready                                  # draft, ready, done, dropped; one commit
+chorus next                                                    # what can start now, the most useful first
+chorus search invoice pdf                                      # items, documents, commits, events
+```
 
-## 7. What else goes in the source
+- An item that must wait for another says so with `after:` (`chorus set <id> after <id>`, or `new
+  item --after`). chorus works out what is blocked; `chorus next` lists only what is ready and
+  waits on nothing, and `chorus graph` shows the order.
+- An item waiting on you has `needs: person` (`new item --needs person`) and the step under the
+  line `**Needs the person:**`. An agent with questions for you asks them beside the item, and you
+  answer them in the dashboard.
+- Commit in the docs repo with `git commit --only -- <paths>`, so you commit only your files.
 
-chorus, the tool and format, holds more than work. Everything the project writes down that is not
-a piece of work is a **document**: a decision, a rule, a review, research. A source that says
-`chorus-format: 2.1` in its README types each in its front matter, so chorus finds it wherever it
-lives and links it both ways (an item lists its research; a document lists what links to it).
+## 6. In the dashboard
+
+With the dashboard running (`anfs install chorus`, or `pcm up ui`), chorus's pages are under Work
+at http://localhost:9292/items: the list with its filters, a board, search, each item's page with
+its dependencies, **Questions** (what agents have asked you) and **Waiting on you** (every
+`needs: person` item). Changes
+made from a page (a state, a priority, an answer) run chorus for you, and only for a viewer on the
+same machine.
+
+## 7. What else goes in the store
+
+Everything the project writes down that is not a piece of work is a **document**, typed in its
+front matter, so chorus finds it wherever it lives and links it both ways (an item lists its
+research; a document lists what links to it).
 
 | Type | What | Where |
 | --- | --- | --- |
 | `adr` | a decision record, frozen once accepted | `adr/` |
-| `standard` | a rule builders follow, owned by a unit | `standards/` |
+| `standard` | a rule builders follow | `standards/` |
 | `guide` | how to do or understand something | `guides/`, or anywhere |
-| `research`, `review`, `findings` | what an evaluation, a review or a gathering found, as of its date | beside its item: `items/<id>-<slug>.research.md` |
-| `report`, `log`, `transcript` | records: what happened | `reports/`, beside their item |
+| `research`, `review`, `findings` | what an evaluation, a review or a gathering found | beside its item: `items/<id>-<slug>.research.md` |
 | `note` | anything else | `notes/` |
 
 ```sh
-chorus new doc --type adr "Invoices are immutable"          # adr/myapp-001-invoices-are-immutable.md, status proposed
+chorus new doc --type adr "Invoices are immutable"          # adr/myapp-001-invoices-are-immutable.md
 chorus new item --attach research myapp-7k3q "PDFKit fits"  # the item's research; its description is the conclusion
 chorus docs --type research                                 # PATH TYPE DATE STATUS UNIT TITLE
-chorus decisions                                            # every ADR and every unit's decision, newest first
-chorus show standards/api.md                                # a document, and what refers to it
-chorus migrate --to 2.1                                     # a source in format 2: front matter written in place
+chorus decisions                                            # every ADR and unit decision, newest first
 ```
 
-In the dashboard: **Documents** (http://localhost:9292/docs, filtered by type, status, unit, tag
-and date), **Decisions** (`/docs/decisions`), a page per document, and a unit's page
-(`/units/<unit>`: its items, its feature catalog, its documents). The rules (the types, the
-fields, what `chorus lint` checks) are FORMAT.md's
-[§2.9](https://github.com/anfs-io/stack/blob/main/packages/chorus/FORMAT.md#29-documents-format-21).
+In the dashboard: **Documents** (http://localhost:9292/docs) and **Decisions** (`/docs/decisions`).
+
+## 8. More than one project
+
+Spaces nest (`wsm new you/myapp/mobile`). A space with no docs of its own uses the nearest store
+above it, which governs its code too; give it its own docs repo when it wants its own records.
+Each store also reads the stores above it: `chorus search` and `chorus ls --up` see them, and an
+item can name one in another store by its id (its prefix says which store).
+
+What everyone must know goes to the **register** (by default the top store) as a notice:
+`chorus notice list --in-force` is what a newcomer reads first, and the dashboard's Register page
+has them. The README's "The stores above" and "An organisation's documents" have the rest.

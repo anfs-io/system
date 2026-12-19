@@ -1,9 +1,20 @@
 # Grafana on your tailnet, signed in as you
 
-You run telemetry (`pcm up telemetry`) on a machine that already serves the anfs ui on its
-tailnet name. You want Grafana at `https://<host>.<tailnet>.ts.net/grafana/`, from your phone or
-another laptop, signed in by your tailnet identity: no Grafana password, no anonymous access,
-and Admin for the operators.
+So you want to see how your machines are doing from your phone or another laptop, wherever you
+are, without opening anything to the internet or keeping one more password. This guide puts
+Grafana, the charts and dashboards, on your tailnet (the private network Tailscale makes between
+your own devices) and signs you in by your Tailscale account.
+
+**At the end**, `https://<host>.<tailnet>.ts.net/grafana/` opens Grafana on any of your devices
+on the tailnet, signed in as you. There is no Grafana password and no anonymous access, and the
+people you name as operators are Grafana Admins.
+
+**What you need first:** a machine that runs telemetry and already serves the anfs ui on its
+tailnet name, with Tailscale signed in.
+
+**The tools you'll use:** **pcm**, which runs containers for you, here `telemetry`, Grafana and
+the stores it charts in one service; and **tsm**, which serves on your tailnet what one file
+declares, so you never hand-type a `tailscale serve` command.
 
 | Piece | Role | Reference |
 | --- | --- | --- |

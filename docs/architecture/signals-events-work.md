@@ -1,6 +1,11 @@
 # Signals, events and work
 
-Three layers carry what happens on a host, and each has one job:
+Things happen on your machines all the time: a container restarts, a request fails, someone
+files a bug report. This page is how anfs records them, lets the people and agents who care hear
+of them, and turns the ones that matter into work someone picks up, without burying you in
+noise. It takes three layers, each with one job: **signals** are the raw record (logs, metrics,
+traces), **events** are the moments someone may act on, and **work** is what someone has decided
+to fix.
 
 | Layer | What it is | Where it lives | Who reads it |
 | --- | --- | --- | --- |

@@ -32,7 +32,7 @@ do.
 - [A home lab, or a cluster you have](guides/home-lab.md): you have a few machines, or one big
   one, and want to run your own private cloud on them: your applications on your own hardware,
   set up from a blank machine to a working site, all of it written down so you can rebuild it.
-- [Set up chorus for a project](guides/chorus.md): you want your AI agents to keep track of the
+- [Set up chorus for your work](guides/chorus.md): you want your AI agents to keep track of the
   work the way a team would: plans and tasks written down, decisions recorded, and nothing
   changed on your main code without a plan behind it.
 - [Grafana on your tailnet](guides/grafana-on-the-tailnet.md): you want to see charts of how your
