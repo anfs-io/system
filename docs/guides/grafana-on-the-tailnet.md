@@ -1,0 +1,82 @@
+# Grafana on your tailnet, signed in as you
+
+You run telemetry (`pcm up telemetry`) on a machine that already serves the anfs ui on its
+tailnet name. You want Grafana at `https://<host>.<tailnet>.ts.net/grafana/`, from your phone or
+another laptop, signed in by your tailnet identity: no Grafana password, no anonymous access,
+and Admin for the operators.
+
+| Piece | Role | Reference |
+| --- | --- | --- |
+| stack/telemetry | Grafana, published on 127.0.0.1 only; `GRAFANA_AUTH_PROXY` signs people in by a header | [its README, "On the tailnet"](https://github.com/anfs-io/stack/blob/main/containers/telemetry/README.md) |
+| stack/tailscale (`tsm`) | `tsm serve apply` serves what `~/.config/tailscale/serve.yml` declares | [its README, "Declaring what this host serves"](https://github.com/anfs-io/stack/blob/main/packages/tailscale/README.md) |
+| `tailscale serve` | tailnet-only HTTPS; adds `Tailscale-User-Login` for a user's device and replaces a copy the client sent | [kb/1312](https://tailscale.com/kb/1312/serve) |
+
+```mermaid
+flowchart LR
+  P["your phone<br/>(tailnet user)"] -->|"https://host.ts.net/grafana/"| S["tailscale serve<br/>sets Tailscale-User-Login"]
+  S -->|"http://127.0.0.1:8080/grafana"| G["Grafana<br/>auth.proxy"]
+  S -->|"/ → 127.0.0.1:9292"| U["anfs ui"]
+```
+
+## 1. Telemetry's settings
+
+In `~/.config/pcm/containers/telemetry/local.env` (yours, this machine's):
+
+```sh
+GRAFANA_ANONYMOUS=false
+GRAFANA_ROOT_URL=https://<host>.<tailnet>.ts.net/grafana/
+GRAFANA_SERVE_FROM_SUB_PATH=true
+GRAFANA_AUTH_PROXY=true
+ANFS_UI_OPERATORS=you@example.com        # tailnet logins, comma-separated: Grafana Admins
+```
+
+`tsm serve ls` shows your host's name. `ANFS_UI_OPERATORS` is the same list the ui uses for its
+operators: keep the ui's `local.env` the same. Then:
+
+```sh
+pcm up telemetry
+pcm logs telemetry -s grafana | grep grafana-start
+#   grafana-start: auth proxy: header believed from 127.0.0.1,10.89.6.7
+#   grafana-start: operator you@example.com: Admin
+```
+
+With `GRAFANA_AUTH_PROXY=true` the login form and basic auth are off: the admin password is no
+way in. A host without these settings (a site's telemetry) is unchanged.
+
+## 2. Serve it
+
+Declare the entry beside the ui's in `~/.config/tailscale/serve.yml`, never with a hand-run
+`tailscale serve`:
+
+```yaml
+443:
+  /: http://127.0.0.1:9292                    # the anfs ui
+  /grafana: http://127.0.0.1:8080/grafana     # telemetry's GRAFANA_PORT; the path is kept
+```
+
+```sh
+tsm serve apply -n     # what it would run
+tsm serve apply
+```
+
+It adds and changes what the file declares and leaves anything else served as it is.
+
+## 3. Check it
+
+```sh
+U=https://<host>.<tailnet>.ts.net/grafana
+curl -s $U/api/user                                         # your login, isGrafanaAdmin: true for an operator
+curl -s -H 'Tailscale-User-Login: admin' $U/api/user        # still you: serve replaced the header
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/grafana/api/user   # 401: no header, no way in
+```
+
+Open `$U/` in a browser on the tailnet: Grafana's home, your avatar top right.
+
+## What it trusts
+
+Grafana believes the header only from `127.0.0.1` and its own container address (where podman's
+port forwarder delivers serve's requests); another container on telemetry's network is refused.
+Nothing off this machine reaches port 8080. But a process on this machine, or (on a Mac) a
+container through `host.containers.internal`, can send the header to `127.0.0.1:8080` and be any
+login: telemetry's README has the full table, and anfs-io/docs anfs-sakp8 the open question.
+Keep that in mind before running containers you do not trust beside it.

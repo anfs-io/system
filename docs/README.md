@@ -28,6 +28,8 @@ What to do for a goal.
   to a converged site.
 - [Set up chorus for a project](guides/chorus.md): a docs repo, `chorus.yml`, items, and what
   agents see.
+- [Grafana on your tailnet](guides/grafana-on-the-tailnet.md): telemetry's Grafana at `/grafana`
+  beside the ui, signed in by your tailnet identity.
 
 ## Reference
 
