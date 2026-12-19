@@ -175,9 +175,11 @@ cli_cmd "role list" "Each space's docs and register, as the tree resolves them
 
 Each space under SPEC (none: every space the sources define), and the
 repository each role resolves to for it: FROM own (it declares it), the
-ancestor it came from, or default (register: the top's docs)" --alias ls --arg "[spec]" \
+ancestor it came from, or default (register: the top's docs). --json adds
+dir (its clone here) and parent (the space's parent; null at the top), by
+which a reader walks the tree up" --alias ls --arg "[spec]" \
   --example "wsm role ls anfs-dev" --example "wsm role ls --role=docs --json" \
-  --table "SPACE:space ROLE:role REPOSITORY:repository FROM:from :dir"
+  --table "SPACE:space ROLE:role REPOSITORY:repository FROM:from :dir :parent"
 cli_cmd "role show" "The repository a role resolves to for a space
 
 The repository <role> resolves to for SPACE (none: the space around .),
@@ -1352,8 +1354,10 @@ _role_of() {
 }
 
 # A role's rows for space <id> (each of WSM_ROLES_UP), onto ROWS: space role repository from dir
+# parent (the space's parent, "" at the top: a reader walks the tree with it, anfs-hw0r8)
 _role_rows() {
-  local id="$1" role d rid space path
+  local id="$1" role d rid space path parent=""
+  if _space_parent "$id"; then parent="$REPLY"; fi
   for role in $WSM_ROLES_UP; do
     _role_of "$id" "$role"
     rid="$REPLY" d=""
@@ -1361,7 +1365,7 @@ _role_rows() {
       _home_of "$REPO_SPACE"
       [[ ! -d "$REPLY/$REPO_PATH" ]] || d="$REPLY/$REPO_PATH"
     fi
-    _row "$id" "$role" "$rid" "$ROLE_FROM" "$d"
+    _row "$id" "$role" "$rid" "$ROLE_FROM" "$d" "$parent"
   done
 }
 
@@ -3376,7 +3380,7 @@ cmd_show() {
     done <<< "$ROWS"
     ROWS=""
     _role_rows "$id"
-    while IFS="$sep" read -r a b c d e; do
+    while IFS="$sep" read -r a b c d e _; do
       [[ -z "$c" ]] || anfs_entry roles "$b" "$c${d:+  ($d)}" role="$b" repository="$c" from="$d"
     done <<< "$ROWS"
     anfs_block space_yml "$(cat -- "${SPACE_DIR[$id]}/space.yml")"

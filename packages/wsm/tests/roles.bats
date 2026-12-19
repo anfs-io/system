@@ -35,6 +35,8 @@ YML
   [ "$(jq -r '.[] | select(.space == "acme" and .role == "register") | .repository + " " + .from' <<< "$j")" = "acme/docs default" ]
   [ "$(jq -r '.[] | select(.space == "acme/team" and .role == "docs") | .repository + " " + .from' <<< "$j")" = "acme/docs acme" ]
   [ "$(jq -r '.[] | select(.space == "acme/other" and .role == "register") | .repository' <<< "$j")" = acme/docs ]
+  # each row names the space's parent (null at the top): a reader walks the tree up by it
+  [ "$(jq -r '.[] | select(.role == "docs") | .space + "<" + (.parent // "-")' <<< "$j" | LC_ALL=C sort | paste -sd, -)" = "acme/other<acme,acme/team<acme,acme<-" ]
   run wsm role ls --role=docs --columns=space,repository
   [[ "$output" == *$'acme/team\tacme/docs'* ]]
   run wsm role show docs acme/team --json
