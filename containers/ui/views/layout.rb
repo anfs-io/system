@@ -202,20 +202,9 @@ module Views
             places.each { it.key == :system ? system_menu(it) : top_link(it) }
           end
           div(class: "ml-auto flex items-center gap-1") do
+            search_box
             bus_dot
             theme_toggle
-          end
-        end
-      end
-    end
-
-    def history_buttons
-      div(class: "app-history", role: "group", aria_label: "History", data: { controller: "history" }) do
-        HISTORY.each do |name, tip, paths|
-          button(type: "button", class: "app-history-button", aria_label: tip[/\A\w+/], title: tip,
-                 data: { action: "history##{name}", history_target: name, controller: "tip" }) do
-            svg(viewbox: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round",
-                stroke_linejoin: "round", class: "size-4", aria_hidden: "true") { |s| paths.each { s.path(d: it) } }
           end
         end
       end
@@ -289,6 +278,37 @@ module Views
       return unless place.key == :work && (n = @nav.count).positive?
 
       span(class: tab ? TAB_COUNT : COUNT, aria_label: "#{n} waiting on you") { n.to_s }
+    end
+  end
+
+  # The top bar's history buttons (the installed app's) and search box
+  class Layout
+    private
+
+    def history_buttons
+      div(class: "app-history", role: "group", aria_label: "History", data: { controller: "history" }) do
+        HISTORY.each do |name, tip, paths|
+          button(type: "button", class: "app-history-button", aria_label: tip[/\A\w+/], title: tip,
+                 data: { action: "history##{name}", history_target: name, controller: "tip" }) do
+            svg(viewbox: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round",
+                stroke_linejoin: "round", class: "size-4", aria_hidden: "true") { |s| paths.each { s.path(d: it) } }
+          end
+        end
+      end
+    end
+
+    # A plugin's search (Anfs::Plugin#search: chorus's, over its stores), from a phone's width up: a
+    # GET of the words to its page, which has a box of its own (a phone's place to search)
+    def search_box
+      return unless (search = @nav.search)
+
+      form(action: search.path, method: "get", role: "search", class: "top-search mr-1 hidden sm:block") do
+        label(class: "sr-only", for: "top-search-q") { search.label }
+        input(id: "top-search-q", type: "search", name: "q", placeholder: "Search…", autocomplete: "off",
+              maxlength: 200, aria_label: search.label, title: search.label,
+              class: "h-8 w-40 rounded-md border border-input bg-background px-2 text-sm lg:w-56 " \
+                     "focus-visible:outline-2 focus-visible:outline-ring")
+      end
     end
   end
 

@@ -16,6 +16,7 @@ module Anfs
   #       nav "Decisions", "/docs/decisions"                         # a child (any depth)
   #     end
   #     nav "Clusters", "/clusters", section: :toolkit, children: -> { [...] }   # read per page
+  #     search "/items/search", label: "Search items"                # the top bar's box: GET ?q=<words>
   #     matcher :item_id, /([a-z]+-[a-z0-9]{4,})/                   # r.is(:item_id) { |id| ... }
   #     path(:item) { |id| "/items/#{id}" }                         # item_path(id)
   #     routes do |r|

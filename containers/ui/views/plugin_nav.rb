@@ -18,6 +18,9 @@ module Views
     # Where Work goes: the first plugin's first page, nil when there is no plugin
     def home = plugins.first&.home
 
+    # The top bar's search box: the first plugin's that declares one (Anfs::Plugin#search), or nil
+    def search = plugins.lazy.filter_map { it.search if it.respond_to?(:search) }.first
+
     # What waits, over every plugin's counted entries
     def count = counts.sum { |_, n| n }
 

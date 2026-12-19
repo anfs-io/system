@@ -89,6 +89,15 @@ RSpec.describe "a ui plugin" do
     expect(rail).to include('aria-label="2 waiting on you"', "rail-n-all", 'aria-expanded="true"')
   end
 
+  it "puts its search in the top bar: a GET of the words to its page (anfs-hw0r8)" do
+    get "/"
+
+    top = last_response.body[%r{<header class="site-nav.*?</header>}m]
+    expect(top).to include('<form action="/hello" method="get" role="search"')
+    expect(top).to match(/<input id="top-search-q" type="search" name="q"[^>]*aria-label="Search the greetings"/)
+    expect(Views::PluginNav.new.search).to be_nil
+  end
+
   it "puts its attention on Home: a card of its lines, the first three, then how many more" do
     get "/"
 

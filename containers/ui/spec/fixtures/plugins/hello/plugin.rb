@@ -2,12 +2,15 @@
 
 # The fixture plugin the ui's own specs hold the seam with (spec/plugin_spec.rb): a nav entry with
 # a count, a page from a read, an item page with markdown, a matcher and a path, a notice, a write (PATCH
-# /hello/w/:word, an action), an asset, a lib/ file, a page that raises, a branch (/greetings).
+# /hello/w/:word, an action), an asset, a lib/ file, a page that raises, a branch (/greetings), a
+# search box.
 require_relative "lib/hello_words"
 
 Anfs::Plugin.define("hello", label: "Hello") do
   nav "Hello", "/hello"
   nav "Waiting", "/hello/waiting", count: -> { read("ppm", "list").rows&.size }
+  # the top bar's search box
+  search "/hello", label: "Search the greetings"
   matcher :word, /([a-z]+)/
   path(:word) { |word| "/hello/w/#{word}" }
   attention "Waiting on you", "/hello/waiting" do

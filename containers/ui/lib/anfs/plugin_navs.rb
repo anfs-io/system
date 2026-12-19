@@ -37,6 +37,16 @@ module Anfs
       entry
     end
 
+    # The top bar's search box (anfs-hw0r8): its words go to path as ?q= (the first plugin that
+    # declares one has the box); label: what the box says it searches. search alone: the one declared
+    Search = Data.define(:path, :label)
+
+    def search(path = nil, label: nil)
+      return @search unless path
+
+      @search = Search.new(path:, label: label || "Search #{self.label}")
+    end
+
     # The top-level navs (the rail's entries), and every nav declared, depth first (counts, home)
     def entries = @entries.dup
     def navs = @entries.flat_map(&:walk)
