@@ -28,13 +28,12 @@ RSpec.describe Views::Rail::Menu do
     end
   end
 
-  it "has Home, then Work, Toolkit's kinds in their order, and Observe" do
+  it "has Home, then Work (Spaces, then the plugins'), Toolkit's other kinds in their order, and Observe" do
     sections = menu(chorus).sections
 
     expect(sections.map(&:label)).to eq(%w[Work Toolkit Observe])
-    expect(labels(sections[0])).to eq(%w[Items Documents])
-    expect(labels(sections[1])).to eq(%w[Packages Containers Images Machines Sources Stacks Repositories Skills
-                                         Spaces])
+    expect(labels(sections[0])).to eq(%w[Spaces Items Documents])
+    expect(labels(sections[1])).to eq(%w[Packages Containers Images Machines Sources Stacks Repositories Skills])
     expect(labels(sections[2])).to eq(%w[Events System])
   end
 
@@ -44,7 +43,7 @@ RSpec.describe Views::Rail::Menu do
     expect(chorus.home).to eq("/items")
     expect(Views::PluginNav.new(plugins: [chorus]).count).to eq(3)
 
-    items = menu(chorus).sections.first.entries.first
+    items = menu(chorus).sections.first.entries.find { it.label == "Items" }
     expect(items.children.map(&:label)).to eq(["Board", "Waiting on you"])
     expect(items.total).to eq(3)
   end
@@ -105,8 +104,9 @@ RSpec.describe Views::Rail::Menu do
     work = menu(old).sections.first
 
     expect(old).not_to be_sectioned
-    expect(work.entries.map { [it.label, it.href, it.key] }).to eq([["Hello", "/hello", "plugin:hello"]])
-    expect(work.entries.first.children.map { [it.label, it.count] }).to eq([["Waiting", 2]])
+    expect(work.entries.map { [it.label, it.href, it.key] })
+      .to eq([["Spaces", "/spaces", "spaces"], ["Hello", "/hello", "plugin:hello"]])
+    expect(work.entries.last.children.map { [it.label, it.count] }).to eq([["Waiting", 2]])
   end
 end
 

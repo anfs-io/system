@@ -17,7 +17,10 @@ module Anfs
   # the source alone (wsm's root space `lgat`) has its first segment as the source (`sourced: :first`).
   #
   # `action` says what can be done to a row, as [verb, subject] or nil: the one command that
-  # moves it out of the state it is in. The subject is the qualified resource.
+  # moves it out of the state it is in. The subject is the qualified resource. `fix` is a second,
+  # offered where the row's status is explained (a space's page): the command that puts right what
+  # its status says, as [verb, subject, label] or nil (a partial space: Reinstall, wsm install). The
+  # app runs either, and nothing else (App#offered?).
   #
   # `statuses` is every status the list can show (`unset` included), by tone, each with what it
   # means and what to do about it: the Status column's help, and the tones (Anfs.tone). The tool
@@ -35,10 +38,10 @@ module Anfs
   ROW_SUBJECT = %r{[a-z0-9][\w.:@+/-]*}
   ROW_VERB = /[a-z][a-z-]*/
 
-  KIND_DEFAULTS = { unset: nil, sourced: true, action: nil, every: RECONCILE, help: {}, grouped: false, tags: {},
-                    tip: nil }.freeze
+  KIND_DEFAULTS = { unset: nil, sourced: true, action: nil, fix: nil, every: RECONCILE, help: {}, grouped: false,
+                    tags: {}, tip: nil }.freeze
 
-  Kind = Data.define(:key, :label, :tool, :args, :every, :id, :columns, :unset, :sourced, :action, :statuses,
+  Kind = Data.define(:key, :label, :tool, :args, :every, :id, :columns, :unset, :sourced, :action, :fix, :statuses,
                      :help, :grouped, :tags, :tip) do
     def initialize(**fields) = super(**KIND_DEFAULTS, **fields)
 
@@ -56,6 +59,11 @@ module Anfs
     # routes match this shape (its :row and :row_verb matchers). [method, path]
     def action_request(verb, subject)
       verb == REMOVE ? ["delete", "/#{key}/#{subject}"] : ["post", "/#{key}/#{subject}/#{verb}"]
+    end
+
+    # Whether [verb, subject] is what the row offers: its action, or its fix
+    def offers?(row, verb, subject)
+      [action, fix].compact.any? { it[row]&.first(2) == [verb, subject] }
     end
 
     # Where a command's page (/commands/<id>) links back to
@@ -101,6 +109,9 @@ module Anfs
       [status.start_with?("running") ? "down" : "up", row[id]] unless status.include?("shadowed")
     end
   end
+
+  # What of a space's Note wsm install puts right (the kinds' Spaces Note help)
+  SPACE_FIXES = /\A(\d+ (missing|wrong|leftovers?)|coordinator outdated)\z/
 
   KINDS = [
     Kind.new(key: "sources", label: "Sources", tool: "anfs", args: %w[src list], id: "source",
@@ -185,6 +196,11 @@ module Anfs
              unset: "not installed", sourced: :first,
              columns: { "Space" => "space", "Directory" => "dir", "Coordinator" => "holder", "Note" => "note" },
              action: ->(row) { [row["dir"] ? "remove" : "install", row["space"]] },
+             # wsm install puts right what Note says it can (SPACE_FIXES); in the way needs -f, by hand
+             fix: lambda { |row|
+               ["install", row["space"], "Reinstall"] if row["dir"] && row["status"] == "partial" &&
+                                                         row["note"].to_s.split(", ").any? { SPACE_FIXES.match?(it) }
+             },
              statuses: {
                good: { "ok" => "Installed, every link and file in place." },
                warn: {

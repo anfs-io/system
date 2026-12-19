@@ -80,15 +80,14 @@ module Views
           td { column_cell(row, key, index) }
         end
         td(class: "status") { render Badge.new(status) }
-        td(class: "action") { action(*@kind.action[row]) } if @jobs
+        td(class: "action") { action(row) } if @jobs
       end
     end
 
     # The one thing that can be done to this row, or how it is going (RowAction)
-    def action(verb = nil, subject = nil)
-      return if verb.nil?
-
-      render RowAction.new(kind: @kind, verb:, subject:, job: @jobs[subject], back:)
+    def action(row)
+      component = RowAction.for(kind: @kind, row:, jobs: @jobs, back:)
+      render component if component
     end
 
     # This page's query, sent with an action so its answer renders the same page

@@ -32,7 +32,9 @@ RSpec.describe "Spaces" do
                    { "skill" => "lgat/spikes/*", "status" => "*", "repo" => "owner/repo", "name" => "*" }],
       "repos" => [{ "repository" => "lgat/spikes/anchor", "status" => "unpushed",
                     "url" => "git@github.com:lgat-io/spikes-anchor", "ahead" => "2", "path" => "anchor",
-                    "dir" => "#{Dir.home}/spaces/lgat/spikes/anchor" }],
+                    "dir" => "#{Dir.home}/spaces/lgat/spikes/anchor", "role" => "code" }],
+      "roles" => [], "policy" => [],
+      "recorded" => [{ "what" => "coordinator", "recorded" => "claude hooks", "wanted" => "claude hooks" }],
       "space_yml" => <<~YAML }
         # the spikes
         id: 7angykwsww
@@ -53,10 +55,41 @@ RSpec.describe "Spaces" do
       "links" => [{ "path" => "/home/u/spaces/lgat/spikes/.claude/skills/teach", "state" => "ok" }],
       "skill_md" => "---\nname: teach\ndescription: Teach the user.\n---\n\n# Teach\n\nExplain **it**.\n" }
   end
+  # `wsm show lgat/next --json` (wsm 0.22): partial, its coordinator policy changed since install; its
+  # repositories with their roles, its docs store inherited from lgat, its policy as it resolves
+  let(:next_shown) do
+    { "space" => "lgat/next", "status" => "partial", "dir" => "#{Dir.home}/spaces/lgat/next",
+      "note" => "2 missing, coordinator outdated", "id" => "m7d35btpfe", "coordinator" => "outdated",
+      "files" => [], "links" => [], "containers" => [], "machines" => [], "skills" => [],
+      "repos" => [{ "repository" => "lgat/next/app", "status" => "missing", "url" => "git@github.com:lgat-io/app",
+                    "ahead" => nil, "path" => "app", "dir" => "#{Dir.home}/spaces/lgat/next/app", "role" => "code" },
+                  { "repository" => "lgat/next/spec", "status" => "clean", "url" => "https://example.com/spec.git",
+                    "ahead" => "0", "path" => "spec", "dir" => "#{Dir.home}/spaces/lgat/next/spec",
+                    "role" => "reference" }],
+      "roles" => [{ "role" => "docs", "repository" => "lgat/docs", "from" => "lgat" },
+                  { "role" => "register", "repository" => "lgat/docs", "from" => "default" }],
+      "policy" => [
+        { "key" => "guard", "value" => "block", "from" => "lgat", "space" => "lgat", "line" => "7", "note" => nil },
+        { "key" => "governs", "value" => "lgat/admin", "from" => "own", "space" => "lgat/next", "line" => "5",
+          "note" => nil },
+        { "key" => "approvals.merge", "value" => "person", "from" => "default", "space" => nil, "line" => nil,
+          "note" => nil }
+      ],
+      "recorded" => [{ "what" => "coordinator", "recorded" => nil, "wanted" => "claude hooks" },
+                     { "what" => "anfs", "recorded" => nil, "wanted" => nil }],
+      "space_yml" => "id: m7d35btpfe\nrepositories:\n  - url: git@github.com:lgat-io/app\n" \
+                     "policy:\n  governs: [lgat/admin]\n" }
+  end
+  # `wsm repo list --json`'s rows for them (the Repositories kind's)
+  let(:repo_rows) do
+    [{ "repository" => "lgat/next/app", "status" => "missing", "url" => "git@github.com:lgat-io/app" },
+     { "repository" => "lgat/next/spec", "status" => "clean", "url" => "https://example.com/spec.git" }]
+  end
   let(:reads) { [] }
   let(:cli) do
     reads = self.reads
-    answers = { %w[wsm show lgat/spikes] => shown, %w[wsm skill show lgat/spikes/teach] => skill }
+    answers = { %w[wsm show lgat/spikes] => shown, %w[wsm skill show lgat/spikes/teach] => skill,
+                %w[wsm show lgat/next] => next_shown }
     Class.new do
       define_method(:read) do |*argv|
         reads << argv
@@ -66,13 +99,15 @@ RSpec.describe "Spaces" do
       end
     end.new
   end
-  let(:store) { store_with("spaces" => rows) }
+  let(:store) { store_with("spaces" => rows, "repos" => repo_rows) }
   let(:jobs) { instance_double(Anfs::Jobs, latest: {}, all: [], start: nil) }
+  let(:plugins) { Anfs::Plugins.new([]) }
   let(:app) do
     store = self.store
     jobs = self.jobs
     cli = self.cli
-    Class.new(App) { opts.merge!(store:, jobs:, cli:) }.app
+    plugins = self.plugins
+    Class.new(App) { opts.merge!(store:, jobs:, cli:, plugins:) }.app
   end
 
   before { header "Host", "localhost" }
@@ -188,6 +223,94 @@ RSpec.describe "Spaces" do
       expect(body).to match(%r{href="/spaces\?source=lgat"[^>]*>Spaces</a>})
       expect(body).to include('href="/spaces/lgat/spikes/skills/teach?back=%2Fspaces%3Fsource%3Dlgat"',
                               '<form method="delete" action="/spaces/lgat/spikes"')
+    end
+
+    it "says its status in plain words: what changed since install, the command, and Reinstall, confirmed" do
+      get "/spaces/lgat/next", {}, { "REMOTE_ADDR" => "127.0.0.1" }
+
+      status = page[%r{<section class="space-status.*?</section>}m]
+      expect(status).to include("2 link(s) or copies missing", "Coordinator settings changed since install",
+                                "recorded at install <code>nothing</code>", "space.yml now <code>claude hooks</code>",
+                                "[overflow-wrap:anywhere]\">wsm install lgat/next</code>")
+      expect(status).not_to include(">anfs:<")
+      # one Reinstall, on the first row it puts right, asking first
+      expect(status.scan('action="/spaces/lgat/next/install"').size).to eq(1)
+      expect(status).to include('data-turbo-confirm="Reinstall lgat/next?"', ">Reinstall<")
+      # the old Policy row (the coordinator's state) is gone: the status says it
+      expect(page[%r{<dl class="space-facts.*?</dl>}m]).not_to include("Policy", "outdated")
+
+      token = body[/<meta name="csrf-token" content="([^"]+)"/, 1]
+      post "/spaces/lgat/next/install", { "_csrf" => token },
+           { "REMOTE_ADDR" => "127.0.0.1", "HTTP_ORIGIN" => "http://localhost" }
+      expect(jobs).to have_received(:start).with(Anfs::KINDS.fetch("spaces"), "install", "lgat/next")
+      expect(Anfs::KINDS.fetch("spaces").action_command("install", "lgat/next")).to eq(%w[wsm install -y lgat/next])
+    end
+
+    it "offers Reinstall only where wsm install puts the note right, and only to a viewer who may act" do
+      kind = Anfs::KINDS.fetch("spaces")
+      row = rows.find { it["space"] == "lgat/next" }
+      expect(kind.fix[row]).to eq(["install", "lgat/next", "Reinstall"])
+      expect(kind.fix[row.merge("note" => "1 in the way")]).to be_nil
+      expect(kind.fix[row.merge("status" => "ok", "note" => nil)]).to be_nil
+      expect(kind.offers?(row, "install", "lgat/next")).to be(true)
+      expect(kind.offers?(row, "remove", "lgat/next")).to be(true)
+
+      get "/spaces/lgat/next", {}, { "REMOTE_ADDR" => "10.0.0.5" }
+      expect(page).to include("Coordinator settings changed since install")
+      expect(page).not_to include(">Reinstall<")
+    end
+
+    it "shows its policy as it resolves, each value linked to the line it is written at" do
+      get "/spaces/lgat/next"
+
+      policy = page[%r{<section class="space-policy.*?</section>}m]
+      expect(policy).to include(">Guard<", ">block</code>", 'href="/spaces/lgat#space-yml-L7"', "lgat, line 7",
+                                ">Governs<", ">lgat/admin</code>", 'href="#space-yml-L5"', "this space, line 5",
+                                "Approvals: merge", "default")
+      expect(page).to include('id="space-yml-L5"', "governs: [lgat/admin]")
+    end
+
+    it "shows its roles from above, each repository's role, what governs it, its status and action as Repositories'" do
+      get "/spaces/lgat/next", {}, { "REMOTE_ADDR" => "127.0.0.1" }
+
+      repos = page[%r{<section class="space-repos.*?</section>}m]
+      roles = repos[%r{<dl class="space-roles.*?</dl>}m]
+      expect(roles).to include("Docs store", ">lgat/docs</code>", "inherited from", 'href="/spaces/lgat"',
+                               "Register", "the top&#39;s docs store, by default")
+      app = repos[%r{<li [^>]*data-repository="lgat/next/app".*?</li>}m]
+      expect(app).to include("governed by lgat/docs", ">missing<", 'action="/repos/lgat/next/app/install"',
+                             'name="refresh" value="1"', 'href="https://github.com/lgat-io/app"')
+      spec = repos[%r{<li [^>]*data-repository="lgat/next/spec".*?</li>}m]
+      expect(spec).to include("space-role", ">reference<", "read, never governed", 'href="https://example.com/spec"')
+      expect(spec).not_to include("<form")
+
+      token = body[/<meta name="csrf-token" content="([^"]+)"/, 1]
+      post "/repos/lgat/next/app/install", { "_csrf" => token, "refresh" => "1" },
+           { "REMOTE_ADDR" => "127.0.0.1", "HTTP_ORIGIN" => "http://localhost" }
+      expect(jobs).to have_received(:start).with(Anfs::KINDS.fetch("repos"), "install", "lgat/next/app")
+      expect(body).to eq(EventStream::REFRESH)
+    end
+
+    it "is refreshed whole when the spaces or the repositories change" do
+      watch = App.allocate.send(:watch, "space")
+      expect([watch.target, watch.keys]).to eq([nil, %w[spaces repos]])
+    end
+
+    it "has the sections the plugins add, the space given to each; one that fails says so" do
+      plugin = Anfs::Plugin.new("notes", label: "Notes", dir: Dir.mktmpdir, cli: Anfs::CLI.new(bin_dir: Dir.mktmpdir))
+      section = Class.new(Phlex::HTML) do
+        define_method(:initialize) { |id| @id = id }
+        define_method(:view_template) { p(class: "notes-section") { "Notes of #{@id}" } }
+      end
+      plugin.space_section("Notes") { |space| section.new(space["space"]) if space["space"] == "lgat/next" }
+      plugin.space_section("Broken") { |_space| raise "no store" }
+      plugins.instance_variable_get(:@plugins)["notes"] = plugin
+
+      get "/spaces/lgat/next"
+      expect(page).to include('data-plugin-section="notes"', "<h2", "Notes of lgat/next",
+                              "Could not be shown: no store")
+      get "/spaces/lgat/spikes"
+      expect(page).not_to include("Notes of")
     end
 
     it "is a 404 for a space wsm does not define" do

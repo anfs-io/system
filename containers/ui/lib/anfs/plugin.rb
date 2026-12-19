@@ -2,6 +2,7 @@
 
 require_relative "route_names"
 require_relative "plugin_navs"
+require_relative "plugin_sections"
 
 module Anfs
   # A ui plugin: pages another package adds to the ui (core AGENTS.md "pcm: containers",
@@ -26,6 +27,7 @@ module Anfs
   #     action("state") { |params| ["chorus", "state", params["subject"], params["state"]] }  # nil: 422
   #     notice { Anfs::Notice.new(key: "items-stale", text: "...", href: "/items", tone: :warn) }  # or nil
   #     branch("units") { |r| r.get(:unit) { |unit| plugin_page(unit, ...) } }   # /units/...
+  #     space_section("Chorus") { |space| Views::Chorus::SpaceSection.new(...) }   # or nil: none
   #   end
   #
   # A plugin's routes run under its prefix (/<name>); branch(<name>) mounts another top-level
@@ -51,6 +53,7 @@ module Anfs
     include RouteNames
     include PluginNotices
     include PluginNavs
+    include PluginSections
 
     # What a plugin may not be called: the ui's own paths (and every kind's, checked at load)
     RESERVED = %w[stream events commands jobs up plugins vendor controllers app.js app.css favicon.svg].freeze

@@ -151,6 +151,9 @@ class App < Roda
   # The kinds whose page is the shared list page (Views::ListPage, anfs-ewljy), not a Panel: the
   # page is refreshed whole as its list changes, and a row's action answers with that refresh
   LIST_PAGES = %w[skills spaces].freeze
+  # The pages refreshed whole, and the hub keys each follows: the list pages, and a space's page
+  # (its repositories are another kind's)
+  WHOLE_PAGES = LIST_PAGES.to_h { [it, [it]] }.merge("space" => %w[spaces repos]).freeze
 
   # The plugins' matchers and paths, Roda's from here on (and a plugin's again when it reloads)
   opts[:plugins].mount(self)
@@ -277,7 +280,7 @@ class App < Roda
     when "events" then watch_events(params)
     when /\Ajob:(\h+)\z/ then watch_job(show, Regexp.last_match(1), params)
     when /\Aplugin:([a-z0-9-]+)\z/ then watch_plugin(show, Regexp.last_match(1))
-    when *LIST_PAGES then Watch.new(nil, [show], nil)
+    when *WHOLE_PAGES.keys then Watch.new(nil, WHOLE_PAGES[show], nil)
     else watch_kind(Anfs::KINDS[show], params)
     end
   end
@@ -358,12 +361,25 @@ class App < Roda
     result = cli.read("wsm", "show", id)
     return if missing?(result)
 
-    back = list_back(Views::Spaces::PATH)
-    content = Views::SpacePage.new(trail: [["Spaces", back], [id, nil]], space: (result.rows if result.ok?),
-                                   row: store.rows("spaces").find { it["space"] == id },
-                                   error: (result unless result.ok?), action: row_action("spaces", id),
-                                   back: (back unless back == Views::Spaces::PATH))
-    layout(id, "spaces", content)
+    layout(id, "space", space_content(id, result, list_back(Views::Spaces::PATH)))
+  end
+
+  # A space's page: wsm show's object (or its failure), its row's coordinator, action and fix, its
+  # repositories as the Repositories kind has them, the plugins' sections
+  def space_content(id, result, back)
+    space = (result.rows if result.ok?)
+    row = store.rows("spaces").find { it["space"] == id }
+    Views::SpacePage.new(trail: [["Spaces", back], [id, nil]], space:, row:,
+                         error: (result unless result.ok?), action: row_action("spaces", id),
+                         fix: row_action("spaces", id, fix: true), repos: space_repos,
+                         sections: (space ? plugins.flat_map { it.space_sections(space) } : []),
+                         back: (back unless back == Views::Spaces::PATH))
+  end
+
+  # The Repositories kind's rows by id and their latest jobs (nil for a viewer who may not act): a
+  # space's repositories with the Repositories page's status and action
+  def space_repos
+    { rows: store.rows("repos").to_h { [it["repository"], it] }, jobs: (jobs.latest("repos") if may_act?) }
   end
 
   # A skill a space declares: wsm skill show, on the skill's page (Spaces › space › skill). Nil, and
@@ -386,15 +402,12 @@ class App < Roda
   # The list a show page was opened from, as it was (Anfs::Back): only that list, else its plain path
   def list_back(path) = Anfs::Back.path(request.params[Anfs::Back::KEY], allowed: [path], fallback: path)
 
-  # A show page's action, as its kind's list offers it for the row (none for a viewer who may not act)
-  def row_action(key, id)
+  # A show page's action, as its kind's list offers it for the row (none for a viewer who may not
+  # act); fix: true, the kind's fix instead (Kind#fix: what puts its status right)
+  def row_action(key, id, fix: false)
     kind = Anfs::KINDS.fetch(key)
     row = store.rows(key).find { it[kind.id] == id }
-    verb, subject = kind.action[row] if row && may_act?
-    return unless verb
-
-    job = jobs.latest(key)[subject]
-    Views::RowAction.new(kind:, verb:, subject:, job:)
+    Views::RowAction.for(kind:, row:, jobs: (jobs.latest(key) if may_act?), fix:)
   end
 
   def watch_job(show, id, _params = {})
@@ -447,12 +460,12 @@ class App < Roda
   # What a row's action answers: its panel, rendered as the page it was posted from showed it; a list
   # page's, the page refreshed (a morph, at its own address), as its event stream does
   def acted(kind)
-    return EventStream::REFRESH if LIST_PAGES.include?(kind.key)
+    return EventStream::REFRESH if LIST_PAGES.include?(kind.key) || request.params["refresh"] == "1"
 
     Views::Stream.new(target: "panel-#{kind.key}", content: watch_kind(kind, back_params).content.call)
   end
 
-  def offered?(kind, verb, subject) = kind.action && store.rows(kind.key).any? { kind.action[it] == [verb, subject] }
+  def offered?(kind, verb, subject) = store.rows(kind.key).any? { kind.offers?(it, verb, subject) }
 
   def failure_page(error)
     response.status = 500
@@ -463,7 +476,8 @@ class App < Roda
     render_view(content)
   end
 
-  # The page an action was posted from: its query (the page and filter it showed), which the row's
+  # The page an action was posted from (a form's refresh=1: a page that is refreshed whole, as a
+  # space's, whatever the kind): its query (the page and filter it showed), which the row's
   # form sends as back= (no referer: the policy is no-referrer)
   def back_params = Rack::Utils.parse_query(request.params["back"].to_s)
 

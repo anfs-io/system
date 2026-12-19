@@ -80,8 +80,8 @@ RSpec.describe "a ui plugin" do
     get "/hello/waiting"
 
     rail = last_response.body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
-    expect(rail.scan(/<a href="([^"]+)" class="rail-link"[^>]* title="([^"]+)"/).first(2))
-      .to eq([["/", "Home"], ["/hello", "Hello"]])
+    expect(rail.scan(/<a href="([^"]+)" class="rail-link"[^>]* title="([^"]+)"/).first(3))
+      .to eq([["/", "Home"], ["/spaces", "Spaces"], ["/hello", "Hello"]])
     expect(rail.scan(/<p id="rail-section-[a-z]+" class="rail-heading">([^<]+)</).flatten)
       .to eq(%w[Work Toolkit Observe])
     expect(rail).to include('<li class="rail-item" data-open="" data-tree="" data-current="branch">')

@@ -59,8 +59,9 @@ RSpec.describe App do
     expect(body).to include('<a href="#main" class="skip-link">', '<main id="main"')
   end
 
-  it "has the rail: Home, then Work, Toolkit (every kind) and Observe, each top-level entry an icon with its " \
-     "tooltip to its right, a menu on hover or focus; never on a phone (anfs-wcnh2, anfs-pl69r, anfs-nqwgb)" do
+  it "has the rail: Home, then Work (Spaces), Toolkit (every other kind) and Observe, each top-level entry an " \
+     "icon with its tooltip to its right, a menu on hover or focus; never on a phone " \
+     "(anfs-wcnh2, anfs-pl69r, anfs-nqwgb, anfs-qen3r)" do
     get "/events"
 
     body = last_response.body
@@ -68,12 +69,13 @@ RSpec.describe App do
     expect(rail).to include('class="rail" data-controller="rail"', "mouseenter->rail#enter", "focusin->rail#focus",
                             "keydown->rail#key", 'data-controller="tip" data-tip-side-value="right"')
     expect(rail.scan(/<a href="([^"]+)" class="rail-link"[^>]* title="([^"]+)"/)).to eq(
-      [["/", "Home"], ["/packages", "Packages"], ["/containers", "Containers"], ["/images", "Images"],
-       ["/machines", "Machines"], ["/sources", "Sources"], ["/stacks", "Stacks"], ["/repos", "Repositories"],
-       ["/skills", "Skills"], ["/spaces", "Spaces"], ["/events", "Events"], ["/system", "System"],
+      [["/", "Home"], ["/spaces", "Spaces"], ["/packages", "Packages"], ["/containers", "Containers"],
+       ["/images", "Images"], ["/machines", "Machines"], ["/sources", "Sources"], ["/stacks", "Stacks"],
+       ["/repos", "Repositories"], ["/skills", "Skills"], ["/events", "Events"], ["/system", "System"],
        ["/resources", "Resource hub"]]
     )
-    expect(rail.scan(/<p id="rail-section-[a-z]+" class="rail-heading">([^<]+)</).flatten).to eq(%w[Toolkit Observe])
+    expect(rail.scan(/<p id="rail-section-[a-z]+" class="rail-heading">([^<]+)</).flatten)
+      .to eq(%w[Work Toolkit Observe])
     expect(rail).to match(%r{<a href="/events" class="rail-link" aria-current="page"})
     foot = rail[%r{<div class="rail-foot" data-rail-foot="">.*?</div>}m]
     expect(foot).to include('<a href="/resources" class="rail-link"', 'title="Resource hub"') # the profile, later

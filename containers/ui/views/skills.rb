@@ -175,12 +175,10 @@ module Views
     def subject(skill) = kind.action[skill]&.last
 
     def action(skill)
-      verb, subject = kind.action[skill]
-      return unless verb
+      component = RowAction.for(kind:, row: skill, jobs: @jobs, back: back.to_s.split("?", 2)[1])
+      return unless component
 
-      div(class: "relative z-10 inline-flex items-center gap-2") do
-        render RowAction.new(kind:, verb:, subject:, job: @jobs[subject], back: back.to_s.split("?", 2)[1])
-      end
+      div(class: "relative z-10 inline-flex items-center gap-2") { render component }
     end
 
     # A value as a link to only it (the other filters kept); none: a dash

@@ -98,7 +98,7 @@ module Views
     def self.place_of(show)
       case show.to_s
       when "overview" then :home
-      when /\Aplugin:/ then :work
+      when /\Aplugin:/, "spaces", "space" then :work
       when "events", /\Ajob:/ then :events
       else :system
       end

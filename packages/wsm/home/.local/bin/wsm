@@ -105,8 +105,11 @@ cli_cmd show "One space: its state, its space.yml, its skills and repositories
 
 One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
 its files and links, then each skill and repository it declares (as skill ls
-and repo ls list them), and its space.yml as written" --arg "space" \
-  --detail "space:Name status dir:Directory note id coordinator files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir,role]:Repositories roles[role,repository,from]:Roles space_yml:space.yml"
+and repo ls list them), what its policy: resolves to (each key's value and
+the space it is from: own, an ancestor's, or the default), the coordinator
+policy wsm install recorded beside what space.yml asks now, and its space.yml
+as written" --arg "space" \
+  --detail "space:Name status dir:Directory note id coordinator files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir,role]:Repositories roles[role,repository,from]:Roles policy[key,value,from,space,line,note]:Policy recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml"
 cli_cmd install "Link spaces and clone their repositories
 
 Link spaces into \$WSM_SPACES_HOME/<id> and clone their repositories,
@@ -1369,6 +1372,81 @@ _role_rows() {
   done
 }
 
+# --- Policy: what governs a space, each value with where it is from (anfs-qen3r) -------------
+#
+# space.yml's policy: (space.schema.yml) as it resolves for a space, key by key (WSM_POLICY_KEYS):
+#   guard            chorus reads the policy of the space whose docs store governs this one: the
+#                    docs role's space (own, or an ancestor's: _role_of), else nothing guards it;
+#                    unset there, block (the default). The machine's CHORUS_LEVEL wins: chorus's
+#   governs          the space's own; none by default
+#   approvals.<step> the space's own policy.approvals, else its top-level approvals: (moved,
+#                    anfs-49apq); person by default (anfsd's)
+#   notices.demand   the space's own grants; none by default (authority by the tree is chorus's)
+# Each is a value (a list as "a, b"), POL_FROM (own, the ancestor's id, default; "" when nothing
+# applies), POL_SPACE and POL_LINE_AT (the space.yml and line it is written at), POL_NOTE (a value
+# written here that is not read).
+WSM_POLICY_KEYS="guard governs approvals.merge approvals.install approvals.push notices.demand"
+declare -A POL_VAL=() POL_LINE=() POL_DONE=() POL_MOVED=()
+POL_FROM="" POL_SPACE="" POL_LINE_AT="" POL_NOTE=""
+
+# Space <id>'s space.yml's policy values (one yq): POL_VAL["<id>|<key>"] and POL_LINE (its line)
+_policy_load() {
+  local id="$1" f k v l expr=""
+  [[ -z "${POL_DONE[$id]:-}" ]] || return 0
+  POL_DONE[$id]=1
+  f="${SPACE_DIR[$id]:-}/space.yml"
+  [[ -f "$f" ]] || return 0
+  for k in $WSM_POLICY_KEYS; do
+    expr+="${expr:+, }(.policy.$k | select(. != null) | [\"$k\", ((select(tag == \"!!seq\") | join(\", \")) // tostring), (line | tostring)] | join(strenv(WSM_SEP)))"
+  done
+  # the top-level approvals: (moved into policy:), read where policy.approvals has no value
+  for k in merge install push; do
+    expr+=", (.approvals.$k | select(. != null) | [\"approvals.$k*\", tostring, (line | tostring)] | join(strenv(WSM_SEP)))"
+  done
+  while IFS="$ANFS_US" read -r k v l; do
+    [[ -n "$k" ]] || continue
+    if [[ "$k" == *\* ]]; then
+      k="${k%\*}"
+      [[ -z "${POL_VAL["$id|$k"]+x}" ]] || continue
+      POL_MOVED["$id|$k"]=1
+    fi
+    POL_VAL["$id|$k"]="$v" POL_LINE["$id|$k"]="$l"
+  done < <(WSM_SEP="$ANFS_US" yq -r "$expr" "$f" 2>/dev/null)
+}
+
+# What <key> of the policy resolves to for space <id>, into REPLY (and POL_*: above). After
+# _roles_load
+_policy_of() {
+  local id="$1" key="$2" s="$1"
+  REPLY="" POL_FROM="" POL_SPACE="" POL_LINE_AT="" POL_NOTE=""
+  _policy_load "$id"
+  if [[ "$key" == guard ]]; then
+    _role_of "$id" docs
+    if [[ -z "$REPLY" ]] || ! _repo_split "$REPLY"; then
+      REPLY=""
+      [[ -z "${POL_VAL["$id|guard"]+x}" ]] || { POL_FROM=own POL_SPACE="$id" POL_LINE_AT="${POL_LINE["$id|guard"]}"
+        REPLY="${POL_VAL["$id|guard"]}" POL_NOTE="no docs store governs this space: not read"; }
+      return 0
+    fi
+    s="$REPO_SPACE"
+    _policy_load "$s"
+    if [[ "$s" != "$id" && -n "${POL_VAL["$id|guard"]+x}" ]]; then
+      POL_NOTE="its own guard (${POL_VAL["$id|guard"]}, line ${POL_LINE["$id|guard"]}) is not read: its docs store is $s's"
+    fi
+  fi
+  if [[ -n "${POL_VAL["$s|$key"]+x}" ]]; then
+    REPLY="${POL_VAL["$s|$key"]}" POL_SPACE="$s" POL_LINE_AT="${POL_LINE["$s|$key"]}"
+    if [[ "$s" == "$id" ]]; then POL_FROM=own; else POL_FROM="$s"; fi
+    [[ -z "${POL_MOVED["$s|$key"]:-}" ]] || POL_NOTE="from the top-level approvals: (moved into policy:, read for a while)"
+    return 0
+  fi
+  case "$key" in
+    guard) REPLY=block POL_FROM=default ;;
+    approvals.*) REPLY=person POL_FROM=default ;;
+    *) REPLY="" POL_FROM=default ;;
+  esac
+}
+
 # --- The manifest: links:, files: and skills: -------------------------------------------------
 #
 # A space.yml's links: are read as a package.yml's are (lib/anfs/manifest.sh), but only one form
@@ -2013,14 +2091,19 @@ _coord_policy() {
 
 # The state of space <id>'s recorded policy (coordinator: and anfs:), into REPLY: ok, outdated
 # (wsm install writes it), "" (no id: no coordinator)
+# CS_WANT and CS_CUR are the coordinator line space.yml asks for and the one recorded ("" none),
+# CS_AN_WANT and CS_AN_CUR anfs:'s (wsm show's recorded, anfs-qen3r)
+CS_WANT="" CS_CUR="" CS_AN_WANT="" CS_AN_CUR=""
 _coord_state() {
   local want cur="" an=""
+  CS_WANT="" CS_CUR="" CS_AN_WANT="" CS_AN_CUR=""
   _coord_load "$1"
   _coord_policy "$1" || { REPLY=""; return 0; }
   want="$REPLY"
   _anfs_parse "$1"
   { IFS= read -r cur < "$CL_POLICY_FILE"; } 2>/dev/null || true
   { IFS= read -r an < "$CL_ANFS_FILE"; } 2>/dev/null || true
+  CS_WANT="$want" CS_CUR="$cur" CS_AN_WANT="$AN_VAL" CS_AN_CUR="$an"
   if [[ "$cur" == "$want" && "$an" == "$AN_VAL" ]]; then REPLY=ok; else REPLY=outdated; fi
 }
 
@@ -3383,6 +3466,25 @@ cmd_show() {
     while IFS="$sep" read -r a b c d e _; do
       [[ -z "$c" ]] || anfs_entry roles "$b" "$c${d:+  ($d)}" role="$b" repository="$c" from="$d"
     done <<< "$ROWS"
+    # what its policy: resolves to, each key with the space it is from (anfs-qen3r)
+    local key
+    for key in $WSM_POLICY_KEYS; do
+      _policy_of "$id" "$key"
+      [[ -n "$POL_FROM" ]] || continue
+      anfs_entry --text "$key: ${REPLY:-none} (${POL_FROM/#own/this space})" policy "$key" "$POL_NOTE" value="$REPLY" \
+        from="$POL_FROM" space="$POL_SPACE" line="$POL_LINE_AT" note="$POL_NOTE"
+    done
+    # the coordinator policy wsm install recorded, beside what space.yml asks for now (an installed
+    # space with an id: wsm ls's coordinator outdated is these differing)
+    if [[ -n "${INSTALLED[$id]:-}" ]]; then
+      _coord_state "$id"
+      if [[ -n "$REPLY" ]]; then
+        anfs_entry --text "coordinator: ${CS_CUR:-nothing recorded} (space.yml: $CS_WANT)" recorded coordinator "" \
+          recorded="$CS_CUR" wanted="$CS_WANT"
+        anfs_entry --text "anfs: ${CS_AN_CUR:-unset} (space.yml: ${CS_AN_WANT:-unset})" recorded anfs "" \
+          recorded="$CS_AN_CUR" wanted="$CS_AN_WANT"
+      fi
+    fi
     anfs_block space_yml "$(cat -- "${SPACE_DIR[$id]}/space.yml")"
   fi
   anfs_detail

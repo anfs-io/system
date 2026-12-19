@@ -92,3 +92,51 @@ YML
   run wsm validate acme
   [ "$status" -eq 1 ] && [[ "$output" == *"policy.guard"* ]]
 }
+
+@test "show: the policy as it resolves (own, the docs store's space, the default) and what install recorded" {
+  space_def acme <<YML
+repositories:
+  - url: $DOCS
+    role: docs
+policy:
+  guard: warn
+  governs: [core, acme-admin/site]
+approvals: {merge: auto}
+YML
+  space_def acme team <<YML
+repositories:
+  - url: $SUB
+policy:
+  guard: off
+  notices: {demand: [acme/other]}
+YML
+  run wsm show acme --json
+  [ "$status" -eq 0 ]
+  local j="$output"
+  [ "$(jq -r '.policy[] | select(.key == "guard") | .value + " " + .from + " " + .line' <<< "$j")" = "warn own 6" ]
+  [ "$(jq -r '.policy[] | select(.key == "governs") | .value' <<< "$j")" = "core, acme-admin/site" ]
+  # the top-level approvals: is read, and said to have moved; a step it leaves out is the default
+  [ "$(jq -r '.policy[] | select(.key == "approvals.merge") | .value + " " + .from' <<< "$j")" = "auto own" ]
+  [[ "$(jq -r '.policy[] | select(.key == "approvals.merge") | .note' <<< "$j")" == *"moved into policy:"* ]]
+  [ "$(jq -r '.policy[] | select(.key == "approvals.push") | .value + " " + .from' <<< "$j")" = "person default" ]
+  # a child's guard is its docs store's space's; its own is not read, and said
+  run wsm show acme/team --json
+  j="$output"
+  [ "$(jq -r '.policy[] | select(.key == "guard") | .value + " " + .from + " " + .space' <<< "$j")" = "warn acme acme" ]
+  [[ "$(jq -r '.policy[] | select(.key == "guard") | .note' <<< "$j")" == *"its own guard (off, line 5) is not read"* ]]
+  [ "$(jq -r '.policy[] | select(.key == "notices.demand") | .value + " " + .from' <<< "$j")" = "acme/other own" ]
+  [ "$(jq -r '.policy[] | select(.key == "governs") | .from' <<< "$j")" = default ]
+  # nothing installed: nothing recorded to show
+  [ "$(jq -r '.recorded | length' <<< "$j")" = 0 ]
+  # installed: what install recorded is what space.yml asks; then space.yml changes, and differs
+  wsm install acme >/dev/null
+  run wsm show acme --json
+  [ "$(jq -r '.recorded[] | select(.what == "coordinator") | .recorded + "=" + .wanted' <<< "$output")" = "claude hooks=claude hooks" ]
+  printf 'coordinator: none\n' >> "$SD/space.yml"
+  run wsm show acme --json
+  [ "$(jq -r '.recorded[] | select(.what == "coordinator") | .recorded + "=" + .wanted' <<< "$output")" = "claude hooks=none" ]
+  [[ "$(jq -r .note <<< "$output")" == *"coordinator outdated"* ]]
+  run wsm show acme
+  [[ "$output" == *"guard: warn (this space)"* ]]
+  [[ "$output" == *"coordinator: claude hooks (space.yml: none)"* ]]
+}

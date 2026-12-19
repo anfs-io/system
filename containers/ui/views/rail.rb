@@ -8,15 +8,18 @@ module Views
   # children a tree under it, the current page's branch open. Leaving it closes it after a grace;
   # Esc closes it until the pointer or the focus leaves. Never on a phone (its tab bar).
   #
-  # The sections: Home on its own; Work (each plugin's entries: Items, Documents); Toolkit (every
-  # kind); Observe (Events, System); a plugin's own section after Toolkit. The foot, pinned at the
+  # The sections: Home on its own; Work (Spaces, where the person's work is, then each plugin's
+  # entries: Items, Documents); Toolkit (every other kind); Observe (Events, System); a plugin's own
+  # section after Toolkit. The foot, pinned at the
   # lower left while the body scrolls: the Resource hub (anfs-nqwgb 6, core's docs), and the
   # profile (5) to come.
   class Rail < Phlex::HTML
     # The sections in their order; a plugin's own goes after Toolkit, labelled by its name
     SECTIONS = { work: "Work", toolkit: "Toolkit", observe: "Observe" }.freeze
     # Toolkit's kinds in the order they are used (anfs-nqwgb 2); a kind not named here goes last
-    KINDS = %w[packages containers images machines sources stacks repos skills spaces].freeze
+    KINDS = %w[packages containers images machines sources stacks repos skills].freeze
+    # The kinds that are Work's, not Toolkit's (anfs-qen3r), before the plugins' entries
+    WORK = %w[spaces].freeze
 
     # An entry: its page (href), key (what the page's `show` is: a kind's key, plugin:<name>), icon
     # (ICONS' name or path data), its own count (nil none) and children (Entries)
@@ -61,7 +64,7 @@ module Views
 
       def build(plugin_entries)
         own = plugin_entries.group_by(&:first).transform_values { it.map(&:last) }
-        sections = [Section.new(key: :work, label: "Work", entries: own.delete(:work).to_a)]
+        sections = [Section.new(key: :work, label: "Work", entries: kinds(WORK) + own.delete(:work).to_a)]
         sections << Section.new(key: :toolkit, label: "Toolkit", entries: kinds + own.delete(:toolkit).to_a)
         observe = own.delete(:observe).to_a
         own.each { |key, entries| sections << Section.new(key:, label: key.to_s.tr("_-", "  ").capitalize, entries:) }
@@ -69,8 +72,10 @@ module Views
         sections.reject { it.entries.empty? }
       end
 
-      def kinds
-        Anfs::KINDS.values.sort_by { KINDS.index(it.key) || KINDS.size }.map do |kind|
+      # The kinds keys names (else every kind not Work's), in Toolkit's order
+      def kinds(keys = nil)
+        list = keys ? Anfs::KINDS.values_at(*keys).compact : Anfs::KINDS.values.reject { WORK.include?(it.key) }
+        list.sort_by { KINDS.index(it.key) || KINDS.size }.map do |kind|
           Entry.new(label: kind.label, href: "/#{kind.key}", key: kind.key, icon: kind.key.to_sym)
         end
       end

@@ -14,6 +14,9 @@
 #                                             from this machine, with the session's CSRF token
 #   csrf_token                                that token (the plugin's first page's meta)
 #
+# The ui's own reads (a space's page: wsm show, where a plugin's space_section renders) go to the
+# same FakeAPI.
+#
 # The fixtures are the tool's real --json output (recorded), so the plugin and the tool stay in
 # step: the tool's own tests hold the shape.
 require_relative "spec_helper"
@@ -53,7 +56,7 @@ module PluginHelper
 
     jobs = plugin_jobs
     @ui = Class.new(App) do
-      opts.merge!(plugins:, jobs:, store: store_with({}), local_only: true)
+      opts.merge!(plugins:, jobs:, cli:, store: store_with({}), local_only: true)
       plugins.mount(self)
     end
     header "Host", "localhost"
