@@ -135,6 +135,18 @@ in its prompt, and a listed choice whose label is an id.
   `anfs_item` per thing, `anfs_summary` when more than one or one failed, `anfs_next` when a next
   step is obvious. MUST run a child (brew, git, podman, npm) through `anfs_run`: its output never
   reaches the terminal at default verbosity.
+- MUST relay the output of a command a tool passes a secret to (an argument, the environment, a
+  file descriptor) through `anfs_run_masked VAR... -- <cmd>...` (`lib/anfs/mask.sh`, loaded with
+  cli.sh), never as it is: a CLI's hints and errors quote its command line, the secret included
+  (tailscale's `--auth-key=`). Its stdout and stderr are each masked, `<VAR>` for the value, its
+  exit status is the command's; `--stderr-copy FILE` keeps the masked stderr to look at after.
+  Text the tool already holds is masked with the filter, `... | anfs_mask VAR...`. Under
+  `anfs_run`: `anfs_run <label> -- anfs_run_masked VAR... -- <cmd>...` (the log is masked, its
+  command line too). VAR is a variable's name, a local of the tool's is fine: a local named for
+  the secret (`local TS_AUTHKEY="$key"`) is what the message shows. A value under 8 characters is
+  not masked (`<VAR>` would replace common text), so a secret is longer. MUST NOT hand a secret to
+  sed, grep or awk to mask it: that puts it in their argv, where `ps` shows it. `anfs tool check`
+  has no rule for this (a secret's variable cannot be told from its name reliably): it is review's.
 - MUST say an action only through those helpers (and `anfs_info`, `anfs_note`, `anfs_warn`):
   its `--json` is then JSON Lines from the same calls, with no code of the tool's
   (`{"item":...}`, `{"note":...}`, `{"summary":...,"counts":...,"exit":N}`, `{"next":...}`;

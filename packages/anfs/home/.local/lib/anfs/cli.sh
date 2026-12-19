@@ -2125,3 +2125,5 @@ COMPLETION
 
 # Detail views (cli_cmd --detail): their library, beside this one
 source "${BASH_SOURCE[0]%/*}/detail.sh"
+# Masking (anfs_mask, anfs_run_masked): a secret kept out of what a tool relays
+source "${BASH_SOURCE[0]%/*}/mask.sh"

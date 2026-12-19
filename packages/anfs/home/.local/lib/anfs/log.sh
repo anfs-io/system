@@ -17,7 +17,9 @@
 #   anfs_item_width <thing>...   the things' column, before the first anfs_item
 #   anfs_item <thing> <verb> [fact]      "  core/pcm       updated    0.4.3 → 0.5.0"
 #   anfs_run <label> -- <cmd>... the command's output into the run's log (-v: also shown,
-#                                indented); on failure its last 10 lines and the log's path
+#                                indented); on failure its last 10 lines and the log's path.
+#                                A secret in <cmd>: anfs_run <label> -- anfs_run_masked VAR... --
+#                                <cmd>... (mask.sh), its output and its command line masked
 #   anfs_summary <line>          the closing line ("Installed 2 packages in 41s")
 #   anfs_next [--err] <cmd>      "next: <cmd>", the command coloured
 #   anfs_verbose                 true with -v/--verbose (ANFS_VERBOSE)
@@ -375,12 +377,18 @@ anfs_run_log() {
 # anfs_item (or anfs_run_report), so they print under the thing's line.
 # Usage: anfs_run <label> -- <cmd>...
 anfs_run() {
-  local label="$1" rc=0 ind
+  local label="$1" rc=0 ind line
   shift
   [[ "${1:-}" != -- ]] || shift
   anfs_run_log
   printf -v ind '%*s' "$ANFS_ITEM_INDENT" ""
-  printf '== %s: %s\n' "$label" "$*" >> "$ANFS_RUN_LOG" 2>/dev/null || true
+  # the command line as recorded; an anfs_run_masked one with its secrets masked (mask.sh)
+  line="$*"
+  if [[ "${1:-}" == anfs_run_masked ]] && declare -F _anfs_mask_cmdline >/dev/null; then
+    _anfs_mask_cmdline "$@"
+    line="$REPLY"
+  fi
+  printf '== %s: %s\n' "$label" "$line" >> "$ANFS_RUN_LOG" 2>/dev/null || true
   if anfs_verbose && anfs_json_lines; then
     # --json's stdout is the action's objects: the children's lines go to stderr
     "$@" > >(tee -a "$ANFS_RUN_LOG" | sed "s/^/$ind/" >&2) 2>&1 || rc=$?
@@ -394,11 +402,11 @@ anfs_run() {
   fi
   printf '== %s: exit %s\n' "$label" "$rc" >> "$ANFS_RUN_LOG" 2>/dev/null || true
   if (( rc != 0 )); then
-    _anfs_log error "$label: $* exited $rc (log: $ANFS_RUN_LOG)"
+    _anfs_log error "$label: $line exited $rc (log: $ANFS_RUN_LOG)"
     ANFS_RUN_TAIL=""
     if ! anfs_verbose && [[ "$ANFS_RUN_LOG" != /dev/null ]]; then
       # the child's last lines: between this run's header and its exit line
-      ANFS_RUN_TAIL=$(awk -v h="== $label: $*" '$0 == h { n = 0; next } /^== / { next }
+      ANFS_RUN_TAIL=$(awk -v h="== $label: $line" '$0 == h { n = 0; next } /^== / { next }
         { l[n++ % 10] = $0; c = n } END { s = c > 10 ? c - 10 : 0; for (i = s; i < c; i++) print l[i % 10] }' \
         "$ANFS_RUN_LOG")
     fi

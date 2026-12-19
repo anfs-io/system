@@ -2555,6 +2555,16 @@ Every tool says things through `anfs_info` (stdout), `anfs_warn`, `anfs_note`, `
 no `warning:`, and `-q` leaves it out. A tool's own `warn`/`die` are one-line aliases of these.
 Don't `echo "tool: ..." >&2` in new code.
 
+**A secret stays out of what a tool relays** (anfs-atrus; `lib/anfs/mask.sh`, sourced by cli.sh):
+a command given a secret (an argument, the environment, a file descriptor) runs as
+`anfs_run_masked [--base64] [--stderr-copy FILE] VAR... -- <cmd>...`, its stdout and stderr each
+masked (the value of each VAR as `<VAR>`; also URL-encoded, and base64 with `--base64`), its exit
+status the command's; text already held goes through the filter `anfs_mask VAR...`. Pure bash: the
+secret is never in another process's argv; a literal match; a value under 8 characters is not
+masked. `anfs_run <label> -- anfs_run_masked VAR... -- <cmd>` masks the run's log and its record of
+the command line. stack/tailscale's tsm (`ts_relay`) is the first user; `skills/anfs-tool` has the
+MUST.
+
 **An action's `--json` is JSON Lines, from the same calls** (units/cli/09), so every tool on the
 helpers has it with no code of its own: one object per line on stdout, as it happens (a ui shows
 progress), when `--json` was given and the running command is not a list (`--table`) or a detail
