@@ -222,6 +222,8 @@ RSpec.describe "Spaces" do
     it "reads a space.yml of two documents as one, and says when it is not a mapping" do
       html = described_class.new("id: abcdefghij\n---\nrepositories:\n  - url: u\n    path: p\n").call
       expect(html).to include(">id</dt>", "abcdefghij", ">repositories</dt>", ">path</th>")
+      mixed = described_class.new("skills:\n  - lib/hello\n  - repo: o/r\n    skills: [a, b]\n").call
+      expect(mixed).to include('class="space-config-items', "lib/hello", ">repo</span>", "o/r", "a, b")
       expect(described_class.new("- a\n").call).to include("not a mapping")
       expect(described_class.new(": [").call).to include("not a mapping")
     end

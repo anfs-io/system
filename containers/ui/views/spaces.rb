@@ -462,7 +462,23 @@ module Views
       return plain(list.join(", ")) if list.none? { it.is_a?(Hash) || it.is_a?(Array) }
       return records(list) if list.all? { record?(it) }
 
-      ul(class: "m-0 flex list-none flex-col gap-2 p-0") { list.each { |item| li { value(item) } } }
+      ul(class: "space-config-items m-0 list-none divide-y divide-border rounded-md border border-border p-0") do
+        list.each { |item| li(class: "px-2 py-1") { item(item) } }
+      end
+    end
+
+    # One item of a mixed list: a record on one line, its keys before their values; else its value
+    def item(item)
+      return value(item) unless record?(item)
+
+      div(class: "flex flex-wrap gap-x-4 gap-y-0.5") do
+        item.each do |key, value|
+          span(class: "min-w-0") do
+            span(class: "#{TERM} mr-1.5") { key.to_s }
+            cell(value)
+          end
+        end
+      end
     end
 
     # A Hash of plain values (a list of plain values counts: skills: [a, b])
