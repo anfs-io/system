@@ -59,16 +59,22 @@ has_hook() {
 }
 
 # Run hook $1 of service $2 for a dependent named $3 (a pcm service's name, or what `pcm bind
-# --as` says), with the key=value settings $4.... Prints the hook's stdout (unredacted: bind's
-# carries connection details). `up`, `remove` and `pcm bind` all run hooks here.
+# --as` says), with the key=value settings $4.... Prints the hook's stdout. `up`, `remove` and
+# `pcm bind` all run hooks here. The service's secrets are varlock's (its .env.schema's
+# @sensitive), so varlock masks them in what a hook prints, not anfs_mask (pcm never holds the
+# values): stdout is left unredacted only for the hooks whose stdout pcm reads (bind's KEY=VALUE
+# lines, the connection details; labels'; upgrade_check's steps), never for one whose output
+# reaches a person or a log (unbind, upgrade) (anfs-atrus)
 hook_run() {
   local hook_name="$1" dep="$2" dependent="$3" hook
+  local -a redact=()
   shift 3
   hook="$(svc_dir "$dep")/$hook_name"
   [[ -x "$hook" ]] || return 0
+  case "$hook_name" in bind|labels|upgrade_check) redact=(--no-redact-stdout) ;; esac
   (
     export PCM_SERVICE="$(svc_name "$dep")" PCM_PROJECT="$(project_name "$dep")" PCM_DEPENDENT="$dependent"
-    service_run "$dep" --no-redact-stdout -- "$hook" "$@"
+    service_run "$dep" ${redact[@]+"${redact[@]}"} -- "$hook" "$@"
   )
 }
 

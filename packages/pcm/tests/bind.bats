@@ -151,6 +151,9 @@ podman() {
   [ -z "$output" ]
   [[ "$stderr" == *"unbind: dropping for smoke-test"* ]]
   [ "$(cat "$HOOK_LOG")" == "unbind|db|db|smoke-test|from-schema database=x" ]
+  # its stdout reaches a person: varlock redacts it (only the hooks pcm reads skip that)
+  grep -q -- "run --inject vars -- .*/db/unbind" "$VARLOCK_LOG"
+  ! grep -q -- "--no-redact-stdout -- .*/db/unbind" "$VARLOCK_LOG"
   [ ! -s "$COMPOSE_LOG" ]
 }
 
