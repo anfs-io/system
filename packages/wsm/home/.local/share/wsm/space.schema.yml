@@ -10,11 +10,14 @@
 # oneOf whose branches differ by type. Anything else in it is for the forms and editors only.
 #
 # Who checks a key, beyond its type:
-#   x-wsm-check: manifest | coordinator | anfs | id | policy   wsm's own reader checks it, with the message
+#   x-wsm-check: manifest | coordinator | anfs | id | old   wsm's own reader checks it, with the message
 #       it always gave (wsm ls's invalid, install's errors, the coordinator: warnings); the schema
 #       declares it for the forms and validate says that reader's message, not a second one
-#   x-anfs-owner: anfsd   anfsd's key: wsm links it and neither reads nor checks it; anfsd's
-#       one parser does (`anfs agents rules`), so its rules are not repeated here
+#   x-anfs-owner: anfsd | dsm | stack   another tool's key (anfs-pvkbg: each top-level key is a
+#       resource, read and checked by the one tool that manages it): wsm neither reads nor checks
+#       it; anfsd's one parser does (`anfs agents rules`), the records' and the workflow's theirs
+#   x-wsm-check: old      the old shape (a repository's role:, policy:, dispatch:): still read by
+#       its tools, a warning in wsm validate naming wsm migrate
 #   deprecated: true      gone (wsm 0.17, units/machines/08): an error, named with what to do instead
 # Keys the schema does not know are kept (a warning, never dropped): the file in git is the source.
 $schema: https://json-schema.org/draft/2020-12/schema
@@ -54,6 +57,14 @@ properties:
           type: string
           minLength: 1
           examples: ["git@github.com:you/thing"]
+        name:
+          title: Name
+          description: >-
+            How the other tools name it (stores:, guard:, a rule's job): unique in the space;
+            left out, the URL's last part. Beyond the space it is <space>/<name>.
+          type: string
+          pattern: "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+          examples: [docs, runtime]
         path:
           title: Path
           description: >-
@@ -62,16 +73,13 @@ properties:
           type: string
           examples: [repos/thing]
         role:
-          title: Role
+          title: Role (the old shape)
           description: >-
-            What the repository is to the space: docs (its docs store: chorus's items and
-            documents), register (where it publishes notices and reads them), reference (read,
-            never governed: a spec, a vendored repo) or code (what the space's docs store
-            governs). docs and register are looked up the tree (wsm role ls): a space without one
-            uses its parent's, up to the top, whose register is its own docs when it has none.
+            The old shape: docs or register (now stores:), reference (now guard: {except:}),
+            code (the default; nothing). Still read, a warning; wsm migrate rewrites it.
           type: string
           enum: [docs, register, reference, code]
-          default: code
+          x-wsm-check: old
         ref:
           title: Ref (gone)
           description: >-
@@ -216,44 +224,42 @@ properties:
     enum: [enabled, none]
     x-wsm-check: anfs
 
-  policy:
-    title: Policy
+  stores:
+    title: Stores
     description: >-
-      How the space works: who answers each step that lands a run's work (approvals), the guard
-      on the repositories its docs store governs (guard), and what it governs beyond its own tree
-      (governs). Inherited down the tree as later steps add to it.
+      The space's docs stores, each a repository by its name: docs (its items and documents),
+      register (where it publishes notices and reads them). Left out, the parent's, up the tree;
+      the register at the top is its docs.
     type: object
+    x-anfs-owner: dsm
     properties:
-      approvals:
-        title: Approvals
-        description: >-
-          Who answers each step that lands a run's work: person, or auto (anfsd). In force only
-          once the person accepts it at a terminal.
-        type: object
-        x-anfs-owner: anfsd
-        properties:
-          merge: {title: Merge, type: string, enum: [person, auto], default: person}
-          install: {title: Install, type: string, enum: [person, auto], default: person}
-          push: {title: Push, type: string, enum: [person, auto], default: person}
-      guard:
-        title: Guard
-        description: >-
-          What chorus's guard does with a change on the default branch of a repository the
-          space's docs store governs: block, warn, or off. The machine's CHORUS_LEVEL wins.
-        type: string
-        enum: [block, warn, off]
-        default: block
-      governs:
-        title: Governs
-        description: >-
-          Repositories outside the space's tree that its docs store governs as well, by id: a
-          source's alias (core) or a wsm repository id (anfs-admin/website). Its own tree's code
-          repositories are governed without being named.
-        type: array
-        items:
-          type: string
-          minLength: 1
-          examples: [core, anfs-admin/website]
+      docs: {title: Docs store, type: string, examples: [docs]}
+      register: {title: Register, type: string, examples: [register]}
+  notices:
+    title: Notices
+    description: Who may demand what of the space through the register (demand, the spaces granted).
+    type: object
+    x-anfs-owner: dsm
+  guard:
+    title: Guard
+    description: >-
+      The workflow's guard on the default branches of the space's tree (a stack package's): level
+      (block, warn, off), except (the tree's repositories it leaves out, by name), also (the
+      repositories beyond the tree it covers too, <space>/<name> or a source).
+    type: object
+    x-anfs-owner: stack
+  reports:
+    title: Reports
+    description: The space's reports (the workflow's, a stack package's).
+    type: array
+    x-anfs-owner: stack
+  policy:
+    title: Policy (the old shape)
+    description: >-
+      The old shape: guard (now guard.level), governs (now guard.also), notices (now notices:),
+      approvals (now approvals:). Still read, a warning; wsm migrate rewrites it.
+    type: object
+    x-wsm-check: old
 
   # anfsd's ("Dispatch" in core's AGENTS.md): declared for the forms, checked by anfsd alone
   dispatcher:
@@ -264,12 +270,12 @@ properties:
     default: anfsd
     x-anfs-owner: anfsd
   approvals:
-    title: Approvals (moved)
+    title: Approvals
     description: >-
-      Moved into policy: (policy.approvals); read here for a while, policy.approvals winning
-      when both are there.
+      Who answers each step that lands a run's work: person, or auto (anfsd). In force only once
+      the person accepts it at a terminal.
     type: object
-    x-wsm-check: policy
+    x-anfs-owner: anfsd
     properties:
       merge: {title: Merge, type: string, enum: [person, auto], default: person}
       install: {title: Install, type: string, enum: [person, auto], default: person}
@@ -284,11 +290,18 @@ properties:
     description: The roles the space runs, by name (harness, model, concurrency, queue, budget).
     type: object
     x-anfs-owner: anfsd
-  dispatch:
-    title: Dispatch rules
-    description: Which event starts which role (anfs agents rules lists them, and why one is invalid).
+  rules:
+    title: Rules
+    description: >-
+      What an event does: on: <event>, then wake: <role> (a dispatched run) or notify: (anfs agents
+      rules lists them, and why one is invalid).
     type: array
     x-anfs-owner: anfsd
+  dispatch:
+    title: Dispatch rules (the old shape)
+    description: "The old shape of rules: (as: is wake:). Still read, a warning; wsm migrate rewrites it."
+    type: array
+    x-wsm-check: old
   notify:
     title: Notify
     description: The event types that pop an OS notification; [] none.

@@ -1249,8 +1249,9 @@ help` documents the commands.
   `pattern` (ERE-compatible), `minLength`, `properties`, `additionalProperties: false`, `required`,
   `items`, type-discriminated `oneOf`; the rest is for forms and editors. `x-wsm-check:
   manifest|coordinator|anfs|id` marks a key wsm's own reader checks, in its own words, so the
-  schema never says it twice; `x-anfs-owner: anfsd` marks anfsd's keys, declared but checked by
-  anfsd alone; `deprecated` the keys that went. `WSM_SCHEMA` points at another schema (tests).
+  schema never says it twice; `x-anfs-owner: anfsd|dsm|stack` marks the keys another tool owns,
+  declared but checked by it alone; `x-wsm-check: old` the old shape's keys (a warning, `wsm
+  migrate`); `deprecated` the keys that went. `WSM_SCHEMA` points at another schema (tests).
   **`wsm validate [SPEC]`** (no SPEC: the space at `.`): `SPACE LEVEL FIELD MESSAGE` (`:description`
   in `--json`), `ok` or one row per finding: the schema's (`<field>: is a map: it takes a list
   (<the description's first sentence>)`, `is required`, `has no key k (it takes ...)`), the
@@ -1258,16 +1259,24 @@ help` documents the commands.
   coordinator:/anfs: warnings, each with the words wsm ls and install use. A key the schema does
   not know is a warning (kept: the file in git is the source). Exit 1 on an error. `wsm ls` and
   `install` do not read the schema: what they refuse is unchanged.
-- **Repository roles and policy** (anfs-49apq): a repository entry's `role:` is `docs` (the
-  space's docs store, chorus's), `register`, `reference` (read, never governed) or `code` (the
-  default). `docs` and `register` are found up the tree (`_role_of`: a space's own, else the
-  nearest ancestor's, its parent the longest proper id prefix that is a space; `register` at
-  the top defaults to the top's `docs`; `ROLE_FROM` own, the ancestor, `default`), loaded with
-  one yq over every space.yml (`_roles_load`). `wsm role ls [SPEC]` (`SPACE ROLE REPOSITORY FROM
-  :dir`), `wsm role show ROLE [SPACE]`, `wsm repo ls`'s `role` and `wsm show`'s `roles`.
-  `policy:` is `{approvals (anfsd's, moved from the top level: anfsd reads both a while, wsm
-  validate warns), guard: block|warn|off, governs: [ids]}` (chorus's guard and what a docs store
-  governs beyond its tree). A repository's id is `.anfs/id` on its default branch
+- **A space.yml's top-level keys are resources** (anfs-pvkbg, anfs-hgiui; wsm 0.23.0), each
+  read by its own tool alone, which names a repository by its `name` (`wsm repo ls --json`'s:
+  the entry's `name:`, default the URL's last part): wsm's `id`, `repositories` (`url`, `name`,
+  `path`), `links`; psm's `skills`; the docs stores' `stores` (`docs:`, `register:`, by name),
+  `notices`; stack/chorus's `guard` (`level`, `except`, `also`), `reports`; anfsd's `rules`,
+  `approvals` (and `access`, `agents`, ... below). wsm does not read the others' keys: `wsm
+  show` has no roles or policy. The old shape (a repository's `role:`, `policy:`, `dispatch:`)
+  is read by its tools for a while; `wsm validate` warns of it and **`wsm migrate [SPEC]
+  [-n]`** rewrites it (`_mg_file`; yq, so comments are kept where yq keeps them): one document;
+  `role: docs`/`register` to `stores:`, `role: reference` to the store's space's
+  `guard.except` (a child space's as `<space>/<name>`); `policy.guard` to `guard.level`,
+  `policy.governs` to `guard.also`, `policy.notices`/`approvals` to the top; `dispatch:` to
+  `rules:` (`as:` to `wake:`). `-n` prints the diff. The roles are still loaded from the old
+  shape (`_roles_load`: one yq over every space.yml; `docs` and `register` found up the tree,
+  `register` at the top defaulting to the top's `docs`), for `wsm role ls [SPEC]` (`SPACE ROLE
+  REPOSITORY FROM :dir`), `wsm role show ROLE [SPACE]` and `wsm repo ls`'s `role`, until no
+  space has them. `wsm ls --json`'s `file` is each space's space.yml (chorus reads `stores:`
+  from it). A repository's id is `.anfs/id` on its default branch
   (lib/anfs/repo.sh: `anfs_repo_id <dir>` 0 id / 1 none / 2 invalid, `anfs_repo_id_file`,
   `anfs_repo_id_new`, `anfs_repo_id_write`, never changing one); `wsm repo id [SPEC] [--new]`
   (`REPOSITORY STATUS ID`: `ok`, `no id`, `uncommitted`, `invalid id`, `duplicate id`, `not
@@ -1382,7 +1391,7 @@ help` documents the commands.
   install's helper: `<space>: coordinator: claude hooks`), before the first line that is not a comment. `wsm ls` says `no id`, `invalid id`
   or `duplicate id (also <space>)` in NOTE, after the counts, and leaves STATUS alone. `wsm events
   ls [SPEC...]` is the event log of the space around `.` or of the spaces SPEC names.
-- **`space.yml`'s `access:`, `agents:`, `dispatch:`, `dispatcher:`, `policy.approvals` (top-level `approvals:` before anfsd v0.8.1), `notify:` and `post_merge:`** are anfsd's
+- **`space.yml`'s `access:`, `agents:`, `dispatch:` (`rules:` from anfsd v0.9.0), `dispatcher:`, `approvals:` (`policy.approvals` before anfsd v0.8.1), `notify:` and `post_merge:`** are anfsd's
   ("Dispatch" below): what the space's dispatched agents may reach beyond their job, the roles it
   runs, which event starts which, whether anfsd dispatches the space at all (`dispatcher: anfsd`,
   the default, or `none`, for a space another tool dispatches), and who answers each step that
@@ -2169,11 +2178,11 @@ The keys, which are the interface:
 | `pmm network list` | `network` (`source/name`; the plain name: made with `network create`, or the definition is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |
 | `psm list` | `skill` (the address as recorded, canonical: `<source>/<name>`, `owner/repo`, `owner/repo:<name>`), `status` (`ok`, `partial`, `missing`, `replaced`, `moved`: its skill is elsewhere now, `psm sync` links it; `missing src`, `waiting`, `unknown`; with `--all` also null: a source's skill not installed, and `shadowed`), `how` (`link`, `npx`), `by` (`manual`, `stack:<source>/<stack>`, comma-separated), `name`, `path` (the skill's directory as last linked, or the npx repo), `asked` (a list: the addresses it was asked for by), `ref` (a link: the source's commit; npx: its version; null: unknown) (the last four `--json` only) |
 | `psm show <skill>` | `psm list`'s keys for one recorded skill (`by` and `asked` lists), then `links` (a list of objects: `path`, each place it is linked at, and `state`: `ok`, `missing`, `wrong`, `in the way`, `missing src`) and `skill_md` (its SKILL.md as written; null: none) |
-| `wsm list` | `space` (the id: `lgat`, `lgat/tech/web`), `status` (`ok`, `partial`, `not in the source`, `invalid`: space.yml refused (a `links:` entry, a dropped key, a `containers:`/`machines:` entry), the note its first error; null: not installed), `dir` (null: not installed), `note` (`2 missing, 1 leftover`: the counts of `missing`, `wrong`, `in the way` and `leftover`, then `coordinator outdated`; then `no id`, `invalid id`, `duplicate id (also <space>)`), `missing`, `wrong`, `in_the_way`, `leftover` (counts, `--json` only), `id` (the space's `id:`; null: none); `wsm list <id> --json` adds `files` (`[{file, status}]`), `links` (`[{dest, src, status}]`: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`), `containers` and `machines` (the names as written) |
-| `wsm show <space>` | `wsm list <id> --json`'s keys for one space (not a prefix: `files`, `links`, `containers`, `machines`), then `skills` (`wsm skill list`'s rows for it: `skill`, `status`, `repo`, `name`), `repos` (`wsm repo list`'s: `repository`, `status`, `url`, `ahead`, `path`, `dir`, `role`), `roles` (`role`, `repository`, `from`), `policy` (each key of `policy:` as it resolves: `key` (`guard`, `governs`, `approvals.merge`, `approvals.install`, `approvals.push`, `notices.demand`), `value` (a list as `a, b`; null none), `from` (`own`, the ancestor's id, `default`), `space` and `line` (the space.yml it is written at), `note` (a value written that is not read, or read from a moved key)), `recorded` (an installed space's coordinator policy as `wsm install` recorded it: `what` (`coordinator`, `anfs`), `recorded` (null: nothing), `wanted` (what space.yml asks now; differing: `coordinator outdated`)) and `space_yml` (its space.yml as written); anfs-ui's space page reads it |
+| `wsm list` | `space` (the id: `lgat`, `lgat/tech/web`), `status` (`ok`, `partial`, `not in the source`, `invalid`: space.yml refused (a `links:` entry, a dropped key, a `containers:`/`machines:` entry), the note its first error; null: not installed), `dir` (null: not installed), `note` (`2 missing, 1 leftover`: the counts of `missing`, `wrong`, `in the way` and `leftover`, then `coordinator outdated`; then `no id`, `invalid id`, `duplicate id (also <space>)`), `missing`, `wrong`, `in_the_way`, `leftover` (counts, `--json` only), `id` (the space's `id:`; null: none); `wsm list <id> --json` adds `files` (`[{file, status}]`), `links` (`[{dest, src, status}]`: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`), `containers` and `machines` (the names as written); every row has `file` (its space.yml; `""` vanished) |
+| `wsm show <space>` | `wsm list <id> --json`'s keys for one space (not a prefix: `files`, `links`, `containers`, `machines`), then `skills` (`wsm skill list`'s rows for it: `skill`, `status`, `repo`, `name`), `repos` (`wsm repo list`'s: `repository`, `status`, `url`, `ahead`, `path`, `dir`, `name`; wsm 0.23.0: no `roles` or `policy`, the other tools' keys), `recorded` (an installed space's coordinator policy as `wsm install` recorded it: `what` (`coordinator`, `anfs`), `recorded` (null: nothing), `wanted` (what space.yml asks now; differing: `coordinator outdated`)) and `space_yml` (its space.yml as written); anfs-ui's space page reads it |
 | `wsm skill list` | `skill` (`<space id>/<name>`; `<space id>/*` for a whole remote repo), `status` (`ok`, `partial`, `missing`, `waiting`: no agent yet, `*`; a linked one `replaced`, `missing src`; null: the space is not installed), `repo` (as the CLI is given it: a path resolved; a linked skill's address), `space`, `name` (the last three `--json` only) |
 | `wsm skill show <space>/<name>` | One declared skill: `skill`, `status` (`wsm skill list`'s), `how` (`link`: a source's skill; `npx`: the skills CLI's copy), `space`, `repo`, `name`, `path` (its directory: the source's skill, npx's copy in the space, else a local path's own; null: none yet), `links` (a list of objects: `path`, each place in the space it is linked or copied to, and `state`; none while the space is not installed), `skill_md` (its SKILL.md as written; null: none) |
-| `wsm repo list` | `repository` (`<space id>/<path>`), `status` (a clone's state, below; `missing`, `not a repo`, `not installed`, `no path`, `invalid`), `url`, `ahead`, `space`, `path`, `dir` (the clone's path; null while its space is not installed) (the last four `--json` only) |
+| `wsm repo list` | `repository` (`<space id>/<path>`), `status` (a clone's state, below; `missing`, `not a repo`, `not installed`, `no path`, `invalid`), `url`, `ahead`, `space`, `path`, `dir` (the clone's path; null while its space is not installed), `role` (the old shape's), `name` (how the other tools name it: `name:`, default the URL's last part) (the last six `--json` only) |
 | `anfs list` | `stack` (`source/name`), `status` (`installed`; `partial`: a record whose definitions are not all there; null: not installed), `version` (the source's stack.yml) |
 | `anfs show <stack>` | `kind` (`stacks`, then the resource kinds in install order), `resource`, `declared` (the manifest's `status:`, null when none), `actual` (the tool's word: `installed`, `running`, `stopped`, `partial`; null: not there), `from` (the stack that brought it in) |
 | `anfs src list` | `source` (the alias), `status` (a clone's state, below; `local`: not a git repo; `missing`), `branch` (null: detached, or not a clone), `ahead`, `behind` (commits HEAD lacks that its upstream has; both as of the last fetch, numbers, as `src show`'s, null: no upstream or not a clone), `fetched_ago` (`3h ago`; null: never known), then `--json` only (and `--columns`): `url` (the clone's `origin`; a linked source's target; the list's URL when it is not cloned), `list` (`user`, `system`), `provides` (a list), `upstream` (`origin/main`), `fetched` (ISO 8601 UTC: git's FETCH_HEAD, or `src update`'s last clone or pull, the later), `path` (the source's directory). The terminal's columns are where each stands, in 80 columns; the long values are `anfs src show`'s. `--fetch` fetches every clone first (linked ones too; with patterns, those they match), all at once, and pulls nothing: a fetch that fails is a warning (`<source>: fetch failed: <git's line>`) and exit 1, the list still printed. It is a flag of the read commands, not a verb: `src update` pulls (moves the branch, skips a dirty clone, never drops a commit: "Syncing a source"), a fetch moves only the remote-tracking refs, so it is safe on a working copy |

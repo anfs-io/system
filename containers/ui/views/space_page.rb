@@ -7,9 +7,9 @@ module Views
   # One space (/spaces/<space>; anfs-iaonu, anfs-qen3r), over `wsm show <space> --json`: the way
   # back (Views::Crumbs over trail), its id, status and action; then, beside its repositories and
   # skills (each a list that scrolls on its own), its status in plain words with what puts it right
-  # (SpaceStatus), its properties, its policy as it resolves (SpacePolicy), what the plugins add
-  # (a section each: chorus's docs store), and its space.yml (rendered, and as written, a line each
-  # a link's target). A skill opens its page under the space (/spaces/<space>/skills/<name>).
+  # (SpaceStatus), its properties, what the plugins add (a section each: a package's view of the
+  # space, as its stores and guard), and its space.yml (rendered, and as written, a line each a
+  # link's target). A skill opens its page under the space (/spaces/<space>/skills/<name>).
   #
   #   render Views::SpacePage.new(trail: [["Spaces", "/spaces"], ["lgat/spikes", nil]], space: result.rows)
   #
@@ -25,7 +25,7 @@ module Views
 
     def self.home(text) = text.to_s.sub(%r{\A#{Regexp.escape(Dir.home)}(?=/|\z)}o, "~")
 
-    # The anchor of line n of the space.yml as written (SpacePolicy's links)
+    # The anchor of line n of the space.yml as written (a link to a line of it)
     def self.line_anchor(line) = "space-yml-L#{line}"
 
     def initialize(trail:, space: nil, row: nil, error: nil, action: nil, fix: nil, repos: {}, sections: [], # rubocop:disable Metrics/ParameterLists
@@ -51,7 +51,6 @@ module Views
           div(class: "flex min-w-0 flex-col gap-6") do
             render SpaceStatus.new(space: @space, fix: @fix)
             properties
-            render SpacePolicy.new(space: @space) if @space.key?("policy")
             plugin_sections
             configuration
           end
@@ -142,7 +141,7 @@ module Views
       end
     end
 
-    # space.yml: rendered (Views::SpaceConfig), and as written, each line a target (the policy's links)
+    # space.yml: rendered (Views::SpaceConfig), and as written, each line a target
     def configuration
       text = @space["space_yml"].to_s
       section(class: "space-config min-w-0", aria_label: "space.yml") do
@@ -296,91 +295,15 @@ module Views
     end
   end
 
-  # A space's policy: (wsm show's policy) as it resolves, a row per key: its value, and where it is
-  # from: this space (a link to its line of space.yml as written, below), an ancestor (a link to
-  # that space's page, at the line), or the default. A value written that is not read says so.
-  class SpacePolicy < Phlex::HTML
-    LABELS = { "guard" => "Guard", "governs" => "Governs", "approvals.merge" => "Approvals: merge",
-               "approvals.install" => "Approvals: install", "approvals.push" => "Approvals: push",
-               "notices.demand" => "Notices: demand" }.freeze
-    TIPS = {
-      "guard" => "What chorus's guard does with a change on the default branch of a repository this space's " \
-                 "docs store governs (block, warn, off); this machine's CHORUS_LEVEL wins",
-      "governs" => "Repositories outside the space's tree its docs store governs as well",
-      "approvals.merge" => "Who answers a run's merge (anfsd): person or auto",
-      "approvals.install" => "Who answers a run's install (anfsd): person or auto",
-      "approvals.push" => "Who answers a run's push (anfsd): person or auto",
-      "notices.demand" => "The spaces this space may name Responsible or Consulted on a notice"
-    }.freeze
-
-    # A line's link is the browser's, not Turbo's: only its own navigation marks the line :target and
-    # opens the space.yml it is in (a Turbo visit does neither)
-    NATIVE = { turbo: "false" }.freeze
-
-    def initialize(space:)
-      @space = space
-    end
-
-    def view_template
-      rows = Array(@space["policy"])
-      section(class: "space-policy min-w-0", aria_label: "Policy") do
-        h2(class: SpacePage::H2) { "Policy" }
-        next p(class: "muted m-0 text-sm") { "Nothing to resolve." } if rows.empty?
-
-        dl(class: "m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm") do
-          rows.each { entry(it) }
-        end
-      end
-    end
-
-    private
-
-    def id = @space["space"].to_s
-
-    def entry(row)
-      key = row["key"].to_s
-      dt(class: "text-muted-foreground", title: TIPS[key]) { LABELS.fetch(key, key) }
-      dd(class: "space-policy-value m-0 min-w-0 [overflow-wrap:anywhere]", data: { policy: key }) do
-        value = row["value"].to_s
-        value.empty? ? span(class: "muted") { "none" } : code(class: "text-xs") { value }
-        plain " "
-        from(row)
-        p(class: "m-0 text-xs text-muted-foreground") { row["note"] } unless row["note"].to_s.empty?
-      end
-    end
-
-    # Where the value is from, a link to its line where it is written
-    def from(row)
-      span(class: "text-xs text-muted-foreground") do
-        case row["from"].to_s
-        when "own" then a(href: "##{SpacePage.line_anchor(row["line"])}", data: NATIVE) { line_text("this space", row) }
-        when "default", "" then plain "default"
-        else ancestor(row)
-        end
-      end
-    end
-
-    def ancestor(row)
-      space = row["space"].to_s
-      base = context[:app]&.space_path(space) || "#{Spaces::PATH}/#{space}"
-      plain "from "
-      a(href: "#{base}##{SpacePage.line_anchor(row["line"])}", data: NATIVE) { line_text(space, row) }
-    end
-
-    def line_text(label, row) = row["line"].to_s.empty? ? label : "#{label}, line #{row["line"]}"
-  end
-
   # A space's repositories and skills (wsm show's repos and skills), each a list in a box that
-  # scrolls by itself, its count in its heading. Above the repositories, the roles the space resolves
-  # to (its docs store and register: its own, an ancestor's, or none). A repository has its role, what
-  # governs it, its status and action as the Repositories page shows them (the kind's rows: Views::
-  # RowAction.for), and its URL a link where it names a web host. A skill opens its page under the
-  # space; a whole remote repository's (*) has none.
+  # scrolls by itself, its count in its heading. A repository has its name (how the other tools name
+  # it: wsm show's name; its path where they differ), its status and action as the Repositories page
+  # shows them (the kind's rows: Views::RowAction.for), and its URL a link where it names a web
+  # host. A skill opens its page under the space; a whole remote repository's (*) has none.
   class SpaceLists < Phlex::HTML
     SCROLL = "overflow-auto overscroll-contain max-h-[45vh] lg:max-h-[min(32rem,60vh)]"
     BOX = "rounded-lg border border-border bg-background shadow-xs"
     REPOS = -> { Anfs::KINDS.fetch("repos") }
-    ROLE_NAMES = { "docs" => "Docs store", "register" => "Register" }.freeze
 
     # repos: { rows: {repository => the Repositories kind's row}, jobs: their latest jobs (nil: no actions) }
     def initialize(space:, back: nil, repos: {})
@@ -400,10 +323,6 @@ module Views
     private
 
     def id = @space["space"].to_s
-
-    def roles = @roles ||= Array(@space["roles"]).to_h { [it["role"], it] }
-
-    def docs = roles.dig("docs", "repository")
 
     def skills
       rows = Array(@space["skills"])
@@ -432,7 +351,7 @@ module Views
 
     def repos
       rows = Array(@space["repos"])
-      pane("Repositories", rows, "space-repos", "No repositories declared.", before: -> { role_list }) do
+      pane("Repositories", rows, "space-repos", "No repositories declared.") do
         rows.each { repo(it) }
       end
     end
@@ -443,11 +362,11 @@ module Views
       li(class: "space-repo flex min-w-0 items-start gap-3 px-3 py-2", data: { repository: rid }) do
         div(class: "min-w-0 flex-1") do
           div(class: "flex min-w-0 flex-wrap items-center gap-x-2") do
-            span(class: "truncate font-medium", title: SpacePage.home(repo["dir"])) { repo["path"].to_s }
-            role_badge(repo["role"].to_s)
+            span(class: "truncate font-medium", title: SpacePage.home(repo["dir"])) { name_of(repo) }
+            path = repo["path"].to_s
+            span(class: "truncate text-xs text-muted-foreground") { path } unless path.empty? || path == name_of(repo)
           end
           url(repo["url"].to_s)
-          span(class: "block text-xs text-muted-foreground") { governed(repo["role"].to_s) }
           render RowAction::Reason.new(job: @jobs[rid]) if @jobs
         end
         state(repo, row)
@@ -485,7 +404,7 @@ module Views
     end
   end
 
-  # A space's roles, and what each repository is to it
+  # A repository's name and its web page
   class SpaceLists
     # A repository URL's web page where it names a host (git@host:path, https://host/path), else nil
     WEB = %r{\A(?:git@([\w.-]+):|https://([\w.-]+)/)([\w./-]+?)(?:\.git)?/?\z}
@@ -497,48 +416,8 @@ module Views
 
     private
 
-    # The space's docs store and register, as the tree resolves them (wsm show's roles)
-    def role_list
-      return unless @space.key?("roles")
-
-      dl(class: "space-roles m-0 mb-2 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm") do
-        ROLE_NAMES.each do |role, label|
-          dt(class: "text-muted-foreground") { label }
-          dd(class: "m-0 min-w-0 [overflow-wrap:anywhere]", data: { role: }) { role_value(roles[role]) }
-        end
-      end
-    end
-
-    def role_value(entry)
-      return span(class: "muted") { "none, here or above" } unless entry && !entry["repository"].to_s.empty?
-
-      code(class: "text-xs") { entry["repository"] }
-      span(class: "text-xs text-muted-foreground") do
-        case entry["from"].to_s
-        when "own" then plain " this space's"
-        when "default" then plain " the top's docs store, by default"
-        else
-          plain " inherited from "
-          a(href: context[:app]&.space_path(entry["from"]) || "#{Spaces::PATH}/#{entry["from"]}") { entry["from"] }
-        end
-      end
-    end
-
-    def role_badge(role)
-      return if role.empty? || role == "code"
-
-      render RubyUI::Badge.new(variant: :outline, size: :sm, class: "space-role font-normal") { role }
-    end
-
-    # What governs it: a code repository the space's docs store (chorus's guard), else nothing
-    def governed(role)
-      case role
-      when "docs" then "the space's docs store"
-      when "register" then "the space's register"
-      when "reference" then "read, never governed"
-      else docs ? "governed by #{docs}" : "not governed: no docs store here or above"
-      end
-    end
+    # Its name (wsm show's: name:, else the URL's last part); an older wsm's, its path
+    def name_of(repo) = (repo["name"].to_s.empty? ? repo["path"] : repo["name"]).to_s
 
     # The URL, a link to its web page where it names a host (git@host:path, https://host/path)
     def url(text)

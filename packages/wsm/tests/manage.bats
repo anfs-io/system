@@ -33,7 +33,7 @@ setup() {
   [ "$status" -eq 0 ]
   local json="$output"
   run yq -p json -r '.[0] | keys | join(" ")' <<< "$json"
-  [ "$output" = "space status dir note missing wrong in_the_way leftover id coordinator" ]
+  [ "$output" = "space status dir note missing wrong in_the_way leftover id coordinator file" ]
   run yq -p json -r '.[] | select(.space == "acme/main/tech") | .dir + " " + .status + " " + .missing' <<< "$json"
   [ "$output" = "$HOME/spaces/acme/main/tech ok 0" ]
   run yq -p json -r '.[] | select(.space == "acme/spikes/tech") | (.dir | tag) + " " + (.status | tag)' <<< "$json"
@@ -190,7 +190,7 @@ YML
   run wsm repo ls --json
   local json="$output"
   run yq -p json -r '.[0] | keys | join(" ")' <<< "$json"
-  [ "$output" = "repository status url ahead space path dir role" ]
+  [ "$output" = "repository status url ahead space path dir role name" ]
   run yq -p json -r '.[] | select(.space == "acme/main/tech") | .path + " " + .dir' <<< "$json"
   [ "$output" = "repos/alpha $HOME/spaces/acme/main/tech/repos/alpha" ]
   run yq -p json -r '.[] | select(.space == "acme/spikes/tech") | .dir | tag' <<< "$json"
@@ -225,7 +225,7 @@ YML
   run wsm show acme/main/tech --json
   [ "$status" -eq 0 ]
   local json="$output"
-  [ "$(yq -p json -r 'keys | join(" ")' <<< "$json")" = "space status dir note id coordinator files links containers machines skills repos roles policy recorded space_yml" ]
+  [ "$(yq -p json -r 'keys | join(" ")' <<< "$json")" = "space status dir note id coordinator files links containers machines skills repos recorded space_yml" ]
   [ "$(yq -p json -r '[.space, (.status | tag), .containers[0], (.repos | map(.repository + "=" + .status) | join(","))] | join(" ")' <<< "$json")" = "acme/main/tech !!null web acme/main/tech/alpha=not installed" ]
   [[ "$(yq -p json -r '.space_yml' <<< "$json")" == "id: "*$'\n# a comment kept\n'* ]]
   wsm install acme/main/tech >/dev/null

@@ -43,10 +43,11 @@ wsm comes with anfs (`core/wsm`, part of the base install), and `anfs src instal
 | Command | What it does |
 | --- | --- |
 | `wsm ls [SPEC]` | Every space the sources define, and the state of each installed one: `SPACE STATUS DIR NOTE` |
-| `wsm show SPACE` | One space (an id, not a prefix): `wsm ls`'s state and its files and links, each skill and repository it declares with its state (and role), the roles it resolves to, its policy as it resolves (each key's value and where it is from), the coordinator policy install recorded beside what space.yml asks, and its `space.yml` as written (anfs-ui's space page reads `--json`) |
-| `wsm repo ls [SPEC]` | The repositories the `space.yml` files under `SPEC` declare, and their state: `REPOSITORY STATUS URL` (`--json`: `role` too) |
+| `wsm show SPACE` | One space (an id, not a prefix): `wsm ls`'s state and its files and links, each skill and repository it declares with its state and its name, the coordinator policy install recorded beside what space.yml asks, and its `space.yml` as written (anfs-ui's space page reads `--json`) |
+| `wsm repo ls [SPEC]` | The repositories the `space.yml` files under `SPEC` declare, and their state: `REPOSITORY STATUS URL` (`--json`: `name`, how the other tools name it, and the old shape's `role` too) |
+| `wsm migrate [-n] [SPEC]` | Rewrites each `space.yml` from the old shape (a repository's `role:`, `policy:`, `dispatch:`, two YAML documents) to the new (below); `-n` prints the diff. Nothing is committed |
 | `wsm repo id [SPEC\|REPOSITORY] [--new]` | Each clone's id, `.anfs/id` on its default branch (lib/anfs/repo.sh's `anfs_repo_id`): `REPOSITORY STATUS ID` (`ok`, `no id`, `uncommitted`, `invalid id`, `duplicate id`, `not cloned`); `--new` writes one into each clone that has none, never changes one, and says to commit it |
-| `wsm role ls [SPEC]` | Where each space's `docs` and `register` are: `SPACE ROLE REPOSITORY FROM` (FROM `own`, the ancestor space it comes from, or `default`: register is the top space's docs); `--json` adds `dir` and `parent` (the space's parent, null at the top) |
+| `wsm role ls [SPEC]` | The old shape's roles (`role:`; a space in the new shape names its stores in `stores:`, not wsm's): where each space's `docs` and `register` are: `SPACE ROLE REPOSITORY FROM` (FROM `own`, the ancestor space it comes from, or `default`: register is the top space's docs); `--json` adds `dir` and `parent` (the space's parent, null at the top) |
 | `wsm role show ROLE [SPACE]` | One: the repository a space's role resolves to (no SPACE: the space around `.`) |
 | `wsm repo install [SPEC\|REPOSITORY] [-n]` | Clones what the installed spaces under `SPEC` declare and is missing, or one repository; links nothing, pulls nothing (the clone half of `install`) |
 | `wsm repo ssh [SPEC]` | Switches the clones under `SPEC` whose origin is a GitHub https URL to ssh (`<id>: origin -> git@...`), as `anfs src ssh`. `space.yml` is the source's and is not edited: an https URL in it is noted (`<id>: https in space.yml`) |
@@ -148,11 +149,7 @@ repositories:               # paths relative to the space's directory
   - url: git@github.com:lgat/app
     path: repos/app         # optional; left out, the name git clone would use (app)
   - url: git@github.com:lgat/docs    # cloned into docs
-    role: docs              # docs, register, reference or code (the default)
-policy:                     # what governs the space (chorus, anfsd)
-  guard: block              # chorus's guard: block | warn | off
-  governs: [core]           # repos beyond the space's tree, by id
-  approvals: {merge: person}   # anfsd's (a top-level approvals: is read for a while)
+    name: docs              # optional; left out, the URL's last part
 skills:                     # agent skills in the space's directory, for it alone
   - core/pmm-images                  # a source's skill: linked, live (git-excluded)
   - vercel-labs/agent-skills:deploy-to-vercel   # anything else: npx skills (no :skill: all)
@@ -165,18 +162,22 @@ containers: [postgres, stack/valkey] # what the space works with: references (pc
 machines: [debian-13]                #   and pmm's; never started by wsm
 ```
 
-**Roles.** A repository's `role:` says what it is to the space: `docs` (its docs store: chorus's
-items and documents), `register` (where its records are), `reference` (read, never governed) or
-`code` (the default). `docs` and `register` are found up the tree: a space's own, else the nearest
-ancestor's (a space's parent is the nearest space above its directory); `register` at the top
-defaults to the top's `docs`. `wsm role ls` shows each space's, `wsm show` its own. A
-repository's id is `.anfs/id` on its default branch (`wsm repo id --new`, then commit it).
+**The top-level keys are the space's resources** (anfs-pvkbg), each read by the one tool that
+manages it: `id`, `repositories`, `links` are wsm's, `skills` psm's addresses; `stores:` (which
+repository is the docs store and the register, by name: `{docs: docs, register: docs}`) and
+`notices:` the records'; `guard:` (`{level: block, except: [<name>], also: [<space>/<name>]}`) and
+`reports:` the workflow's; `rules:` and `approvals:` anfsd's. A tool names a repository by its
+name, learnt through `wsm repo ls --json` (`name`; `<space>/<name>` beyond its space), never by
+reading `repositories:`. A repository's id is `.anfs/id` on its default branch (`wsm repo id
+--new`, then commit it).
 
-**Policy.** `policy:` resolves key by key (`wsm show`'s `policy`): `guard` is the policy of the
-space whose docs store governs this one (its docs role's space: chorus reads that), `block` when
-unset there (the machine's `CHORUS_LEVEL` wins, chorus's); `governs` and `notices.demand` are the
-space's own; `approvals.<step>` the space's own (the top-level `approvals:` while it moves), else
-`person`. Each says where it is from (`own`, the ancestor's id, `default`) and its line.
+**The old shape** (a repository's `role:`, `policy:`, `dispatch:`) is still read by the tools
+that read it, and `wsm validate` warns about it; `wsm migrate [SPEC]` rewrites a `space.yml` into
+the new one: `role: docs`/`register` into `stores:`, `role: reference` into the `guard.except:` of
+the space whose docs store reads it, `policy:` into `guard: {level, also}`, `notices:` and
+`approvals:`, `dispatch:` into `rules:` (`as:` is `wake:`), two YAML documents into one. Comments
+stay where yq keeps them (a blank line between keys does not). `wsm role ls` still shows the old
+shape's roles.
 
 **One YAML document.** A `space.yml` is one document: `wsm id --new` writes the id after a
 leading `---`, never before it; `wsm validate` warns about a file of two.
@@ -189,9 +190,11 @@ YAML, the form editors' YAML language servers read (`# yaml-language-server: $sc
 and wsm reads it with yq: only `type`, `enum`, `pattern`, `minLength`, `properties`,
 `additionalProperties: false`, `required`, `items` and a `oneOf` whose branches differ by type are
 checked. A key marked `x-wsm-check` is checked by wsm's own reader, which says it in its own words
-(the manifest's errors, `coordinator:`, `anfs:`, `id:`); `x-anfs-owner: anfsd` keys (`access:`,
-`agents:`, `dispatch:`, `dispatcher:`, `policy.approvals`, `notify:`, `post_merge:`) are declared for the
-forms and checked by anfsd alone (`anfs agents rules`); `deprecated` keys are the ones that went.
+(the manifest's errors, `coordinator:`, `anfs:`, `id:`, and the old shape's warnings); an
+`x-anfs-owner` key is another tool's, declared for the forms and checked by it alone: anfsd's
+(`access:`, `agents:`, `rules:`, `approvals:`, `dispatcher:`, `notify:`, `post_merge:`: `anfs
+agents rules`), dsm's (`stores:`, `notices:`), the workflow's (`guard:`, `reports:`); `deprecated`
+keys are the ones that went.
 A key the schema does not know is kept and is a warning, never an error. `wsm ls` and `install`
 are unchanged: what they refuse is what they refused before.
 

@@ -1,4 +1,4 @@
-version: 0.22.1
+version: 0.23.0
 author: rjayroach
 description: The work space manager (wsm), puts spaces from sources in place
 # anfs: its library and shell helpers. Otherwise wsm is one bash script, and the yq and git it uses

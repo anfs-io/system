@@ -100,16 +100,15 @@ CLI_EX_USAGE=64
 # HH:MM and RENEWED how long ago; claimed and renewed are the times as written
 WSM_LEASE_TABLE="SPACE:space ROLE:role HOLDER:holder STATUS:status SINCE:since RENEWED:renewed_ago :id :kind :session :pid :claim :claimed :renewed :ttl :work_ttl :listener"
 cli_cmd list "The spaces the sources define, and the state of each installed one" --alias ls --arg "[spec]" \
-  --table "SPACE:space STATUS:status DIR:dir NOTE:note :missing :wrong :in_the_way :leftover :id :coordinator"
+  --table "SPACE:space STATUS:status DIR:dir NOTE:note :missing :wrong :in_the_way :leftover :id :coordinator :file"
 cli_cmd show "One space: its state, its space.yml, its skills and repositories
 
 One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
 its files and links, then each skill and repository it declares (as skill ls
-and repo ls list them), what its policy: resolves to (each key's value and
-the space it is from: own, an ancestor's, or the default), the coordinator
-policy wsm install recorded beside what space.yml asks now, and its space.yml
-as written" --arg "space" \
-  --detail "space:Name status dir:Directory note id coordinator files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir,role]:Repositories roles[role,repository,from]:Roles policy[key,value,from,space,line,note]:Policy recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml"
+and repo ls list them, a repository by its name), the coordinator policy wsm
+install recorded beside what space.yml asks now, and its space.yml as
+written. Its stores and its guard are not wsm's (stores:, guard:)" --arg "space" \
+  --detail "space:Name status dir:Directory note id coordinator files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir,name]:Repositories recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml"
 cli_cmd install "Link spaces and clone their repositories
 
 Link spaces into \$WSM_SPACES_HOME/<id> and clone their repositories,
@@ -135,7 +134,7 @@ cli_cmd "repo list" "Each repository under SPEC, and its git state
 
 Its URL is --json only (or --columns=repository,url)." --alias ls --arg "[spec]" --example "wsm repo ls lgat/" \
   --example "wsm repo ls --status=dirty,unpushed" \
-  --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir :role"
+  --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir :role :name"
 cli_cmd "repo install" "Clone the repositories installed spaces declare
 
 Clone what the installed spaces under SPEC declare and is missing, or
@@ -167,13 +166,15 @@ invalid id, duplicate id, not cloned" \
   --opt "--new: Write an id into each clone named that has none (never changes one), to commit there" \
   --arg "[spec|repository]" --example "wsm repo id anfs-dev/docs" --example "wsm repo id --new rws/docs" \
   --table "REPOSITORY:repository STATUS:status ID:id :dir"
-cli_group role "What each repository is to its space: docs, register, reference, code
+cli_group role "The old shape's roles: what each repository is to its space
 
-A repositories entry's role: in space.yml: docs (the space's docs store),
-register (where it publishes notices), reference (read, never governed) or
-code (the default). docs and register are looked up the tree: a space with
-none asks its parent (the space above it), up to the top, whose register is
-its own docs when it declares none" --default list
+A repositories entry's role: in space.yml, the old shape (wsm migrate
+rewrites it): docs (the space's docs store), register (where it publishes
+notices), reference (read, never governed) or code (the default). docs and
+register are looked up the tree: a space with none asks its parent, up to
+the top, whose register is its own docs when it declares none. A space in
+the new shape names its stores in stores: (not wsm's key): it has no roles
+here" --default list
 cli_cmd "role list" "Each space's docs and register, as the tree resolves them
 
 Each space under SPEC (none: every space the sources define), and the
@@ -218,6 +219,19 @@ filed by it). No SPEC: the space around .; a prefix: SPACE STATUS ID rows
 (STATUS ok, no id, invalid id, duplicate id; with --new kept, new, not written)" \
   --opt "--new: Write an id into each space SPEC names that has none (never changes one); an installed one's coordinator policy is recorded too" \
   --arg "[spec]" --table "SPACE:space STATUS:status ID:id"
+cli_cmd migrate "Rewrite space.yml from the old shape to the new
+
+Rewrite each space.yml SPEC names (none: the space at ., a prefix: every
+space under it) in its source, from the old shape to the new (anfs-pvkbg:
+the top-level keys are the space's resources): a repository's role: docs or
+register becomes stores: {docs:, register:} by its name, role: reference the
+guard's except: of the space whose docs store reads it; policy: becomes
+guard: {level:, also:} (guard, governs), notices: and approvals: at the top;
+dispatch: becomes rules: (as: is wake:); a file of two YAML documents (an id:
+above a ---) one. Comments are kept where yq keeps them; nothing is
+committed. A space already in the new shape is left as it is" \
+  --opt "-n --dry-run: Print each file's diff, write nothing" --arg "[spec]" \
+  --example "wsm migrate anfs-dev/" --example "wsm migrate -n rws"
 cli_cmd validate "Check space.yml against its schema
 
 Check each space.yml SPEC names (none: the space at .) against its schema
@@ -319,13 +333,9 @@ space is not linked.
 
   repositories:              # cloned into the space's directory
     - url: git@github.com:you/thing
-      path: repos/thing      # optional: git's name for it
-      role: docs             # optional: docs, register, reference or
-                             # code (the default); docs and register are
-                             # found up the tree (wsm role ls)
-  policy:                    # what governs the space: guard (block, warn,
-    guard: block             # off), governs (repos beyond its tree, by
-    governs: [core]          # id), approvals (anfsd's)
+      name: thing            # optional: the URL's last part; how the
+                             # other tools name it (wsm repo ls --json)
+      path: repos/thing      # optional: where; git's name for it
   skills:                    # installed into the space's directory, for
                              # this space only
     - core/pmm-images        # a source's skill (psm's addresses): linked,
@@ -348,6 +358,15 @@ space is not linked.
 depends:, files:, a repository's ref:, a directory link (docs/) and
 platforms: went in wsm 0.17 (no space used them): a space.yml that has one
 is invalid, its error naming what to do instead.
+
+A space.yml's top-level keys are the space's resources, each read by the
+one tool that manages it: id, repositories, links and skills are wsm's
+(skills: psm's addresses); stores (which repository is the docs store and
+the register, by name), notices, guard and reports belong to the records and
+the workflow tools; rules and approvals are anfsd's. A tool names a
+repository by its name (wsm repo ls --json), never by reading repositories:.
+The old shape (a repository's role:, policy:, dispatch:) is still read, with
+a warning; wsm migrate [SPEC] rewrites it.
 
 Every key, anfsd's too, is declared in space.yml's schema
 (~/.local/share/wsm/space.schema.yml: JSON Schema in YAML, each field's
@@ -1287,24 +1306,26 @@ _in_repository() {
 # of its own (the directory above it in the tree), up to the top; at the top, register is the
 # top's docs when it declares none. A space never needs to know where it sits, only to ask.
 #   REPO_ROLE["<space id>/<path>"]   every repository's role, as declared (code when left out)
+#   REPO_NAME["<space id>/<path>"]   its name (name:, else the URL's last part: anfs-pvkbg), by
+#                                    which the other tools name it (wsm repo list --json's name)
 #   ROLE_OWN["<space id>|<role>"]    the first repository of the space with that role (<space id>/<path>)
 
 WSM_ROLES="docs register reference code"
 WSM_ROLES_UP="docs register"
-declare -A REPO_ROLE=() ROLE_OWN=()
+declare -A REPO_ROLE=() ROLE_OWN=() REPO_NAME=()
 ROLES_LOADED=false
 _roles_load() {
   $ROLES_LOADED && return 0
   ROLES_LOADED=true
   _spaces_load
-  local id i url path role rid
+  local id i url path role rid name
   local -a files=() ids=()
   for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
     [[ -f "${SPACE_DIR[$id]}/space.yml" ]] || continue
     files+=("${SPACE_DIR[$id]}/space.yml") ids+=("$id")
   done
   [[ ${#files[@]} -gt 0 ]] || return 0
-  while IFS="$ANFS_US" read -r i url path role; do
+  while IFS="$ANFS_US" read -r i url path role name; do
     [[ "$i" =~ ^[0-9]+$ ]] || continue
     id="${ids[$i]:-}"
     [[ -n "$id" && -n "$url$path" ]] || continue
@@ -1312,11 +1333,13 @@ _roles_load() {
     while [[ "$path" == */ ]]; do path="${path%/}"; done
     [[ -n "$path" ]] || continue
     rid="$id/$path"
+    if [[ -z "$name" ]]; then anfs_repo_name_reply "$url"; name="${REPLY:-${path##*/}}"; fi
+    REPO_NAME[$rid]="$name"
     [[ -n "$role" ]] || role=code
     REPO_ROLE[$rid]="$role"
     [[ -n "${ROLE_OWN["$id|$role"]:-}" ]] || ROLE_OWN["$id|$role"]="$rid"
   done < <(WSM_SEP="$ANFS_US" yq -r '.repositories[]? | select(tag == "!!map") |
-      [fileIndex, (.url // "" | tostring), (.path // "" | tostring), (.role // "" | tostring)] | join(strenv(WSM_SEP))' "${files[@]}" 2>/dev/null)
+      [fileIndex, (.url // "" | tostring), (.path // "" | tostring), (.role // "" | tostring), (.name // "" | tostring)] | join(strenv(WSM_SEP))' "${files[@]}" 2>/dev/null)
 }
 
 # The parent of space <id> (the nearest space whose id is a proper prefix of its own), into REPLY;
@@ -1370,81 +1393,6 @@ _role_rows() {
     fi
     _row "$id" "$role" "$rid" "$ROLE_FROM" "$d" "$parent"
   done
-}
-
-# --- Policy: what governs a space, each value with where it is from (anfs-qen3r) -------------
-#
-# space.yml's policy: (space.schema.yml) as it resolves for a space, key by key (WSM_POLICY_KEYS):
-#   guard            chorus reads the policy of the space whose docs store governs this one: the
-#                    docs role's space (own, or an ancestor's: _role_of), else nothing guards it;
-#                    unset there, block (the default). The machine's CHORUS_LEVEL wins: chorus's
-#   governs          the space's own; none by default
-#   approvals.<step> the space's own policy.approvals, else its top-level approvals: (moved,
-#                    anfs-49apq); person by default (anfsd's)
-#   notices.demand   the space's own grants; none by default (authority by the tree is chorus's)
-# Each is a value (a list as "a, b"), POL_FROM (own, the ancestor's id, default; "" when nothing
-# applies), POL_SPACE and POL_LINE_AT (the space.yml and line it is written at), POL_NOTE (a value
-# written here that is not read).
-WSM_POLICY_KEYS="guard governs approvals.merge approvals.install approvals.push notices.demand"
-declare -A POL_VAL=() POL_LINE=() POL_DONE=() POL_MOVED=()
-POL_FROM="" POL_SPACE="" POL_LINE_AT="" POL_NOTE=""
-
-# Space <id>'s space.yml's policy values (one yq): POL_VAL["<id>|<key>"] and POL_LINE (its line)
-_policy_load() {
-  local id="$1" f k v l expr=""
-  [[ -z "${POL_DONE[$id]:-}" ]] || return 0
-  POL_DONE[$id]=1
-  f="${SPACE_DIR[$id]:-}/space.yml"
-  [[ -f "$f" ]] || return 0
-  for k in $WSM_POLICY_KEYS; do
-    expr+="${expr:+, }(.policy.$k | select(. != null) | [\"$k\", ((select(tag == \"!!seq\") | join(\", \")) // tostring), (line | tostring)] | join(strenv(WSM_SEP)))"
-  done
-  # the top-level approvals: (moved into policy:), read where policy.approvals has no value
-  for k in merge install push; do
-    expr+=", (.approvals.$k | select(. != null) | [\"approvals.$k*\", tostring, (line | tostring)] | join(strenv(WSM_SEP)))"
-  done
-  while IFS="$ANFS_US" read -r k v l; do
-    [[ -n "$k" ]] || continue
-    if [[ "$k" == *\* ]]; then
-      k="${k%\*}"
-      [[ -z "${POL_VAL["$id|$k"]+x}" ]] || continue
-      POL_MOVED["$id|$k"]=1
-    fi
-    POL_VAL["$id|$k"]="$v" POL_LINE["$id|$k"]="$l"
-  done < <(WSM_SEP="$ANFS_US" yq -r "$expr" "$f" 2>/dev/null)
-}
-
-# What <key> of the policy resolves to for space <id>, into REPLY (and POL_*: above). After
-# _roles_load
-_policy_of() {
-  local id="$1" key="$2" s="$1"
-  REPLY="" POL_FROM="" POL_SPACE="" POL_LINE_AT="" POL_NOTE=""
-  _policy_load "$id"
-  if [[ "$key" == guard ]]; then
-    _role_of "$id" docs
-    if [[ -z "$REPLY" ]] || ! _repo_split "$REPLY"; then
-      REPLY=""
-      [[ -z "${POL_VAL["$id|guard"]+x}" ]] || { POL_FROM=own POL_SPACE="$id" POL_LINE_AT="${POL_LINE["$id|guard"]}"
-        REPLY="${POL_VAL["$id|guard"]}" POL_NOTE="no docs store governs this space: not read"; }
-      return 0
-    fi
-    s="$REPO_SPACE"
-    _policy_load "$s"
-    if [[ "$s" != "$id" && -n "${POL_VAL["$id|guard"]+x}" ]]; then
-      POL_NOTE="its own guard (${POL_VAL["$id|guard"]}, line ${POL_LINE["$id|guard"]}) is not read: its docs store is $s's"
-    fi
-  fi
-  if [[ -n "${POL_VAL["$s|$key"]+x}" ]]; then
-    REPLY="${POL_VAL["$s|$key"]}" POL_SPACE="$s" POL_LINE_AT="${POL_LINE["$s|$key"]}"
-    if [[ "$s" == "$id" ]]; then POL_FROM=own; else POL_FROM="$s"; fi
-    [[ -z "${POL_MOVED["$s|$key"]:-}" ]] || POL_NOTE="from the top-level approvals: (moved into policy:, read for a while)"
-    return 0
-  fi
-  case "$key" in
-    guard) REPLY=block POL_FROM=default ;;
-    approvals.*) REPLY=person POL_FROM=default ;;
-    *) REPLY="" POL_FROM=default ;;
-  esac
 }
 
 # --- The manifest: links:, files: and skills: -------------------------------------------------
@@ -2849,6 +2797,137 @@ _schema_check() {
       (if tag == "!!map" then (keys | join(" ")) else "" end)] | join(strenv(WSM_SEP))' "${files[@]}" 2>/dev/null)
 }
 
+# --- wsm migrate: space.yml's old shape to the new (anfs-pvkbg) ---------------------------------
+
+# Space <id>'s space.yml migrated into <out> (a copy, the source untouched): its two YAML
+# documents made one, its policy:, dispatch: and repositories' roles moved; what was done into
+# MG_DID (lines), the excepts it owes another space into MG_OWE ("<space>\t<space>/<name>" lines)
+_mg_file() {
+  local id="$1" out="$2" f="${SPACE_DIR[$1]}/space.yml" nd url path role name rid owner
+  MG_DID="" MG_OWE=""
+  cp -- "$f" "$out"
+  # two documents (an id: above a ---): the --- lines out, when the rest is still one map
+  nd=$(yq '[document_index] | .[]' "$out" 2>/dev/null | sort -u | grep -c . || true)
+  if [[ "${nd:-0}" -gt 1 ]]; then
+    grep -v -E '^---[[:space:]]*$' "$f" > "$out.one" || true
+    if yq -e 'tag == "!!map"' "$out.one" >/dev/null 2>&1; then
+      mv -- "$out.one" "$out"; MG_DID+="one YAML document (was $nd)"$'\n'
+    else
+      rm -f -- "$out.one"; warn "$id: space.yml is $nd YAML documents that are not one map together: left as they are"
+    fi
+  fi
+  # policy: -> guard: {level, also}, notices:, approvals: (the top's wins)
+  if yq -e '.policy | tag == "!!map"' "$out" >/dev/null 2>&1; then
+    yq -i '.notices = (.notices // .policy.notices) | del(.notices | select(. == null))
+      | .approvals = (.approvals // .policy.approvals) | del(.approvals | select(. == null))
+      | del(.policy.notices) | del(.policy.approvals)' "$out"
+    if yq -e '.guard != null' "$out" >/dev/null 2>&1; then
+      yq -i '.guard.level = (.guard.level // .policy.guard) | del(.guard.level | select(. == null))
+        | .guard.also = ((.guard.also // []) + (.policy.governs // []) | unique) | del(.guard.also | select(length == 0))
+        | del(.policy)' "$out"
+    else
+      yq -i '(.policy | key) = "guard" | .guard.level = .guard.guard | del(.guard.guard)
+        | .guard.also = .guard.governs | del(.guard.governs)
+        | del(.guard.level | select(. == null)) | del(.guard.also | select(. == null))' "$out"
+    fi
+    yq -i 'del(.guard | select(length == 0))' "$out"
+    MG_DID+="policy: into guard: (level, also), notices:, approvals:"$'\n'
+  fi
+  # dispatch: -> rules: (as: -> wake:), when there is no rules: yet
+  if yq -e '.dispatch != null' "$out" >/dev/null 2>&1; then
+    if yq -e '.rules != null' "$out" >/dev/null 2>&1; then
+      warn "$id: dispatch: and rules: are both here: dispatch: is left for you to remove"
+    else
+      yq -i '(.dispatch | key) = "rules" | (.rules[]? | select(tag == "!!map" and has("as")) | .as | key) = "wake"' "$out"
+      MG_DID+="dispatch: into rules: (as: is wake:)"$'\n'
+    fi
+  fi
+  # the repositories' roles (as _roles_load read them from the source's file)
+  while IFS="$ANFS_US" read -r url path role name; do
+    [[ -n "$role" && "$role" != code ]] || continue
+    [[ -n "$path" ]] || { anfs_repo_name_reply "$url"; path="$REPLY"; }
+    while [[ "$path" == */ ]]; do path="${path%/}"; done
+    rid="$id/$path"
+    name="${REPO_NAME[$rid]:-${path##*/}}"
+    case "$role" in
+      docs|register)
+        N="$name" R="$role" yq -i '.stores[strenv(R)] = (.stores[strenv(R)] // strenv(N))' "$out"
+        MG_DID+="role: $role ($name) into stores.$role"$'\n' ;;
+      reference)
+        # left out by the guard of the store that reads the space: its space's guard.except
+        _role_of "$id" docs
+        if [[ -n "$REPLY" ]] && _repo_split "$REPLY"; then
+          owner="$REPO_SPACE"
+          if [[ "$owner" == "$id" ]]; then
+            N="$name" yq -i '.guard.except = ((.guard.except // []) + [strenv(N)] | unique)' "$out"
+            MG_DID+="role: reference ($name) into guard.except"$'\n'
+          else
+            MG_OWE+="$owner"$'\t'"$id/$name"$'\n'
+            MG_DID+="role: reference ($name) into $owner's guard.except, as $id/$name"$'\n'
+          fi
+        else
+          MG_DID+="role: reference ($name) dropped: no docs store reads the space"$'\n'
+        fi ;;
+    esac
+  done < <(WSM_SEP="$ANFS_US" yq -r '.repositories[]? | select(tag == "!!map") | select(.role != null) |
+      [(.url // "" | tostring), (.path // "" | tostring), (.role | tostring), (.name // "" | tostring)] | join(strenv(WSM_SEP))' "$f" 2>/dev/null)
+  if yq -e '[.repositories[]? | select(tag == "!!map" and .role != null)] | length > 0' "$out" >/dev/null 2>&1; then
+    yq -i 'del(.repositories[].role)' "$out"
+  fi
+  return 0
+}
+
+# `wsm migrate [-n] [SPEC]`
+cmd_migrate() {
+  local spec="${1:-}" dry="${CLI_OPT[dry-run]:-false}" id f tmp owner e line n=0
+  local -A owe=() out=()
+  [[ -n "$spec" ]] || spec=$(_spec_here migrate)
+  _spec_ok "$spec"
+  _require_yq
+  _spaces_load
+  _root_load
+  _specs_expand "$spec"
+  _roles_load
+  _wsm_tmp
+  for id in "${EXPANDED[@]}"; do
+    f="${SPACE_DIR[$id]}/space.yml"
+    [[ -f "$f" ]] || continue
+    tmp="$WSM_TMP/migrate.$n.yml" n=$((n + 1))
+    _mg_file "$id" "$tmp"
+    out[$id]="$tmp"
+    while IFS=$'\t' read -r owner e; do
+      [[ -n "$owner" ]] && owe[$owner]+="$e"$'\n'
+    done <<< "$MG_OWE"
+    [[ -z "$MG_DID" ]] || printf '%s\n' "$MG_DID" | sed '/^$/d; s/^/  /' | { echo "$id:"; cat; }
+  done
+  # the excepts owed to a store's space (its own file, in this run or not)
+  for owner in "${!owe[@]}"; do
+    if [[ -z "${out[$owner]:-}" ]]; then
+      f="${SPACE_DIR[$owner]:-}/space.yml"
+      [[ -f "$f" ]] || { warn "$owner: no space.yml for its guard.except (${owe[$owner]//$'\n'/ })"; continue; }
+      tmp="$WSM_TMP/migrate.$n.yml" n=$((n + 1))
+      cp -- "$f" "$tmp"; out[$owner]="$tmp"
+    fi
+    while IFS= read -r e; do
+      [[ -n "$e" ]] || continue
+      N="$e" yq -i '.guard.except = ((.guard.except // []) + [strenv(N)] | unique)' "${out[$owner]}"
+    done <<< "${owe[$owner]}"
+    echo "$owner:"; printf '  guard.except: %s\n' ${owe[$owner]}
+  done
+  for id in "${!out[@]}"; do
+    f="${SPACE_DIR[$id]}/space.yml"
+    if cmp -s -- "$f" "${out[$id]}"; then continue; fi
+    if $dry; then
+      diff -u --label "a/$(_display "$f")" --label "b/$(_display "$f")" -- "$f" "${out[$id]}" || true
+    else
+      # through a link (a space's file in the tree): the source's file is written
+      cat -- "${out[$id]}" > "$f"
+      anfs_info "$(_display "$f"): migrated (commit it in its source)"
+    fi
+  done
+  return 0
+}
+
 # A finding of wsm validate: <id> <level> <field> <message> <help>
 declare -A VAL_ROWS=()
 _val_add() { VAL_ROWS[$1]+=$(anfs_row "$1" "$2" "$3" "$4" "$5")$'\n'; }
@@ -2890,17 +2969,20 @@ cmd_validate() {
       _repo_invalid "$id" "$path"
       [[ -z "$REPLY" ]] || _val_add "$id" error repositories "invalid repository $id/$path: $REPLY" "${SCH_DESC[repositories]:-}"
     done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
-    # one YAML document (anfs-a14pw), and approvals: moved into policy: (anfs-49apq)
-    local nd ap
+    # one YAML document (anfs-a14pw), and the old shape (anfs-pvkbg): each still read, a warning
+    local nd old k
     nd=$(yq '[document_index] | .[]' "${SPACE_DIR[$id]}/space.yml" 2>/dev/null | sort -u | grep -c . || true)
     if [[ "${nd:-0}" -gt 1 ]]; then
-      _val_add "$id" warning space.yml "is $nd YAML documents (a --- inside it): a reader of one sees only the first; make it one" ""
+      _val_add "$id" warning space.yml "is $nd YAML documents (a --- inside it): a reader of one sees only the first; make it one (wsm migrate)" ""
     fi
-    ap=$(yq ea '. as $d ireduce ({}; . * ($d // {})) | [(.approvals != null), (.policy.approvals != null)] | join(" ")' "${SPACE_DIR[$id]}/space.yml" 2>/dev/null) || ap=""
-    case "$ap" in
-      "true true") _val_add "$id" warning approvals "approvals: and policy.approvals: are both here: policy's is read; remove this one" "${SCH_DESC[policy.approvals]:-}" ;;
-      "true false") _val_add "$id" warning approvals "approvals: moved into policy: (policy: {approvals: ...}); read here for now" "${SCH_DESC[policy.approvals]:-}" ;;
-    esac
+    old=$(yq ea '. as $d ireduce ({}; . * ($d // {})) | [([.repositories[]? | select(tag == "!!map" and .role != null)] | length > 0), (.policy != null), (.dispatch != null), (.rules != null)] | join(" ")' "${SPACE_DIR[$id]}/space.yml" 2>/dev/null) || old=""
+    read -r -a k <<< "$old"
+    [[ "${k[0]:-}" != true ]] || _val_add "$id" warning "repositories[].role" "role: is the old shape: the stores are stores: {docs: <name>}, a reference repository guard: {except: [<name>]} (wsm migrate)" "${SCH_DESC[stores]:-}"
+    [[ "${k[1]:-}" != true ]] || _val_add "$id" warning policy "policy: is the old shape: guard: {level:, also:}, notices:, approvals: at the top (wsm migrate)" "${SCH_DESC[guard]:-}"
+    if [[ "${k[2]:-}" == true ]]; then
+      if [[ "${k[3]:-}" == true ]]; then _val_add "$id" warning dispatch "dispatch: is not read beside rules:; remove it" "${SCH_DESC[rules]:-}"
+      else _val_add "$id" warning dispatch "dispatch: is the old shape of rules: (as: is wake:) (wsm migrate)" "${SCH_DESC[rules]:-}"; fi
+    fi
     # coordinator: and anfs:, as wsm install and ls warn
     _coord_parse "${CO_JSON[$id]:-}"
     [[ -z "$CO_WARN" ]] || _val_add "$id" warning coordinator "$CO_WARN" "${SCH_DESC[coordinator]:-}"
@@ -3343,11 +3425,11 @@ cmd_list() {
     if [[ -n "${MF_ERR[$id]:-}" ]]; then
       note="${MF_ERR[$id]%%$'\n'*}"
       if [[ -n "${INSTALLED[$id]:-}" ]]; then _home_of "$id"; else REPLY=""; fi
-      _row "$id" invalid "$REPLY" "$note${idnote:+, $idnote}" "" "" "" "" "${SID[$id]:-}" ""
+      _row "$id" invalid "$REPLY" "$note${idnote:+, $idnote}" "" "" "" "" "${SID[$id]:-}" "" "${SPACE_DIR[$id]}/space.yml"
       continue
     fi
     if [[ -z "${INSTALLED[$id]:-}" ]]; then
-      _row "$id" "" "" "$idnote" "" "" "" "" "${SID[$id]:-}" ""
+      _row "$id" "" "" "$idnote" "" "" "" "" "${SID[$id]:-}" "" "${SPACE_DIR[$id]}/space.yml"
       continue
     fi
     _space_counts "$id"
@@ -3359,12 +3441,12 @@ cmd_list() {
     [[ "$coord" != outdated ]] || note+="${note:+, }coordinator outdated"
     _home_of "$id"
     if [[ -z "$note" ]]; then status=ok; else status=partial; fi
-    _row "$id" "$status" "$REPLY" "$note${note:+${idnote:+, }}$idnote" "$C_MISSING" "$C_WRONG" "$C_WAY" "$C_LEFT" "${SID[$id]:-}" "$coord"
+    _row "$id" "$status" "$REPLY" "$note${note:+${idnote:+, }}$idnote" "$C_MISSING" "$C_WRONG" "$C_WAY" "$C_LEFT" "${SID[$id]:-}" "$coord" "${SPACE_DIR[$id]}/space.yml"
   done
   for id in ${VANISHED_IDS[@]+"${VANISHED_IDS[@]}"}; do
     [[ -z "$spec" ]] || _spec_match_path "${VANISHED_SRC[$id]}" "${VANISHED_PATH[$id]}" || continue
     _home_of "$id"
-    _row "$id" "not in the source" "$REPLY" "" "" "" "" "" "" ""
+    _row "$id" "not in the source" "$REPLY" "" "" "" "" "" "" "" ""
   done
   rows="$ROWS"
   [[ -n "$rows" || -z "$spec" ]] || fail "$EX_NOTFOUND" "nothing defined under $spec"
@@ -3455,25 +3537,10 @@ cmd_show() {
     ROWS=""
     _roles_load
     _repo_rows "$id"
-    while IFS="$sep" read -r a b c d e f g h; do
+    while IFS="$sep" read -r a b c d e f g h i; do
       [[ -n "$a" ]] || continue
-      e="$b"
-      [[ "$h" == code ]] || e+=", $h"
-      anfs_entry repos "$a" "$e" status="$b" url="$c" ahead="$d" path="$f" dir="$g" role="$h"
+      anfs_entry repos "$a" "$b" status="$b" url="$c" ahead="$d" path="$f" dir="$g" name="$i"
     done <<< "$ROWS"
-    ROWS=""
-    _role_rows "$id"
-    while IFS="$sep" read -r a b c d e _; do
-      [[ -z "$c" ]] || anfs_entry roles "$b" "$c${d:+  ($d)}" role="$b" repository="$c" from="$d"
-    done <<< "$ROWS"
-    # what its policy: resolves to, each key with the space it is from (anfs-qen3r)
-    local key
-    for key in $WSM_POLICY_KEYS; do
-      _policy_of "$id" "$key"
-      [[ -n "$POL_FROM" ]] || continue
-      anfs_entry --text "$key: ${REPLY:-none} (${POL_FROM/#own/this space})" policy "$key" "$POL_NOTE" value="$REPLY" \
-        from="$POL_FROM" space="$POL_SPACE" line="$POL_LINE_AT" note="$POL_NOTE"
-    done
     # the coordinator policy wsm install recorded, beside what space.yml asks for now (an installed
     # space with an id: wsm ls's coordinator outdated is these differing)
     if [[ -n "${INSTALLED[$id]:-}" ]]; then
@@ -3654,7 +3721,7 @@ _repo_rows() {
       [[ "$state" != local ]] || state="not a repo"
       ahead=$(anfs_repo_ahead "$d")
     fi
-    _row "$id/$path" "$state" "$url" "$ahead" "$id" "$path" "$d" "${REPO_ROLE["$id/$path"]:-code}"
+    _row "$id/$path" "$state" "$url" "$ahead" "$id" "$path" "$d" "${REPO_ROLE["$id/$path"]:-code}" "${REPO_NAME["$id/$path"]:-$path}"
   done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
 }
 

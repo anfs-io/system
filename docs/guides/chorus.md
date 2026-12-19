@@ -28,13 +28,13 @@ The full reference is chorus's [README](https://github.com/anfs-io/stack/blob/ma
 
 ```mermaid
 flowchart LR
-  SP["space.yml<br/>repositories, policy"] -->|"role: docs"| DOCS
+  SP["space.yml<br/>repositories, stores, guard"] -->|"stores: docs"| DOCS
   subgraph DOCS["the docs store (your docs repo)"]
     Y["chorus.yml<br/>prefix"]
     U["units/UNIT.md"]
     I["items/ID-SLUG.md"]
   end
-  SP -->|"role: code<br/>(the default)"| CODE
+  SP -->|"the other repositories<br/>(guard)"| CODE
   subgraph CODE["governed repos"]
     C1["app"]
     C2["infra"]
@@ -59,10 +59,10 @@ project chorus manages, and how to learn one you have never seen).
 
 ## 2. A space for the project
 
-A space is defined in your source, by a `space.yml`, and installed into `~/spaces`. Its docs repo
-has `role: docs`: that makes it the project's **docs store**, the place chorus keeps the work.
-Every other repo is code (the default role), and the store **governs** it: chorus guards its main
-branch.
+A space is defined in your source, by a `space.yml`, and installed into `~/spaces`. The repo its
+`stores: {docs:}` names is the project's **docs store**, the place chorus keeps the work. Every
+other repo of the space is in the store's tree: its commits count for the store's items, and
+chorus guards its main branch (`guard:`).
 
 ```sh
 wsm new you/myapp           # spaces/myapp/space.yml in your source (alias you), with a new id
@@ -73,10 +73,12 @@ Then edit that `space.yml`:
 ```yaml
 id: k3m9q2x7ab              # wsm new wrote it
 repositories:
-  - {url: git@github.com:me/myapp-docs, path: docs, role: docs}
-  - {url: git@github.com:me/myapp}           # code: governed
-policy:
-  guard: block              # block (the default) | warn | off
+  - {url: git@github.com:me/myapp-docs, path: docs}   # its name: myapp-docs (the URL's last part)
+  - {url: git@github.com:me/myapp}                    # in the tree: guarded
+stores:
+  docs: myapp-docs          # the docs store, by name
+guard:
+  level: block              # block (the default) | warn | off
 ```
 
 ```sh
@@ -84,10 +86,12 @@ wsm install you/myapp       # ~/spaces/you/myapp, with docs/ and myapp/ cloned i
 wsm repo list you/myapp     # their ids: you/myapp/docs, you/myapp/myapp
 ```
 
-`guard: block` refuses an agent's edit on a governed repo's default branch, so work happens on a
-branch or in a worktree; `warn` lets it through and tells the agent. A repo outside the space is
-governed by naming it: `governs: [<id>]` under `policy:`, a source's alias or an id from `wsm repo
-list`.
+`level: block` refuses an agent's edit on a guarded repo's default branch, so work happens on a
+branch or in a worktree; `warn` lets it through and tells the agent. A repo of the space the guard
+should leave alone is named in `except: [<name>]`; a repo outside the space is guarded by naming
+it in `also: [<id>]` (a source's alias or an id from `wsm repo list`), both under `guard:`. A
+space.yml written with `role: docs` and `policy:` (the old shape) still works; `wsm migrate`
+rewrites it.
 
 ## 3. Make the docs repo a store
 

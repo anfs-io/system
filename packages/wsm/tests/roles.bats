@@ -3,7 +3,8 @@
 # code (the default); docs and register are found up the tree (a space's own, else the nearest
 # ancestor's; register at the top falls back to the top's docs), shown by wsm role ls|show and wsm
 # show; a repository's id is .anfs/id on its default branch (wsm repo id, lib/anfs/repo.sh);
-# wsm validate warns about two YAML documents and a top-level approvals: (now policy.approvals).
+# wsm validate warns about two YAML documents and the old shape (anfs-pvkbg: role:, policy:,
+# dispatch:), which wsm migrate rewrites; a repository's name is the URL's last part, or name:.
 # Run: bats packages/wsm/tests/roles.bats
 
 load helper
@@ -53,12 +54,13 @@ YML
   [ "$status" -eq 64 ]
 }
 
-@test "repo ls: each repository's role, code by default; show lists the space's roles" {
+@test "repo ls: each repository's role (the old shape), code by default; show names each by its name, no roles" {
   run wsm repo ls --json
   [ "$(jq -r '.[] | .repository + "=" + .role' <<< "$output" | sort | paste -sd, -)" = "acme/code=code,acme/docs=docs,acme/team/sub=code" ]
   wsm install acme/team >/dev/null
   run wsm show acme/team --json
-  [ "$(jq -r '.roles[] | select(.role == "docs") | .repository + " " + .from' <<< "$output")" = "acme/docs acme" ]
+  [ "$(jq -r '.repos[0].name' <<< "$output")" = sub ]
+  [ "$(jq -r 'has("roles") or has("policy")' <<< "$output")" = false ]
 }
 
 @test "repo id: no id, --new writes one (never changes it), uncommitted until committed; then ok" {
@@ -80,63 +82,81 @@ YML
   [ "$(jq -r '.[0].status + " " + .[0].id' <<< "$output")" = "ok $id" ]
 }
 
-@test "validate: two YAML documents and a top-level approvals: are warnings; policy: is known" {
-  printf 'id: acmeroot22\n---\nrepositories: []\napprovals: {merge: person}\n' > "$SD/space.yml"
-  run wsm validate acme
-  [[ "$output" == *"warning"*"YAML document"* ]]
-  [[ "$output" == *"warning"*"approvals"*"policy"* ]]
-  printf 'id: acmeroot22\nrepositories: []\npolicy:\n  approvals: {merge: person}\n  guard: warn\n  governs: [core]\n' > "$SD/space.yml"
-  run wsm validate acme
-  [ "$status" -eq 0 ] && [[ "$output" == *"ok"* && "$output" != *warning* ]]
-  printf 'id: acmeroot22\nrepositories: []\npolicy: {guard: strict}\n' > "$SD/space.yml"
-  run wsm validate acme
-  [ "$status" -eq 1 ] && [[ "$output" == *"policy.guard"* ]]
-}
-
-@test "show: the policy as it resolves (own, the docs store's space, the default) and what install recorded" {
+@test "repo ls: each repository's name, the URL's last part by default, name: when given" {
   space_def acme <<YML
 repositories:
   - url: $DOCS
+    name: records
+  - url: $CODE
+    path: src/code
+YML
+  run wsm repo ls --json
+  [ "$(jq -r '.[] | .repository + "=" + .name' <<< "$output" | sort | paste -sd, -)" = "acme/docs=records,acme/src/code=code,acme/team/sub=sub" ]
+}
+
+@test "validate: the new shape is known; the old shape (role:, policy:, dispatch:) and two documents are warnings naming wsm migrate" {
+  printf 'id: acmeroot22\nrepositories: [{url: x, name: docs}]\nstores: {docs: docs}\nguard: {level: warn, except: [events], also: [core]}\nnotices: {demand: [acme/other]}\napprovals: {merge: person}\nrules: [{name: r, on: report.filed, wake: maintainer}]\n' > "$SD/space.yml"
+  run wsm validate acme
+  [ "$status" -eq 0 ] && [[ "$output" == *"ok"* && "$output" != *warning* ]]
+  printf 'id: acmeroot22\n---\nrepositories: [{url: x, role: docs}]\npolicy: {guard: warn, governs: [core]}\ndispatch: [{name: r, on: {type: report.filed}, as: maintainer}]\n' > "$SD/space.yml"
+  run wsm validate acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"warning"*"YAML document"* ]]
+  [[ "$output" == *"warning"*"role: is the old shape"*"wsm migrate"* ]]
+  [[ "$output" == *"warning"*"policy: is the old shape"* ]]
+  [[ "$output" == *"warning"*"dispatch: is the old shape of rules:"* ]]
+}
+
+@test "migrate: role:, policy:, dispatch: and two documents into the new shape; a child's reference into its store's guard.except; -n writes nothing" {
+  space_def acme <<YML
+id: acmeroot22
+---
+# the space
+repositories:
+  - url: $DOCS
     role: docs
+  - url: $CODE
+    role: reference   # read only
+# what governs it
 policy:
   guard: warn
-  governs: [core, acme-admin/site]
-approvals: {merge: auto}
+  governs: [core]
+  notices: {demand: [acme/other]}
+  approvals: {merge: auto}
+dispatch:
+  - {name: r, on: {type: report.filed}, as: maintainer}
 YML
   space_def acme team <<YML
 repositories:
   - url: $SUB
-policy:
-  guard: off
-  notices: {demand: [acme/other]}
+    role: reference
 YML
-  run wsm show acme --json
+  local before; before=$(cat "$SD/space.yml")
+  run wsm migrate -n acme/
   [ "$status" -eq 0 ]
-  local j="$output"
-  [ "$(jq -r '.policy[] | select(.key == "guard") | .value + " " + .from + " " + .line' <<< "$j")" = "warn own 6" ]
-  [ "$(jq -r '.policy[] | select(.key == "governs") | .value' <<< "$j")" = "core, acme-admin/site" ]
-  # the top-level approvals: is read, and said to have moved; a step it leaves out is the default
-  [ "$(jq -r '.policy[] | select(.key == "approvals.merge") | .value + " " + .from' <<< "$j")" = "auto own" ]
-  [[ "$(jq -r '.policy[] | select(.key == "approvals.merge") | .note' <<< "$j")" == *"moved into policy:"* ]]
-  [ "$(jq -r '.policy[] | select(.key == "approvals.push") | .value + " " + .from' <<< "$j")" = "person default" ]
-  # a child's guard is its docs store's space's; its own is not read, and said
-  run wsm show acme/team --json
-  j="$output"
-  [ "$(jq -r '.policy[] | select(.key == "guard") | .value + " " + .from + " " + .space' <<< "$j")" = "warn acme acme" ]
-  [[ "$(jq -r '.policy[] | select(.key == "guard") | .note' <<< "$j")" == *"its own guard (off, line 5) is not read"* ]]
-  [ "$(jq -r '.policy[] | select(.key == "notices.demand") | .value + " " + .from' <<< "$j")" = "acme/other own" ]
-  [ "$(jq -r '.policy[] | select(.key == "governs") | .from' <<< "$j")" = default ]
-  # nothing installed: nothing recorded to show
-  [ "$(jq -r '.recorded | length' <<< "$j")" = 0 ]
-  # installed: what install recorded is what space.yml asks; then space.yml changes, and differs
-  wsm install acme >/dev/null
-  run wsm show acme --json
-  [ "$(jq -r '.recorded[] | select(.what == "coordinator") | .recorded + "=" + .wanted' <<< "$output")" = "claude hooks=claude hooks" ]
-  printf 'coordinator: none\n' >> "$SD/space.yml"
-  run wsm show acme --json
-  [ "$(jq -r '.recorded[] | select(.what == "coordinator") | .recorded + "=" + .wanted' <<< "$output")" = "claude hooks=none" ]
-  [[ "$(jq -r .note <<< "$output")" == *"coordinator outdated"* ]]
-  run wsm show acme
-  [[ "$output" == *"guard: warn (this space)"* ]]
-  [[ "$output" == *"coordinator: claude hooks (space.yml: none)"* ]]
+  [[ "$output" == *"+stores:"* || "$output" == *"+  docs: docs"* ]]
+  [ "$(cat "$SD/space.yml")" = "$before" ]
+  run wsm migrate acme/
+  [ "$status" -eq 0 ]
+  local f="$SD/space.yml"
+  [ "$(yq '[document_index] | unique | length' "$f")" = 1 ]
+  [ "$(yq -r '.id' "$f")" = acmeroot22 ]
+  [ "$(yq -r '.stores.docs' "$f")" = docs ]
+  [ "$(yq -r '.guard.level' "$f")" = warn ]
+  [ "$(yq -r '.guard.also | join(",")' "$f")" = core ]
+  [ "$(yq -r '.guard.except | sort | join(",")' "$f")" = "acme/team/sub,code" ]
+  [ "$(yq -r '.notices.demand[0]' "$f")" = acme/other ]
+  [ "$(yq -r '.approvals.merge' "$f")" = auto ]
+  [ "$(yq -r '.rules[0].wake' "$f")" = maintainer ]
+  [ "$(yq -r '.rules[0] | has("as")' "$f")" = false ]
+  [ "$(yq -r '. | has("policy") or has("dispatch")' "$f")" = false ]
+  [ "$(yq -r '[.repositories[] | has("role")] | any' "$f")" = false ]
+  [ "$(yq -r '[.repositories[] | has("role")] | any' "$SD/team/space.yml")" = false ]
+  grep -q '^# the space' "$f"
+  run wsm validate acme/
+  [[ "$output" != *warning* ]]
+  # again: nothing to do
+  before=$(cat "$f")
+  run wsm migrate acme/
+  [ "$(cat "$f")" = "$before" ]
 }

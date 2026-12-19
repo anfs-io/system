@@ -32,8 +32,7 @@ RSpec.describe "Spaces" do
                    { "skill" => "lgat/spikes/*", "status" => "*", "repo" => "owner/repo", "name" => "*" }],
       "repos" => [{ "repository" => "lgat/spikes/anchor", "status" => "unpushed",
                     "url" => "git@github.com:lgat-io/spikes-anchor", "ahead" => "2", "path" => "anchor",
-                    "dir" => "#{Dir.home}/spaces/lgat/spikes/anchor", "role" => "code" }],
-      "roles" => [], "policy" => [],
+                    "dir" => "#{Dir.home}/spaces/lgat/spikes/anchor", "name" => "anchor" }],
       "recorded" => [{ "what" => "coordinator", "recorded" => "claude hooks", "wanted" => "claude hooks" }],
       "space_yml" => <<~YAML }
         # the spikes
@@ -55,35 +54,26 @@ RSpec.describe "Spaces" do
       "links" => [{ "path" => "/home/u/spaces/lgat/spikes/.claude/skills/teach", "state" => "ok" }],
       "skill_md" => "---\nname: teach\ndescription: Teach the user.\n---\n\n# Teach\n\nExplain **it**.\n" }
   end
-  # `wsm show lgat/next --json` (wsm 0.22): partial, its coordinator policy changed since install; its
-  # repositories with their roles, its docs store inherited from lgat, its policy as it resolves
+  # `wsm show lgat/next --json` (wsm 0.23): partial, its coordinator policy changed since install; its
+  # repositories by name (spec's path not its name)
   let(:next_shown) do
     { "space" => "lgat/next", "status" => "partial", "dir" => "#{Dir.home}/spaces/lgat/next",
       "note" => "2 missing, coordinator outdated", "id" => "m7d35btpfe", "coordinator" => "outdated",
       "files" => [], "links" => [], "containers" => [], "machines" => [], "skills" => [],
       "repos" => [{ "repository" => "lgat/next/app", "status" => "missing", "url" => "git@github.com:lgat-io/app",
-                    "ahead" => nil, "path" => "app", "dir" => "#{Dir.home}/spaces/lgat/next/app", "role" => "code" },
-                  { "repository" => "lgat/next/spec", "status" => "clean", "url" => "https://example.com/spec.git",
-                    "ahead" => "0", "path" => "spec", "dir" => "#{Dir.home}/spaces/lgat/next/spec",
-                    "role" => "reference" }],
-      "roles" => [{ "role" => "docs", "repository" => "lgat/docs", "from" => "lgat" },
-                  { "role" => "register", "repository" => "lgat/docs", "from" => "default" }],
-      "policy" => [
-        { "key" => "guard", "value" => "block", "from" => "lgat", "space" => "lgat", "line" => "7", "note" => nil },
-        { "key" => "governs", "value" => "lgat/admin", "from" => "own", "space" => "lgat/next", "line" => "5",
-          "note" => nil },
-        { "key" => "approvals.merge", "value" => "person", "from" => "default", "space" => nil, "line" => nil,
-          "note" => nil }
-      ],
+                    "ahead" => nil, "path" => "app", "dir" => "#{Dir.home}/spaces/lgat/next/app", "name" => "app" },
+                  { "repository" => "lgat/next/refs/spec", "status" => "clean", "url" => "https://example.com/spec.git",
+                    "ahead" => "0", "path" => "refs/spec", "dir" => "#{Dir.home}/spaces/lgat/next/refs/spec",
+                    "name" => "spec" }],
       "recorded" => [{ "what" => "coordinator", "recorded" => nil, "wanted" => "claude hooks" },
                      { "what" => "anfs", "recorded" => nil, "wanted" => nil }],
       "space_yml" => "id: m7d35btpfe\nrepositories:\n  - url: git@github.com:lgat-io/app\n" \
-                     "policy:\n  governs: [lgat/admin]\n" }
+                     "guard:\n  also: [lgat/admin]\n" }
   end
   # `wsm repo list --json`'s rows for them (the Repositories kind's)
   let(:repo_rows) do
     [{ "repository" => "lgat/next/app", "status" => "missing", "url" => "git@github.com:lgat-io/app" },
-     { "repository" => "lgat/next/spec", "status" => "clean", "url" => "https://example.com/spec.git" }]
+     { "repository" => "lgat/next/refs/spec", "status" => "clean", "url" => "https://example.com/spec.git" }]
   end
   let(:reads) { [] }
   let(:cli) do
@@ -260,29 +250,16 @@ RSpec.describe "Spaces" do
       expect(page).not_to include(">Reinstall<")
     end
 
-    it "shows its policy as it resolves, each value linked to the line it is written at" do
-      get "/spaces/lgat/next"
-
-      policy = page[%r{<section class="space-policy.*?</section>}m]
-      expect(policy).to include(">Guard<", ">block</code>", 'href="/spaces/lgat#space-yml-L7" data-turbo="false"',
-                                "lgat, line 7", ">Governs<", ">lgat/admin</code>",
-                                'href="#space-yml-L5" data-turbo="false"', "this space, line 5",
-                                "Approvals: merge", "default")
-      expect(page).to include('id="space-yml-L5"', "governs: [lgat/admin]")
-    end
-
-    it "shows its roles from above, each repository's role, what governs it, its status and action as Repositories'" do
+    it "shows each repository by its name (its path where it differs), its status and action; no roles or policy" do
       get "/spaces/lgat/next", {}, { "REMOTE_ADDR" => "127.0.0.1" }
 
+      expect(page).not_to include("space-policy", "space-roles", "space-role", "governed by")
       repos = page[%r{<section class="space-repos.*?</section>}m]
-      roles = repos[%r{<dl class="space-roles.*?</dl>}m]
-      expect(roles).to include("Docs store", ">lgat/docs</code>", "inherited from", 'href="/spaces/lgat"',
-                               "Register", "the top&#39;s docs store, by default")
       app = repos[%r{<li [^>]*data-repository="lgat/next/app".*?</li>}m]
-      expect(app).to include("governed by lgat/docs", ">missing<", 'action="/repos/lgat/next/app/install"',
+      expect(app).to include(">app<", ">missing<", 'action="/repos/lgat/next/app/install"',
                              'name="refresh" value="1"', 'href="https://github.com/lgat-io/app"')
-      spec = repos[%r{<li [^>]*data-repository="lgat/next/spec".*?</li>}m]
-      expect(spec).to include("space-role", ">reference<", "read, never governed", 'href="https://example.com/spec"')
+      spec = repos[%r{<li [^>]*data-repository="lgat/next/refs/spec".*?</li>}m]
+      expect(spec).to include(">spec<", ">refs/spec<", 'href="https://example.com/spec"')
       expect(spec).not_to include("<form")
 
       token = body[/<meta name="csrf-token" content="([^"]+)"/, 1]
