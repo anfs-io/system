@@ -292,6 +292,22 @@ RSpec.describe "Spaces" do
       expect(body).to eq(EventStream::REFRESH)
     end
 
+    it "offers Push on an unpushed repository, as Repositories does: confirmed, answered with a refresh" do
+      store.put("repos", Anfs::Result.new(rows: [{ "repository" => "lgat/spikes/anchor", "status" => "unpushed" }],
+                                          error: nil, exit_code: 0))
+      get "/spaces/lgat/spikes", {}, { "REMOTE_ADDR" => "127.0.0.1" }
+
+      anchor = page[%r{<li [^>]*data-repository="lgat/spikes/anchor".*?</li>}m]
+      expect(anchor).to include('action="/repos/lgat/spikes/anchor/push"', 'name="refresh" value="1"', ">Push<",
+                                'data-turbo-confirm="Push lgat/spikes/anchor?"')
+
+      token = body[/<meta name="csrf-token" content="([^"]+)"/, 1]
+      post "/repos/lgat/spikes/anchor/push", { "_csrf" => token, "refresh" => "1" },
+           { "REMOTE_ADDR" => "127.0.0.1", "HTTP_ORIGIN" => "http://localhost" }
+      expect(jobs).to have_received(:start).with(Anfs::KINDS.fetch("repos"), "push", "lgat/spikes/anchor")
+      expect(body).to eq(EventStream::REFRESH)
+    end
+
     it "is refreshed whole when the spaces or the repositories change" do
       watch = App.allocate.send(:watch, "space")
       expect([watch.target, watch.keys]).to eq([nil, %w[spaces repos]])

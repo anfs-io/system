@@ -53,6 +53,12 @@ RSpec.describe Anfs::Kind do
     expect(kind("repos").action[repo]).to eq(%w[install lgat/next/docs])
     expect(kind("repos").action_command("install", "lgat/next/docs")).to eq(%w[wsm repo install -y lgat/next/docs])
     expect(kind("repos").action[repo.merge("status" => "not installed")]).to be_nil
+    # unpushed, dirty or not: wsm repo push (a plain git push); no upstream is never offered one
+    expect(kind("repos").action[repo.merge("status" => "dirty, unpushed")]).to eq(%w[push lgat/next/docs])
+    expect(kind("repos").action_command("push", "lgat/next/docs")).to eq(%w[wsm repo push -y lgat/next/docs])
+    ["dirty", "no upstream", "dirty, no upstream", "clean"].each do |status|
+      expect(kind("repos").action[repo.merge("status" => status)]).to be_nil
+    end
   end
 end
 

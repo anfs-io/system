@@ -600,6 +600,25 @@ RSpec.describe App do
       expect(last_response.status).to eq(403)
     end
 
+    it "offers push on a space's repository with unpushed commits, confirmed, and starts wsm repo push" do
+      rows = [{ "repository" => "lgat/next/app", "status" => "unpushed" },
+              { "repository" => "lgat/next/spec", "status" => "dirty, unpushed" },
+              { "repository" => "lgat/next/docs", "status" => "no upstream" },
+              { "repository" => "lgat/next/web", "status" => "missing" }]
+      store.put("repos", Anfs::Result.new(rows:, error: nil, exit_code: 0))
+
+      get "/repos"
+      expect(last_response.body.scan(%r{action="/repos/([^"]+)/push"})).to eq([["lgat/next/app"], ["lgat/next/spec"]])
+      expect(last_response.body).to include('data-turbo-confirm="Push lgat/next/app?"',
+                                            'action="/repos/lgat/next/web/install"')
+
+      act "repos", "push", "lgat/next/app"
+      expect(jobs).to have_received(:start).with(Anfs::KINDS.fetch("repos"), "push", "lgat/next/app")
+
+      act "repos", "push", "lgat/next/docs" # no upstream: nothing to push to, so not offered
+      expect(last_response.status).to eq(422)
+    end
+
     it "starts the job and answers with the panel as a Turbo Stream" do
       act "packages", "install", "stack/node"
 

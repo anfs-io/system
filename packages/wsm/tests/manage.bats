@@ -431,6 +431,47 @@ SH
   [ "$(git -C "$a" rev-parse "$br")" = "$(git -C "$d" rev-parse HEAD)" ]
 }
 
+@test "repo push -y REPOSITORY (the ui's Push): the commits go, changes stay; no upstream says so; never forced" {
+  local a b d e br
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+  a=$(mkbare alpha) b=$(mkbare beta)
+  space_def acme main/tech <<YML
+repositories:
+  - url: $a
+  - url: $b
+YML
+  wsm install acme/main/tech >/dev/null
+  d="$HOME/spaces/acme/main/tech/alpha" e="$HOME/spaces/acme/main/tech/beta"
+  br=$(git -C "$d" branch --show-current)
+  git -C "$d" commit -q --allow-empty -m a
+  echo wip > "$d/wip.txt"
+  run wsm repo ls acme/main/tech --columns=repository,status
+  [[ "$output" == *$'acme/main/tech/alpha\tdirty, unpushed'* ]] || { echo "$output"; false; }
+  run wsm repo push -y acme/main/tech/alpha
+  [ "$status" -eq 0 ]
+  [ "$output" = "acme/main/tech/alpha"$'\t'"pushed 1 (uncommitted changes left)"$'\t'"$br"$'\t'"origin/$br" ] || { echo "$output"; false; }
+  [ "$(git -C "$a" rev-parse "$br")" = "$(git -C "$d" rev-parse HEAD)" ]
+  [ -f "$d/wip.txt" ]
+  # a branch with no upstream: nothing pushed, no upstream set, a failure that says so
+  git -C "$e" checkout -q -b topic
+  git -C "$e" commit -q --allow-empty -m t
+  run wsm repo push -y acme/main/tech/beta
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'acme/main/tech/beta\tno upstream\ttopic'* ]] || { echo "$output"; false; }
+  ! git -C "$b" rev-parse -q --verify refs/heads/topic
+  ! git -C "$e" rev-parse -q --verify '@{upstream}'
+  # an upstream that moved on: rejected, never forced
+  git -C "$e" checkout -q "$br"
+  git -C "$e" commit -q --allow-empty -m mine
+  (cd "$BATS_TEST_TMPDIR" && git clone -q "$b" other && git -C other commit -q --allow-empty -m theirs && git -C other push -q)
+  local theirs; theirs=$(git -C "$b" rev-parse "$br")
+  run wsm repo push -y acme/main/tech/beta
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'acme/main/tech/beta\trejected'* ]] || { echo "$output"; false; }
+  [ "$(git -C "$b" rev-parse "$br")" = "$theirs" ]
+}
+
 @test "repo push completes the clones of installed spaces, not a tree linked out of one" {
   local a
   a=$(mkbare alpha)

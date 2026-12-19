@@ -85,8 +85,8 @@ module Anfs
     end
   end
 
-  # A clone's state (core AGENTS.md: `anfs_repo_status`), for Sources and Repositories. What to
-  # do about it differs: the ui pushes a source, not a space's repository.
+  # A clone's state (core AGENTS.md: `anfs_repo_status`), for Sources and Repositories: Push is
+  # offered on either (anfs src push, wsm repo push; anfs-8o1zw).
   clone = lambda do |push|
     {
       good: { "clean" => "Nothing uncommitted and nothing unpushed (as of the last fetch: nothing is fetched)." },
@@ -100,6 +100,10 @@ module Anfs
       }
     }
   end
+
+  # Commits not on its upstream (dirty or not): its push. A branch with no upstream is not
+  # unpushed, so it is never offered: its status says to set one in a terminal.
+  unpushed = ->(row) { row["status"].to_s.split(", ").include?("unpushed") }
 
   # Up or down by resource, for a row whose status says which. Nothing for a definition shadowed
   # by another source: it is listed and nothing else.
@@ -118,7 +122,7 @@ module Anfs
              sourced: :self,
              columns: { "Source" => "source", "List" => "list", "Provides" => "provides", "URL" => "url" },
              # Commits not on its upstream: `anfs src push` (a plain git push; uncommitted changes stay).
-             action: ->(row) { ["push", row["source"]] if row["status"].to_s.split(", ").include?("unpushed") },
+             action: ->(row) { ["push", row["source"]] if unpushed[row] },
              statuses: clone["Push sends them (git push, never forced)."].merge(
                bad: { "missing" => "In your source lists, not cloned or linked yet: anfs src update <source>." },
                mute: { "local" => "A local directory that is not a git clone: nothing to commit or push." }
@@ -230,12 +234,17 @@ module Anfs
                "anything else" => "Why space.yml is invalid: its first error."
              } }),
     # missing: its space is installed and it is not cloned. A space not installed is the
-    # Spaces panel's install, which clones its repositories too.
+    # Spaces panel's install, which clones its repositories too. unpushed: `wsm repo push`, a plain
+    # git push of the current branch to its upstream (never forced; uncommitted changes stay).
     Kind.new(key: "repos", label: "Repositories", tool: "wsm", args: %w[repo list], id: "repository",
              sourced: :first,
              columns: { "Repository" => "repository", "URL" => "url" },
-             action: ->(row) { ["install", row["repository"]] if row["status"] == "missing" },
-             statuses: clone["wsm repo push <repository> in a terminal."].merge(
+             action: lambda { |row|
+               next ["install", row["repository"]] if row["status"] == "missing"
+
+               ["push", row["repository"]] if unpushed[row]
+             },
+             statuses: clone["Push sends them (git push, never forced)."].merge(
                bad: {
                  "missing" => "Its space is installed and it is not cloned: Install clones it.",
                  "not a repo" => "Something that is not a git clone is at its path: move it aside, then Install.",
