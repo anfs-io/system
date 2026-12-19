@@ -12,6 +12,15 @@ it too, so read your store, then the stores above it, nearest first.
 Run each step in the directory you will work in; add `--json` where you read the output with a
 program.
 
+## 0. What is in force
+
+0. `chorus notice list --in-force`: the register's notices in force for this space (what the
+   organisation expects everyone to know: final, not superseded or expired, addressed to it), the
+   oldest first. Read each one's summary (`chorus notice show <id>`); ROLE and STATUS say what
+   this space owes (a Consulted space responds with `chorus notice respond <id>`, a Responsible
+   one acts through an item whose `refs:` names the notice). A notice outranks anything older
+   below it. Nothing printed: nothing is in force; go on.
+
 ## 1. Where you are
 
 1. `chorus brief`: the store (a space's repository of role docs), its space, its level, the repos
@@ -51,8 +60,8 @@ program.
 
 - Done and dropped items are history: read them when the question is how something came to be.
 - An item or document marked superseded points at what replaced it: read that one.
-- When the store has a register (notices: what everyone is expected to know, `chorus notice`, once
-  chorus has it), read what is in force first: it outranks anything older.
+- The register's whole history (`chorus notice list`, without `--in-force`): withdrawn,
+  superseded and expired notices are history, as done items are.
 
 ## Then
 
