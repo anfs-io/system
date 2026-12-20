@@ -4040,12 +4040,19 @@ code by path under a temp `HOME`, and `anfs work run`/`env` and every test helpe
 
 ## Development
 
-Plans are in [anfs-io/docs](https://github.com/anfs-io/docs) (`units/`, cloned in the `anfs-dev`
-wsm space as `~/spaces/anfs-dev/docs`). Follow the Chorus methodology:
-1. Read the unit `.md` for objectives
-2. Read the plan's `plan.md` for implementation spec
-3. Implement and test
-4. Write `<sub>-log.md` beside the plan on completion (`02d-log.md`, `polish-log.md`)
+The work is in the anfs-dev space's docs store, [anfs-io/docs](https://github.com/anfs-io/docs)
+(cloned as `~/spaces/anfs-dev/docs`): units (`units/<unit>.md`), items (`items/<id>-<slug>.md`)
+and documents, written to dsm's [FORMAT.md](packages/dsm/FORMAT.md) (the `dsm` skill is the short
+form):
+1. Read the unit for its objective and decisions (`dsm show <unit>`), then the item you work on
+   (`dsm show <id>`: its spec, plan, tasks, what it waits on, its documents). Take new work from
+   `dsm next`.
+2. Implement and test.
+3. Every commit for the item, in any repo, carries the trailer `Dsm-Item: <id>`: that is how its
+   progress is known, never written by hand.
+4. Write what happened in the item's `## Log` (or `<id>-<slug>.log.md` beside it), file what you
+   found as new items (`dsm new item`), and `dsm state <id> done` when it is done. In the docs
+   store commit only your paths, `git commit --only -m ... -- <paths>`, and run `dsm lint`.
 
 **Never `git reset --hard` or `reset --keep` a clone onto an upstream with unpushed commits** (a
 source, a worktree, the docs, runtime): push them or keep them on a branch first; a sync that
