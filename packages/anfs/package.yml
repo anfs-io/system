@@ -10,8 +10,11 @@ depends: [ppm]
 # gum (Charm's) is how every tool's questions are asked at a terminal (cli.sh's anfs_prompt, -i,
 # anfs onboard): pickers, filters, masked input. Without it, the plain prompts.
 brew: [gum]
-# ~/.local/lib/anfs is one link: a library a pull brings is there at once, with no reinstall
-links: [.local/lib/anfs/]
+# ~/.local/lib/anfs is one link: a library a pull brings is there at once, with no reinstall (its
+# git-hooks/ is the git hook runner a repo's core.hooksPath points at: anfs hooks); and
+# ~/.local/lib/anfs.d/anfs, core/anfs's own pieces of it (pre-commit: the manifests, the bands, the
+# layering check; pre-push: patch bumps where a repo asks for them)
+links: [.local/lib/anfs/, .local/lib/anfs.d/anfs/]
 # anfs work (~/.local/bin/anfs-work) moved here from anfs-dev/dev (anfs-7834): a host with dev's
 # old version installed has its link there; this install takes it over and off dev's tracker
 replaces: [dev]

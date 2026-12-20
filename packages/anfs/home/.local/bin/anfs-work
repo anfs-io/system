@@ -52,8 +52,10 @@ CLI_TOOL="anfs work"
 # Where a job's per-number directories go (the sockets, TMPDIR). /tmp, not $TMPDIR: macOS's is
 # too long for a socket's path. Tests point it elsewhere.
 : "${ANFS_WORK_TMP:=/tmp}"
-# What git's hooks are wired to (anfs hooks, anfs-dev/dev's; nothing when it is not installed)
-ANFS_WORK_HOOKS_DIR="$XDG_CONFIG_HOME/git/ppm-hooks"
+# core's git hook runner (anfs hooks), and anfs-dev/dev's hooks before it: a source whose repo
+# is still wired to those is moved to the runner when a job is made of it
+ANFS_WORK_HOOKS_DIR="$ANFS_LIB_ROOT/anfs/git-hooks"
+ANFS_WORK_HOOKS_OLD="$XDG_CONFIG_HOME/git/ppm-hooks"
 
 cli_cmd new "Make a job: a worktree of each repo on a new branch <job>
 
@@ -253,14 +255,14 @@ _worktree_add() {
   fi
 }
 
-# Point a source's git hooks at anfs hooks' directory, unless the repo has a hooksPath of its own.
-# A worktree shares its repository's config, so this is what `anfs hooks install` does for it.
+# A worktree shares its repository's config, so a job's worktree has its repo's hooks as they are:
+# a repo is wired by `anfs hooks install`, never by making a job. One still wired to anfs-dev/dev's
+# old hooks is moved to core's runner, as `anfs hooks install` would.
 _wire_hooks() {
   local wt="$1"
-  [[ -d "$ANFS_WORK_HOOKS_DIR" ]] || return 0
-  [[ -z "$(git -C "$wt" config --local --get core.hooksPath 2>/dev/null)" ]] || return 0
+  [[ "$(git -C "$wt" config --local --get core.hooksPath 2>/dev/null)" == "$ANFS_WORK_HOOKS_OLD" ]] || return 0
   git -C "$wt" config --local core.hooksPath "$ANFS_WORK_HOOKS_DIR" 2>/dev/null ||
-    anfs_warn "$(basename "$wt"): could not wire the git hooks (read-only?)"
+    anfs_warn "$(basename "$wt"): could not move the git hooks to core's runner (read-only?)"
 }
 
 # A source's alias, rather than a space's repository (only sources get the hooks)

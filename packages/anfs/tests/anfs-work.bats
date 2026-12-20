@@ -432,10 +432,13 @@ docs_space() {
   [ ! -e "$ANFS_WORK_HOME/.numbers.lock" ]
 }
 
-@test "the git hooks are wired into a source's worktree when anfs hooks' directory exists" {
-  mkdir -p "$XDG_CONFIG_HOME/git/ppm-hooks"
+@test "a job wires no hooks; a source still on anfs-dev/dev's old hooks is moved to core's runner" {
   work new h core >/dev/null
-  [ "$(git -C "$ANFS_WORK_HOME/h/core" config --get core.hooksPath)" = "$XDG_CONFIG_HOME/git/ppm-hooks" ]
+  run git -C "$ANFS_WORK_HOME/h/core" config --get core.hooksPath
+  [ "$status" -ne 0 ]
+  git -C "$ANFS_WORK_HOME/h/core" config core.hooksPath "$XDG_CONFIG_HOME/git/ppm-hooks"
+  work new h2 core >/dev/null
+  [ "$(git -C "$ANFS_WORK_HOME/h2/core" config --get core.hooksPath)" = "$HOME/.local/lib/anfs/git-hooks" ]
 }
 
 @test "completion: jobs from the file names" {
