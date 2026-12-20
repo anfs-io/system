@@ -16,6 +16,7 @@ copies nothing. A tool's built-in help is the other reference: `<tool> help`, `<
 | `wsm` | [packages/wsm](../../packages/wsm/README.md) | the work space manager: spaces from sources, linked into `~/spaces` |
 | `dsm` | [packages/dsm](../../packages/dsm/README.md), [FORMAT.md](../../packages/dsm/FORMAT.md) | the document store manager: a space's docs store, its items, documents, questions and register; their pages in the dashboard |
 | `hrm` | [packages/hrm](../../packages/hrm/README.md) | the human resource manager: people's records, their identities and levels, and the seats they fill in a space |
+| `rsm` | [packages/rsm](../../packages/rsm/README.md) | the report suite manager: a space's reports, its records checked against its repos, findings and counted scores |
 | `iso` | `iso help` (core/anfs) | the ISO catalog and store that images and machines install from |
 | nats | [packages/nats](../../packages/nats/README.md) | NATS with JetStream: the bus |
 | anfsd | [packages/anfsd](../../packages/anfsd/README.md) | the daemon: ships events, dispatches agents, `anfs bus`, `anfs agents`, `anfs inbox` |
@@ -50,7 +51,7 @@ any package, README or not. The packages with a README:
 | --- | --- |
 | [`1password`](https://github.com/anfs-io/stack/blob/main/packages/1password/README.md) | 1Password plumbing: the CLI, vsm's plugin, the ssh agent and token forwarding |
 | [`bitwarden`](https://github.com/anfs-io/stack/blob/main/packages/bitwarden/README.md) | Bitwarden plumbing: the bw CLI, vsm's plugin, unlock and its session agent |
-| [`chorus`](https://github.com/anfs-io/stack/blob/main/packages/chorus/README.md) | chorus, the workflow over a docs store: guard, brief, skips, hooks, reports |
+| [`chorus`](https://github.com/anfs-io/stack/blob/main/packages/chorus/README.md) | chorus, the workflow over a docs store: guard, brief, skips, hooks |
 | [`claude`](https://github.com/anfs-io/stack/blob/main/packages/claude/README.md) | Claude Code (mise) and anfs's coordinator hooks |
 | [`cloud-infrastructure-manager`](https://github.com/anfs-io/stack/blob/main/packages/cloud-infrastructure-manager/README.md) | A site's cloud, from its metal to its services, converged in layers (cim) |
 | [`firstmate`](https://github.com/anfs-io/stack/blob/main/packages/firstmate/README.md) | Firstmate, a coding agent that runs and supervises crewmates, on herdr |

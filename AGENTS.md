@@ -51,6 +51,7 @@ everything installable. A source may hold any of:
 | `spaces/` | `wsm` | spaces (`spaces/**/space.yml`: any directory with one, at any depth; see wsm) |
 | `stacks/` | `anfs` | stacks: manifests of the others, applied together (`stacks/<name>/stack.yml`; see "Stacks") |
 | `people/` | `hrm` | people: a person's record (`people/<handle>/person.yml`), read in place, never installed; see hrm |
+| `reports/` | `rsm` | report definitions (`reports/<name>/report.md`), read where they are, the highest-priority source's winning; nothing installed (see "rsm: reports") |
 | `images/` | `pmm` (builds them) | the VM images machines run from (`images/<name>/image.yml`); `machines/images/` before core/pmm 0.15.0, still read for one release (see Images) |
 | `roles/` | none: a shared library | to come: how a host is configured (Ansible roles first), applied by the tools' sub-commands: pmm (image builds), cim (real hosts) |
 | `resources/` | none: a shared library | to come: things made outside this host (OpenTofu, Pulumi: Proxmox VMs, cloud, DNS), applied by the tools that make them |
@@ -1309,6 +1310,31 @@ seats.
 - Tests: `packages/hrm/tests/{hrm,seats,identity,lint}.bats` on a made-up organisation
   (`tests/fixtures/acme`): core's fixtures and docs never name a real person.
 
+## rsm: reports
+
+rsm (packages/rsm, plan anfs-esvxe) accounts for what a space did, after the work: chorus acts
+before and during it, dsm holds the record. Its README has the commands, the settings and the
+front matter.
+
+- **A report is a definition** of a source's `reports/` (`<name>/report.md`: settings in the
+  front matter, the narrative's instructions in the body), found by resolve.sh's `anfs_find
+  reports` (marker `report.md`), priority deciding. core's `reports/` ships the generic ones
+  (`weekly-summary`, `rollup`, `release-notes`, `digest`): none names a role, a deliverable or a
+  harness, and a test says so. Opinionated ones belong in other sources.
+- **A space runs the entries of its `space.yml`'s `reports:`** (rsm's key, nobody else reads
+  it), each a definition with any setting given again. Every policy a report could have
+  (whether findings hold it, its checks, a finding's weight, the first window) is a setting
+  there, never a constant (core's "Policy is configuration").
+- **Through dsm only**: rsm sources dsm's library for the store, its repos (P_RCANON: the space's
+  tree and `stores.also`, never a guard's) and the spaces below (P_UP); it never reads wsm's
+  layout and never names a workflow tool. A fact a workflow wants reported, it publishes as a dsm
+  record or an event.
+- **The window** starts where the entry's last report ended: its front matter's `window.to`
+  (the time, and each repo's commit), so there is no gap and no overlap.
+- **The narrative is a contract**: `RSM_NARRATIVE` (a command line; the prompt on stdin, the
+  body on stdout) with no default. rsm names no model or harness; with none set it writes the
+  counted sections itself. A stack package that has an agent provides the command.
+
 ## wsm: spaces
 
 A **space** is any directory of a source's `spaces/` that holds a `space.yml`, at any depth. `wsm
@@ -1350,7 +1376,7 @@ help` documents the commands.
   `pattern` (ERE-compatible), `minLength`, `properties`, `additionalProperties: false`, `required`,
   `items`, type-discriminated `oneOf`; the rest is for forms and editors. `x-wsm-check:
   manifest|coordinator|anfs|id` marks a key wsm's own reader checks, in its own words, so the
-  schema never says it twice; `x-anfs-owner: anfsd|dsm|stack` marks the keys another tool owns,
+  schema never says it twice; `x-anfs-owner: anfsd|dsm|hrm|rsm|stack` marks the keys another tool owns,
   declared but checked by it alone; `x-wsm-check: old` the old shape's keys (a warning, `wsm
   migrate`); `deprecated` the keys that went. `WSM_SCHEMA` points at another schema (tests).
   **`wsm validate [SPEC]`** (no SPEC: the space at `.`): `SPACE LEVEL FIELD MESSAGE` (`:description`
@@ -1364,7 +1390,7 @@ help` documents the commands.
   read by its own tool alone, which names a repository by its `name` (`wsm repo ls --json`'s:
   the entry's `name:`, default the URL's last part): wsm's `id`, `repositories` (`url`, `name`,
   `path`), `links`; psm's `skills`; the docs stores' `stores` (`docs:`, `register:`, by name),
-  `notices`; stack/chorus's `guard` (`level`, `except`, `also`), `reports`; anfsd's `rules`,
+  `notices`; rsm's `reports`; stack/chorus's `guard` (`level`, `except`, `also`); anfsd's `rules`,
   `approvals` (and `access`, `agents`, ... below). wsm does not read the others' keys: `wsm
   show` has no roles or policy. The old shape (a repository's `role:`, `policy:`, `dispatch:`)
   is read by its tools for a while; `wsm validate` warns of it and **`wsm migrate [SPEC]

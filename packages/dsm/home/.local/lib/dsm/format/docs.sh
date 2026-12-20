@@ -553,9 +553,10 @@ _doc_lint() {
     if [[ "$t" == standard && -n "${named_sup[$p]:-}" && "${D_STATUS[$p]}" != deprecated ]]; then
       _lint "$p" 1 superseded warning "superseded by ${D_SUPBYD[$p]:-another}: a superseded standard is deprecated"
     fi
-    # [lint: field]
+    # [lint: field]; a report's fields beyond 2.9.2's are the tool's that wrote it (FORMAT.md 2.9.2)
     IFS="$US" read -ra keys <<< "${DOC_KEYS[$i]:-}" || true
-    for key in "${keys[@]}"; do
+    [[ "$t" != report ]] || keys=()
+    for key in ${keys[@]+"${keys[@]}"}; do
       [[ "$key" != x-* ]] || continue
       _fmt_in "$key" "$FMT_DOC_FIELDS" || _lint "$p" 1 field warning "unknown field: $key"
     done

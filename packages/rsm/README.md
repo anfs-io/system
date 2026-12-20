@@ -1,0 +1,203 @@
+# rsm — report suite manager
+
+A space's reports: what its docs store claims was done, checked against what its repositories
+show, written for a reader as a document in the store.
+
+Every report runs one process over a window, from where the last report of its entry ended to
+now:
+
+1. **Claim.** What the docs store says happened: items done, dropped and added, decisions,
+   documents, what waits on the owner.
+2. **Evidence.** What the space's repos say: the commits of the window, grouped by their
+   `Dsm-Item:` trailer, version bumps, branches not merged, events.
+3. **Reconcile.** Each difference is a finding with one fix, weighted blocking or minor, and the
+   scores are counted, never estimated.
+4. **Write.** The narrative for the report's reader (a command you name; none: rsm writes the
+   counted sections), checked against the facts, then the document, its front matter for agents
+   and the next report.
+
+The stores, their repos and the spaces below are dsm's: rsm reads them through dsm's library
+(`depends: [dsm]`), never through wsm's layout.
+
+## Install
+
+```bash
+ppm install core/rsm
+```
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `rsm list` | The report definitions in the sources: `REPORT SOURCE AUDIENCE DESCRIPTION` (`--json`: `path`, `shadowed`) |
+| `rsm show <report>` | One definition's settings, its source and the sources it shadows |
+| `rsm space` | The space's entries (`space.yml`'s `reports:`): `ENTRY REPORT AUDIENCE READS LAST` |
+| `rsm facts <entry> [--since] [--until]` | The facts of the entry's window, gathered with no AI: claims, evidence, findings, scores (`--json`: what the narrative is given) |
+| `rsm run <entry>... [-n] [-f] [--commit] [--notify]` | Write the reports: `reports/<YYYY-MM-DD>THHMM-<entry>.md` in the store |
+| `rsm check <file>` | Check a report's narrative against its window's facts, gathered again: `CHECK DETAIL` |
+| `rsm history [entry]` | The reports written in the store: `REPORT ENTRY END FINDINGS COVERAGE` |
+| `rsm config list \| set NAME=value` | rsm's settings |
+
+The store is `--store`'s (a label: `dsm store list`), `--space`'s or `--repo`'s, else the current
+directory's, else the only one. `rsm help reports` and `rsm help narrative` are the manual.
+
+Exit codes: 0 done; 1 not found, or a report written with findings, or held by them (`waits:`);
+64 usage; 69 unavailable (no dsm); 73 a report with the same end exists (`-f` replaces it).
+
+## Definitions
+
+A source's `reports/<name>/report.md`, one folder per definition (room beside it for a rubric,
+examples, a judge's calibration later). The same name in two sources: the higher-priority one is
+the report (`rsm list --json`'s `shadowed`; `rsm show <source>/<name>` reads a shadowed one). The
+front matter holds its settings, the body what the narrative is told: the reader, the sections.
+
+```markdown
+---
+title: Weekly summary
+description: "What a space did in its window, for its owner: outcomes in plain words"
+reads: [space]
+checks: [trace, internals]
+since: 7d
+appendix: counts
+---
+
+The reader is the space's owner ... **Sections, in order:** ...
+```
+
+core ships four, generic (none names a role):
+
+| Report | Reads | Checks | For |
+| --- | --- | --- | --- |
+| `weekly-summary` | the space | trace, internals | the owner, outcomes in plain words (an entry's `checks: [trace]` lets the internals in) |
+| `rollup` | the subspaces' reports | trace | the owner of a space with spaces below it |
+| `release-notes` | the space | trace | the people who use what the space ships |
+| `digest` | the space | trace | an agent starting work in the space |
+
+### The definition standard
+
+Of the six parts (core AGENTS.md, "Definitions: the standard"): 1, one folder per definition
+(`report.md` the marker), and 2, source priority, are rsm's now. Reports are read where they
+are, never installed, so 4 (install by address) and 5 (live links) have nothing to act on yet;
+3 (`from:`) and 6 (a skill for writing one) are plan anfs-esvxe's next slices.
+
+## A space's reports
+
+`space.yml`'s `reports:` is rsm's key:
+
+```yaml
+reports:
+  - name: weekly              # the entry; its reports' file names end in it
+    report: weekly-summary    # the definition (default: name)
+    repos: [app, infra]       # of the space's repos (its tree and stores.also); default all
+    waits: blocking
+  - name: rollup
+    subspaces: [acme/eng]     # the spaces below it reads (default: every one)
+    subspace_report: weekly-summary
+```
+
+A name with no entry, that a definition has, runs that definition as it is (`rsm run digest`).
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `title` | the name | the report's title |
+| `audience` | `owner` | the seat it is for, a role: the space's owner when none is given |
+| `reads` | `[space]` | `space` (the store's claims, its repos' evidence), `subspaces` (their reports, through dsm), or both |
+| `checks` | `[trace]` | of the narrative: `trace` (every commit, version and item it names is in the facts), `internals` (no tool, path, address, host, commit, version or id), `percent` (no percentages) |
+| `waits` | `none` | `none`: it goes out listing its findings; `blocking`: held while a blocking finding is open; `all`: while any is |
+| `since` | `7d` | the first window's start, when the store has no report of the entry |
+| `appendix` | `findings` | what rsm adds below the narrative: `findings` (each, with its fix), `counts`, `none` |
+| `severity` | claim blocking, the rest minor | a finding's weight, by its check |
+| `repos`, `subspaces`, `subspace_report` | all, all, any | an entry's narrowing |
+| `schedule` | none | kept; schedules come with anfsd's rules |
+
+The repos are the space's (`repositories` and `stores.also`, as dsm finds them for the store) and
+the store itself, never a guard's coverage.
+
+## The reconcile
+
+| Finding | When | Fix |
+| --- | --- | --- |
+| `claim` | an item done in the window, and no commit names it beyond its own record (a store commit that changes only items' files, their questions or the units is no evidence) | reopen it, or attach its commits |
+| `untrailered` | commits of the window with no `Dsm-Item:` (one finding per repo) | attach them, or file the item |
+| `unknown-item` | a trailer with the store's prefix naming no item | correct the trailer, or file the item |
+| `undocumented` | an item done whose commits outside the store change no document (`*.md`, `docs/`, a README) | check the docs that describe it |
+| `silent` | a subspace with no report in the window (a rollup) | run its reports |
+| `narrative` | what the checks still found in the narrative after its retries (minor) | write it again |
+
+Evidence is any commit of a repo's branch, up to the window's end, whatever its date: work done
+before an item was closed backs it. The store's `.anfs/commits-map.tsv` counts too.
+
+Scores, counted: `claim_accuracy` (items done that commits back, over items done),
+`coverage` (commits with a trailer, over all), `docs_accuracy` (null: the docs-checking step is
+not built), `misses` (the last report's window reconciled again now: the findings it did not
+list). A rollup adds up its subspaces' `counts`.
+
+## The report
+
+Written to the store's `reports/<YYYY-MM-DD>THHMM-<entry>.md`, a dsm document of type `report`
+(FORMAT.md 2.9; dsm leaves a report's own fields alone):
+
+```yaml
+type: report
+title: Weekly summary
+description: "acme: 2 done, 3 commits, 2 findings (1 blocking)"
+date: "2026-12-15"
+generated: {by: rsm, at: "2026-12-15T06:00:00+08:00"}
+items: [acme-d0n1, acme-n0ev]          # done and dropped: dsm lists the report beside them
+report: weekly-summary                 # the definition
+entry: weekly-summary                  # the space's entry
+space: acme
+store: acme/docs
+audience: owner
+window:
+  from: {at: "2026-12-15T00:00:00+08:00", commits: {}}
+  to: {at: "2026-12-15T06:00:00+08:00", commits: {app: ffa3ba4d6160, docs: 2c7cd8d42423}}
+claims: {done: [acme-d0n1, acme-n0ev], dropped: [], added: [acme-w41t], decisions: 1}
+counts: {claims: 2, backed: 1, commits: 3, trailered: 2}
+findings:
+  blocking: 1
+  minor: 1
+  missed: []
+  list: [{check: claim, severity: blocking, subject: acme-n0ev, detail: ..., fix: ...}, ...]
+scores: {claim_accuracy: 0.5, docs_accuracy: null, coverage: 0.67, misses: 0}
+docs_checked: []
+subspaces: [...]                       # a rollup's: each space, its store, the reports it read
+```
+
+Then the title, the Period line, the body and rsm's appendix. The next report of the entry starts
+at `window.to`: its time, and each repo's commit (a repo read from that commit to the window's
+end, so no commit is counted twice or missed; with none, by time).
+
+## The narrative
+
+`RSM_NARRATIVE` is a shell command line, run with `sh -c` in an empty temporary directory: the
+prompt on stdin (rsm's rules, `~/.local/lib/rsm/prompt.md`; the definition's body; the entry's
+last report as the example; the facts as JSON), the body (Markdown) on stdout, exit 0. Its
+environment adds `RSM_REPORT`, `RSM_ENTRY`, `RSM_AUDIENCE`. rsm names no model or agent: a package
+that has one sets the command. Unset, rsm writes the counted sections (done, dropped, added, what
+waits on the owner).
+
+## Settings
+
+`~/.config/rsm/rsm.env` documents them; `rsm config set NAME=value` writes `rsm.local.env`.
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `RSM_NARRATIVE` | empty | the narrative command (above) |
+| `RSM_NARRATIVE_TIMEOUT` | 900 | seconds it may run |
+| `RSM_RETRIES` | 1 | more tries, with the checks' findings |
+| `RSM_PLAIN_WORDS` | `core stack system docs dev events setup ui base` | words the internals check lets a plain report use |
+
+How a report is written, checked and held is its definition's and its entry's, never this
+machine's.
+
+## Tests
+
+`bats packages/rsm/tests/<file>.bats </dev/null` (rsm, facts, run, rollup): a temp HOME, this
+checkout's anfs and dsm, the stubs of dsm's helper; the narrative is a stub, no model is called.
+
+## Not yet
+
+`from:` and `rsm add <address>` (the definition standard's engine), the rsm skill, schedules
+through anfsd's rules, the judge, and the docs-checking step (`docs_accuracy`, `docs_checked`):
+plan anfs-esvxe's slices 2 to 4.

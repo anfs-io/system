@@ -2,12 +2,13 @@
 
 So your space keeps its work in a docs store ([Keep your work in a docs store](dsm.md)), and you
 want your AI agents to follow it the way a good team would: nothing changed on your main branch
-without a plan behind it, every session told where it is and how to work there, and a report of
-what got done. chorus is that workflow, on top of the docs store.
+without a plan behind it, and every session told where it is and how to work there. chorus is
+that workflow, on top of the docs store.
 
 **At the end** every agent session in the space starts with a short brief on what it is working
 in and how; an agent's edit on a main branch of the space's repos is stopped (or warned about),
-so the work happens on a branch; and you can have reports of what was done, for you or for others.
+so the work happens on a branch. Reports of what got done are rsm's: [Get reports of what your
+space did](reports.md).
 
 **What you need first:**
 
@@ -87,27 +88,7 @@ The `chorus` skill tells the agent the rest, and sends it to the `dsm` skill for
 find the item before changing code, file what it finds as new items, and put `Dsm-Item: <id>` on
 every commit for an item.
 
-## 4. Reports
-
-chorus writes what was done over a period, from the governed repos' commits and the store's
-changes, for three readers:
-
-| Kind | For | Says |
-| --- | --- | --- |
-| `tech` | you: internals welcome | commits, versions, plans, what waits on you |
-| `summary` | a project or product manager | the same facts, as outcomes, in plain words |
-| `direction` | whoever sets the direction, weekly or per milestone | progress against the milestones |
-
-```sh
-chorus report tech --since 1w        # the first of a kind needs --since; the next starts where it ended
-chorus report list                   # the reports written
-chorus timer install                 # write them daily, as a user timer
-```
-
-A report is a document in the store (`reports/`), so it shows on the dashboard's Documents page
-with the rest.
-
-## 5. In the dashboard
+## 4. In the dashboard
 
 chorus adds the guard to a space's page in the dashboard: its level, where it comes from, and the
 repos it covers. The work itself (items, questions, documents, the register) is dsm's pages: see

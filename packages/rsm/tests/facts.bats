@@ -1,0 +1,70 @@
+#!/usr/bin/env bats
+# rsm facts: the claims, the evidence and the reconcile of an entry's window, gathered with no AI
+# from fixture git repos (helper.bash's acme). Run: bats packages/rsm/tests/facts.bats </dev/null
+
+load helper
+setup() { rsm_setup; acme; }
+
+facts() { rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" "$@"; }
+
+@test "the window: --since and --until, local, with the zone; the default end is now" {
+  run facts
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '"\(.window.start) \(.window.end) \(.window.tz)"')" = "2026-12-15T00:00:00+08:00 2026-12-15T06:00:00+08:00 +08" ]
+  run rsm facts weekly-summary --json --since 2026-12-15T01:30Z --until '2026-12-15 12:00'
+  [ "$(jf "$output" '"\(.window.start) \(.window.end)"')" = "2026-12-15T09:30:00+08:00 2026-12-15T12:00:00+08:00" ]
+  run rsm facts weekly-summary --since yesterday
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"--since yesterday: not a time"* ]]
+}
+
+@test "the first window starts at the setting since: (7d), the repos are the space's and its store" {
+  run rsm facts weekly-summary --json
+  [ "$(jf "$output" .window.start)" = "2026-12-08T06:00:00+08:00" ]
+  [ "$(jf "$output" '.sources | map("\(.repo):\(.commits)") | join(" ")')" = "app:3 docs:3" ]
+}
+
+@test "claims: done, added, decisions, waits; evidence grouped by the trailer" {
+  run facts
+  [ "$(jf "$output" '.reconcile.claims.done | map("\(.id)=\(.commits | join(","))") | join(" ")')" = "acme-d0n1=app $(git -C "$HOME/spaces/acme/app" log -1 --format=%h --grep='the api') acme-n0ev=" ]
+  [ "$(jf "$output" '.reconcile.claims.added | map(.id) | join(" ")')" = acme-w41t ]
+  [ "$(jf "$output" '.reconcile.claims.decisions')" = 1 ]
+  [ "$(jf "$output" '.waits | map("\(.id) \(.text)") | join("|")')" = "acme-w41t **Needs the person:** the key, from their vault." ]
+  [ "$(jf "$output" '.groups[0] | "\(.group) \(.inferred) \(.commits | length)"')" = "acme-d0n1 false 2" ]
+}
+
+@test "the reconcile: a claim with no evidence (blocking), untrailered commits (minor); the counted scores" {
+  run facts
+  [ "$(jf "$output" '.reconcile.findings | map("\(.severity) \(.check) \(.subject)") | join("|")')" = "blocking claim acme-n0ev|minor untrailered app" ]
+  [ "$(jf "$output" '.reconcile.counts | "\(.claims) \(.backed) \(.commits) \(.trailered)"')" = "2 1 3 2" ]
+  [ "$(jf "$output" '.reconcile.scores | "\(.claim_accuracy) \(.coverage) \(.docs_accuracy) \(.misses)"')" = "0.5 0.67 null 0" ]
+}
+
+@test "evidence from before the window counts; an unknown trailer and an undocumented item are findings" {
+  commit_at spaces/acme/app -1800 "$(printf 'the cli, early\n\nDsm-Item: acme-n0ev')" src/cli.rb 'cli\n'
+  commit_at spaces/acme/app 6000 "$(printf 'typo\n\nDsm-Item: acme-zzzz')" src/x.rb 'x\n'
+  run rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" --until "2026-12-15 06:00 +08"
+  [ "$(jf "$output" '.reconcile.findings | map("\(.severity) \(.check) \(.subject)") | join("|")')" = "minor untrailered app|minor unknown-item acme-zzzz|minor undocumented acme-n0ev" ]
+  [ "$(jf "$output" '.reconcile.scores.claim_accuracy')" = 1 ]
+}
+
+@test "an entry's severity and repos: settings; a repo it names that the space has not is a usage error" {
+  file spaces/acme/space.yml 'repositories: []\nstores:\n  docs: docs\nreports:\n  - {name: w, report: weekly-summary, repos: [docs], severity: {claim: minor}}\n  - {name: bad, report: weekly-summary, repos: [nope]}\n'
+  run rsm facts w --json --since "2026-12-15 00:00 +08"
+  [ "$(jf "$output" '.sources | map(.repo) | join(" ")')" = docs ]
+  [ "$(jf "$output" '.reconcile.findings | map("\(.severity) \(.check)") | join("|")')" = "minor claim|minor claim" ]
+  run rsm facts bad --since "2026-12-15 00:00 +08"
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"repos: nope is none of the store's repos"* ]]
+  run rsm facts none-such
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no entry of acme's reports:, and no report of that name"* ]]
+}
+
+@test "text for a person" {
+  run rsm facts weekly-summary --since "2026-12-15 00:00 +08"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Window: 2026-12-15T00:00:00+08:00 → 2026-12-15T06:00:00+08:00"* ]]
+  [[ "$output" == *"blocking claim acme-n0ev"* ]]
+  [[ "$output" == *"Scores: claim accuracy 0.5, coverage 0.67"* ]]
+}

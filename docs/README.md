@@ -43,8 +43,10 @@ do.
   decisions written down where you and your AI agents both find them, with the questions agents
   ask you beside the work, and all of it on the dashboard.
 - [Set up chorus for your work](guides/chorus.md): you want your AI agents to follow that work
-  the way a team would: nothing changed on your main code without a plan behind it, a brief for
-  every session, and reports of what got done.
+  the way a team would: nothing changed on your main code without a plan behind it, and a brief
+  for every session.
+- [Get reports of what your space did](guides/reports.md): you want to be told what actually got
+  done, the plans checked against the code, every week or for the space above.
 - [Grafana on your tailnet](guides/grafana-on-the-tailnet.md): you want to see charts of how your
   machines are doing from your phone or laptop, anywhere, signed in automatically by your
   Tailscale account, with no extra passwords.

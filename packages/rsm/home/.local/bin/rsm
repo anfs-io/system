@@ -1,0 +1,495 @@
+#!/usr/bin/env bash
+# rsm — the report suite manager: a space's reports, accounted from its records and its repos
+#
+# A report is a source definition, reports/<name>/report.md (Markdown: its settings in the front
+# matter, what the narrative is told in the body), found in the sources by priority. A space runs
+# the ones its space.yml names (reports:, rsm's key), each an entry that may give the
+# definition's settings again. Every report runs one process over a window, from where the last
+# report of the entry ended (its front matter's window.to) to now:
+#
+#   claim      what the space's docs store says happened: items done, dropped, added, decisions
+#   evidence   what its repos say: the commits, grouped by their Dsm-Item: trailer
+#   reconcile  each difference a finding with one fix, weighted blocking or minor, and the
+#              counted scores (claim accuracy, docs accuracy, coverage, misses)
+#   write      the narrative, by the command RSM_NARRATIVE names (the prompt on stdin, the body
+#              on stdout; none: rsm writes the counted sections), checked, then the document in
+#              the store's reports/, its front matter the counts, for agents and the next report
+#
+# The stores, their spaces' repos and the spaces below are dsm's (core/dsm: its library, read in
+# process); rsm never reads wsm's layout. The libraries: ~/.local/lib/rsm (facts.sh, report.sh,
+# prompt.md).
+#
+# Exit codes: 0 done; 1 not found (no such report, entry or store), or a report written with
+# findings, or held by its findings (waits:); 64 usage; 69 unavailable; 73 exists.
+set -euo pipefail
+# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+
+if [[ ! -f "$HOME/.local/lib/anfs/table.sh" ]]; then
+  echo "rsm: ~/.local/lib/anfs is missing or out of date; install core/anfs again" >&2
+  exit 69
+fi
+# The bash floor, first: re-execs under bash 5 when this is macOS's 3.2 (lib/anfs/bash.sh)
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/anfs/bash.sh"
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/anfs/paths.sh"
+for _lib in log.sh cli.sh table.sh files.sh config.sh sources.sh resolve.sh; do
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/$_lib"
+done
+unset _lib
+# The sources (lib/anfs/sources.sh), where the definitions are found: anfs's lists
+anfs_gitsrc_env
+
+# rsm's directories (RSM_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its settings
+# (~/.config/rsm/rsm.env, then rsm.local.env, the environment over both)
+anfs_tool_paths rsm
+# The library: beside this script (installed or in the package), else the installed one
+RSM_LIB="${BASH_SOURCE[0]%/bin/rsm}/lib/rsm"
+[[ "$RSM_LIB" != "${BASH_SOURCE[0]}/lib/rsm" && -f "$RSM_LIB/report.sh" ]] || RSM_LIB="$(anfs_lib_dir rsm)"
+[[ -f "$RSM_LIB/report.sh" ]] || { echo "rsm: $RSM_LIB is missing; install core/rsm again" >&2; exit 69; }
+
+EX_NOTFOUND=1
+
+CLI_TOOL=rsm
+CLI_DESCRIPTION="the report suite manager: a space's reports, from its records and repos"
+CLI_COMMON="list space run facts history"
+
+cli_cmd list "The report definitions in the sources: REPORT SOURCE AUDIENCE DESCRIPTION
+
+Each is a source's reports/<name>/report.md; the same name in two sources:
+the higher-priority one is the report, the other shadowed (--json:
+shadowed true). rsm show <report> has its settings." --alias ls \
+  --table "REPORT:report SOURCE:source AUDIENCE:audience DESCRIPTION:description :path :shadowed?"
+cli_cmd show "One report definition: its settings and where it is" --arg "report" \
+  --example "rsm show weekly-summary" \
+  --detail "report:Name source path title description audience reads[] checks[] waits since appendix severity{} shadows[]"
+cli_cmd space "The reports a space runs: ENTRY REPORT AUDIENCE READS LAST
+
+The store's space.yml's reports: entries, each a definition with its
+settings given again; LAST is where its last report ended (-: none yet).
+The store: --store's, --space's or --repo's, else the current directory's." \
+  --opt "--store name: The store, by its label (dsm store list)" \
+  --opt "--space id: The docs store of this space" \
+  --opt "--repo id: The store as a repository id (anfs-dev/docs)" \
+  --table "ENTRY:entry REPORT:report AUDIENCE:audience READS:reads[] LAST:last :file :repos[] :subspaces[] :schedule"
+cli_cmd facts "The facts of an entry's window, gathered with no AI
+
+What its report would state: the claims, the evidence and the reconcile's
+findings and scores. The window starts where the entry's last report ended
+(else its since: setting) and ends now. --json: what the narrative gets." \
+  --arg "entry" \
+  --opt "--since when: The start: 2026-12-15, '2026-12-15 13:05 +08', 2d" \
+  --opt "--until when: The end (default now)" \
+  --opt "--store name: The store, by its label (dsm store list)" \
+  --opt "--space id: The docs store of this space" \
+  --opt "--repo id: The store as a repository id (anfs-dev/docs)" \
+  --detail text \
+  --example "rsm facts weekly --json"
+cli_cmd run "Write the reports of entries: facts, reconcile, narrative, checks
+
+Each since the last of its entry (rsm facts). The narrative is the command
+RSM_NARRATIVE names (rsm help narrative); with none, rsm writes the counted
+sections only. Written to the store's reports/<YYYY-MM-DD>THHMM-<entry>.md,
+its front matter the window, the counts, the findings and the scores.
+Nothing done in the window: nothing written. Exit 1 when it has findings,
+or is held by them (waits:)." \
+  --arg "entry..." \
+  --opt "--since when: The start (default: where the last report ended)" \
+  --opt "--until when: The end (default now)" \
+  --opt "--store name: The store, by its label (dsm store list)" \
+  --opt "--space id: The docs store of this space" \
+  --opt "--repo id: The store as a repository id (anfs-dev/docs)" \
+  --opt "-n --dry-run: Say the window, the file and the counts; write nothing" \
+  --opt "-f --force: Replace a report with the same end" \
+  --opt "--commit: Commit the report in the store (its file only)" \
+  --opt "--notify: Also tell the person (anfs notify)" \
+  --example "rsm run weekly --since 2026-12-14  # the first one"
+cli_cmd check "Check a report's narrative against its window's facts: CHECK DETAIL
+
+The facts are gathered again for its window (its front matter); the checks
+are its settings' (trace, internals, percent). Exit 1 on a finding." \
+  --arg "file" \
+  --table "CHECK:check DETAIL:detail :file"
+cli_cmd history "The reports rsm wrote in the store: REPORT ENTRY END FINDINGS COVERAGE
+
+Oldest first; ENTRY narrows them. FINDINGS: blocking/minor. --json has
+each one's window, counts and scores." \
+  --arg "[entry]" \
+  --opt "--store name: The store, by its label (dsm store list)" \
+  --opt "--space id: The docs store of this space" \
+  --opt "--repo id: The store as a repository id (anfs-dev/docs)" \
+  --table "REPORT:report ENTRY:entry END:end FINDINGS:findings COVERAGE:coverage :file :start :claim_accuracy :docs_accuracy :misses# :audience :definition"
+anfs_config_declare
+cli_standard
+
+cli_help_epilogue() {
+  echo "Definitions and entries: rsm help reports. The narrative: rsm help narrative."
+}
+
+cli_topic reports "Report definitions, a space's reports: entries, their settings"
+cli_topic narrative "The narrative command's contract (RSM_NARRATIVE)"
+
+topic_reports() {
+  cat <<'TOPIC'
+A report is a source definition: reports/<name>/report.md, its settings
+in the front matter and, in the body, what the narrative is told (the
+reader, the sections). The highest-priority source's wins (rsm list).
+
+A space runs the ones its space.yml names:
+
+  reports:
+    - name: weekly              the entry (its reports' file names end so)
+      report: weekly-summary    the definition (default: name)
+      repos: [core, runtime]    narrowed from the space's (default all)
+    - name: rollup              a parent's: its subspaces' reports
+      subspaces: [marketing]    by space name (default every one below)
+
+A name no entry has, but a definition has, runs that definition as it is.
+Settings, in the definition or again in an entry (the entry's win):
+  title, audience (a seat's role; default owner), reads ([space],
+  [subspaces] or both), checks (trace, internals, percent), waits (none,
+  blocking, all: whether findings hold the report), since (the first
+  window's start, default 7d), appendix (findings, counts, none),
+  severity ({claim: blocking, untrailered: minor, ...}), subspace_report,
+  schedule (kept; schedules come with anfsd's rules).
+
+The reconcile's findings: claim (done, and no commit names the item),
+untrailered (commits with no Dsm-Item:), unknown-item (a trailer naming no
+item of the store), undocumented (shipped with no document changed),
+silent (a subspace with no report). Scores, counted: claim_accuracy,
+coverage, docs_accuracy (null until docs are checked), misses (the last
+report's window, reconciled again, found what it did not).
+TOPIC
+}
+
+topic_narrative() {
+  cat <<'TOPIC'
+RSM_NARRATIVE is a shell command line (rsm config set RSM_NARRATIVE=...).
+rsm runs it with sh -c in an empty temporary directory, the prompt on
+stdin: rsm's rules, the definition's body, the entry's last report as the
+example, and the facts as JSON. It writes the report's body, Markdown, on
+stdout, and exits 0. Its environment adds RSM_REPORT (the definition),
+RSM_ENTRY and RSM_AUDIENCE. RSM_NARRATIVE_TIMEOUT seconds at most (900).
+The body is checked (rsm check); RSM_RETRIES more tries (1) get the
+findings. rsm names no model or agent: a package that has one sets the
+command. Unset, rsm writes the counted sections itself.
+TOPIC
+}
+
+# --- Setup --------------------------------------------------------------------------------------
+
+# rsm's library, once (the definitions need nothing more)
+_rs_lib() {
+  [[ -z "${_RS_LOADED:-}" ]] || return 0
+  anfs_require jq "ppm install core/anfs"
+  anfs_require yq "ppm install core/anfs"
+  # shellcheck source=/dev/null
+  source "$RSM_LIB/facts.sh"
+  # shellcheck source=/dev/null
+  source "$RSM_LIB/report.sh"
+  _RS_LOADED=1
+}
+
+# With dsm's library (the stores, their spaces' repos, the spaces below), once
+_rs_store_lib() {
+  _rs_lib
+  [[ -z "${_RS_DSM:-}" ]] || return 0
+  anfs_require git
+  local d
+  d=$(anfs_lib_dir dsm)
+  [[ -f "$d/dsm.sh" ]] || anfs_fail_next 69 "ppm install core/dsm" "~/.local/lib/dsm is missing: rsm reads the stores through dsm"
+  # shellcheck source=/dev/null
+  source "$d/dsm.sh"
+  # dsm's clock is rsm's in tests (RSM_NOW)
+  [[ -z "${RSM_NOW:-}" ]] || DSM_NOW="$RSM_NOW"
+  _RS_DSM=1
+}
+
+# --- Definitions --------------------------------------------------------------------------------
+
+cmd_list() {
+  _rs_lib
+  local name src dir shadowed fm
+  while IFS=$'\t' read -r name src dir shadowed; do
+    fm=$(_rs_frontmatter "$dir/$RS_MARKER" 2>/dev/null) || fm='{}'
+    anfs_row "$name" "$src" "$(jq -r '.audience // "owner"' <<< "$fm")" "$(jq -r '.description // ""' <<< "$fm")" "$dir" "$shadowed"
+  done < <(_rs_defs) | anfs_table
+}
+
+cmd_show() {
+  _rs_lib
+  _rs_def "$1" || anfs_fail_next "$EX_NOTFOUND" "rsm list" "$1: no source has the report"
+  local eff
+  eff=$(jq -cn --argjson d "$RS_DEFAULTS" --argjson f "$RD_JSON" --arg n "$RD_NAME" \
+    '$d + $f + {severity:($d.severity + ($f.severity // {})), title:($f.title // $n)} | .reads |= (if type == "string" then [.] else . end) | .checks |= (if type == "string" then [.] else . end)')
+  anfs_field report "$RD_NAME"
+  anfs_field source "$RD_SOURCE"
+  anfs_field path "$RD_FILE"
+  anfs_field title "$(jq -r .title <<< "$eff")"
+  anfs_field description "$(jq -r '.description // ""' <<< "$eff")"
+  anfs_field audience "$(jq -r .audience <<< "$eff")"
+  # shellcheck disable=SC2046
+  anfs_items reads $(jq -r '.reads[]' <<< "$eff")
+  # shellcheck disable=SC2046
+  anfs_items checks $(jq -r '.checks[]' <<< "$eff")
+  anfs_field waits "$(jq -r .waits <<< "$eff")"
+  anfs_field since "$(jq -r .since <<< "$eff")"
+  anfs_field appendix "$(jq -r .appendix <<< "$eff")"
+  anfs_group severity
+  local k v
+  while IFS=$'\t' read -r k v; do anfs_field "$k" "$v"; done < <(jq -r '.severity | to_entries[] | [.key, .value] | @tsv' <<< "$eff")
+  anfs_group_end
+  anfs_items shadows ${RD_SHADOWS[@]+"${RD_SHADOWS[@]}"}
+  anfs_detail
+}
+
+complete_report() { _rs_lib; _rs_defs | awk -F'\t' '$4 == "false" { print $1 }'; }
+
+# --- A space's reports ----------------------------------------------------------------------------
+
+cmd_space() {
+  _rs_store_lib
+  _rs_store
+  local entries row name report last
+  entries=$(_rs_entries "$RS_I")
+  while IFS= read -r row; do
+    [[ -n "$row" ]] || continue
+    name=$(jq -r .name <<< "$row") report=$(jq -r '.report // .name' <<< "$row")
+    last=$(_rs_written "${P_SCANON[$RS_I]}" "$name" | tail -n 1)
+    local end=- file=""
+    if [[ -n "$last" ]]; then end=$(jq -r .fm.window.to.at <<< "$last") file=$(jq -r .file <<< "$last"); fi
+    local def='{}'
+    if _rs_def "$report" 2>/dev/null; then def="$RD_JSON"; fi
+    jq -r --argjson d "$def" --arg end "$end" --arg file "$file" --arg r "$report" '
+      [.name, $r, (.audience // $d.audience // "owner"),
+       ((.reads // $d.reads // ["space"]) | if type == "string" then [.] else . end | join(" ")),
+       $end, $file, ((.repos // []) | join(" ")), ((.subspaces // []) | if type == "string" then [.] else . end | join(" ")),
+       ((.schedule // "") | tostring)] | join("\u001f")' <<< "$row" | tr '\037' "$ANFS_US"
+  done < <(jq -c '.[]' <<< "$entries") | anfs_table
+}
+
+complete_entry() {
+  _rs_store_lib
+  _DSM_HOT=true
+  if _project_here 2>/dev/null; then _rs_entries "$REPLY" 2>/dev/null | jq -r '.[].name' 2>/dev/null || true; fi
+  _rs_defs 2>/dev/null | awk -F'\t' '$4 == "false" { print $1 }'
+}
+
+# The entry <name> of the store RS_I (_rs_entry), or a usage error naming what there is
+_rs_entry_or_fail() {
+  _rs_entry "$RS_I" "$1" ||
+    anfs_fail_next "$EX_NOTFOUND" "rsm space" "$1: no entry of ${P_SPACE[$RS_I]:-the space}'s reports:, and no report of that name (rsm list)"
+}
+
+# The facts of RE_NAME's window [RS_START, RS_END) into <file>, with the misses: the last
+# report's window reconciled again, its findings that the last report did not list
+_rs_gather() {
+  local out="$1" prev pf ps pe pfrom missed
+  _rs_facts "$RS_START" "$RS_END" "$RS_FROM" > "$out" || anfs_fail 1 "$RE_NAME: the facts could not be gathered"
+  [[ -n "${RS_PREV:-}" ]] || return 0
+  prev="$RS_PREV"
+  ps=$(jq -r '.fm.window.from.at // ""' <<< "$prev") pe=$(jq -r '.fm.window.to.at // ""' <<< "$prev")
+  [[ -n "$ps" && -n "$pe" ]] || return 0
+  _rs_when "$ps" || return 0; ps="$REPLY"
+  _rs_when "$pe" || return 0; pe="$REPLY"
+  (( ps < pe )) || return 0
+  pfrom=$(jq -c '.fm.window.from.commits // {}' <<< "$prev")
+  pf=$(_rs_facts "$ps" "$pe" "$pfrom" 2>/dev/null) || return 0
+  missed=$(jq -cn --argjson now "$pf" --argjson was "$prev" '
+    ($was.fm.findings.list // [] | map("\(.check):\(.subject)")) as $had |
+    $now.reconcile.findings | map(.key) | map(select(. as $k | $had | index([$k]) | not))')
+  jq -c --argjson m "$missed" '.reconcile.missed = $m | .reconcile.scores.misses = ($m | length)' "$out" > "$out.m" && mv -- "$out.m" "$out"
+}
+
+cmd_facts() {
+  _rs_store_lib
+  _rs_store
+  _rs_entry_or_fail "$1"
+  _rs_window
+  local tmp
+  tmp=$(mktemp "${TMPDIR:-/tmp}/rsm-facts.XXXXXX")
+  _rs_gather "$tmp"
+  if anfs_json_on; then cat -- "$tmp"; else jq -r "$_RS_JQ_FACTS_TEXT" "$tmp"; fi
+  rm -f -- "$tmp"
+}
+
+# The facts as text, for a person (facts without --json)
+# shellcheck disable=SC2016
+_RS_JQ_FACTS_TEXT='
+def p($k): "\n" + $k;
+.reconcile as $R |
+"Space: \(.space) (\(.entry): \(.report), for the \(.audience))",
+"Window: \(.window.start) → \(.window.end)",
+(if (.sources | length) > 0 then "Repos: " + ([.sources[] | "\(.repo) \(if .status == "ok" then (.commits|tostring) + " commits" else .status end)"] | join(", ")) else empty end),
+(if (.groups | length) > 0 then p("Commits by item:"), (.groups[] | "  \(.group // "none")\(if .inferred then " (inferred)" else "" end): \(.commits | join(" "))") else empty end),
+(if (.versions | length) > 0 then p("Versions:"), (.versions[] | "  \(.repo)/\(.package) \(.from // "new") → \(.to) (\(.sha))") else empty end),
+(if (.branches | length) > 0 then p("Branches not merged:"), (.branches[] | "  \(.repo) \(.branch): \(.ahead) ahead, last \(.last)") else empty end),
+(if ($R.claims.done | length) > 0 then p("Done:"), ($R.claims.done[] | "  \(.id): \((.title // "")[0:60])\(if (.commits | length) > 0 then " (" + (.commits | join(", ")) + ")" else "" end)") else empty end),
+(if ($R.claims.dropped | length) > 0 then p("Dropped:"), ($R.claims.dropped[] | "  \(.id): \((.title // "")[0:60])") else empty end),
+(if ($R.claims.added | length) > 0 then p("Added:"), ($R.claims.added[] | "  \(.id) \(.kind // "?"): \((.title // "")[0:56])") else empty end),
+(if (.docs.decisions // [] | length) > 0 then p("Decisions:"), (.docs.decisions[] | "  \(.file): \(.text[0:60])") else empty end),
+(if (.waits | length) > 0 then p("Waiting on the owner:"), (.waits[] | "  \(.id) \((.entry // "")[0:40]): \(.text[0:60])") else empty end),
+(if (.subspaces // [] | length) > 0 then p("Subspaces:"), (.subspaces[] | "  \(.space): \(.reports | map(.path) | join(", ") | if . == "" then "no report" else . end)") else empty end),
+p("Findings: \($R.findings | length)"),
+($R.findings[] | "  \(.severity) \(.check) \(.subject): \(.detail)"),
+p("Scores: claim accuracy \($R.scores.claim_accuracy // "-"), coverage \($R.scores.coverage // "-"), docs accuracy \($R.scores.docs_accuracy // "-"), misses \($R.scores.misses)")
+'
+
+cmd_run() {
+  _rs_store_lib
+  _rs_store
+  local dry=${CLI_OPT[dry-run]:-false} name rc=0 failed=0 written=0
+  for name in "$@"; do _rs_entry_or_fail "$name"; done
+  anfs_item_width 56
+  for name in "$@"; do
+    _rs_entry "$RS_I" "$name"
+    _rs_run_one || rc=$?
+    case "$rc" in 0) ;; 1) failed=$(( failed + 1 )) rc=0 ;; *) return "$rc" ;; esac
+  done
+  [[ $# -le 1 ]] || anfs_summary "${P_SPACE[$RS_I]:-${P_NAME[$RS_I]}}: $# reports"
+  if ! $dry && [[ $written -gt 0 ]]; then anfs_next "rsm history"; fi
+  [[ $failed -eq 0 ]]
+}
+
+# One report of RE_NAME: 0 written and checked, or nothing to write; 1 written with findings,
+# held by them, or the narrative failed; another status: stop
+_rs_run_one() {
+  local force=${CLI_OPT[force]:-false} commit=${CLI_OPT[commit]:-false} notify=${CLI_OPT[notify]:-false}
+  local tmp facts file rel period shown title body findings retries n=0 nf nb waits appendix
+  _rs_window
+  _rs_period_line "$RS_START" "$RS_END"; period="$REPLY"
+  shown="${period#\*\*Period: }"; shown="${shown%\*\*}"
+  _rs_fmt "$RS_END" '%Y-%m-%dT%H%M'; rel="reports/$REPLY-$RE_NAME.md"
+  file="${P_SCANON[$RS_I]}/$rel"
+  title=$(jq -r .title <<< "$RS_EFF")
+  [[ ! -e "$file" ]] || $force || $dry ||
+    anfs_fail_next 73 "rsm run $RE_NAME -f" "$(anfs_display "$file") exists (a report with the same end)"
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/rsm-run.XXXXXX")
+  facts="$tmp/facts.json"
+  _rs_gather "$facts"
+  if _rs_nothing "$(cat "$facts")"; then
+    anfs_item "$(anfs_display "$file")" skipped "nothing done: $shown"
+    rm -rf -- "$tmp"; return 0
+  fi
+  nf=$(jq '.reconcile.findings | length' "$facts")
+  nb=$(jq '.reconcile.findings | map(select(.severity == "blocking")) | length' "$facts")
+  if $dry; then
+    anfs_item "$(anfs_display "$file")" "would write" "$shown"
+    anfs_info "  facts: $(jq -r "$_RS_JQ_COUNTS"' | "\(.commits) commits, \(.versions) versions, \(.documents) documents, \(.waits) waiting, \(.events) events"' "$facts")"
+    anfs_info "  findings: $nb blocking, $(( nf - nb )) minor"
+    anfs_info "  narrative: ${RSM_NARRATIVE:-none (rsm writes the counted sections)}"
+    rm -rf -- "$tmp"; return 0
+  fi
+  waits=$(jq -r .waits <<< "$RS_EFF")
+  if [[ "$waits" == blocking && $nb -gt 0 ]] || [[ "$waits" == all && $nf -gt 0 ]]; then
+    anfs_item "$(anfs_display "$file")" held "$nf findings ($nb blocking): waits: $waits"
+    jq -r '.reconcile.findings[] | "\(.severity) \(.check) \(.subject): \(.detail); \(.fix)"' "$facts" |
+      while IFS= read -r line; do anfs_warn "$RE_NAME: $line"; done
+    rm -rf -- "$tmp"; return 1
+  fi
+  local found=""
+  if [[ -n "${RSM_NARRATIVE:-}" ]]; then
+    retries="${RSM_RETRIES:-1}"
+    [[ "$retries" =~ ^[0-9]+$ ]] || retries=1
+    while :; do
+      _rs_prompt "$facts" "$found" > "$tmp/prompt"
+      local nrc=0
+      _rs_narrate "$tmp/prompt" "$tmp/out" "$tmp/err" || nrc=$?
+      if [[ $nrc -ne 0 ]]; then
+        anfs_item "$rel" failed "the narrative command exited $nrc"
+        [[ ! -s "$tmp/err" ]] || anfs_warn "$(tail -n 3 "$tmp/err" | tr '\n' ' ')"
+        rm -rf -- "$tmp"; return 1
+      fi
+      body=$(_rs_body "$tmp/out")
+      if [[ -z "$body" ]]; then
+        anfs_item "$rel" failed "the narrative command wrote nothing"
+        rm -rf -- "$tmp"; return 1
+      fi
+      printf '# %s\n\n%s\n\n%s\n' "$title" "$period" "$body" > "$tmp/report.md"
+      found=$(_rs_check "$tmp/report.md" "$facts")
+      [[ -n "$found" && $n -lt $retries ]] || break
+      n=$(( n + 1 ))
+      anfs_note "$RE_NAME: $(grep -c . <<< "$found") check findings; writing it again ($n of $retries)"
+    done
+  else
+    body=$(jq -r --argjson eff "$RS_EFF" "$_RS_JQ_PLAIN" "$facts")
+    printf '# %s\n\n%s\n\n%s\n' "$title" "$period" "$body" > "$tmp/report.md"
+  fi
+  # the narrative's own check findings are findings of the report too (minor: its wording)
+  if [[ -n "$found" ]]; then
+    jq -c --arg f "$found" '.reconcile.findings += ($f | split("\n") | map(select(length > 0) | split("\t") |
+      {key:"narrative:\(.[0]):\(.[1])", check:"narrative", severity:"minor", subject:.[0], detail:.[1], fix:"write it again (rsm run -f)"}))' "$facts" > "$facts.n" && mv -- "$facts.n" "$facts"
+    nf=$(jq '.reconcile.findings | length' "$facts")
+  fi
+  appendix=$(jq -r .appendix <<< "$RS_EFF")
+  {
+    printf -- '---\n'
+    _rs_fm "$facts"
+    printf -- '---\n\n'
+    cat -- "$tmp/report.md"
+    if [[ "$appendix" != none ]]; then printf '\n'; _rs_appendix "$appendix" "$facts"; fi
+  } > "$tmp/doc.md"
+  mkdir -p -- "${file%/*}" || anfs_fail 1 "cannot make $(anfs_display "${file%/*}")"
+  anfs_write_atomic "$file" "$(cat "$tmp/doc.md")"$'\n' || anfs_fail 1 "cannot write $(anfs_display "$file")"
+  written=$(( written + 1 ))
+  rm -rf -- "$tmp"
+  if $commit; then
+    git -C "${P_SCANON[$RS_I]}" add -- "$rel" &&
+      git -C "${P_SCANON[$RS_I]}" commit -q -m "report: $RE_NAME, $shown" --only -- "$rel" ||
+      anfs_warn "$rel: written, not committed (git commit failed)"
+  fi
+  if [[ $nf -gt 0 ]]; then
+    anfs_item "$(anfs_display "$file")" written "$nf findings"
+    ! $notify || _rs_notify "rsm: ${P_SPACE[$RS_I]:-${P_NAME[$RS_I]}}" "The $RE_NAME report is written, with $nf findings"
+    anfs_result file "$file" entry "$RE_NAME" findings# "$nf"
+    return 1
+  fi
+  anfs_item "$(anfs_display "$file")" written "$shown"
+  ! $notify || _rs_notify "rsm: ${P_SPACE[$RS_I]:-${P_NAME[$RS_I]}}" "The $RE_NAME report is written"
+  anfs_result file "$file" entry "$RE_NAME" findings# 0
+  return 0
+}
+
+cmd_check() {
+  _rs_store_lib
+  local file="$1" fm findings facts c d
+  [[ -f "$file" ]] || anfs_fail "$EX_NOTFOUND" "$file: no such report"
+  _canon "$(dirname -- "$file")"; file="$REPLY/${file##*/}"
+  fm=$(_rs_frontmatter "$file") || anfs_fail 1 "$(anfs_display "$file"): its front matter is not YAML"
+  jq -e '.type == "report" and .entry != null and .window.from.at != null and .window.to.at != null' <<< "$fm" >/dev/null ||
+    anfs_fail 1 "$(anfs_display "$file"): not a report rsm wrote (its front matter has no entry or window)"
+  _locate "${file%/*}" || true
+  _project_of_dir "${file%/*}" || anfs_fail 1 "$(anfs_display "$file"): in no docs store dsm finds"
+  RS_I="$REPLY"
+  _rs_entry_or_fail "$(jq -r .entry <<< "$fm")"
+  _rs_when "$(jq -r .window.from.at <<< "$fm")" || anfs_fail 1 "$(anfs_display "$file"): window.from.at is not a time"
+  RS_START="$REPLY"
+  _rs_when "$(jq -r .window.to.at <<< "$fm")" || anfs_fail 1 "$(anfs_display "$file"): window.to.at is not a time"
+  RS_END="$REPLY"
+  RS_FROM=$(jq -c '.window.from.commits // {}' <<< "$fm") RS_PREV=""
+  facts=$(mktemp "${TMPDIR:-/tmp}/rsm-check.XXXXXX")
+  _rs_facts "$RS_START" "$RS_END" "$RS_FROM" > "$facts"
+  findings=$(_rs_check "$file" "$facts")
+  rm -f -- "$facts"
+  {
+    [[ -z "$findings" ]] || while IFS=$'\t' read -r c d; do anfs_row "$c" "$d" "$file"; done <<< "$findings"
+  } | anfs_table
+  [[ -z "$findings" ]]
+}
+
+cmd_history() {
+  _rs_store_lib
+  _rs_store
+  local r
+  while IFS= read -r r; do
+    [[ -n "$r" ]] || continue
+    jq -r '[(.file | sub(".*/"; "") | sub("\\.md$"; "")), .fm.entry, .fm.window.to.at,
+            "\(.fm.findings.blocking // 0)/\(.fm.findings.minor // 0)", ((.fm.scores.coverage // "-") | tostring),
+            .file, .fm.window.from.at, ((.fm.scores.claim_accuracy // "") | tostring), ((.fm.scores.docs_accuracy // "") | tostring),
+            ((.fm.scores.misses // 0) | tostring), (.fm.audience // ""), (.fm.report // "")] | join("\u001f")' <<< "$r" | tr '\037' "$ANFS_US"
+  done < <(_rs_written "${P_SCANON[$RS_I]}" "${1:-}") | anfs_table
+}
+
+cli_dispatch "$@"

@@ -48,7 +48,7 @@ matter, 2.9):
                                   of transcripts (2.9). Anything in items/ starting with "<id>-" is the item's
   adr/                            decision records, type adr only (3, 2.9)
   standards/                      standards, type standard only (2.9)
-  reports/                        reports a workflow layer writes (type report)
+  reports/                        reports rsm writes (type report)
   notes/ guides/                  loose documents: notes, guides; anywhere else the project's own (2.9)
   ROADMAP.md DELIVERABLE.md       optional: the order, the milestones (5)
   notices/<id>.yml                a notice, in a store that is a register: written by dsm notice only (2.12)
@@ -357,7 +357,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | snapshot | `research` | an evaluation, a survey, a comparison, an inventory: things outside, options | `<id>-<slug>.research.md`; a unit's `<unit>.research-<topic>.md` | **attached** |
 | snapshot | `review` | an assessment of something of ours: a review, an audit, a critique | `<id>-<slug>.review.md` (`.critique.md`, `.audit-<x>.md`); `<unit>.review-<topic>-<date>.md` | **attached** |
 | snapshot | `findings` | what a piece of work turned up: residue, a bug hunt's results | `<id>-<slug>.findings.md` (`.inventory.md`, `.residue.md`) | attached |
-| snapshot | `report` | a report's output (a workflow layer's) | `reports/` | standalone, generated |
+| snapshot | `report` | a report's output (rsm's: core/rsm) | `reports/` | standalone, generated |
 | record | `log` | what happened, newest first (2.5) | `.log.md`, `-log.md` | attached; no front matter (OKF) |
 | record | `transcript` | raw evidence (sessions, interviews) | an attachment directory | attached; untyped files inside |
 | loose | `note` | a working note, a legacy proposal or plan, anything not yet one of the above | `notes/` | standalone |
@@ -389,6 +389,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | `decision-makers` | adr | MADR's: actors |
 | `generated`, `verified`, `tags` | any | 2.1 |
 | `x-<name>` | any | the project's own, never checked (OKF's extension prefix; OKF v0.3 SHOULDs `x-<producer>-<name>`, which is one of these: a key shared with other tools SHOULD name its producer, `x-anfs-<name>`) |
+| a report's own | report | the fields of the tool that wrote it (rsm: its window, counts, findings, scores), never checked here: [lint: field] leaves a report's keys alone |
 
 **Relations are written on one side and derived on the other**, as `after` and `blocks`. A document
 writes `unit`, `items`, `decisions` and `supersedes`; dsm derives for every unit and item its
@@ -704,8 +705,8 @@ unit. These three, and nothing else:
 - `ROADMAP.md`: the order. `## Now`, `## Next`, `## Later`, each a list whose entries begin with a
   link to an item or a unit and give one line of why. No done lines, no commit hashes.
 - `DELIVERABLE.md`: the milestone table: `#` (`M<n>`), `Milestone`, `Done when`, `Units`,
-  `Status` (the person's assessment, in words). A report (a workflow layer's) may show the
-  derived status beside it.
+  `Status` (the person's assessment, in words). A report may show the derived status beside
+  it.
 
 ## 6. Compatibility (adapters come later, per tool, when one is adopted)
 
@@ -889,6 +890,9 @@ in a 2.1 source, `doc-type`, `doc-required`, `frozen`, `superseded` and `untyped
 
 ## 11. Changes
 
+- **2.5**, 2026-12-21 (core/rsm, anfs-esvxe): a report's (type `report`) fields beyond 2.9.2's are
+  the fields of the tool that wrote it (rsm), and `[lint: field]` leaves them alone. Nothing in a
+  store changes.
 - **2.5**, 2026-12-20 (dsm 0.1.0, anfs-hgiui, anfs-4ysxi): the records are dsm's (core/dsm). A
   store's own settings are `.anfs/store.yml` (`prefix`, `format`, `planned`, `priorities`,
   `docs`), beside `.anfs/id`; the old settings file is read only until then, and `[lint: migrate]`

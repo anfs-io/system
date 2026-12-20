@@ -550,7 +550,7 @@ gitsrc_show() {
   anfs_items provides $(gitsrc_provides "$name")
   if [[ -d "$GITSRC_S_PATH" ]]; then
     local d="$GITSRC_S_PATH" any=false n
-    for k in packages containers machines images skills spaces stacks; do
+    for k in packages containers machines images skills spaces stacks reports; do
       case "$k" in
         packages) [[ -d "$d/packages" ]] || continue; _gitsrc_count "$d/packages" package.yml ;;
         containers) [[ -d "$d/containers" ]] || continue; _gitsrc_count "$d/containers" compose.yml ;;
@@ -562,6 +562,7 @@ gitsrc_show() {
         skills) [[ -d "$d/skills" ]] || continue; _gitsrc_count "$d/skills" SKILL.md ;;
         spaces) [[ -d "$d/spaces" ]] || continue; REPLY=$(find "$d/spaces" -name space.yml -type f 2>/dev/null | wc -l); REPLY="${REPLY//[[:space:]]/}" ;;
         stacks) [[ -d "$d/stacks" ]] || continue; _gitsrc_count "$d/stacks" stack.yml ;;
+        reports) [[ -d "$d/reports" ]] || continue; _gitsrc_count "$d/reports" report.md ;;
       esac
       n="$REPLY"
       $any || { anfs_group counts; any=true; }
@@ -1661,6 +1662,7 @@ anfs_gitsrc_env() {
   local t
   GITSRC_DIRS=""
   for t in $ANFS_TOOLS; do GITSRC_DIRS="$GITSRC_DIRS $(anfs_tool_dir "$t")"; done
-  # stacks/ and isos/ are anfs's own (lib/anfs/stacks.sh, lib/anfs/iso.sh), no tool's
-  GITSRC_DIRS="${GITSRC_DIRS# } stacks isos"
+  # rsm's reports/, read where they are (not an install's tool); stacks/ and isos/ are anfs's own
+  # (lib/anfs/stacks.sh, lib/anfs/iso.sh), no tool's
+  GITSRC_DIRS="${GITSRC_DIRS# } $(anfs_tool_dir rsm) stacks isos"
 }

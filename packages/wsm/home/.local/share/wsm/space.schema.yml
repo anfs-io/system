@@ -13,7 +13,7 @@
 #   x-wsm-check: manifest | coordinator | anfs | id | old   wsm's own reader checks it, with the message
 #       it always gave (wsm ls's invalid, install's errors, the coordinator: warnings); the schema
 #       declares it for the forms and validate says that reader's message, not a second one
-#   x-anfs-owner: anfsd | dsm | hrm | stack   another tool's key (anfs-pvkbg: each top-level key is a
+#   x-anfs-owner: anfsd | dsm | hrm | rsm | stack   another tool's key (anfs-pvkbg: each top-level key is a
 #       resource, read and checked by the one tool that manages it): wsm neither reads nor checks
 #       it; anfsd's one parser does (`anfs agents rules`), the records' and the workflow's theirs
 #   x-wsm-check: old      the old shape (a repository's role:, policy:, dispatch:): still read by
@@ -257,9 +257,18 @@ properties:
     x-anfs-owner: stack
   reports:
     title: Reports
-    description: The space's reports (the workflow's, a stack package's).
+    description: >-
+      The reports the space runs (rsm's), each an entry: name, report (a definition of a source's
+      reports/, default the name), and any of its settings again (repos, subspaces, audience,
+      checks, waits, since, ...: rsm help reports).
     type: array
-    x-anfs-owner: stack
+    x-anfs-owner: rsm
+    items:
+      type: object
+      required: [name]
+      properties:
+        name: {title: Name, type: string, examples: [weekly]}
+        report: {title: Report, type: string, examples: [weekly-summary, rollup]}
   people:
     title: People
     description: >-

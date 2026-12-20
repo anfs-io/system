@@ -1,0 +1,12 @@
+version: 0.50.0
+author: rjayroach
+description: "rsm, the report suite manager: a space's reports, from its records and repos"
+categories: [ai]
+# anfs: its libraries (the sources, where report definitions are found); dsm: the stores, their
+# spaces' repos and the spaces below, read in process through its library
+depends:
+  - anfs
+  - dsm
+# ~/.local/lib/rsm is one link: the facts (facts.sh), the reconcile, checks and writing
+# (report.sh) and the narrative's rules (prompt.md)
+links: [.local/lib/rsm/]

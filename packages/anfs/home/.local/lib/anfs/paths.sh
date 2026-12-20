@@ -76,7 +76,8 @@ ANFS_TOOLS="ppm pcm pmm psm wsm"
 
 # The top-level directories (kinds) of a source each tool reads, space-separated: one each, but
 # pmm's two, machines/ and images/ (it builds the images, then makes the machines). The order it
-# installs them is the tool's own. `images/` was `machines/images/` until core/pmm 0.15.0
+# installs them is the tool's own. `images/` was `machines/images/` until core/pmm 0.15.0. rsm's
+# reports/ is read where it is (nothing of it installed), so rsm is not in ANFS_TOOLS
 anfs_tool_dir() {
   case "$1" in
     ppm) echo packages ;;
@@ -84,6 +85,7 @@ anfs_tool_dir() {
     pmm) echo machines images ;;
     psm) echo skills ;;
     wsm) echo spaces ;;
+    rsm) echo reports ;;
     *) return 1 ;;
   esac
 }

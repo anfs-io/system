@@ -166,8 +166,8 @@ machines: [debian-13]                #   and pmm's; never started by wsm
 manages it: `id`, `repositories`, `links` are wsm's, `skills` psm's addresses; `stores:` (which
 repository is the docs store and the register, by name, and the repositories beyond the tree
 whose commits count for its items: `{docs: docs, register: docs, also: [core]}`) and `notices:`
-dsm's (`dsm store spaces` says which store each space reads); `guard:` (`{level: block, except: [<name>], also: [<space>/<name>]}`) and
-`reports:` the workflow's; `people:` (the seats: `[{role: CEO, person: jdoe, owner: true}]`)
+dsm's (`dsm store spaces` says which store each space reads); `guard:` (`{level: block, except: [<name>], also: [<space>/<name>]}`) the workflow's;
+`reports:` (the reports the space runs: `[{name: weekly, report: weekly-summary}]`) rsm's; `people:` (the seats: `[{role: CEO, person: jdoe, owner: true}]`)
 hrm's; `rules:` and `approvals:` anfsd's. A tool names a repository by its
 name, learnt through `wsm repo ls --json` (`name`; `<space>/<name>` beyond its space), never by
 reading `repositories:`. A repository's id is `.anfs/id` on its default branch (`wsm repo id
@@ -196,7 +196,7 @@ checked. A key marked `x-wsm-check` is checked by wsm's own reader, which says i
 (the manifest's errors, `coordinator:`, `anfs:`, `id:`, and the old shape's warnings); an
 `x-anfs-owner` key is another tool's, declared for the forms and checked by it alone: anfsd's
 (`access:`, `agents:`, `rules:`, `approvals:`, `dispatcher:`, `notify:`, `post_merge:`: `anfs
-agents rules`), dsm's (`stores:`, `notices:`), hrm's (`people:`), the workflow's (`guard:`, `reports:`); `deprecated`
+agents rules`), dsm's (`stores:`, `notices:`), hrm's (`people:`), rsm's (`reports:`), the workflow's (`guard:`); `deprecated`
 keys are the ones that went.
 A key the schema does not know is kept and is a warning, never an error. `wsm ls` and `install`
 are unchanged: what they refuse is what they refused before.

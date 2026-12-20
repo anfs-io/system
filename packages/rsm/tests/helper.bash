@@ -1,0 +1,130 @@
+# Shared setup for rsm's tests.
+#
+# Every test runs the package's scripts linked into a HOME in the per-test temp directory, as ppm
+# links them (~/.local/bin/rsm, ~/.local/lib/rsm), with every XDG_* directory inside it. anfs's
+# libraries and dsm (its library: the store finder rsm reads) are this checkout's
+# (../anfs, ../dsm), else ANFS_TEST_LIB's and DSM_TEST_PKG's. The sources are this checkout (core:
+# its reports/ definitions) and the test's own (a source "mine"), listed and linked as anfs src
+# update does. anfs and wsm are stubs (dsm's helper: they print what the test registered); no
+# narrative command runs but the stub here, which never calls a model.
+
+# dsm's helper: not, file, repo, the stubs (anfs src ls, wsm repo list, wsm ls), wsm_repo, wsm_space
+_RSM_PKG=$(cd -P "$BATS_TEST_DIRNAME/.." && pwd -P)
+_RSM_DSM="${DSM_TEST_PKG:-$_RSM_PKG/../dsm}"
+# shellcheck source=/dev/null
+source "$_RSM_DSM/tests/helper.bash"
+
+T0=1797264000   # 2026-12-15 00:00 +08
+
+rsm_setup() {
+  dsm_setup
+  PKG="$_RSM_PKG"
+  CORE=$(cd -P "$PKG/../.." && pwd -P)
+  # dsm_setup linked dsm from the package the test is in: dsm's own, instead
+  local dsm
+  dsm=$(cd -P "$_RSM_DSM" && pwd -P)
+  ln -sfn "$dsm/home/.local/lib/dsm" "$HOME/.local/lib/dsm"
+  ln -sfn "$dsm/home/.local/bin/dsm" "$HOME/.local/bin/dsm"
+  DSM="$HOME/.local/bin/dsm"
+  ln -s "$PKG/home/.local/lib/rsm" "$HOME/.local/lib/rsm"
+  ln -s "$PKG/home/.local/bin/rsm" "$HOME/.local/bin/rsm"
+  mkdir -p "$HOME/.config/rsm" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
+  ln -s "$PKG/home/.config/rsm/rsm.env" "$HOME/.config/rsm/rsm.env"
+  unset "${!RSM_@}"
+  unset "${!PCM_@}"
+  export TZ='<+08>-8' RSM_NOW=$(( T0 + 6 * 3600 )) RSM_HOST=testhost COLUMNS=80
+  RSM="$HOME/.local/bin/rsm"
+  # the sources: this checkout as core, and the test's own (mine), first
+  mkdir -p "$HOME/mine/reports"
+  printf 'sources:\n  mine: {url: %s}\n  core: {url: %s}\n' "$HOME/mine" "$CORE" > "$HOME/.config/anfs/user.yml"
+  printf 'sources: {}\n' > "$HOME/.config/anfs/system.yml"
+  ln -sfn "$HOME/mine" "$HOME/.local/share/anfs/sources/mine"
+  ln -sfn "$CORE" "$HOME/.local/share/anfs/sources/core"
+}
+
+rsm() { "$RSM" "$@"; }
+
+# A commit in ~/<repo> at T0 + <seconds>, with <message>, writing each <path> <content> given
+commit_at() {
+  local r="$HOME/$1" t=$(( T0 + $2 )) msg="$3"
+  shift 3
+  while [[ $# -ge 2 ]]; do
+    mkdir -p "$(dirname "$r/$1")"
+    printf '%b' "$2" > "$r/$1"
+    git -C "$r" add -- "$1"
+    shift 2
+  done
+  GIT_AUTHOR_DATE="@$t +0800" GIT_COMMITTER_DATE="@$t +0800" git -C "$r" commit -q --allow-empty -m "$msg"
+}
+
+# An item file's text: <id> <title> <kind> <state> [more front matter lines, \n-escaped] [body]
+item() { printf -- '---\\ntype: item\\nid: %s\\ntitle: %s\\nkind: %s\\nstate: %s\\n%s---\\n\\n%s\\n' "$1" "$2" "$3" "$4" "${5:-}" "${6:-# $2}"; }
+
+# A space <id> at ~/spaces/<id> with its docs store (prefix <prefix>), its space.yml's other lines
+# (\n-escaped) after stores:, and wsm's record of both
+space() {
+  local id="$1" prefix="$2" more="${3:-}" d="spaces/$1"
+  mkdir -p "$HOME/$d"
+  [[ -d "$HOME/$d/docs/.git" ]] || git init -q -b main "$HOME/$d/docs"
+  file "$d/docs/.anfs/store.yml" "prefix: $prefix\n"
+  file "$d/docs/.anfs/id" "$(printf '%s' "$id" | shasum | tr '0189' 'abcd' | cut -c1-10)\n"
+  GIT_AUTHOR_DATE="@$(( T0 - 86400 )) +0800" GIT_COMMITTER_DATE="@$(( T0 - 86400 )) +0800" \
+    git -C "$HOME/$d/docs" add -A
+  GIT_AUTHOR_DATE="@$(( T0 - 86400 )) +0800" GIT_COMMITTER_DATE="@$(( T0 - 86400 )) +0800" \
+    git -C "$HOME/$d/docs" commit -q --allow-empty -m "store"
+  file "$d/space.yml" "repositories: []\nstores:\n  docs: docs\n$more"
+  wsm_repo "$id/docs" "$d/docs" docs "$id"
+  wsm_space "$id" "$d" "$d/space.yml"
+}
+
+# A code repo <name> of space <id>, at ~/spaces/<id>/<name>, with a first commit before the window
+code_repo() {
+  local d="spaces/$1/$2"
+  git init -q -b main "$HOME/$d"
+  commit_at "$d" -7200 "start" README.md 'start\n'
+  wsm_repo "$1/$2" "$d" code "$1"
+}
+
+# The usual fixture: space acme (prefix acme) with its store and one code repo, app; in the window
+# 00:00 → 06:00 of 15 Dec 2026 (+08): an item done with its commit (acme-d0n1), one done with none
+# (acme-n0ev), a commit with no trailer, a decision, an item added that waits on the owner
+acme() {
+  space acme acme "${1:-}"
+  code_repo acme app
+  local s=spaces/acme/docs a=spaces/acme/app
+  commit_at "$s" -3600 "items" \
+    units/core.md '---\ntype: unit\nid: core\nobjective: the core\nstate: active\n---\n\n# core\n' \
+    items/acme-d0n1-the-api.md "$(item acme-d0n1 'The API' plan ready 'unit: core\n')" \
+    items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan ready 'unit: core\n')" \
+    items/acme-0pen-later.md "$(item acme-0pen 'Later' plan draft 'unit: core\n')"
+  commit_at "$a" 3600 "$(printf 'the api\n\nDsm-Item: acme-d0n1')" src/api.rb 'api\n' docs/api.md '# API\n'
+  commit_at "$a" 5400 "a fix with no item" src/fix.rb 'fix\n'
+  commit_at "$s" 7200 "$(printf 'acme-d0n1, acme-n0ev: done; decided\n\nDsm-Item: acme-d0n1')" \
+    items/acme-d0n1-the-api.md "$(item acme-d0n1 'The API' plan done 'unit: core\n')" \
+    items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit: core\n')" \
+    items/acme-w41t-the-key.md "$(item acme-w41t 'The key' task ready 'needs: person\n' '**Needs the person:** the key, from their vault.')" \
+    units/core.md '---\ntype: unit\nid: core\nobjective: the core\nstate: active\n---\n\n# core\n\n## Decisions\n\n### D1. One API\n\n*Decided 2026-12-15 by human:person.*\n'
+  rm -f "$HOME/.cache/dsm/stores.tsv"
+  cd "$HOME/spaces/acme/docs" || return 1
+}
+
+# The narrative stub (RSM_NARRATIVE): keeps each prompt (prompt-1, ...), its environment's RSM_*
+# and its directory, prints NARRATIVE's file (or a body naming only facts)
+narrator() {
+  cat > "$BATS_TEST_TMPDIR/bin/narrate" <<'STUB'
+#!/usr/bin/env bash
+n=1; while [[ -e "$BATS_TEST_TMPDIR/prompt-$n" ]]; do n=$((n + 1)); done
+cat > "$BATS_TEST_TMPDIR/prompt-$n"
+pwd > "$BATS_TEST_TMPDIR/narrate-pwd"
+env | grep '^RSM_\(REPORT\|ENTRY\|AUDIENCE\)=' | sort > "$BATS_TEST_TMPDIR/narrate-env"
+if [[ -n "${NARRATIVE:-}" ]]; then cat "$NARRATIVE"; else printf '## Highlights\n\n- **The interface is in.**\n'; fi
+STUB
+  chmod +x "$BATS_TEST_TMPDIR/bin/narrate"
+  export BATS_TEST_TMPDIR RSM_NARRATIVE="$BATS_TEST_TMPDIR/bin/narrate" RSM_RETRIES=0
+}
+
+# A body for the narrative stub to print: <body, \n-escaped>
+narrative() {
+  printf '%b' "$1" > "$BATS_TEST_TMPDIR/narrative.md"
+  export NARRATIVE="$BATS_TEST_TMPDIR/narrative.md"
+}
