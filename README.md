@@ -42,9 +42,10 @@ anfs manages itself as a package, so it updates like anything else it installs.
 
 | | |
 | --- | --- |
+| What's new | [What's new in 0.50](docs/releases/0-50.md) |
 | Architecture | [Overview](docs/architecture/overview.md) · [Signals, events and work](docs/architecture/signals-events-work.md) |
 | Concepts | [Sources and the catalog](docs/concepts/sources-and-the-catalog.md) |
-| Guides | [A home lab, or a cluster you have](docs/guides/home-lab.md) · [Set up chorus for a project](docs/guides/chorus.md) |
+| Guides | [A home lab, or a cluster you have](docs/guides/home-lab.md) · [Keep your work in a docs store](docs/guides/dsm.md) · [Set up chorus for your work](docs/guides/chorus.md) · [Grafana on your tailnet](docs/guides/grafana-on-the-tailnet.md) |
 | Reference | [Every tool's README](docs/reference/README.md) |
 
 ## Quick Start
@@ -69,9 +70,13 @@ what they run on, and nothing that keeps running in the background. Open a new s
 finishes, then `anfs src list` to see the sources, `ppm list` to see what packages are available,
 and `anfs` on its own for the commands.
 
+The one-liner installs main. anfs is released as one version (core, anfsd and the event spec
+together: 0.50.0); to have a machine follow the release instead, `anfs src set-ref core v0.50.0`,
+then `anfs src update` ([Sources and the catalog](docs/concepts/sources-and-the-catalog.md#following-a-release)).
+
 **Scaling up** (several machines, agents working for you): `anfs install chorus` adds the bus (NATS
-and anfsd, as services of yours), the dashboard running at http://localhost:9292 and chorus, which
-manages your agent harnesses; `anfs remove chorus` takes them away again. Nothing in the base
+and anfsd, as services of yours), the dashboard running at http://localhost:9292 and chorus, the
+workflow your agents follow over a space's docs store; `anfs remove chorus` takes them away again. Nothing in the base
 needs it: your events stay in the log files, and the bus picks up their history when it starts.
 
 ## Getting Started
@@ -246,10 +251,14 @@ yours. `anfs bus status` says how each part is; `anfs bus start|stop|restart|log
 -- stream info ANFS` runs the nats CLI as the admin user.
 
 anfsd also runs **dispatch rules**: a space's `space.yml` names its roles (`agents:`), what they
-may reach beyond their job (`access:`) and which event starts which (`dispatch:`), and anfsd starts
+may reach beyond their job (`access:`) and which event wakes which (`rules:`, each `on:` and
+`wake: <role>`), and anfsd starts
 that agent CLI (claude, opencode, pi, antigravity) in an `anfs work` job, supervised, with nobody
-watching; its life is `run.*` events. `anfs agents ls|unhandled|show|logs|stop|rules|match`. A file report's
-`BACKLOG.md` is a view anfsd writes from the reports' records.
+watching; its life is `run.*` events. `anfs agents ls|unhandled|show|logs|stop|rules|match`. What a run commits lands (merge, install,
+push) as the space's `approvals:` say, the person answering in `anfs inbox`. A `rules:` entry
+`{on: <type>, notify: person}` tells you of an event through `anfs notify`; none does until a
+space writes one (`ANFS_NOTIFY=off` turns them off on a host; `anfs bus notify-test` checks the
+path). A file report's `BACKLOG.md` is a view anfsd writes from the reports' records.
 
 And it follows `podman events`: containers and pods starting, dying, removed and their health are
 `container.*` and `pod.*` events in the host scope (`anfs events ls --type 'container.*' -f`); a
@@ -277,11 +286,11 @@ also works on its own.
 | `pmm` | the machine manager: VMs and their images (`pmm help`); `qemu` and, on Linux, `pmm-network` are what it runs on |
 | `psm` | Personal Skills Manager |
 | [`wsm`](packages/wsm/README.md) | work space manager |
-| [`dsm`](packages/dsm/README.md) | document store manager: a space's docs stores, their items, documents, questions and register; sqlite3 is what it runs on. Not in the base: stack's `chorus` brings it |
+| [`dsm`](packages/dsm/README.md) | document store manager: a space's docs stores, their items, documents, questions and register (and their pages in the dashboard); sqlite3 is what it runs on |
 | `podman`, `varlock`, `node` | what pcm and psm run on |
 | [`nats`](packages/nats/README.md), [`anfsd`](packages/anfsd/README.md) | the bus and its daemon; not in the base: stack's `chorus` stack installs them |
 
-The repo's `skills/` holds the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `orient`). The tooling for
+The repo's `skills/` holds the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `dsm`, `orient`). The tooling for
 working on anfs (`anfs work`, the git hooks, the test boxes and the end-to-end round trips) is the
 `dev` package of the [anfs-dev](https://github.com/anfs-io/dev-anfs) source.
 

@@ -22,7 +22,7 @@ flowchart LR
 
 | File | Holds | Written by |
 | --- | --- | --- |
-| `~/.config/anfs/user.yml` | your sources, first | `anfs src add`, `remove`, `rename`, `set-url`, `ssh` |
+| `~/.config/anfs/user.yml` | your sources, first | `anfs src add`, `remove`, `rename`, `set-url`, `set-ref`, `ssh` |
 | `~/.config/anfs/system.yml` | the shipped defaults: `stack`, then `core` | shipped by core/anfs |
 
 ```yaml
@@ -39,6 +39,32 @@ not pushed); `anfs src push` pushes them.
 An **inactive** source (`active: false`) is cloned and updated like the rest, but a bare name
 never finds it: `lgat/solana` reaches its machine, `solana` does not. So every host can clone
 every source, and only the ones you choose answer bare names.
+
+## Following a release
+
+A source follows its default branch (main) unless you give it a **ref**: a tag or a branch.
+anfs is released as one version, core, anfsd and the event spec together, and each release is a
+tag (`v0.50.0`), so a ref is how a machine stays on the release while another follows main:
+
+```sh
+anfs src set-ref core v0.50.0     # follow the release; your list gets core: {ref: v0.50.0}
+anfs src update core              # fetches the tags and checks v0.50.0 out
+anfs src set-ref --unset core     # back to main at the next src update
+```
+
+```yaml
+# user.yml
+sources:
+  core: {ref: v0.50.0}                                  # a shipped source, its place kept
+  you:  {url: git@github.com:you/anfs, ref: release}    # a branch, pulled as any branch is
+```
+
+`anfs src add --ref <ref> <url>` adds a source already following one. `anfs src list` shows the
+tag a source is at in its BRANCH column, and `anfs src show <source>` says its ref and whether it
+is checked out. A tag is checked out as it is (git calls that detached); if you made commits on
+it that no branch holds, `src update` leaves it alone and tells you how to keep them. Between
+releases, main's versions are the next release's pre-releases (`0.51.0-dev.3`), which ppm orders
+below the release itself, so when 0.51.0 is out `ppm list` shows what it brings as outdated. See [core/anfs's README](../../packages/anfs/README.md).
 
 ## Definitions, kinds and the catalog
 

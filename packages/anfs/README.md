@@ -56,6 +56,17 @@ sent, dropped or failed is a line of the log with the reason (`anfs log anfs`); 
 notifier it would use. anfsd runs it for the bus's events a space turns on in its `rules:`
 (`- {on: report.filed, notify: person}`): none is on until a space does (core/anfsd's README).
 
+`anfs rpc [--grant read|write]` is the toolkit as an API, for a program (the dashboard) rather
+than a person: a JSON request per line on stdin, a JSON answer per line on stdout
+(`{"run":["ppm","list"]}`, with `"stream":true` or `"yes":true`; `{"version":true}`). It runs only
+the toolkit's tools, and a tool whose package declares its verbs (`meta: {rpc: ...}`), never a
+shell; a write needs `--grant write`. `{"detach":[[...],[...]],"name":"ui-restart"}` answers at
+once and runs its commands after the connection is gone, in order, each only when the one before
+succeeded (the dashboard's Restart stops the very container that asked); `{"detached":"ui-restart"}`
+says how they went (`running`, `ok`, `failed` with the error). A socket-activated listener
+(launchd, systemd) puts it in reach of a container whose `container.yml` asks for it (`toolkit:
+read` or `toolkit: write`). `anfs help rpc`; core AGENTS.md, "The toolkit API", has every rule.
+
 It depends on `ppm` (what `anfs src install` and the stacks run) and nothing else. The rest of
 the toolkit — `pcm`, `psm`, `wsm` and the `podman`, `varlock` and `node` they run on — is the stack
 `core/system`: `anfs install system` installs it (install.sh does), `anfs implode` removes it.
@@ -99,6 +110,19 @@ write, its place and `active:` kept (an old-format `user.list` is refused with t
 a source only `system.yml` lists is not edited). A clone of the old URL has its origin follow a
 git URL (another origin is its own: left, and said); a source whose directory is a link to a
 checkout elsewhere keeps its origin; a directory is linked.
+
+**Following a tag or a branch.** A source can follow a ref: `ref: v0.50.0` (a tag) or `ref:
+release` (a branch) in its entry, in either list. `anfs src update` then fetches the tags (the ones
+the remote deleted go: `--tags --prune-tags`) and checks a tag out detached at it, or a branch
+tracking origin's, pulled as any branch is. With no ref a source is on its default branch, as
+always (one left detached by a ref taken off goes back to it). `anfs src add --ref <ref> <url>`
+writes one; `anfs src set-ref <alias> <ref>` sets it on a source you have, in one write, and
+`anfs src set-ref --unset <alias>` takes it off. A source only `system.yml` lists (core, stack) gets
+a ref-only entry in your list, `core: {ref: v0.50.0}`, which keeps its place in priority. A
+detached source with commits no branch or tag has is not moved: they are named, with how to keep
+them. `anfs src list`'s BRANCH is the tag a source is at, `--json` has `ref`, and `anfs src show`
+says the ref and whether it is checked out. This is how a host follows anfs's stable release
+(`v0.50.0`) while another stays on main.
 
 **Renaming a source.** `anfs src rename [-n] <old> <new>` gives a source another alias and takes
 everything the host keeps about it along (`lib/anfs/rename.sh`): the clone (`sources/<old>` to

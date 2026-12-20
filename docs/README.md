@@ -6,6 +6,11 @@ the architecture when you want to know how it fits together. These pages describ
 is today. Each tool's full command reference is in its own README, and
 [Reference](reference/README.md) lists them all.
 
+## What's new
+
+- [What's new in 0.50](releases/0-50.md): what this release changes for you, from following a
+  stable release to choosing which notifications you get.
+
 ## Architecture
 
 How anfs is put together, for when you want the big picture before you dive in, or need to know

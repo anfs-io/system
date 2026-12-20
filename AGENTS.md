@@ -10,7 +10,7 @@ This holds for runtime (anfsd) too, and for core's code, comments, messages, tes
 - **Core defines the contract; stack provides the adapter, which core discovers.** A contract is
   an event type, a file format, a package's `meta:` key, or an extension point. The ui's plugins
   are the example: core/ui knows no plugin, it reads whatever packages put under
-  `/plugins/<source>/<package>` (stack/chorus's Items pages are one); `anfs rpc` likewise serves
+  `/plugins/<source>/<package>` (core/dsm's records pages are one); `anfs rpc` likewise serves
   only the verbs a package declares. When core needs to act on one harness or one stack tool,
   that is a missing contract: define it in core, put the harness's or tool's side in its stack
   package.
@@ -1498,8 +1498,8 @@ the caller's `container.yml` (`toolkit: read|write`, pcm above).
 - **Only the toolkit's tools**: `run[0]` is `anfs` or one of `ANFS_TOOLS`, run from
   `$ANFS_BIN_DIR` (never `PATH`); the rest is an argv, never a shell string or `eval`. Refused:
   `anfs rpc`, any tool's `implode`.
-- **A tool outside the toolkit, declared by its own package** (anfs-skck: stack/chorus for the
-  ui's Items pages): `meta: {rpc: {tool: chorus, read: [list, show, "store list"], write:
+- **A tool outside the toolkit, declared by its own package** (anfs-skck: stack/chorus, for its
+  plugin's pages): `meta: {rpc: {tool: chorus, read: [list, show, "store list"], write:
   [state, set]}}`. Only the package of that name may declare it, or the package that ships it
   (its ppm tracker records the link `.local/bin/<tool>`, which one package alone can own:
   stack/tailscale's `tsm`); stack/x cannot widen chorus, nor anyone a toolkit tool; installed (`installed` or `outdated`). Its verbs are explicit: the

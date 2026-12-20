@@ -2,8 +2,9 @@
 
 anfsd, the anfs daemon (anfs-io/runtime, Go), as a service of yours, and `anfs bus`, `anfs
 agents` and `anfs inbox`. anfsd ships every line of the event log (`~/.local/state/anfs/events/`) to the NATS stream
-`ANFS`, exactly once per event id; runs the dispatch rules of the installed spaces (`dispatch:` in
-`space.yml`), each run an agent CLI in its own job, supervised, and lands what a run committed as
+`ANFS`, exactly once per event id; runs the dispatch rules of the installed spaces (`rules:` in
+`space.yml`, each `on:` an event and `wake: <role>`; the old `dispatch:` is read, with a warning,
+while a space has no `rules:`: `wsm migrate` rewrites it), each run an agent CLI in its own job, supervised, and lands what a run committed as
 the person approves each step (`land:`, `approvals:`; `anfs inbox`); and renders the report records into
 the report file (BACKLOG.md as a view); and follows `podman events`, writing what containers and
 pods do as `container.*` and `pod.*` events in the host scope; and records what other layers
@@ -75,7 +76,7 @@ pinned (`sha256: {}`), `ppm install core/anfsd` needs `ANFSD_BIN`.
   `ANFSD_PODMAN` (on; `off` never runs podman), `ANFSD_RUN_EVENTS_MAX` (1000: lines a run's spool
   may put in the log), `ANFSD_CLAUDE_BARE` (off; `on` runs claude with `--bare`, for an API-key
   host only). Notifications have no setting here: they are `anfs notify`'s (`ANFS_NOTIFY`,
-  `ANFS_NOTIFY_CMD` in `anfs.env`); `ANFSD_NOTIFY=off` is still read by anfsd v0.10.0, with a
+  `ANFS_NOTIFY_CMD` in `anfs.env`); `ANFSD_NOTIFY=off` is still read by anfsd v0.50.0, with a
   warning.
 
 ## Podman
@@ -94,7 +95,7 @@ the install had).
 
 ## Notifications
 
-Notifications are off until a space turns them on (from anfsd v0.10.0). A space names the events
+Notifications are off until a space turns them on (from anfsd v0.50.0). A space names the events
 it wants you told of in its `space.yml`'s `rules:`:
 
 ```yaml

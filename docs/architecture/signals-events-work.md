@@ -110,9 +110,6 @@ every machine's events, so nothing comes twice. `anfs bus notify-test` checks th
 - Proxmox's notifications go to VictoriaLogs (cim sets the webhook), not to the bus.
 - What does reach the bus today is what the tools emit (the table above).
 
-The intended path is a rule in vmalert, through Alertmanager (which groups and repeats, the first
-dedupe), to a webhook that publishes one event on the bus.
-
 ## Work
 
 Work is written down where people and agents both find it:
@@ -138,6 +135,6 @@ only trace of it is a burst of 404s on one path. That is why a web app needs tel
 rules, and why the decision "this is a bug" stays with an agent reading the signals, not with
 the rule.
 
-Dispatch can close the loop: a space's `dispatch:` rule starts an agent on an event type (for
-example `report.filed`), in a job of its own, and anfsd lands what it commits once the person
+Dispatch can close the loop: a space's `rules:` entry wakes an agent on an event type (for
+example `{on: report.filed, wake: fixer}`), in a job of its own, and anfsd lands what it commits once the person
 approves (`anfs inbox`).

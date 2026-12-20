@@ -92,9 +92,13 @@ A **stack** names definitions of several kinds to install together:
 
 A **space** is a directory with a `space.yml` and a stable `id:`. wsm links a source's spaces into
 `~/spaces/<source>/<path>/`, clones the repositories each declares, and links the skills it asks
-for. A space is where people and agents work on a project: its events are filed under its id, and
-its `space.yml` can declare roles, dispatch rules and approvals for agents.
-See [wsm's README](../../packages/wsm/README.md).
+for. A space is where people and agents work on a project: its events are filed under its id.
+Each top-level key of its `space.yml` is one resource, read by the tool that manages it:
+`repositories:` and `links:` wsm's, `skills:` psm's, `stores:` (which repository is the docs
+store) dsm's, `rules:` (what an event starts, or tells you of) and `approvals:` (who says yes to
+what a run lands) anfsd's, `guard:` the workflow's. A `space.yml` written in the older shape (a
+repository's `role:`, `policy:`, `dispatch:`) still works, with a warning; `wsm migrate` rewrites
+it (`-n` shows the change first). See [wsm's README](../../packages/wsm/README.md).
 
 ## The event log and the bus
 
@@ -119,7 +123,9 @@ first starts. Several hosts can share one bus: one host is the hub, the others a
 `anfs rpc` is the toolkit as an API for programs: one JSON request per line, one JSON answer per
 line. A socket-activated listener (launchd on macOS, systemd on Linux) puts it in reach of
 containers. A container asks for it in its `container.yml` with `toolkit: read` or `toolkit:
-write`. The dashboard uses it to list and act. See [core/anfs's README](../../packages/anfs/README.md).
+write`. The dashboard uses it to list and act; a request can also leave commands running after
+the connection ends (`detach`), which is how the dashboard's Restart restarts the dashboard
+itself. See [core/anfs's README](../../packages/anfs/README.md) and `anfs help rpc`.
 
 ## Agents
 
@@ -129,9 +135,10 @@ anfs gives coding agents the same footing as people:
   `skills:` links them into that space.
 - **Bug reports.** `anfs report` files a bug with diagnostics, to GitHub or to a file, and
   `anfs report wait` follows it until the fix is on the host.
-- **Dispatch.** A space's `space.yml` declares roles (`agents:`) and rules (`dispatch:`): an event
-  starts an agent CLI (claude, opencode, pi, antigravity) in a job of its own, supervised by anfsd.
-  What it commits lands (merge, install, push) once the person approves in `anfs inbox`.
+- **Dispatch.** A space's `space.yml` declares roles (`agents:`) and rules (`rules:`, each `on:`
+  an event and `wake: <role>`): an event starts an agent CLI (claude, opencode, pi, antigravity) in a job of its own, supervised by anfsd.
+  What it commits lands (merge, install, push) once the person approves in `anfs inbox`, or by
+  itself where the space's `approvals:` say `auto`.
 - **Notifications.** `anfs notify` tells you something on this machine. Which of the bus's events
   reach you is each space's choice: none until its `rules:` say `notify: person` for an event.
 - **Leases.** A role in a space (such as `coordinator`) is held by one process at a time

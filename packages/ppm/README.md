@@ -187,7 +187,8 @@ packages brought in up to date, and only that: ppm knows which package brought w
 one thing it adds over `brew upgrade`. Software no package declares stays brew's (`brew upgrade`).
 
 - A package whose source has a newer version (`outdated` in `ppm list`) is installed again first,
-  as `ppm install` would; who asked for it does not change.
+  as `ppm install` would; who asked for it does not change. Versions compare as semver, so a
+  pre-release is below its release: `0.50.0` < `0.51.0-dev.1` < `0.51.0-dev.10` < `0.51.0`.
 - The brew formulas and casks the packages declare: `brew outdated`, then one `brew upgrade`
   (Homebrew's owner only; a non-owner is told what to ask the owner for). A formula pinned in brew
   stays pinned. A cask that updates itself is left to itself unless `--greedy`, as in brew.
