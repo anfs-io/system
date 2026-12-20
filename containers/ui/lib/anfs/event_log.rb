@@ -13,7 +13,7 @@ module Anfs
     # The most kept: about a month's on a busy host
     KEEP = 50_000
 
-    # The severity extension's levels (the event spec 1.4.0, OpenTelemetry's names), lowest first
+    # The severity extension's levels (the event spec 0.50.0, OpenTelemetry's names), lowest first
     SEVERITIES = %w[debug info warn error].freeze
     # An event with no severity is its verb's: these are an error, any other info
     ERROR_VERBS = %w[failed refused denied].freeze
@@ -92,7 +92,7 @@ module Anfs
     # The short type without its verb: package (package.failed), cnfs.partitia.report
     def self.domain(type) = type.include?(".") ? type[0...type.rindex(".")] : type
 
-    # The event's severity when it is a level, else its verb's (spec 1.4.0)
+    # The event's severity when it is a level, else its verb's (spec 0.50.0)
     def self.severity(event)
       given = event["severity"]
       return given if SEVERITIES.include?(given)

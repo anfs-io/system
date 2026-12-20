@@ -50,7 +50,7 @@ PPM_REPO_DIR="$ANFS_SOURCES_HOME/core"
 # The platform, the linker, the manifests (links:, files:, platforms:) and copies. lib/anfs is one
 # link into core/anfs (its links:), so a library a pull brings is there at once
 # record.sh: the run lock, atomic tracker writes and by: (plan resources/05-records)
-for lib_file in platform.sh link.sh manifest.sh files.sh record.sh; do
+for lib_file in platform.sh link.sh manifest.sh files.sh record.sh version.sh; do
   source "$ANFS_LIB_DIR/$lib_file"
 done
 

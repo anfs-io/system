@@ -1,0 +1,15 @@
+# anfs's release (anfs-lje1i). anfs is released in lockstep, as Rails releases its gems: one
+# version for the whole release, every part tagged v<version> with it even when unchanged, and
+# the docs (core/docs, every package's README) reviewed for it. This file is that version.
+#
+# Every definition in this repo (package.yml, container.yml, stack.yml, image.yml) carries it at
+# a release. After one, main carries the next minor's pre-release, X.Y.0-dev.N: anfs-dev's
+# pre-push hook raises N on every push and sets each definition the push changed to it (a repo
+# with this file is bumped as one; see anfs-dev AGENTS.md, "Git Hooks"). ppm orders versions as
+# semver (lib/anfs/version.sh): 0.50.0 < 0.51.0-dev.1 < 0.51.0-dev.2 < 0.51.0.
+#
+# The parts, each tagged v<version> at the release:
+#   core     anfs-io/system   this repo: its packages, containers, stacks, images and docs/
+#   runtime  anfs-io/runtime  anfsd, pinned by packages/anfsd/pins.yml
+#   events   anfs-io/events   the event spec core and runtime implement
+version: 0.50.0

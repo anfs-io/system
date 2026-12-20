@@ -1,5 +1,5 @@
 {
-  "version": "1.4.0",
+  "version": "0.50.0",
   "examples": [
     {"file": "valid/report-filed.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.k3x7q2mbzp.anfs.report.filed", "key": null, "about": "io.anfs.report.filed as anfs report writes it (runtime's bash.jsonl, line 1)"},
     {"file": "valid/report-filed-test.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.abcde23456.anfs.report.filed", "key": null, "about": "io.anfs.report.filed with quotes, a backslash and a tab escaped in data (runtime's bash.jsonl, line 2)"},

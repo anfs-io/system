@@ -2,7 +2,7 @@
 # hardware, a ventoy stick, cim). Machines run from fedora-44, the cloud image. Everything the
 # build reads is in this directory: kickstart.ks (rendered with vars: below), provision/, test.sh.
 # `pmm image show fedora-44-netinst` lists it.
-version: 0.2.0
+version: 0.50.0
 description: Fedora 44 Server installed from the netinst ISO (exports, hardware)
 distro: fedora
 arch: [arm64, amd64]

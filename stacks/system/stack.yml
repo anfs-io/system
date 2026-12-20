@@ -1,4 +1,4 @@
-version: 0.3.0
+version: 0.50.0
 description: The anfs toolkit itself, what install.sh installs and anfs implode removes
 # The base: the tools and the software they run on (pcm brings podman and varlock, psm node), and
 # no background process. Not pmm, pmm-network or qemu: those are `ppm install core/pmm` (or a stack

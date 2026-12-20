@@ -20,13 +20,13 @@
 #
 # subject, actorspace, actorrole, spacepath and host are left out when they have no value. The
 # space id is the identity, spacepath only says what wsm called the space when it was written.
-# THE HOST (spec 1.3.0, the host extension): the host the event was written on, ANFS_HOST (the
+# THE HOST (spec 0.50.0, the host extension): the host the event was written on, ANFS_HOST (the
 # environment, or anfs.local.env) else this host's short name ($HOSTNAME before its first dot),
 # lower-cased, any character but a-z, 0-9 and - made -, at most 63 (anfs_events_host; anfsd's
-# config.Host is the same). THE SEVERITY (spec 1.4.0, the severity extension): debug, info, warn or
+# config.Host is the same). THE SEVERITY (spec 0.50.0, the severity extension): debug, info, warn or
 # error (OpenTelemetry's names), --severity's, else the type's verb says: failed, refused, denied
 # give error, any other info (anfs_events_severity); always written. A reader derives the same for
-# an event with none (_anfs_ev_parse's EV_SEVERITY), so events written before 1.4.0 have one too.
+# an event with none (_anfs_ev_parse's EV_SEVERITY), so events written before the severity extension have one too.
 # When the bus joins hosts (core/nats: a hub and its leaves), it is how
 # their events are told apart; a reader takes an event with none as its own host's. anfs_publish takes the short type (report.filed). Attribute
 # strings (subject, actor, spacepath) hold no control character; data values may (escaped); no
@@ -81,7 +81,7 @@ ANFS_EVENT_STAMP_RESERVE=512
 # The namespaces other layers own (the spec's REGISTRY.md): io.<ns>.* is theirs, its short type
 # <ns>.<rest>; anfs's own types never start with one
 ANFS_EVENT_NAMESPACES="cnfs lgat rws roteoh"
-# The severity extension's levels (spec 1.4.0), lowest first; the verbs an event with none is an
+# The severity extension's levels (spec 0.50.0), lowest first; the verbs an event with none is an
 # error by
 ANFS_EVENT_SEVERITIES="debug info warn error"
 ANFS_EVENT_ERROR_VERBS="failed refused denied"
@@ -569,7 +569,7 @@ _anfs_ev_match() {
 
 # The parsed line's row, into REPLY: EVENT (time and short type), SUBJECT, SPACE, BY (the actor
 # as its role); then, for the filters and --columns, host (the event's, else this host's: spec
-# 1.3.0), type (the short type and the full), actor, domain, severity (spec 1.4.0) and source
+# 0.50.0), type (the short type and the full), actor, domain, severity (spec 0.50.0) and source
 _anfs_ev_row() {
   local space="${EV_SPATH:-$EV_SID}" types="$EV_TYPE" host="$EV_HOST"
   [[ -n "$EV_SID$EV_SPATH" ]] || space=host
@@ -582,7 +582,7 @@ _anfs_ev_row() {
   REPLY="${f[*]}"
 }
 
-# The HOST column (spec 1.3.0): shown, after SPACE, when the events listed come from more than one
+# The HOST column (spec 0.50.0): shown, after SPACE, when the events listed come from more than one
 # host and no --columns was given; _EV_HOSTS holds the hosts seen ("" for an event with none,
 # which is this host's)
 declare -gA _EV_HOSTS=()

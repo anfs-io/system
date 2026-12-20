@@ -44,7 +44,7 @@
 #
 # EVENTS (lib/anfs/events.sh): `new` emits report.filed (data: package, title, to, and repo for
 # GitHub; for a file's report also summary, its text without the diagnostics, cut to at most
-# 2048 bytes as JSON, and summary_cut=true when it was cut: spec 1.3.0's REGISTRY), `close` report.closed (data: commit, source, reason), `reopen` report.reopened
+# 2048 bytes as JSON, and summary_cut=true when it was cut: spec 0.50.0's REGISTRY), `close` report.closed (data: commit, source, reason), `reopen` report.reopened
 # (data: reason) and `note` report.noted, into the file's space, or the host
 # scope for GitHub; -n emits nothing. `wait` waits on events: it reads the state once, then
 # follows the report's scope and the host scope and reads it again only on this report's
@@ -551,7 +551,7 @@ cmd_report_new() {
 
 # --- events (lib/anfs/events.sh) ---------------------------------------------------------------
 
-# The summary report.filed carries (spec 1.3.0's REGISTRY), into REPLY: the body file's text and
+# The summary report.filed carries (spec 0.50.0's REGISTRY), into REPLY: the body file's text and
 # the sections given, without the diagnostics; _R_CUT=1 when it was cut so that, as JSON, it takes
 # at most 2048 bytes and the whole event stays well under the limit with the stamp's room (3000
 # for the title and the summary together). Cut on a character: a UTF-8 sequence is never split.

@@ -2,7 +2,7 @@
 # hardware, a ventoy stick, cim). Machines run from debian-13, the cloud image. Everything the
 # build reads is in this directory: preseed.cfg (rendered with vars: below), provision/, test.sh.
 # `pmm image show debian-13-netinst` lists it.
-version: 0.2.0
+version: 0.50.0
 description: Debian 13 installed from the netinst ISO (exports, hardware)
 distro: debian
 arch: [arm64, amd64]

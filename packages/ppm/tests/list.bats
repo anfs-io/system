@@ -100,6 +100,15 @@ fixture() {
   [ "$output" = "$(printf 'stack/git\tinstalled\t0.2.0\t0.1.0')" ]
 }
 
+@test "list: a pre-release orders below its release (semver, not sort -V)" {
+  pkg stack a 0.51.0; installed stack a 0.51.0-dev.3        # the release is newer
+  pkg stack b 0.51.0-dev.1; installed stack b 0.50.0        # main after a release is newer
+  pkg stack c 0.51.0-dev.10; installed stack c 0.51.0-dev.2 # dev.10 is above dev.2
+  pkg stack d 0.51.0-dev.3; installed stack d 0.51.0        # a release is above its pre-release
+  ANFS_TABLE=tsv run list
+  [ "$output" = "$(printf 'stack/a\toutdated\t0.51.0-dev.3\t0.51.0\nstack/b\toutdated\t0.50.0\t0.51.0-dev.1\nstack/c\toutdated\t0.51.0-dev.2\t0.51.0-dev.10\nstack/d\tinstalled\t0.51.0\t0.51.0-dev.3')" ]
+}
+
 @test "list --status=installed,outdated: only what is installed, with its status" {
   fixture
   ANFS_TABLE=tsv run list --status=installed,outdated

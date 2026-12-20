@@ -3052,7 +3052,7 @@ shared by core/nats's and core/anfsd's hooks, `anfs bus|agents|inbox` and `anfs 
 no stack of another source, so not the chorus stack; `system.bats` holds it to that): the service specs, NATS's users and server.conf
 (`anfs_bus_nats_*`), anfsd's binary (`anfs_bus_anfsd_bin`: ANFSD_BIN or the release).
 
-**Several hosts, one bus** (anfs-io/docs `units/remote-agents/03-one-bus/`, the event spec 1.3.0).
+**Several hosts, one bus** (anfs-io/docs `units/remote-agents/03-one-bus/`, the event spec 0.50.0).
 Every event carries `host` (events.sh's `anfs_events_host`: `ANFS_HOST`, anfs.env's, else the short
 host name, lower-cased; the spec's `host.form`). A host is alone (the default), the hub
 (`ANFS_NATS_HUB=true`: a leaf listener on `ANFS_NATS_LEAF_LISTEN`, one address, never a wildcard;
@@ -3073,7 +3073,7 @@ nats", never `vsm secret add`, which would make a password the other host does n
 `ANFS_NATS_HUB_DOMAIN` and `ANFS_NATS_HUB_URL` (leaf), `ANFS_NATS_NO_PASSWORD`, `ANFS_NATS_UNREAD`. `anfs bus status`
 has a link row: a hub's per leaf (up or down, its source's lag, last seen from /jsz's `active`), a
 leaf's (up or down, last seen up). Dispatch and the report sink act only on this host's events.
-**Severity** (the event spec 1.4.0, the `severity` extension): `debug`, `info`, `warn` or `error`.
+**Severity** (the event spec 0.50.0, the `severity` extension): `debug`, `info`, `warn` or `error`.
 `anfs_publish --severity LEVEL` writes it; without, the verb says (`failed`, `refused`, `denied`:
 `error`; any other `info`), and the reader gives an event that has none the same (`EV_SEVERITY`),
 so every event has one. `lease.expired` is `warn`. `events ls --severity=warn+` is warn and above,

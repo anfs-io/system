@@ -20,7 +20,7 @@
 #   anfsd    ~/.local/share/anfsd/<version>/anfsd (the pinned release, linked from ~/.local/bin),
 #            or ANFSD_BIN (anfsd.local.env: one built from source); ~/.local/state/anfsd/
 #            (cursors.json, anfsd.pid, anfsd.log on macOS).
-#   LINK     several hosts, one bus (remote-agents/03; the event spec 1.3.0, "Several hosts"):
+#   LINK     several hosts, one bus (remote-agents/03; the event spec 0.50.0, "Several hosts"):
 #            alone (the default), a hub (ANFS_NATS_HUB=true: a leaf node listener on
 #            ANFS_NATS_LEAF_LISTEN:ANFS_NATS_LEAF_PORT only, never a wildcard address; a NATS
 #            user per host in ANFS_NATS_LEAVES) or a leaf (ANFS_NATS_LEAF_URL=nats-leaf://<hub>:7422,

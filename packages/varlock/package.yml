@@ -1,4 +1,4 @@
-version: 0.1.4
+version: 0.50.0
 author: rjayroach
 description: varlock, which checks and loads .env files against their schema
 depends:

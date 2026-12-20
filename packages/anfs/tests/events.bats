@@ -440,7 +440,7 @@ SPEC_EX="$BATS_TEST_DIRNAME/fixtures/events-spec/examples"
     n=$(( n + 1 ))
   done < <(yq -p json -r '.examples[] | select(.valid) | [.file, .subject, (.rule // "")] | @tsv' "$SPEC_EX/index.json")
   [ "$n" -eq 30 ]
-  [ "$(cat "$BATS_TEST_DIRNAME/fixtures/events-spec/VERSION")" = "anfs-io/events 1.4.0 (not tagged yet: commit b162c70 of main)" ]
+  [ "$(cat "$BATS_TEST_DIRNAME/fixtures/events-spec/VERSION")" = "anfs-io/events 0.50.0 (not tagged yet: commit 77a93aa of main)" ]
 }
 
 # Another layer's events in the log: cnfs's, published to NATS and recorded by anfsd into
@@ -755,7 +755,7 @@ deadline" ]
   [[ "$output" == *r-oct* ]]
 }
 
-# --- the host (spec 1.3.0) --------------------------------------------------------------------
+# --- the host (spec 0.50.0) --------------------------------------------------------------------
 
 @test "emit: host is ANFS_HOST (as a short name), else this host's; after spacepath, in the canonical order" {
   cd "$SRC/spaces/tech"
@@ -827,7 +827,7 @@ deadline" ]
   emit package.failed core/x step=install
   emit --severity warn lease.expired acme/tech
   emit --severity debug report.noted r-1
-  # written before 1.4.0: no severity, a failed verb
+  # written before the severity extension: no severity, a failed verb
   mkdir -p "$EV/host"
   sed 's/"type":"io.anfs.source.updated"/"type":"io.anfs.tests.failed"/' "$SPEC_EX/valid/source-updated.jsonl" > "$EV/host/2026-10.jsonl"
   run --separate-stderr ev ANFS_TABLE=tsv ls --all --severity=warn+ --columns=domain,severity,subject

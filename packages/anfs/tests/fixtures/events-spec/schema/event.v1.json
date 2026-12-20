@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/anfs-io/events/v1.0.0/schema/event.v1.json",
+  "$id": "https://raw.githubusercontent.com/anfs-io/events/v0.50.0/schema/event.v1.json",
   "title": "anfs event, profile v1 (anfsv 1)",
   "description": "One CloudEvents 1.0 event in the structured JSON format, as SPEC.md profiles it. The schema checks every rule a JSON Schema can; the line rules (size, one line, time equal to the id's milliseconds, integers in data within 2^53 - 1, unique members, actorclaimed differing from the actor, the canonical form) are SPEC.md's and the validators'. Patterns use the subset of ECMA-262 that Go's regexp, Python's re and Ruby's Regexp read alike: no lookaround, no backreferences, and control characters written as JSON \\u escapes (so the pattern holds the characters themselves, not a regex escape).",
   "type": "object",

@@ -7,6 +7,17 @@
 # ANFS_RESOLVE_LAYERS, ppm's alone; every other kind's name is its highest-priority definition)
 ANFS_RESOLVE_LAYERS=true
 
+# The semver order outdated is read with (lib/anfs/version.sh): ppm sources it first; a test that
+# sources this file alone gets it from the clone beside it
+if ! declare -F anfs_version_cmp >/dev/null; then
+  for _ppm_v in "${BASH_SOURCE[0]%/*}/../../../../../anfs/home/.local/lib/anfs/version.sh" \
+                "${ANFS_LIB_DIR:-$HOME/.local/lib/anfs}/version.sh"; do
+    # shellcheck source=/dev/null
+    if [[ -f "$_ppm_v" ]]; then source "$_ppm_v"; break; fi
+  done
+  unset _ppm_v
+fi
+
 # --- Discovery ---
 
 # Collect "repo/pkg" names into PACKAGES, optionally filtered to specific repos
@@ -600,7 +611,8 @@ _list_about() {
 
 # The state of "repo/pkg" as ppm list says it, into PPM_LS_STATUS, PPM_LS_HAVE (the installed
 # version) and PPM_LS_SRC (the source's): installed (the source's version is the tracker's, or not
-# newer), outdated (the source's is newer), failed (its hooks failed: the next install does it
+# newer), outdated (the source's is newer: lib/anfs/version.sh's semver order, so 0.51.0-dev.3 is
+# below 0.51.0 and above 0.50.0), failed (its hooks failed: the next install does it
 # again), gone (installed, and no source has the package any
 # more: ppm remove takes it away from its tracker) or empty (not installed). ppm upgrade asks the
 # same (its packages are ppm list --status=outdated's rows).
@@ -614,7 +626,7 @@ _list_status() {
   elif _tracker_failed "$PPM_INSTALLED_DIR/$1.yml"; then
     PPM_LS_STATUS=failed
   elif [[ -n "$PPM_LS_SRC" && "$PPM_LS_SRC" != "$PPM_LS_HAVE" && "$PPM_LS_SRC" != "?" \
-        && "$(printf '%s\n%s\n' "$PPM_LS_HAVE" "$PPM_LS_SRC" | sort -V | tail -n1)" == "$PPM_LS_SRC" ]]; then
+        && "$(anfs_version_cmp "$PPM_LS_SRC" "$PPM_LS_HAVE")" == 1 ]]; then
     PPM_LS_STATUS=outdated
   else
     PPM_LS_STATUS=installed
