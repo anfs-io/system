@@ -261,7 +261,8 @@ cli_cmd log "Print the log every tool writes; of one tool when named" \
 cli_cmd rpc "The toolkit's API: JSON requests on stdin, answers on stdout
 
 The toolkit's API: a JSON request per line on stdin, a JSON
-answer per line on stdout (run, stream, yes, version). Only
+answer per line on stdout (run, stream, yes, detach, detached,
+version). Only
 the toolkit's tools, never a shell; a write needs --grant write" \
   --opt "--grant GRANT: read (the default) or write" \
   --opt "--token: The first line must be {\"token\":\"...\"}; the token is the grant (the listener's TCP mode)"
@@ -923,6 +924,9 @@ _tilde() { anfs_display "$1"; }
 #                                          an action's JSON line is {"data":<the object>}
 #   {"run":[...],"yes":true}               the same with -y (before a --, else at the end)
 #   {"version":true}                       {"anfs":"0.2.9","tools":{"ppm":"0.2.5",...}}
+#   {"detach":[[...],[...]],"name":"n"}    {"exit":0,"detached":"n"} at once; the runs go on, in
+#                                          order, outside the request (below: detached runs)
+#   {"detached":"n"}                       {"detached":"n","status":"running|ok|failed",...}
 # A failed run is {"exit":N,"error":"<last stderr line>"}; 77 adds "needs":"terminal" and the
 # command. Anything else is {"error":"..."} and the next line is read.
 #
@@ -1042,18 +1046,20 @@ _rpc_declared_build() {
   mv "$cache.$$" "$cache"
 }
 
-# Run RPC_ARGV and answer. Usage: _rpc_run <stream> <yes>
-_rpc_run() {
-  local stream="$1" yes="$2" tool="${RPC_ARGV[0]:-}" bin read=false rc=0 i declared=false
+# Check RPC_ARGV as a run is checked: the tool, its verb, the grant. Usage: _rpc_check <yes>.
+# Sets RPC_BIN, RPC_ARGS (the argv after the tool, with -y when yes) and RPC_IS_READ; prints the
+# refusal and fails when it is refused.
+_rpc_check() {
+  local yes="$1" tool="${RPC_ARGV[0]:-}" bin read=false i declared=false
   local -a args=("${RPC_ARGV[@]:1}")
   if [[ "$tool" =~ ^[a-z][a-z0-9-]*$ && " anfs $ANFS_TOOLS " != *" $tool "* ]]; then
     _rpc_declared
     [[ -z "${RPC_DECL_READ[$tool]+x}" ]] || declared=true
   fi
   [[ "$tool" =~ ^[a-z]+$ && " anfs $ANFS_TOOLS " == *" $tool "* ]] || $declared ||
-    { _rpc_error "not a toolkit tool: $tool (anfs ${ANFS_TOOLS}, or a package's meta.rpc)"; return 0; }
+    { _rpc_error "not a toolkit tool: $tool (anfs ${ANFS_TOOLS}, or a package's meta.rpc)"; return 1; }
   bin="$ANFS_BIN_DIR/$tool"
-  [[ -x "$bin" && ! -d "$bin" ]] || { _rpc_error "$tool is not installed"; return 0; }
+  [[ -x "$bin" && ! -d "$bin" ]] || { _rpc_error "$tool is not installed"; return 1; }
   if $declared; then
     # Its declared verbs only, as argv[1] (or argv[1] argv[2] for a group's)
     local v1="${args[0]:-}" v2="${args[1]:-}"
@@ -1064,24 +1070,36 @@ _rpc_run() {
     elif [[ -n "$v2" && "${RPC_DECL_WRITE[$tool]}" == *" $v1:$v2 "* ]]; then RPC_VERB="$v1 $v2"
     else
       _rpc_error "refused: $tool ${v1:-(no verb)} is not in its package's meta.rpc"
-      return 0
+      return 1
     fi
   else
     _rpc_verb "$tool" ${args[@]+"${args[@]}"}
-    [[ "$tool $RPC_VERB" != "anfs rpc" ]] || { _rpc_error "refused: anfs rpc"; return 0; }
+    [[ "$tool $RPC_VERB" != "anfs rpc" ]] || { _rpc_error "refused: anfs rpc"; return 1; }
+    # the detached runner's plumbing: only a detach request starts it
+    [[ "$tool $RPC_VERB" != "anfs __detached" ]] || { _rpc_error "refused: anfs __detached"; return 1; }
     [[ -z "$RPC_VERB" || "$RPC_READ" != *" $RPC_VERB "* ]] || read=true
     if [[ "$RPC_VERB" == logs && " ${args[*]} " != *" -f "* && " ${args[*]} " != *" --follow "* ]]; then read=true; fi
     [[ -n "$RPC_VERB" ]] || read=true   # the tool's help
   fi
-  [[ "$RPC_VERB" != implode ]] || { _rpc_error "refused: implode"; return 0; }
+  [[ "$RPC_VERB" != implode ]] || { _rpc_error "refused: implode"; return 1; }
   if ! $read && [[ "$RPC_GRANT" != write ]]; then
     _rpc_error "refused: a write request (${RPC_VERB}) under --grant read"
-    return 0
+    return 1
   fi
   if $yes; then
     for (( i = 0; i < ${#args[@]}; i++ )); do [[ "${args[i]}" != -- ]] || break; done
     args=(${args[@]+"${args[@]:0:i}"} -y ${args[@]+"${args[@]:i}"})
   fi
+  RPC_BIN=$bin RPC_IS_READ=$read
+  RPC_ARGS=(${args[@]+"${args[@]}"})
+}
+
+# Run RPC_ARGV and answer. Usage: _rpc_run <stream> <yes>
+_rpc_run() {
+  local stream="$1" yes="$2" tool="${RPC_ARGV[0]:-}" bin read rc=0
+  _rpc_check "$yes" || return 0
+  bin=$RPC_BIN read=$RPC_IS_READ
+  local -a args=(${RPC_ARGS[@]+"${RPC_ARGS[@]}"})
   _rpc_arr "$tool" ${args[@]+"${args[@]}"}
   local cmd="$REPLY" dir="$RPC_TMP/run" obj
   # --json: a read's list or view; an action's JSON Lines (units/cli/09), streamed or not
@@ -1161,6 +1179,128 @@ _rpc_run() {
   fi
 }
 
+# --- detached runs: {"detach":[[...],...],"name":"..."} ------------------------------------------
+#
+# Commands that must outlive the request that starts them (anfs-zpilh: the ui's Restart, whose
+# `pcm down ui` stops the container that asked): each checked as a run is, and a detach is a write
+# whatever its commands. They run in order, the next only when the one before exited 0, in a
+# process of their own (`anfs __detached`): on Linux a transient unit (systemd-run --user, out of
+# the connection's unit, which systemd stops with everything in it); else, and on macOS, a process
+# group of its own (launchd ends the connection's group). The answer comes at once:
+# {"exit":0,"detached":"<name>"}. {"detached":"<name>"} asks how it went: {"detached":..,
+# "status":"running"}, or "ok" or "failed" with "exit", "ended" (epoch seconds), and for a failure
+# "command" and "error" (the last line of its stderr). Kept in $ANFS_STATE_HOME/rpc/detached/<name>,
+# until the next detach of that name; one of a name at a time.
+RPC_DETACHED_HOME="$ANFS_STATE_HOME/rpc/detached"
+
+# Whether the detached run in $1 (its directory) is still going: no result, and its runner alive
+# (or not yet started: no pid yet, a run of a few seconds ago)
+_rpc_detached_running() {
+  local dir="$1" pid
+  [[ -d "$dir" && ! -f "$dir/result.json" ]] || return 1
+  if [[ -s "$dir/pid" ]]; then
+    pid=$(cat "$dir/pid")
+    kill -0 "$pid" 2>/dev/null
+  else
+    (( $(date +%s) - $(cat "$dir/started" 2>/dev/null || echo 0) < 30 ))
+  fi
+}
+
+# Usage: _rpc_detach <request line> <yes>
+_rpc_detach() {
+  local line="$1" yes="$2" name n i k dir
+  local -a h cmds=()
+  # its tag and length, then the runs that are not arrays, the empty ones, the non-strings in them,
+  # the name's tag (one value each: yq's and/or misread a length inside them)
+  if [[ "$(printf '%s' "$line" | yq -p json -o tsv '[(.detach | tag), (.detach | length),
+      ([.detach[] | select(tag != "!!seq")] | length),
+      ([.detach[] | select(tag == "!!seq") | select((. | length) == 0)] | length),
+      ([.detach[] | select(tag == "!!seq") | .[] | select(tag != "!!str")] | length),
+      ((.name // "") | tag)]' 2>/dev/null)" != $'!!seq\t'[1-9]*$'\t0\t0\t0\t!!str' ]]; then
+    _rpc_error "detach is a non-empty array of runs, each a non-empty array of strings"; return 0
+  fi
+  name=$(printf '%s' "$line" | yq -p json -r '.name // ""')
+  [[ -n "$name" ]] || name="run-$(date +%s)-$$"
+  [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { _rpc_error "name is lowercase letters, digits and -"; return 0; }
+  [[ "$RPC_GRANT" == write ]] || { _rpc_error "refused: a write request (detach) under --grant read"; return 0; }
+  # Every command checked before any starts; each kept as its argv, NUL-separated
+  printf '%s' "$line" | yq -p json -o json -I0 '.detach[]' > "$RPC_TMP/detach" 2>/dev/null
+  n=0
+  while IFS= read -r k; do
+    mapfile -d '' -t RPC_ARGV < <(printf '%s' "$k" | yq -p json -0 '.[]')
+    _rpc_check "$yes" || return 0
+    n=$(( n + 1 ))
+    printf '%s\0' "${RPC_ARGV[0]}" ${RPC_ARGS[@]+"${RPC_ARGS[@]}"} > "$RPC_TMP/detach.$n"
+  done < "$RPC_TMP/detach"
+  dir="$RPC_DETACHED_HOME/$name"
+  if _rpc_detached_running "$dir"; then _rpc_error "$name is running already"; return 0; fi
+  rm -rf "$dir"; mkdir -p "$dir"
+  for (( i = 1; i <= n; i++ )); do mv "$RPC_TMP/detach.$i" "$dir/cmd.$i"; done
+  date +%s > "$dir/started"
+  if [[ -n "${INVOCATION_ID:-}" ]] && command -v systemd-run >/dev/null 2>&1; then
+    systemd-run --user --collect --quiet --unit "anfs-detached-$name-$(date +%s)" \
+      -E PATH -E HOME ${XDG_STATE_HOME:+-E XDG_STATE_HOME} ${ANFS_STATE_HOME:+-E ANFS_STATE_HOME} \
+      "$ANFS_BIN_DIR/anfs" __detached "$dir" >/dev/null 2>&1 ||
+      { rm -rf "$dir"; _rpc_error "could not start $name (systemd-run)"; return 0; }
+  else
+    set -m
+    nohup "$ANFS_BIN_DIR/anfs" __detached "$dir" </dev/null >/dev/null 2>&1 &
+    set +m
+    disown 2>/dev/null || true
+  fi
+  _rpc_str "$name"
+  printf '{"exit":0,"detached":%s}\n' "$REPLY"
+}
+
+# Usage: _rpc_detached_status <name>
+_rpc_detached_status() {
+  local name="$1" dir
+  [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { _rpc_error "name is lowercase letters, digits and -"; return 0; }
+  dir="$RPC_DETACHED_HOME/$name"
+  [[ -d "$dir" ]] || { _rpc_error "no detached run $name"; return 0; }
+  _rpc_str "$name"
+  if [[ -f "$dir/result.json" ]]; then
+    printf '{"detached":%s,%s\n' "$REPLY" "$(cat "$dir/result.json")"
+  elif _rpc_detached_running "$dir"; then
+    printf '{"detached":%s,"status":"running"}\n' "$REPLY"
+  else
+    printf '{"detached":%s,"status":"failed","error":"it ended without a result"}\n' "$REPLY"
+  fi
+}
+
+# The runner (plumbing, never through anfs rpc): the commands in $1/cmd.N in order, until one
+# fails; each one's stdout and stderr in $1/log, its stderr's last line the failure's error
+cmd___detached() {
+  local dir="$1" i=1 rc=0 last="" cmd=""
+  local -a argv
+  [[ -d "$dir" ]] || cli_usage_err "no such directory: $dir"
+  trap '' HUP
+  echo "$$" > "$dir/pid"
+  export ANFS_RPC=1 NO_COLOR=1
+  while [[ -f "$dir/cmd.$i" ]]; do
+    mapfile -d '' -t argv < "$dir/cmd.$i"
+    printf '$ %s\n' "${argv[*]}" >> "$dir/log"
+    rc=0
+    "$ANFS_BIN_DIR/${argv[0]}" "${argv[@]:1}" </dev/null >>"$dir/log" 2>"$dir/err" || rc=$?
+    cat "$dir/err" >> "$dir/log"
+    if [[ $rc != 0 ]]; then
+      last=$(grep -v '^[[:space:]]*$' "$dir/err" | tail -n 1 | sed $'s/\e\\[[0-9;]*m//g') || true
+      _rpc_arr "${argv[@]}"; cmd=$REPLY
+      break
+    fi
+    i=$(( i + 1 ))
+  done
+  if [[ $rc == 0 ]]; then
+    printf '"status":"ok","exit":0,"ended":%s}\n' "$(date +%s)" > "$dir/result.json.$$"
+  else
+    _rpc_str "$last"
+    printf '"status":"failed","exit":%d,"ended":%s,"command":%s,"error":%s}\n' \
+      "$rc" "$(date +%s)" "$cmd" "$REPLY" > "$dir/result.json.$$"
+  fi
+  mv "$dir/result.json.$$" "$dir/result.json"
+  rm -f "$dir/err"
+}
+
 _rpc_version() {
   local t v out=""
   [[ -n "$CLI_VERSION" ]] || cli_package_version
@@ -1186,24 +1326,28 @@ _rpc_token() {
 _rpc_request() {
   local f="$RPC_TMP/req" n i
   local -a h
-  if ! printf '%s' "$1" | yq -p json -o yaml -0 'tag, ((.run | tag) // ""), (.stream // false), (.yes // false), (.version // false), (.run[]? | (tag, .))' > "$f" 2>/dev/null; then
+  if ! printf '%s' "$1" | yq -p json -o yaml -0 'tag, ((.run | tag) // ""), (.stream // false), (.yes // false), (.version // false), ((.detach | tag) // ""), ((.detached | tag) // ""), (.detached // ""), (.run[]? | (tag, .))' > "$f" 2>/dev/null; then
     _rpc_error "not a JSON request"; return 0
   fi
   mapfile -d '' -t h < "$f"
   [[ "${h[0]:-}" == '!!map' ]] || { _rpc_error "a request is a JSON object"; return 0; }
   if [[ "${h[1]}" == '!!seq' ]]; then
-    n=$(( (${#h[@]} - 5) / 2 ))
+    n=$(( (${#h[@]} - 8) / 2 ))
     (( n > 0 )) || { _rpc_error "run is a non-empty array of strings"; return 0; }
     RPC_ARGV=()
     for (( i = 0; i < n; i++ )); do
-      [[ "${h[5 + i]}" == '!!str' ]] || { _rpc_error "run is a non-empty array of strings"; return 0; }
-      RPC_ARGV+=("${h[5 + n + i]}")
+      [[ "${h[8 + i]}" == '!!str' ]] || { _rpc_error "run is a non-empty array of strings"; return 0; }
+      RPC_ARGV+=("${h[8 + n + i]}")
     done
     _rpc_run "$([[ ${h[2]} == true ]] && echo true || echo false)" "$([[ ${h[3]} == true ]] && echo true || echo false)"
   elif [[ -n "${h[1]}" && "${h[1]}" != '!!null' ]]; then
     _rpc_error "run is a non-empty array of strings"
+  elif [[ -n "${h[5]}" && "${h[5]}" != '!!null' ]]; then
+    _rpc_detach "$1" "$([[ ${h[3]} == true ]] && echo true || echo false)"
+  elif [[ "${h[6]}" == '!!str' ]]; then _rpc_detached_status "${h[7]}"
+  elif [[ -n "${h[6]}" && "${h[6]}" != '!!null' ]]; then _rpc_error "detached is a run's name"
   elif [[ "${h[4]}" == true ]]; then _rpc_version
-  else _rpc_error "unknown request (run or version)"
+  else _rpc_error "unknown request (run, detach, detached or version)"
   fi
 }
 

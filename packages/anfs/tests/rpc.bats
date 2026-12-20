@@ -206,7 +206,7 @@ gone() {
 @test "watch is gone (agents/03: the ui reads the bus): an unknown request, and the next is answered" {
   run rpc <<<'{"watch":true}
 {"version":true}'
-  [ "${lines[0]}" = '{"error":"unknown request (run or version)"}' ]
+  [ "${lines[0]}" = '{"error":"unknown request (run, detach, detached or version)"}' ]
   [[ "${lines[1]}" == '{"anfs":'* ]]
 }
 
@@ -280,7 +280,7 @@ tokens() {
   # only the first line: a later one is a request, and not one rpc knows
   run rpc <<<'{"run":["ppm","path","x"]}
 {"token":"anything"}'
-  [ "${lines[1]}" = '{"error":"unknown request (run or version)"}' ]
+  [ "${lines[1]}" = '{"error":"unknown request (run, detach, detached or version)"}' ]
 }
 
 @test "a group's list is a read: wsm skill list (skill is a group), not a write" {
@@ -389,4 +389,79 @@ SH
 @test "a 77 names the request's command, without the --json the API added" {
   run rpc --grant write <<<'{"run":["ppm","remove","x"],"stream":true}'
   [ "${lines[${#lines[@]}-1]}" = '{"exit":77,"needs":"terminal","command":["ppm","remove","x"]}' ]
+}
+
+# anfs-zpilh: the ui's Restart (pcm down ui, then pcm up ui) stops the container that asked
+detached_wait() {
+  local i
+  for (( i = 0; i < 100; i++ )); do
+    run rpc <<<"{\"detached\":\"$1\"}"
+    [[ "$output" == *'"status":"running"'* ]] || return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+@test "detach: answered at once; the runs go on in order, with -y, outside the request; detached says how it went" {
+  unset INVOCATION_ID
+  run rpc --grant write <<<'{"detach":[["ppm","install","a"],["ppm","show","b"]],"name":"t1","yes":true}'
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"exit":0,"detached":"t1"}' ]
+  detached_wait t1
+  [[ "$output" == '{"detached":"t1","status":"ok","exit":0,"ended":'*'}' ]]
+  [ "$(cat "$ARGS")" = a ]
+  dir="$HOME/.local/state/anfs/rpc/detached/t1"
+  grep -qx '$ ppm install a -y' "$dir/log"
+  grep -qx '<b>' "$dir/log"
+}
+
+@test "detach: a failure stops the rest, and says which command and its last stderr line" {
+  unset INVOCATION_ID
+  run rpc --grant write <<<'{"detach":[["ppm","fail"],["ppm","install","never"]],"name":"t2"}'
+  [ "$output" = '{"exit":0,"detached":"t2"}' ]
+  detached_wait t2
+  [[ "$output" == '{"detached":"t2","status":"failed","exit":3,"ended":'*',"command":["ppm","fail"],"error":"the last line"}' ]]
+  [ ! -f "$ARGS" ]
+}
+
+@test "detach: the runner outlives its request (own process group) and one of a name runs at a time" {
+  unset INVOCATION_ID
+  cat > "$BIN/pcm" <<SH
+#!/usr/bin/env bash
+echo "\$\$" > "$BATS_TEST_TMPDIR/pcm.pid"
+sleep 2
+echo done
+SH
+  chmod +x "$BIN/pcm"
+  run rpc --grant write <<<'{"detach":[["pcm","down","ui"]],"name":"t3"}'
+  [ "$output" = '{"exit":0,"detached":"t3"}' ]
+  run rpc --grant write <<<'{"detach":[["pcm","down","ui"]],"name":"t3"}'
+  [ "$output" = '{"error":"t3 is running already"}' ]
+  for (( i = 0; i < 50; i++ )); do [[ -s "$BATS_TEST_TMPDIR/pcm.pid" ]] && break; sleep 0.1; done
+  runner=$(cat "$HOME/.local/state/anfs/rpc/detached/t3/pid")
+  [ "$(ps -o pgid= -p "$runner" | tr -d ' ')" = "$runner" ]
+  detached_wait t3
+  [[ "$output" == *'"status":"ok"'* ]]
+}
+
+@test "detach: a write under either grant, every command checked before any starts, the runner never through rpc" {
+  run rpc <<<'{"detach":[["ppm","list"]],"name":"r"}'
+  [ "$output" = '{"error":"refused: a write request (detach) under --grant read"}' ]
+  run rpc --grant write <<<'{"detach":[["ppm","install","a"],["ppm","implode"]],"name":"r"}'
+  [ "$output" = '{"error":"refused: implode"}' ]
+  [ ! -e "$HOME/.local/state/anfs/rpc/detached/r" ]
+  run rpc --grant write <<<'{"detach":[["sh","-c","x"]]}'
+  [[ "$output" == '{"error":"not a toolkit tool: sh '* ]]
+  run rpc --grant write <<<'{"run":["anfs","__detached","/tmp"]}'
+  [ "$output" = '{"error":"refused: anfs __detached"}' ]
+  run rpc --grant write <<<'{"detach":[]}'
+  [ "$output" = '{"error":"detach is a non-empty array of runs, each a non-empty array of strings"}' ]
+  run rpc --grant write <<<'{"detach":[["ppm",1]]}'
+  [ "$output" = '{"error":"detach is a non-empty array of runs, each a non-empty array of strings"}' ]
+  run rpc --grant write <<<'{"detach":[["ppm","list"]],"name":"../x"}'
+  [ "$output" = '{"error":"name is lowercase letters, digits and -"}' ]
+  run rpc <<<'{"detached":"nothing"}'
+  [ "$output" = '{"error":"no detached run nothing"}' ]
+  run rpc <<<'{"detached":["x"]}'
+  [ "$output" = '{"error":"detached is a run'"'"'s name"}' ]
 }

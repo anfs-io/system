@@ -1468,6 +1468,8 @@ the caller's `container.yml` (`toolkit: read|write`, pcm above).
 | `{"run":[...],"stream":true}` | `{"out":"<line>"}` per line of stdout and stderr, then `{"exit":N}`; an action's JSON line is `{"data":<the object>}` |
 | `{"run":[...],"yes":true}` | the same with `-y` (before a `--`, else last) |
 | `{"version":true}` | `{"anfs":"0.2.9","tools":{"ppm":"0.2.5",...}}`, the installed tools |
+| `{"detach":[[...],[...]],"name":"ui-restart","yes":true}` | `{"exit":0,"detached":"ui-restart"}` at once; the runs go on outside the request (below) |
+| `{"detached":"ui-restart"}` | `{"detached":"ui-restart","status":"running"}`, or `"ok"`/`"failed"` with `"exit"`, `"ended"` (epoch seconds), and a failure's `"command"` and `"error"` |
 | anything else | `{"error":"..."}`; the next line is still read |
 
 - **Only the toolkit's tools**: `run[0]` is `anfs` or one of `ANFS_TOOLS`, run from
@@ -1498,6 +1500,14 @@ the caller's `container.yml` (`toolkit: read|write`, pcm above).
   `ANFS_RPC` there is never a terminal), answers
   `{"exit":77,"needs":"terminal","command":[...],"error":"..."}`, for a UI to say "run this in a
   terminal". The command is the request's, without the `--json` the API added.
+- **Detached runs** (anfs-zpilh: anfs-ui's Restart, whose `pcm down ui` stops the container that
+  asked): `detach` is a list of runs, each checked as a `run` is (before any starts) and a write
+  whatever its verbs. They run in order, each only when the one before exited 0, with stdin
+  `/dev/null`, `ANFS_RPC=1` and no timeout, in `anfs __detached` (plumbing; refused through rpc):
+  on Linux a transient unit (`systemd-run --user`) when the request came through the listener's
+  unit, else a process group of its own, so they outlive the connection. `name` (lowercase,
+  digits, `-`; else one is made) keeps the record in `$ANFS_STATE_HOME/rpc/detached/<name>/` (each
+  command's output in `log`) until the next detach of that name; one of a name runs at a time.
 
 ### The listener (lib/anfs/listener.sh)
 

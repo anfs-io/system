@@ -16,6 +16,7 @@ require_relative "views/markdown"
 require_relative "views/failure"
 require_relative "views/plugin_nav"
 require_relative "views/rail"
+require_relative "views/stale_banner"
 require_relative "views/layout"
 require_relative "views/phone"
 require_relative "views/notice"
@@ -64,6 +65,8 @@ class App < Roda
   # Whether app.rb and lib/ on disk are still what this process started with: if not, every page
   # says to restart it (the views reload; those do not)
   opts[:stale] = Anfs::Stale.new
+  # The banner's Restart (anfs-zpilh): pcm down ui, then pcm up ui, detached on the host
+  opts[:restart] = Anfs::Restart.new
   # The Resource hub (anfs-nqwgb 6): core's docs as installed (compose.yml mounts them read-only),
   # their pages' links to the source's origin from the Sources row
   opts[:resources] = Anfs::Resources.new(store: opts[:store])
@@ -181,6 +184,16 @@ class App < Roda
     r.public
 
     r.root { page("Home", "overview") }
+    # The stale banner's Restart (anfs-zpilh): POST starts it; GET is the page's poll, this process
+    # and the restart's status, until another process answers
+    r.is "restart" do
+      r.post { restart! }
+      r.get do
+        response["content-type"] = "application/json"
+        response["cache-control"] = "no-store"
+        JSON.generate(opts[:restart].to_h)
+      end
+    end
     r.get("system") { page("System", "system") }
 
     r.get "stream" do
@@ -439,7 +452,32 @@ class App < Roda
     content_security_policy.add_style_src(:self, [:nonce, nonce])
     content_security_policy.add_script_src(:self, [:nonce, nonce]) # the import map (Anfs::Assets)
     Views::Layout.new(title:, show:, nonce:, content:, bus:, nav: plugin_nav, query: request.query_string,
-                      stale: opts[:stale]&.message, stream:, hub: resources.contents)
+                      stale: stale_banner, stream:, hub: resources.contents)
+  end
+
+  # The stale banner: Anfs::Stale's message, the restart's state, its button for a viewer who may act
+  def stale_banner
+    message = opts[:stale]&.message
+    restart = opts[:restart]
+    state = restart&.state
+    return unless message || state
+
+    Views::StaleBanner.new(message:, restart: state, offer: !message.nil? && restart_offered?, boot: restart&.boot)
+  end
+
+  def restart_offered? = opts[:restart]&.available? && may_act?
+
+  # POST /restart: as a row's action is guarded (local or remote actions allowed, same origin, the
+  # CSRF token), and only while the banner offers it; answered with the page refreshed, which shows
+  # "Restarting…" (or why it could not start)
+  def restart!
+    refuse(403) unless may_act? && same_origin?
+    check_csrf!
+    refuse(422) unless opts[:stale]&.message && restart_offered?
+
+    opts[:restart].start
+    response["content-type"] = TURBO_STREAM
+    EventStream::REFRESH
   end
 
   def plugin_nav = Views::PluginNav.new(plugins:, path: request.path)

@@ -58,7 +58,7 @@ module Views
 
     # nav: the plugins' places and assets (PluginNav); bus: the bus's state (its dot in the top bar);
     # query: the page's query string, which its event stream renders with (a list's page and filter);
-    # stale: what to say when the code on disk is not what is running (Anfs::Stale), else nil; stream:
+    # stale: the banner (StaleBanner: the code on disk is not what is running, its Restart), else nil; stream:
     # false, no event stream (a page nothing changes: the Resource hub's); hub: the Resource hub's
     # sections (the rail's children of it)
     def initialize(title:, show:, nonce:, content:, nav: PluginNav.new, bus: nil, query: "", stale: nil, stream: true, # rubocop:disable Metrics/ParameterLists
@@ -175,13 +175,9 @@ module Views
   class Layout
     private
 
-    # The code on disk is not what is running (Anfs::Stale): the restart it needs
+    # The code on disk is not what is running (Anfs::Stale): the restart it needs (StaleBanner)
     def stale_banner
-      return unless @stale
-
-      div(role: "status", class: "stale bg-warning text-warning-foreground") do
-        p(class: "mx-auto max-w-[1400px] px-4 py-2 text-sm font-medium sm:px-6") { @stale }
-      end
+      render @stale if @stale
     end
 
     def places
