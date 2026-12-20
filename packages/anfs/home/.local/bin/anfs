@@ -134,7 +134,9 @@ is cloned and updated too, but a bare name never reaches what it defines
 (nor installs its package layers): only its full name, <alias>/<name>." \
   --opt "--top: Before your other sources (highest priority)" \
   --opt "--inactive: Listed with active: false (reached only by full name)" \
-  --example "anfs src add --inactive git@github.com:lgat-io/anfs lgat" --arg "url" --arg "[alias]"
+  --opt "--ref REF: Follow a tag or a branch (ref: REF; src update checks it out)" \
+  --example "anfs src add --inactive git@github.com:lgat-io/anfs lgat" \
+  --example "anfs src add --ref v0.50.0 https://github.com/anfs-io/system core" --arg "url" --arg "[alias]"
 cli_cmd "src remove" "Take a source off your list" --alias rm \
   --opt "-y --yes: Do not ask before taking it off" --arg "source"
 cli_cmd "src set-url" "Give a source of your list another URL; its place stays
@@ -146,6 +148,19 @@ directory is linked, as src add links one. An old-format user.list is
 refused (convert it first); a source only system.yml lists is not
 edited (src add lists it in yours)." \
   --example "anfs src set-url rjayroach git@github.com:rjayroach/anfs.git" --arg "source" --arg "url"
+cli_cmd "src set-ref" "Make a source follow a tag or a branch (--unset: its default branch)
+
+The ref a source follows: a tag (src update fetches the tags, pruning
+those its remote deleted, and checks it out detached at it) or a branch
+(checked out, tracking origin's, and pulled as any branch is). Written
+in your list, in one write; checked out by the next src update. A
+source only system.yml lists gets a ref-only entry in yours
+(<alias>: {ref: REF}), keeping its place. --unset takes the ref off:
+the next src update puts the source back on its default branch.
+src list's BRANCH shows the tag a source is at, src show its ref." \
+  --opt "--unset: Follow no ref: the source's default branch, as before" \
+  --example "anfs src set-ref core v0.50.0" --example "anfs src set-ref --unset core" \
+  --arg "source" --arg "[ref]"
 cli_cmd "src rename" "Give a source another alias; everything about it follows
 
 The clone moves (sources/<old> to sources/<new>; one already moved by
@@ -168,7 +183,10 @@ when that applies cleanly, else left as it is, its commits named,
 with how to keep them (nothing in anfs resets a source). A source
 with uncommitted changes is skipped. It ends with a line per source
 that has unpushed commits (core: 3 unpushed). Local paths are
-linked, never pulled. A source aliased user (an old host's: there
+linked, never pulled. A source with a ref (src set-ref) is brought to
+it: the tags fetched (those its remote deleted pruned), a tag checked
+out detached at it, a branch tracking origin's; one with none is on its
+default branch when it was left detached. A source aliased user (an old host's: there
 is no user alias) is then renamed to its name, as src rename does" --arg "[source...]" \
   --example "anfs src update core"
 cli_cmd "src push" "Push the current branch of each source to its upstream
@@ -532,6 +550,7 @@ cmd_src_add() {
   local -a o=()
   ! ${CLI_OPT[top]:-false} || o+=(--top)
   ! ${CLI_OPT[inactive]:-false} || o+=(--inactive)
+  [[ -z "${CLI_OPT[ref]:-}" ]] || o+=(--ref "${CLI_OPT[ref]}")
   gitsrc_add ${o[@]+"${o[@]}"} "$@"
 }
 cmd_src_remove() {
@@ -539,6 +558,15 @@ cmd_src_remove() {
   gitsrc_remove "$@"
 }
 cmd_src_set_url() { gitsrc_set_url "$@"; }
+cmd_src_set_ref() {
+  if ${CLI_OPT[unset]:-false}; then
+    [[ $# -eq 1 ]] || anfs_fail 64 "src set-ref --unset takes the source alone (usage: anfs src set-ref --unset <source>)"
+    gitsrc_set_ref --unset "$1"
+  else
+    [[ $# -eq 2 ]] || anfs_fail 64 "src set-ref needs a tag or a branch (usage: anfs src set-ref <source> <ref>; --unset <source> takes it off)"
+    gitsrc_set_ref "$@"
+  fi
+}
 cmd_src_ssh()    { gitsrc_ssh "$@"; }
 # rename.sh and what it needs: the linker, atomic writes and the run locks, the skills folders
 _rename_libs() {
@@ -1309,7 +1337,7 @@ cmd___detached() {
 }
 
 _rpc_version() {
-  local t v out=""
+  local t v out="" release=null line
   [[ -n "$CLI_VERSION" ]] || cli_package_version
   for t in $ANFS_TOOLS; do
     [[ -x "$ANFS_BIN_DIR/$t" ]] || continue
@@ -1317,8 +1345,23 @@ _rpc_version() {
     _rpc_str "${v##* }"
     out+=",\"$t\":$REPLY"
   done
+  # anfsd (core/anfsd's pinned binary, or a build: "dev"), when installed
+  if [[ -x "$ANFS_BIN_DIR/anfsd" ]] && v=$("$ANFS_BIN_DIR/anfsd" version </dev/null 2>/dev/null) && [[ -n "$v" ]]; then
+    _rpc_str "${v##* }"
+    out+=",\"anfsd\":$REPLY"
+  fi
+  # anfs's release (core's release.yml, anfs-lje1i): 0.50.0, or 0.51.0-dev.N on main
+  if [[ -f "$ANFS_SOURCES_HOME/core/release.yml" ]]; then
+    while IFS= read -r line; do
+      [[ "$line" == version:* ]] || continue
+      line="${line#version:}"
+      _rpc_str "${line//[ \"\']/}"
+      release="$REPLY"
+      break
+    done < "$ANFS_SOURCES_HOME/core/release.yml"
+  fi
   _rpc_str "${CLI_VERSION:-unknown}"
-  printf '{"anfs":%s,"tools":{%s}}\n' "$REPLY" "${out#,}"
+  printf '{"anfs":%s,"release":%s,"tools":{%s}}\n' "$REPLY" "$release" "${out#,}"
 }
 
 # The token of a {"token":"..."} line (a map whose only key is token, a string); fails otherwise

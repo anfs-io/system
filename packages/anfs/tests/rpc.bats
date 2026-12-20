@@ -101,9 +101,14 @@ rpc() { "$ANFS" rpc "$@"; }
   [ "$output" = '{"exit":0,"data":[{"name":"core/a b","v":1}]}' ]
 }
 
-@test "version: anfs's and each installed tool's" {
+@test "version: anfs's, the release's (core's release.yml; null without one) and each installed tool's" {
   run rpc <<<'{"version":true}'
-  [[ "$output" =~ ^\{\"anfs\":\"[0-9.]+\",\"tools\":\{\"ppm\":\"0.2.5\"\}\}$ ]]
+  [[ "$output" =~ ^\{\"anfs\":\"[0-9a-z.-]+\",\"release\":null,\"tools\":\{\"ppm\":\"0.2.5\"\}\}$ ]]
+  mkdir -p "$HOME/.local/share/anfs/sources/core"
+  printf '# the release\nversion: 0.51.0-dev.3\n' > "$HOME/.local/share/anfs/sources/core/release.yml"
+  printf '#!/bin/sh\necho v0.50.0\n' > "$BIN/anfsd"; chmod +x "$BIN/anfsd"
+  run rpc <<<'{"version":true}'
+  [[ "$output" =~ ^\{\"anfs\":\"[0-9a-z.-]+\",\"release\":\"0.51.0-dev.3\",\"tools\":\{\"ppm\":\"0.2.5\",\"anfsd\":\"v0.50.0\"\}\}$ ]]
 }
 
 @test "refused: not a toolkit tool, a path, implode, rpc; each answer is an error and the next line works" {

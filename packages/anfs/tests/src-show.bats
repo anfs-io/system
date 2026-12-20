@@ -85,14 +85,14 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
   [ -z "$(git -C "$SOURCES/a" status --porcelain)" ]
 }
 
-@test "src list --json: the old keys kept, and branch, behind, upstream, fetched, path" {
+@test "src list --json: the old keys kept, and branch, behind, upstream, fetched, path, ref" {
   source_of a
   mkdir -p "$SOURCES/a/skills"
   upstream_commits a 1
   run json src list --fetch
   [ "$status" -eq 0 ]
   run yq -p json -r '.[0] | to_entries | map(.key) | join(" ")' <<< "$output"
-  [ "$output" = "source status branch ahead behind fetched_ago active url list provides upstream fetched path" ]
+  [ "$output" = "source status branch ahead behind fetched_ago active url list provides upstream fetched path ref" ]
   run json src list
   [ "$(lkey a status)" = clean ]
   [ "$(lkey a ahead)" = 0 ]

@@ -31,6 +31,7 @@
 #     rjayroach: {url: git@github.com:rjayroach/anfs}
 #     lgat:      {url: git@github.com:lgat-io/anfs, active: false}
 #     mine:      {url: ~/dev/mine}
+#     core:      {url: https://github.com/anfs-io/system, ref: v0.50.0}
 #
 # The key is the source's alias, url a git URL or a local path. An inactive source (active: false)
 # is cloned and updated like the rest, but its definitions are reachable only by their full name
@@ -38,6 +39,13 @@
 # on the host either (resolve.sh). A <name>.yml that is not there yet is read from the old <name>.list
 # beside it (one "<git-url-or-path> [alias]" per line, every source active), so a host keeps
 # working until its lists are converted; it is never written (gitsrc_list_writable).
+#
+# ref: (optional) is a tag or a branch the source follows (anfs-lje1i: a host on anfs's stable
+# release, `ref: v0.50.0`): `src update` fetches the tags (pruning the ones the remote deleted) and
+# checks a tag out detached at it, a branch tracking origin's. None: the clone's branch, as always
+# (a clone left detached by a ref taken off goes back to its default branch). An entry of your
+# list with a ref and no url is a ref for the system list's source of that alias, which keeps its
+# place (`anfs src set-ref core v0.50.0` on a source only system.yml lists writes one).
 
 # One clone at one path (repo.sh), from the directory this file really lives in: its link resolved,
 # so a pull that brings repo.sh works before core/anfs is installed again
@@ -128,14 +136,16 @@ gitsrc_parse_line() {
   [[ -n "$GITSRC_LINE_NAME" ]]
 }
 
-# The entries of list <file>, in its order, into GITSRC_E_NAMES, GITSRC_E_URLS and
-# GITSRC_E_ACTIVE (true or false); none when there is no such file. YAML through yq, the old
+# The entries of list <file>, in its order, into GITSRC_E_NAMES, GITSRC_E_URLS, GITSRC_E_ACTIVE
+# (true or false) and GITSRC_E_REFS (the ref, empty: none); an entry with a ref and no url (a ref
+# for another list's source) into GITSRC_E_OVR_NAMES and GITSRC_E_OVR_REFS; none when there is no
+# such file. YAML through yq, the old
 # format line by line. What a file held is kept with what it read to, so a process that reads
 # the lists again and again (every lookup collects) runs yq once per list until one changes.
 declare -gA _GITSRC_MEMO_TEXT=() _GITSRC_MEMO_ROWS=()
 gitsrc_read_list() {
-  local file="$1" text="" rows="" line name url inactive
-  GITSRC_E_NAMES=() GITSRC_E_URLS=() GITSRC_E_ACTIVE=()
+  local file="$1" text="" rows="" line name url inactive ref
+  GITSRC_E_NAMES=() GITSRC_E_URLS=() GITSRC_E_ACTIVE=() GITSRC_E_REFS=() GITSRC_E_OVR_NAMES=() GITSRC_E_OVR_REFS=()
   [[ -n "$file" && -f "$file" ]] || return 0
   IFS= read -r -d '' text < "$file" || true
   if [[ -n "${_GITSRC_MEMO_TEXT[$file]+x}" && "${_GITSRC_MEMO_TEXT[$file]}" == "$text" ]]; then
@@ -143,37 +153,46 @@ gitsrc_read_list() {
   elif gitsrc_list_old "$file"; then
     while IFS= read -r line || [[ -n "$line" ]]; do
       gitsrc_parse_line "$line" || continue
-      rows+="$GITSRC_LINE_NAME"$'\t'false$'\t'"$GITSRC_LINE_URL"$'\n'
+      rows+="$GITSRC_LINE_NAME"$'\t'false$'\t'=$'\t'"$GITSRC_LINE_URL"$'\n'
     done <<< "$text"
   elif [[ "$text" == *sources:* ]]; then
     if ! rows=$(yq -p yaml -o yaml -r '(.sources // {}) | to_entries | .[]
-        | [.key, (.value.active == false), (.value.url // "" | tostring)] | @tsv' "$file" 2>/dev/null); then
+        | [.key, (.value.active == false), "=" + (.value.ref // "" | tostring), (.value.url // "" | tostring)] | @tsv' "$file" 2>/dev/null); then
       _gitsrc_warn "$file is not a source list (sources: {<alias>: {url: <git url or path>}}); ignoring it"
       rows=""
     fi
     [[ -z "$rows" ]] || rows+=$'\n'
   fi
   _GITSRC_MEMO_TEXT[$file]="$text" _GITSRC_MEMO_ROWS[$file]="$rows"
-  # the url last: an empty field between tabs would be lost (a tab is IFS whitespace)
-  while IFS=$'\t' read -r name inactive url; do
+  # the url last and the ref behind "=": an empty field between tabs would be lost (a tab is IFS
+  # whitespace)
+  while IFS=$'\t' read -r name inactive ref url; do
     [[ -n "$name" ]] || continue
+    ref="${ref#=}"
+    if [[ -z "$url" && -n "$ref" ]]; then GITSRC_E_OVR_NAMES+=("$name") GITSRC_E_OVR_REFS+=("$ref"); continue; fi
     if [[ -z "$url" ]]; then _gitsrc_warn "$file: source '$name' has no url; ignoring it"; continue; fi
-    GITSRC_E_NAMES+=("$name") GITSRC_E_URLS+=("$url")
+    GITSRC_E_NAMES+=("$name") GITSRC_E_URLS+=("$url") GITSRC_E_REFS+=("$ref")
     if [[ "$inactive" == true ]]; then GITSRC_E_ACTIVE+=(false); else GITSRC_E_ACTIVE+=(true); fi
   done <<< "$rows"
 }
 
-# Read both lists into GITSRC_URLS, GITSRC_NAMES and GITSRC_ACTIVE (array order is priority
-# order). User entries come first; an alias declared in both lists is taken from the user list,
-# its active: too.
+# Read both lists into GITSRC_URLS, GITSRC_NAMES, GITSRC_ACTIVE and GITSRC_REFS (array order is
+# priority order). User entries come first; an alias declared in both lists is taken from the
+# user list, its active: and ref: too. A ref-only entry of the user list (no url) gives the system
+# list's source of its alias that ref, in its place; one for no such source is a warning.
 gitsrc_collect() {
   GITSRC_URLS=()
   GITSRC_NAMES=()
   GITSRC_ACTIVE=()
+  GITSRC_REFS=()
 
-  local seen=" " file j
+  local seen=" " file j k ref
+  local -A ovr=()
   for file in "$(gitsrc_user_list_read)" "$(gitsrc_system_list_read)"; do
     gitsrc_read_list "$file"
+    for k in ${GITSRC_E_OVR_NAMES[@]+"${!GITSRC_E_OVR_NAMES[@]}"}; do
+      [[ -n "${ovr[${GITSRC_E_OVR_NAMES[$k]}]+x}" ]] || ovr[${GITSRC_E_OVR_NAMES[$k]}]="${GITSRC_E_OVR_REFS[$k]}"
+    done
     for j in "${!GITSRC_E_NAMES[@]}"; do
       # Dedup by alias; the first occurrence (user list) wins
       [[ "$seen" == *" ${GITSRC_E_NAMES[$j]} "* ]] && continue
@@ -181,8 +200,28 @@ gitsrc_collect() {
       GITSRC_URLS+=("${GITSRC_E_URLS[$j]}")
       GITSRC_NAMES+=("${GITSRC_E_NAMES[$j]}")
       GITSRC_ACTIVE+=("${GITSRC_E_ACTIVE[$j]}")
-      gitsrc_debug "Source: ${GITSRC_E_URLS[$j]} -> ${GITSRC_E_NAMES[$j]} (active: ${GITSRC_E_ACTIVE[$j]})"
+      ref="${GITSRC_E_REFS[$j]}"
+      if [[ -n "${ovr[${GITSRC_E_NAMES[$j]}]+x}" ]]; then
+        ref="${ovr[${GITSRC_E_NAMES[$j]}]}"
+        unset "ovr[${GITSRC_E_NAMES[$j]}]"
+      fi
+      GITSRC_REFS+=("$ref")
+      gitsrc_debug "Source: ${GITSRC_E_URLS[$j]} -> ${GITSRC_E_NAMES[$j]} (active: ${GITSRC_E_ACTIVE[$j]}${ref:+, ref: $ref})"
     done
+  done
+  for k in "${!ovr[@]}"; do
+    _gitsrc_warn "$(gitsrc_user_list_read): source '$k' has a ref and no url, and no other list has it; ignoring it"
+  done
+}
+
+# The ref collected source <alias> follows, into REPLY (empty: none, or no such source)
+gitsrc_ref() {
+  local i
+  REPLY=""
+  for i in "${!GITSRC_NAMES[@]}"; do
+    [[ "${GITSRC_NAMES[$i]}" == "$1" ]] || continue
+    REPLY="${GITSRC_REFS[$i]:-}"
+    return 0
   done
 }
 
@@ -269,13 +308,28 @@ _gitsrc_iso() {
 # (URL: the clone's origin when cloned, since `src ssh` switches it and the list's URL is only used
 # for the first clone; the link's target when linked, as it is never pulled; else the list's),
 # LINK (the link's target; empty: not a link), STATE (anfs_repo_status's word) and repo.sh's
-# ANFS_REPO_* for a clone (anfs_repo_state), FETCHED (epoch) and FETCHED_AGO (from <now>)
+# ANFS_REPO_* for a clone (anfs_repo_state), FETCHED (epoch) and FETCHED_AGO (from <now>), REF
+# (the ref it follows: gitsrc_ref; empty none) and TAG (the tag a detached HEAD is at, empty: on
+# a branch, or at no tag). A detached HEAD at a tag shows that tag as its branch, and when it is
+# its ref it is no "no upstream": a tag has none, and the source is where its list says.
 gitsrc_facts() {
   local name="$1" listurl="$2" now="$3"
   gitsrc_dir_reply "$name"
   GITSRC_S_PATH="$REPLY" GITSRC_S_URL="$listurl" GITSRC_S_LINK="" GITSRC_S_FETCHED="" GITSRC_S_FETCHED_AGO=""
+  GITSRC_S_TAG=""
+  gitsrc_ref "$name"; GITSRC_S_REF="$REPLY"
   [[ ! -L "$GITSRC_S_PATH" ]] || GITSRC_S_LINK=$(readlink "$GITSRC_S_PATH")
   if anfs_repo_state "$GITSRC_S_PATH"; then
+    if [[ -z "$ANFS_REPO_BRANCH" ]]; then
+      GITSRC_S_TAG=$(git -C "$GITSRC_S_PATH" describe --tags --exact-match HEAD 2>/dev/null) || GITSRC_S_TAG=""
+      if [[ -n "$GITSRC_S_REF" ]] && git -C "$GITSRC_S_PATH" show-ref -q --verify "refs/tags/$GITSRC_S_REF" 2>/dev/null &&
+         [[ "$(git -C "$GITSRC_S_PATH" rev-parse -q --verify "refs/tags/$GITSRC_S_REF^{commit}")" == "$(git -C "$GITSRC_S_PATH" rev-parse -q --verify HEAD)" ]]; then
+        GITSRC_S_TAG="$GITSRC_S_REF"
+        ANFS_REPO_STATE="${ANFS_REPO_STATE/, no upstream/}"
+        [[ "$ANFS_REPO_STATE" != "no upstream" ]] || ANFS_REPO_STATE=clean
+      fi
+      ANFS_REPO_BRANCH="$GITSRC_S_TAG"
+    fi
     GITSRC_S_STATE="$ANFS_REPO_STATE"
     if [[ -n "$GITSRC_S_LINK" ]]; then
       GITSRC_S_URL="$GITSRC_S_LINK"   # a linked source is where it is: nothing pulls it (gitsrc_update)
@@ -304,7 +358,7 @@ gitsrc_list_file() {
     _gitsrc_iso "$GITSRC_S_FETCHED"
     anfs_row "${names[$j]}" "$GITSRC_S_STATE" "$ANFS_REPO_BRANCH" "$ANFS_REPO_AHEAD" "$ANFS_REPO_BEHIND" \
       "$GITSRC_S_FETCHED_AGO" "${active[$j]}" "$GITSRC_S_URL" "$list" "$(gitsrc_provides "${names[$j]}")" \
-      "$ANFS_REPO_UPSTREAM" "$REPLY" "$GITSRC_S_PATH"
+      "$ANFS_REPO_UPSTREAM" "$REPLY" "$GITSRC_S_PATH" "$GITSRC_S_REF"
   done
 }
 
@@ -312,10 +366,11 @@ gitsrc_list_file() {
 # as a list), in these columns: the command that runs it declares them (cli_cmd --table). The
 # terminal's columns are where each stands (they fit 80 columns); the long ones (url, provides,
 # path) are --json, --columns and `src show`'s. ACTIVE is false for a source whose definitions
-# only its full name reaches (active: false).
+# only its full name reaches (active: false). BRANCH is the tag a detached source is at (its ref:
+# v0.50.0); ref is the ref its list gives it (--json, --columns; null: none).
 # shellcheck disable=SC2034 # the command's declaration
 GITSRC_LIST_TABLE="SOURCE:source STATUS:status BRANCH:branch AHEAD:ahead# BEHIND:behind# FETCHED:fetched_ago \
-ACTIVE:active? :url :list :provides[] :upstream :fetched :path"
+ACTIVE:active? :url :list :provides[] :upstream :fetched :path :ref"
 gitsrc_list() {
   local user_file system_file
   user_file=$(gitsrc_user_list_read)
@@ -400,7 +455,7 @@ _gitsrc_fail() {
 # How many definitions of each kind a source holds, by the file each holds (what its tool reads;
 # spaces at any depth). Counted only for the kinds it provides.
 # shellcheck disable=SC2034 # the command's declaration
-GITSRC_SHOW_DETAIL="source:Name status branch ahead# behind# fetched_ago:- url:URL list active? provides[] upstream \
+GITSRC_SHOW_DETAIL="source:Name status branch ahead# behind# fetched_ago:- url:URL ref list active? provides[] upstream \
 fetched path linked?:- link:Links_to changed#:- untracked#:- \
 commit{}:Last_commit commit.sha:SHA commit.subject commit.date \
 counts{}:Resources counts.packages# counts.containers# counts.machines# counts.images# counts.skills# \
@@ -452,6 +507,15 @@ gitsrc_show() {
   else anfs_field active false "only a full name ($name/<name>) reaches its definitions; none is installed by a bare one"
   fi
   anfs_field url "$GITSRC_S_URL"
+  if [[ -n "$GITSRC_S_REF" ]]; then
+    if [[ -n "$GITSRC_S_TAG" && "$GITSRC_S_TAG" == "$GITSRC_S_REF" ]]; then note="a tag: detached at it"
+    elif [[ -n "$ANFS_REPO_BRANCH" && "$ANFS_REPO_BRANCH" == "$GITSRC_S_REF" ]]; then note="a branch: checked out"
+    else note="not checked out yet: anfs src update $name"
+    fi
+    anfs_field --text "$GITSRC_S_REF" ref "$GITSRC_S_REF" "$note"
+  else
+    anfs_field ref ""
+  fi
   anfs_field path "$GITSRC_S_PATH"
   if [[ -n "$GITSRC_S_LINK" ]]; then
     anfs_field linked true
@@ -554,7 +618,7 @@ _gitsrc_list_edit() {
 # not one the line edit knows: a block `sources:` map of one entry a key, each an inline
 # {url: ...} map or a block map with a url: line.
 _gitsrc_list_lines() {
-  OP="$2" KEY="$3" VAL="${4:-}" INACTIVE="${5:-}" awk '
+  OP="$2" KEY="$3" VAL="${4:-}" INACTIVE="${5:-}" REF="${6:-}" awk '
     function ind(s) { match(s, /^ */); return RLENGTH }
     function bare(s) { sub(/^[ \t]+/, "", s); return s }
     function skip(s,  t) { t = bare(s); return t == "" || substr(t, 1, 1) == "#" }
@@ -611,7 +675,10 @@ _gitsrc_list_lines() {
       pad = sprintf("%" ei "s", "")
       if (op == "add-end" || op == "add-top") {
         if (hit) exit 1
-        line = pad scal(key, "") ": {url: " scal(val, "") (ENVIRON["INACTIVE"] != "" ? ", active: false" : "") "}"
+        parts = val != "" ? "url: " scal(val, "") : ""
+        if (ENVIRON["INACTIVE"] != "") parts = parts (parts != "" ? ", " : "") "active: false"
+        if (ENVIRON["REF"] != "") parts = parts (parts != "" ? ", " : "") "ref: " scal(ENVIRON["REF"], "")
+        line = pad scal(key, "") ": {" parts "}"
         at = op == "add-top" ? (m ? first[1] - 1 : s) : (m ? last[m] : s)
         for (i = 1; i <= n; i++) { print L[i]; if (i == at) print line }
         exit 0
@@ -619,6 +686,26 @@ _gitsrc_list_lines() {
       if (!hit) exit 1
       a = first[hit]; b = last[hit]
       if (op == "del") { for (i = 1; i <= n; i++) if (i < a || i > b) print L[i]; exit 0 }
+      # ref <alias> <ref>: an inline {...} entry takes ref: <ref> (empty: loses it); a block one is
+      # yq'"'"'s to write
+      if (op == "ref") {
+        if (a != b) exit 1
+        t = L[a]
+        if (!match(t, /\{.*\}/)) exit 1
+        pre = substr(t, 1, RSTART); body = substr(t, RSTART + 1, RLENGTH - 2); post = substr(t, RSTART + RLENGTH - 1)
+        if (body ~ /[{}"]/ || index(body, "\047")) exit 1
+        nb = split(body, f, ","); out = ""
+        for (i = 1; i <= nb; i++) {
+          x = f[i]; y = x; sub(/^[ \t]+/, "", y)
+          if (y ~ /^ref[ \t]*:/) continue
+          out = out (out != "" ? "," : "") x
+        }
+        if (val != "") out = out (out != "" ? ", " : "") "ref: " scal(val, "")
+        sub(/^[ \t]+/, "", out)
+        L[a] = pre out post
+        for (i = 1; i <= n; i++) print L[i]
+        exit 0
+      }
       if (op == "rename") {
         p = index(L[a], hq key hq ":")
         L[a] = substr(L[a], 1, p - 1) scal(val, hq) substr(L[a], p + length(hq key hq))
@@ -657,8 +744,9 @@ _gitsrc_alias_of() {
   return 1
 }
 
-# `src add [--top] [--inactive] <url> [alias]`: an entry in your list, at its end (--top: its
-# start); --inactive writes active: false
+# `src add [--top] [--inactive] [--ref REF] <url> [alias]`: an entry in your list, at its end
+# (--top: its start); --inactive writes active: false, --ref ref: REF (a tag or branch the next
+# src update checks out)
 # A local path is used in place, so it must have files: a bare repository (a push target, say)
 # has none, and linking it finds nothing in it. Refused, with the file:// URL that clones it.
 _gitsrc_not_bare() {
@@ -669,14 +757,18 @@ _gitsrc_not_bare() {
 }
 
 gitsrc_add() {
-  local top=false inactive=false
-  while [[ "${1:-}" == --top || "${1:-}" == --inactive ]]; do
-    [[ "$1" == --top ]] && top=true
-    [[ "$1" == --inactive ]] && inactive=true
+  local top=false inactive=false ref=""
+  while [[ "${1:-}" == --top || "${1:-}" == --inactive || "${1:-}" == --ref ]]; do
+    case "$1" in
+      --top) top=true ;;
+      --inactive) inactive=true ;;
+      --ref) [[ $# -ge 2 && -n "$2" ]] || _gitsrc_fail 64 "--ref needs a tag or a branch"; ref="$2"; shift ;;
+    esac
     shift
   done
 
-  [[ $# -gt 0 ]] || _gitsrc_fail 64 "src add needs a git URL or a directory (usage: $GITSRC_TOOL src add [--top] [--inactive] <url> [alias])"
+  [[ $# -gt 0 ]] || _gitsrc_fail 64 "src add needs a git URL or a directory (usage: $GITSRC_TOOL src add [--top] [--inactive] [--ref REF] <url> [alias])"
+  [[ -z "$ref" ]] || _gitsrc_ref_ok "$ref" || _gitsrc_fail 64 "'$ref' is not a tag or branch name"
 
   local url="$1" user_file path
   # A local path: it must be a directory, and is listed whole (a relative one means nothing to the
@@ -711,16 +803,17 @@ gitsrc_add() {
 
   local expr='{"url": strenv(U)}'
   ! $inactive || expr='{"url": strenv(U), "active": false}'
+  [[ -z "$ref" ]] || expr="${expr%\}}, \"ref\": strenv(R)}"
   if $top; then
-    A="$alias" U="$url" _gitsrc_list_edit "$user_file" \
+    A="$alias" U="$url" R="$ref" _gitsrc_list_edit "$user_file" \
       ".sources = ({strenv(A): $expr} + (.sources // {})) | .sources[strenv(A)] style=\"flow\"" \
-      add-top "$alias" "$url" "$($inactive && echo inactive)" || exit 1
+      add-top "$alias" "$url" "$($inactive && echo inactive)" "$ref" || exit 1
   else
-    A="$alias" U="$url" _gitsrc_list_edit "$user_file" \
+    A="$alias" U="$url" R="$ref" _gitsrc_list_edit "$user_file" \
       ".sources[strenv(A)] = $expr | .sources[strenv(A)] style=\"flow\"" \
-      add-end "$alias" "$url" "$($inactive && echo inactive)" || exit 1
+      add-end "$alias" "$url" "$($inactive && echo inactive)" "$ref" || exit 1
   fi
-  echo "Added source: $url ($alias$($inactive && echo ", inactive"))"
+  echo "Added source: $url ($alias$($inactive && echo ", inactive")${ref:+, ref: $ref})"
   _gitsrc_add_link "$url" "$alias"
 }
 
@@ -815,6 +908,68 @@ gitsrc_set_url() {
       gitsrc_url_norm "$url"
       [[ "$o" == "$REPLY" ]] || echo "$alias: origin is $origin, not $old: left alone"
     fi
+  fi
+}
+
+# True when <ref> may be a tag or a branch name (git check-ref-format's rules, as a branch)
+_gitsrc_ref_ok() {
+  [[ "$1" != -* ]] && git check-ref-format --allow-onelevel "refs/tags/$1" 2>/dev/null
+}
+
+# `src set-ref <alias> <ref>` / `src set-ref --unset <alias>`: the ref source <alias> follows (a
+# tag or a branch; --unset: none, its default branch), in your list, in one write; checked out by
+# the next `src update <alias>`. Your list's entry takes ref:; a source only system.yml lists gets
+# a ref-only entry in yours (<alias>: {ref: <ref>}), which keeps its place in priority (system.yml
+# is anfs's, never edited); --unset takes that entry off. Refused: an old-format list, an alias
+# no list has, a ref that is no ref name.
+gitsrc_set_ref() {
+  local unset=false
+  [[ "${1:-}" != --unset ]] || { unset=true; shift; }
+  if $unset; then
+    [[ $# -eq 1 ]] || _gitsrc_fail 64 "src set-ref --unset needs an alias (usage: $GITSRC_TOOL src set-ref --unset <alias>)"
+  else
+    [[ $# -eq 2 ]] || _gitsrc_fail 64 "src set-ref needs an alias and a tag or branch (usage: $GITSRC_TOOL src set-ref <alias> <ref>, or --unset <alias>)"
+    _gitsrc_ref_ok "$2" || _gitsrc_fail 64 "'$2' is not a tag or branch name"
+  fi
+  local alias="$1" ref="${2:-}" user_file j mine=false old="" ovr=false
+  user_file=$(gitsrc_user_list_file)
+  _gitsrc_list_path "$user_file"
+  if [[ -n "$REPLY" ]]; then gitsrc_list_writable "$user_file" || exit 1; fi
+  gitsrc_read_list "$REPLY"
+  for j in ${GITSRC_E_NAMES[@]+"${!GITSRC_E_NAMES[@]}"}; do
+    [[ "${GITSRC_E_NAMES[$j]}" == "$alias" ]] || continue
+    mine=true old="${GITSRC_E_REFS[$j]}"
+  done
+  for j in ${GITSRC_E_OVR_NAMES[@]+"${!GITSRC_E_OVR_NAMES[@]}"}; do
+    [[ "${GITSRC_E_OVR_NAMES[$j]}" == "$alias" ]] || continue
+    ovr=true old="${GITSRC_E_OVR_REFS[$j]}"
+  done
+  if ! $mine && ! $ovr && ! _gitsrc_in_list "$(gitsrc_system_list_read)" "$alias"; then
+    _gitsrc_fail 1 "no source '$alias' ($GITSRC_TOOL src list)"
+  fi
+  if [[ "$old" == "$ref" ]]; then
+    if [[ -n "$ref" ]]; then echo "Source $alias follows $ref already"; else echo "Source $alias follows no ref already"; fi
+    return 0
+  fi
+  if $mine; then
+    if [[ -n "$ref" ]]; then
+      A="$alias" R="$ref" _gitsrc_list_edit "$user_file" '.sources[strenv(A)].ref = strenv(R)' ref "$alias" "$ref" || exit 1
+    else
+      A="$alias" _gitsrc_list_edit "$user_file" 'del(.sources[strenv(A)].ref)' ref "$alias" "" || exit 1
+    fi
+  elif [[ -n "$ref" ]] && $ovr; then
+    A="$alias" R="$ref" _gitsrc_list_edit "$user_file" '.sources[strenv(A)].ref = strenv(R)' ref "$alias" "$ref" || exit 1
+  elif [[ -n "$ref" ]]; then
+    [[ -f "$user_file" ]] || { mkdir -p "$(dirname "$user_file")"; printf '%s\n' "$GITSRC_LIST_HEAD" > "$user_file"; }
+    A="$alias" R="$ref" _gitsrc_list_edit "$user_file" \
+      '.sources[strenv(A)] = {"ref": strenv(R)} | .sources[strenv(A)] style="flow"' add-end "$alias" "" "" "$ref" || exit 1
+  else
+    A="$alias" _gitsrc_list_edit "$user_file" 'del(.sources[strenv(A)])' del "$alias" || exit 1
+  fi
+  if [[ -n "$ref" ]]; then
+    echo "Source $alias: ref ${old:-none} -> $ref (anfs src update $alias checks it out)"
+  else
+    echo "Source $alias: ref $old -> none, its default branch (anfs src update $alias checks it out)"
   fi
 }
 
@@ -1196,7 +1351,7 @@ gitsrc_stale() {
 gitsrc_update() {
   local auto=false
   [[ "${1:-}" == "--auto" ]] && { auto=true; shift; }
-  local wanted=" $* " all_updated=true i repo_url repo_name dir skipped=() failed=() kept=()
+  local wanted=" $* " all_updated=true i repo_url repo_name dir ref line skipped=() failed=() kept=()
 
   gitsrc_collect
 
@@ -1216,9 +1371,16 @@ gitsrc_update() {
       continue
     fi
 
+    ref="${GITSRC_REFS[$i]:-}"
     if [[ ! -d "$dir" ]]; then
-      echo "Cloning: $repo_url"
+      echo "Cloning: $repo_url${ref:+ ($ref)}"
       if anfs_repo_clone "$repo_url" "$dir"; then
+        if [[ -n "$ref" ]] && ! _gitsrc_to_ref "$repo_name" "$dir" "$ref" "$auto"; then
+          gitsrc_mark_failed "$repo_name"
+          failed+=("$repo_name")
+          all_updated=false
+          continue
+        fi
         gitsrc_mark_updated "$repo_name"
         _gitsrc_moved "$repo_name" "" "$dir"
       else
@@ -1239,11 +1401,18 @@ gitsrc_update() {
       continue
     fi
 
-    echo "Updating: $repo_name"
+    echo "Updating: $repo_name${ref:+ ($ref)}"
     local before rc=0
     before=$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null) || before=""
-    if $auto; then anfs_repo_update --ff-only "$dir" || rc=$?
-    else anfs_repo_update "$dir" || rc=$?
+    if [[ -n "$ref" ]]; then
+      _gitsrc_ref_update "$dir" "$ref" "$auto" || rc=$?
+    else
+      _gitsrc_attach_default "$dir" || rc=$?
+      if (( rc == 0 )); then
+        if $auto; then anfs_repo_update --ff-only "$dir" || rc=$?
+        else anfs_repo_update "$dir" || rc=$?
+        fi
+      fi
     fi
     case $rc in
       0)
@@ -1257,6 +1426,22 @@ gitsrc_update() {
         kept+=("$repo_name")
         all_updated=false
         $auto || _gitsrc_kept "$repo_name" "$dir"
+        ;;
+      4)
+        gitsrc_mark_failed "$repo_name"
+        failed+=("$repo_name")
+        all_updated=false
+        echo "Not updating $repo_name: $REPLY"
+        ;;
+      5)
+        gitsrc_mark_failed "$repo_name"
+        kept+=("$repo_name")
+        all_updated=false
+        if ! $auto; then
+          echo "Not moving $repo_name: its detached HEAD has commits no branch or tag has:"
+          while IFS= read -r line; do echo "  $line"; done <<< "$ANFS_REPO_UNPUSHED"
+          echo "Nothing was changed. Keep them on a branch first: git -C $dir branch <name> HEAD"
+        fi
         ;;
       *)
         gitsrc_mark_failed "$repo_name"
@@ -1290,6 +1475,78 @@ gitsrc_update() {
 
   $auto || _gitsrc_unpushed "$@"
   $all_updated
+}
+
+# A source with a ref (gitsrc_collect's GITSRC_REFS), brought to it: the tags fetched with the
+# ones origin deleted pruned (--tags --prune --prune-tags), then a tag checked out detached at it,
+# or a branch checked out (made tracking origin's when there is none) and updated as any branch
+# is (anfs_repo_update: --ff-only when <auto> is true). Returns anfs_repo_update's codes (0 done,
+# 1 git failed, 3 the branch's commits do not rebase), 4 no such tag or branch on origin (REPLY
+# says so) and 5 commits that would be left behind (a detached HEAD whose commits no branch or
+# tag has: ANFS_REPO_UNPUSHED; nothing changed).
+_gitsrc_ref_update() {
+  local dir="$1" ref="$2" auto="${3:-false}" want head
+  ANFS_REPO_UPSTREAM="" ANFS_REPO_REBASED=0 ANFS_REPO_UNPUSHED="" REPLY=""
+  git -C "$dir" fetch -q --tags --prune --prune-tags origin || return 1
+  if git -C "$dir" show-ref -q --verify "refs/tags/$ref"; then
+    want=$(git -C "$dir" rev-parse -q --verify "refs/tags/$ref^{commit}") || return 1
+    head=$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null) || head=""
+    if ! git -C "$dir" symbolic-ref -q HEAD >/dev/null; then
+      [[ "$head" != "$want" ]] || return 0
+      _gitsrc_orphans "$dir" || return 5
+    fi
+    git -C "$dir" -c advice.detachedHead=false checkout -q --detach "$want" || return 1
+    return 0
+  fi
+  if git -C "$dir" show-ref -q --verify "refs/remotes/origin/$ref"; then
+    if [[ "$(git -C "$dir" symbolic-ref -q --short HEAD 2>/dev/null)" != "$ref" ]]; then
+      git -C "$dir" symbolic-ref -q HEAD >/dev/null || _gitsrc_orphans "$dir" || return 5
+      if git -C "$dir" show-ref -q --verify "refs/heads/$ref"; then
+        git -C "$dir" checkout -q "$ref" || return 1
+      else
+        git -C "$dir" checkout -q -b "$ref" --track "origin/$ref" || return 1
+      fi
+    fi
+    git -C "$dir" rev-parse -q --verify '@{upstream}' >/dev/null 2>&1 ||
+      git -C "$dir" branch -q --set-upstream-to "origin/$ref" "$ref" || return 1
+    if [[ "$auto" == true ]]; then anfs_repo_update --ff-only "$dir"; else anfs_repo_update "$dir"; fi
+    return
+  fi
+  REPLY="origin has no tag or branch '$ref' (anfs src set-ref to change it)"
+  return 4
+}
+
+# A fresh clone of a source with a ref, taken to it (_gitsrc_ref_update); its failure said
+_gitsrc_to_ref() {
+  local name="$1" dir="$2" ref="$3" auto="${4:-false}" rc=0
+  _gitsrc_ref_update "$dir" "$ref" "$auto" || rc=$?
+  (( rc == 0 )) && return 0
+  if (( rc == 4 )); then echo "Not checking out $ref in $name: $REPLY"
+  else echo "Not checking out $ref in $name: git failed (it stays on its default branch)"
+  fi
+  return 1
+}
+
+# True when the detached HEAD of <dir> has no commit that no branch, remote branch or tag has:
+# moving it loses nothing. Else false, those commits in ANFS_REPO_UNPUSHED
+_gitsrc_orphans() {
+  ANFS_REPO_UNPUSHED=$(git -C "$1" log --format='%h %s' HEAD --not --branches --remotes --tags 2>/dev/null) || return 0
+  [[ -z "$ANFS_REPO_UNPUSHED" ]]
+}
+
+# A source with no ref whose HEAD is detached (a ref taken off its list, or a checkout by hand)
+# goes back to its default branch (anfs_repo_default_branch), so it is updated as before; one on
+# a branch is left on it. _gitsrc_ref_update's codes (5: commits only the detached HEAD has)
+_gitsrc_attach_default() {
+  local dir="$1"
+  git -C "$dir" symbolic-ref -q HEAD >/dev/null && return 0
+  anfs_repo_default_branch "$dir" || return 1
+  _gitsrc_orphans "$dir" || return 5
+  if git -C "$dir" show-ref -q --verify "refs/heads/$REPLY"; then
+    git -C "$dir" checkout -q "$REPLY" || return 1
+  else
+    git -C "$dir" checkout -q -b "$REPLY" --track "origin/$REPLY" || return 1
+  fi
 }
 
 # "1 commit", "3 commits"
