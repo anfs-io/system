@@ -23,6 +23,17 @@ This holds for runtime (anfsd) too, and for core's code, comments, messages, tes
   line in `.layering-allow`, `<path>:<term> <item-id>`; a new one there needs an item saying how it
   goes away. Runtime: `tests/layering.sh <runtime checkout> go`, its own `.layering-allow`.
 
+## Policy is configuration, not code
+
+**A choice that one person, space or host could reasonably make differently is a setting, never a
+constant.** Whether a report waits for its findings, how often it runs, which events notify,
+which levels a guard allows, who approves: each is read from config (a space's `space.yml`, a
+tool's `<tool>.env`, a format file), with a default that is documented where the setting is.
+Code holds the mechanism and the default, not the decision.
+
+- **The default is the safe one** (anfs-zzmqe): secure by default, easy to lower.
+- **Hard-coding one is a finding,** like a layering debt: say so in an item rather than copying it.
+
 ## What This Is
 
 anfs is a toolkit of bash tools that share one model of where things come from: **sources**.
