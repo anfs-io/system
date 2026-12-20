@@ -3,18 +3,10 @@
 # delete its line (the check says which lines no longer match). Never add a line without an item
 # that says how it goes away: precedent is not permission.
 containers/ui/app.rb:tsm anfs-6g8un # ui
-containers/ui/bin/plugin-spec:chorus anfs-6g8un # ui
-containers/ui/container.yml:chorus anfs-6g8un # ui
 containers/ui/lib/anfs/coordinators.rb:claude anfs-6g8un # ui
-containers/ui/lib/anfs/facets.rb:chorus anfs-6g8un # ui
 containers/ui/lib/anfs/plugin_navs.rb:cim anfs-6g8un # ui
-containers/ui/lib/anfs/plugin_sections.rb:chorus anfs-6g8un # ui
-containers/ui/lib/anfs/plugin.rb:chorus anfs-6g8un # ui
-containers/ui/lib/anfs/resources.rb:chorus anfs-6g8un # ui
 containers/ui/lib/anfs/space_filters.rb:claude anfs-6g8un # ui
 containers/ui/lib/anfs/tailnet.rb:tsm anfs-6g8un # ui
-containers/ui/public/controllers/facets_controller.js:chorus anfs-6g8un # ui
-containers/ui/public/facets.js:chorus anfs-6g8un # ui
 containers/ui/spec/anfs/bus_spec.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/spec/anfs/cli_spec.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/spec/anfs/facets_spec.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
@@ -34,11 +26,6 @@ containers/ui/spec/skills_spec.rb:claude anfs-6g8un # tests: a harness or stack 
 containers/ui/spec/spaces_spec.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/spec/spec_helper.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/spec/spec_helper.rb:tsm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/views/events.rb:chorus anfs-6g8un # ui
-containers/ui/views/filter_sidebar.rb:chorus anfs-6g8un # ui
-containers/ui/views/layout.rb:chorus anfs-6g8un # ui
-containers/ui/views/list_page.rb:chorus anfs-6g8un # ui
-containers/ui/views/markdown.rb:chorus anfs-6g8un # ui
 containers/ui/views/phone.rb:tsm anfs-6g8un # ui
 images/debian-13-netinst/image.yml:cim anfs-6g8un # code or its comments
 images/debian-13-netinst/image.yml:ventoy anfs-6g8un # code or its comments

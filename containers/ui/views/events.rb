@@ -494,7 +494,7 @@ module Views
     # What Events filters by, by attribute
     FILTERED = { "subject" => "subject", "source" => "source", "host" => "host", "actor" => "actor",
                  "spacepath" => "space", "severity" => "severity" }.freeze
-    # An item id, as chorus names them (anfs-7k3q, anfs-krb5q): a link when the ui has Items
+    # An item id, as dsm names them (anfs-7k3q, anfs-krb5q): a link when the ui has Items
     ITEM = /\A[a-z][a-z0-9]*-[0-9a-z]{4,8}\z/
 
     def initialize(entry:, back: Events::PATH)

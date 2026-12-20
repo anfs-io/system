@@ -547,6 +547,7 @@ what it would do." \
   --opt "-n --dry-run: Say what it would do; change nothing" \
   --opt "--commit: Commit each step (a series of commits, only the paths it changed)" \
   --opt "--trailer text: A trailer for each commit's message (give it once per trailer)" \
+  --opt "--item id: With --commit: the item the migration is done for, as each commit's Dsm-Item: trailer (give it once per item)" \
   --arg "[dir]"
 
 cli_group store "The docs stores dsm finds: each space's docs and register" --default list

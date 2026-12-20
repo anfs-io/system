@@ -301,7 +301,7 @@ module Views
       end
     end
 
-    # A plugin's search (Anfs::Plugin#search: chorus's, over its stores), from a phone's width up: a
+    # A plugin's search (Anfs::Plugin#search: dsm's, over its stores), from a phone's width up: a
     # GET of the words to its page, which has a box of its own (a phone's place to search)
     def search_box
       return unless (search = @nav.search)

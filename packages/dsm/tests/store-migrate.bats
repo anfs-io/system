@@ -68,6 +68,18 @@ setup() {
   [ "$(jf "$output" '.merged')" = 1 ]
 }
 
+@test "--item: each commit carries Dsm-Item: <id> (its progress counts the migration); only with --commit" {
+  run dsm migrate --item acme-k3q7
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"give --commit too"* ]]
+  run dsm migrate --commit --item "not an id"
+  [ "$status" -eq 2 ]
+  run dsm migrate --commit --item acme-k3q7 --trailer "Agent: t"
+  [ "$status" -eq 0 ]
+  [ "$(git log -1 --format='%(trailers:key=Dsm-Item,valueonly)' | sed '/^$/d')" = acme-k3q7 ]
+  git log -1 --format=%B | grep -q '^Agent: t$'
+}
+
 @test "again: an old trailer since (a host not updated) is mapped; Dsm-Item counts by itself" {
   dsm migrate --commit >/dev/null
   run dsm migrate

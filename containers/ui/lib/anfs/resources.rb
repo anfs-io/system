@@ -9,7 +9,7 @@ module Anfs
   # is offline and the installed version's. compose.yml mounts the source's docs/ read-only at
   # ANFS_UI_DOCS_DIR (/core/docs); on the host (bundle exec puma) it is this checkout's own docs/.
   #
-  # A document's slug is its path under docs/ without .md (guides/chorus), a directory's README.md
+  # A document's slug is its path under docs/ without .md (guides/dsm), a directory's README.md
   # the directory's (reference); docs/README.md is the index. A slug is word segments only (no dot,
   # so no ..), and the file it names must be a regular file under the directory's real path (a link
   # out of it is refused): nothing outside docs/ is ever read.
@@ -38,7 +38,7 @@ module Anfs
     # intro and the list of its pages, as written) and the documents it links (Docs, in its order)
     Section = Data.define(:key, :title, :text, :docs)
 
-    # slug: its page's (nil: the index); file: under docs/ (guides/chorus.md)
+    # slug: its page's (nil: the index); file: under docs/ (guides/dsm.md)
     Doc = Data.define(:slug, :file, :title, :text) do
       def section = slug&.include?("/") ? slug.split("/").first : nil
     end

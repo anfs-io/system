@@ -7,7 +7,7 @@ require_relative "sorting"
 require_relative "pager"
 
 module Views
-  # A filtered list's page (anfs-8fdma): Events, the plugins' lists (stack/chorus's Items list and
+  # A filtered list's page (anfs-8fdma): Events, the plugins' lists (core/dsm's Items list and
   # board), the kinds' pages to come. The page's header (the title, or a heading of the page's own;
   # the toolbar: Filters on a phone, the count, Clear; a summary), fixed above the panes on a
   # desktop, then Views::FilterLayout: the sidebar (a Views::FilterSidebar over the same

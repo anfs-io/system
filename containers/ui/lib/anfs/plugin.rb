@@ -24,10 +24,10 @@ module Anfs
   #       r.is { plugin_page("Items", Views::Items::List.new(...)) }
   #       r.is(:item_id) { |id| r.patch { plugin_act("state", id) } }   # PATCH /items/:id, a job
   #     end
-  #     action("state") { |params| ["chorus", "state", params["subject"], params["state"]] }  # nil: 422
+  #     action("state") { |params| ["dsm", "state", params["subject"], params["state"]] }  # nil: 422
   #     notice { Anfs::Notice.new(key: "items-stale", text: "...", href: "/items", tone: :warn) }  # or nil
   #     branch("units") { |r| r.get(:unit) { |unit| plugin_page(unit, ...) } }   # /units/...
-  #     space_section("Chorus") { |space| Views::Chorus::SpaceSection.new(...) }   # or nil: none
+  #     space_section("Records") { |space| Views::Items::SpaceSection.new(...) }   # or nil: none
   #   end
   #
   # A plugin's routes run under its prefix (/<name>); branch(<name>) mounts another top-level
@@ -60,7 +60,7 @@ module Anfs
     NAME = /\A[a-z][a-z0-9-]*\z/
     # How long a read's answer is kept: a page's reads are not repeated per keystroke. A job's end
     # clears them. Past its time and within STALE_TTL, the answer kept is still served and a new one
-    # read in the background (stale while revalidate), so a page waits for a tool (chorus list:
+    # read in the background (stale while revalidate), so a page waits for a tool (dsm list:
     # seconds) only on its first read, never on the ones after it.
     READ_TTL = 15
     COUNT_TTL = 30

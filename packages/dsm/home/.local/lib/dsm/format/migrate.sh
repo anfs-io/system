@@ -619,6 +619,25 @@ _mg_record() {
 
 # --- Commits ----------------------------------------------------------------------------------
 
+# A commit's trailers: each --item's as `Dsm-Item: <id>` (the item the migration is done for, so
+# its progress counts the commits), then each --trailer as given; one a line, none: nothing
+_mg_trailers() {
+  local t
+  while IFS= read -r t; do [[ -z "$t" ]] || printf '%s: %s\n' "$DSM_TRAILER" "$t"; done <<< "${CLI_OPT[item]:-}"
+  while IFS= read -r t; do [[ -z "$t" ]] || printf '%s\n' "$t"; done <<< "${CLI_OPT[trailer]:-}"
+}
+
+# --item's ids: each an item id (or a catalog row's <unit>#<slug>), and only with --commit
+_mg_items_check() {
+  local t
+  [[ -n "${CLI_OPT[item]:-}" ]] || return 0
+  [[ "${CLI_OPT[commit]:-false}" == true ]] || anfs_fail 2 "--item names the commits' item: give --commit too"
+  while IFS= read -r t; do
+    [[ -z "$t" || "$t" =~ ^[a-z][a-z0-9]*-[a-z0-9]{4,}$ || "$t" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*#[a-z0-9][a-z0-9-]*$ ]] ||
+      anfs_fail 2 "--item $t: not an item id (<prefix>-<id>) or a catalog row (<unit>#<slug>)"
+  done <<< "${CLI_OPT[item]}"
+}
+
 # Commit <message> with only <paths> (and the trailers given), when --commit and something there
 # changed
 _mg_commit() {
@@ -628,12 +647,9 @@ _mg_commit() {
   [[ -n "$(git -C "$FMT_SRC" status --porcelain -- "$@" 2>/dev/null)" ]] || return 0
   git -C "$FMT_SRC" add -A -- "$@" || anfs_fail 1 "git add failed"
   local -a args=(-q -m "$msg")
-  local t
-  if [[ -n "${CLI_OPT[trailer]:-}" ]]; then
-    local tr=""
-    while IFS= read -r t; do [[ -z "$t" ]] || tr+="$t"$'\n'; done <<< "${CLI_OPT[trailer]}"
-    args=(-q -m "$msg" -m "${tr%$'\n'}")
-  fi
+  local tr
+  tr=$(_mg_trailers)
+  [[ -z "$tr" ]] || args+=(-m "$tr")
   git -C "$FMT_SRC" commit "${args[@]}" -- "$@" || anfs_fail 1 "git commit failed: $msg"
   anfs_item "$(git -C "$FMT_SRC" log -1 --format='%h %s' | cut -c1-90)" committed
 }
@@ -642,6 +658,7 @@ _mg_commit() {
 
 _mg_cmd() {
   local to="${CLI_OPT[to]:-}" d
+  _mg_items_check
   if [[ -z "$to" ]]; then
     # a source still in format 1 (plan directories, or a BACKLOG.md and no items/): to 2 first
     _fmt_source "${1:-}"
@@ -904,10 +921,8 @@ _mg21_commit() {
   for t in "$@"; do [[ ! -e "$FMT_SRC/$t" ]] || here+=("$t"); done
   [[ ${#here[@]} -eq 0 ]] || git -C "$FMT_SRC" add -A -- "${here[@]}" || anfs_fail 1 "git add failed"
   local -a args=(-q -m "$msg")
-  if [[ -n "${CLI_OPT[trailer]:-}" ]]; then
-    while IFS= read -r t; do [[ -z "$t" ]] || tr+="$t"$'\n'; done <<< "${CLI_OPT[trailer]}"
-    args+=(-m "${tr%$'\n'}")
-  fi
+  tr=$(_mg_trailers)
+  [[ -z "$tr" ]] || args+=(-m "$tr")
   git -C "$FMT_SRC" commit "${args[@]}" -- "$@" || anfs_fail 1 "git commit failed: $msg"
   anfs_item "$(git -C "$FMT_SRC" log -1 --format='%h %s' | cut -c1-90)" committed
 }

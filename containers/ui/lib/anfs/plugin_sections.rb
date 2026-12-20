@@ -2,9 +2,9 @@
 
 module Anfs
   # What a plugin adds to a space's page (/spaces/<space>; anfs-qen3r), so the ui core knows nothing
-  # of what it shows (chorus's docs store: stack/chorus's ui):
+  # of what it shows (the docs store: core/dsm's ui):
   #
-  #   space_section("Chorus") { |space| Views::Items::SpaceSection.new(...) if ... }   # nil: none here
+  #   space_section("Records") { |space| Views::Items::SpaceSection.new(...) if ... }   # nil: none here
   #
   # The block is given wsm show's object for the space and answers a Phlex component, or nil.
   module PluginSections

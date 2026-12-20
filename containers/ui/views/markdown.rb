@@ -2,7 +2,7 @@
 
 module Views
   # Markdown as HTML: GitHub-flavoured (kramdown with kramdown-parser-gfm, pure Ruby), for text a
-  # tool hands over (a chorus item's sections). Items are hard-wrapped at about 100 columns, so GFM's
+  # tool hands over (a dsm item's sections). Items are hard-wrapped at about 100 columns, so GFM's
   # rules are the ones that read them right: a list may follow a line with no blank line, a code span
   # may cross a line break, a line break is a space (hard_wrap: false), ``` fences and tables are
   # GFM's; no smart typography (`--` stays two hyphens, quotes stay straight). A table is put in its

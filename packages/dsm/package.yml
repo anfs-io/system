@@ -1,4 +1,4 @@
-version: 0.1.0
+version: 0.2.0
 author: rjayroach
 description: "dsm, the document store manager: a space's docs stores, their items, documents, questions and register"
 categories: [ai]
@@ -15,8 +15,12 @@ links: [.local/lib/dsm/]
 system:
   debian: [sqlite3]
   fedora: [sqlite]
-# anfs rpc runs only these verbs of dsm (a write under the ui's write grant only)
+# The ui's records pages (Items, Board, Waiting on you, Questions, Search, Documents, the Register,
+# a unit's, an item's and a document's pages, and the Records section of a space's page): ui/ is
+# the plugin pcm mounts into core/ui (container.yml plugins: ui.plugin). anfs rpc runs only these
+# verbs of dsm (a write under the ui's write grant only)
 meta:
+  ui: {plugin: ui}
   rpc:
     tool: dsm
     read: [list, show, next, graph, search, features, units, docs, decisions, questions, "store list", "store show", "store spaces", "notice list", "notice show"]

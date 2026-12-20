@@ -2,7 +2,7 @@
 
 module Views
   # A list's filters in a sidebar beside it (anfs-wcnh2, anfs-oyg9s): Events, and the
-  # plugins' lists (stack/chorus's items). One GET form into the page's Turbo frame, every choice in
+  # plugins' lists (core/dsm's items). One GET form into the page's Turbo frame, every choice in
   # the URL: without JS its Apply button sends it; with JS (facets_controller.js) a ticked box, a
   # date, or the search after a pause sends it, and Back shows the choices its list was made with
   # (the form reset to its markup as it connects).

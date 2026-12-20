@@ -5,7 +5,7 @@
 # read-only at /app and the plugin at /plugin; with --host, `bundle exec rspec` here (the ui's
 # gems installed on the host: bundle install).
 #
-#   bin/plugin-spec ~/.local/share/anfs/sources/stack/packages/chorus/ui [rspec args...]
+#   bin/plugin-spec ~/.local/share/anfs/sources/core/packages/dsm/ui [rspec args...]
 #   bin/plugin-spec --host <plugin dir> [rspec args...]
 set -euo pipefail
 ui=$(cd "$(dirname "$0")/.." && pwd)
