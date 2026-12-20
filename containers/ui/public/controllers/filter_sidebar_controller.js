@@ -1,4 +1,5 @@
 import { Controller } from "../vendor/stimulus.js"
+import { closingOnRender } from "../facets.js"
 import { FILTERS, isOn, set } from "../prefs.js"
 
 // A filter sidebar (Views::FilterSidebar, anfs-wcnh2, anfs-oyg9s: Events', Work's items) and
@@ -11,7 +12,13 @@ import { FILTERS, isOn, set } from "../prefs.js"
 const DESKTOP = "(min-width: 768px)"
 const root = document.documentElement
 
-document.addEventListener("turbo:before-render", () => delete root.dataset.filterSheet)
+// A visit to another page closes the sheet as the new body goes in. Not every turbo:before-render is
+// one (anfs-2zvbq): the sidebar's form advances the address bar, so each of its reloads is promoted
+// to a page visit that renders nothing (Turbo's willRender: false) but still sends the event, which
+// closed the sheet at the search's first pause. Its render is what only a real one calls; a morph
+// (the event stream's refresh) keeps the page, and the sheet.
+document.addEventListener("turbo:before-render", (event) =>
+  closingOnRender(event.detail, () => delete root.dataset.filterSheet))
 
 // On a desktop the sidebar is a pane that scrolls by itself (anfs-kygen); a choice in it reloads the
 // frame around it, which would put a new sidebar at its top. Its scroll is taken as the frame is

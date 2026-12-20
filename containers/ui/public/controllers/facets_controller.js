@@ -1,5 +1,6 @@
 import { Controller } from "../vendor/stimulus.js"
-import { blankNames, focusSelector } from "../facets.js"
+import { morphChildren } from "../vendor/turbo.js"
+import { blankNames, focusSelector, keepTyped } from "../facets.js"
 import { matches, zonedDate } from "../prefs.js"
 
 // A filter form (Views::FilterSidebar's: Events', and Work's items in stack/chorus):
@@ -13,6 +14,17 @@ import { matches, zonedDate } from "../prefs.js"
 const PAUSE = 300
 let pending = null
 
+// The search keeps its element while it is typed in (anfs-2zvbq). A pause in the typing reloads the
+// frame, which replaced the form and the field in it: the focus went (on a phone the keyboard closed
+// with it) and what was typed during the fetch was lost. While the focus is in the sidebar's search,
+// the frame's new content is morphed into it instead, the field itself left as it is (its value,
+// caret, focus, keyboard), the form and its controller kept; the list, the counts and the rest
+// change as a replace would. A tick, a link or Back still replaces the frame.
+document.addEventListener("turbo:before-frame-render", (event) => {
+  // the form stays connected: nothing to give back
+  if (keepTyped(event.detail, event.target, document.activeElement, morphChildren)) pending = null
+})
+
 export default class extends Controller {
   static targets = ["apply", "menu", "add", "find"]
 
@@ -20,7 +32,6 @@ export default class extends Controller {
     // The choices the list was made with: a page Back restores is Turbo's copy of it taken as the
     // change was sent (a box ticked on the way out shows ticked), and its markup is the list's own
     this.element.reset()
-    if (this.hasApplyTarget) this.applyTarget.remove() // a change sends the form; [hidden] would lose to its utilities
     const restore = pending
     pending = null
     if (restore) requestAnimationFrame(() => this.restore(restore))
@@ -28,6 +39,11 @@ export default class extends Controller {
 
   disconnect() {
     clearTimeout(this.timer)
+  }
+
+  // A change sends the form, so no Apply ([hidden] would lose to its utilities); a morph brings it back
+  applyTargetConnected(button) {
+    button.remove()
   }
 
   // formdata: drop what is blank, so ?q= never reaches the address bar

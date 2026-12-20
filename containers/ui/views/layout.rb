@@ -308,10 +308,12 @@ module Views
 
       form(action: search.path, method: "get", role: "search", class: "top-search mr-1 hidden sm:block") do
         label(class: "sr-only", for: "top-search-q") { search.label }
-        input(id: "top-search-q", type: "search", name: "q", placeholder: "Search…", autocomplete: "off",
-              maxlength: 200, aria_label: search.label, title: search.label,
-              class: "h-8 w-40 rounded-md border border-input bg-background px-2 text-sm lg:w-56 " \
-                     "focus-visible:outline-2 focus-visible:outline-ring")
+        render SearchClear.new do
+          input(id: "top-search-q", type: "search", name: "q", placeholder: "Search…", autocomplete: "off",
+                maxlength: 200, aria_label: search.label, title: search.label,
+                class: "h-8 w-40 rounded-md border border-input bg-background pr-8 pl-2 text-sm lg:w-56 " \
+                       "focus-visible:outline-2 focus-visible:outline-ring")
+        end
       end
     end
   end

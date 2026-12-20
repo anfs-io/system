@@ -98,4 +98,32 @@ RSpec.describe Views::ListPage do
     expect(page).to include('class="muted skills-none"', "No skill matches. ", 'class="filter-fold-line')
     expect(page).not_to include("<table")
   end
+
+  # anfs-2zvbq
+  describe "the search's × and the field a reload keeps" do
+    def search(query) = html(query)[%r{<span class="relative block" data-controller="search-clear".*?</span>}m]
+    def clear(query) = search(query)[/<button.*?<svg/m]
+
+    it "renders the × hidden while the search is blank, shown when it has words" do
+      expect(clear("")).to include("hidden")
+      expect(clear("q=+")).to include("hidden")
+      expect(clear("q=skill4")).not_to include("hidden")
+      expect(clear("q=skill4")).to include('aria-label="Clear the search"', 'type="button"',
+                                           'data-action="mousedown->search-clear#hold search-clear#clear"')
+    end
+
+    it "wraps the field so its input is heard, the field with an id and room for the ×" do
+      field = search("q=skill4")
+
+      expect(field).to include('data-action="input->search-clear#toggle"')
+      input = field[/<input.*?<button/m]
+      expect(input).to include('type="search"', 'name="q"', 'value="skill4"', 'id="skill-filters-q"', " pr-8 ")
+    end
+
+    it "sends the search from the form whose reload keeps it while it is typed in (facets#typed)" do
+      form = html("")[/<form [^\n]*?class="filter-sidebar-form.*?<input/m]
+
+      expect(form).to include("input->facets#typed", 'data-turbo-frame="skills-page"', 'data-turbo-action="advance"')
+    end
+  end
 end

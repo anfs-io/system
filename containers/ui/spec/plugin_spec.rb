@@ -95,6 +95,8 @@ RSpec.describe "a ui plugin" do
     top = last_response.body[%r{<header class="site-nav.*?</header>}m]
     expect(top).to include('<form action="/hello" method="get" role="search"')
     expect(top).to match(/<input id="top-search-q" type="search" name="q"[^>]*aria-label="Search the greetings"/)
+    clear = /data-controller="search-clear".*<input id="top-search-q".*<button[^<]*hidden[^<]*data-search-clear/m
+    expect(top).to match(clear) # its ×, hidden while it is empty (anfs-2zvbq)
     expect(Views::PluginNav.new.search).to be_nil
   end
 

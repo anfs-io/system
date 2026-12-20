@@ -441,3 +441,8 @@ kbd {
 .diagram-drawn svg { display: block; height: auto; margin: 0 auto; }
 .diagram[data-state="drawn"] > pre { display: none; }
 .diagram-error { margin: 0 0 4px; font-size: 12px; color: var(--bad); }
+
+/* A search field's own × (Views::SearchClear, anfs-2zvbq): hidden while the field is empty, over its
+   utilities' inline-flex; the browser's × (Chrome's, desktop Safari's) gives way to it. */
+.search-clear[hidden] { display: none !important; }
+[data-controller~="search-clear"] input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }

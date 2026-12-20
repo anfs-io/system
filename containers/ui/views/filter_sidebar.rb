@@ -98,9 +98,14 @@ module Views
     def hidden(name, value) = input(type: "hidden", name:, value:)
 
     # The words: q
+    # The words: q, with its × (Views::SearchClear) while it has some. While it has the focus a reload
+    # of the frame keeps the field (facets_controller.js: a morph), so typing keeps it and the sheet.
     def search(value:, placeholder:, label: placeholder, max: 200)
-      Input(type: :search, name: "q", value:, autocomplete: "off", placeholder:, aria_label: label,
-            maxlength: max, class: "h-8 w-full pointer-coarse:h-11", data: { keys_filter: "" })
+      render SearchClear.new(value:) do
+        Input(type: :search, name: "q", value:, autocomplete: "off", placeholder:, aria_label: label, id: "#{id}-q",
+              maxlength: max, class: "h-8 w-full pr-8 pointer-coarse:h-11 pointer-coarse:pr-11",
+              data: { keys_filter: "" })
+      end
     end
 
     # A titled part; aside: a small link beside the title (Leave them out, Show only them)

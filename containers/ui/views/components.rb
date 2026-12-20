@@ -30,6 +30,39 @@ module Views
     def quiet = span(class: "status-text whitespace-nowrap text-xs text-muted-foreground", title: @title) { @status }
   end
 
+  # A search field's clear (anfs-2zvbq): the × inside it, at its end, shown while it has words
+  # (hidden when the value given is blank; search_clear_controller.js shows and hides it as it is
+  # typed in). A press empties the field, keeps the focus in it, and sends it an input event, so
+  # whatever listens (a filter sidebar's search, a kind's filter) acts as on an emptied query. The
+  # block is the field (an input type=search); give it room at its end (pr-8). The browser's own ×
+  # is hidden in app.css, iOS Safari having none.
+  #
+  #   render Views::SearchClear.new(value: query) { Input(type: :search, name: "q", value: query, class: "pr-8") }
+  class SearchClear < Phlex::HTML
+    BUTTON = "search-clear absolute top-1/2 right-1 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center " \
+             "justify-center rounded-full border-0 bg-transparent p-0 text-muted-foreground hover:bg-accent " \
+             "hover:text-foreground pointer-coarse:right-0.5 pointer-coarse:size-10"
+
+    def initialize(value: nil, label: "Clear the search", **attrs)
+      @value = value.to_s
+      @label = label
+      @attrs = attrs
+    end
+
+    def view_template(&)
+      span(**@attrs, class: "relative block #{@attrs[:class]}".strip,
+                     data: { controller: "search-clear", action: "input->search-clear#toggle" }) do
+        yield
+        button(type: "button", class: BUTTON, title: @label, aria_label: @label, hidden: @value.strip.empty?,
+               data: { search_clear: "", search_clear_target: "button",
+                       action: "mousedown->search-clear#hold search-clear#clear" }) do
+          svg(viewbox: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round",
+              class: "size-3.5", aria_hidden: "true") { |s| s.path(d: "M18 6 6 18M6 6l12 12") }
+        end
+      end
+    end
+  end
+
   # Until a list first arrives: its shape (ruby_ui's Skeleton), not a word. lines: how many
   class Loading < Phlex::HTML
     WIDTHS = %w[w-full w-2/3 w-1/2 w-5/6 w-3/4].freeze

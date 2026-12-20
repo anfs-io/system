@@ -23,3 +23,25 @@ export function focusSelector(control) {
 function cssString(text) {
   return String(text).replace(/["\\]/g, "\\$&")
 }
+
+// A frame's reload while the sidebar's search is typed in (anfs-2zvbq): its new content morphed in
+// (morph: Turbo's morphChildren) with the field left as it is, so it keeps its value, caret and focus
+// (a phone's keyboard). detail: turbo:before-frame-render's; frame: its target; field: the focused
+// element. Whether it took over the render.
+export function keepTyped(detail, frame, field, morph) {
+  if (!field?.matches?.(".filter-sidebar input[name=q]") || !frame?.contains?.(field)) return false
+  detail.render = (current, next) => morph(current, next, { callbacks: { beforeNodeMorphed: (node) => node !== field } })
+  return true
+}
+
+// The phone's filter sheet closed (close) as a real page's body goes in (anfs-2zvbq): a form that advances the address bar promotes its
+// frame's reload to a visit that renders nothing but still sends turbo:before-render; only a real
+// render calls its render. A morph (the event stream's refresh) keeps the page. detail: the event's.
+export function closingOnRender(detail, close) {
+  const { render, renderMethod } = detail
+  if (renderMethod === "morph" || !render) return
+  detail.render = (...args) => {
+    close()
+    return render(...args)
+  }
+}
