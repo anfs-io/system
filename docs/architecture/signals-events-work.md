@@ -11,7 +11,7 @@ to fix.
 | --- | --- | --- | --- |
 | **Signals** | logs, metrics, traces (with the exceptions recorded on them) | stack's `telemetry` service: VictoriaLogs, VictoriaMetrics, Tempo | people in Grafana; an agent looking into an event |
 | **Events** | something happened that someone may act on: a tool's event, an alert | the event log per space, and the bus (NATS JetStream, stream `ANFS`) | anfsd's dispatch rules, the dashboard, agents |
-| **Work** | a bug or a task to do | chorus items in a project's docs repo; `anfs report` reports | people and agents |
+| **Work** | a bug or a task to do | items in a space's docs store (dsm); `anfs report` reports | people and agents |
 
 **Signals are never the bug list.** A trace with an error, a 404, a log line at `error` is a
 signal. It becomes work only after something decides it is a cause worth fixing, files it once,
@@ -30,8 +30,8 @@ flowchart LR
     TOOLS["the tools' events<br/>report.filed, container.*, site.*"] --> BUS{{"stream ANFS"}}
     ALERT["alert rules<br/>(not built yet)"] -.-> BUS
   end
-  subgraph W["work: chorus"]
-    AG["an agent<br/>dedupes"] -->|"anfs report / chorus new item"| ITEMS[("items, reports")]
+  subgraph W["work: dsm"]
+    AG["an agent<br/>dedupes"] -->|"anfs report / dsm new item"| ITEMS[("items, reports")]
   end
   VM -.-> ALERT
   VL -.-> ALERT
@@ -98,8 +98,8 @@ dedupe), to a webhook that publishes one event on the bus.
 
 Work is written down where people and agents both find it:
 
-- **chorus items** in a project's docs repo (`chorus new item`), one file per piece of work. See
-  [Set up chorus](../guides/chorus.md).
+- **Items** in a space's docs store (`dsm new item`), one file per piece of work. See
+  [Keep your work in a docs store](../guides/dsm.md).
 - **`anfs report`** for a bug in an anfs tool: it adds the diagnostics a fixer needs and files to
   GitHub or to a file (`ANFS_REPORT_TO`). It searches for duplicates first. `anfs report wait`
   follows it until the fix is on the host.
@@ -111,7 +111,7 @@ files, and files one item per cause, not one per alert.
 
 | Where it happens | The sensor | How it becomes work |
 | --- | --- | --- |
-| **In a terminal**: an agent runs a tool and it fails | the agent itself | it files directly: `anfs report` (the `anfs-bug-report` skill), or `chorus new item` for its project. No telemetry is needed |
+| **In a terminal**: an agent runs a tool and it fails | the agent itself | it files directly: `anfs report` (the `anfs-bug-report` skill), or `dsm new item` in its space's docs store. No telemetry is needed |
 | **In a web app**: a request fails and nobody is watching | automatic sensors: traces, logs, metrics | signal, then an alert rule, then an event on the bus, then an agent that looks at the signals behind it and files one item |
 
 A web app's bug can be silent. A route that answers 404 for a valid id raises no exception: the

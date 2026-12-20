@@ -1,6 +1,6 @@
 ---
 name: anfs-ui-page
-description: Add or change a page of the anfs ui (core/ui, the dashboard), in core or as a package's ui plugin (stack/chorus's ui/ is the example) - a filtered list page built from the shared parts (Anfs::Facets, Views::FilterSidebar's facet_list, Views::ListTable, Views::ListPage), a show page, its entry in the rail (a nav with section:, icon:, children), and the specs and headless Chrome check that prove it. Use when asked for a new ui page or list, a filter sidebar, a table with sortable columns, a rail entry or section, or a ui plugin's pages; not for hand-rolling a list's filters or layout.
+description: Add or change a page of the anfs ui (core/ui, the dashboard), in core or as a package's ui plugin (core/dsm's ui/ is the example) - a filtered list page built from the shared parts (Anfs::Facets, Views::FilterSidebar's facet_list, Views::ListTable, Views::ListPage), a show page, its entry in the rail (a nav with section:, icon:, children), and the specs and headless Chrome check that prove it. Use when asked for a new ui page or list, a filter sidebar, a table with sortable columns, a rail entry or section, or a ui plugin's pages; not for hand-rolling a list's filters or layout.
 ---
 
 # A page of the anfs ui
@@ -17,13 +17,13 @@ the work and where to look; read those before writing.
   `lib/anfs/kinds.rb` (Toolkit); Observe's are `Views::Rail`'s.
 - **A plugin**: a package's own pages. `meta: {ui: {plugin: ui}}` in its package.yml, and the
   directory: `plugin.rb` (`Anfs::Plugin.define`), `views/`, `lib/`, `public/`, `spec/`. Copy the
-  shape of `stack/packages/chorus/ui/` (Items, Documents). A plugin brings no gems.
+  shape of `packages/dsm/ui/` (Items, Documents, the Register). A plugin brings no gems.
 
 ## A list page
 
 Four pieces, never a hand-rolled sidebar, toolbar or table. The worked example is
 `containers/ui/spec/list_page_spec.rb`; the real ones are Events (`views/events.rb`,
-`lib/anfs/event_filters.rb`) and chorus's Items (`ui/views/items_list.rb`, `ui/lib/filters.rb`).
+`lib/anfs/event_filters.rb`) and dsm's Items (`packages/dsm/ui/views/items_list.rb`, `ui/lib/filters.rb`).
 
 1. **The model**: subclass `Anfs::Facets` (`lib/anfs/facets.rb`, its header is the reference):
    `facet` per filter, `sorts` its columns (`Anfs::Sort::Column`), `text` for the search;
@@ -47,15 +47,15 @@ A named matcher for the id and a named path for the link (`matcher :thing_id, /.
 `path(:thing) { |id| "/things/#{id}" }`), the route `r.is(:thing_id) { |id| ... }` returning a
 Phlex component (`plugin_page(title, component)` in a plugin). Give it `Views::Crumbs` with
 `Anfs::Back` for the way back; a list of what belongs to it renders the list's own component.
-Chorus's `views/items_item.rb` is one.
+dsm's `ui/views/items_item.rb` is one.
 
 ## The rail entry
 
 In a plugin, `nav label, path, section:, icon:` (`lib/anfs/plugin_navs.rb`): `section:` is
 `:work`, `:toolkit`, `:observe` or a name of its own (after Toolkit); `icon:` a key of
 `Views::Rail::ICONS` or SVG path data; `count: -> { n }` for a number; a `nav` in its block is a
-child (any depth), `children: -> { [...] }` a tree read when the page is drawn. See chorus's
-`plugin.rb`. A plugin's pages show as tabs (`Views::PageTabs`).
+child (any depth), `children: -> { [...] }` a tree read when the page is drawn. See dsm's
+`ui/plugin.rb`. A plugin's pages show as tabs (`Views::PageTabs`).
 
 ## Tests
 

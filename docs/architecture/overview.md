@@ -81,7 +81,7 @@ A **stack** names definitions of several kinds to install together:
 
 | Stack | Source | What it installs |
 | --- | --- | --- |
-| `system` | core | the toolkit: `anfs`, `ppm`, `pcm`, `psm`, `wsm`, and podman, node, varlock. No background process. `install.sh` installs it |
+| `system` | core | the toolkit: `anfs`, `ppm`, `pcm`, `psm`, `wsm`, `dsm`, and podman, node, varlock. No background process. `install.sh` installs it |
 | `chorus` | stack | the bus (NATS, anfsd), the dashboard running, and chorus. Install it to scale up to several machines or agents |
 | `cim-lab` | stack | a lab host: pmm, qemu, pmm's networks, cim, fnox |
 
@@ -134,8 +134,12 @@ anfs gives coding agents the same footing as people:
   What it commits lands (merge, install, push) once the person approves in `anfs inbox`.
 - **Leases.** A role in a space (such as `coordinator`) is held by one process at a time
   (`wsm lease`), so an interactive session and a dispatched run do not both act as it.
-- **chorus.** stack's `chorus` package manages a project's work from outside its code repos: items,
-  units, a guard on default branches, a brief for each session. See [Set up chorus](../guides/chorus.md).
+- **Docs stores.** `dsm` keeps a space's work as Markdown in a git repo of its own: items, units,
+  documents, the questions agents ask you, and the register's notices. Commits carry `Dsm-Item:
+  <id>`, which is how an item's progress is known. See [Keep your work in a docs store](../guides/dsm.md).
+- **chorus.** stack's `chorus` package is a workflow over a docs store: a guard on the default
+  branches of a space's repos, a brief for each session, skips and reports. See
+  [Set up chorus](../guides/chorus.md).
 
 ## Where things go on disk
 

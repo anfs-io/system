@@ -14,6 +14,7 @@ copies nothing. A tool's built-in help is the other reference: `<tool> help`, `<
 | `pmm` | `pmm help`, and its topics: `machines`, `projects`, `definition`, `networks`, `images`, `provisioners`, `builds`, `user-data` | the machine manager: VMs built from images, run on qemu or tart |
 | `psm` | [packages/psm/AGENTS.md](../../packages/psm/AGENTS.md), `psm help` | agent skills at the user scope: source skills linked live, the rest through npx |
 | `wsm` | [packages/wsm](../../packages/wsm/README.md) | the work space manager: spaces from sources, linked into `~/spaces` |
+| `dsm` | [packages/dsm](../../packages/dsm/README.md), [FORMAT.md](../../packages/dsm/FORMAT.md) | the document store manager: a space's docs store, its items, documents, questions and register; their pages in the dashboard |
 | `iso` | `iso help` (core/anfs) | the ISO catalog and store that images and machines install from |
 | nats | [packages/nats](../../packages/nats/README.md) | NATS with JetStream: the bus |
 | anfsd | [packages/anfsd](../../packages/anfsd/README.md) | the daemon: ships events, dispatches agents, `anfs bus`, `anfs agents`, `anfs inbox` |
@@ -30,9 +31,10 @@ copies nothing. A tool's built-in help is the other reference: `<tool> help`, `<
 | `fedora-44-netinst` | [images/fedora-44-netinst](../../images/fedora-44-netinst/README.md) | Fedora 44 from the netinst ISO |
 
 The tools' own skills are in [skills/](../../skills): `pcm-containers`, `pmm-images`,
-`anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page` (a page of the
-ui) and `orient` (learning a space chorus manages: its store, the stores above it, then
-search), the last two linked by stack's `chorus` stack.
+`anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `dsm` (reading and writing a docs store),
+`anfs-ui-page` (a page of the ui) and `orient` (learning a space: its store, the stores above
+it, then search). The `system` stack links `anfs-bug-report`, `anfs-interactions` and `dsm`;
+stack's `chorus` stack links `dsm`, `anfs-ui-page` and `orient`.
 ## The stack source
 
 [anfs-io/stack](https://github.com/anfs-io/stack) groups its packages by category:
@@ -46,7 +48,7 @@ any package, README or not. The packages with a README:
 | --- | --- |
 | [`1password`](https://github.com/anfs-io/stack/blob/main/packages/1password/README.md) | 1Password plumbing: the CLI, vsm's plugin, the ssh agent and token forwarding |
 | [`bitwarden`](https://github.com/anfs-io/stack/blob/main/packages/bitwarden/README.md) | Bitwarden plumbing: the bw CLI, vsm's plugin, unlock and its session agent |
-| [`chorus`](https://github.com/anfs-io/stack/blob/main/packages/chorus/README.md) | chorus, an agent-first project manager: projects, guard, brief, reports |
+| [`chorus`](https://github.com/anfs-io/stack/blob/main/packages/chorus/README.md) | chorus, the workflow over a docs store: guard, brief, skips, hooks, reports |
 | [`claude`](https://github.com/anfs-io/stack/blob/main/packages/claude/README.md) | Claude Code (mise) and anfs's coordinator hooks |
 | [`cloud-infrastructure-manager`](https://github.com/anfs-io/stack/blob/main/packages/cloud-infrastructure-manager/README.md) | A site's cloud, from its metal to its services, converged in layers (cim) |
 | [`firstmate`](https://github.com/anfs-io/stack/blob/main/packages/firstmate/README.md) | Firstmate, a coding agent that runs and supervises crewmates, on herdr |
@@ -101,5 +103,7 @@ are in [skills/](https://github.com/anfs-io/stack/tree/main/skills): `chorus`, `
 
 - [anfs-io/events](https://github.com/anfs-io/events): the event format, types and subjects on
   the bus.
-- [chorus format 2](https://github.com/anfs-io/stack/blob/main/packages/chorus/FORMAT.md): how a
-  project's work is written down.
+- [dsm's FORMAT.md](../../packages/dsm/FORMAT.md) (format 2.5): how a space's work is written
+  down in its docs store: units, items, documents, questions, the register's notices.
+- [chorus's keys](https://github.com/anfs-io/stack/blob/main/packages/chorus/FORMAT.md): the
+  guard's and the reports' settings chorus puts on top of a store.

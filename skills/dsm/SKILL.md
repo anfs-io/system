@@ -1,0 +1,100 @@
+---
+name: dsm
+description: How to read and write a docs store with dsm - its items (kinds, states, after, needs person), units, documents, the questions asked of the person, the register's notices, the `Dsm-Item:` trailer that gives an item its progress, and `dsm lint`. Use whenever you read or write a space's plans, backlog, findings, decisions or documents, file a new item, ask the person a question, answer or publish a notice, or put an item on a commit; also when asked where a space's work is written down.
+---
+
+# dsm: the records of a docs store
+
+A **docs store** is the git repository a space's `space.yml` names in `stores: {docs:}`: its
+units, items and documents, as Markdown with front matter. dsm finds every store through wsm, so
+run it in the directory you work in and it reads that space's store (`--store NAME`, `--repo ID`
+or `--space ID` address another from anywhere). Add `--json` when a program reads the output.
+
+The rules of the files are dsm's FORMAT.md
+(`~/.local/share/anfs/sources/core/packages/dsm/FORMAT.md`): read it before writing an item, a
+unit, a decision or a document by hand. `dsm help <topic>` (`stores`, `documents`, `notices`)
+explains the ideas; every command has `--help`.
+
+## Reading
+
+- `dsm list [--unit u] [--state s] [--kind k] [--needs person] [--up]`: the items (`ID KIND STATE
+  PROGRESS UNIT TITLE`); `--up` adds the stores above this one (its parent spaces' docs).
+- `dsm show <id|unit|path>`: one record, its progress from git, its documents, what it names and
+  what names it. An id with another store's prefix is read from that store.
+- `dsm next`: what can start now (ready, and nothing open in its `after:`). Take work from here,
+  not from `--state ready`: a ready item may still be blocked (`dsm show`'s Blocked by, `dsm graph
+  <id>`).
+- `dsm units list`, `dsm features <unit>` (a unit's catalog), `dsm docs`, `dsm decisions`.
+- `dsm search <words>`: items, units, documents, questions, commit subjects and events in this
+  store and every one above it. Search before you conclude something is not written down.
+
+## Items
+
+- **Kinds**: `plan`, `bug`, `idea`, `task`. **States** are the intent: `draft`, `ready`, `done`,
+  `dropped`. Progress (`active`, `merged`) is never written: dsm reads it from git.
+- A new finding (a bug in a tool, a loose end, a decision made) is a new item, so the next session
+  finds it: `dsm new item --kind bug|idea|task|plan --unit <unit> "<title>"` (a title of at most 100
+  characters). It prints the path and the item's ui link.
+- `dsm state <id> <state> [--note]` and `dsm set <id> priority|assignee|unit|after|tags <value>`
+  change an item in one commit of their own. `dsm promote <id>` makes an idea a plan;
+  `dsm promote <unit>#<slug>` makes a catalog row an item.
+- An item that must wait for another names it in `after:`; dsm works out what is blocked.
+- **What waits on the person** is `needs: person` in the front matter and the step under the
+  marker `**Needs the person:**` in the body. When the step is taken, take `needs` off; when the
+  work is done, `dsm state <id> done`. The only bold markers are `**Needs the person:**`,
+  `**Blocked by:**` and `**Decided:**`.
+- `dsm verify <id>` is the person's review: never run it.
+
+## Documents
+
+What you write down that is not work is a document, typed in its front matter (FORMAT.md 2.9). A
+review or an evaluation done for an item is its attachment: `dsm new item --attach
+research|review|findings <id> "<what it concluded>"`, then the text under it (its `description`
+is the conclusion, one sentence). An ADR, a standard, a guide or a note: `dsm new doc --type
+adr|standard|guide|note [--unit u] "<title>"`. An accepted ADR is not edited: a new one
+supersedes it.
+
+A long proposal, review or evaluation is written as an item or an attachment, never only in the
+conversation: the person reads it in the anfs ui, on a phone too. Report it in one line, its
+link, then the numbered decisions or questions the person must answer, not a summary.
+
+## Questions for the person
+
+Ask them beside the item, not as a list in chat: `dsm ask <id> --from q.yml` (or `--question
+TEXT --type bool|select|multi|text [--options a,b]`) writes `items/<id>.qa.yml` (FORMAT.md 2.10)
+and prints its link; the item's prose refers to them as Q1, Q2. Give the person the link in one
+line, run `dsm wait <id>` in the background (it exits 0 once they are answered) and carry on;
+then read the answers with `dsm questions <id>` and act on them. A question in `discuss` is the
+person's wish to talk it over: take it up in the conversation.
+
+## The register
+
+The register holds the notices to the organisation (FORMAT.md 2.12): what everyone is expected
+to know.
+
+- `dsm notice list --in-force` first, in a space you start in: a notice in force outranks anything
+  older below it. `dsm notice show <id>` reads one.
+- A notice naming your space **Consulted** is answered: `dsm notice respond <id>` (or its page in
+  the ui). One naming it **Responsible** is acted on through an item whose `refs:` names the
+  notice (`{store: <register id>, id: <notice id>}`).
+- What applies to everyone is published as a notice (`dsm notice publish`), never copied into
+  other stores.
+
+## Commits carry the item
+
+Every commit for an item, in any repository of the space, carries the trailer `Dsm-Item: <id>`:
+that is how its progress is known. Work on a catalog row with no item carries the row's slug,
+`Dsm-Item: <unit>#<slug>`. In the docs store, commit only your paths: `git commit --only -m ...
+-- <paths>`, never `-a`.
+
+## Links
+
+`dsm new item` and `dsm new doc` print the record's ui link; `dsm show <id|path> --url` prints it
+alone (`url` in `--json`). Give the person that link, never one built by hand. None printed: the
+machine has no `DSM_UI_URL` (`dsm config list`); give the path, and say so.
+
+## Lint
+
+Run `dsm lint` after changing the store, and fix what it flags (exit 0 clean, 1 an error, 2
+warnings only). When it says a unit's list of items is out of date, `dsm units sync`. A store it
+reports as not migrated is moved with `dsm migrate` (the person's call: say so).

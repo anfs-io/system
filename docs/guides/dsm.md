@@ -1,0 +1,209 @@
+# Keep your work in a docs store
+
+So you and your AI agents work on a project together, and you want what you decide and what is
+left to do written down somewhere you both find it: not in a chat that scrolls away, not in a
+tracker only you can open. A **docs store** is that place. It is a plain git repo of Markdown
+files beside your code, and **dsm**, the document store manager, reads and writes it for you and
+your agents alike.
+
+**At the end** your project has a docs repo with one file per piece of work and one per decision,
+the questions your agents asked you sit beside the work they are about, and you can see all of
+it, what can start next and what is waiting on you, from the command line or the anfs dashboard,
+on your phone too.
+
+**What you need first:**
+
+- anfs installed (dsm comes with it), and a source of your own: the git repo that holds your
+  settings, where the project's space is defined ([Sources and the catalog](../concepts/sources-and-the-catalog.md)).
+- A new, empty git repo for the project's docs.
+
+The full reference is dsm's [README](../../packages/dsm/README.md) (the commands) and
+[FORMAT.md](../../packages/dsm/FORMAT.md) (the rules of the files). `dsm help <command>` and
+`dsm help <topic>` (`stores`, `documents`, `notices`) say the same at the prompt.
+
+```mermaid
+flowchart LR
+  SP["space.yml<br/>repositories, stores"] -->|"stores: docs"| DOCS
+  subgraph DOCS["the docs store (your docs repo)"]
+    Y[".anfs/store.yml<br/>prefix"]
+    U["units/UNIT.md"]
+    I["items/ID-SLUG.md"]
+    Q["items/ID.qa.yml"]
+  end
+  SP -->|"the other repositories"| CODE
+  subgraph CODE["the space's code"]
+    C1["app"]
+    C2["infra"]
+  end
+  C1 -->|"commits carry<br/>Dsm-Item: ID"| I
+  DSM["dsm"] -->|"finds stores<br/>through wsm"| SP
+```
+
+## 1. A space with a docs store
+
+A space is defined in your source by a `space.yml` and installed into `~/spaces` by wsm. The repo
+its `stores: {docs:}` names is the space's docs store:
+
+```sh
+wsm new you/myapp           # spaces/myapp/space.yml in your source (alias you), with a new id
+```
+
+```yaml
+id: k3m9q2x7ab              # wsm new wrote it
+repositories:
+  - {url: git@github.com:me/myapp-docs, path: docs}   # its name: myapp-docs (the URL's last part)
+  - {url: git@github.com:me/myapp}
+stores:
+  docs: myapp-docs          # the docs store, by name
+```
+
+```sh
+wsm install you/myapp       # ~/spaces/you/myapp, with docs/ and myapp/ cloned in it
+```
+
+Then, in `~/spaces/you/myapp/docs`, give the store its id and its settings:
+
+```sh
+wsm repo id --new you/myapp/docs                         # .anfs/id: the store's id
+printf 'format: 2.1\nprefix: myapp\n' > .anfs/store.yml  # item ids: myapp-7k3q
+```
+
+Add a `README.md` that says what the project is, and commit. Nothing is registered per machine:
+dsm finds every store through wsm, so on another machine the store is there after a `git pull`
+and `wsm install`. Check it:
+
+```sh
+dsm store list              # STORE SPACE KIND SOURCE REPOS: myapp, and the repos it counts
+dsm lint                    # the files against the format's rules
+```
+
+## 2. Units and items
+
+Work is grouped in **units**, areas of work, one file each, and each piece of work is an
+**item**:
+
+```markdown
+---
+type: unit
+id: billing
+objective: "Customers can pay by card and see their invoices"
+state: active
+---
+
+# billing
+```
+
+```
+.anfs/id                the store's id
+.anfs/store.yml         its settings: its prefix
+units/<unit>.md         a unit: an area of work, its objective and decisions
+items/<id>-<slug>.md    one piece of work: a plan, bug, idea or task
+```
+
+Your daily loop:
+
+```sh
+dsm new item --kind task --unit billing "Invoices as PDF"   # a fresh id, and its link in the dashboard
+dsm ls --unit billing                                       # ID KIND STATE PROGRESS UNIT TITLE
+dsm show myapp-7k3q
+dsm state myapp-7k3q ready                                  # draft, ready, done, dropped; one commit
+dsm next                                                    # what can start now, the most useful first
+```
+
+- An item's **state** is what you intend (draft, ready, done, dropped). Whether it is being worked
+  on or merged is its **progress**, and nobody writes that down: put the trailer `Dsm-Item: <id>`
+  on every commit for it, in any repo of the space, and dsm reads progress from git.
+- An item that must wait for another says so with `after:` (`dsm set <id> after <id>`, or `new
+  item --after`). dsm works out what is blocked; `dsm next` lists only what is ready and waits on
+  nothing, and `dsm graph` shows the order.
+- An item waiting on you has `needs: person` (`new item --needs person`) and the step under the
+  line `**Needs the person:**`. `dsm ls --needs person` is your list.
+- Commit in the docs repo with `git commit --only -- <paths>`, so you commit only your files.
+
+## 3. Documents
+
+Everything the project writes down that is not a piece of work is a **document**, typed in its
+front matter, so dsm finds it wherever it lives and links it both ways (an item lists its
+research; a document lists what links to it).
+
+| Type | What | Where |
+| --- | --- | --- |
+| `adr` | a decision record, frozen once accepted | `adr/` |
+| `standard` | a rule builders follow | `standards/` |
+| `guide` | how to do or understand something | `guides/`, or anywhere |
+| `research`, `review`, `findings` | what an evaluation, a review or a gathering found | beside its item: `items/<id>-<slug>.research.md` |
+| `note` | anything else | `notes/` |
+
+```sh
+dsm new doc --type adr "Invoices are immutable"          # adr/myapp-001-invoices-are-immutable.md
+dsm new item --attach research myapp-7k3q "PDFKit fits"  # the item's research; its description is the conclusion
+dsm docs --type research                                 # PATH TYPE DATE STATUS UNIT TITLE
+dsm decisions                                            # every ADR and unit decision, newest first
+```
+
+## 4. Questions for you
+
+When an agent needs your call on something, it asks beside the item rather than in a chat you
+may never scroll back to:
+
+```sh
+dsm ask myapp-7k3q --question "Paginate invoices?" --type bool
+dsm questions                 # every open question of the store: ITEM Q STATE TYPE ANSWER PROMPT
+dsm answer myapp-7k3q Q1 yes  # or answer on the item's page in the dashboard
+```
+
+The questions live in `items/<id>.qa.yml`, and the agent waits for your answer (`dsm wait <id>`)
+while it carries on with other work. Mark one `discuss` in the dashboard when you would rather
+talk it over.
+
+## 5. Notices: what everyone must know
+
+Some things hold for every space of an organisation: a rule, a deadline, a change everyone must
+make. They go to the **register** as a **notice**, not into each store. The register is a store
+too: by default the top space's docs, or whatever a space's `stores: {register:}` names.
+
+```sh
+dsm notice publish "Rotate the deploy keys" --summary "By Friday, every space." --responsible myapp
+dsm notice list --in-force    # what is in force for the space you are in: read it first
+dsm notice show myapp-9f2k
+dsm notice respond myapp-9f2k --comment "Done here"   # a space named Consulted answers
+```
+
+A space named **Responsible** acts on it through an item whose `refs:` names the notice; one named
+**Consulted** responds; **Informed** is just told.
+
+## 6. Search, and the stores above
+
+Spaces nest (`wsm new you/myapp/mobile`). A space with no docs of its own uses the nearest store
+above it; give it its own docs repo when it wants its own records. Each store also reads the
+stores above it:
+
+```sh
+dsm search invoice pdf        # items, units, documents, questions, commits and events, here and above
+dsm search --type item --kind bug --since 30d invoice
+dsm ls --up                   # this store's items and those of every store above
+```
+
+An item can name an item of another store by its id (its prefix says which store). A word is
+matched as written, `word*` is a prefix, and `OR` and `NOT` in capitals are operators.
+
+## 7. In the dashboard
+
+With the dashboard running (`pcm up ui`), dsm's pages are under Work at
+http://localhost:9292/items: the list with its filters, a board, search, each item's page with its
+progress and dependencies, **Questions** (what agents have asked you) and **Waiting on you**
+(every `needs: person` item); **Documents** (`/docs`) and **Decisions** (`/docs/decisions`); the
+**Register** (`/register`) with its notices. A space's page shows its docs store, its open items
+and the notices in force. Changes made from a page (a state, a priority, an answer, a response)
+run dsm for you, and only for a viewer on the same machine.
+
+`dsm new item` and `dsm show <id> --url` print a record's page when the machine knows the
+dashboard's address: `dsm config set DSM_UI_URL=<its URL>`.
+
+## 8. Agents
+
+Give your agents the `dsm` skill (`psm install core/dsm`, and `core/orient` for learning a space
+they have never seen): it tells them to find the item before changing code, to file what they
+find as new items, to ask you questions beside the item, and to put `Dsm-Item: <id>` on their
+commits. A workflow that guards your branches and briefs each session is a layer on top: see
+[Set up chorus](chorus.md).
