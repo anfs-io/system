@@ -1,5 +1,28 @@
 # anfs — Agent Native Full Stack
 
+## Layering: core never names stack, and knows no specific agent
+
+**Core never calls or names anything in stack, and core knows no specific agent.** Coding agents
+and their harnesses (Claude Code, OpenCode, Pi, Codex, herdr, Firstmate, ...) are stack's, and so
+are stack's tools (chorus, cim, tsm, vsm, fnox, ...). Stack may use core; core never uses stack.
+This holds for runtime (anfsd) too, and for core's code, comments, messages, tests and fixtures.
+
+- **Core defines the contract; stack provides the adapter, which core discovers.** A contract is
+  an event type, a file format, a package's `meta:` key, or an extension point. The ui's plugins
+  are the example: core/ui knows no plugin, it reads whatever packages put under
+  `/plugins/<source>/<package>` (stack/chorus's Items pages are one); `anfs rpc` likewise serves
+  only the verbs a package declares. When core needs to act on one harness or one stack tool,
+  that is a missing contract: define it in core, put the harness's or tool's side in its stack
+  package.
+- **"Harness-agnostic" means core names no harness**, not that core supports every harness.
+- **Precedent is not permission.** Core still has violations; each is a debt listed in
+  anfs-io/docs item anfs-6g8un, and none is a pattern to follow.
+- **Checked:** `tests/layering.sh` (and `bats tests/layering.bats </dev/null`) fails when a
+  tracked non-doc file names a stack package, stack, stack executable or harness (whole words, any
+  case; the names from the stack checkout beside this one, plus a fixed list). A known debt is a
+  line in `.layering-allow`, `<path>:<term> <item-id>`; a new one there needs an item saying how it
+  goes away. Runtime: `tests/layering.sh <runtime checkout> go`, its own `.layering-allow`.
+
 ## What This Is
 
 anfs is a toolkit of bash tools that share one model of where things come from: **sources**.
@@ -117,7 +140,7 @@ machines: []                             # running|stopped
 `psm`, `wsm` and `podman`, `node`, `varlock`, and the skills; **no background process** (no
 container, no machine, no service). `install.sh` ends with `anfs install system -y` (then any extra
 packages). **Scaling up** (several machines, agents run for you) is the stack `chorus`, in the stack
-source (`stack/stacks/chorus`: core can name no stack/ definition): `stacks: [core/system]`, core/nats
+source (`stack/stacks/chorus`: core can name no stack/ definition, "Layering"): `stacks: [core/system]`, core/nats
 and core/anfsd (the bus), `core/ui` running and `stack/chorus` (anfs-io/docs `units/chorus.md`
 decision 20). Nothing in the base needs it: every tool writes its events to the per-space log files,
 and anfsd ships what is on disk when it first starts (a file with no cursor is read from its
@@ -1579,6 +1602,8 @@ This repo (`core/`) contains:
   user`), the round trips and the test boxes are the anfs-dev source's
   (`anfs-io/dev-anfs`), not here. `anfs work` (jobs in their own worktrees) is core/anfs's: a
   dispatch rule's `job:` needs it on every host that runs anfsd (anfs-7834)
+- `tests/layering.{sh,bats}` and `.layering-allow` — the layering ratchet over the whole repo
+  ("Layering")
 - `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `orient`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
 - `isos/isos.yml` — the ISOs the base images install from: the catalog entries their `image.yml`
   names by id, each with a pinned sha256 (`iso pull`)
