@@ -1031,16 +1031,18 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   [ "$status" -eq 2 ] && [[ "$stderr" == *"no report $id from air in this host's log"* ]]
 }
 
-# --- a chorus project as the target (format 2: items, not the file) ----------------------------
+# --- a docs store as the target (format 2: items, not the file) --------------------------------
 
-# A chorus format-2 source in a space: $DOCS (git, one commit), its README naming the format, an
+# A docs store (format 2) in a space: $DOCS (git, one commit), its .anfs/store.yml (prefix: proj), an
 # item of a migrated report (r-20261022-4) and MIGRATION.md's row of another (r-20261022-5);
 # ANFS_REPORT_TO its BACKLOG.md stub
-chorus_docs() {
+store_docs() {
   DOCS="$HOME/sp/docs"
   mkdir -p "$DOCS/items" "$DOCS/units"
   printf 'id: projspc234\n' > "$HOME/sp/space.yml"
-  printf '# docs\n\nchorus-format: 2\n' > "$DOCS/README.md"
+  mkdir -p "$DOCS/.anfs"
+  printf '# docs\n' > "$DOCS/README.md"
+  printf 'prefix: proj\n' > "$DOCS/.anfs/store.yml"
   printf '# Backlog\n\nMoved to items/.\n' > "$DOCS/BACKLOG.md"
   printf -- '---\ntype: unit\nid: cli\nobjective: "x"\nstate: active\n---\n' > "$DOCS/units/cli.md"
   printf -- '---\ntype: item\nid: proj-ab12\ntitle: "an old report"\nkind: bug\nstate: ready\nreport: r-20261022-4\ncreated: 2026-10-22\n---\n\nStatus: open\n\nold text\n' \
@@ -1069,15 +1071,15 @@ new_items() { ls "$DOCS/items" | grep -v -e '^proj-ab12-' -e '^proj-cd34-' || tr
 # One field of an item's front matter
 fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { print substr($0, length(k) + 3) }' "$1"; }
 
-@test "chorus project: new is an item (the id by FORMAT.md's rule, no chorus here), never the file; close, reopen and note change its state and log" {
-  chorus_docs
+@test "docs store: new is an item (the id by FORMAT.md's rule, no dsm here), never the file; close, reopen and note change its state and log" {
+  store_docs
   t ANFS_EVENTS=on report new --package core/pcm --title 'pcm "up" fails' --actual "exit 1"
   [ "$status" -eq 0 ]
   id="r-$DAY-1"
   [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
   [ "$(new_items | wc -l | tr -d ' ')" -eq 1 ]
   f="$DOCS/items/$(new_items)"
-  # the project's prefix (its items'), 4 of base36, the slug as chorus makes it
+  # the store's prefix (.anfs/store.yml), 4 of base36, the slug as dsm makes it
   [[ "${f##*/}" =~ ^proj-[0-9a-z]{4}-pcm-up-fails\.md$ ]]
   iid="${f##*/}"; iid="${iid:0:9}"
   [ "$(fm "$f" id)" = "$iid" ]
@@ -1119,8 +1121,8 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
 }
 
-@test "chorus project, __sink: the item once however often it runs, its line names the item; committed, nothing; a migrated report is updated, not filed again" {
-  chorus_docs
+@test "docs store, __sink: the item once however often it runs, its line names the item; committed, nothing; a migrated report is updated, not filed again" {
+  store_docs
   mkdir -p "$HOME/.local/state/anfsd"
   sleep 300 </dev/null >/dev/null 2>&1 3>&- & local pid=$!
   echo "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
@@ -1171,8 +1173,8 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   kill "$pid"; wait "$pid" 2>/dev/null || true
 }
 
-@test "chorus project, the one bus: a leaf writes nothing there; the hub writes another host's report from its events; a plain file takes this host's only" {
-  chorus_docs
+@test "docs store, the one bus: a leaf writes nothing there; the hub writes another host's report from its events; a plain file takes this host's only" {
+  store_docs
   bus_role leaf
   t ANFS_EVENTS=on report new --title "on a leaf" --actual a
   [ "$status" -eq 0 ]
@@ -1215,22 +1217,78 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
 }
 
-@test "chorus project: chorus new item allocates the id when chorus is installed" {
-  chorus_docs
-  cat > "$T/bin/chorus" <<'STUB'
+@test "docs store: dsm new item allocates the id when dsm is installed" {
+  store_docs
+  cat > "$T/bin/dsm" <<'STUB'
 #!/usr/bin/env bash
-printf '%s\n' "$*" >> "$STUB_DIR/chorus.log"
+printf '%s\n' "$*" >> "$STUB_DIR/dsm.log"
+[[ "$1 $2" == "new item" ]] || exit 0
 src=""; while [[ $# -gt 0 ]]; do [[ "$1" != --source ]] || src="$2"; shift; done
-printf -- '---\ntype: item\nid: proj-zz99\n---\n' > "$src/items/proj-zz99-from-chorus.md"
-printf '{"result":{"id":"proj-zz99","path":"%s"}}\n' "$src/items/proj-zz99-from-chorus.md"
+printf -- '---\ntype: item\nid: proj-zz99\n---\n' > "$src/items/proj-zz99-from-dsm.md"
+printf '{"result":{"id":"proj-zz99","path":"%s"}}\n' "$src/items/proj-zz99-from-dsm.md"
 STUB
-  chmod +x "$T/bin/chorus"
-  t report new --title "via chorus" --actual a
+  chmod +x "$T/bin/dsm"
+  t report new --title "via dsm" --actual a
   [ "$status" -eq 0 ]
-  [ "$(new_items)" = proj-zz99-from-chorus.md ]
-  [ "$(cat "$T/chorus.log")" = "new item --source $DOCS --kind bug --state ready --json -- via chorus" ]
-  f="$DOCS/items/proj-zz99-from-chorus.md"
+  [ "$(new_items)" = proj-zz99-from-dsm.md ]
+  [ "$(cat "$T/dsm.log")" = "new item --source $DOCS --kind bug --state ready --json -- via dsm" ]
+  f="$DOCS/items/proj-zz99-from-dsm.md"
   [ "$(fm "$f" id)" = proj-zz99 ]
   [ "$(fm "$f" report)" = "r-$DAY-1" ]
   grep -qx '## Log' "$f"
+}
+
+@test "docs store: list reads its items (dsm list) and this host's records, each judged as status does (anfs-2erw)" {
+  store_docs
+  bus_role hub
+  t report new --package core/pcm --title "mine, open" --actual a
+  [ "$status" -eq 0 ]
+  mine="r-$DAY-1"
+  # another host's report, from its events: an item with no record here; then closed with no fix
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000b1","source":"/anfs/spaces/projspc234","type":"io.anfs.report.filed","subject":"r-20261215-3","time":"2026-12-15T10:00:00.000Z","actor":"x","host":"sapphire","anfsv":1,"data":{"package":"core/pmm","title":"from sapphire","to":"file","summary":"it broke"}}'
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000b2","source":"/anfs/spaces/projspc234","type":"io.anfs.report.closed","subject":"r-20261215-3","actor":"x","host":"sapphire","anfsv":1,"data":{"reason":"not a bug"}}'
+  # a record no item shows (a leaf wrote it, say)
+  printf '## r-20261201-7 only a record\n\nStatus: open\n\nPackage: `core/ppm`\n' > "$HOME/.local/state/anfs/reports/projspc234/r-20261201-7.md"
+  # no dsm here: the store's items/ files
+  t --json report list
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -oy -r "length" <<< "$output")" -eq 4 ]
+  [ "$(yq -p json -oy -r '.[] | select(.id == "r-20261215-3") | .title' <<< "$output")" = "from sapphire" ]
+  # with dsm: its list is what is read (a stub that lists the store's items)
+  cat > "$T/bin/dsm" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$STUB_DIR/dsm.log"
+[[ "$1" == list ]] || exit 1
+src="${!#}" sep=""
+printf '['
+for f in "$src"/items/*.md; do printf '%s{"path":"%s","title":"%s"}' "$sep" "$f" "$(basename "$f")"; sep=,; done
+printf ']\n'
+STUB
+  chmod +x "$T/bin/dsm"
+  t --json report list
+  [ "$status" -eq 0 ]
+  grep -qx "list --json -- $DOCS" "$T/dsm.log"
+  row() { yq -p json -oy -r ".[] | select(.id == \"$1\") | .$2" <<< "$output"; }
+  [ "$(row "$mine" status)" = open ]
+  [ "$(row "$mine" package)" = core/pcm ]
+  [ "$(row r-20261215-3 status)" = closed ]
+  [ "$(row r-20261215-3 package)" = core/pmm ]
+  [ "$(row r-20261201-7 status)" = open ]
+  [ "$(row r-20261022-4 status)" = open ]
+  # the migrated report closed with a fix: fixed (core's commit, which this host has: available)
+  sha=$(git -C "$SRC/core" rev-parse --short HEAD)
+  printf '\n## Log\n\n### 2026-12-16\n\n- r-20261022-4: fixed in core %s (2026-12-16)\n' "$sha" >> "$DOCS/items/proj-ab12-an-old-report.md"
+  sed -i.bak 's/^state: ready$/state: done/' "$DOCS/items/proj-ab12-an-old-report.md" && rm "$DOCS/items/"*.bak
+  t --json report list
+  [ "$(row r-20261022-4 status)" = available ]
+  # this host's record judges this host's item
+  t report close "$mine" --commit "$sha"
+  t --json report list
+  [ "$(row "$mine" status)" = available ]
+  [[ "$(row r-20261215-3 title)" == proj-*-from-sapphire.md ]]
+  # mine, the migrated one, sapphire's and the record alone (MIGRATION.md's row has no report: item)
+  [ "$(yq -p json -oy -r "length" <<< "$output")" -eq 4 ]
+  # report check: the file is in a docs store, its reports its items
+  t report check
+  [[ "$output" == *"in docs store ~/sp/docs, reports are its items"* ]]
 }

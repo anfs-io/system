@@ -72,7 +72,6 @@ packages/anfs/home/.local/lib/anfs/paths.sh:rpi-imager anfs-6g8un # code or its 
 packages/anfs/home/.local/lib/anfs/paths.sh:tsm anfs-6g8un # code or its comments
 packages/anfs/home/.local/lib/anfs/pins.sh:ovm anfs-6g8un # code or its comments
 packages/anfs/home/.local/lib/anfs/pins.sh:ventoy anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/report.sh:chorus anfs-0l2b # report.sh writes into a chorus project (anfs-hgiui folds it in; anfs-2erw)
 packages/anfs/home/.local/lib/anfs/skill.sh:antigravity anfs-6g8un # code or its comments
 packages/anfs/home/.local/lib/anfs/skill.sh:claude anfs-6g8un # code or its comments
 packages/anfs/home/.local/lib/anfs/skill.sh:claude-code anfs-6g8un # code or its comments
@@ -122,7 +121,6 @@ packages/anfs/tests/pmm-runtime.bats:claude anfs-6g8un # tests: a harness or sta
 packages/anfs/tests/push.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/registry.bats:cim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/registry.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/anfs/tests/report.bats:chorus anfs-0l2b # report.sh writes into a chorus project (anfs-hgiui folds it in; anfs-2erw)
 packages/anfs/tests/report.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/report.bats:claude-code anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/report.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation

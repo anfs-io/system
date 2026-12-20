@@ -36,11 +36,11 @@
 #           A section written before the records (no record) becomes its record at its first
 #           status, close, reopen or note; a record under another scope's directory (the
 #           space's id changed) is moved into this scope's then too.
-#   a file in a chorus project (format 2: its README's "chorus-format: 2", or items/ and units/
-#           around the file; BACKLOG.md there is a stub): the record as above, but the view is an
-#           item of the project (items/<id>-<slug>.md, kind bug), never the file, and only the
-#           hub of a bus (or a host alone) writes it: a leaf's reports reach the hub as events.
-#           See "a chorus project as the target" below.
+#   a file in a docs store (dsm's format 2: its .anfs/store.yml, or items/ and units/ around
+#           the file; BACKLOG.md there is a stub): the record as above, but the view is an item
+#           of the store (items/<id>-<slug>.md, kind bug), never the file, and only the hub of a
+#           bus (or a host alone) writes it: a leaf's reports reach the hub as events. `list`
+#           reads the store's items (dsm list). See "a docs store as the target" below.
 #
 # EVENTS (lib/anfs/events.sh): `new` emits report.filed (data: package, title, to, and repo for
 # GitHub; for a file's report also summary, its text without the diagnostics, cut to at most
@@ -493,7 +493,11 @@ cmd_report_new() {
       _anfs_report_next_id "$rdir" "$_R_FILE"; id="$REPLY"
       if anfs_json_on; then _anfs_report_json "$id" "" "$_R_FILE" "" false "" "$report" "$title"; return 0; fi
       printf '%s\n\n' "$report"
-      anfs_info "would be $id, recorded in $(anfs_display "$rdir") and shown in $(anfs_display "$_R_FILE")"
+      if _anfs_report_store_at "$_R_FILE"; then
+        anfs_info "would be $id, recorded in $(anfs_display "$rdir") and an item of $(anfs_display "$_R_STORE")"
+      else
+        anfs_info "would be $id, recorded in $(anfs_display "$rdir") and shown in $(anfs_display "$_R_FILE")"
+      fi
       return 0
     fi
     mkdir -p "${_R_FILE%/*}" || anfs_die "cannot make $(anfs_display "${_R_FILE%/*}")"
@@ -504,7 +508,7 @@ cmd_report_new() {
       ${REPLY:+"summary=$REPLY"} ${_R_CUT:+summary_cut=true}
     _anfs_report_render_unless_anfsd filed "$id" "$_R_RECORD" "$_R_FILE"
     if anfs_json_on; then _anfs_report_json "$id" "" "$_R_FILE" "" true "" "$report" "$title"
-    elif _anfs_report_chorus_at "$_R_FILE"; then anfs_info "$id: filed, as an item of $(anfs_display "$_R_CHORUS")"
+    elif _anfs_report_store_at "$_R_FILE"; then anfs_info "$id: filed, as an item of $(anfs_display "$_R_STORE")"
     else anfs_info "$id: filed in $(anfs_display "$_R_FILE")"
     fi
     return 0
@@ -600,13 +604,13 @@ _anfs_report_anfsd_up() {
 # The render, by new and close themselves when anfsd will not (it is down, or events are off)
 _anfs_report_render_unless_anfsd() {
   _anfs_report_anfsd_up && return 0
-  if _anfs_report_chorus_at "$4"; then
-    # a chorus project: its item, on the host that writes it (a leaf's: the hub's sink, from the event)
+  if _anfs_report_store_at "$4"; then
+    # a docs store: its item, on the host that writes it (a leaf's: the hub's sink, from the event)
     _anfs_report_writes_project || return 0
     _anfs_report_need anfs_events_host events.sh
     anfs_events_host
-    _anfs_report_item_render "$1" "$2" "$_R_CHORUS" "${REPLY:-host}" "$3" "" "${3%/*}" ||
-      anfs_warn "$(anfs_display "$_R_CHORUS") not updated: $_R_WHY (the record is $(anfs_display "$3"))"
+    _anfs_report_item_render "$1" "$2" "$_R_STORE" "${REPLY:-host}" "$3" "" "${3%/*}" ||
+      anfs_warn "$(anfs_display "$_R_STORE") not updated: $_R_WHY (the record is $(anfs_display "$3"))"
     return 0
   fi
   _anfs_report_render "$@" || anfs_warn "$(anfs_display "$4") not updated: $_R_WHY (the record is $(anfs_display "$3"))"
@@ -684,15 +688,15 @@ _anfs_report_render() {
   return "$rc"
 }
 
-# --- a chorus project as the target (chorus's FORMAT.md, format 2) ------------------------------
+# --- a docs store as the target (core/dsm's FORMAT.md, format 2) --------------------------------
 #
-# When ANFS_REPORT_TO's file is in a chorus format-2 source (the nearest directory at or above the
-# file's, up to its work tree's top, whose README.md has the line "chorus-format: 2", or that has
+# When ANFS_REPORT_TO's file is in a docs store (the nearest directory at or above the file's, up
+# to its work tree's top, that has the store's settings, .anfs/store.yml (FORMAT.md 2.6), or
 # items/ and units/: format 2 has no backlog file, BACKLOG.md is a stub), a report is an item, never
 # a section of the file: items/<prefix>-<hash>-<slug>.md, kind bug, state ready, `report:` and
 # `aka:` its id, its Spec the record (another host's: its report.filed's summary); a close is
 # `state: done` and `closed:`, a reopen `state: ready`, each with a line in its `## Log`, a note a
-# line too. The id is chorus's: `chorus new item` allocates it when chorus is installed, else
+# line too. The id is dsm's: `dsm new item` allocates it (core/dsm, when it is installed), else
 # _anfs_report_item_new makes one by the same rule (FORMAT.md 2.4). The item of a report is found
 # by its `report:` or `aka:` (and the host its Spec names), else MIGRATION.md's row of it: a
 # migrated report is updated, never filed twice.
@@ -700,17 +704,17 @@ _anfs_report_render() {
 # WHO WRITES IT (the one bus, remote-agents/03): one host per bus writes into the project, the hub
 # (or a host alone, with no link.env): a leaf writes nothing there, its reports reach the hub as
 # report.filed events and the hub's sink writes them from their data, as `show --host` reads them.
-# The role is core/nats's link.env (ANFS_NATS_ROLE). A plain file (not in a chorus source) is as
-# before: this host's records only.
+# The role is core/nats's link.env (ANFS_NATS_ROLE). A plain file (not in a docs store) is as
+# before: this host's records only. `list` there reads the store's items (dsm list --json; with no
+# dsm, its items/ files) whose report: or aka: is a report id, beside this host's records.
 
-# The chorus format-2 source around <file>, into _R_CHORUS; 1 when none
-_anfs_report_chorus_at() {
+# The docs store around <file>, into _R_STORE; 1 when none
+_anfs_report_store_at() {
   local d="${1%/*}"
-  _R_CHORUS=""
+  _R_STORE=""
   while [[ -n "$d" && -d "$d" ]]; do
-    if { [[ -f "$d/README.md" ]] && grep -qx 'chorus-format: 2' "$d/README.md"; } ||
-       [[ -d "$d/items" && -d "$d/units" ]]; then
-      _R_CHORUS="$d"
+    if [[ -f "$d/.anfs/store.yml" ]] || [[ -d "$d/items" && -d "$d/units" ]]; then
+      _R_STORE="$d"
       return 0
     fi
     [[ ! -e "$d/.git" ]] || return 1
@@ -731,7 +735,7 @@ _anfs_report_bus_role() {
   done < "$f"
 }
 
-# True when this host writes into a chorus project: not a leaf
+# True when this host writes into a docs store: not a leaf
 _anfs_report_writes_project() { _anfs_report_bus_role; [[ "$REPLY" != leaf ]]; }
 
 # The item files of <src> (items/<id>-<slug>.md: no log, no attachment), into _R_ITEMS
@@ -785,7 +789,7 @@ _anfs_report_item_find() {
   return 1
 }
 
-# <title> as chorus makes a slug (lowercase words of a-z and 0-9 joined by -, at most 40), into REPLY
+# <title> as dsm makes a slug (lowercase words of a-z and 0-9 joined by -, at most 40), into REPLY
 _anfs_report_slug() {
   local s="${1,,}"
   s=$(LC_ALL=C sed -E 's/`[^`]*`//g; s/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' <<< "$s")
@@ -795,53 +799,41 @@ _anfs_report_slug() {
   REPLY="${s:-item}"
 }
 
-# The id prefix of <src> as chorus finds it (FORMAT.md 2.4), into REPLY: the prefix: of the chorus
-# project whose source it is, else the one prefix every item has, else that project's name, else
-# the directory's name; lowercase letters and digits, a letter first, at most 12
+# The id prefix of <src> as dsm finds it (FORMAT.md 2.4), into REPLY: the prefix: of its
+# .anfs/store.yml (2.6), else the one prefix every item has, else the directory's name; lowercase
+# letters and digits, a letter first, at most 12
 _anfs_report_prefix() {
-  local src="$1" f l path name="" p="" canon
+  local src="$1" f l p="" canon
   local -A seen=()
   canon=$(cd -P "$src" 2>/dev/null && pwd -P) || canon="$src"
-  for f in "${XDG_CONFIG_HOME:-$HOME/.config}"/chorus/projects/*.yml; do
-    [[ -f "$f" ]] || continue
-    path="" l=""
-    while IFS= read -r l; do
-      if [[ "$l" =~ ^source:.*path:[[:space:]]*[\"\']?([^\"\',}]+) ]]; then path="${BASH_REMATCH[1]}"
-      elif [[ -z "$path" && "$l" =~ ^[[:space:]]+path:[[:space:]]*[\"\']?([^\"\',}]+) ]]; then path="${BASH_REMATCH[1]}"
-      fi
-    done < "$f"
-    path="${path%"${path##*[![:space:]]}"}"
-    [[ "$path" != "~/"* ]] || path="$HOME/${path#\~/}"
-    [[ -n "$path" && "$(cd -P "$path" 2>/dev/null && pwd -P)" == "$canon" ]] || continue
-    name="${f##*/}" name="${name%.yml}"
-    l=$(grep -E '^prefix:' "$f" | head -n 1) || l=""
+  if [[ -f "$src/.anfs/store.yml" ]]; then
+    l=$(grep -E '^prefix:' "$src/.anfs/store.yml" | head -n 1) || l=""
     [[ ! "$l" =~ ^prefix:[[:space:]]*[\"\']?([a-z][a-z0-9]{0,11})[\"\']?[[:space:]]*(#.*)?$ ]] || p="${BASH_REMATCH[1]}"
-    break
-  done
+  fi
   if [[ -z "$p" ]]; then
     _anfs_report_items "$src"
     for f in ${_R_ITEMS[@]+"${_R_ITEMS[@]}"}; do f="${f##*/}"; f="${f%%-*}"; seen[$f]=1; done
     [[ ${#seen[@]} -ne 1 ]] || p="${!seen[*]}"
   fi
   if [[ -z "$p" ]]; then
-    p="${name:-${canon##*/}}"
+    p="${canon##*/}"
     p="${p,,}" p="${p//[^a-z0-9]/}"
     while [[ -n "$p" && ! "$p" =~ ^[a-z] ]]; do p="${p:1}"; done
     p="${p:0:12}"
-    [[ -n "$p" ]] || p=ch
+    [[ -n "$p" ]] || p=ds
   fi
   REPLY="$p"
 }
 
-# A new item's id and path for <title> in <src>: chorus new item when chorus is installed (it
+# A new item's id and path for <title> in <src>: dsm new item when dsm is installed (it
 # allocates the id and writes the file, which the caller then writes whole), else the same rule
 # here (the prefix, then 4 characters of 0-9a-z, 5 past 500 items, 6 past 1500, none an item's or
 # MIGRATION.md's). The path into REPLY, the id into _R_ITEM; 1 with _R_WHY
 _anfs_report_item_new() {
   local src="$1" title="$2" out id f a=0123456789abcdefghijklmnopqrstuvwxyz len=4 n i tries
   _R_ITEM=""
-  if command -v chorus >/dev/null 2>&1 &&
-     out=$(cd "$src" && CHORUS_AGENT="" chorus new item --source "$src" --kind bug --state ready --json -- "$title" 2>/dev/null) &&
+  if command -v dsm >/dev/null 2>&1 &&
+     out=$(cd "$src" && DSM_AGENT="" dsm new item --source "$src" --kind bug --state ready --json -- "$title" 2>/dev/null) &&
      [[ "$out" =~ \"id\":\"([a-z][a-z0-9]{0,11}-[0-9a-z]{4,8})\" ]]; then
     id="${BASH_REMATCH[1]}"
     for f in "$src/items/$id"-*.md; do
@@ -993,7 +985,7 @@ _anfs_report_filed_event() {
   return 1
 }
 
-# Render a report as its item in chorus source <src>: <kind> (filed closed reopened noted) of
+# Render a report as its item in docs store <src>: <kind> (filed closed reopened noted) of
 # <rid>, filed on <host>; from its record <rec> (this host's), else from <event> (another host's
 # report.*: its data). The item is made when it is missing (from the record, or the report.filed
 # of it in this host's log); a filed report's item that exists is left as it is. Under a lock per
@@ -1108,7 +1100,7 @@ _anfs_report_item_render_locked() {
 # record is in that file's space; anything else is nothing to do (exit 0). 1 when the render
 # fails (anfsd delivers it again). When the render wrote the file, one line on stdout for anfsd's
 # commit of it: rendered<TAB><file><TAB><id><TAB>filed|closed|reopened|noted<TAB><title, the Status value, or noted>
-# A chorus project's file (above): its item, written on the host that writes the project (not a
+# A docs store's file (above): its item, written on the host that writes the project (not a
 # leaf), for this host's records and, on a hub, for another host's events of that space; the line
 # is then item<TAB><item file><TAB><id><TAB><kind><TAB><title, Status value, or noted><TAB><item id>,
 # also when nothing changed but the item is not committed yet (written while anfsd was down).
@@ -1127,17 +1119,17 @@ cmd_report___sink() {
   host="${EV_HOST:-$here}"
   [[ "$host" == "$here" ]] || foreign=true
   kind="${EV_TYPE#report.}"
-  if _anfs_report_chorus_at "$_R_FILE"; then
+  if _anfs_report_store_at "$_R_FILE"; then
     _anfs_report_writes_project || return 0
     rec=""
     if ! $foreign; then
       rec="$rdir/$EV_SUBJECT.md"
       [[ -f "$rec" ]] || return 0
     fi
-    _anfs_report_item_render "$kind" "$EV_SUBJECT" "$_R_CHORUS" "$host" "$rec" "$line" "$rdir" || anfs_die "$_R_WHY"
+    _anfs_report_item_render "$kind" "$EV_SUBJECT" "$_R_STORE" "$host" "$rec" "$line" "$rdir" || anfs_die "$_R_WHY"
     [[ -n "$_R_ITEM_FILE" ]] || return 0
     if [[ -z "$_R_CHANGED" ]] &&
-       [[ -z "$(git -C "$_R_CHORUS" status --porcelain -- "$_R_ITEM_FILE" 2>/dev/null)" ]]; then
+       [[ -z "$(git -C "$_R_STORE" status --porcelain -- "$_R_ITEM_FILE" 2>/dev/null)" ]]; then
       return 0
     fi
     iid="${_R_ITEM_FILE##*/}"
@@ -1370,19 +1362,94 @@ _anfs_report_file_entries() {
   ' "$1"
 }
 
+# A docs store's reports (anfs-2erw): one entry per item whose report: or aka: is a report id (the
+# store's items as dsm list reads them; with no dsm, its items/ files), each with its status from
+# this host's record when the item is this host's report (its Spec's mark names this host, or none),
+# else from the item (open unless done or dropped; closed, its Log's last fix or close line); then
+# each of this host's records no item shows (a leaf's, or not rendered yet). Entries as
+# _anfs_report_file_entries': id, title, Status value, package
+_anfs_report_store_entries() {
+  local src="$1" rdir="$2" here="$3" path title rid host st pkg f
+  local -a paths=()
+  local -A shown=() titles=()
+  if command -v dsm >/dev/null 2>&1; then
+    while IFS=$'\t' read -r path title; do
+      [[ -n "$path" && -f "$path" ]] || continue
+      paths+=("$path") titles[$path]="$title"
+    done < <(DSM_AGENT="" dsm list --json -- "$src" 2>/dev/null |
+      yq -p json -oy -r '.[] | [.path // "", .title // ""] | @tsv' 2>/dev/null)
+  else
+    _anfs_report_items "$src"
+    paths=(${_R_ITEMS[@]+"${_R_ITEMS[@]}"})
+  fi
+  if (( ${#paths[@]} )); then
+    # per item: path US rid US host US state US title US last fix line US package (awk over the files dsm listed)
+    while IFS="$ANFS_US" read -r path rid host st ftitle fix pkg; do
+      [[ -n "$rid" ]] || continue
+      title="${titles[$path]:-$ftitle}"
+      if [[ ( -z "$host" || "$host" == "$here" ) && -z "${shown[$rid]:-}" ]] &&
+         _anfs_report_file_status "$rdir/$rid.md" "$rid"; then
+        shown[$rid]=1
+        f="$REPLY"
+        printf '%s\037%s\037%s\037%s\n' "$rid" "$title" "$f" "$pkg"
+        continue
+      fi
+      case "$st" in
+        done|dropped) f="${fix:-closed}" ;;
+        *) f=open ;;
+      esac
+      printf '%s\037%s\037%s\037%s\n' "$rid" "$title" "$f" "$pkg"
+    done < <(awk '
+      function out() {
+        if (rid != "") printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\n", FILENAME0, rid, host, st, title, fix, pkg
+      }
+      FNR == 1 { if (NR > 1) out(); FILENAME0 = FILENAME; fm = ($0 == "---"); rid = ""; aka = ""; host = ""; st = ""; title = ""; fix = ""; pkg = ""; next }
+      { l = $0; sub(/\r$/, "", l) }
+      fm && l == "---" { fm = 0; if (rid == "" && aka != "") rid = aka; next }
+      fm && l ~ /^report:/ { v = l; sub(/^report:[ \t]*/, "", v); gsub(/["\047 \t]/, "", v); if (v ~ /^r-[0-9]+-[0-9]+$/) rid = v; next }
+      fm && l ~ /^aka:/ { v = l; sub(/^aka:[ \t]*/, "", v); gsub(/[][ \t"\047]/, "", v); n = split(v, a, ","); for (k = 1; k <= n; k++) if (a[k] ~ /^r-[0-9]+-[0-9]+$/) { aka = a[k]; break } next }
+      fm && l ~ /^state:/ { st = l; sub(/^state:[ \t]*/, "", st); next }
+      fm && l ~ /^title:/ { title = l; sub(/^title:[ \t]*/, "", title); gsub(/^"|"$/, "", title); next }
+      fm { next }
+      rid != "" && host == "" && index(l, "Filed with `anfs report` on ") == 1 { h = substr(l, 29); sub(/ as .*/, "", h); host = h; next }
+      rid != "" && pkg == "" && l ~ /^Package: `/ { p = l; sub(/^Package: `/, "", p); sub(/`.*/, "", p); pkg = p; next }
+      rid != "" && index(l, "- " rid ": ") == 1 {
+        v = substr(l, length(rid) + 5)
+        if (v ~ /^fixed in / || v ~ /^closed: /) { sub(/ \([0-9-]+\)$/, "", v); fix = v }
+        else if (v ~ /^open again/) fix = ""
+      }
+      END { if (NR > 0) out() }
+    ' "${paths[@]}")
+  fi
+  # this host's records that no item showed
+  for f in "$rdir"/r-*.md; do
+    [[ -f "$f" ]] || continue
+    rid="${f##*/}" rid="${rid%.md}"
+    [[ -z "${shown[$rid]:-}" ]] || continue
+    _anfs_report_file_entries "$f"
+  done
+}
+
 cmd_report_list() {
-  local id title st pkg rdir today num created fix repo state age hms out
+  local id title st pkg rdir today num created fix repo state age hms out store here
   gitsrc_collect
   _anfs_report_dest
   if [[ "$_R_TO" == file ]]; then
     _anfs_report_records "${_R_FILE%/*}"; rdir="$REPLY"
     printf -v today '%(%Y %m %d)T' -1
     _anfs_report_days $today; today="$REPLY"
+    store=false here=host
+    if _anfs_report_store_at "$_R_FILE"; then
+      store=true
+      _anfs_report_need anfs_events_host events.sh
+      anfs_events_host; here="${REPLY:-host}"
+    fi
     {
       while IFS="$ANFS_US" read -r id title st pkg; do
         [[ -n "$id" ]] || continue
-        # the record is the report; an entry from before the records has only the file's line
-        ! _anfs_report_file_status "$rdir/$id.md" "$id" || st="$REPLY"
+        # the record is the report; an entry from before the records has only the file's line (a
+        # docs store's entries are judged already: another host's item has no record here)
+        $store || ! _anfs_report_file_status "$rdir/$id.md" "$id" || st="$REPLY"
         _anfs_report_status_of "$st"
         age=""
         if [[ "$id" =~ ^r-([0-9]{4})([0-9]{2})([0-9]{2})- ]]; then
@@ -1390,7 +1457,11 @@ cmd_report_list() {
           age="$(( today - REPLY ))d"
         fi
         _anfs_report_list_row "$id" "$pkg" "$title" "$age"
-      done < <(_anfs_report_file_entries "$_R_FILE")
+      done < <(if $store; then
+                 _anfs_report_store_entries "$_R_STORE" "$rdir" "$here"
+               else
+                 _anfs_report_file_entries "$_R_FILE"
+               fi)
     } | anfs_table
     return 0
   fi
@@ -1742,6 +1813,14 @@ _anfs_report_to_from() {
 
 _anfs_report_check_file() {
   local f="$1" d
+  # in a docs store: the reports are its items (dsm new item), the file a stub
+  if _anfs_report_store_at "$f"; then
+    if [[ -d "$_R_STORE/items" && -w "$_R_STORE/items" ]]; then
+      _anfs_report_row file ok "$(anfs_display "$f"): in docs store $(anfs_display "$_R_STORE"), reports are its items"
+    else _anfs_report_row file fail "$(anfs_display "$_R_STORE/items"): not a writable directory"
+    fi
+    return 0
+  fi
   if [[ -e "$f" ]]; then
     if [[ -f "$f" && -w "$f" ]]; then _anfs_report_row file ok "$(anfs_display "$f"): writable"
     else _anfs_report_row file fail "$(anfs_display "$f"): not a writable file"

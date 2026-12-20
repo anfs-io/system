@@ -17,12 +17,13 @@ The `anfs` command and everything the tools share:
 source's commit and state, installed packages, the log's recent failures) and files it where
 `ANFS_REPORT_TO` says: `github` (the default; the repo of the source owning `--package`, after a
 duplicate search and a yes) or a markdown file (appended as `## r-<date>-<n> <title>` with
-`Status: open`). A file in a chorus format-2 project (its README's `chorus-format: 2`, or `items/`
-and `units/`) is not appended to: each report is an item of the project (`items/<id>-<slug>.md`,
-kind bug, `report:` and `aka:` its id; the id from `chorus new item` when chorus is installed),
-its close, reopen and note the item's `state:` and a `## Log` line; a report already migrated is
-updated, not filed again. Only the hub of a bus (core/nats's link.env), or a host alone, writes
-into the project: a leaf's reports reach it as `report.filed` events and the hub's anfsd writes
+`Status: open`). A file in a docs store (core/dsm's format 2: its `.anfs/store.yml`, or `items/`
+and `units/`) is not appended to: each report is an item of the store (`items/<id>-<slug>.md`,
+kind bug, `report:` and `aka:` its id; the id from `dsm new item` when dsm is installed), its
+close, reopen and note the item's `state:` and a `## Log` line; a report already migrated is
+updated, not filed again, and `anfs report ls` lists the store's items with a `report:` (dsm list)
+beside this host's records. Only the hub of a bus (core/nats's link.env), or a host alone, writes
+into the store: a leaf's reports reach it as `report.filed` events and the hub's anfsd writes
 them. It prints the report's id. Then:
 
 ```bash
