@@ -6,7 +6,9 @@
 #   tests/layering.sh [--cached] [--print] [<repo> [<path>...]]
 #
 #   <repo>    the checkout to scan (default: the core checkout this script is in)
-#   <path>    pathspecs inside it (default: all of it); runtime: `tests/layering.sh <runtime> go`
+#   <path>    pathspecs inside it (default: all of it); runtime: `tests/layering.sh <runtime> go`.
+#             With paths, only the .layering-allow entries of the files they name can be stale,
+#             so a pre-commit hook may pass just the staged files (`--cached <repo> -- <files>`)
 #   --cached  scan the index, not the working tree (a pre-commit hook)
 #   --print   print every hit as an allowlist line (`<path>:<term>`), then exit 0
 #
@@ -39,7 +41,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --cached) cached=(--cached) ;;
     --print) print=1 ;;
-    -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --) shift; args+=("$@"); break ;;
     -*) echo "layering: unknown flag $1" >&2; exit 64 ;;
     *) args+=("$1") ;;
@@ -47,7 +49,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 repo=$(cd "${args[0]:-$here/..}" && pwd)
-paths=("${args[@]:1}"); [ ${#paths[@]} -gt 0 ] || paths=(.)
+paths=("${args[@]:1}") scoped=1; [ ${#paths[@]} -gt 0 ] || { paths=(.) scoped=0; }
 
 stack=${LAYERING_STACK:-}
 if [ -z "$stack" ]; then
@@ -78,10 +80,17 @@ if [ $print -eq 1 ]; then
 fi
 
 allow=$repo/.layering-allow; [ -f "$allow" ] || allow=/dev/null
-report=$(awk -v hits_file=<(printf '%s\n' "$hits") '
+# Scoped to paths: an entry can be stale only when the scan read its file
+scanned=
+[ $scoped -eq 0 ] || scanned=$(cd "$repo" && git ls-files "${cached[@]}" -- "${paths[@]}" "${EXCLUDE[@]}")
+report=$(awk -v hits_file=<(printf '%s\n' "$hits") -v scoped=$scoped -v scanned_file=<(printf '%s\n' "$scanned") '
+  BEGIN { if (scoped) while ((getline line < scanned_file) > 0) scanned[line] = 1 }
   FNR == NR {                                   # the allowlist
     sub(/#.*/, ""); if (NF == 0) next
-    allowed[$1] = 1; used[$1] = 0; next
+    allowed[$1] = 1
+    file = $1; sub(/:[^:]*$/, "", file)
+    if (!scoped || (file in scanned)) used[$1] = 0
+    next
   }
   END {
     while ((getline line < hits_file) > 0) {

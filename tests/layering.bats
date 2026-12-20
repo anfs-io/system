@@ -95,6 +95,24 @@ setup() {
   [ "$output" = "lib/bad.sh:zzwidget" ]
 }
 
+@test "with paths, only their files' .layering-allow entries can be stale (a pre-commit's staged files)" {
+  printf 'zzwidget\n' > "$R/lib/bad.sh"
+  echo 'echo fine' > "$R/lib/new.sh"
+  git -C "$R" add lib/bad.sh lib/new.sh
+  printf 'lib/bad.sh:zzwidget anfs-0000\nlib/gone.sh:pi anfs-0000\nlib/new.sh:pi anfs-0000\n' > "$R/.layering-allow"
+  run "$CHECK" --cached "$R" -- lib/bad.sh
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  run "$CHECK" --cached "$R" -- lib/new.sh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"no longer match"*"lib/new.sh:pi"* && "$output" != *"gone.sh"* ]]
+  echo 'opencode' >> "$R/lib/new.sh"
+  git -C "$R" add lib/new.sh
+  run "$CHECK" --cached "$R" -- lib/new.sh
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"lib/new.sh:2 names opencode"* ]]
+}
+
 @test "this checkout names nothing in stack beyond its .layering-allow" {
   [ -n "$REAL_STACK" ] && export LAYERING_STACK="$REAL_STACK" || unset LAYERING_STACK
   run "$CHECK" "$CORE"
