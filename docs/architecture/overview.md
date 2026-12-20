@@ -132,6 +132,8 @@ anfs gives coding agents the same footing as people:
 - **Dispatch.** A space's `space.yml` declares roles (`agents:`) and rules (`dispatch:`): an event
   starts an agent CLI (claude, opencode, pi, antigravity) in a job of its own, supervised by anfsd.
   What it commits lands (merge, install, push) once the person approves in `anfs inbox`.
+- **Notifications.** `anfs notify` tells you something on this machine. Which of the bus's events
+  reach you is each space's choice: none until its `rules:` say `notify: person` for an event.
 - **Leases.** A role in a space (such as `coordinator`) is held by one process at a time
   (`wsm lease`), so an interactive session and a dispatched run do not both act as it.
 - **Docs stores.** `dsm` keeps a space's work as Markdown in a git repo of its own: items, units,

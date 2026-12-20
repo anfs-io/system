@@ -31,6 +31,11 @@
 #   start|stop|restart [nats|anfsd]  load, unload, or write again and load (both when none named;
 #                                  restart nats renders server.conf from nats.env first)
 #   reload                         SIGHUP to anfsd: it reads the dispatch rules again
+#   notify-test [--wait S]         a notify.test event in the host scope, through the shipper, the
+#                                  stream and anfsd's notify sink to anfs notify; waits (30 s) for
+#                                  what came of it in notify.json's test: sent (exit 0), dropped
+#                                  or failed with why (1). On a leaf the hub tells you: published,
+#                                  not waited for
 #   logs [nats|anfsd] [-f]         the log file (macOS) or the journal (Linux)
 #   nats -- <args>                 the nats CLI with NATS_URL and the admin user in its
 #                                  environment (never on its command line)
@@ -86,6 +91,14 @@ first; anfsd: ANFSD_BIN or the release), both when none is named" --arg "[servic
 cli_cmd reload "Ask anfsd to read the dispatch rules again (SIGHUP)"
 cli_cmd logs "The services' log: the files (macOS) or the journal (Linux)" \
   --opt "-f --follow: Keep printing" --arg "[service]"
+cli_cmd notify-test "Try a notification through the running anfsd
+
+Try a notification through the running anfsd: a notify.test event in
+the host scope goes through the shipper, the stream and anfsd's notify
+sink to anfs notify, whatever the spaces' rules turn on. It waits for
+what came of it: sent (exit 0), or dropped or failed and why (exit 1).
+On a leaf the hub tells you: it is published, not waited for" \
+  --opt "--wait SECONDS: How long to wait for anfsd (default 30)"
 cli_cmd nats "The nats CLI as the admin user: anfs bus nats -- stream info ANFS" \
   --passthrough --arg "args..."
 cli_standard
@@ -420,9 +433,10 @@ _bus_status_podman() {
 }
 
 # notify: what anfsd last wrote in notify.json (state ok, off, unavailable, failing; via, error,
-# day and sent: how many that day). Only while anfsd runs, as podman's
+# day and sent: how many that day; rules: the notify: rules loaded). Only while anfsd runs, as
+# podman's
 _bus_status_notify() {
-  local f="$ANFSD_STATE_HOME/notify.json" pid="" state via err day sent
+  local f="$ANFSD_STATE_HOME/notify.json" pid="" state via err day sent rules on
   [[ ! -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFSD_STATE_HOME/anfsd.pid")
   if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
     _bus_row notify stopped "anfsd is not running"
@@ -433,11 +447,19 @@ _bus_status_notify() {
     return
   fi
   # never an empty field: read would join two tabs into one
-  IFS=$'\t' read -r state via day sent err < <(yq -p json -o yaml -r '[.state // "-", .via // "-", .day // "-", .sent // 0, .error // "-"] | @tsv' "$f" 2>/dev/null) || state=""
+  IFS=$'\t' read -r state via day sent rules err < <(yq -p json -o yaml -r '[.state // "-", .via // "-", .day // "-", .sent // 0, .rules // "-", .error // "-"] | @tsv' "$f" 2>/dev/null) || state=""
   [[ "$day" == "$(date +%F)" ]] || sent=0
+  # what the spaces turn on (an anfsd before anfs-hgiui writes no rules)
+  case "$rules" in
+    -) on="" ;;
+    0) on="; no space turns any on (rules: - {on: <type>, notify: person})" ;;
+    1) on="; 1 rule" ;;
+    *) on="; $rules rules" ;;
+  esac
   case "$state" in
-    ok)          _bus_row notify ok "$via, $sent sent today" ;;
-    off)         _bus_row notify off "ANFSD_NOTIFY=off (anfsd.local.env)" soft ;;
+    ok)          _bus_row notify ok "$via, $sent sent today$on" ;;
+    off)         [[ "$err" != - ]] || err="ANFS_NOTIFY=off (anfs.local.env)"
+                 _bus_row notify off "$err" soft ;;
     # unavailable is soft: a server with no desktop has nothing to notify
     unavailable) _bus_row notify unavailable "$err" soft ;;
     failing)     _bus_row notify fail "$err ($sent sent today)" ;;
@@ -585,6 +607,43 @@ cmd_reload() {
   _bus_need anfsd
   anfs_service_signal ANFS_BUS_SVC_ANFSD HUP || anfs_die "anfsd is not running (anfs bus start anfsd)"
   _bus_say anfsd reloaded
+}
+
+# --- notify-test ------------------------------------------------------------------------------
+
+# A notify.test event in the host scope (events.sh's anfs_publish: the shipper takes it to the
+# stream), then notify.json's test, until it names this one's subject
+cmd_notify_test() {
+  local wait="${CLI_OPT[wait]:-30}" pid="" subject f="$ANFSD_STATE_HOME/notify.json" i got st detail role="alone" hub
+  [[ "$wait" =~ ^[0-9]+$ ]] || cli_usage_err "--wait is seconds: $wait"
+  [[ ! -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFSD_STATE_HOME/anfsd.pid")
+  [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null || anfs_fail_next 69 "anfs bus start anfsd" "anfsd is not running"
+  [[ "${ANFS_EVENTS:-on}" != off ]] || anfs_fail 69 "ANFS_EVENTS=off: no event is written, so none reaches anfsd"
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/events.sh"
+  if anfs_bus_link_read; then role="${ANFS_BUS_LINK_IN[ANFS_NATS_ROLE]:-alone}" hub="${ANFS_BUS_LINK_IN[ANFS_NATS_HUB_DOMAIN]:-the hub}"; fi
+  printf -v subject 't-%(%Y%m%dT%H%M%S)T-%04x' -1 $(( SRANDOM % 65536 ))
+  _ANFS_EV_WHY=""
+  _anfs_publish --host notify.test "$subject" || anfs_fail 1 "notify.test not written: $_ANFS_EV_WHY"
+  if [[ "$role" == leaf ]]; then
+    anfs_item notify.test published "$subject: a leaf: its hub $hub tells you (anfs log anfs there)"
+    return 0
+  fi
+  for (( i = 0; i < wait * 5; i++ )); do
+    got=$(S="$subject" yq -p json -oy -r 'select(.test.subject == strenv(S)) | [.test.status, .test.detail // ""] | @tsv' "$f" 2>/dev/null) || got=""
+    [[ -z "$got" ]] || break
+    sleep 0.2
+  done
+  if [[ -z "$got" ]]; then
+    anfs_item notify.test failed "anfsd did not take it in ${wait}s: an anfsd before v0.10.0 takes no notify.test (anfs bus status: anfsd), or the shipper lags (anfs bus status: shipper)"
+    return 1
+  fi
+  IFS=$'\t' read -r st detail <<< "$got"
+  case "$st" in
+    sent) anfs_item notify.test sent "$detail" ;;
+    dropped) anfs_item notify.test dropped "$detail"; return 1 ;;
+    *) anfs_item notify.test failed "$detail"; return 1 ;;
+  esac
 }
 
 # --- logs, nats -----------------------------------------------------------------------------

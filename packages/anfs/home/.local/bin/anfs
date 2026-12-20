@@ -30,6 +30,9 @@
 #                                      filed where ANFS_REPORT_TO says (lib/anfs/report.sh)
 #   interaction <note|list>           candidates for a structured exchange between agents or
 #                                      layers, noted as met (lib/anfs/interaction.sh)
+#   notify [--group G] [-n] <title> <message>
+#                                      an OS notification to the person at this host, the one
+#                                      notifier (lib/anfs/notify.sh; ANFS_NOTIFY, ANFS_NOTIFY_CMD)
 #   events ls [spec...] [--all] [-f [--once]] [--type=G] [--subject=S] [--since D] [--by=A] [--after ID]
 #                                      the event log of every space and the host scope, or of
 #                                      the spaces named (lib/anfs/events.sh; wsm events ls too)
@@ -98,6 +101,9 @@ if [[ -f "$ANFS_LIB_DIR/events.sh" ]]; then source "$ANFS_LIB_DIR/events.sh"; fi
 # anfs interaction (lib/anfs/interaction.sh), on events.sh's space, actor and id
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/interaction.sh" ]]; then source "$ANFS_LIB_DIR/interaction.sh"; fi
+# anfs notify (lib/anfs/notify.sh): the one notifier
+# shellcheck source=/dev/null
+if [[ -f "$ANFS_LIB_DIR/notify.sh" ]]; then source "$ANFS_LIB_DIR/notify.sh"; fi
 cli_group src "The sources every tool reads"
 cli_cmd "src list" "The sources in priority order, and where each stands
 
@@ -294,6 +300,7 @@ widths, the bare help's time, an unknown command, --json, a list in
   --table "CHECK:check STATUS:status DETAIL:detail :package :rule"
 ! declare -F anfs_report_cli >/dev/null || anfs_report_cli
 ! declare -F anfs_interaction_cli >/dev/null || anfs_interaction_cli
+! declare -F anfs_notify_cli >/dev/null || anfs_notify_cli
 ! declare -F anfs_events_cli >/dev/null ||
   anfs_events_cli "every space and the host scope (no SPEC, or --all), or the
 spaces SPEC names (resolved by wsm: an id is that space, x/ the subtree)" \

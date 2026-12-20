@@ -47,6 +47,15 @@ notes a candidate for a structured exchange between agents or layers, one line i
 `~/.local/state/anfs/interactions/<YYYY-MM>.jsonl`; `anfs interaction ls` lists them. The core
 skill `anfs-interactions` tells an agent when (`psm install core/anfs-interactions`).
 
+`anfs notify "<title>" "<message>"` is the toolkit's one notifier: an OS notification to you at
+this host, through `ANFS_NOTIFY_CMD` when it is set (run by `sh`, the text in `ANFS_NOTIFY_TITLE`
+and `ANFS_NOTIFY_MESSAGE`, never on its command line), else terminal-notifier when it is on PATH
+(preferred: osascript exits 0 even when macOS hides its notification) or osascript on macOS, and
+notify-send with your session bus on Linux. `ANFS_NOTIFY=off` drops them on this host. Each one
+sent, dropped or failed is a line of the log with the reason (`anfs log anfs`); `-n` says which
+notifier it would use. anfsd runs it for the bus's events a space turns on in its `rules:`
+(`- {on: report.filed, notify: person}`): none is on until a space does (core/anfsd's README).
+
 It depends on `ppm` (what `anfs src install` and the stacks run) and nothing else. The rest of
 the toolkit — `pcm`, `psm`, `wsm` and the `podman`, `varlock` and `node` they run on — is the stack
 `core/system`: `anfs install system` installs it (install.sh does), `anfs implode` removes it.

@@ -504,7 +504,17 @@ n2" ]
   echo '{"state":"off","sent":0}' > "$AS/notify.json"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [ "${lines[7]}" = "notify	off	ANFSD_NOTIFY=off (anfsd.local.env)" ]
+  [ "${lines[7]}" = "notify	off	ANFS_NOTIFY=off (anfs.local.env)" ]
+  echo '{"state":"off","error":"a leaf: the hub mbp2 notifies","sent":0}' > "$AS/notify.json"
+  ANFS_SERVICE_OS=macos bus status
+  [ "${lines[7]}" = "notify	off	a leaf: the hub mbp2 notifies" ]
+  # the rules the spaces turn on (anfsd v0.10.0): none said so, else counted
+  printf '{"state":"ok","via":"terminal-notifier","day":"%s","sent":1,"rules":0}\n' "$(date +%F)" > "$AS/notify.json"
+  ANFS_SERVICE_OS=macos bus status
+  [ "${lines[7]}" = "notify	ok	terminal-notifier, 1 sent today; no space turns any on (rules: - {on: <type>, notify: person})" ]
+  printf '{"state":"ok","via":"terminal-notifier","day":"%s","sent":1,"rules":2}\n' "$(date +%F)" > "$AS/notify.json"
+  ANFS_SERVICE_OS=macos bus status
+  [ "${lines[7]}" = "notify	ok	terminal-notifier, 1 sent today; 2 rules" ]
   echo '{"state":"unavailable","error":"no terminal-notifier or osascript","sent":0}' > "$AS/notify.json"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 0 ] || { echo "$output"; false; }
@@ -588,4 +598,50 @@ n2" ]
   ANFS_SERVICE_OS=macos bus status
   [[ "$output" == *$'link\tfail\tnot joined to mini: could not read the secret ANFS_NATS_LEAF_MBP2 (1Password locked, or Touch ID not approved?): unlock, then anfs bus restart nats'* ]] || { echo "$output"; false; }
   [[ "$output" != *"vsm secret add"* ]]
+}
+
+# anfs bus notify-test: a notify.test event in the host scope's log (the shipper's to take), then
+# notify.json's test until it names that subject (a stand-in anfsd answers here); sent is 0,
+# dropped or failed 1 with why; no answer in --wait is a fail saying why; anfsd down, 69; a leaf
+# publishes and does not wait
+@test "notify-test: published, and what anfsd's notify sink made of it; down, a leaf, no answer" {
+  installed
+  sleep 30 & local p=$!
+  echo "$p" > "$AS/anfsd.pid"
+  # the stand-in: the event's subject, once it is in the log, answered in notify.json
+  answer() {
+    local f i s
+    for i in $(seq 50); do
+      f=("$EV"/host/*.jsonl)
+      if [[ -s "${f[0]}" ]]; then
+        s=$(yq -p json -oy -r 'select(.type == "io.anfs.notify.test") | .subject' "${f[0]}" | tail -1)
+        printf '{"state":"ok","sent":1,"test":{"subject":"%s","status":"%s","detail":"%s","at":"x"}}\n' "$s" "$1" "$2" > "$AS/notify.json"
+        return
+      fi
+      sleep 0.1
+    done
+  }
+  answer sent terminal-notifier &
+  ANFS_EVENTS=on bus notify-test --wait 10
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
+  [[ "$output" == *"notify.test"*"sent"*"terminal-notifier"* ]]
+  grep -q '"type":"io.anfs.notify.test","subject":"t-' "$EV"/host/*.jsonl
+  rm -f "$EV"/host/*.jsonl
+  answer dropped ANFS_NOTIFY=off &
+  ANFS_EVENTS=on bus notify-test --wait 10
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"dropped"*"ANFS_NOTIFY=off"* ]]
+  # nothing answers
+  ANFS_EVENTS=on bus notify-test --wait 1
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"failed"*"anfsd did not take it in 1s"* ]]
+  # a leaf: the hub tells you
+  printf 'ANFS_NATS_ROLE=leaf\nANFS_NATS_HUB_DOMAIN=mbp2\n' > "$NS/link.env"
+  ANFS_EVENTS=on bus notify-test --wait 1
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"published"*"its hub mbp2 tells you"* ]]
+  kill "$p"; wait "$p" 2>/dev/null || true
+  ANFS_EVENTS=on bus notify-test
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"anfsd is not running"* ]]
 }

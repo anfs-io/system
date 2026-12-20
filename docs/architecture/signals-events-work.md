@@ -84,6 +84,25 @@ anfsd's dispatch rules, its notifications. Another layer may also publish to the
 its own NATS user. See [core/anfsd](../../packages/anfsd/README.md) and
 [core/nats](../../packages/nats/README.md).
 
+### Notifications
+
+Notifications are off until a space turns them on. To be told of an event, a space adds a rule to
+its `space.yml`:
+
+```yaml
+rules:
+  - {on: approval.requested, notify: person}   # something waits on you in anfs inbox
+  - {on: report.filed, notify: person}         # a bug was filed
+```
+
+anfsd then tells you through `anfs notify`, the toolkit's one notifier: terminal-notifier (or
+osascript) on macOS, notify-send on Linux, or your own command (`ANFS_NOTIFY_CMD`, for example a
+phone through ntfy). It gathers a space's events for a few seconds into one notification, and
+sends at most one a minute per space. With several machines on one bus, the hub tells you of
+every machine's events, so nothing comes twice. `anfs bus notify-test` checks the whole path, and
+`ANFS_NOTIFY=off` turns notifications off on one machine. See
+[core/anfsd](../../packages/anfsd/README.md#notifications).
+
 ### Alerting today
 
 - **There are no alert rules.** The telemetry stack has no vmalert and no Alertmanager, so no

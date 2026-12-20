@@ -300,8 +300,8 @@ properties:
   rules:
     title: Rules
     description: >-
-      What an event does: on: <event>, then wake: <role> (a dispatched run) or notify: (anfs agents
-      rules lists them, and why one is invalid).
+      What an event does: on: <event>, then wake: <role> (a dispatched run; anfs agents rules lists
+      them, and why one is invalid) or notify: person (you are told of it; none until a rule says so).
     type: array
     x-anfs-owner: anfsd
   dispatch:
@@ -310,10 +310,9 @@ properties:
     type: array
     x-wsm-check: old
   notify:
-    title: Notify
-    description: The event types that pop an OS notification; [] none.
+    title: Notify (not read)
+    description: "Not read (anfsd warns): a notification is a rule, rules: - {on: <event type>, notify: person}."
     type: array
-    default: [approval.requested]
     x-anfs-owner: anfsd
   post_merge:
     title: Suite after a merge
