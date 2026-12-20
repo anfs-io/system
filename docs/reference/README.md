@@ -15,6 +15,7 @@ copies nothing. A tool's built-in help is the other reference: `<tool> help`, `<
 | `psm` | [packages/psm/AGENTS.md](../../packages/psm/AGENTS.md), `psm help` | agent skills at the user scope: source skills linked live, the rest through npx |
 | `wsm` | [packages/wsm](../../packages/wsm/README.md) | the work space manager: spaces from sources, linked into `~/spaces` |
 | `dsm` | [packages/dsm](../../packages/dsm/README.md), [FORMAT.md](../../packages/dsm/FORMAT.md) | the document store manager: a space's docs store, its items, documents, questions and register; their pages in the dashboard |
+| `hrm` | [packages/hrm](../../packages/hrm/README.md) | the human resource manager: people's records, their identities and levels, and the seats they fill in a space |
 | `iso` | `iso help` (core/anfs) | the ISO catalog and store that images and machines install from |
 | nats | [packages/nats](../../packages/nats/README.md) | NATS with JetStream: the bus |
 | anfsd | [packages/anfsd](../../packages/anfsd/README.md) | the daemon: ships events, dispatches agents, `anfs bus`, `anfs agents`, `anfs inbox` |
@@ -32,6 +33,7 @@ copies nothing. A tool's built-in help is the other reference: `<tool> help`, `<
 
 The tools' own skills are in [skills/](../../skills): `pcm-containers`, `pmm-images`,
 `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `dsm` (reading and writing a docs store),
+`hrm` (writing people's records and a space's seats),
 `anfs-ui-page` (a page of the ui) and `orient` (learning a space: its store, the stores above
 it, then search). The `system` stack links `anfs-bug-report`, `anfs-interactions` and `dsm`;
 stack's `chorus` stack links `dsm`, `anfs-ui-page` and `orient`.

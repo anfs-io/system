@@ -50,6 +50,7 @@ everything installable. A source may hold any of:
 | `skills/` | `psm` | agent skills (`skills/<name>/SKILL.md`), linked live where they are asked for (psm, wsm) |
 | `spaces/` | `wsm` | spaces (`spaces/**/space.yml`: any directory with one, at any depth; see wsm) |
 | `stacks/` | `anfs` | stacks: manifests of the others, applied together (`stacks/<name>/stack.yml`; see "Stacks") |
+| `people/` | `hrm` | people: a person's record (`people/<handle>/person.yml`), read in place, never installed; see hrm |
 | `images/` | `pmm` (builds them) | the VM images machines run from (`images/<name>/image.yml`); `machines/images/` before core/pmm 0.15.0, still read for one release (see Images) |
 | `roles/` | none: a shared library | to come: how a host is configured (Ansible roles first), applied by the tools' sub-commands: pmm (image builds), cim (real hosts) |
 | `resources/` | none: a shared library | to come: things made outside this host (OpenTofu, Pulumi: Proxmox VMs, cloud, DNS), applied by the tools that make them |
@@ -1241,6 +1242,28 @@ else is npx's, and whoever asks sets the scope.** `packages/psm/AGENTS.md` has t
   note).
 - Package-attached skills (`package.yml` `skills:`) are not built (the plan's step 5, waiting
   for the person); `psm install <source>/` (every skill of a source) stays until they are.
+
+## hrm: people
+
+`packages/hrm/README.md` has the detail; the `hrm` skill tells agents how to write records and
+seats.
+
+- **Two things, both hrm's alone**: the definition type `people/` (`people/<handle>/person.yml`:
+  `name`, `identities` {`git` (a list), `github`, `tailscale`}, `level`, `timezone`; never a
+  secret) and `space.yml`'s `people:` key (a space's seats: `role`, `person`, one `owner: true`;
+  wsm's schema marks it `x-anfs-owner: hrm`). Every other tool asks hrm through its lists'
+  `--json` (`hrm ls`, `hrm seats`, `hrm resolve`), never reads the records or the key itself.
+- **Records are definitions**: found with resolve.sh (`anfs_sources people`, marker
+  `person.yml`), a bare handle the highest-priority active source's, a lower one shadowed. They
+  are read in place, never installed: hrm is not one of `ANFS_TOOLS`, and `anfs src install`
+  does nothing for `people/`. A bare handle in a seat is the space's own source's record first.
+- **The spaces are wsm's**: hrm reads them from `wsm ls --json` (`space`, `file`) and writes a
+  seat into that `space.yml` in its source (yq, comments kept; atomic, under hrm's run lock).
+- **The levels are a setting** (`HRM_LEVELS`, lowest first: `consultant employee trusted`); the
+  first is the default for a record without one. No access is granted by hrm yet: a level and a
+  seat are recorded, nothing reads them to grant anything.
+- Tests: `packages/hrm/tests/{hrm,seats,identity,lint}.bats` on a made-up organisation
+  (`tests/fixtures/acme`): core's fixtures and docs never name a real person.
 
 ## wsm: spaces
 

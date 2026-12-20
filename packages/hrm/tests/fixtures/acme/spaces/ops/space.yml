@@ -1,0 +1,7 @@
+id: acmeops001
+people:
+  - role: COO
+    person: jdoe
+    owner: true
+  - role: EA
+    person: asmith

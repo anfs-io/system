@@ -1,0 +1,120 @@
+# hrm
+
+hrm, the human resource manager: the people of an organisation, how to recognise them (their git
+emails, GitHub and Tailscale logins), their level, and the seats they fill in its spaces.
+
+```bash
+hrm ls                                  # PERSON STATUS NAME LEVEL SEATS
+hrm show jdoe                           # a record and the person's seats across spaces
+hrm add --github JaneDoe --name "Jane Doe" --git jane@example.com
+hrm seats 'acme/*'                      # SPACE ROLE PERSON OWNER
+hrm seat acme/ops CEO jdoe --owner      # fill a seat; unseat empties it
+hrm resolve jane@example.com            # an identity to a handle
+hrm whoami                              # you, from HRM_ME or your git user.email
+hrm lint                                # the records and the seats checked
+```
+
+Every list and show takes `--json`; another tool reads hrm's lists that way, never the files.
+The `hrm` skill (core's `skills/hrm`) tells agents how to write records and seats.
+
+## People: `people/<handle>/person.yml`
+
+A person's record is a definition of the type `people/`, in any source, found as every
+definition is (core's "Sources and the catalog"): a bare handle is the highest-priority active
+source's record, the same handle in a lower source is `shadowed` (`hrm show source/handle` reads
+it), an inactive source's is `inactive`.
+
+```yaml
+# people/jdoe/person.yml (made up: core's docs and fixtures never name a real person)
+name: Jane Doe
+identities:
+  git: [jane@example.com]         # a list; one string is read as a list of one
+  github: janedoe
+  tailscale: jane@example.com
+level: employee                   # one of HRM_LEVELS; left out, the first (the lowest)
+timezone: Asia/Singapore
+```
+
+- The handle is the directory's name: `[a-z0-9]`, inner hyphens. `hrm add` with no handle takes
+  `--github`'s login, lowered.
+- Never a secret: `hrm lint` refuses a key named like one (password, token, secret, api_key,
+  private_key, credential, otp).
+- Records belong in the organisation's own source (its root source, beside its spaces); real
+  names only ever in a private one. A person in two organisations has a record in each.
+- `hrm add` writes `<source>/people/<handle>/person.yml` (the person's own source unless
+  `--source`), atomically, under hrm's run lock; it commits nothing. A record there already: 73.
+
+## Seats: `space.yml`'s `people:`
+
+```yaml
+people:
+  - role: CEO          # the space's own word: organisational, it grants nothing
+    person: jdoe       # a handle, or source/handle
+    owner: true        # the seat accountable for the space: one per space
+  - role: EA
+    person: asmith
+```
+
+hrm reads every space from wsm (`wsm ls --json`: each space's id and `space.yml`) and owns
+`people:` (wsm's schema marks it `x-anfs-owner: hrm`; `wsm validate` leaves it to hrm).
+
+- A bare handle in a seat is the space's own source's record when it has one, else the
+  highest-priority one; `source/handle` is that record.
+- `hrm seat <space> <role> <person> [--owner] [-f]` appends the seat to the space's `space.yml`
+  in its source (comments kept where yq keeps them). The person needs a record. The same seat
+  again is `unchanged`; `--owner` where another seat is the owner is refused, `-f` moves it.
+  A `space.yml` of two YAML documents is refused (`wsm migrate` makes it one).
+- `hrm unseat <space> <role> [person]` removes it; a role several people fill needs the person.
+  The last seat gone, `people:` goes too.
+- Nothing is committed.
+
+## Identities: `resolve`, `whoami`
+
+`hrm resolve <identity>`: `git:<email>`, `github:<login>`, `tailscale:<login>`, `human:<handle>`,
+or a bare value matched against every kind and the handles; case is ignored. The detail is
+`Name` (the handle), `Full name`, `Record` (`source/handle`), `Source`, `Identity`, `Kind`
+(`--json`: `handle`, `name`, `record`, `source`, `identity`, `kind`). Exit 1 when no record has
+it, or when two people's records do. `hrm whoami` resolves `HRM_ME` when it is set, else `git
+config user.email` where you run it.
+
+## Lint
+
+`hrm lint`: `WHAT LEVEL RULE MESSAGE` (`--json` adds `kind`, `person` or `space`, and `file`),
+exit 1 on an error, 0 otherwise.
+
+| Rule | Level | Finding |
+| --- | --- | --- |
+| `record` | error | a record that does not parse, is empty or is not a map |
+| `handle` | error | a directory name that is not a handle |
+| `level` | error | a level `HRM_LEVELS` does not name |
+| `secret` | error | a key named like a secret |
+| `identities` | error | `identities:` not a map |
+| `identity` | error | an identity two people's records claim (a row for each) |
+| `name`, `key`, `timezone` | warning | no name; a key hrm does not read; a zone not in `/usr/share/zoneinfo` |
+| `seats` | error | `people:` not a list; a seat not a map, with no role, or no person |
+| `person` | error | a seat naming no record |
+| `owner`, `owners` | error | `owner:` not true or false; two owner seats in one space |
+| `seats` | warning | the same role and person twice |
+
+## Settings
+
+`~/.config/hrm/hrm.env` documents each; this machine's values go in `hrm.local.env` beside it
+(`hrm config set NAME=value`).
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `HRM_LEVELS` | `consultant employee trusted` | the levels a record may give, lowest first; the first is the default |
+| `HRM_ME` | (empty) | who you are for `whoami`: a handle or an identity; empty, your git `user.email` |
+
+## Not built yet
+
+Inviting and revoking (a person's GitHub access, tailnet grant and bus account in one step), and
+the tools that will ask hrm: the reports' audience from a space's owner seat, the docs store's
+answers recorded by handle, the dashboard's signed-in person.
+
+## Tests
+
+`timeout 300 bats tests/<file>.bats </dev/null` (`hrm`, `seats`, `identity`, `lint`): a temp HOME
+with every XDG directory in it, this checkout's anfs libraries and wsm, and the made-up
+organisation in `tests/fixtures/acme` copied in as the source `acme`. `anfs tool check hrm`
+checks the tool against the standard.

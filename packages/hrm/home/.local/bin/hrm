@@ -1,0 +1,724 @@
+#!/usr/bin/env bash
+# hrm — the human resource manager: people, their identities and a space's seats
+#
+# Two things, both in the sources:
+#   people/<handle>/person.yml   a person's record (a definition of the type people/, found across
+#                                the sources by priority, as every definition is: resolve.sh)
+#   space.yml's people:          a space's seats: a role and the person in it, one the owner
+# hrm owns both: every other tool asks hrm (its lists' --json), never reads them itself.
+#
+# Built on core's libraries (core's AGENTS.md: "The Command Line", "Lists and --json", "Detail
+# views and --json", "Records"); the hrm skill says how agents write records and seats.
+set -euo pipefail
+# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+
+if [[ ! -f "$HOME/.local/lib/anfs/table.sh" ]]; then
+  echo "hrm: ~/.local/lib/anfs is missing or out of date; install core/anfs again" >&2
+  exit 69
+fi
+# The bash floor, first: re-execs under bash 5 when this is macOS's 3.2 (lib/anfs/bash.sh)
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/anfs/bash.sh"
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/anfs/paths.sh"
+# Messages and the log, the command line, lists, the config group, the sources and the catalog,
+# the run lock and atomic writes
+for _lib in log.sh cli.sh table.sh config.sh sources.sh resolve.sh files.sh record.sh; do
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/$_lib"
+done
+unset _lib
+
+# hrm's directories (HRM_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its
+# settings (~/.config/hrm/hrm.env, then hrm.local.env, the environment over both)
+anfs_gitsrc_env
+anfs_tool_paths hrm
+
+CLI_TOOL=hrm
+CLI_DESCRIPTION="people, their identities and the seats they fill in a space"
+CLI_COMMON="list show seats seat whoami lint"
+
+# A handle: what a record's directory is named and a seat names. Lower case letters, digits and
+# inner hyphens (a GitHub login, lowered)
+HRM_HANDLE_RE='^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'
+# The identity kinds a record's identities: holds (git is a list of emails, the others one login)
+HRM_KINDS="git github tailscale"
+# A key that names a secret: a record never holds one
+HRM_SECRET_RE='(^|_)(password|passwd|secret|secrets|token|tokens|apikey|api_key|private_key|credential|credentials|otp)($|_)'
+
+cli_cmd list "The people: every record in the sources
+
+Every people/<handle>/person.yml in the sources, highest priority first. A
+handle in two sources is the higher one's (ok); the lower is shadowed, read
+only by its full name (source/handle). SEATS is how many seats the person
+fills in the spaces (hrm seats). --json has each one's identities, timezone
+and path too." --alias ls \
+  --example "hrm ls" --example "hrm ls --level=consultant" \
+  --table "PERSON:person STATUS:status NAME:name LEVEL:level SEATS:seat_count# :handle :source :timezone :git[] :github :tailscale :path"
+cli_cmd show "One person: their record and the seats they fill" --arg "person" \
+  --example "hrm show jdoe" --example "hrm show acme/jdoe --json" \
+  --detail "person:Name status name:Full_name level seat_count#:- handle source timezone git[]:Git github:GitHub tailscale:Tailscale path seats[space,role,owner?]"
+cli_cmd add "Write a person's record (people/<handle>/person.yml)
+
+Write <source>/people/<handle>/person.yml: the name, the identities, the
+level and the timezone; never a secret. The handle defaults to the GitHub
+login, lowered. The level is one of HRM_LEVELS (default its first, the
+lowest). The source is the person's own unless --source names one.
+Nothing is committed: commit it in the source." --arg "[handle]" \
+  --opt "--name TEXT: The person's full name" \
+  --opt "--git EMAIL: An email they commit with (repeatable)" \
+  --opt "--github LOGIN: Their GitHub login" \
+  --opt "--tailscale LOGIN: Their Tailscale login" \
+  --opt "--level LEVEL: Their level (one of HRM_LEVELS)" \
+  --opt "--timezone ZONE: Their timezone (Asia/Singapore)" \
+  --opt "--source SOURCE: The source to write into (default: your own)" \
+  --example "hrm add --github janedoe --name 'Jane Doe' --git jane@example.com" \
+  --example "hrm add asmith --source acme --level employee"
+cli_cmd seats "The seats of the spaces: each role and the person in it
+
+A row per seat in every space.yml's people: list: the space, the role
+(the space's own word: CEO, EA), the person as the seat names them and
+whether the seat is the space's owner. --json has the record each person
+resolves to (source/handle; null: no record, which hrm lint reports) and
+the space.yml." --table "SPACE:space ROLE:role PERSON:person OWNER:owner? :record :file" \
+  --example "hrm seats 'acme/*'" --example "hrm seats --owner=true --json"
+cli_cmd seat "Put a person in a space's seat (space.yml's people:)
+
+Add {role, person} to the space's people: in its space.yml in the source.
+The person must have a record (hrm add). --owner makes it the space's owner
+seat, the one accountable for the space; a space has one, so --owner where
+another seat is the owner is refused unless -f moves it. Nothing is
+committed: commit it in the source." --arg "space" --arg "role" --arg "person" \
+  --opt "--owner: The space's owner seat" \
+  --opt "-f --force: Move the owner from another seat" \
+  --example "hrm seat acme/ops CEO jdoe --owner" --example "hrm seat acme/ops EA asmith"
+cli_cmd unseat "Take a person out of a space's seat
+
+Remove the seats of ROLE (and PERSON, when given) from the space's people:.
+A role several people fill needs the person named." --arg "space" --arg "role" --arg "[person]" \
+  --example "hrm unseat acme/ops EA asmith"
+cli_cmd whoami "Who you are: your handle, from your identities
+
+HRM_ME when it is set (a handle or an identity), else your git email
+(git config user.email, where you are), resolved as hrm resolve does.
+Exit 1 when no record has it." \
+  --detail "handle:Name name:Full_name record source identity kind"
+cli_cmd resolve "A git email, GitHub or Tailscale login to a person
+
+IDENTITY is <kind>:<value> (git:jane@example.com, github:janedoe,
+tailscale:jane@example.com) or a bare value, matched against every kind
+and the handles; case is ignored. Exit 1 when no record has it, or when
+two people's do (hrm lint reports that)." --arg "identity" \
+  --example "hrm resolve jane@example.com" --example "hrm resolve github:janedoe --json" \
+  --detail "handle:Name name:Full_name record source identity kind"
+cli_cmd lint "Check the records and the seats
+
+A row per finding: WHAT (a record, source/handle, or a space), LEVEL (error
+or warning), RULE and MESSAGE. Errors: a record that does not parse, a bad
+handle, an unknown level, a key that names a secret, an identity two
+people claim; a seat naming no record, a seat with no role or person, two
+owners. Warnings: no name, an unknown key, an unknown timezone, a seat
+twice. Exit 1 on an error" --example "hrm lint" --example "hrm lint --level=error --json" \
+  --table "WHAT:what LEVEL:level RULE:rule MESSAGE:message :kind :file"
+anfs_config_declare
+cli_standard
+
+# --- Levels -----------------------------------------------------------------------------------
+
+# The levels, lowest first, into HRM_LEVEL_LIST (a setting: HRM_LEVELS)
+_levels() {
+  local l
+  read -ra HRM_LEVEL_LIST <<< "${HRM_LEVELS:-consultant employee trusted}"
+  [[ ${#HRM_LEVEL_LIST[@]} -gt 0 ]] || anfs_die "HRM_LEVELS names no level"
+  for l in "${HRM_LEVEL_LIST[@]}"; do
+    [[ "$l" =~ ^[a-z][a-z0-9_-]*$ ]] || anfs_die "HRM_LEVELS: '$l' is not a level's name (a-z, 0-9, _ and -)"
+  done
+}
+_level_known() { local l; for l in "${HRM_LEVEL_LIST[@]}"; do [[ "$l" != "$1" ]] || return 0; done; return 1; }
+
+# --- The records ------------------------------------------------------------------------------
+#
+# P_IDS: every record, source/handle, in priority order (shadowed ones included); per id its
+# source, handle, file, status (ok: the handle resolves to it; shadowed: a higher source has the
+# handle; inactive: its source is inactive) and fields; P_EFF[handle]: the id a bare handle is.
+# P_TAG[id]: map, else the document's tag (none: the file is empty, or does not parse: P_ERR)
+
+P_IDS=()
+declare -A P_SRC=() P_HANDLE=() P_FILE=() P_STATUS=() P_EFF=() P_TAG=() P_ERR=() P_KEYS=() P_PATHS=() \
+  P_IDTAG=() P_IDKEYS=() P_NAME=() P_LEVEL=() P_TZ=() P_GITHUB=() P_TS=() P_GIT=()
+PEOPLE_LOADED=false
+
+# One document's fields, ANFS_US-separated (the record's keys and paths first: reading a missing
+# key in yq adds it to the node for the rest of the expression)
+# A value as one line of text, in the expressions below (yq has no def)
+_HRM_S='(. // "") | tostring | sub("[\t\n]"; " ")'
+_HRM_PERSON_YQ='if tag == "!!map" then [fileIndex, "map", (keys | join(" ")),
+    ([.. | path | select(length > 0) | .[-1] | tostring] | join(" ")),
+    (.identities | tag), ((.identities | select(tag == "!!map") | keys | join(" ")) // ""),
+    (.name | S), (.level | S), (.timezone | S),
+    ((.identities | select(tag == "!!map") | .github) | S),
+    ((.identities | select(tag == "!!map") | .tailscale) | S),
+    (((.identities | select(tag == "!!map") | .git) // []) | (select(tag == "!!seq") // [.]) | map(S) | join(" "))]
+  else [fileIndex, tag] end | map(tostring) | join(strenv(HRM_SEP))'
+_HRM_PERSON_YQ="${_HRM_PERSON_YQ//S)/$_HRM_S)}"
+
+_people_load() {
+  $PEOPLE_LOADED && return 0
+  PEOPLE_LOADED=true
+  local id i src line idx tag rest
+  local -a files=() f
+  local -A off=()
+  ANFS_RESOLVE_MARKER=person.yml ANFS_NAME_NEST=false
+  anfs_sources people
+  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+    [[ "${ANFS_SRC_ACTIVE[$i]:-true}" == true ]] || off[${ANFS_SRC_NAMES[$i]}]=1
+  done
+  mapfile -t P_IDS < <(anfs_list people)
+  [[ ${#P_IDS[@]} -gt 0 ]] || return 0
+  while IFS= read -r id; do P_EFF[${id#*/}]="$id"; done < <(anfs_effective_ids)
+  for i in "${!P_IDS[@]}"; do
+    id="${P_IDS[$i]}" src="${id%%/*}"
+    P_SRC[$id]="$src" P_HANDLE[$id]="${id#*/}"
+    P_FILE[$id]="$(anfs_source_kdir "$src")/${id#*/}/person.yml"
+    if [[ "${P_EFF[${id#*/}]:-}" == "$id" ]]; then P_STATUS[$id]=ok
+    elif [[ -n "${off[$src]:-}" ]]; then P_STATUS[$id]=inactive
+    else P_STATUS[$id]=shadowed
+    fi
+    files+=("${P_FILE[$id]}")
+  done
+  # One yq for every record; one that does not parse fails the batch, so then one at a time
+  local out
+  if ! out=$(HRM_SEP="$ANFS_US" yq -r "$_HRM_PERSON_YQ" "${files[@]}" 2>/dev/null); then
+    out=""
+    for i in "${!files[@]}"; do
+      if line=$(HRM_SEP="$ANFS_US" yq -r "$_HRM_PERSON_YQ" "${files[$i]}" 2>&1); then
+        [[ -z "$line" ]] || out+="$i${line#0}"$'\n'
+      else
+        P_ERR[${P_IDS[$i]}]="${line##*$'\n'}"
+      fi
+    done
+  fi
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    IFS="$ANFS_US" read -ra f <<< "$line"
+    idx="${f[0]}" tag="${f[1]:-}"
+    id="${P_IDS[$idx]:-}"
+    [[ -n "$id" && -z "${P_TAG[$id]:-}" ]] || continue  # a second document is not read
+    P_TAG[$id]="$tag"
+    [[ "$tag" == map ]] || continue
+    P_KEYS[$id]="${f[2]:-}" P_PATHS[$id]="${f[3]:-}" P_IDTAG[$id]="${f[4]:-}" P_IDKEYS[$id]="${f[5]:-}"
+    P_NAME[$id]="${f[6]:-}" P_LEVEL[$id]="${f[7]:-}" P_TZ[$id]="${f[8]:-}"
+    P_GITHUB[$id]="${f[9]:-}" P_TS[$id]="${f[10]:-}" P_GIT[$id]="${f[11]:-}"
+  done <<< "$out"
+}
+
+# The level a record has: its level:, else the lowest (the safe default)
+_level_of() { _levels; REPLY="${P_LEVEL[$1]:-${HRM_LEVEL_LIST[0]}}"; }
+
+# The record a spec names (handle, or source/handle) into REPLY; 1 for none
+_person_id() {
+  _people_load
+  REPLY=""
+  if [[ "$1" == */* ]]; then [[ -n "${P_FILE[$1]:-}" ]] || return 1; REPLY="$1"
+  else REPLY="${P_EFF[$1]:-}"; [[ -n "$REPLY" ]]
+  fi
+}
+
+# --- Identities -------------------------------------------------------------------------------
+#
+# ID_OF["<kind>:<value lowered>"]: the handles (space-separated, once each) whose records claim it
+
+declare -A ID_OF=() ID_BY=()
+IDS_LOADED=false
+_ids_load() {
+  $IDS_LOADED && return 0
+  IDS_LOADED=true
+  _people_load
+  local id k v
+  for id in ${P_IDS[@]+"${P_IDS[@]}"}; do
+    [[ "${P_TAG[$id]:-}" == map ]] || continue
+    for v in ${P_GIT[$id]:-}; do _id_add "git:${v,,}" "$id"; done
+    [[ -z "${P_GITHUB[$id]:-}" ]] || _id_add "github:${P_GITHUB[$id],,}" "$id"
+    [[ -z "${P_TS[$id]:-}" ]] || _id_add "tailscale:${P_TS[$id],,}" "$id"
+  done
+}
+_id_add() {
+  local h="${2#*/}"
+  [[ " ${ID_OF[$1]:-} " == *" $h "* ]] || ID_OF[$1]="${ID_OF[$1]:+${ID_OF[$1]} }$h"
+  ID_BY["$1|$h"]="${ID_BY["$1|$h"]:+${ID_BY["$1|$h"]} }$2"
+}
+
+# Resolve <identity> into R_ID (source/handle), R_KIND (the kind it matched: git, github,
+# tailscale, handle) and R_VALUE. 1: no record has it; 2: two people's do (R_MANY: their handles)
+_resolve() {
+  local spec="$1" kind="" value k h hs="" kinds
+  R_ID="" R_KIND="" R_VALUE="" R_MANY=""
+  _ids_load
+  case "$spec" in
+    git:*|github:*|tailscale:*) kind="${spec%%:*}" value="${spec#*:}" ;;
+    human:*) kind=handle value="${spec#human:}" ;;
+    *) value="$spec" ;;
+  esac
+  value="${value,,}"
+  [[ -n "$value" ]] || return 1
+  if [[ -z "$kind" || "$kind" == handle ]] && [[ -n "${P_EFF[$value]:-}" ]]; then
+    R_ID="${P_EFF[$value]}" R_KIND=handle R_VALUE="$value"
+    return 0
+  fi
+  [[ "$kind" != handle ]] || return 1
+  kinds="${kind:-$HRM_KINDS}"
+  local -A seen=()
+  local first=""
+  for k in $kinds; do
+    for h in ${ID_OF["$k:$value"]:-}; do
+      [[ -z "${seen[$h]:-}" ]] || continue
+      seen[$h]=1 hs+="${hs:+ }$h"
+      [[ -n "$first" ]] || first="$k"
+    done
+  done
+  [[ -n "$hs" ]] || return 1
+  if [[ "$hs" == *" "* ]]; then R_MANY="$hs"; return 2; fi
+  R_KIND="$first" R_VALUE="$value"
+  # the handle's record as a bare handle reaches it; else the first record that claims it
+  R_ID="${P_EFF[$hs]:-}"
+  [[ -n "$R_ID" ]] || { R_ID="${ID_BY["$first:$value|$hs"]%% *}"; }
+}
+
+# --- The seats --------------------------------------------------------------------------------
+#
+# The spaces are wsm's (wsm ls --json: each one's id and space.yml); their people: is hrm's.
+# S_ROWS: one per seat, ANFS_US-separated: space, index, tag (map, else the seat's tag), role,
+# person, owner (as written), the owner's tag, file. S_BAD[space]: people: is not a list (its tag).
+
+SP_IDS=()
+declare -A SP_FILE=() S_BAD=()
+S_ROWS=()
+SEATS_LOADED=false
+
+_HRM_SEATS_YQ='select(.people != null) | .people as $p |
+  if ($p | tag) == "!!seq" then ($p | to_entries | .[] |
+    if (.value | tag) == "!!map" then [fileIndex, "seat", .key, "map", (.value.role | S), (.value.person | S), (.value.owner | S), (.value.owner | tag)]
+    else [fileIndex, "seat", .key, (.value | tag)] end)
+  else [fileIndex, "bad", ($p | tag)] end | map(tostring) | join(strenv(HRM_SEP))'
+_HRM_SEATS_YQ="${_HRM_SEATS_YQ//S)/$_HRM_S)}"
+
+_spaces_load() {
+  [[ ${#SP_IDS[@]} -eq 0 ]] || return 0
+  local json sp f
+  command -v wsm >/dev/null 2>&1 || { anfs_warn "wsm is not installed: no spaces, so no seats (ppm install core/wsm)"; return 0; }
+  json=$(ANFS_TABLE="" wsm ls --json </dev/null 2>/dev/null) || { anfs_warn "wsm ls failed: no spaces, so no seats"; return 0; }
+  while IFS=$'\t' read -r sp f; do
+    [[ -n "$sp" && -n "$f" && -f "$f" ]] || continue
+    SP_IDS+=("$sp") SP_FILE[$sp]="$f"
+  done < <(yq -p json -r '.[] | [.space, (.file // "")] | @tsv' <<< "$json")
+}
+
+_seats_load() {
+  $SEATS_LOADED && return 0
+  SEATS_LOADED=true
+  _spaces_load
+  [[ ${#SP_IDS[@]} -gt 0 ]] || return 0
+  local -a files=() f
+  local sp line i out
+  for sp in "${SP_IDS[@]}"; do files+=("${SP_FILE[$sp]}"); done
+  if ! out=$(HRM_SEP="$ANFS_US" yq -r "$_HRM_SEATS_YQ" "${files[@]}" 2>/dev/null); then
+    # a space.yml that does not parse is wsm's to report (wsm validate): its seats are none
+    out=""
+    for i in "${!files[@]}"; do
+      line=$(HRM_SEP="$ANFS_US" yq -r "$_HRM_SEATS_YQ" "${files[$i]}" 2>/dev/null) || continue
+      [[ -z "$line" ]] || out+="$(sed "s/^0$ANFS_US/$i$ANFS_US/" <<< "$line")"$'\n'
+    done
+  fi
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    IFS="$ANFS_US" read -ra f <<< "$line"
+    sp="${SP_IDS[${f[0]}]:-}"
+    [[ -n "$sp" ]] || continue
+    if [[ "${f[1]}" == bad ]]; then S_BAD[$sp]="${f[2]:-}"; continue; fi
+    S_ROWS+=("$sp$ANFS_US${f[2]:-}$ANFS_US${f[3]:-}$ANFS_US${f[4]:-}$ANFS_US${f[5]:-}$ANFS_US${f[6]:-}$ANFS_US${f[7]:-}$ANFS_US${SP_FILE[$sp]}")
+  done <<< "$out"
+}
+
+# The record a seat's person is, into REPLY (source/handle; "" none): source/handle is that
+# record; a bare handle the space's own source's record first (the organisation's), else the
+# highest-priority one
+_seat_record() {
+  local space="$1" person="$2" src="${1%%/*}"
+  _people_load
+  REPLY=""
+  [[ -n "$person" ]] || return 1
+  if [[ "$person" == */* ]]; then [[ -n "${P_FILE[$person]:-}" ]] || return 1; REPLY="$person"; return 0; fi
+  if [[ -n "${P_FILE[$src/$person]:-}" ]]; then REPLY="$src/$person"; return 0; fi
+  REPLY="${P_EFF[$person]:-}"
+  [[ -n "$REPLY" ]]
+}
+
+# True when a seat's owner, as written, is true
+_owner_true() { [[ "$1" == true && "$2" == "!!bool" ]]; }
+
+# Seat counts per record id, into SEAT_N
+declare -A SEAT_N=()
+_seat_counts() {
+  local row sp i tag role person owner otag file
+  _seats_load
+  for row in ${S_ROWS[@]+"${S_ROWS[@]}"}; do
+    IFS="$ANFS_US" read -r sp i tag role person owner otag file <<< "$row"
+    [[ "$tag" == map ]] || continue
+    _seat_record "$sp" "$person" || continue
+    SEAT_N[$REPLY]=$(( ${SEAT_N[$REPLY]:-0} + 1 ))
+  done
+}
+
+# --- list, show -------------------------------------------------------------------------------
+
+_person_row() {
+  local id="$1"
+  _level_of "$id"
+  anfs_row "$id" "${P_STATUS[$id]}" "${P_NAME[$id]:-}" "$REPLY" "${SEAT_N[$id]:-0}" "${P_HANDLE[$id]}" \
+    "${P_SRC[$id]}" "${P_TZ[$id]:-}" "${P_GIT[$id]:-}" "${P_GITHUB[$id]:-}" "${P_TS[$id]:-}" "${P_FILE[$id]}"
+}
+
+cmd_list() {
+  _people_load
+  _seat_counts
+  local id
+  { for id in ${P_IDS[@]+"${P_IDS[@]}"}; do _person_row "$id"; done; } | anfs_table
+}
+
+cmd_show() {
+  local id row sp i tag role person owner otag file
+  _person_id "$1" || anfs_die_next "hrm list" "person '$1' not found$(anfs_inactive_hint "$1")"
+  id="$REPLY"
+  [[ -z "${P_ERR[$id]:-}" ]] || anfs_die_next "hrm lint" "$(anfs_display "${P_FILE[$id]}") does not parse: ${P_ERR[$id]}"
+  _seat_counts
+  _level_of "$id"
+  local level="$REPLY"
+  anfs_field person "$id"
+  anfs_field status "${P_STATUS[$id]}"
+  anfs_field name "${P_NAME[$id]:-}"
+  anfs_field level "$level" "$([[ -n "${P_LEVEL[$id]:-}" ]] || echo "the default")"
+  anfs_field seat_count "${SEAT_N[$id]:-0}"
+  anfs_field handle "${P_HANDLE[$id]}"
+  anfs_field source "${P_SRC[$id]}"
+  anfs_field timezone "${P_TZ[$id]:-}"
+  anfs_field github "${P_GITHUB[$id]:-}"
+  anfs_field tailscale "${P_TS[$id]:-}"
+  anfs_field path "${P_FILE[$id]}"
+  # shellcheck disable=SC2086
+  anfs_items git ${P_GIT[$id]:-}
+  for row in ${S_ROWS[@]+"${S_ROWS[@]}"}; do
+    IFS="$ANFS_US" read -r sp i tag role person owner otag file <<< "$row"
+    [[ "$tag" == map ]] && _seat_record "$sp" "$person" && [[ "$REPLY" == "$id" ]] || continue
+    if _owner_true "$owner" "$otag"; then owner=true; else owner=false; fi
+    anfs_entry seats "$sp" "$role$([[ "$owner" != true ]] || echo ", owner")" role="$role" owner="$owner"
+  done
+  anfs_detail
+}
+
+complete_person() {
+  local e
+  _people_load 2>/dev/null || return 0
+  for e in ${P_IDS[@]+"${P_IDS[@]}"}; do
+    [[ "${P_STATUS[$e]}" != ok ]] || printf '%s\n' "${e#*/}"
+    printf '%s\n' "$e"
+  done
+}
+
+# --- add --------------------------------------------------------------------------------------
+
+cmd_add() {
+  local handle="${1:-}" src="${CLI_OPT[source]:-}" name="${CLI_OPT[name]:-}" github="${CLI_OPT[github]:-}"
+  local ts="${CLI_OPT[tailscale]:-}" level="${CLI_OPT[level]:-}" tz="${CLI_OPT[timezone]:-}" dir file text e
+  local -a git=()
+  [[ -z "${CLI_OPT[git]:-}" ]] || mapfile -t git <<< "${CLI_OPT[git]}"
+  _levels
+  if [[ -z "$handle" ]]; then
+    [[ -n "$github" ]] || cli_usage_err "name a handle, or --github LOGIN (the handle is then the login)"
+    handle="${github,,}"
+  fi
+  [[ "$handle" =~ $HRM_HANDLE_RE ]] ||
+    cli_usage_err "'$handle' is not a handle: lower case letters, digits and inner hyphens (a GitHub login, lowered)"
+  [[ -n "$level" ]] || level="${HRM_LEVEL_LIST[0]}"
+  _level_known "$level" || cli_usage_err "level '$level' is not one of HRM_LEVELS (${HRM_LEVEL_LIST[*]})"
+  for e in "${git[@]}"; do [[ "$e" == ?*@?* && "$e" != *[[:space:]]* ]] || cli_usage_err "--git '$e' is not an email"; done
+  [[ -z "$tz" || ! -d /usr/share/zoneinfo || -f "/usr/share/zoneinfo/$tz" ]] ||
+    anfs_warn "timezone '$tz' is not in /usr/share/zoneinfo: kept as written"
+  gitsrc_collect
+  if [[ -z "$src" ]]; then
+    gitsrc_own_repo || anfs_die_next "anfs src list" "no source of your own to write into: name one (--source S)"
+    src="$REPLY"
+  fi
+  [[ "$(gitsrc_index "$src")" != 9999 ]] || anfs_die_next "anfs src list" "source '$src' not found"
+  gitsrc_dir_reply "$src"
+  dir="$REPLY/people/$handle" file="$dir/person.yml"
+  [[ ! -e "$file" ]] || anfs_fail_next 73 "hrm show $src/$handle" "$src/$handle has a record already: $(anfs_display "$file")"
+  local expr='.'
+  [[ -z "$name" ]] || expr+=' | .name = strenv(HRM_NAME)'
+  [[ ${#git[@]} -eq 0 ]] || expr+=' | .identities.git = (strenv(HRM_GIT) | split("\n"))'
+  [[ -z "$github" ]] || expr+=' | .identities.github = strenv(HRM_GITHUB)'
+  [[ -z "$ts" ]] || expr+=' | .identities.tailscale = strenv(HRM_TS)'
+  expr+=' | .level = strenv(HRM_LEVEL)'
+  [[ -z "$tz" ]] || expr+=' | .timezone = strenv(HRM_TZ)'
+  local gits=""
+  [[ ${#git[@]} -eq 0 ]] || printf -v gits '%s\n' "${git[@]}"
+  text=$(HRM_NAME="$name" HRM_GITHUB="$github" HRM_TS="$ts" HRM_LEVEL="$level" HRM_TZ="$tz" HRM_GIT="${gits%$'\n'}" yq -n "$expr")
+  anfs_record_lock "$HRM_STATE_HOME/run.lock" || anfs_fail 75 "another hrm run is writing: try again"
+  anfs_record_write "$file" "# $handle: a person's record (hrm). Never a secret.
+$text
+" || anfs_die "cannot write $(anfs_display "$file")"
+  anfs_record_unlock "$HRM_STATE_HOME/run.lock"
+  anfs_item "$src/$handle" added "$(anfs_display "$file")"
+  anfs_next "commit it in $src (git -C $(anfs_display "${dir%/people/*}") add people/$handle)"
+  anfs_result person "$src/$handle" handle "$handle" path "$file"
+}
+
+# --- seats, seat, unseat ----------------------------------------------------------------------
+
+cmd_seats() {
+  local row sp i tag role person owner otag file rec
+  _seats_load
+  {
+    for row in ${S_ROWS[@]+"${S_ROWS[@]}"}; do
+      IFS="$ANFS_US" read -r sp i tag role person owner otag file <<< "$row"
+      [[ "$tag" == map ]] || continue
+      rec=""
+      ! _seat_record "$sp" "$person" || rec="$REPLY"
+      if _owner_true "$owner" "$otag"; then owner=true; else owner=false; fi
+      anfs_row "$sp" "$role" "$person" "$owner" "$rec" "$file"
+    done
+  } | anfs_table
+}
+
+complete_space() {
+  _spaces_load 2>/dev/null || return 0
+  printf '%s\n' ${SP_IDS[@]+"${SP_IDS[@]}"}
+}
+
+# The space.yml of space <spec> into REPLY; refuses a file of two documents (wsm migrate makes one)
+_space_file() {
+  local n
+  _spaces_load
+  REPLY="${SP_FILE[$1]:-}"
+  [[ -n "$REPLY" ]] || anfs_die_next "wsm ls" "space '$1' not found"
+  n=$(yq -N 'document_index' "$REPLY" 2>/dev/null | tail -n 1) ||
+    anfs_die_next "wsm validate $1" "$(anfs_display "$REPLY") does not parse"
+  [[ "${n:-0}" == 0 ]] || anfs_die_next "wsm migrate $1" "$(anfs_display "$REPLY") is two YAML documents: make it one first"
+}
+
+_role_check() {
+  [[ -n "$1" && "$1" != *$'\n'* && ${#1} -le 64 ]] || cli_usage_err "a role is a word or a few, on one line, 64 characters at most"
+}
+
+# Write <file> as yq <expression> makes it (comments kept where yq keeps them), under the lock
+_space_write() {
+  local file="$1" expr="$2" text
+  text=$(yq "$expr" "$file") || anfs_die "cannot change $(anfs_display "$file")"
+  anfs_record_lock "$HRM_STATE_HOME/run.lock" || anfs_fail 75 "another hrm run is writing: try again"
+  anfs_record_write "$file" "$text"$'\n' || anfs_die "cannot write $(anfs_display "$file")"
+  anfs_record_unlock "$HRM_STATE_HOME/run.lock"
+}
+
+cmd_seat() {
+  local space="$1" role="$2" person="$3" want_owner="${CLI_OPT[owner]:-false}" force="${CLI_OPT[force]:-false}"
+  local file row sp i tag r p owner otag f rec cur_owner="" have=""
+  _role_check "$role"
+  [[ "$person" =~ ^([A-Za-z0-9_.-]+/)?[a-z0-9-]+$ ]] || cli_usage_err "'$person' is not a handle (or source/handle)"
+  _space_file "$space"
+  file="$REPLY"
+  _seat_record "$space" "$person" ||
+    anfs_die_next "hrm add $person" "'$person' has no record: add one first"
+  rec="$REPLY"
+  _seats_load
+  for row in ${S_ROWS[@]+"${S_ROWS[@]}"}; do
+    IFS="$ANFS_US" read -r sp i tag r p owner otag f <<< "$row"
+    [[ "$sp" == "$space" && "$tag" == map ]] || continue
+    if _owner_true "$owner" "$otag"; then cur_owner="$i"; fi
+    [[ "$r" != "$role" || "$p" != "$person" ]] || have="$i"
+  done
+  [[ -z "${S_BAD[$space]:-}" ]] || anfs_die_next "hrm lint" "$space: people: is not a list"
+  if $want_owner && [[ -n "$cur_owner" && "$cur_owner" != "$have" ]]; then
+    $force || anfs_die_next "hrm seat -f $space $role $person --owner" "$space has an owner seat already: -f moves it"
+  fi
+  if [[ -n "$have" ]] && { ! $want_owner || [[ "$cur_owner" == "$have" ]]; }; then
+    anfs_item "$space" unchanged "$role: $person is seated already"
+    anfs_result space "$space" role "$role" person "$person" record "$rec" "owner?" "$([[ "$cur_owner" == "$have" ]] && echo true || echo false)" path "$file"
+    return 0
+  fi
+  local expr="."
+  # one owner: moving it takes it from every other seat first
+  ! $want_owner || expr='del(.people[] | select(tag == "!!map") | .owner)'
+  if [[ -n "$have" ]]; then
+    expr+=" | .people[$have].owner = true"
+  else
+    expr+=' | .people = ((.people // []) + [{"role": strenv(HRM_ROLE), "person": strenv(HRM_PERSON)}])'
+    ! $want_owner || expr+=' | .people[-1].owner = true'
+  fi
+  HRM_ROLE="$role" HRM_PERSON="$person" _space_write "$file" "$expr"
+  if $want_owner && [[ -n "$cur_owner" && "$cur_owner" != "$have" ]]; then
+    anfs_note "$space: the owner seat moved to $role ($person)"
+  fi
+  anfs_item "$space" seated "$role: $person$($want_owner && echo ", owner")"
+  anfs_next "commit $(anfs_display "$file") in its source"
+  anfs_result space "$space" role "$role" person "$person" record "$rec" "owner?" "$want_owner" path "$file"
+}
+
+cmd_unseat() {
+  local space="$1" role="$2" person="${3:-}" file row sp i tag r p owner otag f n=0 who=""
+  _role_check "$role"
+  _space_file "$space"
+  file="$REPLY"
+  _seats_load
+  for row in ${S_ROWS[@]+"${S_ROWS[@]}"}; do
+    IFS="$ANFS_US" read -r sp i tag r p owner otag f <<< "$row"
+    [[ "$sp" == "$space" && "$tag" == map && "$r" == "$role" ]] || continue
+    [[ -z "$person" || "$p" == "$person" ]] || continue
+    n=$((n + 1)) who+="${who:+, }$p"
+  done
+  (( n > 0 )) || anfs_die_next "hrm seats $space" "$space has no seat $role${person:+ for $person}"
+  (( n == 1 )) || anfs_die_next "hrm unseat $space $role <person>" "$space's $role is $n people ($who): name one"
+  HRM_ROLE="$role" HRM_PERSON="$person" _space_write "$file" \
+    'del(.people[] | select(.role == strenv(HRM_ROLE) and (strenv(HRM_PERSON) == "" or .person == strenv(HRM_PERSON)))) | (select((.people | length) == 0) | del(.people)) // .'
+  anfs_item "$space" unseated "$role: $who"
+  anfs_next "commit $(anfs_display "$file") in its source"
+  anfs_result space "$space" role "$role" person "$who" path "$file"
+}
+
+# --- whoami, resolve --------------------------------------------------------------------------
+
+# Print the person _resolve found (the detail view)
+_resolved_detail() {
+  anfs_field handle "${R_ID#*/}"
+  anfs_field name "${P_NAME[$R_ID]:-}"
+  anfs_field record "$R_ID"
+  anfs_field source "${P_SRC[$R_ID]}"
+  anfs_field identity "$R_VALUE"
+  anfs_field kind "$R_KIND"
+  anfs_detail
+}
+
+_resolve_or_die() {
+  local rc=0
+  _resolve "$1" || rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    2) anfs_die_next "hrm lint" "'$1' is claimed by more than one person: $R_MANY" ;;
+    *) anfs_die_next "hrm add" "no record has '$1'$2" ;;
+  esac
+}
+
+cmd_resolve() { _resolve_or_die "$1" ""; _resolved_detail; }
+
+cmd_whoami() {
+  local me="${HRM_ME:-}" email
+  if [[ -n "$me" ]]; then
+    _resolve_or_die "$me" " (HRM_ME)"
+  else
+    email=$(git config user.email 2>/dev/null) || email=""
+    [[ -n "$email" ]] || anfs_die_next "hrm config set HRM_ME=<handle>" "no identity to go by: set git's user.email, or HRM_ME"
+    _resolve_or_die "git:$email" " (your git user.email)"
+  fi
+  _resolved_detail
+}
+
+# --- lint -------------------------------------------------------------------------------------
+
+LINT_ERRORS=0
+_finding() {  # <what> <level> <rule> <message> <kind> <file>
+  [[ "$2" != error ]] || LINT_ERRORS=$((LINT_ERRORS + 1))
+  anfs_row "$1" "$2" "$3" "$4" "$5" "$6"
+}
+
+_lint_records() {
+  local id f k key e kinds h
+  for id in ${P_IDS[@]+"${P_IDS[@]}"}; do
+    f="${P_FILE[$id]}"
+    if [[ -n "${P_ERR[$id]:-}" ]]; then _finding "$id" error record "does not parse: ${P_ERR[$id]}" person "$f"; continue; fi
+    case "${P_TAG[$id]:-}" in
+      map) ;;
+      "") _finding "$id" error record "is empty: a record is a map (name, identities, level, timezone)" person "$f"; continue ;;
+      *) _finding "$id" error record "is not a map (${P_TAG[$id]#!!}): a record is name, identities, level, timezone" person "$f"; continue ;;
+    esac
+    [[ "${P_HANDLE[$id]}" =~ $HRM_HANDLE_RE ]] ||
+      _finding "$id" error handle "'${P_HANDLE[$id]}' is not a handle: lower case letters, digits and inner hyphens" person "$f"
+    [[ -n "${P_NAME[$id]:-}" ]] || _finding "$id" warning name "has no name" person "$f"
+    if [[ -n "${P_LEVEL[$id]:-}" ]] && ! _level_known "${P_LEVEL[$id]}"; then
+      _finding "$id" error level "level '${P_LEVEL[$id]}' is not one of HRM_LEVELS (${HRM_LEVEL_LIST[*]})" person "$f"
+    fi
+    if [[ -n "${P_TZ[$id]:-}" && -d /usr/share/zoneinfo && ! -f "/usr/share/zoneinfo/${P_TZ[$id]}" ]]; then
+      _finding "$id" warning timezone "timezone '${P_TZ[$id]}' is not a known zone (Asia/Singapore, UTC)" person "$f"
+    fi
+    for key in ${P_PATHS[$id]:-}; do
+      [[ ! "${key,,}" =~ $HRM_SECRET_RE ]] ||
+        _finding "$id" error secret "'$key' names a secret: a record never holds one (keep it in your vault)" person "$f"
+    done
+    for k in ${P_KEYS[$id]:-}; do
+      case "$k" in name|identities|level|timezone) ;; *) [[ "${k,,}" =~ $HRM_SECRET_RE ]] || _finding "$id" warning key "'$k' is not read (a record has name, identities, level, timezone)" person "$f" ;; esac
+    done
+    if [[ -n "${P_IDTAG[$id]:-}" && "${P_IDTAG[$id]}" != "!!map" && "${P_IDTAG[$id]}" != "!!null" ]]; then
+      _finding "$id" error identities "identities: is not a map (git, github, tailscale)" person "$f"
+    fi
+    for k in ${P_IDKEYS[$id]:-}; do
+      [[ " $HRM_KINDS " == *" $k "* || "${k,,}" =~ $HRM_SECRET_RE ]] ||
+        _finding "$id" warning key "identities.$k is not read (identities are $HRM_KINDS)" person "$f"
+    done
+  done
+  # an identity two people claim: resolve could not tell them apart
+  _ids_load
+  for e in "${!ID_OF[@]}"; do
+    [[ "${ID_OF[$e]}" == *" "* ]] || continue
+    for h in ${ID_OF[$e]}; do
+      id="${ID_BY["$e|$h"]%% *}"
+      _finding "$id" error identity "$e is claimed by more than one person: ${ID_OF[$e]}" person "${P_FILE[$id]}"
+    done
+  done
+}
+
+_lint_seats() {
+  local row sp i tag role person owner otag file
+  local -A owners=() seen=()
+  for sp in "${!S_BAD[@]}"; do
+    _finding "$sp" error seats "people: is not a list of seats (role, person, owner)" space "${SP_FILE[$sp]}"
+  done
+  for row in ${S_ROWS[@]+"${S_ROWS[@]}"}; do
+    IFS="$ANFS_US" read -r sp i tag role person owner otag file <<< "$row"
+    if [[ "$tag" != map ]]; then
+      _finding "$sp" error seats "people[$i] is not a seat (a map of role, person, owner)" space "$file"; continue
+    fi
+    [[ -n "$role" ]] || _finding "$sp" error seats "people[$i] has no role" space "$file"
+    if [[ -z "$person" ]]; then
+      _finding "$sp" error seats "people[$i]${role:+ ($role)} names no person" space "$file"
+    elif ! _seat_record "$sp" "$person"; then
+      _finding "$sp" error person "people[$i]${role:+ ($role)}: '$person' has no record (hrm add $person)" space "$file"
+    fi
+    if [[ -n "$owner" && "$otag" != "!!bool" ]]; then
+      _finding "$sp" error owner "people[$i]: owner: is true or false, not '$owner'" space "$file"
+    elif _owner_true "$owner" "$otag"; then
+      owners[$sp]="${owners[$sp]:+${owners[$sp]}, }${role:-people[$i]}"
+    fi
+    if [[ -n "$role" && -n "$person" ]]; then
+      [[ -z "${seen["$sp|$role|$person"]:-}" ]] || _finding "$sp" warning seats "people[$i]: $role is $person twice" space "$file"
+      seen["$sp|$role|$person"]=1
+    fi
+  done
+  for sp in "${!owners[@]}"; do
+    [[ "${owners[$sp]}" != *", "* ]] ||
+      _finding "$sp" error owners "two owner seats (${owners[$sp]}): a space has one" space "${SP_FILE[$sp]}"
+  done
+}
+
+cmd_lint() {
+  _levels
+  _people_load
+  _seats_load
+  local out
+  out=$(_lint_records; _lint_seats; echo "errors=$LINT_ERRORS")
+  local errors="${out##*errors=}"
+  out="${out%errors=*}"
+  # a finding is a row; the count is the subshell's
+  out="${out%$'\n'}"
+  printf '%s' "${out:+$out$'\n'}" | ANFS_TABLE_EMPTY="no findings" anfs_table
+  (( errors == 0 )) || return 1
+}
+
+cli_dispatch "$@"

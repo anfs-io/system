@@ -1,0 +1,9 @@
+version: 0.50.0
+author: rjayroach
+description: "hrm, the human resource manager: people, their identities and a space's seats"
+# anfs: its libraries (cli, table, detail, sources, resolve, record); wsm: the spaces whose
+# space.yml people: (the seats) hrm reads and writes. Otherwise hrm is one bash script on the yq
+# and git that are base software.
+depends:
+  - anfs
+  - wsm

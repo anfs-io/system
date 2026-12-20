@@ -80,9 +80,12 @@ directory). Merged across sources by priority, they are **the catalog**: everyth
 | `skills/` | psm | `skills/<name>/SKILL.md` |
 | `spaces/` | wsm | any directory under `spaces/` with a `space.yml` |
 | `stacks/` | anfs | `stacks/<name>/stack.yml` |
+| `people/` | hrm | `people/<handle>/person.yml`: a person's record, read where it is |
 
 A source has any of them, and nothing else is required. `anfs src install <source>` installs
-everything it holds, tool by tool.
+everything it holds, tool by tool. People are not installed: hrm, which keeps track of the people
+you work with, reads their records from the sources, and a space's `space.yml` says who sits in
+it (`people:`).
 
 ## Finding a name
 
