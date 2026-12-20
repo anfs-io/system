@@ -5,7 +5,9 @@ commands; this file covers what the code and the usage text can't. The model is 
 `resources/03-skills` (anfs-dev docs), decided 2026-12-14.
 
 The engine is `lib/anfs/skill.sh` (core/anfs): addresses, live links, agent detection, the
-`npx skills` CLI with a scope. psm runs it at the user scope (`$HOME`, `-g`); wsm runs it with a
+`npx skills` CLI with a scope. Its type-free parts (addresses, links from sources, the install
+record and `--by`) are `lib/anfs/definition.sh`, the definition standard's library (core AGENTS.md,
+"Definitions: the standard"), with the type `skills`; psm's `_rec_*` are thin calls into it. psm runs it at the user scope (`$HOME`, `-g`); wsm runs it with a
 space's directory (core AGENTS.md "wsm: spaces"). The CLI's version is `ANFS_SKILLS_CLI_VERSION`
 in `anfs.env` (default `latest`), for both.
 
@@ -235,7 +237,7 @@ calls after every install/remove run with the event and the packages involved:
   the completion.
 - Commands name other commands in their output ("psm prune", "psm install <addr>"), so renaming
   one means grepping the strings, not just the dispatch.
-- The record is edited with yq building each entry whole: in yq 4.52 an assignment inside an
+- The record is edited with yq building each entry whole (definition.sh's `anfs_def_rec_put`): in yq 4.52 an assignment inside an
   array constructor (`[$x | .a = 1]`) yields the input unchanged, so no `|=` there.
 
 ## Deliberately not built

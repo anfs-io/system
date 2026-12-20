@@ -1,0 +1,230 @@
+#!/usr/bin/env bats
+# lib/anfs/definition.sh: the definition standard's type-free parts, for a made-up type (widgets/,
+# widget.yml, the tool wgm): addresses across sources, live links, the install record with --by.
+# Temp HOME, sources in the test's temp directory; no network.
+# Run: timeout 300 bats packages/anfs/tests/definition.bats </dev/null
+
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL  # nor a run's (anfsd)
+load not  # not <command>: tests/not.bash
+
+setup() {
+  LIB="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
+  T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
+  export HOME="$T/home" ANFS_LOG=off
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
+  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_SOURCES_HOME
+  mkdir -p "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
+  source "$LIB/paths.sh"
+  source "$LIB/log.sh"
+  source "$LIB/sources.sh"
+  source "$LIB/resolve.sh"
+  source "$LIB/definition.sh"
+  anfs_gitsrc_env
+  anfs_def_type widgets widget.yml wgm
+  REC="$T/state/widgets.yml"
+}
+
+# A source <alias> at $T/srcs/<alias>, listed with an optional URL
+src() {
+  mkdir -p "$T/srcs/$1"
+  ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
+  printf '%s  %s\n' "${2:-$T/srcs/$1}" "$1" >> "$HOME/.config/anfs/user.list"
+}
+# A widget <name> in source <alias>
+w() { mkdir -p "$T/srcs/$1/widgets/$2"; echo "name: $2" > "$T/srcs/$1/widgets/$2/widget.yml"; }
+
+@test "type: the word for messages is the kind less its s, or given; an undeclared kind is refused" {
+  [ "${_ANFS_DEF_WORD[widgets]}" = widget ]
+  anfs_def_type people person.yml hrm person
+  [ "${_ANFS_DEF_WORD[people]} ${_ANFS_DEF_TOOL[people]} ${_ANFS_DEF_MARKER[people]}" = "person hrm person.yml" ]
+  not anfs_def_parse gadgets top/a
+  [ "$ANFS_DEF_ERR" = "not a declared definition type: 'gadgets'" ]
+  run anfs_def_type "" x y
+  [ "$status" -eq 64 ]
+  # sourced again, the table stays
+  source "$LIB/definition.sh"
+  [ "${_ANFS_DEF_MARKER[widgets]}" = widget.yml ]
+}
+
+@test "parse: source/name and a bare name are a source's; repo[:name] is an address; the interception" {
+  src top git@github.com:org/top.git
+  src low
+  w top a
+  w low a
+  w low b
+  mkdir -p "$T/srcs/low/widgets/nomarker"
+  anfs_def_parse widgets top/a
+  [ "$ANFS_DEF_HOW $ANFS_DEF_NAME $ANFS_DEF_SRC $ANFS_DEF_ADDR $ANFS_DEF_SHADOWED" = "link a top top/a low" ]
+  [ "$ANFS_DEF_DIR" = "$T/srcs/top/widgets/a" ]
+  anfs_def_parse widgets a
+  [ "$ANFS_DEF_ADDR $ANFS_DEF_SHADOWED" = "top/a low" ]
+  anfs_def_parse widgets low/a
+  [ "$ANFS_DEF_ADDR|$ANFS_DEF_SHADOWED" = "low/a|" ]
+  anfs_def_parse widgets b
+  [ "$ANFS_DEF_HOW $ANFS_DEF_ADDR" = "link low/b" ]
+  anfs_def_parse widgets owner/repo
+  [ "$ANFS_DEF_HOW|$ANFS_DEF_NAME|$ANFS_DEF_REPO|$ANFS_DEF_ADDR|$ANFS_DEF_SRC" = "address|*|owner/repo|owner/repo|" ]
+  anfs_def_parse widgets git@gitlab.com:o/r:one
+  [ "$ANFS_DEF_HOW|$ANFS_DEF_NAME|$ANFS_DEF_REPO" = "address|one|git@gitlab.com:o/r" ]
+  # intercepted: the repo is a source's, or the name is one a source has
+  anfs_def_parse widgets https://github.com/org/top.git:a
+  [ "$ANFS_DEF_HOW $ANFS_DEF_ADDR $ANFS_DEF_REPO" = "link top/a " ]
+  anfs_def_parse widgets someone/else:b
+  [ "$ANFS_DEF_HOW $ANFS_DEF_ADDR" = "link low/b" ]
+  # what names nothing, in the type's words
+  not anfs_def_parse widgets org/top
+  [ "$ANFS_DEF_ERR" = "org/top is the source top: name its widgets (top/<name>, or wgm install top/)" ]
+  not anfs_def_parse widgets org/top:zz
+  [ "$ANFS_DEF_ERR" = "no widget 'zz' in top (the source org/top:zz names)" ]
+  not anfs_def_parse widgets top/nope
+  [ "$ANFS_DEF_ERR" = "no widget 'nope' in top" ]
+  not anfs_def_parse widgets nomarker
+  [ "$ANFS_DEF_ERR" = "no source has a widget 'nomarker' (anfs src list)" ]
+  not anfs_def_parse widgets "a b"
+  [ "$ANFS_DEF_ERR" = "not a widget address: 'a b'" ]
+  not anfs_def_parse widgets ""
+}
+
+@test "parse and list keep the caller's sources (its own kind loaded)" {
+  src top
+  w top a
+  mkdir -p "$T/srcs/top/gadgets/g"
+  anfs_sources gadgets
+  local before="${ANFS_SRC_KIND} ${ANFS_SRC_KDIRS[*]}"
+  anfs_def_parse widgets a
+  anfs_def_list widgets >/dev/null
+  [ "${ANFS_SRC_KIND} ${ANFS_SRC_KDIRS[*]}" = "$before" ]
+}
+
+@test "list: every source's definitions in priority order, the shadowed listed again; by source" {
+  src top
+  src low
+  w top a
+  w low a
+  w low b
+  mkdir -p "$T/srcs/low/widgets/nomarker"
+  run anfs_def_list widgets
+  [ "$output" = "top|a|$T/srcs/top/widgets/a"$'\n'"low|a|$T/srcs/low/widgets/a"$'\n'"low|b|$T/srcs/low/widgets/b" ]
+  run anfs_def_list widgets low
+  [ "${#lines[@]}" -eq 2 ]
+}
+
+@test "link, state, unlink: one relative link per place, live; in the way stays; unlink only its own" {
+  src acme
+  w acme a
+  local d="$T/srcs/acme/widgets/a" p1="$HOME/.widgets" p2="$HOME/.other/widgets"
+  [ "$(anfs_def_link_state a "$d" "$p1" "$p2")" = missing ]
+  anfs_def_link a "$d" "$p1" "$p2"
+  [ ${#ANFS_DEF_MADE[@]} -eq 2 ]
+  [[ "$(readlink "$p1/a")" != /* ]]
+  [ "$(cd -P "$p2/a" && pwd)" = "$d" ]
+  echo more > "$d/extra"
+  [ -f "$p1/a/extra" ]
+  [ "$(anfs_def_link_state a "$d" "$p1" "$p2")" = ok ]
+  # again: nothing made
+  anfs_def_link a "$d" "$p1" "$p2"
+  [ ${#ANFS_DEF_MADE[@]} -eq 0 ]
+  rm "$p2/a"
+  [ "$(anfs_def_link_state a "$d" "$p1" "$p2")" = partial ]
+  # something else at the first place: replaced, and a link there fails
+  rm "$p1/a"; mkdir "$p1/a"
+  [ "$(anfs_def_link_state a "$d" "$p1" "$p2")" = replaced ]
+  not anfs_def_link a "$d" "$p1" "$p2"
+  [[ "${ANFS_DEF_BLOCKED[0]}" == "$p1/a"$'\t'"in the way" ]]
+  [ -L "$p2/a" ]
+  anfs_def_unlink widgets a "$d" "$p1" "$p2"
+  [ "${ANFS_DEF_GONE[*]}" = "$p2/a" ]
+  [ -d "$p1/a" ]
+  # without a dir: any link into a source's widgets/<name>, dangling too; another link stays
+  anfs_def_link a "$d" "$p2"
+  mkdir -p "$T/elsewhere/a" "$HOME/.third"
+  ln -s "$T/elsewhere/a" "$HOME/.third/a"
+  rm -rf "$d"
+  [ "$(anfs_def_link_state a "$d" "$p2")" = "missing src" ]
+  anfs_def_unlink widgets a "" "$p2" "$HOME/.third"
+  [ ! -L "$p2/a" ] && [ -L "$HOME/.third/a" ]
+  not anfs_def_link ../x "$T" "$p1"
+}
+
+@test "a dangling link (the definition moved) is replaced by link" {
+  src acme
+  w acme a
+  w acme b
+  local p="$HOME/.widgets"
+  anfs_def_link a "$T/srcs/acme/widgets/b" "$p"
+  rm -rf "$T/srcs/acme/widgets/b"
+  anfs_def_link a "$T/srcs/acme/widgets/a" "$p"
+  [ "$(cd -P "$p/a" && pwd)" = "$T/srcs/acme/widgets/a" ]
+}
+
+@test "claim: --by as one claim word, manual when not given" {
+  declare -gA CLI_OPT=()
+  anfs_def_claim
+  [ "$ANFS_DEF_CLAIM" = manual ]
+  CLI_OPT[by]=stack:core/system
+  anfs_def_claim
+  [ "$ANFS_DEF_CLAIM" = stack:core/system ]
+  CLI_OPT[by]=""
+  run anfs_def_claim
+  [ "$status" -eq 2 ]
+  CLI_OPT[by]="two words"
+  not anfs_def_claim
+  [ "$ANFS_DEF_ERR" = "--by takes one word (letters, digits, : / . _ @ + -), not 'two words'" ]
+}
+
+@test "record: put, who asks, asked addresses; unclaim keeps it while someone asks; del" {
+  anfs_def_rec_put "$REC" widgets acme/a a link /d/a manual acme/a abc123 user
+  [ "$(yq -r '.widgets[0] | keys | join(",")' "$REC")" = "address,asked,name,how,scope,dir,by,installed_at,ref" ]
+  # each put writes the entry whole, from what it is given
+  anfs_def_rec_put "$REC" widgets acme/a a link /d/a stack:x/y org/acme:a abc123
+  [ "$(yq -r '.widgets[0] | keys | join(",")' "$REC")" = "address,asked,name,how,dir,by,installed_at,ref" ]
+  anfs_def_rec_put "$REC" widgets owner/repo '*' fetch owner/repo manual "" v1
+  [ "$(yq -r '.widgets[1] | keys | join(",")' "$REC")" = "address,asked,name,how,repo,by,installed_at,version" ]
+  run anfs_def_rec_rows "$REC" widgets
+  [ "${lines[0]}" = "acme/a|a|link|/d/a|manual,stack:x/y" ]
+  [ "${lines[1]}" = "owner/repo|*|fetch|owner/repo|manual" ]
+  run anfs_def_rec_rows "$REC" widgets full
+  [ "${lines[0]}" = "acme/a|a|link|/d/a|manual,stack:x/y|acme/a,org/acme:a|abc123" ]
+  [ "$(anfs_def_rec_unclaim "$REC" widgets acme/a manual)" = stack:x/y ]
+  [ -z "$(anfs_def_rec_unclaim "$REC" widgets acme/a stack:x/y)" ]
+  anfs_def_rec_del "$REC" widgets acme/a
+  not anfs_def_rec_get "$REC" widgets acme/a
+  anfs_def_rec_get "$REC" widgets owner/repo
+  # a missing record: no rows, nothing to unclaim
+  [ -z "$(anfs_def_rec_rows "$T/none.yml" widgets)" ]
+  not anfs_def_rec_rows "$REC" 'x | del(.)'
+}
+
+@test "record: installed_at stays the first; the legacy hand reads and is dropped as manual" {
+  mkdir -p "${REC%/*}"
+  printf 'widgets:\n  - {address: acme/a, name: a, how: link, dir: /d, by: [hand], installed_at: "2020-01-01T00:00:00Z"}\n' > "$REC"
+  [ "$(anfs_def_rec_get "$REC" widgets acme/a)" = "acme/a|a|link|/d|manual" ]
+  anfs_def_rec_put "$REC" widgets acme/a a link /d manual
+  [ "$(yq -r '.widgets[0] | [.installed_at, (.by | join(","))] | join(" ")' "$REC")" = "2020-01-01T00:00:00Z manual" ]
+  [ -z "$(anfs_def_rec_unclaim "$REC" widgets acme/a hand)" ]
+}
+
+@test "record: find by address, an asked address, the tool's canonical form, or the name; move" {
+  anfs_def_rec_put "$REC" widgets acme/a a link /d/a manual org/acme:a
+  canon() { [[ "$1" == "A" ]] && echo acme/a; }
+  [ "$(anfs_def_rec_find "$REC" widgets acme/a)" = "acme/a|a|link|/d/a|manual" ]
+  [ "$(anfs_def_rec_find "$REC" widgets org/acme:a | cut -d'|' -f1)" = acme/a ]
+  [ "$(anfs_def_rec_find "$REC" widgets A canon | cut -d'|' -f1)" = acme/a ]
+  not anfs_def_rec_find "$REC" widgets A
+  [ "$(anfs_def_rec_find "$REC" widgets a | cut -d'|' -f1)" = acme/a ]
+  anfs_def_rec_move "$REC" widgets acme/a other/a /d2/a def456
+  [ "$(yq -r '.widgets[0] | [.address, .dir, .ref, (.asked | join(","))] | join(" ")' "$REC")" = "other/a /d2/a def456 acme/a,org/acme:a" ]
+  [ "$(anfs_def_rec_find "$REC" widgets acme/a | cut -d'|' -f1)" = other/a ]
+}
+
+@test "ref: the commit of the checkout a definition is in; nothing outside one" {
+  src acme
+  w acme a
+  git -C "$T/srcs/acme" init -q
+  git -C "$T/srcs/acme" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m x
+  [ "$(anfs_def_ref "$T/srcs/acme/widgets/a")" = "$(git -C "$T/srcs/acme" rev-parse --short HEAD)" ]
+  mkdir -p "$T/plain"
+  [ -z "$(anfs_def_ref "$T/plain")" ]
+  [ -z "$(anfs_def_ref "$T/none")" ]
+}

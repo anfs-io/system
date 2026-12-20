@@ -504,15 +504,16 @@ _tc_static() {
     inside && /^}/ { inside = 0 }
     n >= 9 { exit }' "${blind[@]}" 2>/dev/null | sed -E "s|=$pkg/home/|=|" | tr '\n' ' ')
   # a tool that records who asked takes --by: the dynamic half checks the commands. Recording is
-  # using claims (record.sh's by: functions, its claim word check, or a --by of its own), not
-  # sourcing record.sh: a tool may take only its run lock or atomic writes (cim's per-site lock)
+  # using claims (record.sh's by: functions, its claim word check, definition.sh's install record,
+  # or a --by of its own), not sourcing record.sh: a tool may take only its run lock or atomic
+  # writes (cim's per-site lock)
   _TC_RECORDS=false
   local -a own=()
   for f in "${blind[@]}"; do
-    case "$f" in */lib/anfs/record.sh) ;; *) own+=("$f") ;; esac
+    case "$f" in */lib/anfs/record.sh|*/lib/anfs/definition.sh) ;; *) own+=("$f") ;; esac
   done
   [[ ${#own[@]} -eq 0 ]] || ! grep -hvE '^[[:space:]]*#' "${own[@]}" 2>/dev/null |
-    grep -qE -- '(^|[^A-Za-z0-9_])(_?anfs_record_(by|claim|unclaim|set_by|unclaimed|word)([^A-Za-z0-9_(]|$)|CLI_OPT\[by\]|--by[[:space:]]+[A-Z]+:)' ||
+    grep -qE -- '(^|[^A-Za-z0-9_])(_?anfs_(record_(by|claim|unclaim|set_by|unclaimed|word)|def_(claim|rec_put|rec_unclaim))([^A-Za-z0-9_(]|$)|CLI_OPT\[by\]|--by[[:space:]]+[A-Z]+:)' ||
     _TC_RECORDS=true
   $cli
 }

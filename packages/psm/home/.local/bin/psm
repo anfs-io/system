@@ -7,7 +7,8 @@ set -euo pipefail
 # (<source>/skills/<name>) is live: its directory is linked into ~/.agents/skills/<name> and each
 # installed harness's skills folder, never copied. Every other address is npx's (`npx skills add
 # -g`), wrapped. Who asks is a label the caller passes (--by: anfs install passes its stack's) or
-# the person by hand (`psm add`). The engine is lib/anfs/skill.sh, shared with wsm.
+# the person by hand (`psm add`). The engine is lib/anfs/skill.sh, shared with wsm, over
+# lib/anfs/definition.sh (the definition standard's addresses, links and install record).
 if [[ ! -f "$HOME/.local/lib/anfs/paths.sh" ]]; then
   echo "psm: ~/.local/lib/anfs is missing or out of date; run: ppm install -f core/anfs" >&2
   exit 1
@@ -32,7 +33,10 @@ source "$ANFS_LIB_DIR/link.sh"
 source "$ANFS_LIB_DIR/files.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/record.sh"
-# The engine: addresses, links, agents, the skills CLI (the global scope, -g, here)
+# The engine: addresses, links, the record (definition.sh), agents, the skills CLI (the global
+# scope, -g, here)
+# shellcheck source=/dev/null
+source "$ANFS_LIB_DIR/definition.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/skill.sh"
 anfs_gitsrc_env
@@ -100,13 +104,8 @@ cli_standard
 # another psm run holds it
 PSM_CLAIM=manual PSM_RUN_LOCK=""
 cli_before_command() {
-  PSM_CLAIM=manual
-  if [[ -n "${CLI_OPT[by]+x}" ]]; then
-    [[ -n "${CLI_OPT[by]}" ]] || cli_usage_err "--by takes a claim, a non-empty label"
-    _anfs_record_word "${CLI_OPT[by]}" 2>/dev/null ||
-      cli_usage_err "--by takes one word (letters, digits, : / . _ @ + -), not '${CLI_OPT[by]}'"
-    PSM_CLAIM="${CLI_OPT[by]}"
-  fi
+  anfs_def_claim || cli_usage_err "$ANFS_DEF_ERR"
+  PSM_CLAIM="$ANFS_DEF_CLAIM"
   case "$CLI_COMMAND" in
     install|remove|sync|update|prune|implode|"agents remove") ;;
     *) return 0 ;;
@@ -195,51 +194,25 @@ _abbreviate() { anfs_display "$1"; }
 #     - {address: owner/repo, name: "*", how: npx, scope: user, repo: owner/repo, version: <npx's>,
 #        by: [manual], ...}
 # by: is manual or a caller's --by label, stored and matched as it is (lib/anfs/record.sh). A
-# `hand` (manual's name before 2026-12-14) reads as manual and is written back as manual
-# (PSM_BY_CANON). Written whole and atomically, under the run lock (bin: cli_before_command).
-
-# A by: list read as today's vocabulary: the legacy hand is manual (once)
-PSM_BY_CANON='map(sub("^hand$"; "manual")) | unique'
+# `hand` (manual's name before 2026-12-14) reads as manual and is written back as manual. The
+# record's functions are lib/anfs/definition.sh's (anfs_def_rec_*, the key skills). Written whole
+# and atomically, under the run lock (bin: cli_before_command).
 
 REC=""
 _rec_file() { REC="$PSM_STATE_HOME/skills.yml"; }
 
 # Every entry as "<address>|<name>|<how>|<dir or repo>|<by csv>"; with full, also "|<asked csv>|<ref>"
-_rec_rows() {
-  _rec_file
-  [[ -f "$REC" ]] || return 0
-  if [[ "${1:-}" == full ]]; then
-    yq -r '.skills[]? | [.address, .name, .how, (.dir // .repo // ""), ((.by // []) | '"$PSM_BY_CANON"' | join(",")),
-      ((.asked // []) | join(",")), (.ref // .version // "")] | join("|")' "$REC"
-  else
-    yq -r '.skills[]? | [.address, .name, .how, (.dir // .repo // ""), ((.by // []) | '"$PSM_BY_CANON"' | join(","))] | join("|")' "$REC"
-  fi
-}
+_rec_rows() { _rec_file; anfs_def_rec_rows "$REC" skills "$@"; }
 
 # The entry for <address> (canonical), as _rec_rows prints it; 1 when there is none
-_rec_get() {
-  local row
-  row=$(_rec_rows | awk -F'|' -v a="$1" '$1 == a { print; exit }')
-  [[ -n "$row" ]] || return 1
-  printf '%s\n' "$row"
-}
-
-# The record with <yq expression> applied, written atomically (PSM_* in the environment)
-_rec_edit() {
-  local out
-  _rec_file
-  [[ -f "$REC" ]] || anfs_record_write "$REC" $'skills: []\n' || return 1
-  out=$(yq "$1" "$REC") || return 1
-  anfs_record_write "$REC" "$out"$'\n'
-}
+_rec_get() { _rec_file; anfs_def_rec_get "$REC" skills "$1"; }
 
 # What the parsed skill is at: a linked skill's source commit (short), an npx skill's version as
 # npx's lock records it (its folder hash); nothing when neither says
 _rec_ref() {
-  local src lock="$HOME/.agents/.skill-lock.json"
+  local lock="$HOME/.agents/.skill-lock.json"
   if [[ "$ANFS_SKILL_HOW" == link ]]; then
-    src=$(cd -P -- "$ANFS_SKILL_DIR/../.." 2>/dev/null && pwd -P) || return 0
-    git -C "$src" rev-parse --short HEAD 2>/dev/null || true
+    anfs_def_ref "$ANFS_SKILL_DIR"
   elif [[ "$ANFS_SKILL_NAME" != '*' && -f "$lock" ]]; then
     PSM_N="$ANFS_SKILL_NAME" yq -p json -o yaml -r '.skills[strenv(PSM_N)] | (.skillFolderHash // .version // "")' "$lock" 2>/dev/null || true
   fi
@@ -249,49 +222,22 @@ _rec_ref() {
 # address as given).
 # Usage: _rec_put <by> [asked]
 _rec_put() {
-  local by="$1" asked="${2:-$ANFS_SKILL_ADDR}" key=dir val="$ANFS_SKILL_DIR" rk=ref
-  [[ "$ANFS_SKILL_HOW" == link ]] || key=repo val="$ANFS_SKILL_REPO" rk=version
+  local val="$ANFS_SKILL_DIR"
+  [[ "$ANFS_SKILL_HOW" == link ]] || val="$ANFS_SKILL_REPO"
+  _rec_file
   mkdir -p "$PSM_STATE_HOME"
-  # The entry goes last, built whole: <by> joins those who ask, installed_at stays the first
-  PSM_A="$ANFS_SKILL_ADDR" PSM_N="$ANFS_SKILL_NAME" PSM_H="$ANFS_SKILL_HOW" PSM_K="$key" PSM_V="$val" \
-  PSM_B="$by" PSM_Q="$asked" PSM_RK="$rk" PSM_R="$(_rec_ref)" PSM_T="$(date -u +%Y-%m-%dT%H:%M:%SZ)" _rec_edit '
-    ((.skills // []) | map(select(.address == strenv(PSM_A))) | .[0]) as $e |
-    ((($e | .by) // []) | '"$PSM_BY_CANON"') as $by |
-    .skills = ((.skills // []) | map(select(.address != strenv(PSM_A)))) +
-      [{"address": strenv(PSM_A),
-        "asked": ((($e | .asked) // [strenv(PSM_A)]) + [strenv(PSM_Q)] | unique),
-        "name": strenv(PSM_N), "how": strenv(PSM_H), "scope": "user",
-        strenv(PSM_K): strenv(PSM_V), "by": ($by + [strenv(PSM_B)] | unique),
-        "installed_at": (($e | .installed_at) // strenv(PSM_T))} +
-       ((strenv(PSM_R) | select(. != "") | {strenv(PSM_RK): .}) // {})]'
+  anfs_def_rec_put "$REC" skills "$ANFS_SKILL_ADDR" "$ANFS_SKILL_NAME" "$ANFS_SKILL_HOW" "$val" \
+    "$1" "${2:-$ANFS_SKILL_ADDR}" "$(_rec_ref)" user
 }
 
 # Drop <by>'s claim on <address>; prints who still asks (csv)
-_rec_unclaim() {
-  _rec_file
-  [[ -f "$REC" ]] || return 0
-  local b="$2"
-  [[ "$b" != hand ]] || b=manual
-  PSM_A="$1" PSM_B="$b" _rec_edit '(.skills[] | select(.address == strenv(PSM_A))).by |=
-    (((. // []) | '"$PSM_BY_CANON"') - [strenv(PSM_B)])'
-  PSM_A="$1" yq -r '.skills[] | select(.address == strenv(PSM_A)) | (.by // []) | join(",")' "$REC"
-}
+_rec_unclaim() { _rec_file; anfs_def_rec_unclaim "$REC" skills "$1" "$2"; }
 
-_rec_del() {
-  _rec_file
-  [[ -f "$REC" ]] || return 0
-  PSM_A="$1" _rec_edit '.skills |= map(select(.address != strenv(PSM_A)))'
-}
+_rec_del() { _rec_file; anfs_def_rec_del "$REC" skills "$1"; }
 
 # A linked skill moved: its entry is <new address> at <dir> now, the old address kept in asked:
 # Usage: _rec_move <old address> <new address> <dir>
-_rec_move() {
-  PSM_A="$1" PSM_N="$2" PSM_D="$3" PSM_R="$(_rec_ref)" _rec_edit '
-    (.skills[] | select(.address == strenv(PSM_A))) |= (
-      .asked = ((.asked // [strenv(PSM_A)]) + [strenv(PSM_A)] | unique) |
-      .address = strenv(PSM_N) | .dir = strenv(PSM_D) |
-      (select(strenv(PSM_R) != "") | .ref = strenv(PSM_R)) // .)'
-}
+_rec_move() { _rec_file; anfs_def_rec_move "$REC" skills "$1" "$2" "$3" "$(_rec_ref)"; }
 
 # Where a recorded link's skill is now (RES_ADDR, RES_DIR): its address as recorded, else the
 # highest-priority source's skill of its name (it moved); 1 when no source has it. Sets
@@ -639,18 +585,10 @@ _uninstall() {
   [[ ${#ANFS_SKILL_REMOVED[@]} -eq 0 ]] || echo "npx    removed ${ANFS_SKILL_REMOVED[*]}"
 }
 
-# The record's entry an argument names: its address (as given or canonical) or its name
-_rec_find() {
-  local arg="$1" row a
-  if row=$(_rec_get "$arg"); then printf '%s\n' "$row"; return 0; fi
-  # an address it was asked for by (an npx address psm intercepted, the place it moved from)
-  a=$(_rec_file; [[ -f "$REC" ]] && PSM_Q="$arg" yq -r '.skills[] | select((.asked // []) | any_c(. == strenv(PSM_Q))) | .address' "$REC" | head -n1) || a=""
-  if [[ -n "$a" ]] && row=$(_rec_get "$a"); then printf '%s\n' "$row"; return 0; fi
-  if anfs_skill_parse "$arg" 2>/dev/null && row=$(_rec_get "$ANFS_SKILL_ADDR"); then printf '%s\n' "$row"; return 0; fi
-  row=$(_rec_rows | awk -F'|' -v n="$arg" '$2 == n { print; exit }')
-  [[ -n "$row" ]] || return 1
-  printf '%s\n' "$row"
-}
+# The record's entry an argument names: its address (as given or canonical), an address it was
+# asked for by (an npx address psm intercepted, the place it moved from), or its name
+_rec_canon() { anfs_skill_parse "$1" && printf '%s\n' "$ANFS_SKILL_ADDR"; }
+_rec_find() { _rec_file; anfs_def_rec_find "$REC" skills "$1" _rec_canon; }
 
 cmd_remove() {
   local by="$PSM_CLAIM" arg row addr name how where left rc=0

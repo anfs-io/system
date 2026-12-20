@@ -304,6 +304,49 @@ catalog/05-records). The tools share how they write one, not its layout:
   - Trackers are written whole and atomically; one ppm run at a time changes what is installed
     (`$PPM_STATE_HOME/run.lock`: install and prune but `-n`, remove, implode, move, file).
 
+## Definitions: the standard (lib/anfs/definition.sh)
+
+Every kind of definition follows one standard (anfs-tq2dn, decided 2026-12-21). It has six parts;
+not every type needs every part, and each tool's README says which it has and why one is missing.
+Which tool has which today, and each missing part as a debt, is the table in anfs-tq2dn. A gap is
+fixed in its own change, not copied as precedent.
+
+| Part | What it means | The reference |
+| --- | --- | --- |
+| 1. One folder per definition | `<kind>/<name>/` in a source, holding the type's marker file (`SKILL.md`, `image.yml`); a name is one path segment (spaces nest: wsm's alone) | resolve.sh, `ANFS_RESOLVE_MARKER` |
+| 2. Source priority | the same name in two sources: the higher wins, the other is shadowed (listed, never what the bare name means); `<source>/<name>` names one | resolve.sh's `anfs_find`; ppm layers instead |
+| 3. `from: <name>` | a definition extends another without forking it; it resolves to the same or a lower-priority source, and naming its own name is the next layer down (`you/debian-13` with `from: debian-13` is core's plus yours) | pmm's images ("Images") |
+| 4. Install by address | a definition from outside any source (`owner/repo[:<name>]`, a URL) is installed and recorded with who asked (`--by`, record.sh); an address whose repo or name a source has is the source's | psm (npx skills) |
+| 5. Live links | a source's definition is linked as its whole directory, one relative link per place, never copied: editing it in the source changes every install; one from an address is a copy | psm, wsm (`lib/anfs/link.sh`) |
+| 6. A skill | `core/skills/<name>/` teaches agents to write the type | `pcm-containers`, `pmm-images`, `hrm` |
+
+**`lib/anfs/definition.sh`** holds the type-free parts, for flat types: a type is declared once
+(`anfs_def_type <kind> <marker> <tool> [word]`), then `anfs_def_parse <kind> <address>`
+(ANFS_DEF_HOW `link` or `address`, _NAME, _ADDR, _SRC, _DIR, _REPO, _SHADOWED; ANFS_DEF_ERR in the
+type's words), `anfs_def_list <kind>`, the links over places the tool names (`anfs_def_link`,
+`_link_state`, `_unlink`), the install record (`anfs_def_rec_rows`, `_get`, `_find`, `_put`,
+`_unclaim`, `_del`, `_move`: one YAML file per tool, a list under a key, an entry per canonical
+address with `asked`, `how`, `dir` or `repo`, `by`, `installed_at`, `ref` or `version`), `--by`
+(`anfs_def_claim`) and a definition's commit (`anfs_def_ref`). Its header is the reference. What
+installing *does* (where the links go, how an address is fetched) stays the tool's: skill.sh is
+the skills type over it (the harnesses' folders, npx), and psm's `_rec_*` are calls into it.
+
+**A new type joins** by, in one change:
+
+1. a top-level folder and a marker file; one tool owns it (`anfs_tool_dir` in `paths.sh`, and
+   `ANFS_TOOLS` when `anfs src install` should install it), with the word for one
+   (`anfs_kind`, resolve.sh), in the table in "What This Is" and in core/docs's concept pages
+   (Sources and the catalog, Definitions);
+2. finding definitions through resolve.sh with the marker, and declaring the type to
+   definition.sh (`anfs_def_type`) for addresses, links and the record, rather than its own copies;
+3. recording installs with `by:` and `--by` (record.sh, `anfs_def_claim`; `anfs tool check`'s
+   claims row), when the type is installed at all;
+4. `from:` with pmm's resolution rule, when extending one makes sense;
+5. a skill in `core/skills/` for writing it;
+6. a manifest with a `version:` in anfs-dev's `META_KINDS` (anfs-dev AGENTS.md, "Git Hooks"),
+   when the type is versioned with the release;
+7. its README saying which of the six parts it has, and its row in anfs-tq2dn's table.
+
 ## pcm: containers
 
 A service is a directory, `containers/<name>/`, with a `compose.yml` (plain compose plus the
@@ -1216,7 +1259,8 @@ lab:
 One model (plan catalog/03-skills, decided 2026-12-14): **a source's skill is live, everything
 else is npx's, and whoever asks sets the scope.** `packages/psm/AGENTS.md` has the detail.
 
-- **Addresses** (`lib/anfs/skill.sh`'s `anfs_skill_parse`, shared by psm and wsm):
+- **Addresses** (`lib/anfs/skill.sh`'s `anfs_skill_parse`, shared by psm and wsm, over
+  definition.sh's `anfs_def_parse`: "Definitions: the standard"):
   `<source>/<name>` or a bare `<name>` (the highest-priority source's; a lower one is shadowed:
   resolve.sh's `anfs_find` with the marker `SKILL.md`, set per call) is a source's skill
   (`skills/<name>/SKILL.md`); `owner/repo`, `owner/repo:<skill>` and URLs are
@@ -1231,7 +1275,7 @@ else is npx's, and whoever asks sets the scope.** `packages/psm/AGENTS.md` has t
 - **Who asks sets the scope**: the person, everywhere, through a stack's `skills:` (in their user
   source; `anfs install` runs `psm install --by stack:<source>/<stack>`); by hand on this host, `psm add`; a space,
   its `space.yml` `skills:` (wsm, below). A space never asks for a user-scope skill.
-- **psm's record**, `$PSM_STATE_HOME/skills.yml`: each install's canonical address and the
+- **psm's record** (definition.sh's install record, the key `skills`), `$PSM_STATE_HOME/skills.yml`: each install's canonical address and the
   addresses it was asked for by (`asked`), how (`link`, `npx`), scope, the source's commit (`ref`,
   a link) or npx's version, and who asked (`by`: `manual`, or a caller's `--by` label such as
   `stack:<source>/<stack>`; Records, above). `psm remove [--by <claim>]` drops one claim and removes the skill only when nobody
@@ -4198,6 +4242,11 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
                # .agents/skills copy and lock entry; an unscoped remove sweeps ~/agent/skills/<name>,
                # a project's skills/<name>), _remove_for, _unlink. psm runs it with -g, wsm with a
                # space's directory
+  definition.sh # the definition standard's type-free parts, for flat types: anfs_def_type, the
+               # addresses (anfs_def_parse, _list: a source's, or outside one, intercepted), live
+               # links over the places a tool names (_link, _link_state, _unlink), the install
+               # record with --by (anfs_def_claim, _rec_rows/_get/_find/_put/_unclaim/_del/_move),
+               # anfs_def_ref. skill.sh and psm are on it
   move.sh      # a definition to another source with its history: anfs_move_check, anfs_move_tree,
                # anfs_move_cli (see "Moving a definition between sources"); the one place that commits
   repo.sh      # one clone at one path: anfs_repo_name (the directory git clone would make),
@@ -4316,7 +4365,7 @@ hand with `ANFS_TESTS_PMM_PCM=1` (ROADMAP.md, "Last"). Agents do not turn them b
 
 ```
 bats packages/anfs/tests     # lib/anfs: paths.sh's settings (conf.bats; settings.bats: each tool's <tool>.env
-                             # documents what it reads), sources.sh, repo.sh, skill.sh, resolve.sh, link.sh, manifest.sh, files.sh,
+                             # documents what it reads), sources.sh, repo.sh, skill.sh, definition.sh, resolve.sh, link.sh, manifest.sh, files.sh,
                              # bash.sh (the floor, the bootstrap set), install.sh --sources (install-sources.bats),
                              # log.sh, callbacks.sh, table.sh, cli.sh (registry.bats), anfs callbacks/log,
                              # move.sh (move.bats: fixture repositories, bare remotes over file://),

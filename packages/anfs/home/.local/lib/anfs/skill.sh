@@ -34,8 +34,9 @@
 #
 #
 # Addresses and live links (plan resources/03-skills), shared by psm (the user scope) and wsm (a
-# space's directory). Every caller has sourced sources.sh and resolve.sh; link.sh is sourced here
-# when it is not yet.
+# space's directory), over definition.sh (the definition standard's type-free parts: addresses,
+# links from sources, the install record), sourced here. Every caller has sourced sources.sh and
+# resolve.sh; link.sh is sourced here when it is not yet.
 #
 #   anfs_skill_parse      <address>             what an address names, into ANFS_SKILL_HOW (link |
 #                                               npx), _NAME (a name, or * for a whole npx repo),
@@ -318,167 +319,29 @@ anfs_skill_remove_for() {
 #
 # A source's skill (<source>/skills/<name>/SKILL.md) is live: linked as its whole directory, never
 # copied and never through npx, at <base>/.agents/skills/<name> and in each installed harness's
-# declared folder. Every other address is npx's. An address:
-#   <source>/<name>       that source's skill
-#   <name>                the highest-priority source's skill of that name
-#   <repo>[:<skill>]      npx's (owner/repo, a URL, git@host:owner/repo), one skill or all (*)
-# psm intercepts: a <repo> that is a source's (its URL in the source lists) is that source's skill,
-# and a :<skill> some source has is that source's skill (the source wins).
+# declared folder. Every other address is npx's. The addresses, the interception and the links are
+# the definition standard's, type-free (definition.sh, the type skills); what is a skill's alone
+# here is where the links go (the harnesses' folders) and that an outside address is npx's.
+
+declare -F anfs_def_parse >/dev/null || . "${BASH_SOURCE[0]%/*}/definition.sh"
+anfs_def_type skills SKILL.md psm skill
 
 _anfs_skill_link_lib() {
   declare -F anfs_link_one >/dev/null || . "${ANFS_LIB_DIR:-$HOME/.local/lib/anfs}/link.sh"
 }
 
-# A skill's matches through the lookup library (resolve.sh's anfs_find over anfs_sources skills):
-# "index<TAB>source<TAB>dir" per source that has <spec> (name or source/name), highest first. The
-# marker and the one-segment rule are set per call: wsm, which runs this too, sets its own
-# (space.yml, nested names) for the whole process.
-_anfs_skill_find() {
-  ANFS_RESOLVE_MARKER=SKILL.md ANFS_NAME_NEST=false anfs_find skills "$1"
-}
-
-# The skill <name> of source <alias>, into ANFS_SKILL_DIR (canonical); 1 when it has none
-_anfs_skill_in_source() {
-  local m
-  m=$(_anfs_skill_find "$1/$2") || return 1
-  m="${m%%$'\n'*}"
-  ANFS_SKILL_DIR=$(cd -P -- "${m##*$'\t'}" && pwd -P) || return 1
-}
-
-# The highest-priority source with skill <name>, into ANFS_SKILL_SRC and _DIR; the lower ones that
-# have it too into ANFS_SKILL_SHADOWED
-_anfs_skill_by_name() {
-  local i src d
-  ANFS_SKILL_SRC="" ANFS_SKILL_DIR="" ANFS_SKILL_SHADOWED=""
-  while IFS=$'\t' read -r i src d; do
-    if [[ -z "$ANFS_SKILL_SRC" ]]; then
-      ANFS_SKILL_SRC="$src"
-      ANFS_SKILL_DIR=$(cd -P -- "$d" && pwd -P) || return 1
-    else
-      ANFS_SKILL_SHADOWED+="${ANFS_SKILL_SHADOWED:+ }$src"
-    fi
-  done < <(_anfs_skill_find "$1" || true)
-  [[ -n "$ANFS_SKILL_SRC" ]]
-}
-
-# owner/repo for a GitHub URL (https, git@, ssh://, with or without .git), else the URL itself
-_anfs_skill_repo_key() {
-  local u="${1%/}"
-  u="${u%.git}"
-  case "$u" in
-    git@github.com:*)           u="${u#git@github.com:}" ;;
-    ssh://git@github.com/*)     u="${u#ssh://git@github.com/}" ;;
-    https://github.com/*|http://github.com/*) u="${u#*://github.com/}" ;;
-    github.com/*)               u="${u#github.com/}" ;;
-  esac
-  printf '%s\n' "$u"
-}
-
-# The source whose URL (the source lists) is <repo>, into ANFS_SKILL_SRC; 1 when none
-_anfs_skill_repo_source() {
-  local key i u
-  key=$(_anfs_skill_repo_key "$1")
-  # anfs_sources (anfs_skill_parse ran it) collected the source lists
-  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
-    u=$(_anfs_skill_repo_key "${GITSRC_URLS[$i]}")
-    [[ "$u" == "$key" ]] || continue
-    anfs_is_source "${GITSRC_NAMES[$i]}" || return 1
-    ANFS_SKILL_SRC="${GITSRC_NAMES[$i]}"
-    return 0
-  done
-  return 1
-}
-
-# The caller's ANFS_SRC_NAMES/_DIRS/_KDIRS (wsm's are its spaces' sources) are kept: these read
-# skills/'s
-_anfs_skill_keep_sources() {
-  local f="$1" rc=0 kind="$ANFS_SRC_KIND"
-  shift
-  local -a names=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"}) dirs=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
-  local -a kdirs=(${ANFS_SRC_KDIRS[@]+"${ANFS_SRC_KDIRS[@]}"})
-  "$f" "$@" || rc=$?
-  ANFS_SRC_NAMES=(${names[@]+"${names[@]}"}) ANFS_SRC_DIRS=(${dirs[@]+"${dirs[@]}"})
-  ANFS_SRC_KDIRS=(${kdirs[@]+"${kdirs[@]}"}) ANFS_SRC_KIND="$kind"
+# definition.sh's parse, as ANFS_SKILL_*: an outside address is npx's
+anfs_skill_parse() {
+  local rc=0
+  anfs_def_parse skills "$1" || rc=$?
+  ANFS_SKILL_HOW="$ANFS_DEF_HOW" ANFS_SKILL_NAME="$ANFS_DEF_NAME" ANFS_SKILL_ADDR="$ANFS_DEF_ADDR"
+  ANFS_SKILL_SRC="$ANFS_DEF_SRC" ANFS_SKILL_DIR="$ANFS_DEF_DIR" ANFS_SKILL_REPO="$ANFS_DEF_REPO"
+  ANFS_SKILL_SHADOWED="$ANFS_DEF_SHADOWED" ANFS_SKILL_ERR="$ANFS_DEF_ERR"
+  [[ "$ANFS_SKILL_HOW" != address ]] || ANFS_SKILL_HOW=npx
   return $rc
 }
 
-anfs_skill_parse() { _anfs_skill_keep_sources _anfs_skill_parse "$@"; }
-anfs_skill_source_skills() { _anfs_skill_keep_sources _anfs_skill_source_skills "$@"; }
-
-_anfs_skill_parse() {
-  local a="$1" first rest skill=""
-  ANFS_SKILL_HOW="" ANFS_SKILL_NAME="" ANFS_SKILL_ADDR="" ANFS_SKILL_SRC="" ANFS_SKILL_DIR=""
-  ANFS_SKILL_REPO="" ANFS_SKILL_SHADOWED="" ANFS_SKILL_ERR=""
-  if [[ -z "$a" || "$a" == *[[:space:]]* ]]; then
-    ANFS_SKILL_ERR="not a skill address: '$a'"
-    return 1
-  fi
-  anfs_sources skills
-  # A bare name: the highest-priority source's
-  if [[ "$a" != */* && "$a" != *:* ]]; then
-    if [[ "$a" == . || "$a" == .. ]] || ! _anfs_skill_by_name "$a"; then
-      ANFS_SKILL_ERR="no source has a skill '$a' (anfs src list)"
-      return 1
-    fi
-    ANFS_SKILL_HOW=link ANFS_SKILL_NAME="$a" ANFS_SKILL_ADDR="$ANFS_SKILL_SRC/$a"
-    return 0
-  fi
-  # <source>/<name>: the first segment is a source with skills/
-  first="${a%%/*}" rest="${a#*/}"
-  if [[ "$a" != *:* && "$rest" != */* && -n "$rest" ]] && anfs_is_source "$first"; then
-    if ! _anfs_skill_in_source "$first" "$rest"; then
-      ANFS_SKILL_ERR="no skill '$rest' in $first"
-      return 1
-    fi
-    ANFS_SKILL_HOW=link ANFS_SKILL_NAME="$rest" ANFS_SKILL_SRC="$first" ANFS_SKILL_ADDR="$a"
-    local d="$ANFS_SKILL_DIR"
-    _anfs_skill_by_name "$rest" || true
-    ANFS_SKILL_SRC="$first" ANFS_SKILL_DIR="$d"
-    ANFS_SKILL_SHADOWED=$(tr ' ' '\n' <<< "$ANFS_SKILL_SHADOWED" | grep -vxF -- "$first" | paste -sd' ' -) || true
-    return 0
-  fi
-  # npx's: <repo>[:<skill>], the skill after the last : when it holds no /
-  ANFS_SKILL_REPO="$a"
-  if [[ "$a" == *:* && "${a##*:}" != */* && -n "${a##*:}" ]]; then
-    skill="${a##*:}" ANFS_SKILL_REPO="${a%:*}"
-  fi
-  if [[ -z "$ANFS_SKILL_REPO" || "$ANFS_SKILL_REPO" == */ ]]; then
-    ANFS_SKILL_ERR="not a skill address: '$a'"
-    return 1
-  fi
-  # The interception: the repo is a source's, or the skill is one a source has
-  if _anfs_skill_repo_source "$ANFS_SKILL_REPO"; then
-    local src="$ANFS_SKILL_SRC"
-    if [[ -z "$skill" ]]; then
-      ANFS_SKILL_ERR="$a is the source $src: name its skills ($src/<name>, or psm install $src/)"
-      return 1
-    fi
-    if ! _anfs_skill_in_source "$src" "$skill"; then
-      ANFS_SKILL_ERR="no skill '$skill' in $src (the source $a names)"
-      return 1
-    fi
-    ANFS_SKILL_HOW=link ANFS_SKILL_NAME="$skill" ANFS_SKILL_SRC="$src" ANFS_SKILL_ADDR="$src/$skill" ANFS_SKILL_REPO=""
-    return 0
-  fi
-  if [[ -n "$skill" ]] && _anfs_skill_by_name "$skill"; then
-    ANFS_SKILL_HOW=link ANFS_SKILL_NAME="$skill" ANFS_SKILL_ADDR="$ANFS_SKILL_SRC/$skill" ANFS_SKILL_REPO=""
-    return 0
-  fi
-  ANFS_SKILL_SRC="" ANFS_SKILL_DIR="" ANFS_SKILL_SHADOWED=""
-  ANFS_SKILL_HOW=npx ANFS_SKILL_NAME="${skill:-*}" ANFS_SKILL_ADDR="$a"
-}
-
-_anfs_skill_source_skills() {
-  local i want=" $* " n
-  anfs_sources skills
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
-    [[ $# -eq 0 || "$want" == *" ${ANFS_SRC_NAMES[$i]} "* ]] || continue
-    while IFS= read -r n; do
-      [[ -n "$n" ]] || continue
-      printf '%s|%s|%s\n' "${ANFS_SRC_NAMES[$i]}" "$n" "$(cd -P -- "${ANFS_SRC_DIRS[$i]}/skills/$n" && pwd -P)"
-    done < <(anfs_skill_dir_skills "${ANFS_SRC_DIRS[$i]}/skills")
-  done
-}
+anfs_skill_source_skills() { anfs_def_list skills "$@"; }
 
 # A package's meta.skills.<scope> (one path or a list), one per line
 _anfs_skill_package_folders() {
@@ -536,60 +399,29 @@ anfs_skill_places() {
 
 ANFS_SKILL_MADE=() ANFS_SKILL_BLOCKED=()
 anfs_skill_link() {
-  local base="$1" scope="$2" name="$3" dir="$4" p l st
+  local base="$1" scope="$2" name="$3" dir="$4" rc=0
   ANFS_SKILL_MADE=() ANFS_SKILL_BLOCKED=()
   [[ -n "$name" && "$name" != */* && "$name" != . && "$name" != .. && -d "$dir" ]] || return 1
   anfs_skill_places "$base" "$scope"
-  for p in "${ANFS_SKILL_PLACES[@]}"; do
-    l="$p/$name"
-    st=$(anfs_link_src_state "$l" "$dir")
-    # A dangling link (a skill moved or gone) is replaced
-    if [[ "$st" == wrong && ! -e "$l" ]]; then rm -f -- "$l"; st=missing; fi
-    case "$st" in
-      ok) ;;
-      missing)
-        if anfs_link_one "$dir" "$l" 2>/dev/null; then ANFS_SKILL_MADE+=("$l")
-        else ANFS_SKILL_BLOCKED+=("$l"$'\t'"cannot link"); fi ;;
-      *) ANFS_SKILL_BLOCKED+=("$l"$'\t'"$st") ;;
-    esac
-  done
-  [[ ${#ANFS_SKILL_BLOCKED[@]} -eq 0 ]]
+  anfs_def_link "$name" "$dir" "${ANFS_SKILL_PLACES[@]}" || rc=$?
+  ANFS_SKILL_MADE=(${ANFS_DEF_MADE[@]+"${ANFS_DEF_MADE[@]}"}) ANFS_SKILL_BLOCKED=(${ANFS_DEF_BLOCKED[@]+"${ANFS_DEF_BLOCKED[@]}"})
+  return $rc
 }
 
 anfs_skill_link_state() {
-  local base="$1" scope="$2" name="$3" dir="$4" p st first="" have=0 n=0
+  local base="$1" scope="$2" name="$3" dir="$4"
   [[ -d "$dir" ]] || { echo "missing src"; return 0; }
   anfs_skill_places "$base" "$scope"
-  for p in "${ANFS_SKILL_PLACES[@]}"; do
-    st=$(anfs_link_src_state "$p/$name" "$dir")
-    [[ -n "$first" ]] || first="$st"
-    n=$((n + 1))
-    [[ "$st" != ok ]] || have=$((have + 1))
-  done
-  if [[ "$first" == wrong || "$first" == "in the way" ]]; then echo replaced
-  elif [[ $have -eq $n ]]; then echo ok
-  elif [[ $have -eq 0 ]]; then echo missing
-  else echo partial
-  fi
+  anfs_def_link_state "$name" "$dir" "${ANFS_SKILL_PLACES[@]}"
 }
 
 ANFS_SKILL_GONE=()
 anfs_skill_unlink_dir() {
-  local base="$1" scope="$2" name="$3" dir="${4:-}" p l own
+  local base="$1" scope="$2" name="$3" dir="${4:-}"
   ANFS_SKILL_GONE=()
   [[ -n "$name" && "$name" != */* && "$name" != . && "$name" != .. ]] || return 1
   anfs_skill_places "$base" "$scope"
-  for p in "${ANFS_SKILL_PLACES[@]}" ${ANFS_SKILL_EXTRA_PLACES[@]+"${ANFS_SKILL_EXTRA_PLACES[@]}"}; do
-    l="$p/$name"
-    [[ -L "$l" ]] || continue
-    if [[ -n "$dir" ]]; then
-      own=$(anfs_link_src_state "$l" "$dir")
-      [[ "$own" == ok || "$own" == "missing src" ]] || continue
-    else
-      own=$(anfs_link_owner "$l") || continue
-      [[ "$own" == */skills/"$name" ]] || continue
-    fi
-    rm -f -- "$l" && ANFS_SKILL_GONE+=("$l")
-  done
+  anfs_def_unlink skills "$name" "$dir" "${ANFS_SKILL_PLACES[@]}" ${ANFS_SKILL_EXTRA_PLACES[@]+"${ANFS_SKILL_EXTRA_PLACES[@]}"}
+  ANFS_SKILL_GONE=(${ANFS_DEF_GONE[@]+"${ANFS_DEF_GONE[@]}"})
   return 0
 }
