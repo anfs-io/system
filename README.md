@@ -277,6 +277,7 @@ also works on its own.
 | `pmm` | the machine manager: VMs and their images (`pmm help`); `qemu` and, on Linux, `pmm-network` are what it runs on |
 | `psm` | Personal Skills Manager |
 | [`wsm`](packages/wsm/README.md) | work space manager |
+| [`dsm`](packages/dsm/README.md) | document store manager: a space's docs stores, their items, documents, questions and register; sqlite3 is what it runs on. Not in the base: stack's `chorus` brings it |
 | `podman`, `varlock`, `node` | what pcm and psm run on |
 | [`nats`](packages/nats/README.md), [`anfsd`](packages/anfsd/README.md) | the bus and its daemon; not in the base: stack's `chorus` stack installs them |
 

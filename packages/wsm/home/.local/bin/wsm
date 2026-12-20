@@ -173,8 +173,8 @@ rewrites it): docs (the space's docs store), register (where it publishes
 notices), reference (read, never governed) or code (the default). docs and
 register are looked up the tree: a space with none asks its parent, up to
 the top, whose register is its own docs when it declares none. A space in
-the new shape names its stores in stores: (not wsm's key): it has no roles
-here" --default list
+the new shape names its stores in stores: (dsm's key: dsm store spaces):
+it has no roles here" --default list
 cli_cmd "role list" "Each space's docs and register, as the tree resolves them
 
 Each space under SPEC (none: every space the sources define), and the
@@ -227,6 +227,7 @@ the top-level keys are the space's resources): a repository's role: docs or
 register becomes stores: {docs:, register:} by its name, role: reference the
 guard's except: of the space whose docs store reads it; policy: becomes
 guard: {level:, also:} (guard, governs), notices: and approvals: at the top;
+guard.also is copied to stores.also (the repos dsm counts) where there is none;
 dispatch: becomes rules: (as: is wake:); a file of two YAML documents (an id:
 above a ---) one. Comments are kept where yq keeps them; nothing is
 committed. A space already in the new shape is left as it is" \
@@ -2799,6 +2800,10 @@ _schema_check() {
 
 # --- wsm migrate: space.yml's old shape to the new (anfs-pvkbg) ---------------------------------
 
+# The key of stores: that names the repos beyond a space's tree whose commits count for its docs
+# store's items (dsm's: core/dsm, DSM_ALSO_KEY), the one place wsm names it
+WSM_STORES_ALSO=also
+
 # Space <id>'s space.yml migrated into <out> (a copy, the source untouched): its two YAML
 # documents made one, its policy:, dispatch: and repositories' roles moved; what was done into
 # MG_DID (lines), the excepts it owes another space into MG_OWE ("<space>\t<space>/<name>" lines)
@@ -2832,6 +2837,13 @@ _mg_file() {
     fi
     yq -i 'del(.guard | select(length == 0))' "$out"
     MG_DID+="policy: into guard: (level, also), notices:, approvals:"$'\n'
+  fi
+  # the repos beyond the tree whose commits count for its store's items (dsm's stores.also), from
+  # the guard's also, where the space names none
+  if yq -e '(.guard.also | tag == "!!seq") and (.guard.also | length > 0)' "$out" >/dev/null 2>&1 &&
+     ! K="$WSM_STORES_ALSO" yq -e '.stores[strenv(K)] != null' "$out" >/dev/null 2>&1; then
+    K="$WSM_STORES_ALSO" yq -i '.stores[strenv(K)] = .guard.also' "$out"
+    MG_DID+="guard.also into stores.$WSM_STORES_ALSO (the repos dsm counts)"$'\n'
   fi
   # dispatch: -> rules: (as: -> wake:), when there is no rules: yet
   if yq -e '.dispatch != null' "$out" >/dev/null 2>&1; then

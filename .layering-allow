@@ -303,3 +303,6 @@ stacks/onboard-full/stack.yml:1password anfs-6g8un # code or its comments
 stacks/onboard-full/stack.yml:bitwarden anfs-6g8un # code or its comments
 stacks/onboard-full/stack.yml:vsm anfs-6g8un # code or its comments
 stacks/system/stack.yml:chorus anfs-6g8un # code or its comments
+packages/dsm/home/.local/lib/dsm/dsm.sh:chorus anfs-hgiui # the old names a store had before dsm (chorus.yml, its trailer and markers), read until dsm migrate has run on every store, then dropped
+packages/dsm/tests/helper.bash:chorus anfs-hgiui # tests: a store in the old file, for dsm migrate
+packages/dsm/tests/store-migrate.bats:chorus anfs-hgiui # tests: dsm migrate off the old names

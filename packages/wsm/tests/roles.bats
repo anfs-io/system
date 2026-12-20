@@ -144,6 +144,7 @@ YML
   [ "$(yq -r '.stores.docs' "$f")" = docs ]
   [ "$(yq -r '.guard.level' "$f")" = warn ]
   [ "$(yq -r '.guard.also | join(",")' "$f")" = core ]
+  [ "$(yq -r '.stores.also | join(",")' "$f")" = core ]
   [ "$(yq -r '.guard.except | sort | join(",")' "$f")" = "acme/team/sub,code" ]
   [ "$(yq -r '.notices.demand[0]' "$f")" = acme/other ]
   [ "$(yq -r '.approvals.merge' "$f")" = auto ]
@@ -159,4 +160,10 @@ YML
   before=$(cat "$f")
   run wsm migrate acme/
   [ "$(cat "$f")" = "$before" ]
+  # a space in the new shape with guard.also and no stores.also (wsm 0.23): stores.also from it
+  yq -i 'del(.stores.also)' "$f"
+  run wsm migrate acme/
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"guard.also into stores.also"* ]]
+  [ "$(yq -r '.stores.also | join(",")' "$f")" = core ]
 }

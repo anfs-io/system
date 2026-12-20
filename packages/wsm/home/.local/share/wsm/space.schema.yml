@@ -229,12 +229,19 @@ properties:
     description: >-
       The space's docs stores, each a repository by its name: docs (its items and documents),
       register (where it publishes notices and reads them). Left out, the parent's, up the tree;
-      the register at the top is its docs.
+      the register at the top is its docs. also: the repositories beyond the space's tree whose
+      commits count for its docs store's items (<space>/<name> or a source).
     type: object
     x-anfs-owner: dsm
     properties:
       docs: {title: Docs store, type: string, examples: [docs]}
       register: {title: Register, type: string, examples: [register]}
+      also:
+        title: Also counted
+        description: The repositories beyond the tree whose commits count for the docs store's items.
+        type: array
+        items: {type: string}
+        examples: [[core, anfs-admin/website]]
   notices:
     title: Notices
     description: Who may demand what of the space through the register (demand, the spaces granted).

@@ -47,7 +47,7 @@ wsm comes with anfs (`core/wsm`, part of the base install), and `anfs src instal
 | `wsm repo ls [SPEC]` | The repositories the `space.yml` files under `SPEC` declare, and their state: `REPOSITORY STATUS URL` (`--json`: `name`, how the other tools name it, and the old shape's `role` too) |
 | `wsm migrate [-n] [SPEC]` | Rewrites each `space.yml` from the old shape (a repository's `role:`, `policy:`, `dispatch:`, two YAML documents) to the new (below); `-n` prints the diff. Nothing is committed |
 | `wsm repo id [SPEC\|REPOSITORY] [--new]` | Each clone's id, `.anfs/id` on its default branch (lib/anfs/repo.sh's `anfs_repo_id`): `REPOSITORY STATUS ID` (`ok`, `no id`, `uncommitted`, `invalid id`, `duplicate id`, `not cloned`); `--new` writes one into each clone that has none, never changes one, and says to commit it |
-| `wsm role ls [SPEC]` | The old shape's roles (`role:`; a space in the new shape names its stores in `stores:`, not wsm's): where each space's `docs` and `register` are: `SPACE ROLE REPOSITORY FROM` (FROM `own`, the ancestor space it comes from, or `default`: register is the top space's docs); `--json` adds `dir` and `parent` (the space's parent, null at the top) |
+| `wsm role ls [SPEC]` | The old shape's roles (`role:`; a space in the new shape names its stores in `stores:`, dsm's: `dsm store spaces`): where each space's `docs` and `register` are: `SPACE ROLE REPOSITORY FROM` (FROM `own`, the ancestor space it comes from, or `default`: register is the top space's docs); `--json` adds `dir` and `parent` (the space's parent, null at the top) |
 | `wsm role show ROLE [SPACE]` | One: the repository a space's role resolves to (no SPACE: the space around `.`) |
 | `wsm repo install [SPEC\|REPOSITORY] [-n]` | Clones what the installed spaces under `SPEC` declare and is missing, or one repository; links nothing, pulls nothing (the clone half of `install`) |
 | `wsm repo ssh [SPEC]` | Switches the clones under `SPEC` whose origin is a GitHub https URL to ssh (`<id>: origin -> git@...`), as `anfs src ssh`. `space.yml` is the source's and is not edited: an https URL in it is noted (`<id>: https in space.yml`) |
@@ -164,8 +164,9 @@ machines: [debian-13]                #   and pmm's; never started by wsm
 
 **The top-level keys are the space's resources** (anfs-pvkbg), each read by the one tool that
 manages it: `id`, `repositories`, `links` are wsm's, `skills` psm's addresses; `stores:` (which
-repository is the docs store and the register, by name: `{docs: docs, register: docs}`) and
-`notices:` the records'; `guard:` (`{level: block, except: [<name>], also: [<space>/<name>]}`) and
+repository is the docs store and the register, by name, and the repositories beyond the tree
+whose commits count for its items: `{docs: docs, register: docs, also: [core]}`) and `notices:`
+dsm's (`dsm store spaces` says which store each space reads); `guard:` (`{level: block, except: [<name>], also: [<space>/<name>]}`) and
 `reports:` the workflow's; `rules:` and `approvals:` anfsd's. A tool names a repository by its
 name, learnt through `wsm repo ls --json` (`name`; `<space>/<name>` beyond its space), never by
 reading `repositories:`. A repository's id is `.anfs/id` on its default branch (`wsm repo id
@@ -175,7 +176,8 @@ reading `repositories:`. A repository's id is `.anfs/id` on its default branch (
 that read it, and `wsm validate` warns about it; `wsm migrate [SPEC]` rewrites a `space.yml` into
 the new one: `role: docs`/`register` into `stores:`, `role: reference` into the `guard.except:` of
 the space whose docs store reads it, `policy:` into `guard: {level, also}`, `notices:` and
-`approvals:`, `dispatch:` into `rules:` (`as:` is `wake:`), two YAML documents into one. Comments
+`approvals:`, `guard.also` copied to `stores.also` where there is none, `dispatch:` into `rules:`
+(`as:` is `wake:`), two YAML documents into one. Comments
 stay where yq keeps them (a blank line between keys does not). `wsm role ls` still shows the old
 shape's roles.
 

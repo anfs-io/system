@@ -1,0 +1,23 @@
+version: 0.1.0
+author: rjayroach
+description: "dsm, the document store manager: a space's docs stores, their items, documents, questions and register"
+categories: [ai]
+# anfs: its library and shell helpers; wsm: the spaces the stores are found through
+depends:
+  - anfs
+  - wsm
+# ~/.local/lib/dsm is one link: the library (dsm.sh, stores.sh, format/, index/), which a tool above
+# dsm sources to read the stores in process
+links: [.local/lib/dsm/]
+# The index of a store (~/.local/lib/dsm/index): sqlite3 3.38 or later, with FTS5 and JSON, a hard
+# dependency (macOS's own /usr/bin/sqlite3 is one; Debian's and Fedora's packages are). ripgrep
+# (rg) is optional: dsm search --grep, and search with no index, need it (anfs_require)
+system:
+  debian: [sqlite3]
+  fedora: [sqlite]
+# anfs rpc runs only these verbs of dsm (a write under the ui's write grant only)
+meta:
+  rpc:
+    tool: dsm
+    read: [list, show, next, graph, search, features, units, docs, decisions, questions, "store list", "store show", "store spaces", "notice list", "notice show"]
+    write: [state, promote, set, answer, "notice respond"]

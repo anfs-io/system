@@ -1,0 +1,919 @@
+#!/usr/bin/env bash
+# dsm — the document store manager: a space's docs stores, their items, units, documents,
+# questions and the register (FORMAT.md beside this package's README, the one source of the rules)
+#
+# A docs store is the repository a space's space.yml names in stores: {docs: <name>} (and its
+# register, stores.register), found through wsm (wsm ls, wsm repo list; the store finder,
+# ~/.local/lib/dsm/stores.sh). Its own settings are its .anfs/store.yml (prefix, docs, planned,
+# priorities, format: FORMAT.md 2.6), beside .anfs/id, the repository's id, by which its index
+# ($XDG_CACHE_HOME/dsm/<id>.sqlite3) is named. Its items count the commits of its space's tree
+# (each repo by the nearest store up the tree) and of stores.also, by their Dsm-Item: trailer and
+# the store's map of the commits from before dsm (.anfs/commits-map.tsv, dsm migrate). A reader
+# in a store reads every store above it too (its parent spaces' docs, up to the top).
+#
+#   stores: {docs: docs, register: register, also: [core, anfs-admin/website]}
+#
+# The library (~/.local/lib/dsm: dsm.sh, stores.sh, format/, index/) is what a tool above dsm
+# sources to read the stores in process; its CLI (this, with --json) is the rest's API.
+#
+# Exit codes: 0 done; 1 not found (no such path, item, document, store); 2 lint's warnings only;
+# 64 usage; 69 unavailable; 73 exists; 77 refused (verify under DSM_AGENT).
+set -euo pipefail
+# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+
+# Paths, messages, the log and the command line come from anfs
+if [[ ! -f "$HOME/.local/lib/anfs/paths.sh" ]]; then
+  echo "dsm: ~/.local/lib/anfs is missing or out of date; install core/anfs again" >&2
+  exit 69
+fi
+# The bash floor, first: re-execs under bash 5 when this is macOS's 3.2
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/anfs/bash.sh"
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/anfs/paths.sh"
+if [[ ! -f "$ANFS_LIB_DIR/table.sh" ]]; then
+  echo "dsm: $ANFS_LIB_DIR is out of date; install core/anfs again" >&2
+  exit 69
+fi
+for _dsm_lib in log cli table files; do
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/$_dsm_lib.sh"
+done
+unset _dsm_lib
+# shellcheck source=/dev/null
+[[ ! -f "$ANFS_LIB_DIR/config.sh" ]] || source "$ANFS_LIB_DIR/config.sh"
+# The library: beside this script (<home>/.local/bin/dsm and <home>/.local/lib/dsm, installed or
+# in the package), else the installed one
+DSM_LIB="${BASH_SOURCE[0]%/bin/dsm}/lib/dsm"
+[[ "$DSM_LIB" != "${BASH_SOURCE[0]}/lib/dsm" && -f "$DSM_LIB/dsm.sh" ]] || DSM_LIB="$(anfs_lib_dir dsm)"
+[[ -f "$DSM_LIB/dsm.sh" ]] || { echo "dsm: $DSM_LIB is missing; install core/dsm again" >&2; exit 69; }
+# shellcheck source=/dev/null
+source "$DSM_LIB/dsm.sh"
+
+CLI_TOOL=dsm
+CLI_DESCRIPTION="the document store manager: a space's items, units, documents, questions and register"
+CLI_COMMON="list show search new state lint store"
+
+cli_cmd list "The items of a docs store: ID KIND STATE PROGRESS UNIT TITLE
+
+The store is DIR, --repo's or --space's, else the current directory's
+(format 2: FORMAT.md). STATE is written (draft, ready, done,
+dropped); PROGRESS is what git says, from the store's repos (the item's
+repos:, else its space's tree and stores.also, but the store): active (a branch
+named for it, or its Dsm-Item commits not merged), merged (all on a
+default branch), - (nothing). Filter by any key, a comma list each:
+--state ready,draft --kind bug --unit machines --needs person --assignee
+'agent*'; --sort=priority, --columns. --json has every key: priority,
+assignee, closed, tags, needs and needs_line, after and blocks, merged,
+unmerged, branches, commits, tasks_done, tasks_total, url (its page in the
+anfs ui: DSM_UI_URL; empty when that is), store (the docs store's label),
+blocked, blocked_by, depth and unblocks (derived from after:, FORMAT.md 7.1).
+--up: the stores above too (its parent spaces' docs, up to the top), nearest
+first, STORE after ID." \
+  --alias ls --arg "[dir]" \
+  --opt "--unblocked: Only what nothing open is in the way of (dsm next)" \
+  --opt "--up: The stores above it too, up to the top (each row's store)" \
+  --opt "--repo id: The source as a wsm repository id (anfs-dev/docs: wsm repo list), from anywhere" \
+  --opt "--space id: The source: the docs store of this wsm space" \
+  --table "ID:id KIND:kind STATE:state PROGRESS:progress UNIT:unit TITLE:title :path :needs :needs_line :after[] :blocks[] :aka[] :created :closed :priority# :assignee :tags[] :repos[] :merged# :unmerged# :branches[] :commits[] :tasks_done# :tasks_total# :url :store :blocked? :blocked_by[] :depth# :unblocks#"
+cli_cmd show "One item, unit or document: its fields, what git says of it, its files
+
+REF is an id (anfs-7k3q), an old name (machines/09), a path, a unit, a row of
+a unit's feature catalog (crm#deal-outcome: its item, else the row), or a
+document's path (notes/x.md, an item's .research.md: FORMAT.md 2.9).
+--json: list's keys, then commit_log (each commit: sha, repo, subject,
+merged), files, documents (its typed attachments and the documents naming
+it: path, type, date, status, title, description, relation), body and
+sections (the body's ## sections as text, by heading: spec, plan, tasks,
+log, ...), fields (the front matter); a unit's catalog, features (its rows:
+dsm features has every column), documents and body. A document: type,
+title, description, date, updated, status, frozen, unit, attached_to, and
+both directions of every relation: items, decisions and justifies,
+supersedes and superseded_by, links_to and linked_from. url: its page in
+the anfs ui (DSM_UI_URL; a catalog's row: its unit's page); --url prints
+only that. An id of any store on the machine is read from it (by its prefix:
+the stores above first), <store id>:<id> from that store; --up looks for any
+REF up the tree. refs: what it names (its refs: front matter, the ids in its
+text, its links to items), backlinks: what names it, from every store's index
+(FORMAT.md 2.11)." --arg "ref" \
+  --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)" \
+  --opt "--up: Look for REF in the stores above too, nearest first" \
+  --opt "--source dir: The source (default: the current directory's project's)" \
+  --opt "--repo id: The source as a wsm repository id (anfs-dev/docs: wsm repo list)" \
+  --opt "--space id: The source: the docs store of this wsm space" \
+  --detail "id kind path url:URL type state status progress title description date updated frozen?:- unit attached_to generated verified decision_makers priority# assignee needs needs_line:Needs_the_person created closed tasks_done#:Tasks tasks_total#:- merged#:- unmerged#:- after[] blocks[] blocked? blocked_by[]:Blocked_by depth# unblocks# aka[] tags[] repos[] branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] decisions[] justifies[] supersedes[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,date,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}"
+cli_cmd features "A unit's feature catalog, one row per feature in build order
+
+# UNIT P STATE PROGRESS ITEM FEATURE AREA: the rows of the ## Features section
+of units/<unit>.md (or of units/<unit>.features.md), every unit's without
+UNIT (FORMAT.md 2.7). # is the row's place in its unit's order (the build
+order); P its priority (0-4: P1 is 1); STATE its item's state, else done (✓
+in its P cell), deferred, or nothing (not scheduled); PROGRESS what git says
+of its item, else of commits whose Dsm-Item: is its slug (<unit>#<slug>).
+--json adds slug, what, ref, done, deferred, p (the P cell as written), file
+and line." \
+  --arg "[unit]" \
+  --opt "--source dir: The source (default: the current directory's project's)" \
+  --opt "--repo id: The source as a wsm repository id (anfs-dev/docs: wsm repo list)" \
+  --opt "--space id: The source: the docs store of this wsm space" \
+  --table "#:n# UNIT:unit P:priority# STATE:state PROGRESS:progress ITEM:item FEATURE:feature AREA:area :slug :what :ref :done? :deferred? :p :file :line#"
+
+cli_cmd docs "The source's documents: PATH TYPE DATE STATUS UNIT TITLE
+
+Every document of the source (FORMAT.md 2.9): a .md file with a type, in its
+front matter or by its place (an item's .research.md, adr/, standards/,
+notes/, reports/). Logs and transcripts only when --type names them, or with
+--all. Filter by any key, a comma list each: --type review --unit records
+--status accepted --tags proposal; --sort=-date. --json adds description,
+items, attached_to and attached_kind (the item or unit it is an attachment
+of), decisions, supersedes, superseded_by, justifies, linked_from, updated
+(its last commit), generated, verified, tags, typed (false: by its place
+only), frozen (an accepted ADR), file and url (its page in the anfs ui)." \
+  --arg "[dir]" \
+  --opt "--all: Logs and transcripts too" \
+  --opt "--repo id: The source as a wsm repository id (anfs-dev/docs: wsm repo list)" \
+  --opt "--space id: The source: the docs store of this wsm space" \
+  --table "PATH:path TYPE:type DATE:date STATUS:status UNIT:unit TITLE:title :description :items[] :attached_to :attached_kind :decisions[] :supersedes[] :superseded_by[] :justifies[] :linked_from[] :updated :generated :verified :tags[] :typed? :frozen? :file :url"
+cli_cmd decisions "Every decision, newest first: DATE DECISION STATUS UNIT TITLE
+
+The source's ADRs (adr/, or .anfs/store.yml's docs.adr) and every unit's
+decisions (### D<n>. under ## Decisions), one log (FORMAT.md 3). A unit's
+decision is accepted, or superseded when a later one supersedes it. --json
+adds ref (an ADR's path; units/<unit>.md#d<n>), kind (adr, unit), path, line,
+by, supersedes, superseded_by and justifies (the standards it justifies)." \
+  --arg "[dir]" \
+  --opt "--repo id: The source as a wsm repository id (anfs-dev/docs: wsm repo list)" \
+  --opt "--space id: The source: the docs store of this wsm space" \
+  --table "DATE:date DECISION:id STATUS:status UNIT:unit TITLE:title :ref :kind :path :line# :by :supersedes[] :superseded_by[] :justifies[]"
+
+cli_cmd next "What can start now: ID P UNBLOCKS UNIT TITLE, the first first
+
+The items whose state is ready and that nothing open is in the way of: every
+item in their after: is done or dropped (FORMAT.md 7.1; an id of another store
+is read from its clone, and one not on this machine is in the way). By
+priority (P0 first, none last), then by how many open items each unblocks,
+directly or through others (most first), then the oldest. --json adds kind,
+state, created, path, url and store." \
+  --arg "[dir]" \
+  --opt "--repo id: The source as a wsm repository id (anfs-dev/docs: wsm repo list)" \
+  --opt "--space id: The source: the docs store of this wsm space" \
+  --table "ID:id P:priority# UNBLOCKS:unblocks# UNIT:unit TITLE:title :kind :state :created :path :url :store"
+cli_cmd graph "The dependency graph of after: as layers: DEPTH ID STATE UNBLOCKS TITLE
+
+A row per item, by DEPTH (the open items before it: 0 can start, and a
+layer's items may run side by side), then by UNBLOCKS (the open items waiting
+on it, directly or through others; most first). ID: that item's graph both
+ways (what it waits on and what waits on it, through every edge), its closed
+items last with no depth; --unit: the unit's open items with an after: edge,
+and the open items they wait on (the list flag --unit chooses the graph, not
+its rows); neither: every open item with an edge.
+--format mermaid: the same as a Mermaid flowchart (an edge from what is first
+to what is after it; blocked items dashed, closed ones faded, another store's
+entry a node of its own). --json adds after, blocked_by, blocked, cycle (in a
+loop of after:), unit, priority, root, path, url and store. No durations: no
+critical path is weighed." \
+  --arg "[id]" \
+  --example "dsm graph anfs-rbv2c" --example "dsm graph --unit records --format mermaid" \
+  --opt "--format form: text (the default: the rows) or mermaid" \
+  --opt "--source dir: The source (default: the current directory's project's)" \
+  --opt "--repo id: The source as a wsm repository id (anfs-dev/docs: wsm repo list)" \
+  --opt "--space id: The source: the docs store of this wsm space" \
+  --table "DEPTH:depth# ID:id STATE:state UNBLOCKS:unblocks# TITLE:title :after[] :blocked_by[] :blocked? :cycle? :unit :priority# :root? :path :url :store"
+
+# The index and search, Q&A, the register
+cli_cmd search "Look for words in the stores you see: REF TYPE STORE SNIPPET
+
+The source's store (DIR's, --repo's, --space's, the current directory's) and
+each store above it (its parent spaces' docs, up to the top; --here: only
+its own), read from their indexes (FTS5): items (title, body, id and aka),
+units, documents, Q&A questions, commit subjects; and the event log's lines.
+Each word is looked for as written (anfs-hw0r8 is a phrase), all of them;
+word* is a prefix; OR and NOT in capitals are FTS5's; title:word and
+body:word look in that field only. Letters and digits are what the index
+holds: a word of neither (->>) is left out. The best matches first; what
+matched is marked « » in SNIPPET. TYPE is item, unit, doc, qa, notice (the
+register's, FORMAT.md 2.12), commit or event; filter by any key (--type
+item,doc --kind bug --store anfs --state ready), --since (2026-12-01, 7d:
+what has a date). --json adds title, kind, state, unit, date, path, url (its
+page in the anfs ui) and store_id.
+--grep: the words are one regular expression (rg's, smart case), looked for
+in the stores' files (items, units, documents, Q&A, notices; no commits or
+events), unranked: each file once, its first matching line the SNIPPET, the
+nearest store first. For regex, substrings and code tokens. With no index
+(DSM_INDEX=off, no sqlite3) search reads the files so too, each word as
+written, every one. ripgrep (rg) is needed then." \
+  --arg "word..." --example "dsm search orient skill" --example "dsm search --type item,doc --json 'register*'" \
+  --example "dsm search title:index" --example "dsm search --grep -- 'dsm (search|list) --[a-z]+'" \
+  --opt "--here: Only the source's own store, not the stores above it" \
+  --opt "--grep: The words as a regular expression, over the files (rg)" \
+  --opt "--since date: Only what is dated since: 2026-12-01, or an age (7d, 2w)" \
+  --opt "--limit n: At most this many (default 20; 0: all)" \
+  --opt "--source dir: The source (default: the current directory's project's)" \
+  --opt "--repo id: The source as a wsm repository id (anfs-dev/docs: wsm repo list)" \
+  --opt "--space id: The source: the docs store of this wsm space" \
+  --table "REF:ref TYPE:type STORE:store SNIPPET:snippet :title :kind :state :unit :date :path :url :store_id"
+cli_cmd index "Bring the source's index current: what changed since it was read
+
+The index (anfs-adru2) is a SQLite database of the source in dsm's cache
+(\$XDG_CACHE_HOME/dsm/<store id>.sqlite3), never in the repo: its items,
+units and catalogs, documents, attachments, Q&A questions, the project's
+commits (and their Dsm-Item trailers) and the event log's lines of its
+spaces; bodies, titles, questions and commit subjects in FTS5. Each row is
+stamped with the git blob (and commit) it came from. Git is the truth: it
+holds nothing that cannot be read again, and deleting it loses nothing. Every
+read (dsm list, the ui's lists) brings it current first, reading only what
+changed; this does so now and says what it read. --rebuild builds it from
+nothing; --check says whether it is current (exit 1 when not), changing
+nothing; --path prints its file. DSM_INDEX=off: no index, the files are
+read.
+dsm index stats [dir]: per store (the source's and each above it; --here:
+its own), its rows by type, its size, when it was built and how long that
+took, whether it is current, and one sample query's time (its most common
+word, ranked, the top 20 with snippets); --json." \
+  --arg "[stats]" --arg "[dir]" --example "dsm index stats --json" \
+  --opt "--here: With stats: only the source's own store" \
+  --opt "--rebuild: Build it from nothing" \
+  --opt "--check: Only say whether it is current: exit 1 when it is not" \
+  --opt "--path: Print its database's path" \
+  --opt "--repo id: The source as a wsm repository id (anfs-dev/docs: wsm repo list), from anywhere" \
+  --opt "--space id: The source: the docs store of this wsm space"
+cli_group units "The units of the project's source" --default list
+cli_cmd "units list" "The units: UNIT STATE ITEMS OPEN DONE OBJECTIVE
+
+OPEN counts the items draft or ready; DONE those done or dropped." --alias ls --arg "[dir]" \
+  --opt "--repo id: The source as a wsm repository id (anfs-dev/docs: wsm repo list)" \
+  --opt "--space id: The source: the docs store of this wsm space" \
+  --table "UNIT:unit STATE:state ITEMS:items OPEN:open DONE:done OBJECTIVE:objective :path :url"
+cli_cmd "units sync" "Rewrite each unit's generated list of its items (## Items)" \
+  --opt "-n --dry-run: Say which units would change; write nothing" --arg "[dir]" \
+  --opt "--repo id: The source as a wsm repository id (anfs-dev/docs: wsm repo list)" \
+  --opt "--space id: The source: the docs store of this wsm space"
+
+cli_group new "A new record in the project's source"
+cli_cmd "new item" "A new item with a fresh id: items/<id>-<slug>.md
+
+Prints its path, then its link in the anfs ui when DSM_UI_URL is set
+(--json: id, path, url). Commit it with your other paths: git add -- <file>, then
+git commit --only -- <paths>, the commit carrying Dsm-Item: <id>.
+--attach research|review|findings <id> [description]: a typed attachment of
+item <id> instead, items/<id>-<slug>.<type>.md, its front matter written
+(type, date, the description: one sentence, what it concluded)." \
+  --opt "--attach type: research, review or findings: an attachment of the item the argument names" \
+  --opt "--kind kind: plan, bug, idea (the default) or task" \
+  --opt "--unit unit: The unit it belongs to" \
+  --opt "--state state: draft (the default), ready, done or dropped" \
+  --opt "--after ids: Items that must be done first (comma-separated)" \
+  --opt "--needs who: person: a step only the person can take" \
+  --opt "--source dir: The source (default: the current directory's project's)" \
+  --opt "--repo id: The source as a wsm repository id (anfs-dev/docs: wsm repo list)" \
+  --opt "--space id: The source: the docs store of this wsm space" \
+  --arg "title..." \
+  --example "dsm new item --kind bug --unit machines 'pmm show misses snapshots'" \
+  --example "dsm new item --attach research anfs-7k3q 'Adopt X: it covers our gaps'"
+cli_cmd "new doc" "A new document at its type's home, its front matter written
+
+--type adr (adr/, or .anfs/store.yml's docs.adr: the next number, <prefix>-NNN-
+<slug>.md or the project's pattern's, status proposed, today's date, MADR's
+sections), standard (standards/, status draft), guide (guides/), note
+(notes/), or one of the project's types (docs.types, at docs.<type>.dir).
+Prints its path (FORMAT.md 2.9), then its link in the anfs ui when
+DSM_UI_URL is set (--json: path, type, url)." \
+  --opt "--type type: adr, standard, guide, note (or the project's)" \
+  --opt "--unit unit: The unit it belongs to (a standard: its owner)" \
+  --opt "--items ids: The items it concerns or came from (comma-separated)" \
+  --opt "--description text: One sentence: what it says, or concluded" \
+  --opt "--source dir: The source (default: the current directory's project's)" \
+  --opt "--repo id: The source as a wsm repository id (anfs-dev/docs: wsm repo list)" \
+  --opt "--space id: The source: the docs store of this wsm space" \
+  --arg "title..." \
+  --example "dsm new doc --type adr 'Sessions are leases'" \
+  --example "dsm new doc --type standard --unit toolkit-api 'Roda apps'"
+
+# An item's lifecycle, one commit each (anfs-zr85; ~/.local/lib/dsm/format/write.sh)
+_DSM_WRITE_OPTS=(
+  --opt "--repo id: The source as a wsm repository id (anfs-dev/docs; default: the current directory's)"
+  --opt "--space id: The source: the docs store of this wsm space"
+  --opt "--no-commit: Write the file; commit nothing"
+  --opt "-m --message text: The commit's subject (default: what changed)"
+  --opt "--trailer text: Another trailer for the commit (give it once per trailer)"
+)
+cli_cmd state "Set an item's state: draft, ready, done or dropped
+
+Writes state:, closed: (done, dropped; taken out otherwise) and a line in
+its ## Log (the date, who, the note); rewrites its unit's list of items;
+commits the files (git commit --only) with Dsm-Item: <id>. done is refused
+while the item's commits are on a branch not merged (it names the branch).
+--json: the result {id, path, field, from, to, commit, units}." \
+  --arg "id" --arg "state" "${_DSM_WRITE_OPTS[@]}" \
+  --opt "--note text: Why, in one line (into the log)" \
+  --example "dsm state anfs-7k3q done --note 'merged in stack 0.9.0'"
+cli_cmd promote "Make an item a plan: kind plan, and the plan's sections it lacks
+
+Spec (an acceptance line to write), Plan and Tasks go below its body (before
+its ## Log), nothing removed; a line in its log; its state is not changed.
+One commit, as state's. A feature catalog's row (crm#deal-outcome) becomes a
+plan item: the feature its title, What its Spec, the row's priority, area
+and Deferred, aka the slug; the row's Item cell then names it." \
+  --arg "id" "${_DSM_WRITE_OPTS[@]}" \
+  --example "dsm promote 'crm#deal-outcome'"
+cli_cmd verify "Record the person's review of an item: verified: {by, at}
+
+The person's, never an agent's (refused under DSM_AGENT, 77): a report
+marks a claim resting on a document an agent generated and nobody verified
+since (FORMAT.md 2.1). One commit, as state's." \
+  --arg "id" "${_DSM_WRITE_OPTS[@]}" \
+  --opt "--by actor: Who reviewed it (default human:<user>)" \
+  --opt "--note text: Why, in one line (into the commit's subject)"
+cli_cmd set "Set a field of an item: priority, assignee, unit, after or tags
+
+priority 0 (highest) to 4; assignee an actor; unit a unit's id; after item
+ids, comma-separated (each must be an item); tags comma-separated words. An
+empty value, or -, takes the field out. One commit, as state's; a unit
+changed rewrites both units' lists." \
+  --arg "id" --arg "field" --arg "value" "${_DSM_WRITE_OPTS[@]}" \
+  --example "dsm set anfs-7k3q priority 1" \
+  --example "dsm set anfs-7k3q after anfs-0ld1,anfs-f1x0"
+
+# Questions beside an item, answered in the ui or here (anfs-nvjor; FORMAT.md 2.10;
+# ~/.local/lib/dsm/format/qa.sh): items/<id>.qa.yml, one commit per ask and per answer
+_DSM_SOURCE_OPTS=(
+  --opt "--repo id: The source as a wsm repository id (anfs-dev/docs; default: the current directory's)"
+  --opt "--space id: The source: the docs store of this wsm space"
+)
+cli_cmd ask "Ask the person questions about an item, answered beside it in the ui
+
+A round of questions in items/<id>.qa.yml (FORMAT.md 2.10), numbered on
+from the item's last (Q1, Q2, ...: the item's prose refers to them): one
+from --question (--type bool, select, multi or text, the default; --options
+a,b,c for select and multi), or every one of --from FILE (- is stdin; YAML: a
+list of {prompt, type, options}, or {questions: [...]}). One commit of the
+file with Dsm-Item: <id>, then a question.asked event. Prints the ids and
+the item's link in the anfs ui (DSM_UI_URL), where the answer panel is;
+then run dsm wait <id> in the background. --json: {id, path, round,
+questions, commit, url}." \
+  --arg "id" "${_DSM_WRITE_OPTS[@]}" \
+  --opt "--question text: The question (one; more with --from)" \
+  --opt "--type type: bool, select, multi or text (the default)" \
+  --opt "--options list: select's and multi's choices, comma-separated" \
+  --opt "--from file: The questions as YAML (- is stdin)" \
+  --opt "--by actor: Who asks (default DSM_AGENT, else human:<user>)" \
+  --example "dsm ask anfs-7k3q --question 'Ship it behind a flag?' --type bool" \
+  --example "dsm ask anfs-7k3q --from questions.yml"
+cli_cmd answer "Answer an item's question: the one write path, the ui's and yours
+
+Writes the answer into items/<id>.qa.yml: value (bool true or false;
+select one of its options; multi a comma list of them, - for none; text
+any), answered_by and answered_at, state answered; --note a note (alone it
+changes only the note; - takes it out); --discuss sends it back to a
+conversation (state discuss, a value optional); --withdraw takes it back
+(the asker's). One commit with Dsm-Item: <id>, then a question.answered
+event (data: question, state, round), which wakes dsm wait. --json:
+{id, question, path, state, commit}." \
+  --arg "id" --arg "question" --arg "[value]" "${_DSM_WRITE_OPTS[@]}" \
+  --opt "--note text: A note with it (free text)" \
+  --opt "--discuss: Send it back to a conversation: state discuss" \
+  --opt "--withdraw: Take the question back: state withdrawn" \
+  --opt "--by actor: Who answers (default DSM_AGENT, else human:<user>)" \
+  --example "dsm answer anfs-7k3q Q1 yes --note 'behind ANFS_X'" \
+  --example "dsm answer anfs-7k3q Q2 --discuss --note 'neither: talk first'"
+cli_cmd wait "Wait until an item's questions are answered
+
+Waits for the questions open now: exit 0 once all of them (--answered any:
+one) are no longer open (answered, to discuss or withdrawn), 1 at the
+timeout; 0 at once when none is open. Built to run as a background
+command. Woken by the question.answered and question.asked events of the
+item (the source's space), any source.updated, and a change of the file (a
+pull); the file is read again then, never on a timer. Then prints those
+questions (--json: dsm questions' rows)." \
+  --arg "id" "${_DSM_SOURCE_OPTS[@]}" \
+  --opt "--answered which: all (the default) or any" \
+  --opt "--timeout secs: Give up after this long (default 3600)" \
+  --example "dsm wait anfs-7k3q --timeout 7200"
+cli_cmd questions "Questions of the source or an item: ITEM Q STATE TYPE ANSWER PROMPT
+
+Every items/<id>.qa.yml's questions, the oldest asked first. --state
+open,discuss filters. --json: a row per question: item, title, item_state,
+unit, url (the item's page), file, round, id, prompt, type, options, state,
+value (true/false, a string, a list), note, asked_by, session, asked_at,
+answered_by, answered_at." \
+  --alias qa --arg "[id]" "${_DSM_SOURCE_OPTS[@]}" \
+  --opt "--state states: Only these: open, answered, discuss, withdrawn (comma-separated)"
+
+# The register (anfs-zil8n; FORMAT.md 2.12; ~/.local/lib/dsm/format/notice.sh): notices to the
+# organisation in the register the asking space resolves to, one commit each write
+_DSM_ASKER_OPTS=(
+  --opt "--space id: The space that asks (default: the one the current directory is in)"
+  --opt "--repo id: A docs store's wsm repository id: its space asks"
+)
+cli_group notice "The register: notices to the organisation, and what is in force" --default list
+cli_cmd "notice publish" "Publish a notice to the register: what everyone is expected to know
+
+Written to the register the asking space resolves to (its stores.register,
+up the tree; the top's docs store by default) as notices/<id>.yml, an id with
+the register's prefix; one commit with Dsm-Item: <id>, then a
+notice.published event. --summary is what it says, enough to act on without
+the document; --document the canonical one, {store, id} (FORMAT.md 2.11).
+--audience all (the default) or spaces; RACI: --responsible must act (an item
+of theirs whose refs: names the notice), --consulted must respond (dsm
+notice respond), --informed are told; the publisher is accountable. Anyone
+may inform; naming a space Responsible or Consulted needs authority over it:
+the publisher is it or above it, or its space.yml (or one above it) grants it
+(notices.demand). --comment-by (or --proposed): a proposal, final with
+dsm notice final; else final now. --supersedes: an earlier notice, out of
+force once this one is final. --expires: in force through that day." \
+  --arg "title..." "${_DSM_ASKER_OPTS[@]}" \
+  --opt "--summary text: What it says (markdown)" \
+  --opt "--document ref: The canonical document: {store: S, id: X}, S:X or an id" \
+  --opt "--audience spaces: all (the default), or spaces, comma-separated" \
+  --opt "--responsible spaces: Must act on it (comma-separated)" \
+  --opt "--consulted spaces: Must respond to it (comma-separated)" \
+  --opt "--informed spaces: Told; nothing owed (comma-separated)" \
+  --opt "--comment-by date: A proposal, open for comment until then (YYYY-MM-DD)" \
+  --opt "--proposed: A proposal with no comment period" \
+  --opt "--supersedes id: The notice this one replaces" \
+  --opt "--expires date: In force through this day (YYYY-MM-DD)" \
+  --opt "--no-commit: Write the files; commit nothing" \
+  --opt "-m --message text: The commit's subject" \
+  --opt "--trailer text: Another trailer for the commit (give it once per trailer)" \
+  --example "dsm notice publish 'Brand guideline v2' --summary 'Use the new logo from 1 Feb' --document org-br4n --responsible org/tech --consulted org/product"
+cli_cmd "notice list" "The register, in order: ID STATE DATE PUBLISHER ROLE STATUS TITLE
+
+Every notice of the asking space's register as published, oldest first:
+proposals, final notices, withdrawals, supersessions. STATE is proposed,
+final, withdrawn, superseded (a final notice supersedes it) or expired (past
+its expires). ROLE and STATUS are the asking space's: responsible (pending,
+acknowledged, commented, acting, done), consulted (pending, acknowledged,
+commented), informed, accountable (the publisher). --in-force: final, not
+superseded or expired, and visible to the asking space (the audience is all,
+or it, a space above it or below it is named): what a newcomer reads first.
+--json adds summary, audience, responsible, consulted, informed, comment_by,
+expires, supersedes, superseded_by, document, visible, in_force, owed (a
+response or action due from the asking space), pending (the addressed
+spaces still pending), written (the state as written), path, url, asker
+(the asking space) and register." \
+  --alias ls "${_DSM_ASKER_OPTS[@]}" \
+  --opt "--in-force: Only what is in force for the asking space" \
+  --table "ID:id STATE:state DATE:date PUBLISHER:publisher ROLE:role STATUS:status TITLE:title :summary :published_at :audience[] :responsible[] :consulted[] :informed[] :comment_by :expires :supersedes :superseded_by[] :document :visible? :in_force? :owed? :pending# :written :path :url :asker :register"
+cli_cmd "notice show" "One notice: what it says, and each addressed space's status
+
+Its fields, its summary, then RACI: each space, its role and its status, read
+from the responses (notices/<id>.qa.yml) and the items whose refs: name it
+(every store's index), never kept by hand; Named by: everything that names
+it. --json: list's keys, plus statuses (space, role, status, question,
+response, items), questions, uptake, file, register, register_repo." \
+  --arg "id" "${_DSM_ASKER_OPTS[@]}" \
+  --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)"
+cli_cmd "notice respond" "Respond to a notice as a Responsible or Consulted space
+
+Acknowledges it (--ack no takes that back) with --comment, a comment (- takes
+it out); --discuss asks to talk it over. Written into notices/<id>.qa.yml
+(the question of the asking space, or --question's: the ui's answer panel),
+one commit with Dsm-Item: <id>, then a notice.responded event. A
+Responsible space acts through an item of its own whose refs: names the
+notice: that is its acting and done." \
+  --arg "id" "${_DSM_ASKER_OPTS[@]}" \
+  --opt "--comment text: A comment with it (- takes it out)" \
+  --opt "--ack yesno: Acknowledged: yes (the default) or no" \
+  --opt "--discuss: Ask to talk it over" \
+  --opt "--question q: The question answered (Q<n>), in place of the asking space's" \
+  --opt "--no-commit: Write the file; commit nothing" \
+  --opt "--trailer text: Another trailer for the commit (give it once per trailer)" \
+  --example "dsm notice respond anfs-x1y2 --space org/product --comment 'fine by us; the icons need a week'"
+cli_cmd "notice final" "Make a proposal final: in force from now
+
+The publisher's (or a space above it). Held while its comment period is open
+and a Consulted space has not responded. One commit, then notice.final." \
+  --arg "id" "${_DSM_ASKER_OPTS[@]}" \
+  --opt "--no-commit: Write the file; commit nothing" \
+  --opt "--trailer text: Another trailer for the commit (give it once per trailer)"
+cli_cmd "notice withdraw" "Withdraw a notice: out of force, kept in the register
+
+The publisher's (or a space above it). One commit, then notice.withdrawn." \
+  --arg "id" "${_DSM_ASKER_OPTS[@]}" \
+  --opt "--reason text: Why" \
+  --opt "--no-commit: Write the file; commit nothing" \
+  --opt "--trailer text: Another trailer for the commit (give it once per trailer)"
+
+cli_cmd lint "Check the source against format 2 (FORMAT.md)
+
+FILE LINE RULE SEVERITY MESSAGE, a row per finding. Exit 0 clean, 1 an
+error, 2 warnings only (0 with --warn-ok). With the project's repos (the
+source is a project's): done items whose commits are not merged." --arg "[dir]" \
+  --opt "--warn-ok: Warnings alone exit 0" \
+  --opt "--repo id: The source as a wsm repository id (anfs-dev/docs: wsm repo list)" \
+  --opt "--space id: The source: the docs store of this wsm space" \
+  --table "FILE:file LINE:line RULE:rule SEVERITY:severity MESSAGE:message"
+
+cli_group format "Format 2 for other tools"
+cli_cmd "format github" "Write GitHub issue forms from the format: bug, idea or task, plan
+
+Into --out (a repo's .github/ISSUE_TEMPLATE): bug.yml, idea.yml, plan.yml and
+config.yml, their fields the items' (FORMAT.md 6.1); the unit a dropdown of the
+source's units. Run it again when the units change." --arg "[dir]" \
+  --opt "--out dir: Where to write them" \
+  --opt "--types: Also set each form's GitHub issue type (Bug, Task, Feature): only where the organization has them"
+
+cli_cmd migrate "Move a store onto dsm's files; or a source from format 1 to 2, 2 to 2.1
+
+With no --to: the store onto dsm's own files (FORMAT.md 2.6, 7). Its
+.anfs/store.yml (prefix, docs, planned, priorities, format) made from its old
+settings file, whose other keys (another tool's, as report:) stay there; its
+README's old format line into store.yml; its units' generated lists given
+dsm's markers; .anfs/commits-map.tsv, the commits for its items whose old
+trailer names them (every branch here, in its repos and itself), so their
+progress is kept: from then commits carry Dsm-Item: <id>; and its space's
+stores.also (the repos beyond the tree) from guard.also, where it has none,
+written into the space.yml (commit that in its source). Run it again to map
+what came with the old trailer since (another host, not updated yet).
+
+A source still in format 1, or --to 2: plans' directories moved with git mv
+to items/<id>-<slug>.md (and .log.md, and their other files), BACKLOG.md's
+entries split into items, statuses mapped to state, links rewritten, units
+given their front matter and lists, MIGRATION.md written (old path → id, and
+what to review). It is idempotent: what MIGRATION.md maps keeps its id.
+
+--to 2.1 (FORMAT.md 2.9): front matter written in place on every document
+that lacks it: type (its place: the directory, the part name), title (its #
+heading), date (a date in its heading or first lines, a **Date:** line, else
+its first commit), an ADR's status, date, decision-makers and supersedes
+(from its MADR or Nygard lines, left in the body), legacy status words
+mapped (a snapshot has none), objective made description; format: 2.1 in
+.anfs/store.yml. Nothing moves but with --move: a document whose type has a
+home elsewhere (a standard to standards/), links to it rewritten. -n says
+what it would do." \
+  --opt "--to version: 2 (from format 1) or 2.1 (documents, typed by front matter)" \
+  --opt "--move: With --to 2.1: move a typed document to its type's home, rewriting links" \
+  --opt "-n --dry-run: Say what it would do; change nothing" \
+  --opt "--commit: Commit each step (a series of commits, only the paths it changed)" \
+  --opt "--trailer text: A trailer for each commit's message (give it once per trailer)" \
+  --arg "[dir]"
+
+cli_group store "The docs stores dsm finds: each space's docs and register" --default list
+cli_cmd "store list" "The docs stores: STORE SPACE KIND SOURCE REPOS
+
+Found through wsm (wsm ls, wsm repo list): the repository each space's
+space.yml names in stores: (docs:, register:) is a store, named by its
+prefix (its .anfs/store.yml). KIND is docs, or register (a register that is
+no space's docs: .anfs/id, .anfs/store.yml and notices/). REPOS are the
+repos whose commits count for its items: its space's tree (each repository
+by the nearest store up the tree) and its space's stores.also. --json's up is
+the store above it (its parent space's docs), above every one up to the top;
+deprecated the old keys it is read from (unmigrated: no .anfs/store.yml yet,
+dsm migrate). A store whose settings cannot be read is a warning naming it,
+and is left out; so is an id that names no repo (dsm lint)." \
+  --opt "--repo id: Only the store that is this wsm repository (anfs-dev/docs)" \
+  --alias ls --table "STORE:store SPACE:space KIND:kind SOURCE:source REPOS:repos[] :id :file :settings :source_id :prefix :ids[] :deprecated[] :project? :up :above[]"
+cli_cmd "store show" "One docs store: its space, id, settings and repos
+
+Above: the stores above it, nearest first (its parent spaces' docs), which a
+reader in it reads too. Docs and Register: the stores the space resolves to
+(--space's, else the store's own; a space with none reads its parent's).
+Repos: each one whose commits count for its items, with its clone here and
+its git common directory; Unresolved: the ids that name no repo here;
+Planned: the repos to come (planned:); Priorities: what each priority means
+(priorities:); adr: where its decision records are (FORMAT.md 2.6);
+Deprecated: the old keys it is read from. --repo or --space in place of
+STORE: the store that is that repository, or that the space reads." --arg "[store]" \
+  --opt "--repo id: The store as a wsm repository (anfs-dev/docs: wsm repo list)" \
+  --opt "--space id: The store the wsm space reads (its own, else the nearest up the tree)" \
+  --detail "store:Name id space for_space:- docs:- register:- kind file settings prefix project?:- source{} source.id:Source_id source.path:Source above[store,space,id,source_id,path]:Above repos[id,path,common] unresolved[id,severity] deprecated[] planned[] priorities{} adr{} adr.dir:ADR_directory adr.pattern:ADR_names"
+cli_cmd "store spaces" "Each installed space's stores: SPACE DOCS REGISTER DIR
+
+The docs store and the register each installed space resolves to (its
+stores:, else its parent's, up the tree; the register at the top, the top's
+docs), as wsm repository ids. What a space page shows of its stores, and
+where a tool asks which repository is a space's docs or register
+(--space: one space's)." \
+  --table "SPACE:space DOCS:docs REGISTER:register DIR:dir"
+! declare -F anfs_config_declare >/dev/null || anfs_config_declare
+cli_standard
+
+# The manual is in help topics (help topics); --help only points there (units/cli/06, H4)
+cli_help_epilogue() {
+  echo "A docs store: dsm help stores. Its records: dsm help documents. The register: dsm help notices."
+}
+
+cli_topic stores "A docs store: where it is declared, its settings, its repos, the stores above it"
+cli_topic documents "The store's format: units, items and documents (format 2.1)"
+cli_topic notices "The register: notices, RACI, in force, who may publish what"
+
+topic_stores() {
+  cat <<'TOPIC'
+Docs stores are found, not registered: the repository a space's space.yml
+names in stores: is one (FORMAT.md 2.6), by its name (wsm repo ls --json's
+name: the URL's last part, or name:):
+
+  repositories:
+    - {url: git@github.com:you/docs}     the store
+    - {url: git@github.com:you/app}      in its tree
+  stores:
+    docs: docs                           the space's docs store
+    register: docs                       (optional: the parent's, else the top's docs)
+    also: [core, anfs-admin/website]     beyond the tree, by id: their commits count
+
+A repository is in the tree of the nearest store up it: its space's, else its
+parent space's (the directory above), up to the top; the store's items count
+its commits (and those of also:). Reading goes further: a reader in a store
+reads every store above it too, nearest first (dsm list --up, dsm search,
+dsm show of their ids; store show's Above:). An id is a source's alias (core)
+or a wsm repository id (anfs-dev/runtime), resolved through anfs src ls and
+wsm repo list; one that names no repo is a dsm lint error and a warning
+elsewhere. The old shape (a repository's role: docs) is read for a while
+(wsm migrate).
+
+The store's own settings are its .anfs/store.yml: prefix (its items' ids and
+the store's name here), docs (its documents' homes and types), planned,
+priorities, format. Its id is .anfs/id on its default branch (wsm repo id
+--new <repo>); its index is $XDG_CACHE_HOME/dsm/<id>.sqlite3. A store from
+before dsm (its settings in its old file, its commits' old trailer) is read
+until dsm migrate moves it onto these; dsm lint says so.
+
+What is found is cached ($XDG_CACHE_HOME/dsm/stores.tsv), found again when
+the source lists, a space, a clone, a space.yml or a store's settings change.
+TOPIC
+}
+
+topic_notices() {
+  cat <<'TOPIC'
+The register is where an organisation says what everyone is expected to
+know (FORMAT.md 2.12): one place, in order of publication, as the Federal
+Register is. A space publishes to, and reads from, the register its space.yml
+resolves (stores.register, up the tree; the top's docs store by default):
+
+  stores: {docs: docs, register: register}     (register: optional)
+
+A register that is no space's docs store is a store of its own when it has
+.anfs/id, .anfs/store.yml and notices/: no items or units needed, and dsm
+lint checks only its notices.
+
+A notice is notices/<id>.yml in it, written only by dsm notice: a title,
+a summary enough to act on, the canonical document as {store, id}, the
+audience, RACI (responsible: must act, through an item of theirs whose refs:
+names it; accountable: the publisher; consulted: must respond, dsm notice
+respond; informed: told), a comment period (a proposal), supersedes, expires.
+Each addressed space's status is computed from its response and its items,
+never kept by hand. In force: final, not superseded or expired, visible to
+the asking space; dsm notice list --in-force, what orientation reads
+first.
+
+Who may publish, by default: any space may inform the whole organisation;
+naming a space Responsible or Consulted needs authority over it (the
+publisher is that space or above it) or a grant in the space.yml of it or
+a space above it:
+
+  notices:
+    demand: [org/marketing]       may name this space and those below it
+                                  Responsible or Consulted ([all]: anyone)
+TOPIC
+}
+
+topic_documents() {
+  cat <<'TOPIC'
+A docs store is in format 2 (FORMAT.md, beside dsm's README):
+units/<unit>.md, one per unit (objective, state, decisions as ### D<n>.
+headings, a generated list of its items), and items/<id>-<slug>.md, every
+piece of work (kind: plan, bug, idea or task; state: draft, ready, done or
+dropped; unit, after, needs: person), its log in a "## Log" section or a
+sibling <id>-<slug>.log.md. Ids are <prefix>-<hash> (anfs-7k3q), the
+project's prefix and lowercase base36, hash-based; they never
+change.
+
+Everything else is a document (format 2.1, opt-in by format: 2.1 in its
+.anfs/store.yml): typed in its front matter (type: adr, standard, guide,
+research, review, findings, report, note, ...), with a description (what it
+concluded), a date, a status by type, and relations (unit, items, decisions,
+supersedes) whose other side dsm derives. A review or an evaluation is an
+attachment of its item (<id>-<slug>.research.md, .review.md); ADRs live in
+adr/, standards in standards/; the rest where the project puts them.
+
+Progress is not written: git says it. A commit for an item carries the
+trailer Dsm-Item: <id>; a branch named for it (anfs-7k3q-cloud-init) is
+active work. dsm list shows STATE (written) and PROGRESS (derived).
+
+  dsm list [--unit U] [--state ready]   the items
+  dsm show <id|old name|unit>           one, with its files and git
+  dsm new item --kind bug "<title>"     a new item, its id allocated
+  dsm state <id> done --note "..."      state, closed:, a log line; a commit
+  dsm promote <id>                      an idea made a plan
+  dsm set <id> priority 1               priority, assignee, unit, after, tags
+  dsm units [sync]                      the units; rewrite their lists
+  dsm docs [--type review]              the documents
+  dsm decisions                         every ADR and unit decision
+  dsm show <path>                       a document, its relations
+  dsm new doc --type adr "<title>"      a document at its home
+  dsm new item --attach research <id>   a typed attachment of an item
+  dsm lint                              the source against FORMAT.md
+  dsm migrate [-n]                      onto dsm's files (store.yml, the map)
+  dsm migrate --to 2 [-n]               format 1 to 2, once
+  dsm migrate --to 2.1 [--move]         documents given front matter
+
+Each takes --repo <wsm repository id> (anfs-dev/docs, as wsm repo list prints
+it) or --space <wsm space id> (its docs store) in place of the current
+directory; dsm finds the store by its clone. Progress
+comes from the store's repos (an item's repos:, else its space's tree and its
+stores.also, but the store itself); the commits of state, promote and set
+carry Dsm-Item: <id>.
+TOPIC
+}
+
+
+# --- Commands: the records (~/.local/lib/dsm/format/, index/) -------------------------------------
+
+cmd_list() { _format_lib; _fmt_cmd_list "$@"; }
+cmd_index() {
+  local stats=false
+  [[ "${1:-}" != stats ]] || { stats=true; shift; }
+  _format_lib
+  _index_lib || anfs_fail 69 "DSM_INDEX is off: dsm reads the files"
+  _fmt_source "${1:-}"
+  _fmt_require_v2
+  if $stats; then _idx_stats; else _idx_cmd; fi
+}
+# dsm search: the index's (FTS5); --grep, or no index here (DSM_INDEX=off, no sqlite3), the
+# files' (rg)
+cmd_search() {
+  _format_lib
+  # shellcheck source=/dev/null
+  source "$DSM_LIB/index/search.sh"
+  if [[ "${CLI_OPT[grep]:-false}" == true ]]; then _sr_grep_cmd "$@"; return; fi
+  if ! _index_lib || ! command -v sqlite3 >/dev/null 2>&1; then
+    SR_FALLBACK=1 _sr_grep_cmd "$@"
+    return
+  fi
+  _sr_cmd "$@"
+}
+cmd_show() { _format_lib; _fmt_cmd_show "$@"; }
+cmd_features() { _format_lib; _fmt_cmd_features "$@"; }
+cmd_units_list() { _format_lib; _fmt_cmd_units_list "$@"; }
+cmd_units_sync() { _format_lib; _fmt_cmd_units_sync "$@"; }
+cmd_new_item() {
+  _format_lib
+  if [[ -n "${CLI_OPT[attach]:-}" ]]; then _fmt_cmd_new_attach "$@"; else _fmt_cmd_new_item "$@"; fi
+}
+cmd_new_doc() { _format_lib; _fmt_cmd_new_doc "$@"; }
+cmd_docs() { _format_lib; _fmt_cmd_docs "$@"; }
+cmd_decisions() { _format_lib; _fmt_cmd_decisions "$@"; }
+cmd_next() { _format_lib; _gr_cmd_next "$@"; }
+cmd_graph() {
+  _format_lib
+  if [[ "${CLI_OPT[format]:-text}" == mermaid ]] && anfs_json_on; then cli_usage_err "--format mermaid is text: drop --json"; fi
+  _gr_cmd_graph "$@"
+}
+cmd_lint() { _format_lib; _fmt_cmd_lint "$@"; }
+cmd_format_github() { _format_lib; _fmt_cmd_github "$@"; }
+cmd_state() { _write_lib; _fmt_cmd_state "$@"; }
+cmd_promote() { _write_lib; _fmt_cmd_promote "$@"; }
+cmd_set() { _write_lib; _fmt_cmd_set "$@"; }
+cmd_verify() { _write_lib; _fmt_cmd_verify "$@"; }
+cmd_ask() { _qa_lib; _qa_cmd_ask "$@"; }
+cmd_answer() { _qa_lib; _qa_cmd_answer "$@"; }
+cmd_wait() { _qa_lib; _qa_cmd_wait "$@"; }
+cmd_questions() { _qa_lib; _qa_cmd_questions "$@"; }
+cmd_notice_publish() { _notice_lib; _nt_cmd_publish "$@"; }
+cmd_notice_list() { _notice_lib; _nt_cmd_list "$@"; }
+cmd_notice_show() { _notice_lib; _nt_cmd_show "$@"; }
+cmd_notice_respond() { _notice_lib; _nt_cmd_respond "$@"; }
+cmd_notice_final() { _notice_lib; _nt_cmd_final "$@"; }
+cmd_notice_withdraw() { _notice_lib; _nt_cmd_withdraw "$@"; }
+cmd_migrate() {
+  _format_lib
+  anfs_require jq "ppm install core/anfs"
+  # shellcheck source=/dev/null
+  source "$DSM_LIB/format/migrate.sh"
+  _mg_cmd "$@"
+}
+
+# --- Commands: stores ----------------------------------------------------------------------
+
+# The resolved repos of store <i> as aligned lists: SR_IDS (each id kept that resolved), SR_PATHS,
+# SR_COMMONS (the finder's P_REPOS, P_RCOMMON, in the order of P_IDS without the unresolved)
+_store_repos() {
+  local i="$1" id u k=0
+  local -a ids=() ps=() cs=() us=()
+  local -A bad=()
+  SR_IDS=() SR_PATHS=() SR_COMMONS=()
+  IFS="$RS" read -ra ids <<< "${P_IDS[$i]}"
+  IFS="$RS" read -ra ps <<< "${P_REPOS[$i]}"
+  IFS="$RS" read -ra cs <<< "${P_RCOMMON[$i]}"
+  IFS="$RS" read -ra us <<< "${P_UNRES[$i]}"
+  for u in ${us[@]+"${us[@]}"}; do u="${u#* }"; bad[${u%% *}]=1; done
+  for id in ${ids[@]+"${ids[@]}"}; do
+    [[ -z "${bad[$id]:-}" ]] || continue
+    SR_IDS+=("$id") SR_PATHS+=("${ps[$k]:-}") SR_COMMONS+=("${cs[$k]:-}")
+    k=$(( k + 1 ))
+  done
+}
+
+cmd_store_list() {
+  local i only="" r out c up above proj
+  _stores_load
+  if _wsm_source; then
+    _project_of_source "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store spaces" "$(anfs_display "$REPLY"): no docs store (no space's stores: names it)"
+    only="$REPLY"
+  fi
+  {
+    for i in "${!P_NAME[@]}"; do
+      [[ "${P_STATUS[$i]}" == ok ]] || continue
+      [[ -z "$only" || "$i" == "$only" ]] || continue
+      _store_repos "$i"
+      out=""
+      for r in ${SR_PATHS[@]+"${SR_PATHS[@]}"}; do
+        if anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; then out+="${out:+ }$r"; else _disp "$r"; out+="${out:+ }$REPLY"; fi
+      done
+      proj=false
+      [[ "${P_DEP[$i]}" != project ]] || proj=true
+      up="" above=""
+      _store_chain "$i"
+      for c in "${CHAIN[@]:1}"; do above+="${above:+ }${P_NAME[$c]}"; done
+      [[ ${#CHAIN[@]} -lt 2 ]] || up="${P_NAME[${CHAIN[1]}]}"
+      anfs_row "${P_NAME[$i]}" "${P_SPACE[$i]:--}" "${P_STYPE[$i]}" "${P_SPATH[$i]}" "$out" "${P_STORE[$i]}" "${P_FILE[$i]}" "${P_CFILE[$i]}" \
+        "${P_SID[$i]}" "${P_PREFIX[$i]:-${P_NAME[$i]}}" "${P_IDS[$i]//$RS/ }" "${P_DEP[$i]}" "$proj" "$up" "$above"
+    done
+  } | anfs_table
+}
+
+cmd_store_show() {
+  local i n u k c sev
+  local -a us
+  _stores_load
+  if _wsm_source; then
+    [[ -z "${1:-}" ]] || cli_usage_err "give a store, or --repo or --space, not both"
+    _project_of_source "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store spaces" "$(anfs_display "$REPLY"): no docs store (no space's stores: names it)"
+  else
+    [[ -n "${1:-}" ]] || cli_usage_err "give a store (dsm store list), or --repo or --space"
+    _project_index "$1" || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$1: no such store"
+  fi
+  i="$REPLY"
+  anfs_field store "${P_NAME[$i]}"
+  anfs_field id "${P_STORE[$i]}"
+  anfs_field space "${P_SPACE[$i]}"
+  # the space asked for (--space, else the store's own) and the stores it resolves to
+  local fs="${CLI_OPT[space]:-${P_SPACE[$i]}}" docs="" reg=""
+  for k in "${!P_SPNAME[@]}"; do [[ "${P_SPNAME[$k]}" != "$fs" ]] || { docs="${P_SPSID[$k]}" reg="${P_SPREG[$k]}"; }; done
+  anfs_field for_space "$fs"
+  anfs_field docs "$docs"
+  anfs_field register "$reg"
+  anfs_field kind "${P_STYPE[$i]}"
+  anfs_field file "${P_FILE[$i]}"
+  anfs_field settings "${P_CFILE[$i]}"
+  anfs_field prefix "${P_PREFIX[$i]:-${P_NAME[$i]}}"
+  if [[ "${P_DEP[$i]}" == project ]]; then anfs_field project true "an old project (name: in its settings) that no space calls a docs store (deprecated)"
+  else anfs_field project false; fi
+  anfs_field source.id "${P_SID[$i]}"
+  anfs_field source.path "${P_SPATH[$i]}"
+  # the stores above it, nearest first: what a reader in it reads too (anfs-hw0r8)
+  _store_chain "$i"
+  for c in "${CHAIN[@]:1}"; do
+    anfs_entry above "${P_NAME[$c]}" "space ${P_SPACE[$c]:--}, $(anfs_display "${P_SPATH[$c]}")" "space=${P_SPACE[$c]}" "id=${P_STORE[$c]}" "source_id=${P_SID[$c]}" "path=${P_SPATH[$c]}"
+  done
+  # each repo whose commits count, its clone and its git common directory; then each id that did
+  # not resolve, why
+  _store_repos "$i"
+  for k in "${!SR_IDS[@]}"; do
+    if [[ -n "${SR_COMMONS[$k]}" ]]; then
+      anfs_entry repos "${SR_IDS[$k]}" "$(anfs_display "${SR_PATHS[$k]}")" "path=${SR_PATHS[$k]}" "common=${SR_COMMONS[$k]}"
+    else
+      anfs_entry repos "${SR_IDS[$k]}" "$(anfs_display "${SR_PATHS[$k]}"), not a git repository" "path=${SR_PATHS[$k]}" "common="
+    fi
+  done
+  IFS="$RS" read -ra us <<< "${P_UNRES[$i]}"
+  for u in ${us[@]+"${us[@]}"}; do
+    sev="${u%% *}" u="${u#* }"
+    anfs_entry unresolved "${u%% *}" "${u#* }" "severity=$sev"
+  done
+  # shellcheck disable=SC2086 # a list of words
+  [[ "${P_DEP[$i]}" == project ]] || anfs_items deprecated ${P_DEP[$i]}
+  # its other settings (FORMAT.md 2.6): planned repos, what each priority means, its ADRs
+  _format_lib
+  FMT_SRC="${P_SPATH[$i]}"
+  _fmt_config
+  # shellcheck disable=SC2086 # a list of words
+  anfs_items planned $CFG_PLANNED
+  if [[ ${#CFG_PRIO[@]} -gt 0 ]]; then
+    anfs_group priorities
+    for n in 0 1 2 3 4; do [[ -z "${CFG_PRIO[$n]:-}" ]] || anfs_field --label "P$n" "priorities.$n" "${CFG_PRIO[$n]}"; done
+    anfs_group_end
+  fi
+  anfs_field adr.dir "${CFG_ADR_DIR:+${P_SPATH[$i]}/$CFG_ADR_DIR}"
+  anfs_field adr.pattern "$CFG_ADR_PATTERN"
+  anfs_detail
+}
+
+cmd_store_spaces() {
+  local k
+  _stores_load
+  {
+    for k in "${!P_SPNAME[@]}"; do
+      anfs_row "${P_SPNAME[$k]}" "${P_SPSID[$k]}" "${P_SPREG[$k]:-}" "${P_SPDIR[$k]}"
+    done
+  } | anfs_table
+}
+
+complete_store() {
+  local i
+  _stores_load 2>/dev/null
+  for i in "${!P_NAME[@]}"; do printf '%s\n' "${P_NAME[$i]}"; done
+}
+
+cli_dispatch "$@"
