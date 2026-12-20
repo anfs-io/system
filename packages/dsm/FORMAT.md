@@ -49,6 +49,7 @@ matter, 2.9):
   adr/                            decision records, type adr only (3, 2.9)
   standards/                      standards, type standard only (2.9)
   reports/                        reports rsm writes (type report)
+  releases/                       releases' records vrm writes (type release)
   notes/ guides/                  loose documents: notes, guides; anywhere else the project's own (2.9)
   ROADMAP.md DELIVERABLE.md       optional: the order, the milestones (5)
   notices/<id>.yml                a notice, in a store that is a register: written by dsm notice only (2.12)
@@ -358,6 +359,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | snapshot | `review` | an assessment of something of ours: a review, an audit, a critique | `<id>-<slug>.review.md` (`.critique.md`, `.audit-<x>.md`); `<unit>.review-<topic>-<date>.md` | **attached** |
 | snapshot | `findings` | what a piece of work turned up: residue, a bug hunt's results | `<id>-<slug>.findings.md` (`.inventory.md`, `.residue.md`) | attached |
 | snapshot | `report` | a report's output (rsm's: core/rsm) | `reports/` | standalone, generated |
+| record | `release` | a release's record: its window, its gate, every step's outcome (vrm's: core/vrm) | `releases/` | standalone, generated |
 | record | `log` | what happened, newest first (2.5) | `.log.md`, `-log.md` | attached; no front matter (OKF) |
 | record | `transcript` | raw evidence (sessions, interviews) | an attachment directory | attached; untyped files inside |
 | loose | `note` | a working note, a legacy proposal or plan, anything not yet one of the above | `notes/` | standalone |
@@ -379,7 +381,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | `type` | every document | 2.9.1's, or the project's; a document's place gives it when absent (an attachment's part name, a home) |
 | `title` | standalone | SHOULD; else its `#` heading, else its file name |
 | `description` | every typed document | SHOULD: one sentence. For research, a review or findings, **what it concluded**: the line the ui lists |
-| `date` | adr, research, review, findings, report | required on these: when it was decided or written. A living document's "updated" is derived from git, never written |
+| `date` | adr, research, review, findings, report, release | required on these: when it was decided or written. A living document's "updated" is derived from git, never written |
 | `status` | adr: `proposed`, `accepted`, `rejected`, `deprecated`, `superseded` (MADR); standard, guide, note (and roadmap, deliverable): `draft`, `stable`, `deprecated` (OKF; absent is stable); the project's words (`docs.status`) | a snapshot has none: its item's `state` is its lifecycle |
 | `unit` | any | the unit it belongs to; a standard's **owner**. An attachment's is its item's or its unit's (derived) |
 | `items` | standalone | the items it concerns or came from (ids; an old name resolves) |
@@ -390,6 +392,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | `generated`, `verified`, `tags` | any | 2.1 |
 | `x-<name>` | any | the project's own, never checked (OKF's extension prefix; OKF v0.3 SHOULDs `x-<producer>-<name>`, which is one of these: a key shared with other tools SHOULD name its producer, `x-anfs-<name>`) |
 | a report's own | report | the fields of the tool that wrote it (rsm: its window, counts, findings, scores), never checked here: [lint: field] leaves a report's keys alone |
+| a release's own | release | vrm's (its version, tag, window, parts, gate, artifacts, steps), never checked here: [lint: field] leaves a release's keys alone |
 
 **Relations are written on one side and derived on the other**, as `after` and `blocks`. A document
 writes `unit`, `items`, `decisions` and `supersedes`; dsm derives for every unit and item its
@@ -416,6 +419,7 @@ matter is what dsm and the ui read. There is no single `docs/` directory.
 | guide | draft → stable → deprecated | living |
 | research, review, findings | none of their own: written once, dated, then read-only | a correction is a log entry on the item, or a second dated review |
 | report | generated, never edited | |
+| release | generated, never edited | |
 | log | appended, newest first | |
 | note | free | |
 
@@ -439,7 +443,7 @@ Agents find standards by `dsm docs --type standard`.
   lines aside) changed since it was accepted, counted from the commit that declared 2.1 (warning).
 - **[lint: superseded]** an ADR with `status: superseded` is named by some document's `supersedes`;
   a standard another's `supersedes` names is `deprecated` (warnings).
-- **[lint: untyped]** a `.md` under `notes/`, `adr/`, `standards/`, `guides/` or `reports/` (a
+- **[lint: untyped]** a `.md` under `notes/`, `adr/`, `standards/`, `guides/`, `reports/` or `releases/` (a
   README or index.md aside) with no front matter (warning).
 - **[lint: field]** extends to documents: a key outside 2.9.2's table, but `x-*`, is a warning.
   A log or a transcript is a record and is not checked.
@@ -890,6 +894,9 @@ in a 2.1 source, `doc-type`, `doc-required`, `frozen`, `superseded` and `untyped
 
 ## 11. Changes
 
+- **2.5**, 2026-12-21 (core/vrm, anfs-s1gc3): a release's record (type `release`, `releases/`) is a
+  document vrm writes; its fields beyond 2.9.2's are vrm's, and `[lint: field]` leaves them alone.
+  Nothing in a store changes.
 - **2.5**, 2026-12-21 (core/rsm, anfs-esvxe): a report's (type `report`) fields beyond 2.9.2's are
   the fields of the tool that wrote it (rsm), and `[lint: field]` leaves them alone. Nothing in a
   store changes.

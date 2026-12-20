@@ -97,6 +97,7 @@ setup() {
   file docs/notes/odd.md "---\ntype: canon\n---\n\nNo heading.\n"
   file docs/notes/plain.md "# Plain\n"
   file docs/reports/2026-12-15T0600-weekly.md "---\ntype: report\ntitle: Weekly\ndate: 2026-12-15\nwindow: {to: {at: x}}\nscores: {coverage: 1}\n---\n\n# Weekly\n"
+  file docs/releases/acme-0.2.0.md "---\ntype: release\ntitle: acme 0.2.0\ndate: 2026-12-15\nversion: 0.2.0\nsteps: []\n---\n\n# acme 0.2.0\n"
   file docs/items/acme-k3q7-build-the-one.findings.md "---\ntype: research\nstatus: draft\n---\n\n# F\n"
   sed -i.bak 's/^status: superseded$/status: superseded/; s/^supersedes: .*$//' adr/acme-002-plain-files.md && rm -f adr/*.bak
   run dsm lint
@@ -114,8 +115,9 @@ setup() {
   [[ "$output" == *$'notes/bad.md\t1\tref\terror\tdecisions: units/alpha.md#d9'* ]]
   [[ "$output" == *$'notes/bad.md\t1\tfield\twarning\tunknown field: colour'* ]]
   [[ "$output" != *"x-mine"* ]]
-  # a report's fields are the tool's that wrote it (2.9.2): not unknown here
+  # a report's and a release's fields are the tool's that wrote it (2.9.2): not unknown here
   [[ "$output" != *"reports/"*"unknown field"* ]]
+  [[ "$output" != *"releases/"* ]]
   [[ "$output" == *$'notes/plain.md\t1\tuntyped\twarning'* ]]
   [[ "$output" == *$'adr/acme-001-files.md\t1\tsuperseded\twarning\tstatus: superseded, and no document'* ]]
   # a store's own type and its words (store.yml docs:)

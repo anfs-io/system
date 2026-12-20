@@ -18,8 +18,8 @@ RSpec.describe Anfs::About do
   let(:bin) { Dir.mktmpdir }
 
   def release_yml(dir, version)
-    FileUtils.mkdir_p(dir)
-    File.write(File.join(dir, "release.yml"), "# the release\nversion: #{version}\n")
+    FileUtils.mkdir_p(File.join(dir, "releases", "anfs"))
+    File.write(File.join(dir, "releases", "anfs", "release.yml"), "# the release\nversion: #{version}\n")
   end
 
   def anfsd_says(version)
@@ -42,7 +42,7 @@ RSpec.describe Anfs::About do
     end
   end
 
-  it "on the host: the release from the installed core's release.yml, anfsd's own version, the ui's" do
+  it "on the host: the release from the installed core's release definition, anfsd's own version, the ui's" do
     release_yml(File.join(sources, "core"), "0.51.0-dev.3")
     anfsd_says("v0.50.0")
     about = described_class.new(rpc: nil, sources:, bin_dir: bin, ui_version: -> { "0.51.0-dev.2" })
@@ -73,7 +73,7 @@ RSpec.describe Anfs::About do
     expect(about.current.to_h.slice(:release, :anfsd, :ui)).to eq(release: nil, anfsd: nil, ui: nil)
   end
 
-  it "the docs: the release.yml beside them when there is one (a checkout's), a difference said; the What's new" do
+  it "the docs: the release definition beside them (a checkout's), a difference said; the What's new" do
     root = docs_with("docs/README.md" => "# Docs\n\n## What's new\n\n- [What's new in 0.50](releases/0-50.md): it\n",
                      "docs/releases/0-50.md" => "# What's new in 0.50\n")
     release_yml(root, "0.50.0")

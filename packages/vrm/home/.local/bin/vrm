@@ -1,0 +1,632 @@
+#!/usr/bin/env bash
+# vrm — the release manager: a release freezes a reconciled state, its parts versioned and tagged
+# together (anfs-s1gc3; "vrm" is a placeholder name)
+#
+# A release is a source definition, releases/<name>/release.yml (data only): its parts in order,
+# each a repo, what one publishes and what one pins, its notes and its gate. A release runs in
+# stages, each recorded in its state ($VRM_STATE_HOME/<release>/current.json) as it happens:
+#
+#   cut      the window: from where the last release ended (its record in the docs store, else
+#            the parts' last release tags) to each part's branch now; the version
+#   gate     rsm's reconcile of the window (the notes' report definition): blocking findings stop
+#            it (the definition's gate.waits); then the release notes, written in the store
+#   freeze   part by part: the versions, the pins, the notes, the tag, the push, and for a part
+#            that publishes, the wait for its artifacts (VRM_ARTIFACTS: a provider's adapter).
+#            A failure stops it at that part and step; freeze again resumes there
+#   record   the release's record, a document of the docs store (releases/<release>-<version>.md)
+#            with every step's outcome, where the next release's window starts
+#
+# Only cut and gate can be done again; what freeze pushed is never undone. vrm publishes
+# release.frozen and release.recorded on the bus. Between releases, `vrm bump` (the pre-push
+# piece of the git hooks runs it) raises a part's definitions to the next pre-release,
+# X.Y.0-dev.N. A definition's steps: (plugins) are the next slice: one named stops its stage.
+#
+# Exit codes: 0 done; 1 not found, stopped (the gate, a step), or a push refused after a bump;
+# 64 usage; 69 unavailable (no rsm, no dsm); 73 a release under way (cut -f to replace it).
+set -euo pipefail
+# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+
+if [[ ! -f "$HOME/.local/lib/anfs/definition.sh" || ! -f "$HOME/.local/lib/anfs/meta.sh" ]]; then
+  echo "vrm: ~/.local/lib/anfs is missing or out of date; install core/anfs again" >&2
+  exit 69
+fi
+# The bash floor, first: re-execs under bash 5 when this is macOS's 3.2 (lib/anfs/bash.sh)
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/anfs/bash.sh"
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/anfs/paths.sh"
+for _lib in log.sh cli.sh table.sh detail.sh files.sh config.sh sources.sh resolve.sh definition.sh meta.sh version.sh events.sh; do
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/$_lib"
+done
+unset _lib
+anfs_gitsrc_env
+
+anfs_tool_paths vrm
+VRM_LIB="${BASH_SOURCE[0]%/bin/vrm}/lib/vrm"
+[[ "$VRM_LIB" != "${BASH_SOURCE[0]}/lib/vrm" && -f "$VRM_LIB/release.sh" ]] || VRM_LIB="$(anfs_lib_dir vrm)"
+[[ -f "$VRM_LIB/release.sh" ]] || { echo "vrm: $VRM_LIB is missing; install core/vrm again" >&2; exit 69; }
+# shellcheck source=/dev/null
+source "$VRM_LIB/release.sh"
+# shellcheck source=/dev/null
+source "$VRM_LIB/freeze.sh"
+
+CLI_TOOL=vrm
+CLI_DESCRIPTION="the release manager: a reconciled state, its parts versioned and tagged together"
+CLI_COMMON="list status cut gate freeze record"
+
+_VR_STORE_OPTS=(--opt "--store name: The docs store, by its label (dsm store list)"
+  --opt "--space id: The docs store of this space"
+  --opt "--repo id: The store as a repository id (anfs-dev/docs)")
+
+cli_cmd list "The release definitions in the sources: RELEASE SOURCE VERSION PARTS
+
+Each is a source's releases/<name>/release.yml; the same name in two
+sources: the higher-priority one is the release (--json: shadowed)." --alias ls \
+  --table "RELEASE:release SOURCE:source VERSION:version PARTS:parts[] :path :shadowed?"
+cli_cmd show "One release definition: its parts, notes, gate and where it is" --arg "release" \
+  --example "vrm show anfs" \
+  --detail "release:Name source path version tag parts[] notes{} waits steps[] shadows[]"
+cli_cmd status "The release under way: STAGE PART STEP OUTCOME DETAIL
+
+Every step's outcome so far, in order: where a stopped freeze resumes." \
+  --arg "release" --table "STAGE:stage PART:part STEP:step OUTCOME:outcome DETAIL:detail :at"
+cli_cmd cut "Start a release: its window and its version
+
+The window runs from where the last release ended (its record in the docs
+store, else each part's last release tag) to each part's branch now. The
+version: --version's, else the definition's less its pre-release (the
+next minor when that is released). -n says the window and what freeze
+would do, and writes nothing." \
+  --arg "release" \
+  --opt "--version v: The release's version (X.Y.Z)" \
+  --opt "-n --dry-run: Say the window and the plan; write nothing" \
+  --opt "-f --force: Replace a cut not yet frozen" \
+  "${_VR_STORE_OPTS[@]}" \
+  --example "vrm cut anfs -n"
+cli_cmd gate "Reconcile the window (rsm); blocking findings stop the release
+
+rsm's facts for the cut's window, with the notes' report definition: the
+definition's gate.waits (none, blocking: the default, all) decides. When
+it passes, the release notes are written in the docs store. Exit 1 when
+the gate stops it." \
+  --arg "release" \
+  --opt "-n --dry-run: Say the findings; write nothing" \
+  "${_VR_STORE_OPTS[@]}"
+cli_cmd freeze "Version, tag and push each part in order; wait for what one publishes
+
+Part by part: versions, pins, notes, tag, push, artifacts (vrm help
+freeze). A failure stops it there, saying the part and the step; freeze
+again resumes at it. -n says the steps left." \
+  --arg "release" \
+  --opt "-n --dry-run: Say the steps left; do none" \
+  "${_VR_STORE_OPTS[@]}"
+cli_cmd record "Write the release's record in the docs store, and commit it
+
+releases/<release>-<version>.md: the window, the gate, every step's
+outcome; the next release starts where it ends." \
+  --arg "release" \
+  --opt "--no-commit: Write it, commit nothing" \
+  "${_VR_STORE_OPTS[@]}"
+cli_cmd bump "Raise what a part's branch changed to the next pre-release (X.Y.0-dev.N)
+
+In a repo a release names as a part: the definitions changed since the
+remote's branch take the release's next pre-release, and the release
+definition is raised with them, in one commit. --pre-push is the git
+hook's (stdin: git's refs): it commits the bump and refuses the push." \
+  --arg "[remote]" --arg "[url]" \
+  --opt "--remote name: The remote (default: origin)" \
+  --opt "--pre-push: As git's pre-push hook: its <remote> <url>, the refs on stdin" \
+  --opt "-n --dry-run: Say what it would raise"
+anfs_config_declare
+cli_standard
+
+cli_help_epilogue() {
+  echo "Definitions: vrm help releases. The artifacts' contract: vrm help artifacts."
+}
+
+cli_topic releases "Release definitions: parts, notes, gate, steps"
+cli_topic artifacts "VRM_ARTIFACTS: waiting for a part's published artifacts"
+cli_topic freeze "The freeze's steps, and resuming one"
+
+topic_releases() {
+  cat <<'TOPIC'
+A release is a source definition: releases/<name>/release.yml, data only.
+
+  version: 0.51.0-dev.3      the release's; vrm bump raises it, freeze sets
+                             X.Y.Z (what cut chose)
+  parts:                     in order: each tagged after the one before
+    - {name: spec, repo: acme/spec}
+    - {name: daemon, repo: acme/daemon, publishes: acmed}
+    - {name: main, repo: acme/main, pins: [packages/acmed/pins.yml]}
+  notes: {report: release-notes, publish: docs/releases/, part: main}
+  gate: {waits: blocking}    none, blocking (default) or all
+  tag: v{version}            the tags' form (default)
+  steps: {}                  plugins by stage: the next slice
+
+A part's repo is owner/name: its checkout is the one whose remote (origin,
+or remote:) has that address, among the sources, the docs store's repos
+and VRM_CHECKOUTS. branch: defaults to the remote's default. publishes:
+names what its tag's build publishes; a later part's pins: files have
+those pins set to the tag and the published sums. notes: the rsm report
+definition the gate runs (default release-notes), where freeze publishes
+it in the notes' part (default the last), as <major>-<minor>.md.
+TOPIC
+}
+
+topic_artifacts() {
+  cat <<'TOPIC'
+A part that publishes (publishes: in its definition) is built by its tag,
+somewhere vrm does not know. VRM_ARTIFACTS is the command that knows: a
+shell command line, run with sh -c once the tag is pushed. Its environment:
+VRM_RELEASE, VRM_VERSION, VRM_PART, VRM_REPO (owner/name), VRM_TAG,
+VRM_PUBLISHES and VRM_TIMEOUT (seconds it may take: VRM_ARTIFACTS_TIMEOUT,
+3600). It waits until the tag's artifacts are published, then prints
+their sums, "<sha256>  <file>" a line (sha256sum's form), and exits 0. Any
+other exit, or no sums, stops the freeze at that part; freeze again runs
+it again. vrm names no provider: a provider's package ships the command.
+TOPIC
+}
+
+topic_freeze() {
+  cat <<'TOPIC'
+Part by part, in the definition's order, the steps each needs:
+
+  versions   every definition (package.yml, container.yml, image.yml,
+             machine.yml, stack.yml) and the release definition set to
+             the version; one commit
+  pins       a pins: file's pins of what an earlier part publishes: its
+             tag and the published sums; one commit
+  notes      the notes' part: the gate's notes at notes.publish; one
+             written there by hand is kept
+  tag        the tag (annotated) on the part's branch
+  push       the branch and the tag to the remote (--no-verify)
+  artifacts  a part that publishes: VRM_ARTIFACTS (vrm help artifacts)
+
+Each outcome is recorded as it happens (vrm status). A failed step stops
+the freeze: fix what it says, then vrm freeze again, which skips the steps
+done. A branch that moved since the cut stops it too.
+TOPIC
+}
+
+# --- Definitions --------------------------------------------------------------------------------
+
+cmd_list() {
+  local alias name dir js shadowed
+  local -A seen=()
+  while IFS='|' read -r alias name dir; do
+    [[ -n "$name" ]] || continue
+    shadowed=false
+    [[ -z "${seen[$name]:-}" ]] || shadowed=true
+    seen[$name]=1
+    js=$(yq -o=json -I=0 '. // {}' "$dir/$VR_MARKER" 2>/dev/null) || js='{}'
+    anfs_row "$name" "$alias" "$(jq -r '.version // "-" | tostring' <<< "$js")" \
+      "$(jq -r '[(.parts // [])[] | .name] | join(" ")' <<< "$js")" "$dir/$VR_MARKER" "$shadowed"
+  done < <(anfs_def_list "$VR_KIND") | anfs_table
+}
+
+cmd_show() {
+  _vr_def "$1"
+  _vr_parts
+  _vr_settings
+  anfs_field release "$VR_NAME"
+  anfs_field source "$VR_SRC"
+  anfs_field path "$VR_FILE"
+  anfs_field version "$(jq -r '.version // "" | tostring' <<< "$VR_JSON")"
+  anfs_field tag "$VR_TAG"
+  local i items=()
+  for i in "${!VP_NAME[@]}"; do
+    items+=("${VP_NAME[$i]} ${VP_REPO[$i]}${VP_PUBLISHES[$i]:+ publishes ${VP_PUBLISHES[$i]}}${VP_PINS[$i]:+ pins ${VP_PINS[$i]}}")
+  done
+  anfs_items parts "${items[@]}"
+  anfs_group notes
+  anfs_field report "$VR_NOTES_REPORT"
+  anfs_field publish "$VR_NOTES_PUBLISH"
+  anfs_field part "$VR_NOTES_PART"
+  anfs_group_end
+  anfs_field waits "$VR_WAITS"
+  # shellcheck disable=SC2046
+  anfs_items steps $(jq -r '(.steps // {}) | to_entries[] | "\(.key): \(.value | if type == "array" then join(",") else . end)"' <<< "$VR_JSON")
+  # shellcheck disable=SC2086
+  anfs_items shadows $VR_SHADOWED
+  anfs_detail
+}
+
+complete_release() { anfs_def_list "$VR_KIND" 2>/dev/null | awk -F'|' '!seen[$2]++ { print $2 }'; }
+
+cmd_status() {
+  _vr_def "$1"
+  _vr_state || anfs_fail_next 1 "vrm cut $VR_NAME" "$VR_NAME: no release under way"
+  jq -r '(["cut", "-", "window", "ok", "\(.version): \(.cut.from.at) → \(.cut.to.at)", .cut.at] | join("\u001f")),
+    (if .gate then ["gate", "-", "reconcile", .gate.outcome, "\(.gate.blocking) blocking, \(.gate.minor) minor (waits: \(.gate.waits))\(if .gate.notes then "; notes " + .gate.notes else "" end)", .gate.at] | join("\u001f") else empty end),
+    ((.steps // [])[] | [.stage, .part, .step, .outcome, .detail, .at] | join("\u001f"))' <<< "$VST" |
+    tr '\037' "$ANFS_US" | anfs_table
+}
+
+# --- Cut ----------------------------------------------------------------------------------------
+
+# The last release, into VC_FROM_ISO (when it ended), VC_FROM_V (its version) and VC_FROM (the commits,
+# {part: sha}): the store's record, else each part's newest release tag (vX.Y.Z of the tags' form)
+_vr_last_release() {
+  local rec i t sha at newest=0 v best=""
+  VC_FROM='{}' VC_FROM_V="" VC_FROM_ISO="" VC_FROM_HOW=""
+  if [[ -n "${VS_DIR:-}" ]]; then
+    rec=$(_vr_last_record)
+    if [[ -n "$rec" ]]; then
+      VC_FROM=$(jq -c '.window.to.commits // {}' <<< "$rec") VC_FROM_V=$(jq -r .version <<< "$rec")
+      VC_FROM_ISO=$(jq -r '.window.to.at' <<< "$rec")
+      VC_FROM_HOW="the record $(jq -r '.file | sub(".*/"; "")' <<< "$rec")"
+      return 0
+    fi
+  fi
+  local pat="${VR_TAG//\{version\}/*}"
+  for i in "${!VP_NAME[@]}"; do
+    best=""
+    while IFS= read -r t; do
+      v="${t#"${VR_TAG%%\{version\}*}"}" v="${v%"${VR_TAG##*\{version\}}"}"
+      [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+      if [[ -z "$best" ]] || anfs_version_newer "$v" "$best"; then best="$v"; fi
+    done < <(git -C "${VP_DIR[$i]}" tag -l "$pat" 2>/dev/null)
+    [[ -n "$best" ]] || continue
+    if [[ -z "$VC_FROM_V" ]] || anfs_version_newer "$best" "$VC_FROM_V"; then VC_FROM_V="$best"; fi
+  done
+  [[ -n "$VC_FROM_V" ]] || return 0
+  _vr_tag "$VC_FROM_V"; t="$REPLY"
+  for i in "${!VP_NAME[@]}"; do
+    sha=$(git -C "${VP_DIR[$i]}" rev-parse -q --verify "refs/tags/$t^{commit}" 2>/dev/null) || continue
+    VC_FROM=$(jq -c --arg p "${VP_NAME[$i]}" --arg s "$sha" '.[$p] = $s' <<< "$VC_FROM")
+    at=$(git -C "${VP_DIR[$i]}" log -1 --format=%ct "$sha")
+    (( at <= newest )) || newest="$at"
+  done
+  # just after the last tagged commit: that commit is the last release's, not this one's
+  if (( newest > 0 )); then _vr_iso "$(( newest + 1 ))"; VC_FROM_ISO="$REPLY"; fi
+  VC_FROM_HOW="the tags $t"
+}
+
+# The release's version into VC_VERSION: --version's, else the definition's less its pre-release,
+# the next minor's when that is the last release's (or tagged)
+_vr_version() {
+  local v="${CLI_OPT[version]:-}" d
+  if [[ -n "$v" ]]; then
+    [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || cli_usage_err "--version $v: X.Y.Z"
+  else
+    d=$(jq -r '.version // "" | tostring' <<< "$VR_JSON")
+    v="${d%%-*}"
+    [[ -n "$v" ]] || v="${VC_FROM_V:-0.0.0}"
+    if [[ -n "$VC_FROM_V" ]] && ! anfs_version_newer "$v" "$VC_FROM_V"; then
+      v=$(anfs_meta_next_dev "$VC_FROM_V") v="${v%%-*}"
+    fi
+  fi
+  [[ -z "$VC_FROM_V" ]] || anfs_version_newer "$v" "$VC_FROM_V" ||
+    cli_usage_err "version $v is not above the last release's, $VC_FROM_V"
+  VC_VERSION="$v"
+}
+
+# What freeze would do, as items (cut -n)
+_vr_plan() {
+  local i s pins f n
+  for i in "${!VP_NAME[@]}"; do
+    while IFS= read -r s; do
+      case "$s" in
+        versions)
+          n=0
+          while IFS= read -r f; do [[ -z "$f" || "$(anfs_meta_read "${VP_DIR[$i]}/$f" version)" == "$VC_VERSION" ]] || n=$(( n + 1 )); done < <(_vr_manifests "$i"; _vr_def_in "$i")
+          if [[ $n -eq 0 ]]; then anfs_item "${VP_NAME[$i]}" "would set" "versions: nothing to set"
+          else anfs_item "${VP_NAME[$i]}" "would set" "versions: $n definitions to $VC_VERSION"; fi ;;
+        pins)
+          pins=""
+          for (( f = 0; f < i; f++ )); do pins+="${VP_PUBLISHES[$f]:+ ${VP_PUBLISHES[$f]}}"; done
+          anfs_item "${VP_NAME[$i]}" "would pin" "${VP_PINS[$i]}:${pins:- nothing an earlier part publishes} at $(_vr_tag "$VC_VERSION"; echo "$REPLY") and its sums" ;;
+        notes)
+          n="${VC_VERSION%.*}"
+          if [[ -n "$VR_NOTES_PUBLISH" ]]; then anfs_item "${VP_NAME[$i]}" "would publish" "notes: ${VR_NOTES_PUBLISH%/}/${n//./-}.md (rsm's $VR_NOTES_REPORT)"
+          else anfs_item "${VP_NAME[$i]}" "would publish" "notes: none here (notes.publish is not set: the store's only)"; fi ;;
+        tag) anfs_item "${VP_NAME[$i]}" "would tag" "$(_vr_tag "$VC_VERSION"; echo "$REPLY") on ${VP_BRANCH[$i]}" ;;
+        push) anfs_item "${VP_NAME[$i]}" "would push" "${VP_BRANCH[$i]} and the tag to ${VP_REMOTE[$i]} ($(git -C "${VP_DIR[$i]}" remote get-url "${VP_REMOTE[$i]}" 2>/dev/null))" ;;
+        artifacts) anfs_item "${VP_NAME[$i]}" "would wait" "for ${VP_PUBLISHES[$i]}: ${VRM_ARTIFACTS:-VRM_ARTIFACTS is not set: freeze would stop here}" ;;
+      esac
+    done < <(_vr_part_steps "$i")
+  done
+}
+
+cmd_cut() {
+  local dry=${CLI_OPT[dry-run]:-false} force=${CLI_OPT[force]:-false} i to='{}' parts='[]' head n ahead behind sto sfrom
+  _vr_def "$1"
+  _vr_parts
+  _vr_settings
+  _vr_store || { $dry || anfs_fail_next 69 "dsm store list" "$REPLY"; anfs_note "$REPLY: the window starts at the tags"; }
+  if _vr_state && ! $dry; then
+    if jq -e '(.steps // []) | any(.stage == "freeze" and .outcome != "failed")' <<< "$VST" >/dev/null; then
+      anfs_fail_next 73 "vrm freeze $VR_NAME" "$VR_NAME $(jq -r .version <<< "$VST"): its freeze has begun: it is resumed, never cut again"
+    fi
+    $force || anfs_fail_next 73 "vrm cut $VR_NAME -f" "$VR_NAME $(jq -r .version <<< "$VST") is cut already (vrm status $VR_NAME)"
+  fi
+  _vr_locate || { _vr_missing; anfs_fail 1 "$VR_NAME: $REPLY"; }
+  _vr_last_release
+  _vr_version
+  _vr_now; local now=$(( REPLY - REPLY % 60 ))
+  _vr_iso "$now"; sto="$REPLY"
+  sfrom="$VC_FROM_ISO"
+  anfs_item_width 56
+  anfs_info "$VR_NAME $VC_VERSION: ${VC_FROM_V:+$VC_FROM_V..}now (${sfrom:-the beginning} → $sto; from ${VC_FROM_HOW:-no release yet})"
+  local bad=""
+  for i in "${!VP_NAME[@]}"; do
+    head=$(git -C "${VP_DIR[$i]}" rev-parse -q --verify "refs/heads/${VP_BRANCH[$i]}" 2>/dev/null) ||
+      anfs_fail 1 "${VP_NAME[$i]}: no branch ${VP_BRANCH[$i]} in $(anfs_display "${VP_DIR[$i]}")"
+    local from
+    from=$(jq -r --arg p "${VP_NAME[$i]}" '.[$p] // ""' <<< "$VC_FROM")
+    if [[ -n "$from" ]]; then n=$(git -C "${VP_DIR[$i]}" rev-list --count "$from..$head" 2>/dev/null || echo "?")
+    else n=$(git -C "${VP_DIR[$i]}" rev-list --count "$head"); fi
+    ahead="" behind=""
+    if git -C "${VP_DIR[$i]}" rev-parse -q --verify "refs/remotes/${VP_REMOTE[$i]}/${VP_BRANCH[$i]}" >/dev/null 2>&1; then
+      read -r behind ahead < <(git -C "${VP_DIR[$i]}" rev-list --left-right --count "${VP_REMOTE[$i]}/${VP_BRANCH[$i]}...$head")
+    fi
+    anfs_item "${VP_NAME[$i]}" window "${from:+${from:0:7}..}${head:0:7} ${VP_BRANCH[$i]}: $n commits${ahead:+, $ahead not pushed}${behind:+$([[ "$behind" == 0 ]] || echo ", $behind behind ${VP_REMOTE[$i]}")} ($(anfs_display "${VP_DIR[$i]}"))"
+    [[ -z "$behind" || "$behind" == 0 ]] || bad+="${bad:+, }${VP_NAME[$i]}"
+    to=$(jq -c --arg p "${VP_NAME[$i]}" --arg s "$head" '.[$p] = $s' <<< "$to")
+    parts=$(jq -c --arg n "${VP_NAME[$i]}" --arg r "${VP_REPO[$i]}" --arg d "${VP_DIR[$i]}" --arg rm "${VP_REMOTE[$i]}" \
+      --arg b "${VP_BRANCH[$i]}" --arg f "$from" --arg h "$head" '. + [{name:$n, repo:$r, dir:$d, remote:$rm, branch:$b, from:$f, cut:$h, head:$h}]' <<< "$parts")
+  done
+  [[ -z "$bad" ]] || anfs_fail_next 1 "git pull" "$bad: behind the remote (as last fetched): bring the branch up to date, then cut"
+  if $dry; then
+    _vr_plan
+    anfs_info "nothing written (a dry run)"
+    anfs_result release "$VR_NAME" version "$VC_VERSION" from "$sfrom" to "$sto"
+    return 0
+  fi
+  _vr_iso "$EPOCHSECONDS"
+  VST=$(jq -cn --arg r "$VR_NAME" --arg v "$VC_VERSION" --arg file "$VR_FILE" --arg src "$VR_SRC" --arg at "$REPLY" \
+    --arg fa "$sfrom" --arg fv "$VC_FROM_V" --argjson fc "$VC_FROM" --arg ta "$sto" --argjson tc "$to" --argjson parts "$parts" \
+    --arg store "${VS_DIR:-}" --arg sid "$(jq -r '.source_id // ""' <<< "${VS_JSON:-{\}}")" \
+    '{release:$r, version:$v, definition:$file, source:$src, store:$store, store_id:$sid,
+      cut:{at:$at, from:{at:$fa, version:$fv, commits:$fc}, to:{at:$ta, commits:$tc}}, parts:$parts, steps:[]}')
+  _vr_state_save
+  anfs_next "vrm gate $VR_NAME"
+  anfs_result release "$VR_NAME" version "$VC_VERSION" from "$sfrom" to "$sto"
+}
+
+# --- Gate ---------------------------------------------------------------------------------------
+
+# The release under way, its definition, parts and store loaded
+_vr_load() {
+  _vr_def "$1"
+  _vr_parts
+  _vr_settings
+  _vr_state || anfs_fail_next 1 "vrm cut $VR_NAME" "$VR_NAME: no release under way"
+  VR_VERSION=$(jq -r .version <<< "$VST")
+  _vr_state_parts
+  _vr_store || anfs_fail_next 69 "dsm store list" "$REPLY"
+  [[ "$VS_DIR" == "$(jq -r .store <<< "$VST")" ]] ||
+    anfs_fail 1 "$VR_NAME was cut in the store $(anfs_display "$(jq -r .store <<< "$VST")"), not this one: --store"
+}
+
+cmd_gate() {
+  local dry=${CLI_OPT[dry-run]:-false} facts nb nm since until outcome notes="" rc=0 f
+  command -v rsm >/dev/null 2>&1 || anfs_fail_next 69 "ppm install core/rsm" "rsm is not installed: the gate is its reconcile"
+  _vr_load "$1"
+  jq -e '(.steps // []) | any(.stage == "freeze" and .outcome != "failed")' <<< "$VST" >/dev/null &&
+    anfs_fail_next 1 "vrm freeze $VR_NAME" "$VR_NAME $VR_VERSION: its freeze has begun; the gate is behind it"
+  _vr_unmoved
+  _vr_plugin_seam gate
+  _vr_rsm_store_args
+  since=$(jq -r '.cut.from.at' <<< "$VST") until=$(jq -r '.cut.to.at' <<< "$VST")
+  [[ -n "$since" ]] || since=$(jq -r '.cut.to.at' <<< "$VST" | cut -c1-10)
+  facts=$(rsm facts "$VR_NOTES_REPORT" --since "$since" --until "$until" "${VR_RSM_ARGS[@]}" --json </dev/null) ||
+    anfs_fail 1 "$VR_NAME: rsm facts $VR_NOTES_REPORT failed (rsm facts $VR_NOTES_REPORT --since '$since' --until '$until' says why)"
+  nb=$(jq '.reconcile.findings | map(select(.severity == "blocking")) | length' <<< "$facts")
+  nm=$(( $(jq '.reconcile.findings | length' <<< "$facts") - nb ))
+  outcome=passed
+  if [[ "$VR_WAITS" == blocking && $nb -gt 0 ]] || [[ "$VR_WAITS" == all && $(( nb + nm )) -gt 0 ]]; then outcome=stopped; fi
+  anfs_item "$VR_NAME $VR_VERSION" "$outcome" "$nb blocking, $nm minor (gate.waits: $VR_WAITS)"
+  jq -r '.reconcile.findings[] | "\(.severity) \(.check) \(.subject): \(.detail); \(.fix)"' <<< "$facts" |
+    while IFS= read -r f; do anfs_info "  $f"; done
+  if $dry; then anfs_info "nothing written (a dry run)"; [[ "$outcome" == passed ]]; return; fi
+  if [[ "$outcome" == passed ]]; then
+    # The notes: rsm's report of the window, in the store (1 is written with findings)
+    rsm run "$VR_NOTES_REPORT" --since "$since" --until "$until" -f "${VR_RSM_ARGS[@]}" </dev/null >/dev/null 2>&1 || rc=$?
+    [[ $rc -le 1 ]] || anfs_fail 1 "$VR_NAME: rsm run $VR_NOTES_REPORT failed (exit $rc)"
+    notes=$(rsm history "$VR_NOTES_REPORT" "${VR_RSM_ARGS[@]}" --json </dev/null 2>/dev/null |
+      jq -r --arg e "$until" 'map(select(.end == $e)) | last | .file // ""' 2>/dev/null) || notes=""
+    [[ -z "$notes" ]] || notes="${notes#"$VS_DIR"/}"
+    anfs_item "$VR_NAME $VR_VERSION" notes "${notes:-none: nothing done in the window}"
+  fi
+  _vr_iso "$EPOCHSECONDS"
+  _vr_state_set '.gate = {at:$at, waits:$w, blocking:$b, minor:$m, outcome:$o, notes:(if $n == "" then null else $n end), findings:$f}' \
+    --arg at "$REPLY" --arg w "$VR_WAITS" --argjson b "$nb" --argjson m "$nm" --arg o "$outcome" --arg n "$notes" \
+    --argjson f "$(jq -c '.reconcile.findings | map({check, severity, subject, detail, fix})' <<< "$facts")"
+  [[ "$outcome" == passed ]] || anfs_fail_next 1 "vrm gate $VR_NAME" "$VR_NAME: the gate stopped the release: fix the findings (or set gate.waits), then gate again"
+  anfs_next "vrm freeze $VR_NAME"
+}
+
+# --- Freeze -------------------------------------------------------------------------------------
+
+cmd_freeze() {
+  local dry=${CLI_OPT[dry-run]:-false} i s tag
+  _vr_load "$1"
+  [[ "$(jq -r '.gate.outcome // ""' <<< "$VST")" == passed ]] ||
+    anfs_fail_next 1 "vrm gate $VR_NAME" "$VR_NAME $VR_VERSION: the gate has not passed"
+  _vr_plugin_seam freeze
+  if $dry; then
+    for i in "${!VP_NAME[@]}"; do
+      while IFS= read -r s; do
+        if _vr_step_done freeze "${VP_NAME[$i]}" "$s"; then anfs_item "${VP_NAME[$i]}" done "$s"
+        else anfs_item "${VP_NAME[$i]}" pending "$s"; fi
+      done < <(_vr_part_steps "$i")
+    done
+    return 0
+  fi
+  anfs_item_width 56
+  for i in "${!VP_NAME[@]}"; do
+    _vr_head "${VP_NAME[$i]}"
+    local now
+    now=$(git -C "${VP_DIR[$i]}" rev-parse -q --verify "refs/heads/${VP_BRANCH[$i]}" 2>/dev/null) || now=""
+    if [[ "$now" != "$REPLY" ]]; then
+      anfs_item "${VP_NAME[$i]}" failed "${VP_BRANCH[$i]} moved: ${REPLY:0:12} expected, ${now:0:12} found"
+      anfs_fail_next 1 "vrm cut $VR_NAME -f" "$VR_NAME $VR_VERSION: ${VP_NAME[$i]}'s ${VP_BRANCH[$i]} moved since the cut$( (( i == 0 )) && ! _vr_step_done freeze "${VP_NAME[0]}" versions && echo ": cut it again" || echo ": put it back, then freeze again")"
+    fi
+    _vr_clean "$i" || _vr_stop "$i" check "$REPLY"
+    while IFS= read -r s; do
+      _vr_run_step "$i" "$s" || _vr_stop "$i" "$s" ""
+      _vr_state
+    done < <(_vr_part_steps "$i")
+  done
+  _vr_tag "$VR_VERSION"; tag="$REPLY"
+  _vr_iso "$EPOCHSECONDS"
+  _vr_state_set '.frozen = {at:$at}' --arg at "$REPLY"
+  anfs_publish --at "$VS_DIR" release.frozen "$VR_NAME/$VR_VERSION" release="$VR_NAME" version="$VR_VERSION" tag="$tag" \
+    parts="$(jq -r '[.parts[] | "\(.name)=\(.head[0:12])"] | join(" ")' <<< "$VST")" || true
+  anfs_summary "$VR_NAME $VR_VERSION: frozen, ${#VP_NAME[@]} parts tagged $tag"
+  anfs_next "vrm record $VR_NAME"
+}
+
+# Stop the freeze at part <i>'s <step>, saying where and how to go on
+_vr_stop() {
+  local i="$1" step="$2" why="$3"
+  [[ -z "$why" ]] || { _vr_step freeze "${VP_NAME[$i]}" "$step" failed "$why"; anfs_item "${VP_NAME[$i]}" failed "$step: $why"; }
+  anfs_fail_next 1 "vrm freeze $VR_NAME" "$VR_NAME $VR_VERSION: stopped at ${VP_NAME[$i]}'s $step (part $(( i + 1 )) of ${#VP_NAME[@]}); freeze again resumes there"
+}
+
+# --- Record -------------------------------------------------------------------------------------
+
+cmd_record() {
+  local commit=true rel file date at title tag nb nm notes items paths=()
+  [[ "${CLI_OPT[no-commit]:-false}" != true ]] || commit=false
+  _vr_load "$1"
+  [[ "$(jq -r '.frozen.at // ""' <<< "$VST")" != "" ]] ||
+    anfs_fail_next 1 "vrm freeze $VR_NAME" "$VR_NAME $VR_VERSION: not frozen yet"
+  _vr_plugin_seam act
+  _vr_plugin_seam record
+  _vr_tag "$VR_VERSION"; tag="$REPLY"
+  _vr_now; _vr_iso "$REPLY"; at="$REPLY" date="${REPLY:0:10}"
+  rel="releases/$VR_NAME-$VR_VERSION.md" file="$VS_DIR/$rel"
+  notes=$(jq -r '.gate.notes // ""' <<< "$VST")
+  nb=$(jq -r .gate.blocking <<< "$VST") nm=$(jq -r .gate.minor <<< "$VST")
+  title="$VR_NAME $VR_VERSION"
+  # the items the notes' report counted (done and dropped in the window): dsm lists the record beside them
+  items='[]'
+  if [[ -n "$notes" && -f "$VS_DIR/$notes" ]]; then
+    items=$(yq --front-matter=extract -o=json -I=0 '.items // []' "$VS_DIR/$notes" 2>/dev/null) || items='[]'
+  fi
+  mkdir -p -- "$VS_DIR/releases" || anfs_fail 1 "cannot make $(anfs_display "$VS_DIR/releases")"
+  {
+    printf -- '---\n'
+    jq --arg at "$at" --arg date "$date" --arg tag "$tag" --arg title "$title" --argjson items "$items" '
+      {type:"release", title:$title,
+       description:"\(.release) \(.version): \(.parts | length) parts tagged \($tag); the gate \(.gate.outcome), \(.gate.blocking) blocking, \(.gate.minor) minor",
+       date:$date, generated:{by:"vrm", at:$at},
+       items:$items,
+       release:.release, version:.version, tag:$tag, definition:.definition,
+       window:{from:.cut.from, to:{at:.cut.to.at, commits:(.parts | map({key:.name, value:.head}) | from_entries)}},
+       parts:(.parts | map({name, repo, branch, from, cut, tag:$tag, commit:.head})),
+       gate:{waits:.gate.waits, outcome:.gate.outcome, blocking:.gate.blocking, minor:.gate.minor, findings:.gate.findings, notes:.gate.notes},
+       artifacts:(.artifacts // {}),
+       steps:(.steps | map({stage, part, step, outcome, detail, at})),
+       frozen:.frozen.at}' <<< "$VST" | yq -p=json -o=yaml -P '.'
+    printf -- '---\n\n# %s\n\n' "$title"
+    printf 'Frozen %s: %s, each tagged `%s`. The gate (rsm'\''s reconcile of the window, `gate.waits: %s`) %s with %s blocking and %s minor findings.\n\n' \
+      "$(jq -r '.frozen.at' <<< "$VST")" "$(jq -r '[.parts[].name] | join(", ")' <<< "$VST")" "$tag" "$(jq -r .gate.waits <<< "$VST")" \
+      "$(jq -r .gate.outcome <<< "$VST")" "$nb" "$nm"
+    printf '## Parts\n\n| Part | Repo | From | Tagged |\n| --- | --- | --- | --- |\n'
+    jq -r '.parts[] | "| \(.name) | \(.repo) | \(if .from == "" then "-" else .from[0:12] end) | \(.head[0:12]) |"' <<< "$VST"
+    printf '\n## Steps\n\n| Stage | Part | Step | Outcome | Detail |\n| --- | --- | --- | --- | --- |\n'
+    jq -r '.steps[] | "| \(.stage) | \(.part) | \(.step) | \(.outcome) | \(.detail | gsub("\\|"; "/")) |"' <<< "$VST"
+    if [[ -n "$notes" ]]; then printf '\n## Notes\n\nThe release notes: [%s](../%s).\n' "${notes##*/}" "$notes"; fi
+  } > "$file.vrm" && mv -f -- "$file.vrm" "$file" || anfs_fail 1 "cannot write $(anfs_display "$file")"
+  anfs_item "$rel" written "$title"
+  if $commit; then
+    paths=("$rel")
+    [[ -z "$notes" || ! -f "$VS_DIR/$notes" ]] || paths+=("$notes")
+    git -C "$VS_DIR" add -- "${paths[@]}" &&
+      git -C "$VS_DIR" commit -q -m "release: $title" --only -- "${paths[@]}" ||
+      anfs_warn "$rel: written, not committed (git commit failed)"
+  fi
+  anfs_publish --at "$VS_DIR" release.recorded "$VR_NAME/$VR_VERSION" release="$VR_NAME" version="$VR_VERSION" tag="$tag" record="$rel" || true
+  _vr_state_file
+  mv -f -- "$REPLY" "${REPLY%/*}/$VR_VERSION.json"
+  anfs_result file "$file" release "$VR_NAME" version "$VR_VERSION"
+}
+
+# --- Bump ---------------------------------------------------------------------------------------
+
+cmd_bump() {
+  local hook=${CLI_OPT[pre-push]:-false} dry=${CLI_OPT[dry-run]:-false} remote="${CLI_OPT[remote]:-}" url="" root
+  local rel part deffile path defv lref lsha rref rsha base head refused="" bumped=false
+  root=$(git rev-parse --show-toplevel 2>/dev/null) || { $hook && exit 0; anfs_fail 1 "not in a git repo"; }
+  if $hook; then
+    remote="${1:-origin}" url="${2:-}"
+  else
+    [[ -n "$remote" ]] || remote=origin
+  fi
+  [[ -n "$url" ]] || url=$(git -C "$root" remote get-url "$remote" 2>/dev/null) || url=""
+  [[ -n "$url" ]] || { $hook && { cat >/dev/null; exit 0; }; anfs_fail 1 "no remote $remote"; }
+  # The release (the highest-priority one) that names this repo as a part; none: nothing to do
+  IFS=$'\t' read -r rel part deffile < <(_vr_releases_of "$url") || true
+  if [[ -z "${rel:-}" ]]; then
+    $hook && { cat >/dev/null; exit 0; }
+    anfs_info "no release names $(_vr_key "$url"; echo "$REPLY") as a part: nothing to bump"
+    return 0
+  fi
+  path=$(cd -P "${deffile%/*}" 2>/dev/null && pwd -P)/"$VR_MARKER"
+  local rtop
+  rtop=$(cd -P "$root" && pwd -P)
+  if [[ "$path" == "$rtop"/* ]]; then path="${path#"$rtop"/}"; defv=""; else path=""; defv=$(anfs_meta_read "$deffile" version); fi
+  head=$(git -C "$root" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null || true)
+  # The refs: git's (pre-push), else HEAD's branch against the remote's
+  local refs
+  if $hook; then refs=$(cat)
+  else
+    local br
+    br=$(git -C "$root" symbolic-ref -q --short HEAD) || anfs_fail 1 "HEAD is detached: check the branch out"
+    rsha=$(git -C "$root" rev-parse -q --verify "refs/remotes/$remote/$br" 2>/dev/null) || rsha=0000000000000000000000000000000000000000
+    refs="refs/heads/$br $head refs/heads/$br $rsha"
+  fi
+  while read -r lref lsha rref rsha; do
+    [[ -n "${lsha:-}" && ! "$lsha" =~ ^0+$ ]] || continue
+    [[ "$rref" == refs/heads/* ]] || continue
+    if [[ "$rsha" =~ ^0+$ ]]; then base=$(cd "$root" && anfs_meta_push_base "$remote" "$lsha")
+    elif git -C "$root" cat-file -e "${rsha}^{commit}" 2>/dev/null; then base="$rsha"
+    else continue
+    fi
+    [[ -n "$base" && "$base" != "$lsha" ]] || continue
+    local v due files=() names=() f dir manifest
+    v=$(cd "$root" && _vr_bump_version "$base" "$lsha" "$path" "$defv" && echo "$REPLY|$VR_RAISE") || continue
+    local raise="${v#*|}"
+    v="${v%|*}"
+    due=$(cd "$root" && anfs_meta_due "$base" "$lsha" '^[0-9]+\.[0-9]+\.[0-9]+(-dev\.[0-9]+)?$')
+    [[ "$raise" == true || -n "$due" ]] || continue
+    if $bumped && [[ "$lsha" == "$head" ]]; then continue; fi
+    if [[ "$lsha" != "$head" ]]; then refused+=$'\n'"  ${rref#refs/heads/}"; continue; fi
+    files=()
+    [[ "$raise" != true ]] || files+=("$path")
+    while read -r dir manifest; do [[ -z "$dir" ]] || files+=("$dir/$manifest"); done <<< "$due"
+    if ! git -C "$root" diff --quiet HEAD -- "${files[@]}"; then
+      anfs_warn "these manifests have changes of their own; commit or stash them, then push again:"
+      git -C "$root" diff --name-only HEAD -- "${files[@]}" | sed 's/^/  /' >&2
+      return 1
+    fi
+    if $dry; then
+      for f in "${files[@]}"; do anfs_item "$f" "would set" "$v"; done
+      continue
+    fi
+    for f in "${files[@]}"; do
+      anfs_meta_write "$root/$f" version "$v"
+      if [[ "$f" == "$path" ]]; then names+=("release $rel $v"); else names+=("${f%/*} $v"); fi
+      anfs_item "${f%/*}" bumped "$v" >&2
+    done
+    git -C "$root" commit --no-verify -q -m "versions: $(IFS=,; echo "${names[*]}" | sed 's/,/, /g')" -- "${files[@]}"
+    bumped=true
+  done <<< "$refs"
+  if [[ -n "$refused" ]]; then
+    anfs_warn "these branches need version bumps; check each out and push it from there (or --no-verify):$refused"
+  fi
+  if $bumped; then
+    anfs_note "committed $(git -C "$root" log -1 --format='%h %s')"
+    if $hook; then echo "error: bumped: push again" >&2; return 1; fi
+  elif ! $hook && ! $dry; then
+    anfs_info "nothing to bump: $part ($rel) has nothing new since $remote"
+  fi
+  [[ -z "$refused" ]]
+}
+
+cli_dispatch "$@"

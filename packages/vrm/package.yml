@@ -1,0 +1,13 @@
+version: 0.50.0
+author: rjayroach
+description: "vrm, the release manager: a reconciled state, versioned and tagged together"
+categories: [ai]
+# anfs: its libraries (the sources, where release definitions are found; definition.sh, meta.sh,
+# events.sh); rsm: the gate's reconcile and the release notes (it brings dsm: the docs store, where
+# the release's record is a document)
+depends:
+  - anfs
+  - rsm
+# ~/.local/lib/vrm is one link (release.sh, freeze.sh); ~/.local/lib/anfs.d/vrm is vrm's piece of
+# core's git hook runner (hooks/pre-push: vrm bump, for a repo a release names as a part)
+links: [.local/lib/vrm/, .local/lib/anfs.d/vrm/]

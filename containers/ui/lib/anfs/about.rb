@@ -5,13 +5,14 @@ require "yaml"
 module Anfs
   # What the About popover says (Views::About, anfs-dcp1f): the anfs running here, as macOS's About
   # says it. anfs is released in lockstep (anfs-lje1i): one version for core, runtime and the event
-  # spec, core's release.yml's (0.50.0, or 0.51.0-dev.N on main). Read through the toolkit API's
+  # spec, core's release definition's (releases/anfs/release.yml, core/vrm's: 0.50.0, or
+  # 0.51.0-dev.N on main). Read through the toolkit API's
   # version request (`anfs rpc`: release, and tools.anfsd), else on the host from the installed
   # core and ANFS_BIN's anfsd. The ui's is the version this process started with (Anfs::Stale).
   #
   # The docs are the Resource hub's: read from the installed core (compose.yml mounts its docs/),
-  # so they are the running version's. A release.yml beside the docs directory (on the host: the
-  # checkout's own) is read too, and a version that differs from the running one is said.
+  # so they are the running version's. The release definition beside the docs directory (on the
+  # host: the checkout's own) is read too, and a version that differs from the running one is said.
   #
   # Read at most every `every` seconds: the popover asks for it when it opens (a lazy frame), and a
   # page never waits on it.
@@ -67,7 +68,10 @@ module Anfs
       m && [m[1].to_i, m[2].to_i]
     end
 
-    # The version a release.yml says, or nil
+    # Where core's release definition is, in a core checkout <dir>
+    def self.release_file(dir) = File.join(dir, "releases", "anfs", "release.yml")
+
+    # The version a release definition says, or nil
     def self.release_of(file)
       return unless File.file?(file)
 
@@ -92,7 +96,7 @@ module Anfs
     end
 
     def local
-      [self.class.release_of(File.join(@sources, "core", "release.yml")), local_anfsd]
+      [self.class.release_of(self.class.release_file(File.join(@sources, "core"))), local_anfsd]
     end
 
     def local_anfsd
@@ -105,12 +109,12 @@ module Anfs
       nil
     end
 
-    # release.yml beside the docs directory, when it is there (the host's checkout); nil in the
+    # The release definition beside the docs directory, when it is there (the host's checkout); nil in the
     # container, which mounts docs/ alone: they are the installed core's, the running version
     def docs_version
       return unless @resources&.available?
 
-      self.class.release_of(File.join(File.dirname(@resources.dir), "release.yml"))
+      self.class.release_of(self.class.release_file(File.dirname(@resources.dir)))
     end
 
     def ui_version = @ui.respond_to?(:call) ? @ui.call : @ui

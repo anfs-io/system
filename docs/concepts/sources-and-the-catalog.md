@@ -82,6 +82,7 @@ directory). Merged across sources by priority, they are **the catalog**: everyth
 | `stacks/` | anfs | `stacks/<name>/stack.yml` |
 | `people/` | hrm | `people/<handle>/person.yml`: a person's record, read where it is |
 | `reports/` | rsm | `reports/<name>/report.md` (read where it is, never installed) |
+| `releases/` | vrm | `releases/<name>/release.yml`: a release's parts, in order (read where it is, never installed) |
 
 A source has any of them, and nothing else is required. `anfs src install <source>` installs
 everything it holds, tool by tool. People are not installed: hrm, which keeps track of the people

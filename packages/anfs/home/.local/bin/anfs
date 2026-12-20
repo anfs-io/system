@@ -1350,15 +1350,17 @@ _rpc_version() {
     _rpc_str "${v##* }"
     out+=",\"anfsd\":$REPLY"
   fi
-  # anfs's release (core's release.yml, anfs-lje1i): 0.50.0, or 0.51.0-dev.N on main
-  if [[ -f "$ANFS_SOURCES_HOME/core/release.yml" ]]; then
+  # anfs's release (core's release definition, releases/anfs/release.yml: anfs-lje1i, core/vrm):
+  # 0.50.0, or 0.51.0-dev.N on main
+  local rel="$ANFS_SOURCES_HOME/core/releases/anfs/release.yml"
+  if [[ -f "$rel" ]]; then
     while IFS= read -r line; do
       [[ "$line" == version:* ]] || continue
       line="${line#version:}"
       _rpc_str "${line//[ \"\']/}"
       release="$REPLY"
       break
-    done < "$ANFS_SOURCES_HOME/core/release.yml"
+    done < "$rel"
   fi
   _rpc_str "${CLI_VERSION:-unknown}"
   printf '{"anfs":%s,"release":%s,"tools":{%s}}\n' "$REPLY" "$release" "${out#,}"

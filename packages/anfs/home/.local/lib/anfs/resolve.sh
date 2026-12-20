@@ -68,6 +68,7 @@ anfs_kind() {
     machines) echo machine ;;
     skills) echo skill ;;
     spaces) echo space ;;
+    releases) echo release ;;
     *) echo "$1" ;;
   esac
 }

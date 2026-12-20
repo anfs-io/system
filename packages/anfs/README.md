@@ -9,6 +9,8 @@ The `anfs` command and everything the tools share:
 | `~/.local/lib/anfs/` (one link: a library a pull brings is there at once) | the libraries every tool sources: `platform.sh` (`platform`, `os`), `link.sh`, `manifest.sh` and `files.sh` (how packages and spaces are placed: links, `links:`/`files:`/`platforms:`, copies), `paths.sh` (where everything lives, and every tool's settings: `anfs_load_conf`), `sources.sh` (the source lists), `rename.sh` (`anfs src rename`: a source's new alias through every record and link), `repo.sh` (one clone at one path: clone, state, pull, ssh, push; and the `push` command `anfs src` and `wsm repo` share), `resolve.sh` (the one lookup library: finding definitions in a tool's local origin and the sources, ordering them by dependency), `stacks.sh` (stacks: the manifest, install and remove, the record), `iso.sh` (the ISO store, its catalog and the `iso` commands) |
 | `~/.config/anfs/system.yml` | the default sources (`anfs src ssh` switches a clone's `origin`, never this list: its URL is only used for the first clone; `anfs src list` shows the origin) |
 | `~/.config/anfs/anfs.env` | anfs's own settings (`ANFS_*`, shared by the tools) and Homebrew's, each documented with its default; each tool ships its own `~/.config/<tool>/<tool>.env` |
+| `~/.local/bin/anfs-hooks` | `anfs hooks status\|install\|uninstall [repo...]`: wires a repo (a source's alias or a path; none: `ANFS_HOOKS_REPOS`) to core's git hook runner through its own `core.hooksPath`, never the global one; a repo with a hooksPath of its own is left alone, one on anfs-dev/dev's old `~/.config/git/ppm-hooks` is moved |
+| `~/.local/lib/anfs/git-hooks/` | the git hook runner: the repo's own `.git/hooks/<hook>`, then each package's piece, `~/.local/lib/anfs.d/<package>/hooks/<hook>` (`git config anfs.hook.<package> off` skips one); core/anfs's are pre-commit (manifests, bands, the layering check where a repo has `.layering-allow`) and pre-push (patch bumps where `git config anfs.bump patch`) |
 | `~/.local/bin/anfs-work` | `anfs work`: jobs, one piece of work in its own git worktrees under `~/work` (below, "Jobs: anfs work") |
 | `~/.config/sh/10-lib/anfs.sh` | the shell wrapper that reloads the shell after `anfs install`, `remove` and `src install` |
 
@@ -179,8 +181,8 @@ anfs work remove [-f] [-y] <job>             worktrees, merged branches, the dir
   ends in the name and its `dir` is a clone). A source that is a local path, or has no git, is refused, and so is a job name that
   is not a branch name, has a `/` or is `main` or `master` (64). A job that exists is 73.
 - `new` cuts each branch from REF, default the repo's main (a branch of that name that exists
-  already is checked out as it is), and wires the git hooks (anfs-dev/dev's `anfs hooks`, when
-  installed) into a source's worktree when the repo has no `core.hooksPath` of its own. It never
+  already is checked out as it is), and moves a source still on anfs-dev/dev's old hooks
+  (`~/.config/git/ppm-hooks`) to core's runner (`anfs hooks`); it wires no other hooks. It never
   pushes and never commits.
 - A job's state is the worst of its repos': `missing` (the worktree is gone), `dirty`, `ahead N`
   (commits not in main, summed), `clean` (nothing done yet), `merged` (its commits are in main).

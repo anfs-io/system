@@ -52,6 +52,7 @@ everything installable. A source may hold any of:
 | `stacks/` | `anfs` | stacks: manifests of the others, applied together (`stacks/<name>/stack.yml`; see "Stacks") |
 | `people/` | `hrm` | people: a person's record (`people/<handle>/person.yml`), read in place, never installed; see hrm |
 | `reports/` | `rsm` | report definitions (`reports/<name>/report.md`), read where they are, the highest-priority source's winning; nothing installed (see "rsm: reports") |
+| `releases/` | `vrm` | release definitions (`releases/<name>/release.yml`: its parts in order, notes, gate), read where they are; nothing installed (see "vrm: releases") |
 | `images/` | `pmm` (builds them) | the VM images machines run from (`images/<name>/image.yml`); `machines/images/` before core/pmm 0.15.0, still read for one release (see Images) |
 | `roles/` | none: a shared library | to come: how a host is configured (Ansible roles first), applied by the tools' sub-commands: pmm (image builds), cim (real hosts) |
 | `resources/` | none: a shared library | to come: things made outside this host (OpenTofu, Pulumi: Proxmox VMs, cloud, DNS), applied by the tools that make them |
@@ -344,7 +345,7 @@ the skills type over it (the harnesses' folders, npx), and psm's `_rec_*` are ca
    claims row), when the type is installed at all;
 4. `from:` with pmm's resolution rule, when extending one makes sense;
 5. a skill in `core/skills/` for writing it;
-6. a manifest with a `version:` in anfs-dev's `META_KINDS` (anfs-dev AGENTS.md, "Git Hooks"),
+6. a manifest with a `version:` in `ANFS_META_KINDS` (core's lib/anfs/meta.sh; "Git hooks"),
    when the type is versioned with the release;
 7. its README saying which of the six parts it has, and its row in anfs-tq2dn's table.
 
@@ -354,7 +355,7 @@ A service is a directory, `containers/<name>/`, with a `compose.yml` (plain comp
 `x-pcm` block) and, beside it, its manifest `container.yml`, as a package has `package.yml`:
 
 ```yaml
-version: 0.1.0                              # bumped at push by the pre-push hook (anfs-dev/dev)
+version: 0.1.0                              # bumped at push by the pre-push hook (vrm bump)
 description: Postgres, for the services that need a database
 upstream: docker.io/library/postgres:17     # what it is built from (attribution)
 license: PostgreSQL
@@ -1335,6 +1336,60 @@ front matter.
   body on stdout) with no default. rsm names no model or harness; with none set it writes the
   counted sections itself. A stack package that has an agent provides the command.
 
+## vrm: releases
+
+vrm (packages/vrm, plan anfs-s1gc3; a placeholder name) releases a set of repos together: a
+release is a definition of a source's `releases/` (`<name>/release.yml`, data only, through
+definition.sh: `anfs_def_type releases release.yml vrm release`), its parts in order, each an
+`owner/name` repo found among the sources, the docs store's repos and `VRM_CHECKOUTS` by its
+remote's address. Its README has the commands and the fields.
+
+- **Stages**: cut (the window: the last release's record in the store, else the parts' tags, to
+  each branch now), gate (rsm's run of the notes' report over the window; `gate.waits` says what
+  stops it), freeze (per part: versions, pins, notes, tag, push, artifacts), record (a `release`
+  document of the store, `releases/<release>-<version>.md`, every step's outcome). Each step is
+  written to `$VRM_STATE_HOME/<release>/current.json` as it happens: a failure stops there and
+  says the part and the step, and freeze again resumes at it. Pushed is never undone.
+- **Policy is the definition's**: the tags' form, the notes' report and place, what the gate
+  waits on; vrm.env holds only this machine's (the artifacts command, its timeout, more
+  checkouts).
+- **The artifacts are a contract**: `VRM_ARTIFACTS` (a command line; `vrm help artifacts`)
+  waits for a part's published artifacts and prints their sums. vrm names no provider; a
+  provider's package ships one (stack/github, the public releases API).
+- **Events**: `release.frozen` and `release.recorded`, subject `<release>/<version>`
+  (`anfs_publish --at` the store). Their catalog entry in anfs-io/events is proposed in
+  anfs-s1gc3, not yet in REGISTRY.md.
+- **Between releases** `vrm bump` (vrm's pre-push piece, "Git hooks") gives the definitions a
+  push changed the next minor's pre-release, X.Y.0-dev.N, with the release definition's.
+- **Plugins** (`steps:` by stage) are the next slice: `_vr_plugin_seam` is the seam, and a
+  definition that names one stops its stage saying so.
+
+core's own release is `releases/anfs/release.yml` (events, runtime, core; runtime publishes
+anfsd, core pins it): `anfs rpc`'s version and the ui's About read its `version:`.
+
+## Git hooks
+
+core ships a thin git hook runner, `~/.local/lib/anfs/git-hooks/` (`run`, and `pre-commit`,
+`commit-msg`, `pre-push` links to it); a repo uses it through its own `core.hooksPath`, set by
+`anfs hooks install <repo>` (or `ANFS_HOOKS_REPOS`), never the global one. The runner runs the
+repo's own `.git/hooks/<hook>` first, then every package's piece, `~/.local/lib/anfs.d/<package>/hooks/<hook>`
+(`ANFS_HOOKS_PIECES` in tests), all of them, exiting with the first failure;
+`git config anfs.hook.<package> off` skips one. The runner names no tool; each piece decides
+whether it applies, so a repo none applies to is untouched.
+
+- core/anfs's pre-commit: a definition folder gets its manifest at 0.1.0 (`ANFS_META_KINDS`, lib/anfs/meta.sh;
+  `anfs.manifests off`), a manifest is never deleted alone, a shell snippet is in a band, and
+  where the repo has a `.layering-allow`, its layering check (`tests/layering.sh`;
+  `anfs.layering warn|off`, `anfs.layeringCheck`).
+- core/anfs's pre-push: patch bumps of what a push changed, only where `git config anfs.bump
+  patch` asks for them.
+- core/vrm's pre-push: `vrm bump --pre-push`, in a repo a release names as a part
+  (`vrm.bump off`). A bump commits `versions: ...` and refuses the push with `bumped: push
+  again`; `anfs src push` and `wsm repo push` push once more.
+
+`anfs work` wires a job's worktree only by moving a source still on anfs-dev/dev's old
+`~/.config/git/ppm-hooks` to the runner.
+
 ## wsm: spaces
 
 A **space** is any directory of a source's `spaces/` that holds a `space.yml`, at any depth. `wsm
@@ -1702,13 +1757,14 @@ This repo (`core/`) contains:
   (`ppm install core/pmm`), not the bus nor `core/ui` (the `chorus` stack)
 - `packages/pmm-network` — the root-owned host setup pmm's networks need (Linux); not part of the
   base install
-- dev/test tooling (`anfs hooks` and the git hooks, `ppm container`, `ppm vm`, `ppm
-  user`), the round trips and the test boxes are the anfs-dev source's
+- dev/test tooling (`ppm container`, `ppm vm`, `ppm user`), the round trips and the test boxes are the anfs-dev source's
   (`anfs-io/dev-anfs`), not here. `anfs work` (jobs in their own worktrees) is core/anfs's: a
   dispatch rule's `job:` needs it on every host that runs anfsd (anfs-7834)
+- `packages/vrm/` and `releases/anfs/release.yml` — the release manager and core's own release
+  ("vrm: releases"); the git hook runner is core/anfs's `lib/anfs/git-hooks` ("Git hooks")
 - `tests/layering.{sh,bats}` and `.layering-allow` — the layering ratchet over the whole repo
   ("Layering")
-- `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `orient`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
+- `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `orient`, `releases`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
 - `isos/isos.yml` — the ISOs the base images install from: the catalog entries their `image.yml`
   names by id, each with a pinned sha256 (`iso pull`)
 - `images/` — the base VM images (`debian-13`, `fedora-44`), each with its answer file,
@@ -1795,7 +1851,8 @@ person declared.
     state; its README says so);
   - pmm's pid files stay with the record of the run they belong to (`$PMM_STATE_HOME/run/<name>/`),
     guarded by `pid_alive`: moving them would split one record across two places;
-  - anfs-dev's git hooks under `~/.config/git/ppm-hooks` (in docs' BACKLOG).
+  - anfs-dev's old git hooks under `~/.config/git/ppm-hooks`, gone with anfs-dev/dev 0.5.0 (the
+    runner is in `~/.local/lib/anfs/git-hooks`, "Git hooks").
 - **How it is held**: a new write into a config directory in review is held to this table. The
   audit of every write (2026-10-22) is `units/config/05-xdg-rule/log.md` in anfs-io/docs; the
   tests are `packages/anfs/tests/xdg.bats` (core's hooks), `pcm-local-env.bats` (the token),
@@ -1912,7 +1969,7 @@ depends:
   - node
 ```
 
-- `version` — semver; the patch level is bumped at push time by the pre-push git hook (anfs-dev's AGENTS.md, "Git Hooks"); the tool's `--version` reads it, so there is no second number
+- `version` — semver; the version is bumped at push time by the pre-push git hook ("Git hooks": vrm bump in a release's parts, a patch bump where a repo asks); the tool's `--version` reads it, so there is no second number
 - `author` — package author
 - `description` — optional, one short line (under ~80 characters) saying what the package is for, not how: `description: Neovim, with ripgrep and its plugin config`. `ppm show` prints it as `Description:`, under the package's name, `ppm list --json` has it as `description` (null: none), and the ui shows it when the package's name is hovered
 - `depends` — list of package names (resolved across repos in source order). A bare name must be
@@ -2325,7 +2382,7 @@ The keys, which are the interface:
 | `anfs list` | `stack` (`source/name`), `status` (`installed`; `partial`: a record whose definitions are not all there; null: not installed), `version` (the source's stack.yml) |
 | `anfs show <stack>` | `kind` (`stacks`, then the resource kinds in install order), `resource`, `declared` (the manifest's `status:`, null when none), `actual` (the tool's word: `installed`, `running`, `stopped`, `partial`; null: not there), `from` (the stack that brought it in) |
 | `anfs src list` | `source` (the alias), `status` (a clone's state, below; `local`: not a git repo; `missing`), `branch` (null: detached, or not a clone), `ahead`, `behind` (commits HEAD lacks that its upstream has; both as of the last fetch, numbers, as `src show`'s, null: no upstream or not a clone), `fetched_ago` (`3h ago`; null: never known), then `--json` only (and `--columns`): `url` (the clone's `origin`; a linked source's target; the list's URL when it is not cloned), `list` (`user`, `system`), `provides` (a list), `upstream` (`origin/main`), `fetched` (ISO 8601 UTC: git's FETCH_HEAD, or `src update`'s last clone or pull, the later), `path` (the source's directory). The terminal's columns are where each stands, in 80 columns; the long values are `anfs src show`'s. `--fetch` fetches every clone first (linked ones too; with patterns, those they match), all at once, and pulls nothing: a fetch that fails is a warning (`<source>: fetch failed: <git's line>`) and exit 1, the list still printed. It is a flag of the read commands, not a verb: `src update` pulls (moves the branch, skips a dirty clone, never drops a commit: "Syncing a source"), a fetch moves only the remote-tracking refs, so it is safe on a working copy |
-| `anfs src push`, `wsm repo push` | `source` / `repository` (as the tool's list names it), `status` (`pushed N`, `pushed N (uncommitted changes left)`, `pushed N (after version bump)`, `rejected (after version bump)`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`; `-n`: `would push N`), `branch`, `upstream` (null: none), `commits` (ahead of the upstream), `error` (git's first error line when rejected) (the last two `--json` only). Exit 1 when one was not pushed (`up to date` is not a failure). `lib/anfs/repo.sh`'s `anfs_repo_push_cli` is both commands: names (resolved before anything is pushed) or `--all` (every one ahead), neither is a usage error that lists the ones ahead. `anfs_repo_push` pushes once more, once, when the push failed with the line `error: bumped: push again` (anfs-dev's pre-push hook committed the version bumps) and HEAD moved; a second failure is `rejected (after version bump)`, never a third push |
+| `anfs src push`, `wsm repo push` | `source` / `repository` (as the tool's list names it), `status` (`pushed N`, `pushed N (uncommitted changes left)`, `pushed N (after version bump)`, `rejected (after version bump)`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`; `-n`: `would push N`), `branch`, `upstream` (null: none), `commits` (ahead of the upstream), `error` (git's first error line when rejected) (the last two `--json` only). Exit 1 when one was not pushed (`up to date` is not a failure). `lib/anfs/repo.sh`'s `anfs_repo_push_cli` is both commands: names (resolved before anything is pushed) or `--all` (every one ahead), neither is a usage error that lists the ones ahead. `anfs_repo_push` pushes once more, once, when the push failed with the line `error: bumped: push again` (a pre-push piece committed the version bumps: "Git hooks") and HEAD moved; a second failure is `rejected (after version bump)`, never a third push |
 | `iso list [pattern...] [--status=…]` (the store; the same columns as `iso catalog list`) | `iso` (`<source>/<id>`, as `ppm list`'s `package`: the id whose entry names the file, its source the catalog whose entry counts, `local` for yours; one row for each that does; else the one it was fetched for, from `<file>.id`, or one whose `file:` template it fits; null: none), `architecture` (the entry's, else what the file name says; null: neither), `version` (null: an entry with none), `status` (`verified`: its sum recorded; `unverified`; `outdated`: a release its entry has moved on from; `unlisted`: no entry names it; `unknown`: a catalog cannot be read; `partial`: a download not finished), `file`, `size` (bytes in JSON) |
 | `iso catalog list [--status S] [--missing]` (the catalog) | `iso` (`<source>/<id>`: the entry's id, one namespace across catalogs, and the source whose catalog defines it; `local`: yours), `status` (`present`, `missing`, `unverified`: there, with no recorded sum; `invalid`: the entry's file name is missing or has a `/`; `unresolved`: a product no `iso catalog update` has found a release of), `architecture` (one row per entry and architecture; a product's pinned releases a row each too), `version` (the release: a product's newest found, a pinned one, a fixed entry's `version:`), `file`, `size` (bytes in JSON), `name`, `catalog` (the `isos.yml` that defines the entry) |
 | `iso src ls` | `source` (`local`: yours, `~/.config/anfs/isos.yml`, first; then each source's alias, in priority order), `catalog` (the file), `entries` (how many), `status` (`ok`, `unreadable`: not a list of entries with ids, so they count for nothing; `none yet`: yours before `iso catalog add`) |
@@ -3619,8 +3676,8 @@ The band says *when* the file loads, never whose it is:
 Within a band, load order must not matter: a file never calls, as it loads, a function another
 file of its band or a later one defines (`80-user/` and `90-local/` are exempt). A file that would
 is in the wrong band. A package that adds to another's shell code ships a file of its own, named
-for what it adds, in the band where that code runs. anfs-dev/dev's pre-commit hook refuses a
-snippet outside a band.
+for what it adds, in the band where that code runs. core/anfs's pre-commit piece refuses a
+snippet outside a band ("Git hooks").
 
 Rules:
 
@@ -3934,7 +3991,7 @@ directory into another, skipping a set, and says who a link points into.
 - ppm and wsm source `~/.local/lib/anfs/{platform,link,manifest,files}.sh` and nothing else: the
   directory is one link, so there is no fallback to the clone.
 - **`~/.local/lib/<tool>/` is the tool's own and is always one directory link** (`links: [.local/lib/<tool>/]` in the tool's package.yml), so a library a pull brings is there at once, with no reinstall: `anfs`, `ppm`, `pcm`, `pmm`, stack's `ovm`. No other package puts anything in it.
-- **`~/.local/lib/<tool>.d/` is where other packages add to that tool**: a real directory holding one entry per contributing package, a directory named after that package and itself one directory link (`links: [.local/lib/<tool>.d/<package>/]` in the contributor's package.yml). Ownership is the path; every entry updates live. Only a tool that has extensions has one, never an empty `.d`: today `ppm.d`, libraries ppm sources after its own (`anfs_lib_ext ppm`: `stack/ruby`'s `ppm.d/ruby/ruby.sh`, the `install_gem` hook helper; anfs-dev/dev's `ppm.d/dev/{container,user,vm}.sh`), and `wsm.d`, harness adapters: executables that wsm never sources (`stack/claude`'s Claude Code adapter, `wsm.d/claude/{hook,settings}`: stack/claude's install.sh runs `settings install`, which writes the hooks through which Claude Code runs `hook`; the adapter implements wsm's contract, spaces, `wsm lease`, `wsm listen --hook`, the `coordinator:` and `anfs:` that `wsm install` records; it finds core's libraries at `<lib>/anfs` from `<lib>/wsm.d/claude/`; wsm, one script, has no `lib/wsm` beside it). anfs has no `anfs.d`: nothing extends it. An extension that sources a sibling of its own looks in its own `<tool>.d/<package>/`, never in the tool's directory.
+- **`~/.local/lib/<tool>.d/` is where other packages add to that tool**: a real directory holding one entry per contributing package, a directory named after that package and itself one directory link (`links: [.local/lib/<tool>.d/<package>/]` in the contributor's package.yml). Ownership is the path; every entry updates live. Only a tool that has extensions has one, never an empty `.d`: today `ppm.d`, libraries ppm sources after its own (`anfs_lib_ext ppm`: `stack/ruby`'s `ppm.d/ruby/ruby.sh`, the `install_gem` hook helper; anfs-dev/dev's `ppm.d/dev/{container,user,vm}.sh`), and `wsm.d`, harness adapters: executables that wsm never sources (`stack/claude`'s Claude Code adapter, `wsm.d/claude/{hook,settings}`: stack/claude's install.sh runs `settings install`, which writes the hooks through which Claude Code runs `hook`; the adapter implements wsm's contract, spaces, `wsm lease`, `wsm listen --hook`, the `coordinator:` and `anfs:` that `wsm install` records; it finds core's libraries at `<lib>/anfs` from `<lib>/wsm.d/claude/`; wsm, one script, has no `lib/wsm` beside it). `anfs.d` is anfs's: core/nats's `anfs.d/nats/bus.sh`, and the git hook runner's pieces, `anfs.d/<package>/hooks/<hook>` (core/anfs's, core/vrm's: "Git hooks"); the runner runs them, never sources them. An extension that sources a sibling of its own looks in its own `<tool>.d/<package>/`, never in the tool's directory.
 - Tests: `packages/anfs/tests/link.bats` (the library, under `/bin/bash` too; the stow comparison
   skips without stow), `manifest.bats`, `files.bats`, `packages/ppm/tests/backup.bats`,
   `plan.bats` and `manifest.bats`, `packages/wsm/tests/links.bats`.
@@ -4337,8 +4394,8 @@ source "$HOME/.local/lib/anfs/bash.sh"
   exists is that PATH puts `/bin` first in nested login shells and non-interactive ones (see Shell
   Integration), so `env bash` finds 3.2 on a machine that has 5.
 - An entry point is anything that starts its own bash process: the five tools, pcm's edge
-  providers (`lib/pcm/edges/*`), pmm's provisioners (`lib/pmm/provisioners/*`), the `pre-commit`
-  and `pre-push` hooks. A library a tool sources needs no guard,
+  providers (`lib/pcm/edges/*`), pmm's provisioners (`lib/pmm/provisioners/*`), the git hook
+  runner and its pieces. A library a tool sources needs no guard,
   and neither does a package's `install.sh`: ppm sources it, so it runs under ppm's bash.
 - `anfs` and `ppm` source it only if it exists, a leftover of when `lib/anfs` was linked file by
   file. It is one directory link now (core/anfs's `links:`), so a pulled library is there at once.

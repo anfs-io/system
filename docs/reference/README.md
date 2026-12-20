@@ -17,6 +17,7 @@ copies nothing. A tool's built-in help is the other reference: `<tool> help`, `<
 | `dsm` | [packages/dsm](../../packages/dsm/README.md), [FORMAT.md](../../packages/dsm/FORMAT.md) | the document store manager: a space's docs store, its items, documents, questions and register; their pages in the dashboard |
 | `hrm` | [packages/hrm](../../packages/hrm/README.md) | the human resource manager: people's records, their identities and levels, and the seats they fill in a space |
 | `rsm` | [packages/rsm](../../packages/rsm/README.md) | the report suite manager: a space's reports, its records checked against its repos, findings and counted scores |
+| `vrm` | [packages/vrm](../../packages/vrm/README.md) | the release manager: a set of repos versioned, tagged and recorded together, and the pre-release between releases |
 | `iso` | `iso help` (core/anfs) | the ISO catalog and store that images and machines install from |
 | nats | [packages/nats](../../packages/nats/README.md) | NATS with JetStream: the bus |
 | anfsd | [packages/anfsd](../../packages/anfsd/README.md) | the daemon: ships events, dispatches agents, `anfs bus`, `anfs agents`, `anfs inbox` |

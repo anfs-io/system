@@ -101,11 +101,11 @@ rpc() { "$ANFS" rpc "$@"; }
   [ "$output" = '{"exit":0,"data":[{"name":"core/a b","v":1}]}' ]
 }
 
-@test "version: anfs's, the release's (core's release.yml; null without one) and each installed tool's" {
+@test "version: anfs's, the release's (core's releases/anfs/release.yml; null without one) and each installed tool's" {
   run rpc <<<'{"version":true}'
   [[ "$output" =~ ^\{\"anfs\":\"[0-9a-z.-]+\",\"release\":null,\"tools\":\{\"ppm\":\"0.2.5\"\}\}$ ]]
-  mkdir -p "$HOME/.local/share/anfs/sources/core"
-  printf '# the release\nversion: 0.51.0-dev.3\n' > "$HOME/.local/share/anfs/sources/core/release.yml"
+  mkdir -p "$HOME/.local/share/anfs/sources/core/releases/anfs"
+  printf '# the release\nversion: 0.51.0-dev.3\n' > "$HOME/.local/share/anfs/sources/core/releases/anfs/release.yml"
   printf '#!/bin/sh\necho v0.50.0\n' > "$BIN/anfsd"; chmod +x "$BIN/anfsd"
   run rpc <<<'{"version":true}'
   [[ "$output" =~ ^\{\"anfs\":\"[0-9a-z.-]+\",\"release\":\"0.51.0-dev.3\",\"tools\":\{\"ppm\":\"0.2.5\",\"anfsd\":\"v0.50.0\"\}\}$ ]]

@@ -1,0 +1,279 @@
+#!/usr/bin/env bash
+# vrm: a release definition, its parts' checkouts, the docs store, the clock and the state of a
+# release under way. Sourced by vrm (~/.local/bin/vrm) after lib/anfs's paths, log, cli, table,
+# files, sources, resolve and definition; functions only, the bash floor.
+#
+# A release is a source's releases/<name>/release.yml (data only: the definition standard, core
+# AGENTS.md): its version, its parts in order, its notes, its gate, its steps. A part is a repo,
+# found here by its remote's address (the last two segments of its URL: owner/name), among the
+# sources' checkouts, the docs store's repos and VRM_CHECKOUTS's.
+#
+# The state of the release under way is one JSON file, $VRM_STATE_HOME/<release>/current.json:
+# what cut found (the window, each part's checkout and commits), the gate's outcome and every
+# step's (stage, part, step, outcome, detail, at), so a stopped freeze resumes where it stopped.
+# record moves it to <version>.json beside it.
+
+VR_KIND=releases
+VR_MARKER=release.yml
+anfs_def_type "$VR_KIND" "$VR_MARKER" vrm release
+
+# --- The clock --------------------------------------------------------------------------------
+
+# Now as epoch seconds into REPLY (VRM_NOW in tests)
+_vr_now() { REPLY="${VRM_NOW:-$EPOCHSECONDS}"; }
+
+# <epoch> as ISO 8601 with the local offset into REPLY
+_vr_iso() {
+  local z
+  printf -v REPLY '%(%Y-%m-%dT%H:%M:%S%z)T' "$1"
+  z="${REPLY: -5}"
+  REPLY="${REPLY%?????}${z:0:3}:${z:3:2}"
+}
+
+# --- The definition ---------------------------------------------------------------------------
+
+# Release <name> (or <source>/<name>) into VR_NAME, VR_SRC, VR_DIR, VR_FILE, VR_JSON (the file as
+# JSON); fails with the reason when no source has it, or it is not a valid definition
+_vr_def() {
+  anfs_def_parse "$VR_KIND" "$1" || anfs_fail_next 1 "vrm list" "${ANFS_DEF_ERR:-no release '$1'}"
+  [[ "$ANFS_DEF_HOW" == link ]] || anfs_fail_next 1 "vrm list" "$1: a release is a source's (releases/<name>/release.yml), not an address"
+  VR_NAME="$ANFS_DEF_NAME" VR_SRC="$ANFS_DEF_SRC" VR_DIR="$ANFS_DEF_DIR" VR_FILE="$ANFS_DEF_DIR/$VR_MARKER"
+  VR_SHADOWED="$ANFS_DEF_SHADOWED"
+  VR_JSON=$(yq -o=json -I=0 '. // {}' "$VR_FILE" 2>/dev/null) || anfs_fail 1 "$(anfs_display "$VR_FILE"): not YAML"
+  _vr_check "$VR_JSON" || anfs_fail 1 "$(anfs_display "$VR_FILE"): $REPLY (vrm help releases)"
+}
+
+# A definition's JSON is valid, else 1 with REPLY why
+_vr_check() {
+  REPLY=$(jq -r '
+    def str: type == "string" and length > 0;
+    if type != "object" then "not a map"
+    elif (.parts | type) != "array" or (.parts | length) == 0 then "parts: is a list of {name, repo}, in order"
+    elif any(.parts[]; type != "object" or (.name | str | not) or (.repo | str | not)) then "every part has a name and a repo (owner/name)"
+    elif (.parts | map(.name) | unique | length) != (.parts | length) then "a part name is given twice"
+    elif any(.parts[]; .repo | test("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$") | not) then "a part'\''s repo is owner/name"
+    elif any(.parts[]; has("pins") and (.pins | type) != "array") then "a part'\''s pins: is a list of files"
+    elif any(.parts[]; has("publishes") and ((.publishes | type) as $t | $t != "string" and $t != "array")) then "a part'\''s publishes: is a name or a list"
+    elif has("version") and ((.version | tostring) | test("^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$") | not) then "version: is X.Y.Z, or X.Y.Z-dev.N"
+    elif has("notes") and (.notes | type) != "object" then "notes: is {report, publish, part}"
+    elif has("gate") and ((.gate.waits // "blocking") | IN("none", "blocking", "all") | not) then "gate.waits: is none, blocking or all"
+    elif has("steps") and (.steps | type) != "object" then "steps: is {gate: [...], freeze: [...], act: [...], record: [...]}"
+    else "" end' <<< "$1")
+  [[ -z "$REPLY" ]]
+}
+
+# The parts of VR_JSON into the VP_* arrays, in order: _NAME, _REPO, _REMOTE (origin), _BRANCH
+# (empty: the remote's default), _PUBLISHES and _PINS (space-separated)
+_vr_parts() {
+  local n r rm b pu pi
+  VP_NAME=() VP_REPO=() VP_REMOTE=() VP_BRANCH=() VP_PUBLISHES=() VP_PINS=() VP_DIR=()
+  # 0x1f, not a tab: read folds empty tab-separated fields away
+  while IFS=$'\x1f' read -r n r rm b pu pi; do
+    VP_NAME+=("$n") VP_REPO+=("$r") VP_REMOTE+=("${rm:-origin}") VP_BRANCH+=("$b")
+    VP_PUBLISHES+=("$pu") VP_PINS+=("$pi") VP_DIR+=("")
+  done < <(jq -r '.parts[] | [.name, .repo, (.remote // ""), (.branch // ""),
+      ((.publishes // []) | if type == "string" then [.] else . end | join(" ")),
+      ((.pins // []) | join(" "))] | join("\u001f")' <<< "$VR_JSON")
+}
+
+# The index of part <name> into REPLY; 1 when there is none
+_vr_part_index() {
+  local i
+  for i in "${!VP_NAME[@]}"; do [[ "${VP_NAME[$i]}" != "$1" ]] || { REPLY="$i"; return 0; }; done
+  return 1
+}
+
+# The definition's settings with their defaults, into VR_TAG (the tag's form, {version} in it),
+# VR_NOTES_REPORT, VR_NOTES_PUBLISH, VR_NOTES_PART, VR_WAITS
+_vr_settings() {
+  local last="${VP_NAME[${#VP_NAME[@]}-1]}"
+  VR_TAG=$(jq -r '.tag // "v{version}"' <<< "$VR_JSON")
+  VR_NOTES_REPORT=$(jq -r '.notes.report // "release-notes"' <<< "$VR_JSON")
+  VR_NOTES_PUBLISH=$(jq -r '.notes.publish // ""' <<< "$VR_JSON")
+  VR_NOTES_PART=$(jq -r --arg l "$last" '.notes.part // $l' <<< "$VR_JSON")
+  VR_WAITS=$(jq -r '.gate.waits // "blocking"' <<< "$VR_JSON")
+}
+
+# The tag of <version> into REPLY
+_vr_tag() { REPLY="${VR_TAG//\{version\}/$1}"; }
+
+# --- The plugin seam (anfs-s1gc3 slice 2) --------------------------------------------------------
+
+# A definition's steps: for <stage> (gate, freeze, act, record): plugins run there, by name. Slice
+# 1 has no plugin contract: a definition that names one stops the stage, rather than leave a step
+# it asked for undone. This is where the contract goes.
+_vr_plugin_seam() {
+  local stage="$1" named
+  named=$(jq -r --arg s "$stage" '(.steps // {})[$s] // [] | if type == "string" then [.] else . end | join(" ")' <<< "$VR_JSON")
+  [[ -z "$named" ]] && return 0
+  anfs_fail 1 "$VR_NAME: steps.$stage names $named: vrm runs no plugins yet (the plugin contract comes next); take them out to release without them"
+}
+
+# --- Parts' checkouts ---------------------------------------------------------------------------
+
+# owner/name of a git URL or path (its last two segments, no .git) into REPLY
+_vr_key() {
+  local u="${1%/}"
+  u="${u%.git}" u="${u//:/\/}"
+  REPLY="${u%/*}" REPLY="${REPLY##*/}/${u##*/}"
+}
+
+# The directories a part may be checked out in, one a line: the sources' (anfs's lists), the docs
+# store's tree and repos (dsm), VRM_CHECKOUTS's
+_vr_candidates() {
+  local i d
+  gitsrc_collect
+  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+    d=$(gitsrc_dir "${GITSRC_NAMES[$i]}" 2>/dev/null) || continue
+    [[ -d "$d" ]] && printf '%s\n' "$d"
+  done
+  if [[ -n "${VS_JSON:-}" ]]; then jq -r '.source, (.repos // [])[]' <<< "$VS_JSON"; fi
+  local IFS=:
+  for d in ${VRM_CHECKOUTS:-}; do
+    [[ "$d" != "~/"* ]] || d="$HOME/${d#\~/}"
+    [[ -d "$d" ]] && printf '%s\n' "$d"
+  done
+}
+
+# Each part's checkout into VP_DIR (its top), and its branch into VP_BRANCH when the definition
+# gives none: the remote's HEAD, else main. A part found nowhere: its VP_DIR empty, 1 at the end
+_vr_locate() {
+  local i d u top miss=0
+  local -A seen=() at=()
+  while IFS= read -r d <&3; do
+    [[ -n "$d" && -z "${seen[$d]:-}" ]] || continue
+    seen[$d]=1
+    top=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null) || continue
+    for i in "${!VP_NAME[@]}"; do
+      [[ -z "${at[$i]:-}" ]] || continue
+      u=$(git -C "$top" remote get-url "${VP_REMOTE[$i]}" 2>/dev/null) || continue
+      _vr_key "$u"
+      [[ "$REPLY" == "${VP_REPO[$i]}" ]] || continue
+      at[$i]=1
+      VP_DIR[$i]=$(cd -P "$top" && pwd -P)
+    done
+  done 3< <(_vr_candidates)
+  for i in "${!VP_NAME[@]}"; do
+    if [[ -z "${VP_DIR[$i]}" ]]; then miss=1; continue; fi
+    [[ -z "${VP_BRANCH[$i]}" ]] || continue
+    u=$(git -C "${VP_DIR[$i]}" symbolic-ref -q --short "refs/remotes/${VP_REMOTE[$i]}/HEAD" 2>/dev/null) || u=""
+    VP_BRANCH[$i]="${u#"${VP_REMOTE[$i]}"/}"
+    [[ -n "${VP_BRANCH[$i]}" ]] || VP_BRANCH[$i]=main
+  done
+  return "$miss"
+}
+
+# The parts no checkout was found for, as a message into REPLY
+_vr_missing() {
+  local i out=""
+  for i in "${!VP_NAME[@]}"; do [[ -n "${VP_DIR[$i]}" ]] || out+="${out:+, }${VP_NAME[$i]} (${VP_REPO[$i]})"; done
+  REPLY="no checkout of $out here: a source, a repo of the docs store, or one VRM_CHECKOUTS names, whose ${VP_REMOTE[0]} is it"
+}
+
+# --- The docs store (dsm's) ---------------------------------------------------------------------
+
+# The store into VS_JSON (dsm store list --json's entry) and VS_DIR: --store's (its label or its
+# repository id), --space's, --repo's, else the one the current directory is in (its tree or one
+# of its repos), else the only one. 1 with REPLY why when there is none
+_vr_store() {
+  local all want="${CLI_OPT[store]:-}" space="${CLI_OPT[space]:-}" repo="${CLI_OPT[repo]:-}" here n
+  VS_JSON="" VS_DIR=""
+  command -v dsm >/dev/null 2>&1 || { REPLY="dsm is not installed (ppm install core/dsm): the release's record is a document of the docs store"; return 1; }
+  all=$(dsm store list --json 2>/dev/null) || { REPLY="dsm store list failed"; return 1; }
+  all=$(jq -c '[.[] | select((.kind // "docs") == "docs")]' <<< "$all")
+  if [[ -n "$want" ]]; then
+    VS_JSON=$(jq -c --arg w "$want" 'map(select(.store == $w or .source_id == $w)) | first // empty' <<< "$all")
+  elif [[ -n "$space" ]]; then
+    VS_JSON=$(jq -c --arg w "$space" 'map(select(.space == $w or .id == $w)) | first // empty' <<< "$all")
+  elif [[ -n "$repo" ]]; then
+    VS_JSON=$(jq -c --arg w "$repo" 'map(select(.source_id == $w)) | first // empty' <<< "$all")
+  else
+    here=$(cd -P . && pwd -P)
+    VS_JSON=$(jq -c --arg h "$here" 'map(select(. as $s | ([$s.source] + ($s.repos // [])) | any(. as $d | $h == $d or ($h | startswith($d + "/"))))) | first // empty' <<< "$all")
+    if [[ -z "$VS_JSON" ]]; then
+      n=$(jq length <<< "$all")
+      [[ "$n" != 1 ]] || VS_JSON=$(jq -c '.[0]' <<< "$all")
+    fi
+  fi
+  [[ -n "$VS_JSON" ]] || { REPLY="which docs store? --store NAME, --space, --repo, or run it in the store (dsm store list)"; return 1; }
+  VS_DIR=$(jq -r .source <<< "$VS_JSON")
+  [[ -d "$VS_DIR" ]] || { REPLY="the store $(jq -r .store <<< "$VS_JSON") is not checked out here"; return 1; }
+}
+
+# rsm's store options for the store found (its directory: rsm finds it as dsm does)
+_vr_rsm_store_args() { VR_RSM_ARGS=(--repo "$(jq -r .source_id <<< "$VS_JSON")"); }
+
+# The store's last record of the release: its front matter as JSON (nothing with none), the
+# highest version's
+_vr_last_record() {
+  local f fm
+  shopt -s nullglob
+  for f in "$VS_DIR/releases/$VR_NAME"-*.md; do
+    fm=$(yq --front-matter=extract -o=json -I=0 '. // {}' "$f" 2>/dev/null) || continue
+    jq -ce --arg n "$VR_NAME" --arg f "$f" 'select(.type == "release" and .release == $n and (.window.to.at // null) != null) | . + {file: $f}' <<< "$fm" 2>/dev/null || true
+  done | jq -sc 'sort_by(.version | split("-")[0] | split(".") | map(tonumber? // 0)) | last // empty'
+  shopt -u nullglob
+}
+
+# --- The state ----------------------------------------------------------------------------------
+
+_vr_state_file() { REPLY="$VRM_STATE_HOME/$VR_NAME/current.json"; }
+
+# The release under way into VST (its JSON); 1 with none
+_vr_state() {
+  _vr_state_file
+  [[ -f "$REPLY" ]] || return 1
+  VST=$(< "$REPLY")
+}
+
+# Write VST
+_vr_state_save() {
+  _vr_state_file
+  mkdir -p -- "${REPLY%/*}" || anfs_fail 1 "cannot make $(anfs_display "${REPLY%/*}")"
+  anfs_write_atomic "$REPLY" "$(jq . <<< "$VST")"$'\n' || anfs_fail 1 "cannot write $(anfs_display "$REPLY")"
+}
+
+# VST changed by the jq program <prog> with <args...> (jq's --arg/--argjson), then saved
+_vr_state_set() {
+  local prog="$1"
+  shift
+  VST=$(jq -c "$@" "$prog" <<< "$VST") || anfs_fail 1 "vrm: the state did not update"
+  _vr_state_save
+}
+
+# A step's outcome, recorded: <stage> <part> <step> <outcome> <detail>
+_vr_step() {
+  _vr_now; _vr_iso "$REPLY"
+  _vr_state_set '.steps = ((.steps // []) | map(select((.stage == $s and .part == $p and .step == $t) | not))) + [{stage:$s, part:$p, step:$t, outcome:$o, detail:$d, at:$at}]' \
+    --arg s "$1" --arg p "$2" --arg t "$3" --arg o "$4" --arg d "$5" --arg at "$REPLY"
+}
+
+# True when <stage> <part> <step> is done (ok, or nothing to do)
+_vr_step_done() {
+  jq -e --arg s "$1" --arg p "$2" --arg t "$3" '(.steps // []) | any(.stage == $s and .part == $p and .step == $t and (.outcome == "ok" or .outcome == "none" or .outcome == "kept"))' <<< "$VST" >/dev/null
+}
+
+# The parts' checkouts and branches from the state into VP_DIR, VP_BRANCH (the definition's parts
+# loaded first)
+_vr_state_parts() {
+  local i
+  for i in "${!VP_NAME[@]}"; do
+    VP_DIR[$i]=$(jq -r --arg n "${VP_NAME[$i]}" '.parts[] | select(.name == $n) | .dir' <<< "$VST")
+    VP_BRANCH[$i]=$(jq -r --arg n "${VP_NAME[$i]}" '.parts[] | select(.name == $n) | .branch' <<< "$VST")
+  done
+}
+
+# Part <name>'s head as the state knows it (the cut's, or the last commit vrm made there)
+_vr_head() { REPLY=$(jq -r --arg n "$1" '.parts[] | select(.name == $n) | .head' <<< "$VST"); }
+
+# Each part's branch is where the state left it, else fail naming the part (the release is of
+# what cut found: a commit since is not in it)
+_vr_unmoved() {
+  local i now
+  for i in "${!VP_NAME[@]}"; do
+    _vr_head "${VP_NAME[$i]}"
+    now=$(git -C "${VP_DIR[$i]}" rev-parse -q --verify "refs/heads/${VP_BRANCH[$i]}" 2>/dev/null) || now=""
+    [[ "$now" == "$REPLY" ]] ||
+      anfs_fail_next 1 "vrm cut $VR_NAME -f" "${VP_NAME[$i]}: ${VP_BRANCH[$i]} moved since the cut (${REPLY:0:12} then, ${now:0:12} now): cut it again"
+  done
+}

@@ -11,17 +11,17 @@
 #
 # A document is a .md file of the source that is not a unit's or an item's own file, with a type:
 # its front matter's, else the one its place gives it (an attachment's part name, adr/, standards/,
-# reports/, notes/, guides/, ROADMAP*.md, DELIVERABLE.md). A file in an attachment's directory, or
+# reports/, releases/, notes/, guides/, ROADMAP*.md, DELIVERABLE.md). A file in an attachment's directory, or
 # in the directory beside a document of the same name (notes/dev-speed/ beside notes/dev-speed.md),
 # is part of that one, never a document of its own. Its path, relative to the source, is its id.
 
 # shellcheck disable=SC2034 # the globals here are read by format.sh, migrate.sh and dsm
-FMT_DOC_TYPES="adr standard guide research review findings report log transcript note roadmap deliverable"
+FMT_DOC_TYPES="adr standard guide research review findings report release log transcript note roadmap deliverable"
 # The types a person or an agent writes with dsm new doc, at their homes
 FMT_DOC_NEW="adr standard guide note"
 # The snapshots: dated, read-only, no status (their item's state is their lifecycle)
 FMT_DOC_SNAPSHOTS="research review findings"
-FMT_DOC_DATED="adr research review findings report"
+FMT_DOC_DATED="adr research review findings report release"
 FMT_ADR_STATUS="proposed accepted rejected deprecated superseded"
 FMT_DOC_STATUS="draft stable deprecated"
 FMT_DOC_FIELDS="type title description date status unit items decisions supersedes superseded_by decision-makers generated verified tags refs"
@@ -111,6 +111,7 @@ _doc_place() {
     for t in "${!CFG_HOME[@]}"; do [[ "$dir" != "${CFG_HOME[$t]}" ]] || { REPLY="$t"; return 0; }; done
     case "$dir" in
       reports) REPLY=report ;;
+      releases) REPLY=release ;;
       reviews) REPLY=review ;;
       notes) REPLY=note ;;
       guides) REPLY=guide ;;
@@ -517,7 +518,7 @@ _doc_lint() {
     # [lint: untyped]
     if [[ -z "${D_FM[$p]}" && -z "${D_ATTKIND[$p]}" ]]; then
       case "$place" in
-        note|adr|standard|guide|report)
+        note|adr|standard|guide|report|release)
           _lint "$p" 1 untyped warning "no front matter: a document in ${p%/*}/ opens with its type (dsm migrate --to 2.1)" ;;
       esac
     fi
@@ -553,9 +554,10 @@ _doc_lint() {
     if [[ "$t" == standard && -n "${named_sup[$p]:-}" && "${D_STATUS[$p]}" != deprecated ]]; then
       _lint "$p" 1 superseded warning "superseded by ${D_SUPBYD[$p]:-another}: a superseded standard is deprecated"
     fi
-    # [lint: field]; a report's fields beyond 2.9.2's are the tool's that wrote it (FORMAT.md 2.9.2)
+    # [lint: field]; a report's or a release's fields beyond 2.9.2's are the tool's that wrote it
+    # (rsm's, vrm's: FORMAT.md 2.9.2)
     IFS="$US" read -ra keys <<< "${DOC_KEYS[$i]:-}" || true
-    [[ "$t" != report ]] || keys=()
+    [[ "$t" != report && "$t" != release ]] || keys=()
     for key in ${keys[@]+"${keys[@]}"}; do
       [[ "$key" != x-* ]] || continue
       _fmt_in "$key" "$FMT_DOC_FIELDS" || _lint "$p" 1 field warning "unknown field: $key"
@@ -565,7 +567,7 @@ _doc_lint() {
   for p in ${DOC_UNTYPED[@]+"${DOC_UNTYPED[@]}"}; do
     rel="${p%/*}"
     [[ "$p" == */* ]] || continue
-    case "$rel" in notes|guides|reports|"$DOC_ADR_DIR"|"$DOC_STD_DIR")
+    case "$rel" in notes|guides|reports|releases|"$DOC_ADR_DIR"|"$DOC_STD_DIR")
       case "${p##*/}" in README.md|readme.md|index.md) continue ;; esac
       _lint "$p" 1 untyped warning "no type: a document here opens with front matter and its type" ;;
     esac

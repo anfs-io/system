@@ -47,6 +47,9 @@ do.
   for every session.
 - [Get reports of what your space did](guides/reports.md): you want to be told what actually got
   done, the plans checked against the code, every week or for the space above.
+- [Release a set of repos together](guides/releases.md): you want your repositories released as
+  one version, each tagged in order with the notes checked against the work, and a release that
+  stops halfway to pick up where it stopped.
 - [Grafana on your tailnet](guides/grafana-on-the-tailnet.md): you want to see charts of how your
   machines are doing from your phone or laptop, anywhere, signed in automatically by your
   Tailscale account, with no extra passwords.

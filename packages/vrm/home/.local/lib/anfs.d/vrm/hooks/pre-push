@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# core/vrm's pre-push piece (core's git hook runner runs it: core AGENTS.md, "Git hooks"): in a
+# repo a release names as a part, `vrm bump --pre-push` raises what the push changes to the
+# release's next pre-release (X.Y.0-dev.N), commits it and refuses the push: push again. Anywhere
+# else it does nothing (vrm bump decides). git config vrm.bump off: nothing here either.
+set -uo pipefail
+[[ "$(git config --get vrm.bump 2>/dev/null)" != off ]] || { cat >/dev/null; exit 0; }
+# vrm beside this piece (its package's home/.local/bin), else PATH's
+vrm="$(cd -P "$(dirname "$0")/../../../.." 2>/dev/null && pwd)/bin/vrm"
+[[ -x "$vrm" ]] || vrm=$(command -v vrm 2>/dev/null) || { cat >/dev/null; exit 0; }
+exec "$vrm" bump --pre-push "$@"

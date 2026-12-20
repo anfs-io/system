@@ -1,0 +1,260 @@
+#!/usr/bin/env bash
+# vrm: the freeze's steps, the record and the bump. Sourced by vrm after release.sh and
+# lib/anfs/meta.sh; functions only, the bash floor.
+#
+# The freeze runs, part by part in the definition's order, the steps each needs:
+#
+#   versions   every definition of the part (lib/anfs/meta.sh's kinds) and, in the part that holds
+#              it, the release definition itself, set to the release's version; one commit
+#   pins       the part's pins files (pins:): each pin named as an earlier part publishes it set
+#              to that part's tag and to the sums its artifacts were published with; one commit
+#   notes      in the notes' part: the gate's release notes published at notes.publish
+#              (<major>-<minor>.md); one written by hand there is kept
+#   tag        the release's tag on the part's branch (annotated)
+#   push       the branch and the tag to the part's remote (--no-verify: the versions are set)
+#   artifacts  for a part that publishes: the command VRM_ARTIFACTS names waits for what the
+#              tag's build publishes and prints its sums (the contract: vrm help artifacts)
+#
+# Each step's outcome is in the state as it happens: a step that failed stops the freeze there,
+# saying the part and the step, and `vrm freeze` again resumes at it (the steps done are not run
+# again). Nothing after a push is undone: a step is retried, or a new release is made.
+
+# Run <command...> in part <i>'s checkout, quietly; its output into VR_OUT, 1 on failure
+_vr_git() {
+  local i="$1"
+  shift
+  VR_OUT=$(git -C "${VP_DIR[$i]}" "$@" 2>&1)
+}
+
+# Commit <paths...> in part <i> with <message>, only those paths; the part's head into the state
+_vr_commit() {
+  local i="$1" msg="$2" head
+  shift 2
+  _vr_git "$i" add -- "$@" || return 1
+  if git -C "${VP_DIR[$i]}" diff --cached --quiet -- "$@"; then return 0; fi
+  _vr_git "$i" commit --no-verify -q -m "$msg" --only -- "$@" || return 1
+  head=$(git -C "${VP_DIR[$i]}" rev-parse HEAD)
+  _vr_state_set '.parts |= map(if .name == $n then .head = $h else . end)' --arg n "${VP_NAME[$i]}" --arg h "$head"
+}
+
+# The part's branch is checked out, its tracked files unchanged; else 1 with REPLY why
+_vr_clean() {
+  local i="$1" cur
+  cur=$(git -C "${VP_DIR[$i]}" symbolic-ref -q --short HEAD 2>/dev/null) || cur=""
+  [[ "$cur" == "${VP_BRANCH[$i]}" ]] || { REPLY="$(anfs_display "${VP_DIR[$i]}") is on ${cur:-a detached HEAD}, not ${VP_BRANCH[$i]}"; return 1; }
+  [[ -z "$(git -C "${VP_DIR[$i]}" status --porcelain --untracked-files=no 2>/dev/null)" ]] ||
+    { REPLY="$(anfs_display "${VP_DIR[$i]}") has changes of its own: commit or stash them"; return 1; }
+}
+
+# The manifests of part <i> that carry a version, repo-relative, one a line
+_vr_manifests() {
+  local dir manifest
+  git -C "${VP_DIR[$1]}" ls-files | anfs_meta_resources | while read -r dir manifest; do
+    [[ -n "$(anfs_meta_read "${VP_DIR[$1]}/$dir/$manifest" version)" ]] && echo "$dir/$manifest"
+  done
+}
+
+# The release definition's path in part <i>, when the part holds it (nothing otherwise)
+_vr_def_in() {
+  local top="${VP_DIR[$1]}" f
+  f=$(cd -P "${VR_FILE%/*}" 2>/dev/null && pwd -P)/"$VR_MARKER"
+  [[ "$f" == "$top"/* ]] && echo "${f#"$top"/}"
+  return 0
+}
+
+# --- The steps ----------------------------------------------------------------------------------
+
+_vr_do_versions() {
+  local i="$1" v="$VR_VERSION" f n=0
+  local -a files=()
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    [[ "$(anfs_meta_read "${VP_DIR[$i]}/$f" version)" != "$v" ]] || continue
+    anfs_meta_write "${VP_DIR[$i]}/$f" version "$v"
+    files+=("$f") n=$(( n + 1 ))
+  done < <(_vr_manifests "$i"; _vr_def_in "$i")
+  if [[ $n -eq 0 ]]; then VR_DETAIL="nothing to set: every definition is $v"; return 0; fi
+  _vr_commit "$i" "release $VR_NAME $v: versions" "${files[@]}" || { VR_DETAIL="the commit failed: $VR_OUT"; return 1; }
+  VR_DETAIL="$n definitions set to $v"
+}
+
+# The pins of part <i>: each of its pins files' pins that an earlier part publishes
+_vr_do_pins() {
+  local i="$1" f j name tag sums plats p os arch asset v sha set=() done_names=() file
+  for f in ${VP_PINS[$i]}; do
+    file="${VP_DIR[$i]}/$f"
+    [[ -f "$file" ]] || { VR_DETAIL="$f: no such file in ${VP_NAME[$i]}"; return 1; }
+    for (( j = 0; j < i; j++ )); do
+      [[ -n "${VP_PUBLISHES[$j]}" ]] || continue
+      _vr_tag "$VR_VERSION"; tag="$REPLY"
+      sums=$(jq -c --arg p "${VP_NAME[$j]}" '(.artifacts // {})[$p] // {}' <<< "$VST")
+      for name in ${VP_PUBLISHES[$j]}; do
+        N="$name" yq -e '.[strenv(N)]' "$file" >/dev/null 2>&1 || continue
+        plats=$(N="$name" yq -r '.[strenv(N)] | ((.sha256 // {}) | keys) as $k | (.platforms // (if ($k | length) > 0 then $k else ["darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64"] end)) | .[]' "$file")
+        set=()
+        for p in $plats; do
+          os="${p%-*}" arch="${p#*-}"
+          asset=$(N="$name" yq -r '.[strenv(N)].asset // ""' "$file")
+          [[ -n "$asset" ]] || { VR_DETAIL="$f: $name has no asset:"; return 1; }
+          asset="${asset//\{version\}/$tag}" asset="${asset//\{version#v\}/${tag#v}}"
+          asset="${asset//\{os\}/$os}" asset="${asset//\{arch\}/$arch}"
+          sha=$(jq -r --arg a "$asset" '.[$a] // ""' <<< "$sums")
+          [[ -n "$sha" ]] || { VR_DETAIL="$f: no sum for $asset among ${VP_NAME[$j]}'s artifacts"; return 1; }
+          set+=("$p=$sha")
+        done
+        v="$tag"
+        N="$name" V="$v" yq -i '.[strenv(N)].version = strenv(V) | .[strenv(N)].sha256 = {}' "$file" ||
+          { VR_DETAIL="$f: yq could not write it"; return 1; }
+        for p in "${set[@]}"; do
+          N="$name" P="${p%%=*}" S="${p#*=}" yq -i '.[strenv(N)].sha256[strenv(P)] = strenv(S)' "$file"
+        done
+        done_names+=("$name $v")
+      done
+    done
+  done
+  if [[ ${#done_names[@]} -eq 0 ]]; then VR_DETAIL="no pin of what an earlier part publishes"; return 0; fi
+  # shellcheck disable=SC2086
+  _vr_commit "$i" "release $VR_NAME $VR_VERSION: pins $(IFS=,; echo "${done_names[*]}" | sed 's/,/, /g')" ${VP_PINS[$i]} ||
+    { VR_DETAIL="the commit failed: $VR_OUT"; return 1; }
+  VR_DETAIL="$(IFS=,; echo "${done_names[*]}" | sed 's/,/, /g')"
+}
+
+# The notes, published in part <i> (the notes' part) at notes.publish/<major>-<minor>.md
+_vr_do_notes() {
+  local i="$1" src rel file mm
+  src=$(jq -r '.gate.notes // ""' <<< "$VST")
+  if [[ -z "$src" ]]; then VR_DETAIL="no notes: the window had nothing to note"; return 0; fi
+  [[ -n "$VR_NOTES_PUBLISH" ]] || { VR_DETAIL="notes.publish is not set: they are in the store only ($src)"; return 0; }
+  [[ -f "$VS_DIR/$src" ]] || { VR_DETAIL="the gate's notes are gone: $(anfs_display "$VS_DIR/$src") (vrm gate again)"; return 1; }
+  mm="${VR_VERSION%%-*}" mm="${mm%.*}"
+  rel="${VR_NOTES_PUBLISH%/}/${mm//./-}.md" file="${VP_DIR[$i]}/$rel"
+  if [[ -f "$file" ]] && ! grep -q '^<!-- vrm: ' "$file"; then
+    VR_DETAIL="kept $rel: written by hand"; VR_OUTCOME=kept; return 0
+  fi
+  mkdir -p -- "${file%/*}" || { VR_DETAIL="cannot make ${rel%/*}"; return 1; }
+  {
+    printf '<!-- vrm: the release notes of %s %s, from the store'\''s %s -->\n' "$VR_NAME" "$VR_VERSION" "$src"
+    printf '# %s %s\n' "$VR_NAME" "$VR_VERSION"
+    # rsm's report less its front matter and its own title
+    awk 'NR == 1 && /^---[ \t]*$/ { fm = 1; next } fm && /^---[ \t]*$/ { fm = 0; next } fm { next } !t && /^# / { t = 1; next } { print }' "$VS_DIR/$src"
+  } > "$file.vrm" && mv -f -- "$file.vrm" "$file"
+  _vr_commit "$i" "release $VR_NAME $VR_VERSION: notes" "$rel" || { VR_DETAIL="the commit failed: $VR_OUT"; return 1; }
+  VR_DETAIL="$rel"
+}
+
+_vr_do_tag() {
+  local i="$1" tag head at
+  _vr_tag "$VR_VERSION"; tag="$REPLY"
+  _vr_head "${VP_NAME[$i]}"; head="$REPLY"
+  if at=$(git -C "${VP_DIR[$i]}" rev-parse -q --verify "refs/tags/$tag^{commit}" 2>/dev/null); then
+    [[ "$at" == "$head" ]] || { VR_DETAIL="$tag is there already, on ${at:0:12}, not ${head:0:12}"; return 1; }
+    VR_DETAIL="$tag on ${head:0:12} (there already)"; return 0
+  fi
+  _vr_git "$i" tag -a "$tag" -m "$VR_NAME $VR_VERSION" "$head" || { VR_DETAIL="git tag failed: $VR_OUT"; return 1; }
+  VR_DETAIL="$tag on ${head:0:12}"
+}
+
+_vr_do_push() {
+  local i="$1" tag
+  _vr_tag "$VR_VERSION"; tag="$REPLY"
+  _vr_git "$i" push --no-verify --atomic -q "${VP_REMOTE[$i]}" "refs/heads/${VP_BRANCH[$i]}" "refs/tags/$tag" ||
+    { VR_DETAIL="git push ${VP_REMOTE[$i]} ${VP_BRANCH[$i]} $tag failed: ${VR_OUT//$'\n'/ }"; return 1; }
+  VR_DETAIL="${VP_BRANCH[$i]} and $tag to ${VP_REMOTE[$i]}"
+}
+
+# The artifacts of part <i>: VRM_ARTIFACTS waits for them and prints "<sha256>  <file>" lines
+_vr_do_artifacts() {
+  local i="$1" cmd="${VRM_ARTIFACTS:-}" limit="${VRM_ARTIFACTS_TIMEOUT:-3600}" tag out err rc=0 pid w sums n
+  [[ -n "$cmd" ]] || { VR_DETAIL="VRM_ARTIFACTS is not set: nothing here waits for ${VP_REPO[$i]}'s artifacts (vrm help artifacts)"; return 1; }
+  [[ "$limit" =~ ^[0-9]+$ ]] || limit=3600
+  _vr_tag "$VR_VERSION"; tag="$REPLY"
+  out=$(mktemp "${TMPDIR:-/tmp}/vrm-artifacts.XXXXXX") err="$out.err"
+  ( VRM_RELEASE="$VR_NAME" VRM_VERSION="$VR_VERSION" VRM_PART="${VP_NAME[$i]}" VRM_REPO="${VP_REPO[$i]}" \
+      VRM_TAG="$tag" VRM_PUBLISHES="${VP_PUBLISHES[$i]}" VRM_TIMEOUT="$limit" exec sh -c "$cmd" ) </dev/null >"$out" 2>"$err" &
+  pid=$!
+  (
+    trap 'kill "$s" 2>/dev/null; exit 0' TERM
+    sleep "$limit" & s=$!
+    wait "$s"
+    kill -TERM "$pid" 2>/dev/null && echo "vrm: timed out after ${limit}s" >> "$err"
+  ) >/dev/null 2>&1 &
+  w=$!
+  wait "$pid" || rc=$?
+  kill "$w" 2>/dev/null || true
+  wait "$w" 2>/dev/null || true
+  if [[ $rc -ne 0 ]]; then
+    VR_DETAIL="VRM_ARTIFACTS exited $rc: $(tail -n 2 "$err" | tr '\n' ' ')"
+    rm -f -- "$out" "$err"; return 1
+  fi
+  sums=$(awk 'NF >= 2 && $1 ~ /^[0-9a-f]{64}$/ { f = $2; sub(/^\*/, "", f); print $1 "\t" f }' "$out" |
+    jq -Rsc 'split("\n") | map(select(length > 0) | split("\t") | {key: .[1], value: .[0]}) | from_entries')
+  rm -f -- "$out" "$err"
+  n=$(jq length <<< "$sums")
+  [[ "$n" -gt 0 ]] || { VR_DETAIL="VRM_ARTIFACTS printed no sums (<sha256>  <file> a line)"; return 1; }
+  _vr_state_set '.artifacts[$p] = $s' --arg p "${VP_NAME[$i]}" --argjson s "$sums"
+  VR_DETAIL="$n artifacts of $tag"
+}
+
+# Run step <step> of part <i> unless it is done; 1 (recorded, and said) when it fails
+_vr_run_step() {
+  local i="$1" step="$2" part="${VP_NAME[$1]}"
+  VR_DETAIL="" VR_OUTCOME=ok VR_OUT=""
+  if _vr_step_done freeze "$part" "$step"; then
+    anfs_item "$part" done "$step: $(jq -r --arg p "$part" --arg t "$step" '.steps[] | select(.stage == "freeze" and .part == $p and .step == $t) | .detail' <<< "$VST")"
+    return 0
+  fi
+  if "_vr_do_$step" "$i"; then
+    [[ "$VR_DETAIL" != "nothing to set"* && "$VR_DETAIL" != "no "* ]] || VR_OUTCOME=none
+    _vr_step freeze "$part" "$step" "$VR_OUTCOME" "$VR_DETAIL"
+    anfs_item "$part" "$step" "$VR_DETAIL"
+    return 0
+  fi
+  _vr_step freeze "$part" "$step" failed "$VR_DETAIL"
+  anfs_item "$part" failed "$step: $VR_DETAIL"
+  return 1
+}
+
+# The steps part <i> needs, in order, one a line
+_vr_part_steps() {
+  local i="$1"
+  echo versions
+  [[ -z "${VP_PINS[$i]}" ]] || echo pins
+  [[ "${VP_NAME[$i]}" != "$VR_NOTES_PART" ]] || echo notes
+  echo tag
+  echo push
+  [[ -z "${VP_PUBLISHES[$i]}" ]] || echo artifacts
+}
+
+# --- The bump -----------------------------------------------------------------------------------
+
+# The releases (and the part) that name this repo, by its remote <url>: "<release> TAB <part> TAB
+# <definition file>" a line, in priority order
+_vr_releases_of() {
+  local url="$1" alias name dir key
+  _vr_key "$url"; key="$REPLY"
+  while IFS='|' read -r alias name dir; do
+    [[ -n "$name" ]] || continue
+    yq -o=json -I=0 '. // {}' "$dir/$VR_MARKER" 2>/dev/null |
+      jq -r --arg k "$key" --arg n "$name" --arg f "$dir/$VR_MARKER" '(.parts // [])[] | select(.repo == $k) | [$n, .name, $f] | @tsv' 2>/dev/null || true
+  done < <(anfs_def_list "$VR_KIND" 2>/dev/null) | awk -F'\t' '!seen[$1]++'
+}
+
+# The version a bump from <base> to <tip> gives what it changes, into REPLY, and whether the
+# release definition (at <path> in this repo; empty when another repo holds it) is raised with it
+# (VR_RAISE true): its version at <tip> was <base>'s, so the next pre-release (0.50.0 ->
+# 0.51.0-dev.1 -> 0.51.0-dev.2); raised in the range already (the freeze, or by hand): that one,
+# kept. In a part that does not hold the definition: the definition's version as its source
+# has it, its next pre-release when that is a release.
+_vr_bump_version() {
+  local base="$1" tip="$2" path="$3" defv="$4" was now
+  VR_RAISE=false REPLY=""
+  if [[ -n "$path" ]]; then
+    now=$(anfs_meta_version_at "$tip" "$path")
+    was=$(anfs_meta_version_at "$base" "$path")
+    if [[ -n "$now" && "$was" == "$now" ]]; then REPLY=$(anfs_meta_next_dev "$now"); VR_RAISE=true
+    else REPLY="$now"; fi
+  elif [[ "$defv" == *-* ]]; then REPLY="$defv"
+  else REPLY=$(anfs_meta_next_dev "$defv")
+  fi
+  [[ -n "$REPLY" ]]
+}
