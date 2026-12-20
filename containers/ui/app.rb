@@ -17,6 +17,7 @@ require_relative "views/failure"
 require_relative "views/plugin_nav"
 require_relative "views/rail"
 require_relative "views/stale_banner"
+require_relative "views/about"
 require_relative "views/layout"
 require_relative "views/phone"
 require_relative "views/notice"
@@ -70,6 +71,8 @@ class App < Roda
   # The Resource hub (anfs-nqwgb 6): core's docs as installed (compose.yml mounts them read-only),
   # their pages' links to the source's origin from the Sources row
   opts[:resources] = Anfs::Resources.new(store: opts[:store])
+  # About anfs (the top bar's logo): the release, the docs', the ui's and anfsd's versions
+  opts[:about] = Anfs::About.new(resources: opts[:resources], ui_version: -> { opts[:stale]&.started_version })
   # There is no login. Running commands is for whoever is sitting at this
   # machine, unless this says other machines may too.
   opts[:remote_actions] = ENV["ANFS_UI_REMOTE_ACTIONS"] == "1"
@@ -195,6 +198,11 @@ class App < Roda
       end
     end
     r.get("system") { page("System", "system") }
+    # About anfs's lazy frame (Views::About): the versions, read when the popover first opens
+    r.get "about" do
+      response["cache-control"] = "no-store"
+      Views::About.new(versions: opts[:about].current)
+    end
 
     r.get "stream" do
       next unless (watch = watch(r.params["show"].to_s, r.GET))

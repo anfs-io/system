@@ -31,8 +31,8 @@ module Anfs
     # The prefix of a document's heading ids (Views::Markdown ids:), clear of the page's own ids
     IDS = "doc-"
     PATH = "/resources"
-    SECTIONS = { "architecture" => "Architecture", "concepts" => "Concepts", "guides" => "Guides",
-                 "reference" => "Reference" }.freeze
+    SECTIONS = { "releases" => "What's new", "architecture" => "Architecture", "concepts" => "Concepts",
+                 "guides" => "Guides", "reference" => "Reference" }.freeze
 
     # A section of the contents: key (its page's slug), heading, its text under the heading (the
     # intro and the list of its pages, as written) and the documents it links (Docs, in its order)

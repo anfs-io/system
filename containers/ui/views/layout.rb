@@ -193,12 +193,14 @@ module Views
 
     def current(place) = place.key == here ? { aria_current: "page" } : {}
 
-    # Sticky: the installed app's back, forward and reload, the brand, the places (a desktop's), the
-    # bus and the theme
+    # Sticky: About anfs (the logo: in the corner above the rail on a desktop, first on a phone), the
+    # installed app's back, forward and reload, the brand, the places (a desktop's), the bus and the
+    # theme
     def top_bar
       header(class: "site-nav sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur " \
                     "pt-[env(safe-area-inset-top)]") do
         div(class: "mx-auto flex h-12 max-w-[1400px] items-center gap-1 px-4 sm:px-6") do
+          render About::Logo.new
           history_buttons
           a(href: "/", class: "brand mr-4 text-base font-bold tracking-tight hover:no-underline") { "anfs" }
           # From a phone's width to the rail's: the rail has them all beside
