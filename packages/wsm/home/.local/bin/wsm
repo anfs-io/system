@@ -364,7 +364,8 @@ A space.yml's top-level keys are the space's resources, each read by the
 one tool that manages it: id, repositories, links and skills are wsm's
 (skills: psm's addresses); stores (which repository is the docs store and
 the register, by name), notices, guard and reports belong to the records and
-the workflow tools; rules and approvals are anfsd's. A tool names a
+the workflow tools; people (the seats) is hrm's; rules and approvals are
+anfsd's. A tool names a
 repository by its name (wsm repo ls --json), never by reading repositories:.
 The old shape (a repository's role:, policy:, dispatch:) is still read, with
 a warning; wsm migrate [SPEC] rewrites it.

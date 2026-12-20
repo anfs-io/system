@@ -28,6 +28,7 @@ setup() {
   done
   for k in stores notices; do [ "$(yq -r ".properties.$k[\"x-anfs-owner\"]" "$SCHEMA")" = dsm ]; done
   for k in guard reports; do [ "$(yq -r ".properties.$k[\"x-anfs-owner\"]" "$SCHEMA")" = stack ]; done
+  [ "$(yq -r '.properties.people["x-anfs-owner"]' "$SCHEMA")" = hrm ]
   # the old shape, still read: wsm validate warns about it (wsm migrate)
   for k in policy dispatch; do [ "$(yq -r ".properties.$k[\"x-wsm-check\"]" "$SCHEMA")" = old ]; done
   [ "$(yq -r '.properties.repositories.items.properties.role["x-wsm-check"]' "$SCHEMA")" = old ]
@@ -77,6 +78,7 @@ agents: {maintainer: {harness: claude}}
 rules: [{name: a, on: report.filed, wake: maintainer, prompt: hi}]
 notify: [approval.requested]
 post_merge: {core: [tests/all]}
+people: [{role: CEO, person: jdoe, owner: true}]
 E
   run wsm validate acme/tech </dev/null
   [ "$status" -eq 0 ]
