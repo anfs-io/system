@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.2) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.3) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -188,7 +188,7 @@ module Anfs
 
         # Every service defined, and its state
         #
-        # Every definition and its state: CONTAINER STATUS VERSION. STATUS is
+        # Every resource and its state: CONTAINER STATUS VERSION. STATUS is
         # running, stopped (its containers exist), shadowed (a higher-priority source
         # defines the name), inactive (only an inactive source defines it: pcm up
         # <source>/<name>), undefined (the host has its data or containers, no source
@@ -260,9 +260,9 @@ module Anfs
           call("pcm.list", params, &)
         end
 
-        # A service: definition, images, data, containers, ports
+        # A service: resource, images, data, containers, ports
         #
-        # Definition (container.yml), images, env names, dependencies, data,
+        # Resource (container.yml), images, env names, dependencies, data,
         # containers, ports and mounts (declared ones when nothing is created)
         #
         # Method pcm.show (pcm show). Grant: read. Package: core/pcm.
@@ -285,7 +285,7 @@ module Anfs
           call("pcm.show", params, &)
         end
 
-        # Print the definition directory
+        # Print the resource directory
         #
         # Method pcm.path (pcm path). Grant: read. Package: core/pcm.
         # Experimental: it may change or go in any release.
@@ -307,7 +307,7 @@ module Anfs
           call("pcm.path", params, &)
         end
 
-        # Change to a service definition (requires the pcm shell function)
+        # Change to a container resource (requires the pcm shell function)
         #
         # Method pcm.cd (pcm cd). Grant: write. Package: core/pcm.
         # Experimental: it may change or go in any release.
@@ -455,7 +455,7 @@ module Anfs
         # networks, built images, its data under ${PCM_VOLUMES_HOME}/<name>/;
         # runs dependencies' unbind hooks; lets go of the packages its
         # container.yml depends: on (each removed once nobody else asks for it).
-        # The definition is kept.
+        # The resource is kept.
         #
         # Method pcm.remove (pcm remove; aliases: rm). Grant: write. Package: core/pcm.
         # Experimental: it may change or go in any release.
@@ -483,7 +483,7 @@ module Anfs
         # Run a service's bind hook for a host-run consumer
         #
         # Run the service's bind hook for a consumer that is not a pcm
-        # definition (a host-run app), as up runs it for a dependent: starts the service
+        # resource (a host-run app), as up runs it for a dependent: starts the service
         # if it is not running, waits for it to be healthy; settings are key=value args.
         # Prints the hook's KEY=VALUE lines (secrets: never logged); --json, an object
         #
@@ -550,7 +550,7 @@ module Anfs
         # Running containers, a row each: CONTAINER (the service's) STATUS (podman's)
         # SERVICE (the compose service; a one-off's own name, which logs -s takes)
         # IMAGE PORTS FROM (as pcm list's). A project's are <project>/<service>; in a
-        # project only its own, -a every one. Every definition, running or not, is
+        # project only its own, -a every one. Every resource, running or not, is
         # pcm list; podman's own view is podman ps --filter label=io.pcm.id
         #
         # Method pcm.ps (pcm ps). Grant: write. Package: core/pcm.
@@ -764,9 +764,9 @@ module Anfs
           call("pcm.shell", params, &)
         end
 
-        # Recreate the service from a snapshot or its definition
+        # Recreate the service from a snapshot or its resource
         #
-        # Recreate the service from a snapshot, or from its definition
+        # Recreate the service from a snapshot, or from its resource
         # with fresh data; replaces its data
         #
         # Method pcm.reset (pcm reset). Grant: write. Package: core/pcm.
@@ -913,9 +913,9 @@ module Anfs
           call("pcm.upgrade", params, &)
         end
 
-        # Check definitions (all if none given); up runs it first
+        # Check resources (all if none given); up runs it first
         #
-        # Check definitions against pcm conventions (all if none given; in a
+        # Check resources against pcm conventions (all if none given; in a
         # project, the project); `up` runs it before starting anything
         #
         # Method pcm.validate (pcm validate). Grant: read. Package: core/pcm.

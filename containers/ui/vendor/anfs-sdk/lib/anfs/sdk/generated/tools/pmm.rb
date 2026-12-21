@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.2) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.3) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -53,11 +53,11 @@ module Anfs
         )
 
         # The result of pmm.show: the object with the fields address (String, nil), arch (String, nil),
-        # backend (String, nil), build (String, nil), cpus (String, nil), created (String, nil), definition
-        # (String, nil), disk (String, nil), disk_size (String, nil), disks (Array<Hash>), from (String, nil),
-        # gui (String, nil), image (String, nil), interfaces (Array<Hash>), machine (String, nil), media
-        # (Array<String>), memory (String, nil), nested (Boolean, nil), networks (Array<String>), newer_build
-        # (Boolean, nil), ports (Array<String>), provision (Array<Hash>), provisioned (String, nil), screen
+        # backend (String, nil), build (String, nil), cpus (String, nil), created (String, nil), disk (String,
+        # nil), disk_size (String, nil), disks (Array<Hash>), from (String, nil), gui (String, nil), image
+        # (String, nil), interfaces (Array<Hash>), machine (String, nil), media (Array<String>), memory
+        # (String, nil), nested (Boolean, nil), networks (Array<String>), newer_build (Boolean, nil), ports
+        # (Array<String>), provision (Array<Hash>), provisioned (String, nil), resource (String, nil), screen
         # (String, nil), size (String, nil), snapshots (Array<String>), status (String, nil), vm (String,
         # nil), volumes (Array<String>).
         #
@@ -74,7 +74,6 @@ module Anfs
           build: nil,
           cpus: nil,
           created: nil,
-          definition: nil,
           disk: nil,
           disk_size: nil,
           disks: ::Anfs::SDK::Result.many(
@@ -103,6 +102,7 @@ module Anfs
             provisioner: nil
           ),
           provisioned: nil,
+          resource: nil,
           screen: nil,
           size: nil,
           snapshots: :array,
@@ -113,7 +113,7 @@ module Anfs
 
         # Start a machine from an image
         #
-        # A machine from an image, started. No definition is written: its settings
+        # A machine from an image, started. No resource is written: its settings
         # are kept with its disk. The name is the image's, then <image>-2, <image>-3.
         # With --media and no image: a blank machine
         #
@@ -441,7 +441,7 @@ module Anfs
         # Every machine, defined, made or running
         #
         # Every machine, defined, made or running: MACHINE NAME STATUS IMAGE
-        # ADDRESS FROM. MACHINE is the definition (source/name), NAME the machine
+        # ADDRESS FROM. MACHINE is the resource (source/name), NAME the machine
         # it makes: a source's is <source>-<name> (lgat/solana is lgat-solana)
         # unless its machine.yml sets name:. FROM is source/<alias>, local, or a
         # project's pmm.yml. In a
@@ -555,7 +555,7 @@ module Anfs
           call("pmm.reset", params, &)
         end
 
-        # Stop and delete machines and their snapshots; a definition is kept
+        # Stop and delete machines and their snapshots; a resource is kept
         #
         # Method pmm.remove (pmm remove; aliases: rm). Grant: write. Package: core/pmm.
         # Experimental: it may change or go in any release.
@@ -577,7 +577,7 @@ module Anfs
           call("pmm.remove", params, &)
         end
 
-        # Print the definition directory
+        # Print the resource directory
         #
         # Method pmm.path (pmm path). Grant: read. Package: core/pmm.
         # Experimental: it may change or go in any release.
@@ -599,7 +599,7 @@ module Anfs
           call("pmm.path", params, &)
         end
 
-        # Change to a machine definition (requires the pmm shell function)
+        # Change to a machine resource (requires the pmm shell function)
         #
         # Method pmm.cd (pmm cd). Grant: write. Package: core/pmm.
         # Experimental: it may change or go in any release.
@@ -621,9 +621,9 @@ module Anfs
           call("pmm.cd", params, &)
         end
 
-        # Check definitions (all if none given); up runs it first
+        # Check resources (all if none given); up runs it first
         #
-        # Check definitions (all if none given; in a project, its pmm.yml and
+        # Check resources (all if none given; in a project, its pmm.yml and
         # its machines); up runs it first
         #
         # Method pmm.validate (pmm validate). Grant: read. Package: core/pmm.
@@ -896,7 +896,7 @@ module Anfs
             call("pmm.image.list", params, &)
           end
 
-          # Definition, its from: chain, every file a build reads, and its builds
+          # Resource, its from: chain, every file a build reads, and its builds
           #
           # Method pmm.image.show (pmm image show). Grant: read. Package: core/pmm.
           # Experimental: it may change or go in any release.
@@ -918,9 +918,9 @@ module Anfs
             call("pmm.image.show", params, &)
           end
 
-          # A new image definition: a child or a copy of one
+          # A new image resource: a child or a copy of one
           #
-          # A new definition, in $PMM_IMAGES_HOME: a child of an image (--from), or
+          # A new resource, in $PMM_IMAGES_HOME: a child of an image (--from), or
           # a copy of one to change, which is how a root image is started (--copy)
           #
           # Method pmm.image.new (pmm image new). Grant: write. Package: core/pmm.
@@ -1050,17 +1050,17 @@ module Anfs
           #
           # Make an export (a qcow2 and the manifest export writes beside it) this
           # host's current build of its image, verified: the checksums, and the
-          # definition key, which must be this host's definition's (the whole from:
+          # resource key, which must be this host's resource's (the whole from:
           # chain), else it is refused. machines run from it; its parents need no
           # build here
           #
           # Method pmm.image.import (pmm image import). Grant: write. Package: core/pmm.
           # Experimental: it may change or go in any release.
           #
-          # @param force [Boolean] Import it though the definition here differs: stale, built again at a
-          #   machine's up
+          # @param force [Boolean] Import it though the resource here differs: stale, built again at a machine's
+          #   up
           # @param dry_run [Boolean] Check the manifest and say what it would do; change nothing
-          # @param name [String, Numeric] As that image (its definition here must be the one the build is of)
+          # @param name [String, Numeric] As that image (its resource here must be the one the build is of)
           #   (NAME)
           # @param arch [String, Numeric] Refuse unless the build is of that architecture (ARCH)
           # @param move [Boolean] Move the files rather than copy them (push and pull do)
@@ -1167,7 +1167,7 @@ module Anfs
             call("pmm.image.pull", params, &)
           end
 
-          # Delete every build of the image; the definition is kept
+          # Delete every build of the image; the resource is kept
           #
           # Method pmm.image.remove (pmm image remove; aliases: rm). Grant: write. Package: core/pmm.
           # Experimental: it may change or go in any release.
@@ -1211,7 +1211,7 @@ module Anfs
             call("pmm.image.prune", params, &)
           end
 
-          # Print the definition directory
+          # Print the resource directory
           #
           # Method pmm.image.path (pmm image path). Grant: read. Package: core/pmm.
           # Experimental: it may change or go in any release.
@@ -1239,7 +1239,7 @@ module Anfs
             call("pmm.image.path", params, &)
           end
 
-          # Change to an image definition (requires the pmm shell function)
+          # Change to an image resource (requires the pmm shell function)
           #
           # Method pmm.image.cd (pmm image cd). Grant: write. Package: core/pmm.
           # Experimental: it may change or go in any release.
@@ -1261,7 +1261,7 @@ module Anfs
             call("pmm.image.cd", params, &)
           end
 
-          # Check definitions (all if none given); build runs it first
+          # Check resources (all if none given); build runs it first
           #
           # Method pmm.image.validate (pmm image validate). Grant: read. Package: core/pmm.
           # Experimental: it may change or go in any release.
