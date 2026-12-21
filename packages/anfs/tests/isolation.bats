@@ -94,7 +94,8 @@ matches() {
 RUN_VARS="ANFS_WORK ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL"
 
 # What <file> unsets (continued lines joined, comments dropped), one name per line (CLAUDE* for
-# "${!CLAUDE@}", every CLAUDE variable); with the helpers it loads
+# "${!CLAUDE@}", every CLAUDE variable, or for the generic form, every variable under the
+# prefixes ANFS_TEST_UNSET names); with the helpers it loads
 unsets() {
   local f="$1" l
   [[ -f "$f" ]] || return 0
@@ -103,6 +104,8 @@ unsets() {
       for w in ${l#*unset}; do
         [[ "$w" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && echo "$w"
         [[ "$w" != '"${!CLAUDE@}"' ]] || echo 'CLAUDE*'
+        # the generic form: the prefixes the configuration names (ANFS_TEST_UNSET), a harness's
+        [[ "$w" != '${ANFS_TEST_UNSET:-};' ]] || echo 'CLAUDE*'
       done
       continue
     fi
@@ -117,6 +120,10 @@ unsets() {
   printf '%s\n' '  unset E "${!CLAUDE@}"' > "$D/helper.bash"
   run unsets "$D/x.bats"
   [ "${lines[*]}" = 'A B C E CLAUDE*' ] || { echo "$output"; return 1; }
+  # shellcheck disable=SC2016
+  printf '%s\n' 'unset F $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)' > "$D/y.bats"
+  run unsets "$D/y.bats"
+  [[ " ${lines[*]} " == *" F "*" CLAUDE* "* ]] || { echo "$output"; return 1; }
 }
 
 @test "a suite that sets HOME unsets ANFS_WORK, a run's variables and CLAUDE*, or the helper it loads does" {
