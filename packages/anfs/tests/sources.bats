@@ -444,6 +444,32 @@ entries() {
   not grep -q nope "$GITSRC_USER_LIST"
 }
 
+@test "add: a bare GitHub owner is its <owner>/.anfs (https, as the shipped sources), aliased the owner" {
+  # no network: add only lists it (the next src update clones it)
+  run gitsrc_add acme-io
+  [ "$status" -eq 0 ]
+  [ "$output" = "Added source: https://github.com/acme-io/.anfs (acme-io)" ]
+  entries "$GITSRC_USER_LIST" | grep -qxF 'acme-io https://github.com/acme-io/.anfs true'
+  # an alias overrides the owner
+  run gitsrc_add --inactive other org
+  [ "$output" = "Added source: https://github.com/other/.anfs (org, inactive)" ]
+  entries "$GITSRC_USER_LIST" | grep -qxF 'org https://github.com/other/.anfs false'
+  # a directory named like an owner is a directory, as before
+  mkdir -p "$T/here/acme"
+  run bash -c 'cd "$1/here" && source "$2" && GITSRC_USER_LIST=$1/config/user.yml GITSRC_REPOS_DIR=$1/repos GITSRC_LINK_LOCAL=false gitsrc_add acme' _ "$T" "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/sources.sh"
+  [ "$status" -eq 0 ]
+  entries "$GITSRC_USER_LIST" | grep -qxF "acme $T/here/acme true"
+  # a URL is unchanged, its alias optional as before
+  run gitsrc_add git@github.com:acme-io/tools.git
+  [ "$output" = "Added source: git@github.com:acme-io/tools.git (tools)" ]
+  run gitsrc_add https://github.com/acme-io/.anfs
+  [ "$output" = "Source already exists: https://github.com/acme-io/.anfs" ]
+  # not an owner (a character GitHub refuses) and no directory: refused, as before
+  run gitsrc_add 'no_such.dir'
+  [ "$status" -eq 1 ]
+  [ "$output" = "tool: no_such.dir is neither a git URL nor a directory" ]
+}
+
 @test "add, add_own: a bare repository is refused, with the file:// URL that clones it (no working tree to use in place)" {
   url=$(remote bare)
   bare="${url#file://}"

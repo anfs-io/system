@@ -765,7 +765,7 @@ _gitsrc_alias_of() {
   return 1
 }
 
-# `src add [--top] [--inactive] [--ref REF] <url> [alias]`: an entry in your list, at its end
+# `src add [--top] [--inactive] [--ref REF] <url|owner> [alias]`: an entry in your list, at its end
 # (--top: its start); --inactive writes active: false, --ref ref: REF (a tag or branch the next
 # src update checks out)
 # A local path is used in place, so it must have files: a bare repository (a push target, say)
@@ -788,10 +788,17 @@ gitsrc_add() {
     shift
   done
 
-  [[ $# -gt 0 ]] || _gitsrc_fail 64 "src add needs a git URL or a directory (usage: $GITSRC_TOOL src add [--top] [--inactive] [--ref REF] <url> [alias])"
+  [[ $# -gt 0 ]] || _gitsrc_fail 64 "src add needs a git URL, a directory or a GitHub owner (usage: $GITSRC_TOOL src add [--top] [--inactive] [--ref REF] <url|owner> [alias])"
   [[ -z "$ref" ]] || _gitsrc_ref_ok "$ref" || _gitsrc_fail 64 "'$ref' is not a tag or branch name"
 
-  local url="$1" user_file path
+  local url="$1" user_file path owner=""
+  # A bare GitHub owner (no scheme, host, : or /, and no directory of that name here): the
+  # organisation's anfs record, its repo <owner>/.anfs, by https as the shipped sources are
+  # (src ssh rewrites it); the alias defaults to the owner
+  if [[ "$url" != *[:/]* && ! -d "$url" && "$url" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]]; then
+    owner="$url"
+    url="https://github.com/$owner/.anfs"
+  fi
   # A local path: it must be a directory, and is listed whole (a relative one means nothing to the
   # next command, run from elsewhere); `~` stays as written
   if ! gitsrc_is_git_url "$url"; then
@@ -805,7 +812,7 @@ gitsrc_add() {
   fi
   user_file=$(gitsrc_user_list_file)
 
-  local alias="${2:-$(anfs_repo_name "$url")}"
+  local alias="${2:-${owner:-$(anfs_repo_name "$url")}}"
   [[ -n "$alias" ]] || _gitsrc_fail 64 "$url names no directory: give the source an alias"
   # local is every tool's own config directory, the implicit source (pcm, pmm, psm)
   [[ "$alias" != local ]] || _gitsrc_fail 64 "'local' is reserved (each tool's own config directory): give the source another alias"

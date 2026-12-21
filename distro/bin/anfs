@@ -139,14 +139,20 @@ pulled)" --arg "source" \
 cli_cmd "src add" "Add a source to your list (a directory is linked at once)
 
 A git URL is cloned by the next src update; a directory is linked into
-the sources at once (and listed whole, never pulled). An inactive source
+the sources at once (and listed whole, never pulled). A single word (no
+scheme, host, : or /) that is no directory here is a GitHub owner: its
+organisation's anfs record, https://github.com/<owner>/.anfs, aliased
+<owner> unless [alias] says otherwise. An inactive source
 is cloned and updated too, but a bare name never reaches what it defines
 (nor installs its package layers): only its full name, <alias>/<name>." \
   --opt "--top: Before your other sources (highest priority)" \
   --opt "--inactive: Listed with active: false (reached only by full name)" \
   --opt "--ref REF: Follow a tag or a branch (ref: REF; src update checks it out)" \
+  --example "anfs src add acme" \
   --example "anfs src add --inactive git@github.com:lgat-io/anfs lgat" \
-  --example "anfs src add --ref v0.50.0 https://github.com/anfs-io/system core" --arg "url" --arg "[alias]"
+  --example "anfs src add --ref v0.50.0 https://github.com/anfs-io/system core" \
+  --arg "url: A git URL, a directory, or a GitHub owner (its <owner>/.anfs)" \
+  --arg "[alias]: The source's name (default: the owner, or the repo's name)"
 cli_cmd "src remove" "Take a source off your list" --alias rm \
   --opt "-y --yes: Do not ask before taking it off" --arg "source"
 cli_cmd "src set-url" "Give a source of your list another URL; its place stays

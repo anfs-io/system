@@ -40,6 +40,23 @@ An **inactive** source (`active: false`) is cloned and updated like the rest, bu
 never finds it: `lgat/solana` reaches its machine, `solana` does not. So every host can clone
 every source, and only the ones you choose answer bare names.
 
+## An organisation's source
+
+An organisation keeps its anfs record in one GitHub repo, `<org>/.anfs`: its packages,
+containers, machines, skills and spaces, all in one place. So adding an organisation takes only
+its name:
+
+```sh
+anfs src add acme            # https://github.com/acme/.anfs, listed as acme
+anfs src add acme work       # the same repo, listed as work
+```
+
+A single word with no `:` or `/` is read as a GitHub owner, unless a directory of that name is
+where you run it (that is linked, as any directory is). A full URL or a path works as always,
+with the label optional: `anfs src add git@github.com:acme/tools.git` lists `tools`. The
+shortcut uses https, as the shipped sources do; `anfs src ssh` switches it to ssh when you push
+to it.
+
 ## Following a release
 
 A source follows its default branch (main) unless you give it a **ref**: a tag or a branch.
