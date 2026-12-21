@@ -1,4 +1,4 @@
-version: 0.50.0
+version: 0.51.0-dev.1
 author: rjayroach
 description: "Agent skills at the user scope: source skills linked live, the rest through npx"
 depends:
