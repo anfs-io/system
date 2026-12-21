@@ -11,6 +11,8 @@
 #   releases/acme/release.yml, packages/app, the pin packages/acmed/pins.yml); each tagged v0.1.0
 #   before the window and pushed; in the window (15 Dec 2026 00:00 to 06:00 +08) a commit in
 #   each, an item done that they name.
+#   With TAP_URL set (acme_tap): core's part has a formula, Formula/acme.rb in acme/homebrew-tap
+#   (~/spaces/acme/homebrew-tap, a repo of the space, with a bare remote), its url TAP_URL.
 
 load "${BATS_TEST_DIRNAME}/../../rsm/tests/helper.bash"
 
@@ -57,15 +59,17 @@ SUM_B=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 
 # The release, its parts and their remotes, the store and the window's work (see the top)
 acme_release() {
-  local sums="${SUMS_URL:-}"
+  local sums="${SUMS_URL:-}" formula=""
   [[ -n "$sums" ]] || sums='{web}/releases/download/{tag}/SHA256SUMS'
+  [[ -z "${TAP_URL:-}" ]] || formula=", formula: {repo: acme/homebrew-tap, file: Formula/acme.rb, url: \"$TAP_URL\"}"
   space acme acme 'id: acmespace1\n'
   code_repo acme events
   code_repo acme runtime
+  [[ -z "${TAP_URL:-}" ]] || acme_tap
   # core: the source mine, a part (acme/core) holding the release definition
   git init -q -b main "$HOME/mine"
   commit_at mine -7200 "start" \
-    releases/acme/release.yml "# acme's release\nversion: 0.2.0-dev.1\nparts:\n  - {name: events, repo: acme/events}\n  - {name: runtime, repo: acme/runtime, publishes: {sums: \"$sums\"}}\n  - {name: core, repo: acme/core, pins: [packages/acmed/pins.yml]}\nnotes: {report: release-notes, publish: docs/releases/}\n${1:-}" \
+    releases/acme/release.yml "# acme's release\nversion: 0.2.0-dev.1\nparts:\n  - {name: events, repo: acme/events}\n  - {name: runtime, repo: acme/runtime, publishes: {sums: \"$sums\"}}\n  - {name: core, repo: acme/core, pins: [packages/acmed/pins.yml]$formula}\nnotes: {report: release-notes, publish: docs/releases/}\n${1:-}" \
     packages/app/package.yml 'version: 0.2.0-dev.1\ndescription: "the app"\n' \
     packages/acmed/package.yml 'version: 0.2.0-dev.1\ndescription: "acmed, pinned"\n' \
     packages/acmed/pins.yml "acmed:\n  repo: acme/runtime\n  version: v0.1.0\n  asset: acmed-{version}-{os}-{arch}.tar.gz\n  bin: acmed\n  sha256:\n    darwin-arm64: $SUM_A\n    linux-amd64: $SUM_B\n" \
@@ -95,6 +99,26 @@ acme_release() {
   cd "$HOME/spaces/acme/docs" || return 1
 }
 
+# The tap: ~/spaces/acme/homebrew-tap, Formula/acme.rb (a version line, a bottle block whose
+# sha256 lines are not the formula's), pushed to its bare remote acme/homebrew-tap
+FORMULA_OLD_SHA=0000000000000000000000000000000000000000000000000000000000000000
+acme_tap() {
+  local d=spaces/acme/homebrew-tap
+  git init -q -b main "$HOME/$d"
+  commit_at "$d" -7200 "acme" Formula/acme.rb "class Acme < Formula\n  desc \"acme\"\n  url \"https://example.invalid/acme/archive/refs/tags/v0.1.0.tar.gz\"\n  version \"0.1.0\"\n  sha256 \"$FORMULA_OLD_SHA\"\n\n  bottle do\n    sha256 cellar: :any, arm64_sequoia: \"$SUM_A\"\n  end\n\n  def install\n    bin.install \"acme\"\n  end\nend\n"
+  wsm_repo acme/homebrew-tap "$d" code acme
+  remote "$d" homebrew-tap
+}
+
+# core's tag tarball for <tag> on the server, as a forge serves it ($BATS_TEST_TMPDIR/www/<tag>.tar.gz:
+# git archive of the tag, prefix acme-<version>/); its sha256 into REPLY
+publish_tarball() {
+  local tag="$1" out="$BATS_TEST_TMPDIR/www/$1.tar.gz"
+  mkdir -p "$BATS_TEST_TMPDIR/www"
+  git -C "$HOME/mine" archive --format=tar.gz --prefix="acme-${tag#v}/" -o "$out.part" "$tag" && mv "$out.part" "$out"
+  REPLY=$(shasum -a 256 "$out" | cut -c1-64)
+}
+
 # A plain HTTP server on a loopback port, serving $BATS_TEST_TMPDIR/www: SUMS_URL is where
 # runtime's sums appear ({tag} in it), SUMS_PID the server (teardown stops it)
 sums_server() {
@@ -110,7 +134,7 @@ sums_server() {
     sleep 0.1
   done
   [[ -n "$port" ]] || { cat "$BATS_TEST_TMPDIR/http.log" >&2; return 1; }
-  export SUMS_URL="http://127.0.0.1:$port/{tag}/SHA256SUMS"
+  export SUMS_URL="http://127.0.0.1:$port/{tag}/SHA256SUMS" SUMS_BASE="http://127.0.0.1:$port"
 }
 
 sums_server_stop() { [[ -z "${SUMS_PID:-}" ]] || kill "$SUMS_PID" 2>/dev/null || true; }

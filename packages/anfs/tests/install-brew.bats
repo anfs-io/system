@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
-# install.sh's setup_brew when Homebrew is not installed: who may create its prefix. On Linux a
+# install.sh's setup_brew: when Homebrew is not installed, who may create its prefix; when it is,
+# nothing brewed (the formula's depends_on brings what anfs runs on). On Linux a
 # prefix a person made for this user (mkdir, chown: what the exit-77 message asks for) is created,
 # and Homebrew's installer runs into it with no sudo (the hands-off loop, anfs-dev's lifecycle
 # remote). install.sh's functions are sourced; sudo, the installer and brew are stubs.
@@ -71,4 +72,19 @@ install_fns() {
   chmod 755 "$P"
   [ "$status" -ne 0 ]
   grep -q "^_system_sudo create the Homebrew prefix" "$BATS_TEST_TMPDIR/calls"
+}
+
+@test "setup_brew: Homebrew there: nothing is brewed by install.sh; what anfs runs on is the formula's depends_on" {
+  mkdir -p "$P/bin"
+  printf '#!/bin/sh\necho "brew $*" >> "%s/calls"\n' "$BATS_TEST_TMPDIR" > "$P/bin/brew"
+  chmod +x "$P/bin/brew"
+  install_fns
+  unset -f brew_missing
+  run setup_brew
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  not grep -q "^brew install" "$BATS_TEST_TMPDIR/calls"
+  grep -qx "homebrew=existing" "$HOME/.local/state/anfs/bootstrap"
+  not grep -q "^formulas=" "$HOME/.local/state/anfs/bootstrap"
+  # the formula declares them (the tap's Formula/anfs.rb); install.sh names none of them to install
+  not grep -nE 'brew install .*(yq|mise)|base_formulas' "$REPO/install.sh"
 }

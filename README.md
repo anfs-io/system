@@ -65,8 +65,9 @@ wget -qO- https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/insta
 curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash
 ```
 
-Run it as your normal user, not root. It installs what anfs runs on (Homebrew, mise, yq, bash),
-then anfs itself, the `anfs` formula (`brew install anfs-io/tap/anfs`), then runs `anfs setup`,
+Run it as your normal user, not root. It installs Homebrew (on Linux, with its prerequisites from
+apt or dnf), then anfs itself, the `anfs` formula (`brew install anfs-io/tap/anfs`), which brings
+what anfs runs on (yq, jq, mise, and bash on macOS) as its dependencies, then runs `anfs setup`,
 which clones the sources and installs the base, the stack `core/system`: the tools and
 what they run on, and nothing that keeps running in the background. Open a new shell when it
 finishes, then `anfs src list` to see the sources, `ppm list` to see what packages are available,
@@ -286,7 +287,7 @@ stopped podman machine is retried with a backoff, never polled (`ANFSD_PODMAN=of
 
 ```bash
 anfs implode            # your other stacks, every tool's implode, the system stack, then the sources; asks first (-y to skip)
-anfs implode --all      # also the formulas install.sh brewed: yq and mise (and bash on macOS); stow on a machine installed before it was dropped
+anfs implode --all      # also what install.sh added: the anfs formula and the dependencies it brought (yq, jq, mise, bash on macOS), Homebrew if it installed it
 ```
 
 wsm unlinks its spaces (their contents are kept), psm removes every skill, pcm deletes its

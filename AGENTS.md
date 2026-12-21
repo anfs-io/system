@@ -1887,9 +1887,10 @@ This repo (`core/`) contains:
   `anfs bus status` and retries (1, 2, 5, 10, 30, then 60 s); a missing or unreadable reader file is
   "Bus broken" (core/nats half-installed: `ppm install -r core/nats`), looked for every 60 s. `/events` shows the latest events.
   Each kind's `statuses:` (`lib/anfs/kinds.rb`) is what each status means, the Status column's `?` help: a status a list starts to give needs a meaning there, and the keys table in "Lists and --json" is what its spec holds it to
-- `install.sh` — bootstrap installer for new machines: the irreducible prereqs (Homebrew, mise,
-  yq, bash, ...), then the `anfs` formula (`brew install anfs-io/tap/anfs`; `--tap <path>` taps a
-  local copy of the tap first), then `anfs setup`.
+- `install.sh` — bootstrap installer for new machines: Homebrew's prerequisites on Linux (apt,
+  dnf), Homebrew, then the `anfs` formula (`brew install anfs-io/tap/anfs`; `--tap <path>` taps a
+  local copy of the tap first), whose `depends_on` brings yq, jq, mise (and bash on macOS), then
+  `anfs setup`.
 - `anfs setup [--sources <dir>] [--repo <url>] [--as <alias>] [--base] [--dev] [package...]`
   (`lib/anfs/setup.sh`) — what makes a machine's anfs: clones core into the sources (or links it
   from `--sources`, as every source there), makes it follow the installed release's tag (a
@@ -2175,7 +2176,7 @@ cask:
   otherwise refuses the formula's dependencies from the same tap.
 - `ppm install` refuses packages whose `platforms` exclude this machine (`ppm install repo/` and `@category` skip them), then installs what is missing in one batch per manager before any hook runs: system packages (one sudo prompt), brew formulas, casks (on macOS and Linux). Only the Homebrew owner installs brew/cask; other users get the command to ask for.
 - A `system` map with entries for other distros but not this one (and no `linux` key) is an error.
-- Mise tools: link `home/.config/mise/conf.d/<tool>.toml`; after linking, ppm runs `mise install` for the tools named in the toml files the run's layers actually linked (`PPM_MISE_TOMLS`): a toml another platform's entry leaves out (stack/1password's Linux-only `op.toml` on macOS) or that a higher layer replaced is not read. mise itself is a **core ppm component** — `install.sh` brews it alongside yq, and `core/anfs` ships its shell activation — so packages declare the *tools* they want and never `depends: [mise]`.
+- Mise tools: link `home/.config/mise/conf.d/<tool>.toml`; after linking, ppm runs `mise install` for the tools named in the toml files the run's layers actually linked (`PPM_MISE_TOMLS`): a toml another platform's entry leaves out (stack/1password's Linux-only `op.toml` on macOS) or that a higher layer replaced is not read. mise itself is a **core ppm component** — the `anfs` formula depends on it (with yq and jq), and `core/anfs` ships its shell activation — so packages declare the *tools* they want and never `depends: [mise]`.
 - Trackers record the formulas/casks ppm installed (`installed_deps`). `ppm remove` uninstalls them when no other installed package recorded or declares them. System packages are never removed, but under a package root, where ppm records the ones it installed and removes them with the last package declaring them ("The package root").
 - **`ppm upgrade [-n] [--greedy] [--system] [pkg...]`** (`lib/ppm/upgrade.sh`, units/ppm/01-upgrade)
   brings what the installed packages brought in up to date; install never upgrades. With names,

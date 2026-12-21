@@ -54,6 +54,8 @@ _vr_check() {
     elif any(.parts[]; .repo | test("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$") | not) then "a part'\''s repo is owner/name"
     elif any(.parts[]; has("pins") and (.pins | type) != "array") then "a part'\''s pins: is a list of files"
     elif any(.parts[]; has("publishes") and ((.publishes | type) != "object" or (.publishes.sums | str | not))) then "a part'\''s publishes: is {sums: <the URL its SHA256SUMS appears at, {web} {tag} {version} in it>}"
+    elif any(.parts[]; has("formula") and ((.formula | type) != "object" or (.formula.repo | str | not) or (.formula.file | str | not) or (.formula.url | str | not))) then "a part'\''s formula: is {repo: <the tap, owner/name>, file: <the formula in it>, url: <its tag'\''s tarball, {web} {tag} {version} in it>}"
+    elif any(.parts[]; has("formula") and (.formula.repo | test("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$") | not)) then "a part'\''s formula.repo is owner/name"
     elif has("version") and ((.version | tostring) | test("^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$") | not) then "version: is X.Y.Z, or X.Y.Z-dev.N"
     elif has("notes") and (.notes | type) != "object" then "notes: is {report, publish, part}"
     elif has("gate") and ((.gate.waits // "blocking") | IN("none", "blocking", "all") | not) then "gate.waits: is none, blocking or all"
@@ -64,16 +66,21 @@ _vr_check() {
 
 # The parts of VR_JSON into the VP_* arrays, in order: _NAME, _REPO, _REMOTE (origin), _BRANCH
 # (empty: the remote's default), _SUMS (publishes.sums: the URL template; empty when the part
-# publishes nothing) and _PINS (space-separated)
+# publishes nothing) and _PINS (space-separated); the formula a part's release updates (formula:,
+# empty when none) into VP_FREPO (the tap, owner/name), _FFILE, _FURL (the tarball's template),
+# _FREMOTE (origin), _FBRANCH (empty: the remote's default) and _FDIR (its checkout, found later)
 _vr_parts() {
-  local n r rm b pu pf
+  local n r rm b pu pf fr ff fu frm fb
   VP_NAME=() VP_REPO=() VP_REMOTE=() VP_BRANCH=() VP_SUMS=() VP_PINS=() VP_DIR=()
+  VP_FREPO=() VP_FFILE=() VP_FURL=() VP_FREMOTE=() VP_FBRANCH=() VP_FDIR=()
   # 0x1f, not a tab: read folds empty tab-separated fields away
-  while IFS=$'\x1f' read -r n r rm b pu pf; do
+  while IFS=$'\x1f' read -r n r rm b pu pf fr ff fu frm fb; do
     VP_NAME+=("$n") VP_REPO+=("$r") VP_REMOTE+=("${rm:-origin}") VP_BRANCH+=("$b")
     VP_SUMS+=("$pu") VP_PINS+=("$pf") VP_DIR+=("")
+    VP_FREPO+=("$fr") VP_FFILE+=("$ff") VP_FURL+=("$fu") VP_FREMOTE+=("${frm:-origin}") VP_FBRANCH+=("$fb") VP_FDIR+=("")
   done < <(jq -r '.parts[] | [.name, .repo, (.remote // ""), (.branch // ""), (.publishes.sums // ""),
-      ((.pins // []) | join(" "))] | join("\u001f")' <<< "$VR_JSON")
+      ((.pins // []) | join(" ")), (.formula.repo // ""), (.formula.file // ""), (.formula.url // ""),
+      (.formula.remote // ""), (.formula.branch // "")] | join("\u001f")' <<< "$VR_JSON")
 }
 
 # The index of part <name> into REPLY; 1 when there is none
@@ -122,12 +129,19 @@ _vr_web_of() {
 # Where part <i>'s sums appear for <version>: its publishes.sums with {web}, {tag} and {version}
 # filled in, into REPLY. 1 with REPLY why when {web} is in it and the part's remote has no web
 # address
-_vr_sums_url() {
-  local i="$1" v="$2" t="${VP_SUMS[$1]}" u web="" tag
+_vr_sums_url() { _vr_fill "$1" "$2" "${VP_SUMS[$1]}" publishes.sums; }
+
+# Where part <i>'s tag tarball is for <version>, for its formula: formula.url filled in, into REPLY
+_vr_tarball_url() { _vr_fill "$1" "$2" "${VP_FURL[$1]}" formula.url; }
+
+# Template <t> of part <i> (the field <what>) with {web}, {tag} and {version} of <version> filled
+# in, into REPLY; 1 with REPLY why when {web} is in it and the part's remote has no web address
+_vr_fill() {
+  local i="$1" v="$2" t="$3" what="$4" u web="" tag
   _vr_tag "$v"; tag="$REPLY"
   if [[ "$t" == *"{web}"* ]]; then
     u=$(git -C "${VP_DIR[$i]}" remote get-url "${VP_REMOTE[$i]}" 2>/dev/null) || u=""
-    _vr_web_of "$u" || { REPLY="{web}: ${VP_REMOTE[$i]}'s address (${u:-none}) is not a host's (ssh or https): write publishes.sums out in full"; return 1; }
+    _vr_web_of "$u" || { REPLY="{web}: ${VP_REMOTE[$i]}'s address (${u:-none}) is not a host's (ssh or https): write $what out in full"; return 1; }
     web="$REPLY"
   fi
   t="${t//\{web\}/$web}" t="${t//\{tag\}/$tag}" t="${t//\{version\}/$v}"
@@ -176,24 +190,35 @@ _vr_candidates() {
 }
 
 # Each part's checkout into VP_DIR (its top), and its branch into VP_BRANCH when the definition
-# gives none: the remote's HEAD, else main. A part found nowhere: its VP_DIR empty, 1 at the end
+# gives none: the remote's HEAD, else main; the same for the tap of a part's formula (VP_FDIR,
+# VP_FBRANCH). A part or tap found nowhere: its directory empty, 1 at the end
 _vr_locate() {
   local i d u top miss=0
-  local -A seen=() at=()
+  local -A seen=() at=() fat=()
   while IFS= read -r d <&3; do
     [[ -n "$d" && -z "${seen[$d]:-}" ]] || continue
     seen[$d]=1
     top=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null) || continue
     for i in "${!VP_NAME[@]}"; do
-      [[ -z "${at[$i]:-}" ]] || continue
-      u=$(git -C "$top" remote get-url "${VP_REMOTE[$i]}" 2>/dev/null) || continue
-      _vr_key "$u"
-      [[ "$REPLY" == "${VP_REPO[$i]}" ]] || continue
-      at[$i]=1
-      VP_DIR[$i]=$(cd -P "$top" && pwd -P)
+      if [[ -z "${at[$i]:-}" ]] && u=$(git -C "$top" remote get-url "${VP_REMOTE[$i]}" 2>/dev/null); then
+        _vr_key "$u"
+        if [[ "$REPLY" == "${VP_REPO[$i]}" ]]; then at[$i]=1; VP_DIR[$i]=$(cd -P "$top" && pwd -P); fi
+      fi
+      if [[ -n "${VP_FREPO[$i]}" && -z "${fat[$i]:-}" ]] && u=$(git -C "$top" remote get-url "${VP_FREMOTE[$i]}" 2>/dev/null); then
+        _vr_key "$u"
+        if [[ "$REPLY" == "${VP_FREPO[$i]}" ]]; then fat[$i]=1; VP_FDIR[$i]=$(cd -P "$top" && pwd -P); fi
+      fi
     done
   done 3< <(_vr_candidates)
   for i in "${!VP_NAME[@]}"; do
+    if [[ -n "${VP_FREPO[$i]}" ]]; then
+      if [[ -z "${VP_FDIR[$i]}" ]]; then miss=1
+      elif [[ -z "${VP_FBRANCH[$i]}" ]]; then
+        u=$(git -C "${VP_FDIR[$i]}" symbolic-ref -q --short "refs/remotes/${VP_FREMOTE[$i]}/HEAD" 2>/dev/null) || u=""
+        VP_FBRANCH[$i]="${u#"${VP_FREMOTE[$i]}"/}"
+        [[ -n "${VP_FBRANCH[$i]}" ]] || VP_FBRANCH[$i]=main
+      fi
+    fi
     if [[ -z "${VP_DIR[$i]}" ]]; then miss=1; continue; fi
     [[ -z "${VP_BRANCH[$i]}" ]] || continue
     u=$(git -C "${VP_DIR[$i]}" symbolic-ref -q --short "refs/remotes/${VP_REMOTE[$i]}/HEAD" 2>/dev/null) || u=""
@@ -203,10 +228,13 @@ _vr_locate() {
   return "$miss"
 }
 
-# The parts no checkout was found for, as a message into REPLY
+# The parts (and taps) no checkout was found for, as a message into REPLY
 _vr_missing() {
   local i out=""
-  for i in "${!VP_NAME[@]}"; do [[ -n "${VP_DIR[$i]}" ]] || out+="${out:+, }${VP_NAME[$i]} (${VP_REPO[$i]})"; done
+  for i in "${!VP_NAME[@]}"; do
+    [[ -n "${VP_DIR[$i]}" ]] || out+="${out:+, }${VP_NAME[$i]} (${VP_REPO[$i]})"
+    [[ -z "${VP_FREPO[$i]}" || -n "${VP_FDIR[$i]}" ]] || out+="${out:+, }${VP_NAME[$i]}'s formula (${VP_FREPO[$i]})"
+  done
   REPLY="no checkout of $out here: a source, a repo of the docs store, or one VRM_CHECKOUTS names, whose ${VP_REMOTE[0]} is it"
 }
 
@@ -300,6 +328,9 @@ _vr_state_parts() {
   for i in "${!VP_NAME[@]}"; do
     VP_DIR[$i]=$(jq -r --arg n "${VP_NAME[$i]}" '.parts[] | select(.name == $n) | .dir' <<< "$VST")
     VP_BRANCH[$i]=$(jq -r --arg n "${VP_NAME[$i]}" '.parts[] | select(.name == $n) | .branch' <<< "$VST")
+    [[ -n "${VP_FREPO[$i]}" ]] || continue
+    VP_FDIR[$i]=$(jq -r --arg n "${VP_NAME[$i]}" '.parts[] | select(.name == $n) | .formula.dir // ""' <<< "$VST")
+    VP_FBRANCH[$i]=$(jq -r --arg n "${VP_NAME[$i]}" '.parts[] | select(.name == $n) | .formula.branch // ""' <<< "$VST")
   done
 }
 

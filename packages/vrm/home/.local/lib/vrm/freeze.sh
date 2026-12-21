@@ -14,6 +14,10 @@
 #   push       the branch and the tag to the part's remote (--no-verify: the versions are set)
 #   artifacts  for a part that publishes: its sums file (publishes.sums, {web} {tag} {version}
 #              filled in) asked for over plain HTTP until it appears (vrm help publishes)
+#   formula    for a part with a formula: its tag's tarball (formula.url, filled in) fetched until
+#              it can be, twice, the same sum both times; the formula's url, sha256 (and version,
+#              when it has that line) set to it in the tap's checkout, one commit, the tap's branch
+#              pushed (no tag). A release only: never a pre-release (vrm help formula)
 #
 # Each step's outcome is in the state as it happens: a step that failed stops the freeze there,
 # saying the part and the step, and `vrm freeze` again resumes at it (the steps done are not run
@@ -195,6 +199,115 @@ _vr_do_artifacts() {
   VR_DETAIL="$n artifacts of $REPLY"
 }
 
+# --- The formula ---------------------------------------------------------------------------------
+
+# <file> (a Homebrew formula) with its top-level url, sha256 and, when it has one, version lines
+# set to <url> <sha> <version>, on stdout; 1 with REPLY why when it has no url or sha256 line
+_vr_formula_text() {
+  local file="$1" url="$2" sha="$3" v="$4"
+  grep -q '^  url "' "$file" && grep -q '^  sha256 "' "$file" ||
+    { REPLY="$(anfs_display "$file") has no top-level url \"...\" and sha256 \"...\" lines to set"; return 1; }
+  # (an & in a value is sub()'s whole match: escaped)
+  U="$url" S="$sha" V="$v" awk '
+    function val(k,  x) { x = ENVIRON[k]; gsub(/&/, "\\\\&", x); return "\"" x "\"" }
+    !u && /^  url "/     { sub(/"[^"]*"/, val("U")); u = 1 }
+    !s && /^  sha256 "/  { sub(/"[^"]*"/, val("S")); s = 1 }
+    !v && /^  version "/ { sub(/"[^"]*"/, val("V")); v = 1 }
+    { print }' "$file"
+}
+
+# The tarball at <url>, fetched into <file> once; 1 with REPLY why (curl's error)
+_vr_fetch() {
+  local url="$1" file="$2" err
+  err=$(curl -fsSL --connect-timeout 10 --max-time 300 -o "$file" -- "$url" 2>&1) && tar -tzf "$file" >/dev/null 2>&1 && return 0
+  [[ -n "$err" ]] || err="not a gzipped tar"
+  REPLY="${err//$'\n'/ }"
+  return 1
+}
+
+# Part <i>'s tag tarball for the release: fetched every VRM_WAIT_INTERVAL seconds until two fetches
+# in a row give the same sum (a forge makes a tag's tarball on the first ask), or VRM_WAIT_TIMEOUT
+# runs out; its sha256 into REPLY, its URL into VR_TARBALL. With <once> (dry run): one try, no wait
+_vr_tarball_sum() {
+  local i="$1" once="${2:-}" limit="${VRM_WAIT_TIMEOUT:-3600}" every="${VRM_WAIT_INTERVAL:-30}" dir start last="" prev="" sum
+  [[ "$limit" =~ ^[0-9]+$ ]] || limit=3600
+  [[ "$every" =~ ^[0-9]+$ && "$every" -gt 0 ]] || every=30
+  _vr_tarball_url "$i" "$VR_VERSION" || return 1
+  VR_TARBALL="$REPLY"
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/vrm-tarball.XXXXXX")
+  start=$EPOCHSECONDS
+  while :; do
+    if _vr_fetch "$VR_TARBALL" "$dir/t.tar.gz"; then
+      anfs_sha256 "$dir/t.tar.gz"; sum="$REPLY"
+      if [[ -n "$once" || "$sum" == "$prev" ]]; then rm -rf -- "$dir"; REPLY="$sum"; return 0; fi
+      # the first good fetch: once more at once, to see it is the same
+      if [[ -z "$prev" ]]; then prev="$sum"; continue; fi
+      last="the sum changed between two fetches ($prev, then $sum)" prev="$sum"
+    else
+      last="$REPLY" prev=""
+    fi
+    if [[ -n "$once" ]] || (( EPOCHSECONDS - start + every > limit )); then
+      rm -rf -- "$dir"
+      REPLY="$VR_TARBALL: $last"
+      [[ -n "$once" ]] || REPLY+=" (for ${limit}s; VRM_WAIT_TIMEOUT): freeze again to try again"
+      return 1
+    fi
+    sleep "$every"
+  done
+}
+
+_vr_do_formula() {
+  local i="$1" tap file cur new rel remote branch
+  [[ "$VR_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+    { VR_DETAIL="$VR_VERSION is a pre-release: a formula is set to releases only"; return 1; }
+  [[ -n "${VP_FDIR[$i]}" ]] || _vr_locate || true
+  [[ -n "${VP_FDIR[$i]}" ]] || { _vr_missing; VR_DETAIL="$REPLY"; return 1; }
+  tap="${VP_FDIR[$i]}" rel="${VP_FFILE[$i]}" file="${VP_FDIR[$i]}/${VP_FFILE[$i]}"
+  remote="${VP_FREMOTE[$i]}" branch="${VP_FBRANCH[$i]}"
+  [[ -f "$file" ]] || { VR_DETAIL="$rel: no such file in ${VP_FREPO[$i]} ($(anfs_display "$tap"))"; return 1; }
+  cur=$(git -C "$tap" symbolic-ref -q --short HEAD 2>/dev/null) || cur=""
+  [[ "$cur" == "$branch" ]] || { VR_DETAIL="$(anfs_display "$tap") is on ${cur:-a detached HEAD}, not $branch"; return 1; }
+  [[ -z "$(git -C "$tap" status --porcelain --untracked-files=no -- "$rel" 2>/dev/null)" ]] ||
+    { VR_DETAIL="$(anfs_display "$file") has changes of its own: commit or stash them"; return 1; }
+  _vr_tarball_sum "$i" || { VR_DETAIL="$REPLY"; return 1; }
+  local sha="$REPLY"
+  new=$(_vr_formula_text "$file" "$VR_TARBALL" "$sha" "$VR_VERSION") || { VR_DETAIL="$REPLY"; return 1; }
+  printf '%s\n' "$new" > "$file.vrm" && mv -f -- "$file.vrm" "$file" || { VR_DETAIL="cannot write $(anfs_display "$file")"; return 1; }
+  if ! git -C "$tap" diff --quiet -- "$rel"; then
+    VR_OUT=$(git -C "$tap" commit --no-verify -q -m "release $VR_NAME $VR_VERSION: $rel" --only -- "$rel" 2>&1) ||
+      { VR_DETAIL="the commit in $(anfs_display "$tap") failed: $VR_OUT"; return 1; }
+  fi
+  VR_OUT=$(git -C "$tap" push --no-verify -q "$remote" "refs/heads/$branch" 2>&1) ||
+    { VR_DETAIL="git -C $(anfs_display "$tap") push $remote $branch failed: ${VR_OUT//$'\n'/ }"; return 1; }
+  VR_DETAIL="${VP_FREPO[$i]} $rel: $VR_TARBALL, sha256 ${sha:0:12}, pushed to $remote $branch"
+}
+
+# What the formula step would do, said (freeze -n, cut -n): the new formula and the commands; the
+# tarball's sum when it can be fetched now, else a placeholder
+_vr_formula_plan() {
+  local i="$1" file sha tap rel line
+  if [[ ! "$VR_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    anfs_item "${VP_NAME[$i]}" "would stop" "formula: $VR_VERSION is a pre-release: a formula is set to releases only"; return 0
+  fi
+  [[ -n "${VP_FDIR[$i]}" ]] || { _vr_missing; anfs_item "${VP_NAME[$i]}" "would stop" "formula: $REPLY"; return 0; }
+  tap="${VP_FDIR[$i]}" rel="${VP_FFILE[$i]}" file="${VP_FDIR[$i]}/${VP_FFILE[$i]}"
+  [[ -f "$file" ]] || { anfs_item "${VP_NAME[$i]}" "would stop" "formula: $rel: no such file in ${VP_FREPO[$i]}"; return 0; }
+  if _vr_tarball_sum "$i" once; then sha="$REPLY"
+  else
+    _vr_tarball_url "$i" "$VR_VERSION" && VR_TARBALL="$REPLY" || { anfs_item "${VP_NAME[$i]}" "would stop" "formula: $REPLY"; return 0; }
+    sha="<the sha256 of $VR_TARBALL, once the tag is pushed>"
+  fi
+  anfs_item "${VP_NAME[$i]}" "would set" "formula: ${VP_FREPO[$i]} $rel ($(anfs_display "$tap")) to $VR_TARBALL"
+  {
+    echo "--- $rel, as it would be:"
+    _vr_formula_text "$file" "$VR_TARBALL" "$sha" "$VR_VERSION" || echo "($REPLY)"
+    echo "--- the commands:"
+    echo "  curl -fsSL '$VR_TARBALL' | shasum -a 256"
+    echo "  git -C $(anfs_display "$tap") commit -m 'release $VR_NAME $VR_VERSION: $rel' --only -- $rel"
+    echo "  git -C $(anfs_display "$tap") push ${VP_FREMOTE[$i]} ${VP_FBRANCH[$i]}"
+  } | sed 's/^/    /' | while IFS= read -r line; do anfs_info "$line"; done
+}
+
 # Run step <step> of part <i> unless it is done; 1 (recorded, and said) when it fails
 _vr_run_step() {
   local i="$1" step="$2" part="${VP_NAME[$1]}"
@@ -223,6 +336,7 @@ _vr_part_steps() {
   echo tag
   echo push
   [[ -z "${VP_SUMS[$i]}" ]] || echo artifacts
+  [[ -z "${VP_FREPO[$i]}" ]] || echo formula
 }
 
 # --- The bump -----------------------------------------------------------------------------------

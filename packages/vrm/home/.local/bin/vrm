@@ -11,8 +11,10 @@
 #   gate     rsm's reconcile of the window (the notes' report definition): blocking findings stop
 #            it (the definition's gate.waits); then the release notes, written in the store
 #   freeze   part by part: the versions, the pins, the notes, the tag, the push, and for a part
-#            that publishes, the wait for its sums file over plain HTTP (publishes.sums).
-#            A failure stops it at that part and step; freeze again resumes there
+#            that publishes, the wait for its sums file over plain HTTP (publishes.sums); for a
+#            part with a formula (formula:), its tag's tarball and sum set in the tap's formula,
+#            committed and pushed. A failure stops it at that part and step; freeze again resumes
+#            there
 #   record   the release's record, a document of the docs store (releases/<release>-<version>.md)
 #            with every step's outcome, where the next release's window starts
 #
@@ -45,7 +47,7 @@ fi
 source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
-for _lib in log.sh cli.sh table.sh detail.sh files.sh config.sh sources.sh resolve.sh definition.sh meta.sh version.sh events.sh; do
+for _lib in log.sh cli.sh table.sh detail.sh files.sh config.sh sources.sh resolve.sh definition.sh meta.sh version.sh events.sh pins.sh; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_lib"
 done
@@ -105,9 +107,10 @@ the gate stops it." \
   "${_VR_STORE_OPTS[@]}"
 cli_cmd freeze "Version, tag and push each part in order; wait for what one publishes
 
-Part by part: versions, pins, notes, tag, push, artifacts (vrm help
-freeze). A failure stops it there, saying the part and the step; freeze
-again resumes at it. -n says the steps left." \
+Part by part: versions, pins, notes, tag, push, artifacts, formula (vrm
+help freeze). A failure stops it there, saying the part and the step;
+freeze again resumes at it. -n says the steps left, and a formula's step
+the formula as it would be and the commands." \
   --arg "release" \
   --opt "-n --dry-run: Say the steps left; do none" \
   "${_VR_STORE_OPTS[@]}"
@@ -132,11 +135,12 @@ anfs_config_declare
 cli_standard
 
 cli_help_epilogue() {
-  echo "Definitions: vrm help releases. Where a part publishes: vrm help publishes."
+  echo "Definitions: vrm help releases. Where a part publishes: vrm help publishes. A tap's formula: vrm help formula."
 }
 
 cli_topic releases "Release definitions: parts, notes, gate, steps"
 cli_topic publishes "publishes.sums: where a part's published sums appear"
+cli_topic formula "formula: the tap formula a part's release sets to its tag's tarball"
 cli_topic freeze "The freeze's steps, and resuming one"
 
 topic_releases() {
@@ -149,7 +153,9 @@ A release is a source definition: releases/<name>/release.yml, data only.
     - {name: spec, repo: acme/spec}
     - {name: daemon, repo: acme/daemon,
        publishes: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
-    - {name: main, repo: acme/main, pins: [packages/acmed/pins.yml]}
+    - {name: main, repo: acme/main, pins: [packages/acmed/pins.yml],
+       formula: {repo: acme/homebrew-tap, file: Formula/acme.rb,
+                 url: "{web}/archive/refs/tags/{tag}.tar.gz"}}
   notes: {report: release-notes, publish: docs/releases/, part: main}
   gate: {waits: blocking}    none, blocking (default) or all
   tag: v{version}            the tags' form (default)
@@ -160,7 +166,9 @@ or remote:) has that address, among the sources, the docs store's repos
 and VRM_CHECKOUTS. branch: defaults to the remote's default.
 publishes.sums: where its tag's build publishes its sums (vrm help
 publishes); a later part's pins: files have the pins whose repo: is this
-part's set to the tag and the published sums. notes: the rsm report
+part's set to the tag and the published sums. formula: the formula in a
+tap repo that the part's tag tarball goes into (vrm help formula). notes:
+the rsm report
 definition the gate runs (default release-notes), where freeze publishes
 it in the notes' part (default the last), as <major>-<minor>.md.
 TOPIC
@@ -189,6 +197,30 @@ and Forgejo: {web}/releases/download/{tag}/SHA256SUMS; GitLab:
 TOPIC
 }
 
+topic_formula() {
+  cat <<'TOPIC'
+A part whose release is installed from a Homebrew tap says which formula
+its release sets, in which tap repo, and where its tag's tarball is:
+
+  - {name: main, repo: acme/main,
+     formula: {repo: acme/homebrew-tap, file: Formula/acme.rb,
+               url: "{web}/archive/refs/tags/{tag}.tar.gz"}}
+
+The tap's checkout is found as a part's is (its origin, or formula.remote:,
+is formula.repo), on its remote's default branch (or formula.branch:).
+After the part's tag is pushed, freeze's formula step fetches url ({web}
+{tag} {version} as publishes.sums fills them) every VRM_WAIT_INTERVAL
+seconds until two fetches in a row give the same sha256, or
+VRM_WAIT_TIMEOUT runs out; then sets the formula's top-level url, sha256
+and (when it has that line) version, commits that file alone in the tap
+and pushes the tap's branch (no tag). A release only: a pre-release
+(X.Y.Z-dev.N) is never set. freeze -n prints the formula as it would be
+and the commands; a stop says why, and freeze again tries again.
+GitHub, Gitea and Forgejo: {web}/archive/refs/tags/{tag}.tar.gz; GitLab:
+{web}/-/archive/{tag}/<name>-{tag}.tar.gz.
+TOPIC
+}
+
 topic_freeze() {
   cat <<'TOPIC'
 Part by part, in the definition's order, the steps each needs:
@@ -204,6 +236,8 @@ Part by part, in the definition's order, the steps each needs:
   push       the branch and the tag to the remote (--no-verify)
   artifacts  a part that publishes: its sums file, once it appears
              (vrm help publishes)
+  formula    a part with a formula: its tag's tarball's url and sum in
+             the tap's formula, committed and pushed (vrm help formula)
 
 Each outcome is recorded as it happens (vrm status). A failed step stops
 the freeze: fix what it says, then vrm freeze again, which skips the steps
@@ -238,7 +272,7 @@ cmd_show() {
   anfs_field tag "$VR_TAG"
   local i items=()
   for i in "${!VP_NAME[@]}"; do
-    items+=("${VP_NAME[$i]} ${VP_REPO[$i]}${VP_SUMS[$i]:+ publishes ${VP_SUMS[$i]}}${VP_PINS[$i]:+ pins ${VP_PINS[$i]}}")
+    items+=("${VP_NAME[$i]} ${VP_REPO[$i]}${VP_SUMS[$i]:+ publishes ${VP_SUMS[$i]}}${VP_PINS[$i]:+ pins ${VP_PINS[$i]}}${VP_FREPO[$i]:+ formula ${VP_FREPO[$i]}:${VP_FFILE[$i]} ${VP_FURL[$i]}}")
   done
   anfs_items parts "${items[@]}"
   anfs_group notes
@@ -351,6 +385,7 @@ _vr_plan() {
         artifacts)
           if _vr_sums_url "$i" "$VC_VERSION"; then anfs_item "${VP_NAME[$i]}" "would wait" "for $REPLY"
           else anfs_item "${VP_NAME[$i]}" "would stop" "artifacts: $REPLY"; fi ;;
+        formula) VR_VERSION="$VC_VERSION" _vr_formula_plan "$i" ;;
       esac
     done < <(_vr_part_steps "$i")
   done
@@ -391,8 +426,20 @@ cmd_cut() {
     anfs_item "${VP_NAME[$i]}" window "${from:+${from:0:7}..}${head:0:7} ${VP_BRANCH[$i]}: $n commits${ahead:+, $ahead not pushed}${behind:+$([[ "$behind" == 0 ]] || echo ", $behind behind ${VP_REMOTE[$i]}")} ($(anfs_display "${VP_DIR[$i]}"))"
     [[ -z "$behind" || "$behind" == 0 ]] || bad+="${bad:+, }${VP_NAME[$i]}"
     to=$(jq -c --arg p "${VP_NAME[$i]}" --arg s "$head" '.[$p] = $s' <<< "$to")
+    local formula=null
+    if [[ -n "${VP_FREPO[$i]}" ]]; then
+      behind=""
+      if git -C "${VP_FDIR[$i]}" rev-parse -q --verify "refs/remotes/${VP_FREMOTE[$i]}/${VP_FBRANCH[$i]}" >/dev/null 2>&1; then
+        behind=$(git -C "${VP_FDIR[$i]}" rev-list --count "${VP_FBRANCH[$i]}..${VP_FREMOTE[$i]}/${VP_FBRANCH[$i]}" 2>/dev/null) || behind=""
+      fi
+      anfs_item "${VP_NAME[$i]}" formula "${VP_FREPO[$i]} ${VP_FFILE[$i]} on ${VP_FBRANCH[$i]}${behind:+$([[ "$behind" == 0 ]] || echo ", $behind behind ${VP_FREMOTE[$i]}")} ($(anfs_display "${VP_FDIR[$i]}"))"
+      [[ -z "$behind" || "$behind" == 0 ]] || bad+="${bad:+, }${VP_NAME[$i]}'s formula (${VP_FREPO[$i]})"
+      formula=$(jq -cn --arg r "${VP_FREPO[$i]}" --arg d "${VP_FDIR[$i]}" --arg rm "${VP_FREMOTE[$i]}" --arg b "${VP_FBRANCH[$i]}" \
+        --arg f "${VP_FFILE[$i]}" '{repo:$r, dir:$d, remote:$rm, branch:$b, file:$f}')
+    fi
     parts=$(jq -c --arg n "${VP_NAME[$i]}" --arg r "${VP_REPO[$i]}" --arg d "${VP_DIR[$i]}" --arg rm "${VP_REMOTE[$i]}" \
-      --arg b "${VP_BRANCH[$i]}" --arg f "$from" --arg h "$head" '. + [{name:$n, repo:$r, dir:$d, remote:$rm, branch:$b, from:$f, cut:$h, head:$h}]' <<< "$parts")
+      --arg b "${VP_BRANCH[$i]}" --arg f "$from" --arg h "$head" --argjson fo "$formula" \
+      '. + [{name:$n, repo:$r, dir:$d, remote:$rm, branch:$b, from:$f, cut:$h, head:$h} + (if $fo == null then {} else {formula:$fo} end)]' <<< "$parts")
   done
   [[ -z "$bad" ]] || anfs_fail_next 1 "git pull" "$bad: behind the remote (as last fetched): bring the branch up to date, then cut"
   if $dry; then
@@ -477,7 +524,10 @@ cmd_freeze() {
     for i in "${!VP_NAME[@]}"; do
       while IFS= read -r s; do
         if _vr_step_done freeze "${VP_NAME[$i]}" "$s"; then anfs_item "${VP_NAME[$i]}" done "$s"
-        else anfs_item "${VP_NAME[$i]}" pending "$s"; fi
+        else
+          anfs_item "${VP_NAME[$i]}" pending "$s"
+          [[ "$s" != formula ]] || _vr_formula_plan "$i"
+        fi
       done < <(_vr_part_steps "$i")
     done
     return 0

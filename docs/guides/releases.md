@@ -25,7 +25,7 @@ The full reference is vrm's [README](../../packages/vrm/README.md).
 flowchart LR
   DEF["releases/NAME/release.yml"] --> CUT["vrm cut<br/>the window, the version"]
   CUT --> GATE["vrm gate<br/>rsm checks the window"]
-  GATE --> FREEZE["vrm freeze<br/>each part: versions, pins,<br/>notes, tag, push, artifacts"]
+  GATE --> FREEZE["vrm freeze<br/>each part: versions, pins,<br/>notes, tag, push, artifacts,<br/>formula"]
   FREEZE --> REC["vrm record<br/>the record in the store"]
 ```
 
@@ -75,6 +75,13 @@ A part that publishes something is built by its tag, somewhere vrm does not know
 `{web}/releases/download/{tag}/SHA256SUMS` (`{web}` is the part's web address, from its remote).
 vrm waits until that file appears, then pins its sums in the parts after it (`vrm help
 publishes`).
+
+A part people install with Homebrew can have its release set the formula in your tap. Its
+`formula: {repo: you/homebrew-tap, file: Formula/main.rb, url: "{web}/archive/refs/tags/{tag}.tar.gz"}`
+says which formula, in which tap repo, and where the tag's tarball is. Once the part's tag is
+pushed, vrm fetches the tarball and takes its sha256, sets the formula's `url` and `sha256`, then
+commits and pushes the tap. Only releases do this, never a pre-release. `vrm freeze <name> -n`
+prints the formula as it would be (`vrm help formula`).
 
 ## 4. Between releases
 

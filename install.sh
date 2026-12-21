@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# anfs install script: the dependencies, the anfs formula, then `anfs setup`
+# anfs install script: Homebrew, the anfs formula (which brings what anfs runs on), then
+# `anfs setup`
 #
 # BOOTSTRAP SET: this runs under whatever bash started it, which on a vanilla Mac is 3.2, before
 # Homebrew's bash exists. It and the libraries it sources (PPM_BOOTSTRAP_LIBS, ANFS_BOOTSTRAP_LIBS)
@@ -13,17 +14,18 @@
 #      macOS: Xcode Command Line Tools), asking for sudo only when something is missing
 #   3. Installs Homebrew if the machine has none (this user becomes its owner), or uses
 #      the existing installation without writing to it when another user owns it
-#   4. Installs the base tools from Homebrew: yq, mise (and bash on macOS)
-#   5. Installs anfs itself, the formula: brew install anfs-io/tap/anfs (the anfs command, the
-#      library every tool shares and the package installer, ppm: core's distro/). --tap <path>
-#      taps a local checkout of the tap instead (a test machine's, unpushed work)
-#   6. Runs `anfs setup` (anfs help setup): the source core at the formula's release, its base
+#   4. Installs anfs itself, the formula: brew install anfs-io/tap/anfs (the anfs command, the
+#      library every tool shares and the package installer, ppm: core's distro/). The formula
+#      declares what anfs runs on (yq, jq, mise, and bash on macOS), so Homebrew installs those
+#      with it. --tap <path> taps a local checkout of the tap instead (a test machine's,
+#      unpushed work)
+#   5. Runs `anfs setup` (anfs help setup): the source core at the formula's release, its base
 #      packages, your repo (--repo), the other sources, the toolkit (anfs install system), then
 #      any packages named
-#   7. Writes nothing into your shell's config (~/.zshrc, ~/.bashrc, ~/.profile: they are yours).
+#   6. Writes nothing into your shell's config (~/.zshrc, ~/.bashrc, ~/.profile: they are yours).
 #      anfs setup prints the one optional line, eval "$(anfs shell init <shell>)"
 #
-# FILES CREATED: Homebrew's (the formulas), ~/.local/state/anfs/bootstrap (what this found and
+# FILES CREATED: Homebrew's (the anfs formula and its dependencies), ~/.local/state/anfs/bootstrap (what this found and
 # added, for anfs implode --all); the rest is anfs setup's (anfs help setup)
 #
 # EXTERNAL FETCHES:
@@ -121,16 +123,6 @@ source_libs() {
 }
 
 
-# Homebrew base tools that ppm itself needs before it can run
-base_formulas() {
-  if [[ "$(os)" == "macos" ]]; then
-    echo "yq mise bash"
-  else
-    echo "yq mise"
-  fi
-}
-
-
 # Homebrew's prerequisites per Linux distro family (docs.brew.sh/Homebrew-on-Linux#requirements):
 # a compiler toolchain, procps, curl, file and git. For Fedora these are individual packages (the
 # equivalents of Debian's build-essential) rather than the development-tools group, so each one
@@ -224,8 +216,8 @@ brew_prefix_ask() {
   echo "Installing Homebrew needs sudo; ask an admin to create the Homebrew prefix for $user: sudo mkdir -p $p && sudo chown -R $user ${p%/*} (then run this again)"
 }
 
-# Install Homebrew if needed, load its environment, and make sure the base tools are present.
-# Only the owner of the installation installs anything; other users are told what to ask for.
+# Install Homebrew if needed and load its environment. What anfs runs on comes with the formula
+# (its depends_on), not from here.
 setup_brew() {
   local prefix
   prefix=$(brew_prefix)
@@ -245,26 +237,10 @@ setup_brew() {
   fi
 
   brew_env
-
-  local missing
-  missing=$(brew_missing $(base_formulas) | tr '\n' ' ')
-  missing="${missing%% }"; missing="${missing## }"
-  [[ -z "$missing" ]] && return 0
-
-  if brew_is_owner; then
-    info "Installing base tools: $missing"
-    brew install $missing </dev/null
-    bootstrap_add formulas $missing
-  else
-    local owner
-    owner=$(brew_owner)
-    die "Homebrew at $prefix is owned by $owner and is missing: $missing
-       Ask $owner to run: brew install $missing"
-  fi
 }
 
 
-# The formula: tapped (a local checkout with --tap), installed, recorded
+# The formula: tapped (a local checkout with --tap), installed with its dependencies, recorded
 install_anfs() {
   local tap="$1"
   command -v brew >/dev/null 2>&1 || die "Homebrew is needed to install anfs (drop --skip-deps)"
@@ -341,7 +317,6 @@ BANNER
   else
     setup_prereqs
     setup_brew
-    command -v yq >/dev/null 2>&1 || die "anfs needs yq on PATH after setup; check the Homebrew install above"
   fi
   install_anfs "$tap"
   hash -r
