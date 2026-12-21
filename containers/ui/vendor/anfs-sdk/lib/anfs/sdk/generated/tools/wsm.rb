@@ -43,6 +43,7 @@ module Anfs
         # The spaces the sources define, and the state of each installed one
         #
         # Method wsm.list (wsm list; aliases: ls). Grant: read. Package: core/wsm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
@@ -113,6 +114,7 @@ module Anfs
         # written. Its stores and its guard are not wsm's (stores:, guard:)
         #
         # Method wsm.show (wsm show). Grant: read. Package: core/wsm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param space [String, Numeric] (required; the argument space)
@@ -139,6 +141,7 @@ module Anfs
         # prefix ending in / (source/, source/path/); none is the space at .
         #
         # Method wsm.install (wsm install). Grant: write. Package: core/wsm.
+        # Experimental: it may change or go in any release.
         #
         # @param dry_run [Boolean] Say what would be done
         # @param force [Boolean] Move what is in the way aside ($WSM_STATE_HOME/backup) and link
@@ -166,6 +169,7 @@ module Anfs
         # Unlink installed spaces; clones and your files stay
         #
         # Method wsm.remove (wsm remove; aliases: rm). Grant: write. Package: core/wsm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask before unlinking
         # @param space [String, Numeric, Array<String, Numeric>] (required; the argument space...)
@@ -190,6 +194,7 @@ module Anfs
         # where you are. Installed too when the space around it is
         #
         # Method wsm.new (wsm new). Grant: write. Package: core/wsm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param space [String, Numeric] (required; the argument space)
@@ -211,6 +216,7 @@ module Anfs
         # Move files from the spaces tree into the source and link them back
         #
         # Method wsm.add (wsm add). Grant: write. Package: core/wsm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param file [String, Numeric, Array<String, Numeric>] (required; the argument file...)
@@ -232,6 +238,7 @@ module Anfs
         # Change to an installed space (requires the wsm shell function)
         #
         # Method wsm.cd (wsm cd). Grant: write. Package: core/wsm.
+        # Experimental: it may change or go in any release.
         #
         # @param source [Boolean] Its directory in the source
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -256,6 +263,7 @@ module Anfs
         # Print that path; no QUERY means the installed space containing .
         #
         # Method wsm.path (wsm path). Grant: read. Package: core/wsm.
+        # Experimental: it may change or go in any release.
         #
         # @param source [Boolean] Its directory in the source
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -284,6 +292,7 @@ module Anfs
         # (STATUS ok, no id, invalid id, duplicate id; with --new kept, new, not written)
         #
         # Method wsm.id (wsm id). Grant: write. Package: core/wsm.
+        # Experimental: it may change or go in any release.
         #
         # @param new [Boolean] Write an id into each space SPEC names that has none (never changes one); an
         #   installed one's coordinator policy is recorded too
@@ -335,6 +344,7 @@ module Anfs
         # committed. A space already in the new shape is left as it is
         #
         # Method wsm.migrate (wsm migrate). Grant: write. Package: core/wsm.
+        # Experimental: it may change or go in any release.
         #
         # @param dry_run [Boolean] Print each file's diff, write nothing
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -366,6 +376,7 @@ module Anfs
         # an error
         #
         # Method wsm.validate (wsm validate). Grant: read. Package: core/wsm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
@@ -421,6 +432,7 @@ module Anfs
         # --hook form's events; 3 --max passed
         #
         # Method wsm.listen (wsm listen). Grant: write. Package: core/wsm.
+        # Experimental: it may change or go in any release.
         #
         # @param claim [String, Numeric] The claim id lease claim printed (ID)
         # @param type [String, Numeric, Array<String, Numeric>] Wake on these types (repeatable; default: the
@@ -466,6 +478,7 @@ module Anfs
         # pushed): replayed when it replays exactly, else copied in one commit naming the origin
         #
         # Method wsm.move (wsm move). Grant: write. Package: core/wsm.
+        # Experimental: it may change or go in any release.
         #
         # @param force [Boolean] Despite other uncommitted changes, dependents it breaks, stacks naming it
         # @param dry_run [Boolean] Print the checks, the commits to replay and the steps; change nothing
@@ -500,6 +513,7 @@ module Anfs
           # Its URL is --json only (or --columns=repository,url).
           #
           # Method wsm.repo.list (wsm repo list; aliases: ls). Grant: read. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param repository [String, Array<String>] Only the rows whose repository matches: globs
@@ -559,6 +573,7 @@ module Anfs
           # the one REPOSITORY (as repo list names it); nothing is linked, nothing is pulled
           #
           # Method wsm.repo.install (wsm repo install). Grant: write. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be done
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -586,6 +601,7 @@ module Anfs
           # space.yml is the source's and is not edited
           #
           # Method wsm.repo.ssh (wsm repo ssh). Grant: write. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param spec [String, Numeric] (the argument [spec])
@@ -614,6 +630,7 @@ module Anfs
           # committed the version bumps) is pushed once more, once
           #
           # Method wsm.repo.push (wsm repo push). Grant: write. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every repository ahead of its upstream
           # @param dry_run [Boolean] Say what would be pushed: the branch, its upstream, the commits
@@ -674,6 +691,7 @@ module Anfs
           # invalid id, duplicate id, not cloned
           #
           # Method wsm.repo.id (wsm repo id). Grant: write. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param new [Boolean] Write an id into each clone named that has none (never changes one), to commit
           #   there
@@ -727,6 +745,7 @@ module Anfs
           # which a reader walks the tree up
           #
           # Method wsm.role.list (wsm role list; aliases: ls). Grant: read. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
@@ -777,6 +796,7 @@ module Anfs
           # (--json: space, role, repository, from, dir). 1 when nothing does
           #
           # Method wsm.role.show (wsm role show). Grant: read. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param role [String, Numeric] (required; the argument role)
@@ -804,6 +824,7 @@ module Anfs
           # Each skill an installed space declares, and its state there
           #
           # Method wsm.skill.list (wsm skill list; aliases: ls). Grant: read. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param skill [String, Array<String>] Only the rows whose skill matches: globs (--skill=GLOBS)
@@ -851,6 +872,7 @@ module Anfs
           # to with that one's state, and its SKILL.md as written
           #
           # Method wsm.skill.show (wsm skill show). Grant: read. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param skill [String, Numeric] (required; the argument skill)
@@ -875,6 +897,7 @@ module Anfs
           # directories, for every detected agent (wsm install does this too)
           #
           # Method wsm.skill.install (wsm skill install). Grant: write. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be done
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -902,6 +925,7 @@ module Anfs
           # (<space id>/<name>); skills it does not declare stay
           #
           # Method wsm.skill.remove (wsm skill remove; aliases: rm). Grant: write. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before removing
           # @param spec [String, Numeric, Array<String, Numeric>] (required; the argument spec...)
@@ -939,6 +963,7 @@ module Anfs
           # failed, refused and denied are error, the rest info
           #
           # Method wsm.events.list (wsm events list; aliases: ls). Grant: read. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param since [String, Numeric] Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)
           #   (WHEN)
@@ -1024,6 +1049,7 @@ module Anfs
           # HOLDER STATUS SINCE RENEWED. STATUS is listening, working, expired, dead or free
           #
           # Method wsm.lease.list (wsm lease list; aliases: ls). Grant: read. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
@@ -1106,6 +1132,7 @@ module Anfs
           # and status); exit 0 when the lease is live, 1 when it is free, expired or dead
           #
           # Method wsm.lease.holder (wsm lease holder). Grant: write. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param space [String, Numeric] The space SPEC names instead of the one at . (SPEC)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1135,6 +1162,7 @@ module Anfs
           # renews it
           #
           # Method wsm.lease.claim (wsm lease claim). Grant: write. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param session [String, Numeric] The holder's session (default: pid:<pid>) (ID)
           # @param pid [String, Numeric] The process whose life is the lease's (default: the caller's, wsm's
@@ -1175,6 +1203,7 @@ module Anfs
           # holder's
           #
           # Method wsm.lease.renew (wsm lease renew). Grant: write. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param claim [String, Numeric] The claim id claim printed (ID)
           # @param working [Boolean] Busy, no listener: the longer TTL
@@ -1205,6 +1234,7 @@ module Anfs
           # when the claim had already lost the lease
           #
           # Method wsm.lease.release (wsm lease release). Grant: write. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param claim [String, Numeric] The claim id claim printed (ID)
           # @param reason [String, Numeric] explicit (default), session-end or clear (REASON)
@@ -1238,6 +1268,7 @@ module Anfs
           # default)
           #
           # Method wsm.config.list (wsm config list; aliases: ls). Grant: read. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param export [Boolean] As export lines for eval (what is from the environment left out)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1284,6 +1315,7 @@ module Anfs
           # Print a setting's value; exit 1 when it has none
           #
           # Method wsm.config.get (wsm config get). Grant: write. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric] (required; the argument setting)
@@ -1305,6 +1337,7 @@ module Anfs
           # Set settings in wsm.local.env (NAME=VALUE)
           #
           # Method wsm.config.set (wsm config set). Grant: write. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
@@ -1326,6 +1359,7 @@ module Anfs
           # Take settings out of wsm.local.env
           #
           # Method wsm.config.unset (wsm config unset). Grant: write. Package: core/wsm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)

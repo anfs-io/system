@@ -37,6 +37,7 @@ module Anfs
         # With --media and no image: a blank machine
         #
         # Method pmm.run (pmm run). Grant: write. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param name [String, Numeric] Its name (NAME)
         # @param rm [Boolean] Remove it when it is shut down
@@ -110,6 +111,7 @@ module Anfs
         # says otherwise
         #
         # Method pmm.up (pmm up). Grant: write. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param console [Boolean] Attach to its console
         # @param gui [Boolean] Give it a screen: a window, or VNC on 127.0.0.1 where the host has none
@@ -155,6 +157,7 @@ module Anfs
         # Shut machines down (guest poweroff, then QMP, then kill)
         #
         # Method pmm.down (pmm down; aliases: stop). Grant: write. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param machine [String, Numeric, Array<String, Numeric>] (the argument [machine...])
@@ -176,6 +179,7 @@ module Anfs
         # Run a running machine's provision: steps again
         #
         # Method pmm.provision (pmm provision). Grant: write. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param machine [String, Numeric, Array<String, Numeric>] (the argument [machine...])
@@ -201,6 +205,7 @@ module Anfs
         # ssh
         #
         # Method pmm.shell (pmm shell; aliases: ssh). Grant: write. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param user [String, Numeric] As that user (USER)
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -235,6 +240,7 @@ module Anfs
         # shell line: exec <machine> -- sh -c '...')
         #
         # Method pmm.exec (pmm exec). Grant: write. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param user [String, Numeric] As that user (USER)
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -270,6 +276,7 @@ module Anfs
         # printed). Not the guest's journal: pmm exec <machine> -- journalctl
         #
         # Method pmm.logs (pmm logs). Grant: read, write with follow. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param follow [Boolean] Keep following
         # @param lines [String, Numeric] The last N lines (N)
@@ -303,6 +310,7 @@ module Anfs
         # own; -a, every one
         #
         # Method pmm.ps (pmm ps). Grant: write. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Every machine, in a project too
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -362,6 +370,7 @@ module Anfs
         # under the project's old name, which its pmm up adopts
         #
         # Method pmm.list (pmm list; aliases: ls). Grant: read. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Every machine, in a project too
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -411,6 +420,7 @@ module Anfs
         # Settings, the build it is on, snapshots
         #
         # Method pmm.show (pmm show). Grant: read. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param machine [String, Numeric] (required; the argument machine)
@@ -441,6 +451,7 @@ module Anfs
         # again in depends_on order
         #
         # Method pmm.reset (pmm reset). Grant: write. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask before replacing its disk
         # @param all [Boolean] Every machine of the project, from the snapshot named
@@ -468,6 +479,7 @@ module Anfs
         # Stop and delete machines and their snapshots; a definition is kept
         #
         # Method pmm.remove (pmm remove; aliases: rm). Grant: write. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask before deleting
         # @param machine [String, Numeric, Array<String, Numeric>] (required; the argument machine...)
@@ -489,6 +501,7 @@ module Anfs
         # Print the definition directory
         #
         # Method pmm.path (pmm path). Grant: read. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param machine [String, Numeric] (required; the argument machine)
@@ -510,6 +523,7 @@ module Anfs
         # Change to a machine definition (requires the pmm shell function)
         #
         # Method pmm.cd (pmm cd). Grant: write. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param machine [String, Numeric] (the argument [machine])
@@ -534,6 +548,7 @@ module Anfs
         # its machines); up runs it first
         #
         # Method pmm.validate (pmm validate). Grant: read. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param machine [String, Numeric, Array<String, Numeric>] (the argument [machine...])
@@ -555,6 +570,7 @@ module Anfs
         # Write a starter pmm.yml here: one machine, the other keys commented
         #
         # Method pmm.init (pmm init). Grant: write. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param name [String, Numeric] The machine's name (default: the image's) (NAME)
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -584,6 +600,7 @@ module Anfs
         # only validates
         #
         # Method pmm.install (pmm install). Grant: write. Package: core/pmm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask before installing a whole source/
         # @param machine_spec [String, Numeric, Array<String, Numeric>] (required; the argument
@@ -611,6 +628,7 @@ module Anfs
           # MISSING, which of its machines have each snapshot and which do not
           #
           # Method pmm.snapshot.list (pmm snapshot list; aliases: ls). Grant: read. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] The project's machines (pmm.yml)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -655,6 +673,7 @@ module Anfs
           # and started again in depends_on order
           #
           # Method pmm.snapshot.create (pmm snapshot create). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before replacing a snapshot of that name
           # @param all [Boolean] Every machine of the project; the one argument is the snapshot's name
@@ -685,6 +704,7 @@ module Anfs
           # Delete a snapshot
           #
           # Method pmm.snapshot.remove (pmm snapshot remove; aliases: rm). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before deleting
           # @param machine [String, Numeric] (required; the argument machine)
@@ -715,6 +735,7 @@ module Anfs
           # BACKEND, USER, SSHKEY and TESTED are --columns or --json only.
           #
           # Method pmm.image.list (pmm image list; aliases: ls). Grant: read. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param image [String, Array<String>] Only the rows whose image matches: globs (--image=GLOBS)
@@ -777,6 +798,7 @@ module Anfs
           # Definition, its from: chain, every file a build reads, and its builds
           #
           # Method pmm.image.show (pmm image show). Grant: read. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param image [String, Numeric] (required; the argument image)
@@ -801,6 +823,7 @@ module Anfs
           # a copy of one to change, which is how a root image is started (--copy)
           #
           # Method pmm.image.new (pmm image new). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param from [String, Numeric] Built on that image (IMAGE)
           # @param copy [String, Numeric] A copy of that image's directory (IMAGE)
@@ -831,6 +854,7 @@ module Anfs
           # Build an image (and its from: parents) unless the build is current
           #
           # Method pmm.image.build (pmm image build). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param force [Boolean] Rebuild
           # @param verbose [Boolean] Show the steps' output
@@ -867,6 +891,7 @@ module Anfs
           # Boot a throwaway copy of the build and run the image's test.sh
           #
           # Method pmm.image.test (pmm image test). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param arch [String, Numeric] Of that architecture (ARCH)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -891,6 +916,7 @@ module Anfs
           # Write the build as one standalone qcow2 and its manifest
           #
           # Method pmm.image.export (pmm image export). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param compress [Boolean] Compressed
           # @param output [String, Numeric] There (default: $PMM_DATA_HOME/exports/<image>-<arch>-<key>.qcow2)
@@ -928,6 +954,7 @@ module Anfs
           # build here
           #
           # Method pmm.image.import (pmm image import). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param force [Boolean] Import it though the definition here differs: stale, built again at a
           #   machine's up
@@ -977,6 +1004,7 @@ module Anfs
           # later transports
           #
           # Method pmm.image.push (pmm image push). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what it would do; change nothing
           # @param arch [String, Numeric] Of that architecture (ARCH)
@@ -1010,6 +1038,7 @@ module Anfs
           # resumable, compressed) and import it
           #
           # Method pmm.image.pull (pmm image pull). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what it would do; change nothing
           # @param arch [String, Numeric] Of that architecture (ARCH)
@@ -1040,6 +1069,7 @@ module Anfs
           # Delete every build of the image; the definition is kept
           #
           # Method pmm.image.remove (pmm image remove; aliases: rm). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before deleting
           # @param force [Boolean] Even if other builds or machines are on it
@@ -1064,6 +1094,7 @@ module Anfs
           # Delete superseded builds nothing is on
           #
           # Method pmm.image.prune (pmm image prune). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before deleting
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1082,6 +1113,7 @@ module Anfs
           # Print the definition directory
           #
           # Method pmm.image.path (pmm image path). Grant: read. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param disk [Boolean] The built disk instead
           # @param arch [String, Numeric] Of that architecture (ARCH)
@@ -1109,6 +1141,7 @@ module Anfs
           # Change to an image definition (requires the pmm shell function)
           #
           # Method pmm.image.cd (pmm image cd). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param image [String, Numeric] (the argument [image])
@@ -1130,6 +1163,7 @@ module Anfs
           # Check definitions (all if none given); build runs it first
           #
           # Method pmm.image.validate (pmm image validate). Grant: read. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param image [String, Numeric, Array<String, Numeric>] (the argument [image...])
@@ -1154,6 +1188,7 @@ module Anfs
           # Networks: NETWORK STATUS KIND SUBNET MACHINES
           #
           # Method pmm.network.list (pmm network list; aliases: ls). Grant: read. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param network [String, Array<String>] Only the rows whose network matches: globs (--network=GLOBS)
@@ -1198,6 +1233,7 @@ module Anfs
           # Make a network now; recorded with pmm's data, not in networks.yml
           #
           # Method pmm.network.create (pmm network create). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param kind [String, Numeric] nat, isolated or bridged (KIND)
           # @param subnet [String, Numeric] For nat and isolated: 10.20.0.0/24 (CIDR)
@@ -1231,6 +1267,7 @@ module Anfs
           # Settings, bridge, addresses, the machines on it
           #
           # Method pmm.network.show (pmm network show). Grant: read. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param network [String, Numeric] (required; the argument network)
@@ -1253,6 +1290,7 @@ module Anfs
           # Print the file a host's networks are in (networks.yml)
           #
           # Method pmm.network.path (pmm network path). Grant: read. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param network [String, Numeric] (required; the argument network)
@@ -1277,6 +1315,7 @@ module Anfs
           # networks are made with it; a project's own with its machines
           #
           # Method pmm.network.install (pmm network install). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param network [String, Numeric, Array<String, Numeric>] (required; the argument network...)
@@ -1301,6 +1340,7 @@ module Anfs
           # is kept
           #
           # Method pmm.network.remove (pmm network remove; aliases: rm). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before taking them away
           # @param network [String, Numeric, Array<String, Numeric>] (required; the argument network...)
@@ -1328,6 +1368,7 @@ module Anfs
           # default)
           #
           # Method pmm.config.list (pmm config list; aliases: ls). Grant: read. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param export [Boolean] As export lines for eval (what is from the environment left out)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1374,6 +1415,7 @@ module Anfs
           # Print a setting's value; exit 1 when it has none
           #
           # Method pmm.config.get (pmm config get). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric] (required; the argument setting)
@@ -1395,6 +1437,7 @@ module Anfs
           # Set settings in pmm.local.env (NAME=VALUE)
           #
           # Method pmm.config.set (pmm config set). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
@@ -1416,6 +1459,7 @@ module Anfs
           # Take settings out of pmm.local.env
           #
           # Method pmm.config.unset (pmm config unset). Grant: write. Package: core/pmm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)

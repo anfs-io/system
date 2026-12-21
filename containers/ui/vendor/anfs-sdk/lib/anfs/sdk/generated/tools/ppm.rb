@@ -41,6 +41,7 @@ module Anfs
         # sources have that is not installed. --json is every package, always.
         #
         # Method ppm.list (ppm list; aliases: ls). Grant: read. Package: core/ppm.
+        # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Every package the sources have, installed or not
         # @param meta [String, Numeric] Only packages declaring meta.KEY (dotted), with its value (VALUE)
@@ -106,6 +107,7 @@ module Anfs
         # Install packages and their dependencies
         #
         # Method ppm.install (ppm install). Grant: write. Package: core/ppm.
+        # Experimental: it may change or go in any release.
         #
         # @param config [Boolean] Config only: no hooks, no declared software
         # @param force [Boolean] Replace conflicting files
@@ -160,6 +162,7 @@ module Anfs
         # --json is one object, {packages, software}.
         #
         # Method ppm.upgrade (ppm upgrade). Grant: write. Package: core/ppm.
+        # Experimental: it may change or go in any release.
         #
         # @param dry_run [Boolean] Print what waits (ppm list, ppm software list); change nothing
         # @param greedy [Boolean] Casks that update themselves too (brew's --greedy)
@@ -195,6 +198,7 @@ module Anfs
         # depend on is refused, naming them. -f removes it anyway.
         #
         # Method ppm.remove (ppm remove; aliases: rm). Grant: write. Package: core/ppm.
+        # Experimental: it may change or go in any release.
         #
         # @param force [Boolean] Even when others ask for it or depend on it, or its pre_remove hook objects
         # @param by [String, Numeric] Who lets go: the label install recorded (default manual) (CLAIM)
@@ -222,6 +226,7 @@ module Anfs
         # Remove the packages nobody asks for any more
         #
         # Method ppm.prune (ppm prune). Grant: write. Package: core/ppm.
+        # Experimental: it may change or go in any release.
         #
         # @param dry_run [Boolean] Print what would be removed; change nothing
         # @param yes [Boolean] Do not ask before removing them
@@ -243,6 +248,7 @@ module Anfs
         # A package: layers, dependencies, what is installed
         #
         # Method ppm.show (ppm show). Grant: read. Package: core/ppm.
+        # Experimental: it may change or go in any release.
         #
         # @param files [Boolean] Its files too: what is linked, and the package's home/
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -277,6 +283,7 @@ module Anfs
         # summary; --json is every path. Exit 1 when any is not ok.
         #
         # Method ppm.check (ppm check). Grant: write. Package: core/ppm.
+        # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Every path, the ok ones too
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -323,6 +330,7 @@ module Anfs
         # A package's dependency tree
         #
         # Method ppm.deps (ppm deps). Grant: write. Package: core/ppm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param package [String, Numeric, Array<String, Numeric>] (required; the argument package...)
@@ -344,6 +352,7 @@ module Anfs
         # Print a package's directory
         #
         # Method ppm.path (ppm path). Grant: read. Package: core/ppm.
+        # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Say every layer that has it (stderr)
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -368,6 +377,7 @@ module Anfs
         # Change to a package directory (requires the ppm shell function)
         #
         # Method ppm.cd (ppm cd). Grant: write. Package: core/ppm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param package [String, Numeric] (the argument [package])
@@ -392,6 +402,7 @@ module Anfs
         # pushed): replayed when it replays exactly, else copied in one commit naming the origin
         #
         # Method ppm.move (ppm move). Grant: write. Package: core/ppm.
+        # Experimental: it may change or go in any release.
         #
         # @param force [Boolean] Despite other uncommitted changes, dependents it breaks, stacks naming it
         # @param dry_run [Boolean] Print the checks, the commits to replay and the steps; change nothing
@@ -432,6 +443,7 @@ module Anfs
           # update. --json has by_ppm: true when ppm installed it.
           #
           # Method ppm.software.list (ppm software list; aliases: ls). Grant: read. Package: core/ppm.
+          # Experimental: it may change or go in any release.
           #
           # @param greedy [Boolean] Casks that update themselves count too (brew's --greedy)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -490,6 +502,7 @@ module Anfs
           # Each category, with its number of packages
           #
           # Method ppm.category.list (ppm category list; aliases: ls). Grant: read. Package: core/ppm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param category [String, Array<String>] Only the rows whose category matches: globs
@@ -529,6 +542,7 @@ module Anfs
           # Move files no package owns into <repo/package> and stow them
           #
           # Method ppm.file.add (ppm file add). Grant: write. Package: core/ppm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param target [String, Numeric] (required; the argument target)
@@ -553,6 +567,7 @@ module Anfs
           # Copy stowed files into your repo and stow them from there
           #
           # Method ppm.file.claim (ppm file claim). Grant: write. Package: core/ppm.
+          # Experimental: it may change or go in any release.
           #
           # @param repo [String, Numeric] Into that repo (default: your user source) (REPO)
           # @param package [String, Numeric] Into that package (repo/package names both) (PACKAGE)
@@ -580,6 +595,7 @@ module Anfs
           # Remove claimed files and restore the original links
           #
           # Method ppm.file.reset (ppm file reset). Grant: write. Package: core/ppm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before deleting the claimed copies
           # @param file [String, Numeric, Array<String, Numeric>] (required; the argument file...)
@@ -601,6 +617,7 @@ module Anfs
           # Detach files from ppm; keep a local copy stow will not touch
           #
           # Method ppm.file.protect (ppm file protect). Grant: write. Package: core/ppm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param file [String, Numeric, Array<String, Numeric>] (required; the argument file...)
@@ -622,6 +639,7 @@ module Anfs
           # Let ppm manage the files again
           #
           # Method ppm.file.unprotect (ppm file unprotect). Grant: write. Package: core/ppm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param file [String, Numeric, Array<String, Numeric>] (required; the argument file...)
@@ -649,6 +667,7 @@ module Anfs
           # default)
           #
           # Method ppm.config.list (ppm config list; aliases: ls). Grant: read. Package: core/ppm.
+          # Experimental: it may change or go in any release.
           #
           # @param export [Boolean] As export lines for eval (what is from the environment left out)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -695,6 +714,7 @@ module Anfs
           # Print a setting's value; exit 1 when it has none
           #
           # Method ppm.config.get (ppm config get). Grant: write. Package: core/ppm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric] (required; the argument setting)
@@ -716,6 +736,7 @@ module Anfs
           # Set settings in ppm.local.env (NAME=VALUE)
           #
           # Method ppm.config.set (ppm config set). Grant: write. Package: core/ppm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
@@ -737,6 +758,7 @@ module Anfs
           # Take settings out of ppm.local.env
           #
           # Method ppm.config.unset (ppm config unset). Grant: write. Package: core/ppm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)

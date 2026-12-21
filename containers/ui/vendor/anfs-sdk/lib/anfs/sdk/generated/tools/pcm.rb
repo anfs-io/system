@@ -37,6 +37,7 @@ module Anfs
         # -a, the catalog too. What runs is pcm ps
         #
         # Method pcm.list (pcm list; aliases: ls). Grant: read. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] The catalog too, in a project
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -105,6 +106,7 @@ module Anfs
         # containers, ports and mounts (declared ones when nothing is created)
         #
         # Method pcm.show (pcm show). Grant: read. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param service [String, Numeric] (required; the argument service)
@@ -129,6 +131,7 @@ module Anfs
         # Print the definition directory
         #
         # Method pcm.path (pcm path). Grant: read. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param service [String, Numeric] (required; the argument service)
@@ -150,6 +153,7 @@ module Anfs
         # Change to a service definition (requires the pcm shell function)
         #
         # Method pcm.cd (pcm cd). Grant: write. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param service [String, Numeric] (the argument [service])
@@ -174,6 +178,7 @@ module Anfs
         # source defines (`anfs install` uses this)
         #
         # Method pcm.install (pcm install). Grant: write. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask before installing a whole source/
         # @param service_spec [String, Numeric, Array<String, Numeric>] (required; the argument
@@ -202,6 +207,7 @@ module Anfs
         # compose
         #
         # Method pcm.up (pcm up). Grant: write. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param service [String, Numeric, Array<String, Numeric>] (the argument [service...])
@@ -233,6 +239,7 @@ module Anfs
         # run's log; -v shows it. Other options go on to podman compose build
         #
         # Method pcm.build (pcm build). Grant: write. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param service [String, Numeric, Array<String, Numeric>] (the argument [service...])
@@ -260,6 +267,7 @@ module Anfs
         # project, none named is the project; other options go on to podman compose
         #
         # Method pcm.down (pcm down; aliases: stop). Grant: write. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param force [Boolean] Stop the dependents first
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -293,6 +301,7 @@ module Anfs
         # The definition is kept.
         #
         # Method pcm.remove (pcm remove; aliases: rm). Grant: write. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask before deleting
         # @param force [Boolean] Stop running dependents
@@ -322,6 +331,7 @@ module Anfs
         # Prints the hook's KEY=VALUE lines (secrets: never logged); --json, an object
         #
         # Method pcm.bind (pcm bind). Grant: write. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param as [String, Numeric] PCM_DEPENDENT, who it is for (default: external) (NAME)
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -353,6 +363,7 @@ module Anfs
         # it bound is left in place, exit 1)
         #
         # Method pcm.unbind (pcm unbind). Grant: write. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param as [String, Numeric] PCM_DEPENDENT, who it was for (default: external) (NAME)
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -386,6 +397,7 @@ module Anfs
         # pcm list; podman's own view is podman ps --filter label=io.pcm.id
         #
         # Method pcm.ps (pcm ps). Grant: write. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Every container, in a project too
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -445,6 +457,7 @@ module Anfs
         # Run a command in a running service's container: <service> -- <cmd>...
         #
         # Method pcm.exec (pcm exec). Grant: write. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param user [String, Numeric] As that user (USER)
         # @param service [String, Numeric] In that compose service (NAME)
@@ -482,6 +495,7 @@ module Anfs
         # options, or any after --, go on to compose logs
         #
         # Method pcm.logs (pcm logs). Grant: read, write with follow. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param follow [Boolean] Keep following
         # @param tail [String, Numeric] The last N lines of each (N)
@@ -523,6 +537,7 @@ module Anfs
         # does. For a stock image, plain podman run --rm <image> is the tool
         #
         # Method pcm.run (pcm run). Grant: write. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param keep [Boolean] Keep the container when it exits
         # @param user [String, Numeric] As that user (USER)
@@ -562,6 +577,7 @@ module Anfs
         # with -- <cmd>... it is exec
         #
         # Method pcm.shell (pcm shell). Grant: write. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param user [String, Numeric] As that user (USER)
         # @param service [String, Numeric] In that compose service (NAME)
@@ -598,6 +614,7 @@ module Anfs
         # with fresh data; replaces its data
         #
         # Method pcm.reset (pcm reset). Grant: write. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask before replacing its data
         # @param service [String, Numeric] (required; the argument service)
@@ -631,6 +648,7 @@ module Anfs
         # schema's default; a note says when it is behind)
         #
         # Method pcm.outdated (pcm outdated). Grant: write. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param service [String, Array<String>] Only the rows whose service matches: globs (--service=GLOBS)
@@ -708,6 +726,7 @@ module Anfs
         # --json is one object, {services, steps}
         #
         # Method pcm.upgrade (pcm upgrade). Grant: write. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param dry_run [Boolean] Print the plan; change nothing
         # @param yes [Boolean] Do not ask before stopping and upgrading it
@@ -745,6 +764,7 @@ module Anfs
         # project, the project); `up` runs it before starting anything
         #
         # Method pcm.validate (pcm validate). Grant: read. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param service [String, Numeric, Array<String, Numeric>] (the argument [service...])
@@ -770,6 +790,7 @@ module Anfs
         # pcm help projects
         #
         # Method pcm.init (pcm init). Grant: write. Package: core/pcm.
+        # Experimental: it may change or go in any release.
         #
         # @param name [String, Numeric] The compose service's name (default: the image's) (NAME)
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -799,6 +820,7 @@ module Anfs
           # until a plain pcm reset <service>
           #
           # Method pcm.snapshot.list (pcm snapshot list; aliases: ls). Grant: read. Package: core/pcm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
@@ -835,6 +857,7 @@ module Anfs
           # copied; with no name, named for the time
           #
           # Method pcm.snapshot.create (pcm snapshot create). Grant: write. Package: core/pcm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before replacing a snapshot of that name
           # @param service [String, Numeric] (required; the argument service)
@@ -862,6 +885,7 @@ module Anfs
           # reset the service first)
           #
           # Method pcm.snapshot.remove (pcm snapshot remove; aliases: rm). Grant: write. Package: core/pcm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before deleting
           # @param service [String, Numeric] (required; the argument service)
@@ -892,6 +916,7 @@ module Anfs
           # runs needs (container.yml memory:) plus headroom. Confirms when containers run
           #
           # Method pcm.machine.resize (pcm machine resize). Grant: write. Package: core/pcm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before stopping running containers
           # @param size [String, Numeric] (the argument [size])
@@ -917,6 +942,7 @@ module Anfs
           # machine can't start. Linux: always 0
           #
           # Method pcm.machine.supported (pcm machine supported). Grant: write. Package: core/pcm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -941,6 +967,7 @@ module Anfs
           # default)
           #
           # Method pcm.config.list (pcm config list; aliases: ls). Grant: read. Package: core/pcm.
+          # Experimental: it may change or go in any release.
           #
           # @param export [Boolean] As export lines for eval (what is from the environment left out)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -987,6 +1014,7 @@ module Anfs
           # Print a setting's value; exit 1 when it has none
           #
           # Method pcm.config.get (pcm config get). Grant: write. Package: core/pcm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric] (required; the argument setting)
@@ -1008,6 +1036,7 @@ module Anfs
           # Set settings in pcm.local.env (NAME=VALUE)
           #
           # Method pcm.config.set (pcm config set). Grant: write. Package: core/pcm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
@@ -1029,6 +1058,7 @@ module Anfs
           # Take settings out of pcm.local.env
           #
           # Method pcm.config.unset (pcm config unset). Grant: write. Package: core/pcm.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)

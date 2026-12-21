@@ -11,6 +11,7 @@ module Anfs
         # This document: the API's methods and every tool's
         #
         # Method rpc.discover. Grant: read. Package: core/anfs.
+        # Experimental: it may change or go in any release.
         #
         # @return [Hash]
         def discover

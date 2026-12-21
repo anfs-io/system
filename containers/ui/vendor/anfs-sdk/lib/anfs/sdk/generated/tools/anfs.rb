@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # the toolkit: stacks of packages, containers, VMs, skills and spaces
       #
-      # The tool anfs (core/anfs). anfs: 13 methods, the groups src, tool, report, interaction,
+      # The tool anfs (core/anfs). anfs: 12 methods, the groups src, tool, report, interaction,
       # events, config, agents, bus, hooks, inbox, work.
       class Anfs < ::Anfs::SDK::Tool
         # The anfs src commands
@@ -69,38 +69,19 @@ module Anfs
         # The API's version (an SDK's check), anfs's, the release's and each installed tool's
         #
         # Method anfs.version. Grant: read. Package: core/anfs.
+        # Experimental: it may change or go in any release.
         #
         # @return [Hash] with anfs, release, tools, version
         def version
           call("anfs.version", {})
         end
 
-        # Run an argv in place of a method (temporary): checked as a method is
-        #
-        # Method anfs.run. Grant: its command's. Package: core/anfs.
-        #
-        # @param argv [Array<String>] The tool, then its words (required)
-        # @param yes [Boolean] Do not ask: -y on every run
-        # @return [Object]
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
-        #   is then {"exit" => 0}
-        def run(
-          argv:,
-          yes: nil,
-          &
-        )
-          params = {
-            "argv" => argv,
-            "yes" => yes
-          }
-          call("anfs.run", params, &)
-        end
-
         # Start runs that outlive the request, in order, each only when the one before exited 0
         #
         # Method anfs.detach. Grant: write. Package: core/anfs.
+        # Experimental: it may change or go in any release.
         #
-        # @param runs [Array<Array<String>, Hash>] Each an argv or a {method, params} (required)
+        # @param runs [Array<Hash>] Each a {method, params} (required)
         # @param name [String] Lowercase letters, digits and -: anfs.detached asks by it
         # @param yes [Boolean] Do not ask: -y on every run
         # @return [Hash] with detached
@@ -120,6 +101,7 @@ module Anfs
         # How a detached run went: running, ok or failed
         #
         # Method anfs.detached. Grant: read. Package: core/anfs.
+        # Experimental: it may change or go in any release.
         #
         # @param name [String] (required)
         # @return [Hash] with command, detached, ended, error, exit, status
@@ -137,6 +119,7 @@ module Anfs
         # Every stack in every source: STACK STATUS VERSION (installed, partial, -)
         #
         # Method anfs.list (anfs list; aliases: ls). Grant: read. Package: core/anfs.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param stack [String, Array<String>] Only the rows whose stack matches: globs (--stack=GLOBS)
@@ -177,6 +160,7 @@ module Anfs
         # order: declared and actual status, and the stack that brought each in
         #
         # Method anfs.show (anfs show). Grant: read. Package: core/anfs.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param resource [String, Array<String>] Only the rows whose resource matches: globs
@@ -225,6 +209,7 @@ module Anfs
         # then the status: entries. Recorded, for remove.
         #
         # Method anfs.install (anfs install). Grant: write. Package: core/anfs.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask before installing the plan
         # @param target [String, Numeric] Where: host (the default; the only one for now) (TARGET)
@@ -255,6 +240,7 @@ module Anfs
         # and no other installed stack holds, in reverse order
         #
         # Method anfs.remove (anfs remove; aliases: rm). Grant: write. Package: core/anfs.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask before removing
         # @param target [String, Numeric] Where: host (the default; the only one for now) (TARGET)
@@ -279,6 +265,7 @@ module Anfs
         # Print a stack's directory
         #
         # Method anfs.path (anfs path). Grant: read. Package: core/anfs.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param stack [String, Numeric] (required; the argument stack)
@@ -309,6 +296,7 @@ module Anfs
         # --answers FILE applies them (-y: unattended; -n: says what it would do).
         #
         # Method anfs.onboard (anfs onboard). Grant: write. Package: core/anfs.
+        # Experimental: it may change or go in any release.
         #
         # @param check [Boolean] Only report each step's state (exit 1: one is to do)
         # @param dry_run [Boolean] Say what applying would do; do nothing
@@ -371,6 +359,7 @@ module Anfs
         # the events it hears (-: every one)
         #
         # Method anfs.callbacks (anfs callbacks). Grant: write. Package: core/anfs.
+        # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
@@ -415,6 +404,7 @@ module Anfs
         # Print the log every tool writes; of one tool when named
         #
         # Method anfs.log (anfs log). Grant: write. Package: core/anfs.
+        # Experimental: it may change or go in any release.
         #
         # @param follow [Boolean] Keep printing as it grows
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -447,6 +437,7 @@ module Anfs
         # path through the running anfsd
         #
         # Method anfs.notify (anfs notify). Grant: write. Package: core/anfs.
+        # Experimental: it may change or go in any release.
         #
         # @param group [String, Numeric] A group a newer notification replaces (terminal-notifier's) (GROUP)
         # @param from [String, Numeric] Who asks, for the log (anfsd, a tool's name) (WHO)
@@ -488,6 +479,7 @@ module Anfs
           # anfs src show has everything about one
           #
           # Method anfs.src.list (anfs src list; aliases: ls). Grant: read. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param fetch [Boolean] Fetch each source first (git fetch: nothing is pulled)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -571,6 +563,7 @@ module Anfs
           # pulled)
           #
           # Method anfs.src.show (anfs src show). Grant: read. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param fetch [Boolean] Fetch the source first (git fetch: nothing is pulled)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -601,6 +594,7 @@ module Anfs
           # (nor installs its package layers): only its full name, <alias>/<name>.
           #
           # Method anfs.src.add (anfs src add). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param top [Boolean] Before your other sources (highest priority)
           # @param inactive [Boolean] Listed with active: false (reached only by full name)
@@ -634,6 +628,7 @@ module Anfs
           # Take a source off your list
           #
           # Method anfs.src.remove (anfs src remove; aliases: rm). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before taking it off
           # @param source [String, Numeric] (required; the argument source)
@@ -662,6 +657,7 @@ module Anfs
           # edited (src add lists it in yours).
           #
           # Method anfs.src.set-url (anfs src set-url). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param source [String, Numeric] (required; the argument source)
@@ -695,6 +691,7 @@ module Anfs
           # src list's BRANCH shows the tag a source is at, src show its ref.
           #
           # Method anfs.src.set-ref (anfs src set-ref). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param unset [Boolean] Follow no ref: the source's default branch, as before
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -731,6 +728,7 @@ module Anfs
           # removed and no hook runs. Refused when <new> is another source
           #
           # Method anfs.src.rename (anfs src rename). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Print the plan; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -758,6 +756,7 @@ module Anfs
           # Switch GitHub HTTPS sources and their remotes to SSH
           #
           # Method anfs.src.ssh (anfs src ssh). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param source [String, Numeric] (the argument [source])
@@ -792,6 +791,7 @@ module Anfs
           # is no user alias) is then renamed to its name, as src rename does
           #
           # Method anfs.src.update (anfs src update). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param source [String, Numeric, Array<String, Numeric>] (the argument [source...])
@@ -819,6 +819,7 @@ module Anfs
           # version bumps) is pushed once more, once
           #
           # Method anfs.src.push (anfs src push). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every source ahead of its upstream
           # @param dry_run [Boolean] Say what would be pushed: the branch, its upstream, the commits
@@ -876,6 +877,7 @@ module Anfs
           # tool itself.
           #
           # Method anfs.src.install (anfs src install). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before installing whole sources
           # @param source [String, Numeric, Array<String, Numeric>] (required; the argument source...)
@@ -908,6 +910,7 @@ module Anfs
           # there (73).
           #
           # Method anfs.tool.new (anfs tool new). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param source [String, Numeric] The source to write into: an alias, or a directory (default: your
           #   own) (SOURCE)
@@ -946,6 +949,7 @@ module Anfs
           # 80 columns, no colour piped. ok, fail, warn, skip; exit 1 on a fail.
           #
           # Method anfs.tool.check (anfs tool check). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param check [String, Array<String>] Only the rows whose check matches: globs (--check=GLOBS)
@@ -995,6 +999,7 @@ module Anfs
           # file it, and print its id. No sub-command: these options go here
           #
           # Method anfs.report.new (anfs report new). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param package [String, Numeric] The package it is about (source/name, or an installed name); its
           #   source owns it (default core) (PACKAGE)
@@ -1037,6 +1042,7 @@ module Anfs
           # Print the diagnostics block only: versions, sources, packages, the log's failures
           #
           # Method anfs.report.diag (anfs report diag). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1058,6 +1064,7 @@ module Anfs
           # when one fails
           #
           # Method anfs.report.check (anfs report check). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param check [String, Array<String>] Only the rows whose check matches: globs (--check=GLOBS)
@@ -1098,6 +1105,7 @@ module Anfs
           # when available, 1 otherwise, 2 for an unknown id
           #
           # Method anfs.report.status (anfs report status). Grant: read. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Numeric] (required; the argument id)
@@ -1125,6 +1133,7 @@ module Anfs
           # (default core's); --status=open: only the open ones
           #
           # Method anfs.report.list (anfs report list; aliases: ls). Grant: read. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
@@ -1172,6 +1181,7 @@ module Anfs
           # log (the title, package and summary; the diagnostics stay on that host)
           #
           # Method anfs.report.show (anfs report show). Grant: read. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param host [String, Numeric] The host it was filed on (default: this one, else the one whose event
           #   names it) (HOST)
@@ -1200,6 +1210,7 @@ module Anfs
           # commit, close it with no fix (not a bug)
           #
           # Method anfs.report.close (anfs report close). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param commit [String, Numeric] The fix (SHA)
           # @param source [String, Numeric] The source the commit is in (default: the report's repo's, or core)
@@ -1231,6 +1242,7 @@ module Anfs
           # Open a closed report again (a close that was wrong)
           #
           # Method anfs.report.reopen (anfs report reopen). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param reason [String, Numeric] Why, one line (TEXT)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1258,6 +1270,7 @@ module Anfs
           # dated heading; github: an issue comment
           #
           # Method anfs.report.note (anfs report note). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param body_file [String, Numeric] The note (- reads stdin) (FILE)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1288,6 +1301,7 @@ module Anfs
           # The bare form: wsm events ls -f --once --type report.closed --subject <id>
           #
           # Method anfs.report.wait (anfs report wait). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param timeout [String, Numeric] Give up after this long (default 3600) (SECS)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1320,6 +1334,7 @@ module Anfs
           # dispatched run it prints the line instead (a warning, exit 0)
           #
           # Method anfs.interaction.note (anfs interaction note). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param kind [String, Numeric] ask, dialogue, relay, workaround or other (required)
           #   (INTERACTION-KIND)
@@ -1367,6 +1382,7 @@ module Anfs
           # as written
           #
           # Method anfs.interaction.list (anfs interaction list; aliases: ls). Grant: read. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param since [String, Numeric] Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)
           #   (WHEN)
@@ -1434,6 +1450,7 @@ module Anfs
           # failed, refused and denied are error, the rest info
           #
           # Method anfs.events.list (anfs events list; aliases: ls). Grant: read. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param since [String, Numeric] Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)
           #   (WHEN)
@@ -1523,6 +1540,7 @@ module Anfs
           # the validator is anfsd's (core/anfsd)
           #
           # Method anfs.events.validate (anfs events validate). Grant: read. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every space and the host scope (what no argument means)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1553,6 +1571,7 @@ module Anfs
           # default)
           #
           # Method anfs.config.list (anfs config list; aliases: ls). Grant: read. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param export [Boolean] As export lines for eval (what is from the environment left out)
           # @param all [Boolean] Every installed tool's, with a TOOL column
@@ -1602,6 +1621,7 @@ module Anfs
           # Print a setting's value; exit 1 when it has none
           #
           # Method anfs.config.get (anfs config get). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric] (required; the argument setting)
@@ -1623,6 +1643,7 @@ module Anfs
           # Set settings in anfs.local.env (NAME=VALUE)
           #
           # Method anfs.config.set (anfs config set). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
@@ -1644,6 +1665,7 @@ module Anfs
           # Take settings out of anfs.local.env
           #
           # Method anfs.config.unset (anfs config unset). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
@@ -1675,6 +1697,7 @@ module Anfs
           # run cost in USD (~: estimated, its whole allowance; -: nothing recorded)
           #
           # Method anfs.agents.list (anfs agents list; aliases: ls). Grant: read. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every run
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1750,6 +1773,7 @@ module Anfs
           # SUBJECT RULE (space/rule) REASON AGE (anfs agents redispatch takes them)
           #
           # Method anfs.agents.unhandled (anfs agents unhandled). Grant: write. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param event [String, Array<String>] Only the rows whose event matches: globs (--event=GLOBS)
@@ -1796,6 +1820,7 @@ module Anfs
           # A run: its record, the event that started it, its command line, its job
           #
           # Method anfs.agents.show (anfs agents show). Grant: read. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param run [String, Numeric] (required; the argument run)
@@ -1817,6 +1842,7 @@ module Anfs
           # A run's output as text (claude's stream rendered; --json: as written)
           #
           # Method anfs.agents.logs (anfs agents logs). Grant: read, write with follow. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param follow [Boolean] Keep printing
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1845,6 +1871,7 @@ module Anfs
           # run.canceled. A run that has not started is canceled before it starts
           #
           # Method anfs.agents.stop (anfs agents stop). Grant: write. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every run not ended
           # @param yes [Boolean] Do not ask
@@ -1875,6 +1902,7 @@ module Anfs
           # may use: the rule's or its role's tools:, or the read-only default
           #
           # Method anfs.agents.rules (anfs agents rules). Grant: read. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
@@ -1946,6 +1974,7 @@ module Anfs
           # its start
           #
           # Method anfs.agents.redispatch (anfs agents redispatch). Grant: write. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param again [Boolean] Also when the rule already handled the event (a failed run's second try)
           # @param note [String, Numeric] Appended to the run's prompt (TEXT)
@@ -1981,6 +2010,7 @@ module Anfs
           # ANFSD_BREAKER runs failing in a row
           #
           # Method anfs.agents.pause (anfs agents pause). Grant: write. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param reason [String, Numeric] Why (said by anfs bus status and anfsd's log) (TEXT)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2002,6 +2032,7 @@ module Anfs
           # Start runs again after a pause (or the breaker)
           #
           # Method anfs.agents.resume (anfs agents resume). Grant: write. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -2020,6 +2051,7 @@ module Anfs
           # Whether dispatch is paused, and why
           #
           # Method anfs.agents.status (anfs agents status). Grant: read. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @return [Hash] with by, paused, reason, since, status
@@ -2043,6 +2075,7 @@ module Anfs
           # spaces' may follow
           #
           # Method anfs.agents.match (anfs agents match). Grant: read. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param args [String, Numeric, Array<String, Numeric>] (the argument [args...])
@@ -2083,6 +2116,7 @@ module Anfs
           # waiting, are not failures; only the rows shown count: anfs bus status nats)
           #
           # Method anfs.bus.status (anfs bus status). Grant: read. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param service [String, Array<String>] Only the rows whose service matches: globs (--service=GLOBS)
@@ -2120,6 +2154,7 @@ module Anfs
           # Start NATS and anfsd, or the one named
           #
           # Method anfs.bus.start (anfs bus start). Grant: write. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param service [String, Numeric] (the argument [service])
@@ -2143,6 +2178,7 @@ module Anfs
           # Stop anfsd and NATS, or the one named (they start again at the next login)
           #
           # Method anfs.bus.stop (anfs bus stop). Grant: write. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param service [String, Numeric] (the argument [service])
@@ -2167,6 +2203,7 @@ module Anfs
           # first; anfsd: ANFSD_BIN or the release), both when none is named
           #
           # Method anfs.bus.restart (anfs bus restart). Grant: write. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param service [String, Numeric] (the argument [service])
@@ -2194,6 +2231,7 @@ module Anfs
           # sources and hubs it reads at its start)
           #
           # Method anfs.bus.reload (anfs bus reload). Grant: write. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param service [String, Numeric] (the argument [service])
@@ -2215,6 +2253,7 @@ module Anfs
           # The services' log: the files (macOS) or the journal (Linux)
           #
           # Method anfs.bus.logs (anfs bus logs). Grant: read, write with follow. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param follow [Boolean] Keep printing
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2245,6 +2284,7 @@ module Anfs
           # On a leaf the hub tells you: it is published, not waited for
           #
           # Method anfs.bus.notify-test (anfs bus notify-test). Grant: write. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param wait [String, Numeric] How long to wait for anfsd (default 30) (SECONDS)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2266,6 +2306,7 @@ module Anfs
           # The nats CLI as the admin user: anfs bus nats -- stream info ANFS
           #
           # Method anfs.bus.nats (anfs bus nats). Grant: write. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param args [String, Numeric, Array<String, Numeric>] (required; the argument args...)
@@ -2298,6 +2339,7 @@ module Anfs
           # hooks (anfs-dev/dev's: install moves it) or the repo's own core.hooksPath.
           #
           # Method anfs.hooks.status (anfs hooks status). Grant: read. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param repo [String, Array<String>] Only the rows whose repo matches: globs (--repo=GLOBS)
@@ -2337,6 +2379,7 @@ module Anfs
           # A repo with a core.hooksPath of its own is left alone. Never global.
           #
           # Method anfs.hooks.install (anfs hooks install). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param repo [String, Numeric, Array<String, Numeric>] (the argument [repo...])
@@ -2358,6 +2401,7 @@ module Anfs
           # Unset it again, only where it is the runner's (or the old hooks')
           #
           # Method anfs.hooks.uninstall (anfs hooks uninstall). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param repo [String, Numeric, Array<String, Numeric>] (the argument [repo...])
@@ -2390,6 +2434,7 @@ module Anfs
           # dismissed too. On a terminal a count follows (3 waiting)
           #
           # Method anfs.inbox.list (anfs inbox list; aliases: ls). Grant: read. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] The last 30 days
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2456,6 +2501,7 @@ module Anfs
           # runs, then what follows
           #
           # Method anfs.inbox.show (anfs inbox show). Grant: read. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param diff [Boolean] The full diff
           # @param log [Boolean] The run's log (anfs agents logs)
@@ -2489,6 +2535,7 @@ module Anfs
           # (never with -y)
           #
           # Method anfs.inbox.approve (anfs inbox approve). Grant: write. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param through [String, Numeric] Also give the run's later steps now (install, push) (STEP)
           # @param via [String, Numeric] Who answers through (cli; ui: the ui's grant) (VIA)
@@ -2520,6 +2567,7 @@ module Anfs
           # Refuse an approval: the run ends canceled, its job stays
           #
           # Method anfs.inbox.refuse (anfs inbox refuse). Grant: write. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param reason [String, Numeric] Why (TEXT)
           # @param via [String, Numeric] cli or ui (VIA)
@@ -2555,6 +2603,7 @@ module Anfs
           # that space's: its events are in the space's log, where its coordinator listens
           #
           # Method anfs.inbox.request (anfs inbox request). Grant: write. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param job [String, Numeric] The job (anfs work list) (JOB)
           # @param repo [String, Numeric, Array<String, Numeric>] One of its repos (again for more) (REPO;
@@ -2587,6 +2636,7 @@ module Anfs
           # verify: or a decision, it continues in the job)
           #
           # Method anfs.inbox.redispatch (anfs inbox redispatch). Grant: write. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param note [String, Numeric] Appended to the run's prompt (what you decided) (TEXT)
           # @param yes [Boolean] Do not ask
@@ -2614,6 +2664,7 @@ module Anfs
           # canceled)
           #
           # Method anfs.inbox.dismiss (anfs inbox dismiss). Grant: write. Package: core/anfsd.
+          # Experimental: it may change or go in any release.
           #
           # @param reason [String, Numeric] Why (TEXT)
           # @param via [String, Numeric] cli or ui (VIA)
@@ -2649,6 +2700,7 @@ module Anfs
           # alias, or a repository an installed space clones (docs). With no repo: core
           #
           # Method anfs.work.new (anfs work new). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param from [String, Numeric] Cut the branches from REF (REF)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2676,6 +2728,7 @@ module Anfs
           # Another repo joins a job: a worktree on the job's branch
           #
           # Method anfs.work.add (anfs work add). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param job [String, Numeric] (required; the argument job)
@@ -2702,6 +2755,7 @@ module Anfs
           # A job's status is the worst of its repos': missing, dirty, ahead N, clean, merged
           #
           # Method anfs.work.list (anfs work list; aliases: ls). Grant: read. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param job [String, Array<String>] Only the rows whose job matches: globs (--job=GLOBS)
@@ -2747,6 +2801,7 @@ module Anfs
           # Each repo: its worktree, branch, commits ahead of main and whether it is dirty.
           #
           # Method anfs.work.show (anfs work show). Grant: read. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param job [String, Numeric] (required; the argument job)
@@ -2768,6 +2823,7 @@ module Anfs
           # The job's directory, or one repo's worktree in it
           #
           # Method anfs.work.path (anfs work path). Grant: read. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param job [String, Numeric] (required; the argument job)
@@ -2794,6 +2850,7 @@ module Anfs
           # It needs the anfs shell function (~/.config/sh/10-lib/anfs.sh).
           #
           # Method anfs.work.cd (anfs work cd). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param job [String, Numeric] (required; the argument job)
@@ -2821,6 +2878,7 @@ module Anfs
           # eval "$(anfs work env <job>)"
           #
           # Method anfs.work.env (anfs work env). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param job [String, Numeric] (required; the argument job)
@@ -2845,6 +2903,7 @@ module Anfs
           # run's: anfs work run <job> [repo] -- <cmd...>
           #
           # Method anfs.work.run (anfs work run). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param job [String, Numeric] (required; the argument job)
@@ -2876,6 +2935,7 @@ module Anfs
           # are none)
           #
           # Method anfs.work.remove (anfs work remove; aliases: rm). Grant: write. Package: core/anfs.
+          # Experimental: it may change or go in any release.
           #
           # @param force [Boolean] Remove anyway, after saying what would be lost
           # @param yes [Boolean] With -f, do not ask before losing the work

@@ -63,6 +63,22 @@ fake.asked                               # [Fake::Asked(method:, params:, stream
 The stubs cover core's tools. A tool another source opens to the API (`meta: {rpc: true}`) is
 reached with `call`.
 
+## Stability and compatibility
+
+Every method is `stable` or `experimental`, as anfs says it (`rpc.discover`'s
+`x-anfs-stability`; a tool's command declared `cli_cmd --stable` is stable), and each generated
+method's docs say which. **Every method is experimental for now**; one is promoted as it
+settles.
+
+- **Experimental**: its name, params or result may change, or it may go, in any release,
+  without a note.
+- **Stable**: before 1.0, it changes incompatibly only with a release note that says what
+  changed and what to do. From 1.0, semver: an incompatible change only in a major release.
+- Compatible in any release: a new method, a new optional param, a new field in a result.
+
+The policy is anfs's (core AGENTS.md, "The toolkit API"); the version check below is how a
+client finds out it reached an anfs of another line.
+
 ## Versions
 
 The SDK is released with anfs, at anfs's version (0.51.0-dev.1 is gem version 0.51.0.dev.1).

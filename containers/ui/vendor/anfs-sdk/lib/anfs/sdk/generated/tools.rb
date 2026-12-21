@@ -17,11 +17,10 @@ module Anfs
     # The anfs release the schema was exported from
     SCHEMA_VERSION = "0.51.0-dev.1"
 
-    # Each method's grant (read, write; anfs.run's is its command's), as rpc.discover says
+    # Each method's grant (read, write or terminal), as rpc.discover says
     GRANTS = {
       "rpc.discover" => "read",
       "anfs.version" => "read",
-      "anfs.run" => "its command's",
       "anfs.detach" => "write",
       "anfs.detached" => "read",
       "anfs.src.list" => "read",
