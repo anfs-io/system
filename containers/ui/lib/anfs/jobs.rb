@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "open3"
 require "securerandom"
 
 module Anfs
@@ -35,12 +34,11 @@ module Anfs
       def title = command.join(" ")
     end
 
-    # on_finish is called with the owner (a kind, a plugin) once its command has ended.
-    def initialize(hub:, bin_dir: ENV.fetch("ANFS_BIN", File.expand_path("~/.local/bin")), on_finish: nil,
-                   rpc: RPC.from_env)
+    # on_finish is called with the owner (a kind, a plugin) once its command has ended; cli: what
+    # runs it (Anfs::CLI#stream)
+    def initialize(hub:, cli: CLI.new, on_finish: nil)
       @hub = hub
-      @bin_dir = bin_dir
-      @rpc = rpc
+      @cli = cli
       @on_finish = on_finish
       @mutex = Mutex.new
       @jobs = []
@@ -80,7 +78,9 @@ module Anfs
     end
 
     def run(job, owner)
-      @rpc ? remote(job) : local(job)
+      result = @cli.stream(job.command) { append(job, it) }
+      explain(job, result)
+      finish(job, result.exit_code)
     rescue StandardError => e # whatever happens, the job must not stay "running"
       append(job, e.message)
       finish(job, nil)
@@ -90,31 +90,15 @@ module Anfs
       announce(job)
     end
 
-    # Own process group: stopping the server from a terminal must not cut an
-    # install off half-way.
-    def local(job)
-      Open3.popen2e(File.join(@bin_dir, job.command.first), *job.command.drop(1), pgroup: true) do |stdin, out, wait|
-        stdin.close
-        out.each_line { append(job, it) }
-        finish(job, wait.value.exitstatus)
-      end
-    end
+    # What the lines did not say: the command a person runs, the API's message, a refusal's why
+    def explain(job, result)
+      return if result.ok?
 
-    # The API adds -y itself (yes), so the command's own -y is left out.
-    def remote(job)
-      reply = @rpc.call("anfs.run", argv: job.command - ["-y"], yes: true) { append(job, it) }
-      explain(job, reply)
-      finish(job, reply.exit_code)
-    end
-
-    def explain(job, reply)
-      return if reply.ok?
-
-      if reply.needs_terminal?
-        append(job, "Run this in a terminal: #{Array(reply.command).join(" ")}")
+      if result.needs_terminal?
+        append(job, "Run this in a terminal: #{Array(result.command).join(" ")}")
       else
-        append(job, reply.message)
-        append(job, REFUSED) if reply.refused? && reply.message.start_with?("refused: a write")
+        append(job, result.error)
+        append(job, REFUSED) if result.refused? && result.error.start_with?("refused: a write")
       end
     end
 

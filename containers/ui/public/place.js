@@ -1,5 +1,5 @@
 // Where a popover or a tooltip goes beside the element it belongs to, apart from the page: the
-// help and tip controllers' arithmetic, and what spec/js/place_test.mjs tests under node.
+// help and tip controllers' arithmetic, and what test/js/place_test.mjs tests under node.
 //
 // anchor: the element's rect ({top, bottom, left}; beside also right); size: the popover's
 // {width, height}; viewport: {width, height}. place: below the anchor, its left edges aligned,

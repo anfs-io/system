@@ -1,7 +1,7 @@
 // What a keydown is called in a page's key map (data-key="..."): the key, lower case, after
 // "mod+" (⌘ on a Mac, Ctrl elsewhere) and "shift+" when held with a modifier. "." and "/" are
 // read from the key's place (event.code), as Shift changes what they type (⌘⇧. is "mod+shift+.").
-// spec/js/keys_test.mjs tests it under node.
+// test/js/keys_test.mjs tests it under node.
 const CODES = { Period: ".", Slash: "/", Comma: ",", Enter: "enter", Escape: "escape" }
 
 export function keyName(event) {

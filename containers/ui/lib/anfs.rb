@@ -2,6 +2,7 @@
 
 require_relative "anfs/rpc"
 require_relative "anfs/cli"
+require_relative "anfs/clock"
 require_relative "anfs/kinds"
 require_relative "anfs/store"
 require_relative "anfs/hub"

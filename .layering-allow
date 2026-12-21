@@ -7,25 +7,25 @@ containers/ui/lib/anfs/coordinators.rb:claude anfs-6g8un # ui
 containers/ui/lib/anfs/plugin_navs.rb:cim anfs-6g8un # ui
 containers/ui/lib/anfs/space_filters.rb:claude anfs-6g8un # ui
 containers/ui/lib/anfs/tailnet.rb:tsm anfs-6g8un # ui
-containers/ui/spec/anfs/bus_spec.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/anfs/cli_spec.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/anfs/facets_spec.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/anfs/jobs_spec.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/anfs/poller_spec.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/anfs/tailnet_spec.rb:tsm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/app_spec.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/app_spec.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/event_description_spec.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/markdown_spec.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/phone_spec.rb:tsm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/plugin_spec.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/rail_spec.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/rail_spec.rb:cim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/skills_spec.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/skills_spec.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/spaces_spec.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/spec_helper.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/spec/spec_helper.rb:tsm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/anfs/bus_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/anfs/cli_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/anfs/facets_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/anfs/jobs_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/anfs/poller_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/anfs/tailnet_test.rb:tsm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/app_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/app_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/event_description_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/markdown_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/phone_test.rb:tsm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/plugin_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/rail_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/rail_test.rb:cim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/skills_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/skills_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/spaces_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/test_helper.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+containers/ui/test/test_helper.rb:tsm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/views/phone.rb:tsm anfs-6g8un # ui
 images/debian-13-netinst/image.yml:cim anfs-6g8un # code or its comments
 images/debian-13-netinst/image.yml:ventoy anfs-6g8un # code or its comments

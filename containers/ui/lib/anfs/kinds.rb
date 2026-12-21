@@ -144,7 +144,10 @@ module Anfs
              statuses: {
                good: { "installed" => "Installed, at the source's version." },
                warn: { "outdated" => "Installed, and its source has a newer version: ppm install <package> " \
-                                     "in a terminal brings it up to date." },
+                                     "in a terminal brings it up to date.",
+                       "gone" => "Installed, and no source has the package any more: Remove takes it away." },
+               bad: { "failed" => "Its install hooks failed (its tracker's failed: says why): ppm install " \
+                                  "<package> in a terminal runs them again." },
                mute: { "available" => "In a source, not installed: Install installs it." }
              }),
     Kind.new(key: "containers", label: "Containers", tool: "pcm", args: %w[list], id: "container",
@@ -187,7 +190,15 @@ module Anfs
              action: toggle["machine"],
              statuses: {
                good: { "running" => "Running: Down stops it." },
-               warn: { "shadowed" => "A source higher in your lists defines the same name: that one is the machine." },
+               warn: {
+                 "shadowed" => "A source higher in your lists defines the same name: that one is the machine.",
+                 "orphan" => "A project's machine whose pmm.yml is gone, moved or no longer has it: pmm remove it " \
+                             "in a terminal when it is not wanted.",
+                 "running, orphan" => "Running, and its project's pmm.yml is gone, moved or no longer has it: " \
+                                      "Down stops it.",
+                 "renamed" => "A project's machine made under its pre-0.5 name: Up adopts it under the new one.",
+                 "running, renamed" => "Running, made under its pre-0.5 name: its next Up adopts it under the new one."
+               },
                mute: {
                  "stopped" => "Made, not running: Up starts it.",
                  "defined" => "Defined, never made: Up makes and starts it."

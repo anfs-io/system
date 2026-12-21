@@ -1,4 +1,4 @@
-// What the diagram controller decides (tested under node, spec/js/diagram_test.mjs): mermaid's
+// What the diagram controller decides (tested under node, test/js/diagram_test.mjs): mermaid's
 // theme for the page's, and what a diagram that cannot be drawn says.
 
 // The ui's theme is .dark or .light on <html> (the nav's toggle), else the system's

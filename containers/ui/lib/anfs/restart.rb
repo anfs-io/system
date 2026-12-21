@@ -32,9 +32,9 @@ module Anfs
     # boot: this process, for the page's poll (a new one is the restart done)
     attr_reader :boot
 
-    def initialize(rpc: RPC.from_env, every: 3, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
+    def initialize(cli: CLI.new, every: 3, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
                    started_at: Time.now.to_i)
-      @rpc = rpc
+      @cli = cli
       @every = every
       @clock = clock
       @started_at = started_at
@@ -44,16 +44,14 @@ module Anfs
       @checked_at = nil
     end
 
-    def available? = !@rpc.nil?
+    def available? = @cli.listener?
 
     # Starts it: the state is running, or failed with why it could not start (the API's error)
     def start
-      reply = @rpc.call("anfs.detach", runs: COMMANDS, name: NAME, yes: true)
-      started = reply.ok? && reply.result.is_a?(Hash) && reply.result["detached"] == NAME
+      result = @cli.call("anfs.detach", runs: COMMANDS, name: NAME, yes: true)
+      started = result.ok? && result.rows.is_a?(Hash) && result.rows["detached"] == NAME
       settle("running", nil) if started
-      settle("failed", reply.ok? ? "the toolkit API did not start it" : reply.message) unless started
-    rescue RPC::Error => e
-      settle("failed", e.message)
+      settle("failed", result.ok? ? "the toolkit API did not start it" : result.error) unless started
     end
 
     # The restart as a page shows it: running, failed (this process's concern), else nil
@@ -84,15 +82,20 @@ module Anfs
     end
 
     def refresh
-      reply = @rpc.call("anfs.detached", name: NAME)
-      answer = reply.ok? && reply.result.is_a?(Hash) ? reply.result : {}
-      found = answer["status"] && State.new(status: answer["status"], error: answer["error"], ended: answer["ended"])
+      result = @cli.call("anfs.detached", name: NAME)
+      # The API not reached (no answer, no code): what was known stands
+      return @mutex.synchronize { @checked_at = @clock.call } if !result.ok? && result.code.nil?
+
+      found = found(result.ok? && result.rows.is_a?(Hash) ? result.rows : {})
       @mutex.synchronize do
-        @state = found || nil
+        @state = found
         @checked_at = @clock.call
       end
-    rescue RPC::Error
-      @mutex.synchronize { @checked_at = @clock.call }
+    end
+
+    # anfs.detached's answer as a State, nil when there is none on record
+    def found(answer)
+      answer["status"] && State.new(status: answer["status"], error: answer["error"], ended: answer["ended"])
     end
   end
 end

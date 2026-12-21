@@ -96,7 +96,7 @@ project's BACKLOG (what you asked, what was missing), then fall back to your own
   category (`architecture/`, `concepts/`, `guides/`, `reference/`); the README's table of contents
   points into it, and is the ui's: its `##` sections are the Resource hub's sections in the rail
   (in its order, each a list of `- [Title](dir/page.md): what it is`), so every page must be
-  reached from it (a section's own README.md counts; the ui's `spec/resources_spec.rb` checks). No history, no "we tried", no item ids in the prose. Guides are consumers' use
+  reached from it (a section's own README.md counts; the ui's `test/resources_test.rb` checks). No history, no "we tried", no item ids in the prose. Guides are consumers' use
   cases, never how to build. Architecture goes only as deep as a consumer needs to understand what
   runs. A tool's reference stays in its package's README (core's and stack's); `docs/` links to it
   and never copies it.
@@ -1833,9 +1833,9 @@ This repo (`core/`) contains:
   `$TMPDIR/anfs-ui/tailwind.css`, then Puma; in development it also watches, and a page rebuilds it
   when a source is newer (a watcher in the podman machine misses host edits on macOS). The ui's
   README, "Styles".
-  Its own suite: `cd containers/ui && bundle exec rspec && bundle exec rubocop` (or in its dev
-  image: `podman run --rm -v $PWD:/app:ro localhost/anfs-ui:dev bundle exec rspec`); a plugin's,
-  `containers/ui/bin/plugin-spec <plugin dir>`. Plugins (other packages' pages, `meta.ui.plugin`)
+  Its own suite (Minitest, as Ruby ships it, then RuboCop): in its dev image, `cd containers/ui &&
+  podman run --rm -v "$PWD":/app:ro -v "$PWD/../..":/core:ro -e ANFS_UI_DOCS_DIR=/core/docs
+  localhost/anfs-ui:dev bundle exec rake`; a plugin's, `containers/ui/bin/plugin-test <plugin dir>`. Plugins (other packages' pages, `meta.ui.plugin`)
   are its README's "Plugins". In a container it
   reaches the tools through the toolkit API (`lib/anfs/rpc.rb`, `ANFS_RPC_URL`/`ANFS_RPC_TOKEN`:
   lists, commands streamed with `yes`); without `ANFS_RPC_URL` it runs them from `ANFS_BIN` (on

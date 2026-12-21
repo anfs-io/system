@@ -1,0 +1,954 @@
+# frozen_string_literal: true
+
+# The Items plugin against the ui (core/containers/ui's plugin_helper): its reads answered from
+# dsm's and wsm's real --json output (test/fixtures, recorded 2026-12-16 from anfs-dev/docs,
+# $HOME as /home/me), its writes the argv of a job. Run: core/containers/ui/bin/plugin-test <this ui/>
+require "plugin_helper"
+
+# the Items plugin: what every test below shares
+class DsmItemsBase < PluginTest
+  def dir = (@dir ||= File.expand_path("..", __dir__))
+
+  def repo = (@repo ||= "anfs-dev/docs")
+
+  def inbox = (@inbox ||= [])
+
+  def reads = (@reads ||= [])
+
+  def fixtures
+    @fixtures ||= {
+      %w[dsm store list] => fixture("store-list.json"),
+      %w[wsm repo list] => fixture("wsm-repo-list.json"),
+      ["dsm", "list", "--repo", repo] => fixture("list.json"),
+      ["dsm", "show", "anfs-skck", "--repo", repo] => fixture("show-anfs-skck.json"),
+      # written for anfs-krnm (anfs's docs keep no catalog yet), in dsm features' and project show's keys
+      ["dsm", "features", "crm", "--repo", repo] => fixture("features-crm.json"),
+      ["dsm", "features", "toolkit-api", "--repo", repo] => [],
+      ["dsm", "store", "show", "--repo", repo] => fixture("store-show.json"),
+      ["dsm", "show", "crm", "--repo", repo] => { "id" => "crm", "kind" => "unit", "state" => "active",
+                                                  "fields" => { "objective" => "Contacts and deals" },
+                                                  "body" => "# crm\n\nThe CRM.\n", "documents" => [] },
+      ["dsm", "show", "toolkit-api", "--repo", repo] => fixture("show-unit-toolkit-api.json"),
+      %w[anfs inbox ls] => inbox
+    }
+  end
+
+  def body = last_response.body
+
+  def ids = body.scan(/data-keys-row="" data-href="[^"]+" data-id="([^"]+)"/).flatten
+
+  def groups = body.scan(/<tbody class="[^"]*items-group[^"]*" data-group="([^"]*)"/).flatten
+
+  def columns
+    body.scan(%r{<section class="items-column items-column-(\w+) .*?</span>\w+<span class="[^"]*">(\d+)</span>}m).to_h
+  end
+
+  def setup
+    super
+    plugin_app(dir) do |argv|
+      reads << argv
+      # a list read up the tree (--up) is the store's own list where a test gives no other
+      missing = { "exit" => 1, "error" => "no fixture for #{argv.join(" ")}" }
+      fixtures.fetch(argv) { fixtures.fetch(argv - ["--up"], missing) }
+    end
+  end
+end
+
+class DsmItemsTest < DsmItemsBase
+  test "puts Items and Documents in the rail's Work after Spaces, their pages as their trees (core/ui 0.33)" do
+    get "/docs/decisions"
+
+    rail = body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
+    assert_equal([["/", "Home"], ["/spaces", "Spaces"], ["/items", "Items"], ["/docs", "Documents"]],
+                 rail.scan(/<a href="([^"]+)" class="rail-link"[^>]* title="([^"]+)"/).first(4))
+    assert_has(rail, 'href="/items/board"', 'href="/items/waiting"')
+    assert_match(%r{<a href="/docs/decisions" class="rail-link" aria-current="page" data-depth="1">}, rail)
+  end
+
+  test "shows the board: active (derived, read only), ready, draft, done; on a phone one column at a time" do
+    get "/items/board"
+
+    assert_equal({ "active" => "1", "ready" => "3", "draft" => "5", "done" => "3" }, columns)
+    assert_has(body[%r{items-column-active.*?</section>}m], "read only", "anfs-skck")
+    assert_has(body, '<nav aria-label="Columns"', 'href="/items/board?column=draft"')
+    assert_match(/items-column-draft [^"]*max-sm:hidden/, body)
+    refute_match(/items-column-ready [^"]*max-sm:hidden/, body)
+    get "/items/board?column=draft"
+    assert_match(/items-column-ready [^"]*max-sm:hidden/, body)
+  end
+end
+
+# the Items plugin: the list
+class DsmItemsListTest < DsmItemsBase
+  test "is a table, one row per item, not grouped: the most urgent first, then the latest changed; done left out" do
+    get "/items"
+
+    assert_predicate(last_response, :ok?)
+    assert_empty(groups)
+    assert_equal(%w[anfs-skck anfs-2erw], ids.first(2)) # P0, then the latest changed
+    rest = ids.drop(2).map { |id| fixture("list.json").find { it["id"] == id } }
+    updated = rest.map { [it["closed"], it["created"]].compact.max }
+    assert_equal(updated.sort.reverse, updated)
+    refute_has(ids, "anfs-6p3i", "anfs-08jy", "anfs-08pp")
+    assert_has(body, 'data-href="/items/anfs-skck"',
+               'data-branch="anfs-skck-a-linear-style-ui-over-dsm-items-for"',
+               "All done and dropped (3) ›", "9 of 12 items")
+    assert_has(reads, ["dsm", "list", "--repo", repo, "--up"])
+  end
+
+  test "shows the done and dropped when a state filter asks for them" do
+    get "/items?state=done"
+
+    assert_equal(%w[anfs-6p3i anfs-08jy anfs-08pp].sort, ids.sort)
+  end
+
+  test "groups when asked, ?group=state: Active, Ready, Draft, each sorted, kept in the bar's form" do
+    get "/items?group=state"
+
+    assert_equal(%w[active ready draft], groups)
+    assert_has(body[%r{data-group="active".*?</tbody>}m], 'data-id="anfs-skck"')
+    assert_has(body, '<input type="hidden" name="group" value="state">',
+               '<th colspan="8" scope="rowgroup"')
+  end
+
+  test "groups by unit with ?group=unit, the units by name" do
+    get "/items", group: "unit"
+
+    assert_equal(groups.sort, groups)
+    assert_has(groups, "toolkit-api", "dsm", "remote-agents")
+  end
+
+  test "offers Group as a choice in the sidebar: none (the default, current), state, unit; area when an item has one" do
+    get "/items?unit=dsm"
+
+    bar = body[%r{<h3 [^>]*>Group</h3>.*?</div></div>}m]
+    assert_equal(%w[none state unit], bar.scan(/aria-label="Group: (\w+)"/).flatten)
+    assert_match(%r{<a href="/items\?unit=dsm" [^>]*aria-current="true" aria-label="Group: none"}, bar)
+    assert_has(bar, 'href="/items?unit=dsm&group=state"')
+    refute_has(body, 'name="group"')
+  end
+
+  test "marks what waits on you (the ask its tooltip), P0 and P1, the state as an icon, and the age" do
+    get "/items"
+
+    assert_match(/<span class="needs-you [^"]*" title="review this design before T005/, body)
+    assert_has(body, 'title="Priority 0">P0</span>', '<span class="sr-only">active</span>')
+    age = /(today|\d+ (days?|weeks|months))/
+    assert_match(/<td class="[^"]* age [^"]*"><time datetime="[\d-]+" title="Updated [\d-]+">#{age}</, body)
+  end
+
+  test "offers the keys: S, P, ⌘K, ⌘., ⌘⇧., in a bar shown with a selection, and the menus that write" do
+    get "/items"
+
+    %w[s p mod+k mod+. mod+shift+.].each { assert_has(body, %(data-key="#{it}")) }
+    assert_match(/class="items-toolbar [^"]*hidden[^"]*" data-items--items-target="bar"/, body)
+    assert_has(body, 'id="items-state-form" method="patch" action="/items" data-items--items-target="form"',
+               '<input type="hidden" name="repo" value="anfs-dev/docs">',
+               'data-write="/items/anfs-skck"', '<meta name="csrf-token" content="',
+               'name="state" value="dropped" disabled', 'name="priority" value="0" disabled')
+  end
+
+  test "offers no writes to a viewer who may not act (another machine), and says it only reads" do
+    ui.opts[:local_only] = false
+    get "/items", {}, { "REMOTE_ADDR" => "192.168.1.20" }
+
+    assert_has(body, "Read-only here", 'data-key="mod+."')
+    refute_has(body, 'data-key="s"', "items-state-form", "items-palette")
+  end
+end
+
+# the Items plugin: a page at a time (anfs-i1rk)
+class DsmItemsPagingTest < DsmItemsBase
+  test "pages the sorted list, and when grouped in its grouped order, the groups within the page" do
+    get "/items?per=3"
+    first = ids
+    assert_equal(3, first.size)
+    assert_empty(groups)
+    assert_has(body, "1–3 of 9 items", "Page 1 of 3")
+    assert_match(%r{href="/items\?page=2&per=3" [^>]*rel="next"[^>]*data-turbo-frame="items-page"}, body)
+    refute_has(body, "All done and dropped") # after the last page
+
+    get "/items?group=state&per=3&page=2"
+    assert_equal(3, ids.size)
+    assert_equal(%w[ready draft], groups)
+    assert_has(body, "4–6 of 9 items", '<span class="font-normal text-muted-foreground tabular-nums">5</span>',
+               "continued")
+
+    get "/items?per=3&page=3"
+    assert_equal(3, ids.size)
+    assert_has(body, "All done and dropped (3) ›")
+  end
+
+  test "keeps the filters in the page links, and per in the filter bar's form and links; a filter starts at page 1" do
+    get "/items?state=draft&per=2&page=2"
+
+    assert_has(body, "3–4 of 5 items", '<input type="hidden" name="per" value="2">')
+    assert_match(%r{href="/items\?state=draft&page=3&per=2" [^>]*rel="next"}, body)
+    assert_match(%r{<a href="/items\?per=2" [^>]*class="items-clear}, body) # Clear: no page
+  end
+
+  test "says a page past the last is not there, and links the last" do
+    get "/items?per=4&page=7"
+
+    assert_predicate(last_response, :ok?)
+    assert_empty(ids)
+    assert_has(body, "There is no page 7", 'href="/items?page=3&per=4"')
+  end
+
+  test "shows the whole list on one page by default (50), with no pages" do
+    get "/items"
+
+    assert_equal(9, ids.size)
+    refute_has(body, 'role="navigation"')
+  end
+end
+
+# the Items plugin: sorting by a column's header, on the server (anfs-6vcb)
+class DsmItemsSortTest < DsmItemsBase
+  def items = (@items ||= fixture("list.json").reject { DsmUi::CLOSED.include?(it["state"]) })
+
+  # The values a column sorts by, in the order the page shows its rows
+  def values(key)
+    column = DsmUi::SORT_COLUMNS.find { it.key == key }
+    ids.map { |id| column.value.call(items.find { it["id"] == id }) }
+  end
+
+  def in_order?(key, dir)
+    column = DsmUi::SORT_COLUMNS.find { it.key == key }
+    present = values(key).reject { Anfs::Sort.blank?(it) }
+    keys = present.map { Anfs::Sort.key(it, column.type || Anfs::Sort.detect(present)) }
+    blanks_last = values(key).drop(present.size).all? { Anfs::Sort.blank?(it) }
+    blanks_last && keys.each_cons(2).all? { |a, b| dir == "asc" ? (a <=> b) <= 0 : (a <=> b) >= 0 }
+  end
+
+  test "sorts the whole list by each column, either way, blanks last" do
+    DsmUi::SORT_COLUMNS.map(&:key).product(%w[asc desc]).each do |key, dir|
+      get "/items?sort=#{key}&dir=#{dir}"
+
+      assert_equal(9, ids.size, "#{key} #{dir}")
+      assert in_order?(key, dir), "#{key} #{dir}: #{values(key).inspect}"
+      assert_has(body, %(aria-sort="#{dir == "asc" ? "ascending" : "descending"}" data-sort-key="#{key}"))
+      assert_equal(1, body.scan("aria-sort=").size)
+    end
+  end
+
+  test "orders state as the board does, priority as a number, who it waits on you first, updated by date" do
+    get "/items?sort=state"
+    assert_equal("anfs-skck", ids.first) # active
+    assert(ids.last(5).all? { |id| items.find { it["id"] == id }["state"] == "draft" })
+
+    get "/items?sort=waiting"
+    assert_equal(%w[anfs-skck anfs-dj40 anfs-j0ud].sort, ids.first(3).sort)
+
+    get "/items?sort=updated&dir=asc"
+    assert_equal("anfs-0a2f", ids.first) # 2026-10-14
+    get "/items?sort=updated"
+    assert_equal(%w[anfs-skck anfs-2erw].sort, ids.first(2).sort) # a time's first click: the newest
+    assert_has(body, 'aria-sort="descending" data-sort-key="updated"')
+
+    get "/items?sort=title"
+    assert_equal(values("title").sort_by(&:downcase), values("title"))
+  end
+
+  test "marks the default (priority, the most urgent first), and links each header to its next direction from page 1" do
+    get "/items?unit=remote-agents&per=2&page=2"
+
+    assert_has(body, 'aria-sort="ascending" data-sort-key="priority"')
+    head = ->(key) { body[/data-sort-key="#{key}"><a href="([^"]+)"/, 1] }
+    assert_equal("/items?unit=remote-agents&sort=priority&dir=desc&per=2", head.call("priority"))
+    assert_equal("/items?unit=remote-agents&sort=title&dir=asc&per=2", head.call("title"))
+    assert_equal("/items?unit=remote-agents&sort=updated&dir=desc&per=2", head.call("updated"))
+    assert_has(body, 'data-turbo-frame="items-page" data-turbo-action="advance" title="Sort by Title"')
+  end
+
+  test "sorts the filtered list before paging it, and keeps the order in the pages', filters' and bar's links" do
+    get "/items?unit=remote-agents&sort=updated&dir=asc&per=2"
+    first = ids
+    get "/items?unit=remote-agents&sort=updated&dir=asc&per=2&page=2"
+    assert_equal(%w[anfs-dj40 anfs-ox8c anfs-2erw], first + ids) # 12-15, 12-15 (by id, 12-16)
+
+    assert_has(body, "3–3 of 3 items", '<input type="hidden" name="sort" value="updated">',
+               '<input type="hidden" name="dir" value="asc">')
+    assert_match(%r{href="/items\?unit=remote-agents&sort=updated&dir=asc&per=2" [^>]*rel="prev"}, body)
+    assert_match(%r{<a href="/items\?sort=updated&dir=asc&per=2" [^>]*class="items-clear}, body)
+    assert_match(%r{<a href="/items/board\?unit=remote-agents&sort=updated&dir=asc&per=2" }, body)
+  end
+
+  test "sorts within the groups when grouped" do
+    get "/items?group=state&sort=updated&dir=asc"
+
+    assert_equal(%w[active ready draft], groups)
+    draft = body[%r{data-group="draft".*?</tbody>}m].scan(/data-id="([^"]+)"/).flatten
+    assert_equal("anfs-0a2f", draft.first)
+  end
+
+  test "reads only a declared column and direction" do
+    get "/items?sort=%3Cscript%3E&dir=up"
+
+    assert_has(body, 'aria-sort="ascending" data-sort-key="priority"')
+    refute_has(body, "<script>")
+  end
+
+  test "offers a Sort select on a phone: the column and the order, the view's other params kept" do
+    get "/items?unit=dsm&group=unit&sort=title&dir=desc&page=1"
+
+    form = body[%r{<div class="sort-select items-sort.*?</form>}m]
+    assert_has(form, 'action="/items"', 'data-turbo-frame="items-page"', 'data-controller="sort-form"',
+               '<input type="hidden" name="unit" value="dsm">',
+               '<input type="hidden" name="group" value="unit">',
+               '<option value="title" selected>Title</option>', '<option value="desc" selected>')
+    refute_has(form, "Default order", 'name="page"')
+    assert_has(body, "sm:hidden") # the phone's; the headers are hidden there (max-sm:hidden)
+  end
+end
+
+# the Items plugin: breadcrumbs and the way back (anfs-6vcb)
+class DsmItemsCrumbsTest < DsmItemsBase
+  def crumbs = body[%r{<nav aria-label="breadcrumb".*?</nav>}m]
+
+  def crumb_links = crumbs.scan(%r{<a href="([^"]*)"[^>]*>([^<]+)</a>})
+
+  test "carries the list as it is (filters, sort, group, page) in every item link" do
+    get "/items?state=ready&sort=title&group=state&per=2&page=2"
+
+    back = "%2Fitems%3Fstate%3Dready%26group%3Dstate%26sort%3Dtitle%26dir%3Dasc%26per%3D2%26page%3D2"
+    hrefs = body.scan(/data-href="([^"]+)"/).flatten
+    assert_equal(2, hrefs.size)
+    hrefs.each { assert_match(%r{\A/items/anfs-\w{4}\?back=#{back}\z}, it) }
+  end
+
+  test "puts Work › Items › the id on an item, Items going back to the list as it was" do
+    get "/items/anfs-skck", back: "/items?state=ready&sort=title&page=2"
+
+    assert_has(crumbs, ">Work</span>", 'aria-current="page"', ">anfs-skck</span>")
+    assert_equal([["/items?state=ready&sort=title&page=2", "Items"]], crumb_links)
+    assert_has(body, 'data-keys-back="/items?state=ready&sort=title&page=2"')
+  end
+
+  test "goes back to the plain list for a back that is not an Items page of this site" do
+    ["https://evil.example/items", "//evil.example/items", "/system", "/items/../jobs", "javascript:alert(1)"]
+      .each do |back|
+      get "/items/anfs-skck", back: back
+      assert_equal([["/items", "Items"]], crumb_links, back)
+    end
+  end
+
+  test "names the board, Waiting on you and a unit's catalog when it was opened from them" do
+    get "/items/anfs-skck", back: "/items/board?column=draft"
+    assert_equal([["/items", "Items"], ["/items/board?column=draft", "Board"]], crumb_links)
+
+    get "/items/waiting"
+    assert_has(body, 'data-href="/items/anfs-dj40?back=%2Fitems%2Fwaiting"')
+    get "/items/anfs-skck", back: "/items/waiting"
+    assert_equal([["/items", "Items"], ["/items/waiting", "Waiting on you"]], crumb_links)
+
+    get "/units/crm"
+    assert_equal([["/items", "Items"]], crumb_links)
+    assert_has(crumbs, ">crm</span>")
+    assert_has(body, 'data-href="/items/anfs-skck?back=%2Funits%2Fcrm"')
+    refute_has(body, "filter-fold", "item-filters") # a unit's list has no sidebar
+    get "/items/anfs-skck", back: "/units/crm"
+    assert_equal([["/items", "Items"], ["/units/crm", "crm"]], crumb_links)
+  end
+
+  test "carries the board as it is in its cards' links" do
+    get "/items/board?kind=bug&column=done"
+
+    assert_has(body, 'data-href="/items/anfs-1whd?back=%2Fitems%2Fboard%3Fkind%3Dbug%26column%3Ddone"')
+  end
+end
+
+# the Items plugin: the filter sidebar (core/ui's Views::FilterSidebar, anfs-oyg9s)
+class DsmItemsSidebarTest < DsmItemsBase
+  def checked(key) = sidebar.scan(/name="#{key}" value="([^"]+)" checked[ >]/).flatten
+
+  def sidebar = body[%r{<aside id="item-filters".*?</aside>}m]
+
+  def count(key, value, shown)
+    %r{name="#{key}" value="#{value}"[^>]*><span[^>]*>[^<]+</span><span[^>]*>#{shown}</span>}
+  end
+
+  test "is a GET form beside the list that reloads the page's frame and advances the URL, /, Apply for no JS" do
+    get "/items"
+
+    assert_has(body, '<turbo-frame id="items-page" target="_top">', 'data-controller="filter-sidebar"',
+               '<form method="get" action="/items" class="filter-sidebar-form flex flex-col gap-4" ' \
+               'data-turbo-frame="items-page" data-turbo-action="advance" data-controller="facets"',
+               "data-keys-filter",
+               'data-facets-target="apply">Apply</button>', "9 of 12 items")
+    assert_match(/<input type="search" [^<]*data-keys-filter=""[^<]*name="q" value=""/, body)
+    refute_has(body, "items--filters", "Clear the filters")
+    # the phone's Filters button; on a desktop the arrow at the table's top-left corner, before its headers
+    assert_has(body, 'href="#item-filters"', 'data-action="filter-sidebar#open"')
+    fold = body[/<button[^>]*class="filter-fold[^>]*>/]
+    assert_has(fold, 'aria-controls="item-filters"', 'data-action="filter-sidebar#toggle"')
+    assert_operator body.index("filter-fold"), :<, body.index("<thead")
+  end
+
+  test "offers every declared filter as checkboxes, its choices from the items, with how many each would show" do
+    get "/items"
+
+    assert_equal(%w[State Kind Unit Priority Needs Assignee Tags Group], sidebar.scan(%r{<h3 [^>]*>(\w+)</h3>}).flatten)
+    choices = ->(key) { sidebar.scan(/name="#{key}" value="([^"]+)"/).flatten }
+    assert_equal(%w[draft ready done dropped], choices.call("state"))
+    assert_equal(%w[bug idea plan task], choices.call("kind"))
+    assert_equal(%w[0 1 2 3 4 none], choices.call("priority"))
+    assert_equal(%w[person none], choices.call("needs"))
+    assert_equal(%w[none], choices.call("assignee"))
+    assert_equal(%w[now-units toolkit none], choices.call("tags"))
+    assert_match(count("state", "ready", 4), sidebar)
+    assert_match(count("priority", "0", 1), sidebar)
+    assert_has(sidebar, ">P0</span>")
+    # a choice nothing would show is muted
+    assert_match(/text-muted-foreground"><input type="checkbox" name="state" value="dropped"/, sidebar)
+  end
+
+  test "filters server-side: several values of one filter any, filters all, the ticked checked" do
+    get "/items?state=ready&state=draft&kind=bug,task"
+
+    assert_equal(%w[anfs-1whd anfs-2erw anfs-ox8c anfs-dj40 anfs-j0ud anfs-0a2f].sort, ids.sort)
+    assert_equal(%w[draft ready], checked("state"))
+    assert_equal(%w[bug task], checked("kind"))
+    assert_has(body, "6 of 12 items",
+               'href="/items?state=draft&state=ready&kind=bug&kind=task&not=state" ' \
+               'data-turbo-frame="items-page" data-turbo-action="advance" ' \
+               'class="text-xs">Leave them out')
+    assert_match(%r{<a href="/items" [^>]*class="items-clear[^"]*">Clear the filters</a>}, body)
+    # the counts on a filter's choices hold the other filters: bugs and tasks by state
+    assert_match(count("state", "done", 1), sidebar)
+  end
+
+  test "puts the count and Clear in the page's header with the tabs, above the sidebar and the list (anfs-kygen)" do
+    get "/items?state=ready"
+
+    head = body[%r{<div class="filter-head[^"]*"><header class="items-head.*?</header>}m]
+    assert_has(head, 'aria-label="Items"', 'class="items-count', 'class="items-clear',
+               'data-action="filter-sidebar#open"')
+    assert_operator body.index("filter-head"), :<, body.index('<div class="filter-panes')
+    refute_has(body[/<div class="filter-main.*/m], "items-count")
+    # Waiting has no sidebar: its header as before, no count
+    get "/items/waiting"
+    assert_has(body, '<header class="items-head')
+    refute_has(body, "filter-head", "items-count")
+  end
+
+  test "negates a filter with not=<key> or dsm's ^, and matches none (no value)" do
+    get "/items?state=done&not=state&priority=none"
+    assert_equal(8, ids.size)
+    assert_has(body, "Leaving out the ticked.", ">Show only them</a>",
+               '<input type="hidden" name="not" value="state">')
+
+    get "/items?state=^done,dropped&needs=person"
+    assert_equal(%w[anfs-skck anfs-dj40 anfs-j0ud].sort, ids.sort)
+  end
+
+  test "searches the id and title, every word" do
+    get "/items?q=LINEAR%20ui"
+    assert_equal(["anfs-skck"], ids)
+
+    get "/items?q=anfs-1whd"
+    assert_equal(["anfs-1whd"], ids)
+  end
+
+  test "reads only declared params and values that are a filter's choices; the rest never reaches the page" do
+    get "/items?state=active&state=%3Cscript%3E&unit=DSM&evil=1&q=#{"x" * 300}"
+
+    assert_empty(checked("state"))
+    assert_equal(["dsm"], checked("unit"))
+    refute_has(body, "<script>", "evil")
+    assert_has(body, "maxlength=\"200\"", "No item matches.")
+    refute_has(body, "x" * 201)
+  end
+
+  test "keeps the filters across List and Board, and the grouping" do
+    get "/items?unit=dsm&group=unit"
+
+    assert_match(%r{<a href="/items/board\?unit=dsm&group=unit" [^>]*class="[^"]*">Board</a>}, body)
+    assert_has(body, '<input type="hidden" name="group" value="unit">',
+               'href="/items?unit=dsm" data-turbo-frame="items-page" data-turbo-action="advance" ')
+    assert_equal(["dsm"], groups)
+  end
+
+  test "filters the board's columns" do
+    get "/items/board?kind=bug"
+
+    assert_equal({ "active" => "0", "ready" => "2", "draft" => "0", "done" => "1" }, columns)
+    assert_has(body, 'action="/items/board" class="filter-sidebar-form', "3 of 12 items", "filter-fold")
+    refute_has(body, 'aria-label="Group"')
+  end
+end
+
+# anfs-hw0r8: the store's items and those of the stores above it (its parent spaces' docs)
+# the Items plugin: the stores above (dsm list --up)
+class DsmItemsAboveTest < DsmItemsBase
+  def org = (@org ||= "org/docs")
+
+  def above
+    @above ||=
+      { "id" => "org-br4n", "kind" => "plan", "state" => "ready", "unit" => "brand", "title" => "Brand guideline",
+        "path" => "/home/me/spaces/org/docs/items/org-br4n-brand-guideline.md", "created" => "2026-12-01",
+        "store" => "org" }
+  end
+
+  def setup
+    super
+    fixtures[%w[dsm store list]] += [fixture("store-list.json").first.merge("store" => "org", "space" => "org",
+                                                                            "source_id" => org)]
+    fixtures[%w[wsm repo list]] += [{ "repository" => org, "dir" => "/home/me/spaces/org/docs" }]
+    fixtures[["dsm", "list", "--repo", repo, "--up"]] =
+      fixture("list.json").map { it.merge("store" => "anfs") } + [above]
+  end
+
+  test "lists them with its own, a Store facet when there are two, each row linked in its own store" do
+    get "/items"
+
+    assert_has(ids, "org-br4n", "anfs-skck")
+    aside = body[%r{<aside id="item-filters".*?</aside>}m]
+    assert_has(aside, ">Store<")
+    assert_match(/name="store" value="org"/, aside)
+    assert_has(body, 'data-href="/items/org-br4n?repo=org/docs"', 'data-write="/items/org-br4n?repo=org/docs"',
+               'href="/items/org-br4n?repo=org/docs"')
+    assert_has(body, 'data-href="/items/anfs-skck"')
+
+    get "/items", store: "org"
+    assert_equal(["org-br4n"], ids)
+  end
+
+  test "offers no Store facet for a store at the top (one store)" do
+    fixtures[["dsm", "list", "--repo", repo, "--up"]] = fixture("list.json").map { it.merge("store" => "anfs") }
+    get "/items"
+
+    refute_has(body[%r{<aside id="item-filters".*?</aside>}m], ">Store<")
+  end
+end
+
+# anfs-yntw1, anfs-hw0r8: dsm search over the store and those above it
+# the Items plugin: search
+class DsmItemsSearchTest < DsmItemsBase
+  def found
+    @found ||=
+      [{ "ref" => "anfs-skck", "type" => "item", "store" => "anfs", "snippet" => "A Linear-style «ui» over items",
+         "title" => "A Linear-style ui", "kind" => "plan", "state" => "ready", "unit" => "dsm" },
+       { "ref" => "notes/ui.md", "type" => "doc", "store" => "anfs", "snippet" => "The «ui» <b>notes</b>",
+         "title" => "Ui notes", "kind" => "note" },
+       { "ref" => "anfs-skck#Q1", "type" => "qa", "store" => "anfs", "snippet" => "Which «ui»?",
+         "title" => "Which ui?" },
+       { "ref" => "core@abc1234", "type" => "commit", "store" => "anfs", "snippet" => "ui 0.31: the «ui» search",
+         "title" => "ui 0.31: the ui search", "state" => "merged" }]
+  end
+
+  def rows_found = body.scan(/<tr class="search-row[^"]*"([^>]*)>/).flatten
+
+  def setup
+    super
+    fixtures[["dsm", "search", "--repo", repo, "--limit", "200", "ui"]] = found
+  end
+
+  test "is a tab of Items and the top bar's box: what to type, before any word" do
+    get "/items/search"
+
+    assert_predicate(last_response, :ok?)
+    assert_has(body, "Type words to look for", '<form action="/items/search" method="get" role="search"')
+    assert_match(%r{<a href="/items/search"[^>]*aria-current="page"}, body)
+    refute_includes(reads.map { it.first(2) }, %w[dsm search])
+  end
+
+  test "lists what dsm found, in its order, each linked to its page, what matched marked, the text escaped" do
+    get "/items/search", q: "ui"
+
+    assert_has(reads, ["dsm", "search", "--repo", repo, "--limit", "200", "ui"])
+    assert_equal(4, rows_found.size)
+    assert_has(body, 'data-href="/items/anfs-skck"', 'data-href="/docs/notes/ui.md"',
+               'data-href="/items/anfs-skck#qa-Q1"')
+    assert_has(body, '<mark class="rounded-sm bg-warning/30 px-0.5 text-foreground">ui</mark>',
+               "The <mark", "&lt;b&gt;notes&lt;/b&gt;")
+    refute_has(rows_found.last, "data-href") # a commit has no page
+    assert_has(body, "4 results")
+    # a facet of what it found; Store only when there are two
+    aside = body[%r{<aside id="search-filters".*?</aside>}m]
+    assert_has(aside, 'name="q" value="ui"', ">Type<")
+    refute_has(aside, ">Store<")
+  end
+
+  test "narrows by a facet, keeping the words; Clear keeps them too" do
+    get "/items/search", q: "ui", type: "item,doc"
+
+    assert_equal(2, rows_found.size)
+    assert_has(body, 'href="/items/search?q=ui"')
+  end
+
+  test "passes no word that looks like an option, and says what dsm said when it fails" do
+    get "/items/search", q: "--json ui -x"
+    assert_has(reads, ["dsm", "search", "--repo", repo, "--limit", "200", "ui"])
+
+    fixtures[["dsm", "search", "--repo", repo, "--limit", "200", "bad"]] = { "exit" => 64,
+                                                                             "error" => "dsm: bad" }
+    get "/items/search", q: "bad"
+    assert_has(body, "dsm: bad")
+  end
+end
+
+# the Items plugin: the filters' model (DsmUi::Filters)
+class DsmFiltersTest < DsmItemsBase
+  def items = (@items ||= fixture("list.json"))
+
+  test "takes repeated and comma values, case-insensitively, as the choice is written" do
+    filters = DsmUi::Filters.parse("state=READY,draft&state=ready&tags=Toolkit", items)
+
+    assert_equal({ "state" => %w[draft ready], "tags" => ["toolkit"] }, filters.selected)
+    assert_equal("/items?state=draft&state=ready&tags=toolkit", filters.href("/items"))
+  end
+
+  test "takes a query string it cannot parse as no filter" do
+    refute DsmUi::Filters.parse("q=%E0%A4%A&state=%", items).any?
+  end
+end
+
+# the Items plugin: an item
+class DsmItemTest < DsmItemsBase
+  test "shows its title, the ask once, the body left and its properties right, the commits folded, its Log" do
+    get "/items/anfs-skck"
+
+    assert_predicate(last_response, :ok?)
+    assert_has(body, "<title>anfs-skck · anfs</title>", "A Linear-style ui over dsm items",
+               '<progress value="3" max="6" class="mr-1 w-16 align-middle"></progress>3 of 6',
+               "core:anfs-skck-ui", "Design: the plugin seam (T004)</h2>", "Tasks</h2>",
+               "☑ T001 dsm: JSON arrays", "☐ T005", "stack@03da2d3",
+               '<dt class="text-muted-foreground">Written by</dt>', 'data-keys-back="/items"',
+               "data-item-page", 'aria-label="Properties"', ">Properties</summary>")
+    refute_has(body, 'aria-selected="true"')
+    assert_equal(1, body.scan("review this design before T005").size) # the box, not the body's paragraph again
+    assert_match(%r{<summary [^>]*>\d+ commits?, (all merged|\d+ not merged)</summary>}, body)
+    assert_has(body[%r{Timeline</h2>.*?</section>}m], "T001-T003 done in stack@ab1548d")
+    refute_has(body, "Log</h2>")
+  end
+
+  test "lists its references out and its backlinks in, each linked in its own store (anfs-ivt4w)" do
+    ref = lambda do |id, type, store, repo, title, via, **more|
+      { "id" => id, "type" => type, "store" => store, "store_id" => "#{store}0000000"[0, 10], "repo" => repo,
+        "path" => "/home/me/x", "title" => title, "state" => "ready", "via" => via, "url" => nil }.merge(more)
+    end
+    item = fixture("show-anfs-skck.json").merge(
+      "refs" => [ref.call("rws-b1b1", "item", "rws", "rws/docs", "Beta plan", "refs", "resolved" => true),
+                 ref.call("notes/guide.md", "doc", "rws", "rws/docs", "The guide", "refs", "resolved" => true),
+                 ref.call("anfs-v19zc", "item", "anfs", repo, "Documents", "prose", "resolved" => true),
+                 ref.call("dup-0001", "item", "dup", "gamma/docs", "Gamma one", "prose",
+                          "resolved" => true, "ambiguous" => true),
+                 ref.call("rws-nope", "item", "rws", nil, nil, "refs", "resolved" => false)],
+      "backlinks" => [ref.call("rws-b2b2", "item", "rws", "rws/docs", "Beta base", "prose,link")]
+    )
+    fixtures[["dsm", "show", "anfs-skck", "--repo", repo]] = item
+    get "/items/anfs-skck"
+
+    assert_predicate(last_response, :ok?)
+    refs = body[%r{<section class="items-section items-refs">.*?</section>}m]
+    assert_has(refs, "References</h2>", "Names</h3>", "Named by</h3>")
+    names = refs[%r{data-refs="names".*?</ul>}m]
+    assert_equal(["/items/rws-b1b1?repo=rws/docs", "/docs/notes/guide.md?repo=rws/docs",
+                  "/items/anfs-v19zc?repo=anfs-dev/docs", "/items/dup-0001?repo=gamma/docs"],
+                 names.scan(/<a href="([^"]+)"/).flatten)
+    assert_has(names, "Beta plan", "The guide", "front matter", "text", "ambiguous prefix", "not found",
+               '<code class="font-mono text-xs [overflow-wrap:anywhere]">rws-nope</code>')
+    # its own store is not named; another's is
+    assert_has(names, '<span title="rws0000000">rws</span>')
+    refute_has(names, ">anfs</span>")
+    assert_has(refs[%r{data-refs="named-by".*?</ul>}m], "/items/rws-b2b2?repo=rws/docs", "Beta base", "text")
+  end
+
+  test "has no References section when it names nothing and nothing names it" do
+    get "/items/anfs-skck"
+
+    refute_has(body, "items-refs")
+  end
+
+  test "says what dsm said when it fails" do
+    get "/items/anfs-zzzz"
+
+    assert_has(body, "dsm did not answer", "no fixture for dsm show anfs-zzzz")
+  end
+end
+
+# the Items plugin: a unit's feature catalog (a section of the unit's page)
+class DsmFeaturesTest < DsmItemsBase
+  test "is one table in build order: #, P, feature and what, area, state, the item or the row's slug" do
+    get "/units/crm"
+
+    assert_predicate(last_response, :ok?)
+    assert_has(reads, ["dsm", "features", "crm", "--repo", repo])
+    assert_has(body, "crm: features", "4 features, in build order: 1 done, 1 scheduled as items, 1 deferred.")
+    features = body.scan(/<td class="title">(?:<a [^>]*>|<span>)([^<]+)</).flatten
+    assert_equal(["Contacts", "Filters, sort | search", "Duplicate merge", "Deal outcome"], features)
+    assert_has(body, 'data-href="/items/anfs-skck?back=%2Funits%2Fcrm"',
+               "Every list filtered, sorted and searched alike",
+               '<code title="Dsm-Item: crm#deal-outcome">crm#deal-outcome</code>')
+    first = %r{<tr class="quiet" data-keys-row="" data-href="/items/anfs-skck[^"]*".*?<td class="num muted">1</td>}
+    assert_match(first, body)
+    assert_match(%r{badge tone-warn[^"]*">deferred</span>}, body)
+    assert_match(%r{badge tone-warn[^"]*">active</span>}, body)
+  end
+
+  test "says what each priority means, from the project's dsm.yml" do
+    get "/units/crm"
+
+    assert_has(body, "<dt>P1</dt><dd>a small team misses it in week one</dd>")
+  end
+
+  test "is left out when the unit keeps none; the old catalog path goes to the unit's page" do
+    get "/units/toolkit-api"
+
+    assert_predicate(last_response, :ok?)
+    refute_has(body, "units-catalog")
+    get "/items/units/toolkit-api"
+    assert_equal(301, last_response.status)
+    assert_equal("/units/toolkit-api", last_response.location)
+  end
+
+  test "is linked from an item's unit and from the list's unit groups" do
+    get "/items/anfs-skck"
+    assert_has(body, '<a href="/units/toolkit-api">toolkit-api</a>')
+    get "/items", group: "unit"
+    assert_has(body, '<a href="/units/dsm" class="items-catalog-link')
+  end
+
+  test "groups the list by area (area/ tags) when an item has one" do
+    get "/items"
+    refute_has(body, "group=area")
+    items = [{ "id" => "a", "tags" => ["area/records"] }, { "id" => "b", "tags" => [] }]
+    assert_equal(["records", ""], DsmUi.group(items, "area").map(&:first))
+    assert_equal("area", DsmUi::Filters.parse("group=area", []).group)
+    assert_equal("none", DsmUi::Filters.parse("group=nope", []).group)
+  end
+end
+
+# the Items plugin: waiting on you
+class DsmWaitingTest < DsmItemsBase
+  def inbox
+    @inbox ||= [{ "id" => "1a2b3c4d", "step" => "verify", "space" => "anfs-dev", "what" => "approve", "age" => "2h",
+                  "status" => "waiting" }]
+  end
+
+  test "lists the items that need the person with the whole ask, the longest waiting first, then the inbox" do
+    get "/items/waiting"
+
+    assert_equal(%w[anfs-dj40 anfs-j0ud anfs-skck], ids)
+    assert_has(body, "review this design before T005", "(d) adding a markdown gem", "The inbox", "1a2b3c4d",
+               "anfs inbox", "1 of 3")
+    refute_has(body, "anfs-ox8c", "<strong>Needs the person:</strong>")
+  end
+
+  test "shows one at a time on a phone (?at=), with Previous and Next" do
+    get "/items/waiting?at=1"
+
+    assert_has(body, "2 of 3", 'href="/items/waiting?at=0"', 'href="/items/waiting?at=2"')
+    cards = body.scan(/<div class="([^"]*items-waiting [^"]*)" data-keys-row/).flatten
+    assert_equal([true, false, true], cards.map { it.include?("max-sm:hidden") })
+  end
+
+  test "says so when nothing waits, in one line each" do
+    fixtures[["dsm", "list", "--repo", repo]] = []
+    fixtures[%w[anfs inbox ls]] = []
+
+    get "/items/waiting"
+
+    assert_has(body, "Nothing waits on you.", "Nothing waits in the inbox.")
+    refute_has(body, "The inbox</h2>")
+  end
+
+  test "counts them in Work, and puts them on Home" do
+    get "/items"
+    assert_match(%r{>Work<span class="count [^"]*" aria-label="3 waiting on you">3</span>}, body)
+
+    get "/"
+    assert_has(body, ">Waiting on you<", 'href="/items/anfs-dj40?repo=anfs-dev/docs"',
+               "anfs-skck A Linear-style ui")
+  end
+end
+
+# the Items plugin: the project setting
+class DsmProjectSettingTest < DsmItemsBase
+  test "is kept per browser, and only a project dsm and wsm both know" do
+    get "/items/project", repo: repo, back: "/items/board"
+
+    assert_equal(302, last_response.status)
+    assert_equal("/items/board", last_response.headers["location"])
+    assert_has(last_response.headers["set-cookie"], "anfs_items_repo=anfs-dev%2Fdocs", "path=/;")
+
+    get "/items/project", back: "https://evil.example/"
+    assert_equal("/items", last_response.headers["location"])
+  end
+
+  test "addresses a store by its wsm id (a space's role: docs), the directory aside, labelled by its space" do
+    fixtures[%w[dsm store list]] = fixture("store-list.json").map { it.merge("source" => "/elsewhere/docs") }
+
+    get "/items"
+
+    assert_has(body, '<span class="items-project">anfs-dev</span>') # one store: its space, no choice
+    cnfs = { "store" => "cnfs", "space" => "cnfs", "source_id" => "cnfs/docs" }
+    fixtures[%w[dsm store list]] += [fixture("store-list.json").first.merge(cnfs)]
+    fixtures[%w[wsm repo list]] += [{ "repository" => "cnfs/docs", "dir" => "/x" }]
+    ui.opts[:plugins]["items"].changed!
+    get "/items"
+    assert_has(body, '<option value="anfs-dev/docs" selected>anfs-dev (anfs-dev/docs)</option>',
+               '<option value="cnfs/docs">cnfs (cnfs/docs)</option>')
+  end
+
+  test "labels a project of dsm 0.25 (no space) by its name" do
+    fixtures[%w[dsm store list]] = fixture("store-list.json").map { it.merge("space" => "-", "project" => true) }
+
+    get "/items"
+
+    assert_has(body, '<span class="items-project">anfs</span>')
+  end
+
+  test "says so when no project can be addressed" do
+    fixtures[%w[wsm repo list]] = []
+
+    get "/items"
+
+    assert_has(body, "No docs store whose repository wsm knows")
+  end
+end
+
+# anfs-mvlf2: a page of a project the request named (?repo=) links to that project's pages; the
+# cookie's or the first project's links name none (the next request chooses it anyway)
+# the Items plugin: another project's pages (?repo=)
+class DsmOtherProjectTest < DsmItemsBase
+  def rws = (@rws ||= "rws/docs")
+
+  def rws_item
+    @rws_item ||= fixture("show-anfs-skck.json").merge("id" => "rws-udlp", "unit" => "sites", "after" => ["rws-a1b2"],
+                                                       "blocks" => ["rws-c3d4"])
+  end
+
+  def crumbs = body[%r{<nav aria-label="breadcrumb".*?</nav>}m]
+
+  def crumb_links = crumbs.scan(%r{<a href="([^"]*)"[^>]*>([^<]+)</a>})
+
+  def setup
+    super
+    fixtures[%w[dsm store list]] += [fixture("store-list.json").first.merge("store" => "rws", "space" => "rws",
+                                                                            "source_id" => rws)]
+    fixtures[%w[wsm repo list]] += [{ "repository" => rws, "dir" => "/home/me/spaces/rws/docs" }]
+    fixtures[["dsm", "show", "rws-udlp", "--repo", rws]] = rws_item
+    fixtures[["dsm", "list", "--repo", rws]] = fixture("list.json").first(3).map { it.merge("unit" => "sites") }
+    fixtures[["dsm", "show", "sites", "--repo", rws]] = fixtures[["dsm", "show", "crm", "--repo", repo]]
+    fixtures[["dsm", "features", "sites", "--repo", rws]] = []
+    fixtures[["dsm", "store", "show", "--repo", rws]] = fixture("store-show.json")
+  end
+
+  test "links an item's unit, Blocked by, Blocks and the breadcrumb to that project" do
+    get "/items/rws-udlp", repo: rws
+
+    assert_has(body, '<a href="/units/sites?repo=rws/docs">sites</a>',
+               '<a href="/items/rws-a1b2?repo=rws/docs">rws-a1b2</a>',
+               '<a href="/items/rws-c3d4?repo=rws/docs">rws-c3d4</a>',
+               'data-keys-back="/items?repo=rws/docs"')
+    assert_equal([["/items?repo=rws/docs", "Items"]], crumb_links)
+  end
+
+  test "keeps it on the way back, and in the unit's page, its list and its filters" do
+    get "/items/rws-udlp", repo: rws, back: "/units/sites?repo=rws/docs"
+    assert_equal([["/items?repo=rws/docs", "Items"], ["/units/sites?repo=rws/docs", "sites"]], crumb_links)
+
+    get "/units/sites", repo: rws
+    assert_predicate(last_response, :ok?)
+    assert_has(reads, ["dsm", "show", "sites", "--repo", rws])
+    assert_equal([["/items?repo=rws/docs", "Items"]], crumb_links)
+    assert_has(body, 'href="/items?repo=rws/docs&unit=sites"',
+               'data-href="/items/anfs-skck?repo=rws/docs&back=%2Funits%2Fsites%3Frepo%3Drws%2Fdocs"')
+  end
+
+  test "keeps it in the list's filter links, tabs, rows and the sidebar's form and links" do
+    get "/items", repo: rws, state: "ready"
+
+    aside = body[%r{<aside id="item-filters".*?</aside>}m]
+    assert_has(aside, '<input type="hidden" name="repo" value="rws/docs">',
+               'href="/items?repo=rws/docs&state=ready&not=state"', # Leave them out
+               'href="/items?repo=rws/docs&state=ready&group=state"') # Group
+    aside.scan(/<a href="([^"]+)"/).flatten.each { assert_includes it, "repo=rws/docs" }
+
+    back = "%2Fitems%3Frepo%3Drws%2Fdocs%26state%3Dready"
+    assert_has(body, '<input type="hidden" name="repo" value="rws/docs">',
+               'href="/items/board?repo=rws/docs&state=ready"', 'href="/items?repo=rws/docs"',
+               "data-href=\"/items/anfs-skck?repo=rws/docs&back=#{back}\"")
+    body.scan(/data-href="([^"]+)"/).flatten.each { assert_includes it, "repo=rws/docs" }
+  end
+
+  test "keeps the query when /items/units/:unit moves to /units/:unit" do
+    get "/items/units/sites", repo: rws
+
+    assert_equal(301, last_response.status)
+    assert_equal("/units/sites?repo=rws%2Fdocs", last_response.location)
+  end
+
+  test "leaves the links of a page that named no project as they were" do
+    get "/items/anfs-skck"
+
+    assert_has(body, '<a href="/units/toolkit-api">toolkit-api</a>')
+    assert_equal([["/items", "Items"]], crumb_links)
+    refute_has(body, "repo=anfs-dev")
+  end
+end
+
+# the Items plugin: writes, PATCH /items/:id, only as jobs running dsm state or set
+class DsmItemWritesTest < DsmItemsBase
+  test "sets a state" do
+    write "/items/anfs-skck", { repo:, state: "done" }
+
+    assert_predicate(last_response, :ok?)
+    assert_equal([{ argv: ["dsm", "state", "anfs-skck", "done", "--repo", repo],
+                    subject: "anfs-skck", verb: "state" }], plugin_jobs.started)
+  end
+
+  test "sets a priority" do
+    write "/items/anfs-1whd", { repo:, priority: "2" }
+
+    assert_equal(["dsm", "set", "anfs-1whd", "priority", "2", "--repo", repo], plugin_jobs.started.first[:argv])
+  end
+
+  test "refuses anything else: another state, a priority out of range, a project it does not know, no write" do
+    [{ repo:, state: "active" }, { repo:, priority: "7" }, { repo: "other/docs", state: "done" },
+     { repo:, promote: "1" }, { repo:, state: "" }].each do |params|
+      write "/items/anfs-skck", params
+      assert_equal(422, last_response.status, params.inspect)
+    end
+    assert_empty(plugin_jobs.started)
+  end
+
+  test "answers 400 to a param of the wrong shape, 404 to what is not an item's id" do
+    write "/items/anfs-skck", { repo:, state: %w[done ready] }
+    assert_equal(400, last_response.status)
+    write "/items/anfs-skck;rm", { repo:, state: "done" }
+    assert_equal(404, last_response.status)
+    assert_empty(plugin_jobs.started)
+  end
+
+  test "is refused (403) without the page's CSRF token, from another site, or another machine" do
+    custom_request("PATCH", "/items/anfs-skck", { repo:, state: "done" }, { "HTTP_ORIGIN" => "http://localhost" })
+    assert_equal(403, last_response.status)
+    write "/items/anfs-skck", { repo:, state: "done" }, token: "x" * 84
+    assert_equal(403, last_response.status)
+    token = csrf_token
+    custom_request("PATCH", "/items/anfs-skck", { repo:, state: "done" },
+                   { "HTTP_ORIGIN" => "http://evil.example", "HTTP_X_CSRF_TOKEN" => token })
+    assert_equal(403, last_response.status)
+    ui.opts[:local_only] = false
+    remote = { "HTTP_ORIGIN" => "http://localhost", "REMOTE_ADDR" => "192.168.1.20", "HTTP_X_CSRF_TOKEN" => token }
+    custom_request("PATCH", "/items/anfs-skck", { repo:, state: "done" }, remote)
+    assert_equal(403, last_response.status)
+    assert_empty(plugin_jobs.started)
+  end
+end
+
+# the Items plugin: ids
+class DsmIdsTest < DsmItemsBase
+  test "takes an id of four characters or more (dsm's newer ids have five)" do
+    assert_match(DsmUi::ID, "anfs-skck")
+    assert_match(DsmUi::ID, "anfs-m8dwu")
+    refute_match(DsmUi::ID, "anfs-abc")
+    get "/items/anfs-m8dwu"
+    assert_predicate(last_response, :ok?)
+    get "/items/anfs-abc"
+    assert_equal(404, last_response.status)
+  end
+end

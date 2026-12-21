@@ -1,6 +1,6 @@
 ---
 name: anfs-ui-page
-description: Add or change a page of the anfs ui (core/ui, the dashboard), in core or as a package's ui plugin (core/dsm's ui/ is the example) - a filtered list page built from the shared parts (Anfs::Facets, Views::FilterSidebar's facet_list, Views::ListTable, Views::ListPage), a show page, its entry in the rail (a nav with section:, icon:, children), and the specs and headless Chrome check that prove it. Use when asked for a new ui page or list, a filter sidebar, a table with sortable columns, a rail entry or section, or a ui plugin's pages; not for hand-rolling a list's filters or layout.
+description: Add or change a page of the anfs ui (core/ui, the dashboard), in core or as a package's ui plugin (core/dsm's ui/ is the example) - a filtered list page built from the shared parts (Anfs::Facets, Views::FilterSidebar's facet_list, Views::ListTable, Views::ListPage), a show page, its entry in the rail (a nav with section:, icon:, children), and the tests and headless Chrome check that prove it. Use when asked for a new ui page or list, a filter sidebar, a table with sortable columns, a rail entry or section, or a ui plugin's pages; not for hand-rolling a list's filters or layout.
 ---
 
 # A page of the anfs ui
@@ -16,13 +16,13 @@ the work and where to look; read those before writing.
   `app.rb`, views in `views/`, models in `lib/anfs/`. A kind's rail entry comes from
   `lib/anfs/kinds.rb` (Toolkit); Observe's are `Views::Rail`'s.
 - **A plugin**: a package's own pages. `meta: {ui: {plugin: ui}}` in its package.yml, and the
-  directory: `plugin.rb` (`Anfs::Plugin.define`), `views/`, `lib/`, `public/`, `spec/`. Copy the
+  directory: `plugin.rb` (`Anfs::Plugin.define`), `views/`, `lib/`, `public/`, `test/`. Copy the
   shape of `packages/dsm/ui/` (Items, Documents, the Register). A plugin brings no gems.
 
 ## A list page
 
 Four pieces, never a hand-rolled sidebar, toolbar or table. The worked example is
-`containers/ui/spec/list_page_spec.rb`; the real ones are Events (`views/events.rb`,
+`containers/ui/test/list_page_test.rb`; the real ones are Events (`views/events.rb`,
 `lib/anfs/event_filters.rb`) and dsm's Items (`packages/dsm/ui/views/items_list.rb`, `ui/lib/filters.rb`).
 
 1. **The model**: subclass `Anfs::Facets` (`lib/anfs/facets.rb`, its header is the reference):
@@ -59,17 +59,19 @@ child (any depth), `children: -> { [...] }` a tree read when the page is drawn. 
 
 ## Tests
 
-- Specs beside the code: core's in `containers/ui/spec/`, a plugin's in its `spec/` with
-  `spec/plugin_helper.rb` (`plugin_app(dir) { |argv| fixture }`, real `--json` recorded as
-  fixtures; `write(path, params)` for a write). Cover the route's HTML (count, Clear, a facet's
-  counts, a sort link, a show page), not only the model.
-- Run them in the dev image, as the README's "Test" says: `podman run --rm -v "$PWD":/app:ro
-  localhost/anfs-ui:dev sh -c 'bundle exec rspec && bundle exec rubocop'` in `containers/ui`;
-  a plugin's with `containers/ui/bin/plugin-spec <plugin dir>`. RuboCop clean.
+- Tests beside the code (Minitest, as Ruby ships it: `test "what it does" do`, no RSpec): core's in
+  `containers/ui/test/`, a plugin's in its `test/` with `test/plugin_helper.rb` (a class of
+  `PluginTest`; `plugin_app(dir) { |argv| fixture }`, real `--json` recorded as fixtures;
+  `write(path, params)` for a write). Cover the route's HTML (count, Clear, a facet's counts, a sort
+  link, a show page), not only the model.
+- Run them in the dev image, as the README's "Test" says: `podman run --rm -v "$PWD":/app:ro -v
+  "$PWD/../..":/core:ro -e ANFS_UI_DOCS_DIR=/core/docs localhost/anfs-ui:dev bundle exec rake` in
+  `containers/ui` (the tests, then RuboCop); a plugin's with `containers/ui/bin/plugin-test <plugin
+  dir>`. RuboCop clean.
 
 ## The headless Chrome check
 
-Specs do not see layout. Before calling it done, load the page in headless Google Chrome
+Tests do not see layout. Before calling it done, load the page in headless Google Chrome
 (Playwright from npx, `channel: "chrome"`) against a ui running your code (a trial beside the live
 one, or the live ui after `pcm down ui && pcm up ui`), at 1440x900 and 390x844, light and dark:
 tick a box (the count and Clear change, the sidebar keeps its scroll), sort by a header, page,

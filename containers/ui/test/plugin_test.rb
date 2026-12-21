@@ -1,0 +1,387 @@
+# frozen_string_literal: true
+
+require "plugin_helper"
+
+# The plugin seam (anfs-skck T005), held with the fixture plugin test/fixtures/plugins/hello.
+module HelloPlugin
+  HELLO = File.expand_path("fixtures/plugins/hello", __dir__)
+  BROKEN = File.expand_path("fixtures/plugins/broken", __dir__)
+
+  def hello = HELLO
+  def broken = BROKEN
+end
+
+class PluginsTest < UiTest
+  include HelloPlugin
+
+  test "loads the plugins ANFS_UI_PLUGINS lists, colon-separated" do
+    assert_equal %w[/plugins/stack/chorus /plugins/a/b],
+                 Anfs::Plugins.dirs({ "ANFS_UI_PLUGINS" => "/plugins/stack/chorus:/plugins/a/b" })
+    assert_equal [], Anfs::Plugins.dirs({})
+  end
+
+  test "skips one that fails to load, keeping its error, and loads the rest" do
+    plugins = Anfs::Plugins.new([broken, hello], cli: NO_TOOLS)
+
+    assert_equal ["hello"], plugins.map(&:name)
+    assert_equal [broken], plugins.failures.map(&:dir)
+    assert_has plugins.failures.first.error, "RuntimeError: boom"
+  end
+
+  test "refuses a name the ui or a kind has, or a second plugin of the same name" do
+    plugins = Anfs::Plugins.new([hello, hello], reserved: %w[packages], cli: NO_TOOLS)
+    assert_equal ["Anfs::Plugin::Error: the name hello is taken (the ui's or another plugin's)"],
+                 plugins.failures.map(&:error)
+
+    assert_equal 1, Anfs::Plugins.new([hello], reserved: %w[hello], cli: NO_TOOLS).failures.size
+  end
+
+  test "refuses a branch the ui or another plugin answers" do
+    plugins = Anfs::Plugins.new([hello], reserved: %w[greetings], cli: NO_TOOLS)
+    assert_equal ["Anfs::Plugin::Error: the branch greetings is taken (the ui's or another plugin's)"],
+                 plugins.failures.map(&:error)
+  end
+
+  test "finds what answers a top-level segment: its name, or a branch" do
+    plugins = Anfs::Plugins.new([hello], cli: NO_TOOLS)
+    assert_equal "hello", plugins.at("hello").first.name
+    assert_equal "hello", plugins.at("greetings").first.name
+    assert_same plugins["hello"].branches["greetings"], plugins.at("greetings").last
+    assert_nil plugins.at("nope")
+  end
+
+  test "names a plugin that did not load on the overview" do
+    plugins = Anfs::Plugins.new([broken], cli: NO_TOOLS)
+    overview = Views::Overview.new(store: store_with({}), bus: Anfs::BusStatus.new(log: ->(_) {}).current,
+                                   plugin_failures: plugins.failures).call
+
+    assert_has overview, "Plugin not loaded", broken, "boom"
+  end
+end
+
+# The hello plugin loaded, its reads kept (@reads), failing when @failing
+module HelloApp
+  include HelloPlugin
+
+  def setup
+    @rows = [{ "name" => "alpha" }, { "name" => "beta" }]
+    @reads = []
+    plugin_app(hello) do |argv|
+      @reads << argv
+      next { "exit" => 2, "error" => "ppm: no such list" } if @failing
+
+      argv == %w[ppm list] ? @rows : [{ "name" => "gamma" }]
+    end
+  end
+end
+
+class HelloPluginTest < PluginTest
+  include HelloApp
+
+  test "is Work, the second place: its first page, its counts beside it, on a phone the counted page" do
+    get "/hello/waiting"
+
+    top = last_response.body[%r{<header class="site-nav.*?</header>}m]
+    tabs = last_response.body[%r{<nav aria-label="Places" class="tab-bar.*?</nav>}m]
+    assert_match %r{<a href="/hello" class="[^"]*" aria-current="page">Work<span class="count [^"]*" aria-label="2 waiting on you">2</span></a>}, top # rubocop:disable Layout/LineLength
+    assert_equal %w[/ /hello/waiting /system /events], tabs.scan(/<a href="([^"]+)"/).flatten
+  end
+
+  test "is an entry in the rail's Work, its other navs its tree, the page's branch open, its count (anfs-nqwgb)" do
+    get "/hello/waiting"
+
+    rail = last_response.body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
+    assert_equal [["/", "Home"], ["/spaces", "Spaces"], ["/hello", "Hello"]],
+                 rail.scan(/<a href="([^"]+)" class="rail-link"[^>]* title="([^"]+)"/).first(3)
+    assert_equal %w[Work Toolkit Observe],
+                 rail.scan(/<p id="rail-section-[a-z]+" class="rail-heading">([^<]+)</).flatten
+    assert_has rail, '<li class="rail-item" data-open="" data-tree="" data-current="branch">'
+    assert_match %r{<a href="/hello/waiting" class="rail-link" aria-current="page" data-depth="1">}, rail
+    assert_has rail, 'aria-label="2 waiting on you"', "rail-n-all", 'aria-expanded="true"'
+  end
+
+  test "puts its search in the top bar: a GET of the words to its page (anfs-hw0r8)" do
+    get "/"
+
+    top = last_response.body[%r{<header class="site-nav.*?</header>}m]
+    assert_has top, '<form action="/hello" method="get" role="search"'
+    assert_match(/<input id="top-search-q" type="search" name="q"[^>]*aria-label="Search the greetings"/, top)
+    clear = /data-controller="search-clear".*<input id="top-search-q".*<button[^<]*hidden[^<]*data-search-clear/m
+    assert_match clear, top # its ×, hidden while it is empty (anfs-2zvbq)
+    assert_nil Views::PluginNav.new.search
+  end
+
+  test "puts its attention on Home: a card of its lines, the first three, then how many more" do
+    get "/"
+
+    body = last_response.body
+    assert_has body, ">Waiting on you<", 'href="/hello/w/alpha"', ">alpha<", ">3 days<"
+    assert_equal 3, body.scan('href="/hello/w/').size
+    assert_has body, ">1 more<"
+  end
+
+  test "serves its routes under its prefix, from what it read through the toolkit API" do
+    get "/hello"
+
+    assert last_response.ok?
+    assert_has last_response.body, '<li data-keys-row="">alpha</li>', "beta", "<title>Hello · anfs</title>"
+    assert_includes @reads, %w[ppm list]
+    get "/hello/waiting"
+    assert_has last_response.body, "gamma"
+    assert_includes @reads, %w[ppm list --status outdated]
+
+    get "/hello/nope"
+    assert_equal 404, last_response.status
+  end
+
+  test "serves a branch's routes at its own top-level path, as the plugin's" do
+    get "/greetings/alpha"
+
+    assert last_response.ok?
+    assert_has last_response.body, "<title>alpha · anfs</title>", "gamma"
+    assert_includes @reads, %w[ppm show alpha]
+  end
+
+  test "keeps what it read for a while, and forgets it when told something changed" do
+    3.times { get "/hello" }
+    assert_equal 1, @reads.count(%w[ppm list])
+
+    ui.opts[:plugins]["hello"].changed!
+    get "/hello"
+    assert_equal 2, @reads.count(%w[ppm list])
+  end
+end
+
+# Its pages' own parts: errors, markdown, assets, the refresh after a command
+class HelloPluginPagesTest < PluginTest
+  include HelloApp
+
+  test "says what broke on a page that raised, and the restart (pcm down ui && pcm up ui)" do
+    ui.opts[:render_errors] = true
+    get "/hello/boom"
+
+    assert_equal 500, last_response.status
+    assert_has last_response.body, "The Hello page failed (the hello plugin)", "areas?",
+               "pcm down ui &amp;&amp; pcm up ui", "<nav"
+  end
+
+  test "shows a read's failure" do
+    @failing = true
+
+    get "/hello"
+
+    assert_has last_response.body, "ppm: no such list"
+  end
+
+  test "renders markdown, never the HTML in it" do
+    get "/hello"
+
+    assert_has last_response.body, "<strong>hi</strong>", "x"
+    refute_has last_response.body, "<script>x"
+  end
+
+  test "adds its script and stylesheet to every page, and serves its public/ at /plugins/<name>/" do
+    get "/"
+    assert_match %r{<link rel="stylesheet" href="/plugins/hello/plugin.css\?v=\h{10}" data-turbo-track="reload">},
+                 last_response.body
+    assert_match %r{<script type="module" src="/plugins/hello/index.js\?v=\h{10}">}, last_response.body
+    assert_match %r{"/plugins/hello/index.js":"/plugins/hello/index.js\?v=\h{10}"}, last_response.body
+
+    get "/plugins/hello/index.js"
+    assert last_response.ok?
+    assert_has last_response.headers["content-type"], "javascript"
+    assert_has last_response.body, 'from "/app.js"'
+
+    get "/plugins/hello/../plugin.rb"
+    assert_equal 404, last_response.status
+    get "/plugins/nope/index.js"
+    assert_equal 404, last_response.status
+  end
+
+  test "follows its page with a refresh when one of its commands ends, not a render" do
+    get "/hello"
+    assert_has last_response.body, 'src="/stream?show=plugin:hello"'
+    assert_attributes ui.allocate.send(:watch, "plugin:hello"), target: nil, keys: ["plugin:hello"]
+    assert_nil ui.allocate.send(:watch, "plugin:nope")
+  end
+end
+
+# Its cache on a clock of the test's: past READ_TTL the old answer is served at once while the
+# background read (on the clock's thread) brings the new one; past STALE_TTL it is read first.
+class PluginCacheTest < AppTest
+  include HelloPlugin
+
+  def setup
+    @clock = ManualClock.new
+    @rows = [{ "name" => "alpha" }]
+    tools = FakeTools.new { |argv| argv == %w[ppm list] ? @rows : [] }
+    plugins = Anfs::Plugins.new([hello], cli: tools, clock: @clock)
+    @app = Class.new(App) do
+      opts.merge!(plugins:, cli: tools, store: store_with({}), local_only: true)
+      plugins.mount(self)
+    end.app
+    header "Host", "localhost"
+  end
+
+  def teardown = @clock.stop
+
+  attr_reader :app
+
+  test "serves what it read past its time while it reads again in the background (stale while revalidate)" do
+    get "/hello"
+    @clock.advance(Anfs::Plugin::READ_TTL + 1)
+    @rows = [{ "name" => "delta" }]
+
+    get "/hello"
+    assert_has last_response.body, "alpha" # the old answer, at once
+    @clock.settle
+    get "/hello"
+    assert_has last_response.body, "delta"
+
+    @clock.advance(Anfs::Plugin::STALE_TTL + 1)
+    @rows = [{ "name" => "epsilon" }]
+    get "/hello"
+    assert_has last_response.body, "epsilon" # too old to serve: read first
+  end
+end
+
+class PluginReloadTest < UiTest
+  include HelloPlugin
+
+  RELOADER = Class.new { def require(path) = Dir[File.join(path, "**", "*.rb")].each { Kernel.load(it) } }.new
+
+  def setup
+    @copy = Dir.mktmpdir
+    FileUtils.cp_r("#{hello}/.", @copy)
+  end
+
+  def teardown = FileUtils.rm_rf(@copy)
+
+  def later(file, text)
+    File.write(file, text)
+    File.utime(Time.now + 5, Time.now + 5, file)
+  end
+
+  test "loads a plugin's lib/ and plugin.rb again when they change, no restart" do
+    plugins = Anfs::Plugins.new([@copy], cli: NO_TOOLS, reloader: RELOADER)
+    assert_equal "Hello", plugins["hello"].label
+
+    later(File.join(@copy, "lib", "hello_words.rb"), "module HelloWords\n  def self.greeting = \"hi again\"\nend\n")
+    later(File.join(@copy, "plugin.rb"), File.read(File.join(@copy, "plugin.rb")).sub('label: "Hello"', 'label: "Hi"'))
+    plugins.refresh
+
+    assert_equal "Hi", plugins["hello"].label
+    assert_equal "hi again", HelloWords.greeting
+  ensure
+    Kernel.load(File.join(hello, "lib", "hello_words.rb"))
+  end
+
+  test "keeps a plugin that no longer loads as a failure, and loads it when it is fixed" do
+    plugins = Anfs::Plugins.new([@copy], cli: NO_TOOLS, reloader: RELOADER)
+    original = File.read(File.join(@copy, "plugin.rb"))
+    later(File.join(@copy, "plugin.rb"), "raise 'half written'")
+    plugins.refresh
+    assert_nil plugins["hello"]
+    assert_equal ["RuntimeError: half written"], plugins.failures.map(&:error)
+
+    File.write(File.join(@copy, "plugin.rb"), original)
+    File.utime(Time.now + 10, Time.now + 10, File.join(@copy, "plugin.rb"))
+    plugins.refresh
+    refute_nil plugins["hello"]
+    assert_empty plugins.failures
+  end
+
+  test "does nothing without a reloader (production)" do
+    plugins = Anfs::Plugins.new([@copy], cli: NO_TOOLS)
+    later(File.join(@copy, "plugin.rb"), "raise 'never loaded'")
+    plugins.refresh
+    refute_nil plugins["hello"]
+  end
+end
+
+class PluginPathsTest < PluginTest
+  include HelloPlugin
+
+  def setup = plugin_app(hello) { [] }
+
+  test "are Roda's on the app: a route matches by name, a path is a method, the same outside a request" do
+    get "/hello/w/alpha"
+    assert_equal "/hello/w/alpha", last_response.body
+    get "/hello/w/Alpha1"
+    assert_equal 404, last_response.status
+    assert_includes ui.symbol_matchers, :word
+    assert_equal "/hello/w/beta", ui.opts[:plugins]["hello"].paths.word_path("beta")
+  end
+
+  test "refuses a name Roda or another plugin has" do
+    plugin = Anfs::Plugin.new("hi", label: "Hi", dir: hello, cli: NO_TOOLS)
+    assert_raises(Anfs::Plugin::Error) { plugin.matcher(:"bad name", /(x)/) }
+    assert_match(/capture/, assert_raises(Anfs::Plugin::Error) { plugin.matcher(:x, /x/) }.message)
+    assert_match(/block/, assert_raises(Anfs::Plugin::Error) { plugin.path(:x) }.message)
+
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "plugin.rb"), <<~RUBY)
+        Anfs::Plugin.define("other", label: "Other") { matcher(:word, /([a-z]+)/) }
+      RUBY
+      rest = File.join(dir, "rest")
+      Dir.mkdir(rest)
+      File.write(File.join(rest, "plugin.rb"), 'Anfs::Plugin.define("rest", label: "R") { matcher(:rest, /(.*)/) }')
+      plugins = Anfs::Plugins.new([hello, dir, rest], cli: NO_TOOLS)
+      assert_equal ["Anfs::Plugin::Error: the matcher word is taken (Roda's or another plugin's)",
+                    "Anfs::Plugin::Error: the matcher rest is taken (Roda's or another plugin's)"],
+                   plugins.failures.map(&:error)
+    end
+  end
+end
+
+# A write: the guard on a plugin's writes, held here once for every plugin (plugin_helper's write)
+class PluginWriteTest < PluginTest
+  include HelloPlugin
+
+  REMOTE = { "HTTP_ORIGIN" => "http://localhost", "REMOTE_ADDR" => "192.168.1.20" }.freeze
+
+  def setup = plugin_app(hello) { [] }
+
+  test "runs the argv the plugin's action gives as a job, and says so in place of #plugin-flash" do
+    write "/hello/w/alpha", {}
+
+    assert_equal [{ argv: %w[ppm install alpha], subject: "alpha", verb: "greet" }], plugin_jobs.started
+    assert last_response.headers["content-type"].start_with?("text/vnd.turbo-stream.html")
+    assert_has last_response.body, '<turbo-stream action="replace" target="plugin-flash">', "ppm install alpha"
+  end
+
+  test "is refused (422) when the plugin has no such action" do
+    write "/hello/w/alpha", {}, method: :delete
+    assert_equal 422, last_response.status
+    assert_empty plugin_jobs.started
+  end
+
+  test "is refused (403) without the session's CSRF token, or with another's" do
+    token = csrf_token
+    clear_cookies
+    write "/hello/w/alpha", {}, token: token
+    assert_equal 403, last_response.status
+    custom_request("PATCH", "/hello/w/alpha", {}, { "HTTP_ORIGIN" => "http://localhost" })
+    assert_equal 403, last_response.status
+    assert_empty plugin_jobs.started
+  end
+
+  test "is refused (403) from another site, or another machine without remote actions" do
+    token = csrf_token
+    custom_request("PATCH", "/hello/w/alpha", {},
+                   { "HTTP_ORIGIN" => "http://evil.example", "HTTP_X_CSRF_TOKEN" => token })
+    assert_equal 403, last_response.status
+
+    ui.opts[:local_only] = false
+    custom_request("PATCH", "/hello/w/alpha", {}, REMOTE.merge("HTTP_X_CSRF_TOKEN" => token))
+    assert_equal 403, last_response.status
+    assert_empty plugin_jobs.started
+  end
+
+  test "runs for another machine when remote actions are allowed" do
+    token = csrf_token
+    ui.opts.merge!(local_only: false, remote_actions: true)
+    custom_request("PATCH", "/hello/w/alpha", {}, REMOTE.merge("HTTP_X_CSRF_TOKEN" => token))
+    assert last_response.ok?
+  end
+end

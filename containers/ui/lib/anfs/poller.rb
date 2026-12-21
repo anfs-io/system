@@ -19,25 +19,26 @@ module Anfs
     # What the bus delivered lately, for the events page.
     attr_reader :events
 
-    # bus: an Anfs::Bus (its run yields events), or nil for none.
-    def initialize(store:, hub:, cli: CLI.new, kinds: KINDS.values, bus: nil)
+    # bus: an Anfs::Bus (its run yields events), or nil for none; clock: what it waits on (Anfs::Clock)
+    def initialize(store:, hub:, cli: CLI.new, kinds: KINDS.values, bus: nil, clock: Clock::REAL) # rubocop:disable Metrics/ParameterLists
       @store = store
       @hub = hub
       @cli = cli
       @kinds = kinds
       @bus = bus
+      @clock = clock
       @events = EventLog.new
       @wake = kinds.to_h { [it.key, Queue.new] }
       # the kinds an event's data updates, by the type's noun: no command
       @rows = { "container" => ContainerRows.new(store:), "lease" => Coordinators.new(store:) }
-      @renders = Coalescer.new(window: COALESCE)
+      @renders = Coalescer.new(window: COALESCE, clock:)
     end
 
     # Each kind is listed at once, then its reconciles are spread over the interval (the first
     # after its share of it), so the API sees one list every ~33 s, not nine at a time.
     def start
-      @kinds.each_with_index { |kind, i| Thread.new { poll(kind, kind.every * (i + 1) / @kinds.size) } }
-      Thread.new { @bus.run { apply(it) } } if @bus
+      @kinds.each_with_index { |kind, i| @clock.thread { poll(kind, kind.every * (i + 1) / @kinds.size) } }
+      @clock.thread { @bus.run { apply(it) } } if @bus
       self
     end
 
@@ -100,18 +101,18 @@ module Anfs
         timeout = kind.every
       rescue StandardError => e
         warn "anfs-ui: #{kind.key}: #{e.class}: #{e.message}"
-        sleep kind.every
+        @clock.sleep(kind.every)
       end
     end
 
     def wait(kind, last, timeout)
-      return unless @wake[kind.key].pop(timeout:)
+      return unless @clock.pop(@wake[kind.key], timeout)
 
       rest = last + COALESCE - now
-      sleep rest if rest.positive?
+      @clock.sleep(rest) if rest.positive?
       @wake[kind.key].clear
     end
 
-    def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    def now = @clock.now
   end
 end

@@ -1,5 +1,5 @@
 // The phone section's browser side (views/phone.rb): copying an address or a command, and Home's
-// hint closed for good. The controllers (copy, dismiss) call these; spec/js/phone_test.mjs tests
+// hint closed for good. The controllers (copy, dismiss) call these; test/js/phone_test.mjs tests
 // them under node.
 
 // Copies text with the Clipboard API (a secure context: localhost and the tailnet's https), else

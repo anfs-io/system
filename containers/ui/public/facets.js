@@ -1,5 +1,5 @@
 // A filter bar's arithmetic (controllers/facets_controller.js; core/dsm's plugin uses it too),
-// what spec/js/facets_test.mjs tests under node.
+// what test/js/facets_test.mjs tests under node.
 
 // The names a GET form should not send: those whose every value is blank (an empty search), so the
 // address bar keeps only what filters. entries: [[name, value]] (a FormData's).

@@ -236,9 +236,9 @@ too), by default the first store dsm found (`store list`) whose source is a wsm 
 page says which; the same setting for the Items, the units' and the documents' pages. A page that
 named its project (`?repo=`) keeps it in every link it has (the plugin's path declarations, and the
 filters, which keep it with the view), so another project's item opens that project's unit, list and
-documents; a page that named none links without it, the next page choosing the same project. Its specs
-(`items_spec.rb`, `docs_spec.rb`, `questions_spec.rb`), with the ui's bundle and recorded `dsm`/`wsm` JSON
-(`ui/spec/fixtures`): `core/containers/ui/bin/plugin-spec packages/dsm/ui` (the sidebar's JS is
+documents; a page that named none links without it, the next page choosing the same project. Its tests
+(Minitest: `items_test.rb`, `docs_test.rb`, `questions_test.rb`, ...), with the ui's bundle and recorded
+`dsm`/`wsm` JSON (`ui/test/fixtures`): `core/containers/ui/bin/plugin-test packages/dsm/ui` (the sidebar's JS is
 core/ui's, tested there).
 
 ## Changes

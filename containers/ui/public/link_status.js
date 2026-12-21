@@ -1,6 +1,6 @@
 // The link's address at the window's foot (the link-status controller, anfs-ch4yp): what Chrome's
 // status bubble shows in a tab, for the installed app, which has none. The decisions apart from
-// the page; spec/js/link_status_test.mjs tests them under node.
+// the page; test/js/link_status_test.mjs tests them under node.
 
 // Running as an installed app (a tab has Chrome's own bubble: two would show)
 export const APP_MODES = "(display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay)"

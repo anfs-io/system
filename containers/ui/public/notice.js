@@ -1,5 +1,5 @@
 // Home's notice (views/notice.rb): which of the rendered notices to show, and the session cookie that
-// remembers the ones dismissed. The notice controller calls these; spec/js/notice_test.mjs tests them
+// remembers the ones dismissed. The notice controller calls these; test/js/notice_test.mjs tests them
 // under node. Ids are a notice's key and a digest of its text ([a-z0-9-]): one that changes is a new
 // id, and comes back.
 

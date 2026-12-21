@@ -24,11 +24,11 @@ module Anfs
     # The page that says what a release brings (core/docs releases/<major>-<minor>.md)
     WHATS_NEW = %r{\Areleases/(\d+)-(\d+)\z}
 
-    def initialize(rpc: RPC.from_env, resources: nil, ui_version: nil, every: 60, # rubocop:disable Metrics/ParameterLists
+    def initialize(cli: CLI.new, resources: nil, ui_version: nil, every: 60, # rubocop:disable Metrics/ParameterLists
                    sources: ENV.fetch("ANFS_SOURCES_HOME") { File.expand_path("~/.local/share/anfs/sources") },
                    bin_dir: ENV.fetch("ANFS_BIN", File.expand_path("~/.local/bin")),
                    clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
-      @rpc = rpc
+      @cli = cli
       @resources = resources
       @ui = ui_version
       @every = every
@@ -83,16 +83,15 @@ module Anfs
     private
 
     def read
-      release, anfsd = @rpc ? remote : local
+      release, anfsd = @cli.listener? ? remote : local
       Versions.new(release:, docs: docs_version || release, ui: ui_version, anfsd:,
                    whats_new: self.class.whats_new(release, doc_slugs))
     end
 
     def remote
-      answer = @rpc.call("anfs.version").result || {}
+      answer = @cli.call("anfs.version").rows
+      answer = {} unless answer.is_a?(Hash)
       [answer["release"]&.to_s, answer.dig("tools", "anfsd")&.to_s]
-    rescue StandardError
-      [nil, nil]
     end
 
     def local

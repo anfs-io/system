@@ -1,5 +1,5 @@
 // How a column's values compare, apart from the page: the sort controller's arithmetic, and what
-// spec/js/sort_test.mjs tests under node.
+// test/js/sort_test.mjs tests under node.
 
 // What a cell shows when there is nothing (Panel's –, the matrix's ·): always after the rest.
 const BLANKS = new Set(["", "-", "–", "—", "·"])

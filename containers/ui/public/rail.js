@@ -1,5 +1,5 @@
 // The rail's open and closed (views/rail.rb, anfs-nqwgb 1): the rail controller feeds it the
-// pointer and the focus, and it says when to open the menu or close it. spec/js/rail_test.mjs tests
+// pointer and the focus, and it says when to open the menu or close it. test/js/rail_test.mjs tests
 // it under node with its own clock.
 //
 // The pointer opens it after OPEN_DELAY (passing over it does not flash it) and leaving closes it

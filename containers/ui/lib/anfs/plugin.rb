@@ -44,7 +44,7 @@ module Anfs
   #
   # and views/ (reloaded in development, as are plugin.rb and lib/: Plugins#refresh), public/
   # (served at /plugins/<name>/: index.js and
-  # plugin.css, added to every page when there), spec/. A plugin brings no gems: it uses the ui's.
+  # plugin.css, added to every page when there), test/. A plugin brings no gems: it uses the ui's.
   # Its routes run in the app (plugin_page, plugin, request); read(tool, *argv) is a tool's --json
   # through the toolkit API (any shape); a write is a route of its own (PATCH, POST, DELETE on the
   # resource) that calls plugin_act(verb, subject): the action's argv runs as a job (its page
@@ -83,16 +83,18 @@ module Anfs
       loading = Thread.current[:anfs_plugin_loading] or raise Error, "Anfs::Plugin.define outside a plugin load"
       raise Error, "#{loading.dir}: defines a second plugin (#{name})" if loading.plugin
 
-      loading.plugin = new(name, label:, dir: loading.dir, cli: loading.cli).tap { it.instance_eval(&) }
+      loading.plugin = new(name, label:, **loading.to_h.slice(:dir, :cli, :clock)).tap { it.instance_eval(&) }
     end
 
-    def initialize(name, label:, dir:, cli: CLI.new)
+    # clock: what its cache's ages are measured on, and its background reads run on (Anfs::Clock)
+    def initialize(name, label:, dir:, cli: CLI.new, clock: Clock::REAL) # rubocop:disable Metrics/MethodLength
       raise Error, "plugin name #{name.inspect}: lowercase letters, digits and -" unless NAME.match?(name.to_s)
 
       @name = name
       @label = label
       @dir = dir
       @cli = cli
+      @clock = clock
       @mutex = Mutex.new
       @cache = {} # key => [when, value]
       @entries = []
@@ -176,14 +178,12 @@ module Anfs
 
     private
 
-    def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-
     # The block's value, kept ttl seconds under key (when keep says so of it); older, up to
     # STALE_TTL, it is served while the block runs again in the background (once at a time)
     def cached(key, ttl, keep: ->(_) { true }, &block)
       hit = @mutex.synchronize { @cache[key] }
       if hit
-        age = now - hit.first
+        age = @clock.now - hit.first
         return hit.last if age < ttl
         return revalidate(key, keep, block) || hit.last if age < STALE_TTL
       end
@@ -191,16 +191,16 @@ module Anfs
     end
 
     def store(key, keep, value)
-      @mutex.synchronize { @cache[key] = [now, value] } if keep.call(value)
+      @mutex.synchronize { @cache[key] = [@clock.now, value] } if keep.call(value)
       value
     end
 
     # A new value for key, read by a thread; nil (the caller serves the old one)
     def revalidate(key, keep, block)
       # key => true while a thread reads it again
-      return if @mutex.synchronize { (@refreshing ||= {})[key] || !(@refreshing[key] = true) }
+      return if @mutex.synchronize { (@refreshing ||= {})[key].tap { @refreshing[key] = true } }
 
-      Thread.new do
+      @clock.thread do
         store(key, keep, block.call)
       rescue StandardError
         nil
@@ -217,7 +217,7 @@ module Anfs
   # ui's views do, and its plugin.rb is loaded again when it changes (refresh, on every request), so
   # an edit to a plugin never needs a restart.
   class Plugins
-    Loading = Struct.new(:dir, :cli, :plugin)
+    Loading = Struct.new(:dir, :cli, :clock, :plugin)
     Failure = Data.define(:dir, :error)
 
     include Enumerable
@@ -228,11 +228,12 @@ module Anfs
     def self.dirs(env = ENV) = env.fetch("ANFS_UI_PLUGINS", "").split(":").map(&:strip).reject(&:empty?)
 
     # reserved: names a plugin may not take beyond Plugin::RESERVED (the kinds' keys)
-    def initialize(dirs = self.class.dirs, reserved: KINDS.keys, cli: CLI.new, reloader: nil)
+    def initialize(dirs = self.class.dirs, reserved: KINDS.keys, cli: CLI.new, reloader: nil, clock: Clock::REAL)
       @plugins = {}
       @failures = []
       @reserved = reserved
       @cli = cli
+      @clock = clock
       @reloader = reloader
       @loaded = {}
       dirs.each { load_one(it) }
@@ -311,7 +312,7 @@ module Anfs
       @loaded[dir] = stamps(dir)
 
       views(dir)
-      loading = Loading.new(dir, @cli, nil)
+      loading = Loading.new(dir, @cli, @clock, nil)
       Thread.current[:anfs_plugin_loading] = loading
       Kernel.load(file)
       loading.plugin or raise Plugin::Error, "#{file} defines no plugin (Anfs::Plugin.define)"

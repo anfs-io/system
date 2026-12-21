@@ -45,8 +45,9 @@ module Anfs
                  funnel: row["funnel"] == true, online: row["online"] != false)
     end
 
-    def initialize(cli: CLI.new, hub: nil, port: self.class.port, ttl: TTL)
+    def initialize(cli: CLI.new, hub: nil, port: self.class.port, ttl: TTL, clock: Clock::REAL)
       @cli = cli
+      @clock = clock
       @hub = hub
       @port = port
       @ttl = ttl
@@ -80,9 +81,9 @@ module Anfs
     private
 
     def revalidate
-      return if @mutex.synchronize { @reading || !(@reading = true) }
+      return if @mutex.synchronize { @reading.tap { @reading = true } }
 
-      Thread.new do
+      @clock.thread do
         refresh
       rescue StandardError
         nil
@@ -91,6 +92,6 @@ module Anfs
       end
     end
 
-    def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    def now = @clock.now
   end
 end

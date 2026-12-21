@@ -51,6 +51,8 @@ class App < Roda
 
   opts[:store] = Anfs::Store.new
   opts[:hub] = Anfs::Hub.new
+  # Reads a page makes beyond the polled lists (a skill's page: psm show), through the toolkit API
+  opts[:cli] = Anfs::CLI.new
   opts[:jobs] = Anfs::Jobs.new(hub: opts[:hub])
   # What the bus delivered lately (the poller's, from config.ru), and whether it is reachable.
   opts[:events] = Anfs::EventLog.new
@@ -61,8 +63,6 @@ class App < Roda
   # Where this ui is on the tailnet (tsm serve list, through the toolkit API): System's "Open on
   # your phone", and a line on Home
   opts[:tailnet] = Anfs::Tailnet.new(hub: opts[:hub])
-  # Reads a page makes beyond the polled lists (a skill's page: psm show), through the toolkit API
-  opts[:cli] = Anfs::CLI.new
   # Whether app.rb and lib/ on disk are still what this process started with: if not, every page
   # says to restart it (the views reload; those do not)
   opts[:stale] = Anfs::Stale.new

@@ -30,8 +30,10 @@ group :development do
   gem "rack-unreloader"
 end
 
+# The tests: Minitest and rake at the versions Ruby 4.0.7 ships (bundled gems: Bundler still wants them named)
 group :development, :test do
+  gem "minitest", "6.0.0"
   gem "rack-test"
-  gem "rspec", "~> 3.0"
+  gem "rake", "13.4.2"
   gem "rubocop", "~> 1.21"
 end

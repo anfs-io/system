@@ -7,8 +7,10 @@
 # are only there at run time), then Puma; in dev the build keeps watching.
 
 FROM docker.io/library/ruby:4.0.7-slim AS dev
+# node and nats-server are the tests': test/js under node --test, and the bus's tests against a
+# throwaway nats-server (README: Test)
 RUN apt-get update \
- && apt-get install -y --no-install-recommends build-essential \
+ && apt-get install -y --no-install-recommends build-essential nats-server nodejs \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV BUNDLE_FROZEN=true HOST=0.0.0.0 PORT=9292 TMPDIR=/tmp

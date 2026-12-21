@@ -1,5 +1,5 @@
 // A time in the browser's own zone: the server runs in UTC and the viewer is often on another
-// machine. The local-time controller's arithmetic, apart from the page; spec/js/local_time_test.mjs
+// machine. The local-time controller's arithmetic, apart from the page; test/js/local_time_test.mjs
 // tests it under node. locale and timeZone default to the browser's.
 
 const day = (date, timeZone) =>

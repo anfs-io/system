@@ -1,7 +1,7 @@
 // What a kind page's filter asks of the server (anfs-i1rk): the server filters and pages the list
 // (Views::Panel, Anfs::Pager), so once the words or Show all differ from what the page was rendered
 // with (the panel's data-query and data-all), the page is fetched again with them, from page 1.
-// spec/js/filter_test.mjs tests it under node.
+// test/js/filter_test.mjs tests it under node.
 
 // The words, as the server splits them
 export function normalize(query) {
