@@ -352,21 +352,21 @@ JSON
 @test "the toolkit API: ls and show are reads; approve, refuse, redispatch and dismiss refused under --grant read" {
   unset ANFS_TABLE
   approval "$A1" merge requested
-  run bash -c 'printf "%s\n" "{\"run\":[\"anfs\",\"inbox\",\"ls\"]}" "{\"run\":[\"anfs\",\"inbox\",\"show\",\"000a0001\"]}" \
-    "{\"run\":[\"anfs\",\"inbox\",\"approve\",\"000a0001\"],\"yes\":true}" "{\"run\":[\"anfs\",\"inbox\",\"refuse\",\"000a0001\"]}" \
-    "{\"run\":[\"anfs\",\"inbox\",\"redispatch\",\"000000b1\"]}" "{\"run\":[\"anfs\",\"inbox\",\"dismiss\",\"000000b1\"]}" |
+  run bash -c 'printf "%s\n" "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"anfs.inbox.list\"}" "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"anfs.inbox.show\",\"params\":{\"id\":\"000a0001\"}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"anfs.inbox.approve\",\"params\":{\"id\":\"000a0001\",\"yes\":true}}" "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"anfs.inbox.refuse\",\"params\":{\"id\":\"000a0001\"}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"anfs.inbox.redispatch\",\"params\":{\"id\":\"000000b1\"}}" "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"anfs.inbox.dismiss\",\"params\":{\"id\":\"000000b1\"}}" |
     "$HOME/.local/bin/anfs" rpc --grant read'
   [ "$status" -eq 0 ]
-  [[ "${lines[0]}" == '{"exit":0,"data":[{"id":"000a0001",'* ]]
-  [[ "${lines[1]}" == '{"exit":0,"data":{"approval":{"id":"'"$A1"'"'* ]]
-  [ "${lines[2]}" = '{"error":"refused: a write request (approve) under --grant read"}' ]
-  [ "${lines[3]}" = '{"error":"refused: a write request (refuse) under --grant read"}' ]
-  [ "${lines[4]}" = '{"error":"refused: a write request (redispatch) under --grant read"}' ]
-  [ "${lines[5]}" = '{"error":"refused: a write request (dismiss) under --grant read"}' ]
+  [[ "${lines[0]}" == '{"jsonrpc":"2.0","id":1,"result":[{"id":"000a0001",'* ]]
+  [[ "${lines[1]}" == '{"jsonrpc":"2.0","id":2,"result":{"approval":{"id":"'"$A1"'"'* ]]
+  local n w=(approve refuse redispatch dismiss)
+  for n in 0 1 2 3; do
+    [ "${lines[$((n + 2))]}" = '{"jsonrpc":"2.0","id":'"$((n + 3))"',"error":{"code":-32002,"message":"refused: a write request ('"${w[$n]}"') under --grant read"}}' ]
+  done
   [ ! -f "$STUB/anfsd.calls" ]
   # under --grant write the answer goes on (anfsd's own 77 for what needs a terminal)
-  run bash -c 'printf "%s\n" "{\"run\":[\"anfs\",\"inbox\",\"approve\",\"000a0001\"],\"yes\":true}" | "$HOME/.local/bin/anfs" rpc --grant write'
-  [[ "${lines[0]}" == '{"exit":0'* ]]
+  run bash -c 'printf "%s\n" "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"anfs.inbox.approve\",\"params\":{\"id\":[\"000a0001\"],\"yes\":true}}" | "$HOME/.local/bin/anfs" rpc --grant write'
+  [[ "${lines[0]}" == '{"jsonrpc":"2.0","id":1,"result":'* ]]
   # the API runs a command under --json, which the answer passes on to anfsd
   [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --wait 60 --json" ]
 }
