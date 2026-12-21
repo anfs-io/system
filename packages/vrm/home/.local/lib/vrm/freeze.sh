@@ -242,7 +242,8 @@ _vr_releases_of() {
 # The version a bump from <base> to <tip> gives what it changes, into REPLY, and whether the
 # release definition (at <path> in this repo; empty when another repo holds it) is raised with it
 # (VR_RAISE true): its version at <tip> was <base>'s, so the next pre-release (0.50.0 ->
-# 0.51.0-dev.1 -> 0.51.0-dev.2); raised in the range already (the freeze, or by hand): that one,
+# 0.51.0-dev.1 -> 0.51.0-dev.2), or new in the range at a version already tagged; raised in the
+# range already (the freeze, or by hand): that one,
 # kept. In a part that does not hold the definition: the definition's version as its source
 # has it, its next pre-release when that is a release.
 _vr_bump_version() {
@@ -251,6 +252,9 @@ _vr_bump_version() {
   if [[ -n "$path" ]]; then
     now=$(anfs_meta_version_at "$tip" "$path")
     was=$(anfs_meta_version_at "$base" "$path")
+    # New in the range (moved or added) at a version already released (its v<version> tag):
+    # not raised by hand, so it takes the next pre-release like an unchanged one
+    if [[ -n "$now" && -z "$was" ]] && [[ -n "$(git tag -l "v$now" 2>/dev/null)" ]]; then was="$now"; fi
     if [[ -n "$now" && "$was" == "$now" ]]; then REPLY=$(anfs_meta_next_dev "$now"); VR_RAISE=true
     else REPLY="$now"; fi
   elif [[ "$defv" == *-* ]]; then REPLY="$defv"

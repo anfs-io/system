@@ -51,6 +51,24 @@ ver() { sed -n 's/^version: //p' "$HOME/$1"; }
   [ "$(git log -1 --format=%s)" = "versions: packages/acmed 1.0.0-dev.1" ]
 }
 
+@test "bump after a release whose definition moved into the range: a released version is not raised by hand" {
+  cd $HOME/mine
+  # released at 0.2.0 and tagged, with the definition somewhere else (core's old root release.yml)
+  sed -i.bak 's/^version: .*/version: 0.2.0/' releases/acme/release.yml packages/app/package.yml packages/acmed/package.yml
+  rm -f releases/acme/*.bak packages/*/*.bak
+  git mv releases/acme/release.yml old-release.yml
+  git commit -q -am "release acme 0.2.0: versions"
+  git tag -a v0.2.0 -m v0.2.0
+  git push -q origin main
+  # the move into releases/ comes in the range, still at 0.2.0
+  git mv old-release.yml releases/acme/release.yml
+  git commit -q -m "acme: the release definition moves"
+  commit_at mine 7200 "app: next" packages/app/next.sh 'next\n'
+  vrm bump
+  [ "$(ver mine/releases/acme/release.yml)" = 0.3.0-dev.1 ]
+  [ "$(ver mine/packages/app/package.yml)" = 0.3.0-dev.1 ]
+}
+
 @test "bump in a part that does not hold the definition: what changed takes the release's current pre-release" {
   cd $HOME/spaces/acme/events
   commit_at spaces/acme/events 3000 "a package" packages/spec/package.yml 'version: 0.1.0\n'
