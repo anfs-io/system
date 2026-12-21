@@ -340,7 +340,7 @@ _tracker_write() {
 # links are the links out of the tree (links: {src}), "<dest>\t<src>" lines
 meta_mark_installed() {
   local repo_name="$1" pkg_name="$2" pkg_dir="$3" stowed_files="$4" new_brew="${5:-}" new_cask="${6:-}" links="${7:-}"
-  local new_system="${8:-}"
+  local new_system="${8:-}" new_brought="${9:-}"
   local tracker
   tracker=$(_tracker_path "$repo_name" "$pkg_name")
   local version
@@ -351,10 +351,11 @@ meta_mark_installed() {
   timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
   # Read before the tracker is rewritten
-  local brew cask system upgraded="" by="" had=false was_config=false c
+  local brew cask system brought upgraded="" by="" had=false was_config=false c
   brew=$(_list_add "$(meta_installed_deps "$repo_name" "$pkg_name" brew)" $new_brew)
   cask=$(_list_add "$(meta_installed_deps "$repo_name" "$pkg_name" cask)" $new_cask)
   system=$(_list_add "$(meta_installed_deps "$repo_name" "$pkg_name" system)" $new_system)
+  brought=$(_list_add "$(meta_installed_deps "$repo_name" "$pkg_name" system_brought)" $new_brought)
   if [[ -f "$tracker" ]]; then
     # What ppm upgrade recorded survives the rewrite (upgraded.<kind>.<name>: {version, at})
     upgraded=$(yq -r 'select(.upgraded != null) | {"upgraded": .upgraded}' "$tracker" 2>/dev/null)
@@ -402,12 +403,22 @@ meta_mark_installed() {
       text+="  - {dest: \"${dest//\"/\\\"}\", src: \"${src//\"/\\\"}\"}"$'\n'
     done <<< "$links"
   fi
-  if [[ -n "$brew$cask$system" ]]; then
+  # under a root, the home's links to its files there that another program reads (installer.sh)
+  if [[ -n "${STOWED_HOME//$'\n'/}" ]]; then
+    text+="home:"$'\n'
+    local h
+    while IFS= read -r h; do
+      [[ -z "$h" ]] || text+="  - \"${h//\"/\\\"}\""$'\n'
+    done <<< "$STOWED_HOME"
+  fi
+  if [[ -n "$brew$cask$system$brought" ]]; then
     text+="installed_deps:"$'\n'
     [[ -z "$brew" ]] || text+="  brew:"$'\n'"$(printf '    - %s\n' $brew)"$'\n'
     [[ -z "$cask" ]] || text+="  cask:"$'\n'"$(printf '    - %s\n' $cask)"$'\n'
     # the system packages an extension's install brought (installer.sh: ppm_extensions)
     [[ -z "$system" ]] || text+="  system:"$'\n'"$(printf '    - %s\n' $system)"$'\n'
+    # and what the distro installed with them (system_brought), which the remove takes too
+    [[ -z "$brought" ]] || text+="  system_brought:"$'\n'"$(printf '    - %s\n' $brought)"$'\n'
   fi
   [[ -z "$upgraded" ]] || text+="$upgraded"$'\n'
 
@@ -482,6 +493,14 @@ meta_installed_links() {
   yq -r '.links[]? | .dest + "\t" + .src' "$tracker" 2>/dev/null
 }
 
+# The home's links to a package's files in the root (installer.sh's _ppm_home_places), one per line
+meta_installed_home() {
+  local tracker
+  tracker=$(_tracker_path "$1" "$2")
+  [[ -f "$tracker" ]] || return 0
+  yq -r '.home[]?' "$tracker" 2>/dev/null
+}
+
 # Brew formulas or casks that ppm installed for a package, one per line
 # Usage: meta_installed_deps <repo_name> <package_name> <brew|cask|system>
 meta_installed_deps() {
@@ -500,6 +519,7 @@ _tracker_add_file() {
     out=$(F="$rel" yq '.files = ((.files // []) + [strenv(F)] | unique)' "$tracker") || return 1
     _tracker_write "$tracker" "$out"$'\n'
   else
+    local STOWED_HOME=""
     meta_mark_installed "$repo" "$pkg" "$pkg_dir" "$(_pkg_links "$pkg_dir")"
   fi
 }

@@ -188,3 +188,29 @@ depends: [base, tool]'
   [ "$status" -eq 64 ]
   [[ "$output" == *"file is for the packages in your home"* ]]
 }
+
+@test "under a root a file another program reads in the home (~/.ssh/config.d) is the root's, linked from there; the remove unlinks it" {
+  ROOTED=1
+  pkg sshy 'version: 1.0.0'
+  put sshy .ssh/config.d/05-sshy.conf 'Host sshy'
+  put sshy .local/bin/sshy 'echo sshy'
+  run ppm install -y sshy
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -L "$ROOT/.ssh/config.d/05-sshy.conf" ] && [ -L "$HOME/.ssh/config.d/05-sshy.conf" ]
+  [ "$(readlink "$HOME/.ssh/config.d/05-sshy.conf")" = ../../.local/share/anfs/extensions/.ssh/config.d/05-sshy.conf ]
+  [ "$(cat "$HOME/.ssh/config.d/05-sshy.conf")" = "Host sshy" ]
+  [ ! -e "$HOME/.local/bin/sshy" ]
+  [ "$(yq -r '.home[]' "$ROOT/.local/state/ppm/installed/t/sshy.yml")" = .ssh/config.d/05-sshy.conf ]
+  # one of the person's in the way is left, said
+  pkg sshz 'version: 1.0.0'
+  put sshz .ssh/config.d/06-sshz.conf 'Host sshz'
+  echo mine > "$HOME/.ssh/config.d/06-sshz.conf"
+  run ppm install -y sshz
+  [ "$status" -eq 0 ] && [[ "$output" == *"Not linked: ~/.ssh/config.d/06-sshz.conf is in the way"* ]]
+  [ "$(cat "$HOME/.ssh/config.d/06-sshz.conf")" = mine ]
+  rm "$HOME/.ssh/config.d/06-sshz.conf"
+  run ppm remove -y sshz
+  run ppm remove -y sshy
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ ! -e "$HOME/.ssh" ] && [ ! -L "$HOME/.ssh/config.d/05-sshy.conf" ]
+}

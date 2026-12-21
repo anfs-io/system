@@ -272,11 +272,12 @@ _ppm_cascade_plan() {
 }
 
 # The software ppm installed for <layer>... that no other installed layer records or declares,
-# "<manager>: <name> ..." per manager (brew, cask, system), for the line a remove says first
+# "<manager>: <name> ..." per manager (brew, cask, system; what the distro installed with the
+# system ones, system_brought, as a count), for the line a remove says first
 # Usage: _ppm_software_going <repo/pkg>...
 _ppm_software_going() {
   local gone=" $* " q m name t other dir keep
-  for m in system brew cask; do
+  for m in system system_brought brew cask; do
     local names=""
     for q in "$@"; do
       for name in $(meta_installed_deps "${q%%/*}" "${q#*/}" "$m"); do
@@ -295,6 +296,7 @@ _ppm_software_going() {
     done
     [[ -z "$names" ]] || case "$m" in
       system) printf '%s:%s\n' "$(system_pkg_manager)" "$names" ;;
+      system_brought) local n; n=$(printf '%s\n' $names | grep -c .); printf '%s: and %s it installed with them\n' "$(system_pkg_manager)" "$n" ;;
       cask) printf 'brew cask:%s\n' "$names" ;;
       *) printf '%s:%s\n' "$m" "$names" ;;
     esac

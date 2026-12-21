@@ -174,6 +174,39 @@ system_pkg_remove() {
   esac
 }
 
+# The system packages installed now, one name per line (Debian; empty elsewhere: dnf removes what
+# it installed with a package itself). installer.sh diffs it around an extension's install
+system_pkg_installed() {
+  case "$(platform)" in
+    debian) dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 2>/dev/null | awk '$1 == "ii" {print $2}' | sort ;;
+  esac
+}
+
+# Remove what apt installed along with an extension's system packages (installed_deps.
+# system_brought) and is still here, apt's autoremove having left it (a package installed before
+# recommends it: Debian's reportbug recommends gnupg). Only a name whose removal takes nothing but
+# names of the list goes (apt-get -s says what a remove would take); the rest stay, said.
+# Usage: system_pkg_remove_brought <package>...
+system_pkg_remove_brought() {
+  [[ "$(platform)" == debian ]] || return 0
+  local here p takes ok="" kept=""
+  here=$(system_pkg_installed)
+  for p in "$@"; do
+    grep -qxF -- "$p" <<< "$here" || continue
+    takes=$(apt-get -s remove "$p" 2>/dev/null | awk '/^Remv /{print $2}')
+    if [[ -n "$takes" ]] && ! printf '%s\n' $takes | grep -qvxF -f <(printf '%s\n' "$@"); then
+      ok+=" $p"
+    else
+      kept+=" $p"
+    fi
+  done
+  [[ -z "$kept" ]] || user_message "Left installed (another package needs them):$kept"
+  [[ -n "$ok" ]] || return 0
+  ppm_say "Uninstalling what $(system_pkg_manager) installed with them:$ok"
+  _system_sudo "$ok" "Removing system packages needs sudo; ask an admin to remove:$ok" || return 1
+  sudo DEBIAN_FRONTEND=noninteractive apt-get "${PPM_APT_OPTS[@]}" remove -y $ok </dev/null
+}
+
 # The packages apt would autoremove now, one per line (a simulation: nothing changes)
 _system_apt_orphans() {
   apt-get -s autoremove 2>/dev/null | awk '/^Remv /{print $2}'

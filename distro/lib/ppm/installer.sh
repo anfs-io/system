@@ -20,6 +20,69 @@ else unset PPM_ROOT_REL; fi
 # packages only it brought (the dependencies nobody else asks for) with it
 ppm_extensions() { [[ "$PPM_ROOT" != "$HOME" ]]; }
 
+# Under a root, the places in the home another program reads (podman its containers.conf.d, ssh
+# its config.d, mise its conf.d, systemd its user units, macOS its Library): a package's file there
+# is placed in the root, then linked from the home to it, so that program finds it (recorded as
+# the tracker's home:, unlinked by the remove). Nothing else of a package reaches the home.
+PPM_HOME_PLACES="${PPM_HOME_PLACES:-.ssh/ .config/containers/ .config/mise/ .config/systemd/ .config/environment.d/ Library/}"
+STOWED_HOME=""
+
+# The home's links to the root's files in PPM_HOME_PLACES, for <files> a layer placed: made (one in
+# the way is said and left), and the ones an earlier install made that are gone removed
+# Usage: _ppm_home_places <repo> <pkg> <files>
+_ppm_home_places() {
+  local repo="$1" pkg="$2" rel place text old
+  STOWED_HOME=""
+  ppm_extensions || return 0
+  old=$(meta_installed_home "$repo" "$pkg")
+  while IFS= read -r rel; do
+    [[ -n "$rel" ]] || continue
+    for place in $PPM_HOME_PLACES; do
+      [[ "$rel" == "$place"* ]] || continue
+      mkdir -p "$(dirname "$HOME/$rel")"
+      _ppm_home_text "$rel"; text="$REPLY"
+      if [[ -L "$HOME/$rel" && "$(readlink "$HOME/$rel")" == "$text" ]]; then :
+      elif [[ -e "$HOME/$rel" || -L "$HOME/$rel" ]]; then
+        user_message "Not linked: ~/$rel is in the way ($repo/$pkg's is $PPM_ROOT_DISP/$rel)"
+        break
+      else
+        ln -s "$text" "$HOME/$rel"
+      fi
+      STOWED_HOME+="$rel"$'\n'
+      break
+    done
+  done <<< "$3"
+  while IFS= read -r rel; do
+    [[ -n "$rel" ]] || continue
+    grep -qxF -- "$rel" <<< "$STOWED_HOME" || _ppm_home_unlink "$rel"
+  done <<< "$old"
+}
+
+# The text of ~/<rel>'s link to the root's file: relative, as link.sh writes (REPLY); 1 when a
+# directory on either side is missing
+_ppm_home_text() {
+  local from to
+  from=$(cd -P "$(dirname "$HOME/$1")" 2>/dev/null && pwd -P) || return 1
+  to=$(cd -P "$(dirname "$PPM_ROOT/$1")" 2>/dev/null && pwd -P) || return 1
+  _anfs_link_text "$from" "$to/${1##*/}"
+  REPLY="$_ANFS_P"
+}
+
+# Remove ~/<rel> when it is the link to the root's file (_ppm_home_places), and the directories it
+# leaves empty (never ~/.config or ~/.local)
+_ppm_home_unlink() {
+  local rel="$1" d
+  [[ -L "$HOME/$rel" ]] || return 0
+  _ppm_home_text "$rel" || return 0
+  [[ "$(readlink "$HOME/$rel")" == "$REPLY" ]] || return 0
+  rm -f -- "$HOME/$rel"
+  d="${rel%/*}"
+  while [[ "$d" != "$rel" && "$d" != .config && "$d" != .local* ]] && rmdir "$HOME/$d" 2>/dev/null; do
+    [[ "$d" == */* ]] || break
+    d="${d%/*}"
+  done
+}
+
 # The files to skip, one per line (a temp file, for lib/anfs/link.sh). Layers of the same package
 # name (e.g. user/git, stack/git) add to one list so lower-priority layers skip files linked by
 # higher ones. cmd_install starts it again when moving on to a different package name.
@@ -39,6 +102,7 @@ PPM_MISE_TOMLS=""
 PPM_NEW_BREW=""
 PPM_NEW_CASK=""
 PPM_NEW_SYSTEM=""
+PPM_NEW_SYSTEM_BROUGHT=""
 
 # Packages remover() actually removed this run (repo/pkg), for the post-run callbacks
 PPM_REMOVED=()
@@ -322,6 +386,7 @@ install_single_package() {
     exit 1
   fi
   meta_cleanup_stale "$repo_name" "$pkg_name" "$pkg_dir" "$STOWED_FILES" "$STOWED_SRCS"
+  _ppm_home_places "$repo_name" "$pkg_name" "$STOWED_FILES"
   _reload_stowed_libs "$STOWED_FILES"
 
   if $run_hooks && (( hook_rc == 0 )); then
@@ -353,7 +418,12 @@ install_single_package() {
       system) new_system="$new" ;;
     esac
   done
-  meta_mark_installed "$repo_name" "$pkg_name" "$pkg_dir" "$STOWED_FILES" "$new_brew" "$new_cask" "$STOWED_SRCS" "$new_system"
+  # what the distro installed with this run's system packages: each package whose own were among them
+  local new_brought=""
+  for name in $new_system; do
+    if grep -qxF -- "$name" <<< "$PPM_NEW_SYSTEM"; then new_brought="$PPM_NEW_SYSTEM_BROUGHT"; break; fi
+  done
+  meta_mark_installed "$repo_name" "$pkg_name" "$pkg_dir" "$STOWED_FILES" "$new_brew" "$new_cask" "$STOWED_SRCS" "$new_system" "$new_brought"
   (( hook_rc == 0 )) || meta_mark_failed "$repo_name" "$pkg_name" "$why"
   _ppm_emit_installed "$repo_name" "$pkg_name" "$ppm_ev_from"
   # its line: what happened, the version (a hook that failed: the tracker is written as before,
@@ -672,6 +742,7 @@ _install_declared_deps() {
   PPM_NEW_BREW=""
   PPM_NEW_CASK=""
   PPM_NEW_SYSTEM=""
+  PPM_NEW_SYSTEM_BROUGHT=""
 
   for i in "${!RESOLVE_DIRS[@]}"; do
     dir="${RESOLVE_DIRS[$i]}"
@@ -700,8 +771,15 @@ _install_declared_deps() {
   missing="$sys_missing"
   if [[ -n "$missing" ]]; then
     echo "System packages to install: $(echo $missing)"
+    # an extension's: what the distro installs with them is recorded too, so the remove takes it
+    local sys_before=""
+    ! ppm_extensions || sys_before=$(system_pkg_installed)
     system_pkg_install $missing || { ppm_fail "Failed to install system packages: $(echo $missing)"; return 1; }
     PPM_NEW_SYSTEM="$missing"
+    if ppm_extensions; then
+      PPM_NEW_SYSTEM_BROUGHT=$(comm -13 <(printf '%s\n' "$sys_before") <(system_pkg_installed) |
+        grep -vxF -f <(printf '%s\n' $missing) | sed '/^$/d' || true)
+    fi
   fi
 
   missing="$brew_missing_now"
@@ -763,6 +841,13 @@ _remove_installed_deps() {
       ppm_say "Uninstalling $(system_pkg_manager):$uninstall"
       system_pkg_remove $uninstall || user_message "Could not uninstall:$uninstall"
     fi
+    # and what came with them, unless another installed package's install brought it too
+    local brought=""
+    for name in $(meta_installed_deps "$repo" "$pkg" system_brought); do
+      _dep_needed_elsewhere system_brought "$name" "$repo/$pkg" || _dep_needed_elsewhere system "$name" "$repo/$pkg" ||
+        brought="$brought $name"
+    done
+    [[ -z "$brought" ]] || system_pkg_remove_brought $brought || user_message "Could not uninstall:$brought"
     system_names=$(meta_deps "$pkg_dir" system 2>/dev/null) || system_names=""
     [[ -z "$uninstall" ]] ||
       system_names=$(printf '%s\n' $system_names | grep -vxF -f <(printf '%s\n' $uninstall) || true)
@@ -1027,7 +1112,7 @@ _pkg_tracker_drop() {
 # Usage: stow_package <package_dir> [read]
 stow_package() {
   local pkg_dir="$1" home="$1/home" kind class rel why bad="" made="" over=""
-  STOWED_FILES="" STOWED_SRCS=""
+  STOWED_FILES="" STOWED_SRCS="" STOWED_HOME=""
   [[ -n "${PPM_SKIP_FILE:-}" ]] || _reset_skip_file
   if [[ "${2:-}" != read ]] && ! _pkg_manifest "$pkg_dir"; then
     ppm_fail "invalid package.yml, not installed:$(_pkg_manifest_errors)" || true
@@ -1153,6 +1238,12 @@ unstow_package() {
   while IFS=$'\t' read -r dest src; do
     [[ -z "$dest" ]] || anfs_unlink_src "$PPM_ROOT/$dest" "$src"
   done <<< "$srcs"
+  # the home's links to the root's files (_ppm_home_places)
+  if ppm_extensions; then
+    while IFS= read -r dest; do
+      [[ -z "$dest" ]] || _ppm_home_unlink "$dest"
+    done < <(meta_installed_home "$repo" "$pkg")
+  fi
   return 0
 }
 

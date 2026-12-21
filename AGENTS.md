@@ -4190,6 +4190,16 @@ way; the root is ppm's parameter.
   then autoremoves that it would not before; and a remove takes the packages only it brought (a
   dependency nobody else asks for) with it, said before it is asked. `ppm file` is the home's
   only.
+- **A file another program reads at a fixed place in the home** (podman's
+  `~/.config/containers/containers.conf.d`, ssh's `~/.ssh/config.d`, mise's
+  `~/.config/mise/conf.d`, systemd's and launchd's user directories: `PPM_HOME_PLACES`) is placed
+  in the root like the rest, then linked from the home to the root's copy, so that program finds
+  it; the record lists it (`home:`) and the remove unlinks it. One of the person's in the way is
+  left, and said.
+- **The distro's packages a package's install pulled in** are recorded too (Debian:
+  `installed_deps.system_brought`, what dpkg has after that it did not before) and the remove
+  takes the ones apt's autoremove leaves (something installed before recommends them), each only
+  when removing it takes nothing else; dnf removes its own.
 - What a package's hooks do outside the root is still theirs to undo (a systemd socket enabled,
   `/etc/subuid`), as in the home's layout.
 - Tests: `packages/ppm/tests/root.bats`, and `setup.bats` (the root a new machine gets).
