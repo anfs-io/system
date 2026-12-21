@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""A leaf node that does not obey its permissions: what a device's owner could run in place of
-nats-server (anfs-u8krt, proposal 8). It speaks NATS's leaf node protocol to a hub on its own
-key, sends whatever it is told and prints what the hub does with it; bus.bats asks the hub's
-own checks, not a well-behaved leaf's filtering of itself.
+"""A leaf node that obeys no rules of its own: what a device's owner could run in place of
+nats-server (anfs-u8krt, proposals 8 and 12). It speaks NATS's leaf node protocol to a hub on
+its own key, sends whatever it is told and prints what the hub does with it; bus.bats asks the
+hub's own checks, not a well-behaved leaf's filtering of itself.
 
   rawleaf.py <host:port> <seed file> <nats CLI> <command>...
     sub <subject>        ask the hub for a subject (LS+)

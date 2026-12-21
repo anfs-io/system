@@ -11,8 +11,8 @@
 #
 # Git is the channel: invite (on the hub), join (on the device) and approve and revoke (on the
 # hub) are each a commit to the organisation's source, pushed. What follows from an active join
-# is core/nats's: the hub's NATS gets the device's key with the join's spaces as its permissions
-# (anfs.<space id>.>), the device's NATS a remote to the hub signed with its key; dvm __bus is
+# is core/nats's: the hub's NATS gets the device's key in an account of its own, given the join's
+# spaces' recorder consumers only, the device's NATS a remote to the hub signed with its key; dvm __bus is
 # what core/nats reads for it, and DVM_BUS_RELOAD what applies it. The tailnet's steps (the
 # node's facts, approval, removal) go through a provider's adapter, ~/.local/lib/dvm.d/*/tailnet (dvm help
 # tailnet); dvm names no provider.
@@ -105,8 +105,8 @@ cli_cmd approve "Approve a joined device (on the hub)
 Check the record (its bus key, its owner, its spaces) and show its
 posture (which gates nothing yet), set the join active, commit and push,
 approve its node on the tailnet (dvm help tailnet) and apply the bus
-(DVM_BUS_RELOAD: this host's NATS takes the device's key with the
-join's spaces as its permissions). Each step is an event." --arg "device" \
+(DVM_BUS_RELOAD: this host's NATS takes the device's key in an
+account of its own, given the join's spaces only). Each step is an event." --arg "device" \
   --opt "--hub NAME: The join's hub, when it is not this host (the record only)" \
   --opt "--no-push: Commit, do not push" \
   --opt "--no-reload: Do not apply the bus (anfs bus reload nats later)" \

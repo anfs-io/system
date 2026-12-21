@@ -550,6 +550,14 @@ _bus_say() {
   if anfs_json_on; then anfs_result service "$1" status "$2"; else anfs_info "$1: $2"; fi
 }
 
+# Load <service>'s unit: NATS's through anfs_bus_nats_load (its store moved to server.conf's
+# account first, when due)
+_bus_load() {
+  if [[ "$1" == nats ]]; then anfs_bus_nats_load; return; fi
+  _bus_spec "$1"
+  anfs_service_load "$REPLY"
+}
+
 cmd_start() {
   local s rc=0
   _bus_svcs "${1:-}"
@@ -558,8 +566,7 @@ cmd_start() {
     _bus_spec "$s"
     anfs_service_state "$REPLY"
     if [[ "$REPLY" == running\ * ]]; then _bus_say "$s" "already running"; continue; fi
-    _bus_spec "$s"
-    if anfs_service_load "$REPLY"; then _bus_say "$s" started; else _bus_say "$s" failed; rc=1; fi
+    if _bus_load "$s"; then _bus_say "$s" started; else _bus_say "$s" failed; rc=1; fi
   done
   return $rc
 }
@@ -587,8 +594,7 @@ cmd_restart() {
     else
       anfs_bus_anfsd_unit || anfs_die "no anfsd to run${ANFSD_BIN:+: ANFSD_BIN=$ANFSD_BIN is not an executable file} (ppm install core/anfsd)"
     fi
-    _bus_spec "$s"
-    if anfs_service_load "$REPLY"; then _bus_say "$s" restarted; else _bus_say "$s" failed; rc=1; fi
+    if _bus_load "$s"; then _bus_say "$s" restarted; else _bus_say "$s" failed; rc=1; fi
   done
   return $rc
 }
@@ -604,13 +610,15 @@ cmd_reload() {
   _bus_say anfsd reloaded
 }
 
-# What of server.conf NATS cannot reload: the leaf listener's address and the feature flags (a
-# hub's first device turns js_api_reply_v2 on), into REPLY
+# What of server.conf NATS is restarted for rather than told by SIGHUP, into REPLY: the leaf
+# listener's address, the feature flags (a device's first join turns js_ack_fc_v2 on), and the
+# accounts and what crosses between them (a hub's devices, each one's spaces: NATS's reload keeps a
+# leaf connection on the account it was bound to, even one revoked)
 _bus_leaf_shape() {
   REPLY=""
   [[ -f "$NATS_STATE_HOME/server.conf" ]] || return 0
-  REPLY=$(sed -n -e '/^leafnodes {/,/^}/p' -e '/^feature_flags {/,/^}/p' "$NATS_STATE_HOME/server.conf" |
-    grep -E '^  (listen:|js_)' || true)
+  REPLY=$(sed -n -e '/^leafnodes {/,/^}/p' -e '/^feature_flags {/,/^}/p' -e '/^accounts {/,/^}/p' "$NATS_STATE_HOME/server.conf" |
+    grep -E '^  (listen:|js_|[A-Z][A-Za-z0-9_-]*: \{)|^accounts \{|nkey:|\{(service|stream): ' || true)
 }
 
 # server.conf and link.env rendered again, NATS told (SIGHUP: its connections stay), anfsd
@@ -629,11 +637,12 @@ _bus_reload_nats() {
     _bus_say nats "rendered (not running: anfs bus start nats)"
     return 0
   fi
-  if [[ "$shape0" != "$shape1" ]]; then
-    # the leaf listener's address or the feature flags changed (a hub's first device or its
-    # last): NATS cannot reload that, so it restarts (its leaves reconnect)
+  if [[ "$shape0" != "$shape1" ]] || anfs_bus_nats_store_due; then
+    # the leaf listener's address, the feature flags or the accounts changed (a device approved
+    # or revoked, a host's first join): NATS restarts (its clients and leaves reconnect), its
+    # store moved first when this host became a hub (or stopped being one)
     anfs_bus_nats_unit
-    if anfs_service_load ANFS_BUS_SVC_NATS; then _bus_say nats "restarted (its leaf listener or feature flags changed)"; else _bus_say nats failed; return 1; fi
+    if anfs_bus_nats_load; then _bus_say nats "restarted (its leaf listener, feature flags or accounts changed)"; else _bus_say nats failed; return 1; fi
   else
     anfs_service_signal ANFS_BUS_SVC_NATS HUP || anfs_die "NATS did not take the signal (anfs bus restart nats)"
     _bus_say nats reloaded

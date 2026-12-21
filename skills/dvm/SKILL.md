@@ -79,9 +79,9 @@ another host is applied there when that host pulls and runs `anfs bus reload nat
 
 ## The bus behind it
 
-core/nats renders the hub's NATS from `dvm __bus` (plumbing): each device with an active join an
-nkey user allowed its own names and its joins' spaces' consumers, nothing else; each device a
-remote to every hub it joined. A join is the only way onto a hub: no shared passwords. `anfs bus
-reload nats` applies a change (a SIGHUP, or a restart when the leaf listener or the feature
-flags changed). Until the devices have their own NATS account on the hub (anfs-u8krt, proposal
-12), a device's key can still reach any consumer's acks on the hub: join no real device yet.
+core/nats renders the hub's NATS from `dvm __bus` (plumbing): each device with an active join its
+own NATS account on the hub (`DEVICE_<device>`), given only its joins' spaces' recorder consumers
+and their acks; each device a remote to every hub it joined. A join is the only way onto a hub:
+no shared passwords. `anfs bus reload nats` applies a change (a SIGHUP, or a restart when the
+leaf listener, the feature flags or the accounts changed: approve and revoke restart the hub's
+NATS).

@@ -36,14 +36,19 @@
 #            ANFS_NATS_HUB_DOMAIN and ANFS_NATS_HUB_URL (a leaf: its first joined hub),
 #            ANFS_NATS_HUBS (the hubs joined and their spaces, recorded by space).
 #   JOINS    a device's joins (core/dvm: devices/<name>/device.yml, a join names a hub and the spaces
-#            shared through it), the active ones, from `dvm __bus`. On their hub, each device is an
-#            nkey user that only a leaf connection may use (the leafnode authorization takes no
-#            nkey in nats-server 2.15, so the leaves authenticate against the server's users, the
-#            local ones allowed STANDARD connections only). Its permissions are allow lists, all
-#            named after its spaces or itself (anfs_bus_device_perms), so it can neither publish
-#            into another device's or the hub's deliveries nor read a space it was not given. On
-#            the device, a remote per joined hub signed with its key (its private half, dvm's,
-#            read into server.conf).
+#            shared through it), the active ones, from `dvm __bus`. ACCOUNTS (config-file
+#            accounts; anfs-u8krt's proposal 12): a hub's users and streams are in its account
+#            HOST (jetstream/HOST in the store; a host's store is moved there when it becomes a
+#            hub, anfs_bus_nats_load), each device in its own, DEVICE_<device>: its nkey, leaf
+#            connections only (the local users STANDARD only, so a hub without devices takes no
+#            leaf). Nothing crosses between the accounts but what they export and import, all
+#            named after the device's spaces or itself (anfs_bus_device_names): the device gets
+#            its recorder's consumers and their acks, HOST gets the device's stream's API, its
+#            source's deliveries and flow control. A host with no devices renders no device
+#            account; a host that is no hub has no accounts (NATS's global one). On the device,
+#            a remote per joined hub signed with its key (its private half, dvm's, read into
+#            server.conf), binding HOST when it is a hub too, and js_ack_fc_v2 (its source's flow
+#            control named by its domain, so a hub can send it back to its account).
 #   units    io.anfs.nats / anfs-nats.service; io.anfs.anfsd / anfsd.service (after NATS,
 #            KillMode=process). lib/anfs/service.sh writes, loads and asks them.
 #
@@ -78,59 +83,129 @@ _anfs_bus_join_url() {
   REPLY="nats-leaf://$1:7422"
 }
 
-# A device's permissions on this hub (anfs_bus_joins' "<device>|<key>|<ids>"; anfs-u8krt's
-# proposal 8), allow lists only, every subject named after one of its spaces or itself:
-#   publish    per space: its recorder's consumer on this hub's ANFS, by name and filter
-#              (anfs_bus_space_consumer: create, fetch, info) and that consumer's acks
-#              ($JS.ACK.ANFS.<consumer>.>); the replies to this hub's API requests of its stream
-#              ($JSC.R.<device>.>: the hub's js_api_reply_v2 names them by the device's domain)
-#              and its source's deliveries and heartbeats ($JS.S.<device>.>: anfsd stages a
-#              device's stream under that deliver prefix, ANFS_SRC_<device>, and ANFS takes only
-#              its spaces from there)
-#   subscribe  this hub's requests of its stream ($JS.<device>.API.>: the hub trusts itself
-#              towards the device); the flow-control replies to its source's consumer
-#              ($JS.FC.ANFS.JS_SRC_*.*, and the v2 form $JS.FC.<device>.>: empty messages; the v1
-#              form names no device); its own inboxes (_INBOX.<device>.>)
-# Not its spaces' subjects (anfs.<id>.>): its events reach the hub by the sourcing, and a leaf may
-# say another subject for a message than the one checked (a $JS.ACK reply's @<subject>), which
-# would write into ANFS a space it was not given. Nothing else: no $JS.API or $JS.<hub>.API but
-# its consumers', no other inbox, delivery or reply. NATS checks no permission on $JS.ACK.> from
-# a leaf (proposal 12). Into ANFS_BUS_PUB and ANFS_BUS_SUB (bash arrays of subjects)
-anfs_bus_device_perms() {
+# What crosses between this hub's account and a device's (anfs_bus_joins' "<device>|<key>|<ids>";
+# anfs-u8krt's proposal 12), every subject named after one of the device's spaces or itself:
+#   ANFS_BUS_GETS   what HOST exports to the device's account, per space: its recorder's consumer on
+#                   ANFS by name and filter (anfs_bus_space_consumer: create, fetch, info) and that
+#                   consumer's acks ($JS.ACK.ANFS.<consumer>.>, and the v2 form
+#                   $JS.ACK.<hub>.*.ANFS.<consumer>.> when this hub is itself a device: its
+#                   js_ack_fc_v2). The device asks for them as $JS.<hub>.API..., which NATS maps to
+#                   $JS.API... in the device's account before the imports are matched
+#   ANFS_BUS_GIVES  what the device's account exports to HOST, "<service|stream> <subject>": its
+#                   JetStream API ($JS.<device>.API.>: the hub's requests of its stream, the hub
+#                   trusting itself towards the device), its source's deliveries and heartbeats
+#                   ($JS.S.<device>.>, a stream: anfsd stages a device's stream under that deliver
+#                   prefix, ANFS_SRC_<device>, and ANFS takes only its spaces from there) and the flow
+#                   control replies to its source ($JS.FC.<device>.>: the device's js_ack_fc_v2 names
+#                   them by its domain)
+# Nothing else crosses: HOST's JetStream API, its acks ($JS.ACK.> is not permission-checked from a
+# leaf, which is why the devices have accounts), its inboxes and its subjects are not in a
+# device's account at all, nor another device's. A device's events reach the hub by the sourcing
+# only, never as anfs.> (a leaf may name another subject for a delivery than the one sent: a
+# $JS.ACK reply's @<subject>; the staging stream's second, local filter is the one that counts)
+anfs_bus_device_names() {
   local d key ids id c
   IFS='|' read -r d key ids <<< "$1"
   local -a sp=()
   IFS=',' read -ra sp <<< "$ids"
-  ANFS_BUS_PUB=() ANFS_BUS_SUB=()
+  ANFS_BUS_GETS=() ANFS_BUS_GIVES=()
   for id in "${sp[@]}"; do
     anfs_bus_space_consumer "$d" "$id"; c="$REPLY"
-    ANFS_BUS_PUB+=("\$JS.$ANFS_BUS_HOST.API.CONSUMER.CREATE.ANFS.$c.anfs.$id.>"
-      "\$JS.$ANFS_BUS_HOST.API.CONSUMER.MSG.NEXT.ANFS.$c" "\$JS.$ANFS_BUS_HOST.API.CONSUMER.INFO.ANFS.$c"
-      "\$JS.ACK.ANFS.$c.>")
+    ANFS_BUS_GETS+=("\$JS.API.CONSUMER.CREATE.ANFS.$c.anfs.$id.>" "\$JS.API.CONSUMER.MSG.NEXT.ANFS.$c"
+      "\$JS.API.CONSUMER.INFO.ANFS.$c" "\$JS.ACK.ANFS.$c.>")
+    [[ -z "${ANFS_BUS_ACK_V2:-}" ]] || ANFS_BUS_GETS+=("\$JS.ACK.$ANFS_BUS_HOST.*.ANFS.$c.>")
   done
-  ANFS_BUS_PUB+=("\$JSC.R.$d.>" "\$JS.S.$d.>")
-  ANFS_BUS_SUB+=("\$JS.$d.API.>" "\$JS.FC.ANFS.JS_SRC_*.*" "\$JS.FC.$d.>" "_INBOX.$d.>")
+  ANFS_BUS_GIVES=("service \$JS.$d.API.>" "stream \$JS.S.$d.>" "service \$JS.FC.$d.>")
 }
 
-# A device's user on this hub, its config text into REPLY
-_anfs_bus_device_user() {
-  local key s pubs="" subs=""
-  key=$(cut -d'|' -f2 <<< "$1")
-  anfs_bus_device_perms "$1"
-  for s in "${ANFS_BUS_PUB[@]}"; do pubs+="
-          \"$s\","; done
-  for s in "${ANFS_BUS_SUB[@]}"; do subs+="
-          \"$s\","; done
+# A device's account on this hub, its config text into REPLY; HOST's side of it added to
+# ANFS_BUS_HOST_EXPORTS and ANFS_BUS_HOST_IMPORTS (config lines)
+_anfs_bus_device_account() {
+  local d key s acc rt exports="" imports=""
+  IFS='|' read -r d key _ <<< "$1"
+  acc="DEVICE_$d"
+  anfs_bus_device_names "$1"
+  for s in "${ANFS_BUS_GETS[@]}"; do
+    rt=""
+    [[ "$s" != *.MSG.NEXT.* ]] || rt=", response_type: stream"
+    ANFS_BUS_HOST_EXPORTS+=("{service: \"$s\", accounts: [\"$acc\"]$rt}")
+    imports+="
+      {service: {account: \"HOST\", subject: \"$s\"}}"
+  done
+  for s in "${ANFS_BUS_GIVES[@]}"; do
+    ANFS_BUS_HOST_IMPORTS+=("{${s%% *}: {account: \"$acc\", subject: \"${s#* }\"}}")
+    exports+="
+      {${s%% *}: \"${s#* }\", accounts: [\"HOST\"]}"
+  done
   REPLY="
-    {
-      nkey: \"$key\", allowed_connection_types: [\"LEAFNODE\"]
-      permissions: {
-        publish: {allow: [${pubs%,}
-        ]}
-        subscribe: {allow: [${subs%,}
-        ]}
-      }
-    }"
+  $acc: {
+    users: [
+      {nkey: \"$key\", allowed_connection_types: [\"LEAFNODE\"]}
+    ]
+    exports: [$exports
+    ]
+    imports: [$imports
+      {service: {account: \"NONE\", subject: \"\$ANFS.NONE\"}, to: \"\$JS.API.INFO\"}
+    ]
+  }"
+}
+
+# The account this host's own users and streams are in: HOST on a hub (it has accounts, so its
+# devices can have theirs), else NATS's global account $G; by server.conf as rendered, into REPLY
+anfs_bus_nats_account() {
+  REPLY='$G'
+  ! grep -q '^accounts {' "$NATS_STATE_HOME/server.conf" 2>/dev/null || REPLY=HOST
+}
+
+# 0 when this host's JetStream store is in the other account's directory than server.conf's
+# (jetstream/$G or jetstream/HOST: a host that became a hub, or stopped being one), so NATS must
+# stop for anfs_bus_nats_store before it starts on this server.conf; 2 when both hold streams
+# (nothing can be moved), 1 when nothing is to move
+anfs_bus_nats_store_due() {
+  local js="$NATS_STATE_HOME/jetstream" other
+  anfs_bus_nats_account
+  if [[ "$REPLY" == HOST ]]; then other='$G'; else other=HOST; fi
+  [[ -d "$js/$other/streams" && -n "$(ls -A "$js/$other/streams" 2>/dev/null)" ]] || return 1
+  [[ ! -d "$js/$REPLY/streams" || -z "$(ls -A "$js/$REPLY/streams" 2>/dev/null)" ]] || return 2
+}
+
+# Move this host's JetStream store to server.conf's account (its streams and consumers, as they
+# are: NATS keeps no account name in them), with NATS stopped. Both holding streams: a warning,
+# nothing moved (1)
+anfs_bus_nats_store() {
+  local js="$NATS_STATE_HOME/jetstream" want other
+  anfs_bus_nats_account; want="$REPLY"
+  if [[ "$want" == HOST ]]; then other='$G'; else other=HOST; fi
+  [[ -d "$js/$other/streams" && -n "$(ls -A "$js/$other/streams" 2>/dev/null)" ]] || return 0
+  if [[ -d "$js/$want/streams" && -n "$(ls -A "$js/$want/streams" 2>/dev/null)" ]]; then
+    echo "anfs: NATS's store has streams in both jetstream/$other and jetstream/$want: left as they are (server.conf uses $want)" >&2
+    return 1
+  fi
+  rm -rf -- "${js:?}/$want"
+  mv -- "$js/$other" "$js/$want" || return 1
+  echo "anfs: NATS's store moved from jetstream/$other to jetstream/$want (this host's account)" >&2
+}
+
+# Load NATS's service on server.conf as rendered: when its store is in the other account's
+# directory (anfs_bus_nats_store_due), NATS is stopped first (and waited for, up to 30 s) and the
+# store moved
+anfs_bus_nats_load() {
+  local due=0
+  anfs_bus_nats_store_due || due=$?
+  # both hold streams: said, and NATS loaded on server.conf's (the other left as it is)
+  [[ "$due" != 2 ]] || anfs_bus_nats_store || true
+  if [[ "$due" == 0 ]]; then
+    anfs_service_stop ANFS_BUS_SVC_NATS
+    local i
+    for (( i = 0; i < 60; i++ )); do
+      anfs_service_state ANFS_BUS_SVC_NATS
+      [[ "$REPLY" == running\ * ]] || break
+      sleep 0.5
+    done
+    [[ "$REPLY" != running\ * ]] || { echo "anfs: NATS did not stop: its store not moved" >&2; return 1; }
+    anfs_bus_nats_store || return 1
+  fi
+  anfs_service_load ANFS_BUS_SVC_NATS
 }
 
 # The JetStream API a consumer of ANFS needs (its own durable consumers, fetch, ack): reader's and
@@ -138,7 +213,7 @@ _anfs_bus_device_user() {
 # ANFS over a leaf connection (a leaf reading its hub's: chorus-notify)
 ANFS_BUS_CONSUMER_API='"$JS.API.INFO", "$JS.API.STREAM.INFO.ANFS",
           "$JS.API.CONSUMER.*.ANFS.>", "$JS.API.CONSUMER.DURABLE.CREATE.ANFS.>",
-          "$JS.API.CONSUMER.MSG.NEXT.ANFS.>", "$JS.ACK.ANFS.>",
+          "$JS.API.CONSUMER.MSG.NEXT.ANFS.>", "$JS.ACK.ANFS.>", "$JS.ACK.*.*.ANFS.>",
           "$JS.*.API.INFO", "$JS.*.API.STREAM.INFO.ANFS",
           "$JS.*.API.CONSUMER.*.ANFS.>", "$JS.*.API.CONSUMER.DURABLE.CREATE.ANFS.>",
           "$JS.*.API.CONSUMER.MSG.NEXT.ANFS.>"'
@@ -264,12 +339,18 @@ anfs_bus_nats_conf() {
     domain="
   domain: $ANFS_BUS_HOST"
   fi
+  # a device's source delivers to its hubs with flow control, whose replies a hub can send back
+  # only to a subject named after the device: NATS's v2 form ($JS.FC.<domain>.<hash>...), which
+  # this flag turns on (and $JS.ACK.<domain>.<hash>... for this host's consumers' acks with it)
+  ANFS_BUS_ACK_V2=""
+  [[ ${#ANFS_BUS_JOINED[@]} -eq 0 ]] || ANFS_BUS_ACK_V2=1
   if [[ "$ANFS_BUS_ROLE" == hub ]]; then
-    # the leaves authenticate against the server's users (the leafnode authorization takes no
-    # nkey): the devices LEAFNODE only, the local users STANDARD only, so a hub without devices
-    # takes no leaf at all
+    # a hub's users are in its account HOST, each device in its own (DEVICE_<device>, its nkey,
+    # leaf connections only); the local users STANDARD only, so a hub without devices takes no
+    # leaf at all. Only what the accounts export and import crosses between them
+    ANFS_BUS_HOST_EXPORTS=() ANFS_BUS_HOST_IMPORTS=()
     for j in ${ANFS_BUS_DEVICES[@]+"${ANFS_BUS_DEVICES[@]}"}; do
-      _anfs_bus_device_user "$j"; devices+="$REPLY"
+      _anfs_bus_device_account "$j"; devices+="$REPLY"
       l="${j%%|*}" ids="${j##*|}"
       sources+="${sources:+ }$l"
       srcspaces+="${srcspaces:+ }$l=$ids"
@@ -279,16 +360,22 @@ anfs_bus_nats_conf() {
 leafnodes {
   listen: $(_anfs_bus_q "$ANFS_BUS_LEAF_ADDR")
 }"
-    # the replies to this hub's API requests of a device's stream name the device's domain
-    # ($JSC.R.<domain>.<account>.<stream>.<consumer>.<id>), so each device is allowed its own only
-    [[ -z "$devices" ]] || flags="
-feature_flags {
-  js_api_reply_v2: true
-}"
+    # NONE answers nothing: a device account's $JS.API.INFO import from it keeps NATS from giving
+    # that account JetStream's default import ($JS.API.> to the system account, which would answer
+    # "not enabled" before HOST's exports do)
+    [[ -z "$devices" ]] || devices+="
+  NONE: {
+    exports: [
+      {service: \"\$ANFS.NONE\"}
+    ]
+  }"
   fi
   # a device's remotes: one per joined hub, signed with its key (the private half, never printed)
   if [[ ${#ANFS_BUS_JOINED[@]} -gt 0 ]]; then
-    local seed
+    local seed remacc=""
+    # a hub's own streams are in HOST: its remotes bind that account to the device's on each hub
+    [[ "$ANFS_BUS_ROLE" != hub ]] || remacc="
+      account: \"HOST\""
     seed=$(< "$ANFS_BUS_SEED") || return 1
     seed="${seed%%$'\n'*}"
     for j in "${ANFS_BUS_JOINED[@]}"; do
@@ -298,7 +385,7 @@ feature_flags {
       remotes+="
     {
       url: $(_anfs_bus_q "$REPLY")
-      nkey: $(_anfs_bus_q "$seed")
+      nkey: $(_anfs_bus_q "$seed")$remacc
       deny_imports: [\"anfs.>\"]
       deny_exports: [\"anfs.>\"]
     }"
@@ -337,6 +424,51 @@ leafnodes {
       }
     }"
   done
+  local users="    {user: \"anfsd\", password: \"${pw[anfsd]}\"$std}
+    {user: \"admin\", password: \"${pw[admin]}\"$std}
+    {
+      user: \"reader\", password: \"${pw[reader]}\"$std
+      permissions: {
+        subscribe: {allow: [\"anfs.>\", \"_INBOX.>\"]}
+        publish: {allow: [
+          $ANFS_BUS_CONSUMER_API
+        ]}
+      }
+    }$layers" auth x
+  if [[ "$ANFS_BUS_ROLE" == hub ]]; then
+    local hostx=""
+    if [[ ${#ANFS_BUS_HOST_EXPORTS[@]} -gt 0 ]]; then
+      hostx="
+    exports: ["
+      for x in "${ANFS_BUS_HOST_EXPORTS[@]}"; do hostx+="
+      $x"; done
+      hostx+="
+    ]
+    imports: ["
+      for x in "${ANFS_BUS_HOST_IMPORTS[@]}"; do hostx+="
+      $x"; done
+      hostx+="
+    ]"
+    fi
+    auth="accounts {
+  HOST: {
+    jetstream: enabled
+    users: [
+$users
+    ]$hostx
+  }$devices
+}"
+  else
+    auth="authorization {
+  users: [
+$users
+  ]
+}"
+  fi
+  [[ -z "$ANFS_BUS_ACK_V2" ]] || flags="
+feature_flags {
+  js_ack_fc_v2: true
+}"
   tmp=$(mktemp "$NATS_STATE_HOME/.server.conf.XXXXXX") || return 1
   chmod 600 "$tmp"
   cat > "$tmp" <<CONF
@@ -351,21 +483,7 @@ jetstream {
   max_file_store: $ANFS_NATS_MAX_FILE
   max_memory_store: $ANFS_NATS_MAX_MEM$domain
 }
-authorization {
-  users: [
-    {user: "anfsd", password: "${pw[anfsd]}"$std}
-    {user: "admin", password: "${pw[admin]}"$std}
-    {
-      user: "reader", password: "${pw[reader]}"$std
-      permissions: {
-        subscribe: {allow: ["anfs.>", "_INBOX.>"]}
-        publish: {allow: [
-          $ANFS_BUS_CONSUMER_API
-        ]}
-      }
-    }$layers$devices
-  ]
-}$leafnodes$flags
+$auth$leafnodes$flags
 CONF
   mv -f -- "$tmp" "$f"
   printf '%s\n' "$ANFS_NATS_PORT" > "$NATS_STATE_HOME/port"

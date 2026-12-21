@@ -49,6 +49,10 @@ STUB
 #!/usr/bin/env bash
 echo "systemctl $*" >> "$STUB/svc.log"
 if [[ "$2" == show ]]; then f="$STUB/systemd/${@: -1}"; [[ -f "$f" ]] && cat "$f" || printf 'ActiveState=inactive\nMainPID=0\n'; fi
+# a unit with an <unit>.after-stop state: stop takes it, restart gives the running one back
+f="$STUB/systemd/${@: -1}"
+if [[ "$2" == stop && -f "$f.after-stop" ]]; then cp "$f" "$f.running"; cp "$f.after-stop" "$f"; fi
+if [[ "$2" == restart && -f "$f.running" ]]; then mv "$f.running" "$f"; fi
 exit 0
 STUB
   printf '#!/bin/sh\necho "journalctl $*"\n' > "$T/bin/journalctl"
@@ -641,7 +645,7 @@ n2" ]
   [[ "$stderr" == *"anfsd is not running"* ]]
 }
 
-@test "reload nats: server.conf rendered, NATS told by SIGHUP; anfsd restarted only when link.env changed; a leaf listener's or the feature flags' change restarts NATS" {
+@test "reload nats: server.conf rendered, NATS told by SIGHUP; anfsd restarted only when link.env changed; a leaf listener's, the feature flags' or the accounts' change restarts NATS, its store moved first when due" {
   installed linux
   mkdir -p "$STUB/systemd"
   printf 'ActiveState=active\nMainPID=4242\n' > "$STUB/systemd/anfs-nats.service"
@@ -657,14 +661,20 @@ n2" ]
   [ "$status" -eq 0 ]
   [ "$(grep -c 'kill -s HUP anfs-nats.service' "$STUB/svc.log")" = 1 ]
   [[ "$output$stderr" != *"anfsd: restarted"* ]]
-  # a leaf listener now: NATS cannot reload that, it restarts
+  # a hub now: a leaf listener and its account HOST, which NATS is restarted for; its store
+  # (here a stand-in stream) moved from $G with NATS stopped
+  mkdir -p "$NS/jetstream/\$G/streams/ANFS"
   printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/nats/nats.local.env"
   : > "$STUB/svc.log"
+  printf 'ActiveState=inactive\nMainPID=0\n' > "$STUB/systemd/anfs-nats.service.after-stop"
   ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
-  [[ "$output$stderr" == *"nats: restarted (its leaf listener or feature flags changed)"* ]]
+  [[ "$output$stderr" == *"nats: restarted (its leaf listener, feature flags or accounts changed)"* ]]
   ! grep -q 'kill -s HUP anfs-nats.service' "$STUB/svc.log"
-  # a hub's first device: js_api_reply_v2 on (dvm's joins, a stand-in dvm), NATS restarts again
+  grep -qx 'systemctl --user stop anfs-nats.service' "$STUB/svc.log"
+  [ -d "$NS/jetstream/HOST/streams/ANFS" ] && [ ! -e "$NS/jetstream/\$G" ]
+  # a hub's first device: its account (dvm's joins, a stand-in dvm), NATS restarts again; no
+  # store to move, so not stopped first
   cat > "$T/dvm" <<'DVM'
 #!/bin/sh
 echo '{"leaves":[{"device":"air","key":"UAIR","spaces":["aaaaaaaaa1"]}],"hubs":[],"seed":""}'
@@ -673,8 +683,25 @@ DVM
   : > "$STUB/svc.log"
   ANFS_BUS_DVM="$T/dvm" ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
-  grep -q 'js_api_reply_v2: true' "$NS/server.conf"
-  [[ "$output$stderr" == *"nats: restarted (its leaf listener or feature flags changed)"* ]]
+  grep -qx '  DEVICE_air: {' "$NS/server.conf"
+  [[ "$output$stderr" == *"nats: restarted (its leaf listener, feature flags or accounts changed)"* ]]
+  ! grep -q 'stop anfs-nats.service' "$STUB/svc.log"
+  # nothing of the accounts changed (the same device and space): told by SIGHUP
+  : > "$STUB/svc.log"
+  ANFS_BUS_DVM="$T/dvm" ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
+  grep -q 'kill -s HUP anfs-nats.service' "$STUB/svc.log"
+  # its space changed: restarted (NATS's reload keeps a leaf on the account it was bound to)
+  sed -i.bak 's/aaaaaaaaa1/bbbbbbbbb2/' "$T/dvm"
+  : > "$STUB/svc.log"
+  ANFS_BUS_DVM="$T/dvm" ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
+  [[ "$output$stderr" == *"nats: restarted"* ]]
+  ! grep -q 'kill -s HUP anfs-nats.service' "$STUB/svc.log"
+  # revoked: restarted, so its leaf connection goes
+  printf '#!/bin/sh\necho %s\n' "'{\"leaves\":[],\"hubs\":[],\"seed\":\"\"}'" > "$T/dvm"
+  : > "$STUB/svc.log"
+  ANFS_BUS_DVM="$T/dvm" ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
+  [[ "$output$stderr" == *"nats: restarted"* ]]
+  ! grep -q 'DEVICE_' "$NS/server.conf"
   bus reload sideways
   [ "$status" -eq 64 ]
 }

@@ -48,22 +48,34 @@ A host is alone (the default), a hub, or a leaf of the hubs it joined, over the 
 
 Each host's NATS is its own JetStream domain, named by `ANFS_HOST` (anfs.env; else the short host
 name). The leaf listener takes one address and never a wildcard; a hub with no device takes no
-leaf at all (its own users connect only as clients). On the hub, each device with an active join
-is an nkey user allowed only its own names: its recorder's consumers of its joins' spaces, the
-replies, deliveries, flow control and inboxes of its own stream and connection (`$JSC.R.<device>`,
-`$JS.S.<device>`, `$JS.FC`, `_INBOX.<device>`; the hub turns NATS's `js_api_reply_v2` on for
-them). The hub's anfsd stages each device's stream (`ANFS_SRC_<device>`) and its `ANFS` takes
-only the device's spaces from there. On the device, a remote per hub it joined, signed with its
-key (`~/.local/state/dvm/bus.nk`, never printed); a hub's URL is `nats-leaf://<hub>:7422` unless
-`ANFS_NATS_JOIN_URLS=<hub>=<url> ...` names it. A host may be a leaf in one join and the hub of
-another. `link.env` beside server.conf is what anfsd and `anfs bus status` (the link rows) read.
-`anfs bus reload nats` applies a change (render, then SIGHUP; a restart when the leaf listener
-or the feature flags changed). The old settings (`ANFS_NATS_LEAVES`, `ANFS_NATS_LEAF_URL`,
-`ANFS_NATS_HUB_NAME`, `ANFS_NATS_JOINS`) are no longer read: a warning names each.
+leaf at all (its own users connect only as clients). **Each device is its own NATS account on the
+hub**: the hub's users and streams are in its account `HOST`, a device with an active join in
+`DEVICE_<device>` (its nkey, leaf connections only), and nothing crosses between them but what
+they export and import, all named after the device's spaces or itself:
 
-NATS checks no permission on a leaf's `$JS.ACK.>`, so until the devices have an account of
-their own on the hub (anfs-u8krt, proposal 12) a device's key can reach any consumer's acks
-there: join no real device yet.
+| | |
+| --- | --- |
+| `HOST` gives `DEVICE_<device>`, per space | its recorder's consumer on `ANFS` (`$JS.API.CONSUMER.CREATE.ANFS.anfsd-recorder-<device>-<space id>.anfs.<space id>.>`, its `MSG.NEXT`, its `INFO`) and that consumer's acks (`$JS.ACK.ANFS.<consumer>.>`) |
+| `DEVICE_<device>` gives `HOST` | its stream's API (`$JS.<device>.API.>`: the hub's sourcing of it), its source's deliveries (`$JS.S.<device>.>`, a stream) and their flow control (`$JS.FC.<device>.>`) |
+| `NONE` gives `DEVICE_<device>` | `$JS.API.INFO`, which nothing answers: without it NATS gives the device's account JetStream's default import, whose "not enabled" answers race `HOST`'s |
+
+So a device reaches nothing of the hub's JetStream but its own consumers: not another consumer's
+acks (NATS checks no permission on a leaf's `$JS.ACK.>`, which is why the devices have
+accounts), not another device's deliveries, not the hub's inboxes or any subject. The hub's
+anfsd stages each device's stream (`ANFS_SRC_<device>`) and its `ANFS` takes only the device's
+spaces from there (a device's deliveries are its own to forge). A hub with no devices has only
+`HOST`; a host that is no hub has no accounts. A host's JetStream store moves into the account's
+directory (`jetstream/HOST`, back to `jetstream/$G`) when it becomes a hub or stops being one,
+with NATS stopped (`anfs bus reload|restart nats` and the install do it). On the device, a
+remote per hub it joined, signed with its key (`~/.local/state/dvm/bus.nk`, never printed), and
+NATS's `js_ack_fc_v2` (its source's flow control named by its domain); a hub's URL is
+`nats-leaf://<hub>:7422` unless `ANFS_NATS_JOIN_URLS=<hub>=<url> ...` names it. A host may be a
+leaf in one join and the hub of another. `link.env` beside server.conf is what anfsd and `anfs
+bus status` (the link rows) read. `anfs bus reload nats` applies a change (render, then SIGHUP;
+a restart when the leaf listener, the feature flags or the accounts changed: a device approved
+or revoked, a space added, since NATS's reload keeps a leaf on the account it was bound to). The
+old settings (`ANFS_NATS_LEAVES`, `ANFS_NATS_LEAF_URL`, `ANFS_NATS_HUB_NAME`, `ANFS_NATS_JOINS`)
+are no longer read: a warning names each.
 
 On Linux, a user service runs only while you are logged in unless systemd lingers for you. The
 install turns linger on when it is off (lib/anfs/service.sh): `loginctl enable-linger $USER`

@@ -1333,7 +1333,8 @@ revoke. The plan is anfs-dev/docs anfs-u8krt.
   <node>`, `remove <node>`; 69 unavailable), found by dvm, `DVM_TAILNET` overriding; dvm names no
   provider (`dvm help tailnet`).
 - **The bus is core/nats's**: it renders from `dvm __bus` (plumbing: this host's key and seed
-  path, the devices of its active joins, the hubs it joined); "The bus", below.
+  path, the devices of its active joins, the hubs it joined), each device its own NATS account
+  on the hub; "The bus", below.
 - Tests: `packages/dvm/tests/{dvm,bus}.bats` on made-up organisations (`tests/fixtures`): the
   flow between temp-HOME hosts, and on real nats-server processes on loopback (two hubs, a space
   not shared does not pass).
@@ -3308,23 +3309,31 @@ local filter is the one that counts); a device's anfsd records each hub it joine
 (durable `anfsd-recorder-<device>-<space id>` on the hub, inbox prefix `_INBOX.<device>`) into
 its own `.bus.jsonl`, its own events skipped by id. No stream sources one that sources it, so
 nothing loops; the device's remote denies `anfs.>` both ways.
-**On the hub a device is an nkey user** (its record's `identities.bus`), leaf connections only
-(the local users STANDARD only, so a hub without devices takes no leaf), its permissions allow
-lists named after its spaces or itself (`anfs_bus_device_perms`): publish its recorder's consumers
-on `ANFS` (create filtered to the space, fetch, info), their acks, `$JSC.R.<device>.>` (the
-replies to the hub's API requests of its stream: the hub's `feature_flags { js_api_reply_v2 }`,
-rendered with its first device, names them by domain) and `$JS.S.<device>.>` (its source's
-deliveries: anfsd's deliver prefix); subscribe `$JS.<device>.API.>`, its source's flow control
-(`$JS.FC.ANFS.JS_SRC_*.*`, `$JS.FC.<device>.>`) and `_INBOX.<device>.>`. Not its spaces'
-subjects: a leaf may name another subject than the one checked (a `$JS.ACK` reply's `@<subject>`).
-**A gap NATS leaves** (anfs-u8krt, proposal 12): nats-server 2.15 checks no permission on a
-leaf's `$JS.ACK.>`, so a device's key can ack, nak, term or `+NXT` any consumer of the hub's
-account and so read what it was not given; closing it needs the devices in their own NATS
-account. `packages/dvm/tests/bus.bats` proves every refusal against a leaf that obeys no
-permissions of its own (`rawleaf.py`), and this gap. A device's NATS has a remote per hub it
+**On the hub each device is its own NATS account** (anfs-u8krt, proposal 12; config-file
+accounts, nothing new to run): the hub's users and streams are in its account `HOST`, a device
+with an active join in `DEVICE_<device>` (its record's `identities.bus` as its nkey, leaf
+connections only; the local users STANDARD only, so a hub without devices takes no leaf), and
+nothing crosses between them but what they export and import (`anfs_bus_device_names`), all
+named after the device's spaces or itself: `HOST` gives the device its recorder's consumers on
+`ANFS` (create filtered to the space, fetch, info) and their acks; the device gives `HOST` its
+stream's API (`$JS.<device>.API.>`), its source's deliveries (`$JS.S.<device>.>`, anfsd's
+deliver prefix) and their flow control (`$JS.FC.<device>.>`: the device renders NATS's
+`js_ack_fc_v2`, which names them by its domain); `NONE` gives it a `$JS.API.INFO` that nothing
+answers (else NATS adds JetStream's default import, whose "not enabled" races `HOST`'s answers).
+So a device reaches no other consumer's acks (NATS checks no permission on a leaf's `$JS.ACK.>`:
+why accounts), no other device's deliveries, no inbox or subject of the hub's. Not its spaces'
+subjects either: a leaf may name another subject than the one sent (a `$JS.ACK` reply's
+`@<subject>`), so its events reach the hub only by the sourcing, and the staging stream's local
+filter still counts. A hub with no devices renders only `HOST`; a host that is no hub has no
+accounts (NATS's `$G`): its store moves between `jetstream/$G` and `jetstream/HOST`, NATS
+stopped, when it becomes a hub or stops being one (`anfs_bus_nats_load`: the install, `anfs bus
+start|restart|reload nats`). `packages/dvm/tests/bus.bats` proves it against a leaf that obeys
+no rules of its own (`rawleaf.py`): ack, nak, term and `+NXT` of the hub's recorder and of
+another device's consumer reach nothing. A device's NATS has a remote per hub it
 joined, signed with its key (`ANFS_NATS_HUBS`). Rendered from `dvm __bus` (`anfs_bus_joins`). A
 host may be a leaf in one join and the hub of another. `anfs bus reload nats`: render, then
-SIGHUP; a restart when the leaf listener or the feature flags changed, which NATS cannot reload.
+SIGHUP; a restart when the leaf listener, the feature flags or the accounts changed (NATS's
+reload keeps a leaf on the account it was bound to, even a revoked one).
 `link.env` (0600, beside server.conf) is what anfsd and `anfs bus` read: `ANFS_NATS_ROLE`,
 `ANFS_NATS_HOST`, `ANFS_NATS_DOMAIN`, `ANFS_NATS_SOURCES`, `ANFS_NATS_SOURCE_SPACES` and
 `ANFS_NATS_LEAF_ADDR` (hub), `ANFS_NATS_HUB_DOMAIN` and `ANFS_NATS_HUB_URL` (a leaf: its first

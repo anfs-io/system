@@ -28,11 +28,11 @@ The `dvm` skill (core's `skills/dvm`) tells agents how to use it.
   pushed; the other host pulls it. Nothing secret is ever in a record: the private half of the
   bus key stays on the device (`~/.local/state/dvm/bus.nk`, 0600), the invitation's code is a
   one-time nonce whose hash only is recorded, and the tailnet's credential is the adapter's.
-- **The bus is filtered by space, per join.** core/nats renders a hub's users from the active
-  joins (`dvm __bus`): each device an nkey user whose permissions are its joins' spaces
-  (`anfs.<space id>.>`) and the consumers anfsd's recorder makes for them, nothing else. A
-  device's NATS gets a remote to each hub it joined, signed with its key. A host can be a leaf in
-  one join and the hub of another.
+- **The bus is filtered by space, per join.** core/nats renders a hub's NATS from the active
+  joins (`dvm __bus`): each device its own NATS account on the hub, given only the consumers
+  anfsd's recorder makes for its joins' spaces and their acks, and giving the hub only its own
+  stream's API and deliveries. A device's NATS gets a remote to each hub it joined, signed with
+  its key. A host can be a leaf in one join and the hub of another.
 
 ## Records: `devices/<name>/device.yml`
 
@@ -72,10 +72,11 @@ and reached by `source/name`.
    pushes.
 3. **approve** (on the hub): pulls, checks the record (the key, the owner, the spaces' ids),
    shows the posture, sets `active`, commits and pushes, approves the node on the tailnet, and
-   applies the bus (`DVM_BUS_RELOAD`, `anfs bus reload nats`: the device's nkey user added). The
+   applies the bus (`DVM_BUS_RELOAD`, `anfs bus reload nats`: the device's account added; the
+   hub's NATS restarts). The
    device then pulls and runs `anfs bus reload nats`: its remote moves to its key.
-4. **revoke** (on the hub): sets `revoked`, commits and pushes, applies the bus (the key and its
-   permissions gone), and removes the node from the tailnet when no join of the device is active
+4. **revoke** (on the hub): sets `revoked`, commits and pushes, applies the bus (its account gone; the hub's
+   NATS restarts, so its leaf connection goes), and removes the node from the tailnet when no join of the device is active
    any more in any record here (`--keep-node` keeps it). `--all` revokes every join of the
    record.
 

@@ -283,7 +283,7 @@ fnox_stub() {
   [ "$(mode "$NS/link.env")" = 600 ]
 }
 
-@test "a hub: the leaf listener on the one address named, its domain, local users STANDARD only and no leaf user without a device; the old leaf settings warned and not read" {
+@test "a hub: the leaf listener on the one address named, its domain, its users in its account HOST, STANDARD only, and no device account without a device; the old leaf settings warned and not read" {
   fnox_stub
   printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\nANFS_NATS_LEAVES=mbp2\nANFS_NATS_JOINS=off\n' > "$HOME/.config/nats/nats.local.env"
   ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
@@ -294,7 +294,10 @@ fnox_stub() {
   grep -qx '  domain: mini' "$NS/server.conf"
   [ "$(sed -n '/^leafnodes {/,/^}/p' "$NS/server.conf")" = $'leafnodes {\n  listen: "100.64.1.2:7422"\n}' ]
   [ "$(grep -c 'allowed_connection_types: \["STANDARD"\]' "$NS/server.conf")" = 3 ]
-  not grep -q 'mbp2\|LEAFNODE\|nkey\|feature_flags' "$NS/server.conf"
+  not grep -q 'mbp2\|LEAFNODE\|nkey\|feature_flags\|DEVICE_\|NONE: {\|exports\|imports' "$NS/server.conf"
+  # a hub's own users are in its account HOST (its devices, when it has some, in theirs)
+  grep -qx '  HOST: {' "$NS/server.conf" && grep -qx '    jetstream: enabled' "$NS/server.conf"
+  not grep -q '^authorization {' "$NS/server.conf"
   [ ! -e "$STUB/fnox.log" ]
   [ "$(grep -v '^#' "$NS/link.env")" = $'ANFS_NATS_ROLE=hub\nANFS_NATS_HOST=mini\nANFS_NATS_DOMAIN=mini\nANFS_NATS_SOURCES=\nANFS_NATS_LEAF_ADDR=100.64.1.2:7422' ]
 }
@@ -319,7 +322,7 @@ dvm_stub() {
   export ANFS_BUS_DVM="$T/bin/dvm"
 }
 
-@test "joins (dvm): a hub's device is an nkey user allowed its spaces and its own names only (anfs-u8krt, proposal 8); js_api_reply_v2 on; link.env names the sources and their spaces" {
+@test "joins (dvm): a hub's device is its own account (anfs-u8krt, proposal 12), its nkey a leaf's only; only its spaces' recorder consumers and its own names cross; link.env names the sources and their spaces" {
   printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/nats/nats.local.env"
   dvm_stub
   key=UAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
@@ -327,43 +330,57 @@ dvm_stub() {
   ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
   [[ "$output" != *FAIL* ]] || { echo "$output"; false; }
   c="$NS/server.conf"
-  # third's user, whole: its recorder's consumers of its two spaces, its own replies,
-  # deliveries, API, flow control and inboxes; nothing else, not its spaces' subjects either
-  want='    {
-      nkey: "'"$key"'", allowed_connection_types: ["LEAFNODE"]
-      permissions: {
-        publish: {allow: [
-          "$JS.mini.API.CONSUMER.CREATE.ANFS.anfsd-recorder-third-acmeops001.anfs.acmeops001.>",
-          "$JS.mini.API.CONSUMER.MSG.NEXT.ANFS.anfsd-recorder-third-acmeops001",
-          "$JS.mini.API.CONSUMER.INFO.ANFS.anfsd-recorder-third-acmeops001",
-          "$JS.ACK.ANFS.anfsd-recorder-third-acmeops001.>",
-          "$JS.mini.API.CONSUMER.CREATE.ANFS.anfsd-recorder-third-acmeweb001.anfs.acmeweb001.>",
-          "$JS.mini.API.CONSUMER.MSG.NEXT.ANFS.anfsd-recorder-third-acmeweb001",
-          "$JS.mini.API.CONSUMER.INFO.ANFS.anfsd-recorder-third-acmeweb001",
-          "$JS.ACK.ANFS.anfsd-recorder-third-acmeweb001.>",
-          "$JSC.R.third.>",
-          "$JS.S.third.>"
-        ]}
-        subscribe: {allow: [
-          "$JS.third.API.>",
-          "$JS.FC.ANFS.JS_SRC_*.*",
-          "$JS.FC.third.>",
-          "_INBOX.third.>"
-        ]}
-      }
-    }'
+  # third's account, whole: its nkey, leaf connections only; it gives this hub its stream's API,
+  # its source's deliveries and flow control; it gets its recorder's consumers of its two spaces
+  # and their acks; $JS.API.INFO from NONE, which answers nothing
+  want='  DEVICE_third: {
+    users: [
+      {nkey: "'"$key"'", allowed_connection_types: ["LEAFNODE"]}
+    ]
+    exports: [
+      {service: "$JS.third.API.>", accounts: ["HOST"]}
+      {stream: "$JS.S.third.>", accounts: ["HOST"]}
+      {service: "$JS.FC.third.>", accounts: ["HOST"]}
+    ]
+    imports: [
+      {service: {account: "HOST", subject: "$JS.API.CONSUMER.CREATE.ANFS.anfsd-recorder-third-acmeops001.anfs.acmeops001.>"}}
+      {service: {account: "HOST", subject: "$JS.API.CONSUMER.MSG.NEXT.ANFS.anfsd-recorder-third-acmeops001"}}
+      {service: {account: "HOST", subject: "$JS.API.CONSUMER.INFO.ANFS.anfsd-recorder-third-acmeops001"}}
+      {service: {account: "HOST", subject: "$JS.ACK.ANFS.anfsd-recorder-third-acmeops001.>"}}
+      {service: {account: "HOST", subject: "$JS.API.CONSUMER.CREATE.ANFS.anfsd-recorder-third-acmeweb001.anfs.acmeweb001.>"}}
+      {service: {account: "HOST", subject: "$JS.API.CONSUMER.MSG.NEXT.ANFS.anfsd-recorder-third-acmeweb001"}}
+      {service: {account: "HOST", subject: "$JS.API.CONSUMER.INFO.ANFS.anfsd-recorder-third-acmeweb001"}}
+      {service: {account: "HOST", subject: "$JS.ACK.ANFS.anfsd-recorder-third-acmeweb001.>"}}
+      {service: {account: "NONE", subject: "$ANFS.NONE"}, to: "$JS.API.INFO"}
+    ]
+  }'
   [[ "$(cat "$c")" == *"$want"* ]] || { cat "$c"; false; }
-  grep -q '"\$JSC.R.mbp2.>"' "$c"
-  not grep -q '"\$JSC.R.>"\|"\$JS.S.>"\|"\$JS.FC.>"\|"_INBOX.>", "\$JS\|"anfs.acme' "$c"
+  # HOST's side: those exported to third's account only (the fetch a stream of replies), its
+  # stream's API, deliveries and flow control imported from it
+  for l in '{service: "$JS.API.CONSUMER.CREATE.ANFS.anfsd-recorder-third-acmeops001.anfs.acmeops001.>", accounts: ["DEVICE_third"]}' \
+    '{service: "$JS.API.CONSUMER.MSG.NEXT.ANFS.anfsd-recorder-third-acmeops001", accounts: ["DEVICE_third"], response_type: stream}' \
+    '{service: "$JS.ACK.ANFS.anfsd-recorder-third-acmeweb001.>", accounts: ["DEVICE_third"]}' \
+    '{service: {account: "DEVICE_third", subject: "$JS.third.API.>"}}' \
+    '{stream: {account: "DEVICE_third", subject: "$JS.S.third.>"}}' \
+    '{service: {account: "DEVICE_third", subject: "$JS.FC.third.>"}}' \
+    '{service: "$JS.API.CONSUMER.CREATE.ANFS.anfsd-recorder-mbp2-tkj76y3nfx.anfs.tkj76y3nfx.>", accounts: ["DEVICE_mbp2"]}'; do
+    grep -qxF "      $l" "$c" || { echo "not in HOST: $l"; false; }
+  done
+  [ "$(sed -n '/^  NONE: {/,/^  }/p' "$c")" = $'  NONE: {\n    exports: [\n      {service: "$ANFS.NONE"}\n    ]\n  }' ]
+  # nothing wider: no device is given the hub's whole API, its acks, inboxes or any subject;
+  # no permissions, no feature flag (this hub joined no hub)
+  not grep -q '"\$JS.API.>"\|"\$JS.ACK.ANFS.>", accounts\|"\$JS.ACK.>"\|"_INBOX\.[^"]*", accounts\|"anfs\.[^"]*", accounts\|JSC.R\|js_api_reply' "$c"
+  not grep -q 'feature_flags' "$c"
+  [ "$(grep -c 'permissions: {' "$c")" = 1 ]
   grep -q '{user: "anfsd", password: "[0-9a-f]*", allowed_connection_types: \["STANDARD"\]}' "$c"
   [ "$(sed -n '/^leafnodes {/,/^}/p' "$c")" = $'leafnodes {\n  listen: "100.64.1.2:7422"\n}' ]
-  [ "$(sed -n '/^feature_flags {/,/^}/p' "$c")" = $'feature_flags {\n  js_api_reply_v2: true\n}' ]
   grep -qx 'ANFS_NATS_SOURCES=third mbp2' "$NS/link.env"
   grep -qx 'ANFS_NATS_SOURCE_SPACES=third=acmeops001,acmeweb001 mbp2=tkj76y3nfx' "$NS/link.env"
-  # no dvm: no devices, no flag, no leaf user
+  # no dvm: no devices, no device account, no leaf user; HOST stays
   rm "$T/bin/dvm"
   ANFS_HOST=mini ANFS_SERVICE_OS=macos hook post_install
-  not grep -q 'nkey\|feature_flags\|LEAFNODE' "$c"
+  not grep -q 'nkey\|feature_flags\|LEAFNODE\|DEVICE_\|NONE: {' "$c"
+  grep -qx '  HOST: {' "$c"
 }
 
 @test "joins (dvm): a device's remote per joined hub, signed with its key (never printed), anfs.> denied both ways; alone becomes a leaf; no key, not joined" {
@@ -382,13 +399,67 @@ dvm_stub() {
   not grep -q '@' "$c"
   [ "$(grep -c 'deny_imports: \["anfs.>"\]' "$c")" = 2 ]
   [ "$(grep -c 'deny_exports: \["anfs.>"\]' "$c")" = 2 ]
-  not grep -q 'listen: "\|feature_flags' "$c"
+  not grep -q 'listen: "\|^accounts {\|account: ' "$c"
+  # its source's flow control named by its domain, so each hub can send it back to this device
+  [ "$(sed -n '/^feature_flags {/,/^}/p' "$c")" = $'feature_flags {\n  js_ack_fc_v2: true\n}' ]
   [ "$(mode "$c")" = 600 ]
   [ "$(grep -v '^#' "$NS/link.env")" = $'ANFS_NATS_ROLE=leaf\nANFS_NATS_HOST=sapphire\nANFS_NATS_DOMAIN=sapphire\nANFS_NATS_HUB_DOMAIN=mbp2\nANFS_NATS_HUB_URL=nats-leaf://mbp2:7422\nANFS_NATS_HUBS=mbp2=tkj76y3nfx lab=acmeops001' ]
   # no key: not joined, said; alone again
   rm "$T/dvm/bus.nk"
   ANFS_HOST=sapphire ANFS_SERVICE_OS=macos run hook post_install
   [[ "$output" == *"this device has no bus key"* ]]
-  not grep -q 'remotes\|leafnodes' "$c"
+  not grep -q 'remotes\|leafnodes\|feature_flags' "$c"
   grep -qx 'ANFS_NATS_ROLE=alone' "$NS/link.env"
+}
+
+@test "joins (dvm): a hub that joined another binds its account HOST to its remotes, and is given the v2 acks of its devices' consumers" {
+  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/nats/nats.local.env"
+  dvm_stub
+  mkdir -p "$T/dvm"; printf 'SUSEEDNOTREALSEEDNOTREAL\n' > "$T/dvm/bus.nk"
+  key=UAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+  printf '{"host":"bravo","key":"Ux","seed":"%s","leaves":[{"device":"charlie","key":"%s","spaces":["globexlab1"]}],"hubs":[{"hub":"alpha","spaces":["acmeops001"]}]}\n' "$T/dvm/bus.nk" "$key" > "$STUB/bus.json"
+  ANFS_HOST=bravo ANFS_SERVICE_OS=macos run hook post_install
+  [[ "$output" != *FAIL* && "$output" != *SUSEED* ]] || { echo "$output"; false; }
+  c="$NS/server.conf"
+  [ "$(grep -c '^leafnodes {' "$c")" = 1 ]
+  grep -qx '      account: "HOST"' "$c"
+  grep -qx '  js_ack_fc_v2: true' "$c"
+  grep -qxF '      {service: "$JS.ACK.bravo.*.ANFS.anfsd-recorder-charlie-globexlab1.>", accounts: ["DEVICE_charlie"]}' "$c"
+  grep -qxF '      {service: {account: "HOST", subject: "$JS.ACK.bravo.*.ANFS.anfsd-recorder-charlie-globexlab1.>"}}' "$c"
+  grep -qx 'ANFS_NATS_ROLE=hub' "$NS/link.env"
+}
+
+# NATS's store, as the hooks load it: a hub's streams in jetstream/HOST, NATS stopped first to move
+# them when they are in the other account's directory (a host that became a hub), and loaded
+@test "the store moves to server.conf's account with NATS stopped (a host become a hub, and back); nothing moved when both hold streams" {
+  ANFS_HOST=mini ANFS_SERVICE_OS=macos hook post_install
+  js="$NS/jetstream"
+  mkdir -p "$js/\$G/streams/ANFS/obs/ui"; echo m > "$js/\$G/streams/ANFS/meta.inf"
+  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/nats/nats.local.env"
+  : > "$STUB/svc.log"
+  ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
+  [[ "$output" != *FAIL* ]] || { echo "$output"; false; }
+  [[ "$output" == *'store moved from jetstream/$G to jetstream/HOST'* ]]
+  [ -f "$js/HOST/streams/ANFS/meta.inf" ] && [ -d "$js/HOST/streams/ANFS/obs/ui" ] && [ ! -e "$js/\$G" ]
+  # stopped (bootout) before the move, loaded after
+  grep -q "launchctl bootout gui/$(id -u)/io.anfs.nats" "$STUB/svc.log"
+  [ "$(tail -n 1 "$STUB/svc.log")" = "launchctl bootstrap gui/$(id -u) $PLIST" ]
+  # again: nothing due, no stop
+  : > "$STUB/svc.log"
+  ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
+  [[ "$output" != *moved* ]]
+  not grep -q 'bootout' "$STUB/svc.log"
+  # alone again: back to $G
+  : > "$HOME/.config/nats/nats.local.env"
+  ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
+  [[ "$output" == *'store moved from jetstream/HOST to jetstream/$G'* ]]
+  [ -f "$js/\$G/streams/ANFS/meta.inf" ] && [ ! -e "$js/HOST" ]
+  # both hold streams: nothing moved, said; NATS loaded on server.conf's
+  mkdir -p "$js/HOST/streams/X"
+  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/nats/nats.local.env"
+  : > "$STUB/svc.log"
+  ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
+  [[ "$output" != *FAIL* && "$output" == *'streams in both jetstream/$G and jetstream/HOST: left as they are (server.conf uses HOST)'* ]] || { echo "$output"; false; }
+  not grep -q 'bootout' "$STUB/svc.log"
+  [ -f "$js/\$G/streams/ANFS/meta.inf" ] && [ -d "$js/HOST/streams/X" ]
 }
