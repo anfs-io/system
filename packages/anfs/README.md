@@ -65,10 +65,13 @@ than a person: JSON-RPC 2.0, a request per line on stdin, an answer per line on 
 lists them all (an OpenRPC document, each with its grant, its tool, package and source, and its
 result; each tool's summary). It runs only the toolkit's tools, and
 the tools of a package that opens them (`meta: {rpc: true}`), never a shell; a write needs `--grant
-write`, and which commands are reads each tool declares (`cli_cmd --read`). `anfs.detach` answers at
+write`, and which commands are reads each tool declares (`cli_cmd --read`); one that needs a person
+at a terminal (`cli_cmd --terminal`: signing in) is never run, and answers 77 with the command to
+run. `anfs.detach` answers at
 once and runs its commands after the connection is gone, in order, each only when the one before
 succeeded (the dashboard's Restart stops the very container that asked); `anfs.detached` says how
-they went (`running`, `ok`, `failed` with the error); `anfs.version` the installed versions. A socket-activated listener
+they went (`running`, `ok`, `failed` with the error); `anfs.version` the installed versions, and
+`version`, the API's, which an SDK checks. A socket-activated listener
 (launchd, systemd) puts it in reach of a container whose `container.yml` asks for it (`toolkit:
 read` or `toolkit: write`). `anfs help rpc`; core AGENTS.md, "The toolkit API", has every rule.
 

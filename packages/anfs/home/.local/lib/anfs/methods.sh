@@ -13,13 +13,14 @@
 #                                     "invalid" or "unknown", then the message. Always exit 0, so
 #                                     a caller tells a tool that has no __argv (anything else)
 #                                     from one whose method was refused
-#   <tool> __grant <argv...>          the grant a run of that argv needs: read, write, unknown
-#                                     (no such command) or plumbing (an undeclared cmd_), then
-#                                     the command's name (NUL after each)
+#   <tool> __grant <argv...>          the grant a run of that argv needs: read, write, terminal,
+#                                     unknown (no such command) or plumbing (an undeclared cmd_),
+#                                     then the command's name (NUL after each)
 #
 # THE GRANT is the declaration's: cli_cmd --read is a read, anything else a write; --write-if
-# <option> makes a read a write when that option is given (logs --follow). The toolkit API's
-# read grant runs only reads (anfs rpc). A tool's help (no command) is a read.
+# <option> makes a read a write when that option is given (logs --follow). cli_cmd --terminal is
+# terminal: it needs a person at a terminal, and the toolkit API never runs it (77). The toolkit
+# API's read grant runs only reads (anfs rpc). A tool's help (no command) is a read.
 #
 # THE MAPPING. A method is the tool's name, then the command's words, joined by dots (CLI_TOOL's
 # spaces too): pmm image list is pmm.image.list, anfs work's run is anfs.work.run. Its params, by
@@ -423,7 +424,7 @@ cli_schema_argv() {
     done
   done
   local grant="${CLI_GRANT[$name]:-write}"
-  if [[ -n "${CLI_WRITE_IF[$name]:-}" ]]; then
+  if [[ "$grant" == read && -n "${CLI_WRITE_IF[$name]:-}" ]]; then
     _am_opt_param "--${CLI_WRITE_IF[$name]}"
     [[ -z "${given[$REPLY]:-}" || " ${opts[*]} " != *" --${CLI_WRITE_IF[$name]} "* ]] || grant=write
   fi
@@ -453,6 +454,7 @@ cli_grant() {
     2) if [[ -z "$w2" ]]; then printf 'read\0%s\0' "$name"; else printf 'unknown\0%s\0' "$name $w2"; fi; return 0 ;;
   esac
   [[ "${CLI_KIND[$name]:-}" == cmd ]] || { printf 'plumbing\0%s\0' "$name"; return 0; }
+  [[ "${CLI_GRANT[$name]:-}" != terminal ]] || { printf 'terminal\0%s\0' "$name"; return 0; }
   if [[ "${CLI_GRANT[$name]:-}" != read ]]; then printf 'write\0%s\0' "$name"; return 0; fi
   opt="${CLI_WRITE_IF[$name]:-}"
   if [[ -n "$opt" ]]; then

@@ -45,8 +45,8 @@ SH
   declare_meta
 }
 
-# <tool> on cli.sh: reads list, show, "project list"; writes state, set, lint, "project new"; each
-# prints its argv as JSON
+# <tool> on cli.sh: reads list, show, "project list"; writes state, set, lint, "project new"; join
+# needs a terminal (--terminal); each prints its argv as JSON
 cli_tool() {
   cat > "$BIN/$1" <<SH
 #!/usr/bin/env bash
@@ -65,6 +65,7 @@ cli_cmd implode "Gone"
 cli_group project "Projects"
 cli_cmd "project list" "Projects" --read
 cli_cmd "project new" "A project" --arg "name"
+cli_cmd join "Sign in" --terminal --opt "-n --dry-run: Say what would run"
 cmd_list() { argv list "\$@" \${CLI_OPT[repo]:+--repo} \${CLI_OPT[repo]:-}; }
 cmd_show() { argv show "\$@"; }
 cmd_state() { argv state "\$@" \$(\${CLI_OPT[yes]:-false} && echo -y); }
@@ -73,6 +74,7 @@ cmd_lint() { argv lint; }
 cmd_implode() { argv implode; }
 cmd_project_list() { argv project list; }
 cmd_project_new() { argv project new "\$@"; }
+cmd_join() { argv join "\$@"; }
 cli_dispatch "\$@"
 SH
   chmod +x "$BIN/$1"
@@ -202,5 +204,38 @@ J
 @test "rpc.discover: a declared tool's commands, each with its declaration's grant, implode left out" {
   run rpc <<<"$(req rpc.discover)"
   [ "$status" -eq 0 ]
-  [ "$(printf '%s' "$output" | yq -p json -o json -I0 '[.result.methods[] | select(.name | test("^chorus\\.")) | [.name, .["x-anfs-grant"]]]')" = '[["chorus.list","read"],["chorus.show","read"],["chorus.state","write"],["chorus.set","write"],["chorus.lint","write"],["chorus.project.list","read"],["chorus.project.new","write"]]' ]
+  [ "$(printf '%s' "$output" | yq -p json -o json -I0 '[.result.methods[] | select(.name | test("^chorus\\.")) | [.name, .["x-anfs-grant"]]]')" = '[["chorus.list","read"],["chorus.show","read"],["chorus.state","write"],["chorus.set","write"],["chorus.lint","write"],["chorus.project.list","read"],["chorus.project.new","write"],["chorus.join","terminal"]]' ]
+}
+
+@test "a command declared --terminal is never run: 77 with the command, under either grant, by method, anfs.run and anfs.detach" {
+  local e77='{"jsonrpc":"2.0","id":1,"error":{"code":77,"message":"chorus join needs a person at a terminal: run it there","data":{"exit":77,"needs":"terminal","command":'
+  run rpc <<<"$(req chorus.join '{"dry_run":true}')"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$e77"'["chorus","join","--dry-run"]}}}' ]
+  run rpc --grant write <<<"$(req chorus.join '{"dry_run":true}')"
+  [ "$output" = "$e77"'["chorus","join","--dry-run"]}}}' ]
+  run rpc --grant write <<<"$(req_argv '["chorus","join"]' '"yes":true')"
+  [ "$output" = "$e77"'["chorus","join"]}}}' ]
+  run rpc --grant write <<<"$(req anfs.detach '{"runs":[["chorus","lint"],{"method":"chorus.join"}],"name":"j"}')"
+  [ "$output" = "$e77"'["chorus","join"]}}}' ]
+  [ ! -e "$HOME/.local/state/anfs/rpc/detached/j" ]
+  # the tool itself runs it: the refusal is the API's
+  run "$BIN/chorus" join -n
+  [ "$status" -eq 0 ]
+  [ "$output" = '["chorus","join"]' ]
+}
+
+@test "__grant answers terminal; a command cannot be both --read and --terminal" {
+  [ "$("$BIN/chorus" __grant join -n | tr '\0' ' ')" = "terminal join " ]
+  [ "$("$BIN/chorus" __grant lint | tr '\0' ' ')" = "write lint " ]
+  cat > "$BIN/both" <<SH
+#!/usr/bin/env bash
+source "$LIB/log.sh"; source "$LIB/table.sh"; source "$LIB/cli.sh"
+CLI_TOOL=both
+cli_cmd x "X" --read --terminal || exit 3
+SH
+  chmod +x "$BIN/both"
+  run --separate-stderr "$BIN/both"
+  [ "$status" -eq 3 ]
+  [ "$stderr" = "both: cli_cmd x: --read and --terminal: a command is one or the other" ]
 }

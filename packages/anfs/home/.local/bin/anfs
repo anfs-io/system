@@ -288,7 +288,8 @@ The toolkit's API: a JSON-RPC 2.0 request per line on stdin, its
 answer per line on stdout. Methods are the tools' commands
 (pmm.image.list, params by name), plus rpc.discover (the OpenRPC
 document), anfs.run, anfs.version, anfs.detach and anfs.detached. Only
-the toolkit's tools, never a shell; a write needs --grant write" \
+the toolkit's tools, never a shell; a write needs --grant write, and a
+command that needs a terminal (cli_cmd --terminal) answers 77" \
   --opt "--grant GRANT: read (the default) or write" \
   --opt "--token: The first line must be {\"token\":\"...\"}; the token is the grant (the listener's TCP mode)"
 cli_group tool "Write a new tool to the standard, and check tools against it"
@@ -957,7 +958,8 @@ _tilde() { anfs_display "$1"; }
 # listener puts it behind a socket). A request is {"jsonrpc":"2.0","id":1,"method":..,"params":{..}}
 # (params by name; id a string or a number); the answer {"jsonrpc":"2.0","id":1,"result":..} or
 # {"jsonrpc":"2.0","id":1,"error":{"code":..,"message":..,"data":..}}. A notification (no id) is
-# neither run nor answered; a batch (an array) is refused, one request per line.
+# neither run nor answered; a batch (an array) is refused, one request per line: both departures
+# from JSON-RPC 2.0, deliberate (core AGENTS.md, The toolkit API).
 #   rpc.discover                   the OpenRPC document: these methods and every tool's, each
 #                                  with its grant, tool, package, source and result schema
 #   <tool>.<command words>         a command (pmm.image.list, anfs.work.run), its params mapped to
@@ -965,7 +967,8 @@ _tilde() { anfs_display "$1"; }
 #                                  methods.sh); stream: true is the API's, every method takes it
 #   anfs.run {argv, stream, yes}   an argv in place of a method (temporary: argv callers, the ui
 #                                  until the SDK), checked as a method is
-#   anfs.version                   {"anfs":"0.2.9","release":..,"tools":{"ppm":"0.2.5",...}}
+#   anfs.version                   {"version":"0.51.0","anfs":"0.51.0","release":..,"tools":{..}}:
+#                                  version is the API's, rpc.discover's info.version too
 #   anfs.detach {runs, name, yes}  {"detached":"n"} at once; the runs (each an argv or a
 #                                  {method, params}) go on, in order, outside the request (below)
 #   anfs.detached {name}           {"detached":"n","status":"running|ok|failed",...}
@@ -981,7 +984,8 @@ _tilde() { anfs_display "$1"; }
 # A run's tool is anfs or one of ANFS_TOOLS, from $ANFS_BIN_DIR, never PATH; the rest is an argv,
 # never a shell. Its grant is its command's declaration (cli_cmd --read: a read; anything else a
 # write; --write-if <option>: a write with that option, logs --follow), asked of the tool
-# (<tool> __grant, methods.sh; anfs's own here): the read grant runs reads only. A tool that
+# (<tool> __grant, methods.sh; anfs's own here): the read grant runs reads only. A command
+# declared cli_cmd --terminal is never run, under either grant: error 77, needs a terminal. A tool that
 # answers no grant cannot be run, nor a command it does not have. Refused: anfs rpc, any
 # implode, plumbing (an undeclared cmd_: anfs __detached). Every run gets --json but a stream of a
 # read (its text, as a person reads it); a read also ANFS_LOG=off. The command a 77 names is the
@@ -1086,7 +1090,8 @@ _rpc_known_tool() {
 
 # The grant of a run of <bin> <args...>, from the tool's declarations (<tool> __grant, methods.sh;
 # anfs's own in this process; anfs's names for the tools and its commands from packages asked of
-# theirs), into RPC_RUN_GRANT (read, write, unknown, plumbing; empty: the tool answered nothing)
+# theirs), into RPC_RUN_GRANT (read, write, terminal, unknown, plumbing; empty: the tool answered
+# nothing)
 # and RPC_RUN_CMD (the command's name, as the tool that runs it has it)
 _rpc_grant_of() {
   local tool="$1" bin="$2" a w="" i=0
@@ -1109,7 +1114,7 @@ _rpc_grant_of() {
     fi
   fi
   [[ -z "$bin" ]] || { [[ -x "$bin" ]] && mapfile -d '' -t h < <(ANFS_LOG=off "$bin" __grant ${args[@]+"${args[@]}"} </dev/null 2>/dev/null); }
-  case "${h[0]:-}" in read|write|unknown|plumbing) RPC_RUN_GRANT=${h[0]} RPC_RUN_CMD=${h[1]:-} ;; *) RPC_RUN_GRANT="" RPC_RUN_CMD="" ;; esac
+  case "${h[0]:-}" in read|write|terminal|unknown|plumbing) RPC_RUN_GRANT=${h[0]} RPC_RUN_CMD=${h[1]:-} ;; *) RPC_RUN_GRANT="" RPC_RUN_CMD="" ;; esac
 }
 
 # Check RPC_ARGV as a run is checked: the tool, its command, the grant. Usage: _rpc_check <yes>.
@@ -1137,6 +1142,12 @@ _rpc_check() {
     plumbing) _rpc_fail $RPC_E_REFUSED "refused: $tool $cmd"; return 1 ;;
   esac
   [[ "$tool $cmd" != "anfs rpc" ]] || { _rpc_fail $RPC_E_REFUSED "refused: anfs rpc"; return 1; }
+  # cli_cmd --terminal: never through the API, whatever the grant; the command is the request's
+  if [[ "$grant" == terminal ]]; then
+    _rpc_arr "${RPC_ARGV[@]}"
+    _rpc_exit 77 "$REPLY" "$tool $cmd needs a person at a terminal: run it there"
+    return 1
+  fi
   [[ "$grant" != read ]] || read=true
   if ! $read && [[ "$RPC_GRANT" != write ]]; then
     _rpc_fail $RPC_E_REFUSED "refused: a write request (${cmd##* }) under --grant read"
@@ -1468,7 +1479,8 @@ cmd___detached() {
   rm -f "$dir/err"
 }
 
-# The versions, into REPLY: anfs's, the release's and each installed tool's
+# The versions, into REPLY: the API's (version: anfs's release, else core/anfs's own; the contract
+# an SDK checks, rpc.discover's info.version), anfs's, the release's and each installed tool's
 _rpc_versions() {
   local t v out="" release=null line
   [[ -n "$CLI_VERSION" ]] || cli_package_version
@@ -1496,7 +1508,9 @@ _rpc_versions() {
     done < "$rel"
   fi
   _rpc_str "${CLI_VERSION:-unknown}"
-  REPLY="{\"anfs\":$REPLY,\"release\":$release,\"tools\":{${out#,}}}"
+  local version=$release
+  [[ "$version" != null ]] || version=$REPLY
+  REPLY="{\"version\":$version,\"anfs\":$REPLY,\"release\":$release,\"tools\":{${out#,}}}"
 }
 
 # --- rpc.discover: the OpenRPC document ---------------------------------------------------------
@@ -1505,7 +1519,8 @@ _rpc_versions() {
 # process) and its commands from packages' (anfs-<name>: anfs.<name>.*), each installed toolkit tool's,
 # and each declared tool's (meta: {rpc: true}). Each method says the grant it needs,
 # "x-anfs-grant": read or write, its declaration's ("x-anfs-write-if": the param that makes it a
-# write); what is refused (anfs rpc, implode, anfs's names for the tools: ppm.* is the method)
+# write), or terminal (cli_cmd --terminal: listed, so a UI can say what to run, but never run:
+# 77); what is refused (anfs rpc, implode, anfs's names for the tools: ppm.* is the method)
 # is left out, and every tool's method takes stream. A tool that serves no schema has none, and
 # is not reached at all.
 #
@@ -1524,7 +1539,7 @@ _rpc_builtins() {
   local run="{\"anyOf\":[$argv,{\"type\":\"object\",\"properties\":{\"method\":{\"type\":\"string\"},\"params\":{\"type\":\"object\"}},\"required\":[\"method\"]}]}"
   local yes='{"name":"yes","description":"Do not ask: -y on every run","required":false,"schema":{"type":"boolean"}}'
   REPLY='{"name":"rpc.discover","summary":"This document: the API'"'"'s methods and every tool'"'"'s","paramStructure":"by-name","params":[],"result":{"name":"openrpc","schema":{"type":"object"}},"x-anfs-grant":"read"}'
-  REPLY+=',{"name":"anfs.version","summary":"anfs'"'"'s version, the release'"'"'s and each installed tool'"'"'s","paramStructure":"by-name","params":[],"result":{"name":"versions","schema":{"type":"object","properties":{"anfs":{"type":"string"},"release":{"type":["string","null"]},"tools":{"type":"object","additionalProperties":{"type":"string"}}}}},"x-anfs-grant":"read"}'
+  REPLY+=',{"name":"anfs.version","summary":"The API'"'"'s version (an SDK'"'"'s check), anfs'"'"'s, the release'"'"'s and each installed tool'"'"'s","paramStructure":"by-name","params":[],"result":{"name":"versions","schema":{"type":"object","properties":{"version":{"type":"string","description":"The API'"'"'s: anfs'"'"'s release, as info.version"},"anfs":{"type":"string"},"release":{"type":["string","null"]},"tools":{"type":"object","additionalProperties":{"type":"string"}}}}},"x-anfs-grant":"read"}'
   REPLY+=",{\"name\":\"anfs.run\",\"summary\":\"Run an argv in place of a method (temporary): checked as a method is\",\"paramStructure\":\"by-name\",\"params\":[{\"name\":\"argv\",\"description\":\"The tool, then its words\",\"required\":true,\"schema\":$argv},$RPC_STREAM_PARAM,$yes],\"result\":{\"name\":\"result\",\"schema\":{}},\"x-anfs-grant\":\"its command's\"}"
   REPLY+=",{\"name\":\"anfs.detach\",\"summary\":\"Start runs that outlive the request, in order, each only when the one before exited 0\",\"paramStructure\":\"by-name\",\"params\":[{\"name\":\"runs\",\"description\":\"Each an argv or a {method, params}\",\"required\":true,\"schema\":{\"type\":\"array\",\"items\":$run,\"minItems\":1}},{\"name\":\"name\",\"description\":\"Lowercase letters, digits and -: anfs.detached asks by it\",\"required\":false,\"schema\":{\"type\":\"string\",\"pattern\":\"^[a-z0-9][a-z0-9-]{0,62}$\"}},$yes],\"result\":{\"name\":\"detached\",\"schema\":{\"type\":\"object\",\"properties\":{\"detached\":{\"type\":\"string\"}}}},\"x-anfs-grant\":\"write\"}"
   REPLY+=',{"name":"anfs.detached","summary":"How a detached run went: running, ok or failed","paramStructure":"by-name","params":[{"name":"name","required":true,"schema":{"type":"string"}}],"result":{"name":"status","schema":{"type":"object","properties":{"detached":{"type":"string"},"status":{"enum":["running","ok","failed"]},"exit":{"type":"integer"},"ended":{"type":"integer"},"command":{"type":"array","items":{"type":"string"}},"error":{"type":"string"}}}},"x-anfs-grant":"read"}'
@@ -1611,9 +1626,8 @@ _rpc_discover() {
     [[ -z "$RPC_TOOL_ENTRY" ]] || tools+="${tools:+,}$RPC_TOOL_ENTRY"
   done
   _rpc_versions
-  version=$(printf '%s' "$REPLY" | yq -p json -r '.release // .anfs')
-  _rpc_str "$version"; version=$REPLY
-  _rpc_result "{\"openrpc\":\"1.3.2\",\"info\":{\"title\":\"anfs: the toolkit API\",\"version\":$version,\"description\":\"anfs rpc: JSON-RPC 2.0, a request per line (core AGENTS.md, The toolkit API). x-anfs-grant: the grant a method needs; x-anfs-tool, x-anfs-package, x-anfs-source: what runs it; x-anfs-tools: each tool's summary.\"},\"methods\":[$methods],\"x-anfs-tools\":{$tools},\"components\":{\"schemas\":{\"Messages\":$AM_MESSAGES_SCHEMA,\"Message\":$AM_MESSAGE_SCHEMA},\"errors\":{\"Failed\":{\"code\":1,\"message\":\"a run exited N > 0: the code is N (1-255), data {exit, command}\"},\"UsedWrongly\":{\"code\":64,\"message\":\"used wrongly\"},\"Missing\":{\"code\":69,\"message\":\"something it needs is missing\"},\"NeedsTerminal\":{\"code\":77,\"message\":\"needs a person at a terminal: data {exit, needs: terminal, command}\"},\"TimedOut\":{\"code\":124,\"message\":\"timed out (ANFS_RPC_TIMEOUT)\"},\"Unauthorized\":{\"code\":-32001,\"message\":\"unauthorized: the first line is {token}\"},\"Refused\":{\"code\":-32002,\"message\":\"refused: a write under the read grant, implode, anfs rpc, plumbing\"},\"Busy\":{\"code\":-32003,\"message\":\"a detached run of that name is running\"},\"NoDetachedRun\":{\"code\":-32004,\"message\":\"no detached run of that name\"}}}}"
+  version=${REPLY#\{\"version\":} version=${version%%,*}
+  _rpc_result "{\"openrpc\":\"1.3.2\",\"info\":{\"title\":\"anfs: the toolkit API\",\"version\":$version,\"description\":\"anfs rpc: JSON-RPC 2.0, a request per line (core AGENTS.md, The toolkit API). x-anfs-grant: the grant a method needs (terminal: never run through the API, error 77); info.version: the API's, an SDK checks it; x-anfs-tool, x-anfs-package, x-anfs-source: what runs it; x-anfs-tools: each tool's summary.\"},\"methods\":[$methods],\"x-anfs-tools\":{$tools},\"components\":{\"schemas\":{\"Messages\":$AM_MESSAGES_SCHEMA,\"Message\":$AM_MESSAGE_SCHEMA},\"errors\":{\"Failed\":{\"code\":1,\"message\":\"a run exited N > 0: the code is N (1-255), data {exit, command}\"},\"UsedWrongly\":{\"code\":64,\"message\":\"used wrongly\"},\"Missing\":{\"code\":69,\"message\":\"something it needs is missing\"},\"NeedsTerminal\":{\"code\":77,\"message\":\"needs a person at a terminal (a confirm without yes, sudo, a method whose grant is terminal): data {exit, needs: terminal, command}\"},\"TimedOut\":{\"code\":124,\"message\":\"timed out (ANFS_RPC_TIMEOUT)\"},\"Unauthorized\":{\"code\":-32001,\"message\":\"unauthorized: the first line is {token}\"},\"Refused\":{\"code\":-32002,\"message\":\"refused: a write under the read grant, implode, anfs rpc, plumbing\"},\"Busy\":{\"code\":-32003,\"message\":\"a detached run of that name is running\"},\"NoDetachedRun\":{\"code\":-32004,\"message\":\"no detached run of that name\"}}}}"
 }
 
 # The token of a {"token":"..."} line (a map whose only key is token, a string); fails otherwise

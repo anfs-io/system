@@ -112,14 +112,19 @@ fail() { printf '{"jsonrpc":"2.0","id":%s,"error":{"code":%s,"message":%s%s}}' "
   [ "$output" = "$(ok '"/x/core/x"')" ]
 }
 
-@test "anfs.version: anfs's, the release's (core's releases/anfs/release.yml; null without one) and each installed tool's" {
+@test "anfs.version: the API's (the release's, else anfs's), anfs's, the release's (core's releases/anfs/release.yml; null without one) and each installed tool's" {
   run rpc <<<"$(req anfs.version)"
-  [[ "$output" =~ ^\{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\{\"anfs\":\"[0-9a-z.-]+\",\"release\":null,\"tools\":\{\"ppm\":\"0.2.5\"\}\}\}$ ]]
+  [[ "$output" =~ ^\{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\{\"version\":\"([0-9a-z.-]+)\",\"anfs\":\"([0-9a-z.-]+)\",\"release\":null,\"tools\":\{\"ppm\":\"0.2.5\"\}\}\}$ ]]
+  [ "${BASH_REMATCH[1]}" = "${BASH_REMATCH[2]}" ]
   mkdir -p "$HOME/.local/share/anfs/sources/core/releases/anfs"
   printf '# the release\nversion: 0.51.0-dev.3\n' > "$HOME/.local/share/anfs/sources/core/releases/anfs/release.yml"
   printf '#!/bin/sh\necho v0.50.0\n' > "$BIN/anfsd"; chmod +x "$BIN/anfsd"
   run rpc <<<"$(req anfs.version)"
   [[ "$output" =~ \"release\":\"0.51.0-dev.3\",\"tools\":\{\"ppm\":\"0.2.5\",\"anfsd\":\"v0.50.0\"\}\}\}$ ]]
+  [[ "$output" == '{"jsonrpc":"2.0","id":1,"result":{"version":"0.51.0-dev.3",'* ]]
+  # rpc.discover's info.version is the same
+  run rpc <<<"$(req rpc.discover)"
+  [ "$(printf '%s' "$output" | yq -p json -r '.result.info.version')" = 0.51.0-dev.3 ]
 }
 
 @test "refused: not a toolkit tool, a path, implode, rpc; each answer is an error and the next line works" {
@@ -275,7 +280,7 @@ EOF
   [ "${lines[1]}" = "$(fail -32601 '"no method rpc.nothing (rpc.discover lists them)"' "" 2)" ]
   [ "${lines[2]}" = "$(fail -32601 '"no method ppm..list (rpc.discover lists them)"' "" 3)" ]
   [ "${lines[3]}" = "$(fail -32601 "\"no method ppm.nothing: ppm has no command 'nothing'\"" "" 4)" ]
-  [[ "${lines[4]}" == '{"jsonrpc":"2.0","id":5,"result":{"anfs":'* ]]
+  [[ "${lines[4]}" == '{"jsonrpc":"2.0","id":5,"result":{"version":'* ]]
 }
 
 @test "a read is not an event: reads run with ANFS_LOG=off" {

@@ -18,7 +18,7 @@
 #
 # DECLARING
 #   cli_cmd <name> "<summary>" [--alias <name>]... [--opt "<spec>"]... [--arg "<spec>"]... [--passthrough] [--asks]
-#           [--read [--write-if <option>]] [--result text|messages|records]
+#           [--read [--write-if <option>] | --terminal] [--result text|messages|records]
 #           [--table "<HEADER:key>..."] [--detail "<key[shape][:Label]>..." [--detail-json array|records]]
 #   cli_group <name> "<summary>"       a command that only holds sub-commands
 #     [--default <sub>]                options with no sub-command go to <name> <sub>
@@ -49,6 +49,12 @@
 #                                      under the read grant. Without it a command is a write
 #   --write-if follow                  a read that is a write when this option (its long name) is
 #                                      given (logs -f: it never ends)
+#   --terminal                         the command needs a person at a terminal (it signs in, asks
+#                                      a browser, changes what the API itself is reached by): the
+#                                      toolkit API never runs it, under any grant, and answers 77
+#                                      (needs a terminal) with the command; its schema's grant is
+#                                      terminal. It is the API's refusal: a tool that runs
+#                                      another's such command itself is not stopped
 #   --result text                      what its --json is, for a command that declares no --table
 #                                      or --detail (the toolkit API's result schema, methods.sh):
 #                                      text (a path, a log: text under --json too), messages (an
@@ -105,7 +111,8 @@
 #                            tab-separated, a NUL after each
 #   __schema                 the commands as the toolkit API's methods, one JSON object (methods.sh)
 #   __argv <words...>        a method's params (JSON on stdin) as the command's argv (methods.sh)
-#   __grant <argv...>        the grant a run of that argv needs, read or write (methods.sh)
+#   __grant <argv...>        the grant a run of that argv needs, read, write or terminal
+#                            (methods.sh)
 #
 # A cmd_ function nothing declared still runs: that is how a tool keeps plumbing (`psm path`,
 # `pcm __compose`) out of its help; in a group, a sub-command named __<name> (`anfs report
@@ -211,7 +218,8 @@ declare -gA CLI_ALIAS_TO=() CLI_ALIAS_LIST=()
 declare -gA CLI_OPTSPEC=() CLI_ARGSPEC=() CLI_PASS=()
 # name -> read when the command only reads (cli_cmd --read: the toolkit API runs it under the read
 # grant; anything else is a write); and the option (its long name) that makes a read a write
-# (cli_cmd --write-if follow: logs -f never ends)
+# (cli_cmd --write-if follow: logs -f never ends); terminal when it needs a person at a terminal
+# (cli_cmd --terminal: the toolkit API never runs it)
 declare -gA CLI_GRANT=() CLI_WRITE_IF=()
 # name -> what its --json is when it declares no --table or --detail (cli_cmd --result): text,
 # messages or records; "<name><US><--long or -s>" -> 1 for a value option given more than once
@@ -263,7 +271,7 @@ CLI_LIST_RESERVED="sort columns json help yes debug trace interactive"
 # --- Declaring ----------------------------------------------------------------------------
 
 cli_cmd() {
-  local name="$1" summary="${2:-}" parent="" a tok left short long kind table="" detail="" djson=""
+  local name="$1" summary="${2:-}" parent="" a tok left short long kind table="" detail="" djson="" grant=""
   shift
   [[ $# -eq 0 ]] || shift
   [[ "$name" != *" "* ]] || parent="${name% *}"
@@ -299,7 +307,12 @@ cli_cmd() {
         ;;
       --example) CLI_EXAMPLES[$name]+="${2:?cli_cmd $name: --example needs a line}"$'\n'; shift 2 ;;
       --passthrough) CLI_PASS[$name]=1; shift ;;
-      --read) CLI_GRANT[$name]=read; shift ;;
+      --read|--terminal)
+        [[ -z "$grant" || "$grant" == "${1#--}" ]] ||
+          { echo "$CLI_TOOL: cli_cmd $name: --read and --terminal: a command is one or the other" >&2; return 1; }
+        grant=${1#--} CLI_GRANT[$name]=${1#--}
+        shift
+        ;;
       --result)
         case "${2:-}" in text|messages|records) CLI_RESULT[$name]="$2" ;;
           *) echo "$CLI_TOOL: cli_cmd $name: --result is text, messages or records, not '${2:-}'" >&2; return 1 ;;

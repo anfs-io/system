@@ -1677,8 +1677,8 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
 | `ppm.list` `{}` | the `--json` output, parsed; a text answer is a JSON string |
 | `ppm.install` `{"package":"x","yes":true}` | an action: `[<each line of its --json>]` (its JSON Lines, "Messages"; `[]`: it printed nothing), or a string when it printed text |
 | any method with `"stream":true` | `{"jsonrpc":"2.0","method":"run.output","params":{"id":1,"out":"<line>"}}` per line of stdout and stderr (an action's JSON line: `"data":<the object>`), then the result `{"exit":0}` |
-| `rpc.discover` | the OpenRPC 1.3.2 document: the built-in methods and every reachable tool's, each with its grant, its tool, package and source, and its result schema; `x-anfs-tools`, each tool's summary |
-| `anfs.version` | `{"anfs":"0.2.9","release":"0.51.0","tools":{"ppm":"0.2.5",...}}`, the installed tools |
+| `rpc.discover` | the OpenRPC 1.3.2 document: the built-in methods and every reachable tool's, each with its grant, its tool, package and source, and its result schema; `x-anfs-tools`, each tool's summary; `info.version`, the API's version |
+| `anfs.version` | `{"version":"0.51.0","anfs":"0.51.0","release":"0.51.0","tools":{"ppm":"0.51.0",...}}`: `version` is the API's (as `info.version`), then the installed tools |
 | `anfs.run` `{"argv":["ppm","list"],"yes":..,"stream":..}` | temporary: an argv in place of a method, checked as a method is, until the SDK's typed methods (anfs-y5g4) |
 | `anfs.detach` `{"runs":[{"method":"pcm.down","params":{..}}, ...],"name":"ui-restart","yes":true}` | `{"exit":0,"detached":"ui-restart"}` at once; the runs go on outside the request (below). A run is a method and params, or an argv |
 | `anfs.detached` `{"name":"ui-restart"}` | `{"detached":"ui-restart","status":"running"}`, or `"ok"`/`"failed"` with `"exit"`, `"ended"` (epoch seconds), and a failure's `"command"` and `"error"` |
@@ -1710,6 +1710,15 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
   <long>` a read that is a write with that option (`logs --follow`), anything else a write.
   `<tool> __grant <argv>` answers it, and both the schema (`x-anfs-grant`) and the API read it;
   nothing is guessed from a verb's name. A write is refused under `--grant read` (the default).
+- **Never through the API: `cli_cmd ... --terminal`**, a command that needs a person at a
+  terminal whatever it is given (it signs in, opens a browser, or changes how the API itself is
+  reached: stack's tsm `join`, `set`, `serve apply`). Its grant is `terminal`: `__grant` answers
+  it, `rpc.discover` lists the method with `"x-anfs-grant":"terminal"` (listed, not left out, so
+  a UI can map params to the command line and say what to run, and an SDK's method raises its
+  NeedsTerminal), and `anfs rpc` answers it, under either grant, by method, `anfs.run` or
+  `anfs.detach`, with error 77 (`needs: terminal`, the command) before anything runs. It is the
+  API's refusal only: a tool that runs another's such command itself is not stopped. `--read` and
+  `--terminal` are one or the other.
 - **Only the toolkit's tools**: `anfs` and `ANFS_TOOLS`, run from `$ANFS_BIN_DIR` (never `PATH`);
   an argv, never a shell string or `eval`. Refused: `anfs rpc`, plumbing, any tool's `implode`.
 - **A tool outside the toolkit, opened by its own package** (anfs-skck: a stack tool, for its ui
@@ -1724,6 +1733,11 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
   error 124; a stream has none). Every run gets `--json` but a read's stream (its text, as a
   person reads it). A read also gets `ANFS_LOG=off` (a poll is not an event). anfs-ui shows a
   streamed action's objects as the lines the tool prints at a terminal (the SDK's `Output#line`).
+- **Two departures from JSON-RPC 2.0, deliberate** (the person's decision, anfs-73dj6): a batch
+  (an array) is refused, `-32600`, one request per line instead; and a notification (a request
+  without an id) is neither run nor answered, where JSON-RPC runs it unanswered. A run has a
+  grant, a timeout and an answer the caller acts on; one sent without an id would be a write
+  nobody hears fail. Clients send one request with an id per line.
 - **Errors** are JSON-RPC's: `-32700` not JSON, `-32600` not a request (a batch is not served:
   one request per line; the old `{"run":[...]}` form answers this, naming the new one), `-32601`
   no such method, `-32602` bad params; anfs's are `-32001` unauthorized, `-32002` refused (a
@@ -1731,8 +1745,14 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
   running), `-32004` no such detached run. A run that exits N (1-255) is error N, its message the
   last stderr line, `data` `{"exit":N,"command":[...]}`. A request without an id (a
   notification) is neither run nor answered; the next line is still read.
-- **77, needs a terminal**: a confirm without `yes`, or sudo that cannot run unattended (under
-  `ANFS_RPC` there is never a terminal), is error 77 with `data`
+- **The contract's version** is anfs's release (`releases/anfs/release.yml`; core/anfs's own
+  version when there is none): `rpc.discover`'s `info.version` and `anfs.version`'s `version`.
+  An SDK records the version it was generated from and checks the server's before its first
+  call: the same MAJOR.MINOR, a pre-release (`0.51.0-dev.3`) compared on its base (`0.51.0`).
+  The Ruby SDK raises `Anfs::SDK::Incompatible`; `version_check: false` or
+  `ANFS_SDK_VERSION_CHECK=0` skips it, for development.
+- **77, needs a terminal**: a confirm without `yes`, sudo that cannot run unattended (under
+  `ANFS_RPC` there is never a terminal), or a command declared `--terminal`, is error 77 with `data`
   `{"exit":77,"needs":"terminal","command":[...]}`, for a UI to say "run this in a terminal".
   The command is the argv, without the `--json` the API added.
 - **Detached runs** (anfs-zpilh: anfs-ui's Restart, whose `pcm down ui` stops the container that
@@ -2603,12 +2623,13 @@ cli_dispatch "$@"
   `pcm exec`, `pmm shell`: they go on to podman compose, the command or ssh). `-y` and `-i` are never passed on: they are the tool's.
 - `--read`: the command only reads (`list`, `show`, `status`); `--write-if <long>` makes it a
   write when that option is given (`logs --read --write-if follow`). Without `--read` a command
-  is a write. It is the command's grant in the toolkit API ("The toolkit API"), declared here
-  and nowhere else.
+  is a write. `--terminal`: the command needs a person at a terminal (it signs in), and the
+  toolkit API never runs it (77). It is the command's grant in the toolkit API ("The toolkit
+  API"), declared here and nowhere else.
 - **Every tool's schema** (lib/anfs/methods.sh, read only when asked): `<tool> __schema` is its
   commands as JSON-RPC methods (OpenRPC's, with each command's grant), `<tool> __argv <words>`
   maps a method's params (JSON on stdin) to the argv, and `<tool> __grant <argv>` answers read,
-  write, unknown or plumbing, with the command. Plumbing: help skips pre-dispatch work for them
+  write, terminal, unknown or plumbing, with the command. Plumbing: help skips pre-dispatch work for them
   (`cli_wants_help`), and the toolkit API refuses them.
 - **The function gets positional arguments as `"$@"` and options in `CLI_OPT`**, keyed by the long
   name without dashes: `${CLI_OPT[yes]:-false}`, `${CLI_OPT[to]:-}`. A repeating value option (`--opt "--link
