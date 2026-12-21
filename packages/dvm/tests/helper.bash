@@ -25,6 +25,7 @@ dvm_setup() {
   # nothing of the caller's: its settings, its directories, its colour
   unset "${!DVM_@}" "${!HRM_@}" "${!ANFS_@}" "${!WSM_@}" "${!PCM_@}" "${!DSM_@}" "${!NATS_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
   unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
+  unset AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a harness's
   export ANFS_LOG=off COLUMNS=100 GIT_CONFIG_NOSYSTEM=1
   BASEPATH="$(dirname "$(command -v bash)"):$(dirname "$(command -v git)"):$(dirname "$(command -v yq)"):/usr/bin:/bin:/usr/sbin:/sbin"
   mkdir -p "$T/bin" "$T/remotes" "$T/log"

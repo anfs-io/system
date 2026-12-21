@@ -7,7 +7,7 @@
 
 bats_require_minimum_version 1.5.0
 unset ANFS_WORK ANFS_WORK_SAID
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!ANFS_NOTIFY@}"  # every run is env -i besides
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!ANFS_NOTIFY@}" AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # every run is env -i besides
 
 setup() {
   PKGS="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"

@@ -21,6 +21,7 @@ hrm_setup() {
   # nothing of the caller's: its settings, its directories, its colour, its containers' settings
   unset "${!HRM_@}" "${!ANFS_@}" "${!WSM_@}" "${!PCM_@}" "${!DSM_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
   unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
+  unset AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a harness's
   export HOME XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   export WSM_SPACES_HOME="$HOME/spaces"

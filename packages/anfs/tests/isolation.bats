@@ -93,9 +93,9 @@ matches() {
 # a Claude Code session has CLAUDECODE and CLAUDE_*
 RUN_VARS="ANFS_WORK ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL"
 
-# What <file> unsets (continued lines joined, comments dropped), one name per line (CLAUDE* for
-# "${!CLAUDE@}", every CLAUDE variable, or for the generic form, every variable under the
-# prefixes ANFS_TEST_UNSET names); with the helpers it loads
+# What <file> unsets (continued lines joined, comments dropped), one name per line (<P>* for
+# "${!<P>@}", every variable under the prefix: ANFS_* covers each ANFS_ one; CLAUDE* for the
+# generic form, every variable under the prefixes ANFS_TEST_UNSET names); with the helpers it loads
 unsets() {
   local f="$1" l
   [[ -f "$f" ]] || return 0
@@ -103,7 +103,7 @@ unsets() {
     if [[ "$l" =~ ^[[:space:]]*unset[[:space:]] ]]; then
       for w in ${l#*unset}; do
         [[ "$w" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && echo "$w"
-        [[ "$w" != '"${!CLAUDE@}"' ]] || echo 'CLAUDE*'
+        [[ ! "$w" =~ ^\"\$\{!([A-Za-z_][A-Za-z0-9_]*)@\}\"$ ]] || echo "${BASH_REMATCH[1]}*"
         # the generic form: the prefixes the configuration names (ANFS_TEST_UNSET), a harness's
         [[ "$w" != '${ANFS_TEST_UNSET:-};' ]] || echo 'CLAUDE*'
       done
@@ -113,7 +113,17 @@ unsets() {
   done
 }
 
-@test "the unset reader: continued lines, a loaded helper, every CLAUDE variable" {
+# 0 when what a file unsets (<have>, space-separated) covers <var>: by name, or a <P>* under its prefix
+covers() {
+  local h
+  for h in $1; do
+    # shellcheck disable=SC2053
+    [[ "$h" != "$2" && ( "$h" != *'*' || "$2" != ${h%'*'}* ) ]] || return 0
+  done
+  return 1
+}
+
+@test "the unset reader: continued lines, a loaded helper, every CLAUDE variable, a prefix" {
   D="$BATS_TEST_TMPDIR/d"
   mkdir -p "$D"
   printf '%s\n' 'unset A B \\' '  C  # D' 'load helper' > "$D/x.bats"
@@ -124,6 +134,12 @@ unsets() {
   printf '%s\n' 'unset F $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)' > "$D/y.bats"
   run unsets "$D/y.bats"
   [[ " ${lines[*]} " == *" F "*" CLAUDE* "* ]] || { echo "$output"; return 1; }
+  # shellcheck disable=SC2016
+  printf '%s\n' 'unset "${!ANFS_@}" G' > "$D/z.bats"
+  run unsets "$D/z.bats"
+  [ "${lines[*]}" = 'ANFS_* G' ] || { echo "$output"; return 1; }
+  covers "ANFS_* G" ANFS_RUN && covers "ANFS_* G" G && covers "CLAUDE*" 'CLAUDE*'
+  ! covers "ANFS_* G" CLAUDE_X && ! covers "ANFS_RUN" ANFS_WORK
 }
 
 @test "a suite that sets HOME unsets ANFS_WORK, a run's variables and CLAUDE*, or the helper it loads does" {
@@ -133,7 +149,7 @@ unsets() {
     grep -v '^[[:space:]]*#' "$f" | grep -qE '(^|[^A-Za-z0-9_])HOME=' || continue
     have=" $(unsets "$f" | tr '\n' ' ') "
     local miss=""
-    for v in $RUN_VARS 'CLAUDE*'; do [[ "$have" == *" $v "* ]] || miss+=" $v"; done
+    for v in $RUN_VARS 'CLAUDE*'; do covers "$have" "$v" || miss+=" $v"; done
     [[ -z "$miss" ]] || bad+="${f#"$REPO"/}:$miss"$'\n'
   done < <(covered)
   [ -z "$bad" ] || { printf '%s' "$bad"; return 1; }
