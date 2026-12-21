@@ -11,7 +11,7 @@ module Views
   # The sections: Home on its own; Work (Spaces, where the person's work is, then each plugin's
   # entries: Items, Documents); Toolkit (every other kind); Observe (Events, System); a plugin's own
   # section after Toolkit. The foot, pinned at the
-  # lower left while the body scrolls: the Resource hub (anfs-nqwgb 6, core's docs), and the
+  # lower left while the body scrolls: Help (anfs-nqwgb 6, core's docs), and the
   # profile (5) to come.
   class Rail < Phlex::HTML
     # The sections in their order; a plugin's own goes after Toolkit, labelled by its name
@@ -39,8 +39,8 @@ module Views
     Section = Data.define(:key, :label, :entries)
 
     # The rail's entries, and which is current. nav: PluginNav (the plugins' entries, the request's
-    # path); show: the page's `show` (Layout); hub: the Resource hub's sections, its children
-    # (Anfs::Resources#contents, anfs-a4jut: one level, as Items has Board and the rest)
+    # path); show: the page's `show` (Layout); hub: Help's sections, its children
+    # (Anfs::Help#contents, anfs-a4jut: one level, as Items has Board and the rest)
     class Menu
       attr_reader :home, :sections, :foot
 
@@ -49,8 +49,8 @@ module Views
         @path = nav.path
         @home = Entry.new(label: "Home", href: "/", key: "overview", icon: :home)
         @sections = build(nav.entries)
-        @foot = [Entry.new(label: Resources::TITLE, href: Anfs::Resources.path, key: "resources", icon: :resources,
-                           children: hub.map { Entry.new(label: it.title, href: Anfs::Resources.path(it.key)) })]
+        @foot = [Entry.new(label: HelpPages::TITLE, href: Anfs::Help.path, key: "help", icon: :help,
+                           children: hub.map { Entry.new(label: it.title, href: Anfs::Help.path(it.key)) })]
       end
 
       def entries = [home, *sections.flat_map(&:entries), *foot]
@@ -124,7 +124,7 @@ module Views
           ul(class: "rail-list") { item(@menu.home, 0) }
           @menu.sections.each { section(it) }
         end
-        # The Resource hub (anfs-nqwgb 6), and the profile (5) to come, at the lower left
+        # Help (anfs-nqwgb 6), and the profile (5) to come, at the lower left
         div(class: "rail-foot", data: { rail_foot: "" }) do
           ul(class: "rail-list") { @menu.foot.each { item(it, 0) } }
         end
@@ -239,8 +239,8 @@ module Views
                "M21 16h-4", "M11 3H9"],
       spaces: ["M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 " \
                "2v13a2 2 0 0 0 2 2z"],
-      resources: ["M12 7v14", "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 " \
-                              "1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"],
+      help: ["M12 7v14", "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 " \
+                         "1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"],
       hosts: ["M2 4h20v6H2z", "M2 14h20v6H2z", "M6 7h.01", "M6 17h.01"],
       dot: ["M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0"]
     }.freeze

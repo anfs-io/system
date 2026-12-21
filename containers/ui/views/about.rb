@@ -68,7 +68,7 @@ module Views
         if @versions.docs_differ?
           span(class: "about-note about-differ") { "Not the running version: these docs are another checkout's" }
         else
-          span(class: "about-note") { "The Resource hub, read from the installed core: always the running version" }
+          span(class: "about-note") { "Help, read from the installed core: always the running version" }
         end
       end
     end
@@ -77,7 +77,7 @@ module Views
       return unless (link = @versions.whats_new)
 
       slug, version = link
-      a(href: Anfs::Resources.path(slug), class: "about-whats-new text-primary") { "What's new in #{version}" }
+      a(href: Anfs::Help.path(slug), class: "about-whats-new text-primary") { "What's new in #{version}" }
     end
   end
 end

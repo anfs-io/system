@@ -25,7 +25,7 @@ require_relative "views/overview"
 require_relative "views/panel"
 require_relative "views/jobs"
 require_relative "views/events"
-require_relative "views/resources"
+require_relative "views/help_pages"
 require_relative "views/row_action"
 require_relative "views/skills"
 require_relative "views/spaces"
@@ -68,11 +68,11 @@ class App < Roda
   opts[:stale] = Anfs::Stale.new
   # The banner's Restart (anfs-zpilh): pcm down ui, then pcm up ui, detached on the host
   opts[:restart] = Anfs::Restart.new
-  # The Resource hub (anfs-nqwgb 6): core's docs as installed (compose.yml mounts them read-only),
+  # Help (anfs-nqwgb 6): core's docs as installed (compose.yml mounts them read-only),
   # their pages' links to the source's origin from the Sources row
-  opts[:resources] = Anfs::Resources.new(store: opts[:store])
+  opts[:help] = Anfs::Help.new(store: opts[:store])
   # About anfs (the top bar's logo): the release, the docs', the ui's and anfsd's versions
-  opts[:about] = Anfs::About.new(resources: opts[:resources], ui_version: -> { opts[:stale]&.started_version })
+  opts[:about] = Anfs::About.new(help: opts[:help], ui_version: -> { opts[:stale]&.started_version })
   # There is no login. Running commands is for whoever is sitting at this
   # machine, unless this says other machines may too.
   opts[:remote_actions] = ENV["ANFS_UI_REMOTE_ACTIONS"] == "1"
@@ -141,9 +141,9 @@ class App < Roda
   symbol_matcher(:row_verb, %r{(#{Anfs::ROW_SUBJECT})/(#{Anfs::ROW_VERB})})
   # An event's page, with the list it was opened from (Anfs::Back)
   path(:event) { |id, back: nil| Anfs::Back.link("/events/#{id}", back) }
-  # A document of the Resource hub (word segments only: no dot, so no way out of docs/), its page
-  symbol_matcher(:doc, /(#{Anfs::Resources::SLUG})/)
-  path(:resource) { |slug = nil| Anfs::Resources.path(slug) }
+  # A document of Help (word segments only: no dot, so no way out of docs/), its page
+  symbol_matcher(:doc, /(#{Anfs::Help::SLUG})/)
+  path(:help_doc) { |slug = nil| Anfs::Help.path(slug) }
   # A skill's page (its address: psm's skill), with the list it was opened from
   path(:skill) { |address, back: nil| Anfs::Back.link("/skills/#{address}", back) }
   # A space's page (its id: wsm's space, a path of any depth; no segment of it is skills, which
@@ -220,15 +220,15 @@ class App < Roda
       r.get(:event_id) { |id| event_page(id) }
     end
 
-    # The Resource hub: core's docs (anfs-nqwgb 6); nil, a 404, for a document docs/ does not hold
-    r.on "resources" do
-      r.get(true) { layout(Views::Resources::TITLE, "resources", Views::Resources::Index.new(resources:), stream: false) }
+    # Help: core's docs (anfs-nqwgb 6); nil, a 404, for a document docs/ does not hold
+    r.on "help" do
+      r.get(true) { layout(Views::HelpPages::TITLE, "help", Views::HelpPages::Index.new(help:), stream: false) }
       # a document, else a section of the contents (its home page: anfs-a4jut)
       r.get(:doc) do |slug|
-        if (doc = resources[slug])
-          layout(doc.title, "resources", Views::Resources::Page.new(resources:, doc:), stream: false)
-        elsif (section = resources.section(slug))
-          layout(section.title, "resources", Views::Resources::SectionPage.new(resources:, section:), stream: false)
+        if (doc = help[slug])
+          layout(doc.title, "help", Views::HelpPages::Page.new(help:, doc:), stream: false)
+        elsif (section = help.section(slug))
+          layout(section.title, "help", Views::HelpPages::SectionPage.new(help:, section:), stream: false)
         end
       end
     end
@@ -288,7 +288,7 @@ class App < Roda
   def jobs = opts[:jobs]
   def plugins = opts[:plugins]
   def tailnet = opts[:tailnet]
-  def resources = opts[:resources]
+  def help = opts[:help]
   def cli = opts[:cli]
   def bus = opts[:bus_status].current
 
@@ -324,7 +324,7 @@ class App < Roda
     Watch.new("system", [*Anfs::KINDS.keys, Anfs::Tailnet::KEY],
               lambda {
                 Views::System.new(store:, plugin_failures: plugins.failures, tailnet: tailnet.current,
-                                  hosts: opts.fetch(:hosts, HOSTS), hub: resources.contents)
+                                  hosts: opts.fetch(:hosts, HOSTS), hub: help.contents)
               })
   end
 
@@ -456,13 +456,13 @@ class App < Roda
     layout(title, show, content)
   end
 
-  # stream: false for a page nothing changes (the Resource hub's): no event stream
+  # stream: false for a page nothing changes (Help's): no event stream
   def layout(title, show, content, stream: true)
     nonce = SecureRandom.base64(16)
     content_security_policy.add_style_src(:self, [:nonce, nonce])
     content_security_policy.add_script_src(:self, [:nonce, nonce]) # the import map (Anfs::Assets)
     Views::Layout.new(title:, show:, nonce:, content:, bus:, nav: plugin_nav, query: request.query_string,
-                      stale: stale_banner, stream:, hub: resources.contents)
+                      stale: stale_banner, stream:, hub: help.contents)
   end
 
   # The stale banner: Anfs::Stale's message, the restart's state, its button for a viewer who may act

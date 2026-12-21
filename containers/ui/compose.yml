@@ -9,7 +9,7 @@
 # ANFS_RPC_TOKEN, or on Linux the socket's mount). It hears what changes from the bus (core/nats,
 # core/anfsd) as its reader user: the address is ANFS_UI_BUS_URL, the password core/nats's own file,
 # mounted read-only (never in the environment, the image or a log); Events reads the event log's
-# files, mounted read-only, at start. The Resource hub (/resources) reads core's docs/ from the
+# files, mounted read-only, at start. Help (/help) reads core's docs/ from the
 # installed core, mounted read-only at ANFS_UI_DOCS_DIR (pcm's rules: no `..` from this directory,
 # so the source's path under the anfs data home, as the bus's and the event log's are). The bus is
 # a dependency:
@@ -42,7 +42,7 @@ services:
       ANFS_BUS_PASSWORD_FILE: /run/secrets/anfs-bus-reader
       # The event log (Events reads it at start, then follows the bus): the host's, read-only
       ANFS_UI_EVENTS_DIR: /events
-      # core's docs (the Resource hub): the installed core's, read-only
+      # core's docs (Help): the installed core's, read-only
       ANFS_UI_DOCS_DIR: /core/docs
       # Traces to the telemetry stack (stack/telemetry's collector), off while empty. Not an
       # x-pcm.depends_on: that would start telemetry with the ui. README: Telemetry.

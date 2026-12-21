@@ -304,7 +304,7 @@ tbody[data-state="closed"] > tr:not(.group) { display: none; }
    keeping its padding, so nothing moves under it. An entry's children are its tree, shown only
    open. The icons stay where they are either way. It scrolls on its own, as the list's panes do:
    the body (its sections and trees) scrolls inside the rail, never the page (overscroll contained),
-   and the foot (the Resource hub, the profile) stays at the bottom. */
+   and the foot (Help, the profile) stays at the bottom. */
 .rail {
   position: fixed; top: calc(3rem + env(safe-area-inset-top)); bottom: 0; left: 0; z-index: 20;
   display: flex; flex-direction: column; width: 3.5rem; overflow: hidden;
@@ -369,13 +369,13 @@ tbody[data-state="closed"] > tr:not(.group) { display: none; }
 .rail-n-own,
 .rail[data-expanded] .rail-item[data-open] > .rail-row .rail-n-all { display: none; }
 .rail[data-expanded] .rail-item[data-open] > .rail-row .rail-n-own { display: inline; }
-/* The lower left: the Resource hub and the profile (anfs-nqwgb 5, 6), when they come */
+/* The lower left: Help and the profile (anfs-nqwgb 5, 6), when they come */
 .rail-foot { flex: none; padding: .5rem; border-top: 1px solid var(--line); background: var(--surface); }
-.resource-doc h1 { font-size: 20px; }
-.resource-doc h2 { margin-top: 1.6em; font-size: 17px; }
-.resource-doc h3 { font-size: 15px; }
-.resource-doc h4 { font-size: 14px; }
-.resource-web { white-space: nowrap; }
+.help-doc h1 { font-size: 20px; }
+.help-doc h2 { margin-top: 1.6em; font-size: 17px; }
+.help-doc h3 { font-size: 15px; }
+.help-doc h4 { font-size: 14px; }
+.help-web { white-space: nowrap; }
 .rail-foot:empty { display: none; }
 
 @media (max-width: 700px) {

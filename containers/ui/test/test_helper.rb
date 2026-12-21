@@ -80,7 +80,7 @@ App.opts[:cli] = NO_TOOLS
 App.opts[:jobs] = Anfs::Jobs.new(hub: App.opts[:hub], cli: NO_TOOLS)
 App.opts[:tailnet] = Anfs::Tailnet.new(cli: NO_TOOLS)
 App.opts[:restart] = Anfs::Restart.new(cli: NO_TOOLS)
-App.opts[:about] = Anfs::About.new(cli: NO_TOOLS, resources: App.opts[:resources])
+App.opts[:about] = Anfs::About.new(cli: NO_TOOLS, help: App.opts[:help])
 
 # A Tailnet whose `tsm serve list` is the answer the block gives (FakeTools: never the real tool),
 # read at once

@@ -12,9 +12,9 @@ module Views
   # its attributes dropped; comments dropped), kramdown's raw output ({::nomarkdown}) is text, an
   # on* attribute is dropped, and a link whose address is not http(s), mailto, a path or an anchor
   # loses it. A task line (`- [x] T001`) shows a box. Headings get no ids (the page has its own),
-  # unless ids: gives them GitHub's, under that prefix (a document's: the Resource hub's "doc-"), so
+  # unless ids: gives them GitHub's, under that prefix (a document's: Help's "doc-"), so
   # its own #anchors work. links: a block each link's address goes through after the check, for a
-  # page that knows where its relative links lead (the Resource hub's, anfs-nqwgb 6).
+  # page that knows where its relative links lead (Help's, anfs-nqwgb 6).
   #
   # A ```mermaid fence is a diagram (anfs-zc5w2): its code block in a .diagram box with the diagram
   # controller (public/controllers/diagram_controller.js), which draws it with the vendored mermaid,

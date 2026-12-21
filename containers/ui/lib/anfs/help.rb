@@ -4,7 +4,7 @@ require "pathname"
 require "uri"
 
 module Anfs
-  # The Resource hub (anfs-nqwgb 6): core's consumer documentation (core/docs: README.md, its table
+  # Help (anfs-nqwgb 6): core's consumer documentation (core/docs: README.md, its table
   # of contents; architecture/, concepts/, guides/, reference/), read from the installed core, so it
   # is offline and the installed version's. compose.yml mounts the source's docs/ read-only at
   # ANFS_UI_DOCS_DIR (/core/docs); on the host (bundle exec puma) it is this checkout's own docs/.
@@ -15,22 +15,22 @@ module Anfs
   # out of it is refused): nothing outside docs/ is ever read.
   #
   # The contents (anfs-a4jut): docs/README.md's `##` sections, in its order, are the hub's sections
-  # (the rail's children of Resource hub; a section's home page lists its pages). A section's key is
+  # (the rail's children of Help; a section's home page lists its pages). A section's key is
   # the directory its links are in (architecture), else its heading's words (a mixed one); a section
   # none of whose links is a document here (Elsewhere) is not one. unreached: the documents no link
   # from README.md leads to, through the documents it links (the lint: the contents miss none).
   #
-  # Links between the documents are the hub's pages (/resources/...); a link out of docs/ (a
+  # Links between the documents are the hub's pages (/help/...); a link out of docs/ (a
   # package's README) and the GitHub link of each page go to the file at the source's origin, from
   # the Sources kind's row (its url and branch: anfs src list), never a URL written here.
-  class Resources
+  class Help
     SLUG = %r{[A-Za-z0-9][A-Za-z0-9_-]*(?:/[A-Za-z0-9][A-Za-z0-9_-]*)*}
     # Where docs/ is in its source, and the source it is (the Sources kind's row)
     IN_SOURCE = "docs"
     SOURCE = "core"
     # The prefix of a document's heading ids (Views::Markdown ids:), clear of the page's own ids
     IDS = "doc-"
-    PATH = "/resources"
+    PATH = "/help"
     SECTIONS = { "releases" => "What's new", "architecture" => "Architecture", "concepts" => "Concepts",
                  "guides" => "Guides", "reference" => "Reference" }.freeze
 
@@ -43,7 +43,7 @@ module Anfs
       def section = slug&.include?("/") ? slug.split("/").first : nil
     end
 
-    # A document's page (nil: the index): the one definition (App's resource_path)
+    # A document's page (nil: the index): the one definition (App's help_doc_path)
     def self.path(slug = nil) = slug ? "#{PATH}/#{slug}" : PATH
 
     def self.default_dir = ENV.fetch("ANFS_UI_DOCS_DIR") { File.expand_path("../../../../docs", __dir__) }
@@ -101,7 +101,7 @@ module Anfs
     # Where the source is on the web (nil: its row not read yet, or not a remote that has one)
     def origin
       row = @store&.rows("sources")&.find { it.source == @source }
-      base = Resources.web(row&.url)
+      base = Help.web(row&.url)
       Origin.new(base:, branch: row.branch.to_s.empty? ? "HEAD" : row.branch) if base
     end
 
@@ -173,7 +173,7 @@ module Anfs
   end
 
   # The contents (anfs-a4jut): README.md's sections, and the lint
-  class Resources
+  class Help
     # The contents: README.md's sections that link a document here (Sections), read again when
     # README.md changes
     def contents
@@ -247,7 +247,7 @@ module Anfs
   end
 
   # Where a source's files are on the web
-  class Resources
+  class Help
     # Where the source's files are on the web: https://<host>/<owner>/<repo>, and the branch
     Origin = Data.define(:base, :branch) do
       def host = URI(base).host

@@ -80,13 +80,13 @@ class AppHomeAndPlacesTest < AppPagesTest
     assert_equal [["/", "Home"], ["/spaces", "Spaces"], ["/packages", "Packages"], ["/containers", "Containers"],
                   ["/images", "Images"], ["/machines", "Machines"], ["/sources", "Sources"], ["/stacks", "Stacks"],
                   ["/repos", "Repositories"], ["/skills", "Skills"], ["/events", "Events"], ["/system", "System"],
-                  ["/resources", "Resource hub"]],
+                  ["/help", "Help"]],
                  rail.scan(/<a href="([^"]+)" class="rail-link"[^>]* title="([^"]+)"/)
     headings = rail.scan(/<p id="rail-section-[a-z]+" class="rail-heading">([^<]+)</).flatten
     assert_equal %w[Work Toolkit Observe], headings
     assert_match %r{<a href="/events" class="rail-link" aria-current="page"}, rail
     foot = rail[%r{<div class="rail-foot" data-rail-foot="">.*?</div>}m]
-    assert_has foot, '<a href="/resources" class="rail-link"', 'title="Resource hub"' # the profile, later
+    assert_has foot, '<a href="/help" class="rail-link"', 'title="Help"' # the profile, later
     assert_has body, '<body data-controller="keys link-status" class="md:pl-14">'
     history = body[%r{<div class="app-history".*?</div>}m]
     assert_has history, 'data-controller="history"'
@@ -257,7 +257,7 @@ class AppKindPagesTest < AppPagesTest
 end
 
 class AppResourceHubTest < AppPagesTest
-  def app_opts = { resources: Anfs::Resources.new(dir: File.join(__dir__, "fixtures/docs"), store:) }
+  def app_opts = { help: Anfs::Help.new(dir: File.join(__dir__, "fixtures/docs"), store:) }
 
   def setup
     super
@@ -267,58 +267,66 @@ class AppResourceHubTest < AppPagesTest
   end
 
   test "is the index: the table of contents, its links the hub's pages, every document by section, no stream" do
-    get "/resources"
+    get "/help"
 
     assert last_response.ok?
     body = last_response.body
-    assert_has body, "<h1>Resource hub</h1>", 'href="/resources/guides/start"', 'href="/resources/reference"',
-               "Every document", ">Architecture<", 'href="/resources/architecture/overview"',
+    assert_has body, "<h1>Help</h1>", 'href="/help/guides/start"', 'href="/help/reference"',
+               "Every document", ">Architecture<", 'href="/help/architecture/overview"',
                'href="https://github.com/acme/system/tree/main/docs"', "On GitHub"
     refute_has body, "turbo-stream-source", "<h1>anfs documentation"
     assert_has body[%r{<div class="rail-foot".*?</div>}m], 'aria-current="page"'
   end
 
-  test "has the contents' sections as Resource hub's children in the rail, one level, the current one marked " \
+  test "is at /help only: /resources, its old place, is not found (no redirect)" do
+    %w[/resources /resources/guides/start].each do |path|
+      get path
+
+      assert_equal 404, last_response.status, path
+    end
+  end
+
+  test "has the contents' sections as Help's children in the rail, one level, the current one marked " \
        "(anfs-a4jut)" do
-    get "/resources/guides/start"
+    get "/help/guides/start"
 
     foot = last_response.body[%r{<div class="rail-foot".*?</nav>}m]
     link = /<a href="([^"]+)" class="rail-link"[^>]*data-depth="(\d)"[^>]*>.*?"rail-label">([^<]+)/m
-    assert_equal [["/resources/architecture", "1", "Architecture"], ["/resources/guides", "1", "Guides"],
-                  ["/resources/reference", "1", "Reference"]], foot.scan(link)
+    assert_equal [["/help/architecture", "1", "Architecture"], ["/help/guides", "1", "Guides"],
+                  ["/help/reference", "1", "Reference"]], foot.scan(link)
     assert_has foot, '<li class="rail-item" data-open="" data-tree="" data-current="branch">',
-               '<a href="/resources/guides" class="rail-link" aria-current="page" data-depth="1">'
-    refute_has foot, "/resources/guides/start", "Elsewhere"
+               '<a href="/help/guides" class="rail-link" aria-current="page" data-depth="1">'
+    refute_has foot, "/help/guides/start", "Elsewhere"
   end
 
   test "renders a section's home page from README.md when its directory has no README.md of its own" do
-    get "/resources/architecture"
+    get "/help/architecture"
 
     assert last_response.ok?
     body = last_response.body
-    assert_has body, "<h1>Architecture</h1>", "How the pieces fit.", 'href="/resources/architecture/overview"',
+    assert_has body, "<h1>Architecture</h1>", "How the pieces fit.", 'href="/help/architecture/overview"',
                "<code>the bus</code>", 'href="https://github.com/acme/system/blob/main/docs/README.md"'
-    assert_has body[%r{<nav[^>]*class="crumbs.*?</nav>}m], 'href="/resources"', "Resource hub"
+    assert_has body[%r{<nav[^>]*class="crumbs.*?</nav>}m], 'href="/help"', "Help"
     assert_equal 1, body.scan("<h1").size
 
-    get "/resources/reference"
+    get "/help/reference"
     assert_has last_response.body, "<h1>Reference</h1>", "Every tool"
   end
 
   test "puts a document under its section in the crumbs" do
-    get "/resources/architecture/overview"
+    get "/help/architecture/overview"
 
     crumbs = last_response.body[%r{<nav[^>]*class="crumbs.*?</nav>}m]
-    assert_has crumbs, 'href="/resources/architecture"', ">Architecture<"
+    assert_has crumbs, 'href="/help/architecture"', ">Architecture<"
   end
 
   test "renders a document: crumbs, its title, its links rewritten, its anchors, On GitHub, a diagram" do
-    get "/resources/guides/start"
+    get "/help/guides/start"
 
     assert last_response.ok?
     body = last_response.body
-    assert_has body, "<h1>Getting started</h1>", ">Resource hub</a>", 'href="/resources"',
-               'href="/resources/architecture/overview#doc-the-bus"', 'href="#doc-next-steps"',
+    assert_has body, "<h1>Getting started</h1>", ">Help</a>", 'href="/help"',
+               'href="/help/architecture/overview#doc-the-bus"', 'href="#doc-next-steps"',
                'id="doc-next-steps"', 'href="https://github.com/acme/system/blob/main/packages/ppm/README.md"',
                'href="https://github.com/acme/system/blob/main/docs/guides/start.md"',
                'class="language-mermaid"', 'href="https://anfs.io/"'
@@ -327,8 +335,8 @@ class AppResourceHubTest < AppPagesTest
   end
 
   test "answers 404 for a document it does not hold, and for a path out of docs/" do
-    %w[/resources/guides/missing /resources/elsewhere /resources/../app.rb /resources/guides/start.md
-       /resources/%2e%2e/x].each do |path|
+    %w[/help/guides/missing /help/elsewhere /help/../app.rb /help/guides/start.md
+       /help/%2e%2e/x].each do |path|
       get path
       assert_equal 404, last_response.status, path
     end
@@ -338,10 +346,10 @@ class AppResourceHubTest < AppPagesTest
     get "/system"
 
     body = last_response.body
-    assert_has body, 'id="resources-link"', '<a href="/resources">core&#39;s documentation</a>'
-    assert_equal %w[/resources /resources/architecture /resources/guides /resources/reference],
-                 body[%r{<section id="resources-link".*?</section>}m].scan(/href="([^"]+)"/).flatten
-    assert_has body[%r{<header class="site-nav.*?</header>}m], 'href="/resources"'
+    assert_has body, 'id="help-link"', '<a href="/help">core&#39;s documentation</a>'
+    assert_equal %w[/help /help/architecture /help/guides /help/reference],
+                 body[%r{<section id="help-link".*?</section>}m].scan(/href="([^"]+)"/).flatten
+    assert_has body[%r{<header class="site-nav.*?</header>}m], 'href="/help"'
   end
 end
 

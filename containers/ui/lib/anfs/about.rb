@@ -10,7 +10,7 @@ module Anfs
   # tools.anfsd), in the container and on the host alike. The ui's is the version this process
   # started with (Anfs::Stale).
   #
-  # The docs are the Resource hub's: read from the installed core (compose.yml mounts its docs/),
+  # The docs are Help's: read from the installed core (compose.yml mounts its docs/),
   # so they are the running version's. The release resource beside the docs directory (on the
   # host: the checkout's own) is read too, and a version that differs from the running one is said.
   #
@@ -24,10 +24,10 @@ module Anfs
     # The page that says what a release brings (core/docs releases/<major>-<minor>.md)
     WHATS_NEW = %r{\Areleases/(\d+)-(\d+)\z}
 
-    def initialize(cli: CLI.new, resources: nil, ui_version: nil, every: 60,
+    def initialize(cli: CLI.new, help: nil, ui_version: nil, every: 60,
                    clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
       @cli = cli
-      @resources = resources
+      @help = help
       @ui = ui_version
       @every = every
       @clock = clock
@@ -94,13 +94,13 @@ module Anfs
     # The release resource beside the docs directory, when it is there (the host's checkout); nil in the
     # container, which mounts docs/ alone: they are the installed core's, the running version
     def docs_version
-      return unless @resources&.available?
+      return unless @help&.available?
 
-      self.class.release_of(self.class.release_file(File.dirname(@resources.dir)))
+      self.class.release_of(self.class.release_file(File.dirname(@help.dir)))
     end
 
     def ui_version = @ui.respond_to?(:call) ? @ui.call : @ui
 
-    def doc_slugs = @resources&.available? ? @resources.all.map(&:slug) : []
+    def doc_slugs = @help&.available? ? @help.all.map(&:slug) : []
   end
 end

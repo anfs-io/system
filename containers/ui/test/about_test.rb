@@ -44,8 +44,8 @@ class AboutTest < UiTest
     root = docs_with("docs/README.md" => "# Docs\n\n## What's new\n\n- [What's new in 0.50](releases/0-50.md): it\n",
                      "docs/releases/0-50.md" => "# What's new in 0.50\n")
     release_yml(root, "0.50.0")
-    resources = Anfs::Resources.new(dir: File.join(root, "docs"))
-    about = Anfs::About.new(cli: api("0.51.0-dev.1"), resources:)
+    help = Anfs::Help.new(dir: File.join(root, "docs"))
+    about = Anfs::About.new(cli: api("0.51.0-dev.1"), help:)
 
     versions = about.current
 
@@ -108,7 +108,7 @@ end
 
 class AboutPageTest < AboutPage
   test "every page has the logo in the top bar: a button that opens About anfs, whose frame loads lazily" do
-    %w[/ /events /system /resources].each do |path|
+    %w[/ /events /system /help].each do |path|
       get path
 
       body = last_response.body
@@ -131,7 +131,7 @@ class AboutPageTest < AboutPage
     body = last_response.body
     assert body.start_with?('<turbo-frame id="about" target="_top">')
     assert_has body, "<dt>anfs</dt>", "<dt>Docs</dt>", "<dt>anfs-ui</dt>", "<dt>anfsd</dt>", "v0.50.0",
-               "always the running version", 'href="/resources/releases/0-50"', "What&#39;s new in 0.50"
+               "always the running version", 'href="/help/releases/0-50"', "What&#39;s new in 0.50"
     refute_has body, "<html"
   end
 end
