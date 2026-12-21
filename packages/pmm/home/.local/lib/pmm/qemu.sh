@@ -38,16 +38,19 @@ qemu_accel_warn() {
   fi
 }
 
-# Set FW_CODE and FW_VARS (the vars template) for an arm64 guest; fails when none is installed
+# Set FW_CODE and FW_VARS (the vars template) for an arm64 guest; fails when none is installed.
+# QEMU 11 names the vars template edk2-aarch64-vars.fd (before: edk2-arm-vars.fd)
 qemu_firmware() {
   local share
   share="$(cd "$(dirname "$(command -v qemu-system-aarch64 2>/dev/null || echo /usr/bin/x)")/.." 2>/dev/null && pwd)/share/qemu"
   local pair
   for pair in \
       "${PMM_FW_CODE:-}|${PMM_FW_VARS:-}" \
+      "$share/edk2-aarch64-code.fd|$share/edk2-aarch64-vars.fd" \
       "$share/edk2-aarch64-code.fd|$share/edk2-arm-vars.fd" \
       "/usr/share/AAVMF/AAVMF_CODE.fd|/usr/share/AAVMF/AAVMF_VARS.fd" \
       "/usr/share/edk2/aarch64/QEMU_EFI-pflash.raw|/usr/share/edk2/aarch64/vars-template-pflash.raw" \
+      "/usr/share/qemu/edk2-aarch64-code.fd|/usr/share/qemu/edk2-aarch64-vars.fd" \
       "/usr/share/qemu/edk2-aarch64-code.fd|/usr/share/qemu/edk2-arm-vars.fd"; do
     FW_CODE="${pair%%|*}" FW_VARS="${pair#*|}"
     [[ -n "$FW_CODE" && -f "$FW_CODE" && -f "$FW_VARS" ]] && return 0
