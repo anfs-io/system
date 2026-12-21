@@ -452,14 +452,46 @@ _gitsrc_fail() {
 
 # --- src show ----------------------------------------------------------------------------------
 
-# How many definitions of each kind a source holds, by the file each holds (what its tool reads;
-# spaces at any depth). Counted only for the kinds it provides.
+# show's keys (--detail): the fixed ones, then counts.<kind> for each kind in GITSRC_DIRS (the
+# registered kinds: paths.sh's anfs_tool_dir and anfs_gitsrc_env), so a kind added there is
+# declared and counted by the same list. `cli_cmd ... --detail "$(gitsrc_show_detail)"`
 # shellcheck disable=SC2034 # the command's declaration
 GITSRC_SHOW_DETAIL="source:Name status branch ahead# behind# fetched_ago:- url:URL ref list active? provides[] upstream \
 fetched path linked?:- link:Links_to changed#:- untracked#:- \
-commit{}:Last_commit commit.sha:SHA commit.subject commit.date \
-counts{}:Resources counts.packages# counts.containers# counts.machines# counts.images# counts.skills# \
-counts.spaces# counts.stacks#"
+commit{}:Last_commit commit.sha:SHA commit.subject commit.date counts{}:Resources"
+gitsrc_show_detail() {
+  local k out="$GITSRC_SHOW_DETAIL"
+  for k in ${GITSRC_DIRS:-}; do out+=" counts.$k#"; done
+  printf '%s\n' "$out"
+}
+
+# How many definitions of kind <kind> source dir <dir> holds, into REPLY; false when it holds no
+# <kind>/. By the file each holds (what its tool reads): a known kind's marker; spaces at any
+# depth; isos/ the entries of its catalog; any other kind, its folders (one per definition).
+_gitsrc_count_kind() {
+  local d="$1" k="$2"
+  case "$k" in
+    images) # images/; machines/images/ before core/pmm 0.15.0, still read for one release
+      if [[ -d "$d/images" ]]; then _gitsrc_count "$d/images" image.yml; return 0; fi
+      [[ -d "$d/machines/images" ]] || return 1
+      _gitsrc_count "$d/machines/images" image.yml; return 0 ;;
+  esac
+  [[ -d "$d/$k" ]] || return 1
+  case "$k" in
+    packages) _gitsrc_count "$d/$k" package.yml ;;
+    containers) _gitsrc_count "$d/$k" compose.yml ;;
+    machines) _gitsrc_count "$d/$k" machine.yml ;;
+    skills) _gitsrc_count "$d/$k" SKILL.md ;;
+    spaces) REPLY=$(find "$d/$k" -name space.yml -type f 2>/dev/null | wc -l); REPLY="${REPLY//[[:space:]]/}" ;;
+    stacks) _gitsrc_count "$d/$k" stack.yml ;;
+    reports) _gitsrc_count "$d/$k" report.md ;;
+    releases) _gitsrc_count "$d/$k" release.yml ;;
+    devices) _gitsrc_count "$d/$k" device.yml ;;
+    isos) REPLY=0; [[ ! -f "$d/$k/isos.yml" ]] || REPLY=$(yq 'length' "$d/$k/isos.yml" 2>/dev/null) || REPLY=0
+      [[ "$REPLY" =~ ^[0-9]+$ ]] || REPLY=0 ;;
+    *) _gitsrc_count "$d/$k" . ;;
+  esac
+}
 
 # The definitions under <dir> whose directory holds <marker>, one level down; into REPLY
 _gitsrc_count() {
@@ -549,22 +581,9 @@ gitsrc_show() {
   # shellcheck disable=SC2046 # words
   anfs_items provides $(gitsrc_provides "$name")
   if [[ -d "$GITSRC_S_PATH" ]]; then
-    local d="$GITSRC_S_PATH" any=false n
-    for k in packages containers machines images skills spaces stacks reports releases; do
-      case "$k" in
-        packages) [[ -d "$d/packages" ]] || continue; _gitsrc_count "$d/packages" package.yml ;;
-        containers) [[ -d "$d/containers" ]] || continue; _gitsrc_count "$d/containers" compose.yml ;;
-        machines) [[ -d "$d/machines" ]] || continue; _gitsrc_count "$d/machines" machine.yml ;;
-        images) # images/; machines/images/ before core/pmm 0.15.0, still read for one release
-          if [[ -d "$d/images" ]]; then _gitsrc_count "$d/images" image.yml
-          elif [[ -d "$d/machines/images" ]]; then _gitsrc_count "$d/machines/images" image.yml
-          else continue; fi ;;
-        skills) [[ -d "$d/skills" ]] || continue; _gitsrc_count "$d/skills" SKILL.md ;;
-        spaces) [[ -d "$d/spaces" ]] || continue; REPLY=$(find "$d/spaces" -name space.yml -type f 2>/dev/null | wc -l); REPLY="${REPLY//[[:space:]]/}" ;;
-        stacks) [[ -d "$d/stacks" ]] || continue; _gitsrc_count "$d/stacks" stack.yml ;;
-        reports) [[ -d "$d/reports" ]] || continue; _gitsrc_count "$d/reports" report.md ;;
-        releases) [[ -d "$d/releases" ]] || continue; _gitsrc_count "$d/releases" release.yml ;;
-      esac
+    local any=false n
+    for k in ${GITSRC_DIRS:-}; do
+      _gitsrc_count_kind "$GITSRC_S_PATH" "$k" || continue
       n="$REPLY"
       $any || { anfs_group counts; any=true; }
       anfs_field "$k" "$n"

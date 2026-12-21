@@ -204,6 +204,32 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
   [ -z "$(comm -23 <(echo "$lk") <(echo "$sk"))" ]
 }
 
+@test "src show: every registered kind (GITSRC_DIRS) is declared and counted, reports/ and releases/ too" {
+  local kinds k m n=0
+  # the kinds as anfs registers them, read from the library: a new one is in this test at once
+  kinds=$(bash -c 'source "$HOME/.local/lib/anfs/paths.sh"; source "$HOME/.local/lib/anfs/sources.sh"
+    anfs_gitsrc_env; echo "$GITSRC_DIRS"')
+  [[ "$kinds" == *reports* && "$kinds" == *releases* ]]
+  source_of a
+  for k in $kinds; do
+    mkdir -p "$SOURCES/a/$k/x"
+    for m in package.yml compose.yml machine.yml image.yml SKILL.md space.yml stack.yml report.md \
+      release.yml device.yml; do : > "$SOURCES/a/$k/x/$m"; done
+    n=$(( n + 1 ))
+  done
+  printf -- '- id: one\n' > "$SOURCES/a/isos/isos.yml"
+  run --separate-stderr "$ANFS" src show a
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+  [[ "$output" == *$'\n\nResources:\n  Packages: 3\n'*"  Reports: 1"*"  Releases: 1"* ]]
+  run --separate-stderr "$ANFS" src show a --json
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '.counts | keys | join(" ")' <<< "$output")" = "$kinds" ]
+  [ "$(yq -p json -r '[.counts | del(.packages, .spaces) | .[] | select(. == 1)] | length' <<< "$output")" = $(( n - 2 )) ]
+  [ "$(yq -p json -r '.counts.packages' <<< "$output")" = 3 ]
+  [ "$(yq -p json -r '.counts.spaces' <<< "$output")" = 3 ]
+}
+
 @test "src show: a linked source (install.sh --sources) says where it links to; its URL is that path" {
   git init -q -b main "$T/checkout"
   git -C "$T/checkout" commit -q --allow-empty -m first

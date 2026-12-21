@@ -125,7 +125,7 @@ provides and how many of each. --fetch fetches it first (nothing is
 pulled)" --arg "source" \
   --opt "--fetch: Fetch the source first (git fetch: nothing is pulled)" \
   --example "anfs src show core --fetch" \
-  --detail "$GITSRC_SHOW_DETAIL" --read
+  --detail "$(gitsrc_show_detail)" --read
 cli_cmd "src add" "Add a source to your list (a directory is linked at once)
 
 A git URL is cloned by the next src update; a directory is linked into
