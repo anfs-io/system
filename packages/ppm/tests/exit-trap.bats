@@ -4,8 +4,8 @@
 # Run: bats packages/ppm/tests/exit-trap.bats
 
 setup() {
-  lib="$BATS_TEST_DIRNAME/../home/.local/lib/ppm"
-  anfs="$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs"
+  lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
+  anfs="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
 }
 
 @test "a suite that sources core.sh reports a failing test as not ok, and runs the rest" {

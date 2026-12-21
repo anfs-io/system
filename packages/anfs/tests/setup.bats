@@ -1,0 +1,189 @@
+#!/usr/bin/env bats
+# anfs setup (lib/anfs/setup.sh): the source core, its base packages, the other sources, the
+# toolkit; --sources DIR links each source DIR has instead of cloning it (never pulled:
+# sources.bats, "linked"); --dev runs core's checkout. The real anfs runs only with --base, in a
+# temp $HOME (core linked or cloned, the base packages installed, nothing else); the rest is
+# setup.sh's functions, sourced, with anfs and ppm stubbed.
+# Run: bats packages/anfs/tests/setup.bats
+
+load not
+
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_LIB ANFS_SETUP_SOURCES ANFS_SETUP_CORE_URL
+
+setup() {
+  REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
+  ANFS="$REPO/distro/bin/anfs"
+  export HOME="$BATS_TEST_TMPDIR/home"
+  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
+  SOURCES="$HOME/.local/share/anfs/sources"
+  DIR="$BATS_TEST_TMPDIR/src"
+  TOOLS="$BATS_TEST_TMPDIR/tools"
+  mkdir -p "$HOME" "$DIR" "$TOOLS"
+  # DIR/core is this checkout; a clone would be a failure: git clone logs and fails (the rest of
+  # git is git's). launchctl and systemctl never reach the real service manager
+  ln -s "$REPO" "$DIR/core"
+  local t real_git
+  real_git=$(command -v git)
+  printf '#!/bin/sh\nif [ "$1" = clone ]; then echo "git $*" >> "%s/calls"; exit 1; fi\nexec "%s" "$@"\n' \
+    "$BATS_TEST_TMPDIR" "$real_git" > "$TOOLS/git"
+  for t in launchctl systemctl; do printf '#!/bin/sh\nexit 0\n' > "$TOOLS/$t"; done
+  printf '#!/bin/sh\nexit 0\n' > "$TOOLS/brew"
+  chmod +x "$TOOLS"/*
+  for t in yq bash; do ln -s "$(command -v "$t")" "$TOOLS/$t"; done
+  export PATH="$TOOLS:/usr/bin:/bin:/usr/sbin:/sbin"
+  export ANFS_LOG=off ANFS_EVENTS=off HOMEBREW_NO_AUTO_UPDATE=1
+}
+
+@test "--base --sources: core linked from DIR, its base packages installed from there, core not cloned" {
+  run "$ANFS" setup --base --sources "$DIR"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"core"*"linked"*"$DIR/core"* ]]
+  [ "$(readlink "$SOURCES/core")" = "$DIR/core" ]
+  # (ppm's install tries the stale sources DIR lacks, as it always does; core is not one)
+  not grep -q "system.git" "$BATS_TEST_TMPDIR/calls"
+  [ -L "$HOME/.config/anfs/anfs.env" ] && [ -L "$HOME/.local/bin/anfs-work" ]
+  # the installed anfs's commands are not linked into ~/.local/bin, nor its library into ~/.local/lib
+  [ ! -e "$HOME/.local/bin/anfs" ] && [ ! -e "$HOME/.local/bin/ppm" ] && [ ! -e "$HOME/.local/lib/anfs" ]
+  [ -f "$HOME/.local/state/ppm/installed/core/anfs.yml" ]
+
+  # a re-run keeps the link, quietly
+  run "$ANFS" setup --base --sources "$DIR"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"warn"* ]]
+  [ "$(readlink "$SOURCES/core")" = "$DIR/core" ]
+}
+
+@test "--base rerun: a higher layer's link (rws/anfs's anfs.env, installed) is left; exit 0 (anfs-d7ro)" {
+  run "$ANFS" setup --base --sources "$DIR"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  mkdir -p "$SOURCES/rws/packages/anfs/home/.config/anfs" "$HOME/.local/state/ppm/installed/rws"
+  echo "version: 0.1.0" > "$SOURCES/rws/packages/anfs/package.yml"
+  echo "# rws" > "$SOURCES/rws/packages/anfs/home/.config/anfs/anfs.env"
+  ln -sfn "../../.local/share/anfs/sources/rws/packages/anfs/home/.config/anfs/anfs.env" "$HOME/.config/anfs/anfs.env"
+  printf 'version: 0.1.0\nfiles:\n  - .config/anfs/anfs.env\n' > "$HOME/.local/state/ppm/installed/rws/anfs.yml"
+  local before
+  before=$(readlink "$HOME/.config/anfs/anfs.env")
+  run "$ANFS" setup --base --sources "$DIR"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" != *"conflicts"* ]]
+  [ "$(readlink "$HOME/.config/anfs/anfs.env")" = "$before" ]
+  [ "$(cat "$HOME/.config/anfs/anfs.env")" = "# rws" ]
+}
+
+@test "--sources: ANFS_SETUP_SOURCES, a relative DIR made absolute" {
+  cd "$BATS_TEST_TMPDIR"
+  ANFS_SETUP_SOURCES=src run "$ANFS" setup --base
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(readlink "$SOURCES/core")" = "$DIR/core" ]
+}
+
+@test "--sources: not a directory stops before anything is done" {
+  run "$ANFS" setup --base --sources "$BATS_TEST_TMPDIR/nowhere"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"--sources: $BATS_TEST_TMPDIR/nowhere is not a directory"* ]]
+  [ ! -e "$SOURCES" ]
+}
+
+@test "--sources: a source already there is left; a warning when it is not DIR's" {
+  mkdir -p "$SOURCES/core/packages"
+  run "$ANFS" setup --base --sources "$DIR"
+  [[ "$output" == *"/.local/share/anfs/sources/core is already there; not linking $DIR/core"* ]]
+  [ ! -L "$SOURCES/core" ]
+}
+
+@test "without --sources: core is cloned from anfs's repo; a pre-release follows the default branch" {
+  run "$ANFS" setup --base
+  [ "$status" -ne 0 ]   # the git stub fails the clone
+  grep -q "^git clone -q https://github.com/anfs-io/system.git $SOURCES/core" "$BATS_TEST_TMPDIR/calls"
+  [ ! -e "$SOURCES/core" ]
+}
+
+@test "--dev: ~/.local/bin/{anfs,ppm} are core's checkout's, ANFS_LIB its distro/lib/anfs" {
+  run "$ANFS" setup --base --dev --sources "$DIR"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(readlink "$HOME/.local/bin/anfs")" = "$SOURCES/core/distro/bin/anfs" ]
+  [ "$(readlink "$HOME/.local/bin/ppm")" = "$SOURCES/core/distro/bin/ppm" ]
+  grep -qx "ANFS_LIB=$SOURCES/core/distro/lib/anfs" "$HOME/.config/anfs/anfs.local.env"
+  run env PATH="$HOME/.local/bin:$PATH" anfs --version
+  [ "$status" -eq 0 ]
+  [[ "$output" == "anfs "* ]]
+}
+
+# setup.sh's functions, in this shell, with the installed anfs's commands stubbed (STUBS/bin)
+setup_fns() {
+  source "$REPO/distro/lib/anfs/paths.sh"
+  source "$REPO/distro/lib/anfs/log.sh"
+  source "$REPO/distro/lib/anfs/version.sh"
+  source "$REPO/distro/lib/anfs/setup.sh"
+  ANFS_DISTRO_BIN="$BATS_TEST_TMPDIR/stubs/bin"
+  mkdir -p "$ANFS_DISTRO_BIN"
+}
+stub() {  # stub <cmd> <body>
+  printf '#!/bin/bash\n%s\n' "$2" > "$ANFS_DISTRO_BIN/$1"
+  chmod +x "$ANFS_DISTRO_BIN/$1"
+}
+
+@test "_setup_link_sources: every source the lists name that DIR has; others, and DIR's unlisted, are not" {
+  mkdir -p "$DIR/stack" "$DIR/anfs-dev"
+  setup_fns
+  stub anfs '[ "$*" = "src list --json" ] || exit 9; echo "[{\"source\":\"stack\"},{\"source\":\"lgat\"},{\"source\":\"core\"}]"'
+  ANFS_SETUP_SOURCES="$DIR"
+  _setup_link_sources
+  [ "$(readlink "$SOURCES/stack")" = "$DIR/stack" ]
+  [ "$(readlink "$SOURCES/core")" = "$DIR/core" ]
+  [ ! -e "$SOURCES/lgat" ] && [ ! -e "$SOURCES/anfs-dev" ]
+  # without --sources it does nothing, and asks nothing
+  rm -f "$SOURCES/stack"
+  stub anfs 'exit 9'
+  ANFS_SETUP_SOURCES=""
+  _setup_link_sources
+  [ ! -e "$SOURCES/stack" ]
+}
+
+@test "_setup_core_ref: a release follows its tag, a pre-release and --dev the default branch" {
+  setup_fns
+  mkdir -p "$BATS_TEST_TMPDIR/stubs/lib/anfs"
+  echo 0.52.0 > "$BATS_TEST_TMPDIR/stubs/lib/anfs/VERSION"
+  _setup_core_ref
+  [ "$REPLY" = v0.52.0 ]
+  ANFS_SETUP_DEV=true _setup_core_ref
+  [ -z "$REPLY" ]
+  echo 0.52.0-dev.3 > "$BATS_TEST_TMPDIR/stubs/lib/anfs/VERSION"
+  _setup_core_ref
+  [ -z "$REPLY" ]
+}
+
+@test "_setup_repo: a repo with no anfs package says what your user.yml is, a link or a plain file" {
+  setup_fns
+  stub anfs '[ "$1 $2" = "src __own" ] && echo plain'
+  stub ppm "echo \"ppm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
+  mkdir -p "$HOME/.config/anfs" "$SOURCES/plain" "$SOURCES/rws/packages/anfs/home/.config/anfs"
+  echo 'sources: {}' > "$SOURCES/rws/packages/anfs/home/.config/anfs/user.yml"
+  ln -s "$SOURCES/rws/packages/anfs/home/.config/anfs/user.yml" "$HOME/.config/anfs/user.yml"
+  run _setup_repo git@example.com:o/plain
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"git@example.com:o/plain has no anfs package"* ]]
+  [[ "$output" == *"stays a link"* ]]
+  rm "$HOME/.config/anfs/user.yml"
+  echo 'sources: {}' > "$HOME/.config/anfs/user.yml"
+  run _setup_repo git@example.com:o/plain
+  [[ "$output" == *"stays a plain file"* ]]
+  [ ! -e "$BATS_TEST_TMPDIR/calls" ]
+}
+
+@test "_setup_toolkit: anfs install system's 77 (sudo nobody here can give) is setup's 77, said; no extra package tried (anfs-d29d)" {
+  setup_fns
+  stub anfs 'echo "anfs: installing core/system needs sudo (said above)" >&2; exit 77'
+  stub ppm "echo \"ppm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
+  run _setup_toolkit stack/extra
+  [ "$status" -eq 77 ] || { echo "$status: $output"; return 1; }
+  [[ "$output" == *"needs sudo"* ]]
+  [[ "$output" == *"run anfs setup again"* ]]
+  [ ! -e "$BATS_TEST_TMPDIR/calls" ]
+  # any other failure is the same as before: the run stops with it
+  stub anfs 'exit 3'
+  run _setup_toolkit
+  [ "$status" -eq 3 ]
+}

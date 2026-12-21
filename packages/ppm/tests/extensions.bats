@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# ppm's own libraries and its extensions (core AGENTS.md, "Linking"): lib/ppm is core/ppm's, one
-# directory link; another package extends ppm in lib/ppm.d/<package>/, one directory link of its
+# ppm's own libraries and its extensions (core AGENTS.md, "Linking"): lib/ppm is the installed
+# anfs's, beside its lib/anfs; another package extends ppm in lib/ppm.d/<package>/, one directory link of its
 # own, sourced after ppm's libraries at startup and again right after the install that links it.
 # The real ppm in a temp $HOME (every XDG_* and ppm's homes under it), its libraries linked from
 # this clone, one local source (t); PATH is stubs (brew, which does nothing) and links to yq and
@@ -14,13 +14,12 @@ load ../../anfs/tests/not
 
 setup() {
   PKGS="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  PPM="$PKGS/ppm/home/.local/bin/ppm"
+  PPM="$PKGS/../distro/bin/ppm"
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" \
     "$HOME/.local/state/ppm/installed" "$T/bin"
-  ln -s "$PKGS/anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
-  ln -s "$PKGS/ppm/home/.local/lib/ppm" "$HOME/.local/lib/ppm"
+  export ANFS_LIB="$(cd "$PKGS/../distro/lib/anfs" && pwd)"
   ln -s "$(command -v yq)" "$T/bin/yq"
   ln -s "$(command -v bash)" "$T/bin/bash"
   printf '#!/bin/sh\nexit 0\n' > "$T/bin/brew"
@@ -47,7 +46,7 @@ SH
 
 # ppm in a clean environment: HOME the temp one, no XDG_* or *_HOME from the caller
 ppm() {
-  env -i HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
+  env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
     ANFS_LOG=off ANFS_EVENTS=off "$PPM" "$@" </dev/null
 }
 
@@ -107,26 +106,4 @@ ppm() {
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = x ]
   [[ "$output" != *stray* && "$output" != *sub* ]]
-}
-
-@test "core/ppm installs lib/ppm as one directory link, relative, into its source" {
-  # core/ppm from a copy of this clone's package, its lib/ppm first linked absolute (as by hand)
-  cp -R "$PKGS/ppm" "$SRC/packages/ppm"
-  rm "$HOME/.local/lib/ppm"
-  ln -s "$SRC/packages/ppm/home/.local/lib/ppm" "$HOME/.local/lib/ppm"
-  run ppm install t/ppm
-  [ "$status" -eq 0 ]
-  [ -L "$HOME/.local/lib/ppm" ]
-  [[ "$(readlink "$HOME/.local/lib/ppm")" != /* ]]
-  [ "$(cd -P "$HOME/.local/lib/ppm" && pwd -P)" = "$SRC/packages/ppm/home/.local/lib/ppm" ]
-  # the tracker has the one link, no file inside it
-  [ "$(yq '.files[]' "$HOME/.local/state/ppm/installed/t/ppm.yml" | grep '^\.local/lib/ppm')" = .local/lib/ppm ]
-  not test -e "$HOME/.local/lib/ppm.d"
-  # a real directory there (the old per-file layout) is in the way
-  rm "$HOME/.local/lib/ppm"
-  mkdir "$HOME/.local/lib/ppm"
-  ln -s "$PKGS/ppm/home/.local/lib/ppm/"*.sh "$HOME/.local/lib/ppm/"
-  run ppm install t/ppm
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"conflict"* || "$output" == *"in the way"* ]]
 }

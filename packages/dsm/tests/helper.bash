@@ -3,7 +3,7 @@
 # Every test runs the package's scripts linked into a HOME in the per-test temp directory, as ppm
 # links them (~/.local/bin/dsm, ~/.local/lib/dsm), with every XDG_* directory inside it, so
 # nothing reaches the real ~/.config/dsm or its caches. anfs's libraries are this checkout's
-# (../anfs/home/.local/lib/anfs), else ANFS_TEST_LIB's, else the installed ones, linked in. PATH is the stubs', bash's, git's, yq's and jq's directories and the system's. Git
+# (../../distro/lib/anfs), else ANFS_TEST_LIB's, else the installed ones, linked in. PATH is the stubs', bash's, git's, yq's and jq's directories and the system's. Git
 # repositories are made in the test (repo, worktree); none has a remote but the one a test adds.
 
 # not <command> [args...]: succeeds when the command fails. A bare `! command` fails a test only as
@@ -14,7 +14,7 @@ _DSM_REAL_HOME="${_DSM_REAL_HOME:-$HOME}"
 
 dsm_setup() {
   PKG=$(cd -P "$BATS_TEST_DIRNAME/.." && pwd -P)
-  local lib="${ANFS_TEST_LIB:-$PKG/../anfs/home/.local/lib/anfs}"
+  local lib="${ANFS_TEST_LIB:-$PKG/../../distro/lib/anfs}"
   [[ -f "$lib/bash.sh" ]] || lib="$HOME/.local/lib/anfs"
   [[ -f "$lib/bash.sh" && -f "$lib/table.sh" ]] || skip "anfs's libraries are not installed at $lib"
   lib=$(cd -P "$lib" && pwd -P)
@@ -37,7 +37,7 @@ dsm_setup() {
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
   export GIT_CONFIG_NOSYSTEM=1
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin"
-  ln -s "$lib" "$HOME/.local/lib/anfs"
+  export ANFS_LIB="$(cd "$lib" && pwd)"
   ln -s "$PKG/home/.local/lib/dsm" "$HOME/.local/lib/dsm"
   ln -s "$PKG/home/.local/bin/dsm" "$HOME/.local/bin/dsm"
   DSM="$HOME/.local/bin/dsm"

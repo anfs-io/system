@@ -15,7 +15,7 @@ setup() {
 # the code reads (anfs_tool_read_settings, less the generic exceptions and the file's Internal ones,
 # anfs_tool_internal_settings) and the names a file has a line for (anfs_tool_file_settings).
 # shellcheck source=/dev/null
-source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/tool.sh"
+source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/tool.sh"
 
 # The code of a tool: its command and its libraries
 code_files() {

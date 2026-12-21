@@ -47,9 +47,9 @@ _setup_home() {
   export PATH="$BATS_TEST_DIRNAME/stubs:$PATH"
 
   local lib="$BATS_TEST_DIRNAME/../home/.local/lib/pmm"
-  local anfs="$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs"
+  local anfs="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   # a pmm run as a command finds anfs's libraries under $HOME
-  ln -sfn "$anfs" "$HOME/.local/lib/anfs"
+  export ANFS_LIB="$(cd "$anfs" && pwd)"
   PMM="$BATS_TEST_DIRNAME/../home/.local/bin/pmm"
   # shellcheck source=/dev/null
   source "$anfs/paths.sh"; source "$anfs/log.sh"; source "$anfs/sources.sh"; source "$anfs/resolve.sh"; source "$anfs/iso.sh"; source "$anfs/cli.sh"; source "$anfs/config.sh"; source "$anfs/table.sh"

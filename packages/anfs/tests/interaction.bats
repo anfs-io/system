@@ -10,14 +10,14 @@ unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANF
 
 setup() {
   PKGS="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  LIB="$PKGS/anfs/home/.local/lib/anfs"
+  LIB="$PKGS/../distro/lib/anfs"
   T="$BATS_TEST_TMPDIR"
   mkdir -p "$T/home"
   export HOME=$(cd -P "$T/home" && pwd -P)
   CFG="$HOME/.config"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.local/share/anfs/sources" "$CFG/anfs" "$T/bin"
-  ln -s "$LIB" "$HOME/.local/lib/anfs"
-  ln -s "$PKGS/anfs/home/.local/bin/anfs" "$HOME/.local/bin/anfs"
+  export ANFS_LIB="$(cd "$LIB" && pwd)"
+  ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$PKGS/anfs/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
   : > "$CFG/anfs/user.list"
   # a space with an id under the spaces root, and one without
@@ -37,7 +37,7 @@ t() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
   cd "${CWD:-$HOME}"
-  run --separate-stderr env -i HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" TMPDIR="$T" \
+  run --separate-stderr env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" TMPDIR="$T" \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" \
     XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" WSM_SPACES_HOME="$SPACES" \
     ANFS_LOG=off ANFS_EVENTS=off USER=tester ${vars[@]+"${vars[@]}"} anfs "$@"

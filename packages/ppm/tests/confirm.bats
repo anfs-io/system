@@ -9,12 +9,12 @@ unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANF
 setup() {
   local pkgs
   pkgs="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  PPM="$pkgs/ppm/home/.local/bin/ppm"
+  PPM="$pkgs/../distro/bin/ppm"
   export HOME="$BATS_TEST_TMPDIR/home"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_SOURCES_HOME PPM_STATE_HOME
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$HOME/.local/state/ppm/installed"
-  ln -s "$pkgs/anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
-  ln -s "$pkgs/ppm/home/.local/lib/ppm" "$HOME/.local/lib/ppm"
+  export ANFS_LIB="$(cd "$pkgs/../distro/lib/anfs" && pwd)"
+  ln -s "$pkgs/../distro/lib/ppm" "$HOME/.local/lib/ppm"
   : > "$HOME/.config/anfs/user.list"
   : > "$HOME/.config/anfs/system.list"
   export ANFS_LOG=off

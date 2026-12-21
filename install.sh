@@ -1,71 +1,36 @@
 #!/usr/bin/env bash
 #
-# anfs install script — bootstraps the anfs toolkit (the stack core/system: ppm, pcm, psm, wsm and
-# the anfs command)
+# anfs install script: the dependencies, the anfs formula, then `anfs setup`
 #
 # BOOTSTRAP SET: this runs under whatever bash started it, which on a vanilla Mac is 3.2, before
 # Homebrew's bash exists. It and the libraries it sources (PPM_BOOTSTRAP_LIBS, ANFS_BOOTSTRAP_LIBS)
 # must stay parseable and runnable there. Everything else is written for bash 5.2 (lib/anfs/bash.sh)
 #
 # WHAT THIS SCRIPT DOES:
-#   1. Sources ppm's libraries and anfs's (lib/anfs/platform.sh, link.sh, manifest.sh, files.sh),
-#      so this bootstrap reuses os()/platform(), ppm's brew_* helpers and the way it links instead
-#      of copies: from the checkout it runs from, an existing clone, or a download (curl ... | bash)
+#   1. Sources anfs's and ppm's bootstrap libraries (distro/lib: os()/platform(), the brew_*
+#      helpers, system packages): from the checkout it runs from, or a download (curl ... | bash)
 #   2. Installs Homebrew's prerequisites (Debian: apt, Fedora: dnf packages, including git;
 #      macOS: Xcode Command Line Tools), asking for sudo only when something is missing
 #   3. Installs Homebrew if the machine has none (this user becomes its owner), or uses
 #      the existing installation without writing to it when another user owns it
-#   4. Installs the base tools from Homebrew: yq, mise (and bash on macOS) — ppm cannot parse a
-#      package.yml (yq) until these exist, so they stay an imperative bootstrap. core/ppm also
-#      declares them (brew:) so `ppm upgrade` keeps them current; ppm never records them as its
-#      own, so they are never removed with it. ppm links files itself (lib/anfs/link.sh): no GNU stow
-#   5. Clones anfs to ~/.local/share/anfs/sources/core (git is available now) and links its two
-#      base packages into $HOME as their package.yml says: anfs (the anfs command, the libraries
-#      every tool shares — ~/.local/lib/anfs, one directory link — anfs's settings, anfs.env,
-#      and system.yml) and ppm (the ppm command, its libraries, its settings, ppm.env, and shell
-#      integration).
-#      That is what puts ~/.local/bin/{anfs,ppm} on PATH. Files protected with `ppm file protect`
-#      are left alone.
-#   6. Adds GitHub's published SSH host keys to ~/.ssh/known_hosts
-#   7. Writes nothing into ~/.config but those links (core AGENTS.md, "Where files go"): no
-#      user.yml (`anfs src add` makes it) and no settings file (a machine's own values are yours
-#      to put in ~/.config/<tool>/<tool>.local.env)
-#   8. With --repo: adds your customization repo (highest priority) under its name (--as, else the
-#      alias its own user.yml gives it, else the repo's name; never "user", which is the layer:
-#      an old host's "user" source is renamed to its name) and installs its anfs package, whose
-#      user.yml (a link into the repo) is your source list
-#   9. With --sources DIR: every source it would clone (core, the lists') that DIR has is linked
-#      from DIR/<alias> instead, before anything would clone it; `anfs src update` never pulls a
-#      linked source (a checkout elsewhere: unpushed work, read-only is fine)
-#  10. Runs 'anfs src update', then 'anfs install
-#      system': the stack core/system, the whole toolkit — pcm, psm, wsm and the software they
-#      run on (podman, varlock, node) — tracked like any package and recorded as a stack, so
-#      `anfs implode` can take it all out again. The base starts no background process: the bus,
-#      the dashboard and chorus are the stack `chorus` (anfs install chorus), never installed
-#      here. Then any requested packages
-#  11. Writes nothing into your shell's config (~/.zshrc, ~/.bashrc, ~/.profile: they are yours).
-#      It prints the one optional line that gives a shell Homebrew, ~/.local/bin and the tools'
-#      completion and helpers, eval "$(anfs shell init <shell>)", for you (or your shell's
-#      package, such as stack/zsh or stack/bash: ppm install stack/zsh) to add
+#   4. Installs the base tools from Homebrew: yq, mise (and bash on macOS)
+#   5. Installs anfs itself, the formula: brew install anfs-io/tap/anfs (the anfs command, the
+#      library every tool shares and the package installer, ppm: core's distro/). --tap <path>
+#      taps a local checkout of the tap instead (a test machine's, unpushed work)
+#   6. Runs `anfs setup` (anfs help setup): the source core at the formula's release, its base
+#      packages, your repo (--repo), the other sources, the toolkit (anfs install system), then
+#      any packages named
+#   7. Writes nothing into your shell's config (~/.zshrc, ~/.bashrc, ~/.profile: they are yours).
+#      anfs setup prints the one optional line, eval "$(anfs shell init <shell>)"
 #
-# FILES CREATED:
-#   ~/.local/share/anfs/sources/<alias>/  one clone per source; anfs/ is the toolkit's own repo
-#                                         (with --sources, a link to DIR/<alias> where DIR has it)
-#   ~/.local/bin/{anfs,ppm,pcm,psm,wsm}   the commands (linked)
-#   ~/.local/lib/{anfs,ppm,pcm}/          their libraries; lib/anfs (one link) is what every tool shares
-#   ~/.config/anfs/system.yml             default sources (linked from core/anfs)
-#   ~/.config/anfs/user.yml               with --repo only: your sources (a link into your repo)
-#   ~/.config/anfs/anfs.env               anfs's settings, documented (linked from core/anfs); each
-#                                         tool links its own ~/.config/<tool>/<tool>.env
-#   ~/.local/state/ppm/installed/         what ppm installed
+# FILES CREATED: Homebrew's (the formulas), ~/.local/state/anfs/bootstrap (what this found and
+# added, for anfs implode --all); the rest is anfs setup's (anfs help setup)
 #
 # EXTERNAL FETCHES:
-#   https://github.com/anfs-io/system.git                                  the anfs repo (not
-#                                                                      with --sources DIR/core)
-#   https://raw.githubusercontent.com/anfs-io/system/...                  ppm's libraries and anfs's
-#                                                                      bootstrap set, only when piped
-#                                                                      (no checkout to read)
+#   https://raw.githubusercontent.com/anfs-io/system/...                  the bootstrap libraries,
+#                                                                      only when piped
 #   https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh  only when Homebrew is missing
+#   https://github.com/anfs-io/homebrew-tap                             the tap (not with --tap)
 #
 # SUDO USAGE:
 #   One password prompt to install missing prerequisites or to create the Homebrew prefix, and
@@ -74,48 +39,29 @@
 # SUPPORTED PLATFORMS: macOS, Debian 13 (and derivatives that declare ID_LIKE=debian),
 #                      Fedora (and derivatives that declare ID_LIKE=fedora)
 #
-# OPTIONS:
-#   --repo <url>    your customization repo (see `anfs onboard`), a git URL or a local path, added
-#                   under the alias its own user.yml gives it, else the repo's name (lcuser for
-#                   .../lcuser.git); never "user" (or set ANFS_INSTALL_REPO)
-#   --as <alias>    --repo's alias, whatever its user.yml says (its entry there renamed to it)
-#                   (or set ANFS_INSTALL_AS)
-#   --sources DIR   local checkouts for the sources, one directory per alias (DIR/core, DIR/stack,
-#                   ...): each source it would clone that DIR has is linked from there instead,
-#                   and never pulled; the rest are cloned as usual. For unpushed work: a test
-#                   machine's mounted working trees (or set ANFS_INSTALL_SOURCES)
-#   --script-only   only clone anfs and link the base packages (needs yq: the
-#                   base packages' package.yml says how they are linked)
-#   --skip-deps     skip prerequisites and Homebrew setup (you manage them)
-#   <package...>    packages to install (or set ANFS_INSTALL_PACKAGES; none by default)
+# OPTIONS (the rest go to anfs setup):
+#   --tap <path>    tap anfs-io/tap from a local checkout (or set ANFS_INSTALL_TAP)
+#   --repo <url>    your customization repo (anfs setup --repo; or set ANFS_INSTALL_REPO)
+#   --as <alias>    --repo's alias (anfs setup --as; or set ANFS_INSTALL_AS)
+#   --sources DIR   local checkouts for the sources, one directory per alias (anfs setup
+#                   --sources; or set ANFS_INSTALL_SOURCES)
+#   --skip-deps     skip prerequisites and Homebrew's setup (you manage them)
+#   <package...>    packages to install too (or set ANFS_INSTALL_PACKAGES; none by default)
 #
 # Everything runs from main() on the last line, so a partially downloaded script does nothing.
 #
 set -euo pipefail
 
 RED='\033[0;31m'
-GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 CYAN='\033[0;36m'
+GREEN='\033[0;32m'
 NC='\033[0m'
 
-BIN_DIR=$HOME/.local/bin
-export PATH="$BIN_DIR:$PATH"
-
-XDG_CONFIG_HOME=$HOME/.config
-XDG_DATA_HOME=$HOME/.local/share
-XDG_STATE_HOME=$HOME/.local/state
-
-ANFS_CONFIG_HOME=$XDG_CONFIG_HOME/anfs
-ANFS_SOURCES_HOME=$XDG_DATA_HOME/anfs/sources
-
-ANFS_REPO_URL=https://github.com/anfs-io/system.git
+XDG_STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}
 ANFS_RAW_URL=https://raw.githubusercontent.com/anfs-io/system/refs/heads/main
-ANFS_REPO_DIR=$ANFS_SOURCES_HOME/core
-# The packages linked by hand before ppm can run: anfs (what every tool sources) and ppm itself
-ANFS_BASE_PACKAGES="anfs ppm"
-PPM_LIB_SUBDIR=packages/ppm/home/.local/lib/ppm
-PPM_INSTALLED_DIR=$XDG_STATE_HOME/ppm/installed   # read by file.sh (protected.yml)
+ANFS_TAP=anfs-io/tap
+ANFS_FORMULA=anfs-io/tap/anfs
 
 # What this installer found and what it added, so `anfs implode --all` removes exactly that much
 ANFS_BOOTSTRAP_RECORD=$XDG_STATE_HOME/anfs/bootstrap
@@ -126,70 +72,18 @@ ANFS_TOOL_HOMES=".ssh .local/share/mise .local/state/mise .cache/mise .config/mi
 .cache/aube .cache/sigstore-rust .config/ruby .local/share/containers .config/containers .cache/containers
 .cache/Homebrew .homebrew .local/share .local/state .local/bin .local/lib .local .config .cache"
 
-# ppm's libraries this bootstrap reuses: platform/brew helpers, and how it links (protected files)
-PPM_BOOTSTRAP_LIBS="core.sh platform.sh file.sh installer.sh"
-# and anfs's: the platform, and what ppm's installer.sh links and copies with
-ANFS_LIB_SUBDIR=packages/anfs/home/.local/lib/anfs
-ANFS_BOOTSTRAP_LIBS="platform.sh link.sh manifest.sh files.sh"
+# The bootstrap libraries: anfs's platform, and ppm's brew and system-package helpers
+ANFS_LIB_SUBDIR=distro/lib/anfs
+ANFS_BOOTSTRAP_LIBS="platform.sh"
+PPM_LIB_SUBDIR=distro/lib/ppm
+PPM_BOOTSTRAP_LIBS="core.sh platform.sh"
 
 # This script's own path; empty when piped (curl ... | bash), a file when run from a checkout
-PPM_INSTALLER_PATH="${BASH_SOURCE[0]:-}"
-ANFS_USER_LIST=$ANFS_CONFIG_HOME/user.yml
-
-# From https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
-# (verified against api.github.com/meta); written directly instead of trusting ssh-keyscan
-GITHUB_KNOWN_HOSTS='github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
-github.com ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=
-github.com ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk='
-
+INSTALLER_PATH="${BASH_SOURCE[0]:-}"
 
 info() { echo -e "${CYAN}==>${NC} $*"; }
 warn() { echo -e "${YELLOW}Warning:${NC} $*" >&2; }
 die()  { echo -e "${RED}Error:${NC} $*" >&2; exit 1; }
-
-
-# Clone the anfs repo (which contains the base packages). No linking here — the commands land on
-# PATH when the base packages are linked (stow_base).
-clone_anfs() {
-  mkdir -p "$BIN_DIR" "$ANFS_SOURCES_HOME" "$ANFS_CONFIG_HOME"
-  link_source core
-  if [[ ! -e "$ANFS_REPO_DIR" ]]; then
-    command -v git >/dev/null 2>&1 || die "git is required to clone anfs (drop --skip-deps to install it)"
-    git clone "$ANFS_REPO_URL" "$ANFS_REPO_DIR"
-  fi
-}
-
-
-# --sources DIR: link source <alias> from DIR/<alias> when DIR has it and the source is not there
-# yet. One already there (a re-run, a clone) is left, with a warning when it is not DIR's.
-# `anfs src update` never clones or pulls a linked source (lib/anfs/sources.sh, gitsrc_linked).
-link_source() {
-  local alias="$1" from dest
-  [[ -n "$sources_dir" ]] || return 0
-  from="$sources_dir/$alias"
-  dest="$ANFS_SOURCES_HOME/$alias"
-  [[ -d "$from" ]] || return 0
-  if [[ -e "$dest" || -L "$dest" ]]; then
-    [[ -L "$dest" && "$(readlink "$dest")" == "$from" ]] ||
-      warn "$dest is already there; not linking $from (remove it to use DIR's)"
-    return 0
-  fi
-  mkdir -p "$ANFS_SOURCES_HOME"
-  ln -s "$from" "$dest"
-  info "Linked source $alias: $from"
-}
-
-
-# --sources DIR: link every source the lists name (system.yml, and user.yml once --repo put it
-# there; inactive ones too: they are cloned like the rest) that DIR has, before `anfs src update` (or ppm's automatic update) would clone it
-link_sources() {
-  local alias
-  [[ -n "$sources_dir" ]] || return 0
-  for alias in $(anfs src list --json | yq -p json -o yaml -r '.[].source'); do
-    link_source "$alias"
-  done
-}
-
 
 # Download a URL to a file with curl or wget (a fresh machine may have only one)
 fetch() {
@@ -203,31 +97,16 @@ fetch() {
 }
 
 
-# Source ppm's own libraries so this bootstrap reuses brew_prefix(), brew_owner(), brew_env(),
-# system_pkg_*(), brew_missing(), brew_is_owner() instead of keeping copies here, and anfs's
-# bootstrap set: os() and platform() (platform.sh), and link.sh, manifest.sh and files.sh, which
-# ppm's installer.sh links and copies with. This runs before
-# the clone: the prerequisites it installs are what provide git. The libraries come from, in order:
-#   1. the checkout this script is running from (./install.sh, bash /src/core/install.sh)
-#   2. --sources DIR's core (curl ... | bash -s -- --sources DIR)
-#   3. an existing clone (a re-run)
-#   4. a download from GitHub (curl ... | bash has no checkout)
+# The libraries this bootstrap reuses (os()/platform(), the brew_* helpers, system packages,
+# sudo): from the checkout it runs from, else downloaded (curl ... | bash)
 source_libs() {
   local root="" tmp f
-  [[ -f "$PPM_INSTALLER_PATH" ]] && root="$(cd "$(dirname "$PPM_INSTALLER_PATH")" && pwd)"
-  if [[ -z "$root" || ! -f "$root/$PPM_LIB_SUBDIR/core.sh" ]]; then
-    root="$ANFS_REPO_DIR"
-    [[ -z "$sources_dir" || ! -f "$sources_dir/core/$PPM_LIB_SUBDIR/core.sh" ]] || root="$sources_dir/core"
-  fi
-
-  # installer.sh defines functions named install and remove; install.sh never runs those
-  # commands itself, and child processes (the Homebrew installer) don't inherit them
-  if [[ -f "$root/$PPM_LIB_SUBDIR/core.sh" ]]; then
+  [[ -f "$INSTALLER_PATH" ]] && root="$(cd "$(dirname "$INSTALLER_PATH")" && pwd)"
+  if [[ -n "$root" && -f "$root/$PPM_LIB_SUBDIR/core.sh" ]]; then
     for f in $ANFS_BOOTSTRAP_LIBS; do source "$root/$ANFS_LIB_SUBDIR/$f"; done
     for f in $PPM_BOOTSTRAP_LIBS; do source "$root/$PPM_LIB_SUBDIR/$f"; done
     return
   fi
-
   tmp=$(mktemp -d)
   mkdir -p "$tmp/anfs" "$tmp/ppm"
   for f in $ANFS_BOOTSTRAP_LIBS; do
@@ -385,147 +264,51 @@ setup_brew() {
 }
 
 
-# Add GitHub's host keys unless known_hosts already has an entry for github.com
-setup_known_hosts() {
-  local file="$HOME/.ssh/known_hosts"
-  mkdir -p "$HOME/.ssh"
-  chmod 700 "$HOME/.ssh"
-
-  if [[ -f "$file" ]]; then
-    if command -v ssh-keygen >/dev/null 2>&1; then
-      # -F also matches hashed entries
-      ssh-keygen -F github.com -f "$file" >/dev/null 2>&1 && return 0
-    elif grep -q '^github\.com ' "$file"; then
-      return 0
-    fi
-    # Don't join our first line onto a last line without a newline
-    [[ -s "$file" && -n "$(tail -c1 "$file")" ]] && echo >> "$file"
-  fi
-
-  echo "$GITHUB_KNOWN_HOSTS" >> "$file"
-  chmod 600 "$file"
-  # The exact lines, so implode --all can take back what was added and nothing else
-  mkdir -p "$(dirname "$ANFS_BOOTSTRAP_RECORD")"
-  echo "$GITHUB_KNOWN_HOSTS" > "$(dirname "$ANFS_BOOTSTRAP_RECORD")/known_hosts"
-  bootstrap_set known_hosts added
-}
-
-
-# Link the base packages, anfs and ppm, into $HOME: this is what puts ~/.local/bin/{anfs,ppm} on
-# PATH and ~/.local/lib/{anfs,ppm} in place, so `anfs` and `ppm` become runnable. Idempotent. Uses
-# ppm's own stow_package (their package.yml's links:, lib/anfs/link.sh), seeded with the files
-# `ppm file protect` detached, so
-# a re-run leaves protected files alone exactly as `ppm install` does. The plan keeps what is
-# already linked and replaces a dangling link into the sources (a file that moved out of a
-# package). A live link of the same path of an installed layer of the package (ppm's tracker holds
-# it: your repo's anfs, whose anfs.env is linked over core's) is that layer's and left, so a rerun
-# after --repo is idempotent (anfs-d7ro). Any other live link into another package stops the run
-# as a conflict, as do plain files: the bootstrap never force-removes.
-stow_base() {
-  local pkg dir
-  local force=false   # read by stow_package
-  # where stow_package records the directories it makes (ppm_dirs_made), as ppm's own runs do
-  local PPM_STATE_HOME="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}"
-  for pkg in $ANFS_BASE_PACKAGES; do
-    dir="$ANFS_REPO_DIR/packages/$pkg"
-    _reset_skip_file
-    PPM_CURRENT_PACKAGE="core/$pkg" stow_package "$dir"
-  done
-}
-
-
-# --repo: your customization repo (see `anfs onboard`), a git URL or a local path, registered at
-# the top of your list (highest priority) under its name (`anfs src __own`): --as, else the alias
-# its own user.yml gives it (the entry naming its URL or origin, GitHub's ssh and https forms
-# alike, or its path), else the repo's name, with a warning when its list names none. There is no
-# `user` alias (anfs-xyil): an old host's `user` source (old install.sh's) is renamed to its name
-# first, records and links with it (anfs src rename), in one line. Its anfs package is a layer of
-# core/anfs; installing it with -f replaces the user.yml `anfs src add` wrote with the repo's copy,
-# which lists the repo itself under that same alias, and puts its anfs.env (if it ships one) over
-# the default.
-install_repo() {
-  local alias pkg_dir
-  alias=$(anfs src __own "$repo_url" ${repo_as:+"$repo_as"}) || die "could not add $repo_url as your repo"
-  pkg_dir="$ANFS_SOURCES_HOME/$alias/packages/anfs"
-
-  if [[ ! -d "$pkg_dir" ]]; then
-    if [[ -L "$ANFS_USER_LIST" ]]; then
-      warn "$repo_url has no anfs package; ~/.config/anfs/user.yml stays a link (to $(readlink "$ANFS_USER_LIST"))"
+# The formula: tapped (a local checkout with --tap), installed, recorded
+install_anfs() {
+  local tap="$1"
+  command -v brew >/dev/null 2>&1 || die "Homebrew is needed to install anfs (drop --skip-deps)"
+  if [[ -n "$tap" ]]; then
+    [[ -d "$tap" ]] || die "--tap: $tap is not a directory"
+    tap="$(cd "$tap" && pwd)"
+    if brew tap | grep -qx "$ANFS_TAP"; then
+      [[ "$(git -C "$(brew --repository "$ANFS_TAP")" remote get-url origin 2>/dev/null)" == "$tap" ]] ||
+        die "$ANFS_TAP is tapped already from elsewhere: brew untap $ANFS_TAP, then run this again"
     else
-      warn "$repo_url has no anfs package; ~/.config/anfs/user.yml stays a plain file"
+      info "Tapping $ANFS_TAP from $tap"
+      brew tap "$ANFS_TAP" "$tap" </dev/null
+      bootstrap_add taps "$ANFS_TAP"
     fi
+  fi
+  if brew list --formula "$ANFS_FORMULA" >/dev/null 2>&1; then
+    info "anfs is installed: $(brew list --versions "$ANFS_FORMULA")"
     return 0
   fi
-
-  ppm install -f "$alias/anfs"
-
-  if [[ -e "$pkg_dir/home/.config/anfs/user.yml" && ! -L "$ANFS_USER_LIST" ]]; then
-    warn "$ANFS_USER_LIST is not a link into your repo; edits there won't be saved in it"
-  fi
-}
-
-
-# The user's login shell, by name (bash, zsh, ...): from the account record, which is what the
-# next login starts, then $SHELL. Empty when neither says (a container with no passwd entry).
-login_shell() {
-  local user shell=""
-  user=$(id -un)
-  if [[ "$(os)" == "macos" ]]; then
-    shell=$(dscl . -read "/Users/$user" UserShell 2>/dev/null | awk '{print $2}') || true
-  elif command -v getent >/dev/null 2>&1; then
-    shell=$(getent passwd "$user" 2>/dev/null | cut -d: -f7) || true
-  fi
-  [[ -n "$shell" ]] || shell="${SHELL:-}"
-  echo "${shell##*/}"
-}
-
-
-install_packages() {
-  # The toolkit is the stack core/system: ppm, pcm, psm, wsm and the software they run on, each
-  # tracked by ppm (re-linking the base packages) and recorded by anfs, so implode reverses it
-  # 77: a step needs sudo and nobody here can give it (no terminal, no SUDO_ASKPASS); the tool said
-  # what. Passed on as 77, so a remote caller knows to have it done and run this again (anfs-d29d)
-  local rc=0
-  anfs install system -y || rc=$?
-  if (( rc == 77 )); then
-    warn "the toolkit needs sudo for a step (said above): once an admin has done it, or in a terminal, run install.sh again"
-    exit 77
-  fi
-  (( rc == 0 )) || exit "$rc"
-  # What an old host left, as an upgrade clears it (ppm upgrade's first step; anfs-k1hm): the
-  # packages no source has any more, the skill directories from before psm. A line each
-  ppm __tidy || warn "clearing what the old install left failed: run ppm upgrade"
-  local pkg
-  for pkg in "$@"; do
-    ppm install "$pkg"
-  done
+  brew_is_owner || die "Homebrew is owned by $(brew_owner); ask them to run: brew install $ANFS_FORMULA"
+  info "Installing anfs ($ANFS_FORMULA)"
+  brew install "$ANFS_FORMULA" </dev/null
+  bootstrap_add formulas anfs
 }
 
 
 main() {
-  local skip_deps=false script_only=false shell
-  repo_url="${ANFS_INSTALL_REPO:-}"
-  repo_as="${ANFS_INSTALL_AS:-}"
-  sources_dir="${ANFS_INSTALL_SOURCES:-}"
-  local packages=()
+  local skip_deps=false tap="${ANFS_INSTALL_TAP:-}" anfs
+  local -a setup=() packages=()
+  [[ -z "${ANFS_INSTALL_REPO:-}" ]] || setup+=(--repo "$ANFS_INSTALL_REPO")
+  [[ -z "${ANFS_INSTALL_AS:-}" ]] || setup+=(--as "$ANFS_INSTALL_AS")
+  [[ -z "${ANFS_INSTALL_SOURCES:-}" ]] || setup+=(--sources "$ANFS_INSTALL_SOURCES")
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --skip-deps) skip_deps=true ;;
-      --script-only) script_only=true ;;
-      --repo)
-        [[ $# -ge 2 ]] || die "--repo requires a URL"
-        repo_url="$2"
+      --tap)
+        [[ $# -ge 2 ]] || die "--tap requires a path"
+        tap="$2"
         shift
         ;;
-      --as)
-        [[ $# -ge 2 ]] || die "--as requires an alias"
-        repo_as="$2"
-        shift
-        ;;
-      --sources)
-        [[ $# -ge 2 ]] || die "--sources requires a directory"
-        sources_dir="$2"
+      --repo|--as|--sources)
+        [[ $# -ge 2 ]] || die "$1 requires a value"
+        setup+=("$1" "$2")
         shift
         ;;
       -*) die "Unknown option: $1" ;;
@@ -533,39 +316,24 @@ main() {
     esac
     shift
   done
-  [[ -z "$repo_as" || -n "$repo_url" ]] || die "--as names --repo's alias: give --repo too"
+  if [[ ${#packages[@]} -eq 0 && -n "${ANFS_INSTALL_PACKAGES:-}" ]]; then
+    read -ra packages <<< "$ANFS_INSTALL_PACKAGES"
+  fi
 
   echo -e "${CYAN}"
-  cat << "EOF"
+  cat << "BANNER"
     _    _   _ _____ ____
    / \  | \ | |  ___/ ___|
   / _ \ |  \| | |_  \___ \
  / ___ \| |\  |  _|  ___) |
 /_/   \_\_| \_|_|   |____/
 
-EOF
+BANNER
   echo -e "Agent Native Full Stack${NC}"
 
   [[ "$(id -u)" -ne 0 ]] || die "Run as your normal user, not root (Homebrew refuses to run as root)"
-  if [[ -n "$sources_dir" ]]; then
-    [[ -d "$sources_dir" ]] || die "--sources: $sources_dir is not a directory"
-    sources_dir="$(cd "$sources_dir" && pwd)"
-  fi
-
   source_libs
-
-  if $script_only; then
-    clone_anfs
-    brew_env   # put an existing Homebrew (hence yq) on PATH if there is one
-    stow_base
-    exit 0
-  fi
-
   [[ "$(platform)" != "unsupported" ]] || die "Unsupported platform. Supported: macOS, Debian 13, Fedora"
-
-  if [[ ${#packages[@]} -eq 0 && -n "${ANFS_INSTALL_PACKAGES:-}" ]]; then
-    read -ra packages <<< "$ANFS_INSTALL_PACKAGES"
-  fi
 
   record_existing_homes
   if $skip_deps; then
@@ -573,27 +341,14 @@ EOF
   else
     setup_prereqs
     setup_brew
-    command -v yq >/dev/null 2>&1 ||
-      die "ppm needs yq on PATH after setup; check the Homebrew install above"
+    command -v yq >/dev/null 2>&1 || die "anfs needs yq on PATH after setup; check the Homebrew install above"
   fi
+  install_anfs "$tap"
+  hash -r
+  anfs=$(command -v anfs) || die "anfs is installed but not on PATH (brew --prefix: $(brew --prefix))"
 
-  clone_anfs   # after the prerequisites: they are what provide git
-  stow_base
-  setup_known_hosts
-  link_sources   # before anything that may clone them: --repo's ppm install updates stale ones
-  if [[ -n "$repo_url" ]]; then
-    install_repo
-    link_sources   # the repo's user.yml may name more
-  fi
-  anfs src update || warn "anfs src update skipped or failed for one or more sources"
-  install_packages ${packages[@]+"${packages[@]}"}
-
+  "$anfs" setup ${setup[@]+"${setup[@]}"} ${packages[@]+"${packages[@]}"} </dev/null
   echo -e "\n${GREEN}Installation complete!${NC}"
-  shell=$(login_shell)
-  case "$shell" in zsh|bash) ;; *) shell="<zsh|bash>" ;; esac
-  echo "Your shell's config is yours: nothing was written into it. For Homebrew, ~/.local/bin and the"
-  echo "tools' completion and helpers in a new shell, add (optional) to your shell's rc:"
-  echo -e "  ${CYAN}eval \"\$(\$HOME/.local/bin/anfs shell init $shell)\"${NC}"
 }
 
 main "$@"

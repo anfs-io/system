@@ -12,13 +12,13 @@ setup() {
   local pkgs
   pkgs="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   PKGS="$pkgs"
-  PPM="$pkgs/ppm/home/.local/bin/ppm"
+  PPM="$pkgs/../distro/bin/ppm"
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" \
     "$HOME/.local/state/ppm/installed" "$T/bin"
-  ln -s "$pkgs/anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
-  ln -s "$pkgs/ppm/home/.local/lib/ppm" "$HOME/.local/lib/ppm"
+  export ANFS_LIB="$(cd "$pkgs/../distro/lib/anfs" && pwd)"
+  ln -s "$pkgs/../distro/lib/ppm" "$HOME/.local/lib/ppm"
   ln -s "$(command -v yq)" "$T/bin/yq"
   ln -s "$(command -v bash)" "$T/bin/bash"
   printf '#!/bin/sh\nexit 0\n' > "$T/bin/brew"
@@ -41,7 +41,7 @@ pkg() {
 
 # ppm in a clean environment (no ANFS_WORK, ANFS_EVENTS_SPOOL or ANFS_EVENTS from the caller)
 ppm() {
-  env -i HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
+  env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
     ANFS_LOG=off ANFS_ACTOR=shell:t "$PPM" "$@" </dev/null
 }
 
@@ -127,19 +127,20 @@ io.anfs.package.installed t/hello package=hello source=t version=2.0.0 from=" ]
 }
 
 @test "ANFS_EVENTS=off, or events.sh not there: installs and removes, and emits nothing" {
-  run env -i HOME="$HOME" PATH="$T/bin:/usr/bin:/bin" USER=tester TMPDIR="$T" ANFS_LOG=off ANFS_EVENTS=off \
+  run env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin" USER=tester TMPDIR="$T" ANFS_LOG=off ANFS_EVENTS=off \
     "$PPM" install t/hello </dev/null
   [ "$status" -eq 0 ]
   [ ! -e "$LOG" ]
   ppm remove -y t/hello >/dev/null
   rm -rf "$HOME/.local/state/anfs/events"
   # lib/anfs without events.sh
-  rm "$HOME/.local/lib/anfs"
-  mkdir "$HOME/.local/lib/anfs"
-  local f
-  for f in "$PKGS"/anfs/home/.local/lib/anfs/*; do
-    [[ "${f##*/}" == events.sh ]] || ln -s "$f" "$HOME/.local/lib/anfs/${f##*/}"
+  local f alt="$T/alt/lib"
+  mkdir -p "$alt/anfs"
+  for f in "$PKGS"/../distro/lib/anfs/*; do
+    [[ "${f##*/}" == events.sh ]] || ln -s "$f" "$alt/anfs/${f##*/}"
   done
+  ln -s "$(cd "$PKGS/../distro/lib/ppm" && pwd)" "$alt/ppm"
+  export ANFS_LIB="$alt/anfs"
   run ppm install t/hello
   [ "$status" -eq 0 ]
   [ -L "$HOME/.config/hello/conf" ]

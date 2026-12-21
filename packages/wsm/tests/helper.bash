@@ -15,7 +15,7 @@ _WSM_REAL_HOME="${_WSM_REAL_HOME:-$HOME}"
 wsm_guard() {
   local tmp out d
   tmp=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
-  out=$(bash -c 'source "$HOME/.local/lib/anfs/paths.sh"; anfs_tool_paths() { :; }
+  out=$(bash -c 'source "$ANFS_LIB/paths.sh"; anfs_tool_paths() { :; }
     printf "%s\n" "$ANFS_STATE_HOME" "$ANFS_CONFIG_HOME" "$ANFS_DATA_HOME" "$ANFS_CACHE_HOME" "$ANFS_SOURCES_HOME" \
       "${WSM_STATE_HOME:-$XDG_STATE_HOME/wsm}" "$XDG_STATE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" \
       "${XDG_RUNTIME_DIR:-}" "${ANFSD_STATE_HOME:-$XDG_STATE_HOME/anfsd}"') || { echo "wsm_guard: paths.sh failed" >&2; return 1; }
@@ -58,7 +58,7 @@ wsm_setup() {
   WSM_STATE="$XDG_STATE_HOME/wsm"
   # anfs's libraries, where wsm looks for them
   mkdir -p "$HOME/.local/lib"
-  ln -s "$(cd "$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs" && pwd)" "$HOME/.local/lib/anfs"
+  export ANFS_LIB="$(cd "$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd)" && pwd)"
   wsm_guard || return 1
   cd "$HOME" || return 1
 }

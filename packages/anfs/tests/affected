@@ -8,10 +8,11 @@
 #   packages/<p>/tests/*.bash               the files that load it, and the smoke set
 #   packages/<p>/tests/** (fixtures, stubs) the package's files, those that name <p>/tests/, smoke
 #   packages/<p>/package.yml, version only  nothing (the pre-commit hook's bump)
-#   lib/anfs/<lib>.sh, one every tool loads everything (bash, paths, work, log, cli, table,
-#                                           callbacks, sources, repo)
-#   lib/anfs/<lib>.sh, another              the tests of the tools that load it (the libraries
+#   distro/lib/anfs/<lib>.sh, one every   everything (bash, paths, work, log, cli, table,
+#   tool loads                              callbacks, sources, repo)
+#   distro/lib/anfs/<lib>.sh, another             the tests of the tools that load it (the libraries
 #                                           that load it, followed), the files that source it, smoke
+#   distro/bin/<t>, distro/lib/<t>/**       the tool <t>'s tests (anfs, ppm: the installed anfs's own)
 #   packages/<p>/** (the rest)              the tool's tests: its own (for anfs, whose directory
 #                                           also holds the libraries' suites: those that run anfs),
 #                                           the files that run one of its commands or name the
@@ -27,7 +28,7 @@
 # set.
 set -euo pipefail
 # the bash floor, from this tree
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../home/.local/lib/anfs/bash.sh"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../distro/lib/anfs/bash.sh"
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
@@ -43,7 +44,7 @@ done
 base="${1:-main}"
 cd "$repo"
 
-LIB=packages/anfs/home/.local/lib/anfs
+LIB=distro/lib/anfs
 UNIVERSAL=" bash paths work log cli table callbacks sources repo "
 SMOKE=()
 for f in system cd stacks settings rpc work isolation registry; do
@@ -60,7 +61,7 @@ while read -r file tok; do
   [[ -z "${LOADS["$file $tok"]:-}" ]] || continue
   LOADS["$file $tok"]=1
   LOADERS[$tok]+=" $file "
-done < <(git ls-files -co --exclude-standard -- packages | grep -v '\.md$' | while IFS= read -r p; do
+done < <(git ls-files -co --exclude-standard -- packages distro | grep -v '\.md$' | while IFS= read -r p; do
     [[ -f "$p" ]] && printf '%s\n' "$p"; done | tr '\n' '\0' | xargs -0 awk '
   FNR == 1 { pend = 0 }
   {
@@ -135,6 +136,8 @@ cmd_re() {
 tool_tests() {
   local p="$1" names=() n alt="" b
   while IFS= read -r b; do names+=("${b##*/}"); done < <(git ls-files -co --exclude-standard -- "packages/$p/home/.local/bin/*" 2>/dev/null)
+  # the installed anfs's own commands are distro/bin's (core/anfs, core/ppm: their packages)
+  [[ ! -f "distro/bin/$p" ]] || names+=("$p")
   [[ "$p" == anfs ]] || printf '%s\n' "${ALL[@]}" | grep "^packages/$p/tests/" || true
   if (( ${#names[@]} )); then
     for n in "${names[@]}"; do
@@ -241,6 +244,7 @@ for p in ${changed[@]+"${changed[@]}"}; do
           case "$f" in
             "$LIB"/*.sh) ;;
             packages/*/tests/*) seen=(); mapfile -t -O "${#got[@]}" got < <(bats_of "$f") ;;
+            distro/bin/*|distro/lib/*/*) pk="${f#distro/*/}"; tools+=("${pk%%/*}") ;;
             packages/*) pk="${f#packages/}"; tools+=("${pk%%/*}")
                         b="${f%/*}"; mapfile -t -O "${#got[@]}" got < <(tests_naming "${b##*/}/${f##*/}") ;;
           esac
@@ -251,6 +255,11 @@ for p in ${changed[@]+"${changed[@]}"}; do
       ls=$(printf '%s ' "${libs[@]}")
       choose "$p: the library ${ls% } (loaded by: ${tools[*]:-no tool})" \
         ${got[@]+"${got[@]}"} ;;
+    distro/bin/*|distro/lib/*/*)
+      pk="${p#distro/*/}"; pk="${pk%%/*}"
+      mapfile -t got < <(tool_tests "$pk"; tests_naming "$p")
+      if (( ${#got[@]} )); then choose "$p: the tool $pk" "${got[@]}"
+      else everything "$p" "no test file for $pk"; fi ;;
     packages/*/*)
       pk="${p#packages/}"; pk="${pk%%/*}"
       b="${p%/*}"

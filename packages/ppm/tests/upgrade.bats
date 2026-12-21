@@ -16,9 +16,9 @@ unset ANFS_VERBOSE ANFS_QUIET ANFS_RUN_LOG HOMEBREW_NO_AUTO_UPDATE
 teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
 
 setup() {
-  local lib="$BATS_TEST_DIRNAME/../home/.local/lib/ppm"
-  local anfs="$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs"
-  PPM_BIN="$BATS_TEST_DIRNAME/../home/.local/bin/ppm"
+  local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
+  local anfs="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
+  PPM_BIN="$BATS_TEST_DIRNAME/../../../distro/bin/ppm"
 
   mkdir -p "$BATS_TEST_TMPDIR/home"
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
@@ -531,8 +531,8 @@ HOOK
 
 @test "the command: its help fits 80 columns, and it is in the bare help" {
   mkdir -p "$HOME/.local/lib"
-  ln -s "$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
-  ln -s "$BATS_TEST_DIRNAME/../home/.local/lib/ppm" "$HOME/.local/lib/ppm"
+  export ANFS_LIB="$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd)"
+  ln -s "$BATS_TEST_DIRNAME/../../../distro/lib/ppm" "$HOME/.local/lib/ppm"
   run env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME -u ANFS_SOURCES_HOME \
     COLUMNS=80 "$PPM_BIN" upgrade -h
   [ "$status" -eq 0 ]

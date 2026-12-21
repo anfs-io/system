@@ -10,7 +10,7 @@ setup_file() {
 }
 
 PCM_PKG="$BATS_TEST_DIRNAME/.."
-ANFS_LIB="${ANFS_LIB:-$PCM_PKG/../anfs/home/.local/lib/anfs}"
+ANFS_LIB="${ANFS_LIB:-$PCM_PKG/../../distro/lib/anfs}"
 
 pcm_setup() {
   T="$BATS_TEST_TMPDIR"

@@ -9,8 +9,8 @@ unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANF
 load ../../anfs/tests/not  # not <command>: tests/not.bash
 
 setup() {
-  local lib="$BATS_TEST_DIRNAME/../home/.local/lib/ppm"
-  local anfs="$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs"
+  local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
+  local anfs="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   local bin="$BATS_TEST_TMPDIR/bin" s
   mkdir -p "$BATS_TEST_TMPDIR/home" "$bin" "$BATS_TEST_TMPDIR/shells"
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
@@ -39,7 +39,7 @@ EOF
   chmod +x "$bin"/*
   PATH="$bin:$PATH"
   source "$anfs/log.sh"
-  source "$BATS_TEST_DIRNAME/../home/.local/lib/ppm/core.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/ppm/core.sh"
   source "$anfs/platform.sh"
   source "$lib/platform.sh"
   os() { echo macos; }

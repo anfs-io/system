@@ -7,7 +7,7 @@
 load not
 
 setup() {
-  local lib="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
+  local lib="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   # shellcheck source=/dev/null
   export ANFS_LOG=off
   CLI_TOOL=tool

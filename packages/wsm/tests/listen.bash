@@ -67,7 +67,7 @@ a_round() { local n; n=$(ticks); until_ 5 _round_done $(( n + 2 )) "${1:-1}"; }
 emit() {
   local -a vars=(ANFS_ACTOR=claude:91be03aa)
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  env "${vars[@]}" bash -c 'source "$HOME/.local/lib/anfs/paths.sh"; source "$ANFS_LIB_DIR/log.sh"
+  env "${vars[@]}" bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"
     source "$ANFS_LIB_DIR/events.sh"; anfs_publish --at "$1" "${@:2}"' _ "$SP" "$@"
 }
 month() { TZ=UTC printf '%(%Y-%m)T' -1; }

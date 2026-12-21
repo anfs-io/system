@@ -5,6 +5,7 @@
 # Run: bats packages/anfs/tests/rpc.bats
 
 load not
+load distro
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -13,14 +14,14 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
-  LIB="$REPO/packages/anfs/home/.local/lib/anfs"
+  LIB="$REPO/distro/lib/anfs"
   export HOME="$BATS_TEST_TMPDIR/home"
   BIN="$HOME/.local/bin"
   ANFS="$BIN/anfs"
   local tools="$BATS_TEST_TMPDIR/tools" t
   mkdir -p "$HOME/.local/lib" "$BIN" "$HOME/.config/anfs" "$tools"
-  ln -s "$LIB" "$HOME/.local/lib/anfs"
-  ln -s "$REPO/packages/anfs/home/.local/bin/anfs" "$ANFS"
+  export ANFS_LIB="$(cd "$LIB" && pwd)"
+  ln -s "$REPO/distro/bin/anfs" "$ANFS"
   for t in bash yq; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_JSON ANFS_STATE_HOME
@@ -72,6 +73,7 @@ cmd_validate() { anfs_info "No services to validate"; anfs_next "anfs src list";
 cli_dispatch "\$@"
 SH
   chmod +x "$BIN/ppm"
+  stub_distro
 }
 
 teardown() {
@@ -296,7 +298,7 @@ EOF
   chmod +x "$stub"
   # under rpc there is no terminal, whatever the parent has
   ANFS_RPC=1 run bash -c 'ppm_fail() { echo "ERROR: $*" >&2; }; source "$1"; _system_sudo "pkg"; echo after' _ \
-    "$REPO/packages/ppm/home/.local/lib/ppm/platform.sh" </dev/null
+    "$REPO/distro/lib/ppm/platform.sh" </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" == *"needs sudo: run it in a terminal, or set SUDO_ASKPASS"* ]]
   [[ "$output" != *after* ]]

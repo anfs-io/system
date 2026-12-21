@@ -27,7 +27,7 @@
 # output.
 set -euo pipefail
 # the bash floor, from this tree (mapfile and the rest need 5)
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../home/.local/lib/anfs/bash.sh"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../distro/lib/anfs/bash.sh"
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
@@ -116,7 +116,7 @@ mapfile -t files < <(for f in "${files[@]}"; do
 # One full run at a time on the host: a second waits for the first (a dead holder's lock is broken)
 lock="${XDG_CACHE_HOME:-$HOME/.cache}/anfs/tests.lock" locked=0
 if (( full )); then
-  source "$here/../home/.local/lib/anfs/files.sh"
+  source "$here/../../../distro/lib/anfs/files.sh"
   mkdir -p "${lock%/*}" 2>/dev/null || true
   said=0
   until anfs_lock "$lock" 10; do

@@ -111,7 +111,7 @@ EOF
   local lp=$!
   sleep 1.5
   # not in the space's set: does not wake; deploy.done does, the batch after a second
-  ANFS_ACTOR=shell:other bash -c 'source "$HOME/.local/lib/anfs/bash.sh"; for l in paths log files events; do source "$HOME/.local/lib/anfs/$l.sh"; done
+  ANFS_ACTOR=shell:other bash -c 'source "$ANFS_LIB/bash.sh"; for l in paths log files events; do source "$ANFS_LIB/$l.sh"; done
     anfs_publish report.filed r-1 title=no; anfs_publish deploy.done d-1'
   local rc=0
   wait "$lp" || rc=$?
@@ -198,7 +198,7 @@ EOF
 
 # lease.sh's anfs_space_enabled <space id>: what every harness's adapter asks
 enabled() {
-  bash -c 'source "$HOME/.local/lib/anfs/bash.sh"; for l in paths log files events lease; do source "$HOME/.local/lib/anfs/$l.sh"; done
+  bash -c 'source "$ANFS_LIB/bash.sh"; for l in paths log files events lease; do source "$ANFS_LIB/$l.sh"; done
     anfs_space_enabled "$1"; echo "$?:$REPLY"' _ "$@"
 }
 

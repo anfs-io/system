@@ -13,9 +13,9 @@ unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANF
 unset ANFS_VERBOSE ANFS_QUIET ANFS_RUN_LOG HOMEBREW_NO_AUTO_UPDATE ANFS_JSON ANFS_TABLE
 
 setup() {
-  local lib="$BATS_TEST_DIRNAME/../home/.local/lib/ppm"
-  local anfs="$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs"
-  PPM_BIN="$BATS_TEST_DIRNAME/../home/.local/bin/ppm"
+  local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
+  local anfs="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
+  PPM_BIN="$BATS_TEST_DIRNAME/../../../distro/bin/ppm"
 
   mkdir -p "$BATS_TEST_TMPDIR/home"
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
@@ -322,8 +322,8 @@ other 2.0 2.0"
 
 @test "the command: ppm software -h and ppm software list -h fit 80 columns; bin/ppm declares the same table" {
   mkdir -p "$HOME/.local/lib"
-  ln -s "$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
-  ln -s "$BATS_TEST_DIRNAME/../home/.local/lib/ppm" "$HOME/.local/lib/ppm"
+  export ANFS_LIB="$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd)"
+  ln -s "$BATS_TEST_DIRNAME/../../../distro/lib/ppm" "$HOME/.local/lib/ppm"
   local w
   run env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME -u ANFS_SOURCES_HOME \
     COLUMNS=80 "$PPM_BIN" software -h

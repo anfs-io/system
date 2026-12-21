@@ -18,9 +18,9 @@ setup() {
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFSD_BIN ANFS_ACTOR ANFS_AS ANFS_RUN ANFS_RPC AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
   export ANFS_LOG=off ANFS_EVENTS=off ANFS_TABLE=tsv USER=t STUB="$T/stub"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.config/anfsd" "$STUB" "$T/sys"
-  ln -s "$REPO/packages/anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
+  export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
   mkdir -p "$HOME/.local/lib/anfs.d" && ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
-  ln -s "$REPO/packages/anfs/home/.local/bin/anfs" "$HOME/.local/bin/anfs"
+  ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-inbox" "$HOME/.local/bin/anfs-inbox"
   ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
   : > "$HOME/.config/anfs/system.list"

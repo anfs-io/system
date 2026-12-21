@@ -16,7 +16,7 @@ setup() {
   export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   mkdir -p "$XDG_CONFIG_HOME/anfs" "$XDG_DATA_HOME/anfs/sources" "$XDG_CACHE_HOME" "$T/repo"
   # shellcheck source=/dev/null
-  source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/sources.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/sources.sh"
   GITSRC_TOOL=anfs
   GITSRC_USER_LIST="$XDG_CONFIG_HOME/anfs/user.yml"
   GITSRC_SYSTEM_LIST="$XDG_CONFIG_HOME/anfs/system.yml"
@@ -85,7 +85,7 @@ changed() { diff "$T/orig.yml" "$T/repo/user.yml" | grep '^[<>]' || true; }
 }
 
 @test "rename's list step: the key alone changes; back again is byte-identical" {
-  source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/rename.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/rename.sh"
   _rn_item() { :; }; _rn_disp() { echo "$1"; }
   RN_DRY=false RN_LIST=rename; export RN_OLD=lgat RN_NEW=lgat2
   _rn_step_list

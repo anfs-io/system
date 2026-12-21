@@ -8,7 +8,7 @@
 load not  # not <command>: tests/not.bash
 
 setup() {
-  LIB="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
+  LIB="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   mkdir -p "$BATS_TEST_TMPDIR/home"
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
@@ -160,10 +160,10 @@ PCM_HEALTH_TIMEOUT no" ]
 
 @test "the encapsulation: with only anfs's files, anfs_tool_paths pcm sets no PCM_* setting" {
   # what core/anfs ships, as installed; core/pcm is not, so ~/.config/pcm has nothing
-  cp "$LIB/../../../.config/anfs/anfs.env" "$XDG_CONFIG_HOME/anfs/anfs.env"
+  cp "$LIB/../../../packages/anfs/home/.config/anfs/anfs.env" "$XDG_CONFIG_HOME/anfs/anfs.env"
   rmdir "$XDG_CONFIG_HOME/pcm"
   # a clean environment: a job's run exports PMM_SOCK_DIR and PMM_SSH_PORT_BASE
-  run env -i HOME="$HOME" PATH="$PATH" "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"' _ "$LIB" \
+  run env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$PATH" "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"' _ "$LIB" \
     'anfs_tool_paths pcm; anfs_tool_paths pmm; compgen -e | grep -E "^(PCM|PMM)_" | grep -vE "_(CONFIG|DATA|STATE|CACHE)_HOME$" || echo none; echo "$ANFS_UPDATE_CACHE_DURATION"'
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "none" ]

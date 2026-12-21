@@ -16,8 +16,8 @@ setup() {
   mkdir -p "$HOME"
   export ANFS_LOG=off
   # shellcheck source=/dev/null
-  source "$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs/platform.sh"
-  source "$BATS_TEST_DIRNAME/../home/.local/lib/ppm/core.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/platform.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/ppm/core.sh"
   F="$HOME/.ssh/config"
 }
 

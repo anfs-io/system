@@ -10,10 +10,10 @@ unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANF
 
 setup() {
   # shellcheck source=/dev/null
-  source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/sources.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/sources.sh"
   # src list is a table, declared as anfs declares it, and running
-  source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/table.sh"
-  source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/cli.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/table.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/cli.sh"
   cli_cmd "src list" "The sources" --table "$GITSRC_LIST_TABLE"
   CLI_COMMAND="src list"
   unset ANFS_JSON ANFS_TABLE
@@ -131,7 +131,7 @@ entries() {
 
 @test "sources.sh loads repo.sh from where it really lives, through a link" {
   local lib
-  lib=$(cd "$BATS_TEST_DIRNAME/../home/.local/lib/anfs" && pwd)
+  lib=$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd)
   mkdir -p "$T/linked"
   ln -s "$lib/sources.sh" "$T/linked/sources.sh"
   run bash -c 'source "$1"; declare -F anfs_repo_clone' _ "$T/linked/sources.sh"
@@ -334,7 +334,7 @@ entries() {
   printf '%s  a\n%s  b\n' "$a" "$b" > "$GITSRC_USER_LIST"
   # anfs_publish as anfs has it (events.sh), into a temp STATE
   ANFS_STATE_HOME="$T/state" HOME="$T/home"
-  source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/events.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/events.sh"
   ANFS_EVENTS_HOME="$T/state/events" ANFS_ACTOR=shell:t
   gitsrc_update >/dev/null
   ev() { cat "$T/state/events/host/"*.jsonl 2>/dev/null | yq -p json -oy -r '[.type, .subject, .data.from, .data.to] | join(" ")'; }
@@ -422,7 +422,7 @@ entries() {
   [[ "$output" == *"Added source: $T/mine (mine)"*"Linked: $T/mine (mine)"* ]]
   [ "$(readlink "$T/repos/mine")" = "$T/mine" ]
   # a relative path is listed absolute; the alias as given
-  run bash -c 'cd "$1/sub" && source "$2" && GITSRC_USER_LIST=$1/config/user.yml GITSRC_REPOS_DIR=$1/repos gitsrc_add rel/ there' _ "$T" "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/sources.sh"
+  run bash -c 'cd "$1/sub" && source "$2" && GITSRC_USER_LIST=$1/config/user.yml GITSRC_REPOS_DIR=$1/repos gitsrc_add rel/ there' _ "$T" "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/sources.sh"
   [ "$status" -eq 0 ]
   entries "$GITSRC_USER_LIST" | grep -qxF "there $T/sub/rel true"
   [ "$(readlink "$T/repos/there")" = "$T/sub/rel" ]
@@ -467,12 +467,12 @@ entries() {
   [[ "$output" == "tool: src add needs a git URL"* ]]
   run gitsrc_remove
   [ "$status" -eq 64 ]
-  source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/log.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/log.sh"
   ANFS_LOG=off CLI_TOOL=anfs
   run gitsrc_add file:///x/one.git local
   [ "$status" -eq 64 ]
   [[ "$output" == "anfs: 'local' is reserved"* ]]
-  not grep -nE "(echo|printf)[^#]*[\"']Error[: ]" "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/sources.sh" "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/resolve.sh"
+  not grep -nE "(echo|printf)[^#]*[\"']Error[: ]" "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/sources.sh" "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/resolve.sh"
 }
 
 @test "provides: the GITSRC_DIRS a source has, shown by list" {

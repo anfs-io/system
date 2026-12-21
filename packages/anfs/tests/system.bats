@@ -5,6 +5,7 @@
 # Run: bats packages/anfs/tests/system.bats
 
 load not
+load distro
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -14,14 +15,14 @@ bats_require_minimum_version 1.5.0
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   local tools="$BATS_TEST_TMPDIR/tools" t
-  ANFS="$REPO/packages/anfs/home/.local/bin/anfs"
+  ANFS="$REPO/distro/bin/anfs"
   export HOME="$BATS_TEST_TMPDIR/home"
   ST="$HOME/stub"
   SOURCES="$HOME/.local/share/anfs/sources"
   RECORDS="$HOME/.local/state/anfs/stacks"
   LOG="$ST/log"
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/anfs" "$ST" "$tools" "$SOURCES"
-  ln -s "$REPO/packages/anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
+  export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
   for t in bash yq; do ln -s "$(command -v "$t")" "$tools/$t"; done
   # implode unloads the toolkit API's listener: never the real launchctl or systemctl
   for t in launchctl systemctl; do printf '#!/bin/sh\necho "%s $*" >> "%s/svc.calls"\n' "$t" "$BATS_TEST_TMPDIR" > "$tools/$t"; chmod +x "$tools/$t"; done
@@ -41,6 +42,7 @@ containers: [core/db]'
   stack lgat web <<<'packages: [stack/nginx]'
 
   for t in ppm psm wsm pcm; do stub "$t"; done
+  stub_distro
 }
 
 stack() {
@@ -131,7 +133,7 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   [[ "$output" != *NATS* && "$output" != *nats* ]]
   run "$ANFS" bus status
   [ "$status" -eq 64 ]
-  [ ! -e "$REPO/packages/anfs/home/.local/lib/anfs/bus.sh" ]
+  [ ! -e "$REPO/distro/lib/anfs/bus.sh" ]
   # they are core/anfsd's, found once it is installed (the chorus stack)
   ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-bus" "$HOME/.local/bin/anfs-bus"
   run "$ANFS" --help
@@ -143,22 +145,22 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   [ "$output" = ppm ]
 }
 
-@test "install.sh: the last step is anfs install system, then the extra packages" {
-  local fn="$BATS_TEST_TMPDIR/fn.sh"
-  sed -n '/^install_packages() {/,/^}/p' "$REPO/install.sh" > "$fn"
-  anfs() { echo "anfs $*" >> "$LOG"; }
-  ppm() { echo "ppm $*" >> "$LOG"; }
-  source "$fn"
-  install_packages stack/ruby stack/git
+@test "anfs setup: the last step is anfs install system, then the extra packages" {
+  local stub="$BATS_TEST_TMPDIR/distro-bin"
+  mkdir -p "$stub"
+  for t in anfs ppm; do printf '#!/bin/sh\necho "%s $*" >> "%s"\n' "$t" "$LOG" > "$stub/$t"; chmod +x "$stub/$t"; done
+  run bash -c 'source "$1/distro/lib/anfs/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/setup.sh"
+    ANFS_DISTRO_BIN="$2"; _setup_toolkit stack/ruby stack/git' _ "$REPO" "$stub"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   run cat "$LOG"
   [ "${lines[0]}" = "anfs install system -y" ]
-  [ "${lines[1]}" = "ppm install stack/ruby" ]
-  [ "${lines[2]}" = "ppm install stack/git" ]
-  [ "${#lines[@]}" -eq 3 ]
-  # and main ends with it: nothing installs after install_packages
-  run bash -c "sed -n '/^main() {/,/^}/p' '$REPO/install.sh' | grep -E '^  [a-z_]+( |$)' | grep -v '^  echo\|^  local\|^  if\|^  fi' | tail -n 1"
-  [[ "$output" == *install_packages* ]]
-  not grep -q 'ppm install core/anfs' "$REPO/install.sh"
+  [ "${lines[1]}" = "ppm __tidy" ]
+  [ "${lines[2]}" = "ppm install -y stack/ruby" ]
+  [ "${lines[3]}" = "ppm install -y stack/git" ]
+  [ "${#lines[@]}" -eq 4 ]
+  # and anfs_setup ends with it: nothing installs after the toolkit
+  run bash -c "sed -n '/^anfs_setup() {/,/^}/p' '$REPO/distro/lib/anfs/setup.sh' | grep -n '_setup_toolkit\|install'"
+  [[ "${lines[-1]}" == *_setup_toolkit* ]]
 }
 
 @test "implode: the other stacks first (last installed first), then the tools, system, ppm" {

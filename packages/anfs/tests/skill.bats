@@ -8,7 +8,7 @@ unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANF
 load not  # not <command>: tests/not.bash
 
 setup() {
-  LIB="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
+  LIB="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   T="$BATS_TEST_TMPDIR"
   export HOME="$T/home"
   export XDG_STATE_HOME="$HOME/.local/state" ANFS_LOG=off

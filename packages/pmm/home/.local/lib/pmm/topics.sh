@@ -338,7 +338,7 @@ provision/*
   50-toolkit.anfs      installs the anfs toolkit as the image's user. YAML:
                        sources: pushed (the guest clones them; the default) |
                        host (this machine's clones are copied in and
-                       install.sh --sources links them) | [lgat] (host,
+                       anfs setup --sources links them) | [lgat] (host,
                        with these user sources) | {pushed: [lgat]},
                        repo: <url> (host: or a host source's alias),
                        packages: [...], installer: <url>. The guest gets

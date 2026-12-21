@@ -4,7 +4,7 @@
 # Run: bats packages/anfs/tests/link.bats
 
 setup() {
-  LIB="$BATS_TEST_DIRNAME/../home/.local/lib/anfs/link.sh"
+  LIB="$BATS_TEST_DIRNAME/../../../distro/lib/anfs/link.sh"
   # canonical, so what the tests compare is what the library computes (macOS: /var is /private/var)
   T=$(mkdir -p "$BATS_TEST_TMPDIR/home" && cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   export ANFS_SOURCES_HOME="$T/.local/share/anfs/sources"

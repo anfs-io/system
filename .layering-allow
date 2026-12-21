@@ -29,45 +29,43 @@ images/debian-13-netinst/image.yml:cim anfs-6g8un # code or its comments
 images/debian-13-netinst/image.yml:ventoy anfs-6g8un # code or its comments
 images/fedora-44-netinst/image.yml:cim anfs-6g8un # code or its comments
 images/fedora-44-netinst/image.yml:ventoy anfs-6g8un # code or its comments
-install.sh:chorus anfs-6g8un # code or its comments
-install.sh:ssh-key anfs-6g8un # code or its comments
 packages/anfs/home/.config/anfs/anfs.env:ventoy anfs-6g8un # code or its comments
 packages/anfs/home/.config/sh/10-lib/anfs-events.sh:fnox anfs-6g8un # code or its comments
 packages/anfs/home/.config/sh/10-lib/anfs-shell.sh:fnox anfs-6g8un # code or its comments
 packages/anfs/home/.config/zsh/20-tools/anfs.zsh:cim anfs-6g8un # code or its comments
 packages/anfs/home/.local/bin/anfs-work:claude anfs-6g8un # code or its comments
-packages/anfs/home/.local/bin/anfs:chorus anfs-6g8un # code or its comments
-packages/anfs/home/.local/bin/anfs:tsm anfs-6g8un # code or its comments
+distro/bin/anfs:chorus anfs-6g8un # code or its comments
+distro/bin/anfs:tsm anfs-6g8un # code or its comments
 packages/anfs/home/.local/bin/iso:ventoy anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/callbacks.sh:ovm anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/cli.sh:cim anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/config.sh:claude anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/events.sh:chorus anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/events.sh:claude anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/events.sh:claudecode anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/events.sh:ovm anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/iso.sh:ventoy anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/lease.sh:claude anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/lease.sh:firstmate anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/lease.sh:herdr anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/mask.sh:tsm anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/onboard.sh:bitwarden anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/onboard.sh:vsm anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/paths.sh:rpi-imager anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/paths.sh:tsm anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/pins.sh:ovm anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/pins.sh:ventoy anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/skill.sh:antigravity anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/skill.sh:claude anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/skill.sh:claude-code anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/skill.sh:hermes anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/skill.sh:opencode anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/skill.sh:pi anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/sources.sh:solana anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/stacks.sh:1password anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/stacks.sh:chorus anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/tool.sh:bitwarden anfs-6g8un # code or its comments
-packages/anfs/home/.local/lib/anfs/tool.sh:cim anfs-6g8un # code or its comments
+distro/lib/anfs/callbacks.sh:ovm anfs-6g8un # code or its comments
+distro/lib/anfs/cli.sh:cim anfs-6g8un # code or its comments
+distro/lib/anfs/config.sh:claude anfs-6g8un # code or its comments
+distro/lib/anfs/events.sh:chorus anfs-6g8un # code or its comments
+distro/lib/anfs/events.sh:claude anfs-6g8un # code or its comments
+distro/lib/anfs/events.sh:claudecode anfs-6g8un # code or its comments
+distro/lib/anfs/events.sh:ovm anfs-6g8un # code or its comments
+distro/lib/anfs/iso.sh:ventoy anfs-6g8un # code or its comments
+distro/lib/anfs/lease.sh:claude anfs-6g8un # code or its comments
+distro/lib/anfs/lease.sh:firstmate anfs-6g8un # code or its comments
+distro/lib/anfs/lease.sh:herdr anfs-6g8un # code or its comments
+distro/lib/anfs/mask.sh:tsm anfs-6g8un # code or its comments
+distro/lib/anfs/onboard.sh:bitwarden anfs-6g8un # code or its comments
+distro/lib/anfs/onboard.sh:vsm anfs-6g8un # code or its comments
+distro/lib/anfs/paths.sh:rpi-imager anfs-6g8un # code or its comments
+distro/lib/anfs/paths.sh:tsm anfs-6g8un # code or its comments
+distro/lib/anfs/pins.sh:ovm anfs-6g8un # code or its comments
+distro/lib/anfs/pins.sh:ventoy anfs-6g8un # code or its comments
+distro/lib/anfs/skill.sh:antigravity anfs-6g8un # code or its comments
+distro/lib/anfs/skill.sh:claude anfs-6g8un # code or its comments
+distro/lib/anfs/skill.sh:claude-code anfs-6g8un # code or its comments
+distro/lib/anfs/skill.sh:hermes anfs-6g8un # code or its comments
+distro/lib/anfs/skill.sh:opencode anfs-6g8un # code or its comments
+distro/lib/anfs/skill.sh:pi anfs-6g8un # code or its comments
+distro/lib/anfs/sources.sh:solana anfs-6g8un # code or its comments
+distro/lib/anfs/stacks.sh:1password anfs-6g8un # code or its comments
+distro/lib/anfs/stacks.sh:chorus anfs-6g8un # code or its comments
+distro/lib/anfs/tool.sh:bitwarden anfs-6g8un # code or its comments
+distro/lib/anfs/tool.sh:cim anfs-6g8un # code or its comments
 packages/anfs/tests/anfs-work.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/callbacks.bats:obsidian anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/conf.bats:rpi-imager anfs-6g8un # tests: a harness or stack name as sample data or env isolation
@@ -154,13 +152,13 @@ packages/pmm/tests/media.bats:ventoy anfs-6g8un # tests: a harness or stack name
 packages/pmm/tests/network.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/pmm/tests/provision.bats:solana anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/pmm/tests/sources.bats:solana anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/ppm/home/.local/bin/ppm:herdr anfs-6g8un # code or its comments
-packages/ppm/home/.local/bin/ppm:vsm anfs-6g8un # code or its comments
-packages/ppm/home/.local/lib/ppm/packages.sh:1password anfs-6g8un # code or its comments
-packages/ppm/home/.local/lib/ppm/packages.sh:fnox anfs-6g8un # code or its comments
-packages/ppm/home/.local/lib/ppm/packages.sh:vsm anfs-6g8un # code or its comments
-packages/ppm/home/.local/lib/ppm/software.sh:herdr anfs-6g8un # code or its comments
-packages/ppm/home/.local/lib/ppm/upgrade.sh:1password anfs-6g8un # code or its comments
+distro/bin/ppm:herdr anfs-6g8un # code or its comments
+distro/bin/ppm:vsm anfs-6g8un # code or its comments
+distro/lib/ppm/packages.sh:1password anfs-6g8un # code or its comments
+distro/lib/ppm/packages.sh:fnox anfs-6g8un # code or its comments
+distro/lib/ppm/packages.sh:vsm anfs-6g8un # code or its comments
+distro/lib/ppm/software.sh:herdr anfs-6g8un # code or its comments
+distro/lib/ppm/upgrade.sh:1password anfs-6g8un # code or its comments
 packages/ppm/tests/callbacks.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/ppm/tests/callbacks.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/ppm/tests/categories.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation

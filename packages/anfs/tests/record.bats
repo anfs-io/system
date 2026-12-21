@@ -5,7 +5,7 @@
 unset ANFS_RECORD_HELD
 
 setup() {
-  LIBDIR="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
+  LIBDIR="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   T="$BATS_TEST_TMPDIR"
   # shellcheck source=/dev/null
   source "$LIBDIR/files.sh"

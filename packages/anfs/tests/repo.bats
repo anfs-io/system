@@ -7,7 +7,7 @@ load not
 
 setup() {
   # shellcheck source=/dev/null
-  source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/repo.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/repo.sh"
   T="$BATS_TEST_TMPDIR"
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   export GIT_CONFIG_GLOBAL=/dev/null

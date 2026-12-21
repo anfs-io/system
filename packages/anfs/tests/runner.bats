@@ -22,10 +22,11 @@ setup() {
   export HOME="$T/home" XDG_CACHE_HOME="$T/cache" XDG_STATE_HOME="$T/state"
   unset ANFS_TESTS_PMM_PCM
   REPO="$T/repo"
-  mkdir -p "$HOME" "$REPO/packages/anfs/tests" "$REPO/packages/anfs/home/.local/lib" "$REPO/packages/a/tests" \
+  mkdir -p "$HOME" "$REPO/packages/anfs/tests" "$REPO/packages/a/tests" \
     "$REPO/packages/b/tests"
   cp "$SRC/packages/anfs/tests/all" "$SRC/packages/anfs/tests/affected" "$REPO/packages/anfs/tests/"
-  ln -s "$SRC/packages/anfs/home/.local/lib/anfs" "$REPO/packages/anfs/home/.local/lib/anfs"
+  mkdir -p "$REPO/distro/lib"
+  ln -s "$SRC/distro/lib/anfs" "$REPO/distro/lib/anfs"
   # sizes: x the largest, then y, then z
   printf '%3000s\n' > "$REPO/packages/a/tests/x.bats"
   printf '%2000s\n' > "$REPO/packages/a/tests/y.bats"

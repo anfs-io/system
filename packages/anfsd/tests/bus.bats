@@ -20,9 +20,9 @@ setup() {
   export ANFS_LOG=off ANFS_EVENTS=off ANFS_TABLE=tsv STUB="$T/stub"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.config/nats" "$HOME/.config/anfsd" \
     "$STUB/http" "$STUB/launchd" "$T/bin"
-  ln -s "$REPO/packages/anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
+  export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
   mkdir -p "$HOME/.local/lib/anfs.d" && ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
-  ln -s "$REPO/packages/anfs/home/.local/bin/anfs" "$HOME/.local/bin/anfs"
+  ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-bus" "$HOME/.local/bin/anfs-bus"
   ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-inbox" "$HOME/.local/bin/anfs-inbox"
   # pcm installed (its podman row is shown): a stub; "no pcm" takes it away

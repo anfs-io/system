@@ -245,11 +245,11 @@ callback() {
   PATH="$BATS_TEST_TMPDIR/wbin:$PATH" bash -c '
     ppm_fail() { echo "FAIL $*"; return 1; }
     user_message() { :; }
-    source "$1/home/.local/lib/anfs/paths.sh"
-    source "$1/home/.local/lib/anfs/log.sh"
+    source "$1/lib/anfs/paths.sh"
+    source "$1/lib/anfs/log.sh"
     source "$2"
     shift 2
-    wsm_ppm_changed "$@"' - "$BATS_TEST_DIRNAME/../../anfs" "$BATS_TEST_DIRNAME/../install.sh" "$@"
+    wsm_ppm_changed "$@"' - "$BATS_TEST_DIRNAME/../../../distro" "$BATS_TEST_DIRNAME/../install.sh" "$@"
 }
 
 @test "wsm_ppm_changed package.installed: an agent package re-syncs every installed space; another does nothing" {

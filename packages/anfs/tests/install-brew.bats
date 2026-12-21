@@ -30,9 +30,9 @@ SH
 # install.sh's functions and the libraries it loads, in this shell; the platform is Linux, the
 # prefixes are under the test's directory, and sudo is never there
 install_fns() {
-  source "$REPO/packages/anfs/home/.local/lib/anfs/platform.sh"
-  source "$REPO/packages/ppm/home/.local/lib/ppm/core.sh"
-  source "$REPO/packages/ppm/home/.local/lib/ppm/platform.sh"
+  source "$REPO/distro/lib/anfs/platform.sh"
+  source "$REPO/distro/lib/ppm/core.sh"
+  source "$REPO/distro/lib/ppm/platform.sh"
   source <(sed '$d' "$REPO/install.sh")
   platform() { echo debian; }
   os() { echo linux; }

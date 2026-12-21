@@ -36,7 +36,7 @@ vrm_setup() {
   export PATH="$BATS_TEST_TMPDIR/bin:$HOME/.local/bin:$PATH"
   VRM="$HOME/.local/bin/vrm"
   REMOTES="$BATS_TEST_TMPDIR/remotes"
-  RUNNER="$ANFS_PKG/home/.local/lib/anfs/git-hooks"
+  RUNNER="$ANFS_PKG/../../distro/lib/anfs/git-hooks"
 }
 
 vrm() { "$VRM" "$@"; }

@@ -17,7 +17,7 @@ unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANF
 setup() {
   T="$BATS_TEST_TMPDIR"
   PMM_PKG="$(cd "$BATS_TEST_DIRNAME/../../pmm" && pwd)"
-  local anfs="$BATS_TEST_DIRNAME/../home/.local/lib/anfs" lib="$PMM_PKG/home/.local/lib/pmm" f
+  local anfs="$BATS_TEST_DIRNAME/../../../distro/lib/anfs" lib="$PMM_PKG/home/.local/lib/pmm" f
   export HOME="$T/home" ANFS_LOG=off
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"

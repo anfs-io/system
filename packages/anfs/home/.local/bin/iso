@@ -8,13 +8,22 @@
 #   iso ls | pull | rm | path | prune | add | update | show     the store, and what fills it
 #   iso catalog ls | rm | sources                               the catalog
 set -euo pipefail
+# lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
+# <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
+_anfs_lib=${ANFS_LIB:-}
+if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
+  while [ ! -d "${_anfs_lib%/*/*}/lib/anfs" ] && [ -L "$_anfs_lib" ]; do
+    _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
+  done
+  _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
+fi
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh" ] || . "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh"
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
 
 # shellcheck source=/dev/null
-source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"
+source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
-source "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh"
+source "$_anfs_lib/paths.sh"
 for _lib in log.sh sources.sh iso.sh cli.sh table.sh; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_lib"

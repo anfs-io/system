@@ -6,8 +6,8 @@
 # Run: bats packages/ppm/tests/
 
 setup() {
-  local lib="$BATS_TEST_DIRNAME/../home/.local/lib/ppm"
-  local anfs="$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs"
+  local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
+  local anfs="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
 
   T="$BATS_TEST_TMPDIR"
   ANFS_SOURCES_HOME="$T/sources"

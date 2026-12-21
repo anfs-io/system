@@ -1,7 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
+# <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
+_anfs_lib=${ANFS_LIB:-}
+if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
+  while [ ! -d "${_anfs_lib%/*/*}/lib/anfs" ] && [ -L "$_anfs_lib" ]; do
+    _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
+  done
+  _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
+fi
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh" ] || . "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh"
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
 
 # psm installs agent skills at the user scope and records each install. A source's skill
 # (<source>/skills/<name>) is live: its directory is linked into ~/.agents/skills/<name> and each
@@ -9,15 +18,15 @@ set -euo pipefail
 # -g`), wrapped. Who asks is a label the caller passes (--by: anfs install passes its stack's) or
 # the person by hand (`psm add`). The engine is lib/anfs/skill.sh, shared with wsm, over
 # lib/anfs/definition.sh (the definition standard's addresses, links and install record).
-if [[ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh" ]]; then
-  echo "psm: ${ANFS_LIB:-~/.local/lib/anfs} is missing or out of date; run: ppm install -f core/anfs" >&2
+if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
+  echo "psm: ${_anfs_lib:-the anfs library} is missing or out of date; run: ppm install -f core/anfs" >&2
   exit 1
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2
 # shellcheck source=/dev/null
-source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"
+source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
-source "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh"
+source "$_anfs_lib/paths.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/log.sh"
 # shellcheck source=/dev/null

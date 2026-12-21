@@ -1398,7 +1398,7 @@ its SHA256SUMS, core pins anfsd from it): `anfs rpc`'s version and the ui's Abou
 
 ## Git hooks
 
-core ships a thin git hook runner, `~/.local/lib/anfs/git-hooks/` (`run`, and `pre-commit`,
+core ships a thin git hook runner, the installed anfs's `lib/anfs/git-hooks/` (`run`, and `pre-commit`,
 `commit-msg`, `pre-push` links to it); a repo uses it through its own `core.hooksPath`, set by
 `anfs hooks install <repo>` (or `ANFS_HOOKS_REPOS`), never the global one. The runner runs the
 repo's own `.git/hooks/<hook>` first, then every package's piece, `~/.local/lib/anfs.d/<package>/hooks/<hook>`
@@ -1820,13 +1820,19 @@ Every source is cloned once under `~/.local/share/anfs/sources/`:
 ```
 
 This repo (`core/`) contains:
-- `packages/anfs/` — the toolkit's own package: the `anfs` command, the libraries every tool
-  sources (`~/.local/lib/anfs`: paths, sources, resolve), the source list and the toolkit's
-  settings (`~/.config/anfs/{system.yml,anfs.env}`). It depends on what the `anfs` command runs
-  and nothing else (`ppm`); the whole toolkit is the stack `core/system` (`stacks/system/`). Its `tests/` hold the shared-lib bats
-  suites (Testing; the round trips are anfs-dev's).
-- `packages/ppm/` — ppm itself: the `ppm` command, its libraries (`~/.local/lib/ppm`, one link;
-  other packages extend it in `~/.local/lib/ppm.d/<package>/`) and its shell integration (`~/.config/{sh,zsh,bash}/{ppm,mise}.*`)
+- `distro/` — what is packaged, the installed anfs (the `anfs` formula installs it, and only it:
+  `bin/` and `lib/` into Homebrew's prefix, the release in `lib/anfs/VERSION`): `bin/anfs`, the `anfs`
+  command; `lib/anfs/`, the library every tool sources (paths, sources, resolve, link, manifest,
+  ...); `bin/ppm` and `lib/ppm/`, the package installer (`anfs package` runs it). One tree: in a
+  checkout it runs in place ("Where the library is"). Everything else in core is a package below.
+- `packages/anfs/` — what of anfs goes in your home: the source list and the settings
+  (`~/.config/anfs/{system.yml,anfs.env}`), the shell helpers, the git hook pieces, `anfs work`,
+  `anfs hooks` and `iso`. The whole toolkit is the stack `core/system` (`stacks/system/`). Its
+  `tests/` hold the shared-lib and the `anfs` command's bats suites (Testing; the round trips are
+  anfs-dev's).
+- `packages/ppm/` — ppm's settings (`~/.config/ppm/ppm.env`) and shell integration
+  (`~/.config/{sh,zsh,bash}/{ppm,mise}.*`); other packages extend ppm in
+  `~/.local/lib/ppm.d/<package>/`. Its `tests/` are the installer's suites
 - `packages/{pcm,pmm,psm,wsm}` — the other tools, each its own package (deps, hooks, tests)
 - `packages/{podman,varlock,node}` — the software the tools run on, part of the base install;
   `packages/qemu` is pmm's, installed with it
@@ -1881,11 +1887,18 @@ This repo (`core/`) contains:
   `anfs bus status` and retries (1, 2, 5, 10, 30, then 60 s); a missing or unreadable reader file is
   "Bus broken" (core/nats half-installed: `ppm install -r core/nats`), looked for every 60 s. `/events` shows the latest events.
   Each kind's `statuses:` (`lib/anfs/kinds.rb`) is what each status means, the Status column's `?` help: a status a list starts to give needs a meaning there, and the keys table in "Lists and --json" is what its spec holds it to
-- `install.sh` — bootstrap installer for new machines (installs the irreducible prereqs —
-  Homebrew, yq, mise — clones this repo, links the base packages `core/anfs` and `core/ppm`, then
-  `anfs install system -y`, then any extra packages). It writes nothing into the person's shell
-  config (`~/.zshrc`, `~/.bashrc`, `~/.profile` are theirs): it prints the optional line, `eval
-  "$($HOME/.local/bin/anfs shell init <shell>)"`, which gives a new shell Homebrew, `~/.local/bin`
+- `install.sh` — bootstrap installer for new machines: the irreducible prereqs (Homebrew, mise,
+  yq, bash, ...), then the `anfs` formula (`brew install anfs-io/tap/anfs`; `--tap <path>` taps a
+  local copy of the tap first), then `anfs setup`.
+- `anfs setup [--sources <dir>] [--repo <url>] [--as <alias>] [--base] [--dev] [package...]`
+  (`lib/anfs/setup.sh`) — what makes a machine's anfs: clones core into the sources (or links it
+  from `--sources`, as every source there), makes it follow the installed release's tag (a
+  pre-release or `--dev`: the default branch), installs the base packages `core/ppm` and
+  `core/anfs` (`--base` stops there), then the known hosts, `--repo`, `anfs src update`, `anfs
+  install system -y` and the packages named. `--dev` makes the machine run core's checkout
+  (`~/.local/bin/{anfs,ppm}` to its `distro/bin`, `ANFS_LIB` in `anfs.local.env`: "Where the
+  library is"). Neither writes into the person's shell config (`~/.zshrc`, `~/.bashrc`,
+  `~/.profile` are theirs): setup prints the optional line, `eval "$(anfs shell init <shell>)"`, which gives a new shell Homebrew, `~/.local/bin`
   and the snippets (Shell Integration); a shell package (stack's bash and zsh) carries it
 - `docs/` — the consumers' documentation ("Documentation" above); plans and design docs are not here:
   they are in [anfs-io/docs](https://github.com/anfs-io/docs)
@@ -1935,7 +1948,7 @@ person declared.
   - pmm's pid files stay with the record of the run they belong to (`$PMM_STATE_HOME/run/<name>/`),
     guarded by `pid_alive`: moving them would split one record across two places;
   - anfs-dev's old git hooks under `~/.config/git/ppm-hooks`, gone with anfs-dev/dev 0.5.0 (the
-    runner is in `~/.local/lib/anfs/git-hooks`, "Git hooks").
+    runner is the installed anfs's `lib/anfs/git-hooks`, "Git hooks").
 - **How it is held**: a new write into a config directory in review is held to this table. The
   audit of every write (2026-10-22) is `units/config/05-xdg-rule/log.md` in anfs-io/docs; the
   tests are `packages/anfs/tests/xdg.bats` (core's hooks), `pcm-local-env.bats` (the token),
@@ -2094,7 +2107,7 @@ relative, unless an entry says otherwise:
 ```yaml
 platforms: [macos]                 # the whole package (unchanged)
 links:
-  - .local/lib/anfs/               # a directory (a trailing /), as one link
+  - .local/lib/pcm/                # a directory (a trailing /), as one link
   - {path: .ssh/config.d/99-op.conf, platforms: [macos]}     # only on those platforms
   - {path: .config/mise/conf.d/op.toml, platforms: [linux]}
   - {src: ~/Library/Mobile Documents/x/apex, dest: vaults/apex, platforms: [macos]}  # out of the tree
@@ -2721,7 +2734,7 @@ and all):
 - `anfs machine image build debian-13` is `pmm image build debian-13`; `anfs help machine` is
   `pmm help`; `anfs __complete machine ...` is `pmm __complete ...`. They are listed under "Tools"
   in `anfs help`.
-- The tool is `~/.local/bin/<tool>`, as `anfs install` and `anfs src install` run it. One that is not there is
+- The tool is `~/.local/bin/<tool>` (`ppm`: the installed anfs's own, beside `anfs`), as `anfs install` and `anfs src install` run it. One that is not there is
   `pmm is not installed (ppm install core/pmm)`, exit 69.
 - `sh/10-lib/anfs.sh`'s `anfs` function sends each of the five through the tool's own shell function when
   it has one, so `anfs package cd` and the reload after an install work as `ppm`'s do, and `anfs
@@ -3771,13 +3784,15 @@ need not be up; a run is its id or the id's last 8 characters:
 - `~/.local/state/anfs/callbacks/ppm.yml` — packages registered for post-run callbacks (`anfs_callback_register ppm ...`; lib/anfs/callbacks.sh)
 - `~/.local/state/ppm/installed/protected.yml` — files `ppm file protect` detached from ppm; seeded into the installer's skip list so they are never re-linked
 - `~/.local/state/wsm/backup/` — what `wsm install -f` moved aside; wsm's only state (what is installed is read off the links)
-- `~/.local/bin/<tool>` — each stowed from its package (`core/anfs`, `core/ppm`, `core/pcm`, ...)
+- `~/.local/bin/<tool>` — each stowed from its package (`core/pcm`, `core/dsm`, ...); `anfs` and
+  `ppm` are the installed anfs's (Homebrew's `bin`), or on a developer's machine links to the core
+  checkout's `distro/bin` (`anfs setup --dev`)
 - `~/.config/sh/<band>/*.sh`, `~/.config/zsh/<band>/*.zsh`, `~/.config/bash/<band>/*.bash` — package-contributed shell snippets (see Shell Integration). `ppm.sh` and `mise.sh` come from `core/ppm`, `10-lib/anfs.sh`, `10-lib/anfs-events.sh` and `10-lib/anfs-shell.sh` from `core/anfs`
-- `~/.local/lib/anfs/` — what every tool sources (paths, sources, resolve, link, manifest, files,
-  platform, the shell loader): one link into `core/anfs` (`links: [.local/lib/anfs/]`), so a
-  pulled library is there at once; `ANFS_LIB` names another ("Where the library is"). `~/.local/lib/{ppm,pcm,pmm}` are directory links too (Linking: a tool's own library
-  directory is always one link)
-- `~/.local/lib/ppm/*.sh` — ppm's own libraries (one link into `core/ppm`)
+- `lib/anfs/` — what every tool sources (paths, sources, resolve, link, manifest, files,
+  platform, the shell loader) and `lib/ppm/`, ppm's own libraries: the installed anfs's
+  (`<prefix>/lib`, beside its `bin/`), never linked into `~/.local/lib` ("Where the library is").
+  `~/.local/lib/{pcm,pmm}` are directory links (Linking: a tool's own library directory is always
+  one link)
 - `~/.local/lib/ppm.d/<package>/*.sh` — package-contributed ppm extensions, one directory link per package (`stack/ruby`, `anfs-dev/dev`). Extensions add helpers for hooks (e.g. `stack/ruby`'s `install_gem`) or, for now, commands: a function named `cmd_foo`, registered with `cli_cmd`, becomes `ppm foo` (anfs-dev/dev's `ppm user`; new commands are `~/.local/bin/anfs-<name>`, run as `anfs <name>`)
 - `~/.local/lib/wsm.d/<package>/` — harness adapters, executables that wsm never sources: `stack/claude`'s Claude Code adapter (`wsm.d/claude/hook`, run by the hooks that `wsm.d/claude/settings install`, from stack/claude's install.sh, writes into `~/.claude/settings.json`)
 - `~/.cache/ppm/brew_last_update`
@@ -4087,7 +4102,7 @@ it before). It knows nothing about packages or spaces: it links a list of files 
 directory into another, skipping a set, and says who a link points into.
 
 - **A link is per file and relative**, exactly what `stow --no-folding` wrote
-  (`~/.local/bin/ppm -> ../../.local/share/anfs/sources/core/packages/ppm/home/.local/bin/ppm`), so
+  (`~/.local/bin/ppm -> ../../.local/share/anfs/sources/core/distro/bin/ppm`), so
   an install stow made is taken over with no link rewritten, and `stow -D` still undoes one.
   Directories on the way are real; a directory on the way that is a link is followed only when it
   resolves inside the target **and not into the sources** (a directory link: a path through it
@@ -4139,9 +4154,9 @@ directory into another, skipping a set, and says who a link points into.
   and changes nothing: no pull, no brew, no hooks, no links, no tracker. It exits 1 when the
   install would stop. Hooks do not run, so a `pre_install` that moves a file aside (stack/bash's
   `.bashrc`) shows as a conflict.
-- ppm and wsm source `~/.local/lib/anfs/{platform,link,manifest,files}.sh` and nothing else: the
-  directory is one link, so there is no fallback to the clone.
-- **`~/.local/lib/<tool>/` is the tool's own and is always one directory link** (`links: [.local/lib/<tool>/]` in the tool's package.yml), so a library a pull brings is there at once, with no reinstall: `anfs`, `ppm`, `pcm`, `pmm`, stack's `ovm`. No other package puts anything in it.
+- ppm and wsm source lib/anfs's `{platform,link,manifest,files}.sh` from the installed anfs's
+  library and nothing else: there is no fallback to the clone.
+- **`~/.local/lib/<tool>/` is the tool's own and is always one directory link** (`links: [.local/lib/<tool>/]` in the tool's package.yml), so a library a pull brings is there at once, with no reinstall: `pcm`, `pmm`, stack's `ovm` (`anfs` and `ppm` are the installed anfs's, not linked). No other package puts anything in it.
 - **`~/.local/lib/<tool>.d/` is where other packages add to that tool**: a real directory holding one entry per contributing package, a directory named after that package and itself one directory link (`links: [.local/lib/<tool>.d/<package>/]` in the contributor's package.yml). Ownership is the path; every entry updates live. Only a tool that has extensions has one, never an empty `.d`: today `ppm.d`, libraries ppm sources after its own (`anfs_lib_ext ppm`: `stack/ruby`'s `ppm.d/ruby/ruby.sh`, the `install_gem` hook helper; anfs-dev/dev's `ppm.d/dev/{container,user,vm}.sh`), and `wsm.d`, harness adapters: executables that wsm never sources (`stack/claude`'s Claude Code adapter, `wsm.d/claude/{hook,settings}`: stack/claude's install.sh runs `settings install`, which writes the hooks through which Claude Code runs `hook`; the adapter implements wsm's contract, spaces, `wsm lease`, `wsm listen --hook`, the `coordinator:` and `anfs:` that `wsm install` records; it finds core's libraries at `<lib>/anfs` from `<lib>/wsm.d/claude/`; wsm, one script, has no `lib/wsm` beside it). `anfs.d` is anfs's: core/nats's `anfs.d/nats/bus.sh`, and the git hook runner's pieces, `anfs.d/<package>/hooks/<hook>` (core/anfs's, core/vrm's: "Git hooks"); the runner runs them, never sources them. An extension that sources a sibling of its own looks in its own `<tool>.d/<package>/`, never in the tool's directory.
 - Tests: `packages/anfs/tests/link.bats` (the library, under `/bin/bash` too; the stow comparison
   skips without stow), `manifest.bats`, `files.bats`, `packages/ppm/tests/backup.bats`,
@@ -4172,7 +4187,7 @@ name.
   entry, colliding stack records) or none to give stops it (1), with the reasons and `anfs src
   rename user <alias>`, nothing changed. install.sh's reinstall of `<name>/anfs` then drops the
   links the old package had (`anfs.conf`, `user.list`), so `ppm check` names no `user/*`
-  (`packages/anfs/tests/install-user-alias.bats`).
+  (`packages/anfs/tests/setup-user-alias.bats`).
 
 - `anfs onboard` (its `repo` step, `lib/anfs/onboard.sh`) creates it locally: `git init` at `~/.local/share/anfs/sources/<name>` (`--repo-name`, an option only, default this machine's user name; one that cannot be an alias, `user` included, is 64), an `anfs` package holding `user.yml` (listing the repo itself, as a local path), registered at the top of `user.yml`, then `ppm install -f <name>/anfs` swaps the plain `user.yml` for a link into the repo. `--repo url --repo-url <url>` (or `--repo <url>`) does what `install.sh --repo` does; `--repo new` is `local` plus stack/git's `publish` step creating it on GitHub and rewriting its entry's url to it; `--repo skip` leaves it (the row is `skip`). This replaced `ppm customize`.
 - `anfs onboard [--check] [step...]` is the whole walk from a fresh install, and it is extensible: anfs owns only the runner and two steps, `packages` (what the sources offer and is not installed) and `repo`. Every other step belongs to an installed package:
@@ -4223,9 +4238,9 @@ Three levels of ownership for an individual file: ppm owns it (default), *you* o
 - `ppm file add <repo/package> <file...>` is `claim` for files no package owns yet (`ppm file claim <file...> --package repo/package`; `--package` accepts that form everywhere). The target is mandatory and the package is created if missing. Directories are refused: pass `dir/*` and let the shell expand it, so exactly the named files move. Directories are always real with a link per file, so files a tool creates there later stay local until added too.
 - **Never put a space in a package**: a space is a directory with a `space.yml` under a source's `spaces/`, and wsm links it into `WSM_SPACES_HOME` (and implode unlinks it). A space stowed by ppm would be files no tool can remove. Files in a wsm tree go into the source with `wsm add`, not `ppm file add`.
 - Protected files are refused by `claim`/`add` (unprotect first): claim would link them again.
-- A path inside a directory link (`~/.local/lib/anfs/x.sh`) is refused by `claim`, `add` and
-  `protect`: it is a file of the source itself ("inside core/anfs's directory link
-  ~/.local/lib/anfs").
+- A path inside a directory link (`~/.local/lib/pcm/x.sh`) is refused by `claim`, `add` and
+  `protect`: it is a file of the source itself ("inside core/pcm's directory link
+  ~/.local/lib/pcm").
 - `ppm file reset <file...>` deletes the claimed copy, restores the owner's link, and removes the claimant package if it becomes empty.
 - `ppm file protect <file...>` turns a package-managed symlink into a plain local copy (preserving its content) and records it in `protected.yml`. ppm then never re-links or force-removes it — including under `-f` — so you can customize it without a repo. The file is also dropped from its package's tracker.
 - `ppm file unprotect <file...>` removes it from `protected.yml`; the next `ppm install -f <package>` re-links it.
@@ -4339,12 +4354,23 @@ machines. It is how a person tries a branch before it merges (`ANFS_WORK=config-
 anything the command changes, it changes for real. Tests never use it: they run a checkout's
 code by path under a temp `HOME`, and `anfs work run`/`env` and every test helper unset it.
 
-- **The preamble**: every entry script's first line after `set -euo pipefail` (a comment above it
-  says what it is), before `bash.sh`, so it runs under macOS's 3.2:
+- **The preamble**: every entry script's first lines after `set -euo pipefail` (a comment above
+  each part says what it is), before `bash.sh`, so they run under macOS's 3.2: the library's
+  lookup ("Where the library is"), then the hand-over:
 
   ```bash
-  [ -z "${ANFS_WORK:-}" ] || [ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh" ] || . "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh"
+  _anfs_lib=${ANFS_LIB:-}
+  if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
+    while [ ! -d "${_anfs_lib%/*/*}/lib/anfs" ] && [ -L "$_anfs_lib" ]; do
+      _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
+    done
+    _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
+  fi
+  [ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
   ```
+
+  `distro/bin/{anfs,ppm}` take their own path instead of the `anfs` on PATH (`$0`, links
+  followed the same way).
 
 - **`lib/anfs/work.sh`** (bootstrap set): only the copy run as `~/.local/bin/<tool>` hands over
   (`$HOME` as given or canonical), so a job's copy, a test's or a checkout run by path never does:
@@ -4355,9 +4381,12 @@ code by path under a temp `HOME`, and `anfs work run`/`env` and every test helpe
   intact. No copy: the installed tool goes on. `anfs: running job <job>` once per run on stderr
   (`ANFS_WORK_SAID` is exported so the tools it runs stay quiet), copy or not.
 - **Libraries** (`paths.sh`): the installed `paths.sh`, under `ANFS_WORK`, sources the job's copy of
-  itself and returns, so `ANFS_LIB_DIR` (the directory of the `paths.sh` that ran) is the job's
-  `lib/anfs` when the job has core. A tool sources `bash.sh` and `paths.sh` by their literal
-  installed path and everything else from `$ANFS_LIB_DIR`. Its own library directory is
+  itself and returns when the library is in the sources (`.../sources/<alias>/<rest>`: a
+  checkout's `distro/lib/anfs`; Homebrew's never hands over), so `ANFS_LIB_DIR` (the directory of
+  the `paths.sh` that ran) is the job's `lib/anfs` when the job has core; `ANFS_LIB_INSTALLED`
+  stays the one the run started with (what a repo's hook runner and `anfs shell init` name). A
+  tool sources `bash.sh` and `paths.sh` from `$_anfs_lib` (the preamble's) and everything else
+  from `$ANFS_LIB_DIR`. Its own library directory is
   `anfs_lib_dir <name>` (pcm, pmm, stack's tsm): the job's copy of the directory link
   `$ANFS_LIB_ROOT/<name>`, else the installed one. A tool's extensions, `lib/<name>.d/<package>`,
   are `anfs_lib_ext <name>`: each contributor's directory as `anfs_lib_dir` maps it (ppm's).
@@ -4389,15 +4418,14 @@ would drop commits stops and asks the person ("Syncing a source: never drop a co
 
 ### Lib Structure
 
-ppm is the `core/ppm` package: the `ppm` script and its libraries live under
-`packages/ppm/home/` and are linked to `~/.local/bin/ppm` and `~/.local/lib/ppm/` (one link)
-(its shell snippets go to `~/.config/{sh,zsh,bash}/` — see Shell Integration). What every tool
-shares is the `core/anfs` package's `~/.local/lib/anfs/`.
+ppm is the installed anfs's: the `ppm` script and its libraries are `distro/bin/ppm` and
+`distro/lib/ppm/`, beside the library every tool shares, `distro/lib/anfs/` (its settings and
+shell snippets are the `core/ppm` package's, `~/.config/{sh,zsh,bash}/`: Shell Integration).
 The `ppm` script holds only bootstrap: paths, library sourcing, flag parsing and dispatch. Each
 command lives in the lib file for its area, next to its helpers:
 
 ```
-packages/anfs/home/.local/lib/anfs/     what every tool sources
+distro/lib/anfs/     what every tool sources
   bash.sh      # the bash floor (5.2): re-exec under a newer bash, or exit 69. Sourced first by
                # every entry point; bash 3.2, like link.sh
   shell.sh     # the shell loader, sourced by an rc (zsh and bash), not a tool: anfs_shell_load
@@ -4506,7 +4534,7 @@ packages/anfs/home/.local/lib/anfs/     what every tool sources
                # first match of a name, ANFS_RESOLVE_LAYERS for ppm's layers; ANFS_NAME_NEST for names that nest to any depth, the
                # first segment the source when it is one, and ANFS_RESOLVE_MARKER for the file a
                # definition's directory must hold: wsm's spaces, lgat/tech/web and the root lgat)
-packages/ppm/home/.local/lib/ppm/
+distro/lib/ppm/
   core.sh        # API for package hooks: arch(), add_to_file(), remove_from_file(),
                  # debug(), user_message(), ppm_fail() (os() and platform() are lib/anfs/platform.sh's)
   platform.sh    # system_pkg_*() (apt/dnf), _system_sudo(), brew_prefix(), brew_env(), brew_owner(),
@@ -4528,21 +4556,29 @@ packages/ppm/home/.local/lib/ppm/
 ```
 
 Rules for `lib/anfs`: it only defines functions (and paths.sh its variables), depends on no tool, takes its configuration from its own variables (`GITSRC_*`),
-and runs under `set -euo pipefail`. Every tool sources `bash.sh` and `paths.sh` from
-`${ANFS_LIB:-$HOME/.local/lib/anfs}`, that literal expression, and the rest from `$ANFS_LIB_DIR`
-(the job's under `ANFS_WORK`); nothing else names `~/.local/lib`. It never reaches the rest of
+and runs under `set -euo pipefail`. Every tool sources `bash.sh` and `paths.sh` from the
+preamble's `$_anfs_lib` and the rest from `$ANFS_LIB_DIR` (the job's under `ANFS_WORK`); nothing
+names `~/.local/lib/anfs`. It never reaches the rest of
 core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_CORE_DIR`.
 
 #### Where the library is (ANFS_LIB, ANFS_CORE_DIR)
 
 - **One way, for every tool**: core's and stack's commands, their package hooks, the harness
   hooks (stack/claude's, stack/chorus's), the git hook runner and its pieces find `lib/anfs` as
-  `ANFS_LIB` when it is set (as Ruby finds a library through `RUBYLIB`), else
-  `~/.local/lib/anfs`. A package hook that ppm runs uses the library ppm loaded
-  (`${ANFS_LIB_DIR:-${ANFS_LIB:-$HOME/.local/lib/anfs}}`). No script finds it beside itself or
-  through a sibling checkout. Once core is installed from `distro/` (the library, the installer
-  and the `anfs` command for the tap), the installed anfs's library becomes the fallback in place
-  of `~/.local/lib/anfs`; `ANFS_LIB` stays the override.
+  `ANFS_LIB` when it is set (as Ruby finds a library through `RUBYLIB`: a checkout's
+  `distro/lib/anfs`, for live changes), else the installed anfs's: `<prefix>/lib/anfs` beside the
+  `anfs` on PATH (`<prefix>/bin/anfs`), its links followed until a prefix has one. That is
+  Homebrew's prefix (`$(brew --prefix)/lib/anfs`, the same path across upgrades) or, on a
+  developer's machine, the core checkout's `distro/` (`~/.local/bin/anfs` a link to its
+  `distro/bin/anfs`). No prefix is written into a tool: it differs on macOS and Linux, and a
+  package of another kind comes later. The `anfs` and `ppm` commands take their own (`<prefix>`
+  from their own path). A package hook that ppm runs uses the library ppm loaded
+  (`$ANFS_LIB_DIR`). No script finds it through a sibling checkout, and nothing links it into
+  `~/.local/lib`. With neither (no `ANFS_LIB`, no `anfs` on PATH) a tool says so and exits 69.
+- **A developer's machine** (`anfs setup --dev`) runs core's checkout, the source `core` on main:
+  `~/.local/bin/{anfs,ppm}` link to its `distro/bin`, and `ANFS_LIB=<core>/distro/lib/anfs` is in
+  `anfs.local.env`, so the services use it too. An installed formula is then ignored: the
+  shell's `~/.local/bin` comes first.
 - **A tool reads `ANFS_LIB` from the environment only**: it picks its library before it reads a
   setting, so `anfs_load_conf` never exports the settings file's line into a run.
 - **The services read it from anfs's settings file.** Put `ANFS_LIB=<dir>` in
@@ -4551,7 +4587,16 @@ core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_COR
   core/anfsd's anfsd, `lib/anfs/listener.sh` for the API's listener; `anfs_conf_value`, the
   environment first), and `anfs shell init` exports it, so the daemons and the shell use the same
   library. launchd and systemd read no settings file, so a change takes effect when the units are
-  written again (`ppm install core/anfs core/nats core/anfsd`) and in a new shell.
+  written again (`ppm install core/anfs core/nats core/anfsd`) and in a new shell. The units name
+  the installed anfs's own command (`ANFS_LIB_INSTALLED`'s `bin/anfs`).
+- **The version**: `anfs --version` (and `ppm --version`) is the release's: `<prefix>/lib/anfs/VERSION`,
+  which the formula writes, else, in a checkout, `releases/anfs/release.yml`'s (raised by the push
+  hook: no version of its own to bump). A package that needs a newer anfs says so,
+  `meta: {anfs: {min: X.Y.Z}}`; `ppm install` refuses it, before anything changes, on an older
+  one (`brew upgrade anfs-io/tap/anfs`).
+- **A source and the formula in step**: `anfs setup` makes the source `core` follow the tag of the
+  installed anfs's release (`ref: v<version>`, `anfs src set-ref`); a pre-release or `--dev`
+  follows the default branch.
 - **`ANFS_CORE_DIR`** (paths.sh) is core's directory, the one way the library reaches the rest of
   core's tree (core/anfs's `package.yml` for `anfs onboard`, the shipped `columns.yml` for `anfs
   tool`): the source `core` (`$ANFS_SOURCES_HOME/core`), a job's worktree of it under
@@ -4563,7 +4608,7 @@ floor true there, and every entry point sources it first, at top level, before a
 (only the `ANFS_WORK` preamble comes before it):
 
 ```bash
-source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"
+source "$_anfs_lib/bash.sh"
 ```
 
 - Under 5.2 or newer it does nothing. Under an older bash it re-execs the script with a newer one
@@ -4575,28 +4620,24 @@ source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"
   providers (`lib/pcm/edges/*`), pmm's provisioners (`lib/pmm/provisioners/*`), the git hook
   runner and its pieces. A library a tool sources needs no guard,
   and neither does a package's `install.sh`: ppm sources it, so it runs under ppm's bash.
-- `anfs` and `ppm` source it only if it exists, a leftover of when `lib/anfs` was linked file by
-  file. It is one directory link now (core/anfs's `links:`), so a pulled library is there at once.
-- **The bootstrap set stays on 3.2**: `install.sh`, the four ppm libraries it sources
-  (`PPM_BOOTSTRAP_LIBS`: `core.sh`, `platform.sh`, `file.sh`, `installer.sh`), lib/anfs's
-  `platform.sh`, `link.sh`, `manifest.sh` and `files.sh` (`ANFS_BOOTSTRAP_LIBS`), `bash.sh`
-  itself and `work.sh` (the preamble's, which runs before `bash.sh`).
+- `anfs` and `ppm` source it only if it exists.
+- **The bootstrap set stays on 3.2**: `install.sh`, the two ppm libraries it sources
+  (`PPM_BOOTSTRAP_LIBS`: `core.sh`, `platform.sh`), lib/anfs's `platform.sh`
+  (`ANFS_BOOTSTRAP_LIBS`), `bash.sh` itself and `work.sh` (the preamble's, which runs before
+  `bash.sh`); `link.sh`, `manifest.sh`, `files.sh` and ppm's `file.sh` and `installer.sh` are
+  kept 3.2-safe too.
   They run on a vanilla Mac before Homebrew's bash exists, so no bash 4+ syntax in them. Each says
   so in its header, and `packages/anfs/tests/bash.bats` parses them under `/bin/bash`. They may
   call functions from bash 5 libraries, as long as that only happens once the real `ppm` runs.
 - Code that predates the floor (wsm, ppm's `packages.sh`, pmm's `image.sh`) still uses parallel
   arrays. Convert it when it is next changed, not for its own sake.
-- **Do not run `ppm install -r core/anfs`**. `-r` removes the package first, which unlinks
-  `lib/anfs`, and ppm cannot run without it to put it back. A new `lib/anfs` file needs no install
-  at all: the directory is one link.
 
 **Every tool's command line is `cli.sh`'s**: see "The Command Line" above. An extension declares
 its commands where it defines them: `anfs-dev/dev`'s `container.sh` calls `cli_group container` and
 `cli_cmd "container up" ...` next to `cmd_container_up`.
 
-Library sourcing in `ppm`: every `*.sh` in `$PPM_LIB_DIR` (`~/.local/lib/ppm/`, ppm's own, one link into `core/ppm`), then every `*.sh` of each package's directory in `$PPM_EXT_DIR` (`~/.local/lib/ppm.d/<package>/`: package-contributed extensions, e.g. anfs-dev/dev's `container.sh` and `vm.sh`), by package, then file (`anfs_lib_dir ppm`, `anfs_lib_ext ppm`: under `ANFS_WORK`, the job's copies). During a fresh
-install `install.sh` sources the core libs directly from the clone and stows `core/anfs` and `core/ppm`
-so they are present before `ppm` first runs.
+Library sourcing in `ppm`: every `*.sh` in `$PPM_LIB_DIR` (`lib/ppm/` beside the `lib/anfs` it loaded: `distro/lib/ppm`), then every `*.sh` of each package's directory in `$PPM_EXT_DIR` (`~/.local/lib/ppm.d/<package>/`: package-contributed extensions, e.g. anfs-dev/dev's `container.sh` and `vm.sh`), by package, then file (`anfs_lib_ext ppm`: under `ANFS_WORK`, the job's copies). A fresh machine gets ppm with the
+formula; `anfs setup` installs `core/ppm` and `core/anfs` with it.
 
 ### Testing
 

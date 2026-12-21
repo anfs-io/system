@@ -242,7 +242,7 @@ invite_and_join() {
 
 @test "anfs device is dvm" {
   host mini
-  ln -s "$PKG/../anfs/home/.local/bin/anfs" "$HOME/.local/bin/anfs"
+  ln -s "$PKG/../../distro/bin/anfs" "$HOME/.local/bin/anfs"
   run "$HOME/.local/bin/anfs" device invite third --owner jdoe --spaces acme/ops
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"anfs device join acme/third/"* ]]

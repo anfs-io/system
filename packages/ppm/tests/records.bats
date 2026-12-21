@@ -11,8 +11,8 @@ unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL ANFS_RECORD_HELD 
 teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
 
 setup() {
-  local lib="$BATS_TEST_DIRNAME/../home/.local/lib/ppm"
-  ANFS_LIB="$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs"
+  local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
+  ANFS_LIB="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   local anfs="$ANFS_LIB"
 
   mkdir -p "$BATS_TEST_TMPDIR/home"
@@ -389,13 +389,13 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 @test "bin/ppm (set -euo pipefail): install, a refused remove, --by and --if-missing, a keep, prune, list --json" {
   local W="$BATS_TEST_DIRNAME/../.."
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.cache/anfs/updated"
-  ln -s "$(cd "$W/anfs/home/.local/lib/anfs" && pwd)" "$HOME/.local/lib/anfs"
-  ln -s "$(cd "$W/ppm/home/.local/lib/ppm" && pwd)" "$HOME/.local/lib/ppm"
+  export ANFS_LIB="$(cd "$(cd "$W/../distro/lib/anfs" && pwd)" && pwd)"
+  ln -s "$(cd "$W/../distro/lib/ppm" && pwd)" "$HOME/.local/lib/ppm"
   printf 'file:///x/user.git  user\nfile:///x/core.git  core\n' > "$HOME/.config/anfs/user.list"
   : > "$HOME/.config/anfs/system.list"
   touch "$HOME/.cache/anfs/updated/user" "$HOME/.cache/anfs/updated/core"
   rm -f "$ANFS_SOURCES_HOME"/*/packages/*/install.sh
-  P() { env -i HOME="$HOME" PATH="$PATH" ANFS_LOG=off ANFS_EVENTS=off bash "$W/ppm/home/.local/bin/ppm" "$@"; }
+  P() { env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$PATH" ANFS_LOG=off ANFS_EVENTS=off bash "$W/../distro/bin/ppm" "$@"; }
   run P install core/app
   [ "$status" -eq 0 ]
   run P remove -y base

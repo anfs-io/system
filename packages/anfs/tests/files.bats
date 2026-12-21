@@ -3,7 +3,7 @@
 # in it. Run: bats packages/anfs/tests/files.bats
 
 setup() {
-  LIBDIR="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
+  LIBDIR="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   T=$(mkdir -p "$BATS_TEST_TMPDIR/home" && cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   export ANFS_SOURCES_HOME="$T/.local/share/anfs/sources"
   FROM="$ANFS_SOURCES_HOME/core/packages/tool/home"

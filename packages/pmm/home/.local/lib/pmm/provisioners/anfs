@@ -11,7 +11,7 @@
 #                         name (system.yml, and repo:'s user.yml) is linked from its copy, never
 #                         cloned, so the sources need no network. A source no list names is copied
 #                         and not used
-#   repo: <git url>       a customization repo (install.sh --repo): your sources, through its
+#   repo: <git url>       a customization repo (anfs setup --repo): your sources, through its
 #        | <alias>        user.yml. In host mode an alias of a host source is its copy, so an
 #                         unpushed repo works; a URL is cloned in the guest
 #   sources: [lgat]       which of the host's user sources the guest gets (below), in host mode;
@@ -38,11 +38,20 @@
 #                        moved is another build
 #   run <step>           copy the sources (host), then install.sh as the user
 set -euo pipefail
+# lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
+# <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
+_anfs_lib=${ANFS_LIB:-}
+if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
+  while [ ! -d "${_anfs_lib%/*/*}/lib/anfs" ] && [ -L "$_anfs_lib" ]; do
+    _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
+  done
+  _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
+fi
 # The bash floor: provisioners are their own processes, so each sources it (lib/anfs/bash.sh)
 # shellcheck source=/dev/null
-source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"
+source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
-source "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh"
+source "$_anfs_lib/paths.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/log.sh"
 # shellcheck source=/dev/null

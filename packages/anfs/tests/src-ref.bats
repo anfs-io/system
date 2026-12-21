@@ -15,12 +15,12 @@ load not
 
 setup() {
   local packages="$BATS_TEST_DIRNAME/../.." tools="$BATS_TEST_TMPDIR/tools" t
-  ANFS="$packages/anfs/home/.local/bin/anfs"
+  ANFS="$packages/../distro/bin/anfs"
   T="$BATS_TEST_TMPDIR"
   export HOME="$T/home"
   SOURCES="$HOME/.local/share/anfs/sources"
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$tools" "$SOURCES"
-  ln -s "$(cd "$packages/anfs/home/.local/lib/anfs" && pwd)" "$HOME/.local/lib/anfs"
+  export ANFS_LIB="$(cd "$(cd "$packages/../distro/lib/anfs" && pwd)" && pwd)"
   for t in bash git yq; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
   unset ANFS_JSON COLUMNS

@@ -9,7 +9,7 @@ unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL AI_AGENT $(for _p
 load not  # not <command>: tests/not.bash
 
 setup() {
-  LIB="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
+  LIB="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home" ANFS_LOG=off
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"

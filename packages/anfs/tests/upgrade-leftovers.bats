@@ -8,8 +8,8 @@
 #   a copy of the skill (as it is, or an older version from its source's history, as old psm
 #   copied it), it is moved into psm's backup and `psm add`ed (linked); anything else (the
 #   person's own change) is left and named
-# `ppm upgrade` does both, and install.sh's rerun (`ppm __tidy`). In a temp $HOME with the XDG
-# variables inside it, the real install.sh, anfs, ppm and psm (as install-user-alias.bats); brew,
+# `ppm upgrade` does both, and anfs setup's rerun (`ppm __tidy`). In a temp $HOME with the XDG
+# variables inside it, the real anfs setup, anfs, ppm and psm (as setup-user-alias.bats); brew,
 # mise and the service managers are stubs.
 # Run: timeout 600 bats packages/anfs/tests/upgrade-leftovers.bats </dev/null
 
@@ -17,7 +17,7 @@ load not
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
-unset ANFS_INSTALL_SOURCES ANFS_INSTALL_REPO ANFS_INSTALL_PACKAGES ANFS_INSTALL_AS "${!PPM_@}" "${!PCM_@}" "${!PSM_@}"
+unset ANFS_LIB ANFS_SETUP_SOURCES ANFS_SETUP_REPO ANFS_SETUP_AS ANFS_INSTALL_SOURCES ANFS_INSTALL_REPO ANFS_INSTALL_PACKAGES ANFS_INSTALL_AS "${!PPM_@}" "${!PCM_@}" "${!PSM_@}"
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
@@ -37,10 +37,12 @@ setup() {
     chmod +x "$TOOLS/$t"
   done
   for t in git yq jq; do ln -s "$(command -v "$t")" "$TOOLS/$t"; done
+  # the installed anfs, as the formula puts it on PATH: core's distro/
+  for t in anfs ppm; do ln -s "$REPO/distro/bin/$t" "$TOOLS/$t"; done
   export PATH="$HOME/.local/bin:$TOOLS:/usr/bin:/bin:/usr/sbin:/sbin"
 }
 
-install_sh() { timeout 300 /bin/bash "$REPO/install.sh" --sources "$DIR" --skip-deps "$@" </dev/null; }
+setup_anfs() { timeout 300 anfs setup --sources "$DIR" "$@" </dev/null; }
 
 # stack's packages <name> with files <rel>... (each a line naming itself), version 0.1.0
 pkg() {
@@ -62,7 +64,7 @@ old_host() {
   printf 'version: 0.1.0\nmeta:\n  agent: claude-code\n  skills:\n    user: "~/.claude/skills"\n' > "$DIR/stack/packages/harness/package.yml"
   mkdir -p "$DIR/stack/skills/chorus-hello"
   printf -- '---\nname: chorus-hello\ndescription: test\n---\nhello\n' > "$DIR/stack/skills/chorus-hello/SKILL.md"
-  run install_sh
+  run setup_anfs
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   run timeout 120 ppm install -y stack/op stack/harness </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
@@ -135,9 +137,9 @@ said() {
   [ "$(grep -c 'pcm-containers' <<<"$output")" -eq 1 ]
 }
 
-@test "install.sh's rerun clears them too" {
+@test "anfs setup's rerun clears them too" {
   old_host
-  run install_sh
+  run setup_anfs
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   said "$output"
   cleared
@@ -169,7 +171,7 @@ dev_at() {
 # A host before the move: the toolkit, and anfs-dev/dev 0.1.0 installed with its anfs-work, which
 # core/anfs's tracker does not hold (core/anfs did not ship it)
 dev_host() {
-  run install_sh
+  run setup_anfs
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   dev_at 0.1.0 work
   ln -s "$T/anfs-dev" "$S/anfs-dev"
@@ -212,9 +214,9 @@ moved() {
   moved
 }
 
-@test "anfs-work moves from anfs-dev/dev to core/anfs: install.sh's rerun takes the link too (anfs-7834)" {
+@test "anfs-work moves from anfs-dev/dev to core/anfs: anfs setup's rerun takes the link too (anfs-7834)" {
   dev_host
-  run install_sh
+  run setup_anfs
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   moved
 }

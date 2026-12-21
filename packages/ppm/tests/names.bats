@@ -12,13 +12,13 @@ load ../../anfs/tests/not
 
 setup() {
   PKGS="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  PPM="$PKGS/ppm/home/.local/bin/ppm"
+  PPM="$PKGS/../distro/bin/ppm"
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" \
     "$HOME/.local/state/ppm/installed" "$T/bin"
-  ln -s "$PKGS/anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
-  ln -s "$PKGS/ppm/home/.local/lib/ppm" "$HOME/.local/lib/ppm"
+  export ANFS_LIB="$(cd "$PKGS/../distro/lib/anfs" && pwd)"
+  ln -s "$PKGS/../distro/lib/ppm" "$HOME/.local/lib/ppm"
   ln -s "$(command -v yq)" "$T/bin/yq"
   ln -s "$(command -v bash)" "$T/bin/bash"
   printf '#!/bin/sh\nexit 0\n' > "$T/bin/brew"
@@ -41,7 +41,7 @@ setup() {
 }
 
 ppm() {
-  env -i HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
+  env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
     ANFS_LOG=off ANFS_EVENTS=off "$PPM" "$@" </dev/null
 }
 

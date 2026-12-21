@@ -8,7 +8,7 @@ unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
-  LIBDIR="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
+  LIBDIR="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   T=$(mkdir -p "$BATS_TEST_TMPDIR/t" && cd -P "$BATS_TEST_TMPDIR/t" && pwd -P)
   export HOME="$T/home"
   TREE="$T/pkg/home"

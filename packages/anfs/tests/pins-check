@@ -7,8 +7,8 @@
 #
 #   pins-check <pins.yml> [--print]     --print: each sum as fetched, as pins.yml's lines
 set -euo pipefail
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../home/.local/lib/anfs/bash.sh"
-lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../home/.local/lib/anfs"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../distro/lib/anfs/bash.sh"
+lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../distro/lib/anfs"
 pins="$1"
 print=false
 [[ "${2:-}" != --print ]] || print=true

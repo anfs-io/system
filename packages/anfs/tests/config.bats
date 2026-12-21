@@ -10,27 +10,28 @@ unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANF
 
 setup() {
   PKGS="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  LIB="$PKGS/anfs/home/.local/lib/anfs"
+  LIB="$PKGS/../distro/lib/anfs"
   mkdir -p "$BATS_TEST_TMPDIR/home"
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   CFG="$HOME/.config"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$CFG/anfs" "$CFG/fake"
-  ln -s "$LIB" "$HOME/.local/lib/anfs"
+  export ANFS_LIB="$(cd "$LIB" && pwd)"
   # the shipped files are linked, as ppm links them
   ln -s "$PKGS/anfs/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
-  for t in anfs pcm; do ln -s "$PKGS/$t/home/.local/bin/$t" "$HOME/.local/bin/$t"; done
+  ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
+  ln -s "$PKGS/pcm/home/.local/bin/pcm" "$HOME/.local/bin/pcm"
   ln -s "$PKGS/pcm/home/.local/lib/pcm" "$HOME/.local/lib/pcm"
 
   # A tool of its own on cli.sh with a shipped fake.env
   cat > "$HOME/.local/bin/fake" <<SH
 #!/usr/bin/env bash
 set -euo pipefail
-source "\$HOME/.local/lib/anfs/bash.sh"
-source "\$HOME/.local/lib/anfs/paths.sh"
-source "\$HOME/.local/lib/anfs/log.sh"
-source "\$HOME/.local/lib/anfs/cli.sh"
-source "\$HOME/.local/lib/anfs/table.sh"
-source "\$HOME/.local/lib/anfs/config.sh"
+source "$ANFS_LIB/bash.sh"
+source "$ANFS_LIB/paths.sh"
+source "$ANFS_LIB/log.sh"
+source "$ANFS_LIB/cli.sh"
+source "$ANFS_LIB/table.sh"
+source "$ANFS_LIB/config.sh"
 anfs_tool_paths fake
 CLI_TOOL=fake CLI_VERSION=1.0.0
 cli_cmd show "Print FAKE_X as the tool sees it"

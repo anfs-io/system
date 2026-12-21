@@ -3,7 +3,7 @@
 # fails. The real tick and the real clock. Apart from listen.bats so the two run side by side;
 # tagged slow (tests/all leaves them out unless --slow, or a --changed run's change touches what
 # slow-when says) and timing (left out under anfsd). listen.bash: the space, holders, listeners.
-# slow-when: packages/wsm/home/.local/bin/wsm packages/anfs/home/.local/lib/anfs/lease.sh packages/anfs/home/.local/lib/anfs/events.sh packages/wsm/tests/listen.bash
+# slow-when: packages/wsm/home/.local/bin/wsm distro/lib/anfs/lease.sh distro/lib/anfs/events.sh packages/wsm/tests/listen.bash
 # Run: bats packages/wsm/tests/listen-idle.bats
 
 load listen

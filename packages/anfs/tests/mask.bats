@@ -8,7 +8,7 @@ unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 setup() {
-  LIBDIR="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
+  LIBDIR="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   T="$BATS_TEST_TMPDIR"
   export HOME="$T/home"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \

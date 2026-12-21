@@ -25,7 +25,7 @@ setup() {
   [[ "$HOME" == "$T"/* ]] || return 1
   SOURCES="$HOME/.local/share/anfs/sources"
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/anfs" "$SOURCES" "$T/bare" "$T/seed"
-  ln -s "$CORE/packages/anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
+  export ANFS_LIB="$(cd "$CORE/distro/lib/anfs" && pwd)"
   printf 'sources:\n' > "$HOME/.config/anfs/user.yml"
   printf 'sources:\n' > "$HOME/.config/anfs/system.yml"
   WORK="$CORE/packages/anfs/home/.local/bin/anfs-work"
@@ -438,7 +438,7 @@ docs_space() {
   [ "$status" -ne 0 ]
   git -C "$ANFS_WORK_HOME/h/core" config core.hooksPath "$XDG_CONFIG_HOME/git/ppm-hooks"
   work new h2 core >/dev/null
-  [ "$(git -C "$ANFS_WORK_HOME/h2/core" config --get core.hooksPath)" = "$HOME/.local/lib/anfs/git-hooks" ]
+  [ "$(git -C "$ANFS_WORK_HOME/h2/core" config --get core.hooksPath)" = "$ANFS_LIB/git-hooks" ]
 }
 
 @test "completion: jobs from the file names" {
@@ -450,7 +450,7 @@ docs_space() {
 }
 
 @test "through anfs: anfs work is anfs-work, its help is listed, and the shell function's cd" {
-  ln -s "$CORE/packages/anfs/home/.local/bin/anfs" "$HOME/.local/bin/anfs"
+  ln -s "$CORE/distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$WORK" "$HOME/.local/bin/anfs-work"
   local anfs="$HOME/.local/bin/anfs"
   run "$anfs" work new one core

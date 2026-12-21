@@ -59,7 +59,7 @@ load_unit() {
            user_message() { printf "msg: %s\n" "$*"; }
            declare -A S=([unit]=anfs-test.service [desc]="a test" [by]=core/test)
            anfs_service_write S /bin/true
-           anfs_service_load S' _ "$REPO/packages/anfs/home/.local/lib/anfs"
+           anfs_service_load S' _ "$REPO/distro/lib/anfs"
 }
 
 @test "linger already on: nothing tried, nothing said, nothing recorded" {
@@ -138,7 +138,7 @@ load_unit() {
   ANFS_SERVICE_OS=macos run bash -c 'source "$1/paths.sh"; source "$1/service.sh"
     _anfs_svc_launchctl() { :; }
     declare -A S=([label]=io.anfs.test [desc]="a test" [by]=core/test [log]=/dev/null)
-    anfs_service_write S /bin/true; anfs_service_load S' _ "$REPO/packages/anfs/home/.local/lib/anfs" </dev/null
+    anfs_service_write S /bin/true; anfs_service_load S' _ "$REPO/distro/lib/anfs" </dev/null
   [ "$status" -eq 0 ]
   [ ! -e "$STUB/svc.log" ] || not grep -q loginctl "$STUB/svc.log"
   [ ! -e "$STATE" ]
@@ -150,7 +150,7 @@ load_unit() {
     declare -A S=([unit]=anfs-test.service [desc]="a test" [by]=core/test)
     anfs_service_write S /bin/true; anfs_service_load S
     mkdir -p "$ANFS_SVC_UNIT_DIR/default.target.wants"   # what systemctl enable makes (stubbed here)
-    anfs_service_remove S' _ "$REPO/packages/anfs/home/.local/lib/anfs" </dev/null
+    anfs_service_remove S' _ "$REPO/distro/lib/anfs" </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ ! -e "$HOME/.config/systemd" ] || { find "$HOME/.config/systemd"; return 1; }
 }
@@ -167,6 +167,6 @@ load_unit() {
     [ ! -e "$HOME/elsewhere/units" ] && [ -d "$HOME/elsewhere" ] || exit 2
     # $XDG_CONFIG_HOME itself as the unit dir: never removed
     rmdir "$XDG_CONFIG_HOME"; mkdir -p "$XDG_CONFIG_HOME"
-    anfs_unit_dir_prune "$XDG_CONFIG_HOME"; [ -d "$XDG_CONFIG_HOME" ] || exit 3' _ "$REPO/packages/anfs/home/.local/lib/anfs" </dev/null
+    anfs_unit_dir_prune "$XDG_CONFIG_HOME"; [ -d "$XDG_CONFIG_HOME" ] || exit 3' _ "$REPO/distro/lib/anfs" </dev/null
   [ "$status" -eq 0 ] || { echo "status $status: $output"; find "$HOME"; return 1; }
 }

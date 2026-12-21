@@ -7,7 +7,7 @@ unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
-  LIB="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
+  LIB="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   export XDG_STATE_HOME="$BATS_TEST_TMPDIR/state"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
   unset ANFS_DEBUG ANFS_LOG
@@ -206,10 +206,9 @@ SH
 # --- the commands -------------------------------------------------------------------------------
 
 anfs_cmd() {
-  mkdir -p "$BATS_TEST_TMPDIR/home/.local/lib" "$BATS_TEST_TMPDIR/home/.config/anfs"
-  [[ -e "$BATS_TEST_TMPDIR/home/.local/lib/anfs" ]] || ln -s "$LIB" "$BATS_TEST_TMPDIR/home/.local/lib/anfs"
+  mkdir -p "$BATS_TEST_TMPDIR/home/.config/anfs"
   HOME="$BATS_TEST_TMPDIR/home" XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/home/.config" \
-    "$BATS_TEST_DIRNAME/../home/.local/bin/anfs" "$@"
+    "$BATS_TEST_DIRNAME/../../../distro/bin/anfs" "$@"
 }
 
 @test "anfs callbacks: every registration; ppm's are ok while the package is installed" {

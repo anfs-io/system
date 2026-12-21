@@ -11,7 +11,7 @@ unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
-  local lib="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
+  local lib="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   export ANFS_LOG=off
   CLI_TOOL=tool
   T="$BATS_TEST_TMPDIR"
@@ -38,10 +38,10 @@ setup() {
   anfs_gitsrc_env
   mkdir -p "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$HOME/.local/lib"
   ln -s "$HOME/.local/share/anfs/sources" "$T/sources"
-  ln -s "$lib" "$HOME/.local/lib/anfs"
+  export ANFS_LIB="$(cd "$lib" && pwd)"
   printf 'file:///x/hi.git  hi\nfile:///x/lo.git  lo\n' > "$GITSRC_USER_LIST"
   mkdir -p "$T/sources/hi/isos" "$T/sources/lo/isos"
-  ANFS="$BATS_TEST_DIRNAME/../home/.local/bin/anfs"
+  ANFS="$BATS_TEST_DIRNAME/../../../distro/bin/anfs"
   PMM="$BATS_TEST_DIRNAME/../../pmm/home/.local/bin/pmm"
   export PMM_LIB_DIR="$BATS_TEST_DIRNAME/../../pmm/home/.local/lib/pmm"
   export PMM_SOCK_DIR="$T/sock"

@@ -16,8 +16,7 @@ setup() {
   export HOME="$BATS_TEST_TMPDIR/home"
   local tools="$BATS_TEST_TMPDIR/tools" t
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/anfs" "$tools"
-  ln -s "$PKG/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
-  ln -s "$PKG/home/.local/bin/anfs" "$HOME/.local/bin/anfs"
+  ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
   for t in bash yq; do ln -s "$(command -v "$t")" "$tools/$t"; done
   CALLS="$BATS_TEST_TMPDIR/svc.calls"
   : > "$CALLS"
@@ -37,7 +36,7 @@ setup() {
 }
 
 # Run one of core/anfs's hooks, as ppm does: install.sh sourced in a subshell, user_message given
-hook() { bash -c 'user_message() { printf "%s" "$@"; echo; }; source "$1/install.sh"; "$2"' _ "$PKG" "$1"; }
+hook() { ANFS_LIB_DIR="$REPO/distro/lib/anfs" bash -c 'user_message() { printf "%s" "$@"; echo; }; source "$1/install.sh"; "$2"' _ "$PKG" "$1"; }
 
 mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
 
@@ -48,7 +47,7 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   [ -f "$PLIST" ]
   ! command -v plutil >/dev/null || plutil -lint "$PLIST"
   grep -q '<key>Label</key><string>io.anfs.rpc</string>' "$PLIST"
-  grep -q "<string>$HOME/.local/bin/anfs</string>" "$PLIST"
+  grep -q "<string>$REPO/distro/bin/anfs</string>" "$PLIST"
   tr -d ' \n' < "$PLIST" | grep -q '<string>rpc</string><string>--token</string></array>'
   grep -q '<key>SockNodeName</key><string>127.0.0.1</string>' "$PLIST"
   grep -q '<key>SockServiceName</key><string>47100</string>' "$PLIST"
@@ -116,8 +115,8 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
     grep -qx 'StandardInput=socket' "$UNITS/$u@.service"
     grep -qx 'StandardOutput=socket' "$UNITS/$u@.service"
   done
-  grep -qx "ExecStart=$HOME/.local/bin/anfs rpc --grant read" "$UNITS/anfs-rpc@.service"
-  grep -qx "ExecStart=$HOME/.local/bin/anfs rpc --grant write" "$UNITS/anfs-rpc-write@.service"
+  grep -qx "ExecStart=$REPO/distro/bin/anfs rpc --grant read" "$UNITS/anfs-rpc@.service"
+  grep -qx "ExecStart=$REPO/distro/bin/anfs rpc --grant write" "$UNITS/anfs-rpc-write@.service"
   [ "$(cat "$CALLS")" = "systemctl --user daemon-reload
 systemctl --user enable --now anfs-rpc.socket anfs-rpc-write.socket" ]
   [ ! -e "$PLIST" ]

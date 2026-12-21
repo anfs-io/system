@@ -59,7 +59,7 @@ pinned() {
 }
 
 hook() {
-  bash -c 'user_message() { printf "msg: %s\n" "$*"; }; ppm_fail() { printf "FAIL: %s\n" "$*"; }
+  ANFS_LIB_DIR="$REPO/distro/lib/anfs" bash -c 'user_message() { printf "msg: %s\n" "$*"; }; ppm_fail() { printf "FAIL: %s\n" "$*"; }
            source "$1/install.sh"; "$2"' _ "$PKG" "$1"
 }
 

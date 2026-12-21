@@ -16,12 +16,21 @@
 #               warn | off; anfs.layeringCheck the checker's path (default: the repo's own
 #               tests/layering.sh, else the core source's)
 set -euo pipefail
+# lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
+# <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
+_anfs_lib=${ANFS_LIB:-}
+if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
+  while [ ! -d "${_anfs_lib%/*/*}/lib/anfs" ] && [ -L "$_anfs_lib" ]; do
+    _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
+  done
+  _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
+fi
 # shellcheck source=/dev/null
-if [[ -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh" ]]; then source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"; fi
+if [[ -f "$_anfs_lib/bash.sh" ]]; then source "$_anfs_lib/bash.sh"; fi
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
-# core's library, the one way every tool finds it (ANFS_LIB, else ~/.local/lib/anfs)
-lib="${ANFS_LIB:-$HOME/.local/lib/anfs}"
+# core's library, the one way every tool finds it (ANFS_LIB, else the anfs on PATH's)
+lib="$_anfs_lib"
 if [[ ! -f "$lib/meta.sh" ]]; then
   echo "anfs: lib/anfs/meta.sh not found: the manifests are not checked" >&2
   exit 0

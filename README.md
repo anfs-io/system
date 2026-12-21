@@ -65,14 +65,19 @@ wget -qO- https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/insta
 curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash
 ```
 
-Run it as your normal user, not root. It installs the base, the stack `core/system`: the tools and
+Run it as your normal user, not root. It installs what anfs runs on (Homebrew, mise, yq, bash),
+then anfs itself, the `anfs` formula (`brew install anfs-io/tap/anfs`), then runs `anfs setup`,
+which clones the sources and installs the base, the stack `core/system`: the tools and
 what they run on, and nothing that keeps running in the background. Open a new shell when it
 finishes, then `anfs src list` to see the sources, `ppm list` to see what packages are available,
 and `anfs` on its own for the commands.
 
-The one-liner installs main. anfs is released as one version (core, anfsd and the event spec
-together: 0.50.0); to have a machine follow the release instead, `anfs src set-ref core v0.50.0`,
-then `anfs src update` ([Sources and the catalog](docs/concepts/sources-and-the-catalog.md#following-a-release)).
+anfs is released as one version (core, anfsd and the event spec together): the formula is the
+release, and `anfs setup` makes the source `core` follow its tag (`ref: v<version>`), so the
+packages match the installed anfs. `brew upgrade anfs-io/tap/anfs` moves to the next release;
+`anfs src set-ref core v<version>` then `anfs src update` moves the source with it
+([Sources and the catalog](docs/concepts/sources-and-the-catalog.md#following-a-release)). A
+package that needs a newer anfs says so (`meta.anfs.min`) and is refused until you upgrade.
 
 **Scaling up** (several machines, agents working for you): `anfs install chorus` adds the bus (NATS
 and anfsd, as services of yours), the dashboard running at http://localhost:9292 and chorus, the
@@ -212,16 +217,21 @@ ppm install -f my-ppm/anfs
 
 ## Advanced Installation
 
-- `--script-only` installs anfs and ppm and stops, without installing any packages (or the rest
-  of the toolkit).
-- `--skip-deps` skips the prerequisites and Homebrew entirely, for a machine where you manage them
-  yourself. ppm still needs `git` and `yq` on your PATH (it links files itself: no GNU Stow).
+- `anfs setup --base` (after the formula: `brew install anfs-io/tap/anfs`) clones core and installs
+  anfs's and ppm's base packages and stops, without the rest of the toolkit.
+- `--skip-deps` skips the prerequisites, for a machine where you manage them yourself; Homebrew is
+  still needed for the formula.
+- `--tap DIR` (or `ANFS_INSTALL_TAP`) taps `anfs-io/tap` from a local copy of the tap's repo
+  first, for a formula not yet published.
 - `--sources DIR` (or `ANFS_INSTALL_SOURCES`) installs from local checkouts, one directory per
-  source (`DIR/core`, `DIR/stack`, ...): each source the installer would clone that DIR has is
-  linked from there instead, and `anfs src update` never pulls it. For unpushed work, such as a
-  test machine with your working trees mounted: `bash /src/core/install.sh --sources /src`, with
-  `--repo /src/<your repo>` too if you have one. Checkouts no list names are not sources: `anfs
-  src add DIR/<alias>`.
+  source (`DIR/core`, `DIR/stack`, ...): each source setup would clone that DIR has is linked
+  from there instead, and `anfs src update` never pulls it. For unpushed work, such as a test
+  machine with your working trees mounted: `bash /src/core/install.sh --tap /tap --sources /src`,
+  with `--repo /src/<your repo>` too if you have one. Checkouts no list names are not sources:
+  `anfs src add DIR/<alias>`.
+- A machine that develops anfs runs core's checkout instead of the formula: `anfs setup --dev`
+  (core on its default branch, `~/.local/bin/{anfs,ppm}` linked to its `distro/bin`, `ANFS_LIB`
+  set to its `distro/lib/anfs`).
 - To read the script before running it, download it, `chmod +x` it and run it — the one-liners
   above are a convenience, not a requirement.
 

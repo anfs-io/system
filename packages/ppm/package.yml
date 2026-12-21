@@ -1,14 +1,12 @@
 version: 0.51.0-dev.2
 author: rjayroach
-description: "The ANFS package manager - Install and link packages from ANFS sources"
-# Not anfs, though its snippets call anfs's helpers: anfs depends on ppm, so the two are always
-# installed together (install.sh links both)
-# ~/.local/lib/ppm is one link: a library a pull brings is there at once, with no reinstall. Other
-# packages extend ppm in ~/.local/lib/ppm.d/<package>/ (core AGENTS.md, "Linking")
-links: [.local/lib/ppm/]
-# The base tools install.sh brews before ppm can run (yq to read a package.yml, mise, a modern
-# bash on macOS). Declared here only so `ppm upgrade` keeps them current: install.sh still
-# installs them first, and ppm records only what it installs itself (installed_deps), so removing
+description: "ppm's settings and shell helpers: the ppm function, ppm cd, mise's activation"
+# The ppm command and its libraries are the installed anfs's (core's distro/: bin/ppm, lib/ppm);
+# this package is what of it goes in your home. Other packages extend ppm in
+# ~/.local/lib/ppm.d/<package>/ (core AGENTS.md, "Linking")
+# The base tools anfs needs before ppm can run (yq to read a package.yml, mise, a modern bash on
+# macOS). Declared here only so `ppm upgrade` keeps them current: install.sh (and the anfs
+# formula's dependencies) install them first, and ppm records only what it installs itself (installed_deps), so removing
 # ppm never takes them away.
 brew:
   macos: [yq, mise, bash]

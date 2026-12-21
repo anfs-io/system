@@ -138,5 +138,5 @@ _psm_package_agents() {
 
 _psm_skill_lib() {
   # shellcheck source=/dev/null
-  declare -F anfs_skill_package_agents >/dev/null || source "${ANFS_LIB_DIR:-${ANFS_LIB:-$HOME/.local/lib/anfs}}/skill.sh"
+  declare -F anfs_skill_package_agents >/dev/null || source "$ANFS_LIB_DIR/skill.sh"
 }

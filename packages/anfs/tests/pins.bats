@@ -10,7 +10,7 @@ load not  # not <command>: tests/not.bash
 setup() {
   export HOME="$BATS_TEST_TMPDIR/home" XDG_CACHE_HOME="$BATS_TEST_TMPDIR/home/.cache" XDG_DATA_HOME="$BATS_TEST_TMPDIR/home/.local/share"
   mkdir -p "$HOME" "$BATS_TEST_TMPDIR/bin"
-  LIB="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
+  LIB="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   source "$LIB/paths.sh"
   source "$LIB/pins.sh"
   WEB="$BATS_TEST_TMPDIR/web"

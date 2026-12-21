@@ -8,7 +8,7 @@ load not
 bats_require_minimum_version 1.5.0
 
 setup() {
-  LIB="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
+  LIB="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   export ANFS_STATE_HOME="$BATS_TEST_TMPDIR/state"
   LOG="$ANFS_STATE_HOME/anfs.log"
   unset ANFS_DEBUG ANFS_TRACE ANFS_LOG DEMO_DEBUG NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR ANFS_QUIET ANFS_VERBOSE

@@ -6,8 +6,8 @@
 load ../../anfs/tests/not
 
 setup() {
-  local lib="$BATS_TEST_DIRNAME/../home/.local/lib/ppm"
-  local anfs="$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs"
+  local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
+  local anfs="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
 
   T="$BATS_TEST_TMPDIR"
   ANFS_SOURCES_HOME="$T/sources"
@@ -225,8 +225,8 @@ fixture() {
   mkdir -p "$PPM_INSTALLED_DIR/stack"
   printf '%s\n' 'version: "0.6.0"' 'by: [manual, "dep:stack/vsm"]' \
     'installed_deps: {brew: [gum, fzf], cask: [1password-cli]}' > "$PPM_INSTALLED_DIR/stack/op.yml"
-  source "$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs/record.sh"
-  source "$BATS_TEST_DIRNAME/../home/.local/lib/ppm/by.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/record.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/ppm/by.sh"
   run cmd_show stack/op
   [ "$status" -eq 0 ]
   local want
@@ -247,8 +247,8 @@ fixture() {
     'brew: [gum, jq]' > "$ANFS_SOURCES_HOME/stack/packages/op/package.yml"
   mkdir -p "$PPM_INSTALLED_DIR/stack"
   printf '%s\n' 'version: "0.5.0"' 'by: [manual]' 'installed_deps: {brew: [gum, fzf]}' > "$PPM_INSTALLED_DIR/stack/op.yml"
-  source "$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs/record.sh"
-  source "$BATS_TEST_DIRNAME/../home/.local/lib/ppm/by.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/record.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/ppm/by.sh"
   ANFS_JSON=1 run cmd_show stack/op
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r 'length' <<< "$output")" = 1 ]

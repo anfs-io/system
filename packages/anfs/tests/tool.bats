@@ -18,17 +18,17 @@ setup() {
   local pkgs t
   pkgs="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   PKGS="$pkgs"
-  LIB="$pkgs/anfs/home/.local/lib/anfs"
+  LIB="$pkgs/../distro/lib/anfs"
   # core's directory is this checkout (no source core in the temp HOME): its shipped columns.yml
   export ANFS_CORE_DIR="${pkgs%/packages}"
-  ANFS="$pkgs/anfs/home/.local/bin/anfs"
-  PPM="$pkgs/ppm/home/.local/bin/ppm"
+  ANFS="$pkgs/../distro/bin/anfs"
+  PPM="$pkgs/../distro/bin/ppm"
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" \
     "$HOME/.local/state/ppm/installed" "$T/bin" "$T/tmp"
-  ln -s "$LIB" "$HOME/.local/lib/anfs"
-  ln -s "$pkgs/ppm/home/.local/lib/ppm" "$HOME/.local/lib/ppm"
+  export ANFS_LIB="$(cd "$LIB" && pwd)"
+  ln -s "$pkgs/../distro/lib/ppm" "$HOME/.local/lib/ppm"
   for t in bash yq timeout; do
     command -v "$t" >/dev/null || continue
     ln -s "$(command -v "$t")" "$T/bin/$t"
@@ -51,7 +51,7 @@ setup() {
 
 # A command of this clone in a clean environment: the temp HOME, every XDG directory in it
 run_env() {
-  env -i HOME="$HOME" PATH="$HOME/.local/bin:$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester \
+  env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester \
     TMPDIR="$T/tmp" LANG=en_US.UTF-8 COLUMNS=80 TERM=dumb \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" \

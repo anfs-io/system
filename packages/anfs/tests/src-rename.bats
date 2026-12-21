@@ -21,8 +21,8 @@ setup() {
   export HOME="$T/home"
   S="$HOME/.local/share/anfs/sources"
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$tools" "$S" "$HOME/.cache/anfs/updated"
-  ln -s "$W/anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
-  ln -s "$W/ppm/home/.local/lib/ppm" "$HOME/.local/lib/ppm"
+  export ANFS_LIB="$(cd "$W/../distro/lib/anfs" && pwd)"
+  ln -s "$W/../distro/lib/ppm" "$HOME/.local/lib/ppm"
   for t in bash git yq perl; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
   unset ANFS_JSON COLUMNS PPM_STATE_HOME PSM_STATE_HOME PMM_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME
@@ -86,8 +86,8 @@ YML
   echo mine > "$HOME/spaces/user/scratch.txt"
 }
 
-P() { bash "$W/ppm/home/.local/bin/ppm" "$@" </dev/null; }
-A() { bash "$W/anfs/home/.local/bin/anfs" "$@" </dev/null; }
+P() { bash "$W/../distro/bin/ppm" "$@" </dev/null; }
+A() { bash "$W/../distro/bin/anfs" "$@" </dev/null; }
 
 # packages/<name> in source <src>, package.yml with [extra lines]
 pkg() { mkdir -p "$S/$1/packages/$2"; printf 'version: 0.1.0\n%s\n' "${3:-}" > "$S/$1/packages/$2/package.yml"; }

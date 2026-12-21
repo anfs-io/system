@@ -99,7 +99,7 @@ teardown() { listen_teardown; }
   emit report.filed r-1 title=first
   a_round
   clock 1792000002
-  env ANFS_ACTOR=claude:91be03aa bash -c 'source "$HOME/.local/lib/anfs/paths.sh"; source "$ANFS_LIB_DIR/log.sh"
+  env ANFS_ACTOR=claude:91be03aa bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"
     source "$ANFS_LIB_DIR/events.sh"; for i in $(seq 2 60); do anfs_publish --at "$1" report.filed "r-$i" title=t; done' _ "$SP"
   a_round
   # 2 s into the window: still gathering

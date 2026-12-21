@@ -46,7 +46,7 @@ sh_in() {
   { printf '. %q\n' "$LIB"; printf '%s\n' "$2"; } > "$s"
   local -a run=("$BASH5" --norc --noprofile)
   [ "$sh" = bash ] || run=(zsh -f)
-  env -i HOME="$H" PATH="$BIN:$H/.local/bin:/usr/bin:/bin" ANFS_SHELL="$sh" \
+  env -i HOME="$H" PATH="$BIN:$H/.local/bin:/usr/bin:/bin" ANFS_SHELL="$sh" _ANFS_SHELL_LIB="$H/.local/lib/anfs" \
     XDG_CONFIG_HOME="$H/.config" XDG_DATA_HOME="$H/.local/share" XDG_STATE_HOME="$H/.local/state" \
     XDG_CACHE_HOME="$H/.cache" PPM_FPATH="$H/.local/share/zsh/completions" \
     "${run[@]}" "$s" 2>&1

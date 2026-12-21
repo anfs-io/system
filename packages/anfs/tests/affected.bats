@@ -25,19 +25,19 @@ setup() {
   export HOME="$T/home" XDG_CACHE_HOME="$T/cache" XDG_STATE_HOME="$T/state" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
   R="$T/repo"
-  local lib="$R/packages/anfs/home/.local/lib/anfs"
-  mkdir -p "$HOME" "$lib" "$R/packages/anfs/home/.local/bin" "$R/packages/tool/home/.local/bin" \
+  local lib="$R/distro/lib/anfs"
+  mkdir -p "$HOME" "$lib" "$R/distro/bin" "$R/packages/anfs/home/.local/bin" "$R/packages/tool/home/.local/bin" \
     "$R/packages/tool/home/.local/lib/tool" "$R/packages/tool/tests/fixtures" "$R/packages/svc/home/.local/bin" \
     "$R/packages/svc/tests" "$R/packages/other/tests" "$R/packages/bare/tests" "$R/packages/anfs/tests"
   cp "$SRC/packages/anfs/tests/affected" "$SRC/packages/anfs/tests/all" "$R/packages/anfs/tests/"
-  cp "$SRC/packages/anfs/home/.local/lib/anfs/bash.sh" "$lib/bash.sh"
+  cp "$SRC/distro/lib/anfs/bash.sh" "$lib/bash.sh"
   # libraries: log (one every tool loads), nar (narrow), sub (loaded by nar only), uni (loaded by log)
   printf '%s\n' '# log' 'source "$ANFS_LIB_DIR/uni.sh"' > "$lib/log.sh"
   printf '%s\n' '# uni' > "$lib/uni.sh"
   printf '%s\n' '# nar: needs sub.sh' 'source "$ANFS_LIB_DIR/sub.sh"' > "$lib/nar.sh"
   printf '%s\n' '# sub' > "$lib/sub.sh"
   printf '%s\n' '# lone: nothing loads it (the comment names nar.sh, which does not count)' > "$lib/lone.sh"
-  printf '%s\n' '#!/bin/sh' 'source "$ANFS_LIB_DIR/log.sh"' > "$R/packages/anfs/home/.local/bin/anfs"
+  printf '%s\n' '#!/bin/sh' 'source "$ANFS_LIB_DIR/log.sh"' > "$R/distro/bin/anfs"
   # tool loads nar through a list; svc's anfs-svc is run as anfs svc
   printf '%s\n' '#!/bin/sh' 'for _l in log nar; do' '  source "$ANFS_LIB_DIR/$_l.sh"' 'done' > "$R/packages/tool/home/.local/bin/tool"
   printf '%s\n' '# part of tool' > "$R/packages/tool/home/.local/lib/tool/part.sh"
@@ -117,11 +117,11 @@ packages/tool/tests/t2.bats" ]
 }
 
 @test "a library every tool loads, or one it loads: everything" {
-  change packages/anfs/home/.local/lib/anfs/log.sh
+  change distro/lib/anfs/log.sh
   aff
   everything
   git -C "$R" reset -q --hard main
-  change packages/anfs/home/.local/lib/anfs/uni.sh
+  change distro/lib/anfs/uni.sh
   aff
   everything
   aff --explain
@@ -135,17 +135,17 @@ packages/tool/tests/t2.bats
 packages/other/tests/calls.bats
 packages/other/tests/path.bats"
   want=$(LC_ALL=C sort <<< "$want")
-  change packages/anfs/home/.local/lib/anfs/nar.sh
+  change distro/lib/anfs/nar.sh
   aff
   [ "$(picked)" = "$want" ]
   git -C "$R" reset -q --hard main
-  change packages/anfs/home/.local/lib/anfs/sub.sh
+  change distro/lib/anfs/sub.sh
   aff
   [ "$(picked)" = "$want" ]
 }
 
 @test "a library nothing loads (a comment does not count): the smoke set" {
-  change packages/anfs/home/.local/lib/anfs/lone.sh
+  change distro/lib/anfs/lone.sh
   aff
   [ "$output" = "$SMOKE" ]
 }
@@ -160,7 +160,7 @@ packages/tool/tests/t2.bats" ]
 }
 
 @test "anfs: of its own directory, only the files that run anfs; and the others that do" {
-  change packages/anfs/home/.local/bin/anfs
+  change distro/bin/anfs
   aff
   [ "$(picked)" = "packages/anfs/tests/runs-anfs.bats
 packages/other/tests/svc.bats" ]

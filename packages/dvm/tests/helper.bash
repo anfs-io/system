@@ -2,7 +2,7 @@
 #
 # Several hosts, each a HOME in the per-test temp directory with every XDG_* directory inside it
 # (`host <name>` switches to one, making it the first time): dvm, wsm and hrm straight out of
-# this checkout, anfs's libraries this checkout's (../anfs/home/.local/lib/anfs). The
+# this checkout, anfs's libraries this checkout's (../../distro/lib/anfs). The
 # organisations are the made-up ones in fixtures/ (nobody real), each a bare git remote in the
 # temp directory that every host clones as its source: git is the channel between the hosts, as
 # it is for real. ANFS_HOST is the host's name on the bus. The nats CLI is a stub that makes
@@ -18,7 +18,7 @@ _DVM_NATS_CLI=$(ls -d "$_DVM_REAL_HOME"/.local/share/nats/v0*/nats 2>/dev/null |
 
 dvm_setup() {
   PKG=$(cd -P "$BATS_TEST_DIRNAME/.." && pwd -P)
-  LIB="${ANFS_TEST_LIB:-$PKG/../anfs/home/.local/lib/anfs}"
+  LIB="${ANFS_TEST_LIB:-$PKG/../../distro/lib/anfs}"
   [[ -f "$LIB/bash.sh" && -f "$LIB/definition.sh" ]] || skip "anfs's libraries are not at $LIB"
   LIB=$(cd -P "$LIB" && pwd -P)
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
@@ -71,7 +71,7 @@ host() {
   if [[ ! -d "$HOME" ]]; then
     mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$HOME/srcs"
     mkdir -p -m 700 "$XDG_RUNTIME_DIR"
-    ln -s "$LIB" "$HOME/.local/lib/anfs"
+    export ANFS_LIB="$(cd "$LIB" && pwd)"
     local t
     for t in dvm wsm hrm; do ln -s "$PKG/../$t/home/.local/bin/$t" "$HOME/.local/bin/$t"; done
     mkdir -p "$HOME/.config/dvm" && ln -s "$PKG/home/.config/dvm/dvm.env" "$HOME/.config/dvm/dvm.env"

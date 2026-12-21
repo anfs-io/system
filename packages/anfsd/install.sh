@@ -10,7 +10,7 @@
 _anfsd_pkg() {
   local here lib f
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  lib="$here/../anfs/home/.local/lib/anfs"
+  lib="$ANFS_LIB_DIR"
   for f in paths service pins; do
     # shellcheck source=/dev/null
     source "$lib/$f.sh"

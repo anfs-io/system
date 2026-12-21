@@ -5,13 +5,13 @@
 # sockets on Linux (rpc.sock read, rpc-write.sock write). post_remove unloads and deletes it; the
 # tokens stay in $ANFS_STATE_HOME/rpc for a reinstall (anfs implode deletes them).
 #
-# The lib is sourced from this package, not from ~/.local/lib: post_remove runs after the unstow.
+# The lib is the one ppm runs on (ANFS_LIB_DIR: the installed anfs's).
 
 _anfs_pkg_listener() {
   # shellcheck source=/dev/null
-  source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/home/.local/lib/anfs/paths.sh"
+  source "$ANFS_LIB_DIR/paths.sh"
   # shellcheck source=/dev/null
-  source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/home/.local/lib/anfs/listener.sh"
+  source "$ANFS_LIB_DIR/listener.sh"
 }
 
 post_install() {

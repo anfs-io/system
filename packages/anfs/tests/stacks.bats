@@ -5,6 +5,7 @@
 # Run: bats packages/anfs/tests/stacks.bats
 
 load not
+load distro
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -13,14 +14,14 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   local packages="$BATS_TEST_DIRNAME/../.." tools="$BATS_TEST_TMPDIR/tools" t
-  ANFS="$packages/anfs/home/.local/bin/anfs"
+  ANFS="$packages/../distro/bin/anfs"
   export HOME="$BATS_TEST_TMPDIR/home"
   ST="$HOME/stub"
   SOURCES="$HOME/.local/share/anfs/sources"
   RECORDS="$HOME/.local/state/anfs/stacks"
   LOG="$ST/log"
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/anfs" "$ST" "$tools" "$SOURCES"
-  ln -s "$(cd "$packages/anfs/home/.local/lib/anfs" && pwd)" "$HOME/.local/lib/anfs"
+  export ANFS_LIB="$(cd "$(cd "$packages/../distro/lib/anfs" && pwd)" && pwd)"
   for t in bash yq; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_JSON
@@ -34,6 +35,7 @@ setup() {
   mkdir -p "$SOURCES/lgat/packages" "$SOURCES/core/packages"
 
   for t in ppm psm wsm pcm pmm; do stub "$t"; done
+  stub_distro
   printf 'lgat/main/tech\nlgat/main/org\n' > "$ST/wsm.spaces"
 
   stack core base <<'YML'

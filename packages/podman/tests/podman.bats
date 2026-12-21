@@ -96,8 +96,8 @@ hook() {
 
 # A hook as ppm runs it, with ppm's helpers (lib/ppm/core.sh) and its state in the temp dir
 ppm_hook() {
-  PPM_STATE_HOME="$HOME/.local/state/ppm" bash -c 'source "$2/../anfs/home/.local/lib/anfs/paths.sh"
-    source "$2/../ppm/home/.local/lib/ppm/core.sh"
+  PPM_STATE_HOME="$HOME/.local/state/ppm" bash -c 'source "$2/../../distro/lib/anfs/paths.sh"
+    source "$2/../../distro/lib/ppm/core.sh"
     user_message() { printf "msg: %b\n" "$*"; }; ppm_fail() { printf "FAIL: %s\n" "$*"; return 1; }
     source "$2/install.sh"; _podman_subids() { :; }; "$1"' _ "$1" "$BATS_TEST_DIRNAME/.."
 }

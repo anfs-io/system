@@ -1,0 +1,1789 @@
+#!/usr/bin/env bash
+# anfs — Agent Native Full Stack: the toolkit's own command
+#
+# anfs owns what the tools share: the sources. Each source is a repo that may hold
+#   packages/    ppm   software and dotfiles
+#   containers/  pcm   podman compose services
+#   machines/    pmm   machines, the images they run from and the networks they are on
+#   skills/      psm   agent skills
+#   spaces/      wsm   spaces (any directory with a space.yml)
+#   stacks/      anfs  stacks: manifests of the others, applied together (lib/anfs/stacks.sh)
+# and the tools each read their own directory of every source. anfs's own resource is the stack;
+# it adds the commands that span the tools: install a whole source, and implode the whole toolkit.
+#
+# Commands:
+#   src <add|remove|list|ssh|update>   the source lists (~/.config/anfs/{user,system}.yml)
+#   src show <source> [--fetch]        one source: where it stands, what it holds
+#   src set-url <source> <url>        your list's entry takes another URL; the clone's origin too
+#   src rename [-n] <old> <new>        a source's new alias: clone, list, records, claims, links
+#   src push [source...|--all] [-n]    push sources ahead of their upstream (lib/anfs/repo.sh)
+#   list | show | install | remove | path   stacks (lib/anfs/stacks.sh): the manifest, applied
+#                                      tool by tool, and its record for remove
+#   src install [-y] <source>...       every resource of each source, tool by tool
+#   onboard [--check] [step...]        from a fresh install to yours: what your sources offer,
+#                                      your own repo, and the steps installed packages bring
+#                                      (lib/anfs/onboard.sh; the contract is lib/ppm/onboard.sh)
+#   onboard --collect [-o FILE]        ask every question, write the answers; --answers FILE applies
+#                                      them, --answers FILE -n says what applying would do
+#   report [new|diag|check|status|show|close|wait]
+#                                      a bug in an anfs tool as an issue, with its diagnostics,
+#                                      filed where ANFS_REPORT_TO says (lib/anfs/report.sh)
+#   interaction <note|list>           candidates for a structured exchange between agents or
+#                                      layers, noted as met (lib/anfs/interaction.sh)
+#   notify [--group G] [-n] <title> <message>
+#                                      an OS notification to the person at this host, the one
+#                                      notifier (lib/anfs/notify.sh; ANFS_NOTIFY, ANFS_NOTIFY_CMD)
+#   events ls [spec...] [--all] [-f [--once]] [--type=G] [--subject=S] [--since D] [--by=A] [--after ID]
+#                                      the event log of every space and the host scope, or of
+#                                      the spaces named (lib/anfs/events.sh; wsm events ls too)
+#   events validate [spec-or-file...] [--all]
+#                                      the log (or files) against the event spec, through
+#                                      anfsd validate (core/anfsd)
+#   tool new <name> [--source S] [--description TEXT] [--records]
+#                                      a new tool, to the standard (lib/anfs/tool.sh, tool/template)
+#   tool check <package>...            tools against the standard's mechanical rules: CHECK STATUS DETAIL
+#   implode [-y] [--all]               the other stacks, the tools' implodes, the system stack,
+#                                      then anfs itself; --all also what
+#                                      install.sh added (Homebrew when it installed it)
+#
+# Tools: each tool by what it manages (`anfs machine ...` is `pmm ...`, exec'd), its name an alias:
+#   package (ppm)  container (pcm)  machine (pmm)  skill (psm)  space (wsm)  device (dvm)
+#   iso (iso: the ISO catalog and store, lib/anfs/iso.sh)
+#
+# From packages: `anfs <name>`, when anfs declares no such command, execs ~/.local/bin/anfs-<name>
+# with the rest of the line (core/anfs's anfs work, anfs-dev/dev's anfs hooks). Nothing of a package is
+# sourced into anfs, and a declared command always wins.
+#
+# Cherry-picking within a source is each tool's business: ppm install lgat/rails,
+# pcm install lgat/postgres, wsm install lgat/tech.
+set -euo pipefail
+# lib/anfs: ANFS_LIB when set, else this command's own: <prefix>/lib/anfs beside its <prefix>/bin,
+# its links followed until one has it (core AGENTS.md, "Where the library is")
+_anfs_lib=${ANFS_LIB:-}
+if [ -z "$_anfs_lib" ]; then
+  case $0 in /*) _anfs_lib=$0 ;; *) _anfs_lib=$PWD/$0 ;; esac
+  while [ ! -d "${_anfs_lib%/*/*}/lib/anfs" ] && [ -L "$_anfs_lib" ]; do
+    _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
+  done
+  _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
+fi
+# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
+
+# The bash floor, first: re-execs under bash 5 when this is macOS's 3.2 (lib/anfs/bash.sh).
+# Optional here only: anfs and ppm are what repair an install whose lib/anfs predates it
+# shellcheck source=/dev/null
+if [[ -f "$_anfs_lib/bash.sh" ]]; then source "$_anfs_lib/bash.sh"; fi
+# shellcheck source=/dev/null
+source "$_anfs_lib/paths.sh"
+# Messages, the log and callbacks. Optional for the same reason as bash.sh
+for _lib in log.sh callbacks.sh table.sh; do
+  # shellcheck source=/dev/null
+  if [[ -f "$ANFS_LIB_DIR/$_lib" ]]; then source "$ANFS_LIB_DIR/$_lib"; fi
+done
+# shellcheck source=/dev/null
+source "$ANFS_LIB_DIR/sources.sh"
+anfs_gitsrc_env
+# shellcheck source=/dev/null
+source "$ANFS_LIB_DIR/resolve.sh"
+# shellcheck source=/dev/null
+if [[ -f "$ANFS_LIB_DIR/stacks.sh" ]]; then source "$ANFS_LIB_DIR/stacks.sh"; fi
+# shellcheck source=/dev/null
+if [[ -f "$ANFS_LIB_DIR/listener.sh" ]]; then source "$ANFS_LIB_DIR/listener.sh"; fi
+
+# The command line (lib/anfs/cli.sh): every command is a cmd_<name> function below
+# shellcheck source=/dev/null
+source "$ANFS_LIB_DIR/cli.sh"
+CLI_TOOL=anfs
+CLI_DESCRIPTION="the toolkit: stacks of packages, containers, VMs, skills and spaces"
+CLI_COMMON="list install remove show src"
+# The config group (lib/anfs/config.sh): anfs's own settings, and --all for every tool's
+# shellcheck source=/dev/null
+if [[ -f "$ANFS_LIB_DIR/config.sh" ]]; then source "$ANFS_LIB_DIR/config.sh"; fi
+# shellcheck source=/dev/null
+if [[ -f "$ANFS_LIB_DIR/onboard.sh" ]]; then source "$ANFS_LIB_DIR/onboard.sh"; fi
+# anfs report (lib/anfs/report.sh), which sources platform.sh and skill.sh when it needs them
+# shellcheck source=/dev/null
+if [[ -f "$ANFS_LIB_DIR/report.sh" ]]; then source "$ANFS_LIB_DIR/report.sh"; fi
+# The event log (lib/anfs/events.sh): anfs_publish, and anfs events ls
+# shellcheck source=/dev/null
+if [[ -f "$ANFS_LIB_DIR/events.sh" ]]; then source "$ANFS_LIB_DIR/events.sh"; fi
+# anfs interaction (lib/anfs/interaction.sh), on events.sh's space, actor and id
+# shellcheck source=/dev/null
+if [[ -f "$ANFS_LIB_DIR/interaction.sh" ]]; then source "$ANFS_LIB_DIR/interaction.sh"; fi
+# anfs notify (lib/anfs/notify.sh): the one notifier
+# shellcheck source=/dev/null
+if [[ -f "$ANFS_LIB_DIR/notify.sh" ]]; then source "$ANFS_LIB_DIR/notify.sh"; fi
+cli_group src "The sources every tool reads"
+cli_cmd "src list" "The sources in priority order, and where each stands
+
+The sources in priority order, yours first: each one's state, branch,
+commits ahead of and behind its upstream, and when it last fetched (as
+of that fetch: --fetch makes it current, pulling nothing). The URL,
+the list, what it provides and its path are --json's (or --columns);
+anfs src show has everything about one" --alias ls \
+  --opt "--fetch: Fetch each source first (git fetch: nothing is pulled)" \
+  --example "anfs src ls --fetch     # ahead and behind, as the remotes are now" \
+  --example "anfs src ls --columns=source,status,provides" \
+  --table "$GITSRC_LIST_TABLE" --read
+cli_cmd "src show" "Everything about one source: where it stands, what it holds
+
+One source: its list, URL and path (and whether it is a link to a
+checkout elsewhere), branch and upstream, commits ahead and behind,
+when it last fetched, uncommitted changes, the last commit, what it
+provides and how many of each. --fetch fetches it first (nothing is
+pulled)" --arg "source" \
+  --opt "--fetch: Fetch the source first (git fetch: nothing is pulled)" \
+  --example "anfs src show core --fetch" \
+  --detail "$(gitsrc_show_detail)" --read
+cli_cmd "src add" "Add a source to your list (a directory is linked at once)
+
+A git URL is cloned by the next src update; a directory is linked into
+the sources at once (and listed whole, never pulled). An inactive source
+is cloned and updated too, but a bare name never reaches what it defines
+(nor installs its package layers): only its full name, <alias>/<name>." \
+  --opt "--top: Before your other sources (highest priority)" \
+  --opt "--inactive: Listed with active: false (reached only by full name)" \
+  --opt "--ref REF: Follow a tag or a branch (ref: REF; src update checks it out)" \
+  --example "anfs src add --inactive git@github.com:lgat-io/anfs lgat" \
+  --example "anfs src add --ref v0.50.0 https://github.com/anfs-io/system core" --arg "url" --arg "[alias]"
+cli_cmd "src remove" "Take a source off your list" --alias rm \
+  --opt "-y --yes: Do not ask before taking it off" --arg "source"
+cli_cmd "src set-url" "Give a source of your list another URL; its place stays
+
+Your list's entry for the source takes the URL, in one write: its
+place (priority) and active: stay. A clone's origin follows a git URL;
+a source that is a link to a checkout elsewhere keeps its origin; a
+directory is linked, as src add links one. An old-format user.list is
+refused (convert it first); a source only system.yml lists is not
+edited (src add lists it in yours)." \
+  --example "anfs src set-url rjayroach git@github.com:rjayroach/anfs.git" --arg "source" --arg "url"
+cli_cmd "src set-ref" "Make a source follow a tag or a branch (--unset: its default branch)
+
+The ref a source follows: a tag (src update fetches the tags, pruning
+those its remote deleted, and checks it out detached at it) or a branch
+(checked out, tracking origin's, and pulled as any branch is). Written
+in your list, in one write; checked out by the next src update. A
+source only system.yml lists gets a ref-only entry in yours
+(<alias>: {ref: REF}), keeping its place. --unset takes the ref off:
+the next src update puts the source back on its default branch.
+src list's BRANCH shows the tag a source is at, src show its ref." \
+  --opt "--unset: Follow no ref: the source's default branch, as before" \
+  --example "anfs src set-ref core v0.50.0" --example "anfs src set-ref --unset core" \
+  --arg "source" --arg "[ref]"
+cli_cmd "src rename" "Give a source another alias; everything about it follows
+
+The clone moves (sources/<old> to sources/<new>; one already moved by
+hand, with sources/<old> a link to it, is finished), your list's entry
+is renamed, every record and claim that names <old>/<name> names
+<new>/<name> (ppm's trackers, by: labels and claims.yml, the backup
+manifest, callbacks, stack records, psm's skills, pmm's machines) and
+every link into the clone is made again into the new one, relative.
+The spaces root's <old> directory moves with it. Nothing is installed or
+removed and no hook runs. Refused when <new> is another source" \
+  --opt "-n --dry-run: Print the plan; change nothing" \
+  --example "anfs src rename -n user rjayroach" --arg "old" --arg "new"
+cli_cmd "src ssh" "Switch GitHub HTTPS sources and their remotes to SSH" --arg "[source]"
+cli_cmd "src update" "Clone missing sources and pull the others
+
+Clone missing sources and bring the others up to their upstream,
+never dropping a commit: a branch the upstream is ahead of is
+fast-forwarded; one with commits of its own is rebased onto it only
+when that applies cleanly, else left as it is, its commits named,
+with how to keep them (nothing in anfs resets a source). A source
+with uncommitted changes is skipped. It ends with a line per source
+that has unpushed commits (core: 3 unpushed). Local paths are
+linked, never pulled. A source with a ref (src set-ref) is brought to
+it: the tags fetched (those its remote deleted pruned), a tag checked
+out detached at it, a branch tracking origin's; one with none is on its
+default branch when it was left detached. A source aliased user (an old host's: there
+is no user alias) is then renamed to its name, as src rename does" --arg "[source...]" \
+  --example "anfs src update core"
+cli_cmd "src push" "Push the current branch of each source to its upstream
+
+Push the current branch of each source to its upstream (plain git
+push: never forced, no --set-upstream); a source with uncommitted
+changes still pushes its commits. Name sources, or --all. A push the
+pre-push hook refused with \"bumped: push again\" (it committed the
+version bumps) is pushed once more, once" \
+  --opt "--all: Every source ahead of its upstream" \
+  --opt "-n --dry-run: Say what would be pushed: the branch, its upstream, the commits" \
+  --arg "[source...]" \
+  --table "SOURCE:source STATUS:status BRANCH:branch UPSTREAM:upstream :commits :error"
+cli_cmd "src install" "Install everything a source holds
+
+Install everything a source holds: its packages (ppm),
+containers (pcm), machines (pmm), skills (psm)
+and spaces (wsm), in that order. To pick single resources use the
+tool itself." --opt "-y --yes: Do not ask before installing whole sources" --arg "source..."
+# Stacks, anfs's own resource (lib/anfs/stacks.sh)
+cli_cmd list "Every stack in every source: STACK STATUS VERSION
+
+Every stack in every source: STACK STATUS VERSION (installed, partial, -)" --alias ls \
+  --table "STACK:stack STATUS:status VERSION:version" --read
+cli_cmd show "A stack's resources, in install order, and their status
+
+A stack's resources through the stacks it depends on, in install
+order: declared and actual status, and the stack that brought each in" --arg "stack" \
+  --table "RESOURCE:resource KIND:kind DECLARED:declared ACTUAL:actual FROM:from" --read
+cli_cmd install "Install stacks, and the stacks they depend on
+
+Install stacks: the stacks they depend on, then packages, skills,
+spaces, containers and machines, each kind by its tool,
+then the status: entries. Recorded, for remove." \
+  --opt "-y --yes: Do not ask before installing the plan" \
+  --opt "-t --target TARGET: Where: host (the default; the only one for now)" \
+  --opt "--build: Only what belongs in an image: packages and skills" --arg "stack..."
+cli_cmd remove "Undo stacks: what their install added
+
+Undo stacks: what their install put here that was not here before
+and no other installed stack holds, in reverse order" --alias rm \
+  --opt "-y --yes: Do not ask before removing" \
+  --opt "-t --target TARGET: Where: host (the default; the only one for now)" --arg "stack..."
+cli_cmd path "Print a stack's directory" --arg "stack" --read --result text
+# A step's options are its questions, declared by the package that owns it (package.yml
+# onboard.steps[].questions; anfs's own in core/anfs's), so they are read only when the line is
+# about onboard: one yq over the sources' package.yml files
+_onboard_opts=()
+if [[ " $* " == *" onboard "* ]] && declare -F onboard_options >/dev/null; then
+  while IFS= read -r _spec; do
+    [[ -z "$_spec" ]] || _onboard_opts+=(--opt "$_spec")
+  done < <(onboard_options)
+fi
+cli_cmd onboard "Make a fresh install yours, step by step
+
+Make a fresh install yours, step by step: the steps of the profile
+onboard-full's packages (your name, an ssh key, GitHub, your repo, a
+password manager) unless --profile names another (ask: pick one), and
+of what is installed. Each looks at the machine first, so a rerun does
+only what is missing. No step named means all of them.
+
+--collect asks the questions and writes the answers, acting on nothing;
+--answers FILE applies them (-y: unattended; -n: says what it would do)." \
+  --opt "--check: Only report each step's state (exit 1: one is to do)" \
+  --opt "-n --dry-run: Say what applying would do; do nothing" \
+  --opt "-y --yes: Take every proposal and default without asking" \
+  --opt "--collect: Ask the questions, write the answers" \
+  --opt "-o --output FILE: Where --collect writes (~/.config/anfs/answers.yml)" \
+  --opt "--fresh: With --collect: ask every step, as if new" \
+  --opt "--answers FILE: Answers to apply (the line's options win)" \
+  --example "anfs onboard --collect  # ask, write ~/.config/anfs/answers.yml" \
+  --example "anfs onboard --answers ~/.config/anfs/answers.yml -n  # what applying them would do" \
+  --example "anfs onboard --answers ~/.config/anfs/answers.yml -y  # apply them" \
+  ${_onboard_opts[@]+"${_onboard_opts[@]}"} \
+  --arg "[step...]" --asks \
+  --table "STEP:step PACKAGE:package STATUS:status DETAIL:detail"
+cli_cmd implode "Remove everything the toolkit put on this machine
+
+Remove everything the toolkit put on this machine: the other
+installed stacks (last installed first), each installed tool's
+implode (wsm, psm, pmm, pcm), the system stack, ppm's implode,
+then the sources. Space contents are kept. It ends by listing what anfs's installer added
+that is still there (mise and its tools, the base formulas,
+Homebrew if it installed it)." \
+  --opt "-y --yes: Do not ask before imploding" \
+  --opt "--all: That too, and nothing that was on the machine before anfs"
+cli_cmd callbacks "Who listens to which tool's events
+
+Who listens to which tool's events (ppm emits
+package.installed and package.removed, wsm space.installed
+and space.removed): tool, listener, ok or stale, handler,
+the events it hears (-: every one)" \
+  --table "TOOL:tool LISTENER:listener STATUS:status HANDLER:handler ON:on"
+cli_cmd setup "Make the installed anfs yours: core, its packages, the sources, the toolkit
+
+Make the installed anfs yours (install.sh runs it after brew install
+anfs-io/tap/anfs; again is safe): GitHub's host keys, the source core
+(cloned at the tag of this anfs's release, so the packages and anfs are
+in step; a pre-release follows main), core's base packages (core/ppm,
+core/anfs), your repo (--repo), the other sources, then the toolkit
+(anfs install system) and any packages named. --dev makes this a
+developer's machine: ~/.local/bin/{anfs,ppm} and ANFS_LIB are the core
+checkout's distro/, so a pull of core is live (an installed formula is
+then ignored). Writes nothing into your shell's config." \
+  --opt "--sources DIR: Link each source DIR has (DIR/<alias>) instead of cloning it; never pulled" \
+  --opt "--repo URL: Your customization repo (a git URL or a path), highest priority" \
+  --opt "--as ALIAS: --repo's alias, whatever its user.yml says" \
+  --opt "--base: Only core and its base packages: no other source, no toolkit" \
+  --opt "--dev: Run core's checkout: its distro/ commands and library (ANFS_LIB)" \
+  --arg "[package...]" \
+  --example "anfs setup  # after brew install anfs-io/tap/anfs" \
+  --example "anfs setup --dev  # a developer's machine, on core's main"
+cli_group shell "What a shell needs from anfs"
+cli_cmd "shell init" "What a shell's rc evals: Homebrew, PATH and the tools' snippets
+
+What a shell's rc evals: Homebrew's environment when the shell has
+none, ~/.local/bin on PATH, and the snippets the packages put under
+~/.config ({sh,<shell>}/<band>/), band by band, through core's shell
+loader (lib/anfs/shell.sh: anfs_shell_load): 00-env in every shell,
+the rest in an interactive one. Optional: anfs writes into no rc. Add
+eval \"\$(anfs shell init <shell>)\" to your rc, or let your shell's
+package carry it" \
+  --arg "shell" --read --result text \
+  --example 'eval "$(anfs shell init zsh)"  # in ~/.zshrc'
+cli_cmd log "Print the log every tool writes; of one tool when named" \
+  --opt "-f --follow: Keep printing as it grows" --arg "[tool]"
+cli_cmd rpc "The toolkit's API: JSON-RPC 2.0 on stdin, answers on stdout
+
+The toolkit's API: a JSON-RPC 2.0 request per line on stdin, its
+answer per line on stdout. Methods are the tools' commands
+(pmm.image.list, params by name), plus rpc.discover (the OpenRPC
+document), anfs.version, anfs.detach and anfs.detached. Only
+the toolkit's tools, never a shell; a write needs --grant write, and a
+command that needs a terminal (cli_cmd --terminal) answers 77" \
+  --opt "--grant GRANT: read (the default) or write" \
+  --opt "--token: The first line must be {\"token\":\"...\"}; the token is the grant (the listener's TCP mode)"
+cli_group tool "Write a new tool to the standard, and check tools against it"
+cli_cmd "tool new" "Write a new tool: a package that installs and passes its tests
+
+Write a new tool into <source>/packages/<name>/: package.yml, the
+command on core's libraries (a list, show, the config group; with
+--records install and remove that record who asked, --by), its
+<name>.env, completion, tests/<name>.bats and a README. It installs and
+passes its tests as written; replace its example items with what it
+manages. The anfs-tool skill has the rules. Refuses a package that is
+there (73)." \
+  --opt "--source SOURCE: The source to write into: an alias, or a directory (default: your own)" \
+  --opt "--description TEXT: One line, under 80 characters, for package.yml and the help" \
+  --opt "--records: With install and remove that record who asked (record.sh, --by)" \
+  --arg "name" \
+  --example "anfs tool new notes --description 'notes: a note per file, listed'" \
+  --example "anfs tool new notes --source ~/src/mine  # a source by its directory"
+cli_cmd "tool check" "Check tools against the standard: CHECK STATUS DETAIL
+
+Check packages' tools against the standard's mechanical rules, each
+tool run in a temp HOME: package.yml, the description, the libraries,
+settings, tests, completion, no Error: lines, the help's levels and
+widths, the bare help's time, an unknown command, --json, a list in
+80 columns, no colour piped. ok, fail, warn, skip; exit 1 on a fail." \
+  --arg "package...: A package (a name, source/name, or its directory)" \
+  --example "anfs tool check ppm" --example "anfs tool check --status=fail core/pcm stack/tailscale" \
+  --table "CHECK:check STATUS:status DETAIL:detail :package :rule"
+! declare -F anfs_report_cli >/dev/null || anfs_report_cli
+! declare -F anfs_interaction_cli >/dev/null || anfs_interaction_cli
+! declare -F anfs_notify_cli >/dev/null || anfs_notify_cli
+! declare -F anfs_events_cli >/dev/null ||
+  anfs_events_cli "every space and the host scope (no SPEC, or --all), or the
+spaces SPEC names (resolved by wsm: an id is that space, x/ the subtree)" \
+    --opt "--all: Every space and the host scope (what no SPEC means)"
+! declare -F anfs_events_validate_cli >/dev/null ||
+  anfs_events_validate_cli "the event log of every space and the host scope (no
+argument, or --all), of the spaces SPEC names," \
+    --opt "--all: Every space and the host scope (what no argument means)"
+! declare -F anfs_config_declare >/dev/null || anfs_config_declare
+cli_standard
+
+# The tools, by what each manages: the whole line goes to the tool (_anfs_forward)
+declare -A ANFS_TOOL_OF=()
+cli_section Tools
+_anfs_tool() {
+  ANFS_TOOL_OF[$1]="$2"
+  cli_cmd "$1" "$3 ($2 <command>)" --alias "$2"
+}
+_anfs_tool package   ppm "Packages: software and dotfiles"
+_anfs_tool container pcm "Containers: podman compose services"
+_anfs_tool machine   pmm "Machines, their images and networks"
+_anfs_tool skill     psm "Agent skills"
+_anfs_tool space     wsm "Spaces"
+_anfs_tool device    dvm "Devices: a device's record and its joins to a hub"
+ANFS_TOOL_OF[iso]=iso
+cli_cmd iso "ISOs: the catalog and the store (iso <command>)"
+
+# Commands from packages: an executable anfs-<name> in ~/.local/bin, for a name anfs does not
+# declare. Read from the file names alone, so help and completion start no process.
+declare -A ANFS_FROM_PACKAGE=()
+cli_section "From packages"
+for _bin in "$ANFS_BIN_DIR"/anfs-*; do
+  [[ -x "$_bin" && ! -d "$_bin" ]] || continue
+  _name="${_bin##*/anfs-}"
+  [[ "$_name" =~ ^[a-z][a-z0-9-]*$ ]] || continue
+  [[ -z "${CLI_KIND[$_name]:-}" && -z "${CLI_ALIAS_TO[$_name]:-}" ]] || continue
+  ANFS_FROM_PACKAGE[$_name]="$_bin"
+  # its path as anfs_display shows it, without the subshell (this runs on every start)
+  _desc="$_bin"
+  [[ "$_desc" != "$HOME"/* ]] || _desc="~/${_desc#"$HOME"/}"
+  cli_cmd "$_name" "$_desc"
+done
+unset _bin _name _desc
+
+# The executable a tool's or a package's command runs, into REPLY. Returns 1 for a name that is
+# anfs's own, or no command at all. A tool that is not installed is 69, unless <quiet>.
+_anfs_target() {
+  local name="${CLI_ALIAS_TO[$1]:-$1}" tool
+  if [[ -n "${ANFS_TOOL_OF[$name]:-}" ]]; then
+    tool="${ANFS_TOOL_OF[$name]}"
+    anfs_tool_bin "$tool"
+    [[ -x "$REPLY" ]] && return 0
+    [[ -z "${2:-}" ]] || return 1
+    ! declare -F anfs_fail >/dev/null || anfs_fail 69 "$tool is not installed (ppm install core/$tool)"
+    echo "anfs: $tool is not installed (ppm install core/$tool)" >&2
+    exit 69
+  fi
+  [[ -n "${ANFS_FROM_PACKAGE[$name]:-}" ]] || return 1
+  REPLY="${ANFS_FROM_PACKAGE[$name]}"
+}
+
+# A line that is a tool's or a package's command is that executable's, all of it: exec'd with the
+# rest, so its exit status and output are the command's. So are `help <name>` and completion after
+# the name. anfs's -d, --trace and --json go along. Returns when the line is anfs's own.
+_anfs_forward() {
+  local -a pre=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in -d|--debug|--trace) pre+=("$1") ;; *) break ;; esac
+    shift
+  done
+  case "${1:-}" in
+    __complete)
+      shift
+      while [[ $# -gt 0 ]]; do
+        case "$1" in -d|--debug|--trace|--json) shift ;; *) break ;; esac
+      done
+      # the name itself is still being typed: anfs completes it
+      [[ $# -ge 2 ]] && _anfs_target "$1" quiet || return 0
+      exec "$REPLY" __complete "${@:2}"
+      ;;
+  esac
+  cli_globals "$@"
+  set -- ${CLI_ARGS[@]+"${CLI_ARGS[@]}"}
+  [[ "${ANFS_JSON:-}" != true ]] || pre+=(--json)
+  if [[ "${1:-}" == help && $# -ge 2 ]]; then
+    _anfs_target "$2" || return 0
+    exec "$REPLY" ${pre[@]+"${pre[@]}"} help "${@:3}"
+  fi
+  [[ $# -ge 1 ]] && _anfs_target "$1" || return 0
+  exec "$REPLY" ${pre[@]+"${pre[@]}"} "${@:2}"
+}
+
+cli_help_epilogue() {
+  cat <<'EOF'
+A source is a git repo (or a local directory) listed in ~/.config/anfs/user.yml
+(yours, highest priority) or system.yml (shipped), as sources: {<alias>: {url:
+<url>}}. One with active: false is cloned and updated like the rest, but only
+its full name (<alias>/<name>) reaches what it defines. `anfs src list` shows
+where each one stands; `anfs src show <source>` everything about one.
+EOF
+}
+
+die() {
+  ! declare -F anfs_die >/dev/null || anfs_die "$@"
+  echo "anfs: $*" >&2; exit 1
+}
+
+# --- events (lib/anfs/events.sh) ------------------------------------------------------------------
+
+# `anfs events ls [SPEC...] [--all]`: no SPEC (or --all) is every scope, the host's included; SPECs
+# are resolved by wsm (wsm __event_spaces prints the id of each space they name)
+cmd_events_list() {
+  local all=${CLI_OPT[all]:-false}
+  _need_lib anfs_events_ls "events.sh"
+  ANFS_EVENTS_DIRS=() ANFS_EVENTS_EVERY=false
+  if [[ $# -eq 0 ]]; then
+    ANFS_EVENTS_EVERY=true
+  else
+    ! $all || cli_usage_err "specs or --all, not both"
+    _events_specs "$@"
+  fi
+  anfs_events_ls
+}
+
+# `anfs events validate [SPEC|FILE...] [--all]`: no argument (or --all) is every scope; an argument
+# that is a file (or -) goes to anfsd validate as it is, the others are SPECs, as events ls takes
+_events_specs() {
+  local sid rc=0 out
+  [[ -x "$ANFS_BIN_DIR/wsm" ]] || anfs_fail_next 69 "ppm install core/wsm" "a spec needs wsm"
+  out=$("$ANFS_BIN_DIR/wsm" __event_spaces "$@" </dev/null) || rc=$?
+  (( rc == 0 )) || exit "$rc"
+  while IFS= read -r sid; do
+    [[ -z "$sid" ]] || ANFS_EVENTS_DIRS+=("$ANFS_EVENTS_HOME/$sid")
+  done <<< "$out"
+}
+cmd_events_validate() {
+  local all=${CLI_OPT[all]:-false} a
+  local -a files=() specs=()
+  _need_lib anfs_events_validate "events.sh"
+  ANFS_EVENTS_DIRS=() ANFS_EVENTS_EVERY=false
+  for a in "$@"; do
+    if [[ "$a" == - || -f "$a" ]]; then files+=("$a"); else specs+=("$a"); fi
+  done
+  if [[ $# -eq 0 ]]; then
+    ANFS_EVENTS_EVERY=true
+  else
+    ! $all || cli_usage_err "arguments or --all, not both"
+    (( ${#specs[@]} == 0 )) || _events_specs "${specs[@]}"
+  fi
+  anfs_events_validate ${files[@]+"${files[@]}"}
+}
+
+# A spec, as wsm completes one
+complete_spec() {
+  [[ -x "$ANFS_BIN_DIR/wsm" ]] || return 0
+  "$ANFS_BIN_DIR/wsm" __complete events ls "" 2>/dev/null | cut -f1
+}
+
+# --- callbacks, log (lib/anfs/callbacks.sh, log.sh) ----------------------------------------------
+
+_need_lib() {
+  declare -F "$1" >/dev/null || die "$ANFS_LIB_DIR is out of date (no ${2}): upgrade anfs, or set ANFS_LIB"
+}
+
+# ppm's handlers are functions of a package's install.sh, not commands: ok while the package that
+# registered is installed. (anfs_callback_list asks <tool>_callback_state when there is one.)
+ppm_callback_state() {
+  [[ -f "$XDG_STATE_HOME/ppm/installed/${1%%/*}/${1#*/}.yml" ]] && echo ok || echo stale
+}
+
+# Read-only: why did my listener not run? To watch an event happen, run the tool with -d.
+cmd_callbacks() {
+  _need_lib anfs_callback_list callbacks.sh
+  local out
+  out=$(anfs_callback_list)
+  if [[ -z "$out" ]]; then
+    if declare -F anfs_json_on >/dev/null && anfs_json_on; then echo '[]'; else echo "no callbacks registered"; fi
+    return 0
+  fi
+  _need_lib anfs_table table.sh
+  printf '%s\n' "${out//$'\t'/$ANFS_US}" | anfs_table
+}
+
+cmd_log() {
+  local follow=${CLI_OPT[follow]:-false} tool="${1:-}"
+  _need_lib anfs_log_file log.sh
+  anfs_log_file || die "logging is off (ANFS_LOG=off)"
+  [[ -f "$ANFS_LOG_FILE" ]] || die "nothing logged yet ($ANFS_LOG_FILE)"
+  # A line is "<time> <tool>[<pid>] <level>: <message>"
+  local -a filter=(cat)
+  [[ -z "$tool" ]] || filter=(awk -v t="$tool" 'index($2, t "[") == 1')
+  if $follow; then
+    tail -n 20 -F "$ANFS_LOG_FILE" | "${filter[@]}"
+  else
+    "${filter[@]}" < "$ANFS_LOG_FILE"
+  fi
+}
+
+# anfs setup (lib/anfs/setup.sh)
+cmd_setup() {
+  local l
+  for l in version setup; do
+    if [[ -f "$ANFS_LIB_DIR/$l.sh" ]]; then source "$ANFS_LIB_DIR/$l.sh"; fi
+  done
+  _need_lib anfs_setup setup.sh
+  ANFS_SETUP_SOURCES="${CLI_OPT[sources]:-${ANFS_SETUP_SOURCES:-}}" ANFS_SETUP_REPO="${CLI_OPT[repo]:-}" \
+    ANFS_SETUP_AS="${CLI_OPT[as]:-}" ANFS_SETUP_BASE="${CLI_OPT[base]:-false}" ANFS_SETUP_DEV="${CLI_OPT[dev]:-false}" \
+    anfs_setup "$@"
+}
+
+# anfs shell init <zsh|bash>: the lines an rc evals. The library is named as a shell finds it
+# (ANFS_LIB, else this anfs's own), never as this run found it (a job's copy under ANFS_WORK);
+# ANFS_LIB from anfs's settings is exported first, so the shell and the services (lib/anfs/
+# service.sh) use one library. Homebrew is found now and loaded only where the shell has none.
+cmd_shell_init() {
+  local shell="$1" brew="" p
+  case "$shell" in zsh|bash) ;; *) anfs_fail 64 "shell init: zsh or bash, not '$shell'" ;; esac
+  printf '# anfs shell init %s (core/anfs: lib/anfs/shell.sh)\n' "$shell"
+  printf 'ANFS_SHELL=%s\n' "$shell"
+  if [[ "$shell" == zsh ]]; then printf 'typeset +x ANFS_SHELL\n'; else printf 'export -n ANFS_SHELL\n'; fi
+  for p in "${HOMEBREW_PREFIX:-}" /opt/homebrew /usr/local /home/linuxbrew/.linuxbrew; do
+    [[ -n "$p" && -x "$p/bin/brew" ]] || continue
+    brew="$p/bin/brew"
+    break
+  done
+  [[ -z "$brew" ]] ||
+    printf 'if [ -z "${HOMEBREW_PREFIX:-}" ]; then eval "$(%q shellenv %s)"; fi\n' "$brew" "$shell"
+  printf 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac\n'
+  if anfs_conf_value anfs ANFS_LIB && [[ -n "$REPLY" ]]; then
+    printf 'export ANFS_LIB=%q\n' "$REPLY"
+  fi
+  # the shell's own expression: ANFS_LIB, expanded there, else the library this anfs started with
+  # (_ANFS_SHELL_LIB: the snippets' own reference to it, such as completion's)
+  printf '_ANFS_SHELL_LIB="${ANFS_LIB:-%s}"\n' "$ANFS_LIB_INSTALLED"
+  printf 'if [ -f "$_ANFS_SHELL_LIB/shell.sh" ]; then . "$_ANFS_SHELL_LIB/shell.sh" && anfs_shell_load "${XDG_CONFIG_HOME:-$HOME/.config}" %s; fi\n' \
+    "$shell"
+}
+
+# The tool commands, from ~/.local/bin even when it is not on PATH
+tool() {
+  local bin
+  anfs_tool_bin "$1"; bin="$REPLY"
+  shift
+  [[ -x "$bin" ]] || die "$(basename "$bin") is not installed (ppm install core/$(basename "$bin"))"
+  "$bin" "$@"
+}
+
+confirm() { anfs_confirm "$@"; }
+
+# `anfs src ...`: the work is lib/anfs/sources.sh's
+cmd_src_list() {
+  local rc=0
+  _need_lib anfs_table table.sh
+  if ${CLI_OPT[fetch]:-false}; then
+    gitsrc_fetch --match ${CLI_PATTERNS[@]+"${CLI_PATTERNS[@]}"} || rc=1
+  fi
+  gitsrc_list
+  # the table a person reads (a terminal, or the aligned form asked for): where the rest is
+  if [[ -t 1 || "${ANFS_TABLE:-}" == aligned ]] && ! anfs_json_on; then anfs_next --err "anfs src show <source>"; fi
+  return "$rc"
+}
+cmd_src_show() {
+  local rc=0
+  gitsrc_collect
+  [[ "$(gitsrc_index "$1")" != 9999 ]] || anfs_fail 69 "no source '$1' (anfs src list)"
+  if ${CLI_OPT[fetch]:-false}; then gitsrc_fetch "$1" || rc=1; fi
+  gitsrc_show "$1"
+  return "$rc"
+}
+cmd_src_add() {
+  local -a o=()
+  ! ${CLI_OPT[top]:-false} || o+=(--top)
+  ! ${CLI_OPT[inactive]:-false} || o+=(--inactive)
+  [[ -z "${CLI_OPT[ref]:-}" ]] || o+=(--ref "${CLI_OPT[ref]}")
+  gitsrc_add ${o[@]+"${o[@]}"} "$@"
+}
+cmd_src_remove() {
+  anfs_confirm "src remove takes $1 off your list" "Remove source $1?"
+  gitsrc_remove "$@"
+}
+cmd_src_set_url() { gitsrc_set_url "$@"; }
+cmd_src_set_ref() {
+  if ${CLI_OPT[unset]:-false}; then
+    [[ $# -eq 1 ]] || anfs_fail 64 "src set-ref --unset takes the source alone (usage: anfs src set-ref --unset <source>)"
+    gitsrc_set_ref --unset "$1"
+  else
+    [[ $# -eq 2 ]] || anfs_fail 64 "src set-ref needs a tag or a branch (usage: anfs src set-ref <source> <ref>; --unset <source> takes it off)"
+    gitsrc_set_ref "$@"
+  fi
+}
+cmd_src_ssh()    { gitsrc_ssh "$@"; }
+# rename.sh and what it needs: the linker, atomic writes and the run locks, the skills folders
+_rename_libs() {
+  local l
+  for l in link files record skill rename; do
+    # shellcheck source=/dev/null
+    if [[ -f "$ANFS_LIB_DIR/$l.sh" ]]; then source "$ANFS_LIB_DIR/$l.sh"; fi
+  done
+  _need_lib anfs_src_rename rename.sh
+}
+cmd_src_rename() {
+  _rename_libs
+  anfs_src_rename "$@"
+}
+# An old-shape host's `user` source takes its name after the pull (anfs-xyil: no `user` alias)
+cmd_src_update() {
+  local rc=0
+  gitsrc_update "$@" || rc=$?
+  _rename_libs
+  anfs_src_user_migrate || return 1
+  return "$rc"
+}
+# Plumbing (anfs setup --repo): add your own repo under its name (its user.yml's, else its repo's
+# name, or [as]; never `user`, an old-shape host's `user` source renamed first); prints the alias
+cmd_src___own()  { _rename_libs; gitsrc_add_own "$@"; }
+# `anfs src push`: every source and where it is, for lib/anfs/repo.sh's push command
+cmd_src_push() {
+  local i
+  _need_lib anfs_repo_push_cli repo.sh
+  ANFS_PUSH_IDS=() ANFS_PUSH_DIRS=()
+  gitsrc_collect
+  for i in "${!GITSRC_NAMES[@]}"; do
+    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+    ANFS_PUSH_IDS+=("${GITSRC_NAMES[$i]}") ANFS_PUSH_DIRS+=("$REPLY")
+  done
+  anfs_repo_push_cli source "anfs src list" "$@"
+}
+
+# What cli.sh asks for on a tab press (complete_<kind>)
+complete_source() { gitsrc_collect 2>/dev/null; printf '%s\n' "${GITSRC_NAMES[@]}"; }
+complete_tool()   { printf '%s\n' $ANFS_TOOLS; }
+complete_stack()  { anfs_sources stacks 2>/dev/null; anfs_list stacks; }
+
+# Stacks: the work is lib/anfs/stacks.sh's
+# anfs tool (lib/anfs/tool.sh): sourced only for these commands
+_tool_lib() {
+  # shellcheck source=/dev/null
+  if [[ -f "$ANFS_LIB_DIR/tool.sh" ]]; then source "$ANFS_LIB_DIR/tool.sh"; fi
+  _need_lib "$1" tool.sh
+}
+cmd_tool_new()   { _tool_lib anfs_tool_new; anfs_tool_new "$@"; }
+cmd_tool_check() { _tool_lib anfs_tool_check; anfs_tool_check "$@"; }
+
+cmd_list()    { _need_lib stack_list stacks.sh; stack_list; }
+cmd_show()    { _need_lib stack_show stacks.sh; stack_show "$1"; }
+cmd_path()    { _need_lib stack_path stacks.sh; stack_path "$1"; }
+cmd_install() {
+  _need_lib stack_install stacks.sh
+  gitsrc_update_stale >/dev/null 2>&1 || true
+  stack_install "${CLI_OPT[yes]:-false}" "${CLI_OPT[build]:-false}" "${CLI_OPT[target]:-}" "$@"
+}
+cmd_remove() {
+  _need_lib stack_remove stacks.sh
+  stack_remove "${CLI_OPT[yes]:-false}" "${CLI_OPT[target]:-}" "$@"
+}
+
+cmd_src_install() {
+  local yes=${CLI_OPT[yes]:-false} arg
+  local -a srcs=()
+  for arg in "$@"; do
+    [[ "$arg" != */* ]] || die "src install takes whole sources ('${arg%%/*}'); for one resource use the tool: ${ANFS_TOOLS// /|} install $arg"
+    srcs+=("$arg")
+  done
+
+  gitsrc_update_stale >/dev/null 2>&1 || true
+  gitsrc_collect
+  local src dir t tld plan=""
+  for src in "${srcs[@]}"; do
+    [[ "$(gitsrc_index "$src")" != 9999 ]] || die "'$src' is not a source (anfs src list; anfs src add <url> $src)"
+    dir=$(gitsrc_dir "$src")
+    [[ -d "$dir" ]] || anfs_die_next "anfs src update $src" "source '$src' is not cloned yet"
+    for t in $ANFS_TOOLS; do
+      for tld in $(anfs_tool_dir "$t"); do
+        [[ -d "$dir/$tld" ]] && plan="$plan  $src: $tld ($t)"$'\n'
+      done
+    done
+  done
+  [[ -n "$plan" ]] || die "nothing to install: ${srcs[*]} hold none of: $GITSRC_DIRS"
+
+  printf 'anfs install:\n%s' "$plan"
+  $yes || confirm "install changes this machine" "Install?"
+
+  # One tool at a time across all the sources: packages bring the software containers and skills
+  # run on, and spaces come last so whatever they open has been installed. Each runs quietly
+  # (-q: only what failed), and anfs says a line for each (units/cli/06's A)
+  local rc=0 n=0 failed=""
+  anfs_item_width $ANFS_TOOLS
+  for t in $ANFS_TOOLS; do
+    local -a specs=()
+    tld=""
+    for src in "${srcs[@]}"; do
+      local k has=""
+      for k in $(anfs_tool_dir "$t"); do
+        [[ -d "$(gitsrc_dir "$src")/$k" ]] && has+="${has:+ }$k"
+      done
+      [[ -z "$has" ]] || { specs+=("$src/"); tld="$has"; }
+    done
+    [[ ${#specs[@]} -gt 0 ]] || continue
+    # Not every tool is in the system stack (pmm is not): one that is missing is skipped, said so
+    anfs_tool_bin "$t"
+    if [[ ! -x "$REPLY" ]]; then
+      anfs_warn "$t is not installed: skipping ${specs[*]} $tld (ppm install core/$t)"
+      continue
+    fi
+    # Confirmed above: a whole source is what each tool asks about
+    n=$((n + 1))
+    if tool "$t" -q install -y "${specs[@]}"; then
+      anfs_item "$t" installed "${specs[*]} $tld"
+    else
+      rc=1 failed+="$t "
+      anfs_item "$t" failed "${specs[*]} $tld"
+    fi
+  done
+  if [[ -n "$failed" ]]; then
+    anfs_summary "Installed ${srcs[*]}: ${failed% } failed"
+    anfs_next "anfs src install -v ${srcs[*]}"
+  elif (( n > 1 )); then
+    anfs_summary "Installed ${srcs[*]} with $n tools"
+  fi
+  return $rc
+}
+
+# Implode is `anfs remove system` and what comes after the tools. In order:
+#   1. every other installed stack, the last installed first, so none holds a toolkit resource
+#   2. each installed tool's implode but ppm's (wsm psm pmm pcm): their state, and what they hold
+#      outside a stack. A tool that is not installed is skipped (pmm on a default install).
+#   3. `anfs remove system`: ppm removes the toolkit's packages, keeping core/ppm and core/anfs
+#   4. ppm implode: those two, the packages installed outside a stack, ppm's own dirs. With no
+#      system record (a machine installed before stacks) it is what removes the toolkit.
+#   5. the sources, anfs's dirs, the links; with --all the bootstrap
+cmd_implode() {
+  local yes=${CLI_OPT[yes]:-false} all=${CLI_OPT[all]:-false}
+
+  # Read before anything is deleted: the records live in anfs's state dir
+  _record_load
+  local system="" q t
+  local -a others=()
+  if declare -F stack_installed_reverse >/dev/null; then
+    while IFS= read -r q; do
+      [[ -n "$q" ]] || continue
+      if [[ -z "$system" && "${q#*/}" == system ]]; then system="$q"; else others+=("$q"); fi
+    done < <(stack_installed_reverse)
+  fi
+  local tools=""
+  for t in $ANFS_TOOLS; do [[ "$t" == ppm ]] || tools="$t $tools"; done
+
+  echo "anfs implode runs, in order:"
+  declare -F anfs_rpc_listener_remove >/dev/null && echo "  the toolkit API's listener: unloaded, its unit files and tokens deleted"
+  [[ ${#others[@]} -eq 0 ]] || echo "  anfs remove ${others[*]} (the other installed stacks, last installed first)"
+  echo "  ${tools% } implode (each installed tool's; each lists what it removes)"
+  if [[ -n "$system" ]]; then
+    echo "  anfs remove $system (the toolkit's packages), then ppm implode"
+  else
+    echo "  ppm implode (no system stack recorded: it removes the toolkit)"
+  fi
+  echo "then deletes the sources ($(_tilde "$ANFS_DATA_HOME")), $(_tilde "$ANFS_CONFIG_HOME") and $(_tilde "$ANFS_CACHE_HOME")."
+  echo "Space contents are kept."
+  if $all; then
+    echo "--all: then everything anfs's installer added to this machine:"
+    _bootstrap_summary "  "
+  fi
+  $all && { _login_shell_guard || return 1; }
+  $yes || confirm "implode removes the whole toolkit" "Implode anfs?"
+
+  local rc=0
+  # Nothing listening once implode starts: the listener first, before anything it would run
+  if declare -F anfs_rpc_listener_remove >/dev/null; then
+    echo "== the toolkit API's listener"
+    anfs_rpc_listener_remove
+    rm -rf "${ANFS_RPC_HOME:?}"
+  fi
+  # A stack's remove exits on failure: each in a subshell, so the rest still runs
+  for q in ${others[@]+"${others[@]}"}; do
+    echo "== anfs remove $q"
+    ( stack_remove true "" "$q" ) || { echo "anfs: remove $q failed; continuing" >&2; rc=1; }
+  done
+  # Spaces, skills and containers before the software under them
+  for t in $tools; do
+    _implode_tool "$t" || rc=1
+  done
+  if [[ -n "$system" ]]; then
+    echo "== anfs remove $system"
+    # ppm and anfs stay for ppm implode: removing ppm's package would leave its dirs behind
+    ( STACK_REMOVE_KEEP="packages|core/ppm packages|core/anfs" stack_remove true "" "$system" ) ||
+      { echo "anfs: remove $system failed; continuing" >&2; rc=1; }
+  fi
+  # The packages left, and ppm itself; without a system record, the whole toolkit (the fallback)
+  _implode_tool ppm || rc=1
+
+  local dir
+  for dir in "$ANFS_DATA_HOME" "$ANFS_CONFIG_HOME" "$ANFS_CACHE_HOME"; do
+    [[ -e "$dir" ]] || continue
+    echo "Deleting $(_tilde "$dir")"
+    rm -rf "${dir:?}"
+  done
+  for t in anfs $ANFS_TOOLS; do
+    [[ -L "$ANFS_BIN_DIR/$t" ]] && rm -f "$ANFS_BIN_DIR/$t"
+  done
+
+  if $all; then
+    _implode_bootstrap || rc=1
+  elif [[ -n "$(_bootstrap_summary)" ]]; then
+    echo ""
+    echo "Still on this machine, added by anfs's installer:"
+    _bootstrap_summary "  "
+    echo "Remove them too with: anfs implode --all"
+  else
+    rm -rf "${ANFS_STATE_HOME:?}"
+  fi
+  [[ $rc -eq 0 ]] && echo "anfs imploded. Open a new shell."
+  return $rc
+}
+
+# <tool> implode -y, when the tool is installed; a missing one is never called
+_implode_tool() {
+  anfs_tool_bin "$1"
+  [[ -x "$REPLY" ]] || return 0
+  echo "== $1 implode"
+  "$REPLY" implode -y </dev/null || { echo "anfs: $1 implode failed; continuing" >&2; return 1; }
+}
+
+# --- the bootstrap record ($ANFS_BOOTSTRAP_RECORD, written by install.sh) -------------------------
+
+REC_HOMEBREW="" REC_PREFIX="" REC_FORMULAS="" REC_KNOWN_HOSTS="" REC_EXISTING="" REC_CHECKED=""
+_record_load() {
+  [[ -f "$ANFS_BOOTSTRAP_RECORD" ]] || return 0
+  local key value
+  while IFS='=' read -r key value; do
+    case "$key" in
+      homebrew)        REC_HOMEBREW="$value" ;;
+      homebrew_prefix) REC_PREFIX="$value" ;;
+      formulas)        REC_FORMULAS="$value" ;;
+      known_hosts)     REC_KNOWN_HOSTS="$value" ;;
+      existing_homes)  REC_EXISTING="$value" ;;
+      checked_homes)   REC_CHECKED="$value" ;;
+    esac
+  done < "$ANFS_BOOTSTRAP_RECORD"
+}
+
+# The tool homes installed software created: of those install.sh checked, the ones that were not
+# there before the first install
+_created_homes() {
+  local rel
+  for rel in $REC_CHECKED; do
+    [[ "$rel" == .ssh ]] && continue   # only ever emptied, with known_hosts
+    [[ " $REC_EXISTING " == *" $rel "* ]] && continue
+    [[ -e "$HOME/$rel" ]] && echo "$rel"
+  done
+  return 0
+}
+
+# What install.sh added that is still here, one line each with <indent>; nothing when nothing is.
+# What was on the machine before anfs is never listed.
+_bootstrap_summary() {
+  local indent="${1:-}" homes
+  [[ -f "$ANFS_BOOTSTRAP_RECORD" ]] || return 0
+  homes=$(_created_homes | paste -sd ' ' -)
+  homes=$(for rel in $homes; do _is_bare_dir "$rel" || echo "$rel"; done | paste -sd ' ' -)
+  [[ -z "$homes" ]] || echo "${indent}tool homes   $homes (mise and the tools it installed, podman storage, brew caches)"
+  [[ -z "$REC_FORMULAS" ]] || echo "${indent}formulas     $REC_FORMULAS (from Homebrew)"
+  [[ "$REC_KNOWN_HOSTS" != added ]] || echo "${indent}known_hosts  GitHub's host keys in ~/.ssh/known_hosts"
+  [[ "$REC_HOMEBREW" != installed ]] || echo "${indent}Homebrew     ${REC_PREFIX:-its prefix}, installed by anfs"
+  return 0
+}
+
+# A login shell that runs from Homebrew would stop working once --all removes it: refuse, rather
+# than lock the user out. cmd_implode checks this before anything is removed.
+# Usage: _login_shell_guard [brew_bin]
+_login_shell_guard() {
+  local brew_bin="${1:-}" login_shell
+  [[ -n "$brew_bin" ]] || { [[ -n "$REC_PREFIX" && -x "$REC_PREFIX/bin/brew" ]] && brew_bin="$REC_PREFIX/bin/brew"; }
+  [[ -n "$brew_bin" ]] || brew_bin=$(command -v brew 2>/dev/null) || return 0
+  login_shell=$(_login_shell)
+  if [[ "$login_shell" == "$(dirname "$(dirname "$brew_bin")")"/* ]] &&
+     { [[ "$REC_HOMEBREW" == installed ]] || [[ " $REC_FORMULAS " == *" $(basename "$login_shell") "* ]]; }; then
+    echo "anfs: your login shell is $login_shell, from Homebrew; change it first (chsh -s /bin/zsh)," >&2
+    echo "anfs: then re-run: anfs implode --all" >&2
+    return 1
+  fi
+}
+
+# `--all`: remove what the record says install.sh added, and nothing that was already there
+_implode_bootstrap() {
+  [[ -f "$ANFS_BOOTSTRAP_RECORD" ]] || { echo "No bootstrap record ($(_tilde "$ANFS_BOOTSTRAP_RECORD")): nothing more to remove"; return 0; }
+  local rc=0 rel brew_bin=""
+  [[ -n "$REC_PREFIX" && -x "$REC_PREFIX/bin/brew" ]] && brew_bin="$REC_PREFIX/bin/brew"
+  [[ -z "$brew_bin" ]] && command -v brew >/dev/null 2>&1 && brew_bin=$(command -v brew)
+
+  _login_shell_guard "$brew_bin" || return 1
+
+  # Tool homes the toolkit's software created. podman's rootless storage holds files owned by
+  # subordinate ids, which only podman can remove; resetting it first also recreates podman's own
+  # config dir, so the list is taken after.
+  if [[ " $(_created_homes | paste -sd ' ' -) " == *" .local/share/containers "* ]] &&
+     command -v podman >/dev/null 2>&1 && [[ "$OSTYPE" != darwin* ]]; then
+    podman system reset --force >/dev/null 2>&1 || true
+  fi
+  for rel in $(_created_homes); do
+    _is_bare_dir "$rel" && continue                                        # pruned once empty, below
+    [[ "$rel" == .cache/Homebrew && "$REC_HOMEBREW" == installed ]] && continue   # with Homebrew
+    echo "Deleting ~/$rel"
+    rm -rf "${HOME:?}/$rel" 2>/dev/null || { chmod -R u+w "$HOME/$rel" 2>/dev/null; rm -rf "${HOME:?}/$rel"; } || rc=1
+  done
+
+  if [[ "$REC_KNOWN_HOSTS" == added && -f "$ANFS_STATE_HOME/known_hosts" && -f "$HOME/.ssh/known_hosts" ]]; then
+    echo "Removing GitHub's host keys from ~/.ssh/known_hosts"
+    grep -vxF -f "$ANFS_STATE_HOME/known_hosts" "$HOME/.ssh/known_hosts" > "$HOME/.ssh/known_hosts.anfs" || true
+    if [[ -s "$HOME/.ssh/known_hosts.anfs" ]]; then
+      mv "$HOME/.ssh/known_hosts.anfs" "$HOME/.ssh/known_hosts"
+    else
+      rm -f "$HOME/.ssh/known_hosts.anfs" "$HOME/.ssh/known_hosts"
+    fi
+    [[ " $REC_EXISTING " == *" .ssh "* ]] || rmdir "$HOME/.ssh" 2>/dev/null || true
+  fi
+
+  if [[ "$REC_HOMEBREW" == installed && -n "$brew_bin" ]]; then
+    # Homebrew's own uninstaller removes the prefix, formulas included (it asks sudo for the prefix)
+    echo "Uninstalling Homebrew from $(dirname "$(dirname "$brew_bin")")"
+    # Every brew command resets sudo's cached credentials (brew.sh: sudo --reset-timestamp), and
+    # ppm implode just ran some; the uninstaller runs without a terminal, so authenticate here, now:
+    # a prompt in a terminal, or SUDO_ASKPASS for an unattended run
+    if ! sudo -n true 2>/dev/null && [[ -z "${SUDO_ASKPASS:-}" ]] && ! _has_terminal; then
+      echo "anfs: removing Homebrew needs sudo; run implode --all in a terminal (or set SUDO_ASKPASS)" >&2
+      exit 77
+    elif ! sudo -n true 2>/dev/null && ! sudo ${SUDO_ASKPASS:+-A} -v; then
+      echo "anfs: removing Homebrew needs sudo; run implode --all in a terminal (or set SUDO_ASKPASS)" >&2
+      rc=1
+    elif NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/uninstall.sh)" -- --force </dev/null >/dev/null; then
+      rm -rf "${HOME:?}/.cache/Homebrew" "${HOME:?}/.homebrew"
+    else
+      echo "anfs: Homebrew's uninstaller failed" >&2
+      rc=1
+    fi
+  elif [[ -n "$REC_FORMULAS" && -n "$brew_bin" ]]; then
+    echo "Uninstalling $REC_FORMULAS from Homebrew (it was here before anfs, so it stays)"
+    # shellcheck disable=SC2086
+    "$brew_bin" uninstall --quiet $REC_FORMULAS || rc=1
+    "$brew_bin" autoremove --quiet >/dev/null 2>&1 || true
+  fi
+
+  # The record has served; then the bare XDG dirs the toolkit made, once nothing is left in them
+  # (deepest first)
+  local bare
+  bare=$(_created_homes | awk -F/ '{ print NF "\t" $0 }' | sort -rn | cut -f2)
+  rm -rf "${ANFS_STATE_HOME:?}"
+  for rel in $bare; do
+    _is_bare_dir "$rel" && rmdir "$HOME/$rel" 2>/dev/null || true
+  done
+  return $rc
+}
+
+# A person who can answer sudo: stdin is a terminal or there is one to open; never under anfs rpc
+_has_terminal() {
+  [[ -z "${ANFS_RPC:-}" ]] || return 1
+  [[ -t 0 ]] || { : </dev/tty; } 2>/dev/null
+}
+
+# .local, .config, ... themselves: removed only when empty, never with what is in them
+_is_bare_dir() {
+  case "$1" in .local|.local/share|.local/state|.local/bin|.local/lib|.config|.cache) return 0 ;; esac
+  return 1
+}
+
+# The user's login shell from the account database (getent on Linux, dscl on macOS)
+_login_shell() {
+  if command -v getent >/dev/null 2>&1; then
+    getent passwd "$(id -un)" | cut -d: -f7
+  elif command -v dscl >/dev/null 2>&1; then
+    dscl . -read "/Users/$(id -un)" UserShell 2>/dev/null | awk '{print $2}'
+  fi
+}
+
+_tilde() { anfs_display "$1"; }
+
+# --- the toolkit API: anfs rpc --------------------------------------------------------------------
+#
+# A filter: JSON-RPC 2.0 requests in, one per line, answers out, until EOF (anfs-73dj6; the
+# listener puts it behind a socket). A request is {"jsonrpc":"2.0","id":1,"method":..,"params":{..}}
+# (params by name; id a string or a number); the answer {"jsonrpc":"2.0","id":1,"result":..} or
+# {"jsonrpc":"2.0","id":1,"error":{"code":..,"message":..,"data":..}}. A notification (no id) is
+# neither run nor answered; a batch (an array) is refused, one request per line: both departures
+# from JSON-RPC 2.0, deliberate (core AGENTS.md, The toolkit API).
+#   rpc.discover                   the OpenRPC document: these methods and every tool's, each
+#                                  with its grant, tool, package, source and result schema
+#   <tool>.<command words>         a command (pmm.image.list, anfs.work.run), its params mapped to
+#                                  its argv from its cli_cmd declaration (<tool> __argv,
+#                                  methods.sh); stream: true is the API's, every method takes it
+#   anfs.version                   {"version":"0.51.0","anfs":"0.51.0","release":..,"tools":{..}}:
+#                                  version is the API's, rpc.discover's info.version too
+#   anfs.detach {runs, name, yes}  {"detached":"n"} at once; the runs (each a {method, params})
+#                                  go on, in order, outside the request (below)
+#   anfs.detached {name}           {"detached":"n","status":"running|ok|failed",...}
+# A run's result is what its --json printed, parsed (a read's list or view; an action's JSON
+# Lines as an array, [] when it printed nothing), or its text as a string. A stream sends
+# {"jsonrpc":"2.0","method":"run.output","params":{"id":<the request's>,"out":"<line>"}} per line
+# of stdout and stderr (an action's JSON line as "data":<the object>), then the response, result
+# {"exit":0}. A run that exits N > 0 is the error code N, data {"exit":N,"command":[...]} (77 adds
+# "needs":"terminal"), its message the last stderr line. The other codes: JSON-RPC's (-32700 not
+# JSON, -32600 not a request, -32601 no such method, -32602 wrong params) and anfs's -32001
+# unauthorized, -32002 refused, -32003 busy, -32004 no such detached run.
+#
+# A run's tool is anfs or one of ANFS_TOOLS, from $ANFS_BIN_DIR, never PATH; the rest is an argv,
+# never a shell. Its grant is its command's declaration (cli_cmd --read: a read; anything else a
+# write; --write-if <option>: a write with that option, logs --follow), asked of the tool
+# (<tool> __grant, methods.sh; anfs's own here): the read grant runs reads only. A command
+# declared cli_cmd --terminal is never run, under either grant: error 77, needs a terminal. A tool that
+# answers no grant cannot be run, nor a command it does not have. Refused: anfs rpc, any
+# implode, plumbing (an undeclared cmd_: anfs __detached). Every run gets --json but a stream of a
+# read (its text, as a person reads it); a read also ANFS_LOG=off. The command a 77 names is the
+# request's, without the --json. Every run has stdin /dev/null, ANFS_RPC=1 (no terminal: confirm
+# and sudo exit 77) and ANFS_RPC_TIMEOUT seconds (60; a stream has none).
+#
+# A tool outside the toolkit (stack's chorus) is reachable when the package that ships it says
+# so: meta: {rpc: true}. Its tools are the links its ppm tracker records, .local/bin/<tool> (one
+# package alone can own a link: stack/tailscale's tsm); never anfs or a toolkit tool. Which of its
+# commands, and under which grant, is its declarations', as for every tool. The declarations are
+# `ppm list --meta rpc`'s, installed packages only, cached in $ANFS_STATE_HOME/rpc/declared
+# (tool<TAB>package) and read again when ppm's tracker ($XDG_STATE_HOME/ppm/installed) has
+# changed since.
+
+# The error codes: JSON-RPC's, then anfs's (-32001..-32004); a run's own are its exit status
+RPC_E_PARSE=-32700 RPC_E_REQUEST=-32600 RPC_E_METHOD=-32601 RPC_E_PARAMS=-32602
+RPC_E_UNAUTHORIZED=-32001 RPC_E_REFUSED=-32002 RPC_E_BUSY=-32003 RPC_E_NO_RUN=-32004
+# The request being answered: its id as JSON (null when it has none, or it could not be read)
+RPC_ID=null
+
+# A JSON string, into REPLY
+_rpc_str() {
+  local LC_ALL=C s="$1" out="" c i
+  s=${s//\\/\\\\} s=${s//\"/\\\"}
+  s=${s//$'\n'/\\n} s=${s//$'\r'/\\r} s=${s//$'\t'/\\t}
+  if [[ "$s" == *[$'\x01'-$'\x1f']* ]]; then
+    for (( i = 0; i < ${#s}; i++ )); do
+      c=${s:i:1}
+      [[ "$c" != [$'\x01'-$'\x1f'] ]] || printf -v c '\\u%04x' "'$c"
+      out+=$c
+    done
+    s=$out
+  fi
+  REPLY="\"$s\""
+}
+
+# A JSON array of strings, into REPLY
+_rpc_arr() {
+  local a out=""
+  for a in "$@"; do _rpc_str "$a"; out+=",$REPLY"; done
+  REPLY="[${out#,}]"
+}
+
+# The answers: a result (JSON), an error (code, message, data as JSON), a stream's line (the
+# members after the id, as JSON)
+_rpc_result() { printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "$RPC_ID" "$1"; }
+_rpc_fail() {
+  _rpc_str "$2"
+  printf '{"jsonrpc":"2.0","id":%s,"error":{"code":%s,"message":%s%s}}\n' "$RPC_ID" "$1" "$REPLY" "${3:+,\"data\":$3}"
+}
+_rpc_output() { printf '{"jsonrpc":"2.0","method":"run.output","params":{"id":%s,%s}}\n' "$RPC_ID" "$1"; }
+
+# The declared tools (meta: {rpc: true}), into RPC_DECL: tool => its package. From the cache, made
+# again when ppm's tracker is newer.
+_rpc_declared() {
+  [[ -z "${RPC_DECL_LOADED:-}" ]] || return 0
+  RPC_DECL_LOADED=1
+  declare -gA RPC_DECL=()
+  local cache="$ANFS_STATE_HOME/rpc/declared" tracker="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"
+  local tool pkg
+  if [[ ! -f "$cache" ]] || { [[ -d "$tracker" ]] && [[ -n "$(find "$tracker" -newer "$cache" -print -quit 2>/dev/null)" ]]; }; then
+    _rpc_declared_build "$cache" || return 0
+  fi
+  while IFS=$'\t' read -r tool pkg; do
+    [[ "$tool" =~ ^[a-z][a-z0-9-]*$ && " anfs $ANFS_TOOLS " != *" $tool "* ]] || continue
+    RPC_DECL[$tool]=$pkg
+  done < "$cache"
+}
+
+# Write the cache: one line per tool an installed package ships (its tracker, ppm's record of the
+# links it made, has .local/bin/<tool>: only one package can own that link) when the package
+# says meta: {rpc: true}, "tool<TAB>package". Which of its commands, and under which grant, is
+# the tool's own declaration (cli_cmd --read, <tool> __grant)
+_rpc_declared_build() {
+  local cache="$1" json pkg f tool
+  local tracker="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"
+  [[ -x "$ANFS_DISTRO_BIN/ppm" ]] || return 1
+  json=$(ANFS_LOG=off "$ANFS_DISTRO_BIN/ppm" list --meta rpc --json </dev/null 2>/dev/null) || return 1
+  mkdir -p "${cache%/*}"
+  {
+    while IFS= read -r pkg; do
+      [[ "$pkg" == */* && "$pkg" != *..* && -f "$tracker/$pkg.yml" ]] || continue
+      while IFS= read -r f; do
+        tool=${f#.local/bin/}
+        [[ "$tool" =~ ^[a-z][a-z0-9-]*$ && " anfs $ANFS_TOOLS " != *" $tool "* ]] || continue
+        printf '%s\t%s\n' "$tool" "$pkg"
+      done < <(yq '.files[] | select(test("^\\.local/bin/[^/]+$"))' "$tracker/$pkg.yml" 2>/dev/null)
+    done < <(printf '%s' "$json" | yq -p json -o yaml -r '.[] | select(.status == "installed" or .status == "outdated")
+      | select((.value | from_yaml) == true) | .package' 2>/dev/null)
+  } > "$cache.$$" || { rm -f "$cache.$$"; return 1; }
+  mv "$cache.$$" "$cache"
+}
+
+# Whether <tool> may be run at all: anfs, a toolkit tool, or a declared one
+_rpc_known_tool() {
+  local tool="$1"
+  [[ "$tool" =~ ^[a-z][a-z0-9-]*$ ]] || return 1
+  [[ " anfs $ANFS_TOOLS " != *" $tool "* ]] || return 0
+  _rpc_declared
+  [[ -n "${RPC_DECL[$tool]+x}" ]]
+}
+
+# The grant of a run of <bin> <args...>, from the tool's declarations (<tool> __grant, methods.sh;
+# anfs's own in this process; anfs's names for the tools and its commands from packages asked of
+# theirs), into RPC_RUN_GRANT (read, write, terminal, unknown, plumbing; empty: the tool answered
+# nothing)
+# and RPC_RUN_CMD (the command's name, as the tool that runs it has it)
+_rpc_grant_of() {
+  local tool="$1" bin="$2" a w="" i=0
+  shift 2
+  local -a args=("$@") h=()
+  if [[ "$tool" == anfs ]]; then
+    for a in "$@"; do
+      i=$(( i + 1 ))
+      [[ "$a" != -- ]] || break
+      [[ "$a" == -* ]] || { w="${CLI_ALIAS_TO[$a]:-$a}"; break; }
+    done
+    if [[ -n "$w" && -n "${ANFS_TOOL_OF[$w]:-}" ]]; then
+      anfs_tool_bin "${ANFS_TOOL_OF[$w]}"; bin="$REPLY" args=("${args[@]:i}")
+    elif [[ -n "$w" && -n "${ANFS_FROM_PACKAGE[$w]:-}" ]]; then
+      bin="${ANFS_FROM_PACKAGE[$w]}" args=("${args[@]:i}")
+    else
+      declare -F cli_grant >/dev/null || source "$_CLI_LIB/methods.sh"
+      mapfile -d '' -t h < <(cli_grant ${args[@]+"${args[@]}"})
+      bin=""
+    fi
+  fi
+  [[ -z "$bin" ]] || { [[ -x "$bin" ]] && mapfile -d '' -t h < <(ANFS_LOG=off "$bin" __grant ${args[@]+"${args[@]}"} </dev/null 2>/dev/null); }
+  case "${h[0]:-}" in read|write|terminal|unknown|plumbing) RPC_RUN_GRANT=${h[0]} RPC_RUN_CMD=${h[1]:-} ;; *) RPC_RUN_GRANT="" RPC_RUN_CMD="" ;; esac
+}
+
+# Check RPC_ARGV as a run is checked: the tool, its command, the grant. Usage: _rpc_check <yes>.
+# The grant is the command's declaration's (RPC_MAPPED_GRANT when _rpc_map read it already).
+# Sets RPC_BIN, RPC_ARGS (the argv after the tool, with -y when yes) and RPC_IS_READ; answers the
+# refusal and fails when it is refused.
+_rpc_check() {
+  local yes="$1" tool="${RPC_ARGV[0]:-}" bin read=false i grant cmd
+  local -a args=("${RPC_ARGV[@]:1}")
+  _rpc_known_tool "$tool" ||
+    { _rpc_fail $RPC_E_METHOD "not a toolkit tool: $tool (anfs ${ANFS_TOOLS}, or one a package opens: meta: {rpc: true})"; return 1; }
+  anfs_tool_bin "$tool"; bin="$REPLY"
+  [[ -x "$bin" && ! -d "$bin" ]] || { _rpc_fail $RPC_E_METHOD "$tool is not installed"; return 1; }
+  if [[ -n "${RPC_MAPPED_GRANT:-}" ]]; then
+    grant=$RPC_MAPPED_GRANT cmd=$RPC_MAPPED_CMD
+    RPC_MAPPED_GRANT="" RPC_MAPPED_CMD=""
+  else
+    _rpc_grant_of "$tool" "$bin" ${args[@]+"${args[@]}"}
+    grant=$RPC_RUN_GRANT cmd=$RPC_RUN_CMD
+  fi
+  [[ "${cmd##* }" != implode ]] || { _rpc_fail $RPC_E_REFUSED "refused: implode"; return 1; }
+  case "$grant" in
+    "") _rpc_fail $RPC_E_METHOD "$tool serves no schema (no __grant): it cannot be run through the API"; return 1 ;;
+    unknown) _rpc_fail $RPC_E_METHOD "$tool has no command '$cmd'"; return 1 ;;
+    plumbing) _rpc_fail $RPC_E_REFUSED "refused: $tool $cmd"; return 1 ;;
+  esac
+  [[ "$tool $cmd" != "anfs rpc" ]] || { _rpc_fail $RPC_E_REFUSED "refused: anfs rpc"; return 1; }
+  # cli_cmd --terminal: never through the API, whatever the grant; the command is the request's
+  if [[ "$grant" == terminal ]]; then
+    _rpc_arr "${RPC_ARGV[@]}"
+    _rpc_exit 77 "$REPLY" "$tool $cmd needs a person at a terminal: run it there"
+    return 1
+  fi
+  [[ "$grant" != read ]] || read=true
+  if ! $read && [[ "$RPC_GRANT" != write ]]; then
+    _rpc_fail $RPC_E_REFUSED "refused: a write request (${cmd##* }) under --grant read"
+    return 1
+  fi
+  if $yes; then
+    for (( i = 0; i < ${#args[@]}; i++ )); do [[ "${args[i]}" != -- ]] || break; done
+    args=(${args[@]+"${args[@]:0:i}"} -y ${args[@]+"${args[@]:i}"})
+  fi
+  RPC_BIN=$bin RPC_IS_READ=$read
+  RPC_ARGS=(${args[@]+"${args[@]}"})
+}
+
+# A run's failure: the error code is its exit status. Usage: _rpc_exit <rc> <command json> <message>
+_rpc_exit() {
+  local rc="$1" cmd="$2" msg="$3" needs=""
+  [[ $rc != 77 ]] || { needs=',"needs":"terminal"'; [[ -n "$msg" ]] || msg="needs a terminal"; }
+  [[ -n "$msg" ]] || msg="exit $rc"
+  _rpc_fail "$rc" "$msg" "{\"exit\":$rc$needs,\"command\":$cmd}"
+}
+
+# Run RPC_ARGV and answer. Usage: _rpc_run <stream> <yes>
+_rpc_run() {
+  local stream="$1" yes="$2" tool="${RPC_ARGV[0]:-}" bin read rc=0
+  _rpc_check "$yes" || return 0
+  bin=$RPC_BIN read=$RPC_IS_READ
+  local -a args=(${RPC_ARGS[@]+"${RPC_ARGS[@]}"})
+  _rpc_arr "$tool" ${args[@]+"${args[@]}"}
+  local cmd="$REPLY" dir="$RPC_TMP/run" obj
+  # --json: a read's list or view; an action's JSON Lines (units/cli/09), streamed or not
+  if ! $read || ! $stream; then args=(--json ${args[@]+"${args[@]}"}); fi
+  rm -rf "$dir"; mkdir -p "$dir"
+
+  if $stream; then
+    set +e
+    ( ! $read || export ANFS_LOG=off; exec "$bin" ${args[@]+"${args[@]}"} </dev/null 2>&1 ) |
+      while IFS= read -r line || [[ -n "$line" ]]; do
+        # an action's object, as one line (stderr's text never starts with {)
+        if ! $read && [[ "$line" == '{'*'}' ]] &&
+          obj=$(printf '%s' "$line" | yq -p json -o json -I0 '.' 2>/dev/null) && [[ "$obj" == '{'* ]]; then
+          _rpc_output "\"data\":$obj"
+          continue
+        fi
+        _rpc_str "$line"; _rpc_output "\"out\":$REPLY"
+      done
+    rc=${PIPESTATUS[0]}
+    set -e
+  else
+    # The run in its own process group (set -m), so the timeout reaches everything under it: a
+    # tool's $(yq ...) blocked on a file (a hung iCloud or network mount) outlives the tool itself
+    set -m
+    ( ! $read || export ANFS_LOG=off; exec "$bin" ${args[@]+"${args[@]}"} </dev/null >"$dir/out" 2>"$dir/err" ) &
+    local pid=$! wpid
+    set +m
+    mkfifo "$dir/tick"
+    # the timeout: a read on a fifo nobody writes, then the run's group: TERM, KILL what is left
+    ( exec {fd}<>"$dir/tick"
+      read -r -t "$RPC_TIMEOUT" -u "$fd" _ ||
+        { : > "$dir/timeout"; kill -TERM -- "-$pid"; read -r -t 2 -u "$fd" _; kill -KILL -- "-$pid"; } ) 2>/dev/null &
+    wpid=$!
+    wait "$pid" || rc=$?
+    kill "$wpid" 2>/dev/null || true
+    wait "$wpid" 2>/dev/null || true
+  fi
+
+  if [[ -f "$dir/timeout" ]]; then
+    _rpc_fail 124 "timed out after ${RPC_TIMEOUT}s" "{\"exit\":124,\"command\":$cmd}"
+    return 0
+  fi
+  if $stream; then
+    if [[ $rc == 0 ]]; then _rpc_result '{"exit":0}'; else _rpc_exit "$rc" "$cmd" ""; fi
+    return 0
+  fi
+  local last=""
+  [[ ! -s "$dir/err" ]] || last=$(grep -v '^[[:space:]]*$' "$dir/err" | tail -n 1) || true
+  if [[ $rc != 0 ]]; then
+    _rpc_exit "$rc" "$cmd" "$last"
+  else
+    local data first
+    # the first character that is not white space, read without a pipe: `tr | head -c 1` kills tr
+    # with SIGPIPE on a large output (chorus's list), and pipefail ended the API without an answer
+    first=$(awk 'match($0, /[^ \t\r]/) { print substr($0, RSTART, 1); exit }' "$dir/out")
+    # a read's one JSON value (a list, a view) is the data; several (JSON Lines: an action's, or
+    # a read that says what it did, validate) are an array of them, in order
+    if $read && [[ "$first" == [\[\{] ]] && data=$(yq -p json -o json -I0 . "$dir/out" 2>/dev/null) &&
+      [[ "$data" != *$'\n'* ]]; then
+      _rpc_result "$data"
+    elif ! $read && [[ -z "$first" ]]; then
+      # an action that printed nothing
+      _rpc_result '[]'
+    elif [[ "$first" == '{' ]] && ! grep -qv '^[[:space:]]*\({.*}\)\{0,1\}[[:space:]]*$' "$dir/out" &&
+      data=$(yq ea -p json -o json -I0 '[.]' "$dir/out" 2>/dev/null); then
+      _rpc_result "$data"
+    else
+      local out
+      out=$(cat "$dir/out"; echo x); out=${out%x}; out=${out%$'\n'}
+      _rpc_str "$out"
+      _rpc_result "$REPLY"
+    fi
+  fi
+}
+
+# --- a method's argv: <tool>.<command words> ----------------------------------------------------
+
+# The argv of <method> with <params> (a JSON object, stream taken out), into RPC_ARGV, from the
+# tool's declarations (methods.sh: anfs's own in this process, the others' by <tool> __argv);
+# answers the error and fails when there is none. Usage: _rpc_map <method> <params json>
+_rpc_map() {
+  local method="$1" params="$2" tool rest w1 bin
+  local -a words prefix out
+  tool=${method%%.*} rest=${method#*.}
+  if [[ "$method" != *.?* || ! "$tool" =~ ^[a-z][a-z0-9-]*$ || "$rest" == *..* || "$rest" == .* || "$rest" == *. ]]; then
+    _rpc_fail $RPC_E_METHOD "no method $method (rpc.discover lists them)"; return 1
+  fi
+  w1=${rest%%.*}
+  if [[ "$tool" == anfs && -n "${CLI_KIND[$w1]:-}" && -z "${ANFS_FROM_PACKAGE[$w1]:-}" ]]; then
+    if [[ -n "${ANFS_TOOL_OF[$w1]:-}" ]]; then
+      _rpc_fail $RPC_E_METHOD "no method $method: anfs $w1 is ${ANFS_TOOL_OF[$w1]}'s (${ANFS_TOOL_OF[$w1]}.<command>)"; return 1
+    fi
+    declare -F cli_schema_argv >/dev/null || source "$_CLI_LIB/methods.sh"
+    prefix=(anfs)
+    # shellcheck disable=SC2086 # the command's words
+    mapfile -d '' -t out < <(cli_schema_argv ${rest//./ } <<< "$params")
+  else
+    if [[ "$tool" == anfs ]]; then
+      bin="$ANFS_BIN_DIR/anfs-$w1" prefix=(anfs "$w1") rest=${rest#"$w1"} rest=${rest#.}
+      [[ "$w1" =~ ^[a-z][a-z0-9-]*$ && -x "$bin" && -n "$rest" ]] ||
+        { _rpc_fail $RPC_E_METHOD "no method $method (rpc.discover lists them)"; return 1; }
+    else
+      _rpc_known_tool "$tool" ||
+        { _rpc_fail $RPC_E_METHOD "no method $method: not a toolkit tool: $tool (anfs ${ANFS_TOOLS}, or one a package opens: meta: {rpc: true})"; return 1; }
+      anfs_tool_bin "$tool"; bin="$REPLY" prefix=("$tool")
+      [[ -x "$bin" && ! -d "$bin" ]] || { _rpc_fail $RPC_E_METHOD "no method $method: $tool is not installed"; return 1; }
+    fi
+    IFS=. read -ra words <<< "$rest"
+    mapfile -d '' -t out < <(ANFS_LOG=off "$bin" __argv "${words[@]}" <<< "$params" 2>/dev/null)
+  fi
+  case "${out[0]:-}" in
+    ok)
+      RPC_ARGV=("${prefix[@]}" "${out[@]:2}")
+      # the grant as the declaration says it, for these params; its command, the method's
+      RPC_MAPPED_GRANT=${out[1]} RPC_MAPPED_CMD=${rest//./ }
+      ;;
+    invalid) _rpc_fail $RPC_E_PARAMS "${out[1]:-invalid params}"; return 1 ;;
+    unknown) _rpc_fail $RPC_E_METHOD "no method $method: ${out[1]:-}"; return 1 ;;
+    *) _rpc_fail $RPC_E_METHOD "no method $method: ${prefix[*]} serves no schema: it cannot be run through the API"; return 1 ;;
+  esac
+}
+
+# A method of a tool. Usage: _rpc_call <method> <params json>
+_rpc_call() {
+  local method="$1" params="$2"
+  local -a h
+  # stream is the API's, not the command's
+  mapfile -d '' -t h < <(printf '%s' "$params" | yq -p json -o yaml -0 '((.stream // false) | tag), (.stream // false), (del(.stream) | @json)' 2>/dev/null)
+  [[ "${h[0]:-}" == '!!bool' ]] || { _rpc_fail $RPC_E_PARAMS "stream is a boolean"; return 0; }
+  _rpc_map "$method" "${h[2]:-}" || return 0
+  _rpc_run "${h[1]}" false
+}
+
+# The booleans stream and yes of a built-in's params, into RPC_STREAM, RPC_YES; fails with the
+# error answered. Usage: _rpc_flags <params json> <allowed keys>
+_rpc_flags() {
+  local -a h
+  # the keys first: yq's // adds the key it reads to what comes after
+  mapfile -d '' -t h < <(printf '%s' "$1" | yq -p json -o yaml -0 '(keys | join(" ")), ((.stream // false) | tag), (.stream // false), ((.yes // false) | tag), (.yes // false)' 2>/dev/null)
+  local k
+  for k in ${h[0]:-}; do
+    [[ " $2 " == *" $k "* ]] || { _rpc_fail $RPC_E_PARAMS "unknown param '$k' (${2// /, })"; return 1; }
+  done
+  [[ "${h[1]:-}" == '!!bool' && "${h[3]:-}" == '!!bool' ]] || { _rpc_fail $RPC_E_PARAMS "stream and yes are booleans"; return 1; }
+  RPC_STREAM=${h[2]} RPC_YES=${h[4]}
+}
+
+# --- detached runs: anfs.detach {runs: [...], name, yes} ----------------------------------------
+#
+# Commands that must outlive the request that starts them (anfs-zpilh: the ui's Restart, whose
+# `pcm down ui` stops the container that asked): each a method ({"method":"pcm.down",
+# "params":{...}}), checked as a run is, and a detach is a write whatever
+# its commands. They run in order, the next only when the one before exited 0, in a process of
+# their own (`anfs __detached`): on Linux a transient unit (systemd-run --user, out of the
+# connection's unit, which systemd stops with everything in it); else, and on macOS, a process
+# group of its own (launchd ends the connection's group). The result comes at once:
+# {"detached":"<name>"}. anfs.detached {name} asks how it went: {"detached":..,
+# "status":"running"}, or "ok" or "failed" with "exit", "ended" (epoch seconds), and for a failure
+# "command" and "error" (the last line of its stderr). Kept in $ANFS_STATE_HOME/rpc/detached/<name>,
+# until the next detach of that name; one of a name at a time.
+RPC_DETACHED_HOME="$ANFS_STATE_HOME/rpc/detached"
+
+# Whether the detached run in $1 (its directory) is still going: no result, and its runner alive
+# (or not yet started: no pid yet, a run of a few seconds ago)
+_rpc_detached_running() {
+  local dir="$1" pid
+  [[ -d "$dir" && ! -f "$dir/result.json" ]] || return 1
+  if [[ -s "$dir/pid" ]]; then
+    pid=$(cat "$dir/pid")
+    kill -0 "$pid" 2>/dev/null
+  else
+    (( $(date +%s) - $(cat "$dir/started" 2>/dev/null || echo 0) < 30 ))
+  fi
+}
+
+# Usage: _rpc_detach <params json>
+_rpc_detach() {
+  local params="$1" name n i k dir
+  local -a h
+  local shape="runs is a non-empty array of runs, each a {method, params}"
+  _rpc_flags "$params" "runs name yes" || return 0
+  # its tag and length, then the runs that are not objects, the objects whose method is no
+  # string, the name's tag (one value each: yq's and/or misread a length inside them)
+  if [[ "$(printf '%s' "$params" | yq -p json -o tsv '[(.runs | tag), (.runs | length),
+      ([.runs[] | select(tag != "!!map")] | length),
+      ([.runs[] | select(tag == "!!map") | select((.method | tag) != "!!str")] | length),
+      ((.name // "") | tag)]' 2>/dev/null)" != $'!!seq\t'[1-9]*$'\t0\t0\t!!str' ]]; then
+    _rpc_fail $RPC_E_PARAMS "$shape"; return 0
+  fi
+  name=$(printf '%s' "$params" | yq -p json -r '.name // ""')
+  [[ -n "$name" ]] || name="run-$(date +%s)-$$"
+  [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { _rpc_fail $RPC_E_PARAMS "name is lowercase letters, digits and -"; return 0; }
+  [[ "$RPC_GRANT" == write ]] || { _rpc_fail $RPC_E_REFUSED "refused: a write request (detach) under --grant read"; return 0; }
+  # Every command checked before any starts; each kept as its argv, NUL-separated
+  printf '%s' "$params" | yq -p json -o json -I0 '.runs[]' > "$RPC_TMP/detach" 2>/dev/null
+  n=0
+  while IFS= read -r k; do
+    mapfile -d '' -t h < <(printf '%s' "$k" | yq -p json -o yaml -0 '.method, ((.params // {}) | @json), ((keys - ["method", "params"]) | length | tostring)' 2>/dev/null)
+    [[ "${h[2]:-}" == 0 ]] || { _rpc_fail $RPC_E_PARAMS "$shape"; return 0; }
+    case "${h[0]}" in
+      rpc.*|anfs.version|anfs.detach|anfs.detached)
+        _rpc_fail $RPC_E_PARAMS "a detached run is a tool's method, not ${h[0]}"; return 0 ;;
+    esac
+    _rpc_map "${h[0]}" "${h[1]}" </dev/null || return 0
+    _rpc_check "$RPC_YES" || return 0
+    n=$(( n + 1 ))
+    printf '%s\0' "${RPC_ARGV[0]}" ${RPC_ARGS[@]+"${RPC_ARGS[@]}"} > "$RPC_TMP/detach.$n"
+  done < "$RPC_TMP/detach"
+  dir="$RPC_DETACHED_HOME/$name"
+  if _rpc_detached_running "$dir"; then _rpc_fail $RPC_E_BUSY "$name is running already"; return 0; fi
+  rm -rf "$dir"; mkdir -p "$dir"
+  for (( i = 1; i <= n; i++ )); do mv "$RPC_TMP/detach.$i" "$dir/cmd.$i"; done
+  date +%s > "$dir/started"
+  if [[ -n "${INVOCATION_ID:-}" ]] && command -v systemd-run >/dev/null 2>&1; then
+    systemd-run --user --collect --quiet --unit "anfs-detached-$name-$(date +%s)" \
+      -E PATH -E HOME ${XDG_STATE_HOME:+-E XDG_STATE_HOME} ${ANFS_STATE_HOME:+-E ANFS_STATE_HOME} \
+      "$ANFS_DISTRO_BIN/anfs" __detached "$dir" >/dev/null 2>&1 ||
+      { rm -rf "$dir"; _rpc_fail $RPC_E_BUSY "could not start $name (systemd-run)"; return 0; }
+  else
+    set -m
+    nohup "$ANFS_DISTRO_BIN/anfs" __detached "$dir" </dev/null >/dev/null 2>&1 &
+    set +m
+    disown 2>/dev/null || true
+  fi
+  _rpc_str "$name"
+  _rpc_result "{\"detached\":$REPLY}"
+}
+
+# Usage: _rpc_detached_status <params json>
+_rpc_detached_status() {
+  local params="$1" name dir
+  local -a h
+  mapfile -d '' -t h < <(printf '%s' "$params" | yq -p json -o yaml -0 '(.name | tag), (.name // ""), ((keys - ["name"]) | length | tostring)' 2>/dev/null)
+  [[ "${h[0]:-}" == '!!str' && "${h[2]:-}" == 0 ]] || { _rpc_fail $RPC_E_PARAMS "params is {\"name\": a detached run's name}"; return 0; }
+  name=${h[1]}
+  [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { _rpc_fail $RPC_E_PARAMS "name is lowercase letters, digits and -"; return 0; }
+  dir="$RPC_DETACHED_HOME/$name"
+  [[ -d "$dir" ]] || { _rpc_fail $RPC_E_NO_RUN "no detached run $name"; return 0; }
+  _rpc_str "$name"
+  if [[ -f "$dir/result.json" ]]; then
+    _rpc_result "{\"detached\":$REPLY,$(cat "$dir/result.json")"
+  elif _rpc_detached_running "$dir"; then
+    _rpc_result "{\"detached\":$REPLY,\"status\":\"running\"}"
+  else
+    _rpc_result "{\"detached\":$REPLY,\"status\":\"failed\",\"error\":\"it ended without a result\"}"
+  fi
+}
+
+# The runner (plumbing, never through anfs rpc): the commands in $1/cmd.N in order, until one
+# fails; each one's stdout and stderr in $1/log, its stderr's last line the failure's error
+cmd___detached() {
+  local dir="$1" i=1 rc=0 last="" cmd=""
+  local -a argv
+  [[ -d "$dir" ]] || cli_usage_err "no such directory: $dir"
+  trap '' HUP
+  echo "$$" > "$dir/pid"
+  export ANFS_RPC=1 NO_COLOR=1
+  while [[ -f "$dir/cmd.$i" ]]; do
+    mapfile -d '' -t argv < "$dir/cmd.$i"
+    printf '$ %s\n' "${argv[*]}" >> "$dir/log"
+    rc=0
+    anfs_tool_bin "${argv[0]}"
+    "$REPLY" "${argv[@]:1}" </dev/null >>"$dir/log" 2>"$dir/err" || rc=$?
+    cat "$dir/err" >> "$dir/log"
+    if [[ $rc != 0 ]]; then
+      last=$(grep -v '^[[:space:]]*$' "$dir/err" | tail -n 1 | sed $'s/\e\\[[0-9;]*m//g') || true
+      _rpc_arr "${argv[@]}"; cmd=$REPLY
+      break
+    fi
+    i=$(( i + 1 ))
+  done
+  if [[ $rc == 0 ]]; then
+    printf '"status":"ok","exit":0,"ended":%s}\n' "$(date +%s)" > "$dir/result.json.$$"
+  else
+    _rpc_str "$last"
+    printf '"status":"failed","exit":%d,"ended":%s,"command":%s,"error":%s}\n' \
+      "$rc" "$(date +%s)" "$cmd" "$REPLY" > "$dir/result.json.$$"
+  fi
+  mv "$dir/result.json.$$" "$dir/result.json"
+  rm -f "$dir/err"
+}
+
+# The versions, into REPLY: the API's (version: anfs's release, else core/anfs's own; the contract
+# an SDK checks, rpc.discover's info.version), anfs's, the release's and each installed tool's
+_rpc_versions() {
+  local t v out="" release=null line
+  [[ -n "$CLI_VERSION" ]] || cli_package_version
+  for t in $ANFS_TOOLS; do
+    anfs_tool_bin "$t"
+    [[ -x "$REPLY" ]] || continue
+    v=$(ANFS_LOG=off "$REPLY" --version </dev/null 2>/dev/null) || continue
+    _rpc_str "${v##* }"
+    out+=",\"$t\":$REPLY"
+  done
+  # anfsd (core/anfsd's pinned binary, or a build: "dev"), when installed
+  if [[ -x "$ANFS_BIN_DIR/anfsd" ]] && v=$("$ANFS_BIN_DIR/anfsd" version </dev/null 2>/dev/null) && [[ -n "$v" ]]; then
+    _rpc_str "${v##* }"
+    out+=",\"anfsd\":$REPLY"
+  fi
+  # anfs's release (core's release definition, releases/anfs/release.yml: anfs-lje1i, core/vrm):
+  # 0.50.0, or 0.51.0-dev.N on main
+  local rel="$ANFS_SOURCES_HOME/core/releases/anfs/release.yml"
+  if [[ -f "$rel" ]]; then
+    while IFS= read -r line; do
+      [[ "$line" == version:* ]] || continue
+      line="${line#version:}"
+      _rpc_str "${line//[ \"\']/}"
+      release="$REPLY"
+      break
+    done < "$rel"
+  fi
+  _rpc_str "${CLI_VERSION:-unknown}"
+  local version=$release
+  [[ "$version" != null ]] || version=$REPLY
+  REPLY="{\"version\":$version,\"anfs\":$REPLY,\"release\":$release,\"tools\":{${out#,}}}"
+}
+
+# --- rpc.discover: the OpenRPC document ---------------------------------------------------------
+#
+# This API's own methods, then every tool's (<tool> __schema, methods.sh): anfs's (in this
+# process) and its commands from packages' (anfs-<name>: anfs.<name>.*), each installed toolkit tool's,
+# and each declared tool's (meta: {rpc: true}). Each method says the grant it needs,
+# "x-anfs-grant": read or write, its declaration's ("x-anfs-write-if": the param that makes it a
+# write), or terminal (cli_cmd --terminal: listed, so a UI can say what to run, but never run:
+# 77); what is refused (anfs rpc, implode, anfs's names for the tools: ppm.* is the method)
+# is left out, and every tool's method takes stream. A tool that serves no schema has none, and
+# is not reached at all.
+#
+# Each method says how settled it is, "x-anfs-stability": stable (cli_cmd --stable: before 1.0
+# it breaks only with a release note, then only in a major release) or experimental (anything
+# else, and the API's own methods for now; it may change in any release).
+#
+# Each method names the tool that runs it, "x-anfs-tool" (its __schema's tool: "anfs work" for
+# anfs.work.*; the API's own methods are anfs's), and the package that ships that executable and
+# its source, "x-anfs-package" (core/dsm) and "x-anfs-source" (core): ppm's record of who made the
+# link ~/.local/bin/<executable> (its tracker), null for one no package installed. The document's
+# "x-anfs-tools" has each tool's summary, description, version, package and source;
+# components.schemas has Messages and Message, an action's result (methods.sh).
+
+RPC_STREAM_PARAM='{"name":"stream","description":"The API'"'"'s, not the command'"'"'s: each line as a run.output notification, then the response","required":false,"schema":{"type":"boolean"}}'
+
+# The built-in methods, as JSON (an array's members)
+_rpc_builtins() {
+  local run='{"type":"object","properties":{"method":{"type":"string"},"params":{"type":"object"}},"required":["method"]}'
+  local yes='{"name":"yes","description":"Do not ask: -y on every run","required":false,"schema":{"type":"boolean"}}'
+  REPLY='{"name":"rpc.discover","summary":"This document: the API'"'"'s methods and every tool'"'"'s","paramStructure":"by-name","params":[],"result":{"name":"openrpc","schema":{"type":"object"}},"x-anfs-grant":"read"}'
+  REPLY+=',{"name":"anfs.version","summary":"The API'"'"'s version (an SDK'"'"'s check), anfs'"'"'s, the release'"'"'s and each installed tool'"'"'s","paramStructure":"by-name","params":[],"result":{"name":"versions","schema":{"type":"object","properties":{"version":{"type":"string","description":"The API'"'"'s: anfs'"'"'s release, as info.version"},"anfs":{"type":"string"},"release":{"type":["string","null"]},"tools":{"type":"object","additionalProperties":{"type":"string"}}}}},"x-anfs-grant":"read"}'
+  REPLY+=",{\"name\":\"anfs.detach\",\"summary\":\"Start runs that outlive the request, in order, each only when the one before exited 0\",\"paramStructure\":\"by-name\",\"params\":[{\"name\":\"runs\",\"description\":\"Each a {method, params}\",\"required\":true,\"schema\":{\"type\":\"array\",\"items\":$run,\"minItems\":1}},{\"name\":\"name\",\"description\":\"Lowercase letters, digits and -: anfs.detached asks by it\",\"required\":false,\"schema\":{\"type\":\"string\",\"pattern\":\"^[a-z0-9][a-z0-9-]{0,62}$\"}},$yes],\"result\":{\"name\":\"detached\",\"schema\":{\"type\":\"object\",\"properties\":{\"detached\":{\"type\":\"string\"}}}},\"x-anfs-grant\":\"write\"}"
+  REPLY+=',{"name":"anfs.detached","summary":"How a detached run went: running, ok or failed","paramStructure":"by-name","params":[{"name":"name","required":true,"schema":{"type":"string"}}],"result":{"name":"status","schema":{"type":"object","properties":{"detached":{"type":"string"},"status":{"enum":["running","ok","failed"]},"exit":{"type":"integer"},"ended":{"type":"integer"},"command":{"type":"array","items":{"type":"string"}},"error":{"type":"string"}}}},"x-anfs-grant":"read"}'
+}
+
+# Who installed each executable in ~/.local/bin, into RPC_OWNER: executable => <source>/<package>.
+# ppm's tracker records the links a package made (.local/bin/<tool>; only one package can own
+# that link): one grep over it
+_rpc_owners() {
+  [[ -z "${RPC_OWNERS_LOADED:-}" ]] || return 0
+  RPC_OWNERS_LOADED=1
+  declare -gA RPC_OWNER=()
+  local tracker="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed" f line pkg exe
+  [[ -d "$tracker" ]] || return 0
+  while IFS= read -r line; do
+    f=${line%%:*} line=${line#*:}
+    pkg=${f#"$tracker"/} pkg=${pkg%.yml}
+    [[ "$pkg" == */* && "$pkg" != */*/* ]] || continue
+    exe=${line#*.local/bin/} exe=${exe%%[\"\' ]*}
+    [[ "$exe" =~ ^[a-z][a-z0-9-]*$ ]] || continue
+    RPC_OWNER[$exe]=$pkg
+  done < <(grep -rHE '^[[:space:]]*-[[:space:]]*["'"'"']?\.local/bin/[a-z][a-z0-9-]*["'"'"']?[[:space:]]*$' "$tracker" 2>/dev/null)
+}
+
+# One tool's schema (JSON on stdin) as discover's methods (an array's members), into REPLY, and
+# its entry of x-anfs-tools into RPC_TOOL_ENTRY ("<name>":{...}): each method with the API's
+# stream, its tool, package and source; what is refused left out.
+# Usage: _rpc_discover_tool <tool> <executable>
+_rpc_discover_tool() {
+  local tool="$1" exe="$2" skip="" json pkg
+  [[ "$tool" != anfs ]] || skip="rpc ${!ANFS_TOOL_OF[*]} ${!ANFS_FROM_PACKAGE[*]}"
+  json=$(cat)
+  _rpc_owners
+  pkg=${RPC_OWNER[$exe]:-}
+  [[ -z "$tool" || "$tool" == anfs || -z "${RPC_DECL[$tool]:-}" ]] || pkg=${pkg:-${RPC_DECL[$tool]}}
+  RPC_TOOL_ENTRY=$(PKG="$pkg" yq -p json -o json -I0 '{.tool: {"summary": (.summary | select(. != "") // null),
+      "description": (.description | select(. != "") // null), "version": (.version // null),
+      "package": (strenv(PKG) | select(. != "") // null),
+      "source": ((strenv(PKG) | select(. != "") | split("/") | .[0]) // null)}}' <<< "$json" 2>/dev/null) ||
+    RPC_TOOL_ENTRY=""
+  RPC_TOOL_ENTRY=${RPC_TOOL_ENTRY#\{} RPC_TOOL_ENTRY=${RPC_TOOL_ENTRY%\}}
+  REPLY=$(SKIP=" $skip " STREAM="$RPC_STREAM_PARAM" PKG="$pkg" \
+    yq -p json -o json -I0 '.tool as $t | [.methods[] | (.["x-anfs-command"] | split(" ")) as $w
+      | select(($w | .[-1]) != "implode")
+      | select((strenv(SKIP) | test(" " + ($w | .[0]) + " ")) | not)
+      | .params += [strenv(STREAM) | from_json]
+      | .["x-anfs-tool"] = $t
+      | .["x-anfs-stability"] = (.["x-anfs-stability"] | select(. == "stable") // "experimental")
+      | .["x-anfs-package"] = (strenv(PKG) | select(. != "") // null)
+      | .["x-anfs-source"] = ((strenv(PKG) | select(. != "") | split("/") | .[0]) // null)] | .[]' \
+    <<< "$json" 2>/dev/null | paste -sd, -) || REPLY=""
+}
+
+_rpc_discover() {
+  local methods t json f name version tools="" builtins pkg src
+  declare -F cli_schema >/dev/null || source "$_CLI_LIB/methods.sh"
+  _rpc_declared
+  _rpc_discover_tool anfs anfs < <(cli_schema)
+  methods=$REPLY tools=$RPC_TOOL_ENTRY
+  # the API's own methods are anfs's
+  _rpc_builtins; builtins=$REPLY
+  pkg=${RPC_OWNER[anfs]:-} src=${pkg%%/*}
+  if [[ -n "$pkg" ]]; then _rpc_str "$pkg"; pkg=$REPLY; _rpc_str "$src"; src=$REPLY; else pkg=null src=null; fi
+  builtins=${builtins//',"x-anfs-grant":'/',"x-anfs-tool":"anfs","x-anfs-package":'"$pkg"',"x-anfs-source":'"$src"',"x-anfs-stability":"experimental","x-anfs-grant":'}
+  methods="$builtins${methods:+,$methods}"
+  for name in $(printf '%s\n' "${!ANFS_FROM_PACKAGE[@]}" | sort); do
+    f=${ANFS_FROM_PACKAGE[$name]}
+    json=$(ANFS_LOG=off "$f" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || continue
+    _rpc_discover_tool anfs "${f##*/}" <<< "$json"
+    [[ -z "$REPLY" ]] || methods+=",$REPLY"
+    [[ -z "$RPC_TOOL_ENTRY" ]] || tools+="${tools:+,}$RPC_TOOL_ENTRY"
+  done
+  for t in $ANFS_TOOLS; do
+    anfs_tool_bin "$t"
+    [[ -x "$REPLY" ]] || continue
+    json=$(ANFS_LOG=off "$REPLY" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || continue
+    _rpc_discover_tool "$t" "$t" <<< "$json"
+    [[ -z "$REPLY" ]] || methods+=",$REPLY"
+    [[ -z "$RPC_TOOL_ENTRY" ]] || tools+="${tools:+,}$RPC_TOOL_ENTRY"
+  done
+  for t in $(printf '%s\n' "${!RPC_DECL[@]}" | sort); do
+    anfs_tool_bin "$t"
+    [[ -x "$REPLY" ]] || continue
+    json=$(ANFS_LOG=off "$REPLY" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || continue
+    _rpc_discover_tool "$t" "$t" <<< "$json"
+    [[ -z "$REPLY" ]] || methods+=",$REPLY"
+    [[ -z "$RPC_TOOL_ENTRY" ]] || tools+="${tools:+,}$RPC_TOOL_ENTRY"
+  done
+  _rpc_versions
+  version=${REPLY#\{\"version\":} version=${version%%,*}
+  _rpc_result "{\"openrpc\":\"1.3.2\",\"info\":{\"title\":\"anfs: the toolkit API\",\"version\":$version,\"description\":\"anfs rpc: JSON-RPC 2.0, a request per line (core AGENTS.md, The toolkit API). x-anfs-grant: the grant a method needs (terminal: never run through the API, error 77); x-anfs-stability: stable (before 1.0 it breaks only with a release note, then only in a major release) or experimental (it may change in any release); info.version: the API's, an SDK checks it; x-anfs-tool, x-anfs-package, x-anfs-source: what runs it; x-anfs-tools: each tool's summary.\"},\"methods\":[$methods],\"x-anfs-tools\":{$tools},\"components\":{\"schemas\":{\"Messages\":$AM_MESSAGES_SCHEMA,\"Message\":$AM_MESSAGE_SCHEMA},\"errors\":{\"Failed\":{\"code\":1,\"message\":\"a run exited N > 0: the code is N (1-255), data {exit, command}\"},\"UsedWrongly\":{\"code\":64,\"message\":\"used wrongly\"},\"Missing\":{\"code\":69,\"message\":\"something it needs is missing\"},\"NeedsTerminal\":{\"code\":77,\"message\":\"needs a person at a terminal (a confirm without yes, sudo, a method whose grant is terminal): data {exit, needs: terminal, command}\"},\"TimedOut\":{\"code\":124,\"message\":\"timed out (ANFS_RPC_TIMEOUT)\"},\"Unauthorized\":{\"code\":-32001,\"message\":\"unauthorized: the first line is {token}\"},\"Refused\":{\"code\":-32002,\"message\":\"refused: a write under the read grant, implode, anfs rpc, plumbing\"},\"Busy\":{\"code\":-32003,\"message\":\"a detached run of that name is running\"},\"NoDetachedRun\":{\"code\":-32004,\"message\":\"no detached run of that name\"}}}}"
+}
+
+# The token of a {"token":"..."} line (a map whose only key is token, a string); fails otherwise
+_rpc_token() {
+  local t
+  t=$(printf '%s' "$1" | yq -p json -o tsv '[tag, (keys | join(",")), (.token | tag), .token]' 2>/dev/null) || return 1
+  [[ "$t" == $'!!map\ttoken\t!!str\t'* ]] || return 1
+  printf '%s\n' "${t#$'!!map\ttoken\t!!str\t'}"
+}
+
+# One request line
+_rpc_request() {
+  local f="$RPC_TMP/req"
+  local -a h
+  RPC_ID=null
+  # its tag; jsonrpc's tag and value; whether it has an id, its tag and its JSON; method's tag and
+  # value; params' tag and JSON; whether it is the old form ({"run":[...]}, gone)
+  if ! printf '%s' "$1" | yq -p json -o yaml -0 'tag, (.jsonrpc | tag), ((.jsonrpc // "") | tostring), (has("id") | tostring), (.id | tag), (.id | @json), (.method | tag), ((.method // "") | tostring), (.params | tag), ((.params // {}) | @json), ((has("run") or has("version") or has("detach") or has("detached")) | tostring)' > "$f" 2>/dev/null; then
+    # JSON, but no object (has() fails on anything else): an array is a batch
+    case "$(printf '%s' "$1" | yq -p json -o yaml 'tag' 2>/dev/null)" in
+      '') _rpc_fail $RPC_E_PARSE "not JSON" ;;
+      '!!seq') _rpc_fail $RPC_E_REQUEST "a batch is not served: one request per line" ;;
+      *) _rpc_fail $RPC_E_REQUEST "a request is a JSON object" ;;
+    esac
+    return 0
+  fi
+  mapfile -d '' -t h < "$f"
+  [[ "${h[0]:-}" == '!!map' ]] || { _rpc_fail $RPC_E_REQUEST "a request is a JSON object"; return 0; }
+  if [[ "${h[3]}" == true ]]; then
+    case "${h[4]}" in '!!str'|'!!int'|'!!float'|'!!null') RPC_ID=${h[5]} ;;
+      *) _rpc_fail $RPC_E_REQUEST "id is a string or a number"; return 0 ;;
+    esac
+  fi
+  if [[ "${h[1]}" != '!!str' || "${h[2]}" != 2.0 ]]; then
+    if [[ "${h[10]}" == true ]]; then
+      _rpc_fail $RPC_E_REQUEST 'the {"run":[...]} form is gone: send JSON-RPC 2.0, {"jsonrpc":"2.0","id":1,"method":"<the tool'"'"'s method>","params":{...}} (rpc.discover lists them)'
+    else
+      _rpc_fail $RPC_E_REQUEST 'not JSON-RPC 2.0: {"jsonrpc":"2.0","id":1,"method":"...","params":{...}}'
+    fi
+    return 0
+  fi
+  [[ "${h[6]}" == '!!str' && -n "${h[7]}" ]] || { _rpc_fail $RPC_E_REQUEST "method is a string"; return 0; }
+  case "${h[8]}" in
+    '!!map'|'!!null') ;;
+    '!!seq') _rpc_fail $RPC_E_PARAMS "params are by name: an object"; return 0 ;;
+    *) _rpc_fail $RPC_E_REQUEST "params is an object"; return 0 ;;
+  esac
+  # A notification (no id): nobody waits for an answer, so nothing is run
+  [[ "${h[3]}" == true ]] || return 0
+  local method="${h[7]}" params="${h[9]}"
+  case "$method" in
+    rpc.discover) _rpc_discover ;;
+    anfs.version) _rpc_versions; _rpc_result "$REPLY" ;;
+    anfs.detach) _rpc_detach "$params" ;;
+    anfs.detached) _rpc_detached_status "$params" ;;
+    rpc.*) _rpc_fail $RPC_E_METHOD "no method $method (rpc.discover lists them)" ;;
+    *) _rpc_call "$method" "$params" ;;
+  esac
+}
+
+cmd_rpc() {
+  RPC_GRANT="${CLI_OPT[grant]:-read}" RPC_TIMEOUT="${ANFS_RPC_TIMEOUT:-60}"
+  [[ "$RPC_GRANT" == read || "$RPC_GRANT" == write ]] || cli_usage_err "--grant is read or write"
+  [[ "$RPC_TIMEOUT" =~ ^[0-9]+$ ]] || cli_usage_err "ANFS_RPC_TIMEOUT is seconds"
+  command -v yq >/dev/null 2>&1 || { echo "anfs: yq is required" >&2; exit 69; }
+  export ANFS_RPC=1
+  RPC_TMP=$(mktemp -d "${TMPDIR:-/tmp}/anfs-rpc.XXXXXX")
+  local line first=true token
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ -n "${line//[[:space:]]/}" ]] || continue
+    # The first line may be {"token":"..."}: with --token it must be, and its token is the grant;
+    # without (a unix socket, a pipe), it is read and ignored
+    if $first; then
+      first=false
+      token=$(_rpc_token "$line") || token=""
+      if ${CLI_OPT[token]:-false}; then
+        if [[ -z "$token" ]] || ! RPC_GRANT=$(anfs_rpc_token_grant "$token" 2>/dev/null); then
+          RPC_ID=null
+          _rpc_fail $RPC_E_UNAUTHORIZED "unauthorized: the first line is {\"token\":\"...\"}"
+          rm -rf "$RPC_TMP"
+          return 1
+        fi
+        continue
+      fi
+      [[ -z "$token" ]] || continue
+    fi
+    _rpc_request "$line"
+  done
+  rm -rf "$RPC_TMP"
+}
+
+_anfs_forward "$@"
+cli_dispatch "$@"

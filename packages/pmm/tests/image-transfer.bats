@@ -46,8 +46,7 @@ build() {
 # The far host: another HOME with the same source and ISO catalog, no builds
 far_home() {
   export FAR_HOME="$T/far"
-  mkdir -p "$FAR_HOME/.config/anfs" "$FAR_HOME/.local/share/anfs/sources" "$FAR_HOME/.local/lib"
-  ln -sfn "$HOME/.local/lib/anfs" "$FAR_HOME/.local/lib/anfs"
+  mkdir -p "$FAR_HOME/.config/anfs" "$FAR_HOME/.local/share/anfs/sources"
   ln -sfn "$T/srcs/s" "$FAR_HOME/.local/share/anfs/sources/s"
   cp "$HOME/.config/anfs/user.list" "$HOME/.config/anfs/isos.yml" "$FAR_HOME/.config/anfs/"
 }

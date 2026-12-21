@@ -178,11 +178,8 @@ EOF
   export CF PATH="$T/bin:$PATH" CLOUDFLARE_API_TOKEN=test PCM_TUNNEL_NAME=pcm-test
 }
 
-# The provider is its own process and sources ~/.local/lib/anfs/bash.sh: a HOME with this
-# checkout's lib there, as an install has it
+# The provider is its own process and sources ANFS_LIB's bash.sh: this checkout's lib
 cft() {
-  mkdir -p "$T/home/.local/lib"
-  [[ -e "$T/home/.local/lib/anfs" ]] || ln -s "$(cd "$ANFS_LIB" && pwd -P)" "$T/home/.local/lib/anfs"
   HOME="$T/home" "$PCM_LIB_DIR/edges/cloudflare-tunnel" "$@"
 }
 

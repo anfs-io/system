@@ -24,12 +24,12 @@ setup() {
   [[ "$HOME" == "$T"/* ]] || return 1
   SOURCES="$HOME/.local/share/anfs/sources"
   mkdir -p "$HOME/.local/lib/anfs.d" "$HOME/.local/bin" "$HOME/.config/anfs" "$SOURCES"
-  ln -s "$CORE/packages/anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
+  export ANFS_LIB="$(cd "$CORE/distro/lib/anfs" && pwd)"
   ln -s "$CORE/packages/anfs/home/.local/lib/anfs.d/anfs" "$HOME/.local/lib/anfs.d/anfs"
   printf 'sources:\n' > "$HOME/.config/anfs/user.yml"
   printf 'sources:\n' > "$HOME/.config/anfs/system.yml"
   HOOKS="$CORE/packages/anfs/home/.local/bin/anfs-hooks"
-  RUNNER="$HOME/.local/lib/anfs/git-hooks"
+  RUNNER="$ANFS_LIB/git-hooks"
   git init -q -b main "$T/r"
   cd "$T/r"
 }

@@ -9,15 +9,14 @@ unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL ANFS_LIB $(for _p
 
 setup() {
   PKG="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
-  LIB="$PKG/home/.local/lib/anfs"
+  LIB="$(cd "$PKG/../../distro/lib/anfs" && pwd)"
   T="$BATS_TEST_TMPDIR"
   export HOME="$T/home"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   export ANFS_LOG=off ANFS_EVENTS=off
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$XDG_CONFIG_HOME/anfs"
-  ln -s "$LIB" "$HOME/.local/lib/anfs"
-  ln -s "$PKG/home/.local/bin/anfs" "$HOME/.local/bin/anfs"
+  ln -s "${LIB%/lib/anfs}/bin/anfs" "$HOME/.local/bin/anfs"
   BASH5="$(command -v bash)"
   if [ -x "${HOMEBREW_PREFIX:-/nonexistent}/bin/bash" ]; then BASH5="$HOMEBREW_PREFIX/bin/bash"; fi
   "$BASH5" -c '[ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -ge 52 ]' || skip "$BASH5 is older than 5.2"
@@ -126,9 +125,10 @@ bands_fixture() {
 @test "anfs shell init: names the library as a shell finds it, ANFS_LIB from anfs's settings exported" {
   run "$HOME/.local/bin/anfs" shell init zsh
   [ "$status" -eq 0 ]
-  [[ "$output" == *'. "${ANFS_LIB:-$HOME/.local/lib/anfs}/shell.sh" && anfs_shell_load "${XDG_CONFIG_HOME:-$HOME/.config}" zsh'* ]]
+  # ANFS_LIB as the shell has it, else the library this anfs runs on (its own, beside it)
+  [[ "$output" == *"_ANFS_SHELL_LIB=\"\${ANFS_LIB:-$LIB}\""* ]]
+  [[ "$output" == *'. "$_ANFS_SHELL_LIB/shell.sh" && anfs_shell_load "${XDG_CONFIG_HOME:-$HOME/.config}" zsh'* ]]
   [[ "$output" != *"export ANFS_LIB"* ]]
-  [[ "$output" != *"$LIB"* ]]
   printf 'ANFS_LIB=~/lib/anfs\n' > "$XDG_CONFIG_HOME/anfs/anfs.local.env"
   run "$HOME/.local/bin/anfs" shell init bash
   [ "$status" -eq 0 ]

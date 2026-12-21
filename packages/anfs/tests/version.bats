@@ -7,7 +7,7 @@ load not
 
 setup() {
   # shellcheck source=/dev/null
-  source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/version.sh"
+  source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/version.sh"
 }
 
 # cmp <a> <b> <want>

@@ -22,7 +22,7 @@ setup() {
   export ANFS_LOG=off   # no log file from tests (lib/anfs/log.sh)
   [[ "$HOME" == "$T"/* ]] || return 1
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$T/bin"
-  ln -s "$(cd "$BATS_TEST_DIRNAME/../../anfs/home/.local/lib/anfs" && pwd)" "$HOME/.local/lib/anfs"
+  export ANFS_LIB="$(cd "$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd)" && pwd)"
 
   # npx stub: `skills list` lists $NPX_LIST (nothing by default); everything else is logged
   cat > "$T/bin/npx" <<'STUB'
@@ -468,7 +468,7 @@ callback() {
   (
     user_message() { echo "$*" >> "$T/said"; }
     ppm_fail() { echo "fail: $*" >> "$T/said"; return 1; }
-    PPM_CURRENT_PACKAGE=core/psm ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
+    PPM_CURRENT_PACKAGE=core/psm ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources" ANFS_LIB_DIR="$ANFS_LIB"
     # shellcheck source=/dev/null
     source "$BATS_TEST_DIRNAME/../install.sh"
     psm_ppm_changed "$@"

@@ -7,6 +7,7 @@
 # Run: bats packages/anfs/tests/
 
 load not
+load distro
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -15,7 +16,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   local packages="$BATS_TEST_DIRNAME/../.." tools="$BATS_TEST_TMPDIR/tools" t
-  ANFS="$packages/anfs/home/.local/bin/anfs"
+  ANFS="$packages/../distro/bin/anfs"
   # core's directory is this checkout (no source core in the temp HOME): anfs's own steps
   export ANFS_CORE_DIR="$(cd "$packages/.." && pwd)"
 
@@ -24,8 +25,8 @@ setup() {
   SOURCES="$HOME/.local/share/anfs/sources"
   INSTALLED="$HOME/.local/state/ppm/installed"
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/anfs" "$ST" "$tools" "$SOURCES" "$INSTALLED/stack"
-  ln -s "$(cd "$packages/anfs/home/.local/lib/anfs" && pwd)" "$HOME/.local/lib/anfs"
-  ln -s "$(cd "$packages/ppm/home/.local/lib/ppm" && pwd)" "$HOME/.local/lib/ppm"
+  export ANFS_LIB="$(cd "$(cd "$packages/../distro/lib/anfs" && pwd)" && pwd)"
+  ln -s "$(cd "$packages/../distro/lib/ppm" && pwd)" "$HOME/.local/lib/ppm"
 
   # Only bash (the floor) and yq from wherever they are; the rest from the system dirs
   for t in bash yq; do ln -s "$(command -v "$t")" "$tools/$t"; done
@@ -52,7 +53,7 @@ setup() {
   # ppm: the real one for the plumbing; install only records, and links user.yml the way stow would
   cat > "$HOME/.local/bin/ppm" <<SH
 #!/bin/bash
-if [ "\$1" = __onboard ]; then exec "$packages/ppm/home/.local/bin/ppm" "\$@"; fi
+if [ "\$1" = __onboard ]; then exec "$packages/../distro/bin/ppm" "\$@"; fi
 echo "\$*" >> "$PPMLOG"
 # ppm's own options before the command (anfs install runs ppm -q install)
 while [ "\${1#-}" != "\$1" ]; do shift; done
@@ -80,6 +81,7 @@ for arg in "\$@"; do
 done
 SH
   chmod +x "$HOME/.local/bin/ppm"
+  stub_distro
 
   # demo/alpha: one step before repo and one after it, which reads what the first one found
   package alpha <<'YML'

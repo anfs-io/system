@@ -1,20 +1,21 @@
 version: 0.51.0-dev.2
 author: rjayroach
-description: "The anfs command and the libraries every tool shares"
-# core/anfs is the anfs command and the libraries every tool shares. It depends on what the anfs
-# command itself runs and nothing else: ppm, for `anfs src install` and the stacks. The toolkit
+description: "anfs's settings, shell helpers, git hooks, anfs work and iso"
+# core/anfs is what anfs puts in your home beside the installed anfs (core's distro/: the anfs
+# command, the library every tool shares and the package installer, from Homebrew or a checkout):
+# its settings and system.yml, the shell helpers, the git hook pieces, anfs work, anfs hooks and
+# iso. It depends on ppm's package (its settings and shell helpers). The toolkit
 # (every tool and the software they run on) is the stack core/system (stacks/system/stack.yml),
-# which install.sh installs with `anfs install system` and `anfs implode` removes. The tools don't
+# which anfs setup installs with `anfs install system` and `anfs implode` removes. The tools don't
 # declare a dependency back on anfs: like yq it is base software, always present.
 depends: [ppm]
 # gum (Charm's) is how every tool's questions are asked at a terminal (cli.sh's anfs_prompt, -i,
 # anfs onboard): pickers, filters, masked input. Without it, the plain prompts.
 brew: [gum]
-# ~/.local/lib/anfs is one link: a library a pull brings is there at once, with no reinstall (its
-# git-hooks/ is the git hook runner a repo's core.hooksPath points at: anfs hooks); and
-# ~/.local/lib/anfs.d/anfs, core/anfs's own pieces of it (pre-commit: the manifests, the bands, the
-# layering check; pre-push: patch bumps where a repo asks for them)
-links: [.local/lib/anfs/, .local/lib/anfs.d/anfs/]
+# ~/.local/lib/anfs.d/anfs is one link: core/anfs's own pieces of the git hook runner (the library's
+# git-hooks/, which a repo's core.hooksPath points at: anfs hooks): pre-commit (the manifests, the
+# bands, the layering check), pre-push (patch bumps where a repo asks for them)
+links: [.local/lib/anfs.d/anfs/]
 # anfs work (~/.local/bin/anfs-work) moved here from anfs-dev/dev (anfs-7834): a host with dev's
 # old version installed has its link there; this install takes it over and off dev's tracker
 replaces: [dev]

@@ -32,8 +32,8 @@ setup() {
   [ -z "$output" ] || { echo "$output"; return 1; }
 }
 
-@test "install.sh seeds no user.yml: anfs src add makes it" {
-  not grep -n 'install_configs' "$REPO/install.sh"
-  not grep -nE '>[[:space:]]*"?\$ANFS_USER_LIST' "$REPO/install.sh"
-  grep -q 'printf .%s\\n. "$GITSRC_LIST_HEAD" > "$f"' "$REPO/packages/anfs/home/.local/lib/anfs/sources.sh"
+@test "install.sh and anfs setup seed no user.yml: anfs src add makes it" {
+  not grep -n 'install_configs' "$REPO/install.sh" "$REPO/distro/lib/anfs/setup.sh"
+  not grep -nE '>[[:space:]]*"?\$ANFS_USER_LIST' "$REPO/install.sh" "$REPO/distro/lib/anfs/setup.sh"
+  grep -q 'printf .%s\\n. "$GITSRC_LIST_HEAD" > "$f"' "$REPO/distro/lib/anfs/sources.sh"
 }

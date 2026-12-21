@@ -21,11 +21,11 @@ setup() {
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$T/out"
-  ln -s "$PKGS/anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
+  export ANFS_LIB="$(cd "$PKGS/../distro/lib/anfs" && pwd)"
   # core/nats's bus.sh (anfs events validate finds anfsd through it): the chorus stack's
   mkdir -p "$HOME/.local/lib/anfs.d"
   ln -s "$PKGS/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
-  ln -s "$PKGS/anfs/home/.local/bin/anfs" "$HOME/.local/bin/anfs"
+  ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$PKGS/wsm/home/.local/bin/wsm" "$HOME/.local/bin/wsm"
   SRC="$T/srcs/acme"
   mkdir -p "$SRC/spaces/tech" "$SRC/spaces/bare"
@@ -45,7 +45,7 @@ setup() {
 clean() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  env -i HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
+  env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
     ${vars[@]+"${vars[@]}"} "$@"
 }
 # anfs_publish through the library, in the current directory
@@ -53,7 +53,7 @@ emit() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
   clean ${vars[@]+"${vars[@]}"} bash -c 'set -euo pipefail
-    source "$HOME/.local/lib/anfs/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/events.sh"
+    source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/events.sh"
     anfs_publish "$@"' _ "$@"
 }
 # yq over JSON Lines: one result per line (yq separates documents with ---)
@@ -71,7 +71,7 @@ ev() {
 # --- ids ------------------------------------------------------------------------------------
 
 @test "a new space id is 10 of a-z2-7, and they differ" {
-  run clean bash -c 'source "$HOME/.local/lib/anfs/paths.sh"; source "$ANFS_LIB_DIR/events.sh"
+  run clean bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/events.sh"
     for i in $(seq 50); do anfs_space_id_new; echo "$REPLY"; done'
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 50 ]
@@ -83,7 +83,7 @@ ev() {
   printf '# head\n\ndepends: [x]\n' > "$T/a.yml"
   printf '{}\n' > "$T/b.yml"
   printf 'id: "notvalid"\n' > "$T/c.yml"
-  run clean bash -c 'source "$HOME/.local/lib/anfs/paths.sh"; source "$ANFS_LIB_DIR/events.sh"
+  run clean bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/events.sh"
     anfs_space_id_write "$1/a.yml" abcdefghij && anfs_space_id_write "$1/b.yml" bbbbbbbbbb
     anfs_space_id_read "$1/a.yml"; echo "$? $REPLY"
     anfs_space_id_read "$1/c.yml" || echo "$? $REPLY"
@@ -427,7 +427,7 @@ SPEC_EX="$BATS_TEST_DIRNAME/fixtures/events-spec/examples"
       # not the canonical form: the bash reader is not required to read it
       continue
     fi
-    run clean bash -c 'source "$HOME/.local/lib/anfs/paths.sh"; source "$ANFS_LIB_DIR/events.sh"
+    run clean bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/events.sh"
       _anfs_ev_parse "$1" || { echo "not read"; exit 1; }
       printf "%s|%s|%s|%s|%s|%s\n" "$EV_ID" "$EV_SID" "$EV_TYPE" "$EV_FULLTYPE" "$EV_SUBJECT" "$EV_ACTOR"' _ "$line"
     [ "$status" -eq 0 ] || { echo "$f: $output"; false; }
@@ -513,7 +513,7 @@ exit ${STUB_RC:-0}
 arg: $(ls "$EV"/acmetech22/*.jsonl | head -1)
 arg: $(ls "$EV"/acmetech22/*.jsonl | tail -1)
 arg: $SPEC_EX/invalid/time-not-id.jsonl" ]
-  run --separate-stderr bash -c 'printf "{}\n" | env -i HOME="$1" PATH="$1/.local/bin:$2" USER=tester ANFS_LOG=off ANFSD_BIN="$3" anfs events validate -' _ "$HOME" "$SYSPATH" "$T/anfsd"
+  run --separate-stderr bash -c 'printf "{}\n" | env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$1" PATH="$1/.local/bin:$2" USER=tester ANFS_LOG=off ANFSD_BIN="$3" anfs events validate -' _ "$HOME" "$SYSPATH" "$T/anfsd"
   [ "$status" -eq 0 ] && [ "$output" = "arg: validate
 arg: -
 stdin: {}" ]
@@ -552,7 +552,7 @@ stdin: {}" ]
 
 # Run `anfs events ls <args>` in the background; its pid in BG, its output in $T/bg
 bg() {
-  ( exec env -i HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
+  ( exec env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
       "$HOME/.local/bin/anfs" events ls "$@" ) > "$T/bg" 2>&1 3>&- &
   BG=$!
 }
@@ -611,7 +611,7 @@ bg_wait() {
 
 # anfs_events_follow with a predicate (anfs report wait's use): <subject to stop on> <seconds>
 follow_from_now() {
-  ( exec env -i HOME="$HOME" PATH="$SYSPATH" TMPDIR="$T" ANFS_LOG=off bash -c '
+  ( exec env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$SYSPATH" TMPDIR="$T" ANFS_LOG=off bash -c '
       source "$1/paths.sh"; source "$1/log.sh"; source "$1/events.sh"
       ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/host" "$ANFS_EVENTS_HOME/acmetech22")
       stop_on() { _anfs_ev_parse "$1" && echo "saw $EV_SUBJECT" && [[ "$EV_SUBJECT" == "$2" ]]; }
@@ -619,7 +619,7 @@ follow_from_now() {
       anfs_events_follow_init
       echo ready
       STOP="$2" anfs_events_follow pred $(( EPOCHSECONDS + $3 )) && echo stopped || echo "deadline"
-    ' _ "$PKGS/anfs/home/.local/lib/anfs" "$@" ) > "$T/follow" 2>&1 3>&- &
+    ' _ "$PKGS/../distro/lib/anfs" "$@" ) > "$T/follow" 2>&1 3>&- &
   BG=$!
   for _ in $(seq 30); do grep -q ready "$T/follow" 2>/dev/null && break; sleep 0.1; done
 }
@@ -770,7 +770,7 @@ deadline" ]
   run emit report.filed r-3 to=file
   [ "$(attr acmetech22 .host)" = "$want" ]
   # the host as the spec's schema wants it, through the library's own name making
-  run clean bash -c 'source "$HOME/.local/lib/anfs/paths.sh"; source "$ANFS_LIB_DIR/events.sh"
+  run clean bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/events.sh"
     for h in "Roberts-MacBook-Pro.local" " MINI " "-x-" "..." "$(printf "a%.0s" {1..70})"; do _anfs_ev_hostname "$h"; echo "[$REPLY]"; done'
   [ "${lines[0]}" = "[roberts-macbook-pro]" ] && [ "${lines[1]}" = "[mini]" ] && [ "${lines[2]}" = "[x]" ] && [ "${lines[3]}" = "[]" ]
   [ "${lines[4]}" = "[$(printf 'a%.0s' {1..63})]" ]

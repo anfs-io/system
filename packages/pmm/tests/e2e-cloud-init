@@ -19,7 +19,7 @@ export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
 export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
 unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_WORK ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE
 mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
-ln -s "$here/../../anfs/home/.local/lib/anfs" "$HOME/.local/lib/anfs"
+export ANFS_LIB="$(cd "$here/../../../distro/lib/anfs" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
 ln -s "$repo" "$HOME/.local/share/anfs/sources/core"
 printf '%s  core\n' "$repo" > "$HOME/.config/anfs/user.list"

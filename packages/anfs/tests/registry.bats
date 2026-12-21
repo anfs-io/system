@@ -9,7 +9,7 @@ unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
-  LIB="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
+  LIB="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   export ANFS_LOG=off
   unset CLI_EX_USAGE ANFS_JSON
   TOOL="$BATS_TEST_TMPDIR/demo"
@@ -420,8 +420,8 @@ anfs_home() {
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_DEBUG ANFS_TRACE
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs"
-  ln -s "$LIB" "$HOME/.local/lib/anfs"
-  ANFS="$BATS_TEST_DIRNAME/../home/.local/bin/anfs"
+  export ANFS_LIB="$(cd "$LIB" && pwd)"
+  ANFS="$BATS_TEST_DIRNAME/../../../distro/bin/anfs"
   RAN="$BATS_TEST_TMPDIR/ran"
 }
 stub() {
@@ -584,7 +584,7 @@ SH
   local root="$BATS_TEST_DIRNAME/../.." vocab line head bad=""
   # one vocabulary for every list's columns (AGENTS.md "Lists and --json"); no list is exempt
   vocab="$root/anfs/home/.config/anfs/columns.yml"
-  source "$root/anfs/home/.local/lib/anfs/tool.sh"
+  source "$root/../distro/lib/anfs/tool.sh"
   bad=$(anfs_tool_columns "$vocab" "$root"/*) || { echo "columns.yml: cannot be read"; false; }
   [[ -z "$bad" ]] || bad+=$'\n'
   local kinds=" $(yq -r '.kinds[]' "$vocab" | tr '\n' ' ') "

@@ -71,9 +71,9 @@ fixtures() {
   S1="$S1" S2="$S2" yq -i '.["nats-server"].sha256 = {"darwin-arm64": strenv(S1)} | .nats.sha256 = {"darwin-arm64": strenv(S2)}' "$PKG/pins.yml"
 }
 
-# One of the hooks, as ppm runs it: install.sh sourced in a subshell, ppm's helpers given
+# One of the hooks, as ppm runs it: install.sh sourced in a subshell, ppm's helpers and library given
 hook() {
-  bash -c 'user_message() { printf "msg: %s\n" "$*"; }; ppm_fail() { printf "FAIL: %s\n" "$*"; }
+  ANFS_LIB_DIR="$REPO/distro/lib/anfs" bash -c 'user_message() { printf "msg: %s\n" "$*"; }; ppm_fail() { printf "FAIL: %s\n" "$*"; }
            source "$1/install.sh"; "$2"' _ "$PKG" "$1"
 }
 
