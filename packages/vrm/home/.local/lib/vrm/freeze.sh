@@ -6,14 +6,14 @@
 #
 #   versions   every definition of the part (lib/anfs/meta.sh's kinds) and, in the part that holds
 #              it, the release definition itself, set to the release's version; one commit
-#   pins       the part's pins files (pins:): each pin named as an earlier part publishes it set
-#              to that part's tag and to the sums its artifacts were published with; one commit
+#   pins       the part's pins files (pins:): each pin whose repo: is an earlier publishing part's
+#              set to that part's tag and to the sums its artifacts were published with; one commit
 #   notes      in the notes' part: the gate's release notes published at notes.publish
 #              (<major>-<minor>.md); one written by hand there is kept
 #   tag        the release's tag on the part's branch (annotated)
 #   push       the branch and the tag to the part's remote (--no-verify: the versions are set)
-#   artifacts  for a part that publishes: the command VRM_ARTIFACTS names waits for what the
-#              tag's build publishes and prints its sums (the contract: vrm help artifacts)
+#   artifacts  for a part that publishes: its sums file (publishes.sums, {web} {tag} {version}
+#              filled in) asked for over plain HTTP until it appears (vrm help publishes)
 #
 # Each step's outcome is in the state as it happens: a step that failed stops the freeze there,
 # saying the part and the step, and `vrm freeze` again resumes at it (the steps done are not run
@@ -78,18 +78,17 @@ _vr_do_versions() {
   VR_DETAIL="$n definitions set to $v"
 }
 
-# The pins of part <i>: each of its pins files' pins that an earlier part publishes
+# The pins of part <i>: each of its pins files' pins that an earlier part publishes (by repo:)
 _vr_do_pins() {
   local i="$1" f j name tag sums plats p os arch asset v sha set=() done_names=() file
   for f in ${VP_PINS[$i]}; do
     file="${VP_DIR[$i]}/$f"
     [[ -f "$file" ]] || { VR_DETAIL="$f: no such file in ${VP_NAME[$i]}"; return 1; }
     for (( j = 0; j < i; j++ )); do
-      [[ -n "${VP_PUBLISHES[$j]}" ]] || continue
+      [[ -n "${VP_SUMS[$j]}" ]] || continue
       _vr_tag "$VR_VERSION"; tag="$REPLY"
       sums=$(jq -c --arg p "${VP_NAME[$j]}" '(.artifacts // {})[$p] // {}' <<< "$VST")
-      for name in ${VP_PUBLISHES[$j]}; do
-        N="$name" yq -e '.[strenv(N)]' "$file" >/dev/null 2>&1 || continue
+      for name in $(_vr_pins_of "$file" "$j"); do
         plats=$(N="$name" yq -r '.[strenv(N)] | ((.sha256 // {}) | keys) as $k | (.platforms // (if ($k | length) > 0 then $k else ["darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64"] end)) | .[]' "$file")
         set=()
         for p in $plats; do
@@ -162,37 +161,38 @@ _vr_do_push() {
   VR_DETAIL="${VP_BRANCH[$i]} and $tag to ${VP_REMOTE[$i]}"
 }
 
-# The artifacts of part <i>: VRM_ARTIFACTS waits for them and prints "<sha256>  <file>" lines
+# The artifacts of part <i>: its sums file (publishes.sums, filled in), asked for over plain HTTP
+# every VRM_WAIT_INTERVAL seconds until it appears or VRM_WAIT_TIMEOUT runs out; its
+# "<sha256>  <file>" lines into the state, for a later part's pins. Public files only
 _vr_do_artifacts() {
-  local i="$1" cmd="${VRM_ARTIFACTS:-}" limit="${VRM_ARTIFACTS_TIMEOUT:-3600}" tag out err rc=0 pid w sums n
-  [[ -n "$cmd" ]] || { VR_DETAIL="VRM_ARTIFACTS is not set: nothing here waits for ${VP_REPO[$i]}'s artifacts (vrm help artifacts)"; return 1; }
+  local i="$1" limit="${VRM_WAIT_TIMEOUT:-3600}" every="${VRM_WAIT_INTERVAL:-30}" url out start left code last="" sums n
   [[ "$limit" =~ ^[0-9]+$ ]] || limit=3600
-  _vr_tag "$VR_VERSION"; tag="$REPLY"
-  out=$(mktemp "${TMPDIR:-/tmp}/vrm-artifacts.XXXXXX") err="$out.err"
-  ( VRM_RELEASE="$VR_NAME" VRM_VERSION="$VR_VERSION" VRM_PART="${VP_NAME[$i]}" VRM_REPO="${VP_REPO[$i]}" \
-      VRM_TAG="$tag" VRM_PUBLISHES="${VP_PUBLISHES[$i]}" VRM_TIMEOUT="$limit" exec sh -c "$cmd" ) </dev/null >"$out" 2>"$err" &
-  pid=$!
-  (
-    trap 'kill "$s" 2>/dev/null; exit 0' TERM
-    sleep "$limit" & s=$!
-    wait "$s"
-    kill -TERM "$pid" 2>/dev/null && echo "vrm: timed out after ${limit}s" >> "$err"
-  ) >/dev/null 2>&1 &
-  w=$!
-  wait "$pid" || rc=$?
-  kill "$w" 2>/dev/null || true
-  wait "$w" 2>/dev/null || true
-  if [[ $rc -ne 0 ]]; then
-    VR_DETAIL="VRM_ARTIFACTS exited $rc: $(tail -n 2 "$err" | tr '\n' ' ')"
-    rm -f -- "$out" "$err"; return 1
-  fi
+  [[ "$every" =~ ^[0-9]+$ && "$every" -gt 0 ]] || every=30
+  _vr_sums_url "$i" "$VR_VERSION" || { VR_DETAIL="$REPLY"; return 1; }
+  url="$REPLY"
+  out=$(mktemp "${TMPDIR:-/tmp}/vrm-sums.XXXXXX")
+  start=$EPOCHSECONDS
+  while :; do
+    left=$(( start + limit - EPOCHSECONDS ))
+    (( left > 0 )) || left=1
+    code=$(curl -sS -L --connect-timeout 10 --max-time "$(( left < 60 ? left : 60 ))" -o "$out" -w '%{http_code}' -- "$url" 2>/dev/null) || code="${code:-000}"
+    [[ "$code" != 200 ]] || break
+    [[ "$code" == 000 ]] && last="no answer" || last="HTTP $code"
+    if (( EPOCHSECONDS - start + every > limit )); then
+      rm -f -- "$out"
+      VR_DETAIL="$url did not appear in ${limit}s (last: $last; VRM_WAIT_TIMEOUT): freeze again to wait again"
+      return 1
+    fi
+    sleep "$every"
+  done
   sums=$(awk 'NF >= 2 && $1 ~ /^[0-9a-f]{64}$/ { f = $2; sub(/^\*/, "", f); print $1 "\t" f }' "$out" |
     jq -Rsc 'split("\n") | map(select(length > 0) | split("\t") | {key: .[1], value: .[0]}) | from_entries')
-  rm -f -- "$out" "$err"
+  rm -f -- "$out"
   n=$(jq length <<< "$sums")
-  [[ "$n" -gt 0 ]] || { VR_DETAIL="VRM_ARTIFACTS printed no sums (<sha256>  <file> a line)"; return 1; }
+  [[ "$n" -gt 0 ]] || { VR_DETAIL="$url holds no sums (<sha256>  <file> a line)"; return 1; }
   _vr_state_set '.artifacts[$p] = $s' --arg p "${VP_NAME[$i]}" --argjson s "$sums"
-  VR_DETAIL="$n artifacts of $tag"
+  _vr_tag "$VR_VERSION"
+  VR_DETAIL="$n artifacts of $REPLY"
 }
 
 # Run step <step> of part <i> unless it is done; 1 (recorded, and said) when it fails
@@ -222,7 +222,7 @@ _vr_part_steps() {
   [[ "${VP_NAME[$i]}" != "$VR_NOTES_PART" ]] || echo notes
   echo tag
   echo push
-  [[ -z "${VP_PUBLISHES[$i]}" ]] || echo artifacts
+  [[ -z "${VP_SUMS[$i]}" ]] || echo artifacts
 }
 
 # --- The bump -----------------------------------------------------------------------------------

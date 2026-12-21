@@ -1,21 +1,23 @@
 #!/usr/bin/env bats
 # vrm, end to end on a release of three parts with bare remotes in the test's temp directory: cut,
-# gate, freeze (stopped mid-way at a part's artifacts, then resumed), record, the events, the
-# next cut from the record. Run: bats packages/vrm/tests/freeze.bats </dev/null
+# gate, freeze (stopped mid-way at a part's sums, then resumed), record, the events, the next cut
+# from the record. runtime's sums appear on a plain HTTP server on a loopback port.
+# Run: bats packages/vrm/tests/freeze.bats </dev/null
 
 load helper
-setup() { vrm_setup; acme_release; artifacts_stub; export ANFS_EVENTS=on; }
+setup() { vrm_setup; sums_server; acme_release; export ANFS_EVENTS=on VRM_WAIT_TIMEOUT=2 VRM_WAIT_INTERVAL=1; }
+teardown() { sums_server_stop; }
 
 events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null | jq -r 'select(.type | startswith("io.anfs.release.")) | "\(.type | sub("io.anfs."; "")) \(.subject) \(.data.version)"'; }
 
-@test "cut, gate, freeze stopped at runtime's artifacts, resumed, record: every part tagged and pushed in order" {
+@test "cut, gate, freeze stopped at runtime's sums (not there in time), resumed as they appear, record: every part tagged and pushed in order" {
   vrm cut acme
   vrm gate acme
   [ -f reports/2026-12-15T0600-release-notes.md ]
-  touch "$BATS_TEST_TMPDIR/artifacts-fail"
   run vrm freeze acme
   [ "$status" -eq 1 ]
-  [[ "$output" == *"runtime"*"failed"*"artifacts: VRM_ARTIFACTS exited 3: the build of v0.2.0 is not done"* ]]
+  url="${SUMS_URL/\{tag\}/v0.2.0}"
+  [[ "$output" == *"runtime"*"failed"*"artifacts: $url did not appear in 2s (last: HTTP 404; VRM_WAIT_TIMEOUT)"* ]]
   [[ "$output" == *"stopped at runtime's artifacts (part 2 of 3); freeze again resumes there"* ]]
   # events and runtime are tagged and pushed; core is not touched
   [ "$(git --git-dir="$REMOTES/acme/events.git" rev-parse v0.2.0^{commit})" = "$(git -C $HOME/spaces/acme/events rev-parse main)" ]
@@ -25,13 +27,9 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [ "$(git -C $HOME/mine log -1 --format=%s)" = "app: the api" ]
   run vrm status acme --json
   [ "$(jq -r 'map(select(.outcome == "failed")) | .[] | "\(.part) \(.step)"' <<< "$output")" = "runtime artifacts" ]
-  # the contract's environment
-  grep -qx 'VRM_TAG=v0.2.0' "$BATS_TEST_TMPDIR/artifacts-env"
-  grep -qx 'VRM_REPO=acme/runtime' "$BATS_TEST_TMPDIR/artifacts-env"
-  grep -qx 'VRM_PUBLISHES=acmed' "$BATS_TEST_TMPDIR/artifacts-env"
-  # resumed: what was done is not done again
-  rm "$BATS_TEST_TMPDIR/artifacts-fail"
-  run vrm freeze acme
+  # resumed: what was done is not done again; the sums appear after a delay, while it waits
+  publish_sums v0.2.0 2
+  VRM_WAIT_TIMEOUT=30 run vrm freeze acme
   [ "$status" -eq 0 ]
   [[ "$output" == *"events"*"done"*"push"* ]]
   [[ "$output" == *"runtime"*"artifacts"*"4 artifacts of v0.2.0"* ]]
@@ -71,6 +69,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
 }
 
 @test "freeze: a branch moved since the cut stops it; a cut not frozen is replaced with -f, a frozen one never" {
+  publish_sums v0.2.0
   vrm cut acme
   vrm gate acme
   commit_at spaces/acme/events 7200 "late" late.md 'late\n'
@@ -88,13 +87,23 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [[ "$output" == *"its freeze has begun"* ]]
 }
 
-@test "no VRM_ARTIFACTS: the freeze stops at the first part that publishes, saying so" {
-  unset VRM_ARTIFACTS
+@test "{web} with no web address (a path remote): the freeze stops at the part, saying so" {
+  sed -i.bak 's|publishes: {sums: "[^"]*"}|publishes: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}|' $HOME/mine/releases/acme/release.yml
   vrm cut acme
   vrm gate acme
   run vrm freeze acme
   [ "$status" -eq 1 ]
-  [[ "$output" == *"runtime"*"failed"*"VRM_ARTIFACTS is not set"* ]]
+  [[ "$output" == *"runtime"*"failed"*"artifacts: {web}: origin's address ($REMOTES/acme/runtime.git) is not a host's (ssh or https)"* ]]
+}
+
+@test "a sums file with no sums in it stops the freeze at once" {
+  mkdir -p "$BATS_TEST_TMPDIR/www/v0.2.0"
+  printf 'not a sum\n' > "$BATS_TEST_TMPDIR/www/v0.2.0/SHA256SUMS"
+  vrm cut acme
+  vrm gate acme
+  run vrm freeze acme
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"runtime"*"failed"*"SHA256SUMS holds no sums"* ]]
 }
 
 @test "the plugin seam: a definition that names steps stops the stage (plugins come next)" {

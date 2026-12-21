@@ -11,7 +11,7 @@
 #   gate     rsm's reconcile of the window (the notes' report definition): blocking findings stop
 #            it (the definition's gate.waits); then the release notes, written in the store
 #   freeze   part by part: the versions, the pins, the notes, the tag, the push, and for a part
-#            that publishes, the wait for its artifacts (VRM_ARTIFACTS: a provider's adapter).
+#            that publishes, the wait for its sums file over plain HTTP (publishes.sums).
 #            A failure stops it at that part and step; freeze again resumes there
 #   record   the release's record, a document of the docs store (releases/<release>-<version>.md)
 #            with every step's outcome, where the next release's window starts
@@ -123,11 +123,11 @@ anfs_config_declare
 cli_standard
 
 cli_help_epilogue() {
-  echo "Definitions: vrm help releases. The artifacts' contract: vrm help artifacts."
+  echo "Definitions: vrm help releases. Where a part publishes: vrm help publishes."
 }
 
 cli_topic releases "Release definitions: parts, notes, gate, steps"
-cli_topic artifacts "VRM_ARTIFACTS: waiting for a part's published artifacts"
+cli_topic publishes "publishes.sums: where a part's published sums appear"
 cli_topic freeze "The freeze's steps, and resuming one"
 
 topic_releases() {
@@ -138,7 +138,8 @@ A release is a source definition: releases/<name>/release.yml, data only.
                              X.Y.Z (what cut chose)
   parts:                     in order: each tagged after the one before
     - {name: spec, repo: acme/spec}
-    - {name: daemon, repo: acme/daemon, publishes: acmed}
+    - {name: daemon, repo: acme/daemon,
+       publishes: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
     - {name: main, repo: acme/main, pins: [packages/acmed/pins.yml]}
   notes: {report: release-notes, publish: docs/releases/, part: main}
   gate: {waits: blocking}    none, blocking (default) or all
@@ -147,25 +148,35 @@ A release is a source definition: releases/<name>/release.yml, data only.
 
 A part's repo is owner/name: its checkout is the one whose remote (origin,
 or remote:) has that address, among the sources, the docs store's repos
-and VRM_CHECKOUTS. branch: defaults to the remote's default. publishes:
-names what its tag's build publishes; a later part's pins: files have
-those pins set to the tag and the published sums. notes: the rsm report
+and VRM_CHECKOUTS. branch: defaults to the remote's default.
+publishes.sums: where its tag's build publishes its sums (vrm help
+publishes); a later part's pins: files have the pins whose repo: is this
+part's set to the tag and the published sums. notes: the rsm report
 definition the gate runs (default release-notes), where freeze publishes
 it in the notes' part (default the last), as <major>-<minor>.md.
 TOPIC
 }
 
-topic_artifacts() {
+topic_publishes() {
   cat <<'TOPIC'
-A part that publishes (publishes: in its definition) is built by its tag,
-somewhere vrm does not know. VRM_ARTIFACTS is the command that knows: a
-shell command line, run with sh -c once the tag is pushed. Its environment:
-VRM_RELEASE, VRM_VERSION, VRM_PART, VRM_REPO (owner/name), VRM_TAG,
-VRM_PUBLISHES and VRM_TIMEOUT (seconds it may take: VRM_ARTIFACTS_TIMEOUT,
-3600). It waits until the tag's artifacts are published, then prints
-their sums, "<sha256>  <file>" a line (sha256sum's form), and exits 0. Any
-other exit, or no sums, stops the freeze at that part; freeze again runs
-it again. vrm names no provider: a provider's package ships the command.
+A part that publishes is built by its tag, somewhere vrm does not know.
+Its definition says where the build's sums appear, as a URL template:
+
+  - {name: daemon, repo: acme/daemon,
+     publishes: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
+
+vrm fills in {web} (the part's web address, from its checkout's remote:
+git@host:owner/name.git and https://host/owner/name.git are both
+https://host/owner/name), {tag} and {version}. Once the tag is pushed, it
+asks for the URL over plain HTTP every VRM_WAIT_INTERVAL seconds (30)
+until it appears or VRM_WAIT_TIMEOUT (3600) runs out. The file is
+sha256sum's form, "<sha256>  <file>" a line; a later part's pins whose
+repo: is this part's get the tag and those sums. A timeout, or a file
+with no sums, stops the freeze at that part; freeze again waits again.
+
+vrm names no forge: the template is the forge's own form. GitHub, Gitea
+and Forgejo: {web}/releases/download/{tag}/SHA256SUMS; GitLab:
+{web}/-/releases/{tag}/downloads/SHA256SUMS. Public files only.
 TOPIC
 }
 
@@ -182,7 +193,8 @@ Part by part, in the definition's order, the steps each needs:
              written there by hand is kept
   tag        the tag (annotated) on the part's branch
   push       the branch and the tag to the remote (--no-verify)
-  artifacts  a part that publishes: VRM_ARTIFACTS (vrm help artifacts)
+  artifacts  a part that publishes: its sums file, once it appears
+             (vrm help publishes)
 
 Each outcome is recorded as it happens (vrm status). A failed step stops
 the freeze: fix what it says, then vrm freeze again, which skips the steps
@@ -217,7 +229,7 @@ cmd_show() {
   anfs_field tag "$VR_TAG"
   local i items=()
   for i in "${!VP_NAME[@]}"; do
-    items+=("${VP_NAME[$i]} ${VP_REPO[$i]}${VP_PUBLISHES[$i]:+ publishes ${VP_PUBLISHES[$i]}}${VP_PINS[$i]:+ pins ${VP_PINS[$i]}}")
+    items+=("${VP_NAME[$i]} ${VP_REPO[$i]}${VP_SUMS[$i]:+ publishes ${VP_SUMS[$i]}}${VP_PINS[$i]:+ pins ${VP_PINS[$i]}}")
   done
   anfs_items parts "${items[@]}"
   anfs_group notes
@@ -305,7 +317,7 @@ _vr_version() {
 
 # What freeze would do, as items (cut -n)
 _vr_plan() {
-  local i s pins f n
+  local i s pins f n pf
   for i in "${!VP_NAME[@]}"; do
     while IFS= read -r s; do
       case "$s" in
@@ -316,7 +328,10 @@ _vr_plan() {
           else anfs_item "${VP_NAME[$i]}" "would set" "versions: $n definitions to $VC_VERSION"; fi ;;
         pins)
           pins=""
-          for (( f = 0; f < i; f++ )); do pins+="${VP_PUBLISHES[$f]:+ ${VP_PUBLISHES[$f]}}"; done
+          for (( f = 0; f < i; f++ )); do
+            [[ -n "${VP_SUMS[$f]}" ]] || continue
+            for pf in ${VP_PINS[$i]}; do pins+="$(_vr_pins_of "${VP_DIR[$i]}/$pf" "$f" | sed 's/^/ /' | tr -d '\n')"; done
+          done
           anfs_item "${VP_NAME[$i]}" "would pin" "${VP_PINS[$i]}:${pins:- nothing an earlier part publishes} at $(_vr_tag "$VC_VERSION"; echo "$REPLY") and its sums" ;;
         notes)
           n="${VC_VERSION%.*}"
@@ -324,7 +339,9 @@ _vr_plan() {
           else anfs_item "${VP_NAME[$i]}" "would publish" "notes: none here (notes.publish is not set: the store's only)"; fi ;;
         tag) anfs_item "${VP_NAME[$i]}" "would tag" "$(_vr_tag "$VC_VERSION"; echo "$REPLY") on ${VP_BRANCH[$i]}" ;;
         push) anfs_item "${VP_NAME[$i]}" "would push" "${VP_BRANCH[$i]} and the tag to ${VP_REMOTE[$i]} ($(git -C "${VP_DIR[$i]}" remote get-url "${VP_REMOTE[$i]}" 2>/dev/null))" ;;
-        artifacts) anfs_item "${VP_NAME[$i]}" "would wait" "for ${VP_PUBLISHES[$i]}: ${VRM_ARTIFACTS:-VRM_ARTIFACTS is not set: freeze would stop here}" ;;
+        artifacts)
+          if _vr_sums_url "$i" "$VC_VERSION"; then anfs_item "${VP_NAME[$i]}" "would wait" "for $REPLY"
+          else anfs_item "${VP_NAME[$i]}" "would stop" "artifacts: $REPLY"; fi ;;
       esac
     done < <(_vr_part_steps "$i")
   done

@@ -46,8 +46,9 @@ vrm record <release>        # the record in the docs store (releases/<release>-<
 
 - **A stopped freeze** says the part and the step. Fix the cause, then run `vrm freeze` again,
   and it resumes there. Never retag or force-push by hand: what was pushed stays.
-- **A part that publishes** waits on `VRM_ARTIFACTS`, the command a provider's package ships
-  (`vrm help artifacts`). If none is set, the freeze stops at that part and says so.
+- **A part that publishes** waits for its `publishes.sums` URL to appear (`vrm help
+  publishes`). If it does not appear in `VRM_WAIT_TIMEOUT`, the freeze stops at that part and
+  says so; freeze again waits again.
 - **Pushing, tagging and releasing reach real remotes.** Run `cut -n` and show it to the person
   before a real freeze, unless they asked for the freeze.
 

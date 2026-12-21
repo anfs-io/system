@@ -37,7 +37,7 @@ The definition goes in one of your sources, at `releases/<name>/release.yml`:
 version: 0.1.0
 parts:
   - {name: spec, repo: you/spec}
-  - {name: daemon, repo: you/daemon, publishes: yourd}
+  - {name: daemon, repo: you/daemon, publishes: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
   - {name: main, repo: you/main, pins: [packages/yourd/pins.yml]}
 notes: {report: release-notes, publish: docs/releases/}
 gate: {waits: blocking}
@@ -70,9 +70,11 @@ that no commit backs. Fix them, or change what the gate waits on (`gate.waits`).
 If the freeze stops, it says which part and step. Fix the cause and run `vrm freeze <name>`
 again.
 
-A part that publishes something (`publishes:`) is built by its tag, somewhere vrm does not know.
-Set `VRM_ARTIFACTS` once to the adapter your provider's package ships, and vrm waits for the
-build to finish.
+A part that publishes something is built by its tag, somewhere vrm does not know. Its
+`publishes: {sums: ...}` says where the build's `SHA256SUMS` appears, as a URL such as
+`{web}/releases/download/{tag}/SHA256SUMS` (`{web}` is the part's web address, from its remote).
+vrm waits until that file appears, then pins its sums in the parts after it (`vrm help
+publishes`).
 
 ## 4. Between releases
 

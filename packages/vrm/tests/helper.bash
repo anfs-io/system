@@ -7,9 +7,10 @@
 # test's temp directory: nothing here reaches a real remote.
 #
 #   acme space, store prefix acme: events (~/spaces/acme/events), runtime (~/spaces/acme/runtime,
-#   publishes acmed), core (~/mine, a source: releases/acme/release.yml, packages/app, the pin
-#   packages/acmed/pins.yml); each tagged v0.1.0 before the window and pushed; in the window
-#   (15 Dec 2026 00:00 to 06:00 +08) a commit in each, an item done that they name.
+#   publishes acmed: its sums at SUMS_URL, else the {web} template), core (~/mine, a source:
+#   releases/acme/release.yml, packages/app, the pin packages/acmed/pins.yml); each tagged v0.1.0
+#   before the window and pushed; in the window (15 Dec 2026 00:00 to 06:00 +08) a commit in
+#   each, an item done that they name.
 
 load "${BATS_TEST_DIRNAME}/../../rsm/tests/helper.bash"
 
@@ -56,13 +57,15 @@ SUM_B=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 
 # The release, its parts and their remotes, the store and the window's work (see the top)
 acme_release() {
+  local sums="${SUMS_URL:-}"
+  [[ -n "$sums" ]] || sums='{web}/releases/download/{tag}/SHA256SUMS'
   space acme acme 'id: acmespace1\n'
   code_repo acme events
   code_repo acme runtime
   # core: the source mine, a part (acme/core) holding the release definition
   git init -q -b main "$HOME/mine"
   commit_at mine -7200 "start" \
-    releases/acme/release.yml "# acme's release\nversion: 0.2.0-dev.1\nparts:\n  - {name: events, repo: acme/events}\n  - {name: runtime, repo: acme/runtime, publishes: acmed}\n  - {name: core, repo: acme/core, pins: [packages/acmed/pins.yml]}\nnotes: {report: release-notes, publish: docs/releases/}\n${1:-}" \
+    releases/acme/release.yml "# acme's release\nversion: 0.2.0-dev.1\nparts:\n  - {name: events, repo: acme/events}\n  - {name: runtime, repo: acme/runtime, publishes: {sums: \"$sums\"}}\n  - {name: core, repo: acme/core, pins: [packages/acmed/pins.yml]}\nnotes: {report: release-notes, publish: docs/releases/}\n${1:-}" \
     packages/app/package.yml 'version: 0.2.0-dev.1\ndescription: "the app"\n' \
     packages/acmed/package.yml 'version: 0.2.0-dev.1\ndescription: "acmed, pinned"\n' \
     packages/acmed/pins.yml "acmed:\n  repo: acme/runtime\n  version: v0.1.0\n  asset: acmed-{version}-{os}-{arch}.tar.gz\n  bin: acmed\n  sha256:\n    darwin-arm64: $SUM_A\n    linux-amd64: $SUM_B\n" \
@@ -92,20 +95,38 @@ acme_release() {
   cd "$HOME/spaces/acme/docs" || return 1
 }
 
-# The artifacts command (VRM_ARTIFACTS): fails while ~/../artifacts-fail exists; else the sums of
-# acmed's assets for the tag, as a release's SHA256SUMS has them. Its environment is kept.
-artifacts_stub() {
-  cat > "$BATS_TEST_TMPDIR/bin/artifacts" <<'STUB'
-#!/usr/bin/env bash
-env | grep '^VRM_' | sort > "$BATS_TEST_TMPDIR/artifacts-env"
-if [[ -e "$BATS_TEST_TMPDIR/artifacts-fail" ]]; then echo "the build of $VRM_TAG is not done" >&2; exit 3; fi
-for p in darwin-arm64 darwin-amd64 linux-amd64 linux-arm64; do
-  printf '%s  acmed-%s-%s.tar.gz\n' "$(printf '%s' "$p" | shasum -a 256 | cut -c1-64)" "$VRM_TAG" "$p"
-done
-STUB
-  chmod +x "$BATS_TEST_TMPDIR/bin/artifacts"
-  export BATS_TEST_TMPDIR VRM_ARTIFACTS="$BATS_TEST_TMPDIR/bin/artifacts"
+# A plain HTTP server on a loopback port, serving $BATS_TEST_TMPDIR/www: SUMS_URL is where
+# runtime's sums appear ({tag} in it), SUMS_PID the server (teardown stops it)
+sums_server() {
+  local i port=""
+  command -v python3 >/dev/null 2>&1 || skip "no python3: the sums server"
+  mkdir -p "$BATS_TEST_TMPDIR/www"
+  python3 -u -m http.server 0 --bind 127.0.0.1 --directory "$BATS_TEST_TMPDIR/www" \
+    > "$BATS_TEST_TMPDIR/http.log" 2>&1 </dev/null 3>&- &
+  SUMS_PID=$!
+  for i in $(seq 1 50); do
+    port=$(sed -n 's/^Serving HTTP on [^ ]* port \([0-9]*\).*/\1/p' "$BATS_TEST_TMPDIR/http.log")
+    [[ -z "$port" ]] || break
+    sleep 0.1
+  done
+  [[ -n "$port" ]] || { cat "$BATS_TEST_TMPDIR/http.log" >&2; return 1; }
+  export SUMS_URL="http://127.0.0.1:$port/{tag}/SHA256SUMS"
 }
 
-# The sha256 the stub prints for platform <p>
+sums_server_stop() { [[ -z "${SUMS_PID:-}" ]] || kill "$SUMS_PID" 2>/dev/null || true; }
+
+# The sha256 a platform's acmed asset has here (made up: the platform's own sum)
 stub_sum() { printf '%s' "$1" | shasum -a 256 | cut -c1-64; }
+
+# Publish runtime's SHA256SUMS for <tag> on the server, as a release has them, after <delay>
+# seconds (in the background; 0: now)
+publish_sums() {
+  local tag="$1" delay="${2:-0}" d="$BATS_TEST_TMPDIR/www/$1"
+  (
+    sleep "$delay"
+    mkdir -p "$d"
+    for p in darwin-arm64 darwin-amd64 linux-amd64 linux-arm64; do
+      printf '%s  acmed-%s-%s.tar.gz\n' "$(stub_sum "$p")" "$tag" "$p"
+    done > "$d/SHA256SUMS.part" && mv "$d/SHA256SUMS.part" "$d/SHA256SUMS"
+  ) </dev/null >/dev/null 2>&1 3>&- &
+}

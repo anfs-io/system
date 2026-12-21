@@ -1351,11 +1351,12 @@ remote's address. Its README has the commands and the fields.
   written to `$VRM_STATE_HOME/<release>/current.json` as it happens: a failure stops there and
   says the part and the step, and freeze again resumes at it. Pushed is never undone.
 - **Policy is the definition's**: the tags' form, the notes' report and place, what the gate
-  waits on; vrm.env holds only this machine's (the artifacts command, its timeout, more
-  checkouts).
-- **The artifacts are a contract**: `VRM_ARTIFACTS` (a command line; `vrm help artifacts`)
-  waits for a part's published artifacts and prints their sums. vrm names no provider; a
-  provider's package ships one (stack/github, the public releases API).
+  waits on, where a part publishes; vrm.env holds only this machine's (how long and how often
+  the freeze waits for a part's sums, more checkouts).
+- **Where a part publishes is data**: `publishes: {sums: <URL template>}` (`vrm help
+  publishes`), `{web}` (from the checkout's remote: ssh and https forms to `https://host/path`),
+  `{tag}`, `{version}` filled in; vrm asks for it over plain HTTP until it appears. vrm names no
+  forge: the template is in the forge's own form. Public files only.
 - **Events**: `release.frozen` and `release.recorded`, subject `<release>/<version>`
   (`anfs_publish --at` the store). Their catalog entry in anfs-io/events is proposed in
   anfs-s1gc3, not yet in REGISTRY.md.
@@ -1365,7 +1366,7 @@ remote's address. Its README has the commands and the fields.
   definition that names one stops its stage saying so.
 
 core's own release is `releases/anfs/release.yml` (events, runtime, core; runtime publishes
-anfsd, core pins it): `anfs rpc`'s version and the ui's About read its `version:`.
+its SHA256SUMS, core pins anfsd from it): `anfs rpc`'s version and the ui's About read its `version:`.
 
 ## Git hooks
 

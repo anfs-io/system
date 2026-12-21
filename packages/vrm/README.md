@@ -46,7 +46,7 @@ It depends on core/anfs and core/rsm, and reads the docs store through dsm.
 | `vrm bump [-n] [--pre-push]` | In a part's checkout: raise what its branch changed to the next pre-release |
 | `vrm config list \| set NAME=value` | vrm's settings |
 
-`vrm help releases`, `vrm help artifacts` and `vrm help freeze` are the manual.
+`vrm help releases`, `vrm help publishes` and `vrm help freeze` are the manual.
 
 `cut -n` changes nothing. It prints the window of each part and every step that freeze would
 take.
@@ -73,7 +73,8 @@ shadowed one. A release is read where it is and never installed.
 version: 0.51.0-dev.3      # the release's: vrm bump raises it, freeze sets X.Y.Z
 parts:                     # in order: each part is tagged after the one before it
   - {name: events, repo: anfs-io/events}
-  - {name: runtime, repo: anfs-io/runtime, publishes: anfsd}
+  - {name: runtime, repo: anfs-io/runtime,
+     publishes: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
   - {name: core, repo: anfs-io/system, pins: [packages/anfsd/pins.yml]}
 notes: {report: release-notes, publish: docs/releases/}
 gate: {waits: blocking}    # none, blocking (the default) or all
@@ -85,8 +86,8 @@ steps: {}                  # plugins by stage: not yet (see below)
 | --- | --- |
 | `parts[].repo` | `owner/name`. The part's checkout is the one whose remote (`origin`, or the part's `remote:`) has that address. vrm looks among the sources, the docs store's repos and `VRM_CHECKOUTS` |
 | `parts[].branch` | Defaults to the remote's default branch |
-| `parts[].publishes` | What the part's tag builds and publishes. vrm waits for it after the push |
-| `parts[].pins` | Pin files in this part. Each one gets the version of the earlier part that publishes the pinned thing, and that part's published sums |
+| `parts[].publishes.sums` | Where the sums of what the part's tag builds appear, as a URL template (below). vrm waits for it after the push |
+| `parts[].pins` | Pin files in this part. Each pin whose `repo:` is an earlier publishing part's gets that part's tag and its published sums |
 | `notes.report` | The rsm report definition that the gate runs (default `release-notes`) |
 | `notes.publish` | Where freeze publishes the notes in the notes' part, as `<major>-<minor>.md`. A page already there that vrm did not write is kept |
 | `notes.part` | The part that holds the notes (default: the last part) |
@@ -102,35 +103,41 @@ The parts of the definition standard:
 | 5. Checked | `vrm show` checks the fields |
 | 6. Its manifest | the file itself |
 
-## Waiting for artifacts: `VRM_ARTIFACTS`
+## Waiting for what a part publishes: `publishes.sums`
 
-When a part publishes something, its tag builds it somewhere that vrm does not know about.
-`VRM_ARTIFACTS` names the command that does know: a shell command line, run with `sh -c` once
-the tag is pushed.
+When a part publishes something, its tag builds it somewhere that vrm does not know about. The
+part's definition says where the build's sums appear, as a URL template:
 
-The command gets these variables in its environment:
-
-- `VRM_RELEASE`, `VRM_VERSION` and `VRM_PART`.
-- `VRM_REPO`: the part's repo, as `owner/name`.
-- `VRM_TAG` and `VRM_PUBLISHES`.
-- `VRM_TIMEOUT`: how many seconds it has, from `VRM_ARTIFACTS_TIMEOUT` (default 3600).
-
-The command waits until the tag's artifacts are published. Then it prints their sums, one
-`<sha256>  <file>` per line (the form `sha256sum` prints), and exits 0. Any other exit, or no
-sums, stops the freeze at that part. Running freeze again runs the command again.
-
-vrm names no provider. A provider's package ships the command, and you set it once:
-
-```bash
-vrm config set VRM_ARTIFACTS='<the adapter a provider package ships>'
+```yaml
+# GitHub, Gitea and Forgejo
+- {name: runtime, repo: anfs-io/runtime, publishes: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
+# GitLab
+- {name: runtime, repo: acme/runtime, publishes: {sums: "{web}/-/releases/{tag}/downloads/SHA256SUMS"}}
 ```
+
+vrm fills in:
+
+- `{web}`: the part's web address, from its checkout's remote (`git remote get-url origin`, or
+  the part's `remote:`). `git@host:owner/name.git`, `ssh://git@host/owner/name.git` and
+  `https://host/owner/name.git` all give `https://host/owner/name`. A remote that is a path has
+  none: write the URL out in full instead.
+- `{tag}`: the release's tag, `v0.51.0`.
+- `{version}`: the release's version, `0.51.0`.
+
+Once the tag is pushed, vrm asks for the URL over plain HTTP (curl) every `VRM_WAIT_INTERVAL`
+seconds, until the file appears or `VRM_WAIT_TIMEOUT` runs out. The file is in `sha256sum`'s form,
+one `<sha256>  <file>` per line. Its sums go into the later parts' pins. A timeout, or a file with
+no sums, stops the freeze at that part, and running freeze again waits again.
+
+vrm names no forge: the template is in the forge's own form. Only public files can be read this
+way.
 
 ## Settings
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `VRM_ARTIFACTS` | (none) | The command that waits for a part's artifacts. With none, the freeze stops at the first part that publishes, and says so |
-| `VRM_ARTIFACTS_TIMEOUT` | 3600 | Seconds that command may take |
+| `VRM_WAIT_TIMEOUT` | 3600 | Seconds a freeze waits for a part's sums to appear before it stops there |
+| `VRM_WAIT_INTERVAL` | 30 | Seconds between asks for them |
 | `VRM_CHECKOUTS` | (none) | More directories, colon-separated, where a part's checkout may be |
 
 ## Between releases: `vrm bump`

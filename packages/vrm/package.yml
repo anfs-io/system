@@ -4,7 +4,7 @@ description: "vrm, the release manager: a reconciled state, versioned and tagged
 categories: [ai]
 # anfs: its libraries (the sources, where release definitions are found; definition.sh, meta.sh,
 # events.sh); rsm: the gate's reconcile and the release notes (it brings dsm: the docs store, where
-# the release's record is a document)
+# the release's record is a document); curl (the base's): the wait for a part's published sums
 depends:
   - anfs
   - rsm

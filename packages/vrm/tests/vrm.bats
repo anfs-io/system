@@ -24,8 +24,36 @@ setup() { vrm_setup; acme_release; }
   [[ "$output" == *"core"*"would publish"*"notes: docs/releases/0-2.md"* ]]
   [[ "$output" == *"events"*"would set"*"versions: nothing to set"* ]]
   [[ "$output" == *"from the tags v0.1.0"* ]]
-  [[ "$output" == *"runtime"*"would wait"*"VRM_ARTIFACTS is not set"* ]]
+  # runtime's remote is a path: no web address for {web}
+  [[ "$output" == *"runtime"*"would stop"*"artifacts: {web}: origin's address"*"is not a host's"* ]]
   [ ! -e "$XDG_STATE_HOME/vrm/acme/current.json" ]
+}
+
+@test "publishes.sums: {web} from the remote's ssh and https forms, {tag} and {version} filled in" {
+  local r=$HOME/spaces/acme/runtime
+  git -C "$r" remote set-url origin git@forge.example:acme/runtime.git
+  run vrm cut acme -n
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"runtime"*"would wait"*"for https://forge.example/acme/runtime/releases/download/v0.2.0/SHA256SUMS"* ]]
+  git -C "$r" remote set-url origin ssh://git@forge.example:2222/acme/runtime.git
+  run vrm cut acme -n
+  [[ "$output" == *"for https://forge.example/acme/runtime/releases/download/v0.2.0/SHA256SUMS"* ]]
+  git -C "$r" remote set-url origin https://forge.example/acme/runtime.git
+  run vrm cut acme -n
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"for https://forge.example/acme/runtime/releases/download/v0.2.0/SHA256SUMS"* ]]
+  # a GitLab-style template, and {version}
+  sed -i.bak 's|publishes: {sums: "[^"]*"}|publishes: {sums: "{web}/-/releases/{tag}/downloads/acmed-{version}.sums"}|' $HOME/mine/releases/acme/release.yml
+  run vrm cut acme -n
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"for https://forge.example/acme/runtime/-/releases/v0.2.0/downloads/acmed-0.2.0.sums"* ]]
+}
+
+@test "publishes: the old form (a name) is refused" {
+  sed -i.bak 's|publishes: {sums: "[^"]*"}|publishes: acmed|' $HOME/mine/releases/acme/release.yml
+  run vrm show acme
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"publishes: is {sums: "* ]]
 }
 
 @test "cut: the release under way; again is 73 until -f; a branch behind its remote stops it" {
