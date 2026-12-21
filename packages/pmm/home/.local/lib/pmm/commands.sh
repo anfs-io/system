@@ -12,9 +12,9 @@ With --media and no image: a blank machine" \
   --opt "--no-start: Make it and leave it stopped" \
   --opt "--size SIZE: A named size: small, medium, large, xlarge" \
   --opt "--cpus N: Virtual CPUs" --opt "--memory SIZE: 8G, 512M, or MB" \
-  --opt "--disk SIZE: Grow its disk to this (a blank machine: its size)" --opt "--volume VOLUME: Mount a directory: HOST:GUEST[:ro]" \
-  --opt "-p --publish PORT: Forward a port: host:guest" \
-  --opt "--media MEDIA: An ISO or disk image to boot from when its disk does not: a file, or an ISO's id. With no image: a blank machine" \
+  --opt "--disk SIZE: Grow its disk to this (a blank machine: its size)" --opt "--volume VOLUME...: Mount a directory: HOST:GUEST[:ro]" \
+  --opt "-p --publish PORT...: Forward a port: host:guest" \
+  --opt "--media MEDIA...: An ISO or disk image to boot from when its disk does not: a file, or an ISO's id. With no image: a blank machine" \
   --opt "--user USER: Who shell logs in as" \
   --opt "--gui: Give it a screen: a window, or VNC on 127.0.0.1 where the host has none" \
   --opt "--vnc: Give it a screen over VNC" \
@@ -31,9 +31,9 @@ says otherwise" \
   --opt "--gui: Give it a screen: a window, or VNC on 127.0.0.1 where the host has none" \
   --opt "--vnc: Give it a screen over VNC (tart: the guest's Screen Sharing)" \
   --opt "--provision: Run its provision: steps again" \
-  --opt "--media MEDIA: For this run, boot from an ISO or disk image first: a file, or an ISO's id" \
-  --opt "--volume VOLUME: For this run, mount a directory: HOST:GUEST[:ro]" \
-  --opt "-p --publish PORT: For this run, forward a port: host:guest" --arg "[machine...]"
+  --opt "--media MEDIA...: For this run, boot from an ISO or disk image first: a file, or an ISO's id" \
+  --opt "--volume VOLUME...: For this run, mount a directory: HOST:GUEST[:ro]" \
+  --opt "-p --publish PORT...: For this run, forward a port: host:guest" --arg "[machine...]"
 cli_cmd down "Shut machines down (guest poweroff, then QMP, then kill)" --alias stop --arg "[machine...]"
 cli_cmd provision "Run a running machine's provision: steps again" --arg "[machine...]"
 cli_cmd shell "Log in to a running machine
@@ -56,7 +56,7 @@ serial console: on tart it is pmm's own log of the run (what tart run
 printed). Not the guest's journal: pmm exec <machine> -- journalctl" \
   --opt "-f --follow: Keep following" --opt "-n --lines N: The last N lines" \
   --opt "--provision: The provision steps' log instead" --arg "machine" \
-  --example "pmm logs web1 -f" --example "pmm logs --provision web1" --read --write-if follow
+  --example "pmm logs web1 -f" --example "pmm logs --provision web1" --read --result text --write-if follow
 cli_cmd ps "Running machines: NAME ARCH BACKEND PID SSH FROM
 
 Running machines: NAME ARCH BACKEND PID SSH FROM. In a project, its
@@ -89,12 +89,12 @@ again in depends_on order" \
   --arg "[machine]" --arg "[snapshot]" --example "pmm reset --all installed"
 cli_cmd remove "Stop and delete machines and their snapshots; a definition is kept" \
   --alias rm --opt "-y --yes: Do not ask before deleting" --arg "machine..."
-cli_cmd path "Print the definition directory" --arg "machine" --read
+cli_cmd path "Print the definition directory" --arg "machine" --read --result text
 cli_cmd cd "Change to a machine definition (requires the pmm shell function)" --arg "[machine]"
 cli_cmd validate "Check definitions (all if none given); up runs it first
 
 Check definitions (all if none given; in a project, its pmm.yml and
-its machines); up runs it first" --arg "[machine...]" --read
+its machines); up runs it first" --arg "[machine...]" --read --result messages
 cli_cmd init "Write a starter pmm.yml here: one machine, the other keys commented" \
   --opt "--name NAME: The machine's name (default: the image's)" --arg "[image]"
 cli_group snapshot "Saved copies of a machine's disk"
@@ -177,9 +177,9 @@ cli_cmd "image remove" "Delete every build of the image; the definition is kept"
   --opt "-y --yes: Do not ask before deleting" --opt "-f --force: Even if other builds or machines are on it" --arg "image..."
 cli_cmd "image prune" "Delete superseded builds nothing is on" --opt "-y --yes: Do not ask before deleting"
 cli_cmd "image path" "Print the definition directory" \
-  --opt "--disk: The built disk instead" --opt "--arch ARCH: Of that architecture" --arg "image" --read
+  --opt "--disk: The built disk instead" --opt "--arch ARCH: Of that architecture" --arg "image" --read --result text
 cli_cmd "image cd" "Change to an image definition (requires the pmm shell function)" --arg "[image]"
-cli_cmd "image validate" "Check definitions (all if none given); build runs it first" --arg "[image...]" --read
+cli_cmd "image validate" "Check definitions (all if none given); build runs it first" --arg "[image...]" --read --result messages
 cli_group network "Networks machines are on: names, fixed addresses, bridges (Linux)"
 cli_cmd "network list" "Networks: NETWORK STATUS KIND SUBNET MACHINES" --alias ls \
   --table "NETWORK:network STATUS:status KIND:kind SUBNET:subnet MACHINES:machines" --read
@@ -188,7 +188,7 @@ cli_cmd "network create" "Make a network now; recorded with pmm's data, not in n
   --opt "--interface BRIDGE: For bridged: a bridge the host has" \
   --opt "--domain DOMAIN: Names resolve under it: web1.lab" --arg "network"
 cli_cmd "network show" "Settings, bridge, addresses, the machines on it" --arg "network" --read
-cli_cmd "network path" "Print the file a host's networks are in (networks.yml)" --arg "network" --read
+cli_cmd "network path" "Print the file a host's networks are in (networks.yml)" --arg "network" --read --result text
 cli_cmd "network install" "Make the host's networks from networks.yml
 
 Make the host's networks from ~/.config/pmm/networks.yml. A machine's

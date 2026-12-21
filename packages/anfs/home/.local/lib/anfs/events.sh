@@ -819,7 +819,7 @@ Check $1 against the event spec (anfs-io/events:
 SPEC.md), every month file, the recorder's .bus.jsonl included, or the FILEs
 given (- is stdin): FILE:LINE RULE message per problem, then a count. Exit 1
 when a line is invalid (noncanonical only flags one). Runs anfsd validate:
-the validator is anfsd's (core/anfsd)" "${@:2}" --arg "[spec|file...]" --read
+the validator is anfsd's (core/anfsd)" "${@:2}" --arg "[spec-or-file...]" --read --result text
 }
 
 # `events validate`: the month files of the scopes the caller set (ANFS_EVENTS_DIRS, or

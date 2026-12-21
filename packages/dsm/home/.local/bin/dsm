@@ -296,7 +296,7 @@ _DSM_WRITE_OPTS=(
   --opt "--space id: The source: the docs store of this wsm space"
   --opt "--no-commit: Write the file; commit nothing"
   --opt "-m --message text: The commit's subject (default: what changed)"
-  --opt "--trailer text: Another trailer for the commit (give it once per trailer)"
+  --opt "--trailer text...: Another trailer for the commit (give it once per trailer)"
 )
 cli_cmd state "Set an item's state: draft, ready, done or dropped
 
@@ -398,7 +398,7 @@ unit, url (the item's page), file, round, id, prompt, type, options, state,
 value (true/false, a string, a list), note, asked_by, session, asked_at,
 answered_by, answered_at." \
   --alias qa --arg "[id]" "${_DSM_SOURCE_OPTS[@]}" \
-  --opt "--state states: Only these: open, answered, discuss, withdrawn (comma-separated)" --read
+  --opt "--state states: Only these: open, answered, discuss, withdrawn (comma-separated)" --read --result records
 
 # The register (anfs-zil8n; FORMAT.md 2.12; ~/.local/lib/dsm/format/notice.sh): notices to the
 # organisation in the register the asking space resolves to, one commit each write
@@ -435,7 +435,7 @@ force once this one is final. --expires: in force through that day." \
   --opt "--expires date: In force through this day (YYYY-MM-DD)" \
   --opt "--no-commit: Write the files; commit nothing" \
   --opt "-m --message text: The commit's subject" \
-  --opt "--trailer text: Another trailer for the commit (give it once per trailer)" \
+  --opt "--trailer text...: Another trailer for the commit (give it once per trailer)" \
   --example "dsm notice publish 'Brand guideline v2' --summary 'Use the new logo from 1 Feb' --document org-br4n --responsible org/tech --consulted org/product"
 cli_cmd "notice list" "The register, in order: ID STATE DATE PUBLISHER ROLE STATUS TITLE
 
@@ -463,7 +463,7 @@ from the responses (notices/<id>.qa.yml) and the items whose refs: name it
 it. --json: list's keys, plus statuses (space, role, status, question,
 response, items), questions, uptake, file, register, register_repo." \
   --arg "id" "${_DSM_ASKER_OPTS[@]}" \
-  --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)" --read
+  --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)" --read --result records
 cli_cmd "notice respond" "Respond to a notice as a Responsible or Consulted space
 
 Acknowledges it (--ack no takes that back) with --comment, a comment (- takes
@@ -478,7 +478,7 @@ notice: that is its acting and done." \
   --opt "--discuss: Ask to talk it over" \
   --opt "--question q: The question answered (Q<n>), in place of the asking space's" \
   --opt "--no-commit: Write the file; commit nothing" \
-  --opt "--trailer text: Another trailer for the commit (give it once per trailer)" \
+  --opt "--trailer text...: Another trailer for the commit (give it once per trailer)" \
   --example "dsm notice respond anfs-x1y2 --space org/product --comment 'fine by us; the icons need a week'"
 cli_cmd "notice final" "Make a proposal final: in force from now
 
@@ -486,14 +486,14 @@ The publisher's (or a space above it). Held while its comment period is open
 and a Consulted space has not responded. One commit, then notice.final." \
   --arg "id" "${_DSM_ASKER_OPTS[@]}" \
   --opt "--no-commit: Write the file; commit nothing" \
-  --opt "--trailer text: Another trailer for the commit (give it once per trailer)"
+  --opt "--trailer text...: Another trailer for the commit (give it once per trailer)"
 cli_cmd "notice withdraw" "Withdraw a notice: out of force, kept in the register
 
 The publisher's (or a space above it). One commit, then notice.withdrawn." \
   --arg "id" "${_DSM_ASKER_OPTS[@]}" \
   --opt "--reason text: Why" \
   --opt "--no-commit: Write the file; commit nothing" \
-  --opt "--trailer text: Another trailer for the commit (give it once per trailer)"
+  --opt "--trailer text...: Another trailer for the commit (give it once per trailer)"
 
 cli_cmd lint "Check the source against format 2 (FORMAT.md)
 
@@ -546,8 +546,8 @@ what it would do." \
   --opt "--move: With --to 2.1: move a typed document to its type's home, rewriting links" \
   --opt "-n --dry-run: Say what it would do; change nothing" \
   --opt "--commit: Commit each step (a series of commits, only the paths it changed)" \
-  --opt "--trailer text: A trailer for each commit's message (give it once per trailer)" \
-  --opt "--item id: With --commit: the item the migration is done for, as each commit's Dsm-Item: trailer (give it once per item)" \
+  --opt "--trailer text...: A trailer for each commit's message (give it once per trailer)" \
+  --opt "--item id...: With --commit: the item the migration is done for, as each commit's Dsm-Item: trailer (give it once per item)" \
   --arg "[dir]"
 
 cli_group store "The docs stores dsm finds: each space's docs and register" --default list

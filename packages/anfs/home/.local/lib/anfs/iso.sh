@@ -83,7 +83,7 @@
 #     iso catalog update [id...]           ask the publishers for each product's newest release
 #     iso catalog show <id|glob>...        each entry, the catalog file that defines it, its releases
 #     iso pull [-f] [--arch A] <ref>...   download and verify into the store (alias: get)
-#     iso catalog add <url|file>           an entry of your own, in $ANFS_CONFIG_HOME/isos.yml
+#     iso catalog add <url-or-file>        an entry of your own, in $ANFS_CONFIG_HOME/isos.yml
 #     iso rm <ref|file|glob>...    delete files from the store. It asks (-y), and warns of a
 #                                  file with no url to pull it again
 #     iso path [--arch A] <ref>    the file's path in the store, there or not
@@ -830,7 +830,7 @@ over either. The entry stays: pull fetches it again when it has a url (a file
 iso catalog add copied in, or one no entry names, is gone for good). Entries of your
 own: iso catalog rm." --alias rm --opt "-y --yes: Do not ask before deleting" --arg "stored..."
   cli_cmd path "Print a release's path in the store, there or not" \
-    --opt "--arch ARCH: amd64 or arm64 (default: ISO_ARCH)" --arg "iso" --read
+    --opt "--arch ARCH: amd64 or arm64 (default: ISO_ARCH)" --arg "iso" --read --result text
   cli_cmd prune "Delete the files in the store no entry names now
 
 Strays and outdated releases. Refused while a catalog cannot be read, or when
@@ -858,7 +858,7 @@ by pull; a file is copied into the store and pinned by its sha256. The id is
 the file's name without its extension unless given." \
     --opt "--id ID: Its id" --opt "--name TEXT: A description" --opt "--arch ARCH: amd64 or arm64" \
     --opt "--sha256 HEX: Pin the content" --opt "--checksum-url URL: The publisher's checksum file" \
-    --opt "-f --force: Replace the entry of that id" --arg "url|file"
+    --opt "-f --force: Replace the entry of that id" --arg "url-or-file"
   cli_cmd "catalog remove" "Drop entries of your own from the catalog; their files stay
 
 Ids or a glob over them, in ~/.config/anfs/isos.yml (iso rm deletes files)." --alias rm \
@@ -881,7 +881,7 @@ A source is added and removed with anfs src add|remove." --alias ls \
   cli_cmd "src path" "Print a source's catalog directory, or the one an id is in
 
 A source (iso src ls), or an id: the directory of the catalog
-whose entry counts. None: yours, ~/.config/anfs." --arg "[source]" --read
+whose entry counts. None: yours, ~/.config/anfs." --arg "[source]" --read --result text
   cli_cmd "src cd" "Change to a source's catalog directory (needs the iso shell function)
 
 A source's isos/ directory, or the one with the catalog that defines an

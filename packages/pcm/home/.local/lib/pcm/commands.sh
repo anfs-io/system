@@ -21,7 +21,7 @@ cli_cmd show "A service: definition, images, data, containers, ports
 Definition (container.yml), images, env names, dependencies, data,
 containers, ports and mounts (declared ones when nothing is created)" --arg "service" \
   --example "pcm show postgres" --read
-cli_cmd path "Print the definition directory" --arg "service" --example "pcm path postgres" --read
+cli_cmd path "Print the definition directory" --arg "service" --example "pcm path postgres" --read --result text
 cli_cmd cd "Change to a service definition (requires the pcm shell function)" --arg "[service]"
 cli_cmd install "Validate and start services
 
@@ -100,7 +100,7 @@ options, or any after --, go on to compose logs" --passthrough \
   --opt "-f --follow: Keep following" --opt "--tail N: The last N lines of each" \
   --opt "--since TIME: From then on (a timestamp, or 10m)" \
   --opt "-s --service NAME: Of that compose service, or that one-off" --arg "service" \
-  --example "pcm logs glitchtip -f" --example "pcm logs glitchtip -s worker --tail 50" --read --write-if follow
+  --example "pcm logs glitchtip -f" --example "pcm logs glitchtip -s worker --tail 50" --read --result text --write-if follow
 cli_cmd run "A one-off container of a service
 
 A one-off container of a service (compose run): its image, env,
@@ -169,7 +169,7 @@ backup and the old pin. Refused while a dependent runs. -n prints the plan
 cli_cmd validate "Check definitions (all if none given); up runs it first
 
 Check definitions against pcm conventions (all if none given; in a
-project, the project); \`up\` runs it before starting anything" --arg "[service...]" --read
+project, the project); \`up\` runs it before starting anything" --arg "[service...]" --read --result messages
 cli_cmd init "Write a starter compose.yml here: one service, pcm's keys commented
 
 Write a starter compose.yml here (or -f FILE before the command): one

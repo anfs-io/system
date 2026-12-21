@@ -46,6 +46,7 @@ source "$ANFS_LIB_DIR/table.sh"
 anfs_gitsrc_env
 
 CLI_TOOL="anfs work"
+CLI_DESCRIPTION="jobs: one piece of work on the toolkit, in its own git worktrees"
 
 : "${ANFS_WORK_HOME:=$HOME/work}"
 [[ "$ANFS_WORK_HOME" != "~/"* ]] || ANFS_WORK_HOME="$HOME/${ANFS_WORK_HOME#\~/}"
@@ -71,7 +72,7 @@ cli_cmd show "One job: its repos' worktrees and branches, its number and variabl
 
 Each repo: its worktree, branch, commits ahead of main and whether it is dirty." --arg "job" \
   --detail "job:Name number# dir created status repos[name,path,branch,ahead,main,state,origin] env[]" --read
-cli_cmd path "The job's directory, or one repo's worktree in it" --arg "job" --arg "[repo]" --read
+cli_cmd path "The job's directory, or one repo's worktree in it" --arg "job" --arg "[repo]" --read --result text
 cli_cmd cd "Go to the job's directory, or a repo's worktree
 
 It needs the anfs shell function (~/.config/sh/10-lib/anfs.sh)." --arg "job" --arg "[repo]"

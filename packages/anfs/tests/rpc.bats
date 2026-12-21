@@ -567,19 +567,23 @@ source "$LIB/log.sh"
 source "$LIB/table.sh"
 source "$LIB/detail.sh"
 source "$LIB/cli.sh"
-CLI_TOOL=pcm CLI_VERSION=0.3.0
+CLI_TOOL=pcm CLI_VERSION=0.3.0 CLI_DESCRIPTION="containers: the services
+
+What more there is."
 cli_cmd list "Services
 
 The details." --alias ls --read --opt "-a --all: Every one" --table "SERVICE:service PORTS:ports[] UP:up? :count#"
 cli_cmd show "A service" --read --arg "service: Which" --opt "--dry-run: Say what" --detail "service status ports[] up? mounts[name,ro?] env{} env.home"
 cli_cmd up "Start" --opt "-f --force: Replace" --opt "--to SPEC: Where" --arg "service..." --arg "[extra]"
 cli_cmd exec "Run in it" --passthrough --arg "service" --opt "-u USER: As"
-cli_cmd down "Stop" --arg "service"
+cli_cmd down "Stop" --arg "service" --opt "--label TEXT...: A label (again for more)"
+cli_cmd path "Its directory" --arg "service" --read --result text
 cmd_list() { printf '%s\n' "\$*" > "$ARGS"; anfs_row a "80 443" true 2 | anfs_table; }
 cmd_show() { echo '{}'; }
 cmd_up() { { printf '%s\n' "\$@"; printf 'force=%s to=%s\n' "\${CLI_OPT[force]:-}" "\${CLI_OPT[to]:-}"; } > "$ARGS"; echo up; }
 cmd_exec() { printf '%s\n' "\$@" > "$ARGS"; printf 'u=%s\n' "\${CLI_OPT[u]:-}" >> "$ARGS"; echo ran; }
 cmd_down() { printf '%s\n' "\$@" > "$ARGS"; echo down; }
+cmd_path() { echo "/x/\$1"; }
 cli_standard
 cli_dispatch "\$@"
 SH
@@ -604,6 +608,13 @@ SH
   [ "$output" = "invalid|param 'force' is a boolean|" ]
   run bash -c "printf '%s' '{\"service\":[\"a\",\"b\"]}' | '$BIN/pcm' __argv down | tr '\0' '|'"
   [ "$output" = "invalid|param 'service' takes one value, not an array|" ]
+  # a one-value option takes no array; a repeatable one (--opt "--label TEXT...") one each
+  run bash -c "printf '%s' '{\"service\":\"a\",\"to\":[\"x\",\"y\"]}' | '$BIN/pcm' __argv up | tr '\0' '|'"
+  [ "$output" = "invalid|param 'to' takes one value, not an array|" ]
+  run bash -c "printf '%s' '{\"service\":\"a\",\"label\":[\"x\",\"y z\"]}' | '$BIN/pcm' __argv down | tr '\0' '|'"
+  [ "$output" = 'ok|write|down|--label=x|--label=y z|a|' ]
+  run bash -c "printf '%s' '{\"service\":\"a\",\"label\":\"x\"}' | '$BIN/pcm' __argv down | tr '\0' '|'"
+  [ "$output" = 'ok|write|down|--label=x|a|' ]
   run bash -c "printf '%s' '[1]' | '$BIN/pcm' __argv down | tr '\0' '|'"
   [ "$output" = "invalid|params is an object, by name (not by position)|" ]
   run bash -c "printf '{}' | '$BIN/pcm' __argv help | tr '\0' '|'"
@@ -640,8 +651,8 @@ SH
   [ "$status" -eq 0 ]
   json=$output
   q() { printf '%s' "$json" | yq -p json -o json -I0 "$1"; }
-  [ "$(q '[.tool, .version]')" = '["pcm","0.3.0"]' ]
-  [ "$(q '[.methods[].name]')" = '["pcm.list","pcm.show","pcm.up","pcm.exec","pcm.down"]' ]
+  [ "$(q '[.tool, .version, .summary, .description]')" = '["pcm","0.3.0","containers: the services","What more there is."]' ]
+  [ "$(q '[.methods[].name]')" = '["pcm.list","pcm.show","pcm.up","pcm.exec","pcm.down","pcm.path"]' ]
   [ "$(q '.methods[0] | [.summary, .description, .paramStructure, .["x-anfs-command"], .["x-anfs-aliases"]]')" = '["Services","The details.","by-name","list",["ls"]]' ]
   [ "$(q '[.methods[0].params[].name]')" = '["all","yes","service","ports","up","count","sort","columns","pattern"]' ]
   [ "$(q '.methods[0].result.schema')" = '{"type":"array","items":{"type":"object","properties":{"service":{"type":["string","null"]},"ports":{"type":"array","items":{"type":"string"}},"up":{"type":["boolean","null"]},"count":{"type":["number","null"]}}}}' ]
@@ -649,11 +660,37 @@ SH
   [ "$(q '.methods[1].params[] | select(.name == "dry_run") | .schema')" = '{"type":"boolean"}' ]
   [ "$(q '.methods[1].result.schema')" = '{"type":"object","properties":{"service":{"type":["string","null"]},"status":{"type":["string","null"]},"ports":{"type":"array","items":{"type":"string"}},"up":{"type":["boolean","null"]},"mounts":{"type":"array","items":{"type":"object","properties":{"name":{"type":["string","null"]},"ro":{"type":["boolean","null"]}}}},"env":{"type":"object","properties":{"home":{"type":["string","null"]}}}}}' ]
   [ "$(q '[.methods[2].params[] | [.name, .required]]')" = '[["force",false],["to",false],["yes",false],["service",true],["extra",false]]' ]
-  [ "$(q '.methods[2].params[] | select(.name == "to") | .schema["x-anfs-kind"]')" = '"SPEC"' ]
+  [ "$(q '.methods[2].params[] | select(.name == "to") | .schema')" = '{"type":["string","number"],"x-anfs-kind":"SPEC","x-anfs-repeat":false}' ]
+  [ "$(q '.methods[4].params[] | select(.name == "label") | .schema')" = '{"anyOf":[{"type":["string","number"]},{"type":"array","items":{"type":["string","number"]}}],"x-anfs-kind":"TEXT","x-anfs-repeat":true}' ]
   [ "$(q '.methods[2].params[] | select(.name == "service") | .schema.anyOf[1].minItems')" = 1 ]
   [ "$(q '[.methods[3].params[].name]')" = '["u","yes","service","passthrough"]' ]
-  [ "$(q '.methods[4].result.schema')" = '{}' ]
-  [ "$(q '[.methods[]["x-anfs-grant"]]')" = '["read","read","write","write","write"]' ]
+  # an action's result is the Messages schema; --result text a string
+  [ "$(q '.methods[4].result.schema')" = '{"$ref":"#/components/schemas/Messages"}' ]
+  [ "$(q '.methods[5].result.schema')" = '{"type":"string"}' ]
+  [ "$(q '[.methods[]["x-anfs-grant"]]')" = '["read","read","write","write","write","read"]' ]
+}
+
+@test "rpc.discover: each method's tool, package and source (ppm's tracker), each tool's summary, an action's Messages" {
+  mapped_tool
+  mkdir -p "$HOME/.local/state/ppm/installed/core"
+  printf 'version: 0.3.0\nfiles:\n  - ".config/pcm/pcm.env"\n  - ".local/bin/pcm"\n' > "$HOME/.local/state/ppm/installed/core/pcm.yml"
+  printf 'version: 0.2.0\nfiles:\n  - ".local/bin/anfs"\n  - ".local/lib/anfs/"\n' > "$HOME/.local/state/ppm/installed/core/anfs.yml"
+  run rpc <<<"$(req rpc.discover)"
+  [ "$status" -eq 0 ]
+  json=$output
+  q() { printf '%s' "$json" | yq -p json -o json -I0 "$1"; }
+  m() { q ".result.methods[] | select(.name == \"$1\") | [.[\"x-anfs-tool\"], .[\"x-anfs-package\"], .[\"x-anfs-source\"]]"; }
+  [ "$(m pcm.down)" = '["pcm","core/pcm","core"]' ]
+  [ "$(m rpc.discover)" = '["anfs","core/anfs","core"]' ]
+  [ "$(m anfs.src.list)" = '["anfs","core/anfs","core"]' ]
+  # a tool no package installed: no package, no source
+  [ "$(m ppm.list)" = '["ppm",null,null]' ]
+  [ "$(q '.result["x-anfs-tools"].pcm')" = '{"summary":"containers: the services","description":"What more there is.","version":"0.3.0","package":"core/pcm","source":"core"}' ]
+  [ "$(q '.result["x-anfs-tools"].anfs | [.package, (.summary | tag)]')" = '["core/anfs","!!str"]' ]
+  [ "$(q '.result.components.schemas.Messages.anyOf[0].items')" = '{"$ref":"#/components/schemas/Message"}' ]
+  [ "$(q '.result.components.schemas.Message.properties | keys | length')" = 11 ]
+  # every result has a schema, but anfs.run's (its command's) and the stub ppm's undeclared reads
+  [ "$(q '[.result.methods[] | select((.result.schema | length) == 0) | .name]')" = '["anfs.run","ppm.list","ppm.path","ppm.show","ppm.validate"]' ]
 }
 
 @test "__grant: the declaration's, cli_cmd --read or a write; --write-if's option makes a read a write" {
@@ -689,7 +726,7 @@ SH
   q() { printf '%s' "$json" | yq -p json -o json -I0 "$1"; }
   [ "$(q '[.jsonrpc, .id, .result.openrpc, (.result.info.version | tag)]')" = '["2.0",1,"1.3.2","!!str"]' ]
   [ "$(q '[.result.methods[0:5][].name]')" = '["rpc.discover","anfs.version","anfs.run","anfs.detach","anfs.detached"]' ]
-  [ "$(q '[.result.methods[] | select(.name | test("^pcm\\.")) | [.name, .["x-anfs-grant"]]]')" = '[["pcm.list","read"],["pcm.show","read"],["pcm.up","write"],["pcm.exec","write"],["pcm.down","write"]]' ]
+  [ "$(q '[.result.methods[] | select(.name | test("^pcm\\.")) | [.name, .["x-anfs-grant"]]]')" = '[["pcm.list","read"],["pcm.show","read"],["pcm.up","write"],["pcm.exec","write"],["pcm.down","write"],["pcm.path","read"]]' ]
   [ "$(q '[.result.methods[] | select(.name == "ppm.install" or .name == "ppm.list") | .["x-anfs-grant"]]')" = '["read","write"]' ]
   [ "$(q '.result.methods[] | select(.name == "pcm.up") | .params[-1].name')" = '"stream"' ]
   # what is refused is left out: anfs rpc, implode, anfs's names for the tools

@@ -72,6 +72,7 @@ source "$ANFS_BUS_LIB"
 unset _lib
 
 CLI_TOOL="anfs bus"
+CLI_DESCRIPTION="the bus: NATS with JetStream and anfsd, as services of yours"
 anfs_bus_paths
 
 cli_cmd status "Each part of the bus and whether it is ok
@@ -99,7 +100,7 @@ approve and revoke run it), then SIGHUP to NATS, which takes it without
 dropping a connection; anfsd is restarted when link.env changed (the
 sources and hubs it reads at its start)" --arg "[service]"
 cli_cmd logs "The services' log: the files (macOS) or the journal (Linux)" \
-  --opt "-f --follow: Keep printing" --arg "[service]" --read --write-if follow
+  --opt "-f --follow: Keep printing" --arg "[service]" --read --result text --write-if follow
 cli_cmd notify-test "Try a notification through the running anfsd
 
 Try a notification through the running anfsd: a notify.test event in

@@ -67,6 +67,7 @@ source "$ANFS_BUS_LIB"
 unset _lib
 
 CLI_TOOL="anfs inbox"
+CLI_DESCRIPTION="what waits on the person: approvals and unhandled dispatch work"
 anfs_bus_paths
 APPROVALS="$ANFSD_STATE_HOME/approvals"
 RUNS="$ANFSD_STATE_HOME/runs"
@@ -110,7 +111,7 @@ cli_cmd request "Ask for a step of a job worked in by hand
 Ask for a step of a job worked in by hand (no run, no verify:): merge, install
 or push, the person's to answer. Asked in a space (at or below its directory), it is
 that space's: its events are in the space's log, where its coordinator listens" \
-  --opt "--job JOB: The job (anfs work list)" --opt "--repo REPO: One of its repos (again for more)" \
+  --opt "--job JOB: The job (anfs work list)" --opt "--repo REPO...: One of its repos (again for more)" \
   --arg "step"
 cli_cmd redispatch "Unhandled work: a run of the event after all
 

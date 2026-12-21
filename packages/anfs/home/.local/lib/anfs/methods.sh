@@ -3,9 +3,11 @@
 # method's params stand for. Both are read from the cli_cmd declarations, so a method can never
 # say something its command does not.
 #
-#   <tool> __schema                   one JSON object: {"tool","version","methods":[...]}, each
+#   <tool> __schema                   one JSON object: {"tool","version","summary","description",
+#                                     "methods":[...]}, the summary and description the tool's
+#                                     (CLI_DESCRIPTION, else its package.yml's description:), each
 #                                     method an OpenRPC method object (anfs rpc's rpc.discover
-#                                     gathers them)
+#                                     gathers them, with each tool's package and source)
 #   <tool> __argv <command words...>  the params (a JSON object, on stdin) as the command's argv
 #                                     (NUL after each word): "ok", the grant, then the argv; or
 #                                     "invalid" or "unknown", then the message. Always exit 0, so
@@ -24,7 +26,9 @@
 # name:
 #   an --opt           its long name without the dashes, - as _ (--dry-run: dry_run); the short
 #                      one's letter when it has none. A flag is a boolean (true adds it); a
-#                      value option a string, a number, or an array of them (given once each)
+#                      value option a string or a number; one declared repeatable (its kind
+#                      with ..., --opt "--link REF...") an array of them too (given once each),
+#                      "x-anfs-repeat": true. An array for a one-value option is "invalid"
 #   an --arg           its word without [ ], < > or ... (service..., [snapshot]: service,
 #                      snapshot): a string, required unless [..]; one with ... an array (or a
 #                      string), at least one. Given in the order declared, after a -- when a
@@ -37,9 +41,17 @@
 # The command words come first, then the options, then the arguments. An unknown param, a value
 # of the wrong type or a missing argument is "invalid". completion and help are no methods.
 #
-# The result is what --json prints: a --table's array of rows (string, number, boolean or null
-# by the key's mark; an array for []), a --detail's object (an array of them with --detail-json
-# array); a command that declares neither, anything (an action's JSON Lines, or its text).
+# Every name (a param's, a method's words) is an identifier, a-z, 0-9 and _ (registry.bats holds
+# every tool to it): an --arg's word is the param's name, so `[spec-or-file...]`, never `[spec|file...]`.
+#
+# The result is what the toolkit API answers for what --json prints (anfs rpc): a --table's
+# array of rows (string, number, boolean or null by the key's mark; an array for []), a
+# --detail's object (an array of them with --detail-json array; records: an object, the
+# command's own; --detail text: a string, the document, or an object, a check's answer); with
+# --result, text a string, records an object or an array of them, messages the Messages schema
+# ({"$ref":"#/components/schemas/Messages"}: an action's JSON Lines as an array, [] when it
+# printed nothing, or a string when it printed text), which is also every other action's. A read
+# that declares none of them has {} (anything): registry.bats holds core's tools to declaring one.
 #
 # Like everything in lib/anfs/ but bash.sh: functions only, the bash floor (5.2). cli.sh sources
 # this on its first __schema or __argv.
@@ -84,7 +96,7 @@ _am_arg_param() {
 }
 
 # The params of <command>, into _AM_P (name, in order) and _AM_PK (name -> kind<US>detail):
-#   flag<US>-s|--long   value<US>-s|--long   arg<US>one|many<US>required|optional
+#   flag<US>-s|--long   value<US>-s|--long<US>one|many   arg<US>one|many<US>required|optional
 #   filter<US>key       list<US>sort|columns  yes   passthrough
 _am_params() {
   local name="$1" short long kind help spec k
@@ -96,7 +108,7 @@ _am_params() {
     [[ -z "${_AM_PK[$REPLY]:-}" ]] || continue
     _AM_P+=("$REPLY") _AM_PH[$REPLY]="$help" _AM_PKIND[$REPLY]="$kind"
     if [[ -z "$kind" ]]; then _AM_PK[$REPLY]="flag$_CLI_US${long:-$short}"
-    else _AM_PK[$REPLY]="value$_CLI_US${long:-$short}"
+    else _AM_PK[$REPLY]="value$_CLI_US${long:-$short}$_CLI_US$([[ -n "${CLI_OPT_MANY[$name$_CLI_US${long:-$short}]:-}" ]] && echo many || echo one)"
     fi
   done <<< "${CLI_OPTSPEC[$name]:-}"
   if [[ -z "${_AM_PK[yes]:-}" ]]; then
@@ -191,6 +203,35 @@ _am_detail_schema() {
   [[ "$json" != array ]] || REPLY="{\"type\":\"array\",\"items\":$REPLY}"
 }
 
+# An action's answer (anfs rpc): its JSON Lines as an array, or the text it printed; the schema
+# rpc.discover puts in components.schemas, Messages and Message (core AGENTS.md, "Messages")
+# shellcheck disable=SC2034 # anfs rpc's
+AM_MESSAGES_SCHEMA='{"description":"An action'"'"'s JSON Lines (--json), in order: [] when it printed nothing; a string when it printed text","anyOf":[{"type":"array","items":{"$ref":"#/components/schemas/Message"}},{"type":"string"}]}'
+# shellcheck disable=SC2034 # anfs rpc's
+AM_MESSAGE_SCHEMA='{"description":"One line of an action'"'"'s JSON Lines: one of note, info, item (with status, detail), warning, result, summary (with counts, exit), next","type":"object","properties":{"note":{"type":"string"},"info":{"type":"string"},"item":{"type":"string"},"status":{"type":"string"},"detail":{"type":["string","null"]},"warning":{"type":"string"},"result":{"type":"object"},"summary":{"type":"string"},"counts":{"type":"object","additionalProperties":{"type":"integer"}},"exit":{"type":"integer"},"next":{"type":"string"}}}'
+
+# The JSON Schema of <command>'s result, from its declaration (see the top), into REPLY
+_am_result_schema() {
+  local name="$1"
+  if [[ -n "${CLI_TABLE[$name]:-}" ]]; then _am_table_schema "$name"; return 0; fi
+  if [[ -n "${CLI_DETAIL[$name]:-}" ]]; then
+    if [[ "${CLI_DETAIL[$name]}" == text ]]; then
+      REPLY='{"anyOf":[{"type":"string"},{"type":"object"}],"description":"The document as written, or a check'"'"'s answer"}'
+    elif [[ "${CLI_DETAIL_JSON[$name]:-}" == records ]]; then
+      REPLY='{"type":"object","description":"Its own record, as written"}'
+    else
+      _am_detail_schema "$name"
+    fi
+    return 0
+  fi
+  case "${CLI_RESULT[$name]:-}" in
+    text) REPLY='{"type":"string"}' ;;
+    records) REPLY='{"anyOf":[{"type":"object"},{"type":"array","items":{"type":"object"}}],"description":"Its own JSON, as written"}' ;;
+    messages) REPLY='{"$ref":"#/components/schemas/Messages"}' ;;
+    *) if [[ "${CLI_GRANT[$name]:-write}" == read ]]; then REPLY='{}'; else REPLY='{"$ref":"#/components/schemas/Messages"}'; fi ;;
+  esac
+}
+
 # One method object (OpenRPC), into REPLY
 _am_method() {
   local name="$1" summary="$2" mname s desc="" p kind d1 d2 schema req params="" result aliases="" a
@@ -208,7 +249,11 @@ _am_method() {
       flag|yes) schema='{"type":"boolean"}' ;;
       value)
         _am_str "${_AM_PKIND[$p]}"
-        schema="{\"anyOf\":[{\"type\":[\"string\",\"number\"]},{\"type\":\"array\",\"items\":{\"type\":[\"string\",\"number\"]}}],\"x-anfs-kind\":$REPLY}"
+        if [[ "$d2" == many ]]; then
+          schema="{\"anyOf\":[{\"type\":[\"string\",\"number\"]},{\"type\":\"array\",\"items\":{\"type\":[\"string\",\"number\"]}}],\"x-anfs-kind\":$REPLY,\"x-anfs-repeat\":true}"
+        else
+          schema="{\"type\":[\"string\",\"number\"],\"x-anfs-kind\":$REPLY,\"x-anfs-repeat\":false}"
+        fi
         ;;
       filter|list) schema='{"anyOf":[{"type":"string"},{"type":"array","items":{"type":"string"}}]}' ;;
       passthrough) schema='{"type":"array","items":{"type":"string"}}' ;;
@@ -225,10 +270,7 @@ _am_method() {
     _am_str "${_AM_PH[$p]:-}"
     params+="${params:+,}{\"name\":\"$p\",\"description\":$REPLY,\"required\":$req,\"schema\":$schema}"
   done
-  if [[ -n "${CLI_TABLE[$name]:-}" ]]; then _am_table_schema "$name"; result=$REPLY
-  elif [[ -n "${CLI_DETAIL[$name]:-}" ]]; then _am_detail_schema "$name"; result=$REPLY
-  else result='{}'
-  fi
+  _am_result_schema "$name"; result=$REPLY
   for a in ${CLI_ALIAS_LIST[$name]:-}; do _am_str "$a"; aliases+="${aliases:+,}$REPLY"; done
   _am_str "$mname"; mname=$REPLY
   _am_str "$s"; s=$REPLY
@@ -250,10 +292,20 @@ cli_schema() {
     _am_method "$n" "${summary[$n]:-}"
     out+="${out:+,}$REPLY"
   done
-  local tool version
+  local tool version tsum tdesc
   _am_str "$CLI_TOOL"; tool=$REPLY
   _am_str "${CLI_VERSION:-unknown}"; version=$REPLY
-  printf '{"tool":%s,"version":%s,"methods":[%s]}\n' "$tool" "$version" "$out"
+  _cli_description
+  tdesc="$REPLY"
+  _am_str "${tdesc%%$'\n'*}"; tsum=$REPLY
+  if [[ "$tdesc" == *$'\n'* ]]; then
+    tdesc="${tdesc#*$'\n'}"
+    while [[ "$tdesc" == $'\n'* ]]; do tdesc="${tdesc#$'\n'}"; done
+  else
+    tdesc=""
+  fi
+  _am_str "$tdesc"; tdesc=$REPLY
+  printf '{"tool":%s,"version":%s,"summary":%s,"description":%s,"methods":[%s]}\n' "$tool" "$version" "$tsum" "$tdesc" "$out"
 }
 
 # An answer of __argv: ok and the argv, or invalid|unknown and the message
@@ -325,7 +377,8 @@ cli_schema_argv() {
         if [[ "$kind" == yes ]]; then opts+=(-y); else opts+=("$d1"); fi
         ;;
       value)
-        _am_values "$p" "$tag" "$n" true true || { _am_argv_fail invalid "$REPLY"; return 0; }
+        _am_values "$p" "$tag" "$n" true "$([[ "$d2" == many ]] && echo true || echo false)" ||
+          { _am_argv_fail invalid "$REPLY"; return 0; }
         for v in "${_AM_V[@]}"; do
           if [[ "$d1" == --* ]]; then opts+=("$d1=$v"); else opts+=("$d1" "$v"); fi
         done

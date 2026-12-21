@@ -18,7 +18,7 @@
 #
 # DECLARING
 #   cli_cmd <name> "<summary>" [--alias <name>]... [--opt "<spec>"]... [--arg "<spec>"]... [--passthrough] [--asks]
-#           [--read [--write-if <option>]]
+#           [--read [--write-if <option>]] [--result text|messages|records]
 #           [--table "<HEADER:key>..."] [--detail "<key[shape][:Label]>..." [--detail-json array|records]]
 #   cli_group <name> "<summary>"       a command that only holds sub-commands
 #     [--default <sub>]                options with no sub-command go to <name> <sub>
@@ -34,6 +34,10 @@
 #                                      form may be left out.
 #   --opt "--to SPEC: The wsm space"   a word after the names: the option takes a value, and the
 #                                      word is its kind.
+#   --opt "--link REF...: A path"      ... after the kind: the option may be given more than once,
+#                                      each value kept (CLI_OPT, one per line). Without it the
+#                                      option takes one value (the toolkit API's schema says which,
+#                                      and its params refuse an array for one)
 #   --arg "service..."  "[snapshot]"   positional arguments: [..] is optional, ... is one or more.
 #                                      The word is its kind.
 #   --passthrough                      options the command does not declare are left for it, in
@@ -45,6 +49,12 @@
 #                                      under the read grant. Without it a command is a write
 #   --write-if follow                  a read that is a write when this option (its long name) is
 #                                      given (logs -f: it never ends)
+#   --result text                      what its --json is, for a command that declares no --table
+#                                      or --detail (the toolkit API's result schema, methods.sh):
+#                                      text (a path, a log: text under --json too), messages (an
+#                                      action's JSON Lines, units/cli/09: a check that says what it
+#                                      did; every action's without this) or records (its own JSON,
+#                                      as written: an object or an array of them)
 #   --arg "device: What it names"      an argument's help, after ": ", for the sections help
 #   --example "<command line>  # what it does"
 #                                      an example for the sections help, as typed; the comment is
@@ -202,6 +212,10 @@ declare -gA CLI_OPTSPEC=() CLI_ARGSPEC=() CLI_PASS=()
 # grant; anything else is a write); and the option (its long name) that makes a read a write
 # (cli_cmd --write-if follow: logs -f never ends)
 declare -gA CLI_GRANT=() CLI_WRITE_IF=()
+# name -> what its --json is when it declares no --table or --detail (cli_cmd --result): text,
+# messages or records; "<name><US><--long or -s>" -> 1 for a value option given more than once
+# (its kind declared with ...)
+declare -gA CLI_RESULT=() CLI_OPT_MANY=()
 # name -> 1 when the command asks for what it needs under -i itself (cli_cmd --asks): cli.sh
 # checks the terminal and -y, and asks nothing (anfs onboard: its questions are declared)
 declare -gA CLI_ASKS=()
@@ -266,6 +280,10 @@ cli_cmd() {
         for tok in $left; do
           case "$tok" in --*) long="$tok" ;; -*) short="$tok" ;; *) kind="$tok" ;; esac
         done
+        if [[ "$kind" == ?*... ]]; then
+          kind="${kind%...}"
+          CLI_OPT_MANY[$name$_CLI_US${long:-$short}]=1
+        fi
         a=""
         [[ "$2" != *": "* ]] || a="${2#*: }"
         CLI_OPTSPEC[$name]+="$short$_CLI_US$long$_CLI_US$kind$_CLI_US$a"$'\n'
@@ -281,6 +299,12 @@ cli_cmd() {
       --example) CLI_EXAMPLES[$name]+="${2:?cli_cmd $name: --example needs a line}"$'\n'; shift 2 ;;
       --passthrough) CLI_PASS[$name]=1; shift ;;
       --read) CLI_GRANT[$name]=read; shift ;;
+      --result)
+        case "${2:-}" in text|messages|records) CLI_RESULT[$name]="$2" ;;
+          *) echo "$CLI_TOOL: cli_cmd $name: --result is text, messages or records, not '${2:-}'" >&2; return 1 ;;
+        esac
+        shift 2
+        ;;
       --write-if) CLI_WRITE_IF[$name]="${2:?cli_cmd $name: --write-if needs an option}"; shift 2 ;;
       --asks) CLI_ASKS[$name]=1; shift ;;
       --table) table="${2:?cli_cmd $name: --table needs its columns}"; shift 2 ;;
@@ -430,7 +454,7 @@ _cli_synopsis() {
   local name="$1" out="" short long kind help spec word
   while IFS="$_CLI_US" read -r short long kind help; do
     [[ -n "$short$long" ]] || continue
-    out+="${out:+ }[${short:-$long}${kind:+ $kind}]"
+    out+="${out:+ }[${short:-$long}${kind:+ $kind}${CLI_OPT_MANY[$name$_CLI_US${long:-$short}]:+...}]"
   done <<< "${CLI_OPTSPEC[$name]:-}"
   [[ -z "${CLI_PASS[$name]:-}" ]] || out+="${out:+ }[options]"
   [[ -z "${CLI_TABLE[$name]:-}" ]] || out+="${out:+ }[--<key>=GLOBS] [--sort=KEYS] [--columns=KEYS]"
@@ -1757,7 +1781,7 @@ _cli_s_command() {
   [[ -z "${CLI_ALIAS_LIST[$name]:-}" ]] || printf '\nAlias: %s\n' "${CLI_ALIAS_LIST[$name]// /, }"
   while IFS="$_CLI_US" read -r short long kind help; do
     [[ -n "$short$long" ]] || continue
-    ph="${kind:+ <${kind^^}>}"
+    ph="${kind:+ <${kind^^}>}${kind:+${CLI_OPT_MANY[$name$_CLI_US${long:-$short}]:+...}}"
     if [[ -n "$short" ]]; then
       plain="$short${long:+, $long}$ph"
       label="$_CS_N$short$_CS_0${long:+, $_CS_N$long$_CS_0}"
@@ -1765,7 +1789,7 @@ _cli_s_command() {
       plain="    $long$ph"
       label="    $_CS_N$long$_CS_0"
     fi
-    label+="${kind:+ $_CS_P<${kind^^}>$_CS_0}"
+    label+="${kind:+ $_CS_P<${kind^^}>$_CS_0}${kind:+${CLI_OPT_MANY[$name$_CLI_US${long:-$short}]:+...}}"
     rows+=("$label$_CLI_US${#plain}$_CLI_US$help")
   done <<< "${CLI_OPTSPEC[$name]:-}"
   _cli_s_globals "$name"

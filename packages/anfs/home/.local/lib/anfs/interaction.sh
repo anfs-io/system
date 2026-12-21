@@ -50,7 +50,7 @@ dispatched run it prints the line instead (a warning, exit 0)" \
     --opt "--why TEXT: Why a structured exchange would pay" \
     --opt "--cost TEXT: What it cost as it happened: person relays, days waiting, tokens, rework" \
     --opt "--rot ROT: Return on tokens of a structured exchange: high, medium or low" \
-    --opt "--link REF: A path, URL or id it is about; may be repeated"
+    --opt "--link REF...: A path, URL or id it is about; may be repeated"
   cli_cmd "interaction list" "The candidates noted, newest last
 
 The candidates noted, newest last: AT SPACE KIND LAYERS ROT WHAT, then

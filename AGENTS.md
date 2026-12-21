@@ -1676,7 +1676,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
 | `ppm.list` `{}` | the `--json` output, parsed; a text answer is a JSON string |
 | `ppm.install` `{"package":"x","yes":true}` | an action: `[<each line of its --json>]` (its JSON Lines, "Messages"; `[]`: it printed nothing), or a string when it printed text |
 | any method with `"stream":true` | `{"jsonrpc":"2.0","method":"run.output","params":{"id":1,"out":"<line>"}}` per line of stdout and stderr (an action's JSON line: `"data":<the object>`), then the result `{"exit":0}` |
-| `rpc.discover` | the OpenRPC 1.3.2 document: the built-in methods and every reachable tool's, each with its grant |
+| `rpc.discover` | the OpenRPC 1.3.2 document: the built-in methods and every reachable tool's, each with its grant, its tool, package and source, and its result schema; `x-anfs-tools`, each tool's summary |
 | `anfs.version` | `{"anfs":"0.2.9","release":"0.51.0","tools":{"ppm":"0.2.5",...}}`, the installed tools |
 | `anfs.run` `{"argv":["ppm","list"],"yes":..,"stream":..}` | temporary: an argv in place of a method, checked as a method is, until the SDK's typed methods (anfs-y5g4) |
 | `anfs.detach` `{"runs":[{"method":"pcm.down","params":{..}}, ...],"name":"ui-restart","yes":true}` | `{"exit":0,"detached":"ui-restart"}` at once; the runs go on outside the request (below). A run is a method and params, or an argv |
@@ -1685,13 +1685,26 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
 - **Methods are the tools' commands** (lib/anfs/methods.sh): `<tool>.<the command's words>`
   (`ppm.list`, `pmm.image.list`, `anfs.agents.list`), from each tool's `__schema`, which cli.sh
   builds from its `cli_cmd` declarations. Params are by name: an option's long name (`-` is `_`;
-  a short letter when it has none), a flag a boolean, a value option a string, number or array
-  (repeated); an argument by its word (`<item>` is `item`; a name an option has too gets `_arg`);
+  a short letter when it has none), a flag a boolean, a value option a string or number (an
+  array too when it repeats: `--opt "--link REF..."`, `"x-anfs-repeat": true`; an array for a
+  one-value option is `-32602`); an argument by its word (`<item>` is `item`; a name an option has too gets `_arg`);
   a `--table`'s keys as filters, with `sort` and `columns`; `passthrough` (an array) for a
   passthrough command; `yes` on every method; `stream` is the API's. `__argv` maps params to the
   argv (options as `--long=value`, then `--` when a value starts with `-`, then the arguments in
   order); the API runs that argv. `__schema`, `__argv` and `__grant` are cli.sh's plumbing, in
-  every tool; a tool that serves no schema cannot be run through the API.
+  every tool; a tool that serves no schema cannot be run through the API. Every param's name is
+  an identifier (`[spec-or-file...]`, never `[spec|file...]`).
+- **The result schema is the declaration's** (methods.sh): a `--table`'s rows, a `--detail`'s
+  object (`records`: the command's own object; `text`: a string or an object), `cli_cmd --result
+  text|messages|records` for a command that declares neither (a path or a log: `text`; a check
+  that says what it did: `messages`; its own JSON: `records`), and every other action's
+  `{"$ref":"#/components/schemas/Messages"}`: its JSON Lines as an array, or a string when it
+  printed text. A read that declares none has `{}`; registry.bats holds core's tools to one, to
+  a summary (`CLI_DESCRIPTION`) and to identifiers.
+- **Each method names what runs it**: `x-anfs-tool` (the tool's `__schema` name: `anfs work` for
+  `anfs.work.*`; the API's own methods are `anfs`'s), `x-anfs-package` and `x-anfs-source`, from
+  ppm's tracker (the package that made the link `~/.local/bin/<executable>`; null when none did).
+  `x-anfs-tools` has each tool's summary, description, version, package and source.
 - **The grant is the command's declaration**: `cli_cmd ... --read` is a read, `--write-if
   <long>` a read that is a write with that option (`logs --follow`), anything else a write.
   `<tool> __grant <argv>` answers it, and both the schema (`x-anfs-grant`) and the API read it;

@@ -36,7 +36,7 @@
 #   events ls [spec...] [--all] [-f [--once]] [--type=G] [--subject=S] [--since D] [--by=A] [--after ID]
 #                                      the event log of every space and the host scope, or of
 #                                      the spaces named (lib/anfs/events.sh; wsm events ls too)
-#   events validate [spec|file...] [--all]
+#   events validate [spec-or-file...] [--all]
 #                                      the log (or files) against the event spec, through
 #                                      anfsd validate (core/anfsd)
 #   tool new <name> [--source S] [--description TEXT] [--records]
@@ -230,7 +230,7 @@ Undo stacks: what their install put here that was not here before
 and no other installed stack holds, in reverse order" --alias rm \
   --opt "-y --yes: Do not ask before removing" \
   --opt "-t --target TARGET: Where: host (the default; the only one for now)" --arg "stack..."
-cli_cmd path "Print a stack's directory" --arg "stack" --read
+cli_cmd path "Print a stack's directory" --arg "stack" --read --result text
 # A step's options are its questions, declared by the package that owns it (package.yml
 # onboard.steps[].questions; anfs's own in core/anfs's), so they are read only when the line is
 # about onboard: one yq over the sources' package.yml files
@@ -958,7 +958,8 @@ _tilde() { anfs_display "$1"; }
 # (params by name; id a string or a number); the answer {"jsonrpc":"2.0","id":1,"result":..} or
 # {"jsonrpc":"2.0","id":1,"error":{"code":..,"message":..,"data":..}}. A notification (no id) is
 # neither run nor answered; a batch (an array) is refused, one request per line.
-#   rpc.discover                   the OpenRPC document: these methods and every tool's
+#   rpc.discover                   the OpenRPC document: these methods and every tool's, each
+#                                  with its grant, tool, package, source and result schema
 #   <tool>.<command words>         a command (pmm.image.list, anfs.work.run), its params mapped to
 #                                  its argv from its cli_cmd declaration (<tool> __argv,
 #                                  methods.sh); stream: true is the API's, every method takes it
@@ -1507,6 +1508,13 @@ _rpc_versions() {
 # write); what is refused (anfs rpc, implode, anfs's names for the tools: ppm.* is the method)
 # is left out, and every tool's method takes stream. A tool that serves no schema has none, and
 # is not reached at all.
+#
+# Each method names the tool that runs it, "x-anfs-tool" (its __schema's tool: "anfs work" for
+# anfs.work.*; the API's own methods are anfs's), and the package that ships that executable and
+# its source, "x-anfs-package" (core/dsm) and "x-anfs-source" (core): ppm's record of who made the
+# link ~/.local/bin/<executable> (its tracker), null for one no package installed. The document's
+# "x-anfs-tools" has each tool's summary, description, version, package and source;
+# components.schemas has Messages and Message, an action's result (methods.sh).
 
 RPC_STREAM_PARAM='{"name":"stream","description":"The API'"'"'s, not the command'"'"'s: each line as a run.output notification, then the response","required":false,"schema":{"type":"boolean"}}'
 
@@ -1522,47 +1530,90 @@ _rpc_builtins() {
   REPLY+=',{"name":"anfs.detached","summary":"How a detached run went: running, ok or failed","paramStructure":"by-name","params":[{"name":"name","required":true,"schema":{"type":"string"}}],"result":{"name":"status","schema":{"type":"object","properties":{"detached":{"type":"string"},"status":{"enum":["running","ok","failed"]},"exit":{"type":"integer"},"ended":{"type":"integer"},"command":{"type":"array","items":{"type":"string"}},"error":{"type":"string"}}}},"x-anfs-grant":"read"}'
 }
 
-# One tool's schema (JSON on stdin) as discover's methods (an array's members), into REPLY: each
-# with the API's stream; what is refused left out. Usage: _rpc_discover_tool <tool>
+# Who installed each executable in ~/.local/bin, into RPC_OWNER: executable => <source>/<package>.
+# ppm's tracker records the links a package made (.local/bin/<tool>; only one package can own
+# that link): one grep over it
+_rpc_owners() {
+  [[ -z "${RPC_OWNERS_LOADED:-}" ]] || return 0
+  RPC_OWNERS_LOADED=1
+  declare -gA RPC_OWNER=()
+  local tracker="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed" f line pkg exe
+  [[ -d "$tracker" ]] || return 0
+  while IFS= read -r line; do
+    f=${line%%:*} line=${line#*:}
+    pkg=${f#"$tracker"/} pkg=${pkg%.yml}
+    [[ "$pkg" == */* && "$pkg" != */*/* ]] || continue
+    exe=${line#*.local/bin/} exe=${exe%%[\"\' ]*}
+    [[ "$exe" =~ ^[a-z][a-z0-9-]*$ ]] || continue
+    RPC_OWNER[$exe]=$pkg
+  done < <(grep -rHE '^[[:space:]]*-[[:space:]]*["'"'"']?\.local/bin/[a-z][a-z0-9-]*["'"'"']?[[:space:]]*$' "$tracker" 2>/dev/null)
+}
+
+# One tool's schema (JSON on stdin) as discover's methods (an array's members), into REPLY, and
+# its entry of x-anfs-tools into RPC_TOOL_ENTRY ("<name>":{...}): each method with the API's
+# stream, its tool, package and source; what is refused left out.
+# Usage: _rpc_discover_tool <tool> <executable>
 _rpc_discover_tool() {
-  local tool="$1" skip=""
+  local tool="$1" exe="$2" skip="" json pkg
   [[ "$tool" != anfs ]] || skip="rpc ${!ANFS_TOOL_OF[*]} ${!ANFS_FROM_PACKAGE[*]}"
-  REPLY=$(SKIP=" $skip " STREAM="$RPC_STREAM_PARAM" \
-    yq -p json -o json -I0 '[.methods[] | (.["x-anfs-command"] | split(" ")) as $w
+  json=$(cat)
+  _rpc_owners
+  pkg=${RPC_OWNER[$exe]:-}
+  [[ -z "$tool" || "$tool" == anfs || -z "${RPC_DECL[$tool]:-}" ]] || pkg=${pkg:-${RPC_DECL[$tool]}}
+  RPC_TOOL_ENTRY=$(PKG="$pkg" yq -p json -o json -I0 '{.tool: {"summary": (.summary | select(. != "") // null),
+      "description": (.description | select(. != "") // null), "version": (.version // null),
+      "package": (strenv(PKG) | select(. != "") // null),
+      "source": ((strenv(PKG) | select(. != "") | split("/") | .[0]) // null)}}' <<< "$json" 2>/dev/null) ||
+    RPC_TOOL_ENTRY=""
+  RPC_TOOL_ENTRY=${RPC_TOOL_ENTRY#\{} RPC_TOOL_ENTRY=${RPC_TOOL_ENTRY%\}}
+  REPLY=$(SKIP=" $skip " STREAM="$RPC_STREAM_PARAM" PKG="$pkg" \
+    yq -p json -o json -I0 '.tool as $t | [.methods[] | (.["x-anfs-command"] | split(" ")) as $w
       | select(($w | .[-1]) != "implode")
       | select((strenv(SKIP) | test(" " + ($w | .[0]) + " ")) | not)
-      | .params += [strenv(STREAM) | from_json]] | .[]' 2>/dev/null | paste -sd, -) || REPLY=""
+      | .params += [strenv(STREAM) | from_json]
+      | .["x-anfs-tool"] = $t
+      | .["x-anfs-package"] = (strenv(PKG) | select(. != "") // null)
+      | .["x-anfs-source"] = ((strenv(PKG) | select(. != "") | split("/") | .[0]) // null)] | .[]' \
+    <<< "$json" 2>/dev/null | paste -sd, -) || REPLY=""
 }
 
 _rpc_discover() {
-  local methods t json f name version
-  _rpc_builtins; methods=$REPLY
+  local methods t json f name version tools="" builtins pkg src
   declare -F cli_schema >/dev/null || source "$_CLI_LIB/methods.sh"
-  _rpc_discover_tool anfs < <(cli_schema)
-  [[ -z "$REPLY" ]] || methods+=",$REPLY"
+  _rpc_declared
+  _rpc_discover_tool anfs anfs < <(cli_schema)
+  methods=$REPLY tools=$RPC_TOOL_ENTRY
+  # the API's own methods are anfs's
+  _rpc_builtins; builtins=$REPLY
+  pkg=${RPC_OWNER[anfs]:-} src=${pkg%%/*}
+  if [[ -n "$pkg" ]]; then _rpc_str "$pkg"; pkg=$REPLY; _rpc_str "$src"; src=$REPLY; else pkg=null src=null; fi
+  builtins=${builtins//',"x-anfs-grant":'/',"x-anfs-tool":"anfs","x-anfs-package":'"$pkg"',"x-anfs-source":'"$src"',"x-anfs-grant":'}
+  methods="$builtins${methods:+,$methods}"
   for name in $(printf '%s\n' "${!ANFS_FROM_PACKAGE[@]}" | sort); do
     f=${ANFS_FROM_PACKAGE[$name]}
     json=$(ANFS_LOG=off "$f" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || continue
-    _rpc_discover_tool anfs <<< "$json"
+    _rpc_discover_tool anfs "${f##*/}" <<< "$json"
     [[ -z "$REPLY" ]] || methods+=",$REPLY"
+    [[ -z "$RPC_TOOL_ENTRY" ]] || tools+="${tools:+,}$RPC_TOOL_ENTRY"
   done
   for t in $ANFS_TOOLS; do
     [[ -x "$ANFS_BIN_DIR/$t" ]] || continue
     json=$(ANFS_LOG=off "$ANFS_BIN_DIR/$t" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || continue
-    _rpc_discover_tool "$t" <<< "$json"
+    _rpc_discover_tool "$t" "$t" <<< "$json"
     [[ -z "$REPLY" ]] || methods+=",$REPLY"
+    [[ -z "$RPC_TOOL_ENTRY" ]] || tools+="${tools:+,}$RPC_TOOL_ENTRY"
   done
-  _rpc_declared
   for t in $(printf '%s\n' "${!RPC_DECL[@]}" | sort); do
     [[ -x "$ANFS_BIN_DIR/$t" ]] || continue
     json=$(ANFS_LOG=off "$ANFS_BIN_DIR/$t" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || continue
-    _rpc_discover_tool "$t" <<< "$json"
+    _rpc_discover_tool "$t" "$t" <<< "$json"
     [[ -z "$REPLY" ]] || methods+=",$REPLY"
+    [[ -z "$RPC_TOOL_ENTRY" ]] || tools+="${tools:+,}$RPC_TOOL_ENTRY"
   done
   _rpc_versions
   version=$(printf '%s' "$REPLY" | yq -p json -r '.release // .anfs')
   _rpc_str "$version"; version=$REPLY
-  _rpc_result "{\"openrpc\":\"1.3.2\",\"info\":{\"title\":\"anfs: the toolkit API\",\"version\":$version,\"description\":\"anfs rpc: JSON-RPC 2.0, a request per line (core AGENTS.md, The toolkit API). x-anfs-grant: the grant a method needs.\"},\"methods\":[$methods],\"components\":{\"errors\":{\"Failed\":{\"code\":1,\"message\":\"a run exited N > 0: the code is N (1-255), data {exit, command}\"},\"UsedWrongly\":{\"code\":64,\"message\":\"used wrongly\"},\"Missing\":{\"code\":69,\"message\":\"something it needs is missing\"},\"NeedsTerminal\":{\"code\":77,\"message\":\"needs a person at a terminal: data {exit, needs: terminal, command}\"},\"TimedOut\":{\"code\":124,\"message\":\"timed out (ANFS_RPC_TIMEOUT)\"},\"Unauthorized\":{\"code\":-32001,\"message\":\"unauthorized: the first line is {token}\"},\"Refused\":{\"code\":-32002,\"message\":\"refused: a write under the read grant, implode, anfs rpc, plumbing\"},\"Busy\":{\"code\":-32003,\"message\":\"a detached run of that name is running\"},\"NoDetachedRun\":{\"code\":-32004,\"message\":\"no detached run of that name\"}}}}"
+  _rpc_result "{\"openrpc\":\"1.3.2\",\"info\":{\"title\":\"anfs: the toolkit API\",\"version\":$version,\"description\":\"anfs rpc: JSON-RPC 2.0, a request per line (core AGENTS.md, The toolkit API). x-anfs-grant: the grant a method needs; x-anfs-tool, x-anfs-package, x-anfs-source: what runs it; x-anfs-tools: each tool's summary.\"},\"methods\":[$methods],\"x-anfs-tools\":{$tools},\"components\":{\"schemas\":{\"Messages\":$AM_MESSAGES_SCHEMA,\"Message\":$AM_MESSAGE_SCHEMA},\"errors\":{\"Failed\":{\"code\":1,\"message\":\"a run exited N > 0: the code is N (1-255), data {exit, command}\"},\"UsedWrongly\":{\"code\":64,\"message\":\"used wrongly\"},\"Missing\":{\"code\":69,\"message\":\"something it needs is missing\"},\"NeedsTerminal\":{\"code\":77,\"message\":\"needs a person at a terminal: data {exit, needs: terminal, command}\"},\"TimedOut\":{\"code\":124,\"message\":\"timed out (ANFS_RPC_TIMEOUT)\"},\"Unauthorized\":{\"code\":-32001,\"message\":\"unauthorized: the first line is {token}\"},\"Refused\":{\"code\":-32002,\"message\":\"refused: a write under the read grant, implode, anfs rpc, plumbing\"},\"Busy\":{\"code\":-32003,\"message\":\"a detached run of that name is running\"},\"NoDetachedRun\":{\"code\":-32004,\"message\":\"no detached run of that name\"}}}}"
 }
 
 # The token of a {"token":"..."} line (a map whose only key is token, a string); fails otherwise

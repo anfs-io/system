@@ -634,7 +634,7 @@ summaries_ok() {
 }
 
 # anfs-73dj6: the toolkit API's methods are the declarations (methods.sh); each tool serves them
-@test "every core tool's __schema is one JSON object: its methods, each name once, each mapped by __argv" {
+@test "every core tool's __schema is one JSON object: its summary, its methods, each name once, each mapped by __argv, identifiers, a result" {
   anfs_home
   local root="$BATS_TEST_DIRNAME/../.." f l bad="" json m
   export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
@@ -651,6 +651,11 @@ summaries_ok() {
     json=$("$f" __schema </dev/null 2>/dev/null) || { bad+="${f##*/}: __schema failed"$'\n'; continue; }
     [[ "$(printf '%s' "$json" | yq -p json -o json -I0 '[(.methods | length > 0), ([.methods[].name] | length) == ([.methods[].name] | unique | length), ([.methods[] | select((.params | tag) != "!!seq" or (.result.schema | tag) != "!!map")] | length)]' 2>&1)" == '[true,true,0]' ]] ||
       bad+="${f##*/}: not a schema (methods, each once, params and a result)"$'\n'
+    # the tool's summary; every param's name an identifier; every read's result declared
+    # (--table, --detail or --result: methods.sh), an action's Messages at least
+    [[ -n "$(printf '%s' "$json" | yq -p json -r '.summary // ""')" ]] || bad+="${f##*/}: no summary (CLI_DESCRIPTION)"$'\n'
+    bad+=$(printf '%s' "$json" | yq -p json -r '.methods[] | .name as $m | .params[] | select(.name | test("^[a-z][a-z0-9_]*$") | not) | $m + ": param " + .name + " is no identifier"')${bad:+$'\n'}
+    bad+=$(printf '%s' "$json" | yq -p json -r '.methods[] | select((.result.schema | length) == 0) | .name + ": no result schema (--result)"')${bad:+$'\n'}
     # the first method: __argv answers ok or invalid (its required params), never nothing
     m=$(printf '%s' "$json" | yq -p json -r '.methods[0]["x-anfs-command"]')
     # shellcheck disable=SC2086 # the command's words

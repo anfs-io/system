@@ -162,7 +162,7 @@ summary; --json is every path. Exit 1 when any is not ok." \
   --table "PACKAGE:package STATUS:status PATH:path :layer :target"
 cli_cmd deps "A package's dependency tree" --arg "package..." --example "ppm deps pcm"
 cli_cmd path "Print a package's directory" --opt "-a --all: Say every layer that has it (stderr)" \
-  --arg "package" --example "ppm path pcm" --read
+  --arg "package" --example "ppm path pcm" --read --result text
 cli_cmd cd "Change to a package directory (requires the ppm shell function)" --arg "[package]"
 cli_group file "Own single files: claim them into your repo, or detach them from ppm"
 cli_cmd "file add" "Move files no package owns into <repo/package> and stow them" \

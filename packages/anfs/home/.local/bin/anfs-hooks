@@ -33,6 +33,7 @@ unset _lib
 anfs_gitsrc_env
 
 CLI_TOOL="anfs hooks"
+CLI_DESCRIPTION="git hooks: core's hook runner wired into repos, one repo at a time"
 # The runner, as the person's path (~/.local/lib/anfs: one link into core/anfs, so a pull of core
 # changes every wired repo's hooks at once)
 HOOKS_RUNNER="$ANFS_LIB_ROOT/anfs/git-hooks"

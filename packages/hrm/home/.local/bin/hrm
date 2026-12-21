@@ -67,7 +67,7 @@ login, lowered. The level is one of HRM_LEVELS (default its first, the
 lowest). The source is the person's own unless --source names one.
 Nothing is committed: commit it in the source." --arg "[handle]" \
   --opt "--name TEXT: The person's full name" \
-  --opt "--git EMAIL: An email they commit with (repeatable)" \
+  --opt "--git EMAIL...: An email they commit with (repeatable)" \
   --opt "--github LOGIN: Their GitHub login" \
   --opt "--tailscale LOGIN: Their Tailscale login" \
   --opt "--level LEVEL: Their level (one of HRM_LEVELS)" \

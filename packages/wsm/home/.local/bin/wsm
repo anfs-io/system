@@ -127,7 +127,7 @@ cli_cmd add "Move files from the spaces tree into the source and link them back"
 cli_cmd cd "Change to an installed space (requires the wsm shell function)" \
   --opt "-s --source: Its directory in the source" --arg "[query]"
 cli_cmd path "Print that path; no QUERY means the installed space containing ." \
-  --opt "-s --source: Its directory in the source" --arg "[query]" --read
+  --opt "-s --source: Its directory in the source" --arg "[query]" --read --result text
 cli_cmd implode "Unlink every installed space and delete wsm's state" --opt "-y --yes: Do not ask before imploding"
 cli_group repo "The repositories the spaces' space.yml files declare"
 cli_cmd "repo list" "Each repository under SPEC, and its git state
@@ -139,7 +139,7 @@ cli_cmd "repo install" "Clone the repositories installed spaces declare
 
 Clone what the installed spaces under SPEC declare and is missing, or
 the one REPOSITORY (as repo list names it); nothing is linked, nothing is pulled" \
-  --opt "-n --dry-run: Say what would be done" --arg "[spec|repository]"
+  --opt "-n --dry-run: Say what would be done" --arg "[spec-or-repository]"
 cli_cmd "repo ssh" "Switch the clones under SPEC from https to ssh
 
 Switch the clones under SPEC from GitHub https to ssh (their origin);
@@ -164,7 +164,7 @@ a-z0-9, never changed (a docs store's index is named by it). STATUS ok, no
 id, uncommitted (in the working tree, not on the default branch yet),
 invalid id, duplicate id, not cloned" \
   --opt "--new: Write an id into each clone named that has none (never changes one), to commit there" \
-  --arg "[spec|repository]" --example "wsm repo id anfs-dev/docs" --example "wsm repo id --new rws/docs" \
+  --arg "[spec-or-repository]" --example "wsm repo id anfs-dev/docs" --example "wsm repo id --new rws/docs" \
   --table "REPOSITORY:repository STATUS:status ID:id :dir"
 cli_group role "The old shape's roles: what each repository is to its space
 
@@ -299,7 +299,7 @@ Exit: 0 events printed; 1 the claim is no longer the holder's, another
 listener took over, or the holder process ended (nothing printed); 2 the
 --hook form's events; 3 --max passed" \
   --opt "--claim ID: The claim id lease claim printed" \
-  --opt "--type GLOB: Wake on these types (repeatable; default: the space.yml's coordinator: wake for the coordinator role, else report.filed, the ending run.* states, run.auth-required, run.rejected, run.resolved, approval.requested, approval.done|failed|expired|refused)" \
+  --opt "--type GLOB...: Wake on these types (repeatable; default: the space.yml's coordinator: wake for the coordinator role, else report.filed, the ending run.* states, run.auth-required, run.rejected, run.resolved, approval.requested, approval.done|failed|expired|refused)" \
   --opt "--window DURATION: Gather the batch for this long after the first event (default: coordinator: window, else 5s)" \
   --opt "--max DURATION: Give up after this long: exit 3 with nothing printed (default: none)" \
   --opt "--hook: Claude Code's asyncRewake form: the batch on stderr and exit 2; nothing on stdout" \
