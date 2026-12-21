@@ -412,7 +412,8 @@ _bus_status_dispatch() {
 _bus_status_podman() {
   local f="$ANFSD_STATE_HOME/podman.json" pid="" state since err next
   # only with pcm installed: without it there are no containers whose events anfsd would follow
-  [[ -x "$ANFS_BIN_DIR/pcm" ]] || return 0
+  anfs_tool_bin pcm
+  [[ -x "$REPLY" ]] || return 0
   [[ ! -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFSD_STATE_HOME/anfsd.pid")
   if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
     _bus_row podman stopped "anfsd is not running"
@@ -472,8 +473,9 @@ _bus_status_notify() {
 # on the person, the oldest, and the spaces whose policy change waits
 _bus_status_inbox() {
   local json n a d age s max=0 oldest="" pol
-  if [[ ! -x "$ANFS_BIN_DIR/anfs-inbox" ]]; then _bus_row inbox fail "no anfs inbox (ppm install core/anfsd)"; return; fi
-  if ! json=$(ANFS_TABLE=json ANFS_LOG=off "$ANFS_BIN_DIR/anfs-inbox" ls 2>/dev/null); then _bus_row inbox fail "anfs inbox ls failed"; return; fi
+  anfs_tool_bin anfs-inbox
+  if [[ ! -x "$REPLY" ]]; then _bus_row inbox fail "no anfs inbox (ppm install core/anfsd)"; return; fi
+  if ! json=$(ANFS_TABLE=json ANFS_LOG=off "$REPLY" ls 2>/dev/null); then _bus_row inbox fail "anfs inbox ls failed"; return; fi
   read -r n a d < <(yq -p json -oy -r '[length, ([.[] | select(.kind == "approval")] | length), ([.[] | select(.kind == "dispatch")] | length)] | join(" ")' <<< "$json")
   if (( n == 0 )); then _bus_row inbox ok "0 waiting"; return; fi
   while IFS= read -r age; do
@@ -727,7 +729,8 @@ cmd_logs() {
 }
 
 cmd_nats() {
-  local bin="$ANFS_BIN_DIR/nats"
+  local bin
+  anfs_tool_bin nats; bin="$REPLY"
   [[ "${1:-}" != -- ]] || shift
   anfs_bus_nats_admin || anfs_fail 69 "NATS is not set up here (no $(anfs_display "$NATS_STATE_HOME")/port or users/admin): ppm install core/nats"
   [[ -x "$bin" ]] || bin=$(command -v nats 2>/dev/null) || anfs_fail 69 "no nats CLI (ppm install core/nats)"

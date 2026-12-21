@@ -241,6 +241,66 @@ _ppm_by_rename_dep() {
   done
 }
 
+# --- An extension's remove: what only it brought -----------------------------------------------
+
+# The layers a remove of <layer>... takes with it (installer.sh's cmd_remove, ppm_extensions): each
+# installed layer one of them depends on (a dep: claim) that nobody else asks for once they are
+# gone, then theirs, into PPM_CASCADE in removal order (dependents first). A layer someone asked
+# for themselves (manual, a stack's, a space's) stays.
+# Usage: _ppm_cascade_plan <repo/pkg>...
+_ppm_cascade_plan() {
+  local q c changed=true gone=" $* " from
+  PPM_CASCADE=()
+  _ppm_by_load
+  _ppm_deps_load
+  while $changed; do
+    changed=false
+    for q in $(printf '%s\n' "${!PPM_BY_OF[@]}" | sort); do
+      [[ "$gone" != *" $q "* ]] || continue
+      from=false
+      for c in ${PPM_BY_OF[$q]:-}; do
+        [[ "$c" != dep:* || "$gone" != *" ${c#dep:} "* ]] || from=true
+      done
+      $from || continue
+      _ppm_by_left "$q" "" "$gone"
+      [[ ${#PPM_LEFT[@]} -eq 0 ]] || continue
+      PPM_CASCADE+=("$q")
+      gone+="$q "
+      changed=true
+    done
+  done
+}
+
+# The software ppm installed for <layer>... that no other installed layer records or declares,
+# "<manager>: <name> ..." per manager (brew, cask, system), for the line a remove says first
+# Usage: _ppm_software_going <repo/pkg>...
+_ppm_software_going() {
+  local gone=" $* " q m name t other dir keep
+  for m in system brew cask; do
+    local names=""
+    for q in "$@"; do
+      for name in $(meta_installed_deps "${q%%/*}" "${q#*/}" "$m"); do
+        [[ " $names " == *" $name "* ]] && continue
+        keep=false
+        for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
+          [[ -f "$t" ]] || continue
+          other="${t#"$PPM_INSTALLED_DIR"/}" other="${other%.yml}"
+          [[ "$gone" != *" $other "* ]] || continue
+          if grep -qxF -- "$name" <<< "$(meta_installed_deps "${other%%/*}" "${other#*/}" "$m")"; then keep=true; break; fi
+          dir="$ANFS_SOURCES_HOME/${other%%/*}/packages/${other#*/}"
+          if [[ -d "$dir" ]] && grep -qxF -- "$name" <<< "$(meta_deps "$dir" "$m" 2>/dev/null)"; then keep=true; break; fi
+        done
+        $keep || names+=" $name"
+      done
+    done
+    [[ -z "$names" ]] || case "$m" in
+      system) printf '%s:%s\n' "$(system_pkg_manager)" "$names" ;;
+      cask) printf 'brew cask:%s\n' "$names" ;;
+      *) printf '%s:%s\n' "$m" "$names" ;;
+    esac
+  done
+}
+
 # --- ppm prune ------------------------------------------------------------------------------------
 
 # The layers nobody asks for, into PPM_PRUNE in removal order: those with no claim that counts,

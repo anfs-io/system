@@ -393,18 +393,21 @@ cli_cmd iso "ISOs: the catalog and the store (iso <command>)"
 # declare. Read from the file names alone, so help and completion start no process.
 declare -A ANFS_FROM_PACKAGE=()
 cli_section "From packages"
-for _bin in "$ANFS_BIN_DIR"/anfs-*; do
+# (the package root's too: ~/.local/bin's wins a name both have)
+_bins=("$ANFS_BIN_DIR"/anfs-*)
+[[ "$ANFS_PACKAGE_BIN" == "$ANFS_BIN_DIR" ]] || _bins+=("$ANFS_PACKAGE_BIN"/anfs-*)
+for _bin in "${_bins[@]}"; do
   [[ -x "$_bin" && ! -d "$_bin" ]] || continue
   _name="${_bin##*/anfs-}"
   [[ "$_name" =~ ^[a-z][a-z0-9-]*$ ]] || continue
-  [[ -z "${CLI_KIND[$_name]:-}" && -z "${CLI_ALIAS_TO[$_name]:-}" ]] || continue
+  [[ -z "${CLI_KIND[$_name]:-}" && -z "${CLI_ALIAS_TO[$_name]:-}" && -z "${ANFS_FROM_PACKAGE[$_name]:-}" ]] || continue
   ANFS_FROM_PACKAGE[$_name]="$_bin"
   # its path as anfs_display shows it, without the subshell (this runs on every start)
   _desc="$_bin"
   [[ "$_desc" != "$HOME"/* ]] || _desc="~/${_desc#"$HOME"/}"
   cli_cmd "$_name" "$_desc"
 done
-unset _bin _name _desc
+unset _bin _bins _name _desc
 
 # The executable a tool's or a package's command runs, into REPLY. Returns 1 for a name that is
 # anfs's own, or no command at all. A tool that is not installed is 69, unless <quiet>.
@@ -490,8 +493,9 @@ cmd_events_list() {
 # that is a file (or -) goes to anfsd validate as it is, the others are SPECs, as events ls takes
 _events_specs() {
   local sid rc=0 out
-  [[ -x "$ANFS_BIN_DIR/wsm" ]] || anfs_fail_next 69 "ppm install core/wsm" "a spec needs wsm"
-  out=$("$ANFS_BIN_DIR/wsm" __event_spaces "$@" </dev/null) || rc=$?
+  anfs_tool_bin wsm
+  [[ -x "$REPLY" ]] || anfs_fail_next 69 "ppm install core/wsm" "a spec needs wsm"
+  out=$("$REPLY" __event_spaces "$@" </dev/null) || rc=$?
   (( rc == 0 )) || exit "$rc"
   while IFS= read -r sid; do
     [[ -z "$sid" ]] || ANFS_EVENTS_DIRS+=("$ANFS_EVENTS_HOME/$sid")
@@ -516,8 +520,9 @@ cmd_events_validate() {
 
 # A spec, as wsm completes one
 complete_spec() {
-  [[ -x "$ANFS_BIN_DIR/wsm" ]] || return 0
-  "$ANFS_BIN_DIR/wsm" __complete events ls "" 2>/dev/null | cut -f1
+  anfs_tool_bin wsm
+  [[ -x "$REPLY" ]] || return 0
+  "$REPLY" __complete events ls "" 2>/dev/null | cut -f1
 }
 
 # --- callbacks, log (lib/anfs/callbacks.sh, log.sh) ----------------------------------------------
@@ -529,7 +534,7 @@ _need_lib() {
 # ppm's handlers are functions of a package's install.sh, not commands: ok while the package that
 # registered is installed. (anfs_callback_list asks <tool>_callback_state when there is one.)
 ppm_callback_state() {
-  [[ -f "$XDG_STATE_HOME/ppm/installed/${1%%/*}/${1#*/}.yml" ]] && echo ok || echo stale
+  [[ -f "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed/${1%%/*}/${1#*/}.yml" ]] && echo ok || echo stale
 }
 
 # Read-only: why did my listener not run? To watch an event happen, run the tool with -d.
@@ -589,6 +594,13 @@ cmd_shell_init() {
   done
   [[ -z "$brew" ]] ||
     printf 'if [ -z "${HOMEBREW_PREFIX:-}" ]; then eval "$(%q shellenv %s)"; fi\n' "$brew" "$shell"
+  # the package root's bin first, so ~/.local/bin, put ahead of it, wins (yours over a package's)
+  local cfg='${XDG_CONFIG_HOME:-$HOME/.config}'
+  if [[ "$ANFS_PACKAGE_ROOT" != "$HOME" ]]; then
+    printf 'export ANFS_PACKAGE_ROOT=%q\n' "$ANFS_PACKAGE_ROOT"
+    printf 'case ":$PATH:" in *":$ANFS_PACKAGE_ROOT/.local/bin:"*) ;; *) export PATH="$ANFS_PACKAGE_ROOT/.local/bin:$PATH" ;; esac\n'
+    cfg='$ANFS_PACKAGE_ROOT/.config:'"$cfg"
+  fi
   printf 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac\n'
   if anfs_conf_value anfs ANFS_LIB && [[ -n "$REPLY" ]]; then
     printf 'export ANFS_LIB=%q\n' "$REPLY"
@@ -596,8 +608,8 @@ cmd_shell_init() {
   # the shell's own expression: ANFS_LIB, expanded there, else the library this anfs started with
   # (_ANFS_SHELL_LIB: the snippets' own reference to it, such as completion's)
   printf '_ANFS_SHELL_LIB="${ANFS_LIB:-%s}"\n' "$ANFS_LIB_INSTALLED"
-  printf 'if [ -f "$_ANFS_SHELL_LIB/shell.sh" ]; then . "$_ANFS_SHELL_LIB/shell.sh" && anfs_shell_load "${XDG_CONFIG_HOME:-$HOME/.config}" %s; fi\n' \
-    "$shell"
+  printf 'if [ -f "$_ANFS_SHELL_LIB/shell.sh" ]; then . "$_ANFS_SHELL_LIB/shell.sh" && anfs_shell_load "%s" %s; fi\n' \
+    "$cfg" "$shell"
 }
 
 # The tool commands, from ~/.local/bin even when it is not on PATH
@@ -1355,7 +1367,7 @@ _rpc_map() {
     mapfile -d '' -t out < <(cli_schema_argv ${rest//./ } <<< "$params")
   else
     if [[ "$tool" == anfs ]]; then
-      bin="$ANFS_BIN_DIR/anfs-$w1" prefix=(anfs "$w1") rest=${rest#"$w1"} rest=${rest#.}
+      bin="${ANFS_FROM_PACKAGE[$w1]:-$ANFS_BIN_DIR/anfs-$w1}" prefix=(anfs "$w1") rest=${rest#"$w1"} rest=${rest#.}
       [[ "$w1" =~ ^[a-z][a-z0-9-]*$ && -x "$bin" && -n "$rest" ]] ||
         { _rpc_fail $RPC_E_METHOD "no method $method (rpc.discover lists them)"; return 1; }
     else
@@ -1552,7 +1564,8 @@ _rpc_versions() {
     out+=",\"$t\":$REPLY"
   done
   # anfsd (core/anfsd's pinned binary, or a build: "dev"), when installed
-  if [[ -x "$ANFS_BIN_DIR/anfsd" ]] && v=$("$ANFS_BIN_DIR/anfsd" version </dev/null 2>/dev/null) && [[ -n "$v" ]]; then
+  anfs_tool_bin anfsd
+  if [[ -x "$REPLY" ]] && v=$("$REPLY" version </dev/null 2>/dev/null) && [[ -n "$v" ]]; then
     _rpc_str "${v##* }"
     out+=",\"anfsd\":$REPLY"
   fi

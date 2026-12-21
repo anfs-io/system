@@ -96,8 +96,9 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
 @test "the system manifest validates: the toolkit and nothing else, no background process" {
   run "$ANFS" show core/system
   [ "$status" -eq 0 ]
-  for p in anfs ppm pcm psm wsm podman node varlock; do [[ "$output" == *"core/$p"* ]]; done
-  [[ "$output" != *pmm* && "$output" != *qemu* ]]
+  for p in anfs ppm psm wsm dsm node; do [[ "$output" == *"core/$p"* ]]; done
+  # nor the extensions: containers (pcm, with podman and varlock) and machines are anfs package's
+  [[ "$output" != *pmm* && "$output" != *qemu* && "$output" != *core/pcm* && "$output" != *core/podman* ]]
   # the base (units/chorus.md decision 20): no container, no machine, not the bus nor the dashboard
   [[ "$output" != *core/ui* && "$output" != *core/nats* && "$output" != *core/anfsd* ]]
   [ "$(yq -r '(.containers // []) + (.machines // []) | length' "$REPO/stacks/system/stack.yml")" = 0 ]
@@ -189,7 +190,7 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   grep -q "pcm remove -y core/db" "$LOG"
   # remove system keeps ppm and anfs for ppm implode
   run grep "ppm remove -y --by stack:core/system core/" "$LOG"
-  [[ "$output" == *core/pcm* && "$output" == *core/podman* ]]
+  [[ "$output" == *core/psm* && "$output" == *core/node* ]]
   [[ "$output" != *core/ppm* && "$output" != *core/anfs* ]]
   # pmm is not installed: never called
   not grep -q '^pmm' "$LOG"

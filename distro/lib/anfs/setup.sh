@@ -8,7 +8,10 @@
 #      anfs follows its own tag (the source's ref: v<version>, `anfs src set-ref`), so the
 #      packages and the formula are in step; a pre-release (X.Y.Z-dev.N) or --dev follows the
 #      default branch (main)
-#   3. core's base packages: core/ppm and core/anfs (the settings, system.yml, the shell helpers)
+#   3. core's base packages: core/ppm and core/anfs (the settings, system.yml, the shell helpers),
+#      under the package root: on a new machine anfs's own, ~/.local/share/anfs/extensions
+#      (ANFS_PACKAGE_ROOT, written into anfs.local.env), so no package is linked into the rest of
+#      the home; a machine whose packages are in the home already (the old layout) keeps it
 #   4. --repo: your customization repo, highest priority, and its anfs package (its user.yml)
 #   5. the other sources (`anfs src update`; with --sources, DIR's linked first)
 #   6. the toolkit: `anfs install system` (the stack core/system), then any packages named
@@ -110,6 +113,33 @@ _setup_core() {
   fi
 }
 
+# The package root for this machine (ANFS_PACKAGE_ROOT, lib/anfs/paths.sh): one set already (the
+# environment, anfs.local.env; ~ is the old layout, chosen) is kept; a machine with packages in the
+# home (ppm's records there: the old layout) stays as it is; otherwise anfs's own,
+# $ANFS_DATA_HOME/extensions, exported for this run and written once core/anfs (which declares the
+# setting) is installed (_setup_root_save)
+_setup_root() {
+  ANFS_SETUP_ROOT_NEW=false
+  [[ -z "${ANFS_PACKAGE_ROOT_GIVEN:-}" ]] || return 0
+  if compgen -G "$XDG_STATE_HOME/ppm/installed/*/*.yml" >/dev/null; then
+    anfs_note "this machine's packages are linked into your home (the old layout): they stay there"
+    return 0
+  fi
+  export ANFS_PACKAGE_ROOT="$ANFS_DATA_HOME/extensions"
+  ANFS_SETUP_ROOT_NEW=true
+}
+
+_setup_root_save() {
+  local v="$ANFS_PACKAGE_ROOT"
+  [[ "$ANFS_SETUP_ROOT_NEW" == true ]] || return 0
+  [[ "$v" != "$HOME"/* ]] || v="~/${v#"$HOME"/}"
+  # (its warning that the environment, this run's export, wins is no news here)
+  local err
+  err=$("$ANFS_DISTRO_BIN/anfs" config set "ANFS_PACKAGE_ROOT=$v" 2>&1 </dev/null >/dev/null) ||
+    anfs_die "could not set ANFS_PACKAGE_ROOT (anfs config set ANFS_PACKAGE_ROOT=$v): $err"
+  anfs_item packages root "$(anfs_display "$ANFS_PACKAGE_ROOT")"
+}
+
 # 3. core's base packages, through the installer beside this anfs
 _setup_base() {
   PPM_PULL=off "$ANFS_DISTRO_BIN/ppm" install -y core/ppm core/anfs </dev/null ||
@@ -129,7 +159,10 @@ _setup_repo() {
     fi
     return 0
   fi
-  "$ANFS_DISTRO_BIN/ppm" install -y -f "$alias/anfs" </dev/null || anfs_die "installing $alias/anfs failed"
+  # your own layer is your home's, whatever the package root (a later step's personal package
+  # manager installs the rest of it): its user.yml is where anfs reads it
+  ANFS_PACKAGE_ROOT="$HOME" "$ANFS_DISTRO_BIN/ppm" install -y -f -s "$alias/anfs" </dev/null ||
+    anfs_die "installing $alias/anfs failed"
   if [[ -e "$pkg_dir/home/.config/anfs/user.yml" && ! -L "$ANFS_USER_LIST" ]]; then
     anfs_warn "$ANFS_USER_LIST is not a link into your repo; edits there won't be saved in it"
   fi
@@ -190,10 +223,13 @@ anfs_setup() {
   # the tools the packages put in ~/.local/bin run from the hooks (psm's sync, ...): on PATH for
   # this run, as a new shell has it (anfs shell init)
   case ":$PATH:" in *":$ANFS_BIN_DIR:"*) ;; *) export PATH="$ANFS_BIN_DIR:$PATH" ;; esac
+  # (and the package root's, once it is chosen: ppm puts it on its own runs' PATH)
+  _setup_root
   _setup_core
   # before anything that may clone them: the installer updates stale sources first
   _setup_link_sources
   _setup_base
+  _setup_root_save
   if [[ "$base" != true ]]; then
     anfs_setup_known_hosts
     if [[ -n "$repo" ]]; then

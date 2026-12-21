@@ -139,6 +139,46 @@ system_pkg_install() {
   esac
 }
 
+# The system's package manager, as a person names it: apt, dnf (system packages otherwise)
+system_pkg_manager() {
+  case "$(platform)" in
+    debian) echo apt ;;
+    fedora) echo dnf ;;
+    *) echo "system packages" ;;
+  esac
+}
+
+# Remove system packages ppm installed (an extension's, installer.sh), and what the distro installed
+# only for them: on Debian the packages apt would autoremove after, less those it would before (so
+# what was left over already is not taken); dnf removes those itself. Prompts for sudo at most once.
+# Usage: system_pkg_remove <package>...
+system_pkg_remove() {
+  local what="$*" before after extra
+  case "$(platform)" in
+    debian)
+      _system_sudo "$what" "Removing system packages needs sudo; ask an admin to remove: $what" || return 1
+      before=$(_system_apt_orphans)
+      sudo DEBIAN_FRONTEND=noninteractive apt-get "${PPM_APT_OPTS[@]}" remove -y "$@" </dev/null || return 1
+      after=$(_system_apt_orphans)
+      extra=$(printf '%s\n' "$after" | grep -vxF -f <(printf '%s\n' "$before" | sed '/^$/d'; echo $'\x01') | sed '/^$/d' || true)
+      [[ -z "$extra" ]] || sudo DEBIAN_FRONTEND=noninteractive apt-get "${PPM_APT_OPTS[@]}" remove -y $extra </dev/null
+      ;;
+    fedora)
+      _system_sudo "$what" "Removing system packages needs sudo; ask an admin to remove: $what" || return 1
+      sudo dnf remove -y "$@" </dev/null
+      ;;
+    *)
+      ppm_fail "Removing system packages is not supported on $(platform): $what"
+      return 1
+      ;;
+  esac
+}
+
+# The packages apt would autoremove now, one per line (a simulation: nothing changes)
+_system_apt_orphans() {
+  apt-get -s autoremove 2>/dev/null | awk '/^Remv /{print $2}'
+}
+
 # Get sudo credentials with a normal prompt; on failure report what an admin has to do. With no
 # terminal and no SUDO_ASKPASS it exits 77 instead of prompting.
 # Returns 0 with the credential cache primed, so the caller's real command can use `sudo -n` and

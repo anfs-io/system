@@ -73,7 +73,7 @@ cmd_check() {
     local -a pkgs=()
     for i in "${keys[@]}"; do
       IFS="$us" read -r _ q _ _ <<< "${rows[$i]}"
-      [[ -n "${total[$q]:-}" ]] || { total[$q]=1; pkgs+=("$q"); args+=("${home_of[$q]}" "$HOME" "${lists[$q]}"); }
+      [[ -n "${total[$q]:-}" ]] || { total[$q]=1; pkgs+=("$q"); args+=("${home_of[$q]}" "$PPM_ROOT" "${lists[$q]}"); }
     done
     anfs_link_check "${args[@]}" > /dev/null || { rm -rf -- "$tmp"; echo "ppm: check: could not read the links" >&2; return 1; }
     # _ANFS_ST is in triplet order: map it back through each package's rows
@@ -96,10 +96,10 @@ cmd_check() {
     IFS="$us" read -r kind q p src <<< "${rows[$i]}"
     layer=""
     if [[ "$kind" == src ]]; then
-      state=$(anfs_link_src_state "$HOME/$p" "$src")
+      state=$(anfs_link_src_state "$PPM_ROOT/$p" "$src")
     else
       state="${why[$i]}" src=""
-      if [[ "$state" == wrong ]] && owner=$(anfs_link_owner "$HOME/$p"); then
+      if [[ "$state" == wrong ]] && owner=$(anfs_link_owner "$PPM_ROOT/$p"); then
         s2="${owner%%/*}"
         if [[ "$s2" != "${q%%/*}" && "$owner" == "$s2/packages/${q#*/}/home/$p" && -n "${held["$s2/${q#*/}$us$p"]:-}" ]] &&
            ! [[ -n "${order[$s2]:-}" && -n "${order[${q%%/*}]:-}" && ${order[$s2]} -gt ${order[${q%%/*}]} ]]; then
@@ -107,7 +107,7 @@ cmd_check() {
         fi
       fi
     fi
-    line="$q$us$state$us$HOME/$p$us$layer$us$src"
+    line="$q$us$state$us$PPM_ROOT/$p$us$layer$us$src"
     anfs_list_match "$line" || continue
     out+=("$state$us$line")
   done

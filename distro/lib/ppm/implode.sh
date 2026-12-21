@@ -82,7 +82,13 @@ cmd_implode() {
   done
   # ppm's own link, as paths.sh places it (ANFS_BIN_DIR): never $BIN_DIR, which a shell's rc exports
   # as the real ~/.local/bin and a test sourcing this file inherits (anfs-ycgo)
-  rm -f "$HOME/.local/bin/ppm"
+  # (in the home's layout only). An extension root goes too once nothing is left in it
+  if [[ "$PPM_ROOT" == "$HOME" ]]; then
+    rm -f "$HOME/.local/bin/ppm"
+  elif [[ -d "$PPM_ROOT" ]]; then
+    find "$PPM_ROOT" -depth -type d -empty -delete 2>/dev/null || true
+    [[ ! -d "$PPM_ROOT" ]] || echo "Left in $PPM_ROOT_DISP (not ppm's): $(find "$PPM_ROOT" -mindepth 1 -maxdepth 3 ! -type d | head -3 | tr '\n' ' ')"
+  fi
   rm -f "${TMPDIR:-/tmp}"/ppm-messages.* 2>/dev/null || true
   echo "ppm imploded. Open a new shell: this one still has ppm's functions loaded."
 }
@@ -126,35 +132,37 @@ _implode_orphan() {
   local repo="$1" pkg="$2" rel
   echo "Remove $repo/$pkg (package gone; unlinking recorded files)"
   while IFS= read -r rel; do
-    [[ -n "$rel" && -L "$HOME/$rel" ]] && rm -f "$HOME/$rel"
+    [[ -n "$rel" && -L "$PPM_ROOT/$rel" ]] && rm -f "$PPM_ROOT/$rel"
   done < <(meta_installed_files "$repo" "$pkg")
   _ppm_emit_removed "$repo" "$pkg" meta_mark_removed "$repo" "$pkg"
 }
 
-# Remove the directories linking created that are now empty, deepest first, up to $HOME
+# Remove the directories linking created that are now empty, deepest first, up to the root ($HOME)
 _implode_prune_dirs() {
   local rel dir
   while IFS= read -r rel; do
     [[ -n "$rel" ]] || continue
-    dir="$HOME/$rel"
-    while [[ "$dir" != "$HOME" && "$dir" == "$HOME"/* ]]; do
+    dir="$PPM_ROOT/$rel"
+    while [[ "$dir" != "$PPM_ROOT" && "$dir" == "$PPM_ROOT"/* ]]; do
       rmdir "$dir" 2>/dev/null || break
       dir="${dir%/*}"
     done
   done < <(printf '%s' "$1" | sort -ru)
 }
 
-# Remove every symlink under $HOME that points into $ANFS_SOURCES_HOME (anfs_link_owner, live or
-# dangling). find narrows to the links whose text names the sources dir's last two parts
-# (anfs/sources), which every relative link into it has, however deep it sits
+# Remove every symlink under the root ($HOME) that points into $ANFS_SOURCES_HOME (anfs_link_owner,
+# live or dangling). find narrows to the links whose text names the sources dir's last two parts
+# (anfs/sources), which every relative link into it has, however deep it sits. Under $HOME the
+# anfs data dir is skipped (the sources, and an extension root, are not the home's links)
 _implode_sweep_links() {
-  local tail="${ANFS_SOURCES_HOME%/}" link
+  local tail="${ANFS_SOURCES_HOME%/}" link skip="$ANFS_DATA_HOME"
   tail="${tail#"${tail%/*/*}"/}"
+  [[ "$PPM_ROOT" == "$HOME" ]] || skip="$PPM_ROOT/.local/share/anfs"
   while IFS= read -r link; do
     [[ -n "$link" ]] || continue
     anfs_link_owner "$link" >/dev/null || continue
     echo "Removing leftover link ${link/#$HOME/~}"
     rm -f "$link"
-  done < <(find "$HOME" \( -name .git -o -name node_modules -o -name Library -o -path "$ANFS_DATA_HOME" \) -prune \
+  done < <(find "$PPM_ROOT" \( -name .git -o -name node_modules -o -name Library -o -path "$skip" \) -prune \
              -o -type l -lname "*$tail/*" -print 2>/dev/null)
 }

@@ -43,7 +43,7 @@ source "$_anfs_lib/paths.sh"
 # ppm's own libraries: lib/ppm beside lib/anfs (a job's, when its lib/anfs is: paths.sh)
 PPM_LIB_DIR="${ANFS_LIB_DIR%/*}/ppm"
 # Where other packages extend ppm: lib/ppm.d/<package>/, one link per contributing package
-PPM_EXT_DIR="$ANFS_LIB_ROOT/ppm.d"
+PPM_EXT_DIR="$ANFS_PACKAGE_ROOT/.local/lib/ppm.d"
 # Messages, the log and callbacks (debug and _ppm_callback_emit are over these), and the event
 # log (events.sh: package.installed, package.removed, package.failed). Optional for the same reason
 # as bash.sh; core.sh and installer.sh cope without them, as they do in install.sh
@@ -51,9 +51,19 @@ for lib_file in log.sh callbacks.sh table.sh events.sh; do
   if [[ -f "$ANFS_LIB_DIR/$lib_file" ]]; then source "$ANFS_LIB_DIR/$lib_file"; fi
 done
 anfs_tool_paths ppm
+# The root ppm places packages under (lib/anfs/paths.sh: ANFS_PACKAGE_ROOT, the parameter; $HOME
+# when none is set, the old layout). A package's home/ is linked into it as into a home, its
+# records are the root's (PPM_STATE_HOME: <root>/.local/state/ppm under another root), and a
+# hook's BIN_DIR is the root's bin. Under another root ppm installs extensions: the software a
+# package brings is shown and asked for first (-y), a remove takes what only it brought with it,
+# and nothing is linked into the rest of the home (installer.sh: ppm_extensions)
+PPM_ROOT="$ANFS_PACKAGE_ROOT"
+[[ "$PPM_ROOT" == "$HOME" ]] || PPM_ROOT_DISP=$(anfs_display "$PPM_ROOT")
 # Installed state: per-package trackers, claims, protections
 PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
-BIN_DIR="$ANFS_BIN_DIR"
+BIN_DIR="$ANFS_PACKAGE_BIN"
+# what a run installs runs from its hooks (psm's sync, a tool's own setup): its bin on PATH
+case ":$PATH:" in *":$ANFS_PACKAGE_BIN:"*) ;; *) [[ "$PPM_ROOT" == "$HOME" ]] || export PATH="$ANFS_PACKAGE_BIN:$PATH" ;; esac
 # The anfs repo's clone; ppm itself is its core/ppm package
 PPM_REPO_DIR="$ANFS_SOURCES_HOME/core"
 # The platform, the linker, the manifests (links:, files:, platforms:) and copies. lib/anfs is one

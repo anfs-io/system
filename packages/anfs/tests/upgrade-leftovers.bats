@@ -40,6 +40,8 @@ setup() {
   # the installed anfs, as the formula puts it on PATH: core's distro/
   for t in anfs ppm; do ln -s "$REPO/distro/bin/$t" "$TOOLS/$t"; done
   export PATH="$HOME/.local/bin:$TOOLS:/usr/bin:/bin:/usr/sbin:/sbin"
+  # an old host: its packages are in the home (the old layout, ANFS_PACKAGE_ROOT=~)
+  export ANFS_PACKAGE_ROOT="$HOME"
 }
 
 setup_anfs() { timeout 300 anfs setup --sources "$DIR" "$@" </dev/null; }

@@ -15,13 +15,9 @@ EOF
 }
 
 # Nothing in ~/.config/pcm: containers/ is where you put your own definitions and settings, made
-# when you do (core AGENTS.md, "Where files go")
-post_install() {
-  local pcm_data="${XDG_DATA_HOME:-$HOME/.local/share}/pcm"
-
-  # Create PCM data directory (sources are anfs's: anfs src update)
-  mkdir -p "$pcm_data/volumes"
-}
+# when you do (core AGENTS.md, "Where files go"); nor in ~/.local/share/pcm: a service's volumes
+# are made when it first comes up (runtime.sh), so the install leaves nothing behind outside the
+# package root
 
 # Refuse removal while compose containers are running (override with ppm remove -f)
 pre_remove() {

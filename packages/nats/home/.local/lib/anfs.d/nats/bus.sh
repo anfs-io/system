@@ -64,7 +64,8 @@ anfs_bus_space_consumer() { REPLY="anfsd-recorder-$1-$2"; }
 # (this host the device: "<hub>|<space ids, csv>" each) and ANFS_BUS_SEED (its key's private
 # half's path). dvm's warnings pass through; dvm failing is a warning and no joins
 anfs_bus_joins() {
-  local dvm="${ANFS_BUS_DVM:-$ANFS_BIN_DIR/dvm}" json
+  local dvm="${ANFS_BUS_DVM:-}" json
+  [[ -n "$dvm" ]] || { anfs_tool_bin dvm; dvm="$REPLY"; }
   ANFS_BUS_DEVICES=() ANFS_BUS_JOINED=() ANFS_BUS_SEED=""
   [[ -x "$dvm" ]] || return 0
   json=$(ANFS_LOG=off "$dvm" __bus </dev/null) || { echo "anfs: dvm __bus failed: no device joins rendered" >&2; return 0; }
@@ -529,7 +530,7 @@ anfs_bus_nats_admin() {
 
 # Write NATS's unit
 anfs_bus_nats_unit() {
-  local bin="$ANFS_BIN_DIR/nats-server"
+  local bin="${ANFS_PACKAGE_BIN:-$ANFS_BIN_DIR}/nats-server"
   [[ -L "$bin" ]] && bin=$(readlink -- "$bin")
   anfs_service_write ANFS_BUS_SVC_NATS "$bin" -c "$NATS_STATE_HOME/server.conf"
 }
@@ -544,8 +545,8 @@ anfs_bus_anfsd_bin() {
     return
   fi
   REPLY=""
-  [[ -L "$ANFS_BIN_DIR/anfsd" ]] || return 1
-  REPLY=$(readlink -- "$ANFS_BIN_DIR/anfsd") ANFS_BUS_ANFSD_FROM=release
+  [[ -L "${ANFS_PACKAGE_BIN:-$ANFS_BIN_DIR}/anfsd" ]] || return 1
+  REPLY=$(readlink -- "${ANFS_PACKAGE_BIN:-$ANFS_BIN_DIR}/anfsd") ANFS_BUS_ANFSD_FROM=release
   [[ -x "$REPLY" ]]
 }
 

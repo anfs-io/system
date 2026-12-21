@@ -93,7 +93,7 @@ _ob_all_ymls() {
 # The package.yml of every installed package (ppm's trackers are installed/<repo>/<pkg>.yml)
 _ob_installed_ymls() {
   local tracker file
-  for tracker in "$XDG_STATE_HOME"/ppm/installed/*/*.yml; do
+  for tracker in "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}"/installed/*/*.yml; do
     [[ -f "$tracker" ]] || continue
     file="$ANFS_SOURCES_HOME/$(basename "$(dirname "$tracker")")/packages/$(basename "$tracker" .yml)/package.yml"
     [[ -f "$file" ]] && printf '%s\n' "$file"
@@ -109,7 +109,7 @@ _ob_qualified() {
 }
 
 _ob_pkg_installed() {
-  compgen -G "$XDG_STATE_HOME/ppm/installed/*/${1##*/}.yml" >/dev/null
+  compgen -G "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed/*/${1##*/}.yml" >/dev/null
 }
 
 # core/anfs's package.yml, where anfs's own steps (packages, repo) are declared: in core's
@@ -797,7 +797,7 @@ _ob_user_entry() {
 
 # True when ppm was told to leave a $HOME-relative path alone (ppm file protect)
 _ob_protected() {
-  local file="$XDG_STATE_HOME/ppm/installed/protected.yml" list
+  local file="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed/protected.yml" list
   [[ -s "$file" ]] || return 1
   list=$(yq -r '.[]' "$file" 2>/dev/null || true)
   grep -qxF -- "$1" <<< "$list"
@@ -1456,7 +1456,7 @@ _ob_dry_claims() {
       [[ "${deps_of[$d]}" == *" $q "* || "${deps_of[$d]}" == *" $name "* ]] || continue
       by+="${by:+, }dep:$d"
     done
-    if [[ -f "$XDG_STATE_HOME/ppm/installed/$q.yml" ]]; then
+    if [[ -f "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed/$q.yml" ]]; then
       _ob_say "     $q  by: $by (installed already: the claim is added)"
     elif [[ -n "${OB_DRY_WILL[$q]:-}" ]]; then
       _ob_say "     $q  by: $by (installed by then: the claim is added)"
@@ -1537,13 +1537,13 @@ _ob_dry_step() {
     OB_DRY_PKG="$pkg"
     _ob_say ""
     if [[ -z "$pkg" ]]; then _ob_say "anfs's own steps"
-    elif [[ -f "$XDG_STATE_HOME/ppm/installed/$pkg.yml" ]]; then _ob_say "$pkg (installed)"
+    elif [[ -f "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed/$pkg.yml" ]]; then _ob_say "$pkg (installed)"
     else _ob_say "$pkg (not installed: installed first, then its steps run)"
     fi
   fi
   _ob_say "== $name${summary:+: $summary}"
   OB_DRY_STEPS=$((OB_DRY_STEPS + 1))
-  if [[ -z "$pkg" || -f "$XDG_STATE_HOME/ppm/installed/$pkg.yml" ]]; then
+  if [[ -z "$pkg" || -f "${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed/$pkg.yml" ]]; then
     _ob_step "$name" "$pkg" detect || rc=$?
     state=$(_ob_get _state) detail=$(_ob_get _detail)
     if [[ "$state" == skip ]]; then

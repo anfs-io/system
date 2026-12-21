@@ -340,6 +340,7 @@ _tracker_write() {
 # links are the links out of the tree (links: {src}), "<dest>\t<src>" lines
 meta_mark_installed() {
   local repo_name="$1" pkg_name="$2" pkg_dir="$3" stowed_files="$4" new_brew="${5:-}" new_cask="${6:-}" links="${7:-}"
+  local new_system="${8:-}"
   local tracker
   tracker=$(_tracker_path "$repo_name" "$pkg_name")
   local version
@@ -350,9 +351,10 @@ meta_mark_installed() {
   timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
   # Read before the tracker is rewritten
-  local brew cask upgraded="" by="" had=false was_config=false c
+  local brew cask system upgraded="" by="" had=false was_config=false c
   brew=$(_list_add "$(meta_installed_deps "$repo_name" "$pkg_name" brew)" $new_brew)
   cask=$(_list_add "$(meta_installed_deps "$repo_name" "$pkg_name" cask)" $new_cask)
+  system=$(_list_add "$(meta_installed_deps "$repo_name" "$pkg_name" system)" $new_system)
   if [[ -f "$tracker" ]]; then
     # What ppm upgrade recorded survives the rewrite (upgraded.<kind>.<name>: {version, at})
     upgraded=$(yq -r 'select(.upgraded != null) | {"upgraded": .upgraded}' "$tracker" 2>/dev/null)
@@ -400,10 +402,12 @@ meta_mark_installed() {
       text+="  - {dest: \"${dest//\"/\\\"}\", src: \"${src//\"/\\\"}\"}"$'\n'
     done <<< "$links"
   fi
-  if [[ -n "$brew$cask" ]]; then
+  if [[ -n "$brew$cask$system" ]]; then
     text+="installed_deps:"$'\n'
     [[ -z "$brew" ]] || text+="  brew:"$'\n'"$(printf '    - %s\n' $brew)"$'\n'
     [[ -z "$cask" ]] || text+="  cask:"$'\n'"$(printf '    - %s\n' $cask)"$'\n'
+    # the system packages an extension's install brought (installer.sh: ppm_extensions)
+    [[ -z "$system" ]] || text+="  system:"$'\n'"$(printf '    - %s\n' $system)"$'\n'
   fi
   [[ -z "$upgraded" ]] || text+="$upgraded"$'\n'
 
@@ -479,7 +483,7 @@ meta_installed_links() {
 }
 
 # Brew formulas or casks that ppm installed for a package, one per line
-# Usage: meta_installed_deps <repo_name> <package_name> <brew|cask>
+# Usage: meta_installed_deps <repo_name> <package_name> <brew|cask|system>
 meta_installed_deps() {
   local tracker
   tracker=$(_tracker_path "$1" "$2")
@@ -779,7 +783,7 @@ cmd_show() {
         [$k, .key, (.value.version // ""), (.value.at // "")] | @tsv' "$tracker" 2>/dev/null)
 
       if $files; then
-        mapfile -t items < <(meta_installed_files "$repo_name" "$package_name" | sed "/./s|^|$HOME/|")
+        mapfile -t items < <(meta_installed_files "$repo_name" "$package_name" | sed "/./s|^|$PPM_ROOT/|")
         anfs_items stowed ${items[@]+"${items[@]}"}
       fi
 
@@ -838,32 +842,32 @@ _show_placement() {
       case "$kind" in
         dir|path)
           if [[ "$kind" == dir || ! -d "$dir/home/$p" ]]; then
-            state=$(anfs_link_check "$dir/home" "$HOME" <(echo "$p") | cut -f1)
+            state=$(anfs_link_check "$dir/home" "$PPM_ROOT" <(echo "$p") | cut -f1)
           fi
           ;;
-        file) state=$(anfs_files_plan "$dir/home" "$HOME" <(echo "$p") 2>/dev/null | cut -f1) || true ;;
+        file) state=$(anfs_files_plan "$dir/home" "$PPM_ROOT" <(echo "$p") 2>/dev/null | cut -f1) || true ;;
       esac
     fi
     if [[ "$kind" == src ]]; then
-      anfs_entry --text "$label${plats:+  [$plats]}" placed "$HOME/${dest:-${p##*/}}" "$state" \
+      anfs_entry --text "$label${plats:+  [$plats]}" placed "$PPM_ROOT/${dest:-${p##*/}}" "$state" \
         kind=link "platforms=$plats" "state=$state" "target=$p"
     else
-      anfs_entry --text "$label${plats:+  [$plats]}" placed "$HOME/$p" "$state" \
+      anfs_entry --text "$label${plats:+  [$plats]}" placed "$PPM_ROOT/$p" "$state" \
         "kind=$how" "platforms=$plats" "state=$state"
     fi
   done <<< "$rows"
   # src: entries wrong on their own: skipped by install
   while IFS=$'\t' read -r dest p line; do
     [[ -n "$dest" ]] || continue
-    anfs_entry --text "~/$dest: invalid, skipped ($line; src: $p)" placed "$HOME/$dest" "" \
+    anfs_entry --text "$PPM_ROOT_DISP/$dest: invalid, skipped ($line; src: $p)" placed "$PPM_ROOT/$dest" "" \
       kind=link state=invalid "target=$p"
   done <<< "$ANFS_MF_INVALID"
   # links out of the tree, their state from the plan's own expansion
   if $installed && [[ -n "$ANFS_MF_SRCS" ]]; then
     while IFS=$'\t' read -r dest p; do
       [[ -n "$dest" ]] || continue
-      state=$(anfs_link_src_state "$HOME/$dest" "$p")
-      anfs_entry --text "~/$dest: $state" placed "$HOME/$dest" "" kind=link "state=$state" "target=$p"
+      state=$(anfs_link_src_state "$PPM_ROOT/$dest" "$p")
+      anfs_entry --text "$PPM_ROOT_DISP/$dest: $state" placed "$PPM_ROOT/$dest" "" kind=link "state=$state" "target=$p"
     done <<< "$ANFS_MF_SRCS"
   fi
 }

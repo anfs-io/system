@@ -533,9 +533,11 @@ _tidy_gone() {
 }
 
 # psm's lines (psm __adopt: "<thing>\t<verb>\t<fact>"), when psm is installed here (its link in
-# ~/.local/bin: never another psm on PATH)
+# ~/.local/bin or the package root's bin: never another psm on PATH)
 _tidy_skills() {
   local out thing verb fact psm="$HOME/.local/bin/psm"
+  # (the package root's, when psm is installed there: paths.sh's anfs_tool_bin)
+  if declare -F anfs_tool_bin >/dev/null; then anfs_tool_bin psm; psm="$REPLY"; fi
   [[ -x "$psm" ]] || return 0
   out=$("$psm" __adopt </dev/null) || ppm_fail "psm __adopt failed: run psm sync" || true
   while IFS=$'\t' read -r thing verb fact; do

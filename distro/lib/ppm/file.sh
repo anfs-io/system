@@ -33,6 +33,11 @@ _file_usage() {
 
 # Entry point for `ppm file` (dispatched from main)
 cmd_file() {
+  # your own files are your home's: an extension root's (anfs's, ANFS_PACKAGE_ROOT) are the packages'
+  if [[ "${PPM_ROOT:-$HOME}" != "$HOME" ]]; then
+    echo "ppm: file is for the packages in your home; these are installed under $PPM_ROOT_DISP (ANFS_PACKAGE_ROOT), whose files are the packages' own" >&2
+    return 64
+  fi
   PPM_DEFAULT_REPO="${PPM_DEFAULT_REPO:-$(ppm_user_repo || true)}"
 
   local repo="" package="" args=()

@@ -640,7 +640,8 @@ _stack_report() {
 # pcm install then runs and fails as it would.
 _stack_no_containers() {
   local rc=0
-  "$ANFS_BIN_DIR/pcm" machine supported </dev/null >/dev/null || rc=$?
+  anfs_tool_bin pcm
+  "$REPLY" machine supported </dev/null >/dev/null || rc=$?
   [[ $rc -eq 69 ]]
 }
 
@@ -719,7 +720,8 @@ _stack_apply_status() {
     local verb=started one=0
     case "$cmd" in *stop) verb=stopped ;; esac
     # shellcheck disable=SC2086
-    "$ANFS_BIN_DIR/${cmd%% *}" -q ${cmd#* } "${items[@]}" || { one=1; rc=1; }
+    anfs_tool_bin "${cmd%% *}"
+    "$REPLY" -q ${cmd#* } "${items[@]}" || { one=1; rc=1; }
     for r in "${items[@]}"; do _stack_status_item "$r" "$verb" "$one"; done
   done
   return $rc

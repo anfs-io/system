@@ -4,11 +4,12 @@
 # one variable, and prints nothing. `anfs shell init <shell>` prints the lines that source it and
 # call it; a shell package's rc may call it itself (stack's bash and zsh rcs eval that line).
 #
-#   anfs_shell_load <root> <shell> [band...]
+#   anfs_shell_load <root>[:<root>...] <shell> [band...]
 #
 # sources, band by band, <root>/sh/<band>/*.sh (the portable tier) and then
 # <root>/<shell>/<band>/*.<shell> (the shell's own tier): each file one level down, in glob order,
-# nothing else of a tier. With no band: 00-env, the environment, in every shell (a login shell's
+# nothing else of a tier. Several roots (a :-list) are read band by band, each band's files root
+# by root in the list's order: the package root's .config, then ~/.config (anfs shell init). With no band: 00-env, the environment, in every shell (a login shell's
 # command, ssh's, cron's need the tools on PATH: anfs-l64j), then the other bands of
 # ANFS_SHELL_BANDS, in that order, in an interactive shell only (one whose $- has i). <root> is a
 # directory laid out like ~/.config (where ppm links a package's home/.config/{sh,zsh,bash}); the
@@ -24,7 +25,7 @@
 ANFS_SHELL_BANDS="00-env 10-lib 20-tools 30-ui 80-user 90-local"
 
 anfs_shell_load() {
-  local _asl_root="${1:-}" _asl_shell="${2:-}" _asl_band _asl_tier _asl_ng _asl_f
+  local _asl_roots="${1:-}" _asl_root _asl_rest _asl_shell="${2:-}" _asl_band _asl_tier _asl_ng _asl_f
   local -a _asl_files
   case "$_asl_shell" in zsh|bash) ;; *) echo "anfs_shell_load: zsh or bash, not '$_asl_shell'" >&2; return 64 ;; esac
   shift 2
@@ -36,16 +37,26 @@ anfs_shell_load() {
   if [ -n "${ZSH_VERSION:-}" ]; then
     # (N): a pattern with no match is nothing, with no option changed (eval: bash never parses it)
     for _asl_band in "$@"; do
-      for _asl_tier in sh "$_asl_shell"; do
-        eval '_asl_files+=( "$_asl_root/$_asl_tier/$_asl_band"/*."$_asl_tier"(N) )'
+      _asl_rest="$_asl_roots:"
+      while [ -n "$_asl_rest" ]; do
+        _asl_root="${_asl_rest%%:*}" _asl_rest="${_asl_rest#*:}"
+        [ -n "$_asl_root" ] || continue
+        for _asl_tier in sh "$_asl_shell"; do
+          eval '_asl_files+=( "$_asl_root/$_asl_tier/$_asl_band"/*."$_asl_tier"(N) )'
+        done
       done
     done
   else
     _asl_ng=$(shopt -p nullglob)
     shopt -s nullglob
     for _asl_band in "$@"; do
-      for _asl_tier in sh "$_asl_shell"; do
-        _asl_files+=( "$_asl_root/$_asl_tier/$_asl_band"/*."$_asl_tier" )
+      _asl_rest="$_asl_roots:"
+      while [ -n "$_asl_rest" ]; do
+        _asl_root="${_asl_rest%%:*}" _asl_rest="${_asl_rest#*:}"
+        [ -n "$_asl_root" ] || continue
+        for _asl_tier in sh "$_asl_shell"; do
+          _asl_files+=( "$_asl_root/$_asl_tier/$_asl_band"/*."$_asl_tier" )
+        done
       done
     done
     eval "$_asl_ng"

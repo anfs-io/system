@@ -142,11 +142,13 @@ anfs_pin_fetch() {
   REPLY="$prog"
 }
 
-# Link ~/.local/bin/<name> to <program> (a link already there is replaced; anything else is left,
+# Link <bin>/<name> to <program>, <bin> the package root's .local/bin (~/.local/bin in the home's
+# layout: ANFS_PACKAGE_BIN, paths.sh) (a link already there is replaced; anything else is left,
 # 1). Usage: anfs_pin_link <program> [name]
 anfs_pin_link() {
-  local prog="$1" link="$ANFS_BIN_DIR/${2:-${1##*/}}"
-  mkdir -p -- "$ANFS_BIN_DIR"
+  local bin="${ANFS_PACKAGE_BIN:-$ANFS_BIN_DIR}"
+  local prog="$1" link="$bin/${2:-${1##*/}}"
+  mkdir -p -- "$bin"
   if [[ -e "$link" && ! -L "$link" ]]; then
     PIN_ERR="$(anfs_display "$link") is in the way (not a link)"
     return 1
@@ -154,7 +156,9 @@ anfs_pin_link() {
   ln -sfn -- "$prog" "$link"
 }
 
-# Remove ~/.local/bin/<name> when it is a link (a file is not ours). Usage: anfs_pin_unlink <name>
+# Remove <bin>/<name> (anfs_pin_link's) when it is a link (a file is not ours).
+# Usage: anfs_pin_unlink <name>
 anfs_pin_unlink() {
-  [[ ! -L "$ANFS_BIN_DIR/$1" ]] || rm -f -- "$ANFS_BIN_DIR/$1"
+  local bin="${ANFS_PACKAGE_BIN:-$ANFS_BIN_DIR}"
+  [[ ! -L "$bin/$1" ]] || rm -f -- "$bin/$1"
 }

@@ -6,7 +6,9 @@
 #   1. the repo's own hook of that name, when it has one (.git/hooks/<hook>, not a .sample):
 #      core.hooksPath would hide it otherwise
 #   2. every package's piece, ~/.local/lib/anfs.d/<package>/hooks/<hook>, by package name: a
-#      package adds one by linking its anfs.d/<package>/ (core AGENTS.md, "Linking")
+#      package adds one by linking its anfs.d/<package>/ (core AGENTS.md, "Linking"); the package
+#      root's too (<root>/.local/lib/anfs.d, ANFS_PACKAGE_ROOT: lib/anfs/paths.sh), the home's
+#      first where both have a package
 #
 # Core names no piece: each decides for itself whether it applies to this repo (a manifest, a
 # .layering-allow, a release that names the repo) and says nothing when it does not. Each gets
@@ -29,7 +31,16 @@ fi
 if [[ -f "$_anfs_lib/bash.sh" ]]; then source "$_anfs_lib/bash.sh"; fi
 
 hook="${0##*/}"
-pieces="${ANFS_HOOKS_PIECES:-$HOME/.local/lib/anfs.d}"
+# the pieces' directories: the home's, then the package root's (paths.sh reads where it is)
+if [[ -n "${ANFS_HOOKS_PIECES:-}" ]]; then
+  pieces=("$ANFS_HOOKS_PIECES")
+else
+  pieces=("$HOME/.local/lib/anfs.d")
+  # shellcheck source=/dev/null
+  if [[ -f "$_anfs_lib/paths.sh" ]] && source "$_anfs_lib/paths.sh" && [[ "$ANFS_PACKAGE_ROOT" != "$HOME" ]]; then
+    pieces+=("$ANFS_PACKAGE_ROOT/.local/lib/anfs.d")
+  fi
+fi
 input=""
 case "$hook" in pre-push|pre-receive|post-rewrite) input=$(cat) ;; esac
 
@@ -43,10 +54,19 @@ _run() {
 own="$(git rev-parse --git-common-dir 2>/dev/null)/hooks/$hook"
 if [[ -f "$own" && -x "$own" ]]; then _run "$own" "$@"; fi
 
-for piece in "$pieces"/*/hooks/"$hook"; do
-  [[ -f "$piece" && -x "$piece" ]] || continue
-  pkg="${piece%/hooks/*}"; pkg="${pkg##*/}"
+# by package name across the directories, the first directory's where two have one
+found=""
+for dir in "${pieces[@]}"; do
+  for piece in "$dir"/*/hooks/"$hook"; do
+    [[ -f "$piece" && -x "$piece" ]] || continue
+    pkg="${piece%/hooks/*}"; pkg="${pkg##*/}"
+    [[ $'\n'"$found" != *$'\n'"$pkg"$'\t'* ]] || continue
+    found+="$pkg"$'\t'"$piece"$'\n'
+  done
+done
+while IFS=$'\t' read -r pkg piece; do
+  [[ -n "$pkg" ]] || continue
   [[ "$(git config --get "anfs.hook.$pkg" 2>/dev/null)" != off ]] || continue
   _run "$piece" "$@"
-done
+done < <(printf '%s' "$found" | sort -t$'\t' -k1,1)
 exit "$rc"

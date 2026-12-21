@@ -71,7 +71,7 @@ _anfs_rpc_plist() {
   </array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>PATH</key><string>$(_anfs_rpc_xml "$PATH")</string>$(_anfs_rpc_lib plist)
+    <key>PATH</key><string>$(anfs_service_path; _anfs_rpc_xml "$REPLY")</string>$(_anfs_rpc_lib plist)
   </dict>
   <key>Sockets</key>
   <dict>
@@ -130,7 +130,7 @@ CollectMode=inactive-or-failed
 
 [Service]
 ExecStart=${ANFS_LIB_INSTALLED%/lib/anfs}/bin/anfs rpc --grant $1
-Environment="PATH=$PATH"$(_anfs_rpc_lib unit)
+Environment="PATH=$(anfs_service_path; printf %s "$REPLY")"$(_anfs_rpc_lib unit)
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal

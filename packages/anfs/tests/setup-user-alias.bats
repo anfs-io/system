@@ -19,6 +19,8 @@ setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
+  # the home's layout, chosen (ANFS_PACKAGE_ROOT=~): the package root is root.bats's and setup.bats's
+  export ANFS_PACKAGE_ROOT="$HOME"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null ANFS_LOG=off ANFS_EVENTS=off

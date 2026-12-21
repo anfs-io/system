@@ -196,7 +196,7 @@ _anfs_config_collect() {
   local -A lv=()
   _CF_NAMES=() _CF_VALUES=() _CF_FROM=() _CF_FILES=() _CF_DECLARED=()
   _anfs_conf_dir "$tool"; dir="$REPLY"
-  shipped="$dir/$tool.env" local_file="$dir/$tool.local.env"
+  _anfs_conf_shipped "$dir" "$tool"; shipped="$REPLY" local_file="$dir/$tool.local.env"
   _anfs_config_layers "$shipped"
   names=(${_CF_S_NAMES[@]+"${_CF_S_NAMES[@]}"})
   _anfs_conf_parse "$local_file"
@@ -241,7 +241,10 @@ _anfs_config_tools() {
   local -A seen=([anfs]=1)
   local -a more=()
   echo anfs
-  for d in "$XDG_CONFIG_HOME"/*/; do
+  local -a dirs=("$XDG_CONFIG_HOME"/*/)
+  # (and the package root's .config: a tool installed there ships its file there, paths.sh)
+  [[ "${ANFS_PACKAGE_ROOT:-$HOME}" == "$HOME" ]] || dirs+=("$ANFS_PACKAGE_ROOT/.config"/*/)
+  for d in "${dirs[@]}"; do
     t="${d%/}" t="${t##*/}"
     [[ -f "$d$t.env" && -z "${seen[$t]:-}" ]] || continue
     seen[$t]=1 more+=("$t")
@@ -257,7 +260,8 @@ _anfs_config_tools() {
   done < <(compgen -e)
   for t in ${more[@]+"${more[@]}"}; do
     _anfs_conf_dir "$t"
-    [[ -f "$REPLY/$t.env" ]] && echo "$t"
+    _anfs_conf_shipped "$REPLY" "$t"
+    [[ -f "$REPLY" ]] && echo "$t"
   done | LC_ALL=C sort
 }
 
@@ -289,7 +293,7 @@ cmd_config_list() {
   local ANFS_TABLE_FLEX="${ANFS_TABLE_FLEX:-VALUE}"
   for t in "${tools[@]}"; do
     _anfs_config_collect "$t"
-    _anfs_conf_dir "$t"; _anfs_config_lacking "$REPLY/$t.env"
+    _anfs_conf_dir "$t"; _anfs_conf_shipped "$REPLY" "$t"; _anfs_config_lacking "$REPLY"
     for i in "${!_CF_NAMES[@]}"; do
       anfs_row "${_CF_NAMES[$i]}" "${_CF_VALUES[$i]}" "${_CF_FROM[$i]}" "$t" "${_CF_FILES[$i]}"
     done
@@ -467,7 +471,8 @@ cmd_config_unset() {
 _anfs_config_complete() {
   local name
   _anfs_conf_dir "$CLI_TOOL"
-  _anfs_config_layers "$REPLY/$CLI_TOOL.env"
+  _anfs_conf_shipped "$REPLY" "$CLI_TOOL"
+  _anfs_config_layers "$REPLY"
   for name in ${_CF_S_NAMES[@]+"${_CF_S_NAMES[@]}"}; do
     anfs_conf_env_only "$name" || printf '%s%s\n' "$name" "$1"
   done

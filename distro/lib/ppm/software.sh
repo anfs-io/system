@@ -197,7 +197,7 @@ _software_mise() {
     while IFS= read -r f; do
       [[ -n "$f" ]] || continue
       rel="${f#"$dir/home/"}"
-      [[ -e "$HOME/$rel" && "$(readlink -f "$HOME/$rel" 2>/dev/null)" == "$(readlink -f "$f" 2>/dev/null)" ]] || continue
+      [[ -e "$PPM_ROOT/$rel" && "$(readlink -f "$PPM_ROOT/$rel" 2>/dev/null)" == "$(readlink -f "$f" 2>/dev/null)" ]] || continue
       for tool in $(yq -p toml -oy -r '.tools // {} | keys | .[]' "$f" 2>/dev/null); do
         [[ " ${by[mise:$tool]:-} " == *" $q "* ]] || by[mise:$tool]+="${by[mise:$tool]:+ }$q"
       done

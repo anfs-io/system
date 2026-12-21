@@ -2176,7 +2176,7 @@ cask:
 - `ppm install` refuses packages whose `platforms` exclude this machine (`ppm install repo/` and `@category` skip them), then installs what is missing in one batch per manager before any hook runs: system packages (one sudo prompt), brew formulas, casks (on macOS and Linux). Only the Homebrew owner installs brew/cask; other users get the command to ask for.
 - A `system` map with entries for other distros but not this one (and no `linux` key) is an error.
 - Mise tools: link `home/.config/mise/conf.d/<tool>.toml`; after linking, ppm runs `mise install` for the tools named in the toml files the run's layers actually linked (`PPM_MISE_TOMLS`): a toml another platform's entry leaves out (stack/1password's Linux-only `op.toml` on macOS) or that a higher layer replaced is not read. mise itself is a **core ppm component** — `install.sh` brews it alongside yq, and `core/anfs` ships its shell activation — so packages declare the *tools* they want and never `depends: [mise]`.
-- Trackers record the formulas/casks ppm installed (`installed_deps`). `ppm remove` uninstalls them when no other installed package recorded or declares them. System packages are never removed.
+- Trackers record the formulas/casks ppm installed (`installed_deps`). `ppm remove` uninstalls them when no other installed package recorded or declares them. System packages are never removed, but under a package root, where ppm records the ones it installed and removes them with the last package declaring them ("The package root").
 - **`ppm upgrade [-n] [--greedy] [--system] [pkg...]`** (`lib/ppm/upgrade.sh`, units/ppm/01-upgrade)
   brings what the installed packages brought in up to date; install never upgrades. With names,
   those layers and their installed dependencies; none, every installed layer a source still has.
@@ -4161,6 +4161,38 @@ directory into another, skipping a set, and says who a link points into.
 - Tests: `packages/anfs/tests/link.bats` (the library, under `/bin/bash` too; the stow comparison
   skips without stow), `manifest.bats`, `files.bats`, `packages/ppm/tests/backup.bats`,
   `plan.bats` and `manifest.bats`, `packages/wsm/tests/links.bats`.
+
+### The package root (ANFS_PACKAGE_ROOT)
+
+Where `anfs package` (ppm) installs is a setting, `ANFS_PACKAGE_ROOT` (lib/anfs/paths.sh): a
+directory laid out like a home, under which a package's `home/` is placed exactly as it would be
+under `$HOME` (`<root>/.local/bin/pcm`, `<root>/.local/lib/pcm/`, `<root>/.config/pcm/pcm.env`),
+with ppm's records the root's (`<root>/.local/state/ppm/`). The package format is the same either
+way; the root is ppm's parameter.
+
+- **A new machine uses anfs's own**, `~/.local/share/anfs/extensions`: `anfs setup` writes it into
+  `anfs.local.env` before it installs core's base, so the packages' files stay in that one folder
+  and nothing is linked into the rest of the home (as gh keeps its extensions in its data folder,
+  krew in `~/.krew`). One bin, `<root>/.local/bin`, reaches PATH through `anfs shell init` (and
+  ahead of it `~/.local/bin`, so yours wins) and the services' units (`anfs_service_path`).
+- **Not set, or set to `~`, is the home's layout**: every package linked into `~/.local` and
+  `~/.config`, as before. `anfs setup` keeps it on a machine whose packages are there already.
+- **Everything that finds a package's file reads the home first, then the root**: a tool's
+  executable (`anfs_tool_bin`), its library (`anfs_lib_dir`, `anfs_lib_ext`), its shipped settings
+  (`<tool>.env`: `_anfs_conf_shipped`; your `<tool>.local.env` stays in `~/.config/<tool>`), core's
+  `system.yml`, the shell snippets (`anfs shell init` loads `<root>/.config` then `~/.config`, band
+  by band), the git hook pieces, and anfs's commands from packages (`anfs-<name>`). A hook's
+  `BIN_DIR` and a pinned binary (`anfs_pin_link`) are the root's bin.
+- **Under a root ppm installs extensions**: the software a package declares (brew, casks, the
+  distro's packages) is listed and asked for before anything is installed (`-y` installs it
+  unasked; no terminal and no `-y` is 77); the system packages it installed are recorded
+  (`installed_deps.system`) and removed with the last package that declares them, with what apt
+  then autoremoves that it would not before; and a remove takes the packages only it brought (a
+  dependency nobody else asks for) with it, said before it is asked. `ppm file` is the home's
+  only.
+- What a package's hooks do outside the root is still theirs to undo (a systemd socket enabled,
+  `/etc/subuid`), as in the home's layout.
+- Tests: `packages/ppm/tests/root.bats`, and `setup.bats` (the root a new machine gets).
 
 ## Your Customization Repo
 

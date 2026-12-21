@@ -34,6 +34,8 @@ setup() {
   for t in yq bash; do ln -s "$(command -v "$t")" "$TOOLS/$t"; done
   export PATH="$TOOLS:/usr/bin:/bin:/usr/sbin:/sbin"
   export ANFS_LOG=off ANFS_EVENTS=off HOMEBREW_NO_AUTO_UPDATE=1
+  # the home's layout, chosen (ANFS_PACKAGE_ROOT=~): the package root's own tests unset it
+  export ANFS_PACKAGE_ROOT="$HOME"
 }
 
 @test "--base --sources: core linked from DIR, its base packages installed from there, core not cloned" {
@@ -109,6 +111,40 @@ setup() {
   run env PATH="$HOME/.local/bin:$PATH" anfs --version
   [ "$status" -eq 0 ]
   [[ "$output" == "anfs "* ]]
+}
+
+@test "a new machine: the base packages under anfs's package root, the root written; nothing in the home's ~/.local or ~/.config/anfs but the setting" {
+  unset ANFS_PACKAGE_ROOT
+  local root="$HOME/.local/share/anfs/extensions"
+  run "$ANFS" setup --base --sources "$DIR"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"packages"*"root"*"~/.local/share/anfs/extensions"* ]]
+  grep -qx "ANFS_PACKAGE_ROOT=~/.local/share/anfs/extensions" "$HOME/.config/anfs/anfs.local.env"
+  [ -L "$root/.config/anfs/anfs.env" ] && [ -L "$root/.local/bin/anfs-work" ]
+  [ -f "$root/.local/state/ppm/installed/core/anfs.yml" ] && [ -f "$root/.local/state/ppm/installed/core/ppm.yml" ]
+  [ ! -e "$HOME/.config/anfs/anfs.env" ] && [ ! -e "$HOME/.local/bin" ] && [ ! -e "$HOME/.local/lib" ]
+  [ ! -e "$HOME/.local/state/ppm" ] && [ ! -e "$HOME/.config/sh" ]
+  # the home's config dir holds the setting and nothing of a package's
+  [ "$(cd "$HOME/.config/anfs" && find . ! -name . | sort)" = "./anfs.local.env" ]
+  # anfs reads its shipped settings from the root, and a re-run keeps the root
+  run env -u ANFS_PACKAGE_ROOT "$ANFS" config get ANFS_UPDATE_CACHE_DURATION
+  [ "$output" = 86400 ]
+  run env -u ANFS_PACKAGE_ROOT "$ANFS" setup --base --sources "$DIR"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(grep -c ANFS_PACKAGE_ROOT "$HOME/.config/anfs/anfs.local.env")" = 1 ]
+  [ ! -e "$HOME/.local/bin" ]
+}
+
+@test "a machine whose packages are in the home (the old layout) keeps it, said" {
+  unset ANFS_PACKAGE_ROOT
+  mkdir -p "$HOME/.local/state/ppm/installed/stack"
+  printf 'version: 0.1.0\n' > "$HOME/.local/state/ppm/installed/stack/git.yml"
+  run "$ANFS" setup --base --sources "$DIR"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"linked into your home (the old layout): they stay there"* ]]
+  [ -L "$HOME/.config/anfs/anfs.env" ] && [ -f "$HOME/.local/state/ppm/installed/core/anfs.yml" ]
+  [ ! -e "$HOME/.local/share/anfs/extensions" ]
+  not grep -q ANFS_PACKAGE_ROOT "$HOME/.config/anfs/anfs.local.env"
 }
 
 # setup.sh's functions, in this shell, with the installed anfs's commands stubbed (STUBS/bin)

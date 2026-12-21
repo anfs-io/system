@@ -77,7 +77,7 @@ anfs() {
     "$_anfs_tool" "$@"
     return
   fi
-  if [ "${2:-}" = cd ] && [ -n "${1:-}" ] && [ -x "$HOME/.local/bin/anfs-$1" ]; then
+  if [ "${2:-}" = cd ] && [ -n "${1:-}" ] && { [ -x "$HOME/.local/bin/anfs-$1" ] || [ -x "${ANFS_PACKAGE_ROOT:-$HOME}/.local/bin/anfs-$1" ]; }; then
     local _anfs_name="$1"
     shift 2
     _anfs_cd -s "$_anfs_name" anfs "" "$@"

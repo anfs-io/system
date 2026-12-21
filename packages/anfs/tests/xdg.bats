@@ -23,7 +23,8 @@ setup() {
     [ "$status" -eq 0 ] || { echo "$pkg: $output"; return 1; }
   done
   [ ! -e "$HOME/.config" ]
-  [ -d "$HOME/.local/share/pcm/volumes" ]   # DATA: still made
+  # nor under DATA: a service's volumes are made when it first comes up (pcm's runtime.sh)
+  [ ! -e "$HOME/.local/share/pcm" ]
 }
 
 @test "no core install hook writes into a config directory or ~/.ssh" {

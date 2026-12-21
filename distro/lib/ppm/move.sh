@@ -49,7 +49,7 @@ cmd_move() {
     files=$(meta_installed_files "$from" "$pkg")
     if [[ -n "$files" ]]; then
       rc=0
-      plan=$(anfs_link_plan "$fdir/home" "$HOME" <(printf '%s\n' "$files") 2>&1) || rc=$?
+      plan=$(anfs_link_plan "$fdir/home" "$PPM_ROOT" <(printf '%s\n' "$files") 2>&1) || rc=$?
       if (( rc == 2 )); then
         anfs_warn "$id's tracker lists files it no longer has: ppm install $id, then move"
         return 1
@@ -57,7 +57,7 @@ cmd_move() {
       while IFS=$'\t' read -r -a line; do
         [[ -n "${line[0]:-}" && "${line[0]}" != keep ]] || continue
         # an absolute link into the package, live, is the package's too (the relink makes it relative)
-        [[ "${line[0]}" != replace || ! -e "$HOME/${line[1]}" ]] || continue
+        [[ "${line[0]}" != replace || ! -e "$PPM_ROOT/${line[1]}" ]] || continue
         bad+="  ~/${line[1]} is not $id's link any more (${line[0]}${line[2]:+: ${line[2]}})"$'\n'
       done <<< "$plan"
       if [[ -n "$bad" ]]; then
@@ -77,10 +77,10 @@ cmd_move() {
   PPM_CURRENT_PACKAGE="$to/$pkg"
   # Only the tracker's files, never the hooks (and not unstow_package: it also unlinks the
   # links: {src} links, which point outside the package and stay)
-  ! $installed || [[ -z "$files" ]] || anfs_unlink "$fdir/home" "$HOME" <(printf '%s\n' "$files")
+  ! $installed || [[ -z "$files" ]] || anfs_unlink "$fdir/home" "$PPM_ROOT" <(printf '%s\n' "$files")
   if ! anfs_move_tree packages "$id" "$to"; then
     if $installed && [[ -n "$files" ]] &&
-       ! anfs_link_apply "$fdir/home" "$HOME" <(printf '%s\n' "$files") >/dev/null; then
+       ! anfs_link_apply "$fdir/home" "$PPM_ROOT" <(printf '%s\n' "$files") >/dev/null; then
       ppm_fail "$id is where it was, but its links are not all back: ppm install -f $id" || true
     fi
     PPM_CURRENT_PACKAGE=""
@@ -92,7 +92,7 @@ cmd_move() {
     mkdir -p "$PPM_INSTALLED_DIR/$to"
     mv -- "$(_tracker_path "$from" "$pkg")" "$(_tracker_path "$to" "$pkg")"
     rmdir -- "$PPM_INSTALLED_DIR/$from" 2>/dev/null || true
-    if [[ -n "$files" ]] && ! anfs_link_apply "$tdir/home" "$HOME" <(printf '%s\n' "$files") >/dev/null; then
+    if [[ -n "$files" ]] && ! anfs_link_apply "$tdir/home" "$PPM_ROOT" <(printf '%s\n' "$files") >/dev/null; then
       ppm_fail "$to/$pkg moved, but its links are not all made: ppm install -f $to/$pkg" || true
     fi
   else

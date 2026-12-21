@@ -4,6 +4,11 @@
 # BOOTSTRAP SET: install.sh sources this under whatever bash started it, which on a vanilla Mac is
 # 3.2. Keep it parseable and runnable there: no bash 4+ syntax (see lib/anfs/bash.sh)
 
+# The root packages are placed under (bin/ppm sets it: ANFS_PACKAGE_ROOT), $HOME when none is
+# given, and how a message shows it (installer.sh has the rest)
+: "${PPM_ROOT:=$HOME}"
+PPM_ROOT_DISP="${PPM_ROOT_DISP:-"~"}"
+
 # Your customization repo: started by `anfs onboard` or registered by `anfs setup --repo <url>`,
 # under its name (lib/anfs/sources.sh, gitsrc_add_own; there is no `user` alias: anfs-xyil).
 # Highest priority, and the default repo for `ppm file claim`. Which source it is: ppm_user_repo

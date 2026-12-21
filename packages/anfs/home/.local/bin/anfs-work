@@ -231,7 +231,7 @@ _repo_origin() {
 _space_repo() {
   local name="$1" wsm path dir
   local -a found=()
-  wsm="$ANFS_BIN_DIR/wsm"
+  anfs_tool_bin wsm; wsm="$REPLY"
   [[ -x "$wsm" ]] || return 1
   _require_yq
   while IFS=$'\t' read -r path dir; do

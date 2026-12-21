@@ -56,7 +56,8 @@ anfs_service_file() {
 # settings file)
 _anfs_svc_env() {
   local v
-  printf '%s\t%s\n' PATH "$PATH" HOME "$HOME"
+  anfs_service_path
+  printf '%s\t%s\n' PATH "$REPLY" HOME "$HOME"
   for v in XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME; do
     [[ -z "${!v:-}" ]] || printf '%s\t%s\n' "$v" "${!v}"
   done
