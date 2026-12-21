@@ -17,9 +17,11 @@ setup() {
 # shellcheck source=/dev/null
 source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/tool.sh"
 
-# The code of a tool: its command and its libraries
+# The code of a tool: its command and its libraries. anfs's and ppm's are the installed anfs's
+# (distro/bin, distro/lib/<tool>), not the package's home.
 code_files() {
-  find "$PKGS/$1/home/.local/bin" "$PKGS/$1/home/.local/lib/$1" -type f ! -path '*/template/*' 2>/dev/null
+  find "$PKGS/$1/home/.local/bin" "$PKGS/$1/home/.local/lib/$1" "$PKGS/../distro/bin/$1" "$PKGS/../distro/lib/$1" \
+    -type f ! -path '*/template/*' 2>/dev/null
 }
 
 read_settings() {

@@ -264,7 +264,7 @@ t() {
 @test "anfs config list --all: every tool's, by TOOL; pcm's rows when pcm.env is there, none when not" {
   t anfs config list --all
   [ "$status" -eq 0 ]
-  [[ "$output" == "ANFS_UPDATE_CACHE_DURATION"$'\t'*$'\t'"anfs"$'\n'* && "$output" != *PCM_* ]]
+  [[ "$output" == "ANFS_"*$'\n'"ANFS_UPDATE_CACHE_DURATION"$'\t'*$'\t'"anfs"$'\n'* && "$output" != *PCM_* ]]
   mkdir -p "$CFG/pcm"
   ln -s "$PKGS/pcm/home/.config/pcm/pcm.env" "$CFG/pcm/pcm.env"
   printf 'PCM_HEALTH_TIMEOUT=300\n' > "$CFG/pcm/pcm.local.env"
