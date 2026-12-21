@@ -104,7 +104,7 @@ Your daily loop:
 
 ```sh
 dsm new item --kind task --unit billing "Invoices as PDF"   # a fresh id, and its link in the dashboard
-dsm ls --unit billing                                       # ID KIND STATE PROGRESS UNIT TITLE
+dsm ls --unit billing                                       # ITEM KIND STATE PROGRESS UNIT TITLE
 dsm show myapp-7k3q
 dsm state myapp-7k3q ready                                  # draft, ready, done, dropped; one commit
 dsm next                                                    # what can start now, the most useful first
@@ -137,7 +137,7 @@ research; a document lists what links to it).
 ```sh
 dsm new doc --type adr "Invoices are immutable"          # adr/myapp-001-invoices-are-immutable.md
 dsm new item --attach research myapp-7k3q "PDFKit fits"  # the item's research; its description is the conclusion
-dsm docs --type research                                 # PATH TYPE DATE STATUS UNIT TITLE
+dsm docs --type research                                 # DOCUMENT TYPE DATE STATUS UNIT TITLE
 dsm decisions                                            # every ADR and unit decision, newest first
 ```
 
@@ -148,7 +148,7 @@ may never scroll back to:
 
 ```sh
 dsm ask myapp-7k3q --question "Paginate invoices?" --type bool
-dsm questions                 # every open question of the store: ITEM Q STATE TYPE ANSWER PROMPT
+dsm questions                 # every open question of the store: QUESTION ITEM STATE TYPE ANSWER PROMPT
 dsm answer myapp-7k3q Q1 yes  # or answer on the item's page in the dashboard
 ```
 

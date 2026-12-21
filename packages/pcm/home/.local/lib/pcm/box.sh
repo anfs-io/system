@@ -125,7 +125,7 @@ snapshot_old_form() {
   anfs_fail 64 "'pcm snapshot <service> [name]' is now 'pcm snapshot create <service> [name]'; 'pcm snapshot list <service>' lists them"
 }
 
-# `pcm snapshot list <service>`: NAME STATUS (active: the one it runs from, until a plain reset)
+# `pcm snapshot list <service>`: SNAPSHOT STATUS (active: the one it runs from, until a plain reset)
 cmd_snapshot_list() {
   local id snap active
   id=$(svc_find "${1:-}") || return 1

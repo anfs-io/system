@@ -586,7 +586,7 @@ cmd_down() {
   done
 }
 
-# `pmm ps [-a]`: NAME ARCH BACKEND PID SSH FROM. In a project, its machines; -a, all of them
+# `pmm ps [-a]`: MACHINE ARCH BACKEND PID SSH FROM. In a project, its machines; -a, all of them
 cmd_ps() {
   local d name
   while IFS= read -r name; do

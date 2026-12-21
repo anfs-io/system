@@ -898,12 +898,12 @@ stack_show() {
       for p in "${STACK_ORDER[@]}"; do [[ " ${STACK_DEPS[$p]:-} " != *" $d "* ]] || { by="$p"; break; }; done
       local st
       st=$(_stack_status "$d")
-      anfs_row stacks "$d" "" "$st" "$by"
+      anfs_row "$d" stacks "" "$st" "$by"
     done
     for line in ${rows[@]+"${rows[@]}"}; do
       IFS="$_STACK_US" read -r k r s f <<< "$line"
       stack_actual "$k" "$r" || true
-      anfs_row "$k" "$r" "$s" "$REPLY" "$f"
+      anfs_row "$r" "$k" "$s" "$REPLY" "$f"
     done
   } | anfs_table
 }

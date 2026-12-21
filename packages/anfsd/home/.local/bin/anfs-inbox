@@ -13,7 +13,7 @@
 # files, so ls and show work with anfsd down. What anfsd resolved by itself (redispatched, closed)
 # is not here: it is a notice, run.resolved.
 #
-#   ls [--all]                 ID STEP SPACE WHAT RUN AGE STATUS: what waits on the person (--all:
+#   ls [--all]                 ITEM STEP SPACE WHAT RUN AGE STATUS: what waits on the person (--all:
 #                              the last 30 days, answered and dismissed too); STEP is dispatch
 #                              for unhandled work. On a terminal a count of the rows shown
 #                              follows: `3 waiting`. The standard list flags (cli_cmd --table,
@@ -74,13 +74,13 @@ RUNS="$ANFSD_STATE_HOME/runs"
 
 cli_cmd list "What waits on you: approvals and unhandled dispatch work
 
-What waits on you: ID STEP SPACE WHAT RUN AGE STATUS. Approvals (merge,
+What waits on you: ITEM STEP SPACE WHAT RUN AGE STATUS. Approvals (merge,
 install, push, policy) and unhandled dispatch work (STEP dispatch: an event a rule
 rejected for stale, loop, its queue or rate, or still holds; a run whose verify:
 failed again, or that needs your decision). --all: the last 30 days, answered and
 dismissed too. On a terminal a count follows (3 waiting)" --alias ls \
   --opt "-a --all: The last 30 days" \
-  --table "ID:id STEP:step SPACE:space WHAT:what RUN:run AGE:age STATUS:status :full_id :kind :state" --read
+  --table "ITEM:id STEP:step SPACE:space WHAT:what RUN:run AGE:age STATUS:status :full_id :kind :state" --read
 cli_cmd show "One item: why it is yours, its run, its commits
 
 One item: the step and why it is yours, the trigger, the run and its summary,

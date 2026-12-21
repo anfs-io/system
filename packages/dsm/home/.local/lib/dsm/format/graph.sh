@@ -366,7 +366,7 @@ _gr_cmd_graph() {
       if [[ -n "$d" ]]; then k=$(printf '%04d%s%05d' "$d" "$US" "$(( 99999 - ${DV_UNBLOCKS[$id]:-0} ))"); else k="9999${US}99999"; fi
       for e2 in ${GR_AFTER[$id]}; do after+="${after:+ }$e2"; done
       _fmt_url item "$id"; url="$REPLY"
-      printf '%s%s%s\n' "$k" "$US" "$(anfs_row "$d" "$id" "${GR_STATE[$id]}" "${DV_UNBLOCKS[$id]}" "${GR_TITLE[$id]}" \
+      printf '%s%s%s\n' "$k" "$US" "$(anfs_row "$id" "$d" "${GR_STATE[$id]}" "${DV_UNBLOCKS[$id]}" "${GR_TITLE[$id]}" \
         "$after" "${DV_BY[$id]}" "${DV_BLOCKED[$id]}" "${DV_CYCLE[$id]}" "${GR_UNIT[$id]}" "${GR_PRIO[$id]}" \
         "$( [[ "$id" == "$root" ]] && echo true || echo false)" "$FMT_SRC/${GR_PATH[$id]}" "$url" "$store")"
     done

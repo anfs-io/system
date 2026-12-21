@@ -145,7 +145,7 @@ machines: []                             # running|stopped
 | Command | What |
 | --- | --- |
 | `anfs list` (`ls`) | `STACK STATUS VERSION`: every stack in every source (and installed ones whose definition is gone); STATUS `installed`, `partial`, `-` |
-| `anfs show <stack>` | `KIND RESOURCE DECLARED ACTUAL FROM` (RESOURCE: the definition; the column's name changes with the code), the stacks it depends on first, after a `<stack> <version>: <description>` line (not in `--json`) |
+| `anfs show <stack>` | `RESOURCE KIND DECLARED ACTUAL FROM` (RESOURCE: the definition, its `source/name`; KIND its kind, as the code names it), the stacks it depends on first, after a `<stack> <version>: <description>` line (not in `--json`) |
 | `anfs install <stack>... [-y] [-t host] [--build]` | prints the plan, confirms (a stack is a group), installs kind by kind, then applies `status:` (`pcm up\|stop`, `pmm up\|stop`) |
 | `anfs remove <stack>... [-y] [-t host]` (`rm`) | the reverse, from the record: lists what it removes, what it lets go of (packages, skills: their tool removes each once nobody else asks) and what it keeps (and why), confirms |
 | `anfs path <stack>` | the stack's directory |
@@ -680,7 +680,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   and started again by one `up` in `depends_on` order: a cluster restarted a node at a time is
   worse than all at once. `pmm reset --all <name>` refuses unless every machine has it, stops the
   running ones together, resets each and starts them in that order. `pmm snapshot list --all`:
-  NAME MACHINES MISSING. `--json` on the two actions is `{"result":{project, snapshot, machines,
+  SNAPSHOT MACHINES MISSING. `--json` on the two actions is `{"result":{project, snapshot, machines,
   restarted}}` (create adds `running`: taken running), for cim's metal provider. Tests:
   `tests/snapshot-project.bats` (a fake QMP socat).
 - **A lab's machines** (anfs-whxu's Proxmox lab). `nested: true` (anfs-mh3b) gives a machine
@@ -1971,7 +1971,7 @@ set ...`, through the seam) writes `~/.config/pcm/pcm.local.env`.
 
 | Command | Does |
 | --- | --- |
-| `<tool> config list` | `NAME VALUE FROM TOOL`: every setting the tool declares, its effective value (a file's `~` expanded) and where it is from |
+| `<tool> config list` | `SETTING VALUE FROM TOOL`: every setting the tool declares, its effective value (a file's `~` expanded) and where it is from |
 | `<tool> config list --export` | `export NAME='value'` per setting, for `eval "$(pcm config list --export)"`; what is from `env` (and an empty default) left out |
 | `<tool> config get NAME` | the value `list` shows; exit 1, nothing printed, when it has none (an empty default) |
 | `<tool> config set NAME=VALUE...` | into `<tool>.local.env`: the line replaced in place or appended, the file created with a header line; a value that is not plain is single-quoted; atomic (a temp file beside it, then `mv`; through a link, its target). A warning when the environment sets the name too (it wins) |
@@ -1981,7 +1981,7 @@ set ...`, through the seam) writes `~/.config/pcm/pcm.local.env`.
 - **FROM**, the first that applies: `env` (exported by the environment the tool started in, not by
   the loader: a tool run by another inherits the parent's settings, and they are `env` there),
   `local` (a line in `<tool>.local.env`), `shipped` (an active line in `<tool>.env`), `default`
-  (the commented `#NAME=value`: the documented built-in default). FROM is not a state (rule 5 of
+  (the commented `#NAME=value`: the documented built-in default). FROM is not a state (rule 3 of
   "Lists and --json").
 - **Declared names only**: a tool's settings are the names its shipped file has a line for, active
   or commented (`#NAME=`, no space after the `#`; a prose comment is not one). `get` and `set`
@@ -2387,32 +2387,42 @@ sort** (cli.sh and table.sh have the detail):
 - `anfs_sorted` sorts rows by a leading key field and drops it: a list by name whose first column
   is `source/name` keeps a name's rows (the winner, then what it shadows) together.
 
-**Every list has one shape**, so whoever reads one tool's lists reads them all:
+**Every list has one shape, in one vocabulary**, so whoever reads one tool's lists reads them
+all (anfs-tq2dn, decided 2026-12-21). The vocabulary is configuration, not code: one file,
+`~/.config/anfs/columns.yml` (shipped by core/anfs, `packages/anfs/home/.config/anfs/`), lists
+every word a header may be. A list may use only its words; a new word, or a list that needs one,
+is a change to that file. No list is exempt:
 
-1. **The first column is the definition**, headed by its kind in the singular, holding
-   `source/name`: `PACKAGE`, `CONTAINER`, `MACHINE`, `IMAGE`, `NETWORK`, `SKILL`, `SPACE`,
-   `REPOSITORY`, `SOURCE`, `ISO`, `REPORT`, `RELEASE`. There is no separate `SOURCE` column. Its JSON
-   key is the kind in lower case (`container`, `skill`, `report`), the qualified value.
-2. **The lifecycle column is named as the record names it**, wherever a list says what state a
-   thing is in, in the second column: `STATUS` (key `status`) for ppm's, psm's, pcm's and the
-   others' records, `STATE` (key `state`) for dsm's, whose items, questions, units and notices say
-   `state:`. Never `NOTE`, and never the other word: no list is renamed to match another tool's.
-3. **`local` is a reserved source alias**: the tool's own config directory, the implicit source
+1. **The first column names what a row is**, one singular word of the file. A list of
+   definitions starts with their kind (`kinds:`: `PACKAGE`, `CONTAINER`, `MACHINE`, `IMAGE`,
+   `NETWORK`, `SKILL`, `SPACE`, `REPOSITORY`, `SOURCE`, `ISO`, `STACK`, `PERSON`, `DEVICE`,
+   `REPORT`, `RELEASE`); any other list with its rows' noun (`rows:`: `ITEM`, `UNIT`, `QUESTION`,
+   `NOTICE`, `DECISION`, `DOCUMENT`, `REPO`, `SERVICE`, `CHECK`, `STAGE`, `ENTRY`, `FILE`,
+   `SNAPSHOT`, `SETTING`...). Never a field's name (`ID`, `NAME`, `PATH`, `DATE`) nor a sign
+   (`#`, `P`): `dsm list` is `ITEM`, its key `id`.
+2. **A definition carries its source in the first column**, as `source/name`; there is no
+   separate `SOURCE` column. Its JSON key is the kind in lower case (`container`, `skill`,
+   `report`), the qualified value.
+3. **The lifecycle column is `STATE` or `STATUS`, whichever the record calls it**, in the second
+   column where a list has one: `STATUS` (key `status`) for ppm's, psm's, pcm's and the others'
+   records, `STATE` (key `state`) for dsm's, whose items, questions, units and notices say
+   `state:`. Never `NOTE`; no list is renamed to match another tool's.
+4. **Common columns use the same word everywhere** (`DATE`, `TITLE`, `UNIT`, `KIND`, `PATH`,
+   `VERSION`, `FROM`, `DETAIL`...), the file's (`columns:`); a word of two is joined by `_`
+   (`STEPS_LEFT`). Before adding one, look for the word that says it already.
+5. **`local` is a reserved source alias**: the tool's own config directory, the implicit source
    pcm and pmm have (and `iso`'s catalog, for `~/.config/anfs/isos.yml`). `anfs src add` refuses
    it (64). psm has no `local` source and no local directory: a skill is developed in a source
    (`~/.config/psm/*.yml` configs are gone; plan catalog/03-skills).
-4. **What has no definition has no source**: a machine made by `pmm run`, a network made with
+6. **What has no definition has no source**: a machine made by `pmm run`, a network made with
    `network create`, a build whose definition is gone. Its first column is its plain name (`web1`);
    a defined one is `core/web1`, and a shadowed definition's row is its own `source/name`.
-5. **Lists that are not of a source's definitions** (`pmm ps`, `pcm ps`, `pmm snapshot list`, `pcm
-   snapshot list`, `anfs callbacks`, `anfs report check`, `events ls`, `anfs bus status`, `anfs
-   agents ls`, `anfs agents rules`, onboard's, stack's ovm's, `anfs work list`, `<tool> config
-   list`, `ppm software list`: software is no source's definition, its first column the plain
-   name) take rule 2 only.
 
-`registry.bats` holds every `anfs_table` header in core's tools to rules 1, 2 (`STATE` only in
-dsm's) and 5. A column a person does not need can be in `--json` only: name more keys than headers
-(`psm list`'s `config` and `repo`, `iso catalog ls`'s `catalog`).
+The rule changes headers, not keys: a header names the column for a person, the key is the
+interface (`DOCUMENT:path`, `MATCH:ref`). `lib/anfs/tool.sh`'s `anfs_tool_columns` is the check:
+`registry.bats` holds every list in core's tools to it, and `anfs tool check` (its `columns` row)
+any package's, in any source. A column a person does not need can be in `--json` only: name
+more keys than headers (`psm list`'s `config` and `repo`, `iso catalog ls`'s `catalog`).
 
 The keys, which are the interface:
 
@@ -2450,7 +2460,7 @@ The keys, which are the interface:
 | `wsm events ls`, `anfs events ls` | `--json` is not this table's array: the event lines as stored, one per line; the rows' keys are `event`, `subject`, `space`, `by`, and for the filters and `--columns` `host`, `type`, `actor`, `domain`, `severity`, `source` |
 | `anfs report list` | `id` (`r-<date>-<n>`, or `<owner>/<repo>#<n>`), `status` (`open`, `fixed`, `available`, as `report status` judges it), `package` (the report's `Package:`; null: none), `title`, `age` (a file's: days from the id's date, `3d`; GitHub's: from the issue's creation, `45s`, `12m`, `3h`, `2d`) |
 | `anfs report check` | `check` (`report-to`, `file`, `gh`, `gh-auth`, `origin core`, `origin stack`, `skill`), `status` (`ok`, `fail`), `detail` |
-| `anfs tool check` | `check` (`<tool or package> <check>`: `package.yml`, `description`, `tests`, `libraries`, `settings`, `completion`, `errors`, `stack-blind`, `calls`, `claims`, `help-levels`, `help-time`, `command-help`, `help-width`, `unknown-command`, `json`, `list-width`, `detail`, `detail-json`, `detail-text`, `onboard`, `color`; a script: `tool`), `status` (`ok`, `fail`, `warn`, `skip`), `detail`, `package` (`source/name`, or the directory), `rule` (06's H1, H2, H3, H8, L1, E1, C1; null: a package rule) (the last two `--json` only) |
+| `anfs tool check` | `check` (`<tool or package> <check>`: `package.yml`, `description`, `tests`, `libraries`, `settings`, `completion`, `errors`, `stack-blind`, `calls`, `claims`, `help-levels`, `help-time`, `command-help`, `help-width`, `unknown-command`, `json`, `list-width`, `detail`, `detail-json`, `detail-text`, `onboard`, `columns`, `color`; a script: `tool`), `status` (`ok`, `fail`, `warn`, `skip`), `detail`, `package` (`source/name`, or the directory), `rule` (06's H1, H2, H3, H8, L1, E1, C1; null: a package rule) (the last two `--json` only) |
 | `anfs bus status` | `service` (`nats`, `jetstream`, `anfsd`, `shipper`, `dispatch`, `harness <name>`, `linger`), `status` (`ok`, `fail`, `stopped`, `not installed`, `lag`, `off`), `detail` |
 | `anfs agents ls` | `run` (the run id's last 8), `status` (the state, and a failure's or rejection's reason: `failed (timeout)`), `rule`, `role`, `space` (the path), `harness`, `job` (null: `job: none`), `age` (since submitted), `id` (the whole run id), `state`, `reason` (the last three `--json` only) |
 | `anfs agents rules` | `rule`, `status` (`ok`, `invalid`, `disabled`, `unenforced`, `partial`), `space`, `on` (`report.filed package=core/* to=file`), `as`, `harness`, `reason` (why it is invalid), `job` (its name template), `space_id` (the last three `--json` only) |
@@ -2986,7 +2996,7 @@ to use it is `skills/anfs-bug-report` (it only runs `anfs report`, never `gh`).
 | `anfs report diag` | the diagnostics: anfs's version (and `ANFS_WORK`), platform, bash, git, podman, each source's short commit and `anfs_repo_status`, each ppm tracker's version, and the log's last 10 failures (an `error:` line, or a failed run's `start:` and non-zero `end:`) |
 | `anfs report check` | `CHECK STATUS DETAIL`, `ok`/`fail` per row; exit 1 when one fails. The value of `ANFS_REPORT_TO` and its FROM; a file target writable or creatable; or `gh`, `gh auth status` (its only network call), core's and stack's origins on GitHub; and the skill installed for every detected agent (`lib/anfs/skill.sh`, read-only) |
 | `anfs report status <id>` | `open`, `closed` (closed with no fix: `close --reason`), `fixed` (closed; the commit not in this host's checkout), `available` (the commit an ancestor of HEAD in the source's live checkout, or with `ANFS_WORK` the job's worktree); exit 0 available, 1 otherwise, 2 an unknown id. A file report's state is its record's: in this scope's `reports/<scope>/`, else another scope's directory under `reports/` (moved into this one, once, saying so), else its section in the file written before the records (made its record, once, saying so; `close`, `reopen` and `note` do the same) |
-| `anfs report list [--open] [--package PKG]` (`ls`) | `ID STATUS PACKAGE TITLE AGE`, read-only, where `ANFS_REPORT_TO` files them. A file: its `## r-<date>-<n>` entries in file order (other headings skipped), each one's state from its record, or the file's own `Status:` line for one filed before the records; nothing when the file is missing. GitHub: one `gh issue list` on the repo of `--package`'s source (core's by default), the newest 100, oldest first, the state and the `Fixed in` comment judged as `status` does (`--open`: `--state open`). `--open` keeps `open` only; `--package` keeps that package's |
+| `anfs report list [--open] [--package PKG]` (`ls`) | `BUG STATUS PACKAGE TITLE AGE`, read-only, where `ANFS_REPORT_TO` files them. A file: its `## r-<date>-<n>` entries in file order (other headings skipped), each one's state from its record, or the file's own `Status:` line for one filed before the records; nothing when the file is missing. GitHub: one `gh issue list` on the repo of `--package`'s source (core's by default), the newest 100, oldest first, the state and the `Fixed in` comment judged as `status` does (`--open`: `--state open`). `--open` keeps `open` only; `--package` keeps that package's |
 | `anfs report show <id>` | the report: a file report's record; a GitHub issue through `gh issue view` (`--comments`; `--json` its fields). `--json` for a record: `id`, `status`, `record`, `file`, `report` |
 | `anfs report close <id> --commit SHA [--source S] [--reason T]` | the fix recorded: a file's `Status:` line rewritten (`fixed in <source> <sha>[: <reason>] (<date>)`); GitHub: a `Fixed in <source> <sha>` comment (the reason below it), then `gh issue close` |
 | `anfs report close <id> --reason T` | closed with no fix (not a bug; anfsd does it for a run's verdict `not-a-bug`, or `already-fixed` naming no commit): `Status: closed: <reason> (<date>)`; GitHub: a `Closed: <reason>` comment, then `gh issue close --reason "not planned"`. `status` says `closed` (1), `wait` returns 1 at once |
@@ -3037,7 +3047,7 @@ is shaped later from these real cases. The skill that tells an agent to note one
 | Command | Does |
 | --- | --- |
 | `anfs interaction note --kind K --layers A,B --what T [--why T] [--cost T] [--rot R] [--link REF]...` | one line appended to `$XDG_STATE_HOME/anfs/interactions/<YYYY-MM>.jsonl` (UTC month); `noted <id> in <file>`, `--json` the record. `--kind` is `ask`, `dialogue`, `relay`, `workaround` or `other`; `--layers` comma-separated names (`a-z0-9._-`); `--rot` `high`, `medium` or `low`; text one line, UTF-8, no control character (64 otherwise) |
-| `anfs interaction list [--since WHEN] [--kind=K] [--layers=L]` (`ls`) | `AT SPACE KIND LAYERS ROT WHAT`, newest last (month files in order, each in append order), then `N candidates` on a terminal (the aligned form only). SPACE is the space path (else its id, else `host`), with ` as <role>`. `--since` as `events ls` takes it (`anfs_events_since`); `--layer` one of the layers. `--json`: the records as written, an array |
+| `anfs interaction list [--since WHEN] [--kind=K] [--layers=L]` (`ls`) | `INTERACTION SPACE KIND LAYERS ROT WHAT` (INTERACTION: when it was noted), newest last (month files in order, each in append order), then `N candidates` on a terminal (the aligned form only). SPACE is the space path (else its id, else `host`), with ` as <role>`. `--since` as `events ls` takes it (`anfs_events_since`); `--layer` one of the layers. `--json`: the records as written, an array |
 
 - **The line**: `{"at","id","space","spacepath","role","actor","session","kind","layers":[...],
   "what","why","cost","rot","links":[...]}`, optional members left out when empty. `id` is a
@@ -3661,7 +3671,7 @@ An id is the full one or its last 8 characters.
 
 | Command | Does |
 | --- | --- |
-| `anfs inbox [ls] [--all]` (the list flags: `--space=`, `--step=`) | `ID STEP SPACE WHAT RUN AGE STATUS`: what waits (`--all`: the last 30 days, answered and dismissed too); STEP `dispatch` for unhandled work; `requested (at a terminal)` where only a terminal answers. On a terminal (the table's aligned form) a count follows the rows, `3 waiting` (`0 waiting` when empty; `--all`: `N in the last 30 days`); piped and `--json` never (table.sh has no footer convention: this is the first) |
+| `anfs inbox [ls] [--all]` (the list flags: `--space=`, `--step=`) | `ITEM STEP SPACE WHAT RUN AGE STATUS`: what waits (`--all`: the last 30 days, answered and dismissed too); STEP `dispatch` for unhandled work; `requested (at a terminal)` where only a terminal answers. On a terminal (the table's aligned form) a count follows the rows, `3 waiting` (`0 waiting` when empty; `--all`: `N in the last 30 days`); piped and `--json` never (table.sh has no footer convention: this is the first) |
 | `anfs inbox show <id> [--diff] [--log]` | the step and why it is the person's, the trigger, the run and its summary, per repo base..head with the commits and the diffstat, a warning when a `space.yml` changes, `verify:` (the last 20 lines), the exact commands, what is by hand, what follows; `would expire: ...` when it no longer holds; `--diff` the diff, `--log` the run's log; `--json` the record, the run, the verify tail. An outcome in the inbox: the state and why it is yours, the run and its job, the verdict and its reason, the summary, `verify.log`'s last 20 lines for a failed check, and the redispatch (`--note`) and dismiss commands |
 | `anfs inbox approve <id>... [--through install\|push] [--wait S] [-y]` | asks unless `-y`; a policy, a person's push and `--through push`: anfsd types the id back at the terminal instead (never `-y`). `--through` gives the run's later steps now (each its own `approval.given`). Then waits (`--wait`, 60 s; 0 not) until anfsd settled it (the record's `settled`) and prints per step what happened (`merged core f98e452..6d5753b (fast-forward)`, `installed core/pcm`, `closed r-1`, `<step> failed: ...` and `log: .../step.log`), `by hand: ...`, skipped steps, what follows (`next: install core/pcm waits for you: ... anfs inbox approve <id>`) and the run's end; a progress line on stderr only on a terminal; exit 1 when a step failed or expired; past the wait: `still running after 60s: ...` and how to check (exit 0); anfsd down: the answer acts at its start, nothing waited for |
 | `anfs inbox refuse <id> [--reason T] [--wait S] [-y]` | the run ends canceled; its job stays; waits as approve does (`refused merge <id>`, `run <id> canceled`) |
@@ -3705,6 +3715,8 @@ need not be up; a run is its id or the id's last 8 characters:
   ssh` switches a system source's clone `origin` and leaves the list, whose URL is only used for
   the first clone; `anfs src list` shows the origin). Not linked yet (a pull before `ppm install
   -f core/anfs`): read from core's clone
+- `~/.config/anfs/columns.yml` — the vocabulary of every list's columns, linked from core/anfs
+  ("Lists and --json"; `anfs tool check`'s `columns` row reads it)
 - `~/.config/anfs/user.yml` — your sources (made and edited by `anfs src add/remove/ssh/rename`, or a link into your repo); higher priority than system.yml. Either list in the old format (`*.list`, one `<url> [alias]` per line) is read when its `.yml` is not there, never written (Source Precedence)
 - `~/.local/share/anfs/sources/<alias>/` — one clone per source; a local-path source is a link here
 - `~/.cache/anfs/updated/<alias>` — each source's last successful clone/pull. `ppm install`,

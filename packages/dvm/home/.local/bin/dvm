@@ -126,14 +126,14 @@ whose hub is another host is applied there when it reads the source." --arg "dev
   --example "anfs device revoke third"
 cli_cmd lint "Check the device records
 
-A row per finding: WHAT (a record, source/name), LEVEL (error or warning),
+A row per finding: RECORD (source/name), LEVEL (error or warning),
 RULE and MESSAGE. Errors: a record that does not parse, a bad name, no
 owner or one hrm does not know, a bad bus key, a key that names a secret,
 a join with no hub, no spaces, spaces of another source or an unknown
 state, a bus key two devices claim. Warnings: an unknown key, a space
 with no id, an invite left on a join past invited. Exit 1 on an error" \
   --example "dvm lint" --example "dvm lint --level=error --json" \
-  --table "WHAT:what LEVEL:level RULE:rule MESSAGE:message :file" --read
+  --table "RECORD:what LEVEL:level RULE:rule MESSAGE:message :file" --read
 cli_topic tailnet "The tailnet adapter: dvm.d/<package>/tailnet"
 anfs_config_declare
 cli_standard

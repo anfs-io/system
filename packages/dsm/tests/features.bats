@@ -25,14 +25,14 @@ setup() {
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm sync
 }
 
-@test "features: the catalog's rows in build order; P, state, item, area; other tables are not read" {
+@test "features: the catalog's rows in build order; item, rank, priority, state, area; other tables are not read" {
   run dsm features crm
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 4 ]
-  [ "${lines[0]}" = $'1\tcrm\t1\tdone\t-\tacme-k3q7\tContacts\tRecords' ]
-  [ "${lines[1]}" = $'2\tcrm\t2\t-\t-\t-\tFilters, sort | search\tRecords' ]
-  [ "${lines[2]}" = $'3\tcrm\t-\tdeferred\t-\t-\tMerge\tRecords' ]
-  [ "${lines[3]}" = $'4\tcrm\t3\t-\t-\t-\tDeal outcome\tpipeline' ]
+  [ "${lines[0]}" = $'acme-k3q7\tcrm\t1\t1\tdone\t-\tContacts\tRecords' ]
+  [ "${lines[1]}" = $'-\tcrm\t2\t2\t-\t-\tFilters, sort | search\tRecords' ]
+  [ "${lines[2]}" = $'-\tcrm\t3\t-\tdeferred\t-\tMerge\tRecords' ]
+  [ "${lines[3]}" = $'-\tcrm\t4\t3\t-\t-\tDeal outcome\tpipeline' ]
   run dsm features --json
   [ "$(jf "$output" 'map(.slug) | join(" ")')" = "crm#contacts crm#filters-sort-search crm#merge crm#deal-outcome" ]
   [ "$(jf "$output" '.[0] | "\(.done) \(.deferred) \(.p) \(.what) \(.line)"')" = "true false P1 ✓ people 17" ]
@@ -45,7 +45,7 @@ setup() {
   file docs/units/ops.md "---\ntype: unit\nid: ops\nobjective: Ops\nstate: idea\n---\n\n# ops\n"
   file docs/units/ops.features.md "---\ntype: note\ntitle: ops features\n---\n\n# Ops features\n\n## Backups\n\n| Priority | Feature | Slug |\n|---|---|---|\n| 0 | Nightly | nightly |\n"
   run dsm features ops
-  [ "$output" = $'1\tops\t0\t-\t-\t-\tNightly\tBackups' ]
+  [ "$output" = $'-\tops\t1\t0\t-\t-\tNightly\tBackups' ]
   file docs/units/empty.md "---\ntype: unit\nid: empty\nobjective: none\nstate: idea\n---\n"
   run dsm features empty
   [ "$status" -eq 0 ]
@@ -75,9 +75,9 @@ setup() {
   git -C "$HOME/code" checkout -q -b topic
   git -C "$HOME/code" commit -q --allow-empty -m "deal" -m "Dsm-Item: crm#deal-outcome"
   run dsm features crm
-  [[ "${lines[0]}" == $'1\tcrm\t1\tdone\tmerged\tacme-k3q7'* ]]
-  [[ "${lines[2]}" == $'3\tcrm\t-\tdeferred\tmerged\t'* ]]
-  [[ "${lines[3]}" == $'4\tcrm\t3\t-\tactive\t'* ]]
+  [[ "${lines[0]}" == $'acme-k3q7\tcrm\t1\t1\tdone\tmerged\t'* ]]
+  [[ "${lines[2]}" == $'-\tcrm\t3\t-\tdeferred\tmerged\t'* ]]
+  [[ "${lines[3]}" == $'-\tcrm\t4\t3\t-\tactive\t'* ]]
   run dsm --json show acme-k3q7
   [ "$(jf "$output" '.merged')" = 1 ]
   run dsm --json show 'crm#merge'

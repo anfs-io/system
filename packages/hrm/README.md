@@ -79,7 +79,7 @@ config user.email` where you run it.
 
 ## Lint
 
-`hrm lint`: `WHAT LEVEL RULE MESSAGE` (`--json` adds `kind`, `person` or `space`, and `file`),
+`hrm lint`: `RECORD LEVEL RULE MESSAGE` (`--json` adds `kind`, `person` or `space`, and `file`),
 exit 1 on an error, 0 otherwise.
 
 | Rule | Level | Finding |

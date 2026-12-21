@@ -458,7 +458,7 @@ iso_ago() { local t=$(( $(date +%s) - $1 )); date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ
   t --json report ls --status open
   [ "$output" = "[{\"id\":\"r-20261020-1\",\"status\":\"open\",\"package\":\"core/pcm\",\"title\":\"pcm up hangs\",\"age\":\"$(days_since 20261020)d\"}]" ]
   t ANFS_TABLE=aligned report ls --status=open
-  [ "${lines[0]}" = "ID            STATUS  PACKAGE   TITLE         AGE" ]
+  [ "${lines[0]}" = "BUG           STATUS  PACKAGE   TITLE         AGE" ]
   # no file yet, or no entry: nothing, 0
   rm "$HOME/notes/BACKLOG.md"
   t report ls
@@ -467,7 +467,7 @@ iso_ago() { local t=$(( $(date +%s) - $1 )); date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ
   [ "$output" = "[]" ]
   # help: the framework's
   t report list --help
-  [[ "$output" == *"List flags:"* && "$output" == *"ID STATUS PACKAGE TITLE AGE"* ]]
+  [[ "$output" == *"List flags:"* && "$output" == *"BUG STATUS PACKAGE TITLE AGE"* ]]
   # its own --open and --package options are the standard flags now
   t report ls --open
   [ "$status" -eq 64 ]

@@ -193,6 +193,21 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   [[ "$output" == *$'rec stack-blind\tok'* ]]
 }
 
+@test "check: columns: a list's headers are words of columns.yml; a first column that names no row, a word it lacks, SOURCE beside a kind fail" {
+  run anfs tool new cols
+  local b="$SRC/packages/cols/home/.local/bin/cols"
+  run anfs tool check "$SRC/packages/cols"
+  [[ "$output" == *$'cols columns\tok\tevery list\'s headers are words of columns.yml'* ]]
+  sed -i.bak 's/--table "ITEM:item STATUS:status DESCRIPTION:description :path"/--table "NAME:item STATUS:status BLURB:description :path"/' "$b"
+  run anfs tool check "$SRC/packages/cols"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'cols columns\tfail\t'*'NAME STATUS BLURB: NAME names no kind or row; BLURB is no word of columns.yml'* ]]
+  sed -i.bak 's/--table "NAME:item STATUS:status BLURB:description :path"/--table "PACKAGE:item STATUS:status SOURCE:description :path"/' "$b"
+  rm -f "$b.bak"
+  run anfs tool check "$SRC/packages/cols"
+  [[ "$output" == *$'cols columns\tfail\t'*'PACKAGE STATUS SOURCE: a SOURCE column (the first is source/name)'* ]]
+}
+
 @test "check: claims: a tool on record.sh without --by fails; matching a caller's prefix fails" {
   run anfs tool new rec --records
   local b="$SRC/packages/rec/home/.local/bin/rec"

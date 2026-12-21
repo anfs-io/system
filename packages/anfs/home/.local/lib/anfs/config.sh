@@ -6,7 +6,7 @@
 #
 #   anfs_config_declare
 #
-#   <tool> config list [--export]    NAME VALUE FROM (--json: name, value, from, file)
+#   <tool> config list [--export]    SETTING VALUE FROM (--json: name, value, from, file)
 #   <tool> config get NAME           the effective value; 1, nothing printed, when it has none
 #   <tool> config set NAME=VALUE...  into <tool>.local.env
 #   <tool> config unset NAME...      out of <tool>.local.env
@@ -65,7 +65,7 @@ Every setting: its value and where it is from (env, local, shipped,
 default)" --alias ls \
     --opt "--export: As export lines for eval (what is from the environment left out)" \
     ${all[@]+"${all[@]}"} \
-    --table "NAME:name VALUE:value FROM:from TOOL:tool :file" --read
+    --table "SETTING:name VALUE:value FROM:from TOOL:tool :file" --read
   cli_cmd "config get" "Print a setting's value; exit 1 when it has none" --arg "setting"
   cli_cmd "config set" "Set settings in $t.local.env (NAME=VALUE)" --arg "assignment..."
   cli_cmd "config unset" "Take settings out of $t.local.env" --arg "setting..."

@@ -78,11 +78,11 @@ setup() {
 @test "decisions: every ADR and every unit's D<n> (and a numbered list's), newest first; superseded ones said" {
   run dsm decisions
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "$(printf '2026-12-11\tacme-002-plain-files\taccepted\talpha\tPlain files')" ]
-  [ "${lines[1]}" = "$(printf '2026-12-10\tD2\taccepted\talpha\tPlain files')" ]
-  [ "${lines[2]}" = "$(printf '2026-12-03\tacme-001-files\tsuperseded\t-\tFiles')" ]
-  [ "${lines[3]}" = "$(printf '2026-12-01\tD1\tsuperseded\talpha\tFiles, not a database')" ]
-  [ "${lines[4]}" = "$(printf '2026-11-20\tD1\taccepted\tbeta\tBeta waits')" ]
+  [ "${lines[0]}" = "$(printf 'acme-002-plain-files\t2026-12-11\taccepted\talpha\tPlain files')" ]
+  [ "${lines[1]}" = "$(printf 'D2\t2026-12-10\taccepted\talpha\tPlain files')" ]
+  [ "${lines[2]}" = "$(printf 'acme-001-files\t2026-12-03\tsuperseded\t-\tFiles')" ]
+  [ "${lines[3]}" = "$(printf 'D1\t2026-12-01\tsuperseded\talpha\tFiles, not a database')" ]
+  [ "${lines[4]}" = "$(printf 'D1\t2026-11-20\taccepted\tbeta\tBeta waits')" ]
   run dsm decisions --json
   [ "$(jf "$output" 'map(select(.ref == "units/alpha.md#d2"))[0] | "\(.kind) \(.supersedes) \(.justifies) \(.line)"')" = 'unit ["units/alpha.md#d1"] ["standards/files.md"] 18' ]
   [ "$(jf "$output" 'map(select(.ref == "units/alpha.md#d1"))[0].superseded_by | tojson')" = '["units/alpha.md#d2"]' ]

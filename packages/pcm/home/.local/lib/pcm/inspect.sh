@@ -16,7 +16,7 @@ pcm_containers() {
 # $HOME shown as ~
 tilde() { anfs_display "$1"; }
 
-# `pcm ps`: what runs, a row per running container pcm made: NAME (the service's name; a
+# `pcm ps`: what runs, a row per running container pcm made: CONTAINER (the service's name; a
 # project's <project>/<service>, and in a project only its own unless -a) STATUS
 # (podman's: Up 2 hours (healthy)) SERVICE (the compose service; a one-off's own name, which
 # `pcm logs -s` takes) IMAGE PORTS FROM (local or source/<alias>, as in pcm list and pmm ps);

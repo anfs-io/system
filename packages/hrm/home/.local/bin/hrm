@@ -114,13 +114,13 @@ two people's do (hrm lint reports that)." --arg "identity" \
   --detail "handle:Name name:Full_name record source identity kind"
 cli_cmd lint "Check the records and the seats
 
-A row per finding: WHAT (a record, source/handle, or a space), LEVEL (error
+A row per finding: RECORD (source/handle, or a space), LEVEL (error
 or warning), RULE and MESSAGE. Errors: a record that does not parse, a bad
 handle, an unknown level, a key that names a secret, an identity two
 people claim; a seat naming no record, a seat with no role or person, two
 owners. Warnings: no name, an unknown key, an unknown timezone, a seat
 twice. Exit 1 on an error" --example "hrm lint" --example "hrm lint --level=error --json" \
-  --table "WHAT:what LEVEL:level RULE:rule MESSAGE:message :kind :file"
+  --table "RECORD:what LEVEL:level RULE:rule MESSAGE:message :kind :file"
 anfs_config_declare
 cli_standard
 

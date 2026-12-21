@@ -368,8 +368,8 @@ snap_restart() {
   if anfs_json_on; then cli_call up "$@" >&2; else cli_call up "$@"; fi
 }
 
-# `pmm snapshot list <machine>`: NAME BUILD (the build the snapshot is on; a tart one has none).
-# --all: the project's snapshots, NAME MACHINES MISSING (which machines have it, which do not)
+# `pmm snapshot list <machine>`: SNAPSHOT BUILD (the build the snapshot is on; a tart one has none).
+# --all: the project's snapshots, SNAPSHOT MACHINES MISSING (which machines have it, which do not)
 cmd_snapshot_list() {
   local name snap i
   if ${CLI_OPT[all]:-false}; then
@@ -390,7 +390,7 @@ cmd_snapshot_list() {
         [[ " ${has[$snap]} " == *" ${SNAP_SPECS[$i]} "* ]] || missing+="${missing:+ }${SNAP_SPECS[$i]}"
       done
       anfs_row "$snap" "${has[$snap]}" "$missing"
-    done | anfs_table "NAME MACHINES MISSING" "name machines[] missing[]"
+    done | anfs_table "SNAPSHOT MACHINES MISSING" "name machines[] missing[]"
     return 0
   fi
   [[ $# -ge 1 ]] || cli_usage_err "a machine, or --all for the project's"

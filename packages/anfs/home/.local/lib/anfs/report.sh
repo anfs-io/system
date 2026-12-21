@@ -6,7 +6,7 @@
 #   anfs report diag                                    the diagnostics block only
 #   anfs report check                                   can this machine file one: CHECK STATUS DETAIL
 #   anfs report status <id>                             open, fixed or available (exit 0, 1, 1; 2 unknown)
-#   anfs report list [id...] [--status=S] [--package=PKG]   ID STATUS PACKAGE TITLE AGE of where they are filed
+#   anfs report list [id...] [--status=S] [--package=PKG]   BUG STATUS PACKAGE TITLE AGE of where they are filed
 #   anfs report show <id> [--host H]                    the report (the record; GitHub: the issue;
 #                                                       filed on another host: from its event)
 #   anfs report close <id> --commit SHA [--source S] [--reason T]  the fix: recorded, closed
@@ -131,14 +131,14 @@ when one fails" --table "CHECK:check STATUS:status DETAIL:detail"
 
 open, fixed (not yet in this host's checkout) or available; exit 0
 when available, 1 otherwise, 2 for an unknown id" --arg "id" --detail text --read
-  cli_cmd "report list" "The reports: ID STATUS PACKAGE TITLE AGE
+  cli_cmd "report list" "The reports: BUG STATUS PACKAGE TITLE AGE
 
-The reports where ANFS_REPORT_TO files them: ID STATUS PACKAGE TITLE AGE,
+The reports where ANFS_REPORT_TO files them: BUG STATUS PACKAGE TITLE AGE,
 STATUS as report status says. A file: its entries in order (AGE in days, from the
 id). github: the issues of the package's source repo (gh issue list, read-only,
 the newest 100), oldest first. --package=PKG: on that package's source's repo
 (default core's); --status=open: only the open ones" --alias ls \
-    --table "ID:id STATUS:status PACKAGE:package TITLE:title AGE:age" --read
+    --table "BUG:id STATUS:status PACKAGE:package TITLE:title AGE:age" --read
   # a document as written (detail.sh's exempt): the record, or gh's issue view
   cli_cmd "report show" "Print a report: its record (a file's), or the GitHub issue
 

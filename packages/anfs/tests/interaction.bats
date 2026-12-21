@@ -130,7 +130,7 @@ note() {
   [ "$output" = "$(cat "$FILE")" ]
 }
 
-@test "list: AT SPACE KIND LAYERS ROT WHAT, newest last; N candidates on a terminal; the list flags" {
+@test "list: INTERACTION SPACE KIND LAYERS ROT WHAT, newest last; N candidates on a terminal; the list flags" {
   mkdir -p "$STATE/anfs/interactions"
   cat > "$STATE/anfs/interactions/2026-09.jsonl" <<'EOF'
 {"at":"2026-09-30T10:00:00.000Z","id":"a","kind":"ask","layers":["anfs","cnfs"],"what":"old one"}
@@ -142,7 +142,7 @@ not json
 EOF
   t ANFS_TABLE=aligned interaction ls
   [ "$status" -eq 0 ]
-  [[ "${lines[0]}" == "AT"*"SPACE"*"KIND"*"LAYERS"*"ROT"*"WHAT" ]]
+  [[ "${lines[0]}" == "INTERACTION"*"SPACE"*"KIND"*"LAYERS"*"ROT"*"WHAT" ]]
   [[ "${lines[1]}" == "2026-09-30T10:00:00Z"*"host"*"ask"*"anfs cnfs"*"-"*"old one" ]]
   [[ "${lines[2]}" == "2026-10-22T09:00:00Z"*"acme/dev as coordinator"*"relay"*"anfs claude-desktop"*"high"*'the "bus" relays' ]]
   [[ "${lines[3]}" == "2026-10-23T09:00:00Z"*"abcdefgh23"*"workaround"*"cnfs"*"low"*"a profile" ]]

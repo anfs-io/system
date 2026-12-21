@@ -209,11 +209,11 @@ packages: [p/c]'
   run "$ANFS" show lgat/c
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "lgat/c" ]
-  [ "${lines[1]}" = $'stacks\tcore/a\t-\t-\tcore/b' ]
-  [ "${lines[2]}" = $'stacks\tcore/b\t-\t-\tlgat/c' ]
-  [ "${lines[3]}" = $'packages\tp/a\t-\t-\tcore/a' ]
-  [ "${lines[4]}" = $'packages\tp/b\t-\t-\tcore/b' ]
-  [ "${lines[5]}" = $'packages\tp/c\t-\t-\tlgat/c' ]
+  [ "${lines[1]}" = $'core/a\tstacks\t-\t-\tcore/b' ]
+  [ "${lines[2]}" = $'core/b\tstacks\t-\t-\tlgat/c' ]
+  [ "${lines[3]}" = $'p/a\tpackages\t-\t-\tcore/a' ]
+  [ "${lines[4]}" = $'p/b\tpackages\t-\t-\tcore/b' ]
+  [ "${lines[5]}" = $'p/c\tpackages\t-\t-\tlgat/c' ]
 }
 
 # --- install -------------------------------------------------------------------------------------
@@ -737,11 +737,11 @@ resources:
   run "$ANFS" show app
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "lgat/app 0.2.0: the app" ]
-  [[ "$output" == *$'containers\tcore/ui\trunning\tstopped\tlgat/app'* ]]
-  [[ "$output" == *$'skills\tcore/s1\t-\t-\tcore/base'* ]]
+  [[ "$output" == *$'core/ui\tcontainers\trunning\tstopped\tlgat/app'* ]]
+  [[ "$output" == *$'core/s1\tskills\t-\t-\tcore/base'* ]]
   ANFS_TABLE= run "$ANFS" show --json lgat/app
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -r '.[0] | keys | join(" ")' <<< "$output")" = "kind resource declared actual from" ]
+  [ "$(yq -p json -r '.[0] | keys | join(" ")' <<< "$output")" = "resource kind declared actual from" ]
   [ "$(yq -p json -r '.[] | select(.resource == "core/ui") | .actual' <<< "$output")" = stopped ]
 }
 

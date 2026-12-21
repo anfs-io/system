@@ -189,7 +189,7 @@ ps_json() {
 JSON
 }
 
-@test "ps: NAME STATUS SERVICE IMAGE PORTS FROM, a row per running container; a one-off by its name" {
+@test "ps: CONTAINER STATUS SERVICE IMAGE PORTS FROM, a row per running container; a one-off by its name" {
   podman() { [[ "$1" == ps && "$*" == *"--filter label=io.pcm.id"* && "$*" != *" -a"* ]] && ps_json; }
   ANFS_TABLE=aligned run cli_call ps
   [ "$status" -eq 0 ]

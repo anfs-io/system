@@ -138,7 +138,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   ANFS_TABLE=aligned ib ls
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 4 ]
-  [[ "${lines[0]}" == "ID "*"STATUS" ]]
+  [[ "${lines[0]}" == "ITEM "*"STATUS" ]]
   [ "${lines[3]}" = "2 waiting" ]
   ANFS_TABLE=aligned ib
   [ "${lines[3]}" = "2 waiting" ]

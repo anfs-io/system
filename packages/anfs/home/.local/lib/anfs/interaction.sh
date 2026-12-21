@@ -4,7 +4,7 @@
 #
 #   anfs interaction note --kind K --layers A,B --what TEXT [--why TEXT] [--cost TEXT]
 #                         [--rot high|medium|low] [--link REF]...      one line appended
-#   anfs interaction list [--since WHEN] [--kind=K] [--layers=L]       AT SPACE KIND LAYERS ROT WHAT
+#   anfs interaction list [--since WHEN] [--kind=K] [--layers=L]       INTERACTION SPACE KIND LAYERS ROT WHAT
 #                         (the list flags of lib/anfs/cli.sh; --json the records as written,
 #                         filtered the same way: anfs_list_match)
 #
@@ -53,10 +53,11 @@ dispatched run it prints the line instead (a warning, exit 0)" \
     --opt "--link REF...: A path, URL or id it is about; may be repeated"
   cli_cmd "interaction list" "The candidates noted, newest last
 
-The candidates noted, newest last: AT SPACE KIND LAYERS ROT WHAT, then
-N candidates on a terminal. --json: the records as written" --alias ls \
+The candidates noted, newest last: INTERACTION (when it was noted) SPACE
+KIND LAYERS ROT WHAT, then N candidates on a terminal. --json: the records
+as written" --alias ls \
     --opt "--since WHEN: Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)" \
-    --table "AT:at SPACE:space KIND:kind LAYERS:layers[] ROT:rot WHAT:what" --read
+    --table "INTERACTION:at SPACE:space KIND:kind LAYERS:layers[] ROT:rot WHAT:what" --read
 }
 
 complete_interaction_kind() { printf '%s\n' $ANFS_INTERACTION_KINDS; }

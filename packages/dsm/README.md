@@ -29,9 +29,9 @@ the index off, use it.
 
 | Command | What it does |
 | --- | --- |
-| `dsm list [--unit u] [--state s] [--kind k] [--tags t] [--up] [--unblocked]` | The items of the store you are in: `ID KIND STATE PROGRESS UNIT TITLE`; `--json` every field, with what git and `after` derive |
+| `dsm list [--unit u] [--state s] [--kind k] [--tags t] [--up] [--unblocked]` | The items of the store you are in: `ITEM KIND STATE PROGRESS UNIT TITLE`; `--json` every field, with what git and `after` derive |
 | `dsm show <id\|unit\|path> [--url]` | One item, unit or document: its fields, its progress, its documents, what it names and what names it |
-| `dsm docs [--type t] [--unit u] [--status s]` | The store's documents: `PATH TYPE DATE STATUS UNIT TITLE` |
+| `dsm docs [--type t] [--unit u] [--status s]` | The store's documents: `DOCUMENT TYPE DATE STATUS UNIT TITLE` |
 | `dsm decisions` | Every ADR and every unit's decision, newest first |
 | `dsm features [<unit>]` | A unit's feature catalog, one row per feature in build order |
 | `dsm units list \| sync` | The units; `sync` rewrites each unit's generated list of its items |
@@ -43,7 +43,7 @@ the index off, use it.
 | `dsm verify <id>` | The person's review of an item (refused for an agent) |
 | `dsm next` | What can start now: ready and not blocked, the first first |
 | `dsm graph [<id>\|--unit u] [--format mermaid]` | The dependency graph of `after`, as layers or a Mermaid flowchart |
-| `dsm search <words>` | Look for words in every store you see: `REF TYPE STORE SNIPPET` |
+| `dsm search <words>` | Look for words in every store you see: `MATCH TYPE STORE SNIPPET` |
 | `dsm index [stats]` | Bring the store's index current; `stats`, what it holds |
 | `dsm ask <id> --question TEXT [--type t]` | Ask the person questions about an item, answered beside it in the ui |
 | `dsm answer <id> <Q> [value]` | Answer one (the ui's answer panel writes through this too) |

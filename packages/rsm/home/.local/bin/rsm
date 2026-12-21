@@ -112,15 +112,16 @@ The facts are gathered again for its window (its front matter); the checks
 are its settings' (trace, internals, percent). Exit 1 on a finding." \
   --arg "file" \
   --table "CHECK:check DETAIL:detail :file"
-cli_cmd history "The reports rsm wrote in the store: REPORT ENTRY END FINDINGS COVERAGE
+cli_cmd history "The reports written in the store: DOCUMENT ENTRY END FINDINGS COVERAGE
 
-Oldest first; ENTRY narrows them. FINDINGS: blocking/minor. --json has
-each one's window, counts and scores." \
+Oldest first: DOCUMENT is the written report (its file in reports/), ENTRY
+the space.yml entry it ran for, which narrows them. FINDINGS: blocking/minor.
+--json has each one's window, counts and scores." \
   --arg "[entry]" \
   --opt "--store name: The store, by its label (dsm store list)" \
   --opt "--space id: The docs store of this space" \
   --opt "--repo id: The store as a repository id (anfs-dev/docs)" \
-  --table "REPORT:report ENTRY:entry END:end FINDINGS:findings COVERAGE:coverage :file :start :claim_accuracy :docs_accuracy :misses# :audience :definition"
+  --table "DOCUMENT:report ENTRY:entry END:end FINDINGS:findings COVERAGE:coverage :file :start :claim_accuracy :docs_accuracy :misses# :audience :definition"
 anfs_config_declare
 cli_standard
 

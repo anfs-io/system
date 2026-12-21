@@ -215,7 +215,7 @@ cli_cmd show "A stack's resources, in install order, and their status
 
 A stack's resources through the stacks it depends on, in install
 order: declared and actual status, and the stack that brought each in" --arg "stack" \
-  --table "KIND:kind RESOURCE:resource DECLARED:declared ACTUAL:actual FROM:from" --read
+  --table "RESOURCE:resource KIND:kind DECLARED:declared ACTUAL:actual FROM:from" --read
 cli_cmd install "Install stacks, and the stacks they depend on
 
 Install stacks: the stacks they depend on, then packages, skills,

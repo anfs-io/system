@@ -1289,7 +1289,7 @@ _fmt_commit_words() {
   REPLY="$out"
 }
 
-# dsm list [dir]: the items, ID KIND STATE PROGRESS UNIT TITLE; --json every key (the list's
+# dsm list [dir]: the items, ITEM KIND STATE PROGRESS UNIT TITLE; --json every key (the list's
 # --table). Filters, sort and columns are the toolkit's list flags (table.sh). --up: the stores
 # above it too (anfs-hw0r8: its parent spaces' docs, up to the top), nearest first, each row's
 # store its label; STORE shown after ID
@@ -1665,7 +1665,7 @@ _fmt_show_row() {
 }
 
 # dsm features [unit]: the units' feature catalogs as one table, a row per feature in the build
-# order (FORMAT.md 2.7): # UNIT P STATE PROGRESS ITEM FEATURE AREA; --json every key
+# order (FORMAT.md 2.7): ITEM UNIT RANK PRIORITY STATE PROGRESS FEATURE AREA; --json every key
 _fmt_cmd_features() {
   local unit="${1:-}" r st pg rows=()
   _fmt_source "${CLI_OPT[source]:-}"
@@ -1681,7 +1681,7 @@ _fmt_cmd_features() {
     [[ -z "$unit" || "${R_UNIT[$r]}" == "$unit" ]] || continue
     _fmt_row_state "$r"; st="$REPLY"
     _fmt_row_progress "$r"; pg="$REPLY"; [[ "$pg" != - ]] || pg=""
-    rows+=("$(anfs_row "${R_N[$r]}" "${R_UNIT[$r]}" "${R_PRIO[$r]}" "$st" "$pg" "${R_ITEM[$r]}" "${R_FEATURE[$r]}" \
+    rows+=("$(anfs_row "${R_ITEM[$r]}" "${R_UNIT[$r]}" "${R_N[$r]}" "${R_PRIO[$r]}" "$st" "$pg" "${R_FEATURE[$r]}" \
       "${R_AREA[$r]}" "${R_SLUG[$r]}" "${R_WHAT[$r]}" "${R_REF[$r]}" "$([[ -n "${R_DONE[$r]}" ]] && echo true || echo false)" \
       "$([[ -n "${R_DEFER[$r]}" ]] && echo true || echo false)" "${R_P[$r]}" "$FMT_SRC/${R_FILE[$r]}" "${R_LINE[$r]}")")
   done

@@ -637,7 +637,7 @@ _doc_ready() {
   _DOC_READY=1
 }
 
-# dsm docs [dir]: the documents, PATH TYPE DATE STATUS UNIT TITLE; --json every key. Logs and
+# dsm docs [dir]: the documents, DOCUMENT TYPE DATE STATUS UNIT TITLE; --json every key. Logs and
 # transcripts (records, by the hundred) only when --type names them, or with --all
 _fmt_cmd_docs() {
   local p rows=() all="${CLI_OPT[all]:-false}" want="${CLI_FILTER[type]:-}"
@@ -665,7 +665,7 @@ _doc_row() {
     "$FMT_SRC/$p" "$REPLY"
 }
 
-# dsm decisions [dir]: every ADR and every unit's D<n>, newest first: DATE DECISION STATUS UNIT
+# dsm decisions [dir]: every ADR and every unit's D<n>, newest first: DECISION DATE STATUS UNIT
 # TITLE; --json adds ref, kind, path, line, by, supersedes, superseded_by, justifies
 _fmt_cmd_decisions() {
   local k rows=() just
@@ -676,7 +676,7 @@ _fmt_cmd_decisions() {
   _doc_decisions
   for k in ${DECS[@]+"${DECS[@]}"}; do
     just="${JUSTIFIES[$k]:-}"
-    rows+=("$(anfs_row "${DEC_DATE[$k]}" "${DEC_ID[$k]}" "${DEC_STATUS[$k]}" "${DEC_UNIT[$k]}" "${DEC_TITLE[$k]}" \
+    rows+=("$(anfs_row "${DEC_ID[$k]}" "${DEC_DATE[$k]}" "${DEC_STATUS[$k]}" "${DEC_UNIT[$k]}" "${DEC_TITLE[$k]}" \
       "$k" "${DEC_KIND[$k]}" "${DEC_PATH[$k]}" "${DEC_LINE[$k]}" "${DEC_BY[$k]}" "${DEC_SUP[$k]}" "${DEC_SUPBY[$k]}" "$just")")
   done
   if [[ ${#rows[@]} -gt 0 ]]; then printf '%s\n' "${rows[@]}" | anfs_table; else anfs_table < /dev/null; fi

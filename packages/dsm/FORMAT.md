@@ -305,8 +305,8 @@ file, 2.3) that the row names. Any project may keep one; none has to.
   done; a row's priority is its item's; a `Deferred` row's item is tagged `deferred` (warnings);
   a slug is unique in its unit and plain (errors); a `P` cell is one of the forms above, and an
   `Area` cell an area the unit declares when it declares any (warnings).
-- `dsm features [<unit>]` is the catalog as one table (`# UNIT P STATE PROGRESS ITEM FEATURE
-  AREA`, `--json` every column); `dsm show <unit>` lists it; the ui's Items pages show a unit's
+- `dsm features [<unit>]` is the catalog as one table (`ITEM UNIT RANK PRIORITY STATE PROGRESS
+  FEATURE AREA`, `--json` every column); `dsm show <unit>` lists it; the ui's Items pages show a unit's
   catalog.
 
 ```markdown
@@ -450,7 +450,7 @@ Agents find standards by `dsm docs --type standard`.
 
 #### 2.9.6 The command line, and the ui
 
-- `dsm docs [--type t] [--unit u] [--status s] [--tags x]`: `PATH TYPE DATE STATUS UNIT TITLE`;
+- `dsm docs [--type t] [--unit u] [--status s] [--tags x]`: `DOCUMENT TYPE DATE STATUS UNIT TITLE`;
   logs and transcripts only when `--type` names them (or `--all`). `--json` adds `description`,
   `items`, `attached_to`, `attached_kind`, `decisions`, `supersedes`, `superseded_by`, `justifies`,
   `linked_from`, `updated` (git), `generated`, `verified`, `tags`, `typed`, `frozen`, `file`.
@@ -529,7 +529,7 @@ the truth; the event is only what wakes a waiter. What can be rebuilt from git m
 - `dsm wait <id> [--answered all|any] [--timeout S]`: for the questions open when it starts;
   exit 0 when all (or any) are no longer open, 1 at the timeout; woken by the item's
   `question.*` events, any `source.updated`, and the file changing. Built to run in the background.
-- `dsm questions [id] [--state s,...]`: `ITEM Q STATE TYPE ANSWER PROMPT`, the oldest asked
+- `dsm questions [id] [--state s,...]`: `QUESTION ITEM STATE TYPE ANSWER PROMPT`, the oldest asked
   first; `--json` a row per question (item, title, item_state, unit, url, file, round, id, prompt,
   type, options, state, value, note, asked_by, session, asked_at, answered_by, answered_at).
 - The ui: the answer panel beside the item's document (a form per question, saved one at a time),
@@ -660,7 +660,7 @@ withdrawn: {at: "...", by: human:rj, space: org/marketing, reason: "..."}  # wit
   sidecar) with `Dsm-Item: <notice id>`; then an event in the register's space (anfs events:
   `notice.published`, `notice.responded`, `notice.final`, `notice.withdrawn`; the subject the id).
 - The command line: `dsm notice publish|list|show|respond|final|withdraw` (`dsm help
-  notices`). `list` is the register as published, oldest first (`ID STATE DATE PUBLISHER ROLE
+  notices`). `list` is the register as published, oldest first (`NOTICE STATE DATE PUBLISHER ROLE
   STATUS TITLE`; `--in-force`); `show` one notice, its statuses, its responses and what names it.
   A session brief (a workflow layer's) names `dsm notice list --in-force`; the orient skill reads
   it first. `dsm search` finds notices (type `notice`); `dsm show <id>` and `refs:` resolve them

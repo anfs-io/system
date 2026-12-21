@@ -57,11 +57,11 @@ printed). Not the guest's journal: pmm exec <machine> -- journalctl" \
   --opt "-f --follow: Keep following" --opt "-n --lines N: The last N lines" \
   --opt "--provision: The provision steps' log instead" --arg "machine" \
   --example "pmm logs web1 -f" --example "pmm logs --provision web1" --read --result text --write-if follow
-cli_cmd ps "Running machines: NAME ARCH BACKEND PID SSH FROM
+cli_cmd ps "Running machines: MACHINE ARCH BACKEND PID SSH FROM
 
-Running machines: NAME ARCH BACKEND PID SSH FROM. In a project, its
+Running machines: MACHINE ARCH BACKEND PID SSH FROM. In a project, its
 own; -a, every one" --opt "-a --all: Every machine, in a project too" \
-  --table "NAME:name ARCH:arch BACKEND:backend PID:pid SSH:ssh FROM:from"
+  --table "MACHINE:name ARCH:arch BACKEND:backend PID:pid SSH:ssh FROM:from"
 cli_cmd list "Every machine, defined, made or running
 
 Every machine, defined, made or running: MACHINE NAME STATUS IMAGE
@@ -98,12 +98,12 @@ its machines); up runs it first" --arg "[machine...]" --read --result messages
 cli_cmd init "Write a starter pmm.yml here: one machine, the other keys commented" \
   --opt "--name NAME: The machine's name (default: the image's)" --arg "[image]"
 cli_group snapshot "Saved copies of a machine's disk"
-cli_cmd "snapshot list" "A machine's snapshots: NAME BUILD
+cli_cmd "snapshot list" "A machine's snapshots: SNAPSHOT BUILD
 
-A machine's snapshots: NAME BUILD. --all, the project's: NAME MACHINES
+A machine's snapshots: SNAPSHOT BUILD. --all, the project's: SNAPSHOT MACHINES
 MISSING, which of its machines have each snapshot and which do not" \
   --alias ls --opt "-a --all: The project's machines (pmm.yml)" --arg "[machine]" \
-  --table "NAME:name BUILD:build" --read
+  --table "SNAPSHOT:name BUILD:build" --read
 cli_cmd "snapshot create" "Save the machine's disk
 
 Save the machine's disk; with no name, named for the time. A running

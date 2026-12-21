@@ -8,7 +8,7 @@
 # events), each the best matches first (FTS5's bm25; an event matches by its words, unranked).
 # Sourced by dsm after format.sh and index.sh, for dsm search only.
 #
-#   _sr_cmd <word>...     dsm search: the rows (REF TYPE STORE SNIPPET, every key in --json)
+#   _sr_cmd <word>...     dsm search: the rows (MATCH TYPE STORE SNIPPET, every key in --json)
 #
 # A query is words, each looked for as it is written (a phrase: anfs-hw0r8 is its two tokens in
 # order), all of them (AND); a word ending in * is a prefix (orient*); OR and NOT, in capitals,
@@ -348,7 +348,7 @@ _sr_cmd() {
     printf ';\n'
     # what was made: the rows ranked and kept, the snippets (dsm -d says)
     printf "SELECT 'counts', (SELECT count(*) FROM temp.top), (SELECT count(*) FROM temp.snips);\n"
-    # REF TYPE STORE SNIPPET, then the keys: the table's order; a snippet on one line, its runs of
+    # MATCH TYPE STORE SNIPPET, then the keys: the table's order; a snippet on one line, its runs of
     # blanks one space
     printf "SELECT t.ref, t.type, t.store, trim(replace(replace(replace(replace(replace(COALESCE(s.snip, t.title, ''), char(10), ' '), char(13), ''), '    ', ' '), '  ', ' '), '  ', ' ')), replace(t.title, char(10), ' '), t.kind, t.state, t.unit, t.date, t.path, t.url, t.store_id\n"
     printf 'FROM temp.top t LEFT JOIN temp.snips s ON s.type = t.type AND s.so = t.so AND s.rid = t.rid ORDER BY t.pos;\n'
@@ -392,7 +392,7 @@ _sr_cmd() {
 # --- dsm search --grep: the files, through rg ---------------------------------------------------
 
 # What a file of a store is to --grep (one line of awk per path read; the index's kinds,
-# _idx_kind, and its rows' columns), and the row it makes: REF TYPE STORE SNIPPET and the keys,
+# _idx_kind, and its rows' columns), and the row it makes: MATCH TYPE STORE SNIPPET and the keys,
 # after a sort key (the store's place, the type's, the path). The front matter (or a notice's YAML)
 # gives the id, title, kind, state, unit and date; a document's title is else its first heading; a
 # question is the one whose entry the match is in. The match line is the snippet, its matches marked

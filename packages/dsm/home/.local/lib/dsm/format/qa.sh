@@ -368,10 +368,10 @@ _qa_cmd_questions() {
   rows=$(jq -c --arg s "${states//,/ }" 'if $s == "" then . else ($s | split(" ")) as $w | map(select(.state as $x | $w | index($x))) end' <<< "$REPLY")
   if anfs_json_on; then printf '%s\n' "$rows"; return 0; fi
   if [[ "$rows" == "[]" ]]; then anfs_info "no questions${states:+ $states}${ref:+ of $ref}"; return 0; fi
-  jq -r --arg us "$US" '.[] | [.item, .id, .state, .type,
+  jq -r --arg us "$US" '.[] | [.id, .item, .state, .type,
       (.value | if . == null then "" elif type == "array" then join(", ") else tostring end | gsub("\n"; " ") | .[0:40]),
       (.prompt | gsub("\n"; " "))] | join($us)' <<< "$rows" |
-    anfs_table "ITEM Q STATE TYPE ANSWER PROMPT" "item id state type answer prompt"
+    anfs_table "QUESTION ITEM STATE TYPE ANSWER PROMPT" "id item state type answer prompt"
 }
 
 # --- dsm wait -----------------------------------------------------------------------------
@@ -459,7 +459,7 @@ _qa_cmd_wait() {
     jq -r --arg us "$US" '.[] | [.id, .state,
         (.value | if . == null then "" elif type == "array" then join(", ") else tostring end | gsub("\n"; " ") | .[0:60]),
         (.note // "" | gsub("\n"; " ") | .[0:60])] | join($us)' <<< "$rows" |
-      anfs_table "Q STATE ANSWER NOTE" "id state answer note"
+      anfs_table "QUESTION STATE ANSWER NOTE" "id state answer note"
   fi
   return "$rc"
 }

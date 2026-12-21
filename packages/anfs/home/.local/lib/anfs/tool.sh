@@ -34,7 +34,8 @@
 # first row of a list shown with --json (the declared keys, the list's among them) and as text.
 # Actions (units/cli/09): every command that previews (-n), run `-n --json` with no arguments on a
 # PATH with nothing that changes the machine, prints only JSON on stdout (the json row, with the
-# lists'). Onboarding: a question names no tool and shows no id in its prompt.
+# lists'). Onboarding: a question names no tool and shows no id in its prompt. Columns: every
+# list's headers are words of columns.yml (the columns rule, below).
 #
 # Like everything in lib/anfs/ but bash.sh: functions only, the bash floor (5.2). Needs log.sh,
 # cli.sh, table.sh, sources.sh (the anfs command has them).
@@ -78,6 +79,69 @@ anfs_tool_read_settings() {
 anfs_tool_file_settings() {
   awk '/^#[[:space:]#-]*Internal([[:space:]:-]|$)/ { exit }
        { if (match($0, /^#?[A-Za-z_][A-Za-z0-9_]*=/)) { n = substr($0, RSTART, RLENGTH - 1); sub(/^#/, "", n); print n } }' "$1" | sort -u
+}
+
+# --- the columns rule ---------------------------------------------------------------------------
+
+# Every list's headers are words of one vocabulary (core's AGENTS.md, "Lists and --json"): the
+# file columns.yml, shipped by core/anfs in ~/.config/anfs/, lists them; adding a word is a change
+# to it. Its kinds: are the definitions' (the first column of their lists, holding source/name),
+# its rows: what another list's row is, its columns: every other header. packages/anfs/tests/
+# registry.bats holds core's tools to it, and anfs tool check any package's (its columns row).
+
+# The vocabulary's file, in REPLY: ~/.config/anfs/columns.yml when there is one (core/anfs links
+# it there), else the one shipped beside this library
+anfs_tool_columns_file() {
+  REPLY="${XDG_CONFIG_HOME:-$HOME/.config}/anfs/columns.yml"
+  [[ -f "$REPLY" ]] || REPLY="${BASH_SOURCE[0]%/*}/../../../.config/anfs/columns.yml"
+}
+
+# A line for each list under <dir>s' home/ whose headers break the rule, nothing when none does:
+# a list declared once (cli_cmd --table "HEADER:key ...", a library's <NAME>_TABLE="...", a
+# continued line joined) or printed with anfs_table "<HEADERS>" "<keys>". The first header is a
+# kind or a row; every other a word of the file; a kind's list has no SOURCE column (its source is
+# in the first, source/name); no header twice. Exit 2 when the file cannot be read.
+# Usage: anfs_tool_columns <file> <dir>...
+anfs_tool_columns() {
+  local file="$1" kinds rows words
+  shift
+  [[ -r "$file" ]] || return 2
+  kinds=" $(yq -r '.kinds[]' "$file" 2>/dev/null | tr '\n' ' ')"
+  rows=" $(yq -r '.rows[]' "$file" 2>/dev/null | tr '\n' ' ')"
+  words="$kinds$(yq -r '.rows[], .columns[]' "$file" 2>/dev/null | tr '\n' ' ') "
+  [[ "$kinds" != " " && "$rows" != " " ]] || return 2
+  # (the patterns are spelled so that this file's own lines match none of them)
+  local d where line head tok first why seen q='"'
+  for d in "$@"; do
+    [[ -d "$d/home" ]] || continue
+    while IFS=$'\t' read -r where line; do
+      head=""
+      if [[ "$line" == *"anfs_table $q"* ]]; then
+        head="${line#*"anfs_table $q"}" head="${head%%"$q"*}"
+        # a declared list's headers, by reference: checked where it is declared
+        [[ "$head" != '${CLI_TABLE_HEADS['* ]] || continue
+      else
+        [[ "$line" != *"--table $q\$"* ]] || continue
+        if [[ "$line" == *"--table $q"* ]]; then line="${line#*"--table $q"}"; else line="${line#*"_TABLE=$q"}"; fi
+        line="${line%%"$q"*}"
+        for tok in $line; do [[ "$tok" == :* || "$tok" == '\' ]] || head+="${head:+ }${tok%%:*}"; done
+      fi
+      [[ -n "$head" ]] || continue
+      first="${head%% *}" why="" seen=" "
+      [[ "$kinds$rows" == *" $first "* ]] || why+="${why:+; }$first names no kind or row"
+      for tok in $head; do
+        [[ "$words" == *" $tok "* ]] || why+="${why:+; }$tok is no word of columns.yml"
+        [[ "$seen" != *" $tok "* ]] || why+="${why:+; }$tok twice"
+        seen+="$tok "
+      done
+      [[ "$kinds" != *" $first "* || "$first" == SOURCE || " $head " != *" SOURCE "* ]] ||
+        why+="${why:+; }a SOURCE column (the first is source/name)"
+      [[ -z "$why" ]] || printf '%s: %s: %s\n' "${where#"${d%/*}"/}" "$head" "$why"
+    done < <(find "$d/home" -type f -print0 | xargs -0 grep -IlE -- 'anfs_table ["]|--table ["]|^[A-Z_]+_TABLE=["]' 2>/dev/null |
+      xargs -I{} awk '{ l = l $0 } /\\$/ { sub(/\\$/, "", l); next }
+        l !~ /^[[:space:]]*#/ && (l ~ /anfs_table ["]/ || l ~ /--table ["]/ || l ~ /^[A-Z_]+_TABLE=["]/) { print FILENAME ":" FNR "\t" l }
+        { l = "" }' {})
+  done
 }
 
 # --- new ----------------------------------------------------------------------------------------
@@ -334,12 +398,30 @@ _tc_package() {
     _tc_row "$name" description ok "quoted, ${#desc} characters" "$id" ""
   fi
   _tc_onboard "$pkg" "$id"
+  _tc_columns "$pkg" "$id"
   local -a bats=()
   [[ ! -d "$pkg/tests" ]] || mapfile -t bats < <(find "$pkg/tests" -maxdepth 1 -name '*.bats' | sort)
   if [[ ${#bats[@]} -gt 0 ]]; then
     _tc_row "$name" tests ok "${#bats[@]} bats file$( (( ${#bats[@]} == 1 )) || echo s) in tests/" "$id" ""
   else
     _tc_row "$name" tests fail "no tests/*.bats" "$id" ""
+  fi
+}
+
+# The columns row: every list's headers are words of columns.yml (anfs_tool_columns)
+_tc_columns() {
+  local pkg="$1" id="$2" name="${1##*/}" vocab out
+  local -a bad=()
+  anfs_tool_columns_file; vocab="$REPLY"
+  if ! out=$(anfs_tool_columns "$vocab" "$pkg"); then
+    _tc_row "$name" columns fail "cannot read the vocabulary, $vocab" "$id" ""
+    return 0
+  fi
+  [[ -z "$out" ]] || mapfile -t bad <<< "$out"
+  if [[ ${#bad[@]} -gt 0 ]]; then
+    _tc_row "$name" columns fail "$(_tc_some "${bad[@]#*/home/}")" "$id" ""
+  else
+    _tc_row "$name" columns ok "every list's headers are words of columns.yml" "$id" ""
   fi
 }
 

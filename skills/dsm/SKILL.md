@@ -17,8 +17,8 @@ explains the ideas; every command has `--help`.
 
 ## Reading
 
-- `dsm list [--unit u] [--state s] [--kind k] [--needs person] [--up]`: the items (`ID KIND STATE
-  PROGRESS UNIT TITLE`); `--up` adds the stores above this one (its parent spaces' docs).
+- `dsm list [--unit u] [--state s] [--kind k] [--needs person] [--up]`: the items (`ITEM KIND
+  STATE PROGRESS UNIT TITLE`); `--up` adds the stores above this one (its parent spaces' docs).
 - `dsm show <id|unit|path>`: one record, its progress from git, its documents, what it names and
   what names it. An id with another store's prefix is read from that store.
 - `dsm next`: what can start now (ready, and nothing open in its `after:`). Take work from here,

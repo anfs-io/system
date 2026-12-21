@@ -35,7 +35,7 @@ ppm install core/rsm
 | `rsm facts <entry> [--since] [--until]` | The facts of the entry's window, gathered with no AI: claims, evidence, findings, scores (`--json`: what the narrative is given) |
 | `rsm run <entry>... [-n] [-f] [--commit] [--notify]` | Write the reports: `reports/<YYYY-MM-DD>THHMM-<entry>.md` in the store |
 | `rsm check <file>` | Check a report's narrative against its window's facts, gathered again: `CHECK DETAIL` |
-| `rsm history [entry]` | The reports written in the store: `REPORT ENTRY END FINDINGS COVERAGE` |
+| `rsm history [entry]` | The reports written in the store: `DOCUMENT ENTRY END FINDINGS COVERAGE` (DOCUMENT: the written report) |
 | `rsm config list \| set NAME=value` | rsm's settings |
 
 The store is `--store`'s (a label: `dsm store list`), `--space`'s or `--repo`'s, else the current

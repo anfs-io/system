@@ -123,7 +123,7 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join(
   [ "$(jf "$output" '[.[] | .id + ":" + ((.depth // "-") | tostring) + ":" + (.root | tostring)] | join(" ")')" = \
     "alp-a1a1:0:false alp-a2a2:1:true alp-a3a3:2:false alp-a0a0:-:false alp-a6a6:-:false" ]
   run dsm graph alp-a2a2 --repo alpha/docs
-  [[ "${lines[0]}" =~ ^0[[:space:]]+alp-a1a1[[:space:]]+ready[[:space:]]+3 ]]
+  [[ "${lines[0]}" =~ ^alp-a1a1[[:space:]]+0[[:space:]]+ready[[:space:]]+3 ]]
   # a unit's: its open items with an edge, by depth then unblocks (the list flag chooses it)
   run dsm graph --unit core --repo alpha/docs --json
   [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a1a1 alp-a2a2 alp-a4a4 alp-a3a3" ]

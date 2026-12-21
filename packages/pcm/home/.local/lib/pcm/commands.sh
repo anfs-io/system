@@ -77,15 +77,15 @@ Run the service's unbind hook for that consumer, with the
 same settings; a service that is not running is not started (what
 it bound is left in place, exit 1)" \
   --opt "--as NAME: PCM_DEPENDENT, who it was for (default: external)" --arg "service" --arg "[setting...]"
-cli_cmd ps "Running containers: NAME STATUS SERVICE IMAGE PORTS FROM
+cli_cmd ps "Running containers: CONTAINER STATUS SERVICE IMAGE PORTS FROM
 
-Running containers, a row each: NAME (the service's) STATUS (podman's)
+Running containers, a row each: CONTAINER (the service's) STATUS (podman's)
 SERVICE (the compose service; a one-off's own name, which logs -s takes)
 IMAGE PORTS FROM (as pcm list's). A project's are <project>/<service>; in a
 project only its own, -a every one. Every definition, running or not, is
 pcm list; podman's own view is podman ps --filter label=io.pcm.id" \
   --opt "-a --all: Every container, in a project too" \
-  --table "NAME:name STATUS:status SERVICE:service IMAGE:image PORTS:ports[] FROM:from :container :oneoff"
+  --table "CONTAINER:name STATUS:status SERVICE:service IMAGE:image PORTS:ports[] FROM:from :container :oneoff"
 cli_cmd exec "Run a command in a running service's container
 
 Run a command in a running service's container: <service> -- <cmd>..." --passthrough \
@@ -117,11 +117,11 @@ with -- <cmd>... it is exec" --passthrough \
   --opt "-u --user USER: As that user" --opt "-s --service NAME: In that compose service" \
   --arg "service" --arg "[cmd...]"
 cli_group snapshot "Saved copies of a service: its containers' images and its data"
-cli_cmd "snapshot list" "A service's snapshots: NAME STATUS (active)
+cli_cmd "snapshot list" "A service's snapshots: SNAPSHOT STATUS (active)
 
-A service's snapshots: NAME STATUS. active is the one it runs from,
+A service's snapshots: SNAPSHOT STATUS. active is the one it runs from,
 until a plain pcm reset <service>" --alias ls --arg "service" \
-  --table "NAME:name STATUS:status" --read
+  --table "SNAPSHOT:name STATUS:status" --read
 cli_cmd "snapshot create" "Save the service as it is
 
 Save the service as it is: containers committed to images, its data
