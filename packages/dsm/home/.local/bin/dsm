@@ -463,7 +463,8 @@ from the responses (notices/<id>.qa.yml) and the items whose refs: name it
 it. --json: list's keys, plus statuses (space, role, status, question,
 response, items), questions, uptake, file, register, register_repo." \
   --arg "id" "${_DSM_ASKER_OPTS[@]}" \
-  --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)" --read --result records
+  --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)" --read --detail-json records \
+  --detail "id:Name title state published register audience[] comment_by expires supersedes superseded_by[] document withdrawn url:URL you summary raci[]:RACI named_by[]:Named_by"
 cli_cmd "notice respond" "Respond to a notice as a Responsible or Consulted space
 
 Acknowledges it (--ack no takes that back) with --comment, a comment (- takes

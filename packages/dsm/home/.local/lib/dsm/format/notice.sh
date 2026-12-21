@@ -560,29 +560,48 @@ _nt_cmd_show() {
     '. + {register: $reg, register_repo: $repo, file: ($src + .path)}' <<< "$NT_ROW")
   if [[ "${CLI_OPT[url]:-false}" == true ]]; then _fmt_url_only "$(jq -r '.url // ""' <<< "$row")"; return 0; fi
   if anfs_json_on; then printf '%s\n' "$row"; return 0; fi
-  jq -r '
-    def d: if . == null or . == "" then "-" else tostring end;
-    "\(.id)  \(.title)",
-    "State:      \(.state)\(if .written != .state then " (written \(.written))" else "" end)",
-    "Published:  \(.published_at | d) by \(.publisher)\(if .published_by then " (\(.published_by))" else "" end)",
-    "Register:   \(.register) (\(.register_repo))",
-    "Audience:   \(.audience | join(", "))",
-    (if .comment_by then "Comment by: \(.comment_by)\(if .comment_open then " (open)" else "" end)" else empty end),
-    (if .expires then "Expires:    \(.expires)" else empty end),
-    (if .supersedes then "Supersedes: \(.supersedes)" else empty end),
-    (if (.superseded_by | length) > 0 then "Superseded by: \(.superseded_by | join(", "))" else empty end),
-    (if .document then "Document:   \(.document)" else empty end),
-    (if .withdrawn then "Withdrawn:  \(.withdrawn.at | d) by \(.withdrawn.space // .withdrawn.by | d)\(if .withdrawn.reason then ": \(.withdrawn.reason)" else "" end)" else empty end),
-    (if .url then "URL:        \(.url)" else empty end),
-    "You:        \(.asker)\(if .role then ", \(.role)" else "" end)\(if .status then ", \(.status)" else "" end)\(if .visible then "" else " (not addressed to you)" end)",
-    "",
-    (.summary | rtrimstr("\n")),
-    "",
-    "RACI:",
-    (.statuses[] | "  - \(.role)  \(.space)\(if .status then "  \(.status)" else "" end)"
-       + (if .response.note then "  \"\(.response.note | gsub("\n"; " ") | .[0:80])\"" else "" end)
-       + (if (.items | length) > 0 then "  (\([.items[] | "\(.id) \(.state)"] | join(", ")))" else "" end)),
-    (if (.uptake | length) > 0 then "", "Named by:", (.uptake[] | "  - \(.id)  (\(.store), \(.via): \(.title // "" | gsub("\n"; " ")))") else empty end)' <<< "$row"
+  # the text through lib/anfs/detail.sh (--detail-json records: --json is the row above)
+  local -a f=() l=()
+  _nt_q() { jq -r "$1" <<< "$row"; }
+  mapfile -d '' -t f < <(jq -j '
+    def s: if . == null then "" else tostring end;
+    [.id, .title, .state,
+     (if .written != .state then "written \(.written)" else "" end),
+     (if .published_at then "\(.published_at) by \(.publisher)" else "by \(.publisher)" end),
+     (.published_by | s), .register, .register_repo,
+     (.comment_by | s), (if .comment_open then "open" else "" end), (.expires | s), (.supersedes | s),
+     (.document | s),
+     (if .withdrawn then "\(.withdrawn.at // "-") by \(.withdrawn.space // .withdrawn.by // "-")" else "" end),
+     (.withdrawn.reason // "" | s), (.url | s), .asker,
+     ([.role, .status, (if .visible then empty else "not addressed to you" end)] | map(select(. != null and . != "")) | join(", ")),
+     (.summary // "" | rtrimstr("\n"))] | map(s + "\u0000") | join("")' <<< "$row")
+  anfs_field id "${f[0]}"
+  anfs_field title "${f[1]}"
+  anfs_field state "${f[2]}" "${f[3]}"
+  anfs_field published "${f[4]}" "${f[5]}"
+  anfs_field register "${f[6]}" "${f[7]}"
+  mapfile -t l < <(_nt_q '.audience[]?')
+  anfs_items --header audience ${l[@]+"${l[@]}"}
+  anfs_field comment_by "${f[8]}" "${f[9]}"
+  anfs_field expires "${f[10]}"
+  anfs_field supersedes "${f[11]}"
+  mapfile -t l < <(_nt_q '.superseded_by[]?')
+  anfs_items --header superseded_by ${l[@]+"${l[@]}"}
+  anfs_field document "${f[12]}"
+  anfs_field withdrawn "${f[13]}" "${f[14]}"
+  anfs_field url "${f[15]}"
+  anfs_field you "${f[16]}" "${f[17]}"
+  anfs_block summary "${f[18]}"
+  # each addressed space: its role, its status, the response's comment, the items acting on it
+  while IFS=$'\t' read -r -d '' s n; do
+    anfs_entry raci "$s" "$n"
+  done < <(jq -j '.statuses[] | "\(.role)  \(.space)\(if .status then "  \(.status)" else "" end)"
+      + (if .response.note then "  \"\(.response.note | gsub("\n"; " ") | .[0:80])\"" else "" end)
+      + "\t" + ([.items[]? | "\(.id) \(.state)"] | join(", ")) + "\u0000"' <<< "$row")
+  while IFS=$'\t' read -r -d '' s n; do
+    anfs_entry named_by "$s" "$n"
+  done < <(jq -j '.uptake[]? | "\(.id)\t\(.store), \(.via): \(.title // "" | gsub("\n"; " "))\u0000"' <<< "$row")
+  anfs_detail
   s=$(jq -r '.owed' <<< "$row")
   [[ "$s" != true ]] || anfs_next "dsm notice respond $id --space $NT_AS [--comment TEXT]"
 }
