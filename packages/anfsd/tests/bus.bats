@@ -563,41 +563,36 @@ n2" ]
   [ "${lines[9]}" = "post-merge core	failed	failed at 0123456 (2026-10-24T13:00:00Z): 858 passed, 1 failed, 61 files, 8 at a time, 99s; report r-20261024-3 (noted)" ]
 }
 
-@test "status: the link (remote-agents/03): a hub's row per leaf (up, lag, last seen; down soft; no password a fail); a leaf's; none alone" {
+@test "status: the links (remote-agents/03, anfs-u8krt): a hub's row per device (up, lag, last seen; down soft; not sourced a fail); one per hub joined; none alone" {
   installed
   nats_up
   # alone: no row
   printf 'ANFS_NATS_ROLE=alone\n' > "$NS/link.env"
   ANFS_SERVICE_OS=macos bus status
   [[ "$output" != *link* ]]
-  # a hub of mbp2 (up), air (down), old (not sourced yet), nopw (no password)
-  printf 'ANFS_NATS_ROLE=hub\nANFS_NATS_DOMAIN=mini\nANFS_NATS_SOURCES=mbp2 air old nopw\nANFS_NATS_NO_PASSWORD=nopw\n' > "$NS/link.env"
+  # a hub of mbp2 (up), air (down), old (not sourced yet)
+  printf 'ANFS_NATS_ROLE=hub\nANFS_NATS_DOMAIN=mini\nANFS_NATS_SOURCES=mbp2 air old\n' > "$NS/link.env"
   echo '{"leafnodes":1,"leafs":[{"name":"anfs-mbp2","account":"$G","rtt":"2ms"}]}' > "$STUB/http/leafz"
-  yq -p json -o json -i '.account_details[0].stream_detail[0].sources = [
-      {"name":"ANFS","external":{"api":"$JS.mbp2.API"},"lag":0,"active":4000000000},
-      {"name":"ANFS","external":{"api":"$JS.air.API"},"lag":3,"active":7200000000000}]' "$STUB/http/jsz"
+  # each device's source is its staging stream's (anfsd's ANFS_SRC_<device>, sourced by ANFS)
+  yq -p json -o json -i '.account_details[0].stream_detail += [
+      {"name":"ANFS_SRC_mbp2","config":{},"sources":[{"name":"ANFS","external":{"api":"$JS.mbp2.API"},"lag":0,"active":4000000000}]},
+      {"name":"ANFS_SRC_air","config":{},"sources":[{"name":"ANFS","external":{"api":"$JS.air.API"},"lag":3,"active":7200000000000}]}]' "$STUB/http/jsz"
   ANFS_SERVICE_OS=macos bus status
-  [[ "$output" == *$'link mbp2\tok\tup: a leaf of this hub, its ANFS sourced, 0 behind; last seen 4s ago'* ]] || { echo "$output"; false; }
+  [[ "$output" == *$'link mbp2\tok\tup: a device of this hub, its ANFS sourced, 0 behind; last seen 4s ago'* ]] || { echo "$output"; false; }
   [[ "$output" == *$'link air\tdown\tnot connected (asleep, or off the tailnet); last seen 2h ago: its events wait on it'* ]]
   [[ "$output" == *$'link old\tfail\tdown, and ANFS does not source it'* ]]
-  [[ "$output" == *$'link nopw\tfail\tno password: make the secret ANFS_NATS_LEAF_NOPW (vsm secret add ANFS_NATS_LEAF_NOPW)'* ]]
-  # a leaf: up, then down with when it was last seen up
-  printf 'ANFS_NATS_ROLE=leaf\nANFS_NATS_DOMAIN=mbp2\nANFS_NATS_HUB_DOMAIN=mini\nANFS_NATS_HUB_URL=nats-leaf://mini:7422\n' > "$NS/link.env"
+  [[ "$output" != *password* ]]
+  # a device joined to mini and lab: mini up, lab down with when it was last seen up
+  printf 'ANFS_NATS_ROLE=leaf\nANFS_NATS_DOMAIN=mbp2\nANFS_NATS_HUB_DOMAIN=mini\nANFS_NATS_HUB_URL=nats-leaf://mini:7422\nANFS_NATS_HUBS=mini=aaaaaaaaa1,bbbbbbbbb2 lab=ccccccccc3\n' > "$NS/link.env"
+  echo '{"leafnodes":2,"leafs":[{"name":"anfs-mini","account":"$G"},{"name":"anfs-lab","account":"$G"}]}' > "$STUB/http/leafz"
+  ANFS_SERVICE_OS=macos bus status
+  [[ "$output" == *$'link mini\tok\tup: joined to mini for aaaaaaaaa1,bbbbbbbbb2; this host\'s ANFS is sourced there'* ]] || { echo "$output"; false; }
+  [[ "$output" == *$'link lab\tok\tup: joined to lab for ccccccccc3'* ]]
+  seen=$(cat "$NS/link.seen.lab")
   echo '{"leafnodes":1,"leafs":[{"name":"anfs-mini","account":"$G"}]}' > "$STUB/http/leafz"
   ANFS_SERVICE_OS=macos bus status
-  [[ "$output" == *$'link\tok\tup: a leaf of mini (nats-leaf://mini:7422); this host\'s ANFS is sourced there'* ]] || { echo "$output"; false; }
-  seen=$(cat "$NS/link.seen")
-  echo '{"leafnodes":0,"leafs":[]}' > "$STUB/http/leafz"
-  ANFS_SERVICE_OS=macos bus status
-  [[ "$output" == *$'link\tdown\tnot connected to mini (nats-leaf://mini:7422: off, asleep, or the secret wrong: anfs bus logs nats); last seen '"$seen"'; events wait here'* ]]
-  printf 'ANFS_NATS_ROLE=leaf\nANFS_NATS_DOMAIN=mbp2\nANFS_NATS_HUB_DOMAIN=mini\nANFS_NATS_NO_PASSWORD=mbp2\n' > "$NS/link.env"
-  ANFS_SERVICE_OS=macos bus status
-  [[ "$output" == *$'link\tfail\tnot joined to mini: no password (make the secret ANFS_NATS_LEAF_MBP2'* ]]
-  # a secret fnox could not read (anfs-x8pq): unlock, never make it again
-  printf 'ANFS_NATS_ROLE=leaf\nANFS_NATS_DOMAIN=mbp2\nANFS_NATS_HUB_DOMAIN=mini\nANFS_NATS_UNREAD=mbp2\n' > "$NS/link.env"
-  ANFS_SERVICE_OS=macos bus status
-  [[ "$output" == *$'link\tfail\tnot joined to mini: could not read the secret ANFS_NATS_LEAF_MBP2 (1Password locked, or Touch ID not approved?): unlock, then anfs bus restart nats'* ]] || { echo "$output"; false; }
-  [[ "$output" != *"vsm secret add"* ]]
+  [[ "$output" == *$'link lab\tdown\tnot connected to lab (off, asleep, or the join not approved yet: anfs bus logs nats); last seen '"$seen"'; events wait here'* ]] || { echo "$output"; false; }
+  [[ "$output" == *$'link mini\tok'* ]]
 }
 
 # anfs bus notify-test: a notify.test event in the host scope's log (the shipper's to take), then
@@ -646,7 +641,7 @@ n2" ]
   [[ "$stderr" == *"anfsd is not running"* ]]
 }
 
-@test "reload nats: server.conf rendered, NATS told by SIGHUP; anfsd restarted only when link.env changed; a leaf listener's change restarts NATS" {
+@test "reload nats: server.conf rendered, NATS told by SIGHUP; anfsd restarted only when link.env changed; a leaf listener's or the feature flags' change restarts NATS" {
   installed linux
   mkdir -p "$STUB/systemd"
   printf 'ActiveState=active\nMainPID=4242\n' > "$STUB/systemd/anfs-nats.service"
@@ -667,8 +662,19 @@ n2" ]
   : > "$STUB/svc.log"
   ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
-  [[ "$output$stderr" == *"nats: restarted (its leaf listener changed)"* ]]
+  [[ "$output$stderr" == *"nats: restarted (its leaf listener or feature flags changed)"* ]]
   ! grep -q 'kill -s HUP anfs-nats.service' "$STUB/svc.log"
+  # a hub's first device: js_api_reply_v2 on (dvm's joins, a stand-in dvm), NATS restarts again
+  cat > "$T/dvm" <<'DVM'
+#!/bin/sh
+echo '{"leaves":[{"device":"air","key":"UAIR","spaces":["aaaaaaaaa1"]}],"hubs":[],"seed":""}'
+DVM
+  chmod +x "$T/dvm"
+  : > "$STUB/svc.log"
+  ANFS_BUS_DVM="$T/dvm" ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
+  grep -q 'js_api_reply_v2: true' "$NS/server.conf"
+  [[ "$output$stderr" == *"nats: restarted (its leaf listener or feature flags changed)"* ]]
   bus reload sideways
   [ "$status" -eq 64 ]
 }

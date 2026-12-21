@@ -120,28 +120,16 @@ packages/anfs/tests/work.bats:tsm anfs-6g8un # tests: a harness or stack name as
 packages/anfs/tests/work.bats:ventoy anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfsd/home/.config/anfsd/anfsd.env:claude anfs-6g8un # code or its comments
 packages/anfsd/home/.local/bin/anfs-agents:claude anfs-6g8un # code or its comments
-packages/anfsd/home/.local/bin/anfs-bus:1password anfs-6g8un # code or its comments
 packages/anfsd/home/.local/bin/anfs-bus:antigravity anfs-6g8un # code or its comments
-packages/anfsd/home/.local/bin/anfs-bus:vsm anfs-6g8un # code or its comments
 packages/anfsd/tests/agents.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfsd/tests/agents.bats:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/anfsd/tests/bus.bats:1password anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfsd/tests/bus.bats:antigravity anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfsd/tests/bus.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/anfsd/tests/bus.bats:fnox anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfsd/tests/bus.bats:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfsd/tests/bus.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/anfsd/tests/bus.bats:vsm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfsd/tests/inbox.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/nats/home/.config/nats/nats.env:fnox anfs-6g8un # code or its comments
-packages/nats/home/.config/nats/nats.env:vsm anfs-6g8un # code or its comments
-packages/nats/home/.local/lib/anfs.d/nats/bus.sh:1password anfs-6g8un # code or its comments
 packages/nats/home/.local/lib/anfs.d/nats/bus.sh:chorus anfs-6g8un # code or its comments
-packages/nats/home/.local/lib/anfs.d/nats/bus.sh:fnox anfs-6g8un # code or its comments
-packages/nats/home/.local/lib/anfs.d/nats/bus.sh:vsm anfs-6g8un # code or its comments
-packages/nats/tests/nats.bats:1password anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/nats/tests/nats.bats:fnox anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/nats/tests/nats.bats:vsm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/pcm/home/.local/lib/pcm/edges.sh:1password anfs-6g8un # code or its comments
 packages/pcm/home/.local/lib/pcm/edges.sh:fnox anfs-6g8un # code or its comments
 packages/pcm/home/.local/lib/pcm/edges/cloudflare-tunnel:1password anfs-6g8un # code or its comments

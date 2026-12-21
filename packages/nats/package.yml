@@ -1,4 +1,4 @@
-version: 0.50.0
+version: 0.51.0-dev.1
 author: rjayroach
 description: NATS with JetStream, the anfs bus that anfsd publishes the event log to
 # NATS with JetStream, the anfs bus: nats-server and the nats CLI, pinned release binaries

@@ -20,38 +20,30 @@
 #   anfsd    ~/.local/share/anfsd/<version>/anfsd (the pinned release, linked from ~/.local/bin),
 #            or ANFSD_BIN (anfsd.local.env: one built from source); ~/.local/state/anfsd/
 #            (cursors.json, anfsd.pid, anfsd.log on macOS).
-#   LINK     several hosts, one bus (remote-agents/03; the event spec 0.50.0, "Several hosts"):
-#            alone (the default), a hub (ANFS_NATS_HUB=true: a leaf node listener on
-#            ANFS_NATS_LEAF_LISTEN:ANFS_NATS_LEAF_PORT only, never a wildcard address; a NATS
-#            user per host in ANFS_NATS_LEAVES) or a leaf (ANFS_NATS_LEAF_URL=nats-leaf://<hub>:7422,
-#            as this host's user). Each host's NATS is its own JetStream domain, named after the
-#            host (anfs_events_host: ANFS_HOST, else the short host name), its server
-#            anfs-<host>; nothing on anfs.> crosses the link by itself (the leaf's remote denies
-#            it both ways; a leaf's user on the hub has a password and no permissions, which
-#            nats-server's leafnode authorization does not take): the hub's ANFS sources each leaf's
-#            (anfsd, from link.env), a leaf's anfsd records the hub's. A leaf host's password is
-#            the secret ANFS_NATS_LEAF_<HOST> (upper case, - as _), the same on the hub and the
-#            leaf: the environment, else fnox get (vsm makes the item and the line in your
-#            secrets.toml); never a file in a repo, never printed. It is written into
-#            server.conf (0600, STATE). link.env (0600) says what anfsd and anfs bus need:
-#            ANFS_NATS_ROLE, ANFS_NATS_HOST (this host's name, any role: anfsd's host when its
-#            environment has no ANFS_HOST), ANFS_NATS_DOMAIN, ANFS_NATS_SOURCES (hub), ANFS_NATS_HUB_DOMAIN and
-#            ANFS_NATS_HUB_URL (leaf), ANFS_NATS_NO_PASSWORD (the hosts whose secret was not found),
-#            ANFS_NATS_UNREAD (those whose secret fnox could not read: locked, not approved).
+#   LINK     several hosts, one bus (remote-agents/03; the event spec 0.50.0, "Several hosts";
+#            core/dvm's joins, anfs-u8krt): alone (the default), a hub (ANFS_NATS_HUB=true: a
+#            leaf node listener on ANFS_NATS_LEAF_LISTEN:ANFS_NATS_LEAF_PORT only, never a
+#            wildcard address) or a leaf (a device with an active join: dvm's). Each host's NATS
+#            is its own JetStream domain, named after the host (anfs_events_host: ANFS_HOST, else
+#            the short host name), its server anfs-<host>; nothing on anfs.> crosses the link by
+#            itself (the device's remote denies it both ways): the hub's ANFS sources each
+#            device's, filtered to its join's spaces; a device's anfsd records the hub's, by
+#            space. A host reaches a hub only through an approved join with its own key: no
+#            shared password, no other leaf user. link.env (0600) says what anfsd and anfs bus
+#            need: ANFS_NATS_ROLE, ANFS_NATS_HOST (this host's name, any role: anfsd's host when
+#            its environment has no ANFS_HOST), ANFS_NATS_DOMAIN, ANFS_NATS_SOURCES and
+#            ANFS_NATS_SOURCE_SPACES (hub: the devices sourced, and each one's spaces),
+#            ANFS_NATS_HUB_DOMAIN and ANFS_NATS_HUB_URL (a leaf: its first joined hub),
+#            ANFS_NATS_HUBS (the hubs joined and their spaces, recorded by space).
 #   JOINS    a device's joins (core/dvm: devices/<name>/device.yml, a join names a hub and the spaces
-#            shared through it), the active ones, from `dvm __bus` (ANFS_NATS_JOINS=off: none, the
-#            config is what it was before them). On their hub, each device is an nkey user that
-#            only a leaf connection may use, its permissions the join's spaces (anfs.<id>.> both
-#            ways), its recorder's consumers on the hub's ANFS (one per space, by name and filter),
-#            the hub's sourcing of its stream and its own inboxes (_INBOX.<device>.>); nothing else
-#            passes. The leafnode authorization takes no nkey (nats-server 2.15), so with a device
-#            the leaves authenticate against the server's users: the local ones allowed STANDARD
-#            connections only, the leaves LEAFNODE only, a password leaf of ANFS_NATS_LEAVES kept
-#            as it was (every permission) until it leaves that list. On the device, a remote per
-#            joined hub signed with its key (its private half, dvm's, read into server.conf),
-#            the hub's password remote left out once its join is active. link.env says them to
-#            anfsd: ANFS_NATS_SOURCE_SPACES (hub: a device's spaces sourced), ANFS_NATS_HUBS
-#            (the hubs joined and their spaces, recorded by space).
+#            shared through it), the active ones, from `dvm __bus`. On their hub, each device is an
+#            nkey user that only a leaf connection may use (the leafnode authorization takes no
+#            nkey in nats-server 2.15, so the leaves authenticate against the server's users, the
+#            local ones allowed STANDARD connections only). Its permissions are allow lists, all
+#            named after its spaces or itself (anfs_bus_device_perms), so it can neither publish
+#            into another device's or the hub's deliveries nor read a space it was not given. On
+#            the device, a remote per joined hub signed with its key (its private half, dvm's,
+#            read into server.conf).
 #   units    io.anfs.nats / anfs-nats.service; io.anfs.anfsd / anfsd.service (after NATS,
 #            KillMode=process). lib/anfs/service.sh writes, loads and asks them.
 #
@@ -62,14 +54,13 @@ ANFS_BUS_NATS_USERS="anfsd admin reader"
 # A leaf's recorder's consumer on a hub it joined, for one space (anfsd's recorder.SpaceConsumer)
 anfs_bus_space_consumer() { REPLY="anfsd-recorder-$1-$2"; }
 
-# The active joins (dvm __bus, when dvm is installed and ANFS_NATS_JOINS is not off) into
+# The active joins (dvm __bus, when dvm is installed) into
 # ANFS_BUS_DEVICES (this host the hub: "<device>|<key>|<space ids, csv>" each), ANFS_BUS_JOINED
 # (this host the device: "<hub>|<space ids, csv>" each) and ANFS_BUS_SEED (its key's private
 # half's path). dvm's warnings pass through; dvm failing is a warning and no joins
 anfs_bus_joins() {
   local dvm="${ANFS_BUS_DVM:-$ANFS_BIN_DIR/dvm}" json
   ANFS_BUS_DEVICES=() ANFS_BUS_JOINED=() ANFS_BUS_SEED=""
-  [[ "${ANFS_NATS_JOINS:-on}" != off ]] || return 0
   [[ -x "$dvm" ]] || return 0
   json=$(ANFS_LOG=off "$dvm" __bus </dev/null) || { echo "anfs: dvm __bus failed: no device joins rendered" >&2; return 0; }
   mapfile -t ANFS_BUS_DEVICES < <(yq -p json -r '.leaves[] | [.device, .key, (.spaces | join(","))] | join("|")' <<< "$json" | grep -v '^$')
@@ -77,39 +68,67 @@ anfs_bus_joins() {
   ANFS_BUS_SEED=$(yq -p json -r '.seed // ""' <<< "$json")
 }
 
-# A joined hub's leaf URL, into REPLY: ANFS_NATS_JOIN_URLS's (<hub>=<url> ...), else the legacy
-# leaf URL when it is that hub's, else nats-leaf://<hub>:7422 (its tailnet name)
+# A joined hub's leaf URL, into REPLY: ANFS_NATS_JOIN_URLS's (<hub>=<url> ...), else
+# nats-leaf://<hub>:7422 (its tailnet name)
 _anfs_bus_join_url() {
   local w
   for w in ${ANFS_NATS_JOIN_URLS:-}; do
     [[ "${w%%=*}" != "$1" ]] || { REPLY="${w#*=}"; return 0; }
   done
-  if [[ -n "$ANFS_BUS_HUB_URL" && "$ANFS_BUS_HUB_NAME" == "$1" ]]; then REPLY="$ANFS_BUS_HUB_URL"; return 0; fi
   REPLY="nats-leaf://$1:7422"
 }
 
-# A device's user on this hub (anfs_bus_joins' "<device>|<key>|<ids>"), its config text into REPLY
-_anfs_bus_device_user() {
-  local d key ids id c pubs="" subs=""
+# A device's permissions on this hub (anfs_bus_joins' "<device>|<key>|<ids>"; anfs-u8krt's
+# proposal 8), allow lists only, every subject named after one of its spaces or itself:
+#   publish    per space: its recorder's consumer on this hub's ANFS, by name and filter
+#              (anfs_bus_space_consumer: create, fetch, info) and that consumer's acks
+#              ($JS.ACK.ANFS.<consumer>.>); the replies to this hub's API requests of its stream
+#              ($JSC.R.<device>.>: the hub's js_api_reply_v2 names them by the device's domain)
+#              and its source's deliveries and heartbeats ($JS.S.<device>.>: anfsd stages a
+#              device's stream under that deliver prefix, ANFS_SRC_<device>, and ANFS takes only
+#              its spaces from there)
+#   subscribe  this hub's requests of its stream ($JS.<device>.API.>: the hub trusts itself
+#              towards the device); the flow-control replies to its source's consumer
+#              ($JS.FC.ANFS.JS_SRC_*.*, and the v2 form $JS.FC.<device>.>: empty messages; the v1
+#              form names no device); its own inboxes (_INBOX.<device>.>)
+# Not its spaces' subjects (anfs.<id>.>): its events reach the hub by the sourcing, and a leaf may
+# say another subject for a message than the one checked (a $JS.ACK reply's @<subject>), which
+# would write into ANFS a space it was not given. Nothing else: no $JS.API or $JS.<hub>.API but
+# its consumers', no other inbox, delivery or reply. NATS checks no permission on $JS.ACK.> from
+# a leaf (proposal 12). Into ANFS_BUS_PUB and ANFS_BUS_SUB (bash arrays of subjects)
+anfs_bus_device_perms() {
+  local d key ids id c
   IFS='|' read -r d key ids <<< "$1"
   local -a sp=()
   IFS=',' read -ra sp <<< "$ids"
+  ANFS_BUS_PUB=() ANFS_BUS_SUB=()
   for id in "${sp[@]}"; do
     anfs_bus_space_consumer "$d" "$id"; c="$REPLY"
-    pubs+="
-          \"anfs.$id.>\", \"\$JS.$ANFS_BUS_HOST.API.CONSUMER.CREATE.ANFS.$c.anfs.$id.>\",
-          \"\$JS.$ANFS_BUS_HOST.API.CONSUMER.MSG.NEXT.ANFS.$c\", \"\$JS.$ANFS_BUS_HOST.API.CONSUMER.INFO.ANFS.$c\",
-          \"\$JS.ACK.ANFS.$c.>\","
-    subs+="\"anfs.$id.>\", "
+    ANFS_BUS_PUB+=("\$JS.$ANFS_BUS_HOST.API.CONSUMER.CREATE.ANFS.$c.anfs.$id.>"
+      "\$JS.$ANFS_BUS_HOST.API.CONSUMER.MSG.NEXT.ANFS.$c" "\$JS.$ANFS_BUS_HOST.API.CONSUMER.INFO.ANFS.$c"
+      "\$JS.ACK.ANFS.$c.>")
   done
+  ANFS_BUS_PUB+=("\$JSC.R.$d.>" "\$JS.S.$d.>")
+  ANFS_BUS_SUB+=("\$JS.$d.API.>" "\$JS.FC.ANFS.JS_SRC_*.*" "\$JS.FC.$d.>" "_INBOX.$d.>")
+}
+
+# A device's user on this hub, its config text into REPLY
+_anfs_bus_device_user() {
+  local key s pubs="" subs=""
+  key=$(cut -d'|' -f2 <<< "$1")
+  anfs_bus_device_perms "$1"
+  for s in "${ANFS_BUS_PUB[@]}"; do pubs+="
+          \"$s\","; done
+  for s in "${ANFS_BUS_SUB[@]}"; do subs+="
+          \"$s\","; done
   REPLY="
     {
       nkey: \"$key\", allowed_connection_types: [\"LEAFNODE\"]
       permissions: {
-        publish: {allow: [$pubs
-          \"\$JSC.R.>\", \"\$JS.S.>\"
+        publish: {allow: [${pubs%,}
         ]}
-        subscribe: {allow: [$subs\"\$JS.$d.API.>\", \"\$JS.FC.>\", \"_INBOX.$d.>\"]}
+        subscribe: {allow: [${subs%,}
+        ]}
       }
     }"
 }
@@ -151,100 +170,33 @@ _anfs_bus_host() {
   anfs_events_host
 }
 
-# The name of a leaf host's password secret: ANFS_NATS_LEAF_<HOST>, upper case, - as _
-anfs_bus_secret_name() { local h="${1^^}"; REPLY="ANFS_NATS_LEAF_${h//-/_}"; }
-
-# A leaf host's password into REPLY: the variable of that name, else fnox get (when fnox is
-# here). 1 when neither has it (no fnox, fnox's not_found, or an empty value); 2 when fnox could
-# not read it (1Password locked, Touch ID not approved or timed out, a provider down: anfs-x8pq),
-# its first error line in ANFS_BUS_SECRET_ERR. Making the secret again would break the link (the
-# hub has the old one), so the two are told apart. Never printed, never on a command line but
-# fnox's own name
-anfs_bus_secret() {
-  anfs_bus_secret_name "$1"
-  local name="$REPLY" v="" err rc=0
-  REPLY="" ANFS_BUS_SECRET_ERR=""
-  if [[ -n "${!name:-}" ]]; then REPLY="${!name}"; return 0; fi
-  command -v fnox >/dev/null 2>&1 || return 1
-  err=$(mktemp "${TMPDIR:-/tmp}/anfs-fnox.XXXXXX") || return 2
-  v=$(fnox get "$name" 2>"$err") || rc=$?
-  if (( rc != 0 )); then
-    if grep -q -e 'secret::not_found' -e 'not found in profile' "$err"; then rc=1
-    else
-      ANFS_BUS_SECRET_ERR=$(grep -m1 -v '^[[:space:]]*$' "$err" | sed 's/^[[:space:]]*//' | cut -c1-200)
-      rc=2
-    fi
-    rm -f -- "$err"
-    return $rc
-  fi
-  rm -f -- "$err"
-  v="${v%$'\n'}"
-  [[ -n "$v" ]] || return 1
-  REPLY="$v"
-}
-
-# A password as a URL's userinfo: what is not unreserved, percent-encoded
-_anfs_bus_urlenc() {
-  local LC_ALL=C s="$1" out="" c i
-  for (( i = 0; i < ${#s}; i++ )); do
-    c="${s:i:1}"
-    if [[ "$c" == [A-Za-z0-9._~-] ]]; then out+="$c"; else printf -v c '%%%02X' "'$c"; out+="$c"; fi
-  done
-  REPLY="$out"
-}
-
-# The link's settings into ANFS_BUS_ROLE (alone, hub, leaf), ANFS_BUS_HOST, ANFS_BUS_LEAVES (the
-# hub's leaf hosts), ANFS_BUS_LEAF_ADDR (the hub's listener, host:port), ANFS_BUS_HUB_URL and
-# ANFS_BUS_HUB_NAME (a leaf's hub and its domain); 1 with ANFS_BUS_LINK_ERR when a setting is wrong
+# The link's settings into ANFS_BUS_ROLE (alone or hub: a leaf is a device with an active join,
+# anfs_bus_nats_conf's), ANFS_BUS_HOST, ANFS_BUS_LEAF_ADDR (the hub's listener, host:port); 1 with
+# ANFS_BUS_LINK_ERR when a setting is wrong
 anfs_bus_link() {
-  local hub="${ANFS_NATS_HUB:-false}" url="${ANFS_NATS_LEAF_URL:-}" listen="${ANFS_NATS_LEAF_LISTEN:-}"
-  local port="${ANFS_NATS_LEAF_PORT:-7422}" l h
-  ANFS_BUS_ROLE=alone ANFS_BUS_LEAVES=() ANFS_BUS_LEAF_ADDR="" ANFS_BUS_HUB_URL="" ANFS_BUS_HUB_NAME="" ANFS_BUS_LINK_ERR=""
+  local hub="${ANFS_NATS_HUB:-false}" listen="${ANFS_NATS_LEAF_LISTEN:-}" port="${ANFS_NATS_LEAF_PORT:-7422}"
+  ANFS_BUS_ROLE=alone ANFS_BUS_LEAF_ADDR="" ANFS_BUS_LINK_ERR=""
   _anfs_bus_host; ANFS_BUS_HOST="$REPLY"
   case "$hub" in
-    true|false) ;;
+    true) ;;
+    false) return 0 ;;
     *) ANFS_BUS_LINK_ERR="ANFS_NATS_HUB is true or false: $hub"; return 1 ;;
   esac
-  if [[ "$hub" == true && -n "$url" ]]; then
-    ANFS_BUS_LINK_ERR="ANFS_NATS_HUB=true and ANFS_NATS_LEAF_URL: a host is a hub or a leaf, not both"; return 1
-  fi
-  [[ "$hub" == true || -n "$url" ]] || return 0
   if [[ -z "$ANFS_BUS_HOST" ]]; then
     ANFS_BUS_LINK_ERR="this host has no name for the bus (set ANFS_HOST in ~/.config/anfs/anfs.local.env)"; return 1
   fi
-  if [[ "$hub" == true ]]; then
-    [[ "$port" =~ ^[0-9]+$ ]] && (( port > 0 && port < 65536 )) ||
-      { ANFS_BUS_LINK_ERR="ANFS_NATS_LEAF_PORT is a port: $port"; return 1; }
-    # an address of this host's, never every one: the tailnet's (tailscale ip -4) or its name
-    case "$listen" in
-      "") ANFS_BUS_LINK_ERR="ANFS_NATS_HUB=true needs ANFS_NATS_LEAF_LISTEN, the one address the leaf listener takes (the tailnet's: tailscale ip -4)"; return 1 ;;
-      0.0.0.0|::|"[::]"|"*"|0|::0)
-        ANFS_BUS_LINK_ERR="ANFS_NATS_LEAF_LISTEN=$listen listens on every address: name one (the tailnet's: tailscale ip -4)"; return 1 ;;
-    esac
-    [[ "$listen" =~ ^[A-Za-z0-9.:-]+$ || "$listen" =~ ^\[[0-9A-Fa-f:]+\]$ ]] ||
-      { ANFS_BUS_LINK_ERR="ANFS_NATS_LEAF_LISTEN is an address or a host name: $listen"; return 1; }
-    if [[ "$listen" == *:*:* && "$listen" != \[* ]]; then listen="[$listen]"; fi
-    for l in ${ANFS_NATS_LEAVES:-}; do
-      _anfs_ev_hostname "$l"; h="$REPLY"
-      if [[ -z "$h" || "$h" != "$l" || "$h" == "$ANFS_BUS_HOST" ]]; then
-        ANFS_BUS_LINK_ERR="ANFS_NATS_LEAVES: '$l' is not another host's name (a-z, 0-9, -; not this host, $ANFS_BUS_HOST)"; return 1
-      fi
-      [[ " ${ANFS_BUS_LEAVES[*]} " == *" $h "* ]] || ANFS_BUS_LEAVES+=("$h")
-    done
-    ANFS_BUS_ROLE=hub ANFS_BUS_LEAF_ADDR="$listen:$port"
-    return 0
-  fi
-  # a leaf: nats-leaf://<hub>[:port], no user or password in it (those are the secret's)
-  if [[ ! "$url" =~ ^nats-leaf://([A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(:([0-9]+))?/?$ ]]; then
-    ANFS_BUS_LINK_ERR="ANFS_NATS_LEAF_URL is nats-leaf://<hub's tailnet name>[:7422], with no user or password in it: $url"; return 1
-  fi
-  h="${BASH_REMATCH[1]}"
-  ANFS_BUS_HUB_URL="nats-leaf://$h:${BASH_REMATCH[3]:-7422}"
-  _anfs_ev_hostname "${ANFS_NATS_HUB_NAME:-$h}"; ANFS_BUS_HUB_NAME="$REPLY"
-  if [[ -z "$ANFS_BUS_HUB_NAME" || "$ANFS_BUS_HUB_NAME" =~ ^[0-9-]+$ || "$ANFS_BUS_HUB_NAME" == "$ANFS_BUS_HOST" ]]; then
-    ANFS_BUS_LINK_ERR="the hub's host name is not known from $url: set ANFS_NATS_HUB_NAME (its ANFS_HOST)"; return 1
-  fi
-  ANFS_BUS_ROLE=leaf
+  [[ "$port" =~ ^[0-9]+$ ]] && (( port > 0 && port < 65536 )) ||
+    { ANFS_BUS_LINK_ERR="ANFS_NATS_LEAF_PORT is a port: $port"; return 1; }
+  # an address of this host's, never every one: the tailnet's (tailscale ip -4) or its name
+  case "$listen" in
+    "") ANFS_BUS_LINK_ERR="ANFS_NATS_HUB=true needs ANFS_NATS_LEAF_LISTEN, the one address the leaf listener takes (the tailnet's: tailscale ip -4)"; return 1 ;;
+    0.0.0.0|::|"[::]"|"*"|0|::0)
+      ANFS_BUS_LINK_ERR="ANFS_NATS_LEAF_LISTEN=$listen listens on every address: name one (the tailnet's: tailscale ip -4)"; return 1 ;;
+  esac
+  [[ "$listen" =~ ^[A-Za-z0-9.:-]+$ || "$listen" =~ ^\[[0-9A-Fa-f:]+\]$ ]] ||
+    { ANFS_BUS_LINK_ERR="ANFS_NATS_LEAF_LISTEN is an address or a host name: $listen"; return 1; }
+  if [[ "$listen" == *:*:* && "$listen" != \[* ]]; then listen="[$listen]"; fi
+  ANFS_BUS_ROLE=hub ANFS_BUS_LEAF_ADDR="$listen:$port"
 }
 
 # The paths and settings of both (NATS_*_HOME, ANFSD_*_HOME; nats.env, anfsd.env), and the two
@@ -281,36 +233,31 @@ anfs_bus_nats_users() {
   done
 }
 
-# Render server.conf (0600), link.env (0600) and the port file from the settings; the users
-# must exist. A link with a wrong setting writes nothing (1, the reason on stderr); a leaf host's
-# password not found is a warning, that host left out (the hub: its user; a leaf: the remote)
+# Render server.conf (0600), link.env (0600) and the port file from the settings and the active
+# joins; the users must exist. A link with a wrong setting writes nothing (1, the reason on stderr)
 anfs_bus_nats_conf() {
   local f="$NATS_STATE_HOME/server.conf" tmp
   local -A pw=()
-  local u layers="" name="anfs" domain="" leafnodes="" nopw="" unread="" l rc
-  local leafusers="" devices="" remotes="" std="" srcspaces="" hubs="" j h ids legacy=true
+  local u layers="" name="anfs" domain="" leafnodes="" devices="" remotes="" std="" flags=""
+  local sources="" srcspaces="" hubs="" hubdomain="" huburl="" j l ids v
   anfs_bus_link || { echo "anfs: $ANFS_BUS_LINK_ERR" >&2; return 1; }
+  # the shared-password leaves are gone (anfs-u8krt): a host joins a hub only by dvm's join
+  for v in ANFS_NATS_LEAVES ANFS_NATS_LEAF_URL ANFS_NATS_HUB_NAME ANFS_NATS_JOINS; do
+    [[ -z "${!v:-}" ]] || echo "anfs: $v is no longer read (a host joins a hub with anfs device join, on its own key): take it out of nats.local.env" >&2
+  done
   anfs_bus_joins
   if [[ ${#ANFS_BUS_DEVICES[@]} -gt 0 && "$ANFS_BUS_ROLE" != hub ]]; then
     echo "anfs: dvm has active joins with this host as their hub (${ANFS_BUS_DEVICES[*]%%|*}), and ANFS_NATS_HUB is not true: no leaf listener for them" >&2
     ANFS_BUS_DEVICES=()
   fi
-  # a device joined to a hub is a leaf of it, whatever the settings say
+  if [[ ${#ANFS_BUS_JOINED[@]} -gt 0 && ! -s "$ANFS_BUS_SEED" ]]; then
+    echo "anfs: dvm's joins name hubs (${ANFS_BUS_JOINED[*]%%|*}), and this device has no bus key (dvm join makes it): not joined" >&2
+    ANFS_BUS_JOINED=()
+  fi
+  # a device joined to a hub is a leaf of it (or a hub that is also a leaf of another)
   if [[ ${#ANFS_BUS_JOINED[@]} -gt 0 && "$ANFS_BUS_ROLE" == alone ]]; then
     [[ -n "$ANFS_BUS_HOST" ]] || { echo "anfs: this host has no name for the bus (set ANFS_HOST in ~/.config/anfs/anfs.local.env)" >&2; return 1; }
     ANFS_BUS_ROLE=leaf
-  fi
-  if [[ ${#ANFS_BUS_JOINED[@]} -gt 0 ]]; then
-    if [[ ! -s "$ANFS_BUS_SEED" ]]; then
-      echo "anfs: dvm's joins name hubs (${ANFS_BUS_JOINED[*]%%|*}), and this device has no bus key (dvm join makes it): not joined" >&2
-      ANFS_BUS_JOINED=()
-    fi
-    for j in ${ANFS_BUS_JOINED[@]+"${ANFS_BUS_JOINED[@]}"}; do
-      h="${j%%|*}"
-      [[ "$h" != "$ANFS_BUS_HUB_NAME" ]] || legacy=false
-      [[ -n "$ANFS_BUS_HUB_NAME" ]] || ANFS_BUS_HUB_NAME="$h"
-      hubs+="${hubs:+ }$h=${j#*|}"
-    done
   fi
   if [[ "$ANFS_BUS_ROLE" != alone ]]; then
     name="anfs-$ANFS_BUS_HOST"
@@ -318,57 +265,26 @@ anfs_bus_nats_conf() {
   domain: $ANFS_BUS_HOST"
   fi
   if [[ "$ANFS_BUS_ROLE" == hub ]]; then
-    local users=""
-    for l in ${ANFS_BUS_LEAVES[@]+"${ANFS_BUS_LEAVES[@]}"}; do
-      rc=0
-      anfs_bus_secret "$l" || rc=$?
-      if (( rc == 2 )); then
-        anfs_bus_secret_name "$l"
-        echo "anfs: could not read the secret $REPLY for the leaf $l (1Password locked, or Touch ID not approved?${ANFS_BUS_SECRET_ERR:+ fnox: $ANFS_BUS_SECRET_ERR}): unlock, then anfs bus restart nats; it cannot join until then" >&2
-        unread+="${unread:+ }$l"
-        continue
-      elif (( rc != 0 )); then
-        anfs_bus_secret_name "$l"
-        echo "anfs: no password for the leaf $l (the secret $REPLY: vsm secret add $REPLY): it cannot join" >&2
-        nopw+="${nopw:+ }$l"
-        continue
-      fi
-      # user and password only: nats-server's leafnode authorization takes no permissions (a
-      # leaf's user is in the hub's account, as trusted as the host). anfs.> does not cross by
-      # itself: the leaf denies it both ways, the hub sources a leaf's stream through its domain
-      users+="
-      {user: \"$l\", password: $(_anfs_bus_q "$REPLY")}"
-      leafusers+="
-    {user: \"$l\", password: $(_anfs_bus_q "$REPLY"), allowed_connection_types: [\"LEAFNODE\"]}"
+    # the leaves authenticate against the server's users (the leafnode authorization takes no
+    # nkey): the devices LEAFNODE only, the local users STANDARD only, so a hub without devices
+    # takes no leaf at all
+    for j in ${ANFS_BUS_DEVICES[@]+"${ANFS_BUS_DEVICES[@]}"}; do
+      _anfs_bus_device_user "$j"; devices+="$REPLY"
+      l="${j%%|*}" ids="${j##*|}"
+      sources+="${sources:+ }$l"
+      srcspaces+="${srcspaces:+ }$l=$ids"
     done
-    if [[ ${#ANFS_BUS_DEVICES[@]} -eq 0 ]]; then
-      leafnodes="
-leafnodes {
-  listen: $(_anfs_bus_q "$ANFS_BUS_LEAF_ADDR")
-  authorization {
-    users: [$users
-    ]
-  }
-}"
-    else
-      # the devices' nkeys: the leaves authenticate against the server's users (the leafnode
-      # authorization takes none), a password leaf as it was, the local users STANDARD only
-      for j in "${ANFS_BUS_DEVICES[@]}"; do
-        _anfs_bus_device_user "$j"; devices+="$REPLY"
-        l="${j%%|*}" ids="${j##*|}"
-        srcspaces+="${srcspaces:+ }$l=$ids"
-        if [[ " ${ANFS_BUS_LEAVES[*]} " == *" $l "* ]]; then
-          echo "anfs: $l has an active join and is in ANFS_NATS_LEAVES: its shared password still has every permission; once its link is up on its key (anfs bus status), take it out of ANFS_NATS_LEAVES" >&2
-        else
-          ANFS_BUS_LEAVES+=("$l")
-        fi
-      done
-      std=", allowed_connection_types: [\"STANDARD\"]"
-      leafnodes="
+    std=", allowed_connection_types: [\"STANDARD\"]"
+    leafnodes="
 leafnodes {
   listen: $(_anfs_bus_q "$ANFS_BUS_LEAF_ADDR")
 }"
-    fi
+    # the replies to this hub's API requests of a device's stream name the device's domain
+    # ($JSC.R.<domain>.<account>.<stream>.<consumer>.<id>), so each device is allowed its own only
+    [[ -z "$devices" ]] || flags="
+feature_flags {
+  js_api_reply_v2: true
+}"
   fi
   # a device's remotes: one per joined hub, signed with its key (the private half, never printed)
   if [[ ${#ANFS_BUS_JOINED[@]} -gt 0 ]]; then
@@ -377,6 +293,8 @@ leafnodes {
     seed="${seed%%$'\n'*}"
     for j in "${ANFS_BUS_JOINED[@]}"; do
       _anfs_bus_join_url "${j%%|*}"
+      [[ -n "$hubdomain" ]] || { hubdomain="${j%%|*}" huburl="$REPLY"; }
+      hubs+="${hubs:+ }${j%%|*}=${j#*|}"
       remotes+="
     {
       url: $(_anfs_bus_q "$REPLY")
@@ -385,32 +303,6 @@ leafnodes {
       deny_exports: [\"anfs.>\"]
     }"
     done
-    [[ -n "$ANFS_BUS_HUB_URL" ]] || { _anfs_bus_join_url "${ANFS_BUS_JOINED[0]%%|*}"; ANFS_BUS_HUB_URL="$REPLY"; }
-  fi
-  if [[ "$ANFS_BUS_ROLE" == leaf ]] && ! $legacy; then
-    : # the hub's password remote is the join's now
-  elif [[ "$ANFS_BUS_ROLE" == leaf && -n "${ANFS_NATS_LEAF_URL:-}" ]]; then
-    rc=0
-    anfs_bus_secret "$ANFS_BUS_HOST" || rc=$?
-    if (( rc == 0 )); then
-      _anfs_bus_urlenc "$REPLY"
-      remotes="
-    {
-      url: $(_anfs_bus_q "nats-leaf://$ANFS_BUS_HOST:$REPLY@${ANFS_BUS_HUB_URL#nats-leaf://}")
-      deny_imports: [\"anfs.>\"]
-      deny_exports: [\"anfs.>\"]
-    }$remotes"
-    elif (( rc == 2 )); then
-      anfs_bus_secret_name "$ANFS_BUS_HOST"
-      echo "anfs: could not read the secret $REPLY (1Password locked, or Touch ID not approved?${ANFS_BUS_SECRET_ERR:+ fnox: $ANFS_BUS_SECRET_ERR}): unlock, then anfs bus restart nats; not joined until then" >&2
-      unread="$ANFS_BUS_HOST"
-    else
-      anfs_bus_secret_name "$ANFS_BUS_HOST"
-      echo "anfs: no password for this host at the hub (the secret $REPLY: vsm secret add $REPLY): not joined" >&2
-      nopw="$ANFS_BUS_HOST"
-    fi
-  fi
-  if [[ -n "$remotes" ]]; then
     if [[ -n "$leafnodes" ]]; then
       # a hub that joined another: its listener and its remotes, one block
       leafnodes="${leafnodes%\}}  remotes: [$remotes
@@ -445,10 +337,6 @@ leafnodes {
       }
     }"
   done
-  # the password leaves join the server's users only beside a device's nkey (else the leafnode
-  # authorization holds them, as before the joins)
-  local leafusers_out=""
-  [[ -z "$devices" ]] || leafusers_out="$leafusers"
   tmp=$(mktemp "$NATS_STATE_HOME/.server.conf.XXXXXX") || return 1
   chmod 600 "$tmp"
   cat > "$tmp" <<CONF
@@ -475,9 +363,9 @@ authorization {
           $ANFS_BUS_CONSUMER_API
         ]}
       }
-    }$layers$leafusers_out$devices
+    }$layers$devices
   ]
-}$leafnodes
+}$leafnodes$flags
 CONF
   mv -f -- "$tmp" "$f"
   printf '%s\n' "$ANFS_NATS_PORT" > "$NATS_STATE_HOME/port"
@@ -488,16 +376,14 @@ CONF
     echo "ANFS_NATS_ROLE=$ANFS_BUS_ROLE"
     [[ -z "$ANFS_BUS_HOST" ]] || echo "ANFS_NATS_HOST=$ANFS_BUS_HOST"
     [[ "$ANFS_BUS_ROLE" == alone ]] || echo "ANFS_NATS_DOMAIN=$ANFS_BUS_HOST"
-    [[ "$ANFS_BUS_ROLE" != hub ]] || echo "ANFS_NATS_SOURCES=${ANFS_BUS_LEAVES[*]}"
+    [[ "$ANFS_BUS_ROLE" != hub ]] || echo "ANFS_NATS_SOURCES=$sources"
     [[ "$ANFS_BUS_ROLE" != hub ]] || echo "ANFS_NATS_LEAF_ADDR=$ANFS_BUS_LEAF_ADDR"
     [[ -z "$srcspaces" ]] || echo "ANFS_NATS_SOURCE_SPACES=$srcspaces"
     if [[ "$ANFS_BUS_ROLE" == leaf ]]; then
-      echo "ANFS_NATS_HUB_DOMAIN=$ANFS_BUS_HUB_NAME"
-      echo "ANFS_NATS_HUB_URL=$ANFS_BUS_HUB_URL"
+      echo "ANFS_NATS_HUB_DOMAIN=$hubdomain"
+      echo "ANFS_NATS_HUB_URL=$huburl"
     fi
     [[ -z "$hubs" ]] || echo "ANFS_NATS_HUBS=$hubs"
-    [[ -z "$nopw" ]] || echo "ANFS_NATS_NO_PASSWORD=$nopw"
-    [[ -z "$unread" ]] || echo "ANFS_NATS_UNREAD=$unread"
   } > "$tmp"
   mv -f -- "$tmp" "$NATS_STATE_HOME/link.env"
 }

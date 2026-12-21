@@ -38,32 +38,32 @@ that publish directly: a user each; none by default).
 
 ## Several hosts, one bus
 
-A host is alone (the default), the hub, or a leaf of one hub, over the tailnet (anfs-io/docs
-`units/remote-agents/03-one-bus`):
+A host is alone (the default), a hub, or a leaf of the hubs it joined, over the tailnet
+(anfs-io/docs `units/remote-agents/03-one-bus`). A host reaches a hub only through a join (core/dvm:
+`anfs device invite|join|approve|revoke`), on its own key: there are no shared passwords.
 
-    # the hub (nats.local.env)                 # a leaf
-    ANFS_NATS_HUB=true                         ANFS_NATS_LEAF_URL=nats-leaf://<hub>:7422
+    # a hub (nats.local.env)
+    ANFS_NATS_HUB=true
     ANFS_NATS_LEAF_LISTEN=<tailscale ip -4>
-    ANFS_NATS_LEAVES=<leaf host> ...
 
 Each host's NATS is its own JetStream domain, named by `ANFS_HOST` (anfs.env; else the short host
-name). The hub's `ANFS` sources every leaf's, and a leaf's anfsd records the hub's. The leaf
-listener takes one address and never a wildcard. A leaf host's password is the secret
-`ANFS_NATS_LEAF_<HOST>` (`vsm secret add ANFS_NATS_LEAF_<HOST> --vault <vault>`), which is read
-with `fnox get` on both hosts and written only into server.conf. `link.env` beside it is what
-anfsd and `anfs bus status` (the link rows) read.
+name). The leaf listener takes one address and never a wildcard; a hub with no device takes no
+leaf at all (its own users connect only as clients). On the hub, each device with an active join
+is an nkey user allowed only its own names: its recorder's consumers of its joins' spaces, the
+replies, deliveries, flow control and inboxes of its own stream and connection (`$JSC.R.<device>`,
+`$JS.S.<device>`, `$JS.FC`, `_INBOX.<device>`; the hub turns NATS's `js_api_reply_v2` on for
+them). The hub's anfsd stages each device's stream (`ANFS_SRC_<device>`) and its `ANFS` takes
+only the device's spaces from there. On the device, a remote per hub it joined, signed with its
+key (`~/.local/state/dvm/bus.nk`, never printed); a hub's URL is `nats-leaf://<hub>:7422` unless
+`ANFS_NATS_JOIN_URLS=<hub>=<url> ...` names it. A host may be a leaf in one join and the hub of
+another. `link.env` beside server.conf is what anfsd and `anfs bus status` (the link rows) read.
+`anfs bus reload nats` applies a change (render, then SIGHUP; a restart when the leaf listener
+or the feature flags changed). The old settings (`ANFS_NATS_LEAVES`, `ANFS_NATS_LEAF_URL`,
+`ANFS_NATS_HUB_NAME`, `ANFS_NATS_JOINS`) are no longer read: a warning names each.
 
-**Joins** (core/dvm: `anfs device invite|join|approve|revoke`) replace the shared passwords with a
-key per device, and filter the bus by space per join. On the hub, each device with an active join
-is an nkey user allowed only its joins' spaces (`anfs.<space id>.>`) and its recorder's consumers
-of them; the hub's `ANFS` sources that leaf filtered to those spaces. On the device, a remote per
-hub it joined, signed with its key (`~/.local/state/dvm/bus.nk`, never printed); a hub's URL is
-`nats-leaf://<hub>:7422` unless `ANFS_NATS_JOIN_URLS=<hub>=<url> ...` or `ANFS_NATS_LEAF_URL`
-names it. A host may be a leaf in one join and the hub of another. A host still in
-`ANFS_NATS_LEAVES` keeps its password beside its key until you take it out of the list, so the
-switch never strands a host. `anfs bus reload nats` applies a change (render, then SIGHUP; a
-restart when the leaf listener's shape changed); `ANFS_NATS_JOINS=off` renders as before the
-joins, byte for byte.
+NATS checks no permission on a leaf's `$JS.ACK.>`, so until the devices have an account of
+their own on the hub (anfs-u8krt, proposal 12) a device's key can reach any consumer's acks
+there: join no real device yet.
 
 On Linux, a user service runs only while you are logged in unless systemd lingers for you. The
 install turns linger on when it is off (lib/anfs/service.sh): `loginctl enable-linger $USER`

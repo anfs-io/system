@@ -25,9 +25,9 @@
 #                                  not ok (off, podman's away, notify unavailable and a failed
 #                                  post-merge suite are not; waiting items are not)
 #                                  A link row (several hosts, one bus: core/nats's link.env):
-#                                  a hub's per leaf host (up or down, its stream's lag, last
-#                                  seen), a leaf's (up or down, its hub); down is not a failure,
-#                                  a missing password is
+#                                  a hub's per device (up or down, its stream's lag, last seen),
+#                                  one per hub this host joined (up or down); down is not a
+#                                  failure
 #   start|stop|restart [nats|anfsd]  load, unload, or write again and load (both when none named;
 #                                  restart nats renders server.conf from nats.env first)
 #   reload [anfsd|nats]            SIGHUP to anfsd: it reads the dispatch rules again (the
@@ -229,71 +229,51 @@ _bus_ago() {
   fi
 }
 
-# The link between hosts (remote-agents/03; core/nats's link.env, as rendered): none alone. A hub:
-# a row per leaf host, up (a leaf connection from it, /leafz) or down, and its stream's source on
-# ANFS (/jsz: its lag, and when the hub last heard from it, last seen). A leaf: up or down, the
-# hub; last seen is when anfs bus status last saw it up (link.seen). A host with no password
-# (ANFS_NATS_NO_PASSWORD) is a fail naming the secret to make.
+# The links between hosts (remote-agents/03; core/nats's link.env, as rendered; core/dvm's joins):
+# none alone. A hub: a row per device sourced, up (a leaf connection from it, /leafz) or down, and
+# its stream's source (/jsz: the source of its staging stream ANFS_SRC_<device>, anfsd's: its lag,
+# and when the hub last heard from it, last seen).
+# A host that joined hubs: a row per hub, up or down; last seen is when anfs bus status last saw
+# it up (link.seen.<hub>). Down is not a failure
 _bus_status_link() {
-  local role leafz names h up lag active nopw unread now seen f
+  local role leafz names h w up lag active now seen f
   anfs_bus_link_read || return 0
   role="${ANFS_BUS_LINK_IN[ANFS_NATS_ROLE]:-alone}"
   [[ "$role" == hub || "$role" == leaf ]] || return 0
-  nopw=" ${ANFS_BUS_LINK_IN[ANFS_NATS_NO_PASSWORD]:-} " unread=" ${ANFS_BUS_LINK_IN[ANFS_NATS_UNREAD]:-} "
   if ! $NATS_UP; then _bus_row link fail "NATS is not answering"; return; fi
   leafz=$(_bus_http leafz) || leafz="{}"
   names=" $(yq -p json -oy -r '[(.leafs // [])[] | .name // ""] | join(" ")' <<< "$leafz" 2>/dev/null) "
   if [[ "$role" == hub ]]; then
     for h in ${ANFS_BUS_LINK_IN[ANFS_NATS_SOURCES]:-}; do
-      if [[ "$unread" == *" $h "* ]]; then
-        anfs_bus_secret_name "$h"
-        _bus_row "link $h" fail "could not read the secret $REPLY (1Password locked, or Touch ID not approved?): unlock, then anfs bus restart nats"
-        continue
-      fi
-      if [[ "$nopw" == *" $h "* ]]; then
-        anfs_bus_secret_name "$h"
-        _bus_row "link $h" fail "no password: make the secret $REPLY (vsm secret add $REPLY), then anfs bus restart nats"
-        continue
-      fi
       up=down
       [[ "$names" != *" anfs-$h "* ]] || up=up
-      read -r lag active < <(H="$h" yq -p json -oy -r '[(.account_details // [])[] | (.stream_detail // [])[] | select(.name == "ANFS") |
+      read -r lag active < <(H="$h" yq -p json -oy -r '[(.account_details // [])[] | (.stream_detail // [])[] | select(.name == "ANFS_SRC_" + strenv(H)) |
           (.sources // [])[] | select((.external.api // "") == "$JS." + strenv(H) + ".API")] | .[0] // {} |
           [(.lag // ""), (.active // "")] | join(" ")' <<< "$_BUS_JSZ" 2>/dev/null) || lag=""
       seen="never"
       if [[ -n "$active" && "$active" != -1 ]]; then _bus_ago "$active"; seen="$REPLY ago"; fi
       if [[ "$up" == up ]]; then
-        _bus_row "link $h" ok "up: a leaf of this hub, its ANFS sourced${lag:+, $lag behind}; last seen $seen"
+        _bus_row "link $h" ok "up: a device of this hub, its ANFS sourced${lag:+, $lag behind}; last seen $seen"
       elif [[ -z "$lag" ]]; then
         _bus_row "link $h" fail "down, and ANFS does not source it (anfsd reads ANFS_NATS_SOURCES at its start: anfs bus restart anfsd)"
       else
         _bus_row "link $h" down "not connected (asleep, or off the tailnet); last seen $seen: its events wait on it" soft
       fi
     done
-    return
   fi
-  h="${ANFS_BUS_LINK_IN[ANFS_NATS_HUB_DOMAIN]:-}"
-  f="$NATS_STATE_HOME/link.seen"
-  if [[ "$unread" == *" ${ANFS_BUS_LINK_IN[ANFS_NATS_DOMAIN]:-} "* ]]; then
-    anfs_bus_secret_name "${ANFS_BUS_LINK_IN[ANFS_NATS_DOMAIN]:-}"
-    _bus_row link fail "not joined to $h: could not read the secret $REPLY (1Password locked, or Touch ID not approved?): unlock, then anfs bus restart nats"
-    return
-  fi
-  if [[ "$nopw" == *" ${ANFS_BUS_LINK_IN[ANFS_NATS_DOMAIN]:-} "* ]]; then
-    anfs_bus_secret_name "${ANFS_BUS_LINK_IN[ANFS_NATS_DOMAIN]:-}"
-    _bus_row link fail "not joined to $h: no password (make the secret $REPLY: vsm secret add $REPLY), then anfs bus restart nats"
-    return
-  fi
-  # a leaf has one leaf connection: its hub's (named anfs-<hub>)
-  if [[ "$names" =~ [^[:space:]] ]]; then
-    now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-    printf '%s\n' "$now" > "$f" 2>/dev/null || true
-    _bus_row link ok "up: a leaf of $h (${ANFS_BUS_LINK_IN[ANFS_NATS_HUB_URL]:-}); this host's ANFS is sourced there"
-  else
-    seen="never"
-    [[ ! -s "$f" ]] || seen=$(< "$f")
-    _bus_row link down "not connected to $h (${ANFS_BUS_LINK_IN[ANFS_NATS_HUB_URL]:-}: off, asleep, or the secret wrong: anfs bus logs nats); last seen $seen; events wait here" soft
-  fi
+  # the hubs this host joined: a leaf connection to each (named anfs-<hub>)
+  for w in ${ANFS_BUS_LINK_IN[ANFS_NATS_HUBS]:-}; do
+    h="${w%%=*}" f="$NATS_STATE_HOME/link.seen.${w%%=*}"
+    if [[ "$names" == *" anfs-$h "* ]]; then
+      now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+      printf '%s\n' "$now" > "$f" 2>/dev/null || true
+      _bus_row "link $h" ok "up: joined to $h for ${w#*=}; this host's ANFS is sourced there"
+    else
+      seen="never"
+      [[ ! -s "$f" ]] || seen=$(< "$f")
+      _bus_row "link $h" down "not connected to $h (off, asleep, or the join not approved yet: anfs bus logs nats); last seen $seen; events wait here" soft
+    fi
+  done
 }
 
 _bus_status_anfsd() {
@@ -624,12 +604,13 @@ cmd_reload() {
   _bus_say anfsd reloaded
 }
 
-# What of server.conf's leafnodes NATS cannot reload: the listener's address and whether it has its
-# own authorization, into REPLY
+# What of server.conf NATS cannot reload: the leaf listener's address and the feature flags (a
+# hub's first device turns js_api_reply_v2 on), into REPLY
 _bus_leaf_shape() {
   REPLY=""
   [[ -f "$NATS_STATE_HOME/server.conf" ]] || return 0
-  REPLY=$(sed -n '/^leafnodes {/,/^}/p' "$NATS_STATE_HOME/server.conf" | grep -E '^  (listen:|authorization \{)' || true)
+  REPLY=$(sed -n -e '/^leafnodes {/,/^}/p' -e '/^feature_flags {/,/^}/p' "$NATS_STATE_HOME/server.conf" |
+    grep -E '^  (listen:|js_)' || true)
 }
 
 # server.conf and link.env rendered again, NATS told (SIGHUP: its connections stay), anfsd
@@ -649,10 +630,10 @@ _bus_reload_nats() {
     return 0
   fi
   if [[ "$shape0" != "$shape1" ]]; then
-    # the leaf listener's address or its authorization changed (a hub's first device): NATS
-    # cannot reload that, so it restarts (its leaves reconnect)
+    # the leaf listener's address or the feature flags changed (a hub's first device or its
+    # last): NATS cannot reload that, so it restarts (its leaves reconnect)
     anfs_bus_nats_unit
-    if anfs_service_load ANFS_BUS_SVC_NATS; then _bus_say nats "restarted (its leaf listener changed)"; else _bus_say nats failed; return 1; fi
+    if anfs_service_load ANFS_BUS_SVC_NATS; then _bus_say nats "restarted (its leaf listener or feature flags changed)"; else _bus_say nats failed; return 1; fi
   else
     anfs_service_signal ANFS_BUS_SVC_NATS HUP || anfs_die "NATS did not take the signal (anfs bus restart nats)"
     _bus_say nats reloaded

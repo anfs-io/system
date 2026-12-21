@@ -87,9 +87,9 @@ Each step publishes a host event: `io.anfs.device.{invited,joined,approved,revok
 `dvm __bus` (plumbing) prints what core/nats's `bus.sh` renders from: this host's key and seed
 path, the devices whose active joins name this host (`leaves`, merged by device: key and space
 ids), and the hubs this device joined (`hubs`: records named this host whose key is this
-device's). `ANFS_NATS_JOINS=off` (nats.local.env) makes the render ignore it, byte for byte as
-before the joins. A leaf on a shared password (`ANFS_NATS_LEAVES`) keeps working beside the
-devices until it is taken out of that list: no host is stranded by the switch.
+device's). An approved join is the only way onto a hub: there are no shared-password leaves. On
+the hub each device may use only its own names and its spaces' consumers (core/nats's README);
+a hub stages each device's stream and takes only its spaces from it.
 
 ## The tailnet adapter
 
@@ -137,6 +137,7 @@ offboarding a person across hrm and dvm.
 `timeout 600 bats tests/<file>.bats </dev/null` with `PCM_*` unset: `dvm` (the flow between
 made-up hosts in temp HOMEs, the fixture organisations in `tests/fixtures` as bare remotes; stub
 nats, tailnet and reload) and `bus` (the same flow on real nats-server processes on loopback ports
-in the test's temp directory: two hubs, a space not shared does not pass, a password leaf never
-stranded; skipped without the pinned nats-server and nats CLI). `anfs tool check dvm` checks the
+in the test's temp directory: two hubs, a space not shared does not pass; a device's key on a
+leaf that obeys no permissions of its own, `tests/rawleaf.py`, refused all but its own; skipped
+without the pinned nats-server and nats CLI). `anfs tool check dvm` checks the
 tool against the standard.

@@ -3282,40 +3282,44 @@ shared by core/nats's and core/anfsd's hooks, `anfs bus|agents|inbox` and `anfs 
 no stack of another source, so not the chorus stack; `system.bats` holds it to that): the service specs, NATS's users and server.conf
 (`anfs_bus_nats_*`), anfsd's binary (`anfs_bus_anfsd_bin`: ANFSD_BIN or the release).
 
-**Several hosts, one bus** (anfs-io/docs `units/remote-agents/03-one-bus/`, the event spec 0.50.0).
-Every event carries `host` (events.sh's `anfs_events_host`: `ANFS_HOST`, anfs.env's, else the short
-host name, lower-cased; the spec's `host.form`). A host is alone (the default), the hub
-(`ANFS_NATS_HUB=true`: a leaf listener on `ANFS_NATS_LEAF_LISTEN`, one address, never a wildcard;
-a NATS user per host of `ANFS_NATS_LEAVES`) or a leaf (`ANFS_NATS_LEAF_URL=nats-leaf://<hub>:7422`),
-in nats.env. Each host's NATS is its own JetStream domain, named after the host. **A star**: each
-host keeps its own `ANFS`; the hub's `ANFS` sources every leaf's through its domain (anfsd, from
-link.env's `ANFS_NATS_SOURCES`); a leaf's anfsd records the hub's `ANFS` (durable
-`anfsd-recorder-<host>` on the hub) into its own `.bus.jsonl`, its own events skipped by id. No
-stream sources one that sources it, so nothing loops; the leaf's remote denies `anfs.>` both ways.
-A leaf host's password is the secret `ANFS_NATS_LEAF_<HOST>` (upper case, `-` as `_`), the same on
-both hosts: the environment, else `fnox get` (`vsm secret add` makes it); it is written only into
-server.conf (0600) and never printed; one not found is a warning and that host left out. One
-fnox could not read (1Password locked, Touch ID not approved or timed out: anything but fnox's
-`not_found`) is told apart (anfs-x8pq): "could not read the secret ...: unlock, then anfs bus restart
-nats", never `vsm secret add`, which would make a password the other host does not have.
-**Joins** (core/dvm, anfs-u8krt): a device approved on this hub is an nkey user (its record's
-`identities.bus`) allowed only its joins' spaces: publish and subscribe `anfs.<space id>.>`, the
-recorder's own consumers on `ANFS` (`anfsd-recorder-<device>-<space id>`, filtered to the space),
-its own domain's API and `_INBOX.<device>.>`; leaf connections only (local users are STANDARD
-only). The hub's `ANFS` sources each such leaf filtered to those spaces
-(`ANFS_NATS_SOURCE_SPACES`); a device's NATS has a remote per hub it joined, signed with its key
-(`ANFS_NATS_HUBS`: anfsd's recorder by space for each). Rendered from `dvm __bus`
-(`anfs_bus_joins`); `ANFS_NATS_JOINS=off` renders as before, byte for byte. A host may be a leaf
-in one join and the hub of another. **Never stranded**: a host of `ANFS_NATS_LEAVES` keeps its
-password user beside the devices until it is taken out of that list; its own remote moves to
-its key once its join is active and it runs `anfs bus reload nats` (`reload nats`: render, then
-SIGHUP; a restart when the leaf listener's shape changed, which NATS cannot reload).
+**Several hosts, one bus** (anfs-io/docs `units/remote-agents/03-one-bus/`, the event spec 0.50.0;
+core/dvm's joins, anfs-u8krt). Every event carries `host` (events.sh's `anfs_events_host`:
+`ANFS_HOST`, anfs.env's, else the short host name, lower-cased; the spec's `host.form`). A host is
+alone (the default), a hub (`ANFS_NATS_HUB=true`: a leaf listener on `ANFS_NATS_LEAF_LISTEN`, one
+address, never a wildcard) or a leaf of the hubs it joined, in nats.env. **A host reaches a hub
+only through an approved join, on its own key**: no shared password, no other leaf user (the
+old `ANFS_NATS_LEAVES`, `ANFS_NATS_LEAF_URL`, `ANFS_NATS_HUB_NAME` and `ANFS_NATS_JOINS` are read
+no more, a warning each). Each host's NATS is its own JetStream domain, named after the host. **A
+star**: each host keeps its own `ANFS`; the hub stages each device's (anfsd's `ANFS_SRC_<device>`,
+from link.env's `ANFS_NATS_SOURCES` and `ANFS_NATS_SOURCE_SPACES`) and its `ANFS` takes the
+device's spaces from there, on the hub (a leaf may name any subject for a delivery: the second,
+local filter is the one that counts); a device's anfsd records each hub it joined by space
+(durable `anfsd-recorder-<device>-<space id>` on the hub, inbox prefix `_INBOX.<device>`) into
+its own `.bus.jsonl`, its own events skipped by id. No stream sources one that sources it, so
+nothing loops; the device's remote denies `anfs.>` both ways.
+**On the hub a device is an nkey user** (its record's `identities.bus`), leaf connections only
+(the local users STANDARD only, so a hub without devices takes no leaf), its permissions allow
+lists named after its spaces or itself (`anfs_bus_device_perms`): publish its recorder's consumers
+on `ANFS` (create filtered to the space, fetch, info), their acks, `$JSC.R.<device>.>` (the
+replies to the hub's API requests of its stream: the hub's `feature_flags { js_api_reply_v2 }`,
+rendered with its first device, names them by domain) and `$JS.S.<device>.>` (its source's
+deliveries: anfsd's deliver prefix); subscribe `$JS.<device>.API.>`, its source's flow control
+(`$JS.FC.ANFS.JS_SRC_*.*`, `$JS.FC.<device>.>`) and `_INBOX.<device>.>`. Not its spaces'
+subjects: a leaf may name another subject than the one checked (a `$JS.ACK` reply's `@<subject>`).
+**A gap NATS leaves** (anfs-u8krt, proposal 12): nats-server 2.15 checks no permission on a
+leaf's `$JS.ACK.>`, so a device's key can ack, nak, term or `+NXT` any consumer of the hub's
+account and so read what it was not given; closing it needs the devices in their own NATS
+account. `packages/dvm/tests/bus.bats` proves every refusal against a leaf that obeys no
+permissions of its own (`rawleaf.py`), and this gap. A device's NATS has a remote per hub it
+joined, signed with its key (`ANFS_NATS_HUBS`). Rendered from `dvm __bus` (`anfs_bus_joins`). A
+host may be a leaf in one join and the hub of another. `anfs bus reload nats`: render, then
+SIGHUP; a restart when the leaf listener or the feature flags changed, which NATS cannot reload.
 `link.env` (0600, beside server.conf) is what anfsd and `anfs bus` read: `ANFS_NATS_ROLE`,
-`ANFS_NATS_HOST`, `ANFS_NATS_DOMAIN`, `ANFS_NATS_SOURCES` and `ANFS_NATS_LEAF_ADDR` (hub),
-`ANFS_NATS_HUB_DOMAIN` and `ANFS_NATS_HUB_URL` (leaf), `ANFS_NATS_SOURCE_SPACES` and
-`ANFS_NATS_HUBS` (joins), `ANFS_NATS_NO_PASSWORD`, `ANFS_NATS_UNREAD`. `anfs bus status`
-has a link row: a hub's per leaf (up or down, its source's lag, last seen from /jsz's `active`), a
-leaf's (up or down, last seen up). Dispatch and the report sink act only on this host's events.
+`ANFS_NATS_HOST`, `ANFS_NATS_DOMAIN`, `ANFS_NATS_SOURCES`, `ANFS_NATS_SOURCE_SPACES` and
+`ANFS_NATS_LEAF_ADDR` (hub), `ANFS_NATS_HUB_DOMAIN` and `ANFS_NATS_HUB_URL` (a leaf: its first
+hub), `ANFS_NATS_HUBS`. `anfs bus status` has link rows: a hub's per device (up or down, its
+staging stream's source lag, last seen from /jsz's `active`), one per hub joined (up or down,
+last seen up). Dispatch and the report sink act only on this host's events.
 **Severity** (the event spec 0.50.0, the `severity` extension): `debug`, `info`, `warn` or `error`.
 `anfs_publish --severity LEVEL` writes it; without, the verb says (`failed`, `refused`, `denied`:
 `error`; any other `info`), and the reader gives an event that has none the same (`EV_SEVERITY`),

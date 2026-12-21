@@ -268,20 +268,9 @@ systemctl --user daemon-reload" ]
 
 # --- several hosts, one bus (remote-agents/03) ---------------------------------------------------
 
-# fnox: get NAME prints $STUB/secrets/NAME, logs the name (never a value)
+# fnox: never asked by core/nats any more (no leaf passwords); a call is logged
 fnox_stub() {
-  mkdir -p "$STUB/secrets"
-  cat > "$T/bin/fnox" <<'STUB'
-#!/usr/bin/env bash
-echo "fnox $*" >> "$STUB/fnox.log"
-# NAME.locked: the provider could not be read (1Password's Touch ID timed out), as fnox says it
-if [[ "$1" == get && -f "$STUB/secrets/$2.locked" ]]; then
-  printf 'Error: fnox::provider::error\n\n  x 1Password: authorization timeout\n' >&2; exit 1
-fi
-[[ "$1" == get && -f "$STUB/secrets/$2" ]] || {
-  printf "Error: fnox::secret::not_found\n\n  x Secret '%s' not found in profile 'default'\n" "$2" >&2; exit 1; }
-cat "$STUB/secrets/$2"
-STUB
+  printf '#!/bin/sh\necho "fnox $*" >> "%s/fnox.log"\nexit 1\n' "$STUB" > "$T/bin/fnox"
   chmod +x "$T/bin/fnox"
 }
 
@@ -294,89 +283,33 @@ STUB
   [ "$(mode "$NS/link.env")" = 600 ]
 }
 
-@test "a hub: the leaf listener on the one address named, a user per leaf from its secret, its domain; link.env names the sources" {
+@test "a hub: the leaf listener on the one address named, its domain, local users STANDARD only and no leaf user without a device; the old leaf settings warned and not read" {
   fnox_stub
-  printf 'p4ss-mbp2\n' > "$STUB/secrets/ANFS_NATS_LEAF_MBP2"
-  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\nANFS_NATS_LEAVES=mbp2 air-2 mbp2\n' > "$HOME/.config/nats/nats.local.env"
+  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\nANFS_NATS_LEAVES=mbp2\nANFS_NATS_JOINS=off\n' > "$HOME/.config/nats/nats.local.env"
   ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
   [[ "$output" != *FAIL* ]] || { echo "$output"; false; }
-  # air-2 has no secret: a warning naming it, never a value
-  [[ "$output" == *"no password for the leaf air-2 (the secret ANFS_NATS_LEAF_AIR_2: vsm secret add ANFS_NATS_LEAF_AIR_2): it cannot join"* ]]
-  [[ "$output" != *p4ss* ]]
+  [[ "$output" == *"ANFS_NATS_LEAVES is no longer read (a host joins a hub with anfs device join, on its own key): take it out of nats.local.env"* ]]
+  [[ "$output" == *"ANFS_NATS_JOINS is no longer read"* ]]
   grep -qx 'server_name: anfs-mini' "$NS/server.conf"
   grep -qx '  domain: mini' "$NS/server.conf"
-  grep -qx '  listen: "100.64.1.2:7422"' "$NS/server.conf"
-  [ "$(grep -c '{user: "mbp2", password: "p4ss-mbp2"}' "$NS/server.conf")" = 1 ]
-  not grep -q 'user: "air-2"' "$NS/server.conf"
-  # user and password only: the leafnode authorization takes nothing else (nats-server 2.15)
-  [ "$(sed -n '/^leafnodes {/,/^}/p' "$NS/server.conf" | grep -c permissions)" = 0 ]
-  [ "$(grep -v '^#' "$NS/link.env")" = $'ANFS_NATS_ROLE=hub\nANFS_NATS_HOST=mini\nANFS_NATS_DOMAIN=mini\nANFS_NATS_SOURCES=mbp2 air-2\nANFS_NATS_LEAF_ADDR=100.64.1.2:7422\nANFS_NATS_NO_PASSWORD=air-2' ]
-  grep -qx 'fnox get ANFS_NATS_LEAF_MBP2' "$STUB/fnox.log"
-  # the environment wins over fnox (fnox exec, a test)
-  ANFS_NATS_LEAF_MBP2=fromenv ANFS_HOST=mini ANFS_SERVICE_OS=macos hook post_install
-  grep -q '{user: "mbp2", password: "fromenv"}' "$NS/server.conf"
+  [ "$(sed -n '/^leafnodes {/,/^}/p' "$NS/server.conf")" = $'leafnodes {\n  listen: "100.64.1.2:7422"\n}' ]
+  [ "$(grep -c 'allowed_connection_types: \["STANDARD"\]' "$NS/server.conf")" = 3 ]
+  not grep -q 'mbp2\|LEAFNODE\|nkey\|feature_flags' "$NS/server.conf"
+  [ ! -e "$STUB/fnox.log" ]
+  [ "$(grep -v '^#' "$NS/link.env")" = $'ANFS_NATS_ROLE=hub\nANFS_NATS_HOST=mini\nANFS_NATS_DOMAIN=mini\nANFS_NATS_SOURCES=\nANFS_NATS_LEAF_ADDR=100.64.1.2:7422' ]
 }
 
-@test "a hub refuses a wildcard or missing address, a bad leaf name, and hub with a leaf URL; nothing is written" {
+@test "a hub refuses a wildcard or missing address and a bad switch; nothing is written" {
   ANFS_HOST=mini ANFS_SERVICE_OS=macos hook post_install
   cp "$NS/server.conf" "$T/before"
   for bad in 'ANFS_NATS_HUB=true' 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=0.0.0.0' 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=::' \
-             'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=10.0.0.1\nANFS_NATS_LEAVES=Bad_Name' \
-             'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=10.0.0.1\nANFS_NATS_LEAVES=mini' \
-             'ANFS_NATS_HUB=yes' 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=10.0.0.1\nANFS_NATS_LEAF_URL=nats-leaf://x:7422' \
-             'ANFS_NATS_LEAF_URL=nats-leaf://mbp2:secret@mini:7422' 'ANFS_NATS_LEAF_URL=nats://mini:7422'; do
+             'ANFS_NATS_HUB=yes' 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=10.0.0.1\nANFS_NATS_LEAF_PORT=99999' \
+             'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=a/b'; do
     printf "$bad\n" > "$HOME/.config/nats/nats.local.env"
     ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
     [[ "$output" == *"FAIL: server.conf not written"* ]] || { echo "$bad: $output"; false; }
     cmp -s "$NS/server.conf" "$T/before"
   done
-  [[ "$output" == *"no user or password in it"* ]]
-}
-
-@test "a leaf: one remote to the hub as this host, its password from the secret (URL-encoded), anfs.> denied both ways; link.env names the hub's domain" {
-  fnox_stub
-  printf 'a/b+c\n' > "$STUB/secrets/ANFS_NATS_LEAF_MBP2"
-  printf 'ANFS_NATS_LEAF_URL=nats-leaf://mini.tail1234.ts.net:7422\n' > "$HOME/.config/nats/nats.local.env"
-  ANFS_HOST=MBP2 ANFS_SERVICE_OS=macos run hook post_install
-  [[ "$output" != *FAIL* ]] || { echo "$output"; false; }
-  grep -qx 'server_name: anfs-mbp2' "$NS/server.conf"
-  grep -qx '  domain: mbp2' "$NS/server.conf"
-  grep -qx '      url: "nats-leaf://mbp2:a%2Fb%2Bc@mini.tail1234.ts.net:7422"' "$NS/server.conf"
-  grep -qx '      deny_imports: \["anfs.>"\]' "$NS/server.conf"
-  grep -qx '      deny_exports: \["anfs.>"\]' "$NS/server.conf"
-  not grep -q 'listen: "' "$NS/server.conf"
-  [ "$(grep -v '^#' "$NS/link.env")" = $'ANFS_NATS_ROLE=leaf\nANFS_NATS_HOST=mbp2\nANFS_NATS_DOMAIN=mbp2\nANFS_NATS_HUB_DOMAIN=mini\nANFS_NATS_HUB_URL=nats-leaf://mini.tail1234.ts.net:7422' ]
-  # the hub's name when its tailnet name is not its host name
-  printf 'ANFS_NATS_LEAF_URL=nats-leaf://100.64.1.2\nANFS_NATS_HUB_NAME=studio\n' > "$HOME/.config/nats/nats.local.env"
-  ANFS_HOST=mbp2 ANFS_SERVICE_OS=macos hook post_install
-  grep -qx 'ANFS_NATS_HUB_DOMAIN=studio' "$NS/link.env"
-  grep -qx 'ANFS_NATS_HUB_URL=nats-leaf://100.64.1.2:7422' "$NS/link.env"
-  printf 'ANFS_NATS_LEAF_URL=nats-leaf://100.64.1.2\n' > "$HOME/.config/nats/nats.local.env"
-  ANFS_HOST=mbp2 ANFS_SERVICE_OS=macos run hook post_install
-  [[ "$output" == *"set ANFS_NATS_HUB_NAME"* ]]
-  # no secret: no remote, a warning; still a leaf (anfs bus status says why it is not joined)
-  rm "$STUB/secrets/ANFS_NATS_LEAF_MBP2"
-  printf 'ANFS_NATS_LEAF_URL=nats-leaf://mini:7422\n' > "$HOME/.config/nats/nats.local.env"
-  ANFS_HOST=mbp2 ANFS_SERVICE_OS=macos run hook post_install
-  [[ "$output" == *"no password for this host at the hub (the secret ANFS_NATS_LEAF_MBP2"* && "$output" != *FAIL* ]]
-  not grep -q 'remotes' "$NS/server.conf"
-  grep -qx 'ANFS_NATS_NO_PASSWORD=mbp2' "$NS/link.env"
-}
-
-@test "leaf and hub: a secret fnox could not read (locked, Touch ID) is not 'no password', and never says vsm secret add (anfs-x8pq)" {
-  fnox_stub
-  touch "$STUB/secrets/ANFS_NATS_LEAF_MBP2.locked"
-  printf 'ANFS_NATS_LEAF_URL=nats-leaf://mini:7422\nANFS_NATS_HUB_NAME=mini\n' > "$HOME/.config/nats/nats.local.env"
-  ANFS_HOST=mbp2 ANFS_SERVICE_OS=macos run hook post_install
-  [[ "$output" == *"could not read the secret ANFS_NATS_LEAF_MBP2 (1Password locked, or Touch ID not approved? fnox: Error: fnox::provider::error): unlock, then anfs bus restart nats"* ]] || { echo "$output"; false; }
-  [[ "$output" != *"vsm secret add"* && "$output" != *"no password"* ]]
-  grep -qx 'ANFS_NATS_UNREAD=mbp2' "$NS/link.env"
-  not grep -q 'NO_PASSWORD' "$NS/link.env"
-  # the hub, for a leaf whose secret it could not read
-  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.0.1\nANFS_NATS_LEAVES=mbp2\n' > "$HOME/.config/nats/nats.local.env"
-  ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
-  [[ "$output" == *"could not read the secret ANFS_NATS_LEAF_MBP2 for the leaf mbp2"* && "$output" != *"vsm secret add"* ]] || { echo "$output"; false; }
-  grep -qx 'ANFS_NATS_UNREAD=mbp2' "$NS/link.env"
 }
 
 # dvm __bus: a stub printing $STUB/bus.json (core/dvm's joins, as it says them)
@@ -386,74 +319,76 @@ dvm_stub() {
   export ANFS_BUS_DVM="$T/bin/dvm"
 }
 
-@test "joins (dvm): a hub's device is an nkey user, its spaces its only permissions, leaves authenticated by the server's users; off renders as before" {
-  fnox_stub
-  printf 'p4ss-mbp2\n' > "$STUB/secrets/ANFS_NATS_LEAF_MBP2"
-  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\nANFS_NATS_LEAVES=mbp2\n' > "$HOME/.config/nats/nats.local.env"
-  ANFS_HOST=mini ANFS_SERVICE_OS=macos hook post_install
-  cp "$NS/server.conf" "$T/before"
+@test "joins (dvm): a hub's device is an nkey user allowed its spaces and its own names only (anfs-u8krt, proposal 8); js_api_reply_v2 on; link.env names the sources and their spaces" {
+  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/nats/nats.local.env"
   dvm_stub
   key=UAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
   printf '{"host":"mini","key":null,"seed":null,"leaves":[{"device":"third","key":"%s","spaces":["acmeops001","acmeweb001"]},{"device":"mbp2","key":"%s","spaces":["tkj76y3nfx"]}],"hubs":[]}\n' "$key" "${key/A/B}" > "$STUB/bus.json"
   ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
   [[ "$output" != *FAIL* ]] || { echo "$output"; false; }
-  # mbp2 has a join and its password: kept, with a warning to take it out once its key is up
-  [[ "$output" == *"mbp2 has an active join and is in ANFS_NATS_LEAVES"* ]]
   c="$NS/server.conf"
-  grep -q "nkey: \"$key\", allowed_connection_types: \[\"LEAFNODE\"\]" "$c"
-  grep -q '"anfs.acmeops001.>", "\$JS.mini.API.CONSUMER.CREATE.ANFS.anfsd-recorder-third-acmeops001.anfs.acmeops001.>"' "$c"
-  grep -q '"\$JS.mini.API.CONSUMER.MSG.NEXT.ANFS.anfsd-recorder-third-acmeweb001"' "$c"
-  grep -q 'subscribe: {allow: \["anfs.acmeops001.>", "anfs.acmeweb001.>", "\$JS.third.API.>", "\$JS.FC.>", "_INBOX.third.>"\]}' "$c"
-  grep -q '{user: "mbp2", password: "p4ss-mbp2", allowed_connection_types: \["LEAFNODE"\]}' "$c"
+  # third's user, whole: its recorder's consumers of its two spaces, its own replies,
+  # deliveries, API, flow control and inboxes; nothing else, not its spaces' subjects either
+  want='    {
+      nkey: "'"$key"'", allowed_connection_types: ["LEAFNODE"]
+      permissions: {
+        publish: {allow: [
+          "$JS.mini.API.CONSUMER.CREATE.ANFS.anfsd-recorder-third-acmeops001.anfs.acmeops001.>",
+          "$JS.mini.API.CONSUMER.MSG.NEXT.ANFS.anfsd-recorder-third-acmeops001",
+          "$JS.mini.API.CONSUMER.INFO.ANFS.anfsd-recorder-third-acmeops001",
+          "$JS.ACK.ANFS.anfsd-recorder-third-acmeops001.>",
+          "$JS.mini.API.CONSUMER.CREATE.ANFS.anfsd-recorder-third-acmeweb001.anfs.acmeweb001.>",
+          "$JS.mini.API.CONSUMER.MSG.NEXT.ANFS.anfsd-recorder-third-acmeweb001",
+          "$JS.mini.API.CONSUMER.INFO.ANFS.anfsd-recorder-third-acmeweb001",
+          "$JS.ACK.ANFS.anfsd-recorder-third-acmeweb001.>",
+          "$JSC.R.third.>",
+          "$JS.S.third.>"
+        ]}
+        subscribe: {allow: [
+          "$JS.third.API.>",
+          "$JS.FC.ANFS.JS_SRC_*.*",
+          "$JS.FC.third.>",
+          "_INBOX.third.>"
+        ]}
+      }
+    }'
+  [[ "$(cat "$c")" == *"$want"* ]] || { cat "$c"; false; }
+  grep -q '"\$JSC.R.mbp2.>"' "$c"
+  not grep -q '"\$JSC.R.>"\|"\$JS.S.>"\|"\$JS.FC.>"\|"_INBOX.>", "\$JS\|"anfs.acme' "$c"
   grep -q '{user: "anfsd", password: "[0-9a-f]*", allowed_connection_types: \["STANDARD"\]}' "$c"
   [ "$(sed -n '/^leafnodes {/,/^}/p' "$c")" = $'leafnodes {\n  listen: "100.64.1.2:7422"\n}' ]
-  grep -qx 'ANFS_NATS_SOURCES=mbp2 third' "$NS/link.env"
+  [ "$(sed -n '/^feature_flags {/,/^}/p' "$c")" = $'feature_flags {\n  js_api_reply_v2: true\n}' ]
+  grep -qx 'ANFS_NATS_SOURCES=third mbp2' "$NS/link.env"
   grep -qx 'ANFS_NATS_SOURCE_SPACES=third=acmeops001,acmeweb001 mbp2=tkj76y3nfx' "$NS/link.env"
-  # off: byte for byte as before the joins
-  printf 'ANFS_NATS_JOINS=off\n' >> "$HOME/.config/nats/nats.local.env"
-  ANFS_HOST=mini ANFS_SERVICE_OS=macos hook post_install
-  cmp "$NS/server.conf" "$T/before"
-  # no dvm: as before too
-  sed -i.bak '/ANFS_NATS_JOINS/d' "$HOME/.config/nats/nats.local.env"
+  # no dvm: no devices, no flag, no leaf user
   rm "$T/bin/dvm"
   ANFS_HOST=mini ANFS_SERVICE_OS=macos hook post_install
-  cmp "$NS/server.conf" "$T/before"
+  not grep -q 'nkey\|feature_flags\|LEAFNODE' "$c"
 }
 
-@test "joins (dvm): a device's remote per joined hub, signed with its key (never printed), the hub's password remote replaced; alone becomes a leaf" {
-  fnox_stub
-  printf 'pw\n' > "$STUB/secrets/ANFS_NATS_LEAF_SAPPHIRE"
-  printf 'ANFS_NATS_LEAF_URL=nats-leaf://mbp2.tail1234.ts.net:7422\nANFS_NATS_JOIN_URLS=lab=nats-leaf://100.64.9.9:7422\n' > "$HOME/.config/nats/nats.local.env"
+@test "joins (dvm): a device's remote per joined hub, signed with its key (never printed), anfs.> denied both ways; alone becomes a leaf; no key, not joined" {
+  printf 'ANFS_NATS_JOIN_URLS=lab=nats-leaf://100.64.9.9:7422\n' > "$HOME/.config/nats/nats.local.env"
   dvm_stub
   mkdir -p "$T/dvm"; printf 'SUSEEDNOTREALSEEDNOTREAL\n' > "$T/dvm/bus.nk"
   printf '{"host":"sapphire","key":"Ux","seed":"%s","leaves":[],"hubs":[{"hub":"mbp2","spaces":["tkj76y3nfx"]},{"hub":"lab","spaces":["acmeops001"]}]}\n' "$T/dvm/bus.nk" > "$STUB/bus.json"
   ANFS_HOST=sapphire ANFS_SERVICE_OS=macos run hook post_install
   [[ "$output" != *FAIL* && "$output" != *SUSEED* ]] || { echo "$output"; false; }
   c="$NS/server.conf"
+  grep -qx 'server_name: anfs-sapphire' "$c"
+  grep -qx '  domain: sapphire' "$c"
   [ "$(grep -c '      nkey: "SUSEEDNOTREALSEEDNOTREAL"' "$c")" = 2 ]
-  grep -q 'url: "nats-leaf://mbp2.tail1234.ts.net:7422"' "$c"
+  grep -q 'url: "nats-leaf://mbp2:7422"' "$c"
   grep -q 'url: "nats-leaf://100.64.9.9:7422"' "$c"
-  not grep -q 'sapphire:pw@' "$c"
+  not grep -q '@' "$c"
+  [ "$(grep -c 'deny_imports: \["anfs.>"\]' "$c")" = 2 ]
   [ "$(grep -c 'deny_exports: \["anfs.>"\]' "$c")" = 2 ]
+  not grep -q 'listen: "\|feature_flags' "$c"
   [ "$(mode "$c")" = 600 ]
-  grep -qx 'ANFS_NATS_ROLE=leaf' "$NS/link.env"
-  grep -qx 'ANFS_NATS_HUB_DOMAIN=mbp2' "$NS/link.env"
-  grep -qx 'ANFS_NATS_HUBS=mbp2=tkj76y3nfx lab=acmeops001' "$NS/link.env"
-  # a join to another hub only: the password remote to mbp2 stays beside it
-  printf '{"host":"sapphire","seed":"%s","leaves":[],"hubs":[{"hub":"lab","spaces":["acmeops001"]}]}\n' "$T/dvm/bus.nk" > "$STUB/bus.json"
-  ANFS_HOST=sapphire ANFS_SERVICE_OS=macos hook post_install
-  grep -q 'url: "nats-leaf://sapphire:pw@mbp2.tail1234.ts.net:7422"' "$c"
-  [ "$(grep -c '      nkey:' "$c")" = 1 ]
-  # alone, with a join: a leaf of it, named for the bus
-  printf '' > "$HOME/.config/nats/nats.local.env"
-  printf '{"host":"third","seed":"%s","leaves":[],"hubs":[{"hub":"sapphire","spaces":["acmeops001"]}]}\n' "$T/dvm/bus.nk" > "$STUB/bus.json"
-  ANFS_HOST=third ANFS_SERVICE_OS=macos hook post_install
-  grep -qx 'server_name: anfs-third' "$c"
-  grep -q 'url: "nats-leaf://sapphire:7422"' "$c"
-  grep -qx 'ANFS_NATS_HUB_DOMAIN=sapphire' "$NS/link.env"
-  # no key: not joined, said
+  [ "$(grep -v '^#' "$NS/link.env")" = $'ANFS_NATS_ROLE=leaf\nANFS_NATS_HOST=sapphire\nANFS_NATS_DOMAIN=sapphire\nANFS_NATS_HUB_DOMAIN=mbp2\nANFS_NATS_HUB_URL=nats-leaf://mbp2:7422\nANFS_NATS_HUBS=mbp2=tkj76y3nfx lab=acmeops001' ]
+  # no key: not joined, said; alone again
   rm "$T/dvm/bus.nk"
-  ANFS_HOST=third ANFS_SERVICE_OS=macos run hook post_install
+  ANFS_HOST=sapphire ANFS_SERVICE_OS=macos run hook post_install
   [[ "$output" == *"this device has no bus key"* ]]
-  not grep -q 'remotes' "$c"
+  not grep -q 'remotes\|leafnodes' "$c"
+  grep -qx 'ANFS_NATS_ROLE=alone' "$NS/link.env"
 }
