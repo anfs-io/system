@@ -420,18 +420,26 @@ anfs_home() {
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_DEBUG ANFS_TRACE
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs"
-  export ANFS_LIB="$(cd "$LIB" && pwd)"
-  ANFS="$BATS_TEST_DIRNAME/../../../distro/bin/anfs"
+  # anfs and ppm run from the distro: bin/ beside lib/anfs. A prefix of its own whose lib/anfs is
+  # the real one, so `stub ppm` can put a ppm in its bin
+  DISTRO="$BATS_TEST_TMPDIR/distro"
+  mkdir -p "$DISTRO/bin" "$DISTRO/lib"
+  ln -s "$(cd "$LIB" && pwd)" "$DISTRO/lib/anfs"
+  ln -s "$(cd "$BATS_TEST_DIRNAME/../../../distro/bin" && pwd)/anfs" "$DISTRO/bin/anfs"
+  export ANFS_LIB="$DISTRO/lib/anfs"
+  ANFS="$DISTRO/bin/anfs"
   RAN="$BATS_TEST_TMPDIR/ran"
 }
 stub() {
-  cat > "$HOME/.local/bin/$1" <<SH
+  local dir="$HOME/.local/bin"
+  [ "$1" != ppm ] || dir="$DISTRO/bin"      # the distro's own, not found through the home
+  cat > "$dir/$1" <<SH
 #!/usr/bin/env bash
 echo "\${0##*/}: \$*"
 echo "\${0##*/}" >> "$RAN"
 exit \${STUB_STATUS:-0}
 SH
-  chmod +x "$HOME/.local/bin/$1"
+  chmod +x "$dir/$1"
 }
 
 @test "anfs <name> runs anfs-<name> with the rest of the line, and its exit status is anfs's" {
@@ -679,7 +687,9 @@ summaries_ok() {
   done
   [ -z "$bad" ] || { printf '%s' "$bad"; false; }
   # the five with settings, psm without
-  for t in anfs ppm pcm pmm wsm; do grep -rqs anfs_config_declare "$root/$t/home/.local"; done
+  # (anfs's and ppm's code is the distro's)
+  for t in anfs ppm; do grep -rqs anfs_config_declare "$root/../distro/bin/$t" "$root/../distro/lib/$t" "$root/$t/home/.local"; done
+  for t in pcm pmm wsm; do grep -rqs anfs_config_declare "$root/$t/home/.local"; done
   not grep -rqs anfs_config_declare "$root/psm/home/.local"
 }
 

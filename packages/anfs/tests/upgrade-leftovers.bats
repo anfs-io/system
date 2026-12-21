@@ -159,13 +159,13 @@ said() {
 }
 
 # anfs work moved from anfs-dev/dev to core/anfs (anfs-7834). anfs-dev/dev at <version>, as a
-# local-path source anfs-dev, with anfs-hooks and, given `work`, anfs-work (each a line naming it)
+# local-path source anfs-dev, with anfs-devtool and, given `work`, anfs-work (each a line naming it)
 dev_at() {
   local p="$T/anfs-dev/packages/dev"
   rm -rf "$p"
   mkdir -p "$p/home/.local/bin"
   echo "version: $1" > "$p/package.yml"
-  printf '#!/bin/sh\necho dev-hooks\n' > "$p/home/.local/bin/anfs-hooks"
+  printf '#!/bin/sh\necho dev-tool\n' > "$p/home/.local/bin/anfs-devtool"
   [[ "${2:-}" != work ]] || printf '#!/bin/sh\necho dev-work\n' > "$p/home/.local/bin/anfs-work"
   chmod +x "$p"/home/.local/bin/*
 }
@@ -201,7 +201,7 @@ moved() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   core_work
   [ "$(ls "$HOME"/.local/bin/ | grep -c '^anfs-work')" -eq 1 ]
-  [ -L "$HOME/.local/bin/anfs-hooks" ]
+  [ -L "$HOME/.local/bin/anfs-devtool" ]
   run timeout 120 ppm check </dev/null
   [ "$status" -eq 0 ] || { echo "ppm check, new dev: $output"; return 1; }
   run timeout 60 anfs work list </dev/null

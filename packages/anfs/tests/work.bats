@@ -262,7 +262,10 @@ has_preamble() {
   [ "${lines[1]}" = "$BATS_TEST_TMPDIR/brew/lib/anfs yes" ]
   # no anfs on PATH and no ANFS_LIB: the tool says so
   rm "$HOME/.local/bin/anfs"
-  run "$BATS_TEST_TMPDIR/t"
+  # (and none further along the PATH: an anfs installed on this machine would be found)
+  local d noanfs=""
+  while IFS= read -r -d: d; do [ -x "$d/anfs" ] || noanfs="$noanfs$d:"; done <<< "$PATH:"
+  PATH="${noanfs%:}" run "$BATS_TEST_TMPDIR/t"
   [ "$status" -ne 0 ]
   ANFS_LIB="$copy" run "$BATS_TEST_TMPDIR/t"
   [ "${lines[1]}" = "$copy yes" ]

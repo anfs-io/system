@@ -74,12 +74,12 @@ setup() {
   mkdir -p "$HOME"
   run in_service_dir a/app varlock load --format env
   [ "$status" -eq 0 ]
-  [[ "$output" == *'X="local"'* || "$output" == *"X=local"* ]] || { echo "$output"; return 1; }
+  [[ "$output" =~ X=[\'\"]?local([\'\"[:space:]]|$) ]] || { echo "$output"; return 1; }
   X=env run in_service_dir a/app varlock load --format env
-  [[ "$output" == *'X="env"'* || "$output" == *"X=env"* ]] || { echo "$output"; return 1; }
+  [[ "$output" =~ X=[\'\"]?env([\'\"[:space:]]|$) ]] || { echo "$output"; return 1; }
   rm "$PCM_CONTAINERS_HOME/app/local.env"
   run in_service_dir a/app varlock load --format env
-  [[ "$output" == *'X="schema"'* || "$output" == *"X=schema"* ]] || { echo "$output"; return 1; }
+  [[ "$output" =~ X=[\'\"]?schema([\'\"[:space:]]|$) ]] || { echo "$output"; return 1; }
 }
 
 @test "a local definition with compose.yml and local.env uses both" {
