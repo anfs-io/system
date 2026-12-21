@@ -29,10 +29,10 @@ class SkillsTest < AppTest
   def setup = header("Host", "localhost")
 
   def tools
-    @tools ||= FakeTools.new do |argv|
-      next SHOWN if argv.last == SHOWN["skill"]
+    @tools ||= FakeTools.new do |_method, params|
+      next SHOWN if params["skill"] == SHOWN["skill"]
 
-      FakeTools.failure("psm: not installed: #{argv.last} (psm ls)")
+      FakeTools.failure("psm: not installed: #{params["skill"]} (psm ls)")
     end
   end
 
@@ -137,7 +137,7 @@ class SkillPageTest < SkillsTest
     get "/skills/core/pmm-images"
 
     assert last_response.ok?
-    assert_equal [%w[psm show core/pmm-images]], tools.reads
+    assert_equal [["psm.show", { "skill" => "core/pmm-images" }]], tools.reads
     assert_has body, "<title>pmm-images · anfs</title>", '<h1 class="m-0 text-xl font-semibold">pmm-images</h1>',
                "Create pmm VM images.", "<strong>pmm</strong>", 'class="markdown skill-md"'
     refute_has body, "<script>x", "name: pmm-images"

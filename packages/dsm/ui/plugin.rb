@@ -1,10 +1,11 @@
 # frozen_string_literal: true
 
 # dsm's records pages in anfs-ui (anfs-skck, anfs-xhlj, anfs-hgiui): a Linear-like front end on a
-# docs store's items, for people who don't work in chat; the ui's Work place. Read with `dsm
-# list|show --repo <wsm repository id> --json`; written only by `dsm state|set` as the ui's jobs,
-# through anfs rpc (dsm's package.yml opens it, meta: {rpc: true}; its cli_cmd --read are the
-# reads, the rest writes), and only by a viewer who may
+# docs store's items, for people who don't work in chat; the ui's Work place. Read with the Ruby
+# SDK's typed methods (plugin.read { it.dsm.list(repo:) }: dsm.list, dsm.show, ... through anfs
+# rpc; dsm's package.yml opens it, meta: {rpc: true}; its cli_cmd --read are the reads, the rest
+# writes); written only by dsm.state, dsm.set, dsm.answer and dsm.notice.respond as the ui's jobs
+# (an action's typed call), and only by a viewer who may
 # act (the ui's may_act?: this machine, unless ANFS_UI_REMOTE_ACTIONS=1): elsewhere the pages read
 # only, and say so. The project is a setting per browser (a cookie, or ?repo=<id>, which every link
 # of the page then carries), the first docs store wsm knows the source of by default. Waiting on
@@ -117,7 +118,7 @@ Anfs::Plugin.define("items", label: "Items") do
     end
     # The store's items and those of each store above it (its parent spaces' docs: anfs-hw0r8), each
     # row its store's (a facet when there are two)
-    list = -> { project && plugin.read("dsm", "list", "--repo", project.repo, "--up") }
+    list = -> { project && plugin.read { it.dsm.list(repo: project.repo, up: true) } }
     # The filter sidebar's view of the list (lib/filters.rb): the query string, over the items read
     filtered = lambda do |path, title, view|
       result = list.call
@@ -143,7 +144,7 @@ Anfs::Plugin.define("items", label: "Items") do
       query = r.params["q"].to_s.strip[0, Anfs::Facets::QUERY_MAX]
       words = DsmUi.search_words(query)
       result = if project && !words.empty?
-                 plugin.read("dsm", "search", "--repo", project.repo, "--limit", DsmUi::SEARCH_LIMIT.to_s, *words)
+                 plugin.read { it.dsm.search(word: words, repo: project.repo, limit: DsmUi::SEARCH_LIMIT.to_s) }
                end
       rows = result&.ok? ? DsmUi.with_repos(Array(result.rows), project, projects) : []
       filters = DsmUi::SearchFilters.parse(r.query_string, rows)
@@ -152,7 +153,7 @@ Anfs::Plugin.define("items", label: "Items") do
     end
     r.get("board") { filtered.call("/items/board", "Board", Views::Items::Board) }
     r.get "waiting" do
-      inbox = plugin.read("anfs", "inbox", "ls")
+      inbox = plugin.read { it.anfs.inbox.list }
       page.call("Waiting on you", Views::Items::Waiting.new(results: DsmUi.lists(plugin, projects), inbox:,
                                                             at: r.params["at"].to_i, multi: projects.size > 1))
     end
@@ -175,10 +176,10 @@ Anfs::Plugin.define("items", label: "Items") do
     end
     r.is :item_id do |id|
       r.get do
-        item = project && plugin.read("dsm", "show", id, "--repo", project.repo)
-        questions = project && plugin.read("dsm", "questions", id, "--repo", project.repo)
+        item = project && plugin.read { it.dsm.show(ref: id, repo: project.repo) }
+        questions = project && plugin.read { it.dsm.questions(id:, repo: project.repo) }
         # its dependency graph both ways (anfs-rbv2c; dsm graph)
-        graph = project && plugin.read("dsm", "graph", id, "--repo", project.repo)
+        graph = project && plugin.read { it.dsm.graph(id_arg: id, repo: project.repo) }
         page.call(id, Views::Items::Item.new(result: item, id:, back: DsmUi.back(r.params["back"], items_path),
                                              questions:, repo: project&.repo, may_act:, graph:))
       end
@@ -195,13 +196,14 @@ Anfs::Plugin.define("items", label: "Items") do
     r.get :unit do |unit|
       next plugin_page(unit, Views::Items::Page.new(project:, projects:, failed:, view: nil)) unless project
 
-      read = ->(*argv) { plugin.read("dsm", *argv, "--repo", project.repo) }
-      list = read.call("list")
+      repo = project.repo
+      list = plugin.read { it.dsm.list(repo:) }
       filters = DsmUi::Filters.parse(r.query_string, list.ok? ? Array(list.rows).select { it["unit"] == unit } : [])
-      plugin_page(unit, Views::Units::Show.new(unit:, record: read.call("show", unit), list:, filters:,
-                                               features: read.call("features", unit),
-                                               detail: read.call("store", "show"), params: r.GET,
-                                               graph: read.call("graph", "--unit", unit)))
+      record = plugin.read { it.dsm.show(ref: unit, repo:) }
+      features = plugin.read { it.dsm.features(unit_arg: unit, repo:) }
+      plugin_page(unit, Views::Units::Show.new(unit:, record:, list:, filters:, features:,
+                                               detail: plugin.read { it.dsm.store.show(repo:) }, params: r.GET,
+                                               graph: plugin.read { it.dsm.graph(unit:, repo:) }))
     end
   end
 
@@ -210,16 +212,15 @@ Anfs::Plugin.define("items", label: "Items") do
   # response (dsm notice respond, as a job)
   branch "register" do |r|
     projects, failed, project = DsmUi.context(plugin, r)
-    read = ->(*argv) { plugin.read("dsm", "notice", *argv, "--repo", project.repo) }
     r.is do
-      result = project && read.call("list")
+      result = project && plugin.read { it.dsm.notice.list(repo: project.repo) }
       filters = DsmUi::NoticeFilters.parse(r.query_string, result&.ok? ? Array(result.rows) : [])
       plugin_page("Register", Views::Register::Page.new(project:, projects:, failed:, result:, filters:, params: r.GET,
                                                         may_act: may_act?))
     end
     r.post(:item_id, "responses") { |id| plugin_act("respond", id) }
     r.get :item_id do |id|
-      result = project && read.call("show", id)
+      result = project && plugin.read { it.dsm.notice.show(id:, repo: project.repo) }
       plugin_page(id, Views::Register::Notice.new(result:, id:, repo: project&.repo, may_act: may_act?))
     end
   end
@@ -231,14 +232,13 @@ Anfs::Plugin.define("items", label: "Items") do
     page = lambda do |title, here, view|
       plugin_page(title, Views::Docs::Page.new(project:, projects:, failed:, view:, here:, may_act: may_act?))
     end
-    read = ->(*argv) { plugin.read("dsm", *argv, "--repo", project.repo) }
     r.is do
-      result = project && read.call("docs")
+      result = project && plugin.read { it.dsm.docs(repo: project.repo) }
       filters = DsmUi::DocFilters.new(result&.ok? ? Array(result.rows) : [], r.query_string)
       page.call("Documents", "/docs", Views::Docs::List.new(result:, filters:, params: r.GET))
     end
     r.get "decisions" do
-      result = project && read.call("decisions")
+      result = project && plugin.read { it.dsm.decisions(repo: project.repo) }
       filters = DsmUi::DocFilters.new(result&.ok? ? Array(result.rows) : [], r.query_string,
                                       declared: DsmUi::DocFilters::DECISIONS)
       page.call("Decisions", "/docs/decisions", Views::Docs::Decisions.new(result:, filters:, params: r.GET))
@@ -246,7 +246,7 @@ Anfs::Plugin.define("items", label: "Items") do
     r.get :doc_path do |path|
       next if path.split("/").include?("..")
 
-      result = project && read.call("show", path)
+      result = project && plugin.read { it.dsm.show(ref: path, repo: project.repo) }
       title = result&.ok? ? result.rows["title"] || path : path
       plugin_page(title, Views::Docs::Document.new(result:, path:))
     end
@@ -254,36 +254,36 @@ Anfs::Plugin.define("items", label: "Items") do
 
   # What a write runs (PATCH /items/:id: subject is the id): dsm state <id> <state>, draft, ready,
   # done or dropped
-  action "state" do |params|
+  action "state" do |params, anfs|
     id, repo, state = params.values_at("subject", "repo", "state")
     next unless DsmUi::ID.match?(id.to_s) && DsmUi::STATES.include?(state)
     next unless DsmUi.projects(self).first.any? { it.repo == repo }
 
-    ["dsm", "state", id, state, "--repo", repo]
+    anfs.dsm.state(id:, state:, repo:)
   end
 
-  # dsm answer <id> <q> [--note] [--discuss] [-- value]: the answer panel's form (POST
+  # dsm answer <id> <q> [--note] [--discuss] [-- value] (dsm.answer): the answer panel's form (POST
   # /items/:id/answers); dsm checks the value against the question
-  action "answer" do |params|
+  action "answer" do |params, anfs|
     next unless DsmUi.projects(self).first.any? { it.repo == params["repo"] }
 
-    DsmUi::Questions.argv(params)
+    DsmUi::Questions.answer(anfs, params)
   end
 
-  # dsm notice respond <id> --question Q --ack yes|no [--comment] [--discuss]: the answer panel's
-  # form on a notice's page (POST /register/:id/responses)
-  action "respond" do |params|
+  # dsm notice respond <id> --question Q --ack yes|no [--comment] [--discuss] (dsm.notice.respond):
+  # the answer panel's form on a notice's page (POST /register/:id/responses)
+  action "respond" do |params, anfs|
     next unless DsmUi.projects(self).first.any? { it.repo == params["repo"] }
 
-    DsmUi::Notices.argv(params)
+    DsmUi::Notices.respond(anfs, params)
   end
 
   # dsm set <id> priority <0-4>
-  action "priority" do |params|
+  action "priority" do |params, anfs|
     id, repo, value = params.values_at("subject", "repo", "priority")
     next unless DsmUi::ID.match?(id.to_s) && DsmUi::PRIORITIES.include?(value)
     next unless DsmUi.projects(self).first.any? { it.repo == repo }
 
-    ["dsm", "set", id, "priority", value, "--repo", repo]
+    anfs.dsm.set(id:, field: "priority", value:, repo:)
   end
 end

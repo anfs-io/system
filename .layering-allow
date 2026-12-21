@@ -8,9 +8,7 @@ containers/ui/lib/anfs/plugin_navs.rb:cim anfs-6g8un # ui
 containers/ui/lib/anfs/space_filters.rb:claude anfs-6g8un # ui
 containers/ui/lib/anfs/tailnet.rb:tsm anfs-6g8un # ui
 containers/ui/test/anfs/bus_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/test/anfs/cli_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/anfs/facets_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/test/anfs/jobs_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/anfs/poller_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/anfs/tailnet_test.rb:tsm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/app_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation

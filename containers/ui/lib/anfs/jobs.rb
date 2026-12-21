@@ -28,8 +28,10 @@ module Anfs
     MAX_LINES = 2000
 
     # key: the hub key its owner's page follows (a kind's key, plugin:<name>); back: [href, label],
-    # where its page links back to.
-    Job = Struct.new(:id, :key, :subject, :verb, :command, :status, :exit_code, :output, :started_at, :back) do
+    # where its page links back to; command: its words, as its page shows them (the request's:
+    # Anfs::Request#words); request: what it runs (an Anfs::Request).
+    Job = Struct.new(:id, :key, :subject, :verb, :command, :status, :exit_code, :output, :started_at, :back,
+                     :request) do
       def running? = status == RUNNING
       def title = command.join(" ")
     end
@@ -45,13 +47,13 @@ module Anfs
     end
 
     # A kind's row action. Nil when the subject already has a command running.
-    def start(kind, verb, subject) = command(owner: kind, verb:, subject:, argv: kind.action_command(verb, subject))
+    def start(kind, verb, subject) = command(owner: kind, verb:, subject:, request: kind.action_call(verb, subject))
 
-    # Any command for an owner (a kind; a plugin's action, argv as the plugin gave it): its key is
-    # the hub key the owner's page follows, its back where the job's page links. Nil when owner's
-    # subject already has a command running.
-    def command(owner:, verb:, subject:, argv:)
-      return unless (job = claim(owner, verb, subject, argv))
+    # Any command for an owner (a kind; a plugin's action, the request as the plugin made it): its
+    # key is the hub key the owner's page follows, its back where the job's page links. Nil when
+    # owner's subject already has a command running.
+    def command(owner:, verb:, subject:, request:)
+      return unless (job = claim(owner, verb, subject, request))
 
       Thread.new { run(job, owner) }
       announce(job)
@@ -67,18 +69,19 @@ module Anfs
 
     private
 
-    def claim(owner, verb, subject, argv)
+    def claim(owner, verb, subject, request)
       @mutex.synchronize do
         next if @jobs.any? { it.running? && it.key == owner.key && it.subject == subject }
 
-        job = Job.new(SecureRandom.hex(4), owner.key, subject, verb, argv, RUNNING, nil, [], Time.now, owner.back)
+        job = Job.new(SecureRandom.hex(4), owner.key, subject, verb, request.words, RUNNING, nil, [], Time.now,
+                      owner.back, request)
         @jobs.unshift(job).slice!(KEEP..)
         job
       end
     end
 
     def run(job, owner)
-      result = @cli.stream(job.command) { append(job, it) }
+      result = @cli.stream(job.request) { append(job, it) }
       explain(job, result)
       finish(job, result.exit_code)
     rescue StandardError => e # whatever happens, the job must not stay "running"

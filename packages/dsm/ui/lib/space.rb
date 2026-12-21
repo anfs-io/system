@@ -20,7 +20,7 @@ module DsmUi
 
     def facts(plugin, space)
       id = space["space"].to_s
-      detail = plugin.read("dsm", "store", "show", "--space", id)
+      detail = plugin.read { it.dsm.store.show(space: id) }
       return unless (docs = docs_of(detail, id))
 
       project = DsmUi.projects(plugin).first.find { it.repo == docs["repository"] }
@@ -42,8 +42,8 @@ module DsmUi
 
     # The store's list, and the notices in force for the space
     def reads(plugin, repo, id)
-      { list: plugin.read("dsm", "list", "--repo", repo),
-        notices: plugin.read("dsm", "notice", "list", "--space", id, "--in-force") }
+      { list: plugin.read { it.dsm.list(repo:) },
+        notices: plugin.read { it.dsm.notice.list(space: id, in_force: true) } }
     end
   end
 end

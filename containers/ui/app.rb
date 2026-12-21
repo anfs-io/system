@@ -360,7 +360,7 @@ class App < Roda
   # One skill: psm show (through the toolkit API), the way back to the list it was opened from.
   # Nil, and so a 404, for one psm has no record of.
   def skill_page(address)
-    result = cli.read("psm", "show", address)
+    result = psm_show(address)
     return if !result.ok? && result.error.to_s.include?("not installed")
 
     skill = result.rows if result.ok?
@@ -369,6 +369,8 @@ class App < Roda
                                    error: (result unless result.ok?), action: row_action("skills", address))
     layout(name, "skills", content)
   end
+
+  def psm_show(address) = cli.read { it.psm.show(skill: address) }
 
   # Spaces' list: the kind's rows (with their coordinator); its actions when this viewer may act
   def spaces_page
@@ -379,7 +381,7 @@ class App < Roda
   # One space: wsm show (through the toolkit API), its row's coordinator and action, the way back
   # to the list it was opened from. Nil, and so a 404, for one wsm does not define.
   def space_page(id)
-    result = cli.read("wsm", "show", id)
+    result = cli.read { it.wsm.show(space: id) }
     return if missing?(result)
 
     layout(id, "space", space_content(id, result, list_back(Views::Spaces::PATH)))
@@ -406,7 +408,7 @@ class App < Roda
   # A skill a space declares: wsm skill show, on the skill's page (Spaces › space › skill). Nil, and
   # so a 404, for one the space does not declare.
   def space_skill_page(space, name)
-    result = cli.read("wsm", "skill", "show", "#{space}/#{name}")
+    result = cli.read { it.wsm.skill.show(skill: "#{space}/#{name}") }
     return if missing?(result)
 
     back = list_back(Views::Spaces::PATH)

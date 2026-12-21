@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require_relative "anfs/rpc"
 require_relative "anfs/cli"
 require_relative "anfs/clock"
 require_relative "anfs/kinds"

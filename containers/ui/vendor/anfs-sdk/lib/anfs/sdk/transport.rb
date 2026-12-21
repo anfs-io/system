@@ -1,0 +1,174 @@
+# frozen_string_literal: true
+
+require "json"
+require "open3"
+require "socket"
+require "uri"
+
+module Anfs
+  module SDK
+    # How a request reaches `anfs rpc`. Each answers #request(request, timeout:) { |notification| }
+    # with the response (a Hash with "result" or "error"), yielding each notification before it.
+    module Transport
+      # Reads JSON-RPC lines from io until the response to id
+      module Reader
+        private
+
+        def read_response(io, id, timeout)
+          io.timeout = timeout
+          io.each_line do |line|
+            answer = parse(line)
+            next yield(answer) if !answer.key?("id") && answer.key?("method")
+            return answer if answer["id"] == id || answer["id"].nil?
+          end
+          nil
+        rescue IO::TimeoutError
+          raise Timeout, "the toolkit API at #{url} gave no answer after #{timeout}s"
+        end
+
+        def parse(line)
+          answer = JSON.parse(line)
+          unless answer.is_a?(Hash)
+            raise ConnectionError,
+                  "the toolkit API at #{url} answered something that is not JSON-RPC"
+          end
+
+          answer
+        rescue JSON::ParserError
+          raise ConnectionError, "the toolkit API at #{url} answered something that is not JSON"
+        end
+
+        def lines(token, request)
+          token_line = token ? "#{JSON.generate(token:)}\n" : ""
+          "#{token_line}#{JSON.generate(request)}\n"
+        end
+      end
+
+      # The listener (or any socket): tcp://host:port or unix:///path, one connection per request,
+      # as the listener starts one `anfs rpc` per connection. The token line goes first when there
+      # is a token (the listener's TCP mode); token_file is read at each request, so a new token
+      # is picked up.
+      class Socket
+        include Reader
+
+        attr_reader :url
+
+        def initialize(url, token: nil, token_file: nil, connect_timeout: 5)
+          @url = url
+          @token = token.to_s.empty? ? nil : token
+          @token_file = token_file
+          @connect_timeout = connect_timeout
+          uri = URI(url)
+          @target = case uri.scheme
+                    when "tcp" then [:tcp, uri.host, uri.port]
+                    when "unix" then [:unix, uri.path]
+                    else raise ArgumentError, "a socket is tcp://host:port or unix:///path, not #{url}"
+                    end
+        end
+
+        def request(request, timeout:, &)
+          io = connect
+          io.write(lines(token, request))
+          read_response(io, request[:id], timeout, &) ||
+            raise(ConnectionError, "the toolkit API at #{url} closed the connection without an answer")
+        rescue SystemCallError, IOError, SocketError => e
+          raise ConnectionError, "the toolkit API at #{url}: #{e.message}"
+        ensure
+          io&.close
+        end
+
+        def close; end
+
+        private
+
+        def connect
+          return ::Socket.tcp(@target[1], @target[2], connect_timeout: @connect_timeout) if @target.first == :tcp
+
+          UNIXSocket.new(@target.last)
+        end
+
+        def token
+          return @token if @token || @token_file.nil?
+
+          File.read(File.expand_path(@token_file)).strip
+        rescue SystemCallError => e
+          raise ConnectionError, "the toolkit API's token (#{@token_file}): #{e.message}"
+        end
+      end
+
+      # A pipe to `anfs rpc --grant <grant>` (no listener: the host itself, scripts, tests): one
+      # process for the client's life, its requests one at a time. A timeout, or the process
+      # ending, ends it; the next request starts another.
+      class Exec
+        include Reader
+
+        STDERR_LINES = 20
+
+        attr_reader :argv
+
+        def initialize(argv, env: {})
+          @argv = argv
+          @env = env
+          @lock = Mutex.new
+        end
+
+        def url = "exec:#{argv.join(" ")}"
+
+        def request(request, timeout:, &)
+          @lock.synchronize do
+            start unless alive?
+            @stdin.write(lines(nil, request))
+            @stdin.flush
+            read_response(@stdout, request[:id], timeout, &) || raise(ConnectionError, ended)
+          rescue Timeout
+            stop
+            raise
+          rescue SystemCallError, IOError => e
+            stop
+            raise ConnectionError, "#{url}: #{e.message}"
+          end
+        end
+
+        def close = @lock.synchronize { stop }
+
+        private
+
+        def alive? = @wait&.alive?
+
+        def start
+          stop
+          @stdin, @stdout, stderr, @wait = Open3.popen3(@env, *argv)
+          @stderr = []
+          @drain = Thread.new do
+            stderr.each_line do |line|
+              @stderr << line.chomp
+              @stderr.shift while @stderr.size > STDERR_LINES
+            end
+          rescue IOError
+            nil
+          end
+        end
+
+        def ended
+          status = @wait&.join(2)&.value
+          @drain&.join(1)
+          last = @stderr&.reject { it.strip.empty? }&.last
+          stop
+          "#{url} ended without an answer#{" (exit #{status.exitstatus})" if status&.exitstatus}#{": #{last}" if last}"
+        end
+
+        def stop
+          [@stdin, @stdout].each { it&.close unless it&.closed? }
+          if @wait&.alive?
+            Process.kill("TERM", @wait.pid)
+            @wait.join(2) || Process.kill("KILL", @wait.pid)
+          end
+          @drain&.join(1)
+          @stdin = @stdout = @wait = @drain = nil
+        rescue Errno::ESRCH
+          nil
+        end
+      end
+    end
+  end
+end

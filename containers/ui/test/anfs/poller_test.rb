@@ -18,7 +18,7 @@ module PollerHelpers
 
   # Strict: a test that expects no command fails on any it was not given an answer for
   def tools(answers = {})
-    FakeTools.new { |argv| answers.fetch(argv) { flunk "no command expected: #{argv.join(" ")}" } }
+    FakeTools.new { |method, _| answers.fetch(method) { flunk "no read expected: #{method}" } }
   end
 
   def poller(cli) = Anfs::Poller.new(store: @store, hub: @hub, cli:, bus: nil)
@@ -34,7 +34,7 @@ class PollerTest < UiTest
 
   test "publishes a kind when its rows change, and not when they are the same" do
     answers = [[], [], [{ "name" => "a" }]]
-    poller = poller(FakeTools.new { |argv| argv == %w[pmm list] ? answers.shift : flunk(argv.inspect) })
+    poller = poller(FakeTools.new { |method, _| method == "pmm.list" ? answers.shift : flunk(method) })
     queue = @hub.subscribe
 
     3.times { poller.refresh(Anfs::KINDS.fetch("machines")) }
@@ -119,8 +119,8 @@ class PollerContainersTest < UiTest
 
   test "applies again what came while a list ran, over the list" do
     poller = nil
-    poller = poller(FakeTools.new do |argv|
-      flunk argv.inspect unless argv == %w[pcm list]
+    poller = poller(FakeTools.new do |method, _|
+      flunk method unless method == "pcm.list"
       poller.apply(container("died", "valkey_valkey_1")) # podman says so mid-list
       ROWS
     end)
@@ -151,11 +151,11 @@ class PollerCoordinatorsTest < UiTest
     @spaces = Anfs::KINDS.fetch("spaces")
     # what wsm lease list answers next (a lambda: run it, mid-list)
     @leases = -> { LEASES }
-    @tools = FakeTools.new do |argv|
-      case argv
-      when %w[wsm list] then SPACES
-      when %w[wsm lease list] then @leases.call
-      else flunk argv.inspect
+    @tools = FakeTools.new do |method, _|
+      case method
+      when "wsm.list" then SPACES
+      when "wsm.lease.list" then @leases.call
+      else flunk method
       end
     end
     @poller = poller(@tools)
@@ -168,7 +168,7 @@ class PollerCoordinatorsTest < UiTest
 
   def holder(space) = @store.rows("spaces").find { it["space"] == space }["holder"]
 
-  def lease_lists = @tools.reads.count(%w[wsm lease list])
+  def lease_lists = @tools.reads.count(["wsm.lease.list", {}])
 
   test "lists the leases with the spaces: the coordinator's holder and status, none when free" do
     assert_equal "claude:5a52b1c0 (listening)", holder("anfs-dev")
@@ -253,10 +253,10 @@ class PollerTimingTest < UiTest
     @calls = Hash.new(0)
     @times = Hash.new { |hash, key| hash[key] = [] }
     @kinds = Anfs::KINDS.values_at("sources", "containers", "packages", "machines").map { it.with(every: 600) }
-    @tools = FakeTools.new do |argv|
-      @calls[argv.join(" ")] += 1
-      @times[argv.join(" ")] << @clock.now
-      argv.first == "pcm" ? VALKEY : []
+    @tools = FakeTools.new do |method, _|
+      @calls[method] += 1
+      @times[method] << @clock.now
+      method == "pcm.list" ? VALKEY : []
     end
   end
 
@@ -277,19 +277,19 @@ class PollerTimingTest < UiTest
               event("report.filed", "r-1"), event("run.completed", "019a"), event("pod.created", "pod_x"),
               container("started", "valkey_valkey_1")])
 
-    assert_equal({ "anfs src list" => 2, "pcm list" => 2, "ppm list" => 1, "pmm list" => 1 }, @calls)
+    assert_equal({ "anfs.src.list" => 2, "pcm.list" => 2, "ppm.list" => 1, "pmm.list" => 1 }, @calls)
   end
 
   test "reads once for a burst, however many events" do
     run_with(Array.new(200) { event("source.updated", "core") } + Array.new(200) { event("podman.disconnected") })
 
-    assert_equal({ "anfs src list" => 2, "pcm list" => 2, "ppm list" => 1, "pmm list" => 1 }, @calls)
+    assert_equal({ "anfs.src.list" => 2, "pcm.list" => 2, "ppm.list" => 1, "pmm.list" => 1 }, @calls)
   end
 
   test "reads at most once per window while events keep coming" do
     run_with(Array.new(20) { [event("source.updated", "core"), 0.5] }.flatten, wait: 10)
 
-    gaps = @times["anfs src list"].each_cons(2).map { |earlier, later| later - earlier }
+    gaps = @times["anfs.src.list"].each_cons(2).map { |earlier, later| later - earlier }
     assert_operator gaps.size, :>=, 4
     gaps.each { assert_operator it, :>=, WINDOW }
   end
@@ -297,7 +297,7 @@ class PollerTimingTest < UiTest
   test "reads at once on the first event after a quiet spell" do
     run_with([3, event("source.updated", "core")], wait: 4)
 
-    first, second = @times["anfs src list"]
+    first, second = @times["anfs.src.list"]
     assert_in_delta 4.0, second - first
   end
 
@@ -327,7 +327,7 @@ class PollerTimingTest < UiTest
 
     run_with([], wait: 3.5) # 4.5 s: the first lists, then the reconciles due by then (2 and 4)
 
-    assert_equal({ "anfs src list" => 2, "pcm list" => 2, "ppm list" => 1, "pmm list" => 1 }, @calls)
+    assert_equal({ "anfs.src.list" => 2, "pcm.list" => 2, "ppm.list" => 1, "pmm.list" => 1 }, @calls)
   end
 
   test "re-reads a tool's kinds when a command run from here ends, and no other" do
@@ -336,13 +336,13 @@ class PollerTimingTest < UiTest
       @clock.advance(WINDOW)
     end
 
-    assert_equal({ "anfs src list" => 1, "pcm list" => 1, "ppm list" => 1, "pmm list" => 2 }, @calls)
+    assert_equal({ "anfs.src.list" => 1, "pcm.list" => 1, "ppm.list" => 1, "pmm.list" => 2 }, @calls)
   end
 
   test "does nothing while nothing happens: no read, no spin, until a kind's reconcile is due" do
     run_with([], wait: 140) # the first reconcile is due after a kind's share of 600 s: 150 s
 
-    assert_equal({ "anfs src list" => 1, "pcm list" => 1, "ppm list" => 1, "pmm list" => 1 }, @calls)
+    assert_equal({ "anfs.src.list" => 1, "pcm.list" => 1, "ppm.list" => 1, "pmm.list" => 1 }, @calls)
   end
 end
 

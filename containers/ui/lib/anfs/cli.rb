@@ -1,11 +1,10 @@
 # frozen_string_literal: true
 
-require "json"
-require "open3"
+require_relative "../../vendor/anfs-sdk/lib/anfs/sdk"
 
 module Anfs
   # command is set for exit 77: what to run in a terminal instead. code: the toolkit API's error
-  # code, when it answered one (Anfs::RPC::REFUSED: a write under the read grant).
+  # code, when it answered one (Refused's: a write under the read grant).
   Result = Data.define(:rows, :error, :exit_code, :command, :code) do
     def initialize(command: nil, code: nil, **) = super
 
@@ -13,143 +12,121 @@ module Anfs
 
     def needs_terminal? = exit_code == NEEDS_TERMINAL
 
-    def refused? = code == RPC::REFUSED
+    def refused? = code == REFUSED
   end
 
   # A confirm or a sudo the toolkit API cannot answer: the command has to be run by a person.
   NEEDS_TERMINAL = 77
+  # The toolkit API's code for a write under the read grant (Anfs::SDK::Refused)
+  REFUSED = -32_002
 
-  # The ui's one way to the tools: every read, a job's run, About's version and the Restart go
-  # through it, and come back as a Result. Through the toolkit API when there is one
-  # (ANFS_RPC_URL), else from ANFS_BIN. Never raises: the tools report failure as text on stderr
-  # plus an exit code, and a panel has to be able to show that.
+  # One method of the toolkit API and its params (string keys, nil ones left out), as a typed call
+  # sends it: what a plugin's read is kept under, and what a job runs
+  Request = Data.define(:method, :params) do # rubocop:disable Lint/DataDefineOverride -- JSON-RPC's word for it
+    def self.of(method, params = {}) = new(method:, params: params.to_h.compact.transform_keys(&:to_s))
+
+    # Its words, as a job's page shows it: dsm.state id=anfs-x state=done
+    def words = [method, *params.map { |key, value| "#{key}=#{Array(value).join(",")}" }]
+  end
+
+  # The ui's one way to the tools: the toolkit API through the Ruby SDK (anfs-io/sdk, vendored in
+  # vendor/anfs-sdk: bin/vendor-sdk), in the container the listener pcm gives it (ANFS_RPC_URL,
+  # ANFS_RPC_TOKEN), on the host a pipe to the installed `anfs rpc` (exec:). Every read, a job's
+  # run, About's version and the Restart go through it and come back as a Result: it never
+  # raises, the SDK's errors are a Result's error, exit and command, so a panel can show them.
+  #
+  #   cli.read { |anfs| anfs.psm.show(skill: "stack/hi") }   a typed method (any shape)
+  #   cli.list { |anfs| anfs.pmm.image.list }                one that must answer a list
+  #   cli.call("tool.group.verb", key: value)               any method by name (a stack tool's)
+  #   cli.request { |anfs| anfs.dsm.state(id:, state:) }     the Request, not sent (a job's)
+  #   cli.stream(request) { |line| ... }                     a job's run, each line as the tool prints it
   class CLI
-    # The tools append every invocation to a shared log; a dashboard's reads
-    # are not worth a line in it.
-    ENV_OVERRIDES = { "ANFS_LOG" => "off" }.freeze
+    # A read's answer, within this (seconds); a stream has none
+    TIMEOUT = 90
 
-    # Neither the toolkit API (ANFS_RPC_URL) nor the tools themselves (ANFS_BIN).
-    UNAVAILABLE = "the tools are not reachable from here (no ANFS_RPC_URL, and not in ANFS_BIN)"
-    # What the API's own methods (anfs.version, anfs.detach) answer without it
-    NO_API = "no toolkit API here (no ANFS_RPC_URL)"
+    # The SDK's client: the listener (ANFS_RPC_URL) in the container; on the host the installed
+    # anfs (ANFS_BIN's) through a pipe, under the write grant as the person's own ui
+    def self.client(env = ENV)
+      return SDK::Client.new(env:, timeout: TIMEOUT) unless env["ANFS_RPC_URL"].to_s.empty?
 
-    class Timeout < StandardError; end
-
-    def initialize(bin_dir: ENV.fetch("ANFS_BIN", File.expand_path("~/.local/bin")), timeout: 30,
-                   rpc: RPC.from_env)
-      @bin_dir = bin_dir
-      @timeout = timeout
-      @rpc = rpc
+      SDK::Client.new(exec: true, grant: "write", env:, timeout: TIMEOUT)
     end
 
-    # Through the toolkit API's listener (the ui in its container), not the tools themselves
-    def listener? = !@rpc.nil?
-
-    # A list: rows is an array, anything else is a failure
-    def run(tool, *) = @rpc ? remote(tool, *, list: true) : local(tool, *, list: true)
-
-    # A tool's --json of any shape (a detail view, a plugin's read): rows is the value as parsed
-    def read(tool, *) = @rpc ? remote(tool, *, list: false) : local(tool, *, list: false)
-
-    # One of the toolkit API's own methods (anfs.version, anfs.detach, anfs.detached): rows is its
-    # result. Only through the API.
-    def call(method, params = {})
-      return failure(NO_API, nil) unless @rpc
-
-      reply = @rpc.call(method, params)
-      reply.ok? ? Result.new(rows: reply.result, error: nil, exit_code: 0) : failure(reply)
-    rescue RPC::Error => e
-      failure(e.message, nil)
+    def initialize(client: self.class.client)
+      @client = client
     end
 
-    # A command that changes something, as a job runs it: each line it prints is yielded as it
-    # comes. The Result's exit_code is its exit status (nil: it never ran); its error is what the
-    # lines do not say (the API's message, a tool that cannot be run), nil when they say it all.
-    # The command's own -y is the API's yes.
-    def stream(argv, &)
-      @rpc ? remote_stream(argv, &) : local_stream(argv, &)
-    rescue RPC::Error, SystemCallError => e
-      failure(e.message, nil)
+    # Through the toolkit API's listener (the ui in its container), not a pipe on the host
+    def listener? = @client.transport.is_a?(SDK::Transport::Socket)
+
+    # A method's result, any shape but a text answer
+    def read(method = nil, params = {}, &) = answer(request(method, params, &), list: false)
+
+    # A method's result, which must be a list
+    def list(method = nil, params = {}, &) = answer(request(method, params, &), list: true)
+
+    # Any method's result, as it is (a text answer a string)
+    def call(method, params = {}) = answer(Request.of(method, params), list: nil)
+
+    # The Request a typed call makes (the block, given a client that records instead of sending),
+    # or one by name; nil when the block made none
+    def self.request(method = nil, params = {})
+      return Request.of(method, params) if method
+
+      recorder = Recorder.new
+      made = yield recorder
+      made if made.is_a?(Request) && recorder.requests.include?(made)
+    end
+
+    def request(...) = self.class.request(...)
+
+    # A command that changes something, as a job runs it (yes: true, as a person's -y): each line
+    # it prints, as it prints it (Output#line), as it comes. The Result's exit_code is 0, or the
+    # failure's.
+    def stream(request)
+      @client.call(request.method, request.params.merge("yes" => true)) { yield it.line }
+      Result.new(rows: nil, error: nil, exit_code: 0)
+    rescue SDK::Error => e
+      failure(e)
     end
 
     private
 
-    def local(tool, *argv, list:)
-      path = File.join(@bin_dir, tool)
-      return failure("#{tool}: #{UNAVAILABLE}", nil) unless File.executable?(path)
+    def answer(request, list:)
+      rows = @client.call(request.method, request.params)
+      tool = request.method.split(".").first
+      return failure("#{tool}: expected a JSON list", 0) if list && !rows.is_a?(Array)
+      return failure("#{tool}: output was not JSON", 0) if list == false && rows.is_a?(String)
 
-      out, err, status = capture(path, *argv, "--json")
-      status.success? ? rows(tool, JSON.parse(out), list:) : failure(err.strip, status.exitstatus)
-    rescue JSON::ParserError
-      failure("#{tool}: output was not JSON", 0)
-    rescue Timeout
-      failure("#{tool}: no answer after #{@timeout}s", nil)
-    rescue SystemCallError => e
-      failure(e.message, nil)
+      Result.new(rows:, error: nil, exit_code: 0)
+    rescue SDK::Error => e
+      failure(e)
     end
 
-    # The API adds --json and ANFS_LOG=off to a read itself. An argv, so anfs.run (the toolkit
-    # API's argv method, until the SDK's typed methods): a text answer is a string.
-    def remote(tool, *argv, list:)
-      reply = @rpc.call("anfs.run", argv: [tool, *argv])
-      return failure(reply) unless reply.ok?
-      return failure("#{tool}: output was not JSON", 0) if !list && reply.result.is_a?(String)
+    # A message and its exit, or the SDK's error: a RemoteError's code, exit and command (77's is
+    # what a person runs), a ConnectionError's message alone
+    def failure(error, exit_code = nil)
+      return Result.new(rows: nil, error:, exit_code:) unless error.is_a?(Exception)
 
-      rows(tool, reply.result, list:)
-    rescue RPC::Error => e
-      failure(e.message, nil)
+      remote = error.is_a?(SDK::RemoteError)
+      Result.new(rows: nil, error: error.message, exit_code: (error.exit_code if remote),
+                 command: (error.command if remote), code: (error.code if remote))
     end
 
-    # Own process group: stopping the server from a terminal must not cut an install off half-way.
-    def local_stream(argv)
-      Open3.popen2e(File.join(@bin_dir, argv.first), *argv.drop(1), pgroup: true) do |stdin, out, wait|
-        stdin.close
-        out.each_line { yield it }
-        Result.new(rows: nil, error: nil, exit_code: wait.value.exitstatus)
-      end
-    end
+    # A client whose calls are recorded, not sent: a typed method (client.dsm.list(repo:)) answers
+    # the Request it would send
+    class Recorder
+      include SDK::Tools::Accessors
 
-    def remote_stream(argv, &)
-      reply = @rpc.call("anfs.run", argv: argv - ["-y"], yes: true, &)
-      reply.ok? ? Result.new(rows: nil, error: nil, exit_code: 0) : failure(reply)
-    end
+      attr_reader :requests
 
-    def rows(tool, rows, list: true)
-      return Result.new(rows:, error: nil, exit_code: 0) if !list || rows.is_a?(Array)
+      def initialize = @requests = []
 
-      failure("#{tool}: expected a JSON list", 0)
-    end
+      def call(method, params = {}) = Request.of(method, params).tap { @requests << it }
 
-    # A message and its exit, or an RPC::Reply's error
-    def failure(message, exit_code = nil, command = nil, code: nil)
-      if message.is_a?(RPC::Reply)
-        return failure(message.message, message.exit_code, message.command, code: message.code)
-      end
+      private
 
-      Result.new(rows: nil, error: message.empty? ? "exit #{exit_code}" : message, exit_code:, command:, code:)
-    end
-
-    # Own process group, so a timeout takes the tool's children with it
-    # (psm runs npx).
-    def capture(*cmd)
-      Open3.popen3(ENV_OVERRIDES, *cmd, pgroup: true) do |stdin, stdout, stderr, wait|
-        stdin.close
-        out, err = [stdout, stderr].map { |io| reader(io) }
-        unless wait.join(@timeout)
-          kill_group(wait.pid)
-          raise Timeout
-        end
-        [out.value, err.value, wait.value]
-      end
-    end
-
-    # Quiet: on a timeout the pipes are closed under these threads.
-    def reader(io) = Thread.new { io.read }.tap { it.report_on_exception = false }
-
-    def kill_group(pid)
-      Process.kill("TERM", -pid)
-    rescue Errno::ESRCH
-      nil
+      def tool(name, klass) = ((@tools ||= {})[name] ||= klass.new(self))
     end
   end
 end

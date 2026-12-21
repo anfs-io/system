@@ -39,22 +39,23 @@ class DsmGraphBase < PluginTest
 
   def fixtures
     @fixtures ||= {
-      %w[dsm store list] => fixture("store-list.json"),
-      %w[wsm repo list] => fixture("wsm-repo-list.json"),
-      ["dsm", "list", "--repo", repo] => list,
-      ["dsm", "show", "anfs-0pj3", "--repo", repo] => item,
-      ["dsm", "questions", "anfs-0pj3", "--repo", repo] => [],
-      ["dsm", "graph", "anfs-0pj3", "--repo", repo] => fixture("graph-anfs-0pj3.json"),
-      ["dsm", "show", "anfs-skck", "--repo", repo] => fixture("show-anfs-skck.json"),
-      ["dsm", "graph", "anfs-skck", "--repo", repo] => [fixture("graph-anfs-0pj3.json").first.merge(
+      "dsm.store.list" => fixture("store-list.json"),
+      "wsm.repo.list" => fixture("wsm-repo-list.json"),
+      ["dsm.list", { "repo" => repo }] => list,
+      ["dsm.show", { "ref" => "anfs-0pj3", "repo" => repo }] => item,
+      ["dsm.questions", { "id" => "anfs-0pj3", "repo" => repo }] => [],
+      ["dsm.graph", { "id_arg" => "anfs-0pj3", "repo" => repo }] => fixture("graph-anfs-0pj3.json"),
+      ["dsm.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
+      ["dsm.graph", { "id_arg" => "anfs-skck", "repo" => repo }] => [fixture("graph-anfs-0pj3.json").first.merge(
         "id" => "anfs-skck", "root" => true, "unblocks" => 0
       )],
-      ["dsm", "show", "secrets", "--repo", repo] => { "id" => "secrets", "kind" => "unit", "state" => "active",
-                                                      "fields" => {}, "body" => "# secrets\n", "documents" => [] },
-      ["dsm", "features", "secrets", "--repo", repo] => [],
-      ["dsm", "store", "show", "--repo", repo] => fixture("store-show.json"),
-      ["dsm", "graph", "--unit", "secrets", "--repo", repo] => fixture("graph-unit-secrets.json"),
-      %w[anfs inbox ls] => []
+      ["dsm.show",
+       { "ref" => "secrets", "repo" => repo }] => { "id" => "secrets", "kind" => "unit", "state" => "active",
+                                                    "fields" => {}, "body" => "# secrets\n", "documents" => [] },
+      ["dsm.features", { "unit_arg" => "secrets", "repo" => repo }] => [],
+      ["dsm.store.show", { "repo" => repo }] => fixture("store-show.json"),
+      ["dsm.graph", { "unit" => "secrets", "repo" => repo }] => fixture("graph-unit-secrets.json"),
+      "anfs.inbox.list" => []
     }
   end
 
@@ -68,9 +69,11 @@ class DsmGraphBase < PluginTest
 
   def setup
     super
-    plugin_app(dir) do |argv|
-      missing = { "exit" => 1, "error" => "no fixture for #{argv.join(" ")}" }
-      fixtures.fetch(argv) { fixtures.fetch(argv - ["--up"], missing) }
+    plugin_app(dir) do |method, params|
+      missing = { "exit" => 1, "error" => "no fixture for #{method} #{params}" }
+      fixtures.fetch(params.empty? ? method : [method, params]) do
+        fixtures.fetch([method, params.except("up")], missing)
+      end
     end
   end
 end
@@ -156,7 +159,7 @@ class DsmGraphItemTest < DsmGraphBase
     get "/items/anfs-skck"
     refute_has(body, "items-graph")
 
-    fixtures.delete(["dsm", "graph", "anfs-0pj3", "--repo", repo])
+    fixtures.delete(["dsm.graph", { "id_arg" => "anfs-0pj3", "repo" => repo }])
     get "/items/anfs-0pj3"
     assert_predicate(last_response, :ok?)
     refute_has(body, "items-graph")

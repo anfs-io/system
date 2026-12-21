@@ -16,7 +16,7 @@ module DsmUi
 
     module_function
 
-    def results(plugin, projects) = projects.map { [it, plugin.read("dsm", "notice", "list", "--repo", it.repo)] }
+    def results(plugin, projects) = projects.map { |proj| [proj, plugin.read { it.dsm.notice.list(repo: proj.repo) }] }
 
     # What is owed by the space of each store: [[project, row]], the oldest first; a store whose read
     # failed (an older dsm) gives none
@@ -30,15 +30,14 @@ module DsmUi
 
     def role_label(role) = ROLE_LABELS.fetch(role.to_s, "-")
 
-    # dsm notice respond's argv for the panel's form (params: subject, repo, q, act, value, note),
+    # dsm.notice.respond, the typed call for the panel's form (params: subject, repo, q, act, value, note),
     # nil when it is not one: the question names the space, dsm checks the rest
-    def argv(params)
+    def respond(anfs, params)
       return unless respond?(params)
 
       ack = Array(params["value"]).include?("true") ? "yes" : "no"
-      argv = ["dsm", "notice", "respond", params["subject"], "--repo", params["repo"], "--question", params["q"],
-              "--ack", ack, *comment_args(params)]
-      params["act"] == "discuss" ? argv + ["--discuss"] : argv
+      anfs.dsm.notice.respond(id: params["subject"], repo: params["repo"], question: params["q"], ack:,
+                              comment: Questions.note(params), discuss: (true if params["act"] == "discuss"))
     end
 
     def respond?(params)
@@ -46,8 +45,6 @@ module DsmUi
         DsmUi::REPO.match?(params["repo"].to_s) && Questions::ACTS.include?(params["act"] || "answer") &&
         params["note"].to_s.size <= Questions::NOTE_MAX
     end
-
-    def comment_args(params) = Questions.note_args(params).then { it.empty? ? [] : ["--comment", it.last] }
   end
 
   # The Register page's filters (/register): core/ui's Anfs::Facets over the register's rows. Every

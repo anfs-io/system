@@ -1,0 +1,29 @@
+# frozen_string_literal: true
+
+require "json"
+
+module Anfs
+  module SDK
+    # One line of a streamed run (a run.output notification): out, a line of its text, or data,
+    # an action's JSON object (core's log.sh: item, info, note, warning, summary, next; table.sh:
+    # result)
+    Output = Data.define(:out, :data) do
+      def self.from(params) = new(out: params["out"], data: params["data"])
+
+      # The line the tool prints for a person at a terminal
+      def line
+        return out.to_s unless data
+        return data.to_s unless data.is_a?(Hash)
+        return "  #{data.values_at("item", "status", "detail").compact.join("  ")}" if data.key?("item")
+
+        prefixed = %w[next warning].find { data.key?(it) }
+        return "#{prefixed}: #{data[prefixed]}" if prefixed
+
+        text = data["summary"] || data["info"] || data["note"]
+        text ? text.to_s : JSON.generate(data.fetch("result", data))
+      end
+
+      def to_s = line
+    end
+  end
+end

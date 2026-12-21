@@ -47,8 +47,8 @@ module DsmUi
   # id): its source_id when that is one, else matched by directory. Nil when a read failed: the
   # error is the result's.
   def projects(plugin)
-    projects = plugin.read("dsm", "store", "list")
-    repos = plugin.read("wsm", "repo", "list")
+    projects = plugin.read { it.dsm.store.list }
+    repos = plugin.read { it.wsm.repo.list }
     failed = [projects, repos].find { !it.ok? }
     return [[], failed] if failed
 
@@ -68,7 +68,7 @@ module DsmUi
   def space_of(row) = [nil, "", "-"].include?(row["space"]) ? nil : row["space"]
 
   # Every project's list read: [[project, result]]
-  def lists(plugin, projects) = projects.map { [it, plugin.read("dsm", "list", "--repo", it.repo)] }
+  def lists(plugin, projects) = projects.map { |proj| [proj, plugin.read { it.dsm.list(repo: proj.repo) }] }
 
   # What waits on the person in every project: [[project, item]], the longest waiting first
   def waiting_everywhere(plugin)

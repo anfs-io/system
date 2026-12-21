@@ -66,11 +66,11 @@ module HelloApp
   def setup
     @rows = [{ "name" => "alpha" }, { "name" => "beta" }]
     @reads = []
-    plugin_app(hello) do |argv|
-      @reads << argv
+    plugin_app(hello) do |method, params|
+      @reads << [method, params]
       next { "exit" => 2, "error" => "ppm: no such list" } if @failing
 
-      argv == %w[ppm list] ? @rows : [{ "name" => "gamma" }]
+      [method, params] == ["ppm.list", {}] ? @rows : [{ "name" => "gamma" }]
     end
   end
 end
@@ -125,10 +125,10 @@ class HelloPluginTest < PluginTest
 
     assert last_response.ok?
     assert_has last_response.body, '<li data-keys-row="">alpha</li>', "beta", "<title>Hello · anfs</title>"
-    assert_includes @reads, %w[ppm list]
+    assert_includes @reads, ["ppm.list", {}]
     get "/hello/waiting"
     assert_has last_response.body, "gamma"
-    assert_includes @reads, %w[ppm list --status outdated]
+    assert_includes @reads, ["ppm.list", { "status" => "outdated" }]
 
     get "/hello/nope"
     assert_equal 404, last_response.status
@@ -139,16 +139,16 @@ class HelloPluginTest < PluginTest
 
     assert last_response.ok?
     assert_has last_response.body, "<title>alpha · anfs</title>", "gamma"
-    assert_includes @reads, %w[ppm show alpha]
+    assert_includes @reads, ["ppm.show", { "package" => "alpha" }]
   end
 
   test "keeps what it read for a while, and forgets it when told something changed" do
     3.times { get "/hello" }
-    assert_equal 1, @reads.count(%w[ppm list])
+    assert_equal 1, @reads.count(["ppm.list", {}])
 
     ui.opts[:plugins]["hello"].changed!
     get "/hello"
-    assert_equal 2, @reads.count(%w[ppm list])
+    assert_equal 2, @reads.count(["ppm.list", {}])
   end
 end
 
@@ -214,7 +214,7 @@ class PluginCacheTest < AppTest
   def setup
     @clock = ManualClock.new
     @rows = [{ "name" => "alpha" }]
-    tools = FakeTools.new { |argv| argv == %w[ppm list] ? @rows : [] }
+    tools = FakeTools.new { |method, params| [method, params] == ["ppm.list", {}] ? @rows : [] }
     plugins = Anfs::Plugins.new([hello], cli: tools, clock: @clock)
     @app = Class.new(App) do
       opts.merge!(plugins:, cli: tools, store: store_with({}), local_only: true)
@@ -342,12 +342,14 @@ class PluginWriteTest < PluginTest
 
   def setup = plugin_app(hello) { [] }
 
-  test "runs the argv the plugin's action gives as a job, and says so in place of #plugin-flash" do
+  test "runs the request the plugin's action makes as a job, and says so in place of #plugin-flash" do
     write "/hello/w/alpha", {}
 
-    assert_equal [{ argv: %w[ppm install alpha], subject: "alpha", verb: "greet" }], plugin_jobs.started
+    assert_equal [{ request: Anfs::Request.of("ppm.install", package_spec: "alpha"), subject: "alpha", verb: "greet" }],
+                 plugin_jobs.started
     assert last_response.headers["content-type"].start_with?("text/vnd.turbo-stream.html")
-    assert_has last_response.body, '<turbo-stream action="replace" target="plugin-flash">', "ppm install alpha"
+    assert_has last_response.body, '<turbo-stream action="replace" target="plugin-flash">',
+               "ppm.install package_spec=alpha"
   end
 
   test "is refused (422) when the plugin has no such action" do

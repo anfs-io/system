@@ -74,14 +74,15 @@ end
 class SpacesTest < AppTest
   include SpacesData
 
-  ANSWERS = { %w[wsm show lgat/spikes] => SHOWN, %w[wsm skill show lgat/spikes/teach] => SKILL,
-              %w[wsm show lgat/next] => NEXT_SHOWN }.freeze
+  ANSWERS = { ["wsm.show", { "space" => "lgat/spikes" }] => SHOWN,
+              ["wsm.skill.show", { "skill" => "lgat/spikes/teach" }] => SKILL,
+              ["wsm.show", { "space" => "lgat/next" }] => NEXT_SHOWN }.freeze
 
   def setup = header("Host", "localhost")
 
   def tools
-    @tools ||= FakeTools.new do |argv|
-      ANSWERS.fetch(argv) { FakeTools.failure("wsm: nothing defined under #{argv.last}") }
+    @tools ||= FakeTools.new do |method, params|
+      ANSWERS.fetch([method, params]) { FakeTools.failure("wsm: nothing defined under #{params.values.last}") }
     end
   end
 
@@ -189,7 +190,7 @@ class SpacePageTest < SpacesTest
     get "/spaces/lgat/spikes"
 
     assert last_response.ok?
-    assert_equal [%w[wsm show lgat/spikes]], reads
+    assert_equal [["wsm.show", { "space" => "lgat/spikes" }]], reads
     assert_has body, "<title>lgat/spikes · anfs</title>"
     assert_has page, "7angykwsww", "claude:5a52b1c0 (listening)", "web", "notes.md", ">missing<"
     config = page[%r{<dl class="space-config-keys.*?</dl>\s*<details}m]
@@ -230,7 +231,8 @@ class SpacePageTest < SpacesTest
 
     post_here "/spaces/lgat/next/install"
     assert_equal [[Anfs::KINDS.fetch("spaces"), "install", "lgat/next"]], jobs.started
-    assert_equal %w[wsm install -y lgat/next], Anfs::KINDS.fetch("spaces").action_command("install", "lgat/next")
+    assert_equal Anfs::Request.of("wsm.install", spec: "lgat/next"),
+                 Anfs::KINDS.fetch("spaces").action_call("install", "lgat/next")
   end
 
   test "offers Reinstall only where wsm install puts the note right, and only to a viewer who may act" do
@@ -310,7 +312,7 @@ class SpaceSkillTest < SpacesTest
     get "/spaces/lgat/spikes/skills/teach", back: "/spaces?source=lgat"
 
     assert last_response.ok?
-    assert_equal [%w[wsm skill show lgat/spikes/teach]], reads
+    assert_equal [["wsm.skill.show", { "skill" => "lgat/spikes/teach" }]], reads
     assert_has body, "<title>teach · anfs</title>", ">teach</h1>", "Teach the user.", "<strong>it</strong>",
                "mattpocock/skills", "/home/u/spaces/lgat/spikes/.claude/skills/teach"
     crumbs = body[%r{<nav aria-label="breadcrumb".*?</nav>}m]

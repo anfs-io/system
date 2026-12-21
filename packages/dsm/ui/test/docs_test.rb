@@ -15,17 +15,17 @@ class DsmDocsBase < PluginTest
 
   def fixtures
     @fixtures ||= {
-      %w[dsm store list] => fixture("store-list.json"),
-      %w[wsm repo list] => fixture("wsm-repo-list.json"),
-      ["dsm", "list", "--repo", repo] => fixture("list.json"),
-      ["dsm", "docs", "--repo", repo] => fixture("docs.json"),
-      ["dsm", "decisions", "--repo", repo] => fixture("decisions.json"),
-      ["dsm", "show", "standards/roda-apps.md", "--repo", repo] => fixture("show-roda-apps.json"),
-      ["dsm", "show", "anfs-v19zc", "--repo", repo] => fixture("show-anfs-v19zc.json"),
-      ["dsm", "show", "toolkit-api", "--repo", repo] => fixture("show-unit-toolkit-api.json"),
-      ["dsm", "features", "toolkit-api", "--repo", repo] => [],
-      ["dsm", "store", "show", "--repo", repo] => fixture("store-show.json"),
-      %w[anfs inbox ls] => []
+      "dsm.store.list" => fixture("store-list.json"),
+      "wsm.repo.list" => fixture("wsm-repo-list.json"),
+      ["dsm.list", { "repo" => repo }] => fixture("list.json"),
+      ["dsm.docs", { "repo" => repo }] => fixture("docs.json"),
+      ["dsm.decisions", { "repo" => repo }] => fixture("decisions.json"),
+      ["dsm.show", { "ref" => "standards/roda-apps.md", "repo" => repo }] => fixture("show-roda-apps.json"),
+      ["dsm.show", { "ref" => "anfs-v19zc", "repo" => repo }] => fixture("show-anfs-v19zc.json"),
+      ["dsm.show", { "ref" => "toolkit-api", "repo" => repo }] => fixture("show-unit-toolkit-api.json"),
+      ["dsm.features", { "unit_arg" => "toolkit-api", "repo" => repo }] => [],
+      ["dsm.store.show", { "repo" => repo }] => fixture("store-show.json"),
+      "anfs.inbox.list" => []
     }
   end
 
@@ -35,9 +35,11 @@ class DsmDocsBase < PluginTest
 
   def setup
     super
-    plugin_app(dir) do |argv|
-      reads << argv
-      fixtures.fetch(argv) { { "exit" => 1, "error" => "no fixture for #{argv.join(" ")}" } }
+    plugin_app(dir) do |method, params|
+      reads << [method, params]
+      fixtures.fetch(params.empty? ? method : [method, params]) do
+        { "exit" => 1, "error" => "no fixture for #{method} #{params}" }
+      end
     end
   end
 end
@@ -56,7 +58,7 @@ class DsmDocsListTest < DsmDocsBase
     get "/docs"
 
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["dsm", "docs", "--repo", repo])
+    assert_has(reads, ["dsm.docs", { "repo" => repo }])
     assert_has(body, "68 documents", 'href="/docs" aria-current="page"')
     dates = doc_rows.map { |path| fixture("docs.json").find { it["path"] == path }["date"] }.compact
     assert_equal(dates.sort.reverse, dates)
@@ -128,7 +130,7 @@ class DsmDocumentTest < DsmDocsBase
     get "/docs/standards/roda-apps.md"
 
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["dsm", "show", "standards/roda-apps.md", "--repo", repo])
+    assert_has(reads, ["dsm.show", { "ref" => "standards/roda-apps.md", "repo" => repo }])
     assert_has(body, "<title>Roda apps: conventions · anfs</title>", ">standard<", "stable",
                "How anfs builds its web apps", '<a href="/units/toolkit-api">toolkit-api</a>',
                '<a href="/items/anfs-n5llj">anfs-n5llj</a>',
@@ -143,7 +145,7 @@ class DsmDocumentTest < DsmDocsBase
     assert_equal(404, last_response.status)
 
     get "/docs/notes/nope.md"
-    assert_has(body, "dsm did not answer", "no fixture for dsm show notes/nope.md")
+    assert_has(body, "dsm did not answer", "no fixture for dsm.show", "notes/nope.md")
   end
 end
 

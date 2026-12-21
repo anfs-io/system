@@ -1722,7 +1722,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
 - **Each run**: stdin `/dev/null`, `ANFS_RPC=1`, a timeout of `ANFS_RPC_TIMEOUT` seconds (60;
   error 124; a stream has none). Every run gets `--json` but a read's stream (its text, as a
   person reads it). A read also gets `ANFS_LOG=off` (a poll is not an event). anfs-ui shows a
-  streamed action's objects as the lines the tool prints at a terminal (`Anfs::RPC.line`).
+  streamed action's objects as the lines the tool prints at a terminal (the SDK's `Output#line`).
 - **Errors** are JSON-RPC's: `-32700` not JSON, `-32600` not a request (a batch is not served:
   one request per line; the old `{"run":[...]}` form answers this, naming the new one), `-32601`
   no such method, `-32602` bad params; anfs's are `-32001` unauthorized, `-32002` refused (a
@@ -1837,9 +1837,10 @@ This repo (`core/`) contains:
   podman run --rm -v "$PWD":/app:ro -v "$PWD/../..":/core:ro -e ANFS_UI_DOCS_DIR=/core/docs
   localhost/anfs-ui:dev bundle exec rake`; a plugin's, `containers/ui/bin/plugin-test <plugin dir>`. Plugins (other packages' pages, `meta.ui.plugin`)
   are its README's "Plugins". In a container it
-  reaches the tools through the toolkit API (`lib/anfs/rpc.rb`, `ANFS_RPC_URL`/`ANFS_RPC_TOKEN`:
-  lists, commands streamed with `yes`); without `ANFS_RPC_URL` it runs them from `ANFS_BIN` (on
-  the host). It hears what changes from the bus, as NATS's `reader` (`lib/anfs/bus.rb`, the durable
+  reaches the tools only through the toolkit API, with the Ruby SDK it vendors
+  (`containers/ui/vendor/anfs-sdk`, `bin/vendor-sdk`; `lib/anfs/cli.rb` the one seam): the
+  listener in its container (`ANFS_RPC_URL`/`ANFS_RPC_TOKEN`), a pipe to `anfs rpc` on the host;
+  reads and lists the SDK's typed methods, commands streamed with `yes`. It hears what changes from the bus, as NATS's `reader` (`lib/anfs/bus.rb`, the durable
   consumer `ui` on `ANFS`; the password a read-only mount of `users/reader`, which core/nats makes:
   the ui's `container.yml` `depends: [nats, anfsd]` has pcm install them first), the address
   `ANFS_UI_BUS_URL`), updates only the kind an event names (container.* from the event's data;

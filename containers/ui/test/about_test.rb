@@ -4,13 +4,6 @@ require "test_helper"
 
 # About anfs (anfs-dcp1f): the top bar's logo, its popover, and the versions its lazy frame reads
 class AboutTest < UiTest
-  def setup
-    @sources = Dir.mktmpdir
-    @bin = Dir.mktmpdir
-  end
-
-  def teardown = [@sources, @bin].each { FileUtils.rm_rf(it) }
-
   def docs_with(files)
     Dir.mktmpdir.tap do |root|
       files.each do |file, text|
@@ -26,40 +19,23 @@ class AboutTest < UiTest
     File.write(File.join(dir, "releases", "anfs", "release.yml"), "# the release\nversion: #{version}\n")
   end
 
-  def anfsd_says(version)
-    File.write(File.join(@bin, "anfsd"), "#!/bin/sh\necho #{version}\n")
-    File.chmod(0o755, File.join(@bin, "anfsd"))
-  end
-
-  # The host's tools: no toolkit API
-  def host = FakeTools.new(listener: false) { FakeTools.failure("no tools") }
-
-  test "on the host: the release from the installed core's release definition, anfsd's own version, the ui's" do
-    release_yml(File.join(@sources, "core"), "0.51.0-dev.3")
-    anfsd_says("v0.50.0")
-    about = Anfs::About.new(cli: host, sources: @sources, bin_dir: @bin, ui_version: -> { "0.51.0-dev.2" })
-
-    versions = about.current
-
-    assert_equal({ release: "0.51.0-dev.3", docs: "0.51.0-dev.3", ui: "0.51.0-dev.2", anfsd: "v0.50.0" },
-                 versions.to_h.slice(:release, :docs, :ui, :anfsd))
-    refute versions.docs_differ?
-  end
+  # The toolkit API's anfs.version, answering this release
+  def api(release = "0.50.0") = FakeTools.new({ "anfs.version" => { "release" => release } })
 
   test "through the toolkit API: anfs.version's release and tools.anfsd" do
     answer = { "anfs" => "0.50.0", "release" => "0.50.0", "tools" => { "anfsd" => "v0.50.0" } }
-    tools = FakeTools.new({ ["anfs.version", {}] => answer })
-    about = Anfs::About.new(cli: tools, ui_version: "0.50.0", sources: @sources)
+    tools = FakeTools.new({ "anfs.version" => answer })
+    about = Anfs::About.new(cli: tools, ui_version: "0.50.0")
 
     versions = about.current
 
-    assert_equal %w[0.50.0 v0.50.0], [versions.release, versions.anfsd]
+    assert_equal %w[0.50.0 v0.50.0 0.50.0], [versions.release, versions.anfsd, versions.ui]
     assert_equal [["anfs.version", {}]], tools.calls
   end
 
   test "says unknown, never raises, when the toolkit API is not there" do
     down = FakeTools.new { FakeTools.failure("the toolkit API at tcp://127.0.0.1:1: Connection refused", exit: nil) }
-    about = Anfs::About.new(cli: down, ui_version: nil, sources: @sources)
+    about = Anfs::About.new(cli: down, ui_version: nil)
 
     assert_equal({ release: nil, anfsd: nil, ui: nil }, about.current.to_h.slice(:release, :anfsd, :ui))
   end
@@ -68,9 +44,8 @@ class AboutTest < UiTest
     root = docs_with("docs/README.md" => "# Docs\n\n## What's new\n\n- [What's new in 0.50](releases/0-50.md): it\n",
                      "docs/releases/0-50.md" => "# What's new in 0.50\n")
     release_yml(root, "0.50.0")
-    release_yml(File.join(@sources, "core"), "0.51.0-dev.1")
     resources = Anfs::Resources.new(dir: File.join(root, "docs"))
-    about = Anfs::About.new(cli: host, sources: @sources, bin_dir: @bin, resources:)
+    about = Anfs::About.new(cli: api("0.51.0-dev.1"), resources:)
 
     versions = about.current
 
@@ -82,10 +57,11 @@ class AboutTest < UiTest
 
   test "is read again only after `every` seconds" do
     now = 0
-    release_yml(File.join(@sources, "core"), "0.50.0")
-    about = Anfs::About.new(cli: host, sources: @sources, bin_dir: @bin, every: 60, clock: -> { now })
+    release = "0.50.0"
+    tools = FakeTools.new { { "release" => release } }
+    about = Anfs::About.new(cli: tools, every: 60, clock: -> { now })
     about.current
-    release_yml(File.join(@sources, "core"), "0.51.0-dev.1")
+    release = "0.51.0-dev.1"
 
     assert_equal "0.50.0", about.current.release
     now = 61

@@ -71,10 +71,10 @@ module Anfs
 
     # Spaces are read with their leases (wsm lease list), for the Coordinator column.
     def read(kind, since)
-      result = @cli.run(kind.tool, *kind.args)
+      result = @cli.list(kind.list_method)
       return result unless kind.key == Coordinators::KEY
 
-      @rows["lease"].listed(result, @cli.run("wsm", "lease", "list"), since)
+      @rows["lease"].listed(result, @cli.list { it.wsm.lease.list }, since)
     end
 
     # After a list is put: what came while it ran, applied again over it. True when a row changed.

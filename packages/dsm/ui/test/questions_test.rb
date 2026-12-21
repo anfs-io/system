@@ -16,13 +16,13 @@ class DsmQuestionsBase < PluginTest
 
   def fixtures
     @fixtures ||= {
-      %w[dsm store list] => fixture("store-list.json"),
-      %w[wsm repo list] => fixture("wsm-repo-list.json"),
-      ["dsm", "list", "--repo", repo] => fixture("list.json"),
-      ["dsm", "show", "anfs-skck", "--repo", repo] => fixture("show-anfs-skck.json"),
-      ["dsm", "questions", "anfs-skck", "--repo", repo] => questions,
-      ["dsm", "questions", "--repo", repo] => questions,
-      %w[anfs inbox ls] => []
+      "dsm.store.list" => fixture("store-list.json"),
+      "wsm.repo.list" => fixture("wsm-repo-list.json"),
+      ["dsm.list", { "repo" => repo }] => fixture("list.json"),
+      ["dsm.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
+      ["dsm.questions", { "id" => "anfs-skck", "repo" => repo }] => questions,
+      ["dsm.questions", { "repo" => repo }] => questions,
+      "anfs.inbox.list" => []
     }
   end
 
@@ -34,8 +34,10 @@ class DsmQuestionsBase < PluginTest
 
   def setup
     super
-    plugin_app(dir) do |argv|
-      fixtures.fetch(argv) { { "exit" => 1, "error" => "no fixture for #{argv.join(" ")}" } }
+    plugin_app(dir) do |method, params|
+      fixtures.fetch(params.empty? ? method : [method, params]) do
+        { "exit" => 1, "error" => "no fixture for #{method} #{params}" }
+      end
     end
   end
 end
@@ -70,14 +72,14 @@ class DsmAnswerPanelTest < DsmQuestionsBase
   end
 
   test "draws no panel for an item with no questions" do
-    fixtures[["dsm", "questions", "anfs-skck", "--repo", repo]] = []
+    fixtures[["dsm.questions", { "id" => "anfs-skck", "repo" => repo }]] = []
     get "/items/anfs-skck"
 
     refute_has(body, 'id="qa"', "could not be read")
   end
 
   test "says in a quiet line when they could not be read (an older dsm)" do
-    fixtures[["dsm", "questions", "anfs-skck", "--repo", repo]] = { "exit" => 1, "error" => "refused" }
+    fixtures[["dsm.questions", { "id" => "anfs-skck", "repo" => repo }]] = { "exit" => 1, "error" => "refused" }
     get "/items/anfs-skck"
 
     assert_has(body, "Its questions could not be read")
@@ -85,36 +87,41 @@ class DsmAnswerPanelTest < DsmQuestionsBase
   end
 end
 
-# the Items plugin's questions: POST /items/:id/answers, only as a job running dsm answer
+# the Items plugin's questions: POST /items/:id/answers, only as a job running dsm.answer
 class DsmAnswersTest < DsmQuestionsBase
   def answer(params) = write("/items/anfs-skck/answers", { repo:, **params }, method: :post)
 
-  def argv = plugin_jobs.started.last[:argv]
+  def params = plugin_jobs.started.last[:request].params
 
-  test "answers a bool, a select, a multi (none: -) and a text, the value after --, the note" do
+  def call(question, **rest)
+    { "id" => "anfs-skck", "question" => question, "repo" => repo, **rest.transform_keys(&:to_s) }
+  end
+
+  test "answers a bool, a select, a multi (none: -) and a text, its value, the note" do
     answer(q: "Q1", act: "answer", value: "true", note: "")
     assert_predicate(last_response, :ok?)
-    assert_equal(["dsm", "answer", "anfs-skck", "Q1", "--repo", repo, "--note", "-", "--", "true"], argv)
+    assert_equal("dsm.answer", plugin_jobs.started.last[:request].method)
+    assert_equal(call("Q1", note: "-", value: "true"), params)
     assert_equal({ subject: "anfs-skck", verb: "answer" }, plugin_jobs.started.last.slice(:subject, :verb))
 
     answer(q: "Q2", act: "answer", value: "sqlite", note: " later ")
-    assert_equal(["dsm", "answer", "anfs-skck", "Q2", "--repo", repo, "--note", "later", "--", "sqlite"], argv)
+    assert_equal(call("Q2", note: "later", value: "sqlite"), params)
 
     answer(q: "Q3", act: "answer", value: %w[mac linux])
-    assert_equal(["dsm", "answer", "anfs-skck", "Q3", "--repo", repo, "--", "mac,linux"], argv)
+    assert_equal(call("Q3", value: "mac,linux"), params)
     answer(q: "Q3", act: "answer")
-    assert_equal(["dsm", "answer", "anfs-skck", "Q3", "--repo", repo, "--", "-"], argv)
+    assert_equal(call("Q3", value: "-"), params)
 
     answer(q: "Q4", act: "answer", value: "-x\nand more", note: "n")
-    assert_equal(["--", "-x\nand more"], argv.last(2))
+    assert_equal("-x\nand more", params["value"])
   end
 
   test "sends one back to discuss, with its note; a blank text with a note is the note alone" do
     answer(q: "Q4", act: "discuss", value: "", note: "talk first")
-    assert_equal(["dsm", "answer", "anfs-skck", "Q4", "--repo", repo, "--note", "talk first", "--discuss"], argv)
+    assert_equal(call("Q4", note: "talk first", discuss: true), params)
 
     answer(q: "Q4", act: "answer", value: " ", note: "just a note")
-    assert_equal(["dsm", "answer", "anfs-skck", "Q4", "--repo", repo, "--note", "just a note"], argv)
+    assert_equal(call("Q4", note: "just a note"), params)
   end
 
   test "refuses (422) a question that is no Q<n>, another act, a project it does not know, nothing to say" do

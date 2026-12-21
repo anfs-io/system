@@ -25,14 +25,14 @@ class DsmRegisterBase < PluginTest
 
   def fixtures
     @fixtures ||= {
-      %w[dsm store list] => fixture("store-list.json"),
-      %w[wsm repo list] => fixture("wsm-repo-list.json"),
-      ["dsm", "list", "--repo", repo] => fixture("list.json"),
-      ["dsm", "questions", "--repo", repo] => [],
-      ["dsm", "notice", "list", "--repo", repo] => notices,
-      ["dsm", "notice", "show", v2, "--repo", repo] => fixture("notice-show.json"),
-      ["dsm", "notice", "show", proposal, "--repo", repo] => fixture("notice-show-proposed.json"),
-      %w[anfs inbox ls] => []
+      "dsm.store.list" => fixture("store-list.json"),
+      "wsm.repo.list" => fixture("wsm-repo-list.json"),
+      ["dsm.list", { "repo" => repo }] => fixture("list.json"),
+      ["dsm.questions", { "repo" => repo }] => [],
+      ["dsm.notice.list", { "repo" => repo }] => notices,
+      ["dsm.notice.show", { "id" => v2, "repo" => repo }] => fixture("notice-show.json"),
+      ["dsm.notice.show", { "id" => proposal, "repo" => repo }] => fixture("notice-show-proposed.json"),
+      "anfs.inbox.list" => []
     }
   end
 
@@ -42,8 +42,10 @@ class DsmRegisterBase < PluginTest
 
   def setup
     super
-    plugin_app(dir) do |argv|
-      fixtures.fetch(argv) { { "exit" => 1, "error" => "no fixture for #{argv.join(" ")}" } }
+    plugin_app(dir) do |method, params|
+      fixtures.fetch(params.empty? ? method : [method, params]) do
+        { "exit" => 1, "error" => "no fixture for #{method} #{params}" }
+      end
     end
   end
 end
@@ -87,14 +89,14 @@ class DsmRegisterPageTest < DsmRegisterBase
   end
 
   test "says so when nothing is published" do
-    fixtures[["dsm", "notice", "list", "--repo", repo]] = []
+    fixtures[["dsm.notice.list", { "repo" => repo }]] = []
     get "/register"
     assert_predicate(last_response, :ok?)
     assert_has(body, "Nothing is published in the register yet.")
   end
 
   test "says so when the register could not be read (an older dsm)" do
-    fixtures[["dsm", "notice", "list", "--repo", repo]] = { "exit" => 1, "error" => "unknown command" }
+    fixtures[["dsm.notice.list", { "repo" => repo }]] = { "exit" => 1, "error" => "unknown command" }
     get "/register"
     assert_predicate(last_response, :ok?)
     assert_has(body, "unknown command")
@@ -135,24 +137,24 @@ class DsmNoticeTest < DsmRegisterBase
   end
 end
 
-# the Items plugin's register: POST /register/:id/responses, only as a job running dsm notice respond
+# the Items plugin's register: POST /register/:id/responses, only as a job running dsm.notice.respond
 class DsmResponsesTest < DsmRegisterBase
   def respond(params) = write("/register/#{proposal}/responses", { repo:, **params }, method: :post)
 
-  def argv = plugin_jobs.started.last[:argv]
+  def params = plugin_jobs.started.last[:request].params
 
   test "acknowledges, comments, and sends one to discuss" do
     respond(q: "Q1", act: "answer", value: "true", note: "")
     assert_predicate(last_response, :ok?)
-    assert_equal(["dsm", "notice", "respond", proposal, "--repo", repo, "--question", "Q1", "--ack", "yes",
-                  "--comment", "-"], argv)
+    assert_equal(Anfs::Request.of("dsm.notice.respond", id: proposal, repo:, question: "Q1", ack: "yes", comment: "-"),
+                 plugin_jobs.started.last[:request])
     assert_equal({ subject: proposal, verb: "respond" }, plugin_jobs.started.last.slice(:subject, :verb))
 
     respond(q: "Q1", act: "answer", value: "false", note: " not yet ")
-    assert_equal(["--ack", "no", "--comment", "not yet"], argv.last(4))
+    assert_equal({ "ack" => "no", "comment" => "not yet" }, params.slice("ack", "comment"))
 
     respond(q: "Q1", act: "discuss", note: "talk first")
-    assert_equal(["--comment", "talk first", "--discuss"], argv.last(3))
+    assert_equal({ "comment" => "talk first", "discuss" => true }, params.slice("comment", "discuss"))
   end
 
   test "refuses (422) a question that is no Q<n>, another act, a project it does not know" do

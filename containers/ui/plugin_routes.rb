@@ -15,22 +15,22 @@ module PluginRoutes
   # state=done) onto one of the plugin's actions, verb, and the resource it is on, subject. Same
   # origin, the session's CSRF token (route_csrf: X-CSRF-Token, or _csrf), and local unless remote
   # actions are allowed: else 403. The action's block gets the request's params with subject, and
-  # says the argv (nil refuses: 422). Answers with the job, for the page to say (a Turbo Stream into
+  # says the request (its typed call; nil refuses: 422). Answers with the job, for the page to say (a Turbo Stream into
   # #plugin-flash); the page is refreshed when it ends.
   def plugin_act(verb, subject)
     refuse(403) unless may_act? && same_origin?
     check_csrf!
     subject = subject.to_s
-    refuse(422) unless (argv = plugin.command(verb, request.params.merge("subject" => subject)))
+    refuse(422) unless (call = plugin.command(verb, request.params.merge("subject" => subject)))
 
-    flash(jobs.command(owner: plugin, verb: verb.to_s, subject:, argv:), argv)
+    flash(jobs.command(owner: plugin, verb: verb.to_s, subject:, request: call), call)
   end
 
   private
 
-  def flash(job, argv)
+  def flash(job, call)
     response["content-type"] = App::TURBO_STREAM
-    Views::Stream.new(target: "plugin-flash", content: Views::PluginFlash.new(job:, argv:))
+    Views::Stream.new(target: "plugin-flash", content: Views::PluginFlash.new(job:, request: call))
   end
 
   # Its routes, under its prefix (inside the host check), or a branch's under the branch's (block:

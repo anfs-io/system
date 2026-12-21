@@ -13,7 +13,7 @@ module RestartAnswers
   def restart_tools
     @start_answer = DETACHED
     @status = nil
-    FakeTools.new do |(method, _params)|
+    FakeTools.new do |method, _params|
       method == "anfs.detach" ? @start_answer : @status || NONE
     end
   end

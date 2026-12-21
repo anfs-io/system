@@ -1,98 +1,93 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require "support/fake_api"
 
-# Anfs::CLI's host mode: the tools run from ANFS_BIN (shell scripts in a temp dir here)
+# Anfs::CLI, the ui's one seam to the tools, on the Ruby SDK: its client's answers and errors (the
+# SDK's classes, by code) as the ui's Results, a job's stream as the lines a person reads, and the
+# typed calls it records. The API is FakeTools' in-process transport under the SDK's real client.
 class CLITest < UiTest
-  def setup
-    @bin = Dir.mktmpdir
-    @cli = Anfs::CLI.new(bin_dir: @bin, timeout: 1, rpc: nil)
+  def tools(answers = {}) = FakeTools.new(answers)
+
+  test "answers a list as its rows, and anything else from a list as a failure" do
+    cli = tools({ "pmm.list" => [{ "machine" => "web1" }], "pcm.list" => { "not" => "a list" } })
+
+    assert_attributes cli.list { it.pmm.list }, ok?: true, rows: [{ "machine" => "web1" }], exit_code: 0
+    assert_attributes cli.list("pcm.list"), ok?: false, error: "pcm: expected a JSON list", exit_code: 0
   end
 
-  def teardown = FileUtils.rm_rf(@bin)
+  test "reads any shape but a text answer, and calls any method by name (a stack tool's) as it answers" do
+    cli = tools({ ["psm.show", { "skill" => "stack/hi" }] => { "skill" => "stack/hi" },
+                  ["dsm.show", { "ref" => "notes/a.md" }] => "# A\n", "kit.serve.list" => [] })
 
-  def tool(name, script)
-    path = File.join(@bin, name)
-    File.write(path, "#!/bin/sh\n#{script}\n")
-    File.chmod(0o755, path)
+    assert_equal({ "skill" => "stack/hi" }, cli.read { it.psm.show(skill: "stack/hi") }.rows)
+    assert_equal "dsm: output was not JSON", cli.read { it.dsm.show(ref: "notes/a.md") }.error
+    assert_equal "# A\n", cli.call("dsm.show", ref: "notes/a.md").rows
+    assert_equal [], cli.call("kit.serve.list").rows
   end
 
-  test "parses the list a tool prints, asking for --json with the log off" do
-    tool "pmm", %(echo "[{\\"args\\":\\"$*\\",\\"log\\":\\"$ANFS_LOG\\"}]")
+  test "gives a failed run's error, exit and command; a 77's command is what a person runs" do
+    cli = tools({ "wsm.list" => FakeTools.failure("wsm: no such source", exit: 3, command: %w[wsm list --json]),
+                  "pmm.list" => FakeTools.failure("sudo", exit: 77, command: %w[pmm list --json]) })
 
-    result = @cli.run("pmm", "list")
-
-    assert_predicate result, :ok?
-    assert_equal [{ "args" => "list --json", "log" => "off" }], result.rows
+    assert_attributes cli.list("wsm.list"), ok?: false, error: "wsm: no such source", exit_code: 3,
+                                            command: %w[wsm list --json], code: 3
+    assert_attributes cli.list("pmm.list"), needs_terminal?: true, command: %w[pmm list --json], error: "sudo"
   end
 
-  test "ignores hints on stderr when the tool succeeds" do
-    tool "pcm", "echo '[]'; echo 'pcm: nothing defined' >&2"
+  test "says a refusal (a write under the read grant), and an API it cannot reach, without raising" do
+    refused = "refused: a write request (ppm install) under --grant read"
+    cli = tools({ "ppm.remove" => FakeTools.failure(refused, exit: nil, code: -32_002),
+                  "ppm.list" => FakeTools.failure("the toolkit API at tcp://127.0.0.1:47100: Connection refused",
+                                                  exit: nil) })
 
-    assert_equal [], @cli.run("pcm", "list").rows
+    assert_attributes cli.call("ppm.remove"), ok?: false, refused?: true, exit_code: nil, error: refused
+    assert_attributes cli.list("ppm.list"), ok?: false, refused?: false, exit_code: nil, code: nil,
+                                            error: "the toolkit API at tcp://127.0.0.1:47100: Connection refused"
   end
 
-  test "reports stderr and the exit code when the tool fails" do
-    tool "wsm", "echo 'wsm: no such source' >&2; exit 3"
-
-    assert_attributes @cli.run("wsm", "list"), ok?: false, rows: nil, error: "wsm: no such source", exit_code: 3
-  end
-
-  test "reports output that is not a JSON list" do
-    tool "ppm", "echo 'stack/ruby 0.1.1'"
-    tool "pim", "echo '{}'"
-
-    assert_equal "ppm: output was not JSON", @cli.run("ppm", "list").error
-    assert_equal "pim: expected a JSON list", @cli.run("pim", "list").error
-  end
-
-  test "reads a --json of any shape (a detail view, a plugin's read), here and through the toolkit API" do
-    tool "chorus", %(echo "{\\"args\\":\\"$*\\"}")
-
-    assert_equal({ "args" => "show anfs-x --json" }, @cli.read("chorus", "show", "anfs-x").rows)
-
-    api = FakeAPI.new { |request, reply| reply.call(FakeAPI.rpc_ok({ "run" => FakeAPI.rpc_argv(request) })) }
-    remote = Anfs::CLI.new(rpc: Anfs::RPC.new(api.url))
-    assert_equal({ "run" => %w[chorus show anfs-x] }, remote.read("chorus", "show", "anfs-x").rows)
-    assert_equal "chorus: expected a JSON list", remote.run("chorus", "show", "anfs-x").error
-  ensure
-    api&.close
-  end
-
-  test "reports a tool that is not there, as in a container, without running anything" do
-    assert_attributes @cli.run("nope", "list"), ok?: false, exit_code: nil, error: "nope: #{Anfs::CLI::UNAVAILABLE}"
-  end
-
-  test "gives up on a tool that hangs" do
-    tool "psm", "sleep 30"
-
-    started = Time.now
-    result = @cli.run("psm", "skills", "list")
-
-    assert_equal "psm: no answer after 1s", result.error
-    assert_operator Time.now - started, :<, 5
-  end
-
-  test "streams a job's command as it prints, stdout and stderr, its exit the Result's" do
-    tool "ppm", %(echo "ran: $*"; echo "to stderr" >&2; exit 2)
+  test "streams a job's run with yes, each line as the tool prints it (Output#line), its exit the Result's" do
+    install = ["ppm.install", { "package_spec" => "stack/ruby", "yes" => true }]
+    cli = tools({ install => [{ "note" => "starting" }, "a child's line",
+                              { "item" => "stack/ruby", "status" => "installed", "detail" => "3.4.1" },
+                              { "summary" => "Installed 1 package" }, { "next" => "ppm show stack/ruby" }] })
     lines = []
 
-    result = @cli.stream(%w[ppm install -y stack/ruby]) { lines << it.chomp }
+    result = cli.stream(Anfs::Request.of("ppm.install", package_spec: "stack/ruby")) { lines << it }
 
-    assert_equal ["ran: install -y stack/ruby", "to stderr"], lines
-    assert_attributes result, exit_code: 2, error: nil
+    assert_attributes result, ok?: true, exit_code: 0
+    assert_equal ["starting", "a child's line", "  stack/ruby  installed  3.4.1", "Installed 1 package",
+                  "next: ppm show stack/ruby"], lines
+    assert_equal [install], cli.streams
   end
 
-  test "says why a job's command could not be run at all" do
-    result = @cli.stream(%w[nope up -y alpha]) { flunk "no lines" }
+  test "ends a failed stream with the failure's exit and message" do
+    cli = tools({ ["pmm.up", { "machine" => "alpha", "yes" => true }] =>
+                    FakeTools.ran(["booting"], exit: 2, error: "pmm: alpha: no image") })
+    lines = []
 
-    assert_attributes result, exit_code: nil, ok?: false
-    assert_includes result.error, "No such file"
+    result = cli.stream(Anfs::Request.of("pmm.up", machine: "alpha")) { lines << it }
+
+    assert_equal ["booting"], lines
+    assert_attributes result, ok?: false, exit_code: 2, error: "pmm: alpha: no image"
   end
 
-  test "has none of the API's own methods on the host" do
-    assert_attributes @cli.call("anfs.version"), ok?: false, error: Anfs::CLI::NO_API
-    refute_predicate @cli, :listener?
+  test "records a typed call as its request without sending it; the stubs check its params" do
+    request = Anfs::CLI.request { it.dsm.state(id: "anfs-x", state: "done", repo: "anfs-dev/docs", yes: nil) }
+
+    assert_equal Anfs::Request.of("dsm.state", id: "anfs-x", state: "done", repo: "anfs-dev/docs"), request
+    assert_equal ["dsm.state", "repo=anfs-dev/docs", "id=anfs-x", "state=done"], request.words
+    assert_nil(Anfs::CLI.request { nil })
+    assert_raises(ArgumentError) { Anfs::CLI.request { it.dsm.state(id: "anfs-x") } }
+    assert_raises(ArgumentError) { Anfs::CLI.request { it.dsm.state(id: "anfs-x", state: "done", nope: 1) } }
+  end
+
+  test "is the listener in the container (ANFS_RPC_URL), else a pipe to the installed anfs rpc" do
+    container = Anfs::CLI.new(client: Anfs::CLI.client({ "ANFS_RPC_URL" => "tcp://host.containers.internal:47100",
+                                                         "ANFS_RPC_TOKEN" => "x" }))
+    host = Anfs::CLI.new(client: Anfs::CLI.client({ "ANFS_BIN" => "/opt/anfs/bin" }))
+
+    assert_predicate container, :listener?
+    refute_predicate host, :listener?
+    assert_equal "exec:/opt/anfs/bin/anfs rpc --grant write", Anfs::CLI.client({ "ANFS_BIN" => "/opt/anfs/bin" }).url
   end
 end

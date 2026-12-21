@@ -6,9 +6,9 @@ module Anfs
   # What the About popover says (Views::About, anfs-dcp1f): the anfs running here, as macOS's About
   # says it. anfs is released in lockstep (anfs-lje1i): one version for core, runtime and the event
   # spec, core's release definition's (releases/anfs/release.yml, core/vrm's: 0.50.0, or
-  # 0.51.0-dev.N on main). Read through the toolkit API's
-  # anfs.version (`anfs rpc`: release, and tools.anfsd), else on the host from the installed
-  # core and ANFS_BIN's anfsd. The ui's is the version this process started with (Anfs::Stale).
+  # 0.51.0-dev.N on main). Read through the toolkit API's anfs.version (`anfs rpc`: release, and
+  # tools.anfsd), in the container and on the host alike. The ui's is the version this process
+  # started with (Anfs::Stale).
   #
   # The docs are the Resource hub's: read from the installed core (compose.yml mounts its docs/),
   # so they are the running version's. The release definition beside the docs directory (on the
@@ -24,16 +24,12 @@ module Anfs
     # The page that says what a release brings (core/docs releases/<major>-<minor>.md)
     WHATS_NEW = %r{\Areleases/(\d+)-(\d+)\z}
 
-    def initialize(cli: CLI.new, resources: nil, ui_version: nil, every: 60, # rubocop:disable Metrics/ParameterLists
-                   sources: ENV.fetch("ANFS_SOURCES_HOME") { File.expand_path("~/.local/share/anfs/sources") },
-                   bin_dir: ENV.fetch("ANFS_BIN", File.expand_path("~/.local/bin")),
+    def initialize(cli: CLI.new, resources: nil, ui_version: nil, every: 60,
                    clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
       @cli = cli
       @resources = resources
       @ui = ui_version
       @every = every
-      @sources = sources
-      @bin_dir = bin_dir
       @clock = clock
       @mutex = Mutex.new
       @read_at = nil
@@ -83,29 +79,15 @@ module Anfs
     private
 
     def read
-      release, anfsd = @cli.listener? ? remote : local
+      release, anfsd = version
       Versions.new(release:, docs: docs_version || release, ui: ui_version, anfsd:,
                    whats_new: self.class.whats_new(release, doc_slugs))
     end
 
-    def remote
-      answer = @cli.call("anfs.version").rows
+    def version
+      answer = @cli.read { it.anfs.version }.rows
       answer = {} unless answer.is_a?(Hash)
       [answer["release"]&.to_s, answer.dig("tools", "anfsd")&.to_s]
-    end
-
-    def local
-      [self.class.release_of(self.class.release_file(File.join(@sources, "core"))), local_anfsd]
-    end
-
-    def local_anfsd
-      path = File.join(@bin_dir, "anfsd")
-      return unless File.executable?(path)
-
-      out = IO.popen([path, "version"], err: File::NULL, &:read).to_s.strip
-      out.empty? ? nil : out.split.last
-    rescue SystemCallError
-      nil
     end
 
     # The release definition beside the docs directory, when it is there (the host's checkout); nil in the

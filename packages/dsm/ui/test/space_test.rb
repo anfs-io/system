@@ -19,16 +19,16 @@ class DsmSpaceBase < PluginTest
 
   def fixtures
     @fixtures ||= {
-      %w[dsm store list] => fixture("store-list.json"),
-      %w[wsm repo list] => fixture("wsm-repo-list.json"),
-      %w[wsm show anfs-dev] => fixture("wsm-show-anfs-dev.json"),
-      %w[wsm show anfs-dev/orig] => fixture("wsm-show-anfs-dev-orig.json"),
-      %w[wsm show lone] => none,
-      %w[dsm store show --space anfs-dev] => fixture("store-show.json"),
-      %w[dsm store show --space anfs-dev/orig] => fixture("store-show-orig.json"),
-      ["dsm", "list", "--repo", repo] => fixture("list.json"),
-      %w[dsm notice list --space anfs-dev --in-force] => in_force,
-      %w[dsm notice list --space anfs-dev/orig --in-force] => []
+      "dsm.store.list" => fixture("store-list.json"),
+      "wsm.repo.list" => fixture("wsm-repo-list.json"),
+      ["wsm.show", { "space" => "anfs-dev" }] => fixture("wsm-show-anfs-dev.json"),
+      ["wsm.show", { "space" => "anfs-dev/orig" }] => fixture("wsm-show-anfs-dev-orig.json"),
+      ["wsm.show", { "space" => "lone" }] => none,
+      ["dsm.store.show", { "space" => "anfs-dev" }] => fixture("store-show.json"),
+      ["dsm.store.show", { "space" => "anfs-dev/orig" }] => fixture("store-show-orig.json"),
+      ["dsm.list", { "repo" => repo }] => fixture("list.json"),
+      ["dsm.notice.list", { "space" => "anfs-dev", "in_force" => true }] => in_force,
+      ["dsm.notice.list", { "space" => "anfs-dev/orig", "in_force" => true }] => []
     }
   end
 
@@ -36,8 +36,10 @@ class DsmSpaceBase < PluginTest
 
   def setup
     super
-    plugin_app(dir) do |argv|
-      fixtures.fetch(argv) { { "exit" => 1, "error" => "no fixture for #{argv.join(" ")}" } }
+    plugin_app(dir) do |method, params|
+      fixtures.fetch(params.empty? ? method : [method, params]) do
+        { "exit" => 1, "error" => "no fixture for #{method} #{params}" }
+      end
     end
   end
 end

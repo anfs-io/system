@@ -71,9 +71,9 @@ module Views
   # (Views::PluginFlash.new); a write's answer (plugin_act) replaces it. job nil: the subject has a command
   # running already.
   class PluginFlash < Phlex::HTML
-    def initialize(job: nil, argv: nil)
+    def initialize(job: nil, request: nil)
       @job = job
-      @argv = argv
+      @request = request
     end
 
     def view_template
@@ -82,7 +82,7 @@ module Views
           plain "Running "
           a(href: "/commands/#{@job.id}") { code { @job.title } }
           plain ": the page updates when it ends."
-        elsif @argv
+        elsif @request
           span(class: "tone-warn") { "Already running for this item: the page updates when it ends." }
         end
       end

@@ -8,7 +8,7 @@ require_relative "lib/hello_words"
 
 Anfs::Plugin.define("hello", label: "Hello") do
   nav "Hello", "/hello"
-  nav "Waiting", "/hello/waiting", count: -> { read("ppm", "list").rows&.size }
+  nav "Waiting", "/hello/waiting", count: -> { read { it.ppm.list }.rows&.size }
   # the top bar's search box
   search "/hello", label: "Search the greetings"
   matcher :word, /([a-z]+)/
@@ -23,11 +23,11 @@ Anfs::Plugin.define("hello", label: "Hello") do
 
   routes do |r|
     r.is do
-      result = plugin.read("ppm", "list")
+      result = plugin.read { it.ppm.list }
       plugin_page("Hello", Views::Hello::Page.new(result:))
     end
     r.get "waiting" do
-      plugin_page("Waiting", Views::Hello::Page.new(result: plugin.read("ppm", "list", "--status", "outdated")))
+      plugin_page("Waiting", Views::Hello::Page.new(result: plugin.read { it.ppm.list(status: "outdated") }))
     end
     r.get("words") { HelloWords.greeting }
     r.is "w", :word do |word|
@@ -40,10 +40,10 @@ Anfs::Plugin.define("hello", label: "Hello") do
 
   # another top-level resource of its own: /greetings/<word>
   branch("greetings") do |r|
-    r.get(String) { |word| plugin_page(word, Views::Hello::Page.new(result: plugin.read("ppm", "show", word))) }
+    r.get(String) { |word| plugin_page(word, Views::Hello::Page.new(result: plugin.read { it.ppm.show(package: word) })) }
   end
 
-  action("greet") do |params|
-    ["ppm", "install", params["subject"]] if params["subject"].to_s.match?(/\A[a-z]+\z/)
+  action("greet") do |params, anfs|
+    anfs.ppm.install(package_spec: params["subject"]) if params["subject"].to_s.match?(/\A[a-z]+\z/)
   end
 end

@@ -2,7 +2,8 @@
 
 # The Items plugin against the ui (core/containers/ui's plugin_helper): its reads answered from
 # dsm's and wsm's real --json output (test/fixtures, recorded 2026-12-16 from anfs-dev/docs,
-# $HOME as /home/me), its writes the argv of a job. Run: core/containers/ui/bin/plugin-test <this ui/>
+# $HOME as /home/me), keyed by method and params; its writes a job's typed call (an
+# Anfs::Request). Run: core/containers/ui/bin/plugin-test <this ui/>
 require "plugin_helper"
 
 # the Items plugin: what every test below shares
@@ -17,19 +18,19 @@ class DsmItemsBase < PluginTest
 
   def fixtures
     @fixtures ||= {
-      %w[dsm store list] => fixture("store-list.json"),
-      %w[wsm repo list] => fixture("wsm-repo-list.json"),
-      ["dsm", "list", "--repo", repo] => fixture("list.json"),
-      ["dsm", "show", "anfs-skck", "--repo", repo] => fixture("show-anfs-skck.json"),
+      "dsm.store.list" => fixture("store-list.json"),
+      "wsm.repo.list" => fixture("wsm-repo-list.json"),
+      ["dsm.list", { "repo" => repo }] => fixture("list.json"),
+      ["dsm.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
       # written for anfs-krnm (anfs's docs keep no catalog yet), in dsm features' and project show's keys
-      ["dsm", "features", "crm", "--repo", repo] => fixture("features-crm.json"),
-      ["dsm", "features", "toolkit-api", "--repo", repo] => [],
-      ["dsm", "store", "show", "--repo", repo] => fixture("store-show.json"),
-      ["dsm", "show", "crm", "--repo", repo] => { "id" => "crm", "kind" => "unit", "state" => "active",
-                                                  "fields" => { "objective" => "Contacts and deals" },
-                                                  "body" => "# crm\n\nThe CRM.\n", "documents" => [] },
-      ["dsm", "show", "toolkit-api", "--repo", repo] => fixture("show-unit-toolkit-api.json"),
-      %w[anfs inbox ls] => inbox
+      ["dsm.features", { "unit_arg" => "crm", "repo" => repo }] => fixture("features-crm.json"),
+      ["dsm.features", { "unit_arg" => "toolkit-api", "repo" => repo }] => [],
+      ["dsm.store.show", { "repo" => repo }] => fixture("store-show.json"),
+      ["dsm.show", { "ref" => "crm", "repo" => repo }] => { "id" => "crm", "kind" => "unit", "state" => "active",
+                                                            "fields" => { "objective" => "Contacts and deals" },
+                                                            "body" => "# crm\n\nThe CRM.\n", "documents" => [] },
+      ["dsm.show", { "ref" => "toolkit-api", "repo" => repo }] => fixture("show-unit-toolkit-api.json"),
+      "anfs.inbox.list" => inbox
     }
   end
 
@@ -45,11 +46,13 @@ class DsmItemsBase < PluginTest
 
   def setup
     super
-    plugin_app(dir) do |argv|
-      reads << argv
+    plugin_app(dir) do |method, params|
+      reads << [method, params]
       # a list read up the tree (--up) is the store's own list where a test gives no other
-      missing = { "exit" => 1, "error" => "no fixture for #{argv.join(" ")}" }
-      fixtures.fetch(argv) { fixtures.fetch(argv - ["--up"], missing) }
+      missing = { "exit" => 1, "error" => "no fixture for #{method} #{params}" }
+      fixtures.fetch(params.empty? ? method : [method, params]) do
+        fixtures.fetch([method, params.except("up")], missing)
+      end
     end
   end
 end
@@ -93,7 +96,7 @@ class DsmItemsListTest < DsmItemsBase
     assert_has(body, 'data-href="/items/anfs-skck"',
                'data-branch="anfs-skck-a-linear-style-ui-over-dsm-items-for"',
                "All done and dropped (3) ›", "9 of 12 items")
-    assert_has(reads, ["dsm", "list", "--repo", repo, "--up"])
+    assert_has(reads, ["dsm.list", { "repo" => repo, "up" => true }])
   end
 
   test "shows the done and dropped when a state filter asks for them" do
@@ -492,10 +495,10 @@ class DsmItemsAboveTest < DsmItemsBase
 
   def setup
     super
-    fixtures[%w[dsm store list]] += [fixture("store-list.json").first.merge("store" => "org", "space" => "org",
-                                                                            "source_id" => org)]
-    fixtures[%w[wsm repo list]] += [{ "repository" => org, "dir" => "/home/me/spaces/org/docs" }]
-    fixtures[["dsm", "list", "--repo", repo, "--up"]] =
+    fixtures["dsm.store.list"] += [fixture("store-list.json").first.merge("store" => "org", "space" => "org",
+                                                                          "source_id" => org)]
+    fixtures["wsm.repo.list"] += [{ "repository" => org, "dir" => "/home/me/spaces/org/docs" }]
+    fixtures[["dsm.list", { "repo" => repo, "up" => true }]] =
       fixture("list.json").map { it.merge("store" => "anfs") } + [above]
   end
 
@@ -515,7 +518,7 @@ class DsmItemsAboveTest < DsmItemsBase
   end
 
   test "offers no Store facet for a store at the top (one store)" do
-    fixtures[["dsm", "list", "--repo", repo, "--up"]] = fixture("list.json").map { it.merge("store" => "anfs") }
+    fixtures[["dsm.list", { "repo" => repo, "up" => true }]] = fixture("list.json").map { it.merge("store" => "anfs") }
     get "/items"
 
     refute_has(body[%r{<aside id="item-filters".*?</aside>}m], ">Store<")
@@ -541,7 +544,7 @@ class DsmItemsSearchTest < DsmItemsBase
 
   def setup
     super
-    fixtures[["dsm", "search", "--repo", repo, "--limit", "200", "ui"]] = found
+    fixtures[["dsm.search", { "word" => ["ui"], "repo" => repo, "limit" => "200" }]] = found
   end
 
   test "is a tab of Items and the top bar's box: what to type, before any word" do
@@ -550,13 +553,13 @@ class DsmItemsSearchTest < DsmItemsBase
     assert_predicate(last_response, :ok?)
     assert_has(body, "Type words to look for", '<form action="/items/search" method="get" role="search"')
     assert_match(%r{<a href="/items/search"[^>]*aria-current="page"}, body)
-    refute_includes(reads.map { it.first(2) }, %w[dsm search])
+    refute_includes(reads.map(&:first), "dsm.search")
   end
 
   test "lists what dsm found, in its order, each linked to its page, what matched marked, the text escaped" do
     get "/items/search", q: "ui"
 
-    assert_has(reads, ["dsm", "search", "--repo", repo, "--limit", "200", "ui"])
+    assert_has(reads, ["dsm.search", { "word" => ["ui"], "repo" => repo, "limit" => "200" }])
     assert_equal(4, rows_found.size)
     assert_has(body, 'data-href="/items/anfs-skck"', 'data-href="/docs/notes/ui.md"',
                'data-href="/items/anfs-skck#qa-Q1"')
@@ -579,10 +582,10 @@ class DsmItemsSearchTest < DsmItemsBase
 
   test "passes no word that looks like an option, and says what dsm said when it fails" do
     get "/items/search", q: "--json ui -x"
-    assert_has(reads, ["dsm", "search", "--repo", repo, "--limit", "200", "ui"])
+    assert_has(reads, ["dsm.search", { "word" => ["ui"], "repo" => repo, "limit" => "200" }])
 
-    fixtures[["dsm", "search", "--repo", repo, "--limit", "200", "bad"]] = { "exit" => 64,
-                                                                             "error" => "dsm: bad" }
+    fixtures[["dsm.search", { "word" => ["bad"], "repo" => repo, "limit" => "200" }]] = { "exit" => 64,
+                                                                                          "error" => "dsm: bad" }
     get "/items/search", q: "bad"
     assert_has(body, "dsm: bad")
   end
@@ -637,7 +640,7 @@ class DsmItemTest < DsmItemsBase
                  ref.call("rws-nope", "item", "rws", nil, nil, "refs", "resolved" => false)],
       "backlinks" => [ref.call("rws-b2b2", "item", "rws", "rws/docs", "Beta base", "prose,link")]
     )
-    fixtures[["dsm", "show", "anfs-skck", "--repo", repo]] = item
+    fixtures[["dsm.show", { "ref" => "anfs-skck", "repo" => repo }]] = item
     get "/items/anfs-skck"
 
     assert_predicate(last_response, :ok?)
@@ -664,7 +667,7 @@ class DsmItemTest < DsmItemsBase
   test "says what dsm said when it fails" do
     get "/items/anfs-zzzz"
 
-    assert_has(body, "dsm did not answer", "no fixture for dsm show anfs-zzzz")
+    assert_has(body, "dsm did not answer", "no fixture for dsm.show", "anfs-zzzz")
   end
 end
 
@@ -674,7 +677,7 @@ class DsmFeaturesTest < DsmItemsBase
     get "/units/crm"
 
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["dsm", "features", "crm", "--repo", repo])
+    assert_has(reads, ["dsm.features", { "unit_arg" => "crm", "repo" => repo }])
     assert_has(body, "crm: features", "4 features, in build order: 1 done, 1 scheduled as items, 1 deferred.")
     features = body.scan(/<td class="title">(?:<a [^>]*>|<span>)([^<]+)</).flatten
     assert_equal(["Contacts", "Filters, sort | search", "Duplicate merge", "Deal outcome"], features)
@@ -745,8 +748,8 @@ class DsmWaitingTest < DsmItemsBase
   end
 
   test "says so when nothing waits, in one line each" do
-    fixtures[["dsm", "list", "--repo", repo]] = []
-    fixtures[%w[anfs inbox ls]] = []
+    fixtures[["dsm.list", { "repo" => repo }]] = []
+    fixtures["anfs.inbox.list"] = []
 
     get "/items/waiting"
 
@@ -778,14 +781,14 @@ class DsmProjectSettingTest < DsmItemsBase
   end
 
   test "addresses a store by its wsm id (a space's role: docs), the directory aside, labelled by its space" do
-    fixtures[%w[dsm store list]] = fixture("store-list.json").map { it.merge("source" => "/elsewhere/docs") }
+    fixtures["dsm.store.list"] = fixture("store-list.json").map { it.merge("source" => "/elsewhere/docs") }
 
     get "/items"
 
     assert_has(body, '<span class="items-project">anfs-dev</span>') # one store: its space, no choice
     cnfs = { "store" => "cnfs", "space" => "cnfs", "source_id" => "cnfs/docs" }
-    fixtures[%w[dsm store list]] += [fixture("store-list.json").first.merge(cnfs)]
-    fixtures[%w[wsm repo list]] += [{ "repository" => "cnfs/docs", "dir" => "/x" }]
+    fixtures["dsm.store.list"] += [fixture("store-list.json").first.merge(cnfs)]
+    fixtures["wsm.repo.list"] += [{ "repository" => "cnfs/docs", "dir" => "/x" }]
     ui.opts[:plugins]["items"].changed!
     get "/items"
     assert_has(body, '<option value="anfs-dev/docs" selected>anfs-dev (anfs-dev/docs)</option>',
@@ -793,7 +796,7 @@ class DsmProjectSettingTest < DsmItemsBase
   end
 
   test "labels a project of dsm 0.25 (no space) by its name" do
-    fixtures[%w[dsm store list]] = fixture("store-list.json").map { it.merge("space" => "-", "project" => true) }
+    fixtures["dsm.store.list"] = fixture("store-list.json").map { it.merge("space" => "-", "project" => true) }
 
     get "/items"
 
@@ -801,7 +804,7 @@ class DsmProjectSettingTest < DsmItemsBase
   end
 
   test "says so when no project can be addressed" do
-    fixtures[%w[wsm repo list]] = []
+    fixtures["wsm.repo.list"] = []
 
     get "/items"
 
@@ -826,14 +829,15 @@ class DsmOtherProjectTest < DsmItemsBase
 
   def setup
     super
-    fixtures[%w[dsm store list]] += [fixture("store-list.json").first.merge("store" => "rws", "space" => "rws",
-                                                                            "source_id" => rws)]
-    fixtures[%w[wsm repo list]] += [{ "repository" => rws, "dir" => "/home/me/spaces/rws/docs" }]
-    fixtures[["dsm", "show", "rws-udlp", "--repo", rws]] = rws_item
-    fixtures[["dsm", "list", "--repo", rws]] = fixture("list.json").first(3).map { it.merge("unit" => "sites") }
-    fixtures[["dsm", "show", "sites", "--repo", rws]] = fixtures[["dsm", "show", "crm", "--repo", repo]]
-    fixtures[["dsm", "features", "sites", "--repo", rws]] = []
-    fixtures[["dsm", "store", "show", "--repo", rws]] = fixture("store-show.json")
+    fixtures["dsm.store.list"] += [fixture("store-list.json").first.merge("store" => "rws", "space" => "rws",
+                                                                          "source_id" => rws)]
+    fixtures["wsm.repo.list"] += [{ "repository" => rws, "dir" => "/home/me/spaces/rws/docs" }]
+    fixtures[["dsm.show", { "ref" => "rws-udlp", "repo" => rws }]] = rws_item
+    fixtures[["dsm.list", { "repo" => rws }]] = fixture("list.json").first(3).map { it.merge("unit" => "sites") }
+    fixtures[["dsm.show", { "ref" => "sites", "repo" => rws }]] =
+      fixtures[["dsm.show", { "ref" => "crm", "repo" => repo }]]
+    fixtures[["dsm.features", { "unit_arg" => "sites", "repo" => rws }]] = []
+    fixtures[["dsm.store.show", { "repo" => rws }]] = fixture("store-show.json")
   end
 
   test "links an item's unit, Blocked by, Blocks and the breadcrumb to that project" do
@@ -852,7 +856,7 @@ class DsmOtherProjectTest < DsmItemsBase
 
     get "/units/sites", repo: rws
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["dsm", "show", "sites", "--repo", rws])
+    assert_has(reads, ["dsm.show", { "ref" => "sites", "repo" => rws }])
     assert_equal([["/items?repo=rws/docs", "Items"]], crumb_links)
     assert_has(body, 'href="/items?repo=rws/docs&unit=sites"',
                'data-href="/items/anfs-skck?repo=rws/docs&back=%2Funits%2Fsites%3Frepo%3Drws%2Fdocs"')
@@ -896,14 +900,15 @@ class DsmItemWritesTest < DsmItemsBase
     write "/items/anfs-skck", { repo:, state: "done" }
 
     assert_predicate(last_response, :ok?)
-    assert_equal([{ argv: ["dsm", "state", "anfs-skck", "done", "--repo", repo],
+    assert_equal([{ request: Anfs::Request.of("dsm.state", id: "anfs-skck", state: "done", repo:),
                     subject: "anfs-skck", verb: "state" }], plugin_jobs.started)
   end
 
   test "sets a priority" do
     write "/items/anfs-1whd", { repo:, priority: "2" }
 
-    assert_equal(["dsm", "set", "anfs-1whd", "priority", "2", "--repo", repo], plugin_jobs.started.first[:argv])
+    assert_equal(Anfs::Request.of("dsm.set", id: "anfs-1whd", field: "priority", value: "2", repo:),
+                 plugin_jobs.started.first[:request])
   end
 
   test "refuses anything else: another state, a priority out of range, a project it does not know, no write" do

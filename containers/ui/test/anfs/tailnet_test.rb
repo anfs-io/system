@@ -6,10 +6,10 @@ class TailnetTest < UiTest
   include TailnetAnswering
 
   test "asks the toolkit API for tsm serve list, and keeps the URLs whose target is the ui's port" do
-    tools = FakeTools.new({ %w[tsm serve list] => SERVE_LIST })
+    tools = FakeTools.new({ "tsm.serve.list" => SERVE_LIST })
     answer = Anfs::Tailnet.new(cli: tools).current
 
-    assert_equal [%w[tsm serve list]], tools.reads
+    assert_equal [["tsm.serve.list", {}]], tools.reads
     assert_attributes answer, known?: true, served?: true, online?: true, funnel?: false,
                               url: "https://box.tail.ts.net/", port: 9292
     assert_equal ["https://box.tail.ts.net:8443/"], answer.others.map(&:url)
@@ -36,8 +36,11 @@ class TailnetTest < UiTest
     answer = tailnet_answering { FakeTools.failure(refusal, exit: nil, code: -32_002) }.current
 
     assert_attributes answer, known?: false, served?: false, error: refusal
-    missing = Anfs::Tailnet.new(cli: Anfs::CLI.new(bin_dir: "/nonexistent", rpc: nil)).current
-    assert_includes missing.error, "tsm: the tools are not reachable"
+    unknown = "no such method: tsm.serve.list"
+    missing = tailnet_answering { FakeTools.failure(unknown, exit: nil, code: -32_601) }.current
+    assert_attributes missing, known?: false, error: unknown
+    away = tailnet_answering { FakeTools.failure("the toolkit API at exec:anfs rpc: ended", exit: nil) }.current
+    assert_attributes away, known?: false, error: "the toolkit API at exec:anfs rpc: ended"
   end
 
   test "flags funnel and a stopped tailscale; skips rows that are not a web URL" do

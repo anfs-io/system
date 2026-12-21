@@ -61,7 +61,9 @@ child (any depth), `children: -> { [...] }` a tree read when the page is drawn. 
 
 - Tests beside the code (Minitest, as Ruby ships it: `test "what it does" do`, no RSpec): core's in
   `containers/ui/test/`, a plugin's in its `test/` with `test/plugin_helper.rb` (a class of
-  `PluginTest`; `plugin_app(dir) { |argv| fixture }`, real `--json` recorded as fixtures;
+  `PluginTest`; `plugin_app(dir) { |method, params| fixture }`, real `--json` recorded as
+  fixtures keyed by the method and params the page reads with (`plugin.read { it.dsm.list(repo:) }`,
+  the SDK's typed methods; a stack tool's by name);
   `write(path, params)` for a write). Cover the route's HTML (count, Clear, a facet's counts, a sort
   link, a show page), not only the model.
 - Run them in the dev image, as the README's "Test" says: `podman run --rm -v "$PWD":/app:ro -v

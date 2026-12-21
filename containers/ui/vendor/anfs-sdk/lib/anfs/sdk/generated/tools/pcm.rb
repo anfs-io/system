@@ -1,0 +1,1053 @@
+# frozen_string_literal: true
+
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.1) by
+# generator/ (bin/generate): do not edit; regenerate.
+
+module Anfs
+  module SDK
+    module Tools
+      # containers: podman compose services, with their config and dependencies
+      #
+      # The tool pcm (core/pcm). pcm: 21 methods, the groups snapshot, machine, config.
+      class Pcm < ::Anfs::SDK::Tool
+        # The pcm snapshot commands
+        def snapshot
+          @snapshot ||= Snapshot.new(@client)
+        end
+
+        # The pcm machine commands
+        def machine
+          @machine ||= Machine.new(@client)
+        end
+
+        # The pcm config commands
+        def config
+          @config ||= Config.new(@client)
+        end
+
+        # Every service defined, and its state
+        #
+        # Every definition and its state: CONTAINER STATUS VERSION. STATUS is
+        # running, stopped (its containers exist), shadowed (a higher-priority source
+        # defines the name), inactive (only an inactive source defines it: pcm up
+        # <source>/<name>), undefined (the host has its data or containers, no source
+        # defines it), or none (never started). FROM (source/<alias> or local)
+        # is --columns or --json only: CONTAINER says it. In a project (a
+        # compose.yml here or above, or -f) only its services, <project>/<service>;
+        # -a, the catalog too. What runs is pcm ps
+        #
+        # Method pcm.list (pcm list; aliases: ls). Grant: read. Package: core/pcm.
+        #
+        # @param all [Boolean] The catalog too, in a project
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param container [String, Array<String>] Only the rows whose container matches: globs
+        #   (--container=GLOBS)
+        # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+        # @param version [String, Array<String>] Only the rows whose version matches: globs (--version=GLOBS)
+        # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
+        # @param description [String, Array<String>] Only the rows whose description matches: globs
+        #   (--description=GLOBS)
+        # @param upstream [String, Array<String>] Only the rows whose upstream matches: globs
+        #   (--upstream=GLOBS)
+        # @param license [String, Array<String>] Only the rows whose license matches: globs (--license=GLOBS)
+        # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
+        # @param memory [String, Array<String>] Only the rows whose memory matches: globs (--memory=GLOBS)
+        # @param toolkit [String, Array<String>] Only the rows whose toolkit matches: globs (--toolkit=GLOBS)
+        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+        #   argument [pattern...])
+        # @return [Array<Hash>] rows (or objects) with container, description, from, license, memory, status,
+        # toolkit, upstream, url, version
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def list(
+          all: nil,
+          yes: nil,
+          container: nil,
+          status: nil,
+          version: nil,
+          from: nil,
+          description: nil,
+          upstream: nil,
+          license: nil,
+          url: nil,
+          memory: nil,
+          toolkit: nil,
+          sort: nil,
+          columns: nil,
+          pattern: nil,
+          &
+        )
+          params = {
+            "all" => all,
+            "yes" => yes,
+            "container" => container,
+            "status" => status,
+            "version" => version,
+            "from" => from,
+            "description" => description,
+            "upstream" => upstream,
+            "license" => license,
+            "url" => url,
+            "memory" => memory,
+            "toolkit" => toolkit,
+            "sort" => sort,
+            "columns" => columns,
+            "pattern" => pattern
+          }
+          call("pcm.list", params, &)
+        end
+
+        # A service: definition, images, data, containers, ports
+        #
+        # Definition (container.yml), images, env names, dependencies, data,
+        # containers, ports and mounts (declared ones when nothing is created)
+        #
+        # Method pcm.show (pcm show). Grant: read. Package: core/pcm.
+        #
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param service [String, Numeric] (required; the argument service)
+        # @return [Hash] with also_in, container, container_mounts, containers, data, data_size, declared,
+        # depends_on, description, env, from, images, ingress, license, memory, mounts, oneoffs, packages,
+        # path, plugins, privileges, provides, running_from, secrets, settings, shadowed_by, snapshots,
+        # state_env, status, toolkit, upstream, url, used_by, version
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def show(
+          service:,
+          yes: nil,
+          &
+        )
+          params = {
+            "yes" => yes,
+            "service" => service
+          }
+          call("pcm.show", params, &)
+        end
+
+        # Print the definition directory
+        #
+        # Method pcm.path (pcm path). Grant: read. Package: core/pcm.
+        #
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param service [String, Numeric] (required; the argument service)
+        # @return [String]
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def path(
+          service:,
+          yes: nil,
+          &
+        )
+          params = {
+            "yes" => yes,
+            "service" => service
+          }
+          call("pcm.path", params, &)
+        end
+
+        # Change to a service definition (requires the pcm shell function)
+        #
+        # Method pcm.cd (pcm cd). Grant: write. Package: core/pcm.
+        #
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param service [String, Numeric] (the argument [service])
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def cd(
+          yes: nil,
+          service: nil,
+          &
+        )
+          params = {
+            "yes" => yes,
+            "service" => service
+          }
+          call("pcm.cd", params, &)
+        end
+
+        # Validate and start services
+        #
+        # Validate and start services; source/ is every service that
+        # source defines (`anfs install` uses this)
+        #
+        # Method pcm.install (pcm install). Grant: write. Package: core/pcm.
+        #
+        # @param yes [Boolean] Do not ask before installing a whole source/
+        # @param service_spec [String, Numeric, Array<String, Numeric>] (required; the argument
+        #   service-spec...)
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def install(
+          service_spec:,
+          yes: nil,
+          &
+        )
+          params = {
+            "yes" => yes,
+            "service_spec" => service_spec
+          }
+          call("pcm.install", params, &)
+        end
+
+        # Start services
+        #
+        # Start services (detached) and what they depend on: a line for each, and
+        # next: what to run. In a project, none named is the project; a name of its
+        # file's is that compose service. What podman compose, varlock and the hooks
+        # print goes to the run's log; -v shows it. Other options go on to podman
+        # compose
+        #
+        # Method pcm.up (pcm up). Grant: write. Package: core/pcm.
+        #
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param service [String, Numeric, Array<String, Numeric>] (the argument [service...])
+        # @param passthrough [Array<String>] Words the command passes on, appended as given
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def up(
+          yes: nil,
+          service: nil,
+          passthrough: nil,
+          &
+        )
+          params = {
+            "yes" => yes,
+            "service" => service,
+            "passthrough" => passthrough
+          }
+          call("pcm.up", params, &)
+        end
+
+        # Build services' images
+        #
+        # Build the images of services whose compose.yml has build: (podman compose
+        # build), with pcm's env and override as up gives them; nothing is started. In
+        # a project, none named is the project; a name of its file's is that compose
+        # service. up and run build an image only when it is not there: build is how a
+        # changed Containerfile reaches them. What podman compose prints goes to the
+        # run's log; -v shows it. Other options go on to podman compose build
+        #
+        # Method pcm.build (pcm build). Grant: write. Package: core/pcm.
+        #
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param service [String, Numeric, Array<String, Numeric>] (the argument [service...])
+        # @param passthrough [Array<String>] Words the command passes on, appended as given
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def build(
+          yes: nil,
+          service: nil,
+          passthrough: nil,
+          &
+        )
+          params = {
+            "yes" => yes,
+            "service" => service,
+            "passthrough" => passthrough
+          }
+          call("pcm.build", params, &)
+        end
+
+        # Stop services
+        #
+        # Stop services; refuses if running services depend on them; in a
+        # project, none named is the project; other options go on to podman compose
+        #
+        # Method pcm.down (pcm down; aliases: stop). Grant: write. Package: core/pcm.
+        #
+        # @param force [Boolean] Stop the dependents first
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param service [String, Numeric, Array<String, Numeric>] (the argument [service...])
+        # @param passthrough [Array<String>] Words the command passes on, appended as given
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def down(
+          force: nil,
+          yes: nil,
+          service: nil,
+          passthrough: nil,
+          &
+        )
+          params = {
+            "force" => force,
+            "yes" => yes,
+            "service" => service,
+            "passthrough" => passthrough
+          }
+          call("pcm.down", params, &)
+        end
+
+        # Down, then delete everything pcm created for it
+        #
+        # Down, then delete everything pcm created for it: containers,
+        # networks, built images, its data under ${PCM_VOLUMES_HOME}/<name>/;
+        # runs dependencies' unbind hooks; lets go of the packages its
+        # container.yml depends: on (each removed once nobody else asks for it).
+        # The definition is kept.
+        #
+        # Method pcm.remove (pcm remove; aliases: rm). Grant: write. Package: core/pcm.
+        #
+        # @param yes [Boolean] Do not ask before deleting
+        # @param force [Boolean] Stop running dependents
+        # @param service [String, Numeric, Array<String, Numeric>] (required; the argument service...)
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def remove(
+          service:,
+          yes: nil,
+          force: nil,
+          &
+        )
+          params = {
+            "yes" => yes,
+            "force" => force,
+            "service" => service
+          }
+          call("pcm.remove", params, &)
+        end
+
+        # Run a service's bind hook for a host-run consumer
+        #
+        # Run the service's bind hook for a consumer that is not a pcm
+        # definition (a host-run app), as up runs it for a dependent: starts the service
+        # if it is not running, waits for it to be healthy; settings are key=value args.
+        # Prints the hook's KEY=VALUE lines (secrets: never logged); --json, an object
+        #
+        # Method pcm.bind (pcm bind). Grant: write. Package: core/pcm.
+        #
+        # @param as [String, Numeric] PCM_DEPENDENT, who it is for (default: external) (NAME)
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param service [String, Numeric] (required; the argument service)
+        # @param setting [String, Numeric, Array<String, Numeric>] (the argument [setting...])
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def bind(
+          service:,
+          as: nil,
+          yes: nil,
+          setting: nil,
+          &
+        )
+          params = {
+            "as" => as,
+            "yes" => yes,
+            "service" => service,
+            "setting" => setting
+          }
+          call("pcm.bind", params, &)
+        end
+
+        # Run a service's unbind hook for that consumer
+        #
+        # Run the service's unbind hook for that consumer, with the
+        # same settings; a service that is not running is not started (what
+        # it bound is left in place, exit 1)
+        #
+        # Method pcm.unbind (pcm unbind). Grant: write. Package: core/pcm.
+        #
+        # @param as [String, Numeric] PCM_DEPENDENT, who it was for (default: external) (NAME)
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param service [String, Numeric] (required; the argument service)
+        # @param setting [String, Numeric, Array<String, Numeric>] (the argument [setting...])
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def unbind(
+          service:,
+          as: nil,
+          yes: nil,
+          setting: nil,
+          &
+        )
+          params = {
+            "as" => as,
+            "yes" => yes,
+            "service" => service,
+            "setting" => setting
+          }
+          call("pcm.unbind", params, &)
+        end
+
+        # Running containers: NAME STATUS SERVICE IMAGE PORTS FROM
+        #
+        # Running containers, a row each: NAME (the service's) STATUS (podman's)
+        # SERVICE (the compose service; a one-off's own name, which logs -s takes)
+        # IMAGE PORTS FROM (as pcm list's). A project's are <project>/<service>; in a
+        # project only its own, -a every one. Every definition, running or not, is
+        # pcm list; podman's own view is podman ps --filter label=io.pcm.id
+        #
+        # Method pcm.ps (pcm ps). Grant: write. Package: core/pcm.
+        #
+        # @param all [Boolean] Every container, in a project too
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
+        # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+        # @param service [String, Array<String>] Only the rows whose service matches: globs (--service=GLOBS)
+        # @param image [String, Array<String>] Only the rows whose image matches: globs (--image=GLOBS)
+        # @param ports [String, Array<String>] Only the rows whose ports matches: globs (--ports=GLOBS)
+        # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
+        # @param container [String, Array<String>] Only the rows whose container matches: globs
+        #   (--container=GLOBS)
+        # @param oneoff [String, Array<String>] Only the rows whose oneoff matches: globs (--oneoff=GLOBS)
+        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+        #   argument [pattern...])
+        # @return [Array<Hash>] rows (or objects) with container, from, image, name, oneoff, ports, service,
+        # status
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def ps(
+          all: nil,
+          yes: nil,
+          name: nil,
+          status: nil,
+          service: nil,
+          image: nil,
+          ports: nil,
+          from: nil,
+          container: nil,
+          oneoff: nil,
+          sort: nil,
+          columns: nil,
+          pattern: nil,
+          &
+        )
+          params = {
+            "all" => all,
+            "yes" => yes,
+            "name" => name,
+            "status" => status,
+            "service" => service,
+            "image" => image,
+            "ports" => ports,
+            "from" => from,
+            "container" => container,
+            "oneoff" => oneoff,
+            "sort" => sort,
+            "columns" => columns,
+            "pattern" => pattern
+          }
+          call("pcm.ps", params, &)
+        end
+
+        # Run a command in a running service's container
+        #
+        # Run a command in a running service's container: <service> -- <cmd>...
+        #
+        # Method pcm.exec (pcm exec). Grant: write. Package: core/pcm.
+        #
+        # @param user [String, Numeric] As that user (USER)
+        # @param service [String, Numeric] In that compose service (NAME)
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param service_arg [String, Numeric] (required; the argument service)
+        # @param cmd [String, Numeric, Array<String, Numeric>] (required; the argument cmd...)
+        # @param passthrough [Array<String>] Words the command passes on, appended as given
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def exec(
+          service_arg:,
+          cmd:,
+          user: nil,
+          service: nil,
+          yes: nil,
+          passthrough: nil,
+          &
+        )
+          params = {
+            "user" => user,
+            "service" => service,
+            "yes" => yes,
+            "service_arg" => service_arg,
+            "cmd" => cmd,
+            "passthrough" => passthrough
+          }
+          call("pcm.exec", params, &)
+        end
+
+        # A service's logs
+        #
+        # A service's logs (podman compose logs): every compose service's
+        # containers, or -s NAME's; one-offs only when -s names one (pcm ps). Other
+        # options, or any after --, go on to compose logs
+        #
+        # Method pcm.logs (pcm logs). Grant: read, write with follow. Package: core/pcm.
+        #
+        # @param follow [Boolean] Keep following
+        # @param tail [String, Numeric] The last N lines of each (N)
+        # @param since [String, Numeric] From then on (a timestamp, or 10m) (TIME)
+        # @param service [String, Numeric] Of that compose service, or that one-off (NAME)
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param service_arg [String, Numeric] (required; the argument service)
+        # @param passthrough [Array<String>] Words the command passes on, appended as given
+        # @return [String]
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def logs(
+          service_arg:,
+          follow: nil,
+          tail: nil,
+          since: nil,
+          service: nil,
+          yes: nil,
+          passthrough: nil,
+          &
+        )
+          params = {
+            "follow" => follow,
+            "tail" => tail,
+            "since" => since,
+            "service" => service,
+            "yes" => yes,
+            "service_arg" => service_arg,
+            "passthrough" => passthrough
+          }
+          call("pcm.logs", params, &)
+        end
+
+        # A one-off container of a service
+        #
+        # A one-off container of a service (compose run): its image, env,
+        # network, mounts and labels; removed on exit. No command runs what the service
+        # runs. Starts what it requires (x-pcm.depends_on, compose depends_on) as up
+        # does. For a stock image, plain podman run --rm <image> is the tool
+        #
+        # Method pcm.run (pcm run). Grant: write. Package: core/pcm.
+        #
+        # @param keep [Boolean] Keep the container when it exits
+        # @param user [String, Numeric] As that user (USER)
+        # @param service [String, Numeric] Of that compose service (needed when there are several) (NAME)
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param service_arg [String, Numeric] (required; the argument service)
+        # @param cmd [String, Numeric, Array<String, Numeric>] (the argument [cmd...])
+        # @param passthrough [Array<String>] Words the command passes on, appended as given
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def run(
+          service_arg:,
+          keep: nil,
+          user: nil,
+          service: nil,
+          yes: nil,
+          cmd: nil,
+          passthrough: nil,
+          &
+        )
+          params = {
+            "keep" => keep,
+            "user" => user,
+            "service" => service,
+            "yes" => yes,
+            "service_arg" => service_arg,
+            "cmd" => cmd,
+            "passthrough" => passthrough
+          }
+          call("pcm.run", params, &)
+        end
+
+        # A login shell in a running service's container
+        #
+        # A login shell in a running service's container, the user's own;
+        # with -- <cmd>... it is exec
+        #
+        # Method pcm.shell (pcm shell). Grant: write. Package: core/pcm.
+        #
+        # @param user [String, Numeric] As that user (USER)
+        # @param service [String, Numeric] In that compose service (NAME)
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param service_arg [String, Numeric] (required; the argument service)
+        # @param cmd [String, Numeric, Array<String, Numeric>] (the argument [cmd...])
+        # @param passthrough [Array<String>] Words the command passes on, appended as given
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def shell(
+          service_arg:,
+          user: nil,
+          service: nil,
+          yes: nil,
+          cmd: nil,
+          passthrough: nil,
+          &
+        )
+          params = {
+            "user" => user,
+            "service" => service,
+            "yes" => yes,
+            "service_arg" => service_arg,
+            "cmd" => cmd,
+            "passthrough" => passthrough
+          }
+          call("pcm.shell", params, &)
+        end
+
+        # Recreate the service from a snapshot or its definition
+        #
+        # Recreate the service from a snapshot, or from its definition
+        # with fresh data; replaces its data
+        #
+        # Method pcm.reset (pcm reset). Grant: write. Package: core/pcm.
+        #
+        # @param yes [Boolean] Do not ask before replacing its data
+        # @param service [String, Numeric] (required; the argument service)
+        # @param snapshot [String, Numeric] (the argument [snapshot])
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def reset(
+          service:,
+          yes: nil,
+          snapshot: nil,
+          &
+        )
+          params = {
+            "yes" => yes,
+            "service" => service,
+            "snapshot" => snapshot
+          }
+          call("pcm.reset", params, &)
+        end
+
+        # Services whose image has a newer tag in its registry
+        #
+        # A row per image tag variable (image: ${X_IMAGE}:${X_TAG}), from the
+        # registry's tags (podman search --list-tags; nothing pulled): STATUS is
+        # current, minor (a newer tag in the same major), major (a newer major every
+        # dependent allows), blocked (the newest major is outside a dependent's
+        # container.yml requires: range) or unknown (the registry could not be
+        # asked). PINNED is what runs (local.env over the schema), TARGET what pcm
+        # upgrade installs, NEXT the newest major, SOURCE the source's own pin (the
+        # schema's default; a note says when it is behind)
+        #
+        # Method pcm.outdated (pcm outdated). Grant: write. Package: core/pcm.
+        #
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param service [String, Array<String>] Only the rows whose service matches: globs (--service=GLOBS)
+        # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+        # @param pinned [String, Array<String>] Only the rows whose pinned matches: globs (--pinned=GLOBS)
+        # @param target [String, Array<String>] Only the rows whose target matches: globs (--target=GLOBS)
+        # @param next [String, Array<String>] Only the rows whose next matches: globs (--next=GLOBS)
+        # @param source [String, Array<String>] Only the rows whose source matches: globs (--source=GLOBS)
+        # @param source_behind [String, Array<String>] Only the rows whose source_behind matches: globs
+        #   (--source_behind=GLOBS)
+        # @param variable [String, Array<String>] Only the rows whose variable matches: globs
+        #   (--variable=GLOBS)
+        # @param image [String, Array<String>] Only the rows whose image matches: globs (--image=GLOBS)
+        # @param latest [String, Array<String>] Only the rows whose latest matches: globs (--latest=GLOBS)
+        # @param dependents [String, Array<String>] Only the rows whose dependents matches: globs
+        #   (--dependents=GLOBS)
+        # @param blocked_by [String, Array<String>] Only the rows whose blocked_by matches: globs
+        #   (--blocked_by=GLOBS)
+        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param service_arg [String, Numeric, Array<String, Numeric>] (the argument [service...])
+        # @return [Array<Hash>] rows (or objects) with blocked_by, dependents, image, latest, next, pinned,
+        # service, source, source_behind, status, target, variable
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def outdated(
+          yes: nil,
+          service: nil,
+          status: nil,
+          pinned: nil,
+          target: nil,
+          next: nil,
+          source: nil,
+          source_behind: nil,
+          variable: nil,
+          image: nil,
+          latest: nil,
+          dependents: nil,
+          blocked_by: nil,
+          sort: nil,
+          columns: nil,
+          service_arg: nil,
+          &
+        )
+          params = {
+            "yes" => yes,
+            "service" => service,
+            "status" => status,
+            "pinned" => pinned,
+            "target" => target,
+            "next" => binding.local_variable_get(:next),
+            "source" => source,
+            "source_behind" => source_behind,
+            "variable" => variable,
+            "image" => image,
+            "latest" => latest,
+            "dependents" => dependents,
+            "blocked_by" => blocked_by,
+            "sort" => sort,
+            "columns" => columns,
+            "service_arg" => service_arg
+          }
+          call("pcm.outdated", params, &)
+        end
+
+        # Upgrade a service's image, carrying its data over
+        #
+        # Upgrade a service to a newer image tag: the newest its dependents'
+        # container.yml requires: allows (--to: that one). Pulls it, stops the
+        # service, backs up its volume ($PCM_DATA_HOME/upgrades/<name>/), pins the
+        # tag in its local.env, runs its upgrade hook (the data migration; a new
+        # major needs one), starts it and waits healthy; on a failure, restores the
+        # backup and the old pin. Refused while a dependent runs. -n prints the plan
+        # (pcm outdated's row and the hook's upgrade_check) and changes nothing;
+        # --json is one object, {services, steps}
+        #
+        # Method pcm.upgrade (pcm upgrade). Grant: write. Package: core/pcm.
+        #
+        # @param dry_run [Boolean] Print the plan; change nothing
+        # @param yes [Boolean] Do not ask before stopping and upgrading it
+        # @param to [String, Numeric] This tag, not the newest allowed (TAG)
+        # @param from [String, Numeric] The old data is DIR, moved aside (the volume does not hold it); with
+        #   --from-tag (DIR)
+        # @param from_tag [String, Numeric] The version that left --from's data (17-alpine) (TAG)
+        # @param service [String, Numeric] (required; the argument service)
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def upgrade(
+          service:,
+          dry_run: nil,
+          yes: nil,
+          to: nil,
+          from: nil,
+          from_tag: nil,
+          &
+        )
+          params = {
+            "dry_run" => dry_run,
+            "yes" => yes,
+            "to" => to,
+            "from" => from,
+            "from_tag" => from_tag,
+            "service" => service
+          }
+          call("pcm.upgrade", params, &)
+        end
+
+        # Check definitions (all if none given); up runs it first
+        #
+        # Check definitions against pcm conventions (all if none given; in a
+        # project, the project); `up` runs it before starting anything
+        #
+        # Method pcm.validate (pcm validate). Grant: read. Package: core/pcm.
+        #
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param service [String, Numeric, Array<String, Numeric>] (the argument [service...])
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def validate(
+          yes: nil,
+          service: nil,
+          &
+        )
+          params = {
+            "yes" => yes,
+            "service" => service
+          }
+          call("pcm.validate", params, &)
+        end
+
+        # Write a starter compose.yml here: one service, pcm's keys commented
+        #
+        # Write a starter compose.yml here (or -f FILE before the command): one
+        # service, pcm's keys (x-pcm) commented. Any Compose file is a pcm project:
+        # pcm help projects
+        #
+        # Method pcm.init (pcm init). Grant: write. Package: core/pcm.
+        #
+        # @param name [String, Numeric] The compose service's name (default: the image's) (NAME)
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param image [String, Numeric] (the argument [image])
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        #   is then {"exit" => 0}
+        def init(
+          name: nil,
+          yes: nil,
+          image: nil,
+          &
+        )
+          params = {
+            "name" => name,
+            "yes" => yes,
+            "image" => image
+          }
+          call("pcm.init", params, &)
+        end
+
+        # pcm snapshot: 3 methods
+        class Snapshot < ::Anfs::SDK::Tool
+          # A service's snapshots: NAME STATUS (active)
+          #
+          # A service's snapshots: NAME STATUS. active is the one it runs from,
+          # until a plain pcm reset <service>
+          #
+          # Method pcm.snapshot.list (pcm snapshot list; aliases: ls). Grant: read. Package: core/pcm.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param service [String, Numeric] (required; the argument service)
+          # @return [Array<Hash>] rows (or objects) with name, status
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def list(
+            service:,
+            yes: nil,
+            name: nil,
+            status: nil,
+            sort: nil,
+            columns: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "name" => name,
+              "status" => status,
+              "sort" => sort,
+              "columns" => columns,
+              "service" => service
+            }
+            call("pcm.snapshot.list", params, &)
+          end
+
+          # Save the service as it is
+          #
+          # Save the service as it is: containers committed to images, its data
+          # copied; with no name, named for the time
+          #
+          # Method pcm.snapshot.create (pcm snapshot create). Grant: write. Package: core/pcm.
+          #
+          # @param yes [Boolean] Do not ask before replacing a snapshot of that name
+          # @param service [String, Numeric] (required; the argument service)
+          # @param snapshot [String, Numeric] (the argument [snapshot])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def create(
+            service:,
+            yes: nil,
+            snapshot: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "service" => service,
+              "snapshot" => snapshot
+            }
+            call("pcm.snapshot.create", params, &)
+          end
+
+          # Delete a snapshot
+          #
+          # Delete a snapshot: its images and its data. Not the active one (pcm
+          # reset the service first)
+          #
+          # Method pcm.snapshot.remove (pcm snapshot remove; aliases: rm). Grant: write. Package: core/pcm.
+          #
+          # @param yes [Boolean] Do not ask before deleting
+          # @param service [String, Numeric] (required; the argument service)
+          # @param snapshot [String, Numeric] (required; the argument snapshot)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def remove(
+            service:,
+            snapshot:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "service" => service,
+              "snapshot" => snapshot
+            }
+            call("pcm.snapshot.remove", params, &)
+          end
+        end
+
+        # pcm machine: 2 methods
+        class Machine < ::Anfs::SDK::Tool
+          # Stop, resize and start the podman machine
+          #
+          # Stop, resize and start the podman machine; no size is what
+          # runs needs (container.yml memory:) plus headroom. Confirms when containers run
+          #
+          # Method pcm.machine.resize (pcm machine resize). Grant: write. Package: core/pcm.
+          #
+          # @param yes [Boolean] Do not ask before stopping running containers
+          # @param size [String, Numeric] (the argument [size])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def resize(
+            yes: nil,
+            size: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "size" => size
+            }
+            call("pcm.machine.resize", params, &)
+          end
+
+          # Whether containers can run here (exit 69 when not)
+          #
+          # Exit 0 when containers can run on this machine; 69, saying why,
+          # on a Mac without hardware virtualization (a VM), where podman's
+          # machine can't start. Linux: always 0
+          #
+          # Method pcm.machine.supported (pcm machine supported). Grant: write. Package: core/pcm.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def supported(
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes
+            }
+            call("pcm.machine.supported", params, &)
+          end
+        end
+
+        # pcm config: 4 methods
+        class Config < ::Anfs::SDK::Tool
+          # Every setting: its value and where it is from
+          #
+          # Every setting: its value and where it is from (env, local, shipped,
+          # default)
+          #
+          # Method pcm.config.list (pcm config list; aliases: ls). Grant: read. Package: core/pcm.
+          #
+          # @param export [Boolean] As export lines for eval (what is from the environment left out)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
+          # @param value [String, Array<String>] Only the rows whose value matches: globs (--value=GLOBS)
+          # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<Hash>] rows (or objects) with file, from, name, tool, value
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def list(
+            export: nil,
+            yes: nil,
+            name: nil,
+            value: nil,
+            from: nil,
+            tool: nil,
+            file: nil,
+            sort: nil,
+            columns: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "export" => export,
+              "yes" => yes,
+              "name" => name,
+              "value" => value,
+              "from" => from,
+              "tool" => tool,
+              "file" => file,
+              "sort" => sort,
+              "columns" => columns,
+              "pattern" => pattern
+            }
+            call("pcm.config.list", params, &)
+          end
+
+          # Print a setting's value; exit 1 when it has none
+          #
+          # Method pcm.config.get (pcm config get). Grant: write. Package: core/pcm.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param setting [String, Numeric] (required; the argument setting)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def get(
+            setting:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "setting" => setting
+            }
+            call("pcm.config.get", params, &)
+          end
+
+          # Set settings in pcm.local.env (NAME=VALUE)
+          #
+          # Method pcm.config.set (pcm config set). Grant: write. Package: core/pcm.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def set(
+            assignment:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "assignment" => assignment
+            }
+            call("pcm.config.set", params, &)
+          end
+
+          # Take settings out of pcm.local.env
+          #
+          # Method pcm.config.unset (pcm config unset). Grant: write. Package: core/pcm.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def unset(
+            setting:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "setting" => setting
+            }
+            call("pcm.config.unset", params, &)
+          end
+        end
+      end
+    end
+  end
+end

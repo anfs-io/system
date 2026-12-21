@@ -27,7 +27,7 @@ module DsmUi
       pairs.sort_by { |_, row| [row["asked_at"].to_s, row["item"].to_s, number(row)] }
     end
 
-    def results(plugin, projects) = projects.map { [it, plugin.read("dsm", "questions", "--repo", it.repo)] }
+    def results(plugin, projects) = projects.map { |proj| [proj, plugin.read { it.dsm.questions(repo: proj.repo) }] }
 
     # The open ones across every project, for the rail's count and Home
     def open_everywhere(plugin)
@@ -58,19 +58,24 @@ module DsmUi
     # The day it was asked (asked_at's date), for DsmUi.age
     def asked_on(row) = row["asked_at"].to_s[0, 10]
 
-    # dsm answer's argv for the panel's form (params: subject, repo, q, act, value, note), nil
+    # dsm.answer, the typed call for the panel's form (params: subject, repo, q, act, value, note), nil
     # when it is not one: dsm checks the value against the question's type and options
-    def argv(params)
-      return unless valid?(params)
+    def answer(anfs, params)
+      return unless valid?(params) && (said = said(params))
 
-      argv = ["dsm", "answer", params["subject"], params["q"], "--repo", params["repo"], *note_args(params)]
-      return argv + ["--discuss"] if params["act"] == "discuss"
+      anfs.dsm.answer(id: params["subject"], question: params["q"], repo: params["repo"], note: note(params), **said)
+    end
+
+    # What the form says besides its note: discuss, a value, or nothing more (a note alone); nil
+    # when it says nothing
+    def said(params)
+      return { discuss: true } if params["act"] == "discuss"
 
       value = value_of(params["value"])
       return if value.nil? || value.size > TEXT_MAX
-      return (argv if params.key?("note")) if value.empty?
+      return ({} if params.key?("note")) if value.empty?
 
-      argv + ["--", value]
+      { value: }
     end
 
     def valid?(params)
@@ -80,11 +85,11 @@ module DsmUi
     end
 
     # The form's note: its text, - when it was emptied (dsm takes the note out)
-    def note_args(params)
-      return [] unless params.key?("note")
+    def note(params)
+      return unless params.key?("note")
 
       note = params["note"].to_s.strip
-      ["--note", note.empty? ? "-" : note]
+      note.empty? ? "-" : note
     end
 
     # The form's value: a multi's checkboxes (a list, - for none), else the field's text

@@ -158,7 +158,8 @@ ui}}`), so installing dsm brings the pages (pcm mounts `ui/` into the ui at its 
 and opens dsm to `anfs rpc` (`meta: {rpc: true}`): its reads (`list show search features units
 docs decisions questions "store list" "store show" "store spaces" "notice list" "notice show"` and
 the like, each a `cli_cmd --read`) under either grant, every other command under the write grant
-only. Its routes are the Roda conventions' (anfs-dev's `standards/roda-apps.md`): a unit and the
+only. The plugin reads and writes through the ui's Ruby SDK, by typed method
+(`plugin.read { it.dsm.list(repo:) }`; an action answers `anfs.dsm.state(id:, state:, repo:)`). Its routes are the Roda conventions' (anfs-dev's `standards/roda-apps.md`): a unit and the
 documents are top-level resources of their own (the plugin's branches), ids, units and documents'
 paths are Roda's named matchers (`:item_id`, `:unit`, `:doc_path`) and every URL one of Roda's
 paths (`item_path`, `unit_path`, `items_path`, `docs_path`, `decisions_path`, `doc_path`), both
@@ -214,8 +215,8 @@ which the sidebar's counts and the groups need whole.
 in the side column; above the body on a phone), the item's questions (`dsm questions <id>`), each
 a form of its own: a checkbox for bool (unticked is No), a select, checkboxes for multi, a textarea
 for text, and a note. Save is `POST /items/<id>/answers` (q, value, note; act answer or discuss), a
-job running `dsm answer <id> <Q> --repo <repo> [--note ...] [--discuss] -- <value>` (the plugin's
-action `answer`, `ui/lib/questions.rb`): one commit, then `question.answered`, which wakes the
+job running `dsm.answer` (`dsm answer <id> <Q> --repo <repo> [--note ...] [--discuss] -- <value>`:
+the plugin's action `answer`, `ui/lib/questions.rb`, a typed call of the ui's Ruby SDK): one commit, then `question.answered`, which wakes the
 asker's `dsm wait`. A question saved is saved alone (the rest stay open); answered ones say by
 whom and when and can be changed; Discuss sends one back to a conversation. Read-only elsewhere.
 
@@ -226,8 +227,8 @@ once a row is selected, never on a touch screen.
 Keys (`?` lists them): J/K move, Enter opens, `/` searches, F adds a filter, S sets the state (draft, ready, done,
 dropped), P the priority (0-4), ⌘K every verb for the selection, ⌘. copies the id, ⌘⇧. the
 branch name (`<id>-<slug>`, a branch dsm derives progress from), Esc goes back. A write is one
-job (Activity) running `dsm state <id> <state> --repo <repo>` or `dsm set <id> priority <n>
---repo <repo>` (one commit, with the trailer); the page refreshes when it ends. The body is edited
+job (Activity) running `dsm.state` (`dsm state <id> <state> --repo <repo>`) or `dsm.set`
+(`dsm set <id> priority <n> --repo <repo>`): one commit, with the trailer; the page refreshes when it ends. The body is edited
 in an editor, never here.
 
 The project is a docs store, dsm's `--repo <wsm repository id>`: a setting per browser (the
@@ -238,7 +239,8 @@ named its project (`?repo=`) keeps it in every link it has (the plugin's path de
 filters, which keep it with the view), so another project's item opens that project's unit, list and
 documents; a page that named none links without it, the next page choosing the same project. Its tests
 (Minitest: `items_test.rb`, `docs_test.rb`, `questions_test.rb`, ...), with the ui's bundle and recorded
-`dsm`/`wsm` JSON (`ui/test/fixtures`): `core/containers/ui/bin/plugin-test packages/dsm/ui` (the sidebar's JS is
+`dsm`/`wsm` JSON (`ui/test/fixtures`), each keyed by the read's method and params
+(`["dsm.list", { "repo" => repo }]`): `core/containers/ui/bin/plugin-test packages/dsm/ui` (the sidebar's JS is
 core/ui's, tested there).
 
 ## Changes

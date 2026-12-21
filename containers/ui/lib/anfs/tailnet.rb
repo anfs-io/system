@@ -14,7 +14,8 @@ module Anfs
   class Tailnet
     TTL = 60
     KEY = "tailnet"
-    COMMAND = %w[tsm serve list].freeze
+    # A stack tool's method: by name (the SDK's typed methods are core's tools')
+    METHOD = "tsm.serve.list"
 
     Served = Data.define(:url, :target, :port, :host, :funnel, :online)
 
@@ -67,7 +68,7 @@ module Anfs
 
     # A new answer, read now; the hub hears when it changed
     def refresh
-      answer = self.class.answer(@cli.run(*COMMAND), @port)
+      answer = self.class.answer(@cli.list(METHOD), @port)
       changed = @mutex.synchronize do
         old = @answer
         @answer = answer

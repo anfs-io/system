@@ -36,22 +36,38 @@ class KindTest < UiTest
     assert_equal :good, Anfs.tone("clean")
   end
 
-  test "builds the command of an action on the qualified resource" do
-    assert_equal %w[pmm image build -y core/debian-13], kind("images").action_command("build", "core/debian-13")
-    assert_equal %w[ppm install -y stack/ruby], kind("packages").action_command("install", "stack/ruby")
+  def call(method, params) = Anfs::Request.of(method, params)
+
+  test "builds the typed call of an action on the qualified resource" do
+    assert_equal call("pmm.image.build", image: "core/debian-13"), kind("images").action_call("build", "core/debian-13")
+    assert_equal call("ppm.install", package_spec: "stack/ruby"), kind("packages").action_call("install", "stack/ruby")
     assert_equal %w[up core/ui], kind("containers").action[{ "container" => "core/ui", "status" => "stopped" }]
     assert_nil kind("containers").action[{ "container" => "x/ui", "status" => "running, shadowed" }]
     assert_nil kind("stacks").action
-    assert_equal %w[anfs src push -y stack], kind("sources").action_command("push", "stack")
+    assert_equal call("anfs.src.push", source_arg: "stack"), kind("sources").action_call("push", "stack")
     repo = { "repository" => "lgat/next/docs", "status" => "missing" }
     assert_equal %w[install lgat/next/docs], kind("repos").action[repo]
-    assert_equal %w[wsm repo install -y lgat/next/docs], kind("repos").action_command("install", "lgat/next/docs")
+    assert_equal call("wsm.repo.install", spec_or_repository: "lgat/next/docs"),
+                 kind("repos").action_call("install", "lgat/next/docs")
     assert_nil kind("repos").action[repo.merge("status" => "not installed")]
     # unpushed, dirty or not: wsm repo push (a plain git push); no upstream is never offered one
     assert_equal %w[push lgat/next/docs], kind("repos").action[repo.merge("status" => "dirty, unpushed")]
-    assert_equal %w[wsm repo push -y lgat/next/docs], kind("repos").action_command("push", "lgat/next/docs")
+    assert_equal call("wsm.repo.push", spec_or_repository: "lgat/next/docs"),
+                 kind("repos").action_call("push", "lgat/next/docs")
     ["dirty", "no upstream", "dirty, no upstream", "clean"].each do |status|
       assert_nil kind("repos").action[repo.merge("status" => status)], status
+    end
+  end
+
+  test "lists with a read of the toolkit API, and acts with its writes: every kind's methods are the SDK's" do
+    Anfs::KINDS.each_value do |kind|
+      assert_equal "read", Anfs::SDK::GRANTS[kind.list_method], kind.list_method
+      verbs = [kind.action, kind.fix].compact.empty? ? [] : kind.subjects.keys
+      refute_empty kind.subjects, "#{kind.key} acts with no subject param" if kind.action
+      verbs.each do |verb|
+        request = kind.action_call(verb, "x/y")
+        assert_equal "write", Anfs::SDK::GRANTS[request.method], request.method
+      end
     end
   end
 end

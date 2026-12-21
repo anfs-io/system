@@ -4,7 +4,7 @@ require "securerandom"
 
 module Anfs
   # The stale banner's Restart (anfs-zpilh): `pcm down ui`, then `pcm up ui`, run on the host as one
-  # detached run of the toolkit API (`anfs.detach`, core AGENTS.md "Detached runs"), each run a
+  # detached run of the toolkit API (`anfs.detach`, core AGENTS.md "Detached runs"; the SDK's anfs.detach), each run a
   # method (pcm.down, pcm.up). The request
   # that starts it is answered at once, and the run goes on outside it: the down stops this very
   # process, and with it the connection that asked. pcm has no restart verb, so it is down then up,
@@ -48,7 +48,7 @@ module Anfs
 
     # Starts it: the state is running, or failed with why it could not start (the API's error)
     def start
-      result = @cli.call("anfs.detach", runs: COMMANDS, name: NAME, yes: true)
+      result = @cli.read { it.anfs.detach(runs: COMMANDS, name: NAME, yes: true) }
       started = result.ok? && result.rows.is_a?(Hash) && result.rows["detached"] == NAME
       settle("running", nil) if started
       settle("failed", result.ok? ? "the toolkit API did not start it" : result.error) unless started
@@ -82,11 +82,11 @@ module Anfs
     end
 
     def refresh
-      result = @cli.call("anfs.detached", name: NAME)
+      result = @cli.read { it.anfs.detached(name: NAME) }
       # The API not reached (no answer, no code): what was known stands
       return @mutex.synchronize { @checked_at = @clock.call } if !result.ok? && result.code.nil?
 
-      found = found(result.ok? && result.rows.is_a?(Hash) ? result.rows : {})
+      found = found(result)
       @mutex.synchronize do
         @state = found
         @checked_at = @clock.call
@@ -94,8 +94,11 @@ module Anfs
     end
 
     # anfs.detached's answer as a State, nil when there is none on record
-    def found(answer)
-      answer["status"] && State.new(status: answer["status"], error: answer["error"], ended: answer["ended"])
+    def found(result)
+      answer = result.rows if result.ok?
+      return unless answer.is_a?(Hash) && answer["status"]
+
+      State.new(status: answer["status"], error: answer["error"], ended: answer["ended"])
     end
   end
 end

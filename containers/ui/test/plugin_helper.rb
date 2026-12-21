@@ -4,12 +4,14 @@
 # test/, a class of PluginTest, and run them with the ui's bundle: bin/plugin-test <plugin dir>
 # (the ui's dev image, the plugin mounted), as the ui's own tests run. It gives:
 #
-#   plugin_app(dir) { |argv| ... }           a rack-test app with the plugin loaded, its reads
-#                                             answered by FakeTools (the ui's seam to the tools):
-#                                             the block gets each read's argv and returns the
-#                                             data, or a Hash with "exit"/"error" for a failure
+#   plugin_app(dir) { |method, params| ... }  a rack-test app with the plugin loaded, its reads
+#                                             answered by FakeTools (the ui's seam to the tools,
+#                                             over the SDK): the block gets each read's method and
+#                                             params (string keys) and returns the data, or a Hash
+#                                             with "exit"/"error" for a failure
 #   fixture(path)                             a JSON file under the plugin's test/fixtures, parsed
-#   plugin_jobs                               what its writes started: [{argv:, subject:, verb:}]
+#   plugin_jobs                               what its writes started: [{request:, subject:, verb:}]
+#                                             (request: an Anfs::Request, its method and params)
 #   write(path, params, method: :patch)       PATCH (or :post, :delete) <path> as a same-origin form
 #                                             from this machine, with the session's CSRF token
 #   csrf_token                                that token (the plugin's first page's meta)
@@ -33,9 +35,9 @@ class PluginTest < UiTest
     def all = []
     def [](_id) = nil
 
-    def command(argv:, subject:, verb:, **)
-      @started << { argv:, subject:, verb: }
-      Anfs::Jobs::Job.new("feed", "plugin", subject, verb, argv, "running", nil, [], Time.now)
+    def command(request:, subject:, verb:, **)
+      @started << { request:, subject:, verb: }
+      Anfs::Jobs::Job.new("feed", "plugin", subject, verb, request.words, "running", nil, [], Time.now, nil, request)
     end
   end
 
@@ -44,10 +46,10 @@ class PluginTest < UiTest
   # The app with the plugin in dir loaded; its reads are the block's answers
   def plugin_app(dir, &answer)
     # the block's answer is the data; one with an exit (a failed run: "exit", "error") is the error
-    @plugin_tools = FakeTools.new do |argv|
-      data = answer.call(argv)
+    @plugin_tools = FakeTools.new do |method, params|
+      data = answer.call(method, params)
       failed = data.is_a?(Hash) && data.key?("exit")
-      failed ? FakeTools.failure(data["error"].to_s, exit: data["exit"], command: argv) : data
+      failed ? FakeTools.failure(data["error"].to_s, exit: data["exit"], command: method.split(".")) : data
     end
     cli = @plugin_tools
     plugins = Anfs::Plugins.new([File.expand_path(dir)], cli:)
@@ -62,11 +64,11 @@ class PluginTest < UiTest
     @ui
   end
 
-  # What the plugin's pages read, each an argv
+  # What the plugin's pages read, each [method, params]
   def plugin_reads = @plugin_tools.reads
 
   # The app's class, for its opts (ui.opts[:local_only] = false)
-  def ui = @ui || raise("call plugin_app(dir) { |argv| ... } first")
+  def ui = @ui || raise("call plugin_app(dir) { |method, params| ... } first")
 
   def app = ui.app
 

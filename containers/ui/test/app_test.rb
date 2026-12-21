@@ -431,9 +431,12 @@ end
 
 # As in a container before the toolkit API: every tool unreachable
 class AppWithNoToolsTest < AppPagesTest
+  # What the SDK says when the pipe to anfs rpc cannot start (no anfs here)
+  UNREACHABLE = "exec:/nonexistent/anfs rpc --grant write: No such file or directory"
+
   def store
     @store ||= Anfs::Store.new.tap do |store|
-      none = FakeTools.new(listener: false) { FakeTools.failure("#{it.first}: #{Anfs::CLI::UNAVAILABLE}", exit: nil) }
+      none = FakeTools.new(listener: false) { FakeTools.failure(UNREACHABLE, exit: nil) }
       poller = Anfs::Poller.new(store:, hub: Anfs::Hub.new, cli: none)
       Anfs::KINDS.each_value { poller.refresh(it) }
     end
@@ -444,7 +447,7 @@ class AppWithNoToolsTest < AppPagesTest
       get path
 
       assert last_response.ok?, "#{path}: #{last_response.status}"
-      assert_has last_response.body, Anfs::CLI::UNAVAILABLE
+      assert_has last_response.body, UNREACHABLE
     end
   end
 end

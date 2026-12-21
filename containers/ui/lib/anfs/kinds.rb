@@ -39,10 +39,10 @@ module Anfs
   ROW_VERB = /[a-z][a-z-]*/
 
   KIND_DEFAULTS = { unset: nil, sourced: true, action: nil, fix: nil, every: RECONCILE, help: {}, grouped: false,
-                    tags: {}, tip: nil }.freeze
+                    tags: {}, tip: nil, subjects: {} }.freeze
 
   Kind = Data.define(:key, :label, :tool, :args, :every, :id, :columns, :unset, :sourced, :action, :fix, :statuses,
-                     :help, :grouped, :tags, :tip) do
+                     :help, :grouped, :tags, :tip, :subjects) do
     def initialize(**fields) = super(**KIND_DEFAULTS, **fields)
 
     def command = [tool, *args, "--json"].join(" ")
@@ -52,7 +52,18 @@ module Anfs
 
     # In the list's group, if any: `pmm image list` builds with `pmm image build`. Every command
     # takes -y (core AGENTS.md): the click was the answer.
-    def action_command(verb, subject) = [tool, *args[...-1], verb, "-y", subject]
+    # The toolkit API's method that lists it (pmm image list: pmm.image.list)
+    def list_method = [tool, *args].join(".")
+
+    # A row's action as a job runs it: the typed method of its tool's group and the verb (ppm
+    # install: client.ppm.install), the subject the param `subjects` names for the verb
+    def action_call(verb, subject)
+      param = subjects.fetch(verb) { raise ArgumentError, "#{key}: no subject param for #{verb}" }
+      CLI.request do |anfs|
+        group = args[...-1].reduce(anfs.public_send(tool)) { |on, word| on.public_send(word) }
+        group.public_send(verb, param => subject)
+      end
+    end
 
     # A row's action as a request, the verb on the row (the Roda apps standard, anfs-1kqgu):
     # remove is DELETE /<kind>/<subject>, any other verb POST /<kind>/<subject>/<verb>. The app's
@@ -119,6 +130,7 @@ module Anfs
 
   KINDS = [
     Kind.new(key: "sources", label: "Sources", tool: "anfs", args: %w[src list], id: "source",
+             subjects: { "push" => :source_arg },
              sourced: :self,
              columns: { "Source" => "source", "List" => "list", "Provides" => "provides", "URL" => "url" },
              # Commits not on its upstream: `anfs src push` (a plain git push; uncommitted changes stay).
@@ -137,6 +149,7 @@ module Anfs
              }),
     # installed, outdated (the source's version is newer) or null.
     Kind.new(key: "packages", label: "Packages", tool: "ppm", args: %w[list], id: "package",
+             subjects: { "install" => :package_spec, "remove" => :installed },
              unset: "available",
              columns: { "Package" => "package", "Categories" => "categories", "Version" => "version" },
              grouped: true, tags: { "categories" => "category" }, tip: "description",
@@ -151,6 +164,7 @@ module Anfs
                mute: { "available" => "In a source, not installed: Install installs it." }
              }),
     Kind.new(key: "containers", label: "Containers", tool: "pcm", args: %w[list], id: "container",
+             subjects: { "up" => :service, "down" => :service },
              unset: "not created",
              columns: { "Container" => "container", "Version" => "version", "Description" => "description" },
              action: toggle["container"],
@@ -170,6 +184,7 @@ module Anfs
                }
              }),
     Kind.new(key: "images", label: "Images", tool: "pmm", args: %w[image list], id: "image",
+             subjects: { "build" => :image },
              columns: { "Image" => "image", "Arch" => "arch", "Backend" => "backend", "Built" => "built" },
              # A plain name's definition is gone: nothing to build it from.
              action: lambda { |row|
@@ -186,6 +201,7 @@ module Anfs
                mute: { "unbuilt" => "Not built, or its disk is gone: Build builds it." }
              }),
     Kind.new(key: "machines", label: "Machines", tool: "pmm", args: %w[list], id: "machine",
+             subjects: { "up" => :machine, "down" => :machine },
              columns: { "Machine" => "machine", "Image" => "image", "Address" => "address" },
              action: toggle["machine"],
              statuses: {
@@ -208,6 +224,7 @@ module Anfs
     # null is not installed. An id is a path: the root space is its source's alias alone.
     # Coordinator is the ui's own (Coordinators): wsm lease list's holder of the role, and status.
     Kind.new(key: "spaces", label: "Spaces", tool: "wsm", args: %w[list], id: "space",
+             subjects: { "install" => :spec, "remove" => :space },
              unset: "not installed", sourced: :first,
              columns: { "Space" => "space", "Directory" => "dir", "Coordinator" => "holder", "Note" => "note" },
              action: ->(row) { [row["dir"] ? "remove" : "install", row["space"]] },
@@ -248,6 +265,7 @@ module Anfs
     # Spaces panel's install, which clones its repositories too. unpushed: `wsm repo push`, a plain
     # git push of the current branch to its upstream (never forced; uncommitted changes stay).
     Kind.new(key: "repos", label: "Repositories", tool: "wsm", args: %w[repo list], id: "repository",
+             subjects: { "install" => :spec_or_repository, "push" => :spec_or_repository },
              sourced: :first,
              columns: { "Repository" => "repository", "URL" => "url" },
              action: lambda { |row|
@@ -265,6 +283,7 @@ module Anfs
                mute: { "not installed" => "Its space is not installed: install the space (Spaces)." }
              )),
     Kind.new(key: "skills", label: "Skills", tool: "psm", args: %w[list], id: "skill",
+             subjects: { "install" => :address },
              columns: { "Skill" => "skill", "How" => "how", "By" => "by" },
              # psm install puts one recorded skill back: its link, or npx's add for every agent.
              action: ->(row) { ["install", row["skill"]] if %w[partial missing replaced].include?(row["status"]) },

@@ -24,7 +24,7 @@ module Anfs
   #       r.is { plugin_page("Items", Views::Items::List.new(...)) }
   #       r.is(:item_id) { |id| r.patch { plugin_act("state", id) } }   # PATCH /items/:id, a job
   #     end
-  #     action("state") { |params| ["dsm", "state", params["subject"], params["state"]] }  # nil: 422
+  #     action("state") { |params, anfs| anfs.dsm.state(id: params["subject"], state: params["state"]) }  # nil: 422
   #     notice { Anfs::Notice.new(key: "items-stale", text: "...", href: "/items", tone: :warn) }  # or nil
   #     branch("units") { |r| r.get(:unit) { |unit| plugin_page(unit, ...) } }   # /units/...
   #     space_section("Records") { |space| Views::Items::SpaceSection.new(...) }   # or nil: none
@@ -45,9 +45,10 @@ module Anfs
   # and views/ (reloaded in development, as are plugin.rb and lib/: Plugins#refresh), public/
   # (served at /plugins/<name>/: index.js and
   # plugin.css, added to every page when there), test/. A plugin brings no gems: it uses the ui's.
-  # Its routes run in the app (plugin_page, plugin, request); read(tool, *argv) is a tool's --json
-  # through the toolkit API (any shape); a write is a route of its own (PATCH, POST, DELETE on the
-  # resource) that calls plugin_act(verb, subject): the action's argv runs as a job (its page
+  # Its routes run in the app (plugin_page, plugin, request); read { |anfs| anfs.dsm.list(...) } is
+  # a method's answer through the toolkit API (any shape: the SDK's typed methods; a stack tool's by
+  # name, read("tool.group.verb", key: value)); a write is a route of its own (PATCH, POST, DELETE on
+  # the resource) that calls plugin_act(verb, subject): the action's request runs as a job (its page
   # /commands/<id>), with the ui's checks (same origin, the CSRF token, local unless ANFS_UI_REMOTE_ACTIONS=1).
   class Plugin
     include RouteNames
@@ -125,8 +126,13 @@ module Anfs
 
     def action(verb, &block) = (@actions[verb.to_s] = block)
 
-    # A tool's --json, parsed (Anfs::Result: rows is the value, any shape), kept READ_TTL seconds
-    def read(tool, *argv) = cached([:read, tool, *argv], READ_TTL, keep: :ok?.to_proc) { @cli.read(tool, *argv) }
+    # A method's answer through the toolkit API (Anfs::Result: rows is the value, any shape), kept
+    # READ_TTL seconds under the request: a typed method (read { |anfs| anfs.dsm.list(repo:) }), or
+    # any by name (read("tool.group.verb", key: value): a stack tool's)
+    def read(method = nil, params = {}, &)
+      request = @cli.request(method, params, &) or raise Error, "#{name}: a read that makes no request"
+      cached([:read, request], READ_TTL, keep: :ok?.to_proc) { @cli.read(request.method, request.params) }
+    end
 
     # Forget what was read: a command run from here has changed something
     def changed! = @mutex.synchronize { @cache.clear }
@@ -137,12 +143,9 @@ module Anfs
 
     # The ui's side ----------------------------------------------------------------------------------
 
-    # The argv action verb gives for params, or nil when it refuses them
-    def command(verb, params)
-      block = @actions[verb.to_s] or return nil
-      argv = block.call(params)
-      argv if argv.is_a?(Array) && !argv.empty? && argv.all? { it.is_a?(String) && !it.empty? }
-    end
+    # The request action verb makes for params (its block's typed call, given a client that records
+    # it), or nil when it refuses them
+    def command(verb, params) = (block = @actions[verb.to_s]) && @cli.request { |anfs| block.call(params, anfs) }
 
     # A nav entry's count, kept COUNT_TTL seconds; nil when it has none or it failed
     def count(nav)
