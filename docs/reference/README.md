@@ -19,6 +19,7 @@ copies nothing. A tool's built-in help is the other reference: `<tool> help`, `<
 | `dvm` | [packages/dvm](../../packages/dvm/README.md) | the device manager: a device's record, its public keys and its joins to the hubs it shares spaces through (`anfs device`) |
 | `rsm` | [packages/rsm](../../packages/rsm/README.md) | the report suite manager: a space's reports, its records checked against its repos, findings and counted scores |
 | `vrm` | [packages/vrm](../../packages/vrm/README.md) | the release manager: a set of repos versioned, tagged and recorded together, and the pre-release between releases |
+| `tsm` | [packages/tsm](../../packages/tsm/README.md) | an optional extension (`anfs package install core/tsm`): Tailscale, and tsm, which joins this host to a tailnet from config and serves what a file declares |
 | `iso` | `iso help` (core/anfs) | the ISO catalog and store that images and machines install from |
 | nats | [packages/nats](../../packages/nats/README.md) | NATS with JetStream: the bus |
 | anfsd | [packages/anfsd](../../packages/anfsd/README.md) | the daemon: ships events, dispatches agents, `anfs bus`, `anfs agents`, `anfs inbox` |
@@ -71,7 +72,6 @@ any package, README or not. The packages with a README:
 | [`pmm-installers`](https://github.com/anfs-io/stack/blob/main/packages/pmm-installers/README.md) | pmm's installer kinds: truenas (TrueNAS installed through its installer's API) |
 | [`remotefs`](https://github.com/anfs-io/stack/blob/main/packages/remotefs/README.md) | Named mounts of remote directories over ssh (remotefs) |
 | [`ssh`](https://github.com/anfs-io/stack/blob/main/packages/ssh/README.md) | ssh keys (ssh-key), per-host config in ~/.ssh/config.d, and ssh events |
-| [`tailscale`](https://github.com/anfs-io/stack/blob/main/packages/tailscale/README.md) | Tailscale, and tsm, which joins this host to a tailnet from config |
 | [`ventoy`](https://github.com/anfs-io/stack/blob/main/packages/ventoy/README.md) | Ventoy USB sticks of bootable ISOs, copied from the ISO store (ventoy) |
 | [`vsm`](https://github.com/anfs-io/stack/blob/main/packages/vsm/README.md) | Your vaults and secrets for fnox, on any backend, a plugin per backend (vsm) |
 

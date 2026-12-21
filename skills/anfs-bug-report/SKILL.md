@@ -1,6 +1,6 @@
 ---
 name: anfs-bug-report
-description: Report a bug in an anfs tool (anfs, ppm, pcm, pmm, psm, wsm, or a stack tool such as ovm or tsm) with `anfs report`, then follow it until the fix is on this machine. Use when one of those tools does something wrong — a wrong result, a crash, a misleading message — not for a bug in the code you are writing with them. Invoked with no bug in hand (`/anfs-bug-report check`, or just to try it), it runs `anfs report check`.
+description: Report a bug in an anfs tool (anfs, ppm, pcm, pmm, psm, wsm, or a stack tool such as ovm or cim) with `anfs report`, then follow it until the fix is on this machine. Use when one of those tools does something wrong — a wrong result, a crash, a misleading message — not for a bug in the code you are writing with them. Invoked with no bug in hand (`/anfs-bug-report check`, or just to try it), it runs `anfs report check`.
 ---
 
 # Reporting a bug in an anfs tool

@@ -22,7 +22,7 @@ setup() {
   ANFS="$BIN/anfs"
   TRACKER="$HOME/.local/state/ppm/installed"
   local tools="$BATS_TEST_TMPDIR/tools" t
-  mkdir -p "$HOME/.local/lib" "$BIN" "$HOME/.config/anfs" "$tools" "$TRACKER/stack"
+  mkdir -p "$HOME/.local/lib" "$BIN" "$HOME/.config/anfs" "$tools" "$TRACKER/stack" "$TRACKER/core"
   export ANFS_LIB="$(cd "$LIB" && pwd)"
   ln -s "$REPO/distro/bin/anfs" "$ANFS"
   for t in bash yq; do ln -s "$(command -v "$t")" "$tools/$t"; done
@@ -174,12 +174,12 @@ err() { printf '{"jsonrpc":"2.0","id":1,"error":{"code":%s,"message":"%s' "$1" "
   [ "$output" = "$(err -32601 'no method chorus.list: chorus is not installed')\"}}" ]
 }
 
-@test "a package opens the tool it ships under another name (stack/tailscale's tsm), not one it does not ship" {
+@test "a package opens the tool it ships under another name (core/tsm's tsm), not one it does not ship" {
   cat > "$META" <<'J'
-[{"package":"stack/tailscale","status":"installed","value":"true"},
+[{"package":"core/tsm","status":"installed","value":"true"},
  {"package":"stack/thief","status":"installed","value":"true"}]
 J
-  tracks stack/tailscale tsm
+  tracks core/tsm tsm
   tracks stack/thief other
   cli_tool tsm
   run rpc <<<"$(req tsm.list)"

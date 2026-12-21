@@ -2,20 +2,16 @@
 # `<path>:<term> <item-id> # why` a line. Only a hit not listed here fails. Pay a debt, then
 # delete its line (the check says which lines no longer match). Never add a line without an item
 # that says how it goes away: precedent is not permission.
-containers/ui/app.rb:tsm anfs-6g8un # ui
 containers/ui/lib/anfs/coordinators.rb:claude anfs-6g8un # ui
 containers/ui/lib/anfs/plugin_navs.rb:cim anfs-6g8un # ui
 containers/ui/lib/anfs/space_filters.rb:claude anfs-6g8un # ui
-containers/ui/lib/anfs/tailnet.rb:tsm anfs-6g8un # ui
 containers/ui/test/anfs/bus_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/anfs/facets_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/anfs/poller_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/test/anfs/tailnet_test.rb:tsm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/app_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/app_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/event_description_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/markdown_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/test/phone_test.rb:tsm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/plugin_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/rail_test.rb:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/rail_test.rb:cim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
@@ -23,8 +19,6 @@ containers/ui/test/skills_test.rb:chorus anfs-6g8un # tests: a harness or stack 
 containers/ui/test/skills_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/spaces_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/test_helper.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/test/test_helper.rb:tsm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-containers/ui/views/phone.rb:tsm anfs-6g8un # ui
 images/debian-13-netinst/image.yml:cim anfs-6g8un # code or its comments
 images/debian-13-netinst/image.yml:ventoy anfs-6g8un # code or its comments
 images/fedora-44-netinst/image.yml:cim anfs-6g8un # code or its comments
@@ -35,7 +29,6 @@ packages/anfs/home/.config/sh/10-lib/anfs-shell.sh:fnox anfs-6g8un # code or its
 packages/anfs/home/.config/zsh/20-tools/anfs.zsh:cim anfs-6g8un # code or its comments
 packages/anfs/home/.local/bin/anfs-work:claude anfs-6g8un # code or its comments
 distro/bin/anfs:chorus anfs-6g8un # code or its comments
-distro/bin/anfs:tsm anfs-6g8un # code or its comments
 packages/anfs/home/.local/bin/iso:ventoy anfs-6g8un # code or its comments
 distro/lib/anfs/callbacks.sh:ovm anfs-6g8un # code or its comments
 distro/lib/anfs/cli.sh:cim anfs-6g8un # code or its comments
@@ -48,11 +41,9 @@ distro/lib/anfs/iso.sh:ventoy anfs-6g8un # code or its comments
 distro/lib/anfs/lease.sh:claude anfs-6g8un # code or its comments
 distro/lib/anfs/lease.sh:firstmate anfs-6g8un # code or its comments
 distro/lib/anfs/lease.sh:herdr anfs-6g8un # code or its comments
-distro/lib/anfs/mask.sh:tsm anfs-6g8un # code or its comments
 distro/lib/anfs/onboard.sh:bitwarden anfs-6g8un # code or its comments
 distro/lib/anfs/onboard.sh:vsm anfs-6g8un # code or its comments
 distro/lib/anfs/paths.sh:rpi-imager anfs-6g8un # code or its comments
-distro/lib/anfs/paths.sh:tsm anfs-6g8un # code or its comments
 distro/lib/anfs/pins.sh:ovm anfs-6g8un # code or its comments
 distro/lib/anfs/pins.sh:ventoy anfs-6g8un # code or its comments
 distro/lib/anfs/skill.sh:antigravity anfs-6g8un # code or its comments
@@ -85,7 +76,6 @@ packages/anfs/tests/report.bats:claude-code anfs-6g8un # tests: a harness or sta
 packages/anfs/tests/report.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/rpc-declared.bats:1password anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/rpc-declared.bats:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/anfs/tests/rpc-declared.bats:tsm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/rpc.bats:chorus anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/rpc.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/shell-events.bats:fnox anfs-6g8un # tests: a harness or stack name as sample data or env isolation
@@ -112,7 +102,6 @@ packages/anfs/tests/work.bats:pikvm anfs-6g8un # tests: a harness or stack name 
 packages/anfs/tests/work.bats:remotefs anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/work.bats:rpi-imager anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/work.bats:ssh-key anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/anfs/tests/work.bats:tsm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfs/tests/work.bats:ventoy anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/anfsd/home/.config/anfsd/anfsd.env:claude anfs-6g8un # code or its comments
 packages/anfsd/home/.local/bin/anfs-agents:claude anfs-6g8un # code or its comments

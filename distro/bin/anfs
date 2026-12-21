@@ -357,7 +357,7 @@ settings, tests, completion, no Error: lines, the help's levels and
 widths, the bare help's time, an unknown command, --json, a list in
 80 columns, no colour piped. ok, fail, warn, skip; exit 1 on a fail." \
   --arg "package...: A package (a name, source/name, or its directory)" \
-  --example "anfs tool check ppm" --example "anfs tool check --status=fail core/pcm stack/tailscale" \
+  --example "anfs tool check ppm" --example "anfs tool check --status=fail core/pcm core/tsm" \
   --table "CHECK:check STATUS:status DETAIL:detail :package :rule"
 ! declare -F anfs_report_cli >/dev/null || anfs_report_cli
 ! declare -F anfs_interaction_cli >/dev/null || anfs_interaction_cli
@@ -1088,7 +1088,7 @@ _tilde() { anfs_display "$1"; }
 #
 # A tool outside the toolkit (stack's chorus) is reachable when the package that ships it says
 # so: meta: {rpc: true}. Its tools are the links its ppm tracker records, .local/bin/<tool> (one
-# package alone can own a link: stack/tailscale's tsm); never anfs or a toolkit tool. Which of its
+# package alone can own a link: core/tsm's tsm); never anfs or a toolkit tool. Which of its
 # commands, and under which grant, is its declarations', as for every tool. The declarations are
 # `ppm list --meta rpc`'s, installed packages only, cached in $ANFS_STATE_HOME/rpc/declared
 # (tool<TAB>package) and read again when ppm's tracker ($XDG_STATE_HOME/ppm/installed) has

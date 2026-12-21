@@ -4,7 +4,7 @@
 
 **Core never calls or names anything in stack, and core knows no specific agent.** Coding agents
 and their harnesses (Claude Code, OpenCode, Pi, Codex, herdr, Firstmate, ...) are stack's, and so
-are stack's tools (chorus, cim, tsm, vsm, fnox, ...). Stack may use core; core never uses stack.
+are stack's tools (chorus, cim, vsm, fnox, ...). Stack may use core; core never uses stack.
 This holds for runtime (anfsd) too, and for core's code, comments, messages, tests and fixtures.
 
 - **Core defines the contract; stack provides the adapter, which core discovers.** A contract is
@@ -1711,7 +1711,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
   nothing is guessed from a verb's name. A write is refused under `--grant read` (the default).
 - **Never through the API: `cli_cmd ... --terminal`**, a command that needs a person at a
   terminal whatever it is given (it signs in, opens a browser, or changes how the API itself is
-  reached: stack's tsm `join`, `set`, `serve apply`). Its grant is `terminal`: `__grant` answers
+  reached: core/tsm's `join`, `set`, `serve apply`). Its grant is `terminal`: `__grant` answers
   it, `rpc.discover` lists the method with `"x-anfs-grant":"terminal"` (listed, not left out, so
   a UI can map params to the command line and say what to run, and an SDK's method raises its
   NeedsTerminal), and `anfs rpc` answers it, under either grant, by method or in
@@ -1984,7 +1984,7 @@ Each tool owns its settings, beside its other config (`lib/anfs/paths.sh`, "Sett
 - **Who loads what**: sourcing `paths.sh` loads anfs's (every tool); `anfs_tool_paths <tool>` loads
   the tool's. Nothing else: a tool not installed contributes nothing, and pcm's settings never
   reach ppm. **A package hook that needs its tool's setting calls `anfs_load_conf <tool>` itself**
-  (hooks run inside ppm: stack/tailscale's `TSM_AUTOJOIN`). The values are exported, so what a
+  (hooks run inside ppm: core/tsm's `TSM_AUTOJOIN`). The values are exported, so what a
   tool runs (pcm's edges, pmm's provisioners) sees them.
 - **A library reading one setting on a tool's behalf**, where that tool's settings are not loaded (an adapter's process, the status line), uses paths.sh's `anfs_conf_value <tool> <name>`: the environment when set and not empty, else `<tool>.local.env`, else `<tool>.env`'s active line, `~` expanded, into `REPLY`; no fork, nothing exported. Today wsm's two: `WSM_ANFS` (lease.sh's `anfs_space_enabled`) and `WSM_SPACES_HOME` (events.sh's space lookup).
 - **Format**: `NAME=value` lines, read and never sourced: a setting can't run code or clobber a
@@ -2918,7 +2918,7 @@ masked (the value of each VAR as `<VAR>`; also URL-encoded, and base64 with `--b
 status the command's; text already held goes through the filter `anfs_mask VAR...`. Pure bash: the
 secret is never in another process's argv; a literal match; a value under 8 characters is not
 masked. `anfs_run <label> -- anfs_run_masked VAR... -- <cmd>` masks the run's log and its record of
-the command line. stack/tailscale's tsm (`ts_relay`) is the first user; `skills/anfs-tool` has the
+the command line. core/tsm's tsm (`ts_relay`) is the first user; `skills/anfs-tool` has the
 MUST.
 
 **An action's `--json` is JSON Lines, from the same calls** (units/cli/09), so every tool on the
@@ -4430,7 +4430,7 @@ code by path under a temp `HOME`, and `anfs work run`/`env` and every test helpe
   stays the one the run started with (what a repo's hook runner and `anfs shell init` name). A
   tool sources `bash.sh` and `paths.sh` from `$_anfs_lib` (the preamble's) and everything else
   from `$ANFS_LIB_DIR`. Its own library directory is
-  `anfs_lib_dir <name>` (pcm, pmm, stack's tsm): the job's copy of the directory link
+  `anfs_lib_dir <name>` (pcm, pmm, tsm): the job's copy of the directory link
   `$ANFS_LIB_ROOT/<name>`, else the installed one. A tool's extensions, `lib/<name>.d/<package>`,
   are `anfs_lib_ext <name>`: each contributor's directory as `anfs_lib_dir` maps it (ppm's).
 - A tool the job does not have runs as installed, with the job's `lib/anfs` when the job has core.

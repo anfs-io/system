@@ -200,9 +200,9 @@ module Views
     def unknown
       p(class: "m-0 font-medium") { "Its tailnet address is not known" }
       p(class: "m-0 mt-1 text-sm text-muted-foreground") do
-        "The ui finds it with tsm, the tailscale package's tool. Install it, then reload:"
+        "The ui finds it with tsm, the tsm package's tool. Install it, then reload:"
       end
-      command("ppm install stack/tailscale")
+      command("anfs package install core/tsm")
       p(class: "m-0 mt-2 text-xs text-muted-foreground [overflow-wrap:anywhere]") { @tailnet.error.lines.first }
     end
 

@@ -314,7 +314,7 @@ anfs_conf_read() {
 # paths.sh runs it for anfs when sourced; anfs_tool_paths <tool> for the tool. A second call loads
 # nothing new. A line naming an environment-only variable is skipped with one warning.
 # A package hook that needs its tool's setting calls it itself: hooks run inside ppm, which has
-# loaded only anfs's and ppm's (stack/tailscale's TSM_AUTOJOIN: anfs_load_conf tsm).
+# loaded only anfs's and ppm's (core/tsm's TSM_AUTOJOIN: anfs_load_conf tsm).
 # Usage: anfs_load_conf [tool]
 anfs_load_conf() {
   local tool="${1:-anfs}" file name i dir

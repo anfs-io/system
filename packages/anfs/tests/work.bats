@@ -298,7 +298,8 @@ has_preamble() {
   local root f n=0
   root="$(cd "$BATS_TEST_DIRNAME/../../../.." && pwd)"
   for f in stack/packages/{op/home/.local/bin/opm,remotefs/home/.local/bin/remotefs,ssh/home/.local/bin/ssh-key} \
-           stack/packages/{tailscale/home/.local/bin/tsm,pikvm/home/.local/bin/pikvm,ventoy/home/.local/bin/ventoy} \
+           stack/packages/{pikvm/home/.local/bin/pikvm,ventoy/home/.local/bin/ventoy} \
+           core/packages/tsm/home/.local/bin/tsm \
            stack/packages/{obsidian/home/.local/bin/ovm,ruby/home/.local/bin/gem-local,git/home/.local/bin/git-account} \
            stack/packages/{rpi-imager/home/.local/bin/rpi-imager,firstmate/home/.local/bin/firstmate} \
            user/packages/pjm/home/.local/bin/pjm; do

@@ -93,10 +93,10 @@ end
 class PhoneNoTsmTest < PhoneTest
   def serve_list = FakeTools.failure("refused: tsm is not a toolkit tool", exit: nil, code: -32_601)
 
-  test "says to install stack/tailscale" do
+  test "says to install core/tsm" do
     get "/system"
 
-    assert_has section, "not known", "ppm install stack/tailscale", "refused: tsm is not a toolkit tool"
+    assert_has section, "not known", "anfs package install core/tsm", "refused: tsm is not a toolkit tool"
   end
 end
 

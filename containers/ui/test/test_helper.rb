@@ -48,7 +48,7 @@ ROWS = {
 }.freeze
 
 # What `tsm serve list --json` answers on a host whose ui (9292) and a VM's (19292, on :8443) are
-# served (stack/tailscale's real output, the host renamed)
+# served (tsm's real output, the host renamed)
 SERVE_LIST = JSON.parse(File.read(File.join(__dir__, "fixtures/tsm/serve-list.json"))).freeze
 
 # core's checkout: beside the ui (containers/ui), or where the test command mounts it (/core, the
