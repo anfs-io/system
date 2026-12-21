@@ -574,7 +574,7 @@ SH
   local kinds=" PACKAGE CONTAINER MACHINE IMAGE NETWORK SKILL SPACE REPOSITORY SOURCE ISO STACK PERSON DEVICE "
   # Lists that are not of a source's resources take only STATUS (AGENTS.md "Lists and --json");
   # ITEM STATUS DESCRIPTION is the tool template's example (lib/anfs/tool/template)
-  local others="|ITEM STATUS DESCRIPTION|NAME ARCH BACKEND PID SSH FROM|NAME STATUS SERVICE IMAGE PORTS FROM|NAME BUILD|NAME STATUS|TOOL LISTENER STATUS HANDLER ON|STEP PACKAGE STATUS DETAIL|CHECK STATUS DETAIL|KIND RESOURCE DECLARED ACTUAL FROM|NAME VALUE FROM TOOL|EVENT SUBJECT SPACE BY|SERVICE STATUS DETAIL|RUN STATUS RULE ROLE SPACE HARNESS JOB AGE|RULE STATUS SPACE ON AS HARNESS|EVENT SUBJECT RULE REASON AGE|ID STEP SPACE WHAT RUN AGE STATUS|ID STATUS PACKAGE TITLE AGE|AT SPACE KIND LAYERS ROT WHAT|CATEGORY PACKAGES|SOFTWARE STATUS KIND VERSION LATEST PACKAGES|AGENT|JOB BRANCH REPOS STATUS NUMBER|WHAT LEVEL RULE MESSAGE|"
+  local others="|ITEM STATUS DESCRIPTION|NAME ARCH BACKEND PID SSH FROM|NAME STATUS SERVICE IMAGE PORTS FROM|NAME BUILD|NAME MACHINES MISSING|NAME STATUS|TOOL LISTENER STATUS HANDLER ON|STEP PACKAGE STATUS DETAIL|CHECK STATUS DETAIL|KIND RESOURCE DECLARED ACTUAL FROM|NAME VALUE FROM TOOL|EVENT SUBJECT SPACE BY|SERVICE STATUS DETAIL|RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE|RULE STATUS SPACE ON AS HARNESS TOOLS|EVENT SUBJECT RULE REASON AGE|ID STEP SPACE WHAT RUN AGE STATUS|ID STATUS PACKAGE TITLE AGE|AT SPACE KIND LAYERS ROT WHAT|CATEGORY PACKAGES|SOFTWARE STATUS KIND VERSION LATEST PACKAGES|AGENT|JOB BRANCH REPOS STATUS NUMBER|WHAT LEVEL RULE MESSAGE|"
   while IFS= read -r line; do
     head="${line#*anfs_table \"}" head="${head%%\"*}"
     # a declared list's headers, by reference (ppm upgrade -n prints ppm list's and ppm software
@@ -601,6 +601,18 @@ SH
   [ -z "$bad" ] || { printf '%s' "$bad"; false; }
 }
 
+# Every core package's lib/ in the temp HOME, as installs stow them: each directory a link, but
+# anfs.d, which several packages share (core/nats's bus.sh, for anfsd's commands), one of links
+core_libs() {
+  local l
+  for l in "$1"/*/home/.local/lib/*; do
+    [[ "${l##*/}" != anfs.d ]] || continue
+    [[ -e "$HOME/.local/lib/${l##*/}" ]] || ln -s "$l" "$HOME/.local/lib/${l##*/}"
+  done
+  mkdir -p "$HOME/.local/lib/anfs.d"
+  for l in "$1"/*/home/.local/lib/anfs.d/*; do ln -s "$l" "$HOME/.local/lib/anfs.d/${l##*/}"; done
+}
+
 # A summary is the line a list and completion show (cli.sh): it stands alone, under 72 characters,
 # and what more there is comes after a blank line
 summaries_ok() {
@@ -622,9 +634,7 @@ summaries_ok() {
   local root="$BATS_TEST_DIRNAME/../.." f l bad=""
   export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
   echo "$root" > "$HOME/.config/anfs/user.list"
-  for l in "$root"/*/home/.local/lib/*; do
-    [[ -e "$HOME/.local/lib/${l##*/}" ]] || ln -s "$l" "$HOME/.local/lib/${l##*/}"
-  done
+  core_libs "$root"
   for f in "$root"/*/home/.local/bin/*; do
     [[ -x "$f" ]] && grep -q 'cli_dispatch' "$f" || continue
     "$f" __summaries | grep -qz . || bad+="${f##*/}: no summaries"$'\n'
@@ -639,13 +649,7 @@ summaries_ok() {
   local root="$BATS_TEST_DIRNAME/../.." f l bad="" json m
   export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
   echo "$root" > "$HOME/.config/anfs/user.list"
-  for l in "$root"/*/home/.local/lib/*; do
-    [[ "${l##*/}" != anfs.d ]] || continue
-    [[ -e "$HOME/.local/lib/${l##*/}" ]] || ln -s "$l" "$HOME/.local/lib/${l##*/}"
-  done
-  # anfs.d holds every package's part (core/nats's bus.sh for anfsd's commands)
-  mkdir -p "$HOME/.local/lib/anfs.d"
-  for l in "$root"/*/home/.local/lib/anfs.d/*; do ln -s "$l" "$HOME/.local/lib/anfs.d/${l##*/}"; done
+  core_libs "$root"
   for f in "$root"/*/home/.local/bin/*; do
     [[ -x "$f" ]] && grep -q 'cli_dispatch' "$f" || continue
     json=$("$f" __schema </dev/null 2>/dev/null) || { bad+="${f##*/}: __schema failed"$'\n'; continue; }
@@ -1331,9 +1335,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   local root="$BATS_TEST_DIRNAME/../.." f l name bad=""
   export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
   echo "$root" > "$HOME/.config/anfs/user.list"
-  for l in "$root"/*/home/.local/lib/*; do
-    [[ -e "$HOME/.local/lib/${l##*/}" ]] || ln -s "$l" "$HOME/.local/lib/${l##*/}"
-  done
+  core_libs "$root"
   for f in "$root"/*/home/.local/bin/*; do
     [[ -x "$f" ]] && grep -q 'cli_dispatch' "$f" || continue
     local -A tables=()
@@ -1355,9 +1357,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   local root="$BATS_TEST_DIRNAME/../.." f l name bad="" key
   export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
   echo "$root" > "$HOME/.config/anfs/user.list"
-  for l in "$root"/*/home/.local/lib/*; do
-    [[ -e "$HOME/.local/lib/${l##*/}" ]] || ln -s "$l" "$HOME/.local/lib/${l##*/}"
-  done
+  core_libs "$root"
   for f in "$root"/*/home/.local/bin/*; do
     [[ -x "$f" ]] && grep -q 'cli_dispatch' "$f" || continue
     local -A tables=() details=()

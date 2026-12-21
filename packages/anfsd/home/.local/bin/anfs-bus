@@ -92,7 +92,7 @@ cli_cmd restart "Write the service again and restart it
 
 Write the service again and restart it (nats: server.conf from nats.env
 first; anfsd: ANFSD_BIN or the release), both when none is named" --arg "[service]"
-cli_cmd reload "Ask anfsd to read the dispatch rules again (SIGHUP); nats: apply the settings and joins
+cli_cmd reload "Ask anfsd to read the dispatch rules again; nats: settings and joins
 
 anfsd (the default): SIGHUP, it reads the dispatch rules again. nats:
 server.conf rendered from nats.env and the device joins (core/dvm: dvm

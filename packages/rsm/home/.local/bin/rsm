@@ -56,7 +56,7 @@ CLI_TOOL=rsm
 CLI_DESCRIPTION="the report suite manager: a space's reports, from its records and repos"
 CLI_COMMON="list space run facts history"
 
-cli_cmd list "The report definitions in the sources: REPORT SOURCE AUDIENCE DESCRIPTION
+cli_cmd list "The report definitions in the sources
 
 Each is a source's reports/<name>/report.md; the same name in two sources:
 the higher-priority one is the report, the other shadowed (--json:

@@ -109,7 +109,7 @@ outcome; the next release starts where it ends." \
   --arg "release" \
   --opt "--no-commit: Write it, commit nothing" \
   "${_VR_STORE_OPTS[@]}"
-cli_cmd bump "Raise what a part's branch changed to the next pre-release (X.Y.0-dev.N)
+cli_cmd bump "Raise what a part's branch changed to the next pre-release, X.Y.0-dev.N
 
 In a repo a release names as a part: the definitions changed since the
 remote's branch take the release's next pre-release, and the release
