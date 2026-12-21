@@ -60,11 +60,11 @@ _VR_STORE_OPTS=(--opt "--store name: The docs store, by its label (dsm store lis
   --opt "--space id: The docs store of this space"
   --opt "--repo id: The store as a repository id (anfs-dev/docs)")
 
-cli_cmd list "The release definitions in the sources: RELEASE SOURCE VERSION PARTS
+cli_cmd list "The release definitions in the sources: RELEASE VERSION PARTS
 
 Each is a source's releases/<name>/release.yml; the same name in two
 sources: the higher-priority one is the release (--json: shadowed)." --alias ls \
-  --table "RELEASE:release SOURCE:source VERSION:version PARTS:parts[] :path :shadowed?" --read
+  --table "RELEASE:release VERSION:version PARTS:parts[] :path :shadowed?" --read
 cli_cmd show "One release definition: its parts, notes, gate and where it is" --arg "release" \
   --example "vrm show anfs" \
   --detail "release:Name source path version tag parts[] notes{} waits steps[] shadows[]" --read
@@ -213,7 +213,7 @@ cmd_list() {
     [[ -z "${seen[$name]:-}" ]] || shadowed=true
     seen[$name]=1
     js=$(yq -o=json -I=0 '. // {}' "$dir/$VR_MARKER" 2>/dev/null) || js='{}'
-    anfs_row "$name" "$alias" "$(jq -r '.version // "-" | tostring' <<< "$js")" \
+    anfs_row "$alias/$name" "$(jq -r '.version // "-" | tostring' <<< "$js")" \
       "$(jq -r '[(.parts // [])[] | .name] | join(" ")' <<< "$js")" "$dir/$VR_MARKER" "$shadowed"
   done < <(anfs_def_list "$VR_KIND") | anfs_table
 }

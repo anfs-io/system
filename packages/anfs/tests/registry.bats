@@ -569,31 +569,34 @@ SH
   [ "${lines[-1]}" = "Global flags: -d -v -q -y -i --json --color --trace (longtool ok --help)" ]
 }
 
-@test "every list starts with its resource's kind, or is one of the lists that are not; none says STATE" {
-  local root="$BATS_TEST_DIRNAME/../.." line head bad=""
-  local kinds=" PACKAGE CONTAINER MACHINE IMAGE NETWORK SKILL SPACE REPOSITORY SOURCE ISO STACK PERSON DEVICE "
-  # Lists that are not of a source's resources take only STATUS (AGENTS.md "Lists and --json");
+@test "every list starts with its resource's kind, or is one of the lists that are not; STATE only where the record says state:" {
+  local root="$BATS_TEST_DIRNAME/../.." file line head bad=""
+  local kinds=" PACKAGE CONTAINER MACHINE IMAGE NETWORK SKILL SPACE REPOSITORY SOURCE ISO STACK PERSON DEVICE REPORT RELEASE "
+  # The lifecycle column is the record's own word (AGENTS.md "Lists and --json", rule 2): dsm's
+  # items, questions, units and notices say state:, so its lists say STATE; every other STATUS
+  stated() { [[ " $2 " != *" STATE "* || "$1" == "$root"/dsm/* ]]; }
+  # Lists that are not of a source's resources take only rule 2 (AGENTS.md "Lists and --json");
   # ITEM STATUS DESCRIPTION is the tool template's example (lib/anfs/tool/template)
   local others="|ITEM STATUS DESCRIPTION|NAME ARCH BACKEND PID SSH FROM|NAME STATUS SERVICE IMAGE PORTS FROM|NAME BUILD|NAME MACHINES MISSING|NAME STATUS|TOOL LISTENER STATUS HANDLER ON|STEP PACKAGE STATUS DETAIL|CHECK STATUS DETAIL|KIND RESOURCE DECLARED ACTUAL FROM|NAME VALUE FROM TOOL|EVENT SUBJECT SPACE BY|SERVICE STATUS DETAIL|RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE|RULE STATUS SPACE ON AS HARNESS TOOLS|EVENT SUBJECT RULE REASON AGE|ID STEP SPACE WHAT RUN AGE STATUS|ID STATUS PACKAGE TITLE AGE|AT SPACE KIND LAYERS ROT WHAT|CATEGORY PACKAGES|SOFTWARE STATUS KIND VERSION LATEST PACKAGES|AGENT|JOB BRANCH REPOS STATUS NUMBER|WHAT LEVEL RULE MESSAGE|"
-  while IFS= read -r line; do
+  while IFS=: read -r file line; do
     head="${line#*anfs_table \"}" head="${head%%\"*}"
     # a declared list's headers, by reference (ppm upgrade -n prints ppm list's and ppm software
     # list's): checked with the declarations, below
     [[ "$head" != '${CLI_TABLE_HEADS['* ]] || continue
-    [[ " $head " != *" STATE "* ]] || bad+="$line"$'\n'
+    stated "$file" "$head" || bad+="$line"$'\n'
     [[ "$kinds" == *" ${head%% *} "* || "$others" == *"|$head|"* ]] || bad+="$line"$'\n'
-  done < <(grep -rh 'anfs_table "' "$root"/*/home | grep -v '^[[:space:]]*#')
+  done < <(grep -r 'anfs_table "' "$root"/*/home | grep -v '^[^:]*:[[:space:]]*#')
   # and every list declared once (cli_cmd --table "HEADER:key ...", or a library's <NAME>_TABLE="..."
   # that one names): its headers
   local tok
-  while IFS= read -r line; do
+  while IFS=: read -r file line; do
     [[ "$line" != *'--table "$'* ]] || continue
     if [[ "$line" == *'--table "'* ]]; then line="${line#*--table \"}"; else line="${line#*_TABLE=\"}"; fi
     line="${line%%\"*}" head=""
     for tok in $line; do [[ "$tok" == :* ]] || head+="${head:+ }${tok%%:*}"; done
-    [[ " $head " != *" STATE "* ]] || bad+="--table \"$line\""$'\n'
+    stated "$file" "$head" || bad+="--table \"$line\""$'\n'
     [[ "$kinds" == *" ${head%% *} "* || "$others" == *"|$head|"* ]] || bad+="--table \"$line\""$'\n'
-  done < <(grep -rhE -- '--table "|^[A-Z_]+_TABLE="' "$root"/*/home | grep -v '^[[:space:]]*#')
+  done < <(grep -rE -- '--table "|^[A-Z_]+_TABLE="' "$root"/*/home | grep -v '^[^:]*:[[:space:]]*#')
   while IFS= read -r line; do
     head="${line#*anfs_repo_push_cli }" head="${head%% *}"
     [[ "$kinds" == *" ${head^^} "* ]] || bad+="$line"$'\n'

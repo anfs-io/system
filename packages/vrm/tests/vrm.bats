@@ -8,7 +8,7 @@ setup() { vrm_setup; acme_release; }
 @test "list and show: the release definitions in the sources" {
   run vrm list --json
   [ "$status" -eq 0 ]
-  [ "$(jq -r '.[] | select(.release == "acme") | "\(.source) \(.version) \(.parts | join(","))"' <<< "$output")" = "mine 0.2.0-dev.1 events,runtime,core" ]
+  [ "$(jq -r '.[] | select(.release == "mine/acme") | "\(.release) \(.version) \(.parts | join(","))"' <<< "$output")" = "mine/acme 0.2.0-dev.1 events,runtime,core" ]
   run vrm show acme --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '"\(.tag) \(.waits) \(.notes.report) \(.notes.part) \(.parts | length)"' <<< "$output")" = "v{version} blocking release-notes core 3" ]

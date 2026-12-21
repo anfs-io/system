@@ -36,7 +36,7 @@ It depends on core/anfs and core/rsm, and reads the docs store through dsm.
 
 | Command | What it does |
 | --- | --- |
-| `vrm list` | The release definitions in the sources: `RELEASE SOURCE VERSION PARTS` |
+| `vrm list` | The release definitions in the sources: `RELEASE VERSION PARTS`, the release its `source/name` (`--json`: `release`, `version`, `parts`, `path`, `shadowed`) |
 | `vrm show <release>` | One definition: its parts, notes and gate, and where each part's checkout is |
 | `vrm status <release>` | The release under way: `STAGE PART STEP OUTCOME DETAIL` |
 | `vrm cut <release> [-n] [-f] [--version X.Y.Z]` | Start a release: its window and its version (default: the definition's, without its pre-release) |

@@ -2390,10 +2390,12 @@ sort** (cli.sh and table.sh have the detail):
 
 1. **The first column is the definition**, headed by its kind in the singular, holding
    `source/name`: `PACKAGE`, `CONTAINER`, `MACHINE`, `IMAGE`, `NETWORK`, `SKILL`, `SPACE`,
-   `REPOSITORY`, `SOURCE`, `ISO`. There is no separate `SOURCE` column. Its JSON key is the kind in
-   lower case (`container`, `skill`), the qualified value.
-2. **`STATUS`** (key `status`) wherever a list says what state a thing is in, in the second
-   column. Never `STATE` or `NOTE`.
+   `REPOSITORY`, `SOURCE`, `ISO`, `REPORT`, `RELEASE`. There is no separate `SOURCE` column. Its JSON
+   key is the kind in lower case (`container`, `skill`, `report`), the qualified value.
+2. **The lifecycle column is named as the record names it**, wherever a list says what state a
+   thing is in, in the second column: `STATUS` (key `status`) for ppm's, psm's, pcm's and the
+   others' records, `STATE` (key `state`) for dsm's, whose items, questions, units and notices say
+   `state:`. Never `NOTE`, and never the other word: no list is renamed to match another tool's.
 3. **`local` is a reserved source alias**: the tool's own config directory, the implicit source
    pcm and pmm have (and `iso`'s catalog, for `~/.config/anfs/isos.yml`). `anfs src add` refuses
    it (64). psm has no `local` source and no local directory: a skill is developed in a source
@@ -2407,9 +2409,9 @@ sort** (cli.sh and table.sh have the detail):
    list`, `ppm software list`: software is no source's definition, its first column the plain
    name) take rule 2 only.
 
-`registry.bats` holds every `anfs_table` header in core's tools to rules 1, 2 and 5. A column a
-person does not need can be in `--json` only: name more keys than headers (`psm list`'s `config`
-and `repo`, `iso catalog ls`'s `catalog`).
+`registry.bats` holds every `anfs_table` header in core's tools to rules 1, 2 (`STATE` only in
+dsm's) and 5. A column a person does not need can be in `--json` only: name more keys than headers
+(`psm list`'s `config` and `repo`, `iso catalog ls`'s `catalog`).
 
 The keys, which are the interface:
 
@@ -2426,6 +2428,8 @@ The keys, which are the interface:
 | `pmm network list` | `network` (`source/name`; the plain name: made with `network create`, or the definition is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |
 | `psm list` | `skill` (the address as recorded, canonical: `<source>/<name>`, `owner/repo`, `owner/repo:<name>`), `status` (`ok`, `partial`, `missing`, `replaced`, `moved`: its skill is elsewhere now, `psm sync` links it; `missing src`, `waiting`, `unknown`; with `--all` also null: a source's skill not installed, and `shadowed`), `how` (`link`, `npx`), `by` (`manual`, `stack:<source>/<stack>`, comma-separated), `name`, `path` (the skill's directory as last linked, or the npx repo), `asked` (a list: the addresses it was asked for by), `ref` (a link: the source's commit; npx: its version; null: unknown) (the last four `--json` only) |
 | `psm show <skill>` | `psm list`'s keys for one recorded skill (`by` and `asked` lists), then `links` (a list of objects: `path`, each place it is linked at, and `state`: `ok`, `missing`, `wrong`, `in the way`, `missing src`) and `skill_md` (its SKILL.md as written; null: none) |
+| `rsm list` | `report` (`source/name`), `audience`, `description` (the front matter's; null: none), `path` (the definition's directory), `shadowed` (a boolean: a higher-priority source has the name) (the last two `--json` only) |
+| `vrm list` | `release` (`source/name`), `version` (`release.yml`'s), `parts` (a list: the parts' names, in order), `path` (its `release.yml`), `shadowed` (as `rsm list`'s) (the last two `--json` only) |
 | `wsm list` | `space` (the id: `lgat`, `lgat/tech/web`), `status` (`ok`, `partial`, `not in the source`, `invalid`: space.yml refused (a `links:` entry, a dropped key, a `containers:`/`machines:` entry), the note its first error; null: not installed), `dir` (null: not installed), `note` (`2 missing, 1 leftover`: the counts of `missing`, `wrong`, `in the way` and `leftover`, then `coordinator outdated`; then `no id`, `invalid id`, `duplicate id (also <space>)`), `missing`, `wrong`, `in_the_way`, `leftover` (counts, `--json` only), `id` (the space's `id:`; null: none); `wsm list <id> --json` adds `files` (`[{file, status}]`), `links` (`[{dest, src, status}]`: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`), `containers` and `machines` (the names as written); every row has `file` (its space.yml; `""` vanished) |
 | `wsm show <space>` | `wsm list <id> --json`'s keys for one space (not a prefix: `files`, `links`, `containers`, `machines`), then `skills` (`wsm skill list`'s rows for it: `skill`, `status`, `repo`, `name`), `repos` (`wsm repo list`'s: `repository`, `status`, `url`, `ahead`, `path`, `dir`, `name`; wsm 0.23.0: no `roles` or `policy`, the other tools' keys), `recorded` (an installed space's coordinator policy as `wsm install` recorded it: `what` (`coordinator`, `anfs`), `recorded` (null: nothing), `wanted` (what space.yml asks now; differing: `coordinator outdated`)) and `space_yml` (its space.yml as written); anfs-ui's space page reads it |
 | `wsm skill list` | `skill` (`<space id>/<name>`; `<space id>/*` for a whole remote repo), `status` (`ok`, `partial`, `missing`, `waiting`: no agent yet, `*`; a linked one `replaced`, `missing src`; null: the space is not installed), `repo` (as the CLI is given it: a path resolved; a linked skill's address), `space`, `name` (the last three `--json` only) |

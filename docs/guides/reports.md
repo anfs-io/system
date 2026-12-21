@@ -41,7 +41,7 @@ it is checked, and what the writer of its prose is told. anfs ships four:
 | `digest` | an agent starting work in the space | done, decided, dropped and open, every item by its id |
 
 ```sh
-rsm list                    # every definition, and the source it comes from
+rsm list                    # every definition, as source/name
 rsm show weekly-summary     # its settings
 ```
 

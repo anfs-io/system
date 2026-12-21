@@ -61,7 +61,7 @@ cli_cmd list "The report definitions in the sources
 Each is a source's reports/<name>/report.md; the same name in two sources:
 the higher-priority one is the report, the other shadowed (--json:
 shadowed true). rsm show <report> has its settings." --alias ls \
-  --table "REPORT:report SOURCE:source AUDIENCE:audience DESCRIPTION:description :path :shadowed?" --read
+  --table "REPORT:report AUDIENCE:audience DESCRIPTION:description :path :shadowed?" --read
 cli_cmd show "One report definition: its settings and where it is" --arg "report" \
   --example "rsm show weekly-summary" \
   --detail "report:Name source path title description audience reads[] checks[] waits since appendix severity{} shadows[]" --read
@@ -214,7 +214,7 @@ cmd_list() {
   local name src dir shadowed fm
   while IFS=$'\t' read -r name src dir shadowed; do
     fm=$(_rs_frontmatter "$dir/$RS_MARKER" 2>/dev/null) || fm='{}'
-    anfs_row "$name" "$src" "$(jq -r '.audience // "owner"' <<< "$fm")" "$(jq -r '.description // ""' <<< "$fm")" "$dir" "$shadowed"
+    anfs_row "$src/$name" "$(jq -r '.audience // "owner"' <<< "$fm")" "$(jq -r '.description // ""' <<< "$fm")" "$dir" "$shadowed"
   done < <(_rs_defs) | anfs_table
 }
 
