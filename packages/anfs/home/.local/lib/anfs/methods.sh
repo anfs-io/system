@@ -22,6 +22,9 @@
 # terminal: it needs a person at a terminal, and the toolkit API never runs it (77). The toolkit
 # API's read grant runs only reads (anfs rpc). A tool's help (no command) is a read.
 #
+# THE STABILITY is the declaration's too: cli_cmd --stable is "x-anfs-stability": "stable", any
+# other method "experimental" (the compatibility policy: core AGENTS.md, "The toolkit API").
+#
 # THE MAPPING. A method is the tool's name, then the command's words, joined by dots (CLI_TOOL's
 # spaces too): pmm image list is pmm.image.list, anfs work's run is anfs.work.run. Its params, by
 # name:
@@ -276,10 +279,11 @@ _am_method() {
   _am_str "$mname"; mname=$REPLY
   _am_str "$s"; s=$REPLY
   _am_str "$desc"; desc=$REPLY
-  local grant="${CLI_GRANT[$name]:-write}" wif=""
+  local grant="${CLI_GRANT[$name]:-write}" wif="" stability=experimental
+  [[ -z "${CLI_STABLE[$name]:-}" ]] || stability=stable
   [[ -z "${CLI_WRITE_IF[$name]:-}" ]] || { _am_opt_param "--${CLI_WRITE_IF[$name]}"; wif=",\"x-anfs-write-if\":\"$REPLY\""; }
   _am_str "$name"
-  REPLY="{\"name\":$mname,\"summary\":$s,\"description\":$desc,\"paramStructure\":\"by-name\",\"params\":[$params],\"result\":{\"name\":\"result\",\"schema\":$result},\"x-anfs-command\":$REPLY,\"x-anfs-aliases\":[$aliases],\"x-anfs-grant\":\"$grant\"$wif}"
+  REPLY="{\"name\":$mname,\"summary\":$s,\"description\":$desc,\"paramStructure\":\"by-name\",\"params\":[$params],\"result\":{\"name\":\"result\",\"schema\":$result},\"x-anfs-command\":$REPLY,\"x-anfs-aliases\":[$aliases],\"x-anfs-grant\":\"$grant\"$wif,\"x-anfs-stability\":\"$stability\"}"
 }
 
 # <tool> __schema: the tool's methods, one JSON object on one line

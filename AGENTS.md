@@ -1679,8 +1679,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
 | any method with `"stream":true` | `{"jsonrpc":"2.0","method":"run.output","params":{"id":1,"out":"<line>"}}` per line of stdout and stderr (an action's JSON line: `"data":<the object>`), then the result `{"exit":0}` |
 | `rpc.discover` | the OpenRPC 1.3.2 document: the built-in methods and every reachable tool's, each with its grant, its tool, package and source, and its result schema; `x-anfs-tools`, each tool's summary; `info.version`, the API's version |
 | `anfs.version` | `{"version":"0.51.0","anfs":"0.51.0","release":"0.51.0","tools":{"ppm":"0.51.0",...}}`: `version` is the API's (as `info.version`), then the installed tools |
-| `anfs.run` `{"argv":["ppm","list"],"yes":..,"stream":..}` | temporary: an argv in place of a method, checked as a method is, until the SDK's typed methods (anfs-y5g4) |
-| `anfs.detach` `{"runs":[{"method":"pcm.down","params":{..}}, ...],"name":"ui-restart","yes":true}` | `{"exit":0,"detached":"ui-restart"}` at once; the runs go on outside the request (below). A run is a method and params, or an argv |
+| `anfs.detach` `{"runs":[{"method":"pcm.down","params":{..}}, ...],"name":"ui-restart","yes":true}` | `{"exit":0,"detached":"ui-restart"}` at once; the runs go on outside the request (below). A run is a method and its params |
 | `anfs.detached` `{"name":"ui-restart"}` | `{"detached":"ui-restart","status":"running"}`, or `"ok"`/`"failed"` with `"exit"`, `"ended"` (epoch seconds), and a failure's `"command"` and `"error"` |
 
 - **Methods are the tools' commands** (lib/anfs/methods.sh): `<tool>.<the command's words>`
@@ -1715,7 +1714,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
   reached: stack's tsm `join`, `set`, `serve apply`). Its grant is `terminal`: `__grant` answers
   it, `rpc.discover` lists the method with `"x-anfs-grant":"terminal"` (listed, not left out, so
   a UI can map params to the command line and say what to run, and an SDK's method raises its
-  NeedsTerminal), and `anfs rpc` answers it, under either grant, by method, `anfs.run` or
+  NeedsTerminal), and `anfs rpc` answers it, under either grant, by method or in
   `anfs.detach`, with error 77 (`needs: terminal`, the command) before anything runs. It is the
   API's refusal only: a tool that runs another's such command itself is not stopped. `--read` and
   `--terminal` are one or the other.
@@ -1745,6 +1744,16 @@ person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdo
   running), `-32004` no such detached run. A run that exits N (1-255) is error N, its message the
   last stderr line, `data` `{"exit":N,"command":[...]}`. A request without an id (a
   notification) is neither run nor answered; the next line is still read.
+- **Each method is stable or experimental**: `rpc.discover` gives it `"x-anfs-stability"`,
+  `stable` when its declaration says `cli_cmd ... --stable`, else `experimental`; the API's own
+  methods are experimental. None is stable yet: a method is promoted (`--stable`) as it settles.
+  An SDK says which in each method's docs.
+- **The compatibility policy** (the person's decision, anfs-73dj6): before 1.0, a stable method
+  (its name, its params, what they mean, its result's shape) changes incompatibly only with a
+  release note that says so and what to do; from 1.0, semver: only in a major release. An
+  experimental method may change or go in any release, without a note. Adding a method, an
+  optional param or a result field is compatible. The contract's version (below) is what a
+  client checks.
 - **The contract's version** is anfs's release (`releases/anfs/release.yml`; core/anfs's own
   version when there is none): `rpc.discover`'s `info.version` and `anfs.version`'s `version`.
   An SDK records the version it was generated from and checks the server's before its first
@@ -2625,7 +2634,8 @@ cli_dispatch "$@"
   write when that option is given (`logs --read --write-if follow`). Without `--read` a command
   is a write. `--terminal`: the command needs a person at a terminal (it signs in), and the
   toolkit API never runs it (77). It is the command's grant in the toolkit API ("The toolkit
-  API"), declared here and nowhere else.
+  API"), declared here and nowhere else. `--stable`: its method in the toolkit API is stable
+  (the compatibility policy, "The toolkit API"); without it the method is experimental.
 - **Every tool's schema** (lib/anfs/methods.sh, read only when asked): `<tool> __schema` is its
   commands as JSON-RPC methods (OpenRPC's, with each command's grant), `<tool> __argv <words>`
   maps a method's params (JSON on stdin) to the argv, and `<tool> __grant <argv>` answers read,

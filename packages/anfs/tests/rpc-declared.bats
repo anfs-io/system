@@ -104,32 +104,29 @@ J
 
 rpc() { "$ANFS" rpc "$@"; }
 
-# A request: req <method> [<params JSON>]; req_argv <argv JSON> [<more params>] (anfs.run's)
+# A request: req <method> [<params JSON>]
 req() { printf '{"jsonrpc":"2.0","id":1,"method":"%s"%s}\n' "$1" "${2:+,\"params\":$2}"; }
-req_argv() { req anfs.run "{\"argv\":$1${2:+,$2}}"; }
 ok() { printf '{"jsonrpc":"2.0","id":1,"result":%s}' "$1"; }
 # An error's start: its code and the start of its message
 err() { printf '{"jsonrpc":"2.0","id":1,"error":{"code":%s,"message":"%s' "$1" "$2"; }
 
-@test "a declared tool's read runs, with --json, under the read grant: by anfs.run and by its method" {
-  run rpc <<<"$(req_argv '["chorus","list","--repo","anfs-dev/docs"]')"
-  [ "$status" -eq 0 ]
-  [ "$output" = "$(ok '["chorus","list","--repo","anfs-dev/docs"]')" ]
+@test "a declared tool's read runs, with --json, under the read grant, by its method" {
   run rpc <<<"$(req chorus.list '{"repo":"anfs-dev/docs"}')"
+  [ "$status" -eq 0 ]
   [ "$output" = "$(ok '["chorus","list","--repo","anfs-dev/docs"]')" ]
 }
 
 @test "a group's command: project list is a read, project new a write" {
   run rpc <<<"$(req chorus.project.list)"
   [ "$output" = "$(ok '["chorus","project","list"]')" ]
-  run rpc <<<"$(req_argv '["chorus","project","new","x"]')"
+  run rpc <<<"$(req chorus.project.new '{"name":"x"}')"
   [ "$output" = "$(err -32002 'refused: a write request (new) under --grant read')\"}}" ]
 }
 
 @test "a write: refused under --grant read, run under --grant write" {
   run rpc <<<"$(req chorus.state '{"id":"anfs-x","state":"done"}')"
   [ "$output" = "$(err -32002 'refused: a write request (state) under --grant read')\"}}" ]
-  run rpc --grant write <<<"$(req_argv '["chorus","state","anfs-x","done"]' '"yes":true')"
+  run rpc --grant write <<<"$(req chorus.state '{"id":"anfs-x","state":"done","yes":true}')"
   [ "$status" -eq 0 ]
   # an action's output that is not JSON Lines is its text
   [ "$output" = "$(ok '"[\"chorus\",\"state\",\"anfs-x\",\"done\",\"-y\"]"')" ]
@@ -139,44 +136,38 @@ err() { printf '{"jsonrpc":"2.0","id":1,"error":{"code":%s,"message":"%s' "$1" "
 }
 
 @test "what the tool does not have, or implode, is refused under either grant" {
-  run rpc --grant write <<<"$(req_argv '["chorus","skip","1h"]')"
-  [ "$output" = "$(err -32601 "chorus has no command 'skip'")\"}}" ]
-  run rpc --grant write <<<"$(req_argv '["chorus","implode"]')"
-  [ "$output" = "$(err -32002 'refused: implode')\"}}" ]
+  run rpc --grant write <<<"$(req chorus.skip)"
+  [ "$output" = "$(err -32601 "no method chorus.skip: chorus has no command 'skip'")\"}}" ]
   run rpc --grant write <<<"$(req chorus.implode)"
   [ "$output" = "$(err -32002 'refused: implode')\"}}" ]
 }
 
 @test "only the package that ships a tool opens it; never a toolkit tool's name, nor a package not installed, nor the old form" {
-  run rpc --grant write <<<"$(req_argv '["evil","list"]')"
-  [[ "$output" == "$(err -32601 'not a toolkit tool: evil')"* ]]
   run rpc --grant write <<<"$(req evil.list)"
   [[ "$output" == "$(err -32601 'no method evil.list: not a toolkit tool: evil')"* ]]
   printf '#!/bin/sh\necho off\n' > "$BIN/off"; chmod +x "$BIN/off"
-  run rpc <<<"$(req_argv '["off","list"]')"
-  [[ "$output" == "$(err -32601 'not a toolkit tool: off')"* ]]
+  run rpc <<<"$(req off.list)"
+  [[ "$output" == "$(err -32601 'no method off.list: not a toolkit tool: off')"* ]]
   # each tool a package ships: chorus, and evil's own (other); not ppm, off or the old form's
   [ "$(cut -f1 "$HOME/.local/state/anfs/rpc/declared" | tr '\n' ' ')" = 'chorus other ' ]
 }
 
 @test "the declarations are cached, and read again when ppm's tracker changes" {
-  run rpc <<<"$(req_argv '["chorus","show","x"]')"
+  run rpc <<<"$(req chorus.show '{"id":"x"}')"
   [[ "$output" == '{"jsonrpc":"2.0","id":1,"result":'* ]]
   [ "$(head -n 1 "$HOME/.local/state/anfs/rpc/declared")" = $'chorus\tstack/chorus' ]
-  run rpc <<<"$(req_argv '["chorus","show","x"]')"
+  run rpc <<<"$(req chorus.show '{"id":"x"}')"
   [ "$(grep -c -- '--meta rpc' "$CALLS")" -eq 1 ]
   # chorus removed: its tracker changes, its declaration goes
   printf '[]' > "$META"
   touch -t 203001010000 "$TRACKER/stack/chorus.yml"
-  run rpc <<<"$(req_argv '["chorus","show","x"]')"
-  [[ "$output" == "$(err -32601 'not a toolkit tool: chorus')"* ]]
+  run rpc <<<"$(req chorus.show '{"id":"x"}')"
+  [[ "$output" == "$(err -32601 'no method chorus.show: not a toolkit tool: chorus')"* ]]
   [ "$(grep -c -- '--meta rpc' "$CALLS")" -eq 2 ]
 }
 
 @test "a declared tool that is not on disk is not installed" {
   rm "$BIN/chorus"
-  run rpc <<<"$(req_argv '["chorus","list"]')"
-  [ "$output" = "$(err -32601 'chorus is not installed')\"}}" ]
   run rpc <<<"$(req chorus.list)"
   [ "$output" = "$(err -32601 'no method chorus.list: chorus is not installed')\"}}" ]
 }
@@ -191,14 +182,14 @@ J
   cli_tool tsm
   run rpc <<<"$(req tsm.list)"
   [ "$output" = "$(ok '["tsm","list"]')" ]
-  run rpc --grant write <<<"$(req_argv '["chorus","lint"]')"
-  [[ "$output" == "$(err -32601 'not a toolkit tool: chorus')"* ]]
+  run rpc --grant write <<<"$(req chorus.lint)"
+  [[ "$output" == "$(err -32601 'no method chorus.lint: not a toolkit tool: chorus')"* ]]
 }
 
 @test "a declared tool that serves no schema is not reached" {
   printf '#!/bin/sh\necho "[]"\n' > "$BIN/chorus"; chmod +x "$BIN/chorus"
-  run rpc <<<"$(req_argv '["chorus","list"]')"
-  [ "$output" = "$(err -32601 'chorus serves no schema (no __grant): it cannot be run through the API')\"}}" ]
+  run rpc <<<"$(req chorus.list)"
+  [ "$output" = "$(err -32601 'no method chorus.list: chorus serves no schema: it cannot be run through the API')\"}}" ]
 }
 
 @test "rpc.discover: a declared tool's commands, each with its declaration's grant, implode left out" {
@@ -207,16 +198,16 @@ J
   [ "$(printf '%s' "$output" | yq -p json -o json -I0 '[.result.methods[] | select(.name | test("^chorus\\.")) | [.name, .["x-anfs-grant"]]]')" = '[["chorus.list","read"],["chorus.show","read"],["chorus.state","write"],["chorus.set","write"],["chorus.lint","write"],["chorus.project.list","read"],["chorus.project.new","write"],["chorus.join","terminal"]]' ]
 }
 
-@test "a command declared --terminal is never run: 77 with the command, under either grant, by method, anfs.run and anfs.detach" {
+@test "a command declared --terminal is never run: 77 with the command, under either grant, by method and in anfs.detach" {
   local e77='{"jsonrpc":"2.0","id":1,"error":{"code":77,"message":"chorus join needs a person at a terminal: run it there","data":{"exit":77,"needs":"terminal","command":'
   run rpc <<<"$(req chorus.join '{"dry_run":true}')"
   [ "$status" -eq 0 ]
   [ "$output" = "$e77"'["chorus","join","--dry-run"]}}}' ]
   run rpc --grant write <<<"$(req chorus.join '{"dry_run":true}')"
   [ "$output" = "$e77"'["chorus","join","--dry-run"]}}}' ]
-  run rpc --grant write <<<"$(req_argv '["chorus","join"]' '"yes":true')"
-  [ "$output" = "$e77"'["chorus","join"]}}}' ]
-  run rpc --grant write <<<"$(req anfs.detach '{"runs":[["chorus","lint"],{"method":"chorus.join"}],"name":"j"}')"
+  run rpc --grant write <<<"$(req chorus.join '{"yes":true}')"
+  [ "$output" = "$e77"'["chorus","join","-y"]}}}' ]
+  run rpc --grant write <<<"$(req anfs.detach '{"runs":[{"method":"chorus.lint"},{"method":"chorus.join"}],"name":"j"}')"
   [ "$output" = "$e77"'["chorus","join"]}}}' ]
   [ ! -e "$HOME/.local/state/anfs/rpc/detached/j" ]
   # the tool itself runs it: the refusal is the API's

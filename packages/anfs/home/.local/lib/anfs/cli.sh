@@ -18,7 +18,7 @@
 #
 # DECLARING
 #   cli_cmd <name> "<summary>" [--alias <name>]... [--opt "<spec>"]... [--arg "<spec>"]... [--passthrough] [--asks]
-#           [--read [--write-if <option>] | --terminal] [--result text|messages|records]
+#           [--read [--write-if <option>] | --terminal] [--result text|messages|records] [--stable]
 #           [--table "<HEADER:key>..."] [--detail "<key[shape][:Label]>..." [--detail-json array|records]]
 #   cli_group <name> "<summary>"       a command that only holds sub-commands
 #     [--default <sub>]                options with no sub-command go to <name> <sub>
@@ -55,6 +55,10 @@
 #                                      (needs a terminal) with the command; its schema's grant is
 #                                      terminal. It is the API's refusal: a tool that runs
 #                                      another's such command itself is not stopped
+#   --stable                           its method in the toolkit API is stable: before 1.0 it breaks
+#                                      only with a release note, from 1.0 only in a major release.
+#                                      Without it the method is experimental (the schema's
+#                                      x-anfs-stability; core AGENTS.md, "The toolkit API")
 #   --result text                      what its --json is, for a command that declares no --table
 #                                      or --detail (the toolkit API's result schema, methods.sh):
 #                                      text (a path, a log: text under --json too), messages (an
@@ -228,6 +232,8 @@ declare -gA CLI_RESULT=() CLI_OPT_MANY=()
 # name -> 1 when the command asks for what it needs under -i itself (cli_cmd --asks): cli.sh
 # checks the terminal and -y, and asks nothing (anfs onboard: its questions are declared)
 declare -gA CLI_ASKS=()
+# name -> 1 when its method in the toolkit API is stable (cli_cmd --stable); else it is experimental
+declare -gA CLI_STABLE=()
 # name -> its arguments' help ("spec<US>help" lines) and its examples (one per line)
 declare -gA CLI_ARGHELP=() CLI_EXAMPLES=()
 # Whether this help is the long one (--help, help <command>)
@@ -321,6 +327,7 @@ cli_cmd() {
         ;;
       --write-if) CLI_WRITE_IF[$name]="${2:?cli_cmd $name: --write-if needs an option}"; shift 2 ;;
       --asks) CLI_ASKS[$name]=1; shift ;;
+      --stable) CLI_STABLE[$name]=1; shift ;;
       --table) table="${2:?cli_cmd $name: --table needs its columns}"; shift 2 ;;
       --detail) detail="${2:?cli_cmd $name: --detail needs its keys}"; shift 2 ;;
       --detail-json) djson="${2:-}"; shift 2 ;;

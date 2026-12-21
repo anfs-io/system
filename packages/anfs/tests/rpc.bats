@@ -49,6 +49,7 @@ cli_cmd noisy "Out and err"
 cli_cmd act "An action on the helpers" --opt "-y --yes: Do not ask" --arg "what..."
 cli_cmd quiet "Prints nothing"
 cli_cmd validate "A read that says what it did" --read
+cli_cmd implode "Removes everything" --opt "-y --yes: Do not ask"
 cmd_list() {
   # RPC_TEST_BIG: a large answer (chorus's list), after a blank line, past any pipe's buffer
   if [[ -n "\${RPC_TEST_BIG:-}" ]] && anfs_json_on; then
@@ -66,6 +67,7 @@ cmd_hang() { local x; x=\$(bash -c 'echo \$\$ > "\$1"; exec sleep 30' - "$BATS_T
 cmd_noisy() { echo one; echo two >&2; echo three; }
 cmd_act() { anfs_note "starting"; for w; do anfs_item "\$w" installed; done; anfs_summary "Installed \$# things"; anfs_next "ppm show \$1"; echo "text on stderr" >&2; }
 cmd_quiet() { :; }
+cmd_implode() { echo imploded > "$ARGS"; }
 cmd_validate() { anfs_info "No services to validate"; anfs_next "anfs src list"; }
 cli_dispatch "\$@"
 SH
@@ -78,9 +80,8 @@ teardown() {
 
 rpc() { "$ANFS" rpc "$@"; }
 
-# A request: req <method> [<params JSON>] [<id JSON>]; run_req: anfs.run's, req_argv <argv JSON> [<more params>]
+# A request: req <method> [<params JSON>] [<id JSON>]
 req() { printf '{"jsonrpc":"2.0","id":%s,"method":"%s"%s}\n' "${3:-1}" "$1" "${2:+,\"params\":$2}"; }
-req_argv() { req anfs.run "{\"argv\":$1${2:+,$2}}" "${3:-1}"; }
 # An answer: ok <result JSON> [<id>]; fail <code> <message JSON> [<data JSON>] [<id>]
 ok() { printf '{"jsonrpc":"2.0","id":%s,"result":%s}' "${2:-1}" "$1"; }
 fail() { printf '{"jsonrpc":"2.0","id":%s,"error":{"code":%s,"message":%s%s}}' "${4:-1}" "$1" "$2" "${3:+,\"data\":$3}"; }
@@ -105,11 +106,16 @@ fail() { printf '{"jsonrpc":"2.0","id":%s,"error":{"code":%s,"message":%s%s}}' "
   [ "$output" = "$(ok '"/x/core/x"' 7)" ]
 }
 
-@test "anfs.run: an argv (the temporary method); anfs package list is ppm list, a read" {
-  run rpc <<<"$(req_argv '["anfs","package","list"]')"
-  [ "$output" = "$(ok '[{"name":"core/a b","v":1}]')" ]
-  run rpc <<<"$(req_argv '["ppm","path","core/x"]')"
-  [ "$output" = "$(ok '"/x/core/x"')" ]
+@test "anfs.run is gone (anfs-73dj6): no such method, by request or as a detached run; the next line works" {
+  run rpc --grant write <<EOF
+$(req anfs.run '{"argv":["ppm","list"]}')
+$(req anfs.detach '{"runs":[["ppm","list"]]}' 2)
+$(req ppm.path '{"package":"core/x"}' 3)
+EOF
+  [ "${#lines[@]}" -eq 3 ]
+  [ "${lines[0]}" = "$(fail -32601 '"no method anfs.run (rpc.discover lists them)"')" ]
+  [ "${lines[1]}" = "$(fail -32602 '"runs is a non-empty array of runs, each a {method, params}"' "" 2)" ]
+  [ "${lines[2]}" = "$(ok '"/x/core/x"' 3)" ]
 }
 
 @test "anfs.version: the API's (the release's, else anfs's), anfs's, the release's (core's releases/anfs/release.yml; null without one) and each installed tool's" {
@@ -129,25 +135,23 @@ fail() { printf '{"jsonrpc":"2.0","id":%s,"error":{"code":%s,"message":%s%s}}' "
 
 @test "refused: not a toolkit tool, a path, implode, rpc; each answer is an error and the next line works" {
   run rpc <<EOF
-$(req_argv '["bash","-c","echo hi"]' "" 1)
-$(req_argv '["../x"]' "" 2)
-$(req_argv '["/usr/bin/env","ppm"]' "" 3)
-$(req_argv '["pvm","list"]' "" 4)
-$(req_argv '["anfs","implode","-y"]' "" 5)
-$(req_argv '["ppm","implode"]' "" 6)
-$(req_argv '["anfs","rpc"]' "" 7)
-$(req pvm.list "" 8)
-$(req anfs.rpc "" 9)
-$(req ppm.path '{"package":"ok"}' 10)
+$(req bash.c "" 1)
+$(req ../x.list "" 2)
+$(req /usr/bin/env.ppm "" 3)
+$(req pvm.list "" 4)
+$(req anfs.implode '{"yes":true}' 5)
+$(req ppm.implode "" 6)
+$(req anfs.rpc "" 7)
+$(req ppm.path '{"package":"ok"}' 8)
 EOF
-  [ "${#lines[@]}" -eq 10 ]
-  for i in 0 1 2 3; do [[ "${lines[i]}" == "{\"jsonrpc\":\"2.0\",\"id\":$((i + 1)),\"error\":{\"code\":-32601,\"message\":\"not a toolkit tool: "* ]]; done
+  [ "${#lines[@]}" -eq 8 ]
+  [[ "${lines[0]}" == '{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"no method bash.c: not a toolkit tool: bash '* ]]
+  for i in 1 2; do [[ "${lines[i]}" == "{\"jsonrpc\":\"2.0\",\"id\":$((i + 1)),\"error\":{\"code\":-32601,\"message\":\"no method "* ]]; done
+  [[ "${lines[3]}" == '{"jsonrpc":"2.0","id":4,"error":{"code":-32601,"message":"no method pvm.list: not a toolkit tool: pvm '* ]]
   [ "${lines[4]}" = "$(fail -32002 '"refused: implode"' "" 5)" ]
   [ "${lines[5]}" = "$(fail -32002 '"refused: implode"' "" 6)" ]
   [ "${lines[6]}" = "$(fail -32002 '"refused: anfs rpc"' "" 7)" ]
-  [[ "${lines[7]}" == '{"jsonrpc":"2.0","id":8,"error":{"code":-32601,"message":"no method pvm.list: not a toolkit tool: pvm '* ]]
-  [ "${lines[8]}" = "$(fail -32002 '"refused: anfs rpc"' "" 9)" ]
-  [ "${lines[9]}" = "$(ok '"/x/ok"' 10)" ]
+  [ "${lines[7]}" = "$(ok '"/x/ok"' 8)" ]
 }
 
 @test "a write under --grant read (the default) is refused; under write it runs" {
@@ -194,7 +198,7 @@ EOF
 EOF
   [ "${#lines[@]}" -eq 2 ]
   for i in 0 1; do
-    [[ "${lines[i]}" == '{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"the {\"run\":[...]} form is gone: send JSON-RPC 2.0, {\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"anfs.run\",\"params\":{\"argv\":[...]}}'* ]]
+    [[ "${lines[i]}" == '{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"the {\"run\":[...]} form is gone: send JSON-RPC 2.0, {\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"<the tool'"'"'s method>\",\"params\":{...}} (rpc.discover lists them)"}}' ]]
   done
 }
 
@@ -211,16 +215,13 @@ EOF
   run rpc <<<"$(req ppm.show '{"what":["$(touch /tmp/rpc-pwned)","a; b","two  spaces","\"q\""]}')"
   [ "$output" = "$(ok '"<$(touch /tmp/rpc-pwned)>\n<a; b>\n<two  spaces>\n<\"q\">"')" ]
   [ ! -e /tmp/rpc-pwned ]
-  run rpc <<<"$(req_argv '["ppm","show","$(touch /tmp/rpc-pwned)","a; b"]')"
-  [ "$output" = "$(ok '"<$(touch /tmp/rpc-pwned)>\n<a; b>"')" ]
-  [ ! -e /tmp/rpc-pwned ]
 }
 
-@test "yes: anfs.run adds -y before a --; a method's yes is its -y" {
-  run rpc --grant write <<<"$(req_argv '["ppm","install","a","--","b"]' '"yes":true')"
+@test "yes: a method's yes is its -y, before the -- that a value starting with - gets" {
+  run rpc --grant write <<<"$(req ppm.install '{"what":["a","-b"],"yes":true}')"
   [ "$output" = "$(ok '"installed"')" ]
   # -y before the --, so it is an option and not an argument
-  [ "$(cat "$ARGS")" = $'a\nb' ]
+  [ "$(cat "$ARGS")" = $'a\n-b' ]
   run rpc --grant write <<<"$(req ppm.remove '{"what":"x","yes":true}')"
   [ "$output" = "$(ok '"removed x"')" ]
 }
@@ -244,8 +245,6 @@ EOF
   local three='{"jsonrpc":"2.0","method":"run.output","params":{"id":9,"out":"three"}}'
   [[ " ${lines[*]:0:3} " == *" $one "* && " ${lines[*]:0:3} " == *" $two "* ]]
   [[ "${lines[*]}" == *"$one"*"$three"* ]]
-  run rpc --grant write <<<"$(req_argv '["ppm","noisy"]' '"stream":true')"
-  [ "${lines[3]}" = "$(ok '{"exit":0}')" ]
   run rpc --grant write <<<"$(req ppm.noisy '{"stream":"yes"}')"
   [ "$output" = "$(fail -32602 '"stream is a boolean"')" ]
 }
@@ -376,8 +375,6 @@ SH
   chmod +x "$BIN/wsm"
   run rpc <<<"$(req wsm.skill.list)"
   [ "$output" = "$(ok '[{"skill":"acme/tech/x","status":"ok"}]')" ]
-  run rpc <<<"$(req_argv '["anfs","space","skill","ls"]')"
-  [ "$output" = "$(ok '[{"skill":"acme/tech/x","status":"ok"}]')" ]
   run rpc <<<"$(req wsm.skill.install)"
   [[ "$output" == *'refused: a write request (install) under --grant read'* ]]
   # an alias is no method: the command's own name is
@@ -434,10 +431,6 @@ SH
     run rpc <<<"$(req ${p%% *} "${p#* }")"
     [[ "$output" == *'refused: a write request ('*') under --grant read'* ]] || { echo "$p: $output"; false; }
   done
-  for w in '"logs","-f"' '"logs","--follow"' '"start"' '"nats","--","stream","ls"'; do
-    run rpc <<<"$(req_argv "[\"anfs\",\"bus\",$w]")"
-    [[ "$output" == *'refused: a write request ('*') under --grant read'* ]] || { echo "$w: $output"; false; }
-  done
 }
 
 # --- units/cli/09: actions answer with their JSON Lines --------------------------------------
@@ -485,9 +478,9 @@ detached_wait() {
   return 1
 }
 
-@test "anfs.detach: answered at once; the runs (an argv, a method) go on in order, with -y, outside the request; anfs.detached says how it went" {
+@test "anfs.detach: answered at once; the runs (methods) go on in order, with -y, outside the request; anfs.detached says how it went" {
   unset INVOCATION_ID
-  run rpc --grant write <<<"$(req anfs.detach '{"runs":[["ppm","install","a"],{"method":"ppm.show","params":{"what":"b"}}],"name":"t1","yes":true}')"
+  run rpc --grant write <<<"$(req anfs.detach '{"runs":[{"method":"ppm.install","params":{"what":"a"}},{"method":"ppm.show","params":{"what":"b"}}],"name":"t1","yes":true}')"
   [ "$status" -eq 0 ]
   [ "$output" = "$(ok '{"detached":"t1"}')" ]
   detached_wait t1
@@ -501,7 +494,7 @@ detached_wait() {
 
 @test "anfs.detach: a failure stops the rest, and says which command and its last stderr line" {
   unset INVOCATION_ID
-  run rpc --grant write <<<"$(req anfs.detach '{"runs":[["ppm","fail"],["ppm","install","never"]],"name":"t2"}')"
+  run rpc --grant write <<<"$(req anfs.detach '{"runs":[{"method":"ppm.fail"},{"method":"ppm.install","params":{"what":"never"}}],"name":"t2"}')"
   [ "$output" = "$(ok '{"detached":"t2"}')" ]
   detached_wait t2
   [[ "$output" == '{"jsonrpc":"2.0","id":1,"result":{"detached":"t2","status":"failed","exit":3,"ended":'*',"command":["ppm","fail"],"error":"the last line"}}' ]]
@@ -521,9 +514,9 @@ cmd_down() { echo "\$\$" > "$BATS_TEST_TMPDIR/pcm.pid"; sleep 2; echo done; }
 cli_dispatch "\$@"
 SH
   chmod +x "$BIN/pcm"
-  run rpc --grant write <<<"$(req anfs.detach '{"runs":[["pcm","down","ui"]],"name":"t3"}')"
+  run rpc --grant write <<<"$(req anfs.detach '{"runs":[{"method":"pcm.down","params":{"service":"ui"}}],"name":"t3"}')"
   [ "$output" = "$(ok '{"detached":"t3"}')" ]
-  run rpc --grant write <<<"$(req anfs.detach '{"runs":[["pcm","down","ui"]],"name":"t3"}')"
+  run rpc --grant write <<<"$(req anfs.detach '{"runs":[{"method":"pcm.down","params":{"service":"ui"}}],"name":"t3"}')"
   [ "$output" = "$(fail -32003 '"t3 is running already"')" ]
   for (( i = 0; i < 50; i++ )); do [[ -s "$BATS_TEST_TMPDIR/pcm.pid" ]] && break; sleep 0.1; done
   runner=$(cat "$HOME/.local/state/anfs/rpc/detached/t3/pid")
@@ -533,27 +526,28 @@ SH
 }
 
 @test "anfs.detach: a write under either grant, every command checked before any starts, the runner never through rpc" {
-  local shape='"runs is a non-empty array of runs, each a non-empty array of strings or a {method, params}"'
-  run rpc <<<"$(req anfs.detach '{"runs":[["ppm","list"]],"name":"r"}')"
+  local shape='"runs is a non-empty array of runs, each a {method, params}"'
+  local list='{"method":"ppm.list"}'
+  run rpc <<<"$(req anfs.detach "{\"runs\":[$list],\"name\":\"r\"}")"
   [ "$output" = "$(fail -32002 '"refused: a write request (detach) under --grant read"')" ]
-  run rpc --grant write <<<"$(req anfs.detach '{"runs":[["ppm","install","a"],["ppm","implode"]],"name":"r"}')"
+  run rpc --grant write <<<"$(req anfs.detach '{"runs":[{"method":"ppm.install","params":{"what":"a"}},{"method":"ppm.implode"}],"name":"r"}')"
   [ "$output" = "$(fail -32002 '"refused: implode"')" ]
   [ ! -e "$HOME/.local/state/anfs/rpc/detached/r" ]
-  run rpc --grant write <<<"$(req anfs.detach '{"runs":[["sh","-c","x"]]}')"
-  [[ "$output" == '{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"not a toolkit tool: sh '* ]]
-  run rpc --grant write <<<"$(req anfs.detach '{"runs":[{"method":"anfs.run","params":{"argv":["ppm","list"]}}]}')"
-  [ "$output" = "$(fail -32602 '"a detached run is a tool'"'"'s method, not anfs.run"')" ]
+  run rpc --grant write <<<"$(req anfs.detach '{"runs":[{"method":"sh.c"}]}')"
+  [[ "$output" == '{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"no method sh.c: not a toolkit tool: sh '* ]]
+  run rpc --grant write <<<"$(req anfs.detach '{"runs":[{"method":"anfs.detach","params":{"runs":[]}}]}')"
+  [ "$output" = "$(fail -32602 '"a detached run is a tool'"'"'s method, not anfs.detach"')" ]
   run rpc --grant write <<<"$(req anfs.detach '{"runs":[{"method":"ppm.show","params":{"nope":1}}]}')"
   [[ "$output" == *'"code":-32602,"message":"unknown param '"'"'nope'"'"' '* ]]
-  run rpc --grant write <<<"$(req_argv '["anfs","__detached","/tmp"]')"
-  [ "$output" = "$(fail -32002 '"refused: anfs __detached"')" ]
-  for p in '{"runs":[]}' '{"runs":[["ppm",1]]}' '{"runs":[{"params":{}}]}' '{"runs":["ppm list"]}'; do
+  run rpc --grant write <<<"$(req anfs.__detached '{"dir":"/tmp"}')"
+  [[ "$output" == '{"jsonrpc":"2.0","id":1,"error":{"code":-32601,'* ]]
+  for p in '{"runs":[]}' '{"runs":[["ppm","list"]]}' '{"runs":[{"params":{}}]}' '{"runs":["ppm list"]}'; do
     run rpc --grant write <<<"$(req anfs.detach "$p")"
     [ "$output" = "$(fail -32602 "$shape")" ] || { echo "$p: $output"; false; }
   done
-  run rpc --grant write <<<"$(req anfs.detach '{"runs":[["ppm","list"]],"name":"../x"}')"
+  run rpc --grant write <<<"$(req anfs.detach '{"runs":[{"method":"ppm.list"}],"name":"../x"}')"
   [ "$output" = "$(fail -32602 '"name is lowercase letters, digits and -"')" ]
-  run rpc --grant write <<<"$(req anfs.detach '{"runs":[["ppm","list"]],"when":"now"}')"
+  run rpc --grant write <<<"$(req anfs.detach '{"runs":[{"method":"ppm.list"}],"when":"now"}')"
   [ "$output" = "$(fail -32602 "\"unknown param 'when' (runs, name, yes)\"")" ]
   run rpc <<<"$(req anfs.detached '{"name":"nothing"}')"
   [ "$output" = "$(fail -32004 '"no detached run nothing"')" ]
@@ -582,7 +576,7 @@ cli_cmd show "A service" --read --arg "service: Which" --opt "--dry-run: Say wha
 cli_cmd up "Start" --opt "-f --force: Replace" --opt "--to SPEC: Where" --arg "service..." --arg "[extra]"
 cli_cmd exec "Run in it" --passthrough --arg "service" --opt "-u USER: As"
 cli_cmd down "Stop" --arg "service" --opt "--label TEXT...: A label (again for more)"
-cli_cmd path "Its directory" --arg "service" --read --result text
+cli_cmd path "Its directory" --arg "service" --read --result text --stable
 cmd_list() { printf '%s\n' "\$*" > "$ARGS"; anfs_row a "80 443" true 2 | anfs_table; }
 cmd_show() { echo '{}'; }
 cmd_up() { { printf '%s\n' "\$@"; printf 'force=%s to=%s\n' "\${CLI_OPT[force]:-}" "\${CLI_OPT[to]:-}"; } > "$ARGS"; echo up; }
@@ -647,7 +641,7 @@ SH
   [ "$status" -eq 0 ] && [ "$(tail -n 1 "$ARGS")" = 'force=true to=' ]
 }
 
-@test "a method runs its command: the argv its params stand for, checked and run as anfs.run's" {
+@test "a method runs its command: the argv its params stand for, checked, then run" {
   mapped_tool
   run rpc --grant write <<<"$(req pcm.up '{"service":["a","-b"],"to":"x y","force":true}')"
   [ "$output" = "$(ok '"up"')" ]
@@ -667,8 +661,6 @@ SH
   printf '#!/bin/sh\necho "[\\"$1\\"]"\n' > "$BIN/psm"; chmod +x "$BIN/psm"
   run rpc <<<"$(req psm.list)"
   [ "$output" = "$(fail -32601 '"no method psm.list: psm serves no schema: it cannot be run through the API"')" ]
-  run rpc <<<"$(req_argv '["psm","list"]')"
-  [ "$output" = "$(fail -32601 '"psm serves no schema (no __grant): it cannot be run through the API"')" ]
 }
 
 @test "__schema: each command an OpenRPC method, its params and its result from the declaration" {
@@ -694,6 +686,8 @@ SH
   [ "$(q '.methods[4].result.schema')" = '{"$ref":"#/components/schemas/Messages"}' ]
   [ "$(q '.methods[5].result.schema')" = '{"type":"string"}' ]
   [ "$(q '[.methods[]["x-anfs-grant"]]')" = '["read","read","write","write","write","read"]' ]
+  # cli_cmd --stable is stable; every other method experimental
+  [ "$(q '[.methods[]["x-anfs-stability"]]')" = '["experimental","experimental","experimental","experimental","experimental","stable"]' ]
 }
 
 @test "rpc.discover: each method's tool, package and source (ppm's tracker), each tool's summary, an action's Messages" {
@@ -715,8 +709,8 @@ SH
   [ "$(q '.result["x-anfs-tools"].anfs | [.package, (.summary | tag)]')" = '["core/anfs","!!str"]' ]
   [ "$(q '.result.components.schemas.Messages.anyOf[0].items')" = '{"$ref":"#/components/schemas/Message"}' ]
   [ "$(q '.result.components.schemas.Message.properties | keys | length')" = 11 ]
-  # every result has a schema, but anfs.run's (its command's) and the stub ppm's undeclared reads
-  [ "$(q '[.result.methods[] | select((.result.schema | length) == 0) | .name]')" = '["anfs.run","ppm.list","ppm.path","ppm.show","ppm.validate"]' ]
+  # every result has a schema, but the stub ppm's undeclared reads
+  [ "$(q '[.result.methods[] | select((.result.schema | length) == 0) | .name]')" = '["ppm.list","ppm.path","ppm.show","ppm.validate"]' ]
 }
 
 @test "__grant: the declaration's, cli_cmd --read or a write; --write-if's option makes a read a write" {
@@ -737,13 +731,6 @@ SH
   [ "$(g logs -- -f)" = 'read|logs|' ]
 }
 
-@test "a run's command must be the tool's: an unknown one is no method, plumbing is refused" {
-  run rpc <<<"$(req_argv '["ppm","nothing"]')"
-  [ "$output" = "$(fail -32601 "\"ppm has no command 'nothing'\"")" ]
-  run rpc <<<"$(req_argv '["ppm"]')"
-  [[ "$output" == '{"jsonrpc":"2.0","id":1,"result":'* ]]
-}
-
 @test "rpc.discover: the OpenRPC document, the API's methods and each tool's, each with its grant and stream" {
   mapped_tool
   run rpc <<<"$(req rpc.discover)"
@@ -751,7 +738,11 @@ SH
   json=$output
   q() { printf '%s' "$json" | yq -p json -o json -I0 "$1"; }
   [ "$(q '[.jsonrpc, .id, .result.openrpc, (.result.info.version | tag)]')" = '["2.0",1,"1.3.2","!!str"]' ]
-  [ "$(q '[.result.methods[0:5][].name]')" = '["rpc.discover","anfs.version","anfs.run","anfs.detach","anfs.detached"]' ]
+  [ "$(q '[.result.methods[0:4][].name]')" = '["rpc.discover","anfs.version","anfs.detach","anfs.detached"]' ]
+  [ "$(q '[.result.methods[] | select(.name == "anfs.run")] | length')" = 0 ]
+  # every method is stable or experimental: the API's own and anfs's experimental, pcm path stable
+  [ "$(q '[.result.methods[] | select(.["x-anfs-stability"] != "experimental" and .["x-anfs-stability"] != "stable")] | length')" = 0 ]
+  [ "$(q '[.result.methods[] | select(.["x-anfs-stability"] == "stable") | .name]')" = '["pcm.path"]' ]
   [ "$(q '[.result.methods[] | select(.name | test("^pcm\\.")) | [.name, .["x-anfs-grant"]]]')" = '[["pcm.list","read"],["pcm.show","read"],["pcm.up","write"],["pcm.exec","write"],["pcm.down","write"],["pcm.path","read"]]' ]
   [ "$(q '[.result.methods[] | select(.name == "ppm.install" or .name == "ppm.list") | .["x-anfs-grant"]]')" = '["read","write"]' ]
   [ "$(q '.result.methods[] | select(.name == "pcm.up") | .params[-1].name')" = '"stream"' ]
