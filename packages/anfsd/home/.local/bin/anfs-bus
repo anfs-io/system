@@ -30,7 +30,10 @@
 #                                  a missing password is
 #   start|stop|restart [nats|anfsd]  load, unload, or write again and load (both when none named;
 #                                  restart nats renders server.conf from nats.env first)
-#   reload                         SIGHUP to anfsd: it reads the dispatch rules again
+#   reload [anfsd|nats]            SIGHUP to anfsd: it reads the dispatch rules again (the
+#                                  default); nats: server.conf rendered from nats.env and the
+#                                  device joins (core/dvm), SIGHUP to NATS, and anfsd restarted
+#                                  when link.env changed (it reads that at its start)
 #   notify-test [--wait S]         a notify.test event in the host scope, through the shipper, the
 #                                  stream and anfsd's notify sink to anfs notify; waits (30 s) for
 #                                  what came of it in notify.json's test: sent (exit 0), dropped
@@ -88,7 +91,13 @@ cli_cmd restart "Write the service again and restart it
 
 Write the service again and restart it (nats: server.conf from nats.env
 first; anfsd: ANFSD_BIN or the release), both when none is named" --arg "[service]"
-cli_cmd reload "Ask anfsd to read the dispatch rules again (SIGHUP)"
+cli_cmd reload "Ask anfsd to read the dispatch rules again (SIGHUP); nats: apply the settings and joins
+
+anfsd (the default): SIGHUP, it reads the dispatch rules again. nats:
+server.conf rendered from nats.env and the device joins (core/dvm: dvm
+approve and revoke run it), then SIGHUP to NATS, which takes it without
+dropping a connection; anfsd is restarted when link.env changed (the
+sources and hubs it reads at its start)" --arg "[service]"
 cli_cmd logs "The services' log: the files (macOS) or the journal (Linux)" \
   --opt "-f --follow: Keep printing" --arg "[service]" --read --write-if follow
 cli_cmd notify-test "Try a notification through the running anfsd
@@ -604,9 +613,54 @@ cmd_restart() {
 }
 
 cmd_reload() {
+  case "${1:-anfsd}" in
+    anfsd) ;;
+    nats) _bus_reload_nats; return ;;
+    *) cli_usage_err "reload: anfsd or nats, not '$1'" ;;
+  esac
   _bus_need anfsd
   anfs_service_signal ANFS_BUS_SVC_ANFSD HUP || anfs_die "anfsd is not running (anfs bus start anfsd)"
   _bus_say anfsd reloaded
+}
+
+# What of server.conf's leafnodes NATS cannot reload: the listener's address and whether it has its
+# own authorization, into REPLY
+_bus_leaf_shape() {
+  REPLY=""
+  [[ -f "$NATS_STATE_HOME/server.conf" ]] || return 0
+  REPLY=$(sed -n '/^leafnodes {/,/^}/p' "$NATS_STATE_HOME/server.conf" | grep -E '^  (listen:|authorization \{)' || true)
+}
+
+# server.conf and link.env rendered again, NATS told (SIGHUP: its connections stay), anfsd
+# restarted when link.env changed
+_bus_reload_nats() {
+  local before="" after="" shape0 shape1
+  _bus_need nats
+  [[ ! -f "$NATS_STATE_HOME/link.env" ]] || before=$(< "$NATS_STATE_HOME/link.env")
+  _bus_leaf_shape; shape0="$REPLY"
+  anfs_bus_nats_users
+  anfs_bus_nats_conf || anfs_die "server.conf not written: fix the settings in ~/.config/nats/nats.local.env"
+  [[ ! -f "$NATS_STATE_HOME/link.env" ]] || after=$(< "$NATS_STATE_HOME/link.env")
+  _bus_leaf_shape; shape1="$REPLY"
+  anfs_service_state ANFS_BUS_SVC_NATS
+  if [[ "$REPLY" != running\ * ]]; then
+    _bus_say nats "rendered (not running: anfs bus start nats)"
+    return 0
+  fi
+  if [[ "$shape0" != "$shape1" ]]; then
+    # the leaf listener's address or its authorization changed (a hub's first device): NATS
+    # cannot reload that, so it restarts (its leaves reconnect)
+    anfs_bus_nats_unit
+    if anfs_service_load ANFS_BUS_SVC_NATS; then _bus_say nats "restarted (its leaf listener changed)"; else _bus_say nats failed; return 1; fi
+  else
+    anfs_service_signal ANFS_BUS_SVC_NATS HUP || anfs_die "NATS did not take the signal (anfs bus restart nats)"
+    _bus_say nats reloaded
+  fi
+  [[ "$before" != "$after" ]] || return 0
+  anfs_service_state ANFS_BUS_SVC_ANFSD
+  [[ "$REPLY" == running\ * ]] || return 0
+  anfs_bus_anfsd_unit || anfs_die "no anfsd to run (ppm install core/anfsd)"
+  if anfs_service_load ANFS_BUS_SVC_ANFSD; then _bus_say anfsd "restarted (link.env changed)"; else _bus_say anfsd failed; return 1; fi
 }
 
 # --- notify-test ------------------------------------------------------------------------------

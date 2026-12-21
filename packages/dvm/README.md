@@ -1,0 +1,142 @@
+# dvm
+
+dvm, the device manager: a device's record, its public keys, and its joins to the hubs it shares
+spaces through. `anfs device <verb>` is dvm.
+
+```bash
+anfs device invite third --owner jdoe --spaces acme/ops   # on the hub: prints the line for the device
+anfs device join acme/third/5f0c...                       # on the device: its facts and key, joined
+anfs device approve third                                 # on the hub: active; the bus takes its key
+anfs device revoke third                                  # on the hub: revoked; the key leaves the bus
+anfs device list                                          # DEVICE STATUS OWNER OS JOINS
+anfs device show third                                    # the record, identities, joins, posture
+dvm lint                                                  # the records checked
+```
+
+Every list and show takes `--json`; another tool reads dvm's lists that way, never the files.
+The `dvm` skill (core's `skills/dvm`) tells agents how to use it.
+
+## The model
+
+- **The identity is the device's; the spaces are each join's.** A device has one record per
+  organisation, in the source of the spaces it shares there (a laptop that works for two
+  organisations has a record in each), and one bus key pair, its own.
+- **The inviter is the hub.** A join names its hub (the host whose NATS the device's leaf
+  connects to), the spaces it shares (one source per join: one organisation's spaces), and its
+  state: `invited` → `joined` → `active` → `revoked`.
+- **Git is the channel, public keys only.** Every step is a commit to the organisation's source,
+  pushed; the other host pulls it. Nothing secret is ever in a record: the private half of the
+  bus key stays on the device (`~/.local/state/dvm/bus.nk`, 0600), the invitation's code is a
+  one-time nonce whose hash only is recorded, and the tailnet's credential is the adapter's.
+- **The bus is filtered by space, per join.** core/nats renders a hub's users from the active
+  joins (`dvm __bus`): each device an nkey user whose permissions are its joins' spaces
+  (`anfs.<space id>.>`) and the consumers anfsd's recorder makes for them, nothing else. A
+  device's NATS gets a remote to each hub it joined, signed with its key. A host can be a leaf in
+  one join and the hub of another.
+
+## Records: `devices/<name>/device.yml`
+
+```yaml
+# devices/third/device.yml (made up)
+# third: dvm's record (core/dvm, anfs-u8krt). Public facts only: never a secret.
+owner: jdoe                     # an hrm handle, or the organisation itself (its source's name)
+os: macos                       # macos or linux
+identities:
+  tailscale: nAbCdEf1CNTRL      # its tailnet node (from the adapter's facts)
+  ssh: SHA256:...               # its SSH host key's fingerprint
+  bus: UAB...                   # its bus key's public half (a NATS user nkey)
+joins:
+  - hub: mini
+    spaces: [acme/ops]
+    state: active
+posture:                        # the first facts, from join: they gate nothing yet
+  checked: 2026-12-21T09:00:00Z
+  disk_encrypted: true
+  os_version: "15.2"
+```
+
+The name is the device's host name on the bus (its `ANFS_HOST`); `join` refuses an invitation for
+another name. A definition like any other (core's AGENTS.md, "Definitions: the standard"): found
+across the sources by priority, a bare name the highest-priority source's, a lower one shadowed
+and reached by `source/name`.
+
+## The flow
+
+1. **invite** (on the hub): checks the owner (`hrm show`, or the source's own name) and the
+   spaces (`wsm ls --json`: they must have ids), writes the join `invited` with the nonce's
+   hash, commits and pushes, and prints `anfs device join <source>/<device>/<nonce>`. Pass that
+   line to the device's person.
+2. **join** (on the device): pulls, matches the code, gathers the facts (the OS, the tailnet node
+   from the adapter, the SSH host key's fingerprint, posture), makes the bus key pair once (the
+   nats CLI), writes the public half and the facts, sets `joined`, drops the hash, commits and
+   pushes.
+3. **approve** (on the hub): pulls, checks the record (the key, the owner, the spaces' ids),
+   shows the posture, sets `active`, commits and pushes, approves the node on the tailnet, and
+   applies the bus (`DVM_BUS_RELOAD`, `anfs bus reload nats`: the device's nkey user added). The
+   device then pulls and runs `anfs bus reload nats`: its remote moves to its key.
+4. **revoke** (on the hub): sets `revoked`, commits and pushes, applies the bus (the key and its
+   permissions gone), and removes the node from the tailnet when no join of the device is active
+   any more in any record here (`--keep-node` keeps it). `--all` revokes every join of the
+   record.
+
+Each step publishes a host event: `io.anfs.device.{invited,joined,approved,revoked}`, and
+`device.node.{approved,removed}`, `device.bus.applied`.
+
+## The bus (core/nats)
+
+`dvm __bus` (plumbing) prints what core/nats's `bus.sh` renders from: this host's key and seed
+path, the devices whose active joins name this host (`leaves`, merged by device: key and space
+ids), and the hubs this device joined (`hubs`: records named this host whose key is this
+device's). `ANFS_NATS_JOINS=off` (nats.local.env) makes the render ignore it, byte for byte as
+before the joins. A leaf on a shared password (`ANFS_NATS_LEAVES`) keeps working beside the
+devices until it is taken out of that list: no host is stranded by the switch.
+
+## The tailnet adapter
+
+dvm names no provider. A provider's package puts an executable at
+`~/.local/lib/dvm.d/<package>/tailnet` (`links:` in its package.yml), which dvm finds; `dvm help
+tailnet` is the contract: `facts` (this device's node as JSON), `approve <node>`, `remove
+<node>`; 69 when it cannot reach the tailnet (dvm warns and goes on; the record is written).
+`DVM_TAILNET` overrides it; `off` takes none.
+
+## Lint
+
+`dvm lint`: an owner hrm does not know, a bus key that is not a user nkey, one key claimed by two
+devices, a field or identity that names a secret, a join's space in another source, an unknown
+state, a hub that is not a host's name, an active join with no key (errors, exit 1); a space with
+no id here, an invite left on a join past invited, a key dvm does not read (warnings).
+
+## Settings
+
+`~/.config/dvm/dvm.env` documents each; this machine's values go in `dvm.local.env` beside it
+(`dvm config set NAME=value`).
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `DVM_TAILNET` | (empty: discovered) | the tailnet adapter's command line; `off`: none |
+| `DVM_PUSH` | `true` | push each commit; `false` commits only (`--no-push` once) |
+| `DVM_BUS_RELOAD` | `anfs bus reload nats` | what approve and revoke run to apply the bus; empty: nothing |
+| `DVM_SSH_HOST_KEY` | `/etc/ssh/ssh_host_ed25519_key.pub` | the host key whose fingerprint join records |
+| `DVM_POSTURE` | `on` | gather the first posture facts at join (they gate nothing) |
+| `DVM_NODE_REMOVE` | `last` | revoke removes the node when the last active join goes; `never` |
+
+## Never
+
+dvm never writes a private key, a password or a token into a record or a commit, never prints
+the bus seed, never runs the tailnet's own up/set/serve (the adapter only reads facts and calls
+the tailnet's API to approve or remove), and never restarts a service itself: applying the bus
+is `DVM_BUS_RELOAD`'s.
+
+## Not built yet
+
+A posture failure policy (posture is facts only), the other recommendations of anfs-6kaf3, and
+offboarding a person across hrm and dvm.
+
+## Tests
+
+`timeout 600 bats tests/<file>.bats </dev/null` with `PCM_*` unset: `dvm` (the flow between
+made-up hosts in temp HOMEs, the fixture organisations in `tests/fixtures` as bare remotes; stub
+nats, tailnet and reload) and `bus` (the same flow on real nats-server processes on loopback ports
+in the test's temp directory: two hubs, a space not shared does not pass, a password leaf never
+stranded; skipped without the pinned nats-server and nats CLI). `anfs tool check dvm` checks the
+tool against the standard.

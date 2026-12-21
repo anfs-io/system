@@ -1,0 +1,6 @@
+# jdoe: a person's record (hrm). Never a secret.
+name: Jane Doe
+identities:
+  git: [jane@example.com]
+  github: janedoe
+level: employee

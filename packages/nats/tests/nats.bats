@@ -378,3 +378,82 @@ STUB
   [[ "$output" == *"could not read the secret ANFS_NATS_LEAF_MBP2 for the leaf mbp2"* && "$output" != *"vsm secret add"* ]] || { echo "$output"; false; }
   grep -qx 'ANFS_NATS_UNREAD=mbp2' "$NS/link.env"
 }
+
+# dvm __bus: a stub printing $STUB/bus.json (core/dvm's joins, as it says them)
+dvm_stub() {
+  printf '#!/bin/sh\ncat "%s/bus.json"\n' "$STUB" > "$T/bin/dvm"
+  chmod +x "$T/bin/dvm"
+  export ANFS_BUS_DVM="$T/bin/dvm"
+}
+
+@test "joins (dvm): a hub's device is an nkey user, its spaces its only permissions, leaves authenticated by the server's users; off renders as before" {
+  fnox_stub
+  printf 'p4ss-mbp2\n' > "$STUB/secrets/ANFS_NATS_LEAF_MBP2"
+  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\nANFS_NATS_LEAVES=mbp2\n' > "$HOME/.config/nats/nats.local.env"
+  ANFS_HOST=mini ANFS_SERVICE_OS=macos hook post_install
+  cp "$NS/server.conf" "$T/before"
+  dvm_stub
+  key=UAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+  printf '{"host":"mini","key":null,"seed":null,"leaves":[{"device":"third","key":"%s","spaces":["acmeops001","acmeweb001"]},{"device":"mbp2","key":"%s","spaces":["tkj76y3nfx"]}],"hubs":[]}\n' "$key" "${key/A/B}" > "$STUB/bus.json"
+  ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
+  [[ "$output" != *FAIL* ]] || { echo "$output"; false; }
+  # mbp2 has a join and its password: kept, with a warning to take it out once its key is up
+  [[ "$output" == *"mbp2 has an active join and is in ANFS_NATS_LEAVES"* ]]
+  c="$NS/server.conf"
+  grep -q "nkey: \"$key\", allowed_connection_types: \[\"LEAFNODE\"\]" "$c"
+  grep -q '"anfs.acmeops001.>", "\$JS.mini.API.CONSUMER.CREATE.ANFS.anfsd-recorder-third-acmeops001.anfs.acmeops001.>"' "$c"
+  grep -q '"\$JS.mini.API.CONSUMER.MSG.NEXT.ANFS.anfsd-recorder-third-acmeweb001"' "$c"
+  grep -q 'subscribe: {allow: \["anfs.acmeops001.>", "anfs.acmeweb001.>", "\$JS.third.API.>", "\$JS.FC.>", "_INBOX.third.>"\]}' "$c"
+  grep -q '{user: "mbp2", password: "p4ss-mbp2", allowed_connection_types: \["LEAFNODE"\]}' "$c"
+  grep -q '{user: "anfsd", password: "[0-9a-f]*", allowed_connection_types: \["STANDARD"\]}' "$c"
+  [ "$(sed -n '/^leafnodes {/,/^}/p' "$c")" = $'leafnodes {\n  listen: "100.64.1.2:7422"\n}' ]
+  grep -qx 'ANFS_NATS_SOURCES=mbp2 third' "$NS/link.env"
+  grep -qx 'ANFS_NATS_SOURCE_SPACES=third=acmeops001,acmeweb001 mbp2=tkj76y3nfx' "$NS/link.env"
+  # off: byte for byte as before the joins
+  printf 'ANFS_NATS_JOINS=off\n' >> "$HOME/.config/nats/nats.local.env"
+  ANFS_HOST=mini ANFS_SERVICE_OS=macos hook post_install
+  cmp "$NS/server.conf" "$T/before"
+  # no dvm: as before too
+  sed -i.bak '/ANFS_NATS_JOINS/d' "$HOME/.config/nats/nats.local.env"
+  rm "$T/bin/dvm"
+  ANFS_HOST=mini ANFS_SERVICE_OS=macos hook post_install
+  cmp "$NS/server.conf" "$T/before"
+}
+
+@test "joins (dvm): a device's remote per joined hub, signed with its key (never printed), the hub's password remote replaced; alone becomes a leaf" {
+  fnox_stub
+  printf 'pw\n' > "$STUB/secrets/ANFS_NATS_LEAF_SAPPHIRE"
+  printf 'ANFS_NATS_LEAF_URL=nats-leaf://mbp2.tail1234.ts.net:7422\nANFS_NATS_JOIN_URLS=lab=nats-leaf://100.64.9.9:7422\n' > "$HOME/.config/nats/nats.local.env"
+  dvm_stub
+  mkdir -p "$T/dvm"; printf 'SUSEEDNOTREALSEEDNOTREAL\n' > "$T/dvm/bus.nk"
+  printf '{"host":"sapphire","key":"Ux","seed":"%s","leaves":[],"hubs":[{"hub":"mbp2","spaces":["tkj76y3nfx"]},{"hub":"lab","spaces":["acmeops001"]}]}\n' "$T/dvm/bus.nk" > "$STUB/bus.json"
+  ANFS_HOST=sapphire ANFS_SERVICE_OS=macos run hook post_install
+  [[ "$output" != *FAIL* && "$output" != *SUSEED* ]] || { echo "$output"; false; }
+  c="$NS/server.conf"
+  [ "$(grep -c '      nkey: "SUSEEDNOTREALSEEDNOTREAL"' "$c")" = 2 ]
+  grep -q 'url: "nats-leaf://mbp2.tail1234.ts.net:7422"' "$c"
+  grep -q 'url: "nats-leaf://100.64.9.9:7422"' "$c"
+  not grep -q 'sapphire:pw@' "$c"
+  [ "$(grep -c 'deny_exports: \["anfs.>"\]' "$c")" = 2 ]
+  [ "$(mode "$c")" = 600 ]
+  grep -qx 'ANFS_NATS_ROLE=leaf' "$NS/link.env"
+  grep -qx 'ANFS_NATS_HUB_DOMAIN=mbp2' "$NS/link.env"
+  grep -qx 'ANFS_NATS_HUBS=mbp2=tkj76y3nfx lab=acmeops001' "$NS/link.env"
+  # a join to another hub only: the password remote to mbp2 stays beside it
+  printf '{"host":"sapphire","seed":"%s","leaves":[],"hubs":[{"hub":"lab","spaces":["acmeops001"]}]}\n' "$T/dvm/bus.nk" > "$STUB/bus.json"
+  ANFS_HOST=sapphire ANFS_SERVICE_OS=macos hook post_install
+  grep -q 'url: "nats-leaf://sapphire:pw@mbp2.tail1234.ts.net:7422"' "$c"
+  [ "$(grep -c '      nkey:' "$c")" = 1 ]
+  # alone, with a join: a leaf of it, named for the bus
+  printf '' > "$HOME/.config/nats/nats.local.env"
+  printf '{"host":"third","seed":"%s","leaves":[],"hubs":[{"hub":"sapphire","spaces":["acmeops001"]}]}\n' "$T/dvm/bus.nk" > "$STUB/bus.json"
+  ANFS_HOST=third ANFS_SERVICE_OS=macos hook post_install
+  grep -qx 'server_name: anfs-third' "$c"
+  grep -q 'url: "nats-leaf://sapphire:7422"' "$c"
+  grep -qx 'ANFS_NATS_HUB_DOMAIN=sapphire' "$NS/link.env"
+  # no key: not joined, said
+  rm "$T/dvm/bus.nk"
+  ANFS_HOST=third ANFS_SERVICE_OS=macos run hook post_install
+  [[ "$output" == *"this device has no bus key"* ]]
+  not grep -q 'remotes' "$c"
+}

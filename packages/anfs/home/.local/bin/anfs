@@ -47,8 +47,8 @@
 #                                      install.sh added (Homebrew when it installed it)
 #
 # Tools: each tool by what it manages (`anfs machine ...` is `pmm ...`, exec'd), its name an alias:
-#   package (ppm)  container (pcm)  machine (pmm)  skill (psm)  space (wsm)  iso (iso: the ISO
-#   catalog and store, lib/anfs/iso.sh)
+#   package (ppm)  container (pcm)  machine (pmm)  skill (psm)  space (wsm)  device (dvm)
+#   iso (iso: the ISO catalog and store, lib/anfs/iso.sh)
 #
 # From packages: `anfs <name>`, when anfs declares no such command, execs ~/.local/bin/anfs-<name>
 # with the rest of the line (core/anfs's anfs work, anfs-dev/dev's anfs hooks). Nothing of a package is
@@ -343,6 +343,7 @@ _anfs_tool container pcm "Containers: podman compose services"
 _anfs_tool machine   pmm "Machines, their images and networks"
 _anfs_tool skill     psm "Agent skills"
 _anfs_tool space     wsm "Spaces"
+_anfs_tool device    dvm "Devices: a device's record and its joins to a hub"
 ANFS_TOOL_OF[iso]=iso
 cli_cmd iso "ISOs: the catalog and the store (iso <command>)"
 

@@ -81,13 +81,15 @@ directory). Merged across sources by priority, they are **the catalog**: everyth
 | `spaces/` | wsm | any directory under `spaces/` with a `space.yml` |
 | `stacks/` | anfs | `stacks/<name>/stack.yml` |
 | `people/` | hrm | `people/<handle>/person.yml`: a person's record, read where it is |
+| `devices/` | dvm | `devices/<name>/device.yml`: a device's record and its joins to hubs, read where it is |
 | `reports/` | rsm | `reports/<name>/report.md` (read where it is, never installed) |
 | `releases/` | vrm | `releases/<name>/release.yml`: a release's parts, in order (read where it is, never installed) |
 
 A source has any of them, and nothing else is required. `anfs src install <source>` installs
 everything it holds, tool by tool. People are not installed: hrm, which keeps track of the people
 you work with, reads their records from the sources, and a space's `space.yml` says who sits in
-it (`people:`).
+it (`people:`). Devices are not installed either: dvm reads their records, and `anfs device
+join` adds one of yours to a hub.
 
 ## Finding a name
 

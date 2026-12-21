@@ -51,6 +51,7 @@ everything installable. A source may hold any of:
 | `spaces/` | `wsm` | spaces (`spaces/**/space.yml`: any directory with one, at any depth; see wsm) |
 | `stacks/` | `anfs` | stacks: manifests of the others, applied together (`stacks/<name>/stack.yml`; see "Stacks") |
 | `people/` | `hrm` | people: a person's record (`people/<handle>/person.yml`), read in place, never installed; see hrm |
+| `devices/` | `dvm` | devices: a device's record (`devices/<name>/device.yml`: its owner, public identities, joins to hubs), read in place, never installed; see dvm |
 | `reports/` | `rsm` | report definitions (`reports/<name>/report.md`), read where they are, the highest-priority source's winning; nothing installed (see "rsm: reports") |
 | `releases/` | `vrm` | release definitions (`releases/<name>/release.yml`: its parts in order, notes, gate), read where they are; nothing installed (see "vrm: releases") |
 | `images/` | `pmm` (builds them) | the VM images machines run from (`images/<name>/image.yml`); `machines/images/` before core/pmm 0.15.0, still read for one release (see Images) |
@@ -1310,6 +1311,32 @@ seats.
   seat are recorded, nothing reads them to grant anything.
 - Tests: `packages/hrm/tests/{hrm,seats,identity,lint}.bats` on a made-up organisation
   (`tests/fixtures/acme`): core's fixtures and docs never name a real person.
+
+## dvm: devices
+
+`packages/dvm/README.md` has the detail; the `dvm` skill tells agents how to join, approve and
+revoke. The plan is anfs-dev/docs anfs-u8krt.
+
+- **The definition type `devices/`** (`devices/<name>/device.yml`: `owner`, an hrm handle or the
+  organisation itself; `os`; `identities` {`tailscale`, `ssh`, `bus`: public facts only, the bus
+  key a NATS user nkey's public half}; `joins` [{`hub`, `spaces`, `state`:
+  `invited|joined|active|revoked`}]; `posture`, facts that gate nothing yet; never a secret).
+  Found with resolve.sh (`anfs_sources devices`, marker `device.yml`), read in place, never
+  installed. The name is the device's host name on the bus (`ANFS_HOST`).
+- **The identity is the device's; the spaces are each join's.** One record per organisation, in
+  the source of the spaces it shares there; one source per join. The inviter is the hub.
+- **Git is the channel**: `anfs device invite|join|approve|revoke` (dvm underneath) each commit to
+  the source and push; the other host pulls. The invitation's code is a one-time nonce whose
+  hash only is recorded; the bus key's private half stays on the device
+  (`~/.local/state/dvm/bus.nk`, 0600).
+- **The tailnet is an adapter's**: `~/.local/lib/dvm.d/<package>/tailnet` (`facts`, `approve
+  <node>`, `remove <node>`; 69 unavailable), found by dvm, `DVM_TAILNET` overriding; dvm names no
+  provider (`dvm help tailnet`).
+- **The bus is core/nats's**: it renders from `dvm __bus` (plumbing: this host's key and seed
+  path, the devices of its active joins, the hubs it joined); "The bus", below.
+- Tests: `packages/dvm/tests/{dvm,bus}.bats` on made-up organisations (`tests/fixtures`): the
+  flow between temp-HOME hosts, and on real nats-server processes on loopback (two hubs, a space
+  not shared does not pass).
 
 ## rsm: reports
 
@@ -3250,9 +3277,22 @@ server.conf (0600) and never printed; one not found is a warning and that host l
 fnox could not read (1Password locked, Touch ID not approved or timed out: anything but fnox's
 `not_found`) is told apart (anfs-x8pq): "could not read the secret ...: unlock, then anfs bus restart
 nats", never `vsm secret add`, which would make a password the other host does not have.
+**Joins** (core/dvm, anfs-u8krt): a device approved on this hub is an nkey user (its record's
+`identities.bus`) allowed only its joins' spaces: publish and subscribe `anfs.<space id>.>`, the
+recorder's own consumers on `ANFS` (`anfsd-recorder-<device>-<space id>`, filtered to the space),
+its own domain's API and `_INBOX.<device>.>`; leaf connections only (local users are STANDARD
+only). The hub's `ANFS` sources each such leaf filtered to those spaces
+(`ANFS_NATS_SOURCE_SPACES`); a device's NATS has a remote per hub it joined, signed with its key
+(`ANFS_NATS_HUBS`: anfsd's recorder by space for each). Rendered from `dvm __bus`
+(`anfs_bus_joins`); `ANFS_NATS_JOINS=off` renders as before, byte for byte. A host may be a leaf
+in one join and the hub of another. **Never stranded**: a host of `ANFS_NATS_LEAVES` keeps its
+password user beside the devices until it is taken out of that list; its own remote moves to
+its key once its join is active and it runs `anfs bus reload nats` (`reload nats`: render, then
+SIGHUP; a restart when the leaf listener's shape changed, which NATS cannot reload).
 `link.env` (0600, beside server.conf) is what anfsd and `anfs bus` read: `ANFS_NATS_ROLE`,
 `ANFS_NATS_HOST`, `ANFS_NATS_DOMAIN`, `ANFS_NATS_SOURCES` and `ANFS_NATS_LEAF_ADDR` (hub),
-`ANFS_NATS_HUB_DOMAIN` and `ANFS_NATS_HUB_URL` (leaf), `ANFS_NATS_NO_PASSWORD`, `ANFS_NATS_UNREAD`. `anfs bus status`
+`ANFS_NATS_HUB_DOMAIN` and `ANFS_NATS_HUB_URL` (leaf), `ANFS_NATS_SOURCE_SPACES` and
+`ANFS_NATS_HUBS` (joins), `ANFS_NATS_NO_PASSWORD`, `ANFS_NATS_UNREAD`. `anfs bus status`
 has a link row: a hub's per leaf (up or down, its source's lag, last seen from /jsz's `active`), a
 leaf's (up or down, last seen up). Dispatch and the report sink act only on this host's events.
 **Severity** (the event spec 0.50.0, the `severity` extension): `debug`, `info`, `warn` or `error`.

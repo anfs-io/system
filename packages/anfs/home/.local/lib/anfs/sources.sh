@@ -1663,7 +1663,7 @@ anfs_gitsrc_env() {
   local t
   GITSRC_DIRS=""
   for t in $ANFS_TOOLS; do GITSRC_DIRS="$GITSRC_DIRS $(anfs_tool_dir "$t")"; done
-  # rsm's reports/ and vrm's releases/, read where they are (not an install's tools); stacks/ and
-  # isos/ are anfs's own (lib/anfs/stacks.sh, lib/anfs/iso.sh), no tool's
-  GITSRC_DIRS="${GITSRC_DIRS# } $(anfs_tool_dir rsm) $(anfs_tool_dir vrm) stacks isos"
+  # rsm's reports/, vrm's releases/ and dvm's devices/, read where they are (not an install's
+  # tools); stacks/ and isos/ are anfs's own (lib/anfs/stacks.sh, lib/anfs/iso.sh), no tool's
+  GITSRC_DIRS="${GITSRC_DIRS# } $(anfs_tool_dir rsm) $(anfs_tool_dir vrm) $(anfs_tool_dir dvm) stacks isos"
 }

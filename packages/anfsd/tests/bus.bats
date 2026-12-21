@@ -645,3 +645,30 @@ n2" ]
   [ "$status" -eq 69 ]
   [[ "$stderr" == *"anfsd is not running"* ]]
 }
+
+@test "reload nats: server.conf rendered, NATS told by SIGHUP; anfsd restarted only when link.env changed; a leaf listener's change restarts NATS" {
+  installed linux
+  mkdir -p "$STUB/systemd"
+  printf 'ActiveState=active\nMainPID=4242\n' > "$STUB/systemd/anfs-nats.service"
+  printf 'ActiveState=active\nMainPID=4343\n' > "$STUB/systemd/anfsd.service"
+  ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
+  grep -qx 'listen: 127.0.0.1:47222' "$NS/server.conf"
+  grep -qx 'systemctl --user kill -s HUP anfs-nats.service' "$STUB/svc.log"
+  # link.env is new: anfsd reads it at its start
+  [[ "$output$stderr" == *"anfsd: restarted (link.env changed)"* ]]
+  : > "$STUB/svc.log"
+  ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'kill -s HUP anfs-nats.service' "$STUB/svc.log")" = 1 ]
+  [[ "$output$stderr" != *"anfsd: restarted"* ]]
+  # a leaf listener now: NATS cannot reload that, it restarts
+  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/nats/nats.local.env"
+  : > "$STUB/svc.log"
+  ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
+  [[ "$output$stderr" == *"nats: restarted (its leaf listener changed)"* ]]
+  ! grep -q 'kill -s HUP anfs-nats.service' "$STUB/svc.log"
+  bus reload sideways
+  [ "$status" -eq 64 ]
+}

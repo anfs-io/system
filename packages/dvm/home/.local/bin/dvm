@@ -1,0 +1,913 @@
+#!/usr/bin/env bash
+# dvm — the device manager: a device's record, and its joins to the hubs it shares spaces through
+#
+# A device is a definition of the type devices/: devices/<name>/device.yml, in the source of the
+# spaces it shares (one record per organisation; a device in two has a record in each). The
+# record holds what the device is (its owner, an hrm handle or the organisation itself; its OS;
+# its public identities: the tailnet node, the SSH host key's fingerprint, the bus's public key)
+# and its joins: each names a hub (the host that invited it) and the spaces shared through it,
+# with its state (invited, joined, active, revoked). Never a secret: the bus key's private half
+# stays on the device ($DVM_STATE_HOME/bus.nk).
+#
+# Git is the channel: invite (on the hub), join (on the device) and approve and revoke (on the
+# hub) are each a commit to the organisation's source, pushed. What follows from an active join
+# is core/nats's: the hub's NATS gets the device's key with the join's spaces as its permissions
+# (anfs.<space id>.>), the device's NATS a remote to the hub signed with its key; dvm __bus is
+# what core/nats reads for it, and DVM_BUS_RELOAD what applies it. The tailnet's steps (the
+# node's facts, approval, removal) go through a provider's adapter, ~/.local/lib/dvm.d/*/tailnet (dvm help
+# tailnet); dvm names no provider.
+#
+# Built on core's libraries (core's AGENTS.md: "Definitions: the standard", "The Command Line",
+# "Lists and --json", "Detail views and --json", "Records", "Events"); the dvm skill says how
+# agents write records. Exit codes: 0 done; 1 not found, refused or a lint error; 64 usage; 69
+# unavailable (no nats CLI for the key); 73 the record or the join exists; 75 another dvm run.
+set -euo pipefail
+# A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+
+if [[ ! -f "$HOME/.local/lib/anfs/definition.sh" || ! -f "$HOME/.local/lib/anfs/events.sh" ]]; then
+  echo "dvm: ~/.local/lib/anfs is missing or out of date; install core/anfs again" >&2
+  exit 69
+fi
+# The bash floor, first: re-execs under bash 5 when this is macOS's 3.2 (lib/anfs/bash.sh)
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/anfs/bash.sh"
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/anfs/paths.sh"
+for _lib in log.sh cli.sh table.sh detail.sh config.sh sources.sh resolve.sh files.sh record.sh definition.sh events.sh; do
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/$_lib"
+done
+unset _lib
+
+# dvm's directories (DVM_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its settings
+# (~/.config/dvm/dvm.env, then dvm.local.env, the environment over both)
+anfs_gitsrc_env
+anfs_tool_paths dvm
+anfs_def_type devices device.yml dvm device
+
+CLI_TOOL=dvm
+CLI_DESCRIPTION="devices: a device's record, and its joins to the hubs it shares spaces through"
+CLI_COMMON="list show invite join approve revoke lint"
+
+# A device's name: a host's name on the bus (its JetStream domain, events.sh's anfs_events_host)
+DVM_NAME_RE='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+# A bus public key: a NATS user nkey (U, then 55 of base32)
+DVM_BUS_RE='^U[A-Z2-7]{55}$'
+# A join's states, in order
+DVM_STATES="invited joined active revoked"
+# The keys a record has (lint warns of others) and the identity kinds
+DVM_KEYS="owner os identities joins posture"
+DVM_KINDS="tailscale ssh bus"
+# A key that names a secret: a record never holds one
+DVM_SECRET_RE='(^|_)(password|passwd|secret|secrets|token|tokens|apikey|api_key|private_key|privatekey|seed|credential|credentials|otp)($|_)'
+
+cli_cmd list "The devices: every record in the sources, and its joins
+
+Every devices/<name>/device.yml in the sources. A device in two
+organisations has a record in each (source/name); each record's joins are
+its organisation's own. JOINS is each join as hub:state. --json has the
+identities, the joins with their spaces, and the path." --alias ls \
+  --example "dvm ls" --example "dvm ls --owner=jdoe --json" \
+  --table "DEVICE:device STATUS:status OWNER:owner OS:os JOINS:joins[] :name :source :tailscale :ssh :bus :path" --read
+cli_cmd show "One device: its record, its identities and its joins" --arg "device" \
+  --example "dvm show third" --example "dvm show acme/third --json" \
+  --detail "device:Name status owner os name:- source tailscale:Tailscale ssh:SSH bus:Bus_key path joins[hub,spaces,state] posture{}" --read
+cli_cmd invite "Invite a device to join this host for spaces (on the hub)
+
+Write the device's record in the source of the spaces (one source: a join
+shares the spaces of one organisation) with a join to this host, invited,
+commit and push it, and print the one line to run on the device: anfs
+device join <code>. The code names the source, the device and a one-time
+nonce; it is not a credential (the record keeps only its hash). The owner
+is an hrm handle, or the organisation itself for its own hosts. The name
+is the device's host name on the bus (its ANFS_HOST)." --arg "device" \
+  --opt "--owner HANDLE: Who the device belongs to (an hrm handle, or the source's name)" \
+  --opt "--spaces LIST: The spaces to share, as wsm names them (comma-separated, or repeated)" \
+  --opt "--hub NAME: The hub, when it is not this host" \
+  --opt "--no-push: Commit, do not push" \
+  --opt "-f --force: Invite again over a join that is not revoked" \
+  --example "dvm invite third --owner jdoe --spaces acme/ops" \
+  --example "anfs device invite sapphire --owner acme --spaces acme,acme/web"
+cli_cmd join "Join the hub an invitation names (on the device)
+
+Pull the source the code names, gather this device's facts (its OS, its
+tailnet node through the tailnet adapter, its SSH host key's fingerprint, the
+first posture facts, which gate nothing yet), make its bus key pair if it
+has none (the private half stays here, 0600), write the public facts into
+its record with the join joined, commit and push. The hub's approve
+makes it active." --arg "code" \
+  --opt "--no-push: Commit, do not push" \
+  --opt "-f --force: Take over a record whose bus key is not this device's" \
+  --example "anfs device join acme/third/5f0c..."
+cli_cmd approve "Approve a joined device (on the hub)
+
+Check the record (its bus key, its owner, its spaces) and show its
+posture (which gates nothing yet), set the join active, commit and push,
+approve its node on the tailnet (dvm help tailnet) and apply the bus
+(DVM_BUS_RELOAD: this host's NATS takes the device's key with the
+join's spaces as its permissions). Each step is an event." --arg "device" \
+  --opt "--hub NAME: The join's hub, when it is not this host (the record only)" \
+  --opt "--no-push: Commit, do not push" \
+  --opt "--no-reload: Do not apply the bus (anfs bus reload nats later)" \
+  --example "anfs device approve third"
+cli_cmd revoke "Revoke a device's join (on the hub), or every join of its record
+
+Set the join revoked, commit and push, and apply the bus: its key and its
+permissions leave this host's NATS. Its node leaves the tailnet when no
+join of the device is active any more in any record here (DVM_NODE_REMOVE;
+--keep-node keeps it). --all revokes every join of the record; a join
+whose hub is another host is applied there when it reads the source." --arg "device" \
+  --opt "--hub NAME: The join's hub, when it is not this host" \
+  --opt "--all: Every join of the record" \
+  --opt "--keep-node: Leave the node on the tailnet" \
+  --opt "--no-push: Commit, do not push" \
+  --opt "--no-reload: Do not apply the bus (anfs bus reload nats later)" \
+  --example "anfs device revoke third"
+cli_cmd lint "Check the device records
+
+A row per finding: WHAT (a record, source/name), LEVEL (error or warning),
+RULE and MESSAGE. Errors: a record that does not parse, a bad name, no
+owner or one hrm does not know, a bad bus key, a key that names a secret,
+a join with no hub, no spaces, spaces of another source or an unknown
+state, a bus key two devices claim. Warnings: an unknown key, a space
+with no id, an invite left on a join past invited. Exit 1 on an error" \
+  --example "dvm lint" --example "dvm lint --level=error --json" \
+  --table "WHAT:what LEVEL:level RULE:rule MESSAGE:message :file" --read
+cli_topic tailnet "The tailnet adapter: dvm.d/<package>/tailnet"
+anfs_config_declare
+cli_standard
+
+topic_tailnet() {
+  cat <<'TOPIC'
+The tailnet's steps for dvm are an adapter's: an executable a provider's
+package puts at ~/.local/lib/dvm.d/<package>/tailnet, which dvm finds (one;
+two is a warning, and none is taken). dvm names no provider. DVM_TAILNET, a
+command line run by sh, overrides it; off takes none. None: no tailnet step
+is taken, and join records no node.
+
+  <cmd> facts             this device's node, as one JSON object on stdout:
+                          {"node": "<stable node id>", "name": "...", "os": "..."}
+                          (exit 0; anything else: no node is recorded)
+  <cmd> approve <node>    authorize the node on the tailnet (exit 0 done)
+  <cmd> remove <node>     delete the node from the tailnet (exit 0 done)
+
+Exit 69 means the adapter cannot reach the tailnet (no credential, no
+CLI): dvm warns and goes on; the record is still written. It never prints
+a credential.
+TOPIC
+}
+
+# --- The records ------------------------------------------------------------------------------
+#
+# D_IDS: every record, source/name, in priority order (shadowed ones included); per id its
+# source, name, file, status (ok: the bare name is it; shadowed; inactive) and fields. A join is
+# "hub|spaces csv|state|invite hash", D_JOINS[id] its joins, ";"-separated.
+
+D_IDS=()
+declare -A D_SRC=() D_NAME=() D_FILE=() D_STATUS=() D_TAG=() D_ERR=() D_KEYS=() D_PATHS=() D_IDKEYS=() \
+  D_OWNER=() D_OS=() D_TS=() D_SSH=() D_BUS=() D_JOINS=() D_POSTURE=() D_EFF=() D_OFF=()
+DEV_LOADED=false
+
+_DVM_YQ='if tag == "!!map" then ["map",
+    (keys | join(" ")),
+    ([.. | path | select(length > 0) | .[-1] | tostring] | join(" ")),
+    ((.identities | select(tag == "!!map") | keys | join(" ")) // ""),
+    (.owner // "" | tostring), (.os // "" | tostring),
+    ((.identities | select(tag == "!!map") | .tailscale) // "" | tostring),
+    ((.identities | select(tag == "!!map") | .ssh) // "" | tostring),
+    ((.identities | select(tag == "!!map") | .bus) // "" | tostring),
+    (((.joins | select(tag == "!!seq")) // []) | map(select(tag == "!!map") | ((.hub // "") | tostring) + "|" +
+      (((.spaces | select(tag == "!!seq")) // [.spaces // ""]) | map(tostring) | join(",")) + "|" +
+      ((.state // "") | tostring) + "|" + ((.invite // "") | tostring)) | join(";")),
+    ((.posture | select(tag == "!!map")) // {} | to_json(0))]
+  else [tag] end | map(sub("[\t\n]"; " ")) | join(strenv(DV_SEP))'
+
+_dev_read() {  # <id>: one record's fields
+  local id="$1" f="${D_FILE[$1]}" out
+  local -a v=()
+  if ! out=$(DV_SEP="$ANFS_US" yq -r "$_DVM_YQ" "$f" 2>&1); then
+    D_ERR[$id]="${out##*$'\n'}"; return 0
+  fi
+  out="${out%%$'\n'*}"
+  IFS="$ANFS_US" read -ra v <<< "$out"
+  D_TAG[$id]="${v[0]:-}"
+  [[ "${D_TAG[$id]}" == map ]] || return 0
+  D_KEYS[$id]="${v[1]:-}" D_PATHS[$id]="${v[2]:-}" D_IDKEYS[$id]="${v[3]:-}"
+  D_OWNER[$id]="${v[4]:-}" D_OS[$id]="${v[5]:-}" D_TS[$id]="${v[6]:-}" D_SSH[$id]="${v[7]:-}"
+  D_BUS[$id]="${v[8]:-}" D_JOINS[$id]="${v[9]:-}" D_POSTURE[$id]="${v[10]:-}"
+}
+
+_dev_load() {
+  $DEV_LOADED && return 0
+  DEV_LOADED=true
+  local row alias name dir id i
+  ANFS_RESOLVE_MARKER=device.yml ANFS_NAME_NEST=false anfs_sources devices
+  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+    [[ "${ANFS_SRC_ACTIVE[$i]:-true}" == true ]] || D_OFF[${ANFS_SRC_NAMES[$i]}]=1
+  done
+  while IFS='|' read -r alias name dir; do
+    [[ -n "$alias" && -n "$name" ]] || continue
+    id="$alias/$name"
+    [[ -z "${D_FILE[$id]:-}" ]] || continue
+    D_IDS+=("$id")
+    D_SRC[$id]="$alias" D_NAME[$id]="$name" D_FILE[$id]="$dir/device.yml"
+    if [[ -n "${D_OFF[$alias]:-}" ]]; then D_STATUS[$id]=inactive
+    elif [[ -z "${D_EFF[$name]:-}" ]]; then D_STATUS[$id]=ok D_EFF[$name]="$id"
+    else D_STATUS[$id]=shadowed
+    fi
+    _dev_read "$id"
+  done < <(anfs_def_list devices 2>/dev/null)
+}
+
+# Read the records again (after a pull)
+_dev_reload() {
+  D_IDS=() D_SRC=() D_NAME=() D_FILE=() D_STATUS=() D_TAG=() D_ERR=() D_KEYS=() D_PATHS=() D_IDKEYS=()
+  D_OWNER=() D_OS=() D_TS=() D_SSH=() D_BUS=() D_JOINS=() D_POSTURE=() D_EFF=() D_OFF=()
+  DEV_LOADED=false
+  _dev_load
+}
+
+# The record a spec names (name, or source/name) into REPLY; 1 for none
+_dev_id() {
+  _dev_load
+  REPLY=""
+  if [[ "$1" == */* ]]; then [[ -n "${D_FILE[$1]:-}" ]] || return 1; REPLY="$1"
+  else REPLY="${D_EFF[$1]:-}"; [[ -n "$REPLY" ]]
+  fi
+}
+
+# The joins of <id> into J_HUB, J_SPACES, J_STATE, J_INVITE (arrays, by index)
+_joins() {
+  local j
+  J_HUB=() J_SPACES=() J_STATE=() J_INVITE=()
+  [[ -n "${D_JOINS[$1]:-}" ]] || return 0
+  local -a all=()
+  IFS=';' read -ra all <<< "${D_JOINS[$1]}"
+  for j in "${all[@]}"; do
+    IFS='|' read -r h s st inv <<< "$j"
+    J_HUB+=("$h") J_SPACES+=("$s") J_STATE+=("$st") J_INVITE+=("$inv")
+  done
+}
+
+# --- This host, the spaces, the owner ---------------------------------------------------------
+
+# This host's name on the bus (events.sh's: ANFS_HOST, else the short host name), into REPLY
+_this_host() { anfs_events_host; [[ -n "$REPLY" ]] || anfs_die_next "anfs config set ANFS_HOST=<name>" "this host has no name for the bus"; }
+
+# wsm's spaces: SP_ID[name] (its id, "" none), SP_FILE[name]
+declare -A SP_ID=() SP_FILE=()
+SPACES_LOADED=false
+_spaces_load() {
+  $SPACES_LOADED && return 0
+  SPACES_LOADED=true
+  local json sp id f
+  [[ -x "$ANFS_BIN_DIR/wsm" ]] || command -v wsm >/dev/null 2>&1 || { anfs_warn "wsm is not installed: no spaces (ppm install core/wsm)"; return 0; }
+  json=$(ANFS_TABLE="" wsm ls --json </dev/null 2>/dev/null) || { anfs_warn "wsm ls failed: no spaces"; return 0; }
+  while IFS=$'\t' read -r sp id f; do
+    [[ -n "$sp" ]] || continue
+    [[ "$id" != null ]] || id=""
+    [[ "$f" != null ]] || f=""
+    SP_ID[$sp]="$id" SP_FILE[$sp]="$f"
+  done < <(yq -p json -r '.[] | [.space, (.id // "null"), (.file // "null")] | @tsv' <<< "$json")
+}
+
+# The source a space name is in (wsm's names: <source> or <source>/<path>), into REPLY
+_space_source() { REPLY="${1%%/*}"; }
+
+# The ids of a join's spaces (csv) into REPLY (csv); SP_MISSING: those with no id here
+_space_ids() {
+  local s ids=""
+  local -a names=()
+  _spaces_load
+  SP_MISSING=""
+  IFS=',' read -ra names <<< "$1"
+  for s in "${names[@]}"; do
+    [[ -n "$s" ]] || continue
+    if [[ -n "${SP_ID[$s]:-}" ]]; then ids+="${ids:+,}${SP_ID[$s]}"
+    else SP_MISSING+="${SP_MISSING:+, }$s"
+    fi
+  done
+  REPLY="$ids"
+}
+
+# 0 when <owner> is an hrm handle (or the organisation <source> itself); 2 when hrm is not here
+_owner_known() {
+  local owner="$1" src="$2"
+  [[ "$owner" == "$src" ]] && return 0
+  if [[ ! -x "$ANFS_BIN_DIR/hrm" ]] && ! command -v hrm >/dev/null 2>&1; then return 2; fi
+  ANFS_TABLE="" hrm show "$owner" --json </dev/null >/dev/null 2>&1
+}
+
+# --- Writing a record ---------------------------------------------------------------------------
+
+_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then printf '%s' "$1" | sha256sum | cut -d' ' -f1
+  else printf '%s' "$1" | shasum -a 256 | cut -d' ' -f1
+  fi
+}
+
+# Write <file> as yq <expression> makes it (from the file, or nothing), under the run lock
+_dev_write() {
+  local file="$1" expr="$2" text head
+  if [[ -f "$file" ]]; then text=$(yq "$expr" "$file") || anfs_die "cannot change $(anfs_display "$file")"
+  else
+    head="# ${DVM_W_NAME:-device}: a device's record (dvm). Public facts only: never a secret."
+    text="$head"$'\n'$(yq -n "$expr") || anfs_die "cannot write $(anfs_display "$file")"
+  fi
+  anfs_record_lock "$DVM_STATE_HOME/run.lock" || anfs_fail 75 "another dvm run is writing: try again"
+  mkdir -p -- "${file%/*}"
+  anfs_record_write "$file" "$text"$'\n' || anfs_die "cannot write $(anfs_display "$file")"
+  anfs_record_unlock "$DVM_STATE_HOME/run.lock"
+}
+
+# The source checkout of <alias> into REPLY (a git work tree)
+_src_dir() {
+  gitsrc_collect
+  [[ "$(gitsrc_index "$1")" != 9999 ]] || anfs_die_next "anfs src list" "source '$1' not found"
+  gitsrc_dir_reply "$1"
+  local d="$REPLY"
+  git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1 || anfs_die "source $1 is not a git checkout: $(anfs_display "$d")"
+  REPLY="$d"
+}
+
+# Pull <dir> (fast-forward only) when it has an upstream; a failure is a warning
+_src_pull() {
+  git -C "$1" rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1 || return 0
+  git -C "$1" pull --ff-only --quiet </dev/null >/dev/null 2>&1 ||
+    anfs_warn "could not pull $(anfs_display "$1") (fast-forward only): reading what is here"
+}
+
+# Commit <dir>'s <path> with <message>, then push it (DVM_PUSH, unless --no-push); REPLY: the commit
+_src_commit() {
+  local dir="$1" path="$2" msg="$3" push="${DVM_PUSH:-true}"
+  [[ "${CLI_OPT[no-push]:-false}" != true ]] || push=false
+  git -C "$dir" add -- "$path" || anfs_die "git add failed in $(anfs_display "$dir")"
+  if git -C "$dir" diff --cached --quiet -- "$path"; then REPLY=""; return 0; fi
+  git -C "$dir" commit --quiet --only -m "$msg" -- "$path" </dev/null || anfs_die "git commit failed in $(anfs_display "$dir")"
+  REPLY=$(git -C "$dir" rev-parse --short HEAD)
+  if [[ "$push" != true ]]; then anfs_next "push it: git -C $(anfs_display "$dir") push"; return 0; fi
+  if ! git -C "$dir" rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1; then
+    anfs_warn "$(anfs_display "$dir") has no upstream: committed, not pushed (the other host reads it from git)"
+    return 0
+  fi
+  git -C "$dir" push --quiet </dev/null >/dev/null 2>&1 ||
+    anfs_warn "could not push $(anfs_display "$dir"): push it (git -C $(anfs_display "$dir") push), the other host reads it from git"
+}
+
+# An event in the host scope: device.<verb>, subject source/name
+_event() { local verb="$1" id="$2"; shift 2; anfs_publish --host "device.$verb" "$id" device="${id#*/}" source="${id%%/*}" "$@" || true; }
+
+# Run the tailnet adapter (DVM_TAILNET: dvm help tailnet); 2 when none is set
+_tailnet() {
+  local cmd="${DVM_TAILNET:-}" found=()
+  if [[ -z "$cmd" ]]; then
+    # discovered: the one package that put a tailnet under ~/.local/lib/dvm.d/<package>/
+    shopt -s nullglob
+    found=("${DVM_LIB_D:-$HOME/.local/lib/dvm.d}"/*/tailnet)
+    shopt -u nullglob
+    [[ ${#found[@]} -gt 0 ]] || return 2
+    if [[ ${#found[@]} -gt 1 ]]; then
+      anfs_warn "two tailnet adapters (${found[*]}): set DVM_TAILNET to one (dvm help tailnet)"
+      return 2
+    fi
+    cmd="${found[0]}"
+  elif [[ "$cmd" == off ]]; then
+    return 2
+  fi
+  sh -c "$cmd \"\$@\"" dvm-tailnet "$@" </dev/null
+}
+
+# Apply the bus (DVM_BUS_RELOAD), unless --no-reload
+_bus_apply() {
+  local cmd="${DVM_BUS_RELOAD-anfs bus reload nats}" id="$1"
+  if [[ "${CLI_OPT[no-reload]:-false}" == true || -z "$cmd" ]]; then
+    anfs_next "apply it to the bus: anfs bus reload nats"; return 0
+  fi
+  if sh -c "$cmd" </dev/null >&2; then
+    _event bus.applied "$id"
+    anfs_item "${id#*/}" applied "the bus ($cmd)"
+  else
+    anfs_warn "the bus was not applied ($cmd failed): run anfs bus reload nats"
+  fi
+}
+
+# --- list, show -------------------------------------------------------------------------------
+
+_joins_text() {  # <id>: hub:state ...
+  local i out=""
+  _joins "$1"
+  for i in "${!J_HUB[@]}"; do out+="${out:+ }${J_HUB[$i]}:${J_STATE[$i]}"; done
+  REPLY="$out"
+}
+
+cmd_list() {
+  _dev_load
+  local id
+  {
+    for id in ${D_IDS[@]+"${D_IDS[@]}"}; do
+      _joins_text "$id"
+      anfs_row "$id" "${D_STATUS[$id]}" "${D_OWNER[$id]:-}" "${D_OS[$id]:-}" "$REPLY" "${D_NAME[$id]}" \
+        "${D_SRC[$id]}" "${D_TS[$id]:-}" "${D_SSH[$id]:-}" "${D_BUS[$id]:-}" "${D_FILE[$id]}"
+    done
+  } | anfs_table
+}
+
+complete_device() {
+  local e
+  _dev_load 2>/dev/null || return 0
+  for e in ${D_IDS[@]+"${D_IDS[@]}"}; do
+    [[ "${D_STATUS[$e]}" != ok ]] || printf '%s\n' "${e#*/}"
+    printf '%s\n' "$e"
+  done
+}
+
+cmd_show() {
+  local id i k v
+  _dev_id "$1" || anfs_die_next "dvm list" "device '$1' not found$(anfs_inactive_hint "$1")"
+  id="$REPLY"
+  [[ -z "${D_ERR[$id]:-}" ]] || anfs_die_next "dvm lint" "$(anfs_display "${D_FILE[$id]}") does not parse: ${D_ERR[$id]}"
+  anfs_field device "$id"
+  anfs_field status "${D_STATUS[$id]}"
+  anfs_field owner "${D_OWNER[$id]:-}"
+  anfs_field os "${D_OS[$id]:-}"
+  anfs_field name "${D_NAME[$id]}"
+  anfs_field source "${D_SRC[$id]}"
+  anfs_field tailscale "${D_TS[$id]:-}"
+  anfs_field ssh "${D_SSH[$id]:-}"
+  anfs_field bus "${D_BUS[$id]:-}"
+  anfs_field path "${D_FILE[$id]}"
+  _joins "$id"
+  for i in "${!J_HUB[@]}"; do
+    anfs_entry joins "${J_HUB[$i]}" "${J_STATE[$i]}: ${J_SPACES[$i]//,/, }" spaces="${J_SPACES[$i]}" state="${J_STATE[$i]}"
+  done
+  if [[ -n "${D_POSTURE[$id]:-}" && "${D_POSTURE[$id]}" != "{}" ]]; then
+    while IFS=$'\t' read -r k v; do
+      [[ -n "$k" ]] && anfs_field "posture.$k" "$v"
+    done < <(yq -p json -r 'to_entries | .[] | [.key, (.value | tostring)] | @tsv' <<< "${D_POSTURE[$id]}")
+  fi
+  anfs_detail
+}
+
+# --- invite -----------------------------------------------------------------------------------
+
+cmd_invite() {
+  local name="$1" owner="${CLI_OPT[owner]:-}" hub="${CLI_OPT[hub]:-}" force="${CLI_OPT[force]:-false}"
+  local raw s src="" dir file id i nonce code expr rc=0 have=-1
+  local -a spaces=()
+  [[ "$name" =~ $DVM_NAME_RE ]] || cli_usage_err "'$name' is not a device's name: its host name on the bus (a-z, 0-9, inner -)"
+  [[ -n "$owner" ]] || cli_usage_err "name the owner: --owner HANDLE (an hrm handle, or the organisation's source)"
+  raw="${CLI_OPT[spaces]:-}"
+  raw="${raw//$'\n'/,}"
+  IFS=',' read -ra spaces <<< "$raw"
+  local -a clean=()
+  for s in "${spaces[@]}"; do s="${s// /}"; [[ -z "$s" ]] || clean+=("$s"); done
+  [[ ${#clean[@]} -gt 0 ]] || cli_usage_err "name the spaces: --spaces LIST (as wsm names them)"
+  if [[ -z "$hub" ]]; then _this_host; hub="$REPLY"; fi
+  [[ "$hub" =~ $DVM_NAME_RE ]] || cli_usage_err "'$hub' is not a host's name"
+  [[ "$hub" != "$name" ]] || cli_usage_err "a device cannot join itself ($name)"
+  _spaces_load
+  for s in "${clean[@]}"; do
+    [[ -n "${SP_FILE[$s]:-}${SP_ID[$s]:-}" ]] || anfs_die_next "wsm ls" "space '$s' not found"
+    [[ -n "${SP_ID[$s]:-}" ]] || anfs_die_next "wsm ls" "space '$s' has no id: a join shares it by its id (anfs.<id>.> on the bus)"
+    _space_source "$s"
+    if [[ -z "$src" ]]; then src="$REPLY"
+    elif [[ "$REPLY" != "$src" ]]; then cli_usage_err "one source per join: '$s' is $REPLY's, not $src's"
+    fi
+  done
+  rc=0; _owner_known "$owner" "$src" || rc=$?
+  case "$rc" in
+    0) ;;
+    2) anfs_warn "hrm is not installed: owner '$owner' not checked" ;;
+    *) anfs_die_next "hrm list" "owner '$owner' is no hrm handle (and not the organisation, $src)" ;;
+  esac
+  _src_dir "$src"; dir="$REPLY"
+  _src_pull "$dir"
+  file="$dir/devices/$name/device.yml" id="$src/$name"
+  if [[ -f "$file" ]]; then
+    D_FILE[$id]="$file"; _dev_read "$id"
+    [[ -z "${D_ERR[$id]:-}" && "${D_TAG[$id]:-}" == map ]] || anfs_die_next "dvm lint" "$(anfs_display "$file") is not a record dvm can change"
+    if [[ -n "${D_OWNER[$id]:-}" && "${D_OWNER[$id]}" != "$owner" ]]; then
+      $force || anfs_fail_next 73 "dvm show $id" "$id's owner is ${D_OWNER[$id]}, not $owner (-f changes it)"
+    fi
+    _joins "$id"
+    for i in "${!J_HUB[@]}"; do [[ "${J_HUB[$i]}" != "$hub" ]] || have=$i; done
+    if (( have >= 0 )) && [[ "${J_STATE[$have]}" != revoked ]] && ! $force; then
+      anfs_fail_next 73 "dvm show $id" "$id has a join to $hub already (${J_STATE[$have]}): -f invites it again"
+    fi
+  fi
+  nonce=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+  code="$src/$name/$nonce"
+  printf -v raw '%s\n' "${clean[@]}"
+  expr='.owner = strenv(DV_OWNER)'
+  if (( have >= 0 )); then
+    expr+=" | .joins[$have] = {\"hub\": strenv(DV_HUB), \"spaces\": (strenv(DV_SPACES) | split(\"\\n\")), \"state\": \"invited\", \"invite\": strenv(DV_INVITE)}"
+  else
+    expr+=' | .joins = ((.joins // []) + [{"hub": strenv(DV_HUB), "spaces": (strenv(DV_SPACES) | split("\n")), "state": "invited", "invite": strenv(DV_INVITE)}])'
+  fi
+  expr+=' | .joins[].spaces style="flow"'
+  DVM_W_NAME="$name" DV_OWNER="$owner" DV_HUB="$hub" DV_SPACES="${raw%$'\n'}" DV_INVITE="sha256:$(_sha256 "$nonce")" \
+    _dev_write "$file" "$expr"
+  _src_commit "$dir" "devices/$name/device.yml" "dvm: invite $name to $hub for ${clean[*]}"
+  local sha="$REPLY"
+  _event invited "$id" hub="$hub" spaces="${clean[*]}" owner="$owner"
+  anfs_item "$id" invited "to $hub for ${clean[*]}${sha:+ ($sha)}"
+  if anfs_json_on; then
+    anfs_result device "$id" hub "$hub" code "$code" join "anfs device join $code" path "$file"
+  else
+    anfs_info "On $name, run:"
+    printf '  anfs device join %s\n' "$code"
+  fi
+}
+
+# --- join -------------------------------------------------------------------------------------
+
+# This device's bus key pair: the private half at $DVM_STATE_HOME/bus.nk (0600, made once), the
+# public key into REPLY. 69 without the nats CLI (core/nats)
+_bus_key() {
+  local seed="$DVM_STATE_HOME/bus.nk" pub nats="${DVM_NATS:-}"
+  if [[ -z "$nats" ]]; then
+    if [[ -x "$ANFS_BIN_DIR/nats" ]]; then nats="$ANFS_BIN_DIR/nats"; else nats=$(command -v nats 2>/dev/null) || nats=""; fi
+  fi
+  [[ -n "$nats" ]] || anfs_fail_next 69 "ppm install core/nats" "no nats CLI to make the bus key pair with"
+  if [[ ! -s "$seed" ]]; then
+    mkdir -p -- "$DVM_STATE_HOME"; chmod 700 "$DVM_STATE_HOME"
+    ( umask 077; "$nats" auth nkey gen user --output "$seed" </dev/null >/dev/null 2>&1 ) ||
+      anfs_die "could not make the bus key pair ($nats auth nkey gen user)"
+    anfs_note "made this device's bus key pair (the private half: $(anfs_display "$seed"), 0600, never leaves it)"
+  fi
+  chmod 600 "$seed"
+  pub=$("$nats" auth nkey show "$seed" </dev/null 2>/dev/null) || anfs_die "could not read the bus key's public half"
+  pub="${pub%%$'\n'*}"
+  [[ "$pub" =~ $DVM_BUS_RE ]] || anfs_die "the bus key's public half is not a user nkey"
+  REPLY="$pub"
+}
+
+# This device's public bus key, if it has one (no key made), into REPLY
+_bus_pub() {
+  local seed="$DVM_STATE_HOME/bus.nk" nats="${DVM_NATS:-}"
+  REPLY=""
+  [[ -s "$seed" ]] || return 1
+  if [[ -z "$nats" ]]; then
+    if [[ -x "$ANFS_BIN_DIR/nats" ]]; then nats="$ANFS_BIN_DIR/nats"; else nats=$(command -v nats 2>/dev/null) || return 1; fi
+  fi
+  REPLY=$("$nats" auth nkey show "$seed" </dev/null 2>/dev/null) || { REPLY=""; return 1; }
+  REPLY="${REPLY%%$'\n'*}"
+  [[ "$REPLY" =~ $DVM_BUS_RE ]] || { REPLY=""; return 1; }
+}
+
+_os() {
+  local s="${DVM_UNAME:-$(uname -s)}"
+  case "$s" in Darwin) REPLY=macos ;; Linux) REPLY=linux ;; *) REPLY="${s,,}" ;; esac
+}
+
+# The first posture facts, gathering only (nothing gates on them yet): into P_DISK (true, false,
+# unknown), P_OSV (the OS's version)
+_posture() {
+  local os="$1" out src t
+  P_DISK=unknown P_OSV=""
+  case "$os" in
+    macos)
+      if out=$(fdesetup status 2>/dev/null); then
+        case "$out" in *"FileVault is On"*) P_DISK=true ;; *"FileVault is Off"*) P_DISK=false ;; esac
+      fi
+      P_OSV=$(sw_vers -productVersion 2>/dev/null) || P_OSV=""
+      ;;
+    linux)
+      if src=$(findmnt -no SOURCE / 2>/dev/null) && [[ -n "$src" ]]; then
+        P_DISK=false
+        while IFS= read -r t; do [[ "$t" != crypt ]] || P_DISK=true; done < <(lsblk -sno TYPE "$src" 2>/dev/null)
+      fi
+      if [[ -r "${DVM_OS_RELEASE:-/etc/os-release}" ]]; then
+        P_OSV=$(. "${DVM_OS_RELEASE:-/etc/os-release}" 2>/dev/null; printf '%s' "${ID:-}${VERSION_ID:+ $VERSION_ID}") || P_OSV=""
+      fi
+      ;;
+  esac
+}
+
+cmd_join() {
+  local code="$1" force="${CLI_OPT[force]:-false}" src name nonce dir file id i at=-1 host pub os ts="" ssh="" out rc expr
+  [[ "$code" =~ ^([A-Za-z0-9._-]+)/([a-z0-9-]+)/([0-9a-f]{32})$ ]] ||
+    cli_usage_err "'$code' is not an invitation's code (<source>/<device>/<nonce>: dvm invite prints it)"
+  src="${BASH_REMATCH[1]}" name="${BASH_REMATCH[2]}" nonce="${BASH_REMATCH[3]}"
+  _this_host; host="$REPLY"
+  [[ "$name" == "$host" ]] ||
+    anfs_die_next "anfs config set ANFS_HOST=$name" "the invitation is for $name, and this host is $host on the bus (its domain): join from $name, or name this host so"
+  _src_dir "$src"; dir="$REPLY"
+  _src_pull "$dir"
+  file="$dir/devices/$name/device.yml" id="$src/$name"
+  [[ -f "$file" ]] || anfs_die_next "anfs src update $src" "no record $id in $(anfs_display "$dir"): has the invitation been pushed?"
+  D_FILE[$id]="$file"; _dev_read "$id"
+  [[ -z "${D_ERR[$id]:-}" && "${D_TAG[$id]:-}" == map ]] || anfs_die_next "dvm lint" "$(anfs_display "$file") is not a record dvm can change"
+  _joins "$id"
+  for i in "${!J_HUB[@]}"; do
+    [[ "${J_INVITE[$i]}" != "sha256:$(_sha256 "$nonce")" ]] || at=$i
+  done
+  (( at >= 0 )) || anfs_die_next "dvm show $id" "no invitation in $id has this code (used already, or invited again since)"
+  [[ "${J_STATE[$at]}" == invited ]] || anfs_die_next "dvm show $id" "$id's join to ${J_HUB[$at]} is ${J_STATE[$at]}, not invited"
+  _bus_key; pub="$REPLY"
+  if [[ -n "${D_BUS[$id]:-}" && "${D_BUS[$id]}" != "$pub" ]] && ! $force; then
+    anfs_die_next "dvm join -f $code" "$id's bus key is not this device's: another device holds that record (-f takes it over)"
+  fi
+  _os; os="$REPLY"
+  rc=0; out=$(_tailnet facts 2>/dev/null) || rc=$?
+  if (( rc == 0 )); then
+    ts=$(yq -p json -r '.node // ""' <<< "$out" 2>/dev/null) || ts=""
+    [[ -n "$ts" ]] || anfs_warn "the tailnet adapter gave no node: none recorded"
+  elif (( rc != 2 )); then
+    anfs_warn "the tailnet adapter could not say this device's node (exit $rc): none recorded"
+  fi
+  if [[ -r "${DVM_SSH_HOST_KEY:-/etc/ssh/ssh_host_ed25519_key.pub}" ]]; then
+    ssh=$(ssh-keygen -lf "${DVM_SSH_HOST_KEY:-/etc/ssh/ssh_host_ed25519_key.pub}" 2>/dev/null | awk '{print $2}') || ssh=""
+  fi
+  P_DISK="" P_OSV=""
+  [[ "${DVM_POSTURE:-on}" == off ]] || _posture "$os"
+  expr='.os = strenv(DV_OS_) | .identities.bus = strenv(DV_BUS)'
+  [[ -z "$ts" ]] || expr+=' | .identities.tailscale = strenv(DV_TS)'
+  [[ -z "$ssh" ]] || expr+=' | .identities.ssh = strenv(DV_SSH)'
+  expr+=" | .joins[$at].state = \"joined\" | del(.joins[$at].invite)"
+  if [[ "${DVM_POSTURE:-on}" != off ]]; then
+    expr+=' | .posture = {"checked": strenv(DV_AT), "disk_encrypted": strenv(DV_DISK)}'
+    expr+=' | (.posture.disk_encrypted |= (select(. == "true") | true) // (select(. == "false") | false) // .)'
+    [[ -z "$P_OSV" ]] || expr+=' | .posture.os_version = strenv(DV_OSV)'
+  fi
+  DVM_W_NAME="$name" DV_OS_="$os" DV_BUS="$pub" DV_TS="$ts" DV_SSH="$ssh" DV_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    DV_DISK="$P_DISK" DV_OSV="$P_OSV" _dev_write "$file" "$expr"
+  _src_commit "$dir" "devices/$name/device.yml" "dvm: $name joins ${J_HUB[$at]} for ${J_SPACES[$at]//,/ }"
+  local sha="$REPLY"
+  _event joined "$id" hub="${J_HUB[$at]}" spaces="${J_SPACES[$at]//,/ }" bus="$pub" disk_encrypted="${P_DISK:-}" os_version="${P_OSV:-}"
+  anfs_item "$id" joined "${J_HUB[$at]} for ${J_SPACES[$at]//,/, }${sha:+ ($sha)}"
+  anfs_next "on ${J_HUB[$at]}: anfs device approve $name"
+  anfs_result device "$id" hub "${J_HUB[$at]}" bus "$pub" path "$file"
+}
+
+# --- approve, revoke --------------------------------------------------------------------------
+
+# The record and join <spec> names whose hub is <hub>, in one of <states>: into F_ID, F_AT
+_find_join() {
+  local spec="$1" hub="$2" states="$3" id i
+  local -a hits=()
+  _dev_load
+  for id in ${D_IDS[@]+"${D_IDS[@]}"}; do
+    [[ "$id" == "$spec" || "${D_NAME[$id]}" == "$spec" ]] || continue
+    _joins "$id"
+    for i in "${!J_HUB[@]}"; do
+      [[ "${J_HUB[$i]}" == "$hub" && " $states " == *" ${J_STATE[$i]} "* ]] && hits+=("$id|$i")
+    done
+  done
+  [[ ${#hits[@]} -gt 0 ]] || return 1
+  [[ ${#hits[@]} -eq 1 ]] || { F_MANY="${hits[*]%%|*}"; return 2; }
+  F_ID="${hits[0]%%|*}" F_AT="${hits[0]##*|}"
+}
+
+cmd_approve() {
+  local spec="$1" hub="${CLI_OPT[hub]:-}" here id at dir rc owner ids node="" k v
+  _this_host; here="$REPLY"
+  [[ -n "$hub" ]] || hub="$here"
+  _dev_load
+  # what the device pushed: the source's latest
+  if _dev_id "$spec"; then _src_dir "${D_SRC[$REPLY]}"; _src_pull "$REPLY"; _dev_reload; fi
+  rc=0; _find_join "$spec" "$hub" "joined" || rc=$?
+  case "$rc" in
+    0) ;;
+    2) anfs_die_next "dvm list" "'$spec' names several joined records ($F_MANY): name one (source/name)" ;;
+    *) if _find_join "$spec" "$hub" "invited active revoked"; then
+         _joins "$F_ID"
+         anfs_die_next "dvm show $F_ID" "$F_ID's join to $hub is ${J_STATE[$F_AT]}, not joined$([[ "${J_STATE[$F_AT]}" != invited ]] || echo ': the device has not run anfs device join yet (or it is not pushed)')"
+       fi
+       anfs_die_next "dvm list" "no record of '$spec' has a join to $hub" ;;
+  esac
+  id="$F_ID" at="$F_AT"
+  _joins "$id"
+  # the checks: a bus key, a known owner, spaces with ids; the posture is shown, it gates nothing
+  [[ "${D_BUS[$id]:-}" =~ $DVM_BUS_RE ]] || anfs_die_next "dvm lint" "$id has no valid bus key: the device runs anfs device join again"
+  owner="${D_OWNER[$id]:-}"
+  rc=0; _owner_known "$owner" "${D_SRC[$id]}" || rc=$?
+  (( rc != 1 )) || anfs_die_next "hrm list" "$id's owner '$owner' is no hrm handle (and not the organisation, ${D_SRC[$id]})"
+  _space_ids "${J_SPACES[$at]}"; ids="$REPLY"
+  [[ -z "$SP_MISSING" ]] || anfs_warn "$id: no id here for $SP_MISSING: not shared until it has one"
+  [[ -n "$ids" ]] || anfs_die_next "wsm ls" "$id: none of its join's spaces has an id here (${J_SPACES[$at]})"
+  if [[ -n "${D_POSTURE[$id]:-}" && "${D_POSTURE[$id]}" != "{}" ]]; then
+    while IFS=$'\t' read -r k v; do anfs_info "  posture $k: $v"; done < <(yq -p json -r 'to_entries | .[] | [.key, (.value | tostring)] | @tsv' <<< "${D_POSTURE[$id]}")
+  fi
+  _src_dir "${D_SRC[$id]}"; dir="$REPLY"
+  _dev_write "${D_FILE[$id]}" ".joins[$at].state = \"active\""
+  _src_commit "$dir" "devices/${D_NAME[$id]}/device.yml" "dvm: approve ${D_NAME[$id]}'s join to $hub for ${J_SPACES[$at]//,/ }"
+  local sha="$REPLY"
+  _event approved "$id" hub="$hub" spaces="${J_SPACES[$at]//,/ }" bus="${D_BUS[$id]}"
+  anfs_item "$id" approved "$hub for ${J_SPACES[$at]//,/, }${sha:+ ($sha)}"
+  if [[ "$hub" != "$here" ]]; then
+    anfs_next "on $hub: anfs bus reload nats, once it has the source's latest"
+    return 0
+  fi
+  node="${D_TS[$id]:-}"
+  if [[ -n "$node" ]]; then
+    rc=0; _tailnet approve "$node" >&2 || rc=$?
+    case "$rc" in
+      0) _event node.approved "$id" node="$node"; anfs_item "${D_NAME[$id]}" approved "its node on the tailnet ($node)" ;;
+      2) ;;
+      *) anfs_warn "the tailnet adapter did not approve $node (exit $rc): approve it in the tailnet's console" ;;
+    esac
+  fi
+  _bus_apply "$id"
+  anfs_next "on ${D_NAME[$id]}: anfs src update ${D_SRC[$id]}, then anfs bus reload nats (its link moves to its key)"
+}
+
+cmd_revoke() {
+  local spec="$1" hub="${CLI_OPT[hub]:-}" all="${CLI_OPT[all]:-false}" here id at dir rc i expr="" left=0 node sha
+  _this_host; here="$REPLY"
+  [[ -n "$hub" ]] || hub="$here"
+  if _dev_id "$spec"; then _src_dir "${D_SRC[$REPLY]}"; _src_pull "$REPLY"; _dev_reload; fi
+  if $all; then
+    _dev_id "$spec" || anfs_die_next "dvm list" "device '$spec' not found"
+    id="$REPLY"
+    _joins "$id"
+    for i in "${!J_HUB[@]}"; do [[ "${J_STATE[$i]}" == revoked ]] || expr+="${expr:+ | }.joins[$i].state = \"revoked\" | del(.joins[$i].invite)"; done
+    [[ -n "$expr" ]] || { anfs_item "$id" unchanged "every join is revoked already"; return 0; }
+  else
+    rc=0; _find_join "$spec" "$hub" "invited joined active" || rc=$?
+    case "$rc" in
+      0) ;;
+      2) anfs_die_next "dvm list" "'$spec' names several records with a join to $hub ($F_MANY): name one (source/name)" ;;
+      *) anfs_die_next "dvm show $spec" "no record of '$spec' has a join to $hub that is not revoked" ;;
+    esac
+    id="$F_ID" at="$F_AT"
+    expr=".joins[$at].state = \"revoked\" | del(.joins[$at].invite)"
+  fi
+  _src_dir "${D_SRC[$id]}"; dir="$REPLY"
+  _dev_write "${D_FILE[$id]}" "$expr"
+  _src_commit "$dir" "devices/${D_NAME[$id]}/device.yml" "dvm: revoke ${D_NAME[$id]}'s $($all && echo "joins" || echo "join to $hub")"
+  sha="$REPLY"
+  _event revoked "$id" hub="$($all && echo "*" || echo "$hub")"
+  anfs_item "$id" revoked "$($all && echo "every join" || echo "$hub")${sha:+ ($sha)}"
+  # the node leaves the tailnet when no record here has a join of this device still active
+  _dev_reload
+  for i in ${D_IDS[@]+"${D_IDS[@]}"}; do
+    [[ "${D_NAME[$i]}" == "${D_NAME[$id]}" ]] || continue
+    _joins "$i"
+    for at in "${!J_STATE[@]}"; do [[ "${J_STATE[$at]}" != active ]] || left=$((left + 1)); done
+  done
+  node="${D_TS[$id]:-}"
+  if [[ -n "$node" && "${CLI_OPT[keep-node]:-false}" != true && "${DVM_NODE_REMOVE:-last}" == last ]]; then
+    if (( left > 0 )); then
+      anfs_note "${D_NAME[$id]} keeps its node on the tailnet: $left join(s) still active"
+    else
+      rc=0; _tailnet remove "$node" >&2 || rc=$?
+      case "$rc" in
+        0) _event node.removed "$id" node="$node"; anfs_item "${D_NAME[$id]}" removed "its node from the tailnet ($node)" ;;
+        2) ;;
+        *) anfs_warn "the tailnet adapter did not remove $node (exit $rc): remove it in the tailnet's console" ;;
+      esac
+    fi
+  fi
+  _bus_apply "$id"
+}
+
+# --- __bus: what core/nats renders from -------------------------------------------------------
+#
+# Plumbing (core/nats's lib/anfs.d/nats/bus.sh asks it): one JSON object, public facts and a path:
+#   {"host": this host, "key": its bus public key or null, "seed": the private half's path or null,
+#    "leaves": [{"device", "key", "spaces": [ids], "names": [wsm names], "records": [source/name]}],
+#              every active join whose hub is this host, by device (two organisations' joins of one
+#              device are one user: their spaces together)
+#    "hubs":   [{"hub", "spaces": [ids], "names": [...], "record"}]}
+#              this device's active joins (records named as this host, with its bus key)
+# A space with no id here is left out (a warning); a join left with none, wholly.
+
+cmd___bus() {
+  local host id i ids pub="" seed="$DVM_STATE_HOME/bus.nk" d key
+  local -A l_key=() l_ids=() l_names=() l_recs=()
+  local -a l_order=() hubs=()
+  _this_host; host="$REPLY"
+  _dev_load
+  _bus_pub && pub="$REPLY"
+  for id in ${D_IDS[@]+"${D_IDS[@]}"}; do
+    [[ "${D_STATUS[$id]}" != inactive && "${D_TAG[$id]:-}" == map ]] || continue
+    _joins "$id"
+    for i in "${!J_HUB[@]}"; do
+      [[ "${J_STATE[$i]}" == active ]] || continue
+      _space_ids "${J_SPACES[$i]}"; ids="$REPLY"
+      [[ -z "$SP_MISSING" ]] || anfs_warn "$id: no id here for $SP_MISSING: left out of the bus"
+      [[ -n "$ids" ]] || continue
+      if [[ "${J_HUB[$i]}" == "$host" ]]; then
+        d="${D_NAME[$id]}" key="${D_BUS[$id]:-}"
+        [[ "$key" =~ $DVM_BUS_RE ]] || { anfs_warn "$id: no valid bus key: left out of the bus"; continue; }
+        if [[ -n "${l_key[$d]:-}" && "${l_key[$d]}" != "$key" ]]; then
+          anfs_warn "$id: its bus key differs from another record of $d's: left out (dvm lint)"; continue
+        fi
+        [[ -n "${l_key[$d]:-}" ]] || l_order+=("$d")
+        l_key[$d]="$key" l_ids[$d]+="${l_ids[$d]:+,}$ids" l_names[$d]+="${l_names[$d]:+,}${J_SPACES[$i]}" l_recs[$d]+="${l_recs[$d]:+,}$id"
+      elif [[ "${D_NAME[$id]}" == "$host" ]]; then
+        [[ -n "$pub" && "${D_BUS[$id]:-}" == "$pub" ]] || { anfs_warn "$id: its bus key is not this host's: its join to ${J_HUB[$i]} left out"; continue; }
+        hubs+=("${J_HUB[$i]}|$ids|${J_SPACES[$i]}|$id")
+      fi
+    done
+  done
+  {
+    printf '{"host": "%s", "key": %s, "seed": %s, "leaves": [' "$host" \
+      "$([[ -n "$pub" ]] && printf '"%s"' "$pub" || echo null)" "$([[ -s "$seed" ]] && _json_str "$seed" || echo null)"
+    local sep=""
+    for d in ${l_order[@]+"${l_order[@]}"}; do
+      printf '%s{"device": "%s", "key": "%s", "spaces": %s, "names": %s, "records": %s}' "$sep" "$d" "${l_key[$d]}" \
+        "$(_json_csv "$(_uniq_csv "${l_ids[$d]}")")" "$(_json_csv "${l_names[$d]}")" "$(_json_csv "${l_recs[$d]}")"
+      sep=", "
+    done
+    printf '], "hubs": ['
+    sep=""
+    local h
+    for h in ${hubs[@]+"${hubs[@]}"}; do
+      IFS='|' read -r d ids i id <<< "$h"
+      printf '%s{"hub": "%s", "spaces": %s, "names": %s, "record": "%s"}' "$sep" "$d" "$(_json_csv "$ids")" "$(_json_csv "$i")" "$id"
+      sep=", "
+    done
+    printf ']}\n'
+  } | yq -p json -o json -I0 '.'
+}
+
+_json_str() { local s="${1//\\/\\\\}"; printf '"%s"' "${s//\"/\\\"}"; }
+_json_csv() {
+  local -a a=()
+  local out="" x
+  IFS=',' read -ra a <<< "$1"
+  for x in ${a[@]+"${a[@]}"}; do [[ -z "$x" ]] || out+="${out:+, }$(_json_str "$x")"; done
+  printf '[%s]' "$out"
+}
+_uniq_csv() { tr ',' '\n' <<< "$1" | awk 'NF && !seen[$0]++' | paste -sd, -; }
+
+# --- lint -------------------------------------------------------------------------------------
+
+LINT_ERRORS=0
+_finding() {  # <what> <level> <rule> <message> <file>
+  [[ "$2" != error ]] || LINT_ERRORS=$((LINT_ERRORS + 1))
+  anfs_row "$1" "$2" "$3" "$4" "$5"
+}
+
+_lint_records() {
+  local id f k key i s rc
+  local -A by_key=()
+  for id in ${D_IDS[@]+"${D_IDS[@]}"}; do
+    f="${D_FILE[$id]}"
+    if [[ -n "${D_ERR[$id]:-}" ]]; then _finding "$id" error record "does not parse: ${D_ERR[$id]}" "$f"; continue; fi
+    case "${D_TAG[$id]:-}" in
+      map) ;;
+      "") _finding "$id" error record "is empty: a record is owner, os, identities, joins" "$f"; continue ;;
+      *) _finding "$id" error record "is not a map (${D_TAG[$id]#!!}): a record is owner, os, identities, joins" "$f"; continue ;;
+    esac
+    [[ "${D_NAME[$id]}" =~ $DVM_NAME_RE ]] || _finding "$id" error name "'${D_NAME[$id]}' is not a device's name (a host's: a-z, 0-9, inner -)" "$f"
+    if [[ -z "${D_OWNER[$id]:-}" ]]; then _finding "$id" error owner "has no owner (an hrm handle, or the organisation)" "$f"
+    else
+      rc=0; _owner_known "${D_OWNER[$id]}" "${D_SRC[$id]}" || rc=$?
+      (( rc != 1 )) || _finding "$id" error owner "owner '${D_OWNER[$id]}' is no hrm handle (and not the organisation, ${D_SRC[$id]})" "$f"
+    fi
+    [[ -z "${D_BUS[$id]:-}" || "${D_BUS[$id]}" =~ $DVM_BUS_RE ]] || _finding "$id" error bus "identities.bus is not a user nkey's public key" "$f"
+    [[ -z "${D_SSH[$id]:-}" || "${D_SSH[$id]}" =~ ^SHA256:[A-Za-z0-9+/]+=*$ ]] || _finding "$id" warning ssh "identities.ssh is not an SSH fingerprint (SHA256:...)" "$f"
+    for key in ${D_PATHS[$id]:-}; do
+      [[ ! "${key,,}" =~ $DVM_SECRET_RE ]] || _finding "$id" error secret "'$key' names a secret: a record never holds one" "$f"
+    done
+    for k in ${D_KEYS[$id]:-}; do
+      [[ " $DVM_KEYS " == *" $k "* || "${k,,}" =~ $DVM_SECRET_RE ]] || _finding "$id" warning key "'$k' is not read (a record has $DVM_KEYS)" "$f"
+    done
+    for k in ${D_IDKEYS[$id]:-}; do
+      [[ " $DVM_KINDS " == *" $k "* || "${k,,}" =~ $DVM_SECRET_RE ]] || _finding "$id" warning key "identities.$k is not read (identities are $DVM_KINDS)" "$f"
+    done
+    if [[ -n "${D_BUS[$id]:-}" ]]; then
+      by_key[${D_BUS[$id]}]+="${by_key[${D_BUS[$id]}]:+ }${D_NAME[$id]}"
+    fi
+    _joins "$id"
+    for i in "${!J_HUB[@]}"; do
+      [[ "${J_HUB[$i]}" =~ $DVM_NAME_RE ]] || _finding "$id" error join "joins[$i]: hub '${J_HUB[$i]}' is not a host's name" "$f"
+      [[ " $DVM_STATES " == *" ${J_STATE[$i]} "* ]] || _finding "$id" error join "joins[$i]: state '${J_STATE[$i]}' is not one of $DVM_STATES" "$f"
+      [[ -z "${J_INVITE[$i]}" || "${J_STATE[$i]}" == invited ]] || _finding "$id" warning join "joins[$i]: an invite left on a join that is ${J_STATE[$i]}" "$f"
+      [[ -n "${J_SPACES[$i]}" ]] || { _finding "$id" error join "joins[$i]: no spaces" "$f"; continue; }
+      local -a sps=()
+      IFS=',' read -ra sps <<< "${J_SPACES[$i]}"
+      for s in "${sps[@]}"; do
+        [[ "${s%%/*}" == "${D_SRC[$id]}" ]] || _finding "$id" error join "joins[$i]: space '$s' is not ${D_SRC[$id]}'s (a record lives in the source of the spaces it shares)" "$f"
+        _space_ids "$s"
+        [[ -z "$SP_MISSING" ]] || _finding "$id" warning space "joins[$i]: space '$s' has no id here: not shared on the bus" "$f"
+      done
+      [[ "${J_STATE[$i]}" != active || -n "${D_BUS[$id]:-}" ]] || _finding "$id" error bus "joins[$i] is active with no bus key" "$f"
+    done
+  done
+  for k in "${!by_key[@]}"; do
+    local -a who=()
+    read -ra who <<< "${by_key[$k]}"
+    [[ "$(printf '%s\n' "${who[@]}" | sort -u | wc -l | tr -d ' ')" -le 1 ]] && continue
+    for id in ${D_IDS[@]+"${D_IDS[@]}"}; do
+      [[ "${D_BUS[$id]:-}" == "$k" ]] && _finding "$id" error bus "its bus key is claimed by more than one device: ${by_key[$k]}" "${D_FILE[$id]}"
+    done
+  done
+}
+
+cmd_lint() {
+  _dev_load
+  local out errors
+  out=$(_lint_records; echo "errors=$LINT_ERRORS")
+  errors="${out##*errors=}"
+  out="${out%errors=*}"
+  out="${out%$'\n'}"
+  printf '%s' "${out:+$out$'\n'}" | ANFS_TABLE_EMPTY="no findings" anfs_table
+  (( errors == 0 )) || return 1
+}
+
+cli_dispatch "$@"

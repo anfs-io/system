@@ -53,6 +53,18 @@ listener takes one address and never a wildcard. A leaf host's password is the s
 with `fnox get` on both hosts and written only into server.conf. `link.env` beside it is what
 anfsd and `anfs bus status` (the link rows) read.
 
+**Joins** (core/dvm: `anfs device invite|join|approve|revoke`) replace the shared passwords with a
+key per device, and filter the bus by space per join. On the hub, each device with an active join
+is an nkey user allowed only its joins' spaces (`anfs.<space id>.>`) and its recorder's consumers
+of them; the hub's `ANFS` sources that leaf filtered to those spaces. On the device, a remote per
+hub it joined, signed with its key (`~/.local/state/dvm/bus.nk`, never printed); a hub's URL is
+`nats-leaf://<hub>:7422` unless `ANFS_NATS_JOIN_URLS=<hub>=<url> ...` or `ANFS_NATS_LEAF_URL`
+names it. A host may be a leaf in one join and the hub of another. A host still in
+`ANFS_NATS_LEAVES` keeps its password beside its key until you take it out of the list, so the
+switch never strands a host. `anfs bus reload nats` applies a change (render, then SIGHUP; a
+restart when the leaf listener's shape changed); `ANFS_NATS_JOINS=off` renders as before the
+joins, byte for byte.
+
 On Linux, a user service runs only while you are logged in unless systemd lingers for you. The
 install turns linger on when it is off (lib/anfs/service.sh): `loginctl enable-linger $USER`
 (polkit allows it from your own login), then `sudo -n`, else it prints
