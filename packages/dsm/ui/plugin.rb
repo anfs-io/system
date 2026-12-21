@@ -86,9 +86,9 @@ Anfs::Plugin.define("items", label: "Items") do
   # item's title: its ask is markdown, and on its page)
   attention "Waiting on you", "/items/waiting" do
     DsmUi.waiting_everywhere(self).map do |project, item|
-      Anfs::Plugin::Line.new(text: "#{item["id"]} #{item["title"]}",
-                             href: paths.item_path(item["id"], repo: project&.repo),
-                             note: DsmUi.age(item["created"]))
+      Anfs::Plugin::Line.new(text: "#{item.id} #{item.title}",
+                             href: paths.item_path(item.id, repo: project&.repo),
+                             note: DsmUi.age(item.created))
     end
   end
 
@@ -104,9 +104,9 @@ Anfs::Plugin.define("items", label: "Items") do
   # Home's: the notices the stores' spaces owe a response or an action, the oldest first
   attention "Notices for you", "/register" do
     DsmUi::Notices.owed_everywhere(self).map do |project, row|
-      Anfs::Plugin::Line.new(text: "#{row["id"]} #{row["title"]} (#{row["asker"]}: #{row["role"]})",
-                             href: paths.notice_path(row["id"], repo: project&.repo),
-                             note: DsmUi.age(row["date"]))
+      Anfs::Plugin::Line.new(text: "#{row.id} #{row.title} (#{row.asker}: #{row.role})",
+                             href: paths.notice_path(row.id, repo: project&.repo),
+                             note: DsmUi.age(row.date))
     end
   end
 
@@ -198,7 +198,8 @@ Anfs::Plugin.define("items", label: "Items") do
 
       repo = project.repo
       list = plugin.read { it.dsm.list(repo:) }
-      filters = DsmUi::Filters.parse(r.query_string, list.ok? ? Array(list.rows).select { it["unit"] == unit } : [])
+      rows = list.ok? ? Array(list.rows).select { it.unit == unit }.map { DsmUi.with_repo(it) } : []
+      filters = DsmUi::Filters.parse(r.query_string, rows)
       record = plugin.read { it.dsm.show(ref: unit, repo:) }
       features = plugin.read { it.dsm.features(unit_arg: unit, repo:) }
       plugin_page(unit, Views::Units::Show.new(unit:, record:, list:, filters:, features:,
@@ -247,7 +248,7 @@ Anfs::Plugin.define("items", label: "Items") do
       next if path.split("/").include?("..")
 
       result = project && plugin.read { it.dsm.show(ref: path, repo: project.repo) }
-      title = result&.ok? ? result.rows["title"] || path : path
+      title = result&.ok? ? result.rows.title || path : path
       plugin_page(title, Views::Docs::Document.new(result:, path:))
     end
   end

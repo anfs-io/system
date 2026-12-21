@@ -364,7 +364,7 @@ class App < Roda
     return if !result.ok? && result.error.to_s.include?("not installed")
 
     skill = result.rows if result.ok?
-    name = skill&.dig("name") || address
+    name = skill&.name || address
     content = Views::SkillPage.new(trail: [["Skills", list_back(Views::Skills::PATH)], [name, nil]], skill:,
                                    error: (result unless result.ok?), action: row_action("skills", address))
     layout(name, "skills", content)
@@ -391,7 +391,7 @@ class App < Roda
   # repositories as the Repositories kind has them, the plugins' sections
   def space_content(id, result, back)
     space = (result.rows if result.ok?)
-    row = store.rows("spaces").find { it["space"] == id }
+    row = store.rows("spaces").find { it.space == id }
     Views::SpacePage.new(trail: [["Spaces", back], [id, nil]], space:, row:,
                          error: (result unless result.ok?), action: row_action("spaces", id),
                          fix: row_action("spaces", id, fix: true), repos: space_repos,
@@ -402,7 +402,7 @@ class App < Roda
   # The Repositories kind's rows by id and their latest jobs (nil for a viewer who may not act): a
   # space's repositories with the Repositories page's status and action
   def space_repos
-    { rows: store.rows("repos").to_h { [it["repository"], it] }, jobs: (jobs.latest("repos") if may_act?) }
+    { rows: store.rows("repos").to_h { [it.repository, it] }, jobs: (jobs.latest("repos") if may_act?) }
   end
 
   # A skill a space declares: wsm skill show, on the skill's page (Spaces › space › skill). Nil, and
@@ -429,7 +429,7 @@ class App < Roda
   # act); fix: true, the kind's fix instead (Kind#fix: what puts its status right)
   def row_action(key, id, fix: false)
     kind = Anfs::KINDS.fetch(key)
-    row = store.rows(key).find { it[kind.id] == id }
+    row = store.rows(key).find { it.public_send(kind.id) == id }
     Views::RowAction.for(kind:, row:, jobs: (jobs.latest(key) if may_act?), fix:)
   end
 

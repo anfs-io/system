@@ -56,16 +56,16 @@ module DsmUi
   end
 
   def addressable(projects, repos)
-    ids = repos.to_set { it["repository"] }
-    by_dir = repos.to_h { [it["dir"], it["repository"]] }
+    ids = repos.to_set(&:repository)
+    by_dir = repos.to_h { [it.dir, it.repository] }
     projects.filter_map do |project|
-      repo = ids.include?(project["source_id"]) ? project["source_id"] : by_dir[project["source"]]
-      repo && Project.new(name: project["store"], repo:, source: project["source"], space: space_of(project))
+      repo = ids.include?(project.source_id) ? project.source_id : by_dir[project.source]
+      repo && Project.new(name: project.store, repo:, source: project.source, space: space_of(project))
     end
   end
 
   # A store's space (dsm store list's space; - or none: a store no space names)
-  def space_of(row) = [nil, "", "-"].include?(row["space"]) ? nil : row["space"]
+  def space_of(row) = [nil, "", "-"].include?(row.space) ? nil : row.space
 
   # Every project's list read: [[project, result]]
   def lists(plugin, projects) = projects.map { |proj| [proj, plugin.read { it.dsm.list(repo: proj.repo) }] }
@@ -76,7 +76,7 @@ module DsmUi
     pairs = lists(plugin, projects).flat_map do |project, result|
       result.ok? ? waiting(Array(result.rows)).map { [project, it] } : []
     end
-    pairs.sort_by { |_, item| [date(item["created"]), item["priority"].nil? ? 9 : item["priority"].to_i] }
+    pairs.sort_by { |_, item| [date(item.created), item.priority.nil? ? 9 : item.priority.to_i] }
   end
 
   # The one asked for (a repo id), else the first
@@ -97,20 +97,23 @@ module DsmUi
 
   # Lower priority first (0 is the most urgent), none last; then the newest
   def sort(items)
-    items.sort_by { [it["priority"].nil? ? 1 : 0, it["priority"].to_i, -date(it["created"])] }
+    items.sort_by { [it.priority.nil? ? 1 : 0, it.priority.to_i, -date(it.created)] }
   end
 
   def date(value) = value.to_s.delete("-").to_i
 
+  # A field of a row, nil when its result has none (dsm list's rows have progress, dsm graph's do not)
+  def field(row, name) = row.respond_to?(name) ? row.public_send(name) : nil
+
   # What an item is grouped by (when the list is: none by default): its state (active as the board
   # derives it), its unit, its area
-  GROUP_KEYS = { "state" => ->(item) { column(item) }, "unit" => ->(item) { item["unit"] },
+  GROUP_KEYS = { "state" => ->(item) { column(item) }, "unit" => lambda(&:unit),
                  "area" => ->(item) { area(item) } }.freeze
 
   def group_key(item, by) = GROUP_KEYS.fetch(by, GROUP_KEYS["state"]).call(item).to_s
 
   # An item's product area: its first area/<x> tag's <x> (FORMAT.md 2.8), nil none
-  def area(item) = Array(item["tags"]).find { it.to_s.start_with?("area/") }&.delete_prefix("area/")
+  def area(item) = Array(item.tags).find { it.to_s.start_with?("area/") }&.delete_prefix("area/")
 
   # Whether any item has an area (the list offers to group by it then)
   def areas?(items) = items.any? { area(it) }
@@ -130,10 +133,10 @@ module DsmUi
   # The board's column for an item: active when dsm derives it so (and it is not done), blocked
   # when it is ready but waits on an open item (dsm's derived blocked)
   def column(item)
-    return "active" if item["progress"] == "active" && %w[draft ready].include?(item["state"])
-    return "blocked" if item["state"] == "ready" && blocked?(item)
+    return "active" if field(item, :progress) == "active" && %w[draft ready].include?(item.state)
+    return "blocked" if item.state == "ready" && blocked?(item)
 
-    item["state"]
+    item.state
   end
 
   def board(items) = COLUMNS.keys.to_h { |col| [col, sort(items.select { column(it) == col })] }
@@ -141,12 +144,12 @@ module DsmUi
   # Waiting on the person: needs person, not done or dropped; the longest waiting first (the oldest
   # created: the item says no more of when its needs was set), then by priority
   def waiting(items)
-    items.select { it["needs"] == "person" && !CLOSED.include?(it["state"]) }
-         .sort_by { [date(it["created"]), it["priority"].nil? ? 9 : it["priority"].to_i] }
+    items.select { it.needs == "person" && !CLOSED.include?(it.state) }
+         .sort_by { [date(it.created), it.priority.nil? ? 9 : it.priority.to_i] }
   end
 
   # The branch name dsm derives progress from: the item's file name (<id>-<slug>)
-  def branch(item) = File.basename(item["path"].to_s, ".md").then { it.empty? ? item["id"].to_s : it }
+  def branch(item) = File.basename(item.path.to_s, ".md").then { it.empty? ? item.id.to_s : it }
 
   # An item's body as [heading, markdown] sections (## headings), the title line left out
   def sections(body)
@@ -159,22 +162,22 @@ module DsmUi
 
   # Tasks: "3 of 6", nil when the item has none
   def tasks(item)
-    total = item["tasks_total"].to_i
-    "#{item["tasks_done"].to_i} of #{total}" if total.positive?
+    total = item.tasks_total.to_i
+    "#{item.tasks_done.to_i} of #{total}" if total.positive?
   end
 
   # A unit's feature catalog (dsm features <unit> --json): its rows in build order, and how many
   # are done (✓ or their item done), scheduled (an item) and deferred
   def catalog_counts(rows)
-    { "features" => rows.size, "done" => rows.count { it["state"] == "done" },
-      "scheduled" => rows.count { it["item"] }, "deferred" => rows.count { it["state"] == "deferred" } }
+    { "features" => rows.size, "done" => rows.count { it.state == "done" },
+      "scheduled" => rows.count(&:item), "deferred" => rows.count { it.state == "deferred" } }
   end
 
   # A row's look: done and dropped rows are history, deferred ones put off; both are quieter
-  def quiet?(row) = %w[done dropped deferred].include?(row["state"])
+  def quiet?(row) = %w[done dropped deferred].include?(row.state)
 
   # Who wrote it: front matter's generated by (an agent), nil for a person
-  def agent(item) = item.dig("fields", "generated").to_s[/by:\s*([\w.-]+)/, 1]
+  def agent(item) = item.fields&.dig("generated").to_s[/by:\s*([\w.-]+)/, 1]
 end
 
 require_relative "sorting"

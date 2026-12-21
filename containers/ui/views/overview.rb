@@ -228,7 +228,7 @@ module Views
     def matrix
       kinds = Anfs::KINDS.values.select { it.sourced == true }
       by_source = kinds.to_h { |kind| [kind.key, @store.rows(kind.key).group_by(&kind.source)] }
-      sources = @store.rows("sources").to_h { [it["source"], it] }
+      sources = @store.rows("sources").to_h { [it.source, it] }
       aliases = sources.keys | by_source.values.flat_map(&:keys).compact.sort
 
       div(class: "scroll") do
@@ -251,7 +251,7 @@ module Views
         th(scope: "row", data: { sort_value: name }) do
           plain name
           whitespace
-          source ? render(Badge.new(source["status"])) : span(class: "muted") { "not a source" }
+          source ? render(Badge.new(source.status)) : span(class: "muted") { "not a source" }
         end
         kinds.each do |kind|
           rows = by_source.dig(kind.key, name)

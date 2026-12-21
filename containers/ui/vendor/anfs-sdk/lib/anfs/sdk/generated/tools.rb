@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.1) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.2) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 require_relative "tools/rpc"
@@ -15,7 +15,7 @@ require_relative "tools/dsm"
 module Anfs
   module SDK
     # The anfs release the schema was exported from
-    SCHEMA_VERSION = "0.51.0-dev.1"
+    SCHEMA_VERSION = "0.51.0-dev.2"
 
     # Each method's grant (read, write or terminal), as rpc.discover says
     GRANTS = {
@@ -41,6 +41,8 @@ module Anfs
       "anfs.path" => "read",
       "anfs.onboard" => "write",
       "anfs.callbacks" => "write",
+      "anfs.setup" => "write",
+      "anfs.shell.init" => "read",
       "anfs.log" => "write",
       "anfs.tool.new" => "write",
       "anfs.tool.check" => "write",
@@ -278,6 +280,88 @@ module Anfs
       "dsm.config.get" => "write",
       "dsm.config.set" => "write",
       "dsm.config.unset" => "write"
+    }.freeze
+
+    # Each method whose result the schema declares, by name: the result class its answer is made
+    # a list of (in an Array) or one of; the client types an answer by it
+    RESULTS = {
+      "anfs.version" => Tools::Anfs::VersionResult,
+      "anfs.detach" => Tools::Anfs::DetachResult,
+      "anfs.detached" => Tools::Anfs::DetachedResult,
+      "anfs.src.list" => [Tools::Anfs::Src::ListResult],
+      "anfs.src.show" => Tools::Anfs::Src::ShowResult,
+      "anfs.src.push" => [Tools::Anfs::Src::PushResult],
+      "anfs.list" => [Tools::Anfs::ListResult],
+      "anfs.show" => [Tools::Anfs::ShowResult],
+      "anfs.onboard" => [Tools::Anfs::OnboardResult],
+      "anfs.callbacks" => [Tools::Anfs::CallbacksResult],
+      "anfs.tool.check" => [Tools::Anfs::Tool::CheckResult],
+      "anfs.report.check" => [Tools::Anfs::Report::CheckResult],
+      "anfs.report.list" => [Tools::Anfs::Report::ListResult],
+      "anfs.interaction.list" => [Tools::Anfs::Interaction::ListResult],
+      "anfs.events.list" => [Tools::Anfs::Events::ListResult],
+      "anfs.config.list" => [Tools::Anfs::Config::ListResult],
+      "anfs.agents.list" => [Tools::Anfs::Agents::ListResult],
+      "anfs.agents.unhandled" => [Tools::Anfs::Agents::UnhandledResult],
+      "anfs.agents.rules" => [Tools::Anfs::Agents::RulesResult],
+      "anfs.agents.status" => Tools::Anfs::Agents::StatusResult,
+      "anfs.bus.status" => [Tools::Anfs::Bus::StatusResult],
+      "anfs.hooks.status" => [Tools::Anfs::Hooks::StatusResult],
+      "anfs.inbox.list" => [Tools::Anfs::Inbox::ListResult],
+      "anfs.work.list" => [Tools::Anfs::Work::ListResult],
+      "anfs.work.show" => Tools::Anfs::Work::ShowResult,
+      "ppm.list" => [Tools::Ppm::ListResult],
+      "ppm.software.list" => [Tools::Ppm::Software::ListResult],
+      "ppm.category.list" => [Tools::Ppm::Category::ListResult],
+      "ppm.show" => [Tools::Ppm::ShowResult],
+      "ppm.check" => [Tools::Ppm::CheckResult],
+      "ppm.config.list" => [Tools::Ppm::Config::ListResult],
+      "pcm.list" => [Tools::Pcm::ListResult],
+      "pcm.show" => Tools::Pcm::ShowResult,
+      "pcm.ps" => [Tools::Pcm::PsResult],
+      "pcm.snapshot.list" => [Tools::Pcm::Snapshot::ListResult],
+      "pcm.outdated" => [Tools::Pcm::OutdatedResult],
+      "pcm.config.list" => [Tools::Pcm::Config::ListResult],
+      "pmm.ps" => [Tools::Pmm::PsResult],
+      "pmm.list" => [Tools::Pmm::ListResult],
+      "pmm.show" => Tools::Pmm::ShowResult,
+      "pmm.snapshot.list" => [Tools::Pmm::Snapshot::ListResult],
+      "pmm.image.list" => [Tools::Pmm::Image::ListResult],
+      "pmm.network.list" => [Tools::Pmm::Network::ListResult],
+      "pmm.network.show" => Tools::Pmm::Network::ShowResult,
+      "pmm.config.list" => [Tools::Pmm::Config::ListResult],
+      "psm.list" => [Tools::Psm::ListResult],
+      "psm.show" => Tools::Psm::ShowResult,
+      "psm.agents.list" => [Tools::Psm::Agents::ListResult],
+      "wsm.list" => [Tools::Wsm::ListResult],
+      "wsm.show" => Tools::Wsm::ShowResult,
+      "wsm.repo.list" => [Tools::Wsm::Repo::ListResult],
+      "wsm.repo.push" => [Tools::Wsm::Repo::PushResult],
+      "wsm.repo.id" => [Tools::Wsm::Repo::IdResult],
+      "wsm.role.list" => [Tools::Wsm::Role::ListResult],
+      "wsm.role.show" => Tools::Wsm::Role::ShowResult,
+      "wsm.skill.list" => [Tools::Wsm::Skill::ListResult],
+      "wsm.skill.show" => Tools::Wsm::Skill::ShowResult,
+      "wsm.id" => [Tools::Wsm::IdResult],
+      "wsm.validate" => [Tools::Wsm::ValidateResult],
+      "wsm.events.list" => [Tools::Wsm::Events::ListResult],
+      "wsm.lease.list" => [Tools::Wsm::Lease::ListResult],
+      "wsm.config.list" => [Tools::Wsm::Config::ListResult],
+      "dsm.list" => [Tools::Dsm::ListResult],
+      "dsm.show" => Tools::Dsm::ShowResult,
+      "dsm.features" => [Tools::Dsm::FeaturesResult],
+      "dsm.docs" => [Tools::Dsm::DocsResult],
+      "dsm.decisions" => [Tools::Dsm::DecisionsResult],
+      "dsm.next" => [Tools::Dsm::NextResult],
+      "dsm.graph" => [Tools::Dsm::GraphResult],
+      "dsm.search" => [Tools::Dsm::SearchResult],
+      "dsm.units.list" => [Tools::Dsm::Units::ListResult],
+      "dsm.notice.list" => [Tools::Dsm::Notice::ListResult],
+      "dsm.lint" => [Tools::Dsm::LintResult],
+      "dsm.store.list" => [Tools::Dsm::Store::ListResult],
+      "dsm.store.show" => Tools::Dsm::Store::ShowResult,
+      "dsm.store.spaces" => [Tools::Dsm::Store::SpacesResult],
+      "dsm.config.list" => [Tools::Dsm::Config::ListResult]
     }.freeze
 
     module Tools

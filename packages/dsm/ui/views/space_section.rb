@@ -33,7 +33,7 @@ module Views
       private
 
       def repo = @facts.project.repo
-      def detail = @facts.detail&.ok? ? @facts.detail.rows.to_h : {}
+      def detail = @facts.detail&.ok? ? @facts.detail.rows : nil
 
       def unlisted
         p(class: "muted m-0") do
@@ -48,8 +48,8 @@ module Views
       def store
         term "Docs store"
         dd(class: "m-0 min-w-0 [overflow-wrap:anywhere]", data: { store: repo }) do
-          strong(class: "font-medium") { detail["prefix"] || @facts.project.name }
-          code(class: "ml-2 text-xs text-muted-foreground") { detail["id"] } if detail["id"]
+          strong(class: "font-medium") { detail&.prefix || @facts.project.name }
+          code(class: "ml-2 text-xs text-muted-foreground") { detail.id } if detail&.id
           span(class: "block text-xs text-muted-foreground") do
             plain "#{repo}, "
             whose
@@ -58,7 +58,7 @@ module Views
       end
 
       def register
-        reg = detail["register"].to_s
+        reg = detail&.register.to_s
         return if reg.empty?
 
         term "Register"
@@ -96,7 +96,7 @@ module Views
           ul(class: "dsm-in-force m-0 flex list-none flex-col gap-1 p-0") do
             list.first(NOTICES_SHOWN).each do |row|
               li(class: "min-w-0 truncate") do
-                a(href: paths.notice_path(row["id"], repo:), title: row["summary"]) { row["title"].to_s }
+                a(href: paths.notice_path(row.id, repo:), title: row.summary) { row.title.to_s }
               end
             end
             li(class: "text-xs text-muted-foreground") { "and #{list.size - NOTICES_SHOWN} more" } if

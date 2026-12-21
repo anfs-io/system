@@ -14,6 +14,9 @@ module Anfs
     COLUMN = "holder"
     SOURCE = %r{\A/anfs/spaces/([a-z0-9]{10})(/|\z)}
 
+    # A space's row as wsm list gives it (the SDK's), and the holder of its coordinator role beside
+    Row = SDK::Result.define(**SDK::Tools::Wsm::ListResult.specs, COLUMN.to_sym => nil)
+
     def initialize(store:)
       @store = store
       @mutex = Mutex.new
@@ -42,9 +45,7 @@ module Anfs
     # applied again over it. A lease list that failed keeps the last one.
     def listed(spaces, leases, since)
       @mutex.synchronize do
-        if leases&.ok?
-          @listed = leases.rows.select { it["role"] == ROLE }.to_h { [it["id"], [it["holder"], it["status"]]] }
-        end
+        @listed = leases.rows.select { it.role == ROLE }.to_h { [it.id, [it.holder, it.status]] } if leases&.ok?
         @events.reject! { |_, (_, at)| at < since }
       end
       spaces.ok? ? spaces.with(rows: spaces.rows.map { with_holder(it) }) : spaces
@@ -63,7 +64,7 @@ module Anfs
 
     private
 
-    def with_holder(row) = row.merge(COLUMN => holder(row["id"]))
+    def with_holder(row) = Row.from(row.to_h.merge(COLUMN.to_sym => holder(row.id)))
 
     def holder(id)
       holder, status = @mutex.synchronize { @events[id]&.first || @listed[id] }

@@ -23,9 +23,9 @@ module DsmUi
     def owed_everywhere(plugin)
       projects, = DsmUi.projects(plugin)
       pairs = results(plugin, projects).flat_map do |project, result|
-        result&.ok? ? Array(result.rows).select { it["owed"] }.map { [project, it] } : []
+        result&.ok? ? Array(result.rows).select(&:owed).map { [project, it] } : []
       end
-      pairs.uniq { |_, row| [row["asker"], row["id"]] }.sort_by { |_, row| row["published_at"].to_s }
+      pairs.uniq { |_, row| [row.asker, row.id] }.sort_by { |_, row| row.published_at.to_s }
     end
 
     def role_label(role) = ROLE_LABELS.fetch(role.to_s, "-")
@@ -51,11 +51,11 @@ module DsmUi
   # notice, the newest first; the facets: its state, who published it, the store's space's role on it.
   class NoticeFilters < Anfs::Facets
     COLUMNS = [
-      Anfs::Sort::Column.new(key: "title", label: "Notice", value: ->(row) { row["title"] }),
-      Anfs::Sort::Column.new(key: "publisher", label: "Published by", value: ->(row) { row["publisher"] }),
-      Anfs::Sort::Column.new(key: "role", label: "My role", value: ->(row) { row["role"] }),
-      Anfs::Sort::Column.new(key: "status", label: "Status", value: ->(row) { row["status"] }),
-      Anfs::Sort::Column.new(key: "published", label: "Published", type: "time", value: ->(row) { row["published_at"] })
+      Anfs::Sort::Column.new(key: "title", label: "Notice", value: lambda(&:title)),
+      Anfs::Sort::Column.new(key: "publisher", label: "Published by", value: lambda(&:publisher)),
+      Anfs::Sort::Column.new(key: "role", label: "My role", value: lambda(&:role)),
+      Anfs::Sort::Column.new(key: "status", label: "Status", value: lambda(&:status)),
+      Anfs::Sort::Column.new(key: "published", label: "Published", type: "time", value: lambda(&:published_at))
     ].freeze
 
     facet "state", "State", fixed: Notices::STATES
@@ -76,7 +76,7 @@ module DsmUi
 
     private
 
-    def text(row) = "#{row["id"]} #{row["title"]} #{row["summary"]} #{row["publisher"]}".downcase
+    def text(row) = "#{row.id} #{row.title} #{row.summary} #{row.publisher}".downcase
 
     def project_pairs(_changes) = repo ? [["repo", repo]] : []
   end

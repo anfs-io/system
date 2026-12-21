@@ -56,14 +56,14 @@ module Views
             span { "Unit" }
             code(class: "font-mono text-xs") { @unit }
             span { "·" }
-            span { @rows["state"].to_s }
+            span { @rows.state.to_s }
           end
           h1(class: "m-0 mt-1 text-xl font-semibold leading-snug text-balance") { @unit }
           p(class: "units-objective m-0 mt-1 max-w-3xl text-muted-foreground") { objective } if objective
         end
       end
 
-      def objective = @rows.dig("fields", "objective") || @rows["title"]
+      def objective = @rows.fields&.dig("objective") || @rows.title
 
       def items
         section(class: "items-section units-items") do
@@ -92,7 +92,7 @@ module Views
 
       # Its file's text: the sections dsm does not show otherwise (its generated item list left out)
       def about
-        sections = DsmUi.sections(@rows["body"]).reject { %w[Items Features].include?(it.first) }
+        sections = DsmUi.sections(@rows.body).reject { %w[Items Features].include?(it.first) }
         return if sections.empty?
 
         section(class: "items-section units-about") do
@@ -107,8 +107,8 @@ module Views
       def properties
         dl(class: "items-facts m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm") do
           dt(class: "text-muted-foreground") { "State" }
-          dd(class: "m-0") { @rows["state"].to_s }
-          (@rows["fields"] || {}).except("objective").each do |key, value|
+          dd(class: "m-0") { @rows.state.to_s }
+          (@rows.fields || {}).except("objective").each do |key, value|
             dt(class: "text-muted-foreground") { key.tr("_", " ").capitalize }
             dd(class: "m-0 min-w-0 [overflow-wrap:anywhere]") { value.to_s }
           end

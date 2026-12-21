@@ -138,12 +138,12 @@ module Views
 
     def row(skill)
       status = Anfs::SkillFilters.status(skill)
-      tr(class: "skill-row #{ROW}", data: { skill: skill["skill"] }) do
+      tr(class: "skill-row #{ROW}", data: { skill: skill.skill }) do
         td(class: "#{CELL} min-w-0 max-sm:order-1 max-sm:basis-full") { name(skill) }
         td(class: "#{CELL} truncate text-xs max-sm:order-3") do
           filter_link("source", Anfs::SkillFilters.source(skill))
         end
-        td(class: "#{CELL} text-xs max-sm:order-4") { filter_link("how", skill["how"]) }
+        td(class: "#{CELL} text-xs max-sm:order-4") { filter_link("how", skill.how) }
         td(class: "#{CELL} truncate text-xs max-sm:order-5") { claims(skill) }
         td(class: "#{CELL} max-sm:order-2") { filter_link("status", status) { render Badge.new(status) } }
         td(class: "#{CELL} text-right max-sm:order-6 max-sm:ml-auto") { action(skill) } if @jobs
@@ -153,12 +153,12 @@ module Views
     # The name, the row's link to the skill's page (the whole row), its address under it; why the
     # last attempt on it failed
     def name(skill)
-      href = context[:app]&.skill_path(skill["skill"], back:) || "#{Skills::PATH}/#{skill["skill"]}"
-      a(href:, data: { turbo_frame: "_top" }, title: skill["skill"],
+      href = context[:app]&.skill_path(skill.skill, back:) || "#{Skills::PATH}/#{skill.skill}"
+      a(href:, data: { turbo_frame: "_top" }, title: skill.skill,
         class: "block min-w-0 truncate font-medium hover:no-underline after:absolute after:inset-0") do
-        skill["name"] || skill["skill"]
+        skill.name || skill.skill
       end
-      span(class: "block truncate text-xs text-muted-foreground") { skill["skill"] }
+      span(class: "block truncate text-xs text-muted-foreground") { skill.skill }
       render RowAction::Reason.new(job: @jobs[subject(skill)]) if @jobs && subject(skill)
     end
 
@@ -221,7 +221,7 @@ module Views
 
     def initialize(trail:, skill: nil, error: nil, command: "psm show", action: nil)
       @trail = trail
-      @skill = skill.to_h
+      @skill = skill
       @error = error
       @command = command
       @action = action
@@ -232,7 +232,7 @@ module Views
         render Crumbs.new(trail: @trail)
         next render(SkillFailure.new(result: @error, command: @command)) if @error
 
-        front, body = self.class.split(@skill["skill_md"])
+        front, body = self.class.split(@skill.skill_md)
         heading(front)
         div(class: "skill-body mt-4 grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]") do
           aside(class: "skill-properties min-w-0 lg:order-2", aria_label: "Properties") { properties(front) }
@@ -259,11 +259,11 @@ module Views
     def heading(front)
       header(class: "page-head skill-head block") do
         div(class: "flex flex-wrap items-center gap-3") do
-          h1(class: "m-0 text-xl font-semibold") { @skill["name"] || front["name"] || @skill["skill"] }
-          render Badge.new(@skill["status"].to_s) if @skill["status"]
+          h1(class: "m-0 text-xl font-semibold") { @skill.name || front["name"] || @skill.skill }
+          render Badge.new(@skill.status.to_s) if @skill.status
           render @action if @action
         end
-        code(class: "mt-1 block text-xs text-muted-foreground [overflow-wrap:anywhere]") { @skill["skill"] }
+        code(class: "mt-1 block text-xs text-muted-foreground [overflow-wrap:anywhere]") { @skill.skill }
         description = front["description"].to_s
         p(class: "skill-description m-0 mt-2 max-w-3xl text-sm text-balance") { description } unless description.empty?
       end
@@ -278,10 +278,10 @@ module Views
     def properties(front)
       dl(class: "skill-facts m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm") do
         record
-        list("Asked for by", @skill["by"])
-        list("Asked as", Array(@skill["asked"]) - [@skill["skill"]])
-        fact("Commit") { code(class: "text-xs") { @skill["ref"].to_s } } if @skill["ref"]
-        fact("Directory") { path(@skill["path"]) } if @skill["path"]
+        list("Asked for by", field(:by))
+        list("Asked as", Array(field(:asked)) - [@skill.skill])
+        fact("Commit") { code(class: "text-xs") { field(:ref).to_s } } if field(:ref)
+        fact("Directory") { path(@skill.path) } if @skill.path
         links
         front.except("name", "description").each { |key, value| fact(key) { plain frontmatter(value) } }
       end
@@ -289,11 +289,15 @@ module Views
 
     # Where it is from, and how it is installed
     def record
-      fact("Space") { plain @skill["space"].to_s } if @skill["space"]
-      fact("Source") { plain Anfs::SkillFilters.source(@skill).to_s } if @skill["how"] && !@skill["space"]
-      fact("Repository") { plain @skill["repo"].to_s } if @skill["repo"]
-      fact("Installed by") { plain @skill["how"].to_s } if @skill["how"]
+      fact("Space") { plain field(:space).to_s } if field(:space)
+      fact("Source") { plain Anfs::SkillFilters.source(@skill).to_s } if @skill.how && !field(:space)
+      fact("Repository") { plain field(:repo).to_s } if field(:repo)
+      fact("Installed by") { plain @skill.how.to_s } if @skill.how
     end
+
+    # A field of the skill the page has: psm show's and wsm skill show's differ (a space's skill has
+    # its space and repo, a machine's its asked, by and ref)
+    def field(name) = @skill.respond_to?(name) ? @skill.public_send(name) : nil
 
     def fact(term, &)
       dt(class: FACT) { term }
@@ -307,15 +311,15 @@ module Views
 
     # Each place it is linked, and the link's state (ok quietly; anything else in its tone)
     def links
-      places = Array(@skill["links"])
+      places = Array(@skill.links)
       return if places.empty?
 
       fact("Linked in") do
         ul(class: "skill-links m-0 flex list-none flex-col gap-1 p-0") do
           places.each do |place|
             li(class: "flex min-w-0 flex-wrap items-center gap-x-2") do
-              path(place["path"])
-              render Badge.new(place["state"].to_s, tone: place["state"] == "ok" ? :good : :warn)
+              path(place.path)
+              render Badge.new(place.state.to_s, tone: place.state == "ok" ? :good : :warn)
             end
           end
         end

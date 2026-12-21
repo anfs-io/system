@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.1) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.2) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -14,6 +14,41 @@ module Anfs
         def agents
           @agents ||= Agents.new(@client)
         end
+
+        # The result of psm.list: a row with the fields asked (Array<String>), by (String, nil), how (String,
+        # nil), name (String, nil), path (String, nil), ref (String, nil), skill (String, nil), status
+        # (String, nil).
+        ListResult = ::Anfs::SDK::Result.define(
+          asked: :array,
+          by: nil,
+          how: nil,
+          name: nil,
+          path: nil,
+          ref: nil,
+          skill: nil,
+          status: nil
+        )
+
+        # The result of psm.show: the object with the fields asked (Array<String>), by (Array<String>), how
+        # (String, nil), links (Array<Hash>), name (String, nil), path (String, nil), ref (String, nil), skill
+        # (String, nil), skill_md (String, nil), status (String, nil).
+        #
+        # ShowResult::LinksItem: path (String, nil), state (String, nil).
+        ShowResult = ::Anfs::SDK::Result.define(
+          asked: :array,
+          by: :array,
+          how: nil,
+          links: ::Anfs::SDK::Result.many(
+            path: nil,
+            state: nil
+          ),
+          name: nil,
+          path: nil,
+          ref: nil,
+          skill: nil,
+          skill_md: nil,
+          status: nil
+        )
 
         # Install skills at the user scope, and record who asked
         #
@@ -66,7 +101,7 @@ module Anfs
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
         #   argument [pattern...])
-        # @return [Array<Hash>] rows (or objects) with asked, by, how, name, path, ref, skill, status
+        # @return [Array<ListResult>] a row each: the fields are ListResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def list(
@@ -115,7 +150,7 @@ module Anfs
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param skill [String, Numeric] (required; the argument skill)
-        # @return [Hash] with asked, by, how, links, name, path, ref, skill, skill_md, status
+        # @return [ShowResult] a frozen Data: the fields are ShowResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def show(
@@ -242,6 +277,11 @@ module Anfs
 
         # psm agents: 2 methods
         class Agents < ::Anfs::SDK::Tool
+          # The result of psm.agents.list: a row with the fields agent (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            agent: nil
+          )
+
           # Agent ids detected from installed ppm packages
           #
           # Method psm.agents.list (psm agents list; aliases: ls). Grant: read. Package: core/psm.
@@ -253,7 +293,7 @@ module Anfs
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<Hash>] rows (or objects) with agent
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(

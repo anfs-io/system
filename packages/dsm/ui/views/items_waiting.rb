@@ -23,7 +23,7 @@ module Views
         waiting = @results.flat_map do |project, result|
           result&.ok? ? DsmUi.waiting(Array(result.rows)).map { [project, it] } : []
         end
-        @waiting = waiting.sort_by { |_, item| DsmUi.date(item["created"]) }
+        @waiting = waiting.sort_by { |_, item| DsmUi.date(item.created) }
         @at = @at.clamp(0, [@waiting.size - 1, 0].max)
         @back = @at.zero? ? "/items/waiting" : "/items/waiting?at=#{@at}" # an item's way back here
         section(class: "items-waiting-list max-w-3xl", aria_label: "Items waiting on you") do
@@ -58,19 +58,19 @@ module Views
                                        "#{"max-sm:hidden" unless index == @at}",
                                 data: row_data(item, repo:)) do
           p(class: "m-0 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground") do
-            span(class: "font-mono") { item["id"] }
+            span(class: "font-mono") { item.id }
             span { "·" }
-            span { item["unit"].to_s }
+            span { item.unit.to_s }
             if @multi
               span { "·" }
               span { project.label }
             end
-            span(class: "ml-auto tabular-nums", title: "created #{item["created"]}") do
-              DsmUi.age(item["created"]).then { it == "today" ? "today" : "#{it} ago" }
+            span(class: "ml-auto tabular-nums", title: "created #{item.created}") do
+              DsmUi.age(item.created).then { it == "today" ? "today" : "#{it} ago" }
             end
           end
-          a(href: item_href(item["id"], repo), class: "mt-1 block text-base font-semibold leading-snug") do
-            item["title"]
+          a(href: item_href(item.id, repo), class: "mt-1 block text-base font-semibold leading-snug") do
+            item.title
           end
           div(class: "mt-2 rounded-r-md border-l-4 border-warning bg-muted px-3 py-2") do
             render Views::Markdown.new(DsmUi.ask(item))
@@ -97,7 +97,7 @@ module Views
           table(class: "items-inbox") do
             rows.each do |row|
               tr do
-                %w[id step space what age status].each { |key| td { plain row[key].to_s } }
+                %w[id step space what age status].each { |key| td { plain row.public_send(key).to_s } }
               end
             end
           end

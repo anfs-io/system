@@ -7,8 +7,8 @@ class ResourcesTest < UiTest
 
   def setup
     @store = Anfs::Store.new
-    @store.put("sources", Anfs::Result.new(rows: [{ "source" => "core", "url" => "git@github.com:acme/system",
-                                                    "branch" => "main" }], error: nil, exit_code: 0))
+    @store.put("sources", rows_result("sources", [{ "source" => "core", "url" => "git@github.com:acme/system",
+                                                    "branch" => "main" }]))
     @resources = Anfs::Resources.new(dir: DIR, store: @store)
   end
 

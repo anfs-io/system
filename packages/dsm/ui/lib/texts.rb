@@ -9,7 +9,7 @@ module DsmUi
   module_function
 
   # The ask, its marker taken off: the whole needs paragraph (dsm list.s needs_line)
-  def ask(item) = item["needs_line"].to_s.sub(NEEDS, "")
+  def ask(item) = item.needs_line.to_s.sub(NEEDS, "")
 
   # How long ago a date was, in words: today, 1 day, 3 days, 2 weeks, 5 months
   def age(value, today: Date.today)
@@ -25,7 +25,7 @@ module DsmUi
 
   # Done (or dropped) in the last week: closed within 7 days
   def recent?(item, today: Date.today)
-    (today - Date.iso8601(item["closed"].to_s)).to_i <= 7
+    (today - Date.iso8601(item.closed.to_s)).to_i <= 7
   rescue Date::Error
     false
   end

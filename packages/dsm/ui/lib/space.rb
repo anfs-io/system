@@ -12,14 +12,14 @@ module DsmUi
     # inherited from), the store (a Project, nil when dsm does not list it), its detail (store
     # show), the open items and the notices in force (Anfs::Results, nil unread)
     Facts = Data.define(:space, :docs, :project, :detail, :list, :notices) do
-      def open_items = Array(list&.rows).reject { CLOSED.include?(it["state"]) }
-      def in_force = notices&.ok? ? Array(notices.rows).select { it["in_force"] } : []
+      def open_items = Array(list&.rows).reject { CLOSED.include?(it.state) }
+      def in_force = notices&.ok? ? Array(notices.rows).select(&:in_force) : []
     end
 
     module_function
 
     def facts(plugin, space)
-      id = space["space"].to_s
+      id = space.space.to_s
       detail = plugin.read { it.dsm.store.show(space: id) }
       return unless (docs = docs_of(detail, id))
 
@@ -33,11 +33,11 @@ module DsmUi
     def docs_of(detail, id)
       return unless detail.ok?
 
-      row = detail.rows.to_h
-      repo = row.dig("source", "id").to_s
+      row = detail.rows
+      repo = row.source&.id.to_s
       return if repo.empty?
 
-      { "repository" => repo, "from" => row["space"] == id ? "own" : row["space"].to_s }
+      { "repository" => repo, "from" => row.space == id ? "own" : row.space.to_s }
     end
 
     # The store's list, and the notices in force for the space

@@ -137,7 +137,7 @@ module Views
 
     def row(space)
       status = Anfs::SpaceFilters.status(space)
-      tr(class: "space-row #{ROW}", data: { space: space["space"] }) do
+      tr(class: "space-row #{ROW}", data: { space: space.space }) do
         td(class: "#{CELL} min-w-0 max-sm:order-1 max-sm:basis-full") { name(space) }
         td(class: "#{CELL} truncate text-xs max-sm:order-3") do
           filter_link("source", Anfs::SpaceFilters.source(space))
@@ -152,23 +152,23 @@ module Views
     # The id, the row's link to the space's page (the whole row), its directory under it; why the
     # last attempt on it failed
     def name(space)
-      href = context[:app]&.space_path(space["space"], back:) || "#{Spaces::PATH}/#{space["space"]}"
-      a(href:, data: { turbo_frame: "_top" }, title: space["space"],
-        class: "block min-w-0 truncate font-medium hover:no-underline after:absolute after:inset-0") { space["space"] }
-      dir = space["dir"].to_s
+      href = context[:app]&.space_path(space.space, back:) || "#{Spaces::PATH}/#{space.space}"
+      a(href:, data: { turbo_frame: "_top" }, title: space.space,
+        class: "block min-w-0 truncate font-medium hover:no-underline after:absolute after:inset-0") { space.space }
+      dir = space.dir.to_s
       span(class: "block truncate text-xs text-muted-foreground") { SpacePage.home(dir) } unless dir.empty?
       render RowAction::Reason.new(job: @jobs[subject(space)]) if @jobs && subject(space)
     end
 
     def coordinator(space)
-      holder = space["holder"].to_s
+      holder = space.holder.to_s
       return span(class: "muted") { "–" } if holder.empty?
 
       span(title: holder) { holder }
     end
 
     def note(space)
-      text = space["note"].to_s
+      text = space.note.to_s
       return span(class: "muted") { "–" } if text.empty?
 
       span(class: "[overflow-wrap:anywhere]") { text }

@@ -12,10 +12,10 @@ module Anfs
   # filtered view is a link.
   #
   #   class SkillFilters < Anfs::Facets
-  #     facet "status", "Status"                          # row["status"]; a value must be one the rows have
-  #     facet "by", "By", value: ->(row) { row["by"] }, order: :count
+  #     facet "status", "Status"                          # row.status; a value must be one the rows have
+  #     facet "by", "By", value: ->(row) { row.by }, order: :count
   #     sorts SKILL_COLUMNS, default: %w[skill asc]       # Anfs::Sort over them (?sort=, ?dir=)
-  #     def text(row) = "#{row["skill"]} #{row["how"]}".downcase # what q's words are looked for in
+  #     def text(row) = "#{row.skill} #{row.how}".downcase # what q's words are looked for in
   #   end
   #
   #   filters = SkillFilters.parse(request.query_string, rows)
@@ -51,7 +51,7 @@ module Anfs
       # The declared facets, a subclass's after its parent's
       def facets = @facets ||= superclass.respond_to?(:facets) ? superclass.facets.dup : []
 
-      def facet(key, label, value: ->(row) { row[key] }, fixed: nil, order: :name, open: false) # rubocop:disable Metrics/ParameterLists
+      def facet(key, label, value: ->(row) { row.public_send(key) }, fixed: nil, order: :name, open: false) # rubocop:disable Metrics/ParameterLists
         raise ArgumentError, "facet order #{order}" unless ORDERS.include?(order)
 
         facets << Facet.new(key:, label:, value:, fixed:, order:, open:)

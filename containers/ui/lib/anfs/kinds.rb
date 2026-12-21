@@ -80,14 +80,14 @@ module Anfs
     # Where a command's page (/commands/<id>) links back to
     def back = ["/#{key}", "Back to #{label.downcase}"]
 
-    def status = ->(row) { row["status"] || (unset.respond_to?(:call) ? unset[row] : unset) }
+    def status = ->(row) { row.status || (unset.respond_to?(:call) ? unset[row] : unset) }
 
     # status => what it means, healthiest first.
     def meanings = statuses.values.reduce({}, :merge)
 
     def source
       lambda do |row|
-        value = row[id].to_s
+        value = row.public_send(id).to_s
         next value if sourced == :self
         next value.split("/", 2).first if sourced == :first && !value.empty?
 
@@ -114,14 +114,14 @@ module Anfs
 
   # Commits not on its upstream (dirty or not): its push. A branch with no upstream is not
   # unpushed, so it is never offered: its status says to set one in a terminal.
-  unpushed = ->(row) { row["status"].to_s.split(", ").include?("unpushed") }
+  unpushed = ->(row) { row.status.to_s.split(", ").include?("unpushed") }
 
   # Up or down by resource, for a row whose status says which. Nothing for a definition shadowed
   # by another source: it is listed and nothing else.
   toggle = lambda do |id|
     lambda do |row|
-      status = row["status"].to_s
-      [status.start_with?("running") ? "down" : "up", row[id]] unless status.include?("shadowed")
+      status = row.status.to_s
+      [status.start_with?("running") ? "down" : "up", row.public_send(id)] unless status.include?("shadowed")
     end
   end
 
@@ -134,7 +134,7 @@ module Anfs
              sourced: :self,
              columns: { "Source" => "source", "List" => "list", "Provides" => "provides", "URL" => "url" },
              # Commits not on its upstream: `anfs src push` (a plain git push; uncommitted changes stay).
-             action: ->(row) { ["push", row["source"]] if unpushed[row] },
+             action: ->(row) { ["push", row.source] if unpushed[row] },
              statuses: clone["Push sends them (git push, never forced)."].merge(
                bad: { "missing" => "In your source lists, not cloned or linked yet: anfs src update <source>." },
                mute: { "local" => "A local directory that is not a git clone: nothing to commit or push." }
@@ -153,7 +153,7 @@ module Anfs
              unset: "available",
              columns: { "Package" => "package", "Categories" => "categories", "Version" => "version" },
              grouped: true, tags: { "categories" => "category" }, tip: "description",
-             action: ->(row) { [row["status"] ? "remove" : "install", row["package"]] },
+             action: ->(row) { [row.status ? "remove" : "install", row.package] },
              statuses: {
                good: { "installed" => "Installed, at the source's version." },
                warn: { "outdated" => "Installed, and its source has a newer version: ppm install <package> " \
@@ -188,7 +188,7 @@ module Anfs
              columns: { "Image" => "image", "Arch" => "arch", "Backend" => "backend", "Built" => "built" },
              # A plain name's definition is gone: nothing to build it from.
              action: lambda { |row|
-               ["build", row["image"]] if %w[unbuilt stale].include?(row["status"]) && row["image"].include?("/")
+               ["build", row.image] if %w[unbuilt stale].include?(row.status) && row.image.include?("/")
              },
              statuses: {
                good: { "built" => "Built from this definition, and nothing it is built from has changed since." },
@@ -227,11 +227,11 @@ module Anfs
              subjects: { "install" => :spec, "remove" => :space },
              unset: "not installed", sourced: :first,
              columns: { "Space" => "space", "Directory" => "dir", "Coordinator" => "holder", "Note" => "note" },
-             action: ->(row) { [row["dir"] ? "remove" : "install", row["space"]] },
+             action: ->(row) { [row.dir ? "remove" : "install", row.space] },
              # wsm install puts right what Note says it can (SPACE_FIXES); in the way needs -f, by hand
              fix: lambda { |row|
-               ["install", row["space"], "Reinstall"] if row["dir"] && row["status"] == "partial" &&
-                                                         row["note"].to_s.split(", ").any? { SPACE_FIXES.match?(it) }
+               ["install", row.space, "Reinstall"] if row.dir && row.status == "partial" &&
+                                                         row.note.to_s.split(", ").any? { SPACE_FIXES.match?(it) }
              },
              statuses: {
                good: { "ok" => "Installed, every link and file in place." },
@@ -269,9 +269,9 @@ module Anfs
              sourced: :first,
              columns: { "Repository" => "repository", "URL" => "url" },
              action: lambda { |row|
-               next ["install", row["repository"]] if row["status"] == "missing"
+               next ["install", row.repository] if row.status == "missing"
 
-               ["push", row["repository"]] if unpushed[row]
+               ["push", row.repository] if unpushed[row]
              },
              statuses: clone["Push sends them (git push, never forced)."].merge(
                bad: {
@@ -286,7 +286,7 @@ module Anfs
              subjects: { "install" => :address },
              columns: { "Skill" => "skill", "How" => "how", "By" => "by" },
              # psm install puts one recorded skill back: its link, or npx's add for every agent.
-             action: ->(row) { ["install", row["skill"]] if %w[partial missing replaced].include?(row["status"]) },
+             action: ->(row) { ["install", row.skill] if %w[partial missing replaced].include?(row.status) },
              statuses: {
                good: { "ok" => "Installed: linked (a source's skill) or added by npx for every agent." },
                warn: {

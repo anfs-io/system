@@ -32,7 +32,7 @@ module Views
       def source_link(ref, text = ref) = a(href: source_href(ref)) { text }
 
       def doc_link(row)
-        a(href: paths.doc_path(row["path"]), class: "font-medium") { row["title"] || row["path"] }
+        a(href: paths.doc_path(row.path), class: "font-medium") { row.title || row.path }
       end
     end
 
@@ -169,26 +169,26 @@ module Views
       def row(doc)
         tr(class: "docs-row relative border-b border-border text-sm hover:bg-accent max-sm:flex max-sm:flex-wrap " \
                   "max-sm:gap-x-3 max-sm:px-3 max-sm:py-2",
-           data: { keys_row: "", href: paths.doc_path(doc["path"]) }) do
+           data: { keys_row: "", href: paths.doc_path(doc.path) }) do
           td(class: "#{CELL} max-sm:order-last max-sm:block max-sm:w-full") do
-            a(href: paths.doc_path(doc["path"]), title: doc["path"],
+            a(href: paths.doc_path(doc.path), title: doc.path,
               class: "block truncate font-medium hover:no-underline after:absolute after:inset-0") do
-              doc["title"] || doc["path"]
+              doc.title || doc.path
             end
             div(class: "docs-description line-clamp-2 text-xs text-muted-foreground") do
-              plain doc["description"] || attachment(doc)
+              plain doc.description || attachment(doc)
             end
           end
-          td(class: "#{CELL} text-xs") { doc["type"].to_s }
-          td(class: "#{CELL} text-xs text-muted-foreground tabular-nums") { doc["date"].to_s }
-          td(class: CELL) { status(doc["status"]) }
-          td(class: "#{CELL} truncate text-xs text-muted-foreground max-md:hidden") { doc["unit"].to_s }
+          td(class: "#{CELL} text-xs") { doc.type.to_s }
+          td(class: "#{CELL} text-xs text-muted-foreground tabular-nums") { doc.date.to_s }
+          td(class: CELL) { status(doc.status) }
+          td(class: "#{CELL} truncate text-xs text-muted-foreground max-md:hidden") { doc.unit.to_s }
         end
       end
 
       # No description yet: what it belongs to, else its path
       def attachment(doc)
-        doc["attached_to"] ? "#{doc["type"]} of #{doc["attached_to"]}" : doc["path"]
+        doc.attached_to ? "#{doc.type} of #{doc.attached_to}" : doc.path
       end
     end
 
@@ -230,25 +230,25 @@ module Views
       private
 
       def row(decision)
-        href = source_href(decision["ref"])
+        href = source_href(decision.ref)
         tr(class: "decision-row relative border-b border-border text-sm hover:bg-accent max-sm:flex max-sm:flex-wrap " \
                   "max-sm:gap-x-3 max-sm:px-3 max-sm:py-2",
-           data: { keys_row: "", href:, kind: decision["kind"] }) do
-          td(class: "#{CELL} text-xs text-muted-foreground tabular-nums") { decision["date"].to_s }
+           data: { keys_row: "", href:, kind: decision.kind }) do
+          td(class: "#{CELL} text-xs text-muted-foreground tabular-nums") { decision.date.to_s }
           td(class: "#{CELL} truncate font-mono text-xs") { label(decision) }
-          td(class: CELL) { status(decision["status"]) }
-          td(class: "#{CELL} truncate text-xs text-muted-foreground max-md:hidden") { decision["unit"].to_s }
+          td(class: CELL) { status(decision.status) }
+          td(class: "#{CELL} truncate text-xs text-muted-foreground max-md:hidden") { decision.unit.to_s }
           td(class: "#{CELL} max-sm:block max-sm:w-full") do
-            a(href:, class: "block font-medium hover:no-underline after:absolute after:inset-0") { decision["title"] }
+            a(href:, class: "block font-medium hover:no-underline after:absolute after:inset-0") { decision.title }
             superseded(decision)
           end
         end
       end
 
-      def label(decision) = decision["kind"] == "unit" ? "#{decision["unit"]} #{decision["id"]}" : "ADR"
+      def label(decision) = decision.kind == "unit" ? "#{decision.unit} #{decision.id}" : "ADR"
 
       def superseded(decision)
-        by = Array(decision["superseded_by"])
+        by = Array(decision.superseded_by)
         div(class: "text-xs text-muted-foreground") { "superseded by #{by.join(", ")}" } unless by.empty?
       end
     end
@@ -281,18 +281,18 @@ module Views
 
       private
 
-      def title = @result&.ok? ? (@result.rows["title"] || @path) : @path
+      def title = @result&.ok? ? (@result.rows.title || @path) : @path
 
       def heading
         header do
           p(class: "m-0 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground") do
-            span(class: "font-medium text-foreground") { @doc["type"].to_s }
-            status(@doc["status"])
-            span(class: "tabular-nums") { @doc["date"] } if @doc["date"]
-            code(class: "font-mono text-xs") { @doc["id"] }
+            span(class: "font-medium text-foreground") { @doc.type.to_s }
+            status(@doc.status)
+            span(class: "tabular-nums") { @doc.date } if @doc.date
+            code(class: "font-mono text-xs") { @doc.id }
           end
           h1(class: "m-0 mt-1 text-xl font-semibold leading-snug text-balance") { title }
-          p(class: "docs-lead m-0 mt-1 text-muted-foreground") { @doc["description"] } if @doc["description"]
+          p(class: "docs-lead m-0 mt-1 text-muted-foreground") { @doc.description } if @doc.description
           superseded
           details(class: "items-properties-fold mt-2 lg:hidden") do
             summary(class: "inline-flex min-h-11 cursor-pointer items-center text-sm text-primary") { "Relations" }
@@ -302,7 +302,7 @@ module Views
       end
 
       def superseded
-        by = Array(@doc["superseded_by"])
+        by = Array(@doc.superseded_by)
         return if by.empty?
 
         div(class: "mt-3 rounded-r-md border-l-4 border-warning bg-muted px-4 py-2 text-sm") do
@@ -312,30 +312,30 @@ module Views
       end
 
       # Its text, the title line left out (shown above)
-      def body = @doc["body"].to_s.sub(/\A\s*# [^\n]*\n/, "")
+      def body = @doc.body.to_s.sub(/\A\s*# [^\n]*\n/, "")
 
       def relations
         dl(class: "items-facts m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm") do
-          fact("Unit") { unit_link(@doc["unit"]) } if @doc["unit"]
-          fact("Attached to") { a(href: attached_href) { @doc["attached_to"] } } if @doc["attached_to"]
-          fact("Updated") { plain @doc["updated"].to_s } if @doc["updated"]
-          fact("Decided by") { plain @doc["decision_makers"].to_s } if @doc["decision_makers"]
-          fact("Written by") { plain @doc["generated"].to_s } if @doc["generated"]
-          fact("Verified") { plain @doc["verified"].to_s } if @doc["verified"]
-          fact("Tags") { plain Array(@doc["tags"]).join(", ") } if Array(@doc["tags"]).any?
-          refs("Items", Array(@doc["items"]).map { paths.item_path(it) }, Array(@doc["items"]))
-          sources("Decisions", @doc["decisions"])
-          sources("Justifies", @doc["justifies"])
-          sources("Supersedes", @doc["supersedes"])
-          sources("Superseded by", @doc["superseded_by"])
-          sources("Linked from", @doc["linked_from"])
-          sources("Links to", @doc["links_to"])
+          fact("Unit") { unit_link(@doc.unit) } if @doc.unit
+          fact("Attached to") { a(href: attached_href) { @doc.attached_to } } if @doc.attached_to
+          fact("Updated") { plain @doc.updated.to_s } if @doc.updated
+          fact("Decided by") { plain @doc.decision_makers.to_s } if @doc.decision_makers
+          fact("Written by") { plain @doc.generated.to_s } if @doc.generated
+          fact("Verified") { plain @doc.verified.to_s } if @doc.verified
+          fact("Tags") { plain Array(@doc.tags).join(", ") } if Array(@doc.tags).any?
+          refs("Items", Array(@doc.items).map { paths.item_path(it) }, Array(@doc.items))
+          sources("Decisions", @doc.decisions)
+          sources("Justifies", @doc.justifies)
+          sources("Supersedes", @doc.supersedes)
+          sources("Superseded by", @doc.superseded_by)
+          sources("Linked from", @doc.linked_from)
+          sources("Links to", @doc.links_to)
         end
       end
 
       # The record it is attached to: an item's id, a unit's name
       def attached_href
-        id = @doc["attached_to"]
+        id = @doc.attached_to
         DsmUi::ID.match?(id) ? paths.item_path(id) : paths.unit_path(id)
       end
 
@@ -390,24 +390,24 @@ module Views
       private
 
       def entry(doc)
-        li(class: "docs-entry text-sm", data: { type: doc["type"], relation: doc["relation"] }) do
+        li(class: "docs-entry text-sm", data: { type: doc.type, relation: doc.relation }) do
           div(class: "flex flex-wrap items-baseline gap-x-2") do
-            span(class: "text-xs font-medium text-muted-foreground") { doc["type"].to_s }
+            span(class: "text-xs font-medium text-muted-foreground") { doc.type.to_s }
             doc_link(doc)
-            status(doc["status"])
-            span(class: "text-xs text-muted-foreground tabular-nums") { doc["date"].to_s } if doc["date"]
+            status(doc.status)
+            span(class: "text-xs text-muted-foreground tabular-nums") { doc.date.to_s } if doc.date
             note(doc)
           end
-          div(class: "text-xs text-muted-foreground") { doc["description"] } if doc["description"]
+          div(class: "text-xs text-muted-foreground") { doc.description } if doc.description
         end
       end
 
       # How it relates, when it is not simply this one's attachment
       def note(doc)
-        return if doc["relation"] == "attached"
+        return if doc.relation == "attached"
 
-        text = DsmUi::RELATIONS.fetch(doc["relation"], doc["relation"].to_s)
-        text = "#{text} (#{doc["attached_to"]})" if doc["relation"] == "item" && doc["attached_to"]
+        text = DsmUi::RELATIONS.fetch(doc.relation, doc.relation.to_s)
+        text = "#{text} (#{doc.attached_to})" if doc.relation == "item" && doc.attached_to
         span(class: "text-xs text-muted-foreground") { text }
       end
     end

@@ -1,24 +1,16 @@
-# anfs SDKs
+# anfs-sdk (Ruby)
 
-Clients of anfs's toolkit API (`anfs rpc`: JSON-RPC 2.0, a request per line), so a program
-uses anfs's tools as methods rather than the wire. One schema, exported from anfs itself
-(`rpc.discover`, an OpenRPC document); one generator; a hand-written runtime per language.
+The Ruby client of anfs's toolkit API; what the SDKs are, the schema, the stability policy:
+[the repo's README](https://github.com/anfs-io/sdk/blob/main/README.md).
 
-| Directory | What |
-| --- | --- |
-| `schema/anfs.openrpc.json` | the API's methods as the installed anfs serves them (`bin/export-schema`) |
-| `generator/` | the generator and its ERB templates, one directory per language (`bin/generate`) |
-| `ruby/` | the gem `anfs-sdk` |
-
-Python and TypeScript come later, from the same schema and generator.
-
-## Ruby
+## Use
 
 ```ruby
 require "anfs/sdk"
 
 anfs = Anfs.client                      # ANFS_RPC_URL/ANFS_RPC_TOKEN, else a pipe to `anfs rpc --grant read`
-anfs.dsm.list(state: "draft")           # => [{"id" => "...", "state" => "draft", ...}, ...]
+anfs.dsm.list(state: "draft")           # => [#<data Dsm::ListResult id="...", state="draft", ...>, ...]
+anfs.dsm.show(ref: "anfs-x").title      # a result is typed: its fields are the schema's
 anfs.pmm.image.list
 anfs.ppm.install(package_spec: "stack/ruby", yes: true) { |out| puts out.line }   # a stream
 
@@ -34,6 +26,19 @@ command's help. A method raises the error its answer carries, by code: `Refused`
 the read grant), `NeedsTerminal` (77: `command` is what a person runs), `RunFailed` (exit N,
 with `exit_code` and `command`), `MethodNotFound`, `InvalidParams`, `Unauthorized`, ...; a
 `ConnectionError` (and `Timeout`) when the API is not reached or does not answer.
+
+**Results are typed.** A method whose result the schema declares (a list's columns, a detail's
+keys: `result` in `rpc.discover`) returns a frozen `Data` of those fields, one class per method
+(`Tools::Dsm::ListResult`; a list is an Array of them), built with keywords, `to_h` (symbol keys,
+nested results as Hashes), `with`. A nested object, or a list of them, is a result too
+(`Tools::Dsm::ShowResult::BacklinksItem`); numbers, booleans and null are as the schema types
+them. A field the answer lacks is `nil` (an array: `[]`; `columns:` on a list leaves the others
+`nil`), and a field the schema does not know is left out: a new field in a result is compatible
+(the policy). `ListResult.from(hash)` builds one from a Hash. A method whose `result` is open
+(a path, a log, `rpc.discover`) answers the JSON as it is, and an action its messages: an Array
+of Hashes, or the text it printed. There is no Hash mode beside the typed one: a method is typed
+however it is called (`anfs.dsm.list`, `anfs.call("dsm.list")`, a `Request`); a method of a tool
+the stubs do not cover (another source's) answers the JSON as it is.
 
 A request can be built without sending it, and a client can be given its own transport:
 
@@ -52,7 +57,8 @@ and records what it was asked:
 
 ```ruby
 Fake = Anfs::SDK::Transport::Fake
-fake = Fake.new("pmm.list" => [], ["psm.show", { "skill" => "stack/hi" }] => { ... },
+fake = Fake.new("pmm.list" => [], ["psm.show", { "skill" => "stack/hi" }] => { ... },   # a Hash typed as the wire's is
+                "dsm.list" => [Anfs::SDK::Tools::Dsm::ListResult.from(id: "anfs-x")],  # or the result itself
                 "ppm.remove" => Fake.error("refused", code: -32_002),
                 "pmm.up" => Fake.stream(["booting"], error: Fake.failed("no image", exit: 2)))
 fake = Fake.new { |method, params, stream| ... }
@@ -63,25 +69,14 @@ fake.asked                               # [Fake::Asked(method:, params:, stream
 The stubs cover core's tools. A tool another source opens to the API (`meta: {rpc: true}`) is
 reached with `call`.
 
-## Stability and compatibility
+## Stability
 
-Every method is `stable` or `experimental`, as anfs says it (`rpc.discover`'s
-`x-anfs-stability`; a tool's command declared `cli_cmd --stable` is stable), and each generated
-method's docs say which. **Every method is experimental for now**; one is promoted as it
-settles.
-
-- **Experimental**: its name, params or result may change, or it may go, in any release,
-  without a note.
-- **Stable**: before 1.0, it changes incompatibly only with a release note that says what
-  changed and what to do. From 1.0, semver: an incompatible change only in a major release.
-- Compatible in any release: a new method, a new optional param, a new field in a result.
-
-The policy is anfs's (core AGENTS.md, "The toolkit API"); the version check below is how a
-client finds out it reached an anfs of another line.
+Each generated method's docs say whether it is `stable` or `experimental` (the policy:
+[the repo's README](https://github.com/anfs-io/sdk/blob/main/README.md#stability-and-compatibility)).
 
 ## Versions
 
-The SDK is released with anfs, at anfs's version (0.51.0-dev.1 is gem version 0.51.0.dev.1).
+The SDK is released with anfs, at anfs's version (0.51.0-dev.2 is gem version 0.51.0.dev.2).
 
 Before its first call a client checks the anfs it reached (once per client): `anfs.version`'s
 `version`, which is `rpc.discover`'s `info.version`, must have the MAJOR.MINOR of the schema the

@@ -55,12 +55,12 @@ module Views
       def badge(text, tone = "mute", title: nil) = render(Views::Badge.new(text, tone:, title:))
 
       def progress_badge(item)
-        badge(item["progress"], PROGRESS_TONES.fetch(item["progress"], "mute")) if item["progress"]
+        badge(item.progress, PROGRESS_TONES.fetch(item.progress, "mute")) if item.progress
       end
 
       # P0 and P1 as a mark; lower priorities say nothing on a row (anfs-xhlj 12)
       def priority_mark(item)
-        case item["priority"]
+        case item.priority
         when 0 then span(class: "prio shrink-0 text-xs font-semibold text-destructive", title: "Priority 0") { "P0" }
         when 1 then span(class: "prio shrink-0 text-xs font-semibold text-warning", title: "Priority 1") { "P1" }
         end
@@ -68,7 +68,7 @@ module Views
 
       # Waits on you: an amber dot and the word, the ask in its tooltip
       def needs_mark(item)
-        return unless item["needs"] == "person"
+        return unless item.needs == "person"
 
         span(class: "needs-you inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning",
              title: DsmUi.ask(item)) do
@@ -95,9 +95,9 @@ module Views
       # What the keys need of a row or card: where Enter goes, its id and branch (⌘. and ⌘⇧.), and
       # where a write to it goes (PATCH, the S and P menus' forms: items_controller.js)
       # repo: its store's, when not the page's (an item of a store above: DsmUi.with_repos)
-      def row_data(item, repo: item["repo"])
-        { keys_row: "", href: item_href(item["id"], repo), id: item["id"], branch: DsmUi.branch(item),
-          write: paths.item_path(item["id"], repo:) }
+      def row_data(item, repo: (item.repo if item.respond_to?(:repo)))
+        { keys_row: "", href: item_href(item.id, repo), id: item.id, branch: DsmUi.branch(item),
+          write: paths.item_path(item.id, repo:) }
       end
 
       # Which project: a choice when there are several (a GET that sets the cookie), else its name;

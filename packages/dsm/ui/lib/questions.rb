@@ -113,12 +113,13 @@ module DsmUi
       Anfs::Sort::Column.new(key: "asked", label: "Asked", type: "time", value: ->(row) { row["asked_at"] })
     ].freeze
 
-    facet "state", "State", fixed: Questions::STATES
-    facet "project", "Project"
-    facet "unit", "Unit"
-    facet "item", "Item"
-    facet "type", "Type", fixed: Questions::TYPES
-    facet "asked_by", "Asked by"
+    # dsm questions declares no result: its rows are the JSON as it is, Hashes (with the project added)
+    facet "state", "State", fixed: Questions::STATES, value: ->(row) { row["state"] }
+    facet "project", "Project", value: ->(row) { row["project"] }
+    facet "unit", "Unit", value: ->(row) { row["unit"] }
+    facet "item", "Item", value: ->(row) { row["item"] }
+    facet "type", "Type", fixed: Questions::TYPES, value: ->(row) { row["type"] }
+    facet "asked_by", "Asked by", value: ->(row) { row["asked_by"] }
     sorts COLUMNS, default: %w[asked asc]
 
     def self.link_order = %i[project facets query order per]

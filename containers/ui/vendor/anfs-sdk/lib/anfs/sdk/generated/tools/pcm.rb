@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.1) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.2) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -24,6 +24,167 @@ module Anfs
         def config
           @config ||= Config.new(@client)
         end
+
+        # The result of pcm.list: a row with the fields container (String, nil), description (String, nil),
+        # from (String, nil), license (String, nil), memory (String, nil), status (String, nil), toolkit
+        # (String, nil), upstream (String, nil), url (String, nil), version (String, nil).
+        ListResult = ::Anfs::SDK::Result.define(
+          container: nil,
+          description: nil,
+          from: nil,
+          license: nil,
+          memory: nil,
+          status: nil,
+          toolkit: nil,
+          upstream: nil,
+          url: nil,
+          version: nil
+        )
+
+        # The result of pcm.show: the object with the fields also_in (Array<String>), container (String, nil),
+        # container_mounts (Array<Hash>), containers (Array<Hash>), data (String, nil), data_size (String,
+        # nil), declared (Array<Hash>), depends_on (Array<Hash>), description (String, nil), env
+        # (Array<String>), from (String, nil), images (Array<Hash>), ingress (Hash), license (String, nil),
+        # memory (String, nil), mounts (Array<Hash>), oneoffs (Array<String>), packages (Array<String>), path
+        # (String, nil), plugins (Array<Hash>), privileges (Array<Hash>), provides (String, nil), running_from
+        # (String, nil), secrets (Array<String>), settings (String, nil), shadowed_by (String, nil), snapshots
+        # (Array<Hash>), state_env (String, nil), status (String, nil), toolkit (String, nil), upstream
+        # (String, nil), url (String, nil), used_by (Array<Hash>), version (String, nil).
+        #
+        # ShowResult::ContainerMountsItem: container (String, nil), destination (String, nil), read_only
+        # (Boolean, nil), source (String, nil).
+        #
+        # ShowResult::ContainersItem: name (String, nil), ports (String, nil), status (String, nil).
+        #
+        # ShowResult::DeclaredItem: kind (String, nil), service (String, nil), value (String, nil).
+        #
+        # ShowResult::DependsOnItem: container (String, nil), state (String, nil).
+        #
+        # ShowResult::ImagesItem: image (String, nil), service (String, nil).
+        #
+        # ShowResult::Ingress: hosts (Array<String>), port (String, nil), proxy (String, nil), service
+        # (String, nil).
+        #
+        # ShowResult::MountsItem: read_only (Boolean, nil), service (String, nil), set (String, nil), target
+        # (String, nil).
+        #
+        # ShowResult::PluginsItem: dir (String, nil), package (String, nil).
+        #
+        # ShowResult::PrivilegesItem: name (String, nil), reason (String, nil).
+        #
+        # ShowResult::SnapshotsItem: active (Boolean, nil), name (String, nil).
+        #
+        # ShowResult::UsedByItem: container (String, nil), state (String, nil).
+        ShowResult = ::Anfs::SDK::Result.define(
+          also_in: :array,
+          container: nil,
+          container_mounts: ::Anfs::SDK::Result.many(
+            container: nil,
+            destination: nil,
+            read_only: nil,
+            source: nil
+          ),
+          containers: ::Anfs::SDK::Result.many(
+            name: nil,
+            ports: nil,
+            status: nil
+          ),
+          data: nil,
+          data_size: nil,
+          declared: ::Anfs::SDK::Result.many(
+            kind: nil,
+            service: nil,
+            value: nil
+          ),
+          depends_on: ::Anfs::SDK::Result.many(
+            container: nil,
+            state: nil
+          ),
+          description: nil,
+          env: :array,
+          from: nil,
+          images: ::Anfs::SDK::Result.many(
+            image: nil,
+            service: nil
+          ),
+          ingress: ::Anfs::SDK::Result.one(
+            hosts: :array,
+            port: nil,
+            proxy: nil,
+            service: nil
+          ),
+          license: nil,
+          memory: nil,
+          mounts: ::Anfs::SDK::Result.many(
+            read_only: nil,
+            service: nil,
+            set: nil,
+            target: nil
+          ),
+          oneoffs: :array,
+          packages: :array,
+          path: nil,
+          plugins: ::Anfs::SDK::Result.many(
+            dir: nil,
+            package: nil
+          ),
+          privileges: ::Anfs::SDK::Result.many(
+            name: nil,
+            reason: nil
+          ),
+          provides: nil,
+          running_from: nil,
+          secrets: :array,
+          settings: nil,
+          shadowed_by: nil,
+          snapshots: ::Anfs::SDK::Result.many(
+            active: nil,
+            name: nil
+          ),
+          state_env: nil,
+          status: nil,
+          toolkit: nil,
+          upstream: nil,
+          url: nil,
+          used_by: ::Anfs::SDK::Result.many(
+            container: nil,
+            state: nil
+          ),
+          version: nil
+        )
+
+        # The result of pcm.ps: a row with the fields container (String, nil), from (String, nil), image
+        # (String, nil), name (String, nil), oneoff (String, nil), ports (Array<String>), service (String,
+        # nil), status (String, nil).
+        PsResult = ::Anfs::SDK::Result.define(
+          container: nil,
+          from: nil,
+          image: nil,
+          name: nil,
+          oneoff: nil,
+          ports: :array,
+          service: nil,
+          status: nil
+        )
+
+        # The result of pcm.outdated: a row with the fields blocked_by (Array<String>), dependents
+        # (Array<String>), image (String, nil), latest (String, nil), next (String, nil), pinned (String,
+        # nil), service (String, nil), source (String, nil), source_behind (Boolean, nil), status (String,
+        # nil), target (String, nil), variable (String, nil).
+        OutdatedResult = ::Anfs::SDK::Result.define(
+          blocked_by: :array,
+          dependents: :array,
+          image: nil,
+          latest: nil,
+          next: nil,
+          pinned: nil,
+          service: nil,
+          source: nil,
+          source_behind: nil,
+          status: nil,
+          target: nil,
+          variable: nil
+        )
 
         # Every service defined, and its state
         #
@@ -58,8 +219,7 @@ module Anfs
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
         #   argument [pattern...])
-        # @return [Array<Hash>] rows (or objects) with container, description, from, license, memory, status,
-        # toolkit, upstream, url, version
+        # @return [Array<ListResult>] a row each: the fields are ListResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def list(
@@ -110,10 +270,7 @@ module Anfs
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param service [String, Numeric] (required; the argument service)
-        # @return [Hash] with also_in, container, container_mounts, containers, data, data_size, declared,
-        # depends_on, description, env, from, images, ingress, license, memory, mounts, oneoffs, packages,
-        # path, plugins, privileges, provides, running_from, secrets, settings, shadowed_by, snapshots,
-        # state_env, status, toolkit, upstream, url, used_by, version
+        # @return [ShowResult] a frozen Data: the fields are ShowResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def show(
@@ -135,7 +292,7 @@ module Anfs
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param service [String, Numeric] (required; the argument service)
-        # @return [String]
+        # @return [String] as the JSON has it (no result declared)
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def path(
@@ -414,8 +571,7 @@ module Anfs
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
         #   argument [pattern...])
-        # @return [Array<Hash>] rows (or objects) with container, from, image, name, oneoff, ports, service,
-        # status
+        # @return [Array<PsResult>] a row each: the fields are PsResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def ps(
@@ -504,7 +660,7 @@ module Anfs
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param service_arg [String, Numeric] (required; the argument service)
         # @param passthrough [Array<String>] Words the command passes on, appended as given
-        # @return [String]
+        # @return [String] as the JSON has it (no result declared)
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def logs(
@@ -670,8 +826,7 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param service_arg [String, Numeric, Array<String, Numeric>] (the argument [service...])
-        # @return [Array<Hash>] rows (or objects) with blocked_by, dependents, image, latest, next, pinned,
-        # service, source, source_behind, status, target, variable
+        # @return [Array<OutdatedResult>] a row each: the fields are OutdatedResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def outdated(
@@ -814,6 +969,12 @@ module Anfs
 
         # pcm snapshot: 3 methods
         class Snapshot < ::Anfs::SDK::Tool
+          # The result of pcm.snapshot.list: a row with the fields name (String, nil), status (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            name: nil,
+            status: nil
+          )
+
           # A service's snapshots: SNAPSHOT STATUS (active)
           #
           # A service's snapshots: SNAPSHOT STATUS. active is the one it runs from,
@@ -828,7 +989,7 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param service [String, Numeric] (required; the argument service)
-          # @return [Array<Hash>] rows (or objects) with name, status
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(
@@ -961,6 +1122,16 @@ module Anfs
 
         # pcm config: 4 methods
         class Config < ::Anfs::SDK::Tool
+          # The result of pcm.config.list: a row with the fields file (String, nil), from (String, nil), name
+          # (String, nil), tool (String, nil), value (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            file: nil,
+            from: nil,
+            name: nil,
+            tool: nil,
+            value: nil
+          )
+
           # Every setting: its value and where it is from
           #
           # Every setting: its value and where it is from (env, local, shipped,
@@ -980,7 +1151,7 @@ module Anfs
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<Hash>] rows (or objects) with file, from, name, tool, value
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(

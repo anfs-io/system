@@ -74,19 +74,19 @@ module Views
 
       def row(notice)
         tr(class: "register-row border-b border-border text-sm hover:bg-accent max-sm:flex max-sm:flex-col " \
-                  "max-sm:gap-0.5 max-sm:px-3 max-sm:py-2", data: { id: notice["id"], state: notice["state"] }) do
+                  "max-sm:gap-0.5 max-sm:px-3 max-sm:py-2", data: { id: notice.id, state: notice.state }) do
           td(class: CELL) do
-            notice_link(notice["id"], repo: @filters.repo || false) do
-              span(class: "mr-1 font-mono text-xs text-muted-foreground") { notice["id"] }
-              span(class: "font-medium") { notice["title"].to_s }
+            notice_link(notice.id, repo: @filters.repo || false) do
+              span(class: "mr-1 font-mono text-xs text-muted-foreground") { notice.id }
+              span(class: "font-medium") { notice.title.to_s }
             end
-            span(class: "ml-2") { state_badge(notice["state"]) } unless notice["state"] == "final"
-            div(class: "line-clamp-2 text-xs text-muted-foreground") { notice["summary"].to_s }
+            span(class: "ml-2") { state_badge(notice.state) } unless notice.state == "final"
+            div(class: "line-clamp-2 text-xs text-muted-foreground") { notice.summary.to_s }
           end
-          td(class: "#{CELL} text-muted-foreground max-md:hidden") { notice["publisher"].to_s }
-          td(class: "#{CELL} text-muted-foreground max-lg:hidden") { DsmUi::Notices.role_label(notice["role"]) }
-          td(class: CELL) { status_badge(notice["status"]) }
-          td(class: "#{CELL} text-muted-foreground tabular-nums max-sm:hidden") { notice["date"].to_s }
+          td(class: "#{CELL} text-muted-foreground max-md:hidden") { notice.publisher.to_s }
+          td(class: "#{CELL} text-muted-foreground max-lg:hidden") { DsmUi::Notices.role_label(notice.role) }
+          td(class: CELL) { status_badge(notice.status) }
+          td(class: "#{CELL} text-muted-foreground tabular-nums max-sm:hidden") { notice.date.to_s }
         end
       end
     end

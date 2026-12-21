@@ -22,7 +22,10 @@ module Anfs
       # Asked's stream says it). In a table a [method, params] key answers those params; a method
       # alone answers it with none. Nothing answers: MethodNotFound.
       #
-      # An answer is the method's result (as it is: not through JSON), or one of:
+      # An answer is the method's result (as it is: not through JSON; the client types it as it does
+      # the wire's, so a Hash with a result's fields is that result, and a result itself, say
+      # Tools::Dsm::ListResult.from(id: "x"), is its Hash on the wire: a test says it either way), or
+      # one of:
       #   Fake.error(message, code:, data: nil)     the API's error, by its code (Refused: -32_002)
       #   Fake.failed(message, exit:, command: nil) a run that exited N (code N; 77 needs a terminal)
       #   Fake.unreachable(message)                 the API not reached: ConnectionError
@@ -87,10 +90,27 @@ module Anfs
         def answer(method, params, stream)
           return @block.call(method, params, stream) if @block
 
-          @answers.fetch([method, params]) do
+          wire(@answers.fetch([method, params]) do
             next @answers.fetch(method) { nothing(method, params) } if params.empty?
 
             nothing(method, params)
+          end)
+        end
+
+        # A result object (or a list of them) as the Hash the wire carries: string keys, nested
+        # results as Hashes; any other answer as it is
+        def wire(answer)
+          return answer unless typed?(answer)
+
+          JSON.parse(JSON.generate(Result.plain(answer)))
+        end
+
+        def typed?(answer)
+          case answer
+          when Result::Instance then true
+          when Array then answer.any? { typed?(it) }
+          when Hash then answer.each_value.any? { typed?(it) }
+          else false
           end
         end
 

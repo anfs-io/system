@@ -3,7 +3,7 @@
 require "test_helper"
 
 module PollerHelpers
-  def result(rows) = Anfs::Result.new(rows:, error: nil, exit_code: 0)
+  def result(rows) = rows_result("containers", rows)
 
   # A CloudEvent as anfsd ships it (02c's container events, 01's report events)
   def event(type, subject = nil, data = {}, **extra)
@@ -40,7 +40,7 @@ class PollerTest < UiTest
     3.times { poller.refresh(Anfs::KINDS.fetch("machines")) }
 
     assert_equal 2, queue.size
-    assert_equal [{ "name" => "a" }], @store.rows("machines")
+    assert_equal %w[a], @store.rows("machines").map(&:name)
   end
 
   test "keeps everything the bus delivered for the events page: the type, subject, space and who, newest first" do
@@ -75,7 +75,7 @@ class PollerContainersTest < UiTest
     @poller = poller(tools)
   end
 
-  def status(id) = @store.rows("containers").find { it["container"] == id }["status"]
+  def status(id) = @store.rows("containers").find { it.container == id }.status
 
   test "gives the winning definition's row pcm's status, and runs no command" do
     @poller.apply(container("died", "valkey_valkey_1"))
@@ -90,7 +90,7 @@ class PollerContainersTest < UiTest
     @poller.apply(container("started", "valkey_valkey_1"))
     assert_equal "running", status("stack/valkey")
     assert_equal "shadowed", status("local/valkey")
-    assert_equal "0.1.0", @store.rows("containers").find { it["container"] == "stack/valkey" }["version"]
+    assert_equal "0.1.0", @store.rows("containers").find { it.container == "stack/valkey" }.version
   end
 
   test "keeps a service running while one of its containers does" do
@@ -166,7 +166,7 @@ class PollerCoordinatorsTest < UiTest
     event("lease.#{verb}", role, {}, source: "/anfs/spaces/#{id}", actor:, actorrole: role)
   end
 
-  def holder(space) = @store.rows("spaces").find { it["space"] == space }["holder"]
+  def holder(space) = @store.rows("spaces").find { it.space == space }.holder
 
   def lease_lists = @tools.reads.count(["wsm.lease.list", {}])
 

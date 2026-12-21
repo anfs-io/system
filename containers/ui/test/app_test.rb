@@ -26,8 +26,6 @@ class AppPagesTest < AppTest
     end
   end
 
-  def ok(rows) = Anfs::Result.new(rows:, error: nil, exit_code: 0)
-
   def rail = last_response.body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
 end
 
@@ -43,7 +41,7 @@ class AppHomeAndPlacesTest < AppPagesTest
   end
 
   test "says nothing needs you on a quiet day" do
-    Anfs::KINDS.each_key { store.put(it, ok([])) }
+    Anfs::KINDS.each_key { store.put(it, rows_result(it, [])) }
 
     get "/"
 
@@ -263,7 +261,9 @@ class AppResourceHubTest < AppPagesTest
 
   def setup
     super
-    store.put("sources", ok([{ "source" => "core", "url" => "git@github.com:acme/system", "branch" => "main" }]))
+    store.put("sources",
+              rows_result("sources",
+                          [{ "source" => "core", "url" => "git@github.com:acme/system", "branch" => "main" }]))
   end
 
   test "is the index: the table of contents, its links the hub's pages, every document by section, no stream" do
@@ -553,15 +553,16 @@ class AppActionsTest < AppPagesTest
 
   test "offers install or remove on spaces, build on unbuilt or stale images, " \
        "install on skills partial, missing or replaced" do
-    store.put("images", ok([{ "image" => "core/debian-13", "status" => "built", "arch" => "arm64" },
-                            { "image" => "core/fedora-44", "status" => "unbuilt", "arch" => nil },
-                            { "image" => "core/alpine", "status" => "stale", "arch" => "arm64" },
-                            { "image" => "user/debian-13", "status" => "shadowed", "arch" => nil },
-                            { "image" => "gone", "status" => "unbuilt", "arch" => nil }]))
-    store.put("skills", ok([{ "skill" => "pony/ponytail:ponytail", "status" => "partial", "how" => "npx" },
-                            { "skill" => "stack/hello", "status" => "ok", "how" => "link" },
-                            { "skill" => "stack/bye", "status" => "replaced", "how" => "link" },
-                            { "skill" => "o/r", "status" => "waiting", "how" => "npx" }]))
+    store.put("images", rows_result("images", [{ "image" => "core/debian-13", "status" => "built", "arch" => "arm64" },
+                                               { "image" => "core/fedora-44", "status" => "unbuilt", "arch" => nil },
+                                               { "image" => "core/alpine", "status" => "stale", "arch" => "arm64" },
+                                               { "image" => "user/debian-13", "status" => "shadowed", "arch" => nil },
+                                               { "image" => "gone", "status" => "unbuilt", "arch" => nil }]))
+    skills = [{ "skill" => "pony/ponytail:ponytail", "status" => "partial", "how" => "npx" },
+              { "skill" => "stack/hello", "status" => "ok", "how" => "link" },
+              { "skill" => "stack/bye", "status" => "replaced", "how" => "link" },
+              { "skill" => "o/r", "status" => "waiting", "how" => "npx" }]
+    store.put("skills", rows_result("skills", skills))
 
     get "/spaces", all: "1"
     assert_has last_response.body, '<form method="delete" action="/spaces/user/dev/gems"',
@@ -591,7 +592,7 @@ class AppActionsStartTest < AppPagesTest
   test "offers push on a source with unpushed commits, dirty or not, and starts anfs src push" do
     rows = [{ "source" => "stack", "status" => "unpushed" }, { "source" => "user", "status" => "dirty, unpushed" },
             { "source" => "core", "status" => "dirty" }, { "source" => "lab", "status" => "no upstream" }]
-    store.put("sources", ok(rows))
+    store.put("sources", rows_result("sources", rows))
 
     get "/sources"
     assert_equal [["stack"], ["user"]], last_response.body.scan(%r{action="/sources/([^"]+)/push"})
@@ -609,7 +610,7 @@ class AppActionsStartTest < AppPagesTest
             { "repository" => "lgat/next/spec", "status" => "dirty, unpushed" },
             { "repository" => "lgat/next/docs", "status" => "no upstream" },
             { "repository" => "lgat/next/web", "status" => "missing" }]
-    store.put("repos", ok(rows))
+    store.put("repos", rows_result("repos", rows))
 
     get "/repos"
     assert_equal [["lgat/next/app"], ["lgat/next/spec"]], last_response.body.scan(%r{action="/repos/([^"]+)/push"})

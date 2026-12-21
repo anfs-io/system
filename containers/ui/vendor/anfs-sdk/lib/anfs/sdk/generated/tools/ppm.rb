@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.1) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.2) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # packages: your tools and their config, from the anfs sources
       #
-      # The tool ppm (core/ppm). ppm: 11 methods, the groups software, category, file, config.
+      # The tool ppm. ppm: 11 methods, the groups software, category, file, config.
       class Ppm < ::Anfs::SDK::Tool
         # The ppm software commands
         def software
@@ -30,6 +30,89 @@ module Anfs
           @config ||= Config.new(@client)
         end
 
+        # The result of ppm.list: a row with the fields by (Array<String>), categories (Array<String>),
+        # description (String, nil), latest (String, nil), package (String, nil), status (String, nil), title
+        # (String, nil), value (String, nil), version (String, nil).
+        ListResult = ::Anfs::SDK::Result.define(
+          by: :array,
+          categories: :array,
+          description: nil,
+          latest: nil,
+          package: nil,
+          status: nil,
+          title: nil,
+          value: nil,
+          version: nil
+        )
+
+        # The result of ppm.show: a row with the fields brew (Array<Hash>), by (Array<String>), cask
+        # (Array<Hash>), categories (Array<String>), config_only (Boolean, nil), dependencies (Array<String>),
+        # description (String, nil), files (Array<String>), installed_version (String, nil), manifest_errors
+        # (Array<String>), package (String, nil), placed (Array<Hash>), platforms (Array<String>),
+        # source_version (String, nil), status (String, nil), stowed (Array<String>), system (Array<String>),
+        # title (String, nil), upgraded (Array<Hash>), version (String, nil).
+        #
+        # ShowResult::BrewItem: by_ppm (Boolean, nil), declared (Boolean, nil), name (String, nil).
+        #
+        # ShowResult::CaskItem: by_ppm (Boolean, nil), declared (Boolean, nil), name (String, nil).
+        #
+        # ShowResult::PlacedItem: kind (String, nil), path (String, nil), platforms (String, nil), state
+        # (String, nil), target (String, nil).
+        #
+        # ShowResult::UpgradedItem: at (String, nil), manager (String, nil), name (String, nil), version
+        # (String, nil).
+        ShowResult = ::Anfs::SDK::Result.define(
+          brew: ::Anfs::SDK::Result.many(
+            by_ppm: nil,
+            declared: nil,
+            name: nil
+          ),
+          by: :array,
+          cask: ::Anfs::SDK::Result.many(
+            by_ppm: nil,
+            declared: nil,
+            name: nil
+          ),
+          categories: :array,
+          config_only: nil,
+          dependencies: :array,
+          description: nil,
+          files: :array,
+          installed_version: nil,
+          manifest_errors: :array,
+          package: nil,
+          placed: ::Anfs::SDK::Result.many(
+            kind: nil,
+            path: nil,
+            platforms: nil,
+            state: nil,
+            target: nil
+          ),
+          platforms: :array,
+          source_version: nil,
+          status: nil,
+          stowed: :array,
+          system: :array,
+          title: nil,
+          upgraded: ::Anfs::SDK::Result.many(
+            at: nil,
+            manager: nil,
+            name: nil,
+            version: nil
+          ),
+          version: nil
+        )
+
+        # The result of ppm.check: a row with the fields layer (String, nil), package (String, nil), path
+        # (String, nil), status (String, nil), target (String, nil).
+        CheckResult = ::Anfs::SDK::Result.define(
+          layer: nil,
+          package: nil,
+          path: nil,
+          status: nil,
+          target: nil
+        )
+
         # Available packages, and the version installed
         #
         # Available packages, and the version installed; an installed package no
@@ -40,7 +123,7 @@ module Anfs
         # What is installed (and outdated, and gone) by default; --all adds what the
         # sources have that is not installed. --json is every package, always.
         #
-        # Method ppm.list (ppm list; aliases: ls). Grant: read. Package: core/ppm.
+        # Method ppm.list (ppm list; aliases: ls). Grant: read.
         # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Every package the sources have, installed or not
@@ -62,8 +145,7 @@ module Anfs
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
         #   argument [pattern...])
-        # @return [Array<Hash>] rows (or objects) with by, categories, description, latest, package, status,
-        # title, value, version
+        # @return [Array<ListResult>] a row each: the fields are ListResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def list(
@@ -106,7 +188,7 @@ module Anfs
 
         # Install packages and their dependencies
         #
-        # Method ppm.install (ppm install). Grant: write. Package: core/ppm.
+        # Method ppm.install (ppm install). Grant: write.
         # Experimental: it may change or go in any release.
         #
         # @param config [Boolean] Config only: no hooks, no declared software
@@ -161,7 +243,7 @@ module Anfs
         # software as ppm software list --status=outdated (and pinned) does;
         # --json is one object, {packages, software}.
         #
-        # Method ppm.upgrade (ppm upgrade). Grant: write. Package: core/ppm.
+        # Method ppm.upgrade (ppm upgrade). Grant: write.
         # Experimental: it may change or go in any release.
         #
         # @param dry_run [Boolean] Print what waits (ppm list, ppm software list); change nothing
@@ -197,7 +279,7 @@ module Anfs
         # for it) once nobody else asks for it. Removing what installed packages
         # depend on is refused, naming them. -f removes it anyway.
         #
-        # Method ppm.remove (ppm remove; aliases: rm). Grant: write. Package: core/ppm.
+        # Method ppm.remove (ppm remove; aliases: rm). Grant: write.
         # Experimental: it may change or go in any release.
         #
         # @param force [Boolean] Even when others ask for it or depend on it, or its pre_remove hook objects
@@ -225,7 +307,7 @@ module Anfs
 
         # Remove the packages nobody asks for any more
         #
-        # Method ppm.prune (ppm prune). Grant: write. Package: core/ppm.
+        # Method ppm.prune (ppm prune). Grant: write.
         # Experimental: it may change or go in any release.
         #
         # @param dry_run [Boolean] Print what would be removed; change nothing
@@ -247,15 +329,13 @@ module Anfs
 
         # A package: layers, dependencies, what is installed
         #
-        # Method ppm.show (ppm show). Grant: read. Package: core/ppm.
+        # Method ppm.show (ppm show). Grant: read.
         # Experimental: it may change or go in any release.
         #
         # @param files [Boolean] Its files too: what is linked, and the package's home/
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param package [String, Numeric] (required; the argument package)
-        # @return [Array<Hash>] rows (or objects) with brew, by, cask, categories, config_only, dependencies,
-        # description, files, installed_version, manifest_errors, package, placed, platforms, source_version,
-        # status, stowed, system, title, upgraded, version
+        # @return [Array<ShowResult>] a row each: the fields are ShowResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def show(
@@ -282,7 +362,7 @@ module Anfs
         # terminal only what is not ok is listed (--all: every path), then a
         # summary; --json is every path. Exit 1 when any is not ok.
         #
-        # Method ppm.check (ppm check). Grant: write. Package: core/ppm.
+        # Method ppm.check (ppm check). Grant: write.
         # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Every path, the ok ones too
@@ -296,7 +376,7 @@ module Anfs
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
         #   argument [pattern...])
-        # @return [Array<Hash>] rows (or objects) with layer, package, path, status, target
+        # @return [Array<CheckResult>] a row each: the fields are CheckResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def check(
@@ -329,7 +409,7 @@ module Anfs
 
         # A package's dependency tree
         #
-        # Method ppm.deps (ppm deps). Grant: write. Package: core/ppm.
+        # Method ppm.deps (ppm deps). Grant: write.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -351,13 +431,13 @@ module Anfs
 
         # Print a package's directory
         #
-        # Method ppm.path (ppm path). Grant: read. Package: core/ppm.
+        # Method ppm.path (ppm path). Grant: read.
         # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Say every layer that has it (stderr)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param package [String, Numeric] (required; the argument package)
-        # @return [String]
+        # @return [String] as the JSON has it (no result declared)
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def path(
@@ -376,7 +456,7 @@ module Anfs
 
         # Change to a package directory (requires the ppm shell function)
         #
-        # Method ppm.cd (ppm cd). Grant: write. Package: core/ppm.
+        # Method ppm.cd (ppm cd). Grant: write.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -401,7 +481,7 @@ module Anfs
         # Move a package to another source, with its history (commits in both; nothing is
         # pushed): replayed when it replays exactly, else copied in one commit naming the origin
         #
-        # Method ppm.move (ppm move). Grant: write. Package: core/ppm.
+        # Method ppm.move (ppm move). Grant: write.
         # Experimental: it may change or go in any release.
         #
         # @param force [Boolean] Despite other uncommitted changes, dependents it breaks, stacks naming it
@@ -432,6 +512,19 @@ module Anfs
 
         # ppm software: 1 method
         class Software < ::Anfs::SDK::Tool
+          # The result of ppm.software.list: a row with the fields by_ppm (String, nil), kind (String, nil),
+          # latest (String, nil), packages (Array<String>), software (String, nil), status (String, nil),
+          # version (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            by_ppm: nil,
+            kind: nil,
+            latest: nil,
+            packages: :array,
+            software: nil,
+            status: nil,
+            version: nil
+          )
+
           # The software the installed packages bring in, and what waits
           #
           # The software the installed packages bring in, one row each: the brew
@@ -442,7 +535,7 @@ module Anfs
           # outdated, mise outdated, upgrade_check, apt list --upgradable); no brew
           # update. --json has by_ppm: true when ppm installed it.
           #
-          # Method ppm.software.list (ppm software list; aliases: ls). Grant: read. Package: core/ppm.
+          # Method ppm.software.list (ppm software list; aliases: ls). Grant: read.
           # Experimental: it may change or go in any release.
           #
           # @param greedy [Boolean] Casks that update themselves count too (brew's --greedy)
@@ -460,8 +553,7 @@ module Anfs
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<Hash>] rows (or objects) with by_ppm, kind, latest, packages, software, status,
-          # version
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(
@@ -499,9 +591,16 @@ module Anfs
 
         # ppm category: 1 method
         class Category < ::Anfs::SDK::Tool
+          # The result of ppm.category.list: a row with the fields category (String, nil), packages (String,
+          # nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            category: nil,
+            packages: nil
+          )
+
           # Each category, with its number of packages
           #
-          # Method ppm.category.list (ppm category list; aliases: ls). Grant: read. Package: core/ppm.
+          # Method ppm.category.list (ppm category list; aliases: ls). Grant: read.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -513,7 +612,7 @@ module Anfs
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<Hash>] rows (or objects) with category, packages
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(
@@ -541,7 +640,7 @@ module Anfs
         class File < ::Anfs::SDK::Tool
           # Move files no package owns into <repo/package> and stow them
           #
-          # Method ppm.file.add (ppm file add). Grant: write. Package: core/ppm.
+          # Method ppm.file.add (ppm file add). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -566,7 +665,7 @@ module Anfs
 
           # Copy stowed files into your repo and stow them from there
           #
-          # Method ppm.file.claim (ppm file claim). Grant: write. Package: core/ppm.
+          # Method ppm.file.claim (ppm file claim). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param repo [String, Numeric] Into that repo (default: your user source) (REPO)
@@ -594,7 +693,7 @@ module Anfs
 
           # Remove claimed files and restore the original links
           #
-          # Method ppm.file.reset (ppm file reset). Grant: write. Package: core/ppm.
+          # Method ppm.file.reset (ppm file reset). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before deleting the claimed copies
@@ -616,7 +715,7 @@ module Anfs
 
           # Detach files from ppm; keep a local copy stow will not touch
           #
-          # Method ppm.file.protect (ppm file protect). Grant: write. Package: core/ppm.
+          # Method ppm.file.protect (ppm file protect). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -638,7 +737,7 @@ module Anfs
 
           # Let ppm manage the files again
           #
-          # Method ppm.file.unprotect (ppm file unprotect). Grant: write. Package: core/ppm.
+          # Method ppm.file.unprotect (ppm file unprotect). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -661,12 +760,22 @@ module Anfs
 
         # ppm config: 4 methods
         class Config < ::Anfs::SDK::Tool
+          # The result of ppm.config.list: a row with the fields file (String, nil), from (String, nil), name
+          # (String, nil), tool (String, nil), value (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            file: nil,
+            from: nil,
+            name: nil,
+            tool: nil,
+            value: nil
+          )
+
           # Every setting: its value and where it is from
           #
           # Every setting: its value and where it is from (env, local, shipped,
           # default)
           #
-          # Method ppm.config.list (ppm config list; aliases: ls). Grant: read. Package: core/ppm.
+          # Method ppm.config.list (ppm config list; aliases: ls). Grant: read.
           # Experimental: it may change or go in any release.
           #
           # @param export [Boolean] As export lines for eval (what is from the environment left out)
@@ -680,7 +789,7 @@ module Anfs
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<Hash>] rows (or objects) with file, from, name, tool, value
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(
@@ -713,7 +822,7 @@ module Anfs
 
           # Print a setting's value; exit 1 when it has none
           #
-          # Method ppm.config.get (ppm config get). Grant: write. Package: core/ppm.
+          # Method ppm.config.get (ppm config get). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -735,7 +844,7 @@ module Anfs
 
           # Set settings in ppm.local.env (NAME=VALUE)
           #
-          # Method ppm.config.set (ppm config set). Grant: write. Package: core/ppm.
+          # Method ppm.config.set (ppm config set). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -757,7 +866,7 @@ module Anfs
 
           # Take settings out of ppm.local.env
           #
-          # Method ppm.config.unset (ppm config unset). Grant: write. Package: core/ppm.
+          # Method ppm.config.unset (ppm config unset). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it

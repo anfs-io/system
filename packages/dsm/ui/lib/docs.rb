@@ -74,7 +74,7 @@ module DsmUi
 
     # A row's values for a filter (month: the date's first seven characters)
     def self.values(row, filter)
-      values = Array(row[filter.field]).map(&:to_s).reject(&:empty?)
+      values = Array(row.public_send(filter.field)).map(&:to_s).reject(&:empty?)
       filter.key == "month" ? values.map { it[0, 7] } : values
     end
 
@@ -121,7 +121,7 @@ module DsmUi
     def searched?(row)
       return true if query.empty?
 
-      text = "#{row["title"]} #{row["description"]} #{row["path"]} #{row["id"]}".downcase
+      text = "#{row.title} #{DsmUi.field(row, :description)} #{row.path} #{DsmUi.field(row, :id)}".downcase
       query.downcase.split.all? { text.include?(it) }
     end
   end
@@ -130,12 +130,12 @@ module DsmUi
 
   # Documents newest first (by date, then the last change), undated after, then by title
   def docs_ordered(rows)
-    rows.sort_by { [-date(it["date"] || it["updated"]), it["title"].to_s.downcase] }
+    rows.sort_by { [-date(it.date || it.updated), it.title.to_s.downcase] }
   end
 
   # An item's or a unit's documents (show's documents), the attached first, then by date
   def documents(record)
-    Array(record["documents"]).sort_by { [it["relation"] == "attached" ? 0 : 1, -date(it["date"])] }
+    Array(record.documents).sort_by { [it.relation == "attached" ? 0 : 1, -date(it.date)] }
   end
 
   # How a document relates to the record it is listed on, in words

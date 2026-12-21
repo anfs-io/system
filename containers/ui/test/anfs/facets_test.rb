@@ -3,6 +3,8 @@
 require "test_helper"
 
 class FacetsTest < UiTest
+  Skill = Data.define(:skill, :status, :by, :tags, :subject)
+
   # A kind's rows, as the generic pages (/skills, /spaces) will declare them
   def filters_class
     @filters_class ||= Class.new(Anfs::Facets) do
@@ -10,19 +12,19 @@ class FacetsTest < UiTest
       facet "by", "By", order: :count
       facet "tags", "Tags"
       facet "subject", "Subject", open: true
-      sorts [Anfs::Sort::Column.new(key: "skill", label: "Skill", value: ->(row) { row["skill"] })]
+      sorts [Anfs::Sort::Column.new(key: "skill", label: "Skill", value: :skill.to_proc)]
     end
   end
 
   def rows
-    [{ "skill" => "chorus", "status" => "ok", "by" => "anfs", "tags" => %w[pm git], "subject" => "a" },
-     { "skill" => "pcm", "status" => "missing", "by" => "anfs", "tags" => [], "subject" => "b" },
-     { "skill" => "find", "status" => "ok", "by" => "vercel", "tags" => ["git"], "subject" => "c" }]
+    [Skill.new(skill: "chorus", status: "ok", by: "anfs", tags: %w[pm git], subject: "a"),
+     Skill.new(skill: "pcm", status: "missing", by: "anfs", tags: [], subject: "b"),
+     Skill.new(skill: "find", status: "ok", by: "vercel", tags: ["git"], subject: "c")]
   end
 
   def filters(query) = filters_class.parse(query, rows)
 
-  def skills(query) = filters(query).apply.map { it["skill"] }
+  def skills(query) = filters(query).apply.map(&:skill)
 
   test "declares its facets once, a subclass's after its parent's, found by key" do
     assert_equal %w[status by tags subject], filters_class.facets.map(&:key)
@@ -75,11 +77,11 @@ class FacetsTest < UiTest
     subclass = Class.new(filters_class) do
       def self.link_order = %i[facets mine query order per]
       def mine_pairs(_changes) = [%w[mine 1]]
-      def admitted?(row) = row["skill"] != "pcm" && super
-      def text(row) = row["skill"]
+      def admitted?(row) = row.skill != "pcm" && super
+      def text(row) = row.skill
     end
     f = subclass.parse("q=chor", rows)
-    assert_equal(%w[chorus], f.apply.map { it["skill"] })
+    assert_equal(%w[chorus], f.apply.map(&:skill))
     assert_equal "/x?mine=1&q=chor", f.href("/x")
     assert_equal({ "ok" => 2 }, subclass.parse("", rows).counts(subclass["status"]))
   end

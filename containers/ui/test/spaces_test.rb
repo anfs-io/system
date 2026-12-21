@@ -237,10 +237,10 @@ class SpacePageTest < SpacesTest
 
   test "offers Reinstall only where wsm install puts the note right, and only to a viewer who may act" do
     kind = Anfs::KINDS.fetch("spaces")
-    row = ROWS_LISTED.find { it["space"] == "lgat/next" }
+    row = typed_rows("spaces", ROWS_LISTED).find { it.space == "lgat/next" }
     assert_equal ["install", "lgat/next", "Reinstall"], kind.fix[row]
-    assert_nil kind.fix[row.merge("note" => "1 in the way")]
-    assert_nil kind.fix[row.merge("status" => "ok", "note" => nil)]
+    assert_nil kind.fix[row.with(note: "1 in the way")]
+    assert_nil kind.fix[row.with(status: "ok", note: nil)]
     assert kind.offers?(row, "install", "lgat/next")
     assert kind.offers?(row, "remove", "lgat/next")
 
@@ -267,8 +267,7 @@ class SpacePageTest < SpacesTest
   end
 
   test "offers Push on an unpushed repository, as Repositories does: confirmed, answered with a refresh" do
-    store.put("repos", Anfs::Result.new(rows: [{ "repository" => "lgat/spikes/anchor", "status" => "unpushed" }],
-                                        error: nil, exit_code: 0))
+    store.put("repos", rows_result("repos", [{ "repository" => "lgat/spikes/anchor", "status" => "unpushed" }]))
     get "/spaces/lgat/spikes", {}, { "REMOTE_ADDR" => "127.0.0.1" }
 
     anchor = page[%r{<li [^>]*data-repository="lgat/spikes/anchor".*?</li>}m]
@@ -291,7 +290,7 @@ class SpacePageTest < SpacesTest
       define_method(:initialize) { |id| @id = id }
       define_method(:view_template) { p(class: "notes-section") { "Notes of #{@id}" } }
     end
-    plugin.space_section("Notes") { |space| section.new(space["space"]) if space["space"] == "lgat/next" }
+    plugin.space_section("Notes") { |space| section.new(space.space) if space.space == "lgat/next" }
     plugin.space_section("Broken") { |_space| raise "no store" }
     plugins.instance_variable_get(:@plugins)["notes"] = plugin
 
@@ -343,10 +342,11 @@ end
 class SpaceFiltersTest < UiTest
   test "reads the note's troubles without their counts, and the coordinator's lease" do
     assert_equal ["missing", "leftover", "duplicate id", "no id"],
-                 Anfs::SpaceFilters.troubles("note" => "2 missing, 3 leftovers, duplicate id (also a/b), no id")
-    assert_equal [], Anfs::SpaceFilters.troubles("status" => "invalid", "note" => "links: refused")
-    assert_equal "working", Anfs::SpaceFilters.lease("holder" => "claude:1 (working)")
-    assert_equal "none", Anfs::SpaceFilters.lease("holder" => nil)
+                 Anfs::SpaceFilters.troubles(row_of("spaces",
+                                                    "note" => "2 missing, 3 leftovers, duplicate id (also a/b), no id"))
+    assert_equal [], Anfs::SpaceFilters.troubles(row_of("spaces", "status" => "invalid", "note" => "links: refused"))
+    assert_equal "working", Anfs::SpaceFilters.lease(row_of("spaces", "holder" => "claude:1 (working)"))
+    assert_equal "none", Anfs::SpaceFilters.lease(row_of("spaces", "holder" => nil))
   end
 
   test "matches a space's id of any depth, never one with a skills segment in it" do

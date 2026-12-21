@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.1) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.2) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -40,6 +40,98 @@ module Anfs
           @config ||= Config.new(@client)
         end
 
+        # The result of wsm.list: a row with the fields coordinator (String, nil), dir (String, nil), file
+        # (String, nil), id (String, nil), in_the_way (String, nil), leftover (String, nil), missing (String,
+        # nil), note (String, nil), space (String, nil), status (String, nil), wrong (String, nil).
+        ListResult = ::Anfs::SDK::Result.define(
+          coordinator: nil,
+          dir: nil,
+          file: nil,
+          id: nil,
+          in_the_way: nil,
+          leftover: nil,
+          missing: nil,
+          note: nil,
+          space: nil,
+          status: nil,
+          wrong: nil
+        )
+
+        # The result of wsm.show: the object with the fields containers (Array<String>), coordinator (String,
+        # nil), dir (String, nil), files (Array<Hash>), id (String, nil), links (Array<Hash>), machines
+        # (Array<String>), note (String, nil), recorded (Array<Hash>), repos (Array<Hash>), skills
+        # (Array<Hash>), space (String, nil), space_yml (String, nil), status (String, nil).
+        #
+        # ShowResult::FilesItem: file (String, nil), status (String, nil).
+        #
+        # ShowResult::LinksItem: dest (String, nil), src (String, nil), status (String, nil).
+        #
+        # ShowResult::RecordedItem: recorded (String, nil), wanted (String, nil), what (String, nil).
+        #
+        # ShowResult::ReposItem: ahead (String, nil), dir (String, nil), name (String, nil), path (String,
+        # nil), repository (String, nil), status (String, nil), url (String, nil).
+        #
+        # ShowResult::SkillsItem: name (String, nil), repo (String, nil), skill (String, nil), status (String,
+        # nil).
+        ShowResult = ::Anfs::SDK::Result.define(
+          containers: :array,
+          coordinator: nil,
+          dir: nil,
+          files: ::Anfs::SDK::Result.many(
+            file: nil,
+            status: nil
+          ),
+          id: nil,
+          links: ::Anfs::SDK::Result.many(
+            dest: nil,
+            src: nil,
+            status: nil
+          ),
+          machines: :array,
+          note: nil,
+          recorded: ::Anfs::SDK::Result.many(
+            recorded: nil,
+            wanted: nil,
+            what: nil
+          ),
+          repos: ::Anfs::SDK::Result.many(
+            ahead: nil,
+            dir: nil,
+            name: nil,
+            path: nil,
+            repository: nil,
+            status: nil,
+            url: nil
+          ),
+          skills: ::Anfs::SDK::Result.many(
+            name: nil,
+            repo: nil,
+            skill: nil,
+            status: nil
+          ),
+          space: nil,
+          space_yml: nil,
+          status: nil
+        )
+
+        # The result of wsm.id: a row with the fields id (String, nil), space (String, nil), status (String,
+        # nil).
+        IdResult = ::Anfs::SDK::Result.define(
+          id: nil,
+          space: nil,
+          status: nil
+        )
+
+        # The result of wsm.validate: a row with the fields description (String, nil), field (String, nil),
+        # level (String, nil), message (String, nil), space (String, nil).
+        ValidateResult = ::Anfs::SDK::Result.define(
+          description: nil,
+          field: nil,
+          level: nil,
+          message: nil,
+          space: nil
+        )
+
         # The spaces the sources define, and the state of each installed one
         #
         # Method wsm.list (wsm list; aliases: ls). Grant: read. Package: core/wsm.
@@ -63,8 +155,7 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param spec [String, Numeric] (the argument [spec])
-        # @return [Array<Hash>] rows (or objects) with coordinator, dir, file, id, in_the_way, leftover,
-        # missing, note, space, status, wrong
+        # @return [Array<ListResult>] a row each: the fields are ListResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def list(
@@ -118,8 +209,7 @@ module Anfs
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param space [String, Numeric] (required; the argument space)
-        # @return [Hash] with containers, coordinator, dir, files, id, links, machines, note, recorded, repos,
-        # skills, space, space_yml, status
+        # @return [ShowResult] a frozen Data: the fields are ShowResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def show(
@@ -268,7 +358,7 @@ module Anfs
         # @param source [Boolean] Its directory in the source
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param query [String, Numeric] (the argument [query])
-        # @return [String]
+        # @return [String] as the JSON has it (no result declared)
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def path(
@@ -303,7 +393,7 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param spec [String, Numeric] (the argument [spec])
-        # @return [Array<Hash>] rows (or objects) with id, space, status
+        # @return [Array<IdResult>] a row each: the fields are IdResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def id(
@@ -388,7 +478,7 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param spec [String, Numeric] (the argument [spec])
-        # @return [Array<Hash>] rows (or objects) with description, field, level, message, space
+        # @return [Array<ValidateResult>] a row each: the fields are ValidateResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def validate(
@@ -508,6 +598,41 @@ module Anfs
 
         # wsm repo: 5 methods
         class Repo < ::Anfs::SDK::Tool
+          # The result of wsm.repo.list: a row with the fields ahead (String, nil), dir (String, nil), name
+          # (String, nil), path (String, nil), repository (String, nil), role (String, nil), space (String,
+          # nil), status (String, nil), url (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            ahead: nil,
+            dir: nil,
+            name: nil,
+            path: nil,
+            repository: nil,
+            role: nil,
+            space: nil,
+            status: nil,
+            url: nil
+          )
+
+          # The result of wsm.repo.push: a row with the fields branch (String, nil), commits (String, nil),
+          # error (String, nil), repository (String, nil), status (String, nil), upstream (String, nil).
+          PushResult = ::Anfs::SDK::Result.define(
+            branch: nil,
+            commits: nil,
+            error: nil,
+            repository: nil,
+            status: nil,
+            upstream: nil
+          )
+
+          # The result of wsm.repo.id: a row with the fields dir (String, nil), id (String, nil), repository
+          # (String, nil), status (String, nil).
+          IdResult = ::Anfs::SDK::Result.define(
+            dir: nil,
+            id: nil,
+            repository: nil,
+            status: nil
+          )
+
           # Each repository under SPEC, and its git state
           #
           # Its URL is --json only (or --columns=repository,url).
@@ -529,8 +654,7 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param spec [String, Numeric] (the argument [spec])
-          # @return [Array<Hash>] rows (or objects) with ahead, dir, name, path, repository, role, space,
-          # status, url
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(
@@ -647,7 +771,7 @@ module Anfs
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param spec_or_repository [String, Numeric, Array<String, Numeric>] (the argument
           #   [spec-or-repository...])
-          # @return [Array<Hash>] rows (or objects) with branch, commits, error, repository, status, upstream
+          # @return [Array<PushResult>] a row each: the fields are PushResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def push(
@@ -704,7 +828,7 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param spec_or_repository [String, Numeric] (the argument [spec-or-repository])
-          # @return [Array<Hash>] rows (or objects) with dir, id, repository, status
+          # @return [Array<IdResult>] a row each: the fields are IdResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def id(
@@ -736,6 +860,27 @@ module Anfs
 
         # wsm role: 2 methods
         class Role < ::Anfs::SDK::Tool
+          # The result of wsm.role.list: a row with the fields dir (String, nil), from (String, nil), parent
+          # (String, nil), repository (String, nil), role (String, nil), space (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            dir: nil,
+            from: nil,
+            parent: nil,
+            repository: nil,
+            role: nil,
+            space: nil
+          )
+
+          # The result of wsm.role.show: the object with the fields dir (String, nil), from (String, nil),
+          # repository (String, nil), role (String, nil), space (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            dir: nil,
+            from: nil,
+            repository: nil,
+            role: nil,
+            space: nil
+          )
+
           # Each space's docs and register, as the tree resolves them
           #
           # Each space under SPEC (none: every space the sources define), and the
@@ -758,7 +903,7 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param spec [String, Numeric] (the argument [spec])
-          # @return [Array<Hash>] rows (or objects) with dir, from, parent, repository, role, space
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(
@@ -801,7 +946,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param role [String, Numeric] (required; the argument role)
           # @param space [String, Numeric] (the argument [space])
-          # @return [Hash] with dir, from, repository, role, space
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def show(
@@ -821,6 +966,36 @@ module Anfs
 
         # wsm skill: 4 methods
         class Skill < ::Anfs::SDK::Tool
+          # The result of wsm.skill.list: a row with the fields name (String, nil), repo (String, nil), skill
+          # (String, nil), space (String, nil), status (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            name: nil,
+            repo: nil,
+            skill: nil,
+            space: nil,
+            status: nil
+          )
+
+          # The result of wsm.skill.show: the object with the fields how (String, nil), links (Array<Hash>),
+          # name (String, nil), path (String, nil), repo (String, nil), skill (String, nil), skill_md (String,
+          # nil), space (String, nil), status (String, nil).
+          #
+          # ShowResult::LinksItem: path (String, nil), state (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            how: nil,
+            links: ::Anfs::SDK::Result.many(
+              path: nil,
+              state: nil
+            ),
+            name: nil,
+            path: nil,
+            repo: nil,
+            skill: nil,
+            skill_md: nil,
+            space: nil,
+            status: nil
+          )
+
           # Each skill an installed space declares, and its state there
           #
           # Method wsm.skill.list (wsm skill list; aliases: ls). Grant: read. Package: core/wsm.
@@ -835,7 +1010,7 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param spec [String, Numeric] (the argument [spec])
-          # @return [Array<Hash>] rows (or objects) with name, repo, skill, space, status
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(
@@ -876,7 +1051,7 @@ module Anfs
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param skill [String, Numeric] (required; the argument skill)
-          # @return [Hash] with how, links, name, path, repo, skill, skill_md, space, status
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def show(
@@ -947,6 +1122,22 @@ module Anfs
 
         # wsm events: 1 method
         class Events < ::Anfs::SDK::Tool
+          # The result of wsm.events.list: a row with the fields actor (String, nil), by (String, nil), domain
+          # (String, nil), event (String, nil), host (String, nil), severity (String, nil), source (String,
+          # nil), space (String, nil), subject (String, nil), type (Array<String>).
+          ListResult = ::Anfs::SDK::Result.define(
+            actor: nil,
+            by: nil,
+            domain: nil,
+            event: nil,
+            host: nil,
+            severity: nil,
+            source: nil,
+            space: nil,
+            subject: nil,
+            type: :array
+          )
+
           # The event log's events, oldest first
           #
           # The events of the space around . (no SPEC), or the spaces SPEC names: an id
@@ -990,8 +1181,7 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param spec [String, Numeric, Array<String, Numeric>] (the argument [spec...])
-          # @return [Array<Hash>] rows (or objects) with actor, by, domain, event, host, severity, source,
-          # space, subject, type
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(
@@ -1043,6 +1233,30 @@ module Anfs
 
         # wsm lease: 5 methods
         class Lease < ::Anfs::SDK::Tool
+          # The result of wsm.lease.list: a row with the fields claim (String, nil), claimed (String, nil),
+          # holder (String, nil), id (String, nil), kind (String, nil), listener (String, nil), pid (String,
+          # nil), renewed (String, nil), renewed_ago (String, nil), role (String, nil), session (String, nil),
+          # since (String, nil), space (String, nil), status (String, nil), ttl (String, nil), work_ttl (String,
+          # nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            claim: nil,
+            claimed: nil,
+            holder: nil,
+            id: nil,
+            kind: nil,
+            listener: nil,
+            pid: nil,
+            renewed: nil,
+            renewed_ago: nil,
+            role: nil,
+            session: nil,
+            since: nil,
+            space: nil,
+            status: nil,
+            ttl: nil,
+            work_ttl: nil
+          )
+
           # Every lease of the spaces under SPEC
           #
           # Every lease of the spaces under SPEC (none: every space): SPACE ROLE
@@ -1074,8 +1288,7 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param spec [String, Numeric] (the argument [spec])
-          # @return [Array<Hash>] rows (or objects) with claim, claimed, holder, id, kind, listener, pid,
-          # renewed, renewed_ago, role, session, since, space, status, ttl, work_ttl
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(
@@ -1262,6 +1475,16 @@ module Anfs
 
         # wsm config: 4 methods
         class Config < ::Anfs::SDK::Tool
+          # The result of wsm.config.list: a row with the fields file (String, nil), from (String, nil), name
+          # (String, nil), tool (String, nil), value (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            file: nil,
+            from: nil,
+            name: nil,
+            tool: nil,
+            value: nil
+          )
+
           # Every setting: its value and where it is from
           #
           # Every setting: its value and where it is from (env, local, shipped,
@@ -1281,7 +1504,7 @@ module Anfs
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<Hash>] rows (or objects) with file, from, name, tool, value
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(

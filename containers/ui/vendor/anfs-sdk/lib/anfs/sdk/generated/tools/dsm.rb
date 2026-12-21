@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.1) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.2) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -40,6 +40,328 @@ module Anfs
         def config
           @config ||= Config.new(@client)
         end
+
+        # The result of dsm.list: a row with the fields after (Array<String>), aka (Array<String>), assignee
+        # (String, nil), blocked (Boolean, nil), blocked_by (Array<String>), blocks (Array<String>), branches
+        # (Array<String>), closed (String, nil), commits (Array<String>), created (String, nil), depth
+        # (Numeric, nil), id (String, nil), kind (String, nil), merged (Numeric, nil), needs (String, nil),
+        # needs_line (String, nil), path (String, nil), priority (Numeric, nil), progress (String, nil), repos
+        # (Array<String>), state (String, nil), store (String, nil), tags (Array<String>), tasks_done
+        # (Numeric, nil), tasks_total (Numeric, nil), title (String, nil), unblocks (Numeric, nil), unit
+        # (String, nil), unmerged (Numeric, nil), url (String, nil).
+        ListResult = ::Anfs::SDK::Result.define(
+          after: :array,
+          aka: :array,
+          assignee: nil,
+          blocked: nil,
+          blocked_by: :array,
+          blocks: :array,
+          branches: :array,
+          closed: nil,
+          commits: :array,
+          created: nil,
+          depth: nil,
+          id: nil,
+          kind: nil,
+          merged: nil,
+          needs: nil,
+          needs_line: nil,
+          path: nil,
+          priority: nil,
+          progress: nil,
+          repos: :array,
+          state: nil,
+          store: nil,
+          tags: :array,
+          tasks_done: nil,
+          tasks_total: nil,
+          title: nil,
+          unblocks: nil,
+          unit: nil,
+          unmerged: nil,
+          url: nil
+        )
+
+        # The result of dsm.show: the object with the fields after (Array<String>), aka (Array<String>),
+        # assignee (String, nil), attached_to (String, nil), backlinks (Array<Hash>), blocked (Boolean, nil),
+        # blocked_by (Array<String>), blocks (Array<String>), body (String, nil), branches (Array<String>),
+        # catalog (String, nil), closed (String, nil), commit_log (Array<Hash>), commits (Array<String>),
+        # created (String, nil), date (String, nil), decision_makers (String, nil), decisions (Array<String>),
+        # depth (Numeric, nil), description (String, nil), documents (Array<Hash>), features (Array<Hash>),
+        # fields (Hash), files (Array<String>), frozen (Boolean, nil), generated (String, nil), id (String,
+        # nil), items (Array<String>), justifies (Array<String>), kind (String, nil), linked_from
+        # (Array<String>), links_to (Array<String>), merged (Numeric, nil), needs (String, nil), needs_line
+        # (String, nil), path (String, nil), priority (Numeric, nil), progress (String, nil), refs
+        # (Array<Hash>), repos (Array<String>), sections (Hash), state (String, nil), status (String, nil),
+        # superseded_by (Array<String>), supersedes (Array<String>), tags (Array<String>), tasks_done
+        # (Numeric, nil), tasks_total (Numeric, nil), title (String, nil), type (String, nil), unblocks
+        # (Numeric, nil), unit (String, nil), unmerged (Numeric, nil), updated (String, nil), url (String,
+        # nil), verified (String, nil).
+        #
+        # ShowResult::BacklinksItem: id (String, nil), path (String, nil), repo (String, nil), state (String,
+        # nil), store (String, nil), store_id (String, nil), title (String, nil), type (String, nil), url
+        # (String, nil), via (String, nil).
+        #
+        # ShowResult::CommitLogItem: merged (Boolean, nil), repo (String, nil), sha (String, nil), subject
+        # (String, nil).
+        #
+        # ShowResult::DocumentsItem: attached_to (String, nil), date (String, nil), description (String, nil),
+        # path (String, nil), relation (String, nil), status (String, nil), title (String, nil), type (String,
+        # nil).
+        #
+        # ShowResult::FeaturesItem: feature (String, nil), item (String, nil), priority (String, nil),
+        # progress (String, nil), slug (String, nil), state (String, nil).
+        #
+        # ShowResult::RefsItem: ambiguous (Boolean, nil), id (String, nil), path (String, nil), repo (String,
+        # nil), resolved (Boolean, nil), state (String, nil), store (String, nil), store_id (String, nil),
+        # title (String, nil), type (String, nil), url (String, nil), via (String, nil).
+        ShowResult = ::Anfs::SDK::Result.define(
+          after: :array,
+          aka: :array,
+          assignee: nil,
+          attached_to: nil,
+          backlinks: ::Anfs::SDK::Result.many(
+            id: nil,
+            path: nil,
+            repo: nil,
+            state: nil,
+            store: nil,
+            store_id: nil,
+            title: nil,
+            type: nil,
+            url: nil,
+            via: nil
+          ),
+          blocked: nil,
+          blocked_by: :array,
+          blocks: :array,
+          body: nil,
+          branches: :array,
+          catalog: nil,
+          closed: nil,
+          commit_log: ::Anfs::SDK::Result.many(
+            merged: nil,
+            repo: nil,
+            sha: nil,
+            subject: nil
+          ),
+          commits: :array,
+          created: nil,
+          date: nil,
+          decision_makers: nil,
+          decisions: :array,
+          depth: nil,
+          description: nil,
+          documents: ::Anfs::SDK::Result.many(
+            attached_to: nil,
+            date: nil,
+            description: nil,
+            path: nil,
+            relation: nil,
+            status: nil,
+            title: nil,
+            type: nil
+          ),
+          features: ::Anfs::SDK::Result.many(
+            feature: nil,
+            item: nil,
+            priority: nil,
+            progress: nil,
+            slug: nil,
+            state: nil
+          ),
+          fields: nil,
+          files: :array,
+          frozen: nil,
+          generated: nil,
+          id: nil,
+          items: :array,
+          justifies: :array,
+          kind: nil,
+          linked_from: :array,
+          links_to: :array,
+          merged: nil,
+          needs: nil,
+          needs_line: nil,
+          path: nil,
+          priority: nil,
+          progress: nil,
+          refs: ::Anfs::SDK::Result.many(
+            ambiguous: nil,
+            id: nil,
+            path: nil,
+            repo: nil,
+            resolved: nil,
+            state: nil,
+            store: nil,
+            store_id: nil,
+            title: nil,
+            type: nil,
+            url: nil,
+            via: nil
+          ),
+          repos: :array,
+          sections: nil,
+          state: nil,
+          status: nil,
+          superseded_by: :array,
+          supersedes: :array,
+          tags: :array,
+          tasks_done: nil,
+          tasks_total: nil,
+          title: nil,
+          type: nil,
+          unblocks: nil,
+          unit: nil,
+          unmerged: nil,
+          updated: nil,
+          url: nil,
+          verified: nil
+        )
+
+        # The result of dsm.features: a row with the fields area (String, nil), deferred (Boolean, nil), done
+        # (Boolean, nil), feature (String, nil), file (String, nil), item (String, nil), line (Numeric, nil),
+        # n (Numeric, nil), p (String, nil), priority (Numeric, nil), progress (String, nil), ref (String,
+        # nil), slug (String, nil), state (String, nil), unit (String, nil), what (String, nil).
+        FeaturesResult = ::Anfs::SDK::Result.define(
+          area: nil,
+          deferred: nil,
+          done: nil,
+          feature: nil,
+          file: nil,
+          item: nil,
+          line: nil,
+          n: nil,
+          p: nil,
+          priority: nil,
+          progress: nil,
+          ref: nil,
+          slug: nil,
+          state: nil,
+          unit: nil,
+          what: nil
+        )
+
+        # The result of dsm.docs: a row with the fields attached_kind (String, nil), attached_to (String,
+        # nil), date (String, nil), decisions (Array<String>), description (String, nil), file (String, nil),
+        # frozen (Boolean, nil), generated (String, nil), items (Array<String>), justifies (Array<String>),
+        # linked_from (Array<String>), path (String, nil), status (String, nil), superseded_by
+        # (Array<String>), supersedes (Array<String>), tags (Array<String>), title (String, nil), type
+        # (String, nil), typed (Boolean, nil), unit (String, nil), updated (String, nil), url (String, nil),
+        # verified (String, nil).
+        DocsResult = ::Anfs::SDK::Result.define(
+          attached_kind: nil,
+          attached_to: nil,
+          date: nil,
+          decisions: :array,
+          description: nil,
+          file: nil,
+          frozen: nil,
+          generated: nil,
+          items: :array,
+          justifies: :array,
+          linked_from: :array,
+          path: nil,
+          status: nil,
+          superseded_by: :array,
+          supersedes: :array,
+          tags: :array,
+          title: nil,
+          type: nil,
+          typed: nil,
+          unit: nil,
+          updated: nil,
+          url: nil,
+          verified: nil
+        )
+
+        # The result of dsm.decisions: a row with the fields by (String, nil), date (String, nil), id (String,
+        # nil), justifies (Array<String>), kind (String, nil), line (Numeric, nil), path (String, nil), ref
+        # (String, nil), status (String, nil), superseded_by (Array<String>), supersedes (Array<String>),
+        # title (String, nil), unit (String, nil).
+        DecisionsResult = ::Anfs::SDK::Result.define(
+          by: nil,
+          date: nil,
+          id: nil,
+          justifies: :array,
+          kind: nil,
+          line: nil,
+          path: nil,
+          ref: nil,
+          status: nil,
+          superseded_by: :array,
+          supersedes: :array,
+          title: nil,
+          unit: nil
+        )
+
+        # The result of dsm.next: a row with the fields created (String, nil), id (String, nil), kind (String,
+        # nil), path (String, nil), priority (Numeric, nil), state (String, nil), store (String, nil), title
+        # (String, nil), unblocks (Numeric, nil), unit (String, nil), url (String, nil).
+        NextResult = ::Anfs::SDK::Result.define(
+          created: nil,
+          id: nil,
+          kind: nil,
+          path: nil,
+          priority: nil,
+          state: nil,
+          store: nil,
+          title: nil,
+          unblocks: nil,
+          unit: nil,
+          url: nil
+        )
+
+        # The result of dsm.graph: a row with the fields after (Array<String>), blocked (Boolean, nil),
+        # blocked_by (Array<String>), cycle (Boolean, nil), depth (Numeric, nil), id (String, nil), path
+        # (String, nil), priority (Numeric, nil), root (Boolean, nil), state (String, nil), store (String,
+        # nil), title (String, nil), unblocks (Numeric, nil), unit (String, nil), url (String, nil).
+        GraphResult = ::Anfs::SDK::Result.define(
+          after: :array,
+          blocked: nil,
+          blocked_by: :array,
+          cycle: nil,
+          depth: nil,
+          id: nil,
+          path: nil,
+          priority: nil,
+          root: nil,
+          state: nil,
+          store: nil,
+          title: nil,
+          unblocks: nil,
+          unit: nil,
+          url: nil
+        )
+
+        # The result of dsm.search: a row with the fields date (String, nil), kind (String, nil), path
+        # (String, nil), ref (String, nil), snippet (String, nil), state (String, nil), store (String, nil),
+        # store_id (String, nil), title (String, nil), type (String, nil), unit (String, nil), url (String,
+        # nil).
+        SearchResult = ::Anfs::SDK::Result.define(
+          date: nil,
+          kind: nil,
+          path: nil,
+          ref: nil,
+          snippet: nil,
+          state: nil,
+          store: nil,
+          store_id: nil,
+          title: nil,
+          type: nil,
+          unit: nil,
+          url: nil
+        )
+
+        # The result of dsm.lint: a row with the fields file (String, nil), line (String, nil), message
+        # (String, nil), rule (String, nil), severity (String, nil).
+        LintResult = ::Anfs::SDK::Result.define(
+          file: nil,
+          line: nil,
+          message: nil,
+          rule: nil,
+          severity: nil
+        )
 
         # The items of a docs store: ITEM KIND STATE PROGRESS UNIT TITLE
         #
@@ -110,9 +432,7 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param dir [String, Numeric] (the argument [dir])
-        # @return [Array<Hash>] rows (or objects) with after, aka, assignee, blocked, blocked_by, blocks,
-        # branches, closed, commits, created, depth, id, kind, merged, needs, needs_line, path, priority,
-        # progress, repos, state, store, tags, tasks_done, tasks_total, title, unblocks, unit, unmerged, url
+        # @return [Array<ListResult>] a row each: the fields are ListResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def list(
@@ -230,12 +550,7 @@ module Anfs
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param ref [String, Numeric] (required; the argument ref)
-        # @return [Hash] with after, aka, assignee, attached_to, backlinks, blocked, blocked_by, blocks, body,
-        # branches, catalog, closed, commit_log, commits, created, date, decision_makers, decisions, depth,
-        # description, documents, features, fields, files, frozen, generated, id, items, justifies, kind,
-        # linked_from, links_to, merged, needs, needs_line, path, priority, progress, refs, repos, sections,
-        # state, status, superseded_by, supersedes, tags, tasks_done, tasks_total, title, type, unblocks,
-        # unit, unmerged, updated, url, verified
+        # @return [ShowResult] a frozen Data: the fields are ShowResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def show(
@@ -301,8 +616,7 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param unit_arg [String, Numeric] (the argument [unit])
-        # @return [Array<Hash>] rows (or objects) with area, deferred, done, feature, file, item, line, n, p,
-        # priority, progress, ref, slug, state, unit, what
+        # @return [Array<FeaturesResult>] a row each: the fields are FeaturesResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def features(
@@ -414,9 +728,7 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param dir [String, Numeric] (the argument [dir])
-        # @return [Array<Hash>] rows (or objects) with attached_kind, attached_to, date, decisions,
-        # description, file, frozen, generated, items, justifies, linked_from, path, status, superseded_by,
-        # supersedes, tags, title, type, typed, unit, updated, url, verified
+        # @return [Array<DocsResult>] a row each: the fields are DocsResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def docs(
@@ -520,8 +832,7 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param dir [String, Numeric] (the argument [dir])
-        # @return [Array<Hash>] rows (or objects) with by, date, id, justifies, kind, line, path, ref, status,
-        # superseded_by, supersedes, title, unit
+        # @return [Array<DecisionsResult>] a row each: the fields are DecisionsResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def decisions(
@@ -601,8 +912,7 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param dir [String, Numeric] (the argument [dir])
-        # @return [Array<Hash>] rows (or objects) with created, id, kind, path, priority, state, store, title,
-        # unblocks, unit, url
+        # @return [Array<NextResult>] a row each: the fields are NextResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def next(
@@ -691,8 +1001,7 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param id_arg [String, Numeric] (the argument [id])
-        # @return [Array<Hash>] rows (or objects) with after, blocked, blocked_by, cycle, depth, id, path,
-        # priority, root, state, store, title, unblocks, unit, url
+        # @return [Array<GraphResult>] a row each: the fields are GraphResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def graph(
@@ -798,8 +1107,7 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param word [String, Numeric, Array<String, Numeric>] (required; the argument word...)
-        # @return [Array<Hash>] rows (or objects) with date, kind, path, ref, snippet, state, store, store_id,
-        # title, type, unit, url
+        # @return [Array<SearchResult>] a row each: the fields are SearchResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def search(
@@ -1303,7 +1611,7 @@ module Anfs
         #   (states)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param id [String, Numeric] (the argument [id])
-        # @return [Hash, Array<Hash>]
+        # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def questions(
@@ -1346,7 +1654,7 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param dir [String, Numeric] (the argument [dir])
-        # @return [Array<Hash>] rows (or objects) with file, line, message, rule, severity
+        # @return [Array<LintResult>] a row each: the fields are LintResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def lint(
@@ -1452,6 +1760,20 @@ module Anfs
 
         # dsm units: 2 methods
         class Units < ::Anfs::SDK::Tool
+          # The result of dsm.units.list: a row with the fields done (String, nil), items (String, nil),
+          # objective (String, nil), open (String, nil), path (String, nil), state (String, nil), unit (String,
+          # nil), url (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            done: nil,
+            items: nil,
+            objective: nil,
+            open: nil,
+            path: nil,
+            state: nil,
+            unit: nil,
+            url: nil
+          )
+
           # The units: UNIT STATE ITEMS OPEN DONE OBJECTIVE
           #
           # OPEN counts the items draft or ready; DONE those done or dropped.
@@ -1474,7 +1796,7 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param dir [String, Numeric] (the argument [dir])
-          # @return [Array<Hash>] rows (or objects) with done, items, objective, open, path, state, unit, url
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(
@@ -1657,6 +1979,44 @@ module Anfs
 
         # dsm notice: 6 methods
         class Notice < ::Anfs::SDK::Tool
+          # The result of dsm.notice.list: a row with the fields asker (String, nil), audience (Array<String>),
+          # comment_by (String, nil), consulted (Array<String>), date (String, nil), document (String, nil),
+          # expires (String, nil), id (String, nil), in_force (Boolean, nil), informed (Array<String>), owed
+          # (Boolean, nil), path (String, nil), pending (Numeric, nil), published_at (String, nil), publisher
+          # (String, nil), register (String, nil), responsible (Array<String>), role (String, nil), state
+          # (String, nil), status (String, nil), summary (String, nil), superseded_by (Array<String>),
+          # supersedes (String, nil), title (String, nil), url (String, nil), visible (Boolean, nil), written
+          # (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            asker: nil,
+            audience: :array,
+            comment_by: nil,
+            consulted: :array,
+            date: nil,
+            document: nil,
+            expires: nil,
+            id: nil,
+            in_force: nil,
+            informed: :array,
+            owed: nil,
+            path: nil,
+            pending: nil,
+            published_at: nil,
+            publisher: nil,
+            register: nil,
+            responsible: :array,
+            role: nil,
+            state: nil,
+            status: nil,
+            summary: nil,
+            superseded_by: :array,
+            supersedes: nil,
+            title: nil,
+            url: nil,
+            visible: nil,
+            written: nil
+          )
+
           # Publish a notice to the register: what everyone is expected to know
           #
           # Written to the register the asking space resolves to (its stores.register,
@@ -1805,9 +2165,7 @@ module Anfs
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<Hash>] rows (or objects) with asker, audience, comment_by, consulted, date, document,
-          # expires, id, in_force, informed, owed, path, pending, published_at, publisher, register,
-          # responsible, role, state, status, summary, superseded_by, supersedes, title, url, visible, written
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(
@@ -1901,7 +2259,7 @@ module Anfs
           # @param url [Boolean] Print only its link in the anfs ui (DSM_UI_URL)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Numeric] (required; the argument id)
-          # @return [Hash]
+          # @return [Hash] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def show(
@@ -2096,6 +2454,94 @@ module Anfs
 
         # dsm store: 3 methods
         class Store < ::Anfs::SDK::Tool
+          # The result of dsm.store.list: a row with the fields above (Array<String>), deprecated
+          # (Array<String>), file (String, nil), id (String, nil), ids (Array<String>), kind (String, nil),
+          # prefix (String, nil), project (Boolean, nil), repos (Array<String>), settings (String, nil), source
+          # (String, nil), source_id (String, nil), space (String, nil), store (String, nil), up (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            above: :array,
+            deprecated: :array,
+            file: nil,
+            id: nil,
+            ids: :array,
+            kind: nil,
+            prefix: nil,
+            project: nil,
+            repos: :array,
+            settings: nil,
+            source: nil,
+            source_id: nil,
+            space: nil,
+            store: nil,
+            up: nil
+          )
+
+          # The result of dsm.store.show: the object with the fields above (Array<Hash>), adr (Hash), deprecated
+          # (Array<String>), docs (String, nil), file (String, nil), for_space (String, nil), id (String, nil),
+          # kind (String, nil), planned (Array<String>), prefix (String, nil), priorities (Hash), project
+          # (Boolean, nil), register (String, nil), repos (Array<Hash>), settings (String, nil), source (Hash),
+          # space (String, nil), store (String, nil), unresolved (Array<Hash>).
+          #
+          # ShowResult::AboveItem: id (String, nil), path (String, nil), source_id (String, nil), space (String,
+          # nil), store (String, nil).
+          #
+          # ShowResult::Adr: dir (String, nil), pattern (String, nil).
+          #
+          # ShowResult::ReposItem: common (String, nil), id (String, nil), path (String, nil).
+          #
+          # ShowResult::Source: id (String, nil), path (String, nil).
+          #
+          # ShowResult::UnresolvedItem: id (String, nil), severity (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            above: ::Anfs::SDK::Result.many(
+              id: nil,
+              path: nil,
+              source_id: nil,
+              space: nil,
+              store: nil
+            ),
+            adr: ::Anfs::SDK::Result.one(
+              dir: nil,
+              pattern: nil
+            ),
+            deprecated: :array,
+            docs: nil,
+            file: nil,
+            for_space: nil,
+            id: nil,
+            kind: nil,
+            planned: :array,
+            prefix: nil,
+            priorities: nil,
+            project: nil,
+            register: nil,
+            repos: ::Anfs::SDK::Result.many(
+              common: nil,
+              id: nil,
+              path: nil
+            ),
+            settings: nil,
+            source: ::Anfs::SDK::Result.one(
+              id: nil,
+              path: nil
+            ),
+            space: nil,
+            store: nil,
+            unresolved: ::Anfs::SDK::Result.many(
+              id: nil,
+              severity: nil
+            )
+          )
+
+          # The result of dsm.store.spaces: a row with the fields dir (String, nil), docs (String, nil),
+          # register (String, nil), space (String, nil).
+          SpacesResult = ::Anfs::SDK::Result.define(
+            dir: nil,
+            docs: nil,
+            register: nil,
+            space: nil
+          )
+
           # The docs stores: STORE SPACE KIND SOURCE REPOS
           #
           # Found through wsm (wsm ls, wsm repo list): the repository each space's
@@ -2136,8 +2582,7 @@ module Anfs
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<Hash>] rows (or objects) with above, deprecated, file, id, ids, kind, prefix,
-          # project, repos, settings, source, source_id, space, store, up
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(
@@ -2208,8 +2653,7 @@ module Anfs
           #   (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param store [String, Numeric] (the argument [store])
-          # @return [Hash] with above, adr, deprecated, docs, file, for_space, id, kind, planned, prefix,
-          # priorities, project, register, repos, settings, source, space, store, unresolved
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def show(
@@ -2249,7 +2693,7 @@ module Anfs
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<Hash>] rows (or objects) with dir, docs, register, space
+          # @return [Array<SpacesResult>] a row each: the fields are SpacesResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def spaces(
@@ -2279,6 +2723,16 @@ module Anfs
 
         # dsm config: 4 methods
         class Config < ::Anfs::SDK::Tool
+          # The result of dsm.config.list: a row with the fields file (String, nil), from (String, nil), name
+          # (String, nil), tool (String, nil), value (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            file: nil,
+            from: nil,
+            name: nil,
+            tool: nil,
+            value: nil
+          )
+
           # Every setting: its value and where it is from
           #
           # Every setting: its value and where it is from (env, local, shipped,
@@ -2298,7 +2752,7 @@ module Anfs
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<Hash>] rows (or objects) with file, from, name, tool, value
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(

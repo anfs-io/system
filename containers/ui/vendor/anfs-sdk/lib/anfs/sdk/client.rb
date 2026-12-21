@@ -71,8 +71,10 @@ module Anfs
       # or request("tool.group.verb", key: value); #call sends it
       def request(method = nil, params = {}, &) = SDK.request(method, params, &)
 
-      # One method (by name, or a Request), its result. With a block, a stream (params stream: true): each line of the
-      # run, an Output, as it comes, then the result ({"exit" => 0}); a stream has no timeout.
+      # One method (by name, or a Request), its result: typed (Result) when the schema declares
+      # it, whether the method is called by its typed stub or by name (RESULTS), else the JSON as
+      # it is. With a block, a stream (params stream: true): each line of the run, an Output, as it
+      # comes, then the result ({"exit" => 0}); a stream has no timeout.
       # Raises a RemoteError by the answer's code (Refused, NeedsTerminal, RunFailed, ...), a
       # ConnectionError when the API cannot be reached or does not answer; Incompatible before the
       # first call when the anfs is not one this SDK was generated for (the version check, above).
@@ -82,7 +84,8 @@ module Anfs
           method = method.method
         end
         server_version if version_check?
-        send_request(method, params, &)
+        answer = send_request(method, params, &)
+        block_given? ? answer : typed(method, answer)
       end
 
       # Ends an exec: pipe's process (a socket has nothing open between requests)
@@ -96,6 +99,15 @@ module Anfs
       end
 
       private
+
+      # An answer as its method's result class, when the schema declares one (RESULTS: a list's
+      # is [class])
+      def typed(method, answer)
+        result = RESULTS[method]
+        return answer unless result
+
+        result.is_a?(Array) ? result.first.many(answer) : result.from(answer)
+      end
 
       def send_request(method, params, &block)
         params = params.to_h.transform_keys(&:to_s)

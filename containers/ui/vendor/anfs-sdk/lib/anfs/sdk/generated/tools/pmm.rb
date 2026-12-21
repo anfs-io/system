@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.1) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.2) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -29,6 +29,87 @@ module Anfs
         def config
           @config ||= Config.new(@client)
         end
+
+        # The result of pmm.ps: a row with the fields arch (String, nil), backend (String, nil), from (String,
+        # nil), name (String, nil), pid (String, nil), ssh (String, nil).
+        PsResult = ::Anfs::SDK::Result.define(
+          arch: nil,
+          backend: nil,
+          from: nil,
+          name: nil,
+          pid: nil,
+          ssh: nil
+        )
+
+        # The result of pmm.list: a row with the fields address (String, nil), from (String, nil), image
+        # (String, nil), machine (String, nil), name (String, nil), status (String, nil).
+        ListResult = ::Anfs::SDK::Result.define(
+          address: nil,
+          from: nil,
+          image: nil,
+          machine: nil,
+          name: nil,
+          status: nil
+        )
+
+        # The result of pmm.show: the object with the fields address (String, nil), arch (String, nil),
+        # backend (String, nil), build (String, nil), cpus (String, nil), created (String, nil), definition
+        # (String, nil), disk (String, nil), disk_size (String, nil), disks (Array<Hash>), from (String, nil),
+        # gui (String, nil), image (String, nil), interfaces (Array<Hash>), machine (String, nil), media
+        # (Array<String>), memory (String, nil), nested (Boolean, nil), networks (Array<String>), newer_build
+        # (Boolean, nil), ports (Array<String>), provision (Array<Hash>), provisioned (String, nil), screen
+        # (String, nil), size (String, nil), snapshots (Array<String>), status (String, nil), vm (String,
+        # nil), volumes (Array<String>).
+        #
+        # ShowResult::DisksItem: file (String, nil), format (String, nil), name (String, nil), size (String,
+        # nil).
+        #
+        # ShowResult::InterfacesItem: address (String, nil), mac (String, nil), network (String, nil).
+        #
+        # ShowResult::ProvisionItem: path (String, nil), provisioner (String, nil).
+        ShowResult = ::Anfs::SDK::Result.define(
+          address: nil,
+          arch: nil,
+          backend: nil,
+          build: nil,
+          cpus: nil,
+          created: nil,
+          definition: nil,
+          disk: nil,
+          disk_size: nil,
+          disks: ::Anfs::SDK::Result.many(
+            file: nil,
+            format: nil,
+            name: nil,
+            size: nil
+          ),
+          from: nil,
+          gui: nil,
+          image: nil,
+          interfaces: ::Anfs::SDK::Result.many(
+            address: nil,
+            mac: nil,
+            network: nil
+          ),
+          machine: nil,
+          media: :array,
+          memory: nil,
+          nested: nil,
+          networks: :array,
+          newer_build: nil,
+          ports: :array,
+          provision: ::Anfs::SDK::Result.many(
+            path: nil,
+            provisioner: nil
+          ),
+          provisioned: nil,
+          screen: nil,
+          size: nil,
+          snapshots: :array,
+          status: nil,
+          vm: nil,
+          volumes: :array
+        )
 
         # Start a machine from an image
         #
@@ -283,7 +364,7 @@ module Anfs
         # @param provision [Boolean] The provision steps' log instead
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param machine [String, Numeric] (required; the argument machine)
-        # @return [String]
+        # @return [String] as the JSON has it (no result declared)
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def logs(
@@ -324,7 +405,7 @@ module Anfs
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
         #   argument [pattern...])
-        # @return [Array<Hash>] rows (or objects) with arch, backend, from, name, pid, ssh
+        # @return [Array<PsResult>] a row each: the fields are PsResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def ps(
@@ -384,7 +465,7 @@ module Anfs
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
         #   argument [pattern...])
-        # @return [Array<Hash>] rows (or objects) with address, from, image, machine, name, status
+        # @return [Array<ListResult>] a row each: the fields are ListResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def list(
@@ -424,9 +505,7 @@ module Anfs
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param machine [String, Numeric] (required; the argument machine)
-        # @return [Hash] with address, arch, backend, build, cpus, created, definition, disk, disk_size,
-        # disks, from, gui, image, interfaces, machine, media, memory, nested, networks, newer_build, ports,
-        # provision, provisioned, screen, size, snapshots, status, vm, volumes
+        # @return [ShowResult] a frozen Data: the fields are ShowResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def show(
@@ -505,7 +584,7 @@ module Anfs
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param machine [String, Numeric] (required; the argument machine)
-        # @return [String]
+        # @return [String] as the JSON has it (no result declared)
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
         def path(
@@ -622,6 +701,12 @@ module Anfs
 
         # pmm snapshot: 3 methods
         class Snapshot < ::Anfs::SDK::Tool
+          # The result of pmm.snapshot.list: a row with the fields build (String, nil), name (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            build: nil,
+            name: nil
+          )
+
           # A machine's snapshots: SNAPSHOT BUILD
           #
           # A machine's snapshots: SNAPSHOT BUILD. --all, the project's: SNAPSHOT MACHINES
@@ -637,7 +722,7 @@ module Anfs
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param machine [String, Numeric] (the argument [machine])
-          # @return [Array<Hash>] rows (or objects) with build, name
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(
@@ -729,6 +814,23 @@ module Anfs
 
         # pmm image: 14 methods
         class Image < ::Anfs::SDK::Tool
+          # The result of pmm.image.list: a row with the fields arch (String, nil), backend (String, nil), built
+          # (String, nil), disk (String, nil), held (Array<String>), image (String, nil), key (String, nil),
+          # sshkey (String, nil), status (String, nil), tested (String, nil), user (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            arch: nil,
+            backend: nil,
+            built: nil,
+            disk: nil,
+            held: :array,
+            image: nil,
+            key: nil,
+            sshkey: nil,
+            status: nil,
+            tested: nil,
+            user: nil
+          )
+
           # Images, a row per built arch: IMAGE STATUS ARCH BUILT HELD
           #
           # Images, a row per built arch: IMAGE STATUS ARCH BUILT HELD. KEY, DISK,
@@ -753,8 +855,7 @@ module Anfs
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<Hash>] rows (or objects) with arch, backend, built, disk, held, image, key, sshkey,
-          # status, tested, user
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(
@@ -802,7 +903,7 @@ module Anfs
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param image [String, Numeric] (required; the argument image)
-          # @return [Hash]
+          # @return [Hash] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def show(
@@ -1119,7 +1220,7 @@ module Anfs
           # @param arch [String, Numeric] Of that architecture (ARCH)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param image [String, Numeric] (required; the argument image)
-          # @return [String]
+          # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def path(
@@ -1185,6 +1286,47 @@ module Anfs
 
         # pmm network: 6 methods
         class Network < ::Anfs::SDK::Tool
+          # The result of pmm.network.list: a row with the fields kind (String, nil), machines (String, nil),
+          # network (String, nil), status (String, nil), subnet (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            kind: nil,
+            machines: nil,
+            network: nil,
+            status: nil,
+            subnet: nil
+          )
+
+          # The result of pmm.network.show: the object with the fields bridge (String, nil), definition (String,
+          # nil), dhcp (String, nil), dhcp_from (String, nil), dhcp_to (String, nil), dns (String, nil),
+          # dns_servers (String, nil), domain (String, nil), host (String, nil), interface (String, nil), kind
+          # (String, nil), machines (String, nil), machines_from (String, nil), members (Array<Hash>), network
+          # (String, nil), status (String, nil), subnet (String, nil).
+          #
+          # ShowResult::MembersItem: address (String, nil), mac (String, nil), machine (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            bridge: nil,
+            definition: nil,
+            dhcp: nil,
+            dhcp_from: nil,
+            dhcp_to: nil,
+            dns: nil,
+            dns_servers: nil,
+            domain: nil,
+            host: nil,
+            interface: nil,
+            kind: nil,
+            machines: nil,
+            machines_from: nil,
+            members: ::Anfs::SDK::Result.many(
+              address: nil,
+              mac: nil,
+              machine: nil
+            ),
+            network: nil,
+            status: nil,
+            subnet: nil
+          )
+
           # Networks: NETWORK STATUS KIND SUBNET MACHINES
           #
           # Method pmm.network.list (pmm network list; aliases: ls). Grant: read. Package: core/pmm.
@@ -1201,7 +1343,7 @@ module Anfs
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<Hash>] rows (or objects) with kind, machines, network, status, subnet
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(
@@ -1271,8 +1413,7 @@ module Anfs
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param network [String, Numeric] (required; the argument network)
-          # @return [Hash] with bridge, definition, dhcp, dhcp_from, dhcp_to, dns, dns_servers, domain, host,
-          # interface, kind, machines, machines_from, members, network, status, subnet
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def show(
@@ -1294,7 +1435,7 @@ module Anfs
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param network [String, Numeric] (required; the argument network)
-          # @return [String]
+          # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def path(
@@ -1362,6 +1503,16 @@ module Anfs
 
         # pmm config: 4 methods
         class Config < ::Anfs::SDK::Tool
+          # The result of pmm.config.list: a row with the fields file (String, nil), from (String, nil), name
+          # (String, nil), tool (String, nil), value (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            file: nil,
+            from: nil,
+            name: nil,
+            tool: nil,
+            value: nil
+          )
+
           # Every setting: its value and where it is from
           #
           # Every setting: its value and where it is from (env, local, shipped,
@@ -1381,7 +1532,7 @@ module Anfs
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<Hash>] rows (or objects) with file, from, name, tool, value
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def list(

@@ -75,19 +75,19 @@ module Views
       def row(found)
         href = DsmUi.result_href(paths, found)
         tr(class: ROW, data: (href ? { keys_row: "", href: } : {})) do
-          td(class: "#{CELL} ref font-mono text-xs text-muted-foreground") { found["ref"].to_s }
+          td(class: "#{CELL} ref font-mono text-xs text-muted-foreground") { found.ref.to_s }
           td(class: "#{CELL} min-w-0") do
             if href
               a(href:, class: "title block truncate font-medium hover:no-underline after:absolute after:inset-0") do
-                found["title"].to_s
+                found.title.to_s
               end
             else
-              span(class: "title block truncate font-medium") { found["title"].to_s }
+              span(class: "title block truncate font-medium") { found.title.to_s }
             end
-            snippet(found["snippet"])
+            snippet(found.snippet)
           end
-          td(class: "#{CELL} type text-xs text-muted-foreground max-sm:hidden") { found["type"].to_s }
-          td(class: "#{CELL} store text-xs text-muted-foreground max-md:hidden") { found["store"].to_s }
+          td(class: "#{CELL} type text-xs text-muted-foreground max-sm:hidden") { found.type.to_s }
+          td(class: "#{CELL} store text-xs text-muted-foreground max-md:hidden") { found.store.to_s }
         end
       end
 

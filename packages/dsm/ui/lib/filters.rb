@@ -55,16 +55,16 @@ module DsmUi
     def hides_closed? = !@selected.key?("state")
 
     # The items the list shows: what the filters match, history left out unless asked for
-    def shown = hides_closed? ? apply.reject { CLOSED.include?(it["state"]) } : apply
+    def shown = hides_closed? ? apply.reject { CLOSED.include?(it.state) } : apply
 
     # What the list left out: the closed items the filters match
-    def closed = hides_closed? ? apply.select { CLOSED.include?(it["state"]) } : []
+    def closed = hides_closed? ? apply.select { CLOSED.include?(it.state) } : []
 
     def grouped? = group != NO_GROUP
 
     private
 
-    def text(item) = "#{item["id"]} #{item["title"]}".downcase
+    def text(item) = "#{item.id} #{item.title}".downcase
 
     def project_pairs(_changes) = repo ? [["repo", repo]] : []
 

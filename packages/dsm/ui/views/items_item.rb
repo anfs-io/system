@@ -24,7 +24,7 @@ module Views
       end
 
       def view_template
-        render Views::Crumbs.new(trail: DsmUi.trail(@back, @id || @result&.rows&.dig("id"), paths.items_path))
+        render Views::Crumbs.new(trail: DsmUi.trail(@back, @id || @result&.rows&.id, paths.items_path))
         return failure(@result) unless @result&.ok?
 
         @item = @result.rows
@@ -36,7 +36,7 @@ module Views
           div(class: "mt-4 grid gap-6 #{side}") do
             div(class: "min-w-0 max-w-3xl") do
               sections
-              render Graph.new(result: @graph, id: @item["id"], back: @back) if @graph
+              render Graph.new(result: @graph, id: @item.id, back: @back) if @graph
               render Views::Docs::Section.new(record: @item)
               render Refs.new(record: @item, repo: @repo, back: @back)
               timeline
@@ -45,7 +45,7 @@ module Views
             # (it stays in view as the body scrolls, unless questions make it long)
             div(class: "items-side flex min-w-0 flex-col gap-4 max-lg:order-first lg:self-start " \
                        "#{"lg:sticky lg:top-16" unless questions?}") do
-              render Answers.new(result: @questions, id: @item["id"], repo: @repo, may_act: @may_act) if @questions
+              render Answers.new(result: @questions, id: @item.id, repo: @repo, may_act: @may_act) if @questions
               aside(class: "items-properties hidden lg:block", aria_label: "Properties") { properties }
             end
           end
@@ -60,15 +60,15 @@ module Views
         header(class: "items-item-head") do
           p(class: "m-0 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground") do
             state_icon(@item)
-            code(class: "font-mono text-xs") { @item["id"] }
+            code(class: "font-mono text-xs") { @item.id }
             span { "·" }
-            span { DsmUi::GROUP_LABELS.fetch(DsmUi.column(@item), @item["state"].to_s) }
-            if @item["unit"]
+            span { DsmUi::GROUP_LABELS.fetch(DsmUi.column(@item), @item.state.to_s) }
+            if @item.unit
               span { "·" }
-              unit_link(@item["unit"])
+              unit_link(@item.unit)
             end
           end
-          h1(class: "m-0 mt-1 text-xl font-semibold leading-snug text-balance") { @item["title"] }
+          h1(class: "m-0 mt-1 text-xl font-semibold leading-snug text-balance") { @item.title }
           # the phone's properties: folded under the title
           details(class: "items-properties-fold mt-2 lg:hidden") do
             summary(class: "inline-flex min-h-11 cursor-pointer items-center text-sm text-primary") { "Properties" }
@@ -78,7 +78,7 @@ module Views
       end
 
       def needs
-        return unless @item["needs"] == "person"
+        return unless @item.needs == "person"
 
         div(class: "items-needs mt-4 rounded-r-md border-l-4 border-warning bg-muted px-4 py-3") do
           p(class: "m-0 mb-1 text-sm font-semibold text-warning") { "Needs you" }
@@ -88,27 +88,27 @@ module Views
 
       def properties
         dl(class: "items-facts m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm") do
-          fact("State") { plain @item["state"].to_s }
-          fact("Progress") { progress_badge(@item) } if @item["progress"]
-          fact("Kind") { plain @item["kind"].to_s }
-          fact("Priority") { plain "P#{@item["priority"]}" } unless @item["priority"].nil?
-          fact("Unit") { unit_link(@item["unit"]) } if @item["unit"]
+          fact("State") { plain @item.state.to_s }
+          fact("Progress") { progress_badge(@item) } if @item.progress
+          fact("Kind") { plain @item.kind.to_s }
+          fact("Priority") { plain "P#{@item.priority}" } unless @item.priority.nil?
+          fact("Unit") { unit_link(@item.unit) } if @item.unit
           fact("Created") do
-            plain [@item["created"], @item["closed"] && "closed #{@item["closed"]}"].compact.join(", ")
+            plain [@item.created, @item.closed && "closed #{@item.closed}"].compact.join(", ")
           end
-          fact("Assignee") { plain @item["assignee"].to_s } if @item["assignee"]
+          fact("Assignee") { plain @item.assignee.to_s } if @item.assignee
           if (agent = DsmUi.agent(@item))
             fact("Written by") { plain agent }
           end
-          fact("Tags") { plain Array(@item["tags"]).join(", ") } if Array(@item["tags"]).any?
+          fact("Tags") { plain Array(@item.tags).join(", ") } if Array(@item.tags).any?
           tasks
-          links("After", @item["after"])
-          links("Blocked by", @item["blocked_by"])
-          links("Blocks", @item["blocks"])
+          links("After", @item.after)
+          links("Blocked by", @item.blocked_by)
+          links("Blocks", @item.blocks)
           graph_facts
           fact("Branch") { code(class: "text-xs [overflow-wrap:anywhere]") { DsmUi.branch(@item) } }
-          fact("Branches") { plain @item["branches"].join(", ") } if Array(@item["branches"]).any?
-          fact("Repos") { plain Array(@item["repos"]).join(", ") } if Array(@item["repos"]).any?
+          fact("Branches") { plain @item.branches.join(", ") } if Array(@item.branches).any?
+          fact("Repos") { plain Array(@item.repos).join(", ") } if Array(@item.repos).any?
         end
       end
 
@@ -121,7 +121,7 @@ module Views
         return unless (text = DsmUi.tasks(@item))
 
         fact("Tasks") do
-          progress(value: @item["tasks_done"].to_i, max: @item["tasks_total"].to_i, class: "mr-1 w-16 align-middle")
+          progress(value: @item.tasks_done.to_i, max: @item.tasks_total.to_i, class: "mr-1 w-16 align-middle")
           plain text
         end
       end
@@ -141,16 +141,16 @@ module Views
 
       # What dsm derives from after: (anfs-rbv2c), an open item's
       def graph_facts
-        return if @item["depth"].nil?
+        return if @item.depth.nil?
 
-        start = @item["depth"].zero? && !DsmUi.blocked?(@item)
-        fact("Depth") { plain(start ? "0, can start" : @item["depth"].to_s) }
-        fact("Unblocks") { plain @item["unblocks"].to_s } if @item["unblocks"].to_i.positive?
+        start = @item.depth.zero? && !DsmUi.blocked?(@item)
+        fact("Depth") { plain(start ? "0, can start" : @item.depth.to_s) }
+        fact("Unblocks") { plain @item.unblocks.to_s } if @item.unblocks.to_i.positive?
       end
 
       # The body's sections, its needs paragraph left out (shown above, once)
       def sections
-        DsmUi.sections(DsmUi.without_needs(@item["body"])).each do |title, text|
+        DsmUi.sections(DsmUi.without_needs(@item.body)).each do |title, text|
           next if title == "Log"
 
           section(class: "items-section") do
@@ -165,17 +165,17 @@ module Views
         section(class: "items-section items-timeline") do
           h2(class: "items-section-title") { "Timeline" }
           commits
-          log = DsmUi.sections(@item["body"]).find { |title, _| title == "Log" }
+          log = DsmUi.sections(@item.body).find { |title, _| title == "Log" }
           render Views::Markdown.new(log.last) if log
-          p(class: "muted") { "Nothing yet." } if !log && Array(@item["commit_log"]).empty?
+          p(class: "muted") { "Nothing yet." } if !log && Array(@item.commit_log).empty?
         end
       end
 
       def commits
-        log = Array(@item["commit_log"])
+        log = Array(@item.commit_log)
         return if log.empty?
 
-        open = log.reject { it["merged"] }
+        open = log.reject(&:merged)
         details(class: "items-commits mb-3", open: !open.empty?) do
           summary(class: "inline-flex min-h-9 cursor-pointer items-center text-sm") do
             plain "#{log.size} #{log.size == 1 ? "commit" : "commits"}, "
@@ -184,9 +184,9 @@ module Views
           ul(class: "m-0 list-none space-y-1 p-0 text-sm") do
             log.each do |commit|
               li(class: "flex flex-wrap items-baseline gap-x-2") do
-                code(class: "text-xs text-muted-foreground") { "#{commit["repo"]}@#{commit["sha"]}" }
-                badge("not merged", "warn") unless commit["merged"]
-                span(class: "min-w-0") { commit["subject"].to_s }
+                code(class: "text-xs text-muted-foreground") { "#{commit.repo}@#{commit.sha}" }
+                badge("not merged", "warn") unless commit.merged
+                span(class: "min-w-0") { commit.subject.to_s }
               end
             end
           end
@@ -274,38 +274,38 @@ module Views
 
       # A row with an item is selectable as the list's rows are (J/K, Enter, S and P act on its item)
       def row_keys(feature)
-        return {} unless feature["item"]
+        return {} unless feature.item
 
-        { keys_row: "", href: item_href(feature["item"]), id: feature["item"], write: paths.item_path(feature["item"]),
+        { keys_row: "", href: item_href(feature.item), id: feature.item, write: paths.item_path(feature.item),
           action: "click->items--items#pick" }
       end
 
       def priority(feature)
-        feature["priority"].nil? ? "" : span(class: "prio font-semibold") { "P#{feature["priority"]}" }
+        feature.priority.nil? ? "" : span(class: "prio font-semibold") { "P#{feature.priority}" }
       end
 
       def row(feature)
         tr(class: DsmUi.quiet?(feature) ? "quiet" : nil, data: row_keys(feature)) do
-          td(class: "num muted") { feature["n"].to_s }
+          td(class: "num muted") { feature.n.to_s }
           td { priority(feature) }
           td(class: "title") { feature_cell(feature) }
-          td(class: "muted") { feature["area"].to_s }
+          td(class: "muted") { feature.area.to_s }
           td do
-            badge(feature["state"], FEATURE_TONES.fetch(feature["state"], "mute")) if feature["state"]
+            badge(feature.state, FEATURE_TONES.fetch(feature.state, "mute")) if feature.state
             whitespace
             progress_badge(feature)
           end
-          td(class: "id") { feature["item"] ? item_link(feature["item"]) : slug(feature["slug"]) }
+          td(class: "id") { feature.item ? item_link(feature.item) : slug(feature.slug) }
         end
       end
 
       def feature_cell(feature)
-        if feature["item"]
-          a(href: item_href(feature["item"])) { feature["feature"] }
+        if feature.item
+          a(href: item_href(feature.item)) { feature.feature }
         else
-          span { feature["feature"] }
+          span { feature.feature }
         end
-        div(class: "items-what muted") { feature["what"] } if feature["what"]
+        div(class: "items-what muted") { feature.what } if feature.what
       end
 
       # A row with no item: its slug, the trailer's value its commits carry
@@ -313,7 +313,7 @@ module Views
 
       # What each priority means in this project, when the store says (store show.s priorities)
       def legend
-        meanings = @detail&.ok? ? (@detail.rows["priorities"] || {}) : {}
+        meanings = @detail&.ok? ? (@detail.rows.priorities || {}) : {}
         return if meanings.empty?
 
         dl(class: "items-facts items-legend") do

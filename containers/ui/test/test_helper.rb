@@ -58,10 +58,20 @@ CORE = [docs && File.dirname(docs), File.expand_path("../../..", __dir__)].compa
   File.file?(File.join(dir, "AGENTS.md"))
 end
 
+# One row of a kind, as typed as the poller stores it
+def row_of(key, fields) = typed_rows(key, [fields]).first
+
+# A kind's rows as the poller stores them: the SDK's typed rows of its list (Spaces' with the holder)
+def typed_rows(key, rows)
+  klass = key == "spaces" ? Anfs::Coordinators::Row : Anfs::SDK::RESULTS.fetch(Anfs::KINDS.fetch(key).list_method).first
+  klass.many(rows)
+end
+
+# A kind's list answered, as the poller puts it in the store
+def rows_result(key, rows) = Anfs::Result.new(rows: typed_rows(key, rows), error: nil, exit_code: 0)
+
 def store_with(rows = ROWS)
-  Anfs::Store.new.tap do |store|
-    rows.each { |key, list| store.put(key, Anfs::Result.new(rows: list, error: nil, exit_code: 0)) }
-  end
+  Anfs::Store.new.tap { |store| rows.each { |key, list| store.put(key, rows_result(key, list)) } }
 end
 
 # The app's own defaults, with no tools at all: a test that wants an answer gives its own FakeTools

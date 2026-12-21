@@ -178,18 +178,18 @@ module Views
 
       def row(item)
         tr(class: ROW, data: row_data(item)) do
-          td(class: "#{CELL} id font-mono text-xs text-muted-foreground") { item["id"] }
+          td(class: "#{CELL} id font-mono text-xs text-muted-foreground") { item.id }
           td(class: "#{CELL} max-sm:order-last max-sm:block max-sm:w-full max-sm:min-w-0") do
-            a(href: item_href(item["id"], item["repo"]), title: item["title"],
+            a(href: item_href(item.id, item.repo), title: item.title,
               class: "title block truncate font-medium hover:no-underline after:absolute after:inset-0") do
-              item["title"]
+              item.title
             end
           end
           td(class: "#{CELL} max-sm:-order-1") { state(item) }
-          td(class: "#{CELL} text-xs text-muted-foreground max-lg:hidden") { item["kind"].to_s }
-          td(class: "#{CELL} #{"max-sm:hidden" if item["priority"].nil?}") { priority(item) }
+          td(class: "#{CELL} text-xs text-muted-foreground max-lg:hidden") { item.kind.to_s }
+          td(class: "#{CELL} #{"max-sm:hidden" if item.priority.nil?}") { priority(item) }
           td(class: "#{CELL} unit truncate text-xs text-muted-foreground max-md:hidden max-sm:ml-auto max-sm:block") do
-            item["unit"].to_s
+            item.unit.to_s
           end
           td(class: "#{CELL} max-lg:hidden #{DsmUi.waiting_on(item) ? "max-sm:block" : "max-sm:hidden"}") do
             waiting(item)
@@ -209,7 +209,7 @@ module Views
              title: (DsmUi.waits_on(item) if DsmUi.blocked?(item))) do
           state_icon(item)
           span(class: "text-xs text-muted-foreground max-sm:sr-only", aria_hidden: "true") do
-            DsmUi::GROUP_LABELS.fetch(DsmUi.column(item), item["state"].to_s)
+            DsmUi::GROUP_LABELS.fetch(DsmUi.column(item), item.state.to_s)
           end
           blocked_mark(item)
         end
@@ -217,7 +217,7 @@ module Views
 
       # P0 and P1 marked (anfs-xhlj 12), the others as a word, none a dash
       def priority(item)
-        value = item["priority"]
+        value = item.priority
         return priority_mark(item) if [0, 1].include?(value)
         return span(class: "text-xs text-muted-foreground", aria_label: "No priority") { "–" } if value.nil?
 
@@ -226,9 +226,9 @@ module Views
 
       # You (its ask in a tooltip), else the assignee
       def waiting(item)
-        return needs_mark(item) if item["needs"] == "person"
+        return needs_mark(item) if item.needs == "person"
 
-        span(class: "truncate text-xs text-muted-foreground") { item["assignee"].to_s }
+        span(class: "truncate text-xs text-muted-foreground") { item.assignee.to_s }
       end
 
       # Done this week, folded; then a link to all of the history
@@ -344,23 +344,23 @@ module Views
       end
 
       # Done, the latest first (closed, else created), DONE_SHOWN of them
-      def latest(items) = items.sort_by { "#{it["closed"]}#{it["created"]}" }.reverse.first(DONE_SHOWN)
+      def latest(items) = items.sort_by { "#{it.closed}#{it.created}" }.reverse.first(DONE_SHOWN)
 
       def card(item, column)
         article(class: "items-card relative mb-2 flex flex-col gap-1 rounded-md border border-border bg-background " \
                        "px-3 py-2 shadow-xs hover:border-ring", data: row_data(item)) do
           div(class: "flex items-center gap-2 text-xs text-muted-foreground") do
-            span(class: "font-mono") { item["id"] }
+            span(class: "font-mono") { item.id }
             priority_mark(item)
             needs_mark(item)
             blocked_mark(item)
           end
-          a(href: item_href(item["id"], item["repo"]),
+          a(href: item_href(item.id, item.repo),
             class: "items-card-title text-sm font-medium hover:no-underline after:absolute after:inset-0") do
-            item["title"]
+            item.title
           end
           div(class: "flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground") do
-            plain item["unit"].to_s
+            plain item.unit.to_s
             span(class: "tabular-nums") { DsmUi.tasks(item) } if DsmUi.tasks(item)
             progress_badge(item) unless column == "done"
           end
@@ -372,9 +372,9 @@ module Views
       def waits_on(item)
         p(class: "items-waits-on relative z-10 m-0 text-xs text-muted-foreground [overflow-wrap:anywhere]") do
           plain "Waits on "
-          Array(item["blocked_by"]).each_with_index do |id, index|
+          Array(item.blocked_by).each_with_index do |id, index|
             plain ", " if index.positive?
-            id.to_s.include?(":") ? code { id } : item_link(id, repo: item["repo"])
+            id.to_s.include?(":") ? code { id } : item_link(id, repo: item.repo)
           end
         end
       end

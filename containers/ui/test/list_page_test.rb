@@ -6,8 +6,8 @@ require "test_helper"
 module ListPageFixtures
   class Filters < Anfs::Facets
     facet "status", "Status"
-    sorts [Anfs::Sort::Column.new(key: "skill", label: "Skill", value: ->(row) { row["skill"] }),
-           Anfs::Sort::Column.new(key: "status", label: "Status", value: ->(row) { row["status"] })]
+    sorts [Anfs::Sort::Column.new(key: "skill", label: "Skill", value: :skill.to_proc),
+           Anfs::Sort::Column.new(key: "status", label: "Status", value: :status.to_proc)]
   end
 
   class Sidebar < Views::FilterSidebar
@@ -36,8 +36,8 @@ module ListPageFixtures
 
     def row(skill)
       tr(class: "skill-row") do
-        td { skill["skill"] }
-        td { skill["status"] }
+        td { skill.skill }
+        td { skill.status }
         td { "" }
       end
     end
@@ -45,7 +45,8 @@ module ListPageFixtures
 end
 
 class ListPageTest < UiTest
-  ROWS60 = (1..60).map { { "skill" => "skill#{it}", "status" => it.even? ? "ok" : "missing" } }.freeze
+  Row = Data.define(:skill, :status)
+  ROWS60 = (1..60).map { Row.new(skill: "skill#{it}", status: it.even? ? "ok" : "missing") }.freeze
 
   def html(query, summary: nil)
     filters = ListPageFixtures::Filters.parse(query, ROWS60)

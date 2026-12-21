@@ -36,18 +36,18 @@ module Views
 
       # The item's own place: what is in its way, its depth, what it unblocks
       def summary
-        own = @rows.find { it["root"] }
-        return p(class: "muted text-sm") { "#{@rows.count { it["depth"] }} open items; layer 0 can start." } unless own
+        own = @rows.find(&:root)
+        return p(class: "muted text-sm") { "#{@rows.count(&:depth)} open items; layer 0 can start." } unless own
 
         p(class: "items-graph-summary m-0 mb-2 text-sm text-muted-foreground") do
-          if own["depth"].nil?
+          if own.depth.nil?
             plain "Closed."
-          elsif Array(own["blocked_by"]).any?
-            plain "Waits on #{own["blocked_by"].size}; depth #{own["depth"]}"
+          elsif Array(own.blocked_by).any?
+            plain "Waits on #{own.blocked_by.size}; depth #{own.depth}"
           else
             plain "Nothing open in its way: it can start"
           end
-          plain "; unblocks #{own["unblocks"]}." if own["unblocks"].to_i.positive?
+          plain "; unblocks #{own.unblocks}." if own.unblocks.to_i.positive?
         end
       end
 
@@ -66,14 +66,14 @@ module Views
       end
 
       def node(row)
-        li(class: "flex min-w-0 items-baseline gap-2", data: { id: row["id"] }) do
+        li(class: "flex min-w-0 items-baseline gap-2", data: { id: row.id }) do
           state_icon(row)
-          a(href: item_href(row["id"]), class: "shrink-0 font-mono text-xs") { row["id"] }
-          span(class: "min-w-0 truncate #{"font-semibold" if row["root"]}", title: row["title"]) { row["title"].to_s }
-          if row["unblocks"].to_i.positive?
-            span(class: "shrink-0 text-xs text-muted-foreground tabular-nums") { "unblocks #{row["unblocks"]}" }
+          a(href: item_href(row.id), class: "shrink-0 font-mono text-xs") { row.id }
+          span(class: "min-w-0 truncate #{"font-semibold" if row.root}", title: row.title) { row.title.to_s }
+          if row.unblocks.to_i.positive?
+            span(class: "shrink-0 text-xs text-muted-foreground tabular-nums") { "unblocks #{row.unblocks}" }
           end
-          badge("cycle", "warn", title: "In a loop of after:: dsm lint") if row["cycle"]
+          badge("cycle", "warn", title: "In a loop of after:: dsm lint") if row.cycle
         end
       end
     end

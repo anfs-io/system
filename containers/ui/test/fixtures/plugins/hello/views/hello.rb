@@ -13,7 +13,7 @@ module Views
           next p(class: "tone-bad") { @result.error } unless @result.ok?
 
           ul do
-            @result.rows.each { |row| li(data: { keys_row: "" }) { row["name"] } }
+            @result.rows.each { |row| li(data: { keys_row: "" }) { row.package } }
           end
           render Views::Markdown.new("**hi** <script>x</script>")
         end

@@ -125,7 +125,7 @@ module Views
       @sort ||= begin
         columns = @kind.columns.map do |header, key|
           Anfs::Sort::Column.new(key:, label: header, type: ("version" if key == "version"),
-                                 value: ->(row) { home(sort_value(row[key])) })
+                                 value: ->(row) { home(sort_value(row.public_send(key))) })
         end
         status = Anfs::Sort::Column.new(key: "status", label: "Status", value: ->(row) { @kind.status[row].to_s })
         Anfs::Sort.new([*columns, status], params: @params)
@@ -186,15 +186,15 @@ module Views
       @texts ||= {}.compare_by_identity
       @texts[row] ||= begin
         status = @kind.status[row].to_s
-        cells = @kind.columns.each_value.map { Array(row[it]).map { home(it.to_s) }.join(", ") }
+        cells = @kind.columns.each_value.map { Array(row.public_send(it)).map { home(it.to_s) }.join(", ") }
         [*cells, status, @kind.action[row]&.first, tokens(row, status)].compact.join(" ").downcase
       end
     end
 
     def column_cell(row, key, index)
-      if @kind.tags[key] then tags(row[key])
-      elsif index.zero? then first_cell(row, row[key])
-      else cell(row[key])
+      if @kind.tags[key] then tags(row.public_send(key))
+      elsif index.zero? then first_cell(row, row.public_send(key))
+      else cell(row.public_send(key))
       end
       reason(@kind.action[row]&.last) if index.zero? && @jobs
     end
@@ -206,14 +206,14 @@ module Views
 
     def tokens(row, status)
       words = ["source:#{@kind.source[row]}", "status:#{status.tr(" ", "-")}"]
-      @kind.tags.each { |key, word| Array(row[key]).each { words << "#{word}:#{it}" } }
+      @kind.tags.each { |key, word| Array(row.public_send(key)).each { words << "#{word}:#{it}" } }
       words.join(" ")
     end
 
     # The resource, with its description (tip) as a tooltip: the title without JS, the tip
     # controller's own (public/controllers/tip_controller.js) with it.
     def first_cell(row, value)
-      tip = row[@kind.tip].to_s if @kind.tip
+      tip = row.public_send(@kind.tip).to_s if @kind.tip
       return cell(value) if tip.nil? || tip.empty?
 
       span(class: "tip", title: tip, tabindex: 0, data: { controller: "tip" }) { cell(value) }

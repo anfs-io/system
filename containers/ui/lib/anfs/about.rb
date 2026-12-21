@@ -86,8 +86,9 @@ module Anfs
 
     def version
       answer = @cli.read { it.anfs.version }.rows
-      answer = {} unless answer.is_a?(Hash)
-      [answer["release"]&.to_s, answer.dig("tools", "anfsd")&.to_s]
+      return [nil, nil] unless answer.is_a?(SDK::Tools::Anfs::VersionResult)
+
+      [answer.release&.to_s, answer.tools&.dig("anfsd")&.to_s]
     end
 
     # The release definition beside the docs directory, when it is there (the host's checkout); nil in the

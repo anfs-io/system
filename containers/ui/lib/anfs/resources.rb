@@ -100,9 +100,9 @@ module Anfs
 
     # Where the source is on the web (nil: its row not read yet, or not a remote that has one)
     def origin
-      row = @store&.rows("sources")&.find { it["source"] == @source }
-      base = Resources.web(row&.dig("url"))
-      Origin.new(base:, branch: row["branch"].to_s.empty? ? "HEAD" : row["branch"]) if base
+      row = @store&.rows("sources")&.find { it.source == @source }
+      base = Resources.web(row&.url)
+      Origin.new(base:, branch: row.branch.to_s.empty? ? "HEAD" : row.branch) if base
     end
 
     # A document's file on the web

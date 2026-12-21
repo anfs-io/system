@@ -64,13 +64,13 @@ module HelloApp
   include HelloPlugin
 
   def setup
-    @rows = [{ "name" => "alpha" }, { "name" => "beta" }]
+    @rows = [{ "package" => "alpha" }, { "package" => "beta" }]
     @reads = []
     plugin_app(hello) do |method, params|
       @reads << [method, params]
       next { "exit" => 2, "error" => "ppm: no such list" } if @failing
 
-      [method, params] == ["ppm.list", {}] ? @rows : [{ "name" => "gamma" }]
+      [method, params] == ["ppm.list", {}] ? @rows : [{ "package" => "gamma" }]
     end
   end
 end
@@ -213,7 +213,7 @@ class PluginCacheTest < AppTest
 
   def setup
     @clock = ManualClock.new
-    @rows = [{ "name" => "alpha" }]
+    @rows = [{ "package" => "alpha" }]
     tools = FakeTools.new { |method, params| [method, params] == ["ppm.list", {}] ? @rows : [] }
     plugins = Anfs::Plugins.new([hello], cli: tools, clock: @clock)
     @app = Class.new(App) do
@@ -230,7 +230,7 @@ class PluginCacheTest < AppTest
   test "serves what it read past its time while it reads again in the background (stale while revalidate)" do
     get "/hello"
     @clock.advance(Anfs::Plugin::READ_TTL + 1)
-    @rows = [{ "name" => "delta" }]
+    @rows = [{ "package" => "delta" }]
 
     get "/hello"
     assert_has last_response.body, "alpha" # the old answer, at once
@@ -239,7 +239,7 @@ class PluginCacheTest < AppTest
     assert_has last_response.body, "delta"
 
     @clock.advance(Anfs::Plugin::STALE_TTL + 1)
-    @rows = [{ "name" => "epsilon" }]
+    @rows = [{ "package" => "epsilon" }]
     get "/hello"
     assert_has last_response.body, "epsilon" # too old to serve: read first
   end

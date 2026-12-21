@@ -55,14 +55,14 @@ module Anfs
         next unless index
 
         rows = result.rows.dup
-        rows[index] = rows[index].merge("status" => status)
+        rows[index] = rows[index].with(status:)
         result.with(rows:)
       end
     end
 
     # The definition that wins the name (pcm marks the others shadowed).
     def row_for?(row, name)
-      row["container"].to_s.split("/", 2).last == name && !row["status"].to_s.include?("shadowed")
+      row.container.to_s.split("/", 2).last == name && !row.status.to_s.include?("shadowed")
     end
 
     def status(name)

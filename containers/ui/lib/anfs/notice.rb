@@ -92,7 +92,7 @@ module Anfs
     # Installed packages whose source has a newer version (ppm list's outdated)
     def outdated(store)
       kind = KINDS.fetch("packages")
-      names = store.rows(kind.key).select { kind.status[it] == "outdated" }.map { it[kind.id] }
+      names = store.rows(kind.key).select { kind.status[it] == "outdated" }.map { it.public_send(kind.id) }
       return [] if names.empty?
 
       text = if names.size == 1

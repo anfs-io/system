@@ -11,7 +11,9 @@ class CLITest < UiTest
   test "answers a list as its rows, and anything else from a list as a failure" do
     cli = tools({ "pmm.list" => [{ "machine" => "web1" }], "pcm.list" => { "not" => "a list" } })
 
-    assert_attributes cli.list { it.pmm.list }, ok?: true, rows: [{ "machine" => "web1" }], exit_code: 0
+    web = Anfs::SDK::Tools::Pmm::ListResult.from("machine" => "web1")
+
+    assert_attributes cli.list { it.pmm.list }, ok?: true, rows: [web], exit_code: 0
     assert_attributes cli.list("pcm.list"), ok?: false, error: "pcm: expected a JSON list", exit_code: 0
   end
 
@@ -19,7 +21,7 @@ class CLITest < UiTest
     cli = tools({ ["psm.show", { "skill" => "stack/hi" }] => { "skill" => "stack/hi" },
                   ["dsm.show", { "ref" => "notes/a.md" }] => "# A\n", "kit.serve.list" => [] })
 
-    assert_equal({ "skill" => "stack/hi" }, cli.read { it.psm.show(skill: "stack/hi") }.rows)
+    assert_equal "stack/hi", cli.read { it.psm.show(skill: "stack/hi") }.rows.skill
     assert_equal "dsm: output was not JSON", cli.read { it.dsm.show(ref: "notes/a.md") }.error
     assert_equal "# A\n", cli.call("dsm.show", ref: "notes/a.md").rows
     assert_equal [], cli.call("kit.serve.list").rows

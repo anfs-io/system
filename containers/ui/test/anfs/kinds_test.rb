@@ -6,20 +6,20 @@ class KindTest < UiTest
   def kind(key) = Anfs::KINDS.fetch(key)
 
   test "takes a row's source from before the / of its resource, and none from a plain name" do
-    assert_equal "core", kind("containers").source[{ "container" => "core/ui" }]
-    assert_equal "anfs-dev", kind("spaces").source[{ "space" => "anfs-dev" }]
-    assert_equal "lgat", kind("spaces").source[{ "space" => "lgat/tech/web" }]
-    assert_equal "lgat", kind("repos").source[{ "repository" => "lgat/main/app" }]
-    assert_nil kind("machines").source[{ "machine" => "web1" }]
-    assert_equal "core", kind("sources").source[{ "source" => "core" }]
+    assert_equal "core", kind("containers").source[row_of("containers", "container" => "core/ui")]
+    assert_equal "anfs-dev", kind("spaces").source[row_of("spaces", "space" => "anfs-dev")]
+    assert_equal "lgat", kind("spaces").source[row_of("spaces", "space" => "lgat/tech/web")]
+    assert_equal "lgat", kind("repos").source[row_of("repos", "repository" => "lgat/main/app")]
+    assert_nil kind("machines").source[row_of("machines", "machine" => "web1")]
+    assert_equal "core", kind("sources").source[row_of("sources", "source" => "core")]
   end
 
   test "reads status, and names a null one" do
-    assert_equal "outdated", kind("packages").status[{ "status" => "outdated" }]
-    assert_equal "available", kind("packages").status[{ "status" => nil }]
-    assert_equal "not installed", kind("stacks").status[{ "status" => nil }]
-    assert_equal "not installed", kind("spaces").status[{ "status" => nil, "dir" => nil }]
-    assert_equal "partial", kind("spaces").status[{ "status" => "partial", "dir" => "/x" }]
+    assert_equal "outdated", kind("packages").status[row_of("packages", "status" => "outdated")]
+    assert_equal "available", kind("packages").status[row_of("packages", "status" => nil)]
+    assert_equal "not installed", kind("stacks").status[row_of("stacks", "status" => nil)]
+    assert_equal "not installed", kind("spaces").status[row_of("spaces", "status" => nil, "dir" => nil)]
+    assert_equal "partial", kind("spaces").status[row_of("spaces", "status" => "partial", "dir" => "/x")]
   end
 
   test "shows a space's directory, its coordinator and what is wrong with it, and no level" do
@@ -41,21 +41,32 @@ class KindTest < UiTest
   test "builds the typed call of an action on the qualified resource" do
     assert_equal call("pmm.image.build", image: "core/debian-13"), kind("images").action_call("build", "core/debian-13")
     assert_equal call("ppm.install", package_spec: "stack/ruby"), kind("packages").action_call("install", "stack/ruby")
-    assert_equal %w[up core/ui], kind("containers").action[{ "container" => "core/ui", "status" => "stopped" }]
-    assert_nil kind("containers").action[{ "container" => "x/ui", "status" => "running, shadowed" }]
+    assert_equal %w[up core/ui],
+                 kind("containers").action[row_of("containers", "container" => "core/ui", "status" => "stopped")]
+    assert_nil kind("containers").action[row_of("containers", "container" => "x/ui", "status" => "running, shadowed")]
     assert_nil kind("stacks").action
     assert_equal call("anfs.src.push", source_arg: "stack"), kind("sources").action_call("push", "stack")
-    repo = { "repository" => "lgat/next/docs", "status" => "missing" }
-    assert_equal %w[install lgat/next/docs], kind("repos").action[repo]
+    repo = ->(status) { row_of("repos", "repository" => "lgat/next/docs", "status" => status) }
+    assert_equal %w[install lgat/next/docs], kind("repos").action[repo["missing"]]
     assert_equal call("wsm.repo.install", spec_or_repository: "lgat/next/docs"),
                  kind("repos").action_call("install", "lgat/next/docs")
-    assert_nil kind("repos").action[repo.merge("status" => "not installed")]
+    assert_nil kind("repos").action[repo["not installed"]]
     # unpushed, dirty or not: wsm repo push (a plain git push); no upstream is never offered one
-    assert_equal %w[push lgat/next/docs], kind("repos").action[repo.merge("status" => "dirty, unpushed")]
+    assert_equal %w[push lgat/next/docs], kind("repos").action[repo["dirty, unpushed"]]
     assert_equal call("wsm.repo.push", spec_or_repository: "lgat/next/docs"),
                  kind("repos").action_call("push", "lgat/next/docs")
     ["dirty", "no upstream", "dirty, no upstream", "clean"].each do |status|
-      assert_nil kind("repos").action[repo.merge("status" => status)], status
+      assert_nil kind("repos").action[repo[status]], status
+    end
+  end
+
+  test "reads only fields its list's typed rows have (the schema's columns), Spaces' holder besides" do
+    Anfs::KINDS.each_value do |kind|
+      fields = Anfs::SDK::RESULTS.fetch(kind.list_method).first.members
+      fields |= [:holder] if kind.key == "spaces"
+      wanted = [kind.id, "status", *kind.columns.values, kind.tip, *kind.tags.keys].compact.map(&:to_sym)
+
+      assert_empty wanted - fields, "#{kind.key}: #{kind.list_method} has no such field"
     end
   end
 

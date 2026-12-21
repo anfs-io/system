@@ -14,9 +14,22 @@ module DsmUi
   def self.with_repos(rows, project, projects)
     repos = projects.to_h { [it.name, it.repo] }
     rows.map do |row|
-      repo = repos[row["store"]]
-      repo && project && repo != project.repo ? row.merge("repo" => repo) : row
+      repo = repos[row.store]
+      with_repo(row, (repo if repo && project && repo != project.repo))
     end
+  end
+
+  # dsm list's rows and dsm search's with the repo of the store they are from beside the SDK's
+  # fields: nil when it is the page's (the typed rows of the SDK, and the ui's own field)
+  Item = Anfs::SDK::Result.define(**Anfs::SDK::Tools::Dsm::ListResult.specs, repo: nil)
+  Found = Anfs::SDK::Result.define(**Anfs::SDK::Tools::Dsm::SearchResult.specs, repo: nil)
+  WITH_REPO = { Anfs::SDK::Tools::Dsm::ListResult => Item, Anfs::SDK::Tools::Dsm::SearchResult => Found }.freeze
+
+  # A row of dsm list or search as the plugin's (Item, Found), in this store (a repo id) or the page's (nil)
+  def self.with_repo(row, repo = nil)
+    return row if row.respond_to?(:repo) && repo.nil?
+
+    WITH_REPO.fetch(row.class) { row.class }.from(row.to_h.merge(repo:))
   end
 
   # The words of a search as dsm takes them: what was typed, split; none that starts with -
@@ -26,9 +39,9 @@ module DsmUi
   # A result's page in the ui, nil when it has none (a commit, an event): an item's, a unit's, a
   # document's, a question's (its item's, at the question), in the row's store (DsmUi.with_repos)
   def self.result_href(paths, row)
-    repo = row["repo"]
-    ref = row["ref"].to_s
-    case row["type"]
+    repo = row.repo
+    ref = row.ref.to_s
+    case row.type
     when "item" then paths.item_path(ref, repo:) if ID.match?(ref)
     when "unit" then paths.unit_path(ref, repo:)
     when "doc" then doc_href(paths, ref, repo)
@@ -84,7 +97,7 @@ module DsmUi
     # A type's choice only when a row has it
     def known(facet)
       values = super
-      facet.key == "type" ? values.select { |type| records.any? { it["type"] == type } } : values
+      facet.key == "type" ? values.select { |type| records.any? { it.type == type } } : values
     end
 
     private

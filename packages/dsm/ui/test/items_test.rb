@@ -208,12 +208,12 @@ end
 
 # the Items plugin: sorting by a column's header, on the server (anfs-6vcb)
 class DsmItemsSortTest < DsmItemsBase
-  def items = (@items ||= fixture("list.json").reject { DsmUi::CLOSED.include?(it["state"]) })
+  def items = (@items ||= DsmUi::Item.many(fixture("list.json")).reject { DsmUi::CLOSED.include?(it.state) })
 
   # The values a column sorts by, in the order the page shows its rows
   def values(key)
     column = DsmUi::SORT_COLUMNS.find { it.key == key }
-    ids.map { |id| column.value.call(items.find { it["id"] == id }) }
+    ids.map { |id| column.value.call(items.find { it.id == id }) }
   end
 
   def in_order?(key, dir)
@@ -238,7 +238,7 @@ class DsmItemsSortTest < DsmItemsBase
   test "orders state as the board does, priority as a number, who it waits on you first, updated by date" do
     get "/items?sort=state"
     assert_equal("anfs-skck", ids.first) # active
-    assert(ids.last(5).all? { |id| items.find { it["id"] == id }["state"] == "draft" })
+    assert(ids.last(5).all? { |id| items.find { it.id == id }.state == "draft" })
 
     get "/items?sort=waiting"
     assert_equal(%w[anfs-skck anfs-dj40 anfs-j0ud].sort, ids.first(3).sort)
@@ -593,7 +593,7 @@ end
 
 # the Items plugin: the filters' model (DsmUi::Filters)
 class DsmFiltersTest < DsmItemsBase
-  def items = (@items ||= fixture("list.json"))
+  def items = (@items ||= DsmUi::Item.many(fixture("list.json")))
 
   test "takes repeated and comma values, case-insensitively, as the choice is written" do
     filters = DsmUi::Filters.parse("state=READY,draft&state=ready&tags=Toolkit", items)
@@ -716,7 +716,7 @@ class DsmFeaturesTest < DsmItemsBase
   test "groups the list by area (area/ tags) when an item has one" do
     get "/items"
     refute_has(body, "group=area")
-    items = [{ "id" => "a", "tags" => ["area/records"] }, { "id" => "b", "tags" => [] }]
+    items = DsmUi::Item.many([{ "id" => "a", "tags" => ["area/records"] }, { "id" => "b", "tags" => [] }])
     assert_equal(["records", ""], DsmUi.group(items, "area").map(&:first))
     assert_equal("area", DsmUi::Filters.parse("group=area", []).group)
     assert_equal("none", DsmUi::Filters.parse("group=nope", []).group)

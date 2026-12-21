@@ -49,7 +49,7 @@ module Anfs
     # Starts it: the state is running, or failed with why it could not start (the API's error)
     def start
       result = @cli.read { it.anfs.detach(runs: COMMANDS, name: NAME, yes: true) }
-      started = result.ok? && result.rows.is_a?(Hash) && result.rows["detached"] == NAME
+      started = result.ok? && result.rows.respond_to?(:detached) && result.rows.detached == NAME
       settle("running", nil) if started
       settle("failed", result.ok? ? "the toolkit API did not start it" : result.error) unless started
     end
@@ -96,9 +96,9 @@ module Anfs
     # anfs.detached's answer as a State, nil when there is none on record
     def found(result)
       answer = result.rows if result.ok?
-      return unless answer.is_a?(Hash) && answer["status"]
+      return unless answer.respond_to?(:status) && answer.status
 
-      State.new(status: answer["status"], error: answer["error"], ended: answer["ended"])
+      State.new(status: answer.status, error: answer.error, ended: answer.ended)
     end
   end
 end

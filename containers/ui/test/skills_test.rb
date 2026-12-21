@@ -100,9 +100,8 @@ class SkillsListTest < SkillsTest
   end
 
   test "keeps the kind's row action, the verb on the row, and answers it with a refresh" do
-    store.put("skills", Anfs::Result.new(rows: ROWS_LISTED + [{ "skill" => "stack/bye", "status" => "replaced",
-                                                                "how" => "link", "by" => "manual", "name" => "bye" }],
-                                         error: nil, exit_code: 0))
+    store.put("skills", rows_result("skills", ROWS_LISTED + [{ "skill" => "stack/bye", "status" => "replaced",
+                                                               "how" => "link", "by" => "manual", "name" => "bye" }]))
     get "/skills", {}, { "REMOTE_ADDR" => "127.0.0.1" }
     assert_equal [["stack/bye"], ["core/anfs-ui-page"]], body.scan(%r{action="/skills/([^"]+)/install"})
 
@@ -172,8 +171,10 @@ end
 class SkillPageViewTest < UiTest
   test "takes what a space's skill has of the same keys (anfs-iaonu), the rest left out" do
     trail = [["Spaces", "/spaces"], ["lgat/spikes", "/spaces/lgat/spikes"], ["teach", nil]]
-    skill = { "skill" => "lgat/spikes/teach", "name" => "teach", "status" => "ok", "space" => "lgat/spikes",
-              "skill_md" => "Plain text, no front matter." }
+    skill = Anfs::SDK::Tools::Wsm::Skill::ShowResult.from(
+      "skill" => "lgat/spikes/teach", "name" => "teach", "status" => "ok", "space" => "lgat/spikes",
+      "skill_md" => "Plain text, no front matter."
+    )
     html = Views::SkillPage.new(trail:, skill:).call
 
     assert_has html, ">teach</h1>", "Plain text, no front matter.", "lgat/spikes"

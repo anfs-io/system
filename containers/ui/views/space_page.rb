@@ -31,8 +31,8 @@ module Views
     def initialize(trail:, space: nil, row: nil, error: nil, action: nil, fix: nil, repos: {}, sections: [], # rubocop:disable Metrics/ParameterLists
                    back: nil)
       @trail = trail
-      @space = space.to_h
-      @row = row.to_h
+      @space = space
+      @row = row
       @error = error
       @action = action
       @fix = fix
@@ -61,9 +61,9 @@ module Views
 
     private
 
-    def id = @space["space"].to_s
+    def id = @space.space.to_s
 
-    def status = @space["status"] || Spaces::KIND.unset
+    def status = @space.status || Spaces::KIND.unset
 
     def heading
       header(class: "page-head space-head block") do
@@ -72,7 +72,7 @@ module Views
           render Badge.new(status.to_s)
           render @action if @action
         end
-        dir = @space["dir"].to_s
+        dir = @space.dir.to_s
         unless dir.empty?
           code(class: "mt-1 block text-xs text-muted-foreground [overflow-wrap:anywhere]") { self.class.home(dir) }
         end
@@ -81,10 +81,10 @@ module Views
 
     def properties
       dl(class: "space-facts m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm") do
-        fact("Id", @space["id"]) { code(class: "text-xs") { @space["id"].to_s } }
-        fact("Coordinator", @row["holder"])
-        list("Containers", @space["containers"])
-        list("Machines", @space["machines"])
+        fact("Id", @space.id) { code(class: "text-xs") { @space.id.to_s } }
+        fact("Coordinator", @row&.holder)
+        list("Containers", @space.containers)
+        list("Machines", @space.machines)
         files
       end
     end
@@ -108,8 +108,8 @@ module Views
 
     # Its files and links out of the tree that are not as they should be (all well: how many)
     def files
-      entries = Array(@space["files"]).map { [it["file"], it["status"]] } +
-                Array(@space["links"]).map { [it["dest"], it["status"]] }
+      entries = Array(@space.files).map { [it.file, it.status] } +
+                Array(@space.links).map { [it.dest, it.status] }
       return if entries.empty?
 
       wrong = entries.reject { |_, state| state == "ok" }
@@ -143,7 +143,7 @@ module Views
 
     # space.yml: rendered (Views::SpaceConfig), and as written, each line a target
     def configuration
-      text = @space["space_yml"].to_s
+      text = @space.space_yml.to_s
       section(class: "space-config min-w-0", aria_label: "space.yml") do
         h2(class: H2) { "Configuration" }
         next p(class: "muted") { "No space.yml in the source." } if text.strip.empty?
@@ -211,8 +211,8 @@ module Views
 
     private
 
-    def id = @space["space"].to_s
-    def status = (@space["status"] || Spaces::KIND.unset).to_s
+    def id = @space.space.to_s
+    def status = (@space.status || Spaces::KIND.unset).to_s
 
     def good
       p(class: "m-0 text-sm text-muted-foreground") { Spaces::KIND.meanings.fetch(status, status) }
@@ -236,7 +236,7 @@ module Views
     def changes(list)
       dl(class: "space-changes m-0 mt-2 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs") do
         list.each do |entry|
-          dt(class: "font-mono text-muted-foreground") { "#{entry["what"]}:" }
+          dt(class: "font-mono text-muted-foreground") { "#{entry.what}:" }
           dd(class: "m-0 min-w-0 [overflow-wrap:anywhere]") do
             plain "recorded at install "
             code { recorded(entry, "recorded") }
@@ -248,10 +248,10 @@ module Views
     end
 
     def recorded(entry, key)
-      value = entry[key].to_s
+      value = entry.public_send(key).to_s
       return value unless value.empty?
 
-      entry["what"] == "anfs" ? "unset (the machine's WSM_ANFS)" : "nothing"
+      entry.what == "anfs" ? "unset (the machine's WSM_ANFS)" : "nothing"
     end
 
     def terminal(command)
@@ -263,7 +263,7 @@ module Views
 
     # Each part of Note as a problem; an invalid space's note is its first error
     def problems
-      note = @space["note"].to_s
+      note = @space.note.to_s
       return [] if note.empty? && status != "invalid"
       return [invalid(note)] if status == "invalid"
 
@@ -287,7 +287,7 @@ module Views
     end
 
     def coordinator
-      changed = Array(@space["recorded"]).reject { it["recorded"].to_s == it["wanted"].to_s }
+      changed = Array(@space.recorded).reject { it.recorded.to_s == it.wanted.to_s }
       Problem.new(title: "Coordinator settings changed since install",
                   detail: "wsm install records the space's coordinator: and anfs: beside its lease, for the agent's " \
                           "adapter; space.yml asks for something else now. Reinstalling records it again.",
@@ -322,18 +322,18 @@ module Views
 
     private
 
-    def id = @space["space"].to_s
+    def id = @space.space.to_s
 
     def skills
-      rows = Array(@space["skills"])
+      rows = Array(@space.skills)
       pane("Skills", rows, "space-skills", "No skills declared.") do
         rows.each do |skill|
-          li(class: "space-skill flex min-w-0 items-center gap-3 px-3 py-2", data: { skill: skill["skill"] }) do
+          li(class: "space-skill flex min-w-0 items-center gap-3 px-3 py-2", data: { skill: skill.skill }) do
             div(class: "min-w-0 flex-1") do
               skill_name(skill)
-              span(class: "block truncate text-xs text-muted-foreground", title: skill["repo"]) { skill["repo"].to_s }
+              span(class: "block truncate text-xs text-muted-foreground", title: skill.repo) { skill.repo.to_s }
             end
-            render Badge.new(skill["status"].to_s.empty? ? "not installed" : skill["status"])
+            render Badge.new(skill.status.to_s.empty? ? "not installed" : skill.status)
           end
         end
       end
@@ -341,32 +341,32 @@ module Views
 
     # A skill's page, but for a whole remote repository (*): nothing to show of it alone
     def skill_name(skill)
-      name = skill["name"].to_s
+      name = skill.name.to_s
       return span(class: "block truncate font-medium") { name == "*" ? "every skill of the repository" : name } if
         name == "*" || name.empty?
 
       href = context[:app]&.space_skill_path(id, name, back: @back) || "#{Spaces::PATH}/#{id}/skills/#{name}"
-      a(href:, class: "block truncate font-medium", title: skill["skill"]) { name }
+      a(href:, class: "block truncate font-medium", title: skill.skill) { name }
     end
 
     def repos
-      rows = Array(@space["repos"])
+      rows = Array(@space.repos)
       pane("Repositories", rows, "space-repos", "No repositories declared.") do
         rows.each { repo(it) }
       end
     end
 
     def repo(repo)
-      rid = repo["repository"].to_s
+      rid = repo.repository.to_s
       row = @kind_rows[rid]
       li(class: "space-repo flex min-w-0 items-start gap-3 px-3 py-2", data: { repository: rid }) do
         div(class: "min-w-0 flex-1") do
           div(class: "flex min-w-0 flex-wrap items-center gap-x-2") do
-            span(class: "truncate font-medium", title: SpacePage.home(repo["dir"])) { name_of(repo) }
-            path = repo["path"].to_s
+            span(class: "truncate font-medium", title: SpacePage.home(repo.dir)) { name_of(repo) }
+            path = repo.path.to_s
             span(class: "truncate text-xs text-muted-foreground") { path } unless path.empty? || path == name_of(repo)
           end
-          url(repo["url"].to_s)
+          url(repo.url.to_s)
           render RowAction::Reason.new(job: @jobs[rid]) if @jobs
         end
         state(repo, row)
@@ -376,10 +376,10 @@ module Views
     # Its status as the Repositories kind says it (its meaning the tooltip), commits ahead, its action
     def state(repo, row)
       div(class: "flex shrink-0 items-center gap-2") do
-        ahead = repo["ahead"].to_s
+        ahead = repo.ahead.to_s
         span(class: "text-xs text-muted-foreground", title: "Commits ahead of its upstream") { "↑#{ahead}" } if
           ahead.match?(/\A[1-9]\d*\z/)
-        status = (row ? REPOS.call.status[row] : repo["status"]).to_s
+        status = (row ? REPOS.call.status[row] : repo.status).to_s
         render Badge.new(status, title: REPOS.call.meanings[status])
         action = RowAction.for(kind: REPOS.call, row:, jobs: @jobs, refresh: true)
         render action if action
@@ -417,7 +417,7 @@ module Views
     private
 
     # Its name (wsm show's: name:, else the URL's last part); an older wsm's, its path
-    def name_of(repo) = (repo["name"].to_s.empty? ? repo["path"] : repo["name"]).to_s
+    def name_of(repo) = (repo.name.to_s.empty? ? repo.path : repo.name).to_s
 
     # The URL, a link to its web page where it names a host (git@host:path, https://host/path)
     def url(text)
