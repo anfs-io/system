@@ -4,6 +4,8 @@
 # present) and under `zsh -f`, in a temp HOME with every XDG_* inside it.
 # Run: bats packages/anfs/tests/shell.bats </dev/null
 
+load not  # not <command>: anfs/tests/not.bash
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL ANFS_LIB $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
@@ -109,7 +111,7 @@ bands_fixture() {
 @test "the band order is written once: the pre-commit hook's bands are the loader's" {
   run grep -c 'ANFS_SHELL_BANDS' "$PKG/home/.local/lib/anfs.d/anfs/hooks/pre-commit"
   [ "$output" -ge 1 ]
-  ! grep -q '20-tools/\*|30-ui' "$PKG/home/.local/lib/anfs.d/anfs/hooks/pre-commit"
+  not grep -q '20-tools/\*|30-ui' "$PKG/home/.local/lib/anfs.d/anfs/hooks/pre-commit"
 }
 
 @test "anfs shell init: the lines an rc evals load the snippets, in either shell" {

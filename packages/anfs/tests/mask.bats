@@ -3,6 +3,8 @@
 # line (log.sh). Fake secrets only. A temp HOME with every XDG directory inside it.
 # Run: bats packages/anfs/tests/mask.bats </dev/null
 
+load not  # not <command>: anfs/tests/not.bash
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 # nor a run's (anfsd), nor a harness's
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
@@ -154,8 +156,8 @@ both() { printf 'out %s\n' "$1"; printf 'err %s\n' "$1" >&2; return "${2:-0}"; }
   # the stubs ran (base64 and tee at least), and none was given the secret
   grep -q base64 "$T/argv"
   grep -q tee "$T/argv"
-  ! grep -qF "$SECRET" "$T/argv"
-  ! grep -qF "fake-tskey" "$T/argv"
+  not grep -qF "$SECRET" "$T/argv"
+  not grep -qF "fake-tskey" "$T/argv"
 }
 
 @test "anfs_run: a masked line's output and command line are masked in the run's log and anfs.log" {
@@ -167,10 +169,10 @@ both() { printf 'out %s\n' "$1"; printf 'err %s\n' "$1" >&2; return "${2:-0}"; }
   ANFS_RUN_LOG="$T/run.log"
   run anfs_run "join" -- anfs_run_masked SECRET -- both "--auth-key=$SECRET" 3
   [ "$status" -eq 3 ]
-  ! grep -qF "fake-tskey" "$T/run.log"
+  not grep -qF "fake-tskey" "$T/run.log"
   grep -qF -- "--auth-key=<SECRET>" "$T/run.log"
   grep -qF "out --auth-key=<SECRET>" "$T/run.log"
   [[ "$output" != *fake-tskey* ]]
   grep -qF "exited 3" "$XDG_STATE_HOME/anfs/anfs.log"
-  ! grep -qF "fake-tskey" "$XDG_STATE_HOME/anfs/anfs.log"
+  not grep -qF "fake-tskey" "$XDG_STATE_HOME/anfs/anfs.log"
 }

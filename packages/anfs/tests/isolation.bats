@@ -12,6 +12,8 @@
 # refuses itself under bats, both defaults (sock_dir_path in lib/pmm/core.sh).
 # Run: bats packages/anfs/tests/
 
+load not  # not <command>: anfs/tests/not.bash
+
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   # the live socket directory, by $(id -u), $UID, a $uid of the test's own, or a number
@@ -141,7 +143,7 @@ covers() {
   run unsets "$D/z.bats"
   [ "${lines[*]}" = 'ANFS_* G' ] || { echo "$output"; return 1; }
   covers "ANFS_* G" ANFS_RUN && covers "ANFS_* G" G && covers "HARNESS*" 'HARNESS*'
-  ! covers "ANFS_* G" HARNESS_X && ! covers "ANFS_RUN" ANFS_WORK
+  not covers "ANFS_* G" HARNESS_X && not covers "ANFS_RUN" ANFS_WORK
 }
 
 @test "a suite that sets HOME unsets ANFS_WORK, a run's variables and a harness's (ANFS_TEST_UNSET), or the helper it loads does" {

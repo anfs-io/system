@@ -6,6 +6,8 @@
 # service, never the network.
 # Run: bats packages/anfsd/tests </dev/null
 
+load ../../anfs/tests/not  # not <command>: anfs/tests/not.bash
+
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
@@ -386,7 +388,7 @@ JSON
   kill "$p"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ "${lines[6]}" = "notify	ok	terminal-notifier, 3 sent today" ]
-  ! grep -q '^podman' <<< "$output"
+  not grep -q '^podman' <<< "$output"
 }
 
 @test "start, stop, restart on macOS: launchctl, NATS first up and last down" {
@@ -688,7 +690,7 @@ n2" ]
   ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
   [[ "$output$stderr" == *"nats: restarted (its leaf listener, feature flags or accounts changed)"* ]]
-  ! grep -q 'kill -s HUP anfs-nats.service' "$STUB/svc.log"
+  not grep -q 'kill -s HUP anfs-nats.service' "$STUB/svc.log"
   grep -qx 'systemctl --user stop anfs-nats.service' "$STUB/svc.log"
   [ -d "$NS/jetstream/HOST/streams/ANFS" ] && [ ! -e "$NS/jetstream/\$G" ]
   # a hub's first device: its account (dvm's joins, a stand-in dvm), NATS restarts again; no
@@ -703,7 +705,7 @@ DVM
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
   grep -qx '  DEVICE_air: {' "$NS/server.conf"
   [[ "$output$stderr" == *"nats: restarted (its leaf listener, feature flags or accounts changed)"* ]]
-  ! grep -q 'stop anfs-nats.service' "$STUB/svc.log"
+  not grep -q 'stop anfs-nats.service' "$STUB/svc.log"
   # nothing of the accounts changed (the same device and space): told by SIGHUP
   : > "$STUB/svc.log"
   ANFS_BUS_DVM="$T/dvm" ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
@@ -713,13 +715,13 @@ DVM
   : > "$STUB/svc.log"
   ANFS_BUS_DVM="$T/dvm" ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
   [[ "$output$stderr" == *"nats: restarted"* ]]
-  ! grep -q 'kill -s HUP anfs-nats.service' "$STUB/svc.log"
+  not grep -q 'kill -s HUP anfs-nats.service' "$STUB/svc.log"
   # revoked: restarted, so its leaf connection goes
   printf '#!/bin/sh\necho %s\n' "'{\"leaves\":[],\"hubs\":[],\"seed\":\"\"}'" > "$T/dvm"
   : > "$STUB/svc.log"
   ANFS_BUS_DVM="$T/dvm" ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats
   [[ "$output$stderr" == *"nats: restarted"* ]]
-  ! grep -q 'DEVICE_' "$NS/server.conf"
+  not grep -q 'DEVICE_' "$NS/server.conf"
   bus reload sideways
   [ "$status" -eq 64 ]
 }

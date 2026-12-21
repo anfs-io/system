@@ -3,6 +3,8 @@
 # remove, new, add, repo, implode. Nothing is recorded: every test reads what the tree says.
 # Run: bats packages/wsm/tests/manage.bats
 
+load ../../anfs/tests/not  # not <command>: anfs/tests/not.bash
+
 load helper
 setup() {
   wsm_setup
@@ -459,8 +461,8 @@ YML
   run wsm repo push -y acme/main/tech/beta
   [ "$status" -eq 1 ]
   [[ "$output" == *$'acme/main/tech/beta\tno upstream\ttopic'* ]] || { echo "$output"; false; }
-  ! git -C "$b" rev-parse -q --verify refs/heads/topic
-  ! git -C "$e" rev-parse -q --verify '@{upstream}'
+  not git -C "$b" rev-parse -q --verify refs/heads/topic
+  not git -C "$e" rev-parse -q --verify '@{upstream}'
   # an upstream that moved on: rejected, never forced
   git -C "$e" checkout -q "$br"
   git -C "$e" commit -q --allow-empty -m mine

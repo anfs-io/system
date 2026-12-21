@@ -5,6 +5,8 @@
 # failed, with the reason.
 # Run: bats packages/anfs/tests/notify.bats
 
+load not  # not <command>: anfs/tests/not.bash
+
 bats_require_minimum_version 1.5.0
 unset ANFS_WORK ANFS_WORK_SAID
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!ANFS_NOTIFY@}" AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # every run is env -i besides
@@ -119,7 +121,7 @@ t() {
   [ "$status" -eq 0 ]
   [[ "$output" == *'{"item":"T","status":"would send","detail":"terminal-notifier"}'* ]]
   [ ! -e "$OUT" ]
-  ! grep -q 'notify:' "$LOG" 2>/dev/null
+  not grep -q 'notify:' "$LOG" 2>/dev/null
   t ANFS_NOTIFY_OS=darwin notify --json $'two\nlines' M
   [[ "$output" == *'{"item":"two lines","status":"sent","detail":"terminal-notifier"}'* ]]
   t notify only-a-title

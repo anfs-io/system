@@ -20,6 +20,8 @@
 # is a free one on 127.0.0.1, every file in the temp HOMEs, every server stopped at the end.
 #   timeout 600 bats packages/dvm/tests/bus.bats </dev/null
 
+load ../../anfs/tests/not  # not <command>: anfs/tests/not.bash
+
 load helper
 
 setup() {
@@ -233,8 +235,8 @@ alpha_subs() {
   # --- alpha: the hub; no device yet, so no leaf can join: its own account, no device's -------
   host alpha; alpha_hub
   conf="$HOME/.local/state/nats/server.conf"
-  ! grep -q 'LEAFNODE\|DEVICE_\|NONE: {\|feature_flags' "$conf"
-  grep -qx '  HOST: {' "$conf" && ! grep -q '^authorization {' "$conf"
+  not grep -q 'LEAFNODE\|DEVICE_\|NONE: {\|feature_flags' "$conf"
+  grep -qx '  HOST: {' "$conf" && not grep -q '^authorization {' "$conf"
 
   # --- acme's join: alpha invites bravo for acme/ops; bravo joins with a real key ----------
   host alpha
@@ -263,10 +265,10 @@ EOF
   grep -qx '  DEVICE_bravo: {' "$conf"
   grep -q '{service: "\$JS.API.CONSUMER.CREATE.ANFS.anfsd-recorder-bravo-acmeops001.anfs.acmeops001.>", accounts: \["DEVICE_bravo"\]}' "$conf"
   grep -q '{stream: {account: "DEVICE_bravo", subject: "\$JS.S.bravo.>"}}' "$conf"
-  ! grep -q 'acmeweb001\|acmeroot01' "$conf"
+  not grep -q 'acmeweb001\|acmeroot01' "$conf"
   grep -q '{user: "anfsd", password: "[0-9a-f]*", allowed_connection_types: \["STANDARD"\]}' "$conf"
-  ! sed -n '/^leafnodes {/,/^}/p' "$conf" | grep -q authorization
-  ! grep -q 'feature_flags' "$conf"
+  not grep -q authorization < <(sed -n '/^leafnodes {/,/^}/p' "$conf")
+  not grep -q 'feature_flags' "$conf"
   grep -qx 'ANFS_NATS_SOURCES=bravo' "$HOME/.local/state/nats/link.env"
   grep -qx 'ANFS_NATS_SOURCE_SPACES=bravo=acmeops001' "$HOME/.local/state/nats/link.env"
 
@@ -310,7 +312,7 @@ EOF
   grep -qx 'ANFS_NATS_ROLE=leaf' "$HOME/.local/state/nats/link.env"
   grep -qx 'ANFS_NATS_HUBS=bravo=globexlab1' "$HOME/.local/state/nats/link.env"
   # a device alone otherwise: no accounts of its own, its flow control named by its domain
-  ! grep -q '^accounts {' "$HOME/.local/state/nats/server.conf"
+  not grep -q '^accounts {' "$HOME/.local/state/nats/server.conf"
   grep -qx '  js_ack_fc_v2: true' "$HOME/.local/state/nats/server.conf"
   host bravo; wait_leaf charlie
 
@@ -353,11 +355,11 @@ EOF
   host bravo
   run dvm revoke charlie
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  ! grep -q "$ckey\|DEVICE_charlie" "$HOME/.local/state/nats/server.conf"
-  ! grep -q 'ANFS_NATS_SOURCE_SPACES' "$HOME/.local/state/nats/link.env"
+  not grep -q "$ckey\|DEVICE_charlie" "$HOME/.local/state/nats/server.conf"
+  not grep -q 'ANFS_NATS_SOURCE_SPACES' "$HOME/.local/state/nats/link.env"
   wait_leaf charlie gone
   sleep 2
-  ! leafz | grep -qx anfs-charlie
+  not grep -qx anfs-charlie < <(leafz)
   # bravo's own join to alpha is untouched
   host alpha; wait_leaf bravo
 
@@ -366,7 +368,7 @@ EOF
   run dvm revoke bravo
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   conf="$HOME/.local/state/nats/server.conf"
-  ! grep -q 'nkey\|LEAFNODE\|feature_flags\|DEVICE_\|NONE: {' "$conf"
+  not grep -q 'nkey\|LEAFNODE\|feature_flags\|DEVICE_\|NONE: {' "$conf"
   grep -qx '  HOST: {' "$conf"
   wait_leaf bravo gone
 }
@@ -562,7 +564,7 @@ ANFS_NATS_PORT=$P_A
 ANFS_NATS_HTTP_PORT=$P_AH
 EOF
   render; up
-  ! grep -q '^accounts {' "$HOME/.local/state/nats/server.conf"
+  not grep -q '^accounts {' "$HOME/.local/state/nats/server.conf"
   mkstream
   pub anfs.acmeops001.x one; pub anfs.acmeops001.x two
   nc_ consumer add ANFS ui --pull --deliver all --ack explicit --defaults >/dev/null

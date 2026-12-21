@@ -5,6 +5,8 @@
 # (fixtures/), a stub nats CLI for the keys, stub tailnet and bus commands that log.
 #   timeout 600 bats packages/dvm/tests/dvm.bats </dev/null
 
+load ../../anfs/tests/not  # not <command>: anfs/tests/not.bash
+
 load helper
 setup() { dvm_setup; }
 
@@ -33,7 +35,7 @@ invite_and_join() {
   [ "$(yq -r '.joins[0].spaces | join(",")' "$f")" = acme/ops,acme/web ]
   # the record keeps the nonce's hash, never the nonce
   [[ "$(yq -r '.joins[0].invite' "$f")" == sha256:* ]]
-  ! grep -q "${code##*/}" "$f"
+  not grep -q "${code##*/}" "$f"
   head -n 1 "$f" | grep -q "Public facts only"
   # committed and pushed: the remote has it
   [ "$(git -C "$T/remotes/acme.git" log -1 --format=%s)" = "dvm: invite third to mini for acme/ops acme/web" ]
@@ -82,8 +84,8 @@ invite_and_join() {
   seed="$HOME/.local/state/dvm/bus.nk"
   [ "$(stat -f %Lp "$seed" 2>/dev/null || stat -c %a "$seed")" = 600 ]
   # the private half is in no record and no commit
-  ! grep -rq "$(cut -c3-20 "$seed")" "$HOME/srcs/acme/devices"
-  ! git -C "$T/remotes/acme.git" log -p --all | grep -q "$(cut -c3-20 "$seed")"
+  not grep -rq "$(cut -c3-20 "$seed")" "$HOME/srcs/acme/devices"
+  not grep -q "$(cut -c3-20 "$seed")" < <(git -C "$T/remotes/acme.git" log -p --all)
   [ "$(git -C "$T/remotes/acme.git" log -1 --format=%s)" = "dvm: third joins mini for acme/ops" ]
   # the code is spent
   run dvm join "$CODE"
@@ -214,7 +216,7 @@ invite_and_join() {
   run dvm revoke sapphire
   [ "$status" -eq 0 ]
   [[ "$output" == *"keeps its node on the tailnet: 1 join(s) still active"* ]] || { echo "$output"; cat "$T/log/tailnet.log"; false; }
-  ! grep -q 'remove' "$T/log/tailnet.log"
+  not grep -q 'remove' "$T/log/tailnet.log"
   run dvm show globex/sapphire --json
   [ "$(jq_ '.joins[0].state')" = revoked ]
 }

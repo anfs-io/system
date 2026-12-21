@@ -112,7 +112,9 @@ case "$1 $2 $3" in
     k=$(LC_ALL=C tr -dc 'A-Z2-7' < /dev/urandom | head -c 56)
     printf 'SU%s\n' "$k" > "$out" ;;
   "auth nkey show")
-    s=$(< "$4"); printf 'U%s\n' "${s:2:55}" ;;
+    # the public half is made-up too, and shares no run of letters with the seed: a test asserts
+    # the seed is in no record, which a public key that contains it would fail
+    s=$(< "$4"); printf 'U%s\n' "$(rev <<< "${s:2:55}")" ;;
   *) echo "nats stub: $*" >&2; exit 64 ;;
 esac
 STUB

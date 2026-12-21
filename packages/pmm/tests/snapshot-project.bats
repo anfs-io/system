@@ -6,6 +6,8 @@
 # a fake socat ($QMP_DIR: each socket's query-block, fail-<command> to make one fail); nothing
 # boots. Skipped when qemu-img or qemu-io is not installed.
 # Run: ANFS_TESTS_PMM_PCM=1 bats packages/pmm/tests/snapshot-project.bats </dev/null
+load ../../anfs/tests/not  # not <command>: anfs/tests/not.bash
+
 load helper
 
 setup() {
@@ -158,7 +160,7 @@ EOF
   run cli_call "snapshot create" --stop web s2
   [ "$status" -eq 0 ]
   [ "$(started_since "$n")" = web ]
-  ! tail -n +"$n" "$PMM_CALLS" | grep -q '^qmp web.app stop'
+  not grep -q '^qmp web.app stop' < <(tail -n +"$n" "$PMM_CALLS")
 }
 
 @test "a failed switch: every disk back where it was, no snapshot on any machine, every machine resumed" {

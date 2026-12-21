@@ -5,6 +5,8 @@
 # varlock is a script that records its arguments and runs the hook with a schema variable set.
 # Run: ANFS_TESTS_PMM_PCM=1 bats packages/pcm/tests/bind.bats
 
+load ../../anfs/tests/not  # not <command>: anfs/tests/not.bash
+
 load helper
 bats_require_minimum_version 1.5.0
 
@@ -153,7 +155,7 @@ podman() {
   [ "$(cat "$HOOK_LOG")" == "unbind|db|db|smoke-test|from-schema database=x" ]
   # its stdout reaches a person: varlock redacts it (only the hooks pcm reads skip that)
   grep -q -- "run --inject vars -- .*/db/unbind" "$VARLOCK_LOG"
-  ! grep -q -- "--no-redact-stdout -- .*/db/unbind" "$VARLOCK_LOG"
+  not grep -q -- "--no-redact-stdout -- .*/db/unbind" "$VARLOCK_LOG"
   [ ! -s "$COMPOSE_LOG" ]
 }
 
