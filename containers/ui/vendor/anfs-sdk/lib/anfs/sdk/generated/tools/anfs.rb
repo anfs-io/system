@@ -66,11 +66,11 @@ module Anfs
           @work ||= Work.new(@client)
         end
 
-        # anfs's version, the release's and each installed tool's
+        # The API's version (an SDK's check), anfs's, the release's and each installed tool's
         #
         # Method anfs.version. Grant: read. Package: core/anfs.
         #
-        # @return [Hash] with anfs, release, tools
+        # @return [Hash] with anfs, release, tools, version
         def version
           call("anfs.version", {})
         end

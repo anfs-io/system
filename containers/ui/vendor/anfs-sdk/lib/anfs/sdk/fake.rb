@@ -16,6 +16,7 @@ module Anfs
       #   fake = Anfs::SDK::Transport::Fake.new { |method, params, stream| ... }
       #   anfs = Anfs.client(transport: fake)
       #   fake.asked   # => [Asked(method:, params:, stream:), ...], in order
+      #   Fake.new(answers, version: "0.50.0")   the anfs it says it is, for the client's check
       #
       # params are as the wire carries them (string keys, through JSON), "stream" taken out (an
       # Asked's stream says it). In a table a [method, params] key answers those params; a method
@@ -29,6 +30,11 @@ module Anfs
       #                                             action's JSON object), then exit 0 or error (one
       #                                             of the three above)
       # For a stream, any other answer is its lines (Array(answer)), then exit 0.
+      #
+      # The client's version check (Client) asks the fake's #version, not a request: by default the
+      # SDK's own SCHEMA_VERSION, so a client over a fake passes it and its asked has only the
+      # test's calls. version: says another (an incompatible anfs: Incompatible on the first call);
+      # version: nil makes the check a request, anfs.version, answered and recorded as any other.
       class Fake
         Asked = Data.define(:method, :params, :stream) do # rubocop:disable Lint/DataDefineOverride -- JSON-RPC's word
           def request = Request.new(method:, params:)
@@ -49,8 +55,14 @@ module Anfs
 
         def self.stream(lines, error: nil) = Stream.new(lines: Array(lines), error:)
 
-        def initialize(answers = nil, &block)
-          @answers = answers || {}
+        # The anfs version the fake says it is, for the client's check; nil: the check asks
+        # anfs.version
+        attr_reader :version
+
+        # answers: a table, or given as keywords (Fake.new("pmm.list" => [])), beside version:
+        def initialize(answers = nil, **table, &block)
+          @version = table.key?(:version) ? table.delete(:version) : SCHEMA_VERSION
+          @answers = (answers || {}).merge(table)
           @block = block
           @asked = []
           @lock = Mutex.new

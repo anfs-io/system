@@ -5,6 +5,21 @@ module Anfs
     # Everything the SDK raises
     class Error < StandardError; end
 
+    # The anfs reached is not one this SDK was generated for (Compatibility: the same MAJOR.MINOR):
+    # "anfs-sdk 0.51.0 needs anfs 0.51.x; this anfs is 0.50.0". The client's check raises it before
+    # its first call, and again on every call after; version_check: false skips the check.
+    class Incompatible < Error
+      attr_reader :sdk_version, :needs, :server_version
+
+      def initialize(server_version, sdk_version: VERSION, needs: SCHEMA_VERSION)
+        @sdk_version = sdk_version
+        @needs = needs
+        @server_version = server_version
+        this = server_version.to_s.empty? ? "this anfs does not say its version" : "this anfs is #{server_version}"
+        super("anfs-sdk #{sdk_version} needs anfs #{Compatibility.line(needs) || needs}.x; #{this}")
+      end
+    end
+
     # The API could not be reached, closed without an answer, or answered something that is not
     # JSON-RPC
     class ConnectionError < Error; end

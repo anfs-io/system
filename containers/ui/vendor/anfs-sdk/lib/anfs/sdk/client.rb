@@ -18,6 +18,14 @@ module Anfs
     #   ANFS_RPC_URL and ANFS_RPC_TOKEN in env (what pcm gives a container with toolkit:)
     #   else a pipe to the installed anfs, as exec: true
     # grant is read (the default) or write; through a token, the token decides.
+    #
+    # The version check: before its first call the client asks anfs.version (the API's version,
+    # rpc.discover's info.version) and raises Incompatible unless it has the MAJOR.MINOR of
+    # SCHEMA_VERSION, the schema the SDK was generated from (Compatibility). Once per client: an
+    # answer is kept (a client of an incompatible anfs raises on every call), a ConnectionError is
+    # not (the next call asks again). A transport that answers #version (Transport::Fake) is asked
+    # that in place of a request. version_check: false, or ANFS_SDK_VERSION_CHECK=0 in env, skips
+    # it, for development against an anfs of another line.
     class Client
       include Tools::Accessors
 
@@ -27,7 +35,7 @@ module Anfs
       attr_reader :transport, :grant, :timeout
 
       def initialize(transport: nil, url: nil, token: nil, token_file: nil, exec: nil, listener: nil, # rubocop:disable Metrics/ParameterLists
-                     grant: "read", timeout: TIMEOUT, env: ENV)
+                     grant: "read", timeout: TIMEOUT, env: ENV, version_check: nil)
         @grant = grant.to_s
         raise ArgumentError, "grant is read or write, not #{grant}" unless GRANTS.include?(@grant)
 
@@ -37,6 +45,21 @@ module Anfs
         @ids = 0
         @lock = Mutex.new
         @tools = {}
+        @version_check = version_check.nil? ? env["ANFS_SDK_VERSION_CHECK"].to_s != "0" : version_check
+        @checked = nil
+        @check_lock = Mutex.new
+      end
+
+      # Whether the client checks the server's version before its first call
+      def version_check? = @version_check
+
+      # The server's version (anfs.version's version), checked: raises Incompatible when this SDK
+      # cannot talk to it. Asked once; what every call checks first
+      def server_version
+        @check_lock.synchronize { @checked ||= ask_version }
+        raise @checked if @checked.is_a?(Incompatible)
+
+        @checked
       end
 
       def url = transport.url
@@ -51,21 +74,15 @@ module Anfs
       # One method (by name, or a Request), its result. With a block, a stream (params stream: true): each line of the
       # run, an Output, as it comes, then the result ({"exit" => 0}); a stream has no timeout.
       # Raises a RemoteError by the answer's code (Refused, NeedsTerminal, RunFailed, ...), a
-      # ConnectionError when the API cannot be reached or does not answer.
-      def call(method, params = {}, &block)
+      # ConnectionError when the API cannot be reached or does not answer; Incompatible before the
+      # first call when the anfs is not one this SDK was generated for (the version check, above).
+      def call(method, params = {}, &)
         if method.is_a?(Request)
           params = method.params
           method = method.method
         end
-        params = params.to_h.transform_keys(&:to_s)
-        params["stream"] = true if block
-        id = next_id
-        answer = transport.request({ jsonrpc: "2.0", id:, method:, params: }, timeout: block ? nil : timeout) do |note|
-          output(note, id, &block) if block
-        end
-        raise RemoteError.for(answer["error"]) if answer.key?("error")
-
-        answer["result"]
+        server_version if version_check?
+        send_request(method, params, &)
       end
 
       # Ends an exec: pipe's process (a socket has nothing open between requests)
@@ -79,6 +96,32 @@ module Anfs
       end
 
       private
+
+      def send_request(method, params, &block)
+        params = params.to_h.transform_keys(&:to_s)
+        params["stream"] = true if block
+        id = next_id
+        answer = transport.request({ jsonrpc: "2.0", id:, method:, params: }, timeout: block ? nil : timeout) do |note|
+          output(note, id, &block) if block
+        end
+        raise RemoteError.for(answer["error"]) if answer.key?("error")
+
+        answer["result"]
+      end
+
+      # The server's version, or the Incompatible to raise: the transport's own (#version), else
+      # anfs.version's version (release, then anfs, from an anfs that has no version key)
+      def ask_version
+        version = if transport.respond_to?(:version) && transport.version
+                    transport.version
+                  else
+                    answer = send_request("anfs.version", {})
+                    answer.is_a?(Hash) ? answer["version"] || answer["release"] || answer["anfs"] : nil
+                  end
+        Compatibility.compatible?(SCHEMA_VERSION, version) ? version.to_s : Incompatible.new(version)
+      rescue MethodNotFound
+        Incompatible.new(nil)
+      end
 
       # A run.output of this request's, as an Output
       def output(note, id)
