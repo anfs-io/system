@@ -1,4 +1,4 @@
-version: 0.50.0
+version: 0.51.0-dev.2
 author: rjayroach
 description: "vrm, the release manager: a reconciled state, versioned and tagged together"
 categories: [ai]

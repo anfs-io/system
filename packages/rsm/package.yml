@@ -1,4 +1,4 @@
-version: 0.50.0
+version: 0.51.0-dev.2
 author: rjayroach
 description: "rsm, the report suite manager: a space's reports, from its records and repos"
 categories: [ai]
