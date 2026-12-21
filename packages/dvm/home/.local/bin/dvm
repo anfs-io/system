@@ -83,7 +83,7 @@ nonce; it is not a credential (the record keeps only its hash). The owner
 is an hrm handle, or the organisation itself for its own hosts. The name
 is the device's host name on the bus (its ANFS_HOST)." --arg "device" \
   --opt "--owner HANDLE: Who the device belongs to (an hrm handle, or the source's name)" \
-  --opt "--spaces LIST: The spaces to share, as wsm names them (comma-separated, or repeated)" \
+  --opt "--spaces LIST...: The spaces to share, as wsm names them (comma-separated, or repeated)" \
   --opt "--hub NAME: The hub, when it is not this host" \
   --opt "--no-push: Commit, do not push" \
   --opt "-f --force: Invite again over a join that is not revoked" \

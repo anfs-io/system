@@ -7,7 +7,7 @@
 load not
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -582,7 +582,7 @@ cmd_list() { printf '%s\n' "\$*" > "$ARGS"; anfs_row a "80 443" true 2 | anfs_ta
 cmd_show() { echo '{}'; }
 cmd_up() { { printf '%s\n' "\$@"; printf 'force=%s to=%s\n' "\${CLI_OPT[force]:-}" "\${CLI_OPT[to]:-}"; } > "$ARGS"; echo up; }
 cmd_exec() { printf '%s\n' "\$@" > "$ARGS"; printf 'u=%s\n' "\${CLI_OPT[u]:-}" >> "$ARGS"; echo ran; }
-cmd_down() { printf '%s\n' "\$@" > "$ARGS"; echo down; }
+cmd_down() { { printf '%s\n' "\$@"; printf 'label=%s\n' "\${CLI_OPT[label]:-}"; } > "$ARGS"; echo down; }
 cmd_path() { echo "/x/\$1"; }
 cli_standard
 cli_dispatch "\$@"
@@ -619,6 +619,27 @@ SH
   [ "$output" = "invalid|params is an object, by name (not by position)|" ]
   run bash -c "printf '{}' | '$BIN/pcm' __argv help | tr '\0' '|'"
   [ "$output" = "unknown|pcm has no command 'help'|" ]
+}
+
+@test "at the terminal: a repeating option takes several values, a one-value option given twice is 64" {
+  mapped_tool
+  run "$BIN/pcm" down a --label x --label 'y z'
+  [ "$status" -eq 0 ] && [ "$output" = down ] || { echo "$status $output"; return 1; }
+  [ "$(cat "$ARGS")" = $'a\nlabel=x\ny z' ]
+  # the same refusal as an array in its params (above), in each way an option is written
+  for line in "up a --to x --to y" "up a --to=x --to y" "exec s -u me -u you"; do
+    # shellcheck disable=SC2086
+    run "$BIN/pcm" $line
+    [ "$status" -eq 64 ] || { echo "$line: $status $output"; return 1; }
+    [[ "${lines[0]}" == "pcm: "*" takes one value, and was given more than once" ]] || { echo "$output"; return 1; }
+  done
+  run "$BIN/pcm" up a --to x --to y
+  [ "${lines[0]}" = "pcm: --to takes one value, and was given more than once" ]
+  run "$BIN/pcm" exec s -u me -u you
+  [ "${lines[0]}" = "pcm: -u takes one value, and was given more than once" ]
+  # a flag given twice is still the flag
+  run "$BIN/pcm" up a -f --force
+  [ "$status" -eq 0 ] && [ "$(tail -n 1 "$ARGS")" = 'force=true to=' ]
 }
 
 @test "a method runs its command: the argv its params stand for, checked and run as anfs.run's" {

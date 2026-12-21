@@ -6,7 +6,7 @@
 load not
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
   LIB="$BATS_TEST_DIRNAME/../home/.local/lib/anfs"
@@ -28,7 +28,7 @@ cli_cmd remove "Remove things
 
 And what belongs to them, which only its own help says" --alias rm --opt "-y --yes: Do not ask" --opt "-f --force: Even if used" --arg "thing..."
 cmd_remove() { show "\$@"; }
-cli_cmd up "Start a thing" --opt "--share PATH: Share a directory" --opt "-p PORT: Publish a port" --opt "--fresh: From scratch" --arg "thing" --arg "[snapshot]"
+cli_cmd up "Start a thing" --opt "--share PATH...: Share a directory" --opt "-p PORT: Publish a port" --opt "--fresh: From scratch" --arg "thing" --arg "[snapshot]"
 cmd_up() { show "\$@"; }
 cli_cmd ps "What is running" --passthrough --opt "-q --quiet: Names only" --arg "[thing...]"
 cmd_ps() { show "\$@"; }
@@ -76,7 +76,7 @@ SH
   [ "${lines[2]}" = "yes=true" ]
 }
 
-@test "an option with a value: separate, with =, attached to a short one, and twice" {
+@test "an option with a value: separate, with =, attached to a short one; a repeating one twice" {
   run "$TOOL" up --share /a t
   [ "${lines[1]}" = "share=/a" ]
   run "$TOOL" up --share=/a=b t
@@ -87,6 +87,8 @@ SH
   [ "${lines[0]}" = "args: <t> <snap>" ]
   [ "${lines[1]}" = "p=80" ]
   [ "${lines[2]}" = "share=/a,/b c" ]
+  run "$TOOL" up --share=/a t --share /b
+  [ "${lines[1]}" = "share=/a,/b" ]
 }
 
 @test "after -- everything is an argument; a lone - is one too" {
@@ -176,10 +178,19 @@ SH
   [ "$status" -eq 64 ]
 }
 
-@test "a value that is missing, too few arguments and too many are usage errors" {
+@test "a value that is missing, a one-value option twice, too few arguments and too many are usage errors" {
   run "$TOOL" up t --share
   [ "$status" -eq 64 ]
   [ "${lines[0]}" = "demo: --share needs a value (PATH)" ]
+  # one value only: given twice, in any form, it is refused by its declared name; nothing runs
+  run "$TOOL" up t -p 80 -p81
+  [ "$status" -eq 64 ]
+  [ "${lines[0]}" = "demo: -p takes one value, and was given more than once" ]
+  [ "${lines[1]}" = "demo: usage: demo up [--share PATH...] [-p PORT] [--fresh] <thing> [snapshot]" ]
+  [[ "$output" != *"args:"* ]]
+  run "$TOOL" link add d --to a --to=b
+  [ "$status" -eq 64 ]
+  [ "${lines[0]}" = "demo: --to takes one value, and was given more than once" ]
   run "$TOOL" remove
   [ "$status" -eq 64 ]
   [ "${lines[0]}" = "demo: usage: demo remove [-y] [-f] <thing>..." ]
@@ -190,7 +201,7 @@ SH
   run "$TOOL" up a b c
   [ "$status" -eq 64 ]
   [ "${lines[0]}" = "demo: too many arguments" ]
-  [ "${lines[1]}" = "demo: usage: demo up [--share PATH] [-p PORT] [--fresh] <thing> [snapshot]" ]
+  [ "${lines[1]}" = "demo: usage: demo up [--share PATH...] [-p PORT] [--fresh] <thing> [snapshot]" ]
   [ "${lines[2]}" = "next: demo up -h" ]
 }
 
@@ -647,7 +658,7 @@ summaries_ok() {
 }
 
 # anfs-73dj6: the toolkit API's methods are the declarations (methods.sh); each tool serves them
-@test "every core tool's __schema is one JSON object: its summary, its methods, each name once, each mapped by __argv, identifiers, a result" {
+@test "every core tool's __schema is one JSON object: its summary, its methods, each name once, each mapped by __argv, identifiers, a result, repeats declared" {
   anfs_home
   local root="$BATS_TEST_DIRNAME/../.." f l bad="" json m
   export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
@@ -663,6 +674,9 @@ summaries_ok() {
     [[ -n "$(printf '%s' "$json" | yq -p json -r '.summary // ""')" ]] || bad+="${f##*/}: no summary (CLI_DESCRIPTION)"$'\n'
     bad+=$(printf '%s' "$json" | yq -p json -r '.methods[] | .name as $m | .params[] | select(.name | test("^[a-z][a-z0-9_]*$") | not) | $m + ": param " + .name + " is no identifier"')${bad:+$'\n'}
     bad+=$(printf '%s' "$json" | yq -p json -r '.methods[] | select((.result.schema | length) == 0) | .name + ": no result schema (--result)"')${bad:+$'\n'}
+    # an option whose help says it repeats is declared so (--opt "--name REF..."): cli.sh refuses
+    # a one-value option given twice
+    bad+=$(printf '%s' "$json" | yq -p json -r '.methods[] | .name as $m | .params[] | select((.description // "") | test("(?i)repeat|again for more|once per|more than once")) | select(.schema["x-anfs-repeat"] != true) | $m + ": --" + .name + " says it repeats, and is not declared ..."')${bad:+$'\n'}
     # the first method: __argv answers ok or invalid (its required params), never nothing
     m=$(printf '%s' "$json" | yq -p json -r '.methods[0]["x-anfs-command"]')
     # shellcheck disable=SC2086 # the command's words

@@ -7,7 +7,7 @@
 # Run: bats packages/anfs/tests/src-list-edit.bats
 
 unset ANFS_WORK ANFS_WORK_SAID
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 setup() {
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)

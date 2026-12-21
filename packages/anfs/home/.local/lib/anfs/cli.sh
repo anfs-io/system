@@ -36,8 +36,8 @@
 #                                      word is its kind.
 #   --opt "--link REF...: A path"      ... after the kind: the option may be given more than once,
 #                                      each value kept (CLI_OPT, one per line). Without it the
-#                                      option takes one value (the toolkit API's schema says which,
-#                                      and its params refuse an array for one)
+#                                      option takes one value: given twice it is a usage error
+#                                      (64), as the toolkit API's params refuse an array for it
 #   --arg "service..."  "[snapshot]"   positional arguments: [..] is optional, ... is one or more.
 #                                      The word is its kind.
 #   --passthrough                      options the command does not declare are left for it, in
@@ -79,9 +79,10 @@
 #
 #     cmd_remove() { ${CLI_OPT[yes]:-false} || anfs_confirm ...; for svc in "$@"; ... }
 #
-#   A flag that was given is `true`. A value option holds its value; given twice, both, one per
-#   line. Options may come anywhere after the command, up to a `--`. Before the function runs the
-#   line has been checked: an unknown option, a missing value, too few or too many arguments are
+#   A flag that was given is `true`. A value option holds its value; a repeating one (REF...)
+#   each it was given, one per line. Options may come anywhere after the command, up to a `--`.
+#   Before the function runs the line has been checked: an unknown option, a missing value, a
+#   one-value option given twice, too few or too many arguments are
 #   refused in the same words by every tool, with exit 64. A command that runs another does it
 #   with cli_call <command> <args...>, which gives the other its own options and restores these.
 #
@@ -603,15 +604,17 @@ cli_color() {
   esac
 }
 
-# Find the option <word> (-y or --yes) of <command>: its key, kind and names in _O_*. Returns 1
-# when the command has none by that name.
+# Find the option <word> (-y or --yes) of <command>: its key, kind and names in _O_* (_O_NAME
+# its name as declared, long first; _O_MANY 1 when it repeats). Returns 1 when the command has
+# none by that name.
 _cli_opt() {
   local short long kind help
-  _O_LIST="" _O_CMD="$1"
+  _O_LIST="" _O_CMD="$1" _O_NAME="$2" _O_MANY=""
   while IFS="$_CLI_US" read -r short long kind help; do
     [[ -n "$short$long" ]] || continue
     if [[ "$2" == "$short" || "$2" == "$long" ]]; then
-      _O_KIND="$kind" _O_KEY="${long#--}"
+      _O_KIND="$kind" _O_KEY="${long#--}" _O_NAME="${long:-$short}"
+      _O_MANY="${CLI_OPT_MANY[$1$_CLI_US$_O_NAME]:-}"
       [[ -n "$_O_KEY" ]] || _O_KEY="${short#-}"
       return 0
     fi
@@ -708,6 +711,11 @@ _cli_opt_set() {
   if [[ -z "$_O_KIND" ]]; then
     CLI_OPT[$_O_KEY]=true
   else
+    # A one-value option given twice is refused, as the toolkit API refuses an array for it:
+    # only a repeating one (--opt "--link REF...") keeps each
+    if [[ -z "$_O_MANY" && -n "${CLI_OPT[$_O_KEY]+set}" ]]; then
+      cli_usage_err "$_O_NAME takes one value, and was given more than once"
+    fi
     CLI_OPT[$_O_KEY]="${CLI_OPT[$_O_KEY]:+${CLI_OPT[$_O_KEY]}$'\n'}$1"
   fi
 }

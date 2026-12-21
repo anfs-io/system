@@ -15,8 +15,8 @@ setup() {
   mkdir -p "$T/home/.local/lib" "$T/home/.config/{{tool}}"
   ln -s "$(cd -P "$lib" && pwd -P)" "$T/home/.local/lib/anfs"
   ln -s "$PKG/home/.config/{{tool}}/{{tool}}.env" "$T/home/.config/{{tool}}/{{tool}}.env"
-  # nothing of the caller's: its settings, its directories, its colour
-  unset "${!{{TOOL}}_@}" "${!ANFS_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
+  # nothing of the caller's: its settings, its directories, its colour, an agent harness's
+  unset $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done) "${!{{TOOL}}_@}" "${!ANFS_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
   export HOME="$T/home"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"

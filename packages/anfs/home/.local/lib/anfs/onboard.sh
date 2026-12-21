@@ -290,7 +290,8 @@ _ob_q_spec() {
     list=$( { _ob_q_values "$i"; [[ -z "${OQ_NONE[$i]}" ]] || echo none; } | paste -sd, - | sed 's/,/, /g')
     [[ -z "$list" ]] || help+=" ($list)"
   fi
-  [[ "${OQ_TYPE[$i]}" != multi ]] || help+="; may be repeated"
+  # a multi question's option repeats (KIND...: cli.sh refuses a one-value option given twice)
+  [[ "${OQ_TYPE[$i]}" != multi ]] || kind+="..."
   printf -- '--%s %s: %s\n' "${OQ_NAME[$i]}" "$kind" "${help:-${OQ_NAME[$i]}}"
 }
 

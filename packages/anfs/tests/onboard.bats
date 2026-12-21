@@ -9,7 +9,7 @@
 load not
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -377,9 +377,9 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   run "$ANFS" onboard --help
   [ "$status" -eq 0 ]
   [[ "$output" == *"--color"*"Your color"* ]]
-  [[ "$output" == *"--install <PACKAGE>"*"Packages to install too"*"(all; ask: pick"*"repeated"* ]]
+  [[ "$output" == *"--install <PACKAGE>..."*"Packages to install too"*"(all; ask: pick"* ]]
   [[ "$output" == *"--repo <REPO>"*"(local, new,"*"url, skip)"* ]]
-  [[ "$output" == *"--toppings <TOPPINGS>  Toppings (nuts, fudge, sprinkles); may be repeated"* ]]
+  [[ "$output" == *"--toppings <TOPPINGS>...  Toppings (nuts, fudge, sprinkles)"* ]]
   [[ "$output" == *"--cone <YES|NO>"* ]]
   [[ "$output" == *"--later"* ]]
 }

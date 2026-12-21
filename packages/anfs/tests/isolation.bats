@@ -90,22 +90,27 @@ matches() {
 # The variables a run or a session leaves in the environment, which a test must not inherit:
 # ANFS_WORK runs a job's copy on live data (lib/anfs/work.sh); under anfsd every run has ANFS_RUN
 # (anfs agents redispatch refuses with it), ANFS_AS, ANFS_ACTOR, ANFS_SPACE and ANFS_EVENTS_SPOOL;
-# a Claude Code session has CLAUDECODE and CLAUDE_*
+# an agent harness leaves its own, under the prefixes ANFS_TEST_UNSET names (its stack package
+# exports them)
 RUN_VARS="ANFS_WORK ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL"
 
 # What <file> unsets (continued lines joined, comments dropped), one name per line (<P>* for
-# "${!<P>@}", every variable under the prefix: ANFS_* covers each ANFS_ one; CLAUDE* for the
-# generic form, every variable under the prefixes ANFS_TEST_UNSET names); with the helpers it loads
+# "${!<P>@}", every variable under the prefix: ANFS_* covers each ANFS_ one; HARNESS* for the
+# standard form, every variable under the prefixes ANFS_TEST_UNSET names); with the helpers it
+# loads
 unsets() {
   local f="$1" l
   [[ -f "$f" ]] || return 0
   sed -e :a -e '/\\$/N; s/\\\n//; ta' "$f" | sed 's/#.*//' | while IFS= read -r l; do
     if [[ "$l" =~ ^[[:space:]]*unset[[:space:]] ]]; then
+      # shellcheck disable=SC2016 # the standard form, as written
+      if [[ "$l" == *'$(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)'* ]]; then
+        echo 'HARNESS*'
+        l="${l/'$(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)'/}"
+      fi
       for w in ${l#*unset}; do
         [[ "$w" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && echo "$w"
         [[ ! "$w" =~ ^\"\$\{!([A-Za-z_][A-Za-z0-9_]*)@\}\"$ ]] || echo "${BASH_REMATCH[1]}*"
-        # the generic form: the prefixes the configuration names (ANFS_TEST_UNSET), a harness's
-        [[ "$w" != '${ANFS_TEST_UNSET:-};' ]] || echo 'CLAUDE*'
       done
       continue
     fi
@@ -123,33 +128,30 @@ covers() {
   return 1
 }
 
-@test "the unset reader: continued lines, a loaded helper, every CLAUDE variable, a prefix" {
+@test "the unset reader: continued lines, a loaded helper, a harness's variables, a prefix" {
   D="$BATS_TEST_TMPDIR/d"
   mkdir -p "$D"
   printf '%s\n' 'unset A B \\' '  C  # D' 'load helper' > "$D/x.bats"
-  printf '%s\n' '  unset E "${!CLAUDE@}"' > "$D/helper.bash"
-  run unsets "$D/x.bats"
-  [ "${lines[*]}" = 'A B C E CLAUDE*' ] || { echo "$output"; return 1; }
   # shellcheck disable=SC2016
-  printf '%s\n' 'unset F $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)' > "$D/y.bats"
-  run unsets "$D/y.bats"
-  [[ " ${lines[*]} " == *" F "*" CLAUDE* "* ]] || { echo "$output"; return 1; }
+  printf '%s\n' '  unset E $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)' > "$D/helper.bash"
+  run unsets "$D/x.bats"
+  [ "${lines[*]}" = 'A B C HARNESS* E' ] || { echo "$output"; return 1; }
   # shellcheck disable=SC2016
   printf '%s\n' 'unset "${!ANFS_@}" G' > "$D/z.bats"
   run unsets "$D/z.bats"
   [ "${lines[*]}" = 'ANFS_* G' ] || { echo "$output"; return 1; }
-  covers "ANFS_* G" ANFS_RUN && covers "ANFS_* G" G && covers "CLAUDE*" 'CLAUDE*'
-  ! covers "ANFS_* G" CLAUDE_X && ! covers "ANFS_RUN" ANFS_WORK
+  covers "ANFS_* G" ANFS_RUN && covers "ANFS_* G" G && covers "HARNESS*" 'HARNESS*'
+  ! covers "ANFS_* G" HARNESS_X && ! covers "ANFS_RUN" ANFS_WORK
 }
 
-@test "a suite that sets HOME unsets ANFS_WORK, a run's variables and CLAUDE*, or the helper it loads does" {
+@test "a suite that sets HOME unsets ANFS_WORK, a run's variables and a harness's (ANFS_TEST_UNSET), or the helper it loads does" {
   local f v have bad=""
   while IFS= read -r f; do
     [[ "$f" == *.bats || "$f" == *.bash ]] || continue
     grep -v '^[[:space:]]*#' "$f" | grep -qE '(^|[^A-Za-z0-9_])HOME=' || continue
     have=" $(unsets "$f" | tr '\n' ' ') "
     local miss=""
-    for v in $RUN_VARS 'CLAUDE*'; do covers "$have" "$v" || miss+=" $v"; done
+    for v in $RUN_VARS 'HARNESS*'; do covers "$have" "$v" || miss+=" $v"; done
     [[ -z "$miss" ]] || bad+="${f#"$REPO"/}:$miss"$'\n'
   done < <(covered)
   [ -z "$bad" ] || { printf '%s' "$bad"; return 1; }

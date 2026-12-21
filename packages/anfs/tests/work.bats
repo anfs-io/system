@@ -7,7 +7,7 @@
 # Run: bats packages/anfs/tests/work.bats
 
 unset ANFS_WORK ANFS_WORK_SAID ANFS_WORK_HOME
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL "${!CLAUDE@}"  # nor a run's (anfsd) or Claude Code's
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
   LIB="$(cd "$BATS_TEST_DIRNAME/../home/.local/lib/anfs" && pwd -P)"
