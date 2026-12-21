@@ -3,7 +3,7 @@
 Say your work ships from more than one repository: a spec, a daemon, the toolkit that pins the
 daemon. You want to release them together, as one version. That means every part gets tagged in
 order, what one part publishes gets pinned by the next, and the release notes are checked
-against what was actually done. **vrm**, the release manager, does this from a definition you
+against what was actually done. **vrm**, the release manager, does this from a resource you
 write once. If a release stops partway, it says exactly where, and running it again picks up
 from that point.
 
@@ -29,9 +29,9 @@ flowchart LR
   FREEZE --> REC["vrm record<br/>the record in the store"]
 ```
 
-## 1. Write the definition
+## 1. Write the resource
 
-The definition goes in one of your sources, at `releases/<name>/release.yml`:
+The resource goes in one of your sources, at `releases/<name>/release.yml`:
 
 ```yaml
 version: 0.1.0

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# image-validate.sh: what an image definition must get right
+# image-validate.sh: what an image resource must get right
 load helper
 
 setup() { setup_images; }

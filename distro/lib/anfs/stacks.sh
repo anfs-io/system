@@ -866,7 +866,7 @@ _stack_status() {
 }
 
 # `anfs list`: STACK STATUS VERSION, every stack in every source, and installed ones whose
-# definition is gone
+# resource is gone
 stack_list() {
   local q f v
   anfs_sources stacks

@@ -40,7 +40,7 @@ class AboutTest < UiTest
     assert_equal({ release: nil, anfsd: nil, ui: nil }, about.current.to_h.slice(:release, :anfsd, :ui))
   end
 
-  test "the docs: the release definition beside them (a checkout's), a difference said; the What's new" do
+  test "the docs: the release resource beside them (a checkout's), a difference said; the What's new" do
     root = docs_with("docs/README.md" => "# Docs\n\n## What's new\n\n- [What's new in 0.50](releases/0-50.md): it\n",
                      "docs/releases/0-50.md" => "# What's new in 0.50\n")
     release_yml(root, "0.50.0")

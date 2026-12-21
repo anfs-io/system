@@ -21,7 +21,7 @@ cmd_implode() {
       [[ -e "$dir" ]] && echo "  directory    $(tilde "$dir")"
     done
   }
-  confirm "implode deletes every machine, snapshot and build, and every definition in $(tilde "$PMM_CONFIG_HOME")" "Implode pmm?"
+  confirm "implode deletes every machine, snapshot and build, and every resource in $(tilde "$PMM_CONFIG_HOME")" "Implode pmm?"
   # each machine's own removal, so that what it reserved on a network goes with it
   while IFS= read -r name; do mach_delete "$name"; done < <(mach_made)
   # networks after the machines that were on them

@@ -263,7 +263,7 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
   [ "${#lines[@]}" -eq 3 ]
   [ "${lines[1]}" = "org"$'\t'"missing"$'\t'"-"$'\t'"-"$'\t'"-"$'\t'"-"$'\t'"false" ]
   run "$ANFS" src show org
-  [[ "$output" == *$'\nActive: false (only a full name (org/<name>) reaches its definitions; none is installed by a bare one)\n'* ]]
+  [[ "$output" == *$'\nActive: false (only a full name (org/<name>) reaches its resources; none is installed by a bare one)\n'* ]]
   run "$ANFS" src add --inactive file:///nowhere/two.git
   [ "$output" = "Added source: file:///nowhere/two.git (two, inactive)" ]
   run json src list

@@ -49,12 +49,12 @@ reference material for porting into `home/.local/bin/psm`.
   services join via `network_attached_services` or by having dependencies.
 
 ### Instance layout and lifecycle: `service.sh`
-- One instance per network: `<services-home>/<network>/<service>/{data,config,service→definition}`.
+- One instance per network: `<services-home>/<network>/<service>/{data,config,service→resource}`.
   The same service can run on several networks.
   - Compose project name is `<network>-<service>`.
   - `network/service` argument syntax, with an error when the name is ambiguous (`_parse_service_arg`,
     `_find_installed_network`).
-- Remove stops containers and drops the definition link but **keeps `data/`**.
+- Remove stops containers and drops the resource link but **keeps `data/`**.
   - The current package instead refuses removal while containers run (`install.sh` `pre_remove`).
 - Commands with no current equivalent:
   - `restart` runs down then up.

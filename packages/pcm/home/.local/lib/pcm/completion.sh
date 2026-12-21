@@ -2,7 +2,7 @@
 # pcm library: what cli.sh asks for on a tab press (complete_<kind>): one candidate per line,
 # quickly. They read file names only. Sourced by ~/.local/bin/pcm; functions only.
 
-# Every service: its name, and source/name. A definition is a directory with compose.yml; one in
+# Every service: its name, and source/name. A resource is a directory with compose.yml; one in
 # $PCM_CONTAINERS_HOME without it is only settings (local.env), its name offered by its source
 complete_service() {
   local d name

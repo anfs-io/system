@@ -165,7 +165,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [ "$(yq -p json -r '.[] | select(.network == "lan") | .kind + " " + .subnet' <<< "$output")" = "bridged br0" ]
   run cli_call "network show" lan
   [[ "$output" == *$'\nKind: bridged\n'*$'\nBridge: br0 (the host\'s)'* ]]
-  # a machine's definition names one like any other
+  # a machine's resource names one like any other
   machine "$PMM_MACHINES_HOME/web1" "$(printf 'image: deb\nnetworks: {lab: {ipv4_address: 10.20.0.11}, lan: null}')"
   load_machines
   run cmd_validate web1
@@ -432,14 +432,14 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   not grep -q "ip-dhcp-host" "$PMM_CALLS"
 }
 
-@test "networks: changed on a made machine: one removed gives its reservation back; the order is the definition's, each MAC kept" {
+@test "networks: changed on a made machine: one removed gives its reservation back; the order is the resource's, each MAC kept" {
   lab
   network ring "$(printf 'kind: nat\nsubnet: 10.41.0.0/24')"
   machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks: [lab, ring]')"
   load_machines
   PMM_INSTALL=create cli_call install nas >/dev/null
   mac0=$(state_get nas '.interfaces[0].mac') mac1=$(state_get nas '.interfaces[1].mac')
-  # the order changed: create (install) brings a stopped machine to its definition too
+  # the order changed: create (install) brings a stopped machine to its resource too
   machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks: [ring, lab]')"
   load_machines
   run cmd_validate nas
@@ -447,7 +447,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   PMM_INSTALL=create run cli_call install nas
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"nas: interfaces in the definition's order: ring, lab"* ]]
+  [[ "$output" == *"nas: interfaces in the resource's order: ring, lab"* ]]
   [ "$(state_get nas '[.interfaces[] | .network + "=" + .mac] | join(" ")')" = "ring=$mac1 lab=$mac0" ]
   [ "$(state_get nas '.interfaces[1].address')" = 10.20.0.2 ]
   machine "$PMM_MACHINES_HOME/nas" "$(printf 'image: deb\nnetworks: [ring]')"

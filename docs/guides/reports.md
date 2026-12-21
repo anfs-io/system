@@ -21,7 +21,7 @@ help narrative` say the same at the prompt.
 
 ```mermaid
 flowchart LR
-  DEF["a report definition<br/>reports/NAME/report.md"] --> RUN
+  DEF["a report resource<br/>reports/NAME/report.md"] --> RUN
   SP["space.yml<br/>reports:"] --> RUN["rsm run ENTRY"]
   DOCS["the docs store<br/>(claims)"] --> RUN
   CODE["the space's repos<br/>(evidence)"] --> RUN
@@ -30,7 +30,7 @@ flowchart LR
 
 ## 1. Pick a report
 
-A report is a definition in one of your sources (`reports/<name>/report.md`): what it reads, how
+A report is a resource in one of your sources (`reports/<name>/report.md`): what it reads, how
 it is checked, and what the writer of its prose is told. anfs ships four:
 
 | Report | For | Says |
@@ -41,11 +41,11 @@ it is checked, and what the writer of its prose is told. anfs ships four:
 | `digest` | an agent starting work in the space | done, decided, dropped and open, every item by its id |
 
 ```sh
-rsm list                    # every definition, as source/name
+rsm list                    # every resource, as source/name
 rsm show weekly-summary     # its settings
 ```
 
-A definition of the same name in a source of yours wins over anfs's ([Sources and the
+A resource of the same name in a source of yours wins over anfs's ([Sources and the
 catalog](../concepts/sources-and-the-catalog.md)).
 
 ## 2. Say which reports the space runs
@@ -60,7 +60,7 @@ reports:
   - name: rollup            # in a space with spaces below it
 ```
 
-An entry can give any setting of its definition again: `checks: [trace]` lets a technical owner
+An entry can give any setting of its resource again: `checks: [trace]` lets a technical owner
 see commits and versions, `waits: blocking` holds a report while a blocking finding is open,
 `severity: {claim: minor}` changes a finding's weight. `rsm space` lists the entries and where
 each one's last report ended.

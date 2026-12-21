@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Service backend — install/remove profile functions
 
-# Install a service: create instance directory, link service definition
+# Install a service: create instance directory, link container resource
 profile_install() {
   local asset_dir="$1" asset_name="$2"
 
@@ -33,7 +33,7 @@ profile_install() {
   mkdir -p "${instance_dir}/config"
   mkdir -p "${instance_dir}/data"
 
-  # Link the service definition from the source repo
+  # Link the container resource from the source repo
   ln -sfn "$asset_dir" "${instance_dir}/service"
 
   echo "  network:  $network"
@@ -157,7 +157,7 @@ _resolve_lifecycle_network() {
     return
   fi
 
-  # Try to resolve from dep tree (service definition)
+  # Try to resolve from dep tree (container resource)
   collect_repos
   local found
   found=$(find_package_dir "$service" 2>/dev/null) || true

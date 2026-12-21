@@ -92,7 +92,7 @@ commit() {
   git -c anfs.hook.zz=off commit -q -m b
 }
 
-@test "pre-commit: a new definition gets its manifest; one deleted on its own is refused; anfs.manifests off" {
+@test "pre-commit: a new resource gets its manifest; one deleted on its own is refused; anfs.manifests off" {
   git config core.hooksPath "$RUNNER"
   commit y packages/y/y.sh 'y\n'
   [ "$(git show HEAD:packages/y/package.yml)" = "version: 0.1.0" ]

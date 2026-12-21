@@ -10,8 +10,8 @@ A release goes through four stages. vrm writes each one to the release's state a
 1. **Cut.** Pick the window and the version. The window runs from where the last release ended
    to each part's branch now. The last release's end is its record in the docs store or, failing
    that, the parts' last release tags.
-2. **Gate.** rsm reconciles the window, using the notes' report definition. Blocking findings
-   stop the release. That is a setting: the definition's `gate.waits`. When the gate passes, rsm
+2. **Gate.** rsm reconciles the window, using the notes' report resource. Blocking findings
+   stop the release. That is a setting: the resource's `gate.waits`. When the gate passes, rsm
    writes the release notes into the store.
 3. **Freeze.** vrm goes through the parts in order. For each one it sets the versions, sets the
    pins, publishes the notes, makes the tag and pushes it. For a part that publishes something,
@@ -37,10 +37,10 @@ It depends on core/anfs and core/rsm, and reads the docs store through dsm.
 
 | Command | What it does |
 | --- | --- |
-| `vrm list` | The release definitions in the sources: `RELEASE VERSION PARTS`, the release its `source/name` (`--json`: `release`, `version`, `parts`, `path`, `shadowed`) |
-| `vrm show <release>` | One definition: its parts, notes and gate, and where each part's checkout is |
+| `vrm list` | The release resources in the sources: `RELEASE VERSION PARTS`, the release its `source/name` (`--json`: `release`, `version`, `parts`, `path`, `shadowed`) |
+| `vrm show <release>` | One resource: its parts, notes and gate, and where each part's checkout is |
 | `vrm status <release>` | The release under way: `STAGE PART STEP OUTCOME DETAIL` |
-| `vrm cut <release> [-n] [-f] [--version X.Y.Z]` | Start a release: its window and its version (default: the definition's, without its pre-release) |
+| `vrm cut <release> [-n] [-f] [--version X.Y.Z]` | Start a release: its window and its version (default: the resource's, without its pre-release) |
 | `vrm gate <release> [-n]` | Reconcile the window (`rsm run`). Blocking findings stop it |
 | `vrm freeze <release> [-n]` | Version, tag and push each part in order, wait for what a part publishes, set a tap's formula. `-n` lists the steps left, and prints the formula as it would be |
 | `vrm record <release> [--no-commit]` | Write the release's record in the docs store, and commit it with the notes report |
@@ -63,10 +63,10 @@ Exit codes:
 - 69: unavailable (no rsm, no dsm).
 - 73: a release is already under way (`cut -f` replaces it, but only before its freeze begins).
 
-## Definitions
+## Resources
 
-A release is a source definition, `releases/<name>/release.yml`. It is data only, and it works
-like every other definition (core's lib/anfs/definition.sh). If two sources have a release of
+A release is a source resource, `releases/<name>/release.yml`. It is data only, and it works
+like every other resource (core's lib/anfs/resource.sh). If two sources have a release of
 the same name, the higher-priority source's wins, and `vrm show <source>/<name>` reads the
 shadowed one. A release is read where it is and never installed.
 
@@ -92,16 +92,16 @@ steps: {}                  # plugins by stage: not yet (see below)
 | `parts[].publishes.sums` | Where the sums of what the part's tag builds appear, as a URL template (below). vrm waits for it after the push |
 | `parts[].pins` | Pin files in this part. Each pin whose `repo:` is an earlier publishing part's gets that part's tag and its published sums |
 | `parts[].formula` | A Homebrew formula the part's release sets to its tag's tarball: `repo` (the tap, `owner/name`, found like a part's checkout), `file`, `url` (a template, as `publishes.sums`); `remote:` and `branch:` as a part's (below) |
-| `notes.report` | The rsm report definition that the gate runs (default `release-notes`) |
+| `notes.report` | The rsm report resource that the gate runs (default `release-notes`) |
 | `notes.publish` | Where freeze publishes the notes in the notes' part, as `<major>-<minor>.md`. A page already there that vrm did not write is kept |
 | `notes.part` | The part that holds the notes (default: the last part) |
 
-The parts of the definition standard:
+The parts of the resource standard:
 
 | Part | vrm's |
 | --- | --- |
 | 1. A folder, one marker | `releases/<name>/release.yml` |
-| 2. Found by priority | lib/anfs/definition.sh: `vrm list --json`'s `shadowed` |
+| 2. Found by priority | lib/anfs/resource.sh: `vrm list --json`'s `shadowed` |
 | 3. Read where it is | never installed (`anfs_tool_dir vrm`: `releases`) |
 | 4. Its own version | its `version:` is the release's |
 | 5. Checked | `vrm show` checks the fields |
@@ -110,7 +110,7 @@ The parts of the definition standard:
 ## Waiting for what a part publishes: `publishes.sums`
 
 When a part publishes something, its tag builds it somewhere that vrm does not know about. The
-part's definition says where the build's sums appear, as a URL template:
+part's resource says where the build's sums appear, as a URL template:
 
 ```yaml
 # GitHub, Gitea and Forgejo
@@ -177,9 +177,9 @@ it can be fetched already, and a placeholder before the tag is pushed.
 
 After a release, the next push to a part bumps the versions:
 
-- The definition that holds the release moves to the next minor's first pre-release
+- The resource that holds the release moves to the next minor's first pre-release
   (`0.51.0-dev.1`), and every later push raises `N`.
-- Every definition that the push changed takes that same version.
+- Every resource that the push changed takes that same version.
 - A version raised by hand is kept.
 
 All of this goes into one commit, `versions: ...`, and the push is refused with "bumped: push
@@ -193,6 +193,6 @@ runner, and `git config vrm.bump off` turns the piece off in a repo.
 
 ## Plugins
 
-A definition's `steps:` names plugins by stage. vrm runs none yet, because the plugin contract
-comes in the next slice. Until then, a definition that names a plugin stops at that stage and
+A resource's `steps:` names plugins by stage. vrm runs none yet, because the plugin contract
+comes in the next slice. Until then, a resource that names a plugin stops at that stage and
 says so.

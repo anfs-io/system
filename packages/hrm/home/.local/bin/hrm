@@ -2,8 +2,8 @@
 # hrm — the human resource manager: people, their identities and a space's seats
 #
 # Two things, both in the sources:
-#   people/<handle>/person.yml   a person's record (a definition of the type people/, found across
-#                                the sources by priority, as every definition is: resolve.sh)
+#   people/<handle>/person.yml   a person's record (a resource of the type people/, found across
+#                                the sources by priority, as every resource is: resolve.sh)
 #   space.yml's people:          a space's seats: a role and the person in it, one the owner
 # hrm owns both: every other tool asks hrm (its lists' --json), never reads them itself.
 #

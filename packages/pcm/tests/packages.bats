@@ -57,7 +57,7 @@ validate() {
   [[ "$output" == *"depends: is a list of packages"* ]]
 }
 
-@test "validate: a local definition may depend on any source's package" {
+@test "validate: a local resource may depend on any source's package" {
   define "$PCM_CONTAINERS_HOME" mine
   printf 'version: 0.1.0\ndepends: [high, nats]\n' > "$PCM_CONTAINERS_HOME/mine/container.yml"
   validate local/mine

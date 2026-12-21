@@ -33,7 +33,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [ "$status" -eq 0 ]
   [[ "$output" == *"events"*"done"*"push"* ]]
   [[ "$output" == *"runtime"*"artifacts"*"4 artifacts of v0.2.0"* ]]
-  [[ "$output" == *"core"*"versions"*"3 definitions set to 0.2.0"* ]]
+  [[ "$output" == *"core"*"versions"*"3 resources set to 0.2.0"* ]]
   [[ "$output" == *"frozen, 3 parts tagged v0.2.0"* ]]
   # core: versions, the pin (its two platforms, the published sums), the notes, then the tag, pushed
   [ "$(in_remote core v0.2.0 packages/app/package.yml | sed -n 's/^version: //p')" = 0.2.0 ]
@@ -106,7 +106,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [[ "$output" == *"runtime"*"failed"*"SHA256SUMS holds no sums"* ]]
 }
 
-@test "the plugin seam: a definition that names steps stops the stage (plugins come next)" {
+@test "the plugin seam: a resource that names steps stops the stage (plugins come next)" {
   sed -i.bak 's/^notes:/steps: {freeze: [wrangler-build]}\nnotes:/' $HOME/mine/releases/acme/release.yml
   vrm cut acme
   vrm gate acme

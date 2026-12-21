@@ -7,7 +7,7 @@
 #   depends: [nats, anfsd]      bare (every layer, as ppm's depends:) or source/name
 #
 # The dependency rule ("Source Precedence"): a name resolves in the service's own source or a
-# lower-priority one; a local definition (or a project's) may depend on anything.
+# lower-priority one; a local resource (or a project's) may depend on anything.
 #
 # Who asked is ppm's claim `container:<id>` (lib/anfs/record.sh: an opaque label): `ppm install -y
 # --if-missing --by container:<id>` installs what is missing and claims what is there; `pcm remove`
@@ -36,7 +36,7 @@ pkg_dep_error() {
     return 0
   fi
   [[ ${#GITSRC_NAMES[@]} -gt 0 ]] || gitsrc_collect
-  # A source's definition depends on its own source or a lower one; local and a project on anything
+  # A source's resource depends on its own source or a lower one; local and a project on anything
   src=$(svc_src "$id")
   if ! is_project "$id" && [[ "$src" != "$PCM_LOCAL_SOURCE" ]]; then
     min=$(gitsrc_index "$src")
@@ -161,7 +161,7 @@ release_packages() {
   ppm remove -y --by "$claim" "${pkgs[@]}" || { anfs_warn "letting go of ${pkgs[*]} for $1 failed (ppm remove --by $claim)"; return 1; }
 }
 
-# `pcm implode`: let go of every container's claim, the definitions' or not. One line per
+# `pcm implode`: let go of every container's claim, the resources' or not. One line per
 # "claim<TAB>package"
 pkg_container_claims() {
   local json

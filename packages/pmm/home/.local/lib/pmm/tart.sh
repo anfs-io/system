@@ -288,7 +288,7 @@ tart_build() {
   tart delete "$built" >/dev/null 2>&1 || true
   tart rename "$vm" "$built"
   # superseded builds: nothing is an overlay on a tart build (clones are independent). The build
-  # of a parent of the same name (from: its own name) is not one: it is that definition's current
+  # of a parent of the same name (from: its own name) is not one: it is that resource's current
   local keep=""
   [[ -z "$parent" || "$(img_name "$parent")" != "$name" ]] ||
     keep=$(tart_vm_build "$name" "$(meta_get "$(img_bname "$parent")" "$arch" .cache_key)")

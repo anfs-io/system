@@ -1,6 +1,6 @@
 ---
 name: anfs-tool
-description: Write or change an anfs tool — a command a package puts in ~/.local/bin on core's libraries (cli.sh, table.sh, log.sh, paths.sh), such as ppm, pcm, tsm, ventoy or one of your own. Use when asked to make a new tool (`anfs tool new`), add or change a tool's commands, lists, settings, help or messages, or make `anfs tool check` pass. Not for a package that only ships config or software (pmm-images and pcm-containers cover definitions).
+description: Write or change an anfs tool — a command a package puts in ~/.local/bin on core's libraries (cli.sh, table.sh, log.sh, paths.sh), such as ppm, pcm, tsm, ventoy or one of your own. Use when asked to make a new tool (`anfs tool new`), add or change a tool's commands, lists, settings, help or messages, or make `anfs tool check` pass. Not for a package that only ships config or software (pmm-images and pcm-containers cover resources).
 ---
 
 # Writing an anfs tool
@@ -166,9 +166,9 @@ in its prompt, and a listed choice whose label is an id.
 
 ### Where things go (AGENTS.md "Where files go", "Configuration", "Records", "Linking")
 
-- MUST read definitions only from the sources (`lib/anfs/resolve.sh`'s `anfs_catalog`), plus the
+- MUST read resources only from the sources (`lib/anfs/resolve.sh`'s `anfs_catalog`), plus the
   tool's `local` source (its config directory), and resolve a bare name to the highest-priority
-  source's; a dependency between definitions resolves in the dependent's source or a lower one.
+  source's; a dependency between resources resolves in the dependent's source or a lower one.
 - MUST put each file by what it is: CONFIG only what the person declared (never as a side
   effect), STATE what the tool recorded, DATA what it manages, CACHE what can be rebuilt.
 - MUST document every setting in `<tool>.env` (`#NAME=default`, the tool's prefix) and call

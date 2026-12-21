@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# lib/anfs/resolve.sh, the one lookup library: finding definitions in a tool's local origin and the
+# lib/anfs/resolve.sh, the one lookup library: finding resources in a tool's local origin and the
 # sources that hold its directory, resolving a name (first match, or ppm's layers), and ordering
 # them by dependency. One tool's directory stands in for all: the code never looks at which.
 # Run: bats packages/anfs/tests/
@@ -211,7 +211,7 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
 
 # --- a local origin and a marker (anfs_catalog: pcm's services, pmm's images and machines) ---
 
-# thing <name> <dir>: a definition, a directory with the marker file
+# thing <name> <dir>: a resource, a directory with the marker file
 thing() { mkdir -p "$2/$1"; : > "$2/$1/thing.yml"; }
 
 # hi, lo hold things/ (lo also a directory without the marker); plain has none; mine is local
@@ -260,7 +260,7 @@ catalog() {
   [ "$(anfs_dir local/mine)" = "$T/local/mine" ]
 }
 
-@test "id refuses what is not a definition: unknown, without the marker, or too deep" {
+@test "id refuses what is not a resource: unknown, without the marker, or too deep" {
   catalog
   run anfs_id nope
   [ "$status" -eq 1 ]
@@ -283,7 +283,7 @@ catalog() {
   [ "$status" -eq 1 ]
 }
 
-@test "ids: every definition, shadowed ones too; effective_ids one per name" {
+@test "ids: every resource, shadowed ones too; effective_ids one per name" {
   catalog
   run anfs_ids
   [ "${lines[*]}" = "local/mine hi/web lo/db lo/web" ]
@@ -338,7 +338,7 @@ inactive_mid() {
   anfs_sources things
   ANFS_RESOLVE_LAYERS=true anfs_resolve things deps_of git
   [ "${ANFS_ORDER[*]}" = "hi/git lo/git" ]
-  # by its full name: its definition, its own bare helper, and git's active layers at or below it
+  # by its full name: its resource, its own bare helper, and git's active layers at or below it
   # with its own
   ANFS_RESOLVE_LAYERS=true anfs_resolve things deps_of mid/app
   [ "${ANFS_ORDER[*]}" = "mid/helper hi/git mid/git lo/git mid/app" ]

@@ -2,9 +2,9 @@
 # pcm library: the implode command
 # Sourced by ~/.local/bin/pcm; defines functions only.
 
-# `pcm implode [-y]`: delete everything pcm has created on this machine, whichever definition it
-# came from. Unlike remove it works from the runtime labels, not the definitions, so containers
-# whose definition is gone (a source removed, a link dangling) go too. Unbind hooks are not
+# `pcm implode [-y]`: delete everything pcm has created on this machine, whichever resource it
+# came from. Unlike remove it works from the runtime labels, not the resources, so containers
+# whose resource is gone (a source removed, a link dangling) go too. Unbind hooks are not
 # run: whatever they would undo lives in a dependency that is being deleted as well.
 #   - every container labelled io.pcm.name, and the pods, compose networks and volumes of those projects
 #   - the shared network

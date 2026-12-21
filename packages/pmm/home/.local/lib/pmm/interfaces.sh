@@ -19,7 +19,7 @@ mac_ok()   { [[ "$1" =~ ^[0-9a-f]{2}(:[0-9a-f]{2}){5}$ ]]; }
 # qemu's own prefix, and three random bytes
 mac_mint() { printf '52:54:00:%02x:%02x:%02x\n' $((RANDOM % 256)) $((RANDOM % 256)) $((RANDOM % 256)); }
 
-# A definition's interfaces, from its networks: (Compose's), in order, one per line:
+# A resource's interfaces, from its networks: (Compose's), in order, one per line:
 # network|address|mac, the network by the name it has on this host (net_real)
 # Usage: iface_defs <id>
 iface_defs() {
@@ -47,7 +47,7 @@ mach_ifaces() {
   yq -r '.interfaces[]? | [.network, .bridge, .mac, .address // "-"] | @tsv' "$f" 2>/dev/null || true
 }
 
-# Check a definition's networks:, printing its problems; adds to V_ERRORS / V_WARNINGS
+# Check a resource's networks:, printing its problems; adds to V_ERRORS / V_WARNINGS
 validate_networks() {
   local id="$1" t i=0 k name net kind addr mac line
   local -A seen=()
@@ -111,7 +111,7 @@ validate_networks() {
   return 0
 }
 
-# True when a definition has an interface on a nat or isolated network: pmm will know its address
+# True when a resource has an interface on a nat or isolated network: pmm will know its address
 iface_known_address() {
   local id="$1" net name _a _m kind
   while IFS='|' read -r name _a _m; do
@@ -139,10 +139,10 @@ ifaces_release() {
   done < <(mach_ifaces "$name" "${2:-}")
 }
 
-# Record a machine's interfaces from its definition, and reserve their addresses. Its networks
+# Record a machine's interfaces from its resource, and reserve their addresses. Its networks
 # are made first (the config's, or its project's own), as its image is built first. <old> is what mach_ifaces said before the
 # record was rewritten (a reset): a network it was already on keeps its MAC, and its address
-# unless the definition now names one.
+# unless the resource now names one.
 # <old mac> is the user-mode nic's.
 # Usage: ifaces_record <name> <id> <old> <old mac>
 ifaces_record() {
@@ -184,10 +184,10 @@ ifaces_record() {
 # An interface's address for a person: a bridged one's is the LAN's
 _iface_addr() { [[ "$1" == - ]] && echo "(from the LAN)" || echo "$1"; }
 
-# How a made machine's interfaces (its record) differ from its definition's networks:, one line
+# How a made machine's interfaces (its record) differ from its resource's networks:, one line
 # per interface ("added <net>", "removed <net>", "<net>: <old> -> <new>" for its address or MAC),
 # and "order: <net>, ..." when the networks both have are in another order. Nothing when they
-# agree. An address or MAC the definition leaves out is the one kept: no difference.
+# agree. An address or MAC the resource leaves out is the one kept: no difference.
 # Usage: ifaces_drift <name> <id>
 ifaces_drift() {
   local name="$1" id="$2" net addr mac _b
@@ -213,9 +213,9 @@ ifaces_drift() {
   [[ "${ocommon[*]:-}" == "${dcommon[*]:-}" ]] || echo "order: $(printf '%s\n' "${defo[@]}" | paste -sd, - | sed 's/,/, /g')"
 }
 
-# Bring a made machine's interfaces to its definition's, as disks: are at up (mach_disks_ensure):
+# Bring a made machine's interfaces to its resource's, as disks: are at up (mach_disks_ensure):
 # a network added gets a MAC and its reservation, one removed gives its reservation back, an
-# address changed keeps the MAC and moves the reservation, and the order is the definition's,
+# address changed keeps the MAC and moves the reservation, and the order is the resource's,
 # each MAC kept. Says what it changed, a line per interface; nothing when the record agrees. The
 # guest is told nothing: it runs DHCP on every interface. Not for a running machine (its nics
 # are qemu's command line) or a tart one (it has none of pmm's).
@@ -253,10 +253,10 @@ ifaces_sync() {
     awk -F'\t' -v n="$net" '$1 == n { f = 1 } END { exit !f }' <<< "$new" ||
       echo "$name: removed $net $(_iface_addr "$addr") $mac"
   done <<< "$old"
-  ! grep -q '^order: ' <<< "$drift" || echo "$name: interfaces in the definition's $(grep '^order: ' <<< "$drift")"
+  ! grep -q '^order: ' <<< "$drift" || echo "$name: interfaces in the resource's $(grep '^order: ' <<< "$drift")"
 }
 
-# Give a machine's networks the DNS their definitions say (net_dns_apply): a network made since
+# Give a machine's networks the DNS their resources say (net_dns_apply): a network made since
 # is so already, one whose dns: changed is defined again and restarted, unless a machine on it
 # runs. A host network is its config's; a project's own is the file's (an external one is its
 # owner's to change); one `pmm network create` made has no definition to follow.

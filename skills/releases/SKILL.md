@@ -1,6 +1,6 @@
 ---
 name: releases
-description: How to write and run a release with vrm. A release definition is releases/<name>/release.yml in a source, listing its parts (repos) in order, what each publishes and pins, the notes and the gate. A release runs cut, gate, freeze and record, and between releases the X.Y.0-dev.N pre-release is bumped on push. Use when asked to define a release, cut, gate, freeze or record one, resume a stopped freeze, see what a release would do (vrm cut -n), or fix a pre-push "bumped: push again"; not for writing the notes' report definition (rsm).
+description: How to write and run a release with vrm. A release resource is releases/<name>/release.yml in a source, listing its parts (repos) in order, what each publishes and pins, the notes and the gate. A release runs cut, gate, freeze and record, and between releases the X.Y.0-dev.N pre-release is bumped on push. Use when asked to define a release, cut, gate, freeze or record one, resume a stopped freeze, see what a release would do (vrm cut -n), or fix a pre-push "bumped: push again"; not for writing the notes' report resource (rsm).
 ---
 
 # Releases: vrm
@@ -9,10 +9,10 @@ A **release** freezes a reconciled state. Its parts (repos) are versioned and ta
 in order. vrm is the tool, and its README and `vrm help releases|artifacts|freeze` are the full
 manual. Use `vrm --help` and `vrm <command> -h` for the options.
 
-## The definition
+## The resource
 
 `releases/<name>/release.yml` in a source. It is data only and holds no code. It is found by
-source priority like every definition (`vrm list`, `vrm show <name>`) and read where it is.
+source priority like every resource (`vrm list`, `vrm show <name>`) and read where it is.
 
 ```yaml
 version: 0.51.0-dev.3          # the release's; never hand-bump it (vrm bump, vrm freeze)
@@ -29,7 +29,7 @@ When you write one:
 
 - Name each `repo:` as `owner/name`, the address of the part's remote. vrm finds the checkout by
   that address and never by its path.
-- Put policy in the definition, never in vrm.env: the tags' form (`tag:`), the notes and the
+- Put policy in the resource, never in vrm.env: the tags' form (`tag:`), the notes and the
   gate.
 - Order the parts so that a part that pins comes after the one it pins.
 

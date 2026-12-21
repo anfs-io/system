@@ -8,7 +8,7 @@ setup() { vrm_setup; acme_release; }
 
 ver() { sed -n 's/^version: //p' "$HOME/$1"; }
 
-@test "bump in the part that holds the definition: what changed and the definition take the next pre-release, one commit" {
+@test "bump in the part that holds the resource: what changed and the resource take the next pre-release, one commit" {
   cd $HOME/mine
   git push -q origin main
   commit_at mine 7200 "app: more" packages/app/more.sh 'more\n'
@@ -31,7 +31,7 @@ ver() { sed -n 's/^version: //p' "$HOME/$1"; }
 
 @test "bump after a release: the next minor's first pre-release; a version raised by hand in the range is kept" {
   cd $HOME/mine
-  # as freeze leaves it: the definition and every definition at 0.2.0, pushed
+  # as freeze leaves it: the resource and every resource at 0.2.0, pushed
   sed -i.bak 's/^version: .*/version: 0.2.0/' releases/acme/release.yml packages/app/package.yml packages/acmed/package.yml
   rm -f releases/acme/*.bak packages/*/*.bak
   git commit -q -am "release acme 0.2.0: versions"
@@ -41,7 +41,7 @@ ver() { sed -n 's/^version: //p' "$HOME/$1"; }
   [ "$(ver mine/releases/acme/release.yml)" = 0.3.0-dev.1 ]
   [ "$(ver mine/packages/app/package.yml)" = 0.3.0-dev.1 ]
   git push -q origin main
-  # the release manager raises the definition by hand; a definition changed with it takes it
+  # the release manager raises the resource by hand; a resource changed with it takes it
   sed -i.bak 's/^version: .*/version: 1.0.0-dev.1/' releases/acme/release.yml && rm -f releases/acme/*.bak
   git commit -q -am "acme: 1.0 next"
   commit_at mine 7300 "acmed: more" packages/acmed/more.sh 'more\n'
@@ -51,9 +51,9 @@ ver() { sed -n 's/^version: //p' "$HOME/$1"; }
   [ "$(git log -1 --format=%s)" = "versions: packages/acmed 1.0.0-dev.1" ]
 }
 
-@test "bump after a release whose definition moved into the range: a released version is not raised by hand" {
+@test "bump after a release whose resource moved into the range: a released version is not raised by hand" {
   cd $HOME/mine
-  # released at 0.2.0 and tagged, with the definition somewhere else (core's old root release.yml)
+  # released at 0.2.0 and tagged, with the resource somewhere else (core's old root release.yml)
   sed -i.bak 's/^version: .*/version: 0.2.0/' releases/acme/release.yml packages/app/package.yml packages/acmed/package.yml
   rm -f releases/acme/*.bak packages/*/*.bak
   git mv releases/acme/release.yml old-release.yml
@@ -62,14 +62,14 @@ ver() { sed -n 's/^version: //p' "$HOME/$1"; }
   git push -q origin main
   # the move into releases/ comes in the range, still at 0.2.0
   git mv old-release.yml releases/acme/release.yml
-  git commit -q -m "acme: the release definition moves"
+  git commit -q -m "acme: the release resource moves"
   commit_at mine 7200 "app: next" packages/app/next.sh 'next\n'
   vrm bump
   [ "$(ver mine/releases/acme/release.yml)" = 0.3.0-dev.1 ]
   [ "$(ver mine/packages/app/package.yml)" = 0.3.0-dev.1 ]
 }
 
-@test "bump in a part that does not hold the definition: what changed takes the release's current pre-release" {
+@test "bump in a part that does not hold the resource: what changed takes the release's current pre-release" {
   cd $HOME/spaces/acme/events
   commit_at spaces/acme/events 3000 "a package" packages/spec/package.yml 'version: 0.1.0\n'
   git push -q origin main

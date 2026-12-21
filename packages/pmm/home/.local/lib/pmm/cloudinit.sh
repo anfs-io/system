@@ -17,7 +17,7 @@
 # Builds and `image test` boot with a seed too (no user_data: only pmm's login).
 #
 # user_data: on a machine is a #cloud-config document: inline (a string whose first line is
-# #cloud-config, or a YAML map), a path to one from the definition's directory, or, for a source's
+# #cloud-config, or a YAML map), a path to one from the resource's directory, or, for a source's
 # machine.yml with no user_data:, a user-data.yaml beside it. cloud-init runs it at first boot
 # only; `pmm provision` reruns pmm's own steps, never user_data.
 
@@ -166,7 +166,7 @@ user_data_problems() {
   return 0
 }
 
-# The backend of an image's definition (a subshell that loads the images)
+# The backend of an image's resource (a subshell that loads the images)
 _image_backend() {
   ( load_images; id=$(canon "$1") || exit 0; img_backend "$id" )
 }

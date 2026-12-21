@@ -18,7 +18,7 @@ flowchart TB
     direction LR
     you["your repo<br/>(highest)"] --- stack["stack"] --- core["core<br/>(lowest)"]
   end
-  SRC -->|merged by priority| CAT[("the catalog:<br/>definitions, by kind")]
+  SRC -->|merged by priority| CAT[("the catalog:<br/>resources, by kind")]
 
   CAT --> ppm["ppm<br/>packages/"]
   CAT --> pcm["pcm<br/>containers/"]
@@ -62,7 +62,7 @@ See [Sources and the catalog](../concepts/sources-and-the-catalog.md).
 
 Each top-level directory of a source is a **kind**, and each kind has one tool.
 
-| Directory | Tool | A definition is |
+| Directory | Tool | A resource is |
 | --- | --- | --- |
 | `packages/` | `ppm` | software and dotfiles: a `package.yml`, files linked into `$HOME`, install hooks |
 | `containers/` | `pcm` | a podman compose service: `compose.yml` and `container.yml` |
@@ -70,14 +70,14 @@ Each top-level directory of a source is a **kind**, and each kind has one tool.
 | `images/` | `pmm` | a VM image that machines run from: `image.yml`, its steps and test |
 | `skills/` | `psm` | an agent skill: `SKILL.md` |
 | `spaces/` | `wsm` | a space: any directory with a `space.yml` |
-| `stacks/` | `anfs` | a manifest of definitions installed together: `stack.yml` |
+| `stacks/` | `anfs` | a manifest of resources installed together: `stack.yml` |
 
-All definitions of all sources, merged by priority, are **the catalog**. A name means the
-highest-priority source's definition; `source/name` means one exactly.
+All resources of all sources, merged by priority, are **the catalog**. A name means the
+highest-priority source's resource; `source/name` means one exactly.
 
 ## Stacks
 
-A **stack** names definitions of several kinds to install together:
+A **stack** names resources of several kinds to install together:
 
 | Stack | Source | What it installs |
 | --- | --- | --- |

@@ -98,7 +98,7 @@ mksource() {
   printf '%s\n' "$dir"
 }
 
-# Write a space definition, <source>/spaces/<path>/space.yml (any depth; an empty path is the
+# Write a space resource, <source>/spaces/<path>/space.yml (any depth; an empty path is the
 # source's root space), from stdin. It gets a fresh id: line first (a {} body becomes the id
 # alone), as wsm new writes one, unless the body has one or NOID=1.
 # Usage: space_def <source> [path]  < body

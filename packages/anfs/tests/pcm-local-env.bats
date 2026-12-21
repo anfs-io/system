@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # pcm: a container's settings on this machine, $PCM_CONTAINERS_HOME/<name>/local.env. A directory
-# there is a definition only with compose.yml; with only local.env it is settings for the name,
+# there is a resource only with compose.yml; with only local.env it is settings for the name,
 # defined in any source. What pcm records for one (the tunnel token) is
 # $PCM_STATE_HOME/containers/<name>/state.env, never the person's local.env.
 # Precedence: environment > local.env > state.env > the .env.schema defaults.
@@ -35,7 +35,7 @@ setup() {
   [ "$(pcm_local_env local/app)" = "$PCM_CONTAINERS_HOME/app/local.env" ]
 }
 
-@test "a directory with only local.env is no definition: not listed, shadows nothing" {
+@test "a directory with only local.env is no resource: not listed, shadows nothing" {
   load_sources
   [ "$(all_ids)" = "a/app" ]
   [ "$(canon app)" = a/app ]
@@ -82,7 +82,7 @@ setup() {
   [[ "$output" =~ X=[\'\"]?schema([\'\"[:space:]]|$) ]] || { echo "$output"; return 1; }
 }
 
-@test "a local definition with compose.yml and local.env uses both" {
+@test "a local resource with compose.yml and local.env uses both" {
   define "$PCM_CONTAINERS_HOME" app
   load_sources
   [ "$(canon app)" = local/app ]

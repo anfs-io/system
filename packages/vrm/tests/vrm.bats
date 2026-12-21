@@ -1,11 +1,11 @@
 #!/usr/bin/env bats
-# vrm: the definitions (list, show), cut (the window, the version, -n's plan) and the gate (rsm's
+# vrm: the resources (list, show), cut (the window, the version, -n's plan) and the gate (rsm's
 # reconcile; blocking findings stop it). Run: bats packages/vrm/tests/vrm.bats </dev/null
 
 load helper
 setup() { vrm_setup; acme_release; }
 
-@test "list and show: the release definitions in the sources" {
+@test "list and show: the release resources in the sources" {
   run vrm list --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.[] | select(.release == "mine/acme") | "\(.release) \(.version) \(.parts | join(","))"' <<< "$output")" = "mine/acme 0.2.0-dev.1 events,runtime,core" ]
@@ -19,7 +19,7 @@ setup() { vrm_setup; acme_release; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"acme 0.2.0: 0.1.0..now"* ]]
   [[ "$output" == *"events"*"window"*"1 commits"* ]]
-  [[ "$output" == *"core"*"would set"*"versions: 3 definitions to 0.2.0"* ]]
+  [[ "$output" == *"core"*"would set"*"versions: 3 resources to 0.2.0"* ]]
   [[ "$output" == *"core"*"would pin"*"packages/acmed/pins.yml: acmed at v0.2.0"* ]]
   [[ "$output" == *"core"*"would publish"*"notes: docs/releases/0-2.md"* ]]
   [[ "$output" == *"events"*"would set"*"versions: nothing to set"* ]]
@@ -91,7 +91,7 @@ setup() { vrm_setup; acme_release; }
   [ "$status" -eq 1 ]
   [[ "$output" == *"the gate has not passed"* ]]
   [ ! -e reports/2026-12-15T0700-release-notes.md ]
-  # the definition's setting: findings do not hold it
+  # the resource's setting: findings do not hold it
   printf 'gate: {waits: none}\n' >> $HOME/mine/releases/acme/release.yml
   run vrm gate acme -n
   [ "$status" -eq 0 ]

@@ -4,7 +4,7 @@
 
 cli_topic machines "What a machine is: defined or run, names, builds, its files"
 cli_topic projects "A pmm.yml: a directory's own machines, in Compose's terms"
-cli_topic definition "machine.yml: image, media, size, volumes, networks, provision, user_data"
+cli_topic resource "machine.yml: image, media, size, volumes, networks, provision, user_data"
 cli_topic networks "A host's networks (networks.yml) and a project's (Linux)"
 cli_topic images "An image's directory: image.yml, the answer file or installer, steps, files"
 cli_topic provisioners "What runs a provision step: check, fingerprint, run"
@@ -15,19 +15,19 @@ topic_machines() {
   cat <<'EOF'
 A machine is defined, or was run from an image. `pmm run debian-13` makes one
 from the image and starts it: its settings are the command line's, kept with
-its disk until `pmm remove`, and no definition is written. `pmm up web1`
+its disk until `pmm remove`, and no resource is written. `pmm up web1`
 starts a machine that is defined (making it first), or one an earlier `run`
 made. `pmm show` prints a machine's settings (`--json`: as keys): keeping one
 that was run is writing them into machines/<name>/machine.yml (pmm help
-definition).
+resource).
 
 A machine's name is its disk, its snapshots, what `up` and `shell` act on.
-A source's definition makes the machine <source>-<name> (lgat/solana is
+A source's resource makes the machine <source>-<name> (lgat/solana is
 lgat-solana; a directory already named lgat-... is not prefixed again), a
 local one ($PMM_MACHINES_HOME) its plain name, and machine.yml's name: any
-name. A <machine> is that name, `source/name`, or a plain definition name,
+name. A <machine> is that name, `source/name`, or a plain resource name,
 which resolves to the highest-priority source that defines it: local, then
-the anfs sources in order. A name is one machine: of two definitions that
+the anfs sources in order. A name is one machine: of two resources that
 give one name, the lower-priority one is shadowed. In a project (pmm help
 projects) a plain name is the file's machine first.
 
@@ -54,7 +54,7 @@ A project is a directory with a pmm.yml: pmm finds it in the current
 directory or the nearest parent (short of $HOME and /), or `-f FILE` before
 the command (or PMM_FILE) names it. `pmm init [image]` writes a starter. It
 is Compose's shape: machines: as Compose's services:, each with the keys of
-a machine.yml (pmm help definition), the project's own networks:, and x-
+a machine.yml (pmm help resource), the project's own networks:, and x-
 keys pmm ignores:
 
   name: lab                     # optional: the project's name
@@ -90,7 +90,7 @@ A project's own networks are made with its first machine on one, named
 EOF
 }
 
-topic_definition() {
+topic_resource() {
   cat <<'EOF'
 machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME:
 
@@ -165,7 +165,7 @@ machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME:
   provision:           steps run in the machine after its first up
     - sh: setup.sh     (state.yml's provisioned:), and again by `pmm
                        provision` or `up --provision`: <provisioner>: <path>,
-                       the path from the definition's directory (a
+                       the path from the resource's directory (a
                        project's: its file's). A provisioner as an image's
                        step has it (pmm help provisioners), told
                        ANFS_MACHINE_NAME and ANFS_MACHINE_SOURCE (the
@@ -221,7 +221,7 @@ name:) names a host network instead (pmm help projects).
 
 A machine's networks: can change after it is made: its next `pmm up` (or
 `pmm install` with PMM_INSTALL=create) adds and removes interfaces, moves an
-address's reservation, and takes the definition's order, keeping each MAC it
+address's reservation, and takes the resource's order, keeping each MAC it
 had; it says what it changed, a line per interface. `pmm validate` warns
 until then. Nothing is configured in the guest: it runs DHCP on every
 interface, and gets the reserved address from it.
@@ -363,9 +363,9 @@ iso`), builds in $PMM_DATA_HOME/images/<name>/<arch>/, exports in
 $PMM_DATA_HOME/exports/.
 
 Between hosts: `image export` writes the qcow2 (its from: chain in it), its
-UEFI vars and a manifest (the build key, the definition key, checksums, the
+UEFI vars and a manifest (the build key, the resource key, checksums, the
 root image's ssh key). `image import <file>` makes that this host's build,
-refused unless this host's definition is the same (-f: imported stale).
+refused unless this host's resource is the same (-f: imported stale).
 `image push <image> <host>` and `image pull <image> <host>` do both over ssh
 (rsync: resumable, compressed; host: the tailnet name), importing on the
 receiving side; an imported build needs no parent built.
@@ -394,7 +394,7 @@ something in it rather than an ssh session:
 
   ANFS_IMAGE_NAME _ARCH _BACKEND _DISTRO   what is being built
   ANFS_IMAGE_USER             the image's user
-  ANFS_IMAGE_DIR              the definition directory
+  ANFS_IMAGE_DIR              the resource directory
   ANFS_IMAGE_WORK             an empty directory for the call, deleted after
   ANFS_IMAGE_GUEST_EXEC       a command line that runs its arguments as root
                               in the guest, stdin passed through
@@ -462,7 +462,7 @@ cloud-init runs it:
           - [tmpfs, /scratch, tmpfs, "size=256m", "0", "0"]
 
 The value is a string whose first line is #cloud-config, a YAML map (the same
-keys), or a path to a file from the definition's directory (user_data:
+keys), or a path to a file from the resource's directory (user_data:
 user-data.yaml). A source's machine.yml with no user_data: reads a
 user-data.yaml beside it. `pmm validate` checks it: YAML, the header, the
 shape of users, packages, write_files, runcmd, bootcmd, mounts and

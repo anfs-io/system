@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# anfs: definitions' manifests and their versions, for the git hooks' pieces (core/anfs's
-# manifest check and patch bumps, core/vrm's release bump) and for vrm's freeze. A definition is a
-# directory with a manifest named for its kind (the definition standard, core AGENTS.md):
+# anfs: resources' manifests and their versions, for the git hooks' pieces (core/anfs's
+# manifest check and patch bumps, core/vrm's release bump) and for vrm's freeze. A resource is a
+# directory with a manifest named for its kind (the resource standard, core AGENTS.md):
 #
-#   ANFS_META_KINDS   "<parent dir>:<manifest>" each: a definition is a directory right under
+#   ANFS_META_KINDS   "<parent dir>:<manifest>" each: a resource is a directory right under
 #                     <parent dir>; the more specific parent first (machines/images/<i>, images
 #                     before core/pmm 0.15.0, is an image, not a machine named images). A new
 #                     kind that is versioned with its source is one line here
 #
-#   anfs_meta_resource <path>        "<dir> <manifest>" of the definition <path> is in; nothing
+#   anfs_meta_resource <path>        "<dir> <manifest>" of the resource <path> is in; nothing
 #                                    for a path in none (README.md, containers/README.md)
 #   anfs_meta_resources              the same for the paths on stdin, sorted, unique
 #   anfs_meta_read <file> <key>      a top-level key's value; empty when the file or key is absent
@@ -19,7 +19,7 @@
 #                                    left alone (echoes nothing)
 #   anfs_meta_next_dev <version>     the version after <version> on a released repo's main:
 #                                    X.Y.Z -> X.(Y+1).0-dev.1, X.Y.Z-dev.N -> X.Y.Z-dev.(N+1)
-#   anfs_meta_due <base> <tip> [form]   the definitions a push from <base> to <tip> changes whose
+#   anfs_meta_due <base> <tip> [form]   the resources a push from <base> to <tip> changes whose
 #                                    version is still <base>'s and matches <form> (an ERE;
 #                                    default N.N.N): "<dir> <manifest>" a line
 #   anfs_meta_push_base <remote> <sha>     what a push of a new branch builds on: where <sha>

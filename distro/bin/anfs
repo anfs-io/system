@@ -1569,7 +1569,7 @@ _rpc_versions() {
     _rpc_str "${v##* }"
     out+=",\"anfsd\":$REPLY"
   fi
-  # anfs's release (core's release definition, releases/anfs/release.yml: anfs-lje1i, core/vrm):
+  # anfs's release (core's release resource, releases/anfs/release.yml: anfs-lje1i, core/vrm):
   # 0.50.0, or 0.51.0-dev.N on main
   local rel="$ANFS_SOURCES_HOME/core/releases/anfs/release.yml"
   if [[ -f "$rel" ]]; then

@@ -8,16 +8,16 @@
 # disks stay until `pmm image prune`, since another image's build, or a machine, may be an
 # overlay on them.
 #
-# A name is one image, and one meta.yml. A definition a higher-priority source shadows can still
+# A name is one image, and one meta.yml. A resource a higher-priority source shadows can still
 # be built: it is what an image whose from: is its own name is built on (user/debian-13 on
 # core/debian-13). Its record is meta@<source>.yml in the same directory, its disk beside the
 # other's, so the two builds do not replace each other. img_bname is the name such a record is
 # asked for by, and what meta_dir, meta_file and everything over them take. It is a record's name
 # only: the image is still <name>, in a machine's state.yml and to holders_of.
 #
-# Which record a definition has therefore changes when a higher source starts or stops defining
+# Which record a resource has therefore changes when a higher source starts or stops defining
 # the name. Its build does not: a disk is found by its key (build_one), and build_adopt gives the
-# definition's record what the other one said about it.
+# resource's record what the other one said about it.
 
 img_bname() {
   local name
@@ -57,8 +57,8 @@ build_present() {
 }
 
 # The current build of <name> for <arch>, with what a machine made from it needs. Sets B_NAME
-# (the image's name: never the record's, <name>@<source>), B_ID (the definition it was built from), B_BACKEND, B_KEY, B_DISK (a tart build: its VM's name),
-# B_USER, B_AT, B_TESTED (true|false), and from the root image's definition, when it is still
+# (the image's name: never the record's, <name>@<source>), B_ID (the resource it was built from), B_BACKEND, B_KEY, B_DISK (a tart build: its VM's name),
+# B_USER, B_AT, B_TESTED (true|false), and from the root image's resource, when it is still
 # there, B_SSHKEY, B_BOOT_USER and B_BOOT_PW (tart: the stock image's account). Fails when there
 # is no build, or its disk is gone.
 build_read() {
@@ -109,7 +109,7 @@ meta_write_build() {
   _meta_settle "$id" "$arch"
 }
 
-# Which record is a definition's changes when a higher source starts or stops defining the name
+# Which record is a resource's changes when a higher source starts or stops defining the name
 # (img_bname). Once <id> has the name's own record, the one it had while it was shadowed goes.
 _meta_settle() {
   local name
@@ -118,8 +118,8 @@ _meta_settle() {
 }
 
 # Record <id>'s build <key> when it is there and <id>'s record does not say so: the name's other
-# record has it (a higher source began, or stopped, defining the name), the definition moved to
-# another source, or it is an earlier build the definition is back at. Never built again: machines
+# record has it (a higher source began, or stopped, defining the name), the resource moved to
+# another source, or it is an earlier build the resource is back at. Never built again: machines
 # and other images' builds are overlays on that disk. The record that names the key is taken
 # whole (when it was built, tested, its exports); with none, a new one is written.
 # Usage: build_adopt <id> <arch> <key> <parent id|"">
@@ -192,27 +192,27 @@ holders_of() {
 }
 
 # built | stale for <id>'s <arch> build, which is B_KEY, built from B_ID (build_read): stale when
-# the definition has changed since, or another source's definition of the name is what was built
+# the resource has changed since, or another source's resource of the name is what was built
 _build_state() {
   if [[ "$B_ID" == "$1" ]] && build_is_current "$1" "$2" "$B_KEY"; then echo built
   else echo stale
   fi
 }
 
-# True when the build <key> is what <id>'s definition makes for <arch> now: its build key is
-# <key>, or <key> was imported (image import) for the definition key <id> has now
+# True when the build <key> is what <id>'s resource makes for <arch> now: its build key is
+# <key>, or <key> was imported (image import) for the resource key <id> has now
 build_is_current() {
   local current
   if current=$(build_key "$1" "$2" 2>/dev/null) && [[ "$current" == "$3" ]]; then return 0; fi
   [[ "$(meta_get "$(img_bname "$1")" "$2" .cache_key)" == "$3" ]] && build_imported_current "$1" "$2"
 }
 
-# True when <id>'s current <arch> build was imported, is there, and its definition key is the one
+# True when <id>'s current <arch> build was imported, is there, and its resource key is the one
 # <id> has now: then it is current though its parents are not built here
 build_imported_current() {
   local name ik key current
   name=$(img_bname "$1")
-  ik=$(meta_get "$name" "$2" .imported.definition_key)
+  ik=$(meta_get "$name" "$2" .imported.resource_key)
   [[ -n "$ik" && "$(meta_get "$name" "$2" .id)" == "$1" ]] || return 1
   key=$(meta_get "$name" "$2" .cache_key)
   [[ -n "$key" && -f "$(meta_dir "$name" "$2")/$key.qcow2" ]] || return 1
@@ -220,9 +220,9 @@ build_imported_current() {
 }
 
 # `pmm image list [pattern...]`: every image, one row per built arch, IMAGE (source/name) first.
-# STATUS: built, stale (the definition changed since the build), unbuilt, shadowed (a
+# STATUS: built, stale (the resource changed since the build), unbuilt, shadowed (a
 # higher-priority source defines the name). An unbuilt or shadowed image is one row with no arch.
-# A build whose definition is gone is listed by its plain name, as stale. The columns are the
+# A build whose resource is gone is listed by its plain name, as stale. The columns are the
 # command's declaration (cli_cmd --table), and so are the patterns and filters (a pattern with no
 # / matches the name: debian-13 is core/debian-13). Read with --json (lib/anfs/table.sh); the keys
 # are the interface.
@@ -319,7 +319,7 @@ _image_plan() {
   anfs_row logs "$PMM_STATE_HOME/logs/$(img_bname "$id")-$arch/"
 }
 
-# `pmm image show <image>` (lib/anfs/detail.sh): the definition, everything a build of it reads,
+# `pmm image show <image>` (lib/anfs/detail.sh): the resource, everything a build of it reads,
 # then its builds. --json is _image_show_json's object (its keys are read: pmm's e2e reads
 # .provision[]), from the same plan records: --detail-json records
 _pmm_image_build_keys() {
@@ -329,7 +329,7 @@ _pmm_image_build_keys() {
       "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a" "$a"
   done
 }
-PMM_IMAGE_SHOW_DETAIL="image:Name definition backend distro user answer installer base test logs from[] arch[] \
+PMM_IMAGE_SHOW_DETAIL="image:Name resource backend distro user answer installer base test logs from[] arch[] \
 vars[] isos[]:ISOs cloud_images[]:Cloud_images provision[]$(_pmm_image_build_keys)"
 ! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare "image show" "$PMM_IMAGE_SHOW_DETAIL" records
 
@@ -341,7 +341,7 @@ cmd_image_show() {
   plan=$(_image_plan "$id")
   if anfs_json_on; then _image_show_json "$id" "$plan"; return; fi
   anfs_field image "$id"
-  anfs_field definition "$(img_dir "$id")"
+  anfs_field resource "$(img_dir "$id")"
   anfs_field backend "$(img_backend "$id")"
   anfs_field distro "$(img_distro "$id")"
   anfs_field user "$(img_user "$id")"
@@ -403,7 +403,7 @@ cmd_image_show() {
     a=$(meta_get "$bname" "$arch" .imported.at)
     [[ -z "$a" ]] || anfs_field imported "$a" "$(meta_get "$bname" "$arch" .imported.from)"
     if ! build_is_current "$id" "$arch" "$key"; then
-      anfs_field stale "the definition changed since (pmm image build $name)"
+      anfs_field stale "the resource changed since (pmm image build $name)"
     fi
     anfs_group_end
   done
@@ -437,13 +437,13 @@ _image_show_json() {
     while IFS= read -r a; do [[ -z "$a" ]] || { h+="$sep$(_anfs_json_str "$a")"; sep=,; }; done < <(holders_of "$name" "$arch")
     builds+="${builds:+,}{\"arch\":\"$arch\",\"state\":\"$(_build_state "$id" "$arch")\",\"key\":$(_js "$B_KEY"),\"disk\":$(_js "$B_DISK"),\"built\":$(_js "$B_AT"),\"tested\":\"$B_TESTED\",\"held\":[$h]}"
   done
-  printf '{"id":%s,"definition":%s,"from":[%s],"backend":%s,"distro":%s,"arch":[%s],"user":%s,' \
+  printf '{"id":%s,"resource":%s,"from":[%s],"backend":%s,"distro":%s,"arch":[%s],"user":%s,' \
     "$(_js "$id")" "$(_js "$(img_dir "$id")")" "$chain" "$(_js "$(img_backend "$id")")" "$(_js "$(img_distro "$id")")" "$arches" "$(_js "$(img_user "$id")")"
   printf '"answer":%s,"installer":%s,"vars":{%s},"iso":{%s},"cloud_image":{%s},"base":%s,"provision":[%s],"test":%s,"logs":%s,"builds":[%s]}\n' \
     "$answer" "$installer" "$vars" "$isos" "$clouds" "$base" "$steps" "$test" "$logs" "$builds"
 }
 
-# `pmm image remove [-y] [-f] <image>...`: delete every build; the definition stays. A build a
+# `pmm image remove [-y] [-f] <image>...`: delete every build; the resource stays. A build a
 # machine or a snapshot is on is refused, like one another image is built on
 cmd_image_remove() {
   local yes=${CLI_OPT[yes]:-false} force=${CLI_OPT[force]:-false} arg name d dep arch
@@ -479,13 +479,13 @@ cmd_image_prune() {
   local -a disks=()
   for dir in "$PMM_DATA_HOME"/images/*/*/; do
     dir="${dir%/}"
-    # a shadowed definition's record, when the definition is gone, is nothing's
+    # a shadowed resource's record, when the resource is gone, is nothing's
     for f in "$dir"/meta@*.yml; do
       [[ -f "$f" ]] || continue
       src="${f##*/meta@}"
       canon "${src%.yml}/$(basename "$(dirname "$dir")")" >/dev/null 2>&1 || rm -f "$f"
     done
-    # the current build of each definition of the name: the effective one's, and a shadowed one's
+    # the current build of each resource of the name: the effective one's, and a shadowed one's
     keys=" "
     for f in "$dir"/meta*.yml; do
       [[ ! -f "$f" ]] || keys+="$(yq -r .cache_key "$f") "

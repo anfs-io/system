@@ -4,7 +4,7 @@
 # links them (~/.local/bin/rsm, ~/.local/lib/rsm), with every XDG_* directory inside it. anfs's
 # libraries and dsm (its library: the store finder rsm reads) are this checkout's
 # (../anfs, ../dsm), else ANFS_TEST_LIB's and DSM_TEST_PKG's. The sources are this checkout (core:
-# its reports/ definitions) and the test's own (a source "mine"), listed and linked as anfs src
+# its reports/ resources) and the test's own (a source "mine"), listed and linked as anfs src
 # update does. anfs and wsm are stubs (dsm's helper: they print what the test registered); no
 # narrative command runs but the stub here, which never calls a model.
 

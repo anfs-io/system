@@ -80,7 +80,7 @@ macos_limit() {
     die "macOS runs $PMM_MACOS_LIMIT macOS guests at once and ${#up[@]} are up (${up[*]}); pmm down one first"
 }
 
-# What the image asks of its machines (image.yml machine.min), against this definition's settings
+# What the image asks of its machines (image.yml machine.min), against this resource's settings
 # Usage: min_problems <id>   (prints one line per setting that is below the minimum)
 min_problems() {
   local id="$1" image k want have
@@ -200,7 +200,7 @@ machine_make() {
 # --- run ----------------------------------------------------------------------------------------
 
 # `pmm run [image] [--name N] [--rm] [--no-start] [settings...]`: a machine from an image, started.
-# No definition is written: the settings given here go into the machine's record, and live as
+# No resource is written: the settings given here go into the machine's record, and live as
 # long as its disk. Without --name it is the image's name, then <image>-2, <image>-3: a second
 # run is a second machine. With --media and no image, a blank machine.
 cmd_run() {
@@ -313,7 +313,7 @@ cmd_up() {
       ! ${CLI_OPT[provision]:-false} || mach_provision "$M_NAME" "$M_ID"
       continue
     fi
-    [[ -n "$M_ID" ]] || die "$M_NAME's definition is gone: there is nothing to read its settings from"
+    [[ -n "$M_ID" ]] || die "$M_NAME's resource is gone: there is nothing to read its settings from"
     validate_quiet "$M_ID" || anfs_die_next "pmm validate $M_NAME" "$M_ID does not validate"
     # the limit is checked before a machine that is not made yet is cloned
     if ! mach_exists "$M_NAME"; then
@@ -325,7 +325,7 @@ cmd_up() {
     fi
     # its networks' DNS: dns: changed since a network was made (restarts it; none of its machines runs)
     ifaces_dns_sync "$M_ID"
-    # the screen: the flag's, else the definition's gui:
+    # the screen: the flag's, else the resource's gui:
     gui="$flag"
     [[ -n "$gui" ]] || gui=$(mach_get "$M_ID" .gui none)
     case "$(state_get "$M_NAME" .backend)" in
@@ -343,7 +343,7 @@ cmd_up() {
   done
 }
 
-# The backend of the image a definition names, when it has a build; nothing otherwise
+# The backend of the image a resource names, when it has a build; nothing otherwise
 _def_backend() {
   image_build "$(mach_get "$1" .image)" "$(arch_norm "$(mach_get "$1" .arch "$(host_arch)")")" 2>/dev/null || return 0
   echo "$B_BACKEND"
@@ -402,7 +402,7 @@ _up_qemu() {
   qemu_argv_disks "$name" "$id"
   kind="${UP_GUI:-}"
   [[ -z "$kind" ]] || qemu_argv_display "$arch" "$kind"
-  # the volumes: the command line's (from where it ran), the definition's (from its file's
+  # the volumes: the command line's (from where it ran), the resource's (from its file's
   # directory); each mounted at its guest path once the guest is up
   while IFS=$'\t' read -r host_dir guest ro; do
     [[ -n "$guest" ]] || continue
@@ -472,7 +472,7 @@ _up_qemu() {
   fi
 }
 
-# Usage: _up_tart <name> <id>   (VOL_EXTRA: this run's volumes, which win over the definition's)
+# Usage: _up_tart <name> <id>   (VOL_EXTRA: this run's volumes, which win over the resource's)
 # TART_GUI is the screen: window (tart's own), vnc (the guest's Screen Sharing), or none.
 _up_tart() {
   local name="$1" id="$2" vm r pid ip sshkey user
@@ -602,7 +602,7 @@ cmd_ps() {
 # `pmm show <machine>` (lib/anfs/detail.sh): pmm list's keys first (machine, status, image,
 # address, from), then its settings and where they are from, the build it is on, its snapshots.
 # A setting left to its default is the default's word in the text, null in --json
-PMM_SHOW_DETAIL="machine:Name status image address from:- definition size cpus memory \
+PMM_SHOW_DETAIL="machine:Name status image address from:- resource size cpus memory \
 disk_size gui nested? screen build arch backend:- newer_build?:- provisioned vm disk created \
 volumes[] ports[] media[] disks[name,size,format,file] provision[provisioner,path] networks[] interfaces[network,address,mac] snapshots[]"
 ! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare show "$PMM_SHOW_DETAIL"
@@ -612,16 +612,16 @@ cmd_show() {
   local -a items=()
   mach_find "$1"
   name="$M_NAME" id="$M_ID"
-  # the machine's name (lgat-solana); its definition (lgat/solana) is Definition's source
+  # the machine's name (lgat-solana); its resource (lgat/solana) is Resource's source
   machine="$name"
   st=$(mach_state "$name")
   [[ -n "$id" || "$name" != */* ]] || { [[ "$st" == running ]] && st="running, orphan" || st=orphan; }
   anfs_field machine "$machine"
-  if mach_is_run "$id"; then anfs_field --text "none: it was run from an image, and its settings are in its record" definition ""
-  elif mach_is_file "$id"; then anfs_field definition "$(mach_yml "$id")" "machines.${name##*/}"
-  elif [[ -n "$id" ]]; then anfs_field definition "$(mach_def_dir "$id")" "$(mach_src "$id")"
-  elif [[ "$name" == */* ]]; then anfs_field --text "gone: an orphan of $(tilde "$(file_of "$name")")" definition ""
-  else anfs_field --text gone definition ""
+  if mach_is_run "$id"; then anfs_field --text "none: it was run from an image, and its settings are in its record" resource ""
+  elif mach_is_file "$id"; then anfs_field resource "$(mach_yml "$id")" "machines.${name##*/}"
+  elif [[ -n "$id" ]]; then anfs_field resource "$(mach_def_dir "$id")" "$(mach_src "$id")"
+  elif [[ "$name" == */* ]]; then anfs_field --text "gone: an orphan of $(tilde "$(file_of "$name")")" resource ""
+  else anfs_field --text gone resource ""
   fi
   anfs_field from "$(if [[ -n "$id" && "$name" != */* ]]; then mach_from "$name" "$id"; else mach_from "$name"; fi)"
   image=$(mach_image "$name" "$id")
@@ -647,7 +647,7 @@ cmd_show() {
   if mach_exists "$name"; then
     key=$(state_get "$name" .key) arch=$(state_get "$name" .arch) backend=$(state_get "$name" .backend)
     v=""
-    # by its id: the build of the definition it was made from, which a higher source may shadow
+    # by its id: the build of the resource it was made from, which a higher source may shadow
     if [[ -n "$image" ]] && image_build "$image" "$arch" && [[ "$B_KEY" != "$key" ]]; then
       v="$image has a newer build (pmm reset $name)"
       anfs_field newer_build true
@@ -756,7 +756,7 @@ cmd_logs() {
   fi
 }
 
-# `pmm rm [-y] <machine>...`: stop and delete machines and their snapshots. A definition is never
+# `pmm rm [-y] <machine>...`: stop and delete machines and their snapshots. A resource is never
 # touched: it is a person's, and `pmm up` makes the machine again from it.
 cmd_remove() {
   local spec

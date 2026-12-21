@@ -29,8 +29,8 @@ ppm install core/rsm
 
 | Command | What it does |
 | --- | --- |
-| `rsm list` | The report definitions in the sources: `REPORT AUDIENCE DESCRIPTION`, the report its `source/name` (`--json`: `report`, `audience`, `description`, `path`, `shadowed`) |
-| `rsm show <report>` | One definition's settings, its source and the sources it shadows |
+| `rsm list` | The report resources in the sources: `REPORT AUDIENCE DESCRIPTION`, the report its `source/name` (`--json`: `report`, `audience`, `description`, `path`, `shadowed`) |
+| `rsm show <report>` | One resource's settings, its source and the sources it shadows |
 | `rsm space` | The space's entries (`space.yml`'s `reports:`): `ENTRY REPORT AUDIENCE READS LAST` |
 | `rsm facts <entry> [--since] [--until]` | The facts of the entry's window, gathered with no AI: claims, evidence, findings, scores (`--json`: what the narrative is given) |
 | `rsm run <entry>... [-n] [-f] [--commit] [--notify]` | Write the reports: `reports/<YYYY-MM-DD>THHMM-<entry>.md` in the store |
@@ -44,9 +44,9 @@ directory's, else the only one. `rsm help reports` and `rsm help narrative` are 
 Exit codes: 0 done; 1 not found, or a report written with findings, or held by them (`waits:`);
 64 usage; 69 unavailable (no dsm); 73 a report with the same end exists (`-f` replaces it).
 
-## Definitions
+## Resources
 
-A source's `reports/<name>/report.md`, one folder per definition (room beside it for a rubric,
+A source's `reports/<name>/report.md`, one folder per resource (room beside it for a rubric,
 examples, a judge's calibration later). The same name in two sources: the higher-priority one is
 the report (`rsm list --json`'s `shadowed`; `rsm show <source>/<name>` reads a shadowed one). The
 front matter holds its settings, the body what the narrative is told: the reader, the sections.
@@ -73,9 +73,9 @@ core ships four, generic (none names a role):
 | `release-notes` | the space | trace | the people who use what the space ships |
 | `digest` | the space | trace | an agent starting work in the space |
 
-### The definition standard
+### The resource standard
 
-Of the six parts (core AGENTS.md, "Definitions: the standard"): 1, one folder per definition
+Of the six parts (core AGENTS.md, "Resources: the standard"): 1, one folder per resource
 (`report.md` the marker), and 2, source priority, are rsm's now. Reports are read where they
 are, never installed, so 4 (install by address) and 5 (live links) have nothing to act on yet;
 3 (`from:`) and 6 (a skill for writing one) are plan anfs-esvxe's next slices.
@@ -87,7 +87,7 @@ are, never installed, so 4 (install by address) and 5 (live links) have nothing 
 ```yaml
 reports:
   - name: weekly              # the entry; its reports' file names end in it
-    report: weekly-summary    # the definition (default: name)
+    report: weekly-summary    # the resource (default: name)
     repos: [app, infra]       # of the space's repos (its tree and stores.also); default all
     waits: blocking
   - name: rollup
@@ -95,7 +95,7 @@ reports:
     subspace_report: weekly-summary
 ```
 
-A name with no entry, that a definition has, runs that definition as it is (`rsm run digest`).
+A name with no entry, that a resource has, runs that resource as it is (`rsm run digest`).
 
 | Setting | Default | What |
 | --- | --- | --- |
@@ -144,7 +144,7 @@ description: "acme: 2 done, 3 commits, 2 findings (1 blocking)"
 date: "2026-12-15"
 generated: {by: rsm, at: "2026-12-15T06:00:00+08:00"}
 items: [acme-d0n1, acme-n0ev]          # done and dropped: dsm lists the report beside them
-report: weekly-summary                 # the definition
+report: weekly-summary                 # the resource
 entry: weekly-summary                  # the space's entry
 space: acme
 store: acme/docs
@@ -171,7 +171,7 @@ end, so no commit is counted twice or missed; with none, by time).
 ## The narrative
 
 `RSM_NARRATIVE` is a shell command line, run with `sh -c` in an empty temporary directory: the
-prompt on stdin (rsm's rules, `~/.local/lib/rsm/prompt.md`; the definition's body; the entry's
+prompt on stdin (rsm's rules, `~/.local/lib/rsm/prompt.md`; the resource's body; the entry's
 last report as the example; the facts as JSON), the body (Markdown) on stdout, exit 0. Its
 environment adds `RSM_REPORT`, `RSM_ENTRY`, `RSM_AUDIENCE`. rsm names no model or agent: a package
 that has one sets the command. Unset, rsm writes the counted sections (done, dropped, added, what
@@ -188,7 +188,7 @@ waits on the owner).
 | `RSM_RETRIES` | 1 | more tries, with the checks' findings |
 | `RSM_PLAIN_WORDS` | `core stack system docs dev events setup ui base` | words the internals check lets a plain report use |
 
-How a report is written, checked and held is its definition's and its entry's, never this
+How a report is written, checked and held is its resource's and its entry's, never this
 machine's.
 
 ## Tests
@@ -198,6 +198,6 @@ checkout's anfs and dsm, the stubs of dsm's helper; the narrative is a stub, no 
 
 ## Not yet
 
-`from:` and `rsm add <address>` (the definition standard's engine), the rsm skill, schedules
+`from:` and `rsm add <address>` (the resource standard's engine), the rsm skill, schedules
 through anfsd's rules, the judge, and the docs-checking step (`docs_accuracy`, `docs_checked`):
 plan anfs-esvxe's slices 2 to 4.

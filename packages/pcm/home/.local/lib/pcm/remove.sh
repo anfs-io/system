@@ -14,7 +14,7 @@ remove_data_dir() {
   fi
 }
 
-# Whether service $1's definition builds an image (a service with build:)
+# Whether service $1's resource builds an image (a service with build:)
 builds_images() {
   yq eval -e '[.services[] | select(has("build"))] | length > 0' "$(compose_file "$1")" >/dev/null 2>&1
 }
@@ -91,7 +91,7 @@ remove_summary() {
 # `pcm remove <service>... [-y] [-f|--force]`: stop the services and delete everything pcm created
 # for them — containers (`pcm run`'s one-offs too), networks, anonymous volumes, images compose built, their data dir and
 # generated override, what pcm recorded for them (state.env) — run each dependency's
-# unbind hook, and let go of the packages it asked ppm for (packages.sh). Running dependents are stopped first, which needs --force. The definition, its
+# unbind hook, and let go of the packages it asked ppm for (packages.sh). Running dependents are stopped first, which needs --force. The resource, its
 # local.env and its source are never touched.
 cmd_remove() {
   local yes=${CLI_OPT[yes]:-false} force=${CLI_OPT[force]:-false} arg id

@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # pcm upgrade / pcm outdated (anfs-hsf3): a service's image tag against its registry, checked
 # against its dependents' container.yml requires:, and the flow: pull, stop, back up, pin in
-# local.env, the definition's upgrade hook, start, and a rollback when it fails. podman is a stub:
+# local.env, the resource's upgrade hook, start, and a rollback when it fails. podman is a stub:
 # `search --list-tags` prints $TAGS_FILE (none: the registry cannot be asked), `ps` finds db
 # running while $RUNNING_FILE exists; compose is a script that records its arguments and makes
 # or removes $RUNNING_FILE; varlock runs the command as is (local.env is exported by pcm first).

@@ -2,14 +2,14 @@
 # vrm — the release manager: a release freezes a reconciled state, its parts versioned and tagged
 # together (anfs-s1gc3; "vrm" is a placeholder name)
 #
-# A release is a source definition, releases/<name>/release.yml (data only): its parts in order,
+# A release is a source resource, releases/<name>/release.yml (data only): its parts in order,
 # each a repo, what one publishes and what one pins, its notes and its gate. A release runs in
 # stages, each recorded in its state ($VRM_STATE_HOME/<release>/current.json) as it happens:
 #
 #   cut      the window: from where the last release ended (its record in the docs store, else
 #            the parts' last release tags) to each part's branch now; the version
-#   gate     rsm's reconcile of the window (the notes' report definition): blocking findings stop
-#            it (the definition's gate.waits); then the release notes, written in the store
+#   gate     rsm's reconcile of the window (the notes' report resource): blocking findings stop
+#            it (the resource's gate.waits); then the release notes, written in the store
 #   freeze   part by part: the versions, the pins, the notes, the tag, the push, and for a part
 #            that publishes, the wait for its sums file over plain HTTP (publishes.sums); for a
 #            part with a formula (formula:), its tag's tarball and sum set in the tap's formula,
@@ -20,8 +20,8 @@
 #
 # Only cut and gate can be done again; what freeze pushed is never undone. vrm publishes
 # release.frozen and release.recorded on the bus. Between releases, `vrm bump` (the pre-push
-# piece of the git hooks runs it) raises a part's definitions to the next pre-release,
-# X.Y.0-dev.N. A definition's steps: (plugins) are the next slice: one named stops its stage.
+# piece of the git hooks runs it) raises a part's resources to the next pre-release,
+# X.Y.0-dev.N. A resource's steps: (plugins) are the next slice: one named stops its stage.
 #
 # Exit codes: 0 done; 1 not found, stopped (the gate, a step), or a push refused after a bump;
 # 64 usage; 69 unavailable (no rsm, no dsm); 73 a release under way (cut -f to replace it).
@@ -38,7 +38,7 @@ fi
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
 [ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
 
-if [[ ! -f "$_anfs_lib/definition.sh" || ! -f "$_anfs_lib/meta.sh" ]]; then
+if [[ ! -f "$_anfs_lib/resource.sh" || ! -f "$_anfs_lib/meta.sh" ]]; then
   echo "vrm: ${_anfs_lib:-the anfs library} is missing or out of date: install or upgrade anfs, or set ANFS_LIB" >&2
   exit 69
 fi
@@ -47,7 +47,7 @@ fi
 source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
-for _lib in log.sh cli.sh table.sh detail.sh files.sh config.sh sources.sh resolve.sh definition.sh meta.sh version.sh events.sh pins.sh; do
+for _lib in log.sh cli.sh table.sh detail.sh files.sh config.sh sources.sh resolve.sh resource.sh meta.sh version.sh events.sh pins.sh; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_lib"
 done
@@ -71,12 +71,12 @@ _VR_STORE_OPTS=(--opt "--store name: The docs store, by its label (dsm store lis
   --opt "--space id: The docs store of this space"
   --opt "--repo id: The store as a repository id (anfs-dev/docs)")
 
-cli_cmd list "The release definitions in the sources: RELEASE VERSION PARTS
+cli_cmd list "The release resources in the sources: RELEASE VERSION PARTS
 
 Each is a source's releases/<name>/release.yml; the same name in two
 sources: the higher-priority one is the release (--json: shadowed)." --alias ls \
   --table "RELEASE:release VERSION:version PARTS:parts[] :path :shadowed?" --read
-cli_cmd show "One release definition: its parts, notes, gate and where it is" --arg "release" \
+cli_cmd show "One release resource: its parts, notes, gate and where it is" --arg "release" \
   --example "vrm show anfs" \
   --detail "release:Name source path version tag parts[] notes{} waits steps[] shadows[]" --read
 cli_cmd status "The release under way: STAGE PART STEP OUTCOME DETAIL
@@ -87,7 +87,7 @@ cli_cmd cut "Start a release: its window and its version
 
 The window runs from where the last release ended (its record in the docs
 store, else each part's last release tag) to each part's branch now. The
-version: --version's, else the definition's less its pre-release (the
+version: --version's, else the resource's less its pre-release (the
 next minor when that is released). -n says the window and what freeze
 would do, and writes nothing." \
   --arg "release" \
@@ -98,8 +98,8 @@ would do, and writes nothing." \
   --example "vrm cut anfs -n"
 cli_cmd gate "Reconcile the window (rsm); blocking findings stop the release
 
-rsm's facts for the cut's window, with the notes' report definition: the
-definition's gate.waits (none, blocking: the default, all) decides. When
+rsm's facts for the cut's window, with the notes' report resource: the
+resource's gate.waits (none, blocking: the default, all) decides. When
 it passes, the release notes are written in the docs store. Exit 1 when
 the gate stops it." \
   --arg "release" \
@@ -123,9 +123,9 @@ outcome; the next release starts where it ends." \
   "${_VR_STORE_OPTS[@]}"
 cli_cmd bump "Raise what a part's branch changed to the next pre-release, X.Y.0-dev.N
 
-In a repo a release names as a part: the definitions changed since the
+In a repo a release names as a part: the resources changed since the
 remote's branch take the release's next pre-release, and the release
-definition is raised with them, in one commit. --pre-push is the git
+resource is raised with them, in one commit. --pre-push is the git
 hook's (stdin: git's refs): it commits the bump and refuses the push." \
   --arg "[remote]" --arg "[url]" \
   --opt "--remote name: The remote (default: origin)" \
@@ -135,17 +135,17 @@ anfs_config_declare
 cli_standard
 
 cli_help_epilogue() {
-  echo "Definitions: vrm help releases. Where a part publishes: vrm help publishes. A tap's formula: vrm help formula."
+  echo "Resources: vrm help releases. Where a part publishes: vrm help publishes. A tap's formula: vrm help formula."
 }
 
-cli_topic releases "Release definitions: parts, notes, gate, steps"
+cli_topic releases "Release resources: parts, notes, gate, steps"
 cli_topic publishes "publishes.sums: where a part's published sums appear"
 cli_topic formula "formula: the tap formula a part's release sets to its tag's tarball"
 cli_topic freeze "The freeze's steps, and resuming one"
 
 topic_releases() {
   cat <<'TOPIC'
-A release is a source definition: releases/<name>/release.yml, data only.
+A release is a source resource: releases/<name>/release.yml, data only.
 
   version: 0.51.0-dev.3      the release's; vrm bump raises it, freeze sets
                              X.Y.Z (what cut chose)
@@ -169,7 +169,7 @@ publishes); a later part's pins: files have the pins whose repo: is this
 part's set to the tag and the published sums. formula: the formula in a
 tap repo that the part's tag tarball goes into (vrm help formula). notes:
 the rsm report
-definition the gate runs (default release-notes), where freeze publishes
+resource the gate runs (default release-notes), where freeze publishes
 it in the notes' part (default the last), as <major>-<minor>.md.
 TOPIC
 }
@@ -177,7 +177,7 @@ TOPIC
 topic_publishes() {
   cat <<'TOPIC'
 A part that publishes is built by its tag, somewhere vrm does not know.
-Its definition says where the build's sums appear, as a URL template:
+Its resource says where the build's sums appear, as a URL template:
 
   - {name: daemon, repo: acme/daemon,
      publishes: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
@@ -223,10 +223,10 @@ TOPIC
 
 topic_freeze() {
   cat <<'TOPIC'
-Part by part, in the definition's order, the steps each needs:
+Part by part, in the resource's order, the steps each needs:
 
-  versions   every definition (package.yml, container.yml, image.yml,
-             machine.yml, stack.yml) and the release definition set to
+  versions   every resource (package.yml, container.yml, image.yml,
+             machine.yml, stack.yml) and the release resource set to
              the version; one commit
   pins       a pins: file's pins of what an earlier part publishes: its
              tag and the published sums; one commit
@@ -245,7 +245,7 @@ done. A branch that moved since the cut stops it too.
 TOPIC
 }
 
-# --- Definitions --------------------------------------------------------------------------------
+# --- Resources --------------------------------------------------------------------------------
 
 cmd_list() {
   local alias name dir js shadowed
@@ -258,7 +258,7 @@ cmd_list() {
     js=$(yq -o=json -I=0 '. // {}' "$dir/$VR_MARKER" 2>/dev/null) || js='{}'
     anfs_row "$alias/$name" "$(jq -r '.version // "-" | tostring' <<< "$js")" \
       "$(jq -r '[(.parts // [])[] | .name] | join(" ")' <<< "$js")" "$dir/$VR_MARKER" "$shadowed"
-  done < <(anfs_def_list "$VR_KIND") | anfs_table
+  done < <(anfs_res_list "$VR_KIND") | anfs_table
 }
 
 cmd_show() {
@@ -288,7 +288,7 @@ cmd_show() {
   anfs_detail
 }
 
-complete_release() { anfs_def_list "$VR_KIND" 2>/dev/null | awk -F'|' '!seen[$2]++ { print $2 }'; }
+complete_release() { anfs_res_list "$VR_KIND" 2>/dev/null | awk -F'|' '!seen[$2]++ { print $2 }'; }
 
 cmd_status() {
   _vr_def "$1"
@@ -339,7 +339,7 @@ _vr_last_release() {
   VC_FROM_HOW="the tags $t"
 }
 
-# The release's version into VC_VERSION: --version's, else the definition's less its pre-release,
+# The release's version into VC_VERSION: --version's, else the resource's less its pre-release,
 # the next minor's when that is the last release's (or tagged)
 _vr_version() {
   local v="${CLI_OPT[version]:-}" d
@@ -368,7 +368,7 @@ _vr_plan() {
           n=0
           while IFS= read -r f; do [[ -z "$f" || "$(anfs_meta_read "${VP_DIR[$i]}/$f" version)" == "$VC_VERSION" ]] || n=$(( n + 1 )); done < <(_vr_manifests "$i"; _vr_def_in "$i")
           if [[ $n -eq 0 ]]; then anfs_item "${VP_NAME[$i]}" "would set" "versions: nothing to set"
-          else anfs_item "${VP_NAME[$i]}" "would set" "versions: $n definitions to $VC_VERSION"; fi ;;
+          else anfs_item "${VP_NAME[$i]}" "would set" "versions: $n resources to $VC_VERSION"; fi ;;
         pins)
           pins=""
           for (( f = 0; f < i; f++ )); do
@@ -452,7 +452,7 @@ cmd_cut() {
   VST=$(jq -cn --arg r "$VR_NAME" --arg v "$VC_VERSION" --arg file "$VR_FILE" --arg src "$VR_SRC" --arg at "$REPLY" \
     --arg fa "$sfrom" --arg fv "$VC_FROM_V" --argjson fc "$VC_FROM" --arg ta "$sto" --argjson tc "$to" --argjson parts "$parts" \
     --arg store "${VS_DIR:-}" --arg sid "$(jq -r '.source_id // ""' <<< "${VS_JSON:-{\}}")" \
-    '{release:$r, version:$v, definition:$file, source:$src, store:$store, store_id:$sid,
+    '{release:$r, version:$v, resource:$file, source:$src, store:$store, store_id:$sid,
       cut:{at:$at, from:{at:$fa, version:$fv, commits:$fc}, to:{at:$ta, commits:$tc}}, parts:$parts, steps:[]}')
   _vr_state_save
   anfs_next "vrm gate $VR_NAME"
@@ -461,7 +461,7 @@ cmd_cut() {
 
 # --- Gate ---------------------------------------------------------------------------------------
 
-# The release under way, its definition, parts and store loaded
+# The release under way, its resource, parts and store loaded
 _vr_load() {
   _vr_def "$1"
   _vr_parts
@@ -592,7 +592,7 @@ cmd_record() {
        description:"\(.release) \(.version): \(.parts | length) parts tagged \($tag); the gate \(.gate.outcome), \(.gate.blocking) blocking, \(.gate.minor) minor",
        date:$date, generated:{by:"vrm", at:$at},
        items:$items,
-       release:.release, version:.version, tag:$tag, definition:.definition,
+       release:.release, version:.version, tag:$tag, resource:.resource,
        window:{from:.cut.from, to:{at:.cut.to.at, commits:(.parts | map({key:.name, value:.head}) | from_entries)}},
        parts:(.parts | map({name, repo, branch, from, cut, tag:$tag, commit:.head})),
        gate:{waits:.gate.waits, outcome:.gate.outcome, blocking:.gate.blocking, minor:.gate.minor, findings:.gate.findings, notes:.gate.notes},

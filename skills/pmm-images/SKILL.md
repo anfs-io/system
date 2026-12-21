@@ -1,12 +1,12 @@
 ---
 name: pmm-images
-description: "Create or edit pmm VM image definitions — the image.yml, cloud image or answer file (preseed.cfg / kickstart.ks), provision steps, files/, test.sh and README in an anfs source (a repo's images/<name>/, or ~/.config/pmm/images/<name>/), and a machine's first boot (user_data:, cloud-init). Use when the user wants a new VM image, to add software or configuration to one (a provision step), to change a shipped image such as debian-13 without forking it (from: its own name), to point an image at an ISO or a distro's cloud image, to write a machine's user_data, to write a provisioner (what runs a kind of step, e.g. ansible), or to make `pmm image validate` pass."
+description: "Create or edit pmm VM image resources — the image.yml, cloud image or answer file (preseed.cfg / kickstart.ks), provision steps, files/, test.sh and README in an anfs source (a repo's images/<name>/, or ~/.config/pmm/images/<name>/), and a machine's first boot (user_data:, cloud-init). Use when the user wants a new VM image, to add software or configuration to one (a provision step), to change a shipped image such as debian-13 without forking it (from: its own name), to point an image at an ISO or a distro's cloud image, to write a machine's user_data, to write a provisioner (what runs a kind of step, e.g. ansible), or to make `pmm image validate` pass."
 ---
 
-# pmm image definitions
+# pmm image resources
 
 pmm builds VM images and runs machines from them, the way instances run from an AMI: an image is
-built once, any number of machines run from the build. An **image definition** is one directory,
+built once, any number of machines run from the build. An **image resource** is one directory,
 and it holds everything a build reads. Nothing is hidden in pmm except the last step (finalize).
 
 ```
@@ -23,9 +23,9 @@ images/<name>/
 the ISO for each arch and whether it is downloaded, every step with its path, the test, the log
 directory. Read it before changing an image and again after.
 
-## Where definitions live
+## Where resources live
 
-pmm reads definitions from **sources**, in priority order. A plain name is the first source that
+pmm reads resources from **sources**, in priority order. A plain name is the first source that
 has it; `source/name` picks one (`pmm image list` shows the shadowed ones):
 
 1. `local`: `~/.config/pmm/images/<name>/` (`$PMM_IMAGES_HOME`), not in git
@@ -35,7 +35,7 @@ has it; `source/name` picks one (`pmm image list` shows the shadowed ones):
    `anfs-test-macos`). A source with `active: false` in those lists is passed over by a plain
    name: only `source/name` reaches its images (`lgat/solana-dev`)
 
-A source is a clone under `~/.local/share/anfs/sources/<alias>/`. pmm reads definitions straight
+A source is a clone under `~/.local/share/anfs/sources/<alias>/`. pmm reads resources straight
 from it: `pmm image cd <image>` lands in the repo, and edits are committed there (pmm never
 commits). Scratch or machine-only: the local source.
 
@@ -242,7 +242,7 @@ What it is told, in its environment:
 | --- | --- |
 | `ANFS_IMAGE_NAME`, `ANFS_IMAGE_ARCH`, `ANFS_IMAGE_BACKEND`, `ANFS_IMAGE_DISTRO` | what is being built |
 | `ANFS_IMAGE_USER` | the image's user |
-| `ANFS_IMAGE_DIR` | the definition directory |
+| `ANFS_IMAGE_DIR` | the resource directory |
 | `ANFS_IMAGE_WORK` | an empty directory for this call, deleted after it. A `fingerprint` whose inputs are not files writes one here and prints its path |
 | `ANFS_IMAGE_GUEST_EXEC` | `run` only, like the rest: a command line that runs its arguments as root in the guest, stdin passed through |
 | `ANFS_IMAGE_GUEST_PUSH` | a command line: `<local path> <absolute guest path>`, copied as root (a directory: its contents into that directory) |
@@ -305,7 +305,7 @@ as `shadowed`; both are built (core's build is recorded beside yours), and
 - Removing the override (delete the directory) makes `debian-13` core's again, on that same
   build. Yours is then superseded: `pmm image prune` deletes it once no machine is on it.
 - `pmm image build -f debian-13` is refused while a machine or another image's build is on the
-  disk it would replace. Change the definition instead (a new key is a new disk), or remove
+  disk it would replace. Change the resource instead (a new key is a new disk), or remove
   what is on it first.
 
 This adds to an image. To change what its **installer** does (partitioning, the mirror, the
@@ -349,7 +349,7 @@ machines:
 `pmm image build <image>` builds its parents first and is a no-op while the **build key** is
 unchanged: a hash of `image.yml` (without `description`, `machine`, `timeouts`, and the `arch`
 `iso` and `cloud_image` lists), the answer file, each step (what its provisioner's `fingerprint`
-names), `files/`, the pinned sum of the ISO or cloud image this arch starts from, pmm's finalize step and the parent's key. `README.md` is not in it. `pmm image list` says `stale` when the definition changed since the build. A machine
+names), `files/`, the pinned sum of the ISO or cloud image this arch starts from, pmm's finalize step and the parent's key. `README.md` is not in it. `pmm image list` says `stale` when the resource changed since the build. A machine
 stays on the build it was made from until `pmm reset <machine>`.
 
 ## Sharing a build between hosts
@@ -362,8 +362,8 @@ A long build (solana-dev, about two hours) is made once and copied, not built on
 
 Either exports the build (one compressed qcow2, its `from:` chain in it, and a manifest), copies
 it with rsync over ssh (run it again to continue a broken copy) and runs `pmm image import`
-on the receiving host. The receiver must have the **same definition** (its sources at the same
-commits: the definition key covers the whole chain); otherwise the import is refused, and `-f`
+on the receiving host. The receiver must have the **same resource** (its sources at the same
+commits: the resource key covers the whole chain); otherwise the import is refused, and `-f`
 imports it stale, which a machine's `up` builds again. An imported build needs none of its
 parents built there. Both hosts need pmm; `--arch` picks the build (both Macs and the Pis are
 arm64). By hand: `pmm image export -c <image>`, copy the three files, `pmm image import <file>`.

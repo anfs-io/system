@@ -15,7 +15,7 @@
 #   run <step>           runs the step against the guest. Its output is the step's log; a
 #                        non-zero exit fails the build
 # pmm ships sh and anfs. Every verb runs in the image's directory with what is being built:
-#   ANFS_IMAGE_NAME, _ARCH, _BACKEND, _DISTRO, _USER (the image's user), _DIR (the definition)
+#   ANFS_IMAGE_NAME, _ARCH, _BACKEND, _DISTRO, _USER (the image's user), _DIR (the resource)
 #   ANFS_IMAGE_WORK         an empty directory for the call's own files; deleted after it
 # and run with the guest, as a way to run something in it rather than an ssh session, so the same
 # provisioner works wherever the guest is:
@@ -172,7 +172,7 @@ provision_steps() {
 
 # --- a machine's steps --------------------------------------------------------------------------
 # A machine's provision: is a list of steps, each `<provisioner>: <path>` (`sh: setup.sh`), the
-# path from its file's directory (a project's) or its definition's. They run once, after the
+# path from its file's directory (a project's) or its resource's. They run once, after the
 # machine's first up (state.yml's provisioned: says when), and again with `pmm provision` or
 # `up --provision`: in the running machine, through the same provisioners and contract as an
 # image's steps. A provisioner is told what the machine is on (ANFS_IMAGE_*, ANFS_IMAGE_DIR being
@@ -219,7 +219,7 @@ mach_steps_problems() {
 mach_provision() {
   local name="$1" id="$2" r key backend ip image dir log prov path full rc=0 distro
   local -a steps=()
-  [[ -n "$id" ]] || die "$name's definition is gone: it has no steps to run"
+  [[ -n "$id" ]] || die "$name's resource is gone: it has no steps to run"
   mapfile -t steps < <(mach_steps "$id")
   [[ ${#steps[@]} -gt 0 ]] || return 0
   mach_running "$name" || anfs_die_next "pmm up --provision $name" "$name is not running"

@@ -3,8 +3,8 @@
 # image, and the record of what it was created from. Sourced by ~/.local/bin/pmm; functions only.
 
 # --- the settings -------------------------------------------------------------------------------
-# A machine's settings are its definition's machine.yml. A machine `pmm run` made from an image
-# has no definition: what the command line said is `settings:` in its record (state.yml), the
+# A machine's settings are its resource's machine.yml. A machine `pmm run` made from an image
+# has no resource: what the command line said is `settings:` in its record (state.yml), the
 # same keys, and its id is `-/<name>`, the source that is no source. A project's machine is an
 # entry of its pmm.yml's machines:, the same keys again, and its id is `@/<project>/<name>`
 # (project.sh). Everything below reads all three through mach_q, so nothing else knows which it is.
@@ -12,7 +12,7 @@
 # The keys are Compose's where the meaning is the same (image, volumes, ports, networks,
 # environment, depends_on; an x- key is an extension pmm ignores) and pmm's own otherwise (media,
 # size, cpus, memory, disk, disks, user, arch, gui, nested, provision, and name: a catalog
-# definition's machine name, sources.sh), and cloud-init's user_data (cloudinit.sh). The old shares:, interfaces: and profile:
+# resource's machine name, sources.sh), and cloud-init's user_data (cloudinit.sh). The old shares:, interfaces: and profile:
 # are not read: validate names what replaced them (PMM_OLD_KEYS). Compose's profiles: (a service
 # started only when its profile is asked for) is not a machine key: the name stays free for it.
 
@@ -46,7 +46,7 @@ mach_q() {
 }
 
 # The directory a machine's relative paths are from: its file's for a project's machine (shares,
-# provision steps), its definition's for the catalog's (provision steps); none for one run from
+# provision steps), its resource's for the catalog's (provision steps); none for one run from
 # an image
 mach_base() {
   if mach_is_run "$1" || [[ -z "$1" ]]; then return 0
@@ -133,7 +133,7 @@ vol_host() {
 
 # A machine's volumes as mounts, one per line: HOST<TAB>GUEST<TAB>ro, HOST resolved (vol_host)
 # and a HOST/* made one line per directory in it, at GUEST/<its name>. Command-line ones first
-# (already resolved, HOST:GUEST[:ro] each in VOL_EXTRA), then the definition's from <base>.
+# (already resolved, HOST:GUEST[:ro] each in VOL_EXTRA), then the resource's from <base>.
 # Usage: vol_expand <id> <base>
 vol_expand() {
   local id="$1" base="$2" host guest ro d v
@@ -216,7 +216,7 @@ disk_file() {
 # A disk file's format, from its name
 disk_fmt() { [[ "$1" == *.raw ]] && echo raw || echo qcow2; }
 
-# Make <name>'s disks that are not made yet (disks:); say which of its disk files its definition no
+# Make <name>'s disks that are not made yet (disks:); say which of its disk files its resource no
 # longer names (they are not attached, and stay until reset or remove)
 # Usage: mach_disks_ensure <name> <id>
 mach_disks_ensure() {
@@ -296,12 +296,12 @@ size_get() {
 # process (lib/anfs/resolve.sh). So what a machine needs from its image is asked in a subshell
 # that loads the images' catalog, and comes back as text.
 
-# The definition directory of <image>; fails when nothing defines it
+# The resource directory of <image>; fails when nothing defines it
 image_def_dir() {
   ( load_images; id=$(canon "$1") && img_dir "$id" )
 }
 
-# A value from the image definition's machine: block, which a build never reads (it is left out
+# A value from the image resource's machine: block, which a build never reads (it is left out
 # of the build key). Nothing when the image is not defined here.
 # Usage: image_machine_get <image> <yq path under .machine>
 image_machine_get() {
@@ -332,7 +332,7 @@ image_ensure_built() {
 
 # --- settings -----------------------------------------------------------------------------------
 
-# The size a definition gets: its own, else the one its image names. A run machine's record
+# The size a resource gets: its own, else the one its image names. A run machine's record
 # written before pmm 0.7 says profile: (pmm wrote it, so it is still read there)
 mach_size() {
   local p
@@ -356,7 +356,7 @@ mach_setting() {
 
 # --- the machine --------------------------------------------------------------------------------
 # state.yml is what a machine was created from. Everything after create reads it, so a machine
-# does not depend on its image's definition, or its own, still being there. For a machine run from
+# does not depend on its image's resource, or its own, still being there. For a machine run from
 # an image it also holds `settings:` (above), and `rm: true` when it goes at its shutdown.
 
 # A name is a catalog machine's `web1` or a project's `<project>/<name>` (project.sh): a directory
@@ -414,7 +414,7 @@ state_write() {
   mv "$f.tmp" "$f"
 }
 
-# The image a machine is on (once made), or the one its definition names
+# The image a machine is on (once made), or the one its resource names
 mach_image() {
   local v
   v=$(state_get "$1" .image)

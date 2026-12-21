@@ -66,12 +66,12 @@ it that no branch holds, `src update` leaves it alone and tells you how to keep 
 releases, main's versions are the next release's pre-releases (`0.51.0-dev.3`), which ppm orders
 below the release itself, so when 0.51.0 is out `ppm list` shows what it brings as outdated. See [core/anfs's README](../../packages/anfs/README.md).
 
-## Definitions, kinds and the catalog
+## Resources, kinds and the catalog
 
-A source holds **definitions**, one directory each, grouped by **kind** (the top-level
+A source holds **resources**, one directory each, grouped by **kind** (the top-level
 directory). Merged across sources by priority, they are **the catalog**: everything installable.
 
-| Kind | Tool | A definition |
+| Kind | Tool | A resource |
 | --- | --- | --- |
 | `packages/` | ppm | `packages/<name>/package.yml` |
 | `containers/` | pcm | `containers/<name>/compose.yml` and `container.yml` |
@@ -116,7 +116,7 @@ repo can ship one file of `git` (your `.gitconfig`) and take the rest from `stac
 | `ppm install git` | every layer of `git`: `you/git`, then `stack/git` |
 | `ppm install stack/git` | that layer only |
 
-Every other kind does not layer: the highest-priority definition is the one.
+Every other kind does not layer: the highest-priority resource is the one.
 
 ## Your own repo
 
@@ -128,7 +128,7 @@ and [ppm's README](../../packages/ppm/README.md).
 
 ## Stacks
 
-A stack is a manifest of definitions installed together. It names no host; it is a definition
+A stack is a manifest of resources installed together. It names no host; it is a resource
 like any other, found by the same rule.
 
 ```yaml

@@ -45,7 +45,7 @@ cmd_logs() {
     anfs_warn "$id has no containers${csvc:+ of compose service $csvc}"; anfs_next --err "pcm up $(svc_name "$id")"
     return 1
   fi
-  # The definition its containers were started from, when another source's is running
+  # The resource its containers were started from, when another source's is running
   running=$(container_pcm_id "${ctrs%%$'\n'*}") || true
   if [[ -n "$running" && "$running" != "$id" ]] && running=$(canon "$running"); then id="$running"; fi
 

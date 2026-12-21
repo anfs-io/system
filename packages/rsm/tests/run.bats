@@ -65,7 +65,7 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
   [ "$(fm "$f" | jq -r '"\(.scores.misses) \(.findings.missed | join(","))"')" = "1 untrailered:app" ]
 }
 
-@test "the narrative: the prompt (rules, the definition, the example, the facts), its environment; checks retried" {
+@test "the narrative: the prompt (rules, the resource, the example, the facts), its environment; checks retried" {
   narrator
   run rsm run weekly-summary --since "$SINCE"
   [ "$status" -eq 1 ]

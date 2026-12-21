@@ -1,15 +1,15 @@
-# Definitions
+# Resources
 
 So you want to add something of your own to anfs, a container, a machine image, a skill for
 your agents, or change one that ships with it, without forking anyone's repo. Everything anfs
-installs is a **definition**: a folder in a source (see
+installs is a **resource**: a folder in a source (see
 [Sources and the catalog](sources-and-the-catalog.md)) that says what the thing is. Every kind of
-definition works the same few ways, so once you know them for one, you know them for all. This
+resource works the same few ways, so once you know them for one, you know them for all. This
 page is those ways, and which kinds have which today.
 
 ## One folder each
 
-A definition is one folder, named for the thing, inside the folder for its kind, with one file
+A resource is one folder, named for the thing, inside the folder for its kind, with one file
 that marks it:
 
 ```
@@ -20,16 +20,16 @@ your-repo/
 ```
 
 For containers, images, skills and spaces, a folder without its marker file is not a
-definition, so you can keep notes or drafts beside them. Everything a definition needs sits in its folder.
+resource, so you can keep notes or drafts beside them. Everything a resource needs sits in its folder.
 
 ## The same name in two places: the higher source wins
 
-Your sources are in a priority order, yours first. When two of them have a definition with the
+Your sources are in a priority order, yours first. When two of them have a resource with the
 same name, a plain name (`grafana`) means the one in the higher source; the other is
 **shadowed**: still listed, never picked by the plain name. To pick one exactly, give its source
 too: `stack/grafana`.
 
-So to change something that ships with anfs, put a definition of the same name in your own repo.
+So to change something that ships with anfs, put a resource of the same name in your own repo.
 Packages are the one kind that layers instead: every source's copy of a package is installed,
 yours first, so your repo can ship just one file of it.
 
@@ -39,7 +39,7 @@ Sometimes you want what ships, plus a little. Machine images can say so: an imag
 `from: debian-13` is that image with your own steps on top. Naming its own name is the next one
 down, so `images/debian-13/image.yml` in your repo with `from: debian-13` is the shipped image plus
 yours, and that is what `debian-13` means from then on. You keep up with the shipped one for free.
-Today only images have `from:`; for other kinds, a definition of the same name replaces the
+Today only images have `from:`; for other kinds, a resource of the same name replaces the
 shipped one whole.
 
 ## Installing one from outside your sources
@@ -51,7 +51,7 @@ Other kinds install only from your sources today.
 
 ## Live: edit it once, it changes everywhere
 
-A definition from one of your sources is used where it is, never copied. A skill is linked into
+A resource from one of your sources is used where it is, never copied. A skill is linked into
 each agent's skills folder; a space's files are linked into the space; a package's files are
 linked into your home; a container runs from its folder. Edit it in the source and every place
 that uses it sees the change at once. Something installed from outside your sources is a copy,

@@ -11,17 +11,17 @@
 #       healthcheck: /healthz  # default /up
 #       hosts: ${APP_HOSTS}    # comma-separated or a list; default <name>.$PCM_INGRESS_DOMAIN
 #
-# A proxy is an ordinary definition with `x-pcm.provides: proxy`; PCM_PROXY picks one when more
+# A proxy is an ordinary resource with `x-pcm.provides: proxy`; PCM_PROXY picks one when more
 # than one does. A service with ingress implicitly depends on the active proxy (service_deps), so
 # the proxy starts first and the service joins the shared network. The proxy plugs in through
-# hooks in its definition directory, run like bind (run_hook) with the ingress as key=value
+# hooks in its resource directory, run like bind (run_hook) with the ingress as key=value
 # args (name service port healthcheck hosts network):
 #   labels     while compose_flags writes the service's override; prints label=value lines,
 #              set on the ingress compose service
 #   bind       prints URL=<public url of the first host>, exported as PCM_INGRESS_URL
 
-# Roles a definition may provide, and the prefix its bind output is exported under: the role's,
-# not the definition's name, so swapping the provider changes nothing for the services using it.
+# Roles a resource may provide, and the prefix its bind output is exported under: the role's,
+# not the resource's name, so swapping the provider changes nothing for the services using it.
 # edge: what an edge provider runs (cloudflared); it joins the shared network to reach the proxy.
 PCM_ROLES="proxy edge"
 

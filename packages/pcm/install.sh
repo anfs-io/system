@@ -14,7 +14,7 @@ EOF
   echo -e "${cyan}Personal Container Manager${nc}"
 }
 
-# Nothing in ~/.config/pcm: containers/ is where you put your own definitions and settings, made
+# Nothing in ~/.config/pcm: containers/ is where you put your own resources and settings, made
 # when you do (core AGENTS.md, "Where files go"); nor in ~/.local/share/pcm: a service's volumes
 # are made when it first comes up (runtime.sh), so the install leaves nothing behind outside the
 # package root

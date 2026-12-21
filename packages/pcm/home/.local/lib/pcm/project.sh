@@ -38,7 +38,7 @@ pcm_project_id() {
   echo "${base:-project}"
 }
 
-# True when <dir> is a pcm definition (a catalog entry, not a project): it has a container.yml,
+# True when <dir> is a pcm resource (a catalog entry, not a project): it has a container.yml,
 # or it is in $PCM_CONTAINERS_HOME or a source's containers/ (load_sources' ANFS_SRC_KDIRS)
 _pcm_def_dir() {
   local k
@@ -59,7 +59,7 @@ _pcm_compose_in() {
   return 1
 }
 
-# The Compose file for <dir>: there or in the nearest parent, short of $HOME and /. A definition's
+# The Compose file for <dir>: there or in the nearest parent, short of $HOME and /. A resource's
 # directory is the catalog's, not a project: none from inside one. Fails for none.
 pcm_project_find() {
   local d="$1" home="${HOME%/}" real f

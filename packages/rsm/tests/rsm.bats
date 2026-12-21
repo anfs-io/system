@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# rsm: its help, the definitions in the sources (core's reports/, a source's own, priority), a
+# rsm: its help, the resources in the sources (core's reports/, a source's own, priority), a
 # space's entries, an unknown command. Run: bats packages/rsm/tests/rsm.bats </dev/null
 
 load helper
@@ -41,7 +41,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [[ "${lines[-1]}" == "next: rsm -h" ]]
 }
 
-@test "list: core's four definitions; a source's own shadows one of the same name" {
+@test "list: core's four resources; a source's own shadows one of the same name" {
   run rsm list
   [ "$status" -eq 0 ]
   [ "$(cut -f1 <<< "$output" | paste -sd, -)" = "core/digest,core/release-notes,core/rollup,core/weekly-summary" ]
@@ -58,7 +58,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [[ "$output" == *"next: rsm list"* ]]
 }
 
-@test "core's definitions name no role, no deliverable, no harness and no stack tool" {
+@test "core's resources name no role, no deliverable, no harness and no stack tool" {
   # the harnesses and stack tools: the layering ratchet's lists (it skips Markdown)
   local names
   names=$(sed -n '/^HARNESSES=(/,/^IGNORE=(/p' "$CORE/tests/layering.sh" | grep -v '^#\|^IGNORE' |

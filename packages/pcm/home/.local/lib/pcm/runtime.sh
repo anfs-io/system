@@ -6,7 +6,7 @@ compose_file() {
   if is_project "$1"; then echo "$PCM_PROJECT_FILE"; else echo "$(svc_dir "$1")/compose.yml"; fi
 }
 
-# x-pcm.overrides: compose files of the definition's own, beside its compose.yml, that compose
+# x-pcm.overrides: compose files of the resource's own, beside its compose.yml, that compose
 # merges after it (and before pcm's generated override). Each name may hold ${VAR}, expanded
 # with the service's env, so a setting picks the file (telemetry's
 # grafana-socket.${GRAFANA_SOCKET}.yml: the published port is in the false one). The entries as
@@ -27,7 +27,7 @@ compose_overrides() {
 }
 
 # The compose files that exist for service $1, in compose's order: compose.yml, its overrides.
-# What a reader of the merged definition (mounts, ports, privileges) goes through
+# What a reader of the merged resource (mounts, ports, privileges) goes through
 compose_files() {
   local f
   compose_file "$1"
@@ -38,11 +38,11 @@ compose_files() {
 }
 
 # Everything pcm creates carries these labels (set by the override compose_flags writes):
-#   io.pcm.id      source/name of the definition it was started from (@/<project>: a project's)
+#   io.pcm.id      source/name of the resource it was started from (@/<project>: a project's)
 #   io.pcm.name    the service name, its runtime identity
 #   io.pcm.source  the source
 #   io.pcm.oneoff  "true" on a one-off from `pcm run` (run.sh), and only there
-# and runs as compose project <name>: pcm passes -p, so a definition's `name:` is ignored.
+# and runs as compose project <name>: pcm passes -p, so a resource's `name:` is ignored.
 PCM_LABEL_ID=io.pcm.id
 PCM_LABEL_NAME=io.pcm.name
 PCM_LABEL_SOURCE=io.pcm.source
@@ -53,7 +53,7 @@ project_name() {
   svc_name "$1"
 }
 
-# Names of the containers of service $1's name, whichever definition started them ([-a]: stopped
+# Names of the containers of service $1's name, whichever resource started them ([-a]: stopped
 # too). Its own containers: `pcm run`'s one-offs are not the service running
 project_containers() {
   local all=()
@@ -89,7 +89,7 @@ container_pcm_id() {
   podman inspect --format "{{index .Config.Labels \"$PCM_LABEL_ID\"}}" "$1" 2>/dev/null
 }
 
-# Refuse to start service $1 while its name runs from another definition (e.g. other/postgres
+# Refuse to start service $1 while its name runs from another resource (e.g. other/postgres
 # while core/postgres is up). One service of a name runs at a time.
 check_not_running_elsewhere() {
   local id="$1" container running
@@ -124,7 +124,7 @@ compose_flags() {
 
   FLAGS=(-f "$file")
 
-  # The definition's own overrides (x-pcm.overrides), their names from its env
+  # The resource's own overrides (x-pcm.overrides), their names from its env
   local ov
   if [[ -n "$(compose_override_specs "$service")" ]]; then
     load_env "$service" 2>/dev/null || true
@@ -161,7 +161,7 @@ compose_flags() {
   fi
 
   # Compose providers run as separate processes, so the override must be a real file.
-  # Labels are in map form; compose merges them with the definition's own (list or map).
+  # Labels are in map form; compose merges them with the resource's own (list or map).
   # Attached services keep the project's default network; podman-compose requires it declared.
   local override key
   override=$(override_file "$service")
@@ -300,8 +300,8 @@ uses_fnox() {
 }
 
 # Service $1's settings on this machine: $PCM_CONTAINERS_HOME/<name>/local.env. Keyed by the
-# name, so it applies to whichever source's definition of the name wins; beside a local
-# definition's compose.yml it is the same file
+# name, so it applies to whichever source's resource of the name wins; beside a local
+# resource's compose.yml it is the same file
 pcm_local_env() {
   if is_project "$1"; then echo "$PCM_CONFIG_HOME/projects/$(svc_name "$1")/local.env"
   else echo "$PCM_CONTAINERS_HOME/$(svc_name "$1")/local.env"

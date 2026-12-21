@@ -116,7 +116,7 @@ file_of() {
   fi
 }
 
-# True when a file's machine has lost its definition: its file is gone or moved (the
+# True when a file's machine has lost its resource: its file is gone or moved (the
 # directory's project is another now), or no longer defines it
 # Usage: mach_orphan <project>/<name>
 mach_orphan() {
@@ -294,7 +294,7 @@ mach_flat() {
 }
 
 # Where a machine came from, for list and ps: source/<alias>, local, or its file's path.
-# Nothing for a machine run from an image, or a catalog machine whose definition is gone.
+# Nothing for a machine run from an image, or a catalog machine whose resource is gone.
 # Usage: mach_from <name> [id]
 mach_from() {
   local name="$1" id="${2-}"

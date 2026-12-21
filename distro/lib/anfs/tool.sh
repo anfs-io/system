@@ -85,7 +85,7 @@ anfs_tool_file_settings() {
 
 # Every list's headers are words of one vocabulary (core's AGENTS.md, "Lists and --json"): the
 # file columns.yml, shipped by core/anfs in ~/.config/anfs/, lists them; adding a word is a change
-# to it. Its kinds: are the definitions' (the first column of their lists, holding source/name),
+# to it. Its kinds: are the resources' (the first column of their lists, holding source/name),
 # its rows: what another list's row is, its columns: every other header. packages/anfs/tests/
 # registry.bats holds core's tools to it, and anfs tool check any package's (its columns row).
 
@@ -588,13 +588,13 @@ _tc_static() {
     inside && /^}/ { inside = 0 }
     n >= 9 { exit }' "${blind[@]}" 2>/dev/null | sed -E "s|=$pkg/home/|=|" | tr '\n' ' ')
   # a tool that records who asked takes --by: the dynamic half checks the commands. Recording is
-  # using claims (record.sh's by: functions, its claim word check, definition.sh's install record,
+  # using claims (record.sh's by: functions, its claim word check, resource.sh's install record,
   # or a --by of its own), not sourcing record.sh: a tool may take only its run lock or atomic
   # writes (cim's per-site lock)
   _TC_RECORDS=false
   local -a own=()
   for f in "${blind[@]}"; do
-    case "$f" in */lib/anfs/record.sh|*/lib/anfs/definition.sh) ;; *) own+=("$f") ;; esac
+    case "$f" in */lib/anfs/record.sh|*/lib/anfs/resource.sh) ;; *) own+=("$f") ;; esac
   done
   [[ ${#own[@]} -eq 0 ]] || ! grep -hvE '^[[:space:]]*#' "${own[@]}" 2>/dev/null |
     grep -qE -- '(^|[^A-Za-z0-9_])(_?anfs_(record_(by|claim|unclaim|set_by|unclaimed|word)|def_(claim|rec_put|rec_unclaim))([^A-Za-z0-9_(]|$)|CLI_OPT\[by\]|--by[[:space:]]+[A-Z]+:)' ||

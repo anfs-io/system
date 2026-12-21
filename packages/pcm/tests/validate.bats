@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Validation rules that need neither podman nor varlock: definitions here use no variables.
+# Validation rules that need neither podman nor varlock: resources here use no variables.
 # Run: bats packages/pcm/tests/
 
 load helper
@@ -15,7 +15,7 @@ validate() {
   run validate_services "$@"
 }
 
-@test "a plain definition is valid" {
+@test "a plain resource is valid" {
   define "$T/src/a/containers" plain
   validate a/plain
   [ "$status" -eq 0 ]

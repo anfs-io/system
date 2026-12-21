@@ -16,7 +16,7 @@ topic_services() {
 A <service> is `name` or `source/name`. A plain name resolves to the
 highest-priority source that defines it: local ($PCM_CONTAINERS_HOME), then
 the anfs sources in order. Only one service of a name runs at a time;
-`source/name` picks which definition. A name in x-pcm.depends_on resolves
+`source/name` picks which resource. A name in x-pcm.depends_on resolves
 in the service's own source or a lower-priority one (local's: anywhere).
 
 Sources:
@@ -26,7 +26,7 @@ Sources:
   anfs   ~/.local/share/anfs/sources/<source>/containers/<name>/compose.yml
          (every anfs source with a containers/ directory: anfs src list)
 
-Runtime: every service runs as compose project <name> (a definition's
+Runtime: every service runs as compose project <name> (a resource's
 top-level name: is ignored) and its containers carry the labels io.pcm.id
 (source/name), io.pcm.name and io.pcm.source; ps, list, show and remove find
 them by those.
@@ -47,7 +47,7 @@ topic_projects() {
 Any Compose file is a pcm project: compose.yaml, compose.yml,
 docker-compose.yaml or docker-compose.yml in the current directory or the
 nearest parent (short of $HOME), or the one -f FILE names before the command
-(PCM_FILE). A pcm definition's own directory (container.yml, or in the
+(PCM_FILE). A pcm resource's own directory (container.yml, or in the
 catalog) is not a project. pcm init writes a starter.
 
   name: myapp                     # optional: else the directory's name
@@ -131,7 +131,7 @@ keeps its data and its credentials.
 
 The hooks are executable files beside the dependency's compose.yml, `bind`
 and `unbind` (service binding, as Cloud Foundry and Kubernetes say it).
-Until pcm 0.11 they were `provision` and `deprovision`: a definition that
+Until pcm 0.11 they were `provision` and `deprovision`: a resource that
 still has one fails validate, naming the new file.
 
 Binding a consumer outside pcm (an app run on the host):
@@ -176,7 +176,7 @@ port:
       healthcheck: /healthz  # default /up
       hosts: ${APP_HOSTS}    # default <name>.$PCM_INGRESS_DOMAIN (localhost)
 
-It is routed by the active proxy: the definition with `x-pcm.provides:
+It is routed by the active proxy: the resource with `x-pcm.provides:
 proxy`, or the one PCM_PROXY names when several do. The service implicitly
 depends on it, so `pcm up` starts the proxy first. The proxy's `labels` hook
 gets the ingress as key=value args and prints the labels pcm sets on the
@@ -205,7 +205,7 @@ run` from the service directory, so values resolve as environment > .env >
 
 Put this machine's overrides in $PCM_CONTAINERS_HOME/<name>/local.env
 (KEY=VALUE lines), not next to the schema in a clone: they apply to whichever
-source's definition of <name> runs. They are exported before varlock runs,
+source's resource of <name> runs. They are exported before varlock runs,
 below anything already in the environment. What pcm records for a service
 (the tunnel token, postgres's role passwords) is
 $PCM_STATE_HOME/containers/<name>/state.env, read below local.env.

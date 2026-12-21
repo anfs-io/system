@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# image-transfer.sh and image-export.sh: an export's manifest, import (checksums, the definition
+# image-transfer.sh and image-export.sh: an export's manifest, import (checksums, the resource
 # key, stale and refused, the key), and push/pull over the ssh transport to a fake far host: a
 # second HOME on this one, reached by a fake ssh that runs the command there (rsync is the real
 # one, through it). The disks are tiny qcow2s (the real qemu-img when installed, else the stub's
@@ -14,7 +14,7 @@ setup() {
   if [[ -n "$q" ]]; then
     mkdir -p "$T/real"; ln -s "$q" "$T/real/qemu-img"; export PATH="$T/real:$PATH"
   fi
-  # the definitions, in a source both hosts have
+  # the resources, in a source both hosts have
   add_source s
   image "$T/srcs/s/images/deb" "$(printf 'distro: debian\narch: [arm64]\niso: {arm64: t-arm64}')"
   image "$T/srcs/s/images/app" "from: deb"
@@ -25,7 +25,7 @@ setup() {
   far_home
 }
 
-# build <name>: what `image build` leaves, under the key the definition has: a tiny disk, its UEFI
+# build <name>: what `image build` leaves, under the key the resource has: a tiny disk, its UEFI
 # vars, meta.yml, the root's key
 build() {
   local name="$1" key d parent=""
@@ -61,7 +61,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   [ -f "$f" ] && [ -f "$m" ] && [ -f "${f%.qcow2}-efivars.fd" ]
   [ "$(yq -r .format "$m")" = pmm-export-v1 ]
   [ "$(yq -r .key "$m")" = "$(build_key s/app arm64)" ]
-  [ "$(yq -r .definition_key "$m")" = "$(def_key s/app arm64)" ]
+  [ "$(yq -r .resource_key "$m")" = "$(def_key s/app arm64)" ]
   [ "$(yq -r .sha256 "$m")" = "$(_sha256 < "$f")" ]
   [ "$(yq -r .efivars.sha256 "$m")" = "$(_sha256 < "${f%.qcow2}-efivars.fd")" ]
   [ "$(yq -r .ssh_key.name "$m")" = deb ]
@@ -70,9 +70,9 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   # asked again: the same export is used
   run cli_call "image export" app
   echo "$output"; [[ "$output" == *"exported already"* ]]
-  # the definition key needs no build: a child's is its parent's definition's, not its build's
+  # the resource key needs no build: a child's is its parent's resource's, not its build's
   rm -rf "$PMM_DATA_HOME/images/deb"
-  [ "$(def_key s/app arm64)" = "$(yq -r .definition_key "$m")" ]
+  [ "$(def_key s/app arm64)" = "$(yq -r .resource_key "$m")" ]
 }
 
 @test "import: a round trip makes the build current with no parent built; the same again is a no-op" {
@@ -86,7 +86,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   [ -f "$FAR_HOME/.local/share/pmm/images/app/arm64/$key.qcow2" ]
   [ -f "$FAR_HOME/.local/share/pmm/images/app/arm64/$key-efivars.fd" ]
   [ "$(cat "$FAR_HOME/.local/share/pmm/keys/deb/id_ed25519")" = private ]
-  [ "$(yq -r .imported.definition_key "$FAR_HOME/.local/share/pmm/images/app/arm64/meta.yml")" = "$(def_key s/app arm64)" ]
+  [ "$(yq -r .imported.resource_key "$FAR_HOME/.local/share/pmm/images/app/arm64/meta.yml")" = "$(def_key s/app arm64)" ]
   [ -f "$T/app-arm64-$key.qcow2" ]   # copied, not moved
   # current there: list says built, and build does nothing (deb is not built there)
   run far --json image show app
@@ -100,7 +100,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   [[ "$output" == *'"imported":false'* ]]
 }
 
-@test "import: a changed definition is refused, -f imports it stale; a bad checksum is refused" {
+@test "import: a changed resource is refused, -f imports it stale; a bad checksum is refused" {
   cli_call "image export" deb >/dev/null
   key=$(build_key s/deb arm64)
   cp "$PMM_DATA_HOME/exports/deb-arm64-$key"* "$T/"
@@ -108,7 +108,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   run far image import -n "$f"
   [ "$status" -eq 0 ]
   [ ! -d "$FAR_HOME/.local/share/pmm/images/deb" ]   # -n changes nothing
-  # the far host's definition differs (a step it has and the build has not)
+  # the far host's resource differs (a step it has and the build has not)
   mkdir -p "$T/srcs/s/images/deb/provision"; echo 'echo x' > "$T/srcs/s/images/deb/provision/50-x.sh"
   run far image import "$f"
   [ "$status" -eq 65 ]
@@ -147,7 +147,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   echo "$output"
   [ "$status" -eq 0 ]
   [ -f "$FAR_HOME/.local/share/pmm/images/app/arm64/$key.qcow2" ]
-  [ "$(yq -r .imported.definition_key "$FAR_HOME/.local/share/pmm/images/app/arm64/meta.yml")" = "$(def_key s/app arm64)" ]
+  [ "$(yq -r .imported.resource_key "$FAR_HOME/.local/share/pmm/images/app/arm64/meta.yml")" = "$(def_key s/app arm64)" ]
   # the inbox is emptied by the import (--move)
   [ -z "$(ls "$FAR_HOME/.cache/pmm/inbox")" ]
   run "$PMM" --json image push app far

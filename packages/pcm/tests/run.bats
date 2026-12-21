@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# pcm run (units/pcm/01-run): a one-off container from a service's definition, through compose
+# pcm run (units/pcm/01-run): a one-off container from a container resource, through compose
 # run with the one-off's override; what it starts first; the one-off label the other commands
 # filter on; remove deleting one-offs; and pcm show's mounts format (podman 6). podman is a stub
 # that records its calls; the compose runner is a script that records its arguments.

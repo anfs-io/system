@@ -11,7 +11,7 @@ setup() {
   unset PCM_PROXY
 }
 
-# A proxy definition <name> in source a whose labels hook echoes its args back as test.<arg>
+# A proxy resource <name> in source a whose labels hook echoes its args back as test.<arg>
 define_proxy() {
   define "$T/src/a/containers" "$1" 'services:
   proxy:
@@ -21,7 +21,7 @@ x-pcm:
   hook "$1" labels 'for a in "$@"; do echo "test.$a"; done'
 }
 
-# An executable hook <name> in source a's definition <svc>, running the given script
+# An executable hook <name> in source a's resource <svc>, running the given script
 hook() {
   printf '#!/usr/bin/env bash\n%s\n' "$3" > "$T/src/a/containers/$1/$2"
   chmod +x "$T/src/a/containers/$1/$2"

@@ -6,7 +6,7 @@
 # core/anfs`, links it back).
 #
 # The shape of a space.yml's repos, highest priority first: sources: {<alias>: {url: <git url or
-# path>}}; active: false is a source cloned and updated like the rest whose definitions only its
+# path>}}; active: false is a source cloned and updated like the rest whose resources only its
 # full name reaches (<alias>/<name>), and whose package layers are never installed by a bare name.
 # Each source may hold packages/ (ppm), containers/ (pcm), machines/ (pmm), skills/ (psm),
 # spaces/ (wsm) and stacks/ (anfs).

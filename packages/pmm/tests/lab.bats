@@ -170,7 +170,7 @@ kvm_param() { mkdir -p "$PMM_SYS_MODULE/$1/parameters"; echo "$2" > "$PMM_SYS_MO
   [ "$(cat "$D/node/disk-osd.qcow2")" = data ]
   grep -q -- "serial=osd .*serial=tank" "$PMM_CALLS"
   cli_call down node >/dev/null
-  # a disk added to the definition is made at the next up; one taken out is not attached, and said
+  # a disk added to the resource is made at the next up; one taken out is not attached, and said
   machine "$PMM_MACHINES_HOME/node" "$(printf 'image: deb\ndisks:\n  - {name: osd, size: 20G}\n  - {name: wal, size: 2G}')"
   : > "$PMM_CALLS"
   run cli_call up node

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# x-pcm.overrides: a definition's own compose files, picked by its env, merged after compose.yml
+# x-pcm.overrides: a resource's own compose files, picked by its env, merged after compose.yml
 # (telemetry's grafana-socket.${GRAFANA_SOCKET}.yml). podman is stubbed (helper.bash), so
 # nothing runs; the variables come from the environment (env_value's first place), except in
 # the varlock test.
@@ -13,7 +13,7 @@ setup() {
   unset SOCK
 }
 
-# A definition app (compose services web, db) whose override is pick.${SOCK}.yml
+# A resource app (compose services web, db) whose override is pick.${SOCK}.yml
 define_app() {
   define "$T/src/a/containers" app 'x-pcm:
   overrides:
@@ -48,7 +48,7 @@ flag_files() {
   [ "${lines[1]}" = "$D/pick.true.yml" ]
 }
 
-@test "compose_flags: a definition without overrides is compose.yml and pcm's override, as before" {
+@test "compose_flags: a resource without overrides is compose.yml and pcm's override, as before" {
   define "$T/src/a/containers" plain
   load_sources
   compose_flags a/plain
@@ -113,7 +113,7 @@ flag_files() {
   [[ "$output" == *"sets services.web's image or build"* ]]
 }
 
-@test "validate: a definition with a plain override and no variables is valid" {
+@test "validate: a resource with a plain override and no variables is valid" {
   define "$T/src/a/containers" fixed 'x-pcm:
   overrides: [extra.yml]
 services:

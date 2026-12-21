@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# pmm library: machine definitions across the sources; the list, path and install commands.
+# pmm library: machine resources across the sources; the list, path and install commands.
 # Sourced by ~/.local/bin/pmm; functions only.
 
-# A definition is its id, `source/name`. A machine is its name: its disk, its snapshots, its
-# runtime record. A definition's machine is named for it (mach_instance): the local origin's by
+# A resource is its id, `source/name`. A machine is its name: its disk, its snapshots, its
+# runtime record. A resource's machine is named for it (mach_instance): the local origin's by
 # its directory, a source's `<source>-<name>` (`lgat/solana` is `lgat-solana`), so two sources'
 # `rails` are two machines; a machine.yml's `name:` names it otherwise, and a directory already
 # named `<source>-...` is not prefixed again (`lgat/lgat-solana` stays `lgat-solana`). A name is
-# one machine: when two definitions give the same name, the higher-priority one has it and the
+# one machine: when two resources give the same name, the higher-priority one has it and the
 # other is listed as shadowed and nothing else. A machine `pmm run` made from an image has a
-# name and no definition (settings.sh).
+# name and no resource (settings.sh).
 
-# Finding definitions is anfs's one lookup library (lib/anfs/resolve.sh); these are pmm's names for it. A machine is
+# Finding resources is anfs's one lookup library (lib/anfs/resolve.sh); these are pmm's names for it. A machine is
 # a directory with a machine.yml, in a source's machines/ or in $PMM_MACHINES_HOME (a person's own, on this host), which is first.
 # machines/ also holds images/ (image-sources.sh), which has no machine.yml and so is never taken
 # for a machine. Networks are not in sources (network.sh).
@@ -26,7 +26,7 @@ canon()         { anfs_id "$@"; }
 all_ids()       { anfs_ids; }
 effective_ids() { anfs_effective_ids; }
 
-# The machine a definition makes: its machine.yml's name:, else the local origin's directory name,
+# The machine a resource makes: its machine.yml's name:, else the local origin's directory name,
 # else <source>-<name> (once: a name that starts with it already is kept)
 # Usage: mach_instance <id>
 mach_instance() {
@@ -38,7 +38,7 @@ mach_instance() {
   fi
 }
 
-# Every definition's machine name, and which definition has each name (the first in priority
+# Every resource's machine name, and which resource has each name (the first in priority
 # order: a name is one machine). Filled by load_machines; read through mach_named and mach_owner.
 declare -gA PMM_ID_NAME=() PMM_NAME_ID=()
 mach_names_load() {
@@ -51,14 +51,14 @@ mach_names_load() {
     [[ -n "${PMM_NAME_ID[$n]:-}" ]] || PMM_NAME_ID[$n]="$id"
   done < <(all_ids)
 }
-# The source that defines <id>: its alias for a source's definition; nothing for a local, a
+# The source that defines <id>: its alias for a source's resource; nothing for a local, a
 # project's or a run machine
 mach_source_of() {
   mach_is_run "$1" || mach_is_file "$1" || [[ "${1%%/*}" == "$PMM_LOCAL_SOURCE" || "$1" != */* ]] || echo "${1%%/*}"
 }
-# The machine name of a catalog definition
+# The machine name of a catalog resource
 mach_named() { echo "${PMM_ID_NAME[$1]:-$(mach_instance "$1")}"; }
-# The definition that has the machine name <name>; false for none
+# The resource that has the machine name <name>; false for none
 mach_owner() { [[ -n "${PMM_NAME_ID[$1]:-}" ]] && echo "${PMM_NAME_ID[$1]}"; }
 
 name_ok() { [[ "$1" =~ ^[a-z0-9][a-z0-9_.-]*$ ]]; }
@@ -67,12 +67,12 @@ name_ok() { [[ "$1" =~ ^[a-z0-9][a-z0-9_.-]*$ ]]; }
 mach_name_ok() { name_ok "$1" && [[ "$1" != images && "$1" != networks && "$1" != image-* ]]; }
 PMM_NAME_RULE="lowercase letters, digits, . _ - (not 'images' or 'networks': those are machines/'s own directories; not 'image-...': those are the builds' names)"
 
-# Resolve a machine spec. Sets M_NAME, and M_ID to where its settings are: its definition's id,
+# Resolve a machine spec. Sets M_NAME, and M_ID to where its settings are: its resource's id,
 # `-/<name>` for a machine run from an image (its record has them), `@/<project>/<name>` for a
-# project's (project.sh), or nothing for a machine whose definition is gone (it can still be
+# project's (project.sh), or nothing for a machine whose resource is gone (it can still be
 # stopped, reached and removed). In a project a plain name is the file's machine first, then the
 # catalog's; `<project>/<name>` is a project's machine from anywhere. Dies when there is no such
-# machine, or when the spec names a definition a higher-priority source shadows.
+# machine, or when the spec names a resource a higher-priority source shadows.
 mach_find() {
   local spec="$1" id f
   M_ID="" M_NAME="${spec#*/}"
@@ -81,7 +81,7 @@ mach_find() {
     anfs_debug "$spec: $PMM_PROJECT_FILE's machine ($M_NAME)"
     return 0
   fi
-  # a machine name a definition gives (lgat-solana), then a definition (lgat/solana, or a bare
+  # a machine name a resource gives (lgat-solana), then a resource (lgat/solana, or a bare
   # name: the highest-priority source's)
   if [[ "$spec" != */* ]] && id=$(mach_owner "$spec"); then
     M_ID="$id" M_NAME="$spec"
@@ -113,7 +113,7 @@ mach_find() {
 
 # `pmm list`: MACHINE NAME STATUS IMAGE ADDRESS FROM, by name then priority. MACHINE is
 # source/name and NAME the machine's name (mach_instance: lgat/solana is lgat-solana); a
-# machine run from an image, or one whose definition is gone, has no source and is its plain name;
+# machine run from an image, or one whose resource is gone, has no source and is its plain name;
 # a project's is <project>/<name>. STATUS: running, stopped, defined (not made yet), shadowed (a
 # higher-priority source defines the name), orphan (a project's whose file is gone, moved, or no
 # longer has it), renamed (a project's made under the project's name before pmm 0.5: the
@@ -159,8 +159,8 @@ cmd_list() {
 
 cmd_path() {
   mach_find "$1"
-  ! mach_is_run "$M_ID" || anfs_die_next "pmm show $M_NAME" "$M_NAME has no definition: it was run from an image (show prints its settings)"
-  [[ -n "$M_ID" ]] || die "$M_NAME has no definition any more"
+  ! mach_is_run "$M_ID" || anfs_die_next "pmm show $M_NAME" "$M_NAME has no resource: it was run from an image (show prints its settings)"
+  [[ -n "$M_ID" ]] || die "$M_NAME has no resource any more"
   mach_def_dir "$M_ID"
 }
 

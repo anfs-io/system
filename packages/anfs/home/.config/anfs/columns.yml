@@ -8,7 +8,7 @@
 # WHEN; PATH, not LOCATION). A word is singular, but for a column of several (REPOS, MACHINES);
 # a word of two is joined by _ (STEPS_LEFT).
 
-# A definition's kind, in the singular: the first column of its list, holding source/name. Such a
+# A resource's kind, in the singular: the first column of its list, holding source/name. Such a
 # list has no SOURCE column: the source is in the first.
 kinds:
   - PACKAGE

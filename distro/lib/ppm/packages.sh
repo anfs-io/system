@@ -4,7 +4,7 @@
 # Predates the bash floor (5.2), hence no associative arrays; new code need not avoid them
 
 # Packages layer: every source's package of a name is a layer, installed together (resolve.sh's
-# ANFS_RESOLVE_LAYERS, ppm's alone; every other kind's name is its highest-priority definition)
+# ANFS_RESOLVE_LAYERS, ppm's alone; every other kind's name is its highest-priority resource)
 ANFS_RESOLVE_LAYERS=true
 
 # The semver order outdated is read with (lib/anfs/version.sh): ppm sources it first; a test that

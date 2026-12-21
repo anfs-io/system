@@ -34,7 +34,7 @@
 #
 #
 # Addresses and live links (plan resources/03-skills), shared by psm (the user scope) and wsm (a
-# space's directory), over definition.sh (the definition standard's type-free parts: addresses,
+# space's directory), over resource.sh (the resource standard's type-free parts: addresses,
 # links from sources, the install record), sourced here. Every caller has sourced sources.sh and
 # resolve.sh; link.sh is sourced here when it is not yet.
 #
@@ -320,28 +320,28 @@ anfs_skill_remove_for() {
 # A source's skill (<source>/skills/<name>/SKILL.md) is live: linked as its whole directory, never
 # copied and never through npx, at <base>/.agents/skills/<name> and in each installed harness's
 # declared folder. Every other address is npx's. The addresses, the interception and the links are
-# the definition standard's, type-free (definition.sh, the type skills); what is a skill's alone
+# the resource standard's, type-free (resource.sh, the type skills); what is a skill's alone
 # here is where the links go (the harnesses' folders) and that an outside address is npx's.
 
-declare -F anfs_def_parse >/dev/null || . "${BASH_SOURCE[0]%/*}/definition.sh"
-anfs_def_type skills SKILL.md psm skill
+declare -F anfs_res_parse >/dev/null || . "${BASH_SOURCE[0]%/*}/resource.sh"
+anfs_res_type skills SKILL.md psm skill
 
 _anfs_skill_link_lib() {
   declare -F anfs_link_one >/dev/null || . "$ANFS_LIB_DIR/link.sh"
 }
 
-# definition.sh's parse, as ANFS_SKILL_*: an outside address is npx's
+# resource.sh's parse, as ANFS_SKILL_*: an outside address is npx's
 anfs_skill_parse() {
   local rc=0
-  anfs_def_parse skills "$1" || rc=$?
-  ANFS_SKILL_HOW="$ANFS_DEF_HOW" ANFS_SKILL_NAME="$ANFS_DEF_NAME" ANFS_SKILL_ADDR="$ANFS_DEF_ADDR"
-  ANFS_SKILL_SRC="$ANFS_DEF_SRC" ANFS_SKILL_DIR="$ANFS_DEF_DIR" ANFS_SKILL_REPO="$ANFS_DEF_REPO"
-  ANFS_SKILL_SHADOWED="$ANFS_DEF_SHADOWED" ANFS_SKILL_ERR="$ANFS_DEF_ERR"
+  anfs_res_parse skills "$1" || rc=$?
+  ANFS_SKILL_HOW="$ANFS_RES_HOW" ANFS_SKILL_NAME="$ANFS_RES_NAME" ANFS_SKILL_ADDR="$ANFS_RES_ADDR"
+  ANFS_SKILL_SRC="$ANFS_RES_SRC" ANFS_SKILL_DIR="$ANFS_RES_DIR" ANFS_SKILL_REPO="$ANFS_RES_REPO"
+  ANFS_SKILL_SHADOWED="$ANFS_RES_SHADOWED" ANFS_SKILL_ERR="$ANFS_RES_ERR"
   [[ "$ANFS_SKILL_HOW" != address ]] || ANFS_SKILL_HOW=npx
   return $rc
 }
 
-anfs_skill_source_skills() { anfs_def_list skills "$@"; }
+anfs_skill_source_skills() { anfs_res_list skills "$@"; }
 
 # A package's meta.skills.<scope> (one path or a list), one per line
 _anfs_skill_package_folders() {
@@ -403,8 +403,8 @@ anfs_skill_link() {
   ANFS_SKILL_MADE=() ANFS_SKILL_BLOCKED=()
   [[ -n "$name" && "$name" != */* && "$name" != . && "$name" != .. && -d "$dir" ]] || return 1
   anfs_skill_places "$base" "$scope"
-  anfs_def_link "$name" "$dir" "${ANFS_SKILL_PLACES[@]}" || rc=$?
-  ANFS_SKILL_MADE=(${ANFS_DEF_MADE[@]+"${ANFS_DEF_MADE[@]}"}) ANFS_SKILL_BLOCKED=(${ANFS_DEF_BLOCKED[@]+"${ANFS_DEF_BLOCKED[@]}"})
+  anfs_res_link "$name" "$dir" "${ANFS_SKILL_PLACES[@]}" || rc=$?
+  ANFS_SKILL_MADE=(${ANFS_RES_MADE[@]+"${ANFS_RES_MADE[@]}"}) ANFS_SKILL_BLOCKED=(${ANFS_RES_BLOCKED[@]+"${ANFS_RES_BLOCKED[@]}"})
   return $rc
 }
 
@@ -412,7 +412,7 @@ anfs_skill_link_state() {
   local base="$1" scope="$2" name="$3" dir="$4"
   [[ -d "$dir" ]] || { echo "missing src"; return 0; }
   anfs_skill_places "$base" "$scope"
-  anfs_def_link_state "$name" "$dir" "${ANFS_SKILL_PLACES[@]}"
+  anfs_res_link_state "$name" "$dir" "${ANFS_SKILL_PLACES[@]}"
 }
 
 ANFS_SKILL_GONE=()
@@ -421,7 +421,7 @@ anfs_skill_unlink_dir() {
   ANFS_SKILL_GONE=()
   [[ -n "$name" && "$name" != */* && "$name" != . && "$name" != .. ]] || return 1
   anfs_skill_places "$base" "$scope"
-  anfs_def_unlink skills "$name" "$dir" "${ANFS_SKILL_PLACES[@]}" ${ANFS_SKILL_EXTRA_PLACES[@]+"${ANFS_SKILL_EXTRA_PLACES[@]}"}
-  ANFS_SKILL_GONE=(${ANFS_DEF_GONE[@]+"${ANFS_DEF_GONE[@]}"})
+  anfs_res_unlink skills "$name" "$dir" "${ANFS_SKILL_PLACES[@]}" ${ANFS_SKILL_EXTRA_PLACES[@]+"${ANFS_SKILL_EXTRA_PLACES[@]}"}
+  ANFS_SKILL_GONE=(${ANFS_RES_GONE[@]+"${ANFS_RES_GONE[@]}"})
   return 0
 }

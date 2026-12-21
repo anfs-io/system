@@ -1386,7 +1386,7 @@ _cli_prompt_read() {
 # package.yml three directories above the script (<package>/home/.local/bin/<tool>). That file is
 # what the push hook bumps, so there is no second number to keep in step. The installed anfs's own
 # commands (<prefix>/bin beside <prefix>/lib/anfs: core's distro/) are the release's: the VERSION
-# file the formula writes into the library (lib/anfs/VERSION), else, in a checkout of core, its release definition's
+# file the formula writes into the library (lib/anfs/VERSION), else, in a checkout of core, its release resource's
 # (releases/anfs/release.yml, which the push hook raises on every push).
 cli_package_version() {
   local path="${BASH_SOURCE[-1]}" dir line

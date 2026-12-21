@@ -482,6 +482,6 @@ machines: debian-13
 YML
   run wsm install acme/ops
   [ "$status" -eq 1 ]
-  [[ "$output" == *"containers: an entry is a name or source/name (a reference: the definition is pcm's)"* ]]
+  [[ "$output" == *"containers: an entry is a name or source/name (a reference: the resource is pcm's)"* ]]
   [[ "$output" == *"containers: and machines: are lists of names"* ]]
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pcm library: the run command, a one-off container from a service's definition
+# pcm library: the run command, a one-off container from a service's resource
 # Sourced by ~/.local/bin/pcm; defines functions only.
 #
 # `pcm run <service> [-s NAME] [-u USER] [--keep] [--] [cmd...]` is `podman compose run` with what
@@ -10,7 +10,7 @@
 # containers leave one-offs out (label!=io.pcm.oneoff); ps shows them, show names the kept ones,
 # remove and implode delete them. A stock image has no `pcm run`: `podman run --rm <image>`.
 #
-# What it starts first is what the definition says it requires, as up starts it: x-pcm.depends_on
+# What it starts first is what the resource says it requires, as up starts it: x-pcm.depends_on
 # (started, waited for, bound) but not the implicit proxy and edges of an ingress service (a
 # one-off gets no route), and the compose service's own depends_on, started through the service's
 # ordinary override when not running. The one-off itself runs --no-deps.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# What a definition may ask for beyond the default isolation, and what pcm generates for it:
+# What a resource may ask for beyond the default isolation, and what pcm generates for it:
 # x-pcm.privileges (declared, with reasons), x-pcm.mounts (generated mount sets) and the image a
 # snapshot pins. podman is stubbed (helper.bash), so nothing runs.
 # Run: bats packages/pcm/tests/

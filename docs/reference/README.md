@@ -11,7 +11,7 @@ copies nothing. A tool's built-in help is the other reference: `<tool> help`, `<
 | `anfs` | [packages/anfs](../../packages/anfs/README.md) | the `anfs` command (sources, stacks, events, reports, the toolkit API) and the libraries every tool shares |
 | `ppm` | [packages/ppm](../../packages/ppm/README.md) | the package manager: install and link packages from the sources |
 | `pcm` | [packages/pcm](../../packages/pcm/README.md) | the container manager: podman compose services with their settings and dependencies |
-| `pmm` | `pmm help`, and its topics: `machines`, `projects`, `definition`, `networks`, `images`, `provisioners`, `builds`, `user-data` | the machine manager: VMs built from images, run on qemu or tart |
+| `pmm` | `pmm help`, and its topics: `machines`, `projects`, `resource`, `networks`, `images`, `provisioners`, `builds`, `user-data` | the machine manager: VMs built from images, run on qemu or tart |
 | `psm` | [packages/psm/AGENTS.md](../../packages/psm/AGENTS.md), `psm help` | agent skills at the user scope: source skills linked live, the rest through npx |
 | `wsm` | [packages/wsm](../../packages/wsm/README.md) | the work space manager: spaces from sources, linked into `~/spaces` |
 | `dsm` | [packages/dsm](../../packages/dsm/README.md), [FORMAT.md](../../packages/dsm/FORMAT.md) | the document store manager: a space's docs store, its items, documents, questions and register; their pages in the dashboard |

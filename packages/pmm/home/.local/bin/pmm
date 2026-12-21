@@ -41,7 +41,7 @@ anfs_gitsrc_env
 : "${PMM_SSH_TIMEOUT:=600}"
 : "${PMM_INSTALL:=up}"
 : "${PMM_MACOS_LIMIT:=2}"
-# Images: local definitions, and how long a build waits for the installer and then for ssh
+# Images: local resources, and how long a build waits for the installer and then for ssh
 # ~/.config/pmm/images (a kind of its own, as in a source); ~/.config/pmm/machines/images before
 # 0.15, still read for one release when it holds an image and the new one is not there
 if [[ -z "${PMM_IMAGES_HOME:-}" ]]; then
@@ -74,7 +74,7 @@ if [[ -z "${PMM_NET_BACKEND:-}" ]]; then
 fi
 export PMM_CONFIG_HOME PMM_DATA_HOME PMM_STATE_HOME PMM_CACHE_HOME PMM_MACHINES_HOME PMM_NETWORKS_FILE PMM_IMAGES_HOME
 
-# The implicit, highest-priority source: a person's own definitions on this host, machines in
+# The implicit, highest-priority source: a person's own resources on this host, machines in
 # $PMM_MACHINES_HOME and images in $PMM_IMAGES_HOME. `pmm image new` is the one command that
 # writes there.
 PMM_LOCAL_SOURCE=local

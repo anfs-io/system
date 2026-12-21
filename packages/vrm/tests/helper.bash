@@ -2,7 +2,7 @@
 #
 # rsm's helper first (which loads dsm's): a temp HOME with every XDG directory in it, this
 # checkout's anfs, dsm and rsm, the stubs of anfs and wsm (they print what the test registered),
-# the sources mine (the test's) and core (this checkout: its reports/ definitions). Then vrm,
+# the sources mine (the test's) and core (this checkout: its reports/ resources). Then vrm,
 # linked as ppm links it, and a release of three parts, each a repo with a bare remote in the
 # test's temp directory: nothing here reaches a real remote.
 #
@@ -66,7 +66,7 @@ acme_release() {
   code_repo acme events
   code_repo acme runtime
   [[ -z "${TAP_URL:-}" ]] || acme_tap
-  # core: the source mine, a part (acme/core) holding the release definition
+  # core: the source mine, a part (acme/core) holding the release resource
   git init -q -b main "$HOME/mine"
   commit_at mine -7200 "start" \
     releases/acme/release.yml "# acme's release\nversion: 0.2.0-dev.1\nparts:\n  - {name: events, repo: acme/events}\n  - {name: runtime, repo: acme/runtime, publishes: {sums: \"$sums\"}}\n  - {name: core, repo: acme/core, pins: [packages/acmed/pins.yml]$formula}\nnotes: {report: release-notes, publish: docs/releases/}\n${1:-}" \

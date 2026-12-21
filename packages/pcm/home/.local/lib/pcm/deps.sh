@@ -44,7 +44,7 @@ dep_settings() {
   yq eval ".[\"x-pcm\"].depends_on | select(tag == \"!!map\") | .[\"$2\"] | select(tag == \"!!map\") | to_entries | .[] | .key + \"=\" + (.value | tostring)" "$(compose_file "$1")"
 }
 
-# Hooks a definition may ship for the services that depend on it, each an executable file in
+# Hooks a resource may ship for the services that depend on it, each an executable file in
 # its directory, run from there under varlock with the dependency's resolved env:
 #   bind    on `up` of a dependent, once the dependency is healthy; prints KEY=VALUE
 #   unbind  on `remove` of a dependent, after it is down; undoes what bind created (not on
@@ -52,7 +52,7 @@ dep_settings() {
 # Both get the dependent's settings for it (x-pcm.depends_on map form) as key=value args, and
 # PCM_SERVICE, PCM_PROJECT (the dependency) and PCM_DEPENDENT (the service) in the environment.
 # A proxy's hooks get the service's ingress as their settings instead (ingress.sh). `pcm bind`
-# and `pcm unbind` run them for a consumer that is not a pcm definition (bind.sh).
+# and `pcm unbind` run them for a consumer that is not a pcm resource (bind.sh).
 
 has_hook() {
   [[ -x "$(svc_dir "$2")/$1" ]]
@@ -152,7 +152,7 @@ start_deps() {
 
     local verb=running
     if [[ -n "$(project_containers "$dep")" ]]; then
-      check_not_running_elsewhere "$dep" || { _pcm_dep_failed "$dep" "another definition runs"; return 1; }
+      check_not_running_elsewhere "$dep" || { _pcm_dep_failed "$dep" "another resource runs"; return 1; }
     else
       edges_publish "$dep" || { _pcm_dep_failed "$dep" "its edge"; return 1; }
       start_deps "$dep" "$chain $service" || return 1

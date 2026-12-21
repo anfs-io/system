@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # core/anfs's pre-push piece (lib/anfs/git-hooks/run runs it; core AGENTS.md, "Git hooks"): the
-# patch bump of every definition a push changes, for a repo that asks for it with git config
+# patch bump of every resource a push changes, for a repo that asks for it with git config
 # anfs.bump patch (unset or off: nothing; a repo a release names as a part has its versions from
 # vrm's piece instead, so leave this off there).
 #
 # For each branch pushed, the range is the remote's ref to the pushed commit (a new branch: from
-# where it meets the remote's default branch). A definition with a file changed in it whose
+# where it meets the remote's default branch). A resource with a file changed in it whose
 # version is still the remote's, and N.N.N, gets its patch level raised (lib/anfs/meta.sh). One new
 # in the range, raised already, or of another form is left alone. The bumps are one commit on
-# HEAD, "versions: <definition> <version>, ...", and the push is refused with "bumped: push
+# HEAD, "versions: <resource> <version>, ...", and the push is refused with "bumped: push
 # again": the same command then pushes them too. Only a push of HEAD can be bumped; another branch
 # that needs it is refused, to be pushed from where it is checked out; a manifest with changes of
 # its own is refused (commit or stash it). git push --no-verify skips it.

@@ -69,7 +69,7 @@ add_source() {
   echo "$T/src/$1  $1" >> "$ANFS_USER_LIST"
 }
 
-# A definition: define <dir> <name> [compose.yml content]
+# A resource: define <dir> <name> [compose.yml content]
 define() {
   local dir="$1/$2"
   mkdir -p "$dir"

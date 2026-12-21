@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pmm library: checking machine definitions; the validate command. Sourced by ~/.local/bin/pmm;
+# pmm library: checking machine resources; the validate command. Sourced by ~/.local/bin/pmm;
 # functions only. (Images: image-validate.sh, which counts with _v_err and _v_warn too.)
 
 V_ERRORS=0 V_WARNINGS=0
@@ -7,7 +7,7 @@ V_ERRORS=0 V_WARNINGS=0
 _v_err()  { echo "  error    $*"; V_ERRORS=$((V_ERRORS + 1)); }
 _v_warn() { echo "  warning  $*"; V_WARNINGS=$((V_WARNINGS + 1)); }
 
-# Check one machine definition, printing its problems; adds to V_ERRORS / V_WARNINGS. A source's
+# Check one machine resource, printing its problems; adds to V_ERRORS / V_WARNINGS. A source's
 # machine.yml and an entry of a project's pmm.yml are checked alike: they are read alike (mach_q).
 validate_machine() {
   local id="$1" yml k v image size path line what=machine.yml base
@@ -149,7 +149,7 @@ validate_disks() {
   return 0
 }
 
-# name: a catalog definition's machine name (sources.sh, mach_instance), one no other has
+# name: a catalog resource's machine name (sources.sh, mach_instance), one no other has
 validate_name() {
   local id="$1" t n owner
   t=$(mach_q "$id" '.name | tag' 2>/dev/null)
@@ -161,7 +161,7 @@ validate_name() {
   n=$(mach_named "$id")
   mach_name_ok "$n" || { _v_err "name: '$n': $PMM_NAME_RULE"; return 0; }
   owner=$(mach_owner "$n") || owner="$id"
-  [[ "$owner" == "$id" ]] || _v_warn "the machine $n is $owner's: this definition is shadowed"
+  [[ "$owner" == "$id" ]] || _v_warn "the machine $n is $owner's: this resource is shadowed"
   return 0
 }
 
@@ -195,7 +195,7 @@ validate_quiet() {
   return 1
 }
 
-# `pmm validate [machine...]`: with none named, every definition and network; in a project, its
+# `pmm validate [machine...]`: with none named, every resource and network; in a project, its
 # file and the file's machines
 cmd_validate() {
   local spec id total_e=0 total_w=0 out counts

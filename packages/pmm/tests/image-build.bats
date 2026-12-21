@@ -192,7 +192,7 @@ STUB
   [[ "$output" == *"Building local/c"* ]]
 }
 
-@test "a build that is there is never built again: an earlier build the definition is back at is taken as it is" {
+@test "a build that is there is never built again: an earlier build the resource is back at is taken as it is" {
   cmd_image_build d >/dev/null
   k1=$(meta_get d arm64 .cache_key)
   at=$(meta_get d arm64 .built_at)
@@ -257,7 +257,7 @@ STUB
   key=$(meta_get debian-13 arm64 .cache_key)
   [ "$(meta_get debian-13 arm64 .id)" = user/debian-13 ]
 
-  # a machine made from core's definition is on core's build, by the image's name
+  # a machine made from core's resource is on core's build, by the image's name
   image_build core/debian-13 arm64
   [ "$B_SOURCE/$B_NAME $B_KEY" = "core/debian-13 $pkey" ]
   state_write "$PMM_DATA_HOME/machines/m1/state.yml" "$B_SOURCE/$B_NAME" arm64 "$B_BACKEND" "$B_KEY" "$B_DISK" "$B_USER" "$B_SSHKEY"
@@ -289,7 +289,7 @@ STUB
   [ ! -e "$d/$key.qcow2" ] && [ -f "$d/$pkey.qcow2" ]
 }
 
-@test "prune: the record of a shadowed definition that is gone goes" {
+@test "prune: the record of a shadowed resource that is gone goes" {
   add_source user
   add_source core
   image "$T/srcs/core/images/debian-13" "$(deb_yml)"

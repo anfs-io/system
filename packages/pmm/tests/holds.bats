@@ -51,7 +51,7 @@ setup() {
   [ "$(yq -p json -r 'length' <<< "$output")" = 0 ]
 }
 
-@test "list: a second arch is a second row; a changed definition is stale; tested once test passed" {
+@test "list: a second arch is a second row; a changed resource is stale; tested once test passed" {
   mkdir -p "$PMM_DATA_HOME/images/d/amd64"
   k2=$(build_key local/d amd64)
   : > "$PMM_DATA_HOME/images/d/amd64/$k2.qcow2"
@@ -63,10 +63,10 @@ setup() {
   ANFS_JSON=true run cli_call "image list" d
   [ "$(yq -p json -r '[.[] | .status + ":" + .tested] | join(" ")' <<< "$output")" = "stale:true stale:false" ]
   run cli_call "image show" d
-  [[ "$output" == *$'\n  Stale: the definition changed since (pmm image build d)'* ]]
+  [[ "$output" == *$'\n  Stale: the resource changed since (pmm image build d)'* ]]
 }
 
-@test "list: a build whose definition is gone lists by its plain name" {
+@test "list: a build whose resource is gone lists by its plain name" {
   rm -rf "$PMM_IMAGES_HOME/d"
   load_images
   ANFS_JSON=true run cli_call "image list"

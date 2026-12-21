@@ -528,7 +528,7 @@ cmd_snapshot_remove() {
   echo "Removed snapshot $snap of $name"
 }
 
-# Recreate a stopped machine <name> (its definition <id>) from its snapshot <snap>, or from its
+# Recreate a stopped machine <name> (its resource <id>) from its snapshot <snap>, or from its
 # image's current build when <snap> is empty
 # Usage: snap_reset <name> <id> [snap]
 snap_reset() {
@@ -574,7 +574,7 @@ cmd_reset() {
   mach_find "$1"
   name="$M_NAME" id="$M_ID"
   [[ -z "$snap" ]] || grep -qx "$snap" <<< "$(mach_snapshots "$name")" || anfs_die_next "pmm snapshot list $name" "$name has no snapshot '$snap'"
-  [[ -n "$snap" || -n "$id" ]] || die "$name's definition is gone: it can only be reset to a snapshot"
+  [[ -n "$snap" || -n "$id" ]] || die "$name's resource is gone: it can only be reset to a snapshot"
   confirm "reset replaces the machine's disk" "Reset $name${snap:+ to $snap}?"
   mach_running "$name" && { was=true; mach_stop "$name"; }
   snap_reset "$name" "$id" "$snap"

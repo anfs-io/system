@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # pcm library: the bind and unbind commands, a service's hooks for a consumer that is not a pcm
-# definition (a Rails app run on the host, partitia's `pt services`). Service binding is the term
+# resource (a Rails app run on the host, partitia's `pt services`). Service binding is the term
 # of Cloud Foundry, the Open Service Broker and Kubernetes' Service Binding spec; `provision` is
 # pmm's (configuring inside a guest). Until pcm 0.11 they were `pcm provision`/`deprovision` and
 # the hooks `provision`/`deprovision`: the old names are an error naming the new.
@@ -91,7 +91,7 @@ cmd_unbind() {
 }
 
 # The names before pcm 0.11: `pcm provision`/`deprovision` are an error naming the new command
-# (bin/pcm), and a definition's `provision`/`deprovision` hook files a validate error
+# (bin/pcm), and a resource's `provision`/`deprovision` hook files a validate error
 # (check_old_hooks). No alias: the rename is clean.
 PCM_OLD_HOOKS="provision:bind deprovision:unbind"
 bind_old_form() {
@@ -101,7 +101,7 @@ bind_old_form() {
   done
 }
 
-# validate: a definition that still ships a hook under its old name; it would never run
+# validate: a resource that still ships a hook under its old name; it would never run
 check_old_hooks() {
   local p
   for p in $PCM_OLD_HOOKS; do

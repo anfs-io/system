@@ -6,7 +6,7 @@
 # (a raw disk image such as a Ventoy stick's, or a qcow2). One is named by its path, or by its id
 # in the ISO catalog (lib/anfs/iso.sh), which is downloaded into the shared store when needed.
 #
-# Media in the definition (media:) boot after the machine's disk: an empty disk falls through to
+# Media in the resource (media:) boot after the machine's disk: an empty disk falls through to
 # the installer, and what it installs boots from then on. Media given for one run (`pmm up
 # --media`) boot before it: a rescue system, a reinstall.
 #

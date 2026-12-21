@@ -125,7 +125,7 @@ cmd_show() {
   local name dir winner other containers="" reachable=true
   name=$(svc_name "$id")
   dir=$(svc_dir "$id")
-  # inactive: no bare name reaches its definition, only an inactive source has the name (canon's
+  # inactive: no bare name reaches its resource, only an inactive source has the name (canon's
   # svc_inactive finds it once the host has it)
   local inactive=false
   winner=$(canon "$name") || winner=""
@@ -139,7 +139,7 @@ cmd_show() {
     [[ "$other" != "$id" && "$(svc_name "$other")" == "$name" ]] && others+=("$other")
   done < <(all_ids)
 
-  # The name's state (any definition's containers), which definition they came from when not this
+  # The name's state (any resource's containers), which resource they came from when not this
   # one, and the list's word for this one: its own containers' state, shadowed
   local state from="" _cid _cname _state pid _status word="" mine=""
   state=$(name_state "$name" "$containers")

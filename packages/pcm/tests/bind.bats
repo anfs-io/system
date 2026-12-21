@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # pcm bind / pcm unbind (units/pcm/02-provision): a service's hooks for a consumer that
-# is not a pcm definition. podman is a stub whose `ps` finds the service running when $T/running
+# is not a pcm resource. podman is a stub whose `ps` finds the service running when $T/running
 # exists; the compose runner is a script that records its arguments and creates $T/running on up;
 # varlock is a script that records its arguments and runs the hook with a schema variable set.
 # Run: ANFS_TESTS_PMM_PCM=1 bats packages/pcm/tests/bind.bats
@@ -40,9 +40,9 @@ EOF
   chmod +x "$T/bin/compose" "$T/bin/varlock"
   PATH="$T/bin:$PATH"
   RUNNER=("$T/bin/compose")
-  OTHER_ID=""   # the io.pcm.id a running container reports (another definition's)
+  OTHER_ID=""   # the io.pcm.id a running container reports (another resource's)
 
-  # The definition: one compose service, a schema, and hooks that record what they got
+  # The resource: one compose service, a schema, and hooks that record what they got
   define "$T/src/a/containers" db
   printf '# @type=string\nDB_SCHEMA_VAR=from-schema\n' > "$T/src/a/containers/db/.env.schema"
   hook bind 'echo "bind: working for $PCM_DEPENDENT" >&2
@@ -121,7 +121,7 @@ podman() {
   [[ "$stderr" == *"binding a/db for external failed"* ]]
 }
 
-@test "bind: refused while another definition of the name runs" {
+@test "bind: refused while another resource of the name runs" {
   touch "$RUNNING_FILE"
   OTHER_ID=b/db
   run cli_call bind db </dev/null

@@ -6,7 +6,7 @@
 #   pcm outdated [service...]                       a row per image tag variable (read-only)
 #   pcm upgrade [-n] [-y] [--to TAG] [--from DIR --from-tag TAG] <service>
 #
-# pcm owns the flow; a definition says how its data moves through executable hooks beside its
+# pcm owns the flow; a resource says how its data moves through executable hooks beside its
 # compose.yml, as with bind and unbind (deps.sh):
 #
 #   upgrade <old-tag> <new-tag>        the data migration: run with the service stopped, its
@@ -15,7 +15,7 @@
 #   upgrade_check <old-tag> <new-tag>  optional, read-only: a line per thing upgrade would do
 #                                      (-n prints them); non-zero: it cannot run as things are
 #
-# Both run through hook_run (from the definition's directory, under varlock), with
+# Both run through hook_run (from the resource's directory, under varlock), with
 # PCM_DEPENDENT=pcm-upgrade and PCM_UPGRADE_DATA (the volume dir), PCM_UPGRADE_BACKUP (the run's
 # backup dir; -n: empty), PCM_UPGRADE_SOURCE (--from's dir; empty: the old data is in the volume),
 # PCM_UPGRADE_FROM_IMAGE and PCM_UPGRADE_TO_IMAGE. Without a hook a minor or a patch is the new

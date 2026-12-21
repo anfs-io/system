@@ -7,7 +7,7 @@
 # image, and a copy of its data (${PCM_VOLUMES_HOME}/<name>/), saved by `pcm snapshot create`.
 # `pcm reset <service> <snapshot>` brings it back — the data copied in again, the containers
 # recreated from the snapshot's images — and the service keeps running from that snapshot until a
-# plain `pcm reset <service>`, which recreates it from its definition with fresh data. A dev
+# plain `pcm reset <service>`, which recreates it from its resource with fresh data. A dev
 # database before a risky migration, or a test box with Homebrew already installed, are both the
 # same thing:
 #
@@ -104,7 +104,7 @@ svc_snapshots() {
   return 0
 }
 
-# The snapshot service $1 runs from; empty when it runs from its definition
+# The snapshot service $1 runs from; empty when it runs from its resource
 svc_snapshot_active() {
   local dir
   dir=$(_snapshot_dir "$1")
@@ -192,7 +192,7 @@ cmd_snapshot_remove() {
   grep -qxF -- "$snap" <<< "$(svc_snapshots "$id")" ||
     anfs_fail_next 1 "pcm snapshot list $name" "$id has no snapshot '$snap'"
   [[ "$(svc_snapshot_active "$id")" != "$snap" ]] ||
-    anfs_fail 1 "$id runs from snapshot $snap: pcm reset $name (to its definition) or to another snapshot first"
+    anfs_fail 1 "$id runs from snapshot $snap: pcm reset $name (to its resource) or to another snapshot first"
   anfs_confirm "remove deletes the snapshot" "Delete $id's snapshot $snap?"
   images=$(podman images --filter "label=$PCM_LABEL_SNAPSHOT=$name/$snap" --format '{{.Repository}}:{{.Tag}}' 2>/dev/null) || true
   # shellcheck disable=SC2086 # one image per word
@@ -203,7 +203,7 @@ cmd_snapshot_remove() {
 }
 
 # `pcm reset [-y] <service> [snapshot]`: recreate the service from a snapshot, or (with none)
-# from its definition with fresh data. The data it has now is replaced, so it asks unless -y.
+# from its resource with fresh data. The data it has now is replaced, so it asks unless -y.
 cmd_reset() {
   local id snap="${2:-}"
   id=$(svc_find "${1:-}") || return 1
@@ -213,7 +213,7 @@ cmd_reset() {
   data=$(svc_volumes "$id")
   [[ -z "$snap" || -f "$dir/$snap" ]] ||
     anfs_fail_next 1 "pcm snapshot list $(svc_name "$id")" "$id has no snapshot '$snap'"
-  anfs_confirm "reset replaces $id's data" "Reset $id to ${snap:-its definition, with fresh data}?"
+  anfs_confirm "reset replaces $id's data" "Reset $id to ${snap:-its resource, with fresh data}?"
 
   if [[ -n "$(project_containers "$id" -a)" ]]; then
     compose_flags "$id" || return 1

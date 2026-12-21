@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# vrm: a release definition, its parts' checkouts, the docs store, the clock and the state of a
+# vrm: a release resource, its parts' checkouts, the docs store, the clock and the state of a
 # release under way. Sourced by vrm (~/.local/bin/vrm) after lib/anfs's paths, log, cli, table,
-# files, sources, resolve and definition; functions only, the bash floor.
+# files, sources, resolve and resource; functions only, the bash floor.
 #
-# A release is a source's releases/<name>/release.yml (data only: the definition standard, core
+# A release is a source's releases/<name>/release.yml (data only: the resource standard, core
 # AGENTS.md): its version, its parts in order, its notes, its gate, its steps. A part is a repo,
 # found here by its remote's address (the last two segments of its URL: owner/name), among the
 # sources' checkouts, the docs store's repos and VRM_CHECKOUTS's.
@@ -15,7 +15,7 @@
 
 VR_KIND=releases
 VR_MARKER=release.yml
-anfs_def_type "$VR_KIND" "$VR_MARKER" vrm release
+anfs_res_type "$VR_KIND" "$VR_MARKER" vrm release
 
 # --- The clock --------------------------------------------------------------------------------
 
@@ -30,20 +30,20 @@ _vr_iso() {
   REPLY="${REPLY%?????}${z:0:3}:${z:3:2}"
 }
 
-# --- The definition ---------------------------------------------------------------------------
+# --- The resource ---------------------------------------------------------------------------
 
 # Release <name> (or <source>/<name>) into VR_NAME, VR_SRC, VR_DIR, VR_FILE, VR_JSON (the file as
-# JSON); fails with the reason when no source has it, or it is not a valid definition
+# JSON); fails with the reason when no source has it, or it is not a valid resource
 _vr_def() {
-  anfs_def_parse "$VR_KIND" "$1" || anfs_fail_next 1 "vrm list" "${ANFS_DEF_ERR:-no release '$1'}"
-  [[ "$ANFS_DEF_HOW" == link ]] || anfs_fail_next 1 "vrm list" "$1: a release is a source's (releases/<name>/release.yml), not an address"
-  VR_NAME="$ANFS_DEF_NAME" VR_SRC="$ANFS_DEF_SRC" VR_DIR="$ANFS_DEF_DIR" VR_FILE="$ANFS_DEF_DIR/$VR_MARKER"
-  VR_SHADOWED="$ANFS_DEF_SHADOWED"
+  anfs_res_parse "$VR_KIND" "$1" || anfs_fail_next 1 "vrm list" "${ANFS_RES_ERR:-no release '$1'}"
+  [[ "$ANFS_RES_HOW" == link ]] || anfs_fail_next 1 "vrm list" "$1: a release is a source's (releases/<name>/release.yml), not an address"
+  VR_NAME="$ANFS_RES_NAME" VR_SRC="$ANFS_RES_SRC" VR_DIR="$ANFS_RES_DIR" VR_FILE="$ANFS_RES_DIR/$VR_MARKER"
+  VR_SHADOWED="$ANFS_RES_SHADOWED"
   VR_JSON=$(yq -o=json -I=0 '. // {}' "$VR_FILE" 2>/dev/null) || anfs_fail 1 "$(anfs_display "$VR_FILE"): not YAML"
   _vr_check "$VR_JSON" || anfs_fail 1 "$(anfs_display "$VR_FILE"): $REPLY (vrm help releases)"
 }
 
-# A definition's JSON is valid, else 1 with REPLY why
+# A resource's JSON is valid, else 1 with REPLY why
 _vr_check() {
   REPLY=$(jq -r '
     def str: type == "string" and length > 0;
@@ -90,7 +90,7 @@ _vr_part_index() {
   return 1
 }
 
-# The definition's settings with their defaults, into VR_TAG (the tag's form, {version} in it),
+# The resource's settings with their defaults, into VR_TAG (the tag's form, {version} in it),
 # VR_NOTES_REPORT, VR_NOTES_PUBLISH, VR_NOTES_PART, VR_WAITS
 _vr_settings() {
   local last="${VP_NAME[${#VP_NAME[@]}-1]}"
@@ -153,8 +153,8 @@ _vr_pins_of() { R="${VP_REPO[$2]}" yq -r 'to_entries[] | select(.value.repo == s
 
 # --- The plugin seam (anfs-s1gc3 slice 2) --------------------------------------------------------
 
-# A definition's steps: for <stage> (gate, freeze, act, record): plugins run there, by name. Slice
-# 1 has no plugin contract: a definition that names one stops the stage, rather than leave a step
+# A resource's steps: for <stage> (gate, freeze, act, record): plugins run there, by name. Slice
+# 1 has no plugin contract: a resource that names one stops the stage, rather than leave a step
 # it asked for undone. This is where the contract goes.
 _vr_plugin_seam() {
   local stage="$1" named
@@ -189,7 +189,7 @@ _vr_candidates() {
   done
 }
 
-# Each part's checkout into VP_DIR (its top), and its branch into VP_BRANCH when the definition
+# Each part's checkout into VP_DIR (its top), and its branch into VP_BRANCH when the resource
 # gives none: the remote's HEAD, else main; the same for the tap of a part's formula (VP_FDIR,
 # VP_FBRANCH). A part or tap found nowhere: its directory empty, 1 at the end
 _vr_locate() {
@@ -321,7 +321,7 @@ _vr_step_done() {
   jq -e --arg s "$1" --arg p "$2" --arg t "$3" '(.steps // []) | any(.stage == $s and .part == $p and .step == $t and (.outcome == "ok" or .outcome == "none" or .outcome == "kept"))' <<< "$VST" >/dev/null
 }
 
-# The parts' checkouts and branches from the state into VP_DIR, VP_BRANCH (the definition's parts
+# The parts' checkouts and branches from the state into VP_DIR, VP_BRANCH (the resource's parts
 # loaded first)
 _vr_state_parts() {
   local i

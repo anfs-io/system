@@ -461,7 +461,7 @@ check_privileges() {
 }
 
 # Mount sets pcm generates (x-pcm.mounts), one "set|compose-service|target|readonly" per line;
-# an empty compose-service means every service of the definition. readonly is true unless it says
+# an empty compose-service means every service of the resource. readonly is true unless it says
 # false (not `// true`: yq's // treats an explicit false as missing)
 mount_sets() {
   yq eval '.["x-pcm"].mounts // [] | .[] | (.set // "") + "|" + (.service // "") + "|" + (.target // "") + "|" + ((.readonly == false) | not | tostring)' "$(compose_file "$1")"
@@ -507,7 +507,7 @@ validate_services() {
   [[ $VALIDATE_ERRORS -eq 0 ]]
 }
 
-# Directories in $PCM_CONTAINERS_HOME that are no definition (no compose.yml): local.env for a name
+# Directories in $PCM_CONTAINERS_HOME that are no resource (no compose.yml): local.env for a name
 # no source defines, or nothing pcm reads at all. Warnings only
 check_local_dirs() {
   local d name

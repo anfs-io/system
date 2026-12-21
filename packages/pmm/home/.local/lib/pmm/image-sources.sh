@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# pmm library: image definitions across the sources; the image path and new commands, and what
+# pmm library: image resources across the sources; the image path and new commands, and what
 # `pmm install` does with a source's images. Sourced by ~/.local/bin/pmm; defines functions only.
 
 # An image is its id, `source/name`. The name alone is its identity on disk: the build
 # directories and the ssh key.
 
-# Finding definitions is anfs's one lookup library (lib/anfs/resolve.sh). An image is a directory
+# Finding resources is anfs's one lookup library (lib/anfs/resolve.sh). An image is a directory
 # with an image.yml, in a source's images/ (machines/images/ before 0.15: still read for one
 # release when the source has no images/, with a warning) or in $PMM_IMAGES_HOME, which comes first.
 #
@@ -47,7 +47,7 @@ cmd_image_cd() {
   return 1
 }
 
-# `pmm image new <name> [--from <image>] [--copy <image>] [--source <alias>]`: a new definition,
+# `pmm image new <name> [--from <image>] [--copy <image>] [--source <alias>]`: a new resource,
 # in $PMM_IMAGES_HOME unless --source names a source. --from: a child of that image (image.yml, an
 # empty provision/, a README). --copy: that image's whole directory under the new name, which is
 # how a root image is started (the answer file, the steps and the test are the image's own). It

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # layering.sh: the layering ratchet. Core never calls or names anything in stack, and knows no
 # specific agent (core AGENTS.md, "Layering"). Fails when a tracked non-doc file names a stack
-# definition, a stack tool or a harness, unless <repo>/.layering-allow lists that file and term.
+# resource, a stack tool or a harness, unless <repo>/.layering-allow lists that file and term.
 #
 #   tests/layering.sh [--cached] [--print] [<repo> [<path>...]]
 #
@@ -25,8 +25,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 HARNESSES=(claude claudecode claude-code codex opencode pi herdr firstmate gemini aider goose
   antigravity hermes)
 STACK_TOOLS=(chorus cim ctm vsm ovm opm fnox)
-# Stack definitions whose names are also the software core is built on, or ordinary words: core
-# may run git or ssh, but never depend on stack's definition of them (`stack/git`): not checked
+# Stack resources whose names are also the software core is built on, or ordinary words: core
+# may run git or ssh, but never depend on stack's resource of them (`stack/git`): not checked
 # here, so review those by hand.
 IGNORE=(git bash zsh ssh go ruby rails python rust node tmux mosh nfs ansible tailscale cli op amp
   cursor)

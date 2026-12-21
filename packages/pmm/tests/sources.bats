@@ -7,7 +7,7 @@ setup() {
   fake_build deb
 }
 
-@test "list and path: a source's machine is <source>-<name>; a name is one machine; one without a definition lists" {
+@test "list and path: a source's machine is <source>-<name>; a name is one machine; one without a resource lists" {
   add_source acme
   machine "$T/srcs/acme/machines/web" "image: deb"
   machine "$T/srcs/acme/machines/db" "image: deb"

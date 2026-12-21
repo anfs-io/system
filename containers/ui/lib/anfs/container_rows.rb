@@ -60,7 +60,7 @@ module Anfs
       end
     end
 
-    # The definition that wins the name (pcm marks the others shadowed).
+    # The resource that wins the name (pcm marks the others shadowed).
     def row_for?(row, name)
       row.container.to_s.split("/", 2).last == name && !row.status.to_s.include?("shadowed")
     end

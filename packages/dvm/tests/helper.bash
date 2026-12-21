@@ -19,7 +19,7 @@ _DVM_NATS_CLI=$(ls -d "$_DVM_REAL_HOME"/.local/share/nats/v0*/nats 2>/dev/null |
 dvm_setup() {
   PKG=$(cd -P "$BATS_TEST_DIRNAME/.." && pwd -P)
   LIB="${ANFS_TEST_LIB:-$PKG/../../distro/lib/anfs}"
-  [[ -f "$LIB/bash.sh" && -f "$LIB/definition.sh" ]] || skip "anfs's libraries are not at $LIB"
+  [[ -f "$LIB/bash.sh" && -f "$LIB/resource.sh" ]] || skip "anfs's libraries are not at $LIB"
   LIB=$(cd -P "$LIB" && pwd -P)
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   # nothing of the caller's: its settings, its directories, its colour

@@ -2,7 +2,7 @@ version: 0.51.0-dev.3
 author: rjayroach
 description: "rsm, the report suite manager: a space's reports, from its records and repos"
 categories: [ai]
-# anfs: its libraries (the sources, where report definitions are found); dsm: the stores, their
+# anfs: its libraries (the sources, where report resources are found); dsm: the stores, their
 # spaces' repos and the spaces below, read in process through its library
 depends:
   - anfs

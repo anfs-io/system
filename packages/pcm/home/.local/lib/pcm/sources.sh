@@ -6,7 +6,7 @@
 # Inside pcm a service is its id, `source/name`. The name alone is its runtime identity:
 # compose project, ${PCM_VOLUMES_HOME}/<name>/, the PCM_<NAME>_* env its bind hooks give.
 
-# Finding definitions is anfs's one lookup library (lib/anfs/resolve.sh); these are pcm's names
+# Finding resources is anfs's one lookup library (lib/anfs/resolve.sh); these are pcm's names
 # for it. A service is a directory with a compose.yml, in $PCM_CONTAINERS_HOME (local, first) or a
 # source's containers/.
 # A project's file (project.sh) is the highest origin, outside the catalog: its id is @/<project>.
@@ -17,7 +17,7 @@ svc_src()       { echo "${1%%/*}"; }
 svc_dir()       { if is_project "$1"; then echo "$PCM_PROJECT_DIR"; else anfs_dir "$1"; fi; }
 # Resolve a service spec (name or source/name) to its id: in a project, the project's first
 # (project_canon); else the highest-priority origin that defines it; else, for a service this
-# host already has (svc_exists), its definition in an inactive source (svc_inactive). [min]
+# host already has (svc_exists), its resource in an inactive source (svc_inactive). [min]
 # searches the catalog from that priority index down (dep_canon), active sources only.
 canon() {
   [[ $# -ne 1 ]] || ! project_canon "$1" || return 0
@@ -25,7 +25,7 @@ canon() {
   [[ $# -eq 1 ]] && svc_inactive "$1"
 }
 
-# The definition in an inactive source of a service named <name> that this host has: a bare name
+# The resource in an inactive source of a service named <name> that this host has: a bare name
 # passes over an inactive source (resolve.sh), so a new service is never started from one, but
 # one made before its source went inactive is still found by its name, to list, show, stop or
 # remove. The first such source in priority order; 1 for none.
@@ -48,7 +48,7 @@ effective_ids() { anfs_effective_ids; }
 
 # A dependency of service <id>, as x-pcm.depends_on names it, to its id: the dependency rule
 # (resolve.sh): in the service's own origin or a lower-priority one, bare or source/name. What pcm
-# adds itself (the active proxy, an edge: service_deps) is a host setting, not a definition's
+# adds itself (the active proxy, an edge: service_deps) is a host setting, not a resource's
 # dependency, and resolves as the command line does.
 # Usage: dep=$(dep_canon <id> <spec>)
 dep_canon() {
@@ -83,7 +83,7 @@ svc_find() {
   canon "${1:-}" || anfs_fail_next 1 "pcm list" "service '${1:-}' not found$(anfs_inactive_hint "${1:-}")"
 }
 
-# Where a definition is from, as pmm's FROM says it: local, or source/<alias>
+# Where a resource is from, as pmm's FROM says it: local, or source/<alias>
 svc_from() {
   if is_project "$1"; then tilde "$PCM_PROJECT_FILE"
   elif [[ "$(svc_src "$1")" == "$PCM_LOCAL_SOURCE" ]]; then echo "$PCM_LOCAL_SOURCE"
@@ -104,7 +104,7 @@ svc_volumes() {
 # (project.sh) only its services, <project>/<service>, FROM its file; -a adds the catalog. VERSION is
 # container.yml's (- without one); FROM is local or source/<alias>, as in pmm list; --json also
 # has its description, upstream, license, url, memory. STATUS: running or stopped when that
-# definition's containers exist (from the io.pcm.id label), shadowed when a higher-priority
+# resource's containers exist (from the io.pcm.id label), shadowed when a higher-priority
 # source defines the name, inactive when its source is inactive and no active one defines the
 # name (a bare name does not reach it: pcm up <source>/<name>). A service the host has (its data,
 # its containers) that no source defines is listed too, by its id or its name, undefined. Blank
@@ -140,7 +140,7 @@ cmd_list() {
     fi
   done <<< "$containers"
 
-  # One row per definition, its sort key first (name, then priority index: anfs_sorted); the
+  # One row per resource, its sort key first (name, then priority index: anfs_sorted); the
   # manifest's fields after the status. The columns are the command's (cli_cmd --table): the
   # patterns, the filters and --sort are the standard list flags (lib/anfs/table.sh)
   local i status name word d
@@ -189,7 +189,7 @@ cmd_path() {
 }
 
 # `pcm install <service|source/>...`: validate and start. source/ expands to every service that
-# source defines (shadowed or not: naming the source asks for its definitions). Starting is what
+# source defines (shadowed or not: naming the source asks for its resources). Starting is what
 # installing a container means: there is nothing else to put in place, and up is idempotent.
 cmd_install() {
   local arg id dir src

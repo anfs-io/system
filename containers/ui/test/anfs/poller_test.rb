@@ -77,7 +77,7 @@ class PollerContainersTest < UiTest
 
   def status(id) = @store.rows("containers").find { it.container == id }.status
 
-  test "gives the winning definition's row pcm's status, and runs no command" do
+  test "gives the winning resource's row pcm's status, and runs no command" do
     @poller.apply(container("died", "valkey_valkey_1"))
     assert_equal "stopped", status("stack/valkey")
 

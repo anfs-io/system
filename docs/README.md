@@ -28,7 +28,7 @@ The few ideas that every anfs tool shares. Learn them once and the tools all mak
 
 - [Sources and the catalog](concepts/sources-and-the-catalog.md): where everything anfs
   installs comes from, and how to add your own without forking anyone else's.
-- [Definitions](concepts/definitions.md): how each thing you can install is written down, how
+- [Resources](concepts/resources.md): how each thing you can install is written down, how
   to change one that ships or build on it, and how a change reaches everywhere it is used.
 
 ## Guides

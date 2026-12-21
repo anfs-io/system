@@ -212,7 +212,7 @@ A `src:` entry wrong on its own (an unset variable, a `dest` that leaves the spa
 entry: `invalid`, warned and skipped while the rest installs (`wsm install` exits 1).
 
 **`containers:` and `machines:`** name what the space works with, as a stack's lists do: a name or
-`source/name`, references only (the definition is pcm's or pmm's). wsm checks their form (anything
+`source/name`, references only (the resource is pcm's or pmm's). wsm checks their form (anything
 else makes the space `invalid`) and shows them (`wsm ls <id> --json`: `containers`, `machines`);
 it never starts them: `pcm up` and `pmm up` do.
 

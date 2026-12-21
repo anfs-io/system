@@ -48,7 +48,7 @@ project() {
   printf '%s\n' "${2:-$DEFAULT_PROJECT}" > "$1/${3:-compose.yml}"
 }
 
-@test "found from here upwards, as Compose's files; named for its directory or name:; not at \$HOME, not in a definition" {
+@test "found from here upwards, as Compose's files; named for its directory or name:; not at \$HOME, not in a resource" {
   project "$P"
   cd "$P/src"
   load_sources
@@ -77,7 +77,7 @@ services: {x: {image: a}}" compose.yaml
   cd "$HOME/x"
   load_sources
   [ -z "$PCM_PROJECT" ]
-  # a definition's directory is the catalog's
+  # a resource's directory is the catalog's
   define "$T/src/a/containers" app
   cd "$T/src/a/containers/app"
   load_sources

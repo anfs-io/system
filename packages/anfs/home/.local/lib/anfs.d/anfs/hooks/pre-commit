@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # core/anfs's pre-commit piece (lib/anfs/git-hooks/run runs it; core AGENTS.md, "Git hooks"): the
-# definition standard's manifests, the shell snippets' bands and core's layering rule, each only
+# resource standard's manifests, the shell snippets' bands and core's layering rule, each only
 # where the repo has what it checks, so a repo with none of them is untouched.
 #
-#   manifests   a definition (lib/anfs/meta.sh, ANFS_META_KINDS: packages/<p>/package.yml, ...)
+#   manifests   a resource (lib/anfs/meta.sh, ANFS_META_KINDS: packages/<p>/package.yml, ...)
 #               whose manifest is missing gets one at 0.1.0, one without a version gets 0.1.0;
-#               a commit that would leave a definition without its manifest, or with one that is
+#               a commit that would leave a resource without its manifest, or with one that is
 #               not a YAML map (package.yml: categories a list, description one line; when yq is
 #               there), is refused. git config anfs.manifests off: not checked
 #   bands       a package's shell snippet is in a band, home/.config/<sh|zsh|bash>/<band>/<file>
@@ -101,7 +101,7 @@ check_layering() {
   exit 1
 }
 
-# Every definition directory has its manifest: checked against the index after the bootstrap
+# Every resource directory has its manifest: checked against the index after the bootstrap
 # below staged any that were missing, so what is left is one deleted on its own
 check_manifests() {
   local missing dir manifest yml bad=""
@@ -109,7 +109,7 @@ check_manifests() {
     git cat-file -e ":$dir/$manifest" 2>/dev/null || echo "$dir/$manifest"
   done)
   if [[ -n "$missing" ]]; then
-    echo "meta: every definition needs its manifest; missing:" >&2
+    echo "meta: every resource needs its manifest; missing:" >&2
     printf '  %s\n' $missing >&2
     exit 1
   fi

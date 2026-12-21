@@ -34,7 +34,7 @@
 #     core:      {url: https://github.com/anfs-io/system, ref: v0.50.0}
 #
 # The key is the source's alias, url a git URL or a local path. An inactive source (active: false)
-# is cloned and updated like the rest, but its definitions are reachable only by their full name
+# is cloned and updated like the rest, but its resources are reachable only by their full name
 # (lgat/solana), never by a bare one through priority, so its package layers are never installed
 # on the host either (resolve.sh). A <name>.yml that is not there yet is read from the old <name>.list
 # beside it (one "<git-url-or-path> [alias]" per line, every source active), so a host keeps
@@ -365,7 +365,7 @@ gitsrc_list_file() {
 # `src list`: the sources in priority order, yours first (lib/anfs/table.sh; --json has provides
 # as a list), in these columns: the command that runs it declares them (cli_cmd --table). The
 # terminal's columns are where each stands (they fit 80 columns); the long ones (url, provides,
-# path) are --json, --columns and `src show`'s. ACTIVE is false for a source whose definitions
+# path) are --json, --columns and `src show`'s. ACTIVE is false for a source whose resources
 # only its full name reaches (active: false). BRANCH is the tag a detached source is at (its ref:
 # v0.50.0); ref is the ref its list gives it (--json, --columns; null: none).
 # shellcheck disable=SC2034 # the command's declaration
@@ -465,9 +465,9 @@ gitsrc_show_detail() {
   printf '%s\n' "$out"
 }
 
-# How many definitions of kind <kind> source dir <dir> holds, into REPLY; false when it holds no
+# How many resources of kind <kind> source dir <dir> holds, into REPLY; false when it holds no
 # <kind>/. By the file each holds (what its tool reads): a known kind's marker; spaces at any
-# depth; isos/ the entries of its catalog; any other kind, its folders (one per definition).
+# depth; isos/ the entries of its catalog; any other kind, its folders (one per resource).
 _gitsrc_count_kind() {
   local d="$1" k="$2"
   case "$k" in
@@ -493,7 +493,7 @@ _gitsrc_count_kind() {
   esac
 }
 
-# The definitions under <dir> whose directory holds <marker>, one level down; into REPLY
+# The resources under <dir> whose directory holds <marker>, one level down; into REPLY
 _gitsrc_count() {
   local -a m=()
   shopt -s nullglob
@@ -536,7 +536,7 @@ gitsrc_show() {
   anfs_field status "$GITSRC_S_STATE" "$note"
   anfs_field list "$list"
   if gitsrc_active "$name"; then anfs_field active true
-  else anfs_field active false "only a full name ($name/<name>) reaches its definitions; none is installed by a bare one"
+  else anfs_field active false "only a full name ($name/<name>) reaches its resources; none is installed by a bare one"
   fi
   anfs_field url "$GITSRC_S_URL"
   if [[ -n "$GITSRC_S_REF" ]]; then

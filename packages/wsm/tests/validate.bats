@@ -132,7 +132,7 @@ E
   [ "$status" -eq 1 ]
   [[ "$output" == *$'acme/tech\terror\tdepends\tdepends: is gone (no space used it): install each space you need'* ]]
   [[ "$output" == *$'acme/tech\terror\trepositories\trepositories: git@example.com:you/thing: ref: is gone (no space used it): what is checked out is yours'* ]]
-  [[ "$output" == *$'acme/tech\terror\tcontainers\tcontainers: an entry is a name or source/name (a reference: the definition is pcm\'s)'* ]]
+  [[ "$output" == *$'acme/tech\terror\tcontainers\tcontainers: an entry is a name or source/name (a reference: the resource is pcm\'s)'* ]]
   [[ "$output" == *$'acme/tech\terror\tlinks\tlinks: docs/: only {src, dest}'* ]]
   [ "$(grep -c 'containers' <<< "$output")" -eq 1 ]
   [ "$(grep -c 'ref:' <<< "$output")" -eq 1 ]

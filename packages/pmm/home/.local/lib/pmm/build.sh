@@ -24,8 +24,8 @@ PMM_IMAGE_BUILD_VERSION=pmm-image-build-v1
 # build, with 2 (and why, on stderr) when a step has no provisioner or its fingerprint fails.
 build_key() { _image_key "$1" "$2" build; }
 
-# The definition key of <id> for <arch>: what build_key hashes, but with the parent's definition
-# key where build_key has its build's. It needs no build, so two hosts with the same definitions
+# The resource key of <id> for <arch>: what build_key hashes, but with the parent's resource
+# key where build_key has its build's. It needs no build, so two hosts with the same resources
 # (the whole from: chain) agree on it whatever each has built: `image export` writes it in the
 # manifest and `image import` compares it with its own (image-transfer.sh). A root's is its
 # build key. Fails with 2 when a step has no provisioner or a from: does not resolve.
@@ -148,7 +148,7 @@ build_one() {
   local name parent key on rc=0
   name=$(img_bname "$id")
   parent=$(img_parent "$id") || parent=""
-  # an imported build of this definition is current: its parents need no build here
+  # an imported build of this resource is current: its parents need no build here
   if ! $force && build_imported_current "$id" "$arch"; then
     echo "$id ($arch) is up to date ($(meta_get "$name" "$arch" .cache_key), imported)"
     return 0

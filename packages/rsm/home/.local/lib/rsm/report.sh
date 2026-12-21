@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# rsm's reports: the definitions (a source's reports/<name>/report.md), a space's entries
+# rsm's reports: the resources (a source's reports/<name>/report.md), a space's entries
 # (space.yml's reports:), the reconcile of the facts (facts.sh) into findings and counted scores,
 # the narrative, the checks and the document written to the space's docs store. Sourced by rsm
 # after facts.sh. The bash floor.
 #
-#   definition  reports/<name>/report.md: front matter (its settings, below) and a body (what the
+#   resource  reports/<name>/report.md: front matter (its settings, below) and a body (what the
 #               narrative is told: the reader, the sections). Found in the sources by priority
 #               (resolve.sh: anfs_find reports <name>), the highest-priority source's winning
-#   entry       one of space.yml's reports: [{name, report, ...}]: a definition run in the space,
+#   entry       one of space.yml's reports: [{name, report, ...}]: a resource run in the space,
 #               any of its settings given again (the entry's win). A name no entry has, but a
-#               definition has, is that definition with its own settings
+#               resource has, is that resource with its own settings
 #
-# The settings, a definition's front matter or an entry's keys (RS_SETTINGS: each with its
+# The settings, a resource's front matter or an entry's keys (RS_SETTINGS: each with its
 # default):
 #   title        the report's title (default: its name)
 #   audience     the seat it is written for, a role (default owner: the space's owner)
@@ -31,7 +31,7 @@
 #   repos        (an entry's) the repos it reads, by name: the space's (its tree and
 #                stores.also) narrowed to these (default all, and the store)
 #   subspaces    (an entry's) the spaces below it reads, by name (default all)
-#   subspace_report  the definition whose reports a rollup reads in the subspaces (default any)
+#   subspace_report  the resource whose reports a rollup reads in the subspaces (default any)
 #   schedule     kept for when schedules run from anfsd's rules; rsm does not act on it yet
 
 RS_KIND=reports RS_MARKER=report.md
@@ -40,7 +40,7 @@ RS_DEFAULTS='{"audience":"owner","reads":["space"],"checks":["trace"],"waits":"n
   "severity":{"claim":"blocking","untrailered":"minor","unknown-item":"minor","undocumented":"minor","silent":"minor"}}'
 RS_SETTINGS="title audience reads checks waits since appendix severity repos subspaces subspace_report schedule description"
 
-# --- Definitions -------------------------------------------------------------------------------
+# --- Resources -------------------------------------------------------------------------------
 
 # The sources' reports/, once
 _rs_catalog() {
@@ -49,7 +49,7 @@ _rs_catalog() {
   _RS_CATALOG=1
 }
 
-# Every definition, a line each: <name> TAB <source> TAB <dir> TAB <shadowed: true|false>
+# Every resource, a line each: <name> TAB <source> TAB <dir> TAB <shadowed: true|false>
 _rs_defs() {
   local id src name d
   local -A seen=()
@@ -62,7 +62,7 @@ _rs_defs() {
   done < <(ANFS_RESOLVE_MARKER="$RS_MARKER" anfs_list "$RS_KIND")
 }
 
-# Definition <name> (or <source>/<name>) into RD_NAME, RD_SOURCE, RD_DIR, RD_FILE, RD_JSON (its
+# Resource <name> (or <source>/<name>) into RD_NAME, RD_SOURCE, RD_DIR, RD_FILE, RD_JSON (its
 # front matter as JSON), RD_SHADOWS (the sources it shadows); 1 when no source has it
 _rs_def() {
   local m line
@@ -105,8 +105,8 @@ _rs_entries() {
 }
 
 # Entry <name> of store <i> into RE_NAME, RE_JSON (the entry), RS_EFF (the settings in effect:
-# the defaults, the definition's, the entry's), with the definition's (_rs_def); 1 when the
-# space has no such entry and no source such a definition
+# the defaults, the resource's, the entry's), with the resource's (_rs_def); 1 when the
+# space has no such entry and no source such a resource
 _rs_entry() {
   local i="$1" name="$2" entries entry report
   entries=$(_rs_entries "$i")
@@ -213,7 +213,7 @@ _rs_window() {
 
 # The reports of the spaces below store <i> in [<start>, <end>], as a JSON array on stdout: each
 # subspace's store (its docs store's parent is <i>'s: dsm's P_UP), its space, and the reports it
-# wrote whose window ended in the window (of the definition subspace_report names, else any):
+# wrote whose window ended in the window (of the resource subspace_report names, else any):
 # their file, front matter and body. RS_EFF's subspaces: narrows them by space name
 _rs_subspaces() {
   local i="$1" start="$2" end="$3" j want only out="" r f body

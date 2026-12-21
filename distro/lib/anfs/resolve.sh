@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# anfs: the one lookup library — finding a kind's definitions across a tool's origins, resolving a
+# anfs: the one lookup library — finding a kind's resources across a tool's origins, resolving a
 # name to one (or, for ppm, to every layer), and ordering them by their dependencies
 #
-# A definition is a directory <origin>/<name>/: a source's <dir>/ (packages, containers,
+# A resource is a directory <origin>/<name>/: a source's <dir>/ (packages, containers,
 # machines, images, skills, spaces, stacks: a kind, a top-level directory) or the tool's own local
 # directory (pcm's $PCM_CONTAINERS_HOME, pmm's machines and images), which comes first. Every tool
 # names them the same three ways:
@@ -11,9 +11,9 @@
 #                  (ppm alone, ANFS_RESOLVE_LAYERS=true: every origin that has it, each a layer).
 #                  Active sources only: an inactive one (active: false in the source lists,
 #                  sources.sh) is passed over, so nothing of it is reached, nor layered, by a bare
-#                  name; but a bare dependency of one of its own definitions is found in it too
+#                  name; but a bare dependency of one of its own resources is found in it too
 #   source/name    that origin only (an inactive one too)
-#   source/        every definition of the kind in that origin
+#   source/        every resource of the kind in that origin
 #
 # The rule, for every kind:
 #   1. the tool's local origin first, when it has one, then the sources in priority order
@@ -28,7 +28,7 @@
 #       ANFS_SRC_KDIRS  each origin's directory of the kind, holding <name>/
 #       ANFS_SRC_ACTIVE true or false: whether a bare name reaches it (the local origin: true)
 #   anfs_catalog <dir> <marker> <local alias> <local dir> [<old dir>]
-#       anfs_sources with a local origin, and the file a definition holds (ANFS_RESOLVE_MARKER):
+#       anfs_sources with a local origin, and the file a resource holds (ANFS_RESOLVE_MARKER):
 #       pcm (containers, compose.yml), pmm (machines, machine.yml; images, image.yml). <old dir>:
 #       where a source kept the kind before (pmm's machines/images), read for one release when
 #       the source has no <dir>/, with a warning (ANFS_SRC_OLD_DIR; once per source and process)
@@ -38,15 +38,15 @@
 #   anfs_inactive_hint <spec>         for a "not found": the inactive sources that have it
 #   anfs_source_index <origin>        its index; 9999 for none
 #   anfs_source_kdir <origin>         its directory of the kind; 1 for none
-#   anfs_dir <id>                     a definition's directory
-#   anfs_list <dir> [origin...]       every definition as origin/name, shadowed ones included
+#   anfs_dir <id>                     a resource's directory
+#   anfs_list <dir> [origin...]       every resource as origin/name, shadowed ones included
 #   anfs_ids, anfs_effective_ids      every id; the one each bare name resolves to (active only)
 #   anfs_resolve <dir> <deps_fn> <spec>...   dependency order (below)
 #
 # One kind per process at a time: anfs_sources sets what the others read. A tool with two kinds
 # (pmm) loads one, uses it, then loads the other.
 #
-# ANFS_RESOLVE_MARKER names a file a definition must hold (compose.yml, image.yml, space.yml), so
+# ANFS_RESOLVE_MARKER names a file a resource must hold (compose.yml, image.yml, space.yml), so
 # a plain directory (a directory on the way to a nested space, an old machines/images beside the
 # machines) is not one. ANFS_NAME_NEST=true is for a kind whose names nest to any depth (wsm's
 # spaces); otherwise a name is one path segment.
@@ -107,7 +107,7 @@ anfs_sources() {
   done
 }
 
-# anfs_sources with a local origin, for a kind whose definitions hold <marker>; <old dir>: where
+# anfs_sources with a local origin, for a kind whose resources hold <marker>; <old dir>: where
 # a source kept them before, read when it has no <dir>/ (deprecated: a warning, once)
 # Usage: anfs_catalog <dir> <marker> <local alias> <local dir> [<old dir>]
 anfs_catalog() {
@@ -133,7 +133,7 @@ anfs_is_source() {
   return 1
 }
 
-# Every definition of the kind as origin/name, in priority order, shadowed ones included,
+# Every resource of the kind as origin/name, in priority order, shadowed ones included,
 # optionally only from the named origins (call anfs_sources first)
 # Usage: anfs_list <dir> [origin...]
 anfs_list() {
@@ -187,7 +187,7 @@ anfs_source_kdir() {
   return 1
 }
 
-# A definition's directory, from its id (origin/name); 1 for an unknown origin
+# A resource's directory, from its id (origin/name); 1 for an unknown origin
 anfs_dir() {
   local dir
   dir=$(anfs_source_kdir "${1%%/*}") || return 1
@@ -245,7 +245,7 @@ anfs_find() {
 
 # The ids bare <name> has in the inactive sources, one per line in priority order; nothing for a
 # qualified spec. What a bare name passes over: a tool that finds something it already made under
-# that name (pcm's service with data or containers) reaches its definition here, where a new one
+# that name (pcm's service with data or containers) reaches its resource here, where a new one
 # is never looked for. Call anfs_sources first.
 anfs_inactive_ids() {
   local i d marker="${ANFS_RESOLVE_MARKER:-}"
@@ -281,8 +281,8 @@ anfs_id() {
 #
 # anfs_resolve <dir> <deps_fn> <spec>... fills, deps first:
 #   ANFS_ORDER       origin/name
-#   ANFS_ORDER_DIRS  the definitions' directories
-# <deps_fn> <definition dir> prints the names that definition depends on, one per line. A name is
+#   ANFS_ORDER_DIRS  the resources' directories
+# <deps_fn> <resource dir> prints the names that resource depends on, one per line. A name is
 # its first match (the higher wins). A dependency must be found in the dependent's origin or a
 # lower-priority one; source/name is that origin only, and refused above the dependent.
 # Unknown names and cycles are fatal: a half-ordered install is worse than none.
@@ -295,7 +295,7 @@ anfs_id() {
 # `anfs` is user/anfs and core/anfs), as the name alone resolves.
 #
 # ANFS_NAME_NEST=true and ANFS_RESOLVE_MARKER (see _anfs_split, anfs_find) are for wsm, whose
-# names are paths of any depth: a definition is then source/path, or the source alone (its root).
+# names are paths of any depth: a resource is then source/path, or the source alone (its root).
 
 anfs_resolve() {
   local tld="$1" deps_fn="$2" spec

@@ -4,7 +4,7 @@
 
 cli_cmd list "Every service defined, and its state
 
-Every definition and its state: CONTAINER STATUS VERSION. STATUS is
+Every resource and its state: CONTAINER STATUS VERSION. STATUS is
 running, stopped (its containers exist), shadowed (a higher-priority source
 defines the name), inactive (only an inactive source defines it: pcm up
 <source>/<name>), undefined (the host has its data or containers, no source
@@ -16,13 +16,13 @@ compose.yml here or above, or -f) only its services, <project>/<service>;
   --example "pcm ls --status=running" --example "pcm ls --columns=container,status,from" \
   --table "CONTAINER:container STATUS:status VERSION:version :from :description :upstream :license :url :memory :toolkit" --read
 # show's keys (--detail): PCM_SHOW_DETAIL, declared by lib/pcm/inspect.sh, where cmd_show is
-cli_cmd show "A service: definition, images, data, containers, ports
+cli_cmd show "A service: resource, images, data, containers, ports
 
-Definition (container.yml), images, env names, dependencies, data,
+Resource (container.yml), images, env names, dependencies, data,
 containers, ports and mounts (declared ones when nothing is created)" --arg "service" \
   --example "pcm show postgres" --read
-cli_cmd path "Print the definition directory" --arg "service" --example "pcm path postgres" --read --result text
-cli_cmd cd "Change to a service definition (requires the pcm shell function)" --arg "[service]"
+cli_cmd path "Print the resource directory" --arg "service" --example "pcm path postgres" --read --result text
+cli_cmd cd "Change to a container resource (requires the pcm shell function)" --arg "[service]"
 cli_cmd install "Validate and start services
 
 Validate and start services; source/ is every service that
@@ -62,12 +62,12 @@ Down, then delete everything pcm created for it: containers,
 networks, built images, its data under \${PCM_VOLUMES_HOME}/<name>/;
 runs dependencies' unbind hooks; lets go of the packages its
 container.yml depends: on (each removed once nobody else asks for it).
-The definition is kept." --alias rm \
+The resource is kept." --alias rm \
   --opt "-y --yes: Do not ask before deleting" --opt "-f --force: Stop running dependents" --arg "service..."
 cli_cmd bind "Run a service's bind hook for a host-run consumer
 
 Run the service's bind hook for a consumer that is not a pcm
-definition (a host-run app), as up runs it for a dependent: starts the service
+resource (a host-run app), as up runs it for a dependent: starts the service
 if it is not running, waits for it to be healthy; settings are key=value args.
 Prints the hook's KEY=VALUE lines (secrets: never logged); --json, an object" \
   --opt "--as NAME: PCM_DEPENDENT, who it is for (default: external)" --arg "service" --arg "[setting...]"
@@ -82,7 +82,7 @@ cli_cmd ps "Running containers: CONTAINER STATUS SERVICE IMAGE PORTS FROM
 Running containers, a row each: CONTAINER (the service's) STATUS (podman's)
 SERVICE (the compose service; a one-off's own name, which logs -s takes)
 IMAGE PORTS FROM (as pcm list's). A project's are <project>/<service>; in a
-project only its own, -a every one. Every definition, running or not, is
+project only its own, -a every one. Every resource, running or not, is
 pcm list; podman's own view is podman ps --filter label=io.pcm.id" \
   --opt "-a --all: Every container, in a project too" \
   --table "CONTAINER:name STATUS:status SERVICE:service IMAGE:image PORTS:ports[] FROM:from :container :oneoff"
@@ -131,9 +131,9 @@ cli_cmd "snapshot remove" "Delete a snapshot
 
 Delete a snapshot: its images and its data. Not the active one (pcm
 reset the service first)" --alias rm --opt "-y --yes: Do not ask before deleting" --arg "service" --arg "snapshot"
-cli_cmd reset "Recreate the service from a snapshot or its definition
+cli_cmd reset "Recreate the service from a snapshot or its resource
 
-Recreate the service from a snapshot, or from its definition
+Recreate the service from a snapshot, or from its resource
 with fresh data; replaces its data" --opt "-y --yes: Do not ask before replacing its data" --arg "service" --arg "[snapshot]"
 cli_cmd outdated "Services whose image has a newer tag in its registry
 
@@ -166,9 +166,9 @@ backup and the old pin. Refused while a dependent runs. -n prints the plan
   --example "pcm upgrade -n postgres  # what would happen" \
   --example "pcm upgrade postgres" \
   --example "pcm upgrade postgres --from ~/.local/share/pcm/volumes/postgres/pgdata-17.old --from-tag 17-alpine"
-cli_cmd validate "Check definitions (all if none given); up runs it first
+cli_cmd validate "Check resources (all if none given); up runs it first
 
-Check definitions against pcm conventions (all if none given; in a
+Check resources against pcm conventions (all if none given; in a
 project, the project); \`up\` runs it before starting anything" --arg "[service...]" --read --result messages
 cli_cmd init "Write a starter compose.yml here: one service, pcm's keys commented
 
@@ -191,6 +191,6 @@ machine can't start. Linux: always 0"
 cli_cmd implode "Delete every container, network, volume and directory pcm created
 
 Delete every container, network, volume and directory pcm
-created, whichever definition it came from" --opt "-y --yes: Do not ask before imploding"
+created, whichever resource it came from" --opt "-y --yes: Do not ask before imploding"
 anfs_config_declare
 cli_standard

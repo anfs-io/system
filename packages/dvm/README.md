@@ -56,7 +56,7 @@ posture:                        # the first facts, from join: they gate nothing 
 ```
 
 The name is the device's host name on the bus (its `ANFS_HOST`); `join` refuses an invitation for
-another name. A definition like any other (core's AGENTS.md, "Definitions: the standard"): found
+another name. A resource like any other (core's AGENTS.md, "Resources: the standard"): found
 across the sources by priority, a bare name the highest-priority source's, a lower one shadowed
 and reached by `source/name`.
 

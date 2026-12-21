@@ -15,7 +15,7 @@ teardown() {
   return 0
 }
 
-@test "run --no-start: an overlay on the build and the record; no definition is written" {
+@test "run --no-start: an overlay on the build and the record; no resource is written" {
   before=$(find "$PMM_CONFIG_HOME" | sort)
   run cli_call run deb --name web1 --no-start --cpus 4 --memory 8G -p 8080:80 --volume "$T:/src:ro"
   echo "$output"
@@ -43,7 +43,7 @@ teardown() {
   [ "$(yq -p json -r '.[] | select(.machine == "web1") | .status + " " + .image' <<< "$output")" = "stopped local/deb" ]
   run cli_call path web1
   [ "$status" -ne 0 ]
-  [[ "$output" == *"web1 has no definition"* ]]
+  [[ "$output" == *"web1 has no resource"* ]]
 }
 
 @test "run: the image's name, then -2; --name; a name that exists or is defined is 73; up takes no --image" {
@@ -112,7 +112,7 @@ teardown() {
   run cli_call show deb
   echo "$output"
   [ "${lines[0]}" = "Name: deb" ]
-  [[ "$output" == *$'\nDefinition: none: it was run from an image'* ]]
+  [[ "$output" == *$'\nResource: none: it was run from an image'* ]]
   [[ "$output" == *$'\nCpus: 4\n'* ]]
   [[ "$output" == *$'\nVolumes:\n  - '"$rx:/x"* ]]
   ANFS_JSON=true run cli_call show deb
@@ -336,7 +336,7 @@ teardown() {
   [ ! -e "$PMM_DATA_HOME/snapshots/web1" ]
 }
 
-@test "remove: the disk and the snapshots go, and nothing holds the build; a definition is never touched" {
+@test "remove: the disk and the snapshots go, and nothing holds the build; a resource is never touched" {
   add_source acme
   machine "$T/srcs/acme/machines/db" "image: deb"
   machine "$PMM_MACHINES_HOME/mine" "image: deb"
@@ -354,7 +354,7 @@ teardown() {
   [ -z "$(held deb)" ]
   [ ! -d "$PMM_DATA_HOME/machines/web1" ] && [ ! -d "$PMM_DATA_HOME/snapshots/web1" ]
   [ -f "$T/srcs/acme/machines/db/machine.yml" ]
-  [ -f "$PMM_MACHINES_HOME/mine/machine.yml" ]     # a person's own definition is theirs to delete
+  [ -f "$PMM_MACHINES_HOME/mine/machine.yml" ]     # a person's own resource is theirs to delete
   run cli_call remove -y web1
   [ "$status" -ne 0 ]
 }

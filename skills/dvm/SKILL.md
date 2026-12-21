@@ -7,7 +7,7 @@ description: How to join a device to a hub with dvm (anfs device) - invite on th
 
 **dvm** (the device manager, `anfs device <verb>`) owns a device's record and its joins:
 
-- **The record**: `devices/<name>/device.yml` in an organisation's source, a definition like any
+- **The record**: `devices/<name>/device.yml` in an organisation's source, a resource like any
   other. The name is the device's host name on the bus (`ANFS_HOST`). One record per
   organisation the device works for, in the source of the spaces it shares there.
 - **A join**: a hub (the host the device's NATS leaf connects to), the spaces it shares (one

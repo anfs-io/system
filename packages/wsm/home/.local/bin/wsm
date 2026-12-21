@@ -1437,8 +1437,8 @@ WSM_MF_EXTRA+=', (.links[]? | select(tag == "!!str") | [fileIndex, "E", "links: 
 WSM_MF_EXTRA+=', (.links[]? | select(tag == "!!map") | select(.path != null) | [fileIndex, "E", "links: " + (.path | tostring) + '"$WSM_MF_LINK_GONE"'] | join(strenv(ANFS_MF_SEP)))'
 WSM_MF_EXTRA+=', (.links[]? | select(tag == "!!map") | select(.path == null) | select(.platforms != null) | [fileIndex, "E", "links: an entry" + '"$WSM_MF_LINK_GONE"'] | join(strenv(ANFS_MF_SEP)))'
 WSM_MF_EXTRA+=', ((.containers, .machines) | select(tag != "!!null") | select(tag != "!!seq") | [fileIndex, "E", "containers: and machines: are lists of names"] | join(strenv(ANFS_MF_SEP)))'
-WSM_MF_EXTRA+=', (.containers[]? | ((select((tag == "!!str") | not)), (select(tag == "!!str") | select(test("^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$") | not))) | [fileIndex, "E", "containers: an entry is a name or source/name (a reference: the definition is pcm'"'"'s)"] | join(strenv(ANFS_MF_SEP)))'
-WSM_MF_EXTRA+=', (.machines[]? | ((select((tag == "!!str") | not)), (select(tag == "!!str") | select(test("^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$") | not))) | [fileIndex, "E", "machines: an entry is a name or source/name (a reference: the definition is pmm'"'"'s)"] | join(strenv(ANFS_MF_SEP)))'
+WSM_MF_EXTRA+=', (.containers[]? | ((select((tag == "!!str") | not)), (select(tag == "!!str") | select(test("^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$") | not))) | [fileIndex, "E", "containers: an entry is a name or source/name (a reference: the resource is pcm'"'"'s)"] | join(strenv(ANFS_MF_SEP)))'
+WSM_MF_EXTRA+=', (.machines[]? | ((select((tag == "!!str") | not)), (select(tag == "!!str") | select(test("^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$") | not))) | [fileIndex, "E", "machines: an entry is a name or source/name (a reference: the resource is pmm'"'"'s)"] | join(strenv(ANFS_MF_SEP)))'
 declare -A MF_ROWS=() META_SKILLS=() META_DONE=() MF_DONE=()
 declare -A MF_LINKS=() MF_SRCS=() MF_OFF=() MF_DIRS=() MF_ERR=() MF_INVALID=()
 WSM_PLATFORM=""

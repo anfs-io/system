@@ -5,13 +5,13 @@ require "yaml"
 module Anfs
   # What the About popover says (Views::About, anfs-dcp1f): the anfs running here, as macOS's About
   # says it. anfs is released in lockstep (anfs-lje1i): one version for core, runtime and the event
-  # spec, core's release definition's (releases/anfs/release.yml, core/vrm's: 0.50.0, or
+  # spec, core's release resource's (releases/anfs/release.yml, core/vrm's: 0.50.0, or
   # 0.51.0-dev.N on main). Read through the toolkit API's anfs.version (`anfs rpc`: release, and
   # tools.anfsd), in the container and on the host alike. The ui's is the version this process
   # started with (Anfs::Stale).
   #
   # The docs are the Resource hub's: read from the installed core (compose.yml mounts its docs/),
-  # so they are the running version's. The release definition beside the docs directory (on the
+  # so they are the running version's. The release resource beside the docs directory (on the
   # host: the checkout's own) is read too, and a version that differs from the running one is said.
   #
   # Read at most every `every` seconds: the popover asks for it when it opens (a lazy frame), and a
@@ -64,10 +64,10 @@ module Anfs
       m && [m[1].to_i, m[2].to_i]
     end
 
-    # Where core's release definition is, in a core checkout <dir>
+    # Where core's release resource is, in a core checkout <dir>
     def self.release_file(dir) = File.join(dir, "releases", "anfs", "release.yml")
 
-    # The version a release definition says, or nil
+    # The version a release resource says, or nil
     def self.release_of(file)
       return unless File.file?(file)
 
@@ -91,7 +91,7 @@ module Anfs
       [answer.release&.to_s, answer.tools&.dig("anfsd")&.to_s]
     end
 
-    # The release definition beside the docs directory, when it is there (the host's checkout); nil in the
+    # The release resource beside the docs directory, when it is there (the host's checkout); nil in the
     # container, which mounts docs/ alone: they are the installed core's, the running version
     def docs_version
       return unless @resources&.available?

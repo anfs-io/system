@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pmm library: checking image definitions; the image validate command. Sourced by ~/.local/bin/pmm;
+# pmm library: checking image resources; the image validate command. Sourced by ~/.local/bin/pmm;
 # functions only. _v_err and _v_warn, and their counters, are validate.sh's.
 
 # The ISO a root image names for <arch>: a release (<id>@<version>) in the catalog, whose entry

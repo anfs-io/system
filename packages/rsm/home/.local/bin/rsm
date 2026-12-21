@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # rsm — the report suite manager: a space's reports, accounted from its records and its repos
 #
-# A report is a source definition, reports/<name>/report.md (Markdown: its settings in the front
+# A report is a source resource, reports/<name>/report.md (Markdown: its settings in the front
 # matter, what the narrative is told in the body), found in the sources by priority. A space runs
 # the ones its space.yml names (reports:, rsm's key), each an entry that may give the
-# definition's settings again. Every report runs one process over a window, from where the last
+# resource's settings again. Every report runs one process over a window, from where the last
 # report of the entry ended (its front matter's window.to) to now:
 #
 #   claim      what the space's docs store says happened: items done, dropped, added, decisions
@@ -48,7 +48,7 @@ for _lib in log.sh cli.sh table.sh files.sh config.sh sources.sh resolve.sh; do
   source "$ANFS_LIB_DIR/$_lib"
 done
 unset _lib
-# The sources (lib/anfs/sources.sh), where the definitions are found: anfs's lists
+# The sources (lib/anfs/sources.sh), where the resources are found: anfs's lists
 anfs_gitsrc_env
 
 # rsm's directories (RSM_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its settings
@@ -65,18 +65,18 @@ CLI_TOOL=rsm
 CLI_DESCRIPTION="the report suite manager: a space's reports, from its records and repos"
 CLI_COMMON="list space run facts history"
 
-cli_cmd list "The report definitions in the sources
+cli_cmd list "The report resources in the sources
 
 Each is a source's reports/<name>/report.md; the same name in two sources:
 the higher-priority one is the report, the other shadowed (--json:
 shadowed true). rsm show <report> has its settings." --alias ls \
   --table "REPORT:report AUDIENCE:audience DESCRIPTION:description :path :shadowed?" --read
-cli_cmd show "One report definition: its settings and where it is" --arg "report" \
+cli_cmd show "One report resource: its settings and where it is" --arg "report" \
   --example "rsm show weekly-summary" \
   --detail "report:Name source path title description audience reads[] checks[] waits since appendix severity{} shadows[]" --read
 cli_cmd space "The reports a space runs: ENTRY REPORT AUDIENCE READS LAST
 
-The store's space.yml's reports: entries, each a definition with its
+The store's space.yml's reports: entries, each a resource with its
 settings given again; LAST is where its last report ended (-: none yet).
 The store: --store's, --space's or --repo's, else the current directory's." \
   --opt "--store name: The store, by its label (dsm store list)" \
@@ -130,20 +130,20 @@ the space.yml entry it ran for, which narrows them. FINDINGS: blocking/minor.
   --opt "--store name: The store, by its label (dsm store list)" \
   --opt "--space id: The docs store of this space" \
   --opt "--repo id: The store as a repository id (anfs-dev/docs)" \
-  --table "DOCUMENT:report ENTRY:entry END:end FINDINGS:findings COVERAGE:coverage :file :start :claim_accuracy :docs_accuracy :misses# :audience :definition"
+  --table "DOCUMENT:report ENTRY:entry END:end FINDINGS:findings COVERAGE:coverage :file :start :claim_accuracy :docs_accuracy :misses# :audience :resource"
 anfs_config_declare
 cli_standard
 
 cli_help_epilogue() {
-  echo "Definitions and entries: rsm help reports. The narrative: rsm help narrative."
+  echo "Resources and entries: rsm help reports. The narrative: rsm help narrative."
 }
 
-cli_topic reports "Report definitions, a space's reports: entries, their settings"
+cli_topic reports "Report resources, a space's reports: entries, their settings"
 cli_topic narrative "The narrative command's contract (RSM_NARRATIVE)"
 
 topic_reports() {
   cat <<'TOPIC'
-A report is a source definition: reports/<name>/report.md, its settings
+A report is a source resource: reports/<name>/report.md, its settings
 in the front matter and, in the body, what the narrative is told (the
 reader, the sections). The highest-priority source's wins (rsm list).
 
@@ -151,13 +151,13 @@ A space runs the ones its space.yml names:
 
   reports:
     - name: weekly              the entry (its reports' file names end so)
-      report: weekly-summary    the definition (default: name)
+      report: weekly-summary    the resource (default: name)
       repos: [core, runtime]    narrowed from the space's (default all)
     - name: rollup              a parent's: its subspaces' reports
       subspaces: [marketing]    by space name (default every one below)
 
-A name no entry has, but a definition has, runs that definition as it is.
-Settings, in the definition or again in an entry (the entry's win):
+A name no entry has, but a resource has, runs that resource as it is.
+Settings, in the resource or again in an entry (the entry's win):
   title, audience (a seat's role; default owner), reads ([space],
   [subspaces] or both), checks (trace, internals, percent), waits (none,
   blocking, all: whether findings hold the report), since (the first
@@ -178,9 +178,9 @@ topic_narrative() {
   cat <<'TOPIC'
 RSM_NARRATIVE is a shell command line (rsm config set RSM_NARRATIVE=...).
 rsm runs it with sh -c in an empty temporary directory, the prompt on
-stdin: rsm's rules, the definition's body, the entry's last report as the
+stdin: rsm's rules, the resource's body, the entry's last report as the
 example, and the facts as JSON. It writes the report's body, Markdown, on
-stdout, and exits 0. Its environment adds RSM_REPORT (the definition),
+stdout, and exits 0. Its environment adds RSM_REPORT (the resource),
 RSM_ENTRY and RSM_AUDIENCE. RSM_NARRATIVE_TIMEOUT seconds at most (900).
 The body is checked (rsm check); RSM_RETRIES more tries (1) get the
 findings. rsm names no model or agent: a package that has one sets the
@@ -190,7 +190,7 @@ TOPIC
 
 # --- Setup --------------------------------------------------------------------------------------
 
-# rsm's library, once (the definitions need nothing more)
+# rsm's library, once (the resources need nothing more)
 _rs_lib() {
   [[ -z "${_RS_LOADED:-}" ]] || return 0
   anfs_require jq "ppm install core/anfs"
@@ -217,7 +217,7 @@ _rs_store_lib() {
   _RS_DSM=1
 }
 
-# --- Definitions --------------------------------------------------------------------------------
+# --- Resources --------------------------------------------------------------------------------
 
 cmd_list() {
   _rs_lib

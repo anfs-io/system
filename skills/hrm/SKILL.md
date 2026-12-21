@@ -7,7 +7,7 @@ description: How to write and read people with hrm - a person's record (people/<
 
 **hrm** (the human resource manager) owns two things, both in the sources:
 
-- **A person's record**: `people/<handle>/person.yml` in a source, a definition like any other:
+- **A person's record**: `people/<handle>/person.yml` in a source, a resource like any other:
   found across the sources by priority, a bare handle the highest-priority source's, a lower one
   shadowed and reached by `source/handle`.
 - **A space's seats**: the `people:` key of a `space.yml`, each seat a role and the person in it.
@@ -62,7 +62,7 @@ timezone: Asia/Singapore
   `example.com`. A real organisation's records live in its own (private) source, usually its
   root source, where its spaces are.
 - `hrm add` writes the file and commits nothing: commit it in the source, as you would any
-  definition.
+  resource.
 
 ## Writing seats
 

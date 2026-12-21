@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pmm library: reading an image definition — image.yml, the from: chain, the answer file, the
+# pmm library: reading an image resource — image.yml, the from: chain, the answer file, the
 # provision steps, the image's ssh key and the template variables. Sourced by ~/.local/bin/pmm; functions only.
 
 img_yml() { echo "$(img_dir "$1")/image.yml"; }

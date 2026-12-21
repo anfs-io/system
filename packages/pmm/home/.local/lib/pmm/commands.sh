@@ -4,7 +4,7 @@
 
 cli_cmd run "Start a machine from an image
 
-A machine from an image, started. No definition is written: its settings
+A machine from an image, started. No resource is written: its settings
 are kept with its disk. The name is the image's, then <image>-2, <image>-3.
 With --media and no image: a blank machine" \
   --opt "--name NAME: Its name" \
@@ -65,7 +65,7 @@ own; -a, every one" --opt "-a --all: Every machine, in a project too" \
 cli_cmd list "Every machine, defined, made or running
 
 Every machine, defined, made or running: MACHINE NAME STATUS IMAGE
-ADDRESS FROM. MACHINE is the definition (source/name), NAME the machine
+ADDRESS FROM. MACHINE is the resource (source/name), NAME the machine
 it makes: a source's is <source>-<name> (lgat/solana is lgat-solana)
 unless its machine.yml sets name:. FROM is source/<alias>, local, or a
 project's pmm.yml. In a
@@ -87,13 +87,13 @@ again in depends_on order" \
   --opt "-y --yes: Do not ask before replacing its disk" \
   --opt "-a --all: Every machine of the project, from the snapshot named" \
   --arg "[machine]" --arg "[snapshot]" --example "pmm reset --all installed"
-cli_cmd remove "Stop and delete machines and their snapshots; a definition is kept" \
+cli_cmd remove "Stop and delete machines and their snapshots; a resource is kept" \
   --alias rm --opt "-y --yes: Do not ask before deleting" --arg "machine..."
-cli_cmd path "Print the definition directory" --arg "machine" --read --result text
-cli_cmd cd "Change to a machine definition (requires the pmm shell function)" --arg "[machine]"
-cli_cmd validate "Check definitions (all if none given); up runs it first
+cli_cmd path "Print the resource directory" --arg "machine" --read --result text
+cli_cmd cd "Change to a machine resource (requires the pmm shell function)" --arg "[machine]"
+cli_cmd validate "Check resources (all if none given); up runs it first
 
-Check definitions (all if none given; in a project, its pmm.yml and
+Check resources (all if none given; in a project, its pmm.yml and
 its machines); up runs it first" --arg "[machine...]" --read --result messages
 cli_cmd init "Write a starter pmm.yml here: one machine, the other keys commented" \
   --opt "--name NAME: The machine's name (default: the image's)" --arg "[image]"
@@ -118,17 +118,17 @@ and started again in depends_on order" \
   --opt "--stop: Shut the machines down for it, and start them again" \
   --arg "[machine]" --arg "[snapshot]" --example "pmm snapshot create --all installed"
 cli_cmd "snapshot remove" "Delete a snapshot" --alias rm --opt "-y --yes: Do not ask before deleting" --arg "machine" --arg "snapshot"
-cli_group image "What machines run from: definitions and their builds"
+cli_group image "What machines run from: resources and their builds"
 cli_cmd "image list" "Images, a row per built arch: IMAGE STATUS ARCH BUILT HELD
 
 Images, a row per built arch: IMAGE STATUS ARCH BUILT HELD. KEY, DISK,
 BACKEND, USER, SSHKEY and TESTED are --columns or --json only." --alias ls \
   --example "pmm image ls --status=stale" --example "pmm image ls --columns=image,arch,key,disk" \
   --table "IMAGE:image STATUS:status ARCH:arch BUILT:built HELD:held[] :key :disk :backend :user :sshkey :tested" --read
-cli_cmd "image show" "Definition, its from: chain, every file a build reads, and its builds" --arg "image" --read
-cli_cmd "image new" "A new image definition: a child or a copy of one
+cli_cmd "image show" "Resource, its from: chain, every file a build reads, and its builds" --arg "image" --read
+cli_cmd "image new" "A new image resource: a child or a copy of one
 
-A new definition, in \$PMM_IMAGES_HOME: a child of an image (--from), or
+A new resource, in \$PMM_IMAGES_HOME: a child of an image (--from), or
 a copy of one to change, which is how a root image is started (--copy)" \
   --opt "--from IMAGE: Built on that image" --opt "--copy IMAGE: A copy of that image's directory" \
   --opt "--source SOURCE: In that source's images/ instead" --arg "name"
@@ -146,12 +146,12 @@ cli_cmd "image import" "Make an export this host's build of its image
 
 Make an export (a qcow2 and the manifest export writes beside it) this
 host's current build of its image, verified: the checksums, and the
-definition key, which must be this host's definition's (the whole from:
+resource key, which must be this host's resource's (the whole from:
 chain), else it is refused. machines run from it; its parents need no
 build here" \
-  --opt "-f --force: Import it though the definition here differs: stale, built again at a machine's up" \
+  --opt "-f --force: Import it though the resource here differs: stale, built again at a machine's up" \
   --opt "-n --dry-run: Check the manifest and say what it would do; change nothing" \
-  --opt "--name NAME: As that image (its definition here must be the one the build is of)" \
+  --opt "--name NAME: As that image (its resource here must be the one the build is of)" \
   --opt "--arch ARCH: Refuse unless the build is of that architecture" \
   --opt "--move: Move the files rather than copy them (push and pull do)" \
   --opt "--from FROM: Where it came from, for its record" \
@@ -173,13 +173,13 @@ resumable, compressed) and import it" \
   --opt "-n --dry-run: Say what it would do; change nothing" \
   --opt "--arch ARCH: Of that architecture" --arg "image" --arg "host" \
   --example "pmm image pull solana-dev sapphire"
-cli_cmd "image remove" "Delete every build of the image; the definition is kept" --alias rm \
+cli_cmd "image remove" "Delete every build of the image; the resource is kept" --alias rm \
   --opt "-y --yes: Do not ask before deleting" --opt "-f --force: Even if other builds or machines are on it" --arg "image..."
 cli_cmd "image prune" "Delete superseded builds nothing is on" --opt "-y --yes: Do not ask before deleting"
-cli_cmd "image path" "Print the definition directory" \
+cli_cmd "image path" "Print the resource directory" \
   --opt "--disk: The built disk instead" --opt "--arch ARCH: Of that architecture" --arg "image" --read --result text
-cli_cmd "image cd" "Change to an image definition (requires the pmm shell function)" --arg "[image]"
-cli_cmd "image validate" "Check definitions (all if none given); build runs it first" --arg "[image...]" --read --result messages
+cli_cmd "image cd" "Change to an image resource (requires the pmm shell function)" --arg "[image]"
+cli_cmd "image validate" "Check resources (all if none given); build runs it first" --arg "[image...]" --read --result messages
 cli_group network "Networks machines are on: names, fixed addresses, bridges (Linux)"
 cli_cmd "network list" "Networks: NETWORK STATUS KIND SUBNET MACHINES" --alias ls \
   --table "NETWORK:network STATUS:status KIND:kind SUBNET:subnet MACHINES:machines" --read

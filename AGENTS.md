@@ -37,7 +37,7 @@ Code holds the mechanism and the default, not the decision.
 ## What This Is
 
 anfs is a toolkit of bash tools that share one model of where things come from: **sources**.
-A source is a git repo (or a local directory) with a priority; it holds **definitions** (one
+A source is a git repo (or a local directory) with a priority; it holds **resources** (one
 item each: `stack/postgres`, `core/debian-13`) of **kinds** (a top-level directory, with its
 tool). Merged across sources by priority they are **the catalog** (`anfs_catalog`, `resolve.sh`):
 everything installable. A source may hold any of:
@@ -52,33 +52,33 @@ everything installable. A source may hold any of:
 | `stacks/` | `anfs` | stacks: manifests of the others, applied together (`stacks/<name>/stack.yml`; see "Stacks") |
 | `people/` | `hrm` | people: a person's record (`people/<handle>/person.yml`), read in place, never installed; see hrm |
 | `devices/` | `dvm` | devices: a device's record (`devices/<name>/device.yml`: its owner, public identities, joins to hubs), read in place, never installed; see dvm |
-| `reports/` | `rsm` | report definitions (`reports/<name>/report.md`), read where they are, the highest-priority source's winning; nothing installed (see "rsm: reports") |
-| `releases/` | `vrm` | release definitions (`releases/<name>/release.yml`: its parts in order, notes, gate), read where they are; nothing installed (see "vrm: releases") |
+| `reports/` | `rsm` | report resources (`reports/<name>/report.md`), read where they are, the highest-priority source's winning; nothing installed (see "rsm: reports") |
+| `releases/` | `vrm` | release resources (`releases/<name>/release.yml`: its parts in order, notes, gate), read where they are; nothing installed (see "vrm: releases") |
 | `images/` | `pmm` (builds them) | the VM images machines run from (`images/<name>/image.yml`); `machines/images/` before core/pmm 0.15.0, still read for one release (see Images) |
 | `roles/` | none: a shared library | to come: how a host is configured (Ansible roles first), applied by the tools' sub-commands: pmm (image builds), cim (real hosts) |
-| `resources/` | none: a shared library | to come: things made outside this host (OpenTofu, Pulumi: Proxmox VMs, cloud, DNS), applied by the tools that make them |
+| `blueprints/` | none: a shared library | to come: things made outside this host (OpenTofu, Pulumi: Proxmox VMs, cloud, DNS), applied by the tools that make them |
 
 ISOs are not a kind: they are **entries** in a source's `isos/isos.yml`, inputs images name, owned
-by `iso`. "Resource" now means only the `resources/` kind (Terraform's sense); the umbrella
-word is the catalog, one item of it a definition.
+by `iso`. One item of the catalog, of any kind, is a **resource**; what OpenTofu or Pulumi make is
+the `blueprints/` kind (the Terraform resources inside a blueprint are that tool's own word).
 
 `anfs` owns the sources (`anfs src`), its own kind the stack (`stacks/`, see "Stacks") and
 the commands that span the tools: `anfs src install <source>` installs everything a source holds,
 tool by tool (ppm, pcm, pmm, psm, wsm), `anfs install <stack>` what a stack declares, and `anfs
 implode` is `anfs remove system` (the toolkit is the stack `core/system`) with every other stack
 and every tool's `implode` around it, then deletes the sources. Picking single
-definitions is each tool's own `install` (`ppm install lgat/rails`, `pcm install lgat/postgres`,
+resources is each tool's own `install` (`ppm install lgat/rails`, `pcm install lgat/postgres`,
 `psm install lgat/skill`, `wsm install lgat/tech`; `source/` means all of that kind).
 
 **One tool, one top-level directory** (`anfs_tool_dir <tool>` in `paths.sh`); `isos/` is anfs's,
-shared, and `roles/` and `resources/` are shared libraries no tool owns (each applies them
-through its own sub-commands; there is no `anfs role` or `anfs resource`). pmm is the one tool
+shared, and `roles/` and `blueprints/` are shared libraries no tool owns (each applies them
+through its own sub-commands; there is no `anfs role` or `anfs blueprint`). pmm is the one tool
 with two kinds, `machines/` and `images/` (`anfs_tool_dir pmm` says both), and `pmm install
 source/` does images, then machines, itself. `anfs src list`'s `provides` lists each kind a
 source has, and `isos` and `stacks` for anfs's own.
 
 What the tools share lives in `lib/anfs/` and nothing else does: paths (`paths.sh`), the
-source lists and clones (`sources.sh`), and finding definitions in the catalog plus ordering them by
+source lists and clones (`sources.sh`), and finding resources in the catalog plus ordering them by
 dependency (`resolve.sh`). What `install` *does* stays in each tool.
 
 **Inspect anfs state with anfs's own tools first.** Before writing your own commands (a git loop
@@ -115,10 +115,10 @@ project's BACKLOG (what you asked, what was missing), then fall back to your own
 
 ## Stacks (lib/anfs/stacks.sh)
 
-A stack is a manifest of definitions to install together: `stacks/<name>/stack.yml` in a source,
-resolved like any definition (`source/name`, or a bare name through the priority order). It names
+A stack is a manifest of resources to install together: `stacks/<name>/stack.yml` in a source,
+resolved like any resource (`source/name`, or a bare name through the priority order). It names
 no target. Use one for anything non-trivial: an install that is repeated, or that spans more than
-one definition.
+one resource.
 
 ```yaml
 version: 0.2.0
@@ -144,18 +144,18 @@ machines: []                             # running|stopped
 
 | Command | What |
 | --- | --- |
-| `anfs list` (`ls`) | `STACK STATUS VERSION`: every stack in every source (and installed ones whose definition is gone); STATUS `installed`, `partial`, `-` |
-| `anfs show <stack>` | `RESOURCE KIND DECLARED ACTUAL FROM` (RESOURCE: the definition, its `source/name`; KIND its kind, as the code names it), the stacks it depends on first, after a `<stack> <version>: <description>` line (not in `--json`) |
+| `anfs list` (`ls`) | `STACK STATUS VERSION`: every stack in every source (and installed ones whose resource is gone); STATUS `installed`, `partial`, `-` |
+| `anfs show <stack>` | `RESOURCE KIND DECLARED ACTUAL FROM` (RESOURCE: the resource, its `source/name`; KIND its kind, as the code names it), the stacks it depends on first, after a `<stack> <version>: <description>` line (not in `--json`) |
 | `anfs install <stack>... [-y] [-t host] [--build]` | prints the plan, confirms (a stack is a group), installs kind by kind, then applies `status:` (`pcm up\|stop`, `pmm up\|stop`) |
 | `anfs remove <stack>... [-y] [-t host]` (`rm`) | the reverse, from the record: lists what it removes, what it lets go of (packages, skills: their tool removes each once nobody else asks) and what it keeps (and why), confirms |
 | `anfs path <stack>` | the stack's directory |
-| `anfs src install <source>...` | every definition of a source, tool by tool (what `anfs install <source>` was) |
+| `anfs src install <source>...` | every resource of a source, tool by tool (what `anfs install <source>` was) |
 
 **`system`** (`stacks/system/stack.yml`) is the toolkit, **the base**: `core/anfs`, `ppm`, `pcm`,
 `psm`, `wsm` and `podman`, `node`, `varlock`, and the skills; **no background process** (no
 container, no machine, no service). `install.sh` ends with `anfs install system -y` (then any extra
 packages). **Scaling up** (several machines, agents run for you) is the stack `chorus`, in the stack
-source (`stack/stacks/chorus`: core can name no stack/ definition, "Layering"): `stacks: [core/system]`, core/nats
+source (`stack/stacks/chorus`: core can name no stack/ resource, "Layering"): `stacks: [core/system]`, core/nats
 and core/anfsd (the bus), `core/ui` running and `stack/chorus` (anfs-io/docs `units/chorus.md`
 decision 20). Nothing in the base needs it: every tool writes its events to the per-space log files,
 and anfsd ships what is on disk when it first starts (a file with no cursor is read from its
@@ -173,7 +173,7 @@ reinstalled: what is there is claimed by `stack:core/system`, and a tracker with
 `manual`, so `anfs remove system` would keep it; implode removes it anyway). Tests:
 `packages/anfs/tests/system.bats`.
 
-- Each claimless kind's tool runs once with every definition of that kind still missing (`pcm
+- Each claimless kind's tool runs once with every resource of that kind still missing (`pcm
   install`, `pmm install`); packages and skills, once per stack (below). One already there
   is not reinstalled.
 - A tool not installed for a kind the stack has is 69 (`ppm install core/<tool>`), checked with
@@ -218,7 +218,7 @@ version: "0.2.0"
 installed_at: 2026-10-19T12:00:00Z
 build: false
 claims: true
-resources:                        # the definitions it installed (the key's name is the code's)
+resources:                        # the resources it installed (the key's name is the code's)
   - { kind: packages, resource: "stack/ruby", from: "lgat/rails" }
   - { kind: packages, resource: "stack/git", from: "core/system" }
   - { kind: containers, resource: "core/db", from: "lgat/rails", before: false }
@@ -232,7 +232,7 @@ resources:                        # the definitions it installed (the key's name
   what it keeps (`keep   stack/git: still asked for by manual`). `STACK_REMOVE_KEEP` (implode's)
   is never let go of.
 - **Spaces, containers and machines** (wsm, pcm, pmm take no claims) keep `before:`: true when the
-  definition's thing was there before this install and no other stack's record holds it (what another stack
+  resource's thing was there before this install and no other stack's record holds it (what another stack
   installed is anfs's, protected by that record instead). `anfs remove` removes one only if
   `before: false` and no other record holds it; one removed by hand since is skipped.
   Re-running `install` never flips `before` from true to false.
@@ -307,30 +307,30 @@ catalog/05-records). The tools share how they write one, not its layout:
   - Trackers are written whole and atomically; one ppm run at a time changes what is installed
     (`$PPM_STATE_HOME/run.lock`: install and prune but `-n`, remove, implode, move, file).
 
-## Definitions: the standard (lib/anfs/definition.sh)
+## Resources: the standard (lib/anfs/resource.sh)
 
-Every kind of definition follows one standard (anfs-tq2dn, decided 2026-12-21). It has six parts;
+Every kind of resource follows one standard (anfs-tq2dn, decided 2026-12-21). It has six parts;
 not every type needs every part, and each tool's README says which it has and why one is missing.
 Which tool has which today, and each missing part as a debt, is the table in anfs-tq2dn. A gap is
 fixed in its own change, not copied as precedent.
 
 | Part | What it means | The reference |
 | --- | --- | --- |
-| 1. One folder per definition | `<kind>/<name>/` in a source, holding the type's marker file (`SKILL.md`, `image.yml`); a name is one path segment (spaces nest: wsm's alone) | resolve.sh, `ANFS_RESOLVE_MARKER` |
+| 1. One folder per resource | `<kind>/<name>/` in a source, holding the type's marker file (`SKILL.md`, `image.yml`); a name is one path segment (spaces nest: wsm's alone) | resolve.sh, `ANFS_RESOLVE_MARKER` |
 | 2. Source priority | the same name in two sources: the higher wins, the other is shadowed (listed, never what the bare name means); `<source>/<name>` names one | resolve.sh's `anfs_find`; ppm layers instead |
-| 3. `from: <name>` | a definition extends another without forking it; it resolves to the same or a lower-priority source, and naming its own name is the next layer down (`you/debian-13` with `from: debian-13` is core's plus yours) | pmm's images ("Images") |
-| 4. Install by address | a definition from outside any source (`owner/repo[:<name>]`, a URL) is installed and recorded with who asked (`--by`, record.sh); an address whose repo or name a source has is the source's | psm (npx skills) |
-| 5. Live links | a source's definition is linked as its whole directory, one relative link per place, never copied: editing it in the source changes every install; one from an address is a copy | psm, wsm (`lib/anfs/link.sh`) |
+| 3. `from: <name>` | a resource extends another without forking it; it resolves to the same or a lower-priority source, and naming its own name is the next layer down (`you/debian-13` with `from: debian-13` is core's plus yours) | pmm's images ("Images") |
+| 4. Install by address | a resource from outside any source (`owner/repo[:<name>]`, a URL) is installed and recorded with who asked (`--by`, record.sh); an address whose repo or name a source has is the source's | psm (npx skills) |
+| 5. Live links | a source's resource is linked as its whole directory, one relative link per place, never copied: editing it in the source changes every install; one from an address is a copy | psm, wsm (`lib/anfs/link.sh`) |
 | 6. A skill | `core/skills/<name>/` teaches agents to write the type | `pcm-containers`, `pmm-images`, `hrm` |
 
-**`lib/anfs/definition.sh`** holds the type-free parts, for flat types: a type is declared once
-(`anfs_def_type <kind> <marker> <tool> [word]`), then `anfs_def_parse <kind> <address>`
-(ANFS_DEF_HOW `link` or `address`, _NAME, _ADDR, _SRC, _DIR, _REPO, _SHADOWED; ANFS_DEF_ERR in the
-type's words), `anfs_def_list <kind>`, the links over places the tool names (`anfs_def_link`,
-`_link_state`, `_unlink`), the install record (`anfs_def_rec_rows`, `_get`, `_find`, `_put`,
+**`lib/anfs/resource.sh`** holds the type-free parts, for flat types: a type is declared once
+(`anfs_res_type <kind> <marker> <tool> [word]`), then `anfs_res_parse <kind> <address>`
+(ANFS_RES_HOW `link` or `address`, _NAME, _ADDR, _SRC, _DIR, _REPO, _SHADOWED; ANFS_RES_ERR in the
+type's words), `anfs_res_list <kind>`, the links over places the tool names (`anfs_res_link`,
+`_link_state`, `_unlink`), the install record (`anfs_res_rec_rows`, `_get`, `_find`, `_put`,
 `_unclaim`, `_del`, `_move`: one YAML file per tool, a list under a key, an entry per canonical
 address with `asked`, `how`, `dir` or `repo`, `by`, `installed_at`, `ref` or `version`), `--by`
-(`anfs_def_claim`) and a definition's commit (`anfs_def_ref`). Its header is the reference. What
+(`anfs_res_claim`) and a resource's commit (`anfs_res_ref`). Its header is the reference. What
 installing *does* (where the links go, how an address is fetched) stays the tool's: skill.sh is
 the skills type over it (the harnesses' folders, npx), and psm's `_rec_*` are calls into it.
 
@@ -339,10 +339,10 @@ the skills type over it (the harnesses' folders, npx), and psm's `_rec_*` are ca
 1. a top-level folder and a marker file; one tool owns it (`anfs_tool_dir` in `paths.sh`, and
    `ANFS_TOOLS` when `anfs src install` should install it), with the word for one
    (`anfs_kind`, resolve.sh), in the table in "What This Is" and in core/docs's concept pages
-   (Sources and the catalog, Definitions);
-2. finding definitions through resolve.sh with the marker, and declaring the type to
-   definition.sh (`anfs_def_type`) for addresses, links and the record, rather than its own copies;
-3. recording installs with `by:` and `--by` (record.sh, `anfs_def_claim`; `anfs tool check`'s
+   (Sources and the catalog, Resources);
+2. finding resources through resolve.sh with the marker, and declaring the type to
+   resource.sh (`anfs_res_type`) for addresses, links and the record, rather than its own copies;
+3. recording installs with `by:` and `--by` (record.sh, `anfs_res_claim`; `anfs tool check`'s
    claims row), when the type is installed at all;
 4. `from:` with pmm's resolution rule, when extending one makes sense;
 5. a skill in `core/skills/` for writing it;
@@ -374,7 +374,7 @@ requires: {postgres: "17-18"}               # the shared services' versions it s
   guess it.
 - **`depends:` is the packages the service needs on the host**, as a package's `depends:` (bare:
   every layer; `source/name`: that one), under the dependency rule (the service's own source or a
-  lower one; a local definition or a project's, anything; `validate` errors on a name no source
+  lower one; a local resource or a project's, anything; `validate` errors on a name no source
   has or only a higher one has, `lib/pcm/packages.sh`). Every route that starts it (`pcm up`,
   `install`, `run`, and so `anfs install` of a stack) has ppm install them first: `ppm install -y
   --if-missing --by container:<id> <missing>`, once per service of the closure that declares any,
@@ -406,7 +406,7 @@ requires: {postgres: "17-18"}               # the shared services' versions it s
   the build's error, and the exit is 1. A container on an image other than the one its image name
   names now (`pcm build` since) is made again (`--force-recreate`, anfs-bt32), and `down` removes a
   container compose left behind (a stopped one pins its image). A stack's install fails (exit 1)
-  whenever a definition's line is `failed`, whatever its tool's exit said.
+  whenever a resource's line is `failed`, whatever its tool's exit said.
 - **`host.containers.internal` is the host's loopback on both platforms** (anfs-zwoc): macOS's
   gvproxy does it; on Linux core/podman links (Linux only) `~/.config/containers/containers.conf.d/50-anfs.conf`:
   `host_containers_internal_ip = "169.254.1.3"` and pasta's `--map-host-loopback 169.254.1.3`
@@ -423,7 +423,7 @@ requires: {postgres: "17-18"}               # the shared services' versions it s
 - **Projects: any Compose file** (`lib/pcm/project.sh`, units/machines/07). `compose.yaml`,
   `compose.yml`, `docker-compose.yaml` or `docker-compose.yml` in the current directory or the
   nearest parent, short of `$HOME`, or `pcm -f <file>` (before the command) / `PCM_FILE`; a pcm
-  definition's own directory (a `container.yml`, or in `$PCM_CONTAINERS_HOME` or a source's
+  resource's own directory (a `container.yml`, or in `$PCM_CONTAINERS_HOME` or a source's
   `containers/`) is never one. The project is its directory's name as Compose normalizes it, or its
   top-level `name:`; inside pcm it is one service, id `@/<project>` (`is_project`), run as compose
   project `<project>` (so `podman compose` there drives the same containers), labelled
@@ -474,10 +474,10 @@ requires: {postgres: "17-18"}               # the shared services' versions it s
 - The code is `lib/pcm/manifest.sh`.
 - **The local source and a container's settings**: `~/.config/pcm/containers/<name>/`
   (`$PCM_CONTAINERS_HOME`) is the unversioned, highest-priority source, and a directory there is a
-  definition only when it has a `compose.yml`. This machine's settings for a container are
+  resource only when it has a `compose.yml`. This machine's settings for a container are
   `~/.config/pcm/containers/<name>/local.env` (`pcm_local_env`, `KEY=value` lines read by
   `anfs_conf_read`, never sourced, nothing expanded), keyed by the name, so they apply to whichever
-  source's definition of it runs. A directory with only `local.env` is settings, not a definition:
+  source's resource of it runs. A directory with only `local.env` is settings, not a resource:
   it is in no list, shadows nothing and is not completed; a name resolves through the sources.
 - **One of each infrastructure service, shared** (pcm's reason to exist; the person,
   2026-12-17): a service needing a database or a key-value store depends on the shared
@@ -492,8 +492,8 @@ requires: {postgres: "17-18"}               # the shared services' versions it s
   `source/name`; one only a higher origin has is a `validate` error that says so. A local service
   may depend on anything; a source's never on a local one. The proxy and edges pcm adds itself
   (`x-pcm.ingress`) are host settings and resolve as the command line does.
-  Beside a local definition's `compose.yml` it is the same file. Precedence: the environment >
-  `local.env` > the definition's `.env.schema` defaults (`export_env_overrides` exports it before
+  Beside a local resource's `compose.yml` it is the same file. Precedence: the environment >
+  `local.env` > the resource's `.env.schema` defaults (`export_env_overrides` exports it before
   varlock runs). `pcm show` prints `Settings: <file>` when it exists; `pcm validate` warns about a
   `local.env` for a name no source defines and a directory with neither file. A command that
   writes a container's setting for the person writes `local.env`: `pcm upgrade`'s pin (below).
@@ -536,7 +536,7 @@ requires: {postgres: "17-18"}               # the shared services' versions it s
   `provision`, configuring inside a guest). A dependency's hooks are the executable files `bind`
   (on a dependent's `up`, once healthy: KEY=VALUE lines, exported as `PCM_<DEP>_<KEY>`; `bind_dep`
   in deps.sh) and `unbind` (on a dependent's `remove` only: `down` keeps the data and the
-  credentials). Until pcm 0.11 they were `provision`/`deprovision`: a definition with an old one
+  credentials). Until pcm 0.11 they were `provision`/`deprovision`: a resource with an old one
   fails validate (`check_old_hooks`), and `pcm provision`/`deprovision` exit 64 naming the new
   command (`bind_old_form`); no alias.
 - **Binding a consumer outside pcm** (`pcm bind|unbind <service> [--as NAME] [key=value...]`,
@@ -556,7 +556,7 @@ requires: {postgres: "17-18"}               # the shared services' versions it s
   precision; `check_requires`: a range that does not parse and a service no source has are
   validate errors, one not in `x-pcm.depends_on` a warning); the target is the newest tag every
   dependent allows. `upgrade`: refuses a target a range excludes (naming the dependent and its
-  range), a new major without the definition's `upgrade` hook, several tag variables, and a
+  range), a new major without the resource's `upgrade` hook, several tag variables, and a
   running dependent; runs `upgrade_check` first (non-zero: refused, nothing changed); pulls, stops,
   backs up the volume to `$PCM_DATA_HOME/upgrades/<name>/<from>-<time>/` (`data/`, kept; the
   hook keeps its dump there), pins `X_TAG=<target>` in the service's `local.env` (CONFIG: an
@@ -581,7 +581,7 @@ requires: {postgres: "17-18"}               # the shared services' versions it s
 pmm is the one tool for machines: it runs them, and `pmm image ...` builds what they run from
 (pim, which used to build the images, was folded in). An image is built once and any number of
 machines run from it, the way instances run from an AMI, each with its own name, disk and
-settings. `pmm help definition` documents the definitions; the shape:
+settings. `pmm help resource` documents the resources; the shape:
 
 ```
 machines/<name>/machine.yml    image (or media), size, cpus, memory, disk, disks, volumes, ports,
@@ -593,7 +593,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
 ```
 
 - **Compose's keys** (units/machines/07): `volumes:` (`HOST:GUEST[:ro]` or `{source, target,
-  read_only}`; HOST relative to the definition's directory, `/*` each directory under it at
+  read_only}`; HOST relative to the resource's directory, `/*` each directory under it at
   `GUEST/<dir>`; `mach_volumes`, `vol_expand`), `networks:` (a list of names, or `name:
   {ipv4_address, mac_address}`; `mach_nets`), `environment:` (a map or `KEY=value` list, what the
   provision steps see; pmm's own names win), `depends_on:` (a project's machines only), `x-*`
@@ -603,30 +603,30 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   the guest mounts it there over ssh; tart's `--dir` puts it under `/Volumes/My Shared Files/<tag>`
   and pmm links GUEST to that (`_tart_link_volumes`, with the boot account's sudo).
 
-- **A name is one machine.** A definition is `source/name`; the machine's name is the disk, the
-  snapshots and the runtime record. A source's definition makes `<source>-<name>` (`lgat/solana`
+- **A name is one machine.** A resource is `source/name`; the machine's name is the disk, the
+  snapshots and the runtime record. A source's resource makes `<source>-<name>` (`lgat/solana`
   is `lgat-solana`, `cnfs/rails` is `cnfs-rails`: two sources' `rails` never collide), the local
   source's (`~/.config/pmm/machines/`) its plain name, and a machine.yml's `name:` any name
   (`mach_instance`, `sources.sh`). A directory already named `<source>-...` is not prefixed again
   (`lgat/lgat-solana` stays `lgat-solana`). `pmm up` takes the machine's name, `source/name`, or a
-  bare name (the highest-priority source's definition). Two definitions that give one name: the
+  bare name (the highest-priority source's resource). Two resources that give one name: the
   higher-priority one has it, the other is listed as shadowed and nothing else.
   `images` and `networks` are not machine names: `images` is the directory beside the machines,
   and `validate` and `run --name` refuse them. So is `image-...`: a tart machine is the VM
   `pmm-<name>`, and `pmm-image-...` are the builds.
 - **A machine is defined or was run from an image.** `pmm run debian-13 --cpus 4` makes a machine
   from the image and starts it: named for the image, then `debian-13-2`, or `--name`. It writes
-  no definition. The settings from the command line are `settings:` in the machine's own
+  no resource. The settings from the command line are `settings:` in the machine's own
   `state.yml`, beside its disk, and go with `pmm remove`; `up`, `down`, `reset`, `shell` and
   `show` read them there. In the code such a machine's id is `-/<name>` and every read of a
   setting goes through `mach_q` (`settings.sh`), so nothing else knows which kind it has.
   `run --no-start` only makes it; `run --rm` removes it at its `pmm down`. `pmm up` starts
   machines that are defined (making one first) or that a `run` made, and takes no `--image`.
-- **No command writes a machine or network definition.** `~/.config/pmm/machines/` (the implicit
+- **No command writes a machine resource or a network definition.** `~/.config/pmm/machines/` (the implicit
   `local` source) holds what a person wrote, like a source's `machines/`, and `pmm remove` and
   `pmm network remove` never delete one. `pmm show` and `pmm network show` print the settings
   (their `--json` as keys), so keeping something made on the fly is writing them into a
-  definition; the YAML they used to end with is gone (units/cli/08).
+  resource; the YAML they used to end with is gone (units/cli/08).
 - **`shell` logs in, `exec` runs a command** (`pmm exec web1 -- uname -a`). `exec` passes its
   argv as given (units/machines/09, 02's question 6): each word is quoted for the guest's shell
   (`shq`), so `pmm exec web1 -- printf '%s\n' 'a b' '$HOME'` prints `a b` and `$HOME`, and an
@@ -641,7 +641,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   log. One that is not there yet exits 1 (`has no <x> log yet`).
 - **A machine stays on the build it was created from.** `state.yml` beside its disk records the
   image, arch, backend, build key, user and ssh key, and everything after it is made reads that, so
-  a machine does not need its image's definition, or its own, to be stopped, reached or removed.
+  a machine does not need its image's resource, or its own, to be stopped, reached or removed.
   `pmm reset` moves it onto the image's current build; `pmm show` says when there is a newer one.
 - **A qemu machine is a qcow2 overlay on the build**, so the build is kept while the machine, or
   a snapshot taken on it, exists (Images, below). **A tart machine is a clone**, `pmm-<name>` in
@@ -702,7 +702,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   Several minutes the first time.
 - **Sizes** (`size:`, `pmm run --size`; `profile:`, `profiles.yml` and `--profile` before pmm
   0.7, renamed so Compose's `profiles:` keeps its meaning; the person's decision 2026-12-15) are
-  found like every other definition: the first source in priority order whose `machines/sizes.yml`
+  found like every other resource: the first source in priority order whose `machines/sizes.yml`
   has the name is the whole size (`size_file`; the local origin's is
   `$PMM_MACHINES_HOME/sizes.yml`). `stack` ships `small`, `medium`, `large` and `xlarge`. A
   setting is the first of: the machine's own, its size's, the size its image names
@@ -727,7 +727,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   own; under bats both defaults are refused.
 - **Media and blank machines** (`lib/pmm/media.sh`). `media:` lists what a person would plug in:
   an `.iso` is a CD, any other file a USB drive (a Ventoy stick's image), each a path or an id among
-  the ISO entries (`isos/isos.yml`: entries, not a kind of definition). `iso` (core/anfs's tool; `anfs iso` is it) owns those entries and its store
+  the ISO entries (`isos/isos.yml`: entries, not a kind of resource). `iso` (core/anfs's tool; `anfs iso` is it) owns those entries and its store
   (`lib/anfs/iso.sh`, whose functions pmm and ventoy call): `iso pull` fetches ahead of time what a machine's
   `media:` or a build would otherwise fetch when it needs it (`iso ls` lists what is there,
   `iso catalog ls` the catalog). An argument is an id, `<source>/<id>`, a file name (which says
@@ -736,7 +736,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   `iso prune` are what deletes ISOs (`image prune` does not). An image names its ISO as a
   release (`iso: {arm64: debian-netinst@13.7.0}`) that its entry in core's `isos/isos.yml` pins
   (`releases:`, the sum per arch: part of the build's key, found with no network), so a build's
-  ISO is never a stray to `prune` however new the release `iso catalog update` finds. Media in the definition boot after the disk, so an empty disk falls through
+  ISO is never a stray to `prune` however new the release `iso catalog update` finds. Media in the resource boot after the disk, so an empty disk falls through
   to the installer and what it installs boots from then on; `pmm up --media` is for one run and
   boots first. A machine with media and no `image:` is blank: an empty disk (`disk:`, 20G), no
   build, no hold, no login, so `up` does not wait for ssh and `shell` refuses. `pmm up --gui`
@@ -749,7 +749,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   own Screen Sharing in place of the window, at `vnc://<address>`, which `up` and `show` print
   (`run/<name>/screen`). A qemu machine's VNC is `vnc://127.0.0.1:<port>` there too.
 - **Provisioning a machine** (`provision:`, `lib/pmm/provision.sh`'s `mach_provision`): a list of
-  `<provisioner>: <path>` steps, the path from the definition's directory (a project's: its
+  `<provisioner>: <path>` steps, the path from the resource's directory (a project's: its
   file's), run in the running machine after its first `up` (state.yml's `provisioned:`, which a
   `reset` onto a build clears), and again by `pmm provision` and `up --provision`. The provisioner
   is the key, not an extension, and gets an image step's contract (Provisioners, below) with the
@@ -765,7 +765,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   `up` (`qemu_argv_seed`, which also gives the disk `bootindex=0`: a cloud image boots from its
   removable path, found by PCI address, and `-drive if=virtio` devices follow every `-device`).
   - **user-data** is the machine's `user_data:` (a string whose first line is `#cloud-config`, a
-    YAML map, or a path from the definition's directory; a source's machine.yml with none reads
+    YAML map, or a path from the resource's directory; a source's machine.yml with none reads
     `user-data.yaml` beside it) with pmm's login added (`seed_user_data`): the machine's `user:`
     (else the image's) is cloud-init's default user (`system_info.default_user`, passwordless
     sudo, password locked), `users:` starts with `default`, and the image's public key is appended
@@ -824,7 +824,7 @@ networks:
 ```
 
 - **One parser.** Each entry takes exactly a `machine.yml`'s keys, read through `mach_q` like a
-  definition's and a run machine's settings, and checked by `validate_machine`. Its id is
+  resource's and a run machine's settings, and checked by `validate_machine`. Its id is
   `@/<project>/<name>` (`mach_is_file`); `mach_yml` is the file, `mach_base` its directory, from
   which a relative volume HOST and the steps are read.
   `pmm validate` with no machine checks the file's shape and its machines; `up` validates first.
@@ -858,17 +858,17 @@ networks:
 
 `pmm image list|show|new|build|test|export|import|push|pull|remove|prune|path|cd|validate`. An image is
 `images/<name>/` in any source, or in `~/.config/pmm/images/` (the implicit `local` source,
-`PMM_IMAGES_HOME`: a definition the person declares is CONFIG, laid out as in a source).
+`PMM_IMAGES_HOME`: a resource the person declares is CONFIG, laid out as in a source).
 
 **Images were `machines/images/`** before core/pmm 0.15.0 (anfs-fxou): a source with no `images/`
 but a `machines/images/` is read from there for one release, with a warning once per source and
 run (`anfs_catalog`'s `<old dir>`, resolve.sh: `git mv machines/images images`); beside an
 `images/` it is not read (warned). The local `~/.config/pmm/machines/images/` likewise, when it
 holds an image and `~/.config/pmm/images/` is not there (bin/pmm). A build is keyed by what the
-definition holds (image.yml, the answer file, the steps' fingerprints, `files/`), never its path,
+resource holds (image.yml, the answer file, the steps' fingerprints, `files/`), never its path,
 so a moved image's build stays current.
 
-`pmm help images` documents the definition; the shape:
+`pmm help images` documents the resource; the shape:
 
 ```
 images/<name>/
@@ -928,7 +928,7 @@ images/<name>/
   file in the store, present or missing), every step with its path (for a child, its parents'
   first, then its own; one nothing provides is marked), finalize, the test and the log
   directory. `--json` is the same as one object, each step with its `provisioner`. `_image_plan` (`registry.sh`) produces both: the text through `lib/anfs/detail.sh`, the JSON `_image_show_json`'s (`--detail-json records`: its keys are read).
-- **`image new <name> --from <image> | --copy <image> [--source <alias>]`** starts a definition
+- **`image new <name> --from <image> | --copy <image> [--source <alias>]`** starts a resource
   in `PMM_IMAGES_HOME`, or in a source's clone: a child (`image.yml`, an empty `provision/`, a
   README), or a copy of an image's whole directory (its README and `description:` included, to
   be rewritten). It only creates: an existing directory is 73, neither option without a terminal
@@ -959,16 +959,16 @@ images/<name>/
   `core/images/debian-13` but not the reverse. Naming its own name is the next layer down:
   `you/debian-13` with `from: debian-13` is core's plus its own steps, and is what `debian-13`
   then means. Both are built. A name is one build record (`meta.yml`), so the shadowed
-  definition's is `meta@<source>.yml` in the same directory, its disk beside the other's
+  resource's is `meta@<source>.yml` in the same directory, its disk beside the other's
   (`img_bname`, `registry.sh`); `image prune` keeps the current build of each.
-  - Which record a definition has changes when the override is added or removed. The build does
+  - Which record a resource has changes when the override is added or removed. The build does
     not: `build_one` finds the disk by its key and `build_adopt` moves the record (with when it
     was built and tested), so the root is not installed again. Removing the override leaves its
     build superseded: `prune` takes it once no machine is on it.
   - `<name>@<source>` names a record and nothing else. A machine's `state.yml` has the image's id
     (`core/debian-13`, `build_read`'s `B_NAME` is the plain name), which is what `holders_of`
-    compares, so a machine made from the shadowed definition holds its build like any other.
-  - `prune` deletes a `meta@<source>.yml` whose definition is gone.
+    compares, so a machine made from the shadowed resource holds its build like any other.
+  - `prune` deletes a `meta@<source>.yml` whose resource is gone.
 - **Builds are cached by key**: a hash of `image.yml` (minus `description`, `machine`, `timeouts`,
   `arch`, `iso` and `cloud_image`: the ids), the arch, the ISO's (or cloud image's) pinned sha256, the answer file (an installer root: its kind and what the kind's `fingerprint` names, and no finalize), each step (its
   name, its provisioner and what its `fingerprint` names), `files/`, pmm's finalize step and the
@@ -978,7 +978,7 @@ images/<name>/
   it, with `tested_key` (the build `image test` last passed) and `exports`.
 - **A disk with a build's key is that build, and is never written twice.** Machines and other
   images' builds are overlays on it, so `build_one` takes a disk that is there as built whatever
-  the records say (the definition moved to another source, or is back at an earlier build), and
+  the records say (the resource moved to another source, or is back at an earlier build), and
   `image build -f` refuses while a machine, a snapshot or another build is on the disk it would
   replace.
 - **A step is run by a provisioner** (`lib/pmm/provision.sh`): see "Provisioners" below. Every
@@ -988,26 +988,26 @@ images/<name>/
 - **Every qemu build ends with `finalize.sh`**: caches, logs, ssh host keys (regenerated at first
   boot by a unit pmm installs), machine-id. An exported image is a new machine wherever it boots.
   A tart build has no finalize step: it ends with a reboot, and `image show` lists none.
-- **`test` is not `validate`.** `image validate` checks a definition without booting anything;
+- **`test` is not `validate`.** `image validate` checks a resource without booting anything;
   `image test` (and `image build --test`) boots a throwaway copy of the build and runs `test.sh`.
   `image export` writes the build, and any `from:` chain under it, as one standalone qcow2.
 - **A build moves between hosts as an export** (`lib/pmm/image-export.sh`, `image-transfer.sh`;
   anfs-6733). `export` writes `<out>.qcow2`, `<out>-efivars.fd` (arm64) and
   `<out>.manifest.yml` (0600): `format: pmm-export-v1`, image, id, arch, `key` (the build key),
-  `definition_key`, `tested_key`, `sha256` of each file, and the root image's ssh key (an ISO
+  `resource_key`, `tested_key`, `sha256` of each file, and the root image's ssh key (an ISO
   image has it in its disk). An export already there for the same key and compression is reused.
-  - **The definition key** (`def_key`, `build.sh`) is what `build_key` hashes with the parent's
-    definition key where `build_key` has its build's: it needs no build, so two hosts with the
-    same definitions (the whole chain) agree on it. A root's is its build key. It is null in the
-    manifest of a build whose definition changed since (the import is then stale).
+  - **The resource key** (`def_key`, `build.sh`) is what `build_key` hashes with the parent's
+    resource key where `build_key` has its build's: it needs no build, so two hosts with the
+    same resources (the whole chain) agree on it. A root's is its build key. It is null in the
+    manifest of a build whose resource changed since (the import is then stale).
   - **`image import <file>`** (the qcow2 or its manifest) makes it this host's current build:
     `<key>.qcow2` in `images/<name>/<arch>/`, a `meta.yml` with `imported: {at, from, sha256,
-    definition_key}`, the root's key in `keys/` when this host has none. Refused (65) on a bad
+    resource_key}`, the root's key in `keys/` when this host has none. Refused (65) on a bad
     checksum, a missing manifest, another `--arch`, an ISO root whose key here differs, and a
-    definition key that is not this host's (or no definition here); `-f` imports it stale
-    (`imported.definition_key: null`), so a machine's `up` builds it here. A disk with that key
+    resource key that is not this host's (or no resource here); `-f` imports it stale
+    (`imported.resource_key: null`), so a machine's `up` builds it here. A disk with that key
     already there is recorded, never written again. `--move` (push and pull) empties the inbox.
-  - **An imported build is current while its definition key is** (`build_imported_current`,
+  - **An imported build is current while its resource key is** (`build_imported_current`,
     `build_is_current`): `build_one` returns before building its parents, `image list` and
     `show` say built. Its record has no `parent:` (the export is flat), so `prune` and
     `dependents_of_disk` treat it as a root.
@@ -1037,7 +1037,7 @@ images/<name>/
   `web1@s1`. `image prune` keeps such a build, `image remove` refuses it without `-f`, exactly as
   for a build another image is an overlay on, and `image list`'s `held` is the same answer.
 - **`image list` is one row per built arch**, or one row with a null arch for an image with no
-  build. `state` is `built`, `stale` (the definition changed since, or is gone), `unbuilt` or
+  build. `state` is `built`, `stale` (the resource changed since, or is gone), `unbuilt` or
   `shadowed`.
 - `machine:` in `image.yml` (`{size: medium, min: {cpus, memory, disk}}`; `machine.profile` is a
   validate error) is for the machines
@@ -1083,7 +1083,7 @@ same provisioner works wherever the guest is:
 | --- | --- |
 | `ANFS_IMAGE_NAME`, `ANFS_IMAGE_ARCH`, `ANFS_IMAGE_BACKEND`, `ANFS_IMAGE_DISTRO` | what is being built |
 | `ANFS_IMAGE_USER` | the image's user |
-| `ANFS_IMAGE_DIR` | the definition directory |
+| `ANFS_IMAGE_DIR` | the resource directory |
 | `ANFS_IMAGE_WORK` | an empty directory for the call's own files, deleted after it (`anfs` writes the file its `fingerprint` names there) |
 | `ANFS_IMAGE_GUEST_EXEC` | `run`: a command line that runs its arguments as root in the guest, stdin passed through (`$ANFS_IMAGE_GUEST_EXEC id -u` prints 0). `sh` needs nothing else |
 | `ANFS_IMAGE_GUEST_PUSH` | `run`: a command line that copies a local path to an absolute guest path, as root: a file, or a directory's contents into that directory |
@@ -1210,11 +1210,11 @@ lab:
   dhcpcd's service instead of ifupdown's one stanza).
 - **A made machine's interfaces follow its `networks:`**, as its `disks:` do (`mach_disks_ensure`):
   at `up` of a stopped machine, and at `install` with `PMM_INSTALL=create`, `ifaces_sync`
-  (interfaces.sh) compares `state.yml` with the definition (`ifaces_drift`) and, when they differ,
+  (interfaces.sh) compares `state.yml` with the resource (`ifaces_drift`) and, when they differ,
   gives back the reservations and records them again with `ifaces_record`, the old record as
   `<old>`: a network added gets a new MAC and its reservation, one removed is dropped with its
   reservation, an `ipv4_address` changed keeps the MAC and moves the reservation, and the order is
-  the definition's, each MAC kept. An address another machine holds is refused before anything
+  the resource's, each MAC kept. An address another machine holds is refused before anything
   is given back. `up` prints a line per interface changed; `pmm validate` warns about each
   difference ("applies at the next up"; "after pmm down" while it runs). pmm still configures
   nothing in the guest: it runs DHCP on every interface and gets the new reservation from it (a
@@ -1263,7 +1263,7 @@ One model (plan catalog/03-skills, decided 2026-12-14): **a source's skill is li
 else is npx's, and whoever asks sets the scope.** `packages/psm/AGENTS.md` has the detail.
 
 - **Addresses** (`lib/anfs/skill.sh`'s `anfs_skill_parse`, shared by psm and wsm, over
-  definition.sh's `anfs_def_parse`: "Definitions: the standard"):
+  resource.sh's `anfs_res_parse`: "Resources: the standard"):
   `<source>/<name>` or a bare `<name>` (the highest-priority source's; a lower one is shadowed:
   resolve.sh's `anfs_find` with the marker `SKILL.md`, set per call) is a source's skill
   (`skills/<name>/SKILL.md`); `owner/repo`, `owner/repo:<skill>` and URLs are
@@ -1278,7 +1278,7 @@ else is npx's, and whoever asks sets the scope.** `packages/psm/AGENTS.md` has t
 - **Who asks sets the scope**: the person, everywhere, through a stack's `skills:` (in their user
   source; `anfs install` runs `psm install --by stack:<source>/<stack>`); by hand on this host, `psm add`; a space,
   its `space.yml` `skills:` (wsm, below). A space never asks for a user-scope skill.
-- **psm's record** (definition.sh's install record, the key `skills`), `$PSM_STATE_HOME/skills.yml`: each install's canonical address and the
+- **psm's record** (resource.sh's install record, the key `skills`), `$PSM_STATE_HOME/skills.yml`: each install's canonical address and the
   addresses it was asked for by (`asked`), how (`link`, `npx`), scope, the source's commit (`ref`,
   a link) or npx's version, and who asked (`by`: `manual`, or a caller's `--by` label such as
   `stack:<source>/<stack>`; Records, above). `psm remove [--by <claim>]` drops one claim and removes the skill only when nobody
@@ -1295,12 +1295,12 @@ else is npx's, and whoever asks sets the scope.** `packages/psm/AGENTS.md` has t
 `packages/hrm/README.md` has the detail; the `hrm` skill tells agents how to write records and
 seats.
 
-- **Two things, both hrm's alone**: the definition type `people/` (`people/<handle>/person.yml`:
+- **Two things, both hrm's alone**: the resource type `people/` (`people/<handle>/person.yml`:
   `name`, `identities` {`git` (a list), `github`, `tailscale`}, `level`, `timezone`; never a
   secret) and `space.yml`'s `people:` key (a space's seats: `role`, `person`, one `owner: true`;
   wsm's schema marks it `x-anfs-owner: hrm`). Every other tool asks hrm through its lists'
   `--json` (`hrm ls`, `hrm seats`, `hrm resolve`), never reads the records or the key itself.
-- **Records are definitions**: found with resolve.sh (`anfs_sources people`, marker
+- **Records are resources**: found with resolve.sh (`anfs_sources people`, marker
   `person.yml`), a bare handle the highest-priority active source's, a lower one shadowed. They
   are read in place, never installed: hrm is not one of `ANFS_TOOLS`, and `anfs src install`
   does nothing for `people/`. A bare handle in a seat is the space's own source's record first.
@@ -1317,7 +1317,7 @@ seats.
 `packages/dvm/README.md` has the detail; the `dvm` skill tells agents how to join, approve and
 revoke. The plan is anfs-dev/docs anfs-u8krt.
 
-- **The definition type `devices/`** (`devices/<name>/device.yml`: `owner`, an hrm handle or the
+- **The resource type `devices/`** (`devices/<name>/device.yml`: `owner`, an hrm handle or the
   organisation itself; `os`; `identities` {`tailscale`, `ssh`, `bus`: public facts only, the bus
   key a NATS user nkey's public half}; `joins` [{`hub`, `spaces`, `state`:
   `invited|joined|active|revoked`}]; `posture`, facts that gate nothing yet; never a secret).
@@ -1345,13 +1345,13 @@ rsm (packages/rsm, plan anfs-esvxe) accounts for what a space did, after the wor
 before and during it, dsm holds the record. Its README has the commands, the settings and the
 front matter.
 
-- **A report is a definition** of a source's `reports/` (`<name>/report.md`: settings in the
+- **A report is a resource** of a source's `reports/` (`<name>/report.md`: settings in the
   front matter, the narrative's instructions in the body), found by resolve.sh's `anfs_find
   reports` (marker `report.md`), priority deciding. core's `reports/` ships the generic ones
   (`weekly-summary`, `rollup`, `release-notes`, `digest`): none names a role, a deliverable or a
   harness, and a test says so. Opinionated ones belong in other sources.
 - **A space runs the entries of its `space.yml`'s `reports:`** (rsm's key, nobody else reads
-  it), each a definition with any setting given again. Every policy a report could have
+  it), each a resource with any setting given again. Every policy a report could have
   (whether findings hold it, its checks, a finding's weight, the first window) is a setting
   there, never a constant (core's "Policy is configuration").
 - **Through dsm only**: rsm sources dsm's library for the store, its repos (P_RCANON: the space's
@@ -1367,8 +1367,8 @@ front matter.
 ## vrm: releases
 
 vrm (packages/vrm, plan anfs-s1gc3; a placeholder name) releases a set of repos together: a
-release is a definition of a source's `releases/` (`<name>/release.yml`, data only, through
-definition.sh: `anfs_def_type releases release.yml vrm release`), its parts in order, each an
+release is a resource of a source's `releases/` (`<name>/release.yml`, data only, through
+resource.sh: `anfs_res_type releases release.yml vrm release`), its parts in order, each an
 `owner/name` repo found among the sources, the docs store's repos and `VRM_CHECKOUTS` by its
 remote's address. Its README has the commands and the fields.
 
@@ -1378,7 +1378,7 @@ remote's address. Its README has the commands and the fields.
   document of the store, `releases/<release>-<version>.md`, every step's outcome). Each step is
   written to `$VRM_STATE_HOME/<release>/current.json` as it happens: a failure stops there and
   says the part and the step, and freeze again resumes at it. Pushed is never undone.
-- **Policy is the definition's**: the tags' form, the notes' report and place, what the gate
+- **Policy is the resource's**: the tags' form, the notes' report and place, what the gate
   waits on, where a part publishes; vrm.env holds only this machine's (how long and how often
   the freeze waits for a part's sums, more checkouts).
 - **Where a part publishes is data**: `publishes: {sums: <URL template>}` (`vrm help
@@ -1388,10 +1388,10 @@ remote's address. Its README has the commands and the fields.
 - **Events**: `release.frozen` and `release.recorded`, subject `<release>/<version>`
   (`anfs_publish --at` the store). Their catalog entry in anfs-io/events is proposed in
   anfs-s1gc3, not yet in REGISTRY.md.
-- **Between releases** `vrm bump` (vrm's pre-push piece, "Git hooks") gives the definitions a
-  push changed the next minor's pre-release, X.Y.0-dev.N, with the release definition's.
+- **Between releases** `vrm bump` (vrm's pre-push piece, "Git hooks") gives the resources a
+  push changed the next minor's pre-release, X.Y.0-dev.N, with the release resource's.
 - **Plugins** (`steps:` by stage) are the next slice: `_vr_plugin_seam` is the seam, and a
-  definition that names one stops its stage saying so.
+  resource that names one stops its stage saying so.
 
 core's own release is `releases/anfs/release.yml` (events, runtime, core; runtime publishes
 its SHA256SUMS, core pins anfsd from it): `anfs rpc`'s version and the ui's About read its `version:`.
@@ -1406,7 +1406,7 @@ repo's own `.git/hooks/<hook>` first, then every package's piece, `~/.local/lib/
 `git config anfs.hook.<package> off` skips one. The runner names no tool; each piece decides
 whether it applies, so a repo none applies to is untouched.
 
-- core/anfs's pre-commit: a definition folder gets its manifest at 0.1.0 (`ANFS_META_KINDS`, lib/anfs/meta.sh;
+- core/anfs's pre-commit: a resource folder gets its manifest at 0.1.0 (`ANFS_META_KINDS`, lib/anfs/meta.sh;
   `anfs.manifests off`), a manifest is never deleted alone, a shell snippet is in a band, and
   where the repo has a `.layering-allow`, its layering check (`tests/layering.sh`;
   `anfs.layering warn|off`, `anfs.layeringCheck`).
@@ -1655,7 +1655,7 @@ help` documents the commands.
     (`web`, `tech/web`; several: exit 2), else a source names `<root>/<source>`; no QUERY, the
     deepest installed space around `.`. `path`, `cd`, `new`, `add` and `repo` read only the
     `space.yml` links, never the full check. `-s` gives the directory in the source.
-  - wsm commits only in `wsm move` ("Moving a definition between sources").
+  - wsm commits only in `wsm move` ("Moving a resource between sources").
 - `remove` takes, per space: its files' links that are still `ok`, its leftovers, then
   `space.yml` last (an interrupted remove leaves it `partial`), then the directories that leaves
   empty up to `<root>/<source>`; clones, the user's files and a child space's links keep a
@@ -1857,7 +1857,7 @@ This repo (`core/`) contains:
   names by id, each with a pinned sha256 (`iso pull`)
 - `images/` — the base VM images (`debian-13`, `fedora-44`), each with its answer file,
   steps, test and README; other sources build on them with `from:`. Core has no machine
-  definitions: the test boxes are anfs-dev's
+  resources: the test boxes are anfs-dev's
 - `containers/ui/` — anfs-ui, the toolkit's dashboard (Roda, Phlex, Puma), a pcm service the
   `chorus` stack runs (`pcm up ui` on the base). Its `Containerfile` has a `dev` target (Ruby and the gems; compose mounts the
   directory read-only at `/app` and `views/` reload) and a `release` one (the source copied in).
@@ -1920,7 +1920,7 @@ person declared.
 
 | Kind | Holds | Where | Examples |
 | --- | --- | --- | --- |
-| CONFIG | what the person declares: by hand, or by an explicit `set`/`add` command; **never** as a side effect of another command or an install. Also what a package links there (a declaration in a repo) and the local definition directories | `$XDG_CONFIG_HOME/<tool>` (`<TOOL>_CONFIG_HOME`) | `<tool>.env` (linked), `<tool>.local.env` (`config set`), `user.yml` (`anfs src add`), `isos.yml` (`iso catalog add`), pcm's `containers/` and pmm's `machines/` (the `local` source, like Quadlet's `~/.config/containers/systemd`) |
+| CONFIG | what the person declares: by hand, or by an explicit `set`/`add` command; **never** as a side effect of another command or an install. Also what a package links there (a declaration in a repo) and the local resource directories | `$XDG_CONFIG_HOME/<tool>` (`<TOOL>_CONFIG_HOME`) | `<tool>.env` (linked), `<tool>.local.env` (`config set`), `user.yml` (`anfs src add`), `isos.yml` (`iso catalog add`), pcm's `containers/` and pmm's `machines/` (the `local` source, like Quadlet's `~/.config/containers/systemd`) |
 | STATE | what a tool records about what it did | `$XDG_STATE_HOME/<tool>` | trackers, stack records, backups, a machine's run (`run/<name>/`, its pid with it), pmm's `ssh_config`, pcm's `containers/<name>/state.env` (a fetched tunnel token, the shared postgres's generated role passwords), pmm's `installs/<image>/` (what an installer kind generates: an admin password), the event log, the reports' records and the interaction candidates (`anfs/events/`, `anfs/reports/`, `anfs/interactions/`), the test runs' history (`anfs/tests/<YYYY-MM>.jsonl`, Testing), anfsd's runs (`anfsd/runs/<run id>/`) |
 | DATA | content a tool manages | `$XDG_DATA_HOME/<tool>` | sources, volumes, disks, builds, keys, ruby's `default-gems` (a list packages add to) |
 | CACHE | what can be rebuilt | `$XDG_CACHE_HOME/<tool>` | compose overrides, ISOs, update stamps |
@@ -2438,13 +2438,13 @@ every word a header may be. A list may use only its words; a new word, or a list
 is a change to that file. No list is exempt:
 
 1. **The first column names what a row is**, one singular word of the file. A list of
-   definitions starts with their kind (`kinds:`: `PACKAGE`, `CONTAINER`, `MACHINE`, `IMAGE`,
+   resources starts with their kind (`kinds:`: `PACKAGE`, `CONTAINER`, `MACHINE`, `IMAGE`,
    `NETWORK`, `SKILL`, `SPACE`, `REPOSITORY`, `SOURCE`, `ISO`, `STACK`, `PERSON`, `DEVICE`,
    `REPORT`, `RELEASE`); any other list with its rows' noun (`rows:`: `ITEM`, `UNIT`, `QUESTION`,
    `NOTICE`, `DECISION`, `DOCUMENT`, `REPO`, `SERVICE`, `CHECK`, `STAGE`, `ENTRY`, `FILE`,
    `SNAPSHOT`, `SETTING`...). Never a field's name (`ID`, `NAME`, `PATH`, `DATE`) nor a sign
    (`#`, `P`): `dsm list` is `ITEM`, its key `id`.
-2. **A definition carries its source in the first column**, as `source/name`; there is no
+2. **A resource carries its source in the first column**, as `source/name`; there is no
    separate `SOURCE` column. Its JSON key is the kind in lower case (`container`, `skill`,
    `report`), the qualified value.
 3. **The lifecycle column is `STATE` or `STATUS`, whichever the record calls it**, in the second
@@ -2458,9 +2458,9 @@ is a change to that file. No list is exempt:
    pcm and pmm have (and `iso`'s catalog, for `~/.config/anfs/isos.yml`). `anfs src add` refuses
    it (64). psm has no `local` source and no local directory: a skill is developed in a source
    (`~/.config/psm/*.yml` configs are gone; plan catalog/03-skills).
-6. **What has no definition has no source**: a machine made by `pmm run`, a network made with
-   `network create`, a build whose definition is gone. Its first column is its plain name (`web1`);
-   a defined one is `core/web1`, and a shadowed definition's row is its own `source/name`.
+6. **What has no resource has no source**: a machine made by `pmm run`, a network made with
+   `network create`, a build whose resource is gone. Its first column is its plain name (`web1`);
+   a defined one is `core/web1`, and a shadowed resource's row is its own `source/name`.
 
 The rule changes headers, not keys: a header names the column for a person, the key is the
 interface (`DOCUMENT:path`, `MATCH:ref`). `lib/anfs/tool.sh`'s `anfs_tool_columns` is the check:
@@ -2478,19 +2478,19 @@ The keys, which are the interface:
 | `pcm ps` (`-a` as `pcm list`'s) | `name` (the service's name; a project's `<project>/<service>`), `status` (podman's: `Up 2 hours (healthy)`), `service` (the compose service; a one-off's container name), `image`, `ports` (a list: `127.0.0.1:5432->5432/tcp`), `from` (as `pcm list`'s; another project's: `project`); `container` (podman's name), `oneoff` (`true`; null) (the last two `--json` only) |
 | `pcm snapshot list` | `name`, `status` (`active`: the one the service runs from; null) |
 | `pcm outdated` (`pcm upgrade -n --json`: `{"services": [its row], "steps": [upgrade_check's lines]}`) | `service`, `status` (`current`, `minor`: a newer tag in the pinned major, `major`: a newer major every dependent allows, `blocked`: the newest major is outside a dependent's `requires:` range, `unknown`: the registry could not be asked or the tag is no version), `pinned` (what runs: local.env over the schema), `target` (what `pcm upgrade` installs: the newest tag every dependent allows; null: none), `next` (the newest major; null), `source` (the schema's default: the source's pin), `source_behind` (boolean: the source's pin is older than `pinned` or `target`), `variable`, `image`, `latest` (the newest in the pinned major), `dependents` (a list), `blocked_by` (a list: `<dependent>:<range>`) (the last seven `--json` only) |
-| `pmm list` (`-a`: in a project, every machine, not only the project's) | `machine` (`source/name`; the plain name: run from an image, or the definition is gone; `<project>/<name>`: a project's), `status` (`running`, `stopped`, `defined`, `shadowed`, `orphan`: a project's whose pmm.yml is gone, moved or no longer has it, `running, orphan`, `renamed`: a project's made under its pre-0.5 name, which its next `up` adopts, `running, renamed`), `image`, `address`, `from` (`source/<alias>`, `local`, or a project's pmm.yml, its whole path; null: run from an image, or the definition is gone) |
-| `pmm image list` | `image` (`source/name`; the plain name: the definition is gone), `status` (`built`, `stale`, `unbuilt`, `shadowed`), `arch` (null: not built), `built` (when), `held` (a list: `web1`, `web1@s1`); `key`, `disk` (a tart build: its VM's name), `backend`, `user`, `sshkey`, `tested` (true when this build passed `image test`) (`--columns`/`--json` only) |
-| `pmm network list` | `network` (`source/name`; the plain name: made with `network create`, or the definition is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |
+| `pmm list` (`-a`: in a project, every machine, not only the project's) | `machine` (`source/name`; the plain name: run from an image, or the resource is gone; `<project>/<name>`: a project's), `status` (`running`, `stopped`, `defined`, `shadowed`, `orphan`: a project's whose pmm.yml is gone, moved or no longer has it, `running, orphan`, `renamed`: a project's made under its pre-0.5 name, which its next `up` adopts, `running, renamed`), `image`, `address`, `from` (`source/<alias>`, `local`, or a project's pmm.yml, its whole path; null: run from an image, or the resource is gone) |
+| `pmm image list` | `image` (`source/name`; the plain name: the resource is gone), `status` (`built`, `stale`, `unbuilt`, `shadowed`), `arch` (null: not built), `built` (when), `held` (a list: `web1`, `web1@s1`); `key`, `disk` (a tart build: its VM's name), `backend`, `user`, `sshkey`, `tested` (true when this build passed `image test`) (`--columns`/`--json` only) |
+| `pmm network list` | `network` (`source/name`; the plain name: made with `network create`, or the resource is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |
 | `psm list` | `skill` (the address as recorded, canonical: `<source>/<name>`, `owner/repo`, `owner/repo:<name>`), `status` (`ok`, `partial`, `missing`, `replaced`, `moved`: its skill is elsewhere now, `psm sync` links it; `missing src`, `waiting`, `unknown`; with `--all` also null: a source's skill not installed, and `shadowed`), `how` (`link`, `npx`), `by` (`manual`, `stack:<source>/<stack>`, comma-separated), `name`, `path` (the skill's directory as last linked, or the npx repo), `asked` (a list: the addresses it was asked for by), `ref` (a link: the source's commit; npx: its version; null: unknown) (the last four `--json` only) |
 | `psm show <skill>` | `psm list`'s keys for one recorded skill (`by` and `asked` lists), then `links` (a list of objects: `path`, each place it is linked at, and `state`: `ok`, `missing`, `wrong`, `in the way`, `missing src`) and `skill_md` (its SKILL.md as written; null: none) |
-| `rsm list` | `report` (`source/name`), `audience`, `description` (the front matter's; null: none), `path` (the definition's directory), `shadowed` (a boolean: a higher-priority source has the name) (the last two `--json` only) |
+| `rsm list` | `report` (`source/name`), `audience`, `description` (the front matter's; null: none), `path` (the resource's directory), `shadowed` (a boolean: a higher-priority source has the name) (the last two `--json` only) |
 | `vrm list` | `release` (`source/name`), `version` (`release.yml`'s), `parts` (a list: the parts' names, in order), `path` (its `release.yml`), `shadowed` (as `rsm list`'s) (the last two `--json` only) |
 | `wsm list` | `space` (the id: `lgat`, `lgat/tech/web`), `status` (`ok`, `partial`, `not in the source`, `invalid`: space.yml refused (a `links:` entry, a dropped key, a `containers:`/`machines:` entry), the note its first error; null: not installed), `dir` (null: not installed), `note` (`2 missing, 1 leftover`: the counts of `missing`, `wrong`, `in the way` and `leftover`, then `coordinator outdated`; then `no id`, `invalid id`, `duplicate id (also <space>)`), `missing`, `wrong`, `in_the_way`, `leftover` (counts, `--json` only), `id` (the space's `id:`; null: none); `wsm list <id> --json` adds `files` (`[{file, status}]`), `links` (`[{dest, src, status}]`: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`), `containers` and `machines` (the names as written); every row has `file` (its space.yml; `""` vanished) |
 | `wsm show <space>` | `wsm list <id> --json`'s keys for one space (not a prefix: `files`, `links`, `containers`, `machines`), then `skills` (`wsm skill list`'s rows for it: `skill`, `status`, `repo`, `name`), `repos` (`wsm repo list`'s: `repository`, `status`, `url`, `ahead`, `path`, `dir`, `name`; wsm 0.23.0: no `roles` or `policy`, the other tools' keys), `recorded` (an installed space's coordinator policy as `wsm install` recorded it: `what` (`coordinator`, `anfs`), `recorded` (null: nothing), `wanted` (what space.yml asks now; differing: `coordinator outdated`)) and `space_yml` (its space.yml as written); anfs-ui's space page reads it |
 | `wsm skill list` | `skill` (`<space id>/<name>`; `<space id>/*` for a whole remote repo), `status` (`ok`, `partial`, `missing`, `waiting`: no agent yet, `*`; a linked one `replaced`, `missing src`; null: the space is not installed), `repo` (as the CLI is given it: a path resolved; a linked skill's address), `space`, `name` (the last three `--json` only) |
 | `wsm skill show <space>/<name>` | One declared skill: `skill`, `status` (`wsm skill list`'s), `how` (`link`: a source's skill; `npx`: the skills CLI's copy), `space`, `repo`, `name`, `path` (its directory: the source's skill, npx's copy in the space, else a local path's own; null: none yet), `links` (a list of objects: `path`, each place in the space it is linked or copied to, and `state`; none while the space is not installed), `skill_md` (its SKILL.md as written; null: none) |
 | `wsm repo list` | `repository` (`<space id>/<path>`), `status` (a clone's state, below; `missing`, `not a repo`, `not installed`, `no path`, `invalid`), `url`, `ahead`, `space`, `path`, `dir` (the clone's path; null while its space is not installed), `role` (the old shape's), `name` (how the other tools name it: `name:`, default the URL's last part) (the last six `--json` only) |
-| `anfs list` | `stack` (`source/name`), `status` (`installed`; `partial`: a record whose definitions are not all there; null: not installed), `version` (the source's stack.yml) |
+| `anfs list` | `stack` (`source/name`), `status` (`installed`; `partial`: a record whose resources are not all there; null: not installed), `version` (the source's stack.yml) |
 | `anfs show <stack>` | `kind` (`stacks`, then the resource kinds in install order), `resource`, `declared` (the manifest's `status:`, null when none), `actual` (the tool's word: `installed`, `running`, `stopped`, `partial`; null: not there), `from` (the stack that brought it in) |
 | `anfs src list` | `source` (the alias), `status` (a clone's state, below; `local`: not a git repo; `missing`), `branch` (null: detached, or not a clone), `ahead`, `behind` (commits HEAD lacks that its upstream has; both as of the last fetch, numbers, as `src show`'s, null: no upstream or not a clone), `fetched_ago` (`3h ago`; null: never known), then `--json` only (and `--columns`): `url` (the clone's `origin`; a linked source's target; the list's URL when it is not cloned), `list` (`user`, `system`), `provides` (a list), `upstream` (`origin/main`), `fetched` (ISO 8601 UTC: git's FETCH_HEAD, or `src update`'s last clone or pull, the later), `path` (the source's directory). The terminal's columns are where each stands, in 80 columns; the long values are `anfs src show`'s. `--fetch` fetches every clone first (linked ones too; with patterns, those they match), all at once, and pulls nothing: a fetch that fails is a warning (`<source>: fetch failed: <git's line>`) and exit 1, the list still printed. It is a flag of the read commands, not a verb: `src update` pulls (moves the branch, skips a dirty clone, never drops a commit: "Syncing a source"), a fetch moves only the remote-tracking refs, so it is safe on a working copy |
 | `anfs src push`, `wsm repo push` | `source` / `repository` (as the tool's list names it), `status` (`pushed N`, `pushed N (uncommitted changes left)`, `pushed N (after version bump)`, `rejected (after version bump)`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`; `-n`: `would push N`), `branch`, `upstream` (null: none), `commits` (ahead of the upstream), `error` (git's first error line when rejected) (the last two `--json` only). Exit 1 when one was not pushed (`up to date` is not a failure). `lib/anfs/repo.sh`'s `anfs_repo_push_cli` is both commands: names (resolved before anything is pushed) or `--all` (every one ahead), neither is a usage error that lists the ones ahead. `anfs_repo_push` pushes once more, once, when the push failed with the line `error: bumped: push again` (a pre-push piece committed the version bumps: "Git hooks") and HEAD moved; a second failure is `rejected (after version bump)`, never a third push |
@@ -2603,12 +2603,12 @@ in the detail. Nothing but the JSON on stdout (06's A5); `-q` changes nothing.
 | Command | Keys |
 | --- | --- |
 | `ppm show` (an array: a name in several sources is each) | `ppm list`'s `package`, `status` (null: not installed), `version` (the installed one, else the source's), `description`, `categories`, `by`, `title` (package.yml's, null when none); then `source_version` (package.yml's: the text's Version), `installed_version`, `config_only` (boolean), `dependencies`, `platforms`, `brew` and `cask` (`[{name, by_ppm, declared}]`: `by_ppm` false is `(not installed by ppm: kept on remove)`, `declared` false `(no longer declared)`; `by_ppm` null when not installed), `system`, `placed` (`[{path, kind: link\|copy, platforms, state, target}]`), `manifest_errors`, `upgraded` (`[{name, version, manager, at}]`), `stowed`, `files` (`--files`: the package's own, `home/...`) |
-| `pcm show` | `pcm list`'s `container`, `status` (the list's word: `running`, `stopped`, `, shadowed`; null: none of this definition's containers; the text says the name's state, `not created`, or `unknown` when podman is unreachable), `version`, `from`, `description`, `upstream`, `license`, `url`, `memory`, `toolkit`; then `path`, `running_from` (the definition the name's containers came from, when not this one), `data` (the volumes directory), `data_size`, `settings` (`local.env`), `state_env`, `shadowed_by`, `also_in`, `images` (`[{image, service}]`), `depends_on` and `used_by` (`[{container, state}]`), `packages` (`container.yml` `depends:`, as written), `env`, `secrets` (names only), `provides`, `ingress` (`{hosts, service, port, proxy}`), `privileges` (`[{name, reason}]`), `mounts` (`[{set, target, read_only, service}]`), `snapshots` (`[{name, active}]`), `oneoffs`, `containers` (`[{name, status, ports}]`), `container_mounts` (`[{container, source, destination, read_only}]`), `declared` (nothing created: `[{service, kind: port\|mount, value}]`) |
-| `pmm show` | `pmm list`'s `machine` (as the list names it: `source/name`, a project's `<project>/<name>`, a run one's plain name), `status`, `image`, `address`, `from`; then `definition` (the directory or pmm.yml; null: none or gone), `size` (`profile` before pmm 0.7), `cpus`, `memory` (null: the default, which the text names), `disk_size`, `gui`, `screen`, `build` (the build key it is on), `arch`, `backend`, `newer_build` (boolean: its image has a newer build), `provisioned`, `vm` (tart), `disk` (qemu), `created`, `volumes` (`host:guest[:ro]`, as written), `ports`, `media`, `provision` (`[{provisioner, path}]`), `networks` (not made yet: the definition's), `interfaces` (`[{network, address, mac}]`: the made ones), `snapshots` |
-| `pmm network show` | `pmm network list`'s `network`, `status`, `kind`, `subnet`, `machines` (comma-separated, as the list's); then `definition`, `bridge`, `interface` (bridged), `host`, `dhcp`, `dhcp_from`, `dhcp_to`, `machines_from`, `domain`, `members` (`[{machine, mac, address}]`: the text's Machines) |
-| `pmm image show` | `--detail-json records`: `_image_show_json`'s keys, unchanged: `id`, `definition`, `from`, `backend`, `distro`, `arch`, `user`, `answer`, `vars`, `iso` (arch -> `{id, file, state}`), `base`, `provision` (`[{step, image, file, provisioner}]`), `test`, `logs`, `builds` |
+| `pcm show` | `pcm list`'s `container`, `status` (the list's word: `running`, `stopped`, `, shadowed`; null: none of this resource's containers; the text says the name's state, `not created`, or `unknown` when podman is unreachable), `version`, `from`, `description`, `upstream`, `license`, `url`, `memory`, `toolkit`; then `path`, `running_from` (the resource the name's containers came from, when not this one), `data` (the volumes directory), `data_size`, `settings` (`local.env`), `state_env`, `shadowed_by`, `also_in`, `images` (`[{image, service}]`), `depends_on` and `used_by` (`[{container, state}]`), `packages` (`container.yml` `depends:`, as written), `env`, `secrets` (names only), `provides`, `ingress` (`{hosts, service, port, proxy}`), `privileges` (`[{name, reason}]`), `mounts` (`[{set, target, read_only, service}]`), `snapshots` (`[{name, active}]`), `oneoffs`, `containers` (`[{name, status, ports}]`), `container_mounts` (`[{container, source, destination, read_only}]`), `declared` (nothing created: `[{service, kind: port\|mount, value}]`) |
+| `pmm show` | `pmm list`'s `machine` (as the list names it: `source/name`, a project's `<project>/<name>`, a run one's plain name), `status`, `image`, `address`, `from`; then `resource` (the directory or pmm.yml; null: none or gone), `size` (`profile` before pmm 0.7), `cpus`, `memory` (null: the default, which the text names), `disk_size`, `gui`, `screen`, `build` (the build key it is on), `arch`, `backend`, `newer_build` (boolean: its image has a newer build), `provisioned`, `vm` (tart), `disk` (qemu), `created`, `volumes` (`host:guest[:ro]`, as written), `ports`, `media`, `provision` (`[{provisioner, path}]`), `networks` (not made yet: the resource's), `interfaces` (`[{network, address, mac}]`: the made ones), `snapshots` |
+| `pmm network show` | `pmm network list`'s `network`, `status`, `kind`, `subnet`, `machines` (comma-separated, as the list's); then `resource`, `bridge`, `interface` (bridged), `host`, `dhcp`, `dhcp_from`, `dhcp_to`, `machines_from`, `domain`, `members` (`[{machine, mac, address}]`: the text's Machines) |
+| `pmm image show` | `--detail-json records`: `_image_show_json`'s keys, unchanged: `id`, `resource`, `from`, `backend`, `distro`, `arch`, `user`, `answer`, `vars`, `iso` (arch -> `{id, file, state}`), `base`, `provision` (`[{step, image, file, provisioner}]`), `test`, `logs`, `builds` |
 | `iso catalog show` | always an array: `iso`, `status`, `architecture`, `version`, `file`, `size`, `name`, `catalog` (catalog list's), `checksum`, `url`, `checksum_url` (lists), `same_file`, `sha256`, `product`, `architectures` (`[{architecture, publisher}]`), `find` (`[{from, match}]`), `releases` (`[{architecture, version, found, file, state, size, sha256}]`); a product none of whose releases is found yet is `unresolved` |
-| `anfs src show` | `anfs src list`'s keys (`ahead` and `behind` numbers, as there), then `linked` (boolean: the source's directory is a link to a checkout elsewhere, `install.sh --sources`), `link` (its target; the text's Links to), `changed`, `untracked` (numbers: files), `commit` (`{sha, subject, date}`: the last commit, short sha, the committer's ISO date), `counts` (numbers per kind, null for one it does not provide: one key per kind of `GITSRC_DIRS`, the registered kinds (`anfs_tool_dir`, `anfs_gitsrc_env`), declared from that list (`gitsrc_show_detail`) so a new kind cannot go undeclared; each by the file its definitions hold (`_gitsrc_count_kind`: spaces at any depth, isos the entries of `isos/isos.yml`, a kind it knows no marker for its folders); the text's Resources). Status's note is `N changed, N untracked` when dirty. `--fetch` fetches it first (as `src list --fetch`); 69 for a source in neither list |
+| `anfs src show` | `anfs src list`'s keys (`ahead` and `behind` numbers, as there), then `linked` (boolean: the source's directory is a link to a checkout elsewhere, `install.sh --sources`), `link` (its target; the text's Links to), `changed`, `untracked` (numbers: files), `commit` (`{sha, subject, date}`: the last commit, short sha, the committer's ISO date), `counts` (numbers per kind, null for one it does not provide: one key per kind of `GITSRC_DIRS`, the registered kinds (`anfs_tool_dir`, `anfs_gitsrc_env`), declared from that list (`gitsrc_show_detail`) so a new kind cannot go undeclared; each by the file its resources hold (`_gitsrc_count_kind`: spaces at any depth, isos the entries of `isos/isos.yml`, a kind it knows no marker for its folders); the text's Resources). Status's note is `N changed, N untracked` when dirty. `--fetch` fetches it first (as `src list --fetch`); 69 for a source in neither list |
 | `anfs agents show`, `anfs inbox show` | `--detail-json records`: the run's (and approval's) records as written; the text through the library |
 | `anfs report status`, `anfs report show` | `--detail text`: a check, and a document as written |
 
@@ -2767,12 +2767,12 @@ seam by which a package adds a command, and it is anfs's alone:
 `show`, `path`, `cd`, `validate`, `implode`, at the top level and in groups (`psm agents list`,
 `wsm repo install`, `anfs src remove`, `ppm container remove`, `pmm image list`). `image` is the group for what a
 tool's main object runs from, and `pmm image` is the reference for it: besides the shared verbs,
-`build`, `test` (boot it and run its test; `validate` only reads the definition), `export` and
+`build`, `test` (boot it and run its test; `validate` only reads the resource), `export` and
 `prune`. pcm and pmm keep `up`/`down`/`ps`, the names of what
 they wrap, with `stop` as `down`'s alias in both and `ssh` as `pmm shell`'s (pmm's `run` is its own
 command: a machine from an image). **pcm and pmm share a command name only where the meaning is the
 same** (units/machines/03-cli-parity), with the same syntax, flags and list semantics: `list` is
-the definitions and their state (`FROM` a default column in pmm's, `--columns` in pcm's); `ps` is what is running, ending in `FROM`;
+the resources and their state (`FROM` a default column in pmm's, `--columns` in pcm's); `ps` is what is running, ending in `FROM`;
 `exec <thing> [--] <cmd>...` runs a command, `shell <thing> [-- <cmd>...]` logs in (with a command
 it is `exec`), `-u USER` in both; `snapshot list|create|remove` and `reset [-y] <thing>
 [snapshot]`; a name that is not there is exit 1 (`service 'x' not found (see: pcm list)`, as
@@ -2873,13 +2873,13 @@ aliases of these; don't write another):
   `$HOME` resolves to; `anfs_canon <dir>` resolves one (paths.sh).
 - `anfs_require <command> [hint]` (log.sh) stops with 69 when something is missing.
 - **`lib/anfs/resolve.sh`** is the one lookup library ("Source Precedence" has the rule): every
-  tool finds its definitions through it. `anfs_sources <dir>` (ppm, wsm, stacks, psm) or
+  tool finds its resources through it. `anfs_sources <dir>` (ppm, wsm, stacks, psm) or
   `anfs_catalog <dir> <marker> <local alias> <local dir> [<old dir>]` (a tool with a local origin: pcm's
   `containers`, `compose.yml`; pmm's `machines`, `machine.yml` and `images`, `image.yml`, old dir
   `machines/images`),
   then `anfs_id <spec> [min]`, `anfs_dir`, `anfs_ids`, `anfs_effective_ids`,
   `anfs_source_index`, `anfs_source_kdir`, `anfs_find`, `anfs_resolve`. A new tool with
-  definitions in sources uses it too. One kind loaded per process: a tool with two loads one,
+  resources in sources uses it too. One kind loaded per process: a tool with two loads one,
   uses it, then loads the other.
 
 ### Messages, Debugging and the Log (lib/anfs/log.sh)
@@ -3623,7 +3623,7 @@ post_merge:                      # optional: a source's suite, run on its main e
   `--setting-sources=` loads no user, project or local settings file (no hooks, `env`, plugins or
   permissions from them), `--strict-mcp-config` connects no MCP server, `claudeMdExcludes` leaves out
   `~/.claude/CLAUDE.md` and `~/.claude/rules/`; the repos' `CLAUDE.md` and `AGENTS.md` still load,
-  and so do user skills (`~/.claude/skills`) and subagents (`~/.claude/agents`): definitions the
+  and so do user skills (`~/.claude/skills`) and subagents (`~/.claude/agents`): resources the
   agent may use, not code that runs by itself. Hooks a role needs would come from the run's
   `--settings` only. `ANFSD_CLAUDE_BARE=on` (anfsd.env) adds `--bare` (no skills, agents or auto
   memory either), which reads no OAuth login or keychain: only for a host whose claude
@@ -3989,7 +3989,7 @@ bare name passes over it in every tool (`anfs_find`, `anfs_effective_ids`, wsm's
 `depends:` check, `anfs tool check <name>`, onboard's offers and profiles): `lgat/solana` reaches
 its machine, `solana` does not, and `ppm install anfs` installs no `lgat/anfs` layer. So every host
 can clone every source, identically, with only the person's own active and no conflicts between
-their `anfs` layers (anfs-6p3i). A bare dependency of one of its own definitions is still found in
+their `anfs` layers (anfs-6p3i). A bare dependency of one of its own resources is still found in
 it (the dependent's origin, `anfs_find`'s `own`). A "not found" for a bare name only an inactive
 source has names it (`anfs_inactive_hint`).
 
@@ -4008,7 +4008,7 @@ only the sources holding its directory.
 
 **Renaming a source** is `anfs src rename [-n] <old> <new>` (`lib/anfs/rename.sh`, anfs-3p0x;
 README, "Renaming a source"), never a `mv`: an alias is written into every record that names a
-definition. What it rewrites, `<old>/<x>` to `<new>/<x>` (a label's prefix kept): `sources/<old>` (moved,
+resource. What it rewrites, `<old>/<x>` to `<new>/<x>` (a label's prefix kept): `sources/<old>` (moved,
 a link `<old>` -> `<new>` kept while it runs, taken away at the end when no link goes through it;
 one moved by hand is that state), `$ANFS_CACHE_HOME/updated/<old>`, `user.yml`'s key; ppm's
 `installed/<old>/*.yml` (moved; a tracker under both names merged: `by`, `files`, `links`,
@@ -4291,7 +4291,7 @@ Three levels of ownership for an individual file: ppm owns it (default), *you* o
 - None of these touch git. Commit the changes in the repo yourself.
 - `ppm install -f` never deletes a file of yours. `stow_package` (`installer.sh`) deletes only a link into the sources (the plan's `other`); anything else in the way (`conflict`) is moved to `~/.local/state/ppm/backup/files/<path>` and recorded in `backup/manifest` (`repo/pkg<TAB>path`). `ppm remove` of that package puts it back (`_backup_restore`, skipped by a reinstall), and `ppm implode` restores whatever is left before it deletes the state dir, beside the path as `<path>.pre-ppm` when the path is taken. The first backup of a path is the pre-ppm original and is never replaced. A backup that is no original of the person's is dropped, not restored, with a note (`Dropped the backup of ~/<path>, not restored: ...`; remove and implode, `_backup_stale`): a link that points nowhere from `~/<path>` (into a clone that is gone, a pre-anfs ppm's), or a link into the sources (ppm's own, which `-f` deletes now rather than backs up). `packages/ppm/tests/backup.bats`.
 
-## Moving a definition between sources (lib/anfs/move.sh)
+## Moving a resource between sources (lib/anfs/move.sh)
 
 ```
 ppm move stack/rails user          # a package
@@ -4299,7 +4299,7 @@ wsm move lgat/tech/web rws         # a space, and the spaces under it
 <tool> move <source/name> <to-source> [-n] [-f]
 ```
 
-A definition's directory (`<dir>/<name>`: `packages/rails`, `spaces/tech/web`) moves to another
+A resource's directory (`<dir>/<name>`: `packages/rails`, `spaces/tech/web`) moves to another
 source **with its history**, as commits, and one commit in the origin removes it. **A move
 commits, by design** (history is commits): it is the one place the toolkit commits on the
 person's behalf. It never pushes, and leaves both repositories clean, or as they were when it
@@ -4315,12 +4315,12 @@ around the two others. A tool without a `cmd_move` has no move (pcm, pmm and psm
   `<state><TAB><check><TAB><detail>` (`ok`, `refused`, `forced`, `note`); 0 go on, 1 refused (`-f`
   would go on), 2 refused whatever the flags.
   - Always refused: a bare name (it is a layer in every source; `<id>` is `<source>/<name>`), a
-    definition the origin does not have (or without its marker), the same source, a destination that
+    resource the origin does not have (or without its marker), the same source, a destination that
     is not a configured source or has no clone, a source that is not a git repository (a local
     directory has no history to carry), **the path in the destination** (there, tracked, or a file
     on the way: `-f` never overwrites a source), either repository in the middle of an am, rebase,
     merge, cherry-pick or revert, on no branch or with no commit, and **uncommitted or untracked
-    changes inside the definition's own path** (what moves is what is committed).
+    changes inside the resource's own path** (what moves is what is committed).
   - Refused unless `-f`: other uncommitted changes in either repository (the commits still hold
     only the path); **dependents** that resolve it now and would not after (the rule is
     `resolve.sh`'s: a dependency resolves from the depending source's position down, so moving
@@ -4333,7 +4333,7 @@ around the two others. A tool without a `cmd_move` has no move (pcm, pmm and psm
   - Positions are in the whole source order: the destination may not hold `<dir>/` yet.
     `deps-fn` is what the tool gives `anfs_resolve` (`meta_depends`, `_space_deps`); without it
     the dependency checks are skipped and said. A nesting kind (`ANFS_NAME_NEST`,
-    `ANFS_RESOLVE_MARKER`) moves a definition with every one under it.
+    `ANFS_RESOLVE_MARKER`) moves a resource with every one under it.
 - **`anfs_move_tree [-n] <dir> <id> <to>`**: `ANFS_MOVE_METHOD` (`replay` or `copy`),
   `ANFS_MOVE_COMMITS`, `ANFS_MOVE_WHY`; one line at the end (`moved packages/rails: stack -> user,
   10 commits replayed`); 0, or 1 with both repositories as they were.
@@ -4343,7 +4343,7 @@ around the two others. A tool without a `cmd_move` has no move (pcm, pmm and psm
      origin's, and every replayed commit's author, author date and whole message equal the
      origin's (`git log --no-merges -- <path>`). Only a replay known to work touches the
      destination. The am flags, each for a reason found on real history (2026-10-22: 92 of 93
-     definitions replayed exactly): `-k` (a `[wip]` subject keeps its brackets), `--keep-cr` (CRLF
+     resources replayed exactly): `-k` (a `[wip]` subject keeps its brackets), `--keep-cr` (CRLF
      files), `--whitespace=nowarn` (no warnings, and no one's `apply.whitespace=fix`), `--no-3way`,
      `--committer-date-is-author-date` (the committer is whoever moves it; the dates are the
      author dates), `--no-verify` (no applypatch hooks: the history was judged where it was made),
@@ -4360,7 +4360,7 @@ around the two others. A tool without a `cmd_move` has no move (pcm, pmm and psm
      limited to the path. The copy and this commit run the repository's hooks (a manifest it creates),
      and the path is added again after them. If this commit fails, both are put back. What the
      origin ignores in the directory (`.DS_Store`) goes to the destination, so nothing left at the
-     old path resolves as a definition.
+     old path resolves as a resource.
 - **ppm** (`lib/ppm/move.sh`): `core/anfs` and `core/ppm` refused without `-f`; every link the
   tracker lists must still be the package's (`anfs_link_plan` says `keep`), else nothing changes
   (`ppm install -f`, or `ppm file protect`, first); the tracker's files unlinked (no remove hooks;
@@ -4549,13 +4549,13 @@ distro/lib/anfs/     what every tool sources
                # .agents/skills copy and lock entry; an unscoped remove sweeps ~/agent/skills/<name>,
                # a project's skills/<name>), _remove_for, _unlink. psm runs it with -g, wsm with a
                # space's directory
-  definition.sh # the definition standard's type-free parts, for flat types: anfs_def_type, the
-               # addresses (anfs_def_parse, _list: a source's, or outside one, intercepted), live
+  resource.sh # the resource standard's type-free parts, for flat types: anfs_res_type, the
+               # addresses (anfs_res_parse, _list: a source's, or outside one, intercepted), live
                # links over the places a tool names (_link, _link_state, _unlink), the install
-               # record with --by (anfs_def_claim, _rec_rows/_get/_find/_put/_unclaim/_del/_move),
-               # anfs_def_ref. skill.sh and psm are on it
-  move.sh      # a definition to another source with its history: anfs_move_check, anfs_move_tree,
-               # anfs_move_cli (see "Moving a definition between sources"); the one place that commits
+               # record with --by (anfs_res_claim, _rec_rows/_get/_find/_put/_unclaim/_del/_move),
+               # anfs_res_ref. skill.sh and psm are on it
+  move.sh      # a resource to another source with its history: anfs_move_check, anfs_move_tree,
+               # anfs_move_cli (see "Moving a resource between sources"); the one place that commits
   repo.sh      # one clone at one path: anfs_repo_name (the directory git clone would make),
                # anfs_repo_clone <url> <dir> [ref], anfs_repo_status, anfs_repo_ahead,
                # anfs_repo_dirty, anfs_repo_update (fetch, fast-forward or a clean rebase,
@@ -4576,7 +4576,7 @@ distro/lib/anfs/     what every tool sources
                # <dir> <deps_fn> (topo sort with the same-or-lower-priority dependency rule; the
                # first match of a name, ANFS_RESOLVE_LAYERS for ppm's layers; ANFS_NAME_NEST for names that nest to any depth, the
                # first segment the source when it is one, and ANFS_RESOLVE_MARKER for the file a
-               # definition's directory must hold: wsm's spaces, lgat/tech/web and the root lgat)
+               # resource's directory must hold: wsm's spaces, lgat/tech/web and the root lgat)
 distro/lib/ppm/
   core.sh        # API for package hooks: arch(), add_to_file(), remove_from_file(),
                  # debug(), user_message(), ppm_fail() (os() and platform() are lib/anfs/platform.sh's)
@@ -4710,7 +4710,7 @@ hand with `ANFS_TESTS_PMM_PCM=1` (ROADMAP.md, "Last"). Agents do not turn them b
 
 ```
 bats packages/anfs/tests     # lib/anfs: paths.sh's settings (conf.bats; settings.bats: each tool's <tool>.env
-                             # documents what it reads), sources.sh, repo.sh, skill.sh, definition.sh, resolve.sh, link.sh, manifest.sh, files.sh,
+                             # documents what it reads), sources.sh, repo.sh, skill.sh, resource.sh, resolve.sh, link.sh, manifest.sh, files.sh,
                              # bash.sh (the floor, the bootstrap set), install.sh --sources (install-sources.bats),
                              # log.sh, callbacks.sh, table.sh, cli.sh (registry.bats), anfs callbacks/log,
                              # move.sh (move.bats: fixture repositories, bare remotes over file://),

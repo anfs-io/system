@@ -25,7 +25,7 @@ setup() {
   [ "$(canon mine)" = "local/mine" ]
 }
 
-@test "canon: source/name picks that definition; bad specs fail" {
+@test "canon: source/name picks that resource; bad specs fail" {
   [ "$(canon b/postgres)" = "b/postgres" ]
   run canon b/only-a;  [ "$status" -eq 1 ]
   run canon nope;      [ "$status" -eq 1 ]
@@ -33,12 +33,12 @@ setup() {
   run canon "";        [ "$status" -eq 1 ]
 }
 
-@test "a local definition shadows every source" {
+@test "a local resource shadows every source" {
   define "$PCM_CONTAINERS_HOME" postgres
   [ "$(canon postgres)" = "local/postgres" ]
 }
 
-@test "all_ids lists shadowed definitions; effective_ids one per name" {
+@test "all_ids lists shadowed resources; effective_ids one per name" {
   run all_ids
   [ "${lines[*]}" = "local/mine a/only-a a/postgres b/postgres" ]
   run effective_ids
@@ -132,7 +132,7 @@ setup() {
   printf 'sources:\n  a: {url: "%s"}\n  b: {url: "%s"}\n  c: {url: "%s", active: false}\n' \
     "$T/src/a" "$T/src/b" "$T/src/c" > "$ANFS_USER_LIST"
   mkdir -p "$PCM_VOLUMES_HOME/twenty" "$PCM_VOLUMES_HOME/gone"
-  # c/made has containers; x/old's containers and gone's data have no definition anywhere
+  # c/made has containers; x/old's containers and gone's data have no resource anywhere
   podman() {
     [[ "$1" == ps ]] || return 1
     case "$*" in
@@ -159,7 +159,7 @@ setup() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"service 'fresh' not found (c/fresh: in an inactive source, reached only by its full name)"* ]]
   [ "$(canon c/fresh)" = c/fresh ]
-  # an active definition of the name still wins
+  # an active resource of the name still wins
   mkdir -p "$PCM_VOLUMES_HOME/postgres"
   define "$T/src/c/containers" postgres
   [ "$(canon postgres)" = a/postgres ]

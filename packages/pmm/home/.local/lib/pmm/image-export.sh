@@ -7,10 +7,10 @@
 # needs to make the files a build on another host (image-transfer.sh):
 #
 #   format: pmm-export-v1
-#   image, id, arch, backend, user    the build's (id: the definition it was built from)
+#   image, id, arch, backend, user    the build's (id: the resource it was built from)
 #   key                               its build key: its disk is <key>.qcow2 wherever it goes
-#   definition_key                    the definition's (def_key, build.sh); null when the
-#                                     definition changed since the build (an import is stale)
+#   resource_key                    the resource's (def_key, build.sh); null when the
+#                                     resource changed since the build (an import is stale)
 #   tested_key                        the build `image test` last passed, or null
 #   built_at, exported_at, compressed
 #   file, sha256                      the qcow2's name (beside the manifest) and checksum
@@ -68,7 +68,7 @@ export_build() {
   if [[ "$(meta_get "$bname" "$arch" .id)" == "$id" ]] && build_is_current "$id" "$arch" "$key"; then
     defkey=$(def_key "$id" "$arch" 2>/dev/null) || defkey=""
   else
-    anfs_warn "$id ($arch): the definition changed since this build; an import of it is stale (pmm image build $name, then export)"
+    anfs_warn "$id ($arch): the resource changed since this build; an import of it is stale (pmm image build $name, then export)"
   fi
   root=$(img_name "$(img_root "$id")")
   keyf="$PMM_DATA_HOME/keys/$root/id_ed25519"
@@ -82,7 +82,7 @@ export_build() {
     PRIV="$(base64 < "$keyf" | tr -d '\n')" PUB="$(cat "$keyf.pub" 2>/dev/null || true)" \
       yq -n '.format = strenv(FORMAT) | .image = strenv(IMAGE) | .id = strenv(ID) | .arch = strenv(ARCH)
              | .backend = strenv(BACKEND) | .user = strenv(USER_) | .key = strenv(KEY)
-             | .definition_key = (strenv(DEFKEY) | select(. != "") // null)
+             | .resource_key = (strenv(DEFKEY) | select(. != "") // null)
              | .tested_key = (strenv(TESTED) | select(. != "") // null)
              | .built_at = strenv(BUILT) | .exported_at = strenv(AT) | .compressed = (strenv(C) == "true")
              | .file = strenv(FILE) | .sha256 = strenv(SUM)

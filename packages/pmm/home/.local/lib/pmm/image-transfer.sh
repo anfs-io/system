@@ -6,9 +6,9 @@
 # becomes this host's current build of the image: the disk as <key>.qcow2 in
 # $PMM_DATA_HOME/images/<name>/<arch>/, the root image's ssh key in $PMM_DATA_HOME/keys/ when
 # this host has none, and a meta.yml whose imported: says where it came from. It is verified
-# first: the checksums, and the definition key, which must be the one this host's definition of
+# first: the checksums, and the resource key, which must be the one this host's resource of
 # the image has (the whole from: chain alike), else it is refused; -f imports it anyway, stale
-# (a machine's up builds it here then). An imported build is current while the definition key
+# (a machine's up builds it here then). An imported build is current while the resource key
 # stays the same (build_imported_current), though its parents are not built here.
 #
 # A transport moves an export between this host and a place. push is export here + put; pull is
@@ -77,25 +77,25 @@ cmd_image_import() {
     anfs_fail 65 "$(tilde "$man") is not a $PMM_EXPORT_FORMAT manifest"
   [[ "$(yq -r .backend "$man")" == qemu ]] || anfs_fail 65 "$(tilde "$man"): only qemu builds are imported"
   name=$(yq -r .image "$man") arch=$(yq -r .arch "$man") key=$(yq -r .key "$man")
-  defkey=$(yq -r '.definition_key // ""' "$man")
+  defkey=$(yq -r '.resource_key // ""' "$man")
   file="$dir/$(yq -r .file "$man")"
   [[ "$key" =~ ^[0-9a-f]{16}$ ]] || anfs_fail 65 "$(tilde "$man"): its key is not a build key"
   [[ -z "$want_arch" || "$(arch_norm "$want_arch")" == "$arch" ]] || anfs_fail 65 "$(tilde "$file") is an $arch build, not $(arch_norm "$want_arch") (--arch)"
   [[ -z "$want_name" ]] || name="$want_name"
 
-  # this host's definition of it, and whether it is the one the build is of
+  # this host's resource of it, and whether it is the one the build is of
   if id=$(canon "$name" 2>/dev/null) && [[ -n "$id" ]]; then
     bname=$(img_bname "$id")
     [[ "$(img_backend "$id")" == qemu ]] || anfs_fail 65 "$id is a $(img_backend "$id") image here"
     grep -qx "$arch" <<< "$(img_arches "$id")" || anfs_fail 65 "$id is not built for $arch here ($(img_arches "$id" | paste -sd, -))"
     mykey=$(def_key "$id" "$arch" 2>/dev/null) || mykey=""
-    if [[ -z "$defkey" ]]; then why="the export's build was stale where it was made (no definition key)"
-    elif [[ -z "$mykey" ]]; then why="$id's definition key cannot be computed here (pmm image validate $id)"
-    elif [[ "$mykey" != "$defkey" ]]; then why="$id's definition here ($mykey) is not the one the build is of ($defkey)"
+    if [[ -z "$defkey" ]]; then why="the export's build was stale where it was made (no resource key)"
+    elif [[ -z "$mykey" ]]; then why="$id's resource key cannot be computed here (pmm image validate $id)"
+    elif [[ "$mykey" != "$defkey" ]]; then why="$id's resource here ($mykey) is not the one the build is of ($defkey)"
     fi
   else
     id=$(yq -r .id "$man") bname="$name"
-    why="no definition of $name here (anfs src add the source it is in)"
+    why="no resource of $name here (anfs src add the source it is in)"
   fi
   if [[ -n "$why" ]]; then
     $force || anfs_fail_next 65 "pmm image import -f $(tilde "$file")" "$why; refused (-f imports it, stale: a machine's up builds it here)"
@@ -165,7 +165,7 @@ cmd_image_import() {
            | .cache_key = strenv(KEY) | .disk = strenv(KEY) + ".qcow2" | .user = strenv(USER_)
            | .built_at = strenv(BUILT)
            | .imported = {"at": strenv(AT), "from": strenv(FROM), "sha256": strenv(SUM),
-                          "definition_key": (strenv(DEFKEY) | select(. != "" and strenv(STALE) != "true") // null)}
+                          "resource_key": (strenv(DEFKEY) | select(. != "" and strenv(STALE) != "true") // null)}
            | .tested_key = (strenv(TESTED) | select(. == strenv(KEY)) // null) | .exports = []' > "$mdir/.meta.tmp"
   mv "$mdir/.meta.tmp" "$(meta_file "$bname" "$arch")"
   ! $move || _import_drop "$man" "$file"

@@ -116,7 +116,7 @@ module Anfs
   # unpushed, so it is never offered: its status says to set one in a terminal.
   unpushed = ->(row) { row.status.to_s.split(", ").include?("unpushed") }
 
-  # Up or down by resource, for a row whose status says which. Nothing for a definition shadowed
+  # Up or down by resource, for a row whose status says which. Nothing for a resource shadowed
   # by another source: it is listed and nothing else.
   toggle = lambda do |id|
     lambda do |row|
@@ -172,10 +172,10 @@ module Anfs
                good: { "running" => "Running: Down stops it." },
                warn: {
                  "shadowed" => "A source higher in your lists defines the same name: that one is the service, " \
-                               "this definition is only listed.",
-                 "running, shadowed" => "Running from this definition, but a higher source now defines the name: " \
+                               "this resource is only listed.",
+                 "running, shadowed" => "Running from this resource, but a higher source now defines the name: " \
                                         "pcm remove it in a terminal when it is not wanted.",
-                 "stopped, shadowed" => "Stopped, from this definition, and a higher source now defines the name."
+                 "stopped, shadowed" => "Stopped, from this resource, and a higher source now defines the name."
                },
                mute: {
                  "stopped" => "Its container is there and not running: Up starts it.",
@@ -186,16 +186,16 @@ module Anfs
     Kind.new(key: "images", label: "Images", tool: "pmm", args: %w[image list], id: "image",
              subjects: { "build" => :image },
              columns: { "Image" => "image", "Arch" => "arch", "Backend" => "backend", "Built" => "built" },
-             # A plain name's definition is gone: nothing to build it from.
+             # A plain name's resource is gone: nothing to build it from.
              action: lambda { |row|
                ["build", row.image] if %w[unbuilt stale].include?(row.status) && row.image.include?("/")
              },
              statuses: {
-               good: { "built" => "Built from this definition, and nothing it is built from has changed since." },
+               good: { "built" => "Built from this resource, and nothing it is built from has changed since." },
                warn: {
                  "stale" => "Built, but what it was built from changed since: its image.yml, answer file, steps " \
                             "or files/, its ISO, the image it builds on (rebuilt), or which source defines it. " \
-                            "Build makes it again. A plain name has no definition left: pmm image prune.",
+                            "Build makes it again. A plain name has no resource left: pmm image prune.",
                  "shadowed" => "A source higher in your lists defines the same name: that one is built, not this."
                },
                mute: { "unbuilt" => "Not built, or its disk is gone: Build builds it." }

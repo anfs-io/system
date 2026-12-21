@@ -149,8 +149,8 @@ core_source() {
   printf '%s  core\n' "$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)" >> "$HOME/.config/anfs/user.list"
 }
 
-# An image <name> (a local definition) with a build <key> for arm64, as `pmm image build` leaves
-# it: the definition, the disk, its UEFI vars, meta.yml and the image's key. [yaml] is added to
+# An image <name> (a local resource) with a build <key> for arm64, as `pmm image build` leaves
+# it: the resource, the disk, its UEFI vars, meta.yml and the image's key. [yaml] is added to
 # image.yml.
 fake_build() {
   local name="$1" key="${2:-aaaaaaaaaaaaaaaa}" d="$PMM_DATA_HOME/images/$1/arm64"

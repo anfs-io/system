@@ -36,7 +36,7 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   [[ "$output" == *"'nope' is not a file or an ISO in the catalog"* ]]
 }
 
-@test "run --media with no image: a blank machine, an empty disk, nothing held, no definition" {
+@test "run --media with no image: a blank machine, an empty disk, nothing held, no resource" {
   run cli_call run --name nas --no-start --media "$T/pve.iso" --disk 32G --memory 8G
   echo "$output"
   [ "$status" -eq 0 ]

@@ -2,10 +2,10 @@
 # vrm: the freeze's steps, the record and the bump. Sourced by vrm after release.sh and
 # lib/anfs/meta.sh; functions only, the bash floor.
 #
-# The freeze runs, part by part in the definition's order, the steps each needs:
+# The freeze runs, part by part in the resource's order, the steps each needs:
 #
-#   versions   every definition of the part (lib/anfs/meta.sh's kinds) and, in the part that holds
-#              it, the release definition itself, set to the release's version; one commit
+#   versions   every resource of the part (lib/anfs/meta.sh's kinds) and, in the part that holds
+#              it, the release resource itself, set to the release's version; one commit
 #   pins       the part's pins files (pins:): each pin whose repo: is an earlier publishing part's
 #              set to that part's tag and to the sums its artifacts were published with; one commit
 #   notes      in the notes' part: the gate's release notes published at notes.publish
@@ -58,7 +58,7 @@ _vr_manifests() {
   done
 }
 
-# The release definition's path in part <i>, when the part holds it (nothing otherwise)
+# The release resource's path in part <i>, when the part holds it (nothing otherwise)
 _vr_def_in() {
   local top="${VP_DIR[$1]}" f
   f=$(cd -P "${VR_FILE%/*}" 2>/dev/null && pwd -P)/"$VR_MARKER"
@@ -77,9 +77,9 @@ _vr_do_versions() {
     anfs_meta_write "${VP_DIR[$i]}/$f" version "$v"
     files+=("$f") n=$(( n + 1 ))
   done < <(_vr_manifests "$i"; _vr_def_in "$i")
-  if [[ $n -eq 0 ]]; then VR_DETAIL="nothing to set: every definition is $v"; return 0; fi
+  if [[ $n -eq 0 ]]; then VR_DETAIL="nothing to set: every resource is $v"; return 0; fi
   _vr_commit "$i" "release $VR_NAME $v: versions" "${files[@]}" || { VR_DETAIL="the commit failed: $VR_OUT"; return 1; }
-  VR_DETAIL="$n definitions set to $v"
+  VR_DETAIL="$n resources set to $v"
 }
 
 # The pins of part <i>: each of its pins files' pins that an earlier part publishes (by repo:)
@@ -342,7 +342,7 @@ _vr_part_steps() {
 # --- The bump -----------------------------------------------------------------------------------
 
 # The releases (and the part) that name this repo, by its remote <url>: "<release> TAB <part> TAB
-# <definition file>" a line, in priority order
+# <resource file>" a line, in priority order
 _vr_releases_of() {
   local url="$1" alias name dir key
   _vr_key "$url"; key="$REPLY"
@@ -350,15 +350,15 @@ _vr_releases_of() {
     [[ -n "$name" ]] || continue
     yq -o=json -I=0 '. // {}' "$dir/$VR_MARKER" 2>/dev/null |
       jq -r --arg k "$key" --arg n "$name" --arg f "$dir/$VR_MARKER" '(.parts // [])[] | select(.repo == $k) | [$n, .name, $f] | @tsv' 2>/dev/null || true
-  done < <(anfs_def_list "$VR_KIND" 2>/dev/null) | awk -F'\t' '!seen[$1]++'
+  done < <(anfs_res_list "$VR_KIND" 2>/dev/null) | awk -F'\t' '!seen[$1]++'
 }
 
 # The version a bump from <base> to <tip> gives what it changes, into REPLY, and whether the
-# release definition (at <path> in this repo; empty when another repo holds it) is raised with it
+# release resource (at <path> in this repo; empty when another repo holds it) is raised with it
 # (VR_RAISE true): its version at <tip> was <base>'s, so the next pre-release (0.50.0 ->
 # 0.51.0-dev.1 -> 0.51.0-dev.2), or new in the range at a version already tagged; raised in the
 # range already (the freeze, or by hand): that one,
-# kept. In a part that does not hold the definition: the definition's version as its source
+# kept. In a part that does not hold the resource: the resource's version as its source
 # has it, its next pre-release when that is a release.
 _vr_bump_version() {
   local base="$1" tip="$2" path="$3" defv="$4" was now

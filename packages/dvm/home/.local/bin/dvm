@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # dvm — the device manager: a device's record, and its joins to the hubs it shares spaces through
 #
-# A device is a definition of the type devices/: devices/<name>/device.yml, in the source of the
+# A device is a resource of the type devices/: devices/<name>/device.yml, in the source of the
 # spaces it shares (one record per organisation; a device in two has a record in each). The
 # record holds what the device is (its owner, an hrm handle or the organisation itself; its OS;
 # its public identities: the tailnet node, the SSH host key's fingerprint, the bus's public key)
@@ -17,7 +17,7 @@
 # node's facts, approval, removal) go through a provider's adapter, ~/.local/lib/dvm.d/*/tailnet (dvm help
 # tailnet); dvm names no provider.
 #
-# Built on core's libraries (core's AGENTS.md: "Definitions: the standard", "The Command Line",
+# Built on core's libraries (core's AGENTS.md: "Resources: the standard", "The Command Line",
 # "Lists and --json", "Detail views and --json", "Records", "Events"); the dvm skill says how
 # agents write records. Exit codes: 0 done; 1 not found, refused or a lint error; 64 usage; 69
 # unavailable (no nats CLI for the key); 73 the record or the join exists; 75 another dvm run.
@@ -34,7 +34,7 @@ fi
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
 [ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
 
-if [[ ! -f "$_anfs_lib/definition.sh" || ! -f "$_anfs_lib/events.sh" ]]; then
+if [[ ! -f "$_anfs_lib/resource.sh" || ! -f "$_anfs_lib/events.sh" ]]; then
   echo "dvm: ${_anfs_lib:-the anfs library} is missing or out of date: install or upgrade anfs, or set ANFS_LIB" >&2
   exit 69
 fi
@@ -43,7 +43,7 @@ fi
 source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
-for _lib in log.sh cli.sh table.sh detail.sh config.sh sources.sh resolve.sh files.sh record.sh definition.sh events.sh; do
+for _lib in log.sh cli.sh table.sh detail.sh config.sh sources.sh resolve.sh files.sh record.sh resource.sh events.sh; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_lib"
 done
@@ -53,7 +53,7 @@ unset _lib
 # (~/.config/dvm/dvm.env, then dvm.local.env, the environment over both)
 anfs_gitsrc_env
 anfs_tool_paths dvm
-anfs_def_type devices device.yml dvm device
+anfs_res_type devices device.yml dvm device
 
 CLI_TOOL=dvm
 CLI_DESCRIPTION="devices: a device's record, and its joins to the hubs it shares spaces through"
@@ -226,7 +226,7 @@ _dev_load() {
     else D_STATUS[$id]=shadowed
     fi
     _dev_read "$id"
-  done < <(anfs_def_list devices 2>/dev/null)
+  done < <(anfs_res_list devices 2>/dev/null)
 }
 
 # Read the records again (after a pull)

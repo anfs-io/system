@@ -1,12 +1,12 @@
 ---
 name: pcm-containers
-description: Create or edit pcm (Personal Container Manager) container definitions — the compose.yml, .env.schema, optional bind and upgrade hooks and README in an anfs source (a repo's containers/<name>/, or ~/.config/pcm/containers/<name>/). Use when the user wants to add a new container/service to pcm, wire one service to another (x-pcm.depends_on, e.g. "give it a postgres database"), write or fix an .env.schema, or make `pcm validate` pass.
+description: Create or edit pcm (Personal Container Manager) container resources — the compose.yml, .env.schema, optional bind and upgrade hooks and README in an anfs source (a repo's containers/<name>/, or ~/.config/pcm/containers/<name>/). Use when the user wants to add a new container/service to pcm, wire one service to another (x-pcm.depends_on, e.g. "give it a postgres database"), write or fix an .env.schema, or make `pcm validate` pass.
 ---
 
-# pcm container definitions
+# pcm container resources
 
-pcm runs podman compose projects on a dev machine. Each **container definition** is one
-directory; pcm's CLI calls it a *service* (`pcm up <service>`). One definition can hold
+pcm runs podman compose projects on a dev machine. Each **container resource** is one
+directory; pcm's CLI calls it a *service* (`pcm up <service>`). One resource can hold
 several compose services (twenty runs `server` and `worker`).
 
 ## Shared infrastructure: use it, never bundle it
@@ -29,7 +29,7 @@ This is why pcm exists: one of each infrastructure service per machine, not one 
 - **The same for the other shared infrastructure** the sources hold (`pcm list`): ingress and
   TLS through the proxy (`x-pcm.ingress`, traefik), not an image's own Let's Encrypt or a second
   proxy; traces to `telemetry` (OTLP), not a bundled Prometheus, Grafana or Jaeger (turn the
-  bundled monitoring off). Before writing a definition, look for a shared one that does what an
+  bundled monitoring off). Before writing a resource, look for a shared one that does what an
   upstream service of the app does.
 - **The only exception:** the upstream cannot run against the shared one (it needs a major
   version or an extension the shared one cannot give, and `bind` cannot be extended to give
@@ -48,9 +48,9 @@ This is why pcm exists: one of each infrastructure service per machine, not one 
   `pcm outdated` / `pcm upgrade -n <service>` and `pcm upgrade <service>`'s, never done by hand
   from this skill.
 
-## Where definitions live
+## Where resources live
 
-pcm reads definitions from **sources**, in priority order; a plain name resolves to the first
+pcm reads resources from **sources**, in priority order; a plain name resolves to the first
 source that has it, and `source/name` picks one explicitly (`pcm list` shows shadowed ones):
 
 1. `local` — `$PCM_CONTAINERS_HOME/<name>/` = `~/.config/pcm/containers/<name>/` with a
@@ -61,33 +61,33 @@ source that has it, and `source/name` picks one explicitly (`pcm list` shows sha
    A source with `active: false` is passed over by a plain name: only `source/name` reaches it.
 
 A source is cloned once to `~/.local/share/anfs/sources/<alias>/` and may hold `packages/`,
-`skills/` and `spaces/` next to its `containers/<name>/`. pcm runs definitions straight from the
+`skills/` and `spaces/` next to its `containers/<name>/`. pcm runs resources straight from the
 clone: `pcm cd <name>` lands in the repo, edits are committed there, and `anfs src list` shows
-each clone clean, dirty or unpushed. `pcm install <source>/` starts every definition a source holds.
+each clone clean, dirty or unpushed. `pcm install <source>/` starts every resource a source holds.
 
-- New definition for a repo: create `containers/<name>/` in its clone (`pcm path <other>` then
+- New resource for a repo: create `containers/<name>/` in its clone (`pcm path <other>` then
   `..` finds it) and commit there. Scratch or machine-only: create it in the local source.
 - Data: `$PCM_VOLUMES_HOME/<name>/` = `~/.local/share/pcm/volumes/<name>/`, keyed by name only:
   one service of a name runs at a time, whichever source it came from
-- Runtime: pcm runs each definition as compose project `<name>` and labels its containers
+- Runtime: pcm runs each resource as compose project `<name>` and labels its containers
   `io.pcm.id` (`source/name`), `io.pcm.name` and `io.pcm.source`. Don't set a top-level `name:`
   (it is ignored, and `validate` warns when it differs); don't set `container_name:`.
 - Local overrides: `~/.config/pcm/containers/<name>/local.env` (KEY=VALUE lines), for whichever
-  source's `<name>` runs. A directory there with `compose.yml` is a local definition; with only
-  `local.env` it is settings, not a definition (no listing, no shadowing)
+  source's `<name>` runs. A directory there with `compose.yml` is a local resource; with only
+  `local.env` it is settings, not a resource (no listing, no shadowing)
 - Shared settings: `PCM_SHARED_NETWORK` and `PCM_ATTACHED_SERVICES`, documented in
   `~/.config/pcm/pcm.env`; this machine's values in `~/.config/pcm/pcm.local.env`
 
-**Not a definition: a project.** An app's own `compose.yml` (or `compose.yaml`,
+**Not a resource: a project.** An app's own `compose.yml` (or `compose.yaml`,
 `docker-compose.y*ml`) in its repo is a pcm project, found from the current directory upwards
 (`pcm help projects`): no `container.yml` needed, its top-level `name:` (or its directory's name)
 is the project, its services `<project>/<service>`, its volumes Compose's own (named volumes,
 `<project>_<name>`; only anonymous ones fail validate), its variables Compose's `.env`. Put pcm's
 keys under `x-pcm` (`depends_on` may name anything in the catalog, e.g. `postgres: {database:
 app}`), so `podman compose` still runs it. `pcm init` writes a starter; `pcm up` there starts it.
-Write a definition (below) only for a service shared across apps.
+Write a resource (below) only for a service shared across apps.
 
-Before writing a new one, read an existing definition as a model:
+Before writing a new one, read an existing resource as a model:
 `postgres` and `valkey` (shared dependencies with bind hooks), `twenty` (depends on
 both, several compose services), `dockge` (extra allowed mount).
 
@@ -98,7 +98,7 @@ both, several compose services), `dockge` (extra allowed mount).
 | `compose.yml` | yes | The compose project, plus the `x-pcm` block |
 | `container.yml` | yes (validate warns without it) | `version: 0.1.0`, and when known `description`, `upstream` (the image or base it is built from), `license`, `url`, `memory` (`512m`: what it needs, also its limit; don't set `mem_limit` in compose), `toolkit` (`read`/`write`), `depends` (packages it needs on the host, as a package's `depends:`: `[nats, anfsd]`; pcm has ppm install them before it starts, and `pcm remove` lets go of them), `requires` (the versions of the shared services it depends on that it supports: `{postgres: "17-18"}`, above). No other keys. A file a package makes that the service mounts: depend on the package and mount it plainly (`volumes:` + `x-pcm.allow_mounts`), never make the mount optional |
 | `.env.schema` | if `compose.yml` uses any `${VAR}` | Declares every variable, with type and default |
-| `bind` | no, executable | Hook other definitions call when they depend on this one |
+| `bind` | no, executable | Hook other resources call when they depend on this one |
 | `unbind` | with `bind`, if it creates anything | Undoes `bind` when a dependent is removed |
 | `upgrade` | only if a new image cannot read its data as it is | `pcm upgrade`'s data migration (below) |
 | `upgrade_check` | with `upgrade`, recommended | Read-only: what `upgrade` would do (`pcm upgrade -n`) |
@@ -115,12 +115,12 @@ which pcm exports before varlock runs (a `.env` in a clone would dirty it).
 # pcm service: `pcm up <name>`. Every variable, with its default, lives in .env.schema.
 
 x-pcm:                             # optional
-  depends_on:                      # other pcm definitions this one needs (name or source/name),
-                                   # found in this definition's source or a lower-priority one
+  depends_on:                      # other pcm resources this one needs (name or source/name),
+                                   # found in this resource's source or a lower-priority one
     postgres:                      # map form: settings passed to postgres's bind hook
       database: <name>
   # depends_on: [postgres]         # list form: no settings
-  allow_mounts:                    # extra host paths this definition may mount
+  allow_mounts:                    # extra host paths this resource may mount
     - ${PCM_PODMAN_SOCKET}
 
 services:
@@ -134,7 +134,7 @@ services:
     volumes:
       - ${PCM_VOLUMES_HOME}/<name>/data:/data
       - ./config.toml:/etc/app/config.toml:ro
-    healthcheck:                     # add one if anything depends on this definition
+    healthcheck:                     # add one if anything depends on this resource
       test: ["CMD-SHELL", "..."]
       interval: 10s
       timeout: 5s
@@ -144,7 +144,7 @@ services:
 ### Volume rules (`pcm validate` errors)
 
 - Bind mounts must be under `${PCM_VOLUMES_HOME}/<name>/`. pcm creates missing directories there on `up`.
-- Read-only mounts (`:ro`) may come from the definition directory (`./file`).
+- Read-only mounts (`:ro`) may come from the resource directory (`./file`).
 - No named volumes, no anonymous volumes (a bare `/path`), no top-level `volumes:`, no `..`.
 - Any other host path must be listed in `x-pcm.allow_mounts`. On Linux it must also exist.
 - `tmpfs` mounts are fine.
@@ -185,7 +185,7 @@ services:
 
 ### Mount sets (generated mounts)
 
-When the mounts depend on the machine rather than the definition, declare a mount set and pcm
+When the mounts depend on the machine rather than the resource, declare a mount set and pcm
 generates them in its override at every `up`:
 
 ```yaml
@@ -203,7 +203,7 @@ mounts are not in `volumes:`, so the volume rules above don't apply to them.
 ### Override files (a setting that changes the shape)
 
 A variable can set a value, but cannot take a key away (a published port that must go, not
-change). For that, the setting picks a compose file of the definition's own, beside compose.yml:
+change). For that, the setting picks a compose file of the resource's own, beside compose.yml:
 
 ```yaml
 x-pcm:
@@ -224,7 +224,7 @@ not a service's keys).
   container of the service (`docker compose run`): its image, env (`local.env` included), network,
   mounts, labels. It starts what the service requires first, needs no running service, and is
   removed on exit unless `--keep`. Use it for migrations, consoles, one-shot tasks.
-- For a throwaway run of a stock image with no definition, use plain `podman run --rm <image>`:
+- For a throwaway run of a stock image with no resource, use plain `podman run --rm <image>`:
   pcm has no `run <image>`, and that is not bypassing pcm.
 
 These work on any running service:
@@ -238,7 +238,7 @@ These work on any running service:
   (`active`: the one it runs from); `pcm snapshot remove <svc> <name>` deletes one. The group is
   pmm's: `pcm snapshot <svc> <name>` is an error now.
 - `pcm reset -y <svc> <name>` goes back to a snapshot and keeps running from it.
-- `pcm reset -y <svc>` recreates the service from its definition, with fresh data.
+- `pcm reset -y <svc>` recreates the service from its resource, with fresh data.
 
 Snapshots are made for a dev database before a migration, or a test box with its slow setup
 done. `pcm remove` and `pcm implode` delete a service's snapshots with it.
@@ -251,16 +251,16 @@ done. `pcm remove` and `pcm implode` delete a service's snapshots with it.
   3. runs its `bind` hook with the map settings as `key=value` args
   4. exports each `KEY=VALUE` the hook prints as `PCM_<DEP>_<KEY>` (dep upper-cased, `-`→`_`)
 - **Existing values:** a value already in the environment wins over one the hook prints.
-- **Shared network:** definitions with dependencies, or listed in
+- **Shared network:** resources with dependencies, or listed in
   `PCM_ATTACHED_SERVICES`, join the shared network (`PCM_SHARED_NETWORK`, default `dev-net`). They also keep their project's
   default network. Reach a dependency by the container name it gives (e.g. `HOST`).
-- **Stopping:** `pcm down` refuses while running definitions depend on the target, unless `--force`
+- **Stopping:** `pcm down` refuses while running resources depend on the target, unless `--force`
   is passed.
-- **Rules:** dependencies must name existing definitions, with no cycles.
+- **Rules:** dependencies must name existing resources, with no cycles.
 
 ### Binding a consumer outside pcm
 
-When the consumer is not a pcm definition, for example a Rails app run on the host that needs a
+When the consumer is not a pcm resource, for example a Rails app run on the host that needs a
 postgres database, don't run `./bind` by hand: that skips varlock and pcm's environment. Use:
 
 ```sh
@@ -277,7 +277,7 @@ pcm unbind postgres --as myapp database=myapp         # when the app is gone
 - Treat the output as secrets: don't echo it into logs or commit it. Only `pcm bind`'s key
   names are logged. Don't pass secrets as args, because the command line is logged.
 - `unbind` doesn't start a stopped service. It says what was left in place and exits 1.
-- Both commands exit 1 if the definition has no such hook.
+- Both commands exit 1 if the resource has no such hook.
 - A host-run app reaches the service on its published host port, not by the container name in
   `HOST`/`URL`, which only resolves on the shared network. Postgres's hook prints the container
   name, so use the host port (`POSTGRES_PORT`) from the host.
@@ -285,7 +285,7 @@ pcm unbind postgres --as myapp database=myapp         # when the app is gone
 ## .env.schema
 
 This is a [varlock](https://varlock.dev) schema. pcm runs compose and bind hooks through
-`varlock run` from the definition directory. Values resolve as environment > `.env` > schema
+`varlock run` from the resource directory. Values resolve as environment > `.env` > schema
 defaults, and invalid values stop the command.
 
 ```sh
@@ -336,17 +336,17 @@ PCM_VOLUMES_HOME=
 
 ## bind hook
 
-This is only needed when other definitions depend on this one and need something set up or
+This is only needed when other resources depend on this one and need something set up or
 passed back, like a database and its connection URL. Model it on `postgres/bind`.
 
 - **How it's run:** `#!/usr/bin/env bash`, `set -euo pipefail`, executable (`chmod +x`). pcm runs it
-  from this definition's directory under varlock, so this definition's schema variables are set.
+  from this resource's directory under varlock, so this resource's schema variables are set.
 - **Inputs:** `key=value` args from the dependent's `depends_on` map. Reject unknown keys and
   validate values. Extra env:
-  - `PCM_SERVICE`: this definition
+  - `PCM_SERVICE`: this resource
   - `PCM_PROJECT`: its compose project, used to find containers with
     `podman ps --filter label=com.docker.compose.project=$PCM_PROJECT`
-  - `PCM_DEPENDENT`: the definition asking
+  - `PCM_DEPENDENT`: the resource asking
 - **Behavior:** it must be idempotent, because it runs on every `pcm up` of a dependent.
 - **Output:** `KEY=VALUE` lines on stdout (upper-case keys) and nothing else. Send logs and
   progress to stderr. Document the keys in the header comment.
@@ -354,7 +354,7 @@ passed back, like a database and its connection URL. Model it on `postgres/bind`
 ## unbind hook
 
 The mirror of `bind`: `pcm remove <dependent>` runs it after the dependent is down, while
-this definition is running, with the same `key=value` args and env. It undoes what `bind`
+this resource is running, with the same `key=value` args and env. It undoes what `bind`
 created for that dependent (postgres drops the dependent's database and its role). Model it on
 `postgres/unbind`.
 
@@ -362,7 +362,7 @@ created for that dependent (postgres drops the dependent's database and its role
   admin database), log to stderr and exit 0.
 - Idempotent (`--if-exists`), output to stderr only. A non-zero exit is reported and the rest of
   the remove still happens.
-- If this definition isn't running, pcm skips the hook and says what was left in place.
+- If this resource isn't running, pcm skips the hook and says what was left in place.
 
 ## upgrade hook
 
@@ -376,7 +376,7 @@ read the old data (postgres's majors), or has preconditions (GitLab's required u
 `upgrade_check` refuses). Model it on `postgres/upgrade`.
 
 - **How it's run:** `upgrade <old-tag> <new-tag>`, as bind is (from the directory, under varlock,
-  this definition's schema set, `#!/usr/bin/env bash`, `set -euo pipefail`, executable), with the
+  this resource's schema set, `#!/usr/bin/env bash`, `set -euo pipefail`, executable), with the
   service stopped and the new tag already in its env. Extra env: `PCM_UPGRADE_DATA` (its volume),
   `PCM_UPGRADE_BACKUP` (the run's backup dir: keep a dump there), `PCM_UPGRADE_SOURCE` (the old
   data, when `pcm upgrade --from <dir>` says it was moved aside; empty: it is in the volume),
@@ -393,7 +393,7 @@ read the old data (postgres's majors), or has preconditions (GitLab's required u
 
 ## Secrets
 
-If `fnox` is installed and a `fnox.toml` is in the definition directory or
+If `fnox` is installed and a `fnox.toml` is in the resource directory or
 `$PCM_CONFIG_HOME` (or `$PCM_CONTAINERS_HOME`), pcm wraps each call in `fnox exec` so secrets are in the environment
 before varlock resolves.
 
@@ -406,11 +406,11 @@ before varlock resolves.
    reason and the person's agreement.
 2. `cd <name> && varlock load --path .` to check the schema on its own.
 3. `pcm validate <name>`. Fix every error. Treat warnings (image VOLUMEs, host-port clashes with
-   other definitions) as bugs unless there's a reason.
+   other resources) as bugs unless there's a reason.
 4. `pcm list` shows it (and whether it shadows or is shadowed; `FROM` says which source), then
    `pcm up <name>`. Commit it in its source repo.
 5. Check it: `pcm ps <name>` (its running containers and their health), `pcm logs <name> --tail
    50`, then `pcm down <name>`.
 
-Only report the definition as working after `pcm validate` passes and `pcm up` starts it
+Only report the resource as working after `pcm validate` passes and `pcm up` starts it
 healthy. If you couldn't run them, say so.

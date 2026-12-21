@@ -216,7 +216,7 @@ EOF
   [ -f "$PMM_DATA_HOME/machines/db/state.yml" ]
   ANFS_DEBUG=true run cli_call show web
   [[ "$output" == *"web: $PMM_PROJECT_FILE's machine ($id)"* ]]
-  [[ "$output" == *"Definition: $PMM_PROJECT_FILE (machines.web)"* ]]
+  [[ "$output" == *"Resource: $PMM_PROJECT_FILE (machines.web)"* ]]
   [[ "$output" != *"# "* ]]
   # from anywhere, by its full name
   cd "$T"; load_machines
@@ -276,9 +276,9 @@ lab-zed source/lab" ]
   [ "$(yq -p json -r ".[] | select(.machine == \"$id\") | .status + \" \" + .from" <<< "$output")" = "orphan $file" ]
   run cli_call up "$id"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"definition is gone"* ]]
+  [[ "$output" == *"resource is gone"* ]]
   run cli_call show "$id"
-  [[ "$output" == *"Definition: gone: an orphan of $file"* ]]
+  [[ "$output" == *"Resource: gone: an orphan of $file"* ]]
   [[ "$output" == *$'\nStatus: orphan'* ]]
   run cli_call remove -y "$id"
   echo "$output"

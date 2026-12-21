@@ -40,7 +40,7 @@ anfs_gitsrc_env
 # exported for what pcm runs: the edges write where pcm reads (the tunnel token into PCM_STATE_HOME)
 export PCM_CONFIG_HOME PCM_CONTAINERS_HOME PCM_DATA_HOME PCM_VOLUMES_HOME PCM_STATE_HOME
 
-# The implicit, highest-priority source: hand-made definitions in $PCM_CONTAINERS_HOME
+# The implicit, highest-priority source: hand-made resources in $PCM_CONTAINERS_HOME
 PCM_LOCAL_SOURCE=local
 
 # Compose runner: "podman compose" (default) or "podman-compose"
