@@ -131,12 +131,27 @@ psm() { "$PSM" "$@"; }
   [[ "$output" == *"no source has a skill 'nothing-here'"* ]]
 }
 
+@test "install without -y and no terminal: one skill or an npx address installs, nothing asks or says failed (anfs-avjd)" {
+  source_dir acme
+  skill acme hello
+  run psm install acme/hello </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" != *failed* ]]
+  run psm install owner/repo </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" != *failed* ]]
+  grep -q -- '^add .*owner/repo.* -y' "$NPX_LOG"
+}
+
 @test "install source/: every skill of the source, asking first" {
   source_dir acme
   skill acme hello
   skill acme bye
   run psm install acme/ </dev/null
   [ "$status" -eq 77 ]
+  # said, not just "failed" (anfs-avjd): what it would do, and the way past it
+  [[ "$output" == *"install acme/ installs every skill acme has; pass -y to confirm without a terminal"* ]]
+  [[ "$output" != *failed* ]]
   [ ! -e "$HOME/.agents/skills" ]
   run psm install -y acme/
   [ "$status" -eq 0 ]
