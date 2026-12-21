@@ -190,10 +190,10 @@ keys there and its own file in the store, and dsm reads neither.
 repositories:
   - url: git@github.com:anfs-io/docs      # its name: docs (the URL's last part)
   - url: git@github.com:anfs-io/runtime   # in the tree
+  - source: core                          # an anfs source, linked into the space (wsm's): in the tree too
 stores:
   docs: docs                    # the space's docs store, by name
   register: docs                # optional: its register (2.12); default the parent space's, else the top's docs
-  also: [core, stack]           # optional: repos beyond the tree whose commits count: ids, never paths
 notices:
   demand: [lgat/marketing]      # optional: the spaces it may name Responsible or Consulted (2.12)
 approvals: {merge: person}      # anfsd's
@@ -218,11 +218,13 @@ docs:                           # optional: its documents (2.9)
 
 - **The tree.** A store's tree is the repositories of every space whose docs resolve to it: its
   own space's, and a child space's with no `stores: {docs:}` of its own (the nearest up the tree),
-  but the stores themselves. Its items count the commits of the tree and of `stores.also` (their
-  `Dsm-Item:` trailers, 7); a repo counts with every worktree of its clone (its git common
-  directory). A tree repository not cloned on this host is left out. `stores.also` is written once
-  by `dsm migrate` (and `wsm migrate`) from a workflow layer's own list of the repos beyond the
-  tree, where the space has one, and kept by hand after.
+  but the stores themselves. A source the space works on is one of its repositories, `{source:
+  <alias>}` (wsm's, anfs-mtsyn: the source's clone, where anfs keeps it, linked into the space),
+  counted from the source's own clone even where the link is not made. Its items count the commits
+  of the tree (their `Dsm-Item:` trailers, 7); a repo counts with every worktree of its clone (its
+  git common directory), so a source counts the same from its link and from its own path. A tree
+  repository not cloned on this host is left out. The old `stores.also` is read by nothing: a
+  **[lint: project]** warning naming `wsm migrate`, which makes its sources `source:` entries.
 - **Read up the tree** (anfs-hw0r8). A reader in a store reads it, then the store above it (the
   docs its space's parent resolves to), up to the top: `dsm list --up`, `dsm search`, and `dsm
   show` of an id whose prefix is a store's above. So prefixes stay unique along a branch of the
@@ -236,10 +238,8 @@ docs:                           # optional: its documents (2.9)
   no space calls it its docs: `dsm store list` lists it, kind `register`. `dsm lint` checks only
   what a register holds: its settings and its notices (2.12).
 - **[lint: project]** `.anfs/store.yml` is YAML, a map; `prefix` an id prefix (2.4); `format` a
-  version of this format. A file that is not right is an error and the store is skipped. An id in
-  `stores.also` that names no repo anfs knows here (no such source, no such wsm repository, a path)
-  is an error naming it, and a warning elsewhere; one known but not cloned on this host is a
-  warning (it is not counted here until it is). A store with no `.anfs/id` is a warning.
+  version of this format. A file that is not right is an error and the store is skipped. A store
+  with no `.anfs/id` is a warning.
 - **[lint: migrate]** a store with no `.anfs/store.yml` (its settings still in the old file,
   `chorus.yml`, read for a while) is an error naming `dsm migrate`: its items' progress is not read
   until it is migrated (an error, not a silent zero). The old file's keys dsm does not own stay
@@ -250,7 +250,7 @@ docs:                           # optional: its documents (2.9)
 - **`planned`**: the repos the project will have and does not yet (an engine not split out, a
   service to come), by the name they will have. Named, never resolved or counted: an item's
   `repos:` and a catalog's own columns may name one. **[lint: project]** a name that is a repo anfs
-  knows here now is a warning: move it to its space (or its `stores.also`).
+  knows here now is a warning: move it to its space (a repository, or a `source:` entry).
 - **`priorities`**: what `priority` 0-4 means here, in words (a product's P1 is "a small team misses
   it in week one", not beads' urgency). `P1` in a catalog's row is `priority: 1`. A key that is not
   0-4, or a meaning that is not a string, is **[lint: project]** an error. `dsm store show`
@@ -814,7 +814,7 @@ issue types (Bug, Task, Feature), only for an organization that has them.
 | waits on the person | `needs: person` on an item that is not done or dropped, with its marker's line |
 
 - **The code repos** are the item's `repos:` (by name: a clone's directory name), else the store's
-  repos: its space's tree and `stores.also` (2.6), never the store itself. Progress is read from
+  repos: its space's tree, its `source:` entries too (2.6), never the store itself. Progress is read from
   them only: the commit that writes an item's own file (which carries its trailer) is never its
   progress, nor is a branch of the source (anfs-ay5g).
 - **Trailers** on every commit of an item, in every repo, the docs included: `Dsm-Item: <id>`.

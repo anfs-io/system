@@ -117,7 +117,7 @@ its files and links, then each skill and repository it declares (as skill ls
 and repo ls list them, a repository by its name), the coordinator policy wsm
 install recorded beside what space.yml asks now, and its space.yml as
 written. Its stores and its guard are not wsm's (stores:, guard:)" --arg "space" \
-  --detail "space:Name status dir:Directory note id coordinator files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir,name]:Repositories recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --read
+  --detail "space:Name status dir:Directory note id coordinator files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir,name,source]:Repositories recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --read
 cli_cmd install "Link spaces and clone their repositories
 
 Link spaces into \$WSM_SPACES_HOME/<id> and clone their repositories,
@@ -143,11 +143,12 @@ cli_cmd "repo list" "Each repository under SPEC, and its git state
 
 Its URL is --json only (or --columns=repository,url)." --alias ls --arg "[spec]" --example "wsm repo ls lgat/" \
   --example "wsm repo ls --status=dirty,unpushed" \
-  --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir :role :name" --read
+  --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir :role :name :source :source_dir" --read
 cli_cmd "repo install" "Clone the repositories installed spaces declare
 
 Clone what the installed spaces under SPEC declare and is missing, or
-the one REPOSITORY (as repo list names it); nothing is linked, nothing is pulled" \
+the one REPOSITORY (as repo list names it); nothing is pulled. A source:
+entry's source is cloned where anfs keeps it, and linked" \
   --opt "-n --dry-run: Say what would be done" --arg "[spec-or-repository]"
 cli_cmd "repo ssh" "Switch the clones under SPEC from https to ssh
 
@@ -235,8 +236,10 @@ space under it) in its source, from the old shape to the new (anfs-pvkbg:
 the top-level keys are the space's resources): a repository's role: docs or
 register becomes stores: {docs:, register:} by its name, role: reference the
 guard's except: of the space whose docs store reads it; policy: becomes
-guard: {level:, also:} (guard, governs), notices: and approvals: at the top;
-guard.also is copied to stores.also (the repos dsm counts) where there is none;
+guard: {level:} (guard), notices: and approvals: at the top; the sources
+stores.also, guard.also (and policy's governs) and links: name become
+repositories entries with source: (linked into the space; the rest is
+dropped and said), and those keys go;
 dispatch: becomes rules: (as: is wake:); a file of two YAML documents (an id:
 above a ---) one. Comments are kept where yq keeps them; nothing is
 committed. A space already in the new shape is left as it is" \
@@ -346,6 +349,11 @@ space is not linked.
       name: thing            # optional: the URL's last part; how the
                              # other tools name it (wsm repo ls --json)
       path: repos/thing      # optional: where; git's name for it
+    - source: core           # an anfs source (anfs src ls): its clone
+      path: core             # stays where anfs keeps it, and the space
+                             # gets a link here to it (path: the alias
+                             # when left out); url: to clone one no list
+                             # has (anfs src add <url> <alias>)
   skills:                    # installed into the space's directory, for
                              # this space only
     - core/pmm-images        # a source's skill (psm's addresses): linked,
@@ -355,29 +363,25 @@ space is not linked.
     - repo: ./skills         # the older form, npx's: a repo (a path
       skills: [a-skill]      # relative to this space.yml), its skills
                              # (all when left out)
-  links:                     # links out of the tree (the space's own
-                             # files are each linked on its own)
-    - src: ~/.local/share/anfs/sources
-      dest: sources          # (relative); ~ and $VAR expanded; relative:
-                             # from the space's directory; dest defaults
-                             # to the basename
   containers: [postgres]     # what the space works with: references
   machines: [debian-13]      # (pcm's, pmm's names), shown by wsm show;
                              # pcm up and pmm up start them
 
 depends:, files:, a repository's ref:, a directory link (docs/) and
-platforms: went in wsm 0.17 (no space used them): a space.yml that has one
+platforms: went in wsm 0.17 (no space used them), links: in 0.51 (a source
+in the space is a repositories entry with source:): a space.yml that has one
 is invalid, its error naming what to do instead.
 
 A space.yml's top-level keys are the space's resources, each read by the
-one tool that manages it: id, repositories, links and skills are wsm's
+one tool that manages it: id, repositories and skills are wsm's
 (skills: psm's addresses); stores (which repository is the docs store and
 the register, by name), notices, guard and reports belong to the records and
 the workflow tools; people (the seats) is hrm's; rules and approvals are
 anfsd's. A tool names a
 repository by its name (wsm repo ls --json), never by reading repositories:.
 The old shape (a repository's role:, policy:, dispatch:) is still read, with
-a warning; wsm migrate [SPEC] rewrites it.
+a warning; wsm migrate [SPEC] rewrites it, and turns stores.also, guard.also
+and links: (read by nothing now) into source: entries.
 
 Every key, anfsd's too, is declared in space.yml's schema
 (~/.local/share/wsm/space.schema.yml: JSON Schema in YAML, each field's
@@ -399,17 +403,21 @@ missing and removes the links whose file left the source; it never pulls.
 Anything in the way fails the space; -f moves it aside, and remove never puts
 it back.
 
-install makes the links: out of the tree (a src that is not there is said, not made) and installs the
-skills, for the agents ppm installed (meta.agent; installing one installs
-them). remove takes the skills and the links that still point at their src
-first.
+install links each source: entry to its source (cloning a source that is
+missing where anfs keeps it; anything else at the path is refused, never
+moved, even with -f) and installs the skills, for the agents ppm installed
+(meta.agent; installing one installs them). remove takes the skills and the
+sources' links that still point at their source first: the link only, never
+the clone.
 TOPIC
 }
 
 topic_repositories() {
   cat <<'TOPIC'
 A repository is cloned when it is missing and never pulled or deleted: what
-is checked out is yours. repo ssh switches a clone's origin from GitHub https
+is checked out is yours. A source: entry is the source's: cloned where anfs
+keeps it, linked into the space, pulled by anfs src update and pushed by
+anfs src push (repo ssh, push and id pass it over). repo ssh switches a clone's origin from GitHub https
 to ssh; repo push pushes the ones you name, those under a spec (repo push
 cnfs/) that are ahead, or every one ahead of its upstream (--all). repo list
 shows each one's state; its url is in --json (or --columns=repository,url).
@@ -1172,9 +1180,16 @@ _remove_vanished() {
 # --- Repositories -------------------------------------------------------------------------
 #
 # A space's space.yml lists the repositories to clone into its directory:
-#   repositories: [{url, path?, ref?}]
+#   repositories: [{url, path?, name?}, {source: <alias>, url?, path?, name?}]
 # A repository's id is <space id>/<path>. A path may not lie inside a child space or contain one,
 # so the longest prefix of an id that is a space is its space.
+#
+# An entry with source: is the anfs source of that alias (anfs-mtsyn): its clone stays where anfs
+# keeps the sources ($ANFS_SOURCES_HOME/<alias>, anfs src ls), cloned there from the entry's url
+# when the source is missing, and the space gets a link at its path to it (_src_links). The space
+# depends on the source, never the reverse: a space moved or reorganised never breaks the tools
+# that run from the source. Its pulls are anfs src update's; nothing of wsm's removes, re-clones or
+# writes through the link (remove takes the link only).
 
 # A path from space.yml must stay inside its space
 _repo_path_ok() {
@@ -1186,18 +1201,36 @@ _repo_path_ok() {
   return 0
 }
 
-# The repositories a space.yml declares, three lines each: url, path, ref (always empty: ref: went
-# with units/machines/08, no space used it, and a space that has one is invalid). A path left out
-# is the one git clone would use (anfs_repo_name, lib/anfs/repo.sh), and a trailing / is dropped.
+# The repositories a space.yml declares, four lines each: url, path, ref (always empty: ref: went
+# with units/machines/08, no space used it, and a space that has one is invalid), source (the
+# alias of a source: entry, else empty). A path left out is the one git clone would use
+# (anfs_repo_name, lib/anfs/repo.sh), a source's its alias, and a trailing / is dropped.
 _repo_entries() {
   [[ -f "$1" ]] || return 0
-  local url path ref
-  while IFS= read -r url && IFS= read -r path && IFS= read -r ref; do
-    [[ -n "$url$path" ]] || continue
-    [[ -n "$path" ]] || { anfs_repo_name_reply "$url"; path="$REPLY"; }
+  local url path ref rsrc
+  while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
+    [[ -n "$url$path$rsrc" ]] || continue
+    if [[ -z "$path" ]]; then
+      if [[ -n "$rsrc" ]]; then path="$rsrc"; else anfs_repo_name_reply "$url"; path="$REPLY"; fi
+    fi
     while [[ "$path" == */ ]]; do path="${path%/}"; done
-    printf '%s\n%s\n%s\n' "$url" "$path" "$ref"
-  done < <(yq -r '.repositories[]? | [(.url // ""), (.path // ""), ""] | .[]' "$1" 2>/dev/null)
+    printf '%s\n%s\n%s\n%s\n' "$url" "$path" "$ref" "$rsrc"
+  done < <(yq -r '.repositories[]? | [(.url // ""), (.path // ""), "", (.source // "")] | .[]' "$1" 2>/dev/null)
+}
+
+# A source: entry's source, into REPLY (its directory, where anfs keeps it: gitsrc_dir) and
+# SRC_URL (its URL as the lists give it, "" for a source no list has); 1 when no list has it
+_src_of() {
+  local i
+  [[ -n "${GITSRC_NAMES[*]+x}" ]] || gitsrc_collect
+  gitsrc_dir_reply "$1"
+  SRC_URL=""
+  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+    [[ "${GITSRC_NAMES[$i]}" == "$1" ]] || continue
+    SRC_URL="${GITSRC_URLS[$i]}"
+    return 0
+  done
+  return 1
 }
 
 # Why repository <path> of space <id> cannot be, into REPLY (empty when it can): a path that
@@ -1226,9 +1259,11 @@ _space_repositories() {
 
   # One field per line rather than @tsv: tab is IFS whitespace, so `IFS=$TAB read` collapses
   # adjacent tabs and an entry with a field left out would slide the rest along by one.
-  local url path ref target cloned=0 present=0 failed=0 seen=$'\n'
-  while IFS= read -r url && IFS= read -r path && IFS= read -r ref; do
+  local url path ref rsrc target cloned=0 present=0 failed=0 seen=$'\n'
+  while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
     [[ -z "$only" || "$path" == "$only" ]] || continue
+    # a source: entry is a link to the source, made with the space's links (_src_links)
+    if [[ -n "$rsrc" ]]; then seen="$seen$path"$'\n'; continue; fi
     if [[ -z "$url" || -z "$path" ]]; then
       warn "a repository needs a url, and a path (git's name for it when left out): url='$url' path='$path'"
       failed=$((failed + 1))
@@ -1300,8 +1335,8 @@ _repo_split() {
 
 # Whether <rel> (below space <id>) is inside one of the space's repositories
 _in_repository() {
-  local id="$1" rel="$2" url path ref
-  while IFS= read -r url && IFS= read -r path && IFS= read -r ref; do
+  local id="$1" rel="$2" url path ref rsrc
+  while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
     [[ -n "$path" ]] || continue
     [[ "$rel" == "$path" || "$rel" == "$path"/* ]] && return 0
   done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
@@ -1329,28 +1364,32 @@ _roles_load() {
   $ROLES_LOADED && return 0
   ROLES_LOADED=true
   _spaces_load
-  local id i url path role rid name
+  local id i url path role rid name rsrc
   local -a files=() ids=()
   for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
     [[ -f "${SPACE_DIR[$id]}/space.yml" ]] || continue
     files+=("${SPACE_DIR[$id]}/space.yml") ids+=("$id")
   done
   [[ ${#files[@]} -gt 0 ]] || return 0
-  while IFS="$ANFS_US" read -r i url path role name; do
+  while IFS="$ANFS_US" read -r i url path role name rsrc; do
     [[ "$i" =~ ^[0-9]+$ ]] || continue
     id="${ids[$i]:-}"
-    [[ -n "$id" && -n "$url$path" ]] || continue
-    [[ -n "$path" ]] || { anfs_repo_name_reply "$url"; path="$REPLY"; }
+    [[ -n "$id" && -n "$url$path$rsrc" ]] || continue
+    # a source: entry's path and name are its alias's when it gives none (as _repo_entries)
+    if [[ -z "$path" ]]; then
+      if [[ -n "$rsrc" ]]; then path="$rsrc"; else anfs_repo_name_reply "$url"; path="$REPLY"; fi
+    fi
     while [[ "$path" == */ ]]; do path="${path%/}"; done
     [[ -n "$path" ]] || continue
     rid="$id/$path"
-    if [[ -z "$name" ]]; then anfs_repo_name_reply "$url"; name="${REPLY:-${path##*/}}"; fi
+    if [[ -z "$name" && -n "$rsrc" ]]; then name="${path##*/}"
+    elif [[ -z "$name" ]]; then anfs_repo_name_reply "$url"; name="${REPLY:-${path##*/}}"; fi
     REPO_NAME[$rid]="$name"
     [[ -n "$role" ]] || role=code
     REPO_ROLE[$rid]="$role"
     [[ -n "${ROLE_OWN["$id|$role"]:-}" ]] || ROLE_OWN["$id|$role"]="$rid"
   done < <(WSM_SEP="$ANFS_US" yq -r '.repositories[]? | select(tag == "!!map") |
-      [fileIndex, (.url // "" | tostring), (.path // "" | tostring), (.role // "" | tostring), (.name // "" | tostring)] | join(strenv(WSM_SEP))' "${files[@]}" 2>/dev/null)
+      [fileIndex, (.url // "" | tostring), (.path // "" | tostring), (.role // "" | tostring), (.name // "" | tostring), (.source // "" | tostring)] | join(strenv(WSM_SEP))' "${files[@]}" 2>/dev/null)
 }
 
 # The parent of space <id> (the nearest space whose id is a proper prefix of its own), into REPLY;
@@ -1432,10 +1471,8 @@ WSM_MF_EXTRA+=', (select(.depends != null) | [fileIndex, "E", "depends: is gone 
 WSM_MF_EXTRA+=', (select(.files != null) | [fileIndex, "E", "files: is gone (no space used it): keep the file in the space, it is linked"] | join(strenv(ANFS_MF_SEP)))'
 WSM_MF_EXTRA+=', (.repositories[]? | select(tag == "!!map") | select(.ref != null) | [fileIndex, "E", "repositories: " + (.url // "") + ": ref: is gone (no space used it): what is checked out is yours"] | join(strenv(ANFS_MF_SEP)))'
 # (yq: one select per case; values, not has(): reading a key, as manifest.sh does, makes it)
-WSM_MF_LINK_GONE='": only {src, dest}, a link out of the tree, is left (a directory as one link and platforms: went, no space used them)"'
-WSM_MF_EXTRA+=', (.links[]? | select(tag == "!!str") | [fileIndex, "E", "links: " + . + '"$WSM_MF_LINK_GONE"'] | join(strenv(ANFS_MF_SEP)))'
-WSM_MF_EXTRA+=', (.links[]? | select(tag == "!!map") | select(.path != null) | [fileIndex, "E", "links: " + (.path | tostring) + '"$WSM_MF_LINK_GONE"'] | join(strenv(ANFS_MF_SEP)))'
-WSM_MF_EXTRA+=', (.links[]? | select(tag == "!!map") | select(.path == null) | select(.platforms != null) | [fileIndex, "E", "links: an entry" + '"$WSM_MF_LINK_GONE"'] | join(strenv(ANFS_MF_SEP)))'
+# links: went with anfs-mtsyn: a source in the space is a repositories entry with source:
+WSM_MF_EXTRA+=', (select(.links != null) | [fileIndex, "E", "links: is gone: a source in the space is a repositories entry, {source: <alias>, path: <name>}, linked to it (wsm migrate)"] | join(strenv(ANFS_MF_SEP)))'
 WSM_MF_EXTRA+=', ((.containers, .machines) | select(tag != "!!null") | select(tag != "!!seq") | [fileIndex, "E", "containers: and machines: are lists of names"] | join(strenv(ANFS_MF_SEP)))'
 WSM_MF_EXTRA+=', (.containers[]? | ((select((tag == "!!str") | not)), (select(tag == "!!str") | select(test("^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$") | not))) | [fileIndex, "E", "containers: an entry is a name or source/name (a reference: the resource is pcm'"'"'s)"] | join(strenv(ANFS_MF_SEP)))'
 WSM_MF_EXTRA+=', (.machines[]? | ((select((tag == "!!str") | not)), (select(tag == "!!str") | select(test("^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$") | not))) | [fileIndex, "E", "machines: an entry is a name or source/name (a reference: the resource is pmm'"'"'s)"] | join(strenv(ANFS_MF_SEP)))'
@@ -1471,7 +1508,7 @@ _meta_load() {
 # hidden directory, when the space declares skills:), and space.yml in files: or a path entry (it
 # is how wsm knows the space is installed: always linked).
 _mf_plan() {
-  local id="$1" d c cp p url path ref err="" line
+  local id="$1" d c cp p url path ref rsrc err="" line
   [[ -z "${MF_DONE[$id]:-}" ]] || return 0
   MF_DONE[$id]=1
   _meta_load "$id"
@@ -1502,7 +1539,7 @@ _mf_plan() {
       if [[ "$cp" == "$p" || "$cp" == "$p"/* ]]; then err+="the directory link $d/ holds the space $c"$'\n'
       elif [[ "$p" == "$cp"/* ]]; then err+="the directory link $d/ is inside the space $c"$'\n'; fi
     done
-    while IFS= read -r url && IFS= read -r path && IFS= read -r ref; do
+    while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
       [[ -n "$path" ]] || continue
       if [[ "$path" == "$d" || "$path" == "$d"/* || "$d" == "$path"/* ]]; then
         err+="the directory link $d/ and the repository $path overlap"$'\n'
@@ -1531,81 +1568,105 @@ _home_ok() {
   [[ -d "$h" && ! -L "$h" ]] || return 1
 }
 
-# --- links: {src} ---
+# --- source: entries: a link in the space to a source (anfs-mtsyn) ---
 
-# The links out of the tree of space <id> (its manifest's src: entries for this platform):
-# LK_SRC, LK_DEST (relative to the space's directory) and LK_STATE (anfs_link_src_state: ok,
-# missing, missing src, wrong, in the way; invalid: an entry wrong on its own, an unset variable
-# and the like, its src as written and LK_WHY why: skipped, the rest made)
-LK_SRC=() LK_DEST=() LK_STATE=() LK_WHY=()
+# The links space <id>'s source: entries make (its repositories in the order declared): LK_SRC (the
+# source's directory, where anfs keeps it), LK_DEST (the entry's path, relative to the space's
+# directory), LK_ALIAS, LK_URL (the entry's url, else the source's), LK_STATE (anfs_link_src_state:
+# ok, missing, missing src, wrong, in the way; invalid: an entry that cannot be, LK_WHY why) and
+# LK_LISTED (true when a source list has the alias; false: install adds it, with the entry's url)
+LK_SRC=() LK_DEST=() LK_ALIAS=() LK_URL=() LK_STATE=() LK_WHY=() LK_LISTED=()
 _links_eval() {
-  local id="$1" home dest src why
-  LK_SRC=() LK_DEST=() LK_STATE=() LK_WHY=()
-  _mf_plan "$id"
+  local id="$1" home url path ref rsrc listed seen=$'\n'
+  LK_SRC=() LK_DEST=() LK_ALIAS=() LK_URL=() LK_STATE=() LK_WHY=() LK_LISTED=()
   _home_of "$id"
   home="$REPLY"
-  while IFS=$'\t' read -r dest src; do
-    [[ -n "$dest" ]] || continue
-    LK_SRC+=("$src") LK_DEST+=("$dest") LK_STATE+=("$(anfs_link_src_state "$home/$dest" "$src")") LK_WHY+=("")
-  done <<< "${MF_SRCS[$id]:-}"
-  while IFS=$'\t' read -r dest src why; do
-    [[ -n "$dest" ]] || continue
-    LK_SRC+=("$src") LK_DEST+=("$dest") LK_STATE+=(invalid) LK_WHY+=("$why")
-  done <<< "${MF_INVALID[$id]:-}"
+  while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
+    if [[ -z "$rsrc" ]]; then seen+="$path"$'\n'; continue; fi
+    listed=true
+    _src_of "$rsrc" || listed=false
+    LK_SRC+=("$REPLY") LK_DEST+=("$path") LK_ALIAS+=("$rsrc") LK_URL+=("${url:-$SRC_URL}") LK_LISTED+=("$listed") LK_WHY+=("")
+    _repo_invalid "$id" "$path"
+    if [[ ! "$rsrc" =~ ^[A-Za-z0-9._-]+$ || "$rsrc" == local ]]; then
+      LK_STATE+=(invalid) LK_WHY[-1]="source: '$rsrc' is not a source's alias (letters, digits, . _ -)"
+    elif [[ -n "$REPLY" ]]; then
+      LK_STATE+=(invalid) LK_WHY[-1]="$REPLY"
+    elif [[ "$seen" == *$'\n'"$path"$'\n'* ]]; then
+      LK_STATE+=(invalid) LK_WHY[-1]="two repositories in $path: give one of them a path"
+    elif ! $listed && [[ -z "$url" ]]; then
+      LK_STATE+=(invalid) LK_WHY[-1]="no source '$rsrc' here (anfs src ls) and no url: to clone it from"
+    else
+      LK_STATE+=("$(anfs_link_src_state "$home/$path" "${LK_SRC[-1]}")")
+    fi
+    seen+="$path"$'\n'
+  done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
 }
 
-# Make the links out of the tree of space <id>, relative (anfs_link_one). What is there and right
-# stays (an absolute one too); a src that does not exist is said and not made (no failure); a link
-# elsewhere or anything else in the way fails the entry, unless -f moves it aside (_backup; nothing
-# restores it).
-# Usage: _space_links <id> <dry> <force>
+# Make the links of space <id>'s source: entries (or only the one at <only>): a source no list has
+# is added to the user's (anfs src add <url> <alias>), and one not cloned is cloned where anfs
+# keeps it (anfs src update <alias>); then a link at the entry's path, absolute, to the source's
+# directory. What is there and right stays; anything else at the path is refused, said, and never
+# moved (not even with -f): a clone or a directory there is the person's to move.
+# Usage: _space_links <id> <dry> [only]
 _space_links() {
-  local id="$1" dry="$2" force="$3" i home st d rel failed=0
+  local id="$1" dry="$2" only="${3:-}" i home st d failed=0
   _links_eval "$id"
   [[ ${#LK_DEST[@]} -gt 0 ]] || return 0
   _home_of "$id"
   home="$REPLY"
   if ! $dry && ! _home_ok "$home"; then
-    warn "no directory for $id's links: $(_display "$home")"
+    warn "no directory for $id's sources: $(_display "$home")"
     return 1
   fi
   for i in "${!LK_DEST[@]}"; do
     st="${LK_STATE[$i]}" d="${LK_DEST[$i]}"
-    rel="${SPACE_PATH[$id]:+${SPACE_PATH[$id]}/}$d"
+    [[ -z "$only" || "$d" == "$only" ]] || continue
     case "$st" in
-      ok) continue ;;
+      ok) echo "  present $d -> $(_display "${LK_SRC[$i]}")"; continue ;;
       invalid)
-        warn "invalid link in $id, skipped: ${LK_WHY[$i]} (src: ${LK_SRC[$i]})"
+        warn "invalid repository $id/$d (source: ${LK_ALIAS[$i]}): ${LK_WHY[$i]}"
+        failed=$((failed + 1))
+        continue
+        ;;
+      wrong|"in the way")
+        warn "$id/$d: $(_display "$home/$d") is $([[ "$st" == wrong ]] && echo "a link elsewhere" || echo "not a link to the source"): source ${LK_ALIAS[$i]} is $(_display "${LK_SRC[$i]}"); move what is there away, then wsm install $id"
         failed=$((failed + 1))
         continue
         ;;
       "missing src")
-        echo "  missing src $d -> $(_display "${LK_SRC[$i]}") (not linked)"
-        continue
-        ;;
-      wrong|"in the way")
-        if ! $force; then
-          warn "$st: $(_display "$home/$d") (link to $(_display "${LK_SRC[$i]}"); wsm install -f $id moves it aside)"
-          failed=$((failed + 1))
-          continue
+        if $dry; then
+          if ${LK_LISTED[$i]}; then echo "  would clone source ${LK_ALIAS[$i]} (anfs src update ${LK_ALIAS[$i]})"
+          else echo "  would add and clone source ${LK_ALIAS[$i]} <- ${LK_URL[$i]}"; fi
+        else
+          # sources.sh, in a subshell: it exits on what it refuses (a list it cannot write, an alias taken)
+          if ! ( { ${LK_LISTED[$i]} || gitsrc_add "${LK_URL[$i]}" "${LK_ALIAS[$i]}"; } && gitsrc_update "${LK_ALIAS[$i]}" ) >&2 ||
+             [[ ! -e "${LK_SRC[$i]}" ]]; then
+            warn "source ${LK_ALIAS[$i]} not cloned${LK_URL[$i]:+ from ${LK_URL[$i]}} (anfs src update ${LK_ALIAS[$i]})"
+            failed=$((failed + 1))
+            continue
+          fi
+          echo "  cloned source ${LK_ALIAS[$i]}"
+          # the source is listed now: the next one reads the lists again
+          unset GITSRC_NAMES
         fi
-        if $dry; then echo "  would move aside $(_display "$home/$d")"
-        else _backup "${SPACE_SRC[$id]}" "$rel"; fi
+        # a link already there, to it, dangling until now: right now
+        [[ ! -L "$home/$d" ]] || continue
         ;;
     esac
     if $dry; then
       echo "  would link $d -> $(_display "${LK_SRC[$i]}")"
-    elif anfs_link_one "${LK_SRC[$i]}" "$home/$d"; then
+    elif mkdir -p -- "$(dirname -- "$home/$d")" && ln -s -- "${LK_SRC[$i]}" "$home/$d"; then
       echo "  linked $d -> $(_display "${LK_SRC[$i]}")"
     else
+      warn "cannot link $(_display "$home/$d") -> $(_display "${LK_SRC[$i]}")"
       failed=$((failed + 1))
     fi
   done
   [[ $failed -eq 0 ]]
 }
 
-# Remove the links out of the tree of space <id> while they still point at their src; one the user
-# repointed stays
+# Remove the links of space <id>'s source: entries while they still point at their source: the
+# link only, never the clone (nothing is followed); one the user repointed stays
 _remove_links() {
   local id="$1" i home
   _links_eval "$id"
@@ -1614,7 +1675,7 @@ _remove_links() {
   home="$REPLY"
   _home_ok "$home" || return 0
   for i in "${!LK_DEST[@]}"; do
-    [[ "${LK_STATE[$i]}" != invalid ]] || continue
+    [[ "${LK_STATE[$i]}" != invalid && -L "$home/${LK_DEST[$i]}" ]] || continue
     anfs_unlink_src "$home/${LK_DEST[$i]}" "${LK_SRC[$i]}"
     [[ "${LK_DEST[$i]}" != */* ]] || _rmdir_empty_up "$home/${LK_DEST[$i]%/*}" "$home"
   done
@@ -2200,7 +2261,7 @@ cmd_install() {
       [[ -n "${was[$id]:-}" ]] || WSM_EV_INSTALLED+=("$id")
     fi
     _space_repositories "$id" "$dry" || failed=$((failed + 1))
-    _space_links "$id" "$dry" "$force" || failed=$((failed + 1))
+    _space_links "$id" "$dry" || failed=$((failed + 1))
     _space_skills "$id" "$dry" || failed=$((failed + 1))
     _space_coordinator "$id" "$dry" || failed=$((failed + 1))
   done
@@ -2268,14 +2329,6 @@ cmd_remove() {
 _move_escapes() {
   local id="$1" top="$2" line kind path repo names tag base
   _meta_load "$id"
-  while IFS=$'\t' read -r _ kind path _; do
-    [[ "$kind" == src ]] || continue
-    case "$path" in /*|"~"*|'$'*) continue ;; esac
-    # a links: src is relative to the space's directory under the root, which mirrors the source
-    base="${SPACE_PATH[$id]}"
-    _anfs_link_norm "/$base/$path"
-    [[ "$_ANFS_P" == "/$top" || "$_ANFS_P" == "/$top"/* ]] || printf '%s: links: src %s\n' "$id" "$path"
-  done <<< "${MF_ROWS[$id]:-}"
   while IFS="$ANFS_US" read -r repo names tag; do
     case "$repo" in .|./*|../*) ;; *) continue ;; esac
     _anfs_link_norm "/${SPACE_PATH[$id]}/$repo"
@@ -2285,10 +2338,11 @@ _move_escapes() {
 
 # The clones under space <id>'s directory, one path a line
 _move_clones() {
-  local url path ref home
+  local url path ref rsrc home
   home=$(_space_home "$1")
-  while IFS= read -r url && IFS= read -r path && IFS= read -r ref; do
-    [[ -e "$home/$path/.git" ]] && printf '%s\n' "$path"
+  while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
+    # a source: entry's link is the source's, not a clone of the space's: it moves as a link
+    [[ -z "$rsrc" && -e "$home/$path/.git" ]] && printf '%s\n' "$path"
   done < <(_repo_entries "${SPACE_DIR[$1]}/space.yml")
 }
 
@@ -2426,7 +2480,7 @@ cmd_move() {
       continue
     fi
     INSTALLED[$x]=1
-    _space_links "$x" false false || failed=$((failed + 1))
+    _space_links "$x" false || failed=$((failed + 1))
     _space_skills "$x" false || failed=$((failed + 1))
     WSM_EV_REMOVED+=("${moved[$i]}") WSM_EV_INSTALLED+=("$x")
   done
@@ -2810,9 +2864,81 @@ _schema_check() {
 
 # --- wsm migrate: space.yml's old shape to the new (anfs-pvkbg) ---------------------------------
 
-# The key of stores: that names the repos beyond a space's tree whose commits count for its docs
-# store's items (dsm's: core/dsm, DSM_ALSO_KEY), the one place wsm names it
-WSM_STORES_ALSO=also
+# stores.also, guard.also and links: of space <id>'s copy <out> (anfs-mtsyn), onto MG_DID: each id
+# that is a source becomes a repositories entry {source: <alias>} (one the file has already
+# stays), the rest is dropped and said (a repository of another space is its own space's); a link
+# to the sources' directory goes (each source is an entry now), one to a source's directory
+# becomes its entry at the link's dest, any other link stays and is said (links: is gone: wsm
+# validate says so)
+_mg_sources() {
+  local id="$1" out="$2" e src dest c srcs path n
+  local -a ids=() lids=() anames=() dropped=() added=() kept=() lsrc=() ldest=() lkeep=()
+  local -A bydir=()
+  [[ -n "${GITSRC_NAMES[*]+x}" ]] || gitsrc_collect
+  _anfs_link_canon "$GITSRC_REPOS_DIR"; srcs="$_ANFS_P"
+  # each source by its directory, canonical (a local one's is a link to where it is)
+  for e in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
+    gitsrc_dir_reply "$e"; _anfs_link_canon "$REPLY"; bydir[$_ANFS_P]="$e"
+    _anfs_link_canon "$GITSRC_REPOS_DIR/$e"; bydir[$_ANFS_P]="${bydir[$_ANFS_P]:-$e}"
+  done
+  mapfile -t ids < <(yq -r '[((.stores | select(tag == "!!map") | .also // []), (.guard | select(tag == "!!map") | .also // [])) | .[] | select(tag == "!!str")] | unique | .[]' "$out" 2>/dev/null)
+  # the links: {src, dest}; one to a source's directory into ids as <alias> TAB <dest>
+  while IFS=$'\t' read -r src dest; do
+    [[ -n "$src" ]] || continue
+    lsrc+=("$src") ldest+=("$dest")
+  done < <(yq -r '.links[]? | select(tag == "!!map") | [(.src // "" | tostring), (.dest // "" | tostring)] | @tsv' "$out" 2>/dev/null)
+  for n in ${lsrc[@]+"${!lsrc[@]}"}; do
+    src="${lsrc[$n]}"
+    [[ "$src" != "~"* ]] || src="$HOME${src:1}"
+    _anfs_link_canon "$src"; c="$_ANFS_P"
+    if [[ "$c" == "$srcs" ]]; then
+      MG_DID+="links: ${lsrc[$n]} dropped: each source is a repositories entry with source: now"$'\n'
+    elif [[ -n "${bydir[$c]:-}" ]]; then
+      dest="${ldest[$n]:-${src##*/}}"
+      lids+=("${bydir[$c]}"$'\t'"$dest")
+    else
+      lkeep+=("${lsrc[$n]}")
+    fi
+  done
+  # a link's first: it says where the source goes in the space
+  ids=(${lids[@]+"${lids[@]}"} ${ids[@]+"${ids[@]}"})
+  for e in ${ids[@]+"${ids[@]}"}; do
+    path=""
+    [[ "$e" != *$'\t'* ]] || { path="${e#*$'\t'}"; e="${e%%$'\t'*}"; }
+    if [[ "$e" == */* ]] || ! _in_list "$e" ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; then
+      _in_list "$e" ${dropped[@]+"${dropped[@]}"} || dropped+=("$e")
+      continue
+    fi
+    if A="$e" yq -e '[.repositories[]? | select(tag == "!!map" and .source == strenv(A))] | length > 0' "$out" >/dev/null 2>&1; then
+      _in_list "$e" ${kept[@]+"${kept[@]}"} ${anames[@]+"${anames[@]}"} || kept+=("$e")
+      continue
+    fi
+    [[ "$path" != "$e" ]] || path=""
+    if [[ -n "$path" ]]; then
+      A="$e" P="$path" yq -i '.repositories += [{"source": strenv(A), "path": strenv(P)}] | .repositories[-1] style="flow"' "$out"
+    else
+      A="$e" yq -i '.repositories += [{"source": strenv(A)}] | .repositories[-1] style="flow"' "$out"
+    fi
+    added+=("$e${path:+ (at $path)}") anames+=("$e")
+  done
+  [[ ${#added[@]} -eq 0 ]] || MG_DID+="the sources ${added[*]} into repositories: (source:, linked into the space)"$'\n'
+  [[ ${#kept[@]} -eq 0 ]] || MG_DID+="the sources ${kept[*]}: a repositories entry already"$'\n'
+  [[ ${#dropped[@]} -eq 0 ]] || MG_DID+="dropped, no source here (anfs src ls): ${dropped[*]} (another space's repository counts for its own space's store)"$'\n'
+  if yq -e '(.stores | tag == "!!map") and .stores.also != null' "$out" >/dev/null 2>&1; then
+    yq -i 'del(.stores.also)' "$out"; MG_DID+="stores.also removed"$'\n'
+  fi
+  if yq -e '(.guard | tag == "!!map") and .guard.also != null' "$out" >/dev/null 2>&1; then
+    yq -i 'del(.guard.also) | del(.guard | select(length == 0))' "$out"; MG_DID+="guard.also removed"$'\n'
+  fi
+  [[ ${#lsrc[@]} -gt 0 ]] || return 0
+  if [[ ${#lkeep[@]} -eq 0 ]]; then
+    yq -i 'del(.links)' "$out"; MG_DID+="links: removed"$'\n'
+  else
+    K="$(printf '%s\n' "${lkeep[@]}")" yq -i '(strenv(K) | split("\n")) as $k | .links |= [.[] | select(tag != "!!map" or ((.src // "") as $s | $k | any_c(. == $s)))]' "$out"
+    warn "$id: links: ${lkeep[*]} left as they are: links: is gone and they are no source's (a repository, or a link of your own)"
+  fi
+  return 0
+}
 
 # Space <id>'s space.yml migrated into <out> (a copy, the source untouched): its two YAML
 # documents made one, its policy:, dispatch: and repositories' roles moved; what was done into
@@ -2848,13 +2974,9 @@ _mg_file() {
     yq -i 'del(.guard | select(length == 0))' "$out"
     MG_DID+="policy: into guard: (level, also), notices:, approvals:"$'\n'
   fi
-  # the repos beyond the tree whose commits count for its store's items (dsm's stores.also), from
-  # the guard's also, where the space names none
-  if yq -e '(.guard.also | tag == "!!seq") and (.guard.also | length > 0)' "$out" >/dev/null 2>&1 &&
-     ! K="$WSM_STORES_ALSO" yq -e '.stores[strenv(K)] != null' "$out" >/dev/null 2>&1; then
-    K="$WSM_STORES_ALSO" yq -i '.stores[strenv(K)] = .guard.also' "$out"
-    MG_DID+="guard.also into stores.$WSM_STORES_ALSO (the repos dsm counts)"$'\n'
-  fi
+  # the sources beyond the tree (stores.also, guard.also) and the links out of it (links:): a
+  # source becomes a repositories entry with source: (anfs-mtsyn), linked into the space
+  _mg_sources "$id" "$out"
   # dispatch: -> rules: (as: -> wake:), when there is no rules: yet
   if yq -e '.dispatch != null' "$out" >/dev/null 2>&1; then
     if yq -e '.rules != null' "$out" >/dev/null 2>&1; then
@@ -2956,7 +3078,7 @@ _val_add() { VAL_ROWS[$1]+=$(anfs_row "$1" "$2" "$3" "$4" "$5")$'\n'; }
 
 # `wsm validate [SPEC]`
 cmd_validate() {
-  local spec="${1:-}" id e f url path ref src why rows="" failed=false
+  local spec="${1:-}" id e f url path ref rsrc src why rows="" failed=false
   [[ -n "$spec" ]] || spec=$(_spec_here validate)
   _spec_ok "$spec"
   _spaces_load
@@ -2981,13 +3103,16 @@ cmd_validate() {
       fi
       _val_add "$id" error "$f" "$e" "${SCH_DESC[$f]:-}"
     done <<< "${MF_ERR[$id]:-}"
-    while IFS=$'\t' read -r e src why; do
-      [[ -n "$why" ]] || continue
-      _val_add "$id" warning links "invalid link in $id, skipped: $why (src: $src)" "${SCH_DESC[links]:-}"
-    done <<< "${MF_INVALID[$id]:-}"
+    # its source: entries, as install says them
+    _links_eval "$id"
+    for e in ${LK_STATE[@]+"${!LK_STATE[@]}"}; do
+      [[ "${LK_STATE[$e]}" == invalid ]] || continue
+      _val_add "$id" error repositories "invalid repository $id/${LK_DEST[$e]} (source: ${LK_ALIAS[$e]}): ${LK_WHY[$e]}" "${SCH_DESC[repositories]:-}"
+    done
     # repositories that cannot be where they say, as install says it
-    while IFS= read -r url && IFS= read -r path && IFS= read -r ref; do
-      [[ -n "$path" ]] || continue
+    while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
+      [[ -n "$url$rsrc" ]] || _val_add "$id" error repositories "invalid repository $id/$path: a url is needed, or a source: (an anfs source's alias)" "${SCH_DESC[repositories]:-}"
+      [[ -n "$path" && -z "$rsrc" ]] || continue
       _repo_invalid "$id" "$path"
       [[ -z "$REPLY" ]] || _val_add "$id" error repositories "invalid repository $id/$path: $REPLY" "${SCH_DESC[repositories]:-}"
     done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
@@ -2997,10 +3122,12 @@ cmd_validate() {
     if [[ "${nd:-0}" -gt 1 ]]; then
       _val_add "$id" warning space.yml "is $nd YAML documents (a --- inside it): a reader of one sees only the first; make it one (wsm migrate)" ""
     fi
-    old=$(yq ea '. as $d ireduce ({}; . * ($d // {})) | [([.repositories[]? | select(tag == "!!map" and .role != null)] | length > 0), (.policy != null), (.dispatch != null), (.rules != null)] | join(" ")' "${SPACE_DIR[$id]}/space.yml" 2>/dev/null) || old=""
+    old=$(yq ea '. as $d ireduce ({}; . * ($d // {})) | [([.repositories[]? | select(tag == "!!map" and .role != null)] | length > 0), (.policy != null), (.dispatch != null), (.rules != null), ((.stores | tag) == "!!map" and .stores.also != null), ((.guard | tag) == "!!map" and .guard.also != null)] | join(" ")' "${SPACE_DIR[$id]}/space.yml" 2>/dev/null) || old=""
     read -r -a k <<< "$old"
     [[ "${k[0]:-}" != true ]] || _val_add "$id" warning "repositories[].role" "role: is the old shape: the stores are stores: {docs: <name>}, a reference repository guard: {except: [<name>]} (wsm migrate)" "${SCH_DESC[stores]:-}"
-    [[ "${k[1]:-}" != true ]] || _val_add "$id" warning policy "policy: is the old shape: guard: {level:, also:}, notices:, approvals: at the top (wsm migrate)" "${SCH_DESC[guard]:-}"
+    [[ "${k[1]:-}" != true ]] || _val_add "$id" warning policy "policy: is the old shape: guard: {level:, except:}, notices:, approvals: at the top (wsm migrate)" "${SCH_DESC[guard]:-}"
+    [[ "${k[4]:-}" != true ]] || _val_add "$id" warning stores.also "stores.also is not read: a source beyond the tree is a repositories entry with source: (wsm migrate)" "${SCH_DESC[repositories]:-}"
+    [[ "${k[5]:-}" != true ]] || _val_add "$id" warning guard.also "guard.also is not read: a source beyond the tree is a repositories entry with source: (wsm migrate)" "${SCH_DESC[repositories]:-}"
     if [[ "${k[2]:-}" == true ]]; then
       if [[ "${k[3]:-}" == true ]]; then _val_add "$id" warning dispatch "dispatch: is not read beside rules:; remove it" "${SCH_DESC[rules]:-}"
       else _val_add "$id" warning dispatch "dispatch: is the old shape of rules: (as: is wake:) (wsm migrate)" "${SCH_DESC[rules]:-}"; fi
@@ -3559,9 +3686,9 @@ cmd_show() {
     ROWS=""
     _roles_load
     _repo_rows "$id"
-    while IFS="$sep" read -r a b c d e f g h i; do
+    while IFS="$sep" read -r a b c d e f g h i j k; do
       [[ -n "$a" ]] || continue
-      anfs_entry repos "$a" "$b" status="$b" url="$c" ahead="$d" path="$f" dir="$g" name="$i"
+      anfs_entry repos "$a" "$b" status="$b" url="$c" ahead="$d" path="$f" dir="$g" name="$i" source="$j"
     done <<< "$ROWS"
     # the coordinator policy wsm install recorded, beside what space.yml asks for now (an installed
     # space with an id: wsm ls's coordinator outdated is these differing)
@@ -3650,7 +3777,7 @@ cmd_role_show() {
 # `wsm repo id [SPEC|REPOSITORY] [--new]`: each repository's id (lib/anfs/repo.sh's anfs_repo_id: the
 # one place a repository's id is read), or one written where a clone has none
 cmd_repo_id() {
-  local arg="${1:-}" new=${CLI_OPT[new]:-false} id url path ref rid d status rc rows="" failed=false
+  local arg="${1:-}" new=${CLI_OPT[new]:-false} id url path ref rsrc rid d status rc rows="" failed=false
   local -a rids=() dirs=()
   local -A seen=() owners=()
   ! $new || [[ -n "$arg" ]] || cli_usage_err "--new needs a SPEC or REPOSITORY: wsm repo id --new <repository>"
@@ -3665,8 +3792,9 @@ cmd_repo_id() {
     for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do _spec_match "$id" && { any=true; break; }; done
   fi
   for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
-    while IFS= read -r url && IFS= read -r path && IFS= read -r ref; do
-      [[ -n "$path" ]] || continue
+    while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
+      # a source's id is the source's own, never written through the space's link
+      [[ -n "$path" && -z "$rsrc" ]] || continue
       rid="$id/$path"
       if [[ -n "$arg" ]]; then
         if $any; then _spec_match "$id" || continue
@@ -3725,11 +3853,14 @@ cmd_repo_id() {
   ! $failed
 }
 
-# Space <id>'s repositories as repo ls lists them, onto ROWS (after _state_load)
+# Space <id>'s repositories as repo ls lists them, onto ROWS (after _state_load). A source: entry's
+# clone is the source's (followed through the link): not linked when the link is not there yet,
+# its url the source's when the entry gives none
 _repo_rows() {
-  local id="$1" url path ref state ahead d
-  while IFS= read -r url && IFS= read -r path && IFS= read -r ref; do
-    ahead="" d=""
+  local id="$1" url path ref rsrc state ahead d sdir
+  while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
+    ahead="" d="" sdir=""
+    if [[ -n "$rsrc" ]]; then _src_of "$rsrc"; sdir="$REPLY" url="${url:-$SRC_URL}"; fi
     if [[ -z "$path" ]]; then
       state="no path"
     elif _repo_invalid "$id" "$path" && [[ -n "$REPLY" ]]; then
@@ -3739,18 +3870,22 @@ _repo_rows() {
     else
       _home_of "$id"
       d="$REPLY/$path"
-      state=$(anfs_repo_status "$d")
-      [[ "$state" != local ]] || state="not a repo"
-      ahead=$(anfs_repo_ahead "$d")
+      if [[ -n "$rsrc" && "$(anfs_link_src_state "$d" "$sdir")" != ok ]]; then
+        state="not linked" d=""
+      else
+        state=$(anfs_repo_status "$d")
+        [[ "$state" != local ]] || state="not a repo"
+        ahead=$(anfs_repo_ahead "$d")
+      fi
     fi
-    _row "$id/$path" "$state" "$url" "$ahead" "$id" "$path" "$d" "${REPO_ROLE["$id/$path"]:-code}" "${REPO_NAME["$id/$path"]:-$path}"
+    _row "$id/$path" "$state" "$url" "$ahead" "$id" "$path" "$d" "${REPO_ROLE["$id/$path"]:-code}" "${REPO_NAME["$id/$path"]:-$path}" "$rsrc" "$sdir"
   done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
 }
 
 # `wsm repo install [SPEC|REPOSITORY] [-n]`: the clone half of install, for the spaces already
 # installed; a repository's id clones that one
 cmd_repo_install() {
-  local dry=${CLI_OPT[dry-run]:-false} arg="${1:-}" id failed=0 any=false url path ref found=false
+  local dry=${CLI_OPT[dry-run]:-false} arg="${1:-}" id failed=0 any=false url path ref rsrc found=false
   _require_yq
   _spaces_load
   _root_load
@@ -3762,14 +3897,16 @@ cmd_repo_install() {
   fi
   # A repository: the longest prefix that is a space, and the rest a path it declares
   if [[ -n "$arg" ]] && ! $any && _repo_split "$arg"; then
-    while IFS= read -r url && IFS= read -r path && IFS= read -r ref; do
+    while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
       [[ "$path" == "$REPO_PATH" ]] && found=true
     done < <(_repo_entries "${SPACE_DIR[$REPO_SPACE]}/space.yml")
     $found || anfs_fail_next "$EX_NOTFOUND" "wsm repo ls $REPO_SPACE" "$REPO_SPACE declares no repository $REPO_PATH"
     [[ -n "${INSTALLED[$REPO_SPACE]:-}" ]] ||
       fail "$EX_NOTFOUND" "$REPO_SPACE is not installed: wsm install $REPO_SPACE clones its repositories"
-    _space_repositories "$REPO_SPACE" "$dry" "$REPO_PATH"
-    return
+    local rc=0
+    _space_repositories "$REPO_SPACE" "$dry" "$REPO_PATH" || rc=1
+    _space_links "$REPO_SPACE" "$dry" "$REPO_PATH" || rc=1
+    return "$rc"
   fi
   [[ -z "$arg" ]] || $any || fail "$EX_NOTFOUND" "no space or repository '$arg' (wsm ls, wsm repo ls)"
   for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
@@ -3777,6 +3914,7 @@ cmd_repo_install() {
     [[ -z "$arg" ]] || _spec_match "$id" || continue
     echo "$id"
     _space_repositories "$id" "$dry" || failed=$((failed + 1))
+    _space_links "$id" "$dry" || failed=$((failed + 1))
   done
   [[ $failed -eq 0 ]]
 }
@@ -3784,7 +3922,7 @@ cmd_repo_install() {
 # `wsm repo ssh [SPEC]`: as `anfs src ssh`, the origin of each clone under SPEC from GitHub https
 # to ssh. space.yml is the source's and is not edited: an https URL in it is only noted.
 cmd_repo_ssh() {
-  local spec="${1:-}" id url path ref rid new noted any=false
+  local spec="${1:-}" id url path ref rsrc rid new noted any=false
   [[ -z "$spec" ]] || _spec_ok "$spec"
   _require_yq
   _spaces_load
@@ -3794,8 +3932,9 @@ cmd_repo_ssh() {
   for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
     [[ -z "$spec" ]] || _spec_match "$id" || continue
     any=true
-    while IFS= read -r url && IFS= read -r path && IFS= read -r ref; do
-      [[ -n "$path" ]] || continue
+    while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
+      # a source's remote is anfs src ssh's
+      [[ -n "$path" && -z "$rsrc" ]] || continue
       _repo_invalid "$id" "$path"
       [[ -z "$REPLY" ]] || continue
       rid="$id/$path" noted=false
@@ -3822,7 +3961,7 @@ cmd_repo_ssh() {
 # list resolves it: its repositories in list order, those cloned on a branch with an upstream
 # (pushed when ahead, up to date when not; the rest are passed over, as --all passes them over).
 cmd_repo_push() {
-  local id url path ref arg i rid n kids
+  local id url path ref rsrc arg i rid n kids
   local -a sp=() names=() hit=()
   local -A seen=()
   _require_yq
@@ -3831,8 +3970,9 @@ cmd_repo_push() {
   _state_load false
   ANFS_PUSH_IDS=() ANFS_PUSH_DIRS=()
   for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
-    while IFS= read -r url && IFS= read -r path && IFS= read -r ref; do
-      [[ -n "$path" ]] || continue
+    while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
+      # a source is pushed by anfs src push
+      [[ -n "$path" && -z "$rsrc" ]] || continue
       _repo_invalid "$id" "$path"
       [[ -z "$REPLY" ]] || continue
       ANFS_PUSH_IDS+=("$id/$path") sp+=("$id")

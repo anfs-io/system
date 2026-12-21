@@ -1355,7 +1355,7 @@ front matter.
   (whether findings hold it, its checks, a finding's weight, the first window) is a setting
   there, never a constant (core's "Policy is configuration").
 - **Through dsm only**: rsm sources dsm's library for the store, its repos (P_RCANON: the space's
-  tree and `stores.also`, never a guard's) and the spaces below (P_UP); it never reads wsm's
+  tree, its `source:` entries among it, never a guard's) and the spaces below (P_UP); it never reads wsm's
   layout and never names a workflow tool. A fact a workflow wants reported, it publishes as a dsm
   record or an event.
 - **The window** starts where the entry's last report ended: its front matter's `window.to`
@@ -1481,7 +1481,8 @@ help` documents the commands.
   [-n]`** rewrites it (`_mg_file`; yq, so comments are kept where yq keeps them): one document;
   `role: docs`/`register` to `stores:`, `role: reference` to the store's space's
   `guard.except` (a child space's as `<space>/<name>`); `policy.guard` to `guard.level`,
-  `policy.governs` to `guard.also`, `policy.notices`/`approvals` to the top; `dispatch:` to
+  `policy.governs`, `stores.also`, `guard.also` and `links:` to `source:` repositories entries
+  (anfs-mtsyn), `policy.notices`/`approvals` to the top; `dispatch:` to
   `rules:` (`as:` to `wake:`). `-n` prints the diff. The roles are still loaded from the old
   shape (`_roles_load`: one yq over every space.yml; `docs` and `register` found up the tree,
   `register` at the top defaulting to the top's `docs`), for `wsm role ls [SPEC]` (`SPACE ROLE

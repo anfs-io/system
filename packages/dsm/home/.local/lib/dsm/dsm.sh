@@ -38,8 +38,9 @@ DSM_TRAILER=Dsm-Item
 # and its commits' trailer were named for. The one place they are named
 DSM_OLD_FILE=chorus.yml
 DSM_OLD_TOOL=chorus
-# The key of space.yml's stores: that names the repos beyond the space's tree whose commits count
-# for its store's items (<space>/<name>, a wsm repository id, or a source's alias)
+# The old key of space.yml's stores: that named the repos beyond the space's tree whose commits
+# counted for its store's items: read by nothing now (anfs-mtsyn: a source is a repositories entry
+# with source:), but dsm lint (to say so) and dsm migrate (the commits' map; wsm migrate rewrites it)
 DSM_ALSO_KEY=also
 
 die()  { anfs_die "$@"; }

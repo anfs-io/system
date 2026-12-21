@@ -83,11 +83,12 @@ prefix: anfs          # its items' ids are anfs-<hash>, and it is named anfs
 stores:
   docs: docs          # the space's docs store, a repository of the space by name
   register: docs      # where its notices go (default: the parent space's, else the top's docs)
-  also: [core, stack] # repos beyond the space's tree whose commits count for its items
 ```
 
 A store's items count the commits of every repository of its space (and of child spaces with no
-docs of their own) and of `stores.also`. A space with no `stores: {docs:}` reads its parent's.
+docs of their own), a source the space works on among them: a repositories entry `{source:
+<alias>}` (wsm's), counted from its link in the space and from its own path alike. The old
+`stores.also` is read by nothing (`dsm lint` says so; `wsm migrate` rewrites it). A space with no `stores: {docs:}` reads its parent's.
 
 A register can be a store of its own with no items: a repository with `.anfs/id`,
 `.anfs/store.yml` and `notices/`. `dsm lint` checks only its notices.
@@ -126,8 +127,9 @@ dsm lint ~/spaces/<space>/docs
 
 It writes `.anfs/store.yml` from the old settings (keys that are not dsm's stay in the old file),
 moves the README's format line into it, gives the units' generated lists dsm's markers, maps every
-commit with the old trailer to its item in `.anfs/commits-map.tsv`, and fills the space's
-`stores.also` where it has none (commit that in the space's source). From then on, commits carry
+commit with the old trailer to its item in `.anfs/commits-map.tsv` (the repos its space's old
+`stores.also` and `guard.also` named too), and has `wsm migrate` make those keys' sources
+`source:` entries of the space (commit that in the space's source). From then on, commits carry
 `Dsm-Item:`. Running it again maps what came with the old trailer since, from a host not updated
 yet.
 

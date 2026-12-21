@@ -88,7 +88,7 @@ are, never installed, so 4 (install by address) and 5 (live links) have nothing 
 reports:
   - name: weekly              # the entry; its reports' file names end in it
     report: weekly-summary    # the resource (default: name)
-    repos: [app, infra]       # of the space's repos (its tree and stores.also); default all
+    repos: [app, infra]       # of the space's repos (its tree, its source: entries too); default all
     waits: blocking
   - name: rollup
     subspaces: [acme/eng]     # the spaces below it reads (default: every one)
@@ -110,7 +110,7 @@ A name with no entry, that a resource has, runs that resource as it is (`rsm run
 | `repos`, `subspaces`, `subspace_report` | all, all, any | an entry's narrowing |
 | `schedule` | none | kept; schedules come with anfsd's rules |
 
-The repos are the space's (`repositories` and `stores.also`, as dsm finds them for the store) and
+The repos are the space's (`repositories`, its `source:` entries too, as dsm finds them for the store) and
 the store itself, never a guard's coverage.
 
 ## The reconcile

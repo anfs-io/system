@@ -12,7 +12,7 @@
 #             reconcile, every commit that names an item done in the window, whenever it was made
 #   events    the event log's (anfs events ls) in the window
 #
-# The repos: the store's (its space's tree and stores.also, dsm's P_RCANON), narrowed by the
+# The repos: the store's (its space's tree, source: entries too, dsm's P_RCANON), narrowed by the
 # entry's repos:, and the store itself. A repo is read from the commit the last report read up to
 # (its window.to.commits) to the commit at the window's end; with no such commit, by time.
 # The store is always read (its claims' evidence); the entry's repos: may name it.
@@ -115,7 +115,7 @@ _rs_iso() {
 # --- The repos ----------------------------------------------------------------------------------
 
 # The repos a report of store <i> reads, into RS_REPOS (each "<label> TAB <dir>"; a repo that did
-# not resolve here "<label> TAB" with no dir): the store's (its tree and stores.also, as dsm found
+# not resolve here "<label> TAB" with no dir): the store's (its tree, source: entries too, as dsm found
 # them) in its space.yml's order, narrowed by <names> (RS-joined: an id as written, its
 # <space>/<name>, or its last segment), then the store itself (label: its name in its space, else
 # docs). A name that matches no repo is a usage error.

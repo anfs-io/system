@@ -84,6 +84,11 @@ case "\$1 \${2:-}" in
   "repo list") cat "$STUB/wsm.json" ;;
   "role list") [[ -f "$STUB/roles.json" ]] || exit 64; cat "$STUB/roles.json" ;;
   "ls "*|"list "*) [[ -f "$STUB/spaces.json" ]] || exit 64; cat "$STUB/spaces.json" ;;
+  # wsm migrate <space>: said in migrate.log; the file \$STUB/migrate.file names rewritten as wsm
+  # does it (stores.also and guard.also into a source: entry each)
+  "migrate "*) echo "\$*" >> "$STUB/migrate.log"
+    f=\$(cat "$STUB/migrate.file" 2>/dev/null) || exit 0
+    yq -i '.repositories = ((.repositories // []) + ([(.stores.also // []), (.guard.also // [])] | flatten | unique | map({"source": .}))) | del(.stores.also) | del(.guard.also)' "\$f" ;;
   *) exit 64 ;;
 esac
 STUBEOF
@@ -151,10 +156,12 @@ repo_id() {
 # A docs store: <name> <yaml, \n-escaped: source.path, repos (paths), prefix; level and report are
 # a workflow layer's, ignored>. Written as dsm has it (FORMAT.md 2.6): the source a wsm repository
 # of role docs (the one at that directory, else <name>/<its directory's name>, in the space <name>
-# whose directory is the one above it), the space's space.yml naming it (stores: {docs: <its path>,
-# also: the repos, each path the id of a repo the stubs know, made a source when none; the stub wsm
-# still says role docs, as a wsm before 0.23 does), the store's .anfs/store.yml its prefix (default
-# the name, its label). project_v1 writes the old file instead
+# whose directory is the one above it), the space's space.yml naming it (stores: {docs: <its path>})
+# and the repos, each path a repo the stubs know (made a source when none): a source is one of the
+# space's repositories, {source: <alias>} (anfs-mtsyn), the stub wsm listing it as wsm does (the
+# space's <alias>, source: <alias>, not linked: no dir; the stub wsm still says role docs, as a wsm
+# before 0.23 does), the store's .anfs/store.yml its prefix (default the name, its label).
+# project_v1 writes the old file instead
 project() {
   local name="$1" y sp p out sid space path spdir st
   y=$(printf '%b' "$2")
@@ -183,11 +190,19 @@ project() {
       git -C "$sp" add .anfs/id && git -C "$sp" commit -q -m "store id" -- .anfs/id
     fi
   fi
-  # its space.yml: stores: names it, and also: the repos beyond its tree
-  st="stores:"$'\n'"  docs: $path"$'\n'
-  p=$(_ids_yaml also "$(yq -o=json -I=0 '.repos' <<< "$y")" "  ")
-  [[ -z "$p" ]] || st+="$p"$'\n'
-  printf 'repositories: []\n%s' "$st" > "$spdir/space.yml"
+  # its space.yml: stores: names it; each source among the repos a repositories entry
+  local rp rid rs=""
+  while IFS= read -r rp; do
+    [[ -n "$rp" ]] || continue
+    rp="${rp/#\~/$HOME}"
+    rid=$(repo_id "$rp")
+    [[ "$rid" != */* ]] || continue
+    rs+="  - {source: $rid}"$'\n'
+    jq --arg r "$space/$rid" --arg sp "$space" --arg s "$rid" '. + [{repository: $r, status: "not linked", space: $sp, path: $s, dir: null, role: "code", name: $s, source: $s}]' \
+      "$STUB/wsm.json" > "$STUB/wsm.tmp" && mv "$STUB/wsm.tmp" "$STUB/wsm.json"
+  done < <(yq -r '.repos // [] | .[] | tostring' <<< "$y")
+  if [[ -n "$rs" ]]; then printf 'repositories:\n%s' "$rs" > "$spdir/space.yml"; else printf 'repositories: []\n' > "$spdir/space.yml"; fi
+  printf 'stores:\n  docs: %s\n' "$path" >> "$spdir/space.yml"
   rm -f "$HOME/.cache/dsm/stores.tsv"
 }
 
@@ -242,7 +257,7 @@ unstore() {
   [[ ! -f "$HOME/.cache/dsm/stores.tsv" ]] || touch -t 200001010000 "$HOME/.cache/dsm/stores.tsv"
 }
 
-# The usual fixture: ~/repo, whose commits count for store anfs (its space's stores.also), its
+# The usual fixture: ~/repo, whose commits count for store anfs (a source of its space), its
 # source ~/docs (a git repository; its .anfs/store.yml its prefix)
 governed() {
   repo repo

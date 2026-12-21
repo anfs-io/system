@@ -49,7 +49,7 @@ setup() {
   local k
   run wsm help spaces
   [ "$status" -eq 0 ]
-  for k in repositories skills links containers machines; do
+  for k in repositories skills containers machines; do
     [[ "$output" == *"  $k:"* ]]
     [ "$(yq -r ".properties.$k.type" "$SCHEMA")" = array ]
   done
@@ -63,8 +63,6 @@ repositories:
 skills:
   - core/pmm-images
   - {repo: ./skills, skills: [a]}
-links:
-  - {src: ~/x, dest: x}
 containers: [postgres, core/nats]
 machines: [debian-13]
 coordinator: {harness: claude, wake: [report.filed, "run.*"], window: 5s, arm: hooks}
@@ -72,7 +70,7 @@ anfs: enabled
 dispatcher: anfsd
 stores: {docs: docs, register: docs}
 notices: {demand: [acme]}
-guard: {level: block, except: [events], also: [core]}
+guard: {level: block, except: [events]}
 approvals: {merge: person}
 access: [{path: ~/x, mode: read}]
 agents: {maintainer: {harness: claude}}
@@ -96,8 +94,8 @@ skills: [core/x, 3, {skills: [a]}]
 E
   run wsm validate acme/tech </dev/null
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'acme/tech\terror\trepositories[0].url\tis required (What git clone takes (ssh or https; wsm repo ssh switches a GitHub clone to ssh))'* ]]
-  [[ "$output" == *$'acme/tech\terror\trepositories[1]\thas no key branch (it takes url, name, path, role)'* ]]
+  [[ "$output" == *$'acme/tech\terror\trepositories\tinvalid repository acme/tech/repos/thing: a url is needed, or a source: (an anfs source\'s alias)'* ]]
+  [[ "$output" == *$'acme/tech\terror\trepositories[1]\thas no key branch (it takes url, source, name, path, role)'* ]]
   [[ "$output" == *$'acme/tech\terror\tskills[1]\tis a number: it takes a string or a map (Agent skills installed into the space\'s directory, for this space only (wsm skill install))'* ]]
   [[ "$output" == *$'acme/tech\terror\tskills[2].repo\tis required'* ]]
   [[ "$output" != *"skills[0]"* ]]
@@ -133,7 +131,7 @@ E
   [[ "$output" == *$'acme/tech\terror\tdepends\tdepends: is gone (no space used it): install each space you need'* ]]
   [[ "$output" == *$'acme/tech\terror\trepositories\trepositories: git@example.com:you/thing: ref: is gone (no space used it): what is checked out is yours'* ]]
   [[ "$output" == *$'acme/tech\terror\tcontainers\tcontainers: an entry is a name or source/name (a reference: the resource is pcm\'s)'* ]]
-  [[ "$output" == *$'acme/tech\terror\tlinks\tlinks: docs/: only {src, dest}'* ]]
+  [[ "$output" == *$'acme/tech\terror\tlinks\tlinks: is gone: a source in the space is a repositories entry'* ]]
   [ "$(grep -c 'containers' <<< "$output")" -eq 1 ]
   [ "$(grep -c 'ref:' <<< "$output")" -eq 1 ]
   [[ "$output" == *$'acme/tech\terror\tspace.yml\tnot in the tree: docs'* ]]

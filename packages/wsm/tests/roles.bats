@@ -95,7 +95,7 @@ YML
 }
 
 @test "validate: the new shape is known; the old shape (role:, policy:, dispatch:) and two documents are warnings naming wsm migrate" {
-  printf 'id: acmeroot22\nrepositories: [{url: x, name: docs}]\nstores: {docs: docs}\nguard: {level: warn, except: [events], also: [core]}\nnotices: {demand: [acme/other]}\napprovals: {merge: person}\nrules: [{name: r, on: report.filed, wake: maintainer}]\n' > "$SD/space.yml"
+  printf 'id: acmeroot22\nrepositories: [{url: x, name: docs}]\nstores: {docs: docs}\nguard: {level: warn, except: [events]}\nnotices: {demand: [acme/other]}\napprovals: {merge: person}\nrules: [{name: r, on: report.filed, wake: maintainer}]\n' > "$SD/space.yml"
   run wsm validate acme
   [ "$status" -eq 0 ] && [[ "$output" == *"ok"* && "$output" != *warning* ]]
   printf 'id: acmeroot22\n---\nrepositories: [{url: x, role: docs}]\npolicy: {guard: warn, governs: [core]}\ndispatch: [{name: r, on: {type: report.filed}, as: maintainer}]\n' > "$SD/space.yml"
@@ -108,6 +108,7 @@ YML
 }
 
 @test "migrate: role:, policy:, dispatch: and two documents into the new shape; a child's reference into its store's guard.except; -n writes nothing" {
+  mksource core >/dev/null
   space_def acme <<YML
 id: acmeroot22
 ---
@@ -143,8 +144,10 @@ YML
   [ "$(yq -r '.id' "$f")" = acmeroot22 ]
   [ "$(yq -r '.stores.docs' "$f")" = docs ]
   [ "$(yq -r '.guard.level' "$f")" = warn ]
-  [ "$(yq -r '.guard.also | join(",")' "$f")" = core ]
-  [ "$(yq -r '.stores.also | join(",")' "$f")" = core ]
+  # governs: [core] (a source) is a source: entry now; neither also: is written
+  [ "$(yq -r '.guard | has("also")' "$f")" = false ]
+  [ "$(yq -r '.stores | has("also")' "$f")" = false ]
+  [ "$(yq -r '[.repositories[] | select(.source == "core")] | length' "$f")" = 1 ]
   [ "$(yq -r '.guard.except | sort | join(",")' "$f")" = "acme/team/sub,code" ]
   [ "$(yq -r '.notices.demand[0]' "$f")" = acme/other ]
   [ "$(yq -r '.approvals.merge' "$f")" = auto ]
@@ -160,10 +163,20 @@ YML
   before=$(cat "$f")
   run wsm migrate acme/
   [ "$(cat "$f")" = "$before" ]
-  # a space in the new shape with guard.also and no stores.also (wsm 0.23): stores.also from it
-  yq -i 'del(.stores.also)' "$f"
+  # stores.also, guard.also and links: (anfs-mtsyn): their sources into source: entries (one
+  # there already kept), the sources' directory link dropped, an id that is no source dropped and said
+  mksource stack >/dev/null
+  yq -i '.stores.also = ["core", "stack", "acme/team/sub"] | .guard.also = ["stack", "nope"] | .links = [{"src": "~/.local/share/anfs/sources"}, {"src": "~/.local/share/anfs/sources/stack", "dest": "st"}]' "$f"
   run wsm migrate acme/
   [ "$status" -eq 0 ]
-  [[ "$output" == *"guard.also into stores.also"* ]]
-  [ "$(yq -r '.stores.also | join(",")' "$f")" = core ]
+  [[ "$output" == *"the sources stack (at st) into repositories:"* ]]
+  [[ "$output" == *"the sources core: a repositories entry already"* ]]
+  [[ "$output" == *"dropped, no source here (anfs src ls): acme/team/sub nope"* ]]
+  [[ "$output" == *"links: ~/.local/share/anfs/sources dropped"* ]]
+  [ "$(yq -r '. | has("links")' "$f")" = false ]
+  [ "$(yq -r '.stores | has("also")' "$f")" = false ]
+  [ "$(yq -r '.guard | has("also")' "$f")" = false ]
+  [ "$(yq -r '[.repositories[] | select(has("source")) | .source + "=" + (.path // "")] | join(",")' "$f")" = "core=,stack=st" ]
+  run wsm validate acme
+  [[ "$output" != *"stores.also"* && "$output" != *"links"* ]]
 }

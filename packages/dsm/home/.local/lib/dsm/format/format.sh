@@ -736,9 +736,11 @@ _fmt_lint_project() {
         name)  _fmt_lint_key_line name
                _lint "$f" "$ln" project warning "name: is deprecated: a store is named by its prefix: (and its space); remove it" ;;
         repos) _fmt_lint_key_line repos
-               _lint "$f" "$ln" project warning "repos: is deprecated: a store's repos are its space's tree and the space's stores.$DSM_ALSO_KEY (space.yml); name the rest there, then remove it" ;;
+               _lint "$f" "$ln" project warning "repos: is deprecated: a store's repos are its space's tree (space.yml's repositories:, a source as {source: <alias>}); name the rest there, then remove it" ;;
         repos-ignored) _fmt_lint_key_line repos
-               _lint "$f" "$ln" project warning "repos: is not read: the space's stores.$DSM_ALSO_KEY is; remove it" ;;
+               _lint "$f" "$ln" project warning "repos: is not read: the space's repositories: are (a source as {source: <alias>}); remove it" ;;
+        also)  ln=$(grep -n -m1 -E "^ *$DSM_ALSO_KEY:" "${P_FILE[$pidx]}" 2>/dev/null) && ln="${ln%%:*}" || ln=0
+               _lint "${P_FILE[$pidx]}" "$ln" project warning "stores.$DSM_ALSO_KEY is read by nothing now: a source the space works on is a repositories entry, {source: <alias>} (wsm migrate)" ;;
         roles) ln=$(grep -n -m1 -E "^ *(- )?role:" "${P_FILE[$pidx]}" 2>/dev/null) && ln="${ln%%:*}" || ln=0
                _lint "${P_FILE[$pidx]}" "$ln" project warning "a repositories entry's role: is deprecated: the space names its stores in stores: {docs: <name>} (wsm migrate)" ;;
       esac

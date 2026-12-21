@@ -958,27 +958,6 @@ _mgd_old_commits() {
 }
 
 # dsm migrate [dir] [-n] [--commit]: the store onto dsm's files (the header's steps)
-# _mgd_write_also <space.yml> <id>...: stores.<also>: [ids] written into the file as text, its
-# comments and layout kept (a block stores: gets a line, a flow one a key; else a stores: block
-# added at the end); checked by reading it back
-_mgd_write_also() {
-  local f="$1" list tmp got
-  shift
-  list=$(printf '%s, ' "$@"); list="[${list%, }]"
-  tmp="$f.dsm-tmp"
-  awk -v K="$DSM_ALSO_KEY" -v L="$list" '
-    done { print; next }
-    /^stores:[ \t]*(#.*)?$/ { print; getline nx; ind = nx; sub(/[^ \t].*$/, "", ind); if (ind == "") ind = "  "
-      print ind K ": " L; print nx; done = 1; next }
-    /^stores:[ \t]*\{.*\}[ \t]*(#.*)?$/ { i = index($0, "}"); while ((j = index(substr($0, i + 1), "}")) > 0) i += j
-      print substr($0, 1, i - 1) ", " K ": " L substr($0, i); done = 1; next }
-    { print }
-    END { if (!done) { print "stores:"; print "  " K ": " L } }' "$f" > "$tmp" || { rm -f -- "$tmp"; return 1; }
-  got=$(K="$DSM_ALSO_KEY" yq -o=json -I=0 '.stores[strenv(K)]' "$tmp" 2>/dev/null) || got=""
-  if [[ "$got" != "$(printf '%s\n' "$@" | jq -R . | jq -sc .)" ]]; then rm -f -- "$tmp"; return 1; fi
-  mv -- "$tmp" "$f"
-}
-
 _mgd_cmd() {
   local dry=${CLI_OPT[dry-run]:-false} commit=${CLI_OPT[commit]:-false}
   local old sf mf space spf r id added=0 total=0 kind
@@ -1059,9 +1038,10 @@ _mgd_cmd() {
   # 4. the map: the old trailer's commits of the store's repos, the source too
   IFS="$RS" read -ra repos <<< "${P_RCANON[$FMT_PI]}"
   space="${P_SPACE[$FMT_PI]}" spf="${P_FILE[$FMT_PI]}"
-  # the repos beyond the tree its space's guard.also names, when its stores.also does not yet
+  # the repos beyond the tree its space's old keys name (stores.also, guard.also), before wsm
+  # migrate makes their sources repositories entries (step 5)
   if [[ "$spf" == */space.yml && -f "$spf" ]]; then
-    mapfile -t also < <(K="$DSM_ALSO_KEY" yq ea -r '. as $d ireduce ({}; . * ($d // {})) | select(.stores[strenv(K)] == null) | .guard.also // [] | .[] | select(tag == "!!str")' "$spf" 2>/dev/null)
+    mapfile -t also < <(K="$DSM_ALSO_KEY" yq ea -r '. as $d ireduce ({}; . * ($d // {})) | [((.stores | select(tag == "!!map") | .[strenv(K)] // []), (.guard | select(tag == "!!map") | .also // [])) | .[] | select(tag == "!!str")] | unique | .[]' "$spf" 2>/dev/null)
   fi
   if [[ ${#also[@]} -gt 0 ]]; then
     _project_lib; _pj_lists
@@ -1101,12 +1081,20 @@ _mgd_cmd() {
     changed+=("$DSM_MAP_FILE")
   fi
   rm -f -- "$tmp" "$tmp.all"
-  # 5. the space's stores.also, from its guard.also
-  if [[ ${#also[@]} -gt 0 ]]; then
-    if $dry; then anfs_item "$(anfs_display "$spf")" "would write" "stores.$DSM_ALSO_KEY: [${also[*]}] (from guard.also)"
+  # 5. the space's old keys (stores.also, guard.also, links:): its space.yml is wsm's to rewrite
+  # (wsm migrate: a source becomes a repositories entry with source:, anfs-mtsyn)
+  local old_keys=false
+  if [[ "$spf" == */space.yml && -f "$spf" ]] &&
+     K="$DSM_ALSO_KEY" yq ea -e '. as $d ireduce ({}; . * ($d // {})) | ((.stores | tag) == "!!map" and .stores[strenv(K)] != null) or ((.guard | tag) == "!!map" and .guard.also != null) or .links != null' "$spf" >/dev/null 2>&1; then
+    old_keys=true
+    if ! command -v wsm >/dev/null 2>&1; then
+      anfs_warn "$(anfs_display "$spf"): stores.$DSM_ALSO_KEY, guard.also or links: is there, and no wsm here to migrate it (wsm migrate $space)"
+    elif $dry; then
+      anfs_item "$(anfs_display "$spf")" "would migrate" "stores.$DSM_ALSO_KEY, guard.also, links: into source: entries (wsm migrate $space)"
+    elif wsm migrate "$space" </dev/null >&2; then
+      anfs_item "$(anfs_display "$spf")" migrated "stores.$DSM_ALSO_KEY, guard.also, links: into source: entries (wsm migrate $space): commit it in its source"
     else
-      _mgd_write_also "$spf" "${also[@]}" || anfs_fail 1 "cannot write $(anfs_display "$spf")"
-      anfs_item "$(anfs_display "$spf")" written "stores.$DSM_ALSO_KEY: [${also[*]}] (from guard.also): commit it in its source"
+      anfs_warn "wsm migrate $space failed: run it, then dsm lint"
     fi
   fi
   # the finder reads the store again
@@ -1121,7 +1109,7 @@ _mgd_cmd() {
     anfs_result dry_run "$dry" changed# "${#changed[@]}" mapped# "$added" commits# "$total" also# "${#also[@]}"
     return 0
   fi
-  if [[ ${#changed[@]} -eq 0 && ${#also[@]} -eq 0 ]]; then
+  if [[ ${#changed[@]} -eq 0 ]] && ! $old_keys; then
     anfs_info "$(anfs_display "$FMT_SRC"): on dsm's files already ($total commits mapped)"
     return 0
   fi

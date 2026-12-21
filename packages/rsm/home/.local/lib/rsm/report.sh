@@ -29,7 +29,7 @@
 #   severity     a finding's weight by its check, blocking or minor (default: claim blocking,
 #                untrailered, unknown-item, undocumented and silent minor)
 #   repos        (an entry's) the repos it reads, by name: the space's (its tree and
-#                stores.also) narrowed to these (default all, and the store)
+#                source: entries) narrowed to these (default all, and the store)
 #   subspaces    (an entry's) the spaces below it reads, by name (default all)
 #   subspace_report  the resource whose reports a rollup reads in the subspaces (default any)
 #   schedule     kept for when schedules run from anfsd's rules; rsm does not act on it yet

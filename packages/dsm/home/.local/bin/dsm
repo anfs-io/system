@@ -7,11 +7,13 @@
 # ~/.local/lib/dsm/stores.sh). Its own settings are its .anfs/store.yml (prefix, docs, planned,
 # priorities, format: FORMAT.md 2.6), beside .anfs/id, the repository's id, by which its index
 # ($XDG_CACHE_HOME/dsm/<id>.sqlite3) is named. Its items count the commits of its space's tree
-# (each repo by the nearest store up the tree) and of stores.also, by their Dsm-Item: trailer and
+# (each repo by the nearest store up the tree; a source as a repositories entry {source: <alias>}),
+# by their Dsm-Item: trailer and
 # the store's map of the commits from before dsm (.anfs/commits-map.tsv, dsm migrate). A reader
 # in a store reads every store above it too (its parent spaces' docs, up to the top).
 #
-#   stores: {docs: docs, register: register, also: [core, anfs-admin/website]}
+#   repositories: [{url: git@github.com:you/docs}, {source: core}]
+#   stores: {docs: docs, register: register}
 #
 # The library (~/.local/lib/dsm: dsm.sh, stores.sh, format/, index/) is what a tool above dsm
 # sources to read the stores in process; its CLI (this, with --json) is the rest's API.
@@ -69,7 +71,7 @@ cli_cmd list "The items of a docs store: ITEM KIND STATE PROGRESS UNIT TITLE
 The store is DIR, --repo's or --space's, else the current directory's
 (format 2: FORMAT.md). STATE is written (draft, ready, done,
 dropped); PROGRESS is what git says, from the store's repos (the item's
-repos:, else its space's tree and stores.also, but the store): active (a branch
+repos:, else its space's tree, its sources too, but the store): active (a branch
 named for it, or its Dsm-Item commits not merged), merged (all on a
 default branch), - (nothing). Filter by any key, a comma list each:
 --state ready,draft --kind bug --unit machines --needs person --assignee
@@ -533,9 +535,9 @@ settings file, whose other keys (another tool's, as report:) stay there; its
 README's old format line into store.yml; its units' generated lists given
 dsm's markers; .anfs/commits-map.tsv, the commits for its items whose old
 trailer names them (every branch here, in its repos and itself), so their
-progress is kept: from then commits carry Dsm-Item: <id>; and its space's
-stores.also (the repos beyond the tree) from guard.also, where it has none,
-written into the space.yml (commit that in its source). Run it again to map
+progress is kept: from then commits carry Dsm-Item: <id>; and, where its
+space.yml still has stores.also, guard.also or links:, wsm migrate makes
+their sources repositories entries with source: (commit that in its source). Run it again to map
 what came with the old trailer since (another host, not updated yet).
 
 A source still in format 1, or --to 2: plans' directories moved with git mv
@@ -569,7 +571,7 @@ space.yml names in stores: (docs:, register:) is a store, named by its
 prefix (its .anfs/store.yml). KIND is docs, or register (a register that is
 no space's docs: .anfs/id, .anfs/store.yml and notices/). REPOS are the
 repos whose commits count for its items: its space's tree (each repository
-by the nearest store up the tree) and its space's stores.also. --json's up is
+by the nearest store up the tree), its source: entries among them. --json's up is
 the store above it (its parent space's docs), above every one up to the top;
 deprecated the old keys it is read from (unmigrated: no .anfs/store.yml yet,
 dsm migrate). A store whose settings cannot be read is a warning naming it,
@@ -619,14 +621,15 @@ name: the URL's last part, or name:):
   repositories:
     - {url: git@github.com:you/docs}     the store
     - {url: git@github.com:you/app}      in its tree
+    - {source: core}                     an anfs source, linked in: in its tree
   stores:
     docs: docs                           the space's docs store
     register: docs                       (optional: the parent's, else the top's docs)
-    also: [core, anfs-admin/website]     beyond the tree, by id: their commits count
 
 A repository is in the tree of the nearest store up it: its space's, else its
 parent space's (the directory above), up to the top; the store's items count
-its commits (and those of also:). Reading goes further: a reader in a store
+its commits (a source's from its link and its own path alike; the old
+stores.also is read by nothing). Reading goes further: a reader in a store
 reads every store above it too, nearest first (dsm list --up, dsm search,
 dsm show of their ids; store show's Above:). An id is a source's alias (core)
 or a wsm repository id (anfs-dev/runtime), resolved through anfs src ls and
@@ -723,8 +726,8 @@ active work. dsm list shows STATE (written) and PROGRESS (derived).
 Each takes --repo <wsm repository id> (anfs-dev/docs, as wsm repo list prints
 it) or --space <wsm space id> (its docs store) in place of the current
 directory; dsm finds the store by its clone. Progress
-comes from the store's repos (an item's repos:, else its space's tree and its
-stores.also, but the store itself); the commits of state, promote and set
+comes from the store's repos (an item's repos:, else its space's tree, its
+sources too, but the store itself); the commits of state, promote and set
 carry Dsm-Item: <id>.
 TOPIC
 }

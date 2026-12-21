@@ -192,7 +192,7 @@ YML
   run wsm repo ls --json
   local json="$output"
   run yq -p json -r '.[0] | keys | join(" ")' <<< "$json"
-  [ "$output" = "repository status url ahead space path dir role name" ]
+  [ "$output" = "repository status url ahead space path dir role name source source_dir" ]
   run yq -p json -r '.[] | select(.space == "acme/main/tech") | .path + " " + .dir' <<< "$json"
   [ "$output" = "repos/alpha $HOME/spaces/acme/main/tech/repos/alpha" ]
   run yq -p json -r '.[] | select(.space == "acme/spikes/tech") | .dir | tag' <<< "$json"
@@ -481,16 +481,14 @@ YML
 repositories:
   - url: $a
     path: repos/alpha
-links:
-  - src: $BATS_TEST_TMPDIR/out
-    dest: out
+  - source: out
 YML
   space_def acme spikes/tech <<YML
 repositories:
   - url: $a
 YML
-  mkdir -p "$BATS_TEST_TMPDIR/out/other"
-  git init -q "$BATS_TEST_TMPDIR/out/other"
+  mkdir -p "$(mksource out)/other"
+  git init -q "$BATS_TEST_TMPDIR/srcs/out/other"
   wsm install acme/main/tech >/dev/null
   [ -L "$HOME/spaces/acme/main/tech/out" ]
   run wsm __complete repo push ""

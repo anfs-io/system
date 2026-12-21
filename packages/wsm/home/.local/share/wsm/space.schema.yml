@@ -42,21 +42,32 @@ properties:
     title: Repositories
     description: >-
       Git repositories cloned into the space's directory by wsm install. Never pulled, never
-      deleted: what is checked out is yours.
+      deleted: what is checked out is yours. An entry with source: is an anfs source, linked into
+      the space.
     type: array
     default: []
     items:
       title: Repository
       type: object
-      required: [url]
       additionalProperties: false
       properties:
         url:
           title: URL
-          description: What git clone takes (ssh or https; wsm repo ssh switches a GitHub clone to ssh).
+          description: >-
+            What git clone takes (ssh or https; wsm repo ssh switches a GitHub clone to ssh). Needed
+            but for a source: entry whose source anfs has (anfs src ls).
           type: string
           minLength: 1
           examples: ["git@github.com:you/thing"]
+        source:
+          title: Source
+          description: >-
+            An anfs source's alias (anfs src ls): the repository is that source, its clone where anfs
+            keeps it (cloned there from url when missing), and the space gets a link at path to it.
+            Pulled by anfs src update, never by wsm; remove takes the link, never the clone.
+          type: string
+          pattern: "^[A-Za-z0-9._-]+$"
+          examples: [core, stack]
         name:
           title: Name
           description: >-
@@ -68,7 +79,8 @@ properties:
         path:
           title: Path
           description: >-
-            Where it is cloned, relative to the space's directory; left out, git's name for it.
+            Where it is cloned (a source's link), relative to the space's directory; left out, git's
+            name for it (a source's alias).
             It stays inside the space, and neither lies in nor holds a child space.
           type: string
           examples: [repos/thing]
@@ -123,31 +135,12 @@ properties:
                 type: string
                 minLength: 1
   links:
-    title: Links
+    title: Links (gone)
     description: >-
-      Links out of the tree (the space's own files are each linked on their own): a link at dest
-      to src.
-    type: array
-    default: []
+      links: is gone (anfs-mtsyn): a source in the space is a repositories entry with source:
+      (wsm migrate rewrites it).
+    deprecated: true
     x-wsm-check: manifest
-    items:
-      title: Link
-      type: object
-      required: [src]
-      additionalProperties: false
-      properties:
-        src:
-          title: Source
-          description: >-
-            What the link points at: ~ and $VAR expanded, a relative one from the space's directory.
-          type: string
-          minLength: 1
-          examples: ["~/.local/share/anfs/sources"]
-        dest:
-          title: Destination
-          description: Where the link is, inside the space; left out, src's basename.
-          type: string
-          examples: [sources]
   containers:
     title: Containers
     description: >-
@@ -229,19 +222,13 @@ properties:
     description: >-
       The space's docs stores, each a repository by its name: docs (its items and documents),
       register (where it publishes notices and reads them). Left out, the parent's, up the tree;
-      the register at the top is its docs. also: the repositories beyond the space's tree whose
-      commits count for its docs store's items (<space>/<name> or a source).
+      the register at the top is its docs. Its repositories (source: entries too) are the ones
+      whose commits count for its docs store's items.
     type: object
     x-anfs-owner: dsm
     properties:
       docs: {title: Docs store, type: string, examples: [docs]}
       register: {title: Register, type: string, examples: [register]}
-      also:
-        title: Also counted
-        description: The repositories beyond the tree whose commits count for the docs store's items.
-        type: array
-        items: {type: string}
-        examples: [[core, anfs-admin/website]]
   notices:
     title: Notices
     description: Who may demand what of the space through the register (demand, the spaces granted).
@@ -251,8 +238,7 @@ properties:
     title: Guard
     description: >-
       The workflow's guard on the default branches of the space's tree (a stack package's): level
-      (block, warn, off), except (the tree's repositories it leaves out, by name), also (the
-      repositories beyond the tree it covers too, <space>/<name> or a source).
+      (block, warn, off), except (the tree's repositories it leaves out, by name).
     type: object
     x-anfs-owner: stack
   reports:
@@ -281,8 +267,8 @@ properties:
   policy:
     title: Policy (the old shape)
     description: >-
-      The old shape: guard (now guard.level), governs (now guard.also), notices (now notices:),
-      approvals (now approvals:). Still read, a warning; wsm migrate rewrites it.
+      The old shape: guard (now guard.level), governs (now a source: entry), notices (now
+      notices:), approvals (now approvals:). Still read, a warning; wsm migrate rewrites it.
     type: object
     x-wsm-check: old
 

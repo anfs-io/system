@@ -247,6 +247,34 @@ setup() {
   [ "$(jf "$output" '.[] | select(.id == "acme-r3p0") | "\(.progress) \(.unmerged) \(.branches | join(","))"')" = "active 1 code:acme-r3p0-work" ]
 }
 
+@test "a source of the space (source:, anfs-mtsyn): its commits count from the link in the space and from its own path; stores.also is a lint warning" {
+  repo lib
+  src lib "$HOME/lib"
+  # the space's link to the source, as wsm install makes it, and wsm's row for it
+  ln -s "$HOME/lib" "$HOME/spacelib"
+  jq --arg d "$HOME/spacelib" '. + [{repository: "acme/lib", status: "clean", space: "acme", path: "lib", dir: $d, role: "code", name: "lib", source: "lib"}]' \
+    "$STUB/wsm.json" > "$STUB/wsm.tmp" && mv "$STUB/wsm.tmp" "$STUB/wsm.json"
+  printf 'repositories:\n  - {source: lib}\nstores:\n  docs: docs\n' > "$HOME/space.yml"
+  rm -f "$HOME/.cache/dsm/stores.tsv"
+  git -C "$HOME/lib" commit -q --allow-empty -m "$(printf 'lib work\n\nDsm-Item: acme-k3q7')"
+  run dsm show acme-k3q7 --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.merged')" = 1 ]
+  # the store is found from either path
+  cd "$HOME/lib"
+  run dsm list --json
+  [ "$(jf "$output" 'map(.id) | index("acme-k3q7") != null')" = true ]
+  cd "$HOME/spacelib"
+  run dsm list --json
+  [ "$(jf "$output" 'map(.id) | index("acme-k3q7") != null')" = true ]
+  # the old key: read by nothing, said
+  cd "$HOME/docs"
+  printf 'repositories: []\nstores:\n  docs: docs\n  also: [lib]\n' > "$HOME/space.yml"
+  rm -f "$HOME/.cache/dsm/stores.tsv"
+  run dsm lint
+  [[ "$output" == *"stores.also is read by nothing now: a source the space works on is a repositories entry, {source: <alias>} (wsm migrate)"* ]]
+}
+
 @test "list filters: the toolkit's list flags, comma lists; --needs, --assignee, --priority, --tags" {
   item acme-m4ny-many "id: acme-m4ny\ntitle: Many\nkind: task\nstate: ready\nunit: alpha\ntags: [ui, cli]\npriority: 1\nassignee: agent-a\n"
   run dsm ls --state ready,draft

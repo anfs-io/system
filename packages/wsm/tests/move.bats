@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # wsm move: a space and the spaces under it go to another source with their history
 # (lib/anfs/move.sh); when installed, the directory under the root moves in one rename (clones
-# and the user's files untouched) and the links are made again from the new source.
+# and the user's files untouched, a source: entry's link too) and the links are made again from
+# the new source.
 # The sources are git repositories made here.
 # Run: bats packages/wsm/tests/move.bats
 
@@ -12,15 +13,13 @@ setup() {
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   ROOT="$HOME/spaces"
-  OUT="$T/outside"
-  mkdir -p "$OUT"
+  OUT=$(cd -P "$(mksource out)" && pwd -P)
   APP=$(mkbare app)
   mksource a >/dev/null
   mksource b >/dev/null
   space_def a <<<'{}'
   space_def a tech/web <<EOF
-repositories: [{url: "file://$APP", path: repos/app}]
-links: [{src: $OUT, dest: out}]
+repositories: [{url: "file://$APP", path: repos/app}, {source: out}]
 EOF
   space_file a tech/web/notes.md
   space_def a tech/web/api <<<'{}'
@@ -102,17 +101,6 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   run wsm move a/tech/web b
   [ "$status" -eq 0 ]
   [ "$(cat "$calls")" = "heard space.removed a/tech/web a/tech/web/api"$'\n'"heard space.installed b/tech/web b/tech/web/api" ]
-}
-
-@test "a relative links: src out of the moved directory: refused, then -f" {
-  space_def a tech/web/api <<<'links: [{src: ../../../ops, dest: ops}]'
-  commit_all a rel
-  run wsm move a/tech/web b
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"refused"$'\t'"paths"$'\t'"a/tech/web/api: links: src ../../../ops: relative, out of a/tech/web"* ]]
-  run wsm move -f a/tech/web b
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"forced"$'\t'"paths"* ]]
 }
 
 @test "refusals: the root space, a bare path, the place taken under the root, a wrong link" {
