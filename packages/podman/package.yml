@@ -1,4 +1,4 @@
-version: 0.51.0-dev.2
+version: 0.51.0-dev.3
 author: rjayroach
 description: Podman and podman-compose, set up for rootless containers
 depends:

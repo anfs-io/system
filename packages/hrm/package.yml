@@ -1,4 +1,4 @@
-version: 0.51.0-dev.2
+version: 0.51.0-dev.3
 author: rjayroach
 description: "hrm, the human resource manager: people, their identities and a space's seats"
 # anfs: its libraries (cli, table, detail, sources, resolve, record); wsm: the spaces whose
