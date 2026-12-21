@@ -48,7 +48,7 @@ SERVE_LIST = JSON.parse(File.read(File.join(__dir__, "fixtures/tsm/serve-list.js
 # A Tailnet whose `tsm serve list` is the toolkit API's answer the block gives (a FakeAPI: never
 # the real tool), read at once
 def tailnet_answering(port: 9292, &answer)
-  api = FakeAPI.new { |request, reply| reply.call(answer.call(request["run"])) }
+  api = FakeAPI.new { |request, reply| reply.call(answer.call(FakeAPI.rpc_argv(request))) }
   (@fake_apis ||= []) << api
   Anfs::Tailnet.new(cli: Anfs::CLI.new(rpc: Anfs::RPC.new(api.url, timeout: 2)), port:).tap(&:refresh)
 end
@@ -63,6 +63,7 @@ end
 App.opts[:tailnet] = Anfs::Tailnet.new(cli: Anfs::CLI.new(bin_dir: File.join(__dir__, "no-tools"), rpc: nil))
 
 RSpec.configure do |config|
+  config.include RPCAnswers
   config.after { @fake_apis&.each(&:close) }
   config.example_status_persistence_file_path = ".rspec_status"
   config.disable_monkey_patching!

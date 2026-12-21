@@ -102,17 +102,20 @@ module Anfs
 
     # The API adds -y itself (yes), so the command's own -y is left out.
     def remote(job)
-      answer = @rpc.call({ run: job.command - ["-y"], stream: true, yes: true }) { append(job, it) }
-      explain(job, answer)
-      finish(job, answer["exit"])
+      reply = @rpc.call("anfs.run", argv: job.command - ["-y"], yes: true) { append(job, it) }
+      explain(job, reply)
+      finish(job, reply.exit_code)
     end
 
-    def explain(job, answer)
-      if (error = answer["error"])
-        append(job, error)
-        append(job, REFUSED) if error.start_with?("refused: a write")
+    def explain(job, reply)
+      return if reply.ok?
+
+      if reply.needs_terminal?
+        append(job, "Run this in a terminal: #{Array(reply.command).join(" ")}")
+      else
+        append(job, reply.message)
+        append(job, REFUSED) if reply.refused? && reply.message.start_with?("refused: a write")
       end
-      append(job, "Run this in a terminal: #{Array(answer["command"]).join(" ")}") if answer["needs"] == "terminal"
     end
 
     def append(job, line)

@@ -3,7 +3,7 @@
 RSpec.describe "Open on your phone" do
   include Rack::Test::Methods
 
-  let(:tailnet) { tailnet_answering { { "exit" => 0, "data" => SERVE_LIST } } }
+  let(:tailnet) { tailnet_answering { rpc_ok(SERVE_LIST) } }
   let(:hosts) { [*App::HOSTS, "box.tail.ts.net"] }
   let(:app) do
     tailnet = self.tailnet
@@ -47,7 +47,7 @@ RSpec.describe "Open on your phone" do
   end
 
   context "when the address is on funnel" do
-    let(:tailnet) { tailnet_answering { { "exit" => 0, "data" => SERVE_LIST.map { it.merge("funnel" => true) } } } }
+    let(:tailnet) { tailnet_answering { rpc_ok(SERVE_LIST.map { it.merge("funnel" => true) }) } }
 
     it "warns that it is on the public internet" do
       get "/system"
@@ -57,7 +57,7 @@ RSpec.describe "Open on your phone" do
   end
 
   context "when it is not served" do
-    let(:tailnet) { tailnet_answering { { "exit" => 0, "data" => [] } } }
+    let(:tailnet) { tailnet_answering { rpc_ok([]) } }
 
     it "says how to serve it on the tailnet only, and Home says nothing" do
       get "/system"
@@ -71,7 +71,7 @@ RSpec.describe "Open on your phone" do
   end
 
   context "when tsm is not there" do
-    let(:tailnet) { tailnet_answering { { "error" => "refused: tsm is not a toolkit tool" } } }
+    let(:tailnet) { tailnet_answering { rpc_error(-32_601, "refused: tsm is not a toolkit tool") } }
 
     it "says to install stack/tailscale" do
       get "/system"

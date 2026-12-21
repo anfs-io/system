@@ -64,14 +64,14 @@ cli_cmd list "The release definitions in the sources: RELEASE SOURCE VERSION PAR
 
 Each is a source's releases/<name>/release.yml; the same name in two
 sources: the higher-priority one is the release (--json: shadowed)." --alias ls \
-  --table "RELEASE:release SOURCE:source VERSION:version PARTS:parts[] :path :shadowed?"
+  --table "RELEASE:release SOURCE:source VERSION:version PARTS:parts[] :path :shadowed?" --read
 cli_cmd show "One release definition: its parts, notes, gate and where it is" --arg "release" \
   --example "vrm show anfs" \
-  --detail "release:Name source path version tag parts[] notes{} waits steps[] shadows[]"
+  --detail "release:Name source path version tag parts[] notes{} waits steps[] shadows[]" --read
 cli_cmd status "The release under way: STAGE PART STEP OUTCOME DETAIL
 
 Every step's outcome so far, in order: where a stopped freeze resumes." \
-  --arg "release" --table "STAGE:stage PART:part STEP:step OUTCOME:outcome DETAIL:detail :at"
+  --arg "release" --table "STAGE:stage PART:part STEP:step OUTCOME:outcome DETAIL:detail :at" --read
 cli_cmd cut "Start a release: its window and its version
 
 The window runs from where the last release ended (its record in the docs

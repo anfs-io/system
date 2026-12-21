@@ -17,11 +17,8 @@ system:
   fedora: [sqlite]
 # The ui's records pages (Items, Board, Waiting on you, Questions, Search, Documents, the Register,
 # a unit's, an item's and a document's pages, and the Records section of a space's page): ui/ is
-# the plugin pcm mounts into core/ui (container.yml plugins: ui.plugin). anfs rpc runs only these
-# verbs of dsm (a write under the ui's write grant only)
+# the plugin pcm mounts into core/ui (container.yml plugins: ui.plugin). rpc: true lets anfs rpc
+# run dsm (the tool this package ships); which commands are reads is dsm's cli_cmd --read
 meta:
   ui: {plugin: ui}
-  rpc:
-    tool: dsm
-    read: [list, show, next, graph, search, features, units, docs, decisions, questions, "store list", "store show", "store spaces", "notice list", "notice show"]
-    write: [state, promote, set, answer, "notice respond"]
+  rpc: true

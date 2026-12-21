@@ -59,13 +59,15 @@ notifier it would use. anfsd runs it for the bus's events a space turns on in it
 (`- {on: report.filed, notify: person}`): none is on until a space does (core/anfsd's README).
 
 `anfs rpc [--grant read|write]` is the toolkit as an API, for a program (the dashboard) rather
-than a person: a JSON request per line on stdin, a JSON answer per line on stdout
-(`{"run":["ppm","list"]}`, with `"stream":true` or `"yes":true`; `{"version":true}`). It runs only
-the toolkit's tools, and a tool whose package declares its verbs (`meta: {rpc: ...}`), never a
-shell; a write needs `--grant write`. `{"detach":[[...],[...]],"name":"ui-restart"}` answers at
+than a person: JSON-RPC 2.0, a request per line on stdin, an answer per line on stdout
+(`{"jsonrpc":"2.0","id":1,"method":"ppm.list"}`; `"stream":true` sends each line as it comes,
+`"yes":true` answers yes). Each tool's commands are its methods, with params by name; `rpc.discover`
+lists them all (an OpenRPC document, each with its grant). It runs only the toolkit's tools, and
+the tools of a package that opens them (`meta: {rpc: true}`), never a shell; a write needs `--grant
+write`, and which commands are reads each tool declares (`cli_cmd --read`). `anfs.detach` answers at
 once and runs its commands after the connection is gone, in order, each only when the one before
-succeeded (the dashboard's Restart stops the very container that asked); `{"detached":"ui-restart"}`
-says how they went (`running`, `ok`, `failed` with the error). A socket-activated listener
+succeeded (the dashboard's Restart stops the very container that asked); `anfs.detached` says how
+they went (`running`, `ok`, `failed` with the error); `anfs.version` the installed versions. A socket-activated listener
 (launchd, systemd) puts it in reach of a container whose `container.yml` asks for it (`toolkit:
 read` or `toolkit: write`). `anfs help rpc`; core AGENTS.md, "The toolkit API", has every rule.
 

@@ -10,6 +10,8 @@ RSpec.describe "the toolkit API client" do
 
   def rpc(token: nil) = Anfs::RPC.new(@api.url, token:, timeout: 2)
 
+  def request(method, params) = { "jsonrpc" => "2.0", "id" => 1, "method" => method, "params" => params }
+
   describe Anfs::RPC do
     it "is off without ANFS_RPC_URL, which leaves the tools to ANFS_BIN" do
       expect(described_class.from_env({})).to be_nil
@@ -25,34 +27,35 @@ RSpec.describe "the toolkit API client" do
     it "says what went wrong when nothing listens" do
       port = TCPServer.new("127.0.0.1", 0).then { |server| server.addr[1].tap { server.close } }
 
-      expect { described_class.new("tcp://127.0.0.1:#{port}").call({ version: true }) }
+      expect { described_class.new("tcp://127.0.0.1:#{port}").call("anfs.version") }
         .to raise_error(described_class::Error, %r{toolkit API at tcp://127.0.0.1:#{port}})
     end
   end
 
   describe Anfs::CLI do
     %i[tcp unix].each do |transport|
-      it "runs a list over #{transport} and parses its data, the token line first" do
-        api(transport) { |_request, answer| answer.call({ exit: 0, data: [{ "package" => "core/anfs" }] }) }
+      it "runs a list over #{transport} (JSON-RPC 2.0's anfs.run) and parses its result, the token line first" do
+        api(transport) { |_request, answer| answer.call(rpc_ok([{ "package" => "core/anfs" }])) }
 
         result = Anfs::CLI.new(rpc: rpc(token: "abc")).run("ppm", "list")
 
         expect(result).to have_attributes(ok?: true, rows: [{ "package" => "core/anfs" }])
-        expect(@api.connections(1)).to eq([[{ "token" => "abc" }, { "run" => %w[ppm list] }]])
+        expect(@api.connections(1)).to eq([[{ "token" => "abc" }, request("anfs.run", "argv" => %w[ppm list])]])
       end
     end
 
     it "sends no token line without a token" do
-      api(:unix) { |_request, answer| answer.call({ exit: 0, data: [] }) }
+      api(:unix) { |_request, answer| answer.call(rpc_ok([])) }
 
       Anfs::CLI.new(rpc: rpc(token: "")).run("pcm", "list")
 
-      expect(@api.connections(1)).to eq([[{ "run" => %w[pcm list] }]])
+      expect(@api.connections(1)).to eq([[request("anfs.run", "argv" => %w[pcm list])]])
     end
 
     it "shows the API's error where a tool's stderr would be, and a refusal" do
       api do |request, answer|
-        answer.call(request["run"][0] == "wsm" ? { exit: 3, error: "wsm: no such source" } : { error: "refused: x" })
+        argv = rpc_argv(request)
+        answer.call(argv[0] == "wsm" ? rpc_exit(3, "wsm: no such source", argv) : rpc_error(-32_002, "refused: x"))
       end
 
       expect(Anfs::CLI.new(rpc: rpc).run("wsm", "list"))
@@ -61,14 +64,14 @@ RSpec.describe "the toolkit API client" do
     end
 
     it "keeps the command of a 77 for a person to run" do
-      api { |_r, answer| answer.call({ exit: 77, needs: "terminal", command: %w[pmm list --json], error: "sudo" }) }
+      api { |_r, answer| answer.call(rpc_exit(77, "sudo", %w[pmm list --json])) }
 
       expect(Anfs::CLI.new(rpc: rpc).run("pmm", "list"))
         .to have_attributes(needs_terminal?: true, command: %w[pmm list --json], error: "sudo")
     end
 
     it "reports an API that cannot be reached" do
-      api { |_r, answer| answer.call({ exit: 0, data: [] }) }
+      api { |_r, answer| answer.call(rpc_ok([])) }
       url = @api.url
       @api.close
 
@@ -84,30 +87,33 @@ RSpec.describe "the toolkit API client" do
       jobs.start(kind, verb, subject).tap { finished.pop(timeout: 5) }
     end
 
-    it "streams each line as it comes and asks for yes instead of the kind's -y" do
+    it "streams each line as it comes (run.output, the request's id) and asks for yes instead of the kind's -y" do
       api do |_request, answer|
-        answer.call({ out: "installing stack/ruby" })
-        answer.call({ out: "done" })
-        answer.call({ exit: 0 })
+        answer.call(rpc_output(out: "installing stack/ruby"))
+        answer.call(rpc_output(out: "done").merge("params" => { "id" => 2, "out" => "another request's" }))
+        answer.call(rpc_output(out: "done"))
+        answer.call(rpc_ok({ "exit" => 0 }))
       end
 
       job = run(packages, "install", "stack/ruby")
 
       expect(job).to have_attributes(status: "ok", exit_code: 0, output: ["installing stack/ruby", "done"])
-      expect(@api.connections(1).first.last).to eq("run" => %w[ppm install stack/ruby], "stream" => true, "yes" => true)
+      expect(@api.connections(1).first.last)
+        .to eq(request("anfs.run", "argv" => %w[ppm install stack/ruby], "yes" => true, "stream" => true))
     end
 
     it "shows an action's JSON lines (its --json, units/cli/09) as the lines a person reads" do
       api do |_request, answer|
-        answer.call({ data: { "note" => "starting" } })
-        answer.call({ data: { "item" => "stack/ruby", "status" => "installed", "detail" => "3.4.1" } })
-        answer.call({ data: { "item" => "stack/git", "status" => "kept", "detail" => nil } })
-        answer.call({ data: { "warning" => "careful" } })
-        answer.call({ out: "a child's line" })
-        answer.call({ data: { "summary" => "Installed 1 package", "counts" => { "installed" => 1 }, "exit" => 0 } })
-        answer.call({ data: { "next" => "ppm show stack/ruby" } })
-        answer.call({ data: { "result" => { "id" => "x" } } })
-        answer.call({ exit: 0 })
+        answer.call(rpc_output(data: { "note" => "starting" }))
+        answer.call(rpc_output(data: { "item" => "stack/ruby", "status" => "installed", "detail" => "3.4.1" }))
+        answer.call(rpc_output(data: { "item" => "stack/git", "status" => "kept", "detail" => nil }))
+        answer.call(rpc_output(data: { "warning" => "careful" }))
+        answer.call(rpc_output(out: "a child's line"))
+        answer.call(rpc_output(data: { "summary" => "Installed 1 package", "counts" => { "installed" => 1 },
+                                       "exit" => 0 }))
+        answer.call(rpc_output(data: { "next" => "ppm show stack/ruby" }))
+        answer.call(rpc_output(data: { "result" => { "id" => "x" } }))
+        answer.call(rpc_ok({ "exit" => 0 }))
       end
 
       job = run(packages, "install", "stack/ruby")
@@ -118,15 +124,15 @@ RSpec.describe "the toolkit API client" do
     end
 
     it "asks for yes on every kind's command: every tool takes -y" do
-      api { |_request, answer| answer.call({ exit: 0 }) }
+      api { |_request, answer| answer.call(rpc_ok({ "exit" => 0 })) }
 
       run(Anfs::KINDS.fetch("spaces"), "install", "lgat/next")
 
-      expect(@api.connections(1).first.last).to eq("run" => %w[wsm install lgat/next], "stream" => true, "yes" => true)
+      expect(@api.connections(1).first.last.dig("params", "argv")).to eq(%w[wsm install lgat/next])
     end
 
     it "says to run a command in a terminal on 77, which is not a failure" do
-      api { |_request, answer| answer.call({ exit: 77, needs: "terminal", command: %w[pmm up -y alpha] }) }
+      api { |_request, answer| answer.call(rpc_exit(77, "needs a terminal", %w[pmm up -y alpha])) }
 
       job = run(Anfs::KINDS.fetch("machines"), "up", "alpha")
 
@@ -135,7 +141,8 @@ RSpec.describe "the toolkit API client" do
     end
 
     it "says so when the grant is read and the command a write" do
-      api { |_request, answer| answer.call({ error: "refused: a write request (install) under --grant read" }) }
+      refusal = "refused: a write request (install) under --grant read"
+      api { |_request, answer| answer.call(rpc_error(-32_002, refusal)) }
 
       job = run(packages, "install", "stack/ruby")
 

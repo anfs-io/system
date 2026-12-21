@@ -54,15 +54,16 @@ RSpec.describe Anfs::About do
     expect(versions.docs_differ?).to be(false)
   end
 
-  it "through the toolkit API: its version request's release and tools.anfsd" do
+  it "through the toolkit API: anfs.version's release and tools.anfsd" do
     answer = { "anfs" => "0.50.0", "release" => "0.50.0", "tools" => { "anfsd" => "v0.50.0" } }
-    api = FakeAPI.new { |_request, reply| reply.call(answer) }
+    api = FakeAPI.new { |_request, reply| reply.call(rpc_ok(answer)) }
     about = described_class.new(rpc: Anfs::RPC.new(api.url, timeout: 2), ui_version: "0.50.0", sources:)
 
     versions = about.current
 
     expect([versions.release, versions.anfsd]).to eq(%w[0.50.0 v0.50.0])
-    expect(api.connections(1).first.last).to eq("version" => true)
+    expect(api.connections(1).first.last)
+      .to eq("jsonrpc" => "2.0", "id" => 1, "method" => "anfs.version", "params" => {})
   ensure
     api&.close
   end

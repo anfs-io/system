@@ -151,10 +151,10 @@ module Views
         end
       end
 
-      # A verb the installed dsm does not offer the ui yet (its package.yml's meta.rpc is older):
-      # what to do, not the refusal in the tool's words
+      # A command the installed dsm does not have yet (it is older than this page): what to do,
+      # not the toolkit API's words
       def failure_title(result)
-        return "dsm did not answer" unless result.error.to_s.include?("not in its package's meta.rpc")
+        return "dsm did not answer" unless result.error.to_s.include?("dsm has no command")
 
         "The installed dsm is older than this page: ppm upgrade core/dsm, then reload"
       end

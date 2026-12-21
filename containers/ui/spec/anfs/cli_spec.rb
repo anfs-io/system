@@ -47,7 +47,7 @@ RSpec.describe Anfs::CLI do
 
     expect(cli.read("chorus", "show", "anfs-x").rows).to eq({ "args" => "show anfs-x --json" })
 
-    api = FakeAPI.new { |request, reply| reply.call({ "exit" => 0, "data" => { "run" => request["run"] } }) }
+    api = FakeAPI.new { |request, reply| reply.call(rpc_ok({ "run" => FakeAPI.rpc_argv(request) })) }
     remote = described_class.new(rpc: Anfs::RPC.new(api.url))
     expect(remote.read("chorus", "show", "anfs-x").rows).to eq({ "run" => %w[chorus show anfs-x] })
     expect(remote.run("chorus", "show", "anfs-x").error).to eq("chorus: expected a JSON list")

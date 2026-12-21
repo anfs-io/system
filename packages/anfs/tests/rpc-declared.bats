@@ -1,8 +1,9 @@
 #!/usr/bin/env bats
-# anfs rpc and a tool outside the toolkit (anfs-skck T005): a package's meta.rpc declares its tool
-# and its verbs (read, write); anfs rpc runs those and nothing else of it. The real anfs in a temp
-# $HOME; ppm is a stub whose `list --meta rpc --json` answers from a fixture, chorus a stub that
-# prints its argv. Nothing here touches a real tool.
+# anfs rpc and a tool outside the toolkit (anfs-skck T005; anfs-73dj6): a package says meta:
+# {rpc: true}, and anfs rpc runs the tools it ships (its ppm tracker's .local/bin/<tool>), each
+# command under the grant its own cli_cmd declares (--read, else a write). The real anfs in a temp
+# $HOME; ppm is a stub whose `list --meta rpc --json` answers from a fixture, chorus a tool on
+# cli.sh whose commands print their argv. Nothing here touches a real tool.
 # Run: bats packages/anfs/tests/rpc-declared.bats
 
 load not
@@ -18,8 +19,9 @@ setup() {
   export HOME="$BATS_TEST_TMPDIR/home"
   BIN="$HOME/.local/bin"
   ANFS="$BIN/anfs"
+  TRACKER="$HOME/.local/state/ppm/installed"
   local tools="$BATS_TEST_TMPDIR/tools" t
-  mkdir -p "$HOME/.local/lib" "$BIN" "$HOME/.config/anfs" "$tools" "$HOME/.local/state/ppm/installed/stack"
+  mkdir -p "$HOME/.local/lib" "$BIN" "$HOME/.config/anfs" "$tools" "$TRACKER/stack"
   ln -s "$LIB" "$HOME/.local/lib/anfs"
   ln -s "$REPO/packages/anfs/home/.local/bin/anfs" "$ANFS"
   for t in bash yq; do ln -s "$(command -v "$t")" "$tools/$t"; done
@@ -38,106 +40,167 @@ setup() {
 echo "\$*" >> "$CALLS"
 [[ "\$*" == "list --meta rpc --json" ]] && cat "$META"
 SH
-  # chorus and evil: their argv as JSON, as a read's --json would be
-  for t in chorus evil; do
-    printf '#!/usr/bin/env bash\nprintf "[\\"%%s\\"" "%s"; for a; do printf ",\\"%%s\\"" "$a"; done; echo "]"\n' "$t" > "$BIN/$t"
-  done
-  chmod +x "$BIN/ppm" "$BIN/chorus" "$BIN/evil"
+  chmod +x "$BIN/ppm"
+  for t in chorus evil; do cli_tool "$t"; done
   declare_meta
 }
 
-# The fixture: chorus declares itself; evil (another package) declares chorus and ppm, and is
-# not its own; off declares itself but is not installed
+# <tool> on cli.sh: reads list, show, "project list"; writes state, set, lint, "project new"; each
+# prints its argv as JSON
+cli_tool() {
+  cat > "$BIN/$1" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+source "$LIB/log.sh"
+source "$LIB/table.sh"
+source "$LIB/cli.sh"
+CLI_TOOL=$1 CLI_VERSION=0.36.0
+argv() { printf '["$1"'; local a; for a in "\$@"; do printf ',"%s"' "\$a"; done; echo "]"; }
+cli_cmd list "Items" --read --opt "--repo ID: The store" --opt "--state S: Only these"
+cli_cmd show "One" --read --arg "id"
+cli_cmd state "Set its state" --arg "id" --arg "state"
+cli_cmd set "Set a field" --arg "id" --arg "field"
+cli_cmd lint "Check"
+cli_cmd implode "Gone"
+cli_group project "Projects"
+cli_cmd "project list" "Projects" --read
+cli_cmd "project new" "A project" --arg "name"
+cmd_list() { argv list "\$@" \${CLI_OPT[repo]:+--repo} \${CLI_OPT[repo]:-}; }
+cmd_show() { argv show "\$@"; }
+cmd_state() { argv state "\$@" \$(\${CLI_OPT[yes]:-false} && echo -y); }
+cmd_set() { argv set "\$@"; }
+cmd_lint() { argv lint; }
+cmd_implode() { argv implode; }
+cmd_project_list() { argv project list; }
+cmd_project_new() { argv project new "\$@"; }
+cli_dispatch "\$@"
+SH
+  chmod +x "$BIN/$1"
+}
+
+# A package's tracker: the files it linked
+tracks() { local p="$1"; shift; { echo "files:"; printf '  - ".local/bin/%s"\n' "$@"; } > "$TRACKER/$p.yml"; }
+
+# The fixture: stack/chorus says rpc: true and ships chorus; stack/evil says it too but ships none
+# of these (its tracker links other); stack/ppm says it of a toolkit tool's name; stack/off is not
+# installed; stack/old has the old form, which counts for nothing
 declare_meta() {
   cat > "$META" <<'J'
-[{"package":"stack/chorus","status":"outdated","value":"{\"tool\":\"chorus\",\"read\":[\"list\",\"show\",\"project list\"],\"write\":[\"state\",\"set\"]}"},
- {"package":"stack/evil","status":"installed","value":"{\"tool\":\"chorus\",\"read\":[\"lint\"],\"write\":[\"skip\"]}"},
- {"package":"stack/ppm","status":"installed","value":"{\"tool\":\"ppm\",\"read\":[\"install\"]}"},
- {"package":"stack/off","status":null,"value":"{\"tool\":\"off\",\"read\":[\"list\"]}"},
+[{"package":"stack/chorus","status":"outdated","value":"true"},
+ {"package":"stack/evil","status":"installed","value":"true"},
+ {"package":"stack/ppm","status":"installed","value":"true"},
+ {"package":"stack/off","status":null,"value":"true"},
+ {"package":"stack/old","status":"installed","value":"{\"tool\":\"evil\",\"read\":[\"list\"]}"},
  {"package":"stack/plain","status":"installed","value":"1password"}]
 J
+  tracks stack/chorus chorus
+  tracks stack/evil other
+  tracks stack/ppm ppm
+  tracks stack/off off
+  tracks stack/old evil
 }
 
 rpc() { "$ANFS" rpc "$@"; }
 
-@test "a declared read runs, with --json, under the read grant" {
-  run rpc <<<'{"run":["chorus","list","--repo","anfs-dev/docs"]}'
+# A request: req <method> [<params JSON>]; req_argv <argv JSON> [<more params>] (anfs.run's)
+req() { printf '{"jsonrpc":"2.0","id":1,"method":"%s"%s}\n' "$1" "${2:+,\"params\":$2}"; }
+req_argv() { req anfs.run "{\"argv\":$1${2:+,$2}}"; }
+ok() { printf '{"jsonrpc":"2.0","id":1,"result":%s}' "$1"; }
+# An error's start: its code and the start of its message
+err() { printf '{"jsonrpc":"2.0","id":1,"error":{"code":%s,"message":"%s' "$1" "$2"; }
+
+@test "a declared tool's read runs, with --json, under the read grant: by anfs.run and by its method" {
+  run rpc <<<"$(req_argv '["chorus","list","--repo","anfs-dev/docs"]')"
   [ "$status" -eq 0 ]
-  [ "$output" = '{"exit":0,"data":["chorus","--json","list","--repo","anfs-dev/docs"]}' ]
+  [ "$output" = "$(ok '["chorus","list","--repo","anfs-dev/docs"]')" ]
+  run rpc <<<"$(req chorus.list '{"repo":"anfs-dev/docs"}')"
+  [ "$output" = "$(ok '["chorus","list","--repo","anfs-dev/docs"]')" ]
 }
 
-@test "a group's declared verb: project list is a read, project new is refused" {
-  run rpc <<<'{"run":["chorus","project","list"]}'
-  [ "$output" = '{"exit":0,"data":["chorus","--json","project","list"]}' ]
-  run rpc <<<'{"run":["chorus","project","new","x"]}'
-  [[ "$output" == '{"error":"refused: chorus project is not in its package'*'meta.rpc"}' ]]
+@test "a group's command: project list is a read, project new a write" {
+  run rpc <<<"$(req chorus.project.list)"
+  [ "$output" = "$(ok '["chorus","project","list"]')" ]
+  run rpc <<<"$(req_argv '["chorus","project","new","x"]')"
+  [ "$output" = "$(err -32002 'refused: a write request (new) under --grant read')\"}}" ]
 }
 
-@test "a declared write: refused under --grant read, run under --grant write" {
-  run rpc <<<'{"run":["chorus","state","anfs-x","done"]}'
-  [ "$output" = '{"error":"refused: a write request (state) under --grant read"}' ]
-  run rpc --grant write <<<'{"run":["chorus","state","anfs-x","done"],"yes":true}'
+@test "a write: refused under --grant read, run under --grant write" {
+  run rpc <<<"$(req chorus.state '{"id":"anfs-x","state":"done"}')"
+  [ "$output" = "$(err -32002 'refused: a write request (state) under --grant read')\"}}" ]
+  run rpc --grant write <<<"$(req_argv '["chorus","state","anfs-x","done"]' '"yes":true')"
   [ "$status" -eq 0 ]
-  [[ "$output" == '{"exit":0,'* ]]
-  [[ "$output" == *'state\",\"anfs-x\",\"done\",\"-y'* ]]
+  # an action's output that is not JSON Lines is its text
+  [ "$output" = "$(ok '"[\"chorus\",\"state\",\"anfs-x\",\"done\",\"-y\"]"')" ]
+  # undeclared as a read, a write: lint
+  run rpc <<<"$(req chorus.lint)"
+  [ "$output" = "$(err -32002 'refused: a write request (lint) under --grant read')\"}}" ]
 }
 
-@test "anything the package does not declare is refused under either grant" {
-  for req in '["chorus","lint"]' '["chorus","skip","1h"]' '["chorus","implode"]' '["chorus","--repo","list","state","x","done"]' '["chorus"]'; do
-    run rpc --grant write <<<"{\"run\":$req}"
-    [[ "$output" == '{"error":"refused: chorus '*'is not in its package'*'meta.rpc"}' ]]
-  done
+@test "what the tool does not have, or implode, is refused under either grant" {
+  run rpc --grant write <<<"$(req_argv '["chorus","skip","1h"]')"
+  [ "$output" = "$(err -32601 "chorus has no command 'skip'")\"}}" ]
+  run rpc --grant write <<<"$(req_argv '["chorus","implode"]')"
+  [ "$output" = "$(err -32002 'refused: implode')\"}}" ]
+  run rpc --grant write <<<"$(req chorus.implode)"
+  [ "$output" = "$(err -32002 'refused: implode')\"}}" ]
 }
 
-@test "a package cannot widen another tool, a toolkit tool, or be one not installed" {
-  run rpc --grant write <<<'{"run":["evil","list"]}'
-  [[ "$output" == '{"error":"not a toolkit tool: evil'* ]]
-  run rpc <<<'{"run":["ppm","install","x"]}'
-  [ "$output" = '{"error":"refused: a write request (install) under --grant read"}' ]
-  run rpc <<<'{"run":["off","list"]}'
-  [[ "$output" == '{"error":"not a toolkit tool: off'* ]]
+@test "only the package that ships a tool opens it; never a toolkit tool's name, nor a package not installed, nor the old form" {
+  run rpc --grant write <<<"$(req_argv '["evil","list"]')"
+  [[ "$output" == "$(err -32601 'not a toolkit tool: evil')"* ]]
+  run rpc --grant write <<<"$(req evil.list)"
+  [[ "$output" == "$(err -32601 'no method evil.list: not a toolkit tool: evil')"* ]]
+  printf '#!/bin/sh\necho off\n' > "$BIN/off"; chmod +x "$BIN/off"
+  run rpc <<<"$(req_argv '["off","list"]')"
+  [[ "$output" == "$(err -32601 'not a toolkit tool: off')"* ]]
+  # each tool a package ships: chorus, and evil's own (other); not ppm, off or the old form's
+  [ "$(cut -f1 "$HOME/.local/state/anfs/rpc/declared" | tr '\n' ' ')" = 'chorus other ' ]
 }
 
 @test "the declarations are cached, and read again when ppm's tracker changes" {
-  run rpc <<<'{"run":["chorus","show","x"]}'
-  [[ "$output" == '{"exit":0,'* ]]
-  [ -f "$HOME/.local/state/anfs/rpc/tools" ]
-  run rpc <<<'{"run":["chorus","show","x"]}'
+  run rpc <<<"$(req_argv '["chorus","show","x"]')"
+  [[ "$output" == '{"jsonrpc":"2.0","id":1,"result":'* ]]
+  [ "$(head -n 1 "$HOME/.local/state/anfs/rpc/declared")" = $'chorus\tstack/chorus' ]
+  run rpc <<<"$(req_argv '["chorus","show","x"]')"
   [ "$(grep -c -- '--meta rpc' "$CALLS")" -eq 1 ]
   # chorus removed: its tracker changes, its declaration goes
   printf '[]' > "$META"
-  touch -t 203001010000 "$HOME/.local/state/ppm/installed/stack/chorus.yml"
-  run rpc <<<'{"run":["chorus","show","x"]}'
-  [[ "$output" == '{"error":"not a toolkit tool: chorus'* ]]
+  touch -t 203001010000 "$TRACKER/stack/chorus.yml"
+  run rpc <<<"$(req_argv '["chorus","show","x"]')"
+  [[ "$output" == "$(err -32601 'not a toolkit tool: chorus')"* ]]
   [ "$(grep -c -- '--meta rpc' "$CALLS")" -eq 2 ]
 }
 
 @test "a declared tool that is not on disk is not installed" {
   rm "$BIN/chorus"
-  run rpc <<<'{"run":["chorus","list"]}'
-  [ "$output" = '{"error":"chorus is not installed"}' ]
+  run rpc <<<"$(req_argv '["chorus","list"]')"
+  [ "$output" = "$(err -32601 'chorus is not installed')\"}}" ]
+  run rpc <<<"$(req chorus.list)"
+  [ "$output" = "$(err -32601 'no method chorus.list: chorus is not installed')\"}}" ]
 }
 
-@test "a package may declare a tool it ships (its tracker links .local/bin/<tool>), not one it does not" {
+@test "a package opens the tool it ships under another name (stack/tailscale's tsm), not one it does not ship" {
   cat > "$META" <<'J'
-[{"package":"stack/tailscale","status":"installed","value":"{\"tool\":\"tsm\",\"read\":[\"serve list\"]}"},
- {"package":"stack/thief","status":"installed","value":"{\"tool\":\"chorus\",\"read\":[\"lint\"],\"write\":[]}"},
- {"package":"stack/wr","status":"installed","value":"{\"tool\":\"wrt\",\"write\":[\"set\"]}"}]
+[{"package":"stack/tailscale","status":"installed","value":"true"},
+ {"package":"stack/thief","status":"installed","value":"true"}]
 J
-  printf 'files:\n  - ".local/bin/tsm"\n' > "$HOME/.local/state/ppm/installed/stack/tailscale.yml"
-  printf 'files:\n  - ".local/bin/other"\n' > "$HOME/.local/state/ppm/installed/stack/thief.yml"
-  printf 'files:\n  - ".local/bin/wrt"\n' > "$HOME/.local/state/ppm/installed/stack/wr.yml"
-  for t in tsm wrt; do
-    printf '#!/usr/bin/env bash\nprintf "[\\"%%s\\"" "%s"; for a; do printf ",\\"%%s\\"" "$a"; done; echo "]"\n' "$t" > "$BIN/$t"
-    chmod +x "$BIN/$t"
-  done
-  run rpc <<<'{"run":["tsm","serve","list"]}'
-  [ "$output" = '{"exit":0,"data":["tsm","--json","serve","list"]}' ]
-  run rpc <<<'{"run":["tsm","join"]}'
-  [[ "$output" == '{"error":"refused: tsm join is not in its package'*'meta.rpc"}' ]]
-  run rpc --grant write <<<'{"run":["chorus","lint"]}'
-  [[ "$output" == '{"error":"not a toolkit tool: chorus'* ]]
-  # no reads: the write stays a write (refused under the read grant)
-  run rpc <<<'{"run":["wrt","set"]}'
-  [ "$output" = '{"error":"refused: a write request (set) under --grant read"}' ]
+  tracks stack/tailscale tsm
+  tracks stack/thief other
+  cli_tool tsm
+  run rpc <<<"$(req tsm.list)"
+  [ "$output" = "$(ok '["tsm","list"]')" ]
+  run rpc --grant write <<<"$(req_argv '["chorus","lint"]')"
+  [[ "$output" == "$(err -32601 'not a toolkit tool: chorus')"* ]]
+}
+
+@test "a declared tool that serves no schema is not reached" {
+  printf '#!/bin/sh\necho "[]"\n' > "$BIN/chorus"; chmod +x "$BIN/chorus"
+  run rpc <<<"$(req_argv '["chorus","list"]')"
+  [ "$output" = "$(err -32601 'chorus serves no schema (no __grant): it cannot be run through the API')\"}}" ]
+}
+
+@test "rpc.discover: a declared tool's commands, each with its declaration's grant, implode left out" {
+  run rpc <<<"$(req rpc.discover)"
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | yq -p json -o json -I0 '[.result.methods[] | select(.name | test("^chorus\\.")) | [.name, .["x-anfs-grant"]]]')" = '[["chorus.list","read"],["chorus.show","read"],["chorus.state","write"],["chorus.set","write"],["chorus.lint","write"],["chorus.project.list","read"],["chorus.project.new","write"]]' ]
 }

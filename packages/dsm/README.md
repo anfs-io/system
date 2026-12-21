@@ -155,10 +155,10 @@ the same way dsm keeps its own), the format's libraries (`_format_lib`, `_index_
 `ui/` is a core/ui plugin (core/ui 0.37 or later): the records pages, a Linear-like front end on a
 store's items for people who don't work in chat. package.yml declares it (`meta: {ui: {plugin:
 ui}}`), so installing dsm brings the pages (pcm mounts `ui/` into the ui at its next `pcm up ui`),
-and declares the verbs the ui may run through `anfs rpc` (`meta.rpc`: reads `list show search
-features units docs decisions questions "store list" "store show" "store spaces" "notice list"
-"notice show"`, writes `state promote set answer "notice respond"`; nothing else of dsm is reachable
-over the API). Its routes are the Roda conventions' (anfs-dev's `standards/roda-apps.md`): a unit and the
+and opens dsm to `anfs rpc` (`meta: {rpc: true}`): its reads (`list show search features units
+docs decisions questions "store list" "store show" "store spaces" "notice list" "notice show"` and
+the like, each a `cli_cmd --read`) under either grant, every other command under the write grant
+only. Its routes are the Roda conventions' (anfs-dev's `standards/roda-apps.md`): a unit and the
 documents are top-level resources of their own (the plugin's branches), ids, units and documents'
 paths are Roda's named matchers (`:item_id`, `:unit`, `:doc_path`) and every URL one of Roda's
 paths (`item_path`, `unit_path`, `items_path`, `docs_path`, `decisions_path`, `doc_path`), both

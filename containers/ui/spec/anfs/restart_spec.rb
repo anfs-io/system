@@ -11,17 +11,20 @@ class FakeRestartAPI
   def initialize
     @requests = []
     @status = nil
-    @start_answer = { "exit" => 0, "detached" => "ui-restart" }
+    @start_answer = Anfs::RPC::Reply.new(result: { "detached" => "ui-restart" }, error: nil)
   end
 
-  def call(request)
-    @requests << JSON.parse(JSON.generate(request))
-    return @start_answer if request.key?(:detach)
+  # A method and its params, as Anfs::RPC#call takes them; status: anfs.detached's result
+  def call(method, params = {})
+    @requests << { "method" => method, "params" => JSON.parse(JSON.generate(params)) }
+    return @start_answer if method == "anfs.detach"
 
-    @status || { "error" => "no detached run ui-restart" }
+    return Anfs::RPC::Reply.new(result: @status, error: nil) if @status
+
+    Anfs::RPC::Reply.new(result: nil, error: { "code" => -32_004, "message" => "no detached run ui-restart" })
   end
 
-  def detaches = @requests.select { it.key?("detach") }
+  def detaches = @requests.select { it["method"] == "anfs.detach" }.map { it["params"] }
 end
 
 RSpec.describe Anfs::Restart do
@@ -31,8 +34,9 @@ RSpec.describe Anfs::Restart do
 
   it "is down then up of ui only, one detached run of the toolkit API, with -y" do
     restart.start
-    expect(api.detaches).to eq([{ "detach" => [%w[pcm down ui], %w[pcm up ui]], "name" => "ui-restart",
-                                  "yes" => true }])
+    expect(api.detaches).to eq([{ "runs" => [{ "method" => "pcm.down", "params" => { "service" => "ui" } },
+                                             { "method" => "pcm.up", "params" => { "service" => "ui" } }],
+                                  "name" => "ui-restart", "yes" => true }])
     expect(restart.state).to be_running
   end
 
@@ -62,7 +66,8 @@ RSpec.describe Anfs::Restart do
   end
 
   it "a refusal is a failure at once, with the API's error" do
-    api.start_answer = { "error" => "refused: a write request (detach) under --grant read" }
+    refusal = "refused: a write request (detach) under --grant read"
+    api.start_answer = Anfs::RPC::Reply.new(result: nil, error: { "code" => -32_002, "message" => refusal })
     restart.start
     expect(restart.state).to have_attributes(status: "failed",
                                              error: "refused: a write request (detach) under --grant read")

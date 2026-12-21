@@ -58,13 +58,14 @@ module Anfs
       failure(e.message, nil)
     end
 
-    # The API adds --json and ANFS_LOG=off to a read itself.
+    # The API adds --json and ANFS_LOG=off to a read itself. An argv, so anfs.run (the toolkit
+    # API's argv method, until the SDK's typed methods): a text answer is a string.
     def remote(tool, *argv, list:)
-      answer = @rpc.call({ run: [tool, *argv] })
-      return failure(answer["error"].to_s, answer["exit"], answer["command"]) if answer["error"] || answer["exit"] != 0
-      return failure("#{tool}: output was not JSON", 0) unless list || answer.key?("data")
+      reply = @rpc.call("anfs.run", argv: [tool, *argv])
+      return failure(reply.message, reply.exit_code, reply.command) unless reply.ok?
+      return failure("#{tool}: output was not JSON", 0) if !list && reply.result.is_a?(String)
 
-      rows(tool, answer["data"], list:)
+      rows(tool, reply.result, list:)
     rescue RPC::Error => e
       failure(e.message, nil)
     end

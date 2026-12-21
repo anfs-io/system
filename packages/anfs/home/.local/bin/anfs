@@ -115,7 +115,7 @@ anfs src show has everything about one" --alias ls \
   --opt "--fetch: Fetch each source first (git fetch: nothing is pulled)" \
   --example "anfs src ls --fetch     # ahead and behind, as the remotes are now" \
   --example "anfs src ls --columns=source,status,provides" \
-  --table "$GITSRC_LIST_TABLE"
+  --table "$GITSRC_LIST_TABLE" --read
 cli_cmd "src show" "Everything about one source: where it stands, what it holds
 
 One source: its list, URL and path (and whether it is a link to a
@@ -125,7 +125,7 @@ provides and how many of each. --fetch fetches it first (nothing is
 pulled)" --arg "source" \
   --opt "--fetch: Fetch the source first (git fetch: nothing is pulled)" \
   --example "anfs src show core --fetch" \
-  --detail "$GITSRC_SHOW_DETAIL"
+  --detail "$GITSRC_SHOW_DETAIL" --read
 cli_cmd "src add" "Add a source to your list (a directory is linked at once)
 
 A git URL is cloned by the next src update; a directory is linked into
@@ -210,12 +210,12 @@ tool itself." --opt "-y --yes: Do not ask before installing whole sources" --arg
 cli_cmd list "Every stack in every source: STACK STATUS VERSION
 
 Every stack in every source: STACK STATUS VERSION (installed, partial, -)" --alias ls \
-  --table "STACK:stack STATUS:status VERSION:version"
+  --table "STACK:stack STATUS:status VERSION:version" --read
 cli_cmd show "A stack's resources, in install order, and their status
 
 A stack's resources through the stacks it depends on, in install
 order: declared and actual status, and the stack that brought each in" --arg "stack" \
-  --table "KIND:kind RESOURCE:resource DECLARED:declared ACTUAL:actual FROM:from"
+  --table "KIND:kind RESOURCE:resource DECLARED:declared ACTUAL:actual FROM:from" --read
 cli_cmd install "Install stacks, and the stacks they depend on
 
 Install stacks: the stacks they depend on, then packages, skills,
@@ -230,7 +230,7 @@ Undo stacks: what their install put here that was not here before
 and no other installed stack holds, in reverse order" --alias rm \
   --opt "-y --yes: Do not ask before removing" \
   --opt "-t --target TARGET: Where: host (the default; the only one for now)" --arg "stack..."
-cli_cmd path "Print a stack's directory" --arg "stack"
+cli_cmd path "Print a stack's directory" --arg "stack" --read
 # A step's options are its questions, declared by the package that owns it (package.yml
 # onboard.steps[].questions; anfs's own in core/anfs's), so they are read only when the line is
 # about onboard: one yq over the sources' package.yml files
@@ -282,11 +282,12 @@ the events it hears (-: every one)" \
   --table "TOOL:tool LISTENER:listener STATUS:status HANDLER:handler ON:on"
 cli_cmd log "Print the log every tool writes; of one tool when named" \
   --opt "-f --follow: Keep printing as it grows" --arg "[tool]"
-cli_cmd rpc "The toolkit's API: JSON requests on stdin, answers on stdout
+cli_cmd rpc "The toolkit's API: JSON-RPC 2.0 on stdin, answers on stdout
 
-The toolkit's API: a JSON request per line on stdin, a JSON
-answer per line on stdout (run, stream, yes, detach, detached,
-version). Only
+The toolkit's API: a JSON-RPC 2.0 request per line on stdin, its
+answer per line on stdout. Methods are the tools' commands
+(pmm.image.list, params by name), plus rpc.discover (the OpenRPC
+document), anfs.run, anfs.version, anfs.detach and anfs.detached. Only
 the toolkit's tools, never a shell; a write needs --grant write" \
   --opt "--grant GRANT: read (the default) or write" \
   --opt "--token: The first line must be {\"token\":\"...\"}; the token is the grant (the listener's TCP mode)"
@@ -951,42 +952,53 @@ _tilde() { anfs_display "$1"; }
 
 # --- the toolkit API: anfs rpc --------------------------------------------------------------------
 #
-# A filter: JSON lines in, JSON lines out, until EOF (plan 02 puts it behind a socket). A request:
-#   {"run":["ppm","list"]}                 {"exit":0,"data":<--json output>} or {"exit":0,"out":"..."}
-#   {"run":["ppm","install","x"]}          {"exit":0,"data":[<each line of its --json>]}: an action's
-#                                          JSON Lines (units/cli/09), or "out" when it printed text
-#   {"run":[...],"stream":true}            {"out":"<line>"} per line of stdout+stderr, then {"exit":N};
-#                                          an action's JSON line is {"data":<the object>}
-#   {"run":[...],"yes":true}               the same with -y (before a --, else at the end)
-#   {"version":true}                       {"anfs":"0.2.9","tools":{"ppm":"0.2.5",...}}
-#   {"detach":[[...],[...]],"name":"n"}    {"exit":0,"detached":"n"} at once; the runs go on, in
-#                                          order, outside the request (below: detached runs)
-#   {"detached":"n"}                       {"detached":"n","status":"running|ok|failed",...}
-# A failed run is {"exit":N,"error":"<last stderr line>"}; 77 adds "needs":"terminal" and the
-# command. Anything else is {"error":"..."} and the next line is read.
+# A filter: JSON-RPC 2.0 requests in, one per line, answers out, until EOF (anfs-73dj6; the
+# listener puts it behind a socket). A request is {"jsonrpc":"2.0","id":1,"method":..,"params":{..}}
+# (params by name; id a string or a number); the answer {"jsonrpc":"2.0","id":1,"result":..} or
+# {"jsonrpc":"2.0","id":1,"error":{"code":..,"message":..,"data":..}}. A notification (no id) is
+# neither run nor answered; a batch (an array) is refused, one request per line.
+#   rpc.discover                   the OpenRPC document: these methods and every tool's
+#   <tool>.<command words>         a command (pmm.image.list, anfs.work.run), its params mapped to
+#                                  its argv from its cli_cmd declaration (<tool> __argv,
+#                                  methods.sh); stream: true is the API's, every method takes it
+#   anfs.run {argv, stream, yes}   an argv in place of a method (temporary: argv callers, the ui
+#                                  until the SDK), checked as a method is
+#   anfs.version                   {"anfs":"0.2.9","release":..,"tools":{"ppm":"0.2.5",...}}
+#   anfs.detach {runs, name, yes}  {"detached":"n"} at once; the runs (each an argv or a
+#                                  {method, params}) go on, in order, outside the request (below)
+#   anfs.detached {name}           {"detached":"n","status":"running|ok|failed",...}
+# A run's result is what its --json printed, parsed (a read's list or view; an action's JSON
+# Lines as an array, [] when it printed nothing), or its text as a string. A stream sends
+# {"jsonrpc":"2.0","method":"run.output","params":{"id":<the request's>,"out":"<line>"}} per line
+# of stdout and stderr (an action's JSON line as "data":<the object>), then the response, result
+# {"exit":0}. A run that exits N > 0 is the error code N, data {"exit":N,"command":[...]} (77 adds
+# "needs":"terminal"), its message the last stderr line. The other codes: JSON-RPC's (-32700 not
+# JSON, -32600 not a request, -32601 no such method, -32602 wrong params) and anfs's -32001
+# unauthorized, -32002 refused, -32003 busy, -32004 no such detached run.
 #
-# run[0] is anfs or one of ANFS_TOOLS, from $ANFS_BIN_DIR, never PATH; the rest is an argv,
-# never a shell. Refused: anfs rpc, any implode. Read (allowed under --grant read): a tool's
-# list|ls, show, status, path, validate, --version, version (in a group too: pmm image list;
-# through anfs: anfs package list), rules and match (anfs agents: they start nothing), and logs
-# without -f (anfs bus logs). anfs inbox's ls and show are reads; its answers (approve, refuse,
-# redispatch, dismiss) and request are writes, and what needs a terminal answers 77. Every run gets
-# --json but a stream of a read (its text, as a person reads it); a read also ANFS_LOG=off. The
-# command a 77 names is the request's, without the --json. Every run has stdin
-# /dev/null, ANFS_RPC=1 (no terminal: confirm and sudo exit 77) and ANFS_RPC_TIMEOUT seconds
-# (60; a stream has none).
+# A run's tool is anfs or one of ANFS_TOOLS, from $ANFS_BIN_DIR, never PATH; the rest is an argv,
+# never a shell. Its grant is its command's declaration (cli_cmd --read: a read; anything else a
+# write; --write-if <option>: a write with that option, logs --follow), asked of the tool
+# (<tool> __grant, methods.sh; anfs's own here): the read grant runs reads only. A tool that
+# answers no grant cannot be run, nor a command it does not have. Refused: anfs rpc, any
+# implode, plumbing (an undeclared cmd_: anfs __detached). Every run gets --json but a stream of a
+# read (its text, as a person reads it); a read also ANFS_LOG=off. The command a 77 names is the
+# request's, without the --json. Every run has stdin /dev/null, ANFS_RPC=1 (no terminal: confirm
+# and sudo exit 77) and ANFS_RPC_TIMEOUT seconds (60; a stream has none).
 #
-# A tool outside the toolkit (stack's chorus) is reachable when its own package declares it,
-# with its verbs explicit: meta: {rpc: {tool: chorus, read: [list, show], write: [state, set]}}.
-# Only the package of that name may, or the package that ships it (its tracker records the link
-# .local/bin/<tool>: stack/tailscale's tsm); a package cannot widen another tool, nor a toolkit tool; a
-# verb is argv[1] (or "group verb", argv[1] and [2]), with no option before it; anything else
-# from that tool is refused under either grant. The declarations are `ppm list --meta rpc`'s,
-# installed packages only, cached in $ANFS_STATE_HOME/rpc/tools and read again when ppm's
-# tracker ($XDG_STATE_HOME/ppm/installed) has changed since.
+# A tool outside the toolkit (stack's chorus) is reachable when the package that ships it says
+# so: meta: {rpc: true}. Its tools are the links its ppm tracker records, .local/bin/<tool> (one
+# package alone can own a link: stack/tailscale's tsm); never anfs or a toolkit tool. Which of its
+# commands, and under which grant, is its declarations', as for every tool. The declarations are
+# `ppm list --meta rpc`'s, installed packages only, cached in $ANFS_STATE_HOME/rpc/declared
+# (tool<TAB>package) and read again when ppm's tracker ($XDG_STATE_HOME/ppm/installed) has
+# changed since.
 
-RPC_GROUPS=" agents bus file image inbox iso lease link machine network repo skill snapshot src "
-RPC_READ=" list ls show status path validate --version version rules match "
+# The error codes: JSON-RPC's, then anfs's (-32001..-32004); a run's own are its exit status
+RPC_E_PARSE=-32700 RPC_E_REQUEST=-32600 RPC_E_METHOD=-32601 RPC_E_PARAMS=-32602
+RPC_E_UNAUTHORIZED=-32001 RPC_E_REFUSED=-32002 RPC_E_BUSY=-32003 RPC_E_NO_RUN=-32004
+# The request being answered: its id as JSON (null when it has none, or it could not be read)
+RPC_ID=null
 
 # A JSON string, into REPLY
 _rpc_str() {
@@ -1011,114 +1023,121 @@ _rpc_arr() {
   REPLY="[${out#,}]"
 }
 
-_rpc_error() { _rpc_str "$1"; printf '{"error":%s}\n' "$REPLY"; }
-
-# The command word of a tool's argv (options, anfs's tool names and a group skipped), in RPC_VERB
-_rpc_verb() {
-  local tool="$1" w w2 group=false
-  shift
-  RPC_VERB=""
-  for w in "$@"; do
-    [[ "$w" != --version ]] || { RPC_VERB=$w; return 0; }
-    [[ "$w" != -* ]] || continue
-    w2="${CLI_ALIAS_TO[$w]:-$w}"
-    if [[ "$tool" == anfs && -n "${ANFS_TOOL_OF[$w2]:-}" ]]; then
-      tool="${ANFS_TOOL_OF[$w2]}"
-      continue
-    fi
-    if ! $group && [[ "$RPC_GROUPS" == *" $w "* ]]; then group=true; continue; fi
-    RPC_VERB=$w
-    return 0
-  done
+# The answers: a result (JSON), an error (code, message, data as JSON), a stream's line (the
+# members after the id, as JSON)
+_rpc_result() { printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "$RPC_ID" "$1"; }
+_rpc_fail() {
+  _rpc_str "$2"
+  printf '{"jsonrpc":"2.0","id":%s,"error":{"code":%s,"message":%s%s}}\n' "$RPC_ID" "$1" "$REPLY" "${3:+,\"data\":$3}"
 }
+_rpc_output() { printf '{"jsonrpc":"2.0","method":"run.output","params":{"id":%s,%s}}\n' "$RPC_ID" "$1"; }
 
-# The declared tools (meta.rpc), into RPC_DECL_READ and RPC_DECL_WRITE: tool => " verb ... "
-# (a group's verb as group:verb). From the cache, made again when ppm's tracker is newer.
+# The declared tools (meta: {rpc: true}), into RPC_DECL: tool => its package. From the cache, made
+# again when ppm's tracker is newer.
 _rpc_declared() {
   [[ -z "${RPC_DECL_LOADED:-}" ]] || return 0
   RPC_DECL_LOADED=1
-  declare -gA RPC_DECL_READ=() RPC_DECL_WRITE=()
-  local cache="$ANFS_STATE_HOME/rpc/tools" tracker="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"
-  local tool rv wv line
+  declare -gA RPC_DECL=()
+  local cache="$ANFS_STATE_HOME/rpc/declared" tracker="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"
+  local tool pkg
   if [[ ! -f "$cache" ]] || { [[ -d "$tracker" ]] && [[ -n "$(find "$tracker" -newer "$cache" -print -quit 2>/dev/null)" ]]; }; then
     _rpc_declared_build "$cache" || return 0
   fi
-  # Split by hand: read would fold an empty field (no reads) and take the writes for reads
-  while IFS= read -r line; do
-    tool=${line%%$'\t'*} line=${line#*$'\t'}
-    rv=${line%%$'\t'*} wv=${line#*$'\t'}
+  while IFS=$'\t' read -r tool pkg; do
     [[ "$tool" =~ ^[a-z][a-z0-9-]*$ && " anfs $ANFS_TOOLS " != *" $tool "* ]] || continue
-    RPC_DECL_READ[$tool]=" $rv " RPC_DECL_WRITE[$tool]=" $wv "
+    RPC_DECL[$tool]=$pkg
   done < "$cache"
 }
 
-# Write the cache: one line per installed package that declares meta.rpc for its own name, or for
-# a tool it ships (its tracker, ppm's record of the links it made, has .local/bin/<tool>: only one
-# package can own that link), "tool<TAB>read verbs<TAB>write verbs" (space-separated; "group
-# verb" as group:verb)
+# Write the cache: one line per tool an installed package ships (its tracker, ppm's record of the
+# links it made, has .local/bin/<tool>: only one package can own that link) when the package
+# says meta: {rpc: true}, "tool<TAB>package". Which of its commands, and under which grant, is
+# the tool's own declaration (cli_cmd --read, <tool> __grant)
 _rpc_declared_build() {
-  local cache="$1" json rows pkg tool rv wv
+  local cache="$1" json pkg f tool
   local tracker="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed"
   [[ -x "$ANFS_BIN_DIR/ppm" ]] || return 1
   json=$(ANFS_LOG=off "$ANFS_BIN_DIR/ppm" list --meta rpc --json </dev/null 2>/dev/null) || return 1
   mkdir -p "${cache%/*}"
-  # | between the fields: read folds empty tab-separated ones (no reads would shift the writes)
-  rows=$(printf '%s' "$json" | yq -p json -o yaml -r '
-    .[] | select(.status == "installed" or .status == "outdated") | . as $p
-    | (.value | from_yaml) as $v | select(($v | tag) == "!!map" and ($v.tool | tag) == "!!str")
-    | [$p.package, $v.tool,
-       ([($v.read // [])[] | tostring | sub(" +"; ":")] | join(" ")),
-       ([($v.write // [])[] | tostring | sub(" +"; ":")] | join(" "))] | join("|")' 2>/dev/null) || return 1
-  while IFS='|' read -r pkg tool rv wv; do
-    [[ -n "$pkg" && "$tool" =~ ^[a-z][a-z0-9-]*$ ]] || continue
-    if [[ "$tool" != "${pkg##*/}" ]]; then
-      [[ "$pkg" == */* && -f "$tracker/$pkg.yml" ]] || continue
-      [[ -n "$(TOOL=".local/bin/$tool" yq '.files[] | select(. == strenv(TOOL))' "$tracker/$pkg.yml" 2>/dev/null)" ]] ||
-        continue
-    fi
-    printf '%s\t%s\t%s\n' "$tool" "$rv" "$wv"
-  done <<< "$rows" > "$cache.$$" || { rm -f "$cache.$$"; return 1; }
+  {
+    while IFS= read -r pkg; do
+      [[ "$pkg" == */* && "$pkg" != *..* && -f "$tracker/$pkg.yml" ]] || continue
+      while IFS= read -r f; do
+        tool=${f#.local/bin/}
+        [[ "$tool" =~ ^[a-z][a-z0-9-]*$ && " anfs $ANFS_TOOLS " != *" $tool "* ]] || continue
+        printf '%s\t%s\n' "$tool" "$pkg"
+      done < <(yq '.files[] | select(test("^\\.local/bin/[^/]+$"))' "$tracker/$pkg.yml" 2>/dev/null)
+    done < <(printf '%s' "$json" | yq -p json -o yaml -r '.[] | select(.status == "installed" or .status == "outdated")
+      | select((.value | from_yaml) == true) | .package' 2>/dev/null)
+  } > "$cache.$$" || { rm -f "$cache.$$"; return 1; }
   mv "$cache.$$" "$cache"
 }
 
-# Check RPC_ARGV as a run is checked: the tool, its verb, the grant. Usage: _rpc_check <yes>.
-# Sets RPC_BIN, RPC_ARGS (the argv after the tool, with -y when yes) and RPC_IS_READ; prints the
+# Whether <tool> may be run at all: anfs, a toolkit tool, or a declared one
+_rpc_known_tool() {
+  local tool="$1"
+  [[ "$tool" =~ ^[a-z][a-z0-9-]*$ ]] || return 1
+  [[ " anfs $ANFS_TOOLS " != *" $tool "* ]] || return 0
+  _rpc_declared
+  [[ -n "${RPC_DECL[$tool]+x}" ]]
+}
+
+# The grant of a run of <bin> <args...>, from the tool's declarations (<tool> __grant, methods.sh;
+# anfs's own in this process; anfs's names for the tools and its commands from packages asked of
+# theirs), into RPC_RUN_GRANT (read, write, unknown, plumbing; empty: the tool answered nothing)
+# and RPC_RUN_CMD (the command's name, as the tool that runs it has it)
+_rpc_grant_of() {
+  local tool="$1" bin="$2" a w="" i=0
+  shift 2
+  local -a args=("$@") h=()
+  if [[ "$tool" == anfs ]]; then
+    for a in "$@"; do
+      i=$(( i + 1 ))
+      [[ "$a" != -- ]] || break
+      [[ "$a" == -* ]] || { w="${CLI_ALIAS_TO[$a]:-$a}"; break; }
+    done
+    if [[ -n "$w" && -n "${ANFS_TOOL_OF[$w]:-}" ]]; then
+      bin="$ANFS_BIN_DIR/${ANFS_TOOL_OF[$w]}" args=("${args[@]:i}")
+    elif [[ -n "$w" && -n "${ANFS_FROM_PACKAGE[$w]:-}" ]]; then
+      bin="${ANFS_FROM_PACKAGE[$w]}" args=("${args[@]:i}")
+    else
+      declare -F cli_grant >/dev/null || source "$_CLI_LIB/methods.sh"
+      mapfile -d '' -t h < <(cli_grant ${args[@]+"${args[@]}"})
+      bin=""
+    fi
+  fi
+  [[ -z "$bin" ]] || { [[ -x "$bin" ]] && mapfile -d '' -t h < <(ANFS_LOG=off "$bin" __grant ${args[@]+"${args[@]}"} </dev/null 2>/dev/null); }
+  case "${h[0]:-}" in read|write|unknown|plumbing) RPC_RUN_GRANT=${h[0]} RPC_RUN_CMD=${h[1]:-} ;; *) RPC_RUN_GRANT="" RPC_RUN_CMD="" ;; esac
+}
+
+# Check RPC_ARGV as a run is checked: the tool, its command, the grant. Usage: _rpc_check <yes>.
+# The grant is the command's declaration's (RPC_MAPPED_GRANT when _rpc_map read it already).
+# Sets RPC_BIN, RPC_ARGS (the argv after the tool, with -y when yes) and RPC_IS_READ; answers the
 # refusal and fails when it is refused.
 _rpc_check() {
-  local yes="$1" tool="${RPC_ARGV[0]:-}" bin read=false i declared=false
+  local yes="$1" tool="${RPC_ARGV[0]:-}" bin read=false i grant cmd
   local -a args=("${RPC_ARGV[@]:1}")
-  if [[ "$tool" =~ ^[a-z][a-z0-9-]*$ && " anfs $ANFS_TOOLS " != *" $tool "* ]]; then
-    _rpc_declared
-    [[ -z "${RPC_DECL_READ[$tool]+x}" ]] || declared=true
-  fi
-  [[ "$tool" =~ ^[a-z]+$ && " anfs $ANFS_TOOLS " == *" $tool "* ]] || $declared ||
-    { _rpc_error "not a toolkit tool: $tool (anfs ${ANFS_TOOLS}, or a package's meta.rpc)"; return 1; }
+  _rpc_known_tool "$tool" ||
+    { _rpc_fail $RPC_E_METHOD "not a toolkit tool: $tool (anfs ${ANFS_TOOLS}, or one a package opens: meta: {rpc: true})"; return 1; }
   bin="$ANFS_BIN_DIR/$tool"
-  [[ -x "$bin" && ! -d "$bin" ]] || { _rpc_error "$tool is not installed"; return 1; }
-  if $declared; then
-    # Its declared verbs only, as argv[1] (or argv[1] argv[2] for a group's)
-    local v1="${args[0]:-}" v2="${args[1]:-}"
-    RPC_VERB=$v1
-    if [[ "$v1" == --version || "${RPC_DECL_READ[$tool]}" == *" $v1 "* ]]; then read=true
-    elif [[ "${RPC_DECL_WRITE[$tool]}" == *" $v1 "* ]]; then :
-    elif [[ -n "$v2" && "${RPC_DECL_READ[$tool]}" == *" $v1:$v2 "* ]]; then read=true RPC_VERB="$v1 $v2"
-    elif [[ -n "$v2" && "${RPC_DECL_WRITE[$tool]}" == *" $v1:$v2 "* ]]; then RPC_VERB="$v1 $v2"
-    else
-      _rpc_error "refused: $tool ${v1:-(no verb)} is not in its package's meta.rpc"
-      return 1
-    fi
+  [[ -x "$bin" && ! -d "$bin" ]] || { _rpc_fail $RPC_E_METHOD "$tool is not installed"; return 1; }
+  if [[ -n "${RPC_MAPPED_GRANT:-}" ]]; then
+    grant=$RPC_MAPPED_GRANT cmd=$RPC_MAPPED_CMD
+    RPC_MAPPED_GRANT="" RPC_MAPPED_CMD=""
   else
-    _rpc_verb "$tool" ${args[@]+"${args[@]}"}
-    [[ "$tool $RPC_VERB" != "anfs rpc" ]] || { _rpc_error "refused: anfs rpc"; return 1; }
-    # the detached runner's plumbing: only a detach request starts it
-    [[ "$tool $RPC_VERB" != "anfs __detached" ]] || { _rpc_error "refused: anfs __detached"; return 1; }
-    [[ -z "$RPC_VERB" || "$RPC_READ" != *" $RPC_VERB "* ]] || read=true
-    if [[ "$RPC_VERB" == logs && " ${args[*]} " != *" -f "* && " ${args[*]} " != *" --follow "* ]]; then read=true; fi
-    [[ -n "$RPC_VERB" ]] || read=true   # the tool's help
+    _rpc_grant_of "$tool" "$bin" ${args[@]+"${args[@]}"}
+    grant=$RPC_RUN_GRANT cmd=$RPC_RUN_CMD
   fi
-  [[ "$RPC_VERB" != implode ]] || { _rpc_error "refused: implode"; return 1; }
+  [[ "${cmd##* }" != implode ]] || { _rpc_fail $RPC_E_REFUSED "refused: implode"; return 1; }
+  case "$grant" in
+    "") _rpc_fail $RPC_E_METHOD "$tool serves no schema (no __grant): it cannot be run through the API"; return 1 ;;
+    unknown) _rpc_fail $RPC_E_METHOD "$tool has no command '$cmd'"; return 1 ;;
+    plumbing) _rpc_fail $RPC_E_REFUSED "refused: $tool $cmd"; return 1 ;;
+  esac
+  [[ "$tool $cmd" != "anfs rpc" ]] || { _rpc_fail $RPC_E_REFUSED "refused: anfs rpc"; return 1; }
+  [[ "$grant" != read ]] || read=true
   if ! $read && [[ "$RPC_GRANT" != write ]]; then
-    _rpc_error "refused: a write request (${RPC_VERB}) under --grant read"
+    _rpc_fail $RPC_E_REFUSED "refused: a write request (${cmd##* }) under --grant read"
     return 1
   fi
   if $yes; then
@@ -1127,6 +1146,14 @@ _rpc_check() {
   fi
   RPC_BIN=$bin RPC_IS_READ=$read
   RPC_ARGS=(${args[@]+"${args[@]}"})
+}
+
+# A run's failure: the error code is its exit status. Usage: _rpc_exit <rc> <command json> <message>
+_rpc_exit() {
+  local rc="$1" cmd="$2" msg="$3" needs=""
+  [[ $rc != 77 ]] || { needs=',"needs":"terminal"'; [[ -n "$msg" ]] || msg="needs a terminal"; }
+  [[ -n "$msg" ]] || msg="exit $rc"
+  _rpc_fail "$rc" "$msg" "{\"exit\":$rc$needs,\"command\":$cmd}"
 }
 
 # Run RPC_ARGV and answer. Usage: _rpc_run <stream> <yes>
@@ -1148,10 +1175,10 @@ _rpc_run() {
         # an action's object, as one line (stderr's text never starts with {)
         if ! $read && [[ "$line" == '{'*'}' ]] &&
           obj=$(printf '%s' "$line" | yq -p json -o json -I0 '.' 2>/dev/null) && [[ "$obj" == '{'* ]]; then
-          printf '{"data":%s}\n' "$obj"
+          _rpc_output "\"data\":$obj"
           continue
         fi
-        _rpc_str "$line"; printf '{"out":%s}\n' "$REPLY"
+        _rpc_str "$line"; _rpc_output "\"out\":$REPLY"
       done
     rc=${PIPESTATUS[0]}
     set -e
@@ -1174,21 +1201,17 @@ _rpc_run() {
   fi
 
   if [[ -f "$dir/timeout" ]]; then
-    printf '{"exit":124,"error":"timed out after %ss","command":%s}\n' "$RPC_TIMEOUT" "$cmd"
+    _rpc_fail 124 "timed out after ${RPC_TIMEOUT}s" "{\"exit\":124,\"command\":$cmd}"
     return 0
   fi
   if $stream; then
-    if [[ $rc == 77 ]]; then printf '{"exit":77,"needs":"terminal","command":%s}\n' "$cmd"
-    else printf '{"exit":%d}\n' "$rc"; fi
+    if [[ $rc == 0 ]]; then _rpc_result '{"exit":0}'; else _rpc_exit "$rc" "$cmd" ""; fi
     return 0
   fi
   local last=""
   [[ ! -s "$dir/err" ]] || last=$(grep -v '^[[:space:]]*$' "$dir/err" | tail -n 1) || true
-  _rpc_str "$last"
-  if [[ $rc == 77 ]]; then
-    printf '{"exit":77,"needs":"terminal","command":%s,"error":%s}\n' "$cmd" "$REPLY"
-  elif [[ $rc != 0 ]]; then
-    printf '{"exit":%d,"error":%s}\n' "$rc" "$REPLY"
+  if [[ $rc != 0 ]]; then
+    _rpc_exit "$rc" "$cmd" "$last"
   else
     local data first
     # the first character that is not white space, read without a pipe: `tr | head -c 1` kills tr
@@ -1198,31 +1221,120 @@ _rpc_run() {
     # a read that says what it did, validate) are an array of them, in order
     if $read && [[ "$first" == [\[\{] ]] && data=$(yq -p json -o json -I0 . "$dir/out" 2>/dev/null) &&
       [[ "$data" != *$'\n'* ]]; then
-      printf '{"exit":0,"data":%s}\n' "$data"
+      _rpc_result "$data"
     elif ! $read && [[ -z "$first" ]]; then
       # an action that printed nothing
-      printf '{"exit":0,"data":[]}\n'
+      _rpc_result '[]'
     elif [[ "$first" == '{' ]] && ! grep -qv '^[[:space:]]*\({.*}\)\{0,1\}[[:space:]]*$' "$dir/out" &&
       data=$(yq ea -p json -o json -I0 '[.]' "$dir/out" 2>/dev/null); then
-      printf '{"exit":0,"data":%s}\n' "$data"
+      _rpc_result "$data"
     else
       local out
       out=$(cat "$dir/out"; echo x); out=${out%x}; out=${out%$'\n'}
       _rpc_str "$out"
-      printf '{"exit":0,"out":%s}\n' "$REPLY"
+      _rpc_result "$REPLY"
     fi
   fi
 }
 
-# --- detached runs: {"detach":[[...],...],"name":"..."} ------------------------------------------
+# --- a method's argv: <tool>.<command words> ----------------------------------------------------
+
+# The argv of <method> with <params> (a JSON object, stream taken out), into RPC_ARGV, from the
+# tool's declarations (methods.sh: anfs's own in this process, the others' by <tool> __argv);
+# answers the error and fails when there is none. Usage: _rpc_map <method> <params json>
+_rpc_map() {
+  local method="$1" params="$2" tool rest w1 bin
+  local -a words prefix out
+  tool=${method%%.*} rest=${method#*.}
+  if [[ "$method" != *.?* || ! "$tool" =~ ^[a-z][a-z0-9-]*$ || "$rest" == *..* || "$rest" == .* || "$rest" == *. ]]; then
+    _rpc_fail $RPC_E_METHOD "no method $method (rpc.discover lists them)"; return 1
+  fi
+  w1=${rest%%.*}
+  if [[ "$tool" == anfs && -n "${CLI_KIND[$w1]:-}" && -z "${ANFS_FROM_PACKAGE[$w1]:-}" ]]; then
+    if [[ -n "${ANFS_TOOL_OF[$w1]:-}" ]]; then
+      _rpc_fail $RPC_E_METHOD "no method $method: anfs $w1 is ${ANFS_TOOL_OF[$w1]}'s (${ANFS_TOOL_OF[$w1]}.<command>)"; return 1
+    fi
+    declare -F cli_schema_argv >/dev/null || source "$_CLI_LIB/methods.sh"
+    prefix=(anfs)
+    # shellcheck disable=SC2086 # the command's words
+    mapfile -d '' -t out < <(cli_schema_argv ${rest//./ } <<< "$params")
+  else
+    if [[ "$tool" == anfs ]]; then
+      bin="$ANFS_BIN_DIR/anfs-$w1" prefix=(anfs "$w1") rest=${rest#"$w1"} rest=${rest#.}
+      [[ "$w1" =~ ^[a-z][a-z0-9-]*$ && -x "$bin" && -n "$rest" ]] ||
+        { _rpc_fail $RPC_E_METHOD "no method $method (rpc.discover lists them)"; return 1; }
+    else
+      _rpc_known_tool "$tool" ||
+        { _rpc_fail $RPC_E_METHOD "no method $method: not a toolkit tool: $tool (anfs ${ANFS_TOOLS}, or one a package opens: meta: {rpc: true})"; return 1; }
+      bin="$ANFS_BIN_DIR/$tool" prefix=("$tool")
+      [[ -x "$bin" && ! -d "$bin" ]] || { _rpc_fail $RPC_E_METHOD "no method $method: $tool is not installed"; return 1; }
+    fi
+    IFS=. read -ra words <<< "$rest"
+    mapfile -d '' -t out < <(ANFS_LOG=off "$bin" __argv "${words[@]}" <<< "$params" 2>/dev/null)
+  fi
+  case "${out[0]:-}" in
+    ok)
+      RPC_ARGV=("${prefix[@]}" "${out[@]:2}")
+      # the grant as the declaration says it, for these params; its command, the method's
+      RPC_MAPPED_GRANT=${out[1]} RPC_MAPPED_CMD=${rest//./ }
+      ;;
+    invalid) _rpc_fail $RPC_E_PARAMS "${out[1]:-invalid params}"; return 1 ;;
+    unknown) _rpc_fail $RPC_E_METHOD "no method $method: ${out[1]:-}"; return 1 ;;
+    *) _rpc_fail $RPC_E_METHOD "no method $method: ${prefix[*]} serves no schema: it cannot be run through the API"; return 1 ;;
+  esac
+}
+
+# A method of a tool. Usage: _rpc_call <method> <params json>
+_rpc_call() {
+  local method="$1" params="$2"
+  local -a h
+  # stream is the API's, not the command's
+  mapfile -d '' -t h < <(printf '%s' "$params" | yq -p json -o yaml -0 '((.stream // false) | tag), (.stream // false), (del(.stream) | @json)' 2>/dev/null)
+  [[ "${h[0]:-}" == '!!bool' ]] || { _rpc_fail $RPC_E_PARAMS "stream is a boolean"; return 0; }
+  _rpc_map "$method" "${h[2]:-}" || return 0
+  _rpc_run "${h[1]}" false
+}
+
+# The booleans stream and yes of a built-in's params, into RPC_STREAM, RPC_YES; fails with the
+# error answered. Usage: _rpc_flags <params json> <allowed keys>
+_rpc_flags() {
+  local -a h
+  # the keys first: yq's // adds the key it reads to what comes after
+  mapfile -d '' -t h < <(printf '%s' "$1" | yq -p json -o yaml -0 '(keys | join(" ")), ((.stream // false) | tag), (.stream // false), ((.yes // false) | tag), (.yes // false)' 2>/dev/null)
+  local k
+  for k in ${h[0]:-}; do
+    [[ " $2 " == *" $k "* ]] || { _rpc_fail $RPC_E_PARAMS "unknown param '$k' (${2// /, })"; return 1; }
+  done
+  [[ "${h[1]:-}" == '!!bool' && "${h[3]:-}" == '!!bool' ]] || { _rpc_fail $RPC_E_PARAMS "stream and yes are booleans"; return 1; }
+  RPC_STREAM=${h[2]} RPC_YES=${h[4]}
+}
+
+# anfs.run {argv: [...], stream, yes}: an argv, checked as every run is
+_rpc_m_run() {
+  local params="$1" n i
+  local -a h
+  _rpc_flags "$params" "argv stream yes" || return 0
+  mapfile -d '' -t h < <(printf '%s' "$params" | yq -p json -o yaml -0 '(.argv | tag), ((.argv | select(tag == "!!seq") | length) // 0 | tostring), ([.argv[]? | tag] | .[]), ([.argv[]? | tostring] | .[])' 2>/dev/null)
+  n=${h[1]:-0}
+  [[ "${h[0]:-}" == '!!seq' ]] && (( n > 0 )) || { _rpc_fail $RPC_E_PARAMS "argv is a non-empty array of strings"; return 0; }
+  RPC_ARGV=()
+  for (( i = 0; i < n; i++ )); do
+    [[ "${h[2 + i]}" == '!!str' ]] || { _rpc_fail $RPC_E_PARAMS "argv is a non-empty array of strings"; return 0; }
+    RPC_ARGV+=("${h[2 + n + i]}")
+  done
+  _rpc_run "$RPC_STREAM" "$RPC_YES"
+}
+
+# --- detached runs: anfs.detach {runs: [...], name, yes} ----------------------------------------
 #
 # Commands that must outlive the request that starts them (anfs-zpilh: the ui's Restart, whose
-# `pcm down ui` stops the container that asked): each checked as a run is, and a detach is a write
-# whatever its commands. They run in order, the next only when the one before exited 0, in a
-# process of their own (`anfs __detached`): on Linux a transient unit (systemd-run --user, out of
-# the connection's unit, which systemd stops with everything in it); else, and on macOS, a process
-# group of its own (launchd ends the connection's group). The answer comes at once:
-# {"exit":0,"detached":"<name>"}. {"detached":"<name>"} asks how it went: {"detached":..,
+# `pcm down ui` stops the container that asked): each an argv (as anfs.run's) or a method
+# ({"method":"pcm.down","params":{...}}), checked as a run is, and a detach is a write whatever
+# its commands. They run in order, the next only when the one before exited 0, in a process of
+# their own (`anfs __detached`): on Linux a transient unit (systemd-run --user, out of the
+# connection's unit, which systemd stops with everything in it); else, and on macOS, a process
+# group of its own (launchd ends the connection's group). The result comes at once:
+# {"detached":"<name>"}. anfs.detached {name} asks how it went: {"detached":..,
 # "status":"running"}, or "ok" or "failed" with "exit", "ended" (epoch seconds), and for a failure
 # "command" and "error" (the last line of its stderr). Kept in $ANFS_STATE_HOME/rpc/detached/<name>,
 # until the next detach of that name; one of a name at a time.
@@ -1241,34 +1353,48 @@ _rpc_detached_running() {
   fi
 }
 
-# Usage: _rpc_detach <request line> <yes>
+# Usage: _rpc_detach <params json>
 _rpc_detach() {
-  local line="$1" yes="$2" name n i k dir
-  local -a h cmds=()
-  # its tag and length, then the runs that are not arrays, the empty ones, the non-strings in them,
-  # the name's tag (one value each: yq's and/or misread a length inside them)
-  if [[ "$(printf '%s' "$line" | yq -p json -o tsv '[(.detach | tag), (.detach | length),
-      ([.detach[] | select(tag != "!!seq")] | length),
-      ([.detach[] | select(tag == "!!seq") | select((. | length) == 0)] | length),
-      ([.detach[] | select(tag == "!!seq") | .[] | select(tag != "!!str")] | length),
-      ((.name // "") | tag)]' 2>/dev/null)" != $'!!seq\t'[1-9]*$'\t0\t0\t0\t!!str' ]]; then
-    _rpc_error "detach is a non-empty array of runs, each a non-empty array of strings"; return 0
+  local params="$1" name n i k dir
+  local -a h
+  local shape="runs is a non-empty array of runs, each a non-empty array of strings or a {method, params}"
+  _rpc_flags "$params" "runs name yes" || return 0
+  # its tag and length, then the runs that are neither arrays nor objects, the empty arrays, the
+  # non-strings in them, the objects whose method is no string, the name's tag (one value each:
+  # yq's and/or misread a length inside them)
+  if [[ "$(printf '%s' "$params" | yq -p json -o tsv '[(.runs | tag), (.runs | length),
+      ([.runs[] | select(tag != "!!seq" and tag != "!!map")] | length),
+      ([.runs[] | select(tag == "!!seq") | select((. | length) == 0)] | length),
+      ([.runs[] | select(tag == "!!seq") | .[] | select(tag != "!!str")] | length),
+      ([.runs[] | select(tag == "!!map") | select((.method | tag) != "!!str")] | length),
+      ((.name // "") | tag)]' 2>/dev/null)" != $'!!seq\t'[1-9]*$'\t0\t0\t0\t0\t!!str' ]]; then
+    _rpc_fail $RPC_E_PARAMS "$shape"; return 0
   fi
-  name=$(printf '%s' "$line" | yq -p json -r '.name // ""')
+  name=$(printf '%s' "$params" | yq -p json -r '.name // ""')
   [[ -n "$name" ]] || name="run-$(date +%s)-$$"
-  [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { _rpc_error "name is lowercase letters, digits and -"; return 0; }
-  [[ "$RPC_GRANT" == write ]] || { _rpc_error "refused: a write request (detach) under --grant read"; return 0; }
+  [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { _rpc_fail $RPC_E_PARAMS "name is lowercase letters, digits and -"; return 0; }
+  [[ "$RPC_GRANT" == write ]] || { _rpc_fail $RPC_E_REFUSED "refused: a write request (detach) under --grant read"; return 0; }
   # Every command checked before any starts; each kept as its argv, NUL-separated
-  printf '%s' "$line" | yq -p json -o json -I0 '.detach[]' > "$RPC_TMP/detach" 2>/dev/null
+  printf '%s' "$params" | yq -p json -o json -I0 '.runs[]' > "$RPC_TMP/detach" 2>/dev/null
   n=0
   while IFS= read -r k; do
-    mapfile -d '' -t RPC_ARGV < <(printf '%s' "$k" | yq -p json -0 '.[]')
-    _rpc_check "$yes" || return 0
+    if [[ "$k" == '['* ]]; then
+      mapfile -d '' -t RPC_ARGV < <(printf '%s' "$k" | yq -p json -0 '.[]')
+    else
+      mapfile -d '' -t h < <(printf '%s' "$k" | yq -p json -o yaml -0 '.method, ((.params // {}) | @json), ((keys - ["method", "params"]) | length | tostring)' 2>/dev/null)
+      [[ "${h[2]:-}" == 0 ]] || { _rpc_fail $RPC_E_PARAMS "$shape"; return 0; }
+      case "${h[0]}" in
+        rpc.*|anfs.run|anfs.version|anfs.detach|anfs.detached)
+          _rpc_fail $RPC_E_PARAMS "a detached run is a tool's method, not ${h[0]}"; return 0 ;;
+      esac
+      _rpc_map "${h[0]}" "${h[1]}" </dev/null || return 0
+    fi
+    _rpc_check "$RPC_YES" || return 0
     n=$(( n + 1 ))
     printf '%s\0' "${RPC_ARGV[0]}" ${RPC_ARGS[@]+"${RPC_ARGS[@]}"} > "$RPC_TMP/detach.$n"
   done < "$RPC_TMP/detach"
   dir="$RPC_DETACHED_HOME/$name"
-  if _rpc_detached_running "$dir"; then _rpc_error "$name is running already"; return 0; fi
+  if _rpc_detached_running "$dir"; then _rpc_fail $RPC_E_BUSY "$name is running already"; return 0; fi
   rm -rf "$dir"; mkdir -p "$dir"
   for (( i = 1; i <= n; i++ )); do mv "$RPC_TMP/detach.$i" "$dir/cmd.$i"; done
   date +%s > "$dir/started"
@@ -1276,7 +1402,7 @@ _rpc_detach() {
     systemd-run --user --collect --quiet --unit "anfs-detached-$name-$(date +%s)" \
       -E PATH -E HOME ${XDG_STATE_HOME:+-E XDG_STATE_HOME} ${ANFS_STATE_HOME:+-E ANFS_STATE_HOME} \
       "$ANFS_BIN_DIR/anfs" __detached "$dir" >/dev/null 2>&1 ||
-      { rm -rf "$dir"; _rpc_error "could not start $name (systemd-run)"; return 0; }
+      { rm -rf "$dir"; _rpc_fail $RPC_E_BUSY "could not start $name (systemd-run)"; return 0; }
   else
     set -m
     nohup "$ANFS_BIN_DIR/anfs" __detached "$dir" </dev/null >/dev/null 2>&1 &
@@ -1284,22 +1410,26 @@ _rpc_detach() {
     disown 2>/dev/null || true
   fi
   _rpc_str "$name"
-  printf '{"exit":0,"detached":%s}\n' "$REPLY"
+  _rpc_result "{\"detached\":$REPLY}"
 }
 
-# Usage: _rpc_detached_status <name>
+# Usage: _rpc_detached_status <params json>
 _rpc_detached_status() {
-  local name="$1" dir
-  [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { _rpc_error "name is lowercase letters, digits and -"; return 0; }
+  local params="$1" name dir
+  local -a h
+  mapfile -d '' -t h < <(printf '%s' "$params" | yq -p json -o yaml -0 '(.name | tag), (.name // ""), ((keys - ["name"]) | length | tostring)' 2>/dev/null)
+  [[ "${h[0]:-}" == '!!str' && "${h[2]:-}" == 0 ]] || { _rpc_fail $RPC_E_PARAMS "params is {\"name\": a detached run's name}"; return 0; }
+  name=${h[1]}
+  [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { _rpc_fail $RPC_E_PARAMS "name is lowercase letters, digits and -"; return 0; }
   dir="$RPC_DETACHED_HOME/$name"
-  [[ -d "$dir" ]] || { _rpc_error "no detached run $name"; return 0; }
+  [[ -d "$dir" ]] || { _rpc_fail $RPC_E_NO_RUN "no detached run $name"; return 0; }
   _rpc_str "$name"
   if [[ -f "$dir/result.json" ]]; then
-    printf '{"detached":%s,%s\n' "$REPLY" "$(cat "$dir/result.json")"
+    _rpc_result "{\"detached\":$REPLY,$(cat "$dir/result.json")"
   elif _rpc_detached_running "$dir"; then
-    printf '{"detached":%s,"status":"running"}\n' "$REPLY"
+    _rpc_result "{\"detached\":$REPLY,\"status\":\"running\"}"
   else
-    printf '{"detached":%s,"status":"failed","error":"it ended without a result"}\n' "$REPLY"
+    _rpc_result "{\"detached\":$REPLY,\"status\":\"failed\",\"error\":\"it ended without a result\"}"
   fi
 }
 
@@ -1336,7 +1466,8 @@ cmd___detached() {
   rm -f "$dir/err"
 }
 
-_rpc_version() {
+# The versions, into REPLY: anfs's, the release's and each installed tool's
+_rpc_versions() {
   local t v out="" release=null line
   [[ -n "$CLI_VERSION" ]] || cli_package_version
   for t in $ANFS_TOOLS; do
@@ -1363,7 +1494,74 @@ _rpc_version() {
     done < "$rel"
   fi
   _rpc_str "${CLI_VERSION:-unknown}"
-  printf '{"anfs":%s,"release":%s,"tools":{%s}}\n' "$REPLY" "$release" "${out#,}"
+  REPLY="{\"anfs\":$REPLY,\"release\":$release,\"tools\":{${out#,}}}"
+}
+
+# --- rpc.discover: the OpenRPC document ---------------------------------------------------------
+#
+# This API's own methods, then every tool's (<tool> __schema, methods.sh): anfs's (in this
+# process) and its commands from packages' (anfs-<name>: anfs.<name>.*), each installed toolkit tool's,
+# and each declared tool's (meta: {rpc: true}). Each method says the grant it needs,
+# "x-anfs-grant": read or write, its declaration's ("x-anfs-write-if": the param that makes it a
+# write); what is refused (anfs rpc, implode, anfs's names for the tools: ppm.* is the method)
+# is left out, and every tool's method takes stream. A tool that serves no schema has none, and
+# is not reached at all.
+
+RPC_STREAM_PARAM='{"name":"stream","description":"The API'"'"'s, not the command'"'"'s: each line as a run.output notification, then the response","required":false,"schema":{"type":"boolean"}}'
+
+# The built-in methods, as JSON (an array's members)
+_rpc_builtins() {
+  local argv='{"type":"array","items":{"type":"string"},"minItems":1}'
+  local run="{\"anyOf\":[$argv,{\"type\":\"object\",\"properties\":{\"method\":{\"type\":\"string\"},\"params\":{\"type\":\"object\"}},\"required\":[\"method\"]}]}"
+  local yes='{"name":"yes","description":"Do not ask: -y on every run","required":false,"schema":{"type":"boolean"}}'
+  REPLY='{"name":"rpc.discover","summary":"This document: the API'"'"'s methods and every tool'"'"'s","paramStructure":"by-name","params":[],"result":{"name":"openrpc","schema":{"type":"object"}},"x-anfs-grant":"read"}'
+  REPLY+=',{"name":"anfs.version","summary":"anfs'"'"'s version, the release'"'"'s and each installed tool'"'"'s","paramStructure":"by-name","params":[],"result":{"name":"versions","schema":{"type":"object","properties":{"anfs":{"type":"string"},"release":{"type":["string","null"]},"tools":{"type":"object","additionalProperties":{"type":"string"}}}}},"x-anfs-grant":"read"}'
+  REPLY+=",{\"name\":\"anfs.run\",\"summary\":\"Run an argv in place of a method (temporary): checked as a method is\",\"paramStructure\":\"by-name\",\"params\":[{\"name\":\"argv\",\"description\":\"The tool, then its words\",\"required\":true,\"schema\":$argv},$RPC_STREAM_PARAM,$yes],\"result\":{\"name\":\"result\",\"schema\":{}},\"x-anfs-grant\":\"its command's\"}"
+  REPLY+=",{\"name\":\"anfs.detach\",\"summary\":\"Start runs that outlive the request, in order, each only when the one before exited 0\",\"paramStructure\":\"by-name\",\"params\":[{\"name\":\"runs\",\"description\":\"Each an argv or a {method, params}\",\"required\":true,\"schema\":{\"type\":\"array\",\"items\":$run,\"minItems\":1}},{\"name\":\"name\",\"description\":\"Lowercase letters, digits and -: anfs.detached asks by it\",\"required\":false,\"schema\":{\"type\":\"string\",\"pattern\":\"^[a-z0-9][a-z0-9-]{0,62}$\"}},$yes],\"result\":{\"name\":\"detached\",\"schema\":{\"type\":\"object\",\"properties\":{\"detached\":{\"type\":\"string\"}}}},\"x-anfs-grant\":\"write\"}"
+  REPLY+=',{"name":"anfs.detached","summary":"How a detached run went: running, ok or failed","paramStructure":"by-name","params":[{"name":"name","required":true,"schema":{"type":"string"}}],"result":{"name":"status","schema":{"type":"object","properties":{"detached":{"type":"string"},"status":{"enum":["running","ok","failed"]},"exit":{"type":"integer"},"ended":{"type":"integer"},"command":{"type":"array","items":{"type":"string"}},"error":{"type":"string"}}}},"x-anfs-grant":"read"}'
+}
+
+# One tool's schema (JSON on stdin) as discover's methods (an array's members), into REPLY: each
+# with the API's stream; what is refused left out. Usage: _rpc_discover_tool <tool>
+_rpc_discover_tool() {
+  local tool="$1" skip=""
+  [[ "$tool" != anfs ]] || skip="rpc ${!ANFS_TOOL_OF[*]} ${!ANFS_FROM_PACKAGE[*]}"
+  REPLY=$(SKIP=" $skip " STREAM="$RPC_STREAM_PARAM" \
+    yq -p json -o json -I0 '[.methods[] | (.["x-anfs-command"] | split(" ")) as $w
+      | select(($w | .[-1]) != "implode")
+      | select((strenv(SKIP) | test(" " + ($w | .[0]) + " ")) | not)
+      | .params += [strenv(STREAM) | from_json]] | .[]' 2>/dev/null | paste -sd, -) || REPLY=""
+}
+
+_rpc_discover() {
+  local methods t json f name version
+  _rpc_builtins; methods=$REPLY
+  declare -F cli_schema >/dev/null || source "$_CLI_LIB/methods.sh"
+  _rpc_discover_tool anfs < <(cli_schema)
+  [[ -z "$REPLY" ]] || methods+=",$REPLY"
+  for name in $(printf '%s\n' "${!ANFS_FROM_PACKAGE[@]}" | sort); do
+    f=${ANFS_FROM_PACKAGE[$name]}
+    json=$(ANFS_LOG=off "$f" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || continue
+    _rpc_discover_tool anfs <<< "$json"
+    [[ -z "$REPLY" ]] || methods+=",$REPLY"
+  done
+  for t in $ANFS_TOOLS; do
+    [[ -x "$ANFS_BIN_DIR/$t" ]] || continue
+    json=$(ANFS_LOG=off "$ANFS_BIN_DIR/$t" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || continue
+    _rpc_discover_tool "$t" <<< "$json"
+    [[ -z "$REPLY" ]] || methods+=",$REPLY"
+  done
+  _rpc_declared
+  for t in $(printf '%s\n' "${!RPC_DECL[@]}" | sort); do
+    [[ -x "$ANFS_BIN_DIR/$t" ]] || continue
+    json=$(ANFS_LOG=off "$ANFS_BIN_DIR/$t" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || continue
+    _rpc_discover_tool "$t" <<< "$json"
+    [[ -z "$REPLY" ]] || methods+=",$REPLY"
+  done
+  _rpc_versions
+  version=$(printf '%s' "$REPLY" | yq -p json -r '.release // .anfs')
+  _rpc_str "$version"; version=$REPLY
+  _rpc_result "{\"openrpc\":\"1.3.2\",\"info\":{\"title\":\"anfs: the toolkit API\",\"version\":$version,\"description\":\"anfs rpc: JSON-RPC 2.0, a request per line (core AGENTS.md, The toolkit API). x-anfs-grant: the grant a method needs.\"},\"methods\":[$methods],\"components\":{\"errors\":{\"Failed\":{\"code\":1,\"message\":\"a run exited N > 0: the code is N (1-255), data {exit, command}\"},\"UsedWrongly\":{\"code\":64,\"message\":\"used wrongly\"},\"Missing\":{\"code\":69,\"message\":\"something it needs is missing\"},\"NeedsTerminal\":{\"code\":77,\"message\":\"needs a person at a terminal: data {exit, needs: terminal, command}\"},\"TimedOut\":{\"code\":124,\"message\":\"timed out (ANFS_RPC_TIMEOUT)\"},\"Unauthorized\":{\"code\":-32001,\"message\":\"unauthorized: the first line is {token}\"},\"Refused\":{\"code\":-32002,\"message\":\"refused: a write under the read grant, implode, anfs rpc, plumbing\"},\"Busy\":{\"code\":-32003,\"message\":\"a detached run of that name is running\"},\"NoDetachedRun\":{\"code\":-32004,\"message\":\"no detached run of that name\"}}}}"
 }
 
 # The token of a {"token":"..."} line (a map whose only key is token, a string); fails otherwise
@@ -1376,31 +1574,53 @@ _rpc_token() {
 
 # One request line
 _rpc_request() {
-  local f="$RPC_TMP/req" n i
+  local f="$RPC_TMP/req"
   local -a h
-  if ! printf '%s' "$1" | yq -p json -o yaml -0 'tag, ((.run | tag) // ""), (.stream // false), (.yes // false), (.version // false), ((.detach | tag) // ""), ((.detached | tag) // ""), (.detached // ""), (.run[]? | (tag, .))' > "$f" 2>/dev/null; then
-    _rpc_error "not a JSON request"; return 0
+  RPC_ID=null
+  # its tag; jsonrpc's tag and value; whether it has an id, its tag and its JSON; method's tag and
+  # value; params' tag and JSON; whether it is the old form ({"run":[...]}, gone)
+  if ! printf '%s' "$1" | yq -p json -o yaml -0 'tag, (.jsonrpc | tag), ((.jsonrpc // "") | tostring), (has("id") | tostring), (.id | tag), (.id | @json), (.method | tag), ((.method // "") | tostring), (.params | tag), ((.params // {}) | @json), ((has("run") or has("version") or has("detach") or has("detached")) | tostring)' > "$f" 2>/dev/null; then
+    # JSON, but no object (has() fails on anything else): an array is a batch
+    case "$(printf '%s' "$1" | yq -p json -o yaml 'tag' 2>/dev/null)" in
+      '') _rpc_fail $RPC_E_PARSE "not JSON" ;;
+      '!!seq') _rpc_fail $RPC_E_REQUEST "a batch is not served: one request per line" ;;
+      *) _rpc_fail $RPC_E_REQUEST "a request is a JSON object" ;;
+    esac
+    return 0
   fi
   mapfile -d '' -t h < "$f"
-  [[ "${h[0]:-}" == '!!map' ]] || { _rpc_error "a request is a JSON object"; return 0; }
-  if [[ "${h[1]}" == '!!seq' ]]; then
-    n=$(( (${#h[@]} - 8) / 2 ))
-    (( n > 0 )) || { _rpc_error "run is a non-empty array of strings"; return 0; }
-    RPC_ARGV=()
-    for (( i = 0; i < n; i++ )); do
-      [[ "${h[8 + i]}" == '!!str' ]] || { _rpc_error "run is a non-empty array of strings"; return 0; }
-      RPC_ARGV+=("${h[8 + n + i]}")
-    done
-    _rpc_run "$([[ ${h[2]} == true ]] && echo true || echo false)" "$([[ ${h[3]} == true ]] && echo true || echo false)"
-  elif [[ -n "${h[1]}" && "${h[1]}" != '!!null' ]]; then
-    _rpc_error "run is a non-empty array of strings"
-  elif [[ -n "${h[5]}" && "${h[5]}" != '!!null' ]]; then
-    _rpc_detach "$1" "$([[ ${h[3]} == true ]] && echo true || echo false)"
-  elif [[ "${h[6]}" == '!!str' ]]; then _rpc_detached_status "${h[7]}"
-  elif [[ -n "${h[6]}" && "${h[6]}" != '!!null' ]]; then _rpc_error "detached is a run's name"
-  elif [[ "${h[4]}" == true ]]; then _rpc_version
-  else _rpc_error "unknown request (run, detach, detached or version)"
+  [[ "${h[0]:-}" == '!!map' ]] || { _rpc_fail $RPC_E_REQUEST "a request is a JSON object"; return 0; }
+  if [[ "${h[3]}" == true ]]; then
+    case "${h[4]}" in '!!str'|'!!int'|'!!float'|'!!null') RPC_ID=${h[5]} ;;
+      *) _rpc_fail $RPC_E_REQUEST "id is a string or a number"; return 0 ;;
+    esac
   fi
+  if [[ "${h[1]}" != '!!str' || "${h[2]}" != 2.0 ]]; then
+    if [[ "${h[10]}" == true ]]; then
+      _rpc_fail $RPC_E_REQUEST 'the {"run":[...]} form is gone: send JSON-RPC 2.0, {"jsonrpc":"2.0","id":1,"method":"anfs.run","params":{"argv":[...]}}, or the tool'"'"'s method (rpc.discover)'
+    else
+      _rpc_fail $RPC_E_REQUEST 'not JSON-RPC 2.0: {"jsonrpc":"2.0","id":1,"method":"...","params":{...}}'
+    fi
+    return 0
+  fi
+  [[ "${h[6]}" == '!!str' && -n "${h[7]}" ]] || { _rpc_fail $RPC_E_REQUEST "method is a string"; return 0; }
+  case "${h[8]}" in
+    '!!map'|'!!null') ;;
+    '!!seq') _rpc_fail $RPC_E_PARAMS "params are by name: an object"; return 0 ;;
+    *) _rpc_fail $RPC_E_REQUEST "params is an object"; return 0 ;;
+  esac
+  # A notification (no id): nobody waits for an answer, so nothing is run
+  [[ "${h[3]}" == true ]] || return 0
+  local method="${h[7]}" params="${h[9]}"
+  case "$method" in
+    rpc.discover) _rpc_discover ;;
+    anfs.version) _rpc_versions; _rpc_result "$REPLY" ;;
+    anfs.run) _rpc_m_run "$params" ;;
+    anfs.detach) _rpc_detach "$params" ;;
+    anfs.detached) _rpc_detached_status "$params" ;;
+    rpc.*) _rpc_fail $RPC_E_METHOD "no method $method (rpc.discover lists them)" ;;
+    *) _rpc_call "$method" "$params" ;;
+  esac
 }
 
 cmd_rpc() {
@@ -1420,7 +1640,8 @@ cmd_rpc() {
       token=$(_rpc_token "$line") || token=""
       if ${CLI_OPT[token]:-false}; then
         if [[ -z "$token" ]] || ! RPC_GRANT=$(anfs_rpc_token_grant "$token" 2>/dev/null); then
-          _rpc_error "unauthorized: the first line is {\"token\":\"...\"}"
+          RPC_ID=null
+          _rpc_fail $RPC_E_UNAUTHORIZED "unauthorized: the first line is {\"token\":\"...\"}"
           rm -rf "$RPC_TMP"
           return 1
         fi

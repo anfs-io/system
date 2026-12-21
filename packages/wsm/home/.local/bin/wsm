@@ -100,7 +100,7 @@ CLI_EX_USAGE=64
 # HH:MM and RENEWED how long ago; claimed and renewed are the times as written
 WSM_LEASE_TABLE="SPACE:space ROLE:role HOLDER:holder STATUS:status SINCE:since RENEWED:renewed_ago :id :kind :session :pid :claim :claimed :renewed :ttl :work_ttl :listener"
 cli_cmd list "The spaces the sources define, and the state of each installed one" --alias ls --arg "[spec]" \
-  --table "SPACE:space STATUS:status DIR:dir NOTE:note :missing :wrong :in_the_way :leftover :id :coordinator :file"
+  --table "SPACE:space STATUS:status DIR:dir NOTE:note :missing :wrong :in_the_way :leftover :id :coordinator :file" --read
 cli_cmd show "One space: its state, its space.yml, its skills and repositories
 
 One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
@@ -108,7 +108,7 @@ its files and links, then each skill and repository it declares (as skill ls
 and repo ls list them, a repository by its name), the coordinator policy wsm
 install recorded beside what space.yml asks now, and its space.yml as
 written. Its stores and its guard are not wsm's (stores:, guard:)" --arg "space" \
-  --detail "space:Name status dir:Directory note id coordinator files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir,name]:Repositories recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml"
+  --detail "space:Name status dir:Directory note id coordinator files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name] repos[repository,status,url,ahead,path,dir,name]:Repositories recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --read
 cli_cmd install "Link spaces and clone their repositories
 
 Link spaces into \$WSM_SPACES_HOME/<id> and clone their repositories,
@@ -127,14 +127,14 @@ cli_cmd add "Move files from the spaces tree into the source and link them back"
 cli_cmd cd "Change to an installed space (requires the wsm shell function)" \
   --opt "-s --source: Its directory in the source" --arg "[query]"
 cli_cmd path "Print that path; no QUERY means the installed space containing ." \
-  --opt "-s --source: Its directory in the source" --arg "[query]"
+  --opt "-s --source: Its directory in the source" --arg "[query]" --read
 cli_cmd implode "Unlink every installed space and delete wsm's state" --opt "-y --yes: Do not ask before imploding"
 cli_group repo "The repositories the spaces' space.yml files declare"
 cli_cmd "repo list" "Each repository under SPEC, and its git state
 
 Its URL is --json only (or --columns=repository,url)." --alias ls --arg "[spec]" --example "wsm repo ls lgat/" \
   --example "wsm repo ls --status=dirty,unpushed" \
-  --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir :role :name"
+  --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir :role :name" --read
 cli_cmd "repo install" "Clone the repositories installed spaces declare
 
 Clone what the installed spaces under SPEC declare and is missing, or
@@ -183,25 +183,25 @@ ancestor it came from, or default (register: the top's docs). --json adds
 dir (its clone here) and parent (the space's parent; null at the top), by
 which a reader walks the tree up" --alias ls --arg "[spec]" \
   --example "wsm role ls anfs-dev" --example "wsm role ls --role=docs --json" \
-  --table "SPACE:space ROLE:role REPOSITORY:repository FROM:from :dir :parent"
+  --table "SPACE:space ROLE:role REPOSITORY:repository FROM:from :dir :parent" --read
 cli_cmd "role show" "The repository a role resolves to for a space
 
 The repository <role> resolves to for SPACE (none: the space around .),
 where it came from (own, the ancestor's id, default) and its clone here
 (--json: space, role, repository, from, dir). 1 when nothing does" --arg "role" --arg "[space]" --example "wsm role show register lgat/technical" \
-  --detail "space:Name role repository from dir:Directory"
+  --detail "space:Name role repository from dir:Directory" --read
 cli_group skill "The agent skills the spaces declare
 
 The agent skills the spaces' space.yml files declare, installed into each space"
 cli_cmd "skill list" "Each skill an installed space declares, and its state there" --alias ls --arg "[spec]" \
-  --table "SKILL:skill STATUS:status REPO:repo :space :name"
+  --table "SKILL:skill STATUS:status REPO:repo :space :name" --read
 cli_cmd "skill show" "One skill a space declares: its state, where it is, its SKILL.md
 
 One skill a space declares (<space id>/<name>, as skill ls names it): its
 state there, how it is installed (link: a source's skill; npx: the skills
 CLI's copy), its directory, each place in the space it is linked or copied
 to with that one's state, and its SKILL.md as written" --arg "skill" \
-  --detail "skill:Name status how space repo name:- path:Directory links[path,state]:Linked_in skill_md:SKILL.md"
+  --detail "skill:Name status how space repo name:- path:Directory links[path,state]:Linked_in skill_md:SKILL.md" --read
 cli_cmd "skill install" "Install the skills of the installed spaces
 
 Install the skills of the installed spaces under SPEC into their
@@ -241,7 +241,7 @@ with the schema's description; ok when there is none. Errors are what wsm
 refuses or the schema does not allow; warnings, what is kept and read as none
 or not read at all. anfsd's keys are anfsd's (anfs agents rules). Exit 1 on
 an error" --arg "[spec]" --example "wsm validate lgat/" \
-  --table "SPACE:space LEVEL:level FIELD:field MESSAGE:message :description"
+  --table "SPACE:space LEVEL:level FIELD:field MESSAGE:message :description" --read
 anfs_events_cli "the space around . (no SPEC), or the spaces SPEC names: an id
 is that space, x/ the subtree"
 cli_group lease "Leases: a role held in a space by one process at a time
@@ -256,7 +256,7 @@ cli_cmd "lease list" "Every lease of the spaces under SPEC
 
 Every lease of the spaces under SPEC (none: every space): SPACE ROLE
 HOLDER STATUS SINCE RENEWED. STATUS is listening, working, expired, dead or free" \
-  --alias ls --arg "[spec]" --table "$WSM_LEASE_TABLE"
+  --alias ls --arg "[spec]" --table "$WSM_LEASE_TABLE" --read
 cli_cmd "lease holder" "Print the role's holder in the space at .
 
 Print the role's holder in the space at . (its actor, session, pid

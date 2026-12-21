@@ -815,7 +815,7 @@ two entries name is two rows):
 A pattern takes some: iso ls 'deb*', iso ls --file='*arm64*'; a status:
 iso ls --status=outdated,unlisted. The catalog's entries, in the same
 columns: iso catalog ls" --alias ls \
-    --table "ISO:iso STATUS:status ARCH:architecture VERSION:version FILE:file SIZE:size"
+    --table "ISO:iso STATUS:status ARCH:architecture VERSION:version FILE:file SIZE:size" --read
   cli_cmd pull "Download releases into the store and verify them
 
 <id> is the newest release (found now when no iso catalog update has), <id>@13 the
@@ -830,7 +830,7 @@ over either. The entry stays: pull fetches it again when it has a url (a file
 iso catalog add copied in, or one no entry names, is gone for good). Entries of your
 own: iso catalog rm." --alias rm --opt "-y --yes: Do not ask before deleting" --arg "stored..."
   cli_cmd path "Print a release's path in the store, there or not" \
-    --opt "--arch ARCH: amd64 or arm64 (default: ISO_ARCH)" --arg "iso"
+    --opt "--arch ARCH: amd64 or arm64 (default: ISO_ARCH)" --arg "iso" --read
   cli_cmd prune "Delete the files in the store no entry names now
 
 Strays and outdated releases. Refused while a catalog cannot be read, or when
@@ -844,13 +844,13 @@ invalid (its file name), or unresolved (a product whose release no iso catalog u
 has found yet). ISO is <source>/<id>: the catalog whose entry counts
 (yours are local/). A pattern takes some (iso catalog ls 'deb*'); what the
 store does not have: iso catalog ls --status=missing" --alias ls \
-    --table "ISO:iso STATUS:status ARCH:architecture VERSION:version FILE:file SIZE:size :name :catalog"
+    --table "ISO:iso STATUS:status ARCH:architecture VERSION:version FILE:file SIZE:size :name :catalog" --read
   cli_cmd "catalog show" "Each entry: where it is defined, its releases, files and sums
 
 An id, or a glob over the ids. A product shows its find: steps and templates,
 then per architecture the release found; a fixed entry its URLs and sum, and
 the other ids that name the same file." --arg "iso..." \
-    --detail "$ANFS_ISO_SHOW_DETAIL" --detail-json array
+    --detail "$ANFS_ISO_SHOW_DETAIL" --detail-json array --read
   cli_cmd "catalog add" "Add an entry of your own, from a URL or a file
 
 In ~/.config/anfs/isos.yml, first in priority. A URL is recorded, and fetched
@@ -877,11 +877,11 @@ SOURCE CATALOG ENTRIES STATUS: yours (~/.config/anfs/isos.yml, source local)
 first, then each source's isos/isos.yml. ok; unreadable (not a list of entries
 with ids: its entries count for nothing); none yet (yours, before iso catalog add).
 A source is added and removed with anfs src add|remove." --alias ls \
-    --table "SOURCE:source CATALOG:catalog ENTRIES:entries STATUS:status"
+    --table "SOURCE:source CATALOG:catalog ENTRIES:entries STATUS:status" --read
   cli_cmd "src path" "Print a source's catalog directory, or the one an id is in
 
 A source (iso src ls), or an id: the directory of the catalog
-whose entry counts. None: yours, ~/.config/anfs." --arg "[source]"
+whose entry counts. None: yours, ~/.config/anfs." --arg "[source]" --read
   cli_cmd "src cd" "Change to a source's catalog directory (needs the iso shell function)
 
 A source's isos/ directory, or the one with the catalog that defines an

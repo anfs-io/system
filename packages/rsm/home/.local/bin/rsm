@@ -61,10 +61,10 @@ cli_cmd list "The report definitions in the sources: REPORT SOURCE AUDIENCE DESC
 Each is a source's reports/<name>/report.md; the same name in two sources:
 the higher-priority one is the report, the other shadowed (--json:
 shadowed true). rsm show <report> has its settings." --alias ls \
-  --table "REPORT:report SOURCE:source AUDIENCE:audience DESCRIPTION:description :path :shadowed?"
+  --table "REPORT:report SOURCE:source AUDIENCE:audience DESCRIPTION:description :path :shadowed?" --read
 cli_cmd show "One report definition: its settings and where it is" --arg "report" \
   --example "rsm show weekly-summary" \
-  --detail "report:Name source path title description audience reads[] checks[] waits since appendix severity{} shadows[]"
+  --detail "report:Name source path title description audience reads[] checks[] waits since appendix severity{} shadows[]" --read
 cli_cmd space "The reports a space runs: ENTRY REPORT AUDIENCE READS LAST
 
 The store's space.yml's reports: entries, each a definition with its

@@ -46,9 +46,12 @@ module PluginHelper
 
   # The app with the plugin in dir loaded; reads go through a FakeAPI the block answers
   def plugin_app(dir, &answer)
+    # the block's answer is the data; one with an exit (a failed run: "exit", "error") is the error
     @plugin_api = FakeAPI.new do |request, reply|
-      data = answer.call(request["run"])
-      reply.call(data.is_a?(Hash) && data.key?("exit") ? data : { "exit" => 0, "data" => data })
+      argv = FakeAPI.rpc_argv(request)
+      data = answer.call(argv)
+      failed = data.is_a?(Hash) && data.key?("exit")
+      reply.call(failed ? FakeAPI.rpc_exit(data["exit"], data["error"].to_s, argv) : FakeAPI.rpc_ok(data))
     end
     cli = Anfs::CLI.new(rpc: Anfs::RPC.new(@plugin_api.url))
     plugins = Anfs::Plugins.new([File.expand_path(dir)], cli:)

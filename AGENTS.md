@@ -1639,52 +1639,63 @@ help` documents the commands.
 ## The toolkit API (anfs rpc)
 
 `anfs rpc [--grant read|write]` is the toolkit as an API, for a program (anfs-ui) rather than a
-person: a JSON request per line on stdin, a JSON answer per line on stdout, until EOF. bash and
-yq only. A socket-activated listener puts it in reach of containers (below); the grant comes from
-the caller's `container.yml` (`toolkit: read|write`, pcm above).
+person: JSON-RPC 2.0, one request per line on stdin, one answer per line on stdout, until EOF
+(anfs-73dj6). bash and yq only. A socket-activated listener puts it in reach of containers
+(below); the grant comes from the caller's `container.yml` (`toolkit: read|write`, pcm above).
 
-| Request | Answer |
+| Request (`{"jsonrpc":"2.0","id":1,"method":...,"params":{...}}`) | Result |
 | --- | --- |
-| `{"run":["ppm","list"]}` | `{"exit":0,"data":<the --json output, parsed>}`, or `{"exit":0,"out":"..."}` for text |
-| `{"run":["ppm","install","x"]}` | an action: `{"exit":0,"data":[<each line of its --json>]}` (its JSON Lines, "Messages"; `[]`: it printed nothing; a read whose `--json` is JSON Lines too, `pcm validate`), or `"out"` when it printed text |
-| `{"run":[...],"stream":true}` | `{"out":"<line>"}` per line of stdout and stderr, then `{"exit":N}`; an action's JSON line is `{"data":<the object>}` |
-| `{"run":[...],"yes":true}` | the same with `-y` (before a `--`, else last) |
-| `{"version":true}` | `{"anfs":"0.2.9","tools":{"ppm":"0.2.5",...}}`, the installed tools |
-| `{"detach":[[...],[...]],"name":"ui-restart","yes":true}` | `{"exit":0,"detached":"ui-restart"}` at once; the runs go on outside the request (below) |
-| `{"detached":"ui-restart"}` | `{"detached":"ui-restart","status":"running"}`, or `"ok"`/`"failed"` with `"exit"`, `"ended"` (epoch seconds), and a failure's `"command"` and `"error"` |
-| anything else | `{"error":"..."}`; the next line is still read |
+| `ppm.list` `{}` | the `--json` output, parsed; a text answer is a JSON string |
+| `ppm.install` `{"package":"x","yes":true}` | an action: `[<each line of its --json>]` (its JSON Lines, "Messages"; `[]`: it printed nothing), or a string when it printed text |
+| any method with `"stream":true` | `{"jsonrpc":"2.0","method":"run.output","params":{"id":1,"out":"<line>"}}` per line of stdout and stderr (an action's JSON line: `"data":<the object>`), then the result `{"exit":0}` |
+| `rpc.discover` | the OpenRPC 1.3.2 document: the built-in methods and every reachable tool's, each with its grant |
+| `anfs.version` | `{"anfs":"0.2.9","release":"0.51.0","tools":{"ppm":"0.2.5",...}}`, the installed tools |
+| `anfs.run` `{"argv":["ppm","list"],"yes":..,"stream":..}` | temporary: an argv in place of a method, checked as a method is, until the SDK's typed methods (anfs-y5g4) |
+| `anfs.detach` `{"runs":[{"method":"pcm.down","params":{..}}, ...],"name":"ui-restart","yes":true}` | `{"exit":0,"detached":"ui-restart"}` at once; the runs go on outside the request (below). A run is a method and params, or an argv |
+| `anfs.detached` `{"name":"ui-restart"}` | `{"detached":"ui-restart","status":"running"}`, or `"ok"`/`"failed"` with `"exit"`, `"ended"` (epoch seconds), and a failure's `"command"` and `"error"` |
 
-- **Only the toolkit's tools**: `run[0]` is `anfs` or one of `ANFS_TOOLS`, run from
-  `$ANFS_BIN_DIR` (never `PATH`); the rest is an argv, never a shell string or `eval`. Refused:
-  `anfs rpc`, any tool's `implode`.
-- **A tool outside the toolkit, declared by its own package** (anfs-skck: stack/chorus, for its
-  plugin's pages): `meta: {rpc: {tool: chorus, read: [list, show, "store list"], write:
-  [state, set]}}`. Only the package of that name may declare it, or the package that ships it
-  (its ppm tracker records the link `.local/bin/<tool>`, which one package alone can own:
-  stack/tailscale's `tsm`); stack/x cannot widen chorus, nor anyone a toolkit tool; installed (`installed` or `outdated`). Its verbs are explicit: the
-  verb is `run[1]` (a group's, `"store list"`, `run[1]` and `run[2]`) with no option before it,
-  a read as declared (read grant) or a write (write grant only); anything else from that tool is
-  `{"error":"refused: chorus <verb> is not in its package's meta.rpc"}` under either grant. The
-  binary is still `$ANFS_BIN_DIR/<tool>`. The declarations are one `ppm list --meta rpc --json`,
-  cached in `$ANFS_STATE_HOME/rpc/tools` (`tool<TAB>reads<TAB>writes`) and read again when
-  anything in ppm's tracker (`$XDG_STATE_HOME/ppm/installed`) is newer: an install, upgrade or
-  removal. `packages/anfs/tests/rpc-declared.bats`.
-- **The grant**: a read is a tool's `list|ls`, `show`, `status`, `path`, `validate`, `--version`,
-  `version` (in a group too, `pmm image list`; through anfs, `anfs package list`), `logs` without
-  `-f` (`anfs bus logs`), plus `version`. Everything else is a write, refused under `--grant read` (the default).
+- **Methods are the tools' commands** (lib/anfs/methods.sh): `<tool>.<the command's words>`
+  (`ppm.list`, `pmm.image.list`, `anfs.agents.list`), from each tool's `__schema`, which cli.sh
+  builds from its `cli_cmd` declarations. Params are by name: an option's long name (`-` is `_`;
+  a short letter when it has none), a flag a boolean, a value option a string, number or array
+  (repeated); an argument by its word (`<item>` is `item`; a name an option has too gets `_arg`);
+  a `--table`'s keys as filters, with `sort` and `columns`; `passthrough` (an array) for a
+  passthrough command; `yes` on every method; `stream` is the API's. `__argv` maps params to the
+  argv (options as `--long=value`, then `--` when a value starts with `-`, then the arguments in
+  order); the API runs that argv. `__schema`, `__argv` and `__grant` are cli.sh's plumbing, in
+  every tool; a tool that serves no schema cannot be run through the API.
+- **The grant is the command's declaration**: `cli_cmd ... --read` is a read, `--write-if
+  <long>` a read that is a write with that option (`logs --follow`), anything else a write.
+  `<tool> __grant <argv>` answers it, and both the schema (`x-anfs-grant`) and the API read it;
+  nothing is guessed from a verb's name. A write is refused under `--grant read` (the default).
+- **Only the toolkit's tools**: `anfs` and `ANFS_TOOLS`, run from `$ANFS_BIN_DIR` (never `PATH`);
+  an argv, never a shell string or `eval`. Refused: `anfs rpc`, plumbing, any tool's `implode`.
+- **A tool outside the toolkit, opened by its own package** (anfs-skck: a stack tool, for its ui
+  plugin's pages): `meta: {rpc: true}` in its package.yml. It opens the tools the package ships
+  (its ppm tracker records the link `.local/bin/<tool>`, which one package alone can own), never
+  `anfs` or a toolkit tool; installed (`installed` or `outdated`). Which commands, and under which
+  grant, is the tool's schema. The declarations are one `ppm list --meta rpc --json`, cached in
+  `$ANFS_STATE_HOME/rpc/declared` (`tool<TAB>package`) and read again when anything in ppm's
+  tracker (`$XDG_STATE_HOME/ppm/installed`) is newer: an install, upgrade or removal.
+  `packages/anfs/tests/rpc-declared.bats`.
 - **Each run**: stdin `/dev/null`, `ANFS_RPC=1`, a timeout of `ANFS_RPC_TIMEOUT` seconds (60;
-  `{"exit":124,...}`; a stream has none). Every run gets `--json` but a read's stream (its text,
-  as a person reads it): a read's list or view, an action's JSON Lines (units/cli/09). A read also
-  gets `ANFS_LOG=off` (a poll is not an event). A failure is `{"exit":N,"error":"<last stderr
-  line>"}`. anfs-ui shows a streamed action's objects as the lines the tool prints at a terminal
-  (`Anfs::RPC.line`).
+  error 124; a stream has none). Every run gets `--json` but a read's stream (its text, as a
+  person reads it). A read also gets `ANFS_LOG=off` (a poll is not an event). anfs-ui shows a
+  streamed action's objects as the lines the tool prints at a terminal (`Anfs::RPC.line`).
+- **Errors** are JSON-RPC's: `-32700` not JSON, `-32600` not a request (a batch is not served:
+  one request per line; the old `{"run":[...]}` form answers this, naming the new one), `-32601`
+  no such method, `-32602` bad params; anfs's are `-32001` unauthorized, `-32002` refused (a
+  write under the read grant, plumbing, implode), `-32003` busy (a detached run of that name is
+  running), `-32004` no such detached run. A run that exits N (1-255) is error N, its message the
+  last stderr line, `data` `{"exit":N,"command":[...]}`. A request without an id (a
+  notification) is neither run nor answered; the next line is still read.
 - **77, needs a terminal**: a confirm without `yes`, or sudo that cannot run unattended (under
-  `ANFS_RPC` there is never a terminal), answers
-  `{"exit":77,"needs":"terminal","command":[...],"error":"..."}`, for a UI to say "run this in a
-  terminal". The command is the request's, without the `--json` the API added.
+  `ANFS_RPC` there is never a terminal), is error 77 with `data`
+  `{"exit":77,"needs":"terminal","command":[...]}`, for a UI to say "run this in a terminal".
+  The command is the argv, without the `--json` the API added.
 - **Detached runs** (anfs-zpilh: anfs-ui's Restart, whose `pcm down ui` stops the container that
-  asked): `detach` is a list of runs, each checked as a `run` is (before any starts) and a write
-  whatever its verbs. They run in order, each only when the one before exited 0, with stdin
+  asked): `anfs.detach`'s `runs`, each checked as a method is (before any starts) and a write
+  whatever its grant. They run in order, each only when the one before exited 0, with stdin
   `/dev/null`, `ANFS_RPC=1` and no timeout, in `anfs __detached` (plumbing; refused through rpc):
   on Linux a transient unit (`systemd-run --user`) when the request came through the listener's
   unit, else a process group of its own, so they outlive the connection. `name` (lowercase,
@@ -1710,8 +1721,8 @@ expand), not stowed.
   `127.0.0.1`). `$ANFS_STATE_HOME/rpc/token.read` and `token.write`, 64 hex, 0600 in a 0700 dir,
   made once (a reinstall keeps them; `ppm remove core/anfs` keeps them too, implode deletes
   them). Under `--token` the first line must be `{"token":"..."}` (that key only); the token that
-  matches is the grant, whatever `--grant` says; anything else answers
-  `{"error":"unauthorized: ..."}` and closes (exit 1). Without `--token` (a unix socket, a pipe)
+  matches is the grant, whatever `--grant` says; anything else answers error `-32001`
+  (unauthorized, id null) and closes (exit 1). Without `--token` (a unix socket, a pipe)
   a first token line is read and ignored, so a client sends it either way.
 - `$ANFS_STATE_HOME/rpc/port` is the port the agent was written with (pcm reads it); the agent's
   stderr goes to `$ANFS_STATE_HOME/rpc/rpc.err`.
@@ -1719,7 +1730,7 @@ expand), not stowed.
   user manager is a warning; launchd loads the agent at the next login, and on Linux
   `systemctl --user enable --now anfs-rpc.socket anfs-rpc-write.socket` does it by hand. Unloading is done only when
   this `$HOME`'s unit file exists (the launchd label is per user, not per `$HOME`).
-- Try it: `printf '{"token":"%s"}\n{"run":["ppm","list"]}\n' "$(cat ~/.local/state/anfs/rpc/token.read)" | nc 127.0.0.1 47100`
+- Try it: `printf '{"token":"%s"}\n{"jsonrpc":"2.0","id":1,"method":"ppm.list"}\n' "$(cat ~/.local/state/anfs/rpc/token.read)" | nc 127.0.0.1 47100`
   (Linux: `... | nc -U $XDG_RUNTIME_DIR/anfs/rpc.sock`). Tests stub `launchctl` and `systemctl`
   (`ANFS_RPC_OS` picks the platform): never the real ones.
 
@@ -1938,8 +1949,8 @@ set ...`, through the seam) writes `~/.config/pcm/pcm.local.env`.
 - `set` refuses (64) a malformed name, `ANFS_WORK` and the environment-only `*_HOME` names, and a
   value with a single quote (the reader strips one pair of quotes and has no escapes) or a newline.
 - `anfs config list` also has `ANFS_WORK` when it is set (FROM `env`; never in a file).
-- `config` is not in the toolkit API's `RPC_GROUPS`: through `anfs rpc` it is a write, refused
-  under `--grant read`.
+- Through `anfs rpc` only `config list` is a read (its `cli_cmd --read`); `set` and `unset` are
+  writes, refused under `--grant read`.
 
 ## Package Structure
 
@@ -2000,8 +2011,8 @@ depends:
   --columns=package,value`); chorus's harnesses, psm's skill folders, pdm's providers and pmm's
   provisioners can ask it the same way. Two such keys are read by core: `meta: {ui: {plugin:
   <dir>}}`, pages the package adds to core/ui (pcm's `plugins:`, the ui's README "Plugins"), and
-  `meta: {rpc: {tool:, read:, write:}}`, its own tool's verbs `anfs rpc` may run ("The toolkit
-  API").
+  `meta: {rpc: true}`, the package's opt-in that `anfs rpc` may run the tools it ships, the
+  commands and grants their schema says ("The toolkit API").
   Package metadata goes here rather than in a new top-level key, which makes the package.yml invalid ("The keys ppm reads").
 
 **How the files are placed: `links:`, `files:`, `platforms:`** (`lib/anfs/manifest.sh`; the same
@@ -2533,6 +2544,15 @@ cli_dispatch "$@"
   `...` is one or more, the word is its kind.
 - `--passthrough`: options the command does not declare are left for it, in place (`pcm up`,
   `pcm exec`, `pmm shell`: they go on to podman compose, the command or ssh). `-y` and `-i` are never passed on: they are the tool's.
+- `--read`: the command only reads (`list`, `show`, `status`); `--write-if <long>` makes it a
+  write when that option is given (`logs --read --write-if follow`). Without `--read` a command
+  is a write. It is the command's grant in the toolkit API ("The toolkit API"), declared here
+  and nowhere else.
+- **Every tool's schema** (lib/anfs/methods.sh, read only when asked): `<tool> __schema` is its
+  commands as JSON-RPC methods (OpenRPC's, with each command's grant), `<tool> __argv <words>`
+  maps a method's params (JSON on stdin) to the argv, and `<tool> __grant <argv>` answers read,
+  write, unknown or plumbing, with the command. Plumbing: help skips pre-dispatch work for them
+  (`cli_wants_help`), and the toolkit API refuses them.
 - **The function gets positional arguments as `"$@"` and options in `CLI_OPT`**, keyed by the long
   name without dashes: `${CLI_OPT[yes]:-false}`, `${CLI_OPT[to]:-}`. A value option given twice
   holds both, one per line. No command writes a loop over its own options.

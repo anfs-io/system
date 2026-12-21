@@ -18,6 +18,7 @@
 #
 # DECLARING
 #   cli_cmd <name> "<summary>" [--alias <name>]... [--opt "<spec>"]... [--arg "<spec>"]... [--passthrough] [--asks]
+#           [--read [--write-if <option>]]
 #           [--table "<HEADER:key>..."] [--detail "<key[shape][:Label]>..." [--detail-json array|records]]
 #   cli_group <name> "<summary>"       a command that only holds sub-commands
 #     [--default <sub>]                options with no sub-command go to <name> <sub>
@@ -40,6 +41,10 @@
 #   --asks                             under -i the command asks for what it needs itself
 #                                      (anfs onboard: declared questions, anfs_prompt); cli.sh
 #                                      only checks the terminal (77) and -y (64)
+#   --read                             the command only reads: the toolkit API (anfs rpc) runs it
+#                                      under the read grant. Without it a command is a write
+#   --write-if follow                  a read that is a write when this option (its long name) is
+#                                      given (logs -f: it never ends)
 #   --arg "device: What it names"      an argument's help, after ": ", for the sections help
 #   --example "<command line>  # what it does"
 #                                      an example for the sections help, as typed; the comment is
@@ -87,6 +92,9 @@
 #   __tables                 each --table command's name and its declaration, a NUL after each
 #   __details                each --detail command's name, its declaration and its --detail-json,
 #                            tab-separated, a NUL after each
+#   __schema                 the commands as the toolkit API's methods, one JSON object (methods.sh)
+#   __argv <words...>        a method's params (JSON on stdin) as the command's argv (methods.sh)
+#   __grant <argv...>        the grant a run of that argv needs, read or write (methods.sh)
 #
 # A cmd_ function nothing declared still runs: that is how a tool keeps plumbing (`psm path`,
 # `pcm __compose`) out of its help; in a group, a sub-command named __<name> (`anfs report
@@ -180,6 +188,8 @@
 
 CLI_TOOL="${CLI_TOOL:-}"
 CLI_VERSION="${CLI_VERSION:-}"
+# This library's directory: methods.sh is sourced from it on a tool's first __schema or __argv
+_CLI_LIB="${BASH_SOURCE[0]%/*}"
 # Every command, in the order declared: its name and its summary
 CLI_NAMES=() CLI_SUMMARIES=()
 # name -> cmd | group
@@ -188,6 +198,10 @@ declare -gA CLI_KIND=()
 declare -gA CLI_ALIAS_TO=() CLI_ALIAS_LIST=()
 # name -> its options and arguments, one per line (options: short, long, kind, help)
 declare -gA CLI_OPTSPEC=() CLI_ARGSPEC=() CLI_PASS=()
+# name -> read when the command only reads (cli_cmd --read: the toolkit API runs it under the read
+# grant; anything else is a write); and the option (its long name) that makes a read a write
+# (cli_cmd --write-if follow: logs -f never ends)
+declare -gA CLI_GRANT=() CLI_WRITE_IF=()
 # name -> 1 when the command asks for what it needs under -i itself (cli_cmd --asks): cli.sh
 # checks the terminal and -y, and asks nothing (anfs onboard: its questions are declared)
 declare -gA CLI_ASKS=()
@@ -266,6 +280,8 @@ cli_cmd() {
         ;;
       --example) CLI_EXAMPLES[$name]+="${2:?cli_cmd $name: --example needs a line}"$'\n'; shift 2 ;;
       --passthrough) CLI_PASS[$name]=1; shift ;;
+      --read) CLI_GRANT[$name]=read; shift ;;
+      --write-if) CLI_WRITE_IF[$name]="${2:?cli_cmd $name: --write-if needs an option}"; shift 2 ;;
       --asks) CLI_ASKS[$name]=1; shift ;;
       --table) table="${2:?cli_cmd $name: --table needs its columns}"; shift 2 ;;
       --detail) detail="${2:?cli_cmd $name: --detail needs its keys}"; shift 2 ;;
@@ -365,8 +381,8 @@ _cli_sections_of() {
 
 # completion and help: the same two lines in every tool, declared last
 cli_standard() {
-  cli_cmd completion "Output shell completion code" --arg "[shell]"
-  cli_cmd help "This help, a command's, or a topic" --arg "[command...]"
+  cli_cmd completion "Output shell completion code" --arg "[shell]" --read
+  cli_cmd help "This help, a command's, or a topic" --arg "[command...]" --read
 }
 
 # A concept too long for --help (06's H4): `<tool> help <name>` prints it, from the function
@@ -376,7 +392,7 @@ cli_topic() {
   CLI_TOPIC_SUMMARY[$1]="$2"
 }
 
-# True when the line asks for help (bare, help, -h or --help before any --): a tool that does
+# True when the line asks for help (bare, help, -h or --help before any --) or is plumbing (__*): a tool that does
 # work before cli_dispatch (pcm's and pmm's pulls) skips it then. Usage: cli_wants_help "$@"
 cli_wants_help() {
   local a
@@ -384,6 +400,8 @@ cli_wants_help() {
     case "$1" in -d|--debug|--trace|-v|--verbose|-q|--quiet|--json|--color=*) shift ;; --color) shift 2 ;; *) break ;; esac
   done
   [[ $# -gt 0 && "$1" != help ]] || return 0
+  # plumbing (__complete, __schema, __argv, ...) asks for no work either
+  [[ "$1" != __* ]] || return 0
   for a in "$@"; do
     case "$a" in --) return 1 ;; -h|--help) return 0 ;; esac
   done
@@ -929,6 +947,16 @@ cli_dispatch() {
     for t in "${CLI_NAMES[@]}"; do
       [[ -z "${CLI_DETAIL[$t]:-}" ]] || printf '%s\t%s\t%s\0' "$t" "${CLI_DETAIL[$t]}" "${CLI_DETAIL_JSON[$t]:-}"
     done
+    return 0
+  fi
+  # the toolkit API's methods (methods.sh): the schema, and a method's params as the argv
+  if [[ "${1:-}" == __schema || "${1:-}" == __argv || "${1:-}" == __grant ]]; then
+    declare -F cli_schema >/dev/null || source "$_CLI_LIB/methods.sh"
+    case "$1" in
+      __schema) cli_schema ;;
+      __argv) shift; cli_schema_argv "$@" ;;
+      __grant) shift; cli_grant "$@" ;;
+    esac
     return 0
   fi
   if [[ "${1:-}" == --version ]]; then

@@ -633,6 +633,33 @@ summaries_ok() {
   [ -z "$bad" ] || { printf '%s\n' "$bad"; false; }
 }
 
+# anfs-73dj6: the toolkit API's methods are the declarations (methods.sh); each tool serves them
+@test "every core tool's __schema is one JSON object: its methods, each name once, each mapped by __argv" {
+  anfs_home
+  local root="$BATS_TEST_DIRNAME/../.." f l bad="" json m
+  export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
+  echo "$root" > "$HOME/.config/anfs/user.list"
+  for l in "$root"/*/home/.local/lib/*; do
+    [[ "${l##*/}" != anfs.d ]] || continue
+    [[ -e "$HOME/.local/lib/${l##*/}" ]] || ln -s "$l" "$HOME/.local/lib/${l##*/}"
+  done
+  # anfs.d holds every package's part (core/nats's bus.sh for anfsd's commands)
+  mkdir -p "$HOME/.local/lib/anfs.d"
+  for l in "$root"/*/home/.local/lib/anfs.d/*; do ln -s "$l" "$HOME/.local/lib/anfs.d/${l##*/}"; done
+  for f in "$root"/*/home/.local/bin/*; do
+    [[ -x "$f" ]] && grep -q 'cli_dispatch' "$f" || continue
+    json=$("$f" __schema </dev/null 2>/dev/null) || { bad+="${f##*/}: __schema failed"$'\n'; continue; }
+    [[ "$(printf '%s' "$json" | yq -p json -o json -I0 '[(.methods | length > 0), ([.methods[].name] | length) == ([.methods[].name] | unique | length), ([.methods[] | select((.params | tag) != "!!seq" or (.result.schema | tag) != "!!map")] | length)]' 2>&1)" == '[true,true,0]' ]] ||
+      bad+="${f##*/}: not a schema (methods, each once, params and a result)"$'\n'
+    # the first method: __argv answers ok or invalid (its required params), never nothing
+    m=$(printf '%s' "$json" | yq -p json -r '.methods[0]["x-anfs-command"]')
+    # shellcheck disable=SC2086 # the command's words
+    [[ "$(printf '{}' | "$f" __argv $m 2>/dev/null | tr '\0' '\n' | head -n 1)" == @(ok|invalid) ]] ||
+      bad+="${f##*/}: __argv $m answered nothing"$'\n'
+  done
+  [ -z "$bad" ] || { printf '%s\n' "$bad"; false; }
+}
+
 @test "a core tool ships its <tool>.env if and only if it declares the config group" {
   local root="$BATS_TEST_DIRNAME/../.." dir t bad=""
   for dir in "$root"/*/home/.local/bin; do

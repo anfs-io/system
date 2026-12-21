@@ -7,7 +7,7 @@ module Anfs
   # says it. anfs is released in lockstep (anfs-lje1i): one version for core, runtime and the event
   # spec, core's release definition's (releases/anfs/release.yml, core/vrm's: 0.50.0, or
   # 0.51.0-dev.N on main). Read through the toolkit API's
-  # version request (`anfs rpc`: release, and tools.anfsd), else on the host from the installed
+  # anfs.version (`anfs rpc`: release, and tools.anfsd), else on the host from the installed
   # core and ANFS_BIN's anfsd. The ui's is the version this process started with (Anfs::Stale).
   #
   # The docs are the Resource hub's: read from the installed core (compose.yml mounts its docs/),
@@ -89,7 +89,7 @@ module Anfs
     end
 
     def remote
-      answer = @rpc.call({ version: true })
+      answer = @rpc.call("anfs.version").result || {}
       [answer["release"]&.to_s, answer.dig("tools", "anfsd")&.to_s]
     rescue StandardError
       [nil, nil]

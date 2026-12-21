@@ -3,7 +3,8 @@
 # dsm's records pages in anfs-ui (anfs-skck, anfs-xhlj, anfs-hgiui): a Linear-like front end on a
 # docs store's items, for people who don't work in chat; the ui's Work place. Read with `dsm
 # list|show --repo <wsm repository id> --json`; written only by `dsm state|set` as the ui's jobs,
-# through anfs rpc (dsm's package.yml meta.rpc says which verbs), and only by a viewer who may
+# through anfs rpc (dsm's package.yml opens it, meta: {rpc: true}; its cli_cmd --read are the
+# reads, the rest writes), and only by a viewer who may
 # act (the ui's may_act?: this machine, unless ANFS_UI_REMOTE_ACTIONS=1): elsewhere the pages read
 # only, and say so. The project is a setting per browser (a cookie, or ?repo=<id>, which every link
 # of the page then carries), the first docs store wsm knows the source of by default. Waiting on

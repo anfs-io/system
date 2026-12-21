@@ -56,7 +56,7 @@ dispatched run it prints the line instead (a warning, exit 0)" \
 The candidates noted, newest last: AT SPACE KIND LAYERS ROT WHAT, then
 N candidates on a terminal. --json: the records as written" --alias ls \
     --opt "--since WHEN: Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)" \
-    --table "AT:at SPACE:space KIND:kind LAYERS:layers[] ROT:rot WHAT:what"
+    --table "AT:at SPACE:space KIND:kind LAYERS:layers[] ROT:rot WHAT:what" --read
 }
 
 complete_interaction_kind() { printf '%s\n' $ANFS_INTERACTION_KINDS; }

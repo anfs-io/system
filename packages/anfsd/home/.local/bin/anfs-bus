@@ -79,7 +79,7 @@ shipper's lag, the recorder (direct publishes into the log), dispatch (rules, ru
 post-merge row per source (the suite on main after it moved: running, the last result, its report); exit 1
 when one is not ok (podman off or away, notify off or unavailable, a failed post-merge suite, and items
 waiting, are not failures; only the rows shown count: anfs bus status nats)" \
-  --table "SERVICE:service STATUS:status DETAIL:detail"
+  --table "SERVICE:service STATUS:status DETAIL:detail" --read
 cli_cmd start "Start NATS and anfsd, or the one named" --arg "[service]"
 cli_cmd stop "Stop anfsd and NATS, or the one named
 
@@ -90,7 +90,7 @@ Write the service again and restart it (nats: server.conf from nats.env
 first; anfsd: ANFSD_BIN or the release), both when none is named" --arg "[service]"
 cli_cmd reload "Ask anfsd to read the dispatch rules again (SIGHUP)"
 cli_cmd logs "The services' log: the files (macOS) or the journal (Linux)" \
-  --opt "-f --follow: Keep printing" --arg "[service]"
+  --opt "-f --follow: Keep printing" --arg "[service]" --read --write-if follow
 cli_cmd notify-test "Try a notification through the running anfsd
 
 Try a notification through the running anfsd: a notify.test event in

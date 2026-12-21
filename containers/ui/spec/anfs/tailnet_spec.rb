@@ -3,7 +3,7 @@
 RSpec.describe Anfs::Tailnet do
   let(:requests) { Queue.new }
 
-  def ok(rows) = { "exit" => 0, "data" => rows }
+  def ok(rows) = rpc_ok(rows)
 
   it "asks the toolkit API for tsm serve list, and keeps the URLs whose target is the ui's port" do
     tailnet = tailnet_answering do |run|
@@ -35,10 +35,10 @@ RSpec.describe Anfs::Tailnet do
   end
 
   it "says why when it cannot be known: tsm not installed, or not declared for the API" do
-    refused = { "error" => "refused: tsm serve is not in its package's meta.rpc" }
+    refused = rpc_error(-32_002, "refused: a write request (serve) under --grant read")
     answer = tailnet_answering { refused }.current
 
-    expect(answer).to have_attributes(known?: false, served?: false, error: refused["error"])
+    expect(answer).to have_attributes(known?: false, served?: false, error: refused.dig("error", "message"))
     missing = described_class.new(cli: Anfs::CLI.new(bin_dir: "/nonexistent", rpc: nil)).current
     expect(missing.error).to include("tsm: the tools are not reachable")
   end

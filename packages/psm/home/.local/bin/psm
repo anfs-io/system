@@ -65,14 +65,14 @@ link back that npx replaced." --alias add \
   --opt "--by CLAIM: Who asks, a label recorded in by: (default manual)" --arg "address..."
 cli_cmd list "Each recorded skill: ok, partial, missing, replaced, moved, waiting" --alias ls --alias status \
   --opt "-a --all: Every source's skill too, recorded or not" \
-  --table "SKILL:skill STATUS:status HOW:how BY:by :name :path :asked[] :ref"
+  --table "SKILL:skill STATUS:status HOW:how BY:by :name :path :asked[] :ref" --read
 cli_cmd show "One recorded skill: its record, where it is linked, its SKILL.md
 
 The skill as psm ls lists it, each place it is linked (~/.agents/skills
 and every installed harness's folder) with the link's state, and its
 SKILL.md as written. A skill is its address, an address it was asked
 for by, or its name." --arg "skill" \
-  --detail "skill:Name status how by[] name path asked[] ref links[path,state] skill_md:SKILL.md"
+  --detail "skill:Name status how by[] name path asked[] ref links[path,state] skill_md:SKILL.md" --read
 cli_cmd remove "Let go of skills; removed once nobody asks for them" --alias rm \
   --opt "-y --yes: Do not ask before removing" \
   --opt "--by CLAIM: Who lets go: the label install recorded (default manual)" --arg "skill..."
@@ -89,7 +89,7 @@ psm sync links it from there." \
   --opt "-n --dry-run: Say what would be removed; change nothing"
 cli_group agents "The agents skills are installed for"
 cli_cmd "agents list" "Agent ids detected from installed ppm packages" --alias ls \
-  --table "AGENT:agent"
+  --table "AGENT:agent" --read
 cli_cmd "agents remove" "Unlink every installed skill from these agents
 
 Unlink every installed skill from these agents,
