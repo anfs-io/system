@@ -41,7 +41,7 @@ module Anfs
           @config ||= Config.new(@client)
         end
 
-        # The items of a docs store: ID KIND STATE PROGRESS UNIT TITLE
+        # The items of a docs store: ITEM KIND STATE PROGRESS UNIT TITLE
         #
         # The store is DIR, --repo's or --space's, else the current directory's
         # (format 2: FORMAT.md). STATE is written (draft, ready, done,
@@ -260,10 +260,11 @@ module Anfs
 
         # A unit's feature catalog, one row per feature in build order
         #
-        # # UNIT P STATE PROGRESS ITEM FEATURE AREA: the rows of the ## Features section
-        # of units/<unit>.md (or of units/<unit>.features.md), every unit's without
-        # UNIT (FORMAT.md 2.7). # is the row's place in its unit's order (the build
-        # order); P its priority (0-4: P1 is 1); STATE its item's state, else done (✓
+        # ITEM UNIT RANK PRIORITY STATE PROGRESS FEATURE AREA: the rows of the
+        # ## Features section of units/<unit>.md (or of units/<unit>.features.md),
+        # every unit's without UNIT (FORMAT.md 2.7). ITEM is the item that builds it
+        # (-: none yet); RANK the row's place in its unit's order (the build order);
+        # PRIORITY its priority (0-4: P1 is 1); STATE its item's state, else done (✓
         # in its P cell), deferred, or nothing (not scheduled); PROGRESS what git says
         # of its item, else of commits whose Dsm-Item: is its slug (<unit>#<slug>).
         # --json adds slug, what, ref, done, deferred, p (the P cell as written), file
@@ -275,14 +276,14 @@ module Anfs
         # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param n [String, Array<String>] Only the rows whose n matches: globs (--n=GLOBS)
+        # @param item [String, Array<String>] Only the rows whose item matches: globs (--item=GLOBS)
         # @param unit [String, Array<String>] Only the rows whose unit matches: globs (--unit=GLOBS)
+        # @param n [String, Array<String>] Only the rows whose n matches: globs (--n=GLOBS)
         # @param priority [String, Array<String>] Only the rows whose priority matches: globs
         #   (--priority=GLOBS)
         # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
         # @param progress [String, Array<String>] Only the rows whose progress matches: globs
         #   (--progress=GLOBS)
-        # @param item [String, Array<String>] Only the rows whose item matches: globs (--item=GLOBS)
         # @param feature [String, Array<String>] Only the rows whose feature matches: globs (--feature=GLOBS)
         # @param area [String, Array<String>] Only the rows whose area matches: globs (--area=GLOBS)
         # @param slug [String, Array<String>] Only the rows whose slug matches: globs (--slug=GLOBS)
@@ -306,12 +307,12 @@ module Anfs
           repo: nil,
           space: nil,
           yes: nil,
-          n: nil,
+          item: nil,
           unit: nil,
+          n: nil,
           priority: nil,
           state: nil,
           progress: nil,
-          item: nil,
           feature: nil,
           area: nil,
           slug: nil,
@@ -332,12 +333,12 @@ module Anfs
             "repo" => repo,
             "space" => space,
             "yes" => yes,
-            "n" => n,
+            "item" => item,
             "unit" => unit,
+            "n" => n,
             "priority" => priority,
             "state" => state,
             "progress" => progress,
-            "item" => item,
             "feature" => feature,
             "area" => area,
             "slug" => slug,
@@ -355,7 +356,7 @@ module Anfs
           call("dsm.features", params, &)
         end
 
-        # The source's documents: PATH TYPE DATE STATUS UNIT TITLE
+        # The source's documents: DOCUMENT TYPE DATE STATUS UNIT TITLE
         #
         # Every document of the source (FORMAT.md 2.9): a .md file with a type, in its
         # front matter or by its place (an item's .research.md, adr/, standards/,
@@ -482,7 +483,7 @@ module Anfs
           call("dsm.docs", params, &)
         end
 
-        # Every decision, newest first: DATE DECISION STATUS UNIT TITLE
+        # Every decision, newest first: DECISION DATE STATUS UNIT TITLE
         #
         # The source's ADRs (adr/, or .anfs/store.yml's docs.adr) and every unit's
         # decisions (### D<n>. under ## Decisions), one log (FORMAT.md 3). A unit's
@@ -495,8 +496,8 @@ module Anfs
         # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
         # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
+        # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
         # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
         # @param unit [String, Array<String>] Only the rows whose unit matches: globs (--unit=GLOBS)
         # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
@@ -522,8 +523,8 @@ module Anfs
           repo: nil,
           space: nil,
           yes: nil,
-          date: nil,
           id: nil,
+          date: nil,
           status: nil,
           unit: nil,
           title: nil,
@@ -544,8 +545,8 @@ module Anfs
             "repo" => repo,
             "space" => space,
             "yes" => yes,
-            "date" => date,
             "id" => id,
+            "date" => date,
             "status" => status,
             "unit" => unit,
             "title" => title,
@@ -564,7 +565,7 @@ module Anfs
           call("dsm.decisions", params, &)
         end
 
-        # What can start now: ID P UNBLOCKS UNIT TITLE, the first first
+        # What can start now: ITEM PRIORITY UNBLOCKS UNIT TITLE, the first first
         #
         # The items whose state is ready and that nothing open is in the way of: every
         # item in their after: is done or dropped (FORMAT.md 7.1; an id of another store
@@ -640,7 +641,7 @@ module Anfs
           call("dsm.next", params, &)
         end
 
-        # The dependency graph of after: as layers: DEPTH ID STATE UNBLOCKS TITLE
+        # The after: graph as layers: ITEM DEPTH STATE UNBLOCKS TITLE
         #
         # A row per item, by DEPTH (the open items before it: 0 can start, and a
         # layer's items may run side by side), then by UNBLOCKS (the open items waiting
@@ -662,8 +663,8 @@ module Anfs
         # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param depth [String, Array<String>] Only the rows whose depth matches: globs (--depth=GLOBS)
         # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
+        # @param depth [String, Array<String>] Only the rows whose depth matches: globs (--depth=GLOBS)
         # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
         # @param unblocks [String, Array<String>] Only the rows whose unblocks matches: globs
         #   (--unblocks=GLOBS)
@@ -693,8 +694,8 @@ module Anfs
           repo: nil,
           space: nil,
           yes: nil,
-          depth: nil,
           id: nil,
+          depth: nil,
           state: nil,
           unblocks: nil,
           title: nil,
@@ -719,8 +720,8 @@ module Anfs
             "repo" => repo,
             "space" => space,
             "yes" => yes,
-            "depth" => depth,
             "id" => id,
+            "depth" => depth,
             "state" => state,
             "unblocks" => unblocks,
             "title" => title,
@@ -741,7 +742,7 @@ module Anfs
           call("dsm.graph", params, &)
         end
 
-        # Look for words in the stores you see: REF TYPE STORE SNIPPET
+        # Look for words in the stores you see: MATCH TYPE STORE SNIPPET
         #
         # The source's store (DIR's, --repo's, --space's, the current directory's) and
         # each store above it (its parent spaces' docs, up to the top; --here: only
@@ -1268,7 +1269,7 @@ module Anfs
           call("dsm.wait", params, &)
         end
 
-        # Questions of the source or an item: ITEM Q STATE TYPE ANSWER PROMPT
+        # Questions of a source or item: QUESTION ITEM STATE TYPE ANSWER PROMPT
         #
         # Every items/<id>.qa.yml's questions, the oldest asked first. --state
         # open,discuss filters. --json: a row per question: item, title, item_state,
@@ -1715,7 +1716,7 @@ module Anfs
             call("dsm.notice.publish", params, &)
           end
 
-          # The register, in order: ID STATE DATE PUBLISHER ROLE STATUS TITLE
+          # The register, in order: NOTICE STATE DATE PUBLISHER ROLE STATUS TITLE
           #
           # Every notice of the asking space's register as published, oldest first:
           # proposals, final notices, withdrawals, supersessions. STATE is proposed,

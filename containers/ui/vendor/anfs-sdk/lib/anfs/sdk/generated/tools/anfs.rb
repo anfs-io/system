@@ -179,9 +179,9 @@ module Anfs
         # Method anfs.show (anfs show). Grant: read. Package: core/anfs.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param kind [String, Array<String>] Only the rows whose kind matches: globs (--kind=GLOBS)
         # @param resource [String, Array<String>] Only the rows whose resource matches: globs
         #   (--resource=GLOBS)
+        # @param kind [String, Array<String>] Only the rows whose kind matches: globs (--kind=GLOBS)
         # @param declared [String, Array<String>] Only the rows whose declared matches: globs
         #   (--declared=GLOBS)
         # @param actual [String, Array<String>] Only the rows whose actual matches: globs (--actual=GLOBS)
@@ -195,8 +195,8 @@ module Anfs
         def show(
           stack:,
           yes: nil,
-          kind: nil,
           resource: nil,
+          kind: nil,
           declared: nil,
           actual: nil,
           from: nil,
@@ -206,8 +206,8 @@ module Anfs
         )
           params = {
             "yes" => yes,
-            "kind" => kind,
             "resource" => resource,
+            "kind" => kind,
             "declared" => declared,
             "actual" => actual,
             "from" => from,
@@ -1116,9 +1116,9 @@ module Anfs
             call("anfs.report.status", params, &)
           end
 
-          # The reports: ID STATUS PACKAGE TITLE AGE
+          # The reports: BUG STATUS PACKAGE TITLE AGE
           #
-          # The reports where ANFS_REPORT_TO files them: ID STATUS PACKAGE TITLE AGE,
+          # The reports where ANFS_REPORT_TO files them: BUG STATUS PACKAGE TITLE AGE,
           # STATUS as report status says. A file: its entries in order (AGE in days, from the
           # id). github: the issues of the package's source repo (gh issue list, read-only,
           # the newest 100), oldest first. --package=PKG: on that package's source's repo
@@ -1362,8 +1362,9 @@ module Anfs
 
           # The candidates noted, newest last
           #
-          # The candidates noted, newest last: AT SPACE KIND LAYERS ROT WHAT, then
-          # N candidates on a terminal. --json: the records as written
+          # The candidates noted, newest last: INTERACTION (when it was noted) SPACE
+          # KIND LAYERS ROT WHAT, then N candidates on a terminal. --json: the records
+          # as written
           #
           # Method anfs.interaction.list (anfs interaction list; aliases: ls). Grant: read. Package: core/anfs.
           #
@@ -2382,7 +2383,7 @@ module Anfs
         class Inbox < ::Anfs::SDK::Tool
           # What waits on you: approvals and unhandled dispatch work
           #
-          # What waits on you: ID STEP SPACE WHAT RUN AGE STATUS. Approvals (merge,
+          # What waits on you: ITEM STEP SPACE WHAT RUN AGE STATUS. Approvals (merge,
           # install, push, policy) and unhandled dispatch work (STEP dispatch: an event a rule
           # rejected for stale, loop, its queue or rate, or still holds; a run whose verify:
           # failed again, or that needs your decision). --all: the last 30 days, answered and

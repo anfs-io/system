@@ -35,6 +35,31 @@ the read grant), `NeedsTerminal` (77: `command` is what a person runs), `RunFail
 with `exit_code` and `command`), `MethodNotFound`, `InvalidParams`, `Unauthorized`, ...; a
 `ConnectionError` (and `Timeout`) when the API is not reached or does not answer.
 
+A request can be built without sending it, and a client can be given its own transport:
+
+```ruby
+request = anfs.request { it.dsm.state(id: "anfs-x", state: "done") }   # an Anfs::SDK::Request, not sent
+request.method, request.params, request.words                          # "dsm.state", {"id" => ...}, [...]
+anfs.call(request)                                                     # sent
+Anfs::SDK.request("tool.group.verb", id: "x")                          # one by name; no client needed
+
+Anfs.client(transport: my_transport)     # anything with request(request, timeout:) { |note| }, url, close
+```
+
+The transport interface is in `lib/anfs/sdk/transport.rb`. For tests, `require "anfs/sdk/fake"`:
+`Anfs::SDK::Transport::Fake` answers in process from a table or a block, by method and params,
+and records what it was asked:
+
+```ruby
+Fake = Anfs::SDK::Transport::Fake
+fake = Fake.new("pmm.list" => [], ["psm.show", { "skill" => "stack/hi" }] => { ... },
+                "ppm.remove" => Fake.error("refused", code: -32_002),
+                "pmm.up" => Fake.stream(["booting"], error: Fake.failed("no image", exit: 2)))
+fake = Fake.new { |method, params, stream| ... }
+anfs = Anfs.client(transport: fake)
+fake.asked                               # [Fake::Asked(method:, params:, stream:), ...]
+```
+
 The stubs cover core's tools. A tool another source opens to the API (`meta: {rpc: true}`) is
 reached with `call`.
 

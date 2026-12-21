@@ -20,14 +20,9 @@ module Anfs
   # The toolkit API's code for a write under the read grant (Anfs::SDK::Refused)
   REFUSED = -32_002
 
-  # One method of the toolkit API and its params (string keys, nil ones left out), as a typed call
-  # sends it: what a plugin's read is kept under, and what a job runs
-  Request = Data.define(:method, :params) do # rubocop:disable Lint/DataDefineOverride -- JSON-RPC's word for it
-    def self.of(method, params = {}) = new(method:, params: params.to_h.compact.transform_keys(&:to_s))
-
-    # Its words, as a job's page shows it: dsm.state id=anfs-x state=done
-    def words = [method, *params.map { |key, value| "#{key}=#{Array(value).join(",")}" }]
-  end
+  # One method of the toolkit API and its params, as a typed call sends it (the SDK's): what a
+  # plugin's read is kept under, and what a job runs; its words are what a job's page shows
+  Request = SDK::Request
 
   # The ui's one way to the tools: the toolkit API through the Ruby SDK (anfs-io/sdk, vendored in
   # vendor/anfs-sdk: bin/vendor-sdk), in the container the listener pcm gives it (ANFS_RPC_URL,
@@ -68,15 +63,9 @@ module Anfs
     # Any method's result, as it is (a text answer a string)
     def call(method, params = {}) = answer(Request.of(method, params), list: nil)
 
-    # The Request a typed call makes (the block, given a client that records instead of sending),
-    # or one by name; nil when the block made none
-    def self.request(method = nil, params = {})
-      return Request.of(method, params) if method
-
-      recorder = Recorder.new
-      made = yield recorder
-      made if made.is_a?(Request) && recorder.requests.include?(made)
-    end
+    # The Request a typed call makes, not sent (the SDK's), or one by name; nil when the block made
+    # none
+    def self.request(method = nil, params = {}, &) = SDK.request(method, params, &)
 
     def request(...) = self.class.request(...)
 
@@ -111,22 +100,6 @@ module Anfs
       remote = error.is_a?(SDK::RemoteError)
       Result.new(rows: nil, error: error.message, exit_code: (error.exit_code if remote),
                  command: (error.command if remote), code: (error.code if remote))
-    end
-
-    # A client whose calls are recorded, not sent: a typed method (client.dsm.list(repo:)) answers
-    # the Request it would send
-    class Recorder
-      include SDK::Tools::Accessors
-
-      attr_reader :requests
-
-      def initialize = @requests = []
-
-      def call(method, params = {}) = Request.of(method, params).tap { @requests << it }
-
-      private
-
-      def tool(name, klass) = ((@tools ||= {})[name] ||= klass.new(self))
     end
   end
 end

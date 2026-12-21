@@ -377,9 +377,9 @@ module Anfs
           call("pcm.unbind", params, &)
         end
 
-        # Running containers: NAME STATUS SERVICE IMAGE PORTS FROM
+        # Running containers: CONTAINER STATUS SERVICE IMAGE PORTS FROM
         #
-        # Running containers, a row each: NAME (the service's) STATUS (podman's)
+        # Running containers, a row each: CONTAINER (the service's) STATUS (podman's)
         # SERVICE (the compose service; a one-off's own name, which logs -s takes)
         # IMAGE PORTS FROM (as pcm list's). A project's are <project>/<service>; in a
         # project only its own, -a every one. Every definition, running or not, is
@@ -793,9 +793,9 @@ module Anfs
 
         # pcm snapshot: 3 methods
         class Snapshot < ::Anfs::SDK::Tool
-          # A service's snapshots: NAME STATUS (active)
+          # A service's snapshots: SNAPSHOT STATUS (active)
           #
-          # A service's snapshots: NAME STATUS. active is the one it runs from,
+          # A service's snapshots: SNAPSHOT STATUS. active is the one it runs from,
           # until a plain pcm reset <service>
           #
           # Method pcm.snapshot.list (pcm snapshot list; aliases: ls). Grant: read. Package: core/pcm.

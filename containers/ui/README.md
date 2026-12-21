@@ -219,9 +219,11 @@ podman run --rm -v "$PWD":/app:ro -v "$PWD/../..":/core:ro -e ANFS_UI_DOCS_DIR=/
 ```
 
 Every test reaches the tools through `FakeTools` (`test/support/fake_tools.rb`): the ui's one seam
-to them (`Anfs::CLI`) and the real SDK client over an in-process fake of the toolkit API, keyed by
-method and params (string keys; a method alone for none), recording what it was asked (`calls`,
-`streams`, each `[method, params]`). `test/anfs/cli_test.rb` holds the seam: rows, errors by the
+to them (`Anfs::CLI`) and the real SDK client given the SDK's public fake transport
+(`Anfs::SDK::Transport::Fake`, `Anfs::SDK::Client.new(transport:)`), keyed by method and params
+(string keys; a method alone for none), recording what it was asked (`calls`, `streams`, each
+`[method, params]`). A typed call is built without sending it by the SDK's own `SDK.request`
+(`Anfs::CLI.request`). `test/anfs/cli_test.rb` holds the seam: rows, errors by the
 SDK's classes, a stream's lines; the transport is the SDK's own suite's. Time is a `ManualClock`
 (`test/support/manual_clock.rb`) where it matters (the poller, the coalescer, a plugin's cache):
 the threads run as they do for real, on a time the test moves.

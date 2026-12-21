@@ -297,9 +297,9 @@ module Anfs
           call("pmm.logs", params, &)
         end
 
-        # Running machines: NAME ARCH BACKEND PID SSH FROM
+        # Running machines: MACHINE ARCH BACKEND PID SSH FROM
         #
-        # Running machines: NAME ARCH BACKEND PID SSH FROM. In a project, its
+        # Running machines: MACHINE ARCH BACKEND PID SSH FROM. In a project, its
         # own; -a, every one
         #
         # Method pmm.ps (pmm ps). Grant: write. Package: core/pmm.
@@ -605,9 +605,9 @@ module Anfs
 
         # pmm snapshot: 3 methods
         class Snapshot < ::Anfs::SDK::Tool
-          # A machine's snapshots: NAME BUILD
+          # A machine's snapshots: SNAPSHOT BUILD
           #
-          # A machine's snapshots: NAME BUILD. --all, the project's: NAME MACHINES
+          # A machine's snapshots: SNAPSHOT BUILD. --all, the project's: SNAPSHOT MACHINES
           # MISSING, which of its machines have each snapshot and which do not
           #
           # Method pmm.snapshot.list (pmm snapshot list; aliases: ls). Grant: read. Package: core/pmm.

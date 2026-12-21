@@ -7,6 +7,8 @@ module Anfs
     # generated from the schema); #call reaches any method, a tool's the schema does not cover too.
     #
     # Where it goes, the first that is given:
+    #   transport: any object that answers the Transport interface (transport.rb): the client's
+    #              own, e.g. a Transport::Fake in a test (require "anfs/sdk/fake")
     #   url:       tcp://host:port or unix:///path (the listener), with token: or token_file:;
     #              exec:[program] for a pipe
     #   exec:      a pipe to `anfs rpc --grant <grant>`: true (the installed anfs), a program, or
@@ -24,14 +26,14 @@ module Anfs
 
       attr_reader :transport, :grant, :timeout
 
-      def initialize(url: nil, token: nil, token_file: nil, exec: nil, listener: nil, grant: "read", # rubocop:disable Metrics/ParameterLists
-                     timeout: TIMEOUT, env: ENV)
+      def initialize(transport: nil, url: nil, token: nil, token_file: nil, exec: nil, listener: nil, # rubocop:disable Metrics/ParameterLists
+                     grant: "read", timeout: TIMEOUT, env: ENV)
         @grant = grant.to_s
         raise ArgumentError, "grant is read or write, not #{grant}" unless GRANTS.include?(@grant)
 
         @env = env
         @timeout = timeout
-        @transport = pick(url:, token:, token_file:, exec:, listener:)
+        @transport = transport ? Transport.check(transport) : pick(url:, token:, token_file:, exec:, listener:)
         @ids = 0
         @lock = Mutex.new
         @tools = {}
@@ -42,11 +44,19 @@ module Anfs
       # The same transport, another timeout (seconds; nil: none)
       def with(timeout:) = dup.tap { it.reset(timeout) }
 
-      # One method, its result. With a block, a stream (params stream: true): each line of the
+      # The Request a typed call makes, not sent (Anfs::SDK.request): request { it.dsm.list(repo:) },
+      # or request("tool.group.verb", key: value); #call sends it
+      def request(method = nil, params = {}, &) = SDK.request(method, params, &)
+
+      # One method (by name, or a Request), its result. With a block, a stream (params stream: true): each line of the
       # run, an Output, as it comes, then the result ({"exit" => 0}); a stream has no timeout.
       # Raises a RemoteError by the answer's code (Refused, NeedsTerminal, RunFailed, ...), a
       # ConnectionError when the API cannot be reached or does not answer.
       def call(method, params = {}, &block)
+        if method.is_a?(Request)
+          params = method.params
+          method = method.method
+        end
         params = params.to_h.transform_keys(&:to_s)
         params["stream"] = true if block
         id = next_id

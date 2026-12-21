@@ -7,9 +7,29 @@ require "uri"
 
 module Anfs
   module SDK
-    # How a request reaches `anfs rpc`. Each answers #request(request, timeout:) { |notification| }
-    # with the response (a Hash with "result" or "error"), yielding each notification before it.
+    # How a request reaches `anfs rpc`. A transport is any object with these three (Socket and Exec
+    # here; Transport::Fake, require "anfs/sdk/fake", for tests; Client.new(transport:) for your own):
+    #
+    #   request(request, timeout:) { |notification| }   request: the JSON-RPC request, a Hash with
+    #       symbol keys (:jsonrpc, :id, :method, :params; params string-keyed, "stream" => true for a
+    #       stream); timeout: seconds, nil for none. Yields each notification (a Hash, as parsed from
+    #       the wire: "method" => "run.output", "params" => {"id", "out" or "data"}) before the
+    #       response, and answers the response (a Hash, string keys: "id" and "result" or "error").
+    #       Raises ConnectionError (Timeout) when the API is not reached or does not answer.
+    #   url      where it goes, for messages (Client#url)
+    #   close    ends anything it holds open (Client#close)
     module Transport
+      INTERFACE = %i[request url close].freeze
+
+      # transport, when it has the interface; else ArgumentError naming what it lacks
+      def self.check(transport)
+        missing = INTERFACE.reject { transport.respond_to?(it) }
+        return transport if missing.empty?
+
+        raise ArgumentError,
+              "a transport answers #{INTERFACE.join(", ")}; #{transport.class} has no #{missing.join(", ")}"
+      end
+
       # Reads JSON-RPC lines from io until the response to id
       module Reader
         private
