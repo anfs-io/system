@@ -50,13 +50,17 @@ anfs_service_file() {
   fi
 }
 
-# The environment a service starts with: PATH as installed, HOME, and the XDG homes that are set
+# The environment a service starts with: PATH as installed, HOME, the XDG homes that are set, and
+# ANFS_LIB when the environment or anfs's settings name one (paths.sh: the library every tool
+# finds, so a daemon and the shell use the same one; written into the unit, launchd reads no
+# settings file)
 _anfs_svc_env() {
   local v
   printf '%s\t%s\n' PATH "$PATH" HOME "$HOME"
   for v in XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME; do
     [[ -z "${!v:-}" ]] || printf '%s\t%s\n' "$v" "${!v}"
   done
+  if anfs_conf_value anfs ANFS_LIB && [[ -n "$REPLY" ]]; then printf '%s\t%s\n' ANFS_LIB "$REPLY"; fi
 }
 
 _anfs_svc_plist() {

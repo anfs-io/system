@@ -19,6 +19,8 @@ setup() {
   pkgs="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   PKGS="$pkgs"
   LIB="$pkgs/anfs/home/.local/lib/anfs"
+  # core's directory is this checkout (no source core in the temp HOME): its shipped columns.yml
+  export ANFS_CORE_DIR="${pkgs%/packages}"
   ANFS="$pkgs/anfs/home/.local/bin/anfs"
   PPM="$pkgs/ppm/home/.local/bin/ppm"
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
@@ -53,7 +55,7 @@ run_env() {
     TMPDIR="$T/tmp" LANG=en_US.UTF-8 COLUMNS=80 TERM=dumb \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" \
-    ANFS_LOG=off ANFS_EVENTS=off ${ENV_EXTRA:-} "$@" </dev/null
+    ANFS_LOG=off ANFS_EVENTS=off ANFS_CORE_DIR="$ANFS_CORE_DIR" ${ENV_EXTRA:-} "$@" </dev/null
 }
 anfs() { run_env "$ANFS" "$@"; }
 ppm() { run_env "$PPM" "$@"; }

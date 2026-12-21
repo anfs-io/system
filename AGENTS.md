@@ -1882,11 +1882,11 @@ This repo (`core/`) contains:
   "Bus broken" (core/nats half-installed: `ppm install -r core/nats`), looked for every 60 s. `/events` shows the latest events.
   Each kind's `statuses:` (`lib/anfs/kinds.rb`) is what each status means, the Status column's `?` help: a status a list starts to give needs a meaning there, and the keys table in "Lists and --json" is what its spec holds it to
 - `install.sh` — bootstrap installer for new machines (installs the irreducible prereqs —
-  Homebrew, yq, mise — clones this repo, links the base packages `core/anfs` and `core/ppm`,
-  installs the login shell's package from stack (`stack/bash` or `stack/zsh`: only a shell
-  package's rc file runs `brew shellenv`, so without one `brew` is "not found" in a new shell;
-  `--no-shell` skips it, and a shell with no package gets a hint, never a failure), then
-  `anfs install system -y`, then any extra packages)
+  Homebrew, yq, mise — clones this repo, links the base packages `core/anfs` and `core/ppm`, then
+  `anfs install system -y`, then any extra packages). It writes nothing into the person's shell
+  config (`~/.zshrc`, `~/.bashrc`, `~/.profile` are theirs): it prints the optional line, `eval
+  "$($HOME/.local/bin/anfs shell init <shell>)"`, which gives a new shell Homebrew, `~/.local/bin`
+  and the snippets (Shell Integration); a shell package (stack's bash and zsh) carries it
 - `docs/` — the consumers' documentation ("Documentation" above); plans and design docs are not here:
   they are in [anfs-io/docs](https://github.com/anfs-io/docs)
 
@@ -3774,8 +3774,8 @@ need not be up; a run is its id or the id's last 8 characters:
 - `~/.local/bin/<tool>` — each stowed from its package (`core/anfs`, `core/ppm`, `core/pcm`, ...)
 - `~/.config/sh/<band>/*.sh`, `~/.config/zsh/<band>/*.zsh`, `~/.config/bash/<band>/*.bash` — package-contributed shell snippets (see Shell Integration). `ppm.sh` and `mise.sh` come from `core/ppm`, `10-lib/anfs.sh`, `10-lib/anfs-events.sh` and `10-lib/anfs-shell.sh` from `core/anfs`
 - `~/.local/lib/anfs/` — what every tool sources (paths, sources, resolve, link, manifest, files,
-  platform): one link into `core/anfs` (`links: [.local/lib/anfs/]`), so a pulled library is there
-  at once. `~/.local/lib/{ppm,pcm,pmm}` are directory links too (Linking: a tool's own library
+  platform, the shell loader): one link into `core/anfs` (`links: [.local/lib/anfs/]`), so a
+  pulled library is there at once; `ANFS_LIB` names another ("Where the library is"). `~/.local/lib/{ppm,pcm,pmm}` are directory links too (Linking: a tool's own library
   directory is always one link)
 - `~/.local/lib/ppm/*.sh` — ppm's own libraries (one link into `core/ppm`)
 - `~/.local/lib/ppm.d/<package>/*.sh` — package-contributed ppm extensions, one directory link per package (`stack/ruby`, `anfs-dev/dev`). Extensions add helpers for hooks (e.g. `stack/ruby`'s `install_gem`) or, for now, commands: a function named `cmd_foo`, registered with `cli_cmd`, becomes `ppm foo` (anfs-dev/dev's `ppm user`; new commands are `~/.local/bin/anfs-<name>`, run as `anfs <name>`)
@@ -3918,9 +3918,21 @@ Rules:
   files), and mise, activated in `00-env/`, is on PATH for every `20-tools/` guard. The within-band
   rule above is what makes this safe: a `sh/` file never calls, as it loads, a function a
   `<shell>/` file of its band defines. Nothing else in a tier is loaded: not a file at its top,
-  not another directory. stack/zsh's `.zshrc` and `zsrc` share one list (`_zsh_snippets`);
-  stack/bash's `.bashrc` has the same loop. The rc is for bash 5.2+, the floor (below): `.bashrc`
-  under an older bash sets the base environment and loads no snippets.
+  not another directory.
+- **One loader, in core's library: `anfs_shell_load <root> <shell> [band...]`**
+  (`lib/anfs/shell.sh`, portable: zsh and bash 5.2), the one place the band order is written
+  (`ANFS_SHELL_BANDS`; core/anfs's pre-commit piece checks a snippet's band against it). It
+  sources `<root>/sh/<band>/*.sh` and then `<root>/<shell>/<band>/*.<shell>`, band by band; with
+  no band, `00-env/` in every shell and the rest in an interactive one. The root is a parameter:
+  `~/.config` where ppm links the snippets today, an installed tree's later. The files are
+  sourced inside the function, as a reload always did: a snippet's `typeset`/`declare` is global
+  only with `-g`. **`anfs shell init <zsh|bash>`** prints what an rc evals: `ANFS_SHELL`,
+  Homebrew's environment where the shell has none, `~/.local/bin` on PATH, `ANFS_LIB` when anfs's
+  settings name one, and the loader over `~/.config`. anfs writes into no rc; stack's `.zshrc`
+  and `.bashrc` carry the line (`eval "$(anfs shell init <shell>)"`, after their PATH is
+  complete), and source the loader from the library themselves when anfs cannot run; `zsrc`
+  reloads through the loader. The rc is for bash 5.2+, the floor (below): `.bashrc` under an
+  older bash sets the base environment and loads no snippets.
 - **In-shell events: `anfs_on` / `anfs_emit`** (`sh/10-lib/anfs-events.sh`, core/anfs, ADR
   anfs-001). One package's snippet hooks into another's function without depending on load
   order: `anfs_on <tool>.<event> <function>` registers (idempotent, called in registration
@@ -4331,7 +4343,7 @@ code by path under a temp `HOME`, and `anfs work run`/`env` and every test helpe
   says what it is), before `bash.sh`, so it runs under macOS's 3.2:
 
   ```bash
-  [ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+  [ -z "${ANFS_WORK:-}" ] || [ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh" ] || . "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh"
   ```
 
 - **`lib/anfs/work.sh`** (bootstrap set): only the copy run as `~/.local/bin/<tool>` hands over
@@ -4388,6 +4400,8 @@ command lives in the lib file for its area, next to its helpers:
 packages/anfs/home/.local/lib/anfs/     what every tool sources
   bash.sh      # the bash floor (5.2): re-exec under a newer bash, or exit 69. Sourced first by
                # every entry point; bash 3.2, like link.sh
+  shell.sh     # the shell loader, sourced by an rc (zsh and bash), not a tool: anfs_shell_load
+               # <root> <shell> [band...], ANFS_SHELL_BANDS. See "Shell Integration"
   work.sh      # ANFS_WORK=<job> (bash 3.2, bootstrap set): the entry scripts' preamble sources it;
                # anfs_work_handover, anfs_work_job, anfs_work_map/anfs_work_where. See "Running a
                # job's code: ANFS_WORK"
@@ -4515,8 +4529,33 @@ packages/ppm/home/.local/lib/ppm/
 
 Rules for `lib/anfs`: it only defines functions (and paths.sh its variables), depends on no tool, takes its configuration from its own variables (`GITSRC_*`),
 and runs under `set -euo pipefail`. Every tool sources `bash.sh` and `paths.sh` from
-`~/.local/lib/anfs`, by that literal path, and the rest from `$ANFS_LIB_DIR` (the job's under
-`ANFS_WORK`); nothing else names `~/.local/lib`.
+`${ANFS_LIB:-$HOME/.local/lib/anfs}`, that literal expression, and the rest from `$ANFS_LIB_DIR`
+(the job's under `ANFS_WORK`); nothing else names `~/.local/lib`. It never reaches the rest of
+core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_CORE_DIR`.
+
+#### Where the library is (ANFS_LIB, ANFS_CORE_DIR)
+
+- **One way, for every tool**: core's and stack's commands, their package hooks, the harness
+  hooks (stack/claude's, stack/chorus's), the git hook runner and its pieces find `lib/anfs` as
+  `ANFS_LIB` when it is set (as Ruby finds a library through `RUBYLIB`), else
+  `~/.local/lib/anfs`. A package hook that ppm runs uses the library ppm loaded
+  (`${ANFS_LIB_DIR:-${ANFS_LIB:-$HOME/.local/lib/anfs}}`). No script finds it beside itself or
+  through a sibling checkout. Once core is installed from `distro/` (the library, the installer
+  and the `anfs` command for the tap), the installed anfs's library becomes the fallback in place
+  of `~/.local/lib/anfs`; `ANFS_LIB` stays the override.
+- **A tool reads `ANFS_LIB` from the environment only**: it picks its library before it reads a
+  setting, so `anfs_load_conf` never exports the settings file's line into a run.
+- **The services read it from anfs's settings file.** Put `ANFS_LIB=<dir>` in
+  `~/.config/anfs/anfs.local.env` (`anfs config set ANFS_LIB=<dir>`): the unit files are written
+  with it in their environment (`lib/anfs/service.sh`'s `_anfs_svc_env` for core/nats' NATS and
+  core/anfsd's anfsd, `lib/anfs/listener.sh` for the API's listener; `anfs_conf_value`, the
+  environment first), and `anfs shell init` exports it, so the daemons and the shell use the same
+  library. launchd and systemd read no settings file, so a change takes effect when the units are
+  written again (`ppm install core/anfs core/nats core/anfsd`) and in a new shell.
+- **`ANFS_CORE_DIR`** (paths.sh) is core's directory, the one way the library reaches the rest of
+  core's tree (core/anfs's `package.yml` for `anfs onboard`, the shipped `columns.yml` for `anfs
+  tool`): the source `core` (`$ANFS_SOURCES_HOME/core`), a job's worktree of it under
+  `ANFS_WORK`, or the environment's value (a test, a tree run in place).
 
 **The bash floor is 5.2.** The tools and `lib/anfs` are written for it: associative arrays,
 `mapfile`, namerefs. macOS ships 3.2 and always will, so `lib/anfs/bash.sh` is what makes the
@@ -4524,7 +4563,7 @@ floor true there, and every entry point sources it first, at top level, before a
 (only the `ANFS_WORK` preamble comes before it):
 
 ```bash
-source "$HOME/.local/lib/anfs/bash.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"
 ```
 
 - Under 5.2 or newer it does nothing. Under an older bash it re-execs the script with a newer one

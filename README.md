@@ -147,12 +147,20 @@ installs the irreducible prerequisites and then hands over to ppm itself:
   [`ppm`](packages/ppm/README.md), which is what puts `anfs` and `ppm` on your PATH and seeds
   `~/.config/anfs/` (your source list; each tool's settings are `~/.config/<tool>/<tool>.env`,
   with this machine's values in `<tool>.local.env` beside it)
-- `anfs src update`, then the package for your login shell (`stack/bash` or `stack/zsh`: it is
-  what puts Homebrew on the PATH of a new shell; `--no-shell` skips it), then `anfs install
+- `anfs src update`, then `anfs install
   system`: the stack that is the rest of the toolkit — `pcm`, `psm`, `wsm` — and the software
   they run on (podman, varlock, node), then any packages you named. pmm (VMs) is not in it:
   `ppm install core/pmm`. On macOS
   the podman machine is created the first time `pcm up` needs it, not at install.
+
+Your shell's config is yours: nothing is written into `~/.zshrc`, `~/.bashrc` or `~/.profile`.
+At the end it prints the one optional line that gives a new shell Homebrew, `~/.local/bin` and
+the tools' completion and helpers, for your shell's rc (or your shell's package: `ppm install
+stack/zsh` carries it):
+
+```sh
+eval "$($HOME/.local/bin/anfs shell init zsh)"   # or bash
+```
 
 It asks for your sudo password at most once, and only when something above is actually missing.
 Passwordless sudo is not required, and re-running it on a machine that is already set up prompts

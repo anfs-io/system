@@ -40,7 +40,7 @@ setup() {
   export PATH="$HOME/.local/bin:$TOOLS:/usr/bin:/bin:/usr/sbin:/sbin"
 }
 
-install_sh() { timeout 300 /bin/bash "$REPO/install.sh" --sources "$DIR" --skip-deps --no-shell "$@" </dev/null; }
+install_sh() { timeout 300 /bin/bash "$REPO/install.sh" --sources "$DIR" --skip-deps "$@" </dev/null; }
 
 # stack's packages <name> with files <rel>... (each a line naming itself), version 0.1.0
 pkg() {

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh" ] || . "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh"
 
 # psm installs agent skills at the user scope and records each install. A source's skill
 # (<source>/skills/<name>) is live: its directory is linked into ~/.agents/skills/<name> and each
@@ -9,15 +9,15 @@ set -euo pipefail
 # -g`), wrapped. Who asks is a label the caller passes (--by: anfs install passes its stack's) or
 # the person by hand (`psm add`). The engine is lib/anfs/skill.sh, shared with wsm, over
 # lib/anfs/definition.sh (the definition standard's addresses, links and install record).
-if [[ ! -f "$HOME/.local/lib/anfs/paths.sh" ]]; then
-  echo "psm: ~/.local/lib/anfs is missing or out of date; run: ppm install -f core/anfs" >&2
+if [[ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh" ]]; then
+  echo "psm: ${ANFS_LIB:-~/.local/lib/anfs} is missing or out of date; run: ppm install -f core/anfs" >&2
   exit 1
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2
 # shellcheck source=/dev/null
-source "$HOME/.local/lib/anfs/bash.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"
 # shellcheck source=/dev/null
-source "$HOME/.local/lib/anfs/paths.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/log.sh"
 # shellcheck source=/dev/null

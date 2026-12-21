@@ -90,7 +90,7 @@ need_old_bash() {
            "$REPO"/packages/pmm/home/.local/lib/pmm/provisioners/*; do
     [[ -e "$f" ]] || continue
     n=$((n + 1))
-    first=$(grep -n 'lib/anfs/\|\$ANFS_LIB/' "$f" | grep 'source ' | head -1)
+    first=$(grep -n 'lib/anfs}\{0,1\}/\|\$ANFS_LIB/' "$f" | grep 'source ' | head -1)
     [[ "$first" == *bash.sh* ]] || { echo "$f: first lib/anfs source is: $first"; return 1; }
   done
   # the seven tools at least

@@ -13,17 +13,17 @@
 # repo still pointed at that one's directory is moved to the runner.
 set -euo pipefail
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh" ] || . "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh"
 
-if [[ ! -f "$HOME/.local/lib/anfs/paths.sh" ]]; then
-  echo "anfs hooks: ~/.local/lib/anfs is missing or out of date; install core/anfs again" >&2
+if [[ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh" ]]; then
+  echo "anfs hooks: ${ANFS_LIB:-~/.local/lib/anfs} is missing or out of date; install core/anfs again" >&2
   exit 69
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2
 # shellcheck source=/dev/null
-source "$HOME/.local/lib/anfs/bash.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"
 # shellcheck source=/dev/null
-source "$HOME/.local/lib/anfs/paths.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh"
 for _lib in log.sh cli.sh table.sh sources.sh; do
   [[ -f "$ANFS_LIB_DIR/$_lib" ]] || { echo "anfs hooks: $ANFS_LIB_DIR is out of date; install core/anfs again" >&2; exit 69; }
   # shellcheck source=/dev/null
@@ -36,7 +36,7 @@ CLI_TOOL="anfs hooks"
 CLI_DESCRIPTION="git hooks: core's hook runner wired into repos, one repo at a time"
 # The runner, as the person's path (~/.local/lib/anfs: one link into core/anfs, so a pull of core
 # changes every wired repo's hooks at once)
-HOOKS_RUNNER="$ANFS_LIB_ROOT/anfs/git-hooks"
+HOOKS_RUNNER="${ANFS_LIB:-$ANFS_LIB_ROOT/anfs}/git-hooks"
 # anfs-dev/dev's hooks before core had a runner: a repo pointed there is moved here
 HOOKS_OLD="$XDG_CONFIG_HOME/git/ppm-hooks"
 

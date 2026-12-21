@@ -58,14 +58,14 @@
 # pcm install lgat/postgres, wsm install lgat/tech.
 set -euo pipefail
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh" ] || . "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh"
 
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2 (lib/anfs/bash.sh).
 # Optional here only: anfs and ppm are what repair an install whose lib/anfs predates it
 # shellcheck source=/dev/null
-if [[ -f "$HOME/.local/lib/anfs/bash.sh" ]]; then source "$HOME/.local/lib/anfs/bash.sh"; fi
+if [[ -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh" ]]; then source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"; fi
 # shellcheck source=/dev/null
-source "$HOME/.local/lib/anfs/paths.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh"
 # Messages, the log and callbacks. Optional for the same reason as bash.sh
 for _lib in log.sh callbacks.sh table.sh; do
   # shellcheck source=/dev/null
@@ -280,6 +280,18 @@ package.installed and package.removed, wsm space.installed
 and space.removed): tool, listener, ok or stale, handler,
 the events it hears (-: every one)" \
   --table "TOOL:tool LISTENER:listener STATUS:status HANDLER:handler ON:on"
+cli_group shell "What a shell needs from anfs"
+cli_cmd "shell init" "What a shell's rc evals: Homebrew, PATH and the tools' snippets
+
+What a shell's rc evals: Homebrew's environment when the shell has
+none, ~/.local/bin on PATH, and the snippets the packages put under
+~/.config ({sh,<shell>}/<band>/), band by band, through core's shell
+loader (lib/anfs/shell.sh: anfs_shell_load): 00-env in every shell,
+the rest in an interactive one. Optional: anfs writes into no rc. Add
+eval \"\$(anfs shell init <shell>)\" to your rc, or let your shell's
+package carry it" \
+  --arg "shell" --read --result text \
+  --example 'eval "$(anfs shell init zsh)"  # in ~/.zshrc'
 cli_cmd log "Print the log every tool writes; of one tool when named" \
   --opt "-f --follow: Keep printing as it grows" --arg "[tool]"
 cli_cmd rpc "The toolkit's API: JSON-RPC 2.0 on stdin, answers on stdout
@@ -517,6 +529,33 @@ cmd_log() {
   else
     "${filter[@]}" < "$ANFS_LOG_FILE"
   fi
+}
+
+# anfs shell init <zsh|bash>: the lines an rc evals. The library is named as a shell finds it
+# (ANFS_LIB, else ~/.local/lib/anfs), never as this run found it (a job's copy under ANFS_WORK);
+# ANFS_LIB from anfs's settings is exported first, so the shell and the services (lib/anfs/
+# service.sh) use one library. Homebrew is found now and loaded only where the shell has none.
+cmd_shell_init() {
+  local shell="$1" brew="" p lib
+  case "$shell" in zsh|bash) ;; *) anfs_fail 64 "shell init: zsh or bash, not '$shell'" ;; esac
+  printf '# anfs shell init %s (core/anfs: lib/anfs/shell.sh)\n' "$shell"
+  printf 'ANFS_SHELL=%s\n' "$shell"
+  if [[ "$shell" == zsh ]]; then printf 'typeset +x ANFS_SHELL\n'; else printf 'export -n ANFS_SHELL\n'; fi
+  for p in "${HOMEBREW_PREFIX:-}" /opt/homebrew /usr/local /home/linuxbrew/.linuxbrew; do
+    [[ -n "$p" && -x "$p/bin/brew" ]] || continue
+    brew="$p/bin/brew"
+    break
+  done
+  [[ -z "$brew" ]] ||
+    printf 'if [ -z "${HOMEBREW_PREFIX:-}" ]; then eval "$(%q shellenv %s)"; fi\n' "$brew" "$shell"
+  printf 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac\n'
+  if anfs_conf_value anfs ANFS_LIB && [[ -n "$REPLY" ]]; then
+    printf 'export ANFS_LIB=%q\n' "$REPLY"
+  fi
+  # the shell's own expression, from paths.sh's one place (ANFS_LIB_ROOT): expanded there, not here
+  lib="\${ANFS_LIB:-\$HOME/${ANFS_LIB_ROOT#"$HOME"/}/anfs}"
+  printf 'if [ -f "%s/shell.sh" ]; then . "%s/shell.sh" && anfs_shell_load "${XDG_CONFIG_HOME:-$HOME/.config}" %s; fi\n' \
+    "$lib" "$lib" "$shell"
 }
 
 # The tool commands, from ~/.local/bin even when it is not on PATH

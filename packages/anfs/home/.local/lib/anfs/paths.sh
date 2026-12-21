@@ -25,7 +25,16 @@
 #                                       sockets in $XDG_RUNTIME_DIR (Linux) or /tmp (macOS)
 
 # The one place the installed library path is written: ~/.local/lib/<name> for each library
-# directory (anfs_lib_dir), lib/anfs this file's own
+# directory (anfs_lib_dir), lib/anfs this file's own.
+#
+# lib/anfs itself, this directory, is found one way by every tool, core's and stack's, its
+# hooks and the services: ANFS_LIB when it is set (as RUBYLIB is), else ~/.local/lib/anfs (a link
+# into core/anfs). An entry script sources "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh"; once
+# core is installed from distro/ (the library, the installer and the anfs command for the tap),
+# the installed anfs's library becomes the fallback instead. ANFS_LIB comes from the environment:
+# a tool chooses its library before it reads any setting. anfs's settings file may carry it too
+# (anfs.local.env): the services' unit files and `anfs shell init` export it from there, so the
+# daemons and the shell use the same library (core AGENTS.md, "Where the library is").
 ANFS_LIB_ROOT="$HOME/.local/lib"
 
 # ANFS_WORK=<job> (work.sh): the installed paths.sh hands over to the job's, which then is the
@@ -66,6 +75,14 @@ ANFS_USER_LIST="$ANFS_CONFIG_HOME/user.yml"
 ANFS_SYSTEM_LIST="$ANFS_CONFIG_HOME/system.yml"
 # The lib/anfs the rest is sourced from: this file's directory (the job's, after a hand-over)
 ANFS_LIB_DIR="${BASH_SOURCE[0]%/*}"
+# Core's directory, the one way the library reaches the rest of core's tree (its packages'
+# shipped files, the vocabulary, anfs's own package.yml), never by a path relative to itself: the
+# source core (a job's worktree of it under ANFS_WORK, when the job has one). The environment's
+# ANFS_CORE_DIR wins (a test, a tree run in place)
+if [[ -z "${ANFS_CORE_DIR:-}" ]]; then
+  ANFS_CORE_DIR="$ANFS_SOURCES_HOME/core"
+  if [[ -n "$ANFS_WORK_DIR" && -d "$ANFS_WORK_DIR/core/packages/anfs" ]]; then ANFS_CORE_DIR="$ANFS_WORK_DIR/core"; fi
+fi
 ANFS_BIN_DIR="$HOME/.local/bin"
 # What install.sh found and what it added (Homebrew, base formulas, ...), for anfs implode --all
 ANFS_BOOTSTRAP_RECORD="$ANFS_STATE_HOME/bootstrap"
@@ -249,6 +266,9 @@ anfs_load_conf() {
     _anfs_conf_parse "$file"
     for i in "${!_ANFS_CONF_NAMES[@]}"; do
       name="${_ANFS_CONF_NAMES[$i]}"
+      # the library is chosen before any setting is read: the file's ANFS_LIB is for the
+      # services and the shell (anfs_conf_value), never exported into a tool's run
+      [[ "$name" != ANFS_LIB ]] || continue
       if anfs_conf_env_only "$name"; then
         printf 'anfs: %s: %s is read from the environment only; the line is ignored\n' \
           "$(anfs_display "$file")" "$name" >&2

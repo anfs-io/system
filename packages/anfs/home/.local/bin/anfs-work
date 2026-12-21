@@ -20,17 +20,17 @@
 # commits that are not in main, unless -f (which asks first).
 set -euo pipefail
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh" ] || . "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh"
 
-if [[ ! -f "$HOME/.local/lib/anfs/paths.sh" ]]; then
-  echo "anfs work: ~/.local/lib/anfs is missing or out of date; install core/anfs again" >&2
+if [[ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh" ]]; then
+  echo "anfs work: ${ANFS_LIB:-~/.local/lib/anfs} is missing or out of date; install core/anfs again" >&2
   exit 69
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2
 # shellcheck source=/dev/null
-source "$HOME/.local/lib/anfs/bash.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"
 # shellcheck source=/dev/null
-source "$HOME/.local/lib/anfs/paths.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh"
 if [[ ! -f "$ANFS_LIB_DIR/cli.sh" || ! -f "$ANFS_LIB_DIR/table.sh" ]]; then
   echo "anfs work: $ANFS_LIB_DIR is out of date; install core/anfs again" >&2
   exit 69
@@ -55,7 +55,7 @@ CLI_DESCRIPTION="jobs: one piece of work on the toolkit, in its own git worktree
 : "${ANFS_WORK_TMP:=/tmp}"
 # core's git hook runner (anfs hooks), and anfs-dev/dev's hooks before it: a source whose repo
 # is still wired to those is moved to the runner when a job is made of it
-ANFS_WORK_HOOKS_DIR="$ANFS_LIB_ROOT/anfs/git-hooks"
+ANFS_WORK_HOOKS_DIR="${ANFS_LIB:-$ANFS_LIB_ROOT/anfs}/git-hooks"
 ANFS_WORK_HOOKS_OLD="$XDG_CONFIG_HOME/git/ppm-hooks"
 
 cli_cmd new "Make a job: a worktree of each repo on a new branch <job>

@@ -37,13 +37,16 @@
 #   9. With --sources DIR: every source it would clone (core, the lists') that DIR has is linked
 #      from DIR/<alias> instead, before anything would clone it; `anfs src update` never pulls a
 #      linked source (a checkout elsewhere: unpushed work, read-only is fine)
-#  10. Runs 'anfs src update', installs your login shell's package from stack (bash or zsh:
-#      without it nothing puts Homebrew on an interactive shell's PATH), then 'anfs install
+#  10. Runs 'anfs src update', then 'anfs install
 #      system': the stack core/system, the whole toolkit — pcm, psm, wsm and the software they
 #      run on (podman, varlock, node) — tracked like any package and recorded as a stack, so
 #      `anfs implode` can take it all out again. The base starts no background process: the bus,
 #      the dashboard and chorus are the stack `chorus` (anfs install chorus), never installed
 #      here. Then any requested packages
+#  11. Writes nothing into your shell's config (~/.zshrc, ~/.bashrc, ~/.profile: they are yours).
+#      It prints the one optional line that gives a shell Homebrew, ~/.local/bin and the tools'
+#      completion and helpers, eval "$(anfs shell init <shell>)", for you (or your shell's
+#      package, such as stack/zsh or stack/bash: ppm install stack/zsh) to add
 #
 # FILES CREATED:
 #   ~/.local/share/anfs/sources/<alias>/  one clone per source; anfs/ is the toolkit's own repo
@@ -84,7 +87,6 @@
 #   --script-only   only clone anfs and link the base packages (needs yq: the
 #                   base packages' package.yml says how they are linked)
 #   --skip-deps     skip prerequisites and Homebrew setup (you manage them)
-#   --no-shell      do not install your login shell's package (or set ANFS_INSTALL_SHELL=false)
 #   <package...>    packages to install (or set ANFS_INSTALL_PACKAGES; none by default)
 #
 # Everything runs from main() on the last line, so a partially downloaded script does nothing.
@@ -478,30 +480,6 @@ login_shell() {
 }
 
 
-# Install the login shell's package from stack. Homebrew, mise and the tools they install are on
-# PATH only where a shell package's rc file runs `brew shellenv`: a stock ~/.profile (Debian) adds
-# ~/.local/bin, so anfs and ppm resolve after a fresh install but brew and yq do not.
-# Never fatal: a shell stack has no package for, or a failed install, leaves a hint instead.
-# Sets installed_shell for the closing message.
-install_shell() {
-  local shell prefix
-  shell=$(login_shell)
-
-  if [[ -n "$shell" && -d "$ANFS_SOURCES_HOME/stack/packages/$shell" ]]; then
-    if ppm install "stack/$shell"; then
-      installed_shell="$shell"
-      return 0
-    fi
-    warn "stack/$shell did not install; fix what it reported and run: ppm install stack/$shell"
-  else
-    warn "no shell package for your login shell (${shell:-unknown}); anfs ships bash and zsh"
-  fi
-  prefix=$(brew --prefix 2>/dev/null) || prefix=""
-  [[ -z "$prefix" ]] ||
-    warn "until then, add Homebrew to your shell's startup file: eval \"\$($prefix/bin/brew shellenv)\""
-}
-
-
 install_packages() {
   # The toolkit is the stack core/system: ppm, pcm, psm, wsm and the software they run on, each
   # tracked by ppm (re-linking the base packages) and recorded by anfs, so implode reverses it
@@ -525,8 +503,7 @@ install_packages() {
 
 
 main() {
-  local skip_deps=false script_only=false want_shell="${ANFS_INSTALL_SHELL:-true}"
-  installed_shell=""
+  local skip_deps=false script_only=false shell
   repo_url="${ANFS_INSTALL_REPO:-}"
   repo_as="${ANFS_INSTALL_AS:-}"
   sources_dir="${ANFS_INSTALL_SOURCES:-}"
@@ -536,7 +513,6 @@ main() {
     case "$1" in
       --skip-deps) skip_deps=true ;;
       --script-only) script_only=true ;;
-      --no-shell) want_shell=false ;;
       --repo)
         [[ $# -ge 2 ]] || die "--repo requires a URL"
         repo_url="$2"
@@ -610,13 +586,14 @@ EOF
     link_sources   # the repo's user.yml may name more
   fi
   anfs src update || warn "anfs src update skipped or failed for one or more sources"
-  [[ "$want_shell" != true ]] || install_shell
   install_packages ${packages[@]+"${packages[@]}"}
 
   echo -e "\n${GREEN}Installation complete!${NC}"
-  if [[ -n "$installed_shell" ]]; then
-    echo -e "Installed stack/$installed_shell. Log out and back in, or run: ${CYAN}exec $installed_shell -l${NC}"
-  fi
+  shell=$(login_shell)
+  case "$shell" in zsh|bash) ;; *) shell="<zsh|bash>" ;; esac
+  echo "Your shell's config is yours: nothing was written into it. For Homebrew, ~/.local/bin and the"
+  echo "tools' completion and helpers in a new shell, add (optional) to your shell's rc:"
+  echo -e "  ${CYAN}eval \"\$(\$HOME/.local/bin/anfs shell init $shell)\"${NC}"
 }
 
 main "$@"

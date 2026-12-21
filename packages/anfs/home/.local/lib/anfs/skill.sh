@@ -327,7 +327,7 @@ declare -F anfs_def_parse >/dev/null || . "${BASH_SOURCE[0]%/*}/definition.sh"
 anfs_def_type skills SKILL.md psm skill
 
 _anfs_skill_link_lib() {
-  declare -F anfs_link_one >/dev/null || . "${ANFS_LIB_DIR:-$HOME/.local/lib/anfs}/link.sh"
+  declare -F anfs_link_one >/dev/null || . "${ANFS_LIB_DIR:-${ANFS_LIB:-$HOME/.local/lib/anfs}}/link.sh"
 }
 
 # definition.sh's parse, as ANFS_SKILL_*: an outside address is npx's

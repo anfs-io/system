@@ -17,11 +17,11 @@
 #               tests/layering.sh, else the core source's)
 set -euo pipefail
 # shellcheck source=/dev/null
-if [[ -f "$HOME/.local/lib/anfs/bash.sh" ]]; then source "$HOME/.local/lib/anfs/bash.sh"; fi
+if [[ -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh" ]]; then source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"; fi
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
-lib="$(cd -P "$(dirname "$0")/../../../anfs" 2>/dev/null && pwd)"
-[[ -f "$lib/meta.sh" ]] || lib="$HOME/.local/lib/anfs"
+# core's library, the one way every tool finds it (ANFS_LIB, else ~/.local/lib/anfs)
+lib="${ANFS_LIB:-$HOME/.local/lib/anfs}"
 if [[ ! -f "$lib/meta.sh" ]]; then
   echo "anfs: lib/anfs/meta.sh not found: the manifests are not checked" >&2
   exit 0
@@ -30,7 +30,10 @@ fi
 source "$lib/meta.sh"
 
 check_snippet_bands() {
-  local path rest bad=""
+  local path rest bad="" bands
+  # the bands are the shell loader's (lib/anfs/shell.sh), the one place they are written
+  bands=$(ANFS_SHELL_BANDS=""; . "$lib/shell.sh" 2>/dev/null; echo "$ANFS_SHELL_BANDS")
+  [[ -n "$bands" ]] || return 0   # a library from before the loader: nothing to check against
   while IFS= read -r path; do
     rest=${path#packages/*/home/.config/}
     case "$rest" in
@@ -39,15 +42,14 @@ check_snippet_bands() {
     esac
     case "$rest" in
       .*) [[ "$rest" != */* ]] && continue ;;
-      00-env/*|10-lib/*|20-tools/*|30-ui/*|80-user/*|90-local/*)
-        [[ "${rest#*/}" != */* ]] && continue ;;
+      */*) [[ " $bands " == *" ${rest%%/*} "* && "${rest#*/}" != */* ]] && continue ;;
     esac
     bad="$bad"$'\n'"  $path"
   done < <(git diff --cached --name-only --diff-filter=ACMR -- 'packages/*/home/.config/sh/*' \
              'packages/*/home/.config/zsh/*' 'packages/*/home/.config/bash/*')
   if [[ -n "$bad" ]]; then
     echo "shell: a snippet goes in a band, home/.config/<sh|zsh|bash>/<band>/<file>, band one of" \
-      "00-env 10-lib 20-tools 30-ui 80-user 90-local; not in one:$bad" >&2
+      "$bands; not in one:$bad" >&2
     exit 1
   fi
 }

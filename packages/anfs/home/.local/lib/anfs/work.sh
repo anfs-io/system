@@ -8,7 +8,7 @@
 # sources runs the job's copy of itself instead, against the live install's sources, settings and
 # data. Every entry script's first line after `set -euo pipefail` is the preamble:
 #
-#   [ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+#   [ -z "${ANFS_WORK:-}" ] || [ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh" ] || . "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh"
 #
 # The rules (anfs_work_handover):
 #   - Only the installed copy hands over: the one run as ~/.local/bin/<tool>. A job's copy, a

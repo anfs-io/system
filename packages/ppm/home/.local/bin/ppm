@@ -24,13 +24,13 @@
 # platform.sh locates Homebrew and its owner (platform() and os() are lib/anfs/platform.sh's)
 set -euo pipefail
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh" ] || . "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh"
 
 # Paths and settings: anfs's layout (sources, libraries, anfs.env) and ppm's own XDG dirs and ppm.env
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2 (lib/anfs/bash.sh).
 # Optional here only: ppm is what links the file in when core/anfs is next installed
-if [[ -f "$HOME/.local/lib/anfs/bash.sh" ]]; then source "$HOME/.local/lib/anfs/bash.sh"; fi
-source "$HOME/.local/lib/anfs/paths.sh"
+if [[ -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh" ]]; then source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"; fi
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh"
 # The installed lib/ppm, ppm's own libraries (one link into core/ppm)
 PPM_LIB_DIR="$ANFS_LIB_ROOT/ppm"
 # Where other packages extend ppm: lib/ppm.d/<package>/, one link per contributing package

@@ -16,6 +16,8 @@ bats_require_minimum_version 1.5.0
 setup() {
   local packages="$BATS_TEST_DIRNAME/../.." tools="$BATS_TEST_TMPDIR/tools" t
   ANFS="$packages/anfs/home/.local/bin/anfs"
+  # core's directory is this checkout (no source core in the temp HOME): anfs's own steps
+  export ANFS_CORE_DIR="$(cd "$packages/.." && pwd)"
 
   export HOME="$BATS_TEST_TMPDIR/home"
   ST="$HOME/stub-state"

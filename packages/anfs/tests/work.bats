@@ -63,9 +63,9 @@ tool() {
 #!/usr/bin/env bash
 set -euo pipefail
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
-source "$HOME/.local/lib/anfs/bash.sh"
-source "$HOME/.local/lib/anfs/paths.sh"
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh" ] || . "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh"
 printf 'ran %s' "$0"; [ $# -eq 0 ] || printf ' <%s>' "$@"; printf ' lib=%s\n' "$ANFS_LIB_DIR"
 [ -z "${NEXT:-}" ] || NEXT= "$HOME/.local/bin/$NEXT"
 SH
@@ -217,7 +217,7 @@ $HOME/.local/lib/ppm.d/ruby" ]
 
 # --- every entry script ---------------------------------------------------------------------------
 
-PREAMBLE='[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"'
+PREAMBLE='[ -z "${ANFS_WORK:-}" ] || [ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh" ] || . "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh"'
 
 # The preamble is the two lines right after the script's first `set -euo pipefail`
 has_preamble() {
@@ -228,22 +228,41 @@ has_preamble() {
      "$(sed -n "$((after + 2))p" "$1")" == "$PREAMBLE" ]] || { echo "$1: no preamble after set -euo pipefail"; return 1; }
 }
 
-@test "every core entry script has the preamble, and names ~/.local/lib only to start" {
+@test "ANFS_LIB names the library a tool runs on, as RUBYLIB does; unset, ~/.local/lib/anfs" {
+  local repo copy
+  repo="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
+  copy="$BATS_TEST_TMPDIR/elsewhere/lib/anfs"
+  mkdir -p "${copy%/*}"
+  cp -R "$LIB" "$copy"
+  echo 'ANFS_FROM_COPY=yes' >> "$copy/paths.sh"
+  printf '#!/usr/bin/env bash\nset -euo pipefail\n%s\nsource "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"\nsource "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh"\necho "$ANFS_LIB_DIR ${ANFS_FROM_COPY:-no}"\n' "$PREAMBLE" > "$BATS_TEST_TMPDIR/t"
+  chmod +x "$BATS_TEST_TMPDIR/t"
+  run "$BATS_TEST_TMPDIR/t"
+  [ "$output" = "$HOME/.local/lib/anfs no" ]
+  ANFS_LIB="$copy" run "$BATS_TEST_TMPDIR/t"
+  [ "$output" = "$copy yes" ]
+  # a real one: anfs itself
+  ANFS_LIB="$copy" run "$repo/packages/anfs/home/.local/bin/anfs" --version
+  [ "$status" -eq 0 ]
+}
+
+@test "every core entry script has the preamble, and finds lib/anfs only one way, only to start" {
   local repo f line n=0
   repo="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   for f in "$repo"/packages/{anfs,ppm,pcm,pmm,psm,wsm}/home/.local/bin/* "$repo"/packages/*/home/.local/bin/anfs-*; do
     [[ -f "$f" ]] || continue
     n=$((n + 1))
     has_preamble "$f"
-    ! grep -n 'ANFS_LIB=' "$f" || { echo "$f assigns ANFS_LIB"; return 1; }
-    # the preamble, the check that lib/anfs is there, and the two entry points by literal path
+    ! grep -nE '^[[:space:]]*(export[[:space:]]+|local[[:space:]]+)?ANFS_LIB=' "$f" || { echo "$f assigns ANFS_LIB"; return 1; }
+    # the preamble, the check that lib/anfs is there, and the two entry points, each through
+    # ANFS_LIB else ~/.local/lib/anfs (the one way: paths.sh)
     while IFS= read -r line; do
       line="${line#"${line%%[![:space:]]*}"}"
       [[ "$line" == "$PREAMBLE" ]] && continue
-      [[ "$line" == 'if [[ ! -f "$HOME/.local/lib/anfs/paths.sh" ]]; then' ]] && continue
-      [[ "$line" =~ ^(if\ \[\[\ -f\ \"\$HOME/\.local/lib/anfs/bash\.sh\"\ \]\]\;\ then\ )?source\ \"\$HOME/\.local/lib/anfs/(bash|paths)\.sh\"(\;\ fi)?$ ]] && continue
+      [[ "$line" == 'if [[ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh" ]]; then' ]] && continue
+      [[ "$line" =~ ^(if\ \[\[\ -f\ \"\$\{ANFS_LIB:-\$HOME/\.local/lib/anfs\}/bash\.sh\"\ \]\]\;\ then\ )?source\ \"\$\{ANFS_LIB:-\$HOME/\.local/lib/anfs\}/(bash|paths)\.sh\"(\;\ fi)?$ ]] && continue
       echo "$f: $line"; return 1
-    done < <(grep -F '$HOME/.local/lib/' "$f")
+    done < <(grep -F '$HOME/.local/lib/' "$f" | grep -v '^[[:space:]]*#')
   done
   (( n >= 6 ))
 }

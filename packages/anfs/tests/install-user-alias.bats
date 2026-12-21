@@ -58,7 +58,7 @@ lcuser() {
   git -C "$W" push -q -f "$T/lcuser.git" main
 }
 
-install_sh() { timeout 300 /bin/bash "$REPO/install.sh" --sources "$DIR" --skip-deps --no-shell "$@" </dev/null; }
+install_sh() { timeout 300 /bin/bash "$REPO/install.sh" --sources "$DIR" --skip-deps "$@" </dev/null; }
 
 # The host as old core's install.sh --repo left it (bp1's, anfs-khyn's lifecycle upgrade): the
 # toolkit, the repo cloned as sources/user, listed as `user`, its anfs package (anfs.conf, the

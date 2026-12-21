@@ -13,7 +13,7 @@
 set -euo pipefail
 # The bash floor: provisioners are their own processes, so each sources it (lib/anfs/bash.sh)
 # shellcheck source=/dev/null
-source "$HOME/.local/lib/anfs/bash.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"
 
 case "${1:-}" in
   check) ;;

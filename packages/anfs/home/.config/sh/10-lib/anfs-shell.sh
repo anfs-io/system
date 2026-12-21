@@ -46,7 +46,7 @@ anfs_complete() {
   done
   [ -n "$_ac_bin" ] || return 0
   _ac_lib="$HOME/.local/lib/$_ac_cmd/completion.sh"
-  case "$_ac_bin" in "$HOME/.local/bin/"*) _ac_cli="$HOME/.local/lib/anfs/cli.sh" ;; esac
+  case "$_ac_bin" in "$HOME/.local/bin/"*) _ac_cli="${ANFS_LIB:-$HOME/.local/lib/anfs}/cli.sh" ;; esac
   if [ ! -s "$_ac_file" ] || [ "$_ac_bin" -nt "$_ac_file" ] ||
      { [ -e "$_ac_lib" ] && [ "$_ac_lib" -nt "$_ac_file" ]; } ||
      { [ -n "$_ac_cli" ] && [ -e "$_ac_cli" ] && [ "$_ac_cli" -nt "$_ac_file" ]; }; then

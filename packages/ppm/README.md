@@ -260,9 +260,10 @@ differences.
 
 Every file is in a band directory, named for when it loads: `00-env/` (exports, PATH, mise's
 activation), `10-lib/` (functions other snippets call as they load), `20-tools/` (a tool's setup,
-most files), `30-ui/` (keys, prompt), `80-user/` and `90-local/` (yours, last). The rc loads
-band by band, and in each band `sh/` and then the shell's own tier, and nothing outside a band
-(core's AGENTS.md, "Shell Integration").
+most files), `30-ui/` (keys, prompt), `80-user/` and `90-local/` (yours, last). core's shell
+loader (`lib/anfs/shell.sh`, `anfs_shell_load`, which `eval "$(anfs shell init <shell>)"` runs)
+loads them band by band, and in each band `sh/` and then the shell's own tier, and nothing outside
+a band (core's AGENTS.md, "Shell Integration").
 
 This package's own snippet defines `ppm` as a shell function wrapping the script, for the two
 things a subprocess cannot do to the shell that started it: `ppm cd` changes your directory, and a

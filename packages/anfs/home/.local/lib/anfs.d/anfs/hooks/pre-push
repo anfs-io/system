@@ -14,12 +14,12 @@
 # its own is refused (commit or stash it). git push --no-verify skips it.
 set -euo pipefail
 # shellcheck source=/dev/null
-if [[ -f "$HOME/.local/lib/anfs/bash.sh" ]]; then source "$HOME/.local/lib/anfs/bash.sh"; fi
+if [[ -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh" ]]; then source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"; fi
 
 [[ "$(git config --get anfs.bump || true)" == patch ]] || { cat >/dev/null; exit 0; }
 
-lib="$(cd -P "$(dirname "$0")/../../../anfs" 2>/dev/null && pwd)"
-[[ -f "$lib/meta.sh" ]] || lib="$HOME/.local/lib/anfs"
+# core's library, the one way every tool finds it (ANFS_LIB, else ~/.local/lib/anfs)
+lib="${ANFS_LIB:-$HOME/.local/lib/anfs}"
 if [[ ! -f "$lib/meta.sh" ]]; then
   echo "anfs: lib/anfs/meta.sh not found: no version bumps" >&2
   cat >/dev/null

@@ -6,7 +6,7 @@
 #
 # Every anfs entry point sources this first, at top level and before anything written for bash 5:
 #
-#   source "$HOME/.local/lib/anfs/bash.sh"
+#   source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"
 #
 # Under bash $ANFS_BASH_MIN or newer it does nothing. Under an older bash it re-execs the script
 # with a newer one, or exits 69 (EX_UNAVAILABLE) saying how to get one. The floor is there on a

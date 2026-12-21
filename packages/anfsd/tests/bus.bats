@@ -25,6 +25,8 @@ setup() {
   ln -s "$REPO/packages/anfs/home/.local/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-bus" "$HOME/.local/bin/anfs-bus"
   ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-inbox" "$HOME/.local/bin/anfs-inbox"
+  # pcm installed (its podman row is shown): a stub; "no pcm" takes it away
+  printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/bin/pcm" && chmod +x "$HOME/.local/bin/pcm"
   ln -s "$REPO/packages/nats/home/.config/nats/nats.env" "$HOME/.config/nats/nats.env"
   ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
   : > "$HOME/.config/anfs/system.list"
@@ -369,6 +371,22 @@ JSON
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
   [ "${lines[6]}" = "podman	stopped	anfsd is not running" ]
+}
+
+@test "status: no podman row without pcm (no containers for anfsd to follow)" {
+  installed
+  nats_up
+  running io.anfs.nats 111
+  sleep 30 & local p=$!
+  running io.anfs.anfsd "$p"
+  echo "$p" > "$AS/anfsd.pid"
+  notify_ok
+  rm -f "$HOME/.local/bin/pcm"
+  ANFS_SERVICE_OS=macos bus status
+  kill "$p"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "${lines[6]}" = "notify	ok	terminal-notifier, 3 sent today" ]
+  ! grep -q '^podman' <<< "$output"
 }
 
 @test "start, stop, restart on macOS: launchctl, NATS first up and last down" {

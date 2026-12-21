@@ -97,10 +97,10 @@ _anfs_def_known() {
 }
 
 _anfs_def_link_lib() {
-  declare -F anfs_link_one >/dev/null || . "${ANFS_LIB_DIR:-$HOME/.local/lib/anfs}/link.sh"
+  declare -F anfs_link_one >/dev/null || . "${ANFS_LIB_DIR:-${ANFS_LIB:-$HOME/.local/lib/anfs}}/link.sh"
 }
 _anfs_def_record_lib() {
-  declare -F anfs_record_write >/dev/null || . "${ANFS_LIB_DIR:-$HOME/.local/lib/anfs}/record.sh"
+  declare -F anfs_record_write >/dev/null || . "${ANFS_LIB_DIR:-${ANFS_LIB:-$HOME/.local/lib/anfs}}/record.sh"
 }
 
 # The caller's ANFS_SRC_* (its own kind loaded) survive a call that loads <kind>'s

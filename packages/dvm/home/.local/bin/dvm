@@ -23,17 +23,17 @@
 # unavailable (no nats CLI for the key); 73 the record or the join exists; 75 another dvm run.
 set -euo pipefail
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh" ] || . "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh"
 
-if [[ ! -f "$HOME/.local/lib/anfs/definition.sh" || ! -f "$HOME/.local/lib/anfs/events.sh" ]]; then
-  echo "dvm: ~/.local/lib/anfs is missing or out of date; install core/anfs again" >&2
+if [[ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/definition.sh" || ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/events.sh" ]]; then
+  echo "dvm: ${ANFS_LIB:-~/.local/lib/anfs} is missing or out of date; install core/anfs again" >&2
   exit 69
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2 (lib/anfs/bash.sh)
 # shellcheck source=/dev/null
-source "$HOME/.local/lib/anfs/bash.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"
 # shellcheck source=/dev/null
-source "$HOME/.local/lib/anfs/paths.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh"
 for _lib in log.sh cli.sh table.sh detail.sh config.sh sources.sh resolve.sh files.sh record.sh definition.sh events.sh; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_lib"

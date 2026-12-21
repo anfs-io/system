@@ -841,7 +841,7 @@ anfs_events_validate() {
   # anfsd is core/anfsd's (after core/nats, whose bus.sh says where it is): an optional path, the
   # base has neither. The hint names the package that ships the validator, not a stack: core names
   # nothing of another source (chorus decision 20's notes)
-  local buslib="${ANFS_LIB_DIR%/anfs}/anfs.d/nats/bus.sh"
+  local buslib; buslib="$(anfs_lib_dir anfs.d/nats)/bus.sh"
   if ! declare -F anfs_bus_anfsd_bin >/dev/null && [[ -f "$buslib" ]]; then
     # shellcheck source=/dev/null
     source "$buslib"

@@ -71,7 +71,7 @@ _anfs_rpc_plist() {
   </array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>PATH</key><string>$(_anfs_rpc_xml "$PATH")</string>
+    <key>PATH</key><string>$(_anfs_rpc_xml "$PATH")</string>$(_anfs_rpc_lib plist)
   </dict>
   <key>Sockets</key>
   <dict>
@@ -91,6 +91,16 @@ _anfs_rpc_plist() {
 </dict>
 </plist>
 XML
+}
+
+# ANFS_LIB, when the environment or anfs's settings name one (paths.sh), as the unit's environment
+# (a newline first, so nothing is written without one): the listener's anfs uses the shell's library
+# Usage: _anfs_rpc_lib <plist|unit>
+_anfs_rpc_lib() {
+  anfs_conf_value anfs ANFS_LIB && [[ -n "$REPLY" ]] || return 0
+  if [[ "$1" == plist ]]; then printf '\n    <key>ANFS_LIB</key><string>%s</string>' "$(_anfs_rpc_xml "$REPLY")"
+  else printf '\nEnvironment="ANFS_LIB=%s"' "$REPLY"
+  fi
 }
 
 # Usage: _anfs_rpc_socket <unit name> <socket file> <grant>
@@ -120,7 +130,7 @@ CollectMode=inactive-or-failed
 
 [Service]
 ExecStart=$ANFS_BIN_DIR/anfs rpc --grant $1
-Environment="PATH=$PATH"
+Environment="PATH=$PATH"$(_anfs_rpc_lib unit)
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal

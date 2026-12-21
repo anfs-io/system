@@ -13,9 +13,9 @@
 #                                  <scope>/<YYYY-MM>.bus.jsonl), dispatch (the rules loaded, the
 #                                  runs working and queued, the 24 h spend against
 #                                  ANFSD_DAILY_USD), a harness row per harness a rule
-#                                  uses (found, its version), podman (anfsd following podman
-#                                  events: connected, or away with the error and the next try;
-#                                  off); notify (anfsd's OS notifications: the notifier and how
+#                                  uses (found, its version), podman with pcm installed (anfsd
+#                                  following podman events: connected, or away with the error and
+#                                  the next try; off); notify (anfsd's OS notifications: the notifier and how
 #                                  many today; off; unavailable, why); on Linux linger (and what
 #                                  the install tried: anfs-bfq9); inbox (anfs inbox: approvals and
 #                                  unhandled work waiting on the person, the oldest, a policy
@@ -46,19 +46,19 @@
 # Under the toolkit API, status and logs (without -f) are reads; the rest are writes.
 set -euo pipefail
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh" ] || . "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh"
 
-if [[ ! -f "$HOME/.local/lib/anfs/paths.sh" ]]; then
-  echo "anfs bus: ~/.local/lib/anfs is missing or out of date; install core/anfs again" >&2
+if [[ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh" ]]; then
+  echo "anfs bus: ${ANFS_LIB:-~/.local/lib/anfs} is missing or out of date; install core/anfs again" >&2
   exit 69
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2
 # shellcheck source=/dev/null
-source "$HOME/.local/lib/anfs/bash.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"
 # shellcheck source=/dev/null
-source "$HOME/.local/lib/anfs/paths.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh"
 # The bus's definitions are core/nats's (anfsd depends on it)
-ANFS_BUS_LIB="${ANFS_LIB_DIR%/anfs}/anfs.d/nats/bus.sh"
+ANFS_BUS_LIB="$(anfs_lib_dir anfs.d/nats)/bus.sh"
 if [[ ! -f "$ANFS_BUS_LIB" ]]; then
   echo "anfs bus: no ${ANFS_BUS_LIB/#$HOME/\~}: install core/nats again (ppm install -r core/nats)" >&2
   exit 69
@@ -79,7 +79,7 @@ cli_cmd status "Each part of the bus and whether it is ok
 
 Each part of the bus: nats, jetstream (the stream ANFS), anfsd, the
 shipper's lag, the recorder (direct publishes into the log), dispatch (rules, runs), the harnesses the rules use, podman
-(its events followed), notify (OS notifications), linger on Linux, the inbox (what waits on you), and a
+when pcm is installed (its events followed), notify (OS notifications), linger on Linux, the inbox (what waits on you), and a
 post-merge row per source (the suite on main after it moved: running, the last result, its report); exit 1
 when one is not ok (podman off or away, notify off or unavailable, a failed post-merge suite, and items
 waiting, are not failures; only the rows shown count: anfs bus status nats)" \
@@ -402,6 +402,8 @@ _bus_status_dispatch() {
 # next). Only while anfsd runs: else the file is stale
 _bus_status_podman() {
   local f="$ANFSD_STATE_HOME/podman.json" pid="" state since err next
+  # only with pcm installed: without it there are no containers whose events anfsd would follow
+  [[ -x "$ANFS_BIN_DIR/pcm" ]] || return 0
   [[ ! -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFSD_STATE_HOME/anfsd.pid")
   if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
     _bus_row podman stopped "anfsd is not running"

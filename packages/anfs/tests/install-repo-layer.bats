@@ -49,7 +49,7 @@ setup() {
 tracks() { yq -e ".files[] | select(. == \"$2\")" "$HOME/.local/state/ppm/installed/$1.yml" >/dev/null; }
 
 @test "install.sh --repo, then anfs install system: the repo's anfs.env stays linked and tracked (anfs-ymo3)" {
-  run timeout 300 /bin/bash "$REPO/install.sh" --sources "$DIR" --repo "$URL" --skip-deps --no-shell </dev/null
+  run timeout 300 /bin/bash "$REPO/install.sh" --sources "$DIR" --repo "$URL" --skip-deps </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ -L "$HOME/.config/anfs/anfs.env" ] || { ls -l "$HOME/.config/anfs"; return 1; }
   [ "$(cat "$HOME/.config/anfs/anfs.env")" = "# lcuser" ]
@@ -58,14 +58,14 @@ tracks() { yq -e ".files[] | select(. == \"$2\")" "$HOME/.local/state/ppm/instal
   not tracks core/anfs .config/anfs/anfs.env
 
   # the reinstall as the lifecycle's next step does it: unchanged
-  run timeout 300 /bin/bash "$REPO/install.sh" --sources "$DIR" --repo "$URL" --skip-deps --no-shell </dev/null
+  run timeout 300 /bin/bash "$REPO/install.sh" --sources "$DIR" --repo "$URL" --skip-deps </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(cat "$HOME/.config/anfs/anfs.env")" = "# lcuser" ]
   tracks lcuser/anfs .config/anfs/anfs.env
 }
 
 @test "ppm install: a higher layer installed after a lower one in the same run is not skipped by the lower's skip of its link" {
-  run timeout 300 /bin/bash "$REPO/install.sh" --sources "$DIR" --repo "$URL" --skip-deps --no-shell </dev/null
+  run timeout 300 /bin/bash "$REPO/install.sh" --sources "$DIR" --repo "$URL" --skip-deps </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   # core/anfs named, lcuser/anfs reached through core/podman's bare `anfs`: core's layer first
   run timeout 120 ppm install -n --by stack:core/system core/anfs core/podman </dev/null
@@ -79,7 +79,7 @@ tracks() { yq -e ".files[] | select(. == \"$2\")" "$HOME/.local/state/ppm/instal
 }
 
 @test "ppm install: a higher layer after a lower one in the same run takes over the lower's link of the path" {
-  run timeout 300 /bin/bash "$REPO/install.sh" --sources "$DIR" --repo "$URL" --skip-deps --no-shell </dev/null
+  run timeout 300 /bin/bash "$REPO/install.sh" --sources "$DIR" --repo "$URL" --skip-deps </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   # as run 4 left it, with core's anfs.env linked instead: core's tracker holds it, lcuser's not
   ln -sfn "$REPO/packages/anfs/home/.config/anfs/anfs.env" "$HOME/.config/anfs/anfs.env"

@@ -112,12 +112,11 @@ _ob_pkg_installed() {
   compgen -G "$XDG_STATE_HOME/ppm/installed/*/${1##*/}.yml" >/dev/null
 }
 
-# core/anfs's package.yml, where anfs's own steps (packages, repo) are declared: the package
-# this library is from (~/.local/lib/anfs is a link into it)
+# core/anfs's package.yml, where anfs's own steps (packages, repo) are declared: in core's
+# directory (ANFS_CORE_DIR, paths.sh), never a path relative to this library
 _ob_own_yml() {
-  local dir
-  dir=$(cd -P "$ANFS_LIB_DIR/../../../.." 2>/dev/null && pwd) || return 0
-  [[ ! -f "$dir/package.yml" ]] || printf '%s\n' "$dir/package.yml"
+  local f="$ANFS_CORE_DIR/packages/anfs/package.yml"
+  [[ ! -f "$f" ]] || printf '%s\n' "$f"
 }
 
 # --- questions ----------------------------------------------------------------------------------
@@ -921,8 +920,9 @@ _onboard_repo() {
 
 # --- the walk ----------------------------------------------------------------------------------
 
-# Not a step: install.sh installs your login shell's package, and without one nothing puts
-# Homebrew on an interactive shell's PATH. Reported so --check says why brew is "not found".
+# Not a step: anfs writes into no rc, so a new shell has Homebrew, ~/.local/bin and the snippets
+# only through anfs's line (eval "$(anfs shell init <shell>)"), which a shell package carries.
+# Reported so --check says why brew is "not found".
 _onboard_shell_detect() {
   local shell
   shell=$(_login_shell 2>/dev/null || true)
@@ -936,7 +936,7 @@ _onboard_shell_detect() {
     _ob_detail "$shell"
     return 0
   fi
-  _ob_detail "no package installed for $shell (ppm install $shell)"
+  _ob_detail "no package installed for $shell (ppm install $shell, or eval \"\$(anfs shell init $shell)\" in your rc)"
   return 1
 }
 

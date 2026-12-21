@@ -90,10 +90,11 @@ anfs_tool_file_settings() {
 # registry.bats holds core's tools to it, and anfs tool check any package's (its columns row).
 
 # The vocabulary's file, in REPLY: ~/.config/anfs/columns.yml when there is one (core/anfs links
-# it there), else the one shipped beside this library
+# it there), else the one core/anfs ships, in core's directory (ANFS_CORE_DIR, paths.sh): never a
+# path relative to this library
 anfs_tool_columns_file() {
   REPLY="${XDG_CONFIG_HOME:-$HOME/.config}/anfs/columns.yml"
-  [[ -f "$REPLY" ]] || REPLY="${BASH_SOURCE[0]%/*}/../../../.config/anfs/columns.yml"
+  [[ -f "$REPLY" ]] || REPLY="$ANFS_CORE_DIR/packages/anfs/home/.config/anfs/columns.yml"
 }
 
 # A line for each list under <dir>s' home/ whose headers break the rule, nothing when none does:

@@ -25,17 +25,17 @@
 # 64 usage; 69 unavailable (no rsm, no dsm); 73 a release under way (cut -f to replace it).
 set -euo pipefail
 # A job's copy of this tool runs instead when ANFS_WORK names one (lib/anfs/work.sh)
-[ -z "${ANFS_WORK:-}" ] || [ ! -f "$HOME/.local/lib/anfs/work.sh" ] || . "$HOME/.local/lib/anfs/work.sh"
+[ -z "${ANFS_WORK:-}" ] || [ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh" ] || . "${ANFS_LIB:-$HOME/.local/lib/anfs}/work.sh"
 
-if [[ ! -f "$HOME/.local/lib/anfs/definition.sh" || ! -f "$HOME/.local/lib/anfs/meta.sh" ]]; then
-  echo "vrm: ~/.local/lib/anfs is missing or out of date; install core/anfs again" >&2
+if [[ ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/definition.sh" || ! -f "${ANFS_LIB:-$HOME/.local/lib/anfs}/meta.sh" ]]; then
+  echo "vrm: ${ANFS_LIB:-~/.local/lib/anfs} is missing or out of date; install core/anfs again" >&2
   exit 69
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2 (lib/anfs/bash.sh)
 # shellcheck source=/dev/null
-source "$HOME/.local/lib/anfs/bash.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/bash.sh"
 # shellcheck source=/dev/null
-source "$HOME/.local/lib/anfs/paths.sh"
+source "${ANFS_LIB:-$HOME/.local/lib/anfs}/paths.sh"
 for _lib in log.sh cli.sh table.sh detail.sh files.sh config.sh sources.sh resolve.sh definition.sh meta.sh version.sh events.sh; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_lib"

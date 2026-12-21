@@ -8,13 +8,12 @@
 ANFS_RESOLVE_LAYERS=true
 
 # The semver order outdated is read with (lib/anfs/version.sh): ppm sources it first; a test that
-# sources this file alone gets it from the clone beside it
+# sources this file alone gets it from core's library, found the one way (ANFS_LIB, else
+# ~/.local/lib/anfs)
 if ! declare -F anfs_version_cmp >/dev/null; then
-  for _ppm_v in "${BASH_SOURCE[0]%/*}/../../../../../anfs/home/.local/lib/anfs/version.sh" \
-                "${ANFS_LIB_DIR:-$HOME/.local/lib/anfs}/version.sh"; do
-    # shellcheck source=/dev/null
-    if [[ -f "$_ppm_v" ]]; then source "$_ppm_v"; break; fi
-  done
+  _ppm_v="${ANFS_LIB_DIR:-${ANFS_LIB:-$HOME/.local/lib/anfs}}/version.sh"
+  # shellcheck source=/dev/null
+  if [[ -f "$_ppm_v" ]]; then source "$_ppm_v"; fi
   unset _ppm_v
 fi
 
