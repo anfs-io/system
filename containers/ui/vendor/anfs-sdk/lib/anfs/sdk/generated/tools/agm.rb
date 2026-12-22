@@ -293,7 +293,8 @@ module Anfs
         # DETAIL, a row per harness and part (instructions, skills, mcp, hooks) and
         # scope (user, or a space). STATUS is ok, missing (agm sync puts it there),
         # partial, replaced (something else is there: yours, left as it is) or skipped
-        # (the harness cannot say). Exit 1 when anything is not ok
+        # (the harness cannot say). Exit 1 when anything is not ok (through the
+        # toolkit API 0: the rows say it)
         #
         # Method agm.check (agm check). Grant: read. Package: anfs/agm.
         # Experimental: it may change or go in any release.
