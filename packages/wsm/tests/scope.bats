@@ -144,12 +144,79 @@ EOF2
   [ "$status" -eq 0 ]
   [ "$output" = "$HOME/spaces/acme/tech/web" ]
   [[ "$stderr" == "wsm: acme/tech/web (from the current directory)" ]]
-  # a name that is no child here is looked up as always: no line
+  # the organisation's own name: the top of the walk up, said
   run --separate-stderr wsm path acme
   [ "$output" = "$HOME/spaces/acme" ]
-  [ -z "$stderr" ]
+  [ "$stderr" = "wsm: acme (from the current directory)" ]
   run --separate-stderr wsm remove -y web
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"wsm: acme/tech/web (from the current directory)"* ]]
   [ ! -e "$HOME/spaces/acme/tech/web/space.yml" ]
+}
+
+# The words a tab press offers for `wsm <words...> ""`, sorted on one line
+offers() { wsm __complete "$@" "" </dev/null | cut -f1 | LC_ALL=C sort | xargs; }
+
+@test "completion: every command that takes one SPACE offers the bare names of the children here too" {
+  space_def acme marketing <<<'{}'   # as wsm new marketing makes it in acme's folder: not installed
+  space_def acme tech/web <<<'{}'
+  wsm install acme acme/tech >/dev/null
+  cd "$HOME/spaces/acme"
+  # not installed: what takes any space (install, show) offers it by its bare name
+  [ "$(offers install)" = "acme acme/ acme/marketing acme/marketing/ acme/tech acme/tech/ acme/tech/web acme/tech/web/ beta/ beta/web beta/web/ marketing tech" ]
+  [ "$(offers show)" = "acme acme/marketing acme/tech acme/tech/web beta/web marketing tech" ]
+  # the installed only (remove, rm, new, cd, path): tech here, never marketing
+  [ "$(offers remove)" = "acme acme/tech tech" ]
+  [ "$(offers rm)" = "acme acme/tech tech" ]
+  [ "$(offers cd)" = "acme acme/tech tech" ]
+  [ "$(offers path)" = "acme acme/tech tech" ]
+  wsm install acme/marketing >/dev/null
+  [ "$(offers cd)" = "acme acme/marketing acme/tech marketing tech" ]
+  [ "$(offers show)" = "acme acme/marketing acme/tech acme/tech/web beta/web marketing tech" ]
+  # in a child: its children, itself and its siblings (the walk up)
+  cd "$HOME/spaces/acme/tech"
+  [ "$(offers show)" = "acme acme/marketing acme/tech acme/tech/web beta/web marketing tech web" ]
+  # ANFS_SCOPE=all, or outside every organisation: the ids alone, as before
+  ANFS_SCOPE=all run offers show
+  [ "$output" = "acme acme/marketing acme/tech acme/tech/web beta/web" ]
+  cd "$HOME"
+  [ "$(offers remove)" = "acme acme/marketing acme/tech" ]
+}
+
+@test "a bare name walks up: a child, the space itself, a sibling, ... the organisation's; none fails naming them" {
+  space_def acme marketing <<<'{}'
+  space_def acme marketing/web <<<'{}'
+  space_def acme tech/api <<<'{}'
+  wsm install acme acme/marketing acme/marketing/web acme/tech >/dev/null
+  cd "$HOME/spaces/acme/marketing"
+  # the space itself (never the space around it, acme)
+  run --separate-stderr wsm show marketing --json
+  [ "$status" -eq 0 ] && [ "$(yq -p json -r .space <<< "$output")" = acme/marketing ]
+  [[ "$stderr" == *"wsm: acme/marketing (from the current directory)"* ]]
+  # a child, then a sibling
+  run --separate-stderr wsm path web
+  [ "$output" = "$HOME/spaces/acme/marketing/web" ] && [ "$stderr" = "wsm: acme/marketing/web (from the current directory)" ]
+  cd "$HOME/spaces/acme/marketing/web"
+  run --separate-stderr wsm path tech
+  [ "$output" = "$HOME/spaces/acme/tech" ] && [ "$stderr" = "wsm: acme/tech (from the current directory)" ]
+  run --separate-stderr wsm show marketing --json
+  [ "$(yq -p json -r .space <<< "$output")" = acme/marketing ]
+  # installed only for path: acme/tech/api is defined, not installed
+  cd "$HOME/spaces/acme/tech"
+  run --separate-stderr wsm path api
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"no space api from the current directory (tried acme/tech/api, acme/api, api)"* ]]
+  run --separate-stderr wsm show api --json
+  [ "$status" -eq 0 ] && [ "$(yq -p json -r .space <<< "$output")" = acme/tech/api ]
+  run --separate-stderr wsm show nothing
+  [ "$status" -eq 1 ] && [[ "$stderr" == *"(tried acme/tech/nothing, acme/nothing, nothing)"* ]]
+  # an organisation's root space by its name, as written: beta's
+  run --separate-stderr wsm show beta --json
+  [ "$status" -eq 1 ]
+  space_def beta <<<'{}'
+  run --separate-stderr wsm show beta --json
+  [ "$status" -eq 0 ] && [ "$(yq -p json -r .space <<< "$output")" = beta ]
+  # completion offers what the walk reaches: from marketing/web, web itself, marketing, tech
+  cd "$HOME/spaces/acme/marketing/web"
+  [ "$(offers path)" = "acme acme/marketing acme/marketing/web acme/tech marketing tech web" ]
 }

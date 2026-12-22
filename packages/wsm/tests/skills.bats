@@ -299,7 +299,7 @@ callback() {
   [ "$status" -eq 0 ]
   run wsm skill rm -y acme/tech
   [ ! -s "$NPX_LOG" ]
-  [ -z "$(ls_field acme/tech status | grep -v null)" ]
+  [ "$(ls_field acme/tech status)" = "not installed" ]
 }
 
 @test "remove is never unscoped: -a for the agents it is installed for; wsm drops the shared copy and lock entry, nothing else" {

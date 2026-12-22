@@ -3790,8 +3790,11 @@ cmd_list() {
       _row "$id" invalid "$REPLY" "$note${idnote:+, $idnote}" "" "" "" "" "${SID[$id]:-}" "" "${SPACE_DIR[$id]}/space.yml"
       continue
     fi
+    # not installed: said so; no id is an installed space's problem only (an id that is invalid
+    # or another space's too is the source's, and noted still)
     if [[ -z "${INSTALLED[$id]:-}" ]]; then
-      _row "$id" "" "" "$idnote" "" "" "" "" "${SID[$id]:-}" "" "${SPACE_DIR[$id]}/space.yml"
+      [[ "$idnote" != "no id" ]] || idnote=""
+      _row "$id" "not installed" "" "$idnote" "" "" "" "" "${SID[$id]:-}" "" "${SPACE_DIR[$id]}/space.yml"
       continue
     fi
     _space_counts "$id"
@@ -4498,20 +4501,28 @@ _spec_scope() {
 }
 
 # A bare SPACE (no /) given to a command taking one (show, path and cd, install, remove), against
-# the directory (lib/anfs/scope.sh's anfs_scope_name, ANFS_SCOPE=directory): a child of the space
-# you are in, else of your organisation, when that is a space (and installed, with <installed>:
-# after _state_load), said on stderr. Else the name as given, looked up as it always is (wsm cd
-# rws, wsm show anfs). Into REPLY.
+# the directory (lib/anfs/scope.sh's anfs_scope_name, ANFS_SCOPE=directory): the first space (and
+# installed, with <installed>: after _state_load) of the walk up from the space you are in (a
+# child, the space itself, a sibling, ... the organisation's), said on stderr. None: a space the
+# name is as written (an organisation's root space: wsm cd rws, wsm show anfs) as it always is;
+# else it fails naming what was tried, never the space around you. Outside the scope, the name
+# as given. Into REPLY.
+_SPEC_NAMED_INSTALLED=false
+_spec_named_exists() {
+  [[ -n "${SPACE_DIR[$1]:-}" ]] || return 1
+  ! $_SPEC_NAMED_INSTALLED || [[ -n "${INSTALLED[$1]:-}" ]]
+}
 _spec_named() {
-  local name="$1" installed="${2:-false}" id
-  REPLY="$name"
-  anfs_scope_name "$name" || { REPLY="$name"; return 0; }
-  id="$REPLY" REPLY="$name"
+  local name="$1" rc=0
+  _SPEC_NAMED_INSTALLED="${2:-false}"
   _spaces_load
-  [[ -n "${SPACE_DIR[$id]:-}" ]] || return 0
-  ! $installed || [[ -n "${INSTALLED[$id]:-}" ]] || return 0
-  anfs_note "$id (from the current directory)"
-  REPLY="$id"
+  anfs_scope_name "$name" _spec_named_exists || rc=$?
+  case "$rc" in
+    0) anfs_note "$REPLY (from the current directory)"; return 0 ;;
+    3) _spec_named_exists "$name" ||
+         anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no space $name from the current directory (tried $ANFS_SCOPE_TRIED${ANFS_SCOPE_TRIED:+, }$name)" ;;
+  esac
+  REPLY="$name"
 }
 
 _skill_select() {
@@ -4776,8 +4787,9 @@ cmd___agents_rm() {
 # What cli.sh asks for on a tab press (complete_<kind>): one candidate per line, quickly. They
 # read file names only, from one find over the sources' spaces/: no git, no check.
 
-# Every space id, and every prefix with spaces at or under it (org/, org/a/)
-complete_spec() {
+# Every space id, and every prefix with spaces at or under it (org/, org/a/); a bare name too
+complete_spec() { _complete_defined | anfs_complete_scoped; }
+_complete_defined() {
   local f i sd src p
   local -A seen=()
   anfs_sources spaces 2>/dev/null
@@ -4796,13 +4808,21 @@ complete_spec() {
   done
 }
 # The installed spaces: those whose space.yml under the root is a link
-complete_space() {
-  local id root src p
+_complete_installed() {
+  local id root
   root=$(_spaces_home)
   while IFS= read -r id; do
     [[ "$id" != */ ]] || continue
     [[ -L "$root/$id/space.yml" ]] && printf '%s\n' "$id"
-  done < <(complete_spec)
+  done < <(_complete_defined)
+}
+# What one SPACE takes (remove, new; install's and cd's below): the installed ones by id, and by
+# the bare name a command resolves against the directory (resolve.sh's anfs_complete_scoped).
+# show reads any space the sources define, installed or not: every one (no prefix)
+complete_space() {
+  if [[ "${_CLI_NAME:-}" == show ]]; then _complete_defined | grep -v '/$'
+  else _complete_installed
+  fi | anfs_complete_scoped
 }
 # The clones in the installed spaces (repo push), as <space id>/<path>: a <path>/.git up to three
 # levels below the space's directory, no part of <path> a link (a links: entry out of the tree is
@@ -4819,7 +4839,7 @@ complete_repository() {
       done
       [[ -n "$q" ]] || printf '%s/%s\n' "$id" "$p"
     done
-  done < <(complete_space) | awk '!seen[$0]++'
+  done < <(_complete_installed) | awk '!seen[$0]++'
 }
 # What repo push takes: the clones (complete_repository), the installed spaces, and the prefixes
 # above them (cnfs/, cnfs/apps/)
@@ -4830,17 +4850,18 @@ complete_spec_or_repository() {
     printf '%s\n' "$id"
     p="$id"
     while [[ "$p" == */* ]]; do p="${p%/*}"; printf '%s/\n' "$p"; done
-  done < <(complete_space) | awk '!seen[$0]++'
+  done < <(_complete_installed) | awk '!seen[$0]++'
 }
 # The sources (move's destination)
 complete_source() { gitsrc_collect 2>/dev/null; printf '%s\n' ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; }
-# What cd and path take: an installed space by id, or by its last segment
+# What cd and path take: an installed space by id, by the bare name of a child of where you are
+# (anfs_complete_scoped), or by its last segment
 complete_query() {
   local id
   while IFS= read -r id; do
     printf '%s\n' "$id"
     [[ "$id" != */* ]] || printf '%s\n' "${id##*/}"
-  done < <(complete_space) | awk '!seen[$0]++'
+  done < <(_complete_installed | anfs_complete_scoped) | awk '!seen[$0]++'
 }
 
 # `wsm implode [-y]`: unlink every installed space (and those no longer in their source) and delete

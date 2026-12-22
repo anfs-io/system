@@ -70,6 +70,12 @@
 #                                     every-resource-of-it)
 #   anfs_complete_sources             each source checked out, by its id: <org> for an
 #                                     organisation's default source, <org>/<label> for any other
+#   anfs_complete_scoped              ids on stdin, each once, and with them the bare name each
+#                                     is reached by from where you are (scope.sh's anfs_scope_name
+#                                     walk, ANFS_SCOPE=directory: its last segment when it is a
+#                                     level of the walk or a child of one; marketing for
+#                                     anfs/marketing in ~/spaces/anfs and in ~/spaces/anfs/marketing,
+#                                     web for anfs/web there); a prefix (ending in /) is not one
 #
 # One kind per process at a time: anfs_sources sets what the others read. A tool with two kinds
 # (pmm) loads one, uses it, then loads the other.
@@ -531,6 +537,28 @@ anfs_complete_sources() {
     gitsrc_dir_reply "$n"
     [[ -d "$REPLY" ]] || continue
     if [[ "${n#*/}" == "$GITSRC_DEFAULT_DIR" ]]; then printf '%s\n' "${n%%/*}"; else printf '%s\n' "$n"; fi
+  done
+}
+
+anfs_complete_scoped() {
+  local id n l
+  local -A seen=() level=()
+  if ! declare -F anfs_scope_name >/dev/null; then
+    # shellcheck source=/dev/null
+    source "${ANFS_LIB_DIR:-${BASH_SOURCE[0]%/*}}/scope.sh" 2>/dev/null || true
+  fi
+  if declare -F anfs_scope_name >/dev/null && anfs_scope_name _ 2>/dev/null; then
+    for l in "${ANFS_SCOPE_LEVELS[@]}"; do level[$l]=1; done
+  fi
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    [[ -n "${seen[$id]:-}" ]] || { seen[$id]=1; printf '%s\n' "$id"; }
+    [[ ${#level[@]} -gt 0 && "$id" != */ ]] || continue
+    [[ -n "${level[$id]:-}" ]] || { [[ "$id" == */* && -n "${level[${id%/*}]:-}" ]]; } || continue
+    n="${id##*/}"
+    [[ -z "${seen[$n]:-}" ]] || continue
+    seen[$n]=1
+    printf '%s\n' "$n"
   done
 }
 

@@ -110,10 +110,27 @@ setup() {
   run wsm ls
   [[ "$output" == *$'acme/main/bare\tok\t'*$'\tno id'* ]]
   [[ "$output" == *$'acme/main/tech\tok\t'*$'\tduplicate id (also acme/dup)'* ]]
-  [[ "$output" == *$'acme/dup\t-\t-\tduplicate id (also acme/main/tech)'* ]]
-  [[ "$output" == *$'acme\t-\t-\t-'* ]]
+  [[ "$output" == *$'acme/dup\tnot installed\t-\tduplicate id (also acme/main/tech)'* ]]
+  [[ "$output" == *$'acme\tnot installed\t-\t-'* ]]
   [ "$(ls_field acme/main/tech id)" = acmetech22 ]
   [ "$(ls_field acme/main/bare id)" = null ]
+}
+
+@test "wsm ls: a space not installed says not installed, DIR -, and no 'no id' (an installed space's problem only)" {
+  run wsm ls acme/main/bare
+  [ "$status" -eq 0 ] && [ "$output" = $'acme/main/bare\tnot installed\t-\t-' ]
+  run wsm ls acme/main/bare --json
+  [ "$(yq -p json -r '.[0] | [.status, (.dir | tag), (.note | tag), (.id | tag)] | join(" ")' <<< "$output")" = "not installed !!null !!null !!null" ]
+  run wsm ls --status='not installed' --columns=space
+  [ "$output" = $'acme\nacme/main/bare\nacme/main/tech' ]
+  run wsm show acme/main/bare --json
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '[.status, (.dir | tag), (.note | tag)] | join(" ")' <<< "$output")" = "not installed !!null !!null" ]
+  run wsm show acme/main/bare
+  [[ "$output" == *"not installed"* && "$output" != *"no id"* ]]
+  wsm install acme/main/bare >/dev/null
+  run wsm ls acme/main/bare
+  [[ "$output" == $'acme/main/bare\tok\t'*$'\tno id' ]]
 }
 
 # --- wsm event ls --------------------------------------------------------------------------

@@ -65,7 +65,7 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 | `wsm install [SPEC...] [-n] [-f] [-y]` | Links spaces into `$WSM_SPACES_HOME/<id>`, clones their repositories, links their `source:` entries to the sources and installs their `skills:`. With no `SPEC`, the space at `.`, which must hold a `space.yml` |
 | `wsm remove [-y] SPEC...` | Asks, then unlinks installed spaces; cloned repos and your own files stay |
 | `wsm new [ORG/]PATH` | Creates a space in the source that serves the path (`lgat/marketing/x`: lgat's marketing source), with a new id; installs it when the space around it is installed |
-| `wsm id [SPEC] [--new]` | Prints a space's id (`id:` in its `space.yml`; no `SPEC`: the space around `.`; a prefix: `SPACE STATUS ID` rows, STATUS `ok`, `no id`, `invalid id` or `duplicate id`). `--new` writes one into each space `SPEC` names that has none, and never changes one. `wsm ls` notes `no id` and `duplicate id` |
+| `wsm id [SPEC] [--new]` | Prints a space's id (`id:` in its `space.yml`; no `SPEC`: the space around `.`; a prefix: `SPACE STATUS ID` rows, STATUS `ok`, `no id`, `invalid id` or `duplicate id`). `--new` writes one into each space `SPEC` names that has none, and never changes one. `wsm ls` notes `no id` (of an installed space) and `duplicate id` |
 | `wsm validate [SPEC]` | Checks each `space.yml` `SPEC` names (none: the space at `.`) against its schema: `SPACE LEVEL FIELD MESSAGE`, a row per finding naming the field with the schema's description (`--json`: `description`, the whole of it), or `ok`. Errors are what wsm refuses (the manifest's, with `wsm ls`'s and install's words) or the schema does not allow; warnings, what is kept and read as `none` (`coordinator:`, `anfs:`) or not read at all (a key the schema does not know). Exit 1 on an error. "The schema" below |
 | `wsm event ls [SPEC...] [-f [--once]] [--type G] [--subject S] [--since D] [--by A] [--after ID]` | The event log of the space around `.`, or of the spaces `SPEC` names: `EVENT SUBJECT SPACE BY`, oldest first; `--json` the CloudEvent lines. `-f --once` waits for a match (lib/anfs/events.sh; AGENTS.md "Events") |
 | `wsm event ls ... --cursor FILE` | Reads from the log positions FILE holds and saves the ones reached: resumes exactly, whatever the ids (`--after` is id order, and a line can arrive late with an older id) |
@@ -105,7 +105,7 @@ Nothing is recorded. What is installed is read off the links:
 
 | STATUS | Meaning |
 | --- | --- |
-| `-` | not installed: `<root>/<id>/space.yml` is not a link to the space's `space.yml` |
+| `not installed` | `<root>/<id>/space.yml` is not a link to the space's `space.yml` (DIR `-`; NOTE has no `no id`, an installed space's problem only) |
 | `ok` | installed, and every file's link is right |
 | `partial` | installed, and NOTE counts what is not: `missing` (no link yet, e.g. a file new in the source: `wsm install`), `wrong` (a link to something else), `in the way` (a file or directory of yours where a link goes: `wsm add FILE` or `wsm install -f`), `leftover` (a link whose file left the source: `wsm install` removes it) |
 | `not in the source` | the tree has the space's `space.yml` link, the source no longer has the space (`wsm remove` takes it) |
@@ -139,9 +139,14 @@ creates `anfs/marketing`, and in `~/spaces/anfs/technical` (a sub-space) `wsm ne
 `anfs/technical/frontend`, a child of the space you are in; it says the name first (`wsm: new
 anfs/marketing (from the current directory)`). Outside every organisation's folder a bare name is
 refused (`wsm new <org>/<name>`), except an organisation's own name (its root space, as before).
-`show`, `path`, `cd`, `install` and `remove` take a bare name as that child when it is a space
-(installed, for `path`, `cd` and `remove`), saying so; otherwise they look it up as always (`wsm cd
-rws`). A name with a `/` is as written, wherever you are.
+`show`, `path`, `cd`, `install` and `remove` take a bare name as the first space (installed, for
+`path`, `cd` and `remove`) of the walk up from the space you are in: a child of it, the space
+itself when the name is its last segment (`wsm show marketing` in `~/spaces/anfs/marketing`), a
+sibling, and so on up to the organisation's; they say which (`wsm: anfs/marketing (from the current
+directory)`). None: a space the name is as written (another organisation's root, `wsm cd rws`), else
+exit 1 naming what was tried, never the space around you. Tab completion offers the same bare
+names, for every one of them (resolve.sh's `anfs_complete_scoped`). A name with a `/` is as
+written, wherever you are.
 
 ## Working in the tree
 

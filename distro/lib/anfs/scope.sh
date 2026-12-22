@@ -20,15 +20,23 @@
 #                         another (below), or the current directory is in no organisation.
 #                         A list that takes an organisation (wsm ls [spec]) calls it only when none
 #                         is named: what the line names always wins over the directory.
-#   anfs_scope_name <name>  a bare name (no /) against the directory, into REPLY: a child of the
-#                         space the directory is in (ANFS_SCOPE_SPACE/<name>: marketing in
-#                         ~/spaces/anfs is anfs/marketing, frontend in ~/spaces/anfs/technical
-#                         anfs/technical/frontend), else of its organisation (<org>/<name>). Says
-#                         nothing: the caller says what it did with it. 1 (REPLY "") when the name
-#                         is not resolved: ANFS_SCOPE is not directory, the command was run by
+#   anfs_scope_name <name> [<exists>]  a bare name (no /) against the directory, into REPLY.
+#                         With <exists> (a function: 0 when the id it is given names something),
+#                         the first that does of the walk up from the space the directory is in:
+#                         a child of it (marketing in ~/spaces/anfs is anfs/marketing), the space
+#                         itself when the name is its last segment (marketing in
+#                         ~/spaces/anfs/marketing), a child of its parent (a sibling), and so on up
+#                         to the organisation (<org>/<name>, and <org> for its own name); 3 when
+#                         none does, ANFS_SCOPE_TRIED the ids tried (", "-separated), REPLY "".
+#                         Without <exists>, the first of the walk (a child of the space there).
+#                         Says nothing: the caller says what it did with it. 1 (REPLY "") when the
+#                         name is not resolved: ANFS_SCOPE is not directory, the command was run by
 #                         another, or the name has a / (as written, whatever the directory); 2 when
 #                         it would be but the directory is in no organisation (the caller refuses
 #                         it, or takes it as it always has).
+#   anfs_scope_levels     the walk's levels, into ANFS_SCOPE_LEVELS: the space the directory is
+#                         in, its parent, ... up to the organisation (after a 0 of anfs_scope_at);
+#                         completion offers <name> for each id a level is, or is the parent of
 #
 # A sub-space's folder (~/spaces/lgat/marketing/web) scopes to its organisation, not to the space:
 # ANFS_SCOPE_SPACE is there for a space-level scope later.
@@ -103,15 +111,33 @@ _anfs_scope_on() {
   return 1
 }
 
+anfs_scope_levels() {
+  local l="${ANFS_SCOPE_SPACE:-$ANFS_SCOPE_ORG}"
+  ANFS_SCOPE_LEVELS=()
+  [[ -n "$l" ]] || return 0
+  while :; do
+    ANFS_SCOPE_LEVELS+=("$l")
+    [[ "$l" == */* ]] || break
+    l="${l%/*}"
+  done
+}
+
 anfs_scope_name() {
-  local name="$1"
-  REPLY=""
+  local name="$1" exists="${2:-}" l c
+  REPLY="" ANFS_SCOPE_TRIED=""
   [[ -n "$name" && "$name" != */* ]] || return 1
   _anfs_scope_on || return 1
   anfs_scope_at "$PWD" || return 2
-  REPLY="$ANFS_SCOPE_SPACE"
-  [[ -n "$REPLY" ]] || REPLY="$ANFS_SCOPE_ORG"
-  REPLY+="/$name"
+  anfs_scope_levels
+  if [[ -z "$exists" ]]; then REPLY="${ANFS_SCOPE_LEVELS[0]}/$name"; return 0; fi
+  for l in "${ANFS_SCOPE_LEVELS[@]}"; do
+    for c in "$l/$name" "$l"; do
+      [[ "$c" != "$l" || "${l##*/}" == "$name" ]] || continue
+      ANFS_SCOPE_TRIED+="${ANFS_SCOPE_TRIED:+, }$c"
+      if "$exists" "$c"; then REPLY="$c"; return 0; fi
+    done
+  done
+  return 3
 }
 
 anfs_scope_org() {

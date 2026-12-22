@@ -245,7 +245,7 @@ module Anfs
                }
              }),
     # ok, partial (Note says what is missing, wrong, in the way or left over) or not in the source;
-    # null is not installed. An id is a path: the root space is its organisation alone.
+    # not installed (null from a wsm before 3corl). An id is a path: the root space is its organisation alone.
     # Coordinator is the ui's own (Coordinators): wsm lease list's holder of the role, and status.
     Kind.new(key: "spaces", label: "Spaces", tool: "wsm", args: %w[list], id: "space",
              subjects: { "install" => :spec, "remove" => :space },

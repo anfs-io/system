@@ -131,8 +131,8 @@ space_file() {
   printf '%s\n' "${3:-$2}" > "$BATS_TEST_TMPDIR/srcs/$1/spaces/$2"
 }
 
-# The installed spaces, as wsm ls says (status not null), one id per line
-installed() { wsm ls --json 2>/dev/null | yq -p json -r '.[] | select(.status != null and .status != "not in the source") | .space'; }
+# The installed spaces, as wsm ls says (a dir, and in the source), one id per line
+installed() { wsm ls --json 2>/dev/null | yq -p json -r '.[] | select(.dir != null and .status != "not in the source") | .space'; }
 
 # The number of installed spaces
 ninstalled() { installed | grep -c . || true; }

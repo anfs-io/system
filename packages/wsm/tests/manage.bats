@@ -16,10 +16,10 @@ setup() {
 
 # --- ls: the state -------------------------------------------------------------------------
 
-@test "ls lists every space, null when not installed, ok when every link is right" {
+@test "ls lists every space, not installed when not installed, ok when every link is right" {
   run wsm ls
   [ "$status" -eq 0 ]
-  [ "$output" = $'acme/main/finance\t-\t-\t-\nacme/main/tech\t-\t-\t-\nacme/spikes/tech\t-\t-\t-' ]
+  [ "$output" = $'acme/main/finance\tnot installed\t-\t-\nacme/main/tech\tnot installed\t-\t-\nacme/spikes/tech\tnot installed\t-\t-' ]
   ANFS_TABLE=aligned run wsm ls
   [[ "${lines[0]}" == "SPACE"*"STATUS"*"DIR"*"NOTE" ]]
   wsm install acme/main/tech >/dev/null
@@ -38,8 +38,8 @@ setup() {
   [ "$output" = "space status dir note missing wrong in_the_way leftover id coordinator file" ]
   run yq -p json -r '.[] | select(.space == "acme/main/tech") | .dir + " " + .status + " " + .missing' <<< "$json"
   [ "$output" = "$HOME/spaces/acme/main/tech ok 0" ]
-  run yq -p json -r '.[] | select(.space == "acme/spikes/tech") | (.dir | tag) + " " + (.status | tag)' <<< "$json"
-  [ "$output" = "!!null !!null" ]
+  run yq -p json -r '.[] | select(.space == "acme/spikes/tech") | (.dir | tag) + " " + .status' <<< "$json"
+  [ "$output" = "!!null not installed" ]
   space_file acme main/tech/new.md
   run wsm ls acme/main/tech --json
   [ "$status" -eq 0 ]
@@ -157,7 +157,7 @@ YML
   mkdir -p "$XDG_STATE_HOME/wsm/installed/acme/main"
   printf 'source: acme\nworkspace: main\nspace: tech\ntarget: /x\ndir: /x/acme/main/tech\n' > "$XDG_STATE_HOME/wsm/installed/acme/main/tech.yml"
   run wsm ls
-  [[ "$output" == *$'acme/main/tech\t-'* ]]
+  [[ "$output" == *$'acme/main/tech\tnot installed\t-'* ]]
   run wsm status
   [ "$status" -eq 64 ]
   wsm install acme/main/tech >/dev/null
@@ -228,7 +228,7 @@ YML
   [ "$status" -eq 0 ]
   local json="$output"
   [ "$(yq -p json -r 'keys | join(" ")' <<< "$json")" = "space status dir note id coordinator files links containers machines skills repos recorded space_yml" ]
-  [ "$(yq -p json -r '[.space, (.status | tag), .containers[0], (.repos | map(.repository + "=" + .status) | join(","))] | join(" ")' <<< "$json")" = "acme/main/tech !!null web acme/main/tech/alpha=not installed" ]
+  [ "$(yq -p json -r '[.space, .status, .containers[0], (.repos | map(.repository + "=" + .status) | join(","))] | join(" ")' <<< "$json")" = "acme/main/tech not installed web acme/main/tech/alpha=not installed" ]
   [[ "$(yq -p json -r '.space_yml' <<< "$json")" == "id: "*$'\n# a comment kept\n'* ]]
   wsm install acme/main/tech >/dev/null
   run wsm show acme/main/tech --json

@@ -67,6 +67,18 @@ at() { anfs_scope_at "$1" && echo "$ANFS_SCOPE_ORG|$ANFS_SCOPE_SPACE"; }
   ANFS_SCOPE=all run anfs_scope_name m; [ "$status" -eq 1 ]
 }
 
+@test "scope_name with <exists>: a child, the space itself, a sibling, up to the organisation; 3 naming what was tried" {
+  export ANFS_SCOPE=directory
+  known() { case "$1" in acme/tech|acme/ops|acme) return 0 ;; esac; return 1; }
+  cd "$HOME/spaces/acme/tech/web/repo"
+  anfs_scope_name tech known && [ "$REPLY" = acme/tech ]
+  anfs_scope_name ops known && [ "$REPLY" = acme/ops ]
+  anfs_scope_name acme known && [ "$REPLY" = acme ]
+  run anfs_scope_name nope known; [ "$status" -eq 3 ]
+  anfs_scope_name nope known || [ "$ANFS_SCOPE_TRIED" = "acme/tech/nope, acme/nope" ]
+  anfs_scope_levels; [ "${ANFS_SCOPE_LEVELS[*]}" = "acme/tech acme" ]
+}
+
 @test "cli_dispatch: the run's first tool takes ANFS_SCOPE_RUN; a tool it runs has another pid" {
   cat > "$T/tool" <<EOF2
 #!/usr/bin/env bash
