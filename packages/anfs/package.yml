@@ -3,7 +3,7 @@ author: rjayroach
 description: "anfs's settings, shell helpers, git hooks, anfs work and iso"
 # core/anfs is what anfs puts in your home beside the installed anfs (core's distro/: the anfs
 # command, the library every tool shares and the package installer, from Homebrew or a checkout):
-# its settings and system.yml, the shell helpers, the git hook pieces, anfs work, anfs hooks and
+# its settings, the shell helpers, the git hook pieces, anfs work, anfs hooks and
 # iso. It depends on ppm's package (its settings and shell helpers). The toolkit
 # (every tool and the software they run on) is the stack core/system (stacks/system/stack.yml),
 # which anfs setup installs with `anfs install system` and `anfs implode` removes. The tools don't

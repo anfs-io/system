@@ -8,9 +8,10 @@ are listed, how a name is found among them, and how your repo layers over a shar
 
 ```mermaid
 flowchart LR
-  U["~/.config/anfs/user.yml<br/>your sources"] --> ORDER
-  S["~/.config/anfs/system.yml<br/>stack, core"] --> ORDER
-  ORDER["one priority order"] --> CLONES["~/.local/share/anfs/sources/ALIAS/"]
+  D["the tool's own list<br/>stack, core (read-only)"] --> MERGE
+  O["~/.config/anfs/sources/ORG.yml<br/>each organisation's declaration"] --> MERGE
+  M["~/.config/anfs/sources.yml<br/>this machine's"] --> MERGE
+  MERGE["one priority order"] --> CLONES["~/.local/share/anfs/sources/ALIAS/"]
   CLONES --> CAT[("the catalog")]
   CAT -->|"git"| L1["you/git"]
   CAT -->|"git"| L2["stack/git"]
@@ -20,25 +21,56 @@ flowchart LR
 
 ## The lists
 
-| File | Holds | Written by |
-| --- | --- | --- |
-| `~/.config/anfs/user.yml` | your sources, first | `anfs src add`, `remove`, `rename`, `set-url`, `set-ref`, `ssh` |
-| `~/.config/anfs/system.yml` | the shipped defaults: `stack`, then `core` | shipped by core/anfs |
+Three layers, merged, the lowest first:
+
+| Layer | File | Holds | Written by |
+| --- | --- | --- | --- |
+| the tool's (`default`) | inside the installed anfs, never in `~/.config` | anfs-io's public repos: `stack`, then `core` | a release of anfs |
+| an organisation's (`org`) | `~/.config/anfs/sources/<org>.yml`, a link to `sources.yml` at the top of the org's `.anfs` | the org's repos: its `.anfs` first, then the others, with their labels | the organisation, in its repo |
+| this machine's (`machine`) | `~/.config/anfs/sources.yml` | which organisations are on this machine, your own sources, and every override: priorities, refs, `resolve:`, `ui:`, labels | `anfs src` only: `add`, `remove`, `rename`, `set-url`, `set-ref`, `set-priority`, `set-resolve`, `set-ui`, `ssh` |
 
 ```yaml
-# user.yml
+# ~/.config/anfs/sources.yml
 sources:
-  you:  {url: git@github.com:you/anfs}
-  lgat: {url: git@github.com:lgat-io/anfs, active: false}
+  you:      {url: git@github.com:you/.anfs, priority: 1}
+  lgat:     {url: git@github.com:lgat-io/.anfs, resolve: explicit, priority: 2}
+  anfs-dev: {url: git@github.com:anfs-io/.anfs, ui: {home: true}}
+  core:     {ref: v0.50.0}          # an override of the tool's core, its place kept
 ```
 
-The order in the file is the priority. `anfs src list` shows every source, what kinds it
-provides and whether it is active; `anfs src update` pulls them (it never drops a commit you have
-not pushed); `anfs src push` pushes them.
+```yaml
+# sources.yml at the top of anfs-io/.anfs, linked as ~/.config/anfs/sources/anfs-io.yml
+sources:
+  anfs-io: {url: https://github.com/anfs-io/.anfs}
+  stack:   {url: https://github.com/anfs-io/stack}
+  core:    {url: https://github.com/anfs-io/system}
+```
 
-An **inactive** source (`active: false`) is cloned and updated like the rest, but a bare name
-never finds it: `lgat/solana` reaches its machine, `solana` does not. So every host can clone
-every source, and only the ones you choose answer bare names.
+An entry of a higher layer is the same source as a lower one's when it has its label or its url
+(in any form: `git@github.com:o/r` is `https://github.com/o/r`): it overrides what it states, its
+label too (above, this machine calls anfs-io's `.anfs` `anfs-dev`). An entry with no url only
+overrides. An organisation's declaration is read when this machine's list names that
+organisation's `.anfs`; `anfs src update` links it when it clones or pulls the `.anfs`, and the
+repos it names are cloned in the same run.
+
+**Priority** is a plain number, only in this machine's list: 1 wins over 2. The sources with one
+come first, lowest number first; the rest follow by layer (this machine's, the organisations',
+the tool's) and the order of their file. `anfs src set-priority <source> <n>` sets one.
+`anfs src list` shows every source in that order, its layer, priority, what kinds it provides and
+how a bare name reaches it; `anfs src update` pulls them (it never drops a commit you have not
+pushed); `anfs src push` pushes them.
+
+An **explicit** source (`resolve: explicit`; `auto` is the default) is cloned and updated like the
+rest, but a bare name never finds it: `lgat/solana` reaches its machine, `solana` does not. So
+every host can clone every source, and only the ones you choose answer bare names.
+`anfs src set-resolve <source> explicit` makes one so, whichever layer declares it.
+
+A source's `ui:` is a map the ui reads (`anfs src set-ui anfs-dev '{home: true}'`), carried as it
+is in `anfs src list --json`.
+
+A machine set up before these layers has `~/.config/anfs/user.yml` and `system.yml`, which are not
+read any more: `anfs src migrate` turns `user.yml` into `sources.yml` (its order becomes
+priorities 1..n, `active: false` becomes `resolve: explicit`) and takes both away.
 
 ## An organisation's source
 
@@ -49,6 +81,7 @@ its name:
 ```sh
 anfs src add acme            # https://github.com/acme/.anfs, listed as acme
 anfs src add acme work       # the same repo, listed as work
+anfs src update acme         # clones it, links its sources.yml, clones the repos it names
 ```
 
 A single word with no `:` or `/` is read as a GitHub owner, unless a directory of that name is
@@ -64,16 +97,16 @@ anfs is released as one version, core, anfsd and the event spec together, and ea
 tag (`v0.50.0`), so a ref is how a machine stays on the release while another follows main:
 
 ```sh
-anfs src set-ref core v0.50.0     # follow the release; your list gets core: {ref: v0.50.0}
+anfs src set-ref core v0.50.0     # follow the release; sources.yml gets core: {ref: v0.50.0}
 anfs src update core              # fetches the tags and checks v0.50.0 out
 anfs src set-ref --unset core     # back to main at the next src update
 ```
 
 ```yaml
-# user.yml
+# ~/.config/anfs/sources.yml
 sources:
-  core: {ref: v0.50.0}                                  # a shipped source, its place kept
-  you:  {url: git@github.com:you/anfs, ref: release}    # a branch, pulled as any branch is
+  core: {ref: v0.50.0}                                   # the tool's source, its place kept
+  you:  {url: git@github.com:you/.anfs, ref: release}    # a branch, pulled as any branch is
 ```
 
 `anfs src add --ref <ref> <url>` adds a source already following one. `anfs src list` shows the
@@ -137,10 +170,11 @@ Every other kind does not layer: the highest-priority resource is the one.
 
 ## Your own repo
 
-Your repo is the source at the top of the list. `anfs onboard` makes one (a local git repo with an
-`anfs` package holding your `user.yml`), and `install.sh --repo <url>` puts an existing one in
-place on a new machine. Its `anfs` package is a layer of `core/anfs`, so the source list and
-settings it ships win over the defaults. See [core/anfs's README](../../packages/anfs/README.md)
+Your repo is the highest-priority source of this machine's list that a bare name reaches
+(priority 1). `anfs onboard` makes one (a local git repo with a `sources.yml` to name itself in),
+and `install.sh --repo <url>` puts an existing one in place on a new machine. An `anfs` package
+in it is a layer of `core/anfs`, so the settings it ships win over the defaults; the source list
+is never in a repo, only in `~/.config/anfs/sources.yml`. See [core/anfs's README](../../packages/anfs/README.md)
 and [ppm's README](../../packages/ppm/README.md).
 
 ## Stacks

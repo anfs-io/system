@@ -150,7 +150,7 @@ _level_known() { local l; for l in "${HRM_LEVEL_LIST[@]}"; do [[ "$l" != "$1" ]]
 #
 # P_IDS: every record, source/handle, in priority order (shadowed ones included); per id its
 # source, handle, file, status (ok: the handle resolves to it; shadowed: a higher source has the
-# handle; inactive: its source is inactive) and fields; P_EFF[handle]: the id a bare handle is.
+# handle; explicit: its source is resolve: explicit) and fields; P_EFF[handle]: the id a bare handle is.
 # P_TAG[id]: map, else the document's tag (none: the file is empty, or does not parse: P_ERR)
 
 P_IDS=()
@@ -181,7 +181,7 @@ _people_load() {
   ANFS_RESOLVE_MARKER=person.yml ANFS_NAME_NEST=false
   anfs_sources people
   for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
-    [[ "${ANFS_SRC_ACTIVE[$i]:-true}" == true ]] || off[${ANFS_SRC_NAMES[$i]}]=1
+    [[ "${ANFS_SRC_RESOLVE[$i]:-auto}" == auto ]] || off[${ANFS_SRC_NAMES[$i]}]=1
   done
   mapfile -t P_IDS < <(anfs_list people)
   [[ ${#P_IDS[@]} -gt 0 ]] || return 0
@@ -191,7 +191,7 @@ _people_load() {
     P_SRC[$id]="$src" P_HANDLE[$id]="${id#*/}"
     P_FILE[$id]="$(anfs_source_kdir "$src")/${id#*/}/person.yml"
     if [[ "${P_EFF[${id#*/}]:-}" == "$id" ]]; then P_STATUS[$id]=ok
-    elif [[ -n "${off[$src]:-}" ]]; then P_STATUS[$id]=inactive
+    elif [[ -n "${off[$src]:-}" ]]; then P_STATUS[$id]=explicit
     else P_STATUS[$id]=shadowed
     fi
     files+=("${P_FILE[$id]}")
@@ -397,7 +397,7 @@ cmd_list() {
 
 cmd_show() {
   local id row sp i tag role person owner otag file
-  _person_id "$1" || anfs_die_next "hrm list" "person '$1' not found$(anfs_inactive_hint "$1")"
+  _person_id "$1" || anfs_die_next "hrm list" "person '$1' not found$(anfs_explicit_hint "$1")"
   id="$REPLY"
   [[ -z "${P_ERR[$id]:-}" ]] || anfs_die_next "hrm lint" "$(anfs_display "${P_FILE[$id]}") does not parse: ${P_ERR[$id]}"
   _seat_counts

@@ -6,7 +6,7 @@ cli_cmd list "Every service defined, and its state
 
 Every resource and its state: CONTAINER STATUS VERSION. STATUS is
 running, stopped (its containers exist), shadowed (a higher-priority source
-defines the name), inactive (only an inactive source defines it: pcm up
+defines the name), explicit (only an explicit source defines it: pcm up
 <source>/<name>), undefined (the host has its data or containers, no source
 defines it), or none (never started). FROM (source/<alias> or local)
 is --columns or --json only: CONTAINER says it. In a project (a

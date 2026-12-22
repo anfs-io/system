@@ -727,8 +727,8 @@ _spec_parse() {
   SP_SRC="" SP_PATH="$spec"
   [[ -n "${GITSRC_NAMES[*]+x}" ]] || gitsrc_collect
   for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
-    # a bare path reaches no inactive source's space (sources.sh, active: false): its full id does
-    gitsrc_active "${SPACE_SRC[$id]}" || continue
+    # a bare path reaches no explicit source's space (sources.sh, resolve: explicit): its full id does
+    gitsrc_auto "${SPACE_SRC[$id]}" || continue
     p="${SPACE_PATH[$id]}"
     if [[ "$p" == "$SP_PATH" ]] || { $SP_PREFIX && [[ "$p" == "$SP_PATH"/* ]]; }; then
       SP_SRC="${SPACE_SRC[$id]}"

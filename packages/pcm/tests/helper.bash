@@ -63,10 +63,11 @@ podman() {
   esac
 }
 
-# A local-path source <alias> at $T/src/<alias>, listed in anfs's user.list (in call order)
+# A local-path source <alias> at $T/src/<alias>, listed in anfs's sources.yml (in call order)
 add_source() {
   mkdir -p "$T/src/$1/containers" "$ANFS_CONFIG_HOME"
-  echo "$T/src/$1  $1" >> "$ANFS_USER_LIST"
+  [[ -s "$ANFS_SOURCES_LIST" ]] || echo sources: > "$ANFS_SOURCES_LIST"
+  printf '  %s: {url: "%s"}\n' "$1" "$T/src/$1" >> "$ANFS_SOURCES_LIST"
 }
 
 # A resource: define <dir> <name> [compose.yml content]

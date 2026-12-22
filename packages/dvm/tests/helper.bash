@@ -81,7 +81,7 @@ host() {
     for org in "${@:-acme}"; do
       git clone -q "$T/remotes/$org.git" "$HOME/srcs/$org"
       ln -sfn "$HOME/srcs/$org" "$HOME/.local/share/anfs/sources/$org"
-      printf '%s  %s\n' "$HOME/srcs/$org" "$org" >> "$HOME/.config/anfs/user.list"
+      { [[ -s "$HOME/.config/anfs/sources.yml" ]] || echo sources: > "$HOME/.config/anfs/sources.yml"; printf '  %s: {url: "%s"}\n' "$org" "$HOME/srcs/$org" >> "$HOME/.config/anfs/sources.yml"; }
     done
   fi
   cd "$HOME" || return 1

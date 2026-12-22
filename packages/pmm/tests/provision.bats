@@ -348,12 +348,13 @@ git_source() {
   echo one > "$T/srcs/$1/f"
   commit "$1" one
 }
-# A git source in the system list (core and stack's place): what every guest gets
+# A git source in the tool's own list (core and stack's place): what every guest gets
 git_sys_source() {
   mkdir -p "$T/srcs/$1"
   ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
-  [[ -f "$HOME/.config/anfs/system.yml" ]] || echo 'sources:' > "$HOME/.config/anfs/system.yml"
-  printf '  %s: {url: "%s"}\n' "$1" "$T/srcs/$1" >> "$HOME/.config/anfs/system.yml"
+  export ANFS_SOURCES_DEFAULT="$T/default-sources.yml"
+  [[ -f "$ANFS_SOURCES_DEFAULT" ]] || echo 'sources:' > "$ANFS_SOURCES_DEFAULT"
+  printf '  %s: {url: "%s"}\n' "$1" "$T/srcs/$1" >> "$ANFS_SOURCES_DEFAULT"
   git -C "$T/srcs/$1" init -q
   echo one > "$T/srcs/$1/f"
   commit "$1" one
@@ -420,12 +421,10 @@ commit() { git -C "$T/srcs/$1" add -A && git -C "$T/srcs/$1" -c user.name=t -c u
 push $src /home/u/.local/share/anfs/host-sources/s1
 exec chown -R u: /home/u/.local
 exec su -l u -c bash -l -s" ]
-  # install.sh links what the lists name from the copies (--sources): no user list is written for
-  # a guest that gets no user source, which would be in the way of a repo's own (the --repo
-  # pattern: rws/anfs, user/anfs)
+  # install.sh links what the lists name from the copies (--sources): no sources.yml is written
+  # for a guest that gets no source of its own list
   grep -qx "bash '/home/u/.local/share/anfs/host-sources/core/install.sh' --sources '/home/u/.local/share/anfs/host-sources' --repo 'git@x:me/dots.git' 'stack/zsh' 'stack/git'" "$FIX/script"
-  not grep -q 'user.list' "$FIX/script"
-  not grep -q 'user.yml' "$FIX/script"
+  not grep -q 'sources.yml' "$FIX/script"
   # repo: naming a host source is its copy, so an unpushed repo is what the guest gets
   printf 'sources: host\nrepo: u1\n' > "$T/50-kit.anfs"
   run anfs run "$T/50-kit.anfs"
@@ -469,13 +468,9 @@ exec su -l u -c bash -l -s" ]
   git_source lgat
   git_source cnfs
   git_source me
-  # the person's own source: the user list is a link into its packages/anfs (rjayroach/anfs's way)
-  own="$T/srcs/me/packages/anfs/home/.config/anfs"
-  mkdir -p "$own"
-  printf 'sources:\n  me: {url: "%s"}\n  lgat: {url: "git@github.com:lgat-io/anfs", active: false}\n  cnfs: {url: "%s", active: false}\n' \
-    "$T/srcs/me" "$T/srcs/cnfs" > "$own/user.yml"
-  rm -f "$HOME/.config/anfs/user.list"
-  ln -s "$own/user.yml" "$HOME/.config/anfs/user.yml"
+  # the person's own source: the highest-priority source of the machine's list a bare name reaches
+  printf 'sources:\n  me: {url: "%s", priority: 1}\n  lgat: {url: "git@github.com:lgat-io/anfs", resolve: explicit}\n  cnfs: {url: "%s", resolve: explicit}\n' \
+    "$T/srcs/me" "$T/srcs/cnfs" > "$HOME/.config/anfs/sources.yml"
   printf '%s\n' '#!/bin/sh' 'echo "exec $*" >> "$FIX/guest"' 'case "$*" in "sh -c echo ~u") echo /home/u ;; su*) cat > "$FIX/script" ;; esac' > "$T/gexec"
   printf '%s\n' '#!/bin/sh' 'echo "push $*" >> "$FIX/guest"' > "$T/gpush"
   chmod +x "$T/gexec" "$T/gpush"
@@ -493,13 +488,13 @@ exec su -l u -c bash -l -s" ]
   [[ "$output" == *"anfs install (host; sources: core stack lgat)"* ]]
   grep -qx '  lgat: {url: "/home/u/.local/share/anfs/host-sources/lgat"}' "$FIX/script"
   not grep -q 'cnfs\|  me:' "$FIX/script"
-  grep -q 'anfs/user.yml' "$FIX/script"
+  grep -q 'anfs/sources.yml' "$FIX/script"
   ANFS_MACHINE_SOURCE=lgat run anfs fingerprint "$T/50-kit.anfs"
   [ "$(cut -d' ' -f1 "$T/work/sources" | paste -sd' ' -)" = "lgat core stack" ]
-  # the script writes the list in a guest, unless it is a repo:'s link
+  # the script writes the guest's list
   g="$T/guest-home"; mkdir -p "$g"
-  HOME="$g" XDG_CONFIG_HOME= bash -c "$(sed -n '/^f=/,/^fi$/p' "$FIX/script")"
-  yq -r '.sources | keys | .[]' "$g/.config/anfs/user.yml" | grep -qx lgat
+  HOME="$g" XDG_CONFIG_HOME= bash -c "$(sed -n '/^f=/,/^PMM_USER_LIST$/p' "$FIX/script")"
+  yq -r '.sources | keys | .[]' "$g/.config/anfs/sources.yml" | grep -qx lgat
   # pushed: the guest clones lgat from its url
   printf 'sources: pushed\n' > "$T/50-kit.anfs"
   : > "$FIX/guest"
@@ -526,7 +521,7 @@ exec su -l u -c bash -l -s" ]
   ANFS_MACHINE_SOURCE=lgat run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
   [ "$(pushes)" = "core stack" ]
-  not grep -q 'user.yml' "$FIX/script"
+  not grep -q 'sources.yml' "$FIX/script"
   # the person's own source goes in no VM: by convention it is left out, named it is refused
   printf 'sources: host\n' > "$T/50-kit.anfs"
   : > "$FIX/guest"

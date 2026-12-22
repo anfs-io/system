@@ -10,7 +10,7 @@ the installed anfs's (core's `distro/`, which the `anfs` formula installs: `<pre
 | `anfs` (the installed anfs's) | `anfs setup` (clones the sources and installs the base: install.sh's last step), `anfs src` (and `anfs src install <source>`; `anfs src rename [-n] <old> <new>`, below; `anfs src push [source...\|--all] [-n]` pushes the current branch of each source ahead of its upstream, plain `git push`, one row each, pushed once more when the pre-push hook bumped versions and said `bumped: push again`), the stacks (`anfs list|show|install|remove|path`), `anfs implode`, `anfs iso` (the `iso` tool below) |
 | `~/.local/bin/iso` | the ISO catalog and the store every tool shares (`lib/anfs/iso.sh`): `iso ls\|pull\|rm\|path\|prune\|add\|update\|show`, and `iso catalog ls\|rm\|sources`; `ISO_ARCH` (amd64) is what an id means, in `~/.config/iso/iso.env`. pmm and ventoy call the library, not the command |
 | `lib/anfs/` (the installed anfs's) | the libraries every tool sources: `platform.sh` (`platform`, `os`), `link.sh`, `manifest.sh` and `files.sh` (how packages and spaces are placed: links, `links:`/`files:`/`platforms:`, copies), `paths.sh` (where everything lives, and every tool's settings: `anfs_load_conf`), `sources.sh` (the source lists), `rename.sh` (`anfs src rename`: a source's new alias through every record and link), `repo.sh` (one clone at one path: clone, state, pull, ssh, push; and the `push` command `anfs src` and `wsm repo` share), `resolve.sh` (the one lookup library: finding resources in a tool's local origin and the sources, ordering them by dependency), `stacks.sh` (stacks: the manifest, install and remove, the record), `iso.sh` (the ISO store, its catalog and the `iso` commands) |
-| `~/.config/anfs/system.yml` | the default sources (`anfs src ssh` switches a clone's `origin`, never this list: its URL is only used for the first clone; `anfs src list` shows the origin) |
+| `~/.config/anfs/sources.yml` | this machine's sources, written by `anfs src` only (below, "Source lists"); `~/.config/anfs/sources/<org>.yml`, the organisations' declarations, links `anfs src` makes; the tool's own list is `lib/anfs/default-sources.yml` (the installed anfs's, read-only) |
 | `~/.config/anfs/anfs.env` | anfs's own settings (`ANFS_*`, shared by the tools) and Homebrew's, each documented with its default; each tool ships its own `~/.config/<tool>/<tool>.env` |
 | `~/.local/bin/anfs-hooks` | `anfs hooks status\|install\|uninstall [repo...]`: wires a repo (a source's alias or a path; none: `ANFS_HOOKS_REPOS`) to core's git hook runner through its own `core.hooksPath`, never the global one; a repo with a hooksPath of its own is left alone, one on anfs-dev/dev's old `~/.config/git/ppm-hooks` is moved |
 | `lib/anfs/git-hooks/` | the git hook runner: the repo's own `.git/hooks/<hook>`, then each package's piece, `~/.local/lib/anfs.d/<package>/hooks/<hook>` (`git config anfs.hook.<package> off` skips one); core/anfs's are pre-commit (manifests, bands, the layering check where a repo has `.layering-allow`) and pre-push (patch bumps where `git config anfs.bump patch`) |
@@ -87,52 +87,63 @@ the toolkit — `pcm`, `psm`, `wsm` and the `podman`, `varlock` and `node` they 
 
 **Customizing it.** Your own repo's `anfs` package (`<you>/anfs`, which `anfs onboard` creates; `<you>` is its
 name, never `user`) is
-a layer of this one: its `user.yml` holds your sources (and an `anfs.env` there would replace this
-one whole). This machine's values go in `~/.config/anfs/anfs.local.env` (each tool's in
+a layer of this one: an `anfs.env` there would replace this one whole. Your sources are never in a
+package: they are `~/.config/anfs/sources.yml`, written by `anfs src`. This machine's values go in `~/.config/anfs/anfs.local.env` (each tool's in
 `~/.config/<tool>/<tool>.local.env`). The environment wins over both files. `anfs config list`
 shows anfs's settings and where each is from, `anfs config list --all` every installed tool's, and
 `<tool> config set NAME=value` writes that tool's local file.
 
-**Source lists.** `~/.config/anfs/user.yml` (yours: `anfs src add`, `remove`, `set-url` and `ssh` edit it, or
-a link into your repo) and `system.yml` (shipped), read in that order, in the shape of a
-space.yml's repos; the order is priority:
+**Source lists.** Three layers in the shape of a space.yml's repos, merged lowest first
+(`lib/anfs/sources.sh`): the tool's own (`lib/anfs/default-sources.yml`: stack, then core; a
+release changes it, nobody edits it), each organisation's declaration
+(`~/.config/anfs/sources/<org>.yml`, a link `anfs src update` makes to the `sources.yml` at the top
+of that org's `.anfs` checkout, read when this machine's list names the `.anfs`; the repos it names
+are cloned in the same run), and this machine's `~/.config/anfs/sources.yml`, which starts empty,
+is written by `anfs src` only (`add`, `remove`, `rename`, `set-url`, `set-ref`, `set-priority`,
+`set-resolve`, `set-ui`, `ssh`) and overrides the rest:
 
 ```yaml
 sources:
-  rjayroach: {url: git@github.com:rjayroach/anfs}
-  lgat:      {url: git@github.com:lgat-io/anfs, active: false}
+  rjayroach: {url: git@github.com:rjayroach/.anfs, priority: 1}
+  lgat:      {url: git@github.com:lgat-io/anfs, resolve: explicit, priority: 2}
   mine:      {url: ~/dev/mine}          # a local path: linked, never pulled
+  core:      {ref: v0.50.0}             # an override of the tool's core: no url, its place kept
 ```
 
-An **inactive** source (`active: false`; `anfs src add --inactive`) is cloned and updated like the
-rest (`anfs src update`), but a bare name never reaches what it defines: `lgat/solana`, `lgat/rails`
-do, `solana` does not, so none of its package layers is installed on the host by a bare name (an
-`anfs` install takes no `lgat/anfs`). A bare dependency of one of its own resources is still found
-in it. `anfs src list` has an ACTIVE column.
+An entry of a higher layer is the same source as a lower one's when it has its alias or its url
+(any form of a git URL): it overrides what it states, its alias too (a label override). `priority:`
+is a plain number, only in this machine's list, lower wins (1 over 2); the sources with one come
+first, then the rest by layer (this machine's, the organisations', the tool's) and listed order.
+`anfs src list` has RESOLVE and PRIO columns; `--json` has `layer`, `org`, `priority`, `resolve`
+and `ui` (the `ui:` map, an object), and `anfs src show` says each.
 
-The old format (`user.list`, `system.list`: one `<git-url-or-path> [alias]` per line) is still
-read when the `.yml` beside it is not there, every source active, so a host keeps working until
-it is converted; nothing writes it (`anfs src add` says to convert first) and nothing converts
-it. To convert a host: `ppm install -f core/anfs` (links `system.yml`; the old `system.list` link
-goes), then write your repo's `packages/anfs/home/.config/anfs/user.yml` from its `user.list`
-(each line `<url>  <alias>` becomes `<alias>: {url: <url>}`, in the same order), `git rm` the
-`user.list`, and `ppm install -f <your alias>/anfs`. Without a repo of your own, write
-`~/.config/anfs/user.yml` itself and remove `user.list`.
+An **explicit** source (`resolve: explicit`; `anfs src add --explicit`, `anfs src set-resolve
+<alias> explicit`; `auto`, the default, is the other) is cloned and updated like the rest (`anfs src
+update`), but a bare name never reaches what it defines: `lgat/solana`, `lgat/rails` do, `solana`
+does not, so none of its package layers is installed on the host by a bare name (an `anfs` install
+takes no `lgat/anfs`). A bare dependency of one of its own resources is still found in it.
 
-**Changing a source's URL.** `anfs src set-url <alias> <url>` rewrites your list's entry in one
-write, its place and `active:` kept (an old-format `user.list` is refused with the convert message;
-a source only `system.yml` lists is not edited). A clone of the old URL has its origin follow a
+**Migrating a host.** The lists before these layers (`user.yml`, `system.yml` in `~/.config/anfs`)
+are not read: every tool warns while they are there. `anfs src migrate` writes `sources.yml` from
+`user.yml` once (its order becomes priorities 1..n; aliases, URLs and refs kept; `active: false` is
+`resolve: explicit`; a ref-only entry stays an override), links each organisation's declaration,
+and takes both files away (a link removed, a plain file moved to `~/.local/state/anfs/migrated/`).
+It refuses when `sources.yml` lists sources already.
+
+**Changing a source's URL.** `anfs src set-url <alias> <url>` rewrites this machine's entry in one
+write, its place, priority and `resolve:` kept (a source of a lower layer gets an entry with the url
+there; its list is not edited). A clone of the old URL has its origin follow a
 git URL (another origin is its own: left, and said); a source whose directory is a link to a
 checkout elsewhere keeps its origin; a directory is linked.
 
 **Following a tag or a branch.** A source can follow a ref: `ref: v0.50.0` (a tag) or `ref:
-release` (a branch) in its entry, in either list. `anfs src update` then fetches the tags (the ones
+release` (a branch) in its entry, in any layer. `anfs src update` then fetches the tags (the ones
 the remote deleted go: `--tags --prune-tags`) and checks a tag out detached at it, or a branch
 tracking origin's, pulled as any branch is. With no ref a source is on its default branch, as
 always (one left detached by a ref taken off goes back to it). `anfs src add --ref <ref> <url>`
 writes one; `anfs src set-ref <alias> <ref>` sets it on a source you have, in one write, and
-`anfs src set-ref --unset <alias>` takes it off. A source only `system.yml` lists (core, stack) gets
-a ref-only entry in your list, `core: {ref: v0.50.0}`, which keeps its place in priority. A
+`anfs src set-ref --unset <alias>` takes it off. A source of a lower layer (core, stack) gets a
+ref-only entry in this machine's list, `core: {ref: v0.50.0}`, which keeps its place in priority. A
 detached source with commits no branch or tag has is not moved: they are named, with how to keep
 them. `anfs src list`'s BRANCH is the tag a source is at, `--json` has `ref`, and `anfs src show`
 says the ref and whether it is checked out. This is how a host follows anfs's stable release
@@ -141,15 +152,16 @@ says the ref and whether it is checked out. This is how a host follows anfs's st
 **Renaming a source.** `anfs src rename [-n] <old> <new>` gives a source another alias and takes
 everything the host keeps about it along (`lib/anfs/rename.sh`): the clone (`sources/<old>` to
 `sources/<new>`; one already moved by hand, `sources/<old>` left a link to `sources/<new>`, is
-finished), your list's key (an old-format `user.list` is refused with the convert message), every
+finished), this machine's list's key (a source of a lower layer gets an entry with its url under the
+new alias: a label override), every
 record and claim naming `<old>/<name>` (ppm's trackers moved to `installed/<new>/` and merged with
 one an `install -f` under the new name made, every tracker's `by:` labels: `dep:`, `stack:`,
 `container:`, any `--by`; `claims.yml`, the backup manifest; anfs's callbacks and stack records;
 psm's `skills.yml`; pmm's machine `state.yml` image), the spaces root's `<old>` directory, and every
 link into the clone, made again relative into `sources/<new>`. Nothing is installed or removed and
 no hook runs. `-n` prints the plan; `--json` one line per change. Refused when `<new>` is another
-source (another clone at `sources/<new>`, or listed with another URL), when only the shipped
-`system.yml` lists `<old>`, or when both names have an installed stack of one name; 69 when nothing
+source (another clone at `sources/<new>`, or listed with another URL), or when both names have an
+installed stack of one name; 69 when nothing
 names `<old>`. A run that stops half way leaves `sources/<old>` a link to the clone, and running it
 again finishes it.
 

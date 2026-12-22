@@ -170,7 +170,7 @@ TOPIC
 # --- The records ------------------------------------------------------------------------------
 #
 # D_IDS: every record, source/name, in priority order (shadowed ones included); per id its
-# source, name, file, status (ok: the bare name is it; shadowed; inactive) and fields. A join is
+# source, name, file, status (ok: the bare name is it; shadowed; explicit: its source is resolve: explicit) and fields. A join is
 # "hub|spaces csv|state|invite hash", D_JOINS[id] its joins, ";"-separated.
 
 D_IDS=()
@@ -213,7 +213,7 @@ _dev_load() {
   local row alias name dir id i
   ANFS_RESOLVE_MARKER=device.yml ANFS_NAME_NEST=false anfs_sources devices
   for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
-    [[ "${ANFS_SRC_ACTIVE[$i]:-true}" == true ]] || D_OFF[${ANFS_SRC_NAMES[$i]}]=1
+    [[ "${ANFS_SRC_RESOLVE[$i]:-auto}" == auto ]] || D_OFF[${ANFS_SRC_NAMES[$i]}]=1
   done
   while IFS='|' read -r alias name dir; do
     [[ -n "$alias" && -n "$name" ]] || continue
@@ -221,7 +221,7 @@ _dev_load() {
     [[ -z "${D_FILE[$id]:-}" ]] || continue
     D_IDS+=("$id")
     D_SRC[$id]="$alias" D_NAME[$id]="$name" D_FILE[$id]="$dir/device.yml"
-    if [[ -n "${D_OFF[$alias]:-}" ]]; then D_STATUS[$id]=inactive
+    if [[ -n "${D_OFF[$alias]:-}" ]]; then D_STATUS[$id]=explicit
     elif [[ -z "${D_EFF[$name]:-}" ]]; then D_STATUS[$id]=ok D_EFF[$name]="$id"
     else D_STATUS[$id]=shadowed
     fi
@@ -433,7 +433,7 @@ complete_device() {
 
 cmd_show() {
   local id i k v
-  _dev_id "$1" || anfs_die_next "dvm list" "device '$1' not found$(anfs_inactive_hint "$1")"
+  _dev_id "$1" || anfs_die_next "dvm list" "device '$1' not found$(anfs_explicit_hint "$1")"
   id="$REPLY"
   [[ -z "${D_ERR[$id]:-}" ]] || anfs_die_next "dvm lint" "$(anfs_display "${D_FILE[$id]}") does not parse: ${D_ERR[$id]}"
   anfs_field device "$id"
@@ -791,7 +791,7 @@ cmd___bus() {
   _dev_load
   _bus_pub && pub="$REPLY"
   for id in ${D_IDS[@]+"${D_IDS[@]}"}; do
-    [[ "${D_STATUS[$id]}" != inactive && "${D_TAG[$id]:-}" == map ]] || continue
+    [[ "${D_STATUS[$id]}" != explicit && "${D_TAG[$id]:-}" == map ]] || continue
     _joins "$id"
     for i in "${!J_HUB[@]}"; do
       [[ "${J_STATE[$i]}" == active ]] || continue

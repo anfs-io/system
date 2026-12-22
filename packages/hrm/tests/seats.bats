@@ -80,7 +80,7 @@ setup() { hrm_setup; }
   local hi="$T/srcs/partner"
   mkdir -p "$hi"
   ln -sfn "$hi" "$HOME/.local/share/anfs/sources/partner"
-  printf '%s  %s\n%s\n' "$hi" partner "$(cat "$HOME/.config/anfs/user.list")" > "$HOME/.config/anfs/user.list"
+  printf 'sources:\n  partner: {url: "%s"}\n%s\n' "$hi" "$(sed 1d "$HOME/.config/anfs/sources.yml")" > "$HOME/.config/anfs/sources.yml"
   person "$hi" jdoe <<< 'name: Jane Doe (partner)'
   space "$hi" "" <<< $'id: partner001\npeople:\n  - {role: Advisor, person: jdoe}\n  - {role: Liaison, person: acme/asmith}'
   run hrm seats --json

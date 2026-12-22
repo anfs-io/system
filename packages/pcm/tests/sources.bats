@@ -53,7 +53,8 @@ setup() {
 
 @test "a list alias named local is ignored with a warning" {
   mkdir -p "$T/src/x/containers"
-  echo "$T/src/x  local" >> "$ANFS_USER_LIST"
+  [[ -s "$ANFS_SOURCES_LIST" ]] || echo sources: > "$ANFS_SOURCES_LIST"
+  printf '  local: {url: "%s"}\n' "$T/src/x" >> "$ANFS_SOURCES_LIST"
   run load_sources
   [[ "$output" == *"ignoring source alias 'local'"* ]]
 }
@@ -124,13 +125,13 @@ setup() {
   [ "${lines[*]}" = "local/mine mine a/only-a only-a a/postgres postgres b/postgres" ]
 }
 
-@test "an inactive source: what the host has is found by its name, what nothing defines is listed, the list never fails (anfs-l8k3)" {
+@test "an explicit source: what the host has is found by its name, what nothing defines is listed, the list never fails (anfs-l8k3)" {
   mkdir -p "$T/src/c/containers"
   define "$T/src/c/containers" twenty
   define "$T/src/c/containers" fresh
   define "$T/src/c/containers" made
-  printf 'sources:\n  a: {url: "%s"}\n  b: {url: "%s"}\n  c: {url: "%s", active: false}\n' \
-    "$T/src/a" "$T/src/b" "$T/src/c" > "$ANFS_USER_LIST"
+  printf 'sources:\n  a: {url: "%s"}\n  b: {url: "%s"}\n  c: {url: "%s", resolve: explicit}\n' \
+    "$T/src/a" "$T/src/b" "$T/src/c" > "$ANFS_SOURCES_LIST"
   mkdir -p "$PCM_VOLUMES_HOME/twenty" "$PCM_VOLUMES_HOME/gone"
   # c/made has containers; x/old's containers and gone's data have no resource anywhere
   podman() {
@@ -145,7 +146,7 @@ setup() {
   run cli_call list
   [ "$status" -eq 0 ]
   [ "$(grep -E '^(c/|gone|x/)' <<< "$output" | cut -f1,2 | tr '\t' '|' | paste -sd' ' -)" = \
-    "c/fresh|inactive gone|undefined c/made|running, inactive x/old|stopped, undefined c/twenty|inactive" ]
+    "c/fresh|explicit gone|undefined c/made|running, explicit x/old|stopped, undefined c/twenty|explicit" ]
   [[ "$output" == *"a/postgres"* ]]
   # A service the host has (data, containers) is found by its bare name; a new one is not
   [ "$(canon twenty)" = c/twenty ]
@@ -154,12 +155,12 @@ setup() {
   [ "$output" = "$T/src/c/containers/twenty" ]
   ANFS_JSON=true run cli_call show twenty
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -r '.container + "|" + .status' <<< "$output")" = "c/twenty|inactive" ]
+  [ "$(yq -p json -r '.container + "|" + .status' <<< "$output")" = "c/twenty|explicit" ]
   run cmd_path fresh
   [ "$status" -eq 1 ]
-  [[ "$output" == *"service 'fresh' not found (c/fresh: in an inactive source, reached only by its full name)"* ]]
+  [[ "$output" == *"service 'fresh' not found (c/fresh: in an explicit source (resolve: explicit), reached only by its full name)"* ]]
   [ "$(canon c/fresh)" = c/fresh ]
-  # an active resource of the name still wins
+  # a resource of the name in an auto source still wins
   mkdir -p "$PCM_VOLUMES_HOME/postgres"
   define "$T/src/c/containers" postgres
   [ "$(canon postgres)" = a/postgres ]

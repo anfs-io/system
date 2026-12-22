@@ -19,7 +19,7 @@ setup() {
   git -C "$T/srcs/lib" init -q -b main
   echo lib > "$T/srcs/lib/README"
   git -C "$T/srcs/lib" add -A && git -C "$T/srcs/lib" commit -q -m lib
-  printf 'sources:\n  acme: {url: %s}\n  lib: {url: %s}\n' "$T/srcs/acme" "$T/srcs/lib" > "$HOME/.config/anfs/user.yml"
+  printf 'sources:\n  acme: {url: %s}\n  lib: {url: %s}\n' "$T/srcs/acme" "$T/srcs/lib" > "$HOME/.config/anfs/sources.yml"
   ln -s "$T/srcs/acme" "$SRCS/acme"
   ln -s "$T/srcs/lib" "$SRCS/lib"
 }
@@ -74,13 +74,13 @@ EOF2
   [ -d "$SRCS/fresh/.git" ] && [ ! -L "$SRCS/fresh" ]
   points "$H/fr" "$SRCS/fresh"
   [ "$(cat "$H/fr/README")" = fresh ]
-  [ "$(yq -r '.sources.fresh.url' "$HOME/.config/anfs/user.yml")" = "file://$bare" ]
+  [ "$(yq -r '.sources.fresh.url' "$HOME/.config/anfs/sources.yml")" = "file://$bare" ]
 }
 
 @test "a source listed but not cloned is cloned; one unknown with no url is invalid, the rest installed" {
   local bare
   bare=$(mkbare later)
-  printf '  later: {url: "file://%s"}\n' "$bare" >> "$HOME/.config/anfs/user.yml"
+  printf '  later: {url: "file://%s"}\n' "$bare" >> "$HOME/.config/anfs/sources.yml"
   space_def acme tech <<'EOF2'
 repositories:
   - {source: later}

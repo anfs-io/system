@@ -84,17 +84,17 @@ setup() {
   not grep -q lgat-lgat-solana <<< "$output"
 }
 
-@test "naming: an inactive source's machine by its full name or its machine name, never a bare name (anfs-j9p7, anfs-xe2c)" {
+@test "naming: an explicit source's machine by its full name or its machine name, never a bare name (anfs-j9p7, anfs-xe2c)" {
   mkdir -p "$T/srcs/lgat/machines/solana"
   ln -sfn "$T/srcs/lgat" "$HOME/.local/share/anfs/sources/lgat"
-  printf 'sources:\n  lgat: {url: "%s", active: false}\n' "$T/srcs/lgat" > "$HOME/.config/anfs/user.yml"
+  printf 'sources:\n  lgat: {url: "%s", resolve: explicit}\n' "$T/srcs/lgat" > "$HOME/.config/anfs/sources.yml"
   machine "$T/srcs/lgat/machines/solana" "image: deb"
   load_machines
   mach_find lgat/solana;  [ "$M_ID" = lgat/solana ] && [ "$M_NAME" = lgat-solana ]
   mach_find lgat-solana;  [ "$M_ID" = lgat/solana ]
   run mach_find solana
   [ "$status" -ne 0 ]
-  [[ "$output" == *"lgat/solana: in an inactive source"* ]]
+  [[ "$output" == *"lgat/solana: in an explicit source"* ]]
   run cmd_validate lgat-solana
   [ "$status" -eq 0 ]
   PMM_INSTALL=create run cli_call install lgat/solana

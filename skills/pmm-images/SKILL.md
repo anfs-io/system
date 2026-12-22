@@ -30,9 +30,9 @@ has it; `source/name` picks one (`pmm image list` shows the shadowed ones):
 
 1. `local`: `~/.config/pmm/images/<name>/` (`$PMM_IMAGES_HOME`), not in git
 2. every anfs source with an `images/` directory (a kind of its own; `machines/images/` before
-   pmm 0.15 is still read for one release, with a warning: `git mv machines/images images`), in anfs's order: `user.yml` entries,
-   then `system.yml` (`core` ships `debian-13` and `fedora-44`, and their ISO installs `-netinst`; `stack` ships images by capability, `solana-dev` and `rails-dev`, for the machines an organization's source defines; the anfs-dev source adds `anfs-dev` and
-   `anfs-test-macos`). A source with `active: false` in those lists is passed over by a plain
+   pmm 0.15 is still read for one release, with a warning: `git mv machines/images images`), in anfs's priority order (`anfs src list`: this machine's `~/.config/anfs/sources.yml`, the
+   organisations' declarations, then the tool's own list; `core` ships `debian-13` and `fedora-44`, and their ISO installs `-netinst`; `stack` ships images by capability, `solana-dev` and `rails-dev`, for the machines an organization's source defines; the anfs-dev source adds `anfs-dev` and
+   `anfs-test-macos`). A source with `resolve: explicit` is passed over by a plain
    name: only `source/name` reaches its images (`lgat/solana-dev`)
 
 A source is a clone under `~/.local/share/anfs/sources/<alias>/`. pmm reads resources straight
@@ -178,7 +178,7 @@ that runs it. pmm ships two:
   sources: host            # this machine's source clones are copied in and install.sh links
                            # them (--sources) | pushed (the default): the guest fetches
                            # install.sh and clones them itself
-  repo: lgat               # optional: install.sh --repo, your sources (its user.yml); in host
+  repo: lgat               # optional: install.sh --repo, the guest's own repo (priority 1); in host
                            # mode an alias of a host source is its copy, else a git URL
   packages: [stack/zsh]               # optional: installed after the toolkit
   installer: https://example.org/install.sh   # optional, pushed: where install.sh is fetched
@@ -186,14 +186,15 @@ that runs it. pmm ships two:
   ```
 
   Those four keys are all there are: `validate` refuses any other (a misspelt `sources:` would
-  silently be `pushed`). The guest gets the sources its lists name: `system.yml`'s (core,
-  stack) and those `repo:`'s `user.yml` names. Without `repo:` an image's step gets the system
-  sources only. A **machine's** step (`provision: [{anfs: x.anfs}]` in a source's
-  machine.yml) also gets the source that defines it, by convention (`lgat/solana`: lgat): the
-  provisioner writes the guest's `user.yml` with it, and host mode copies only it and the
-  system sources. `sources: [cnfs]` (host mode) or `sources: {pushed: [cnfs]}` names the user
-  sources instead, `[]` none. The person's own source (the one `~/.config/anfs/user.yml` links
-  into) goes in no VM: left out by convention, refused when named (anfs-j9p7).
+  silently be `pushed`). The guest gets the tool's own sources (core, stack), `repo:` and, when
+  `repo:` is an organisation's `.anfs`, the repos its declaration names. Without `repo:` an
+  image's step gets the tool's sources only. A **machine's** step (`provision: [{anfs: x.anfs}]`
+  in a source's machine.yml) also gets the source that defines it, by convention
+  (`lgat/solana`: lgat): the provisioner writes the guest's `~/.config/anfs/sources.yml` with it,
+  and host mode copies only it and the tool's sources. `sources: [cnfs]` (host mode) or
+  `sources: {pushed: [cnfs]}` names the guest's sources instead, `[]` none. The person's own
+  source (the machine's highest-priority one, priority 1) goes in no VM: left out by convention,
+  refused when named (anfs-j9p7).
 
 A `.sh` step:
 

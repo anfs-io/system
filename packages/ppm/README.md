@@ -21,15 +21,17 @@ commands are for, not how to type them.
 
 ## Sources and Precedence
 
-Packages — like containers, skills and spaces — come from source repositories, read from two
-lists:
+Packages — like containers, skills and spaces — come from source repositories, read from three
+layers merged into one list (core/anfs README, "Source lists"):
 
-- `user.yml` — yours, edited by `anfs src` (both live in `~/.config/anfs/`)
-- `system.yml` — the defaults, shipped by core/anfs
+- the tool's own list (core and stack), inside the installed tool, read-only
+- each organisation's declaration, `~/.config/anfs/sources/<org>.yml`, linked from its `.anfs`
+- this machine's `~/.config/anfs/sources.yml`, written by `anfs src` only: it overrides the
+  others and holds the priorities
 
-A bare name (`ppm install git`) is every layer of it in the **active** sources; a source listed
-with `active: false` is reached only by its full name (`ppm install lgat/solana`), so its layers
-are never installed by a bare one (core/anfs README, "Source lists").
+A bare name (`ppm install git`) is every layer of it in the sources it may resolve to
+(`resolve: auto`, the default); a source listed with `resolve: explicit` is reached only by its
+full name (`ppm install lgat/solana`), so its layers are never installed by a bare one.
 
 The user list is read first, and within the merged result the order is the priority order. An alias
 that appears in both lists is taken from yours, which is how you replace a default repo with your

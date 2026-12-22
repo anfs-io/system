@@ -107,7 +107,7 @@ mach_find() {
     anfs_debug "$spec: a project's machine, ${M_ID:-an orphan} ($(file_of "$spec"))"
     return 0
   fi
-  mach_exists "$spec" || anfs_die_next "pmm list" "machine '$spec' not found$(anfs_inactive_hint "$spec")"
+  mach_exists "$spec" || anfs_die_next "pmm list" "machine '$spec' not found$(anfs_explicit_hint "$spec")"
   [[ "$(state_get "$spec" '.settings | tag')" != '!!map' ]] || M_ID="$PMM_RUN_SOURCE/$spec"
 }
 

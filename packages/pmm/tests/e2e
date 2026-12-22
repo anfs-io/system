@@ -24,8 +24,8 @@ export ANFS_LIB="$(cd "$here/../../../distro/lib/anfs" && pwd)"
 # this repo is the source `core`, a local path: never pulled
 repo="$(cd "$here/../../.." && pwd)"
 ln -s "$repo" "$HOME/.local/share/anfs/sources/core"
-printf '%s  core\n' "$repo" > "$HOME/.config/anfs/user.list"
-export ANFS_LOG=off
+printf 'sources:\n  core: {url: "%s"}\n' "$repo" > "$HOME/.config/anfs/sources.yml"
+export ANFS_LOG=off ANFS_SOURCES_DEFAULT=
 export PMM_LIB_DIR="$here/../home/.local/lib/pmm"
 export PMM_CONFIG_HOME="$root/pmm/config" PMM_DATA_HOME="$root/pmm/data" PMM_STATE_HOME="$root/pmm/state"
 export PMM_CACHE_HOME="$root/pmm/cache"

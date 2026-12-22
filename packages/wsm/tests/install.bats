@@ -35,12 +35,11 @@ setup() {
   [ "$(cat "$HOME/spaces/acme/a/b/c/c.md")" = a/b/c/c.md ]
 }
 
-@test "an inactive source's space: its full id installs it, a bare path does not reach it" {
+@test "an explicit source's space: its full id installs it, a bare path does not reach it" {
   mksource org >/dev/null
-  # the sources as YAML, org inactive (anfs-xe2c)
-  rm "$HOME/.config/anfs/user.list"
-  printf 'sources:\n  acme: {url: %s}\n  org: {url: %s, active: false}\n' \
-    "$BATS_TEST_TMPDIR/srcs/acme" "$BATS_TEST_TMPDIR/srcs/org" > "$HOME/.config/anfs/user.yml"
+  # the sources, org explicit (anfs-xe2c)
+  printf 'sources:\n  acme: {url: %s}\n  org: {url: %s, resolve: explicit}\n' \
+    "$BATS_TEST_TMPDIR/srcs/acme" "$BATS_TEST_TMPDIR/srcs/org" > "$HOME/.config/anfs/sources.yml"
   space_def org solana <<<'repositories: []'
   run wsm install solana
   [ "$status" -ne 0 ]

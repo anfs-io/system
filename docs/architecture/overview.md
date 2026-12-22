@@ -45,9 +45,11 @@ flowchart TB
 ## Sources
 
 A **source** is a git repo (or a local directory) that anfs clones under
-`~/.local/share/anfs/sources/<alias>/`. Sources are listed in priority order: your own list
-(`~/.config/anfs/user.yml`) first, then the shipped defaults (`system.yml`). `anfs src list` shows
-them and what each one provides.
+`~/.local/share/anfs/sources/<alias>/`. Three layers of lists are merged into one priority order:
+the tool's own (core and stack, inside the installed anfs), each organisation's declaration
+(`~/.config/anfs/sources/<org>.yml`, linked from its `.anfs`), and this machine's
+`~/.config/anfs/sources.yml` (written by `anfs src`; it overrides the others and holds the
+priorities, plain numbers, 1 first). `anfs src list` shows them and what each one provides.
 
 | Source | Repo | Holds |
 | --- | --- | --- |

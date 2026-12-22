@@ -125,11 +125,11 @@ cmd_show() {
   local name dir winner other containers="" reachable=true
   name=$(svc_name "$id")
   dir=$(svc_dir "$id")
-  # inactive: no bare name reaches its resource, only an inactive source has the name (canon's
-  # svc_inactive finds it once the host has it)
-  local inactive=false
+  # explicit: no bare name reaches its resource, only an explicit source has the name (canon's
+  # svc_explicit finds it once the host has it)
+  local explicit=false
   winner=$(canon "$name") || winner=""
-  if ! project_canon "$name" >/dev/null && ! anfs_id "$name" >/dev/null; then inactive=true; fi
+  if ! project_canon "$name" >/dev/null && ! anfs_id "$name" >/dev/null; then explicit=true; fi
   containers=$(pcm_containers) || reachable=false
 
   local -a deps=() users=() others=()
@@ -151,7 +151,7 @@ cmd_show() {
     [[ "$(svc_name "$pid")" == "$name" && "$pid" != "$id" && -z "$from" ]] && from="$pid"
   done <<< "$containers"
   word="$mine"
-  if $inactive; then word="${word:+$word, }inactive"
+  if $explicit; then word="${word:+$word, }explicit"
   elif [[ "$winner" != "$id" ]]; then word="${word:+$word, }shadowed"
   fi
 

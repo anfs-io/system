@@ -31,8 +31,7 @@ setup() {
   printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/bin/pcm" && chmod +x "$HOME/.local/bin/pcm"
   ln -s "$REPO/packages/nats/home/.config/nats/nats.env" "$HOME/.config/nats/nats.env"
   ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
-  : > "$HOME/.config/anfs/system.list"
-  printf '# Your anfs sources\n' > "$HOME/.config/anfs/user.list"
+  printf '# Your anfs sources\n' > "$HOME/.config/anfs/sources.yml"
   # curl -fsS -m 2 http://127.0.0.1:<port>/<path>: $STUB/http/<path before ?>, else exit 7
   cat > "$T/bin/curl" <<'STUB'
 #!/usr/bin/env bash

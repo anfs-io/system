@@ -184,10 +184,10 @@ to ask the owner to run.
 ## A New Machine From Your Own Repo
 
 Once you have a customization repo (see [`anfs onboard`](packages/ppm/README.md#your-own-repo)),
-pass its URL to the installer. It is registered as the highest priority source, under its name
-(the alias its own `user.yml` gives it, else the repo's name: `my-ppm` below; `--as <alias>` names
-it yourself; never `user`, which is the layer, not an alias), and its `anfs` package is installed,
-which brings your source list and settings with it. A machine set up before 2026-12-16 has the
+pass its URL to the installer. It is registered as the highest priority source (priority 1 in
+`~/.config/anfs/sources.yml`), under its name (the alias its own `sources.yml` gives it, else the
+repo's name: `my-ppm` below; `--as <alias>` names it yourself; never `user`), and its `anfs`
+package, when it has one, is installed, which brings your settings with it. A machine set up before 2026-12-16 has the
 repo as a source named `user`: rerunning the installer with `--repo` (or `anfs src update`)
 renames it to its name, records and links with it, by itself:
 

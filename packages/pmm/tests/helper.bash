@@ -115,7 +115,7 @@ network() {
 add_source() {
   mkdir -p "$T/srcs/$1/machines" "$T/srcs/$1/images"
   ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
-  printf '%s  %s\n' "$T/srcs/$1" "$1" >> "$HOME/.config/anfs/user.list"
+  { [[ -s "$HOME/.config/anfs/sources.yml" ]] || echo sources: > "$HOME/.config/anfs/sources.yml"; printf '  %s: {url: "%s"}\n' "$1" "$T/srcs/$1" >> "$HOME/.config/anfs/sources.yml"; }
 }
 
 # machine <dir> <yaml>: write machines/<name>/machine.yml under a source dir (or $PMM_MACHINES_HOME)
@@ -146,7 +146,7 @@ deb_yml() {
 # This repo as the source `core`: the shipped images, and the catalog their ISOs are in
 core_source() {
   ln -sfn "$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)" "$HOME/.local/share/anfs/sources/core"
-  printf '%s  core\n' "$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)" >> "$HOME/.config/anfs/user.list"
+  { [[ -s "$HOME/.config/anfs/sources.yml" ]] || echo sources: > "$HOME/.config/anfs/sources.yml"; printf '  %s: {url: "%s"}\n' core "$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)" >> "$HOME/.config/anfs/sources.yml"; }
 }
 
 # An image <name> (a local resource) with a build <key> for arm64, as `pmm image build` leaves

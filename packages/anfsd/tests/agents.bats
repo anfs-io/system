@@ -22,8 +22,7 @@ setup() {
   ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-agents" "$HOME/.local/bin/anfs-agents"
   ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
-  : > "$HOME/.config/anfs/system.list"
-  printf '# Your anfs sources\n' > "$HOME/.config/anfs/user.list"
+  printf '# Your anfs sources\n' > "$HOME/.config/anfs/sources.yml"
   # the anfsd anfs bus would run (ANFSD_BIN): rules from $STUB/rules.json, match says its args,
   # render marks each line
   cat > "$T/anfsd" <<'STUB'

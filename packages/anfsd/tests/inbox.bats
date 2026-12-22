@@ -23,8 +23,7 @@ setup() {
   ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-inbox" "$HOME/.local/bin/anfs-inbox"
   ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
-  : > "$HOME/.config/anfs/system.list"
-  printf '# Your anfs sources\n' > "$HOME/.config/anfs/user.list"
+  printf '# Your anfs sources\n' > "$HOME/.config/anfs/sources.yml"
   # anfsd inbox: its argv, one per line, then exit $STUB/rc (0)
   cat > "$T/anfsd" <<'SH'
 #!/bin/sh

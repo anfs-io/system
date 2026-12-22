@@ -17,24 +17,24 @@ svc_src()       { echo "${1%%/*}"; }
 svc_dir()       { if is_project "$1"; then echo "$PCM_PROJECT_DIR"; else anfs_dir "$1"; fi; }
 # Resolve a service spec (name or source/name) to its id: in a project, the project's first
 # (project_canon); else the highest-priority origin that defines it; else, for a service this
-# host already has (svc_exists), its resource in an inactive source (svc_inactive). [min]
+# host already has (svc_exists), its resource in an explicit source (svc_explicit). [min]
 # searches the catalog from that priority index down (dep_canon), active sources only.
 canon() {
   [[ $# -ne 1 ]] || ! project_canon "$1" || return 0
   anfs_id "$@" && return 0
-  [[ $# -eq 1 ]] && svc_inactive "$1"
+  [[ $# -eq 1 ]] && svc_explicit "$1"
 }
 
-# The resource in an inactive source of a service named <name> that this host has: a bare name
-# passes over an inactive source (resolve.sh), so a new service is never started from one, but
-# one made before its source went inactive is still found by its name, to list, show, stop or
+# The resource in an explicit source of a service named <name> that this host has: a bare name
+# passes over an explicit source (resolve.sh), so a new service is never started from one, but
+# one made before its source went explicit is still found by its name, to list, show, stop or
 # remove. The first such source in priority order; 1 for none.
-svc_inactive() {
+svc_explicit() {
   local id
   while IFS= read -r id; do
     [[ -n "$id" ]] || continue
     svc_exists "$id" && { echo "$id"; return 0; }
-  done < <(anfs_inactive_ids "$1")
+  done < <(anfs_explicit_ids "$1")
   return 1
 }
 
@@ -80,7 +80,7 @@ is_service() {
 # The id a service spec names, or exit 1 saying it is not there, as pmm's mach_find does
 # Usage: id=$(svc_find <spec>) || return 1
 svc_find() {
-  canon "${1:-}" || anfs_fail_next 1 "pcm list" "service '${1:-}' not found$(anfs_inactive_hint "${1:-}")"
+  canon "${1:-}" || anfs_fail_next 1 "pcm list" "service '${1:-}' not found$(anfs_explicit_hint "${1:-}")"
 }
 
 # Where a resource is from, as pmm's FROM says it: local, or source/<alias>
@@ -105,7 +105,7 @@ svc_volumes() {
 # container.yml's (- without one); FROM is local or source/<alias>, as in pmm list; --json also
 # has its description, upstream, license, url, memory. STATUS: running or stopped when that
 # resource's containers exist (from the io.pcm.id label), shadowed when a higher-priority
-# source defines the name, inactive when its source is inactive and no active one defines the
+# source defines the name, explicit when its source is resolve: explicit and no other one defines the
 # name (a bare name does not reach it: pcm up <source>/<name>). A service the host has (its data,
 # its containers) that no source defines is listed too, by its id or its name, undefined. Blank
 # STATUS if podman is unreachable; list never fails on it, nor on any one row.
@@ -157,7 +157,7 @@ cmd_list() {
       *" $id=stopped "*) status=stopped ;;
     esac
     word=""
-    if [[ -z "$winner" ]]; then word=inactive
+    if [[ -z "$winner" ]]; then word=explicit
     elif [[ "$winner" != "$id" ]]; then word=shadowed
     fi
     [[ -z "$word" ]] || status="${status:+$status, }$word"

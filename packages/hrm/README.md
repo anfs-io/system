@@ -20,9 +20,9 @@ The `hrm` skill (core's `skills/hrm`) tells agents how to write records and seat
 ## People: `people/<handle>/person.yml`
 
 A person's record is a resource of the type `people/`, in any source, found as every
-resource is (core's "Sources and the catalog"): a bare handle is the highest-priority active
-source's record, the same handle in a lower source is `shadowed` (`hrm show source/handle` reads
-it), an inactive source's is `inactive`.
+resource is (core's "Sources and the catalog"): a bare handle is the highest-priority record of the
+sources a bare name reaches (`resolve: auto`), the same handle in a lower source is `shadowed` (`hrm show source/handle` reads
+it), an explicit source's (`resolve: explicit`) is `explicit`.
 
 ```yaml
 # people/jdoe/person.yml (made up: core's docs and fixtures never name a real person)

@@ -83,15 +83,17 @@ The source events go to the host scope, and the subject is the source's alias:
 | Event | When | Data |
 | --- | --- | --- |
 | `source.updated` | `anfs src update` moved a source's HEAD | `from` (the commit before, empty for a new clone), `to` |
-| `source.added` | a source is in your sources and was not | `url`, `active` (`true` or `false`), `ref` (empty: none), `priority` (its place, 1 is first) |
-| `source.removed` | a source was in your sources and is not | `url`, `active`, `ref`: what it had |
-| `source.changed` | a source's settings are not what they were | `changed` (the keys, comma-separated: `url`, `active`, `ref`, `priority`), then each changed key as its new value and `<key>_was` as its old one |
+| `source.added` | a source is in the merged sources and was not | `url`, `resolve` (`auto` or `explicit`), `ref` (empty: none), `priority` (the machine's number; empty: none), `rank` (its place, 1 is first), `layer` (`default`, `org`, `machine`), `ui` (its `ui:` map as JSON; empty: none) |
+| `source.removed` | a source was in the merged sources and is not | `url`, `resolve`, `ref`, `priority`, `layer`, `ui`: what it had |
+| `source.changed` | a source's settings are not what they were | `changed` (the keys, comma-separated: `url`, `resolve`, `ref`, `priority`, `rank`, `layer`, `ui`), then each changed key as its new value and `<key>_was` as its old one |
 
-Sources are compared as they are merged: your list and the shipped one, as `anfs src list` shows
-them. anfs keeps the last view it saw (`~/.local/state/anfs/sources.view`) and compares at the next
+Sources are compared as they are merged: the tool's own list, the organisations' declarations
+and this machine's `sources.yml`, as `anfs src list` shows them (a declaration pulled with its
+`.anfs`, or a new release's own list, is told as any edit is; a source given another label is a
+removal and an addition). anfs keeps the last view it saw (`~/.local/state/anfs/sources.view`) and compares at the next
 `anfs src list`, `anfs src update` or `anfs src` command that edits, so a list you edited by hand
 is told too, one event for each source that differs. The first time, it only notes the view and
-publishes nothing. A source added ahead of the others does not change their `priority`: it is
+publishes nothing. A source added ahead of the others does not change their `rank`: it is
 their order among themselves that counts.
 
 `anfs events ls` reads them (`-f` follows). With the bus installed (the `chorus` stack), anfsd

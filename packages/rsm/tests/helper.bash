@@ -36,8 +36,7 @@ rsm_setup() {
   RSM="$HOME/.local/bin/rsm"
   # the sources: this checkout as core, and the test's own (mine), first
   mkdir -p "$HOME/mine/reports"
-  printf 'sources:\n  mine: {url: %s}\n  core: {url: %s}\n' "$HOME/mine" "$CORE" > "$HOME/.config/anfs/user.yml"
-  printf 'sources: {}\n' > "$HOME/.config/anfs/system.yml"
+  printf 'sources:\n  mine: {url: %s}\n  core: {url: %s}\n' "$HOME/mine" "$CORE" > "$HOME/.config/anfs/sources.yml"
   ln -sfn "$HOME/mine" "$HOME/.local/share/anfs/sources/mine"
   ln -sfn "$CORE" "$HOME/.local/share/anfs/sources/core"
 }

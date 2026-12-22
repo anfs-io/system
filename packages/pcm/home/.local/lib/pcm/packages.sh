@@ -45,8 +45,8 @@ pkg_dep_error() {
   name="${spec##*/}"
   for i in "${!GITSRC_NAMES[@]}"; do
     [[ "$spec" != */* || "${GITSRC_NAMES[$i]}" == "${spec%%/*}" ]] || continue
-    # a bare name reaches no inactive source but the service's own (sources.sh, active: false)
-    [[ "$spec" == */* || "${GITSRC_ACTIVE[$i]:-true}" == true || "${GITSRC_NAMES[$i]}" == "$src" ]] || continue
+    # a bare name reaches no explicit source but the service's own (sources.sh, resolve: explicit)
+    [[ "$spec" == */* || "${GITSRC_RESOLVE[$i]:-auto}" == auto || "${GITSRC_NAMES[$i]}" == "$src" ]] || continue
     gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
     dir="$REPLY/packages/$name"
     [[ -f "$dir/package.yml" ]] || continue
