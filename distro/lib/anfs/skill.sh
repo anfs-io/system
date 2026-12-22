@@ -114,15 +114,46 @@ anfs_skill_package_agents() {
   yq -r '[.meta.agent] | flatten | .[] | select(. != null)' "$meta" 2>/dev/null || true
 }
 
+# The package.yml of every installed ppm package, one per line in the trackers' order (those that
+# are gone left out): the sources are read once, in one subshell, not once per package
+_anfs_skill_installed_metas() {
+  local dir="${PPM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/ppm}/installed" f
+  # anfs_dir's lookup for each, unforked: anfs_find's lines then a blank one per package, its
+  # first line (the highest-priority source that has it) the one taken
+  while IFS= read -r f; do
+    [[ -f "$f" ]] && printf '%s\n' "$f"
+  done < <(
+    ANFS_RESOLVE_MARKER="" ANFS_NAME_NEST=false
+    anfs_sources packages 2>/dev/null || exit 0
+    for tracker in "$dir"/*/*.yml; do
+      [[ -f "$tracker" ]] || continue
+      repo="${tracker%/*}" repo="${repo##*/}" pkg="${tracker##*/}" pkg="${pkg%.yml}"
+      anfs_find "$ANFS_SRC_KIND" "$repo/$pkg" 0 -2 2>/dev/null
+      echo
+    done | awk -F '\t' '!NF { first = 1; next } first == 0 { next } { first = 0; if ($3 != "") print $3 "/package.yml" }' first=1
+  )
+}
+
+# yq <expr> over <files> in one run; when one of them does not parse (the whole run fails), each
+# file on its own, so a broken one gives nothing, as before, and the rest still count
+# Usage: _anfs_skill_yq_each <expr> <file>...
+_anfs_skill_yq_each() {
+  local expr="$1" f out
+  shift
+  (( $# )) || return 0
+  if out=$(yq -r "$expr" "$@" 2>/dev/null); then
+    [[ -z "$out" ]] || printf '%s\n' "$out"
+    return 0
+  fi
+  for f in "$@"; do yq -r "$expr" "$f" 2>/dev/null || true; done
+}
+
 # The agent ids of every installed ppm package that declares meta.agent, csv. The package is read
 # from the tracker's path, so a package a higher-priority source overrides is the installed one.
 anfs_skill_agents() {
-  local dir="${PPM_STATE_HOME:-$XDG_STATE_HOME/ppm}/installed" tracker repo pkg
-  for tracker in "$dir"/*/*.yml; do
-    [[ -f "$tracker" ]] || continue
-    repo="${tracker%/*}" repo="${repo##*/}" pkg="${tracker##*/}" pkg="${pkg%.yml}"
-    anfs_skill_package_agents "$repo/$pkg"
-  done | sort -u | paste -sd, -
+  local -a metas=()
+  mapfile -t metas < <(_anfs_skill_installed_metas)
+  _anfs_skill_yq_each '[.meta.agent] | flatten | .[] | select(. != null)' "${metas[@]}" | sort -u | paste -sd, -
 }
 
 # `skills list --json` names agents by display name, the command line by id. An unknown id is 1,
@@ -361,25 +392,25 @@ _anfs_skill_package_folders() {
 }
 
 anfs_skill_folders() {
-  local dir="${PPM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/ppm}/installed" tracker repo pkg
+  local -a metas=()
   gitsrc_collect
-  for tracker in "$dir"/*/*.yml; do
-    [[ -f "$tracker" ]] || continue
-    repo="${tracker%/*}" repo="${repo##*/}" pkg="${tracker##*/}" pkg="${pkg%.yml}"
-    _anfs_skill_package_folders "$repo/$pkg" "$1"
-  done | awk 'NF && !seen[$0]++'
+  mapfile -t metas < <(_anfs_skill_installed_metas)
+  ANFS_SKILL_SCOPE="$1" _anfs_skill_yq_each '[.meta.skills[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)' "${metas[@]}" \
+    | awk 'NF && !seen[$0]++'
 }
 
 anfs_skill_agent_folders() {
   local f i
+  local -a files=()
   gitsrc_collect
   for i in "${!GITSRC_NAMES[@]}"; do
     gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
     for f in "$REPLY"/packages/*/package.yml; do
-      [[ -f "$f" ]] || continue
-      ANFS_SKILL_ID="$1" ANFS_SKILL_SCOPE="$2" yq -r 'select([.meta.agent] | flatten | any_c(. == strenv(ANFS_SKILL_ID))) | [.meta.skills[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)' "$f" 2>/dev/null || true
+      [[ -f "$f" ]] && files+=("$f")
     done
-  done | awk 'NF && !seen[$0]++'
+  done
+  ANFS_SKILL_ID="$1" ANFS_SKILL_SCOPE="$2" _anfs_skill_yq_each 'select([.meta.agent] | flatten | any_c(. == strenv(ANFS_SKILL_ID))) | [.meta.skills[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)' "${files[@]}" \
+    | awk 'NF && !seen[$0]++'
 }
 
 # A folder as a path: user scope ~ expanded and a relative one from HOME; project scope below <base>
