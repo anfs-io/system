@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # spaces: directories of your sources, linked into place with their repositories
       #
-      # The tool wsm (anfs/wsm). wsm: 13 methods, the groups repo, role, skill, events, lease, config.
+      # The tool wsm (anfs/wsm). wsm: 13 methods, the groups repo, role, skill, event, lease, config.
       class Wsm < ::Anfs::SDK::Tool
         # The wsm repo commands
         def repo
@@ -25,9 +25,9 @@ module Anfs
           @skill ||= Skill.new(@client)
         end
 
-        # The wsm events commands
-        def events
-          @events ||= Events.new(@client)
+        # The wsm event commands
+        def event
+          @event ||= Event.new(@client)
         end
 
         # The wsm lease commands
@@ -465,7 +465,7 @@ module Anfs
         # (~/.local/share/wsm/space.schema.yml): a row per finding, naming the field,
         # with the schema's description; ok when there is none. Errors are what wsm
         # refuses or the schema does not allow; warnings, what is kept and read as none
-        # or not read at all. anfsd's keys are anfsd's (anfs agents rules). Exit 1 on
+        # or not read at all. anfsd's keys are anfsd's (anfs agent rules). Exit 1 on
         # an error
         #
         # Method wsm.validate (wsm validate). Grant: read. Package: anfs/wsm.
@@ -1133,9 +1133,9 @@ module Anfs
           end
         end
 
-        # wsm events: 1 method
-        class Events < ::Anfs::SDK::Tool
-          # The result of wsm.events.list: a row with the fields actor (String, nil), by (String, nil), domain
+        # wsm event: 1 method
+        class Event < ::Anfs::SDK::Tool
+          # The result of wsm.event.list: a row with the fields actor (String, nil), by (String, nil), domain
           # (String, nil), event (String, nil), host (String, nil), severity (String, nil), source (String,
           # nil), space (String, nil), subject (String, nil), type (Array<String>).
           ListResult = ::Anfs::SDK::Result.define(
@@ -1157,7 +1157,7 @@ module Anfs
           # is that space, x/ the subtree, oldest first: EVENT (time, type), SUBJECT,
           # SPACE, BY, and HOST (where it was written) when the events shown come
           # from more than one host (a bus joining hosts). -f keeps printing new ones; -f --once ends at the
-          # first match (how an agent waits: wsm events ls -f --once
+          # first match (how an agent waits: wsm event ls -f --once
           # --type report.closed --subject <report id>). The list flags filter
           # them: --type (short, report.*, or full, io.anfs.report.*), --domain
           # (the type without its verb: package, report), --severity (debug,
@@ -1166,7 +1166,7 @@ module Anfs
           # the lines as stored. An event with no severity has its verb's:
           # failed, refused and denied are error, the rest info
           #
-          # Method wsm.events.list (wsm events list; aliases: ls). Grant: read. Package: anfs/wsm.
+          # Method wsm.event.list (wsm event list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param since [String, Numeric] Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)
@@ -1240,7 +1240,7 @@ module Anfs
               "columns" => columns,
               "spec" => spec
             }
-            call("wsm.events.list", params, &)
+            call("wsm.event.list", params, &)
           end
         end
 
