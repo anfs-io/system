@@ -8,11 +8,11 @@
 #      anfs follows its own tag (the source's ref: v<version>, `anfs src set-ref`), so the
 #      packages and the formula are in step; a pre-release (X.Y.Z-dev.N) or --dev follows the
 #      default branch (main)
-#   3. core's base packages: core/ppm and core/anfs (the settings, system.yml, the shell helpers),
+#   3. core's base packages: core/ppm and core/anfs (the settings, the shell helpers),
 #      under the package root: on a new machine anfs's own, ~/.local/share/anfs/extensions
 #      (ANFS_PACKAGE_ROOT, written into anfs.local.env), so no package is linked into the rest of
 #      the home; a machine whose packages are in the home already (the old layout) keeps it
-#   4. --repo: your customization repo, highest priority, and its anfs package (its user.yml)
+#   4. --repo: your customization repo, priority 1 in the machine's sources.yml, and its anfs package
 #   5. the other sources (`anfs src update`; with --sources, DIR's linked first)
 #   6. the toolkit: `anfs install system` (the stack core/system), then any packages named
 #   7. --dev: a developer's machine runs core's checkout: ~/.local/bin/{anfs,ppm} link to
@@ -21,7 +21,7 @@
 #
 # Writes nothing into your shell's config. Functions only, like everything in lib/anfs/.
 
-# core's repo: anfs's own, cloned before any source list exists (its system.yml is in it)
+# core's repo: anfs's own, cloned before any source is (the tool's own list names it core)
 : "${ANFS_SETUP_CORE_URL:=https://github.com/anfs-io/system.git}"
 
 # GitHub's published SSH host key fingerprints (docs.github.com, "GitHub's SSH key fingerprints";
@@ -75,7 +75,7 @@ _setup_link_source() {
   anfs_item "$alias" linked "$from"
 }
 
-# Every source the lists name (inactive ones too: they are cloned like the rest) that DIR has
+# Every source the lists name (explicit ones too: they are cloned like the rest) that DIR has
 _setup_link_sources() {
   local alias
   [[ -n "${ANFS_SETUP_SOURCES:-}" ]] || return 0
@@ -146,26 +146,16 @@ _setup_base() {
     anfs_die "installing core's base packages failed (ppm install core/ppm core/anfs)"
 }
 
-# 4. --repo <url> [--as <alias>]: your repo, highest priority, and its anfs package (user.yml)
+# 4. --repo <url> [--as <alias>]: your repo, priority 1, and its anfs package, when it has one
 _setup_repo() {
   local url="$1" as="${2:-}" alias pkg_dir
   alias=$("$ANFS_DISTRO_BIN/anfs" src __own "$url" ${as:+"$as"} </dev/null) || anfs_die "could not add $url as your repo"
   pkg_dir="$ANFS_SOURCES_HOME/$alias/packages/anfs"
-  if [[ ! -d "$pkg_dir" ]]; then
-    if [[ -L "$ANFS_USER_LIST" ]]; then
-      anfs_warn "$url has no anfs package; ~/.config/anfs/user.yml stays a link (to $(readlink "$ANFS_USER_LIST"))"
-    else
-      anfs_warn "$url has no anfs package; ~/.config/anfs/user.yml stays a plain file"
-    fi
-    return 0
-  fi
+  [[ -d "$pkg_dir" ]] || return 0
   # your own layer is your home's, whatever the package root (a later step's personal package
-  # manager installs the rest of it): its user.yml is where anfs reads it
+  # manager installs the rest of it): its anfs.env is where anfs reads it
   ANFS_PACKAGE_ROOT="$HOME" "$ANFS_DISTRO_BIN/ppm" install -y -f -s "$alias/anfs" </dev/null ||
     anfs_die "installing $alias/anfs failed"
-  if [[ -e "$pkg_dir/home/.config/anfs/user.yml" && ! -L "$ANFS_USER_LIST" ]]; then
-    anfs_warn "$ANFS_USER_LIST is not a link into your repo; edits there won't be saved in it"
-  fi
 }
 
 # 6. the toolkit (the stack core/system), then the packages named. 77 (a step needs sudo nobody

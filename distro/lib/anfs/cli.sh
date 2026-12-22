@@ -348,10 +348,10 @@ _cli_table_declare() {
   for tok in $2; do
     [[ "$tok" == *:* ]] || _cli_decl_err "$name" "--table: '$tok' is not HEADER:key (or :key)"
     head="${tok%%:*}" key="${tok#*:}"
-    [[ "$key" =~ ^[a-z][a-z0-9_]*(\[\]|#|\?)?$ ]] ||
-      _cli_decl_err "$name" "--table: '$key' is no key (a-z, 0-9, _; [] a list, # a number, ? a boolean)"
-    # a typed scalar (# or ?) is its name everywhere but in --json (CLI_TABLE_TYPES, table.sh)
-    case "$key" in *'#'|*'?') types+="${types:+ }$key" key="${key%?}" ;; esac
+    [[ "$key" =~ ^[a-z][a-z0-9_]*(\[\]|#|\?|\{\})?$ ]] ||
+      _cli_decl_err "$name" "--table: '$key' is no key (a-z, 0-9, _; [] a list, # a number, ? a boolean, {} a JSON object)"
+    # a typed scalar (# or ?) or object ({}) is its name everywhere but in --json (CLI_TABLE_TYPES, table.sh)
+    case "$key" in *'#'|*'?') types+="${types:+ }$key" key="${key%?}" ;; *'{}') types+="${types:+ }$key" key="${key%\{\}}" ;; esac
     [[ " $CLI_LIST_RESERVED " != *" ${key%\[\]} "* ]] ||
       _cli_decl_err "$name" "--table: '${key%\[\]}' is reserved (${CLI_LIST_RESERVED// /, })"
     [[ -z "${seen[${key%\[\]}]:-}" ]] || _cli_decl_err "$name" "--table: '${key%\[\]}' twice"

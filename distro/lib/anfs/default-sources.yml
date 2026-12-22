@@ -1,0 +1,9 @@
+# The tool's own source list: anfs-io's public repos, the lowest layer of the sources
+# (lib/anfs/sources.sh). Read-only, read from the installed tool itself: a new release changes it
+# without touching anyone's file. A machine overrides it in ~/.config/anfs/sources.yml (anfs src:
+# set-ref, set-priority, set-resolve, set-url), never here.
+#
+# core is last: everything else may layer over it, and depend on what it ships (podman, node...).
+sources:
+  stack: {url: https://github.com/anfs-io/stack}
+  core: {url: https://github.com/anfs-io/system}

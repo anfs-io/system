@@ -1012,7 +1012,7 @@ _pkg_blocked() {
 # lower (this layer replaces it: a higher layer replaces a file whole), higher (this layer leaves
 # it) or installed (left too). The order is the sources listed in this run (find_package_dirs);
 # when they do not place that layer (its source not listed now: a list being converted, an
-# inactive source; or install.sh's bootstrap, which reads no lists), what is installed decides:
+# explicit source; or install.sh's bootstrap, which reads no lists), what is installed decides:
 # a layer whose tracker holds <rel> owns its link, and is never replaced, -f or not (anfs-d7ro).
 # An installed layer (it has a tracker) whose live link this is owns it too, though its tracker
 # lost the path: a lower layer never drops a link a higher installed layer provides, and the path

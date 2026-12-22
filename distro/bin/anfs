@@ -117,18 +117,21 @@ if [[ -f "$ANFS_LIB_DIR/notify.sh" ]]; then source "$ANFS_LIB_DIR/notify.sh"; fi
 cli_group src "The sources every tool reads"
 cli_cmd "src list" "The sources in priority order, and where each stands
 
-The sources in priority order, yours first: each one's state, branch,
-commits ahead of and behind its upstream, and when it last fetched (as
-of that fetch: --fetch makes it current, pulling nothing). The URL,
-the list, what it provides and its path are --json's (or --columns);
-anfs src show has everything about one" --alias ls \
+The sources in priority order, the three layers merged (the tool's own
+list, the organisations' declarations, this machine's sources.yml):
+each one's state, branch, commits ahead of and behind its upstream,
+when it last fetched (as of that fetch: --fetch makes it current,
+pulling nothing), how a bare name reaches it (RESOLVE) and its
+priority. The URL, its layer and organisation, its ui: map, what it
+provides and its path are --json's (or --columns); anfs src show has
+everything about one" --alias ls \
   --opt "--fetch: Fetch each source first (git fetch: nothing is pulled)" \
   --example "anfs src ls --fetch     # ahead and behind, as the remotes are now" \
   --example "anfs src ls --columns=source,status,provides" \
   --table "$GITSRC_LIST_TABLE" --read
 cli_cmd "src show" "Everything about one source: where it stands, what it holds
 
-One source: its list, URL and path (and whether it is a link to a
+One source: its layer, URL and path (and whether it is a link to a
 checkout elsewhere), branch and upstream, commits ahead and behind,
 when it last fetched, uncommitted changes, the last commit, what it
 provides and how many of each. --fetch fetches it first (nothing is
@@ -136,47 +139,86 @@ pulled)" --arg "source" \
   --opt "--fetch: Fetch the source first (git fetch: nothing is pulled)" \
   --example "anfs src show core --fetch" \
   --detail "$(gitsrc_show_detail)" --read
-cli_cmd "src add" "Add a source to your list (a directory is linked at once)
+cli_cmd "src add" "Add a source to this machine's list (a directory is linked at once)
 
 A git URL is cloned by the next src update; a directory is linked into
 the sources at once (and listed whole, never pulled). A single word (no
 scheme, host, : or /) that is no directory here is a GitHub owner: its
 organisation's anfs record, https://github.com/<owner>/.anfs, aliased
-<owner> unless [alias] says otherwise. An inactive source
-is cloned and updated too, but a bare name never reaches what it defines
-(nor installs its package layers): only its full name, <alias>/<name>." \
-  --opt "--top: Before your other sources (highest priority)" \
-  --opt "--inactive: Listed with active: false (reached only by full name)" \
+<owner> unless [alias] says otherwise; once cloned, its declaration
+(sources.yml at its top) is linked as ~/.config/anfs/sources/<owner>.yml
+and the repos it names are sources too. An explicit source is cloned
+and updated too, but a bare name never reaches what it defines (nor
+installs its package layers): only its full name, <alias>/<name>." \
+  --opt "--top: Before the other sources of this machine's list (among those of no priority)" \
+  --opt "--explicit: Listed with resolve: explicit (reached only by full name)" \
   --opt "--ref REF: Follow a tag or a branch (ref: REF; src update checks it out)" \
+  --opt "--priority N: Its priority, a plain number (1 wins over 2)" \
   --example "anfs src add acme" \
-  --example "anfs src add --inactive git@github.com:lgat-io/anfs lgat" \
+  --example "anfs src add --explicit git@github.com:lgat-io/anfs lgat" \
   --example "anfs src add --ref v0.50.0 https://github.com/anfs-io/system core" \
   --arg "url: A git URL, a directory, or a GitHub owner (its <owner>/.anfs)" \
   --arg "[alias]: The source's name (default: the owner, or the repo's name)"
-cli_cmd "src remove" "Take a source off your list" --alias rm \
+cli_cmd "src remove" "Take a source (or an override) off this machine's list" --alias rm \
   --opt "-y --yes: Do not ask before taking it off" --arg "source"
-cli_cmd "src set-url" "Give a source of your list another URL; its place stays
+cli_cmd "src set-url" "Give a source another URL; its place stays
 
-Your list's entry for the source takes the URL, in one write: its
-place (priority) and active: stay. A clone's origin follows a git URL;
-a source that is a link to a checkout elsewhere keeps its origin; a
-directory is linked, as src add links one. An old-format user.list is
-refused (convert it first); a source only system.yml lists is not
-edited (src add lists it in yours)." \
+This machine's list takes the URL for the source, in one write (its
+entry, or one over the tool's or an organisation's source): its place,
+priority and resolve: stay. A clone's origin follows a git URL; a
+source that is a link to a checkout elsewhere keeps its origin; a
+directory is linked, as src add links one." \
   --example "anfs src set-url rjayroach git@github.com:rjayroach/anfs.git" --arg "source" --arg "url"
 cli_cmd "src set-ref" "Make a source follow a tag or a branch (--unset: its default branch)
 
 The ref a source follows: a tag (src update fetches the tags, pruning
 those its remote deleted, and checks it out detached at it) or a branch
 (checked out, tracking origin's, and pulled as any branch is). Written
-in your list, in one write; checked out by the next src update. A
-source only system.yml lists gets a ref-only entry in yours
-(<alias>: {ref: REF}), keeping its place. --unset takes the ref off:
+in this machine's list, in one write; checked out by the next src
+update. A source of a lower layer (the tool's, an organisation's) gets
+a ref-only entry there (<alias>: {ref: REF}), keeping its place.
+--unset takes the ref off:
 the next src update puts the source back on its default branch.
 src list's BRANCH shows the tag a source is at, src show its ref." \
   --opt "--unset: Follow no ref: the source's default branch, as before" \
   --example "anfs src set-ref core v0.50.0" --example "anfs src set-ref --unset core" \
   --arg "source" --arg "[ref]"
+cli_cmd "src set-priority" "Give a source a priority (--unset: none)
+
+A plain number, lower wins (1 over 2): the sources with one come
+first, lowest number first; the rest after them, by layer (this
+machine's list, the organisations', the tool's) and listed order.
+Written in this machine's list only (an override entry for a source of
+a lower layer)." \
+  --opt "--unset: No priority: after every numbered source" \
+  --example "anfs src set-priority core 10" --example "anfs src set-priority --unset core" \
+  --arg "source" --arg "[n]"
+cli_cmd "src set-resolve" "Whether a bare name may resolve to a source
+
+auto (the default): a bare name, and a dependency, may resolve to the
+source; explicit: only its full name (<alias>/<name>) reaches what it
+defines, and none of its package layers is installed by a bare name.
+Written in this machine's list (an override entry for a source of a
+lower layer)." \
+  --example "anfs src set-resolve lgat explicit" --arg "source" --arg "mode: auto or explicit"
+cli_cmd "src set-ui" "Give a source a ui: map (--unset: none)
+
+The source's ui: map (YAML or JSON), carried as it is: src list
+--json's ui, for the ui to read. Written in this machine's list (an
+override entry for a source of a lower layer)." \
+  --opt "--unset: Take the ui: map off" \
+  --example "anfs src set-ui anfs-dev '{home: true}'" --arg "source" --arg "[map]"
+cli_cmd "src migrate" "Turn the old user.yml and system.yml into this machine's sources.yml
+
+Once, on a machine set up before the layered sources.yml: user.yml's
+entries become ~/.config/anfs/sources.yml's, in their order as
+priorities 1..n, with their aliases, URLs, refs (active: false is
+resolve: explicit); system.yml's sources are the tool's own list now.
+Both files go (a link is taken away, a plain file kept under
+~/.local/state/anfs/migrated/). Refused when sources.yml lists sources
+already; nothing to do without the old files. Neither is read any
+more: until this runs, every tool says so." \
+  --example "anfs src migrate"
 cli_cmd "src rename" "Give a source another alias; everything about it follows
 
 The clone moves (sources/<old> to sources/<new>; one already moved by
@@ -309,7 +351,7 @@ checkout's distro/, so a pull of core is live (an installed formula is
 then ignored). Writes nothing into your shell's config." \
   --opt "--sources DIR: Link each source DIR has (DIR/<alias>) instead of cloning it; never pulled" \
   --opt "--repo URL: Your customization repo (a git URL or a path), highest priority" \
-  --opt "--as ALIAS: --repo's alias, whatever its user.yml says" \
+  --opt "--as ALIAS: --repo's alias, whatever its sources.yml says" \
   --opt "--base: Only core and its base packages: no other source, no toolkit" \
   --opt "--dev: Run core's checkout: its distro/ commands and library (ANFS_LIB)" \
   --arg "[package...]" \
@@ -465,10 +507,13 @@ _anfs_forward() {
 
 cli_help_epilogue() {
   cat <<'EOF'
-A source is a git repo (or a local directory) listed in ~/.config/anfs/user.yml
-(yours, highest priority) or system.yml (shipped), as sources: {<alias>: {url:
-<url>}}. One with active: false is cloned and updated like the rest, but only
-its full name (<alias>/<name>) reaches what it defines. `anfs src list` shows
+A source is a git repo (or a local directory) listed in one of three layers,
+merged: the tool's own list (core, stack), each organisation's declaration
+(~/.config/anfs/sources/<org>.yml, linked from its .anfs), and this machine's
+~/.config/anfs/sources.yml (written by anfs src only; it overrides the others
+and holds priorities), as sources: {<alias>: {url: <url>}}. One with resolve:
+explicit is cloned and updated like the rest, but only its full name
+(<alias>/<name>) reaches what it defines. `anfs src list` shows
 where each one stands; `anfs src show <source>` everything about one.
 EOF
 }
@@ -663,12 +708,13 @@ cmd_src_show() {
 cmd_src_add() {
   local -a o=()
   ! ${CLI_OPT[top]:-false} || o+=(--top)
-  ! ${CLI_OPT[inactive]:-false} || o+=(--inactive)
+  ! ${CLI_OPT[explicit]:-false} || o+=(--explicit)
   [[ -z "${CLI_OPT[ref]:-}" ]] || o+=(--ref "${CLI_OPT[ref]}")
+  [[ -z "${CLI_OPT[priority]:-}" ]] || o+=(--priority "${CLI_OPT[priority]}")
   _src_edit gitsrc_add ${o[@]+"${o[@]}"} "$@"
 }
 cmd_src_remove() {
-  anfs_confirm "src remove takes $1 off your list" "Remove source $1?"
+  anfs_confirm "src remove takes $1 off this machine's list" "Remove source $1?"
   _src_edit gitsrc_remove "$@"
 }
 cmd_src_set_url() { _src_edit gitsrc_set_url "$@"; }
@@ -681,6 +727,26 @@ cmd_src_set_ref() {
     _src_edit gitsrc_set_ref "$@"
   fi
 }
+cmd_src_set_priority() {
+  if ${CLI_OPT[unset]:-false}; then
+    [[ $# -eq 1 ]] || anfs_fail 64 "src set-priority --unset takes the source alone (usage: anfs src set-priority --unset <source>)"
+    _src_edit gitsrc_set_priority --unset "$1"
+  else
+    [[ $# -eq 2 ]] || anfs_fail 64 "src set-priority needs a number (usage: anfs src set-priority <source> <n>; --unset <source> takes it off)"
+    _src_edit gitsrc_set_priority "$@"
+  fi
+}
+cmd_src_set_resolve() { _src_edit gitsrc_set_resolve "$@"; }
+cmd_src_set_ui() {
+  if ${CLI_OPT[unset]:-false}; then
+    [[ $# -eq 1 ]] || anfs_fail 64 "src set-ui --unset takes the source alone (usage: anfs src set-ui --unset <source>)"
+    _src_edit gitsrc_set_ui --unset "$1"
+  else
+    [[ $# -eq 2 ]] || anfs_fail 64 "src set-ui needs a map (usage: anfs src set-ui <source> '{home: true}'; --unset <source> takes it off)"
+    _src_edit gitsrc_set_ui "$@"
+  fi
+}
+cmd_src_migrate() { _src_edit gitsrc_migrate; }
 cmd_src_ssh()    { _src_edit gitsrc_ssh "$@"; }
 # rename.sh and what it needs: the linker, atomic writes and the run locks, the skills folders
 _rename_libs() {
@@ -703,7 +769,7 @@ cmd_src_update() {
   anfs_src_user_migrate || return 1
   return "$rc"
 }
-# Plumbing (anfs setup --repo): add your own repo under its name (its user.yml's, else its repo's
+# Plumbing (anfs setup --repo): add your own repo under its name (its sources.yml's, else its repo's
 # name, or [as]; never `user`, an old-shape host's `user` source renamed first); prints the alias
 cmd_src___own()  { _rename_libs; gitsrc_add_own "$@"; }
 # `anfs src push`: every source and where it is, for lib/anfs/repo.sh's push command

@@ -9,10 +9,10 @@
 #
 #   name           the highest-priority origin that has it; the others are shadowed
 #                  (ppm alone, ANFS_RESOLVE_LAYERS=true: every origin that has it, each a layer).
-#                  Active sources only: an inactive one (active: false in the source lists,
-#                  sources.sh) is passed over, so nothing of it is reached, nor layered, by a bare
-#                  name; but a bare dependency of one of its own resources is found in it too
-#   source/name    that origin only (an inactive one too)
+#                  resolve: auto sources only: an explicit one (resolve: explicit in the source
+#                  lists, sources.sh) is passed over, so nothing of it is reached, nor layered, by
+#                  a bare name; but a bare dependency of one of its own resources is found in it too
+#   source/name    that origin only (an explicit one too)
 #   source/        every resource of the kind in that origin
 #
 # The rule, for every kind:
@@ -26,7 +26,7 @@
 #       ANFS_SRC_NAMES  the origins' names (aliases; the local one first)
 #       ANFS_SRC_DIRS   each source's root (empty for the local origin)
 #       ANFS_SRC_KDIRS  each origin's directory of the kind, holding <name>/
-#       ANFS_SRC_ACTIVE true or false: whether a bare name reaches it (the local origin: true)
+#       ANFS_SRC_RESOLVE auto or explicit: whether a bare name reaches it (the local origin: auto)
 #   anfs_catalog <dir> <marker> <local alias> <local dir> [<old dir>]
 #       anfs_sources with a local origin, and the file a resource holds (ANFS_RESOLVE_MARKER):
 #       pcm (containers, compose.yml), pmm (machines, machine.yml; images, image.yml). <old dir>:
@@ -34,13 +34,13 @@
 #       the source has no <dir>/, with a warning (ANFS_SRC_OLD_DIR; once per source and process)
 #   anfs_find <dir> <spec> [min [own]]  every match: "index<TAB>origin<TAB>dir" lines
 #   anfs_id <spec> [min]              the id (origin/name) a spec names: the first match
-#   anfs_inactive_ids <name>          the ids a bare name has in the inactive sources
-#   anfs_inactive_hint <spec>         for a "not found": the inactive sources that have it
+#   anfs_explicit_ids <name>          the ids a bare name has in the explicit sources
+#   anfs_explicit_hint <spec>         for a "not found": the explicit sources that have it
 #   anfs_source_index <origin>        its index; 9999 for none
 #   anfs_source_kdir <origin>         its directory of the kind; 1 for none
 #   anfs_dir <id>                     a resource's directory
 #   anfs_list <dir> [origin...]       every resource as origin/name, shadowed ones included
-#   anfs_ids, anfs_effective_ids      every id; the one each bare name resolves to (active only)
+#   anfs_ids, anfs_effective_ids      every id; the one each bare name resolves to (auto only)
 #   anfs_resolve <dir> <deps_fn> <spec>...   dependency order (below)
 #
 # One kind per process at a time: anfs_sources sets what the others read. A tool with two kinds
@@ -55,7 +55,7 @@
 # (5.2, see bash.sh).
 
 # What anfs_sources filled last (see the header)
-ANFS_SRC_NAMES=() ANFS_SRC_DIRS=() ANFS_SRC_KDIRS=() ANFS_SRC_ACTIVE=() ANFS_SRC_KIND=""
+ANFS_SRC_NAMES=() ANFS_SRC_DIRS=() ANFS_SRC_KDIRS=() ANFS_SRC_RESOLVE=() ANFS_SRC_KIND=""
 # anfs_catalog's <old dir> (empty: none), and the sources already warned about it
 ANFS_SRC_OLD_DIR=""
 declare -gA _ANFS_SRC_OLD_SAID=()
@@ -79,9 +79,9 @@ anfs_kind() {
 # Usage: anfs_sources <dir> [<local alias> <local dir>]
 anfs_sources() {
   local tld="$1" local_name="${2:-}" local_dir="${3:-}" i name dir kdir
-  ANFS_SRC_NAMES=() ANFS_SRC_DIRS=() ANFS_SRC_KDIRS=() ANFS_SRC_ACTIVE=() ANFS_SRC_KIND="$tld"
+  ANFS_SRC_NAMES=() ANFS_SRC_DIRS=() ANFS_SRC_KDIRS=() ANFS_SRC_RESOLVE=() ANFS_SRC_KIND="$tld"
   if [[ -n "$local_name" ]]; then
-    ANFS_SRC_NAMES+=("$local_name") ANFS_SRC_DIRS+=("") ANFS_SRC_KDIRS+=("$local_dir") ANFS_SRC_ACTIVE+=(true)
+    ANFS_SRC_NAMES+=("$local_name") ANFS_SRC_DIRS+=("") ANFS_SRC_KDIRS+=("$local_dir") ANFS_SRC_RESOLVE+=(auto)
   fi
   gitsrc_collect
   for i in "${!GITSRC_NAMES[@]}"; do
@@ -103,7 +103,7 @@ anfs_sources() {
       continue
     fi
     ANFS_SRC_NAMES+=("$name") ANFS_SRC_DIRS+=("$dir") ANFS_SRC_KDIRS+=("$kdir")
-    ANFS_SRC_ACTIVE+=("${GITSRC_ACTIVE[$i]:-true}")
+    ANFS_SRC_RESOLVE+=("${GITSRC_RESOLVE[$i]:-auto}")
   done
 }
 
@@ -152,14 +152,14 @@ anfs_list() {
   return 0
 }
 
-# Every id, then the one each bare name resolves to (the first in priority order, of the active
+# Every id, then the one each bare name resolves to (the first in priority order, of the auto
 # origins)
 anfs_ids() { anfs_list "$ANFS_SRC_KIND"; }
 anfs_effective_ids() {
   local id i
   local -A seen=() off=()
   for i in "${!ANFS_SRC_NAMES[@]}"; do
-    [[ "${ANFS_SRC_ACTIVE[$i]:-true}" == true ]] || off[${ANFS_SRC_NAMES[$i]}]=1
+    [[ "${ANFS_SRC_RESOLVE[$i]:-auto}" == auto ]] || off[${ANFS_SRC_NAMES[$i]}]=1
   done
   while IFS= read -r id; do
     [[ -z "${off[${id%%/*}]:-}" ]] || continue
@@ -216,7 +216,7 @@ _anfs_split() {
 
 # Every match for a spec: one "index<TAB>origin<TAB>dir" line per origin that has it, in priority
 # order; false if none. min_index skips higher-priority origins (the dependency rule). A bare spec
-# passes over the inactive origins but <own> (an index: the dependent's origin, whose own bare
+# passes over the explicit origins but <own> (an index: the dependent's origin, whose own bare
 # dependencies are found in it). Call anfs_sources first. With ANFS_RESOLVE_MARKER the directory must hold that file; with it and
 # ANFS_NAME_NEST, a source and an empty name (the spec is the source alone) is <source>/<dir>/.
 # Without ANFS_NAME_NEST a name is one segment: source/a/b names nothing.
@@ -233,7 +233,7 @@ anfs_find() {
   for i in "${!ANFS_SRC_NAMES[@]}"; do
     [[ $i -lt $min ]] && continue
     [[ -n "$src" && "${ANFS_SRC_NAMES[$i]}" != "$src" ]] && continue
-    [[ -n "$src" || "${ANFS_SRC_ACTIVE[$i]:-true}" == true || $i -eq $own ]] || continue
+    [[ -n "$src" || "${ANFS_SRC_RESOLVE[$i]:-auto}" == auto || $i -eq $own ]] || continue
     d="${ANFS_SRC_KDIRS[$i]}${name:+/$name}"
     [[ -d "$d" ]] || continue
     [[ -z "$marker" || -f "$d/$marker" ]] || continue
@@ -243,27 +243,27 @@ anfs_find() {
   $found
 }
 
-# The ids bare <name> has in the inactive sources, one per line in priority order; nothing for a
+# The ids bare <name> has in the explicit sources, one per line in priority order; nothing for a
 # qualified spec. What a bare name passes over: a tool that finds something it already made under
 # that name (pcm's service with data or containers) reaches its resource here, where a new one
 # is never looked for. Call anfs_sources first.
-anfs_inactive_ids() {
+anfs_explicit_ids() {
   local i d marker="${ANFS_RESOLVE_MARKER:-}"
   [[ -n "$1" && "$1" != */* ]] || return 0
   for i in "${!ANFS_SRC_NAMES[@]}"; do
-    [[ "${ANFS_SRC_ACTIVE[$i]:-true}" != true ]] || continue
+    [[ "${ANFS_SRC_RESOLVE[$i]:-auto}" != auto ]] || continue
     d="${ANFS_SRC_KDIRS[$i]}/$1"
     [[ -d "$d" && ( -z "$marker" || -f "$d/$marker" ) ]] || continue
     echo "${ANFS_SRC_NAMES[$i]}/$1"
   done
 }
 
-# For a "not found": when bare <spec> is only in inactive sources, " (<source>/<name> is in an
-# inactive source: name it in full)"; else nothing. Call anfs_sources first.
-anfs_inactive_hint() {
+# For a "not found": when bare <spec> is only in explicit sources, " (<source>/<name>: in an
+# explicit source, reached only by its full name)"; else nothing. Call anfs_sources first.
+anfs_explicit_hint() {
   local ids
-  ids=$(anfs_inactive_ids "$1" | paste -sd, - | sed 's/,/, /g')
-  [[ -z "$ids" ]] || printf ' (%s: in an inactive source, reached only by its full name)' "$ids"
+  ids=$(anfs_explicit_ids "$1" | paste -sd, - | sed 's/,/, /g')
+  [[ -z "$ids" ]] || printf ' (%s: in an explicit source (resolve: explicit), reached only by its full name)' "$ids"
 }
 
 # The id a spec names, the highest-priority match at or below <min>: origin/name; 1 for none
@@ -309,14 +309,14 @@ anfs_resolve() {
 }
 
 # <own>: the dependent's index (-1 for a spec asked for), whose origin a bare name reaches even
-# when it is inactive
+# when it is explicit
 _anfs_resolve_one() {
   local tld="$1" deps_fn="$2" spec="$3" min="$4" own="${5:--1}" name
   local matches idx src dir qualified
   _anfs_split "$spec"
   name="$_ANFS_NAME"
   matches=$(anfs_find "$tld" "$spec" "$min" "$own") || {
-    _gitsrc_fail 1 "$(anfs_kind "$tld") '$spec' not found$(anfs_inactive_hint "$spec")"
+    _gitsrc_fail 1 "$(anfs_kind "$tld") '$spec' not found$(anfs_explicit_hint "$spec")"
   }
 
   if [[ "${ANFS_RESOLVE_LAYERS:-false}" != true ]]; then

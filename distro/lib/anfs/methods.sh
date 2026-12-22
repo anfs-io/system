@@ -153,6 +153,7 @@ _am_table_schema() {
     if [[ "$k" == *'[]' ]]; then t='{"type":"array","items":{"type":"string"}}' k="${k%\[\]}"
     elif [[ " ${CLI_TABLE_TYPES[$name]:-} " == *" $k# "* ]]; then t='{"type":["number","null"]}'
     elif [[ " ${CLI_TABLE_TYPES[$name]:-} " == *" $k? "* ]]; then t='{"type":["boolean","null"]}'
+    elif [[ " ${CLI_TABLE_TYPES[$name]:-} " == *" $k{} "* ]]; then t='{"type":["object","null"]}'
     fi
     props+="${props:+,}\"$k\":$t"
   done

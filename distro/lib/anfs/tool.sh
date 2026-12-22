@@ -280,7 +280,7 @@ _anfs_tool_package() {
     return 0
   fi
   for i in "${!GITSRC_NAMES[@]}"; do
-    [[ "${GITSRC_ACTIVE[$i]:-true}" == true ]] || continue   # an inactive source: its full name only
+    [[ "${GITSRC_RESOLVE[$i]:-auto}" == auto ]] || continue   # an explicit source: its full name only
     gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
     [[ ! -f "$REPLY/packages/$spec/package.yml" ]] || { REPLY="$REPLY/packages/$spec"; return 0; }
   done
@@ -313,7 +313,7 @@ _tc_run() {
     TMPDIR="$_TC_T/tmp" LANG="${LANG:-en_US.UTF-8}" ${LC_ALL:+LC_ALL="$LC_ALL"} TERM=dumb COLUMNS=80 \
     XDG_CONFIG_HOME="$_TC_H/.config" XDG_DATA_HOME="$_TC_H/.local/share" \
     XDG_STATE_HOME="$_TC_H/.local/state" XDG_CACHE_HOME="$_TC_H/.cache" XDG_RUNTIME_DIR="$_TC_T/run" \
-    ANFS_LIB="$_TC_LIB" ANFS_LOG=off ANFS_EVENTS=off ${_TC_ENV[@]+"${_TC_ENV[@]}"} \
+    ANFS_LIB="$_TC_LIB" ANFS_SOURCES_DEFAULT= ANFS_LOG=off ANFS_EVENTS=off ${_TC_ENV[@]+"${_TC_ENV[@]}"} \
     ${to[@]+"${to[@]}"} "$@" </dev/null >"$_TC_T/out" 2>"$_TC_T/err" || _TC_RC=$?
 }
 
@@ -359,10 +359,10 @@ _tc_home() {
   fi
   # the library is this run's (ANFS_LIB in the tool's environment: core AGENTS.md, "Where the library is")
   _TC_LIB=$(anfs_canon "$ANFS_LIB_DIR")
-  # no sources: a tool finds none to read, and none to pull (core/anfs's own system.yml too)
+  # no sources: a tool finds none to read, and none to pull (the tool's own list too: the
+  # environment's ANFS_SOURCES_DEFAULT, empty, in _tc_run)
   mkdir -p "$_TC_H/.config/anfs"
-  rm -f "$_TC_H/.config/anfs/system.yml" "$_TC_H/.config/anfs/user.yml"
-  printf 'sources: {}\n' > "$_TC_H/.config/anfs/system.yml"
+  rm -f "$_TC_H/.config/anfs/sources.yml"
   # the caller's own bin is not on the path: what runs is what the temp HOME has, and the system's
   local p out=""
   local IFS=:

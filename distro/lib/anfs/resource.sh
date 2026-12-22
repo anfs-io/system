@@ -108,10 +108,10 @@ _anfs_res_keep_sources() {
   local f="$1" rc=0 kind="$ANFS_SRC_KIND"
   shift
   local -a names=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"}) dirs=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
-  local -a kdirs=(${ANFS_SRC_KDIRS[@]+"${ANFS_SRC_KDIRS[@]}"}) active=(${ANFS_SRC_ACTIVE[@]+"${ANFS_SRC_ACTIVE[@]}"})
+  local -a kdirs=(${ANFS_SRC_KDIRS[@]+"${ANFS_SRC_KDIRS[@]}"}) resolve=(${ANFS_SRC_RESOLVE[@]+"${ANFS_SRC_RESOLVE[@]}"})
   "$f" "$@" || rc=$?
   ANFS_SRC_NAMES=(${names[@]+"${names[@]}"}) ANFS_SRC_DIRS=(${dirs[@]+"${dirs[@]}"})
-  ANFS_SRC_KDIRS=(${kdirs[@]+"${kdirs[@]}"}) ANFS_SRC_ACTIVE=(${active[@]+"${active[@]}"})
+  ANFS_SRC_KDIRS=(${kdirs[@]+"${kdirs[@]}"}) ANFS_SRC_RESOLVE=(${resolve[@]+"${resolve[@]}"})
   ANFS_SRC_KIND="$kind"
   return $rc
 }

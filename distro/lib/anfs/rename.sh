@@ -11,10 +11,10 @@
 #              sources/<new> (a clone moved by hand) is that state. A local-path source (a link
 #              elsewhere) gets the same link at <new>
 #   cache      the clone's last-update stamp ($ANFS_CACHE_HOME/updated/<alias>)
-#   list       your list's entry (user.yml, often a link into the clone: written through it), its
-#              key renamed in place; an old-format user.list is refused with the message every
-#              writer gives (gitsrc_list_writable). The system list is shipped and never edited,
-#              so a source only it lists is refused
+#   list       the machine's list's entry (sources.yml), its key renamed in place; a source of a
+#              lower layer (the tool's own list, an organisation's declaration, never edited) gets
+#              an entry with its url under the new alias there (a label override), any override
+#              entry of it moving along
 #   ppm        installed/<old>/<pkg>.yml to installed/<new>/ (a tracker <new> has already, from an
 #              install -f under the new name, is merged: who asks, files, links and
 #              software are the union, the rest the newer tracker's); in every tracker, the by:
@@ -144,41 +144,32 @@ _rn_clone_kind() {
 
 # --- Checks -------------------------------------------------------------------------------------
 
-# Everything that refuses the rename, as messages in RN_REFUSE; the user list's part in RN_LIST
-# (rename, drop: <new> is listed too with the same URL, or nothing)
+# Everything that refuses the rename, as messages in RN_REFUSE; the machine's list's part in RN_LIST
+# (rename; drop: <new> is listed too with the same URL; label: a lower layer's source; or nothing)
 _rn_check() {
-  local ufile sfile uold="" unew="" sold="" snew="" f
+  local uold="" f
   RN_REFUSE=() RN_LIST=""
   [[ "$RN_OLD" != "$RN_NEW" ]] || RN_REFUSE+=("the names are the same")
   for f in "$RN_OLD" "$RN_NEW"; do
     [[ "$f" =~ ^[A-Za-z0-9._-]+$ && "$f" != . && "$f" != .. ]] || RN_REFUSE+=("'$f' is not an alias (letters, digits, . _ -)")
   done
   [[ "$RN_NEW" != local ]] || RN_REFUSE+=("'local' is reserved (each tool's own config directory)")
-  [[ "$RN_NEW" != user ]] || RN_REFUSE+=("'user' is the layer (user.yml), never an alias: give the source its name (anfs-xyil)")
+  [[ "$RN_NEW" != user ]] || RN_REFUSE+=("'user' is never an alias: give the source its name (anfs-xyil)")
   (( ${#RN_REFUSE[@]} == 0 )) || return 0
 
-  ufile=$(gitsrc_user_list_read)
-  sfile=$(gitsrc_system_list_read)
-  # A list in the old format is converted by hand first, as every writer says
-  if [[ -n "$ufile" ]] && { [[ "$ufile" == *.list ]] || gitsrc_list_old "$ufile"; }; then
-    gitsrc_list_writable "$(gitsrc_user_list_file)" 2>/dev/null ||
-      RN_REFUSE+=("$(_rn_disp "$ufile") is a source list in the old format: write it as user.yml (sources: {<alias>: {url: <url>}}) first (core/anfs README, \"Source lists\")")
-    return 0
-  fi
-  _rn_url_in "$ufile" "$RN_OLD" && uold="$REPLY"
-  _rn_url_in "$ufile" "$RN_NEW" && unew="$REPLY"
-  _rn_url_in "$sfile" "$RN_OLD" && sold="$REPLY"
-  _rn_url_in "$sfile" "$RN_NEW" && snew="$REPLY"
-  if [[ -z "$uold" && -n "$sold" ]]; then
-    RN_REFUSE+=("$RN_OLD is the system list's ($(_rn_disp "$sfile"), shipped and never edited)")
-  fi
-  local url="${uold:-$sold}" other
-  for other in "$unew" "$snew"; do
-    [[ -n "$other" && -n "$url" ]] || continue
-    _rn_same_url "$url" "$other" || RN_REFUSE+=("$RN_NEW is a different source ($other; $RN_OLD is $url)")
-  done
-  if [[ -n "$uold" ]]; then
-    if [[ -n "$unew" ]]; then RN_LIST=drop; else RN_LIST=rename; fi
+  local list="$GITSRC_LIST" url="" other="" i
+  gitsrc_collect
+  if _gitsrc_at "$RN_OLD"; then url="${GITSRC_URLS[$REPLY]}"; fi
+  if _gitsrc_at "$RN_NEW"; then other="${GITSRC_URLS[$REPLY]}"; fi
+  [[ -z "$other" || -z "$url" ]] || _rn_same_url "$url" "$other" ||
+    RN_REFUSE+=("$RN_NEW is a different source ($other; $RN_OLD is $url)")
+  if _rn_url_in "$list" "$RN_OLD" && [[ -n "$REPLY" ]]; then
+    uold="$REPLY"
+    if _rn_url_in "$list" "$RN_NEW" && [[ -n "$REPLY" ]]; then RN_LIST=drop; else RN_LIST=rename; fi
+  elif [[ -n "$url" ]]; then
+    # a source of a lower layer (the tool's, an organisation's): the machine's list gives it the
+    # new alias (a label override: an entry with its url), any override of it moving along
+    RN_LIST=label RN_URL="$url"
   fi
 
   _rn_clone_kind
@@ -201,12 +192,18 @@ _rn_check() {
 # --- The steps ----------------------------------------------------------------------------------
 
 _rn_step_list() {
-  local f
+  local f="$GITSRC_LIST"
   [[ -n "$RN_LIST" ]] || return 0
-  f=$(gitsrc_user_list_file)
   if [[ "$RN_LIST" == drop ]]; then
     $RN_DRY || A="$RN_OLD" _gitsrc_list_edit "$f" 'del(.sources[strenv(A)])' del "$RN_OLD" || return 1
     _rn_item "$(_rn_disp "$f")" rewrite rewritten "$RN_OLD's entry dropped: $RN_NEW lists the same source"
+  elif [[ "$RN_LIST" == label ]]; then
+    if ! $RN_DRY; then
+      gitsrc_list_writable "$f" || return 1
+      RN_U="$RN_URL" _gitsrc_list_edit "$f" '.sources[strenv(RN_NEW)] = ((.sources[strenv(RN_OLD)] // {}) + (.sources[strenv(RN_NEW)] // {}) + {"url": strenv(RN_U)})
+        | del(.sources[strenv(RN_OLD)]) | .sources[strenv(RN_NEW)] style="flow"' || return 1
+    fi
+    _rn_item "$(_rn_disp "$f")" rewrite rewritten "$RN_NEW: {url: $RN_URL} (a label over $RN_OLD, a source of a lower layer)"
   else
     $RN_DRY || _gitsrc_list_edit "$f" '.sources |= with_entries(select(.key == strenv(RN_OLD)).key = strenv(RN_NEW))' \
       rename "$RN_OLD" "$RN_NEW" || return 1
@@ -542,8 +539,7 @@ anfs_src_rename() {
 # --- Unattended: the old `user` alias (anfs-xyil) -----------------------------------------------
 #
 # There is no magic `user` source alias (the person's decision on anfs-khyn): a user source's alias
-# is its name, so a second source in user.yml stays unique, and `user` is only the layer
-# (user.yml). Old install.sh registered --repo as `user`; an upgrade migrates such a host by
+# is its name, so a second source in the machine's list stays unique. Old install.sh registered --repo as `user`; an upgrade migrates such a host by
 # itself: anfs setup --repo (gitsrc_add_own) and anfs src update call anfs_src_user_migrate,
 # which renames the `user` source to its name (gitsrc_user_target) with everything above, with
 # no question and one line. Nothing when the host has no `user` source; run again, nothing.

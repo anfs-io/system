@@ -114,7 +114,7 @@ onboard_user_repo_url() {
   a=$(ppm_user_repo) || return 0
   # ppm_user_repo ran in a subshell: its lists are not set here
   ! declare -F _ppm_gitsrc_env >/dev/null 2>&1 || _ppm_gitsrc_env
-  gitsrc_read_list "$(gitsrc_user_list_read)"
+  gitsrc_read_list "$GITSRC_LIST"
   for j in ${GITSRC_E_NAMES[@]+"${!GITSRC_E_NAMES[@]}"}; do
     [[ "${GITSRC_E_NAMES[$j]}" == "$a" ]] || continue
     printf '%s\n' "${GITSRC_E_URLS[$j]}"

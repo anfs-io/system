@@ -76,12 +76,18 @@ fi
 : "${ANFS_CACHE_HOME:=$XDG_CACHE_HOME/anfs}"
 : "${ANFS_STATE_HOME:=$XDG_STATE_HOME/anfs}"
 ANFS_SOURCES_HOME="$ANFS_DATA_HOME/sources"
-ANFS_USER_LIST="$ANFS_CONFIG_HOME/user.yml"
-ANFS_SYSTEM_LIST="$ANFS_CONFIG_HOME/system.yml"
+# The machine's source list (written by anfs src only) and the organisations' declarations
+# (sources/<org>.yml, links into each org's .anfs): lib/anfs/sources.sh
+ANFS_SOURCES_LIST="$ANFS_CONFIG_HOME/sources.yml"
+ANFS_SOURCES_ORGS="$ANFS_CONFIG_HOME/sources"
 # The lib/anfs the rest is sourced from: this file's directory (the job's, after a hand-over);
 # a path found through links (bin/../..) said plainly
 ANFS_LIB_DIR="${BASH_SOURCE[0]%/*}"
 case "$ANFS_LIB_DIR" in */../*|*/./*) ANFS_LIB_DIR=$(cd "$ANFS_LIB_DIR" && pwd) ;; esac
+# The tool's own source list (anfs-io's core and stack), read-only, inside the installed tool:
+# the lowest layer (lib/anfs/sources.sh). The environment may name another, or none (empty: a
+# test, a host that reads only its own lists)
+ANFS_SOURCES_DEFAULT="${ANFS_SOURCES_DEFAULT-$ANFS_LIB_DIR/default-sources.yml}"
 # Core's directory, the one way the library reaches the rest of core's tree (its packages'
 # shipped files, the vocabulary, anfs's own package.yml), never by a path relative to itself: the
 # source core (a job's worktree of it under ANFS_WORK, when the job has one). The environment's
@@ -412,8 +418,7 @@ export -n ANFS_CONF_LOADED
 anfs_load_conf
 
 # The package root, now that anfs's settings are read (above, at ANFS_BIN_DIR): $HOME when none is
-# set. Under another root the packages' records (ppm's state and cache) are the root's, and
-# core/anfs's shipped source list (system.yml) is read from there when the home has none.
+# set. Under another root the packages' records (ppm's state and cache) are the root's.
 # (ANFS_PACKAGE_ROOT_GIVEN: 1 when the environment or a settings file named one, $HOME included: the
 # old layout chosen, which anfs setup keeps)
 ANFS_PACKAGE_ROOT_GIVEN="${ANFS_PACKAGE_ROOT:+1}"
@@ -423,6 +428,4 @@ ANFS_PACKAGE_BIN="$ANFS_PACKAGE_ROOT/.local/bin"
 if [[ "$ANFS_PACKAGE_ROOT" != "$HOME" ]]; then
   : "${PPM_STATE_HOME:=$ANFS_PACKAGE_ROOT/.local/state/ppm}"
   : "${PPM_CACHE_HOME:=$ANFS_PACKAGE_ROOT/.cache/ppm}"
-  [[ -e "$ANFS_SYSTEM_LIST" || ! -e "$ANFS_PACKAGE_ROOT/.config/anfs/system.yml" ]] ||
-    ANFS_SYSTEM_LIST="$ANFS_PACKAGE_ROOT/.config/anfs/system.yml"
 fi

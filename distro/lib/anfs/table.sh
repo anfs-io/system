@@ -45,7 +45,8 @@
 # for everything else. A key ending in [] is a list: its field holds the items separated by
 # spaces, shown as they are and given as an array in JSON ("provides[]" -> "provides": ["a","b"]).
 # A key ending in # is a number in JSON ("ahead#" -> "ahead": 2), in ? a boolean (true, yes, 1;
-# false, no, 0), as anfs_result and detail.sh type theirs; a value that is not one is exit 70.
+# false, no, 0), as anfs_result and detail.sh type theirs, in {} an object (the field holds it as
+# compact JSON, given as it is: "ui{}" -> "ui": {"home": true}); a value that is not one is exit 70.
 # The key is its name without the mark everywhere else (--ahead=, --sort=ahead, --columns=ahead).
 #
 # LISTS. A command whose output is one table declares it (cli_cmd --table "HEADER:key ...") and
@@ -191,8 +192,10 @@ anfs_table() {
       *"[]") jt[j]=list ;;
       *'#') jt[j]=number keys[j]="${keys[$j]%?}" ;;
       *'?') jt[j]=bool keys[j]="${keys[$j]%?}" ;;
+      *'{}') jt[j]=object keys[j]="${keys[$j]%\{\}}" ;;
       *) if [[ "$typed" == *" ${keys[$j]}#"* ]]; then jt[j]=number
          elif [[ "$typed" == *" ${keys[$j]}?"* ]]; then jt[j]=bool
+         elif [[ "$typed" == *" ${keys[$j]}{}"* ]]; then jt[j]=object
          else jt[j]=string
          fi ;;
     esac
@@ -220,6 +223,9 @@ anfs_table() {
         elif [[ "${jt[$j]}" == number ]]; then
           [[ "${f[$j]}" =~ ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$ ]] ||
             _anfs_table_err "${keys[$j]}# is a number, not '${f[$j]}'"
+          printf '%s' "${f[$j]}"
+        elif [[ "${jt[$j]}" == object ]]; then
+          [[ "${f[$j]}" == "{"*"}" ]] || _anfs_table_err "${keys[$j]}{} is a JSON object, not '${f[$j]}'"
           printf '%s' "${f[$j]}"
         elif [[ "${jt[$j]}" == bool ]]; then
           case "${f[$j],,}" in

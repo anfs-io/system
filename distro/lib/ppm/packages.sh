@@ -732,7 +732,7 @@ cmd_show() {
 
   local pkg="$1" matches repo_index repo_name package_dir
   local package_name="${pkg##*/}"
-  matches=$(find_package_dirs "$pkg") || anfs_die_next "ppm list --all '${package_name}*'" "package '$pkg' not found$(anfs_inactive_hint "$pkg")"
+  matches=$(find_package_dirs "$pkg") || anfs_die_next "ppm list --all '${package_name}*'" "package '$pkg' not found$(anfs_explicit_hint "$pkg")"
   local files=${CLI_OPT[files]:-false} word
   local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=() PPM_LIST_TITLE=()
   local -a items
@@ -905,7 +905,7 @@ cmd_path() {
   collect_repos
 
   local pkg="$1" matches repo_index repo_name package_dir
-  matches=$(find_package_dirs "$pkg") || anfs_die_next "ppm list --all '${pkg##*/}*'" "package '$pkg' not found$(anfs_inactive_hint "$pkg")"
+  matches=$(find_package_dirs "$pkg") || anfs_die_next "ppm list --all '${pkg##*/}*'" "package '$pkg' not found$(anfs_explicit_hint "$pkg")"
 
   if $verbose && [[ "$matches" == *$'\n'* ]]; then
     echo "Warning: package '$pkg' found in multiple repos, using first match:" >&2
