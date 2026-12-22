@@ -11,11 +11,11 @@ module Anfs
     # here; Transport::Fake, require "anfs/sdk/fake", for tests; Client.new(transport:) for your own):
     #
     #   request(request, timeout:) { |notification| }   request: the JSON-RPC request, a Hash with
-    #       symbol keys (:jsonrpc, :id, :method, :params; params string-keyed, "stream" => true for a
-    #       stream); timeout: seconds, nil for none. Yields each notification (a Hash, as parsed from
-    #       the wire: "method" => "run.output", "params" => {"id", "out" or "data"}) before the
-    #       response, and answers the response (a Hash, string keys: "id" and "result" or "error").
-    #       Raises ConnectionError (Timeout) when the API is not reached or does not answer.
+    #       symbol keys (:jsonrpc, :id, :method, :params; params string-keyed, "streaming" => true
+    #       for a streaming call); timeout: seconds, nil for none. Yields each JSON-RPC notification
+    #       (a Hash, as parsed from the wire: "method" => "call.output", "params" => {"id", "out" or "data"}) before the
+    #       response, and returns the response (a Hash, string keys: "id" and "result" or "error").
+    #       Raises ConnectionError (Timeout) when the API is not reached or does not respond.
     #   url      where it goes, for messages (Client#url)
     #   close    ends anything it holds open (Client#close)
     module Transport
@@ -27,7 +27,7 @@ module Anfs
         return transport if missing.empty?
 
         raise ArgumentError,
-              "a transport answers #{INTERFACE.join(", ")}; #{transport.class} has no #{missing.join(", ")}"
+              "a transport has #{INTERFACE.join(", ")}; #{transport.class} has no #{missing.join(", ")}"
       end
 
       # Reads JSON-RPC lines from io until the response to id
@@ -37,25 +37,25 @@ module Anfs
         def read_response(io, id, timeout)
           io.timeout = timeout
           io.each_line do |line|
-            answer = parse(line)
-            next yield(answer) if !answer.key?("id") && answer.key?("method")
-            return answer if answer["id"] == id || answer["id"].nil?
+            message = parse(line)
+            next yield(message) if !message.key?("id") && message.key?("method")
+            return message if message["id"] == id || message["id"].nil?
           end
           nil
         rescue IO::TimeoutError
-          raise Timeout, "the toolkit API at #{url} gave no answer after #{timeout}s"
+          raise Timeout, "the toolkit API at #{url} gave no response after #{timeout}s"
         end
 
         def parse(line)
-          answer = JSON.parse(line)
-          unless answer.is_a?(Hash)
+          message = JSON.parse(line)
+          unless message.is_a?(Hash)
             raise ConnectionError,
-                  "the toolkit API at #{url} answered something that is not JSON-RPC"
+                  "the toolkit API at #{url} responded with something that is not JSON-RPC"
           end
 
-          answer
+          message
         rescue JSON::ParserError
-          raise ConnectionError, "the toolkit API at #{url} answered something that is not JSON"
+          raise ConnectionError, "the toolkit API at #{url} responded with something that is not JSON"
         end
 
         def lines(token, request)
@@ -64,9 +64,9 @@ module Anfs
         end
       end
 
-      # The listener (or any socket): tcp://host:port or unix:///path, one connection per request,
-      # as the listener starts one `anfs rpc` per connection. The token line goes first when there
-      # is a token (the listener's TCP mode); token_file is read at each request, so a new token
+      # The socket (core's, or any): tcp://host:port or unix:///path, one connection per request,
+      # as the socket starts one `anfs rpc` per connection. The token line goes first when there
+      # is a token (the socket's TCP mode); token_file is read at each request, so a new token
       # is picked up.
       class Socket
         include Reader
@@ -90,7 +90,7 @@ module Anfs
           io = connect
           io.write(lines(token, request))
           read_response(io, request[:id], timeout, &) ||
-            raise(ConnectionError, "the toolkit API at #{url} closed the connection without an answer")
+            raise(ConnectionError, "the toolkit API at #{url} closed the connection without a response")
         rescue SystemCallError, IOError, SocketError => e
           raise ConnectionError, "the toolkit API at #{url}: #{e.message}"
         ensure
@@ -116,7 +116,7 @@ module Anfs
         end
       end
 
-      # A pipe to `anfs rpc --grant <grant>` (no listener: the host itself, scripts, tests): one
+      # A pipe to `anfs rpc --grant <grant>` (no socket: this machine itself, scripts, tests): one
       # process for the client's life, its requests one at a time. A timeout, or the process
       # ending, ends it; the next request starts another.
       class Exec
@@ -174,7 +174,7 @@ module Anfs
           @drain&.join(1)
           last = @stderr&.reject { it.strip.empty? }&.last
           stop
-          "#{url} ended without an answer#{" (exit #{status.exitstatus})" if status&.exitstatus}#{": #{last}" if last}"
+          "#{url} ended without a response#{" (exit #{status.exitstatus})" if status&.exitstatus}#{": #{last}" if last}"
         end
 
         def stop

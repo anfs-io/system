@@ -6,7 +6,7 @@
 module Anfs
   module SDK
     module Tools
-      # tailscale: this host joined to a tailnet, from config
+      # tailscale: this machine joined to a tailnet, from config
       #
       # The tool tsm (anfs/tailscale). tsm: 6 methods, the groups serve, config.
       class Tsm < ::Anfs::SDK::Tool
@@ -52,7 +52,7 @@ module Anfs
           version: nil
         )
 
-        # Join this host to the tailnet using ~/.config/tailscale/config.yml
+        # Join this machine to the tailnet using ~/.config/tailscale/config.yml
         #
         # Method tsm.join (tsm join). Grant: terminal (it needs a person at a terminal: raises NeedsTerminal).
         # Package: anfs/tailscale.
@@ -61,7 +61,7 @@ module Anfs
         # @param dry_run [Boolean] Print what would run; touch nothing
         # @param yes [Boolean] Do not ask, the prerequisite acknowledgement included
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def join(
           dry_run: nil,
@@ -84,7 +84,7 @@ module Anfs
         # @param dry_run [Boolean] Print what would run; touch nothing
         # @param yes [Boolean] Do not ask
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def set(
           dry_run: nil,
@@ -107,7 +107,7 @@ module Anfs
         # @param word [String, Numeric, Array<String, Numeric>] (the argument [word...])
         # @param passthrough [Array<String>] Words the command passes on, appended as given
         # @return [String, Hash] as the JSON has it (no result declared)
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def status(
           yes: nil,
@@ -130,7 +130,7 @@ module Anfs
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @return [ShowResult] a frozen Data: the fields are ShowResult's
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def show(
           yes: nil,
@@ -149,7 +149,7 @@ module Anfs
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def prereqs(
           yes: nil,
@@ -168,7 +168,7 @@ module Anfs
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @return [InfoResult] a frozen Data: the fields are InfoResult's
-        # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def info(
           yes: nil,
@@ -196,7 +196,7 @@ module Anfs
             url: nil
           )
 
-          # Each URL this host serves on the tailnet and the local target it reaches
+          # Each URL this machine serves on the tailnet and the target it reaches
           #
           # Method tsm.serve.list (tsm serve list; aliases: ls). Grant: read. Package: anfs/tailscale.
           # Experimental: it may change or go in any release.
@@ -215,7 +215,7 @@ module Anfs
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
             yes: nil,
@@ -258,7 +258,7 @@ module Anfs
           # @param dry_run [Boolean] Print what would run; touch nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def apply(
             dry_run: nil,
@@ -305,7 +305,7 @@ module Anfs
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
           # @return [Array<ListResult>] a row each: the fields are ListResult's
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
             export: nil,
@@ -343,7 +343,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric] (required; the argument setting)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def get(
             setting:,
@@ -365,7 +365,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def set(
             assignment:,
@@ -387,7 +387,7 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def unset(
             setting:,

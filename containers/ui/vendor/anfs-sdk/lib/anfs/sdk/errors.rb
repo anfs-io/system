@@ -20,15 +20,15 @@ module Anfs
       end
     end
 
-    # The API could not be reached, closed without an answer, or answered something that is not
-    # JSON-RPC
+    # The API could not be reached, closed without a response, or responded with something that
+    # is not JSON-RPC
     class ConnectionError < Error; end
 
-    # No answer within the client's timeout (a stream has none)
+    # No response within the client's timeout (a streaming call has none)
     class Timeout < ConnectionError; end
 
-    # An error the API answered: its JSON-RPC code, message and data. A run that exited N > 0 is
-    # code N, data {"exit" => N, "command" => [...]} (77 adds "needs" => "terminal").
+    # An error the API responded with: its JSON-RPC code, message and data. A call whose tool
+    # exited N > 0 is code N, data {"exit" => N, "command" => [...]} (77 adds "needs" => "terminal").
     class RemoteError < Error
       attr_reader :code, :data
 
@@ -42,11 +42,11 @@ module Anfs
       def command = data["command"]
       def needs_terminal? = data["needs"] == "terminal"
 
-      # The class for an answer's error object ({"code", "message", "data"})
+      # The class for a response's error object ({"code", "message", "data"})
       def self.for(error)
         error = {} unless error.is_a?(Hash)
         code = error["code"]
-        klass = CODES.fetch(code) { code.is_a?(Integer) && code.between?(1, 255) ? RunFailed : RemoteError }
+        klass = CODES.fetch(code) { code.is_a?(Integer) && code.between?(1, 255) ? CallFailed : RemoteError }
         klass.new(error["message"], code:, data: error["data"])
       end
     end
@@ -58,26 +58,26 @@ module Anfs
     class InvalidParams < RemoteError; end
 
     # anfs's: the token was wrong; a write under the read grant (or plumbing, implode, anfs rpc);
-    # a detached run of that name is running; there is no detached run of that name
+    # a detached call of that name is running; there is no detached call of that name
     class Unauthorized < RemoteError; end
     class Refused < RemoteError; end
     class Busy < RemoteError; end
-    class NoDetachedRun < RemoteError; end
+    class NoDetachedCall < RemoteError; end
 
-    # A run that exited N > 0 (the code)
-    class RunFailed < RemoteError; end
+    # A call whose tool exited N > 0 (the code)
+    class CallFailed < RemoteError; end
     # 64: used wrongly
-    class UsedWrongly < RunFailed; end
+    class UsedWrongly < CallFailed; end
     # 69: something it needs is missing
-    class Missing < RunFailed; end
+    class Missing < CallFailed; end
     # 77: it needs a person at a terminal (a confirm without yes, or sudo); command is what to run
-    class NeedsTerminal < RunFailed; end
+    class NeedsTerminal < CallFailed; end
     # 124: the API's timeout (ANFS_RPC_TIMEOUT) ended it
-    class TimedOut < RunFailed; end
+    class TimedOut < CallFailed; end
 
     RemoteError::CODES = {
       -32_700 => ParseError, -32_600 => InvalidRequest, -32_601 => MethodNotFound, -32_602 => InvalidParams,
-      -32_001 => Unauthorized, -32_002 => Refused, -32_003 => Busy, -32_004 => NoDetachedRun,
+      -32_001 => Unauthorized, -32_002 => Refused, -32_003 => Busy, -32_004 => NoDetachedCall,
       64 => UsedWrongly, 69 => Missing, 77 => NeedsTerminal, 124 => TimedOut
     }.freeze
   end
