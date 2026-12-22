@@ -33,6 +33,7 @@ ppm install anfs/rsm
 | `rsm show <report>` | One resource's settings, its source and the sources it shadows |
 | `rsm space` | The space's entries (`space.yml`'s `reports:`): `ENTRY REPORT AUDIENCE READS LAST` |
 | `rsm facts <entry> [--since] [--until]` | The facts of the entry's window, gathered with no AI: claims, evidence, findings, scores (`--json`: what the narrative is given) |
+| `rsm activity [--since] [--until] [--repos a,b]` | What the space did in a window, with no entry and no reconcile: its repos' commits by trailer, versions, branches, the store's items and decisions, the events (`--json`: what other tools read; cxm does) |
 | `rsm run <entry>... [-n] [-f] [--commit] [--notify]` | Write the reports: `reports/<YYYY-MM-DD>THHMM-<entry>.md` in the store |
 | `rsm check <file>` | Check a report's narrative against its window's facts, gathered again: `CHECK DETAIL` |
 | `rsm history [entry]` | The reports written in the store: `DOCUMENT ENTRY END FINDINGS COVERAGE` (DOCUMENT: the written report) |

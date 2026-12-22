@@ -1396,6 +1396,25 @@ front matter.
   body on stdout) with no default. rsm names no model or harness; with none set it writes the
   counted sections itself. A stack package that has an agent provides the command.
 
+## cxm: contexts
+
+cxm (packages/cxm, anfs-rcld0) keeps a space's context: what it is, what is active, what was
+decided lately, what it is made of. Its README has the commands, the record and the detectors.
+
+- **The definition is the space's**: `space.yml`'s `context:` (cxm's key): the schedule, the
+  window, the repos, the events, the composition, the reports, CONTEXT.md's length. A space with
+  none costs nothing.
+- **A record when the facts changed**: `context/<YYYY-MM-DD>THHMM-<space>.md` in the space's docs
+  store (dsm's type `context`), its facts and their digest in the front matter, committed there.
+  Every run is an event (`context.gathered`, `changed`); git holds the history.
+- **CONTEXT.md beside space.yml**, in the space's source: replaced whole from the latest record,
+  short, written only when it differs, committed by `--commit` (commit.sh). People write
+  `AGENTS.md`, which points to it; cxm never edits `AGENTS.md`.
+- **One way**: cxm calls dsm's and rsm's commands (`rsm activity --json`, `rsm history`), never
+  their internals; rsm never calls cxm. The judgement (a summary) is an agent's through agm, woken
+  by `context.gathered`, writing `cxm summary set`: cxm names no agent, harness or model.
+- **The schedule** is anfsd's to run: `cxm gather --due -a`, which decides what is due itself.
+
 ## vrm: releases
 
 vrm (packages/vrm, plan anfs-s1gc3; a placeholder name) releases a set of repos together: a
@@ -1494,7 +1513,7 @@ help` documents the commands.
   `pattern` (ERE-compatible), `minLength`, `properties`, `additionalProperties: false`, `required`,
   `items`, type-discriminated `oneOf`; the rest is for forms and editors. `x-wsm-check:
   manifest|coordinator|anfs|id` marks a key wsm's own reader checks, in its own words, so the
-  schema never says it twice; `x-anfs-owner: anfsd|dsm|hrm|rsm|stack` marks the keys another tool owns,
+  schema never says it twice; `x-anfs-owner: anfsd|cxm|dsm|hrm|rsm|stack` marks the keys another tool owns,
   declared but checked by it alone; `x-wsm-check: old` the old shape's keys (a warning, `wsm
   migrate`); `deprecated` the keys that went. `WSM_SCHEMA` points at another schema (tests).
   **`wsm validate [SPEC]`** (no SPEC: the space at `.`): `SPACE LEVEL FIELD MESSAGE` (`:description`
