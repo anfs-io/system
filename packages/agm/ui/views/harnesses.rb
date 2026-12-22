@@ -199,8 +199,6 @@ module Views
         path = paths.harness_drift_path
         sidebar = Views::Agents::Sidebar.new(filters: @filters, id: "drift-filters", path:, frame: FRAME,
                                              placeholder: "Search drift…")
-        return drifted if drift_lost?
-
         render Views::Agents::ListFrame.new(
           result: @result, filters: @filters, frame: FRAME, sidebar:, noun: "rows", name: "drift", title: "Drift",
           tabs: tabs(path), summary: -> { summary },
@@ -209,25 +207,6 @@ module Views
       end
 
       private
-
-      # agm check exits 1 when anything is not ok, and the toolkit API answers a tool's exit N > 0 as
-      # error N without its output: the rows are a terminal's
-      def drift_lost? = !@result&.ok? && @result&.exit_code == 1
-
-      def drifted
-        render tabs(paths.harness_drift_path)
-        header(class: "page-head mb-3 mt-3") { h1 { "Drift" } }
-        render RubyUI::Alert.new(variant: :warning, class: "drift-found") do
-          render RubyUI::AlertTitle.new(class: "mb-1 font-semibold") { "agm check found drift" }
-          render RubyUI::AlertDescription.new do
-            plain "Something declared is not in place. Its rows are agm check's at a terminal: "
-            code { "agm check --status=^ok" }
-            plain "; "
-            code { "agm sync" }
-            plain " puts what is missing in place."
-          end
-        end
-      end
 
       def summary
         bad = @filters.records.count { SYNCED.include?(it.status) }

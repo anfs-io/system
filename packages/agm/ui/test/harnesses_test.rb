@@ -70,12 +70,12 @@ class AgmHarnessesTest < PluginTest
     assert_equal %w[h1], rows("drift")
   end
 
-  test "drift: agm check's exit 1 through the toolkit API (its rows lost) says to run it at a terminal" do
-    fixtures["agm.check"] = { "exit" => 1, "error" => "" }
+  test "drift: a failure of agm check is said, with its message" do
+    fixtures["agm.check"] = { "exit" => 69, "error" => "agm: no harness package list" }
     get "/admin/harnesses/drift"
 
     assert_predicate last_response, :ok?
-    assert_has body, "agm check found drift", "agm check --status=^ok"
+    assert_has body, "agm did not answer", "no harness package list"
   end
 
   test "Admin's only: an organisation has no harnesses page" do
