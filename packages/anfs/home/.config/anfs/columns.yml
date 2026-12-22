@@ -26,6 +26,9 @@ kinds:
   - DEVICE
   - REPORT
   - RELEASE
+  - BLUEPRINT
+  - TARGET
+  - DEPLOYMENT
 
 # What a row of any other list is, its noun: the first column of that list.
 rows:
@@ -94,6 +97,7 @@ columns:
   - BUS_ADDR
   - BY
   - CATALOG
+  - CATEGORIES
   - COVERAGE
   - CURRENT
   - DATE
@@ -122,6 +126,7 @@ columns:
   - HOOKS
   - HOW
   - ID
+  - IMPLEMENTATION
   - IP
   - ITEMS
   - JOINS
@@ -163,6 +168,8 @@ columns:
   - PREPARED
   - PRIORITY
   - PROGRESS
+  - PROVIDER
+  - PROVIDERS
   - PROMPT
   - PROVISIONED
   - PURPOSE
@@ -191,7 +198,6 @@ columns:
   - SUBJECT
   - SUBNET
   - SUMMARY
-  - TARGET
   - TESTED
   - TEXT
   - TITLE
