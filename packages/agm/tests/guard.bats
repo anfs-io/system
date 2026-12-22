@@ -61,7 +61,7 @@ away() {
 repository() {
   local d="${3:-$S/$1/$2}"
   [[ "$d" == - || -d "$d" ]] || repo "$d"
-  printf '%s\t%s\t%s\t%s\n' "$1/$2" "$1" "$2" "$d" >> "$FX/repos.tsv"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$1/$2" "$1" "$2" "$d" "${4:--}" >> "$FX/repos.tsv"
 }
 # The stub's JSON from the lines written
 fixtures() {
@@ -70,8 +70,8 @@ fixtures() {
     S_="$s" D_="$d" F_="$f" yq -i -p json -o json -I0 '. += [{"space": strenv(S_), "dir": (strenv(D_) | select(. != "-") // null), "file": strenv(F_)}]' "$FX/ls.json"
   done < "$FX/spaces.tsv"
   yq -n -o json -I0 '[]' > "$FX/repos.json"
-  [[ ! -f "$FX/repos.tsv" ]] || while IFS=$'\t' read -r id s n d; do
-    I_="$id" S_="$s" N_="$n" D_="$d" yq -i -p json -o json -I0 '. += [{"repository": strenv(I_), "space": strenv(S_), "name": strenv(N_), "dir": (strenv(D_) | select(. != "-") // null)}]' "$FX/repos.json"
+  [[ ! -f "$FX/repos.tsv" ]] || while IFS=$'\t' read -r id s n d sd; do
+    I_="$id" S_="$s" N_="$n" D_="$d" SD_="$sd" yq -i -p json -o json -I0 '. += [{"repository": strenv(I_), "space": strenv(S_), "name": strenv(N_), "dir": (strenv(D_) | select(. != "-") // null), "source_dir": (strenv(SD_) | select(. != "-") // null)}]' "$FX/repos.json"
   done < "$FX/repos.tsv"
 }
 
@@ -166,6 +166,13 @@ acme() {
   agm guard check "$S/acme/kit/x"
   [ "$status" -eq 1 ]
   agm guard check "$T/sources/kit/x"
+  [ "$status" -eq 1 ]
+  # not linked into the space (yet): its clone is guarded still
+  repo "$T/sources/tool"
+  repository acme tool - "$T/sources/tool"
+  fixtures
+  sleep 1; printf 'guard: {level: block}\nrepositories: [{source: acme/tool}]\n' > "$S/acme/space.yml"
+  agm guard check "$T/sources/tool/x"
   [ "$status" -eq 1 ]
 }
 

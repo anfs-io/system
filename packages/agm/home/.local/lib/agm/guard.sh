@@ -186,6 +186,8 @@ _ag_discover() {
     stores[$s]=$(jq -r '.stores[]?' <<< "$sj" 2>/dev/null | paste -sd' ' -)
     # its repositories: cloned here, not a store, not left out
     while IFS="$AG_US" read -r id n d sdir; do
+      # a source the space works on: its clone, linked into the space or not (yet)
+      [[ -n "$d" ]] || d="$sdir"
       [[ -n "$id" && -n "$d" ]] || continue
       [[ " ${stores[$s]} " != *" $n "* && -z "${exc[$id]:-}" ]] || continue
       # a clone that comes or goes: its .git (not the directory: it changes as work is done)
