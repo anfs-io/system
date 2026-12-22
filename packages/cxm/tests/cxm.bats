@@ -1,0 +1,200 @@
+#!/usr/bin/env bats
+# cxm: a space's context from fixture git repos (helper.bash's acme: its store, a code repo app,
+# its space.yml in a source ~/src linked into the space): the definition, gather, the record,
+# CONTEXT.md, the schedule, the summary, the events. No agent, no model, no network.
+#   bats packages/cxm/tests/cxm.bats </dev/null
+
+load helper
+setup() { cxm_setup; acme_context; }
+
+CTX() { cat "$HOME/src/spaces/acme/CONTEXT.md"; }
+records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
+
+@test "help: bare, -h and --help within their sizes; the topic; an unknown command" {
+  run cxm
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"the context manager"* ]]
+  (( ${#lines[@]} <= 15 ))
+  run cxm --help
+  [ "$status" -eq 0 ]
+  (( ${#lines[@]} <= 80 ))
+  run cxm help contexts
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"schedule: daily 06:00"* ]]
+  run cxm frobnicate
+  [ "$status" -eq 64 ]
+}
+
+@test "validate: the definition against what cxm reads; a space with none; -a" {
+  run cxm validate acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"acme"*"ok"* ]]
+  printf 'context:\n  schedule: hourly\n  colour: blue\n  max_lines: 5\n' >> "$HOME/src/spaces/acme/space.yml"
+  yq -i 'del(.context.since)' "$HOME/src/spaces/acme/space.yml"
+  run cxm validate acme --json
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"context.colour: not a setting cxm reads"* ]]
+  [[ "$output" == *"context.schedule: hourly"* ]]
+  [[ "$output" == *"context.max_lines"* ]]
+  run cxm gather acme
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"context: is wrong"* ]]
+  [ -z "$(records)" ]
+}
+
+@test "gather: a record in the store, committed there; CONTEXT.md beside space.yml, from it" {
+  run cxm gather acme
+  [ "$status" -eq 0 ]
+  [ "$(records)" = "2026-12-15T0600-acme.md " ]
+  local rec="$HOME/spaces/acme/docs/context/2026-12-15T0600-acme.md"
+  [ "$(yq --front-matter=extract -r '.type + " " + .space + " " + .store + " " + .window.from.at' "$rec")" = "context acme acme/docs 2026-12-13T06:00:00+08:00" ]
+  [[ "$(yq --front-matter=extract -r .digest "$rec")" == sha256:* ]]
+  [ "$(git -C "$HOME/spaces/acme/docs" log -1 --format=%s)" = "context: acme, 2026-12-15T06:00:00+08:00" ]
+  [ -z "$(git -C "$HOME/spaces/acme/docs" status --porcelain)" ]
+  run CTX
+  [[ "${lines[0]}" == "<!-- Written by cxm from acme/docs:context/2026-12-15T0600-acme.md"* ]]
+  [[ "$output" == *"# Context: acme"* ]]
+  [[ "$output" == *"acme makes the API and the CLI"* ]]          # AGENTS.md's first paragraph
+  [[ "$output" == *"- acme-d0n1: The API (2 commits)"* ]]
+  [[ "$output" == *"Waiting on the person: acme-w41t."* ]]
+  [[ "$output" == *"D1. One API (units/core.md)"* ]]
+  [[ "$output" == *"Languages: ruby 100%."* ]]
+  [[ "$output" == *"carries the trailer Dsm-Item: <id>"* ]]
+  # linked into the space beside space.yml? no: it is in the source; not committed without --commit
+  [ "$(git -C "$HOME/src" status --porcelain)" = "?? spaces/acme/CONTEXT.md" ]
+}
+
+@test "gather: unchanged facts write nothing; a change writes a new record and CONTEXT.md" {
+  cxm gather acme
+  local before
+  before=$(git -C "$HOME/spaces/acme/docs" rev-parse HEAD)
+  export CXM_NOW=$(( CXM_NOW + 600 ))
+  run cxm gather acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"unchanged"* ]]
+  [ "$(records)" = "2026-12-15T0600-acme.md " ]
+  [ "$(git -C "$HOME/spaces/acme/docs" rev-parse HEAD)" = "$before" ]
+  commit_at spaces/acme/app 6600 "$(printf 'more api\n\nDsm-Item: acme-d0n1')" src/more.rb 'more\n'
+  run cxm gather acme
+  [ "$status" -eq 0 ]
+  [ "$(records)" = "2026-12-15T0600-acme.md 2026-12-15T0610-acme.md " ]
+  [[ "$(CTX)" == *"acme-d0n1: The API (3 commits)"* ]]
+  run cxm history acme --json
+  [ "$(jf "$output" 'map(.record) | join(" ")')" = "2026-12-15T0600-acme 2026-12-15T0610-acme" ]
+}
+
+@test "gather --commit: CONTEXT.md committed in the source, only it; render is a no-op when unchanged" {
+  echo staged > "$HOME/src/other"; git -C "$HOME/src" add other
+  run cxm gather acme --commit
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"committed"* ]]
+  [ "$(git -C "$HOME/src" show --name-only --format= HEAD)" = spaces/acme/CONTEXT.md ]
+  [ "$(git -C "$HOME/src" status --porcelain)" = "A  other" ]
+  run cxm render acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"unchanged"* ]]
+  run cxm render acme -n
+  [[ "$output" == *"# Context: acme"* ]]
+}
+
+@test "composition: the detectors' topics (Anchor.toml, anchor-lang), languages by extension" {
+  commit_at spaces/acme/app 6000 "program" Anchor.toml '[programs]\n' programs/escrow/Cargo.toml '[dependencies]\nanchor-lang = "0.31"\n' programs/escrow/src/lib.rs 'fn main() {}\n'
+  run cxm gather acme
+  [ "$status" -eq 0 ]
+  run cxm show acme --json
+  [ "$(jf "$output" '.facts.composition.topics | join(" ")')" = "anchor rust solana" ]
+  [ "$(jf "$output" '.facts.composition.manifests | join(" ")')" = "Anchor.toml Cargo.toml" ]
+  [ "$(jf "$output" '.facts.composition.languages | keys | join(" ")')" = "ruby rust" ]
+  [[ "$(CTX)" == *"Topics: anchor, rust, solana."* ]]
+}
+
+@test "the schedule: list's DUE; gather --due -a runs what is due, once a day at 06:00" {
+  run cxm list --json
+  [ "$(jf "$output" '.[0] | "\(.space) \(.schedule) \(.due) \(.record)"')" = "acme daily 06:00 true -" ]
+  run cxm gather --due -a
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"written"* ]]
+  export CXM_NOW=$(( CXM_NOW + 3600 ))
+  run cxm gather --due -a
+  [[ "$output" == *"nothing is due"* ]]
+  run cxm list --json
+  [ "$(jf "$output" '.[0].due')" = false ]
+  export CXM_NOW=$(( CXM_NOW + 86400 ))
+  run cxm list --json
+  [ "$(jf "$output" '.[0].due')" = true ]
+  yq -i '.context.schedule = "none"' "$HOME/src/spaces/acme/space.yml"
+  run cxm gather --due -a
+  [[ "$output" == *"nothing is due"* ]]
+}
+
+@test "summary set: an agent's (ANFS_AS) or a person's, into the record and CONTEXT.md" {
+  cxm gather acme
+  printf 'acme ships an API; this week the CLI landed.\n' > "$BATS_TEST_TMPDIR/s.md"
+  ANFS_AS=acme/context-keeper run cxm summary set "$BATS_TEST_TMPDIR/s.md" acme
+  [ "$status" -eq 0 ]
+  run cxm summary show acme --json
+  [ "$(jf "$output" .by)" = agent:acme/context-keeper ]
+  [[ "$(CTX)" == *"this week the CLI landed"* ]]
+  [[ "$(CTX)" != *"acme makes the API"* ]]
+  [ "$(git -C "$HOME/spaces/acme/docs" log -1 --format=%s)" = "context: acme, the summary (agent:acme/context-keeper)" ]
+  run cxm summary set - acme <<< ""
+  [ "$status" -eq 64 ]
+}
+
+@test "max_lines cuts CONTEXT.md and says so" {
+  yq -i '.context.max_lines = 12' "$HOME/src/spaces/acme/space.yml"
+  cxm gather acme
+  run CTX
+  (( ${#lines[@]} <= 13 ))
+  [[ "$output" == *"(cut at 12 lines: cxm show acme has the rest)"* ]]
+}
+
+@test "new: context: added to space.yml (the source), once; the AGENTS.md line said, not written" {
+  yq -i 'del(.context)' "$HOME/src/spaces/acme/space.yml"
+  git -C "$HOME/src" commit -qam "no context"
+  run cxm validate acme
+  [[ "$output" == *"none"* ]]
+  run cxm new acme --schedule "every 6h" --commit
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Read CONTEXT.md"* ]]
+  [ "$(yq -r .context.schedule "$HOME/src/spaces/acme/space.yml")" = "every 6h" ]
+  [ "$(yq -r .id "$HOME/src/spaces/acme/space.yml")" = acmeid0001 ]
+  [ "$(git -C "$HOME/src" log -1 --format=%s)" = "cxm new acme" ]
+  [ "$(grep -c CONTEXT "$HOME/src/spaces/acme/AGENTS.md")" = 0 ]
+  run cxm new acme
+  [ "$status" -eq 73 ]
+  run cxm new acme --schedule sometimes
+  [ "$status" -eq 64 ] || [ "$status" -eq 73 ]
+}
+
+@test "events: every run is context.gathered (changed true, then false); a render context.rendered" {
+  export ANFS_EVENT_LOG=on
+  cxm gather acme
+  export CXM_NOW=$(( CXM_NOW + 60 ))
+  cxm gather acme
+  local log
+  log=$(find "$HOME" -name '*.jsonl' -path '*acmeid0001*' | head -n 1)
+  [ -n "$log" ]
+  [ "$(jq -r 'select(.type == "io.anfs.context.gathered") | .data.changed' "$log" | tr '\n' ' ')" = "true false " ]
+  [ "$(jq -r 'select(.type == "io.anfs.context.rendered") | .subject' "$log")" = acme ]
+}
+
+@test "path, show: CONTEXT.md's path and the record's; show --json is what an agent reads" {
+  run cxm path acme --record
+  [ "$status" -eq 1 ]
+  cxm gather acme
+  run cxm path acme
+  [ "$output" = "$HOME/src/spaces/acme/CONTEXT.md" ]
+  run cxm path acme --record
+  [ "$output" = "$HOME/spaces/acme/docs/context/2026-12-15T0600-acme.md" ]
+  run cxm show acme --json
+  [ "$(jf "$output" '"\(.space) \(.declared) \(.definition.since) \(.summary.by) \(.facts.store.open)"')" = "acme true 2d cxm 2" ]
+  run cxm show acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"daily 06:00"* ]]
+  cd "$HOME/spaces/acme/app"
+  run cxm path
+  [ "$output" = "$HOME/src/spaces/acme/CONTEXT.md" ]
+  run cxm show nope
+  [ "$status" -eq 1 ]
+}

@@ -1,0 +1,63 @@
+# cxm's detectors: what a space's repos are made of, read from their files at HEAD (cxm gather's
+# composition). Data, not code: a language is a file extension; a detector is a file name (a glob,
+# matched at any depth) and, when given, a pattern (ERE) one of those files contains; its topics
+# are what it means. One file, in the package, for now (anfs-rcld0: packages may extend it later).
+
+languages:
+  sh: shell
+  bash: shell
+  bats: shell
+  zsh: shell
+  rb: ruby
+  rake: ruby
+  go: go
+  rs: rust
+  py: python
+  js: javascript
+  mjs: javascript
+  ts: typescript
+  tsx: typescript
+  ex: elixir
+  exs: elixir
+  heex: elixir
+  sol: solidity
+  java: java
+  kt: kotlin
+  swift: swift
+  c: c
+  h: c
+  cpp: c++
+  cc: c++
+  lua: lua
+  tf: terraform
+  nix: nix
+
+detectors:
+  - {file: Anchor.toml, topics: [solana, anchor]}
+  - {file: Cargo.toml, topics: [rust]}
+  - {file: Cargo.toml, contains: 'anchor-lang', topics: [solana, anchor]}
+  - {file: Cargo.toml, contains: 'solana-program|solana-sdk', topics: [solana]}
+  - {file: foundry.toml, topics: [ethereum, foundry]}
+  - {file: 'hardhat.config.*', topics: [ethereum, hardhat]}
+  - {file: Gemfile, topics: [ruby]}
+  - {file: Gemfile, contains: "gem ['\"]rails['\"]", topics: [rails]}
+  - {file: Gemfile, contains: "gem ['\"]roda['\"]", topics: [roda]}
+  - {file: Gemfile, contains: "gem ['\"]phlex", topics: [phlex]}
+  - {file: '*.gemspec', topics: [ruby-gem]}
+  - {file: go.mod, topics: [go]}
+  - {file: package.json, topics: [node]}
+  - {file: package.json, contains: '"react"', topics: [react]}
+  - {file: package.json, contains: '"next"', topics: [nextjs]}
+  - {file: pyproject.toml, topics: [python]}
+  - {file: requirements.txt, topics: [python]}
+  - {file: mix.exs, topics: [elixir]}
+  - {file: mix.exs, contains: ':phoenix', topics: [phoenix]}
+  - {file: '*.tf', topics: [terraform]}
+  - {file: Dockerfile, topics: [containers]}
+  - {file: compose.yml, topics: [containers]}
+  - {file: compose.yml, contains: 'x-pcm', topics: [pcm-containers]}
+  - {file: image.yml, topics: [pmm-images]}
+  - {file: package.yml, contains: '^(version|depends|links):', topics: [anfs-packages]}
+  - {file: space.yml, topics: [anfs-spaces]}
+  - {file: SKILL.md, topics: [agent-skills]}
+  - {file: '*.bats', topics: [bats]}

@@ -1,0 +1,107 @@
+# cxm — the context manager
+
+A space's context: what it is, what is active, what was decided lately and what it is made of,
+gathered from its records and repos with no AI, kept as records in its docs store and rendered as
+`CONTEXT.md` beside its `space.yml` (anfs-rcld0). People write `AGENTS.md` (the space's rules)
+and point it at `CONTEXT.md` in one line; cxm writes `CONTEXT.md` and never edits `AGENTS.md`.
+
+The judgement (a summary in plain words) is an agent's, run by agm: it wakes on
+`context.gathered`, reads `cxm show --json` and writes `cxm summary set`. cxm names no agent,
+harness or model; without one the summary is `AGENTS.md`'s first paragraph.
+
+## Install
+
+```bash
+ppm install anfs/cxm
+```
+
+It depends on dsm (the docs stores, their spaces and items) and rsm (what a space did in a window:
+`rsm activity --json`; its reports: `rsm history`). cxm calls their commands, never their
+internals; rsm never calls cxm.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `cxm list` | The spaces with a `context:`: `SPACE SCHEDULE LAST DUE RECORD` |
+| `cxm show [space]` | Its definition, its latest record, `CONTEXT.md`'s path (`--json`: the facts, what an agent reads) |
+| `cxm path [space] [--record]` | `CONTEXT.md`'s path, or the latest record's |
+| `cxm validate [space] [-a]` | The definition against what cxm reads: `SPACE STATUS DETAIL` |
+| `cxm new [space] [--schedule] [--commit]` | A `context:` with the defaults, into the space's `space.yml` (its source); says the `AGENTS.md` line to add |
+| `cxm gather [space...] [-a] [--due] [-n] [--commit]` | The facts; a record when they changed; `CONTEXT.md` from it; an event every run |
+| `cxm render [space] [-n] [--commit]` | `CONTEXT.md` from the latest record, when it differs |
+| `cxm summary show\|set` | The latest record's summary; `set <file\|-> [space]` writes it (an agent's: `ANFS_AS`) |
+| `cxm history [space]` | The records: `RECORD DATE SUMMARY` |
+| `cxm config list\|set` | cxm's settings (none of its own yet) |
+
+The space is the one named (its path, or its last word when one space has it), else the one the
+current directory is in. `cxm help contexts` is the manual.
+
+Exit codes: 0 done; 1 not found, or the definition is wrong; 64 usage; 69 unavailable (dsm, rsm,
+yq, jq); 73 exists (`cxm new` on a space that has a `context:`).
+
+## A space's `context:`
+
+The space's own `space.yml` (cxm's key; `x-anfs-owner: cxm` in wsm's schema). A space with no
+`context:` has no context and costs nothing. Only the space's own key is read for now: no cascade
+from the organisation or the spaces above (deferred, anfs-rcld0).
+
+```yaml
+context:
+  schedule: daily 06:00   # none (default: by hand), every 6h, daily HH:MM, weekly mon HH:MM
+  since: 14d              # the window: that long before now
+  repos: all              # or a list of the space's repos
+  events: []              # event types counted (empty: all)
+  composition: true       # languages, manifests, topics (the detectors)
+  reports: true           # the latest report of each rsm entry (false: none)
+  max_lines: 60           # CONTEXT.md's length at most
+```
+
+The schedule is run by anfsd (`cxm gather --due -a --commit`): `--due` decides from each
+definition and its last run on this machine (`$XDG_STATE_HOME/cxm/runs/<space>`, else the latest
+record's time), so the caller can be frequent and plain.
+
+## The record
+
+`context/<YYYY-MM-DD>THHMM-<space>.md` in the space's docs store (the space's path, `/` made `-`),
+a dsm document of type `context` (FORMAT.md 2.9.1; dsm leaves its fields alone). Its front matter:
+`space`, `space_id`, `store`, `definition`, `window` (from, to and each repo's commit at the end),
+`digest` (`sha256:` of the facts), `summary` (`by`, `at`, `text`) and `facts`:
+
+- `store`: open items and their states, what waits on the person, the newest open, done, dropped
+  and added in the window, decisions
+- `activity`: commits per repo and per item in the window (cxm's own commits, records and
+  `CONTEXT.md`, are not counted), untrailered commits
+- `events`: counts by type
+- `composition`: files, languages (percent of files by extension), manifests, topics
+- `reports`: the latest of each entry
+
+A record is written, and committed in the store, only when the digest differs from the latest's;
+git holds the history. Every run is an event either way: `context.gathered` (`changed`, `record`,
+`digest`); a render that wrote `CONTEXT.md` is `context.rendered`.
+
+## CONTEXT.md
+
+Beside the space's `space.yml`, in its source (wsm links it into the space): a first line saying
+where it came from, then the summary, Active, Decided lately, Made of, Reports and How work is
+done here (the docs store, the trailer, the repos, the stores above, the register). Replaced
+whole, at most `max_lines`, written only when it differs; `--commit` (or `ANFS_COMMIT=auto`)
+commits it alone in the source (anfs-cgaui), never pushed.
+
+## The detectors
+
+`~/.local/lib/cxm/detectors.yml`, data: `languages` (an extension and its language) and
+`detectors` (a file name, a glob matched at any depth, an optional ERE it contains, and its
+topics: `Anchor.toml` means solana and anchor). Read from each repo's files at HEAD, no checkout,
+no network. One file in the package for now.
+
+## Tests
+
+`bats packages/cxm/tests/cxm.bats </dev/null`: rsm's and dsm's helpers (a temp HOME, fixture
+repos, stubs for anfs and wsm), this checkout's dsm and rsm; no agent or model runs.
+
+## Not yet
+
+Recommendations (deferred), the cascade of `context:` and detectors from packages (deferred), a
+space below another reading its parent's context, anfsd's schedule runner, and the agent (agm's
+definition that wakes on `context.gathered`).
