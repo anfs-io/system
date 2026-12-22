@@ -92,8 +92,19 @@ ANFS_SOURCES_DEFAULT="${ANFS_SOURCES_DEFAULT-$ANFS_LIB_DIR/default-sources.yml}"
 # shipped files, the vocabulary, anfs's own package.yml), never by a path relative to itself: the
 # source core (a job's worktree of it under ANFS_WORK, when the job has one). The environment's
 # ANFS_CORE_DIR wins (a test, a tree run in place)
+# Core is the tool's own organisation's delegated source core: sources/<org>/core, <org> the
+# default list's org: label (anfs; read without yq, a line `org: {label: <x>, ...}`)
 if [[ -z "${ANFS_CORE_DIR:-}" ]]; then
-  ANFS_CORE_DIR="$ANFS_SOURCES_HOME/core"
+  _anfs_def_org=anfs
+  if [[ -n "$ANFS_SOURCES_DEFAULT" && -f "$ANFS_SOURCES_DEFAULT" ]]; then
+    while IFS= read -r _anfs_l; do
+      [[ "$_anfs_l" =~ ^org:.*label:[[:space:]]*([A-Za-z0-9_][A-Za-z0-9._-]*) ]] || continue
+      _anfs_def_org="${BASH_REMATCH[1]}"
+      break
+    done < "$ANFS_SOURCES_DEFAULT"
+  fi
+  ANFS_CORE_DIR="$ANFS_SOURCES_HOME/$_anfs_def_org/core"
+  unset _anfs_def_org _anfs_l
   if [[ -n "$ANFS_WORK_DIR" && -d "$ANFS_WORK_DIR/core/packages/anfs" ]]; then ANFS_CORE_DIR="$ANFS_WORK_DIR/core"; fi
 fi
 ANFS_BIN_DIR="$HOME/.local/bin"
@@ -139,7 +150,7 @@ ANFS_TOOLS="ppm pcm pmm psm wsm"
 
 # The top-level directories (kinds) of a source each tool reads, space-separated: one each, but
 # pmm's two, machines/ and images/ (it builds the images, then makes the machines). The order it
-# installs them is the tool's own. `images/` was `machines/images/` until core/pmm 0.15.0. rsm's
+# installs them is the tool's own. `images/` was `machines/images/` until anfs/pmm 0.15.0. rsm's
 # reports/, vrm's releases/ and dvm's devices/ are read where they are (nothing of them
 # installed), so none is in ANFS_TOOLS
 anfs_tool_dir() {
@@ -320,7 +331,7 @@ anfs_conf_read() {
 # paths.sh runs it for anfs when sourced; anfs_tool_paths <tool> for the tool. A second call loads
 # nothing new. A line naming an environment-only variable is skipped with one warning.
 # A package hook that needs its tool's setting calls it itself: hooks run inside ppm, which has
-# loaded only anfs's and ppm's (core/tsm's TSM_AUTOJOIN: anfs_load_conf tsm).
+# loaded only anfs's and ppm's (anfs/tsm's TSM_AUTOJOIN: anfs_load_conf tsm).
 # Usage: anfs_load_conf [tool]
 anfs_load_conf() {
   local tool="${1:-anfs}" file name i dir

@@ -14,8 +14,8 @@
 #       resolve.sh's anfs_kind, else <kind> less a trailing s
 #
 # Addresses. One address names one resource:
-#   <source>/<name>       that source's
-#   <name>                the highest-priority source's; the lower ones that have it are shadowed
+#   <org>/<name>          that organisation's (any of its sources: resolve.sh)
+#   <name>                the highest-priority organisation's; the lower ones that have it are shadowed
 #   <repo>[:<name>]       outside any source (owner/repo, a URL, git@host:owner/repo): one
 #                         resource, or the whole repo (<name> *). Fetching it is the tool's
 #                         (psm: npx skills). Intercepted: a <repo> that is a source's (its URL in
@@ -109,7 +109,9 @@ _anfs_res_keep_sources() {
   shift
   local -a names=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"}) dirs=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
   local -a kdirs=(${ANFS_SRC_KDIRS[@]+"${ANFS_SRC_KDIRS[@]}"}) resolve=(${ANFS_SRC_RESOLVE[@]+"${ANFS_SRC_RESOLVE[@]}"})
+  local -a srcs=(${ANFS_SRC_SOURCES[@]+"${ANFS_SRC_SOURCES[@]}"}) mounts=(${ANFS_SRC_MOUNTS[@]+"${ANFS_SRC_MOUNTS[@]}"})
   "$f" "$@" || rc=$?
+  ANFS_SRC_SOURCES=(${srcs[@]+"${srcs[@]}"}) ANFS_SRC_MOUNTS=(${mounts[@]+"${mounts[@]}"})
   ANFS_SRC_NAMES=(${names[@]+"${names[@]}"}) ANFS_SRC_DIRS=(${dirs[@]+"${dirs[@]}"})
   ANFS_SRC_KDIRS=(${kdirs[@]+"${kdirs[@]}"}) ANFS_SRC_RESOLVE=(${resolve[@]+"${resolve[@]}"})
   ANFS_SRC_KIND="$kind"
@@ -170,8 +172,8 @@ _anfs_res_repo_source() {
   for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
     u=$(_anfs_res_repo_key "${GITSRC_URLS[$i]}")
     [[ "$u" == "$key" ]] || continue
-    anfs_is_source "${GITSRC_NAMES[$i]}" || return 1
-    ANFS_RES_SRC="${GITSRC_NAMES[$i]}"
+    anfs_is_source "${GITSRC_ORGS[$i]}" || return 1
+    ANFS_RES_SRC="${GITSRC_ORGS[$i]}"
     return 0
   done
   return 1
@@ -247,6 +249,7 @@ _anfs_res_parse() {
 
 _anfs_res_list() {
   local kind="$1" i want n f _ANFS_RES_M
+  local -A at=()
   shift
   _anfs_res_known "$kind" || return 1
   want=" $* "
@@ -257,6 +260,12 @@ _anfs_res_list() {
     while IFS= read -r f; do
       [[ -n "$f" ]] || continue
       n="${f%/*}" n="${n##*/}"
+      # one organisation's two sources with one name: refused (resolve.sh)
+      if [[ -n "${at[${ANFS_SRC_NAMES[$i]}/$n]+x}" ]]; then
+        _anfs_dup "${ANFS_SRC_NAMES[$i]}/$n" "${at[${ANFS_SRC_NAMES[$i]}/$n]}" "$i"
+        continue
+      fi
+      at[${ANFS_SRC_NAMES[$i]}/$n]="$i"
       printf '%s|%s|%s\n' "${ANFS_SRC_NAMES[$i]}" "$n" "$(cd -P -- "${ANFS_SRC_DIRS[$i]}/$kind/$n" && pwd -P)"
     done < <(find "${ANFS_SRC_DIRS[$i]}/$kind" -mindepth 2 -maxdepth 2 -name "$_ANFS_RES_M" 2>/dev/null | sort)
   done

@@ -64,7 +64,7 @@
 # organisations', the default) and, within a file, its listed order.
 
 # One clone at one path (repo.sh), from the directory this file really lives in: its link resolved,
-# so a pull that brings repo.sh works before core/anfs is installed again
+# so a pull that brings repo.sh works before anfs/anfs is installed again
 _gitsrc_self="${BASH_SOURCE[0]}"
 [[ "$_gitsrc_self" == */* ]] || _gitsrc_self="./$_gitsrc_self"
 while [[ -L "$_gitsrc_self" ]]; do
@@ -160,7 +160,8 @@ _gitsrc_url_key() {
 }
 
 # The organisation a git URL is the .anfs record of (<host>/<owner>/.anfs; file:///<dir>/<owner>/.anfs
-# too), in lower case, into REPLY; false for any other
+# too), in lower case, into REPLY; false for any other. Only a hint (an owner to label an org by):
+# which sources are organisations is the merge's (gitsrc_collect)
 gitsrc_url_org() {
   REPLY=""
   gitsrc_is_git_url "$1" || return 1
@@ -169,24 +170,71 @@ gitsrc_url_org() {
   REPLY="${BASH_REMATCH[1],,}"
 }
 
-# The merged view (the header's rule) into GITSRC_NAMES, GITSRC_URLS, GITSRC_RESOLVE (auto or
-# explicit), GITSRC_REFS, GITSRC_PRIOS (the machine's number; empty: none), GITSRC_UIS (JSON; empty:
-# none), GITSRC_LAYERS (default, org, machine: the lowest that declares it), GITSRC_ORGS (the
-# organisation whose declaration declares it, for layer org) and GITSRC_MINE (url: the machine's
-# list has an entry with a url for it, so src remove takes it off; ovr: only an override; empty:
-# none), in priority order. Computed once per content of the files read.
+# The default source's directory inside its organisation's (sources/<org>/anfs): one constant,
+# a reserved name no delegated source may have
+GITSRC_DEFAULT_DIR=anfs
+
+# Source <id>'s directory under GITSRC_REPOS_DIR, into REPLY: an organisation's default source
+# (<org>) at <org>/anfs, a delegated one (<org>/<name>) at <org>/<name>
+gitsrc_subdir() {
+  if [[ "$1" == */* ]]; then REPLY="$1"; else REPLY="$1/$GITSRC_DEFAULT_DIR"; fi
+}
+
+# True when <name> may be an organisation's label or a delegated source's name: letters, digits,
+# . _ - (no /), not starting with . or -
+gitsrc_name_ok() {
+  [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]
+}
+
+# The default list's organisation (its `org: {label: anfs, url: ...}`), into GITSRC_DEF_ORG_LABEL
+# and GITSRC_DEF_ORG_URL; empty without one
+_gitsrc_default_org() {
+  GITSRC_DEF_ORG_LABEL="" GITSRC_DEF_ORG_URL=""
+  [[ -n "${GITSRC_DEFAULT_LIST:-}" && -f "$GITSRC_DEFAULT_LIST" ]] || return 0
+  local t
+  t=$(yq -r '[(.org.label // ""), (.org.url // "")] | join("	")' "$GITSRC_DEFAULT_LIST" 2>/dev/null) || return 0
+  GITSRC_DEF_ORG_LABEL="${t%%$'\t'*}" GITSRC_DEF_ORG_URL="${t#*$'\t'}"
+}
+
+# The merged view (the header's rule), every source by its id (an organisation's label for its
+# default source, <org>/<name> for a delegated one), into GITSRC_NAMES (the ids), GITSRC_URLS,
+# GITSRC_RESOLVE (auto or explicit: a delegated source is explicit when its organisation's
+# default source is), GITSRC_REFS, GITSRC_PRIOS (its organisation's number, from the machine's
+# list; empty: none), GITSRC_UIS (JSON; empty: none), GITSRC_LAYERS (default, org, machine: the
+# lowest that declares it), GITSRC_ORGS (its organisation's label) and GITSRC_MINE (url: the
+# machine's list has an entry with a url for it, so src remove takes it off; ovr: only an
+# override; empty: none), in priority order: an organisation's sources together, its default
+# source first, then the delegated ones in its declaration's order (the default list's after).
+# Computed once per content of the files read.
 declare -g _GITSRC_VIEW_SIG="" _GITSRC_VIEW=""
 gitsrc_collect() {
-  local -a files=() layers=() orgs=() ranks=()
-  local f t sig="" j k n=0 key url org
-  # the machine's list first: it says which organisations' declarations are read
+  local -a files=() layers=() orgs=()
+  local f t sig="" j k key url org def_label=""
+  # the machine's list first: it says which organisations are on this machine (its keys with no
+  # /, each an organisation's default source), so which declarations are read
   gitsrc_read_list "${GITSRC_LIST:-}"
   local -a m_names=(${GITSRC_E_NAMES[@]+"${GITSRC_E_NAMES[@]}"}) m_urls=(${GITSRC_E_URLS[@]+"${GITSRC_E_URLS[@]}"})
-  [[ -z "${GITSRC_DEFAULT_LIST:-}" ]] || { files+=("$GITSRC_DEFAULT_LIST") layers+=(default) orgs+=(""); }
+  _gitsrc_default_org
+  if [[ -n "$GITSRC_DEF_ORG_LABEL" ]]; then
+    def_label="$GITSRC_DEF_ORG_LABEL"
+    # the machine's label for the default list's organisation, when it lists it
+    if [[ -n "$GITSRC_DEF_ORG_URL" ]]; then
+      _gitsrc_url_key "$GITSRC_DEF_ORG_URL"; k="$REPLY"
+      for j in "${!m_names[@]}"; do
+        [[ -n "${m_urls[$j]}" && "${m_names[$j]}" != */* ]] || continue
+        _gitsrc_url_key "${m_urls[$j]}"
+        [[ "$REPLY" == "$k" ]] || continue
+        def_label="${m_names[$j]}"
+        break
+      done
+    fi
+  fi
+  [[ -z "${GITSRC_DEFAULT_LIST:-}" ]] || { files+=("$GITSRC_DEFAULT_LIST") layers+=(default) orgs+=("$def_label"); }
   if [[ -n "${GITSRC_ORGS_DIR:-}" && -d "$GITSRC_ORGS_DIR" ]]; then
     for j in "${!m_names[@]}"; do
-      gitsrc_url_org "${m_urls[$j]}" || continue
-      org="$REPLY" f="$GITSRC_ORGS_DIR/$org.yml"
+      org="${m_names[$j]}"
+      [[ -n "${m_urls[$j]}" && "$org" != */* ]] || continue
+      f="$GITSRC_ORGS_DIR/$org.yml"
       [[ -f "$f" && " ${orgs[*]} " != *" $org "* ]] || continue
       files+=("$f") layers+=(org) orgs+=("$org")
     done
@@ -202,28 +250,68 @@ gitsrc_collect() {
     return 0
   fi
 
+  # Every entry is given its source's id first: in the default list <org>/<key>; in org <o>'s
+  # declaration <o> for the entry with <o>'s url (the declaration naming itself), else <o>/<key>;
+  # in the machine's list the key as it is (<org>, or <org>/<name>)
   local -a names=() urls=() res=() refs=() prios=() uis=() lay=() org_of=() mine=() rank=() at_li=()
-  local -A by_key=() by_url=()
-  local li nl=${#files[@]} r i e_res e_ref e_prio e_ui
+  local -A by_key=() by_url=() org_url=()
+  local li nl=${#files[@]} r i id e_res e_ref e_prio e_ui
+  for j in "${!m_names[@]}"; do
+    [[ -n "${m_urls[$j]}" && "${m_names[$j]}" != */* ]] || continue
+    _gitsrc_url_key "${m_urls[$j]}"; org_url[${m_names[$j]}]="$REPLY"
+  done
   for li in "${!files[@]}"; do
     gitsrc_read_list "${files[$li]}"
-    # the rank a url entry of this layer gives: the machine's first, then the organisations', the
-    # default last; within a file, its order
-    if [[ "${layers[$li]}" == machine ]]; then r=0; else r=$(( (nl - li) * 100000 )); fi
+    org="${orgs[$li]}"
+    # the rank a url entry of this layer gives within its organisation: the declaration's order
+    # (its own entry first), the default list's after it, the machine's additions last
+    case "${layers[$li]}" in machine) r=200000 ;; org) r=0 ;; default) r=100000 ;; esac
     for j in "${!GITSRC_E_NAMES[@]}"; do
       key="${GITSRC_E_NAMES[$j]}" url="${GITSRC_E_URLS[$j]}"
       e_res="${GITSRC_E_RESOLVE[$j]}" e_ref="${GITSRC_E_REFS[$j]}" e_prio="${GITSRC_E_PRIOS[$j]}" e_ui="${GITSRC_E_UIS[$j]}"
-      if [[ -n "$e_prio" && "${layers[$li]}" != machine ]]; then
-        _gitsrc_warn "${files[$li]}: source '$key' has a priority: only the machine's list ($(_gitsrc_disp "${GITSRC_LIST:-sources.yml}")) has them; ignoring it"
+      if [[ "${layers[$li]}" == machine ]]; then
+        id="$key"
+        if [[ "$id" == */*/* ]] || ! gitsrc_name_ok "${id%%/*}" || { [[ "$id" == */* ]] && ! gitsrc_name_ok "${id#*/}"; }; then
+          _gitsrc_warn "${files[$li]}: '$key' is no source (<org>, or <org>/<name>); ignoring it"
+          continue
+        fi
+        if [[ "$id" == */* && "${id#*/}" == "$GITSRC_DEFAULT_DIR" ]]; then
+          _gitsrc_warn "${files[$li]}: '$key': $GITSRC_DEFAULT_DIR is the default source's own directory, no delegated source may have it; ignoring it"
+          continue
+        fi
+      else
+        if ! gitsrc_name_ok "$key"; then
+          _gitsrc_warn "${files[$li]}: '$key' is no source name (letters, digits, . _ -); ignoring it"
+          continue
+        fi
+        [[ -n "$org" ]] || { _gitsrc_warn "${files[$li]}: no org: {label: <org>} names its organisation; ignoring '$key'"; continue; }
+        id="$org/$key"
+        if [[ -n "$url" && -n "${org_url[$org]+x}" ]]; then
+          _gitsrc_url_key "$url"
+          [[ "$REPLY" != "${org_url[$org]}" ]] || id="$org"
+        fi
+        if [[ "$id" == */* && "$key" == "$GITSRC_DEFAULT_DIR" ]]; then
+          _gitsrc_warn "${files[$li]}: '$key': $GITSRC_DEFAULT_DIR is the default source's own directory, no delegated source may have it; ignoring it"
+          continue
+        fi
+      fi
+      if [[ -n "$e_prio" && ( "${layers[$li]}" != machine || "$id" == */* ) ]]; then
+        _gitsrc_warn "${files[$li]}: '$key' has a priority: only an organisation in the machine's list ($(_gitsrc_disp "${GITSRC_LIST:-sources.yml}")) has one; ignoring it"
         e_prio=""
       fi
       i=""
-      [[ -z "${by_key[$key]+x}" ]] || i="${by_key[$key]}"
+      [[ -z "${by_key[$id]+x}" ]] || i="${by_key[$id]}"
       if [[ -z "$i" && -n "$url" ]]; then
+        # the same repo under another name, in the same organisation: a label override
         _gitsrc_url_key "$url"
-        [[ -z "${by_url[$REPLY]+x}" ]] || i="${by_url[$REPLY]}"
+        k="${id%%/*}"$'\x1f'"$REPLY"
+        [[ -z "${by_url[$k]+x}" ]] || i="${by_url[$k]}"
         if [[ -n "$i" && "${at_li[$i]}" == "$li" ]]; then
           _gitsrc_warn "${files[$li]}: source '$key' has the url of '${names[$i]}' ($url); ignoring it"
+          continue
+        fi
+        if [[ -n "$i" && "${names[$i]//[^\/]/}" != "${id//[^\/]/}" ]]; then
+          _gitsrc_warn "${files[$li]}: source '$key' has the url of '${names[$i]}' ($url): write it as ${names[$i]}; ignoring it"
           continue
         fi
       fi
@@ -235,18 +323,19 @@ gitsrc_collect() {
         [[ "${layers[$li]}" != machine || -n "${mine[$i]}" ]] || mine[i]=ovr
       elif [[ -z "$i" ]]; then
         i=${#names[@]}
-        names+=("$key") urls+=("$url") res+=(auto) refs+=("") prios+=("") uis+=("") lay+=("${layers[$li]}")
-        org_of+=("${orgs[$li]}") mine+=("") rank+=("$(( r + j ))")
+        names+=("$id") urls+=("$url") res+=(auto) refs+=("") prios+=("") uis+=("") lay+=("${layers[$li]}")
+        org_of+=("${id%%/*}") mine+=("") rank+=("$(( r + j ))")
       else
-        # the same source: this layer's url and alias (a label override), and its place
+        # the same source: this layer's url and name (a label override within its organisation)
         unset "by_key[${names[$i]}]"
-        _gitsrc_url_key "${urls[$i]}"; unset "by_url[$REPLY]"
-        names[i]="$key" urls[i]="$url" rank[i]=$(( r + j ))
+        _gitsrc_url_key "${urls[$i]}"; unset "by_url[${names[$i]%%/*}"$'\x1f'"$REPLY]"
+        names[i]="$id" urls[i]="$url"
+        [[ "${layers[$li]}" == machine ]] || rank[i]=$(( r + j ))
       fi
       if [[ -n "$url" ]]; then
         at_li[i]="$li"
-        by_key[$key]="$i"
-        _gitsrc_url_key "$url"; by_url[$REPLY]="$i"
+        by_key[$id]="$i"
+        _gitsrc_url_key "$url"; by_url[${id%%/*}$'\x1f'$REPLY]="$i"
         [[ "${layers[$li]}" != machine ]] || mine[i]=url
       fi
       [[ -z "$e_res" ]] || res[i]="$e_res"
@@ -256,14 +345,40 @@ gitsrc_collect() {
     done
   done
 
-  # priority order: a number first (lowest first, then by rank), then the rest by rank
+  # The organisations' order: a priority first (lowest first), then the rest as the machine's
+  # list names them, then those only the default list has. Within one, its default source first,
+  # then by rank.
+  local -A o_pos=() o_prio=() o_res=()
+  local n=0
+  for j in "${!m_names[@]}"; do
+    org="${m_names[$j]}"
+    [[ "$org" != */* && -z "${o_pos[$org]+x}" ]] || continue
+    o_pos[$org]=$n; n=$((n + 1))
+  done
+  for i in "${!names[@]}"; do
+    org="${org_of[$i]}"
+    [[ -n "${o_pos[$org]+x}" ]] || { o_pos[$org]=$((100000 + n)); n=$((n + 1)); }
+    if [[ "${names[$i]}" != */* ]]; then
+      o_prio[$org]="${prios[$i]}" o_res[$org]="${res[$i]}"
+    fi
+  done
+  for i in "${!names[@]}"; do
+    org="${org_of[$i]}"
+    [[ "${names[$i]}" == */* ]] || continue
+    prios[i]="${o_prio[$org]:-}"
+    [[ "${o_res[$org]:-auto}" != explicit ]] || res[i]=explicit
+  done
   local -a order=()
   if (( ${#names[@]} > 0 )); then
     mapfile -t order < <(for i in "${!names[@]}"; do
-      if [[ -n "${prios[$i]}" ]]; then printf '0\t%012d\t%012d\t%s\n' "${prios[$i]}" "${rank[$i]}" "$i"
-      else printf '1\t%012d\t%012d\t%s\n' 0 "${rank[$i]}" "$i"
+      org="${org_of[$i]}"
+      if [[ "${names[$i]}" == */* ]]; then k="${rank[$i]}"; else k=-1; fi
+      if [[ -n "${o_prio[$org]:-}" ]]; then
+        printf '0\t%012d\t%012d\t%013d\t%s\n' "${o_prio[$org]}" "${o_pos[$org]}" "$((k + 1))" "$i"
+      else
+        printf '1\t%012d\t%012d\t%013d\t%s\n' 0 "${o_pos[$org]}" "$((k + 1))" "$i"
       fi
-    done | LC_ALL=C sort -t$'\t' -k1,1n -k2,2n -k3,3n | cut -f4)
+    done | LC_ALL=C sort -t$'\t' -k1,1n -k2,2n -k3,3n -k4,4n | cut -f5)
   fi
   GITSRC_NAMES=() GITSRC_URLS=() GITSRC_RESOLVE=() GITSRC_REFS=() GITSRC_PRIOS=() GITSRC_UIS=()
   GITSRC_LAYERS=() GITSRC_ORGS=() GITSRC_MINE=()
@@ -271,7 +386,7 @@ gitsrc_collect() {
     GITSRC_NAMES+=("${names[$i]}") GITSRC_URLS+=("${urls[$i]}") GITSRC_RESOLVE+=("${res[$i]}")
     GITSRC_REFS+=("${refs[$i]}") GITSRC_PRIOS+=("${prios[$i]}") GITSRC_UIS+=("${uis[$i]}")
     GITSRC_LAYERS+=("${lay[$i]}") GITSRC_ORGS+=("${org_of[$i]}") GITSRC_MINE+=("${mine[$i]}")
-    gitsrc_debug "Source: ${urls[$i]} -> ${names[$i]} (${lay[$i]}${org_of[$i]:+ ${org_of[$i]}}, resolve: ${res[$i]}${prios[$i]:+, priority: ${prios[$i]}}${refs[$i]:+, ref: ${refs[$i]}})"
+    gitsrc_debug "Source: ${urls[$i]} -> ${names[$i]} (${lay[$i]}, resolve: ${res[$i]}${prios[$i]:+, priority: ${prios[$i]}}${refs[$i]:+, ref: ${refs[$i]}})"
   done
   _GITSRC_VIEW_SIG="$sig"
   _GITSRC_VIEW=$(declare -p GITSRC_NAMES GITSRC_URLS GITSRC_RESOLVE GITSRC_REFS GITSRC_PRIOS GITSRC_UIS \
@@ -323,7 +438,8 @@ gitsrc_dir() {
 # gitsrc_dir into REPLY, in this shell (a loop over every source forks nothing)
 gitsrc_dir_reply() {
   local i url
-  REPLY="$GITSRC_REPOS_DIR/$1"
+  gitsrc_subdir "$1"
+  REPLY="$GITSRC_REPOS_DIR/$REPLY"
   [[ "${GITSRC_LINK_LOCAL:-false}" == true ]] || return 0
   for i in "${!GITSRC_NAMES[@]}"; do
     [[ "${GITSRC_NAMES[$i]}" == "$1" ]] || continue
@@ -532,7 +648,7 @@ gitsrc_show_detail() {
 _gitsrc_count_kind() {
   local d="$1" k="$2"
   case "$k" in
-    images) # images/; machines/images/ before core/pmm 0.15.0, still read for one release
+    images) # images/; machines/images/ before anfs/pmm 0.15.0, still read for one release
       if [[ -d "$d/images" ]]; then _gitsrc_count "$d/images" image.yml; return 0; fi
       [[ -d "$d/machines/images" ]] || return 1
       _gitsrc_count "$d/machines/images" image.yml; return 0 ;;
@@ -667,9 +783,11 @@ gitsrc_show() {
 # --- src add / remove --------------------------------------------------------------------------
 
 # A new list's first lines (gitsrc_list_writable)
-GITSRC_LIST_HEAD='# The anfs sources of this machine (anfs src add, remove and set-* edit it; written by anfs src
-# only). It overrides the list the tool ships and the declarations of the organisations: priority: N (1
-# wins over 2), ref:, resolve: explicit (reached only by its full name, <alias>/<name>), ui:.
+GITSRC_LIST_HEAD='# The organisations and sources of this machine, written by anfs src only (add, remove, set-*).
+# A key is an organisation (its default source, checked out at sources/<org>/anfs) or
+# <org>/<name> (a delegated source of it, at sources/<org>/<name>); it overrides the list the tool
+# ships and the organisations declarations: priority: N on an organisation (1 wins over 2), ref:,
+# resolve: explicit (its resources reached only by their full name, <org>/<name>), ui:.
 sources:'
 
 # True when list <file> may be written: it is there, or is made (with GITSRC_LIST_HEAD)
@@ -915,7 +1033,15 @@ gitsrc_add() {
   [[ -n "$alias" ]] || _gitsrc_fail 64 "$url names no directory: give the source an alias"
   # local is every tool's own config directory, the implicit source (pcm, pmm, psm)
   [[ "$alias" != local ]] || _gitsrc_fail 64 "'local' is reserved (each tool's own config directory): give the source another alias"
-  [[ "$alias" =~ ^[A-Za-z0-9._-]+$ ]] || _gitsrc_fail 64 "'$alias' is not an alias (letters, digits, . _ -)"
+  # an organisation (its default source), or <org>/<name>: a delegated source of it
+  if [[ "$alias" == */* ]]; then
+    [[ "$alias" != */*/* ]] && gitsrc_name_ok "${alias%%/*}" && gitsrc_name_ok "${alias#*/}" ||
+      _gitsrc_fail 64 "'$alias' is not a source (<org>, or <org>/<name>: letters, digits, . _ -)"
+    [[ "${alias#*/}" != "$GITSRC_DEFAULT_DIR" ]] ||
+      _gitsrc_fail 64 "'$alias': $GITSRC_DEFAULT_DIR is the default source's own directory (sources/${alias%%/*}/$GITSRC_DEFAULT_DIR): give the source another name"
+  else
+    gitsrc_name_ok "$alias" || _gitsrc_fail 64 "'$alias' is not an organisation's label (letters, digits, . _ -)"
+  fi
   gitsrc_list_writable "$list" || exit 1
 
   # Already listed
@@ -1046,7 +1172,7 @@ gitsrc_set_url() {
       '.sources[strenv(A)] = ((.sources[strenv(A)] // {}) + {"url": strenv(U)}) | .sources[strenv(A)] style="flow"' || exit 1
     echo "Source $alias: $old -> $url (in this machine's list, over $(_gitsrc_from "$alias"; echo "$REPLY"))"
   fi
-  dir="$GITSRC_REPOS_DIR/$alias"
+  gitsrc_subdir "$alias"; dir="$GITSRC_REPOS_DIR/$REPLY"
   if ! gitsrc_is_git_url "$url"; then
     _gitsrc_add_link "$url" "$alias" || true
   elif [[ -L "$dir" ]]; then
@@ -1235,11 +1361,41 @@ gitsrc_migrate() {
     rows=$(yq -p yaml -o yaml -r '(.sources // {}) | to_entries | .[] | (.value // {}) as $v
         | [.key, ($v.active == false | tostring), "=" + ($v.ref // "" | tostring), ($v.url // "" | tostring)] | join("	")' "$user") ||
       { _gitsrc_err "$(_gitsrc_disp "$user") is not a source list: nothing migrated"; return 1; }
+    # the default list's organisation and sources, for the names they now have: its .anfs is the
+    # organisation (anfs-dev: anfs), an entry for one of its sources (core, stack) is <org>/<name>
+    local -A d_url=() d_key=()
+    local dk du dorg=""
+    _gitsrc_default_org
+    dorg="$GITSRC_DEF_ORG_LABEL"
+    if [[ -n "$dorg" ]]; then
+      gitsrc_read_list "$GITSRC_DEFAULT_LIST"
+      for dk in "${!GITSRC_E_NAMES[@]}"; do
+        d_key[${GITSRC_E_NAMES[$dk]}]=1
+        [[ -z "${GITSRC_E_URLS[$dk]}" ]] || { _gitsrc_url_key "${GITSRC_E_URLS[$dk]}"; d_url[$REPLY]="${GITSRC_E_NAMES[$dk]}"; }
+      done
+    fi
     while IFS=$'\t' read -r name res ref url; do
       [[ -n "$name" ]] || continue
       ref="${ref#=}"
       keep=""
-      if [[ -n "$url" ]]; then
+      if [[ -n "$dorg" ]]; then
+        du=""
+        [[ -z "$url" ]] || { _gitsrc_url_key "$url"; du="$REPLY"; }
+        if [[ -n "$du" && -n "$GITSRC_DEF_ORG_URL" ]] && _gitsrc_url_key "$GITSRC_DEF_ORG_URL" && [[ "$du" == "$REPLY" ]]; then
+          [[ "$name" == "$dorg" ]] || echo "Renamed: $name -> $dorg (the organisation's label)"
+          name="$dorg"
+        elif [[ -n "$du" && -n "${d_url[$du]+x}" ]]; then
+          echo "Renamed: $name -> $dorg/${d_url[$du]} (a source of the organisation $dorg)"
+          name="$dorg/${d_url[$du]}"
+        elif [[ -z "$url" && -n "${d_key[$name]+x}" ]]; then
+          echo "Renamed: $name -> $dorg/$name (a source of the organisation $dorg)"
+          name="$dorg/$name"
+        fi
+      fi
+      if [[ -n "$url" && "$name" == */* ]]; then
+        keep="url: $(_gitsrc_yaml_scalar "$url")"
+        [[ -z "$ref" ]] || keep+=", ref: $(_gitsrc_yaml_scalar "$ref")"
+      elif [[ -n "$url" ]]; then
         n=$((n + 1))
         keep="url: $(_gitsrc_yaml_scalar "$url")"
         [[ "$res" != true ]] || keep+=", resolve: explicit"
@@ -1284,23 +1440,19 @@ _gitsrc_yaml_scalar() {
 
 # --- organisations' declarations ---------------------------------------------------------------
 
-# Source <alias>'s declaration linked as its organisation's ($GITSRC_ORGS_DIR/<org>.yml ->
-# <its dir>/$GITSRC_DECL), when it is an organisation's .anfs (its url, or a local checkout's
-# origin, is <host>/<org>/.anfs) and holds one; a link of its that is there with no declaration
-# behind it is taken away. <url>: its url (default: the collected one). Nothing for any other
-# source, or without GITSRC_ORGS_DIR. False when the link could not be made.
+# Source <id>'s declaration linked as its organisation's ($GITSRC_ORGS_DIR/<org>.yml ->
+# <its dir>/$GITSRC_DECL), when it is an organisation's default source (an id with no /) and holds
+# one; a link of its that is there with no declaration behind it is taken away. Nothing for a
+# delegated source, or without GITSRC_ORGS_DIR. False when the link could not be made.
 gitsrc_org_link() {
-  local alias="$1" url="${2:-}" dir org link o
-  [[ -n "${GITSRC_ORGS_DIR:-}" ]] || return 0
+  local alias="$1" url="${2:-}" dir link
+  [[ -n "${GITSRC_ORGS_DIR:-}" && "$alias" != */* ]] || return 0
   if [[ -z "$url" ]]; then _gitsrc_at "$alias" || return 0; url="${GITSRC_URLS[$REPLY]}"; fi
-  dir="$GITSRC_REPOS_DIR/$alias"
-  if ! gitsrc_is_git_url "$url"; then
-    if [[ "${GITSRC_LINK_LOCAL:-false}" == true ]]; then dir="$url"; [[ "$dir" != "~"* ]] || dir="$HOME${dir:1}"; fi
-    o=$(git -C "$dir" remote get-url origin 2>/dev/null) || return 0
-    url="$o"
+  gitsrc_subdir "$alias"; dir="$GITSRC_REPOS_DIR/$REPLY"
+  if ! gitsrc_is_git_url "$url" && [[ "${GITSRC_LINK_LOCAL:-false}" == true ]]; then
+    dir="$url"; [[ "$dir" != "~"* ]] || dir="$HOME${dir:1}"
   fi
-  gitsrc_url_org "$url" || return 0
-  org="$REPLY" link="$GITSRC_ORGS_DIR/$org.yml"
+  link="$GITSRC_ORGS_DIR/$alias.yml"
   if [[ ! -f "$dir/$GITSRC_DECL" ]]; then
     if [[ -L "$link" && "$(readlink "$link")" == "$dir/$GITSRC_DECL" ]]; then
       rm -f -- "$link" && echo "Unlinked: $(_gitsrc_disp "$link") ($alias has no $GITSRC_DECL)"
@@ -1309,23 +1461,20 @@ gitsrc_org_link() {
   fi
   [[ ! -L "$link" || "$(readlink "$link")" != "$dir/$GITSRC_DECL" ]] || return 0
   if [[ -e "$link" && ! -L "$link" ]]; then
-    _gitsrc_warn "$(_gitsrc_disp "$link") is a file, not a link: $org's declaration ($alias's $GITSRC_DECL) is not linked over it"
+    _gitsrc_warn "$(_gitsrc_disp "$link") is a file, not a link: $alias's declaration ($GITSRC_DECL) is not linked over it"
     return 1
   fi
   mkdir -p "$GITSRC_ORGS_DIR" && ln -sfn -- "$dir/$GITSRC_DECL" "$link" || return 1
-  echo "Linked: $(_gitsrc_disp "$link") -> $alias's $GITSRC_DECL ($org's declaration)"
+  echo "Linked: $(_gitsrc_disp "$link") -> $alias's $GITSRC_DECL (the organisation's declaration)"
 }
 
-# The link of an organisation's declaration into source <alias> taken away (its .anfs is off the
+# The link of organisation <org>'s declaration taken away (its default source is off the
 # machine's list)
 gitsrc_org_unlink() {
-  local f
-  [[ -n "${GITSRC_ORGS_DIR:-}" && -d "$GITSRC_ORGS_DIR" ]] || return 0
-  for f in "$GITSRC_ORGS_DIR"/*.yml; do
-    [[ -L "$f" && "$(readlink "$f")" == "$GITSRC_REPOS_DIR/$1/$GITSRC_DECL" ]] || continue
-    rm -f -- "$f" && echo "Unlinked: $(_gitsrc_disp "$f") ($1's declaration)"
-  done
-  return 0
+  [[ -n "${GITSRC_ORGS_DIR:-}" && "$1" != */* ]] || return 0
+  local f="$GITSRC_ORGS_DIR/$1.yml"
+  [[ -L "$f" ]] || return 0
+  rm -f -- "$f" && echo "Unlinked: $(_gitsrc_disp "$f") ($1's declaration)"
 }
 
 # --- your own repo ------------------------------------------------------------------------------
@@ -1643,12 +1792,16 @@ gitsrc_ssh() {
 # $GITSRC_CACHE_DIR/updated/<alias> holds the epoch of a repo's last clone or pull. Tracking each
 # repo separately means one repo skipped for local changes stays stale on its own.
 
+# updated/<org>/anfs, updated/<org>/<name>: the sources' own layout (gitsrc_subdir)
 gitsrc_updated_file() {
-  echo "$GITSRC_CACHE_DIR/updated/$1"
+  gitsrc_subdir "$1"
+  echo "$GITSRC_CACHE_DIR/updated/$REPLY"
 }
 
 gitsrc_mark_updated() {
-  mkdir -p "$GITSRC_CACHE_DIR/updated"
+  local f
+  f=$(gitsrc_updated_file "$1")
+  mkdir -p "${f%/*}"
   date +%s > "$(gitsrc_updated_file "$1")"
   rm -f "$(gitsrc_updated_file "$1").failed"
 }
@@ -1656,7 +1809,9 @@ gitsrc_mark_updated() {
 # A failed clone or pull is recorded too, so an unreachable source is retried once per
 # GITSRC_UPDATE_TTL by the automatic updates instead of by every command. `src update` always tries.
 gitsrc_mark_failed() {
-  mkdir -p "$GITSRC_CACHE_DIR/updated"
+  local f
+  f=$(gitsrc_updated_file "$1")
+  mkdir -p "${f%/*}"
   date +%s > "$(gitsrc_updated_file "$1").failed"
 }
 
@@ -1696,7 +1851,7 @@ gitsrc_update() {
   for i in "${!GITSRC_URLS[@]}"; do
     repo_url="${GITSRC_URLS[$i]}"
     repo_name="${GITSRC_NAMES[$i]}"
-    dir="$GITSRC_REPOS_DIR/$repo_name"
+    gitsrc_subdir "$repo_name"; dir="$GITSRC_REPOS_DIR/$REPLY"
 
     [[ $# -eq 0 || "$wanted" == *" $repo_name "* ]] || continue
     if ! gitsrc_is_git_url "$repo_url"; then
@@ -1932,7 +2087,7 @@ _gitsrc_kept() {
 _gitsrc_unpushed() {
   local wanted=" $* " i name dir names=()
   for i in "${!GITSRC_NAMES[@]}"; do
-    name="${GITSRC_NAMES[$i]}" dir="$GITSRC_REPOS_DIR/${GITSRC_NAMES[$i]}"
+    name="${GITSRC_NAMES[$i]}"; gitsrc_subdir "$name"; dir="$GITSRC_REPOS_DIR/$REPLY"
     [[ $# -eq 0 || "$wanted" == *" $name "* ]] || continue
     anfs_repo_state "$dir" || continue
     if [[ -z "$ANFS_REPO_BRANCH" ]]; then continue
@@ -2039,7 +2194,7 @@ gitsrc_link_local() {
   local path="$1" name="$2" dir
   [[ "${GITSRC_LINK_LOCAL:-false}" == true ]] && return 0
   [[ "$path" == "~"* ]] && path="$HOME${path:1}"
-  dir="$GITSRC_REPOS_DIR/$name"
+  gitsrc_subdir "$name"; dir="$GITSRC_REPOS_DIR/$REPLY"
   # The source may be the directory itself (a repo created in place, e.g. by anfs onboard)
   [[ "$path" == "$dir" ]] && return 0
   if [[ -L "$dir" ]]; then
@@ -2050,7 +2205,7 @@ gitsrc_link_local() {
     return 1
   fi
   [[ -d "$path" ]] || { echo "Skipping $name: $path does not exist"; return 1; }
-  mkdir -p "$GITSRC_REPOS_DIR"
+  mkdir -p "${dir%/*}"
   ln -s "$path" "$dir"
   echo "Linked: $path ($name)"
 }
@@ -2058,7 +2213,8 @@ gitsrc_link_local() {
 # True when source <alias>'s directory under GITSRC_REPOS_DIR is a link: a checkout that lives
 # elsewhere, never cloned or pulled (gitsrc_update)
 gitsrc_linked() {
-  [[ -L "$GITSRC_REPOS_DIR/$1" ]]
+  gitsrc_subdir "$1"
+  [[ -L "$GITSRC_REPOS_DIR/$REPLY" ]]
 }
 
 # Update only the git sources that are stale; fresh ones aren't touched, nor linked ones
