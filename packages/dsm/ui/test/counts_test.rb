@@ -82,7 +82,7 @@ end
 # the rail and Home
 class DsmCountsTest < DsmCountsBase
   test "counts every store in one call: the rail's three counts and Home's lists" do
-    get "/items"
+    get "/admin/items"
 
     assert_predicate(last_response, :ok?)
     assert_includes(reads, ["dsm.counts", { "repo" => [repo, other], "limit" => DsmUi::Counts::LIMIT.to_s }])
@@ -96,7 +96,7 @@ class DsmCountsTest < DsmCountsBase
   end
 
   test "reads no store's whole list for them: not the lists, the questions nor the register" do
-    get "/items"
+    get "/admin/items"
     get "/admin"
 
     assert_empty(reads.map(&:first) & %w[dsm.question dsm.notice.list])
@@ -105,12 +105,12 @@ class DsmCountsTest < DsmCountsBase
   end
 
   test "reads the store selected by the cookie, and only that one, for a page" do
-    get "/items/project", repo: other, back: "/items"
+    get "/admin/items/project", repo: other, back: "/admin/items"
     reads.clear
-    get "/items"
+    get "/admin/items"
 
     assert_equal([["dsm.list", { "repo" => other, "up" => true }]], lists)
-    get "/register"
+    get "/admin/register"
     assert_equal([["dsm.notice.list", { "repo" => other }]], asked("dsm.notice.list"))
   end
 
@@ -119,14 +119,14 @@ class DsmCountsTest < DsmCountsBase
 
     get "/admin"
 
-    assert_has(body, "anfs-dj40", ">77 more</span>", 'href="/items/waiting"')
+    assert_has(body, "anfs-dj40", ">77 more</span>", 'href="/admin/items/waiting"')
     assert_match(%r{aria-label="80 waiting on you">80</span>}, body)
   end
 
   test "shows no count when counting failed (an older dsm), and the pages still work" do
     self.counts = { "exit" => 1, "error" => "dsm has no command 'counts'" }
 
-    get "/items"
+    get "/admin/items"
     assert_predicate(last_response, :ok?)
     refute_has(body, "waiting on you")
 
@@ -139,28 +139,28 @@ end
 # a store's list read again only when its version moved
 class DsmListVersionTest < DsmCountsBase
   test "serves the list again while the store's version is the same, and reads it when it moved" do
-    get "/items"
+    get "/admin/items"
     assert_equal(1, lists.size)
 
     plugin.changed!
-    get "/items"
+    get "/admin/items"
     assert_equal(1, lists.size, "the same version: not read again")
 
     version[repo] = "v2"
     plugin.changed!
-    get "/items"
+    get "/admin/items"
     assert_equal(2, lists.size, "a new version: read again")
 
-    get "/items/board"
+    get "/admin/items/board"
     assert_equal(2, lists.size)
   end
 
   test "reads a store with stores above it as the ui's read keeps it, not by version" do
     fixtures["dsm.store.list"] = stores.map { it.merge("above" => ["x"]) }
 
-    get "/items"
+    get "/admin/items"
     plugin.changed!
-    get "/items"
+    get "/admin/items"
 
     assert_equal(2, lists.size)
   end

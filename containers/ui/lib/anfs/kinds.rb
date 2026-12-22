@@ -38,6 +38,18 @@ module Anfs
   REMOVE = "remove"
   # Where what belongs to no organisation is (anfs-ky0g6): every kind's whole list, Events, System
   ADMIN = "/admin"
+
+  # A plugin's path (/items/x, as it declares it) where it is answered (anfs-ky0g6): under an
+  # organisation (/lgat/items/x) when org is one (its name, or an Organization), else under Admin
+  # (/admin/items/x). A path already there, or not a path, is as it is.
+  def self.place(org, path)
+    path = path.to_s
+    org = org.name if org.respond_to?(:name)
+    base = org.to_s.empty? ? ADMIN : "/#{org}"
+    return path if !path.start_with?("/") || path == base || path.start_with?("#{base}/", "#{base}?")
+
+    "#{base}#{path}"
+  end
   # A row's subject in a path (a package, source/name; a skill, owner/repo:skill), and one with
   # its verb after it: the app's :row and :row_verb matchers
   ROW_SUBJECT = %r{[a-z0-9][\w.:@+/-]*}

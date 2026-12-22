@@ -114,10 +114,20 @@ push to it.
 
 In the dashboard every organisation has its own pages, at `/<name>`: its home, its spaces, its
 items and events, and its catalog (packages, containers, images, skills, blueprints and targets).
+Its home is its root space, the space named as it is; its other spaces are under
+`/<name>/spaces`.
 Pick one from the switcher beside the brand; the dashboard remembers it and opens there next time.
 So a few words cannot be an organisation's name, because the dashboard's own pages sit there:
-`about`, `admin`, `assets`, `commands`, `controllers`, `help`, `jobs`, `new`, `plugins`,
-`restart`, `up`, `updates` and `vendor`. `anfs organization add` says so if you try one.
+`about`, `admin`, `commands`, `controllers`, `help`, `jobs`, `new`, `plugins`, `restart`,
+`updates` and `vendor` (the list is core's `distro/lib/anfs/reserved-names`). `anfs organization
+add` says so if you try one.
+
+To see an organisation's blueprints or targets from a terminal, run `anfs catalog list`:
+
+```sh
+anfs catalog list blueprints --organization=acme
+anfs catalog list targets --json
+```
 
 ## Following a release
 

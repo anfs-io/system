@@ -43,7 +43,7 @@ module Views
 
     def view_template
       section(id: "space", class: "panel") do
-        render Crumbs.new(trail: @trail)
+        render Crumbs.new(trail: @trail) unless @trail.empty?
         next render(SkillFailure.new(result: @error, command: "wsm show")) if @error
 
         heading

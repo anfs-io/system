@@ -86,19 +86,19 @@ Anfs::Plugin.define("items", label: "Items") do
   # first rows of each store's list, the first few of them, then a line saying how many more.
   # The first: what waits on you, across every project, the longest waiting first (each item's
   # title: its ask is markdown, and on its page)
-  # org: an organisation's Home's (anfs/ui 0.x: its stores only, every link under /<org>), nil every one's
+  # org: an organisation's name on its Home (its stores only; anfs/ui places every link under /<org>), nil on Admin's
   attention "Waiting on you", "/items/waiting" do |org = nil|
-    DsmUi::Counts.lines(self, "waiting", DsmUi.under(org, "/items/waiting"), org:) do |project, item|
+    DsmUi::Counts.lines(self, "waiting", "/items/waiting", org:) do |project, item|
       Anfs::Plugin::Line.new(text: "#{item["id"]} #{item["title"]}",
-                             href: DsmUi.under(org, paths.item_path(item["id"], repo: project&.repo)),
+                             href: paths.item_path(item["id"], repo: project&.repo),
                              note: DsmUi.age(item["created"]))
     end
   end
 
   # Home's: the questions asked of you, the longest waiting first (anfs-nvjor), each at its form
   attention "Questions for you", "/items/questions" do |org = nil|
-    DsmUi::Counts.lines(self, "questions", DsmUi.under(org, "/items/questions"), org:) do |project, row|
-      href = DsmUi.under(org, paths.item_path(row["item"], repo: project&.repo))
+    DsmUi::Counts.lines(self, "questions", "/items/questions", org:) do |project, row|
+      href = paths.item_path(row["item"], repo: project&.repo)
       Anfs::Plugin::Line.new(text: "#{row["item"]} #{row["id"]}: #{row["prompt"]}",
                              href: "#{href}##{DsmUi::Questions.anchor(row)}",
                              note: DsmUi.age(DsmUi::Questions.asked_on(row)))
@@ -107,9 +107,9 @@ Anfs::Plugin.define("items", label: "Items") do
 
   # Home's: the notices the stores' spaces owe a response or an action, the oldest first
   attention "Notices for you", "/register" do |org = nil|
-    DsmUi::Counts.lines(self, "notices", DsmUi.under(org, "/register"), org:) do |project, row|
+    DsmUi::Counts.lines(self, "notices", "/register", org:) do |project, row|
       Anfs::Plugin::Line.new(text: "#{row["id"]} #{row["title"]} (#{row["asker"]}: #{row["role"]})",
-                             href: DsmUi.under(org, paths.notice_path(row["id"], repo: project&.repo)),
+                             href: paths.notice_path(row["id"], repo: project&.repo),
                              note: DsmUi.age(row["date"]))
     end
   end
@@ -139,7 +139,7 @@ Anfs::Plugin.define("items", label: "Items") do
         response.set_cookie(DsmUi::COOKIE, value: project.repo, path: "/", same_site: :strict,
                                            expires: Time.now + (365 * 86_400))
       end
-      r.redirect(Anfs::Back.path(r.params["back"], allowed: DsmUi::PROJECT_BACK, fallback: "/items"))
+      r.redirect(Anfs::Back.path(r.params["back"], allowed: DsmUi::PROJECT_BACK, fallback: DsmUi.at(self, "/items")))
     end
 
     r.is { filtered.call("/items", "Items", Views::Items::List) }

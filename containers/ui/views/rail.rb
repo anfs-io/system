@@ -108,7 +108,8 @@ module Views
 
       def find_current
         all = entries.flat_map(&:walk)
-        under = all.select { at?(it.at) }.max_by { it.at.size }
+        # Home (/admin, /<org>) is current at itself only: every page of its place is under it
+        under = all.select { at?(it.at) && (!it.equal?(home) || @path == it.at) }.max_by { it.at.size }
         under || all.find { it.key && it.key == @show } || all.find { it.key == place_key }
       end
 

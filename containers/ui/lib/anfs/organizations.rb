@@ -2,6 +2,8 @@
 
 require_relative "rpc"
 require_relative "clock"
+require_relative "help"
+require_relative "reserved_names"
 
 module Anfs
   # The organisations declared on this machine (anfs organization list, through the toolkit API),
@@ -12,17 +14,13 @@ module Anfs
   #   orgs = Anfs::Organizations.new(rpc:)
   #   orgs.all              # [Organization], the ones the ui can show
   #   orgs["lgat"]          # one, or nil
-  #   orgs.refused          # [[name, why]]: declared, but its name is one of the ui's words
+  #   orgs.refused          # [[name, why]]: declared, but its name is one of the ui's words (the
+  #                         # kernel's reserved-names, which `anfs organization add` refuses too)
   #   Anfs::Organizations.owns?("lgat", "lgat/next")   # true: an address in its namespace
   #
   # Read again after TTL seconds (the read is a fraction of a second); a failed read keeps the
   # last good list, and says why (error).
   class Organizations
-    # The ui's own words at the top of its URLs: no organisation's pages can be there. `anfs
-    # organization add` refuses them (distro/lib/anfs/sources.sh's GITSRC_RESERVED_ORGS: a test
-    # holds the two lists equal). A plugin's prefixes (/items, /docs) are refused here as well,
-    # at load (Plugins#prefixes).
-    RESERVED = %w[about admin assets commands controllers help jobs new plugins restart up updates vendor].freeze
     # The cookie that remembers the last organisation, for /
     COOKIE = "anfs_ui.org"
     TTL = 15
@@ -47,11 +45,11 @@ module Anfs
 
     attr_reader :error
 
-    # taken: what else answers a top-level word (the loaded plugins' prefixes), read when listed
-    def initialize(rpc: RPC.new, clock: Clock::REAL, taken: -> { [] })
+    # reserved: the words no organisation's pages can start with
+    def initialize(rpc: RPC.new, clock: Clock::REAL, reserved: ReservedNames.all)
       @rpc = rpc
       @clock = clock
-      @taken = taken
+      @reserved = reserved
       @mutex = Mutex.new
       @rows = nil
       @at = nil
@@ -77,9 +75,7 @@ module Anfs
     private
 
     def why_refused(name)
-      return "#{name} is one of the ui's own words (#{RESERVED.join(", ")})" if RESERVED.include?(name)
-
-      "#{name} is the start of a plugin's pages (/#{name})" if Array(@taken.call).include?(name)
+      "#{name} is one of the ui's own words (#{@reserved.join(", ")})" if @reserved.include?(name)
     end
 
     def declared

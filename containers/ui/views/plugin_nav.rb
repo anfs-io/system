@@ -15,11 +15,15 @@ module Views
       @path = path.to_s
     end
 
-    # Where Work goes: the first plugin's first page, nil when there is no plugin
-    def home = plugins.first&.home
+    # Where Work goes: the first plugin's first page (in Admin, as every path here: Anfs.place),
+    # nil when there is no plugin
+    def home = (found = plugins.first&.home) && at(found)
 
     # The top bar's search box: the first plugin's that declares one (Anfs::Plugin#search), or nil
-    def search = plugins.lazy.filter_map { it.search if it.respond_to?(:search) }.first
+    def search
+      found = plugins.lazy.filter_map { it.search if it.respond_to?(:search) }.first
+      found&.with(path: at(found.path))
+    end
 
     # The search box in an organisation: a plugin's whose search is one of its organisation pages,
     # under /<org>; nil when none is
@@ -28,7 +32,7 @@ module Views
         next unless plugin.respond_to?(:search) && (found = plugin.search)
         next unless plugin.respond_to?(:organization_page?) && plugin.organization_page?(found.path.split("/")[1])
 
-        return found.with(path: org.path + found.path)
+        return found.with(path: Anfs.place(org, found.path))
       end
       nil
     end
@@ -37,7 +41,7 @@ module Views
     def count = counts.sum { |_, n| n }
 
     # The first counted entry with something in it (a phone's Work), or nil
-    def counted = counts.find { |_, n| n.positive? }&.first&.path
+    def counted = (found = counts.find { |_, n| n.positive? }&.first&.path) && at(found)
 
     def stylesheets = plugins.select(&:stylesheet?).map { "/plugins/#{it.name}/plugin.css" }
     def scripts = plugins.select(&:script?).map { "/plugins/#{it.name}/index.js" }
@@ -72,23 +76,26 @@ module Views
 
     private
 
+    # A plugin's path in Admin: /admin/items
+    def at(path) = Anfs.place(nil, path)
+
     # A plugin whose navs name no section: one entry, its first page, the rest under it
     def single(plugin)
       first, *rest = plugin.entries
-      return Rail::Entry.new(label: plugin.label, href: plugin.home, key: plugin.key, icon: :work) unless first
+      return Rail::Entry.new(label: plugin.label, href: at(plugin.home), key: plugin.key, icon: :work) unless first
 
-      Rail::Entry.new(label: plugin.label, href: plugin.home, key: plugin.key, icon: first.icon || :work,
+      Rail::Entry.new(label: plugin.label, href: at(plugin.home), key: plugin.key, icon: first.icon || :work,
                       count: plugin.count(first), children: [*plugin.children(first), *rest].map { entry(plugin, it) })
     end
 
     def entry(plugin, nav)
-      Rail::Entry.new(label: nav.label, href: nav.path, key: (plugin.key if nav.path == plugin.home),
+      Rail::Entry.new(label: nav.label, href: at(nav.path), key: (plugin.key if nav.path == plugin.home),
                       icon: nav.icon || :work, count: plugin.count(nav),
                       children: plugin.children(nav).map { entry(plugin, it) })
     end
 
     def org_entry(plugin, nav, org)
-      Rail::Entry.new(label: nav.label, href: org.path + nav.path.to_s, key: (plugin.key if nav.path == plugin.home),
+      Rail::Entry.new(label: nav.label, href: Anfs.place(org, nav.path), key: (plugin.key if nav.path == plugin.home),
                       icon: nav.icon || :work,
                       children: plugin.children(nav).select { plugin.organization_page?(it.path.to_s.split("/")[1]) }
                                       .map { org_entry(plugin, it, org) })

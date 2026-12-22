@@ -78,7 +78,7 @@ class PluginTest < UiTest
   def plugin_test_dir = File.dirname(caller_locations.find { it.path.end_with?("_test.rb") }.path)
 
   # The session's CSRF token, as a page gives it (its <meta name="csrf-token">: Turbo sends it)
-  def csrf_token(page = ui.opts[:plugins].first.home)
+  def csrf_token(page = Anfs.place(nil, ui.opts[:plugins].first.home))
     get page
     last_response.body[/<meta name="csrf-token" content="([^"]+)"/, 1] or raise "no csrf-token on #{page}"
   end

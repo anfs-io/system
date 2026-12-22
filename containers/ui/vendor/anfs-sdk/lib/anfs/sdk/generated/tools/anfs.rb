@@ -8,12 +8,17 @@ module Anfs
     module Tools
       # the toolkit: stacks of packages, containers, VMs, skills and spaces
       #
-      # The tool anfs. anfs: 12 methods, the groups organization, source, callback, shell, tool,
-      # report, interaction, event, config, agent, bus, hook, inbox, work.
+      # The tool anfs. anfs: 12 methods, the groups organization, catalog, source, callback, shell,
+      # tool, report, interaction, event, config, agent, bus, hook, inbox, work.
       class Anfs < ::Anfs::SDK::Tool
         # The anfs organization commands
         def organization
           @organization ||= Organization.new(@client)
+        end
+
+        # The anfs catalog commands
+        def catalog
+          @catalog ||= Catalog.new(@client)
         end
 
         # The anfs source commands
@@ -770,6 +775,106 @@ module Anfs
           end
         end
 
+        # anfs catalog: 1 method
+        class Catalog < ::Anfs::SDK::Tool
+          # The result of anfs.catalog.list: a row with the fields categories (Array<String>), description
+          # (String, nil), error (String, nil), id (String, nil), implementations (Hash, nil), name (String,
+          # nil), organization (String, nil), path (String, nil), provider (String, nil), source (String, nil),
+          # spec (Hash, nil), status (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            categories: :array,
+            description: nil,
+            error: nil,
+            id: nil,
+            implementations: nil,
+            name: nil,
+            organization: nil,
+            path: nil,
+            provider: nil,
+            source: nil,
+            spec: nil,
+            status: nil
+          )
+
+          # Every blueprint or target, read from the sources
+          #
+          # Every resource of <kind> (blueprints, targets) in each organisation's
+          # sources, in priority order (--organization=<org>: one's only): its id
+          # <org>/<name>, its status (refused: two of its organisation's sources
+          # define the name, or its file cannot be read), the source it comes from
+          # and what it says of itself. --json has its file as JSON (spec), its
+          # directory, why it is refused, and its implementations (each folder of
+          # it that holds files, with them). Read only: applying them is another
+          # tool's
+          #
+          # Method anfs.catalog.list (anfs catalog list). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param source [String, Array<String>] Only the rows whose source matches: globs (--source=GLOBS)
+          # @param description [String, Array<String>] Only the rows whose description matches: globs
+          #   (--description=GLOBS)
+          # @param organization [String, Array<String>] Only the rows whose organization matches: globs
+          #   (--organization=GLOBS)
+          # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
+          # @param categories [String, Array<String>] Only the rows whose categories matches: globs
+          #   (--categories=GLOBS)
+          # @param provider [String, Array<String>] Only the rows whose provider matches: globs
+          #   (--provider=GLOBS)
+          # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
+          # @param error [String, Array<String>] Only the rows whose error matches: globs (--error=GLOBS)
+          # @param spec [String, Array<String>] Only the rows whose spec matches: globs (--spec=GLOBS)
+          # @param implementations [String, Array<String>] Only the rows whose implementations matches: globs
+          #   (--implementations=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param kind [String, Numeric] blueprints or targets (required; the argument kind)
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            kind:,
+            yes: nil,
+            id: nil,
+            status: nil,
+            source: nil,
+            description: nil,
+            organization: nil,
+            name: nil,
+            categories: nil,
+            provider: nil,
+            path: nil,
+            error: nil,
+            spec: nil,
+            implementations: nil,
+            sort: nil,
+            columns: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "id" => id,
+              "status" => status,
+              "source" => source,
+              "description" => description,
+              "organization" => organization,
+              "name" => name,
+              "categories" => categories,
+              "provider" => provider,
+              "path" => path,
+              "error" => error,
+              "spec" => spec,
+              "implementations" => implementations,
+              "sort" => sort,
+              "columns" => columns,
+              "kind" => kind
+            }
+            call("anfs.catalog.list", params, &)
+          end
+        end
+
         # anfs source: 9 methods
         class Source < ::Anfs::SDK::Tool
           # The result of anfs.source.list: a row with the fields ahead (Numeric, nil), behind (Numeric, nil),
@@ -809,9 +914,10 @@ module Anfs
           #
           # ShowResult::Commit: date (String, nil), sha (String, nil), subject (String, nil).
           #
-          # ShowResult::Counts: containers (Numeric, nil), devices (Numeric, nil), images (Numeric, nil), isos
-          # (Numeric, nil), machines (Numeric, nil), packages (Numeric, nil), releases (Numeric, nil), reports
-          # (Numeric, nil), skills (Numeric, nil), spaces (Numeric, nil), stacks (Numeric, nil).
+          # ShowResult::Counts: blueprints (Numeric, nil), containers (Numeric, nil), devices (Numeric, nil),
+          # images (Numeric, nil), isos (Numeric, nil), machines (Numeric, nil), packages (Numeric, nil),
+          # releases (Numeric, nil), reports (Numeric, nil), skills (Numeric, nil), spaces (Numeric, nil),
+          # stacks (Numeric, nil), targets (Numeric, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             ahead: nil,
             behind: nil,
@@ -824,6 +930,7 @@ module Anfs
               subject: nil
             ),
             counts: ::Anfs::SDK::Result.one(
+              blueprints: nil,
               containers: nil,
               devices: nil,
               images: nil,
@@ -834,7 +941,8 @@ module Anfs
               reports: nil,
               skills: nil,
               spaces: nil,
-              stacks: nil
+              stacks: nil,
+              targets: nil
             ),
             fetched: nil,
             fetched_ago: nil,
@@ -2189,7 +2297,7 @@ module Anfs
 
         # the runs anfsd's dispatch started, and the rules that start them
         #
-        # The tool anfs agent. anfs agent: 11 methods.
+        # The tool anfs agent (anfs/anfsd). anfs agent: 11 methods.
         class Agent < ::Anfs::SDK::Tool
           # The result of anfs.agent.list: a row with the fields age (String, nil), harness (String, nil), id
           # (String, nil), job (String, nil), reason (String, nil), role (String, nil), rule (String, nil), run
@@ -2256,7 +2364,7 @@ module Anfs
           # held:queue (anfs agent unhandled: the events no run took). SPENT is what the
           # run cost in USD (~: estimated, its whole allowance; -: nothing recorded)
           #
-          # Method anfs.agent.list (anfs agent list; aliases: ls). Grant: read.
+          # Method anfs.agent.list (anfs agent list; aliases: ls). Grant: read. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every run
@@ -2331,7 +2439,7 @@ module Anfs
           # The events a rule rejected for its queue or its rate and never ran: EVENT
           # SUBJECT RULE (space/rule) REASON AGE (anfs agent redispatch takes them)
           #
-          # Method anfs.agent.unhandled (anfs agent unhandled). Grant: write.
+          # Method anfs.agent.unhandled (anfs agent unhandled). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2378,7 +2486,7 @@ module Anfs
 
           # A run: its record, the event that started it, its command line, its job
           #
-          # Method anfs.agent.show (anfs agent show). Grant: read.
+          # Method anfs.agent.show (anfs agent show). Grant: read. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2400,7 +2508,7 @@ module Anfs
 
           # A run's output as text (claude's stream rendered; --json: as written)
           #
-          # Method anfs.agent.logs (anfs agent logs). Grant: read, write with follow.
+          # Method anfs.agent.logs (anfs agent logs). Grant: read, write with follow. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param follow [Boolean] Keep printing
@@ -2429,7 +2537,7 @@ module Anfs
           # systemd unit: to every process of the unit), SIGKILL 30 s later; anfsd says
           # run.canceled. A run that has not started is canceled before it starts
           #
-          # Method anfs.agent.stop (anfs agent stop). Grant: write.
+          # Method anfs.agent.stop (anfs agent stop). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every run not ended
@@ -2460,7 +2568,7 @@ module Anfs
           # dispatcher is none; the reason, overflow and hold in --json). TOOLS is what a run
           # may use: the rule's or its role's tools:, or the read-only default
           #
-          # Method anfs.agent.rules (anfs agent rules). Grant: read.
+          # Method anfs.agent.rules (anfs agent rules). Grant: read. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2531,7 +2639,7 @@ module Anfs
           # (unless --again) or has a run of not ended. With anfsd down the request waits for
           # its start
           #
-          # Method anfs.agent.redispatch (anfs agent redispatch). Grant: write.
+          # Method anfs.agent.redispatch (anfs agent redispatch). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param again [Boolean] Also when the rule already handled the event (a failed run's second try)
@@ -2567,7 +2675,7 @@ module Anfs
           # flag is ~/.local/state/anfsd/paused; anfsd's breaker writes it too, after
           # ANFSD_BREAKER runs failing in a row
           #
-          # Method anfs.agent.pause (anfs agent pause). Grant: write.
+          # Method anfs.agent.pause (anfs agent pause). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param reason [String, Numeric] Why (said by anfs bus status and anfsd's log) (TEXT)
@@ -2589,7 +2697,7 @@ module Anfs
 
           # Start runs again after a pause (or the breaker)
           #
-          # Method anfs.agent.resume (anfs agent resume). Grant: write.
+          # Method anfs.agent.resume (anfs agent resume). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2608,7 +2716,7 @@ module Anfs
 
           # Whether dispatch is paused, and why
           #
-          # Method anfs.agent.status (anfs agent status). Grant: read.
+          # Method anfs.agent.status (anfs agent status). Grant: read. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2632,7 +2740,7 @@ module Anfs
           # (again for more) and --space; the space.yml files to read instead of the installed
           # spaces' may follow
           #
-          # Method anfs.agent.match (anfs agent match). Grant: read.
+          # Method anfs.agent.match (anfs agent match). Grant: read. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2897,7 +3005,7 @@ module Anfs
 
         # git hooks: core's hook runner wired into repos, one repo at a time
         #
-        # The tool anfs hook. anfs hook: 3 methods.
+        # The tool anfs hook (anfs/anfs). anfs hook: 3 methods.
         class Hook < ::Anfs::SDK::Tool
           # The result of anfs.hook.status: a row with the fields hooks (String, nil), path (String, nil), repo
           # (String, nil).
@@ -2912,7 +3020,7 @@ module Anfs
           # Without names: ANFS_HOOKS_REPOS's. HOOKS is wired, not wired, the old
           # hooks (anfs-dev/dev's: install moves it) or the repo's own core.hooksPath.
           #
-          # Method anfs.hook.status (anfs hook status). Grant: read.
+          # Method anfs.hook.status (anfs hook status). Grant: read. Package: anfs/anfs.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2952,7 +3060,7 @@ module Anfs
           # A repo is a source's alias or a path; without names, ANFS_HOOKS_REPOS's.
           # A repo with a core.hooksPath of its own is left alone. Never global.
           #
-          # Method anfs.hook.install (anfs hook install). Grant: write.
+          # Method anfs.hook.install (anfs hook install). Grant: write. Package: anfs/anfs.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2974,7 +3082,7 @@ module Anfs
 
           # Unset it again, only where it is the runner's (or the old hooks')
           #
-          # Method anfs.hook.uninstall (anfs hook uninstall). Grant: write.
+          # Method anfs.hook.uninstall (anfs hook uninstall). Grant: write. Package: anfs/anfs.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it

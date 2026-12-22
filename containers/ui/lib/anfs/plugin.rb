@@ -1,9 +1,13 @@
 # frozen_string_literal: true
 
+require_relative "kinds"
+require_relative "help"
+require_relative "reserved_names"
 require_relative "route_names"
 require_relative "plugin_navs"
 require_relative "plugin_sections"
 require_relative "plugin_organizations"
+require_relative "plugin_attentions"
 
 module Anfs
   # A ui plugin: pages another package adds to the ui (core AGENTS.md "pcm: containers",
@@ -65,9 +69,12 @@ module Anfs
     include PluginNavs
     include PluginSections
     include PluginOrganizations
+    include PluginAttentions
 
     # What a plugin may not be called: the ui's own paths (and every kind's, checked at load)
-    RESERVED = %w[updates events commands jobs up plugins vendor controllers app.js app.css favicon.svg].freeze
+    # beyond the kernel's reserved-names (the top level's: Anfs::ReservedNames): Admin's and an
+    # organisation's own pages (/admin/system, /<org>/spaces, /<org>/blueprints), where its pages are
+    RESERVED = %w[system events spaces blueprints targets app.js app.css favicon.svg].freeze
     NAME = /\A[a-z][a-z0-9-]*\z/
     # How long a read's result is kept: a page's reads are not repeated per keystroke. A job's end
     # clears them. Past its time and within STALE_TTL, the result kept is still served and a new one
@@ -87,7 +94,7 @@ module Anfs
 
     class Error < StandardError; end
 
-    attr_reader :name, :label, :dir, :actions, :routes_block, :attentions
+    attr_reader :name, :label, :dir, :actions, :routes_block
 
     # The plugin a plugin.rb defines, while the loader loads it
     def self.define(name, label:, &)
@@ -98,7 +105,7 @@ module Anfs
     end
 
     # clock: what its cache's ages are measured on, and its background reads run on (Anfs::Clock)
-    def initialize(name, label:, dir:, rpc: RPC.new, clock: Clock::REAL) # rubocop:disable Metrics/MethodLength
+    def initialize(name, label:, dir:, rpc: RPC.new, clock: Clock::REAL)
       raise Error, "plugin name #{name.inspect}: lowercase letters, digits and -" unless NAME.match?(name.to_s)
 
       @name = name
@@ -109,7 +116,6 @@ module Anfs
       @mutex = Mutex.new
       @cache = {} # key => [when, value]
       @entries = []
-      @attentions = []
       @actions = {}
     end
 
@@ -130,10 +136,6 @@ module Anfs
     # Every top-level path it answers: its name, then its branches
     def prefixes = [name, *branches.keys]
 
-    # A section of Home's "needs you": label, the page it links to, and a block giving its lines
-    # (Lines, most urgent first; empty when nothing waits)
-    def attention(label, path, &rows) = @attentions << Attention.new(label:, path:, rows:)
-
     def action(verb, &block) = (@actions[verb.to_s] = block)
 
     # A method's result through the toolkit API (Anfs::Result: rows is the value, any shape), kept
@@ -149,7 +151,7 @@ module Anfs
 
     # The hub key its pages follow, and where a job's page links back to
     def key = "plugin:#{name}"
-    def back = [home, "Back to #{label}"]
+    def back = [Anfs.place(nil, home), "Back to #{label}"]
 
     # The ui's side ----------------------------------------------------------------------------------
 
@@ -165,22 +167,6 @@ module Anfs
         nav.count.call
       rescue StandardError
         nil
-      end
-    end
-
-    # Each attention with its lines, kept COUNT_TTL seconds; one whose block failed has none. org:
-    # an organisation's name, for a block that takes one (its Home: only its own); a block that
-    # takes none is every organisation's, so an organisation's Home leaves it out
-    def needs_you(org = nil)
-      attentions.filter_map do |attention|
-        next if org && !(scoped = !attention.rows.parameters.empty?)
-
-        lines = cached([:attention, attention.path, org], COUNT_TTL) do
-          Array(scoped ? attention.rows.call(org) : attention.rows.call).grep(Line)
-        rescue StandardError
-          []
-        end
-        [attention, lines]
       end
     end
 
@@ -296,7 +282,9 @@ module Anfs
       raise Plugin::Error, "the branch #{prefix} is taken (the ui's or another plugin's)" if prefix
     end
 
-    def taken?(prefix) = (Plugin::RESERVED + @reserved).include?(prefix) || taken.include?(prefix)
+    def taken?(prefix)
+      (Plugin::RESERVED + ReservedNames.all + @reserved).include?(prefix) || taken.include?(prefix)
+    end
 
     def changed_libs(before, now)
       now.select { |file, mtime| mtime && before[file] != mtime && file.include?("/lib/") }.keys

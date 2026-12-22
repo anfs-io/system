@@ -673,10 +673,11 @@ _fmt_in() { [[ " $2 " == *" $1 "* ]]; }
 # project: a wsm repository id, <space>/<path>), when its source is one; an anfs source's id is
 # not, and is left out (the ui's own choice then)
 _fmt_url() {
-  local kind="$1" ref="$2" base="${DSM_UI_URL:-}" q=""
+  local kind="$1" ref="$2" base q=""
   REPLY=""
-  [[ -n "$base" ]] || return 0
-  base="${base%/}"
+  [[ -n "${DSM_UI_URL:-}" ]] || return 0
+  _fmt_ui_base "${FMT_PI:+${P_SID[$FMT_PI]:-}}"; base="$REPLY"
+  REPLY=""
   [[ -z "${FMT_PI:-}" || "${P_SID[$FMT_PI]:-}" != */* ]] || q="?repo=${P_SID[$FMT_PI]}"
   if [[ "$kind" == doc ]]; then
     if [[ "$ref" =~ ^items/($FMT_ID_PAT)-[^./]+\.md$ ]]; then kind=item ref="${BASH_REMATCH[1]}"
@@ -689,6 +690,14 @@ _fmt_url() {
     unit) REPLY="$base/units/$ref$q" ;;
     doc) REPLY="$base/docs/$ref$q" ;;
   esac
+}
+
+# Where a project's pages are in the anfs ui, into REPLY: DSM_UI_URL, then its organisation's
+# place (/<org>: the first segment of its wsm repository id <space>/<path>), else Admin's (/admin,
+# every organisation's stores: anfs-ky0g6). Usage: _fmt_ui_base <the project's source id>
+_fmt_ui_base() {
+  REPLY="${DSM_UI_URL%/}"
+  if [[ "$1" == */* ]]; then REPLY+="/${1%%/*}"; else REPLY+="/admin"; fi
 }
 
 # dsm show --url: the link alone, or why there is none

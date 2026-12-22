@@ -477,12 +477,15 @@ format.sh: change them together):
 
 | Record | Page |
 |---|---|
-| item `<id>` (its own file too) | `/items/<id>` |
-| unit `<unit>` (`units/<unit>.md`); a catalog's row `<unit>#<slug>`: its unit's | `/units/<unit>` |
-| any other document, by its path in the source | `/docs/<path>` |
+| item `<id>` (its own file too) | `/<place>/items/<id>` |
+| unit `<unit>` (`units/<unit>.md`); a catalog's row `<unit>#<slug>`: its unit's | `/<place>/units/<unit>` |
+| any other document, by its path in the source | `/<place>/docs/<path>` |
+| notice `<id>` | `/<place>/register/<id>` |
 
-`?repo=<id>` follows when the project's source is a wsm repository (`<space>/<path>`): the ui's
-choice of project. A link is always the one dsm prints, never built by hand.
+`<place>` is the project's organisation, the first segment of its wsm repository id
+(`<space>/<path>`: `acme/docs` is `/acme`), else `admin` (the ui's Admin, every organisation's
+stores; `_fmt_ui_base`). `?repo=<id>` follows when the project's source is a wsm repository: the
+ui's choice of project. A link is always the one dsm prints, never built by hand.
 
 ### 2.10 Questions: `items/<id>.qa.yml`
 

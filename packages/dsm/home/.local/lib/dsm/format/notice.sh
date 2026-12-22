@@ -302,7 +302,7 @@ _nt_rows() {
   local today base="" q=""
   _nt_today; today="$REPLY"
   if [[ -n "${DSM_UI_URL:-}" ]]; then
-    base="${DSM_UI_URL%/}"
+    _fmt_ui_base "${P_SID[$NT_RI]:-}"; base="$REPLY"
     [[ "${P_SID[$NT_RI]:-}" != */* ]] || q="?repo=${P_SID[$NT_RI]}"
   fi
   NT_ROWS=$(jq -c --arg as "$NT_AS" --argjson t "$NT_TREE" --arg today "$today" --argjson qa "$NT_QA" \

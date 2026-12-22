@@ -11,7 +11,8 @@
 # mounted read-only (never in the environment, the image or a log); Events reads the event log's
 # files, mounted read-only, at start. Help (/help) reads core's docs/ from the
 # installed core, mounted read-only at ANFS_UI_DOCS_DIR (pcm's rules: no `..` from this directory,
-# so the source's path under the anfs data home, as the bus's and the event log's are). The bus is
+# so the source's path under the anfs data home, as the bus's and the event log's are), and beside
+# them the kernel's reserved-names (the words no organisation may be called). The bus is
 # a dependency:
 # container.yml's depends: has pcm install anfs/nats and anfs/anfsd before the ui starts, so the
 # file is there.
@@ -21,6 +22,7 @@ x-pcm:
     - ${HOME}/.local/state/nats/users/reader
     - ${HOME}/.local/state/anfs/events
     - ${HOME}/.local/share/anfs/sources/anfs/kernel/docs
+    - ${HOME}/.local/share/anfs/sources/anfs/kernel/distro/lib/anfs/reserved-names
 
 services:
   ui:
@@ -55,3 +57,5 @@ services:
       - ${HOME}/.local/state/nats/users/reader:/run/secrets/anfs-bus-reader:ro
       - ${HOME}/.local/state/anfs/events:/events:ro
       - ${HOME}/.local/share/anfs/sources/anfs/kernel/docs:/core/docs:ro
+      # the words no organisation may be called (/admin, /help: the kernel's one list), beside the docs
+      - ${HOME}/.local/share/anfs/sources/anfs/kernel/distro/lib/anfs/reserved-names:/core/distro/lib/anfs/reserved-names:ro

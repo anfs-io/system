@@ -79,6 +79,8 @@ while [[ -L "$_gitsrc_self" ]]; do
 done
 # shellcheck source=/dev/null
 source "${_gitsrc_self%/*}/repo.sh"
+# The words the ui keeps (reserved-names, below): the data file beside this library
+GITSRC_RESERVED_FILE="${GITSRC_RESERVED_FILE:-${_gitsrc_self%/*}/reserved-names}"
 unset _gitsrc_self _gitsrc_link
 
 : "${GITSRC_DECL:=organization.yml}"
@@ -871,16 +873,26 @@ _gitsrc_org_origin_arg() {
 # A priority: a plain number, 1 or more (lower wins)
 _gitsrc_prio_ok() { [[ "$1" =~ ^[1-9][0-9]*$ ]]; }
 
-# The words the ui keeps at the top of its URLs (/admin, /help, /new, its own paths: anfs-ky0g6),
-# where an organisation's pages start (/<org>/...): no organisation may be called one.
-# containers/ui's Anfs::Organizations::RESERVED is the same list (a ui test holds it to this one)
-GITSRC_RESERVED_ORGS="about admin assets commands controllers help jobs new plugins restart up updates vendor"
+# The words the ui keeps at the top of its URLs (/admin, /help, /new: anfs-ky0g6), where an
+# organisation's pages start (/<org>/...): no organisation may be called one. The one list is the
+# data file reserved-names beside this library (GITSRC_RESERVED_FILE), which the ui reads too
 
-# A word the ui keeps (GITSRC_RESERVED_ORGS)
-_gitsrc_reserved() { [[ " $GITSRC_RESERVED_ORGS " == *" $1 "* ]]; }
+# The words, space-separated, into GITSRC_RESERVED_WORDS (none when the file is not there)
+GITSRC_RESERVED_WORDS=""
+_gitsrc_reserved_words() {
+  local word
+  GITSRC_RESERVED_WORDS=""
+  [[ -f "$GITSRC_RESERVED_FILE" ]] || return 0
+  while read -r word; do
+    [[ -z "$word" || "$word" == \#* ]] || GITSRC_RESERVED_WORDS+="${GITSRC_RESERVED_WORDS:+ }$word"
+  done < "$GITSRC_RESERVED_FILE"
+}
+
+# A word the ui keeps
+_gitsrc_reserved() { _gitsrc_reserved_words; [[ " $GITSRC_RESERVED_WORDS " == *" $1 "* ]]; }
 
 # An organisation's label a command may write: a name (gitsrc_name_ok), neither `local` (every
-# tool's own config directory) nor `user`, nor a word the ui keeps (GITSRC_RESERVED_ORGS)
+# tool's own config directory) nor `user`, nor a word the ui keeps (reserved-names)
 _gitsrc_label_ok() { gitsrc_name_ok "$1" && [[ "$1" != local && "$1" != user ]] && ! _gitsrc_reserved "$1"; }
 
 # A source's origin as a list holds it, into REPLY: a repository's name as it is; a git URL as it
@@ -957,7 +969,8 @@ gitsrc_org_add() {
   [[ ${#pos[@]} -ge 1 && ${#pos[@]} -le 2 ]] ||
     _gitsrc_fail 64 "organization add needs a label (usage: $GITSRC_TOOL organization add <label> [<origin>] [--resolve auto] [--priority n])"
   label="${pos[0]}" origin="${pos[1]:-}"
-  _gitsrc_label_ok "$label" || _gitsrc_fail 64 "'$label' cannot be an organisation's label (letters, digits, . _ -; not local, user or a word the ui keeps: ${GITSRC_RESERVED_ORGS// /, })"
+  _gitsrc_reserved_words
+  _gitsrc_label_ok "$label" || _gitsrc_fail 64 "'$label' cannot be an organisation's label (letters, digits, . _ -; not local, user or a word the ui keeps: ${GITSRC_RESERVED_WORDS// /, })"
   if [[ -n "$origin" ]]; then _gitsrc_org_origin_arg "$origin"; origin="$REPLY"; fi
   [[ "$origin" != "$label" ]] || origin=""
   gitsrc_collect

@@ -79,24 +79,24 @@ class HelloPluginTest < PluginTest
   include HelloApp
 
   test "is Work, the second place: its first page, its counts beside it, on a phone the counted page" do
-    get "/hello/waiting"
+    get "/admin/hello/waiting"
 
     top = last_response.body[%r{<header class="site-nav.*?</header>}m]
     tabs = last_response.body[%r{<nav aria-label="Places" class="tab-bar.*?</nav>}m]
-    assert_match %r{<a href="/hello" class="[^"]*" aria-current="page">Work<span class="count [^"]*" aria-label="2 waiting on you">2</span></a>}, top # rubocop:disable Layout/LineLength
-    assert_equal %w[/admin /hello/waiting /admin/system /admin/events], tabs.scan(/<a href="([^"]+)"/).flatten
+    assert_match %r{<a href="/admin/hello" class="[^"]*" aria-current="page">Work<span class="count [^"]*" aria-label="2 waiting on you">2</span></a>}, top # rubocop:disable Layout/LineLength
+    assert_equal %w[/admin /admin/hello/waiting /admin/system /admin/events], tabs.scan(/<a href="([^"]+)"/).flatten
   end
 
   test "is an entry in the rail's Work, its other navs its tree, the page's branch open, its count (anfs-nqwgb)" do
-    get "/hello/waiting"
+    get "/admin/hello/waiting"
 
     rail = last_response.body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
-    assert_equal [["/admin", "Admin"], ["/admin/spaces", "Spaces"], ["/hello", "Hello"]],
+    assert_equal [["/admin", "Admin"], ["/admin/spaces", "Spaces"], ["/admin/hello", "Hello"]],
                  rail.scan(/<a href="([^"]+)" class="rail-link"[^>]* title="([^"]+)"/).first(3)
     assert_equal %w[Work Toolkit Observe],
                  rail.scan(/<p id="rail-section-[a-z]+" class="rail-heading">([^<]+)</).flatten
     assert_has rail, '<li class="rail-item" data-open="" data-tree="" data-current="branch">'
-    assert_match %r{<a href="/hello/waiting" class="rail-link" aria-current="page" data-depth="1">}, rail
+    assert_match %r{<a href="/admin/hello/waiting" class="rail-link" aria-current="page" data-depth="1">}, rail
     assert_has rail, 'aria-label="2 waiting on you"', "rail-n-all", 'aria-expanded="true"'
   end
 
@@ -104,7 +104,7 @@ class HelloPluginTest < PluginTest
     get "/admin"
 
     top = last_response.body[%r{<header class="site-nav.*?</header>}m]
-    assert_has top, '<form action="/hello" method="get" role="search"'
+    assert_has top, '<form action="/admin/hello" method="get" role="search"'
     assert_match(/<input id="top-search-q" type="search" name="q"[^>]*aria-label="Search the greetings"/, top)
     clear = /data-controller="search-clear".*<input id="top-search-q".*<button[^<]*hidden[^<]*data-search-clear/m
     assert_match clear, top # its ×, hidden while it is empty (anfs-2zvbq)
@@ -115,27 +115,27 @@ class HelloPluginTest < PluginTest
     get "/admin"
 
     body = last_response.body
-    assert_has body, ">Waiting on you<", 'href="/hello/w/alpha"', ">alpha<", ">3 days<"
-    assert_equal 3, body.scan('href="/hello/w/').size
+    assert_has body, ">Waiting on you<", 'href="/admin/hello/w/alpha"', ">alpha<", ">3 days<"
+    assert_equal 3, body.scan('href="/admin/hello/w/').size
     assert_has body, ">1 more<"
   end
 
   test "serves its routes under its prefix, from what it read through the toolkit API" do
-    get "/hello"
+    get "/admin/hello"
 
     assert last_response.ok?
     assert_has last_response.body, '<li data-keys-row="">alpha</li>', "beta", "<title>Hello · anfs</title>"
     assert_includes @reads, ["ppm.list", {}]
-    get "/hello/waiting"
+    get "/admin/hello/waiting"
     assert_has last_response.body, "gamma"
     assert_includes @reads, ["ppm.list", { "status" => "outdated" }]
 
-    get "/hello/nope"
+    get "/admin/hello/nope"
     assert_equal 404, last_response.status
   end
 
   test "serves a branch's routes at its own top-level path, as the plugin's" do
-    get "/greetings/alpha"
+    get "/admin/greetings/alpha"
 
     assert last_response.ok?
     assert_has last_response.body, "<title>alpha · anfs</title>", "gamma"
@@ -143,11 +143,11 @@ class HelloPluginTest < PluginTest
   end
 
   test "keeps what it read for a while, and forgets it when told something changed" do
-    3.times { get "/hello" }
+    3.times { get "/admin/hello" }
     assert_equal 1, @reads.count(["ppm.list", {}])
 
     ui.opts[:plugins]["hello"].changed!
-    get "/hello"
+    get "/admin/hello"
     assert_equal 2, @reads.count(["ppm.list", {}])
   end
 end
@@ -158,7 +158,7 @@ class HelloPluginPagesTest < PluginTest
 
   test "says what broke on a page that raised, and the restart (pcm down ui && pcm up ui)" do
     ui.opts[:render_errors] = true
-    get "/hello/boom"
+    get "/admin/hello/boom"
 
     assert_equal 500, last_response.status
     assert_has last_response.body, "The Hello page failed (the hello plugin)", "areas?",
@@ -168,13 +168,13 @@ class HelloPluginPagesTest < PluginTest
   test "shows a read's failure" do
     @failing = true
 
-    get "/hello"
+    get "/admin/hello"
 
     assert_has last_response.body, "ppm: no such list"
   end
 
   test "renders markdown, never the HTML in it" do
-    get "/hello"
+    get "/admin/hello"
 
     assert_has last_response.body, "<strong>hi</strong>", "x"
     refute_has last_response.body, "<script>x"
@@ -199,7 +199,7 @@ class HelloPluginPagesTest < PluginTest
   end
 
   test "follows its page with a refresh when one of its commands ends, not a render" do
-    get "/hello"
+    get "/admin/hello"
     assert_has last_response.body, 'src="/updates?show=plugin:hello"'
     assert_attributes ui.allocate.send(:watch, "plugin:hello"), target: nil, keys: ["plugin:hello"]
     assert_nil ui.allocate.send(:watch, "plugin:nope")
@@ -228,19 +228,19 @@ class PluginCacheTest < AppTest
   attr_reader :app
 
   test "serves what it read past its time while it reads again in the background (stale while revalidate)" do
-    get "/hello"
+    get "/admin/hello"
     @clock.advance(Anfs::Plugin::READ_TTL + 1)
     @rows = [{ "package" => "delta" }]
 
-    get "/hello"
+    get "/admin/hello"
     assert_has last_response.body, "alpha" # the old answer, at once
     @clock.settle
-    get "/hello"
+    get "/admin/hello"
     assert_has last_response.body, "delta"
 
     @clock.advance(Anfs::Plugin::STALE_TTL + 1)
     @rows = [{ "package" => "epsilon" }]
-    get "/hello"
+    get "/admin/hello"
     assert_has last_response.body, "epsilon" # too old to serve: read first
   end
 end
@@ -305,9 +305,9 @@ class PluginPathsTest < PluginTest
   def setup = plugin_app(hello) { [] }
 
   test "are Roda's on the app: a route matches by name, a path is a method, the same outside a request" do
-    get "/hello/w/alpha"
-    assert_equal "/hello/w/alpha", last_response.body
-    get "/hello/w/Alpha1"
+    get "/admin/hello/w/alpha"
+    assert_equal "/admin/hello/w/alpha", last_response.body
+    get "/admin/hello/w/Alpha1"
     assert_equal 404, last_response.status
     assert_includes ui.symbol_matchers, :word
     assert_equal "/hello/w/beta", ui.opts[:plugins]["hello"].paths.word_path("beta")
@@ -343,7 +343,7 @@ class PluginWriteTest < PluginTest
   def setup = plugin_app(hello) { [] }
 
   test "runs the request the plugin's action makes as a job, and says so in place of #plugin-flash" do
-    write "/hello/w/alpha", {}
+    write "/admin/hello/w/alpha", {}
 
     assert_equal [{ request: Anfs::Request.of("ppm.install", package_spec: "alpha"), subject: "alpha", verb: "greet" }],
                  plugin_jobs.started
@@ -353,7 +353,7 @@ class PluginWriteTest < PluginTest
   end
 
   test "is refused (422) when the plugin has no such action" do
-    write "/hello/w/alpha", {}, method: :delete
+    write "/admin/hello/w/alpha", {}, method: :delete
     assert_equal 422, last_response.status
     assert_empty plugin_jobs.started
   end
@@ -361,21 +361,21 @@ class PluginWriteTest < PluginTest
   test "is refused (403) without the session's CSRF token, or with another's" do
     token = csrf_token
     clear_cookies
-    write "/hello/w/alpha", {}, token: token
+    write "/admin/hello/w/alpha", {}, token: token
     assert_equal 403, last_response.status
-    custom_request("PATCH", "/hello/w/alpha", {}, { "HTTP_ORIGIN" => "http://localhost" })
+    custom_request("PATCH", "/admin/hello/w/alpha", {}, { "HTTP_ORIGIN" => "http://localhost" })
     assert_equal 403, last_response.status
     assert_empty plugin_jobs.started
   end
 
   test "is refused (403) from another site, or another machine without remote actions" do
     token = csrf_token
-    custom_request("PATCH", "/hello/w/alpha", {},
+    custom_request("PATCH", "/admin/hello/w/alpha", {},
                    { "HTTP_ORIGIN" => "http://evil.example", "HTTP_X_CSRF_TOKEN" => token })
     assert_equal 403, last_response.status
 
     ui.opts[:local_only] = false
-    custom_request("PATCH", "/hello/w/alpha", {}, REMOTE.merge("HTTP_X_CSRF_TOKEN" => token))
+    custom_request("PATCH", "/admin/hello/w/alpha", {}, REMOTE.merge("HTTP_X_CSRF_TOKEN" => token))
     assert_equal 403, last_response.status
     assert_empty plugin_jobs.started
   end
@@ -383,7 +383,7 @@ class PluginWriteTest < PluginTest
   test "runs for another machine when remote actions are allowed" do
     token = csrf_token
     ui.opts.merge!(local_only: false, remote_actions: true)
-    custom_request("PATCH", "/hello/w/alpha", {}, REMOTE.merge("HTTP_X_CSRF_TOKEN" => token))
+    custom_request("PATCH", "/admin/hello/w/alpha", {}, REMOTE.merge("HTTP_X_CSRF_TOKEN" => token))
     assert last_response.ok?
   end
 end
@@ -396,8 +396,7 @@ class PluginOrganizationPagesTest < PluginTest
     plugin_app(hello) { [] }
     orgs = [{ "organization" => "lgat", "origin" => nil, "resolve" => "auto", "priority" => 1, "layer" => "machine",
               "ui" => true, "sources" => [] }]
-    ui.opts[:organizations] = Anfs::Organizations.new(rpc: FakeTools.new({ "anfs.organization.list" => orgs }),
-                                                      taken: -> { ui.opts[:plugins].flat_map(&:prefixes) })
+    ui.opts[:organizations] = Anfs::Organizations.new(rpc: FakeTools.new({ "anfs.organization.list" => orgs }))
   end
 
   test "answers its pages under an organisation, with the organisation's rail" do
@@ -406,11 +405,11 @@ class PluginOrganizationPagesTest < PluginTest
     assert last_response.ok?
     rail = last_response.body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
     assert_has rail, 'href="/lgat"', 'href="/lgat/hello"', 'href="/lgat/packages"'
-    refute_has rail, 'href="/hello/waiting"'
+    refute_has rail, 'href="/admin/hello/waiting"'
   end
 
-  test "keeps its pages at the top as well, and its branch outside the organisation" do
-    get "/hello"
+  test "keeps its pages in Admin as well, and its branch outside the organisation" do
+    get "/admin/hello"
     assert last_response.ok?
     get "/lgat/greetings/alpha"
     assert_equal 404, last_response.status

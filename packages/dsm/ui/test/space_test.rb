@@ -53,10 +53,10 @@ class DsmSpaceSectionTest < DsmSpaceBase
                ">Register<", ">anfs-dev/docs</code>")
     refute_has(section, "Guard", ">block</code>")
     open = fixture("list.json").count { !%w[done dropped].include?(it["state"]) }
-    assert_match(%r{<a href="/items\?repo=anfs-dev/docs" class="dsm-open[^"]*">#{open}</a>}, section)
+    assert_match(%r{<a href="/admin/items\?repo=anfs-dev/docs" class="dsm-open[^"]*">#{open}</a>}, section)
     refute_empty(in_force)
-    in_force.each { assert_has(section, %(href="/register/#{it["id"]}?repo=anfs-dev/docs")) }
-    assert_has(section, 'href="/register?repo=anfs-dev/docs"', 'href="/items/search?repo=anfs-dev/docs"')
+    in_force.each { assert_has(section, %(href="/admin/register/#{it["id"]}?repo=anfs-dev/docs")) }
+    assert_has(section, 'href="/admin/register?repo=anfs-dev/docs"', 'href="/admin/items/search?repo=anfs-dev/docs"')
   end
 
   test "says a docs store inherited from above, and no notices in force" do

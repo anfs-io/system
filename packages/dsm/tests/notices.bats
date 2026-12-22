@@ -204,7 +204,7 @@ acts() {
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.[] | .type + ":" + .ref + ":" + .store] | join(",")')" = "notice:$id:org" ]
   DSM_UI_URL=http://ui.test run dsm notice show "$id" --space org/tech --url
-  [ "$output" = "http://ui.test/register/$id?repo=org/docs" ]
+  [ "$output" = "http://ui.test/org/register/$id?repo=org/docs" ]
   # an empty register says so; its list is []
   run dsm notice list --space org/tech --in-force --state proposed --json
   [ "$output" = "[]" ]

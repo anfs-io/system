@@ -659,3 +659,46 @@ evdata() { cat "$ANFS_STATE_HOME"/events/machine/*.jsonl | yq -p json -r "select
   [ "$status" -eq 0 ]
   [ -z "$(evs)" ]
 }
+
+# --- anfs catalog list: blueprints and targets read from the sources (anfs-ky0g6) ----------------
+
+@test "catalog list: each organisation's blueprints, their file as JSON and their implementations" {
+  cloned a
+  mkdir -p "$SOURCES/a/anfs/blueprints/site/cloudflare" "$SOURCES/a/anfs/blueprints/site/notes" \
+    "$SOURCES/a/anfs/blueprints/bad" "$SOURCES/a/anfs/blueprints/none"
+  printf 'description: "A site"\ncategories: [web, dns]\ninputs:\n  hostname: {required: true}\n' \
+    > "$SOURCES/a/anfs/blueprints/site/blueprint.yml"
+  : > "$SOURCES/a/anfs/blueprints/site/cloudflare/main.tf"
+  printf 'description: [unclosed\n' > "$SOURCES/a/anfs/blueprints/bad/blueprint.yml"
+  run --separate-stderr "$ANFS" catalog list blueprints </dev/null
+  [ "$status" -eq 0 ]
+  [ "$output" = $'a/bad\trefused\ta/anfs\t-\na/site\tok\ta/anfs\tA site' ]
+  run --separate-stderr json catalog list blueprints --organization=a </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -o json -I0 '.[1] | [.categories, .spec.inputs.hostname.required, .implementations]' <<< "$output")" = \
+    '[["web","dns"],true,{"cloudflare":["main.tf"]}]' ]
+  [[ "$(yq -p json -r '.[0].error' <<< "$output")" == "its blueprint.yml cannot be read"* ]]
+  [ "$(yq -p json -r '.[1].path' <<< "$output")" = "$SOURCES/a/anfs/blueprints/site" ]
+  run --separate-stderr json catalog list blueprints --organization=nobody </dev/null
+  [ "$output" = "[]" ]
+}
+
+@test "catalog list: a name two of an organisation's sources define is refused, naming both" {
+  cloned a
+  src a/more
+  mkdir -p "$SOURCES/a/anfs/targets/prod" "$SOURCES/a/more/targets/prod"
+  printf 'provider: cloudflare\n' > "$SOURCES/a/anfs/targets/prod/target.yml"
+  printf 'provider: digitalocean\n' > "$SOURCES/a/more/targets/prod/target.yml"
+  run --separate-stderr json catalog list targets </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '.[0] | [.id, .status, .provider] | join(" ")' <<< "$output")" = "a/prod refused cloudflare" ]
+  [ "$(yq -p json -r '.[0].error' <<< "$output")" = \
+    "defined by two of a's sources (a/anfs, a/more): refused until one of them drops it" ]
+  [ "$(yq -p json -r 'length' <<< "$output")" = 1 ]
+}
+
+@test "catalog list: only the kinds no core tool owns" {
+  run --separate-stderr "$ANFS" catalog list packages </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$stderr" == *"not a kind the catalog lists (blueprints, targets)"* ]]
+}

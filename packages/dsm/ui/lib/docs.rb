@@ -27,29 +27,23 @@ module DsmUi
   def self.requested(scope) = scope.respond_to?(:request) && scope.request&.params&.[]("repo")
 
   # The organisation the request is in (anfs/ui's App#organization, anfs-ky0g6: /<org>/items), nil
-  # at the top, outside a request, or in a ui that has none
+  # in Admin (/admin/items, every organisation's stores), or outside a request
   def self.org(scope) = scope.respond_to?(:organization) ? scope.organization : nil
 
-  # A path of the plugin's in the request's organisation (/lgat/items), else as it is (/items)
-  def self.at(scope, path)
-    org = org(scope)
-    return path unless org && !path.start_with?("#{org.path}/")
-
-    "#{org.path}#{path}"
-  end
+  # A path of the plugin's (/items/x) where the request is: its organisation's (/lgat/items/x), else
+  # Admin's (/admin/items/x), as anfs/ui places it (App#place_path); outside a request as it is
+  def self.at(scope, path) = scope.respond_to?(:place_path) ? scope.place_path(path) : path
 
   # The organisation's projects (nil: every one), an address's organisation its first segment
   def self.of_org(projects, org) = org ? projects.select { owner(it.repo) == org.to_s } : projects
   def self.owner(id) = id.to_s.split("/", 2).first.to_s
 
-  # A path under an organisation by its name (a Home's lines, built outside a request), else as it is
-  def self.under(org, path) = org ? "/#{org}#{path}" : path
-
-  # A path without its organisation's prefix (/lgat/items/board: /items/board), what the views
-  # compare with their own
+  # A path without where it is (/lgat/items/board, /admin/items/board: /items/board), what the
+  # views compare with their own
   def self.bare(scope, path)
-    org = org(scope)
-    org && path.to_s.start_with?("#{org.path}/") ? path.to_s.delete_prefix(org.path) : path.to_s
+    path = path.to_s
+    placed = at(scope, "/").chomp("/")
+    placed.empty? || !path.start_with?("#{placed}/") ? path : path.delete_prefix(placed)
   end
 
   # A path with its query (a filter's params): items_path(unit: "ui") is /items?unit=ui; the

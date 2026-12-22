@@ -2,8 +2,8 @@
 
 require "test_helper"
 
-# The organisation-first ui (anfs-ky0g6): the organisations, the catalog read from their sources,
-# and their pages under /<org>.
+# The organisation-first ui (anfs-ky0g6): the organisations, the catalog core reads (anfs catalog
+# list), and their pages under /<org>.
 module OrgFixtures
   ORGS = [
     { "organization" => "lgat", "origin" => "lgat-io", "resolve" => "auto", "priority" => 1, "layer" => "machine",
@@ -14,58 +14,53 @@ module OrgFixtures
       "ui" => false, "sources" => [] }
   ].freeze
 
+  # `anfs catalog list <kind> --json`'s rows, as core writes them
+  def self.catalog_row(id, source:, spec:, implementations: {}, error: nil)
+    org, name = id.split("/", 2)
+    spec ||= {}
+    { "id" => id, "status" => error ? "refused" : "ok", "source" => source, "description" => spec["description"],
+      "organization" => org, "name" => name, "categories" => Array(spec["categories"]), "provider" => spec["provider"],
+      "path" => "/src/#{source}/#{id}", "error" => error, "spec" => (unless spec.empty?
+                                                                       spec
+                                                                     end), "implementations" => implementations }
+  end
+
+  SITE = { "description" => "A static site served at a hostname over HTTPS", "categories" => ["web"],
+           "inputs" => { "hostname" => { "description" => "The site's hostname", "required" => true },
+                         "assets" => { "description" => "The built files", "required" => true, "path" => true } },
+           "outputs" => { "url" => { "description" => "The site's URL" } } }.freeze
+  BLUEPRINTS = [
+    catalog_row("anfs/static-site", source: "anfs/extensions", spec: SITE,
+                                    implementations: { "cloudflare" => ["main.tf"], "digitalocean" => ["main.tf"] }),
+    catalog_row("anfs/broken", source: "anfs/extensions", spec: nil,
+                               error: "its blueprint.yml cannot be read as a mapping"),
+    catalog_row("anfs/twice", source: "anfs/extensions", spec: { "description" => "Two" },
+                              error: "defined by two of anfs's sources (anfs/extensions, anfs/kernel): refused until " \
+                                     "one of them drops it"),
+    catalog_row("lgat/site", source: "lgat/anfs", spec: { "description" => "lgat's" })
+  ].freeze
+  TARGETS = [
+    catalog_row("anfs/cf-prod", source: "anfs/extensions",
+                                spec: { "description" => "Cloudflare, production", "provider" => "cloudflare",
+                                        "credentials" => { "api_token" => { "env" => "CF_TOKEN" } } })
+  ].freeze
+
+  def catalog_answer(params)
+    { "blueprints" => BLUEPRINTS, "targets" => TARGETS }.fetch(params["kind"]) { FakeTools.failure("no such kind") }
+  end
+
   def org_tools(orgs = ORGS) = FakeTools.new({ "anfs.organization.list" => orgs })
-
-  # A source's checkout with a blueprint (its contract, two implementations), a target and a
-  # blueprint with no contract to read
-  def source_dir(root, name)
-    File.join(root, name).tap do |dir|
-      write_file(dir, "blueprints/static-site/blueprint.yml", <<~YAML)
-        description: "A static site served at a hostname over HTTPS"
-        categories: [web]
-        inputs:
-          hostname: {description: "The site's hostname", required: true}
-          assets: {description: "The built files", required: true, path: true}
-        outputs:
-          url: {description: "The site's URL"}
-      YAML
-      write_file(dir, "blueprints/static-site/cloudflare/main.tf", "# cloudflare\n")
-      write_file(dir, "blueprints/static-site/digitalocean/main.tf", "# do\n")
-      write_file(dir, "blueprints/static-site/notes/", nil)
-      write_file(dir, "targets/cf-prod/target.yml", <<~YAML)
-        description: "Cloudflare, production"
-        provider: cloudflare
-        credentials: {api_token: {env: CF_TOKEN}}
-      YAML
-      write_file(dir, "blueprints/broken/blueprint.yml", "description: [unclosed\n")
-    end
-  end
-
-  def write_file(dir, path, text)
-    file = File.join(dir, path)
-    return FileUtils.mkdir_p(file) if text.nil?
-
-    FileUtils.mkdir_p(File.dirname(file))
-    File.write(file, text)
-  end
-
-  def source_row(source, path, org: source.split("/").first)
-    { "source" => source, "url" => "git@example.com:#{source}", "layer" => "default", "priority" => nil,
-      "resolve" => "auto", "organization" => org, "ui" => true, "status" => "clean", "provides" => [], "path" => path }
-  end
 end
 
 class OrganizationsTest < UiTest
   include OrgFixtures
 
-  test "lists the declared organisations in their order, refusing the ui's words and a plugin's pages" do
-    orgs = Anfs::Organizations.new(rpc: org_tools(ORGS + [ORGS.first.merge("organization" => "hello")]),
-                                   taken: -> { %w[hello] })
+  test "lists the declared organisations in their order, refusing the ui's own words" do
+    orgs = Anfs::Organizations.new(rpc: org_tools(ORGS + [ORGS.first.merge("organization" => "items")]))
 
-    assert_equal %w[lgat anfs], orgs.all.map(&:name)
-    assert_equal %w[admin hello], orgs.refused.map(&:first)
+    assert_equal %w[lgat anfs items], orgs.all.map(&:name)
+    assert_equal %w[admin], orgs.refused.map(&:first)
     assert_has orgs.refused.first.last, "one of the ui's own words"
-    assert_has orgs.refused.last.last, "the start of a plugin's pages (/hello)"
     assert_equal "/lgat/spaces/next", orgs["lgat"].path("spaces", "next")
     assert_nil orgs["admin"]
   end
@@ -96,69 +91,71 @@ class OrganizationsTest < UiTest
     refute Anfs::Organizations.owns?("", "lgat")
   end
 
-  test "refuses the same words `anfs organization add` refuses" do
+  test "reads its words from the kernel's one list, the file `anfs organization add` reads" do
     skip "core's checkout is not here" unless CORE
 
-    bash = File.read(File.join(CORE, "distro/lib/anfs/sources.sh"))[/^GITSRC_RESERVED_ORGS="([^"]+)"/, 1]
-    assert_equal bash.split, Anfs::Organizations::RESERVED
+    assert_equal File.join(CORE, Anfs::ReservedNames::PATH), Anfs::ReservedNames.file
+    assert_includes Anfs::ReservedNames.all, "admin"
+    refute_includes Anfs::ReservedNames.all, "items" # a plugin's pages are under /admin and /<org>
+    Dir.mktmpdir do |dir|
+      File.write(file = File.join(dir, "words"), "# a comment\n\nadmin\n  help \n")
+      assert_equal %w[admin help], Anfs::ReservedNames.words(file)
+      assert_equal [], Anfs::ReservedNames.words(File.join(dir, "none"))
+    end
+  end
+
+  test "places a plugin's path in Admin, or in an organisation; one already there as it is" do
+    assert_equal "/admin/items/x", Anfs.place(nil, "/items/x")
+    assert_equal "/lgat/items?repo=a", Anfs.place("lgat", "/items?repo=a")
+    assert_equal "/lgat/items", Anfs.place(Anfs::Organizations::Organization.new(name: "lgat"), "/lgat/items")
+    assert_equal "/admin/items", Anfs.place(nil, "/admin/items")
+    assert_equal "#top", Anfs.place(nil, "#top")
   end
 end
 
 class CatalogTest < UiTest
   include OrgFixtures
 
-  def with_sources
-    Dir.mktmpdir do |root|
-      rows = [source_row("anfs/extensions", source_dir(root, "extensions")),
-              source_row("anfs/kernel", File.join(root, "kernel-missing")),
-              source_row("lgat/anfs", source_dir(root, "lgat"))]
-      yield Anfs::Catalog.new(store: store_with("sources" => rows)), root
-    end
+  def catalog(tools = FakeTools.new { |_, params| catalog_answer(params) }) = Anfs::Catalog.new(rpc: tools)
+
+  test "reads an organisation's blueprints through core: the contract and the implementations" do
+    found = catalog.find("blueprints", "anfs", "static-site")
+
+    assert_attributes found, address: "anfs/static-site", source: "anfs/extensions", status: "ok",
+                             description: "A static site served at a hostname over HTTPS", categories: %w[web]
+    assert_equal %w[hostname assets], found.map("inputs").keys
+    assert_equal [["cloudflare", ["main.tf"]], ["digitalocean", ["main.tf"]]], found.implementations
+    assert_equal %w[broken static-site twice], catalog.list("blueprints", "anfs").map(&:name)
   end
 
-  test "reads an organisation's blueprints from its sources: the contract and the implementations" do
-    with_sources do |catalog|
-      found = catalog.find("blueprints", "anfs", "static-site")
+  test "says what core refused, and why" do
+    found = catalog.find("blueprints", "anfs", "twice")
 
-      assert_attributes found, address: "anfs/static-site", source: "anfs/extensions", status: "ok",
-                               description: "A static site served at a hostname over HTTPS", categories: %w[web]
-      assert_equal %w[hostname assets], found.map("inputs").keys
-      assert_equal %w[cloudflare digitalocean], found.implementations.map(&:first)
-      assert_equal %w[broken static-site], catalog.list("blueprints", "anfs").map(&:name).sort
-    end
-  end
-
-  test "says a contract it cannot read is refused, and which sources it could not read" do
-    with_sources do |catalog|
-      broken = catalog.find("blueprints", "anfs", "broken")
-
-      assert_equal "refused", broken.status
-      refute_nil broken.error
-      assert_equal %w[anfs/kernel], catalog.unreadable("anfs")
-    end
+    assert_equal "refused", found.status
+    assert_has found.error, "defined by two of anfs's sources"
+    assert_equal({}, catalog.find("blueprints", "anfs", "broken").spec)
   end
 
   test "reads a target, and nothing of another organisation's" do
-    with_sources do |catalog|
-      assert_attributes catalog.find("targets", "anfs", "cf-prod"), provider: "cloudflare"
-      assert_equal %w[cf-prod], catalog.list("targets", "lgat").map(&:name)
-      assert_nil catalog.find("targets", "rws", "cf-prod")
-      assert_nil catalog.find("blueprints", "anfs", "../etc")
-    end
+    assert_attributes catalog.find("targets", "anfs", "cf-prod"), provider: "cloudflare"
+    assert_equal %w[site], catalog.list("blueprints", "lgat").map(&:name)
+    assert_nil catalog.find("targets", "rws", "cf-prod")
+    assert_nil catalog.find("blueprints", "anfs", "../etc")
   end
 
-  test "refuses a name two of an organisation's sources define" do
-    Dir.mktmpdir do |root|
-      rows = [source_row("anfs/extensions", source_dir(root, "a")), source_row("anfs/kernel", source_dir(root, "b"))]
-      found = Anfs::Catalog.new(store: store_with("sources" => rows)).find("blueprints", "anfs", "static-site")
+  test "keeps the last good list when a read fails, and says why" do
+    clock = ManualClock.new
+    answers = [BLUEPRINTS, FakeTools.failure("anfs: no catalog here")]
+    found = Anfs::Catalog.new(rpc: FakeTools.new { answers.shift }, clock:)
 
-      assert_equal "refused", found.status
-      assert_has found.error, "defined by two of anfs's sources", "core refuses the name"
-    end
+    assert_equal 3, found.list("blueprints", "anfs").size
+    clock.advance(Anfs::Catalog::TTL)
+    assert_equal 3, found.list("blueprints", "anfs").size
+    assert_has found.error("blueprints"), "no catalog here"
   end
 end
 
-# The pages under /<org>: an app with two organisations, a source with a blueprint and a target
+# The pages under /<org>: an app with two organisations, anfs's root space, a sub-space of each
 module OrgPages
   include OrgFixtures
 
@@ -166,9 +163,7 @@ module OrgPages
 
   def app
     @app ||= begin
-      root = @root = Dir.mktmpdir
-      sources = [source_row("anfs/extensions", source_dir(root, "extensions"))]
-      store = store_with(ROWS.merge("sources" => sources, "spaces" => spaces))
+      store = store_with(ROWS.merge("spaces" => spaces))
       tools = page_tools
       Class.new(App) do
         opts[:rpc] = tools
@@ -176,25 +171,30 @@ module OrgPages
         opts[:jobs] = FakeJobs.new
         opts[:local_only] = false
         opts[:organizations] = Anfs::Organizations.new(rpc: tools)
-        opts[:catalog] = Anfs::Catalog.new(store:)
+        opts[:catalog] = Anfs::Catalog.new(rpc: tools)
       end.app
     end
   end
 
-  # Its organisations, and `wsm show lgat/next`; anything else fails
+  def shown(space, **extra)
+    { "space" => space, "status" => "ok", "dir" => "/s/#{space}", "note" => nil, "id" => "bbbbbbbbbb",
+      "coordinator" => nil, "files" => [], "links" => [], "containers" => [], "machines" => [], "skills" => [],
+      "repos" => [] }.merge(extra)
+  end
+
+  # Its organisations, the catalog, `wsm show` of anfs's root space and lgat/next; anything else fails
   def page_tools
-    shown = { "space" => "lgat/next", "status" => "ok", "dir" => "/s/lgat/next", "note" => nil, "id" => "bbbbbbbbbb",
-              "coordinator" => nil, "files" => [], "links" => [], "containers" => [], "machines" => [], "skills" => [],
-              "repos" => [] }
+    root = shown("anfs", "repos" => [{ "repository" => "anfs/kernel", "status" => "clean", "url" => "git@x:k",
+                                       "path" => "kernel", "role" => nil, "dir" => "/s/anfs/kernel" }])
     FakeTools.new do |method, params|
       next ORGS if method == "anfs.organization.list"
-      next shown if [method, params] == ["wsm.show", { "space" => "lgat/next" }]
+      next catalog_answer(params) if method == "anfs.catalog.list"
+      next root if [method, params] == ["wsm.show", { "space" => "anfs" }]
+      next shown("lgat/next") if [method, params] == ["wsm.show", { "space" => "lgat/next" }]
 
       FakeTools.failure("wsm: nothing defined under #{params.values.last}")
     end
   end
-
-  def teardown = (FileUtils.rm_rf(@root) if @root)
 
   def spaces
     [{ "space" => "anfs", "status" => "ok", "dir" => "/s/anfs", "note" => nil, "id" => "aaaaaaaaaa", "holder" => nil },
@@ -219,16 +219,25 @@ class OrganizationPagesTest < AppTest
     assert_equal "/anfs", URI(last_response.location).path
   end
 
-  test "an organisation's Home: its spaces and its catalog, the switcher listing every one and Admin" do
+  test "an organisation's Home is its root space: its repositories, events and sections, then its other spaces" do
     get "/anfs"
 
     assert last_response.ok?
     body = last_response.body
-    assert_has body, "Organization", 'href="/anfs/spaces/anfs"', 'href="/anfs/spaces/orig"', 'href="/anfs/packages"'
-    refute_has body, 'href="/lgat/spaces/next"'
+    assert_has body, "Organization", 'id="space"', "kernel", 'href="/anfs/spaces/orig"', 'href="/anfs/packages"',
+               ">Events<"
+    refute_has body, 'href="/anfs/spaces/anfs"', 'href="/lgat/spaces/next"', 'aria-label="Breadcrumb"'
     switcher = body[%r{<details[^>]*org-switcher.*?</details>}m]
     assert_has switcher, 'href="/lgat"', 'href="/anfs"', 'href="/new"', "New organization", 'href="/admin"'
     refute_has switcher, "All"
+  end
+
+  test "an organisation with no root space has its summary for a Home" do
+    get "/lgat"
+
+    assert last_response.ok?
+    assert_has last_response.body, "Organization", 'href="/lgat/spaces/next"', "Recent activity"
+    refute_has last_response.body, 'id="space"'
   end
 
   test "an organisation's rail: Home, its spaces and events, then its catalog" do
@@ -247,7 +256,7 @@ class OrganizationPagesTest < AppTest
   end
 end
 
-# Its catalog
+# Its catalog and its spaces
 class OrganizationCatalogPagesTest < AppTest
   include OrgPages
 
@@ -264,14 +273,16 @@ class OrganizationCatalogPagesTest < AppTest
 
   test "shows a blueprint's contract and its implementations, read only" do
     get "/anfs/blueprints"
-    assert_has last_response.body, 'href="/anfs/blueprints/static-site"', "broken"
+    assert_has last_response.body, 'href="/anfs/blueprints/static-site"', "broken", "3 blueprints"
+    refute_has last_response.body, "lgat/site"
 
     get "/anfs/blueprints/static-site"
     body = last_response.body
     assert_has body, "A static site served at a hostname over HTTPS", "web", "Inputs", "hostname", "required, a path",
                "Outputs", "Implementations", "cloudflare", "digitalocean", "main.tf"
-    refute_has body, "notes" # a folder with no files is no implementation
     refute_has body, "<form"
+    get "/anfs/blueprints/twice"
+    assert_has last_response.body, "refused", "defined by two of anfs&#39;s sources"
   end
 
   test "shows a target without its credentials' values" do
@@ -281,15 +292,17 @@ class OrganizationCatalogPagesTest < AppTest
     refute_has last_response.body, "CF_TOKEN"
   end
 
-  test "lists its spaces only, and opens one in its pages" do
+  test "lists its other spaces, and opens one in its pages; its root space is its Home" do
     get "/anfs/spaces"
     assert_has last_response.body, 'href="/anfs/spaces/orig"'
-    refute_has last_response.body, "lgat/next"
+    refute_has last_response.body, "lgat/next", 'href="/anfs/spaces/anfs"'
 
     get "/lgat/spaces/next"
     assert last_response.ok?
     assert_has last_response.body, 'href="/lgat/spaces"'
     get "/anfs/spaces/next"
+    assert_equal 404, last_response.status
+    get "/anfs/spaces/anfs"
     assert_equal 404, last_response.status
   end
 

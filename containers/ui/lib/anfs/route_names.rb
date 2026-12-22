@@ -3,7 +3,8 @@
 module Anfs
   # A ui plugin's named matchers and paths (Anfs::Plugin's DSL), which are Roda's: Plugins#mount
   # registers them on the app with symbol_matcher and path (the anfs standard "Roda apps"), so a
-  # route matches an id by name, r.is(:item_id), and builds its URL as item_path(id); a view reaches
+  # route matches an id by name, r.is(:item_id), and builds its URL as item_path(id), placed where
+  # the request is (/<org>/items/x, else /admin/items/x: App#place_path); a view reaches
   # the same paths through its context (context[:app].item_path(id)), and what a plugin computes
   # outside a request (an attention's lines) through paths (paths.item_path(id)). One definition.
   module RouteNames
@@ -64,7 +65,15 @@ module Anfs
         return unless @app
 
         plugin.matchers.each { |name, (regexp, convert)| @app.symbol_matcher(name, regexp, &convert) }
-        plugin.path_blocks.each { |name, block| @app.path(name, &block) }
+        plugin.path_blocks.each { |name, block| @app.path(name, &placed(block)) }
+      end
+
+      # A path block whose path is where the request is (App#place_path: /<org>/items/x, else
+      # /admin/items/x); outside a request (paths.item_path) it is as declared
+      def placed(block)
+        proc { |*args, **opts|
+          place_path(opts.empty? ? instance_exec(*args, &block) : instance_exec(*args, **opts, &block))
+        }
       end
 
       # Its matchers' and paths' names: not Roda's, not another plugin's

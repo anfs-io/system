@@ -533,3 +533,78 @@ anfs_complete_sources() {
     if [[ "${n#*/}" == "$GITSRC_DEFAULT_DIR" ]]; then printf '%s\n' "${n%%/*}"; else printf '%s\n' "$n"; fi
   done
 }
+
+# --- anfs catalog list: the kinds no core tool owns, read (anfs-ky0g6) ----------------------------
+
+# `anfs catalog list <kind>`: every resource of a kind paths.sh's
+# ANFS_CATALOG_KINDS names (blueprints, targets), each organisation's sources in priority order
+# (<organization>: only its own), one row each (anfs_row, for anfs_table): its id <org>/<name>, status (ok; refused: two of its
+# organisation's sources define the name, or its file cannot be read), the source it comes from,
+# what it says of itself, its organisation and name, categories, provider, directory, why it is
+# refused, the file as JSON (spec), and its implementations: {<folder>: [<file>...]} for each
+# folder of it that holds files (a blueprint's, one per provider). Nothing is applied or checked
+# beyond reading: the tool that applies a kind is not core's, and is not named here.
+ANFS_CATALOG_TABLE="ID:id STATUS:status SOURCE:source DESCRIPTION:description :organization :name \
+:categories[] :provider :path :error :spec{} :implementations{}"
+anfs_catalog_rows() {
+  local kind="$1" org="${2:-}" marker i name entry base id
+  local -A first=() also=()
+  local -a ids=()
+  anfs_kind_marker "$kind" || anfs_fail 64 "$kind is not a kind the catalog lists (${ANFS_CATALOG_KINDS// /, })"
+  marker="$REPLY"
+  anfs_sources "$kind"
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
+    name="${ANFS_SRC_NAMES[$i]}"
+    [[ -z "$org" || "$name" == "$org" ]] || continue
+    for entry in "${ANFS_SRC_KDIRS[$i]}"/*/; do
+      [[ -f "$entry$marker" ]] || continue
+      base="${entry%/}" base="${base##*/}" id="$name/$base"
+      if [[ -n "${first[$id]+x}" ]]; then also[$id]+=" ${ANFS_SRC_SOURCES[$i]}"; continue; fi
+      first[$id]="$i"
+      ids+=("$id")
+    done
+  done
+  for id in ${ids[@]+"${ids[@]}"}; do
+    _anfs_catalog_row "$id" "${first[$id]}" "$marker" "${also[$id]:-}"
+  done
+  return 0
+}
+
+# One row of anfs_catalog_rows: <id>, the index of the source it is first found in, the marker
+# file, the other sources that define it too
+_anfs_catalog_row() {
+  local id="$1" i="$2" marker="$3" also="$4" dir spec="" error="" status=ok desc="" cats="" prov=""
+  dir="${ANFS_SRC_KDIRS[$i]}/${id#*/}"
+  if ! spec=$(yq -o=json -I=0 '. // {}' "$dir/$marker" 2>/dev/null) || [[ "$spec" != "{"* ]]; then
+    spec="" status=refused
+    error=$(yq '.' "$dir/$marker" 2>&1 >/dev/null | head -1) || true
+    error="its $marker cannot be read as a mapping${error:+ (yq: $error)}"
+  fi
+  if [[ -n "$also" ]]; then
+    status=refused
+    error="defined by two of ${id%%/*}'s sources (${ANFS_SRC_SOURCES[$i]},${also// /, }): refused until one of them drops it"
+    error="${error//(${ANFS_SRC_SOURCES[$i]},, /(${ANFS_SRC_SOURCES[$i]}, }"
+  fi
+  if [[ -n "$spec" ]]; then
+    desc=$(yq -p json -r '.description // ""' <<< "$spec")
+    cats=$(yq -p json -r '(.categories // []) | join(" ")' <<< "$spec" 2>/dev/null) || cats=""
+    prov=$(yq -p json -r '.provider // ""' <<< "$spec")
+  fi
+  anfs_row "$id" "$status" "${ANFS_SRC_SOURCES[$i]}" "${desc//$'\n'/ }" "${id%%/*}" "${id#*/}" "$cats" "$prov" \
+    "$dir" "$error" "$spec" "$(_anfs_catalog_impls "$dir")"
+}
+
+# Its folders that hold files, as compact JSON: {"cloudflare":["main.tf"]}
+_anfs_catalog_impls() {
+  local sub f out="" files
+  for sub in "$1"/*/; do
+    [[ -d "$sub" ]] || continue
+    files=""
+    for f in "$sub"*; do
+      [[ -f "$f" ]] || continue
+      files+="${files:+,}$(_anfs_json_str "${f##*/}")"
+    done
+    [[ -z "$files" ]] || { sub="${sub%/}"; out+="${out:+,}$(_anfs_json_str "${sub##*/}"):[$files]"; }
+  done
+  printf '{%s}' "$out"
+}

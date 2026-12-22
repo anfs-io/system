@@ -4,7 +4,7 @@
 
 module Views
   module Org
-    # Home's parts: a section's heading, a card of lines, a box of lines, one line
+    # Home's parts: a section's heading, a card of lines, a box of lines, the catalog's counts, one line
     module HomeParts
       TILE = "org-tile flex min-h-16 flex-col justify-center rounded-lg border border-border bg-background px-4 " \
              "py-3 shadow-xs hover:border-ring hover:no-underline"
@@ -34,6 +34,21 @@ module Views
         end
       end
 
+      # Its catalog's counts (@org, @counts), each a link to the kind's list
+      def catalog
+        section(aria_label: "Catalog", class: "org-catalog-counts") do
+          h2(class: H2) { "Catalog" }
+          nav(class: "flex flex-wrap gap-x-4 gap-y-1 text-sm #{MUTED}") do
+            Anfs::CatalogFilters::KINDS.each do |key|
+              a(href: @org.path(key), class: "inline-flex min-h-8 items-center gap-1 hover:text-foreground") do
+                plain Anfs::CatalogFilters.label(key)
+                strong(class: "font-semibold text-foreground tabular-nums") { @counts.fetch(key, 0).to_s }
+              end
+            end
+          end
+        end
+      end
+
       def row_link(href, text, note: nil, muted: false)
         a(href:, class: "flex min-h-11 items-center gap-3 px-4 py-2 text-sm hover:bg-accent hover:no-underline " \
                         "#{MUTED if muted}") do
@@ -46,7 +61,8 @@ module Views
 
     # An organisation's Home (/<org>, anfs-ky0g6): what waits on the person in its stores (the
     # plugins' attention, scoped to it), its running containers as tiles (each a link to its page),
-    # its spaces, its catalog's counts, and its recent activity (its events, the newest first).
+    # then its root space's page (root: the space named as it is, its Home), its other spaces, its
+    # catalog's counts; with no root space, its recent activity (its events, the newest first).
     class Home < Phlex::HTML
       include Views::Clock
       include HomeParts
@@ -57,8 +73,9 @@ module Views
       # needs: the plugins' attention for it ([[Anfs::Plugin::Attention, [Line]]]); containers,
       # spaces: its rows (Anfs::CatalogFilters::Row; Spaces' rows); counts: {key => n} of its
       # catalog; events: its log's entries, newest first
-      def initialize(org:, needs: [], containers: [], spaces: [], counts: {}, events: [], now: Time.now) # rubocop:disable Metrics/ParameterLists
+      def initialize(org:, needs: [], containers: [], spaces: [], counts: {}, events: [], now: Time.now, root: nil) # rubocop:disable Metrics/ParameterLists
         @org = org
+        @root = root
         @needs = needs.reject { |_, lines| lines.empty? }
         @containers = containers
         @spaces = spaces
@@ -68,16 +85,21 @@ module Views
       end
 
       def view_template
-        div(id: "org-home", class: "mx-auto max-w-4xl space-y-6") do
+        div(id: "org-home", class: "#{@root ? "max-w-7xl" : "mx-auto max-w-4xl"} space-y-6") do
           header(class: "page-head block") do
             p(class: "m-0 text-xs font-medium tracking-wide #{MUTED} uppercase") { "Organization" }
             h1(class: "m-0 text-2xl font-semibold") { @org.name }
           end
-          waiting
-          containers
-          spaces
-          catalog
-          activity
+          div(class: "max-w-4xl space-y-6") do
+            waiting
+            containers
+          end
+          render @root if @root
+          div(class: "max-w-4xl space-y-6") do
+            spaces
+            catalog
+            activity unless @root
+          end
         end
       end
 
@@ -123,25 +145,11 @@ module Views
       def spaces
         section(aria_label: "Spaces", class: "org-spaces") do
           heading("Spaces", @org.path("spaces"), @spaces.size)
-          next p(class: "muted m-0 text-sm") { "#{@org.name} has no spaces." } if @spaces.empty?
+          next p(class: "muted m-0 text-sm") { "#{@org.name} has no #{"other " if @root}spaces." } if @spaces.empty?
 
           box do
             @spaces.each do |space, href|
               li { row_link(href, space.space, note: Anfs::SpaceFilters.status(space)) }
-            end
-          end
-        end
-      end
-
-      def catalog
-        section(aria_label: "Catalog", class: "org-catalog-counts") do
-          h2(class: H2) { "Catalog" }
-          nav(class: "flex flex-wrap gap-x-4 gap-y-1 text-sm #{MUTED}") do
-            Anfs::CatalogFilters::KINDS.each do |key|
-              a(href: @org.path(key), class: "inline-flex min-h-8 items-center gap-1 hover:text-foreground") do
-                plain Anfs::CatalogFilters.label(key)
-                strong(class: "font-semibold text-foreground tabular-nums") { @counts.fetch(key, 0).to_s }
-              end
             end
           end
         end

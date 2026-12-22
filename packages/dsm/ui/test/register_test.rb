@@ -59,65 +59,65 @@ end
 
 class DsmRegisterRailTest < DsmRegisterBase
   test "is in the rail under Work, with what is owed, and on Home" do
-    get "/register"
+    get "/admin/register"
     rail = body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
-    assert_match(%r{href="/register"[^>]*>.*?Register.*?1}m, rail)
+    assert_match(%r{href="/admin/register"[^>]*>.*?Register.*?1}m, rail)
 
     get "/admin"
     assert_has(body, "Notices for you", "#{proposal} Colour palette (org/tech: consulted)",
-               %(href="/register/#{proposal}?repo=anfs-dev/docs"))
+               %(href="/admin/register/#{proposal}?repo=anfs-dev/docs"))
   end
 end
 
-# the Items plugin's register: the Register page, /register
+# the Items plugin's register: the Register page, /admin/register
 class DsmRegisterPageTest < DsmRegisterBase
   test "lists every notice, the newest first, with the count, the facets and the store's space" do
-    get "/register"
+    get "/admin/register"
 
     assert_predicate(last_response, :ok?)
     assert_equal([proposal, v2, v1], rows)
     assert_has(body, "Register", "3 notices", 'id="notice-filters"', "Brand guideline v2", "Colour palette")
     assert_has(body, "Posted by", "My role", "org/marketing")
     assert_has(body, "Responsible", "Consulted", "Informed")
-    assert_has(body, %(href="/register/#{v2}"))
+    assert_has(body, %(href="/admin/register/#{v2}"))
     refute_has(body, "could not be read")
   end
 
   test "filters by state and by my role, with Clear; sorts by a header" do
-    get "/register?state=final"
+    get "/admin/register?state=final"
     assert_equal([v2], rows)
     assert_has(body, "Clear the filters")
 
-    get "/register?role=consulted"
+    get "/admin/register?role=consulted"
     assert_equal([proposal], rows)
 
-    get "/register?sort=title&dir=asc"
+    get "/admin/register?sort=title&dir=asc"
     assert_equal([v1, v2, proposal], rows)
   end
 
   test "says so when nothing is posted" do
     fixtures[["dsm.notice.list", { "repo" => repo }]] = []
-    get "/register"
+    get "/admin/register"
     assert_predicate(last_response, :ok?)
     assert_has(body, "Nothing is posted in the register yet.")
   end
 
   test "says so when the register could not be read (an older dsm)" do
     fixtures[["dsm.notice.list", { "repo" => repo }]] = { "exit" => 1, "error" => "unknown command" }
-    get "/register"
+    get "/admin/register"
     assert_predicate(last_response, :ok?)
     assert_has(body, "unknown command")
   end
 end
 
-# the Items plugin's register: a notice, /register/:id
+# the Items plugin's register: a notice, /admin/register/:id
 class DsmNoticeTest < DsmRegisterBase
   def raci = body[%r{<section class="items-section register-raci">.*?</section>}m]
 
   def panel = body[%r{<section id="qa".*?</section>}m]
 
   test "shows what it says, each addressed space's status, what acts on it, and what names it" do
-    get "/register/#{v2}"
+    get "/admin/register/#{v2}"
 
     assert_predicate(last_response, :ok?)
     assert_has(body, "Brand guideline v2", "<strong>new logo</strong>", "m1m2m3m4m5:mkt-br4n")
@@ -129,24 +129,24 @@ class DsmNoticeTest < DsmRegisterBase
   end
 
   test "draws the answer panel for the responses, posting to the notice's responses" do
-    get "/register/#{proposal}"
+    get "/admin/register/#{proposal}"
 
-    assert_has(panel, "Responses", %(action="/register/#{proposal}/responses"),
+    assert_has(panel, "Responses", %(action="/admin/register/#{proposal}/responses"),
                'name="q" value="Q1"', 'name="repo" value="anfs-dev/docs"')
   end
 
   test "reads only for a viewer who may not act" do
     ui.opts[:local_only] = false
-    get "/register/#{proposal}", {}, { "REMOTE_ADDR" => "192.168.1.20" }
+    get "/admin/register/#{proposal}", {}, { "REMOTE_ADDR" => "192.168.1.20" }
 
     assert_has(panel, "Read-only here.")
     refute_has(panel, "<form")
   end
 end
 
-# the Items plugin's register: POST /register/:id/responses, only as a job running dsm.notice.respond
+# the Items plugin's register: POST /admin/register/:id/responses, only as a job running dsm.notice.respond
 class DsmResponsesTest < DsmRegisterBase
-  def respond(params) = write("/register/#{proposal}/responses", { repo:, **params }, method: :post)
+  def respond(params) = write("/admin/register/#{proposal}/responses", { repo:, **params }, method: :post)
 
   def params = plugin_jobs.started.last[:request].params
 

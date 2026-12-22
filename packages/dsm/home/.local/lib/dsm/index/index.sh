@@ -1261,7 +1261,7 @@ _idx_list_ready() {
   fi
   _idx_q "$FMT_SRC/"; IDX_LSRC="$REPLY"
   if [[ -n "${DSM_UI_URL:-}" ]]; then
-    base="${DSM_UI_URL%/}"
+    _fmt_ui_base "${FMT_PI:+${P_SID[$FMT_PI]:-}}"; base="$REPLY"
     [[ -z "${FMT_PI:-}" || "${P_SID[$FMT_PI]:-}" != */* ]] || q="?repo=${P_SID[$FMT_PI]}"
   fi
   _idx_q "$base"; IDX_LBASE="$REPLY"

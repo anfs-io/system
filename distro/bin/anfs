@@ -183,6 +183,21 @@ sources/anfs/kernel, sources/anfs/extensions), and the links and
 records that name the old place or label follow it. Safe to run again:
 a second run moves what is left." \
   --example "anfs organization migrate"
+cli_group catalog "The catalog's kinds no core tool owns: blueprints and targets"
+cli_cmd "catalog list" "Every blueprint or target, read from the sources
+
+Every resource of <kind> (blueprints, targets) in each organisation's
+sources, in priority order (--organization=<org>: one's only): its id
+<org>/<name>, its status (refused: two of its organisation's sources
+define the name, or its file cannot be read), the source it comes from
+and what it says of itself. --json has its file as JSON (spec), its
+directory, why it is refused, and its implementations (each folder of
+it that holds files, with them). Read only: applying them is another
+tool's" \
+  --arg "kind: blueprints or targets" \
+  --example "anfs catalog list blueprints" \
+  --example "anfs catalog list targets --organization=lgat --json" \
+  --table "$ANFS_CATALOG_TABLE" --grant read
 cli_group source "The sources: the repos an organisation's resources come from"
 cli_cmd "source list" "The sources in priority order, and where each stands
 
@@ -717,6 +732,11 @@ cmd_organization_migrate() { _rename_libs; _src_edit gitsrc_migrate; }
 # Plumbing (anfs setup --repo): add your own organisation from its repo; prints its name
 cmd_organization___own() { _rename_libs; gitsrc_add_own "$@"; }
 
+cmd_catalog_list() {
+  _need_lib anfs_table table.sh
+  anfs_kind_marker "$1" || anfs_fail 64 "$1 is not a kind the catalog lists (${ANFS_CATALOG_KINDS// /, })"
+  anfs_catalog_rows "$1" | anfs_table
+}
 cmd_source_list() {
   local rc=0
   _need_lib anfs_table table.sh

@@ -146,7 +146,7 @@ small() {
   run dsm search --here --json --grep --limit 1 kit
   [ "$(jf "$output" length)" = 1 ]
   DSM_UI_URL=http://ui.test run dsm search --here --json --grep --type item backlog
-  [ "$(jf "$output" '[.[].url] | join(",")')" = "http://ui.test/items/tst-a1b2,http://ui.test/items/tst-c3d4" ]
+  [ "$(jf "$output" '[.[].url] | join(",")')" = "http://ui.test/admin/items/tst-a1b2,http://ui.test/admin/items/tst-c3d4" ]
   # rg's errors name what it cannot read; --since is the index's
   run dsm search --here --grep 'bad('
   [ "$status" -eq 64 ] && [[ "$output" == *"not one rg reads"* ]]

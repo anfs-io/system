@@ -47,16 +47,16 @@ class RailMenuTest < UiTest
   end
 
   test "marks the deepest entry the path is at or under, and the entries above it as its branch" do
-    m = menu(chorus, path: "/docs/decisions/adr-1", show: "plugin:items")
+    m = menu(chorus, path: "/admin/docs/decisions/adr-1", show: "plugin:items")
 
     assert_equal "Decisions", m.current.label
     assert_equal ["Documents"], m.branch.map(&:label)
-    assert_equal "Items", menu(chorus, path: "/items/anfs-abcd").current.label
+    assert_equal "Items", menu(chorus, path: "/admin/items/anfs-abcd").current.label
     assert_equal "Admin", menu(chorus, path: "/admin").current.label
   end
 
   test "falls back on the page's show: a plugin's other branch is its first entry, a command's page Events" do
-    assert_equal "Items", menu(chorus, path: "/units/ui", show: "plugin:items").current.label
+    assert_equal "Items", menu(chorus, path: "/admin/units/ui", show: "plugin:items").current.label
     assert_equal "Events", menu(chorus, path: "/commands/12", show: "job:12").current.label
   end
 
@@ -69,11 +69,11 @@ class RailMenuTest < UiTest
       end
       nav "Billing", "/billing", section: :money
     end
-    sections = menu(chorus, cim, path: "/clusters/networks/hosts").sections
+    sections = menu(chorus, cim, path: "/admin/clusters/networks/hosts").sections
 
     assert_equal %w[Work Toolkit Money Observe], sections.map(&:label)
     assert_equal "Clusters", labels(sections[1]).last
-    m = menu(cim, path: "/clusters/networks/hosts")
+    m = menu(cim, path: "/admin/clusters/networks/hosts")
     assert_equal "Hosts", m.current.label
     assert_equal %w[Clusters Networks], m.branch.map(&:label)
   end
@@ -102,7 +102,7 @@ class RailMenuTest < UiTest
     work = menu(old).sections.first
 
     refute old.sectioned?
-    assert_equal([["Spaces", "/admin/spaces", "spaces"], ["Hello", "/hello", "plugin:hello"]],
+    assert_equal([["Spaces", "/admin/spaces", "spaces"], ["Hello", "/admin/hello", "plugin:hello"]],
                  work.entries.map { [it.label, it.href, it.key] })
     assert_equal([["Waiting", 2]], work.entries.last.children.map { [it.label, it.count] })
   end
@@ -120,7 +120,7 @@ class RailTest < UiTest
     assert_has html, '<button type="button" class="rail-twist" aria-expanded="false" ' \
                      'aria-controls="rail-tree-1" aria-label="Pages under Items" data-action="rail#twist">',
                '<ul id="rail-tree-1" class="rail-list rail-children" hidden>',
-               '<a href="/items/board" class="rail-link" data-depth="1">'
+               '<a href="/admin/items/board" class="rail-link" data-depth="1">'
     assert_match(%r{<a href="/admin" class="rail-link" aria-current="page" title="Admin" aria-label="Admin"}, html)
   end
 end

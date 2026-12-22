@@ -235,36 +235,36 @@ setup() {
   [ "$(dsm store list --json | jq -r '.[0].source_id')" = acme/docs ]
   local q="?repo=acme/docs"
   run dsm show acme-k3q7 --url
-  [ "$status" -eq 0 ] && [ "$output" = "https://ui.example.ts.net/items/acme-k3q7$q" ]
+  [ "$status" -eq 0 ] && [ "$output" = "https://ui.example.ts.net/acme/items/acme-k3q7$q" ]
   run dsm show alpha --url
-  [ "$output" = "https://ui.example.ts.net/units/alpha$q" ]
+  [ "$output" = "https://ui.example.ts.net/acme/units/alpha$q" ]
   run dsm show notes/idea.md --url
-  [ "$output" = "https://ui.example.ts.net/docs/notes/idea.md$q" ]
+  [ "$output" = "https://ui.example.ts.net/acme/docs/notes/idea.md$q" ]
   run dsm show items/acme-k3q7-build-the-one.research.md --url
-  [ "$output" = "https://ui.example.ts.net/docs/items/acme-k3q7-build-the-one.research.md$q" ]
+  [ "$output" = "https://ui.example.ts.net/acme/docs/items/acme-k3q7-build-the-one.research.md$q" ]
   run dsm show acme-k3q7 --json
-  [ "$(jf "$output" .url)" = "https://ui.example.ts.net/items/acme-k3q7$q" ]
+  [ "$(jf "$output" .url)" = "https://ui.example.ts.net/acme/items/acme-k3q7$q" ]
   run dsm show acme-k3q7
-  [[ "$output" == *"URL: https://ui.example.ts.net/items/acme-k3q7$q"* ]]
+  [[ "$output" == *"URL: https://ui.example.ts.net/acme/items/acme-k3q7$q"* ]]
   run dsm list --json
-  [ "$(jf "$output" '.[] | select(.id == "acme-x9z2") | .url')" = "https://ui.example.ts.net/items/acme-x9z2$q" ]
+  [ "$(jf "$output" '.[] | select(.id == "acme-x9z2") | .url')" = "https://ui.example.ts.net/acme/items/acme-x9z2$q" ]
   run dsm doc --json
-  [ "$(jf "$output" '.[] | select(.path == "standards/files.md") | .url')" = "https://ui.example.ts.net/docs/standards/files.md$q" ]
+  [ "$(jf "$output" '.[] | select(.path == "standards/files.md") | .url')" = "https://ui.example.ts.net/acme/docs/standards/files.md$q" ]
   run dsm unit list --json
-  [ "$(jf "$output" '.[] | select(.unit == "beta") | .url')" = "https://ui.example.ts.net/units/beta$q" ]
+  [ "$(jf "$output" '.[] | select(.unit == "beta") | .url')" = "https://ui.example.ts.net/acme/units/beta$q" ]
   # new item, new doc, --attach: the path, then the link; --json: url
   run dsm new item --kind task "Linked"
   [ "$status" -eq 0 ]
   new=$(basename "${lines[0]}" .md); new="${new%-linked}"
-  [ "${lines[1]}" = "https://ui.example.ts.net/items/$new$q" ]
+  [ "${lines[1]}" = "https://ui.example.ts.net/acme/items/$new$q" ]
   run dsm new item --kind task "Linked too" --json
-  [ "$(jf "$output" .result.url)" = "https://ui.example.ts.net/items/$(jf "$output" .result.id)$q" ]
+  [ "$(jf "$output" .result.url)" = "https://ui.example.ts.net/acme/items/$(jf "$output" .result.id)$q" ]
   run dsm new doc --type note "A linked note"
-  [ "${lines[0]}" = "~/docs/notes/a-linked-note.md" ] && [ "${lines[1]}" = "https://ui.example.ts.net/docs/notes/a-linked-note.md$q" ]
+  [ "${lines[0]}" = "~/docs/notes/a-linked-note.md" ] && [ "${lines[1]}" = "https://ui.example.ts.net/acme/docs/notes/a-linked-note.md$q" ]
   run dsm new doc --type guide "A guide" --json
-  [ "$(jf "$output" .result.url)" = "https://ui.example.ts.net/docs/guides/a-guide.md$q" ]
+  [ "$(jf "$output" .result.url)" = "https://ui.example.ts.net/acme/docs/guides/a-guide.md$q" ]
   run dsm new item --attach review acme-x9z2 "Holds up."
-  [ "${lines[1]}" = "https://ui.example.ts.net/docs/items/acme-x9z2-two.review.md$q" ]
+  [ "${lines[1]}" = "https://ui.example.ts.net/acme/docs/items/acme-x9z2-two.review.md$q" ]
   # the environment wins; empty: no link
   DSM_UI_URL= run dsm new doc --type note "Quiet"
   [ "${#lines[@]}" -eq 2 ] && [[ "${lines[1]}" == next:* ]]

@@ -128,7 +128,7 @@ module Anfs
     def banners
       Banners.waiting(self) + (@banner_blocks || []).each_with_index.flat_map do |block, i|
         cached([:banner, i], self.class::COUNT_TTL) do
-          Array(block.call).grep(Banner)
+          Array(block.call).grep(Banner).map { it.with(href: Anfs.place(nil, it.href)) }
         rescue StandardError
           []
         end

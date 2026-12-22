@@ -173,7 +173,9 @@ only. The plugin reads and writes through the ui's Ruby SDK, by typed method
 documents are top-level resources of their own (the plugin's branches), ids, units and documents'
 paths are Roda's named matchers (`:item_id`, `:unit`, `:doc_path`) and every URL one of Roda's
 paths (`item_path`, `unit_path`, `items_path`, `docs_path`, `decisions_path`, `doc_path`), both
-declared once in `ui/plugin.rb` (`matcher`, `path`); a write is `PATCH /items/:id`.
+declared once in `ui/plugin.rb` (`matcher`, `path`); a write is `PATCH /items/:id`. The paths below are
+the plugin's own; the ui places them in Admin (`/admin/items`, every organisation's stores) and,
+in an organisation, under it (`/acme/items`, its stores only; anfs-ky0g6).
 
 | Page | Path | What |
 |---|---|---|

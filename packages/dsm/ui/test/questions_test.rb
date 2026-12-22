@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Questions beside an item (anfs-nvjor): the answer panel on the item's page, its POST as dsm
-# answer, the inbox (/items/questions), the rail's count and Home's lines. The reads are dsm's
+# answer, the inbox (/admin/items/questions), the rail's count and Home's lines. The reads are dsm's
 # real --json (test/fixtures/questions-anfs-skck.json, recorded from dsm question, its item
 # renamed to anfs-skck). Run: core/containers/ui/bin/plugin-test <this ui/>
 require "plugin_helper"
@@ -49,14 +49,14 @@ end
 # the Items plugin's questions: the answer panel, beside the document
 class DsmAnswerPanelTest < DsmQuestionsBase
   test "draws a form per question, each its type's field, with what is answered and by whom" do
-    get "/items/anfs-skck"
+    get "/admin/items/anfs-skck"
 
     assert_predicate(last_response, :ok?)
     assert_has(panel, "Questions", "2 of 4 open")
     assert_has(question("Q1"), 'type="hidden" name="value" value="false"',
                'type="checkbox" name="value" value="true"',
                'name="q" value="Q1"', 'name="repo" value="anfs-dev/docs"',
-               'action="/items/anfs-skck/answers"', 'value="discuss"', "Asked by agent-code")
+               'action="/admin/items/anfs-skck/answers"', 'value="discuss"', "Asked by agent-code")
     assert_match(%r{<option value="files" selected>files</option>}, question("Q2"))
     assert_has(question("Q2"), "Answered by human:tester", "for now")
     assert_match(/name="value\[\]" value="mac" checked/, question("Q3"))
@@ -69,7 +69,7 @@ class DsmAnswerPanelTest < DsmQuestionsBase
 
   test "reads only, for a viewer who may not act" do
     ui.opts[:local_only] = false
-    get "/items/anfs-skck", {}, { "REMOTE_ADDR" => "192.168.1.20" }
+    get "/admin/items/anfs-skck", {}, { "REMOTE_ADDR" => "192.168.1.20" }
 
     assert_has(panel, "Read-only here.", "files", "mac, pq")
     refute_has(panel, "<form")
@@ -77,23 +77,23 @@ class DsmAnswerPanelTest < DsmQuestionsBase
 
   test "draws no panel for an item with no questions" do
     fixtures[["dsm.question", { "id" => "anfs-skck", "repo" => repo }]] = []
-    get "/items/anfs-skck"
+    get "/admin/items/anfs-skck"
 
     refute_has(body, 'id="qa"', "could not be read")
   end
 
   test "says in a quiet line when they could not be read (an older dsm)" do
     fixtures[["dsm.question", { "id" => "anfs-skck", "repo" => repo }]] = { "exit" => 1, "error" => "refused" }
-    get "/items/anfs-skck"
+    get "/admin/items/anfs-skck"
 
     assert_has(body, "Its questions could not be read")
     refute_has(body, 'id="qa"')
   end
 end
 
-# the Items plugin's questions: POST /items/:id/answers, only as a job running dsm.answer
+# the Items plugin's questions: POST /admin/items/:id/answers, only as a job running dsm.answer
 class DsmAnswersTest < DsmQuestionsBase
-  def answer(params) = write("/items/anfs-skck/answers", { repo:, **params }, method: :post)
+  def answer(params) = write("/admin/items/anfs-skck/answers", { repo:, **params }, method: :post)
 
   def params = plugin_jobs.started.last[:request].params
 
@@ -139,13 +139,13 @@ class DsmAnswersTest < DsmQuestionsBase
   end
 end
 
-# the Items plugin's questions: the inbox, /items/questions
+# the Items plugin's questions: the inbox, /admin/items/questions
 class DsmQuestionsInboxTest < DsmQuestionsBase
   # each row's question: its link, the item's page (with its project) at its form
-  def rows = body.scan(%r{<a href="/items/anfs-skck\?repo=anfs-dev/docs#qa-(Q\d)" class="font-medium">}).flatten
+  def rows = body.scan(%r{<a href="/admin/items/anfs-skck\?repo=anfs-dev/docs#qa-(Q\d)" class="font-medium">}).flatten
 
   test "lists the open questions, the oldest first, each linking to its form; the count and the facets" do
-    get "/items/questions"
+    get "/admin/items/questions"
 
     assert_predicate(last_response, :ok?)
     assert_equal(%w[Q1 Q4], rows)
@@ -155,28 +155,28 @@ class DsmQuestionsInboxTest < DsmQuestionsBase
   end
 
   test "shows the answered ones when the state filter asks, and filters by type" do
-    get "/items/questions?state=answered"
+    get "/admin/items/questions?state=answered"
     assert_equal(%w[Q2 Q3], rows)
 
-    get "/items/questions?type=bool"
+    get "/admin/items/questions?type=bool"
     assert_equal(%w[Q1], rows)
     assert_has(body, "Clear the filters")
   end
 
   test "sorts by a header" do
-    get "/items/questions?sort=prompt&dir=desc"
+    get "/admin/items/questions?sort=prompt&dir=desc"
     assert_equal(%w[Q1 Q4], rows)
-    get "/items/questions?sort=prompt&dir=asc"
+    get "/admin/items/questions?sort=prompt&dir=asc"
     assert_equal(%w[Q4 Q1], rows)
   end
 
   test "is in the rail under Items, with the open count, and on Home" do
-    get "/items/questions"
+    get "/admin/items/questions"
     rail = body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
-    assert_match(%r{href="/items/questions"[^>]*>.*?Questions.*?2}m, rail)
+    assert_match(%r{href="/admin/items/questions"[^>]*>.*?Questions.*?2}m, rail)
 
     get "/admin"
     assert_has(body, "Questions for you", "anfs-skck Q1: Ship it behind a flag?",
-               'href="/items/anfs-skck?repo=anfs-dev/docs#qa-Q1"')
+               'href="/admin/items/anfs-skck?repo=anfs-dev/docs#qa-Q1"')
   end
 end

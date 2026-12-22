@@ -80,30 +80,30 @@ end
 
 class DsmBoardBlockedTest < DsmGraphBase
   test "puts a ready item that waits in the board's Blocked column, with what it waits on; Ready can start" do
-    get "/items/board"
+    get "/admin/items/board"
 
     assert_equal({ "active" => "1", "ready" => "2", "blocked" => "1", "draft" => "5", "done" => "3" }, columns)
     blocked = body[%r{items-column-blocked.*?</section>}m]
-    assert_has(blocked, "anfs-1whd", "Waits on", '<a href="/items/anfs-2erw?back=')
+    assert_has(blocked, "anfs-1whd", "Waits on", '<a href="/admin/items/anfs-2erw?back=')
     refute_has(body[%r{items-column-ready .*?</section>}m], "anfs-1whd")
     assert_has(body[%r{items-column-draft.*?</section>}m], 'class="items-blocked')
-    assert_has(body, 'href="/items/board?column=blocked"')
+    assert_has(body, 'href="/admin/items/board?column=blocked"')
   end
 
   test "draws a unit's open items and what they wait on, on the unit's page" do
-    get "/units/secrets"
+    get "/admin/units/secrets"
 
     assert_predicate(last_response, :ok?)
     graph = body[%r{<section class="items-section items-graph".*?</section>}m]
     assert_has(graph, "Dependencies of its open items</h2>", "flowchart LR", "Layer 0: can start",
-               "/items/anfs-dnae")
+               "/admin/items/anfs-dnae")
   end
 end
 
 # the Items plugin's ready queue and graph: the list
 class DsmGraphListTest < DsmGraphBase
   test "says Blocked for a ready item that waits, marks a waiting draft, what it waits on in the tooltip" do
-    get "/items"
+    get "/admin/items"
 
     assert_has(row("anfs-1whd"), "Blocked", 'title="Waits on anfs-2erw"')
     refute_has(row("anfs-1whd"), "items-blocked")
@@ -113,18 +113,18 @@ class DsmGraphListTest < DsmGraphBase
   end
 
   test "filters by Blocked: yes or no, for open items" do
-    get "/items?blocked=yes"
+    get "/admin/items?blocked=yes"
 
     assert_equal(%w[anfs-1whd anfs-0a2f].sort,
                  body.scan(/data-keys-row="" data-href="[^"]+" data-id="([^"]+)"/).flatten.sort)
     assert_has(body, 'name="blocked"')
-    get "/items?blocked=no&state=ready"
+    get "/admin/items?blocked=no&state=ready"
     assert_equal(%w[anfs-skck anfs-ox8c anfs-2erw].sort,
                  body.scan(/data-keys-row="" data-href="[^"]+" data-id="([^"]+)"/).flatten.sort)
   end
 
   test "groups Blocked after Ready by state" do
-    get "/items?group=state"
+    get "/admin/items?group=state"
 
     assert_equal(%w[active ready blocked draft],
                  body.scan(/<tbody class="[^"]*items-group[^"]*" data-group="([^"]*)"/).flatten)
@@ -134,7 +134,7 @@ end
 # the Items plugin's ready queue and graph: an item
 class DsmGraphItemTest < DsmGraphBase
   test "draws its dependency graph both ways, as Mermaid and as layers, each item linked" do
-    get "/items/anfs-0pj3"
+    get "/admin/items/anfs-0pj3"
 
     assert_predicate(last_response, :ok?)
     graph = body[%r{<section class="items-section items-graph".*?</section>}m]
@@ -142,25 +142,25 @@ class DsmGraphItemTest < DsmGraphBase
                "flowchart LR", "anfs_dnae --&gt; anfs_0pj3", "class anfs_0pj3 root",
                "Layer 0: can start", "Layer 3")
     assert_match(/class [a-z0-9_,]*anfs_0pj3[a-z0-9_,]* blocked/, graph)
-    assert_equal(["/items/anfs-dnae", "/items/anfs-0pj3"],
-                 graph.scan(%r{<a href="(/items/[^"]+)" class="shrink-0}).flatten.first(2))
+    assert_equal(["/admin/items/anfs-dnae", "/admin/items/anfs-0pj3"],
+                 graph.scan(%r{<a href="(/admin/items/[^"]+)" class="shrink-0}).flatten.first(2))
     assert_has(graph, "unblocks 5")
   end
 
   test "says After, Blocked by, Blocks, Depth and Unblocks among its properties" do
-    get "/items/anfs-0pj3"
+    get "/admin/items/anfs-0pj3"
 
     facts = body[%r{<aside class="items-properties.*?</aside>}m]
     assert_has(facts, ">After</dt>", ">Blocked by</dt>", ">Blocks</dt>", ">Depth</dt>", ">Unblocks</dt>",
-               '<a href="/items/anfs-dnae">anfs-dnae</a>', "<dd class=\"m-0 min-w-0\">4</dd>")
+               '<a href="/admin/items/anfs-dnae">anfs-dnae</a>', "<dd class=\"m-0 min-w-0\">4</dd>")
   end
 
   test "has no Dependencies section when its graph is itself alone, or dsm has no graph" do
-    get "/items/anfs-skck"
+    get "/admin/items/anfs-skck"
     refute_has(body, "items-graph")
 
     fixtures.delete(["dsm.graph", { "id_arg" => "anfs-0pj3", "repo" => repo }])
-    get "/items/anfs-0pj3"
+    get "/admin/items/anfs-0pj3"
     assert_predicate(last_response, :ok?)
     refute_has(body, "items-graph")
   end

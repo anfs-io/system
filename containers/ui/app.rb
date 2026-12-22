@@ -65,10 +65,10 @@ class App < Roda
   # development as the ui's are
   opts[:plugins] = Anfs::Plugins.new(reloader: defined?(Unreloader) ? Unreloader : nil)
   # The organisations declared on this machine (anfs organization list): the first level of the
-  # pages (/<org>/..., anfs-ky0g6); a name a plugin's pages start with is not one of them
-  opts[:organizations] = Anfs::Organizations.new(rpc: opts[:rpc], taken: -> { App.opts[:plugins].flat_map(&:prefixes) })
-  # The catalog's kinds no core tool owns (blueprints/, targets/), read in the sources' directories
-  opts[:catalog] = Anfs::Catalog.new(store: opts[:store])
+  # pages (/<org>/..., anfs-ky0g6)
+  opts[:organizations] = Anfs::Organizations.new(rpc: opts[:rpc])
+  # The catalog's kinds no core tool owns (blueprints, targets: anfs catalog list)
+  opts[:catalog] = Anfs::Catalog.new(rpc: opts[:rpc])
   # Where this ui is on the tailnet (tsm serve list, through the toolkit API): System's "Open on
   # your phone", and a line on Home
   opts[:tailnet] = Anfs::Tailnet.new(hub: opts[:hub])
@@ -262,7 +262,7 @@ class App < Roda
     # Admin (anfs-ky0g6), what belongs to no organisation: its Home (every kind at a glance: what
     # needs you), System, the event log (anfs-krb5q) and one event, Skills (anfs-ewljy), Spaces
     # (anfs-iaonu: a space's page, a skill it declares, not psm's: its own, in the space's
-    # directory), and every other kind's page
+    # directory), the plugins' pages over every organisation (/admin/items), and every other kind's page
     r.on "admin" do
       r.is { r.get { page("Admin", "overview") } }
       r.get("system") { page("System", "system") }
@@ -281,7 +281,9 @@ class App < Roda
         r.get(:space) { |space| space_page(space) }
         kind_writes(r, Anfs::KINDS.fetch("spaces"))
       end
+      # A plugin's pages over every organisation's (Items, Documents: /admin/items), else a kind's
       r.on String do |key|
+        next plugin_route(r, *plugins.at(key)) if plugins.at(key)
         next unless (kind = Anfs::KINDS[key])
 
         r.get(true) { page(kind.label, key) }
@@ -289,9 +291,8 @@ class App < Roda
       end
     end
 
-    # A plugin's pages (machine-wide: Items, Documents), then an organisation's
+    # An organisation's pages
     r.on String do |key|
-      next plugin_route(r, *plugins.at(key)) if plugins.at(key)
       next unless (org = organizations[key])
 
       org_route(r, org)
@@ -551,7 +552,8 @@ class App < Roda
 
   def failure_page(error)
     response.status = 500
-    plugin = plugins.at(request.path.split("/")[1].to_s)&.first
+    # a plugin's page: /admin/<prefix>, /<org>/<prefix>
+    plugin = plugins.at(request.path.split("/")[2].to_s)&.first
     content = Views::Failure.new(error:, plugin:)
     render_view(layout("Failed", plugin ? plugin.key : "failed", content))
   rescue StandardError
