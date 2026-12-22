@@ -114,8 +114,12 @@ push to it.
 
 In the dashboard every organisation has its own pages, at `/<name>`: its home, its spaces, its
 items and events, and its catalog (packages, containers, images, skills, blueprints and targets).
-Its home is its root space, the space named as it is; its other spaces are under
-`/<name>/spaces`.
+Its home is its root space, the space named as it is, and the root space's pages follow its name
+(`/acme/items`, `/acme/containers`). Every other space is at its path, and its pages after it:
+`/acme/technical`, `/acme/technical/docs`, `/acme/clients/bigco/items`; `/acme/spaces` lists them.
+A page's name ends a space's path, so no space may be named as one: `items`, `units`, `docs`,
+`register`, `spaces`, `events`, `packages`, `containers`, `images`, `skills`, `blueprints` and
+`targets` (the same file, below). `wsm new` and `wsm validate` say so if you try one.
 Pick one from the switcher beside the brand; the dashboard remembers it and opens there next time.
 So a few words cannot be an organisation's name, because the dashboard's own pages sit there:
 `about`, `admin`, `commands`, `controllers`, `help`, `jobs`, `new`, `plugins`, `restart`,

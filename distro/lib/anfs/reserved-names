@@ -1,15 +1,36 @@
-# The words the anfs ui keeps at the top of its URLs (anfs-ky0g6): /admin, /help, /new and its
-# own paths, where an organisation's pages would start (/<org>/...). No organisation may be called
-# one: `anfs organization add` refuses them (sources.sh), and the ui reads this same file (its
-# Anfs::Organizations, and a plugin may not take one as its name). One word a line; # a comment.
-about
-admin
-commands
-controllers
-help
-jobs
-new
-plugins
-restart
-updates
-vendor
+# The words the anfs ui keeps in its URLs, one a line: <word> <where> [<whose>]; # a comment.
+#
+# top: the top of its URLs (anfs-ky0g6): /admin, /help, /new and its own paths, where an
+# organisation's pages would start (/<org>/...). No organisation may be called one: `anfs
+# organization add` refuses them (sources.sh), and the ui reads this same file (its
+# Anfs::Organizations, and a plugin may not take one as its name).
+#
+# resource: a space's resources (anfs-r569a): a path is /<org>/<space path>/<resource>, read
+# segment by segment, and a segment that is a resource's name ends the space path. No space, at
+# any level, may be called one: `wsm new` and `wsm validate` refuse them (wsm), and the ui answers
+# no organisation page whose name is not here (core's own, and a plugin's organization_pages; its
+# tests hold the two equal). <whose>: the ui's (core) or the plugin's that mounts it.
+about       top
+admin       top
+commands    top
+controllers top
+help        top
+jobs        top
+new         top
+plugins     top
+restart     top
+updates     top
+vendor      top
+
+spaces      resource  core
+events      resource  core
+packages    resource  core
+containers  resource  core
+images      resource  core
+skills      resource  core
+blueprints  resource  core
+targets     resource  core
+items       resource  dsm
+units       resource  dsm
+docs        resource  dsm
+register    resource  dsm

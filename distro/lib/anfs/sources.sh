@@ -875,17 +875,36 @@ _gitsrc_prio_ok() { [[ "$1" =~ ^[1-9][0-9]*$ ]]; }
 
 # The words the ui keeps at the top of its URLs (/admin, /help, /new: anfs-ky0g6), where an
 # organisation's pages start (/<org>/...): no organisation may be called one. The one list is the
-# data file reserved-names beside this library (GITSRC_RESERVED_FILE), which the ui reads too
+# data file reserved-names beside this library (GITSRC_RESERVED_FILE), which the ui reads too: its
+# lines `<word> top`. Its `<word> resource <whose>` lines are a space's resources (anfs-r569a:
+# /<org>/<space path>/<resource>): no space may be called one (gitsrc_reserved_resource, wsm's)
 
-# The words, space-separated, into GITSRC_RESERVED_WORDS (none when the file is not there)
+# The words, space-separated, into GITSRC_RESERVED_WORDS (none when the file is not there): the
+# top's (a line with no second word is one too, as the file was before anfs-r569a)
 GITSRC_RESERVED_WORDS=""
 _gitsrc_reserved_words() {
-  local word
+  local word where _
   GITSRC_RESERVED_WORDS=""
   [[ -f "$GITSRC_RESERVED_FILE" ]] || return 0
-  while read -r word; do
-    [[ -z "$word" || "$word" == \#* ]] || GITSRC_RESERVED_WORDS+="${GITSRC_RESERVED_WORDS:+ }$word"
+  while read -r word where _; do
+    [[ -z "$word" || "$word" == \#* ]] && continue
+    [[ -z "$where" || "$where" == top ]] || continue
+    GITSRC_RESERVED_WORDS+="${GITSRC_RESERVED_WORDS:+ }$word"
   done < "$GITSRC_RESERVED_FILE"
+}
+
+# Whether NAME is a space's resource in the ui's URLs (reserved-names' `resource` lines): 0, and
+# whose page it is in REPLY (core: the ui's; else the plugin's, dsm), when it is; 1 when not
+gitsrc_reserved_resource() {
+  local word where whose
+  REPLY=""
+  [[ -f "$GITSRC_RESERVED_FILE" ]] || return 1
+  while read -r word where whose; do
+    [[ "$where" == resource && "$word" == "$1" ]] || continue
+    REPLY="${whose:-core}"
+    return 0
+  done < "$GITSRC_RESERVED_FILE"
+  return 1
 }
 
 # A word the ui keeps

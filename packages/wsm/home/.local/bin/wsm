@@ -3357,6 +3357,8 @@ cmd_validate() {
     # the space's id, as wsm id says it
     [[ "${SID_RC[$id]:-1}" != 2 ]] ||
       _val_add "$id" error id "$id has an invalid id: '${SID_BAD[$id]}' (10 of a-z0-9)" "${SCH_DESC[id]:-}"
+    # a name the ui's URLs keep for a space's resources (anfs-r569a)
+    ! _space_name_reserved "$id" || _val_add "$id" error id "$REPLY" ""
     # the manifest's refusals, as wsm ls and install say them
     _mf_plan "$id"
     while IFS= read -r e; do
@@ -4726,6 +4728,25 @@ cmd_repo_move() {
   return "$failed"
 }
 
+# A space whose id has a segment, after its organisation's, that is a resource's name in the ui's
+# URLs (/<org>/<space path>/<resource>: a resource's name ends the space path, anfs-r569a): why,
+# into REPLY, naming the clash (reserved-names' `resource` lines, sources.sh); 1 when none does
+_space_name_reserved() {
+  local id="$1" seg whose
+  local -a segs
+  REPLY=""
+  [[ "$id" == */* ]] || return 1
+  IFS=/ read -r -a segs <<< "${id#*/}"
+  for seg in "${segs[@]}"; do
+    gitsrc_reserved_resource "$seg" || continue
+    whose="$REPLY"
+    if [[ "$whose" == core ]]; then whose="the ui's"; else whose="$whose's"; fi
+    REPLY="'$seg' cannot be a space's name: /${id%%/*}/.../$seg is $whose $seg page in the anfs ui (a resource's name, reserved at every level: lib/anfs/reserved-names)"
+    return 0
+  done
+  return 1
+}
+
 # `wsm new SPACE`: SOURCE/PATH anywhere, or a PATH below where you are (in the tree, or in a source
 # checkout: below its spaces/). The space is created in the source, and installed when the space
 # around it is.
@@ -4769,6 +4790,7 @@ cmd_new() {
   dir="$srcdir/spaces${path:+/$path}"
   id="$src${path:+/$path}"
   [[ ! -e "$dir/space.yml" ]] || fail "$EX_EXISTS" "already a space: $id ($(_display "$dir"))"
+  ! _space_name_reserved "$id" || fail "$EX_USAGE" "$REPLY"
   mkdir -p -- "$dir"
   _id_unique
   cat > "$dir/space.yml" <<EOF
