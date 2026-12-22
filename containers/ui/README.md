@@ -151,9 +151,35 @@ Reads and re-renders an event causes are coalesced: the first at once, then at m
 
 ## Telemetry
 
-Traces to anfs/telemetry's collector (anfs-37q5x), off by default. On: `ANFS_UI_OTLP_ENDPOINT=http://host.containers.internal:4318` in `~/.config/pcm/containers/ui/local.env` (the host's loopback, macOS and Linux), `pcm up telemetry`, then `pcm down ui && pcm up ui`. compose.yml passes it as `OTEL_EXPORTER_OTLP_ENDPOINT` with `OTEL_SERVICE_NAME=anfs-ui`; it is not an `x-pcm.depends_on`, so the ui never starts telemetry. Empty, `config.ru` loads nothing of OpenTelemetry.
+Off by default; each part is one setting in `~/.config/pcm/containers/ui/local.env`, then `pcm down ui && pcm up ui`. Neither is an `x-pcm.depends_on`: the ui never starts telemetry or GlitchTip. Admin's **Telemetry** page (`/admin/telemetry`, in the System menu) says what is on, where it goes (the endpoint; for errors only GlitchTip's host and the project, never the DSN's key), links to Grafana and GlitchTip, and has the test error's button.
 
-On, `Anfs::Telemetry` (`lib/anfs/telemetry.rb`) configures OpenTelemetry's SDK with the OTLP/HTTP exporter and uses the Rack instrumentation's middleware (`Rack::Events`): one SERVER span per request (`GET`, `url.path`, `http.response.status_code`; a 404 is a span, not an error), `/up` and `/updates` untraced (the heartbeat, and the page updates, which never end). The `error_handler` puts the exception on the request's span and makes it an error, as it answers the 500 itself. In Tempo (Grafana, Explore): `{ resource.service.name = "anfs-ui" && status = error }`.
+| Setting | Default | What |
+|---|---|---|
+| `ANFS_UI_OTLP_ENDPOINT` | empty (off) | Traces and the request log to anfs/telemetry's collector: `http://host.containers.internal:4318` (the host's loopback, macOS and Linux), with `pcm up telemetry`. compose.yml passes it as `OTEL_EXPORTER_OTLP_ENDPOINT`, with `OTEL_SERVICE_NAME=anfs-ui` |
+| `ANFS_UI_SENTRY_DSN` | empty (off) | Errors to GlitchTip (Sentry's protocol): the `CONTAINER_DSN` that `pcm bind glitchtip --as anfs/ui project=anfs-ui org=anfs platform=ruby-rack` prints, with `pcm up glitchtip`. A credential (`@sensitive`): never logged. Passed as `SENTRY_DSN` |
+| `ANFS_UI_ENVIRONMENT` | `local` | The environment errors (`SENTRY_ENVIRONMENT`) and traces (`deployment.environment.name`) are tagged with |
+| `ANFS_UI_GRAFANA_URL` | `http://localhost:8080` | Grafana as the browser reaches it (its tailnet address, if it is served there): the page's links to Explore |
+| `ANFS_UI_GLITCHTIP_URL` | `http://localhost:8000` | GlitchTip as the browser reaches it: bind's `URL` (the project's issues) |
+
+On this machine, with the containers up:
+
+```sh
+pcm up telemetry && pcm up glitchtip
+env=~/.config/pcm/containers/ui/local.env
+echo ANFS_UI_OTLP_ENDPOINT=http://host.containers.internal:4318 >> "$env"
+# the DSN and the issues page straight from bind into the settings, never on screen
+pcm bind glitchtip --as anfs/ui project=anfs-ui org=anfs platform=ruby-rack |
+  sed -n 's/^CONTAINER_DSN=/ANFS_UI_SENTRY_DSN=/p; s/^URL=/ANFS_UI_GLITCHTIP_URL=/p' >> "$env"
+pcm down ui && pcm up ui
+```
+
+**Traces.** `Anfs::Telemetry` (`lib/anfs/telemetry.rb`) configures OpenTelemetry's SDK with the OTLP/HTTP exporter and uses the Rack instrumentation's middleware (`Rack::Events`): one SERVER span per request (`GET`, `url.path`, `http.response.status_code`; a 404 is a span, not an error), `/up` and `/updates` untraced (the heartbeat, and the page updates, which never end). The `error_handler` puts the exception on the request's span and makes it an error, as it answers the 500 itself. In Tempo (Grafana, Explore): `{ resource.service.name = "anfs-ui" && status = error }`.
+
+**The request log.** With traces on, Roda's `common_logger` writes a line per request (Common Log Format, `/up` and `/updates` left out) to stdout on a stdlib `Logger`, and OpenTelemetry's logger bridge (`opentelemetry-instrumentation-logger`, the logs SDK and its OTLP exporter) sends the same line to the collector's logs pipeline, VictoriaLogs, with the request's `trace_id` and `span_id`. In Grafana's Explore (VictoriaLogs): `service.name:"anfs-ui"`; one request's line: `trace_id:<id>`. Every `Logger`'s lines go through the bridge, except OpenTelemetry's own (a failed export would be a line to export).
+
+**Errors.** `Anfs::ErrorReports` (`lib/anfs/error_reports.rb`) initialises Sentry's Ruby SDK (`sentry-ruby`) and uses its Rack middleware (`Sentry::Rack::CaptureExceptions`, inside the traces' middleware), which gives each request its scope. The `error_handler` reports the exception it caught (`Sentry.capture_exception`): GlitchTip groups it into an issue with its stack trace, the release `anfs-ui@<container.yml's version>`, the environment, the request (no PII: `send_default_pii` off), and the tag `trace_id`, the request's trace in Tempo. Errors only: no Sentry tracing, sessions or Net::HTTP patches. GlitchTip down costs a request nothing: events queue for Sentry's background worker and are dropped when they cannot be sent. Empty, `config.ru` loads nothing of Sentry.
+
+**The test error.** The page's **Raise a test error** posts to `/admin/telemetry/test-error`, guarded as a row's action (this machine, or `ANFS_UI_REMOTE_ACTIONS=1`; same origin; the session's CSRF token), which raises `Anfs::TelemetryTestError` (its own class, so its issue stays apart from real ones). The answer is the failure page; the request's trace is an error with its `exception` event, its log line carries the trace id, and GlitchTip has the issue.
 
 **The collector down** costs a request nothing (measured with the endpoint on a closed port: 2.5 against 2.7 ms median for single requests, 3.0 against 4.0 ms under 16 concurrent clients, which is the span itself, collector or not; memory flat after the first load, about 25 MB more than off for the SDK and the queue; boot as usual):
 
@@ -191,6 +217,9 @@ Gems are in the image (`/usr/local/bundle`) and puma writes only under `/tmp`, s
 | `ANFS_BUS_URL` | `nats://127.0.0.1:<~/.local/state/nats/port>` | The bus (compose sets it from `ANFS_UI_BUS_URL`) |
 | `ANFS_BUS_USER` | `reader` | Its user |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | none | Telemetry: the collector's OTLP/HTTP base URL (compose sets it from `ANFS_UI_OTLP_ENDPOINT`); unset, off |
+| `SENTRY_DSN` | none | Errors: GlitchTip's DSN (compose sets it from `ANFS_UI_SENTRY_DSN`); unset, off |
+| `SENTRY_ENVIRONMENT` | `local` | The errors' environment (compose: `ANFS_UI_ENVIRONMENT`) |
+| `ANFS_UI_GRAFANA_URL`, `ANFS_UI_GLITCHTIP_URL` | none | Admin's Telemetry's links (an http(s) URL; none: no link) |
 | `ANFS_BUS_PASSWORD_FILE` | `~/.local/state/nats/users/reader` | The file holding its password (in the container `/run/secrets/anfs-bus-reader`) |
 
 ## Test
@@ -257,7 +286,9 @@ assets; `broken` fails to load).
 | `lib/anfs/event_filters.rb` | Events' filters, facets and links (`/admin/events?severity=warn+&domain=package&since=1d`) |
 | `lib/anfs/help.rb`, `views/help_pages.rb` | Help: core's docs as installed, their links and their origin (`/help`) |
 | `lib/anfs/tailnet.rb`, `views/phone.rb` | Where the ui is on the tailnet (`tsm serve list`), and System's "Open on your phone" with its QR code |
-| `lib/anfs/telemetry.rb` | Traces to the telemetry stack, when `OTEL_EXPORTER_OTLP_ENDPOINT` is set ("Telemetry") |
+| `lib/anfs/telemetry.rb` | Traces and the request log to the telemetry stack, when `OTEL_EXPORTER_OTLP_ENDPOINT` is set ("Telemetry") |
+| `lib/anfs/error_reports.rb` | Errors to GlitchTip with Sentry's Ruby SDK, when `SENTRY_DSN` is set ("Telemetry") |
+| `lib/anfs/telemetry_status.rb`, `views/telemetry.rb` | Admin's Telemetry: what is configured, the links, the test error (`Anfs::TelemetryTestError`) |
 | `lib/anfs/jobs.rb` | Commands that change something, run in the background: a kind's row action, or any owner's argv (a plugin's) |
 | `lib/anfs/organizations.rb`, `organization_routes.rb`, `views/organization.rb`, `views/organization_home.rb` | The organisations (`anfs organization list`), their pages under `/<org>`, the switcher |
 | `lib/anfs/catalog.rb`, `catalog_filters.rb` | An organisation's catalog: blueprints and targets from `anfs.catalog.list`, every kind's list page |

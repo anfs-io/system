@@ -19,6 +19,9 @@ require_relative "app"
 # Traces to the telemetry stack, only when OTEL_EXPORTER_OTLP_ENDPOINT is set (compose.yml:
 # ANFS_UI_OTLP_ENDPOINT); unset, nothing of OpenTelemetry is loaded. /up and /updates untraced.
 Anfs::Telemetry.install(self)
+# Errors to GlitchTip, only when SENTRY_DSN is set (compose.yml: ANFS_UI_SENTRY_DSN); unset, nothing of
+# Sentry is loaded. Inside the traces' middleware, so an error names its request's trace.
+Anfs::ErrorReports.install(self, version: App.opts[:stale]&.started_version)
 
 # The bus is a dependency (container.yml depends:): unreachable or broken, the page says so and
 # the lists are only reconciled.

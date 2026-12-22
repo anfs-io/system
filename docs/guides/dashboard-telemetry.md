@@ -1,0 +1,77 @@
+# See what your dashboard is doing: traces, request logs and errors
+
+So the anfs dashboard (the ui in your browser) answered slowly, or showed a page that says
+something failed, and you want to know what happened without guessing. This guide turns on
+three things the dashboard can send, all to services running on your own machine:
+
+- **traces**: one record per page you open, how long it took and whether it failed, which you
+  read in Grafana;
+- **request logs**: one line per page, with the same trace's id, so a line leads to its trace;
+- **errors**: every failure grouped into an issue, with the line of code it came from, in
+  GlitchTip.
+
+At the end you will press a button that raises a harmless test error and see it arrive in both
+places. Nothing leaves your machine.
+
+## What you need first
+
+- anfs installed, with the dashboard running (`pcm up ui`; pcm is the tool that runs anfs's
+  containers).
+- About 2 GB of free memory for the two services below.
+
+## 1. Start the two services
+
+```sh
+pcm up telemetry    # the collector, Tempo (traces), VictoriaLogs (logs), Grafana
+pcm up glitchtip    # GlitchTip (errors), with the shared postgres and valkey
+```
+
+Both listen on this machine only (`127.0.0.1`). GlitchTip's secret key and its admin password
+are made for you the first time and kept in pcm's state for glitchtip
+(`~/.local/state/pcm/containers/glitchtip/state.env`, readable by you alone); that file is where
+you find the password to sign in at <http://localhost:8000> as `admin@glitchtip.example.com`.
+
+## 2. Point the dashboard at them
+
+The dashboard's settings live in `~/.config/pcm/containers/ui/local.env`. Add the collector's
+address, and let GlitchTip make a project for the dashboard and hand over its key (the DSN)
+straight into the settings, so it never shows on your screen:
+
+```sh
+env=~/.config/pcm/containers/ui/local.env
+echo ANFS_UI_OTLP_ENDPOINT=http://host.containers.internal:4318 >> "$env"
+pcm bind glitchtip --as anfs/ui project=anfs-ui org=anfs platform=ruby-rack |
+  sed -n 's/^CONTAINER_DSN=/ANFS_UI_SENTRY_DSN=/p; s/^URL=/ANFS_UI_GLITCHTIP_URL=/p' >> "$env"
+pcm down ui && pcm up ui
+```
+
+If you reach Grafana somewhere other than <http://localhost:8080> (on your tailnet, say), add
+`ANFS_UI_GRAFANA_URL=` with that address too, so the dashboard's links go there.
+
+## 3. Check it, with a test error
+
+Open the dashboard's **Telemetry** page (the System menu, or `/admin/telemetry`). Both cards say
+**On**, and show where each one sends (for errors only GlitchTip's address and the project: the
+key stays hidden).
+
+Press **Raise a test error**. The dashboard shows its failure page, on purpose. Then:
+
+- **Issues in GlitchTip** opens the project: the issue `Anfs::TelemetryTestError`, with the line
+  that raised it, the dashboard's version as the release, and a `trace_id` tag.
+- **Traces in Grafana** lists the dashboard's recent traces; the test error's is marked an error
+  (status 500) and holds the exception. Searching Tempo for the `trace_id` from GlitchTip opens
+  that very request.
+- **Request log in Grafana** shows one line per page you opened; `trace_id:<id>` finds the
+  test error's line.
+
+## Turning it off
+
+Take the lines out of `~/.config/pcm/containers/ui/local.env` and run
+`pcm down ui && pcm up ui`. With them gone the dashboard loads nothing of either: no cost at all.
+If the services are down while the settings are on, the dashboard carries on as usual and drops
+what it cannot send.
+
+## More
+
+The dashboard's README (its "Telemetry" section) has every setting and what each one does; the
+telemetry and glitchtip containers' READMEs say how each service is set up.

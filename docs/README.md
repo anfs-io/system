@@ -53,6 +53,9 @@ do.
 - [Release a set of repos together](guides/releases.md): you want your repositories released as
   one version, each tagged in order with the notes checked against the work, and a release that
   stops halfway to pick up where it stopped.
+- [See what your dashboard is doing](guides/dashboard-telemetry.md): you want to know why a
+  dashboard page was slow or failed: a trace of every page, a log line that leads to it, and
+  every error grouped with the line of code it came from, all on your own machine.
 - [Grafana on your tailnet](guides/grafana-on-the-tailnet.md): you want to see charts of how your
   machines are doing from your phone or laptop, anywhere, signed in automatically by your
   Tailscale account, with no extra passwords.

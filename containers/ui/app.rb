@@ -18,6 +18,7 @@ require_relative "views/plugin_nav"
 require_relative "views/rail"
 require_relative "views/stale_banner"
 require_relative "views/about"
+require_relative "views/telemetry"
 require_relative "views/layout"
 require_relative "views/phone"
 require_relative "views/banner"
@@ -91,6 +92,15 @@ class App < Roda
   opts[:local_only] = LOOPBACK.include?(ENV.fetch("ANFS_UI_BIND", nil))
 
   plugin :heartbeat, path: "/up"
+  # The request log, with telemetry on (Anfs::Telemetry: a line per request, to stdout and through
+  # OpenTelemetry's logger bridge to VictoriaLogs, with the request's trace id); not the heartbeat
+  # nor the page updates, as the traces
+  # (the filter first: it loads common_logger again without arguments, which would drop method:)
+  def self.request_log(logger)
+    plugin(:filter_common_logger) { |_| !Anfs::Telemetry::UNTRACED.include?(request.path) }
+    plugin :common_logger, logger, method: :info
+  end
+  (request_logger = Anfs::Telemetry.request_logger) && request_log(request_logger)
   # The Roda conventions (anfs's standard "Roda apps"): PATCH and DELETE on a resource, ids by name
   # (symbol_matchers), URLs from one definition (path), params typed and checked (typecast_params). A
   # plugin's matchers and paths are registered here (Anfs::Plugins#mount, below).
@@ -138,6 +148,7 @@ class App < Roda
       next "Bad request: #{error.param_name}"
     end
     Anfs::Telemetry.record(error)
+    Anfs::ErrorReports.capture(error)
     raise error if ENV["RACK_ENV"] == "test" && !opts[:render_errors]
 
     failure_page(error)
@@ -266,6 +277,11 @@ class App < Roda
     r.on "admin" do
       r.is { r.get { page("Admin", "overview") } }
       r.get("system") { page("System", "system") }
+      # Where this ui's traces, request log and errors go (anfs-mszto), and a test error to prove it
+      r.on "telemetry" do
+        r.get(true) { layout("Telemetry", "telemetry", telemetry_page, updates: false) }
+        r.post("test-error") { test_error! }
+      end
       r.on "events" do
         r.get(true) { layout("Events", "events", events_page) }
         r.get(:event_id) { |id| event_page(id) }
@@ -523,6 +539,23 @@ class App < Roda
     opts[:restart].start
     response["content-type"] = TURBO_STREAM
     PageUpdates::REFRESH
+  end
+
+  # Admin's Telemetry: what is configured (never the DSN's key), the links, the test error's button
+  def telemetry_page
+    Views::Telemetry.new(status: Anfs::TelemetryStatus.from_env(ENV, version: opts[:stale]&.started_version),
+                         offer: may_act?)
+  end
+
+  # POST /admin/telemetry/test-error: guarded as a row's action (local or remote actions allowed, same
+  # origin, the CSRF token), then raises Anfs::TelemetryTestError, which the error_handler records on
+  # the request's span and reports to GlitchTip as any other, and answers with the failure page
+  def test_error!
+    refuse(403) unless may_act? && same_origin?
+    check_csrf!
+
+    raise Anfs::TelemetryTestError, "A test error, raised on purpose from Admin's Telemetry " \
+                                    "(anfs-ui #{opts[:stale]&.started_version || "unknown"})"
   end
 
   def plugin_nav = Views::PluginNav.new(plugins:, path: request.path)

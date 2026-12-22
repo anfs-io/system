@@ -5,6 +5,11 @@ module Anfs
   # and Rack instrumentation, one span per request. Off unless OTEL_EXPORTER_OTLP_ENDPOINT is set
   # (compose.yml passes ANFS_UI_OTLP_ENDPOINT): then nothing of OpenTelemetry is even required.
   #
+  # With them, the request log (anfs-mszto): a line per request (Roda's common_logger, app.rb) on a
+  # stdlib Logger to stdout, which OpenTelemetry's logger bridge also emits as a log record in the
+  # request's context, so it reaches the collector's logs pipeline (VictoriaLogs) with its trace and
+  # span ids. Exported as the spans are: a bounded queue, its own thread, the same timeouts.
+  #
   # The collector down must not cost a request anything. Spans end in a BatchSpanProcessor: a
   # bounded queue (OTEL_BSP_MAX_QUEUE_SIZE, 2048) that drops the oldest when full, exported by its
   # own thread, never a request's. An export is bounded by EXPORT_TIMEOUT (the SDK's 30 s
@@ -23,10 +28,10 @@ module Anfs
 
     # config.ru: configure the SDK and use the Rack middleware, when enabled; the middleware used,
     # or nil. exporter: a test's (the SDK's in-memory one); otherwise OTLP/HTTP to the endpoint.
-    def install(builder, env: ENV, exporter: nil)
+    def install(builder, env: ENV, exporter: nil, log_exporter: nil)
       return unless enabled?(env)
 
-      configure(env:, exporter:)
+      configure(env:, exporter:, log_exporter:)
       rack = OpenTelemetry::Instrumentation::Rack::Instrumentation.instance
       # Its install failed (the SDK logged why): the ui runs untraced rather than not at all
       return unless rack.installed?
@@ -35,15 +40,42 @@ module Anfs
       rack.middleware_args.first
     end
 
-    def configure(env:, exporter:)
+    def configure(env:, exporter:, log_exporter: nil)
       load_sdk
       OpenTelemetry::SDK.configure do |c|
         c.service_name = env.fetch("OTEL_SERVICE_NAME", "anfs-ui")
         c.error_handler = Errors.new(logger: OpenTelemetry.logger)
-        c.add_span_processor(processor(exporter || otlp_exporter(env), env))
+        processors(c, env:, exporter:, log_exporter:)
         c.use "OpenTelemetry::Instrumentation::Rack", untraced_endpoints: UNTRACED.dup # it compacts the list in place
+        c.use "OpenTelemetry::Instrumentation::Logger"
       end
-      at_exit { OpenTelemetry.tracer_provider.shutdown(timeout: SHUTDOWN_TIMEOUT) }
+      quiet_sdk_logger
+      at_exit { shutdown }
+    end
+
+    def processors(config, env:, exporter:, log_exporter:)
+      config.add_span_processor(processor(exporter || otlp_exporter(env), env))
+      config.add_log_record_processor(log_processor(log_exporter || otlp_log_exporter(env), env))
+    end
+
+    # The bridge emits every Logger's lines: not the SDK's own (an export's failure would be a log
+    # record to export)
+    def quiet_sdk_logger
+      OpenTelemetry.logger.skip_otel_emit = true if OpenTelemetry.logger.respond_to?(:skip_otel_emit=)
+    end
+
+    def shutdown
+      OpenTelemetry.tracer_provider.shutdown(timeout: SHUTDOWN_TIMEOUT)
+      OpenTelemetry.logger_provider.shutdown(timeout: SHUTDOWN_TIMEOUT)
+    end
+
+    # app.rb's request log, when telemetry is on: a Logger on stdout that writes the line as it is
+    # (common_logger's Common Log Format), which the bridge also emits; nil when off
+    def request_logger(env = ENV, io: $stdout)
+      return unless enabled?(env)
+
+      require "logger"
+      ::Logger.new(io, progname: "anfs-ui", formatter: ->(_severity, _time, _progname, line) { "#{line.chomp}\n" })
     end
 
     def load_sdk
@@ -52,6 +84,8 @@ module Anfs
       # default, use_rack_events), else the older wrapping middleware
       require "rack/events"
       require "opentelemetry/instrumentation/rack"
+      require "opentelemetry-logs-sdk"
+      require "opentelemetry/instrumentation/logger"
     end
 
     def otlp_exporter(env)
@@ -61,6 +95,17 @@ module Anfs
 
     def processor(exporter, env)
       OpenTelemetry::SDK::Trace::Export::BatchSpanProcessor.new(
+        exporter, exporter_timeout: export_timeout(env) * 1000
+      )
+    end
+
+    def otlp_log_exporter(env)
+      require "opentelemetry/exporter/otlp_logs"
+      OpenTelemetry::Exporter::OTLP::Logs::LogsExporter.new(timeout: export_timeout(env))
+    end
+
+    def log_processor(exporter, env)
+      OpenTelemetry::SDK::Logs::Export::BatchLogRecordProcessor.new(
         exporter, exporter_timeout: export_timeout(env) * 1000
       )
     end

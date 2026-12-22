@@ -3,6 +3,7 @@ GEM
   specs:
     ast (2.4.3)
     base64 (0.3.0)
+    bigdecimal (4.1.4)
     chunky_png (1.4.0)
     concurrent-ruby (1.3.8)
     google-protobuf (4.37.0)
@@ -49,16 +50,33 @@ GEM
       googleapis-common-protos-types (~> 1.3)
       opentelemetry-api (~> 1.1)
       opentelemetry-common (~> 0.20)
+    opentelemetry-exporter-otlp-logs (0.7.1)
+      google-protobuf (>= 3.18)
+      googleapis-common-protos-types (~> 1.3)
+      opentelemetry-api (~> 1.1)
+      opentelemetry-common (~> 0.20)
+      opentelemetry-exporter-otlp-common (~> 0.4)
+      opentelemetry-logs-api (~> 0.1)
+      opentelemetry-logs-sdk (~> 0.7)
+      opentelemetry-sdk
+      opentelemetry-semantic_conventions
     opentelemetry-instrumentation-base (0.27.0)
       opentelemetry-api (~> 1.7)
       opentelemetry-common (~> 0.21)
       opentelemetry-logs-api (~> 0.6)
       opentelemetry-metrics-api (~> 0.9)
       opentelemetry-registry (~> 0.1)
+    opentelemetry-instrumentation-logger (0.5.0)
+      opentelemetry-instrumentation-base (~> 0.27)
+      opentelemetry-logs-api (~> 0.6)
     opentelemetry-instrumentation-rack (0.32.0)
       opentelemetry-instrumentation-base (~> 0.25)
     opentelemetry-logs-api (0.7.0)
       opentelemetry-api (~> 1.0)
+    opentelemetry-logs-sdk (0.8.1)
+      opentelemetry-api (~> 1.2)
+      opentelemetry-logs-api (~> 0.7.0)
+      opentelemetry-sdk (~> 1.3)
     opentelemetry-metrics-api (0.10.0)
       opentelemetry-api (~> 1.0)
     opentelemetry-registry (0.6.3)
@@ -120,6 +138,10 @@ GEM
     ruby-progressbar (1.13.0)
     ruby_ui (1.6.0)
     securerandom (0.4.1)
+    sentry-ruby (7.3.0)
+      bigdecimal
+      concurrent-ruby (~> 1.0, >= 1.0.2)
+      logger
     sin_lru_redux (2.5.3)
     tailwind_merge (1.5.6)
       sin_lru_redux (~> 2.5)
@@ -146,7 +168,10 @@ DEPENDENCIES
   minitest (= 6.0.0)
   nats-pure (~> 2.7)
   opentelemetry-exporter-otlp (~> 0.37)
+  opentelemetry-exporter-otlp-logs (~> 0.7)
+  opentelemetry-instrumentation-logger (~> 0.5)
   opentelemetry-instrumentation-rack (~> 0.32)
+  opentelemetry-logs-sdk (~> 0.8)
   opentelemetry-sdk (~> 1.14)
   pagy (~> 43.8)
   phlex (~> 2.0)
@@ -158,12 +183,14 @@ DEPENDENCIES
   rqrcode (~> 3.1)
   rubocop (~> 1.21)
   ruby_ui (~> 1.6)
+  sentry-ruby (~> 7.3)
   tailwind_merge (~> 1.5)
   tailwindcss-ruby (~> 4.3)
 
 CHECKSUMS
   ast (2.4.3) sha256=954615157c1d6a382bc27d690d973195e79db7f55e9765ac7c481c60bdb4d383
   base64 (0.3.0) sha256=27337aeabad6ffae05c265c450490628ef3ebd4b67be58257393227588f5a97b
+  bigdecimal (4.1.4) sha256=786b23cdc1f7d300c68400d618781cf8c812a5eceb657e7792774569a8cae593
   bundler (4.0.21) sha256=7cbf5499b426076aa16c8d28a59e4c2c3aad5a438402abcd961f0119f29f1dd0
   chunky_png (1.4.0) sha256=89d5b31b55c0cf4da3cf89a2b4ebc3178d8abe8cbaf116a1dba95668502fdcfe
   concurrent-ruby (1.3.8) sha256=b2f1be836e968ccc78ccfce277ea79c72a88633f22306782c16ff23fb415d1e1
@@ -185,9 +212,12 @@ CHECKSUMS
   opentelemetry-common (0.25.2) sha256=c035d44987789356fe8feeeb870708b44fe7564ffc032dec7200c39da92a911d
   opentelemetry-exporter-otlp (0.37.1) sha256=30c54552d062afff9b5a2819cacf02ee574dfa7b3a6533268ea695b81379153c
   opentelemetry-exporter-otlp-common (0.6.0) sha256=8bbb898e2d7a294aeac004e48fcd991117c8af81920e9cf4e1811f86decd141b
+  opentelemetry-exporter-otlp-logs (0.7.1) sha256=800849ca48665caf46a9a2ffca17b1c1a40db986e3949c0aa7684d27befef0ac
   opentelemetry-instrumentation-base (0.27.0) sha256=e55edb82cd0b018e82e746be61fa36cb05b7b68b2fa37f0e4a96b923ad3d7735
+  opentelemetry-instrumentation-logger (0.5.0) sha256=8edd7de63a548de8695aba21af371a5f9e37a888be6b1d9aece56c5b92ca7852
   opentelemetry-instrumentation-rack (0.32.0) sha256=83bf9ac68f21c06714834baca014af547bf7da72853ca5bd788f8545b61333d2
   opentelemetry-logs-api (0.7.0) sha256=53ea80e36b830bf068d6e44ec3776da7bf42f62ccc1d5a5944cc221999febe5d
+  opentelemetry-logs-sdk (0.8.1) sha256=cb02f3b325ebbced9eb07f56057c93b1ee2d8cb44144b77d0ecf59684747d3a3
   opentelemetry-metrics-api (0.10.0) sha256=bbeeba7606886d7a918b3e4edeb96ac51eb8d3308630d610eee12be53836c755
   opentelemetry-registry (0.6.3) sha256=568fa8eaea94394f29f4fce3f0339ab10c3bf6d6c8beed6b3cfee6fd37fcc608
   opentelemetry-sdk (1.14.0) sha256=a061a280a5a2f787e6832ce202a8e6d12c20711aecc84fa0d7f1093a905c6c8e
@@ -215,6 +245,7 @@ CHECKSUMS
   ruby-progressbar (1.13.0) sha256=80fc9c47a9b640d6834e0dc7b3c94c9df37f08cb072b7761e4a71e22cff29b33
   ruby_ui (1.6.0) sha256=f845573284d39e391f3d7a1ed93ca3bc84f797ba094a7a2e91cf13ff11aa0550
   securerandom (0.4.1) sha256=cc5193d414a4341b6e225f0cb4446aceca8e50d5e1888743fac16987638ea0b1
+  sentry-ruby (7.3.0) sha256=b097f082e6609c778ca3ac28fa61ce38af998040e042660ff7196fcdcad9f1a4
   sin_lru_redux (2.5.3) sha256=d9bcc184537cb0781cccfb283a18d36c5b820cf811b2637b398b55e98f4cecbd
   tailwind_merge (1.5.6) sha256=bf9b492446af3caafb4a4976465153eb800f6b4df2538974dee0e4acc5457530
   tailwindcss-ruby (4.3.5) sha256=e5f6fb317ea5db194671a56aee49ee13316b24a3f9da067ec4decaf9c40518cd

@@ -23,18 +23,23 @@ class TelemetryOffTest < UiTest
   end
 end
 
-# With an endpoint: the SDK's in-memory exporter in place of OTLP, installed once for the class
-class TelemetryTest < AppTest
+# With an endpoint: the SDK's in-memory exporters in place of OTLP, installed once for the process
+# (OpenTelemetry's SDK is configured once): the traces' tests and the request log's share it
+module TelemetryInstalled
   def self.installed
     @installed ||= begin
       require "opentelemetry/sdk"
+      require "opentelemetry-logs-sdk"
       exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
+      log_exporter = OpenTelemetry::SDK::Logs::Export::InMemoryLogRecordExporter.new
       builder = Rack::Builder.new
-      on = Anfs::Telemetry.install(builder, env: { "OTEL_EXPORTER_OTLP_ENDPOINT" => "http://127.0.0.1:1" },
-                                            exporter:)
+      on_env = { "OTEL_EXPORTER_OTLP_ENDPOINT" => "http://127.0.0.1:1" }
+      on = Anfs::Telemetry.install(builder, env: on_env, exporter:, log_exporter:)
+      log = StringIO.new
       ui = Class.new(App) do
         opts[:store] = store_with
         opts[:render_errors] = true
+        request_log(Anfs::Telemetry.request_logger(on_env, io: log))
       end
       boom = Class.new(ui) { route { |_r| raise ArgumentError, "boom" } }
       builder.run lambda { |env|
@@ -44,25 +49,39 @@ class TelemetryTest < AppTest
         else ui.app.call(env)
         end
       }
-      { exporter:, on:, app: builder.to_app }
+      { exporter:, log_exporter:, log:, on:, app: builder.to_app }
     end
   end
 
-  def exporter = self.class.installed[:exporter]
-  def app = self.class.installed[:app]
+  def installed = TelemetryInstalled.installed
+  def exporter = installed[:exporter]
+  def log = installed[:log]
+  def app = installed[:app]
 
   def spans
     OpenTelemetry.tracer_provider.force_flush
     exporter.finished_spans
   end
 
-  def setup
-    exporter.reset
-    header "Host", "localhost"
+  def log_records
+    OpenTelemetry.logger_provider.force_flush
+    installed[:log_exporter].emitted_log_records
   end
 
+  def setup
+    exporter.reset
+    installed[:log_exporter].reset
+    log.truncate(0)
+    log.rewind
+    header "Host", "localhost"
+  end
+end
+
+class TelemetryTest < AppTest
+  include TelemetryInstalled
+
   test "uses the Rack instrumentation's middleware" do
-    assert_equal Rack::Events, self.class.installed[:on]
+    assert_equal Rack::Events, installed[:on]
     assert_equal "Rack::Events", app.class.name
     assert OpenTelemetry::Instrumentation::Rack::Instrumentation.instance.installed?
   end
@@ -107,6 +126,37 @@ class TelemetryTest < AppTest
     assert_in_delta 2.0, Anfs::Telemetry.export_timeout({ "OTEL_EXPORTER_OTLP_TIMEOUT" => "2" })
   ensure
     processor&.shutdown(timeout: 0)
+  end
+end
+
+# The request log: a line per request, bridged to OpenTelemetry's logs with its request's ids
+class TelemetryRequestLogTest < AppTest
+  include TelemetryInstalled
+
+  test "logs a line per request, on stdout and as a log record with the request's trace and span ids" do
+    get "/no-such-page"
+
+    assert_match %r{\A\S+ - - \[[^\]]+\] "GET /no-such-page HTTP/1.0" 404 \S+ [\d.]+\n\z}, log.string
+    span = spans.find { it.attributes["url.path"] == "/no-such-page" }
+    record = log_records.find { it.body.include?("/no-such-page") }
+    assert_equal log.string, record.body
+    assert_equal "INFO", record.severity_text
+    assert_equal span.hex_trace_id, record.trace_id.unpack1("H*")
+    assert_equal span.hex_span_id, record.span_id.unpack1("H*")
+    assert_equal "anfs-ui", record.resource.attribute_enumerator.to_h["service.name"]
+  end
+
+  test "logs no line for the heartbeat or the page updates" do
+    get "/up"
+    get "/updates"
+
+    assert_empty log.string
+  end
+
+  test "keeps the SDK's own warnings out of the log records" do
+    OpenTelemetry.logger.warn("OpenTelemetry: Unable to export 1 spans")
+
+    refute(log_records.any? { it.body.to_s.include?("Unable to export") })
   end
 end
 

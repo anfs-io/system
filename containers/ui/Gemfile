@@ -11,6 +11,11 @@ gem "nats-pure", "~> 2.7"
 gem "opentelemetry-exporter-otlp", "~> 0.37", require: false
 gem "opentelemetry-instrumentation-rack", "~> 0.32", require: false
 gem "opentelemetry-sdk", "~> 1.14", require: false
+# The request log (Roda's common_logger on a stdlib Logger) through OpenTelemetry's logger bridge to the
+# collector's logs pipeline (VictoriaLogs), each line with its request's trace id; loaded only with the traces
+gem "opentelemetry-exporter-otlp-logs", "~> 0.7", require: false
+gem "opentelemetry-instrumentation-logger", "~> 0.5", require: false
+gem "opentelemetry-logs-sdk", "~> 0.8", require: false
 # Pagination's maths (page, count, series, links that keep the query): Pagy::Offset over an array, no
 # helpers (Views::Pager draws it with ruby_ui's Pagination)
 gem "pagy", "~> 43.8"
@@ -23,6 +28,9 @@ gem "rqrcode", "~> 3.1"
 # (lib/anfs/ruby_ui.rb requires them: the gem's own require loads none), which merge their classes
 # with tailwind_merge
 gem "ruby_ui", "~> 1.6", require: false
+# Errors to GlitchTip (Sentry's protocol), loaded only when SENTRY_DSN is set (config.ru, lib/anfs/errors.rb):
+# an exception the error_handler caught, grouped, with its stack trace and the ui's version as the release
+gem "sentry-ruby", "~> 7.3", require: false
 gem "tailwindcss-ruby", "~> 4.3"
 gem "tailwind_merge", "~> 1.5"
 

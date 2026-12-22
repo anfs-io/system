@@ -261,6 +261,7 @@ module Views
           end
           render RubyUI::DropdownMenuSeparator.new
           render(RubyUI::DropdownMenuItem.new(href: "#{System::PATH}#phone")) { "Open on your phone" }
+          render(RubyUI::DropdownMenuItem.new(href: Telemetry::PATH, **current_telemetry)) { "Telemetry" }
           render(RubyUI::DropdownMenuItem.new(href: Anfs::Help.path, **current_help)) { HelpPages::TITLE }
         end
       end
@@ -268,6 +269,7 @@ module Views
 
     def current_kind(kind) = @show == kind.key ? { aria_current: "page" } : {}
     def current_help = @show == "help" ? { aria_current: "page" } : {}
+    def current_telemetry = @show == "telemetry" ? { aria_current: "page" } : {}
 
     def chevron
       svg(viewbox: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2", class: "size-3.5",
