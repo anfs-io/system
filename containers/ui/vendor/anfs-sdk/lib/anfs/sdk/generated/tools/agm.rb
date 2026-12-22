@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # the agent manager: agents, harnesses, and what each runs
       #
-      # The tool agm (anfs/agm). agm: 15 methods, the groups harness, host, config, run.
+      # The tool agm (anfs/agm). agm: 15 methods, the groups harness, host, guard, skip, config, run.
       class Agm < ::Anfs::SDK::Tool
         # The agm harness commands
         def harness
@@ -18,6 +18,16 @@ module Anfs
         # The agm host commands
         def host
           @host ||= Host.new(@client)
+        end
+
+        # The agm guard commands
+        def guard
+          @guard ||= Guard.new(@client)
+        end
+
+        # The agm skip commands
+        def skip
+          @skip ||= Skip.new(@client)
         end
 
         # The agm config commands
@@ -290,7 +300,7 @@ module Anfs
         # Drift: what is declared against what each harness has
         #
         # What is declared against what each harness has: HARNESS PART SCOPE STATUS
-        # DETAIL, a row per harness and part (instructions, skills, mcp, hooks) and
+        # DETAIL, a row per harness and part (instructions, skills, mcp, hooks, guard) and
         # scope (user, or a space). STATUS is ok, missing (agm sync puts it there),
         # partial, replaced (something else is there: yours, left as it is) or skipped
         # (the harness cannot say). Exit 1 when anything is not ok (through the
@@ -970,6 +980,282 @@ module Anfs
               "pattern" => pattern
             }
             call("agm.host.list", params, &)
+          end
+        end
+
+        # agm guard: 3 methods
+        class Guard < ::Anfs::SDK::Tool
+          # The result of agm.guard.list: a row with the fields dir (String, nil), errors (String, nil), from
+          # (String, nil), level (String, nil), repos (Array<String>), space (String, nil), unresolved
+          # (Array<String>).
+          ListResult = ::Anfs::SDK::Result.define(
+            dir: nil,
+            errors: nil,
+            from: nil,
+            level: nil,
+            repos: :array,
+            space: nil,
+            unresolved: :array
+          )
+
+          # The result of agm.guard.show: the object with the fields dir (String, nil), errors (Array<String>),
+          # from (String, nil), layers (Array<Hash>), level (String, nil), level_from (String, nil), repos
+          # (Array<String>), skip (Hash), space (String, nil), unresolved (Array<String>).
+          #
+          # ShowResult::LayersItem: guard (String, nil), space (String, nil).
+          #
+          # ShowResult::Skip: by (String, nil), reason (String, nil), space (String, nil), until (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            dir: nil,
+            errors: :array,
+            from: nil,
+            layers: ::Anfs::SDK::Result.many(
+              guard: nil,
+              space: nil
+            ),
+            level: nil,
+            level_from: nil,
+            repos: :array,
+            skip: ::Anfs::SDK::Result.one(
+              by: nil,
+              reason: nil,
+              space: nil,
+              until: nil
+            ),
+            space: nil,
+            unresolved: :array
+          )
+
+          # Each installed space's guard: SPACE LEVEL FROM REPOS
+          #
+          # The guard in effect on each installed space (its space.yml's guard:, in the
+          # cascade organisation, ancestors, space, then AGM_GUARD_LEVEL): LEVEL block,
+          # warn or off (- when no layer states one: not governed), FROM the layer that
+          # says it (a space, or AGM_GUARD_LEVEL), REPOS the repositories it covers (the
+          # space's own, but its docs stores and guard.except). agm help guard
+          #
+          # Method agm.guard.list (agm guard list; aliases: ls). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
+          # @param level [String, Array<String>] Only the rows whose level matches: globs (--level=GLOBS)
+          # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
+          # @param repos [String, Array<String>] Only the rows whose repos matches: globs (--repos=GLOBS)
+          # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
+          # @param errors [String, Array<String>] Only the rows whose errors matches: globs (--errors=GLOBS)
+          # @param unresolved [String, Array<String>] Only the rows whose unresolved matches: globs
+          #   (--unresolved=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            space: nil,
+            level: nil,
+            from: nil,
+            repos: nil,
+            dir: nil,
+            errors: nil,
+            unresolved: nil,
+            sort: nil,
+            columns: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "space" => space,
+              "level" => level,
+              "from" => from,
+              "repos" => repos,
+              "dir" => dir,
+              "errors" => errors,
+              "unresolved" => unresolved,
+              "sort" => sort,
+              "columns" => columns,
+              "pattern" => pattern
+            }
+            call("agm.guard.list", params, &)
+          end
+
+          # One space's guard: its level, each layer, the repos covered, a live skip
+          #
+          # SPACE: a wsm space; none, the one at the current directory. Layers: what
+          # each of the cascade's space.yml files states (organisation first). Errors:
+          # what is wrong with the space's guard: (the guard is skipped there);
+          # Unresolved: except's names that are no repository
+          #
+          # Method agm.guard.show (agm guard show). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Numeric] (the argument [space])
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            yes: nil,
+            space: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "space" => space
+            }
+            call("agm.guard.show", params, &)
+          end
+
+          # Whether <path> may be changed now, by its space's guard
+          #
+          # One line per finding (nothing when it is not governed or allowed on a
+          # branch); --json: {path, space, repo, branch, default, level, verdict, reason,
+          # skip}. verdict is "not governed", "allowed", "warn" or "block". Exit 1
+          # for block, else 0. A path that does not exist yet is checked by where it
+          # will go. The harnesses' adapters run it before an agent's edit
+          #
+          # Method agm.guard.check (agm guard check). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param path [String, Numeric] (required; the argument path)
+          # @return [String, Hash] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def check(
+            path:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "path" => path
+            }
+            call("agm.guard.check", params, &)
+          end
+        end
+
+        # agm skip: 3 methods
+        class Skip < ::Anfs::SDK::Tool
+          # The result of agm.skip.list: a row with the fields at (String, nil), by (String, nil), reason
+          # (String, nil), space (String, nil), status (String, nil), until (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            at: nil,
+            by: nil,
+            reason: nil,
+            space: nil,
+            status: nil,
+            until: nil
+          )
+
+          # Let changes through for a while (default 1h, at most 24h), recorded
+          #
+          # The person's to run, at a terminal, never an agent's: refused over the API,
+          # and when AGM_AGENT or DSM_AGENT is set (77). `agm skip <reason>` is this.
+          # It covers the space (default: the current directory's) and the spaces below
+          # it that inherit its guard
+          #
+          # Method agm.skip.new (agm skip new). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal). Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param space [String, Numeric] The space (default: the current directory's) (space)
+          # @param for [String, Numeric] How long: 30m, 2h, 1h30m (default 1h, at most 24h) (duration)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param reason [String, Numeric, Array<String, Numeric>] (required; the argument reason...)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def new(
+            reason:,
+            space: nil,
+            for: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "space" => space,
+              "for" => binding.local_variable_get(:for),
+              "yes" => yes,
+              "reason" => reason
+            }
+            call("agm.skip.new", params, &)
+          end
+
+          # The live skips and the last 20: SPACE STATUS UNTIL REASON BY
+          #
+          # STATUS is live, ended (agm skip end) or expired
+          #
+          # Method agm.skip.list (agm skip list; aliases: ls). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param until [String, Array<String>] Only the rows whose until matches: globs (--until=GLOBS)
+          # @param reason [String, Array<String>] Only the rows whose reason matches: globs (--reason=GLOBS)
+          # @param by [String, Array<String>] Only the rows whose by matches: globs (--by=GLOBS)
+          # @param at [String, Array<String>] Only the rows whose at matches: globs (--at=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            space: nil,
+            status: nil,
+            until: nil,
+            reason: nil,
+            by: nil,
+            at: nil,
+            sort: nil,
+            columns: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "space" => space,
+              "status" => status,
+              "until" => binding.local_variable_get(:until),
+              "reason" => reason,
+              "by" => by,
+              "at" => at,
+              "sort" => sort,
+              "columns" => columns,
+              "pattern" => pattern
+            }
+            call("agm.skip.list", params, &)
+          end
+
+          # End a space's live skip now
+          #
+          # Method agm.skip.end (agm skip end). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal). Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param space [String, Numeric] The space (default: the current directory's) (space)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def end(
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "space" => space,
+              "yes" => yes
+            }
+            call("agm.skip.end", params, &)
           end
         end
 

@@ -64,17 +64,25 @@ module Anfs
         end
       end
 
-      # The socket (core's, or any): tcp://host:port or unix:///path, one connection per request,
-      # as the socket starts one `anfs rpc` per connection. The token line goes first when there
-      # is a token (the socket's TCP mode); token_file is read at each request, so a new token
-      # is picked up.
+      # The socket (core's, or any): tcp://host:port or unix:///path. One connection, kept: the
+      # token line goes first on it (when there is a token: the socket's TCP mode; token_file is
+      # read at each connection, so a new token is picked up), then every request, several in
+      # flight at once from any thread (anfsd's server answers them concurrently, in the order
+      # they finish; a per-connection `anfs rpc` one after another). A reader thread hands each
+      # response to its request by id, and each call.output to the request it names. A connection
+      # that ends (or answers something that is not JSON-RPC) fails what was in flight with a
+      # ConnectionError, and the next request connects again; so does one idle for IDLE seconds
+      # (a proxy between may have dropped it unsaid), and one opened before a fork.
       class Socket
         include Reader
 
+        IDLE = 30
+
         attr_reader :url
 
-        def initialize(url, token: nil, token_file: nil, connect_timeout: 5)
+        def initialize(url, token: nil, token_file: nil, connect_timeout: 5, idle: IDLE)
           @url = url
+          @idle = idle
           @token = token.to_s.empty? ? nil : token
           @token_file = token_file
           @connect_timeout = connect_timeout
@@ -84,24 +92,61 @@ module Anfs
                     when "unix" then [:unix, uri.path]
                     else raise ArgumentError, "a socket is tcp://host:port or unix:///path, not #{url}"
                     end
+          @lock = Mutex.new
+          @conn = nil
         end
 
         def request(request, timeout:, &)
-          io = connect
-          io.write(lines(token, request))
-          read_response(io, request[:id], timeout, &) ||
-            raise(ConnectionError, "the toolkit API at #{url} closed the connection without a response")
+          id = request[:id]
+          queue = Thread::Queue.new
+          conn = @lock.synchronize do
+            current = connection
+            current.wait_for(id, queue)
+            current
+          end
+          conn.send_line(JSON.generate(request))
+          wait(conn, queue, timeout, &)
         rescue SystemCallError, IOError, SocketError => e
+          drop(conn, e)
           raise ConnectionError, "the toolkit API at #{url}: #{e.message}"
         ensure
-          io&.close
+          conn&.done(id)
         end
 
-        def close; end
+        def close = @lock.synchronize { @conn&.close(nil) && (@conn = nil) }
 
         private
 
-        def connect
+        def wait(conn, queue, timeout)
+          deadline = timeout && (now + timeout)
+          loop do
+            left = deadline && [deadline - now, 0].max
+            message = queue.pop(timeout: left)
+            raise Timeout, "the toolkit API at #{url} gave no response after #{timeout}s" if message.nil?
+            raise message if message.is_a?(Exception)
+            next yield(message) if !message.key?("id") && message.key?("method")
+
+            conn.touch
+            return message
+          end
+        end
+
+        def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+        # The open connection, or a new one (under @lock)
+        def connection
+          return @conn if @conn&.usable?
+
+          @conn&.close(nil)
+          @conn = Connection.new(self, open, token, @idle)
+        end
+
+        def drop(conn, error)
+          @lock.synchronize { @conn = nil if @conn.equal?(conn) }
+          conn&.close(ConnectionError.new("the toolkit API at #{url}: #{error.message}"))
+        end
+
+        def open
           return ::Socket.tcp(@target[1], @target[2], connect_timeout: @connect_timeout) if @target.first == :tcp
 
           UNIXSocket.new(@target.last)
@@ -113,6 +158,93 @@ module Anfs
           File.read(File.expand_path(@token_file)).strip
         rescue SystemCallError => e
           raise ConnectionError, "the toolkit API's token (#{@token_file}): #{e.message}"
+        end
+
+        # One connection: its writes one line at a time, its reader thread, the requests waiting
+        class Connection
+          def initialize(socket, io, token, idle)
+            @socket = socket
+            @idle = idle
+            @io = io
+            @pid = Process.pid
+            @pending = {}
+            @pending_lock = Mutex.new
+            @write = Mutex.new
+            @closed = false
+            touch
+            send_line(JSON.generate(token:)) if token
+            @reader = Thread.new { read }
+            @reader.report_on_exception = false
+          end
+
+          def usable? = !@closed && @pid == Process.pid && now - @used < @idle
+
+          def touch = (@used = now)
+
+          def wait_for(id, queue) = @pending_lock.synchronize { @pending[id] = queue }
+
+          def done(id) = @pending_lock.synchronize { @pending.delete(id) }
+
+          def send_line(line)
+            @write.synchronize do
+              raise IOError, "closed" if @closed
+
+              @io.write("#{line}\n")
+            end
+            touch
+          end
+
+          # Ends it; what is in flight gets error (nil: a ConnectionError saying it closed)
+          def close(error)
+            return true if @closed
+
+            @closed = true
+            @io.close unless @io.closed?
+            @reader&.kill unless Thread.current == @reader
+            fail_all(error || ConnectionError.new("the toolkit API at #{@socket.url} closed the connection"))
+            true
+          rescue IOError
+            true
+          end
+
+          private
+
+          def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+          def read
+            @io.each_line { route(@socket.send(:parse, it)) }
+            finish(ConnectionError.new("the toolkit API at #{@socket.url} closed the connection without a response"))
+          rescue ConnectionError => e
+            finish(e)
+          rescue SystemCallError, IOError => e
+            finish(ConnectionError.new("the toolkit API at #{@socket.url}: #{e.message}"))
+          end
+
+          # A response to its request; a call.output to the request it names; an error without an
+          # id (unauthorized, the first line) to every request waiting
+          def route(message)
+            if !message.key?("id") && message.key?("method")
+              waiting(message.dig("params", "id"))&.push(message)
+            elsif message["id"].nil?
+              everyone.each { it.push(message) }
+            else
+              waiting(message["id"])&.push(message)
+            end
+          end
+
+          def waiting(id) = @pending_lock.synchronize { @pending[id] }
+
+          def everyone = @pending_lock.synchronize { @pending.values }
+
+          def finish(error)
+            @closed = true
+            @io.close unless @io.closed?
+            fail_all(error)
+          rescue IOError
+            fail_all(error)
+          end
+
+          def fail_all(error) = everyone.each { it.push(error) }
         end
       end
 

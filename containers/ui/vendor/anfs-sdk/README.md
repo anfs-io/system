@@ -27,6 +27,12 @@ the read grant), `NeedsTerminal` (77: `command` is what a person runs), `CallFai
 with `exit_code` and `command`), `MethodNotFound`, `InvalidParams`, `Unauthorized`, ...; a
 `ConnectionError` (and `Timeout`) when the API is not reached or does not respond.
 
+**A socket is one connection, kept** (anfs-rgori): the token line once, then every request, and
+several in flight at once from any thread (anfsd answers them concurrently, in the order they
+finish). A client is safe to share between threads. A connection that drops fails what was in
+flight with a `ConnectionError`; the next call connects again, as it does after 30 s idle or a
+fork. `client.close` ends it.
+
 **Results are typed.** A method whose result the schema declares (a list's columns, a detail's
 keys: `result` in `rpc.discover`) returns a frozen `Data` of those fields, one class per method
 (`Tools::Dsm::ListResult`; a list is an Array of them), built with keywords, `to_h` (symbol keys,

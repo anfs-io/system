@@ -88,7 +88,7 @@ module Anfs
         block_given? ? result : typed(method, result)
       end
 
-      # Ends an exec: pipe's process (a socket has nothing open between requests)
+      # Ends what the transport holds open: an exec: pipe's process, a socket's connection
       def close = transport.close
 
       protected

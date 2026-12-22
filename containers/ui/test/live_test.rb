@@ -28,7 +28,7 @@ class LiveTest < AppTest
     version = rpc.read { it.anfs.version }
     return "the toolkit API is not answering: #{version.error}" unless version.ok?
 
-    Live.new(version.rows["release"], rpc, app(rpc))
+    Live.new(version.rows.release, rpc, app(rpc))
   end
 
   def self.app(rpc)
@@ -80,7 +80,7 @@ class LiveTest < AppTest
   end
 
   test "shows a space's page, and Items with rows when dsm's plugin is here" do
-    space = app.opts[:store].rows("spaces").find { it["dir"] }&.fetch("space") or skip "no space installed"
+    space = app.opts[:store].rows("spaces").find(&:dir)&.space or skip "no space installed"
     get "/admin/spaces/#{space}"
     assert_predicate last_response, :ok?
     assert_includes last_response.body, space

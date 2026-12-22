@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # tailscale: this machine joined to a tailnet, from config
       #
-      # The tool tsm (anfs/tailscale). tsm: 6 methods, the groups serve, config.
+      # The tool tsm (anfs/tsm). tsm: 6 methods, the groups serve, config.
       class Tsm < ::Anfs::SDK::Tool
         # The tsm serve commands
         def serve
@@ -55,7 +55,7 @@ module Anfs
         # Join this machine to the tailnet using ~/.config/tailscale/config.yml
         #
         # Method tsm.join (tsm join). Grant: terminal (it needs a person at a terminal: raises NeedsTerminal).
-        # Package: anfs/tailscale.
+        # Package: anfs/tsm.
         # Experimental: it may change or go in any release.
         #
         # @param dry_run [Boolean] Print what would run; touch nothing
@@ -78,7 +78,7 @@ module Anfs
         # Reconcile an already-joined node with the config (no re-auth)
         #
         # Method tsm.set (tsm set). Grant: terminal (it needs a person at a terminal: raises NeedsTerminal).
-        # Package: anfs/tailscale.
+        # Package: anfs/tsm.
         # Experimental: it may change or go in any release.
         #
         # @param dry_run [Boolean] Print what would run; touch nothing
@@ -100,7 +100,7 @@ module Anfs
 
         # Tailnet status for this node; what follows goes on to tailscale status
         #
-        # Method tsm.status (tsm status). Grant: read. Package: anfs/tailscale.
+        # Method tsm.status (tsm status). Grant: read. Package: anfs/tsm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -125,7 +125,7 @@ module Anfs
 
         # Render the flags the config produces, secret masked
         #
-        # Method tsm.show (tsm show). Grant: read. Package: anfs/tailscale.
+        # Method tsm.show (tsm show). Grant: read. Package: anfs/tsm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -144,7 +144,7 @@ module Anfs
 
         # The manual tailnet setup, plus what can be checked from here
         #
-        # Method tsm.prereqs (tsm prereqs). Grant: write. Package: anfs/tailscale.
+        # Method tsm.prereqs (tsm prereqs). Grant: write. Package: anfs/tsm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -163,7 +163,7 @@ module Anfs
 
         # Paths, binary, daemon state, credential and key-handoff mode
         #
-        # Method tsm.info (tsm info). Grant: write. Package: anfs/tailscale.
+        # Method tsm.info (tsm info). Grant: write. Package: anfs/tsm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -198,7 +198,7 @@ module Anfs
 
           # Each URL this machine serves on the tailnet and the target it reaches
           #
-          # Method tsm.serve.list (tsm serve list; aliases: ls). Grant: read. Package: anfs/tailscale.
+          # Method tsm.serve.list (tsm serve list; aliases: ls). Grant: read. Package: anfs/tsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -252,7 +252,7 @@ module Anfs
           # Serve what ~/.config/tailscale/serve.yml declares (tailnet only; adds and changes, never removes)
           #
           # Method tsm.serve.apply (tsm serve apply). Grant: terminal (it needs a person at a terminal: raises
-          # NeedsTerminal). Package: anfs/tailscale.
+          # NeedsTerminal). Package: anfs/tsm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Print what would run; touch nothing
@@ -290,7 +290,7 @@ module Anfs
           # Every setting: its value and where it is from (env, local, shipped,
           # default)
           #
-          # Method tsm.config.list (tsm config list; aliases: ls). Grant: read. Package: anfs/tailscale.
+          # Method tsm.config.list (tsm config list; aliases: ls). Grant: read. Package: anfs/tsm.
           # Experimental: it may change or go in any release.
           #
           # @param export [Boolean] As export lines for eval (what is from the environment left out)
@@ -337,7 +337,7 @@ module Anfs
 
           # Print a setting's value; exit 1 when it has none
           #
-          # Method tsm.config.get (tsm config get). Grant: write. Package: anfs/tailscale.
+          # Method tsm.config.get (tsm config get). Grant: write. Package: anfs/tsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -359,7 +359,7 @@ module Anfs
 
           # Set settings in tsm.local.env (NAME=VALUE)
           #
-          # Method tsm.config.set (tsm config set). Grant: write. Package: anfs/tailscale.
+          # Method tsm.config.set (tsm config set). Grant: write. Package: anfs/tsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -381,7 +381,7 @@ module Anfs
 
           # Take settings out of tsm.local.env
           #
-          # Method tsm.config.unset (tsm config unset). Grant: write. Package: anfs/tailscale.
+          # Method tsm.config.unset (tsm config unset). Grant: write. Package: anfs/tsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
