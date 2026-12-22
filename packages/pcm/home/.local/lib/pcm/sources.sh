@@ -197,7 +197,7 @@ cmd_install() {
   for arg in "$@"; do
     if [[ "$arg" == */ ]]; then
       src="${arg%/}"
-      dir=$(source_dir "$src") || anfs_fail_next 1 "anfs src list" "'$src' is not a source with containers"
+      dir=$(source_dir "$src") || anfs_fail_next 1 "anfs src list" "'$src' is not an organisation with containers"
       anfs_confirm "install $arg starts every service $src defines" "Install them?"
       for id in $(all_ids); do
         [[ "$(svc_src "$id")" == "$src" ]] && services+=("$id")

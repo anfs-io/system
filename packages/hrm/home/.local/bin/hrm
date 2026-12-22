@@ -175,7 +175,7 @@ _HRM_PERSON_YQ="${_HRM_PERSON_YQ//S)/$_HRM_S)}"
 _people_load() {
   $PEOPLE_LOADED && return 0
   PEOPLE_LOADED=true
-  local id i src line idx tag rest
+  local id i j src line idx tag rest
   local -a files=() f
   local -A off=()
   ANFS_RESOLVE_MARKER=person.yml ANFS_NAME_NEST=false
@@ -189,7 +189,12 @@ _people_load() {
   for i in "${!P_IDS[@]}"; do
     id="${P_IDS[$i]}" src="${id%%/*}"
     P_SRC[$id]="$src" P_HANDLE[$id]="${id#*/}"
-    P_FILE[$id]="$(anfs_source_kdir "$src")/${id#*/}/person.yml"
+    # the one of the organisation's sources that has it (anfs_list refuses a name two define)
+    for j in "${!ANFS_SRC_NAMES[@]}"; do
+      [[ "${ANFS_SRC_NAMES[$j]}" == "$src" && -f "${ANFS_SRC_KDIRS[$j]}/${id#*/}/person.yml" ]] || continue
+      P_FILE[$id]="${ANFS_SRC_KDIRS[$j]}/${id#*/}/person.yml"
+      break
+    done
     if [[ "${P_EFF[${id#*/}]:-}" == "$id" ]]; then P_STATUS[$id]=ok
     elif [[ -n "${off[$src]:-}" ]]; then P_STATUS[$id]=explicit
     else P_STATUS[$id]=shadowed
@@ -460,8 +465,10 @@ cmd_add() {
   fi
   [[ "$(gitsrc_index "$src")" != 9999 ]] || anfs_die_next "anfs src list" "source '$src' not found"
   gitsrc_dir_reply "$src"
+  # the record's id is its organisation's (a delegated source <org>/<name> writes <org>/<handle>)
+  local pid="${src%%/*}/$handle"
   dir="$REPLY/people/$handle" file="$dir/person.yml"
-  [[ ! -e "$file" ]] || anfs_fail_next 73 "hrm show $src/$handle" "$src/$handle has a record already: $(anfs_display "$file")"
+  [[ ! -e "$file" ]] || anfs_fail_next 73 "hrm show $pid" "$pid has a record already: $(anfs_display "$file")"
   local expr='.'
   [[ -z "$name" ]] || expr+=' | .name = strenv(HRM_NAME)'
   [[ ${#git[@]} -eq 0 ]] || expr+=' | .identities.git = (strenv(HRM_GIT) | split("\n"))'
@@ -477,9 +484,9 @@ cmd_add() {
 $text
 " || anfs_die "cannot write $(anfs_display "$file")"
   anfs_record_unlock "$HRM_STATE_HOME/run.lock"
-  anfs_item "$src/$handle" added "$(anfs_display "$file")"
+  anfs_item "$pid" added "$(anfs_display "$file")"
   anfs_next "commit it in $src (git -C $(anfs_display "${dir%/people/*}") add people/$handle)"
-  anfs_result person "$src/$handle" handle "$handle" path "$file"
+  anfs_result person "$pid" handle "$handle" path "$file"
 }
 
 # --- seats, seat, unseat ----------------------------------------------------------------------

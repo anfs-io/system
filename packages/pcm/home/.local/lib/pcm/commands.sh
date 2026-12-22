@@ -25,10 +25,10 @@ cli_cmd path "Print the resource directory" --arg "service" --example "pcm path 
 cli_cmd cd "Change to a container resource (requires the pcm shell function)" --arg "[service]"
 cli_cmd install "Validate and start services
 
-Validate and start services; source/ is every service that
-source defines (\`anfs install\` uses this)" \
+Validate and start services; <org>/ is every service that
+organisation defines (\`anfs install\` uses this)" \
   --opt "-y --yes: Do not ask before installing a whole source/" --arg "service-spec..." \
-  --example "pcm install postgres" --example "pcm install stack/  # every service stack defines (asks)"
+  --example "pcm install postgres" --example "pcm install anfs/  # every service anfs defines (asks)"
 cli_cmd up "Start services
 
 Start services (detached) and what they depend on: a line for each, and

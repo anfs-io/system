@@ -45,8 +45,8 @@ STUB
 # An anfs source <alias> at $T/srcs/<alias>, listed (with an optional URL) and linked like
 # `anfs src update` does
 source_dir() {
-  mkdir -p "$T/srcs/$1"
-  ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
+  mkdir -p "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
+  ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1/anfs"
   { [[ -s "$HOME/.config/anfs/sources.yml" ]] || echo sources: > "$HOME/.config/anfs/sources.yml"; printf '  %s: {url: "%s"}\n' "$1" "${2:-$T/srcs/$1}" >> "$HOME/.config/anfs/sources.yml"; }
 }
 
@@ -483,7 +483,10 @@ callback() {
   (
     user_message() { echo "$*" >> "$T/said"; }
     ppm_fail() { echo "fail: $*" >> "$T/said"; return 1; }
-    PPM_CURRENT_PACKAGE=core/psm ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources" ANFS_LIB_DIR="$ANFS_LIB"
+    PPM_CURRENT_PACKAGE=anfs/psm ANFS_LIB_DIR="$ANFS_LIB"
+    # as ppm runs it: the sources configured (lib/ppm/sources.sh)
+    # shellcheck source=/dev/null
+    source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB/log.sh"; source "$ANFS_LIB/sources.sh"; source "$ANFS_LIB/resolve.sh"; anfs_gitsrc_env
     # shellcheck source=/dev/null
     source "$BATS_TEST_DIRNAME/../install.sh"
     psm_ppm_changed "$@"
@@ -494,7 +497,7 @@ callback() {
   callback package.installed ai/claude   # psm records the agents installed packages declare
   [ "$(cat "$XDG_STATE_HOME/psm/agents")" = "$(printf '%s\n' claude-code pi)" ]
   : > "$NPX_LOG"
-  callback package.removed stack/op      # its package.yml is gone (no source has it)
+  callback package.removed anfs/op       # its package.yml is gone (no source has it)
   [ ! -s "$T/said" ]
   [ ! -s "$NPX_LOG" ]
 }

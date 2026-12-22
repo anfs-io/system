@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# anfs inbox (core/anfsd's anfs-inbox, agents/04): ls and show from fixture records as anfsd
+# anfs inbox (anfs/anfsd's anfs-inbox, agents/04): ls and show from fixture records as anfsd
 # leaves them (approvals/<id>/approval.json and its files; runs/<id>/run.json for unhandled work),
 # with anfsd down; the answers through a stub anfsd that records its argv (the inbox path, whose
 # checks are anfsd's own Go tests); redispatch through a stub anfs-agents; the toolkit API's
@@ -60,7 +60,7 @@ approval() {
 {"id":"$id","step":"$step","state":"$state","space":"anfs-dev","space_id":"abcde23456","to":"person","policy":"person",
  "terminal":false,"run":"$RUN1","rule":"fix-core-report","job":"fix-r-1","trigger":"$EV1","trigger_type":"report.filed","report":"r-1",
  "repos":[{"name":"core","origin":"$T/origin","main":"main","base":"$B40","head":"$H40","commits":3,"files":7,"source":"core"}],
- "packages":["core/pcm","core/anfs"],
+ "packages":["anfs/pcm","anfs/anfs"],
  "commands":[["git","-C","$T/origin","merge","--ff-only","$H40"]],"requested":"$req"${more:+,$more}}
 JSON
 }
@@ -108,7 +108,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [[ "${lines[4]}" == "000000b3	dispatch	anfs-dev	report.filed r-4 for fix-core-report (held: rate)	-	"*"	held" ]]
   ib ls --all
   [ "${#lines[@]}" -eq 7 ]
-  [[ "$output" == *"000a0002	install	anfs-dev	core/pcm, core/anfs	0000aaa1	"*"	done"* ]]
+  [[ "$output" == *"000a0002	install	anfs-dev	anfs/pcm, anfs/anfs	0000aaa1	"*"	done"* ]]
   [[ "$output" == *"000000b6	dispatch	anfs-dev	report.filed r-6 for fix-core-report (rate)	-	"*"	dismissed"* ]]
   [[ "$output" != *"000a0004"* ]]   # older than 30 days
   ib ls --space='lgat,lgat/*'
@@ -165,7 +165,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
 
 @test "show: why it is yours, the trigger, the run, the repos, verify, the exact commands, what follows" {
   git init -q -b main "$T/origin"
-  approval "$A1" merge requested "$NOW" '"close":["anfs","report","close","r-1","--commit","'"$H40"'","--source","core"],"then":["install: ppm install core/pcm -y"],"by_hand":["core: containers/ui changed: pcm down ui && pcm up ui, by hand"],"space_yml":["core: spaces/space.yml (approvals)"],"verify":{"argv":["anfs","work","run","fix-r-1","core","--","packages/anfs/tests/all"],"exit":0,"log":"verify.log"}'
+  approval "$A1" merge requested "$NOW" '"close":["anfs","report","close","r-1","--commit","'"$H40"'","--source","core"],"then":["install: ppm install anfs/pcm -y"],"by_hand":["core: containers/ui changed: pcm down ui && pcm up ui, by hand"],"space_yml":["core: spaces/space.yml (approvals)"],"verify":{"argv":["anfs","work","run","fix-r-1","core","--","packages/anfs/tests/all"],"exit":0,"log":"verify.log"}'
   printf 'core aaaaaaa..bbbbbbb\nbbbbbbb fix it\n' > "$ST/approvals/$A1/commits.txt"
   printf 'core\n x | 2 +-\n' > "$ST/approvals/$A1/diffstat.txt"
   printf '$ anfs work run fix-r-1 core\n747 passed\nexit 0\n' > "$ST/approvals/$A1/verify.log"
@@ -184,7 +184,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [[ "$output" == *$'\nVerify: anfs work run fix-r-1 core -- packages/anfs/tests/all: exit 0'*"747 passed"* ]]
   [[ "$output" == *$'\nApprove runs:\n  git -C '"$T/origin merge --ff-only $H40"$'\n  then anfs report close r-1 --commit '"$H40"' --source core'* ]]
   [[ "$output" == *$'\nBy hand (anfsd does not):\n  - core: containers/ui changed'* ]]
-  [[ "$output" == *$'\nThen (each its own approval):\n  - install: ppm install core/pcm -y'* ]]
+  [[ "$output" == *$'\nThen (each its own approval):\n  - install: ppm install anfs/pcm -y'* ]]
   ib --json show 000a0001
   run yq -p json -r '.approval.step + " " + .run.state + " " + (.verify_tail | length | tostring)' <<< "$output"
   [ "$output" = "merge auth-required 3" ]

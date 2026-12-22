@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# anfs agents (core/anfsd's anfs-agents): ls, show and logs from fixture run directories as anfsd
+# anfs agents (anfs/anfsd's anfs-agents): ls, show and logs from fixture run directories as anfsd
 # leaves them (run.json, event.json, out.log); stop on a process group the test started (the
 # cancel marker written, every process of the group gone); rules and match through a stub anfsd.
 # A temp HOME; PATH is the stubs, yq, bash and the system's, so no harness is ever found or run.

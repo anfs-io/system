@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # install: a space is a directory of a source's spaces/ with a space.yml, at any depth; its files
-# (those whose nearest space it is) are linked into $WSM_SPACES_HOME/<source>/<path>/, dependencies
+# (those whose nearest space it is) are linked into $WSM_SPACES_HOME/<id>/ (<org>/<path>), dependencies
 # first, then its repositories are cloned. Everything clones over file:// from bare repos in the
 # test temp dir — no network.
 # Run: bats packages/wsm/tests/install.bats
@@ -136,7 +136,7 @@ setup() {
   [ ! -e "$HOME/spaces/other" ]
 }
 
-@test "an alias that is also another source's top-level directory names the source" {
+@test "an organisation's label that is also another's top-level directory names the organisation" {
   mksource other >/dev/null
   space_def acme other/x <<<'repositories: []'
   space_def other x <<<'repositories: []'
@@ -152,7 +152,7 @@ setup() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"no space matches 'nowhere'"* ]]
   [ ! -e "$HOME/spaces" ]
-  # a source with no root space.yml: its alias alone is no space
+  # a source with no root space.yml: its label alone is no space
   run wsm install acme
   [ "$status" -eq 1 ]
   [[ "$output" == *"acme/ is every space in it"* ]]
@@ -468,12 +468,12 @@ YML
 
 @test "containers: and machines: are references: shown by ls --json, never started; another form is invalid" {
   space_def acme tech <<'YML'
-containers: [postgres, stack/valkey]
+containers: [postgres, anfs/valkey]
 machines: [debian-13]
 YML
   run wsm install acme/tech
   [ "$status" -eq 0 ]
-  [ "$(wsm ls acme/tech --json | yq -p json -r '.[0].containers | join(",")')" = "postgres,stack/valkey" ]
+  [ "$(wsm ls acme/tech --json | yq -p json -r '.[0].containers | join(",")')" = "postgres,anfs/valkey" ]
   [ "$(wsm ls acme/tech --json | yq -p json -r '.[0].machines | join(",")')" = "debian-13" ]
   space_def acme ops <<'YML'
 containers: [{image: postgres}]
@@ -483,4 +483,85 @@ YML
   [ "$status" -eq 1 ]
   [[ "$output" == *"containers: an entry is a name or source/name (a reference: the resource is pcm's)"* ]]
   [[ "$output" == *"containers: and machines: are lists of names"* ]]
+}
+
+# --- organisations: a delegated source mounts at its own name (anfs-t0r8s) -----------------------
+
+# lgat: its default source (a root space, x) and its delegated source lgat/marketing (a root space,
+# social), each with a file
+_org_tree() {
+  mksource lgat >/dev/null
+  mksource lgat/marketing >/dev/null
+  space_def lgat <<<'repositories: []'
+  space_def lgat x <<<'repositories: []'
+  space_def lgat/marketing <<<'repositories: []'
+  space_def lgat/marketing social <<<'repositories: []'
+  space_file lgat/marketing social/post.md
+}
+
+@test "a delegated source's spaces are <org>/<name>/<path>, installed at that path under the root" {
+  _org_tree
+  run wsm ls
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1 <<< "$output" | grep '^lgat' | tr '\n' ' ')" = "lgat lgat/x lgat/marketing lgat/marketing/social " ]
+  run wsm install lgat/marketing/social
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"space lgat/marketing/social -> ~/spaces/lgat/marketing/social"* ]]
+  [ "$(cat "$HOME/spaces/lgat/marketing/social/post.md")" = social/post.md ]
+  # a prefix: the delegated source's spaces only; the organisation's: all four
+  run wsm install -y lgat/marketing/
+  [ "$(installed | tr '\n' ' ')" = "lgat/marketing lgat/marketing/social " ]
+  run wsm install -y lgat/
+  [ "$(ninstalled)" -eq 4 ]
+  [ -L "$HOME/spaces/lgat/space.yml" ] && [ -L "$HOME/spaces/lgat/marketing/space.yml" ]
+  # the default source's leftovers walk does not take the delegated source's links for its own
+  run wsm ls lgat
+  [[ "$output" == $'lgat\tok\t'* ]]
+  # a bare path finds it in the organisation's tree
+  run wsm path marketing/social
+  [ "$output" = "$HOME/spaces/lgat/marketing/social" ]
+  run wsm path -s lgat/marketing/social
+  [ "$output" = "$HOME/.local/share/anfs/sources/lgat/marketing/spaces/social" ]
+  # remove leaves the other source's spaces
+  run wsm remove -y lgat/marketing/
+  [ "$status" -eq 0 ]
+  [ "$(installed | tr '\n' ' ')" = "lgat lgat/x " ]
+  [ ! -e "$HOME/spaces/lgat/marketing" ]
+}
+
+@test "the space at . in a delegated source's tree; wsm new under its name creates it in that source" {
+  _org_tree
+  wsm install lgat/marketing/social >/dev/null
+  cd "$HOME/spaces/lgat/marketing/social"
+  run wsm install
+  [ "$status" -eq 0 ]
+  [[ "$output" == "install lgat/marketing/social"* ]]
+  run wsm new lgat/marketing/fresh
+  [ "$status" -eq 0 ]
+  [ -f "$BATS_TEST_TMPDIR/srcs/lgat/marketing/spaces/fresh/space.yml" ]
+  [ ! -e "$BATS_TEST_TMPDIR/srcs/lgat/spaces/marketing" ]
+  run wsm new lgat/plain
+  [ -f "$BATS_TEST_TMPDIR/srcs/lgat/spaces/plain/space.yml" ]
+}
+
+@test "a default source's space under a delegated source's name is not served: warned, and validate's error" {
+  _org_tree
+  space_def lgat marketing/old <<<'repositories: []'
+  space_file lgat marketing/old/old.md
+  run wsm ls
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"lgat/marketing: the source lgat/marketing is mounted there, so lgat's spaces under marketing/ are not served"* ]]
+  [[ "$(cut -f1 <<< "$output")" != *lgat/marketing/old* ]]
+  run wsm validate lgat/marketing/old
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'lgat/marketing/old\terror\tspace\tthe source lgat/marketing is mounted there'*"a delegated source's name may not be a space of the default source's"* ]]
+  # a prefix: the error row beside the served spaces' rows
+  run wsm validate lgat/
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'lgat/marketing/social\tok'* && "$output" == *$'lgat/marketing/old\terror'* ]]
+  # nor may a default source's repository sit where the delegated source mounts
+  space_def lgat <<<'repositories: [{url: "file:///x/r.git", path: marketing/r}]'
+  run wsm validate lgat
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"invalid repository lgat/marketing/r: inside the source lgat/marketing"* ]]
 }

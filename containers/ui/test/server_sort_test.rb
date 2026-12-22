@@ -63,7 +63,7 @@ end
 class SortedPages < AppTest
   def rows
     ROWS.merge("packages" => (1..60).map do |n|
-      { "package" => "stack/p#{n}", "status" => "installed", "version" => "0.#{n}.0", "categories" => [] }
+      { "package" => "anfs/p#{n}", "status" => "installed", "version" => "0.#{n}.0", "categories" => [] }
     end)
   end
 
@@ -76,9 +76,9 @@ class SortedPages < AppTest
 
   def app
     store = store_with(rows)
-    jobs = FakeJobs.new(all: [job("aa01", "stack/b", Time.utc(2026, 12, 2)),
-                              job("aa02", "stack/a", Time.utc(2026, 12, 3)),
-                              job("aa03", "stack/c", Time.utc(2026, 12, 1))])
+    jobs = FakeJobs.new(all: [job("aa01", "acme/b", Time.utc(2026, 12, 2)),
+                              job("aa02", "acme/a", Time.utc(2026, 12, 3)),
+                              job("aa03", "anfs/c", Time.utc(2026, 12, 1))])
     events = Anfs::EventLog.new.tap do |log|
       log.add({ "type" => "io.anfs.run.b", "subject" => "x", "time" => "2026-12-01T10:00:00Z" })
       log.add({ "type" => "io.anfs.run.a", "subject" => "y", "time" => "2026-12-02T10:00:00Z" })
@@ -92,7 +92,7 @@ class SortedPages < AppTest
   end
 
   def packages
-    last_response.body.scan(%r{<tr data-filter-target="row"[^>]*><td>(?:<span[^>]*>)?stack/<wbr>(p\d+)}).flatten
+    last_response.body.scan(%r{<tr data-filter-target="row"[^>]*><td>(?:<span[^>]*>)?anfs/<wbr>(p\d+)}).flatten
   end
 end
 
@@ -110,28 +110,28 @@ class SortedPagesTest < SortedPages
   end
 
   test "makes each header a link to its next direction from page 1, the sorted one marked with aria-sort" do
-    page = body("/packages?sort=version&page=2&q=stack")
+    page = body("/packages?sort=version&page=2&q=anfs")
 
     assert_has page, 'scope="col" aria-sort="ascending" data-sort-key="version"',
-               'href="/packages?q=stack&sort=version&dir=desc"', 'href="/packages?q=stack&sort=package&dir=asc"',
-               'href="/packages?q=stack&sort=status&dir=asc"'
+               'href="/packages?q=anfs&sort=version&dir=desc"', 'href="/packages?q=anfs&sort=package&dir=asc"',
+               'href="/packages?q=anfs&sort=status&dir=asc"'
     assert_equal 1, page.scan("aria-sort=").size
     assert_has page, 'scope="col"', "Sorted by Version, ascending: sort descending"
   end
 
   test "keeps the order in the pager's links, the filter's, the event stream's and an action's back" do
-    page = body("/packages?sort=version&dir=desc&q=stack")
+    page = body("/packages?sort=version&dir=desc&q=anfs")
 
-    assert_includes page, 'href="/packages?sort=version&dir=desc&q=stack&page=2"'
-    assert_match(%r{<turbo-stream-source src="/stream\?show=packages&q=stack&sort=version&dir=desc"}, page)
+    assert_includes page, 'href="/packages?sort=version&dir=desc&q=anfs&page=2"'
+    assert_match(%r{<turbo-stream-source src="/stream\?show=packages&q=anfs&sort=version&dir=desc"}, page)
   end
 
   test "offers the same choice on a phone: the column and the order, the page's other params kept but the page" do
-    page = body("/packages?sort=version&dir=desc&q=stack&page=2")
+    page = body("/packages?sort=version&dir=desc&q=anfs&page=2")
     form = page[%r{<div class="sort-select.*?</form>}m]
 
     assert_has form, '<form method="get" action="/packages"', 'data-controller="sort-form"',
-               'data-action="change->sort-form#submit"', '<input type="hidden" name="q" value="stack">',
+               'data-action="change->sort-form#submit"', '<input type="hidden" name="q" value="anfs">',
                '<option value="version" selected>Version</option>', '<option value="desc" selected>',
                '<option value="">Default order</option>', "<noscript>"
     refute_has form, 'name="page"'
@@ -147,15 +147,15 @@ end
 
 class SortedGroupedPageTest < SortedPages
   def rows
-    ROWS.merge("packages" => [{ "package" => "core/b", "status" => "installed", "version" => "1.0.0" },
-                              { "package" => "stack/z", "status" => "installed", "version" => "0.1.0" },
-                              { "package" => "core/a", "status" => "installed", "version" => "2.0.0" },
-                              { "package" => "stack/y", "status" => "installed", "version" => "0.2.0" }])
+    ROWS.merge("packages" => [{ "package" => "acme/b", "status" => "installed", "version" => "1.0.0" },
+                              { "package" => "anfs/z", "status" => "installed", "version" => "0.1.0" },
+                              { "package" => "acme/a", "status" => "installed", "version" => "2.0.0" },
+                              { "package" => "anfs/y", "status" => "installed", "version" => "0.2.0" }])
   end
 
   test "sorts within its groups, the groups in their order" do
     page = body("/packages?sort=package&dir=desc")
 
-    assert_equal %w[coreb corea stackz stacky], page.scan(%r{<td>(?:<span[^>]*>)?(\w+)/<wbr>(\w)}).map(&:join)
+    assert_equal %w[acmeb acmea anfsz anfsy], page.scan(%r{<td>(?:<span[^>]*>)?(\w+)/<wbr>(\w)}).map(&:join)
   end
 end

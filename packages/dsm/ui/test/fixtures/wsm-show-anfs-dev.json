@@ -28,19 +28,19 @@
     {
       "skill": "anfs-dev/anfs-tool",
       "status": "ok",
-      "repo": "core/anfs-tool",
+      "repo": "anfs/anfs-tool",
       "name": "anfs-tool"
     },
     {
       "skill": "anfs-dev/ux-design",
       "status": "ok",
-      "repo": "stack/ux-design",
+      "repo": "anfs/ux-design",
       "name": "ux-design"
     },
     {
       "skill": "anfs-dev/ruby-ui",
       "status": "ok",
-      "repo": "stack/ruby-ui",
+      "repo": "anfs/ruby-ui",
       "name": "ruby-ui"
     },
     {

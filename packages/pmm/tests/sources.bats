@@ -34,9 +34,9 @@ setup() {
   ANFS_TABLE=aligned run cli_call list
   [[ "${lines[0]}" == "MACHINE"*"NAME"*"STATUS"*"IMAGE"*"ADDRESS"*"FROM" ]]
   run cmd_path db
-  [ "$output" = "$HOME/.local/share/anfs/sources/acme/machines/db" ]
+  [ "$output" = "$HOME/.local/share/anfs/sources/acme/anfs/machines/db" ]
   run cmd_path acme-db
-  [ "$output" = "$HOME/.local/share/anfs/sources/acme/machines/db" ]
+  [ "$output" = "$HOME/.local/share/anfs/sources/acme/anfs/machines/db" ]
   run cmd_path old
   [ "$status" -ne 0 ]
   run cli_call list --names
@@ -86,7 +86,7 @@ setup() {
 
 @test "naming: an explicit source's machine by its full name or its machine name, never a bare name (anfs-j9p7, anfs-xe2c)" {
   mkdir -p "$T/srcs/lgat/machines/solana"
-  ln -sfn "$T/srcs/lgat" "$HOME/.local/share/anfs/sources/lgat"
+  mkdir -p "$HOME/.local/share/anfs/sources/lgat"; ln -sfn "$T/srcs/lgat" "$HOME/.local/share/anfs/sources/lgat/anfs"
   printf 'sources:\n  lgat: {url: "%s", resolve: explicit}\n' "$T/srcs/lgat" > "$HOME/.config/anfs/sources.yml"
   machine "$T/srcs/lgat/machines/solana" "image: deb"
   load_machines
@@ -242,7 +242,7 @@ setup() {
   # source is nothing (networks are not in sources)
   [ "$(all_ids | tr '\n' ' ')" = "acme/web " ]
   not net_canon lab
-  [ "$(image_def_dir app)" = "$HOME/.local/share/anfs/sources/acme/machines/images/app" ]
+  [ "$(image_def_dir app)" = "$HOME/.local/share/anfs/sources/acme/anfs/machines/images/app" ]
   # a machine.yml in one of them is refused by validate, and nothing makes a machine of the name
   machine "$T/srcs/acme/machines/images" "image: deb"
   run cmd_validate acme/images

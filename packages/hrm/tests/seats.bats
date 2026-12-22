@@ -17,7 +17,7 @@ setup() { hrm_setup; }
   [ "$(jq_ 'length')" = 2 ]
   [ "$(jq_ '.[1].record')" = acme/asmith ]
   [ "$(jq_ '.[1].owner')" = false ]
-  [ "$(jq_ '.[1].file')" = "$HOME/.local/share/anfs/sources/acme/spaces/ops/space.yml" ]
+  [ "$(jq_ '.[1].file')" = "$HOME/.local/share/anfs/sources/acme/anfs/spaces/ops/space.yml" ]
   run hrm seats --owner=true --json
   [ "$(jq_ '[.[].space] | join(",")')" = "acme,acme/ops" ]
 }
@@ -79,7 +79,7 @@ setup() { hrm_setup; }
 @test "a bare handle in a seat is the space's own source's record first, source/handle that one" {
   local hi="$T/srcs/partner"
   mkdir -p "$hi"
-  ln -sfn "$hi" "$HOME/.local/share/anfs/sources/partner"
+  mkdir -p "$HOME/.local/share/anfs/sources/partner" && ln -sfn "$hi" "$HOME/.local/share/anfs/sources/partner/anfs"
   printf 'sources:\n  partner: {url: "%s"}\n%s\n' "$hi" "$(sed 1d "$HOME/.config/anfs/sources.yml")" > "$HOME/.config/anfs/sources.yml"
   person "$hi" jdoe <<< 'name: Jane Doe (partner)'
   space "$hi" "" <<< $'id: partner001\npeople:\n  - {role: Advisor, person: jdoe}\n  - {role: Liaison, person: acme/asmith}'

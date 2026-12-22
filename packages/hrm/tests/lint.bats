@@ -36,7 +36,7 @@ rules() { yq -p json -r "[.[] | select(.what == \"$1\") | .level + \":\" + .rule
   [ "$(rules acme/anon)" = warning:name ]
   [ "$(rules acme/tz)" = warning:timezone ]
   [ "$(jq_ '[.[] | select(.what == "acme/sec")][0].kind')" = person ]
-  [ "$(jq_ '[.[] | select(.what == "acme/lvl")][0].file')" = "$HOME/.local/share/anfs/sources/acme/people/lvl/person.yml" ]
+  [ "$(jq_ '[.[] | select(.what == "acme/lvl")][0].file')" = "$HOME/.local/share/anfs/sources/acme/anfs/people/lvl/person.yml" ]
   # the secret's value is never in a message
   [[ "$output" != *hunter2* && "$output" != *abc* ]]
 }

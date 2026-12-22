@@ -8,7 +8,7 @@ class HelpTest < AppTest
   def setup = header("Host", "localhost")
 
   def app
-    job = Anfs::Jobs::Job.new("ab12", "packages", "stack/node", "install", %w[ppm install -y stack/node], "failed", 1,
+    job = Anfs::Jobs::Job.new("ab12", "packages", "anfs/node", "install", %w[ppm install -y anfs/node], "failed", 1,
                               ["ppm: no"], Time.utc(2026, 10, 24, 8, 1, 2))
     store = store_with
     jobs = FakeJobs.new(all: [job])
@@ -57,7 +57,7 @@ class HelpTest < AppTest
   end
 
   test "says what makes an image stale, and what to do about it" do
-    images = [{ "image" => "core/debian-13", "status" => "stale", "arch" => "arm64", "backend" => "qemu" }]
+    images = [{ "image" => "anfs/debian-13", "status" => "stale", "arch" => "arm64", "backend" => "qemu" }]
     store = store_with(ROWS.merge("images" => images))
     images_app = Class.new(App) { opts.merge!(store:) }.app
     page = Rack::MockRequest.new(images_app).get("/images", "HTTP_HOST" => "localhost").body
@@ -84,31 +84,31 @@ class HelpTest < AppTest
   test "the packages page groups the packages by source, in the list's order, each an accordion with its counts" do
     page = body("/packages?all=1")
     groups = page.scan(/<tbody data-controller="accordion" data-accordion-key-value="packages" (?:[^>]*)>/)
-    assert_equal(%w[stack core], groups.map { it[/name-value="([^"]+)"/, 1] })
+    assert_equal(%w[anfs acme], groups.map { it[/name-value="([^"]+)"/, 1] })
     groups.each { assert_includes it, 'data-filter-target="group"' }
-    stack = page[%r{data-accordion-name-value="stack".*?</tbody>}m]
-    assert_has stack, '<tr class="group" data-sort-fixed><th colspan="5" scope="rowgroup">',
+    anfs = page[%r{data-accordion-name-value="anfs".*?</tbody>}m]
+    assert_has anfs, '<tr class="group" data-sort-fixed><th colspan="5" scope="rowgroup">',
                'aria-expanded="true" data-accordion-target="trigger" data-action="accordion#toggle"',
-               "<strong>stack</strong>", '<span class="muted">2 packages</span>',
+               "<strong>anfs</strong>", '<span class="muted">2 packages</span>',
                '<span class="tone-good">1 installed</span>', '<span class="tone-mute">1 available</span>'
-    assert_equal 2, stack.scan('data-filter-target="row"').size
-    core = page[%r{data-accordion-name-value="core".*?</tbody>}m]
-    assert_has core, "1 package<", '<span class="tone-warn">1 outdated'
+    assert_equal 2, anfs.scan('data-filter-target="row"').size
+    acme = page[%r{data-accordion-name-value="acme".*?</tbody>}m]
+    assert_has acme, "1 package<", '<span class="tone-warn">1 outdated'
   end
 
   test "the packages page shows the categories as tags, filterable as category:<name>" do
     page = body("/packages?all=1")
-    assert_has page, 'data-tokens="source:stack status:installed category:pde category:pdt"',
+    assert_has page, 'data-tokens="source:anfs status:installed category:pde category:pdt"',
                '<td><span class="tag">pde</span><span class="tag">pdt</span>',
-               'data-tokens="source:stack status:available"',
-               'placeholder="Filter, e.g. source:stack status:dirty category:pde…"'
+               'data-tokens="source:anfs status:available"',
+               'placeholder="Filter, e.g. source:anfs status:dirty category:pde…"'
   end
 
   test "the packages page gives a package's name its description as a tooltip, its title without JS" do
     page = body("/packages?all=1")
     assert_includes page, '<span class="tip" title="Ruby with its build deps, and gem, pry, RuboCop and LSP ' \
-                          'config" tabindex="0" data-controller="tip">stack/<wbr>ruby</span>'
-    assert_includes page, "<td>stack/<wbr>node</td>" # none: no tip
+                          'config" tabindex="0" data-controller="tip">anfs/<wbr>ruby</span>'
+    assert_includes page, "<td>anfs/<wbr>node</td>" # none: no tip
   end
 
   test "the packages page keeps the other kinds one table body, ungrouped" do

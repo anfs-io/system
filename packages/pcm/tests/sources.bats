@@ -56,7 +56,7 @@ setup() {
   [[ -s "$ANFS_SOURCES_LIST" ]] || echo sources: > "$ANFS_SOURCES_LIST"
   printf '  local: {url: "%s"}\n' "$T/src/x" >> "$ANFS_SOURCES_LIST"
   run load_sources
-  [[ "$output" == *"ignoring source alias 'local'"* ]]
+  [[ "$output" == *"ignoring the organisation 'local': its label is reserved"* ]]
 }
 
 @test "path resolves; unknown fails" {
@@ -194,9 +194,9 @@ JSON
   podman() { [[ "$1" == ps && "$*" == *"--filter label=io.pcm.id"* && "$*" != *" -a"* ]] && ps_json; }
   ANFS_TABLE=aligned run cli_call ps
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "NAME      STATUS                SERVICE        IMAGE                          PORTS                     FROM" ]
-  [ "${lines[1]}" = "mine      Up 1 second           mine-run-ab12  localhost/mine:latest          -                         local" ]
-  [ "${lines[2]}" = "postgres  Up 2 hours (healthy)  db             docker.io/library/postgres:17  127.0.0.1:5432->5432/tcp  source/a" ]
+  [ "${lines[0]}" = "CONTAINER  STATUS                SERVICE        IMAGE                          PORTS                     FROM" ]
+  [ "${lines[1]}" = "mine       Up 1 second           mine-run-ab12  localhost/mine:latest          -                         local" ]
+  [ "${lines[2]}" = "postgres   Up 2 hours (healthy)  db             docker.io/library/postgres:17  127.0.0.1:5432->5432/tcp  source/a" ]
   ANFS_JSON=true run cli_call ps
   run yq -p json -r '.[] | [.name, .service, (.ports | length), .from, .container, (.oneoff // "-")] | join("|")' <<< "$output"
   [ "${lines[0]}" = "mine|mine-run-ab12|0|local|mine-run-ab12|true" ]

@@ -10,7 +10,7 @@ class SortableTablesTest < AppTest
   def setup = header("Host", "localhost")
 
   def app
-    job = Anfs::Jobs::Job.new("ab12", "packages", "stack/node", "install", %w[ppm install -y stack/node], "failed", 1,
+    job = Anfs::Jobs::Job.new("ab12", "packages", "anfs/node", "install", %w[ppm install -y anfs/node], "failed", 1,
                               ["ppm: no"], Time.utc(2026, 10, 24, 8, 1, 2))
     events = Anfs::EventLog.new.tap do |log|
       log.add({ "type" => "io.anfs.container.died", "subject" => "valkey_valkey_1", "source" => "/anfs/host",
@@ -54,7 +54,7 @@ class SortableTablesTest < AppTest
     overview = body("/system")
     assert_has overview, '<table class="matrix" data-controller="sort" data-sort-key-value="overview">',
                header_button("Source"), header_button("Packages", "number"),
-               '<th scope="row" data-sort-value="stack">', '<td data-sort-value="2">'
+               '<th scope="row" data-sort-value="anfs">', '<td data-sort-value="2">'
   end
 
   test "puts a phone's sort control (select and direction) first in System's tables, its columns the headers'" do

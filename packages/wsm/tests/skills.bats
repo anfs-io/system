@@ -24,7 +24,7 @@ STUB
 # An installed ppm package ai/<pkg> declaring meta.agent: <id>
 agent() {
   local s="$BATS_TEST_TMPDIR/srcs/ai/packages/$1"
-  [[ -e "$HOME/.local/share/anfs/sources/ai" ]] || mksource ai >/dev/null
+  [[ -e "$HOME/.local/share/anfs/sources/ai/anfs" ]] || mksource ai >/dev/null
   mkdir -p "$s" "$XDG_STATE_HOME/ppm/installed/ai"
   printf 'meta:\n  agent: %s\n' "$2" > "$s/package.yml"
   echo 'version: 0.1.0' > "$XDG_STATE_HOME/ppm/installed/ai/$1.yml"
@@ -247,6 +247,10 @@ callback() {
     user_message() { :; }
     source "$1/lib/anfs/paths.sh"
     source "$1/lib/anfs/log.sh"
+    # the sources configured, as ppm has them (lib/ppm/sources.sh)
+    source "$1/lib/anfs/sources.sh"
+    source "$1/lib/anfs/resolve.sh"
+    anfs_gitsrc_env
     source "$2"
     shift 2
     wsm_ppm_changed "$@"' - "$BATS_TEST_DIRNAME/../../../distro" "$BATS_TEST_DIRNAME/../install.sh" "$@"
@@ -319,9 +323,9 @@ callback() {
 
 # --- a source's skills, linked (plan resources/03-skills) -----------------------------------------
 
-# A skill in source <alias>'s skills/<name>; a harness package declaring its project folder
+# A skill in source <id>'s skills/<name>; a harness package declaring its project folder
 src_skill() {
-  [[ -e "$HOME/.local/share/anfs/sources/$1" ]] || mksource "$1" >/dev/null
+  srcdir "$1"; [[ -e "$REPLY" ]] || mksource "$1" >/dev/null
   mkdir -p "$BATS_TEST_TMPDIR/srcs/$1/skills/$2"
   printf -- '---\nname: %s\ndescription: t\n---\n' "$2" > "$BATS_TEST_TMPDIR/srcs/$1/skills/$2/SKILL.md"
 }

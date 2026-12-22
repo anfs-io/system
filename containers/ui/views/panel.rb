@@ -362,6 +362,6 @@ module Views
 
     private
 
-    def placeholder = "Filter, e.g. source:stack status:dirty#{" category:pde" if @kind.tags.any?}…"
+    def placeholder = "Filter, e.g. source:anfs status:dirty#{" category:pde" if @kind.tags.any?}…"
   end
 end

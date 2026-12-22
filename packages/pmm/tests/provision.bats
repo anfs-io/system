@@ -348,12 +348,13 @@ git_source() {
   echo one > "$T/srcs/$1/f"
   commit "$1" one
 }
-# A git source in the tool's own list (core and stack's place): what every guest gets
+# A git source in the tool's own list (anfs/core and anfs/stack's place, delegated sources of the
+# organisation anfs, at sources/anfs/<name>): what every guest gets
 git_sys_source() {
-  mkdir -p "$T/srcs/$1"
-  ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
+  mkdir -p "$T/srcs/$1" "$HOME/.local/share/anfs/sources/anfs"
+  ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/anfs/$1"
   export ANFS_SOURCES_DEFAULT="$T/default-sources.yml"
-  [[ -f "$ANFS_SOURCES_DEFAULT" ]] || echo 'sources:' > "$ANFS_SOURCES_DEFAULT"
+  [[ -f "$ANFS_SOURCES_DEFAULT" ]] || printf 'org: {label: anfs, url: "file:///x/anfs-io/.anfs"}\nsources:\n' > "$ANFS_SOURCES_DEFAULT"
   printf '  %s: {url: "%s"}\n' "$1" "$T/srcs/$1" >> "$ANFS_SOURCES_DEFAULT"
   git -C "$T/srcs/$1" init -q
   echo one > "$T/srcs/$1/f"
@@ -404,33 +405,33 @@ commit() { git -C "$T/srcs/$1" add -A && git -C "$T/srcs/$1" -c user.name=t -c u
   mkdir -p "$T/work"
   anfs() { env ANFS_IMAGE_GUEST_EXEC="$T/gexec" ANFS_IMAGE_GUEST_PUSH="$T/gpush" ANFS_IMAGE_GUEST_TRANSPORT=buildah \
     ANFS_IMAGE_USER=u ANFS_IMAGE_WORK="$T/work" "$PMM_LIB_DIR/provisioners/anfs" "$@"; }
-  printf 'sources: host\nrepo: git@x:me/dots.git\npackages: [stack/zsh, stack/git]\n' > "$T/50-kit.anfs"
+  printf 'sources: host\nrepo: git@x:me/dots.git\npackages: [anfs/zsh, anfs/git]\n' > "$T/50-kit.anfs"
   run anfs check
   [ "$status" -eq 0 ] && [ -z "$output" ]
   run anfs fingerprint "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
   [ "$output" = "$T/50-kit.anfs"$'\n'"$T/work/sources" ]
-  [[ "$(cat "$T/work/sources")" =~ ^s1\ [0-9a-f]{40}\ [0-9a-f]{12}$ ]]
+  [[ "$(cat "$T/work/sources")" =~ ^anfs/s1\ [0-9a-f]{40}\ [0-9a-f]{12}$ ]]
   run anfs run "$T/50-kit.anfs"
   echo "$output"; cat "$FIX/guest" "$FIX/script"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"copying source s1"*"anfs install (host; sources: s1; stack/zsh stack/git)"* ]]
+  [[ "$output" == *"copying source anfs/s1"*"anfs install (host; sources: anfs/s1; anfs/zsh anfs/git)"* ]]
   [[ "$output" != *"copying source u1"* ]]
   src=$(cd "$T/srcs/s1" && pwd -P)
   [ "$(cat "$FIX/guest")" = "exec sh -c echo ~u
-push $src /home/u/.local/share/anfs/host-sources/s1
+push $src /home/u/.local/share/anfs/host-sources/anfs/s1
 exec chown -R u: /home/u/.local
 exec su -l u -c bash -l -s" ]
   # install.sh links what the lists name from the copies (--sources): no sources.yml is written
   # for a guest that gets no source of its own list
-  grep -qx "bash '/home/u/.local/share/anfs/host-sources/core/install.sh' --sources '/home/u/.local/share/anfs/host-sources' --repo 'git@x:me/dots.git' 'stack/zsh' 'stack/git'" "$FIX/script"
+  grep -qx "bash '/home/u/.local/share/anfs/host-sources/anfs/core/install.sh' --sources '/home/u/.local/share/anfs/host-sources' --repo 'git@x:me/dots.git' 'anfs/zsh' 'anfs/git'" "$FIX/script"
   not grep -q 'sources.yml' "$FIX/script"
   # repo: naming a host source is its copy, so an unpushed repo is what the guest gets
   printf 'sources: host\nrepo: u1\n' > "$T/50-kit.anfs"
   run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
-  grep -qx "bash '/home/u/.local/share/anfs/host-sources/core/install.sh' --sources '/home/u/.local/share/anfs/host-sources' --repo '/home/u/.local/share/anfs/host-sources/u1'" "$FIX/script"
-  printf 'sources: host\nrepo: git@x:me/dots.git\npackages: [stack/zsh, stack/git]\n' > "$T/50-kit.anfs"
+  grep -qx "bash '/home/u/.local/share/anfs/host-sources/anfs/core/install.sh' --sources '/home/u/.local/share/anfs/host-sources' --repo '/home/u/.local/share/anfs/host-sources/u1/anfs'" "$FIX/script"
+  printf 'sources: host\nrepo: git@x:me/dots.git\npackages: [anfs/zsh, anfs/git]\n' > "$T/50-kit.anfs"
   : > "$FIX/guest"
   [ "$(head -n1 "$FIX/script")" = 'set -euo pipefail' ]
   grep -q 'export XDG_RUNTIME_DIR="/run/user/$(id -u)"' "$FIX/script"
@@ -443,10 +444,10 @@ exec su -l u -c bash -l -s" ]
   [ "$(cat "$FIX/guest")" = "exec su -l u -c bash -l -s" ]
   grep -qx "curl -fsSL 'https://x/install.sh' | bash -s --" "$FIX/script"
   # every value of the step is quoted for the guest's shell
-  printf 'packages: [stack/zsh, "a; touch /tmp/x", "it'"'"'s"]\n' > "$T/50-kit.anfs"
+  printf 'packages: [anfs/zsh, "a; touch /tmp/x", "it'"'"'s"]\n' > "$T/50-kit.anfs"
   run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
-  grep -qxF "curl -fsSL 'https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh' | bash -s -- 'stack/zsh' 'a; touch /tmp/x' 'it'\''s'" "$FIX/script"
+  grep -qxF "curl -fsSL 'https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh' | bash -s -- 'anfs/zsh' 'a; touch /tmp/x' 'it'\''s'" "$FIX/script"
   # a key that is not one is refused, by every verb: a misspelt sources: is not the default
   printf 'source: host\nbogus: 1\n' > "$T/50-kit.anfs"
   for v in fingerprint run; do
@@ -462,7 +463,7 @@ exec su -l u -c bash -l -s" ]
   [[ "$output" == *"the guest has no user 'u'"* ]]
 }
 
-@test "the anfs provisioner, what goes inside: a machine's source by convention, sources: overrides, never the person's own (anfs-j9p7)" {
+@test "the anfs provisioner, what goes inside: a machine's organisation by convention, sources: overrides, never the person's own (anfs-j9p7)" {
   git_sys_source core
   git_sys_source stack
   git_source lgat
@@ -484,13 +485,13 @@ exec su -l u -c bash -l -s" ]
   ANFS_MACHINE_SOURCE=lgat run anfs run "$T/50-kit.anfs"
   echo "$output"; cat "$FIX/script"
   [ "$status" -eq 0 ]
-  [ "$(pushes)" = "lgat core stack" ]
-  [[ "$output" == *"anfs install (host; sources: core stack lgat)"* ]]
-  grep -qx '  lgat: {url: "/home/u/.local/share/anfs/host-sources/lgat"}' "$FIX/script"
+  [ "$(pushes)" = "lgat/anfs anfs/core anfs/stack" ]
+  [[ "$output" == *"anfs install (host; sources: anfs/core anfs/stack lgat)"* ]]
+  grep -qx '  lgat: {url: "/home/u/.local/share/anfs/host-sources/lgat/anfs"}' "$FIX/script"
   not grep -q 'cnfs\|  me:' "$FIX/script"
   grep -q 'anfs/sources.yml' "$FIX/script"
   ANFS_MACHINE_SOURCE=lgat run anfs fingerprint "$T/50-kit.anfs"
-  [ "$(cut -d' ' -f1 "$T/work/sources" | paste -sd' ' -)" = "lgat core stack" ]
+  [ "$(cut -d' ' -f1 "$T/work/sources" | paste -sd' ' -)" = "lgat anfs/core anfs/stack" ]
   # the script writes the guest's list
   g="$T/guest-home"; mkdir -p "$g"
   HOME="$g" XDG_CONFIG_HOME= bash -c "$(sed -n '/^f=/,/^PMM_USER_LIST$/p' "$FIX/script")"
@@ -511,7 +512,7 @@ exec su -l u -c bash -l -s" ]
   : > "$FIX/guest"
   ANFS_MACHINE_SOURCE=lgat run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
-  [ "$(pushes)" = "cnfs core stack" ]
+  [ "$(pushes)" = "cnfs/anfs anfs/core anfs/stack" ]
   printf 'sources: {pushed: [lgat]}\n' > "$T/50-kit.anfs"
   run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
@@ -520,23 +521,23 @@ exec su -l u -c bash -l -s" ]
   : > "$FIX/guest"
   ANFS_MACHINE_SOURCE=lgat run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
-  [ "$(pushes)" = "core stack" ]
+  [ "$(pushes)" = "anfs/core anfs/stack" ]
   not grep -q 'sources.yml' "$FIX/script"
   # the person's own source goes in no VM: by convention it is left out, named it is refused
   printf 'sources: host\n' > "$T/50-kit.anfs"
   : > "$FIX/guest"
   ANFS_MACHINE_SOURCE=me run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"me is your own source: it goes in no VM"* ]]
-  [ "$(pushes)" = "core stack" ]
+  [[ "$output" == *"me is your own organisation: it goes in no VM"* ]]
+  [ "$(pushes)" = "anfs/core anfs/stack" ]
   printf 'sources: [me]\n' > "$T/50-kit.anfs"
   run anfs run "$T/50-kit.anfs"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"me is your own source: it goes in no VM"* ]]
+  [[ "$output" == *"me is your own organisation: it goes in no VM"* ]]
   printf 'sources: [nope]\n' > "$T/50-kit.anfs"
   run anfs fingerprint "$T/50-kit.anfs"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"nope is not one of this host's sources"* ]]
+  [[ "$output" == *"nope is not one of this host's organisations"* ]]
   printf 'sources: {sideways: [lgat]}\n' > "$T/50-kit.anfs"
   run anfs fingerprint "$T/50-kit.anfs"
   [ "$status" -ne 0 ]
@@ -545,7 +546,41 @@ exec su -l u -c bash -l -s" ]
   : > "$FIX/guest"
   run anfs run "$T/50-kit.anfs"
   [ "$status" -eq 0 ]
-  [ "$(pushes)" = "core stack" ]
+  [ "$(pushes)" = "anfs/core anfs/stack" ]
+}
+
+@test "the anfs provisioner: an organisation goes in with its delegated sources, each at <org>/<name> (anfs-t0r8s)" {
+  git_sys_source core
+  git_source lgat
+  mkdir -p "$T/srcs/mkt" "$HOME/.local/share/anfs/sources/lgat"
+  git -C "$T/srcs/mkt" init -q; echo one > "$T/srcs/mkt/f"; commit mkt one
+  ln -sfn "$T/srcs/mkt" "$HOME/.local/share/anfs/sources/lgat/marketing"
+  printf 'sources:\n  lgat: {url: "%s", resolve: explicit}\n  lgat/marketing: {url: "git@github.com:lgat-io/marketing"}\n' "$T/srcs/lgat" > "$HOME/.config/anfs/sources.yml"
+  printf '%s\n' '#!/bin/sh' 'echo "exec $*" >> "$FIX/guest"' 'case "$*" in "sh -c echo ~u") echo /home/u ;; su*) cat > "$FIX/script" ;; esac' > "$T/gexec"
+  printf '%s\n' '#!/bin/sh' 'echo "push $*" >> "$FIX/guest"' > "$T/gpush"
+  chmod +x "$T/gexec" "$T/gpush"
+  mkdir -p "$T/work"
+  anfs() { env ANFS_IMAGE_GUEST_EXEC="$T/gexec" ANFS_IMAGE_GUEST_PUSH="$T/gpush" ANFS_IMAGE_GUEST_TRANSPORT=buildah \
+    ANFS_IMAGE_USER=u ANFS_IMAGE_WORK="$T/work" ANFS_MACHINE_NAME=lgat-web "$PMM_LIB_DIR/provisioners/anfs" "$@"; }
+  pushes() { sed -n 's|^push [^ ]* /home/u/.local/share/anfs/host-sources/||p' "$FIX/guest" | paste -sd' ' -; }
+  printf 'sources: [lgat]\n' > "$T/50-kit.anfs"
+  : > "$FIX/guest"
+  run anfs run "$T/50-kit.anfs"
+  echo "$output"; cat "$FIX/script"
+  [ "$status" -eq 0 ]
+  [ "$(pushes)" = "lgat/anfs lgat/marketing anfs/core" ]
+  grep -qx '  lgat: {url: "/home/u/.local/share/anfs/host-sources/lgat/anfs"}' "$FIX/script"
+  grep -qx '  lgat/marketing: {url: "/home/u/.local/share/anfs/host-sources/lgat/marketing"}' "$FIX/script"
+  # pushed: each with its own url; a local path cannot be cloned
+  printf 'sources: {pushed: [lgat]}\n' > "$T/50-kit.anfs"
+  run anfs run "$T/50-kit.anfs"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"lgat is at a local path on this host"* ]]
+  # sources: lists organisations, never a source
+  printf 'sources: [lgat/marketing]\n' > "$T/50-kit.anfs"
+  run anfs fingerprint "$T/50-kit.anfs"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"lgat/marketing is a source: sources: lists organisations (lgat)"* ]]
 }
 
 @test "tart: the steps are root through an askpass helper pmm installs first and removes after the last" {

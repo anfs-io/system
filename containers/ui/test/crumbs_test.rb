@@ -34,7 +34,7 @@ class CommandCrumbsTest < AppTest
   def setup = header("Host", "localhost")
 
   def app
-    job = Anfs::Jobs::Job.new("ab12", "packages", "stack/node", "install", %w[ppm install -y stack/node], "ok", 0,
+    job = Anfs::Jobs::Job.new("ab12", "packages", "anfs/node", "install", %w[ppm install -y anfs/node], "ok", 0,
                               ["done"], Time.utc(2026, 10, 24, 8, 1, 2), ["/packages", "Back to packages"])
     jobs = FakeJobs.new(all: [job])
     @app ||= Class.new(App) do
@@ -46,7 +46,7 @@ class CommandCrumbsTest < AppTest
 
   test "is Events › the command (the list of them is gone: anfs-pl69r), Esc going back to its owner's page" do
     get "/commands/ab12"
-    assert_has crumbs, 'href="/events"', ">Events</a>", 'aria-current="page"', "ppm install -y stack/node"
+    assert_has crumbs, 'href="/events"', ">Events</a>", 'aria-current="page"', "ppm install -y anfs/node"
     refute_has crumbs, "Commands", "Activity"
     assert_equal 3, crumbs.scan("<li").size # two crumbs, a separator
     assert_has last_response.body, 'data-keys-back="/packages"', "Back to packages"

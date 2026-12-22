@@ -132,9 +132,10 @@ module Anfs
     Kind.new(key: "sources", label: "Sources", tool: "anfs", args: %w[src list], id: "source",
              subjects: { "push" => :source_arg },
              sourced: :self,
+             # org: the organisation it is a source of (its default source's id is the org itself);
              # layer: the lowest list that declares it (default, org, machine: anfs src list)
-             columns: { "Source" => "source", "Layer" => "layer", "Priority" => "priority", "Resolve" => "resolve",
-                        "Provides" => "provides", "URL" => "url" },
+             columns: { "Source" => "source", "Org" => "org", "Layer" => "layer", "Priority" => "priority",
+                        "Resolve" => "resolve", "Provides" => "provides", "URL" => "url" },
              # Commits not on its upstream: `anfs src push` (a plain git push; uncommitted changes stay).
              action: ->(row) { ["push", row.source] if unpushed[row] },
              statuses: clone["Push sends them (git push, never forced)."].merge(
@@ -320,6 +321,10 @@ module Anfs
   end
 
   def self.tone(status) = tones.fetch(status, :mute)
+
+  # A Sources row's organisation (anfs src list's org; its id's first segment when the row has
+  # none): the namespace of every resource the source holds (anfs/core holds anfs/pcm)
+  def self.org_of(row) = row.org || row.source.split("/", 2).first
 
   # [[status, count], ...] for a kind's rows, healthiest first.
   def self.tally(kind, rows)

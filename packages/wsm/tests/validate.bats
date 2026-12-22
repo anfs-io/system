@@ -61,9 +61,9 @@ repositories:
   - url: git@example.com:you/thing
     path: repos/thing
 skills:
-  - core/pmm-images
+  - anfs/pmm-images
   - {repo: ./skills, skills: [a]}
-containers: [postgres, core/nats]
+containers: [postgres, anfs/nats]
 machines: [debian-13]
 coordinator: {harness: claude, wake: [report.filed, "run.*"], window: 5s, arm: hooks}
 anfs: enabled
@@ -90,11 +90,11 @@ repositories:
   - path: repos/thing
   - url: git@example.com:you/other
     branch: main
-skills: [core/x, 3, {skills: [a]}]
+skills: [anfs/x, 3, {skills: [a]}]
 E
   run wsm validate acme/tech </dev/null
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'acme/tech\terror\trepositories\tinvalid repository acme/tech/repos/thing: a url is needed, or a source: (an anfs source\'s alias)'* ]]
+  [[ "$output" == *$'acme/tech\terror\trepositories\tinvalid repository acme/tech/repos/thing: a url is needed, or a source: (an anfs source\'s id)'* ]]
   [[ "$output" == *$'acme/tech\terror\trepositories[1]\thas no key branch (it takes url, source, name, path, role)'* ]]
   [[ "$output" == *$'acme/tech\terror\tskills[1]\tis a number: it takes a string or a map (Agent skills installed into the space\'s directory, for this space only (wsm skill install))'* ]]
   [[ "$output" == *$'acme/tech\terror\tskills[2].repo\tis required'* ]]

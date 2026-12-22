@@ -36,27 +36,37 @@ pkg_dep_error() {
     return 0
   fi
   [[ ${#GITSRC_NAMES[@]} -gt 0 ]] || gitsrc_collect
-  # A source's resource depends on its own source or a lower one; local and a project on anything
+  # A source's resource depends on its own organisation or a lower one; local and a project on
+  # anything. An organisation's sources are one namespace: its first source's index is its own.
   src=$(svc_src "$id")
+  local org known=false
   if ! is_project "$id" && [[ "$src" != "$PCM_LOCAL_SOURCE" ]]; then
-    min=$(gitsrc_index "$src")
+    min=9999
+    for i in "${!GITSRC_NAMES[@]}"; do
+      [[ "${GITSRC_ORGS[$i]}" == "$src" ]] || continue
+      min="$i"
+      break
+    done
     (( min != 9999 )) || min=0
   fi
   name="${spec##*/}"
   for i in "${!GITSRC_NAMES[@]}"; do
-    [[ "$spec" != */* || "${GITSRC_NAMES[$i]}" == "${spec%%/*}" ]] || continue
-    # a bare name reaches no explicit source but the service's own (sources.sh, resolve: explicit)
-    [[ "$spec" == */* || "${GITSRC_RESOLVE[$i]:-auto}" == auto || "${GITSRC_NAMES[$i]}" == "$src" ]] || continue
+    org="${GITSRC_ORGS[$i]}"
+    [[ "$spec" != */* || "$org" == "${spec%%/*}" ]] || continue
+    known=true
+    # a bare name reaches no explicit source but the service's own organisation's (sources.sh,
+    # resolve: explicit)
+    [[ "$spec" == */* || "${GITSRC_RESOLVE[$i]:-auto}" == auto || "$org" == "$src" ]] || continue
     gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
     dir="$REPLY/packages/$name"
     [[ -f "$dir/package.yml" ]] || continue
-    if (( i >= min )); then return 0; fi
-    above="${GITSRC_NAMES[$i]}/$name"
+    if (( i >= min )) || [[ "$org" == "$src" ]]; then return 0; fi
+    above="$org/$name"
   done
   if [[ -n "$above" ]]; then
-    echo "'$spec' is $above, above $src: a dependency is in the service's own source or a lower-priority one"
-  elif [[ "$spec" == */* ]] && (( $(gitsrc_index "${spec%%/*}") == 9999 )); then
-    echo "'$spec': no source '${spec%%/*}'"
+    echo "'$spec' is $above, above $src: a dependency is in the service's own organisation or a lower-priority one"
+  elif [[ "$spec" == */* ]] && ! $known; then
+    echo "'$spec': no organisation '${spec%%/*}' (anfs src list)"
   else
     echo "unknown package '$spec'"
   fi
@@ -150,7 +160,7 @@ ensure_packages() {
 }
 
 # `pcm remove`: let go of what service $1 asked ppm for. ppm removes each package nobody else
-# asks for, and says what it keeps (`keep   anfs/nats: still asked for by stack:stack/chorus`).
+# asks for, and says what it keeps (`keep   anfs/nats: still asked for by stack:anfs/chorus`).
 release_packages() {
   local claim
   local -a pkgs=()

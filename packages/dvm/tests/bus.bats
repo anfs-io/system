@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# The joins on a real bus (anfs-u8krt), on loopback in the test's temp directory: core/nats's
+# The joins on a real bus (anfs-u8krt), on loopback in the test's temp directory: anfs/nats's
 # bus.sh renders each host's server.conf from dvm's joins and the pinned nats-server runs it.
 #
 #   alpha    the hub of acme's joins of bravo (acme/ops) and of echo (acme/web)
@@ -44,7 +44,7 @@ teardown() {
   return 0
 }
 
-# A host with its nats.env (core/nats's) and nats.local.env (stdin), the nats CLI in its bin
+# A host with its nats.env (anfs/nats's) and nats.local.env (stdin), the nats CLI in its bin
 bus_host() {
   local name="$1"; shift
   host "$name" "$@"
@@ -54,7 +54,7 @@ bus_host() {
   ln -sfn "$NATS_CLI" "$HOME/.local/bin/nats"
 }
 
-# core/nats's render of this host's server.conf and link.env (as anfs bus reload nats does)
+# anfs/nats's render of this host's server.conf and link.env (as anfs bus reload nats does)
 render() {
   bash -c 'source "$1/bash.sh"; source "$1/paths.sh"; source "$1/service.sh"; source "$2"
     anfs_bus_paths; anfs_bus_nats_users; anfs_bus_nats_conf' _ "$LIB" "$BUS"
@@ -74,7 +74,7 @@ up() {
 
 http_port() { sed -nE 's/^ANFS_NATS_HTTP_PORT=//p' "$HOME/.config/nats/nats.local.env"; }
 
-# core/nats's move of this host's store to server.conf's account (with its server stopped)
+# anfs/nats's move of this host's store to server.conf's account (with its server stopped)
 store() {
   bash -c 'source "$1/bash.sh"; source "$1/paths.sh"; source "$1/service.sh"; source "$2"
     anfs_bus_paths; anfs_bus_nats_store' _ "$LIB" "$BUS"

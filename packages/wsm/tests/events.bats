@@ -23,7 +23,7 @@ SH
   printf 'test/listener: listener heard\n' > "$REGISTRATIONS"
 }
 
-@test "install emits once, with every space that became installed; the root space is its alias" {
+@test "install emits once, with every space that became installed; the root space is its organisation" {
   run wsm install acme acme/main/tech
   [ "$status" -eq 0 ]
   run cat "$CALLS"

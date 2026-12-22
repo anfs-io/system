@@ -20,7 +20,7 @@ x-pcm:
   allow_mounts:
     - ${HOME}/.local/state/nats/users/reader
     - ${HOME}/.local/state/anfs/events
-    - ${HOME}/.local/share/anfs/sources/core/docs
+    - ${HOME}/.local/share/anfs/sources/anfs/core/docs
 
 services:
   ui:
@@ -54,4 +54,4 @@ services:
       - .:/app:ro
       - ${HOME}/.local/state/nats/users/reader:/run/secrets/anfs-bus-reader:ro
       - ${HOME}/.local/state/anfs/events:/events:ro
-      - ${HOME}/.local/share/anfs/sources/core/docs:/core/docs:ro
+      - ${HOME}/.local/share/anfs/sources/anfs/core/docs:/core/docs:ro

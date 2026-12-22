@@ -111,10 +111,11 @@ network() {
   N="$1" V="$2" yq -i '.[strenv(N)] = (strenv(V) | from_yaml)' "$PMM_NETWORKS_FILE"
 }
 
-# An anfs source <alias> holding machines/ and images/, listed and linked like `anfs src update` does
+# An organisation <org>'s default source holding machines/ and images/, listed and linked like
+# `anfs src update` does (at sources/<org>/anfs)
 add_source() {
-  mkdir -p "$T/srcs/$1/machines" "$T/srcs/$1/images"
-  ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
+  mkdir -p "$T/srcs/$1/machines" "$T/srcs/$1/images" "$HOME/.local/share/anfs/sources/$1"
+  ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1/anfs"
   { [[ -s "$HOME/.config/anfs/sources.yml" ]] || echo sources: > "$HOME/.config/anfs/sources.yml"; printf '  %s: {url: "%s"}\n' "$1" "$T/srcs/$1" >> "$HOME/.config/anfs/sources.yml"; }
 }
 
@@ -143,9 +144,11 @@ deb_yml() {
   printf 'distro: debian\narch: [arm64, amd64]\niso: {arm64: t-arm64, amd64: t-amd64}\n%s\n' "${1:-}"
 }
 
-# This repo as the source `core`: the shipped images, and the catalog their ISOs are in
+# This repo as the default source of an organisation `core` (a fixture's name, not the tool's
+# own): the shipped images, and the catalog their ISOs are in
 core_source() {
-  ln -sfn "$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)" "$HOME/.local/share/anfs/sources/core"
+  mkdir -p "$HOME/.local/share/anfs/sources/core"
+  ln -sfn "$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)" "$HOME/.local/share/anfs/sources/core/anfs"
   { [[ -s "$HOME/.config/anfs/sources.yml" ]] || echo sources: > "$HOME/.config/anfs/sources.yml"; printf '  %s: {url: "%s"}\n' core "$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)" >> "$HOME/.config/anfs/sources.yml"; }
 }
 

@@ -95,7 +95,7 @@ services:
   [[ "$output" == *"no service 'nope'"* ]]
 }
 
-@test "mounts: anfs-sources mounts every source at <target>/<alias>, resolved, read-only" {
+@test "mounts: anfs-sources mounts every source at <target>/<org>/<dir> (the sources layout), resolved, read-only" {
   add_source b
   define "$T/src/a/containers" box 'x-pcm:
   mounts:
@@ -111,10 +111,10 @@ services:
   run cat "$(override_file a/box)"
   local a b
   a=$(cd -P "$T/src/a" && pwd); b=$(cd -P "$T/src/b" && pwd)
-  [[ "$output" == *"- \"$a:/src/a:ro\""* ]]
-  [[ "$output" == *"- \"$b:/src/b:ro\""* ]]
+  [[ "$output" == *"- \"$a:/src/a/anfs:ro\""* ]]
+  [[ "$output" == *"- \"$b:/src/b/anfs:ro\""* ]]
   # No service named: every compose service gets them
-  [ "$(grep -c "$a:/src/a:ro" "$(override_file a/box)")" -eq 2 ]
+  [ "$(grep -c "$a:/src/a/anfs:ro" "$(override_file a/box)")" -eq 2 ]
 }
 
 @test "mounts: readonly false and a single service" {
@@ -133,7 +133,7 @@ services:
   compose_flags a/box
   local a
   a=$(cd -P "$T/src/a" && pwd)
-  [ "$(grep -c "\"$a:/work/a\"" "$(override_file a/box)")" -eq 1 ]
+  [ "$(grep -c "\"$a:/work/a/anfs\"" "$(override_file a/box)")" -eq 1 ]
 }
 
 @test "snapshot: the active snapshot's image is pinned in the override" {

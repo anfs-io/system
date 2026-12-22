@@ -13,18 +13,20 @@ cli_topic validation "What pcm validate (and so pcm up) checks"
 
 topic_services() {
   cat <<'EOF'
-A <service> is `name` or `source/name`. A plain name resolves to the
-highest-priority source that defines it: local ($PCM_CONTAINERS_HOME), then
-the anfs sources in order. Only one service of a name runs at a time;
-`source/name` picks which resource. A name in x-pcm.depends_on resolves
+A <service> is `name` or `<org>/name`. A plain name resolves to the
+highest-priority origin that defines it: local ($PCM_CONTAINERS_HOME), then
+the organisations of the anfs sources in order (all of an organisation's
+sources are one namespace). Only one service of a name runs at a time;
+`<org>/name` picks which resource. A name in x-pcm.depends_on resolves
 in the service's own source or a lower-priority one (local's: anywhere).
 
 Sources:
   local  $PCM_CONTAINERS_HOME/<name>/compose.yml (a directory there without
          compose.yml is only settings, local.env, for a <name> defined
          elsewhere)
-  anfs   ~/.local/share/anfs/sources/<source>/containers/<name>/compose.yml
-         (every anfs source with a containers/ directory: anfs src list)
+  anfs   ~/.local/share/anfs/sources/<org>/<source>/containers/<name>/compose.yml
+         (every anfs source with a containers/ directory: anfs src list; an
+         organisation's default source is its <org>/anfs)
 
 Runtime: every service runs as compose project <name> (a resource's
 top-level name: is ignored) and its containers carry the labels io.pcm.id

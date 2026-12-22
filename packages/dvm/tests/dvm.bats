@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # dvm's records and the join's flow (anfs-u8krt): invite on the hub, join on the device, approve
 # and revoke on the hub, each a commit to the organisation's source that the other host pulls;
-# the bus's view (dvm __bus) core/nats renders from; lint. Two hosts on the made-up acme
+# the bus's view (dvm __bus) anfs/nats renders from; lint. Two hosts on the made-up acme
 # (fixtures/), a stub nats CLI for the keys, stub tailnet and bus commands that log.
 #   timeout 600 bats packages/dvm/tests/dvm.bats </dev/null
 
@@ -141,7 +141,7 @@ invite_and_join() {
   [ "$(git -C "$T/remotes/acme.git" log -1 --format=%s)" = "dvm: approve third's join to mini for acme/ops" ]
   grep -qx 'mini approve nthirdCNTRL' "$T/log/tailnet.log"
   grep -qx mini "$T/log/reload.log"
-  # what core/nats renders from: third, its key, acme/ops's id
+  # what anfs/nats renders from: third, its key, acme/ops's id
   run dvm __bus
   [ "$status" -eq 0 ]
   [ "$(jq_ '.host')" = mini ]

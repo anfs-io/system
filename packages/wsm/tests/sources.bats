@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
-# A repositories entry with source: <alias> (anfs-mtsyn): the repository is that anfs source, its
-# clone where anfs keeps the sources ($ANFS_SOURCES_HOME/<alias>), and the space gets a link at the
-# entry's path to it. A source no list has is added and cloned from the entry's url first; a
+# A repositories entry with source: <id> (anfs-mtsyn; <org>, or <org>/<name>): the repository is
+# that anfs source, its clone where anfs keeps the sources (sources/<org>/anfs, sources/<org>/<name>),
+# and the space gets a link at the entry's path to it (by default the id's last segment). A source no list has is added and cloned from the entry's url first; a
 # re-install changes nothing; remove takes the link, never the clone; anything else at the path is
 # refused and never moved. links: went with it (an error naming what to do instead).
 # Run: bats packages/wsm/tests/sources.bats
@@ -14,30 +14,34 @@ setup() {
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   SRCS="$HOME/.local/share/anfs/sources"
   H="$HOME/spaces/acme/tech"
-  # acme (the spaces) and lib (a source with a git checkout), local directories in a YAML list
-  mkdir -p "$T/srcs/acme/spaces" "$T/srcs/lib" "$HOME/.config/anfs" "$SRCS"
+  # the organisation acme (its default source: the spaces) and its delegated source acme/lib (a
+  # git checkout), local directories in the machine's list
+  mkdir -p "$T/srcs/acme/spaces" "$T/srcs/lib" "$HOME/.config/anfs" "$SRCS/acme"
   git -C "$T/srcs/lib" init -q -b main
   echo lib > "$T/srcs/lib/README"
   git -C "$T/srcs/lib" add -A && git -C "$T/srcs/lib" commit -q -m lib
-  printf 'sources:\n  acme: {url: %s}\n  lib: {url: %s}\n' "$T/srcs/acme" "$T/srcs/lib" > "$HOME/.config/anfs/sources.yml"
-  ln -s "$T/srcs/acme" "$SRCS/acme"
-  ln -s "$T/srcs/lib" "$SRCS/lib"
+  printf 'sources:\n  acme: {url: %s}\n  acme/lib: {url: %s}\n' "$T/srcs/acme" "$T/srcs/lib" > "$HOME/.config/anfs/sources.yml"
+  ln -s "$T/srcs/acme" "$SRCS/acme/anfs"
+  ln -s "$T/srcs/lib" "$SRCS/acme/lib"
+  LIB="$SRCS/acme/lib"
 }
 
 # <link> is an absolute link to <dir> (as written: the sources' path, not where it resolves)
 points() { [[ -L "$1" && "$(readlink "$1")" == "$2" ]]; }
 
-@test "a source: entry is linked at its path (the alias by default), absolute, to the source; re-install changes nothing" {
+@test "a source: entry is linked at its path (the id's last segment by default), absolute, to the source; re-install changes nothing" {
   space_def acme tech <<'EOF2'
 repositories:
-  - {source: lib}
-  - {source: lib, path: deps/lib2}
+  - {source: acme/lib}
+  - {source: acme/lib, path: deps/lib2}
+  - {source: acme, path: top}
 EOF2
   run wsm install acme/tech
   [ "$status" -eq 0 ]
   [[ "$output" == *"linked lib -> "* ]]
-  points "$H/lib" "$SRCS/lib"
-  points "$H/deps/lib2" "$SRCS/lib"
+  points "$H/lib" "$LIB"
+  points "$H/deps/lib2" "$LIB"
+  points "$H/top" "$SRCS/acme/anfs"
   [ "$(cat "$H/lib/README")" = lib ]
   # the clone stays where it is: nothing was cloned into the space
   [ ! -e "$T/srcs/lib/spaces" ]
@@ -49,11 +53,11 @@ EOF2
   # repo ls: its source and its directory, its state the source's, the dir through the link
   run wsm repo ls acme/tech --json
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -r '.[0] | [.repository, .source, .source_dir, .dir, .name, .status] | join(" ")' <<< "$output")" = "acme/tech/lib lib $SRCS/lib $H/lib lib no upstream" ]
+  [ "$(yq -p json -r '.[0] | [.repository, .source, .source_dir, .dir, .name, .status] | join(" ")' <<< "$output")" = "acme/tech/lib acme/lib $LIB $H/lib lib no upstream" ]
   [ "$(yq -p json -r '.[0].url' <<< "$output")" = "$T/srcs/lib" ]
   # show: the links
   run wsm show acme/tech --json
-  [ "$(yq -p json -r '.links | map(.dest + "=" + .status) | join(" ")' <<< "$output")" = "lib=ok deps/lib2=ok" ]
+  [ "$(yq -p json -r '.links | map(.dest + "=" + .status) | join(" ")' <<< "$output")" = "lib=ok deps/lib2=ok top=ok" ]
 }
 
 @test "a source no list has is added and cloned from the entry's url, then linked; -n says so and does nothing" {
@@ -61,20 +65,20 @@ EOF2
   bare=$(mkbare fresh)
   space_def acme tech <<EOF2
 repositories:
-  - {source: fresh, url: "file://$bare", path: fr}
+  - {source: acme/fresh, url: "file://$bare", path: fr}
 EOF2
   run wsm install -n acme/tech
   [ "$status" -eq 0 ]
-  [[ "$output" == *"would add and clone source fresh <- file://$bare"* ]]
+  [[ "$output" == *"would add and clone source acme/fresh <- file://$bare"* ]]
   [[ "$output" == *"would link fr -> "* ]]
-  [ ! -e "$SRCS/fresh" ]
+  [ ! -e "$SRCS/acme/fresh" ]
   run wsm install acme/tech
   [ "$status" -eq 0 ]
-  [[ "$output" == *"cloned source fresh"* ]]
-  [ -d "$SRCS/fresh/.git" ] && [ ! -L "$SRCS/fresh" ]
-  points "$H/fr" "$SRCS/fresh"
+  [[ "$output" == *"cloned source acme/fresh"* ]]
+  [ -d "$SRCS/acme/fresh/.git" ] && [ ! -L "$SRCS/acme/fresh" ]
+  points "$H/fr" "$SRCS/acme/fresh"
   [ "$(cat "$H/fr/README")" = fresh ]
-  [ "$(yq -r '.sources.fresh.url' "$HOME/.config/anfs/sources.yml")" = "file://$bare" ]
+  [ "$(yq -r '.sources["acme/fresh"].url' "$HOME/.config/anfs/sources.yml")" = "file://$bare" ]
 }
 
 @test "a source listed but not cloned is cloned; one unknown with no url is invalid, the rest installed" {
@@ -85,11 +89,13 @@ EOF2
 repositories:
   - {source: later}
   - {source: nowhere}
+  - {source: acme/anfs}
 EOF2
   run wsm install acme/tech
   [ "$status" -eq 1 ]
   [[ "$output" == *"cloned source later"* ]]
-  points "$H/later" "$SRCS/later"
+  points "$H/later" "$SRCS/later/anfs"
+  [[ "$output" == *"invalid repository acme/tech/anfs (source: acme/anfs): source: 'acme/anfs' is not a source's id"* ]]
   [[ "$output" == *"invalid repository acme/tech/nowhere (source: nowhere): no source 'nowhere' here (anfs src ls) and no url"* ]]
   [ ! -e "$H/nowhere" ]
   run wsm validate acme/tech
@@ -99,7 +105,7 @@ EOF2
 
 @test "remove takes the link only, never the clone; a link the user repointed stays" {
   space_def acme tech <<'EOF2'
-repositories: [{source: lib}, {source: lib, path: other}]
+repositories: [{source: acme/lib}, {source: acme/lib, path: other}]
 EOF2
   wsm install acme/tech >/dev/null
   rm "$H/other"; ln -s "$T" "$H/other"
@@ -108,19 +114,19 @@ EOF2
   [ ! -e "$H/lib" ] && [ ! -L "$H/lib" ]
   [ -L "$H/other" ]
   [ -d "$T/srcs/lib/.git" ] && [ "$(cat "$T/srcs/lib/README")" = lib ]
-  [ -L "$SRCS/lib" ]
+  [ -L "$LIB" ]
 }
 
 @test "anything else at the path is refused, said, never moved, even with -f" {
   space_def acme tech <<'EOF2'
-repositories: [{source: lib}, {source: lib, path: elsewhere}]
+repositories: [{source: acme/lib}, {source: acme/lib, path: elsewhere}]
 EOF2
   mkdir -p "$H/lib"
   echo mine > "$H/lib/mine"
   ln -s "$T" "$H/elsewhere"
   run wsm install -f acme/tech
   [ "$status" -eq 1 ]
-  [[ "$output" == *"acme/tech/lib: "*"is not a link to the source: source lib is "*"move what is there away"* ]]
+  [[ "$output" == *"acme/tech/lib: "*"is not a link to the source: source acme/lib is "*"move what is there away"* ]]
   [[ "$output" == *"acme/tech/elsewhere: "*"is a link elsewhere"* ]]
   [ "$(cat "$H/lib/mine")" = mine ] && [ ! -L "$H/lib" ]
   [ "$(readlink "$H/elsewhere")" = "$T" ]
@@ -131,24 +137,24 @@ EOF2
   space_def acme tech <<'EOF2'
 repositories:
   - {url: x, path: lib}
-  - {source: lib}
-  - {source: lib, path: ../out}
+  - {source: acme/lib}
+  - {source: acme/lib, path: ../out}
 EOF2
   run wsm validate acme/tech
   [ "$status" -eq 1 ]
-  [[ "$output" == *"acme/tech/lib (source: lib): two repositories in lib"* ]]
-  [[ "$output" == *"acme/tech/../out (source: lib): a path inside the space is needed"* ]]
+  [[ "$output" == *"acme/tech/lib (source: acme/lib): two repositories in lib"* ]]
+  [[ "$output" == *"acme/tech/../out (source: acme/lib): a path inside the space is needed"* ]]
 }
 
 @test "repo install links one source: entry by its id; repo push and ssh pass a source over" {
   space_def acme tech <<'EOF2'
-repositories: [{source: lib}]
+repositories: [{source: acme/lib}]
 EOF2
   wsm install acme/tech >/dev/null
   rm "$H/lib"
   run wsm repo install acme/tech/lib
   [ "$status" -eq 0 ]
-  points "$H/lib" "$SRCS/lib"
+  points "$H/lib" "$LIB"
   run wsm repo push acme/tech
   [ "$status" -eq 1 ]
   [[ "$output" == *"no repositories in space 'acme/tech'"* ]]
@@ -160,7 +166,7 @@ EOF2
   space_def acme tech <<'EOF2'
 links:
   - {src: ~/.local/share/anfs/sources}
-  - {src: ~/.local/share/anfs/sources/lib, dest: deps/lib}
+  - {src: ~/.local/share/anfs/sources/acme/lib, dest: deps/lib}
 EOF2
   run wsm install acme/tech
   [ "$status" -ne 0 ]
@@ -173,8 +179,8 @@ EOF2
   [ "$status" -eq 0 ]
   local f="$T/srcs/acme/spaces/tech/space.yml"
   [ "$(yq -r 'has("links")' "$f")" = false ]
-  [ "$(yq -r '.repositories[0].source + " " + .repositories[0].path' "$f")" = "lib deps/lib" ]
+  [ "$(yq -r '.repositories[0].source + " " + .repositories[0].path' "$f")" = "acme/lib deps/lib" ]
   run wsm install acme/tech
   [ "$status" -eq 0 ]
-  points "$H/deps/lib" "$SRCS/lib"
+  points "$H/deps/lib" "$LIB"
 }

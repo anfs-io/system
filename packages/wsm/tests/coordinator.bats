@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # wsm and the coordinator (agents/06b, 06b2): each space's coordinator: is recorded by wsm install
 # beside the role's lease (coordinator.policy, read by the harness's adapter: Claude Code's is
-# stack/claude's), the default a coordinator; wsm ls notes an outdated one; remove deletes it. wsm
+# anfs/claude's), the default a coordinator; wsm ls notes an outdated one; remove deletes it. wsm
 # writes no Claude Code settings, the person's ~/.claude/settings.json or a space's. sh/20-tools/wsm.sh
 # exports WSM_SPACES_HOME (what the adapter compares with), in bash and zsh. wsm listen takes the
 # wake set and window from coordinator:. Each space's anfs: (enabled|none) is recorded beside it

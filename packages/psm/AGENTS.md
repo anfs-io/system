@@ -49,7 +49,7 @@ labels callers pass with `--by` (lib/anfs/record.sh; psm never reads anything in
 manual's name before 2026-12-14, is read and written back as `manual`; a bare `stack`, psm 0.2's,
 is dropped by anfs's one-time migration, `psm remove --by stack`). `remove` drops one claim
 (`--by <claim>`, else `manual`) and takes
-the skill away only once nobody asks (`keep   <addr>: still asked for by stack:core/system`); it
+the skill away only once nobody asks (`keep   <addr>: still asked for by stack:anfs/system`); it
 finds an entry by its address, any address in `asked`, or its name.
 Writes are whole and atomic, under a run lock (`$PSM_STATE_HOME/run.lock`: install, remove, sync,
 update, prune, implode, agents remove; 75 when another run holds it). npx's lock file knows

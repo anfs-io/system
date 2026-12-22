@@ -126,8 +126,12 @@ _psm_agents_record() {
   printf '%s\n' "$1" | sed '/^$/d' > "$f.tmp.$$" && mv -f "$f.tmp.$$" "$f"
 }
 
+# The package.yml of package <org>/<name>: in whichever of the organisation's sources holds it
+# (lib/anfs/skill.sh); empty for none
 _psm_package_meta() {
-  echo "$ANFS_SOURCES_HOME/${1%%/*}/packages/${1#*/}/package.yml"
+  _psm_skill_lib
+  _anfs_skill_package_meta "$1"
+  echo "$REPLY"
 }
 
 # Agent ids a package declares under meta.agent, one per line (lib/anfs/skill.sh)

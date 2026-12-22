@@ -107,7 +107,7 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   run wsm move a b
   [ "$status" -eq 64 ] && [[ "$output" == *"a is a source's root space"* ]]
   run wsm move tech/web b
-  [ "$status" -eq 64 ] && [[ "$output" == *"'tech/web' names no source"* ]]
+  [ "$status" -eq 64 ] && [[ "$output" == *"'tech/web' names no organisation"* ]]
 
   wsm install -y a/tech/web/ >/dev/null
   mkdir -p "$ROOT/b/tech/web"
@@ -146,4 +146,61 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   [[ "$output" == *"events   wsm remove a/tech/web a/tech/web/api; install b/tech/web b/tech/web/api"* ]]
   [ "$(heads)" = "$before" ]
   [ "$(spaces_tree)" = "$tree" ]
+}
+
+@test "into a delegated source and out again: the id follows its mount (a/mk/...), the directory too" {
+  # a's delegated source a/mk, its checkout beside a's files (not a's: excluded from a's git)
+  echo /mk/ >> "$BATS_TEST_TMPDIR/srcs/a/.git/info/exclude"
+  mksource a/mk >/dev/null
+  commit_all a/mk
+  wsm install -y a/tech/web/ >/dev/null
+  echo mine > "$ROOT/a/tech/web/mine.txt"
+  run wsm move a/tech/web a/mk
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"moved spaces/tech/web: a -> a/mk"* ]]
+  [ -f "$BATS_TEST_TMPDIR/srcs/a/mk/spaces/tech/web/space.yml" ]
+  [ ! -e "$BATS_TEST_TMPDIR/srcs/a/spaces/tech/web" ]
+  [ ! -e "$ROOT/a/tech" ]
+  [ "$(cat "$ROOT/a/mk/tech/web/mine.txt")" = mine ]
+  [ "$(ls_field a/mk/tech/web status)" = ok ]
+  [ "$(ls_field a/mk/tech/web/api status)" = ok ]
+  # out of it, to another organisation: the delegated source's name leaves the id
+  run wsm move a/mk/tech/web b
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"moved spaces/tech/web: a/mk -> b"* ]]
+  [ ! -e "$ROOT/a/mk/tech" ]
+  [ "$(cat "$ROOT/b/tech/web/mine.txt")" = mine ]
+  [ "$(ls_field b/tech/web status)" = ok ]
+  [ -z "$(wsm ls --json | yq -p json -r '.[] | select(.space | test("^a/(mk/)?tech")) | .space')" ]
+}
+
+@test "a depth-changing move: the space's source-skill links resolve again after it (a -> a/mk -> b)" {
+  echo /mk/ >> "$BATS_TEST_TMPDIR/srcs/a/.git/info/exclude"
+  mksource a/mk >/dev/null
+  commit_all a/mk
+  # an agent ppm installed (ai/tool, meta.agent: tool) and a source's skill lib/hello; npx a stub
+  mksource ai >/dev/null
+  mkdir -p "$T/srcs/ai/packages/tool" "$XDG_STATE_HOME/ppm/installed/ai" "$T/bin"
+  printf 'meta:\n  agent: tool\n' > "$T/srcs/ai/packages/tool/package.yml"
+  echo 'version: 0.1.0' > "$XDG_STATE_HOME/ppm/installed/ai/tool.yml"
+  printf '#!/usr/bin/env bash\nshift 2\n[[ "$1" == list ]] && echo "[]"\nexit 0\n' > "$T/bin/npx"
+  chmod +x "$T/bin/npx"
+  export PATH="$T/bin:$PATH"
+  mksource lib >/dev/null
+  mkdir -p "$T/srcs/lib/skills/hello"
+  printf -- '---\nname: hello\ndescription: t\n---\n' > "$T/srcs/lib/skills/hello/SKILL.md"
+  yq -i '.skills = ["lib/hello"]' "$T/srcs/a/spaces/tech/web/space.yml"
+  commit_all a skills
+  local want
+  want=$(cd -P "$T/srcs/lib/skills/hello" && pwd)
+  wsm install -y a/tech/web/ >/dev/null
+  [ "$(cd -P "$ROOT/a/tech/web/.agents/skills/hello" && pwd)" = "$want" ]
+  run wsm move a/tech/web a/mk
+  [ "$status" -eq 0 ]
+  [ "$(cd -P "$ROOT/a/mk/tech/web/.agents/skills/hello" && pwd)" = "$want" ]
+  [ "$(wsm skill ls a/mk/tech/web --json | yq -p json -r '.[] | select(.skill == "a/mk/tech/web/hello") | .status')" = ok ]
+  run wsm move a/mk/tech/web b
+  [ "$status" -eq 0 ]
+  [ "$(cd -P "$ROOT/b/tech/web/.agents/skills/hello" && pwd)" = "$want" ]
+  [ "$(wsm skill ls b/tech/web --json | yq -p json -r '.[] | select(.skill == "b/tech/web/hello") | .status')" = ok ]
 }

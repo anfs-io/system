@@ -136,7 +136,7 @@ _bus_svcs() {
 _bus_spec() { case "$1" in nats) REPLY=ANFS_BUS_SVC_NATS ;; anfsd) REPLY=ANFS_BUS_SVC_ANFSD ;; esac; }
 
 _bus_need() {
-  local pkg="core/$1"
+  local pkg="anfs/$1"
   _bus_spec "$1"
   anfs_service_file "$REPLY"
   [[ -f "$REPLY" ]] || anfs_fail 69 "$1 is not installed ($(anfs_display "$REPLY") is missing): ppm install $pkg"
@@ -488,14 +488,15 @@ _bus_status_inbox() {
   _bus_row inbox ok "$n waiting ($a approvals, $d unhandled), oldest ${oldest:-0s}${pol:+; a policy change waits: $pol} (anfs inbox)"
 }
 
-# post-merge: per source, what anfsd last wrote in post-merge/<source>/status.json (running,
-# queued, last: result, commit, ended, summary or detail, report, noted). running and failed are
-# soft: a failure's report carries it (dispatch, the inbox)
+# post-merge: per source, what anfsd last wrote in post-merge/<source id>/status.json (an
+# organisation's default source post-merge/<org>/, a delegated one post-merge/<org>/<name>/:
+# running, queued, last: result, commit, ended, summary or detail, report, noted). running and
+# failed are soft: a failure's report carries it (dispatch, the inbox)
 _bus_status_postmerge() {
   local f src run started queued res commit ended what detail report noted d
-  for f in "$ANFSD_STATE_HOME"/post-merge/*/status.json; do
+  for f in "$ANFSD_STATE_HOME"/post-merge/*/status.json "$ANFSD_STATE_HOME"/post-merge/*/*/status.json; do
     [[ -f "$f" ]] || continue
-    src="${f%/status.json}" src="${src##*/}"
+    src="${f%/status.json}" src="${src#"$ANFSD_STATE_HOME"/post-merge/}"
     # never an empty field: read would join two tabs into one
     if ! IFS=$'\t' read -r run started queued res commit ended what detail report noted < <(yq -p json -oy -r '[.running.commit,
         .running.started, .queued, .last.result, .last.commit, .last.ended, .last.summary, .last.detail, .last.report,

@@ -149,14 +149,14 @@ class BusTest < UiTest
     assert_equal [1, 2, 1, 2], @sleeps
   end
 
-  test "is broken, looked for again every 60 s, when there is no password file (core/nats half-installed)" do
+  test "is broken, looked for again every 60 s, when there is no password file (anfs/nats half-installed)" do
     File.delete(password_file)
 
     run_bus(->(*) { raise "never" }, stop: 2)
 
     assert_equal :broken, status.current.state
-    assert_equal "no reader password at #{password_file}: core/nats is broken or half-installed: reinstall it " \
-                 "(ppm install -r core/nats), then pcm down ui && pcm up ui", status.current.detail
+    assert_equal "no reader password at #{password_file}: anfs/nats is broken or half-installed: reinstall it " \
+                 "(ppm install -r anfs/nats), then pcm down ui && pcm up ui", status.current.detail
     refute_has status.current.detail, "chorus"
     assert_equal [60, 60], @sleeps
     assert_equal ["anfs-ui: bus broken: #{status.current.detail}"], @lines
@@ -170,7 +170,7 @@ class BusTest < UiTest
 
     assert_equal :broken, status.current.state
     assert status.current.detail.start_with?("cannot read the reader password at #{password_file} (EISDIR): " \
-                                             "core/nats is broken or half-installed: reinstall it")
+                                             "anfs/nats is broken or half-installed: reinstall it")
   end
 
   test "says an unreachable bus is down: is it running, and anfs bus status, never an install" do
@@ -200,7 +200,7 @@ end
 class BusConfigTest < UiTest
   include BusFixture
 
-  test "is core/nats's own on the host: its port file and users/reader" do
+  test "is anfs/nats's own on the host: its port file and users/reader" do
     FileUtils.mkdir_p(File.join(@dir, "nats/users"))
     File.write(File.join(@dir, "nats/port"), "47999\n")
 
@@ -220,7 +220,7 @@ class BusConfigTest < UiTest
 end
 
 # The real thing: nats-server (the dev image's) on a random port in a temp dir, the reader with the
-# permissions core/nats gives it (its lib/anfs.d/nats/bus.sh), the stream as anfsd makes it.
+# permissions anfs/nats gives it (its lib/anfs.d/nats/bus.sh), the stream as anfsd makes it.
 module NatsServer
   include BusFixture
 
@@ -297,7 +297,7 @@ end
 class BusAgainstNatsServerTest < UiTest
   include NatsServer
 
-  test "matches the reader's permissions in core/nats" do
+  test "matches the reader's permissions in anfs/nats" do
     skip "no core checkout here (CORE)" unless CORE
 
     bus_sh = File.read(File.join(CORE, "packages/nats/home/.local/lib/anfs.d/nats/bus.sh"))

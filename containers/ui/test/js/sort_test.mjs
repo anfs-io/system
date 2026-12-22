@@ -38,7 +38,7 @@ test("a column's type from its values when not named", () => {
   assert.equal(detect(["3", "12", "–"]), "number")
   assert.equal(detect(["0.1.0", "0.10.2"]), "version")
   assert.equal(detect(["2026-10-23T19:22:07.804Z", ""]), "time")
-  assert.equal(detect(["core/ui", "0.1.0"]), "text")
+  assert.equal(detect(["anfs/ui", "0.1.0"]), "text")
   assert.deepEqual(sorted(["2", "10", "1"]), ["1", "2", "10"])
 })
 

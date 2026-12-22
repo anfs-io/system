@@ -7,7 +7,7 @@
 # temp directory that every host clones as its source: git is the channel between the hosts, as
 # it is for real. ANFS_HOST is the host's name on the bus. The nats CLI is a stub that makes
 # made-up key pairs (nats_stub), unless a test asks for the real one (real_nats: the pinned
-# binaries of core/nats, found under the real HOME before the test moves it; skipped when
+# binaries of anfs/nats, found under the real HOME before the test moves it; skipped when
 # absent). The tailnet adapter is a stub that logs (DVM_TAILNET); the bus's apply a command that
 # logs (DVM_BUS_RELOAD). PATH: the host's tools, bash's, git's, yq's and the system's.
 
@@ -80,7 +80,8 @@ host() {
     ssh-keygen -q -t ed25519 -N '' -C "$name" -f "$HOME/ssh_host_ed25519_key" </dev/null
     for org in "${@:-acme}"; do
       git clone -q "$T/remotes/$org.git" "$HOME/srcs/$org"
-      ln -sfn "$HOME/srcs/$org" "$HOME/.local/share/anfs/sources/$org"
+      mkdir -p "$HOME/.local/share/anfs/sources/$org"
+      ln -sfn "$HOME/srcs/$org" "$HOME/.local/share/anfs/sources/$org/anfs"
       { [[ -s "$HOME/.config/anfs/sources.yml" ]] || echo sources: > "$HOME/.config/anfs/sources.yml"; printf '  %s: {url: "%s"}\n' "$org" "$HOME/srcs/$org" >> "$HOME/.config/anfs/sources.yml"; }
     done
   fi

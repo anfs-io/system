@@ -44,9 +44,10 @@
 # OPTIONS (the rest go to anfs setup):
 #   --tap <path>    tap anfs-io/tap from a local checkout (or set ANFS_INSTALL_TAP)
 #   --repo <url>    your customization repo (anfs setup --repo; or set ANFS_INSTALL_REPO)
-#   --as <alias>    --repo's alias (anfs setup --as; or set ANFS_INSTALL_AS)
-#   --sources DIR   local checkouts for the sources, one directory per alias (anfs setup
-#                   --sources; or set ANFS_INSTALL_SOURCES)
+#   --as <label>    --repo's organisation label (anfs setup --as; or set ANFS_INSTALL_AS)
+#   --sources DIR   local checkouts for the sources, laid out as ~/.local/share/anfs/sources is:
+#                   DIR/<org>/anfs, DIR/<org>/<name> (anfs setup --sources; or set
+#                   ANFS_INSTALL_SOURCES)
 #   --skip-deps     skip prerequisites and Homebrew's setup (you manage them)
 #   <package...>    packages to install too (or set ANFS_INSTALL_PACKAGES; none by default)
 #

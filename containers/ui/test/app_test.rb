@@ -52,8 +52,18 @@ class AppHomeAndPlacesTest < AppPagesTest
     get "/system"
 
     assert last_response.ok?
-    assert_has last_response.body, 'id="system"', "1 running", "1 not created", "/containers?q=source:stack"
+    assert_has last_response.body, 'id="system"', "1 running", "1 not created", "/containers?q=source:anfs"
     assert_has last_response.body, "local", "not a source"
+  end
+
+  test "has a row per organisation on System, a badge per source of it, titled with its id" do
+    store.put("sources", rows_result("sources", [{ "source" => "anfs", "org" => "anfs", "status" => "clean" },
+                                                 { "source" => "anfs/core", "org" => "anfs", "status" => "dirty" }]))
+    get "/system"
+
+    row = last_response.body[%r{<th scope="row" data-sort-value="anfs">.*?</th>}m]
+    assert_has row, 'title="anfs">clean<', 'title="anfs/core">dirty<'
+    refute_has last_response.body, 'data-sort-value="anfs/core"'
   end
 
   test "has five places: a top bar on a desktop, a tab bar on a phone, System a menu of every kind" do
@@ -199,20 +209,20 @@ class AppKindPagesTest < AppPagesTest
     get "/containers", all: "1"
 
     assert_has last_response.body, 'id="panel-containers"', "postgres", "pcm list --json"
-    assert_has last_response.body, 'data-tokens="source:stack status:not-created"'
+    assert_has last_response.body, 'data-tokens="source:anfs status:not-created"'
   end
 
   test "puts the rows that need attention first, and leaves the absent ones out until Show all (?all=1)" do
     get "/containers"
 
     body = last_response.body
-    assert_has body, "stack/postgres", 'data-total="2" data-shown="1" data-absent="1" data-matched="2"'
-    refute_has body, "stack/redis"
+    assert_has body, "anfs/postgres", 'data-total="2" data-shown="1" data-absent="1" data-matched="2"'
+    refute_has body, "anfs/redis"
     assert_has body, 'data-filter-target="all"', 'aria-label="About this list"', 'id="about-containers"'
 
     get "/containers", all: "1"
     body = last_response.body
-    assert_operator body.index("stack/postgres"), :<, body.index("stack/redis") # running before not created
+    assert_operator body.index("anfs/postgres"), :<, body.index("anfs/redis") # running before not created
     assert_match(/<tr data-filter-target="row" data-tokens="[^"]*status:not-created" data-absent="true">/, body)
     refute_match(/status:running" data-absent/, body)
     assert_has body, 'data-shown="2"', 'data-all="1"'
@@ -220,12 +230,12 @@ class AppKindPagesTest < AppPagesTest
 
   test "filters on the server with the words the filter typed (?q=), each in a row's text or tokens" do
     get "/packages", q: "status:outdated"
-    assert_has last_response.body, "core/ppm", 'data-shown="1"', 'data-query="status:outdated"'
-    refute_has last_response.body, "stack/ruby"
+    assert_has last_response.body, "acme/ppm", 'data-shown="1"', 'data-query="status:outdated"'
+    refute_has last_response.body, "anfs/ruby"
 
     get "/packages", q: "RUBY category:pde"
-    assert_has last_response.body, "stack/ruby"
-    refute_has last_response.body, "core/ppm"
+    assert_has last_response.body, "anfs/ruby"
+    refute_has last_response.body, "acme/ppm"
   end
 
   test "shortens the home directory and keeps the filter from the address" do
@@ -263,7 +273,7 @@ class AppResourceHubTest < AppPagesTest
     super
     store.put("sources",
               rows_result("sources",
-                          [{ "source" => "core", "url" => "git@github.com:acme/system", "branch" => "main" }]))
+                          [{ "source" => "anfs/core", "url" => "git@github.com:acme/system", "branch" => "main" }]))
   end
 
   test "is the index: the table of contents, its links the hub's pages, every document by section, no stream" do
@@ -361,7 +371,7 @@ class AppEventsPageTest < AppPagesTest
   test "lists the latest events, newest first: time, type, description; space and by when asked for" do
     events.add({ "type" => "io.anfs.container.died", "subject" => "valkey_valkey_1", "source" => "/anfs/host",
                  "time" => "2026-10-23T19:22:07.804Z", "actor" => "podman" })
-    events.add({ "type" => "io.anfs.report.filed", "subject" => "r-20261023-1", "spacepath" => "anfs-dev",
+    events.add({ "type" => "io.anfs.report.filed", "subject" => "r-20261023-1", "spacepath" => "anfs",
                  "source" => "/anfs/spaces/tkj76y3nfx", "time" => "2026-10-23T19:23:00Z",
                  "actor" => "claude:2e9431a0", "actorrole" => "maintainer" })
     events.add({ "type" => "io.cnfs.partitia.report.filed", "subject" => "4182",
@@ -371,7 +381,7 @@ class AppEventsPageTest < AppPagesTest
     get "/events?col=space&col=actor"
 
     body = last_response.body
-    assert_has body, 'id="events"', "report.filed", "r-20261023-1", "anfs-dev", "claude:2e9431a0 as maintainer",
+    assert_has body, 'id="events"', "report.filed", "r-20261023-1", "anfs", "claude:2e9431a0 as maintainer",
                "container.died", "valkey_valkey_1", "host", "podman", 'src="/stream?show=events',
                "cnfs.partitia.report.filed", "m2vq7cfr4k"
     refute_has body, "io.cnfs", ">partitia<"
@@ -403,13 +413,13 @@ class AppEventsPageTest < AppPagesTest
                "No events yet"
   end
 
-  test "says the bus is broken, how to put core/nats right, and never to install chorus" do
-    bus.broken("no reader password at /run/secrets/anfs-bus-reader: core/nats is broken or half-installed: " \
-               "reinstall it (ppm install -r core/nats), then pcm down ui && pcm up ui", 60)
+  test "says the bus is broken, how to put anfs/nats right, and never to install chorus" do
+    bus.broken("no reader password at /run/secrets/anfs-bus-reader: anfs/nats is broken or half-installed: " \
+               "reinstall it (ppm install -r anfs/nats), then pcm down ui && pcm up ui", 60)
 
     get "/events"
 
-    assert_has last_response.body, "Bus broken", "ppm install -r core/nats", "every 5 minutes"
+    assert_has last_response.body, "Bus broken", "ppm install -r anfs/nats", "every 5 minutes"
     refute_has last_response.body, "Bus off", "anfs install chorus"
   end
 
@@ -464,21 +474,21 @@ class AppLongListsTest < AppPagesTest
   def store
     @store ||= begin
       packages = (1..120).map do |n|
-        { "package" => "#{n <= 70 ? "stack" : "core"}/p#{format("%03d", n)}", "status" => "installed",
+        { "package" => "#{n <= 70 ? "anfs" : "acme"}/p#{format("%03d", n)}", "status" => "installed",
           "version" => "0.1.0", "description" => nil, "categories" => n.even? ? %w[even] : [] }
       end
       store_with(ROWS.merge("packages" => packages))
     end
   end
 
-  def names = last_response.body.scan(%r{(?:stack|core)/<wbr>(p\d{3})}).flatten
+  def names = last_response.body.scan(%r{(?:anfs|acme)/<wbr>(p\d{3})}).flatten
 
   test "shows 50 rows, groups within the page saying their whole size, and the pages under them" do
     get "/packages"
 
     assert_equal (1..50).map { format("p%03d", it) }, names
-    assert_has last_response.body, "<strong>stack</strong>", '<span class="muted">70 packages</span>'
-    refute_has last_response.body, "<strong>core</strong>"
+    assert_has last_response.body, "<strong>anfs</strong>", '<span class="muted">70 packages</span>'
+    refute_has last_response.body, "<strong>acme</strong>"
     assert_has last_response.body, "1–50 of 120 packages"
     assert_match %r{href="/packages\?page=2"[^>]*rel="next"}, last_response.body
   end
@@ -486,7 +496,7 @@ class AppLongListsTest < AppPagesTest
   test "shows page 2's rows, a group carried over, and keeps the filter and per in its links" do
     get "/packages", page: "2"
     assert_equal (51..100).map { format("p%03d", it) }, names
-    assert_has last_response.body, "<strong>stack</strong>", "<strong>core</strong>",
+    assert_has last_response.body, "<strong>anfs</strong>", "<strong>acme</strong>",
                '<span class="muted">50 packages</span>'
 
     get "/packages", q: "category:even", per: "20", page: "2"
@@ -518,7 +528,7 @@ class AppLongListsTest < AppPagesTest
   test "answers an action with the page it was posted from" do
     get "/packages"
     token = last_response.body[/<meta name="csrf-token" content="([^"]+)"/, 1]
-    delete "/packages/core/p120", { back: "page=3" }, "HTTP_ORIGIN" => "http://localhost", "HTTP_X_CSRF_TOKEN" => token
+    delete "/packages/acme/p120", { back: "page=3" }, "HTTP_ORIGIN" => "http://localhost", "HTTP_X_CSRF_TOKEN" => token
 
     assert_has last_response.body, "101–120 of 120 packages"
   end
@@ -549,11 +559,11 @@ class AppActionsTest < AppPagesTest
 
   test "offers each row the one thing that can be done to it" do
     get "/packages", all: "1"
-    assert_has last_response.body, '<form method="delete" action="/packages/stack/ruby"',
-               '<form method="post" action="/packages/stack/node/install"', 'data-turbo-confirm="Remove stack/ruby?"'
+    assert_has last_response.body, '<form method="delete" action="/packages/anfs/ruby"',
+               '<form method="post" action="/packages/anfs/node/install"', 'data-turbo-confirm="Remove anfs/ruby?"'
 
     get "/containers", all: "1"
-    assert_has last_response.body, 'action="/containers/stack/postgres/down"', 'action="/containers/stack/redis/up"'
+    assert_has last_response.body, 'action="/containers/anfs/postgres/down"', 'action="/containers/anfs/redis/up"'
 
     get "/machines"
     assert_has last_response.body, 'action="/machines/local/debian-13/down"', 'action="/machines/web1/up"'
@@ -561,14 +571,14 @@ class AppActionsTest < AppPagesTest
 
   test "offers install or remove on spaces, build on unbuilt or stale images, " \
        "install on skills partial, missing or replaced" do
-    store.put("images", rows_result("images", [{ "image" => "core/debian-13", "status" => "built", "arch" => "arm64" },
-                                               { "image" => "core/fedora-44", "status" => "unbuilt", "arch" => nil },
-                                               { "image" => "core/alpine", "status" => "stale", "arch" => "arm64" },
+    store.put("images", rows_result("images", [{ "image" => "anfs/debian-13", "status" => "built", "arch" => "arm64" },
+                                               { "image" => "anfs/fedora-44", "status" => "unbuilt", "arch" => nil },
+                                               { "image" => "anfs/alpine", "status" => "stale", "arch" => "arm64" },
                                                { "image" => "user/debian-13", "status" => "shadowed", "arch" => nil },
                                                { "image" => "gone", "status" => "unbuilt", "arch" => nil }]))
     skills = [{ "skill" => "pony/ponytail:ponytail", "status" => "partial", "how" => "npx" },
-              { "skill" => "stack/hello", "status" => "ok", "how" => "link" },
-              { "skill" => "stack/bye", "status" => "replaced", "how" => "link" },
+              { "skill" => "anfs/hello", "status" => "ok", "how" => "link" },
+              { "skill" => "anfs/bye", "status" => "replaced", "how" => "link" },
               { "skill" => "o/r", "status" => "waiting", "how" => "npx" }]
     store.put("skills", rows_result("skills", skills))
 
@@ -577,10 +587,10 @@ class AppActionsTest < AppPagesTest
                'action="/spaces/user/dev/old/install"'
 
     get "/images" # attention (stale) first
-    assert_equal [["core/alpine"], ["core/fedora-44"]], last_response.body.scan(%r{action="/images/([^"]+)/build"})
+    assert_equal [["anfs/alpine"], ["anfs/fedora-44"]], last_response.body.scan(%r{action="/images/([^"]+)/build"})
 
     get "/skills" # bad (replaced) before warn (partial)
-    assert_equal [["stack/bye"], ["pony/ponytail:ponytail"]],
+    assert_equal [["anfs/bye"], ["pony/ponytail:ponytail"]],
                  last_response.body.scan(%r{action="/skills/([^"]+)/install"})
   end
 
@@ -592,9 +602,10 @@ class AppActionsTest < AppPagesTest
     refute_has last_response.body, '<form method="post"', '<form method="delete"'
   end
 
-  test "lists the sources with their layer, priority and resolve (anfs src list's)" do
+  test "lists the sources with their organisation, layer, priority and resolve (anfs src list's)" do
     get "/sources"
-    assert_has last_response.body, ">Layer<", ">Priority<", ">Resolve<", ">default<", ">machine<"
+    assert_has last_response.body, ">Org<", ">Layer<", ">Priority<", ">Resolve<", ">default<", ">machine<",
+               "<td>anfs</td>", "<td>user</td>"
   end
 end
 
@@ -603,18 +614,18 @@ class AppActionsStartTest < AppPagesTest
   include AppActing
 
   test "offers push on a source with unpushed commits, dirty or not, and starts anfs src push" do
-    rows = [{ "source" => "stack", "status" => "unpushed" }, { "source" => "user", "status" => "dirty, unpushed" },
-            { "source" => "core", "status" => "dirty" }, { "source" => "lab", "status" => "no upstream" }]
+    rows = [{ "source" => "anfs/stack", "status" => "unpushed" }, { "source" => "user", "status" => "dirty, unpushed" },
+            { "source" => "anfs/core", "status" => "dirty" }, { "source" => "lab", "status" => "no upstream" }]
     store.put("sources", rows_result("sources", rows))
 
     get "/sources"
-    assert_equal [["stack"], ["user"]], last_response.body.scan(%r{action="/sources/([^"]+)/push"})
-    assert_has last_response.body, 'data-turbo-confirm="Push stack?"', 'data-turbo-confirm="Push user?"'
+    assert_equal [["anfs/stack"], ["user"]], last_response.body.scan(%r{action="/sources/([^"]+)/push"})
+    assert_has last_response.body, 'data-turbo-confirm="Push anfs/stack?"', 'data-turbo-confirm="Push user?"'
 
-    act "sources", "push", "stack"
-    assert_equal [[Anfs::KINDS.fetch("sources"), "push", "stack"]], jobs.started
+    act "sources", "push", "anfs/stack"
+    assert_equal [[Anfs::KINDS.fetch("sources"), "push", "anfs/stack"]], jobs.started
 
-    act "sources", "push", "core"
+    act "sources", "push", "anfs/core"
     assert_equal 422, last_response.status
   end
 
@@ -637,16 +648,16 @@ class AppActionsStartTest < AppPagesTest
   end
 
   test "starts the job and answers with the panel as a Turbo Stream" do
-    act "packages", "install", "stack/node"
+    act "packages", "install", "anfs/node"
 
-    assert_equal [[Anfs::KINDS.fetch("packages"), "install", "stack/node"]], jobs.started
+    assert_equal [[Anfs::KINDS.fetch("packages"), "install", "anfs/node"]], jobs.started
     assert last_response.headers["content-type"].start_with?("text/vnd.turbo-stream.html")
     assert last_response.body.start_with?('<turbo-stream action="replace" target="panel-packages">')
   end
 
   test "refuses anything a row does not offer" do
-    [%w[packages remove stack/node], %w[packages install stack/nope],
-     %w[containers up stack/postgres], %w[containers up postgres],
+    [%w[packages remove anfs/node], %w[packages install anfs/nope],
+     %w[containers up anfs/postgres], %w[containers up postgres],
      %w[sources update stack]].each do |kind, verb, subject|
       act kind, verb, subject
       assert_equal 422, last_response.status, [kind, verb, subject].join(" ")
@@ -654,25 +665,25 @@ class AppActionsStartTest < AppPagesTest
     # no row is named so; remove is DELETE only
     act "packages", "install", "-f"
     assert_equal 404, last_response.status
-    post "/packages/stack/ruby/remove", {}, ORIGIN.merge("HTTP_X_CSRF_TOKEN" => csrf_token)
+    post "/packages/anfs/ruby/remove", {}, ORIGIN.merge("HTTP_X_CSRF_TOKEN" => csrf_token)
     assert_equal 404, last_response.status
     assert_empty jobs.started
   end
 
   test "refuses an action without the session's CSRF token, or with another's" do
-    act "packages", "install", "stack/node", token: nil
+    act "packages", "install", "anfs/node", token: nil
     assert_equal 403, last_response.status
 
-    act "packages", "install", "stack/node", token: "x" * 43
+    act "packages", "install", "anfs/node", token: "x" * 43
     assert_equal 403, last_response.status
     assert_empty jobs.started
   end
 
   test "refuses a post from another site" do
-    act "packages", "install", "stack/node", { "HTTP_ORIGIN" => "http://evil.example" }
+    act "packages", "install", "anfs/node", { "HTTP_ORIGIN" => "http://evil.example" }
     assert_equal 403, last_response.status
 
-    act "packages", "install", "stack/node", {}
+    act "packages", "install", "anfs/node", {}
     assert_equal 403, last_response.status
     assert_empty jobs.started
   end
@@ -683,7 +694,7 @@ class AppActionsStartTest < AppPagesTest
     get "/packages", {}, remote
     refute_has last_response.body, '<form method="post"'
 
-    act "packages", "install", "stack/node", remote
+    act "packages", "install", "anfs/node", remote
     assert_equal 403, last_response.status
     assert_empty jobs.started
   end
@@ -700,33 +711,33 @@ class AppActionsOnLoopbackTest < AppPagesTest
     get "/packages", {}, forwarded
     assert_has last_response.body, "<form"
 
-    act "packages", "install", "stack/node", forwarded
+    act "packages", "install", "anfs/node", forwarded
     refute_empty jobs.started
   end
 end
 
 class AppRunningJobTest < AppPagesTest
   def job
-    @job ||= Anfs::Jobs::Job.new("ab12", "packages", "stack/node", "install", [], "running", nil, ["ppm: boom"])
+    @job ||= Anfs::Jobs::Job.new("ab12", "packages", "anfs/node", "install", [], "running", nil, ["ppm: boom"])
   end
 
-  def jobs = (@jobs ||= FakeJobs.new(latest: { "packages" => { "stack/node" => job } }))
+  def jobs = (@jobs ||= FakeJobs.new(latest: { "packages" => { "anfs/node" => job } }))
 
   test "shows a running job in place of the button, and a failed one beside it" do
     get "/packages", all: "1"
     assert_has last_response.body, '<a href="/commands/ab12" class="busy">install…</a>'
-    refute_has last_response.body, 'action="/packages/stack/node/install"'
+    refute_has last_response.body, 'action="/packages/anfs/node/install"'
 
     job.status = "failed"
     get "/packages", all: "1"
-    assert_has last_response.body, "install failed", 'action="/packages/stack/node/install"',
+    assert_has last_response.body, "install failed", 'action="/packages/anfs/node/install"',
                '<a href="/commands/ab12" class="reason">ppm: boom</a>'
   end
 end
 
 class AppActivityTest < AppPagesTest
   def job
-    @job ||= Anfs::Jobs::Job.new("ab12", "packages", "stack/node", "install", %w[ppm install -y stack/node],
+    @job ||= Anfs::Jobs::Job.new("ab12", "packages", "anfs/node", "install", %w[ppm install -y anfs/node],
                                  "failed", 1, ["ppm: <no>"], Time.now)
   end
 

@@ -19,7 +19,7 @@ class NoticesTest < UiTest
     assert_equal %w[bus-down commands-failed items-waiting packages-outdated], notices.map(&:key)
     assert_attributes notices[1], text: "A command failed today: ppm install x", href: "/commands/ab12",
                                   button: "See the output", icon: :alert
-    assert_attributes notices.last, text: "A newer version of core/ppm is in its source",
+    assert_attributes notices.last, text: "A newer version of acme/ppm is in its source",
                                     href: "/packages?q=status:outdated", icon: :update
   end
 

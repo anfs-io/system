@@ -5,28 +5,33 @@
 #
 #   sources: pushed       install.sh is fetched in the guest, which clones every source itself
 #                         (the default)
-#          | host         this machine's source clones are copied into the guest's
-#                         ~/.local/share/anfs/host-sources/<alias>, uncommitted changes included,
-#                         and install.sh runs with --sources there: every source the guest's lists
-#                         name (the tool's own list, and the guest's sources.yml) is linked from its copy, never
-#                         cloned, so the sources need no network. A source no list names is copied
-#                         and not used
+#          | host         this machine's source checkouts are copied into the guest's
+#                         ~/.local/share/anfs/host-sources/<org>/<dir>, the layout of the sources
+#                         directory (sources.sh: gitsrc_subdir; an organisation's default source at
+#                         <org>/anfs), uncommitted changes included, and install.sh runs with
+#                         --sources there: every source the guest's lists name (the tool's own
+#                         list, and the guest's sources.yml) is linked from its copy, never cloned,
+#                         so the sources need no network. A source no list names is copied and not
+#                         used
 #   repo: <git url>       a customization repo (anfs setup --repo): priority 1 in the guest's
-#        | <alias>        sources.yml. In host mode an alias of a host source is its copy, so an
-#                         unpushed repo works; a URL is cloned in the guest
-#   sources: [lgat]       which of the host's sources the guest gets (below), in host mode;
-#          | {pushed: [lgat]}   or in either mode, a one-key map. [] is none
+#        | <source>       sources.yml. In host mode a host source's id (anfs src list) is its copy,
+#                         so an unpushed repo works; a URL is cloned in the guest
+#   sources: [lgat]       which of the host's organisations the guest gets (below), each with all
+#          | {pushed: [lgat]}   of its sources on the host; in host mode, or in either mode as a
+#                         one-key map. [] is none
 #   packages: [anfs/zsh]   installed after the toolkit
 #   installer: <url>      pushed: where install.sh is fetched from (default: anfs-io/system's main)
 #
-# What goes inside (anfs-j9p7): the tool's own sources (core, stack) and, for a machine a source
-# defines (pmm says ANFS_MACHINE_SOURCE=lgat), that source, by convention; a sources: list
-# replaces the convention. Never another source of the host's machine list, and never the person's
-# own (gitsrc_own_repo: the highest-priority source of the host's sources.yml a bare name
-# reaches): the guest's machine list (~/.config/anfs/sources.yml) is written with exactly the
-# chosen ones before install.sh runs, and host mode copies only those and the tool's sources. An
-# image's step has no machine, so no such source. Who the guest's git identity is comes with the
-# organization's source, never the host.
+# What goes inside (anfs-j9p7): the tool's own sources (the default list's: anfs/core, anfs/stack)
+# and, for a machine an organisation defines (pmm says ANFS_MACHINE_SOURCE=lgat: the machine's
+# organisation), that organisation's sources, by convention; a sources: list replaces the
+# convention. Never another organisation of the host's machine list, and never the person's own
+# (gitsrc_own_repo: the highest-priority source of the host's sources.yml a bare name reaches, and
+# its organisation): the guest's machine list (~/.config/anfs/sources.yml) is written with exactly
+# the chosen organisations' sources (<org> and <org>/<name>, each with its url: host mode its copy)
+# before install.sh runs, and host mode copies only those and the tool's sources. An image's step
+# has no machine, so no such organisation. Who the guest's git identity is comes with the
+# organisation's source, never the host.
 #
 # It runs on the host and reaches the guest only through the two command lines it is given, so
 # it does not know how. install.sh runs as the image's user in a login session (it refuses root,
@@ -74,7 +79,7 @@ get() {
 
 # The step's sources:, after refusing a key that is not one: a misspelt sources: would otherwise
 # be the default, silently. The mode (host or pushed) into MODE; USE to the sources it
-# lists, one alias per line, and USE_GIVEN=true when it lists them (a list, or a map's value).
+# lists, one organisation per line, and USE_GIVEN=true when it lists them (a list, or a map's value).
 # Sets MODE, USE and USE_GIVEN (not in a subshell: call it as `mode`)
 MODE="" USE="" USE_GIVEN=false GUEST=()
 mode() {
@@ -90,7 +95,7 @@ mode() {
     '!!map')
       m=$(yq -p yaml -o yaml -r '.sources | keys | .[]' "$step" | paste -sd' ' -)
       [[ "$(yq -p yaml -o yaml -r '.sources[] | tag' "$step")" == '!!seq' ]] ||
-        die "$(basename "$step"): sources: as a map is {host: [<alias>...]} or {pushed: [<alias>...]}"
+        die "$(basename "$step"): sources: as a map is {host: [<org>...]} or {pushed: [<org>...]}"
       USE_GIVEN=true
       USE=$(yq -p yaml -o yaml -r '.sources[][]' "$step") ;;
     *) m=$(get .sources pushed) ;;
@@ -98,7 +103,7 @@ mode() {
   case "$m" in host|pushed) MODE="$m" ;; *) die "$(basename "$step"): sources must be host or pushed (or a list of sources), not '$m'" ;; esac
 }
 
-# The host's sources that are there, in priority order: "<alias> <url> <directory>" per line
+# The host's sources that are there, in priority order: "<id> <url> <directory>" per line
 host_sources() {
   local i dir
   gitsrc_collect
@@ -109,40 +114,60 @@ host_sources() {
   return 0
 }
 
-# The tool's own list's aliases (core, stack), one per line
-system_aliases() {
-  local j
-  gitsrc_read_list "${GITSRC_DEFAULT_LIST:-}"
-  for j in ${GITSRC_E_NAMES[@]+"${!GITSRC_E_NAMES[@]}"}; do
-    [[ -z "${GITSRC_E_URLS[$j]}" ]] || printf '%s\n' "${GITSRC_E_NAMES[$j]}"
+# The tool's own sources (the default list's layer: anfs/core, anfs/stack), their ids one per line
+system_ids() {
+  local i
+  gitsrc_collect
+  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+    [[ "${GITSRC_LAYERS[$i]}" != default ]] || printf '%s\n' "${GITSRC_NAMES[$i]}"
   done
 }
 
-# The person's own source (gitsrc_own_repo); nothing when there is none
-own_source() {
+# The tool's own organisation's label (anfs, or the machine's label for it)
+system_org() {
+  local i
   gitsrc_collect
-  gitsrc_own_repo || return 0
-  echo "$REPLY"
+  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+    [[ "${GITSRC_LAYERS[$i]}" != default ]] || { echo "${GITSRC_ORGS[$i]}"; return 0; }
+  done
+  echo anfs
 }
 
-# The sources the guest's own list gets, into GUEST: sources:'s list, else the machine's source;
-# never one of the tool's own list (the guest has those anyway), never the person's own, never one the host lacks
+# The person's own organisation (gitsrc_own_repo's source's); nothing when there is none
+own_org() {
+  gitsrc_collect
+  gitsrc_own_repo || return 0
+  echo "${REPLY%%/*}"
+}
+
+# True when the host has a source of organisation <org>
+host_org() {
+  local i
+  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+    [[ "${GITSRC_ORGS[$i]}" != "$1" ]] || return 0
+  done
+  return 1
+}
+
+# The organisations the guest's own list gets, into GUEST: sources:'s list, else the machine's
+# organisation; never the tool's own (the guest has its sources anyway), never the person's own,
+# never one the host lacks
 guest_sources() {
   local own sys a
-  own=$(own_source) sys=" $(system_aliases | paste -sd' ' -) "
+  own=$(own_org) sys=$(system_org)
   GUEST=()
   if $USE_GIVEN; then
     while IFS= read -r a; do
       [[ -n "$a" ]] || continue
-      [[ "$sys" != *" $a "* ]] || continue
-      [[ "$a" != "$own" ]] || die "$(basename "$step"): $a is your own source: it goes in no VM"
-      [[ "$(gitsrc_index "$a")" != 9999 ]] ||
-        die "$(basename "$step"): $a is not one of this host's sources (anfs src ls)"
+      [[ "$a" != */* ]] || die "$(basename "$step"): $a is a source: sources: lists organisations (${a%%/*})"
+      [[ "$a" != "$sys" ]] || continue
+      [[ "$a" != "$own" ]] || die "$(basename "$step"): $a is your own organisation: it goes in no VM"
+      host_org "$a" || die "$(basename "$step"): $a is not one of this host's organisations (anfs src ls)"
       GUEST+=("$a")
     done <<< "$USE"
-  elif [[ -n "${ANFS_MACHINE_SOURCE:-}" && "$sys" != *" $ANFS_MACHINE_SOURCE "* ]]; then
+  elif [[ -n "${ANFS_MACHINE_SOURCE:-}" && "$ANFS_MACHINE_SOURCE" != "$sys" ]]; then
     if [[ "$ANFS_MACHINE_SOURCE" == "$own" ]]; then
-      echo "anfs: $ANFS_MACHINE_SOURCE is your own source: it goes in no VM, so the guest gets core and stack only" >&2
+      echo "anfs: $ANFS_MACHINE_SOURCE is your own organisation: it goes in no VM, so the guest gets the tool's sources only" >&2
     else
       GUEST+=("$ANFS_MACHINE_SOURCE")
     fi
@@ -150,31 +175,42 @@ guest_sources() {
   return 0
 }
 
-# What host mode copies into the guest: the tool's sources, the guest's listed sources and repo:
-# when it names a host source; "<alias> <url> <directory>" per line, in priority order
+# The ids of the sources the guest's list gets: every host source of each GUEST organisation
+guest_ids() {
+  local a i
+  for a in ${GUEST[@]+"${GUEST[@]}"}; do
+    for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+      [[ "${GITSRC_ORGS[$i]}" != "$a" ]] || printf '%s\n' "${GITSRC_NAMES[$i]}"
+    done
+  done
+}
+
+# What host mode copies into the guest: the tool's sources, the guest's organisations' sources and
+# repo: when it names a host source; "<id> <url> <directory>" per line, in priority order
 copied_sources() {
   local want name url dir
-  want=" $(system_aliases | paste -sd' ' -) ${GUEST[*]+${GUEST[*]}} $(get .repo) "
+  want=" $(system_ids | paste -sd' ' -) $(guest_ids | paste -sd' ' -) $(get .repo) "
   while read -r name url dir; do
     [[ "$want" != *" $name "* ]] || echo "$name $url $dir"
   done < <(host_sources)
 }
 
-# The guest's machine list: the sources it gets, each with its url (host mode: its copy, so a
-# source the host has at a local path is found too)
+# The guest's machine list: the sources it gets, each by its id with its url (host mode: its
+# copy, so a source the host has at a local path is found too)
 guest_list() {
   local a i url
   [[ ${#GUEST[@]} -gt 0 ]] || return 0
   echo "# written by pmm's anfs provisioner for ${ANFS_MACHINE_NAME:-the image ${ANFS_IMAGE_NAME:-}}: the sources this guest gets (anfs-j9p7)"
   echo "sources:"
-  for a in "${GUEST[@]}"; do
+  while IFS= read -r a; do
+    [[ -n "$a" ]] || continue
     url=""
     for i in "${!GITSRC_NAMES[@]}"; do [[ "${GITSRC_NAMES[$i]}" != "$a" ]] || url="${GITSRC_URLS[$i]}"; done
-    if [[ "$1" == host ]]; then url="$2/$a"
-    elif ! gitsrc_is_git_url "$url"; then die "$a is at a local path on this host ($url): the guest cannot clone it; use sources: {host: [$a]}"
+    if [[ "$1" == host ]]; then gitsrc_subdir "$a"; url="$2/$REPLY"
+    elif ! gitsrc_is_git_url "$url"; then die "$a is at a local path on this host ($url): the guest cannot clone it; use sources: {host: [${a%%/*}]}"
     fi
     printf '  %s: {url: "%s"}\n' "$a" "$url"
-  done
+  done < <(guest_ids)
 }
 
 # The script lines that write the guest's machine list (<text>, its sources.yml) when it gets a
@@ -236,9 +272,10 @@ case "$verb" in
         stage="$home/.local/share/anfs/host-sources"
         while read -r name _ dir; do
           echo "copying source $name"
+          gitsrc_subdir "$name"
           # shellcheck disable=SC2086
-          ${ANFS_IMAGE_GUEST_PUSH:?} "$dir" "$stage/$name" || die "copying source $name into the guest failed"
-          [[ "$repo" != "$name" ]] || repo="$stage/$name"
+          ${ANFS_IMAGE_GUEST_PUSH:?} "$dir" "$stage/$REPLY" || die "copying source $name into the guest failed"
+          [[ "$repo" != "$name" ]] || repo="$stage/$REPLY"
         done < <(copied_sources)
         # pushed as root: the copies, and the directories made on the way to them, are the user's
         # shellcheck disable=SC2086
@@ -248,7 +285,7 @@ case "$verb" in
         {
           echo "$head"
           user_list "$gl"
-          echo "bash $(shq "$stage/core/install.sh")$args"
+          echo "bash $(shq "$stage/$(system_org)/core/install.sh")$args"
         } > "$script" ;;
       pushed)
         args="${repo:+ --repo $(shq "$repo")}$args"
@@ -259,7 +296,9 @@ case "$verb" in
           echo "curl -fsSL $(shq "$(get .installer "$INSTALLER")") | bash -s --$args"
         } > "$script" ;;
     esac
-    srcs=$(system_aliases | paste -sd' ' -)${GUEST[*]+ ${GUEST[*]}}
+    srcs=$(system_ids | paste -sd' ' -)
+    gs=$(guest_ids | paste -sd' ' -)
+    srcs+="${gs:+${srcs:+ }$gs}"
     echo "anfs install ($m; sources: ${srcs:-none named}${pkgs:+; $pkgs})"
     # shellcheck disable=SC2086
     exec ${ANFS_IMAGE_GUEST_EXEC:?} su -l "$user" -c 'bash -l -s' < "$script" ;;

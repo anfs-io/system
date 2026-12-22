@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# core/nats's hooks (lib/anfs/{pins,service}.sh, its own lib/anfs.d/nats/bus.sh): the pinned nats-server and nats CLI fetched
+# anfs/nats's hooks (lib/anfs/{pins,service}.sh, its own lib/anfs.d/nats/bus.sh): the pinned nats-server and nats CLI fetched
 # into DATA and linked, ~/.local/state/nats rendered (users, server.conf, port), the service
 # written and loaded; post_remove unloads and deletes it and the links, keeps STATE. A temp HOME;
 # curl serves fixture archives whose sums this file pins (a copy of the package with its own
@@ -23,7 +23,7 @@ setup() {
   export ANFS_LOG=off ANFS_EVENTS=off ANFS_PIN_PLATFORM=darwin-arm64 STUB="$T/stub"
   mkdir -p "$HOME/.config/nats" "$STUB/assets" "$T/bin" "$T/core/packages"
   ln -s "$REPO/packages/nats/home/.config/nats/nats.env" "$HOME/.config/nats/nats.env"
-  # the package, beside core/anfs as in a source, with pins of the fixtures
+  # the package, beside anfs/anfs as in a source, with pins of the fixtures
   cp -R "$REPO/packages/nats" "$T/core/packages/nats"
   ln -s "$REPO/packages/anfs" "$T/core/packages/anfs"
   PKG="$T/core/packages/nats"
@@ -268,7 +268,7 @@ systemctl --user daemon-reload" ]
 
 # --- several hosts, one bus (remote-agents/03) ---------------------------------------------------
 
-# fnox: never asked by core/nats any more (no leaf passwords); a call is logged
+# fnox: never asked by anfs/nats any more (no leaf passwords); a call is logged
 fnox_stub() {
   printf '#!/bin/sh\necho "fnox $*" >> "%s/fnox.log"\nexit 1\n' "$STUB" > "$T/bin/fnox"
   chmod +x "$T/bin/fnox"
@@ -315,7 +315,7 @@ fnox_stub() {
   done
 }
 
-# dvm __bus: a stub printing $STUB/bus.json (core/dvm's joins, as it says them)
+# dvm __bus: a stub printing $STUB/bus.json (anfs/dvm's joins, as it says them)
 dvm_stub() {
   printf '#!/bin/sh\ncat "%s/bus.json"\n' "$STUB" > "$T/bin/dvm"
   chmod +x "$T/bin/dvm"

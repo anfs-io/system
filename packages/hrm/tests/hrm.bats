@@ -48,7 +48,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ "$(jq_ '.[1].git | join(",")')" = "jane@example.com,jane.doe@example.org" ]
   [ "$(jq_ '.[1].github')" = JaneDoe ]
   [ "$(jq_ '.[1].seat_count')" = 2 ]
-  [ "$(jq_ '.[1].path')" = "$HOME/.local/share/anfs/sources/acme/people/jdoe/person.yml" ]
+  [ "$(jq_ '.[1].path')" = "$HOME/.local/share/anfs/sources/acme/anfs/people/jdoe/person.yml" ]
   [ "$(jq_ '.[0].git | join(",")')" = alex@example.com ]   # one email, written as a string
   [ "$(jq_ '.[2].git | length')" = 0 ]
 }
@@ -58,7 +58,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   # the first source listed is the highest: put one above acme
   hi="$T/srcs/partner"
   mkdir -p "$hi"
-  ln -sfn "$hi" "$HOME/.local/share/anfs/sources/partner"
+  mkdir -p "$HOME/.local/share/anfs/sources/partner" && ln -sfn "$hi" "$HOME/.local/share/anfs/sources/partner/anfs"
   printf 'sources:\n  partner: {url: "%s"}\n%s\n' "$hi" "$(sed 1d "$HOME/.config/anfs/sources.yml")" > "$HOME/.config/anfs/sources.yml"
   person "$hi" jdoe <<< $'name: Jane Doe (partner)\nlevel: consultant'
   run hrm ls
@@ -141,4 +141,20 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ "$(jq_ '.[] | select(.handle == "kwells") | .level')" = guest ]
   run hrm config list
   [[ "$output" == *HRM_LEVELS*"guest staff"* ]]
+}
+
+@test "a delegated source (acme/hr): its records are the organisation's (acme/<handle>); add --source writes there" {
+  local hr="$T/srcs/acme-hr"
+  mkdir -p "$hr" && ln -sfn "$hr" "$HOME/.local/share/anfs/sources/acme/hr"
+  printf '  acme/hr: {url: "%s"}\n' "$hr" >> "$HOME/.config/anfs/sources.yml"
+  person "$hr" lwu <<< $'name: Lee Wu\nlevel: employee'
+  run hrm ls --json
+  [ "$status" -eq 0 ]
+  [ "$(jq_ '[.[] | select(.handle == "lwu")][0].path')" = "$HOME/.local/share/anfs/sources/acme/hr/people/lwu/person.yml" ]
+  run hrm show acme/lwu
+  [ "$status" -eq 0 ]
+  run hrm add --json mpark --source acme/hr
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r 'select(.result) | .result.person' <<< "$output")" = acme/mpark ]
+  [ -f "$hr/people/mpark/person.yml" ]
 }

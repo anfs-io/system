@@ -5,9 +5,9 @@
   "level": "block",
   "source": "/home/me/spaces/anfs-dev/docs",
   "repos": [
-   "/home/me/.local/share/anfs/sources/core",
-   "/home/me/.local/share/anfs/sources/stack",
-   "/home/me/.local/share/anfs/sources/anfs-dev",
+   "/home/me/.local/share/anfs/sources/anfs/core",
+   "/home/me/.local/share/anfs/sources/anfs/stack",
+   "/home/me/.local/share/anfs/sources/anfs/anfs",
    "/home/me/spaces/anfs-dev/runtime"
   ],
   "id": "tkj76y3abc",
@@ -16,9 +16,9 @@
   "source_id": "anfs-dev/docs",
   "prefix": "anfs",
   "ids": [
-   "core",
-   "stack",
-   "anfs-dev",
+   "anfs/core",
+   "anfs/stack",
+   "anfs",
    "anfs-dev/runtime"
   ],
   "deprecated": [],

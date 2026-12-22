@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# core/podman's Linux hook: the user's D-Bus (anfs-fn05). dbus-user-session is installed while the
+# anfs/podman's Linux hook: the user's D-Bus (anfs-fn05). dbus-user-session is installed while the
 # user's systemd manager already runs, which then has no dbus.socket and no /run/user/<uid>/bus,
 # and rootless podman falls back to cgroupfs: a build's RUN fails ("sd-bus call: Interactive
 # authentication required"). The hook starts the socket, and checks podman's cgroup manager.

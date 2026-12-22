@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# core/anfsd's hooks: the pinned anfsd release fetched into DATA and linked, or ANFSD_BIN (one built
+# anfs/anfsd's hooks: the pinned anfsd release fetched into DATA and linked, or ANFSD_BIN (one built
 # from source) run instead; the service written (after NATS, KillMode=process on Linux) and
 # loaded; post_remove unloads and deletes it and the link, keeps STATE. A temp HOME; curl serves
 # a fixture release whose sum this file pins (a copy of the package with its own pins.yml);

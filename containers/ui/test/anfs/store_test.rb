@@ -30,12 +30,12 @@ class StoreTest < UiTest
   end
 
   test "updates a result in one step, from what it holds now" do
-    store.put("containers", result([{ "container" => "stack/valkey", "status" => nil }]))
+    store.put("containers", result([{ "container" => "anfs/valkey", "status" => nil }]))
 
-    assert(store.update("containers") { it.with(rows: [{ "container" => "stack/valkey", "status" => "running" }]) })
+    assert(store.update("containers") { it.with(rows: [{ "container" => "anfs/valkey", "status" => "running" }]) })
     refute(store.update("containers") { it })
     refute(store.update("containers") { nil })
     refute(store.update("machines") { it })
-    assert_equal [{ "container" => "stack/valkey", "status" => "running" }], store.rows("containers")
+    assert_equal [{ "container" => "anfs/valkey", "status" => "running" }], store.rows("containers")
   end
 end

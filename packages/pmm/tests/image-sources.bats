@@ -25,7 +25,7 @@ setup() { setup_images; }
   run yq -p json -r '.[] | select(.status == "shadowed") | .image' <<< "$output"
   [ "$output" = "acme/web" ]
   run cli_call "image path" acme/db
-  [ "$output" = "$HOME/.local/share/anfs/sources/acme/images/db" ]
+  [ "$output" = "$HOME/.local/share/anfs/sources/acme/anfs/images/db" ]
   run cli_call "image list" --names
   [ "$status" -eq 64 ]
   [[ "$output" == *"pmm: unknown option '--names'"* ]]
@@ -44,7 +44,7 @@ setup() { setup_images; }
   [[ "$output" == *"both: machines/images/ is not read beside images/"* ]]
   load_images 2>/dev/null
   [ "$(canon legacy)" = old/legacy ]
-  [ "$(img_dir old/legacy)" = "$HOME/.local/share/anfs/sources/old/machines/images/legacy" ]
+  [ "$(img_dir old/legacy)" = "$HOME/.local/share/anfs/sources/old/anfs/machines/images/legacy" ]
   [ "$(canon new)" = both/new ]
   not canon stale
   # once per source and process

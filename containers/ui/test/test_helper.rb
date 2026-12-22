@@ -19,26 +19,26 @@ require_relative "support/fake_jobs"
 # Rows shaped like the tools' real output.
 ROWS = {
   "sources" => [
-    { "source" => "stack", "url" => "git@example.com:anfs/stack", "layer" => "default", "priority" => nil,
-      "resolve" => "auto", "org" => nil, "ui" => nil, "status" => "dirty", "provides" => %w[packages containers] },
+    { "source" => "anfs/stack", "url" => "git@example.com:anfs/stack", "layer" => "default", "priority" => nil,
+      "resolve" => "auto", "org" => "anfs", "ui" => nil, "status" => "dirty", "provides" => %w[packages containers] },
     { "source" => "user", "url" => "git@example.com:me/.anfs", "layer" => "machine", "priority" => 1,
-      "resolve" => "auto", "org" => nil, "ui" => { "home" => true }, "status" => "clean", "provides" => %w[spaces] }
+      "resolve" => "auto", "org" => "user", "ui" => { "home" => true }, "status" => "clean", "provides" => %w[spaces] }
   ],
   "packages" => [
-    { "package" => "stack/ruby", "status" => "installed", "version" => "0.1.1",
+    { "package" => "anfs/ruby", "status" => "installed", "version" => "0.1.1",
       "description" => "Ruby with its build deps, and gem, pry, RuboCop and LSP config", "categories" => %w[pde pdt] },
-    { "package" => "stack/node", "status" => nil, "version" => "0.1.0", "description" => nil, "categories" => [] },
-    { "package" => "core/ppm", "status" => "outdated", "version" => "0.2.9", "description" => nil,
+    { "package" => "anfs/node", "status" => nil, "version" => "0.1.0", "description" => nil, "categories" => [] },
+    { "package" => "acme/ppm", "status" => "outdated", "version" => "0.2.9", "description" => nil,
       "categories" => [] }
   ],
   "containers" => [
-    { "container" => "stack/postgres", "status" => "running", "version" => "0.1.0", "description" => "PostgreSQL" },
-    { "container" => "stack/redis", "status" => nil, "version" => "0.1.0", "description" => "Redis" }
+    { "container" => "anfs/postgres", "status" => "running", "version" => "0.1.0", "description" => "PostgreSQL" },
+    { "container" => "anfs/redis", "status" => nil, "version" => "0.1.0", "description" => "Redis" }
   ],
   "machines" => [
     { "machine" => "local/debian-13", "status" => "running", "image" => "anfs/debian-13",
       "address" => "127.0.0.1:2222" },
-    { "machine" => "web1", "status" => "stopped", "image" => "core/debian-13", "address" => nil }
+    { "machine" => "web1", "status" => "stopped", "image" => "anfs/debian-13", "address" => nil }
   ],
   "spaces" => [
     { "space" => "user/dev/gems", "status" => "ok", "dir" => "#{Dir.home}/spaces/user/dev/gems", "note" => nil,

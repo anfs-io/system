@@ -11,20 +11,20 @@ class EventDescriptionTest < UiTest
   end
 
   test "says what each type anfs emits did, from its data" do
-    assert_equal "ppm installed core/anfs 0.44.0 (from 0.43.0)",
-                 line("package.installed", "core/anfs", "version" => "0.44.0", "from" => "0.43.0")
-    assert_equal "ppm installed core/anfs 0.44.0", line("package.installed", "core/anfs", "version" => "0.44.0")
-    assert_equal "ppm failed on core/anfs at link: something is in the way",
-                 line("package.failed", "core/anfs", "step" => "link", "error" => "something is in the way")
+    assert_equal "ppm installed anfs/anfs 0.44.0 (from 0.43.0)",
+                 line("package.installed", "anfs/anfs", "version" => "0.44.0", "from" => "0.43.0")
+    assert_equal "ppm installed anfs/anfs 0.44.0", line("package.installed", "anfs/anfs", "version" => "0.44.0")
+    assert_equal "ppm failed on anfs/anfs at link: something is in the way",
+                 line("package.failed", "anfs/anfs", "step" => "link", "error" => "something is in the way")
     assert_equal "container ui_ui_1 died (exit 1)", line("container.died", "ui_ui_1", "exit" => "1")
     assert_equal "container grafana_1 healthy", line("container.health", "grafana_1", "health" => "healthy")
-    assert_equal "source core updated 9a924c3 → d91d08b",
-                 line("source.updated", "core", "from" => "9a924c3f41cccd8d1b7797b2",
-                                                "to" => "d91d08b80ae21dd0140efa7b")
-    assert_equal "core: 14 tests failed in 5 files at 066a667",
-                 line("tests.failed", "core", "tests" => "14", "files" => "5", "commit" => "066a667ed977f32df5a7")
-    assert_equal "report r-1 filed on core/anfs: cli.sh: --color",
-                 line("report.filed", "r-1", "package" => "core/anfs", "title" => "cli.sh: --color")
+    assert_equal "source anfs/core updated 9a924c3 → d91d08b",
+                 line("source.updated", "anfs/core", "from" => "9a924c3f41cccd8d1b7797b2",
+                                                     "to" => "d91d08b80ae21dd0140efa7b")
+    assert_equal "anfs/core: 14 tests failed in 5 files at 066a667",
+                 line("tests.failed", "anfs/core", "tests" => "14", "files" => "5", "commit" => "066a667ed977f32df5a7")
+    assert_equal "report r-1 filed on anfs/anfs: cli.sh: --color",
+                 line("report.filed", "r-1", "package" => "anfs/anfs", "title" => "cli.sh: --color")
     assert_equal "coordinator claimed by claude (from free)",
                  line("lease.claimed", "coordinator", "kind" => "claude", "from" => "free")
     assert_equal "run fix-r-3 failed (exit 1)",
@@ -43,7 +43,7 @@ class EventDescriptionTest < UiTest
                  Anfs::EventDescription.line(Anfs::EventLog.entry({ "type" => "io.cnfs.partitia.report.filed",
                                                                     "subject" => "x" }))
     assert_equal Anfs::EventDescription::MAX, line("report.filed", "r-1", "title" => "x" * 300).length
-    assert_equal "ppm failed on core/anfs", line("package.failed", "core/anfs", "data" => [1])
+    assert_equal "ppm failed on anfs/anfs", line("package.failed", "anfs/anfs", "data" => [1])
   end
 
   test "puts the type in words" do

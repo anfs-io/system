@@ -73,10 +73,10 @@ class LiveTest < AppTest
     assert_includes last_response.body, @release
   end
 
-  test "lists a kind's rows from the real tool (Packages: core/anfs is installed)" do
+  test "lists a kind's rows from the real tool (Packages: anfs/anfs is installed)" do
     get "/packages"
     assert_predicate last_response, :ok?
-    assert_includes last_response.body, "core/anfs"
+    assert_includes last_response.body, "anfs/anfs"
   end
 
   test "shows a space's page, and Items with rows when dsm's plugin is here" do
@@ -93,9 +93,9 @@ class LiveTest < AppTest
 
   test "is refused a write under the read grant: its job fails and says why" do
     # a dry run, so nothing would change even if the grant were wrong
-    request = Anfs::CLI.request { it.ppm.install(package_spec: "core/anfs", dry_run: true) }
+    request = Anfs::CLI.request { it.ppm.install(package_spec: "anfs/anfs", dry_run: true) }
     owner = Struct.new(:key, :back).new("packages", ["/packages", "Back"])
-    job = finish(@jobs.command(owner:, verb: "install", subject: "core/anfs", request:))
+    job = finish(@jobs.command(owner:, verb: "install", subject: "anfs/anfs", request:))
 
     assert_equal "failed", job.status
     assert_includes job.output, Anfs::Jobs::REFUSED

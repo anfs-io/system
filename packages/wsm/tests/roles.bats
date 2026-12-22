@@ -166,7 +166,7 @@ YML
   # stores.also, guard.also and links: (anfs-mtsyn): their sources into source: entries (one
   # there already kept), the sources' directory link dropped, an id that is no source dropped and said
   mksource stack >/dev/null
-  yq -i '.stores.also = ["core", "stack", "acme/team/sub"] | .guard.also = ["stack", "nope"] | .links = [{"src": "~/.local/share/anfs/sources"}, {"src": "~/.local/share/anfs/sources/stack", "dest": "st"}]' "$f"
+  yq -i '.stores.also = ["core", "stack", "acme/team/sub"] | .guard.also = ["stack", "nope"] | .links = [{"src": "~/.local/share/anfs/sources"}, {"src": "~/.local/share/anfs/sources/stack/anfs", "dest": "st"}]' "$f"
   run wsm migrate acme/
   [ "$status" -eq 0 ]
   [[ "$output" == *"the sources stack (at st) into repositories:"* ]]

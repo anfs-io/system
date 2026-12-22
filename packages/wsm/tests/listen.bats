@@ -25,12 +25,12 @@ teardown() { listen_teardown; }
   until_ 5 listening 1
   grep -q '"state":"listening"' "$L/coordinator.json"
   emit run.working 019a-x rule=r1           # not in the wake set
-  emit report.filed r-20261024-3 title='core/pcm: compose up ignores x-pcm.depends_on'
+  emit report.filed r-20261024-3 title='anfs/pcm: compose up ignores x-pcm.depends_on'
   until_ 10 ended 1
   [ "$(rc 1)" -eq 0 ]
   run cat "$T/l1.out"
   [[ "${lines[0]}" == "acme: 1 event since "*"Z (coordinator)" ]]
-  [[ "${lines[1]}" =~ ^\ \ 20[0-9-]+T[0-9:]+Z\ report.filed\ +r-20261024-3\ +acme\ +claude:91be03aa\ +core/pcm:\ compose\ up\ ignores\ x-pcm.depends_on$ ]]
+  [[ "${lines[1]}" =~ ^\ \ 20[0-9-]+T[0-9:]+Z\ report.filed\ +r-20261024-3\ +acme\ +claude:91be03aa\ +anfs/pcm:\ compose\ up\ ignores\ x-pcm.depends_on$ ]]
   [ "${#lines[@]}" -eq 2 ]
   [ ! -s "$T/l1.err" ]
   grep -q '"state":"working"' "$L/coordinator.json"
@@ -45,7 +45,7 @@ teardown() { listen_teardown; }
   until_ 5 listening 1
   emit ANFS_ACTOR=shell:t approval.given 019a-a1 step=merge via=cli job=fix-1    # not in the wake set
   emit ANFS_ACTOR=anfsd approval.done 019a-a1 step=merge result=core=f98e452..6d5753b job=fix-1
-  emit ANFS_ACTOR=anfsd approval.failed 019a-a2 step=install reason=install 'detail=ppm install core/pcm -y: boom'
+  emit ANFS_ACTOR=anfsd approval.failed 019a-a2 step=install reason=install 'detail=ppm install anfs/pcm -y: boom'
   emit ANFS_ACTOR=anfsd approval.expired 019a-a3 step=merge reason=moved 'detail=core: fix-1 moved'
   emit ANFS_ACTOR=shell:t approval.refused 019a-a4 step=push via=cli
   # every one read, then the window over (the fake clock)
@@ -56,7 +56,7 @@ teardown() { listen_teardown; }
   run cat "$T/l1.out"
   [[ "${lines[0]}" == "acme: 4 events since "*"Z (coordinator)" ]]
   [[ "${lines[1]}" =~ approval.done\ +019a-a1\ +acme\ +anfsd\ +merge:\ core=f98e452..6d5753b\ \[job\ fix-1\]$ ]]
-  [[ "${lines[2]}" =~ approval.failed\ +019a-a2\ +acme\ +anfsd\ +install\ \(install\):\ ppm\ install\ core/pcm\ -y:\ boom$ ]]
+  [[ "${lines[2]}" =~ approval.failed\ +019a-a2\ +acme\ +anfsd\ +install\ \(install\):\ ppm\ install\ anfs/pcm\ -y:\ boom$ ]]
   [[ "${lines[3]}" =~ approval.expired\ +019a-a3\ +acme\ +anfsd\ +merge\ \(moved\):\ core:\ fix-1\ moved$ ]]
   [[ "${lines[4]}" =~ approval.refused\ +019a-a4\ +acme\ +shell:t\ +push$ ]]
   [ "${#lines[@]}" -eq 5 ]

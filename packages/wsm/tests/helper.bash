@@ -87,15 +87,24 @@ mkbare() {
   printf '%s\n' "$BATS_TEST_TMPDIR/bare/$name.git"
 }
 
-# An anfs source <alias> (a local directory) listed in the test HOME's sources.yml and linked
-# into the sources dir. Prints its path.
-# Usage: mksource <alias>
+# An anfs source <id> (a local directory) listed in the test HOME's sources.yml and linked into
+# the sources dir where anfs keeps it: an organisation <org>'s default source at
+# sources/<org>/anfs, a delegated one <org>/<name> at sources/<org>/<name>. Prints its path
+# (srcs/<id>).
+# Usage: mksource <id>
 mksource() {
-  local dir="$BATS_TEST_TMPDIR/srcs/$1"
-  mkdir -p "$dir/spaces" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
-  ln -sfn "$dir" "$HOME/.local/share/anfs/sources/$1"
+  local dir="$BATS_TEST_TMPDIR/srcs/$1" at="$HOME/.local/share/anfs/sources/$1"
+  [[ "$1" == */* ]] || at+=/anfs
+  mkdir -p "$dir/spaces" "$HOME/.config/anfs" "${at%/*}"
+  ln -sfn "$dir" "$at"
   { [[ -s "$HOME/.config/anfs/sources.yml" ]] || echo sources: > "$HOME/.config/anfs/sources.yml"; printf '  %s: {url: "%s"}\n' "$1" "$dir" >> "$HOME/.config/anfs/sources.yml"; }
   printf '%s\n' "$dir"
+}
+
+# Where anfs keeps source <id>'s checkout, into REPLY (sources.sh's gitsrc_subdir)
+srcdir() {
+  REPLY="$HOME/.local/share/anfs/sources/$1"
+  [[ "$1" == */* ]] || REPLY+=/anfs
 }
 
 # Write a space resource, <source>/spaces/<path>/space.yml (any depth; an empty path is the

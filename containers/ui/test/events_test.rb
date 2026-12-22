@@ -20,13 +20,13 @@ class EventsTest < AppTest
   def events
     @events ||= Anfs::EventLog.new.tap do |log|
       log.add(event("container.started", "2026-12-10T10:00:00.000Z", id: id(1), subject: "ui_ui_1", host: "mbp2"))
-      log.add(event("package.failed", "2026-12-18T11:00:00.000Z", id: id(2), subject: "core/pcm", host: "mbp2",
+      log.add(event("package.failed", "2026-12-18T11:00:00.000Z", id: id(2), subject: "anfs/pcm", host: "mbp2",
                                                                   actor: "shell:rob",
                                                                   data: { "package" => "pcm", "step" => "install" }))
       log.add(event("lease.expired", "2026-12-18T11:30:00.000Z", id: id(3), subject: "coordinator",
                                                                  severity: "warn", host: "sapphire",
                                                                  source: "/anfs/spaces/tkj76y3nfx",
-                                                                 spacepath: "anfs-dev"))
+                                                                 spacepath: "anfs"))
       log.add(event("run.failed", "2026-12-18T11:45:00.000Z", id: id(4), subject: "anfs-krb5q", actor: "anfsd",
                                                               data: { "item" => "anfs-krb5q" }))
       log.add(event("report.filed", "2026-12-18T11:50:00.000Z", id: id(5), subject: "r-20261218-1",
@@ -109,7 +109,7 @@ class EventFiltersTest < EventsTest
     assert_equal %w[run.failed], types("since=1h&domain=run")
     assert_equal %w[run.failed], types("host=none")
     assert_equal %w[run.failed lease.expired], types("host=mbp2&not=host")
-    assert_equal %w[package.failed], types("q=core+pcm")
+    assert_equal %w[package.failed], types("q=anfs+pcm")
 
     f = filters("severity=error&domain=package")
     assert_equal({ "run" => 1, "package" => 1 }, f.counts(Anfs::EventFilters["domain"]))
@@ -128,8 +128,8 @@ class EventFiltersTest < EventsTest
   end
 
   test "folds by type and subject where the first of them is, counting them and their times" do
-    events.add(event("package.failed", "2026-12-18T08:00:00.000Z", id: id(6), subject: "core/pcm"))
-    events.add(event("package.failed", "2026-12-18T09:00:00.000Z", id: id(7), subject: "core/ppm"))
+    events.add(event("package.failed", "2026-12-18T08:00:00.000Z", id: id(6), subject: "anfs/pcm"))
+    events.add(event("package.failed", "2026-12-18T09:00:00.000Z", id: id(7), subject: "anfs/ppm"))
     f = filters("group=1")
 
     folds = f.rows.map { [it.entry.id[-1].to_i, it.count] }
@@ -213,11 +213,11 @@ class EventsPageTest < EventsTest
     assert last_response.ok?
     assert_has html, "<h1", "package.failed", 'href="/events?severity=error"', "Attributes",
                'href="/events?host=mbp2"', 'href="/events?actor=shell%3Arob"',
-               "error (from the verb)", "Data", "install", 'href="/packages?q=core%2Fpcm"',
+               "error (from the verb)", "Data", "install", 'href="/packages?q=anfs%2Fpcm"',
                "As stored", "&quot;step&quot;: &quot;install&quot;"
 
     get "/events/#{id(3)}", back: "https://evil.example/"
-    assert_has html, 'href="/spaces?q=anfs-dev"', 'href="/events"'
+    assert_has html, 'href="/spaces?q=anfs"', 'href="/events"'
     refute_has html, 'href="https://evil.example/"', "from the verb"
 
     get "/events/#{id(9)}"
@@ -296,7 +296,7 @@ class EventsSidebarTest < EventsTest
   test "writes each event's line and its time in words, the type in words, the severity as a bar" do
     get "/events"
 
-    assert_has html, "ppm failed on core/pcm at install", "Package failed", "Today at 11:50 UTC",
+    assert_has html, "ppm failed on anfs/pcm at install", "Package failed", "Today at 11:50 UTC",
                "Dec 10 at 10:00 UTC", 'data-style="day"', "h-1.5 w-5"
     assert_equal %w[Domain Event Description Severity Time],
                  html[%r{<thead.*?</thead>}m].scan(/>(Domain|Event|Description|Severity|Time|Host)</).flatten
@@ -306,13 +306,13 @@ class EventsSidebarTest < EventsTest
   end
 
   test "folds the events of one type and subject into a row with how many and their times, group=1 in the URL" do
-    events.add(event("package.failed", "2026-12-18T08:00:00.000Z", id: id(6), subject: "core/pcm"))
-    events.add(event("package.failed", "2026-12-17T08:00:00.000Z", id: id(7), subject: "core/pcm"))
+    events.add(event("package.failed", "2026-12-18T08:00:00.000Z", id: id(6), subject: "anfs/pcm"))
+    events.add(event("package.failed", "2026-12-17T08:00:00.000Z", id: id(7), subject: "anfs/pcm"))
     get "/events", group: "1"
 
     assert_equal [5, 4, 3, 2, 1], rows
     assert_has html, 'data-count="3"', ">×3<", "Yesterday at 08:00 UTC", "7 events, 5 rows",
-               'href="/events?type=package.failed&subject=core%2Fpcm"', 'href="/events?sort=domain&dir=asc&group=1"'
+               'href="/events?type=package.failed&subject=anfs%2Fpcm"', 'href="/events?sort=domain&dir=asc&group=1"'
 
     get "/events", group: "1", q: "pcm", page: "1"
     assert_equal [2], rows

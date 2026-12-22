@@ -621,7 +621,7 @@ YML
 }
 
 @test "path -s gives the directory in the source; a qualified name needs nothing installed" {
-  local src="$HOME/.local/share/anfs/sources/acme/spaces"
+  local src="$HOME/.local/share/anfs/sources/acme/anfs/spaces"
   run wsm path -s acme/spikes/tech
   [ "$status" -eq 0 ]
   [ "$output" = "$src/spikes/tech" ]
@@ -715,7 +715,7 @@ YML
 
 # --- new and add ---------------------------------------------------------------------------
 
-@test "new SOURCE/PATH works anywhere, at any depth, and refuses one that exists" {
+@test "new ORG/PATH works anywhere, at any depth, and refuses one that exists" {
   run wsm new acme/main/marketing/eu
   [ "$status" -eq 0 ]
   [ -f "$BATS_TEST_TMPDIR/srcs/acme/spaces/main/marketing/eu/space.yml" ]
@@ -753,7 +753,7 @@ YML
   cd "$HOME"
   run wsm new loose
   [ "$status" -eq 1 ]
-  [[ "$output" == *"wsm new SOURCE/PATH"* ]]
+  [[ "$output" == *"wsm new ORG/PATH"* ]]
 }
 
 @test "new inside an installed space creates it in the source and installs it" {

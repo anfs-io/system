@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check core/nats's pins (pins.yml) against GitHub: fetch every pinned asset into a temp directory
+# Check anfs/nats's pins (pins.yml) against GitHub: fetch every pinned asset into a temp directory
 # and compare its sha256 with the pin's. Not part of the bats suite (it reaches the network): run by
 # hand when bumping a pin, and paste what --print prints into pins.yml.
 #

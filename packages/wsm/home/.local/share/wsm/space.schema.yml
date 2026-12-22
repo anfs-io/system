@@ -62,12 +62,13 @@ properties:
         source:
           title: Source
           description: >-
-            An anfs source's alias (anfs src ls): the repository is that source, its clone where anfs
-            keeps it (cloned there from url when missing), and the space gets a link at path to it.
-            Pulled by anfs src update, never by wsm; remove takes the link, never the clone.
+            An anfs source's id (anfs src ls): <org> for an organisation's default source, <org>/<name>
+            for a delegated one. The repository is that source, its clone where anfs keeps it (cloned
+            there from url when missing), and the space gets a link at path to it. Pulled by anfs src
+            update, never by wsm; remove takes the link, never the clone.
           type: string
-          pattern: "^[A-Za-z0-9._-]+$"
-          examples: [core, stack]
+          pattern: "^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$"
+          examples: [anfs/core, anfs/stack, anfs]
         name:
           title: Name
           description: >-
@@ -80,7 +81,7 @@ properties:
           title: Path
           description: >-
             Where it is cloned (a source's link), relative to the space's directory; left out, git's
-            name for it (a source's alias).
+            name for it (a source's: the last segment of its id, core for anfs/core).
             It stays inside the space, and neither lies in nor holds a child space.
           type: string
           examples: [repos/thing]

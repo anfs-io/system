@@ -28,11 +28,12 @@ plugin_dir_ok() {
      "$d" != home/* && "$d" =~ ^[A-Za-z0-9._/-]+$ ]]
 }
 
-# The installed packages that declare meta path $1, one per line: source|package|dir|host dir.
-# host dir is the plugin's directory resolved (a local source's link followed), empty when it
-# does not exist or the value is not a directory a package may declare.
+# The installed packages that declare meta path $1, one per line: org|package|dir|host dir.
+# host dir is the plugin's directory resolved (a local source's link followed), in whichever of
+# the organisation's sources has the package; empty when it does not exist or the value is not
+# a directory a package may declare.
 plugin_list() {
-  local path="$1" json src pkg rel dir
+  local path="$1" json src pkg rel dir i
   command -v ppm >/dev/null 2>&1 || declare -F ppm >/dev/null || return 0
   json=$(ppm list --meta "$path" --json 2>/dev/null) || return 0
   [[ -n "$json" ]] || return 0
@@ -41,8 +42,13 @@ plugin_list() {
     [[ -n "$src" && -n "$pkg" ]] || continue
     dir=""
     if plugin_dir_ok "$rel"; then
-      gitsrc_dir_reply "$src"
-      dir=$(cd -P "$REPLY/packages/$pkg/${rel%/}" 2>/dev/null && pwd) || dir=""
+      for i in "${!GITSRC_NAMES[@]}"; do
+        [[ "${GITSRC_ORGS[$i]}" == "$src" ]] || continue
+        gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+        [[ -d "$REPLY/packages/$pkg" ]] || continue
+        dir=$(cd -P "$REPLY/packages/$pkg/${rel%/}" 2>/dev/null && pwd) || dir=""
+        break
+      done
     fi
     printf '%s|%s|%s|%s\n' "$src" "$pkg" "$rel" "$dir"
   done < <(yq -p json -o tsv '.[] | select(.status == "installed" or .status == "outdated")

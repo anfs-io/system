@@ -3,9 +3,15 @@
 Spaces from anfs sources, put in place the way ppm puts packages in place.
 
 A **space** is any directory of a source's `spaces/` that holds a `space.yml`, at any depth. Its
-id is its path, qualified by the source: `spaces/space.yml` is the space `lgat`,
-`spaces/tech/web/space.yml` the space `lgat/tech/web`. A directory without a `space.yml` is only a
-directory, so `spaces/` can be organized any way you like.
+id is `<org>/<path>` in its organisation's tree (anfs-t0r8s): in the organisation's default source
+`spaces/space.yml` is the space `lgat`, `spaces/tech/web/space.yml` the space `lgat/tech/web`. A
+delegated source mounts at its own name: lgat's marketing source's `spaces/social/space.yml` is the
+space `lgat/marketing/social`, its `spaces/space.yml` the space `lgat/marketing`. A directory
+without a `space.yml` is only a directory, so `spaces/` can be organized any way you like.
+
+Two sources never serve one path: a default source's spaces under a delegated source's name
+(`lgat`'s `spaces/marketing/...` beside the source `lgat/marketing`) are not served, with a
+warning, and `wsm validate` reports each as an error.
 
 ```
 lgat/spaces/
@@ -30,13 +36,13 @@ it.
 
 There is one root, `WSM_SPACES_HOME` (default `~/spaces`). Set it in
 `~/.config/wsm/wsm.local.env` (`wsm.env` beside it documents it), or with `wsm config set WSM_SPACES_HOME=<dir>`; `wsm help` prints the value in use. A source's spaces are always under
-`<root>/<source>/`.
+`<root>/<id>/` (`~/spaces/lgat/marketing/social`; org anfs's root space is `~/spaces/anfs`).
 
 The tree you work in mirrors the source. `wsm new` and `wsm add` carry what you create there back
 into the source, and `wsm ls` shows what differs. The source then holds everything but the clones.
 
 wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs src install <source>` runs
-`wsm install <source>/` after the other tools.
+`wsm install <org>/` after the other tools.
 
 ## Commands
 
@@ -58,7 +64,7 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs src instal
 | `wsm skill rm [-y] SPEC...` | Asks, then removes a space's declared skills from it, or one (`<space id>/<name>`); skills it does not declare stay |
 | `wsm install [SPEC...] [-n] [-f] [-y]` | Links spaces into `$WSM_SPACES_HOME/<id>`, clones their repositories, links their `source:` entries to the sources and installs their `skills:`. With no `SPEC`, the space at `.`, which must hold a `space.yml` |
 | `wsm remove [-y] SPEC...` | Asks, then unlinks installed spaces; cloned repos and your own files stay |
-| `wsm new [SOURCE/]PATH` | Creates a space in a source, with a new id; installs it when the space around it is installed |
+| `wsm new [ORG/]PATH` | Creates a space in the source that serves the path (`lgat/marketing/x`: lgat's marketing source), with a new id; installs it when the space around it is installed |
 | `wsm id [SPEC] [--new]` | Prints a space's id (`id:` in its `space.yml`; no `SPEC`: the space around `.`; a prefix: `SPACE STATUS ID` rows, STATUS `ok`, `no id`, `invalid id` or `duplicate id`). `--new` writes one into each space `SPEC` names that has none, and never changes one. `wsm ls` notes `no id` and `duplicate id` |
 | `wsm validate [SPEC]` | Checks each `space.yml` `SPEC` names (none: the space at `.`) against its schema: `SPACE LEVEL FIELD MESSAGE`, a row per finding naming the field with the schema's description (`--json`: `description`, the whole of it), or `ok`. Errors are what wsm refuses (the manifest's, with `wsm ls`'s and install's words) or the schema does not allow; warnings, what is kept and read as `none` (`coordinator:`, `anfs:`) or not read at all (a key the schema does not know). Exit 1 on an error. "The schema" below |
 | `wsm events ls [SPEC...] [-f [--once]] [--type G] [--subject S] [--since D] [--by A] [--after ID]` | The event log of the space around `.`, or of the spaces `SPEC` names: `EVENT SUBJECT SPACE BY`, oldest first; `--json` the CloudEvent lines. `-f --once` waits for a match (lib/anfs/events.sh; AGENTS.md "Events") |
@@ -67,16 +73,18 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs src instal
 | `wsm listen [--type G]... [--window D] [--max D] [--hook] --claim ID ROLE` | Waits for the events that wake the role's holder, from the lease's cursor (nothing between two holders is missed), renewing the lease; prints the batch and exits 0 (`--hook`: stderr, exit 2). For the `coordinator` role the types and window default to the space's `coordinator:` |
 | The coordinator (06b, 06b2) | Every installed space has a coordinator unless its `space.yml` says `coordinator: none`: a session of a coding agent that holds the space's `coordinator` lease and listens for its events (`wsm listen --hook`). `wsm install` (and `wsm id --new`) records that policy beside the lease for the agent's adapter, and `wsm ls` notes `coordinator outdated` when space.yml has changed since (`wsm show` has both: `recorded`, what was recorded beside what space.yml asks now; `wsm install <space>` records it again). A space's `anfs: enabled|none` (absent: the machine's `WSM_ANFS`, wsm's setting: `wsm config set WSM_ANFS=none`, default `enabled`) says whether anfs acts for agent sessions there at all; `none`: no coordinator, no inbox line, no status line. wsm records it beside the policy (`anfs.policy`), and a value that is neither is warned about and taken as `none`. The adapter is the harness's package, extending wsm in `~/.local/lib/wsm.d/<package>/`: Claude Code's is anfs/claude's (`~/.local/lib/wsm.d/claude/hook`, with the hooks and status line it puts into `~/.claude/settings.json`; its README) |
 | `wsm add FILE...` | Moves files (or every file under a directory) into the source, then links them back |
-| `wsm move [-n] [-f] SOURCE/PATH TO-SOURCE` | Moves a space and the spaces under it to another source with its history (commits in both, nothing pushed); when installed, its directory under the root moves too (clones and your files inside untouched) and its links are made again. Ids that name it are not rewritten: the check lists them |
+| `wsm move [-n] [-f] ORG/PATH TO-SOURCE` | Moves a space (to a source id: `lgat/marketing` takes `lgat/x` to `lgat/marketing/x`) and the spaces under it to another source with its history (commits in both, nothing pushed); when installed, its directory under the root moves too (clones and your files inside untouched) and its links are made again. Ids that name it are not rewritten: the check lists them |
 | `wsm cd [-s] [QUERY]` | Jumps to an installed space; with no `QUERY`, to the deepest one you are in. `-s`, `--source`: to its directory in the source instead |
 | `wsm path [-s] [QUERY]` | Prints that path (what `cd` is built on) |
 | `wsm implode [-y]` | Unlinks every installed space and deletes wsm's state; contents are kept |
 
 `SPEC` is an **id** or a **prefix**:
-- an id, `lgat`, `lgat/tech/web`: that space only (`lgat` is the source's root space);
-- a prefix ending in `/`, `lgat/`, `lgat/tech/`: every space at or under it (`install` asks first);
-- the first segment is the source when it is the alias of a source with `spaces/`; otherwise the
-  spec is a path (`tech/web`, `tech/`), taken from the highest-priority source that has it.
+- an id, `lgat`, `lgat/tech/web`: that space only (`lgat` is the default source's root space);
+- a prefix ending in `/`, `lgat/`, `lgat/tech/`: every space at or under it, in every source of the
+  organisation (`lgat/` takes `lgat/marketing/...` too; `install` asks first);
+- the first segment is the organisation when it is the label of one with `spaces/`; otherwise the
+  spec is a path (`tech/web`, `marketing/social`), taken from the highest-priority organisation
+  that has it.
 
 `install` takes several specs (`wsm install lgat/ cnfs/partitia`); a spec that names no space fails
 before anything is linked. `remove` takes the same forms, matched against what is installed.
@@ -97,7 +105,7 @@ Nothing is recorded. What is installed is read off the links:
 
 | STATUS | Meaning |
 | --- | --- |
-| `-` | not installed: `<root>/<source>/<path>/space.yml` is not a link to the space's `space.yml` |
+| `-` | not installed: `<root>/<id>/space.yml` is not a link to the space's `space.yml` |
 | `ok` | installed, and every file's link is right |
 | `partial` | installed, and NOTE counts what is not: `missing` (no link yet, e.g. a file new in the source: `wsm install`), `wrong` (a link to something else), `in the way` (a file or directory of yours where a link goes: `wsm add FILE` or `wsm install -f`), `leftover` (a link whose file left the source: `wsm install` removes it) |
 | `not in the source` | the tree has the space's `space.yml` link, the source no longer has the space (`wsm remove` takes it) |
@@ -150,8 +158,8 @@ repositories:               # paths relative to the space's directory
     path: repos/app         # optional; left out, the name git clone would use (app)
   - url: git@github.com:lgat/docs    # cloned into docs
     name: docs              # optional; left out, the URL's last part
-  - source: core            # an anfs source: its clone stays where anfs keeps it, linked here
-    path: core              # optional; left out, the alias (url: clones one no list has)
+  - source: anfs/core       # an anfs source by its id: its clone stays where anfs keeps it, linked here
+    path: core              # optional; left out, the id's last segment (url: clones one no list has)
 skills:                     # agent skills in the space's directory, for it alone
   - anfs/pmm-images                  # a source's skill: linked, live (git-excluded)
   - vercel-labs/agent-skills:deploy-to-vercel   # anything else: npx skills (no :skill: all)
@@ -216,11 +224,12 @@ A repository's id is `<space id>/<path>` (`lgat/tech/web/app`). Its path may not
 lie inside a child space or hold one (`invalid`), so the longest prefix of an id that is a space is
 always its space. Two repositories of one `space.yml` may not share a path.
 
-**A `source:` entry** (anfs-mtsyn) is the anfs source of that alias, never a clone of the
-space's: its clone stays where anfs keeps the sources (`~/.local/share/anfs/sources/<alias>`), and
-`install` links the entry's path to it (absolute, so a moved space keeps it). A source no list has
-is added (`anfs src add <url> <alias>`, the entry's `url:`) and one not cloned is cloned there
-(`anfs src update <alias>`) first. Anything else at the path (a clone, a directory, a link
+**A `source:` entry** (anfs-mtsyn) is the anfs source of that id (`anfs/core`, `anfs/stack`, or
+`anfs` for the organisation's default source), never a clone of the space's: its clone stays where
+anfs keeps the sources (`~/.local/share/anfs/sources/<org>/<name>`, a default source's at
+`<org>/anfs`), and `install` links the entry's path to it (absolute, so a moved space keeps it). A
+source no list has is added (`anfs src add <url> <id>`, the entry's `url:`) and one not cloned is
+cloned there (`anfs src update <id>`) first. Anything else at the path (a clone, a directory, a link
 elsewhere) is refused, said, and never moved, `-f` or not. The space depends on the source, never
 the reverse: a space moved or reorganised never breaks the tools that run from the source. `wsm ls
 <id> --json`'s `links` has each one's state (`ok`, `missing`, `missing src`, `wrong`, `in the

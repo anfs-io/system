@@ -330,7 +330,16 @@ _dev_write() {
   anfs_record_unlock "$DVM_STATE_HOME/run.lock"
 }
 
-# The source checkout of <alias> into REPLY (a git work tree)
+# The checkout of device <id>'s record into REPLY: the one of its organisation's sources it is in
+_dev_src_dir() {
+  local d
+  d=$(git -C "${D_FILE[$1]%/*}" rev-parse --show-toplevel 2>/dev/null) ||
+    anfs_die "$1's record is not in a git checkout: $(anfs_display "${D_FILE[$1]}")"
+  REPLY="$d"
+}
+
+# The checkout of source <id> into REPLY (a git work tree): an organisation's label is its default
+# source, where a new record is written
 _src_dir() {
   gitsrc_collect
   [[ "$(gitsrc_index "$1")" != 9999 ]] || anfs_die_next "anfs src list" "source '$1' not found"
@@ -675,7 +684,7 @@ cmd_approve() {
   [[ -n "$hub" ]] || hub="$here"
   _dev_load
   # what the device pushed: the source's latest
-  if _dev_id "$spec"; then _src_dir "${D_SRC[$REPLY]}"; _src_pull "$REPLY"; _dev_reload; fi
+  if _dev_id "$spec"; then _dev_src_dir "$REPLY"; _src_pull "$REPLY"; _dev_reload; fi
   rc=0; _find_join "$spec" "$hub" "joined" || rc=$?
   case "$rc" in
     0) ;;
@@ -699,7 +708,7 @@ cmd_approve() {
   if [[ -n "${D_POSTURE[$id]:-}" && "${D_POSTURE[$id]}" != "{}" ]]; then
     while IFS=$'\t' read -r k v; do anfs_info "  posture $k: $v"; done < <(yq -p json -r 'to_entries | .[] | [.key, (.value | tostring)] | @tsv' <<< "${D_POSTURE[$id]}")
   fi
-  _src_dir "${D_SRC[$id]}"; dir="$REPLY"
+  _dev_src_dir "$id"; dir="$REPLY"
   _dev_write "${D_FILE[$id]}" ".joins[$at].state = \"active\""
   _src_commit "$dir" "devices/${D_NAME[$id]}/device.yml" "dvm: approve ${D_NAME[$id]}'s join to $hub for ${J_SPACES[$at]//,/ }"
   local sha="$REPLY"
@@ -726,7 +735,7 @@ cmd_revoke() {
   local spec="$1" hub="${CLI_OPT[hub]:-}" all="${CLI_OPT[all]:-false}" here id at dir rc i expr="" left=0 node sha
   _this_host; here="$REPLY"
   [[ -n "$hub" ]] || hub="$here"
-  if _dev_id "$spec"; then _src_dir "${D_SRC[$REPLY]}"; _src_pull "$REPLY"; _dev_reload; fi
+  if _dev_id "$spec"; then _dev_src_dir "$REPLY"; _src_pull "$REPLY"; _dev_reload; fi
   if $all; then
     _dev_id "$spec" || anfs_die_next "dvm list" "device '$spec' not found"
     id="$REPLY"
@@ -743,7 +752,7 @@ cmd_revoke() {
     id="$F_ID" at="$F_AT"
     expr=".joins[$at].state = \"revoked\" | del(.joins[$at].invite)"
   fi
-  _src_dir "${D_SRC[$id]}"; dir="$REPLY"
+  _dev_src_dir "$id"; dir="$REPLY"
   _dev_write "${D_FILE[$id]}" "$expr"
   _src_commit "$dir" "devices/${D_NAME[$id]}/device.yml" "dvm: revoke ${D_NAME[$id]}'s $($all && echo "joins" || echo "join to $hub")"
   sha="$REPLY"

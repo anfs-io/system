@@ -34,11 +34,14 @@ rsm_setup() {
   unset "${!PCM_@}"
   export TZ='<+08>-8' RSM_NOW=$(( T0 + 6 * 3600 )) RSM_HOST=testhost COLUMNS=80
   RSM="$HOME/.local/bin/rsm"
-  # the sources: this checkout as core, and the test's own (mine), first
-  mkdir -p "$HOME/mine/reports"
-  printf 'sources:\n  mine: {url: %s}\n  core: {url: %s}\n' "$HOME/mine" "$CORE" > "$HOME/.config/anfs/sources.yml"
-  ln -sfn "$HOME/mine" "$HOME/.local/share/anfs/sources/mine"
-  ln -sfn "$CORE" "$HOME/.local/share/anfs/sources/core"
+  # the sources: the test's own organisation (mine) first, then this checkout as organisation
+  # anfs's core source (the tool's own list, a temp one: sources/anfs/core)
+  mkdir -p "$HOME/mine/reports" "$HOME/.local/share/anfs/sources/mine" "$HOME/.local/share/anfs/sources/anfs"
+  printf 'org: {label: anfs, url: https://github.com/anfs-io/.anfs}\nsources:\n  core: {url: %s}\n' "$CORE" > "$HOME/default-sources.yml"
+  export ANFS_SOURCES_DEFAULT="$HOME/default-sources.yml"
+  printf 'sources:\n  mine: {url: %s}\n' "$HOME/mine" > "$HOME/.config/anfs/sources.yml"
+  ln -sfn "$HOME/mine" "$HOME/.local/share/anfs/sources/mine/anfs"
+  ln -sfn "$CORE" "$HOME/.local/share/anfs/sources/anfs/core"
 }
 
 rsm() { "$RSM" "$@"; }

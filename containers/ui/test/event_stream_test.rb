@@ -53,7 +53,7 @@ class EventStreamTest < UiTest
   end
 
   test "sends the panel again when its kind changes, and a keepalive otherwise" do
-    @store.put("containers", rows_result("containers", [{ "container" => "stack/minio", "status" => nil }]))
+    @store.put("containers", rows_result("containers", [{ "container" => "anfs/minio", "status" => nil }]))
     socket = run_stream("containers", limit: 3, publish: %w[containers])
 
     assert_includes socket.writes[1], "minio"

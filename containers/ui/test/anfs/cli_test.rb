@@ -18,10 +18,10 @@ class CLITest < UiTest
   end
 
   test "reads any shape but a text answer, and calls any method by name (a stack tool's) as it answers" do
-    cli = tools({ ["psm.show", { "skill" => "stack/hi" }] => { "skill" => "stack/hi" },
+    cli = tools({ ["psm.show", { "skill" => "anfs/hi" }] => { "skill" => "anfs/hi" },
                   ["dsm.show", { "ref" => "notes/a.md" }] => "# A\n", "kit.serve.list" => [] })
 
-    assert_equal "stack/hi", cli.read { it.psm.show(skill: "stack/hi") }.rows.skill
+    assert_equal "anfs/hi", cli.read { it.psm.show(skill: "anfs/hi") }.rows.skill
     assert_equal "dsm: output was not JSON", cli.read { it.dsm.show(ref: "notes/a.md") }.error
     assert_equal "# A\n", cli.call("dsm.show", ref: "notes/a.md").rows
     assert_equal [], cli.call("kit.serve.list").rows
@@ -48,17 +48,17 @@ class CLITest < UiTest
   end
 
   test "streams a job's run with yes, each line as the tool prints it (Output#line), its exit the Result's" do
-    install = ["ppm.install", { "package_spec" => "stack/ruby", "yes" => true }]
+    install = ["ppm.install", { "package_spec" => "anfs/ruby", "yes" => true }]
     cli = tools({ install => [{ "note" => "starting" }, "a child's line",
-                              { "item" => "stack/ruby", "status" => "installed", "detail" => "3.4.1" },
-                              { "summary" => "Installed 1 package" }, { "next" => "ppm show stack/ruby" }] })
+                              { "item" => "anfs/ruby", "status" => "installed", "detail" => "3.4.1" },
+                              { "summary" => "Installed 1 package" }, { "next" => "ppm show anfs/ruby" }] })
     lines = []
 
-    result = cli.stream(Anfs::Request.of("ppm.install", package_spec: "stack/ruby")) { lines << it }
+    result = cli.stream(Anfs::Request.of("ppm.install", package_spec: "anfs/ruby")) { lines << it }
 
     assert_attributes result, ok?: true, exit_code: 0
-    assert_equal ["starting", "a child's line", "  stack/ruby  installed  3.4.1", "Installed 1 package",
-                  "next: ppm show stack/ruby"], lines
+    assert_equal ["starting", "a child's line", "  anfs/ruby  installed  3.4.1", "Installed 1 package",
+                  "next: ppm show anfs/ruby"], lines
     assert_equal [install], cli.streams
   end
 
@@ -74,10 +74,10 @@ class CLITest < UiTest
   end
 
   test "records a typed call as its request without sending it; the stubs check its params" do
-    request = Anfs::CLI.request { it.dsm.state(id: "anfs-x", state: "done", repo: "anfs-dev/docs", yes: nil) }
+    request = Anfs::CLI.request { it.dsm.state(id: "anfs-x", state: "done", repo: "anfs/docs", yes: nil) }
 
-    assert_equal Anfs::Request.of("dsm.state", id: "anfs-x", state: "done", repo: "anfs-dev/docs"), request
-    assert_equal ["dsm.state", "repo=anfs-dev/docs", "id=anfs-x", "state=done"], request.words
+    assert_equal Anfs::Request.of("dsm.state", id: "anfs-x", state: "done", repo: "anfs/docs"), request
+    assert_equal ["dsm.state", "repo=anfs/docs", "id=anfs-x", "state=done"], request.words
     assert_nil(Anfs::CLI.request { nil })
     assert_raises(ArgumentError) { Anfs::CLI.request { it.dsm.state(id: "anfs-x") } }
     assert_raises(ArgumentError) { Anfs::CLI.request { it.dsm.state(id: "anfs-x", state: "done", nope: 1) } }

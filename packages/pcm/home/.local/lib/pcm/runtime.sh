@@ -209,8 +209,10 @@ _override_mount_sets() {
   printf '    volumes:\n%s' "$lines"
 }
 
-# Every anfs source, at <target>/<alias>: the clone (or the directory a local source links to)
-# resolved, since a link inside the container would point at a host path
+# Every anfs source, at <target>/<org>/<dir>, the layout of the host's sources directory
+# (sources.sh: gitsrc_subdir; an organisation's default source at <org>/anfs): the clone (or the
+# directory a local source links to) resolved, since a link inside the container would point at a
+# host path
 mount_set_anfs_sources() {
   local target="${1%/}" ro="$2" i name dir suffix=""
   [[ "$ro" == true ]] && suffix=":ro"
@@ -218,7 +220,8 @@ mount_set_anfs_sources() {
   for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
     name="${GITSRC_NAMES[$i]}"
     dir=$(cd -P "$(gitsrc_dir "$name")" 2>/dev/null && pwd) || continue
-    printf '      - "%s:%s/%s%s"\n' "$dir" "$target" "$name" "$suffix"
+    gitsrc_subdir "$name"
+    printf '      - "%s:%s/%s%s"\n' "$dir" "$target" "$REPLY" "$suffix"
   done
 }
 

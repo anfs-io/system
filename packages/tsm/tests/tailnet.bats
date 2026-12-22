@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# dvm.d/tsm/tailnet, core/dvm's tailnet adapter: offline. tailscale, curl and a secrets tool are
+# dvm.d/tsm/tailnet, anfs/dvm's tailnet adapter: offline. tailscale, curl and a secrets tool are
 # stubs on PATH (curl logs its method, URL and the config it read on stdin, the key masked), and
 # every run is in a temp HOME. Nothing touches a tailnet or the network.
 #

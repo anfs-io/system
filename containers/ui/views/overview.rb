@@ -150,7 +150,7 @@ module Views
   end
 
   # System: every kind at a glance (a card each: its count, a bar of its statuses, each status a
-  # link to them), then sources against kinds. On a phone it is the menu of kinds the tab bar opens.
+  # link to them), then organisations against kinds. On a phone it is the menu of kinds the tab bar opens.
   class System < Phlex::HTML
     include Sortable
 
@@ -224,11 +224,12 @@ module Views
       end
     end
 
-    # Kinds whose rows belong to a source, as columns; sources as rows.
+    # Kinds whose rows belong to a source, as columns; organisations as rows (a resource's
+    # address names its organisation, never one of its sources: anfs/pcm), each with its sources.
     def matrix
       kinds = Anfs::KINDS.values.select { it.sourced == true }
       by_source = kinds.to_h { |kind| [kind.key, @store.rows(kind.key).group_by(&kind.source)] }
-      sources = @store.rows("sources").to_h { [it.source, it] }
+      sources = @store.rows("sources").group_by { Anfs.org_of(it) }
       aliases = sources.keys | by_source.values.flat_map(&:keys).compact.sort
 
       div(class: "scroll") do
@@ -246,12 +247,14 @@ module Views
       end
     end
 
-    def matrix_row(name, source, kinds, by_source)
+    # <sources>: the organisation's rows of Sources (nil: none, "not a source"); a badge each, its
+    # title the source's id
+    def matrix_row(name, sources, kinds, by_source)
       tr do
         th(scope: "row", data: { sort_value: name }) do
           plain name
           whitespace
-          source ? render(Badge.new(source.status)) : span(class: "muted") { "not a source" }
+          sources ? sources.each { render Badge.new(it.status, title: it.source) } : span(class: "muted") { "not a source" }
         end
         kinds.each do |kind|
           rows = by_source.dig(kind.key, name)

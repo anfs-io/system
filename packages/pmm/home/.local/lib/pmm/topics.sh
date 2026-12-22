@@ -169,10 +169,11 @@ machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME:
                        project's: its file's). A provisioner as an image's
                        step has it (pmm help provisioners), told
                        ANFS_MACHINE_NAME and ANFS_MACHINE_SOURCE (the
-                       source that defines it, empty for a local or a
-                       project's machine) too, ANFS_IMAGE_DIR being that
+                       organisation that defines it, empty for a local or
+                       a project's machine) too, ANFS_IMAGE_DIR being that
                        directory. An anfs step installs the machine's
-                       source in the guest, with core and stack
+                       organisation's sources in the guest, with the
+                       tool's own (anfs/core, anfs/stack)
 
 Sizes: machines/sizes.yml in a source, a map of name to {cpus, memory, disk};
 a higher-priority source wins by name. A setting is the first of: the
@@ -337,15 +338,16 @@ provision/*
                        _FILES and _SSH_PUBKEY
   50-toolkit.anfs      installs the anfs toolkit as the image's user. YAML:
                        sources: pushed (the guest clones them; the default) |
-                       host (this machine's clones are copied in and
-                       anfs setup --sources links them) | [lgat] (host,
-                       with these user sources) | {pushed: [lgat]},
-                       repo: <url> (host: or a host source's alias),
+                       host (this machine's checkouts are copied in, at
+                       <org>/<dir> as on the host, and anfs setup
+                       --sources links them) | [lgat] (host, with these
+                       organisations' sources) | {pushed: [lgat]},
+                       repo: <url> (host: or a host source's id),
                        packages: [...], installer: <url>. The guest gets
-                       core and stack, and a machine's step the source
-                       that defines it (ANFS_MACHINE_SOURCE) unless
-                       sources: lists others; never the person's own
-                       source (the one the user list links into)
+                       anfs/core and anfs/stack, and a machine's step the
+                       organisation that defines it (ANFS_MACHINE_SOURCE)
+                       unless sources: lists others; never the person's
+                       own organisation
 
 files/      copied to the guest for the steps ($ANFS_IMAGE_FILES)
 test.sh     what `pmm image test` runs: the image's, else the nearest up its

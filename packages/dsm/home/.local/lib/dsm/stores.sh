@@ -276,16 +276,19 @@ _pj_tree_ids() {
 }
 
 # Resolve one id into REPLY (its clone's directory); 1 and PJ_WHY (unknown, not cloned here, a
-# path) when it does not resolve. An id with a / is a wsm repository's (or <space>/<name>), else
-# a source's alias
+# path) when it does not resolve. An id is a source's (anfs src ls: <org>, <org>/<name>) or a wsm
+# repository's (<space>/<path>, or <space>/<name>): <org>/<name> may be either
 _pj_resolve() {
   local id="$1"
   REPLY="" PJ_WHY=""
   if [[ "$id" == /* || "$id" == "~"* || "$id" == .* ]]; then PJ_WHY="a path, not an id"; return 1; fi
   if [[ -z "${PJ_KNOWN[$id]:-}" && -n "${PJ_BYNAME[$id]:-}" ]]; then id="${PJ_BYNAME[$id]}"; fi
   if [[ -z "${PJ_KNOWN[$id]:-}" ]]; then
-    if [[ "$id" == */* ]]; then PJ_WHY="no such wsm repository (wsm repo list)"
-    else PJ_WHY="no such source (anfs src ls)"; fi
+    local s org=false
+    for s in ${PJ_SRC[@]+"${PJ_SRC[@]}"}; do [[ "${s%%/*}" != "${id%%/*}" ]] || { org=true; break; }; done
+    if [[ "$id" != */* ]]; then PJ_WHY="no such source (anfs src ls)"
+    elif [[ "$id" != */*/* ]] && $org; then PJ_WHY="no such source or wsm repository (anfs src ls, wsm repo list)"
+    else PJ_WHY="no such wsm repository (wsm repo list)"; fi
     return 1
   fi
   if [[ -z "${PJ_DIR[$id]}" ]]; then

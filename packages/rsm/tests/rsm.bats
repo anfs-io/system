@@ -44,14 +44,14 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 @test "list: core's four resources; a source's own shadows one of the same name" {
   run rsm list
   [ "$status" -eq 0 ]
-  [ "$(cut -f1 <<< "$output" | paste -sd, -)" = "core/digest,core/release-notes,core/rollup,core/weekly-summary" ]
+  [ "$(cut -f1 <<< "$output" | paste -sd, -)" = "anfs/digest,anfs/release-notes,anfs/rollup,anfs/weekly-summary" ]
   mkdir -p "$HOME/mine/reports/weekly-summary"
   printf -- '---\ntitle: Mine\ndescription: "Mine, for the week"\nchecks: [trace, percent]\n---\n\nThe body.\n' > "$HOME/mine/reports/weekly-summary/report.md"
   run rsm list --json
-  [ "$(jf "$output" 'map(select(.report | endswith("/weekly-summary"))) | map("\(.report) \(.shadowed)") | join(",")')" = "mine/weekly-summary false,core/weekly-summary true" ]
+  [ "$(jf "$output" 'map(select(.report | endswith("/weekly-summary"))) | map("\(.report) \(.shadowed)") | join(",")')" = "mine/weekly-summary false,anfs/weekly-summary true" ]
   run rsm show weekly-summary --json
-  [ "$(jf "$output" '"\(.source) \(.title) \(.checks | join(" ")) \(.audience) \(.waits) \(.shadows | join(" "))"')" = "mine Mine trace percent owner none core" ]
-  run rsm show core/weekly-summary
+  [ "$(jf "$output" '"\(.source) \(.title) \(.checks | join(" ")) \(.audience) \(.waits) \(.shadows | join(" "))"')" = "mine Mine trace percent owner none anfs" ]
+  run rsm show anfs/weekly-summary
   [[ "$output" == *"Weekly summary"* ]]
   run rsm show nothing
   [ "$status" -eq 1 ]

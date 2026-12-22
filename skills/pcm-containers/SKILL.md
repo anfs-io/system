@@ -192,7 +192,7 @@ generates them in its override at every `up`:
 ```yaml
 x-pcm:
   mounts:
-    - set: anfs-sources     # every anfs source, at <target>/<alias>
+    - set: anfs-sources     # every anfs source, at <target>/<org>/anfs or <target>/<org>/<name>
       target: /src
       service: box          # optional: one compose service (default: all of them)
       readonly: false       # optional: read-only unless it says false

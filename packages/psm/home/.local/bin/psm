@@ -199,7 +199,7 @@ _abbreviate() { anfs_display "$1"; }
 #   skills:
 #     - {address: anfs/pmm-images, asked: [anfs/pmm-images, anfs-io/system:pmm-images],
 #        name: pmm-images, how: link, scope: user, dir: <the skill's directory, as last linked>,
-#        ref: <the source's commit>, by: [stack:core/system, manual], installed_at: <utc>}
+#        ref: <the source's commit>, by: [stack:anfs/system, manual], installed_at: <utc>}
 #     - {address: owner/repo, name: "*", how: npx, scope: user, repo: owner/repo, version: <npx's>,
 #        by: [manual], ...}
 # by: is manual or a caller's --by label, stored and matched as it is (lib/anfs/record.sh). A
@@ -791,11 +791,12 @@ cmd_path() {
 # names only: each source's skills, and what the record names.
 complete_address() {
   local f
-  for f in "$ANFS_SOURCES_HOME"/*/skills/*/SKILL.md; do
+  # sources/<org>/<source>/skills/<name>: the address is <org>/<name>, whichever source has it
+  for f in "$ANFS_SOURCES_HOME"/*/*/skills/*/SKILL.md; do
     [[ -f "$f" ]] || continue
-    f="${f%/SKILL.md}"
-    printf '%s/%s\n' "$(basename "${f%/skills/*}")" "${f##*/}"
-  done
+    f="${f%/SKILL.md}" f="${f#"$ANFS_SOURCES_HOME"/}"
+    printf '%s/%s\n' "${f%%/*}" "${f##*/}"
+  done | sort -u
 }
 complete_skill() {
   [[ -f "$PSM_STATE_HOME/skills.yml" ]] || return 0

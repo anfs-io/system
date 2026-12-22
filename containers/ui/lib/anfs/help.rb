@@ -27,7 +27,7 @@ module Anfs
     SLUG = %r{[A-Za-z0-9][A-Za-z0-9_-]*(?:/[A-Za-z0-9][A-Za-z0-9_-]*)*}
     # Where docs/ is in its source, and the source it is (the Sources kind's row)
     IN_SOURCE = "docs"
-    SOURCE = "core"
+    SOURCE = "anfs/core"
     # The prefix of a document's heading ids (Views::Markdown ids:), clear of the page's own ids
     IDS = "doc-"
     PATH = "/help"

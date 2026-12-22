@@ -46,7 +46,7 @@ class PollerTest < UiTest
   test "keeps everything the bus delivered for the events page: the type, subject, space and who, newest first" do
     poller = poller(tools)
     poller.apply(event("report.filed", "r-20261023-1", { "to" => "file" },
-                       source: "/anfs/spaces/tkj76y3nfx", spacepath: "anfs-dev", actor: "claude:2e9431a0",
+                       source: "/anfs/spaces/tkj76y3nfx", spacepath: "anfs", actor: "claude:2e9431a0",
                        actorrole: "maintainer"))
     poller.apply(event("run.completed", "019a", {}, source: "/anfs/spaces/tkj76y3nfx", actor: "anfsd"))
 
@@ -54,7 +54,7 @@ class PollerTest < UiTest
     assert_attributes Struct.new(*newest.keys).new(*newest.values), type: "run.completed", subject: "019a",
                                                                     space: "tkj76y3nfx", by: "anfsd"
     assert_attributes Struct.new(*oldest.keys).new(*oldest.values),
-                      type: "report.filed", subject: "r-20261023-1", space: "anfs-dev",
+                      type: "report.filed", subject: "r-20261023-1", space: "anfs",
                       by: "claude:2e9431a0 as maintainer", time: Time.utc(2026, 10, 23, 19, 22, 7.804r).localtime
   end
 end
@@ -64,9 +64,9 @@ class PollerContainersTest < UiTest
   include PollerHelpers
 
   ROWS = [{ "container" => "local/valkey", "status" => "shadowed", "version" => "0.1.0" },
-          { "container" => "stack/valkey", "status" => "running", "version" => "0.1.0" },
-          { "container" => "stack/authentik", "status" => "running", "version" => "0.2.0" },
-          { "container" => "stack/postgres", "status" => nil, "version" => "0.1.0" }].freeze
+          { "container" => "anfs/valkey", "status" => "running", "version" => "0.1.0" },
+          { "container" => "anfs/authentik", "status" => "running", "version" => "0.2.0" },
+          { "container" => "anfs/postgres", "status" => nil, "version" => "0.1.0" }].freeze
 
   def setup
     @store = Anfs::Store.new
@@ -79,31 +79,31 @@ class PollerContainersTest < UiTest
 
   test "gives the winning resource's row pcm's status, and runs no command" do
     @poller.apply(container("died", "valkey_valkey_1"))
-    assert_equal "stopped", status("stack/valkey")
+    assert_equal "stopped", status("anfs/valkey")
 
     @poller.apply(container("removed", "valkey_valkey_1"))
-    assert_nil status("stack/valkey")
+    assert_nil status("anfs/valkey")
 
     @poller.apply(container("created", "valkey_valkey_1"))
-    assert_equal "stopped", status("stack/valkey")
+    assert_equal "stopped", status("anfs/valkey")
 
     @poller.apply(container("started", "valkey_valkey_1"))
-    assert_equal "running", status("stack/valkey")
+    assert_equal "running", status("anfs/valkey")
     assert_equal "shadowed", status("local/valkey")
-    assert_equal "0.1.0", @store.rows("containers").find { it.container == "stack/valkey" }.version
+    assert_equal "0.1.0", @store.rows("containers").find { it.container == "anfs/valkey" }.version
   end
 
   test "keeps a service running while one of its containers does" do
     @poller.apply(container("started", "authentik_server_1"))
     @poller.apply(container("started", "authentik_worker_1"))
     @poller.apply(container("died", "authentik_worker_1"))
-    assert_equal "running", status("stack/authentik")
+    assert_equal "running", status("anfs/authentik")
 
     @poller.apply(container("died", "authentik_server_1"))
-    assert_equal "stopped", status("stack/authentik")
+    assert_equal "stopped", status("anfs/authentik")
 
     %w[server worker].each { @poller.apply(container("removed", "authentik_#{it}_1")) }
-    assert_nil status("stack/authentik")
+    assert_nil status("anfs/authentik")
   end
 
   test "changes no row for health, pods, a container pcm did not start or a service it does not list" do
@@ -127,7 +127,7 @@ class PollerContainersTest < UiTest
 
     poller.refresh(Anfs::KINDS.fetch("containers"))
 
-    assert_equal "stopped", status("stack/valkey")
+    assert_equal "stopped", status("anfs/valkey")
   end
 end
 
@@ -135,12 +135,12 @@ end
 class PollerCoordinatorsTest < UiTest
   include PollerHelpers
 
-  SPACES = [{ "space" => "anfs-dev", "status" => "ok", "id" => "tkj76y3nfx" },
+  SPACES = [{ "space" => "anfs", "status" => "ok", "id" => "tkj76y3nfx" },
             { "space" => "lgat", "status" => "ok", "id" => "m2vq7cfr4k" },
             { "space" => "old", "status" => nil, "id" => nil }].freeze
-  LEASES = [{ "space" => "anfs-dev", "id" => "tkj76y3nfx", "role" => "coordinator", "holder" => "claude:5a52b1c0",
+  LEASES = [{ "space" => "anfs", "id" => "tkj76y3nfx", "role" => "coordinator", "holder" => "claude:5a52b1c0",
               "status" => "listening" },
-            { "space" => "anfs-dev", "id" => "tkj76y3nfx", "role" => "reviewer", "holder" => "shell:rob",
+            { "space" => "anfs", "id" => "tkj76y3nfx", "role" => "reviewer", "holder" => "shell:rob",
               "status" => "working" },
             { "space" => "lgat", "id" => "m2vq7cfr4k", "role" => "coordinator", "holder" => "claude:77aa01bc",
               "status" => "free" }].freeze
@@ -171,7 +171,7 @@ class PollerCoordinatorsTest < UiTest
   def lease_lists = @tools.reads.count(["wsm.lease.list", {}])
 
   test "lists the leases with the spaces: the coordinator's holder and status, none when free" do
-    assert_equal "claude:5a52b1c0 (listening)", holder("anfs-dev")
+    assert_equal "claude:5a52b1c0 (listening)", holder("anfs")
     assert_nil holder("lgat")
     assert_nil holder("old")
     assert_equal 1, lease_lists
@@ -181,11 +181,11 @@ class PollerCoordinatorsTest < UiTest
     queue = @hub.subscribe
     @poller.apply(lease("expired", "tkj76y3nfx", "claude:9f3e2d1c"))
     @poller.apply(lease("claimed", "tkj76y3nfx"))
-    assert_equal "claude:9f3e2d1c (working)", holder("anfs-dev")
+    assert_equal "claude:9f3e2d1c (working)", holder("anfs")
 
     @poller.apply(lease("claimed", "m2vq7cfr4k", "shell:rob"))
     @poller.apply(lease("released", "tkj76y3nfx"))
-    assert_nil holder("anfs-dev")
+    assert_nil holder("anfs")
     assert_equal "shell:rob (working)", holder("lgat")
     assert_equal 1, lease_lists
     assert_includes keys(queue), "spaces"
@@ -204,14 +204,14 @@ class PollerCoordinatorsTest < UiTest
   test "the reconcile's list wins over older events; one that came while it ran is applied again" do
     @poller.apply(lease("claimed", "tkj76y3nfx"))
     @poller.refresh(@spaces)
-    assert_equal "claude:5a52b1c0 (listening)", holder("anfs-dev")
+    assert_equal "claude:5a52b1c0 (listening)", holder("anfs")
 
     @leases = lambda do
       @poller.apply(lease("released", "tkj76y3nfx")) # the session ended mid-list
       LEASES
     end
     @poller.refresh(@spaces)
-    assert_nil holder("anfs-dev")
+    assert_nil holder("anfs")
   end
 
   test "keeps the last leases when wsm lease list fails, and publishes nothing when nothing changed" do
@@ -219,7 +219,7 @@ class PollerCoordinatorsTest < UiTest
     queue = @hub.subscribe
     @poller.refresh(@spaces)
 
-    assert_equal "claude:5a52b1c0 (listening)", holder("anfs-dev")
+    assert_equal "claude:5a52b1c0 (listening)", holder("anfs")
     assert_equal 0, queue.size
   end
 end
@@ -243,7 +243,7 @@ class PollerTimingTest < UiTest
     end
   end
 
-  VALKEY = [{ "container" => "stack/valkey", "status" => nil }].freeze
+  VALKEY = [{ "container" => "anfs/valkey", "status" => nil }].freeze
   WINDOW = Anfs::Poller::COALESCE
 
   def setup
@@ -272,7 +272,7 @@ class PollerTimingTest < UiTest
   end
 
   test "re-reads only the kind an event names, and only for the events that name one" do
-    run_with([event("source.updated", "core", { "from" => "a", "to" => "b" }),
+    run_with([event("source.updated", "anfs/core", { "from" => "a", "to" => "b" }),
               event("podman.connected"),
               event("report.filed", "r-1"), event("run.completed", "019a"), event("pod.created", "pod_x"),
               container("started", "valkey_valkey_1")])
@@ -281,13 +281,13 @@ class PollerTimingTest < UiTest
   end
 
   test "reads once for a burst, however many events" do
-    run_with(Array.new(200) { event("source.updated", "core") } + Array.new(200) { event("podman.disconnected") })
+    run_with(Array.new(200) { event("source.updated", "anfs/core") } + Array.new(200) { event("podman.disconnected") })
 
     assert_equal({ "anfs.src.list" => 2, "pcm.list" => 2, "ppm.list" => 1, "pmm.list" => 1 }, @calls)
   end
 
   test "reads at most once per window while events keep coming" do
-    run_with(Array.new(20) { [event("source.updated", "core"), 0.5] }.flatten, wait: 10)
+    run_with(Array.new(20) { [event("source.updated", "anfs/core"), 0.5] }.flatten, wait: 10)
 
     gaps = @times["anfs.src.list"].each_cons(2).map { |earlier, later| later - earlier }
     assert_operator gaps.size, :>=, 4
@@ -295,7 +295,7 @@ class PollerTimingTest < UiTest
   end
 
   test "reads at once on the first event after a quiet spell" do
-    run_with([3, event("source.updated", "core")], wait: 4)
+    run_with([3, event("source.updated", "anfs/core")], wait: 4)
 
     first, second = @times["anfs.src.list"]
     assert_in_delta 4.0, second - first

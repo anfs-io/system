@@ -3,8 +3,10 @@
 # quickly. They read file names only. Sourced by ~/.local/bin/pmm; functions only.
 
 # Every machine: the project's (a pmm.yml here or above: its names under machines:, read as text),
-# then the catalog's name, source/name and machine name (<source>-<name>; a name: in a machine.yml
-# is not read here), then the ones made: a resource gone, a project's <project>/<name>
+# then the catalog's name, <org>/name and machine name (<org>-<name>; a name: in a machine.yml
+# is not read here), then the ones made: a resource gone, a project's <project>/<name>. The
+# sources are checked out at $ANFS_SOURCES_HOME/<org>/<dir> (sources.sh: gitsrc_subdir): a
+# resource's organisation is the directory two above its machines/ or images/
 complete_machine() {
   local f name line in=false
   {
@@ -16,13 +18,13 @@ complete_machine() {
         fi
       done < "$f"
     fi
-    for f in "$PMM_MACHINES_HOME"/*/machine.yml "$ANFS_SOURCES_HOME"/*/machines/*/machine.yml; do
+    for f in "$PMM_MACHINES_HOME"/*/machine.yml "$ANFS_SOURCES_HOME"/*/*/machines/*/machine.yml; do
       [[ -f "$f" ]] || continue
       f="${f%/machine.yml}"
       name="${f##*/}"
       printf '%s\n' "$name"
       [[ "$f" == "$PMM_MACHINES_HOME"/* ]] && continue
-      f="${f%/machines/*}"
+      f="${f%/*/machines/*}"
       printf '%s/%s\n' "${f##*/}" "$name"
       [[ "$name" == "${f##*/}"-* ]] || printf '%s-%s\n' "${f##*/}" "$name"
     done
@@ -47,43 +49,44 @@ complete_snapshot() {
     printf '%s\n' "${d##*/}"
   done
 }
-# What install takes: a machine, or source/ for everything a source defines
+# What install takes: a machine, or <org>/ for everything an organisation defines
 complete_machine_spec() {
   local d
   complete_machine
-  for d in "$ANFS_SOURCES_HOME"/*/machines; do
+  for d in "$ANFS_SOURCES_HOME"/*/*/machines; do
     [[ -d "$d" ]] || continue
-    d="${d%/*}"
+    d="${d%/*/*}"
     printf '%s/\n' "${d##*/}"
   done | awk '!seen[$0]++'
 }
-# Every image: its name, and source/name
+# Every image: its name, and <org>/name
 complete_image() {
   local f name
-  for f in "$PMM_IMAGES_HOME"/*/image.yml "$ANFS_SOURCES_HOME"/*/images/*/image.yml \
-    "$ANFS_SOURCES_HOME"/*/machines/images/*/image.yml; do
+  for f in "$PMM_IMAGES_HOME"/*/image.yml "$ANFS_SOURCES_HOME"/*/*/images/*/image.yml \
+    "$ANFS_SOURCES_HOME"/*/*/machines/images/*/image.yml; do
     [[ -f "$f" ]] || continue
     f="${f%/image.yml}"
     name="${f##*/}"
     printf '%s\n' "$name"
     [[ "$f" == "$PMM_IMAGES_HOME"/* ]] && continue
-    f="${f%/images/*}" f="${f%/machines}"
+    f="${f%/images/*}" f="${f%/machines}" f="${f%/*}"
     printf '%s/%s\n' "${f##*/}" "$name"
   done | awk '!seen[$0]++'
 }
-# Every source there is a clone of (image new --source)
+# Every source there is a checkout of, by its id (image new --source): <org> for an
+# organisation's default source (<org>/anfs), <org>/<name> for a delegated one
 complete_source() {
   local d
-  for d in "$ANFS_SOURCES_HOME"/*/; do
+  for d in "$ANFS_SOURCES_HOME"/*/*/; do
     [[ -d "$d" ]] || continue
-    d="${d%/}"
-    printf '%s\n' "${d##*/}"
+    d="${d%/}" d="${d#"$ANFS_SOURCES_HOME"/}"
+    if [[ "${d#*/}" == anfs ]]; then printf '%s\n' "${d%%/*}"; else printf '%s\n' "$d"; fi
   done
 }
 # The names at the top level of each sizes.yml
 complete_size() {
   local f line
-  for f in "$PMM_MACHINES_HOME"/sizes.yml "$ANFS_SOURCES_HOME"/*/machines/sizes.yml; do
+  for f in "$PMM_MACHINES_HOME"/sizes.yml "$ANFS_SOURCES_HOME"/*/*/machines/sizes.yml; do
     [[ -f "$f" ]] || continue
     while IFS= read -r line; do
       [[ "$line" =~ ^([A-Za-z0-9][A-Za-z0-9_.-]*): ]] && printf '%s\n' "${BASH_REMATCH[1]}"

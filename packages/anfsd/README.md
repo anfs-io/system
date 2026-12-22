@@ -102,7 +102,7 @@ it wants you told of in its `space.yml`'s `rules:`:
 rules:
   - {on: approval.requested, notify: person}          # an approval waiting on you
   - {on: run.resolved, notify: person}                # what came of a report a run worked on
-  - {name: core-reports, on: {type: report.filed, data: {package: "core/*"}}, notify: person}
+  - {name: anfs-reports, on: {type: report.filed, data: {package: "anfs/*"}}, notify: person}
 ```
 
 `on:` is what a `wake:` rule takes (a type glob, `subject`, `data`, `space`). anfsd's notify sink

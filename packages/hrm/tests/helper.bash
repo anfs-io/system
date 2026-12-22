@@ -43,12 +43,13 @@ hrm_setup() {
 
 hrm() { "$HRM" "$@"; }
 
-# An anfs source <alias>, a directory under the temp dir, listed in the HOME's sources.yml (in
-# the order made: the first is the highest priority, and the person's own). Prints its path.
+# An anfs organisation <alias>, its default source a directory under the temp dir, listed in the
+# HOME's sources.yml (in the order made: the first is the highest priority, and the person's own)
+# and linked where anfs checks it out (sources/<org>/anfs). Prints its path.
 mksource() {
   local dir="$T/srcs/$1"
-  mkdir -p "$dir"
-  ln -sfn "$dir" "$HOME/.local/share/anfs/sources/$1"
+  mkdir -p "$dir" "$HOME/.local/share/anfs/sources/$1"
+  ln -sfn "$dir" "$HOME/.local/share/anfs/sources/$1/anfs"
   { [[ -s "$HOME/.config/anfs/sources.yml" ]] || echo sources: > "$HOME/.config/anfs/sources.yml"; printf '  %s: {url: "%s"}\n' "$1" "$dir" >> "$HOME/.config/anfs/sources.yml"; }
   printf '%s\n' "$dir"
 }
