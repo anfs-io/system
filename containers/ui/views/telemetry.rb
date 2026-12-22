@@ -1,13 +1,14 @@
 # frozen_string_literal: true
 
 module Views
-  # Admin's Telemetry (anfs-mszto): where this ui's traces, request log and errors go, as its settings
-  # say (Anfs::TelemetryStatus: the OTLP endpoint, whether a DSN is set, its host and project, never
-  # its key), links to them in Grafana and GlitchTip, and a button that raises a test error (POST
-  # /admin/telemetry/test-error, for a viewer who may act), to see one arrive, and one that makes a
-  # slow request (POST /admin/telemetry/test-slow, SLOW_SECONDS), to see the slow-route alert fire.
+  # System's Telemetry (anfs-mszto; under System: the machine's ui, the old /admin/telemetry
+  # redirects): where this ui's traces, request log and errors go, as its settings say
+  # (Anfs::TelemetryStatus: the OTLP endpoint, whether a DSN is set, its host and project, never its
+  # key), links to them in Grafana and GlitchTip, and a button that raises a test error (POST
+  # TEST_ERROR, for a viewer who may act), to see one arrive, and one that makes a slow request (POST
+  # TEST_SLOW, SLOW_SECONDS), to see the slow-route alert fire.
   class Telemetry < Phlex::HTML
-    PATH = "#{Anfs::ADMIN}/telemetry".freeze
+    PATH = "#{Anfs::ADMIN}/system/telemetry".freeze
     TEST_ERROR = "#{PATH}/test-error".freeze
     TEST_SLOW = "#{PATH}/test-slow".freeze
     SLOW_SECONDS = 3
@@ -21,6 +22,7 @@ module Views
 
     def view_template
       div(id: "telemetry", class: "max-w-3xl") do
+        render Crumbs.new(trail: [["System", System::PATH], ["Telemetry", nil]])
         header(class: "page-head") { h1 { "Telemetry" } }
         p(class: "mb-5 text-sm text-muted-foreground") do
           plain "Where this ui sends its traces, its request log and its errors. Each is off until its " \
@@ -138,6 +140,56 @@ module Views
         else
           p(class: "text-sm") { "Only from this machine, or with ANFS_UI_REMOTE_ACTIONS=1." }
         end
+      end
+    end
+  end
+
+  # System's "The ui's performance" (anfs-z1jkv's tiles, from an organisation's Home: they are the
+  # machine's): the ui's dashboard, Grafana and GlitchTip, each a tile opening it in a new tab when its
+  # URL is set (Anfs::TelemetryStatus#tiles), then Telemetry, this ui's own page of where they go
+  class TelemetryTiles < Phlex::HTML
+    TILE = "flex min-h-16 flex-col justify-center rounded-lg border border-border bg-background px-4 py-3 " \
+           "shadow-xs hover:border-ring hover:no-underline"
+    MUTED = "text-muted-foreground"
+
+    # tiles: [[label, note, url]] (Anfs::TelemetryStatus#tiles)
+    def initialize(tiles:)
+      @tiles = tiles
+    end
+
+    def view_template
+      section(id: "performance", aria_label: "The ui's performance", class: "mb-7") do
+        h2(class: "mb-2 text-sm font-semibold") { "The ui's performance" }
+        div(class: "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4") do
+          @tiles.each { |label, note, href| outside(label, note, href) }
+          a(href: Telemetry::PATH, class: "telemetry-tile #{TILE}") do
+            span(class: "font-medium") { "Telemetry" }
+            span(class: "truncate text-xs #{MUTED}") { "What is on, where it goes, the test error" }
+          end
+        end
+      end
+    end
+
+    private
+
+    def outside(label, note, href)
+      a(href:, target: "_blank", rel: "noopener noreferrer", class: TILE) do
+        span(class: "flex items-center gap-2") do
+          span(class: "font-medium") { label }
+          external
+          span(class: "sr-only") { "(opens in a new tab)" }
+        end
+        span(class: "truncate text-xs #{MUTED}") { note }
+      end
+    end
+
+    # Lucide's external-link
+    def external
+      svg(class: "size-3.5 #{MUTED}", viewbox: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2",
+          stroke_linecap: "round", stroke_linejoin: "round", aria_hidden: "true") do |s|
+        s.path(d: "M15 3h6v6")
+        s.path(d: "M10 14 21 3")
+        s.path(d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6")
       end
     end
   end

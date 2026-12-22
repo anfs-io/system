@@ -142,7 +142,7 @@ class TelemetryRouteTest < AppTest
   end
 
   test "names the span by the route's pattern: literals as they are, a named matcher by its name" do
-    { "/admin/telemetry" => "/admin/telemetry",
+    { "/admin/system/telemetry" => "/admin/system/telemetry",
       "/admin/events/01a17ef9-2490-7d18-adf2-7beeedff1261" => "/admin/events/:event_id",
       "/admin/packages" => "/admin/packages",
       "/commands/abc123" => "/commands/:id" }.each do |path, route|

@@ -54,7 +54,7 @@ services:
       OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=${ANFS_UI_ENVIRONMENT}"
       SENTRY_DSN: "${ANFS_UI_SENTRY_DSN}"
       SENTRY_ENVIRONMENT: "${ANFS_UI_ENVIRONMENT}"
-      # Where Admin's Telemetry links to: the browser's addresses of Grafana and GlitchTip
+      # Where System's tiles and Telemetry link to: the browser's addresses of Grafana and GlitchTip
       ANFS_UI_GRAFANA_URL: "${ANFS_UI_GRAFANA_URL}"
       ANFS_UI_GLITCHTIP_URL: "${ANFS_UI_GLITCHTIP_URL}"
     ports:

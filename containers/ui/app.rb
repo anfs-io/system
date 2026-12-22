@@ -281,12 +281,19 @@ class App < Roda
     # directory), the plugins' pages over every organisation (/admin/items), and every other kind's page
     r.on "admin" do
       r.is { r.get { page("Admin", "overview") } }
-      r.get("system") { page("System", "system") }
-      # Where this ui's traces, request log and errors go (anfs-mszto), and a test error to prove it
+      r.on "system" do
+        r.get(true) { page("System", "system") }
+        # Where this ui's traces, request log and errors go (anfs-mszto), and a test error to prove it
+        r.on "telemetry" do
+          r.get(true) { layout("Telemetry", "telemetry", telemetry_page, updates: false) }
+          r.post("test-error") { test_error! }
+          r.post("test-slow") { test_slow! }
+        end
+      end
+      # Telemetry was Admin's (/admin/telemetry): a page 301, a trial's post 308 (still a post)
       r.on "telemetry" do
-        r.get(true) { layout("Telemetry", "telemetry", telemetry_page, updates: false) }
-        r.post("test-error") { test_error! }
-        r.post("test-slow") { test_slow! }
+        r.get(true) { r.redirect(Views::Telemetry::PATH, 301) }
+        r.post(%w[test-error test-slow]) { |trial| r.redirect("#{Views::Telemetry::PATH}/#{trial}", 308) }
       end
       r.on "events" do
         r.get(true) { layout("Events", "events", events_page) }
@@ -377,7 +384,7 @@ class App < Roda
     Watch.new("system", [*Anfs::KINDS.keys, Anfs::Tailnet::KEY],
               lambda {
                 Views::System.new(store:, plugin_failures: plugins.failures, tailnet: tailnet.current,
-                                  hosts: opts.fetch(:hosts, HOSTS), hub: help.contents)
+                                  hosts: opts.fetch(:hosts, HOSTS), hub: help.contents, tiles: telemetry_tiles)
               })
   end
 
@@ -560,24 +567,27 @@ class App < Roda
     PageUpdates::REFRESH
   end
 
-  # Admin's Telemetry: what is configured (never the DSN's key), the links, the test error's button
+  # System's tiles to Grafana and GlitchTip (ANFS_UI_GRAFANA_URL, ANFS_UI_GLITCHTIP_URL; opts[:env], a test's)
+  def telemetry_tiles = Anfs::TelemetryStatus.from_env(opts.fetch(:env, ENV)).tiles
+
+  # System's Telemetry: what is configured (never the DSN's key), the links, the test error's button
   def telemetry_page
     Views::Telemetry.new(status: Anfs::TelemetryStatus.from_env(ENV, version: opts[:stale]&.started_version),
                          offer: may_act?)
   end
 
-  # POST /admin/telemetry/test-error: guarded as a row's action (local or remote actions allowed, same
+  # POST /admin/system/telemetry/test-error: guarded as a row's action (local or remote actions allowed, same
   # origin, the CSRF token), then raises Anfs::TelemetryTestError, which the error_handler records on
   # the request's span and reports to GlitchTip as any other, and answers with the failure page
   def test_error!
     refuse(403) unless may_act? && same_origin?
     check_csrf!
 
-    raise Anfs::TelemetryTestError, "A test error, raised on purpose from Admin's Telemetry " \
+    raise Anfs::TelemetryTestError, "A test error, raised on purpose from System's Telemetry " \
                                     "(anfs-ui #{opts[:stale]&.started_version || "unknown"})"
   end
 
-  # POST /admin/telemetry/test-slow: guarded as the test error, then answers after
+  # POST /admin/system/telemetry/test-slow: guarded as the test error, then answers after
   # Views::Telemetry::SLOW_SECONDS (opts[:slow_seconds], the tests'), back to the page: a request
   # over the alert rules' threshold
   def test_slow!

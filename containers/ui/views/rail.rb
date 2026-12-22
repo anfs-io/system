@@ -105,7 +105,8 @@ module Views
       def observed
         [Entry.new(label: "Events", href: Events::PATH, key: "events", icon: :events),
          Entry.new(label: "System", href: System::PATH, key: "system", icon: :system,
-                   children: [Entry.new(label: "Open on your phone", href: "#{System::PATH}#phone")])]
+                   children: [Entry.new(label: "Open on your phone", href: "#{System::PATH}#phone"),
+                              Entry.new(label: "Telemetry", href: Telemetry::PATH, key: "telemetry")])]
       end
 
       def find_current

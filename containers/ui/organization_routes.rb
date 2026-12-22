@@ -190,7 +190,7 @@ module OrganizationRoutes
     needs, root, counts = Anfs::Concurrent.all(-> { org_needs(org) }, -> { root_space(org) },
                                                -> { catalog_counts(org) })
     Views::Org::Home.new(org:, needs:, spaces: org_space_links(org), counts:, events:, now:, root:,
-                         containers: catalog_rows("containers", org), observe: observe_tiles)
+                         containers: catalog_rows("containers", org))
   end
 
   # Its other spaces, each with its page
@@ -198,9 +198,6 @@ module OrganizationRoutes
 
   # What each plugin says waits on the person in the organisation, the plugins at once
   def org_needs(org) = Anfs::Concurrent.map(plugins) { it.needs_you(org.name) }.flatten(1)
-
-  # Home's tiles to Grafana and GlitchTip (ANFS_UI_GRAFANA_URL, ANFS_UI_GLITCHTIP_URL; opts[:env], a test's)
-  def observe_tiles = Anfs::TelemetryStatus.from_env(opts.fetch(:env, ENV)).tiles
 
   def catalog_counts(org) = Anfs::CatalogFilters::KINDS.to_h { [it, catalog_rows(it, org).size] }
 

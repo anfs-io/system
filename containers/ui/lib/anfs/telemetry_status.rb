@@ -4,11 +4,11 @@ require "json"
 require "uri"
 
 module Anfs
-  # What Admin's Telemetry raises on purpose (POST /admin/telemetry/test-error): its own class, so
+  # What System's Telemetry raises on purpose (POST /admin/system/telemetry/test-error): its own class, so
   # GlitchTip groups the test errors as one issue, apart from real ones
   class TelemetryTestError < StandardError; end
 
-  # Where this ui's signals go, as Admin's Telemetry shows it (anfs-mszto), from its environment:
+  # Where this ui's signals go, as System's Telemetry shows it (anfs-mszto), from its environment:
   # traces and the request log (OTEL_EXPORTER_OTLP_ENDPOINT), errors (SENTRY_DSN: only whether it is
   # set, its host and its project, never its key), the release and environment they are tagged
   # with, and where a browser finds them: Grafana (ANFS_UI_GRAFANA_URL) and GlitchTip
@@ -51,7 +51,7 @@ module Anfs
       value if value.match?(%r{\Ahttps?://[^\s"'<>]+\z})
     end
 
-    # Home's tiles to the telemetry stack's own pages (a new tab), each when its URL is set: the
+    # System's tiles to the telemetry stack's own pages (a new tab), each when its URL is set: the
     # ui's dashboard, Grafana's home (every dashboard, Explore), GlitchTip's issues
     def tiles
       grafana = grafana_url&.chomp("/")

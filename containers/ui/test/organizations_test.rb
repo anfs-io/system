@@ -471,28 +471,15 @@ class OrganizationHomeReadsTest < AppTest
   end
 end
 
-# Home's tiles to the telemetry stack (Grafana, GlitchTip): each opens in a new tab, only when its URL is set
+# The telemetry stack's tiles are System's (the machine's), never an organisation's Home
 class OrganizationHomeObserveTest < AppTest
   include OrgPages
 
-  test "a tile for Grafana and one for GlitchTip, each opening in a new tab" do
+  test "has no tiles to Grafana or GlitchTip, even with their URLs set" do
     org_env.merge!("ANFS_UI_GRAFANA_URL" => "http://localhost:8080/", "ANFS_UI_GLITCHTIP_URL" => "http://localhost:8000/")
     get "/anfs"
 
-    tiles = last_response.body[%r{<section aria-label="Observe".*?</section>}m]
-    assert_has tiles, 'href="http://localhost:8080/d/anfs-ui/anfs-ui"', "ui dashboard", 'href="http://localhost:8080/"',
-               'href="http://localhost:8000/"', "Grafana", "GlitchTip",
-               'target="_blank"', 'rel="noopener noreferrer"', "(opens in a new tab)"
-  end
-
-  test "only the tiles whose URL is set; none, no section" do
-    org_env["ANFS_UI_GLITCHTIP_URL"] = "http://localhost:8000"
-    get "/anfs"
-    assert_has last_response.body, 'aria-label="Observe"', "GlitchTip"
-    refute_has last_response.body, "Grafana"
-
-    org_env.replace("ANFS_UI_GRAFANA_URL" => "javascript:alert(1)")
-    get "/anfs"
-    refute_has last_response.body, 'aria-label="Observe"'
+    assert last_response.ok?
+    refute_has last_response.body, 'aria-label="Observe"', "localhost:8080", "localhost:8000"
   end
 end

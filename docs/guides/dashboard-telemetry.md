@@ -50,8 +50,8 @@ If you reach Grafana somewhere other than <http://localhost:8080> (on your tailn
 
 ## 3. Check it, with a test error
 
-Open the dashboard's **Telemetry** page (the System menu, or `/admin/telemetry`). Both cards say
-**On**, and show where each one sends (for errors only GlitchTip's address and the project: the
+Open the dashboard's **Telemetry** page (under System in the rail, or `/admin/system/telemetry`).
+Both cards say **On**, and show where each one sends (for errors only GlitchTip's address and the project: the
 key stays hidden).
 
 Press **Raise a test error**. The dashboard shows its failure page, on purpose. Then:
