@@ -50,8 +50,14 @@
 # with the names given (the tool's own reaction: anfs/claude's settings rewrites
 # ~/.claude/settings.json for CLAUDE_ANFS_STATUSLINE); its status is the command's.
 #
+# The cascade is lib/anfs/layers.sh's (anfs-of5oc): each file is two layers, its commented lines
+# below its active ones; the lower layers' files lowest (core's lowest of all), then the linked
+# file's, then <tool>.local.env (local), then the environment (env), each name taken from the
+# highest that states it. FROM is that layer's kind. The names, their order and the stderr line
+# are read without it (completion forks nothing).
+#
 # Like everything in lib/anfs/ but bash.sh: functions only, no tool's code, the bash floor (5.2).
-# Needs paths.sh, log.sh, cli.sh and table.sh.
+# Needs paths.sh, log.sh, cli.sh and table.sh; layers.sh, sourced when first needed.
 
 anfs_config_declare() {
   local t="$CLI_TOOL" all=()
@@ -79,13 +85,18 @@ default)" --alias ls \
 # With <layer> (<org>/<package>), the file is a lower layer's (_anfs_config_layers): it adds only the
 # names no file before it declared, each with _CF_S_LAYER, an active line as kind layer (nothing
 # loads it: the loader reads the linked file only). Usage: _anfs_config_shipped <file> [layer]
+# Each file read is kept as two layers for _anfs_config_collect: _CF_LF[k] the file, and per class
+# (act: its active lines, def: its commented ones) each name's first value, _CF_LV[k.class.name],
+# and the class as JSON members, _CF_LJ[k.class].
 _anfs_config_shipped() {
-  local line kind value name file="$1" layer="${2:-}"
+  local line kind value name file="$1" layer="${2:-}" k cls
   if [[ -z "$layer" ]]; then
-    _CF_S_NAMES=()
-    declare -gA _CF_S_VALUE=() _CF_S_KIND=() _CF_S_FILE=() _CF_S_LAYER=()
+    _CF_S_NAMES=() _CF_LF=()
+    declare -gA _CF_S_VALUE=() _CF_S_KIND=() _CF_S_FILE=() _CF_S_LAYER=() _CF_LV=() _CF_LJ=()
   fi
   [[ -f "$file" ]] || return 0
+  k=${#_CF_LF[@]}
+  _CF_LF+=("$file")
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line#"${line%%[![:space:]]*}"}"
     kind=shipped
@@ -102,6 +113,13 @@ _anfs_config_shipped() {
       \"*\") value="${value#\"}"; value="${value%\"}" ;;
       \'*\') value="${value#\'}"; value="${value%\'}" ;;
     esac
+    cls=act
+    [[ "$kind" != default ]] || cls=def
+    if [[ -z "${_CF_LV[$k.$cls.$name]+x}" ]]; then
+      _CF_LV[$k.$cls.$name]="$value"
+      _anfs_config_json "$value"
+      _CF_LJ[$k.$cls]+=",\"$name\":$REPLY"
+    fi
     if [[ -z "${_CF_S_KIND[$name]:-}" ]]; then
       _CF_S_NAMES+=("$name")
       [[ -z "$layer" ]] || _CF_S_LAYER[$name]="$layer"
@@ -110,6 +128,21 @@ _anfs_config_shipped() {
     fi
     _CF_S_VALUE[$name]="$value" _CF_S_KIND[$name]="$kind" _CF_S_FILE[$name]="$file"
   done < "$file"
+}
+
+# A JSON string for <value>, into REPLY (no fork)
+_anfs_config_json() {
+  local s="$1" out="" c i
+  s="${s//\\/\\\\}" s="${s//\"/\\\"}" s="${s//$'\t'/\\t}" s="${s//$'\r'/\\r}" s="${s//$'\n'/\\n}"
+  if [[ "$s" == *[$'\x01'-$'\x1f']* ]]; then
+    for (( i = 0; i < ${#s}; i++ )); do
+      c="${s:i:1}"
+      if [[ "$c" == [$'\x01'-$'\x1f'] ]]; then printf -v c '\\u%04x' "'$c"; fi
+      out+="$c"
+    done
+    s="$out"
+  fi
+  REPLY="\"$s\""
 }
 
 # A path with . and .. taken out, as written (no link resolved), into REPLY (no fork)
@@ -200,7 +233,7 @@ _anfs_config_from_env() {
 # One tool's rows into _CF_NAMES, _CF_VALUES, _CF_FROM, _CF_FILES, _CF_DECLARED (1: in the
 # shipped file, or anfs's ANFS_WORK). Usage: _anfs_config_collect <tool>
 _anfs_config_collect() {
-  local tool="$1" dir shipped local_file name i
+  local tool="$1" dir shipped local_file name i k lname j je from cls
   local -a names=()
   local -A lv=()
   _CF_NAMES=() _CF_VALUES=() _CF_FROM=() _CF_FILES=() _CF_DECLARED=()
@@ -215,19 +248,41 @@ _anfs_config_collect() {
     lv[$name]="${_ANFS_CONF_VALUES[$i]}"
     [[ -n "${_CF_S_KIND[$name]:-}" ]] || names+=("$name")
   done
+  # the layers, lowest first: each file's commented lines (default), then its active ones (layer
+  # for a lower layer's file, shipped for the linked one), core's file lowest; local; env
+  declare -F anfs_layers_reset >/dev/null || source "${BASH_SOURCE[0]%/*}/layers.sh"
+  anfs_layers_reset
+  for (( k = ${#_CF_LF[@]} - 1; k >= 0; k-- )); do
+    [[ -z "${_CF_LJ[$k.def]:-}" ]] || anfs_layers_add "default.$k" --json "{${_CF_LJ[$k.def]#,}}" --file "${_CF_LF[$k]}"
+    lname="layer.$k"
+    (( k )) || lname=shipped.0
+    [[ -z "${_CF_LJ[$k.act]:-}" ]] || anfs_layers_add "$lname" --json "{${_CF_LJ[$k.act]#,}}" --file "${_CF_LF[$k]}"
+  done
+  j="" je=""
   for name in ${names[@]+"${names[@]}"}; do
     anfs_conf_env_only "$name" && continue   # the loader ignores such a line
+    if [[ -n "${lv[$name]+x}" ]]; then _anfs_config_json "${lv[$name]}"; j+=",\"$name\":$REPLY"; fi
+    if _anfs_config_from_env "$name"; then _anfs_config_json "${!name}"; je+=",\"$name\":$REPLY"; fi
+  done
+  [[ -z "$j" ]] || anfs_layers_add local --json "{${j#,}}" --file "$local_file"
+  [[ -z "$je" ]] || anfs_layers_add env --json "{${je#,}}"
+  anfs_layers_merge || anfs_die "$tool's settings: $ANFS_LAYERS_ERR"
+  for name in ${names[@]+"${names[@]}"}; do
+    anfs_conf_env_only "$name" && continue
     _CF_NAMES+=("$name")
     if [[ -n "${_CF_S_KIND[$name]:-}" ]]; then _CF_DECLARED+=(1); else _CF_DECLARED+=(""); fi
-    if _anfs_config_from_env "$name"; then
-      _CF_VALUES+=("${!name}") _CF_FROM+=(env) _CF_FILES+=("")
-    elif [[ -n "${lv[$name]+x}" ]]; then
-      anfs_conf_expand "${lv[$name]}"
-      _CF_VALUES+=("$REPLY") _CF_FROM+=(local) _CF_FILES+=("$local_file")
-    else
-      anfs_conf_expand "${_CF_S_VALUE[$name]}"
-      _CF_VALUES+=("$REPLY") _CF_FROM+=("${_CF_S_KIND[$name]}") _CF_FILES+=("${_CF_S_FILE[$name]}")
-    fi
+    anfs_layers_get ".$name" || anfs_die "$tool's settings: no layer states $name"
+    from="${ANFS_LAYERS_FROM%.*}" k="${ANFS_LAYERS_FROM##*.}"
+    case "$from" in
+      env) _CF_VALUES+=("${!name}") _CF_FROM+=(env) _CF_FILES+=("") ;;
+      local)
+        anfs_conf_expand "${lv[$name]}"
+        _CF_VALUES+=("$REPLY") _CF_FROM+=(local) _CF_FILES+=("$local_file") ;;
+      *)
+        [[ "$from" == default ]] && cls=def || cls=act
+        anfs_conf_expand "${_CF_LV[$k.$cls.$name]}"
+        _CF_VALUES+=("$REPLY") _CF_FROM+=("$from") _CF_FILES+=("${_CF_LF[$k]}") ;;
+    esac
   done
   # The job switch: shown, never read from a file (units/config.md, decision 3)
   if [[ "$tool" == anfs ]] && [[ -v ANFS_WORK ]]; then

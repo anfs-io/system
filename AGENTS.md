@@ -332,9 +332,11 @@ library its values with `anfs_layers_set <path> <json> <layer>` and prints throu
 - On it: `anfs organization show` (sources.sh's view: default, org, machine, implied) and `wsm
   show`'s Policy (coordinator: and anfs:: wsm's default, `WSM_ANFS`, space.yml). A drift check
   (wsm show's Recorded at install) is its own section, saying what it compares, never a layer.
-- Not on it yet, each with its own provenance: config.sh's settings (FROM: env, local, shipped,
-  default, layer), wsm's roles up the space tree (`wsm role ls` FROM), ppm's package layers (a
-  file whole from the highest layer), pmm's image `from:` chain (root-only keys, the child's
+  config.sh's settings (anfs-of5oc): each settings file two layers (its commented lines below
+  its active ones), the lower layers' files lowest, then the linked file's, local, env; FROM is
+  the winning layer's kind (default, layer, shipped, local, env), as before.
+- Not on it yet, each with its own provenance: wsm's roles up the space tree (`wsm role ls`
+  FROM), ppm's package layers (a file whole from the highest layer), pmm's image `from:` chain (root-only keys, the child's
   own), stacks (FROM), and the catalog's higher source wins (pcm, psm, resolve.sh: shadowed).
 - The coordinator cascade (the organisation's policy, the ancestors' spaces: anfs-1msga) is
   layers below the space's in `_policy_merged`, when it is built.
