@@ -110,6 +110,7 @@ columns:
   - DIR
   - DOCS
   - DONE
+  - DUE
   - END
   - ENTRIES
   - FEATURE
@@ -183,6 +184,7 @@ columns:
   - REPOS
   - ROLE
   - ROT
+  - SCHEDULE
   - SEATS
   - SERVICE_ACCOUNT
   - SESSION

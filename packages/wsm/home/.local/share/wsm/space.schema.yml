@@ -13,7 +13,7 @@
 #   x-wsm-check: manifest | coordinator | anfs | id | old   wsm's own reader checks it, with the message
 #       it always gave (wsm ls's invalid, install's errors, the coordinator: warnings); the schema
 #       declares it for the forms and validate says that reader's message, not a second one
-#   x-anfs-owner: anfsd | dsm | hrm | rsm | stack   another tool's key (anfs-pvkbg: each top-level key is a
+#   x-anfs-owner: anfsd | cxm | dsm | hrm | rsm | stack   another tool's key (anfs-pvkbg: each top-level key is a
 #       resource, read and checked by the one tool that manages it): wsm neither reads nor checks
 #       it; anfsd's one parser does (`agm rules`), the records' and the workflow's theirs
 #   x-wsm-check: old      the old shape (a repository's role:, policy:, dispatch:): still read by
@@ -296,6 +296,18 @@ properties:
       properties:
         name: {title: Name, type: string, examples: [weekly]}
         report: {title: Report, type: string, examples: [weekly-summary, rollup]}
+  context:
+    title: Context
+    description: >-
+      What the space's context gathers (cxm's): schedule (none, every 6h, daily 06:00, weekly mon
+      06:00; anfsd runs it), since (the window, 14d), repos, events, composition, reports,
+      max_lines (CONTEXT.md's length): cxm help contexts.
+    type: object
+    x-anfs-owner: cxm
+    properties:
+      schedule: {title: Schedule, type: string, examples: [none, "daily 06:00", "every 6h", "weekly mon 06:00"]}
+      since: {title: Window, type: string, examples: [14d]}
+      max_lines: {title: Lines at most, type: integer, examples: [60]}
   people:
     title: People
     description: >-
