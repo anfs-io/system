@@ -1,0 +1,136 @@
+# frozen_string_literal: true
+
+# agm's pages in anfs-ui (anfs-1msga): a space's long-running agents, the agents the sources
+# define, and this host's harnesses, session hosts and drift. Read only through the toolkit API,
+# with the Ruby SDK's typed methods (plugin.read { it.agm.status }; agm's package.yml opens it,
+# meta: {rpc: true}): agm.status, agm.run.list,
+# agm.list, agm.show, agm.harness.list, agm.harness.show, agm.host.list and agm.check, all --grant
+# read. Written only by agm.up and agm.down, as the ui's jobs (an action's call, with yes), by a
+# viewer who may act (the ui's may_act?); the toolkit API's grant decides the rest (a read grant
+# refuses them). What needs a terminal (agm attach: --grant terminal) is shown as the command to
+# run, never called.
+#
+# Every path is AgmUi::Paths' (lib/paths.rb), the matchers and named paths below its only users:
+#   /agents                      the long-running agents of the place's spaces (?space= one's)
+#   /agents/<space>/<role>       one: its state, session, spend, runs; PATCH state=up|down
+#   /agents/definitions          the agents the sources define (agm list)
+#   /agents/definitions/<o>/<n>  one (agm show)
+#   /harnesses                   Admin's: the harnesses (agm harness list), one at /harnesses/<name>
+#   /harnesses/hosts             the session hosts (agm host list)
+#   /harnesses/drift             agm check's rows
+# Admin's under /admin, an organisation's (/agents) under /<org>.
+require_relative "lib/agm_ui"
+
+Anfs::Plugin.define("agents", label: "Agents") do
+  # The rail: Agents in Work (the count: agents that need someone, crashed or at their budget),
+  # Harnesses in Toolkit (Admin's: this host's)
+  nav "Agents", AgmUi::Paths::AGENTS, section: :work, icon: AgmUi::ICON,
+                                      count: -> { AgmUi.attention(AgmUi.rows(read { it.agm.status }, AgmUi::Agent)) } do
+    nav "Definitions", AgmUi::Paths::DEFINITIONS
+  end
+  nav "Harnesses", AgmUi::Paths::HARNESSES, section: :toolkit, icon: :hosts do
+    nav "Session hosts", AgmUi::Paths::HOSTS
+    nav "Drift", AgmUi::Paths::DRIFT
+  end
+
+  # A space's long-running agents on its page (anfs/ui's space_section; none for a space that runs none)
+  if respond_to?(:space_section)
+    space_section("Agents") do |space|
+      id = space.respond_to?(:space) ? space.space : space.to_h.transform_keys(&:to_s)["space"]
+      agents = AgmUi.rows(read { it.agm.status }, AgmUi::Agent).select { it.space == id }
+      Views::Agents::SpaceSection.new(space: id, agents:) unless agents.empty?
+    end
+  end
+
+  matcher :agent_ref, /(#{AgmUi::Paths::AGENT_PATTERN})/
+  matcher :agent_definition, /(#{AgmUi::Paths::DEFINITION_PATTERN})/
+  matcher :harness_name, /(#{AgmUi::Paths::HARNESS_PATTERN})/
+  path(:agents) { |**query| AgmUi::Paths.agents(**query) }
+  path(:agent) { |id| AgmUi::Paths.agent(id) }
+  path(:agent_definitions) { |**query| AgmUi::Paths.definitions(**query) }
+  path(:agent_definition) { |ref| AgmUi::Paths.definition(ref) }
+  path(:harnesses) { |**query| AgmUi::Paths.harnesses(**query) }
+  path(:harness) { |name| AgmUi::Paths.harness(name) }
+  path(:session_hosts) { |**query| AgmUi::Paths.hosts(**query) }
+  path(:harness_drift) { |**query| AgmUi::Paths.drift(**query) }
+
+  routes do |r|
+    may_act = may_act?
+    status = -> { plugin.read { it.agm.status } }
+    agents = -> { AgmUi.scoped(self, AgmUi.rows(status.call, AgmUi::Agent)) }
+
+    r.is do
+      result = status.call
+      filters = AgmUi::AgentFilters.parse(r.query_string, AgmUi.scoped(self, AgmUi.rows(result, AgmUi::Agent)))
+      plugin_page("Agents", Views::Agents::List.new(result:, filters:, params: r.GET,
+                                                    space: AgmUi.space_of(self)))
+    end
+
+    r.on "definitions" do
+      r.is do
+        result = plugin.read { it.agm.list }
+        rows = AgmUi.scoped_definitions(self, AgmUi.rows(result, AgmUi::Definition))
+        filters = AgmUi::DefinitionFilters.parse(r.query_string, rows)
+        plugin_page("Definitions", Views::Agents::Definitions.new(result:, filters:, params: r.GET))
+      end
+      r.get :agent_definition do |ref|
+        next if organization && !ref.start_with?("#{organization.name}/")
+
+        result = plugin.read { it.agm.show(agent: ref) }
+        plugin_page(ref, Views::Agents::Definition.new(result:, ref:, resident: agents.call.map(&:agent)))
+      end
+    end
+
+    r.is :agent_ref do |id|
+      r.get do
+        result = status.call
+        agent = AgmUi.find(agents.call, id)
+        next unless agent || !result.ok?
+
+        runs = plugin.read { it.agm.run.list }
+        plugin_page(id, Views::Agents::Show.new(result:, agent:, id:, runs:, may_act:))
+      end
+      # Up or down (state=up, state=down), as a job: agm up or agm down for its space and role
+      r.patch { plugin_act(typecast_params.nonempty_str("state"), id) }
+    end
+  end
+
+  # This host's harnesses, its session hosts, agm check's drift: Admin's (no organisation has them)
+  branch "harnesses" do |r|
+    r.is do
+      result = plugin.read { it.agm.harness.list }
+      filters = AgmUi::HarnessFilters.parse(r.query_string, AgmUi.rows(result, AgmUi::Harness))
+      plugin_page("Harnesses", Views::Harnesses::List.new(result:, filters:, params: r.GET))
+    end
+    r.get "hosts" do
+      result = plugin.read { it.agm.host.list }
+      filters = AgmUi::HostFilters.parse(r.query_string, AgmUi.rows(result, AgmUi::Host))
+      plugin_page("Session hosts", Views::Harnesses::Hosts.new(result:, filters:, params: r.GET))
+    end
+    r.get "drift" do
+      result = plugin.read { it.agm.check }
+      filters = AgmUi::DriftFilters.parse(r.query_string, AgmUi.rows(result, AgmUi::Drift))
+      plugin_page("Drift", Views::Harnesses::Drift.new(result:, filters:, params: r.GET))
+    end
+    r.get :harness_name do |name|
+      result = plugin.read { it.agm.harness.show(harness: name) }
+      plugin_page(name, Views::Harnesses::Show.new(result:, name:))
+    end
+  end
+
+  # agm up <space> --agent <role>, agm down <space> --agent <role> (with yes, as every job): only for
+  # an agent agm status lists, so a request names no other
+  %w[up down].each do |verb|
+    action verb do |params, anfs|
+      next unless AgmUi::STATES.include?(params["state"]) && params["state"] == verb
+
+      agent = AgmUi.find(AgmUi.rows(read { it.agm.status }, AgmUi::Agent), params["subject"].to_s)
+      next unless agent
+
+      anfs.agm.public_send(verb, space: agent.space, agent: agent.role)
+    end
+  end
+
+  # Inside an organisation too: /<org>/agents, its spaces' agents and its own definitions
+  organization_pages "agents" if respond_to?(:organization_pages)
+end

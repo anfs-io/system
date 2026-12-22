@@ -1,0 +1,26 @@
+{
+  "harness": "h1",
+  "status": "ok",
+  "title": "Harness One",
+  "package": "mine/h1",
+  "version": "1.0.0",
+  "command": "h1cmd",
+  "adapter": "/home/me/.local/lib/agm.d/h1/adapter",
+  "skills": {
+    "user": "~/.h1/skills",
+    "project": ".h1/skills"
+  },
+  "instructions": {
+    "user": "~/.h1/AGENTS.md",
+    "project": "AGENTS.md"
+  },
+  "mcp": {
+    "project": ".h1.json"
+  },
+  "hooks": {},
+  "agents": [
+    "mine/broken",
+    "mine/coordinator",
+    "mine/writer"
+  ]
+}

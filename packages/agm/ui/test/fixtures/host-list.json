@@ -1,0 +1,10 @@
+[
+  {
+    "host": "sh1",
+    "status": "ok",
+    "package": "mine/sh1",
+    "current": true,
+    "priority": 0,
+    "adapter": "/home/me/.local/lib/agm.d/sh1/session-host"
+  }
+]

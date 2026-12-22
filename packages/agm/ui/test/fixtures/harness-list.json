@@ -1,0 +1,38 @@
+[
+  {
+    "harness": "h1",
+    "status": "ok",
+    "package": "mine/h1",
+    "version": "1.0.0",
+    "title": "Harness One",
+    "command": "h1cmd",
+    "adapter": "/home/me/.local/lib/agm.d/h1/adapter",
+    "skills": {
+      "user": "~/.h1/skills",
+      "project": ".h1/skills"
+    },
+    "instructions": {
+      "user": "~/.h1/AGENTS.md",
+      "project": "AGENTS.md"
+    },
+    "mcp": {
+      "project": ".h1.json"
+    },
+    "hooks": {}
+  },
+  {
+    "harness": "h2",
+    "status": "no-adapter",
+    "package": "mine/h2",
+    "version": "2.0.0",
+    "title": null,
+    "command": "h2cmd",
+    "adapter": null,
+    "skills": {},
+    "instructions": {
+      "user": "~/.h2/RULES.md"
+    },
+    "mcp": {},
+    "hooks": {}
+  }
+]
