@@ -24,7 +24,7 @@ explains the ideas; every command has `--help`.
 - `dsm next`: what can start now (ready, and nothing open in its `after:`). Take work from here,
   not from `--state ready`: a ready item may still be blocked (`dsm show`'s Blocked by, `dsm graph
   <id>`).
-- `dsm units list`, `dsm features <unit>` (a unit's catalog), `dsm docs`, `dsm decisions`.
+- `dsm unit list`, `dsm feature <unit>` (a unit's catalog), `dsm doc`, `dsm decision`.
 - `dsm search <words>`: items, units, documents, questions, commit subjects and events in this
   store and every one above it. Search before you conclude something is not written down.
 
@@ -64,7 +64,7 @@ Ask them beside the item, not as a list in chat: `dsm ask <id> --from q.yml` (or
 TEXT --type bool|select|multi|text [--options a,b]`) writes `items/<id>.qa.yml` (FORMAT.md 2.10)
 and prints its link; the item's prose refers to them as Q1, Q2. Give the person the link in one
 line, run `dsm wait <id>` in the background (it exits 0 once they are answered) and carry on;
-then read the answers with `dsm questions <id>` and act on them. A question in `discuss` is the
+then read the answers with `dsm question <id>` and act on them. A question in `discuss` is the
 person's wish to talk it over: take it up in the conversation.
 
 ## The register
@@ -96,5 +96,5 @@ machine has no `DSM_UI_URL` (`dsm config list`); give the path, and say so.
 ## Lint
 
 Run `dsm lint` after changing the store, and fix what it flags (exit 0 clean, 1 an error, 2
-warnings only). When it says a unit's list of items is out of date, `dsm units sync`. A store it
+warnings only). When it says a unit's list of items is out of date, `dsm unit sync`. A store it
 reports as not migrated is moved with `dsm migrate` (the person's call: say so).

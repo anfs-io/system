@@ -43,7 +43,7 @@ class DsmGraphBase < PluginTest
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
       ["dsm.list", { "repo" => repo }] => list,
       ["dsm.show", { "ref" => "anfs-0pj3", "repo" => repo }] => item,
-      ["dsm.questions", { "id" => "anfs-0pj3", "repo" => repo }] => [],
+      ["dsm.question", { "id" => "anfs-0pj3", "repo" => repo }] => [],
       ["dsm.graph", { "id_arg" => "anfs-0pj3", "repo" => repo }] => fixture("graph-anfs-0pj3.json"),
       ["dsm.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
       ["dsm.graph", { "id_arg" => "anfs-skck", "repo" => repo }] => [fixture("graph-anfs-0pj3.json").first.merge(
@@ -52,7 +52,7 @@ class DsmGraphBase < PluginTest
       ["dsm.show",
        { "ref" => "secrets", "repo" => repo }] => { "id" => "secrets", "kind" => "unit", "state" => "active",
                                                     "fields" => {}, "body" => "# secrets\n", "documents" => [] },
-      ["dsm.features", { "unit_arg" => "secrets", "repo" => repo }] => [],
+      ["dsm.feature", { "unit_arg" => "secrets", "repo" => repo }] => [],
       ["dsm.store.show", { "repo" => repo }] => fixture("store-show.json"),
       ["dsm.graph", { "unit" => "secrets", "repo" => repo }] => fixture("graph-unit-secrets.json"),
       "anfs.inbox.list" => []

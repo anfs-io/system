@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# wsm listen (lib/anfs/lease.sh, events.sh's cursors): the batch, --hook, the window and the 50
+# wsm wait (lib/anfs/lease.sh, events.sh's cursors): the batch, --hook, the window and the 50
 # lines, self-exclusion, the cursor (late lines with older ids, .bus.jsonl, a month's rollover),
 # the pending step, renewal (atomic, backing off when it fails), the exits (holder gone, another
 # listener, the claim taken, --max). The idle CPU is listen-idle.bats. The tick is 0.05 s here
@@ -227,7 +227,7 @@ teardown() { listen_teardown; }
   listen 1 --claim "$C" --window 1s coordinator
   until_ 5 listening 1
   chmod 500 "$L"
-  attempts() { grep -c 'listen: renewal [0-9]* failed' "$XDG_STATE_HOME/anfs/anfs.log" 2>/dev/null || true; }
+  attempts() { grep -c 'wait: renewal [0-9]* failed' "$XDG_STATE_HOME/anfs/anfs.log" 2>/dev/null || true; }
   # the clock at +<s>, then a round of the listener's that read it
   at() { clock $(( 1792000000 + $1 )); a_round; }
   at 29;  [ "$(attempts)" -eq 0 ]
@@ -245,8 +245,8 @@ teardown() { listen_teardown; }
   at 840
   [ "$(attempts)" -eq 5 ]
   grep -q '"renewed":"2026-10-14T18:00:40Z"' "$L/coordinator.json"
-  [ "$(grep -c 'warn: listen: acme/coordinator: cannot renew the lease' "$XDG_STATE_HOME/anfs/anfs.log")" -eq 1 ]
-  [ "$(grep -c 'warn: listen: acme/coordinator: the lease is renewed again (after 5 failed renewals)' "$XDG_STATE_HOME/anfs/anfs.log")" -eq 1 ]
+  [ "$(grep -c 'warn: wait: acme/coordinator: cannot renew the lease' "$XDG_STATE_HOME/anfs/anfs.log")" -eq 1 ]
+  [ "$(grep -c 'warn: wait: acme/coordinator: the lease is renewed again (after 5 failed renewals)' "$XDG_STATE_HOME/anfs/anfs.log")" -eq 1 ]
   not ended 1
 }
 
@@ -274,7 +274,7 @@ teardown() { listen_teardown; }
   until_ 3 ended 2
   [ "$(rc 2)" -eq 1 ]
   [ ! -s "$T/l2.out" ]
-  run wsm listen --claim "$C" coordinator
+  run wsm wait --claim "$C" coordinator
   [ "$status" -eq 1 ]
 }
 
@@ -291,17 +291,17 @@ teardown() { listen_teardown; }
   [ "$(rc 1)" -eq 3 ]
   [ ! -s "$T/l1.out" ] && [ ! -s "$T/l1.err" ]
   grep -q '"state":"working"' "$L/coordinator.json"
-  run wsm listen --claim "$C" --max soon coordinator
+  run wsm wait --claim "$C" --max soon coordinator
   [ "$status" -eq 64 ]
-  run wsm listen coordinator
+  run wsm wait coordinator
   [ "$status" -eq 64 ]
 }
 
 @test "a lease that is not this claim's, or a space without a lease: exit 1, nothing printed" {
-  run wsm listen --claim 019a1f3c-5d2e-7b41-9c3a-0f4e2d1b7a66 coordinator
+  run wsm wait --claim 019a1f3c-5d2e-7b41-9c3a-0f4e2d1b7a66 coordinator
   [ "$status" -eq 1 ]
   claim
-  run wsm listen --hook --claim 019a1f3c-5d2e-7b41-9c3a-0f4e2d1b7a66 coordinator
+  run wsm wait --hook --claim 019a1f3c-5d2e-7b41-9c3a-0f4e2d1b7a66 coordinator
   [ "$status" -eq 1 ]
   [ -z "$output" ]
 }

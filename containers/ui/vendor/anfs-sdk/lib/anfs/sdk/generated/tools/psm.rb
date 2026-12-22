@@ -8,11 +8,11 @@ module Anfs
     module Tools
       # skills: agent skills from your sources (linked, live) or npx
       #
-      # The tool psm (anfs/psm). psm: 8 methods, the groups agents.
+      # The tool psm (anfs/psm). psm: 8 methods, the groups agent.
       class Psm < ::Anfs::SDK::Tool
-        # The psm agents commands
-        def agents
-          @agents ||= Agents.new(@client)
+        # The psm agent commands
+        def agent
+          @agent ||= Agent.new(@client)
         end
 
         # The result of psm.list: a row with the fields asked (Array<String>), by (String, nil), how (String,
@@ -275,16 +275,16 @@ module Anfs
           call("psm.cd", params, &)
         end
 
-        # psm agents: 2 methods
-        class Agents < ::Anfs::SDK::Tool
-          # The result of psm.agents.list: a row with the fields agent (String, nil).
+        # psm agent: 2 methods
+        class Agent < ::Anfs::SDK::Tool
+          # The result of psm.agent.list: a row with the fields agent (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             agent: nil
           )
 
           # Agent ids detected from installed ppm packages
           #
-          # Method psm.agents.list (psm agents list; aliases: ls). Grant: read. Package: anfs/psm.
+          # Method psm.agent.list (psm agent list; aliases: ls). Grant: read. Package: anfs/psm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -311,7 +311,7 @@ module Anfs
               "columns" => columns,
               "pattern" => pattern
             }
-            call("psm.agents.list", params, &)
+            call("psm.agent.list", params, &)
           end
 
           # Unlink every installed skill from these agents
@@ -319,7 +319,7 @@ module Anfs
           # Unlink every installed skill from these agents,
           # leaving it in place for the others
           #
-          # Method psm.agents.remove (psm agents remove; aliases: rm). Grant: write. Package: anfs/psm.
+          # Method psm.agent.remove (psm agent remove; aliases: rm). Grant: write. Package: anfs/psm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before unlinking
@@ -336,7 +336,7 @@ module Anfs
               "yes" => yes,
               "agent" => agent
             }
-            call("psm.agents.remove", params, &)
+            call("psm.agent.remove", params, &)
           end
         end
       end

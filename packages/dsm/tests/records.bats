@@ -21,7 +21,7 @@ setup() {
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
   cd "$HOME/docs"
-  dsm units sync >/dev/null
+  dsm unit sync >/dev/null
   git -C "$HOME/docs" commit -qam sync
 }
 
@@ -72,18 +72,18 @@ setup() {
 }
 
 @test "units: UNIT STATE ITEMS OPEN DONE OBJECTIVE; sync writes each unit's generated list" {
-  run dsm units ls
+  run dsm unit ls
   [ "${lines[0]}" = $'alpha\tactive\t2\t2\t0\tThe first unit' ]
   [ "${lines[1]}" = $'beta\tidea\t1\t0\t1\tThe second: quoted' ]
   grep -q '^<!-- dsm:items' units/alpha.md
   grep -q 'acme-k3q7' units/alpha.md
-  run dsm units sync -n
+  run dsm unit sync -n
   [ -z "$output" ] || [[ "$output" != *"would update"* ]]
   item acme-n3w1-new "id: acme-n3w1\ntitle: New\nkind: task\nstate: draft\nunit: beta\n"
-  run dsm units sync -n
+  run dsm unit sync -n
   [[ "$output" == *"units/beta.md"*"would update"* ]]
   not grep -q acme-n3w1 units/beta.md
-  dsm units sync
+  dsm unit sync
   grep -q acme-n3w1 units/beta.md
 }
 
@@ -337,7 +337,7 @@ STUB
   [ "${#lines[@]}" -eq 3 ]
   run dsm show acme-k3q7 --repo acme/docs --json
   [ "$(jf "$output" .id)" = acme-k3q7 ]
-  run dsm units ls --space acme
+  run dsm unit ls --space acme
   [[ "${lines[0]}" == alpha* ]]
   run dsm lint --repo acme/docs
   [ "$status" -eq 0 ]

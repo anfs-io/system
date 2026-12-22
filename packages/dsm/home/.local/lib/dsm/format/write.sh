@@ -4,7 +4,7 @@
 #
 # Each one: reads the source (_fmt_source: --repo, --space), changes the one item's file (front matter
 # and, for state and promote, its ## Log), written atomically; rewrites the generated list of the
-# units whose list changed (dsm units sync's, those units only); commits the files with
+# units whose list changed (dsm unit sync's, those units only); commits the files with
 # `git commit --only` and the trailer Dsm-Item: <id> (and --trailer's), unless --no-commit;
 # then prints what it did, or with --json the result object (anfs_result). Exit 64 used wrongly,
 # 1 otherwise (no such item, a refusal, git failing).
@@ -290,7 +290,7 @@ _fmt_cmd_set() {
     priority) from="${I_PRIORITY[$W_ID]}" ;;
     assignee) from="${I_ASSIGNEE[$W_ID]}" ;;
     unit) from="${I_UNIT[$W_ID]}"
-      [[ -z "$value" || -n "${U_FILE[$value]:-}" ]] || anfs_fail_next 1 "dsm units list" "unit $value: no such unit"
+      [[ -z "$value" || -n "${U_FILE[$value]:-}" ]] || anfs_fail_next 1 "dsm unit list" "unit $value: no such unit"
       units=("$from" "$value") ;;
     after) from="${I_AFTER[$W_ID]}"
       # each an item of the store (an old name resolved to its id) or of another store on this
@@ -336,7 +336,7 @@ _fmt_promote_row() {
   _fmt_load
   _fmt_rows_load
   r="${ROW_OF[$ref]:-}"
-  [[ -n "$r" ]] || anfs_fail_next "$EX_NOTFOUND" "dsm features ${ref%%#*}" "$ref: no row of a feature catalog has that slug"
+  [[ -n "$r" ]] || anfs_fail_next "$EX_NOTFOUND" "dsm feature ${ref%%#*}" "$ref: no row of a feature catalog has that slug"
   if [[ -n "${R_ITEM[$r]}" ]]; then
     anfs_fail_next 1 "dsm promote ${R_ITEM[$r]}" "$ref is ${R_ITEM[$r]} already (its Item cell)"
   fi

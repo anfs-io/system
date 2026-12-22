@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # The documents' pages and a unit's page (dsm format 2.1, anfs-v19zc; anfs-n5llj) against the
-# ui: dsm docs, decisions and show's real --json (test/fixtures, recorded 2026-12-18 from
+# ui: dsm doc, decision and show's real --json (test/fixtures, recorded 2026-12-18 from
 # anfs-dev/docs after its migration to 2.1, $HOME as /home/me).
 require "plugin_helper"
 
@@ -18,12 +18,12 @@ class DsmDocsBase < PluginTest
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
       ["dsm.list", { "repo" => repo }] => fixture("list.json"),
-      ["dsm.docs", { "repo" => repo }] => fixture("docs.json"),
-      ["dsm.decisions", { "repo" => repo }] => fixture("decisions.json"),
+      ["dsm.doc", { "repo" => repo }] => fixture("docs.json"),
+      ["dsm.decision", { "repo" => repo }] => fixture("decisions.json"),
       ["dsm.show", { "ref" => "standards/roda-apps.md", "repo" => repo }] => fixture("show-roda-apps.json"),
       ["dsm.show", { "ref" => "anfs-v19zc", "repo" => repo }] => fixture("show-anfs-v19zc.json"),
       ["dsm.show", { "ref" => "toolkit-api", "repo" => repo }] => fixture("show-unit-toolkit-api.json"),
-      ["dsm.features", { "unit_arg" => "toolkit-api", "repo" => repo }] => [],
+      ["dsm.feature", { "unit_arg" => "toolkit-api", "repo" => repo }] => [],
       ["dsm.store.show", { "repo" => repo }] => fixture("store-show.json"),
       "anfs.inbox.list" => []
     }
@@ -58,7 +58,7 @@ class DsmDocsListTest < DsmDocsBase
     get "/docs"
 
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["dsm.docs", { "repo" => repo }])
+    assert_has(reads, ["dsm.doc", { "repo" => repo }])
     assert_has(body, "68 documents", 'href="/docs" aria-current="page"')
     dates = doc_rows.map { |path| fixture("docs.json").find { it["path"] == path }["date"] }.compact
     assert_equal(dates.sort.reverse, dates)

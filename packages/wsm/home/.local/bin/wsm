@@ -306,7 +306,7 @@ Give the role up; the cursor stays for the next holder. Exit 0 also
 when the claim had already lost the lease" \
   --opt "--claim ID: The claim id claim printed" \
   --opt "--reason REASON: explicit (default), session-end or clear" --arg "role"
-cli_cmd listen "Wait for the events that wake ROLE's holder
+cli_cmd wait "Wait for the events that wake ROLE's holder
 
 Wait for the events that wake ROLE's holder in the space at ., then print
 them and exit 0. Resumes after the last event the role's holder was given (the
@@ -317,7 +317,7 @@ retried after 30s, 60s, 120s, then every 5m. After the first event it waits
 WINDOW for more and prints them together (at most 50 lines, then a count and
 the command that lists the rest). Events by the holder itself never wake it.
 Exit: 0 events printed; 1 the claim is no longer the holder's, another
-listener took over, or the holder process ended (nothing printed); 2 the
+holder took over, or the holder process ended (nothing printed); 2 the
 --hook form's events; 3 --max passed" \
   --opt "--claim ID: The claim id lease claim printed" \
   --opt "--type GLOB...: Wake on these types (repeatable; default: the space.yml's coordinator: wake for the coordinator role, else report.filed, the ending run.* states, run.auth-required, run.rejected, run.resolved, approval.requested, approval.done|failed|expired|refused)" \
@@ -2085,7 +2085,7 @@ _remove_skills() {
 # --- The coordinator: each space's policy (agents/06b, 06b2) --------------------------------
 #
 # A space's coordinator is a session of a coding agent that holds its coordinator lease and
-# listens for its events (wsm listen --hook). The harness's adapter extends wsm from the harness's
+# waits for its events (wsm wait --hook). The harness's adapter extends wsm from the harness's
 # package (~/.local/lib/wsm.d/<package>/): Claude Code's is anfs/claude's
 # (~/.local/lib/wsm.d/claude/hook, with the hooks it writes into ~/.claude/settings.json). wsm
 # records the policy the adapter reads, per space, at run time.
@@ -2179,7 +2179,7 @@ _anfs_parse() {
   AN_VAL=none AN_WARN="anfs: is enabled or none: treated as none"
 }
 
-# The coordinator: of the space.yml <file>, parsed (_coord_parse); for wsm listen
+# The coordinator: of the space.yml <file>, parsed (_coord_parse); for wsm wait
 _coord_of_file() {
   local c=""
   command -v yq >/dev/null 2>&1 && c=$(yq -o json -I0 'select(.coordinator != null) | .coordinator' "$1" 2>/dev/null | tail -n 1)
@@ -3469,7 +3469,7 @@ cmd_lease_release() {
     fail 1 "${_LS_SPATH:-$_LS_SID}/$role: not released: $ANFS_LEASE_WHY"
 }
 
-# --- wsm listen ----------------------------------------------------------------------------------
+# --- wsm wait ----------------------------------------------------------------------------------
 #
 # Registers itself in the lease (listen_start: the pending cursor committed or discarded), reads
 # from the cursor (events.sh's anfs_event_follow_from: the backlog, then a tick a second), and on
@@ -3522,15 +3522,15 @@ _wl_tick() {
   case "$rc" in
     0)
       if (( _WL_FAILS > 0 )); then
-        _wl_warn "listen: ${_WL_SPACE}/$_WL_ROLE: the lease is renewed again (after $_WL_FAILS failed renewals)"
+        _wl_warn "wait: ${_WL_SPACE}/$_WL_ROLE: the lease is renewed again (after $_WL_FAILS failed renewals)"
       fi
       _WL_FAILS=0 _WL_NEXT=$(( now + _WL_EVERY )) ;;
     1) _WL_END=lost; return 1 ;;
     *)
       local wait="${_WL_BACKOFF[_WL_FAILS < 3 ? _WL_FAILS : 3]}"
       _WL_FAILS=$(( _WL_FAILS + 1 ))
-      (( _WL_FAILS > 1 )) || _wl_warn "listen: ${_WL_SPACE}/$_WL_ROLE: cannot renew the lease ($ANFS_LEASE_WHY): retrying after 30s, 60s, 120s, then every 5m; it expires if this lasts past its TTL"
-      _anfs_log debug "listen: renewal $_WL_FAILS failed; the next in ${wait}s"
+      (( _WL_FAILS > 1 )) || _wl_warn "wait: ${_WL_SPACE}/$_WL_ROLE: cannot renew the lease ($ANFS_LEASE_WHY): retrying after 30s, 60s, 120s, then every 5m; it expires if this lasts past its TTL"
+      _anfs_log debug "wait: renewal $_WL_FAILS failed; the next in ${wait}s"
       _WL_NEXT=$(( now + wait )) ;;
   esac
   return 0
@@ -3590,8 +3590,8 @@ _wl_print() {
   fi
 }
 
-# `wsm listen [options] --claim ID <role>`
-cmd_listen() {
+# `wsm wait [options] --claim ID <role>`
+cmd_wait() {
   local role="$1" t rc=0
   _lease_role "$role"
   _lease_claim_opt; _WL_CLAIM="$REPLY"
@@ -3608,12 +3608,12 @@ cmd_listen() {
     anfs_lease_duration "${CLI_OPT[max]}" && (( REPLY > 0 )) || cli_usage_err "--max takes a duration: 10m, 24h"
     _WL_MAX="$REPLY"
   fi
-  _lease_space "" "wsm listen works on the space at ."
+  _lease_space "" "wsm wait works on the space at ."
   # The coordinator's wake set and window: the space's coordinator: (06b), else the defaults
   CO_WAKE="" CO_WINDOW=""
   if [[ "$role" == coordinator && ( ${#_WL_TYPES[@]} -eq 0 || -z "${CLI_OPT[window]:-}" ) ]]; then
     _coord_of_file "$ANFS_EV_SFILE"
-    [[ -z "$CO_WARN" ]] || _wl_warn "listen: $CO_WARN (the default wake set)"
+    [[ -z "$CO_WARN" ]] || _wl_warn "wait: $CO_WARN (the default wake set)"
   fi
   if [[ ${#_WL_TYPES[@]} -eq 0 ]]; then read -r -a _WL_TYPES <<< "${CO_WAKE:-$ANFS_LEASE_WAKE}"; fi
   anfs_lease_duration "${CLI_OPT[window]:-${CO_WINDOW:-5s}}"
@@ -3627,7 +3627,7 @@ cmd_listen() {
   case "$rc" in
     0) ;;
     1) $_WL_HOOK || warn "$_WL_SPACE/$role: $_WL_CLAIM is not the live holder's claim"; exit 1 ;;
-    *) fail 1 "$_WL_SPACE/$role: cannot listen: $ANFS_LEASE_WHY" ;;
+    *) fail 1 "$_WL_SPACE/$role: cannot wait: $ANFS_LEASE_WHY" ;;
   esac
   _WL_HPID="$L_PID" _WL_HPSTART="$L_PSTART" _WL_ACTOR="$L_ACTOR"
   _WL_EVERY=$(( L_TTL / 3 ))
@@ -3635,7 +3635,7 @@ cmd_listen() {
   _anfs_lease_now; _WL_START="$REPLY"
   _WL_NEXT=$(( _WL_START + _WL_EVERY )) _WL_FAILS=0 _WL_FIRST="" _WL_N=0 _WL_LINES=() _WL_END=""
   # Ended from outside (the hook's timeout, ^C): the lease back to working when it is still ours
-  trap '_anfs_log debug "listen: ended by a signal"; anfs_lease_listen_end "$_WL_SID" "$_WL_ROLE" "$_WL_CLAIM" "$_WL_PID" false || true; exit 143' TERM HUP
+  trap '_anfs_log debug "wait: ended by a signal"; anfs_lease_listen_end "$_WL_SID" "$_WL_ROLE" "$_WL_CLAIM" "$_WL_PID" false || true; exit 143' TERM HUP
   trap 'anfs_lease_listen_end "$_WL_SID" "$_WL_ROLE" "$_WL_CLAIM" "$_WL_PID" false || true; exit 130' INT
   anfs_event_cursor_read "$_L_CURSOR" >/dev/null 2>&1 || true
   if [[ -n "$_EV_CAT" ]]; then _WL_SINCE="${_EV_CAT:11:8}Z"; else _anfs_lease_iso "$_WL_START"; _WL_SINCE="${REPLY:11:8}Z"; fi
@@ -3648,7 +3648,7 @@ cmd_listen() {
       rc=0
       anfs_lease_listen_end "$_WL_SID" "$role" "$_WL_CLAIM" "$_WL_PID" || rc=$?
       if (( rc == 1 )); then exit 1; fi
-      (( rc == 0 )) || _wl_warn "listen: $_WL_SPACE/$role: cannot save where this batch ends: it will be delivered again"
+      (( rc == 0 )) || _wl_warn "wait: $_WL_SPACE/$role: cannot save where this batch ends: it will be delivered again"
       if $_WL_HOOK; then _wl_print >&2; exit 2; fi
       _wl_print
       exit 0 ;;
@@ -3656,7 +3656,7 @@ cmd_listen() {
       anfs_lease_listen_end "$_WL_SID" "$role" "$_WL_CLAIM" "$_WL_PID" || true
       exit 3 ;;
     *)
-      _anfs_log debug "listen: $_WL_SPACE/$role: $_WL_END"
+      _anfs_log debug "wait: $_WL_SPACE/$role: $_WL_END"
       exit 1 ;;
   esac
 }

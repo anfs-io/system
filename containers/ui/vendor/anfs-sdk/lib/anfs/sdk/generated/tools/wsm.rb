@@ -521,10 +521,10 @@ module Anfs
         # WINDOW for more and prints them together (at most 50 lines, then a count and
         # the command that lists the rest). Events by the holder itself never wake it.
         # Exit: 0 events printed; 1 the claim is no longer the holder's, another
-        # listener took over, or the holder process ended (nothing printed); 2 the
+        # holder took over, or the holder process ended (nothing printed); 2 the
         # --hook form's events; 3 --max passed
         #
-        # Method wsm.listen (wsm listen). Grant: write. Package: anfs/wsm.
+        # Method wsm.wait (wsm wait). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param claim [String, Numeric] The claim id lease claim printed (ID)
@@ -543,7 +543,7 @@ module Anfs
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
-        def listen(
+        def wait(
           role:,
           claim: nil,
           type: nil,
@@ -562,7 +562,7 @@ module Anfs
             "yes" => yes,
             "role" => role
           }
-          call("wsm.listen", params, &)
+          call("wsm.wait", params, &)
         end
 
         # Move a space to another source, with its history

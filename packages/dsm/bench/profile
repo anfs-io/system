@@ -219,7 +219,7 @@ declare -A RPC=(
   [list.up]=$(rq dsm.list '{"up":true}')
   [show.json]=$(rq dsm.show "$(jq -nc --arg i "$item" '{ref: $i}')")
   [search.json]=$(rq dsm.search "$(jq -nc --arg w "$word" '{word: [$w]}')")
-  [questions.json]=$(rq dsm.questions) [notice.json]=$(rq dsm.notice.list)
+  [questions.json]=$(rq dsm.question) [notice.json]=$(rq dsm.notice.list)
   [counts.json]=$(rq dsm.counts "$(jq -nc --arg r "$repo" '{repo: [$r]}')")
 )
 if [[ -n "$only" ]]; then

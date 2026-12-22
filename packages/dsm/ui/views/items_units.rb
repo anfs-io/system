@@ -13,7 +13,7 @@ module Views
       register_element :turbo_frame
 
       # unit: the record (dsm show <unit>); list: the items read and filtered to it (DsmUi::Filters);
-      # features: dsm features <unit>; detail: store show (what each priority means)
+      # features: dsm feature <unit>; detail: store show (what each priority means)
       # graph: dsm graph --unit <unit>'s result (the unit's open items and what they wait on)
       def initialize(unit:, record:, list:, filters:, features:, detail: nil, params: {}, graph: nil)
         @graph = graph

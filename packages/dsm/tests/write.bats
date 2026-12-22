@@ -19,7 +19,7 @@ setup() {
   item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit: alpha\ncreated: 2026-12-02\n" "# Two\n\nAn idea, in one paragraph.\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
-  dsm units sync >/dev/null
+  dsm unit sync >/dev/null
   git add -A && git commit -qm init
 }
 

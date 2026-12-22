@@ -98,7 +98,7 @@ merged), files, documents (its typed attachments and the documents naming
 it: path, type, date, status, title, description, relation), body and
 sections (the body's ## sections as text, by heading: spec, plan, tasks,
 log, ...), fields (the front matter); a unit's catalog, features (its rows:
-dsm features has every column), documents and body. A document: type,
+dsm feature has every column), documents and body. A document: type,
 title, description, date, updated, status, frozen, unit, attached_to, and
 both directions of every relation: items, decisions and justifies,
 supersedes and superseded_by, links_to and linked_from. url: its page in
@@ -114,7 +114,7 @@ text, its links to items), backlinks: what names it, from every store's index
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
   --detail "id kind path url:URL type state status progress title description date updated frozen?:- unit attached_to generated verified decision_makers priority# assignee needs needs_line:Needs_the_person created closed tasks_done#:Tasks tasks_total#:- merged#:- unmerged#:- after[] blocks[] blocked? blocked_by[]:Blocked_by depth# unblocks# aka[] tags[] repos[] branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] decisions[] justifies[] supersedes[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,date,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}" --grant read
-cli_cmd features "A unit's feature catalog, one row per feature in build order
+cli_cmd feature "A unit's feature catalog, one row per feature in build order
 
 ITEM UNIT RANK PRIORITY STATE PROGRESS FEATURE AREA: the rows of the
 ## Features section of units/<unit>.md (or of units/<unit>.features.md),
@@ -131,7 +131,7 @@ and line." \
   --opt "--space id: The source: the docs store of this wsm space" \
   --table "ITEM:item UNIT:unit RANK:n# PRIORITY:priority# STATE:state PROGRESS:progress FEATURE:feature AREA:area :slug :what :ref :done? :deferred? :p :file :line#" --grant read
 
-cli_cmd docs "The source's documents: DOCUMENT TYPE DATE STATUS UNIT TITLE
+cli_cmd doc "The source's documents: DOCUMENT TYPE DATE STATUS UNIT TITLE
 
 Every document of the source (FORMAT.md 2.9): a .md file with a type, in its
 front matter or by its place (an item's .research.md, adr/, standards/,
@@ -147,7 +147,7 @@ only), frozen (an accepted ADR), file and url (its page in the anfs ui)." \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
   --table "DOCUMENT:path TYPE:type DATE:date STATUS:status UNIT:unit TITLE:title :description :items[] :attached_to :attached_kind :decisions[] :supersedes[] :superseded_by[] :justifies[] :linked_from[] :updated :generated :verified :tags[] :typed? :frozen? :file :url" --grant read
-cli_cmd decisions "Every decision, newest first: DECISION DATE STATUS UNIT TITLE
+cli_cmd decision "Every decision, newest first: DECISION DATE STATUS UNIT TITLE
 
 The source's ADRs (adr/, or .anfs/store.yml's docs.adr) and every unit's
 decisions (### D<n>. under ## Decisions), one log (FORMAT.md 3). A unit's
@@ -269,14 +269,14 @@ word, ranked, the top 20 with snippets); --json." \
   --opt "--path: Print its database's path" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list), from anywhere" \
   --opt "--space id: The source: the docs store of this wsm space"
-cli_group units "The units of the project's source" --default list
-cli_cmd "units list" "The units: UNIT STATE ITEMS OPEN DONE OBJECTIVE
+cli_group unit "The units of the project's source" --default list
+cli_cmd "unit list" "The units: UNIT STATE ITEMS OPEN DONE OBJECTIVE
 
 OPEN counts the items draft or ready; DONE those done or dropped." --alias ls --arg "[dir]" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
   --table "UNIT:unit STATE:state ITEMS:items OPEN:open DONE:done OBJECTIVE:objective :path :url" --grant read
-cli_cmd "units sync" "Rewrite each unit's generated list of its items (## Items)" \
+cli_cmd "unit sync" "Rewrite each unit's generated list of its items (## Items)" \
   --opt "-n --dry-run: Say which units would change; write nothing" --arg "[dir]" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space"
@@ -416,12 +416,12 @@ timeout; 0 at once when none is open. Built to run as a background
 command. Woken by the question.answered and question.asked events of the
 item (the source's space), any source.updated, and a change of the file (a
 pull); the file is read again then, never on a timer. Then prints those
-questions (--json: dsm questions' rows)." \
+questions (--json: dsm question's rows)." \
   --arg "id" "${_DSM_SOURCE_OPTS[@]}" \
   --opt "--answered which: all (the default) or any" \
   --opt "--timeout secs: Give up after this long (default 3600)" \
   --example "dsm wait anfs-7k3q --timeout 7200"
-cli_cmd questions "Questions of a source or item: QUESTION ITEM STATE TYPE ANSWER PROMPT
+cli_cmd question "Questions of a source or item: QUESTION ITEM STATE TYPE ANSWER PROMPT
 
 Every items/<id>.qa.yml's questions, the oldest asked first. --state
 open,discuss filters. --json: a row per question: item, title, item_state,
@@ -731,9 +731,9 @@ active work. dsm list shows STATE (written) and PROGRESS (derived).
   dsm state <id> done --note "..."      state, closed:, a log line; a commit
   dsm promote <id>                      an idea made a plan
   dsm set <id> priority 1               priority, assignee, unit, after, tags
-  dsm units [sync]                      the units; rewrite their lists
-  dsm docs [--type review]              the documents
-  dsm decisions                         every ADR and unit decision
+  dsm unit [sync]                       the units; rewrite their lists
+  dsm doc [--type review]               the documents
+  dsm decision                          every ADR and unit decision
   dsm show <path>                       a document, its relations
   dsm new doc --type adr "<title>"      a document at its home
   dsm new item --attach research <id>   a typed attachment of an item
@@ -786,16 +786,16 @@ cmd_search() {
   _sr_cmd "$@"
 }
 cmd_show() { _format_lib; _fmt_cmd_show "$@"; }
-cmd_features() { _format_lib; _fmt_cmd_features "$@"; }
-cmd_units_list() { _format_lib; _fmt_cmd_units_list "$@"; }
-cmd_units_sync() { _format_lib; _fmt_cmd_units_sync "$@"; }
+cmd_feature() { _format_lib; _fmt_cmd_feature "$@"; }
+cmd_unit_list() { _format_lib; _fmt_cmd_unit_list "$@"; }
+cmd_unit_sync() { _format_lib; _fmt_cmd_unit_sync "$@"; }
 cmd_new_item() {
   _format_lib
   if [[ -n "${CLI_OPT[attach]:-}" ]]; then _fmt_cmd_new_attach "$@"; else _fmt_cmd_new_item "$@"; fi
 }
 cmd_new_doc() { _format_lib; _fmt_cmd_new_doc "$@"; }
-cmd_docs() { _format_lib; _fmt_cmd_docs "$@"; }
-cmd_decisions() { _format_lib; _fmt_cmd_decisions "$@"; }
+cmd_doc() { _format_lib; _fmt_cmd_doc "$@"; }
+cmd_decision() { _format_lib; _fmt_cmd_decision "$@"; }
 cmd_next() { _format_lib; _gr_cmd_next "$@"; }
 cmd_graph() {
   _format_lib
@@ -811,7 +811,7 @@ cmd_verify() { _write_lib; _fmt_cmd_verify "$@"; }
 cmd_ask() { _qa_lib; _qa_cmd_ask "$@"; }
 cmd_answer() { _qa_lib; _qa_cmd_answer "$@"; }
 cmd_wait() { _qa_lib; _qa_cmd_wait "$@"; }
-cmd_questions() { _qa_lib; _qa_cmd_questions "$@"; }
+cmd_question() { _qa_lib; _qa_cmd_question "$@"; }
 cmd_notice_post() { _notice_lib; _nt_cmd_post "$@"; }
 cmd_notice_list() { _notice_lib; _nt_cmd_list "$@"; }
 cmd_notice_show() { _notice_lib; _nt_cmd_show "$@"; }

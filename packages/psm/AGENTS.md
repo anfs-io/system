@@ -78,7 +78,7 @@ nothing of the links, and `npx skills update` leaves them alone, as intended.
   the entry goes whole, every claim with it, and its links in `~/.agents/skills` and each
   harness's folder (the ones into its recorded directory). It asks (`-y` does not); `-n` only
   says (decided 2026-12-14, plan resources/05-records open question 5).
-- `psm agents rm <id>` unlinks psm's links from the folder that agent's package declares (unless
+- `psm agent rm <id>` unlinks psm's links from the folder that agent's package declares (unless
   it is the shared `~/.agents/skills` or an installed harness still declares it), then npx's.
 
 ## Harness folders
@@ -149,7 +149,7 @@ documented upstream. Re-check it if the CLI changes.
 - **Universal agents (OpenCode, and whatever else `add` reports as
   `universal:`) have nothing to unlink.** They read `~/.agents/skills`, the
   canonical copy, directly. `remove -a opencode` reports success and keeps the
-  copy, so they go on listing every skill. `psm agents rm` notes it rather
+  copy, so they go on listing every skill. `psm agent rm` notes it rather
   than treating it as a failure.
 
 ### With a project scope (no `-g`)
@@ -218,7 +218,7 @@ calls after every install/remove run with the event and the packages involved:
 
 - `package.installed`: `psm sync` when psm itself or any `meta.agent` package is
   in the run (links into the new harness's folder, npx adds for the new agent).
-- `package.removed`: `psm agents rm <id>` for each removed package's `meta.agent` ids,
+- `package.removed`: `psm agent rm <id>` for each removed package's `meta.agent` ids,
   unless another installed package still declares the id. A removed package whose `package.yml`
   is gone (its source dropped it) declares nothing readable: the callback compares the ids it
   recorded last (`$PSM_STATE_HOME/agents`, the installed packages' ids, written by each callback

@@ -96,10 +96,10 @@ and each harness's folder. A skill moved to another source is not dead:
 psm sync links it from there." \
   --opt "-y --yes: Do not ask before removing them" \
   --opt "-n --dry-run: Say what would be removed; change nothing"
-cli_group agents "The agents skills are installed for"
-cli_cmd "agents list" "Agent ids detected from installed ppm packages" --alias ls \
+cli_group agent "The agents skills are installed for"
+cli_cmd "agent list" "Agent ids detected from installed ppm packages" --alias ls \
   --table "AGENT:agent" --grant read
-cli_cmd "agents remove" "Unlink every installed skill from these agents
+cli_cmd "agent remove" "Unlink every installed skill from these agents
 
 Unlink every installed skill from these agents,
 leaving it in place for the others" --alias rm \
@@ -116,7 +116,7 @@ cli_before_command() {
   anfs_res_claim || cli_usage_err "$ANFS_RES_ERR"
   PSM_CLAIM="$ANFS_RES_CLAIM"
   case "$CLI_COMMAND" in
-    install|remove|sync|update|prune|implode|"agents remove") ;;
+    install|remove|sync|update|prune|implode|"agent remove") ;;
     *) return 0 ;;
   esac
   PSM_RUN_LOCK="$PSM_STATE_HOME/run.lock"
@@ -671,14 +671,14 @@ cmd_prune() {
 
 # --- Agents -------------------------------------------------------------------------------------
 
-cmd_agents_list() {
+cmd_agent_list() {
   local id
   _installed_agents | tr ',' '\n' | while IFS= read -r id; do [[ -z "$id" ]] || anfs_row "$id"; done | anfs_table
 }
 
 # The linked skills come out of the folder the agent's harness declares (unless an installed
 # harness, or the shared ~/.agents/skills, is that folder); npx unlinks its own, names before -a
-cmd_agents_remove() {
+cmd_agent_remove() {
   local id display name agents source _path failed=0 f p c addr how where by
   local -a names keep=()
   anfs_skill_places "$HOME" user

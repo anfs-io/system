@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# wsm listen's idle CPU: a waiting listener, its renewals included, and one whose every renewal
+# wsm wait's idle CPU: a waiting holder, its renewals included, and one whose every renewal
 # fails. The real tick and the real clock. Apart from listen.bats so the two run side by side;
 # tagged slow (tests/all leaves them out unless --slow, or a --changed run's change touches what
 # slow-when says) and timing (left out under anfsd). listen.bash: the space, holders, listeners.
@@ -19,7 +19,7 @@ _cpu_run() {
   local secs="$1" setup="$2"
   shift 2
   [[ -z "$setup" ]] || ( eval "$setup" ) 3>&- &
-  WSM="$WSM" bash -c 's=$1; shift; "$WSM" listen "$@" >/dev/null 2>&1 & p=$!; sleep "$s"; kill -TERM $p || exit 9; wait $p; times' _ "$secs" "$@" > "$T/times" || return 1
+  WSM="$WSM" bash -c 's=$1; shift; "$WSM" wait "$@" >/dev/null 2>&1 & p=$!; sleep "$s"; kill -TERM $p || exit 9; wait $p; times' _ "$secs" "$@" > "$T/times" || return 1
   sed -n 2p "$T/times" | awk '{ n = 0; for (i = 1; i <= 2; i++) { split($i, a, /m|s/); n += a[1] * 60 + a[2] } printf "%d\n", n * 1000 }'
 }
 cpu_5s() {

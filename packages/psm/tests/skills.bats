@@ -382,13 +382,13 @@ psm() { "$PSM" "$@"; }
   source_dir acme
   skill acme hello
   psm add acme/hello >/dev/null
-  rm "$XDG_STATE_HOME/ppm/installed/ai/claude.yml"   # removed: ppm calls psm agents rm after
-  run psm agents remove -y claude-code
+  rm "$XDG_STATE_HOME/ppm/installed/ai/claude.yml"   # removed: ppm calls psm agent rm after
+  run psm agent remove -y claude-code
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/.claude/skills/hello" ]
   [ -L "$HOME/.agents/skills/hello" ]
   # pi's folder is the shared one: removing pi keeps every link
-  run psm agents remove -y pi
+  run psm agent remove -y pi
   [ -L "$HOME/.agents/skills/hello" ]
 }
 
@@ -466,7 +466,7 @@ psm() { "$PSM" "$@"; }
 }
 
 @test "agents ls: AGENT, one per detected agent" {
-  run psm agents ls --json
+  run psm agent ls --json
   [ "$output" = '[{"agent":"claude-code"},{"agent":"pi"}]' ]
 }
 
@@ -506,7 +506,7 @@ callback() {
   callback package.installed ai/claude
   rm -rf "$T/srcs/ai/packages/pi" "$XDG_STATE_HOME/ppm/installed/ai/pi.yml"   # gone, then removed
   callback package.removed ai/pi
-  [ "$(cat "$T/said")" = "pi: no installed package declares this agent now (ai/pi is gone); unlink its skills with: psm agents rm pi" ]
+  [ "$(cat "$T/said")" = "pi: no installed package declares this agent now (ai/pi is gone); unlink its skills with: psm agent rm pi" ]
   [ "$(cat "$XDG_STATE_HOME/psm/agents")" = claude-code ]
 }
 

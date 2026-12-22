@@ -37,8 +37,8 @@ flowchart LR
 | `ppm install chorus` | the `chorus` command and its harness adapters |
 | `anfs install chorus` | the `chorus` stack: the above, plus the bus (NATS, anfsd) for several machines or agents, the dashboard running, and the skills |
 
-Installing writes chorus's adapter into each harness you have installed. `chorus hooks status`
-says how each one is; after you install a harness later, run `chorus hooks install`.
+Installing writes chorus's adapter into each harness you have installed. `chorus hook status`
+says how each one is; after you install a harness later, run `chorus hook install`.
 
 With the package alone, add the skills: `psm install anfs/chorus anfs/dsm anfs/orient` (how to
 work in a space chorus manages, how to read and write its docs store, and how to learn one you
