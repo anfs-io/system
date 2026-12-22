@@ -636,8 +636,9 @@ _tc_static() {
     local -a mine=()
     for f in "${own[@]}"; do [[ "$f" == */lib/anfs/commit.sh ]] || mine+=("$f"); done
     if [[ ${#mine[@]} -gt 0 ]]; then
-      ! grep -hvE '^[[:space:]]*#' "${mine[@]}" 2>/dev/null | grep -qE '(^|[^A-Za-z0-9_])anfs_wrote([^A-Za-z0-9_]|$)' ||
-        _TC_WROTE=true
+      # one process, read to the end (grep -q early in a pipe is SIGPIPE under pipefail)
+      ! awk '!/^[[:space:]]*#/ && /(^|[^A-Za-z0-9_])anfs_wrote([^A-Za-z0-9_]|$)/ { f = 1; exit } END { exit !f }' \
+        "${mine[@]}" 2>/dev/null || _TC_WROTE=true
       _TC_COMMIT_HINT=$(grep -HniE '(commit (it|them|the changes) in|commit it: git)' "${mine[@]}" 2>/dev/null |
         grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | head -3 | cut -d: -f1,2 | sed -E "s|^$pkg/home/||" | tr '\n' ' ')
     fi

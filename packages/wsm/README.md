@@ -51,7 +51,7 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 | `wsm ls [SPEC]` | Every space the sources define, and the state of each installed one: `SPACE STATUS DIR NOTE` |
 | `wsm show SPACE` | One space (an id, not a prefix): `wsm ls`'s state and its files and links, each skill and repository it declares with its state and its name, the coordinator policy install recorded beside what space.yml asks, and its `space.yml` as written (anfs-ui's space page reads `--json`) |
 | `wsm repo ls [SPEC]` | The repositories the `space.yml` files under `SPEC` declare, and their state: `REPOSITORY STATUS URL` (`--json`: `name`, how the other tools name it, and the old shape's `role` too) |
-| `wsm migrate [-n] [SPEC]` | Rewrites each `space.yml` from the old shape (a repository's `role:`, `policy:`, `dispatch:`, two YAML documents) to the new (below); `-n` prints the diff. Nothing is committed |
+| `wsm migrate [-n] [SPEC]` | Rewrites each `space.yml` from the old shape (a repository's `role:`, `policy:`, `dispatch:`, two YAML documents) to the new (below); `-n` prints the diff. `--commit` commits them; without it nothing is committed |
 | `wsm repo id [SPEC\|REPOSITORY] [--new]` | Each clone's id, `.anfs/id` on its default branch (lib/anfs/repo.sh's `anfs_repo_id`): `REPOSITORY STATUS ID` (`ok`, `no id`, `uncommitted`, `invalid id`, `duplicate id`, `not cloned`); `--new` writes one into each clone that has none, never changes one, and says to commit it |
 | `wsm role ls [SPEC]` | The old shape's roles (`role:`; a space in the new shape names its stores in `stores:`, dsm's: `dsm store spaces`): where each space's `docs` and `register` are: `SPACE ROLE REPOSITORY FROM` (FROM `own`, the ancestor space it comes from, or `default`: register is the top space's docs); `--json` adds `dir` and `parent` (the space's parent, null at the top) |
 | `wsm role show ROLE [SPACE]` | One: the repository a space's role resolves to (no SPACE: the space around `.`) |
@@ -161,7 +161,9 @@ written, wherever you are.
 
 The space is created in the source. If the nearest space around it is installed, it is installed
 too; a space made inside a space takes the files below it, and their links are already right.
-Commit it in the source yourself; wsm never touches git history.
+`--commit` commits its `space.yml` in the source (nothing else; never pushed), as it does for
+`wsm add`, `wsm id --new`, `wsm migrate` and `wsm repo move` (core's `--commit`; `ANFS_COMMIT=auto`
+makes it the default). Without it, wsm says where to commit.
 
 `wsm add` moves each file to the same place in the source and links it back as install would; it
 then belongs to its nearest space, which must be installed. A directory adds every plain file

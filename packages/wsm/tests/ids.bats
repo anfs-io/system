@@ -51,13 +51,14 @@ setup() {
 }
 
 @test "wsm id --new writes only a missing id, never changes one, and twice is the same id" {
+  src_git acme
   before=$(cat "$SD/main/tech/space.yml")
   run wsm id --new acme/
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == $'acme\tkept\tacmeroot22' ]]
   [[ "${lines[1]}" =~ ^acme/main/bare$'\t'new$'\t'[a-z2-7]{10}$ ]]
   [[ "${lines[2]}" == $'acme/main/tech\tkept\tacmetech22' ]]
-  [[ "$output" == *"commit it in"* ]]
+  [[ "$output" == *"next: commit it in "*"srcs/acme (--commit does it)"* ]]
   new=$(yq -r .id "$SD/main/bare/space.yml")
   [ "$(cat "$SD/main/tech/space.yml")" = "$before" ]
   [ "$(cat "$SD/main/bare/space.yml")" = "id: $new"$'\nrepositories: []' ]

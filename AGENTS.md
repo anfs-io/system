@@ -2765,7 +2765,8 @@ cli_dispatch "$@"
   its paths to the caller's end, so the caller declares `--writes-source` too. A path in no git
   repository (pmm's local images) is not recorded. `__commits` lists the declared commands;
   `anfs tool check`'s `commit` row holds a tool to it (below). Adopted by `anfs tool new`, `pmm
-  image new`, `hrm add`, `seat` and `unseat`, `ppm file add`, `claim` and `reset`;
+  image new`, `hrm add`, `seat` and `unseat`, `ppm file add`, `claim` and `reset`, `wsm new`,
+  `add`, `id --new`, `migrate` and `repo move` (not `wsm repo id --new`: it writes into clones);
   `packages/anfs/tests/commit.bats` is the library's.
 - A `cmd_` function nothing declared still runs, with its arguments untouched: plumbing such as
   `psm path`; in a group, only a sub-command named `__<name>` does (`anfs report __sink` is

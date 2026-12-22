@@ -96,7 +96,7 @@ edit     ~/.local/share/anfs/sources/anfs/anfs/spaces/marketing/space.yml: the e
 move     ~/spaces/anfs/website -> ~/spaces/anfs/marketing/website (one rename: its changes, stashes and branches with it)
 repair   ~/work/j1/website (a worktree of it: git worktree repair)
 job      ~/work/j1/.job.yml: origin -> ~/spaces/anfs/marketing/website
-commit   ~/.local/share/anfs/sources/anfs/anfs (nothing is committed)" ]
+commit   ~/.local/share/anfs/sources/anfs/anfs (not committed: --commit does it)" ]
   [ "$(cat "$ROOTYML")" = "$before_r" ]
   [ "$(cat "$MKYML")" = "$before_m" ]
   [ -d "$W/.git" ]
@@ -111,7 +111,7 @@ commit   ~/.local/share/anfs/sources/anfs/anfs (nothing is committed)" ]
   [ "$status" -eq 0 ]
   [[ "$output" == *"moved anfs/website -> anfs/marketing/website"* ]]
   [[ "$output" == *"repaired ~/work/j1/website"* ]]
-  [[ "$output" == *"commit it in ~/.local/share/anfs/sources/anfs/anfs"* ]]
+  [[ "$output" == *"next: commit it in $T/srcs/anfs (--commit does it)"* ]]
   local N="$ROOT/anfs/marketing/website"
   [ ! -e "$W" ]
   [ "$(inode "$N")" = "$ino" ]
@@ -226,12 +226,15 @@ repositories:
 guard: {level: block}
 EOF
   git -C "$T/srcs/anfs" add -A && git -C "$T/srcs/anfs" commit -q -m mk
+  src_git beta
   run wsm repo move anfs/marketing/sites/web beta/web -n </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"edit     ~/.local/share/anfs/sources/anfs/anfs/spaces/marketing/space.yml: its entry out (4 lines)"* ]]
   [[ "$output" == *"move     not cloned here, and beta/web not installed: wsm install beta/web clones it"* ]]
-  [[ "$output" == *"commit   ~/.local/share/anfs/sources/anfs/anfs (nothing is committed)"*"commit   ~/.local/share/anfs/sources/beta/anfs (nothing is committed)"* ]]
-  run wsm repo move anfs/marketing/site beta/web -y </dev/null
+  [[ "$output" == *"commit   ~/.local/share/anfs/sources/anfs/anfs (not committed: --commit does it)"*"commit   ~/.local/share/anfs/sources/beta/anfs (not committed: --commit does it)"* ]]
+  git -C "$T/srcs/anfs" config user.name tester && git -C "$T/srcs/anfs" config user.email t@t
+  echo y > "$T/srcs/anfs/other"
+  run wsm repo move anfs/marketing/site beta/web -y --commit </dev/null
   [ "$status" -eq 0 ]
   [ "$(cat "$MKYML")" = "id: hw276xomqt
 repositories: []
@@ -246,7 +249,12 @@ repositories:
   name: site      # how the others name it
   path: sites/web
 skills: []" ]
-  [[ "$output" == *"commit it in ~/.local/share/anfs/sources/anfs/anfs"*"commit it in ~/.local/share/anfs/sources/beta/anfs"* ]]
+  # --commit: a commit in each source, of its space.yml alone
+  [[ "$output" == *"committed "*" in $T/srcs/anfs"* && "$output" == *"committed "*" in $T/srcs/beta"* ]]
+  [ "$(git -C "$T/srcs/anfs" log -1 --format=%s)" = "wsm repo move anfs/marketing/site beta/web" ]
+  [ "$(git -C "$T/srcs/anfs" show --name-only --format= HEAD)" = spaces/marketing/space.yml ]
+  [ "$(git -C "$T/srcs/beta" show --name-only --format= HEAD)" = spaces/web/space.yml ]
+  [ "$(git -C "$T/srcs/anfs" status --porcelain)" = "?? other" ]
 }
 
 @test "what else in the space.yml names it is said, never edited; a one-line list is refused" {

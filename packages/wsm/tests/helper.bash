@@ -92,6 +92,15 @@ mkbare() {
 # sources/<org>/anfs; <org>/<label> another of its sources, at sources/<org>/<label>. Its
 # organisation is resolve: auto. Prints its path (srcs/<id>).
 # Usage: mksource <id>
+# Source <id>'s directory made a git repository, what is there committed (--commit's tests)
+# Usage: src_git <id>
+src_git() {
+  local d="$BATS_TEST_TMPDIR/srcs/$1"
+  git -C "$d" init -q -b main
+  git -C "$d" config user.name tester && git -C "$d" config user.email t@t
+  git -C "$d" add -A && git -C "$d" commit -q -m init
+}
+
 mksource() {
   local dir="$BATS_TEST_TMPDIR/srcs/$1" at="$HOME/.local/share/anfs/sources/$1"
   [[ "$1" == */* ]] || at+=/anfs

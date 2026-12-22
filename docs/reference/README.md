@@ -11,8 +11,9 @@ Every tool reads its command line the same way, so these work everywhere: `-h` a
 warnings and data), `-v` (the output of what it runs), `-y` (asks nothing), `-i` (asks for what
 you left out), `-n` where a command can say what it would do, and `--color=auto|always|never`.
 
-A command that writes into a source (a new resource, a record: `anfs tool new`, `pmm image new
---source`, `hrm add`, `hrm seat`, `ppm file add` and `claim`) also takes `--commit`: once it has
+A command that writes into a source (a new resource, a record, a space: `wsm new`, `wsm add`,
+`wsm repo move`, `anfs tool new`, `pmm image new --source`, `hrm add`, `hrm seat`, `ppm file add`
+and `claim`) also takes `--commit`: once it has
 succeeded, it commits what it wrote there, and only that, with a message saying what it did
 (`hrm add acme/jdoe`). It commits on the source's current branch and never pushes. Without it, the
 command says where to commit (`next: commit it in ~/... (--commit does it)`). A source in the

@@ -756,15 +756,28 @@ YML
   [[ "$output" == *"wsm new ORG/PATH"* ]]
 }
 
+@test "new --commit: the space.yml committed in its source, and only it (anfs-cgaui)" {
+  src_git acme
+  echo y > "$BATS_TEST_TMPDIR/srcs/acme/other"
+  run wsm new acme/main/ops --commit
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  local s="$BATS_TEST_TMPDIR/srcs/acme"
+  [[ "$output" == *"committed $(git -C "$s" rev-parse --short HEAD) in "*"srcs/acme"* ]]
+  [ "$(git -C "$s" log -1 --format=%s)" = "wsm new acme/main/ops" ]
+  [ "$(git -C "$s" show --name-only --format= HEAD)" = spaces/main/ops/space.yml ]
+  [ "$(git -C "$s" status --porcelain)" = "?? other" ]
+}
+
 @test "new inside an installed space creates it in the source and installs it" {
   space_file acme main/tech/web/index.md
+  src_git acme
   wsm install acme/main/tech >/dev/null
   cd "$HOME/spaces/acme/main/tech"
   run wsm new web
   [ "$status" -eq 0 ]
   [ -f "$BATS_TEST_TMPDIR/srcs/acme/spaces/main/tech/web/space.yml" ]
   [ -L "$HOME/spaces/acme/main/tech/web/space.yml" ]
-  [[ "$output" == *"commit it in"* ]]
+  [[ "$output" == *"next: commit it in "*"srcs/acme (--commit does it)"* ]]
   # it took the file below it, whose link was already right
   [ "$(ls_field acme/main/tech/web status)" = ok ]
   [ "$(ls_field acme/main/tech status)" = ok ]

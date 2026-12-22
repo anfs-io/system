@@ -147,8 +147,8 @@ Create a space in a source: SOURCE/PATH anywhere, or a PATH below
 where you are. With ANFS_SCOPE=directory a bare NAME is a child of the
 space you are in (anfs/marketing in ~/spaces/anfs), and show, path, cd,
 install and remove take one the same way. Installed too when the space
-around it is" --arg "space"
-cli_cmd add "Move files from the spaces tree into the source and link them back" --arg "file..."
+around it is. --commit commits its space.yml in the source" --arg "space" --writes-source
+cli_cmd add "Move files from the spaces tree into the source and link them back" --arg "file..." --writes-source
 cli_cmd cd "Change to an installed space (requires the wsm shell function)" \
   --opt "-s --source: Its directory in the source" --arg "[query]"
 cli_cmd path "Print that path; no QUERY means the installed space containing ." \
@@ -191,10 +191,10 @@ keys kept, and its clone moves in one rename, so its uncommitted changes,
 stashes, branches and worktrees go with it (the worktrees elsewhere are
 repaired). A source: entry's link moves; the source stays where anfs keeps
 it. Refused when something is at the new place, or it is on another
-filesystem. Nothing is committed: it says which sources changed" \
+filesystem. --commit commits the two space.yml in their sources" \
   --opt "-n --dry-run: Say every step, change nothing" \
   --opt "-y --yes: Do not ask before moving" \
-  --arg "repository" --arg "space" --example "wsm repo move anfs/website anfs/marketing"
+  --arg "repository" --arg "space" --writes-source --example "wsm repo move anfs/website anfs/marketing"
 cli_cmd "repo id" "A repository's id: .anfs/id on its default branch
 
 Each repository under SPEC, or the one REPOSITORY (as repo list names it),
@@ -258,7 +258,7 @@ Print a space's id (id: in its space.yml, never changed; the event log is
 filed by it). No SPEC: the space around .; a prefix: SPACE STATUS ID rows
 (STATUS ok, no id, invalid id, duplicate id; with --new kept, new, not written)" \
   --opt "--new: Write an id into each space SPEC names that has none (never changes one); an installed one's coordinator policy is recorded too" \
-  --arg "[spec]" --table "SPACE:space STATUS:status ID:id"
+  --arg "[spec]" --table "SPACE:space STATUS:status ID:id" --writes-source
 cli_cmd migrate "Rewrite space.yml from the old shape to the new
 
 Rewrite each space.yml SPEC names (none: the space at ., a prefix: every
@@ -271,9 +271,9 @@ stores.also, guard.also (and policy's governs) and links: name become
 repositories entries with source: (linked into the space; the rest is
 dropped and said), and those keys go;
 dispatch: becomes rules: (as: is wake:); a file of two YAML documents (an id:
-above a ---) one. Comments are kept where yq keeps them; nothing is
-committed. A space already in the new shape is left as it is" \
-  --opt "-n --dry-run: Print each file's diff, write nothing" --arg "[spec]" \
+above a ---) one. Comments are kept where yq keeps them; --commit commits
+them in their sources. A space already in the new shape is left as it is" \
+  --opt "-n --dry-run: Print each file's diff, write nothing" --arg "[spec]" --writes-source \
   --example "wsm migrate anfs/" --example "wsm migrate -n rws"
 cli_cmd validate "Check space.yml against its schema
 
@@ -2874,6 +2874,8 @@ cmd_id() {
       *)
         _id_unique
         if anfs_space_id_write "${SPACE_DIR[$id]}/space.yml" "$REPLY"; then
+          anfs_wrote "${SPACE_DIR[$id]}/space.yml"
+          anfs_commit_message "wsm id --new${spec:+ $spec}"
           SID[$id]="$REPLY" SID_RC[$id]=0 SID_OWNERS[$REPLY]="$id"$'\n' status=new
           touched[${SPACE_SRC[$id]}]=1
           made+=("$id")
@@ -2899,9 +2901,6 @@ cmd_id() {
   fi
   printf '%s' "$rows" | anfs_table
   anfs_json_on || printf '%s' "$notes"
-  for src in "${!touched[@]}"; do
-    anfs_json_on || echo "commit it in $(_display "$(gitsrc_dir "$src")")"
-  done
   ! $failed
 }
 
@@ -3278,7 +3277,8 @@ cmd_migrate() {
     else
       # through a link (a space's file in the tree): the source's file is written
       cat -- "${out[$id]}" > "$f"
-      anfs_info "$(_display "$f"): migrated (commit it in its source)"
+      anfs_wrote "$f"
+      anfs_info "$(_display "$f"): migrated"
     fi
   done
   return 0
@@ -4276,7 +4276,8 @@ cmd_repo_push() {
 # link moves, never the source's clone. The worktrees elsewhere are repaired (git worktree
 # repair), and the jobs (anfs work) that record the clone as a repo's origin get its new path.
 # What finds the clones again by itself is left to: dsm's stores (and the guard above them) watch
-# the clones and the space.yml files. Nothing is committed: RM_SRCS are the sources edited.
+# the clones and the space.yml files. --commit commits the two space.yml (lib/anfs/commit.sh);
+# RM_SRCS are the sources edited, for -n.
 
 # A space.yml's lines, numbered as yq numbers them (RM_L[0] unused)
 RM_L=()
@@ -4397,13 +4398,8 @@ _rm_jobs() {
   done
 }
 
-# The sources a command edited (their checkouts): said, to commit. The shared --commit flag (to
-# come, core's) commits these, and only these, here
+# The sources a command edited (their checkouts): what -n says --commit would commit there
 RM_SRCS=()
-_rm_commit() {
-  local d
-  for d in ${RM_SRCS[@]+"${RM_SRCS[@]}"}; do echo "commit it in $(_display "$d")"; done
-}
 
 cmd_repo_move() {
   local arg="$1" sp="$2" dry=${CLI_OPT[dry-run]:-false}
@@ -4590,7 +4586,10 @@ cmd_repo_move() {
   for x in ${notes[@]+"${notes[@]}"}; do printf '%-8s %s names %s at %s: not wsm'"'"'s, left as it is\n' note "$(_display "$ffrom")" "$path" "$x"; done
   RM_SRCS=("$srcf")
   [[ "$srct" == "$srcf" ]] || RM_SRCS+=("$srct")
-  for x in "${RM_SRCS[@]}"; do printf '%-8s %s (nothing is committed)\n' commit "$(_display "$x")"; done
+  for x in "${RM_SRCS[@]}"; do
+    if anfs_commit_wanted; then printf '%-8s %s: its space.yml\n' commit "$(_display "$x")"
+    else printf '%-8s %s (not committed: --commit does it)\n' commit "$(_display "$x")"; fi
+  done
   $dry && return 0
 
   anfs_confirm "repo move moves $rid to $nid" "Move it?"
@@ -4626,6 +4625,7 @@ cmd_repo_move() {
   [[ "$kind" != link ]] || rm -f -- "$old"
   [[ "$kind" == none || "$path" != */* ]] || _rmdir_empty_up "${old%/*}" "$hfrom"
   echo "moved $rid -> $nid"
+  anfs_wrote "$fto" "$ffrom"
 
   # What named the clone's old path
   local failed=0
@@ -4651,7 +4651,6 @@ cmd_repo_move() {
     fi
   done
   case "$PWD/" in "$old"/*) echo "your shell is in its old place: cd $(_display "$new${PWD#"$old"}")" ;; esac
-  _rm_commit
   return "$failed"
 }
 
@@ -4718,6 +4717,8 @@ repositories: []
 #machines: [debian-13]     # the same for machines (pmm's); pmm up starts them
 EOF
   printf 'created %s\n' "$(_display "$dir/space.yml")"
+  anfs_wrote "$dir/space.yml"
+  anfs_commit_message "wsm new $id"
 
   # The space around it, as loaded before this one existed
   enc=""
@@ -4733,7 +4734,6 @@ EOF
   else
     echo "next: wsm install $id"
   fi
-  echo "commit it in $(_display "$srcdir")"
 }
 
 # Plain files under <dir>, as paths: not links (wsm's, or the user's own), not inside a git repo
@@ -4756,7 +4756,6 @@ _walk_local() {
 # under a directory given to add, which skips quietly what an explicit file would be refused for,
 # and leaves a copy of a source file alone.
 # Usage: _add_one <canonical path> <explicit:true|false>
-ADDED_SRCS=()
 _add_one() {
   local path="$1" explicit="$2" src rel srcdir dest d id sub
   if ! _context "$path" || [[ "$CTX_KIND" != tree ]]; then
@@ -4819,7 +4818,7 @@ _add_one() {
       mv -f -- "$path" "$dest"
       anfs_link_one "$dest" "$path"
       printf 'updated %s (git diff in %s)\n' "$src/$rel" "$(_display "$srcdir")"
-      _in_list "$src" ${ADDED_SRCS[@]+"${ADDED_SRCS[@]}"} || ADDED_SRCS+=("$src")
+      anfs_wrote "$dest"
       return 0
     fi
     warn "a copy where $src has the file: wsm add $(_display "$path") puts it in the source"
@@ -4830,7 +4829,7 @@ _add_one() {
   mv -- "$path" "$dest"
   anfs_link_one "$dest" "$path"
   printf 'added %s\n' "$src/$rel"
-  _in_list "$src" ${ADDED_SRCS[@]+"${ADDED_SRCS[@]}"} || ADDED_SRCS+=("$src")
+  anfs_wrote "$dest"
 }
 
 # Whether <rel> (below space <id>) is what the skills CLI wrote there: its skills-lock.json, or a
@@ -4859,7 +4858,6 @@ cmd_add() {
   _spaces_load
   _root_load
   _state_load false
-  ADDED_SRCS=()
   for arg in "$@"; do
     if [[ ! -e "$arg" && ! -L "$arg" ]]; then
       warn "no such file: $arg"
@@ -4879,9 +4877,6 @@ cmd_add() {
     else
       _add_one "$p" true || rc=1
     fi
-  done
-  for f in ${ADDED_SRCS[@]+"${ADDED_SRCS[@]}"}; do
-    echo "commit it in $(_display "$(gitsrc_dir "$f")")"
   done
   return "$rc"
 }
