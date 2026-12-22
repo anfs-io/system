@@ -22,6 +22,23 @@ your-repo/
 For containers, images, skills and spaces, a folder without its marker file is not a
 resource, so you can keep notes or drafts beside them. Everything a resource needs sits in its folder.
 
+## Resources, records and state
+
+When you add your own tool, or your own things for one, it helps to know which of three
+places each piece belongs in:
+
+- **A resource** says what something is or should be: you write it on purpose, it lives in a
+  source with its manifest file (the marker above), and any space can use it. Packages,
+  containers, images, skills and spaces are resources.
+- **A record** says what happened or what is known: a tool or an agent writes it over time, in one
+  space's docs store, as Markdown with front matter. Today the record types are dsm's documents
+  and items.
+- **State** is a tool's working data on one machine, such as caches and run logs: it lives under
+  your XDG state directory (`~/.local/state/<tool>/`), and you can throw it away.
+
+So if you would write it once and use it in many spaces, make it a resource; if it piles up as
+work goes on, it is a record; if it can be rebuilt, it is state.
+
 ## The same name in two places: the higher source wins
 
 Your sources are in a priority order, yours first. When two of them have a resource with the

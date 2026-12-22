@@ -32,7 +32,25 @@ skill, pcm and pcm-containers, `anfs tool` and this skill).
 A command that manages one kind of resource MUST go in that kind's tool (packages are ppm's,
 spaces wsm's), never at `anfs`'s top level, which holds what operates on anfs as a whole.
 
-## 1. Ask the tools first
+## 1. Where does its data live?
+
+Each thing a tool keeps MUST be one of three classes, by what it is, not by how much there is:
+
+| | Resource | Record | State |
+| --- | --- | --- | --- |
+| What | a definition: what something is or should be | what happened or is known | working data |
+| Written by | a person, deliberately | a tool or agent, over time | the tool |
+| Scope | any space or organisation | one space | one machine |
+| Lifetime | versioned | accumulates, dated, a lifecycle | disposable, rebuildable |
+| Where, format | a source; a manifest YAML | a docs store; Markdown with front matter (a dsm type) | XDG state |
+| Examples | packages, images, spaces, skills | items, report outputs, notices | leases, caches, an index, run logs |
+
+A tool MUST own a resource kind only when people author definitions for it; a tool MAY own only
+records or state. One thing can be both: a report's definition is a resource, its outputs are
+records. Every resource kind MUST have one manifest: `<kind>.yml`, or a standard format with an
+`x-` extension where one exists (pcm's `compose.yml` with `x-pcm`).
+
+## 2. Ask the tools first
 
 MUST inspect anfs state with anfs's own tools before writing your own commands: the sources
 (`anfs source ls [--fetch]`, `anfs source show <source>`: branch, ahead, behind, last fetch, changes),
@@ -42,7 +60,7 @@ reads it. When no tool can answer, note the gap in the project's BACKLOG (the qu
 missing), then fall back to git, find or yq. A gap is a list or a show to add, the way `anfs source
 show` came from a git loop over the sources (core AGENTS.md, "What This Is").
 
-## 2. Generate
+## 3. Generate
 
 ```bash
 anfs tool new <name> --description "<name>: what it manages, one line"   # your own source
@@ -60,7 +78,7 @@ replaced with what the tool manages; keep the shapes. With `--records` it also h
 removed only when nobody asks for it. Commit it in the source (on a branch, where
 the project works that way).
 
-## 3. Check
+## 4. Check
 
 ```bash
 anfs tool check <name>             # CHECK STATUS DETAIL; exit 1 on a fail
@@ -78,7 +96,7 @@ piped. Run it after every change to the
 tool; a `fail` is not done. A script in `bin/` that is not a tool is named in `package.yml`'s
 `meta.scripts: [<name>]`; the check skips it, and takes everything else in `bin/` as a tool.
 
-## 4. The rules that need judgement
+## 5. The rules that need judgement
 
 ### The command line (AGENTS.md "The Command Line")
 
