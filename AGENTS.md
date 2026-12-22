@@ -1662,14 +1662,23 @@ help` documents the commands.
     `anfs source push` over the repositories (the same helper, below); an argument is an exact
     repository name, else a spec resolved as `repo ls` does (`_spec_parse`/`_spec_match`), expanded
     in list order to its clones with an upstream (pushed when ahead, `up to date` when not),
-    deduplicated. A bare id whose space has none but whose children do: `did you mean <id>/?`, 1. The group follows `anfs source`
+    deduplicated. A bare id whose space has none but whose children do: `did you mean <id>/?`, 1.
+    `wsm repo move REPOSITORY SPACE [-n] [-y]` (anfs-u4xd4) moves an entry from one `space.yml` to
+    another as text (`_rm_entries`, `_rm_span`: the entry's lines and its own comments above it;
+    yq would rewrite flow maps and blank lines), both results checked against yq's reading (`del`
+    of the entry, the entry appended) before either is written; the clone in one `mv` (same
+    device, else refused), a `source:` link re-made and the old one removed; then `git worktree
+    repair` and the `.job.yml` origins that named the old path. Destination file first, each step
+    undone when a later one fails. `RM_SRCS` are the sources edited (`_rm_commit` says them: the
+    hook point for the shared `--commit`). The group follows `anfs source`
     where it is cheap: no `update` (space repositories are never pulled), no `add`/`remove` (a
-    repository is declared in the source's `space.yml`).
+    repository is declared in the source's `space.yml`; `move` edits it only to move an entry).
   - `wsm path`/`cd [-s] [QUERY]`: an installed id, else the installed ids that end in `/QUERY`
     (`web`, `tech/web`; several: exit 2), else a source names `<root>/<source>`; no QUERY, the
     deepest installed space around `.`. `path`, `cd`, `new`, `add` and `repo` read only the
     `space.yml` links, never the full check. `-s` gives the directory in the source.
-  - wsm commits only in `wsm move` ("Moving a resource between sources").
+  - wsm commits only in `wsm move` ("Moving a resource between sources"); `wsm repo move` edits
+    two `space.yml` files and commits neither.
 - `remove` takes, per space: its files' links that are still `ok`, its leftovers, then
   `space.yml` last (an interrupted remove leaves it `partial`), then the directories that leaves
   empty up to `<root>/<source>`; clones, the user's files and a child space's links keep a

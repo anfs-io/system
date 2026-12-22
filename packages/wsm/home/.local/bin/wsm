@@ -183,6 +183,18 @@ committed the version bumps) is pushed once more, once" \
   --opt "-n --dry-run: Say what would be pushed: the branch, its upstream, the commits" \
   --arg "[spec-or-repository...]" \
   --table "REPOSITORY:repository STATUS:status BRANCH:branch UPSTREAM:upstream :commits :error"
+cli_cmd "repo move" "Move a repository to another space, its clone with it
+
+Move REPOSITORY (as repo list names it, or a bare name from the directory)
+to SPACE: its entry leaves its space's space.yml for SPACE's, comments and
+keys kept, and its clone moves in one rename, so its uncommitted changes,
+stashes, branches and worktrees go with it (the worktrees elsewhere are
+repaired). A source: entry's link moves; the source stays where anfs keeps
+it. Refused when something is at the new place, or it is on another
+filesystem. Nothing is committed: it says which sources changed" \
+  --opt "-n --dry-run: Say every step, change nothing" \
+  --opt "-y --yes: Do not ask before moving" \
+  --arg "repository" --arg "space" --example "wsm repo move anfs/website anfs/marketing"
 cli_cmd "repo id" "A repository's id: .anfs/id on its default branch
 
 Each repository under SPEC, or the one REPOSITORY (as repo list names it),
@@ -351,7 +363,7 @@ cli_help_epilogue() {
 
 cli_topic spaces "What a space is, and its space.yml"
 cli_topic install "What install links and clones; what remove takes"
-cli_topic repositories "A space's clones: never pulled, ssh, push"
+cli_topic repositories "A space's clones: never pulled, ssh, push, move"
 cli_topic move "Moving a space to another source"
 cli_topic query "What cd and path take: an id, its end, a source"
 
@@ -441,6 +453,9 @@ anfs source push (repo ssh, push and id pass it over). repo ssh switches a clone
 to ssh; repo push pushes the ones you name, those under a spec (repo push
 cnfs/) that are ahead, or every one ahead of its upstream (--all). repo list
 shows each one's state; its url is in --json (or --columns=repository,url).
+repo move takes one to another space: its entry from one space.yml to the
+other (comments kept) and its clone in one rename, its work inside with it;
+-n says each step. Nothing is committed.
 TOPIC
 }
 
@@ -4250,6 +4265,396 @@ cmd_repo_push() {
   anfs_repo_push_cli repository "wsm repo ls" ${names[@]+"${names[@]}"}
 }
 
+# --- repo move ----------------------------------------------------------------------------
+#
+# `wsm repo move <repository> <space> [-n] [-y]`: a repository's entry leaves its space's
+# space.yml for the other space's, and its clone follows in one rename, so what is in it
+# (uncommitted changes, stashes, branches, worktrees) is the same repository at its new path.
+# The entry moves as text, its comments and keys with it (yq would rewrite the files' flow maps
+# and blank lines), and both files are checked against yq's reading of them before either is
+# written: the one loses that entry, the other gains it, nothing else changes. A source: entry's
+# link moves, never the source's clone. The worktrees elsewhere are repaired (git worktree
+# repair), and the jobs (anfs work) that record the clone as a repo's origin get its new path.
+# What finds the clones again by itself is left to: dsm's stores (and the guard above them) watch
+# the clones and the space.yml files. Nothing is committed: RM_SRCS are the sources edited.
+
+# A space.yml's lines, numbered as yq numbers them (RM_L[0] unused)
+RM_L=()
+_rm_read() { RM_L=(""); mapfile -t -O 1 RM_L < "$1"; }
+_rm_indent() { local s="${1%%[! ]*}"; REPLY=${#s}; }
+# Whether a line is blank, or a comment at column <col> or left of it (what follows an entry's)
+_rm_trail() {
+  [[ "$1" =~ ^[[:space:]]*$ ]] && return 0
+  [[ "$1" =~ ^[[:space:]]*# ]] || return 1
+  _rm_indent "$1"
+  (( REPLY <= $2 ))
+}
+
+# A space.yml's repositories: RM_ROWS, one line per entry (index, url, path as written, source,
+# name, its line; US-separated), RM_STYLE (flow, or "" for a block), RM_TAG ("" when there is no
+# repositories:), RM_KEY the line of repositories:, RM_NEXT the line of the top-level key after it
+# (0: none)
+RM_ROWS="" RM_STYLE="" RM_TAG="" RM_KEY=0 RM_NEXT=0
+_rm_entries() {
+  local f="$1" k l
+  RM_STYLE=$(yq -r '.repositories | style' "$f" 2>/dev/null) || return 1
+  RM_TAG=$(yq -r 'select(has("repositories")) | .repositories | tag' "$f" 2>/dev/null) || return 1
+  RM_KEY=0 RM_NEXT=0
+  while IFS=$'\t' read -r k l; do
+    if [[ "$k" == repositories ]]; then RM_KEY="$l"
+    elif (( RM_KEY > 0 && RM_NEXT == 0 && l > RM_KEY )); then RM_NEXT="$l"
+    fi
+  done < <(yq -r 'to_entries | .[] | [.key, (.key | line)] | @tsv' "$f" 2>/dev/null | LC_ALL=C sort -t$'\t' -k2,2n)
+  RM_ROWS=$(US="$ANFS_US" yq -r '(.repositories // []) | select(tag == "!!seq") | to_entries | .[] |
+    [.key, (.value.url // ""), (.value.path // ""), (.value.source // ""), (.value.name // ""), (.value | line)] |
+    map(tostring) | join(strenv(US))' "$f" 2>/dev/null) || return 1
+}
+
+# Entry <i>'s lines in RM_L (after _rm_entries and _rm_read of one file): RM_FROM..RM_TO, its own
+# comments above it (at its dash) included; the blank lines and comments after it at its dash or
+# left of it are what follows's. RM_DASH its dash's column. 1 when its line is not `- ...`
+RM_FROM=0 RM_TO=0 RM_DASH=0
+_rm_span() {
+  local i="$1" s="" e="" n line c
+  while IFS="$ANFS_US" read -r n _ _ _ _ line; do
+    [[ -n "$n" ]] || continue
+    if [[ "$n" == "$i" ]]; then s="$line"
+    elif [[ -n "$s" && -z "$e" ]]; then e=$((line - 1))
+    fi
+  done <<< "$RM_ROWS"
+  [[ -n "$s" && "${RM_L[$s]:-}" =~ ^([ ]*)-([[:space:]]|$) ]] || return 1
+  RM_DASH=${#BASH_REMATCH[1]}
+  if [[ -z "$e" ]]; then
+    if (( RM_NEXT > 0 )); then e=$((RM_NEXT - 1)); else e=$(( ${#RM_L[@]} - 1 )); fi
+  fi
+  while (( e > s )) && _rm_trail "${RM_L[$e]}" "$RM_DASH"; do e=$((e - 1)); done
+  c=$s
+  while (( c - 1 > RM_KEY )) && [[ "${RM_L[$((c - 1))]}" =~ ^[[:space:]]*# ]]; do
+    _rm_indent "${RM_L[$((c - 1))]}"
+    (( REPLY == RM_DASH )) || break
+    c=$((c - 1))
+  done
+  RM_FROM=$c RM_TO=$e
+}
+
+# <text>'s lines moved right by <delta> columns (left: only spaces taken), into REPLY
+_rm_shift() {
+  local l out="" k pad=""
+  (( $2 <= 0 )) || printf -v pad '%*s' "$2" ''
+  while IFS= read -r l; do
+    if (( $2 > 0 )); then l="$pad$l"
+    else
+      k=$(( -$2 ))
+      while (( k > 0 )) && [[ "$l" == " "* ]]; do l="${l# }"; k=$((k - 1)); done
+    fi
+    out+="$l"$'\n'
+  done <<< "${1%$'\n'}"
+  REPLY="$out"
+}
+
+# RM_L as text, lines <a>..<b> replaced by <text> (<b> = <a> - 1 inserts it before line <a>)
+_rm_join() {
+  local a="$1" b="$2" i out=""
+  for (( i = 1; i < a; i++ )); do out+="${RM_L[$i]}"$'\n'; done
+  out+="$3"
+  for (( i = b + 1; i < ${#RM_L[@]}; i++ )); do out+="${RM_L[$i]}"$'\n'; done
+  REPLY="$out"
+}
+
+# Whether YAML <a> with yq's <expr> applied reads as YAML <b> does (their JSON)
+_rm_same() {
+  local ja jb
+  ja=$(yq -o json -I0 "$2" <<< "$1" 2>/dev/null) || return 1
+  jb=$(yq -o json -I0 '.' <<< "$3" 2>/dev/null) || return 1
+  [[ -n "$ja" && "$ja" == "$jb" ]]
+}
+
+_rm_mode() { stat -c %a -- "$1" 2>/dev/null || stat -f %Lp -- "$1" 2>/dev/null || echo 644; }
+# The device of <path>, or of the nearest directory above it that exists
+_rm_dev() {
+  local p="$1"
+  while [[ ! -e "$p" && "$p" == /*/* ]]; do p="${p%/*}"; done
+  stat -c %d -- "$p" 2>/dev/null || stat -f %d -- "$p" 2>/dev/null
+}
+
+# The repositories by id (<space>/<path>), for a bare name against the directory (scope.sh)
+declare -A RM_IDS=()
+_rm_exists() { [[ -n "${RM_IDS[$1]:-}" ]]; }
+
+# The working trees of clone <dir> other than its own, one path a line
+_rm_worktrees() { git -C "$1" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | tail -n +2; }
+
+# The jobs (anfs work: $ANFS_WORK_HOME/<job>/.job.yml) with a repo whose origin is <dir> or its
+# canonical form <canon>: "<file> US <origin as recorded>" a line
+_rm_jobs() {
+  local f o home="${ANFS_WORK_HOME:-$HOME/work}"
+  [[ "$home" != "~/"* ]] || home="$HOME/${home#\~/}"
+  for f in "$home"/*/.job.yml; do
+    [[ -f "$f" ]] && { grep -qF -- "$1" "$f" || grep -qF -- "$2" "$f"; } 2>/dev/null || continue
+    while IFS= read -r o; do
+      [[ "$o" != "$1" && "$o" != "$2" ]] || printf '%s%s%s\n' "$f" "$ANFS_US" "$o"
+    done < <(yq -r '.repos[]?.origin // ""' "$f" 2>/dev/null | sort -u)
+  done
+}
+
+# The sources a command edited (their checkouts): said, to commit. The shared --commit flag (to
+# come, core's) commits these, and only these, here
+RM_SRCS=()
+_rm_commit() {
+  local d
+  for d in ${RM_SRCS[@]+"${RM_SRCS[@]}"}; do echo "commit it in $(_display "$d")"; done
+}
+
+cmd_repo_move() {
+  local arg="$1" sp="$2" dry=${CLI_OPT[dry-run]:-false}
+  local id rid="" from to path url src name line n rc=0 x
+  local -a hits=()
+  local -A entry_of=() by_name=()
+  _require_yq
+  _spaces_load
+  _root_load
+  _state_load false
+
+  # Every repository, as repo ls names it (<space>/<path>), and by <space>/<name>
+  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+    _rm_entries "${SPACE_DIR[$id]}/space.yml" || continue
+    while IFS="$ANFS_US" read -r n url path src name line; do
+      [[ -n "$n" ]] || continue
+      if [[ -z "$path" ]]; then
+        if [[ -n "$src" ]]; then path="${src##*/}"; else anfs_repo_name_reply "$url"; path="$REPLY"; fi
+      fi
+      while [[ "$path" == */ ]]; do path="${path%/}"; done
+      [[ -n "$path" ]] || continue
+      RM_IDS["$id/$path"]=1
+      entry_of["$id/$path"]="$id$ANFS_US$path$ANFS_US$n$ANFS_US$url$ANFS_US$src$ANFS_US$name"
+      [[ -z "$name" ]] || by_name["$id/$name"]="$id/$path"
+    done <<< "$RM_ROWS"
+  done
+
+  # The repository: an id, <space>/<name>, a bare name against the directory, else the one id it ends
+  if [[ -n "${RM_IDS[$arg]:-}" ]]; then rid="$arg"
+  elif [[ -n "${by_name[$arg]:-}" ]]; then rid="${by_name[$arg]}"
+  else
+    anfs_scope_name "$arg" _rm_exists || rc=$?
+    if (( rc == 0 )); then
+      rid="$REPLY"
+      anfs_note "$rid (from the current directory)"
+    else
+      for id in "${!RM_IDS[@]}"; do [[ "$id" != */"$arg" ]] || hits+=("$id"); done
+      case ${#hits[@]} in
+        0) anfs_fail_next "$EX_NOTFOUND" "wsm repo ls" "no repository '$arg'" ;;
+        1) rid="${hits[0]}" ;;
+        *) fail "$EX_AMBIGUOUS" "'$arg' is several repositories ($(printf '%s\n' "${hits[@]}" | LC_ALL=C sort | xargs)): name one" ;;
+      esac
+    fi
+  fi
+  IFS="$ANFS_US" read -r from path n url src name <<< "${entry_of[$rid]}"
+
+  # The space it goes to, named as show and install take one
+  _spec_ok "$sp"
+  [[ "$sp" != */ ]] || usage_err "wsm repo move <repository> <space>: one space, not a prefix ($sp)"
+  _spec_named "$sp"; to="$REPLY"
+  [[ -n "${SPACE_DIR[$to]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no space $to"
+  [[ "$to" != "$from" ]] || fail "$EX_USAGE" "$rid is $to's already"
+  local nid="$to/$path"
+  _repo_invalid "$to" "$path"
+  [[ -z "$REPLY" ]] || fail 1 "$nid cannot be: $path would be $REPLY"
+  [[ -z "${RM_IDS[$nid]:-}" ]] || fail "$EX_EXISTS" "$to declares $path already ($nid)"
+  if [[ -n "$url" ]]; then
+    for x in "${!entry_of[@]}"; do
+      [[ "${entry_of[$x]}" == "$to$ANFS_US"* ]] || continue
+      IFS="$ANFS_US" read -r _ _ _ line _ <<< "${entry_of[$x]}"
+      [[ "$line" != "$url" ]] || fail "$EX_EXISTS" "$to declares $url already ($x)"
+    done
+  fi
+
+  # The entry out of the one file, as text
+  local ffrom="${SPACE_DIR[$from]}/space.yml" fto="${SPACE_DIR[$to]}/space.yml"
+  local old_from old_to new_from new_to text rest dash
+  old_from=$(cat -- "$ffrom"; echo x) old_from="${old_from%x}"
+  old_to=$(cat -- "$fto"; echo x) old_to="${old_to%x}"
+  _rm_entries "$ffrom" || fail 1 "cannot read $(_display "$ffrom")"
+  [[ "$RM_STYLE" != flow ]] ||
+    fail 1 "$(_display "$ffrom"): its repositories: is a list on one line ([...]): write one entry a line (- url: ...), then move it"
+  _rm_read "$ffrom"
+  _rm_span "$n" ||
+    fail 1 "$(_display "$ffrom"): the entry for $path does not start with '- ' on its own line: write it so, then move it"
+  local a="$RM_FROM" b="$RM_TO" i
+  dash="$RM_DASH" text=""
+  for (( i = a; i <= b; i++ )); do text+="${RM_L[$i]}"$'\n'; done
+  if [[ $(grep -c . <<< "$RM_ROWS") -eq 1 ]]; then
+    # its last entry: the key says the list is empty, its comment kept
+    rest="${RM_L[$RM_KEY]#*repositories:}"
+    RM_L[RM_KEY]="${RM_L[$RM_KEY]%%repositories:*}repositories: []$rest"
+  fi
+  _rm_join "$a" "$b" ""; new_from="$REPLY"
+  RM_E=$(yq -o json -I0 ".repositories[$n]" "$ffrom")
+  export RM_E
+  _rm_same "$old_from" "del(.repositories[$n])" "$new_from" ||
+    fail 1 "$(_display "$ffrom"): the entry cannot be taken out as text without changing more (nothing done)"
+
+  # ... and into the other
+  _rm_entries "$fto" || fail 1 "cannot read $(_display "$fto")"
+  _rm_read "$fto"
+  local k="$RM_KEY"
+  if [[ -z "$RM_TAG" ]]; then
+    _rm_shift "$text" $((2 - dash))
+    [[ -z "$old_to" || "$old_to" == *$'\n' ]] || old_to+=$'\n'
+    new_to="${old_to}repositories:"$'\n'"$REPLY"
+  elif [[ "$RM_TAG" == '!!null' || ( "$RM_STYLE" == flow && -z "$RM_ROWS" ) ]]; then
+    # repositories: with nothing, ~ or [] on its line: the list starts below it
+    [[ "${RM_L[$k]}" =~ ^([ ]*repositories:)[[:space:]]*(\[[[:space:]]*\]|~|null)?[[:space:]]*(#.*)?$ ]] ||
+      fail 1 "$(_display "$fto"): its repositories: goes on past its line: write it one entry a line, then move it"
+    RM_L[k]="${BASH_REMATCH[1]}${BASH_REMATCH[3]:+ ${BASH_REMATCH[3]}}"
+    _rm_indent "${RM_L[$k]}"
+    _rm_shift "$text" $((REPLY + 2 - dash))
+    _rm_join $((k + 1)) "$k" "$REPLY"; new_to="$REPLY"
+  elif [[ "$RM_STYLE" == flow ]]; then
+    fail 1 "$(_display "$fto"): its repositories: is a list on one line ([...]): write one entry a line (- url: ...), then move it"
+  else
+    x=$(tail -n 1 <<< "$RM_ROWS"); x="${x%%"$ANFS_US"*}"
+    _rm_span "$x" ||
+      fail 1 "$(_display "$fto"): its last repositories entry does not start with '- ' on its own line: write it so, then move it"
+    _rm_shift "$text" $((RM_DASH - dash))
+    _rm_join $((RM_TO + 1)) "$RM_TO" "$REPLY"; new_to="$REPLY"
+  fi
+  _rm_same "$old_to" '.repositories = ((.repositories // []) + [env(RM_E)])' "$new_to" ||
+    fail 1 "$(_display "$fto"): the entry cannot be put in as text without changing more (nothing done)"
+
+  # What is on disk: a clone, the link of a source: entry, or nothing (not cloned here)
+  local hfrom hto old new kind=none sdir="" st
+  _home_of "$from"; hfrom="$REPLY"
+  _home_of "$to"; hto="$REPLY"
+  old="$hfrom/$path" new="$hto/$path"
+  if [[ -n "$src" ]]; then
+    _src_of "$src" || true
+    sdir="$REPLY"
+    if [[ -L "$old" ]]; then
+      st=$(anfs_link_src_state "$old" "$sdir")
+      [[ "$st" == ok ]] ||
+        fail 1 "$(_display "$old") is a link elsewhere, not to source $src ($(_display "$sdir")): put it right (wsm install $from), then move it"
+      kind=link
+    elif [[ -e "$old" ]]; then
+      fail 1 "$(_display "$old") is not the link to source $src: move what is there away, then move it"
+    fi
+  elif [[ -L "$old" ]]; then
+    fail 1 "$(_display "$old") is a link, not a clone: wsm moves the clones it made"
+  elif [[ -e "$old/.git" ]]; then
+    kind=clone
+  elif [[ -e "$old" ]]; then
+    fail 1 "$(_display "$old") is not a git repository: move what is there away, then move it"
+  fi
+
+  local -a wts=() jobs=() notes=()
+  local q oc nc
+  if [[ "$kind" != none ]]; then
+    [[ -n "${INSTALLED[$to]:-}" ]] ||
+      anfs_fail_next 1 "wsm install $to" "$to is not installed here, so $(_display "$old") has nowhere to go"
+    [[ ! -e "$new" && ! -L "$new" ]] || fail "$EX_EXISTS" "$(_display "$new") is there already: nothing moved"
+    q="$hto"
+    for x in ${path//\// }; do
+      [[ "$q/$x" != "$new" ]] || break
+      q+="/$x"
+      if [[ -L "$q" || ( -e "$q" && ! -d "$q" ) ]]; then fail 1 "$(_display "$q") is in the way (not a directory)"; fi
+    done
+  fi
+  if [[ "$kind" == clone ]]; then
+    [[ "$(_rm_dev "$old")" == "$(_rm_dev "$new")" ]] ||
+      fail 1 "$(_display "$old") and $(_display "$hto") are on different filesystems: a move would copy it, and wsm only renames (move it by hand, then edit both space.yml files)"
+    mapfile -t wts < <(_rm_worktrees "$old")
+    oc=$(_canon "$old") || oc="$old"
+    nc=$(_canon "$hto") || nc="$hto"
+    nc+="/$path"
+    mapfile -t jobs < <(_rm_jobs "$old" "$oc")
+  fi
+  # What else in the space.yml names it: not wsm's (stores:, guard:, rules:); said, never edited
+  mapfile -t notes < <(A="$path" B="${name:-$path}" C="$rid" yq -r '
+    .. | select(tag == "!!str" and (. == strenv(A) or . == strenv(B) or . == strenv(C))) | path |
+      select(.[0] != "repositories") | map(tostring) | join(".")' "$ffrom" 2>/dev/null || true)
+
+  # The steps
+  local srcf="${SRC_SD[${SPACE_SRC[$from]}]%/spaces}" srct="${SRC_SD[${SPACE_SRC[$to]}]%/spaces}" nl
+  nl=$(grep -c '' <<< "${text%$'\n'}")
+  printf '%-8s %s -> %s\n' repo "$rid" "$nid"
+  printf '%-8s %s: its entry out (%d line%s)\n' edit "$(_display "$ffrom")" "$nl" "$([[ $nl -eq 1 ]] || echo s)"
+  printf '%-8s %s: the entry in\n' edit "$(_display "$fto")"
+  case "$kind" in
+    clone) printf '%-8s %s -> %s (one rename: its changes, stashes and branches with it)\n' move "$(_display "$old")" "$(_display "$new")" ;;
+    link)  printf '%-8s %s -> %s (the link; the source stays at %s)\n' link "$(_display "$old")" "$(_display "$new")" "$(_display "$sdir")" ;;
+    none)
+      if [[ -n "${INSTALLED[$to]:-}" ]]; then printf '%-8s not cloned here: wsm repo install %s clones it\n' move "$nid"
+      else printf '%-8s not cloned here, and %s not installed: wsm install %s clones it\n' move "$to" "$to"; fi ;;
+  esac
+  for x in ${wts[@]+"${wts[@]}"}; do printf '%-8s %s (a worktree of it: git worktree repair)\n' repair "$(_display "$x")"; done
+  for x in ${jobs[@]+"${jobs[@]}"}; do printf '%-8s %s: origin -> %s\n' job "$(_display "${x%%"$ANFS_US"*}")" "$(_display "$new")"; done
+  for x in ${notes[@]+"${notes[@]}"}; do printf '%-8s %s names %s at %s: not wsm'"'"'s, left as it is\n' note "$(_display "$ffrom")" "$path" "$x"; done
+  RM_SRCS=("$srcf")
+  [[ "$srct" == "$srcf" ]] || RM_SRCS+=("$srct")
+  for x in "${RM_SRCS[@]}"; do printf '%-8s %s (nothing is committed)\n' commit "$(_display "$x")"; done
+  $dry && return 0
+
+  anfs_confirm "repo move moves $rid to $nid" "Move it?"
+
+  # The clone (or the link) first; then the two files, the destination's first; each step undone
+  # when a later one fails, so a failure leaves both as they were
+  local undo=""
+  if [[ "$kind" != none ]]; then
+    mkdir -p -- "${new%/*}" || fail 1 "cannot make $(_display "${new%/*}"): nothing moved"
+    if [[ "$kind" == clone ]]; then
+      mv -- "$old" "$new" || fail 1 "mv $(_display "$old") $(_display "$new") failed: nothing moved"
+      undo=clone
+    else
+      ln -s -- "$sdir" "$new" || fail 1 "cannot link $(_display "$new"): nothing moved"
+      undo=link
+    fi
+  fi
+  _rm_undo() {
+    case "$undo" in
+      clone) mv -- "$new" "$old" || warn "the clone is at $(_display "$new"): mv it back to $(_display "$old")" ;;
+      link) rm -f -- "$new" ;;
+    esac
+  }
+  if ! anfs_write_atomic "$fto" "$new_to" "$(_rm_mode "$fto")"; then
+    _rm_undo
+    fail 1 "cannot write $(_display "$fto"): nothing moved"
+  fi
+  if ! anfs_write_atomic "$ffrom" "$new_from" "$(_rm_mode "$ffrom")"; then
+    anfs_write_atomic "$fto" "$old_to" "$(_rm_mode "$fto")" || warn "$(_display "$fto") has the entry: take it out by hand"
+    _rm_undo
+    fail 1 "cannot write $(_display "$ffrom"): nothing moved"
+  fi
+  [[ "$kind" != link ]] || rm -f -- "$old"
+  [[ "$kind" == none || "$path" != */* ]] || _rmdir_empty_up "${old%/*}" "$hfrom"
+  echo "moved $rid -> $nid"
+
+  # What named the clone's old path
+  local failed=0
+  if [[ "$kind" == clone ]] && { [[ ${#wts[@]} -gt 0 ]] || [[ -f "$new/.git" ]]; }; then
+    if git -C "$new" worktree repair >/dev/null 2>&1; then
+      for x in ${wts[@]+"${wts[@]}"}; do
+        if [[ ! -e "$x" ]] || git -C "$x" rev-parse --git-dir >/dev/null 2>&1; then echo "  repaired $(_display "$x")"
+        else warn "worktree $(_display "$x") not repaired: git -C $(_display "$new") worktree repair $(_display "$x")"; failed=1; fi
+      done
+    else
+      warn "worktrees not repaired: git -C $(_display "$new") worktree repair"
+      failed=1
+    fi
+  fi
+  for x in ${jobs[@]+"${jobs[@]}"}; do
+    local jf="${x%%"$ANFS_US"*}" jo="${x#*"$ANFS_US"}" jn="$new"
+    [[ "$jo" == "$old" ]] || jn="$nc"
+    if O="$jo" N="$jn" yq -i '(.repos[] | select(.origin == strenv(O)) | .origin) = strenv(N)' "$jf" 2>/dev/null; then
+      echo "  job $(_display "${jf%/.job.yml}"): origin $(_display "$jn")"
+    else
+      warn "$(_display "$jf"): its origin $(_display "$jo") is now $(_display "$jn"): edit it"
+      failed=1
+    fi
+  done
+  case "$PWD/" in "$old"/*) echo "your shell is in its old place: cd $(_display "$new${PWD#"$old"}")" ;; esac
+  _rm_commit
+  return "$failed"
+}
+
 # `wsm new SPACE`: SOURCE/PATH anywhere, or a PATH below where you are (in the tree, or in a source
 # checkout: below its spaces/). The space is created in the source, and installed when the space
 # around it is.
@@ -4826,9 +5231,12 @@ complete_space() {
 }
 # The clones in the installed spaces (repo push), as <space id>/<path>: a <path>/.git up to three
 # levels below the space's directory, no part of <path> a link (a links: entry out of the tree is
-# not the space's clone). A clone in a child space is the same id from either.
+# not the space's clone). A clone in a child space is the same id from either. repo move takes a
+# source: entry's link too (a link whose target is a git repository), and a bare name from the
+# directory (anfs_complete_scoped)
 complete_repository() {
-  local id root g p q
+  local id root g p q move=false
+  [[ "${_CLI_NAME:-}" != "repo move" ]] || move=true
   root=$(_spaces_home)
   while IFS= read -r id; do
     for g in "$root/$id"/*/.git "$root/$id"/*/*/.git "$root/$id"/*/*/*/.git; do
@@ -4837,9 +5245,9 @@ complete_repository() {
       while [[ -n "$q" && ! -L "$root/$id/$q" ]]; do
         if [[ "$q" == */* ]]; then q="${q%/*}"; else q=""; fi
       done
-      [[ -n "$q" ]] || printf '%s/%s\n' "$id" "$p"
+      if [[ -z "$q" ]] || { $move && [[ "$q" == "$p" ]]; }; then printf '%s/%s\n' "$id" "$p"; fi
     done
-  done < <(_complete_installed) | awk '!seen[$0]++'
+  done < <(_complete_installed) | awk '!seen[$0]++' | if $move; then anfs_complete_scoped; else cat; fi
 }
 # What repo push takes: the clones (complete_repository), the installed spaces, and the prefixes
 # above them (cnfs/, cnfs/apps/)

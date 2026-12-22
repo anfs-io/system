@@ -47,6 +47,9 @@ do.
 - [Keep your work in a docs store](guides/dsm.md): you want your project's plans, tasks and
   decisions written down where you and your AI agents both find them, with the questions agents
   ask you beside the work, and all of it on the dashboard.
+- [Reorganise your spaces](guides/reorganise-spaces.md): your organisation's work has
+  outgrown one space and you want to split it, moving each repository where it belongs with
+  everything in progress in it kept as it is.
 - [Set up chorus for your work](guides/chorus.md): you want your AI agents to follow that work
   the way a team would: nothing changed on your main code without a plan behind it, and a brief
   for every session.

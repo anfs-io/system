@@ -1,0 +1,263 @@
+#!/usr/bin/env bats
+# wsm repo move <repository> <space>: the entry leaves one space.yml for the other as text (its
+# comments and keys with it, both files checked against yq's reading), the clone follows in one
+# rename with its work inside (uncommitted changes, a stash, a branch not pushed, a worktree,
+# repaired), a source: entry's link moves and never the source; the jobs that record the clone get
+# its new path. -n says each step and changes nothing; without a terminal it needs -y. Nothing is
+# committed: the sources edited are said.
+# The fixture is the anfs space's shape: an organisation whose default source's root space
+# declares its repositories (flow maps, comments, source: entries) and a new sub-space, marketing,
+# as wsm new writes it (repositories: []).
+# Run: bats packages/wsm/tests/repo-move.bats
+
+bats_require_minimum_version 1.5.0
+load helper
+setup() {
+  wsm_setup
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+  export ANFS_WORK_HOME="$HOME/work"
+  T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
+  SRCS="$HOME/.local/share/anfs/sources"
+  ROOT="$HOME/spaces"
+  DOCS=$(mkbare docs) WEB=$(mkbare website)
+  # anfs (its default source holds the spaces) and anfs/kernel, a git checkout
+  mkdir -p "$T/srcs/anfs/spaces/marketing" "$T/srcs/kernel" "$HOME/.config/anfs" "$SRCS/anfs"
+  git -C "$T/srcs/kernel" init -q -b main
+  echo kernel > "$T/srcs/kernel/README"
+  git -C "$T/srcs/kernel" add -A && git -C "$T/srcs/kernel" commit -q -m kernel
+  printf 'organizations:\n  anfs:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n      kernel: {origin: "%s"}\n' "$T/srcs/anfs" "$T/srcs/kernel" > "$HOME/.config/anfs/machine.yml"
+  ln -s "$T/srcs/anfs" "$SRCS/anfs/anfs"
+  ln -s "$T/srcs/kernel" "$SRCS/anfs/kernel"
+  ROOTYML="$T/srcs/anfs/spaces/space.yml" MKYML="$T/srcs/anfs/spaces/marketing/space.yml"
+  cat > "$ROOTYML" <<EOF
+id: tkj76y3nfx
+# docs is the space's docs store; the kernel is linked in
+repositories:
+  - url: file://$DOCS
+  - url: file://$WEB
+  - {source: anfs/kernel}
+stores:
+  docs: docs
+
+# The guard
+guard:
+  level: block
+  except: [events]
+dispatch:
+  - {name: fix, on: {type: report.created},
+     as: maintainer, job: {repos: [kernel]}}
+EOF
+  cat > "$MKYML" <<'EOF'
+# anfs/marketing: `wsm install anfs/marketing` links this directory's files into $WSM_SPACES_HOME/anfs/marketing
+id: hw276xomqt                 # this space's id: never change it (wsm id; the event log is filed by it)
+repositories: []
+#  - url: git@github.com:you/thing
+#    path: repos/thing     # optional: git's name for it
+#skills:                   # installed into this space's directory (wsm skill), for this space only
+EOF
+  git -C "$T/srcs/anfs" init -q -b main
+  git -C "$T/srcs/anfs" add -A && git -C "$T/srcs/anfs" commit -q -m spaces
+  wsm install -y anfs/ >/dev/null 2>&1
+  W="$ROOT/anfs/website"
+}
+
+# The clone's work: an uncommitted change, an untracked file, a stash, a branch not pushed, and a
+# worktree of it in a job (anfs work's .job.yml recording the clone as its origin)
+dirty_clone() {
+  echo changed >> "$W/README"
+  echo stashed > "$W/stash.txt"
+  git -C "$W" add stash.txt && git -C "$W" stash -q
+  git -C "$W" branch -q local-only
+  git -C "$W" commit -q --allow-empty -m "not pushed"
+  echo untracked > "$W/new.txt"
+  mkdir -p "$HOME/work/j1"
+  git -C "$W" worktree add -q -b j1 "$HOME/work/j1/website" HEAD
+  printf 'branch: j1\nnumber: 1\nrepos:\n  - {name: website, origin: "%s", base: x, main: main}\n' "$W" > "$HOME/work/j1/.job.yml"
+}
+# What git says of a clone: HEAD, status, stashes, branches
+gitstate() {
+  git -C "$1" rev-parse HEAD
+  git -C "$1" status --porcelain
+  git -C "$1" stash list
+  git -C "$1" for-each-ref --format='%(refname) %(objectname)' refs/heads
+}
+inode() { ls -id "$1" | awk '{print $1}'; }
+
+@test "the person's case, -n: every step said, nothing changed" {
+  dirty_clone
+  local before_r before_m
+  before_r=$(cat "$ROOTYML") before_m=$(cat "$MKYML")
+  run --separate-stderr wsm repo move anfs/website anfs/marketing -n </dev/null
+  [ "$status" -eq 0 ]
+  [ "$output" = "repo     anfs/website -> anfs/marketing/website
+edit     ~/.local/share/anfs/sources/anfs/anfs/spaces/space.yml: its entry out (1 line)
+edit     ~/.local/share/anfs/sources/anfs/anfs/spaces/marketing/space.yml: the entry in
+move     ~/spaces/anfs/website -> ~/spaces/anfs/marketing/website (one rename: its changes, stashes and branches with it)
+repair   ~/work/j1/website (a worktree of it: git worktree repair)
+job      ~/work/j1/.job.yml: origin -> ~/spaces/anfs/marketing/website
+commit   ~/.local/share/anfs/sources/anfs/anfs (nothing is committed)" ]
+  [ "$(cat "$ROOTYML")" = "$before_r" ]
+  [ "$(cat "$MKYML")" = "$before_m" ]
+  [ -d "$W/.git" ]
+  [ ! -e "$ROOT/anfs/marketing/website" ]
+}
+
+@test "the clone moves in one rename with its work; the entry moves as text; worktree and job follow" {
+  dirty_clone
+  local st ino wt
+  st=$(gitstate "$W") ino=$(inode "$W")
+  run wsm repo move anfs/website anfs/marketing -y </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"moved anfs/website -> anfs/marketing/website"* ]]
+  [[ "$output" == *"repaired ~/work/j1/website"* ]]
+  [[ "$output" == *"commit it in ~/.local/share/anfs/sources/anfs/anfs"* ]]
+  local N="$ROOT/anfs/marketing/website"
+  [ ! -e "$W" ]
+  [ "$(inode "$N")" = "$ino" ]
+  [ "$(gitstate "$N")" = "$st" ]
+  [ "$(cat "$N/new.txt")" = untracked ]
+  # the worktree is the clone's again, and its job names the new place
+  [ "$(git -C "$HOME/work/j1/website" rev-parse --git-common-dir)" = "$N/.git" ]
+  git -C "$HOME/work/j1/website" status --porcelain >/dev/null
+  [ "$(yq -r '.repos[0].origin' "$HOME/work/j1/.job.yml")" = "$N" ]
+  # the root space.yml lost exactly that line; marketing's gained it below repositories:
+  [ "$(grep -c anfs-io "$ROOTYML" || true)" = 0 ]
+  [ "$(git -C "$T/srcs/anfs" diff -U0 -- spaces/space.yml | grep '^[-+][^-+]')" = "-  - url: file://$WEB" ]
+  [ "$(git -C "$T/srcs/anfs" diff -U0 -- spaces/marketing/space.yml | grep '^[-+][^-+]')" = "-repositories: []
++repositories:
++  - url: file://$WEB" ]
+  # nothing committed
+  [ -n "$(git -C "$T/srcs/anfs" status --porcelain)" ]
+  # repo ls and show say it
+  [ "$(wsm repo ls --json | yq -p json -r '.[] | select(.url == "file://'"$WEB"'") | .repository + " " + .status')" = "anfs/marketing/website dirty, unpushed" ]
+  [ -z "$(wsm repo ls anfs --json | yq -p json -r '.[] | select(.space == "anfs" and .path == "website") | .repository')" ]
+  run wsm show anfs/marketing --json
+  [ "$(yq -p json -r '.repos[].repository' <<< "$output")" = anfs/marketing/website ]
+  [ "$(ls_field anfs/marketing status)" = ok ]
+  [ "$(ls_field anfs status)" = ok ]
+}
+
+@test "without a terminal, -y is needed; nothing changed" {
+  local before
+  before=$(cat "$ROOTYML")
+  run wsm repo move anfs/website anfs/marketing </dev/null
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"pass -y"* ]]
+  [ "$(cat "$ROOTYML")" = "$before" ]
+  [ -d "$W/.git" ]
+}
+
+@test "bare names from the directory, and completion of both through the shared code" {
+  export ANFS_SCOPE=directory
+  cd "$ROOT/anfs"
+  run --separate-stderr wsm repo move website marketing -n </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$stderr" == *"anfs/website (from the current directory)"* ]]
+  [[ "$stderr" == *"anfs/marketing (from the current directory)"* ]]
+  [[ "${lines[0]}" == "repo     anfs/website -> anfs/marketing/website" ]]
+  run wsm __complete repo move "" </dev/null
+  [[ " $(cut -f1 <<< "$output" | xargs) " == *" anfs/website "* ]]
+  [[ " $(cut -f1 <<< "$output" | xargs) " == *" website "* ]]
+  [[ " $(cut -f1 <<< "$output" | xargs) " == *" kernel "* ]]
+  run wsm __complete repo move website "" </dev/null
+  [[ " $(cut -f1 <<< "$output" | xargs) " == *" marketing "* ]]
+  [[ " $(cut -f1 <<< "$output" | xargs) " == *" anfs/marketing "* ]]
+  # repo push still completes clones only
+  run wsm __complete repo push "" </dev/null
+  [[ " $(cut -f1 <<< "$output" | xargs) " != *" anfs/kernel "* ]]
+}
+
+@test "a source: entry: the link moves, the source's clone stays and is never touched" {
+  local head
+  head=$(git -C "$T/srcs/kernel" rev-parse HEAD)
+  run wsm repo move anfs/kernel anfs/marketing -y </dev/null
+  [ "$status" -eq 0 ]
+  [ ! -e "$ROOT/anfs/kernel" ] && [ ! -L "$ROOT/anfs/kernel" ]
+  [ -L "$ROOT/anfs/marketing/kernel" ]
+  [ "$(readlink "$ROOT/anfs/marketing/kernel")" = "$SRCS/anfs/kernel" ]
+  [ "$(git -C "$T/srcs/kernel" rev-parse HEAD)" = "$head" ]
+  [ -z "$(git -C "$T/srcs/kernel" status --porcelain)" ]
+  [ "$(yq -r '.repositories[0].source' "$MKYML")" = anfs/kernel ]
+  [ "$(yq -r '.repositories[0] | style' "$MKYML")" = flow ]
+  [ "$(wsm repo ls anfs/marketing --json | yq -p json -r '.[0].status')" = "no upstream" ]
+}
+
+@test "refused, nothing changed: something at the new place, the space it is already in, a target not installed" {
+  local before
+  before=$(cat "$ROOTYML")
+  mkdir -p "$ROOT/anfs/marketing/website"
+  run wsm repo move anfs/website anfs/marketing -y </dev/null
+  [ "$status" -eq 73 ]
+  [[ "$output" == *"/spaces/anfs/marketing/website is there already: nothing moved"* ]]
+  rmdir "$ROOT/anfs/marketing/website"
+  run wsm repo move anfs/website anfs -y </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"anfs/website is anfs's already"* ]]
+  run wsm repo move anfs/nothing anfs/marketing -y </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no repository 'anfs/nothing'"* ]]
+  wsm remove -y anfs/marketing >/dev/null
+  run wsm repo move anfs/website anfs/marketing -y </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"anfs/marketing is not installed here"* ]]
+  [ "$(cat "$ROOTYML")" = "$before" ]
+  [ -d "$W/.git" ]
+}
+
+@test "across sources, into a block list at another indentation: its comments and keys go with it; the last entry leaves []" {
+  mksource beta >/dev/null
+  mkdir -p "$T/srcs/beta/spaces/web"
+  cat > "$T/srcs/beta/spaces/web/space.yml" <<'EOF'
+id: bbbbbbbbbb
+repositories:
+- url: file:///nowhere/one   # the first
+  path: one
+skills: []
+EOF
+  cat > "$MKYML" <<EOF
+id: hw276xomqt
+repositories:
+    # the site: built from here
+    - url: file://$WEB
+      name: site      # how the others name it
+      path: sites/web
+# what follows is the guard's
+guard: {level: block}
+EOF
+  git -C "$T/srcs/anfs" add -A && git -C "$T/srcs/anfs" commit -q -m mk
+  run wsm repo move anfs/marketing/sites/web beta/web -n </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"edit     ~/.local/share/anfs/sources/anfs/anfs/spaces/marketing/space.yml: its entry out (4 lines)"* ]]
+  [[ "$output" == *"move     not cloned here, and beta/web not installed: wsm install beta/web clones it"* ]]
+  [[ "$output" == *"commit   ~/.local/share/anfs/sources/anfs/anfs (nothing is committed)"*"commit   ~/.local/share/anfs/sources/beta/anfs (nothing is committed)"* ]]
+  run wsm repo move anfs/marketing/site beta/web -y </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(cat "$MKYML")" = "id: hw276xomqt
+repositories: []
+# what follows is the guard's
+guard: {level: block}" ]
+  [ "$(cat "$T/srcs/beta/spaces/web/space.yml")" = "id: bbbbbbbbbb
+repositories:
+- url: file:///nowhere/one   # the first
+  path: one
+# the site: built from here
+- url: file://$WEB
+  name: site      # how the others name it
+  path: sites/web
+skills: []" ]
+  [[ "$output" == *"commit it in ~/.local/share/anfs/sources/anfs/anfs"*"commit it in ~/.local/share/anfs/sources/beta/anfs"* ]]
+}
+
+@test "what else in the space.yml names it is said, never edited; a one-line list is refused" {
+  sed -i.bak 's/except: \[events\]/except: [events, website]/' "$ROOTYML" && rm -f "$ROOTYML.bak"
+  run wsm repo move anfs/website anfs/marketing -n </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"note     ~/.local/share/anfs/sources/anfs/anfs/spaces/space.yml names website at guard.except.1: not wsm's, left as it is"* ]]
+  printf 'id: hw276xomqt\nrepositories: [{url: "file:///x/other"}]\n' > "$MKYML"
+  run wsm repo move anfs/website anfs/marketing -y </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"is a list on one line"* ]]
+  [ -d "$W/.git" ]
+  [ "$(yq -r '.repositories | length' "$ROOTYML")" = 3 ]
+}
