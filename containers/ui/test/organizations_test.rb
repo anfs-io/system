@@ -476,11 +476,12 @@ class OrganizationHomeObserveTest < AppTest
   include OrgPages
 
   test "a tile for Grafana and one for GlitchTip, each opening in a new tab" do
-    org_env.merge!("ANFS_UI_GRAFANA_URL" => "http://localhost:8080", "ANFS_UI_GLITCHTIP_URL" => "http://localhost:8000/")
+    org_env.merge!("ANFS_UI_GRAFANA_URL" => "http://localhost:8080/", "ANFS_UI_GLITCHTIP_URL" => "http://localhost:8000/")
     get "/anfs"
 
     tiles = last_response.body[%r{<section aria-label="Observe".*?</section>}m]
-    assert_has tiles, 'href="http://localhost:8080"', 'href="http://localhost:8000/"', "Grafana", "GlitchTip",
+    assert_has tiles, 'href="http://localhost:8080/d/anfs-ui/anfs-ui"', "ui dashboard", 'href="http://localhost:8080/"',
+               'href="http://localhost:8000/"', "Grafana", "GlitchTip",
                'target="_blank"', 'rel="noopener noreferrer"', "(opens in a new tab)"
   end
 

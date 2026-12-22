@@ -13,6 +13,9 @@ module Anfs
   # set, its host and its project, never its key), the release and environment they are tagged
   # with, and where a browser finds them: Grafana (ANFS_UI_GRAFANA_URL) and GlitchTip
   # (ANFS_UI_GLITCHTIP_URL).
+  # The ui's own dashboard in Grafana (anfs/telemetry's dashboards/anfs/anfs-ui.json, uid anfs-ui)
+  GRAFANA_DASHBOARD = "/d/anfs-ui/anfs-ui"
+
   TelemetryStatus = Data.define(:otlp_endpoint, :dsn_host, :dsn_project, :dsn_invalid, :service,
                                 :environment, :release, :grafana_url, :glitchtip_url) do
     def self.from_env(env, version: nil)
@@ -48,10 +51,12 @@ module Anfs
       value if value.match?(%r{\Ahttps?://[^\s"'<>]+\z})
     end
 
-    # Home's tiles to the telemetry stack's own pages (a new tab), one for each URL set: Grafana's
-    # home (its anfs folder's dashboards), GlitchTip's issues
+    # Home's tiles to the telemetry stack's own pages (a new tab), each when its URL is set: the
+    # ui's dashboard, Grafana's home (every dashboard, Explore), GlitchTip's issues
     def tiles
-      [(["Grafana", "Dashboards, traces and logs", grafana_url] if grafana_url),
+      grafana = grafana_url&.chomp("/")
+      [(["ui dashboard", "Requests, latency and errors in Grafana", "#{grafana}#{GRAFANA_DASHBOARD}"] if grafana),
+       (["Grafana", "Dashboards, traces and logs", grafana_url] if grafana),
        (["GlitchTip", "Errors from the ui and the stack", glitchtip_url] if glitchtip_url)].compact
     end
 
