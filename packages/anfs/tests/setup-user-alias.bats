@@ -1,10 +1,10 @@
 #!/usr/bin/env bats
 # There is no magic `user` source alias (anfs-xyil, the person's decision on anfs-khyn): a user
-# source's alias is its name (its own user.yml's entry for it, else the repo's name, or --as), at
-# onboarding and going forward, so a second source in user.yml stays unique. `user` is only the
-# layer (user.yml vs system.yml). An old-shape host (old install.sh registered --repo as `user`)
-# is migrated by itself when it is upgraded: anfs setup --repo, or anfs src update, renames the
-# `user` source to its name with anfs src rename (records, links, trackers, user.yml), one line.
+# source's alias is its name (its own declaration's entry for it, sources.yml at its top, else the
+# repo's name, or --as), at onboarding and going forward, so a second source in the machine's list
+# stays unique. An old-shape host (old install.sh registered --repo as `user`) is migrated by
+# itself when it is upgraded: anfs setup --repo, or anfs src update, renames the `user` source to
+# its name with anfs src rename (records, links, trackers, the machine's sources.yml), one line.
 # In a temp $HOME with the XDG variables inside it, the real anfs setup, anfs and ppm (as
 # setup-repo-layer.bats); brew, mise and the service managers are stubs.
 # Run: bats packages/anfs/tests/setup-user-alias.bats
@@ -17,6 +17,8 @@ unset ANFS_LIB ANFS_SETUP_SOURCES ANFS_SETUP_REPO ANFS_SETUP_AS ANFS_INSTALL_SOU
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
+  # the tool's own list (core, stack): --sources links both from DIR, so nothing is cloned
+  unset ANFS_SOURCES_DEFAULT
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
   # the home's layout, chosen (ANFS_PACKAGE_ROOT=~): the package root is root.bats's and setup.bats's
@@ -42,18 +44,18 @@ setup() {
   W="$T/lcuser-work"
 }
 
-# lcuser's commit <alias its own user.yml gives it, or none> [old]: anfs-dev's fixtures/lifecycle
-# (old: anfs.conf, user.list; new: anfs.env), packages/hello; pushed to $URL's main
+# lcuser's commit <alias its own declaration gives it, or none> [old]: anfs-dev's fixtures/lifecycle
+# (old: anfs.conf; new: anfs.env), sources.yml, packages/hello; pushed to $URL's main
 lcuser() {
   local own="$1" shape="${2:-new}" a="$W/packages/anfs"
   [ -d "$W/.git" ] || { git init -q -b main "$W"; git init -q --bare -b main "$T/lcuser.git"; }
   rm -rf "$W/packages"
   mkdir -p "$a/home/.config/anfs" "$W/packages/hello/home/.local/bin"
   echo "version: 0.1.$([ "$shape" = old ] && echo 0 || echo 1)" > "$a/package.yml"
-  if [ "$shape" = old ]; then echo "# lcuser, old" > "$a/home/.config/anfs/anfs.conf"; echo "$URL  user" > "$a/home/.config/anfs/user.list"
+  if [ "$shape" = old ]; then echo "# lcuser, old" > "$a/home/.config/anfs/anfs.conf"
   else echo "# lcuser" > "$a/home/.config/anfs/anfs.env"; fi
-  if [ "$own" = none ]; then printf 'sources: {}\n' > "$a/home/.config/anfs/user.yml"
-  else printf 'sources:\n  %s: {url: "%s"}\n' "$own" "$URL" > "$a/home/.config/anfs/user.yml"; fi
+  if [ "$own" = none ]; then printf 'sources: {}\n' > "$W/sources.yml"
+  else printf 'sources:\n  %s: {url: "%s"}\n' "$own" "$URL" > "$W/sources.yml"; fi
   echo "version: 0.1.0" > "$W/packages/hello/package.yml"
   printf '#!/bin/sh\necho hello from lcuser\n' > "$W/packages/hello/home/.local/bin/lc-hello"
   chmod +x "$W/packages/hello/home/.local/bin/lc-hello"
@@ -65,18 +67,18 @@ lcuser() {
 setup_anfs() { timeout 300 anfs setup --sources "$DIR" "$@" </dev/null; }
 
 # The host as old core's install.sh --repo left it (bp1's, anfs-khyn's lifecycle upgrade): the
-# toolkit, the repo cloned as sources/user, listed as `user`, its anfs package (anfs.conf, the
-# user.yml link) and hello installed as user/anfs and user/hello
+# toolkit, the repo cloned as sources/user, listed as `user`, its anfs package (anfs.conf) and
+# hello installed as user/anfs and user/hello
 old_shape() {
   lcuser user old
   run setup_anfs
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   git clone -q "$URL" "$S/user"
-  printf 'sources:\n  user: {url: "%s"}\n' "$URL" > "$HOME/.config/anfs/user.yml"
+  printf 'sources:\n  user: {url: "%s", priority: 1}\n' "$URL" > "$HOME/.config/anfs/sources.yml"
   run timeout 120 ppm install -y -f user/anfs user/hello </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ -f "$ST/ppm/installed/user/anfs.yml" ] && [ -f "$ST/ppm/installed/user/hello.yml" ]
-  [ -L "$HOME/.config/anfs/anfs.conf" ] && [ -L "$HOME/.config/anfs/user.list" ]
+  [ -L "$HOME/.config/anfs/anfs.conf" ]
 }
 
 # What still names the alias user: ppm check's rows, trackers, the sources, the list, links
@@ -86,7 +88,7 @@ user_left() {
   [ -z "$c" ] || echo "ppm check: $c"
   [ ! -e "$ST/ppm/installed/user" ] || echo "trackers: $(ls "$ST/ppm/installed/user")"
   [ ! -e "$S/user" ] && [ ! -L "$S/user" ] || echo "sources/user is there"
-  ! yq -e '.sources | has("user")' "$HOME/.config/anfs/user.yml" >/dev/null 2>&1 || echo "user.yml lists user"
+  ! yq -e '.sources | has("user")' "$HOME/.config/anfs/sources.yml" >/dev/null 2>&1 || echo "sources.yml lists user"
   find "$HOME" -path "$S" -prune -o -type l -lname '*sources/user/*' -print
 }
 
@@ -103,7 +105,6 @@ user_left() {
   [ -f "$ST/ppm/installed/lcuser/hello.yml" ]
   # the old anfs.conf (user/anfs's) is gone with the reinstall of lcuser/anfs; anfs.env is linked
   [ ! -e "$HOME/.config/anfs/anfs.conf" ] && [ ! -L "$HOME/.config/anfs/anfs.conf" ]
-  [ ! -e "$HOME/.config/anfs/user.list" ] && [ ! -L "$HOME/.config/anfs/user.list" ]
   [ "$(cat "$HOME/.config/anfs/anfs.env")" = "# lcuser" ]
   run timeout 120 ppm check </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
@@ -120,12 +121,13 @@ user_left() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(grep -c "renamed the source 'user' to 'lcuser'" <<<"$output")" -eq 1 ] || { echo "$output"; return 1; }
   [ -z "$(user_left)" ] || { user_left; return 1; }
-  # your list (a link into the repo) names it lcuser now: commit it there
-  [ "$(yq -r '.sources | keys | .[0]' "$HOME/.config/anfs/user.yml")" = lcuser ]
+  # the machine's list names it lcuser now, and so does its own declaration: commit that there
+  [ "$(yq -r '.sources | keys | .[0]' "$HOME/.config/anfs/sources.yml")" = lcuser ]
+  [ "$(yq -r '.sources | keys | .[0]' "$S/lcuser/sources.yml")" = lcuser ]
   [[ "$output" == *"commit"* ]]
   yq -e '.by[] | select(. == "manual")' "$ST/ppm/installed/lcuser/hello.yml" >/dev/null
   # the person commits it, as the line says (a source with changes is not pulled)
-  git -C "$S/lcuser" commit -qam "user.yml: lcuser"
+  git -C "$S/lcuser" commit -qam "sources.yml: lcuser"
   run timeout 120 anfs src update </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" != *"renamed the source"* ]]
@@ -140,7 +142,7 @@ user_left() {
   [ -d "$S/user/.git" ] && [ -f "$ST/ppm/installed/user/hello.yml" ]
 }
 
-@test "anfs setup --repo: a repo whose list names no source for it is its repo's name, never user" {
+@test "anfs setup --repo: a repo whose declaration names no source for it is its repo's name, never user" {
   lcuser none
   run setup_anfs --repo "$URL"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
@@ -148,11 +150,13 @@ user_left() {
   [ -f "$ST/ppm/installed/lcuser/anfs.yml" ]
 }
 
-@test "anfs setup --repo --as: the alias given, its list's entry for it named so" {
+@test "anfs setup --repo --as: the alias given, its declaration's entry for it named so" {
   lcuser user
   run setup_anfs --repo "$URL" --as mine
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ -d "$S/mine/.git" ] && [ ! -e "$S/user" ] && [ ! -e "$S/lcuser" ]
-  [ "$(yq -r '.sources | keys | join(" ")' "$HOME/.config/anfs/user.yml")" = mine ]
+  [ "$(yq -r '.sources | keys | join(" ")' "$HOME/.config/anfs/sources.yml")" = mine ]
+  [ "$(yq -r '.sources.mine.priority' "$HOME/.config/anfs/sources.yml")" = 1 ]
+  [ "$(yq -r '.sources | keys | join(" ")' "$S/mine/sources.yml")" = mine ]
   [ -f "$ST/ppm/installed/mine/anfs.yml" ]
 }

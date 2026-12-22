@@ -33,7 +33,7 @@ setup() {
   printf '# tech\nid: acmetech22\nrepositories: []\n' > "$SRC/spaces/tech/space.yml"
   printf 'repositories: []\n' > "$SRC/spaces/bare/space.yml"
   ln -s "$SRC" "$HOME/.local/share/anfs/sources/acme"
-  printf '%s  acme\n' "$SRC" > "$HOME/.config/anfs/user.list"
+  printf 'sources:\n  acme: {url: "%s"}\n' "$SRC" > "$HOME/.config/anfs/sources.yml"
   mkdir -p "$HOME/spaces/acme/notes"
   ln -s "$SRC/spaces/space.yml" "$HOME/spaces/acme/space.yml"
   EV="$HOME/.local/state/anfs/events"
@@ -45,7 +45,7 @@ setup() {
 clean() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
+  env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
     ${vars[@]+"${vars[@]}"} "$@"
 }
 # anfs_publish through the library, in the current directory
@@ -513,7 +513,7 @@ exit ${STUB_RC:-0}
 arg: $(ls "$EV"/acmetech22/*.jsonl | head -1)
 arg: $(ls "$EV"/acmetech22/*.jsonl | tail -1)
 arg: $SPEC_EX/invalid/time-not-id.jsonl" ]
-  run --separate-stderr bash -c 'printf "{}\n" | env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$1" PATH="$1/.local/bin:$2" USER=tester ANFS_LOG=off ANFSD_BIN="$3" anfs events validate -' _ "$HOME" "$SYSPATH" "$T/anfsd"
+  run --separate-stderr bash -c 'printf "{}\n" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$1" PATH="$1/.local/bin:$2" USER=tester ANFS_LOG=off ANFSD_BIN="$3" anfs events validate -' _ "$HOME" "$SYSPATH" "$T/anfsd"
   [ "$status" -eq 0 ] && [ "$output" = "arg: validate
 arg: -
 stdin: {}" ]
@@ -552,7 +552,7 @@ stdin: {}" ]
 
 # Run `anfs events ls <args>` in the background; its pid in BG, its output in $T/bg
 bg() {
-  ( exec env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
+  ( exec env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
       "$HOME/.local/bin/anfs" events ls "$@" ) > "$T/bg" 2>&1 3>&- &
   BG=$!
 }
@@ -611,7 +611,7 @@ bg_wait() {
 
 # anfs_events_follow with a predicate (anfs report wait's use): <subject to stop on> <seconds>
 follow_from_now() {
-  ( exec env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$SYSPATH" TMPDIR="$T" ANFS_LOG=off bash -c '
+  ( exec env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$SYSPATH" TMPDIR="$T" ANFS_LOG=off bash -c '
       source "$1/paths.sh"; source "$1/log.sh"; source "$1/events.sh"
       ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/host" "$ANFS_EVENTS_HOME/acmetech22")
       stop_on() { _anfs_ev_parse "$1" && echo "saw $EV_SUBJECT" && [[ "$EV_SUBJECT" == "$2" ]]; }

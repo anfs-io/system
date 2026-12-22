@@ -177,7 +177,7 @@ dev_host() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   dev_at 0.1.0 work
   ln -s "$T/anfs-dev" "$S/anfs-dev"
-  printf 'sources:\n  anfs-dev: {url: %s}\n' "$T/anfs-dev" >> "$HOME/.config/anfs/user.yml"
+  printf 'sources:\n  anfs-dev: {url: %s}\n' "$T/anfs-dev" >> "$HOME/.config/anfs/sources.yml"
   run timeout 120 ppm install -f -y anfs-dev/dev </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   yq -i 'del(.files[] | select(. == ".local/bin/anfs-work"))' "$ST/ppm/installed/core/anfs.yml"

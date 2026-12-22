@@ -26,8 +26,7 @@ setup() {
   SRC="$T/srcs/t"
   mkdir -p "$SRC/packages"
   ln -s "$SRC" "$HOME/.local/share/anfs/sources/t"
-  printf '%s  t\n' "$SRC" > "$HOME/.config/anfs/user.list"
-  : > "$HOME/.config/anfs/system.list"
+  printf 'sources:\n  t: {url: "%s"}\n' "$SRC" > "$HOME/.config/anfs/sources.yml"
   # 1pkg: a digit first, a file, a tool extension directory and a hook
   local p="$SRC/packages/1pkg"
   mkdir -p "$p/home/.config/1pkg" "$p/home/.local/lib/tool.d/1pkg"
@@ -41,7 +40,7 @@ setup() {
 }
 
 ppm() {
-  env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
+  env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
     ANFS_LOG=off ANFS_EVENTS=off "$PPM" "$@" </dev/null
 }
 
@@ -88,7 +87,7 @@ ppm() {
   not test -e "$HOME/.local/state/ppm/installed/t/1pkg.yml"
 }
 
-@test "an inactive source (anfs-xe2c): a bare name installs no layer of it; its full name does" {
+@test "an explicit source (anfs-xe2c, resolve: explicit): a bare name installs no layer of it; its full name does" {
   local org="$T/srcs/org"
   mkdir -p "$org/packages/1pkg/home/.config/1pkg" "$org/packages/solo/home"
   printf 'version: 0.1.0\n' > "$org/packages/1pkg/package.yml"
@@ -96,9 +95,7 @@ ppm() {
   printf 'version: 0.1.0\n' > "$org/packages/solo/package.yml"
   echo solo > "$org/packages/solo/home/.solo"
   ln -s "$org" "$HOME/.local/share/anfs/sources/org"
-  rm "$HOME/.config/anfs/user.list" "$HOME/.config/anfs/system.list"
-  printf 'sources:\n  org: {url: %s, active: false}\n  t: {url: %s}\n' "$org" "$SRC" > "$HOME/.config/anfs/user.yml"
-  printf 'sources: {}\n' > "$HOME/.config/anfs/system.yml"
+  printf 'sources:\n  org: {url: %s, resolve: explicit}\n  t: {url: %s}\n' "$org" "$SRC" > "$HOME/.config/anfs/sources.yml"
   run ppm install 1pkg
   [ "$status" -eq 0 ]
   [ -f "$HOME/.local/state/ppm/installed/t/1pkg.yml" ]
@@ -106,7 +103,7 @@ ppm() {
   not test -e "$HOME/.config/1pkg/org"
   run ppm install solo
   [ "$status" -ne 0 ]
-  [[ "$output" == *"package 'solo' not found (org/solo: in an inactive source, reached only by its full name)"* ]]
+  [[ "$output" == *"package 'solo' not found (org/solo: in an explicit source (resolve: explicit), reached only by its full name)"* ]]
   run ppm install org/solo
   [ "$status" -eq 0 ]
   [ -L "$HOME/.solo" ]

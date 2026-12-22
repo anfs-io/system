@@ -11,12 +11,12 @@ setup() {
 
   T="$BATS_TEST_TMPDIR"
   ANFS_SOURCES_HOME="$T/sources"
-  GITSRC_USER_LIST="$T/user.list"
-  GITSRC_SYSTEM_LIST="$T/system.list"
+  GITSRC_LIST="$T/sources.yml"
+  GITSRC_DEFAULT_LIST="$T/default.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false
   # Priority order: user, stack
-  printf 'file:///x/user.git  user\nfile:///x/stack.git  stack\n' > "$GITSRC_USER_LIST"
+  printf 'sources:\n  user: {url: "file:///x/user.git"}\n  stack: {url: "file:///x/stack.git"}\n' > "$GITSRC_LIST"
 
   # shellcheck source=/dev/null
   source "$anfs/sources.sh"

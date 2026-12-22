@@ -17,11 +17,11 @@ setup() {
   mkdir -p "$BATS_TEST_TMPDIR/home"
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
-  GITSRC_USER_LIST="$BATS_TEST_TMPDIR/user.list"
-  GITSRC_SYSTEM_LIST="$BATS_TEST_TMPDIR/system.list"
+  GITSRC_LIST="$BATS_TEST_TMPDIR/sources.yml"
+  GITSRC_DEFAULT_LIST="$BATS_TEST_TMPDIR/default.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false
-  printf 'file:///x/user.git  user\nfile:///x/stack.git  stack\n' > "$GITSRC_USER_LIST"
+  printf 'sources:\n  user: {url: "file:///x/user.git"}\n  stack: {url: "file:///x/stack.git"}\n' > "$GITSRC_LIST"
   PPM_STATE_HOME="$HOME/.local/state/ppm"
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$HOME/.local/state/anfs"

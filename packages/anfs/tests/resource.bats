@@ -29,7 +29,7 @@ setup() {
 src() {
   mkdir -p "$T/srcs/$1"
   ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
-  printf '%s  %s\n' "${2:-$T/srcs/$1}" "$1" >> "$HOME/.config/anfs/user.list"
+  printf '  %s: {url: "%s"}\n' "$1" "${2:-$T/srcs/$1}" >> "$HOME/.config/anfs/sources.yml"
 }
 # A widget <name> in source <alias>
 w() { mkdir -p "$T/srcs/$1/widgets/$2"; echo "name: $2" > "$T/srcs/$1/widgets/$2/widget.yml"; }

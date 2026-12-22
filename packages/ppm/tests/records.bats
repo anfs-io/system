@@ -20,12 +20,12 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
-  GITSRC_USER_LIST="$BATS_TEST_TMPDIR/user.list"
-  GITSRC_SYSTEM_LIST="$BATS_TEST_TMPDIR/system.list"
+  GITSRC_LIST="$BATS_TEST_TMPDIR/sources.yml"
+  GITSRC_DEFAULT_LIST="$BATS_TEST_TMPDIR/default.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false
-  printf 'file:///x/user.git  user\n' > "$GITSRC_USER_LIST"
-  printf 'file:///x/core.git  core\n' > "$GITSRC_SYSTEM_LIST"
+  printf 'sources:\n  user: {url: "file:///x/user.git"}\n' > "$GITSRC_LIST"
+  printf 'sources:\n  core: {url: "file:///x/core.git"}\n' > "$GITSRC_DEFAULT_LIST"
   PPM_STATE_HOME="$XDG_STATE_HOME/ppm"
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
@@ -391,11 +391,10 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.cache/anfs/updated"
   export ANFS_LIB="$(cd "$(cd "$W/../distro/lib/anfs" && pwd)" && pwd)"
   ln -s "$(cd "$W/../distro/lib/ppm" && pwd)" "$HOME/.local/lib/ppm"
-  printf 'file:///x/user.git  user\nfile:///x/core.git  core\n' > "$HOME/.config/anfs/user.list"
-  : > "$HOME/.config/anfs/system.list"
+  printf 'sources:\n  user: {url: "file:///x/user.git"}\n  core: {url: "file:///x/core.git"}\n' > "$HOME/.config/anfs/sources.yml"
   touch "$HOME/.cache/anfs/updated/user" "$HOME/.cache/anfs/updated/core"
   rm -f "$ANFS_SOURCES_HOME"/*/packages/*/install.sh
-  P() { env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$PATH" ANFS_LOG=off ANFS_EVENTS=off bash "$W/../distro/bin/ppm" "$@"; }
+  P() { env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$PATH" ANFS_LOG=off ANFS_EVENTS=off bash "$W/../distro/bin/ppm" "$@"; }
   run P install core/app
   [ "$status" -eq 0 ]
   run P remove -y base

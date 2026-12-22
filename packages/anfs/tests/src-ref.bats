@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# A source follows a ref (anfs-lje1i): ref: in system.yml or user.yml, a tag or a branch. `src
+# A source follows a ref (anfs-lje1i): ref: in the tool's own list or this machine's sources.yml, a tag or a branch. `src
 # update` fetches the tags (pruning the deleted ones) and checks a tag out detached at it, a branch
 # tracking origin's; no ref is the default branch, as before. `src add --ref`, `src set-ref`
 # (--unset), and list/show saying it. The real anfs in a temp HOME (every XDG directory in it);
@@ -33,9 +33,10 @@ setup() {
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  USER_YML="$HOME/.config/anfs/user.yml" SYSTEM_YML="$HOME/.config/anfs/system.yml"
+  USER_YML="$HOME/.config/anfs/sources.yml" SYSTEM_YML="$T/default.yml"
   printf 'sources:\n' > "$USER_YML"
   printf 'sources:\n' > "$SYSTEM_YML"
+  export ANFS_SOURCES_DEFAULT="$SYSTEM_YML"
 }
 
 # A bare remote <alias> with main at "one" tagged v1 and "two" tagged v2, and a branch release
@@ -143,7 +144,7 @@ json() { ANFS_TABLE= "$ANFS" "$@" --json; }
   [ "$(head_of core)" = "mine at v1" ]
 }
 
-@test "set-ref: a source only system.yml lists gets a ref-only entry in yours, in its place; --unset takes it off" {
+@test "set-ref: a source only the tool's own list lists gets a ref-only entry in yours, in its place; --unset takes it off" {
   remote stack; remote core
   list_it stack system; list_it core system
   local before
@@ -154,7 +155,7 @@ json() { ANFS_TABLE= "$ANFS" "$@" --json; }
   [ "$(cat "$SYSTEM_YML")" = "$before" ]
   [ "$(yq -r '.sources.core | to_entries | map(.key + "=" + .value) | join(",")' "$USER_YML")" = "ref=v1" ]
   run json src list
-  # the order is system.yml's still: stack, then core
+  # the order is the tool's own list's still: stack, then core
   [ "$(yq -p json -r 'map(.source + ":" + (.ref // "-")) | join(" ")' <<< "$output")" = "stack:- core:v1" ]
   "$ANFS" src update </dev/null >/dev/null
   [ "$(head_of core)" = one ]
@@ -198,7 +199,7 @@ json() { ANFS_TABLE= "$ANFS" "$@" --json; }
   [ "$(head_of extra)" = one ]
 }
 
-@test "a ref in your list wins over system.yml's for the same alias" {
+@test "a ref in your list wins over the tool's own list's for the same alias" {
   remote core; list_it core system v2
   printf '  core: {ref: v1}\n' >> "$USER_YML"
   "$ANFS" src update core </dev/null >/dev/null

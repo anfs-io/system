@@ -33,8 +33,7 @@ setup() {
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  : > "$HOME/.config/anfs/user.list"
-  : > "$HOME/.config/anfs/system.list"
+  printf 'sources:\n' > "$HOME/.config/anfs/sources.yml"
 }
 
 # Source <alias> in [list] (user): a bare remote with one commit on main (a package and a space in
@@ -164,7 +163,7 @@ subjects() { git -C "$SOURCES/$1" log --reverse --format=%s | paste -sd, -; }
   local head
   head=$(git -C "$SOURCES/a" rev-parse HEAD)
   # what every command's stale-source update runs
-  run bash -c 'source "$1"; GITSRC_TOOL=anfs GITSRC_USER_LIST="$2/user.list" GITSRC_SYSTEM_LIST="$2/system.list"
+  run bash -c 'source "$1"; GITSRC_TOOL=anfs GITSRC_LIST="$2/sources.yml" GITSRC_DEFAULT_LIST="$2/default.yml"
     GITSRC_REPOS_DIR="$3" GITSRC_CACHE_DIR="$4" GITSRC_LINK_LOCAL=false; gitsrc_update --auto a' \
     _ "$ANFS_LIB/sources.sh" "$HOME/.config/anfs" "$SOURCES" "$ANFS_CACHE_HOME" </dev/null
   [ "$(git -C "$SOURCES/a" rev-parse HEAD)" = "$head" ]

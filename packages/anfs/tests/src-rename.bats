@@ -34,13 +34,12 @@ setup() {
   ST="$XDG_STATE_HOME"
   MARK="$T/hooks"
   : > "$MARK"
-  cat > "$HOME/.config/anfs/user.yml" <<'YML'
+  cat > "$HOME/.config/anfs/sources.yml" <<'YML'
 # mine
 sources:
   core: {url: file:///x/core.git}
   user: {url: file:///x/user.git}
 YML
-  printf 'sources: {}\n' > "$HOME/.config/anfs/system.yml"
   date +%s > "$HOME/.cache/anfs/updated/user"; date +%s > "$HOME/.cache/anfs/updated/core"
 
   # user/lib: a file, hooks that leave a mark; user/app depends on it and has a directory link;
@@ -180,8 +179,8 @@ records_follow() {
   [ -d "$S/mine/.git" ] && [ ! -e "$S/user" ] && [ ! -L "$S/user" ]
   [ "$(cd "$S/mine" && find . -path ./.git -prune -o -type f -print | sort)" = "$files_before" ]
   [ -f "$HOME/.cache/anfs/updated/mine" ] && [ ! -e "$HOME/.cache/anfs/updated/user" ]
-  [ "$(yq -r '.sources | keys | join(" ")' "$HOME/.config/anfs/user.yml")" = "core mine" ]
-  grep -q '^# mine' "$HOME/.config/anfs/user.yml"
+  [ "$(yq -r '.sources | keys | join(" ")' "$HOME/.config/anfs/sources.yml")" = "core mine" ]
+  grep -q '^# mine' "$HOME/.config/anfs/sources.yml"
   records_follow
   links_follow
   # the spaces directory moved, with what is yours in it
@@ -209,7 +208,7 @@ records_follow() {
   mv "$S/user" "$S/mine"
   ln -s mine "$S/user"
   mv "$HOME/.cache/anfs/updated/user" "$HOME/.cache/anfs/updated/mine"
-  yq -i '.sources |= with_entries(select(.key == "user").key = "mine")' "$HOME/.config/anfs/user.yml"
+  yq -i '.sources |= with_entries(select(.key == "user").key = "mine")' "$HOME/.config/anfs/sources.yml"
   # install -f under the new name, as was done by hand: a second tracker for lib
   P install -y -f mine/lib
   [ -f "$ST/ppm/installed/mine/lib.yml" ] && [ -f "$ST/ppm/installed/user/lib.yml" ]
@@ -236,7 +235,7 @@ records_follow() {
   [[ "$(printf '%s\n' "$output" | tail -1)" == '{"summary":"Renamed user to mine:'*'"exit":0}' ]]
 }
 
-@test "refused: <new> is another clone, another source's URL, an old-format list; nothing changes" {
+@test "refused: <new> is another clone, another source's URL; nothing changes" {
   local before
   git init -q -b main "$S/other"
   mv "$S/other" "$S/mine"
@@ -247,19 +246,11 @@ records_follow() {
   [ "$(snapshot)" = "$before" ]
   rm -rf "$S/mine"
 
-  yq -i '.sources.mine = {"url": "file:///x/other.git"}' "$HOME/.config/anfs/user.yml"
+  yq -i '.sources.mine = {"url": "file:///x/other.git"}' "$HOME/.config/anfs/sources.yml"
   run A src rename user mine
   [ "$status" -eq 1 ]
   [[ "$output" == *"mine is a different source"* ]]
-  yq -i 'del(.sources.mine)' "$HOME/.config/anfs/user.yml"
-
-  printf 'file:///x/user.git  user\n' > "$HOME/.config/anfs/user.list"
-  rm "$HOME/.config/anfs/user.yml"
-  before=$(snapshot)
-  run A src rename user mine
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"user.list is a source list in the old format: write it as user.yml"* ]]
-  [ "$(snapshot)" = "$before" ]
+  yq -i 'del(.sources.mine)' "$HOME/.config/anfs/sources.yml"
 
   run A src rename core core
   [ "$status" -eq 1 ]

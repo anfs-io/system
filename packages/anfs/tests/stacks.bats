@@ -29,9 +29,10 @@ setup() {
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 ST LOG
   : > "$LOG"
 
-  printf '# Your anfs sources\n' > "$HOME/.config/anfs/user.list"
+  printf '# Your anfs sources\nsources:\n' > "$HOME/.config/anfs/sources.yml"
   # lgat before core: lgat is the higher priority, so it may depend on core and not the reverse
-  printf '%s  lgat\n%s  core\n' "$SOURCES/lgat" "$SOURCES/core" > "$HOME/.config/anfs/system.list"
+  printf 'sources:\n  lgat: {url: "%s"}\n  core: {url: "%s"}\n' "$SOURCES/lgat" "$SOURCES/core" > "$BATS_TEST_TMPDIR/default.yml"
+  export ANFS_SOURCES_DEFAULT="$BATS_TEST_TMPDIR/default.yml"
   mkdir -p "$SOURCES/lgat/packages" "$SOURCES/core/packages"
 
   for t in ppm psm wsm pcm pmm; do stub "$t"; done
@@ -786,13 +787,13 @@ resources:
 }
 
 @test "src remove asks before taking a source off the list" {
-  printf 'sources:\n  mine: {url: file:///x/mine.git}\n' > "$HOME/.config/anfs/user.yml"
+  printf 'sources:\n  mine: {url: file:///x/mine.git}\n' > "$HOME/.config/anfs/sources.yml"
   run "$ANFS" src remove mine </dev/null
   [ "$status" -eq 77 ]
-  grep -q '^  mine:' "$HOME/.config/anfs/user.yml"
+  grep -q '^  mine:' "$HOME/.config/anfs/sources.yml"
   run "$ANFS" src rm -y mine </dev/null
   [ "$status" -eq 0 ]
-  not grep -q 'mine' "$HOME/.config/anfs/user.yml"
+  not grep -q 'mine' "$HOME/.config/anfs/sources.yml"
 }
 
 # --- anfs src install ----------------------------------------------------------------------------

@@ -34,9 +34,9 @@ setup() {
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  USER_YML="$HOME/.config/anfs/user.yml" SYSTEM_YML="$HOME/.config/anfs/system.yml"
+  USER_YML="$HOME/.config/anfs/sources.yml"
   printf 'sources:\n' > "$USER_YML"
-  printf 'sources:\n' > "$SYSTEM_YML"
+  export ANFS_SOURCES_DEFAULT=
 }
 
 mkdir_src() { mkdir -p "$T/local/$1"; }
@@ -69,8 +69,10 @@ evdata() {  # <n> <key>: the nth event's data key
   [ "$(evs)" = "io.anfs.source.added b" ]
   [ "$(evdata 1 url)" = "$T/local/b" ]
   [ "$(evdata 1 ref)" = v1 ]
-  [ "$(evdata 1 active)" = true ]
-  [ "$(evdata 1 priority)" = 2 ]
+  [ "$(evdata 1 resolve)" = auto ]
+  [ "$(evdata 1 rank)" = 2 ]
+  [ "$(evdata 1 priority)" = "" ]
+  [ "$(evdata 1 layer)" = machine ]
   run "$ANFS" src remove --yes b </dev/null
   [ "$status" -eq 0 ]
   [ "$(evs | wc -l | tr -d ' ')" = 2 ]
@@ -102,25 +104,27 @@ evdata() {  # <n> <key>: the nth event's data key
   [ "$(evdata 2 ref_was)" = "" ]
 }
 
-@test "a hand edit is told at the next src list: changed (ref, active, priority), added, removed" {
+@test "a hand edit is told at the next src list: changed (resolve, ref, rank), added, removed" {
   mkdir_src a; mkdir_src b; mkdir_src c
   printf 'sources:\n  a: {url: %s/local/a}\n  b: {url: %s/local/b}\n' "$T" "$T" > "$USER_YML"
   "$ANFS" src list >/dev/null </dev/null
-  printf 'sources:\n  b: {url: %s/local/b, ref: v9, active: false}\n  a: {url: %s/local/a}\n  c: {url: %s/local/c}\n' "$T" "$T" "$T" > "$USER_YML"
+  printf 'sources:\n  b: {url: %s/local/b, ref: v9, resolve: explicit}\n  a: {url: %s/local/a}\n  c: {url: %s/local/c}\n' "$T" "$T" "$T" > "$USER_YML"
   run "$ANFS" src list </dev/null
   [ "$status" -eq 0 ]
   [ "$(evs | sort)" = "$(printf 'io.anfs.source.added c\nio.anfs.source.changed a\nio.anfs.source.changed b' )" ]
   local n
   n=$(evs | grep -n 'changed b' | cut -d: -f1)
-  [ "$(evdata "$n" changed)" = "active,ref,priority" ]
-  [ "$(evdata "$n" priority)" = 1 ]
-  [ "$(evdata "$n" priority_was)" = 2 ]
+  [ "$(evdata "$n" changed)" = "resolve,ref,rank" ]
+  [ "$(evdata "$n" rank)" = 1 ]
+  [ "$(evdata "$n" rank_was)" = 2 ]
+  [ "$(evdata "$n" resolve)" = explicit ]
+  [ "$(evdata "$n" resolve_was)" = auto ]
   [ "$(evdata "$n" ref)" = v9 ]
   # told once
   run "$ANFS" src list </dev/null
   [ "$(evs | wc -l | tr -d ' ')" = 3 ]
   # a source taken out by hand
-  printf 'sources:\n  b: {url: %s/local/b, ref: v9, active: false}\n' "$T" > "$USER_YML"
+  printf 'sources:\n  b: {url: %s/local/b, ref: v9, resolve: explicit}\n' "$T" > "$USER_YML"
   run "$ANFS" src update </dev/null
   [ "$status" -eq 0 ]
   [ "$(evs | grep -c 'source.removed')" = 2 ]
@@ -135,4 +139,24 @@ evdata() {  # <n> <key>: the nth event's data key
   ANFS_EVENTS=off run "$ANFS" src add "$T/local/c" c </dev/null
   [ "$status" -eq 0 ]
   [ "$(evs | wc -l | tr -d ' ')" = 1 ]
+}
+
+@test "set-priority, set-resolve, set-ui: source.changed names priority, resolve, ui" {
+  mkdir_src a
+  printf 'sources:\n  a: {url: %s/local/a}\n' "$T" > "$USER_YML"
+  "$ANFS" src list >/dev/null </dev/null
+  run "$ANFS" src set-priority a 3 </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(evdata 1 changed)" = priority ]
+  [ "$(evdata 1 priority)" = 3 ]
+  [ "$(evdata 1 priority_was)" = "" ]
+  run "$ANFS" src set-resolve a explicit </dev/null
+  [ "$(evdata 2 changed)" = resolve ]
+  [ "$(evdata 2 resolve)" = explicit ]
+  run "$ANFS" src set-ui a '{home: true}' </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(evdata 3 changed)" = ui ]
+  [ "$(evdata 3 ui)" = '{"home":true}' ]
+  [ "$(evdata 3 ui_was)" = "" ]
+  [ "$(evs | wc -l | tr -d ' ')" = 3 ]
 }

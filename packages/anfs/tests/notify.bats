@@ -22,7 +22,7 @@ setup() {
   export ANFS_LIB="$(cd "$LIB" && pwd)"
   ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$PKGS/anfs/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
-  : > "$CFG/anfs/user.list"
+  printf 'sources:\n' > "$CFG/anfs/sources.yml"
   # only what the test puts in $T/bin is a notifier: a PATH of the tools anfs needs, no more
   SYS="$T/sys"
   mkdir -p "$SYS"
@@ -49,7 +49,7 @@ t() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
   cd "$HOME"
-  run --separate-stderr env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYS" TMPDIR="$T" \
+  run --separate-stderr env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYS" TMPDIR="$T" \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" \
     XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" ANFS_EVENTS=off USER=tester \
     ${vars[@]+"${vars[@]}"} anfs "$@"

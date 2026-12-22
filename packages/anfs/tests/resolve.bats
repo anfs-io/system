@@ -16,12 +16,12 @@ setup() {
   source "$lib/resolve.sh"
 
   T="$BATS_TEST_TMPDIR"
-  GITSRC_USER_LIST="$T/user.list"
-  GITSRC_SYSTEM_LIST="$T/system.list"
+  GITSRC_LIST="$T/sources.yml"
+  GITSRC_DEFAULT_LIST="$T/default.yml"
   GITSRC_REPOS_DIR="$T/sources"
   GITSRC_LINK_LOCAL=false
   # Priority order: hi, mid, lo
-  printf 'file:///x/hi.git  hi\nfile:///x/mid.git  mid\nfile:///x/lo.git  lo\n' > "$GITSRC_USER_LIST"
+  printf 'sources:\n  hi: {url: file:///x/hi.git}\n  mid: {url: file:///x/mid.git}\n  lo: {url: file:///x/lo.git}\n' > "$GITSRC_LIST"
 }
 
 # res <source> <name> [dep...]: a resource under things/, with its deps
@@ -216,7 +216,7 @@ thing() { mkdir -p "$2/$1"; : > "$2/$1/thing.yml"; }
 
 # hi, lo hold things/ (lo also a directory without the marker); plain has none; mine is local
 catalog() {
-  printf 'file:///x/hi.git  hi\nfile:///x/lo.git  lo\nfile:///x/plain.git  plain\n' > "$GITSRC_USER_LIST"
+  printf 'sources:\n  hi: {url: file:///x/hi.git}\n  lo: {url: file:///x/lo.git}\n  plain: {url: file:///x/plain.git}\n' > "$GITSRC_LIST"
   mkdir -p "$T/sources/plain"
   thing mine "$T/local"
   thing web "$T/sources/hi/things"
@@ -241,7 +241,7 @@ catalog() {
 }
 
 @test "catalog: a source whose alias is the local one is ignored, and said so" {
-  printf 'file:///x/local.git  local\n' > "$GITSRC_SYSTEM_LIST"
+  printf 'sources:\n  local: {url: file:///x/local.git}\n' > "$GITSRC_DEFAULT_LIST"
   mkdir -p "$T/sources/local/things"
   catalog
   run anfs_catalog things thing.yml local "$T/local"
@@ -303,42 +303,40 @@ catalog() {
   [ "$status" -ne 0 ]
 }
 
-# --- inactive sources (anfs-xe2c) -----------------------------------------------------------------
+# --- explicit sources (anfs-xe2c; resolve: explicit, anfs-25m4x) ---------------------------------
 
-# The same priority, mid inactive (YAML lists)
-inactive_mid() {
-  rm -f "$GITSRC_USER_LIST"
-  GITSRC_USER_LIST="$T/user.yml"
-  printf 'sources:\n  hi: {url: file:///x/hi.git}\n  mid: {url: file:///x/mid.git, active: false}\n  lo: {url: file:///x/lo.git}\n' > "$GITSRC_USER_LIST"
+# The same priority, mid explicit
+explicit_mid() {
+  printf 'sources:\n  hi: {url: file:///x/hi.git}\n  mid: {url: file:///x/mid.git, resolve: explicit}\n  lo: {url: file:///x/lo.git}\n' > "$GITSRC_LIST"
 }
 
-@test "inactive: a bare name passes over it, its full name reaches it" {
-  inactive_mid
+@test "explicit: a bare name passes over it, its full name reaches it" {
+  explicit_mid
   res mid a; res lo a; res mid only
   anfs_sources things
   [ "${ANFS_SRC_NAMES[*]}" = "mid lo" ]
-  [ "${ANFS_SRC_ACTIVE[*]}" = "false true" ]
+  [ "${ANFS_SRC_RESOLVE[*]}" = "explicit auto" ]
   run anfs_find things a
   [ "$output" = "1"$'\t'"lo"$'\t'"$T/sources/lo/things/a" ]
   run anfs_find things mid/a
   [[ "$output" == 0$'\t'mid$'\t'* ]]
   run anfs_find things only
   [ "$status" -ne 0 ]
-  [ "$(anfs_inactive_hint only)" = " (mid/only: in an inactive source, reached only by its full name)" ]
-  [ -z "$(anfs_inactive_hint mid/only)" ]
+  [ "$(anfs_explicit_hint only)" = " (mid/only: in an explicit source (resolve: explicit), reached only by its full name)" ]
+  [ -z "$(anfs_explicit_hint mid/only)" ]
   # listed in full, but no bare name resolves to it
   [ "$(anfs_ids)" = "$(printf 'mid/a\nmid/only\nlo/a')" ]
   [ "$(anfs_effective_ids)" = "lo/a" ]
 }
 
-@test "inactive: its layers are not a bare name's (ppm); its own bare dependencies are found in it" {
-  inactive_mid
+@test "explicit: its layers are not a bare name's (ppm); its own bare dependencies are found in it" {
+  explicit_mid
   res hi git; res mid git; res lo git
   res mid app helper git; res mid helper
   anfs_sources things
   ANFS_RESOLVE_LAYERS=true anfs_resolve things deps_of git
   [ "${ANFS_ORDER[*]}" = "hi/git lo/git" ]
-  # by its full name: its resource, its own bare helper, and git's active layers at or below it
+  # by its full name: its resource, its own bare helper, and git's auto layers at or below it
   # with its own
   ANFS_RESOLVE_LAYERS=true anfs_resolve things deps_of mid/app
   [ "${ANFS_ORDER[*]}" = "mid/helper hi/git mid/git lo/git mid/app" ]
@@ -346,5 +344,5 @@ inactive_mid() {
   [ "${ANFS_ORDER[*]}" = "mid/helper mid/git mid/app" ]
   run anfs_resolve things deps_of app
   [ "$status" -ne 0 ]
-  [[ "$output" == *"not found (mid/app: in an inactive source"* ]]
+  [[ "$output" == *"not found (mid/app: in an explicit source"* ]]
 }

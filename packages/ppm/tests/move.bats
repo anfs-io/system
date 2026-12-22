@@ -19,9 +19,9 @@ setup() {
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
-  GITSRC_USER_LIST="$T/user.list" GITSRC_SYSTEM_LIST="$T/system.list"
+  GITSRC_LIST="$T/sources.yml" GITSRC_DEFAULT_LIST="$T/default.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME" GITSRC_LINK_LOCAL=false
-  : > "$GITSRC_USER_LIST"
+  printf 'sources:\n' > "$GITSRC_LIST"
   PPM_STATE_HOME="$HOME/.local/state/ppm"
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   PPM_REPO_DIR="$ANFS_SOURCES_HOME/core"
@@ -66,7 +66,7 @@ src() {
   for a in "$@"; do
     git init -q -b main "$S/$a"
     git -C "$S/$a" commit -q --allow-empty -m "init $a"
-    printf 'file:///x/%s.git  %s\n' "$a" "$a" >> "$GITSRC_USER_LIST"
+    printf '  %s: {url: "file:///x/%s.git"}\n' "$a" "$a" >> "$GITSRC_LIST"
   done
 }
 put() { mkdir -p "$(dirname "$S/$1/$2")"; printf '%s\n' "${3:-$2}" > "$S/$1/$2"; }

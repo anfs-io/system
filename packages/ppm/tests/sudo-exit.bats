@@ -19,13 +19,13 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
-  GITSRC_USER_LIST="$BATS_TEST_TMPDIR/user.list"
-  GITSRC_SYSTEM_LIST="$BATS_TEST_TMPDIR/system.list"
+  GITSRC_LIST="$BATS_TEST_TMPDIR/sources.yml"
+  GITSRC_DEFAULT_LIST="$BATS_TEST_TMPDIR/default.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false
   # user (the person's) first, then core: user layers over core
-  printf 'file:///x/user.git  user\n' > "$GITSRC_USER_LIST"
-  printf 'file:///x/core.git  core\n' > "$GITSRC_SYSTEM_LIST"
+  printf 'sources:\n  user: {url: "file:///x/user.git"}\n' > "$GITSRC_LIST"
+  printf 'sources:\n  core: {url: "file:///x/core.git"}\n' > "$GITSRC_DEFAULT_LIST"
   PPM_STATE_HOME="$XDG_STATE_HOME/ppm"
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"

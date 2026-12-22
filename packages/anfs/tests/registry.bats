@@ -635,7 +635,7 @@ summaries_ok() {
   anfs_home
   local root="$BATS_TEST_DIRNAME/../.." f l bad=""
   export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
-  echo "$root" > "$HOME/.config/anfs/user.list"
+  printf 'sources:\n  core: {url: "%s"}\n' "$root" > "$HOME/.config/anfs/sources.yml"
   core_libs "$root"
   for f in "$root"/*/home/.local/bin/*; do
     [[ -x "$f" ]] && grep -q 'cli_dispatch' "$f" || continue
@@ -650,7 +650,7 @@ summaries_ok() {
   anfs_home
   local root="$BATS_TEST_DIRNAME/../.." f l bad="" json m
   export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
-  echo "$root" > "$HOME/.config/anfs/user.list"
+  printf 'sources:\n  core: {url: "%s"}\n' "$root" > "$HOME/.config/anfs/sources.yml"
   core_libs "$root"
   for f in "$root"/*/home/.local/bin/*; do
     [[ -x "$f" ]] && grep -q 'cli_dispatch' "$f" || continue
@@ -1341,7 +1341,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   anfs_home
   local root="$BATS_TEST_DIRNAME/../.." f l name bad=""
   export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
-  echo "$root" > "$HOME/.config/anfs/user.list"
+  printf 'sources:\n  core: {url: "%s"}\n' "$root" > "$HOME/.config/anfs/sources.yml"
   core_libs "$root"
   for f in "$root"/*/home/.local/bin/*; do
     [[ -x "$f" ]] && grep -q 'cli_dispatch' "$f" || continue
@@ -1363,7 +1363,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   anfs_home
   local root="$BATS_TEST_DIRNAME/../.." f l name bad="" key
   export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
-  echo "$root" > "$HOME/.config/anfs/user.list"
+  printf 'sources:\n  core: {url: "%s"}\n' "$root" > "$HOME/.config/anfs/sources.yml"
   core_libs "$root"
   for f in "$root"/*/home/.local/bin/*; do
     [[ -x "$f" ]] && grep -q 'cli_dispatch' "$f" || continue

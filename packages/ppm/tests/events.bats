@@ -27,8 +27,7 @@ setup() {
   SRC="$T/srcs/t"
   pkg hello 1.0.0
   ln -s "$SRC" "$HOME/.local/share/anfs/sources/t"
-  printf '%s  t\n' "$SRC" > "$HOME/.config/anfs/user.list"
-  : > "$HOME/.config/anfs/system.list"
+  printf 'sources:\n  t: {url: "%s"}\n' "$SRC" > "$HOME/.config/anfs/sources.yml"
   LOG="$HOME/.local/state/anfs/events/host"
 }
 
@@ -41,7 +40,7 @@ pkg() {
 
 # ppm in a clean environment (no ANFS_WORK, ANFS_EVENTS_SPOOL or ANFS_EVENTS from the caller)
 ppm() {
-  env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
+  env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
     ANFS_LOG=off ANFS_ACTOR=shell:t "$PPM" "$@" </dev/null
 }
 
@@ -127,7 +126,7 @@ io.anfs.package.installed t/hello package=hello source=t version=2.0.0 from=" ]
 }
 
 @test "ANFS_EVENTS=off, or events.sh not there: installs and removes, and emits nothing" {
-  run env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin" USER=tester TMPDIR="$T" ANFS_LOG=off ANFS_EVENTS=off \
+  run env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin" USER=tester TMPDIR="$T" ANFS_LOG=off ANFS_EVENTS=off \
     "$PPM" install t/hello </dev/null
   [ "$status" -eq 0 ]
   [ ! -e "$LOG" ]

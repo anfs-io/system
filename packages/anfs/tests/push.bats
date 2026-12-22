@@ -30,7 +30,7 @@ setup() {
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  : > "$HOME/.config/anfs/user.list"
+  printf 'sources:\n' > "$HOME/.config/anfs/sources.yml"
 }
 
 # Source <alias>: a bare remote with one commit on main, cloned into the sources
@@ -42,7 +42,7 @@ source_of() {
   git -C "$work" add README
   git -C "$work" commit -qm init
   git -C "$work" push -q "$bare" main
-  printf 'file://%s  %s\n' "$bare" "$1" >> "$HOME/.config/anfs/user.list"
+  printf '  %s: {url: "file://%s"}\n' "$1" "$bare" >> "$HOME/.config/anfs/sources.yml"
   git clone -q "file://$bare" "$SOURCES/$1"
 }
 
@@ -174,7 +174,7 @@ calls() { wc -l < "$T/$1.calls" | tr -d ' '; }
 
 @test "a source listed but not cloned is a row (not cloned), and a failure" {
   source_of a
-  printf 'file://%s/remotes/gone.git  gone\n' "$T" >> "$HOME/.config/anfs/user.list"
+  printf '  gone: {url: "file://%s/remotes/gone.git"}\n' "$T" >> "$HOME/.config/anfs/sources.yml"
   run push gone a
   [ "$status" -eq 1 ]
   [[ "$output" == *$'gone\tnot cloned\t-\t-'* && "$output" == *$'a\tup to date'* ]]

@@ -45,13 +45,12 @@ setup() {
   SRC="$T/srcs/mine"
   mkdir -p "$SRC/packages"
   ln -s "$SRC" "$HOME/.local/share/anfs/sources/mine"
-  printf '%s  mine\n' "$SRC" > "$HOME/.config/anfs/user.list"
-  : > "$HOME/.config/anfs/system.list"
+  printf 'sources:\n  mine: {url: "%s"}\n' "$SRC" > "$HOME/.config/anfs/sources.yml"
 }
 
 # A command of this clone in a clean environment: the temp HOME, every XDG directory in it
 run_env() {
-  env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester \
+  env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester \
     TMPDIR="$T/tmp" LANG=en_US.UTF-8 COLUMNS=80 TERM=dumb \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" \

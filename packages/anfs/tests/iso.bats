@@ -39,7 +39,7 @@ setup() {
   mkdir -p "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$HOME/.local/lib"
   ln -s "$HOME/.local/share/anfs/sources" "$T/sources"
   export ANFS_LIB="$(cd "$lib" && pwd)"
-  printf 'file:///x/hi.git  hi\nfile:///x/lo.git  lo\n' > "$GITSRC_USER_LIST"
+  printf 'sources:\n  hi: {url: "file:///x/hi.git"}\n  lo: {url: "file:///x/lo.git"}\n' > "$GITSRC_LIST"
   mkdir -p "$T/sources/hi/isos" "$T/sources/lo/isos"
   ANFS="$BATS_TEST_DIRNAME/../../../distro/bin/anfs"
   PMM="$BATS_TEST_DIRNAME/../../pmm/home/.local/bin/pmm"

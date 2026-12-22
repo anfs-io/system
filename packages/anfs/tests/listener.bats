@@ -28,8 +28,7 @@ setup() {
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFS_RPC_PORT FAIL
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1
-  printf '# Your anfs sources\n' > "$HOME/.config/anfs/user.list"
-  : > "$HOME/.config/anfs/system.list"
+  printf '# Your anfs sources\nsources:\n' > "$HOME/.config/anfs/sources.yml"
   RPC="$HOME/.local/state/anfs/rpc"
   PLIST="$HOME/Library/LaunchAgents/io.anfs.rpc.plist"
   UNITS="$HOME/.config/systemd/user"

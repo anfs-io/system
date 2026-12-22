@@ -17,9 +17,9 @@ setup() {
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   export ANFS_LOG=off
   ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
-  GITSRC_USER_LIST="$T/user.list" GITSRC_SYSTEM_LIST="$T/system.list"
+  GITSRC_LIST="$T/sources.yml" GITSRC_DEFAULT_LIST="$T/default.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME" GITSRC_LINK_LOCAL=false
-  : > "$GITSRC_USER_LIST"
+  printf 'sources:\n' > "$GITSRC_LIST"
   CLI_TOOL=anfs
   # shellcheck source=/dev/null
   source "$lib/log.sh"
@@ -41,7 +41,7 @@ src() {
     git init -q --bare "$T/remotes/$a.git"
     git -C "$S/$a" remote add origin "file://$T/remotes/$a.git"
     git -C "$S/$a" push -q -u origin main 2>/dev/null
-    printf 'file://%s  %s\n' "$T/remotes/$a.git" "$a" >> "$GITSRC_USER_LIST"
+    printf '  %s: {url: "file://%s"}\n' "$a" "$T/remotes/$a.git" >> "$GITSRC_LIST"
   done
 }
 
@@ -294,7 +294,7 @@ EOF
   run anfs_move_check packages a/nope b
   [ "$status" -eq 2 ] && [[ "$output" == *"a has no packages/nope"* ]]
   mkdir -p "$S/plain"
-  printf '/x/plain  plain\n' >> "$GITSRC_USER_LIST"
+  printf '  plain: {url: "/x/plain"}\n' >> "$GITSRC_LIST"
   run anfs_move_check packages a/tool plain
   [ "$status" -eq 2 ] && [[ "$output" == *"plain is a local directory, not a git repository: it has no history to carry"* ]]
   git -C "$S/b" checkout -q --detach

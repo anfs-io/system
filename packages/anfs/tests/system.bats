@@ -32,8 +32,9 @@ setup() {
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 ST LOG
   : > "$LOG"
 
-  printf '# Your anfs sources\n' > "$HOME/.config/anfs/user.list"
-  printf '%s  lgat\n%s  core\n' "$SOURCES/lgat" "$SOURCES/core" > "$HOME/.config/anfs/system.list"
+  printf '# Your anfs sources\nsources:\n' > "$HOME/.config/anfs/sources.yml"
+  printf 'sources:\n  lgat: {url: "%s"}\n  core: {url: "%s"}\n' "$SOURCES/lgat" "$SOURCES/core" > "$BATS_TEST_TMPDIR/default.yml"
+  export ANFS_SOURCES_DEFAULT="$BATS_TEST_TMPDIR/default.yml"
   mkdir -p "$SOURCES/lgat/packages" "$SOURCES/core/packages" "$SOURCES/core/stacks/system"
   # the real manifest
   cp "$REPO/stacks/system/stack.yml" "$SOURCES/core/stacks/system/stack.yml"

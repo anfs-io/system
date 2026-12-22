@@ -19,13 +19,13 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
-  GITSRC_USER_LIST="$BATS_TEST_TMPDIR/user.list"
-  GITSRC_SYSTEM_LIST="$BATS_TEST_TMPDIR/system.list"
+  GITSRC_LIST="$BATS_TEST_TMPDIR/sources.yml"
+  GITSRC_DEFAULT_LIST="$BATS_TEST_TMPDIR/default.yml"
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false
   # user (the person's) first, then core: user layers over core
-  printf 'file:///x/user.git  user\n' > "$GITSRC_USER_LIST"
-  printf 'file:///x/core.git  core\n' > "$GITSRC_SYSTEM_LIST"
+  printf 'sources:\n  user: {url: "file:///x/user.git"}\n' > "$GITSRC_LIST"
+  printf 'sources:\n  core: {url: "file:///x/core.git"}\n' > "$GITSRC_DEFAULT_LIST"
   PPM_STATE_HOME="$XDG_STATE_HOME/ppm"
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
@@ -322,12 +322,12 @@ core_layer_first() {
 
 # anfs-d7ro: a layer's link ownership from what is installed (the trackers), not only the sources
 # listed in this run: a higher layer whose source is not listed now (a list being converted, an
-# inactive source) still owns its link, -f or not
+# explicit source) still owns its link, -f or not
 
 @test "layers: a higher layer installed whose source is not listed now keeps its link under -f" {
   cmd_install base >/dev/null
   both_layers
-  : > "$GITSRC_USER_LIST"
+  printf 'sources:\n' > "$GITSRC_LIST"
   force=true run cmd_install core/base
   [ "$status" -eq 0 ]
   [[ "$output" != *"conflicts"* ]]
@@ -340,7 +340,7 @@ core_layer_first() {
 
 @test "layers: a link of a layer no longer installed (no tracker) is still another package's: -f removes it" {
   cmd_install base >/dev/null
-  : > "$GITSRC_USER_LIST"
+  printf 'sources:\n' > "$GITSRC_LIST"
   rm "$PPM_INSTALLED_DIR/user/base.yml"
   run cmd_install core/base
   [ "$status" -eq 1 ]
@@ -364,7 +364,7 @@ core_layer_first() {
   [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/core/base.yml")" = ".config/base/rc" ]
   # the same with the user source not listed now
   yq -i '.files = []' "$PPM_INSTALLED_DIR/user/base.yml"
-  : > "$GITSRC_USER_LIST"
+  printf 'sources:\n' > "$GITSRC_LIST"
   force=true run cmd_install core/base
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   both_layers

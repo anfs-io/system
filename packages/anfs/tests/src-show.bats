@@ -31,11 +31,12 @@ setup() {
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  : > "$HOME/.config/anfs/user.list"
-  : > "$HOME/.config/anfs/system.list"
+  printf 'sources:\n' > "$HOME/.config/anfs/sources.yml"
+  printf 'sources:\n' > "$T/default.yml"
+  export ANFS_SOURCES_DEFAULT="$T/default.yml"
 }
 
-# Source <alias> in [list] (user): a bare remote with one commit on main (a package and a space in
+# Source <alias> in [list] (machine, or default: the tool's own list): a bare remote with one commit on main (a package and a space in
 # it), cloned into the sources
 source_of() {
   local bare="$T/remotes/$1.git" work="$T/work/$1"
@@ -49,7 +50,8 @@ source_of() {
   git -C "$work" add -A
   git -C "$work" commit -qm "init $1"
   git -C "$work" push -q "$bare" main
-  printf 'file://%s  %s\n' "$bare" "$1" >> "$HOME/.config/anfs/${2:-user}.list"
+  if [ "${2:-machine}" = default ]; then printf '  %s: {url: "file://%s"}\n' "$1" "$bare" >> "$T/default.yml"
+  else printf '  %s: {url: "file://%s"}\n' "$1" "$bare" >> "$HOME/.config/anfs/sources.yml"; fi
   git clone -q "file://$bare" "$SOURCES/$1"
 }
 
@@ -75,11 +77,11 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
 
   run "$ANFS" src list
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "a"$'\t'"unpushed"$'\t'"main"$'\t'"1"$'\t'"0"$'\t'"-"$'\t'"true" ]
+  [ "${lines[0]}" = "a"$'\t'"unpushed"$'\t'"main"$'\t'"1"$'\t'"0"$'\t'"-"$'\t'"auto"$'\t'"-" ]
 
   run "$ANFS" src list --fetch
   [ "$status" -eq 0 ]
-  [[ "${lines[0]}" == "a"$'\t'"unpushed"$'\t'"main"$'\t'"1"$'\t'"2"$'\t'*"s ago"$'\t'"true" ]]
+  [[ "${lines[0]}" == "a"$'\t'"unpushed"$'\t'"main"$'\t'"1"$'\t'"2"$'\t'*"s ago"$'\t'"auto"$'\t'"-" ]]
   # fetched, not pulled: the branch and the tree are where they were
   [ "$(git -C "$SOURCES/a" rev-parse HEAD)" = "$head" ]
   [ -z "$(git -C "$SOURCES/a" status --porcelain)" ]
@@ -92,7 +94,7 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
   run json src list --fetch
   [ "$status" -eq 0 ]
   run yq -p json -r '.[0] | to_entries | map(.key) | join(" ")' <<< "$output"
-  [ "$output" = "source status branch ahead behind fetched_ago active url list provides upstream fetched path ref" ]
+  [ "$output" = "source status branch ahead behind fetched_ago resolve priority url layer org ui provides upstream fetched path ref" ]
   run json src list
   [ "$(lkey a status)" = clean ]
   [ "$(lkey a ahead)" = 0 ]
@@ -101,7 +103,10 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
   [ "$(yq -p json -r '.[] | select(.source == "a") | (.ahead | tag) + " " + (.behind | tag)' <<< "$output")" = "!!int !!int" ]
   [ "$(lkey a upstream)" = origin/main ]
   [ "$(lkey a url)" = "file://$T/remotes/a.git" ]
-  [ "$(lkey a list)" = user ]
+  [ "$(lkey a layer)" = machine ]
+  [ "$(lkey a resolve)" = auto ]
+  [ "$(lkey a priority)" = null ]
+  [ "$(lkey a ui)" = null ]
   [ "$(lkey a path)" = "$SOURCES/a" ]
   [ "$(lkey a 'provides | join(",")')" = "packages,skills,spaces" ]
   [[ "$(lkey a fetched)" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]]
@@ -117,16 +122,17 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
   [ "$(lkey a fetched_ago)" = "2h ago" ]
 }
 
-@test "src list: on a terminal it fits 80 columns, uncut, with no URL; next: src show" {
+@test "src list: on a terminal it fits 88 columns, uncut, with no URL; next: src show" {
   source_of anfs-admin
-  source_of core system
+  source_of core default
   git -C "$SOURCES/core" checkout -q -b a-feature-branch
   echo x > "$SOURCES/core/x"
   ANFS_TABLE=aligned ANFS_TABLE_WIDTH=0 run --separate-stderr "$ANFS" src list
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "SOURCE      STATUS              BRANCH            AHEAD  BEHIND  FETCHED  ACTIVE" ]
+  [ "${lines[0]}" = "SOURCE      STATUS              BRANCH            AHEAD  BEHIND  FETCHED  RESOLVE  PRIO" ]
   local l
-  for l in "${lines[@]}"; do [ "${#l}" -le 80 ]; done
+  # RESOLVE and PRIO (anfs-25m4x) widen the old 80 columns: 88 with an explicit source and a priority
+  for l in "${lines[@]}"; do [ "${#l}" -le 88 ]; done
   [[ "$output" != *"…"* && "$output" != *"file://"* ]]
   [[ "${lines[2]}" == "core "*"dirty, no upstream"*"a-feature-branch"*" -"* ]]
   [ "$stderr" = "next: anfs src show <source>" ]
@@ -170,15 +176,16 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "Name: a" ]
   [ "${lines[1]}" = "Status: dirty, unpushed (1 changed, 1 untracked)" ]
-  [ "${lines[2]}" = "List: user" ]
-  [ "${lines[3]}" = "Active: true" ]
-  [ "${lines[4]}" = "URL: file://$T/remotes/a.git" ]
-  [ "${lines[5]}" = "Path: ~/.local/share/anfs/sources/a" ]
-  [ "${lines[6]}" = "Branch: main" ]
-  [ "${lines[7]}" = "Upstream: origin/main" ]
-  [ "${lines[8]}" = "Ahead: 1" ]
-  [ "${lines[9]}" = "Behind: 1" ]
-  [[ "${lines[10]}" =~ ^Fetched:\ [0-9-]{10}T[0-9:]{8}Z\ \([0-9]+s\ ago\)$ ]]
+  [ "${lines[2]}" = "Layer: machine (this machine's list (~/.config/anfs/sources.yml))" ]
+  [ "${lines[3]}" = "Resolve: auto" ]
+  [ "${lines[4]}" = "Priority: none (after every numbered source, in layer and list order)" ]
+  [ "${lines[5]}" = "URL: file://$T/remotes/a.git" ]
+  [ "${lines[6]}" = "Path: ~/.local/share/anfs/sources/a" ]
+  [ "${lines[7]}" = "Branch: main" ]
+  [ "${lines[8]}" = "Upstream: origin/main" ]
+  [ "${lines[9]}" = "Ahead: 1" ]
+  [ "${lines[10]}" = "Behind: 1" ]
+  [[ "${lines[11]}" =~ ^Fetched:\ [0-9-]{10}T[0-9:]{8}Z\ \([0-9]+s\ ago\)$ ]]
   [[ "$output" == *$'\n\nLast commit:\n  SHA: '*$'\n  Subject: my change\n  Date: '* ]]
   [[ "$output" == *$'\n\nProvides:\n  - packages\n  - spaces\n'* ]]
   [[ "$output" == *$'\n\nResources:\n  Packages: 2\n  Spaces: 2' ]]
@@ -233,47 +240,52 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
 @test "src show: a linked source (install.sh --sources) says where it links to; its URL is that path" {
   git init -q -b main "$T/checkout"
   git -C "$T/checkout" commit -q --allow-empty -m first
-  printf 'git@example.invalid:me/s.git  s\n' >> "$HOME/.config/anfs/system.list"
+  printf '  s: {url: git@example.invalid:me/s.git}\n' >> "$T/default.yml"
   ln -s "$T/checkout" "$SOURCES/s"
   run "$ANFS" src show s
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'\nStatus: no upstream\nList: system\nActive: true\nURL: '"$T/checkout"$'\n'*"Links to: $T/checkout"$'\nBranch: main\nUpstream: none\nFetched: never\n'* ]]
+  [[ "$output" == *$'\nStatus: no upstream\nLayer: default (the tool\'s own list)\nResolve: auto\nPriority: none (after every numbered source, in layer and list order)\nURL: '"$T/checkout"$'\n'*"Links to: $T/checkout"$'\nBranch: main\nUpstream: none\nFetched: never\n'* ]]
   run "$ANFS" src show s --json
   [ "$(yq -p json -r '.linked' <<< "$output")" = true ]
   [ "$(yq -p json -r '.ahead' <<< "$output")" = null ]
 }
 
 @test "src show: a source not cloned yet is missing, with what its list says; an unknown one is 69" {
-  printf 'file:///nowhere/c.git  c\n' >> "$HOME/.config/anfs/user.list"
+  printf '  c: {url: file:///nowhere/c.git}\n' >> "$HOME/.config/anfs/sources.yml"
   run "$ANFS" src show c
   [ "$status" -eq 0 ]
-  [ "$output" = $'Name: c\nStatus: missing\nList: user\nActive: true\nURL: file:///nowhere/c.git\nPath: ~/.local/share/anfs/sources/c' ]
+  [ "$output" = $'Name: c\nStatus: missing\nLayer: machine (this machine\'s list (~/.config/anfs/sources.yml))\nResolve: auto\nPriority: none (after every numbered source, in layer and list order)\nURL: file:///nowhere/c.git\nPath: ~/.local/share/anfs/sources/c' ]
   run --separate-stderr "$ANFS" src show nope
   [ "$status" -eq 69 ]
   [[ "$stderr" == *"no source 'nope' (anfs src list)"* ]]
 }
 
-@test "src list, show: user.yml and system.yml; an inactive source says so (the old .list then unread)" {
-  rm "$HOME/.config/anfs/user.list" "$HOME/.config/anfs/system.list"
-  printf 'sources:\n  me: {url: file:///nowhere/me.git}\n  org: {url: file:///nowhere/org.git, active: false}\n' > "$HOME/.config/anfs/user.yml"
-  printf 'sources:\n  core: {url: file:///nowhere/core.git}\n' > "$HOME/.config/anfs/system.yml"
-  printf 'file:///nowhere/old.git  old\n' > "$HOME/.config/anfs/user.list"
+@test "src list, show: the layers merged; an explicit source, a priority, a ui: map say so" {
+  printf 'sources:\n  me: {url: file:///nowhere/me.git}\n  org: {url: file:///nowhere/org.git, resolve: explicit, priority: 2, ui: {home: true}}\n  core: {ref: v1}\n' > "$HOME/.config/anfs/sources.yml"
+  printf 'sources:\n  core: {url: file:///nowhere/core.git}\n' > "$T/default.yml"
   run "$ANFS" src list
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 3 ]
-  [ "${lines[1]}" = "org"$'\t'"missing"$'\t'"-"$'\t'"-"$'\t'"-"$'\t'"-"$'\t'"false" ]
+  [ "${lines[0]}" = "org"$'\t'"missing"$'\t'"-"$'\t'"-"$'\t'"-"$'\t'"-"$'\t'"explicit"$'\t'"2" ]
+  [ "${lines[2]}" = "core"$'\t'"missing"$'\t'"-"$'\t'"-"$'\t'"-"$'\t'"-"$'\t'"auto"$'\t'"-" ]
   run "$ANFS" src show org
-  [[ "$output" == *$'\nActive: false (only a full name (org/<name>) reaches its resources; none is installed by a bare one)\n'* ]]
-  run "$ANFS" src add --inactive file:///nowhere/two.git
-  [ "$output" = "Added source: file:///nowhere/two.git (two, inactive)" ]
+  [[ "$output" == *$'\nResolve: explicit (only a full name (org/<name>) reaches its resources; none is installed by a bare one)\nPriority: 2\nUi: {"home":true}\n'* ]]
+  run "$ANFS" src show core
+  [[ "$output" == *$'\nLayer: default (the tool\'s own list; this machine\'s list overrides it)\n'* ]]
+  run "$ANFS" src add --explicit file:///nowhere/two.git
+  [ "$output" = "Added source: file:///nowhere/two.git (two, resolve: explicit)" ]
   run json src list
-  [ "$(lkey two active)" = false ]
-  [ "$(lkey me active)" = true ]
+  [ "$(lkey two resolve)" = explicit ]
+  [ "$(lkey me resolve)" = auto ]
+  [ "$(lkey org priority)" = 2 ]
+  [ "$(lkey org 'ui.home')" = true ]
+  [ "$(lkey core ref)" = v1 ]
+  [ "$(lkey core layer)" = default ]
 }
 
 @test "src show: a source's name completes" {
   source_of alpha
-  source_of beta system
+  source_of beta default
   run "$ANFS" __complete src show ""
   [ "$status" -eq 0 ]
   [[ "$output" == *alpha* && "$output" == *beta* ]]

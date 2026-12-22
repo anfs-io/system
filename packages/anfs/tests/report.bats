@@ -24,7 +24,7 @@ setup() {
   export ANFS_LIB="$(cd "$LIB" && pwd)"
   ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$PKGS/anfs/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
-  printf '/nowhere/core core\n/nowhere/stack stack\n' > "$CFG/anfs/user.list"
+  printf 'sources:\n  core: {url: /nowhere/core}\n  stack: {url: /nowhere/stack}\n' > "$CFG/anfs/sources.yml"
   # two sources: local repos, one commit each, origins that name GitHub repos
   for s in core stack; do
     git init -q -b main "$SRC/$s"
@@ -80,7 +80,7 @@ STUB
 t() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  run --separate-stderr env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" STUB_DIR="$T" \
+  run --separate-stderr env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" STUB_DIR="$T" \
     TMPDIR="$T" ANFS_LOG=off ANFS_EVENTS=off ${vars[@]+"${vars[@]}"} anfs "$@"
 }
 
@@ -203,7 +203,7 @@ EOF
   t report new --title "b" --body-file "$T/body"
   [ "$status" -eq 0 ]
   grep -qx 'free text' "$HOME/notes/bugs.md"
-  run --separate-stderr bash -c 'printf "from stdin\n" | env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$1" STUB_DIR="$2" ANFS_LOG=off anfs report new --title c --body-file -' _ "$T/bin:$HOME/.local/bin:$SYSPATH" "$T"
+  run --separate-stderr bash -c 'printf "from stdin\n" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$1" STUB_DIR="$2" ANFS_LOG=off anfs report new --title c --body-file -' _ "$T/bin:$HOME/.local/bin:$SYSPATH" "$T"
   [ "$status" -eq 0 ]
   grep -qx 'from stdin' "$HOME/notes/bugs.md"
 }
@@ -601,7 +601,7 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   to_file
   local i pids=()
   for i in 1 2 3 4 5 6 7 8 9 10; do
-    env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" STUB_DIR="$T" TMPDIR="$T" ANFS_LOG=off ANFS_EVENTS=off \
+    env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" STUB_DIR="$T" TMPDIR="$T" ANFS_LOG=off ANFS_EVENTS=off \
       anfs report new --title "p$i" --actual a >"$T/out.$i" 2>&1 &
     pids+=($!)
   done
@@ -625,7 +625,7 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   ev=$(last_event notesspc22)
   [[ "$ev" == *'"type":"io.anfs.report.filed"'* ]]
   for i in 1 2 3; do
-    run bash -c 'printf "%s\n" "$1" | env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off ANFS_EVENTS=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+    run bash -c 'printf "%s\n" "$1" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off ANFS_EVENTS=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
     [ "$status" -eq 0 ]
     # what it wrote, for anfsd's commit: the first time only
     if [ "$i" -eq 1 ]; then [ "$output" = "$(printf 'rendered\t%s\t%s\tfiled\tsunk' "$HOME/notes/bugs.md" "r-$DAY-1")" ]
@@ -637,7 +637,7 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   grep -qx 'Status: open' "$HOME/notes/bugs.md"
   ev=$(last_event notesspc22)
   for i in 1 2; do
-    run bash -c 'printf "%s\n" "$1" | env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+    run bash -c 'printf "%s\n" "$1" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
     [ "$status" -eq 0 ]
     if [ "$i" -eq 1 ]; then [ "$output" = "$(printf 'rendered\t%s\t%s\tclosed\tfixed in core %s (%s)' "$HOME/notes/bugs.md" "r-$DAY-1" "$sha" "$(date +%Y-%m-%d)")" ]
     else [ -z "$output" ]; fi
@@ -652,10 +652,10 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   for ev in '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/host","type":"io.anfs.source.updated","subject":"core","actor":"x","anfsv":1,"data":{}}' \
             '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000002","source":"/anfs/spaces/zzzzz23456","type":"io.anfs.report.filed","subject":"r-20261023-1","actor":"x","anfsv":1,"data":{"to":"file"}}' \
             '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000003","source":"/anfs/host","type":"io.anfs.report.filed","subject":"acme/core#1","actor":"x","anfsv":1,"data":{"to":"github"}}'; do
-    run bash -c 'printf "%s\n" "$1" | env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+    run bash -c 'printf "%s\n" "$1" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
     [ "$status" -eq 0 ]
   done
-  run bash -c 'echo nonsense | env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$1" ANFS_LOG=off anfs report __sink' _ "$HOME/.local/bin:$SYSPATH"
+  run bash -c 'echo nonsense | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$1" ANFS_LOG=off anfs report __sink' _ "$HOME/.local/bin:$SYSPATH"
   [ "$status" -eq 1 ]
   [ "$(grep -c '^## r-' "$HOME/notes/bugs.md")" -eq 2 ]
 }
@@ -667,7 +667,7 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   mkdir "$HOME/notes/.bugs.md.lock"
   echo 999999 > "$HOME/notes/.bugs.md.lock/pid"
   ev='{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/host","type":"io.anfs.report.filed","subject":"r-'"$DAY"'-1","actor":"x","anfsv":1,"data":{"to":"file"}}'
-  run bash -c 'printf "%s\n" "$1" | env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+  run bash -c 'printf "%s\n" "$1" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
   [ "$status" -eq 0 ]
   grep -qx "## r-$DAY-1 l" "$HOME/notes/bugs.md"
   [ ! -e "$HOME/notes/.bugs.md.lock" ]
@@ -675,7 +675,7 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
 
 # An event from another process (ANFS_EVENTS on): anfs_publish <args...>
 emit() {
-  env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$SYSPATH" ANFS_LOG=off ANFS_ACTOR=shell:test \
+  env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$SYSPATH" ANFS_LOG=off ANFS_ACTOR=shell:test \
     bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/events.sh"; shift; anfs_publish "$@"' _ "$LIB" "$@"
 }
 
@@ -831,7 +831,7 @@ skill_installed() {
     done
   done
   rm "$T/bin/gh"
-  run --separate-stderr env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$T/nogh" STUB_DIR="$T" ANFS_LOG=off anfs report check
+  run --separate-stderr env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$T/nogh" STUB_DIR="$T" ANFS_LOG=off anfs report check
   [ "$status" -eq 1 ]
   [[ "$output" == *"gh"$'\t'"fail"$'\t'"not on PATH (brew install gh)"* ]]
   [[ "$output" == *"skill"$'\t'"ok"* ]]
@@ -929,7 +929,7 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   run yq -p json -o json -I0 '[.type, .subject]' <<< "$ev"
   [ "$output" = "[\"io.anfs.report.noted\",\"r-$DAY-1\"]" ]
   # the sink: nothing more to render (new rendered itself); after a second note from stdin, it renders once
-  run bash -c 'printf "%s\n" "$1" | env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+  run bash -c 'printf "%s\n" "$1" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
   [ "$status" -eq 0 ] && [ -z "$output" ]
   mkdir -p "$HOME/.local/state/anfsd"
   sleep 300 </dev/null >/dev/null 2>&1 & local pid=$!
@@ -939,7 +939,7 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   [ "$(grep -c '^### Note' "$HOME/notes/bugs.md")" -eq 1 ]
   ev=$(last_event notesspc22)
   for i in 1 2; do
-    run bash -c 'printf "%s\n" "$1" | env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+    run bash -c 'printf "%s\n" "$1" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
     [ "$status" -eq 0 ]
     if [ "$i" -eq 1 ]; then [ "$output" = "$(printf 'rendered\t%s\t%s\tnoted\tnoted' "$HOME/notes/bugs.md" "r-$DAY-1")" ]
     else [ -z "$output" ]; fi
@@ -1062,7 +1062,7 @@ bus_role() { mkdir -p "$HOME/.local/state/nats"; printf 'ANFS_NATS_ROLE=%s\nANFS
 
 # anfs report __sink with one event line, as anfsd runs it
 sink() {
-  run --separate-stderr bash -c 'printf "%s\n" "$1" | env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off ANFS_EVENTS=off anfs report __sink' _ "$1" "$T/bin:$HOME/.local/bin:$SYSPATH"
+  run --separate-stderr bash -c 'printf "%s\n" "$1" | env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off ANFS_EVENTS=off anfs report __sink' _ "$1" "$T/bin:$HOME/.local/bin:$SYSPATH"
 }
 
 # The new items (not the fixture's)

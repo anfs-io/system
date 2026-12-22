@@ -146,7 +146,7 @@ STUB
 src() {
   mkdir -p "$T/srcs/$1" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
   ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
-  printf '%s  %s\n' "${2:-$T/srcs/$1}" "$1" >> "$HOME/.config/anfs/user.list"
+  printf '  %s: {url: "%s"}\n' "$1" "${2:-$T/srcs/$1}" >> "$HOME/.config/anfs/sources.yml"
 }
 sk() { mkdir -p "$T/srcs/$1/skills/$2"; echo s > "$T/srcs/$1/skills/$2/SKILL.md"; }
 addr_lib() {

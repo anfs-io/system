@@ -28,8 +28,7 @@ setup() {
   SRC="$T/srcs/t"
   mkdir -p "$SRC/packages"
   ln -s "$SRC" "$HOME/.local/share/anfs/sources/t"
-  printf '%s  t\n' "$SRC" > "$HOME/.config/anfs/user.list"
-  : > "$HOME/.config/anfs/system.list"
+  printf 'sources:\n  t: {url: "%s"}\n' "$SRC" > "$HOME/.config/anfs/sources.yml"
 }
 
 # ext: a package extending ppm with a command (ppm hello) and a function another package's hook calls
@@ -46,7 +45,7 @@ SH
 
 # ppm in a clean environment: HOME the temp one, no XDG_* or *_HOME from the caller
 ppm() {
-  env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
+  env -i ANFS_SOURCES_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
     ANFS_LOG=off ANFS_EVENTS=off "$PPM" "$@" </dev/null
 }
 
