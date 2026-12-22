@@ -1075,26 +1075,30 @@ gitsrc_org_list() {
 # `organization show [<label>]`: the merged view, as YAML in the files' shape, each value with a
 # comment naming the layer it comes from (default: the tool's own list; org: the organisation's
 # organization.yml; machine: this machine's list; implied: no layer states it); --json the same
-# values with no comments. With no label, every organisation.
+# values with no comments. With no label, every organisation. gitsrc_collect merges (its order:
+# priority, then each layer's sources); lib/anfs/layers.sh holds each value with its layer and
+# prints the view, as every cascade's is printed.
 gitsrc_org_show() {
-  local want="${1:-}" i o j id k v lay json=false out="" js="" first=true sfirst ofirst
-  anfs_json_on && json=true
+  local want="${1:-}" i o j id k v lay p nm
+  declare -F anfs_layers_reset >/dev/null || source "${BASH_SOURCE[0]%/*}/layers.sh"
   gitsrc_collect
   if [[ -n "$want" ]] && ! _gitsrc_org_at "$want"; then
     _gitsrc_fail 69 "no organisation '$want' ($GITSRC_TOOL organization list)"
   fi
-  out="organizations:"
+  anfs_layers_reset
   for i in "${!GITSRC_O_NAMES[@]}"; do
     o="${GITSRC_O_NAMES[$i]}"
     [[ -z "$want" || "$o" == "$want" ]] || continue
-    out+=$'\n'"  $(_gitsrc_yaml_scalar "$o"):"
-    local nm=""
-    gitsrc_org_name "$o" || { nm="$REPLY"; out+="  # refused: it calls itself $nm"; }
+    anfs_layers_key "$o"; p=".organizations$REPLY"
+    nm=""
+    gitsrc_org_name "$o" || nm="$REPLY"
     _gitsrc_org_at "$o"
-    $first || js+=","
-    first=false ofirst=true
-    js+="$(_gitsrc_json_str "$o"):{"
-    if [[ -n "$nm" ]]; then js+="\"name\":$(_gitsrc_json_str "$nm"),\"refused\":true"; ofirst=false; fi
+    # refused: said on its key; its name and the refusal are facts for programs (--json)
+    if [[ -n "$nm" ]]; then
+      anfs_layers_note "$p" "refused: it calls itself $nm"
+      anfs_layers_set "$p.name" "$(_gitsrc_json_str "$nm")" -
+      anfs_layers_set "$p.refused" true -
+    fi
     for k in origin resolve priority ui; do
       case "$k" in
         origin) v="${GITSRC_O_ORIGINS[$i]}" ;;
@@ -1102,25 +1106,16 @@ gitsrc_org_show() {
         priority) v="${GITSRC_O_PRIOS[$i]}" ;;
         ui) v="${GITSRC_O_UIS[$i]:-false}" ;;
       esac
-      lay="${GITSRC_KLAY[o:$o.$k]:-implied}"
       [[ -n "$v" ]] || continue
-      out+=$'\n'"    $k: $(_gitsrc_yaml_scalar "$v")  # $lay"
-      $ofirst || js+=","
-      ofirst=false
-      case "$k" in priority|ui) js+="\"$k\":$v" ;; *) js+="\"$k\":$(_gitsrc_json_str "$v")" ;; esac
+      lay="${GITSRC_KLAY[o:$o.$k]:-implied}"
+      case "$k" in priority|ui) ;; *) v=$(_gitsrc_json_str "$v") ;; esac
+      anfs_layers_set "$p.$k" "$v" "$lay"
     done
-    out+=$'\n'"    sources:"
-    $ofirst || js+=","
-    js+='"sources":{'
-    sfirst=true
     for j in "${!GITSRC_NAMES[@]}"; do
       [[ "${GITSRC_ORGS[$j]}" == "$o" ]] || continue
       id="${GITSRC_NAMES[$j]}"
-      out+=$'\n'"      $(_gitsrc_yaml_scalar "${id#*/}"):"
-      $sfirst || js+=","
-      sfirst=false
-      js+="$(_gitsrc_json_str "${id#*/}"):{"
-      local kf=true
+      anfs_layers_key "${id#*/}"
+      local sp="$p.sources$REPLY"
       for k in origin ref clone; do
         case "$k" in
           origin) v="${GITSRC_ORIGINS[$j]}" ;;
@@ -1129,16 +1124,16 @@ gitsrc_org_show() {
         esac
         [[ -n "$v" ]] || continue
         lay="${GITSRC_KLAY[s:$id.$k]:-implied}"
-        out+=$'\n'"        $k: $(_gitsrc_yaml_scalar "$v")  # $lay"
-        $kf || js+=","
-        kf=false
-        if [[ "$k" == clone ]]; then js+="\"$k\":$v"; else js+="\"$k\":$(_gitsrc_json_str "$v")"; fi
+        [[ "$k" == clone ]] || v=$(_gitsrc_json_str "$v")
+        anfs_layers_set "$sp.$k" "$v" "$lay"
       done
-      js+="}"
     done
-    js+="}}"
   done
-  if $json; then printf '{"organizations":{%s}}\n' "$js"; else printf '%s\n' "$out"; fi
+  if anfs_json_on; then
+    if (( ${#GITSRC_O_NAMES[@]} == 0 )); then echo '{"organizations":{}}'; else anfs_layers_values; fi
+  elif (( ${#GITSRC_O_NAMES[@]} == 0 )); then echo "organizations:"
+  else anfs_layers_yaml
+  fi
 }
 
 # <s> as a JSON string
@@ -1456,14 +1451,6 @@ _gitsrc_migrate_rest() {
   fi
   gitsrc_collect
   for i in "${!GITSRC_O_NAMES[@]}"; do gitsrc_org_link "${GITSRC_O_NAMES[$i]}" || true; done
-}
-
-# <v> as a plain YAML scalar when it may be one, else double-quoted
-_gitsrc_yaml_scalar() {
-  local v="$1"
-  if [[ "$v" =~ ^[A-Za-z0-9~/._@+][A-Za-z0-9~/._@:+=%-]*$ && "$v" != *: ]]; then printf '%s' "$v"; return; fi
-  v="${v//\\/\\\\}" v="${v//\"/\\\"}"
-  printf '"%s"' "$v"
 }
 
 # --- organisations' declarations ---------------------------------------------------------------
