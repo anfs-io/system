@@ -27,7 +27,7 @@ setup() {
     [ "$(yq -r ".properties.$k[\"x-anfs-owner\"]" "$SCHEMA")" = anfsd ]
   done
   for k in stores notices; do [ "$(yq -r ".properties.$k[\"x-anfs-owner\"]" "$SCHEMA")" = dsm ]; done
-  [ "$(yq -r '.properties.guard["x-anfs-owner"]' "$SCHEMA")" = stack ]
+  [ "$(yq -r '.properties.guard["x-anfs-owner"]' "$SCHEMA")" = agm ]
   [ "$(yq -r '.properties.reports["x-anfs-owner"]' "$SCHEMA")" = rsm ]
   [ "$(yq -r '.properties.people["x-anfs-owner"]' "$SCHEMA")" = hrm ]
   # the old shape, still read: wsm validate warns about it (wsm migrate)

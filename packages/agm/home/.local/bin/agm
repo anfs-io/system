@@ -39,11 +39,6 @@ fi
 source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
-for _lib in log cli table config detail sources resolve scope schema events; do
-  # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/$_lib.sh"
-done
-unset _lib
 
 # agm's own library (~/.local/lib/agm, one link): beside this script in the package, its links
 # followed
@@ -54,6 +49,42 @@ while [[ -L "$_agm_self" ]]; do
 done
 AGM_HOME_DIR=$(cd -P "$(dirname "$_agm_self")/.." && pwd -P)
 unset _agm_self _agm_l
+
+# `agm guard check <path>`, the hot path (every agent's every edit, through the harnesses'
+# adapters): paths, agm's settings and the guard alone, no command line library (its help, its
+# grant and the API go the long way). Words before it: --json, -d, --debug
+_agm_hot() {
+  local a json=false n=0 path=""
+  local -a w=("$@")
+  for a in "$@"; do case "$a" in -h|--help|help|__*) return 1 ;; esac; done
+  while [[ $n -lt ${#w[@]} ]]; do
+    case "${w[$n]}" in --json) json=true ;; -d|--debug) ;; *) break ;; esac
+    n=$(( n + 1 ))
+  done
+  [[ "${w[$n]:-}" == guard && "${w[$((n + 1))]:-}" == check ]] || return 1
+  n=$(( n + 2 ))
+  while [[ $n -lt ${#w[@]} ]]; do
+    case "${w[$n]}" in
+      --json) json=true ;;
+      --) n=$(( n + 1 )); path="${w[$n]:-}"; break ;;
+      -*) return 1 ;;
+      *) [[ -z "$path" ]] || return 1; path="${w[$n]}" ;;
+    esac
+    n=$(( n + 1 ))
+  done
+  [[ -n "$path" ]] || return 1
+  anfs_tool_paths agm
+  # shellcheck source=/dev/null
+  source "$AGM_HOME_DIR/lib/agm/guard.sh"
+  _ag_check "$path" "$json"
+}
+if _agm_hot "$@"; then exit 0; elif [[ -n "${V_VERDICT:-}" ]]; then exit 1; fi
+
+for _lib in log cli table config detail sources resolve scope schema events; do
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/$_lib.sh"
+done
+unset _lib
 
 anfs_tool_paths agm
 # The sources (lib/anfs/sources.sh), where the agents are found: anfs's lists
@@ -123,13 +154,61 @@ would do (agm check's rows)" \
 cli_cmd check "Drift: what is declared against what each harness has
 
 What is declared against what each harness has: HARNESS PART SCOPE STATUS
-DETAIL, a row per harness and part (instructions, skills, mcp, hooks) and
+DETAIL, a row per harness and part (instructions, skills, mcp, hooks, guard) and
 scope (user, or a space). STATUS is ok, missing (agm sync puts it there),
 partial, replaced (something else is there: yours, left as it is) or skipped
 (the harness cannot say). Exit 1 when anything is not ok (through the
 toolkit API 0: the rows say it)" --grant read \
   --example "agm check" --example "agm check --status=^ok" \
   --table "HARNESS:harness PART:part SCOPE:scope STATUS:status DETAIL:detail :space"
+
+cli_section "The guard (an agent policy on default branches)"
+cli_group guard "The guard: a space's policy on its repositories' default branches" --default list
+cli_cmd "guard list" "Each installed space's guard: SPACE LEVEL FROM REPOS
+
+The guard in effect on each installed space (its space.yml's guard:, in the
+cascade organisation, ancestors, space, then AGM_GUARD_LEVEL): LEVEL block,
+warn or off (- when no layer states one: not governed), FROM the layer that
+says it (a space, or AGM_GUARD_LEVEL), REPOS the repositories it covers (the
+space's own, but its docs stores and guard.except). agm help guard" \
+  --alias ls --grant read \
+  --example "agm guard ls" --example "agm guard ls --json" \
+  --table "SPACE:space LEVEL:level FROM:from REPOS:repos[] :dir :errors :unresolved[]"
+cli_cmd "guard show" "One space's guard: its level, each layer, the repos covered, a live skip
+
+SPACE: a wsm space; none, the one at the current directory. Layers: what
+each of the cascade's space.yml files states (organisation first). Errors:
+what is wrong with the space's guard: (the guard is skipped there);
+Unresolved: except's names that are no repository" --arg "[space]" --grant read \
+  --example "agm guard show anfs" \
+  --detail "space level from level_from:- dir layers[space,guard] repos[] unresolved[] errors[] skip{} skip.until skip.reason skip.by skip.space"
+cli_cmd "guard check" "Whether <path> may be changed now, by its space's guard
+
+One line per finding (nothing when it is not governed or allowed on a
+branch); --json: {path, space, repo, branch, default, level, verdict, reason,
+skip}. verdict is \"not governed\", \"allowed\", \"warn\" or \"block\". Exit 1
+for block, else 0. A path that does not exist yet is checked by where it
+will go. The harnesses' adapters run it before an agent's edit" \
+  --arg "path" --grant read --detail text \
+  --example "agm guard check ~/spaces/anfs/kernel/README.md"
+
+cli_group skip "Let changes on a space's default branches through, for a while: the person's" --default new
+cli_cmd "skip new" "Let changes through for a while (default 1h, at most 24h), recorded
+
+The person's to run, at a terminal, never an agent's: refused over the API,
+and when AGM_AGENT or DSM_AGENT is set (77). \`agm skip <reason>\` is this.
+It covers the space (default: the current directory's) and the spaces below
+it that inherit its guard" \
+  --arg "reason..." --grant terminal \
+  --opt "--space space: The space (default: the current directory's)" \
+  --opt "--for duration: How long: 30m, 2h, 1h30m (default 1h, at most 24h)" \
+  --example "agm skip --for 30m 'release 0.52: the tag commit'"
+cli_cmd "skip list" "The live skips and the last 20: SPACE STATUS UNTIL REASON BY
+
+STATUS is live, ended (agm skip end) or expired" --alias ls --grant read \
+  --table "SPACE:space STATUS:status UNTIL:until REASON:reason BY:by :at"
+cli_cmd "skip end" "End a space's live skip now" --grant terminal \
+  --opt "--space space: The space (default: the current directory's)"
 
 # the standard commands before the sections, so they list with the others
 anfs_config_declare
@@ -174,6 +253,7 @@ source "$AGM_HOME_DIR/lib/agm/runs.sh"
 cli_topic agents "An agent's definition, and how a space runs one"
 cli_topic harnesses "What makes a package a harness: meta.harness and its adapter"
 cli_topic hosts "Session hosts: where an interactive agent's session lives"
+cli_topic guard "The guard: what it covers, its cascade, skips, and the harnesses' part"
 cli_help_epilogue() { echo "agm help agents: a definition; agm help harnesses: what makes a package one"; }
 
 # --- the definitions (agents/<name>/agent.yml) --------------------------------------------------
@@ -452,10 +532,43 @@ _agm_check_rows() {
       anfs_row "$name" hooks user skipped "no adapter"
     fi
   done
+  # the guard: each governed space's settings, and each harness's part in enforcing it
+  _agm_guard_rows
   # skills: psm's records (the user scope, every harness), each space's (wsm skill ls)
   _agm_skill_rows
   # MCP servers: each space's (wsm mcp list) against what each adapter says the space has
   _agm_mcp_rows
+}
+
+# The guard's rows: a row per governed space (its level and layer; invalid when its guard: is
+# wrong, partial when except names no repository), then a row per harness: whether its adapter's
+# hooks enforce it (adapter guard check: 0 and a line, in place; 1 not; 69 it cannot)
+_agm_guard_rows() {
+  local i s n=0 name st pkg ver title cmd adapter rest out
+  _agm_guard_lib; _ag_load
+  for i in "${!AG_SP_NAME[@]}"; do
+    s="${AG_SP_NAME[$i]}"
+    _ag_level "$s"
+    [[ "$AG_FROM" != default ]] || continue
+    n=$(( n + 1 ))
+    if [[ -n "${AG_ERR[$s]:-}" ]]; then anfs_row "*" guard "$s" invalid "${AG_ERR[$s]//$'\x1e'/; } (the guard is skipped there)" "$s"
+    elif [[ -n "${AG_UNRES[$s]:-}" ]]; then anfs_row "*" guard "$s" partial "level $REPLY ($AG_FROM); except names no repository: ${AG_UNRES[$s]// /, }" "$s"
+    else anfs_row "*" guard "$s" ok "level $REPLY ($AG_FROM)" "$s"
+    fi
+  done
+  (( n > 0 )) || return 0
+  for i in ${AGM_HN[@]+"${AGM_HN[@]}"}; do
+    IFS="$ANFS_US" read -r name st pkg ver title cmd adapter rest <<< "${AGM_H[$i]}"
+    if [[ -z "$adapter" ]]; then anfs_row "$name" guard user skipped "no adapter: its agents are not guarded"; continue; fi
+    if out=$("$adapter" guard check </dev/null 2>/dev/null); then
+      anfs_row "$name" guard user ok "${out%%$'\n'*}"
+    else
+      case $? in
+        69) anfs_row "$name" guard user missing "its adapter does not enforce the guard (an older package?)" ;;
+        *) anfs_row "$name" guard user missing "${out%%$'\n'*} (agm sync)" ;;
+      esac
+    fi
+  done
 }
 
 # The skills rows: psm's and wsm's own states, a row per scope (user, a space) with the count of
@@ -1106,6 +1219,13 @@ harness what it needs. Its commands (69: one it does not have):
                                 directory, one name a line (agm check)
   adapter hooks check|sync      its hooks: in place (0, one line) or not (1);
                                 sync puts them there
+  adapter guard check           whether its hooks enforce the guard (0, one
+                                line) or not (1): before an agent's edit a
+                                hook runs `agm guard check --json <path>` and
+                                refuses the edit on block (agm help guard),
+                                and the agent's shell has AGM_AGENT set (a
+                                skip is refused under it); hooks sync puts
+                                them there
 
 agm sync links your instructions file (AGM_INSTRUCTIONS) where each harness
 reads a user's, and runs psm sync, wsm skill install and wsm mcp sync; agm
@@ -1114,4 +1234,234 @@ what it reads, and cannot run its agents.
 EOF
 }
 
-cli_dispatch "$@"
+# --- the guard and skips (lib/agm/guard.sh) -----------------------------------------------------
+
+_agm_guard_lib() {
+  declare -F _ag_load >/dev/null && return 0
+  # shellcheck source=/dev/null
+  source "$AGM_HOME_DIR/lib/agm/guard.sh"
+}
+
+# The space named, or the current directory's (the deepest installed space whose directory holds
+# it, or the space of the guarded repository it is in), into REPLY; dies when none
+_agm_guard_space() {
+  local want="${1:-}" i best="" d
+  _agm_guard_lib; _ag_load
+  if [[ -n "$want" ]]; then
+    [[ -n "${AG_SP_AT[$want]+x}" ]] && { REPLY="$want"; return 0; }
+    anfs_die_next "agm guard ls" "no installed space $want"
+  fi
+  if _ag_locate "$PWD"; then
+    for i in "${!AG_R_COMMON[@]}"; do
+      [[ "${AG_R_COMMON[$i]}" == "$L_COMMON" ]] && { REPLY="${AG_R_SPACE[$i]}"; return 0; }
+    done
+  fi
+  _ag_canon "$PWD"; d="$REPLY"
+  for i in "${!AG_SP_NAME[@]}"; do
+    case "$d/" in "${AG_SP_DIR[$i]}/"*) [[ ${#AG_SP_DIR[$i]} -le ${#best} ]] || { best="${AG_SP_DIR[$i]}"; REPLY="${AG_SP_NAME[$i]}"; } ;; esac
+  done
+  [[ -n "$best" ]] && return 0
+  anfs_die_next "agm guard ls" "$(anfs_display "$PWD") is in no installed space: name one"
+}
+
+cmd_guard_list() {
+  local i s lvl rs r
+  _agm_guard_lib; _ag_load
+  for i in "${!AG_SP_NAME[@]}"; do
+    s="${AG_SP_NAME[$i]}"
+    _ag_level "$s"; lvl="$REPLY"
+    local from="$AG_FROM"
+    [[ "$from" != default ]] || { lvl="" from=""; }
+    rs=""
+    for r in "${!AG_R_ID[@]}"; do [[ "${AG_R_SPACE[$r]}" != "$s" ]] || rs+="${rs:+ }${AG_R_ID[$r]}"; done
+    [[ -n "$from" ]] || rs=""
+    local errs="${AG_ERR[$s]:-}"
+    anfs_row "$s" "$lvl" "$from" "$rs" "${AG_SP_DIR[$i]}" "${errs//$'\x1e'/; }" "${AG_UNRES[$s]:-}"
+  done | anfs_table
+}
+
+cmd_guard_show() {
+  local s i r n f j lvl from
+  _agm_guard_space "${1:-}"; s="$REPLY"
+  i="${AG_SP_AT[$s]}"
+  _ag_level "$s"; lvl="$REPLY" from="$AG_FROM"
+  anfs_field space "$s"
+  if [[ "$from" == default ]]; then
+    anfs_field --text "none (not governed: no layer states a level)" level ""
+  else
+    anfs_field level "$lvl"
+    anfs_field from "$from"
+    anfs_field level_from "$( [[ "$from" == AGM_GUARD_LEVEL ]] && echo machine || echo space.yml )"
+  fi
+  anfs_field dir "${AG_SP_DIR[$i]}"
+  # each layer of the cascade: what its space.yml states
+  local -a parts=(); local acc="" p
+  IFS=/ read -ra parts <<< "$s"
+  for p in "${parts[@]}"; do
+    acc="${acc:+$acc/}$p"
+    f=$(wsm ls --all --json </dev/null 2>/dev/null | jq -r --arg s "$acc" '.[]? | select(.space == $s) | .file // empty' 2>/dev/null) || f=""
+    [[ -n "$f" && -f "$f" ]] || continue
+    j=$(yq -o=json -I=0 '.guard // null' "$f" 2>/dev/null) || j=null
+    [[ "$j" == null ]] || anfs_entry layers "$acc" "$j" guard="$j"
+  done
+  [[ -z "${AGM_GUARD_LEVEL:-}" ]] || anfs_entry layers AGM_GUARD_LEVEL "$AGM_GUARD_LEVEL" guard="$AGM_GUARD_LEVEL"
+  local -a rs=()
+  if [[ "$from" != default ]]; then
+    for r in "${!AG_R_ID[@]}"; do [[ "${AG_R_SPACE[$r]}" != "$s" ]] || rs+=("${AG_R_ID[$r]}"); done
+  fi
+  anfs_items --none "none here" repos ${rs[@]+"${rs[@]}"}
+  local -a us=() es=()
+  [[ -z "${AG_UNRES[$s]:-}" ]] || read -ra us <<< "${AG_UNRES[$s]}"
+  anfs_items unresolved ${us[@]+"${us[@]}"}
+  [[ -z "${AG_ERR[$s]:-}" ]] || IFS=$'\x1e' read -ra es <<< "${AG_ERR[$s]}"
+  anfs_items errors ${es[@]+"${es[@]}"}
+  if [[ "$from" != default ]] && _ag_skip_live "$s" "$from"; then
+    n="$REPLY"
+    anfs_field skip.space "${S_SPACE[$n]}"
+    anfs_field skip.until "${S_UNTIL[$n]}"
+    anfs_field skip.reason "${S_REASON[$n]}"
+    anfs_field skip.by "${S_BY[$n]}"
+  fi
+  anfs_detail
+}
+
+# agm guard check, the long way (the hot path above runs it at once; this is the API's and -d's)
+cmd_guard_check() {
+  _agm_guard_lib
+  local json=false
+  ! anfs_json_on || json=true
+  _ag_check "$1" "$json" || exit 1
+}
+
+# <30m|2h|1h30m|90s> as seconds, into REPLY; 1 when it is not one
+_agm_duration() {
+  local d="$1" n=0 re='^([0-9]+)([hms])(.*)$'
+  [[ -n "$d" ]] || return 1
+  while [[ -n "$d" ]]; do
+    [[ "$d" =~ $re ]] || return 1
+    case "${BASH_REMATCH[2]}" in h) n=$(( n + BASH_REMATCH[1] * 3600 )) ;; m) n=$(( n + BASH_REMATCH[1] * 60 )) ;; s) n=$(( n + BASH_REMATCH[1] )) ;; esac
+    d="${BASH_REMATCH[3]}"
+  done
+  REPLY="$n"
+}
+
+# An agent's skip is refused (the person, 2026-12-11, kept 2026-12-23): the adapters set AGM_AGENT
+# (and DSM_AGENT) in the agent's shell; the terminal grant refuses the API. A guard for a willing
+# agent, not a lock
+_agm_skip_person() {
+  local who="${AGM_AGENT:-${DSM_AGENT:-}}"
+  [[ -z "$who" ]] || anfs_fail 77 "a skip is the person's to run, at their terminal, not an agent's ($who): tell the person what is blocked and why"
+  _cli_terminal || anfs_fail 77 "a skip is the person's to run, at their terminal: this has none"
+}
+
+cmd_skip_new() {
+  local reason="$*" secs s now at until by line
+  _agm_guard_lib
+  secs="$AG_SKIP_DEFAULT"
+  _agm_skip_person
+  [[ -n "${reason//[[:space:]]/}" ]] || cli_usage_err "a skip needs a reason"
+  if [[ -n "${CLI_OPT[for]:-}" ]]; then
+    _agm_duration "${CLI_OPT[for]}" || cli_usage_err "--for: ${CLI_OPT[for]} is not a duration (30m, 2h, 1h30m)"
+    secs="$REPLY"
+    (( secs > 0 )) || cli_usage_err "--for: a skip lasts longer than nothing"
+    (( secs <= AG_SKIP_MAX )) || cli_usage_err "--for: at most 24h"
+  fi
+  _agm_guard_space "${CLI_OPT[space]:-}"; s="$REPLY"
+  _ag_level "$s"
+  [[ "$AG_FROM" != default ]] || anfs_die_next "agm guard show $s" "the space $s has no guard: nothing to skip"
+  _ag_now; now="$REPLY"
+  _ag_iso "$now"; at="$REPLY"
+  _ag_iso $(( now + secs )); until="$REPLY"
+  by="${USER:-${LOGNAME:-person}}"
+  line="{"; _ag_json "$at"; line+="\"at\":$REPLY"
+  _ag_json "$s"; line+=",\"space\":$REPLY"
+  _ag_json "$until"; line+=",\"until\":$REPLY"
+  _ag_json "$reason"; line+=",\"reason\":$REPLY"
+  _ag_json "$by"; line+=",\"by\":$REPLY}"
+  mkdir -p -- "${AG_SKIPS%/*}"
+  printf '%s\n' "$line" >> "$AG_SKIPS"
+  anfs_event_log --at "${AG_SP_DIR[${AG_SP_AT[$s]}]}" guard.skipped "$s" space="$s" until="$until" reason="$reason" by="$by" || true
+  echo "agm: changes on the space $s's default branches are let through until $until (\"$reason\"); agm skip end ends it"
+}
+
+cmd_skip_list() {
+  local i n=0 now st
+  _agm_guard_lib; _ag_skips_load
+  _ag_now; _ag_iso "$REPLY"; now="$REPLY"
+  for (( i = ${#S_AT[@]} - 1; i >= 0; i-- )); do
+    [[ "${S_END[$i]}" == false ]] || continue
+    _ag_skip_state "$i" "$now"; st="$REPLY"
+    [[ "$st" == live ]] || (( n < 20 )) || continue
+    [[ "$st" == live ]] || n=$(( n + 1 ))
+    anfs_row "${S_SPACE[$i]}" "$st" "${S_UNTIL[$i]}" "${S_REASON[$i]}" "${S_BY[$i]}" "${S_AT[$i]}"
+  done | anfs_table
+}
+
+cmd_skip_end() {
+  local s now at line
+  _agm_guard_lib
+  _agm_skip_person
+  _agm_guard_space "${CLI_OPT[space]:-}"; s="$REPLY"
+  _ag_level "$s"
+  _ag_skip_live "$s" "$AG_FROM" && [[ "${S_SPACE[$REPLY]}" == "$s" ]] || anfs_fail 1 "the space $s has no live skip (agm skip ls)"
+  _ag_now; _ag_iso "$REPLY"; at="$REPLY"
+  _ag_json "$at"; line="{\"at\":$REPLY"
+  _ag_json "$s"; line+=",\"space\":$REPLY,\"end\":true}"
+  printf '%s\n' "$line" >> "$AG_SKIPS"
+  echo "agm: the space $s's skip ended"
+}
+
+topic_guard() {
+  cat <<'EOF'
+The guard is an agent policy: an agent does not change a governed
+repository's default branch in place; it works on a branch (a job's
+worktrees). A space states it in its space.yml:
+
+  guard:
+    level: block          block | warn | off
+    except: [events]      left out: a repository's name (this space's) or
+                          its id (<space>/<name>)
+
+It cascades as the coordinator's policy does: the organisation (its root
+space's space.yml), each ancestor, the space; a layer's level wins over the
+ones above it, except is a union. AGM_GUARD_LEVEL (agm.env: a bare level, or
+<space>=<level>) is this machine's, over them all. A space no layer states a
+level for is not governed.
+
+It covers each installed space's repositories (wsm repo ls; a source linked
+in too, from its link and its own path alike) but its docs stores (stores:)
+and except, each matched by its git common directory, so every worktree of
+a clone is covered too. On a covered repository's default branch (origin/HEAD,
+else main, else master) agm guard check says block (exit 1) or warn, unless
+the person's skip is live (agm skip: at a terminal, never an agent's).
+
+The harnesses enforce it through their adapters (agm help harnesses): before
+an agent's edit the adapter's hook runs `agm guard check --json <path>` and
+refuses the edit on block; it sets AGM_AGENT in the agent's shell. agm check
+says, per harness, whether its hooks are in place.
+
+Files: the cache $XDG_CACHE_HOME/agm/guard.tsv (found again when a space.yml,
+a source list or a space's directory changes); skips
+$XDG_STATE_HOME/agm/skips.jsonl (a guard.skipped event each).
+EOF
+}
+
+# `agm skip <reason>` is `agm skip new <reason>`: a group's default takes options, not words
+_agm_skip_shorthand() {
+  local -a a=("$@")
+  local n=0
+  while [[ $n -lt ${#a[@]} ]]; do
+    case "${a[$n]}" in -d|--debug|--trace|--json) n=$(( n + 1 )) ;; *) break ;; esac
+  done
+  if [[ "${a[$n]:-}" == skip && $(( n + 1 )) -lt ${#a[@]} ]]; then
+    case "${a[$(( n + 1 ))]}" in
+      new|list|ls|end|help|-*) ;;
+      *) a=("${a[@]:0:$(( n + 1 ))}" new "${a[@]:$(( n + 1 ))}") ;;
+    esac
+  fi
+  AGM_ARGS=("${a[@]}")
+}
+
+AGM_ARGS=()
+_agm_skip_shorthand "$@"
+cli_dispatch ${AGM_ARGS[@]+"${AGM_ARGS[@]}"}

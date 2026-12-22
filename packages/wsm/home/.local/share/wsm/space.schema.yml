@@ -273,10 +273,15 @@ properties:
   guard:
     title: Guard
     description: >-
-      The workflow's guard on the default branches of the space's tree (a stack package's): level
-      (block, warn, off), except (the tree's repositories it leaves out, by name).
+      The guard, an agent policy on the default branches of the space's repositories (agm's: agm
+      help guard): level (block, warn, off), except (repositories it leaves out: a name of this
+      space's, or a repository id). Cascades from the organisation's root space down; a space no
+      layer states a level for is not governed.
     type: object
-    x-anfs-owner: stack
+    x-anfs-owner: agm
+    properties:
+      level: {title: Level, type: string, enum: [block, warn, off]}
+      except: {title: Except, type: array, items: {type: string}}
   reports:
     title: Reports
     description: >-

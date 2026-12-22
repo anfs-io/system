@@ -1508,7 +1508,7 @@ help` documents the commands.
   read by its own tool alone, which names a repository by its `name` (`wsm repo ls --json`'s:
   the entry's `name:`, default the URL's last part): wsm's `id`, `repositories` (`url`, `name`,
   `path`), `links`; psm's `skills`; the docs stores' `stores` (`docs:`, `register:`, by name),
-  `notices`; rsm's `reports`; anfs/chorus's `guard` (`level`, `except`, `also`); anfsd's `rules`,
+  `notices`; rsm's `reports`; agm's `guard` (`level`, `except`); anfsd's `rules`,
   `approvals` (and `access`, `agents`, ... below). wsm does not read the others' keys: `wsm
   show` has no roles or policy. The old shape (a repository's `role:`, `policy:`, `dispatch:`)
   is read by its tools for a while; `wsm validate` warns of it and **`wsm migrate [SPEC]
@@ -3418,6 +3418,19 @@ with an adapter, found by its `meta:` key (Layering).
   status` reads `state.json`; `agm attach <space>/<role>` is the host's attach (`--grant
   terminal`); `agm run logs <space>/<role> -f` follows without attaching. An idle session spends
   nothing.
+- **The guard** (anfs-1cmao: chorus's, moved): an agent policy, space.yml's `guard: {level,
+  except}`, in the coordinator's cascade (the organisation's root space, each ancestor, the space;
+  lib/anfs/layers.sh, `except` a union), then `AGM_GUARD_LEVEL` (this machine's). A space no layer
+  states a level for is not governed. It covers each installed space's repositories (`wsm repo
+  ls`), but its `stores:` and `except`, matched by git common directory (every worktree, a source
+  from its link and its own path). `agm guard check <path>` (read grant) says `not governed`,
+  `allowed`, `warn` or `block` (exit 1); it is the hot path (bin/agm runs it before the command
+  line library: about 30 ms, from `$AGM_CACHE_HOME/guard.tsv`). `agm guard ls|show`; `agm skip
+  [new] <reason> [--space S] [--for D]`, `skip ls`, `skip end`: `--grant terminal`, refused
+  without a terminal and under `AGM_AGENT` or `DSM_AGENT` (77), recorded in
+  `$AGM_STATE_HOME/skips.jsonl` with a `guard.skipped` event. Enforcement is the harnesses'
+  adapters' (`adapter guard check`, `agm help harnesses`): their pre-edit hook runs `agm guard
+  check --json`; `agm check` has a `guard` row per governed space and per harness.
 
 ## Leases (lib/anfs/lease.sh, `wsm lease`, `wsm wait`)
 

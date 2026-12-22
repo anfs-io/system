@@ -1,0 +1,325 @@
+#!/usr/bin/env bats
+# agm's guard and skips (anfs-1cmao): agm guard check|list|show, agm skip, and agm check's guard
+# rows, run as a person and an adapter run them, in a temp HOME with every XDG directory inside it.
+# wsm is a stub printing the spaces and repositories a test wrote (fx/ls.json, fx/repos.json);
+# the repositories are real git repos in the temp dir. Nothing of this machine's is read.
+#   bats packages/agm/tests/guard.bats </dev/null
+
+unset ANFS_WORK ANFS_WORK_SAID
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AGM_AGENT_DIR DSM_AGENT CHORUS_AGENT
+
+bats_require_minimum_version 1.5.0
+
+setup() {
+  REPO="$(cd -P "$BATS_TEST_DIRNAME/../../.." && pwd -P)"
+  PKG="$REPO/packages/agm"
+  T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
+  unset $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done) "${!AGM_@}" "${!ANFSD_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR ANFS_SCOPE
+  export HOME="$T/home"
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+  export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
+  export ANFS_LIB="$REPO/distro/lib/anfs" ANFS_LOG=off ANFS_EVENT_LOG=off COLUMNS=80 ANFS_TABLE=tsv FX="$T/fx"
+  export GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
+  printf '[user]\n  name = t\n  email = t@t\n[init]\n  defaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/agm" "$FX" "$T/bin" "$HOME/spaces"
+  ln -s "$PKG/home/.local/bin/agm" "$HOME/.local/bin/agm"
+  ln -s "$PKG/home/.local/lib/agm" "$HOME/.local/lib/agm"
+  ln -s "$PKG/home/.config/agm/agm.env" "$HOME/.config/agm/agm.env"
+  cat > "$T/bin/wsm" <<STUB
+#!/usr/bin/env bash
+case "\$*" in
+  "ls --all --json") cat "$FX/ls.json" 2>/dev/null || echo '[]' ;;
+  "repo ls --all --json") cat "$FX/repos.json" 2>/dev/null || echo '[]' ;;
+  *) echo '[]' ;;
+esac
+STUB
+  chmod +x "$T/bin/wsm"
+  export PATH="$T/bin:$PATH"
+  S="$HOME/spaces"
+}
+
+agm() { run --separate-stderr "$HOME/.local/bin/agm" "$@" </dev/null; }
+jr() { yq -p json -r "$2" <<< "$1"; }
+
+# A git repo at <dir> on main with one commit
+repo() { mkdir -p "$1" && git -C "$1" init -q && git -C "$1" commit -q --allow-empty -m one; }
+
+# space <name> <space.yml text>: an installed space at ~/spaces/<name> (its space.yml there)
+space() {
+  mkdir -p "$S/$1"
+  printf '%b' "${2:-}" > "$S/$1/space.yml"
+  printf '%s\t%s\t%s\n' "$1" "$S/$1" "$S/$1/space.yml" >> "$FX/spaces.tsv"
+}
+# A space not installed here: only its space.yml (a source's)
+away() {
+  mkdir -p "$T/src/$1"
+  printf '%b' "${2:-}" > "$T/src/$1/space.yml"
+  printf '%s\t-\t%s\n' "$1" "$T/src/$1/space.yml" >> "$FX/spaces.tsv"
+}
+# repository <space> <name> [<dir>]: a repo of the space, cloned at <dir> (default the space's
+# <name>); "-": not cloned here
+repository() {
+  local d="${3:-$S/$1/$2}"
+  [[ "$d" == - || -d "$d" ]] || repo "$d"
+  printf '%s\t%s\t%s\t%s\n' "$1/$2" "$1" "$2" "$d" >> "$FX/repos.tsv"
+}
+# The stub's JSON from the lines written
+fixtures() {
+  yq -n -o json -I0 '[]' > "$FX/ls.json"
+  [[ ! -f "$FX/spaces.tsv" ]] || while IFS=$'\t' read -r s d f; do
+    S_="$s" D_="$d" F_="$f" yq -i -p json -o json -I0 '. += [{"space": strenv(S_), "dir": (strenv(D_) | select(. != "-") // null), "file": strenv(F_)}]' "$FX/ls.json"
+  done < "$FX/spaces.tsv"
+  yq -n -o json -I0 '[]' > "$FX/repos.json"
+  [[ ! -f "$FX/repos.tsv" ]] || while IFS=$'\t' read -r id s n d; do
+    I_="$id" S_="$s" N_="$n" D_="$d" yq -i -p json -o json -I0 '. += [{"repository": strenv(I_), "space": strenv(S_), "name": strenv(N_), "dir": (strenv(D_) | select(. != "-") // null)}]' "$FX/repos.json"
+  done < "$FX/repos.tsv"
+}
+
+# The organisation acme: its root guarded (block), its docs store left out, a child space
+acme() {
+  space acme 'stores: {docs: docs}\nguard: {level: block, except: [spec]}\n'
+  repository acme docs
+  repository acme app
+  repository acme spec
+  space acme/web ''
+  repository acme/web site
+  fixtures
+}
+
+@test "block: a change on a governed repo's default branch, exit 1; --json says why" {
+  acme
+  agm guard check "$S/acme/app/README.md"
+  [ "$status" -eq 1 ]
+  [[ "$output" == "block: $S/acme/app/README.md: on the default branch (main) of acme/app, which the space acme's guard covers: work on a branch" ]]
+  agm --json guard check "$S/acme/app/README.md"
+  [ "$status" -eq 1 ]
+  [ "$(jr "$output" '[.space, .repo, .branch, .default, .level, .verdict, (.skip | tostring)] | join(" ")')" = "acme acme/app main main block block null" ]
+  # the adapters' form: the flag after the command, the path after --
+  agm guard check --json -- "$S/acme/app/new/file.rb"
+  [ "$status" -eq 1 ]
+  [ "$(jr "$output" .verdict)" = block ]
+}
+
+@test "allowed: on a branch, a detached HEAD, a worktree of the clone on its own branch" {
+  acme
+  git -C "$S/acme/app" switch -q -c work
+  agm guard check "$S/acme/app/x"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "allowed: "*"on branch work, not the default branch (main)" ]]
+  git -C "$S/acme/app" switch -q --detach
+  agm guard check "$S/acme/app/x"
+  [[ "$output" == *"a detached HEAD"* ]]
+  git -C "$S/acme/app" switch -q main
+  git -C "$S/acme/app" worktree add -q -b job "$T/work/job"
+  agm --json guard check "$T/work/job/x"
+  [ "$status" -eq 0 ]
+  [ "$(jr "$output" '[.space, .verdict] | join(" ")')" = "acme allowed" ]
+}
+
+@test "not governed: the docs store, except, outside every repo, a space no layer guards" {
+  acme
+  space other ''
+  repository other code
+  fixtures
+  for p in "$S/acme/docs/x" "$S/acme/spec/x" "$T/x" "$S/other/code/x"; do
+    agm --json guard check "$p"
+    [ "$status" -eq 0 ]
+    [ "$(jr "$output" .verdict)" = "not governed" ] || { echo "$p: $output"; return 1; }
+  done
+  agm guard check "$S/other/code/x"
+  [ -z "$output" ]
+}
+
+@test "the cascade: a child inherits its organisation's level; its own level and except win" {
+  acme
+  agm --json guard check "$S/acme/web/site/x"
+  [ "$(jr "$output" '[.space, .level, .verdict] | join(" ")')" = "acme/web block block" ]
+  printf 'guard: {level: warn}\n' > "$S/acme/web/space.yml"
+  agm --json guard check "$S/acme/web/site/x"
+  [ "$status" -eq 0 ]
+  [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "warn warn" ]
+  agm guard show acme/web
+  [[ "$output" == *"Level: warn"*"From: acme/web"* ]]
+  # except: a union down the tree; the root names the child's repository by its id
+  printf 'stores: {docs: docs}\nguard: {level: block, except: [spec, acme/web/site]}\n' > "$S/acme/space.yml"
+  printf '\n' > "$S/acme/web/space.yml"
+  agm --json guard check "$S/acme/web/site/x"
+  [ "$(jr "$output" .verdict)" = "not governed" ]
+}
+
+@test "the organisation's root need not be installed: its space.yml is a layer" {
+  away acme 'guard: {level: block}\n'
+  space acme/web ''
+  repository acme/web site
+  fixtures
+  agm --json guard check "$S/acme/web/site/x"
+  [ "$status" -eq 1 ]
+  [ "$(jr "$output" '[.space, .verdict] | join(" ")')" = "acme/web block" ]
+}
+
+@test "a source linked into the space: guarded from its link and its own path" {
+  repo "$T/sources/kit"
+  space acme 'guard: {level: block}\n'
+  ln -s "$T/sources/kit" "$S/acme/kit"
+  repository acme kit "$S/acme/kit"
+  fixtures
+  agm guard check "$S/acme/kit/x"
+  [ "$status" -eq 1 ]
+  agm guard check "$T/sources/kit/x"
+  [ "$status" -eq 1 ]
+}
+
+@test "level off, and AGM_GUARD_LEVEL: a bare level for every governed space, <space>=<level> for one" {
+  acme
+  space other ''
+  repository other code
+  fixtures
+  AGM_GUARD_LEVEL=warn agm --json guard check "$S/acme/app/x"
+  [ "$(jr "$output" .verdict)" = warn ]
+  # a bare level governs nothing new
+  AGM_GUARD_LEVEL=warn agm --json guard check "$S/other/code/x"
+  [ "$(jr "$output" .verdict)" = "not governed" ]
+  AGM_GUARD_LEVEL='acme/web=off, other=block' agm --json guard check "$S/other/code/x"
+  [ "$(jr "$output" .verdict)" = block ]
+  AGM_GUARD_LEVEL='acme/web=off' agm --json guard check "$S/acme/web/site/x"
+  [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "off allowed" ]
+  [[ "$(jr "$output" .reason)" == *"guard is off here"* ]]
+  printf 'agm config: the machine file\nAGM_GUARD_LEVEL=off\n' > "$HOME/.config/agm/agm.local.env"
+  agm --json guard check "$S/acme/app/x"
+  [ "$(jr "$output" .verdict)" = allowed ]
+}
+
+@test "a guard: that is wrong is skipped there, and said: guard show, agm check" {
+  space acme 'guard: {level: loud, except: [nope]}\n'
+  repository acme app
+  fixtures
+  agm --json guard check "$S/acme/app/x"
+  [ "$status" -eq 0 ]
+  agm guard show acme
+  [[ "$output" == *"guard.level: loud is not block, warn or off"* ]]
+  [[ "$output" == *"acme/nope"* ]]
+}
+
+@test "found again when a space.yml changes; fast when nothing did" {
+  acme
+  agm guard check "$S/acme/app/x"
+  [ "$status" -eq 1 ]
+  [ -f "$XDG_CACHE_HOME/agm/guard.tsv" ]
+  sleep 1
+  printf 'stores: {docs: docs}\nguard: {level: off}\n' > "$S/acme/space.yml"
+  agm --json guard check "$S/acme/app/x"
+  [ "$(jr "$output" .verdict)" = allowed ]
+  # cached: a few git and file reads (generous: a loaded machine, anfs-gc63c)
+  local t0 t1
+  t0=$EPOCHREALTIME
+  "$HOME/.local/bin/agm" guard check "$S/acme/app/x" </dev/null >/dev/null
+  t1=$EPOCHREALTIME
+  awk -v a="$t0" -v b="$t1" 'BEGIN { exit !((b - a) < 0.5) }'
+}
+
+@test "guard list and show: each installed space, its level, its layer, the repos covered" {
+  acme
+  agm guard ls
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'acme\tblock\tacme\tacme/app'* ]]
+  [[ "$output" == *$'acme/web\tblock\tacme\tacme/web/site'* ]]
+  agm --json guard show acme/web
+  [ "$(jr "$output" '[.space, .level, .from, .level_from, (.repos | join(","))] | join(" ")')" = "acme/web block acme space.yml acme/web/site" ]
+  [ "$(jr "$output" '.layers[0].space + " " + .layers[0].guard')" = 'acme {"level":"block","except":["spec"]}' ]
+  agm guard show nope
+  [ "$status" -ne 0 ]
+}
+
+@test "skip: refused to an agent (AGM_AGENT, DSM_AGENT) and without a terminal; its grant is terminal" {
+  acme
+  AGM_AGENT=h1 ANFS_TEST_TERMINAL=1 agm skip --space acme "a release"
+  [ "$status" -eq 77 ]
+  [[ "$stderr" == *"not an agent's (h1)"* ]]
+  DSM_AGENT=h2 ANFS_TEST_TERMINAL=1 agm skip --space acme "a release"
+  [ "$status" -eq 77 ]
+  agm skip --space acme "a release"
+  [ "$status" -eq 77 ]
+  [ ! -f "$XDG_STATE_HOME/agm/skips.jsonl" ]
+  [ "$("$HOME/.local/bin/agm" __grant skip new x | tr '\0' ' ')" = "terminal skip new " ]
+  [ "$("$HOME/.local/bin/agm" __grant skip end | tr '\0' ' ')" = "terminal skip end " ]
+  [ "$("$HOME/.local/bin/agm" __grant guard check x | tr '\0' ' ')" = "read guard check " ]
+}
+
+@test "skip: lets the space and those inheriting its level through, until it ends or expires" {
+  acme
+  space acme/own 'guard: {level: block}\n'
+  repository acme/own lib
+  fixtures
+  export ANFS_TEST_TERMINAL=1 AGM_NOW=2000000000
+  agm skip --space acme --for 30m "the release tag"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"until 2033-05-18T03:63"* || "$output" == *"until 2033-05-18T04:03:20Z"* ]]
+  agm --json guard check "$S/acme/app/x"
+  [ "$status" -eq 0 ]
+  [ "$(jr "$output" '[.verdict, .skip.space, .skip.reason] | join("|")')" = "allowed|acme|the release tag" ]
+  agm --json guard check "$S/acme/web/site/x"
+  [ "$(jr "$output" .verdict)" = allowed ]
+  # a space that states its own level is not covered by its parent's skip
+  agm --json guard check "$S/acme/own/lib/x"
+  [ "$(jr "$output" .verdict)" = block ]
+  agm skip ls
+  [[ "$output" == *$'acme\tlive\t2033-05-18T04:03:20Z\tthe release tag'* ]]
+  # expired
+  AGM_NOW=2000003600 agm guard check "$S/acme/app/x"
+  [ "$status" -eq 1 ]
+  # ended
+  agm skip end --space acme
+  [ "$status" -eq 0 ]
+  agm guard check "$S/acme/app/x"
+  [ "$status" -eq 1 ]
+  agm skip end --space acme
+  [ "$status" -eq 1 ]
+  agm skip ls
+  [[ "$output" == *$'acme\tended'* ]]
+}
+
+@test "skip: a reason, a duration of at most 24h, a space with a guard" {
+  acme
+  space other ''
+  fixtures
+  export ANFS_TEST_TERMINAL=1
+  agm skip --space acme
+  [ "$status" -eq 64 ]
+  agm skip --space acme --for 25h why
+  [ "$status" -eq 64 ]
+  agm skip --space acme --for soon why
+  [ "$status" -eq 64 ]
+  agm skip --space other why
+  [ "$status" -ne 0 ]
+  [[ "$stderr" == *"has no guard"* ]]
+  # the space of the current directory
+  cd "$S/acme/web/site"
+  run --separate-stderr "$HOME/.local/bin/agm" skip "from here" </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"space acme/web's"* ]]
+}
+
+@test "agm check: a row per governed space, and per harness whether its adapter enforces the guard" {
+  acme
+  space acme/bad 'guard: [block]\n'
+  fixtures
+  # a harness whose adapter enforces it, one whose adapter cannot (69), one with none
+  mkdir -p "$HOME/.local/lib/agm.d/h1" "$HOME/.local/lib/agm.d/h2"
+  printf '#!/usr/bin/env bash\ncase "$1 $2" in "guard check") echo "pre-edit hook in place"; exit 0 ;; "hooks check") echo ok; exit 0 ;; esac\nexit 69\n' > "$HOME/.local/lib/agm.d/h1/adapter"
+  printf '#!/usr/bin/env bash\nexit 69\n' > "$HOME/.local/lib/agm.d/h2/adapter"
+  chmod +x "$HOME/.local/lib/agm.d/h1/adapter" "$HOME/.local/lib/agm.d/h2/adapter"
+  cat > "$T/bin/ppm" <<STUB
+#!/usr/bin/env bash
+case "\$*" in
+  *"--meta harness"*) echo '[{"package":"t/h1","status":"installed","version":"1","value":"{\\"name\\":\\"h1\\",\\"command\\":\\"true\\"}"},{"package":"t/h2","status":"installed","version":"1","value":"{\\"name\\":\\"h2\\",\\"command\\":\\"true\\"}"},{"package":"t/h3","status":"installed","version":"1","value":"{\\"name\\":\\"h3\\",\\"command\\":\\"true\\"}"}]' ;;
+  *) echo '[]' ;;
+esac
+STUB
+  printf '#!/usr/bin/env bash\necho "[]"\n' > "$T/bin/psm"
+  chmod +x "$T/bin/ppm" "$T/bin/psm"
+  agm check
+  [[ "$output" == *$'*\tguard\tacme\tok\tlevel block (acme)'* ]]
+  [[ "$output" == *$'*\tguard\tacme/bad\tinvalid\tguard: a map'* ]]
+  [[ "$output" == *$'h1\tguard\tuser\tok\tpre-edit hook in place'* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *$'h2\tguard\tuser\tmissing'* ]]
+}
