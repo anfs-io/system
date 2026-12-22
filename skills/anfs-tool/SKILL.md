@@ -185,6 +185,10 @@ in its prompt, and a listed choice whose label is an id.
   `_anfs_cd [-s <kind>] <tool> <default dir> "$@"` (anfs/anfs's sh/10-lib/anfs.sh), which asks
   `path`. One code path for every tool's cd; completion comes from the kind's `complete_<kind>`
   (`anfs_complete_kind`). Not for a command whose things have no directory.
+  A shell that was open before the wrapper existed still runs the tool's binary, whose `cmd_cd`
+  says the function is missing: `ppm install` reloads the shell it runs in, any other open shell
+  needs `zsrc` (zsh) or `. ~/.bashrc`; say so when you add or change a wrapper, and test `cd` in a
+  fresh shell (`zsh -ic '<tool> cd <name> && pwd'`), never the one you started in.
 
 ### Claims: who asked (catalog/05-records; tools stay stack-blind)
 
