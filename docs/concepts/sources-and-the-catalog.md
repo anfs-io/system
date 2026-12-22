@@ -61,7 +61,7 @@ sources:
 ```
 
 An organisation's keys: `origin` (its GitHub owner; default its name), `resolve`, `priority`,
-`ui` (`true`: the ui shows it), `sources`. A source's keys: `origin` (a repository's name at the
+`ui` (`true`: the ui shows it; for now the dashboard lists every organisation), `sources`. A source's keys: `origin` (a repository's name at the
 organisation's owner, default its label; with a `:` or `/`, a git URL or a directory), `ref`,
 `clone` (`false`: declared, not cloned here). The URL is
 `https://github.com/<organisation's origin>/<source's origin>` (`ANFS_GITHUB` for another host,
@@ -111,6 +111,13 @@ anfs source update acme/tools
 
 The URLs use https, as the shipped sources do; `anfs source ssh` switches a clone to ssh when you
 push to it.
+
+In the dashboard every organisation has its own pages, at `/<name>`: its home, its spaces, its
+items and events, and its catalog (packages, containers, images, skills, blueprints and targets).
+Pick one from the switcher beside the brand; the dashboard remembers it and opens there next time.
+So a few words cannot be an organisation's name, because the dashboard's own pages sit there:
+`about`, `admin`, `assets`, `commands`, `controllers`, `help`, `jobs`, `new`, `plugins`,
+`restart`, `up`, `updates` and `vendor`. `anfs organization add` says so if you try one.
 
 ## Following a release
 

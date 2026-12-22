@@ -104,6 +104,13 @@ evdata() {
   [ "$status" -eq 64 ]
   run A organization add local
   [ "$status" -eq 64 ]
+  # the words the ui keeps at the top of its URLs (anfs-ky0g6): /admin, /help, /new, ...
+  run A organization add admin
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"a word the ui keeps"* ]]
+  run A organization add help
+  [ "$status" -eq 64 ]
+  [ "$(yq -r '.organizations | has("admin") or has("help")' "$LIST")" = false ]
   run A organization add 'a/b'
   [ "$status" -eq 64 ]
 }
