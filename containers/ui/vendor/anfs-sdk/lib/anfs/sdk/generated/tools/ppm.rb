@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.5) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.6) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -198,9 +198,10 @@ module Anfs
         # @param skip_deps [Boolean] Skip dependencies
         # @param by [String, Numeric] Who asks, a label recorded in by: (default manual) (CLAIM)
         # @param if_missing [Boolean] Leave what is installed as it is, and claim it
-        # @param yes [Boolean] Do not ask before installing a whole repo/ or @category
-        # @param package_spec [String, Numeric, Array<String, Numeric>] A package (pcm), one source's
-        #   (core/pcm), a whole source (core/), or a category (@ai) (required; the argument package-spec...)
+        # @param yes [Boolean] Do not ask before installing a whole <org>/ or @category
+        # @param package_spec [String, Numeric, Array<String, Numeric>] A package (pcm: every organisation's,
+        #   as layers), one organisation's (anfs/pcm: whichever of its sources has it), all of an organisation's
+        #   (anfs/), or a category (@ai) (required; the argument package-spec...)
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
@@ -250,7 +251,7 @@ module Anfs
         # @param greedy [Boolean] Casks that update themselves too (brew's --greedy)
         # @param system [Boolean] The system's packages too (apt, dnf): sudo, the whole host
         # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param installed [String, Numeric, Array<String, Numeric>] Installed packages (pcm, core/pcm); none:
+        # @param installed [String, Numeric, Array<String, Numeric>] Installed packages (pcm, anfs/pcm); none:
         #   every one (the argument [installed...])
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
@@ -638,7 +639,7 @@ module Anfs
 
         # ppm file: 5 methods
         class File < ::Anfs::SDK::Tool
-          # Move files no package owns into <repo/package> and stow them
+          # Move files no package owns into <org/package> and stow them
           #
           # Method ppm.file.add (ppm file add). Grant: write.
           # Experimental: it may change or go in any release.
@@ -668,8 +669,9 @@ module Anfs
           # Method ppm.file.claim (ppm file claim). Grant: write.
           # Experimental: it may change or go in any release.
           #
-          # @param repo [String, Numeric] Into that repo (default: your user source) (REPO)
-          # @param package [String, Numeric] Into that package (repo/package names both) (PACKAGE)
+          # @param repo [String, Numeric] Into that organisation's package (default: your own repo's
+          #   organisation) (ORG)
+          # @param package [String, Numeric] Into that package (org/package names both) (PACKAGE)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param file [String, Numeric, Array<String, Numeric>] (required; the argument file...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed

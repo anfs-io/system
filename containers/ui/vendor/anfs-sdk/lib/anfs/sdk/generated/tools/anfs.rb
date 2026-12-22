@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.5) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.6) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,12 +8,17 @@ module Anfs
     module Tools
       # the toolkit: stacks of packages, containers, VMs, skills and spaces
       #
-      # The tool anfs. anfs: 13 methods, the groups src, shell, tool, report, interaction, events,
-      # config, agents, bus, hooks, inbox, work.
+      # The tool anfs. anfs: 13 methods, the groups organization, source, shell, tool, report,
+      # interaction, events, config, agents, bus, hooks, inbox, work.
       class Anfs < ::Anfs::SDK::Tool
-        # The anfs src commands
-        def src
-          @src ||= Src.new(@client)
+        # The anfs organization commands
+        def organization
+          @organization ||= Organization.new(@client)
+        end
+
+        # The anfs source commands
+        def source
+          @source ||= Source.new(@client)
         end
 
         # The anfs shell commands
@@ -473,8 +478,8 @@ module Anfs
         # Make the installed anfs yours (install.sh runs it after brew install
         # anfs-io/tap/anfs; again is safe): GitHub's host keys, the source core
         # (cloned at the tag of this anfs's release, so the packages and anfs are
-        # in step; a pre-release follows main), core's base packages (core/ppm,
-        # core/anfs), your repo (--repo), the other sources, then the toolkit
+        # in step; a pre-release follows main), core's base packages (anfs/ppm,
+        # anfs/anfs), your repo (--repo), the other sources, then the toolkit
         # (anfs install system) and any packages named. --dev makes this a
         # developer's machine: ~/.local/bin/{anfs,ppm} and ANFS_LIB are the core
         # checkout's distro/, so a pull of core is live (an installed formula is
@@ -483,10 +488,10 @@ module Anfs
         # Method anfs.setup (anfs setup). Grant: write.
         # Experimental: it may change or go in any release.
         #
-        # @param sources [String, Numeric] Link each source DIR has (DIR/<alias>) instead of cloning it; never
-        #   pulled (DIR)
+        # @param sources [String, Numeric] Link each source DIR has (DIR/<org>/anfs, DIR/<org>/<name>) instead
+        #   of cloning it; never pulled (DIR)
         # @param repo [String, Numeric] Your customization repo (a git URL or a path), highest priority (URL)
-        # @param as [String, Numeric] --repo's alias, whatever its sources.yml says (ALIAS)
+        # @param as [String, Numeric] --repo's organisation label, whatever its sources.yml says (LABEL)
         # @param base [Boolean] Only core and its base packages: no other source, no toolkit
         # @param dev [Boolean] Run core's checkout: its distro/ commands and library (ANFS_LIB)
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -583,21 +588,259 @@ module Anfs
           call("anfs.notify", params, &)
         end
 
-        # anfs src: 15 methods
-        class Src < ::Anfs::SDK::Tool
-          # The result of anfs.src.list: a row with the fields ahead (Numeric, nil), behind (Numeric, nil),
-          # branch (String, nil), fetched (String, nil), fetched_ago (String, nil), layer (String, nil), org
-          # (String, nil), path (String, nil), priority (Numeric, nil), provides (Array<String>), ref (String,
-          # nil), resolve (String, nil), source (String, nil), status (String, nil), ui (Hash, nil), upstream
-          # (String, nil), url (String, nil).
+        # anfs organization: 6 methods
+        class Organization < ::Anfs::SDK::Tool
+          # The result of anfs.organization.list: a row with the fields layer (String, nil), organization
+          # (String, nil), origin (String, nil), priority (Numeric, nil), resolve (String, nil), sources
+          # (Array<String>), ui (Boolean, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            layer: nil,
+            organization: nil,
+            origin: nil,
+            priority: nil,
+            resolve: nil,
+            sources: :array,
+            ui: nil
+          )
+
+          # The organisations in priority order
+          #
+          # The organisations in priority order, the layers merged (the tool's own
+          # list, this machine's organizations.yml): each by its name, the
+          # namespace of an address (anfs/pcm), with its origin (its GitHub owner),
+          # how a bare name reaches it (RESOLVE: auto, or explicit, the default),
+          # its priority (lower wins; none: after every numbered one, the tool's
+          # own last), its layer, whether the ui shows it, and its sources
+          #
+          # Method anfs.organization.list (anfs organization list; aliases: ls). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param organization [String, Array<String>] Only the rows whose organization matches: globs
+          #   (--organization=GLOBS)
+          # @param origin [String, Array<String>] Only the rows whose origin matches: globs (--origin=GLOBS)
+          # @param resolve [String, Array<String>] Only the rows whose resolve matches: globs (--resolve=GLOBS)
+          # @param priority [String, Array<String>] Only the rows whose priority matches: globs
+          #   (--priority=GLOBS)
+          # @param layer [String, Array<String>] Only the rows whose layer matches: globs (--layer=GLOBS)
+          # @param ui [String, Array<String>] Only the rows whose ui matches: globs (--ui=GLOBS)
+          # @param sources [String, Array<String>] Only the rows whose sources matches: globs (--sources=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            organization: nil,
+            origin: nil,
+            resolve: nil,
+            priority: nil,
+            layer: nil,
+            ui: nil,
+            sources: nil,
+            sort: nil,
+            columns: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "organization" => organization,
+              "origin" => origin,
+              "resolve" => resolve,
+              "priority" => priority,
+              "layer" => layer,
+              "ui" => ui,
+              "sources" => sources,
+              "sort" => sort,
+              "columns" => columns,
+              "pattern" => pattern
+            }
+            call("anfs.organization.list", params, &)
+          end
+
+          # The merged view of the organisations, each value's layer named
+          #
+          # The organisations as one organizations.yml would hold them, the layers
+          # merged: each value with a comment naming the layer it comes from
+          # (default: the tool's own list; org: the organisation's organization.yml;
+          # machine: this machine's list; implied: none states it). An organisation
+          # whose label is not the name it declares for itself is marked refused.
+          # --json has the same values and no comments
+          #
+          # Method anfs.organization.show (anfs organization show). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param organization [String, Numeric] (the argument [organization])
+          # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def show(
+            yes: nil,
+            organization: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "organization" => organization
+            }
+            call("anfs.organization.show", params, &)
+          end
+
+          # Add an organisation to this machine's list
+          #
+          # <name> is the organisation's own name (name: in its organization.yml,
+          # else its GitHub owner): the namespace its addresses are written in
+          # everywhere, never a local label. [origin] is its GitHub owner when that
+          # is not <name>. Its default source, github.com/<origin>/.anfs, is cloned
+          # at sources/<name>/anfs, its organization.yml linked as
+          # ~/.config/anfs/organizations/<name>.yml and the sources it declares
+          # cloned; one that calls itself otherwise (name: in its organization.yml)
+          # is refused and taken off again. resolve is explicit unless --resolve
+          # auto says otherwise: only full names (<name>/<resource>) reach it.
+          #
+          # Method anfs.organization.add (anfs organization add). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param resolve [String, Numeric] auto (a bare name may reach it) or explicit (the default) (MODE)
+          # @param priority [String, Numeric] Its priority, a plain number (1 wins over 2) (N)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param name [String, Numeric] (required; the argument name)
+          # @param origin [String, Numeric] (the argument [origin])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def add(
+            name:,
+            resolve: nil,
+            priority: nil,
+            yes: nil,
+            origin: nil,
+            &
+          )
+            params = {
+              "resolve" => resolve,
+              "priority" => priority,
+              "yes" => yes,
+              "name" => name,
+              "origin" => origin
+            }
+            call("anfs.organization.add", params, &)
+          end
+
+          # Take an organisation (or this machine's override of one) off the list
+          #
+          # Its entry goes from this machine's list, and the link of its
+          # organization.yml; its checkouts under sources/<name>/ are left as they
+          # are. The tool's own organisation stays: only this machine's override of
+          # it goes
+          #
+          # Method anfs.organization.remove (anfs organization remove; aliases: rm). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask before taking it off
+          # @param organization [String, Numeric] (required; the argument organization)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def remove(
+            organization:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "organization" => organization
+            }
+            call("anfs.organization.remove", params, &)
+          end
+
+          # Set an organisation's origin, resolve, priority or ui
+          #
+          # origin: its GitHub owner; resolve: auto or explicit; priority: a plain
+          # number (lower wins); ui: true or false. Written in this machine's list
+          # (an override entry for the tool's own organisation). An empty value
+          # takes the key off
+          #
+          # Method anfs.organization.set (anfs organization set). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param organization [String, Numeric] (required; the argument organization)
+          # @param key [String, Numeric] origin, resolve, priority or ui (required; the argument key)
+          # @param value [String, Numeric] (required; the argument value)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def set(
+            organization:,
+            key:,
+            value:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "organization" => organization,
+              "key" => key,
+              "value" => value
+            }
+            call("anfs.organization.set", params, &)
+          end
+
+          # Move a machine onto the organisations
+          #
+          # On a machine set up before the organisations: user.yml's entries become
+          # ~/.config/anfs/organizations.yml's organisations, in their order as
+          # priorities 1..n, resolve: auto for each that was active; an entry for
+          # anfs-io's .anfs, system or stack (or the names core and stack) is a
+          # source of the tool's own organisation anfs (kernel, extensions), its
+          # ref kept. user.yml and system.yml go (a link is taken away, a plain
+          # file kept under ~/.local/state/anfs/migrated/). Then each checkout at
+          # sources/<label> moves to its organisation's place (sources/<org>/anfs,
+          # sources/anfs/kernel, sources/anfs/extensions), and the links and
+          # records that name the old place or label follow it. Safe to run again:
+          # a second run moves what is left.
+          #
+          # Method anfs.organization.migrate (anfs organization migrate). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
+          #   is then {"exit" => 0}
+          def migrate(
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes
+            }
+            call("anfs.organization.migrate", params, &)
+          end
+        end
+
+        # anfs source: 9 methods
+        class Source < ::Anfs::SDK::Tool
+          # The result of anfs.source.list: a row with the fields ahead (Numeric, nil), behind (Numeric, nil),
+          # branch (String, nil), clone (Boolean, nil), fetched (String, nil), fetched_ago (String, nil), layer
+          # (String, nil), organization (String, nil), origin (String, nil), path (String, nil), priority
+          # (Numeric, nil), provides (Array<String>), ref (String, nil), resolve (String, nil), source (String,
+          # nil), status (String, nil), ui (Boolean, nil), upstream (String, nil), url (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             ahead: nil,
             behind: nil,
             branch: nil,
+            clone: nil,
             fetched: nil,
             fetched_ago: nil,
             layer: nil,
-            org: nil,
+            organization: nil,
+            origin: nil,
             path: nil,
             priority: nil,
             provides: :array,
@@ -610,12 +853,13 @@ module Anfs
             url: nil
           )
 
-          # The result of anfs.src.show: the object with the fields ahead (Numeric, nil), behind (Numeric, nil),
-          # branch (String, nil), changed (Numeric, nil), commit (Hash), counts (Hash), fetched (String, nil),
-          # fetched_ago (String, nil), layer (String, nil), link (String, nil), linked (Boolean, nil), org
-          # (String, nil), path (String, nil), priority (Numeric, nil), provides (Array<String>), ref (String,
-          # nil), resolve (String, nil), source (String, nil), status (String, nil), ui (String, nil), untracked
-          # (Numeric, nil), upstream (String, nil), url (String, nil).
+          # The result of anfs.source.show: the object with the fields ahead (Numeric, nil), behind (Numeric,
+          # nil), branch (String, nil), changed (Numeric, nil), clone (Boolean, nil), commit (Hash), counts
+          # (Hash), fetched (String, nil), fetched_ago (String, nil), layer (String, nil), link (String, nil),
+          # linked (Boolean, nil), organization (String, nil), origin (String, nil), path (String, nil),
+          # priority (Numeric, nil), provides (Array<String>), ref (String, nil), resolve (String, nil), source
+          # (String, nil), status (String, nil), ui (Boolean, nil), untracked (Numeric, nil), upstream (String,
+          # nil), url (String, nil).
           #
           # ShowResult::Commit: date (String, nil), sha (String, nil), subject (String, nil).
           #
@@ -627,6 +871,7 @@ module Anfs
             behind: nil,
             branch: nil,
             changed: nil,
+            clone: nil,
             commit: ::Anfs::SDK::Result.one(
               date: nil,
               sha: nil,
@@ -650,7 +895,8 @@ module Anfs
             layer: nil,
             link: nil,
             linked: nil,
-            org: nil,
+            organization: nil,
+            origin: nil,
             path: nil,
             priority: nil,
             provides: :array,
@@ -664,7 +910,7 @@ module Anfs
             url: nil
           )
 
-          # The result of anfs.src.push: a row with the fields branch (String, nil), commits (String, nil),
+          # The result of anfs.source.push: a row with the fields branch (String, nil), commits (String, nil),
           # error (String, nil), source (String, nil), status (String, nil), upstream (String, nil).
           PushResult = ::Anfs::SDK::Result.define(
             branch: nil,
@@ -677,16 +923,15 @@ module Anfs
 
           # The sources in priority order, and where each stands
           #
-          # The sources in priority order, the three layers merged (the tool's own
-          # list, the organisations' declarations, this machine's sources.yml):
-          # each one's state, branch, commits ahead of and behind its upstream,
-          # when it last fetched (as of that fetch: --fetch makes it current,
-          # pulling nothing), how a bare name reaches it (RESOLVE) and its
-          # priority. The URL, its layer and organisation, its ui: map, what it
-          # provides and its path are --json's (or --columns); anfs src show has
-          # everything about one
+          # Every organisation's sources in priority order, each by its id
+          # <org>/<label> (anfs/kernel; an organisation's default source is
+          # <org>/anfs): its state, branch, commits ahead of and behind its
+          # upstream, when it last fetched (--fetch makes it current, pulling
+          # nothing), its organisation's resolve and priority. The URL, origin,
+          # layer, organisation, clone, ui, what it provides and its path are
+          # --json's (or --columns); anfs source show has everything about one
           #
-          # Method anfs.src.list (anfs src list; aliases: ls). Grant: read.
+          # Method anfs.source.list (anfs source list; aliases: ls). Grant: read.
           # Experimental: it may change or go in any release.
           #
           # @param fetch [Boolean] Fetch each source first (git fetch: nothing is pulled)
@@ -703,7 +948,10 @@ module Anfs
           #   (--priority=GLOBS)
           # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
           # @param layer [String, Array<String>] Only the rows whose layer matches: globs (--layer=GLOBS)
-          # @param org [String, Array<String>] Only the rows whose org matches: globs (--org=GLOBS)
+          # @param organization [String, Array<String>] Only the rows whose organization matches: globs
+          #   (--organization=GLOBS)
+          # @param origin [String, Array<String>] Only the rows whose origin matches: globs (--origin=GLOBS)
+          # @param clone [String, Array<String>] Only the rows whose clone matches: globs (--clone=GLOBS)
           # @param ui [String, Array<String>] Only the rows whose ui matches: globs (--ui=GLOBS)
           # @param provides [String, Array<String>] Only the rows whose provides matches: globs
           #   (--provides=GLOBS)
@@ -732,7 +980,9 @@ module Anfs
             priority: nil,
             url: nil,
             layer: nil,
-            org: nil,
+            organization: nil,
+            origin: nil,
+            clone: nil,
             ui: nil,
             provides: nil,
             upstream: nil,
@@ -757,7 +1007,9 @@ module Anfs
               "priority" => priority,
               "url" => url,
               "layer" => layer,
-              "org" => org,
+              "organization" => organization,
+              "origin" => origin,
+              "clone" => clone,
               "ui" => ui,
               "provides" => provides,
               "upstream" => upstream,
@@ -768,23 +1020,23 @@ module Anfs
               "columns" => columns,
               "pattern" => pattern
             }
-            call("anfs.src.list", params, &)
+            call("anfs.source.list", params, &)
           end
 
           # Everything about one source: where it stands, what it holds
           #
-          # One source: its layer, URL and path (and whether it is a link to a
-          # checkout elsewhere), branch and upstream, commits ahead and behind,
+          # One source: its layer, origin, URL and path (and whether it is a link
+          # to a checkout elsewhere), branch and upstream, commits ahead and behind,
           # when it last fetched, uncommitted changes, the last commit, what it
           # provides and how many of each. --fetch fetches it first (nothing is
           # pulled)
           #
-          # Method anfs.src.show (anfs src show). Grant: read.
+          # Method anfs.source.show (anfs source show). Grant: read.
           # Experimental: it may change or go in any release.
           #
           # @param fetch [Boolean] Fetch the source first (git fetch: nothing is pulled)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param source [String, Numeric] (required; the argument source)
+          # @param source [String, Numeric] <org>/<label> (required; the argument source)
           # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
@@ -799,65 +1051,52 @@ module Anfs
               "yes" => yes,
               "source" => source
             }
-            call("anfs.src.show", params, &)
+            call("anfs.source.show", params, &)
           end
 
-          # Add a source to this machine's list (a directory is linked at once)
+          # Add a source to an organisation on this machine
           #
-          # A git URL is cloned by the next src update; a directory is linked into
-          # the sources at once (and listed whole, never pulled). A single word (no
-          # scheme, host, : or /) that is no directory here is a GitHub owner: its
-          # organisation's anfs record, https://github.com/<owner>/.anfs, aliased
-          # <owner> unless [alias] says otherwise; once cloned, its declaration
-          # (sources.yml at its top) is linked as ~/.config/anfs/sources/<owner>.yml
-          # and the repos it names are sources too. An explicit source is cloned
-          # and updated too, but a bare name never reaches what it defines (nor
-          # installs its package layers): only its full name, <alias>/<name>.
+          # A source of <org> only this machine has: [origin] is its repository at
+          # the organisation's owner (default: <label>), a git URL, or a directory
+          # (linked at sources/<org>/<label>, never pulled). A source the
+          # organisation declares but this machine does not clone (clone: false) is
+          # cloned again. Cloned by the next source update
           #
-          # Method anfs.src.add (anfs src add). Grant: write.
+          # Method anfs.source.add (anfs source add). Grant: write.
           # Experimental: it may change or go in any release.
           #
-          # @param top [Boolean] Before the other sources of this machine's list (among those of no priority)
-          # @param explicit [Boolean] Listed with resolve: explicit (reached only by full name)
-          # @param ref [String, Numeric] Follow a tag or a branch (ref: REF; src update checks it out) (REF)
-          # @param priority [String, Numeric] Its priority, a plain number (1 wins over 2) (N)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param url [String, Numeric] A git URL, a directory, or a GitHub owner (its <owner>/.anfs)
-          #   (required; the argument url)
-          # @param alias [String, Numeric] The source's name (default: the owner, or the repo's name) (the
-          #   argument [alias])
+          # @param source [String, Numeric] <org>/<label> (required; the argument source)
+          # @param origin [String, Numeric] (the argument [origin])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
           def add(
-            url:,
-            top: nil,
-            explicit: nil,
-            ref: nil,
-            priority: nil,
+            source:,
             yes: nil,
-            alias: nil,
+            origin: nil,
             &
           )
             params = {
-              "top" => top,
-              "explicit" => explicit,
-              "ref" => ref,
-              "priority" => priority,
               "yes" => yes,
-              "url" => url,
-              "alias" => binding.local_variable_get(:alias)
+              "source" => source,
+              "origin" => origin
             }
-            call("anfs.src.add", params, &)
+            call("anfs.source.add", params, &)
           end
 
-          # Take a source (or an override) off this machine's list
+          # Take a source off this machine
           #
-          # Method anfs.src.remove (anfs src remove; aliases: rm). Grant: write.
+          # A source only this machine's list has goes off it; one the organisation
+          # (or the tool's own list) declares is no longer cloned here (clone:
+          # false). The default source goes with its organisation. The checkout is
+          # left as it is
+          #
+          # Method anfs.source.remove (anfs source remove; aliases: rm). Grant: write.
           # Experimental: it may change or go in any release.
           #
-          # @param yes [Boolean] Do not ask before taking it off
-          # @param source [String, Numeric] (required; the argument source)
+          # @param yes [Boolean] Do not ask
+          # @param source [String, Numeric] <org>/<label> (required; the argument source)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
@@ -870,243 +1109,47 @@ module Anfs
               "yes" => yes,
               "source" => source
             }
-            call("anfs.src.remove", params, &)
+            call("anfs.source.remove", params, &)
           end
 
-          # Give a source another URL; its place stays
+          # Set a source's origin, ref or clone
           #
-          # This machine's list takes the URL for the source, in one write (its
-          # entry, or one over the tool's or an organisation's source): its place,
-          # priority and resolve: stay. A clone's origin follows a git URL; a
-          # source that is a link to a checkout elsewhere keeps its origin; a
-          # directory is linked, as src add links one.
+          # origin: its repository's name at the organisation's owner, a git URL or
+          # a directory (a clone's origin follows); ref: a tag or a branch the next
+          # source update checks out (a tag detached at it, a branch tracking
+          # origin's; empty: its default branch); clone: false to not clone it
+          # here. Written in this machine's list (an override entry for a declared
+          # source). An empty value takes the key off
           #
-          # Method anfs.src.set-url (anfs src set-url). Grant: write.
+          # Method anfs.source.set (anfs source set). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param source [String, Numeric] (required; the argument source)
-          # @param url [String, Numeric] (required; the argument url)
+          # @param source [String, Numeric] <org>/<label> (required; the argument source)
+          # @param key [String, Numeric] origin, ref or clone (required; the argument key)
+          # @param value [String, Numeric] (required; the argument value)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
           #   is then {"exit" => 0}
-          def set_url(
+          def set(
             source:,
-            url:,
+            key:,
+            value:,
             yes: nil,
             &
           )
             params = {
               "yes" => yes,
               "source" => source,
-              "url" => url
+              "key" => key,
+              "value" => value
             }
-            call("anfs.src.set-url", params, &)
+            call("anfs.source.set", params, &)
           end
 
-          # Make a source follow a tag or a branch (--unset: its default branch)
+          # Switch the sources' GitHub HTTPS remotes to SSH
           #
-          # The ref a source follows: a tag (src update fetches the tags, pruning
-          # those its remote deleted, and checks it out detached at it) or a branch
-          # (checked out, tracking origin's, and pulled as any branch is). Written
-          # in this machine's list, in one write; checked out by the next src
-          # update. A source of a lower layer (the tool's, an organisation's) gets
-          # a ref-only entry there (<alias>: {ref: REF}), keeping its place.
-          # --unset takes the ref off:
-          # the next src update puts the source back on its default branch.
-          # src list's BRANCH shows the tag a source is at, src show its ref.
-          #
-          # Method anfs.src.set-ref (anfs src set-ref). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param unset [Boolean] Follow no ref: the source's default branch, as before
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param source [String, Numeric] (required; the argument source)
-          # @param ref [String, Numeric] (the argument [ref])
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
-          #   is then {"exit" => 0}
-          def set_ref(
-            source:,
-            unset: nil,
-            yes: nil,
-            ref: nil,
-            &
-          )
-            params = {
-              "unset" => unset,
-              "yes" => yes,
-              "source" => source,
-              "ref" => ref
-            }
-            call("anfs.src.set-ref", params, &)
-          end
-
-          # Give a source a priority (--unset: none)
-          #
-          # A plain number, lower wins (1 over 2): the sources with one come
-          # first, lowest number first; the rest after them, by layer (this
-          # machine's list, the organisations', the tool's) and listed order.
-          # Written in this machine's list only (an override entry for a source of
-          # a lower layer).
-          #
-          # Method anfs.src.set-priority (anfs src set-priority). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param unset [Boolean] No priority: after every numbered source
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param source [String, Numeric] (required; the argument source)
-          # @param n [String, Numeric] (the argument [n])
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
-          #   is then {"exit" => 0}
-          def set_priority(
-            source:,
-            unset: nil,
-            yes: nil,
-            n: nil,
-            &
-          )
-            params = {
-              "unset" => unset,
-              "yes" => yes,
-              "source" => source,
-              "n" => n
-            }
-            call("anfs.src.set-priority", params, &)
-          end
-
-          # Whether a bare name may resolve to a source
-          #
-          # auto (the default): a bare name, and a dependency, may resolve to the
-          # source; explicit: only its full name (<alias>/<name>) reaches what it
-          # defines, and none of its package layers is installed by a bare name.
-          # Written in this machine's list (an override entry for a source of a
-          # lower layer).
-          #
-          # Method anfs.src.set-resolve (anfs src set-resolve). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param source [String, Numeric] (required; the argument source)
-          # @param mode [String, Numeric] auto or explicit (required; the argument mode)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
-          #   is then {"exit" => 0}
-          def set_resolve(
-            source:,
-            mode:,
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "source" => source,
-              "mode" => mode
-            }
-            call("anfs.src.set-resolve", params, &)
-          end
-
-          # Give a source a ui: map (--unset: none)
-          #
-          # The source's ui: map (YAML or JSON), carried as it is: src list
-          # --json's ui, for the ui to read. Written in this machine's list (an
-          # override entry for a source of a lower layer).
-          #
-          # Method anfs.src.set-ui (anfs src set-ui). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param unset [Boolean] Take the ui: map off
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param source [String, Numeric] (required; the argument source)
-          # @param map [String, Numeric] (the argument [map])
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
-          #   is then {"exit" => 0}
-          def set_ui(
-            source:,
-            unset: nil,
-            yes: nil,
-            map: nil,
-            &
-          )
-            params = {
-              "unset" => unset,
-              "yes" => yes,
-              "source" => source,
-              "map" => map
-            }
-            call("anfs.src.set-ui", params, &)
-          end
-
-          # Turn the old user.yml and system.yml into this machine's sources.yml
-          #
-          # Once, on a machine set up before the layered sources.yml: user.yml's
-          # entries become ~/.config/anfs/sources.yml's, in their order as
-          # priorities 1..n, with their aliases, URLs, refs (active: false is
-          # resolve: explicit); system.yml's sources are the tool's own list now.
-          # Both files go (a link is taken away, a plain file kept under
-          # ~/.local/state/anfs/migrated/). Refused when sources.yml lists sources
-          # already; nothing to do without the old files. Neither is read any
-          # more: until this runs, every tool says so.
-          #
-          # Method anfs.src.migrate (anfs src migrate). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
-          #   is then {"exit" => 0}
-          def migrate(
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes
-            }
-            call("anfs.src.migrate", params, &)
-          end
-
-          # Give a source another alias; everything about it follows
-          #
-          # The clone moves (sources/<old> to sources/<new>; one already moved by
-          # hand, with sources/<old> a link to it, is finished), your list's entry
-          # is renamed, every record and claim that names <old>/<name> names
-          # <new>/<name> (ppm's trackers, by: labels and claims.yml, the backup
-          # manifest, callbacks, stack records, psm's skills, pmm's machines) and
-          # every link into the clone is made again into the new one, relative.
-          # The spaces root's <old> directory moves with it. Nothing is installed or
-          # removed and no hook runs. Refused when <new> is another source
-          #
-          # Method anfs.src.rename (anfs src rename). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param dry_run [Boolean] Print the plan; change nothing
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param old [String, Numeric] (required; the argument old)
-          # @param new [String, Numeric] (required; the argument new)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
-          #   is then {"exit" => 0}
-          def rename(
-            old:,
-            new:,
-            dry_run: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "dry_run" => dry_run,
-              "yes" => yes,
-              "old" => old,
-              "new" => new
-            }
-            call("anfs.src.rename", params, &)
-          end
-
-          # Switch GitHub HTTPS sources and their remotes to SSH
-          #
-          # Method anfs.src.ssh (anfs src ssh). Grant: write.
+          # Method anfs.source.ssh (anfs source ssh). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1123,7 +1166,7 @@ module Anfs
               "yes" => yes,
               "source" => source
             }
-            call("anfs.src.ssh", params, &)
+            call("anfs.source.ssh", params, &)
           end
 
           # Clone missing sources and pull the others
@@ -1133,15 +1176,14 @@ module Anfs
           # fast-forwarded; one with commits of its own is rebased onto it only
           # when that applies cleanly, else left as it is, its commits named,
           # with how to keep them (nothing in anfs resets a source). A source
-          # with uncommitted changes is skipped. It ends with a line per source
-          # that has unpushed commits (core: 3 unpushed). Local paths are
-          # linked, never pulled. A source with a ref (src set-ref) is brought to
-          # it: the tags fetched (those its remote deleted pruned), a tag checked
-          # out detached at it, a branch tracking origin's; one with none is on its
-          # default branch when it was left detached. A source aliased user (an old host's: there
-          # is no user alias) is then renamed to its name, as src rename does
+          # with uncommitted changes is skipped, one with clone: false too. It
+          # ends with a line per source that has unpushed commits. Local paths are
+          # linked, never pulled. A source with a ref is brought to it. An
+          # organisation's default source links its organization.yml, and the
+          # sources it declares are cloned in the same run; one whose name: is not
+          # the organisation's label on this machine is refused
           #
-          # Method anfs.src.update (anfs src update). Grant: write.
+          # Method anfs.source.update (anfs source update). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1158,7 +1200,7 @@ module Anfs
               "yes" => yes,
               "source" => source
             }
-            call("anfs.src.update", params, &)
+            call("anfs.source.update", params, &)
           end
 
           # Push the current branch of each source to its upstream
@@ -1169,7 +1211,7 @@ module Anfs
           # pre-push hook refused with "bumped: push again" (it committed the
           # version bumps) is pushed once more, once
           #
-          # Method anfs.src.push (anfs src push). Grant: write.
+          # Method anfs.source.push (anfs source push). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every source ahead of its upstream
@@ -1217,17 +1259,18 @@ module Anfs
               "columns" => columns,
               "source_arg" => source_arg
             }
-            call("anfs.src.push", params, &)
+            call("anfs.source.push", params, &)
           end
 
           # Install everything a source holds
           #
-          # Install everything a source holds: its packages (ppm),
-          # containers (pcm), machines (pmm), skills (psm)
-          # and spaces (wsm), in that order. To pick single resources use the
-          # tool itself.
+          # Install everything a source (<org>/<label>) or a whole organisation
+          # (<org>) holds: its packages (ppm), containers (pcm), machines (pmm),
+          # skills (psm) and spaces (wsm), in that order, each resource by its
+          # address (<org>/<resource>). To pick single resources use the tool
+          # itself.
           #
-          # Method anfs.src.install (anfs src install). Grant: write.
+          # Method anfs.source.install (anfs source install). Grant: write.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before installing whole sources
@@ -1244,7 +1287,7 @@ module Anfs
               "yes" => yes,
               "source" => source
             }
-            call("anfs.src.install", params, &)
+            call("anfs.source.install", params, &)
           end
         end
 
@@ -1295,7 +1338,8 @@ module Anfs
 
           # Write a new tool: a package that installs and passes its tests
           #
-          # Write a new tool into <source>/packages/<name>/: package.yml, the
+          # Write a new tool into a source's packages/<name>/ (the package
+          # <org>/<name>): package.yml, the
           # command on core's libraries (a list, show, the config group; with
           # --records install and remove that record who asked, --by), its
           # <name>.env, completion, tests/<name>.bats and a README. It installs and
@@ -1306,8 +1350,8 @@ module Anfs
           # Method anfs.tool.new (anfs tool new). Grant: write.
           # Experimental: it may change or go in any release.
           #
-          # @param source [String, Numeric] The source to write into: an alias, or a directory (default: your
-          #   own) (SOURCE)
+          # @param source [String, Numeric] The source to write into: its id (rjayroach, anfs/kernel), or a
+          #   directory (default: your own) (SOURCE)
           # @param description [String, Numeric] One line, under 80 characters, for package.yml and the help
           #   (TEXT)
           # @param records [Boolean] With install and remove that record who asked (record.sh, --by)
@@ -1353,7 +1397,7 @@ module Anfs
           # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param package_arg [String, Numeric, Array<String, Numeric>] A package (a name, source/name, or its
+          # @param package_arg [String, Numeric, Array<String, Numeric>] A package (a name, <org>/<name>, or its
           #   directory) (required; the argument package...)
           # @return [Array<CheckResult>] a row each: the fields are CheckResult's
           # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
@@ -1413,8 +1457,9 @@ module Anfs
           # Method anfs.report.new (anfs report new). Grant: write.
           # Experimental: it may change or go in any release.
           #
-          # @param package [String, Numeric] The package it is about (source/name, or an installed name); its
-          #   source owns it (default core) (PACKAGE)
+          # @param package [String, Numeric] The package it is about (<org>/<name>, or an installed name); the
+          #   source holding it owns it (default core). report.filed's data has package and source (anfs/kernel)
+          #   (PACKAGE)
           # @param title [String, Numeric] One line (TEXT)
           # @param expected [String, Numeric] What was expected (TEXT)
           # @param actual [String, Numeric] What happened (TEXT)
@@ -1541,8 +1586,8 @@ module Anfs
           # The reports where ANFS_REPORT_TO files them: BUG STATUS PACKAGE TITLE AGE,
           # STATUS as report status says. A file: its entries in order (AGE in days, from the
           # id). github: the issues of the package's source repo (gh issue list, read-only,
-          # the newest 100), oldest first. --package=PKG: on that package's source's repo
-          # (default core's); --status=open: only the open ones
+          # the newest 100), oldest first. --package=PKG (<org>/<name>, or a name): on the
+          # repo of the source holding it (default core's); --status=open: only the open ones
           #
           # Method anfs.report.list (anfs report list; aliases: ls). Grant: read.
           # Experimental: it may change or go in any release.
@@ -1625,8 +1670,8 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param commit [String, Numeric] The fix (SHA)
-          # @param source [String, Numeric] The source the commit is in (default: the report's repo's, or core)
-          #   (SOURCE)
+          # @param source [String, Numeric] The source the commit is in, its id (default: the report's repo's,
+          #   or anfs/kernel) (SOURCE)
           # @param reason [String, Numeric] Why, one line (required without --commit) (TEXT)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Numeric] (required; the argument id)
@@ -1708,7 +1753,7 @@ module Anfs
           #
           # Wait until the fix is available here (exit 0), or the timeout (1); 2 for
           # an unknown id. Waits on events: the state is read again on the report's
-          # report.closed and on each source.updated (anfs src update), never on a
+          # report.closed and on each source.updated (anfs source update), never on a
           # timer. A GitHub issue closed by hand is seen at the next source.updated.
           # The bare form: wsm events ls -f --once --type report.closed --subject <id>
           #
@@ -1975,7 +2020,7 @@ module Anfs
           # SPEC.md), every month file, the recorder's .bus.jsonl included, or the FILEs
           # given (- is stdin): FILE:LINE RULE message per problem, then a count. Exit 1
           # when a line is invalid (noncanonical only flags one). Runs anfsd validate:
-          # the validator is anfsd's (core/anfsd)
+          # the validator is anfsd's (anfs/anfsd)
           #
           # Method anfs.events.validate (anfs events validate). Grant: read.
           # Experimental: it may change or go in any release.
@@ -2135,7 +2180,7 @@ module Anfs
 
         # the runs anfsd's dispatch started, and the rules that start them
         #
-        # The tool anfs agents (core/anfsd). anfs agents: 11 methods.
+        # The tool anfs agents (anfs/anfsd). anfs agents: 11 methods.
         class Agents < ::Anfs::SDK::Tool
           # The result of anfs.agents.list: a row with the fields age (String, nil), harness (String, nil), id
           # (String, nil), job (String, nil), reason (String, nil), role (String, nil), rule (String, nil), run
@@ -2202,7 +2247,7 @@ module Anfs
           # held:queue (anfs agents unhandled: the events no run took). SPENT is what the
           # run cost in USD (~: estimated, its whole allowance; -: nothing recorded)
           #
-          # Method anfs.agents.list (anfs agents list; aliases: ls). Grant: read. Package: core/anfsd.
+          # Method anfs.agents.list (anfs agents list; aliases: ls). Grant: read. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every run
@@ -2277,7 +2322,7 @@ module Anfs
           # The events a rule rejected for its queue or its rate and never ran: EVENT
           # SUBJECT RULE (space/rule) REASON AGE (anfs agents redispatch takes them)
           #
-          # Method anfs.agents.unhandled (anfs agents unhandled). Grant: write. Package: core/anfsd.
+          # Method anfs.agents.unhandled (anfs agents unhandled). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2324,7 +2369,7 @@ module Anfs
 
           # A run: its record, the event that started it, its command line, its job
           #
-          # Method anfs.agents.show (anfs agents show). Grant: read. Package: core/anfsd.
+          # Method anfs.agents.show (anfs agents show). Grant: read. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2346,7 +2391,7 @@ module Anfs
 
           # A run's output as text (claude's stream rendered; --json: as written)
           #
-          # Method anfs.agents.logs (anfs agents logs). Grant: read, write with follow. Package: core/anfsd.
+          # Method anfs.agents.logs (anfs agents logs). Grant: read, write with follow. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param follow [Boolean] Keep printing
@@ -2375,7 +2420,7 @@ module Anfs
           # systemd unit: to every process of the unit), SIGKILL 30 s later; anfsd says
           # run.canceled. A run that has not started is canceled before it starts
           #
-          # Method anfs.agents.stop (anfs agents stop). Grant: write. Package: core/anfsd.
+          # Method anfs.agents.stop (anfs agents stop). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every run not ended
@@ -2406,7 +2451,7 @@ module Anfs
           # dispatcher is none; the reason, overflow and hold in --json). TOOLS is what a run
           # may use: the rule's or its role's tools:, or the read-only default
           #
-          # Method anfs.agents.rules (anfs agents rules). Grant: read. Package: core/anfsd.
+          # Method anfs.agents.rules (anfs agents rules). Grant: read. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2477,7 +2522,7 @@ module Anfs
           # (unless --again) or has a run of not ended. With anfsd down the request waits for
           # its start
           #
-          # Method anfs.agents.redispatch (anfs agents redispatch). Grant: write. Package: core/anfsd.
+          # Method anfs.agents.redispatch (anfs agents redispatch). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param again [Boolean] Also when the rule already handled the event (a failed run's second try)
@@ -2513,7 +2558,7 @@ module Anfs
           # flag is ~/.local/state/anfsd/paused; anfsd's breaker writes it too, after
           # ANFSD_BREAKER runs failing in a row
           #
-          # Method anfs.agents.pause (anfs agents pause). Grant: write. Package: core/anfsd.
+          # Method anfs.agents.pause (anfs agents pause). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param reason [String, Numeric] Why (said by anfs bus status and anfsd's log) (TEXT)
@@ -2535,7 +2580,7 @@ module Anfs
 
           # Start runs again after a pause (or the breaker)
           #
-          # Method anfs.agents.resume (anfs agents resume). Grant: write. Package: core/anfsd.
+          # Method anfs.agents.resume (anfs agents resume). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2554,7 +2599,7 @@ module Anfs
 
           # Whether dispatch is paused, and why
           #
-          # Method anfs.agents.status (anfs agents status). Grant: read. Package: core/anfsd.
+          # Method anfs.agents.status (anfs agents status). Grant: read. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2578,7 +2623,7 @@ module Anfs
           # (again for more) and --space; the space.yml files to read instead of the installed
           # spaces' may follow
           #
-          # Method anfs.agents.match (anfs agents match). Grant: read. Package: core/anfsd.
+          # Method anfs.agents.match (anfs agents match). Grant: read. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2604,7 +2649,7 @@ module Anfs
 
         # the bus: NATS with JetStream and anfsd, as services of yours
         #
-        # The tool anfs bus (core/anfsd). anfs bus: 8 methods.
+        # The tool anfs bus (anfs/anfsd). anfs bus: 8 methods.
         class Bus < ::Anfs::SDK::Tool
           # The result of anfs.bus.status: a row with the fields detail (String, nil), service (String, nil),
           # status (String, nil).
@@ -2627,7 +2672,7 @@ module Anfs
           # items
           # waiting, are not failures; only the rows shown count: anfs bus status nats)
           #
-          # Method anfs.bus.status (anfs bus status). Grant: read. Package: core/anfsd.
+          # Method anfs.bus.status (anfs bus status). Grant: read. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2665,7 +2710,7 @@ module Anfs
 
           # Start NATS and anfsd, or the one named
           #
-          # Method anfs.bus.start (anfs bus start). Grant: write. Package: core/anfsd.
+          # Method anfs.bus.start (anfs bus start). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2689,7 +2734,7 @@ module Anfs
           #
           # Stop anfsd and NATS, or the one named (they start again at the next login)
           #
-          # Method anfs.bus.stop (anfs bus stop). Grant: write. Package: core/anfsd.
+          # Method anfs.bus.stop (anfs bus stop). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2714,7 +2759,7 @@ module Anfs
           # Write the service again and restart it (nats: server.conf from nats.env
           # first; anfsd: ANFSD_BIN or the release), both when none is named
           #
-          # Method anfs.bus.restart (anfs bus restart). Grant: write. Package: core/anfsd.
+          # Method anfs.bus.restart (anfs bus restart). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2737,12 +2782,12 @@ module Anfs
           # Ask anfsd to read the dispatch rules again; nats: settings and joins
           #
           # anfsd (the default): SIGHUP, it reads the dispatch rules again. nats:
-          # server.conf rendered from nats.env and the device joins (core/dvm: dvm
+          # server.conf rendered from nats.env and the device joins (anfs/dvm: dvm
           # approve and revoke run it), then SIGHUP to NATS, which takes it without
           # dropping a connection; anfsd is restarted when link.env changed (the
           # sources and hubs it reads at its start)
           #
-          # Method anfs.bus.reload (anfs bus reload). Grant: write. Package: core/anfsd.
+          # Method anfs.bus.reload (anfs bus reload). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2764,7 +2809,7 @@ module Anfs
 
           # The services' log: the files (macOS) or the journal (Linux)
           #
-          # Method anfs.bus.logs (anfs bus logs). Grant: read, write with follow. Package: core/anfsd.
+          # Method anfs.bus.logs (anfs bus logs). Grant: read, write with follow. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param follow [Boolean] Keep printing
@@ -2795,7 +2840,7 @@ module Anfs
           # what came of it: sent (exit 0), or dropped or failed and why (exit 1).
           # On a leaf the hub tells you: it is published, not waited for
           #
-          # Method anfs.bus.notify-test (anfs bus notify-test). Grant: write. Package: core/anfsd.
+          # Method anfs.bus.notify-test (anfs bus notify-test). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param wait [String, Numeric] How long to wait for anfsd (default 30) (SECONDS)
@@ -2817,7 +2862,7 @@ module Anfs
 
           # The nats CLI as the admin user: anfs bus nats -- stream info ANFS
           #
-          # Method anfs.bus.nats (anfs bus nats). Grant: write. Package: core/anfsd.
+          # Method anfs.bus.nats (anfs bus nats). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2843,7 +2888,7 @@ module Anfs
 
         # git hooks: core's hook runner wired into repos, one repo at a time
         #
-        # The tool anfs hooks (core/anfs). anfs hooks: 3 methods.
+        # The tool anfs hooks (anfs/anfs). anfs hooks: 3 methods.
         class Hooks < ::Anfs::SDK::Tool
           # The result of anfs.hooks.status: a row with the fields hooks (String, nil), path (String, nil), repo
           # (String, nil).
@@ -2858,7 +2903,7 @@ module Anfs
           # Without names: ANFS_HOOKS_REPOS's. HOOKS is wired, not wired, the old
           # hooks (anfs-dev/dev's: install moves it) or the repo's own core.hooksPath.
           #
-          # Method anfs.hooks.status (anfs hooks status). Grant: read. Package: core/anfs.
+          # Method anfs.hooks.status (anfs hooks status). Grant: read. Package: anfs/anfs.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2898,7 +2943,7 @@ module Anfs
           # A repo is a source's alias or a path; without names, ANFS_HOOKS_REPOS's.
           # A repo with a core.hooksPath of its own is left alone. Never global.
           #
-          # Method anfs.hooks.install (anfs hooks install). Grant: write. Package: core/anfs.
+          # Method anfs.hooks.install (anfs hooks install). Grant: write. Package: anfs/anfs.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2920,7 +2965,7 @@ module Anfs
 
           # Unset it again, only where it is the runner's (or the old hooks')
           #
-          # Method anfs.hooks.uninstall (anfs hooks uninstall). Grant: write. Package: core/anfs.
+          # Method anfs.hooks.uninstall (anfs hooks uninstall). Grant: write. Package: anfs/anfs.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2943,7 +2988,7 @@ module Anfs
 
         # what waits on the person: approvals and unhandled dispatch work
         #
-        # The tool anfs inbox (core/anfsd). anfs inbox: 7 methods.
+        # The tool anfs inbox (anfs/anfsd). anfs inbox: 7 methods.
         class Inbox < ::Anfs::SDK::Tool
           # The result of anfs.inbox.list: a row with the fields age (String, nil), full_id (String, nil), id
           # (String, nil), kind (String, nil), run (String, nil), space (String, nil), state (String, nil),
@@ -2969,7 +3014,7 @@ module Anfs
           # failed again, or that needs your decision). --all: the last 30 days, answered and
           # dismissed too. On a terminal a count follows (3 waiting)
           #
-          # Method anfs.inbox.list (anfs inbox list; aliases: ls). Grant: read. Package: core/anfsd.
+          # Method anfs.inbox.list (anfs inbox list; aliases: ls). Grant: read. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] The last 30 days
@@ -3035,7 +3080,7 @@ module Anfs
           # per repo the commits and the diffstat, verify:'s result, the exact commands approve
           # runs, then what follows
           #
-          # Method anfs.inbox.show (anfs inbox show). Grant: read. Package: core/anfsd.
+          # Method anfs.inbox.show (anfs inbox show). Grant: read. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param diff [Boolean] The full diff
@@ -3069,7 +3114,7 @@ module Anfs
           # change, a push under push: person and --through push are typed back at the terminal
           # (never with -y)
           #
-          # Method anfs.inbox.approve (anfs inbox approve). Grant: write. Package: core/anfsd.
+          # Method anfs.inbox.approve (anfs inbox approve). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param through [String, Numeric] Also give the run's later steps now (install, push) (STEP)
@@ -3101,7 +3146,7 @@ module Anfs
 
           # Refuse an approval: the run ends canceled, its job stays
           #
-          # Method anfs.inbox.refuse (anfs inbox refuse). Grant: write. Package: core/anfsd.
+          # Method anfs.inbox.refuse (anfs inbox refuse). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param reason [String, Numeric] Why (TEXT)
@@ -3137,7 +3182,7 @@ module Anfs
           # or push, the person's to answer. Asked in a space (at or below its directory), it is
           # that space's: its events are in the space's log, where its coordinator listens
           #
-          # Method anfs.inbox.request (anfs inbox request). Grant: write. Package: core/anfsd.
+          # Method anfs.inbox.request (anfs inbox request). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param job [String, Numeric] The job (anfs work list) (JOB)
@@ -3170,7 +3215,7 @@ module Anfs
           # rate and loop skipped; a run held for the rate leaves that hold; after a failed
           # verify: or a decision, it continues in the job)
           #
-          # Method anfs.inbox.redispatch (anfs inbox redispatch). Grant: write. Package: core/anfsd.
+          # Method anfs.inbox.redispatch (anfs inbox redispatch). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param note [String, Numeric] Appended to the run's prompt (what you decided) (TEXT)
@@ -3198,7 +3243,7 @@ module Anfs
           # Unhandled work: nobody will handle it (recorded with you; a held run is
           # canceled)
           #
-          # Method anfs.inbox.dismiss (anfs inbox dismiss). Grant: write. Package: core/anfsd.
+          # Method anfs.inbox.dismiss (anfs inbox dismiss). Grant: write. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
           #
           # @param reason [String, Numeric] Why (TEXT)
@@ -3227,7 +3272,7 @@ module Anfs
 
         # jobs: one piece of work on the toolkit, in its own git worktrees
         #
-        # The tool anfs work (core/anfs). anfs work: 9 methods.
+        # The tool anfs work (anfs/anfs). anfs work: 9 methods.
         class Work < ::Anfs::SDK::Tool
           # The result of anfs.work.list: a row with the fields branch (String, nil), job (String, nil), number
           # (String, nil), repos (Array<String>), status (String, nil).
@@ -3265,10 +3310,13 @@ module Anfs
 
           # Make a job: a worktree of each repo on a new branch <job>
           #
-          # The branches are cut from REF (default: each repo's main). A repo is a source's
-          # alias, or a repository an installed space clones (docs). With no repo: core
+          # The branches are cut from REF (default: each repo's main). A repo is a source,
+          # by its id (anfs/kernel, rjayroach/anfs) or by its label alone when one source
+          # has it (kernel), or a repository an installed space clones (docs). A source's
+          # worktree is named for it: its label (kernel), its organisation's name for an
+          # organisation's default source (rjayroach). With no repo: anfs/kernel
           #
-          # Method anfs.work.new (anfs work new). Grant: write. Package: core/anfs.
+          # Method anfs.work.new (anfs work new). Grant: write. Package: anfs/anfs.
           # Experimental: it may change or go in any release.
           #
           # @param from [String, Numeric] Cut the branches from REF (REF)
@@ -3296,7 +3344,7 @@ module Anfs
 
           # Another repo joins a job: a worktree on the job's branch
           #
-          # Method anfs.work.add (anfs work add). Grant: write. Package: core/anfs.
+          # Method anfs.work.add (anfs work add). Grant: write. Package: anfs/anfs.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -3323,7 +3371,7 @@ module Anfs
           #
           # A job's status is the worst of its repos': missing, dirty, ahead N, clean, merged
           #
-          # Method anfs.work.list (anfs work list; aliases: ls). Grant: read. Package: core/anfs.
+          # Method anfs.work.list (anfs work list; aliases: ls). Grant: read. Package: anfs/anfs.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -3369,7 +3417,7 @@ module Anfs
           #
           # Each repo: its worktree, branch, commits ahead of main and whether it is dirty.
           #
-          # Method anfs.work.show (anfs work show). Grant: read. Package: core/anfs.
+          # Method anfs.work.show (anfs work show). Grant: read. Package: anfs/anfs.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -3391,7 +3439,7 @@ module Anfs
 
           # The job's directory, or one repo's worktree in it
           #
-          # Method anfs.work.path (anfs work path). Grant: read. Package: core/anfs.
+          # Method anfs.work.path (anfs work path). Grant: read. Package: anfs/anfs.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -3418,7 +3466,7 @@ module Anfs
           #
           # It needs the anfs shell function (~/.config/sh/10-lib/anfs.sh).
           #
-          # Method anfs.work.cd (anfs work cd). Grant: write. Package: core/anfs.
+          # Method anfs.work.cd (anfs work cd). Grant: write. Package: anfs/anfs.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -3446,7 +3494,7 @@ module Anfs
           # After unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENTS_SPOOL:
           # eval "$(anfs work env <job>)"
           #
-          # Method anfs.work.env (anfs work env). Grant: write. Package: core/anfs.
+          # Method anfs.work.env (anfs work env). Grant: write. Package: anfs/anfs.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -3471,7 +3519,7 @@ module Anfs
           # In the job's directory, or in one repo's worktree; the command's exit status is
           # run's: anfs work run <job> [repo] -- <cmd...>
           #
-          # Method anfs.work.run (anfs work run). Grant: write. Package: core/anfs.
+          # Method anfs.work.run (anfs work run). Grant: write. Package: anfs/anfs.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -3503,7 +3551,7 @@ module Anfs
           # directory that are in no worktree (empty directories and Claude Code's .claude/.cc-writes
           # are none)
           #
-          # Method anfs.work.remove (anfs work remove; aliases: rm). Grant: write. Package: core/anfs.
+          # Method anfs.work.remove (anfs work remove; aliases: rm). Grant: write. Package: anfs/anfs.
           # Experimental: it may change or go in any release.
           #
           # @param force [Boolean] Remove anyway, after saying what would be lost

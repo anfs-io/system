@@ -7,10 +7,10 @@ class SkillsTest < AppTest
   # `psm list --json` and `psm show --json`'s shapes (core AGENTS.md's keys table)
   ROWS_LISTED = [
     { "skill" => "anfs/pmm-images", "status" => "ok", "how" => "link", "by" => "stack:anfs/system,manual",
-      "name" => "pmm-images", "path" => "/src/anfs/core/skills/pmm-images", "asked" => ["anfs/pmm-images"],
+      "name" => "pmm-images", "path" => "/src/anfs/kernel/skills/pmm-images", "asked" => ["anfs/pmm-images"],
       "ref" => "4db0536" },
     { "skill" => "anfs/anfs-ui-page", "status" => "partial", "how" => "link", "by" => "stack:anfs/chorus",
-      "name" => "anfs-ui-page", "path" => "/src/anfs/core/skills/anfs-ui-page", "asked" => [], "ref" => nil },
+      "name" => "anfs-ui-page", "path" => "/src/anfs/kernel/skills/anfs-ui-page", "asked" => [], "ref" => nil },
     { "skill" => "acme/chorus", "status" => "missing src", "how" => "link", "by" => "manual", "name" => "chorus",
       "path" => "/src/acme/chorus/skills/chorus", "asked" => [], "ref" => nil },
     { "skill" => "owner/repo:find", "status" => "ok", "how" => "npx", "by" => "manual", "name" => "find",
@@ -18,8 +18,8 @@ class SkillsTest < AppTest
   ].freeze
   SHOWN = {
     "skill" => "anfs/pmm-images", "status" => "ok", "how" => "link", "by" => %w[stack:anfs/system manual],
-    "name" => "pmm-images", "path" => "/src/anfs/core/skills/pmm-images", "asked" => %w[anfs/pmm-images anfs/old-name],
-    "ref" => "4db0536",
+    "name" => "pmm-images", "path" => "/src/anfs/kernel/skills/pmm-images",
+    "asked" => %w[anfs/pmm-images anfs/old-name], "ref" => "4db0536",
     "links" => [{ "path" => "/home/u/.agents/skills/pmm-images", "state" => "ok" },
                 { "path" => "/home/u/.claude/skills/pmm-images", "state" => "missing" }],
     "skill_md" => "---\nname: pmm-images\ndescription: Create pmm VM images.\nlicense: MIT\n---\n\n" \
@@ -142,7 +142,7 @@ class SkillPageTest < SkillsTest
     refute_has body, "<script>x", "name: pmm-images"
     facts = body[%r{<dl class="skill-facts.*?</dl>}m]
     assert_has facts, "Source", "anfs", "Installed by", "link", "stack:anfs/system, manual",
-               "Asked as", "anfs/old-name", "4db0536", "/src/anfs/core/skills/pmm-images",
+               "Asked as", "anfs/old-name", "4db0536", "/src/anfs/kernel/skills/pmm-images",
                "/home/u/.claude/skills/pmm-images", ">missing<", "license", "MIT"
     assert_has body, 'aria-label="breadcrumb"'
     assert_match %r{<a [^>]*href="/skills"[^>]*>Skills</a>}, body

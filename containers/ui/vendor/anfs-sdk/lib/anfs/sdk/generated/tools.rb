@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.5) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.6) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 require_relative "tools/rpc"
@@ -11,11 +11,12 @@ require_relative "tools/pmm"
 require_relative "tools/psm"
 require_relative "tools/wsm"
 require_relative "tools/dsm"
+require_relative "tools/tsm"
 
 module Anfs
   module SDK
     # The anfs release the schema was exported from
-    SCHEMA_VERSION = "0.51.0-dev.5"
+    SCHEMA_VERSION = "0.51.0-dev.6"
 
     # Each method's grant (read, write or terminal), as rpc.discover says
     GRANTS = {
@@ -23,21 +24,21 @@ module Anfs
       "anfs.version" => "read",
       "anfs.detach" => "write",
       "anfs.detached" => "read",
-      "anfs.src.list" => "read",
-      "anfs.src.show" => "read",
-      "anfs.src.add" => "write",
-      "anfs.src.remove" => "write",
-      "anfs.src.set-url" => "write",
-      "anfs.src.set-ref" => "write",
-      "anfs.src.set-priority" => "write",
-      "anfs.src.set-resolve" => "write",
-      "anfs.src.set-ui" => "write",
-      "anfs.src.migrate" => "write",
-      "anfs.src.rename" => "write",
-      "anfs.src.ssh" => "write",
-      "anfs.src.update" => "write",
-      "anfs.src.push" => "write",
-      "anfs.src.install" => "write",
+      "anfs.organization.list" => "read",
+      "anfs.organization.show" => "read",
+      "anfs.organization.add" => "write",
+      "anfs.organization.remove" => "write",
+      "anfs.organization.set" => "write",
+      "anfs.organization.migrate" => "write",
+      "anfs.source.list" => "read",
+      "anfs.source.show" => "read",
+      "anfs.source.add" => "write",
+      "anfs.source.remove" => "write",
+      "anfs.source.set" => "write",
+      "anfs.source.ssh" => "write",
+      "anfs.source.update" => "write",
+      "anfs.source.push" => "write",
+      "anfs.source.install" => "write",
       "anfs.list" => "read",
       "anfs.show" => "read",
       "anfs.install" => "write",
@@ -283,7 +284,19 @@ module Anfs
       "dsm.config.list" => "read",
       "dsm.config.get" => "write",
       "dsm.config.set" => "write",
-      "dsm.config.unset" => "write"
+      "dsm.config.unset" => "write",
+      "tsm.join" => "terminal",
+      "tsm.set" => "terminal",
+      "tsm.status" => "read",
+      "tsm.show" => "read",
+      "tsm.serve.list" => "read",
+      "tsm.serve.apply" => "terminal",
+      "tsm.prereqs" => "write",
+      "tsm.info" => "write",
+      "tsm.config.list" => "read",
+      "tsm.config.get" => "write",
+      "tsm.config.set" => "write",
+      "tsm.config.unset" => "write"
     }.freeze
 
     # Each method whose result the schema declares, by name: the result class its answer is made
@@ -292,9 +305,10 @@ module Anfs
       "anfs.version" => Tools::Anfs::VersionResult,
       "anfs.detach" => Tools::Anfs::DetachResult,
       "anfs.detached" => Tools::Anfs::DetachedResult,
-      "anfs.src.list" => [Tools::Anfs::Src::ListResult],
-      "anfs.src.show" => Tools::Anfs::Src::ShowResult,
-      "anfs.src.push" => [Tools::Anfs::Src::PushResult],
+      "anfs.organization.list" => [Tools::Anfs::Organization::ListResult],
+      "anfs.source.list" => [Tools::Anfs::Source::ListResult],
+      "anfs.source.show" => Tools::Anfs::Source::ShowResult,
+      "anfs.source.push" => [Tools::Anfs::Source::PushResult],
       "anfs.list" => [Tools::Anfs::ListResult],
       "anfs.show" => [Tools::Anfs::ShowResult],
       "anfs.onboard" => [Tools::Anfs::OnboardResult],
@@ -365,7 +379,11 @@ module Anfs
       "dsm.store.list" => [Tools::Dsm::Store::ListResult],
       "dsm.store.show" => Tools::Dsm::Store::ShowResult,
       "dsm.store.spaces" => [Tools::Dsm::Store::SpacesResult],
-      "dsm.config.list" => [Tools::Dsm::Config::ListResult]
+      "dsm.config.list" => [Tools::Dsm::Config::ListResult],
+      "tsm.show" => Tools::Tsm::ShowResult,
+      "tsm.serve.list" => [Tools::Tsm::Serve::ListResult],
+      "tsm.info" => Tools::Tsm::InfoResult,
+      "tsm.config.list" => [Tools::Tsm::Config::ListResult]
     }.freeze
 
     module Tools
@@ -394,6 +412,9 @@ module Anfs
 
         # The dsm tool's methods
         def dsm = tool(:dsm, Tools::Dsm)
+
+        # The tsm tool's methods
+        def tsm = tool(:tsm, Tools::Tsm)
       end
     end
   end

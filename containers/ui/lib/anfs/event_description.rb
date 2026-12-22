@@ -22,6 +22,16 @@ module Anfs
       "container.died" => ->(s, d) { "container #{s} died#{" (exit #{d["exit"]})" if d["exit"]}" },
       "container.health" => ->(s, d) { "container #{s} #{d["health"] || "health checked"}" },
       "source.updated" => ->(s, d) { "source #{s} updated #{short_sha(d["from"])} → #{short_sha(d["to"])}".strip },
+      # anfs organization and anfs source: the merged view's changes (changed: the keys, each
+      # with its new value and <key>_was)
+      "organization.added" => lambda { |s, d|
+        "organisation #{s} added#{" (origin #{d["origin"]})" if present?(d["origin"]) && d["origin"] != s}"
+      },
+      "organization.removed" => ->(s, _) { "organisation #{s} removed" },
+      "organization.changed" => ->(s, d) { "organisation #{s} changed#{changes(d)}" },
+      "source.added" => ->(s, d) { "source #{s} added#{" (#{d["url"]})" if present?(d["url"])}" },
+      "source.removed" => ->(s, _) { "source #{s} removed" },
+      "source.changed" => ->(s, d) { "source #{s} changed#{changes(d)}" },
       "tests.failed" => lambda { |s, d|
         "#{s}: #{d["tests"] || "some"} tests failed#{" in #{d["files"]} files" if d["files"]}" \
           "#{" at #{short_sha(d["commit"])}" if d["commit"]}"
@@ -82,6 +92,18 @@ module Anfs
       field = TELLING.find { data[it].is_a?(String) || data[it].is_a?(Numeric) }
       field ? ": #{data[field]}" : ""
     end
+
+    # A .changed event's keys as ": priority 1 → 2, ref none → v0.51.0"
+    def changes(data)
+      keys = data["changed"].to_s.split(",").reject(&:empty?)
+      return "" if keys.empty?
+
+      ": #{keys.map { "#{it} #{value_or_none(data["#{it}_was"])} → #{value_or_none(data[it])}" }.join(", ")}"
+    end
+
+    def value_or_none(value) = present?(value) ? value.to_s : "none"
+
+    def present?(value) = !value.nil? && value.to_s != ""
 
     def short_sha(value) = value.to_s.match?(/\A\h{12,}\z/) ? value.to_s[0, 7] : value.to_s
 

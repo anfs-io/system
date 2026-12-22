@@ -37,15 +37,16 @@ class JobsTest < UiTest
     assert_attributes run_job(Anfs::KINDS.fetch("machines"), "up", "alpha"), status: "failed", exit_code: nil
   end
 
-  test "runs a source's push as anfs src push, its failure and stderr kept for Activity" do
-    @answers[["anfs.src.push", { "source_arg" => "anfs/stack", "yes" => true }]] =
-      FakeTools.ran(["ran: src push stack", "git@github.com: Permission denied (publickey)."],
+  test "runs a source's push as anfs source push, its failure and stderr kept for Activity" do
+    @answers[["anfs.source.push", { "source_arg" => "anfs/extensions", "yes" => true }]] =
+      FakeTools.ran(["ran: source push anfs/extensions", "git@github.com: Permission denied (publickey)."],
                     exit: 1, error: "exit 1")
 
-    job = run_job(Anfs::KINDS.fetch("sources"), "push", "anfs/stack")
+    job = run_job(Anfs::KINDS.fetch("sources"), "push", "anfs/extensions")
 
-    assert_attributes job, status: "failed", exit_code: 1, title: "anfs.src.push source_arg=anfs/stack"
-    assert_equal ["ran: src push stack", "git@github.com: Permission denied (publickey).", "exit 1"], job.output
+    assert_attributes job, status: "failed", exit_code: 1, title: "anfs.source.push source_arg=anfs/extensions"
+    assert_equal ["ran: source push anfs/extensions", "git@github.com: Permission denied (publickey).", "exit 1"],
+                 job.output
   end
 
   test "says what to run in a terminal for a command that needs one, and why a write is refused" do

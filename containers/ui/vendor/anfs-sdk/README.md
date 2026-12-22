@@ -76,7 +76,7 @@ Each generated method's docs say whether it is `stable` or `experimental` (the p
 
 ## Versions
 
-The SDK is released with anfs, at anfs's version (0.51.0-dev.5 is gem version 0.51.0.dev.5).
+The SDK is released with anfs, at anfs's version (0.51.0-dev.6 is gem version 0.51.0.dev.6).
 
 Before its first call a client checks the anfs it reached (once per client): `anfs.version`'s
 `version`, which is `rpc.discover`'s `info.version`, must have the MAJOR.MINOR of the schema the

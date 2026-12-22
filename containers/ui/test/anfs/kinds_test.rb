@@ -11,7 +11,7 @@ class KindTest < UiTest
     assert_equal "lgat", kind("spaces").source[row_of("spaces", "space" => "lgat/tech/web")]
     assert_equal "lgat", kind("repos").source[row_of("repos", "repository" => "lgat/main/app")]
     assert_nil kind("machines").source[row_of("machines", "machine" => "web1")]
-    assert_equal "anfs/core", kind("sources").source[row_of("sources", "source" => "anfs/core")]
+    assert_equal "anfs/kernel", kind("sources").source[row_of("sources", "source" => "anfs/kernel")]
   end
 
   test "reads status, and names a null one" do
@@ -45,7 +45,8 @@ class KindTest < UiTest
                  kind("containers").action[row_of("containers", "container" => "anfs/ui", "status" => "stopped")]
     assert_nil kind("containers").action[row_of("containers", "container" => "x/ui", "status" => "running, shadowed")]
     assert_nil kind("stacks").action
-    assert_equal call("anfs.src.push", source_arg: "anfs/stack"), kind("sources").action_call("push", "anfs/stack")
+    assert_equal call("anfs.source.push", source_arg: "anfs/extensions"),
+                 kind("sources").action_call("push", "anfs/extensions")
     repo = ->(status) { row_of("repos", "repository" => "lgat/next/docs", "status" => status) }
     assert_equal %w[install lgat/next/docs], kind("repos").action[repo["missing"]]
     assert_equal call("wsm.repo.install", spec_or_repository: "lgat/next/docs"),

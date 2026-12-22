@@ -57,13 +57,14 @@ class AppHomeAndPlacesTest < AppPagesTest
   end
 
   test "has a row per organisation on System, a badge per source of it, titled with its id" do
-    store.put("sources", rows_result("sources", [{ "source" => "anfs", "org" => "anfs", "status" => "clean" },
-                                                 { "source" => "anfs/core", "org" => "anfs", "status" => "dirty" }]))
+    rows = [{ "source" => "anfs/anfs", "organization" => "anfs", "status" => "clean" },
+            { "source" => "anfs/kernel", "organization" => "anfs", "status" => "dirty" }]
+    store.put("sources", rows_result("sources", rows))
     get "/system"
 
     row = last_response.body[%r{<th scope="row" data-sort-value="anfs">.*?</th>}m]
-    assert_has row, 'title="anfs">clean<', 'title="anfs/core">dirty<'
-    refute_has last_response.body, 'data-sort-value="anfs/core"'
+    assert_has row, 'title="anfs/anfs">clean<', 'title="anfs/kernel">dirty<'
+    refute_has last_response.body, 'data-sort-value="anfs/kernel"'
   end
 
   test "has five places: a top bar on a desktop, a tab bar on a phone, System a menu of every kind" do
@@ -273,7 +274,7 @@ class AppResourceHubTest < AppPagesTest
     super
     store.put("sources",
               rows_result("sources",
-                          [{ "source" => "anfs/core", "url" => "git@github.com:acme/system", "branch" => "main" }]))
+                          [{ "source" => "anfs/kernel", "url" => "git@github.com:acme/system", "branch" => "main" }]))
   end
 
   test "is the index: the table of contents, its links the hub's pages, every document by section, no stream" do
@@ -602,10 +603,10 @@ class AppActionsTest < AppPagesTest
     refute_has last_response.body, '<form method="post"', '<form method="delete"'
   end
 
-  test "lists the sources with their organisation, layer, priority and resolve (anfs src list's)" do
+  test "lists the sources with their organisation, layer, priority and resolve (anfs source list's)" do
     get "/sources"
-    assert_has last_response.body, ">Org<", ">Layer<", ">Priority<", ">Resolve<", ">default<", ">machine<",
-               "<td>anfs</td>", "<td>user</td>"
+    assert_has last_response.body, ">Organization<", ">Layer<", ">Priority<", ">Resolve<", ">default<", ">machine<",
+               "<td>anfs</td>", "<td>rjayroach</td>"
   end
 end
 
@@ -613,19 +614,21 @@ end
 class AppActionsStartTest < AppPagesTest
   include AppActing
 
-  test "offers push on a source with unpushed commits, dirty or not, and starts anfs src push" do
-    rows = [{ "source" => "anfs/stack", "status" => "unpushed" }, { "source" => "user", "status" => "dirty, unpushed" },
-            { "source" => "anfs/core", "status" => "dirty" }, { "source" => "lab", "status" => "no upstream" }]
+  test "offers push on a source with unpushed commits, dirty or not, and starts anfs source push" do
+    rows = [{ "source" => "anfs/extensions", "status" => "unpushed" },
+            { "source" => "rjayroach/anfs", "status" => "dirty, unpushed" },
+            { "source" => "anfs/kernel", "status" => "dirty" }, { "source" => "lab/anfs", "status" => "no upstream" }]
     store.put("sources", rows_result("sources", rows))
 
     get "/sources"
-    assert_equal [["anfs/stack"], ["user"]], last_response.body.scan(%r{action="/sources/([^"]+)/push"})
-    assert_has last_response.body, 'data-turbo-confirm="Push anfs/stack?"', 'data-turbo-confirm="Push user?"'
+    assert_equal [["anfs/extensions"], ["rjayroach/anfs"]], last_response.body.scan(%r{action="/sources/([^"]+)/push"})
+    assert_has last_response.body, 'data-turbo-confirm="Push anfs/extensions?"',
+               'data-turbo-confirm="Push rjayroach/anfs?"'
 
-    act "sources", "push", "anfs/stack"
-    assert_equal [[Anfs::KINDS.fetch("sources"), "push", "anfs/stack"]], jobs.started
+    act "sources", "push", "anfs/extensions"
+    assert_equal [[Anfs::KINDS.fetch("sources"), "push", "anfs/extensions"]], jobs.started
 
-    act "sources", "push", "anfs/core"
+    act "sources", "push", "anfs/kernel"
     assert_equal 422, last_response.status
   end
 

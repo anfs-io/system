@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.5) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.6) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # spaces: directories of your sources, linked into place with their repositories
       #
-      # The tool wsm (core/wsm). wsm: 13 methods, the groups repo, role, skill, events, lease, config.
+      # The tool wsm (anfs/wsm). wsm: 13 methods, the groups repo, role, skill, events, lease, config.
       class Wsm < ::Anfs::SDK::Tool
         # The wsm repo commands
         def repo
@@ -135,7 +135,7 @@ module Anfs
 
         # The spaces the sources define, and the state of each installed one
         #
-        # Method wsm.list (wsm list; aliases: ls). Grant: read. Package: core/wsm.
+        # Method wsm.list (wsm list; aliases: ls). Grant: read. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -205,7 +205,7 @@ module Anfs
         # install recorded beside what space.yml asks now, and its space.yml as
         # written. Its stores and its guard are not wsm's (stores:, guard:)
         #
-        # Method wsm.show (wsm show). Grant: read. Package: core/wsm.
+        # Method wsm.show (wsm show). Grant: read. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -228,10 +228,10 @@ module Anfs
         # Link spaces and clone their repositories
         #
         # Link spaces into $WSM_SPACES_HOME/<id> and clone their repositories,
-        # dependencies first. SPEC is an id (source, source/path, or a path) or a
-        # prefix ending in / (source/, source/path/); none is the space at .
+        # dependencies first. SPEC is an id (org, org/path, or a path) or a
+        # prefix ending in / (org/, org/path/); none is the space at .
         #
-        # Method wsm.install (wsm install). Grant: write. Package: core/wsm.
+        # Method wsm.install (wsm install). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param dry_run [Boolean] Say what would be done
@@ -259,7 +259,7 @@ module Anfs
 
         # Unlink installed spaces; clones and your files stay
         #
-        # Method wsm.remove (wsm remove; aliases: rm). Grant: write. Package: core/wsm.
+        # Method wsm.remove (wsm remove; aliases: rm). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask before unlinking
@@ -284,7 +284,7 @@ module Anfs
         # Create a space in a source: SOURCE/PATH anywhere, or a PATH below
         # where you are. Installed too when the space around it is
         #
-        # Method wsm.new (wsm new). Grant: write. Package: core/wsm.
+        # Method wsm.new (wsm new). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -306,7 +306,7 @@ module Anfs
 
         # Move files from the spaces tree into the source and link them back
         #
-        # Method wsm.add (wsm add). Grant: write. Package: core/wsm.
+        # Method wsm.add (wsm add). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -328,7 +328,7 @@ module Anfs
 
         # Change to an installed space (requires the wsm shell function)
         #
-        # Method wsm.cd (wsm cd). Grant: write. Package: core/wsm.
+        # Method wsm.cd (wsm cd). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param source [Boolean] Its directory in the source
@@ -353,7 +353,7 @@ module Anfs
 
         # Print that path; no QUERY means the installed space containing .
         #
-        # Method wsm.path (wsm path). Grant: read. Package: core/wsm.
+        # Method wsm.path (wsm path). Grant: read. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param source [Boolean] Its directory in the source
@@ -382,7 +382,7 @@ module Anfs
         # filed by it). No SPEC: the space around .; a prefix: SPACE STATUS ID rows
         # (STATUS ok, no id, invalid id, duplicate id; with --new kept, new, not written)
         #
-        # Method wsm.id (wsm id). Grant: write. Package: core/wsm.
+        # Method wsm.id (wsm id). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param new [Boolean] Write an id into each space SPEC names that has none (never changes one); an
@@ -436,7 +436,7 @@ module Anfs
         # above a ---) one. Comments are kept where yq keeps them; nothing is
         # committed. A space already in the new shape is left as it is
         #
-        # Method wsm.migrate (wsm migrate). Grant: write. Package: core/wsm.
+        # Method wsm.migrate (wsm migrate). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param dry_run [Boolean] Print each file's diff, write nothing
@@ -468,7 +468,7 @@ module Anfs
         # or not read at all. anfsd's keys are anfsd's (anfs agents rules). Exit 1 on
         # an error
         #
-        # Method wsm.validate (wsm validate). Grant: read. Package: core/wsm.
+        # Method wsm.validate (wsm validate). Grant: read. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -524,7 +524,7 @@ module Anfs
         # listener took over, or the holder process ended (nothing printed); 2 the
         # --hook form's events; 3 --max passed
         #
-        # Method wsm.listen (wsm listen). Grant: write. Package: core/wsm.
+        # Method wsm.listen (wsm listen). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param claim [String, Numeric] The claim id lease claim printed (ID)
@@ -570,7 +570,7 @@ module Anfs
         # Move a space to another source, with its history (commits in both; nothing is
         # pushed): replayed when it replays exactly, else copied in one commit naming the origin
         #
-        # Method wsm.move (wsm move). Grant: write. Package: core/wsm.
+        # Method wsm.move (wsm move). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param force [Boolean] Despite other uncommitted changes, dependents it breaks, stacks naming it
@@ -642,7 +642,7 @@ module Anfs
           #
           # Its URL is --json only (or --columns=repository,url).
           #
-          # Method wsm.repo.list (wsm repo list; aliases: ls). Grant: read. Package: core/wsm.
+          # Method wsm.repo.list (wsm repo list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -709,7 +709,7 @@ module Anfs
           # the one REPOSITORY (as repo list names it); nothing is pulled. A source:
           # entry's source is cloned where anfs keeps it, and linked
           #
-          # Method wsm.repo.install (wsm repo install). Grant: write. Package: core/wsm.
+          # Method wsm.repo.install (wsm repo install). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be done
@@ -737,7 +737,7 @@ module Anfs
           # Switch the clones under SPEC from GitHub https to ssh (their origin);
           # space.yml is the source's and is not edited
           #
-          # Method wsm.repo.ssh (wsm repo ssh). Grant: write. Package: core/wsm.
+          # Method wsm.repo.ssh (wsm repo ssh). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -766,7 +766,7 @@ module Anfs
           # A push the pre-push hook refused with "bumped: push again" (it
           # committed the version bumps) is pushed once more, once
           #
-          # Method wsm.repo.push (wsm repo push). Grant: write. Package: core/wsm.
+          # Method wsm.repo.push (wsm repo push). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every repository ahead of its upstream
@@ -827,7 +827,7 @@ module Anfs
           # id, uncommitted (in the working tree, not on the default branch yet),
           # invalid id, duplicate id, not cloned
           #
-          # Method wsm.repo.id (wsm repo id). Grant: write. Package: core/wsm.
+          # Method wsm.repo.id (wsm repo id). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param new [Boolean] Write an id into each clone named that has none (never changes one), to commit
@@ -902,7 +902,7 @@ module Anfs
           # dir (its clone here) and parent (the space's parent; null at the top), by
           # which a reader walks the tree up
           #
-          # Method wsm.role.list (wsm role list; aliases: ls). Grant: read. Package: core/wsm.
+          # Method wsm.role.list (wsm role list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -953,7 +953,7 @@ module Anfs
           # where it came from (own, the ancestor's id, default) and its clone here
           # (--json: space, role, repository, from, dir). 1 when nothing does
           #
-          # Method wsm.role.show (wsm role show). Grant: read. Package: core/wsm.
+          # Method wsm.role.show (wsm role show). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1011,7 +1011,7 @@ module Anfs
 
           # Each skill an installed space declares, and its state there
           #
-          # Method wsm.skill.list (wsm skill list; aliases: ls). Grant: read. Package: core/wsm.
+          # Method wsm.skill.list (wsm skill list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1059,7 +1059,7 @@ module Anfs
           # CLI's copy), its directory, each place in the space it is linked or copied
           # to with that one's state, and its SKILL.md as written
           #
-          # Method wsm.skill.show (wsm skill show). Grant: read. Package: core/wsm.
+          # Method wsm.skill.show (wsm skill show). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1084,7 +1084,7 @@ module Anfs
           # Install the skills of the installed spaces under SPEC into their
           # directories, for every detected agent (wsm install does this too)
           #
-          # Method wsm.skill.install (wsm skill install). Grant: write. Package: core/wsm.
+          # Method wsm.skill.install (wsm skill install). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be done
@@ -1112,7 +1112,7 @@ module Anfs
           # Remove a space's declared skills from it (a SPEC), or one of them
           # (<space id>/<name>); skills it does not declare stay
           #
-          # Method wsm.skill.remove (wsm skill remove; aliases: rm). Grant: write. Package: core/wsm.
+          # Method wsm.skill.remove (wsm skill remove; aliases: rm). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before removing
@@ -1166,7 +1166,7 @@ module Anfs
           # the lines as stored. An event with no severity has its verb's:
           # failed, refused and denied are error, the rest info
           #
-          # Method wsm.events.list (wsm events list; aliases: ls). Grant: read. Package: core/wsm.
+          # Method wsm.events.list (wsm events list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param since [String, Numeric] Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)
@@ -1275,7 +1275,7 @@ module Anfs
           # Every lease of the spaces under SPEC (none: every space): SPACE ROLE
           # HOLDER STATUS SINCE RENEWED. STATUS is listening, working, expired, dead or free
           #
-          # Method wsm.lease.list (wsm lease list; aliases: ls). Grant: read. Package: core/wsm.
+          # Method wsm.lease.list (wsm lease list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1357,7 +1357,7 @@ module Anfs
           # Print the role's holder in the space at . (its actor, session, pid
           # and status); exit 0 when the lease is live, 1 when it is free, expired or dead
           #
-          # Method wsm.lease.holder (wsm lease holder). Grant: write. Package: core/wsm.
+          # Method wsm.lease.holder (wsm lease holder). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param space [String, Numeric] The space SPEC names instead of the one at . (SPEC)
@@ -1387,7 +1387,7 @@ module Anfs
           # not taken (exit 75, its holder on stderr). Claiming again as the same holder
           # renews it
           #
-          # Method wsm.lease.claim (wsm lease claim). Grant: write. Package: core/wsm.
+          # Method wsm.lease.claim (wsm lease claim). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param session [String, Numeric] The holder's session (default: pid:<pid>) (ID)
@@ -1428,7 +1428,7 @@ module Anfs
           # Mark the lease alive now; exit 1 when the claim is no longer the
           # holder's
           #
-          # Method wsm.lease.renew (wsm lease renew). Grant: write. Package: core/wsm.
+          # Method wsm.lease.renew (wsm lease renew). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param claim [String, Numeric] The claim id claim printed (ID)
@@ -1459,7 +1459,7 @@ module Anfs
           # Give the role up; the cursor stays for the next holder. Exit 0 also
           # when the claim had already lost the lease
           #
-          # Method wsm.lease.release (wsm lease release). Grant: write. Package: core/wsm.
+          # Method wsm.lease.release (wsm lease release). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param claim [String, Numeric] The claim id claim printed (ID)
@@ -1503,7 +1503,7 @@ module Anfs
           # Every setting: its value and where it is from (env, local, shipped,
           # default)
           #
-          # Method wsm.config.list (wsm config list; aliases: ls). Grant: read. Package: core/wsm.
+          # Method wsm.config.list (wsm config list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param export [Boolean] As export lines for eval (what is from the environment left out)
@@ -1550,7 +1550,7 @@ module Anfs
 
           # Print a setting's value; exit 1 when it has none
           #
-          # Method wsm.config.get (wsm config get). Grant: write. Package: core/wsm.
+          # Method wsm.config.get (wsm config get). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1572,7 +1572,7 @@ module Anfs
 
           # Set settings in wsm.local.env (NAME=VALUE)
           #
-          # Method wsm.config.set (wsm config set). Grant: write. Package: core/wsm.
+          # Method wsm.config.set (wsm config set). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1594,7 +1594,7 @@ module Anfs
 
           # Take settings out of wsm.local.env
           #
-          # Method wsm.config.unset (wsm config unset). Grant: write. Package: core/wsm.
+          # Method wsm.config.unset (wsm config unset). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it

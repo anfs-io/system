@@ -14,7 +14,7 @@ module Anfs
   class Tailnet
     TTL = 60
     KEY = "tailnet"
-    # A stack tool's method: by name (the SDK's typed methods are core's tools')
+    # anfs/tsm's method (core's: the SDK types its rows)
     METHOD = "tsm.serve.list"
 
     Served = Data.define(:url, :target, :port, :host, :funnel, :online)
@@ -39,11 +39,12 @@ module Anfs
       Answer.new(mine:, others:, error: nil, port:)
     end
 
+    # A row of tsm serve list (the SDK's typed row: anfs/tsm is core's); nil for one that is not a web URL
     def self.served(row)
-      return unless row.is_a?(Hash) && row["url"].to_s.start_with?("https://", "http://")
+      return unless row.respond_to?(:url) && row.url.to_s.start_with?("https://", "http://")
 
-      Served.new(url: row["url"], target: row["target"].to_s, port: row["port"]&.to_i, host: row["host"].to_s,
-                 funnel: row["funnel"] == true, online: row["online"] != false)
+      Served.new(url: row.url, target: row.target.to_s, port: row.port&.to_i, host: row.host.to_s,
+                 funnel: row.funnel == true, online: row.online != false)
     end
 
     def initialize(cli: CLI.new, hub: nil, port: self.class.port, ttl: TTL, clock: Clock::REAL)

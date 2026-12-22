@@ -12,9 +12,11 @@ module Anfs
   # Nothing an event does can spin the poller (toolkit-api/06).
   class Poller
     COALESCE = 2
-    # Which kind an event re-reads, when its data does not say the row's new state.
+    # Which kind an event re-reads, when its data does not say the row's new state: an
+    # organisation's or a source's change (anfs organization, anfs source) re-reads Sources.
     READS = { "podman.connected" => "containers", "podman.disconnected" => "containers",
-              "source.updated" => "sources" }.freeze
+              **%w[organization.added organization.removed organization.changed source.added source.removed
+                   source.changed source.updated].to_h { [it, "sources"] } }.freeze
 
     # What the bus delivered lately, for the events page.
     attr_reader :events

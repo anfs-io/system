@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.5) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.6) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs

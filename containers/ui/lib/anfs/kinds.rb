@@ -97,7 +97,7 @@ module Anfs
   end
 
   # A clone's state (core AGENTS.md: `anfs_repo_status`), for Sources and Repositories: Push is
-  # offered on either (anfs src push, wsm repo push; anfs-8o1zw).
+  # offered on either (anfs source push, wsm repo push; anfs-8o1zw).
   clone = lambda do |push|
     {
       good: { "clean" => "Nothing uncommitted and nothing unpushed (as of the last fetch: nothing is fetched)." },
@@ -129,17 +129,18 @@ module Anfs
   SPACE_FIXES = /\A(\d+ (missing|wrong|leftovers?)|coordinator outdated)\z/
 
   KINDS = [
-    Kind.new(key: "sources", label: "Sources", tool: "anfs", args: %w[src list], id: "source",
+    Kind.new(key: "sources", label: "Sources", tool: "anfs", args: %w[source list], id: "source",
              subjects: { "push" => :source_arg },
              sourced: :self,
-             # org: the organisation it is a source of (its default source's id is the org itself);
-             # layer: the lowest list that declares it (default, org, machine: anfs src list)
-             columns: { "Source" => "source", "Org" => "org", "Layer" => "layer", "Priority" => "priority",
+             # organization: the organisation it is a source of (its default source is <org>/anfs);
+             # layer: the lowest list that declares it (default, org, machine: anfs source list)
+             columns: { "Source" => "source", "Organization" => "organization", "Layer" => "layer",
+                        "Priority" => "priority",
                         "Resolve" => "resolve", "Provides" => "provides", "URL" => "url" },
-             # Commits not on its upstream: `anfs src push` (a plain git push; uncommitted changes stay).
+             # Commits not on its upstream: `anfs source push` (a plain git push; uncommitted changes stay).
              action: ->(row) { ["push", row.source] if unpushed[row] },
              statuses: clone["Push sends them (git push, never forced)."].merge(
-               bad: { "missing" => "In the source lists, not cloned or linked yet: anfs src update <source>." },
+               bad: { "missing" => "In the source lists, not cloned or linked yet: anfs source update <source>." },
                mute: { "local" => "A local directory that is not a git clone: nothing to commit or push." }
              )),
     Kind.new(key: "stacks", label: "Stacks", tool: "anfs", args: %w[list], id: "stack",
@@ -224,7 +225,7 @@ module Anfs
                }
              }),
     # ok, partial (Note says what is missing, wrong, in the way or left over) or not in the source;
-    # null is not installed. An id is a path: the root space is its source's alias alone.
+    # null is not installed. An id is a path: the root space is its organisation alone.
     # Coordinator is the ui's own (Coordinators): wsm lease list's holder of the role, and status.
     Kind.new(key: "spaces", label: "Spaces", tool: "wsm", args: %w[list], id: "space",
              subjects: { "install" => :spec, "remove" => :space },
@@ -322,9 +323,9 @@ module Anfs
 
   def self.tone(status) = tones.fetch(status, :mute)
 
-  # A Sources row's organisation (anfs src list's org; its id's first segment when the row has
-  # none): the namespace of every resource the source holds (anfs/core holds anfs/pcm)
-  def self.org_of(row) = row.org || row.source.split("/", 2).first
+  # A Sources row's organisation (anfs source list's organization; its id's first segment when the
+  # row has none): the namespace of every resource the source holds (anfs/kernel holds anfs/pcm)
+  def self.org_of(row) = row.organization || row.source.split("/", 2).first
 
   # [[status, count], ...] for a kind's rows, healthiest first.
   def self.tally(kind, rows)

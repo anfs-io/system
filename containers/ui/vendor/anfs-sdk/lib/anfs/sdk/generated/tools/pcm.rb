@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.5) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.6) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # containers: podman compose services, with their config and dependencies
       #
-      # The tool pcm (core/pcm). pcm: 21 methods, the groups snapshot, machine, config.
+      # The tool pcm (anfs/pcm). pcm: 21 methods, the groups snapshot, machine, config.
       class Pcm < ::Anfs::SDK::Tool
         # The pcm snapshot commands
         def snapshot
@@ -190,14 +190,14 @@ module Anfs
         #
         # Every resource and its state: CONTAINER STATUS VERSION. STATUS is
         # running, stopped (its containers exist), shadowed (a higher-priority source
-        # defines the name), inactive (only an inactive source defines it: pcm up
+        # defines the name), explicit (only an explicit source defines it: pcm up
         # <source>/<name>), undefined (the host has its data or containers, no source
         # defines it), or none (never started). FROM (source/<alias> or local)
         # is --columns or --json only: CONTAINER says it. In a project (a
         # compose.yml here or above, or -f) only its services, <project>/<service>;
         # -a, the catalog too. What runs is pcm ps
         #
-        # Method pcm.list (pcm list; aliases: ls). Grant: read. Package: core/pcm.
+        # Method pcm.list (pcm list; aliases: ls). Grant: read. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] The catalog too, in a project
@@ -265,7 +265,7 @@ module Anfs
         # Resource (container.yml), images, env names, dependencies, data,
         # containers, ports and mounts (declared ones when nothing is created)
         #
-        # Method pcm.show (pcm show). Grant: read. Package: core/pcm.
+        # Method pcm.show (pcm show). Grant: read. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -287,7 +287,7 @@ module Anfs
 
         # Print the resource directory
         #
-        # Method pcm.path (pcm path). Grant: read. Package: core/pcm.
+        # Method pcm.path (pcm path). Grant: read. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -309,7 +309,7 @@ module Anfs
 
         # Change to a container resource (requires the pcm shell function)
         #
-        # Method pcm.cd (pcm cd). Grant: write. Package: core/pcm.
+        # Method pcm.cd (pcm cd). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -331,10 +331,10 @@ module Anfs
 
         # Validate and start services
         #
-        # Validate and start services; source/ is every service that
-        # source defines (`anfs install` uses this)
+        # Validate and start services; <org>/ is every service that
+        # organisation defines (`anfs install` uses this)
         #
-        # Method pcm.install (pcm install). Grant: write. Package: core/pcm.
+        # Method pcm.install (pcm install). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask before installing a whole source/
@@ -363,7 +363,7 @@ module Anfs
         # print goes to the run's log; -v shows it. Other options go on to podman
         # compose
         #
-        # Method pcm.up (pcm up). Grant: write. Package: core/pcm.
+        # Method pcm.up (pcm up). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -395,7 +395,7 @@ module Anfs
         # changed Containerfile reaches them. What podman compose prints goes to the
         # run's log; -v shows it. Other options go on to podman compose build
         #
-        # Method pcm.build (pcm build). Grant: write. Package: core/pcm.
+        # Method pcm.build (pcm build). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -423,7 +423,7 @@ module Anfs
         # Stop services; refuses if running services depend on them; in a
         # project, none named is the project; other options go on to podman compose
         #
-        # Method pcm.down (pcm down; aliases: stop). Grant: write. Package: core/pcm.
+        # Method pcm.down (pcm down; aliases: stop). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param force [Boolean] Stop the dependents first
@@ -457,7 +457,7 @@ module Anfs
         # container.yml depends: on (each removed once nobody else asks for it).
         # The resource is kept.
         #
-        # Method pcm.remove (pcm remove; aliases: rm). Grant: write. Package: core/pcm.
+        # Method pcm.remove (pcm remove; aliases: rm). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask before deleting
@@ -487,7 +487,7 @@ module Anfs
         # if it is not running, waits for it to be healthy; settings are key=value args.
         # Prints the hook's KEY=VALUE lines (secrets: never logged); --json, an object
         #
-        # Method pcm.bind (pcm bind). Grant: write. Package: core/pcm.
+        # Method pcm.bind (pcm bind). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param as [String, Numeric] PCM_DEPENDENT, who it is for (default: external) (NAME)
@@ -519,7 +519,7 @@ module Anfs
         # same settings; a service that is not running is not started (what
         # it bound is left in place, exit 1)
         #
-        # Method pcm.unbind (pcm unbind). Grant: write. Package: core/pcm.
+        # Method pcm.unbind (pcm unbind). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param as [String, Numeric] PCM_DEPENDENT, who it was for (default: external) (NAME)
@@ -553,7 +553,7 @@ module Anfs
         # project only its own, -a every one. Every resource, running or not, is
         # pcm list; podman's own view is podman ps --filter label=io.pcm.id
         #
-        # Method pcm.ps (pcm ps). Grant: write. Package: core/pcm.
+        # Method pcm.ps (pcm ps). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Every container, in a project too
@@ -612,7 +612,7 @@ module Anfs
         #
         # Run a command in a running service's container: <service> -- <cmd>...
         #
-        # Method pcm.exec (pcm exec). Grant: write. Package: core/pcm.
+        # Method pcm.exec (pcm exec). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param user [String, Numeric] As that user (USER)
@@ -650,7 +650,7 @@ module Anfs
         # containers, or -s NAME's; one-offs only when -s names one (pcm ps). Other
         # options, or any after --, go on to compose logs
         #
-        # Method pcm.logs (pcm logs). Grant: read, write with follow. Package: core/pcm.
+        # Method pcm.logs (pcm logs). Grant: read, write with follow. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param follow [Boolean] Keep following
@@ -692,7 +692,7 @@ module Anfs
         # runs. Starts what it requires (x-pcm.depends_on, compose depends_on) as up
         # does. For a stock image, plain podman run --rm <image> is the tool
         #
-        # Method pcm.run (pcm run). Grant: write. Package: core/pcm.
+        # Method pcm.run (pcm run). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param keep [Boolean] Keep the container when it exits
@@ -732,7 +732,7 @@ module Anfs
         # A login shell in a running service's container, the user's own;
         # with -- <cmd>... it is exec
         #
-        # Method pcm.shell (pcm shell). Grant: write. Package: core/pcm.
+        # Method pcm.shell (pcm shell). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param user [String, Numeric] As that user (USER)
@@ -769,7 +769,7 @@ module Anfs
         # Recreate the service from a snapshot, or from its resource
         # with fresh data; replaces its data
         #
-        # Method pcm.reset (pcm reset). Grant: write. Package: core/pcm.
+        # Method pcm.reset (pcm reset). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask before replacing its data
@@ -803,7 +803,7 @@ module Anfs
         # upgrade installs, NEXT the newest major, SOURCE the source's own pin (the
         # schema's default; a note says when it is behind)
         #
-        # Method pcm.outdated (pcm outdated). Grant: write. Package: core/pcm.
+        # Method pcm.outdated (pcm outdated). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -880,7 +880,7 @@ module Anfs
         # (pcm outdated's row and the hook's upgrade_check) and changes nothing;
         # --json is one object, {services, steps}
         #
-        # Method pcm.upgrade (pcm upgrade). Grant: write. Package: core/pcm.
+        # Method pcm.upgrade (pcm upgrade). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param dry_run [Boolean] Print the plan; change nothing
@@ -918,7 +918,7 @@ module Anfs
         # Check resources against pcm conventions (all if none given; in a
         # project, the project); `up` runs it before starting anything
         #
-        # Method pcm.validate (pcm validate). Grant: read. Package: core/pcm.
+        # Method pcm.validate (pcm validate). Grant: read. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -944,7 +944,7 @@ module Anfs
         # service, pcm's keys (x-pcm) commented. Any Compose file is a pcm project:
         # pcm help projects
         #
-        # Method pcm.init (pcm init). Grant: write. Package: core/pcm.
+        # Method pcm.init (pcm init). Grant: write. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
         # @param name [String, Numeric] The compose service's name (default: the image's) (NAME)
@@ -980,7 +980,7 @@ module Anfs
           # A service's snapshots: SNAPSHOT STATUS. active is the one it runs from,
           # until a plain pcm reset <service>
           #
-          # Method pcm.snapshot.list (pcm snapshot list; aliases: ls). Grant: read. Package: core/pcm.
+          # Method pcm.snapshot.list (pcm snapshot list; aliases: ls). Grant: read. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1017,7 +1017,7 @@ module Anfs
           # Save the service as it is: containers committed to images, its data
           # copied; with no name, named for the time
           #
-          # Method pcm.snapshot.create (pcm snapshot create). Grant: write. Package: core/pcm.
+          # Method pcm.snapshot.create (pcm snapshot create). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before replacing a snapshot of that name
@@ -1045,7 +1045,7 @@ module Anfs
           # Delete a snapshot: its images and its data. Not the active one (pcm
           # reset the service first)
           #
-          # Method pcm.snapshot.remove (pcm snapshot remove; aliases: rm). Grant: write. Package: core/pcm.
+          # Method pcm.snapshot.remove (pcm snapshot remove; aliases: rm). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before deleting
@@ -1076,7 +1076,7 @@ module Anfs
           # Stop, resize and start the podman machine; no size is what
           # runs needs (container.yml memory:) plus headroom. Confirms when containers run
           #
-          # Method pcm.machine.resize (pcm machine resize). Grant: write. Package: core/pcm.
+          # Method pcm.machine.resize (pcm machine resize). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before stopping running containers
@@ -1102,7 +1102,7 @@ module Anfs
           # on a Mac without hardware virtualization (a VM), where podman's
           # machine can't start. Linux: always 0
           #
-          # Method pcm.machine.supported (pcm machine supported). Grant: write. Package: core/pcm.
+          # Method pcm.machine.supported (pcm machine supported). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1137,7 +1137,7 @@ module Anfs
           # Every setting: its value and where it is from (env, local, shipped,
           # default)
           #
-          # Method pcm.config.list (pcm config list; aliases: ls). Grant: read. Package: core/pcm.
+          # Method pcm.config.list (pcm config list; aliases: ls). Grant: read. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param export [Boolean] As export lines for eval (what is from the environment left out)
@@ -1184,7 +1184,7 @@ module Anfs
 
           # Print a setting's value; exit 1 when it has none
           #
-          # Method pcm.config.get (pcm config get). Grant: write. Package: core/pcm.
+          # Method pcm.config.get (pcm config get). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1206,7 +1206,7 @@ module Anfs
 
           # Set settings in pcm.local.env (NAME=VALUE)
           #
-          # Method pcm.config.set (pcm config set). Grant: write. Package: core/pcm.
+          # Method pcm.config.set (pcm config set). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1228,7 +1228,7 @@ module Anfs
 
           # Take settings out of pcm.local.env
           #
-          # Method pcm.config.unset (pcm config unset). Grant: write. Package: core/pcm.
+          # Method pcm.config.unset (pcm config unset). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it

@@ -254,7 +254,7 @@ module Views
         th(scope: "row", data: { sort_value: name }) do
           plain name
           whitespace
-          sources ? sources.each { render Badge.new(it.status, title: it.source) } : span(class: "muted") { "not a source" }
+          sources&.each { render Badge.new(it.status, title: it.source) } || span(class: "muted") { "not a source" }
         end
         kinds.each do |kind|
           rows = by_source.dig(kind.key, name)

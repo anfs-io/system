@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.5) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.6) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # skills: agent skills from your sources (linked, live) or npx
       #
-      # The tool psm (core/psm). psm: 8 methods, the groups agents.
+      # The tool psm (anfs/psm). psm: 8 methods, the groups agents.
       class Psm < ::Anfs::SDK::Tool
         # The psm agents commands
         def agents
@@ -59,7 +59,7 @@ module Anfs
         # <source>/ is every skill of a source (asks). Installing again puts a
         # link back that npx replaced.
         #
-        # Method psm.install (psm install; aliases: add). Grant: write. Package: core/psm.
+        # Method psm.install (psm install; aliases: add). Grant: write. Package: anfs/psm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask before installing a whole source/
@@ -84,7 +84,7 @@ module Anfs
 
         # Each recorded skill: ok, partial, missing, replaced, moved, waiting
         #
-        # Method psm.list (psm list; aliases: ls, status). Grant: read. Package: core/psm.
+        # Method psm.list (psm list; aliases: ls, status). Grant: read. Package: anfs/psm.
         # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Every source's skill too, recorded or not
@@ -145,7 +145,7 @@ module Anfs
         # SKILL.md as written. A skill is its address, an address it was asked
         # for by, or its name.
         #
-        # Method psm.show (psm show). Grant: read. Package: core/psm.
+        # Method psm.show (psm show). Grant: read. Package: anfs/psm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -167,7 +167,7 @@ module Anfs
 
         # Let go of skills; removed once nobody asks for them
         #
-        # Method psm.remove (psm remove; aliases: rm). Grant: write. Package: core/psm.
+        # Method psm.remove (psm remove; aliases: rm). Grant: write. Package: anfs/psm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask before removing
@@ -192,7 +192,7 @@ module Anfs
 
         # Put every recorded skill in place for every harness
         #
-        # Method psm.sync (psm sync). Grant: write. Package: core/psm.
+        # Method psm.sync (psm sync). Grant: write. Package: anfs/psm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -211,7 +211,7 @@ module Anfs
 
         # Update the npx skills, then sync
         #
-        # Method psm.update (psm update). Grant: write. Package: core/psm.
+        # Method psm.update (psm update). Grant: write. Package: anfs/psm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -236,7 +236,7 @@ module Anfs
         # and each harness's folder. A skill moved to another source is not dead:
         # psm sync links it from there.
         #
-        # Method psm.prune (psm prune). Grant: write. Package: core/psm.
+        # Method psm.prune (psm prune). Grant: write. Package: anfs/psm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask before removing them
@@ -258,7 +258,7 @@ module Anfs
 
         # Change to the config directory (requires the psm shell function)
         #
-        # Method psm.cd (psm cd). Grant: write. Package: core/psm.
+        # Method psm.cd (psm cd). Grant: write. Package: anfs/psm.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -284,7 +284,7 @@ module Anfs
 
           # Agent ids detected from installed ppm packages
           #
-          # Method psm.agents.list (psm agents list; aliases: ls). Grant: read. Package: core/psm.
+          # Method psm.agents.list (psm agents list; aliases: ls). Grant: read. Package: anfs/psm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -319,7 +319,7 @@ module Anfs
           # Unlink every installed skill from these agents,
           # leaving it in place for the others
           #
-          # Method psm.agents.remove (psm agents remove; aliases: rm). Grant: write. Package: core/psm.
+          # Method psm.agents.remove (psm agents remove; aliases: rm). Grant: write. Package: anfs/psm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before unlinking

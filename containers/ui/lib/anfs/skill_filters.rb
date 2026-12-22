@@ -5,16 +5,16 @@ require_relative "kinds"
 
 module Anfs
   # Skills' filters (anfs-ewljy), an Anfs::Facets over `psm list`'s rows (core AGENTS.md's keys
-  # table): the status, the source (a linked skill's source alias, an npx skill's repo), how it
+  # table): the status, the source (a linked skill's organisation, an npx skill's repo), how it
   # is installed (link, npx) and who asked (each claim of by:, a comma list: manual,
-  # stack:<source>/<stack>). q is words, each in the address, the name, the
-  # path, the claims, or a token Home's lines link with (status:missing-src, source:core).
+  # stack:<org>/<stack>). q is words, each in the address, the name, the
+  # path, the claims, or a token Home's lines link with (status:missing-src, source:anfs).
   #
-  #   /skills?status=partial&source=core&by=manual&q=ui&sort=skill&dir=asc
+  #   /skills?status=partial&source=anfs&by=manual&q=ui&sort=skill&dir=asc
   class SkillFilters < Facets
     KIND = KINDS.fetch("skills")
 
-    # A row's source: the alias before a linked skill's /, the repo before an npx skill's :
+    # A row's source: the organisation before a linked skill's /, the repo before an npx skill's :
     def self.source(row)
       skill = row.skill.to_s
       row.how == "npx" ? skill.split(":", 2).first : skill.split("/", 2).first

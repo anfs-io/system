@@ -7,7 +7,7 @@ class HelpDocsTest < UiTest
 
   def setup
     @store = Anfs::Store.new
-    @store.put("sources", rows_result("sources", [{ "source" => "anfs/core", "url" => "git@github.com:acme/system",
+    @store.put("sources", rows_result("sources", [{ "source" => "anfs/kernel", "url" => "git@github.com:acme/system",
                                                     "branch" => "main" }]))
     @help = Anfs::Help.new(dir: DIR, store: @store)
   end

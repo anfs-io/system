@@ -272,32 +272,41 @@ class PollerTimingTest < UiTest
   end
 
   test "re-reads only the kind an event names, and only for the events that name one" do
-    run_with([event("source.updated", "anfs/core", { "from" => "a", "to" => "b" }),
+    run_with([event("source.updated", "anfs/kernel", { "from" => "a", "to" => "b" }),
               event("podman.connected"),
               event("report.filed", "r-1"), event("run.completed", "019a"), event("pod.created", "pod_x"),
               container("started", "valkey_valkey_1")])
 
-    assert_equal({ "anfs.src.list" => 2, "pcm.list" => 2, "ppm.list" => 1, "pmm.list" => 1 }, @calls)
+    assert_equal({ "anfs.source.list" => 2, "pcm.list" => 2, "ppm.list" => 1, "pmm.list" => 1 }, @calls)
+  end
+
+  test "re-reads Sources on an organisation's or a source's change" do
+    changed = { "changed" => "priority", "priority" => "2", "priority_was" => "1" }
+    run_with([event("organization.changed", "lgat", changed), WINDOW + 1, event("source.added", "acme/tools")])
+
+    assert_equal 3, @calls["anfs.source.list"], "the first list, then one read for each"
   end
 
   test "reads once for a burst, however many events" do
-    run_with(Array.new(200) { event("source.updated", "anfs/core") } + Array.new(200) { event("podman.disconnected") })
+    run_with(Array.new(200) { event("source.updated", "anfs/kernel") } + Array.new(200) do
+      event("podman.disconnected")
+    end)
 
-    assert_equal({ "anfs.src.list" => 2, "pcm.list" => 2, "ppm.list" => 1, "pmm.list" => 1 }, @calls)
+    assert_equal({ "anfs.source.list" => 2, "pcm.list" => 2, "ppm.list" => 1, "pmm.list" => 1 }, @calls)
   end
 
   test "reads at most once per window while events keep coming" do
-    run_with(Array.new(20) { [event("source.updated", "anfs/core"), 0.5] }.flatten, wait: 10)
+    run_with(Array.new(20) { [event("source.updated", "anfs/kernel"), 0.5] }.flatten, wait: 10)
 
-    gaps = @times["anfs.src.list"].each_cons(2).map { |earlier, later| later - earlier }
+    gaps = @times["anfs.source.list"].each_cons(2).map { |earlier, later| later - earlier }
     assert_operator gaps.size, :>=, 4
     gaps.each { assert_operator it, :>=, WINDOW }
   end
 
   test "reads at once on the first event after a quiet spell" do
-    run_with([3, event("source.updated", "anfs/core")], wait: 4)
+    run_with([3, event("source.updated", "anfs/kernel")], wait: 4)
 
-    first, second = @times["anfs.src.list"]
+    first, second = @times["anfs.source.list"]
     assert_in_delta 4.0, second - first
   end
 
@@ -327,7 +336,7 @@ class PollerTimingTest < UiTest
 
     run_with([], wait: 3.5) # 4.5 s: the first lists, then the reconciles due by then (2 and 4)
 
-    assert_equal({ "anfs.src.list" => 2, "pcm.list" => 2, "ppm.list" => 1, "pmm.list" => 1 }, @calls)
+    assert_equal({ "anfs.source.list" => 2, "pcm.list" => 2, "ppm.list" => 1, "pmm.list" => 1 }, @calls)
   end
 
   test "re-reads a tool's kinds when a command run from here ends, and no other" do
@@ -336,13 +345,13 @@ class PollerTimingTest < UiTest
       @clock.advance(WINDOW)
     end
 
-    assert_equal({ "anfs.src.list" => 1, "pcm.list" => 1, "ppm.list" => 1, "pmm.list" => 2 }, @calls)
+    assert_equal({ "anfs.source.list" => 1, "pcm.list" => 1, "ppm.list" => 1, "pmm.list" => 2 }, @calls)
   end
 
   test "does nothing while nothing happens: no read, no spin, until a kind's reconcile is due" do
     run_with([], wait: 140) # the first reconcile is due after a kind's share of 600 s: 150 s
 
-    assert_equal({ "anfs.src.list" => 1, "pcm.list" => 1, "ppm.list" => 1, "pmm.list" => 1 }, @calls)
+    assert_equal({ "anfs.source.list" => 1, "pcm.list" => 1, "ppm.list" => 1, "pmm.list" => 1 }, @calls)
   end
 end
 

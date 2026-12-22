@@ -22,12 +22,12 @@ module Anfs
   #
   # Links between the documents are the hub's pages (/help/...); a link out of docs/ (a
   # package's README) and the GitHub link of each page go to the file at the source's origin, from
-  # the Sources kind's row (its url and branch: anfs src list), never a URL written here.
+  # the Sources kind's row (its url and branch: anfs source list), never a URL written here.
   class Help
     SLUG = %r{[A-Za-z0-9][A-Za-z0-9_-]*(?:/[A-Za-z0-9][A-Za-z0-9_-]*)*}
     # Where docs/ is in its source, and the source it is (the Sources kind's row)
     IN_SOURCE = "docs"
-    SOURCE = "anfs/core"
+    SOURCE = "anfs/kernel"
     # The prefix of a document's heading ids (Views::Markdown ids:), clear of the page's own ids
     IDS = "doc-"
     PATH = "/help"

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.5) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0-dev.6) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # the document store manager: a space's items, units, documents, questions and register
       #
-      # The tool dsm (core/dsm). dsm: 19 methods, the groups units, new, notice, format, store,
+      # The tool dsm (anfs/dsm). dsm: 19 methods, the groups units, new, notice, format, store,
       # config.
       class Dsm < ::Anfs::SDK::Tool
         # The dsm units commands
@@ -380,7 +380,7 @@ module Anfs
         # --up: the stores above too (its parent spaces' docs, up to the top), nearest
         # first, STORE after ID.
         #
-        # Method dsm.list (dsm list; aliases: ls). Grant: read. Package: core/dsm.
+        # Method dsm.list (dsm list; aliases: ls). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param unblocked [Boolean] Only what nothing open is in the way of (dsm next)
@@ -540,7 +540,7 @@ module Anfs
         # text, its links to items), backlinks: what names it, from every store's index
         # (FORMAT.md 2.11).
         #
-        # Method dsm.show (dsm show). Grant: read. Package: core/dsm.
+        # Method dsm.show (dsm show). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param url [Boolean] Print only its link in the anfs ui (DSM_UI_URL)
@@ -587,7 +587,7 @@ module Anfs
         # --json adds slug, what, ref, done, deferred, p (the P cell as written), file
         # and line.
         #
-        # Method dsm.features (dsm features). Grant: read. Package: core/dsm.
+        # Method dsm.features (dsm features). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
@@ -685,7 +685,7 @@ module Anfs
         # (its last commit), generated, verified, tags, typed (false: by its place
         # only), frozen (an accepted ADR), file and url (its page in the anfs ui).
         #
-        # Method dsm.docs (dsm docs). Grant: read. Package: core/dsm.
+        # Method dsm.docs (dsm docs). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Logs and transcripts too
@@ -807,7 +807,7 @@ module Anfs
         # adds ref (an ADR's path; units/<unit>.md#d<n>), kind (adr, unit), path, line,
         # by, supersedes, superseded_by and justifies (the standards it justifies).
         #
-        # Method dsm.decisions (dsm decisions). Grant: read. Package: core/dsm.
+        # Method dsm.decisions (dsm decisions). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
@@ -890,7 +890,7 @@ module Anfs
         # directly or through others (most first), then the oldest. --json adds kind,
         # state, created, path, url and store.
         #
-        # Method dsm.next (dsm next). Grant: read. Package: core/dsm.
+        # Method dsm.next (dsm next). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
@@ -972,7 +972,7 @@ module Anfs
         # loop of after:), unit, priority, root, path, url and store. No durations: no
         # critical path is weighed.
         #
-        # Method dsm.graph (dsm graph). Grant: read. Package: core/dsm.
+        # Method dsm.graph (dsm graph). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param format [String, Numeric] text (the default: the rows) or mermaid (form)
@@ -1080,7 +1080,7 @@ module Anfs
         # (DSM_INDEX=off, no sqlite3) search reads the files so too, each word as
         # written, every one. ripgrep (rg) is needed then.
         #
-        # Method dsm.search (dsm search). Grant: read. Package: core/dsm.
+        # Method dsm.search (dsm search). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param here [Boolean] Only the source's own store, not the stores above it
@@ -1183,7 +1183,7 @@ module Anfs
         # took, whether it is current, and one sample query's time (its most common
         # word, ranked, the top 20 with snippets); --json.
         #
-        # Method dsm.index (dsm index). Grant: write. Package: core/dsm.
+        # Method dsm.index (dsm index). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param here [Boolean] With stats: only the source's own store
@@ -1233,7 +1233,7 @@ module Anfs
         # while the item's commits are on a branch not merged (it names the branch).
         # --json: the result {id, path, field, from, to, commit, units}.
         #
-        # Method dsm.state (dsm state). Grant: write. Package: core/dsm.
+        # Method dsm.state (dsm state). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs; default: the current
@@ -1284,7 +1284,7 @@ module Anfs
         # plan item: the feature its title, What its Spec, the row's priority, area
         # and Deferred, aka the slug; the row's Item cell then names it.
         #
-        # Method dsm.promote (dsm promote). Grant: write. Package: core/dsm.
+        # Method dsm.promote (dsm promote). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs; default: the current
@@ -1327,7 +1327,7 @@ module Anfs
         # marks a claim resting on a document an agent generated and nobody verified
         # since (FORMAT.md 2.1). One commit, as state's.
         #
-        # Method dsm.verify (dsm verify). Grant: write. Package: core/dsm.
+        # Method dsm.verify (dsm verify). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs; default: the current
@@ -1377,7 +1377,7 @@ module Anfs
         # empty value, or -, takes the field out. One commit, as state's; a unit
         # changed rewrites both units' lists.
         #
-        # Method dsm.set (dsm set). Grant: write. Package: core/dsm.
+        # Method dsm.set (dsm set). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs; default: the current
@@ -1432,7 +1432,7 @@ module Anfs
         # then run dsm wait <id> in the background. --json: {id, path, round,
         # questions, commit, url}.
         #
-        # Method dsm.ask (dsm ask). Grant: write. Package: core/dsm.
+        # Method dsm.ask (dsm ask). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs; default: the current
@@ -1495,7 +1495,7 @@ module Anfs
         # event (data: question, state, round), which wakes dsm wait. --json:
         # {id, question, path, state, commit}.
         #
-        # Method dsm.answer (dsm answer). Grant: write. Package: core/dsm.
+        # Method dsm.answer (dsm answer). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs; default: the current
@@ -1560,7 +1560,7 @@ module Anfs
         # pull); the file is read again then, never on a timer. Then prints those
         # questions (--json: dsm questions' rows).
         #
-        # Method dsm.wait (dsm wait). Grant: write. Package: core/dsm.
+        # Method dsm.wait (dsm wait). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs; default: the current
@@ -1601,7 +1601,7 @@ module Anfs
         # value (true/false, a string, a list), note, asked_by, session, asked_at,
         # answered_by, answered_at.
         #
-        # Method dsm.questions (dsm questions; aliases: qa). Grant: read. Package: core/dsm.
+        # Method dsm.questions (dsm questions; aliases: qa). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs; default: the current
@@ -1638,7 +1638,7 @@ module Anfs
         # error, 2 warnings only (0 with --warn-ok). With the project's repos (the
         # source is a project's): done items whose commits are not merged.
         #
-        # Method dsm.lint (dsm lint). Grant: write. Package: core/dsm.
+        # Method dsm.lint (dsm lint). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param warn_ok [Boolean] Warnings alone exit 0
@@ -1718,7 +1718,7 @@ module Anfs
         # home elsewhere (a standard to standards/), links to it rewritten. -n says
         # what it would do.
         #
-        # Method dsm.migrate (dsm migrate). Grant: write. Package: core/dsm.
+        # Method dsm.migrate (dsm migrate). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param to [String, Numeric] 2 (from format 1) or 2.1 (documents, typed by front matter) (version)
@@ -1778,7 +1778,7 @@ module Anfs
           #
           # OPEN counts the items draft or ready; DONE those done or dropped.
           #
-          # Method dsm.units.list (dsm units list; aliases: ls). Grant: read. Package: core/dsm.
+          # Method dsm.units.list (dsm units list; aliases: ls). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param repo [String, Numeric] The source as a wsm repository id (anfs-dev/docs: wsm repo list) (id)
@@ -1837,7 +1837,7 @@ module Anfs
 
           # Rewrite each unit's generated list of its items (## Items)
           #
-          # Method dsm.units.sync (dsm units sync). Grant: write. Package: core/dsm.
+          # Method dsm.units.sync (dsm units sync). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say which units would change; write nothing
@@ -1878,7 +1878,7 @@ module Anfs
           # item <id> instead, items/<id>-<slug>.<type>.md, its front matter written
           # (type, date, the description: one sentence, what it concluded).
           #
-          # Method dsm.new.item (dsm new item). Grant: write. Package: core/dsm.
+          # Method dsm.new.item (dsm new item). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param attach [String, Numeric] research, review or findings: an attachment of the item the argument
@@ -1935,7 +1935,7 @@ module Anfs
           # Prints its path (FORMAT.md 2.9), then its link in the anfs ui when
           # DSM_UI_URL is set (--json: path, type, url).
           #
-          # Method dsm.new.doc (dsm new doc). Grant: write. Package: core/dsm.
+          # Method dsm.new.doc (dsm new doc). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param type [String, Numeric] adr, standard, guide, note (or the project's) (type)
@@ -2033,7 +2033,7 @@ module Anfs
           # dsm notice final; else final now. --supersedes: an earlier notice, out of
           # force once this one is final. --expires: in force through that day.
           #
-          # Method dsm.notice.publish (dsm notice publish). Grant: write. Package: core/dsm.
+          # Method dsm.notice.publish (dsm notice publish). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
@@ -2116,7 +2116,7 @@ module Anfs
           # spaces still pending), written (the state as written), path, url, asker
           # (the asking space) and register.
           #
-          # Method dsm.notice.list (dsm notice list; aliases: ls). Grant: read. Package: core/dsm.
+          # Method dsm.notice.list (dsm notice list; aliases: ls). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
@@ -2250,7 +2250,7 @@ module Anfs
           # it. --json: list's keys, plus statuses (space, role, status, question,
           # response, items), questions, uptake, file, register, register_repo.
           #
-          # Method dsm.notice.show (dsm notice show). Grant: read. Package: core/dsm.
+          # Method dsm.notice.show (dsm notice show). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
@@ -2289,7 +2289,7 @@ module Anfs
           # Responsible space acts through an item of its own whose refs: names the
           # notice: that is its acting and done.
           #
-          # Method dsm.notice.respond (dsm notice respond). Grant: write. Package: core/dsm.
+          # Method dsm.notice.respond (dsm notice respond). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
@@ -2340,7 +2340,7 @@ module Anfs
           # The publisher's (or a space above it). Held while its comment period is open
           # and a Consulted space has not responded. One commit, then notice.final.
           #
-          # Method dsm.notice.final (dsm notice final). Grant: write. Package: core/dsm.
+          # Method dsm.notice.final (dsm notice final). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
@@ -2378,7 +2378,7 @@ module Anfs
           #
           # The publisher's (or a space above it). One commit, then notice.withdrawn.
           #
-          # Method dsm.notice.withdraw (dsm notice withdraw). Grant: write. Package: core/dsm.
+          # Method dsm.notice.withdraw (dsm notice withdraw). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
@@ -2424,7 +2424,7 @@ module Anfs
           # config.yml, their fields the items' (FORMAT.md 6.1); the unit a dropdown of the
           # source's units. Run it again when the units change.
           #
-          # Method dsm.format.github (dsm format github). Grant: write. Package: core/dsm.
+          # Method dsm.format.github (dsm format github). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param out [String, Numeric] Where to write them (dir)
@@ -2555,7 +2555,7 @@ module Anfs
           # dsm migrate). A store whose settings cannot be read is a warning naming it,
           # and is left out; so is an id that names no repo (dsm lint).
           #
-          # Method dsm.store.list (dsm store list; aliases: ls). Grant: read. Package: core/dsm.
+          # Method dsm.store.list (dsm store list; aliases: ls). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param repo [String, Numeric] Only the store that is this wsm repository (anfs-dev/docs) (id)
@@ -2645,7 +2645,7 @@ module Anfs
           # Deprecated: the old keys it is read from. --repo or --space in place of
           # STORE: the store that is that repository, or that the space reads.
           #
-          # Method dsm.store.show (dsm store show). Grant: read. Package: core/dsm.
+          # Method dsm.store.show (dsm store show). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param repo [String, Numeric] The store as a wsm repository (anfs-dev/docs: wsm repo list) (id)
@@ -2680,7 +2680,7 @@ module Anfs
           # where a tool asks which repository is a space's docs or register
           # (--space: one space's).
           #
-          # Method dsm.store.spaces (dsm store spaces). Grant: read. Package: core/dsm.
+          # Method dsm.store.spaces (dsm store spaces). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2738,7 +2738,7 @@ module Anfs
           # Every setting: its value and where it is from (env, local, shipped,
           # default)
           #
-          # Method dsm.config.list (dsm config list; aliases: ls). Grant: read. Package: core/dsm.
+          # Method dsm.config.list (dsm config list; aliases: ls). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param export [Boolean] As export lines for eval (what is from the environment left out)
@@ -2785,7 +2785,7 @@ module Anfs
 
           # Print a setting's value; exit 1 when it has none
           #
-          # Method dsm.config.get (dsm config get). Grant: write. Package: core/dsm.
+          # Method dsm.config.get (dsm config get). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2807,7 +2807,7 @@ module Anfs
 
           # Set settings in dsm.local.env (NAME=VALUE)
           #
-          # Method dsm.config.set (dsm config set). Grant: write. Package: core/dsm.
+          # Method dsm.config.set (dsm config set). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2829,7 +2829,7 @@ module Anfs
 
           # Take settings out of dsm.local.env
           #
-          # Method dsm.config.unset (dsm config unset). Grant: write. Package: core/dsm.
+          # Method dsm.config.unset (dsm config unset). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
