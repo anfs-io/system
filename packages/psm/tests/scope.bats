@@ -1,0 +1,99 @@
+#!/usr/bin/env bats
+# psm ls follows the directory (anfs-xt1ee, lib/anfs/scope.sh): with ANFS_SCOPE=directory, inside
+# an organisation's folder only the linked skills of its sources, one line on stderr; --all is
+# every one's. Setup as skills.bats's (npx a stub, HOME and XDG in the test's temp directory).
+# Run: timeout 300 bats packages/psm/tests/scope.bats </dev/null
+
+bats_require_minimum_version 1.5.0
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+
+setup() {
+  PSM="$BATS_TEST_DIRNAME/../home/.local/bin/psm"
+  T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
+  HOME="$T/home"
+  XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+  XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
+  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_SOURCES_HOME
+  unset PSM_CONFIG_HOME PSM_DATA_HOME PSM_STATE_HOME PSM_CACHE_HOME PPM_STATE_HOME
+  unset ANFS_SKILLS_CLI_VERSION PSM_CLI_VERSION
+  export HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
+  export ANFS_LOG=off   # no log file from tests (lib/anfs/log.sh)
+  [[ "$HOME" == "$T"/* ]] || return 1
+  mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$T/bin"
+  export ANFS_LIB="$(cd "$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd)" && pwd)"
+
+  # npx stub: `skills list` lists $NPX_LIST (nothing by default); everything else is logged
+  cat > "$T/bin/npx" <<'STUB'
+#!/usr/bin/env bash
+echo "$2" > "$NPX_VER"
+shift 2   # --yes skills@<version>
+[[ "$1" == list ]] && { echo "${NPX_LIST:-[]}"; exit 0; }
+echo "$*" >> "$NPX_LOG"
+STUB
+  chmod +x "$T/bin/npx"
+  export NPX_LOG="$T/npx.log" NPX_VER="$T/npx.ver" PATH="$T/bin:$PATH"
+  REC="$XDG_STATE_HOME/psm/skills.yml"
+
+  # Installed harness packages: ai/claude (claude-code, its own folder) and ai/pi (reads .agents)
+  source_dir ai
+  harness claude claude-code '~/.claude/skills' .claude/skills
+  harness pi pi '~/.agents/skills' .agents/skills
+}
+
+# An organisation <org> (resolve: auto) whose default source is at $T/srcs/<org>, listed (with an
+# optional URL as its origin) and linked like `anfs source update` does
+source_dir() {
+  mkdir -p "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1"
+  ln -sfn "$T/srcs/$1" "$HOME/.local/share/anfs/sources/$1/anfs"
+  { [[ -s "$HOME/.config/anfs/machine.yml" ]] || echo organizations: > "$HOME/.config/anfs/machine.yml"; printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$1" "${2:-$T/srcs/$1}" >> "$HOME/.config/anfs/machine.yml"; }
+}
+
+# An installed ppm package ai/<pkg>: meta.agent <id>, meta.skills {user, project}
+harness() {
+  mkdir -p "$T/srcs/ai/packages/$1" "$XDG_STATE_HOME/ppm/installed/ai"
+  printf 'meta:\n  agent: %s\n  skills:\n    user: %s\n    project: %s\n' "$2" "$3" "$4" > "$T/srcs/ai/packages/$1/package.yml"
+  echo 'version: 0.1.0' > "$XDG_STATE_HOME/ppm/installed/ai/$1.yml"
+}
+
+skill() {
+  mkdir -p "$T/srcs/$1/skills/$2"
+  printf -- '---\nname: %s\ndescription: test\n---\n' "$2" > "$T/srcs/$1/skills/$2/SKILL.md"
+}
+
+psm() { "$PSM" "$@"; }
+
+ids() { cut -f1 <<< "$output" | sort | xargs; }
+
+@test "ls: inside an organisation's folder, its sources' skills; --all and outside, every one" {
+  source_dir acme
+  source_dir beta
+  skill acme hello
+  skill beta bye
+  psm install acme/hello beta/bye >/dev/null
+  export ANFS_SCOPE=directory
+  mkdir -p "$HOME/spaces/acme/tech"
+  cd "$HOME/spaces/acme/tech"
+  run --separate-stderr psm ls
+  [ "$status" -eq 0 ]
+  [ "$(ids)" = "acme/hello" ]
+  [ "$stderr" = "acme (from the current directory); --all for every organisation" ]
+  run --separate-stderr psm ls --json
+  [ "$(yq -p json -r '.[].skill' <<< "$output" | xargs)" = "acme/hello" ]
+  [ -z "$stderr" ]
+  run --separate-stderr psm ls --all
+  [[ "$(ids)" == *"acme/hello"*"beta/bye"* ]]
+  [ -z "$stderr" ]
+  # a source checkout is its organisation's folder
+  cd "$T/srcs/beta/skills"
+  run --separate-stderr psm ls
+  [ "$(ids)" = "beta/bye" ]
+  cd "$HOME"
+  run --separate-stderr psm ls
+  [ "$(ids)" = "acme/hello beta/bye" ]
+  [ -z "$stderr" ]
+  # ANFS_SCOPE=all: every one, wherever
+  cd "$HOME/spaces/acme"
+  ANFS_SCOPE=all run --separate-stderr psm ls
+  [ "$(ids)" = "acme/hello beta/bye" ]
+}

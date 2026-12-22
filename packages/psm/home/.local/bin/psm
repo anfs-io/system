@@ -48,6 +48,9 @@ source "$ANFS_LIB_DIR/record.sh"
 source "$ANFS_LIB_DIR/resource.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/skill.sh"
+# The organisation a list follows (ANFS_SCOPE=directory)
+# shellcheck source=/dev/null
+source "$ANFS_LIB_DIR/scope.sh"
 anfs_gitsrc_env
 anfs_tool_paths psm
 export PSM_CONFIG_HOME
@@ -73,7 +76,7 @@ link back that npx replaced." --alias add \
   --opt "-y --yes: Do not ask before installing a whole source/" \
   --opt "--by CLAIM: Who asks, a label recorded in by: (default manual)" --arg "address..."
 cli_cmd list "Each recorded skill: ok, partial, missing, replaced, moved, waiting" --alias ls --alias status \
-  --opt "-a --all: Every source's skill too, recorded or not" \
+  --opt "-a --all: Every source's skill too, recorded or not; every organisation's" \
   --table "SKILL:skill STATUS:status HOW:how BY:by :name :path :asked[] :ref" --grant read
 cli_cmd show "One recorded skill: its record, where it is linked, its SKILL.md
 
@@ -455,9 +458,12 @@ _skill_status() {
   fi
 }
 
+# `psm ls`: inside an organisation's folder with ANFS_SCOPE=directory (lib/anfs/scope.sh), only
+# the skills of that organisation's sources (<org>/<name>, linked); --all lists every one's
 cmd_list() {
-  local all=${CLI_OPT[all]:-false} addr name how where by asked ref agents="" st npx=false
+  local all=${CLI_OPT[all]:-false} addr name how where by asked ref agents="" st npx=false org=""
   local -A seen=()
+  ! anfs_scope_org "$all" || org="$REPLY"
   # empty: what is installed, and where the rest is (units/cli/06's L4)
   local ANFS_TABLE_EMPTY="" ANFS_TABLE_EMPTY_NEXT=""
   $all || ANFS_TABLE_EMPTY="no skills installed" ANFS_TABLE_EMPTY_NEXT="psm ls --all"
@@ -470,6 +476,7 @@ cmd_list() {
   {
     while IFS='|' read -r addr name how where by asked ref; do
       [[ -n "$addr" ]] || continue
+      [[ -z "$org" || ( "$how" == link && "${addr%%/*}" == "$org" ) ]] || continue
       st=$(_skill_status "$addr" "$name" "$how" "$where" "$agents")
       [[ "$how" != link ]] || seen[$name]=1
       anfs_row "$addr" "$st" "$how" "$by" "$name" "$where" "${asked//,/ }" "$ref"

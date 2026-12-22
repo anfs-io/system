@@ -591,13 +591,17 @@ _tracker_remove_file() {
 # has any more (its tracker's: gone). One row each: its name, its status and a version; --json adds
 # its description, categories and who asked for it (by). The columns are the command's (cli_cmd
 # --table): the patterns, the filters (--status=installed,outdated: what is installed;
-# --categories=ai) and --sort are the standard list flags (lib/anfs/table.sh).
+# --categories=ai) and --sort are the standard list flags (lib/anfs/table.sh). Inside an
+# organisation's folder with ANFS_SCOPE=directory (lib/anfs/scope.sh), only that organisation's
+# packages (<org>/<pkg>); --all is every one's.
 cmd_list() {
-  local pkg line meta_key="${CLI_OPT[meta]:-}"
+  local pkg line meta_key="${CLI_OPT[meta]:-}" org=""
   local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=() PPM_LIST_TITLE=() seen=()
   _list_about
   _list_by
   collect_packages
+  declare -F anfs_scope_org >/dev/null || source "${ANFS_LIB_DIR:-${BASH_SOURCE[0]%/*}/../anfs}/scope.sh"
+  ! anfs_scope_org "${CLI_OPT[all]:-false}" || org="$REPLY"
   # --meta KEY: only the packages that declare it, its value a column of its own on a terminal
   if [[ -n "$meta_key" ]]; then
     [[ "$meta_key" =~ ^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$ ]] ||
@@ -617,6 +621,7 @@ cmd_list() {
   {
     for pkg in ${PACKAGES[@]+"${PACKAGES[@]}"}; do
       seen[$pkg]=1
+      [[ -z "$org" || "${pkg%%/*}" == "$org" ]] || continue
       if [[ -n "$have" && ! -f "$PPM_INSTALLED_DIR/$pkg.yml" ]]; then continue; fi
       [[ -z "$meta_key" || -n "${PPM_LIST_META[$pkg]+set}" ]] || continue
       _list_row "$pkg"
@@ -626,6 +631,7 @@ cmd_list() {
       line="${pkg%.yml}"
       line="${line#"$PPM_INSTALLED_DIR"/}"
       [[ -z "${seen[$line]:-}" ]] || continue
+      [[ -z "$org" || "${line%%/*}" == "$org" ]] || continue
       [[ -z "$meta_key" || -n "${PPM_LIST_META[$line]+set}" ]] || continue
       _list_row "$line"
     done

@@ -123,6 +123,26 @@ yours), and no `repo add`/`remove`: a repository is declared in the source's `sp
 and the states are `lib/anfs/repo.sh`, shared with `anfs source`, and so is `repo push` (`anfs source
 push`): pushing is the one thing wsm does to a clone after it is made, and only when asked.
 
+### Lists that follow the directory
+
+With `ANFS_SCOPE=directory` (anfs's setting, `~/.config/anfs/anfs.local.env`; default `all`),
+`wsm ls`, `wsm repo ls` and `wsm skill ls` with no SPEC, run inside an organisation's folder
+(`~/spaces/lgat`, anything below it, or a source checkout of it), are that organisation's:
+`wsm ls` in `~/spaces/lgat/next/docs` is `wsm ls lgat/`, and says so on stderr (`lgat (from the
+current directory); --all for every organisation`). A sub-space's folder scopes to its
+organisation, not to the space. A SPEC (`wsm ls cnfs/`) or `-a`/`--all` lists as before; `--json`
+is scoped the same, with no line. Outside any organisation's folder (`~`), every space. A wsm run
+by another tool lists everything (core AGENTS.md, "Lists and --json").
+
+A bare name (no `/`) follows the directory the same way: `wsm new marketing` in `~/spaces/anfs`
+creates `anfs/marketing`, and in `~/spaces/anfs/technical` (a sub-space) `wsm new frontend` creates
+`anfs/technical/frontend`, a child of the space you are in; it says the name first (`wsm: new
+anfs/marketing (from the current directory)`). Outside every organisation's folder a bare name is
+refused (`wsm new <org>/<name>`), except an organisation's own name (its root space, as before).
+`show`, `path`, `cd`, `install` and `remove` take a bare name as that child when it is a space
+(installed, for `path`, `cd` and `remove`), saying so; otherwise they look it up as always (`wsm cd
+rws`). A name with a `/` is as written, wherever you are.
+
 ## Working in the tree
 
 `wsm new` takes a path from where you are:

@@ -11,8 +11,9 @@ defines the name), explicit (only an explicit source defines it: pcm up
 defines it), or none (never started). FROM (source/<org> or local)
 is --columns or --json only: CONTAINER says it. In a project (a
 compose.yml here or above, or -f) only its services, <project>/<service>;
--a, the catalog too. What runs is pcm ps" --alias ls \
-  --opt "-a --all: The catalog too, in a project" \
+-a, the catalog too. Inside an organisation's folder with ANFS_SCOPE=directory,
+only its sources' containers; -a, every one's. What runs is pcm ps" --alias ls \
+  --opt "-a --all: The catalog too, in a project; every organisation's" \
   --example "pcm ls --status=running" --example "pcm ls --columns=container,status,from" \
   --table "CONTAINER:container STATUS:status VERSION:version :from :description :upstream :license :url :memory :toolkit" --grant read
 # show's keys (--detail): PCM_SHOW_DETAIL, declared by lib/pcm/inspect.sh, where cmd_show is

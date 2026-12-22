@@ -110,8 +110,13 @@ svc_volumes() {
 # its containers) that no source defines is listed too, by its id or its name, undefined. Blank
 # STATUS if podman is unreachable; list never fails on it, nor on any one row.
 # A tool that wants the names reads `pcm list --json` (lib/anfs/table.sh).
+# Inside an organisation's folder with ANFS_SCOPE=directory (lib/anfs/scope.sh), the catalog is
+# that organisation's sources' resources only (a project's services stay); -a is every one's. A
+# stand-in until containers are scoped to organisations themselves (anfs-4s9vo).
 cmd_list() {
-  local id winner catalog=false
+  local id winner catalog=false org=""
+  declare -F anfs_scope_org >/dev/null || source "$ANFS_LIB_DIR/scope.sh"
+  ! anfs_scope_org "${CLI_OPT[all]:-false}" || org="$REPLY"
 
   local -a ids=()
   local -A win=() named=()
@@ -149,6 +154,7 @@ cmd_list() {
   project_list_rows
   for i in "${!ids[@]}"; do
     id="${ids[$i]}" name=$(svc_name "${ids[$i]}")
+    [[ -z "$org" || "$(svc_src "$id")" == "$org" ]] || continue
     winner="${win[$name]:-}"
     [[ -z "$PCM_PROJECT" ]] || ! project_canon "$name" >/dev/null || winner="$PCM_FILE_SOURCE/$PCM_PROJECT"
     status=""
@@ -164,7 +170,7 @@ cmd_list() {
     manifest_fields "$id" || MANIFEST=("" "" "" "" "" "" "")
     anfs_row "1$name $(printf '%04d' "$i")" "$id" "$status" "${MANIFEST[0]}" "$(svc_from "$id")" "${MANIFEST[@]:1}"
   done
-  if $catalog; then
+  if $catalog && [[ -z "$org" ]]; then
     # What the host has that no source defines: containers by their id, then data by its name
     for word in $states; do
       id="${word%=*}" name=$(svc_name "${word%=*}")

@@ -90,8 +90,10 @@ installed; --categories=ai: a category's (ppm category list: the
 categories). --json has who asked for each (by)
 
 What is installed (and outdated, and gone) by default; --all adds what the
-sources have that is not installed. --json is every package, always." --alias ls \
-  --opt "-a --all: Every package the sources have, installed or not" \
+sources have that is not installed. --json is every package, always. Inside
+an organisation's folder with ANFS_SCOPE=directory, only its packages; --all,
+every one's." --alias ls \
+  --opt "-a --all: Every package the sources have, installed or not; every organisation's" \
   --opt "--meta KEY: Only packages declaring meta.KEY (dotted), with its value (VALUE)" \
   --example "ppm ls  # what is installed" --example "ppm ls --all 'node*'  # every node package" \
   --example "ppm ls --status=outdated  # what has a newer version" \

@@ -235,6 +235,11 @@ calls after every install/remove run with the event and the packages involved:
   `skill_md`, the SKILL.md as written (anfs-ui's skill page reads it through the toolkit API). `path` is plumbing for the `psm cd` function in
   `sh/20-tools/psm.sh` (the config directory, where `example.yml` is), kept out of the usage and
   the completion.
+- `list` follows the directory (`ANFS_SCOPE=directory`, anfs.env; lib/anfs/scope.sh): inside an
+  organisation's folder only the linked skills of that organisation's sources (`<org>/<name>`;
+  an npx skill is no organisation's), with one line on stderr; `-a`/`--all` (which also adds
+  every source's skill, recorded or not) lists every organisation's. psm never reads a claim
+  (`space:<id>`) to decide: the address's organisation is the scope.
 - Commands name other commands in their output ("psm prune", "psm install <addr>"), so renaming
   one means grepping the strings, not just the dispatch.
 - The record is edited with yq building each entry whole (resource.sh's `anfs_res_rec_put`): in yq 4.52 an assignment inside an

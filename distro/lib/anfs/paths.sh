@@ -293,7 +293,7 @@ anfs_conf_files() {
 # (ANFS_WORK, ANFS_WORK_HOME, ANFS_WORK_TMP: read before any file is)
 anfs_conf_env_only() {
   case "$1" in
-    ANFS_WORK|ANFS_WORK_HOME|ANFS_WORK_TMP) return 0 ;;
+    ANFS_WORK|ANFS_WORK_HOME|ANFS_WORK_TMP|ANFS_SCOPE_RUN) return 0 ;;
     *_CONFIG_HOME|*_DATA_HOME|*_STATE_HOME|*_CACHE_HOME) return 0 ;;
   esac
   return 1

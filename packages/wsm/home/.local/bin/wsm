@@ -61,7 +61,7 @@ source "$ANFS_LIB_DIR/log.sh"
 # The platform, the linker, the manifests (links:), the lock and atomic writes (files.sh),
 # agent skills, the event log (space ids, events ls) and leases. lib/anfs is
 # one link into anfs/anfs, so a library a pull brings is there at once
-for _wsm_lib in platform link manifest files skill events lease; do
+for _wsm_lib in platform link manifest files skill events lease scope; do
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_wsm_lib.sh"
 done
@@ -117,7 +117,11 @@ CLI_EX_USAGE=64
 # A lease's row: lease list's columns, and lease holder's --json (_lease_row). SINCE is the claim's
 # HH:MM and RENEWED how long ago; claimed and renewed are the times as written
 WSM_LEASE_TABLE="SPACE:space ROLE:role HOLDER:holder STATUS:status SINCE:since RENEWED:renewed_ago :id :kind :session :pid :claim :claimed :renewed :ttl :work_ttl :listener"
+# A list with no SPEC, inside an organisation's folder with ANFS_SCOPE=directory, is that
+# organisation's (lib/anfs/scope.sh; _spec_scope): --all is every one's
+WSM_ALL_OPT="-a --all: Every organisation's, wherever you are (ANFS_SCOPE=directory)"
 cli_cmd list "The spaces the sources define, and the state of each installed one" --alias ls --arg "[spec]" \
+  --opt "$WSM_ALL_OPT" \
   --table "SPACE:space STATUS:status DIR:dir NOTE:note :missing :wrong :in_the_way :leftover :id :coordinator :file" --grant read
 cli_cmd show "One space: its state, its space.yml, its skills and repositories
 
@@ -140,7 +144,10 @@ cli_cmd remove "Unlink installed spaces; clones and your files stay" \
 cli_cmd new "Create a space in a source
 
 Create a space in a source: SOURCE/PATH anywhere, or a PATH below
-where you are. Installed too when the space around it is" --arg "space"
+where you are. With ANFS_SCOPE=directory a bare NAME is a child of the
+space you are in (anfs/marketing in ~/spaces/anfs), and show, path, cd,
+install and remove take one the same way. Installed too when the space
+around it is" --arg "space"
 cli_cmd add "Move files from the spaces tree into the source and link them back" --arg "file..."
 cli_cmd cd "Change to an installed space (requires the wsm shell function)" \
   --opt "-s --source: Its directory in the source" --arg "[query]"
@@ -151,6 +158,7 @@ cli_group repo "The repositories the spaces' space.yml files declare"
 cli_cmd "repo list" "Each repository under SPEC, and its git state
 
 Its URL is --json only (or --columns=repository,url)." --alias ls --arg "[spec]" --example "wsm repo ls lgat/" \
+  --opt "$WSM_ALL_OPT" \
   --example "wsm repo ls --status=dirty,unpushed" \
   --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir :role :name :source :source_dir" --grant read
 cli_cmd "repo install" "Clone the repositories installed spaces declare
@@ -213,6 +221,7 @@ cli_group skill "The agent skills the spaces declare
 
 The agent skills the spaces' space.yml files declare, installed into each space"
 cli_cmd "skill list" "Each skill an installed space declares, and its state there" --alias ls --arg "[spec]" \
+  --opt "$WSM_ALL_OPT" \
   --table "SKILL:skill STATUS:status REPO:repo :space :name" --grant read
 cli_cmd "skill show" "One skill a space declares: its state, where it is, its SKILL.md
 
@@ -2400,6 +2409,7 @@ cmd_install() {
   done
   _require_yq
   _spaces_load
+  for i in "${!specs[@]}"; do _spec_named "${specs[$i]}"; specs[$i]="$REPLY"; done
   _specs_expand "${specs[@]}"
   ! $prefix || $dry || anfs_confirm "install ${specs[*]} installs every space under a prefix: ${EXPANDED[*]}" "Install them?"
 
@@ -2454,13 +2464,14 @@ _match_installed() {
 
 cmd_remove() {
   local spec id rc=0
-  local -a drop=() order=()
+  local -a drop=() order=() specs=()
   for spec in "$@"; do _spec_ok "$spec"; done
   _require_yq
   _spaces_load
   _root_load
   _state_load true
-  for spec in "$@"; do
+  for spec in "$@"; do _spec_named "$spec" true; specs+=("$REPLY"); done
+  for spec in "${specs[@]}"; do
     if ! _match_installed "$spec"; then
       warn "not installed: $spec"
       rc=$EX_NOTFOUND
@@ -2715,6 +2726,7 @@ cmd_path() {
   local source=${CLI_OPT[source]:-false} q="${1:-}" first d id best=""
   _spaces_load
   _root_load
+  if $source && [[ -n "$q" ]]; then _spec_named "$q"; q="$REPLY"; fi
 
   # -s with an organisation-qualified name needs nothing installed: <source>/spaces/<the rest>
   if $source && [[ -n "$q" ]]; then
@@ -2732,6 +2744,7 @@ cmd_path() {
     fi
   fi
   _state_load false
+  if ! $source && [[ -n "$q" ]]; then _spec_named "$q" true; q="$REPLY"; fi
 
   # No query: the deepest installed space containing the current directory
   if [[ -z "$q" ]]; then
@@ -3741,8 +3754,10 @@ cmd_wait() {
 # `wsm ls [SPEC]`: every space the sources define (under SPEC), its state when installed, then the
 # spaces the tree still has that the sources no longer define. `wsm ls <id> --json` adds the files.
 cmd_list() {
-  local spec="${1:-}" id rows="" json=false detail="" f note status
+  local spec id rows="" json=false detail="" f note status
   ROWS=""
+  _spec_scope "${1:-}"; spec="$REPLY"
+  if $SCOPE_EMPTY; then anfs_table < /dev/null; return 0; fi
   [[ -z "$spec" ]] || _spec_ok "$spec"
   anfs_json_on && json=true
   _spaces_load
@@ -3796,7 +3811,7 @@ cmd_list() {
     _row "$id" "not in the source" "$REPLY" "" "" "" "" "" "" "" ""
   done
   rows="$ROWS"
-  [[ -n "$rows" || -z "$spec" ]] || fail "$EX_NOTFOUND" "nothing defined under $spec"
+  [[ -n "$rows" || -z "$spec" ]] || $SCOPED || fail "$EX_NOTFOUND" "nothing defined under $spec"
 
   # The lists other tools read: with --json (lib/anfs/table.sh), never by column. The counts are
   # --json only (the declaration's keys with no header); NOTE is their summary.
@@ -3846,6 +3861,7 @@ cmd_list() {
 # them, and its space.yml as written. A read: anfs-ui's space page reads it through the toolkit API.
 cmd_show() {
   local spec="$1" out id="" tag a b c d e f sep="$ANFS_US"
+  _spec_named "$spec"; spec="$REPLY"
   _spec_ok "$spec"
   [[ "$spec" != */ ]] || usage_err "show takes one space, not a prefix: $spec (wsm ls $spec)"
   out=$(ANFS_JSON=1 ANFS_TABLE= CLI_COMMAND=list cmd_list "$spec") || exit $?
@@ -3906,8 +3922,10 @@ cmd_show() {
 
 # `wsm repo ls [SPEC]`: the repositories the space.yml files under SPEC declare, and their state
 cmd_repo_list() {
-  local spec="${1:-}" id
+  local spec id
   ROWS=""
+  _spec_scope "${1:-}"; spec="$REPLY"
+  if $SCOPE_EMPTY; then anfs_table < /dev/null; return 0; fi
   [[ -z "$spec" ]] || _spec_ok "$spec"
   _require_yq
   _spaces_load
@@ -4238,6 +4256,16 @@ cmd_new() {
   _spaces_load
   _root_load
   gitsrc_collect
+  # ANFS_SCOPE=directory: a bare name is a child of the space you are in, else of your
+  # organisation (lib/anfs/scope.sh); outside every organisation only an organisation's own name
+  # (its root space) is taken, as before
+  local rc=0
+  anfs_scope_name "$spec" || rc=$?
+  case "$rc" in
+    0) spec="$REPLY"; anfs_note "new $spec (from the current directory)" ;;
+    2) _is_registered "$spec" ||
+         usage_err "$u (a bare name is resolved inside an organisation's folder; here, name its organisation: wsm new <org>/$spec)" ;;
+  esac
 
   src="${spec%%/*}" path=""
   [[ "$spec" != */* ]] || path="${spec#*/}"
@@ -4454,6 +4482,38 @@ cmd_add() {
 
 # The spaces under SPEC (all when none), into SEL: each a space id; a SPEC naming no space is 1
 SEL=()
+# No SPEC: the organisation the current directory is in, as its prefix (org/), into REPLY, with
+# ANFS_SCOPE=directory and no --all (lib/anfs/scope.sh, which says so on stderr); "" for every
+# space. SCOPED is true then; SCOPE_EMPTY too when the organisation has no spaces (an empty list).
+# A SPEC given is REPLY as it is: what the line names wins over the directory.
+SCOPED=false SCOPE_EMPTY=false
+_spec_scope() {
+  REPLY="${1:-}" SCOPED=false SCOPE_EMPTY=false
+  [[ -z "$REPLY" ]] || return 0
+  anfs_scope_org "${CLI_OPT[all]:-false}" || { REPLY=""; return 0; }
+  local org="$REPLY"
+  SCOPED=true
+  _spaces_load
+  if anfs_is_source "$org"; then REPLY="$org/"; else REPLY="" SCOPE_EMPTY=true; fi
+}
+
+# A bare SPACE (no /) given to a command taking one (show, path and cd, install, remove), against
+# the directory (lib/anfs/scope.sh's anfs_scope_name, ANFS_SCOPE=directory): a child of the space
+# you are in, else of your organisation, when that is a space (and installed, with <installed>:
+# after _state_load), said on stderr. Else the name as given, looked up as it always is (wsm cd
+# rws, wsm show anfs). Into REPLY.
+_spec_named() {
+  local name="$1" installed="${2:-false}" id
+  REPLY="$name"
+  anfs_scope_name "$name" || { REPLY="$name"; return 0; }
+  id="$REPLY" REPLY="$name"
+  _spaces_load
+  [[ -n "${SPACE_DIR[$id]:-}" ]] || return 0
+  ! $installed || [[ -n "${INSTALLED[$id]:-}" ]] || return 0
+  anfs_note "$id (from the current directory)"
+  REPLY="$id"
+}
+
 _skill_select() {
   local spec="${1:-}" id
   SEL=()
@@ -4462,15 +4522,17 @@ _skill_select() {
     [[ -z "$spec" ]] || _spec_match "$id" || continue
     SEL+=("$id")
   done
-  [[ -z "$spec" || ${#SEL[@]} -gt 0 ]] || anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no space matches '$spec'"
+  [[ -z "$spec" || ${#SEL[@]} -gt 0 ]] || $SCOPED || anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no space matches '$spec'"
 }
 
 # `wsm skill ls [SPEC]`: every skill the spaces under SPEC declare, and its state in the space's
 # directory: ok, partial, missing, waiting (no agent yet), * (a whole remote repo); null when the
 # space is not installed. One `skills list` per installed space that declares any.
 cmd_skill_list() {
-  local spec="${1:-}" id
+  local spec id
   ROWS=""
+  _spec_scope "${1:-}"; spec="$REPLY"
+  if $SCOPE_EMPTY; then anfs_table < /dev/null; return 0; fi
   [[ -z "$spec" ]] || _spec_ok "$spec"
   _require_yq
   _spaces_load

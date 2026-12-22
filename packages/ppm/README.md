@@ -19,6 +19,11 @@ snippets — the same way it would override a file from any other package.
 Run `ppm` for the command list and `ppm <command>` for its usage. What follows is what those
 commands are for, not how to type them.
 
+With `ANFS_SCOPE=directory` (anfs's setting; default `all`), `ppm list` run inside an
+organisation's folder (`~/spaces/rws` or below it) lists only that organisation's packages
+(`rws/<name>`), installed ones by default, `--json` too, with one line on stderr; `--all` lists
+every organisation's, installed or not. A ppm another tool runs lists everything.
+
 ## Sources and Precedence
 
 Packages — like containers, skills and spaces — come from the sources of the organisations, read

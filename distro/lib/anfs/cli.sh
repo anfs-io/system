@@ -978,6 +978,8 @@ _cli_find() {
 # Run the command the line names; help when there is none
 cli_dispatch() {
   local rc=0
+  # the run's first tool: only its lists follow the directory (scope.sh, ONLY THE COMMAND TYPED)
+  [[ -n "${ANFS_SCOPE_RUN:-}" ]] || export ANFS_SCOPE_RUN="$$"
   cli_globals "$@"
   set -- "${CLI_ARGS[@]}"
   if [[ "${1:-}" == __complete ]]; then

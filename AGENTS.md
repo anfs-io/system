@@ -1645,7 +1645,11 @@ help` documents the commands.
   - `wsm new [SOURCE/]PATH` creates a space in the source: a qualified id anywhere, a bare path
     below where you are (in the tree, or below a checkout's `spaces/`). It is installed when the
     nearest space around it is; a space made inside one takes the files below it, whose links are
-    already right.
+    already right. With `ANFS_SCOPE=directory` a bare name (no `/`) is a child of the space the
+    directory is in, else of its organisation (scope.sh's `anfs_scope_name`; `wsm new marketing`
+    in `~/spaces/anfs` is `anfs/marketing`), said first; outside every organisation only an
+    organisation's own name is taken. `show`, `path`/`cd`, `install` and `remove` take a bare
+    name the same way when that child is a space (`_spec_named`), else as always.
   - `wsm add` moves files from the tree into the source and links them back, relative
     (`anfs_link_one`), so the next install's plan keeps them. The file's space (its nearest) must be
     installed. It never takes clones, repository paths, what the source's `.gitignore` ignores, or
@@ -1980,7 +1984,8 @@ Each tool owns its settings, beside its other config (`lib/anfs/paths.sh`, "Sett
   nothing writes it as a side effect (install.sh seeds no settings file); `<tool> config set` is
   the one command that does.
 - **anfs's own** are `~/.config/anfs/anfs.env` and `anfs.local.env`: `ANFS_*` (what more than one
-  tool shares: the sources' TTL, `ANFS_SKILLS_CLI_VERSION` for psm and wsm, the API's port) and
+  tool shares: the sources' TTL, `ANFS_SKILLS_CLI_VERSION` for psm and wsm, the API's port,
+  `ANFS_SCOPE`: whether the lists follow the directory, "Lists and --json") and
   Homebrew's `HOMEBREW_NO_AUTO_UPDATE`, `HOMEBREW_NO_ENV_HINTS`, which every tool runs brew with.
 - **A layer's `<tool>.env`** (the person's layer shipping its own anfs.env) replaces core's whole
   when linked, and may lack lines core's has. What a tool declares is still every installed layer's
@@ -2005,7 +2010,7 @@ Each tool owns its settings, beside its other config (`lib/anfs/paths.sh`, "Sett
   and `$HOME/mnt` does not. `anfs_conf_read` returns values as written.
 - **Environment-only** (`anfs_conf_env_only`): every `*_{CONFIG,DATA,STATE,CACHE}_HOME` (they
   locate the files: `PCM_CONFIG_HOME` pointed at a temp dir moves pcm's two files there),
-  `ANFS_WORK`, `ANFS_WORK_HOME`, `ANFS_WORK_TMP`. A line naming one is ignored with a warning
+  `ANFS_WORK`, `ANFS_WORK_HOME`, `ANFS_WORK_TMP`, `ANFS_SCOPE_RUN`. A line naming one is ignored with a warning
   (`anfs: <file>: <NAME> is read from the environment only`).
 - Names: a tool's settings carry its prefix (`PCM_`, `OPM_`); `ANFS_` is for what tools share.
   Paths that locate a tree (`PCM_CONTAINERS_HOME`), test hooks and internal switches (`*_IN_FNOX`,
@@ -2545,6 +2550,19 @@ added there is colored in every list. Also only on a terminal:
   line) for its own (`ppm list`: `no packages installed`, `next: ppm list --all`).
 - A list of a person's things shows what they have, and `--all` what they could have (`ppm
   list`; units/cli/06's L5); `--json` stays every row, for its readers.
+- **A list follows the directory** with `ANFS_SCOPE=directory` (anfs.env; default `all`;
+  anfs-xt1ee): inside an organisation's folder (`~/spaces/lgat` or below, or a source checkout of
+  it) `wsm ls`, `wsm repo ls`, `wsm skill ls`, `psm ls`, `pcm ls` and `ppm list` list only that
+  organisation's, `--json` too, and say so in one line on stderr (`lgat (from the current
+  directory); --all for every organisation`; not under `--json` or `-q`). `--all`, or an
+  organisation named on the line (`wsm ls cnfs/`), wins: where a list takes one, the directory
+  only fills its default. A sub-space's folder scopes to its organisation. **Only the command
+  typed follows it**: `cli_dispatch` exports `ANFS_SCOPE_RUN` (the run's first tool's pid), and a
+  tool another tool runs lists everything; a program that is not a tool passes `--all`.
+  `lib/anfs/scope.sh`: `anfs_scope_at [dir]` (the organisation and space a directory is in, from
+  events.sh's lookup, the one wsm uses) and `anfs_scope_org <all>` (what a list scopes to, and its
+  line). pcm scopes by the organisation of a container's source until containers are scoped
+  themselves (anfs-4s9vo).
 
 ### Detail views and --json (lib/anfs/detail.sh)
 

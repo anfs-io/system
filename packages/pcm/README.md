@@ -7,6 +7,15 @@ like packages: `pcm up postgres` runs `anfs/postgres` unless a higher-priority s
 `postgres`. `pcm help` lists the commands. pcm's own settings are `~/.config/pcm/pcm.env`
 (shipped) and `pcm.local.env` beside it: `pcm config list` shows them, `pcm config set` writes.
 
+## Lists that follow the directory
+
+With `ANFS_SCOPE=directory` (anfs's setting; default `all`), `pcm ls` run inside an organisation's
+folder (`~/spaces/lgat` or below it) lists only the containers of that organisation's sources
+(`lgat/surfpool`, `lgat/twenty`), and says so on stderr; a project's services stay, the local
+source's and what the host has that no source defines are left out. `-a` lists every
+organisation's. This is a stand-in: containers are not yet scoped to organisations themselves
+(anfs-4s9vo), so the source a container comes from decides.
+
 ## Layout
 
 ```
