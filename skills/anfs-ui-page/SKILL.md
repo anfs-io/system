@@ -1,6 +1,6 @@
 ---
 name: anfs-ui-page
-description: Add or change a page of the anfs ui (anfs/ui, the dashboard), in core or as a package's ui plugin (anfs/wim's ui/ is the example) - a filtered list page built from the shared parts (Anfs::Facets, Views::FilterSidebar's facet_list, Views::ListTable, Views::ListPage), a show page, its entry in the rail (a nav with section:, icon:, children), and the tests and headless Chrome check that prove it. Use when asked for a new ui page or list, a filter sidebar, a table with sortable columns, a rail entry or section, or a ui plugin's pages; not for hand-rolling a list's filters or layout.
+description: Add or change a page of the anfs ui (anfs/ui, the dashboard), in core or as a package's ui plugin (anfs/wim's ui/ is the example) - a filtered list page built from the shared parts (Anfs::Facets, Views::FilterSidebar's facet_list, Views::ListTable, Views::ListPage), a show page, its entry in the rail (a nav with section:, icon:, children), and the tests and headless browser check that prove it. Use when asked for a new ui page or list, a filter sidebar, a table with sortable columns, a rail entry or section, or a ui plugin's pages; not for hand-rolling a list's filters or layout.
 ---
 
 # A page of the anfs ui
@@ -101,10 +101,12 @@ child (any depth), `children: -> { [...] }` a tree read when the page is drawn. 
   `containers/ui` (the tests, then RuboCop); a plugin's with `containers/ui/bin/plugin-test <plugin
   dir>`. RuboCop clean.
 
-## The headless Chrome check
+## The headless browser check
 
-Tests do not see layout. Before calling it done, load the page in headless Google Chrome
-(Playwright from npx, `channel: "chrome"`) against a ui running your code (a trial beside the live
+Tests do not see layout. Before calling it done, load the page in Playwright's own headless browser
+(from npx, `chromium.launch()` with no `channel`: its chromium-headless-shell; never `channel:
+"chrome"`, whose every killed launch leaves a ~2 GB `code_sign_clone` of Google Chrome on macOS,
+anfs-g00vb) against a ui running your code (a trial beside the live
 one, or the live ui after `pcm down ui && pcm up ui`), at 1440x900 and 390x844, light and dark:
 tick a box (the count and Clear change, the sidebar keeps its scroll), sort by a header, page,
 fold the filters, open the phone's Filters sheet, scroll each pane on its own; no page errors in
