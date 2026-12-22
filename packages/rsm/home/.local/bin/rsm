@@ -81,7 +81,7 @@ settings given again; LAST is where its last report ended (-: none yet).
 The store: --store's, --space's or --repo's, else the current directory's." \
   --opt "--store name: The store, by its label (dsm store list)" \
   --opt "--space id: The docs store of this space" \
-  --opt "--repo id: The store as a repository id (anfs-dev/docs)" \
+  --opt "--repo id: The store as a repository id (anfs/docs)" \
   --table "ENTRY:entry REPORT:report AUDIENCE:audience READS:reads[] LAST:last :file :repos[] :subspaces[] :schedule"
 cli_cmd facts "The facts of an entry's window, gathered with no AI
 
@@ -93,7 +93,7 @@ findings and scores. The window starts where the entry's last report ended
   --opt "--until when: The end (default now)" \
   --opt "--store name: The store, by its label (dsm store list)" \
   --opt "--space id: The docs store of this space" \
-  --opt "--repo id: The store as a repository id (anfs-dev/docs)" \
+  --opt "--repo id: The store as a repository id (anfs/docs)" \
   --detail text \
   --example "rsm facts weekly --json"
 cli_cmd run "Write the reports of entries: facts, reconcile, narrative, checks
@@ -109,7 +109,7 @@ or is held by them (waits:)." \
   --opt "--until when: The end (default now)" \
   --opt "--store name: The store, by its label (dsm store list)" \
   --opt "--space id: The docs store of this space" \
-  --opt "--repo id: The store as a repository id (anfs-dev/docs)" \
+  --opt "--repo id: The store as a repository id (anfs/docs)" \
   --opt "-n --dry-run: Say the window, the file and the counts; write nothing" \
   --opt "-f --force: Replace a report with the same end" \
   --opt "--commit: Commit the report in the store (its file only)" \
@@ -129,7 +129,7 @@ the space.yml entry it ran for, which narrows them. FINDINGS: blocking/minor.
   --arg "[entry]" \
   --opt "--store name: The store, by its label (dsm store list)" \
   --opt "--space id: The docs store of this space" \
-  --opt "--repo id: The store as a repository id (anfs-dev/docs)" \
+  --opt "--repo id: The store as a repository id (anfs/docs)" \
   --table "DOCUMENT:report ENTRY:entry END:end FINDINGS:findings COVERAGE:coverage :file :start :claim_accuracy :docs_accuracy :misses# :audience :resource"
 anfs_config_declare
 cli_standard

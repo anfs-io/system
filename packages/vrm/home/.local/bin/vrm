@@ -69,7 +69,7 @@ CLI_COMMON="list status cut gate freeze record"
 
 _VR_STORE_OPTS=(--opt "--store name: The docs store, by its label (dsm store list)"
   --opt "--space id: The docs store of this space"
-  --opt "--repo id: The store as a repository id (anfs-dev/docs)")
+  --opt "--repo id: The store as a repository id (anfs/docs)")
 
 cli_cmd list "The release resources in the sources: RELEASE VERSION PARTS
 
