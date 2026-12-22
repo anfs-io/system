@@ -31,7 +31,7 @@
 #   anfs_json_on                           true when --json was given (cli.sh sets ANFS_JSON)
 #   anfs_list_match <row>                  true when the row passes the running list's patterns
 #                                          and filters: for a list whose --json is not the
-#                                          table's (the records as written: events ls)
+#                                          table's (the records as written: event ls)
 #   anfs_list_filtering                    true when the running list was given a pattern or a
 #                                          filter
 #   anfs_list_completing                   true while completion runs the list for its values

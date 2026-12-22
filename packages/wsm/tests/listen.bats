@@ -111,7 +111,7 @@ teardown() { listen_teardown; }
   [[ "${lines[0]}" == "acme: 60 events since "* ]]
   [ "${#lines[@]}" -eq 52 ]
   [[ "${lines[50]}" == *" r-50 "* ]]
-  [[ "${lines[51]}" =~ ^\ \ \.\.\.\ 10\ more:\ wsm\ events\ ls\ --after\ [0-9a-f-]{36}$ ]]
+  [[ "${lines[51]}" =~ ^\ \ \.\.\.\ 10\ more:\ wsm\ event\ ls\ --after\ [0-9a-f-]{36}$ ]]
 }
 
 @test "--type replaces the wake set; the holder's own events never wake it" {
@@ -142,7 +142,7 @@ teardown() { listen_teardown; }
   newid=$(grep r-new "$EVF"/*.jsonl | sed 's/.*"id":"\([^"]*\)".*/\1/')
   # a run's event ingested late: created a minute before, appended now
   emit ANFS_EVENTS_TEST_MS=$(( now - 60000 )) report.filed r-late title=late
-  run wsm events ls --after "$newid"
+  run wsm event ls --after "$newid"
   [[ "$output" != *r-late* ]]
   listen 2 --claim "$C" --window 0s coordinator
   until_ 10 ended 2

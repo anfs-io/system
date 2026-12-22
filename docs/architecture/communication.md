@@ -7,8 +7,8 @@ tool's help or the code says one of these words, it means that channel and no ot
 
 | Channel | What it is | We say | Where |
 | --- | --- | --- | --- |
-| **Callbacks** | a tool runs the handlers other tools registered with it; at once, on this machine | a tool *invokes callbacks*; a listener *registers a handler* | `anfs callbacks` lists them; the library's `anfs_callback_*` |
-| **The event log** | a record of something that happened, appended to a space's log or this machine's | a tool *logs an event* | `~/.local/state/anfs/events/`; `anfs events ls` |
+| **Callbacks** | a tool runs the handlers other tools registered with it; at once, on this machine | a tool *invokes callbacks*; a listener *registers a handler* | `anfs callback list` lists them; the library's `anfs_callback_*` |
+| **The event log** | a record of something that happened, appended to a space's log or this machine's | a tool *logs an event* | `~/.local/state/anfs/events/`; `anfs event ls` |
 | **The bus** | NATS JetStream, stream `ANFS`: the event log shared across processes and machines | anfsd *publishes* events to the bus; a program *subscribes* | `anfs bus status` |
 | **The toolkit API** | JSON-RPC 2.0, described by an OpenRPC document | a client *calls a method* and gets a result or an error | `anfs rpc`; the SDK; the dashboard |
 | **Signals** | logs, metrics and traces, over OTLP | a service *emits signals* | the telemetry service, in Grafana |
@@ -64,7 +64,7 @@ API, as the dashboard or a script using the SDK would.
    can read it.
 5. **Subscribers react.** The dashboard subscribes to the bus; when `organization.added` arrives
    it reads the sources again, and the new organisation appears without a refresh. anfsd's own
-   rules subscribe too, and an agent waiting on an event (`anfs events ls -f --once`) wakes.
+   rules subscribe too, and an agent waiting on an event (`anfs event ls -f --once`) wakes.
 
 Callbacks come in when a tool's work touches other tools. When `ppm install` installs a package,
 ppm invokes its `package.installed` callbacks once the run is done: psm and wsm registered

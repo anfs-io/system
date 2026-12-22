@@ -22,7 +22,7 @@ copies nothing. A tool's built-in help is the other reference: `<tool> help`, `<
 | `tsm` | [packages/tsm](../../packages/tsm/README.md) | an optional extension (`anfs package install anfs/tsm`): Tailscale, and tsm, which joins this host to a tailnet from config and serves what a file declares |
 | `iso` | `iso help` (anfs/anfs) | the ISO catalog and store that images and machines install from |
 | nats | [packages/nats](../../packages/nats/README.md) | NATS with JetStream: the bus |
-| anfsd | [packages/anfsd](../../packages/anfsd/README.md) | the daemon: ships events, dispatches agents, `anfs bus`, `anfs agents`, `anfs inbox` |
+| anfsd | [packages/anfsd](../../packages/anfsd/README.md) | the daemon: ships events, dispatches agents, `anfs bus`, `anfs agent`, `anfs inbox` |
 | podman | [packages/podman](../../packages/podman/README.md) | podman and podman-compose, set up rootless |
 | pmm-network | `pmm help networks` | what a Linux host needs for pmm's networks (libvirt, dnsmasq) |
 | qemu, node, varlock | their `package.yml` | what pmm, psm and pcm run on |

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # lib/anfs/events.sh: space ids, anfs_event_log (one CloudEvent per line, appended to the space's log in
-# STATE) and `anfs events ls` (filters, specs through wsm, -f and --once). A temp HOME with core's
+# STATE) and `anfs event ls` (filters, specs through wsm, -f and --once). A temp HOME with core's
 # lib/anfs, anfs and wsm linked in; one organisation, acme, its default source a local directory with three spaces (acme,
 # acme/tech with ids, acme/bare without), and the tree ~/spaces/acme with acme's space.yml linked.
 # The spec's conformance examples are vendored in fixtures/events-spec (anfs-io/events; VERSION
@@ -22,7 +22,7 @@ setup() {
   export HOME="$T/home"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$T/out"
   export ANFS_LIB="$(cd "$PKGS/../distro/lib/anfs" && pwd)"
-  # core/nats's bus.sh (anfs events validate finds anfsd through it): the chorus stack's
+  # core/nats's bus.sh (anfs event validate finds anfsd through it): the chorus stack's
   mkdir -p "$HOME/.local/lib/anfs.d"
   ln -s "$PKGS/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
@@ -67,7 +67,7 @@ attr() { tail -n 1 "$EV/$1"/*.jsonl | yq -p json -oy -r "$2"; }
 ev() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  clean ${vars[@]+"${vars[@]}"} anfs events "$@"
+  clean ${vars[@]+"${vars[@]}"} anfs event "$@"
 }
 
 # --- ids ------------------------------------------------------------------------------------
@@ -349,7 +349,7 @@ some_events() {
   emit ANFS_EVENTS_TEST_MS=1761564000000 ANFS_AS=acme/tech/maintainer other.thing h
 }
 
-@test "anfs events ls: every scope, the machine's included, oldest first across months and scopes" {
+@test "anfs event ls: every scope, the machine's included, oldest first across months and scopes" {
   some_events
   run --separate-stderr ev ls
   [ "$status" -eq 0 ]
@@ -368,7 +368,7 @@ some_events() {
   [[ "${lines[0]}" == "EVENT"*"SUBJECT"*"SPACE"*"BY" ]]
 }
 
-@test "anfs events ls: --type (short or full glob), --subject, --by, --since, --after; --json and --columns" {
+@test "anfs event ls: --type (short or full glob), --subject, --by, --since, --after; --json and --columns" {
   some_events
   run ev ls --type 'report.*'
   [ "${#lines[@]}" -eq 3 ]
@@ -401,7 +401,7 @@ some_events() {
   [ "$status" -eq 64 ] && [[ "$output" == *"--once goes with -f"* ]]
 }
 
-@test "anfs events ls SPEC: wsm resolves it (an id, a prefix), never the machine scope; specs and --all are 64" {
+@test "anfs event ls SPEC: wsm resolves it (an id, a prefix), never the machine scope; specs and --all are 64" {
   some_events
   run ev ls acme/tech
   [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 3 ]
@@ -455,7 +455,7 @@ layers() {
   cat "$SPEC_EX/valid/source-updated.jsonl" > "$EV/host/2026-10.jsonl"
 }
 
-@test "anfs events ls: another layer's events (--type 'cnfs.*', its space from /cnfs/spaces/<id>/...); a month's two files in id order" {
+@test "anfs event ls: another layer's events (--type 'cnfs.*', its space from /cnfs/spaces/<id>/...); a month's two files in id order" {
   layers
   run --separate-stderr ev ls --json
   [ "$status" -eq 0 ]
@@ -490,7 +490,7 @@ layers() {
   [ "${lines[4]}" = io.cnfs.appwork.worker.started ]
 }
 
-# anfs events validate runs ANFSD_BIN (the stub prints its arguments, exits STUB_RC)
+# anfs event validate runs ANFSD_BIN (the stub prints its arguments, exits STUB_RC)
 stub_anfsd() {
   printf '#!/bin/sh
 for a; do echo "arg: $a"; done
@@ -500,7 +500,7 @@ exit ${STUB_RC:-0}
   chmod +x "$T/anfsd"
 }
 
-@test "anfs events validate: every scope's month files (both of a month), specs, files and - through anfsd validate; its exit status" {
+@test "anfs event validate: every scope's month files (both of a month), specs, files and - through anfsd validate; its exit status" {
   layers
   some_events
   stub_anfsd
@@ -515,7 +515,7 @@ exit ${STUB_RC:-0}
 arg: $(ls "$EV"/acmetech22/*.jsonl | head -1)
 arg: $(ls "$EV"/acmetech22/*.jsonl | tail -1)
 arg: $SPEC_EX/invalid/time-not-id.jsonl" ]
-  run --separate-stderr bash -c 'printf "{}\n" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$1" PATH="$1/.local/bin:$2" USER=tester ANFS_LOG=off ANFSD_BIN="$3" anfs events validate -' _ "$HOME" "$SYSPATH" "$T/anfsd"
+  run --separate-stderr bash -c 'printf "{}\n" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$1" PATH="$1/.local/bin:$2" USER=tester ANFS_LOG=off ANFSD_BIN="$3" anfs event validate -' _ "$HOME" "$SYSPATH" "$T/anfsd"
   [ "$status" -eq 0 ] && [ "$output" = "arg: validate
 arg: -
 stdin: {}" ]
@@ -524,13 +524,13 @@ stdin: {}" ]
   # no anfsd: the error names anfs/anfsd; bash validates nothing itself
   run --separate-stderr ev validate
   [ "$status" -eq 69 ]
-  [[ "$stderr" == *"events validate runs anfsd validate, the validator anfs/anfsd ships"*"next: ppm install anfs/anfsd"* ]]
+  [[ "$stderr" == *"event validate runs anfsd validate, the validator anfs/anfsd ships"*"next: ppm install anfs/anfsd"* ]]
   [[ "$stderr" != *"anfs install chorus"* ]]
   # no core/nats either (the base): the same, without its bus.sh
   rm "$HOME/.local/lib/anfs.d/nats"
   run --separate-stderr ev ANFSD_BIN="$T/anfsd" validate
   [ "$status" -eq 69 ]
-  [[ "$stderr" == *"no anfsd: events validate runs anfsd validate, the validator anfs/anfsd ships"*"next: ppm install anfs/anfsd"* ]]
+  [[ "$stderr" == *"no anfsd: event validate runs anfsd validate, the validator anfs/anfsd ships"*"next: ppm install anfs/anfsd"* ]]
   ln -s "$PKGS/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   # nothing in the log: said, exit 0
   rm -rf "$EV"
@@ -540,22 +540,22 @@ stdin: {}" ]
 
 @test "completion: --type offers the log's types, short and full (the list's values); a spec comes from wsm" {
   some_events
-  run clean anfs __complete events ls --type ""
+  run clean anfs __complete event ls --type ""
   [[ $'\n'"$output" == *$'\nreport.filed\n'* && "$output" == *io.anfs.report.closed* && "$output" == *space.made* ]]
-  run clean anfs __complete events ls --subject=
+  run clean anfs __complete event ls --subject=
   [[ "$output" == *"--subject=r-1"* && "$output" == *"--subject=r-2"* ]]
-  run clean anfs __complete events ls --actor=
+  run clean anfs __complete event ls --actor=
   [[ "$output" == *"--actor=claude:1"* ]]
-  run clean anfs __complete events ls ""
+  run clean anfs __complete event ls ""
   [[ "$output" == *acme/tech* && "$output" == *"acme/"* ]]
 }
 
 # --- follow ---------------------------------------------------------------------------------
 
-# Run `anfs events ls <args>` in the background; its pid in BG, its output in $T/bg
+# Run `anfs event ls <args>` in the background; its pid in BG, its output in $T/bg
 bg() {
   ( exec env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
-      "$HOME/.local/bin/anfs" events ls "$@" ) > "$T/bg" 2>&1 3>&- &
+      "$HOME/.local/bin/anfs" event ls "$@" ) > "$T/bg" 2>&1 3>&- &
   BG=$!
 }
 # Wait up to <n> seconds for BG to exit; its status in BG_RC (124 when it is still running, then killed)
@@ -778,7 +778,7 @@ deadline" ]
   [ "${lines[4]}" = "[$(printf 'a%.0s' {1..63})]" ]
 }
 
-@test "anfs events ls: a HOST column when the events come from more than one host; --host filters; one host, none" {
+@test "anfs event ls: a HOST column when the events come from more than one host; --host filters; one host, none" {
   cd "$SRC/spaces/tech"
   emit ANFS_HOST=mini report.filed r-1 to=file
   emit ANFS_HOST=mini report.closed r-1 commit=abc1234
@@ -823,7 +823,7 @@ deadline" ]
   canonical "$(tail -n 1 "$EV/acmetech22"/*.jsonl)"
 }
 
-@test "anfs events ls: --domain, --severity (warn+ is warn and above; an event with none has its verb's), --source; their columns" {
+@test "anfs event ls: --domain, --severity (warn+ is warn and above; an event with none has its verb's), --source; their columns" {
   cd "$SRC/spaces/tech"
   emit report.filed r-1 to=file
   emit package.failed core/x step=install

@@ -176,7 +176,7 @@ JSON
   chmod +x "$T/bin/claude" "$T/bin/agy"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
-  [ "${lines[5]}" = "dispatch	fail	2 rules loaded, 1 disabled, 1 off (dispatcher: none), 1 invalid (anfs agents rules); 1 working, 2 queued, 2 held" ]
+  [ "${lines[5]}" = "dispatch	fail	2 rules loaded, 1 disabled, 1 off (dispatcher: none), 1 invalid (anfs agent rules); 1 working, 2 queued, 2 held" ]
   [ "${lines[6]}" = "harness claude	ok	$T/bin/claude, 2.1.296 (Claude Code)" ]
   [ "${lines[7]}" = "harness pi	fail	pi is not on PATH (a rule uses it)" ]
   [ "${lines[8]}" = "harness antigravity	ok	$T/bin/agy, version not asked: agy --version hangs" ]
@@ -198,8 +198,8 @@ JSON
   printf 'since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row\n' > "$AS/paused"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
-  [ "${lines[5]}" = "dispatch	unavailable	0 rules loaded, 0 disabled, 2 unavailable here (job: needs anfs work (ppm install anfs-dev/dev)), 0 invalid (anfs agents rules); 0 working, 0 queued, 0 held" ]
-  [ "${lines[6]}" = "pause	paused	since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row (anfs agents resume)" ]
+  [ "${lines[5]}" = "dispatch	unavailable	0 rules loaded, 0 disabled, 2 unavailable here (job: needs anfs work (ppm install anfs-dev/dev)), 0 invalid (anfs agent rules); 0 working, 0 queued, 0 held" ]
+  [ "${lines[6]}" = "pause	paused	since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row (anfs agent resume)" ]
   [ "${lines[7]}" = "harness claude	ok	$T/bin/claude, 2.1.296 (Claude Code)" ]
 }
 

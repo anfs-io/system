@@ -36,10 +36,10 @@
 #   notify [--group G] [-n] <title> <message>
 #                                      an OS notification to the person at this host, the one
 #                                      notifier (lib/anfs/notify.sh; ANFS_NOTIFY, ANFS_NOTIFY_CMD)
-#   events ls [spec...] [--all] [-f [--once]] [--type=G] [--subject=S] [--since D] [--by=A] [--after ID]
+#   event ls [spec...] [--all] [-f [--once]] [--type=G] [--subject=S] [--since D] [--by=A] [--after ID]
 #                                      the event log of every space and the machine scope, or of
-#                                      the spaces named (lib/anfs/events.sh; wsm events ls too)
-#   events validate [spec-or-file...] [--all]
+#                                      the spaces named (lib/anfs/events.sh; wsm event ls too)
+#   event validate [spec-or-file...] [--all]
 #                                      the log (or files) against the event spec, through
 #                                      anfsd validate (anfs/anfsd)
 #   tool new <name> [--source S] [--description TEXT] [--records]
@@ -54,7 +54,7 @@
 #   iso (iso: the ISO catalog and store, lib/anfs/iso.sh)
 #
 # From packages: `anfs <name>`, when anfs declares no such command, execs ~/.local/bin/anfs-<name>
-# with the rest of the line (anfs/anfs's anfs work, anfs-dev/dev's anfs hooks). Nothing of a package is
+# with the rest of the line (anfs/anfs's anfs work and anfs hook). Nothing of a package is
 # sourced into anfs, and a declared command always wins.
 #
 # Cherry-picking within a source is each tool's business: ppm install lgat/rails,
@@ -108,7 +108,7 @@ if [[ -f "$ANFS_LIB_DIR/onboard.sh" ]]; then source "$ANFS_LIB_DIR/onboard.sh"; 
 # anfs report (lib/anfs/report.sh), which sources platform.sh and skill.sh when it needs them
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/report.sh" ]]; then source "$ANFS_LIB_DIR/report.sh"; fi
-# The event log (lib/anfs/events.sh): anfs_event_log, and anfs events ls
+# The event log (lib/anfs/events.sh): anfs_event_log, and anfs event ls
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/events.sh" ]]; then source "$ANFS_LIB_DIR/events.sh"; fi
 # anfs interaction (lib/anfs/interaction.sh), on events.sh's space, actor and id
@@ -335,12 +335,13 @@ that is still there (mise and its tools, the base formulas,
 Homebrew if it installed it)." \
   --opt "-y --yes: Do not ask before imploding" \
   --opt "--all: That too, and nothing that was on the machine before anfs"
-cli_cmd callbacks "Who listens to which tool's callbacks
+cli_group callback "Callbacks: who listens to which tool's"
+cli_cmd "callback list" "Who listens to which tool's callbacks
 
 Who listens to which tool's callbacks (ppm invokes
 package.installed and package.removed, wsm space.installed
 and space.removed): tool, listener, ok or stale, handler,
-the events it hears (-: every one)" \
+the callbacks it hears (-: every one)" \
   --table "TOOL:tool LISTENER:listener STATUS:status HANDLER:handler ON:on"
 cli_cmd setup "Make the installed anfs yours: core, its packages, the sources, the toolkit
 
@@ -535,11 +536,11 @@ die() {
   echo "anfs: $*" >&2; exit 1
 }
 
-# --- events (lib/anfs/events.sh) ------------------------------------------------------------------
+# --- event (lib/anfs/events.sh) ------------------------------------------------------------------
 
-# `anfs events ls [SPEC...] [--all]`: no SPEC (or --all) is every scope, the host's included; SPECs
+# `anfs event ls [SPEC...] [--all]`: no SPEC (or --all) is every scope, the host's included; SPECs
 # are resolved by wsm (wsm __event_spaces prints the id of each space they name)
-cmd_events_list() {
+cmd_event_list() {
   local all=${CLI_OPT[all]:-false}
   _need_lib anfs_event_ls "events.sh"
   ANFS_EVENTS_DIRS=() ANFS_EVENTS_EVERY=false
@@ -552,8 +553,8 @@ cmd_events_list() {
   anfs_event_ls
 }
 
-# `anfs events validate [SPEC|FILE...] [--all]`: no argument (or --all) is every scope; an argument
-# that is a file (or -) goes to anfsd validate as it is, the others are SPECs, as events ls takes
+# `anfs event validate [SPEC|FILE...] [--all]`: no argument (or --all) is every scope; an argument
+# that is a file (or -) goes to anfsd validate as it is, the others are SPECs, as event ls takes
 _events_specs() {
   local sid rc=0 out
   anfs_tool_bin wsm
@@ -564,7 +565,7 @@ _events_specs() {
     [[ -z "$sid" ]] || ANFS_EVENTS_DIRS+=("$ANFS_EVENTS_HOME/$sid")
   done <<< "$out"
 }
-cmd_events_validate() {
+cmd_event_validate() {
   local all=${CLI_OPT[all]:-false} a
   local -a files=() specs=()
   _need_lib anfs_event_validate "events.sh"
@@ -585,7 +586,7 @@ cmd_events_validate() {
 complete_spec() {
   anfs_tool_bin wsm
   [[ -x "$REPLY" ]] || return 0
-  "$REPLY" __complete events ls "" 2>/dev/null | cut -f1
+  "$REPLY" __complete event ls "" 2>/dev/null | cut -f1
 }
 
 # --- callbacks, log (lib/anfs/callbacks.sh, log.sh) ----------------------------------------------
@@ -601,7 +602,7 @@ ppm_callback_state() {
 }
 
 # Read-only: why did my listener not run? To watch an event happen, run the tool with -d.
-cmd_callbacks() {
+cmd_callback_list() {
   _need_lib anfs_callback_list callbacks.sh
   local out
   out=$(anfs_callback_list)

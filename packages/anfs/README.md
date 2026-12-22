@@ -12,7 +12,7 @@ the installed anfs's (core's `distro/`, which the `anfs` formula installs: `<pre
 | `lib/anfs/` (the installed anfs's) | the libraries every tool sources: `platform.sh` (`platform`, `os`), `link.sh`, `manifest.sh` and `files.sh` (how packages and spaces are placed: links, `links:`/`files:`/`platforms:`, copies), `paths.sh` (where everything lives, and every tool's settings: `anfs_load_conf`), `sources.sh` (the organisations and their sources), `rename.sh` (`anfs organization migrate`'s moves: a checkout's new place through every record and link), `repo.sh` (one clone at one path: clone, state, pull, ssh, push; and the `push` command `anfs source` and `wsm repo` share), `resolve.sh` (the one lookup library: finding resources in a tool's local origin and the sources, ordering them by dependency), `stacks.sh` (stacks: the manifest, install and remove, the record), `iso.sh` (the ISO store, its catalog and the `iso` commands) |
 | `~/.config/anfs/machine.yml` | this machine's organisations, written by `anfs organization` and `anfs source` only (below, "Organisations and sources"); `~/.config/anfs/organizations/<org>.yml`, their organization.yml files, links `anfs source update` makes; the tool's own list is `lib/anfs/machine.yml` (the installed anfs's, read-only) |
 | `~/.config/anfs/anfs.env` | anfs's own settings (`ANFS_*`, shared by the tools) and Homebrew's, each documented with its default; each tool ships its own `~/.config/<tool>/<tool>.env` |
-| `~/.local/bin/anfs-hooks` | `anfs hooks status\|install\|uninstall [repo...]`: wires a repo (a source's alias or a path; none: `ANFS_HOOKS_REPOS`) to core's git hook runner through its own `core.hooksPath`, never the global one; a repo with a hooksPath of its own is left alone, one on anfs-dev/dev's old `~/.config/git/ppm-hooks` is moved |
+| `~/.local/bin/anfs-hook` | `anfs hook status\|install\|uninstall [repo...]`: wires a repo (a source's alias or a path; none: `ANFS_HOOKS_REPOS`) to core's git hook runner through its own `core.hooksPath`, never the global one; a repo with a hooksPath of its own is left alone, one on anfs-dev/dev's old `~/.config/git/ppm-hooks` is moved |
 | `lib/anfs/git-hooks/` | the git hook runner: the repo's own `.git/hooks/<hook>`, then each package's piece, `~/.local/lib/anfs.d/<package>/hooks/<hook>` (`git config anfs.hook.<package> off` skips one); anfs/anfs's are pre-commit (manifests, bands, the layering check where a repo has `.layering-allow`) and pre-push (patch bumps where `git config anfs.bump patch`) |
 | `~/.local/bin/anfs-work` | `anfs work`: jobs, one piece of work in its own git worktrees under `~/work` (below, "Jobs: anfs work") |
 | `~/.config/sh/10-lib/anfs.sh` | the shell wrapper that reloads the shell after `anfs install`, `remove` and `src install` |
@@ -194,7 +194,7 @@ anfs work remove [-f] [-y] <job>             worktrees, merged branches, the dir
   is not a branch name, has a `/` or is `main` or `master` (64). A job that exists is 73.
 - `new` cuts each branch from REF, default the repo's main (a branch of that name that exists
   already is checked out as it is), and moves a source still on anfs-dev/dev's old hooks
-  (`~/.config/git/ppm-hooks`) to core's runner (`anfs hooks`); it wires no other hooks. It never
+  (`~/.config/git/ppm-hooks`) to core's runner (`anfs hook`); it wires no other hooks. It never
   pushes and never commits.
 - A job's state is the worst of its repos': `missing` (the worktree is gone), `dirty`, `ahead N`
   (commits not in main, summed), `clean` (nothing done yet), `merged` (its commits are in main).
@@ -253,6 +253,6 @@ trips are in the anfs-dev source.
 
 **Events** (`lib/anfs/events.sh`): `anfs_event_log` appends one CloudEvent per line to
 `~/.local/state/anfs/events/<space id>/<YYYY-MM>.jsonl` (`host/` outside any space); `anfs report`
-logs `report.filed` and `report.closed`, `anfs organization` and `anfs source` `organization.added|removed|changed` and `source.added|removed|changed|updated` (the merged view, last seen in `$XDG_STATE_HOME/anfs/sources.view`), ppm `package.*`. `anfs events ls [SPEC...] [--all]` reads every space and
+logs `report.filed` and `report.closed`, `anfs organization` and `anfs source` `organization.added|removed|changed` and `source.added|removed|changed|updated` (the merged view, last seen in `$XDG_STATE_HOME/anfs/sources.view`), ppm `package.*`. `anfs event ls [SPEC...] [--all]` reads every space and
 the machine scope (SPECs resolved by wsm), with `--type`, `--subject`, `--since`, `--by`, `--after`,
 `--json`, and `-f [--once]` to follow or wait. `ANFS_EVENTS=off` turns it off. AGENTS.md "Events".

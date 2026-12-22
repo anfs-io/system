@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # lib/anfs/callbacks.sh: registering with a tool, and the tool invoking the callbacks of whoever did.
-# Also `anfs callbacks` and `anfs log`, the commands over this and log.sh.
+# Also `anfs callback list` and `anfs log`, the commands over this and log.sh.
 # Run: bats packages/anfs/tests/
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
@@ -63,7 +63,7 @@ SH
   [ "$output" = "two" ]
 }
 
-@test "invoke calls every listener with the event and the arguments, in order" {
+@test "invoke calls every listener with the callback and the arguments, in order" {
   anfs_callback_register toola one "listener a"
   anfs_callback_register toola two "listener b --flag"
   anfs_callback_invoke toola thing.installed x "y z"
@@ -137,7 +137,7 @@ SH
   [ "$PWD" = "$here" ]
 }
 
-@test "a tool's own invoker replaces the default, and gets name, handler, event, arguments" {
+@test "a tool's own invoker replaces the default, and gets name, handler, callback, arguments" {
   toola_callback_run() { echo "$*" >> "$CALLS"; }
   anfs_callback_register toola pkg/one some_function
   anfs_callback_invoke toola thing.installed x y
@@ -155,7 +155,7 @@ SH
   [ "${lines[1]}" = "toolb"$'\t'"pkg/x"$'\t'"stale"$'\t'"fn"$'\t' ]
 }
 
-@test "--on records the events with the handler; without it the registration stays a bare handler" {
+@test "--on records the callbacks with the handler; without it the registration stays a bare handler" {
   anfs_callback_register toola one "listener a" --on thing.removed
   anfs_callback_register toola two "listener b" --on thing.installed thing.removed
   anfs_callback_register toola three "listener c" --on thing.installed --on thing.moved
@@ -170,7 +170,7 @@ SH
   [ "$(yq -r '.one' "$FILE")" = "listener a" ]
 }
 
-@test "--on needs an event, and anything else after the handler is refused" {
+@test "--on needs a callback, and anything else after the handler is refused" {
   run anfs_callback_register toola one "listener a" --on
   [ "$status" -eq 1 ]
   run anfs_callback_register toola one "listener a" thing.removed
@@ -180,7 +180,7 @@ SH
   [ ! -e "$FILE" ]
 }
 
-@test "invoke calls a listener with --on only for its events; one without hears every event" {
+@test "invoke calls a listener with --on only for its callbacks; one without hears every callback" {
   anfs_callback_register toola one "listener a" --on thing.removed
   anfs_callback_register toola two "listener b"
   anfs_callback_register toola three "listener c" --on thing.installed thing.removed
@@ -197,7 +197,7 @@ SH
   [ "${#lines[@]}" -eq 6 ]
 }
 
-@test "list shows the events a registration hears, comma-separated" {
+@test "list shows the callbacks a registration hears, comma-separated" {
   anfs_callback_register toola one "listener a" --on thing.installed thing.removed
   run anfs_callback_list toola
   [ "$output" = "toola"$'\t'"one"$'\t'"ok"$'\t'"listener a"$'\t'"thing.installed,thing.removed" ]
@@ -211,20 +211,20 @@ anfs_cmd() {
     "$BATS_TEST_DIRNAME/../../../distro/bin/anfs" "$@"
 }
 
-@test "anfs callbacks: every registration; ppm's are ok while the package is installed" {
-  run anfs_cmd callbacks
+@test "anfs callback list: every registration; ppm's are ok while the package is installed" {
+  run anfs_cmd callback list
   [ "$output" = "no callbacks registered" ]
   anfs_callback_register wsm stack/obsidian "listener x" --on space.installed space.removed
   anfs_callback_register ppm core/psm psm_ppm_changed
   anfs_callback_register ppm core/gone old_fn
   mkdir -p "$XDG_STATE_HOME/ppm/installed/core"
   echo "version: 0.1.0" > "$XDG_STATE_HOME/ppm/installed/core/psm.yml"
-  run anfs_cmd callbacks
+  run anfs_cmd callback list
   [ "$status" -eq 0 ]
   [[ "$output" == *"ppm"$'\t'"core/psm"$'\t'"ok"$'\t'"psm_ppm_changed"* ]]
   [[ "$output" == *"ppm"$'\t'"core/gone"$'\t'"stale"$'\t'"old_fn"* ]]
   [[ "$output" == *"wsm"$'\t'"stack/obsidian"$'\t'"ok"$'\t'"listener x"$'\t'"space.installed,space.removed"* ]]
-  run anfs_cmd callbacks wsm
+  run anfs_cmd callback list wsm
   [ "${#lines[@]}" -eq 1 ]
 }
 

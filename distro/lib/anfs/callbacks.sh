@@ -8,22 +8,22 @@
 # space.installed and space.removed with the spaces' ids. A callback is synchronous and on this
 # machine; it is never sent anywhere (the event log and the bus are lib/anfs/events.sh and anfsd).
 #
-#   anfs_callback_register   <tool> <name> <handler> [--on <event>...]
+#   anfs_callback_register   <tool> <name> <handler> [--on <callback>...]
 #                                                    add or replace <name>'s registration; with
-#                                                    --on, it hears only those events
+#                                                    --on, it hears only those callbacks
 #   anfs_callback_unregister <tool> <name>
-#   anfs_callback_invoke     <tool> <event> <arg>... call every listener of <tool> for <event>
-#   anfs_callback_list       [tool]                  tool, name, state, handler, events (tab-separated)
+#   anfs_callback_invoke     <tool> <callback> <arg>... call every listener of <tool> for <callback>
+#   anfs_callback_list       [tool]                  tool, name, state, handler, callbacks (tab-separated)
 #   anfs_callback_file       <tool>                  the registrations file
 #
 # Registrations live in $ANFS_STATE_HOME/callbacks/<tool>.yml, one file per invoking tool, keyed
-# by name: `name: handler` for one that hears every event, `name: {handler: ..., on: [...]}` for
+# by name: `name: handler` for one that hears every callback, `name: {handler: ..., on: [...]}` for
 # one with --on. They are anfs's, not the tool's, because a registration belongs to the listener:
 # it lasts as long as the listener is installed, so a tool's own implode (which deletes that
 # tool's state, and leaves both it and its listeners installed) must not drop it.
 #
-# A handler is a command line: it runs as `<handler> <event> <arg>...`. A tool whose handlers are
-# something else defines <tool>_callback_run <name> <handler> <event> <arg>... to run one
+# A handler is a command line: it runs as `<handler> <callback> <arg>...`. A tool whose handlers are
+# something else defines <tool>_callback_run <name> <handler> <callback> <arg>... to run one
 # (ppm's are functions of the registering package's install.sh), and may define
 # <tool>_callback_state <name> <handler> to say `ok` or `stale` for anfs_callback_list.
 #
@@ -31,7 +31,7 @@
 #
 # A listener in another package registers from its install.sh, which ppm runs with this loaded:
 #
-#   post_install() { anfs_callback_register wsm "$PPM_CURRENT_PACKAGE" "ovm space apply --event"; }
+#   post_install() { anfs_callback_register wsm "$PPM_CURRENT_PACKAGE" "ovm space apply --callback"; }
 #   post_remove()  { anfs_callback_unregister wsm "$PPM_CURRENT_PACKAGE"; }
 #
 # Requires log.sh. Functions only; written for the bash floor (5.2, see bash.sh).
@@ -45,17 +45,17 @@ anfs_callback_register() {
   local tool="${1:-}" name="${2:-}" handler="${3:-}" file arg
   local -a on=()
   [[ -n "$tool" && -n "$name" && -n "$handler" ]] ||
-    { anfs_warn "anfs_callback_register needs <tool> <name> <handler> [--on <event>...]"; return 1; }
+    { anfs_warn "anfs_callback_register needs <tool> <name> <handler> [--on <callback>...]"; return 1; }
   shift 3
   if [[ $# -gt 0 ]]; then
-    [[ "$1" == --on ]] || { anfs_warn "anfs_callback_register: unexpected '$1' (--on <event>...)"; return 1; }
+    [[ "$1" == --on ]] || { anfs_warn "anfs_callback_register: unexpected '$1' (--on <callback>...)"; return 1; }
     for arg in "$@"; do
       [[ "$arg" == --on ]] && continue
       [[ -n "$arg" && "$arg" != *[[:space:]]* ]] ||
-        { anfs_warn "anfs_callback_register: '$arg' is not an event name"; return 1; }
+        { anfs_warn "anfs_callback_register: '$arg' is not a callback name"; return 1; }
       on+=("$arg")
     done
-    [[ ${#on[@]} -gt 0 ]] || { anfs_warn "anfs_callback_register: --on needs an event"; return 1; }
+    [[ ${#on[@]} -gt 0 ]] || { anfs_warn "anfs_callback_register: --on needs a callback"; return 1; }
   fi
   file=$(anfs_callback_file "$tool")
   mkdir -p "${file%/*}"
@@ -78,8 +78,8 @@ anfs_callback_unregister() {
   anfs_debug "callbacks: $name unregistered from $tool"
 }
 
-# A file's registrations, one per line: name, handler, its events space-separated ("" for every
-# event), tab-separated
+# A file's registrations, one per line: name, handler, its callbacks space-separated ("" for
+# every one), tab-separated
 _anfs_callback_entries() {
   yq -r 'to_entries | .[] | [.key,
     ((.value | select(tag == "!!map") | .handler) // .value),
@@ -106,8 +106,8 @@ _anfs_callback_state() {
 }
 
 anfs_callback_invoke() {
-  local tool="${1:-}" event="${2:-}" file name handler on invoke rc
-  [[ -n "$tool" && -n "$event" ]] || return 0
+  local tool="${1:-}" callback="${2:-}" file name handler on invoke rc
+  [[ -n "$tool" && -n "$callback" ]] || return 0
   shift 2
   [[ $# -gt 0 ]] || return 0
   file=$(anfs_callback_file "$tool")
@@ -118,21 +118,21 @@ anfs_callback_invoke() {
   # fd 3 keeps a handler that reads stdin from consuming the registrations
   while IFS=$'\t' read -r -u 3 name handler on; do
     [[ -n "$name" && -n "$handler" ]] || continue
-    [[ -z "$on" || " $on " == *" $event "* ]] || continue
-    anfs_debug "callbacks: $tool $event -> $name ($# arg(s)): $handler"
+    [[ -z "$on" || " $on " == *" $callback "* ]] || continue
+    anfs_debug "callbacks: $tool $callback -> $name ($# arg(s)): $handler"
     rc=0
-    ( "$invoke" "$name" "$handler" "$event" "$@" ) || rc=$?
+    ( "$invoke" "$name" "$handler" "$callback" "$@" ) || rc=$?
     case "$rc" in
       0) ;;
-      127) [[ "$invoke" != _anfs_callback_run ]] && anfs_warn "callback of $name for $tool $event failed (exit 127)" ;;
-      *) anfs_warn "callback of $name for $tool $event failed (exit $rc): $handler" ;;
+      127) [[ "$invoke" != _anfs_callback_run ]] && anfs_warn "callback of $name for $tool $callback failed (exit 127)" ;;
+      *) anfs_warn "callback of $name for $tool $callback failed (exit $rc): $handler" ;;
     esac
   done 3< <(_anfs_callback_entries "$file")
   return 0
 }
 
 # Every registration, of <tool> or of every tool that has any: tool, name, state, handler, and
-# the events it hears, comma-separated (empty: every event)
+# the callbacks it hears, comma-separated (empty: every one)
 anfs_callback_list() {
   local tool file name handler on state
   local -a tools=()

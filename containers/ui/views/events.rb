@@ -137,12 +137,12 @@ module Views
       when :unmounted
         p(class: "muted events-state m-0 w-full") do
           "Only the events since the ui started: the event log is not mounted (ANFS_UI_EVENTS_DIR). " \
-            "Every one: anfs events ls --all"
+            "Every one: anfs event ls --all"
         end
       else
         return if events.size < Anfs::EventLog::KEEP
 
-        p(class: "muted events-state m-0 w-full") { "The latest #{Anfs::EventLog::KEEP}. Every one: anfs events ls --all" }
+        p(class: "muted events-state m-0 w-full") { "The latest #{Anfs::EventLog::KEEP}. Every one: anfs event ls --all" }
       end
     end
 

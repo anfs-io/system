@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# anfs hooks — wire core's git hook runner into repos, one repo at a time (anfs/anfs)
+# anfs hook — wire core's git hook runner into repos, one repo at a time (anfs/anfs)
 #
-# Run as `anfs hooks ...`: anfs runs anfs-<name> from ~/.local/bin for a command it does not
+# Run as `anfs hook ...`: anfs runs anfs-<name> from ~/.local/bin for a command it does not
 # declare itself. The runner is ~/.local/lib/anfs/git-hooks (core AGENTS.md, "Git hooks"): each
 # package's piece in ~/.local/lib/anfs.d/<package>/hooks/<hook> decides whether it applies.
 #
@@ -9,7 +9,7 @@
 # core.hooksPath would apply to every repo on the machine. The runner still runs the repo's own
 # .git/hooks first, so wiring hides nothing. Git does not carry hooks through a clone, so a repo
 # is wired by name (an alias of a source, or a path), or by the setting ANFS_HOOKS_REPOS (the
-# repos `anfs hooks install` wires when none is named). Replaces anfs-dev/dev's anfs hooks: a
+# repos `anfs hook install` wires when none is named). Replaces anfs-dev/dev's anfs hook: a
 # repo still pointed at that one's directory is moved to the runner.
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
@@ -25,7 +25,7 @@ fi
 [ -z "${ANFS_WORK:-}" ] || [ ! -f "$_anfs_lib/work.sh" ] || . "$_anfs_lib/work.sh"
 
 if [[ ! -f "$_anfs_lib/paths.sh" ]]; then
-  echo "anfs hooks: ${_anfs_lib:-the anfs library} is missing or out of date: install or upgrade anfs, or set ANFS_LIB" >&2
+  echo "anfs hook: ${_anfs_lib:-the anfs library} is missing or out of date: install or upgrade anfs, or set ANFS_LIB" >&2
   exit 69
 fi
 # The bash floor, first: re-execs under bash 5 when this is macOS's 3.2
@@ -34,14 +34,14 @@ source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
 for _lib in log.sh cli.sh table.sh sources.sh; do
-  [[ -f "$ANFS_LIB_DIR/$_lib" ]] || { echo "anfs hooks: $ANFS_LIB_DIR is out of date: upgrade anfs, or set ANFS_LIB" >&2; exit 69; }
+  [[ -f "$ANFS_LIB_DIR/$_lib" ]] || { echo "anfs hook: $ANFS_LIB_DIR is out of date: upgrade anfs, or set ANFS_LIB" >&2; exit 69; }
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_lib"
 done
 unset _lib
 anfs_gitsrc_env
 
-CLI_TOOL="anfs hooks"
+CLI_TOOL="anfs hook"
 CLI_DESCRIPTION="git hooks: core's hook runner wired into repos, one repo at a time"
 # The runner, in the library this run loaded (ANFS_LIB, else the installed anfs's: core AGENTS.md,
 # "Where the library is"): a checkout's, so a pull of core changes every wired repo's hooks at once,
@@ -59,7 +59,7 @@ cli_cmd install "Point each repo's own core.hooksPath at core's hook runner
 
 A repo is a source's alias or a path; without names, ANFS_HOOKS_REPOS's.
 A repo with a core.hooksPath of its own is left alone. Never global." \
-  --arg "[repo...]" --example "anfs hooks install core stack"
+  --arg "[repo...]" --example "anfs hook install core stack"
 cli_cmd uninstall "Unset it again, only where it is the runner's (or the old hooks')" --arg "[repo...]"
 cli_standard
 

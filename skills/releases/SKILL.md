@@ -58,5 +58,5 @@ On push, the pre-push piece of a part's repo runs `vrm bump`. It commits `versio
 refuses the push with `bumped: push again`. Push once more and it goes. That refusal is not a
 failure.
 
-A repo is wired to the hook runner by `anfs hooks install <repo>`, and `git config vrm.bump off`
+A repo is wired to the hook runner by `anfs hook install <repo>`, and `git config vrm.bump off`
 turns the piece off.

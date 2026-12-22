@@ -62,7 +62,7 @@ CLI_DESCRIPTION="jobs: one piece of work on the toolkit, in its own git worktree
 # Where a job's per-number directories go (the sockets, TMPDIR). /tmp, not $TMPDIR: macOS's is
 # too long for a socket's path. Tests point it elsewhere.
 : "${ANFS_WORK_TMP:=/tmp}"
-# core's git hook runner (anfs hooks), and anfs-dev/dev's hooks before it: a source whose repo
+# core's git hook runner (anfs hook), and anfs-dev/dev's hooks before it: a source whose repo
 # is still wired to those is moved to the runner when a job is made of it
 ANFS_WORK_HOOKS_DIR="$ANFS_LIB_INSTALLED/git-hooks"
 ANFS_WORK_HOOKS_OLD="$XDG_CONFIG_HOME/git/ppm-hooks"
@@ -287,8 +287,8 @@ _worktree_add() {
 }
 
 # A worktree shares its repository's config, so a job's worktree has its repo's hooks as they are:
-# a repo is wired by `anfs hooks install`, never by making a job. One still wired to anfs-dev/dev's
-# old hooks is moved to core's runner, as `anfs hooks install` would.
+# a repo is wired by `anfs hook install`, never by making a job. One still wired to anfs-dev/dev's
+# old hooks is moved to core's runner, as `anfs hook install` would.
 _wire_hooks() {
   local wt="$1"
   [[ "$(git -C "$wt" config --local --get core.hooksPath 2>/dev/null)" == "$ANFS_WORK_HOOKS_OLD" ]] || return 0

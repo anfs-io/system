@@ -2,7 +2,7 @@
 # anfs inbox (anfs/anfsd's anfs-inbox, agents/04): ls and show from fixture records as anfsd
 # leaves them (approvals/<id>/approval.json and its files; runs/<id>/run.json for unhandled work),
 # with anfsd down; the answers through a stub anfsd that records its argv (the inbox path, whose
-# checks are anfsd's own Go tests); redispatch through a stub anfs-agents; the toolkit API's
+# checks are anfsd's own Go tests); redispatch through a stub anfs-agent; the toolkit API's
 # grants. A temp HOME; PATH is the stubs, yq, bash, git and the system's.
 # Run: bats packages/anfsd/tests </dev/null
 
@@ -31,12 +31,12 @@ printf '%s\n' "$*" >> "$STUB/anfsd.calls"
 [ ! -f "$STUB/rc" ] || exit "$(cat "$STUB/rc")"
 echo '{"status":"sent"}'
 SH
-  # anfs agents redispatch: its argv
-  cat > "$HOME/.local/bin/anfs-agents" <<'SH'
+  # anfs agent redispatch: its argv
+  cat > "$HOME/.local/bin/anfs-agent" <<'SH'
 #!/bin/sh
 printf '%s\n' "$*" >> "$STUB/agents.calls"
 SH
-  chmod +x "$T/anfsd" "$HOME/.local/bin/anfs-agents"
+  chmod +x "$T/anfsd" "$HOME/.local/bin/anfs-agent"
   printf 'ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfsd/anfsd.local.env"
   for t in yq bash git; do ln -s "$(command -v "$t")" "$T/sys/$t"; done
   export PATH="$T/sys:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -251,7 +251,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ "$(cat "$STUB/anfsd.calls")" = "inbox answer $A1 approve --actor shell:t --via cli --wait 60 --through push" ]
 }
 
-@test "refuse --reason; dismiss --reason; redispatch through anfs agents (--again for stale and loop); request" {
+@test "refuse --reason; dismiss --reason; redispatch through anfs agent (--again for stale and loop); ask" {
   approval "$A1" merge requested
   ib refuse 000a0001 --reason "not this way" -y
   [ "$status" -eq 0 ]
@@ -275,20 +275,20 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ "$status" -eq 2 ]
   rm "$STUB/anfsd.calls"
   cd "$T"
-  ib request merge --job hand-1 --repo core --repo stack
+  ib ask merge --job hand-1 --repo core --repo stack
   [ "$status" -eq 0 ]
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox request merge --job hand-1 --actor shell:t --repo core --repo stack" ]
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox ask merge --job hand-1 --actor shell:t --repo core --repo stack" ]
   # asked in a space (below its directory): that space's, by id and path
   rm "$STUB/anfsd.calls"
   mkdir -p "$HOME/spaces/sp/sub"
   printf 'id: abcde23456\n' > "$HOME/spaces/sp/space.yml"
   cd "$HOME/spaces/sp/sub"
-  WSM_SPACES_HOME="$HOME/spaces" ib request merge --job hand-1
+  WSM_SPACES_HOME="$HOME/spaces" ib ask merge --job hand-1
   [ "$status" -eq 0 ]
-  [ "$(cat "$STUB/anfsd.calls")" = "inbox request merge --job hand-1 --actor shell:t --space abcde23456 --space-path sp" ]
-  ib request deploy --job hand-1
+  [ "$(cat "$STUB/anfsd.calls")" = "inbox ask merge --job hand-1 --actor shell:t --space abcde23456 --space-path sp" ]
+  ib ask deploy --job hand-1
   [ "$status" -eq 64 ]
-  ib request merge
+  ib ask merge
   [ "$status" -eq 64 ]
 }
 
@@ -333,11 +333,11 @@ JSON
   [ "$status" -eq 2 ]
 }
 
-@test "ANFS_RUN set: approve, refuse, redispatch, dismiss and request refused, nothing asked of anfsd" {
+@test "ANFS_RUN set: approve, refuse, redispatch, dismiss and ask refused, nothing asked of anfsd" {
   approval "$A1" merge requested
   runrec 01a16a00-0000-7000-8000-0000000000b1 rejected stale "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e1 r-2
   export ANFS_RUN=01a16a00-0000-7000-8000-00000000ffff
-  for c in "approve 000a0001 -y" "refuse 000a0001 -y" "redispatch 000000b1 -y" "dismiss 000000b1 -y" "request merge --job j"; do
+  for c in "approve 000a0001 -y" "refuse 000a0001 -y" "redispatch 000000b1 -y" "dismiss 000000b1 -y" "ask merge --job j"; do
     ib $c
     [ "$status" -eq 1 ]
     [[ "$stderr" == *"refused: ANFS_RUN is set"*"a run cannot"* ]]

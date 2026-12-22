@@ -45,7 +45,7 @@ anfs's sources holding packages (anfs/kernel, anfs/extensions), this skill's ins
 A file report's record is its own file in the toolkit's state, one per report; the file
 `ANFS_REPORT_TO` names (a `BACKLOG.md`) shows them and is written by the toolkit: never edit a
 report's section there yourself. A report filed into a space with dispatch rules may start an
-agent on it (`anfs agents ls`); under a rule with `land:` its fix waits in that person's `anfs
+agent on it (`anfs agent ls`); under a rule with `land:` its fix waits in that person's `anfs
 inbox`, and anfsd lands it and closes the report once they approve. **Do not message anyone to
 say you filed**: the report and its events are the message; wait for it (below).
 
@@ -58,8 +58,8 @@ report is closed (`report.closed`) and when a source is updated (`source.updated
 update`), so it costs nothing while it waits. Meanwhile carry on with other work, or
 hand the blocked part to someone else; when it exits 0, resume what the bug blocked.
 
-The event way, for the closing itself rather than its arrival here: `wsm events ls -f --once
---type report.closed --subject <id>` (in the space the report is filed in; `anfs events ls` for a
+The event way, for the closing itself rather than its arrival here: `wsm event ls -f --once
+--type report.closed --subject <id>` (in the space the report is filed in; `anfs event ls` for a
 GitHub report, which goes to the machine scope), also as a background command: it prints the
 `report.closed` event and exits 0 when whoever merges the fix runs `close`, at once if that
 already happened.

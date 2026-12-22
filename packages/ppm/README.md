@@ -165,7 +165,7 @@ retried next time.
 ## Events
 
 Each package layer ppm installs or removes is one event in anfs's event log, in the machine scope
-(`anfs events ls --type 'package.*'`; anfs-ui's events page): `package.installed` (subject
+(`anfs event ls --type 'package.*'`; anfs-ui's events page): `package.installed` (subject
 `<source>/<package>`; data `package`, `source`, `version`, and `from`, the version before, empty
 when it is new; a reinstall is one too), `package.removed` (`version`, the one removed; `implode`
 logs one per package) and `package.failed` (`step`: `manifest`, an invalid `package.yml`; `link`,

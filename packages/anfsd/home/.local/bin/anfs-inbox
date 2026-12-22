@@ -29,16 +29,16 @@
 #                              anfsd and says what happened per step, what is left by hand and
 #                              what follows; exit 1 when a step failed
 #   refuse <id> [--reason T] [--wait S] [-y]  the run ends canceled; its job stays
-#   request merge|install|push --job J [--repo R]...
+#   ask merge|install|push --job J [--repo R]...
 #                              a request for a job worked in by hand (no run, no verify:), in the
 #                              space at . (its coordinator hears the outcome), else the host's
-#   redispatch <id>... [--note T] [-y]  unhandled work: a run after all (anfs agents redispatch),
+#   redispatch <id>... [--note T] [-y]  unhandled work: a run after all (anfs agent redispatch),
 #                              the note appended to its prompt
 #   dismiss <id>... [--reason T] [-y]  unhandled work: nobody will handle it
 #
 # An answer goes only through `anfsd inbox answer` (the inbox path: refused inside a run, the
 # answer.json it writes is what anfsd acts on, with the actor resolved here). Never from a spool
-# line. ANFS_RUN set refuses every answer (approve, refuse, redispatch, dismiss) and request.
+# line. ANFS_RUN set refuses every answer (approve, refuse, redispatch, dismiss) and ask.
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
@@ -95,7 +95,7 @@ cli_cmd show "One item: why it is yours, its run, its commits
 One item: the step and why it is yours, the trigger, the run and its summary,
 per repo the commits and the diffstat, verify:'s result, the exact commands approve
 runs, then what follows" \
-  --opt "--diff: The full diff" --opt "--log: The run's log (anfs agents logs)" --arg "id" \
+  --opt "--diff: The full diff" --opt "--log: The run's log (anfs agent logs)" --arg "id" \
   --detail-json records --detail "id:Name step terminal rule state space answered result asked_by trigger run \
 redispatched_by verdict summary policy{} policy.in_force policy.file policy.detail approve \
 repos[name] commits diffstat space_yml verify verify_log approve_runs by_hand[] then[] dismissed \
@@ -115,7 +115,7 @@ cli_cmd refuse "Refuse an approval: the run ends canceled, its job stays" \
   --opt "--reason TEXT: Why" --opt "--via VIA: cli or ui" \
   --opt "--wait SECONDS: How long to wait for anfsd to record it (default 60; 0: do not wait)" \
   --opt "-y --yes: Do not ask" --arg "id"
-cli_cmd request "Ask for a step of a job worked in by hand
+cli_cmd ask "Ask for a step of a job worked in by hand
 
 Ask for a step of a job worked in by hand (no run, no verify:): merge, install
 or push, the person's to answer. Asked in a space (at or below its directory), it is
@@ -124,7 +124,7 @@ that space's: its events are in the space's log, where its coordinator listens" 
   --arg "step"
 cli_cmd redispatch "Unhandled work: a run of the event after all
 
-Unhandled work: a run of the event after all (anfs agents redispatch: stale,
+Unhandled work: a run of the event after all (anfs agent redispatch: stale,
 rate and loop skipped; a run held for the rate leaves that hold; after a failed
 verify: or a decision, it continues in the job)" \
   --opt "--note TEXT: Appended to the run's prompt (what you decided)" \
@@ -351,8 +351,8 @@ cmd_show() {
     return 0
   fi
   if ${CLI_OPT[log]:-false}; then
-    [[ -n "$run" ]] || anfs_die "${q: -8} has no run (a request from anfs inbox request)"
-    exec "$(anfs_tool_bin anfs-agents && printf %s "$REPLY")" logs "$run"
+    [[ -n "$run" ]] || anfs_die "${q: -8} has no run (a request from anfs inbox ask)"
+    exec "$(anfs_tool_bin anfs-agent && printf %s "$REPLY")" logs "$run"
   fi
   local id step state space policy term req ans r x
   IFS=$'\t' read -r id step state space policy term req < <(yq -p json -o tsv '[.id, .step, .state, .space, .policy,
@@ -366,7 +366,7 @@ cmd_show() {
   ans=$(yq -p json -oy -r 'select(.answer != null) | .answer.actor + " (" + .answer.via + ")" + (select(.answer.through != null and .answer.through != "") | ", through " + .answer.through // "")' "$a" 2>/dev/null || true)
   [[ -z "$ans" ]] || anfs_field answered "by $ans" "at $(_ib_f .answered "$a")"
   anfs_field result "$(_ib_f .result "$a")"
-  [[ -z "$(_ib_f .requested_by "$a")" ]] || anfs_field asked_by "$(_ib_f .requested_by "$a")" "anfs inbox request, job $(_ib_f .job "$a")"
+  [[ -z "$(_ib_f .requested_by "$a")" ]] || anfs_field asked_by "$(_ib_f .requested_by "$a")" "anfs inbox ask, job $(_ib_f .job "$a")"
   local trig report title
   trig=$(_ib_f .trigger "$a") report=$(_ib_f .report "$a")
   if [[ -n "$trig" ]]; then
@@ -406,7 +406,7 @@ cmd_show() {
     anfs_field verify "$(yq -p json -oy -r '.verify.argv | join(" ")' "$a"): exit 0"
     [[ ! -f "$d/verify.log" ]] || anfs_block --label "Verify log ($(anfs_display "$d/verify.log"))" verify_log "$(tail -n 20 "$d/verify.log")"
   elif [[ "$step" == merge ]]; then
-    anfs_field verify "no check run by anfsd (a request from anfs inbox request)"
+    anfs_field verify "no check run by anfsd (a request from anfs inbox ask)"
   fi
   x=$(yq -p json -oy -r '(.commands // [])[] | join(" ")' "$a")
   [[ -z "$(yq -p json -oy -r '(.close // []) | join(" ")' "$a")" ]] || x+=$'\n'"then $(yq -p json -oy -r '.close | join(" ")' "$a")"
@@ -448,7 +448,7 @@ _ib_show_item() {
       yq -p json -o json -I0 .
     return 0
   fi
-  if ${CLI_OPT[log]:-false}; then exec "$(anfs_tool_bin anfs-agents && printf %s "$REPLY")" logs "${d##*/}"; fi
+  if ${CLI_OPT[log]:-false}; then exec "$(anfs_tool_bin anfs-agent && printf %s "$REPLY")" logs "${d##*/}"; fi
   anfs_field id "${d##*/}" "unhandled dispatch work"
   anfs_field rule "$(_ib_f .rule "$r")" "in $(_ib_f .space "$r")"
   anfs_field trigger "$(_ib_f .event_type "$r") $(_ib_f .subject "$r") by $(_ib_f .actor "$r")" "$(_ib_f .event "$r")"
@@ -541,13 +541,13 @@ _ib_wait_ok() {
   [[ "${CLI_OPT[wait]:-60}" =~ ^[0-9]+$ ]] || cli_usage_err "--wait takes seconds (0: do not wait)"
 }
 
-cmd_request() {
+cmd_ask() {
   local step="$1" job="${CLI_OPT[job]:-}" r
-  _ib_not_in_run "request a step (its job lands by its rule's land:)"
+  _ib_not_in_run "ask for a step (its job lands by its rule's land:)"
   [[ "$step" == merge || "$step" == install || "$step" == push ]] || cli_usage_err "the step is merge, install or push"
   [[ -n "$job" ]] || cli_usage_err "--job is required (anfs work list)"
   _ib_who
-  local -a a=(request "$step" --job "$job" --actor "$IB_ACTOR")
+  local -a a=(ask "$step" --job "$job" --actor "$IB_ACTOR")
   while IFS= read -r r; do [[ -z "$r" ]] || a+=(--repo "$r"); done <<< "${CLI_OPT[repo]:-}"
   # the space it is asked from (at or above .), so its coordinator hears what comes of it
   if anfs_event_space_at "$PWD" && [[ -n "$ANFS_EV_SID" ]]; then
@@ -571,7 +571,7 @@ cmd_redispatch() {
     [[ -z "${CLI_OPT[note]:-}" ]] || a+=(--note "${CLI_OPT[note]}")
     ! ${CLI_OPT[yes]:-false} || a+=(-y)
     ! anfs_json_on || a+=(--json)
-    "$(anfs_tool_bin anfs-agents && printf %s "$REPLY")" "${a[@]}" || rc=$?
+    "$(anfs_tool_bin anfs-agent && printf %s "$REPLY")" "${a[@]}" || rc=$?
   done
   return "$rc"
 }

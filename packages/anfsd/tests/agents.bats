@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# anfs agents (anfs/anfsd's anfs-agents): ls, show and logs from fixture run directories as anfsd
+# anfs agent (anfs/anfsd's anfs-agent): ls, show and logs from fixture run directories as anfsd
 # leaves them (run.json, event.json, out.log); stop on a process group the test started (the
 # cancel marker written, every process of the group gone); rules and match through a stub anfsd.
 # A temp HOME; PATH is the stubs, yq, bash and the system's, so no harness is ever found or run.
@@ -20,7 +20,7 @@ setup() {
   export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
   mkdir -p "$HOME/.local/lib/anfs.d" && ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
-  ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-agents" "$HOME/.local/bin/anfs-agents"
+  ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-agent" "$HOME/.local/bin/anfs-agent"
   ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
   printf '# Your anfs organisations\norganizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   # the anfsd anfs bus would run (ANFSD_BIN): rules from $STUB/rules.json, match says its args,
@@ -49,7 +49,7 @@ teardown() {
   [[ -z "${GROUP:-}" ]] || kill -KILL -- "-$GROUP" 2>/dev/null || true
 }
 
-ag() { run --separate-stderr "$HOME/.local/bin/anfs-agents" "$@" </dev/null; }
+ag() { run --separate-stderr "$HOME/.local/bin/anfs-agent" "$@" </dev/null; }
 
 # A run directory: <id> <state> [reason] [submitted] [ended] [pid] [pgid] [ps start]
 fixture() {
@@ -142,7 +142,7 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   [ "$output" = "completed io.anfs.report.filed" ]
   ag show 0000dddd
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"no run 0000dddd (anfs agents ls --all)"* ]]
+  [[ "$stderr" == *"no run 0000dddd (anfs agent ls --all)"* ]]
   fixture 01a16a00-0000-7000-8000-10000000ccc3 working
   ag show 0000ccc3
   [ "$status" -eq 2 ]
@@ -259,9 +259,9 @@ JSON
   [ "$status" -eq 69 ]
 }
 
-@test "anfs agents is anfs-agents through anfs's package seam" {
+@test "anfs agent is anfs-agent through anfs's package seam" {
   fixture "$ID1" working
-  run --separate-stderr "$HOME/.local/bin/anfs" agents ls </dev/null
+  run --separate-stderr "$HOME/.local/bin/anfs" agent ls </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == "0000aaa1	working	"* ]]
 }
