@@ -9,7 +9,7 @@ module Anfs
       # the toolkit: stacks of packages, containers, VMs, skills and spaces
       #
       # The tool anfs. anfs: 12 methods, the groups organization, catalog, source, callback, shell,
-      # tool, report, interaction, event, config, agent, bus, hook, inbox, work.
+      # tool, report, interaction, event, config, bus, hook, inbox, work.
       class Anfs < ::Anfs::SDK::Tool
         # The anfs organization commands
         def organization
@@ -59,11 +59,6 @@ module Anfs
         # The anfs config commands
         def config
           @config ||= Config.new(@client)
-        end
-
-        # The anfs agent commands
-        def agent
-          @agent ||= Agent.new(@client)
         end
 
         # The anfs bus commands
@@ -796,16 +791,16 @@ module Anfs
             status: nil
           )
 
-          # Every blueprint or target, read from the sources
+          # Every blueprint, target or agent, read from the sources
           #
-          # Every resource of <kind> (blueprints, targets) in each organisation's
-          # sources, in priority order (--organization=<org>: one's only): its id
+          # Every resource of <kind> (blueprints, targets, agents) in each
+          # organisation's sources, in priority order (--organization=<org>: one's only): its id
           # <org>/<name>, its status (refused: two of its organisation's sources
           # define the name, or its file cannot be read), the source it comes from
           # and what it says of itself. --json has its file as JSON (spec), its
           # directory, why it is refused, and its implementations (each folder of
           # it that holds files, with them). Read only: applying them is another
-          # tool's
+          # tool's (agents: agm ls checks them)
           #
           # Method anfs.catalog.list (anfs catalog list). Grant: read.
           # Experimental: it may change or go in any release.
@@ -830,7 +825,7 @@ module Anfs
           #   (--implementations=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param kind [String, Numeric] blueprints or targets (required; the argument kind)
+          # @param kind [String, Numeric] blueprints, targets or agents (required; the argument kind)
           # @return [Array<ListResult>] a row each: the fields are ListResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -914,10 +909,10 @@ module Anfs
           #
           # ShowResult::Commit: date (String, nil), sha (String, nil), subject (String, nil).
           #
-          # ShowResult::Counts: blueprints (Numeric, nil), containers (Numeric, nil), devices (Numeric, nil),
-          # images (Numeric, nil), isos (Numeric, nil), machines (Numeric, nil), packages (Numeric, nil),
-          # releases (Numeric, nil), reports (Numeric, nil), skills (Numeric, nil), spaces (Numeric, nil),
-          # stacks (Numeric, nil), targets (Numeric, nil).
+          # ShowResult::Counts: agents (Numeric, nil), blueprints (Numeric, nil), containers (Numeric, nil),
+          # devices (Numeric, nil), images (Numeric, nil), isos (Numeric, nil), machines (Numeric, nil),
+          # packages (Numeric, nil), releases (Numeric, nil), reports (Numeric, nil), skills (Numeric, nil),
+          # spaces (Numeric, nil), stacks (Numeric, nil), targets (Numeric, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             ahead: nil,
             behind: nil,
@@ -930,6 +925,7 @@ module Anfs
               subject: nil
             ),
             counts: ::Anfs::SDK::Result.one(
+              agents: nil,
               blueprints: nil,
               containers: nil,
               devices: nil,
@@ -2295,475 +2291,6 @@ module Anfs
           end
         end
 
-        # the runs anfsd's dispatch started, and the rules that start them
-        #
-        # The tool anfs agent (anfs/anfsd). anfs agent: 11 methods.
-        class Agent < ::Anfs::SDK::Tool
-          # The result of anfs.agent.list: a row with the fields age (String, nil), harness (String, nil), id
-          # (String, nil), job (String, nil), reason (String, nil), role (String, nil), rule (String, nil), run
-          # (String, nil), space (String, nil), spent (String, nil), spent_usd (String, nil), state (String,
-          # nil), status (String, nil).
-          ListResult = ::Anfs::SDK::Result.define(
-            age: nil,
-            harness: nil,
-            id: nil,
-            job: nil,
-            reason: nil,
-            role: nil,
-            rule: nil,
-            run: nil,
-            space: nil,
-            spent: nil,
-            spent_usd: nil,
-            state: nil,
-            status: nil
-          )
-
-          # The result of anfs.agent.unhandled: a row with the fields age (String, nil), event (String, nil),
-          # reason (String, nil), rule (String, nil), space (String, nil), subject (String, nil).
-          UnhandledResult = ::Anfs::SDK::Result.define(
-            age: nil,
-            event: nil,
-            reason: nil,
-            rule: nil,
-            space: nil,
-            subject: nil
-          )
-
-          # The result of anfs.agent.rules: a row with the fields as (String, nil), harness (String, nil), job
-          # (String, nil), on (String, nil), reason (String, nil), rule (String, nil), space (String, nil),
-          # space_id (String, nil), status (String, nil), tools (String, nil), tools_from (String, nil).
-          RulesResult = ::Anfs::SDK::Result.define(
-            as: nil,
-            harness: nil,
-            job: nil,
-            on: nil,
-            reason: nil,
-            rule: nil,
-            space: nil,
-            space_id: nil,
-            status: nil,
-            tools: nil,
-            tools_from: nil
-          )
-
-          # The result of anfs.agent.status: the object with the fields by (String, nil), paused (Boolean, nil),
-          # reason (String, nil), since (String, nil), status (String, nil).
-          StatusResult = ::Anfs::SDK::Result.define(
-            by: nil,
-            paused: nil,
-            reason: nil,
-            since: nil,
-            status: nil
-          )
-
-          # The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE
-          #
-          # The runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE. Without --all, the
-          # runs not ended and those that ended in the last day; a held run is held:rate or
-          # held:queue (anfs agent unhandled: the events no run took). SPENT is what the
-          # run cost in USD (~: estimated, its whole allowance; -: nothing recorded)
-          #
-          # Method anfs.agent.list (anfs agent list; aliases: ls). Grant: read. Package: anfs/anfsd.
-          # Experimental: it may change or go in any release.
-          #
-          # @param all [Boolean] Every run
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param run [String, Array<String>] Only the rows whose run matches: globs (--run=GLOBS)
-          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
-          # @param role [String, Array<String>] Only the rows whose role matches: globs (--role=GLOBS)
-          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
-          # @param harness [String, Array<String>] Only the rows whose harness matches: globs (--harness=GLOBS)
-          # @param job [String, Array<String>] Only the rows whose job matches: globs (--job=GLOBS)
-          # @param spent [String, Array<String>] Only the rows whose spent matches: globs (--spent=GLOBS)
-          # @param age [String, Array<String>] Only the rows whose age matches: globs (--age=GLOBS)
-          # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
-          # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
-          # @param reason [String, Array<String>] Only the rows whose reason matches: globs (--reason=GLOBS)
-          # @param spent_usd [String, Array<String>] Only the rows whose spent_usd matches: globs
-          #   (--spent_usd=GLOBS)
-          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
-          #   argument [pattern...])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def list(
-            all: nil,
-            yes: nil,
-            run: nil,
-            status: nil,
-            rule: nil,
-            role: nil,
-            space: nil,
-            harness: nil,
-            job: nil,
-            spent: nil,
-            age: nil,
-            id: nil,
-            state: nil,
-            reason: nil,
-            spent_usd: nil,
-            sort: nil,
-            columns: nil,
-            pattern: nil,
-            &
-          )
-            params = {
-              "all" => all,
-              "yes" => yes,
-              "run" => run,
-              "status" => status,
-              "rule" => rule,
-              "role" => role,
-              "space" => space,
-              "harness" => harness,
-              "job" => job,
-              "spent" => spent,
-              "age" => age,
-              "id" => id,
-              "state" => state,
-              "reason" => reason,
-              "spent_usd" => spent_usd,
-              "sort" => sort,
-              "columns" => columns,
-              "pattern" => pattern
-            }
-            call("anfs.agent.list", params, &)
-          end
-
-          # The events a rule rejected for its queue or rate, never run
-          #
-          # The events a rule rejected for its queue or its rate and never ran: EVENT
-          # SUBJECT RULE (space/rule) REASON AGE (anfs agent redispatch takes them)
-          #
-          # Method anfs.agent.unhandled (anfs agent unhandled). Grant: write. Package: anfs/anfsd.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param event [String, Array<String>] Only the rows whose event matches: globs (--event=GLOBS)
-          # @param subject [String, Array<String>] Only the rows whose subject matches: globs (--subject=GLOBS)
-          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
-          # @param reason [String, Array<String>] Only the rows whose reason matches: globs (--reason=GLOBS)
-          # @param age [String, Array<String>] Only the rows whose age matches: globs (--age=GLOBS)
-          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
-          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
-          #   argument [pattern...])
-          # @return [Array<UnhandledResult>] a row each: the fields are UnhandledResult's
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def unhandled(
-            yes: nil,
-            event: nil,
-            subject: nil,
-            rule: nil,
-            reason: nil,
-            age: nil,
-            space: nil,
-            sort: nil,
-            columns: nil,
-            pattern: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "event" => event,
-              "subject" => subject,
-              "rule" => rule,
-              "reason" => reason,
-              "age" => age,
-              "space" => space,
-              "sort" => sort,
-              "columns" => columns,
-              "pattern" => pattern
-            }
-            call("anfs.agent.unhandled", params, &)
-          end
-
-          # A run: its record, the event that started it, its command line, its job
-          #
-          # Method anfs.agent.show (anfs agent show). Grant: read. Package: anfs/anfsd.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param run [String, Numeric] (required; the argument run)
-          # @return [Hash] as the JSON has it (no result declared)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def show(
-            run:,
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "run" => run
-            }
-            call("anfs.agent.show", params, &)
-          end
-
-          # A run's output as text (claude's stream rendered; --json: as written)
-          #
-          # Method anfs.agent.logs (anfs agent logs). Grant: read, write with follow. Package: anfs/anfsd.
-          # Experimental: it may change or go in any release.
-          #
-          # @param follow [Boolean] Keep printing
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param run [String, Numeric] (required; the argument run)
-          # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def logs(
-            run:,
-            follow: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "follow" => follow,
-              "yes" => yes,
-              "run" => run
-            }
-            call("anfs.agent.logs", params, &)
-          end
-
-          # Stop a run
-          #
-          # Stop a run: the cancel marker, SIGTERM to its process group (a run that is a
-          # systemd unit: to every process of the unit), SIGKILL 30 s later; anfsd says
-          # run.canceled. A run that has not started is canceled before it starts
-          #
-          # Method anfs.agent.stop (anfs agent stop). Grant: write. Package: anfs/anfsd.
-          # Experimental: it may change or go in any release.
-          #
-          # @param all [Boolean] Every run not ended
-          # @param yes [Boolean] Do not ask
-          # @param run [String, Numeric] (the argument [run])
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def stop(
-            all: nil,
-            yes: nil,
-            run: nil,
-            &
-          )
-            params = {
-              "all" => all,
-              "yes" => yes,
-              "run" => run
-            }
-            call("anfs.agent.stop", params, &)
-          end
-
-          # The dispatch rules of the installed spaces
-          #
-          # The dispatch rules of the installed spaces: RULE STATUS SPACE ON AS HARNESS TOOLS
-          # (ok, invalid, disabled, unavailable: valid, but this machine lacks its harness or
-          # anfs work, or its harness cannot be held to a tool set; off: the space's
-          # dispatcher is none; the reason, overflow and hold in --json). TOOLS is what a run
-          # may use: the rule's or its role's tools:, or the read-only default
-          #
-          # Method anfs.agent.rules (anfs agent rules). Grant: read. Package: anfs/anfsd.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
-          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
-          # @param on [String, Array<String>] Only the rows whose on matches: globs (--on=GLOBS)
-          # @param as [String, Array<String>] Only the rows whose as matches: globs (--as=GLOBS)
-          # @param harness [String, Array<String>] Only the rows whose harness matches: globs (--harness=GLOBS)
-          # @param tools [String, Array<String>] Only the rows whose tools matches: globs (--tools=GLOBS)
-          # @param reason [String, Array<String>] Only the rows whose reason matches: globs (--reason=GLOBS)
-          # @param job [String, Array<String>] Only the rows whose job matches: globs (--job=GLOBS)
-          # @param space_id [String, Array<String>] Only the rows whose space_id matches: globs
-          #   (--space_id=GLOBS)
-          # @param tools_from [String, Array<String>] Only the rows whose tools_from matches: globs
-          #   (--tools_from=GLOBS)
-          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
-          #   argument [pattern...])
-          # @return [Array<RulesResult>] a row each: the fields are RulesResult's
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def rules(
-            yes: nil,
-            rule: nil,
-            status: nil,
-            space: nil,
-            on: nil,
-            as: nil,
-            harness: nil,
-            tools: nil,
-            reason: nil,
-            job: nil,
-            space_id: nil,
-            tools_from: nil,
-            sort: nil,
-            columns: nil,
-            pattern: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "rule" => rule,
-              "status" => status,
-              "space" => space,
-              "on" => on,
-              "as" => as,
-              "harness" => harness,
-              "tools" => tools,
-              "reason" => reason,
-              "job" => job,
-              "space_id" => space_id,
-              "tools_from" => tools_from,
-              "sort" => sort,
-              "columns" => columns,
-              "pattern" => pattern
-            }
-            call("anfs.agent.rules", params, &)
-          end
-
-          # A run for an event after all, found by its id in the log
-          #
-          # A run for an event after all: the event found by its id in the log,
-          # what the rules would do shown, then a request left for anfsd and SIGHUP. The run
-          # skips stale, rate and loop (it may still wait for its role's queue). Refused by
-          # anfsd: a disabled rule, a space whose dispatcher is none, an event the rule handled
-          # (unless --again) or has a run of not ended. With anfsd down the request waits for
-          # its start
-          #
-          # Method anfs.agent.redispatch (anfs agent redispatch). Grant: write. Package: anfs/anfsd.
-          # Experimental: it may change or go in any release.
-          #
-          # @param again [Boolean] Also when the rule already handled the event (a failed run's second try)
-          # @param note [String, Numeric] Appended to the run's prompt (TEXT)
-          # @param yes [Boolean] Do not ask
-          # @param event [String, Numeric] (required; the argument event)
-          # @param rule [String, Numeric] (the argument [rule])
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def redispatch(
-            event:,
-            again: nil,
-            note: nil,
-            yes: nil,
-            rule: nil,
-            &
-          )
-            params = {
-              "again" => again,
-              "note" => note,
-              "yes" => yes,
-              "event" => event,
-              "rule" => rule
-            }
-            call("anfs.agent.redispatch", params, &)
-          end
-
-          # Start no run until resume (queued runs wait; working ones go on)
-          #
-          # Pause dispatch: anfsd starts no run until anfs agent resume; what is queued
-          # waits, nothing is dropped, working runs go on (anfs agent stop for them). The
-          # flag is ~/.local/state/anfsd/paused; anfsd's breaker writes it too, after
-          # ANFSD_BREAKER runs failing in a row
-          #
-          # Method anfs.agent.pause (anfs agent pause). Grant: write. Package: anfs/anfsd.
-          # Experimental: it may change or go in any release.
-          #
-          # @param reason [String, Numeric] Why (said by anfs bus status and anfsd's log) (TEXT)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def pause(
-            reason: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "reason" => reason,
-              "yes" => yes
-            }
-            call("anfs.agent.pause", params, &)
-          end
-
-          # Start runs again after a pause (or the breaker)
-          #
-          # Method anfs.agent.resume (anfs agent resume). Grant: write. Package: anfs/anfsd.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def resume(
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes
-            }
-            call("anfs.agent.resume", params, &)
-          end
-
-          # Whether dispatch is paused, and why
-          #
-          # Method anfs.agent.status (anfs agent status). Grant: read. Package: anfs/anfsd.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @return [StatusResult] a frozen Data: the fields are StatusResult's
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def status(
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes
-            }
-            call("anfs.agent.status", params, &)
-          end
-
-          # What each rule would do with an event, writing nothing
-          #
-          # What each rule would do with an event, starting and writing nothing: an event
-          # line (--event FILE, - for stdin) or one built from --type, --subject, --data K=V
-          # (again for more) and --space; the space.yml files to read instead of the installed
-          # spaces' may follow
-          #
-          # Method anfs.agent.match (anfs agent match). Grant: read. Package: anfs/anfsd.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param args [String, Numeric, Array<String, Numeric>] (the argument [args...])
-          # @param passthrough [Array<String>] Words the command passes on, appended as given
-          # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def match(
-            yes: nil,
-            args: nil,
-            passthrough: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "args" => args,
-              "passthrough" => passthrough
-            }
-            call("anfs.agent.match", params, &)
-          end
-        end
-
         # the bus: NATS with JetStream and anfsd, as services of yours
         #
         # The tool anfs bus (anfs/anfsd). anfs bus: 8 methods.
@@ -3201,7 +2728,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param diff [Boolean] The full diff
-          # @param log [Boolean] The run's log (anfs agent logs)
+          # @param log [Boolean] The run's log (agm run logs)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Numeric] (required; the argument id)
           # @return [Hash] as the JSON has it (no result declared)
@@ -3328,7 +2855,7 @@ module Anfs
 
           # Unhandled work: a run of the event after all
           #
-          # Unhandled work: a run of the event after all (anfs agent redispatch: stale,
+          # Unhandled work: a run of the event after all (agm redispatch: stale,
           # rate and loop skipped; a run held for the rate leaves that hold; after a failed
           # verify: or a decision, it continues in the job)
           #

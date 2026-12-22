@@ -121,12 +121,14 @@ module Anfs
         # categories). --json has who asked for each (by)
         #
         # What is installed (and outdated, and gone) by default; --all adds what the
-        # sources have that is not installed. --json is every package, always.
+        # sources have that is not installed. --json is every package, always. Inside
+        # an organisation's folder with ANFS_SCOPE=directory, only its packages; --all,
+        # every one's.
         #
         # Method ppm.list (ppm list; aliases: ls). Grant: read.
         # Experimental: it may change or go in any release.
         #
-        # @param all [Boolean] Every package the sources have, installed or not
+        # @param all [Boolean] Every package the sources have, installed or not; every organisation's
         # @param meta [String, Numeric] Only packages declaring meta.KEY (dotted), with its value (VALUE)
         #   (KEY)
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -198,7 +200,8 @@ module Anfs
         # @param skip_deps [Boolean] Skip dependencies
         # @param by [String, Numeric] Who asks, a label recorded in by: (default manual) (CLAIM)
         # @param if_missing [Boolean] Leave what is installed as it is, and claim it
-        # @param yes [Boolean] Do not ask before installing a whole <org>/ or @category
+        # @param yes [Boolean] Do not ask before installing a whole <org>/ or @category, or upgrading anfs for
+        #   a package that needs a newer one
         # @param package_spec [String, Numeric, Array<String, Numeric>] A package (pcm: every organisation's,
         #   as layers), one organisation's (anfs/pcm: whichever of its sources has it), all of an organisation's
         #   (anfs/), or a category (@ai) (required; the argument package-spec...)

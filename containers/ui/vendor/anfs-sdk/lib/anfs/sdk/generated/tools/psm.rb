@@ -87,7 +87,7 @@ module Anfs
         # Method psm.list (psm list; aliases: ls, status). Grant: read. Package: anfs/psm.
         # Experimental: it may change or go in any release.
         #
-        # @param all [Boolean] Every source's skill too, recorded or not
+        # @param all [Boolean] Every source's skill too, recorded or not; every organisation's
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param skill [String, Array<String>] Only the rows whose skill matches: globs (--skill=GLOBS)
         # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)

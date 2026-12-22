@@ -195,12 +195,13 @@ module Anfs
         # defines it), or none (never started). FROM (source/<org> or local)
         # is --columns or --json only: CONTAINER says it. In a project (a
         # compose.yml here or above, or -f) only its services, <project>/<service>;
-        # -a, the catalog too. What runs is pcm ps
+        # -a, the catalog too. Inside an organisation's folder with ANFS_SCOPE=directory,
+        # only its sources' containers; -a, every one's. What runs is pcm ps
         #
         # Method pcm.list (pcm list; aliases: ls). Grant: read. Package: anfs/pcm.
         # Experimental: it may change or go in any release.
         #
-        # @param all [Boolean] The catalog too, in a project
+        # @param all [Boolean] The catalog too, in a project; every organisation's
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param container [String, Array<String>] Only the rows whose container matches: globs
         #   (--container=GLOBS)

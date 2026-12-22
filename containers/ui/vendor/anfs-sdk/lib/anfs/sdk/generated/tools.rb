@@ -10,6 +10,7 @@ require_relative "tools/pcm"
 require_relative "tools/pmm"
 require_relative "tools/psm"
 require_relative "tools/wsm"
+require_relative "tools/agm"
 require_relative "tools/dsm"
 require_relative "tools/tsm"
 
@@ -71,17 +72,6 @@ module Anfs
       "anfs.config.get" => "write",
       "anfs.config.set" => "write",
       "anfs.config.unset" => "write",
-      "anfs.agent.list" => "read",
-      "anfs.agent.unhandled" => "write",
-      "anfs.agent.show" => "read",
-      "anfs.agent.logs" => "read",
-      "anfs.agent.stop" => "write",
-      "anfs.agent.rules" => "read",
-      "anfs.agent.redispatch" => "write",
-      "anfs.agent.pause" => "write",
-      "anfs.agent.resume" => "write",
-      "anfs.agent.status" => "read",
-      "anfs.agent.match" => "read",
       "anfs.bus.status" => "read",
       "anfs.bus.start" => "write",
       "anfs.bus.stop" => "write",
@@ -233,6 +223,8 @@ module Anfs
       "wsm.skill.list" => "read",
       "wsm.skill.show" => "read",
       "wsm.skill.install" => "write",
+      "wsm.mcp.list" => "read",
+      "wsm.mcp.sync" => "write",
       "wsm.skill.remove" => "write",
       "wsm.id" => "write",
       "wsm.migrate" => "write",
@@ -249,6 +241,32 @@ module Anfs
       "wsm.config.get" => "write",
       "wsm.config.set" => "write",
       "wsm.config.unset" => "write",
+      "agm.list" => "read",
+      "agm.show" => "read",
+      "agm.harness.list" => "read",
+      "agm.harness.show" => "read",
+      "agm.host.list" => "read",
+      "agm.sync" => "write",
+      "agm.check" => "read",
+      "agm.config.list" => "read",
+      "agm.config.get" => "write",
+      "agm.config.set" => "write",
+      "agm.config.unset" => "write",
+      "agm.up" => "write",
+      "agm.down" => "write",
+      "agm.status" => "read",
+      "agm.attach" => "terminal",
+      "agm.run.list" => "read",
+      "agm.unhandled" => "write",
+      "agm.run.show" => "read",
+      "agm.run.logs" => "read",
+      "agm.run.stop" => "write",
+      "agm.rules" => "read",
+      "agm.redispatch" => "write",
+      "agm.pause" => "write",
+      "agm.resume" => "write",
+      "agm.paused" => "read",
+      "agm.match" => "read",
       "dsm.list" => "read",
       "dsm.show" => "read",
       "dsm.feature" => "read",
@@ -322,10 +340,6 @@ module Anfs
       "anfs.interaction.list" => [Tools::Anfs::Interaction::ListResult],
       "anfs.event.list" => [Tools::Anfs::Event::ListResult],
       "anfs.config.list" => [Tools::Anfs::Config::ListResult],
-      "anfs.agent.list" => [Tools::Anfs::Agent::ListResult],
-      "anfs.agent.unhandled" => [Tools::Anfs::Agent::UnhandledResult],
-      "anfs.agent.rules" => [Tools::Anfs::Agent::RulesResult],
-      "anfs.agent.status" => Tools::Anfs::Agent::StatusResult,
       "anfs.bus.status" => [Tools::Anfs::Bus::StatusResult],
       "anfs.hook.status" => [Tools::Anfs::Hook::StatusResult],
       "anfs.inbox.list" => [Tools::Anfs::Inbox::ListResult],
@@ -363,11 +377,24 @@ module Anfs
       "wsm.role.show" => Tools::Wsm::Role::ShowResult,
       "wsm.skill.list" => [Tools::Wsm::Skill::ListResult],
       "wsm.skill.show" => Tools::Wsm::Skill::ShowResult,
+      "wsm.mcp.list" => [Tools::Wsm::Mcp::ListResult],
       "wsm.id" => [Tools::Wsm::IdResult],
       "wsm.validate" => [Tools::Wsm::ValidateResult],
       "wsm.event.list" => [Tools::Wsm::Event::ListResult],
       "wsm.lease.list" => [Tools::Wsm::Lease::ListResult],
       "wsm.config.list" => [Tools::Wsm::Config::ListResult],
+      "agm.list" => [Tools::Agm::ListResult],
+      "agm.show" => Tools::Agm::ShowResult,
+      "agm.harness.list" => [Tools::Agm::Harness::ListResult],
+      "agm.harness.show" => Tools::Agm::Harness::ShowResult,
+      "agm.host.list" => [Tools::Agm::Host::ListResult],
+      "agm.check" => [Tools::Agm::CheckResult],
+      "agm.config.list" => [Tools::Agm::Config::ListResult],
+      "agm.status" => [Tools::Agm::StatusResult],
+      "agm.run.list" => [Tools::Agm::Run::ListResult],
+      "agm.unhandled" => [Tools::Agm::UnhandledResult],
+      "agm.rules" => [Tools::Agm::RulesResult],
+      "agm.paused" => Tools::Agm::PausedResult,
       "dsm.list" => [Tools::Dsm::ListResult],
       "dsm.show" => Tools::Dsm::ShowResult,
       "dsm.feature" => [Tools::Dsm::FeatureResult],
@@ -412,6 +439,9 @@ module Anfs
 
         # The wsm tool's methods
         def wsm = tool(:wsm, Tools::Wsm)
+
+        # The agm tool's methods
+        def agm = tool(:agm, Tools::Agm)
 
         # The dsm tool's methods
         def dsm = tool(:dsm, Tools::Dsm)

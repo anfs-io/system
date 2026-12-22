@@ -8,7 +8,8 @@ module Anfs
     module Tools
       # spaces: directories of your sources, linked into place with their repositories
       #
-      # The tool wsm (anfs/wsm). wsm: 13 methods, the groups repo, role, skill, event, lease, config.
+      # The tool wsm (anfs/wsm). wsm: 13 methods, the groups repo, role, skill, mcp, event, lease,
+      # config.
       class Wsm < ::Anfs::SDK::Tool
         # The wsm repo commands
         def repo
@@ -23,6 +24,11 @@ module Anfs
         # The wsm skill commands
         def skill
           @skill ||= Skill.new(@client)
+        end
+
+        # The wsm mcp commands
+        def mcp
+          @mcp ||= Mcp.new(@client)
         end
 
         # The wsm event commands
@@ -138,6 +144,7 @@ module Anfs
         # Method wsm.list (wsm list; aliases: ls). Grant: read. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
+        # @param all [Boolean] Every organisation's, wherever you are (ANFS_SCOPE=directory)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
         # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
@@ -160,6 +167,7 @@ module Anfs
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def list(
+          all: nil,
           yes: nil,
           space: nil,
           status: nil,
@@ -178,6 +186,7 @@ module Anfs
           &
         )
           params = {
+            "all" => all,
             "yes" => yes,
             "space" => space,
             "status" => status,
@@ -282,7 +291,10 @@ module Anfs
         # Create a space in a source
         #
         # Create a space in a source: SOURCE/PATH anywhere, or a PATH below
-        # where you are. Installed too when the space around it is
+        # where you are. With ANFS_SCOPE=directory a bare NAME is a child of the
+        # space you are in (anfs/marketing in ~/spaces/anfs), and show, path, cd,
+        # install and remove take one the same way. Installed too when the space
+        # around it is
         #
         # Method wsm.new (wsm new). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
@@ -465,7 +477,7 @@ module Anfs
         # (~/.local/share/wsm/space.schema.yml): a row per finding, naming the field,
         # with the schema's description; ok when there is none. Errors are what wsm
         # refuses or the schema does not allow; warnings, what is kept and read as none
-        # or not read at all. anfsd's keys are anfsd's (anfs agent rules). Exit 1 on
+        # or not read at all. anfsd's keys are anfsd's (agm rules). Exit 1 on
         # an error
         #
         # Method wsm.validate (wsm validate). Grant: read. Package: anfs/wsm.
@@ -645,6 +657,7 @@ module Anfs
           # Method wsm.repo.list (wsm repo list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
+          # @param all [Boolean] Every organisation's, wherever you are (ANFS_SCOPE=directory)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param repository [String, Array<String>] Only the rows whose repository matches: globs
           #   (--repository=GLOBS)
@@ -666,6 +679,7 @@ module Anfs
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
+            all: nil,
             yes: nil,
             repository: nil,
             status: nil,
@@ -684,6 +698,7 @@ module Anfs
             &
           )
             params = {
+              "all" => all,
               "yes" => yes,
               "repository" => repository,
               "status" => status,
@@ -1014,6 +1029,7 @@ module Anfs
           # Method wsm.skill.list (wsm skill list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
+          # @param all [Boolean] Every organisation's, wherever you are (ANFS_SCOPE=directory)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param skill [String, Array<String>] Only the rows whose skill matches: globs (--skill=GLOBS)
           # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
@@ -1027,6 +1043,7 @@ module Anfs
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
+            all: nil,
             yes: nil,
             skill: nil,
             status: nil,
@@ -1039,6 +1056,7 @@ module Anfs
             &
           )
             params = {
+              "all" => all,
               "yes" => yes,
               "skill" => skill,
               "status" => status,
@@ -1130,6 +1148,103 @@ module Anfs
               "spec" => spec
             }
             call("wsm.skill.remove", params, &)
+          end
+        end
+
+        # wsm mcp: 2 methods
+        class Mcp < ::Anfs::SDK::Tool
+          # The result of wsm.mcp.list: a row with the fields dir (String, nil), entry (Hash, nil), kind
+          # (String, nil), name (String, nil), server (String, nil), space (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            dir: nil,
+            entry: nil,
+            kind: nil,
+            name: nil,
+            server: nil,
+            space: nil
+          )
+
+          # Each MCP server an installed space declares (mcp:)
+          #
+          # Each MCP server an installed space declares in its space.yml's mcp: SERVER
+          # SPACE KIND (stdio: a command; http: a url, its headers from a command). wsm
+          # hands them to each harness's adapter at wsm install and wsm mcp sync; what
+          # each harness has is agm check's
+          #
+          # Method wsm.mcp.list (wsm mcp list; aliases: ls). Grant: read. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every organisation's, wherever you are (ANFS_SCOPE=directory)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param server [String, Array<String>] Only the rows whose server matches: globs (--server=GLOBS)
+          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
+          # @param kind [String, Array<String>] Only the rows whose kind matches: globs (--kind=GLOBS)
+          # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
+          # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
+          # @param entry [String, Array<String>] Only the rows whose entry matches: globs (--entry=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param spec [String, Numeric] (the argument [spec])
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            all: nil,
+            yes: nil,
+            server: nil,
+            space: nil,
+            kind: nil,
+            name: nil,
+            dir: nil,
+            entry: nil,
+            sort: nil,
+            columns: nil,
+            spec: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "yes" => yes,
+              "server" => server,
+              "space" => space,
+              "kind" => kind,
+              "name" => name,
+              "dir" => dir,
+              "entry" => entry,
+              "sort" => sort,
+              "columns" => columns,
+              "spec" => spec
+            }
+            call("wsm.mcp.list", params, &)
+          end
+
+          # Hand the spaces' MCP servers to every harness's adapter
+          #
+          # Hand each installed space's MCP servers (mcp:) to every harness adapter
+          # (~/.local/lib/wsm.d/<package>/mcp), which writes them where its harness reads
+          # a project's (wsm install does this too)
+          #
+          # Method wsm.mcp.sync (wsm mcp sync). Grant: write. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Say what would be done
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param spec [String, Numeric] (the argument [spec])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def sync(
+            dry_run: nil,
+            yes: nil,
+            spec: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "spec" => spec
+            }
+            call("wsm.mcp.sync", params, &)
           end
         end
 
