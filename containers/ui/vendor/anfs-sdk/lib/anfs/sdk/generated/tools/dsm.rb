@@ -8,12 +8,11 @@ module Anfs
     module Tools
       # the document store manager: a space's items, units, documents, questions and register
       #
-      # The tool dsm (anfs/dsm). dsm: 20 methods, the groups units, new, notice, format, store,
-      # config.
+      # The tool dsm (anfs/dsm). dsm: 20 methods, the groups unit, new, notice, format, store, config.
       class Dsm < ::Anfs::SDK::Tool
-        # The dsm units commands
-        def units
-          @units ||= Units.new(@client)
+        # The dsm unit commands
+        def unit
+          @unit ||= Unit.new(@client)
         end
 
         # The dsm new commands
@@ -219,11 +218,11 @@ module Anfs
           verified: nil
         )
 
-        # The result of dsm.features: a row with the fields area (String, nil), deferred (Boolean, nil), done
+        # The result of dsm.feature: a row with the fields area (String, nil), deferred (Boolean, nil), done
         # (Boolean, nil), feature (String, nil), file (String, nil), item (String, nil), line (Numeric, nil),
         # n (Numeric, nil), p (String, nil), priority (Numeric, nil), progress (String, nil), ref (String,
         # nil), slug (String, nil), state (String, nil), unit (String, nil), what (String, nil).
-        FeaturesResult = ::Anfs::SDK::Result.define(
+        FeatureResult = ::Anfs::SDK::Result.define(
           area: nil,
           deferred: nil,
           done: nil,
@@ -242,14 +241,14 @@ module Anfs
           what: nil
         )
 
-        # The result of dsm.docs: a row with the fields attached_kind (String, nil), attached_to (String,
-        # nil), date (String, nil), decisions (Array<String>), description (String, nil), file (String, nil),
-        # frozen (Boolean, nil), generated (String, nil), items (Array<String>), justifies (Array<String>),
+        # The result of dsm.doc: a row with the fields attached_kind (String, nil), attached_to (String, nil),
+        # date (String, nil), decisions (Array<String>), description (String, nil), file (String, nil), frozen
+        # (Boolean, nil), generated (String, nil), items (Array<String>), justifies (Array<String>),
         # linked_from (Array<String>), path (String, nil), status (String, nil), superseded_by
         # (Array<String>), supersedes (Array<String>), tags (Array<String>), title (String, nil), type
         # (String, nil), typed (Boolean, nil), unit (String, nil), updated (String, nil), url (String, nil),
         # verified (String, nil).
-        DocsResult = ::Anfs::SDK::Result.define(
+        DocResult = ::Anfs::SDK::Result.define(
           attached_kind: nil,
           attached_to: nil,
           date: nil,
@@ -275,11 +274,11 @@ module Anfs
           verified: nil
         )
 
-        # The result of dsm.decisions: a row with the fields by (String, nil), date (String, nil), id (String,
+        # The result of dsm.decision: a row with the fields by (String, nil), date (String, nil), id (String,
         # nil), justifies (Array<String>), kind (String, nil), line (Numeric, nil), path (String, nil), ref
         # (String, nil), status (String, nil), superseded_by (Array<String>), supersedes (Array<String>),
         # title (String, nil), unit (String, nil).
-        DecisionsResult = ::Anfs::SDK::Result.define(
+        DecisionResult = ::Anfs::SDK::Result.define(
           by: nil,
           date: nil,
           id: nil,
@@ -529,7 +528,7 @@ module Anfs
         # it: path, type, date, status, title, description, relation), body and
         # sections (the body's ## sections as text, by heading: spec, plan, tasks,
         # log, ...), fields (the front matter); a unit's catalog, features (its rows:
-        # dsm features has every column), documents and body. A document: type,
+        # dsm feature has every column), documents and body. A document: type,
         # title, description, date, updated, status, frozen, unit, attached_to, and
         # both directions of every relation: items, decisions and justifies,
         # supersedes and superseded_by, links_to and linked_from. url: its page in
@@ -587,7 +586,7 @@ module Anfs
         # --json adds slug, what, ref, done, deferred, p (the P cell as written), file
         # and line.
         #
-        # Method dsm.features (dsm features). Grant: read. Package: anfs/dsm.
+        # Method dsm.feature (dsm feature). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
@@ -616,10 +615,10 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param unit_arg [String, Numeric] (the argument [unit])
-        # @return [Array<FeaturesResult>] a row each: the fields are FeaturesResult's
+        # @return [Array<FeatureResult>] a row each: the fields are FeatureResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
-        def features(
+        def feature(
           source: nil,
           repo: nil,
           space: nil,
@@ -670,7 +669,7 @@ module Anfs
             "columns" => columns,
             "unit_arg" => unit_arg
           }
-          call("dsm.features", params, &)
+          call("dsm.feature", params, &)
         end
 
         # The source's documents: DOCUMENT TYPE DATE STATUS UNIT TITLE
@@ -685,7 +684,7 @@ module Anfs
         # (its last commit), generated, verified, tags, typed (false: by its place
         # only), frozen (an accepted ADR), file and url (its page in the anfs ui).
         #
-        # Method dsm.docs (dsm docs). Grant: read. Package: anfs/dsm.
+        # Method dsm.doc (dsm doc). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Logs and transcripts too
@@ -728,10 +727,10 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param dir [String, Numeric] (the argument [dir])
-        # @return [Array<DocsResult>] a row each: the fields are DocsResult's
+        # @return [Array<DocResult>] a row each: the fields are DocResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
-        def docs(
+        def doc(
           all: nil,
           repo: nil,
           space: nil,
@@ -796,7 +795,7 @@ module Anfs
             "columns" => columns,
             "dir" => dir
           }
-          call("dsm.docs", params, &)
+          call("dsm.doc", params, &)
         end
 
         # Every decision, newest first: DECISION DATE STATUS UNIT TITLE
@@ -807,7 +806,7 @@ module Anfs
         # adds ref (an ADR's path; units/<unit>.md#d<n>), kind (adr, unit), path, line,
         # by, supersedes, superseded_by and justifies (the standards it justifies).
         #
-        # Method dsm.decisions (dsm decisions). Grant: read. Package: anfs/dsm.
+        # Method dsm.decision (dsm decision). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
@@ -832,10 +831,10 @@ module Anfs
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param dir [String, Numeric] (the argument [dir])
-        # @return [Array<DecisionsResult>] a row each: the fields are DecisionsResult's
+        # @return [Array<DecisionResult>] a row each: the fields are DecisionResult's
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
-        def decisions(
+        def decision(
           repo: nil,
           space: nil,
           yes: nil,
@@ -878,7 +877,7 @@ module Anfs
             "columns" => columns,
             "dir" => dir
           }
-          call("dsm.decisions", params, &)
+          call("dsm.decision", params, &)
         end
 
         # What can start now: ITEM PRIORITY UNBLOCKS UNIT TITLE, the first first
@@ -1599,7 +1598,7 @@ module Anfs
         # command. Woken by the question.answered and question.asked events of the
         # item (the source's space), any source.updated, and a change of the file (a
         # pull); the file is read again then, never on a timer. Then prints those
-        # questions (--json: dsm questions' rows).
+        # questions (--json: dsm question's rows).
         #
         # Method dsm.wait (dsm wait). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
@@ -1642,7 +1641,7 @@ module Anfs
         # value (true/false, a string, a list), note, asked_by, session, asked_at,
         # answered_by, answered_at.
         #
-        # Method dsm.questions (dsm questions; aliases: qa). Grant: read. Package: anfs/dsm.
+        # Method dsm.question (dsm question; aliases: qa). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
@@ -1655,7 +1654,7 @@ module Anfs
         # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
         # @yield [Anfs::SDK::Output] with a block: each line of the run as it comes (stream); the result
         #   is then {"exit" => 0}
-        def questions(
+        def question(
           repo: nil,
           space: nil,
           state: nil,
@@ -1670,7 +1669,7 @@ module Anfs
             "yes" => yes,
             "id" => id
           }
-          call("dsm.questions", params, &)
+          call("dsm.question", params, &)
         end
 
         # Check the source against format 2 (FORMAT.md)
@@ -1799,9 +1798,9 @@ module Anfs
           call("dsm.migrate", params, &)
         end
 
-        # dsm units: 2 methods
-        class Units < ::Anfs::SDK::Tool
-          # The result of dsm.units.list: a row with the fields done (String, nil), items (String, nil),
+        # dsm unit: 2 methods
+        class Unit < ::Anfs::SDK::Tool
+          # The result of dsm.unit.list: a row with the fields done (String, nil), items (String, nil),
           # objective (String, nil), open (String, nil), path (String, nil), state (String, nil), unit (String,
           # nil), url (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
@@ -1819,7 +1818,7 @@ module Anfs
           #
           # OPEN counts the items draft or ready; DONE those done or dropped.
           #
-          # Method dsm.units.list (dsm units list; aliases: ls). Grant: read. Package: anfs/dsm.
+          # Method dsm.unit.list (dsm unit list; aliases: ls). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
@@ -1873,12 +1872,12 @@ module Anfs
               "columns" => columns,
               "dir" => dir
             }
-            call("dsm.units.list", params, &)
+            call("dsm.unit.list", params, &)
           end
 
           # Rewrite each unit's generated list of its items (## Items)
           #
-          # Method dsm.units.sync (dsm units sync). Grant: write. Package: anfs/dsm.
+          # Method dsm.unit.sync (dsm unit sync). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say which units would change; write nothing
@@ -1904,7 +1903,7 @@ module Anfs
               "yes" => yes,
               "dir" => dir
             }
-            call("dsm.units.sync", params, &)
+            call("dsm.unit.sync", params, &)
           end
         end
 
