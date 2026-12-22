@@ -10,7 +10,7 @@ load not
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 # nor a run's (anfsd), nor an agent harness's: AI_AGENT, and every variable under the prefixes
 # ANFS_TEST_UNSET names (space-separated: configuration, which the harness's package exports)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 setup() {
   CORE="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd -P)"
@@ -19,7 +19,7 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_JSON ANFS_HOOKS_REPOS ANFS_HOOKS_PIECES
-  export ANFS_LOG=off ANFS_EVENTS=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1
+  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=tester GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=tester GIT_COMMITTER_EMAIL=t@t
   [[ "$HOME" == "$T"/* ]] || return 1
   SOURCES="$HOME/.local/share/anfs/sources"

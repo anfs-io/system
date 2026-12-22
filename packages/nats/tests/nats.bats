@@ -10,7 +10,7 @@
 load ../../anfs/tests/not
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -20,7 +20,7 @@ setup() {
   export HOME="$T/home"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME FAIL \
     ANFS_NATS_PORT ANFS_NATS_HTTP_PORT ANFS_NATS_MAX_FILE ANFS_NATS_MAX_MEM NATS_STATE_HOME NATS_CONFIG_HOME
-  export ANFS_LOG=off ANFS_EVENTS=off ANFS_PIN_PLATFORM=darwin-arm64 STUB="$T/stub"
+  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_PIN_PLATFORM=darwin-arm64 STUB="$T/stub"
   mkdir -p "$HOME/.config/nats" "$STUB/assets" "$T/bin" "$T/core/packages"
   ln -s "$REPO/packages/nats/home/.config/nats/nats.env" "$HOME/.config/nats/nats.env"
   # the package, beside anfs/anfs as in a source, with pins of the fixtures

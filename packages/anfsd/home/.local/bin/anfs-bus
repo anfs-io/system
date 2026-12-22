@@ -677,7 +677,7 @@ cmd_notify_test() {
   [[ "$wait" =~ ^[0-9]+$ ]] || cli_usage_err "--wait is seconds: $wait"
   [[ ! -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFSD_STATE_HOME/anfsd.pid")
   [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null || anfs_fail_next 69 "anfs bus start anfsd" "anfsd is not running"
-  [[ "${ANFS_EVENTS:-on}" != off ]] || anfs_fail 69 "ANFS_EVENTS=off: no event is written, so none reaches anfsd"
+  [[ "${ANFS_EVENT_LOG:-on}" != off ]] || anfs_fail 69 "ANFS_EVENT_LOG=off: no event is written, so none reaches anfsd"
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/events.sh"
   if anfs_bus_link_read; then role="${ANFS_BUS_LINK_IN[ANFS_NATS_ROLE]:-alone}" hub="${ANFS_BUS_LINK_IN[ANFS_NATS_HUB_DOMAIN]:-the hub}"; fi

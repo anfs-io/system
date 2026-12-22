@@ -13,7 +13,7 @@ class SortableTablesTest < AppTest
     job = Anfs::Jobs::Job.new("ab12", "packages", "anfs/node", "install", %w[ppm install -y anfs/node], "failed", 1,
                               ["ppm: no"], Time.utc(2026, 10, 24, 8, 1, 2))
     events = Anfs::EventLog.new.tap do |log|
-      log.add({ "type" => "io.anfs.container.died", "subject" => "valkey_valkey_1", "source" => "/anfs/host",
+      log.add({ "type" => "io.anfs.container.died", "subject" => "valkey_valkey_1", "source" => "/anfs/machine",
                 "time" => "2026-10-23T19:22:07.804Z", "actor" => "podman" })
     end
     store = store_with

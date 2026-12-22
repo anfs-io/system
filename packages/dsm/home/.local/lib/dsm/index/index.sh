@@ -33,7 +33,7 @@
 #                its subject in FTS5; commit_items its Dsm-Item trailers; branches and
 #                branch_ids the branch names that name an item (FORMAT.md 7)
 #   events       the event log's lines of the scopes the project lives in (the spaces of its
-#                source and repos; host for a repo in none), from $ANFS_STATE_HOME/events
+#                source and repos; machine for a repo in none), from $ANFS_STATE_HOME/events
 #
 # FRESHNESS. Every read checks first that the index is current, cheaply: one git status of the
 # source (its HEAD and what differs from it), one git for-each-ref per repo, one stat of the event
@@ -278,7 +278,7 @@ _idx_now_repos() {
 }
 
 # The event log's scopes the project lives in: the space (its space.yml's id) of the source and
-# of each repo, host for one in no space; IDX_SCOPES (space-separated). Its month files' sizes
+# of each repo, machine for one in no space; IDX_SCOPES (space-separated). Its month files' sizes
 # into IDX_EV[<scope>/<file>] (one stat)
 _idx_now_events() {
   local d id out size f
@@ -291,12 +291,12 @@ _idx_now_events() {
   else
     IDX_SCOPES=""
     for d in "$FMT_SRC" "${IDX_R[@]}"; do
-      id=host
+      id=machine
       while [[ -n "$d" ]]; do
         if [[ -f "$d/space.yml" ]]; then
           # its top-level id: (lib/anfs/events.sh's anfs_space_id_read)
           id=$(awk '/^id:[ \t]*/ { v = $0; sub(/^id:[ \t]*["'"'"']?/, "", v); sub(/["'"'"']?[ \t]*(#.*)?$/, "", v); print v; exit }' "$d/space.yml")
-          [[ "$id" =~ ^[a-z0-9]{10}$ ]] || id=host
+          [[ "$id" =~ ^[a-z0-9]{10}$ ]] || id=machine
           break
         fi
         d="${d%/*}"

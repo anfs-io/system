@@ -370,9 +370,9 @@ class AppEventsPageTest < AppPagesTest
   def app_opts = { events:, bus_status: bus }
 
   test "lists the latest events, newest first: time, type, description; space and by when asked for" do
-    events.add({ "type" => "io.anfs.container.died", "subject" => "valkey_valkey_1", "source" => "/anfs/host",
+    events.add({ "type" => "io.anfs.container.died", "subject" => "valkey_valkey_1", "source" => "/anfs/machine",
                  "time" => "2026-10-23T19:22:07.804Z", "actor" => "podman" })
-    events.add({ "type" => "io.anfs.report.filed", "subject" => "r-20261023-1", "spacepath" => "anfs",
+    events.add({ "type" => "io.anfs.report.created", "subject" => "r-20261023-1", "spacepath" => "anfs",
                  "source" => "/anfs/spaces/tkj76y3nfx", "time" => "2026-10-23T19:23:00Z",
                  "actor" => "claude:2e9431a0", "actorrole" => "maintainer" })
     events.add({ "type" => "io.cnfs.partitia.report.filed", "subject" => "4182",
@@ -382,18 +382,18 @@ class AppEventsPageTest < AppPagesTest
     get "/events?col=space&col=actor"
 
     body = last_response.body
-    assert_has body, 'id="events"', "report.filed", "r-20261023-1", "anfs", "claude:2e9431a0 as maintainer",
-               "container.died", "valkey_valkey_1", "host", "podman", 'src="/stream?show=events',
+    assert_has body, 'id="events"', "report.created", "r-20261023-1", "anfs", "claude:2e9431a0 as maintainer",
+               "container.died", "valkey_valkey_1", "machine", "podman", 'src="/stream?show=events',
                "cnfs.partitia.report.filed", "m2vq7cfr4k"
     refute_has body, "io.cnfs", ">partitia<"
-    assert_operator body.index("report.filed"), :<, body.index("container.died")
+    assert_operator body.index("report r-20261023-1 created"), :<, body.index("container valkey_valkey_1 died")
     assert_has body, "Bus: connecting"
   end
 
   test "pages the events, newest first, 50 a page, and says when a page is past the last" do
     120.times do |n|
       events.add({ "type" => "io.anfs.package.installed", "subject" => format("s%03d", n),
-                   "source" => "/anfs/host", "time" => "2026-10-23T19:22:07Z" })
+                   "source" => "/anfs/machine", "time" => "2026-10-23T19:22:07Z" })
     end
 
     get "/events", page: "2"

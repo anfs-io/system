@@ -34,20 +34,20 @@ anfs's sources holding packages (anfs/kernel, anfs/extensions), this skill's ins
 
    `--package` is the package (`<org>/<name>`, or an installed name); its source owns the report
    (none: core). Long text: `--body-file F`, or `--body-file -` with it on stdin. `-n` shows the
-   report and where it would go without filing.
-3. **Exit 77** (GitHub asks before filing, and you have no terminal): show the person what it
+   report and where it would go without creating it.
+3. **Exit 77** (GitHub asks before creating it, and you have no terminal): show the person what it
    printed (the repo, any possible duplicates) and rerun with `-y` only when they say so. If a
-   duplicate is the same bug, say so and do not file.
+   duplicate is the same bug, say so and do not create it.
 4. **Keep the id it prints** (`r-20261022-1`, or `owner/repo#42`) and name it in later messages,
    plans and commits about this bug. `anfs report show <id>` prints the report (a file report's
    record; a GitHub issue), so whoever fixes it reads it there, not in the file.
 
 A file report's record is its own file in the toolkit's state, one per report; the file
 `ANFS_REPORT_TO` names (a `BACKLOG.md`) shows them and is written by the toolkit: never edit a
-report's section there yourself. A report filed into a space with dispatch rules may start an
+report's section there yourself. A report created in a space with dispatch rules may start an
 agent on it (`anfs agents ls`); under a rule with `land:` its fix waits in that person's `anfs
 inbox`, and anfsd lands it and closes the report once they approve. **Do not message anyone to
-say you filed**: the report and its events are the message; wait for it (below).
+say you created it**: the report and its events are the message; wait for it (below).
 
 ## Waiting for the fix
 
@@ -59,7 +59,7 @@ update`), so it costs nothing while it waits. Meanwhile carry on with other work
 hand the blocked part to someone else; when it exits 0, resume what the bug blocked.
 
 The event way, for the closing itself rather than its arrival here: `wsm events ls -f --once
---type report.closed --subject <id>` (in the space the report is filed in; `anfs events ls` for a
+--type report.closed --subject <id>` (in the space the report is created in; `anfs events ls` for a
 GitHub report, which goes to the machine scope), also as a background command: it prints the
 `report.closed` event and exits 0 when whoever merges the fix runs `close`, at once if that
 already happened.

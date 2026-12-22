@@ -8,7 +8,7 @@ load not
 load distro
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -37,7 +37,7 @@ setup() {
   # source's origin is its own directory: used where it is, never cloned or pulled
   printf 'organizations:\n  lgat:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n' "$SOURCES/lgat/anfs" > "$HOME/.config/anfs/machine.yml"
   printf 'organizations:\n  anfs:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n      kernel: {origin: "%s"}\n' "$SOURCES/anfs/anfs" "$SOURCES/anfs/kernel" > "$BATS_TEST_TMPDIR/default.yml"
-  export ANFS_ORGS_DEFAULT="$BATS_TEST_TMPDIR/default.yml"
+  export ANFS_MACHINE_DEFAULT="$BATS_TEST_TMPDIR/default.yml"
   mkdir -p "$SOURCES/lgat/anfs/packages" "$SOURCES/anfs/anfs" "$SOURCES/anfs/kernel/packages" "$SOURCES/anfs/kernel/stacks/system"
   # the real manifest
   cp "$REPO/stacks/system/stack.yml" "$SOURCES/anfs/kernel/stacks/system/stack.yml"

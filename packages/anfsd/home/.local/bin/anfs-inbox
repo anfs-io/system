@@ -31,7 +31,7 @@
 #   refuse <id> [--reason T] [--wait S] [-y]  the run ends canceled; its job stays
 #   request merge|install|push --job J [--repo R]...
 #                              a request for a job worked in by hand (no run, no verify:), in the
-#                              space at . (its coordinator hears the outcome), else the host's
+#                              space at . (its coordinator hears the outcome), else the machine scope
 #   redispatch <id>... [--note T] [-y]  unhandled work: a run after all (anfs agents redispatch),
 #                              the note appended to its prompt
 #   dismiss <id>... [--reason T] [-y]  unhandled work: nobody will handle it

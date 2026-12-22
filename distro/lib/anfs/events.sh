@@ -6,14 +6,15 @@
 #   anfs_event_log [--at DIR|--machine] [--severity LEVEL] <type> <subject> [key=value...]
 #
 # THE LOG: ${XDG_STATE_HOME:-~/.local/state}/anfs/events/<space id>/<YYYY-MM>.jsonl (UTC month),
-# events/host/ for the machine scope (host is its name on the wire: the directory, source /anfs/host, the
-# bus subject anfs.host.*). One CloudEvent per line (1.0, structured JSON), never rewritten:
+# events/machine/ for the machine scope (the directory, source /anfs/machine, the bus subject
+# anfs.machine.*; a line written before spec 0.51.0 has source /anfs/host, read as the machine
+# scope). One CloudEvent per line (1.0, structured JSON), never rewritten:
 # the spool a shipper (anfsd: NATS JetStream) sends as is, and a mirror grep reads. Beside each
 # month file, <YYYY-MM>.bus.jsonl is anfsd's recorder's: the events published to NATS directly
 # (another layer's producers), never written here and never shipped. The spec (anfsv 1, every
 # layer's events, language-neutral): https://github.com/anfs-io/events (SPEC.md). What this writes:
 #
-#   {"specversion":"1.0","id":"<UUIDv7>","source":"/anfs/spaces/<space id>"|"/anfs/host",
+#   {"specversion":"1.0","id":"<UUIDv7>","source":"/anfs/spaces/<space id>"|"/anfs/machine",
 #    "type":"io.anfs.<noun>.<verb>","subject":"...","time":"<UTC, ms>Z",
 #    "datacontenttype":"application/json","actor":"<who>","actorspace":"<space id>",
 #    "actorrole":"<role>","spacepath":"<wsm path>","host":"<host>","severity":"<level>","anfsv":1,
@@ -22,14 +23,14 @@
 # subject, actorspace, actorrole, spacepath and host are left out when they have no value. The
 # space id is the identity, spacepath only says what wsm called the space when it was written.
 # THE HOST (spec 0.50.0, the host extension): the host the event was written on, ANFS_HOST (the
-# environment, or anfs.local.env) else this host's short name ($HOSTNAME before its first dot),
+# environment, or anfs.local.env) else this machine's short name ($HOSTNAME before its first dot),
 # lower-cased, any character but a-z, 0-9 and - made -, at most 63 (anfs_event_host; anfsd's
 # config.Host is the same). THE SEVERITY (spec 0.50.0, the severity extension): debug, info, warn or
 # error (OpenTelemetry's names), --severity's, else the type's verb says: failed, refused, denied
 # give error, any other info (anfs_event_severity); always written. A reader derives the same for
 # an event with none (_anfs_ev_parse's EV_SEVERITY), so events written before the severity extension have one too.
 # When the bus joins hosts (anfs/nats: a hub and its leaves), it is how
-# their events are told apart; a reader takes an event with none as its own host's. anfs_event_log takes the short type (report.filed). Attribute
+# their events are told apart; a reader takes an event with none as its own host's. anfs_event_log takes the short type (report.created). Attribute
 # strings (subject, actor, spacepath) hold no control character; data values may (escaped); no
 # string holds DEL, a C1 control or bytes that are not UTF-8: such an event is refused, a warning.
 # The reader takes any layer's events (io.cnfs.*, /cnfs/spaces/<id>/...; data any JSON object).
@@ -44,11 +45,11 @@
 #
 # ATOMIC, NO LOCKS: a line is at most 4096 bytes (larger is refused) and goes out in one write(2)
 # with O_APPEND (cat): bash's printf writes through a 1 KB stdio buffer on macOS and would split it.
-# Logging an event never fails the caller: an error is a warning. ANFS_EVENTS=off writes nothing.
+# Logging an event never fails the caller: an error is a warning. ANFS_EVENT_LOG=off writes nothing.
 #
-# A RUN'S SPOOL: inside a run anfsd started (agents/02d), ANFS_EVENTS_SPOOL is the run's own
+# A RUN'S SPOOL: inside a run anfsd started (agents/02d), ANFS_EVENT_SPOOL is the run's own
 # directory (~/.local/state/anfsd/runs/<run id>/events): events go to
-# $ANFS_EVENTS_SPOOL/<space id>|host/<YYYY-MM>.jsonl instead of the log, and anfsd moves them into
+# $ANFS_EVENT_SPOOL/<space id>|machine/<YYYY-MM>.jsonl instead of the log, and anfsd moves them into
 # the log under the run's identity (it stamps actor, actorspace, actorrole, actorrun, and keeps a
 # differing claim in actorclaimed). The line may then be at most 4096 - 512 bytes, the room the
 # stamp needs. Reading (events ls, report wait) still reads the log: a run sees its own events
@@ -62,7 +63,7 @@
 #   {"v":1,"files":{"<scope>/2026-10.jsonl":418233,"<scope>/2026-10.bus.jsonl":2071},
 #    "last":"<the last delivered event's id, for display>","at":"<UTC>"}
 #
-# (a pending cursor, lease.sh's, also has "claim"). A key is <scope>/<file> (the space id or host):
+# (a pending cursor, lease.sh's, also has "claim"). A key is <scope>/<file> (the space id or machine):
 # one shape for a reader of one scope or many. The offset is just past the last complete line
 # consumed. A file not in the map is read from its start when its month is the newest the map has
 # for its scope (or, with none, the month of "at") or newer, and is done when older. An offset past
@@ -75,9 +76,9 @@
 # Functions only, the bash floor (5.2: EPOCHREALTIME, SRANDOM), no tool's code. Needs paths.sh,
 # log.sh, and for events ls cli.sh and table.sh; for cursors files.sh.
 
-ANFS_EVENTS_HOME="$ANFS_STATE_HOME/events"
+ANFS_EVENT_HOME="$ANFS_STATE_HOME/events"
 ANFS_EVENT_MAX=4096
-# What a line written into a run's spool (ANFS_EVENTS_SPOOL) leaves for anfsd's stamp
+# What a line written into a run's spool (ANFS_EVENT_SPOOL) leaves for anfsd's stamp
 ANFS_EVENT_STAMP_RESERVE=512
 # The namespaces other layers own (the spec's REGISTRY.md): io.<ns>.* is theirs, its short type
 # <ns>.<rest>; anfs's own types never start with one
@@ -347,7 +348,7 @@ anfs_uuid7() {
     $(( SRANDOM & 0xfff )) $(( 0x8000 | (SRANDOM & 0x3fff) )) $(( SRANDOM & 0xffff )) "$SRANDOM"
 }
 
-# This host's name as the host extension writes it, into REPLY ("" when none can be made): see the
+# This machine's name as the host extension writes it, into REPLY ("" when none can be made): see the
 # header. Worked out once per process.
 _ANFS_EV_HOST="" _ANFS_EV_HOST_DONE=false
 anfs_event_host() {
@@ -384,7 +385,7 @@ _anfs_ev_hostname() {
 _anfs_ev_envelope() {
   local id="$1" t="$2" sid="$3" spath="$4" type="$5" subject="$6" actor="$7" as="$8" data="$9" host="${10:-}" sev="${11:-}" l
   l="{\"specversion\":\"1.0\",\"id\":\"$id\",\"source\":\""
-  if [[ -n "$sid" ]]; then l+="/anfs/spaces/$sid\""; else l+="/anfs/host\""; fi
+  if [[ -n "$sid" ]]; then l+="/anfs/spaces/$sid\""; else l+="/anfs/machine\""; fi
   l+=",\"type\":\"io.anfs.$type\""
   if [[ -n "$subject" ]]; then _anfs_ev_str "$subject"; l+=",\"subject\":$REPLY"; fi
   l+=",\"time\":\"$t\",\"datacontenttype\":\"application/json\""
@@ -405,7 +406,7 @@ _anfs_ev_warn() {
 }
 
 anfs_event_log() {
-  [[ "${ANFS_EVENTS:-on}" != off ]] || return 0
+  [[ "${ANFS_EVENT_LOG:-on}" != off ]] || return 0
   _anfs_event_log "$@" || _anfs_ev_warn "event ${1:-?} not recorded${_ANFS_EV_WHY:+: $_ANFS_EV_WHY}"
   return 0
 }
@@ -474,7 +475,7 @@ _anfs_event_log() {
   done
 
   # When: milliseconds (a test may fix them)
-  if [[ -n "${ANFS_EVENTS_TEST_MS:-}" ]]; then ms="$ANFS_EVENTS_TEST_MS"
+  if [[ -n "${ANFS_EVENT_TEST_MS:-}" ]]; then ms="$ANFS_EVENT_TEST_MS"
   else us="${EPOCHREALTIME//[!0-9]/}"; ms=$(( 10#$us / 1000 ))
   fi
   anfs_uuid7 "$ms"; local id="$REPLY"
@@ -486,16 +487,16 @@ _anfs_event_log() {
   _anfs_ev_envelope "$id" "$t" "$sid" "$spath" "$type" "$subject" "$actor" "$as" "$data" "$REPLY" "$sev"
   line="$REPLY"
 
-  local max=$ANFS_EVENT_MAX root="$ANFS_EVENTS_HOME"
-  if [[ -n "${ANFS_EVENTS_SPOOL:-}" ]]; then
-    root="${ANFS_EVENTS_SPOOL%/}" max=$(( ANFS_EVENT_MAX - ANFS_EVENT_STAMP_RESERVE ))
+  local max=$ANFS_EVENT_MAX root="$ANFS_EVENT_HOME"
+  if [[ -n "${ANFS_EVENT_SPOOL:-}" ]]; then
+    root="${ANFS_EVENT_SPOOL%/}" max=$(( ANFS_EVENT_MAX - ANFS_EVENT_STAMP_RESERVE ))
   fi
   n=$(LC_ALL=C; printf '%s' "${#line}")
   if (( n + 1 > max )); then
     _ANFS_EV_WHY="$(( n + 1 )) bytes, over $max: keep data small"
     return 1
   fi
-  dir="$root/${sid:-host}"
+  dir="$root/${sid:-machine}"
   file="$dir/${t:0:7}.jsonl"
   if [[ ! -d "$dir" ]]; then
     mkdir -p -- "$dir" 2>/dev/null || { _ANFS_EV_WHY="cannot make $(anfs_display "$dir")"; return 1; }
@@ -586,7 +587,7 @@ _anfs_ev_match() {
 }
 
 # The parsed line's row, into REPLY: EVENT (time and short type), SUBJECT, SPACE, BY (the actor
-# as its role); then, for the filters and --columns, host (the event's, else this host's: spec
+# as its role); then, for the filters and --columns, host (the event's, else this machine's: spec
 # 0.50.0), type (the short type and the full), actor, domain, severity (spec 0.50.0) and source
 _anfs_ev_row() {
   local space="${EV_SPATH:-$EV_SID}" types="$EV_TYPE" host="$EV_HOST"
@@ -602,7 +603,7 @@ _anfs_ev_row() {
 
 # The HOST column (spec 0.50.0): shown, after SPACE, when the events listed come from more than one
 # host and no --columns was given; _EV_HOSTS holds the hosts seen ("" for an event with none,
-# which is this host's)
+# which is this machine's)
 declare -gA _EV_HOSTS=()
 _anfs_ev_host_column() {
   local h here n=0
@@ -644,33 +645,33 @@ _anfs_ev_files() {
   return 0
 }
 
-# The scope directories: ANFS_EVENTS_DIRS, or with ANFS_EVENTS_EVERY every one under the log
-ANFS_EVENTS_DIRS=() ANFS_EVENTS_EVERY=false
+# The scope directories: ANFS_EVENT_DIRS, or with ANFS_EVENT_EVERY every one under the log
+ANFS_EVENT_DIRS=() ANFS_EVENT_EVERY=false
 _anfs_ev_scopes() {
   local d
   _EV_SCOPES=()
-  if $ANFS_EVENTS_EVERY; then
-    for d in "$ANFS_EVENTS_HOME"/*/; do [[ -d "$d" ]] && _EV_SCOPES+=("${d%/}"); done
+  if $ANFS_EVENT_EVERY; then
+    for d in "$ANFS_EVENT_HOME"/*/; do [[ -d "$d" ]] && _EV_SCOPES+=("${d%/}"); done
   else
-    _EV_SCOPES=(${ANFS_EVENTS_DIRS[@]+"${ANFS_EVENTS_DIRS[@]}"})
+    _EV_SCOPES=(${ANFS_EVENT_DIRS[@]+"${ANFS_EVENT_DIRS[@]}"})
   fi
   return 0
 }
 
 # A sleep of a second with no process: read -t on a FIFO only we hold. A read that returns early
 # (no FIFO) falls back to sleep 1, so the loop can never spin. For tests (ANFS_TEST=1):
-# ANFS_EVENTS_TICK is the tick's length (0.01 to 0.99 s), and ANFS_EVENTS_TICKS a file each tick
+# ANFS_EVENT_TICK is the tick's length (0.01 to 0.99 s), and ANFS_EVENT_TICKS a file each tick
 # writes its count to before it sleeps (N there: the follow's first N-1 rounds are done), so a test
 # waits for a round instead of sleeping.
 _EV_SLEEP_FD="" _EV_TICKS=0
 _anfs_ev_tick() {
   local t0="${EPOCHREALTIME//[!0-9]/}" t1 d s=1 us=900000 cs
   if [[ "${ANFS_TEST:-}" == 1 ]]; then
-    if [[ "${ANFS_EVENTS_TICK:-}" =~ ^0?\.([0-9]{1,2})$ ]] && cs="${BASH_REMATCH[1]}0" && (( 10#${cs:0:2} > 0 )); then
-      s="$ANFS_EVENTS_TICK" us=$(( 10#${cs:0:2} * 9000 ))
+    if [[ "${ANFS_EVENT_TICK:-}" =~ ^0?\.([0-9]{1,2})$ ]] && cs="${BASH_REMATCH[1]}0" && (( 10#${cs:0:2} > 0 )); then
+      s="$ANFS_EVENT_TICK" us=$(( 10#${cs:0:2} * 9000 ))
     fi
     _EV_TICKS=$(( _EV_TICKS + 1 ))
-    [[ -z "${ANFS_EVENTS_TICKS:-}" ]] || printf '%d\n' "$_EV_TICKS" > "$ANFS_EVENTS_TICKS" 2>/dev/null || true
+    [[ -z "${ANFS_EVENT_TICKS:-}" ]] || printf '%d\n' "$_EV_TICKS" > "$ANFS_EVENT_TICKS" 2>/dev/null || true
   fi
   if [[ -z "$_EV_SLEEP_FD" ]]; then
     if d=$(mktemp -d "${TMPDIR:-/tmp}/anfs-events.XXXXXX") && mkfifo "$d/tick" && exec {_EV_SLEEP_FD}<>"$d/tick"; then :
@@ -715,7 +716,7 @@ _anfs_ev_severity_filter() {
   CLI_FILTER[severity]="$out"
 }
 
-# `events ls`, over the scopes the caller set (ANFS_EVENTS_DIRS, or ANFS_EVENTS_EVERY=true)
+# `events ls`, over the scopes the caller set (ANFS_EVENT_DIRS, or ANFS_EVENT_EVERY=true)
 anfs_event_ls() {
   local follow=${CLI_OPT[follow]:-false} once=${CLI_OPT[once]:-false} since="${CLI_OPT[since]:-}"
   local d f files name line out="" nfiles=0 now
@@ -840,8 +841,8 @@ when a line is invalid (noncanonical only flags one). Runs anfsd validate:
 the validator is anfsd's (anfs/anfsd)" "${@:2}" --arg "[spec-or-file...]" --read --result text
 }
 
-# `events validate`: the month files of the scopes the caller set (ANFS_EVENTS_DIRS, or
-# ANFS_EVENTS_EVERY), and the FILEs given, through `anfsd validate` (the one validator, anfs-io's
+# `events validate`: the month files of the scopes the caller set (ANFS_EVENT_DIRS, or
+# ANFS_EVENT_EVERY), and the FILEs given, through `anfsd validate` (the one validator, anfs-io's
 # runtime: bash has none of its own). anfsd's exit status is the command's.
 anfs_event_validate() {
   local d bin
@@ -902,7 +903,7 @@ anfs_event_follow_init() {
   return 0
 }
 
-# Follow the scopes (ANFS_EVENTS_DIRS, or every one with ANFS_EVENTS_EVERY=true) from where
+# Follow the scopes (ANFS_EVENT_DIRS, or every one with ANFS_EVENT_EVERY=true) from where
 # anfs_event_ls's backlog, anfs_event_follow_init or anfs_event_from left each: a tick a second,
 # the lines each scope's newest month's files (its .jsonl and .bus.jsonl) gained handed to <fn>
 # one by one; a new month's file, a new scope or a file that did not exist is read from its start.
@@ -972,7 +973,7 @@ _anfs_ev_blen() { local LC_ALL=C; REPLY=${#1}; }
 # Read a cursor file: _EV_CMAP[<scope>/<file>]=offset, _EV_CAT (its "at"), _EV_CLAST, _EV_CCLAIM.
 # 0 read; 1 no file; 2 a file that does not parse (warned about)
 anfs_event_cursor_read() {
-  local f="$1" line rest re='"([a-z0-9]{10}|host)/([0-9]{4}-[0-9]{2}(\.bus)?\.jsonl)":([0-9]+)'
+  local f="$1" line rest re='"([a-z0-9]{10}|machine)/([0-9]{4}-[0-9]{2}(\.bus)?\.jsonl)":([0-9]+)'
   declare -gA _EV_CMAP=()
   _EV_CAT="" _EV_CLAST="" _EV_CCLAIM=""
   [[ -e "$f" ]] || return 1
@@ -1008,7 +1009,7 @@ _anfs_ev_end() {
   _anfs_ev_blen "$s"
 }
 
-# A cursor at the ends of each scope's newest month's files (ANFS_EVENTS_DIRS, or every scope),
+# A cursor at the ends of each scope's newest month's files (ANFS_EVENT_DIRS, or every scope),
 # written to <file>; nothing read. 1 when it cannot be written
 anfs_event_cursor_init() {
   local d f
@@ -1032,13 +1033,13 @@ anfs_event_cursor_init() {
 # cursor of that claim. 1 when it cannot be written
 anfs_event_cursor_save() {
   local f="$1" claim="${2:-}" k files="" t
-  for k in "${!_EV_POS[@]}"; do files+="${files:+,}\"${k#"$ANFS_EVENTS_HOME"/}\":${_EV_POS[$k]}"; done
+  for k in "${!_EV_POS[@]}"; do files+="${files:+,}\"${k#"$ANFS_EVENT_HOME"/}\":${_EV_POS[$k]}"; done
   for k in ${_EV_CKEEP[@]+"${!_EV_CKEEP[@]}"}; do files+="${files:+,}\"$k\":${_EV_CKEEP[$k]}"; done
   TZ=UTC printf -v t '%(%Y-%m-%dT%H:%M:%SZ)T' -1
   anfs_write_atomic "$f" "{\"v\":1${claim:+,\"claim\":\"$claim\"},\"files\":{$files},\"last\":\"${_EV_LAST:-}\",\"at\":\"$t\"}"$'\n' 600
 }
 
-# Read the scopes (ANFS_EVENTS_DIRS, or every one) from the positions in the cursor <file> (from
+# Read the scopes (ANFS_EVENT_DIRS, or every one) from the positions in the cursor <file> (from
 # the ends of the current files when there is none; from the starts of the newest month's when it
 # does not parse: a duplicate, never a gap), handing each complete line to <fn> in log order, file
 # by file, oldest month first, and leave each scope's newest month's files open for

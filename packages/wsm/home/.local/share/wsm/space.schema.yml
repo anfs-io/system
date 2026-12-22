@@ -191,12 +191,12 @@ properties:
             default: claude
           wake:
             title: Wake on
-            description: The event types that wake the coordinator (globs, report.filed, run.*).
+            description: The event types that wake the coordinator (globs, report.created, run.*).
             type: array
             items:
               type: string
               pattern: "^[a-z0-9*][a-z0-9.*_-]*$"
-            examples: [[report.filed, "run.*"]]
+            examples: [[report.created, "run.*"]]
           window:
             title: Window
             description: How long it gathers events after the first (a duration, 5s, 1m).

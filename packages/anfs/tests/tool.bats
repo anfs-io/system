@@ -12,7 +12,7 @@
 load not
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
   local pkgs t
@@ -52,11 +52,11 @@ setup() {
 
 # A command of this clone in a clean environment: the temp HOME, every XDG directory in it
 run_env() {
-  env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester \
+  env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester \
     TMPDIR="$T/tmp" LANG=en_US.UTF-8 COLUMNS=80 TERM=dumb \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" \
-    ANFS_LOG=off ANFS_EVENTS=off ANFS_CORE_DIR="$ANFS_CORE_DIR" ${ENV_EXTRA:-} "$@" </dev/null
+    ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_CORE_DIR="$ANFS_CORE_DIR" ${ENV_EXTRA:-} "$@" </dev/null
 }
 anfs() { run_env "$ANFS" "$@"; }
 ppm() { run_env "$PPM" "$@"; }

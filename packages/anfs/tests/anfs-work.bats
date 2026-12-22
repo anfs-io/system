@@ -9,7 +9,7 @@ load not
 load orgs
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 unset ANFS_WORK_JOB ANFS_WORK_NUMBER ROUNDTRIP_SRC_ROOT PMM_SOCK_DIR PMM_SSH_PORT_BASE
 
 setup() {
@@ -20,7 +20,7 @@ setup() {
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_JSON ANFS_ISO_HOME
   unset WSM_CONFIG_HOME WSM_DATA_HOME WSM_STATE_HOME WSM_CACHE_HOME WSM_SPACES_HOME
-  export ANFS_LOG=off ANFS_EVENTS=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
   export GIT_AUTHOR_NAME=tester GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=tester GIT_COMMITTER_EMAIL=t@t
   export ANFS_WORK_HOME="$T/work" ANFS_WORK_TMP="$T/tmp"
   [[ "$HOME" == "$T"/* ]] || return 1
@@ -213,7 +213,7 @@ docs_space() {
   run work env one
   [ "$status" -eq 0 ]
   # the switch first: a job's tests never run through it
-  [ "${lines[0]}" = "unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENTS_SPOOL" ]
+  [ "${lines[0]}" = "unset ANFS_WORK ANFS_WORK_SAID ANFS_EVENT_SPOOL" ]
   local uid; uid=$(id -u)
   [[ "$output" == *"export ANFS_WORK_JOB=one"* ]]
   [[ "$output" == *"export ROUNDTRIP_SRC_ROOT=$ANFS_WORK_HOME/one"* ]]
@@ -255,12 +255,12 @@ docs_space() {
   [ "$output" = unset ]
 }
 
-@test "run and env: a dispatched run's ANFS_EVENTS_SPOOL does not reach the command" {
+@test "run and env: a dispatched run's ANFS_EVENT_SPOOL does not reach the command" {
   work new one kernel >/dev/null
-  ANFS_EVENTS_SPOOL="$BATS_TEST_TMPDIR/spool" run work run one -- bash -c 'echo "${ANFS_EVENTS_SPOOL-unset}"'
+  ANFS_EVENT_SPOOL="$BATS_TEST_TMPDIR/spool" run work run one -- bash -c 'echo "${ANFS_EVENT_SPOOL-unset}"'
   [ "$status" -eq 0 ]
   [ "$output" = unset ]
-  ANFS_EVENTS_SPOOL="$BATS_TEST_TMPDIR/spool" run bash -c 'eval "$("$1" env one)"; echo "${ANFS_EVENTS_SPOOL-unset}"' _ "$WORK"
+  ANFS_EVENT_SPOOL="$BATS_TEST_TMPDIR/spool" run bash -c 'eval "$("$1" env one)"; echo "${ANFS_EVENT_SPOOL-unset}"' _ "$WORK"
   [ "$output" = unset ]
 }
 

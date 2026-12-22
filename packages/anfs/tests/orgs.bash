@@ -4,7 +4,7 @@
 #
 #   ORGS_LIST     the list org and src write (default: $GITSRC_LIST when a test sources the
 #                 library, else ~/.config/anfs/machine.yml); `ORGS_LIST=<file> org ...`
-#                 writes another (the tool's own list a test names with ANFS_ORGS_DEFAULT)
+#                 writes another (the tool's own list a test names with ANFS_MACHINE_DEFAULT)
 #   ORGS_REMOTES  where remote makes bare repos (default $BATS_TEST_TMPDIR/remotes):
 #                 orgs_github points ANFS_GITHUB and GITSRC_GITHUB at it, so an origin's URL
 #                 (<github>/<owner>/<repo>) is a file:// one and nothing touches the network

@@ -100,11 +100,12 @@ module Anfs
       ERROR_VERBS.include?(event["type"].to_s.split(".").last) ? "error" : "info"
     end
 
-    # /<layer>/host or /<layer>/spaces/<id>, each with segments of the layer's after it
+    # /<layer>/machine (/<layer>/host before the spec's 0.51.0) or /<layer>/spaces/<id>, each with
+    # segments of the layer's after it
     def self.space(event)
       return event["spacepath"] if event["spacepath"]
 
-      m = event["source"].to_s.match(%r{\A/[a-z][a-z0-9-]*/(host|spaces/([a-z0-9]{10}))(/|\z)})
+      m = event["source"].to_s.match(%r{\A/[a-z][a-z0-9-]*/(machine|host|spaces/([a-z0-9]{10}))(/|\z)})
       m && (m[2] || "machine")
     end
 

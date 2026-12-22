@@ -10,7 +10,7 @@ load not
 load distro
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -42,8 +42,8 @@ setup() {
   # demo, the tool's own list's organisation (a lower layer: not the person's own repo), its
   # default source checked out at sources/demo/anfs; the machine's list is empty
   # (ANFS_GITHUB: nothing reaches the network)
-  export ANFS_ORGS_DEFAULT="$BATS_TEST_TMPDIR/machine.yml" ANFS_GITHUB="file://$BATS_TEST_TMPDIR/nowhere"
-  printf 'organizations:\n  demo: {resolve: auto}\n' > "$ANFS_ORGS_DEFAULT"
+  export ANFS_MACHINE_DEFAULT="$BATS_TEST_TMPDIR/machine.yml" ANFS_GITHUB="file://$BATS_TEST_TMPDIR/nowhere"
+  printf 'organizations:\n  demo: {resolve: auto}\n' > "$ANFS_MACHINE_DEFAULT"
   printf 'organizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   # The shell row reads the login shell of whoever runs the tests: say its package is installed
   for t in bash zsh fish sh dash; do touch "$INSTALLED/anfs/$t.yml"; done

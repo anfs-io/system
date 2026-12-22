@@ -156,9 +156,9 @@ invite_and_join() {
   [ "$(jq_ '.seed')" = "$HOME/.local/state/dvm/bus.nk" ]
   [ "$(jq_ '.leaves | length')" = 0 ]
   # the events: invited and approved on the hub, joined on the device
-  [ "$(cat "$HOME"/.local/state/anfs/events/host/*.jsonl | yq -p json -r 'select(.type == "io.anfs.device.joined") | .subject')" = acme/third ]
+  [ "$(cat "$HOME"/.local/state/anfs/events/machine/*.jsonl | yq -p json -r 'select(.type == "io.anfs.device.joined") | .subject')" = acme/third ]
   host mini
-  types=$(cat "$HOME"/.local/state/anfs/events/host/*.jsonl | yq -p json -r '.type' | tr '\n' ' ')
+  types=$(cat "$HOME"/.local/state/anfs/events/machine/*.jsonl | yq -p json -r '.type' | tr '\n' ' ')
   [[ "$types" == *io.anfs.device.invited*io.anfs.device.approved*io.anfs.device.node.approved*io.anfs.device.bus.applied* ]]
   # revoke: the join revoked, the bus applied again, no join of third active: its node goes
   run dvm revoke third

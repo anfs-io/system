@@ -61,7 +61,7 @@ EOF
   [ "$(ls_field acme status)" = partial ]
   wsm install acme >/dev/null
   [ "$(cat "$P")" = none ]
-  space_def acme <<<$'id: acmeroot22\ncoordinator: {harness: claude, wake: [report.filed, "run.*"], window: 10s, arm: task}'
+  space_def acme <<<$'id: acmeroot22\ncoordinator: {harness: claude, wake: [report.created, "run.*"], window: 10s, arm: task}'
   wsm install acme >/dev/null
   [ "$(cat "$P")" = "claude task" ]
   space_def acme <<<$'id: acmeroot22\n---\ncoordinator: claude'
@@ -77,7 +77,7 @@ EOF
   local y
   for y in 'coordinator: {harness: claude, colour: red}' 'coordinator: {harness: firstmate}' \
            'coordinator: firstmate' 'coordinator: {harness: claude, arm: later}' \
-           'coordinator: {harness: claude, wake: report.filed}' 'coordinator: {harness: claude, window: soon}'; do
+           'coordinator: {harness: claude, wake: report.created}' 'coordinator: {harness: claude, window: soon}'; do
     space_def acme <<<"id: acmeroot22"$'\n'"$y"
     run wsm install acme
     [ "$status" -eq 0 ]
@@ -100,7 +100,7 @@ EOF
 
 @test "wsm listen: the coordinator's wake set and window from coordinator:, --type and --window still win" {
   PATH="$(dirname "$(command -v bash)"):$(dirname "$(command -v yq)"):/usr/bin:/bin:/usr/sbin:/sbin"
-  export PATH USER=tester TMPDIR="$BATS_TEST_TMPDIR" ANFS_EVENTS=on
+  export PATH USER=tester TMPDIR="$BATS_TEST_TMPDIR" ANFS_EVENT_LOG=on
   space_def acme <<<$'id: acmeroot22\ncoordinator: {harness: claude, wake: [deploy.done], window: 1s}'
   wsm install acme >/dev/null
   cd "$WSM_SPACES_HOME/acme"
@@ -112,13 +112,13 @@ EOF
   sleep 1.5
   # not in the space's set: does not wake; deploy.done does, the batch after a second
   ANFS_ACTOR=shell:other bash -c 'source "$ANFS_LIB/bash.sh"; for l in paths log files events; do source "$ANFS_LIB/$l.sh"; done
-    anfs_event_log report.filed r-1 title=no; anfs_event_log deploy.done d-1'
+    anfs_event_log report.created r-1 title=no; anfs_event_log deploy.done d-1'
   local rc=0
   wait "$lp" || rc=$?
   kill "$hp" 2>/dev/null || true
   [ "$rc" -eq 0 ] || { cat "$BATS_TEST_TMPDIR/l.out"; false; }
   grep -q 'deploy.done' "$BATS_TEST_TMPDIR/l.out"
-  not grep -q 'report.filed' "$BATS_TEST_TMPDIR/l.out"
+  not grep -q 'report.created' "$BATS_TEST_TMPDIR/l.out"
 }
 
 @test "wsm has no Claude Code settings: no __claude, and wsm ls says nothing of ~/.claude/settings.json" {

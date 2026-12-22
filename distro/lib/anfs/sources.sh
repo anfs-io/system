@@ -2120,9 +2120,9 @@ anfs_gitsrc_env() {
   GITSRC_TOOL=anfs
   GITSRC_UPDATE_TTL="${ANFS_UPDATE_CACHE_DURATION:-86400}"
   GITSRC_QUIET_SKIPPED="${ANFS_QUIET_SKIPPED_REPOS:-false}"
-  GITSRC_LIST="$ANFS_ORGS_LIST"
+  GITSRC_LIST="$ANFS_MACHINE_FILE"
   GITSRC_ORGS_DIR="$ANFS_ORGS_DIR"
-  GITSRC_DEFAULT_LIST="$ANFS_ORGS_DEFAULT"
+  GITSRC_DEFAULT_LIST="$ANFS_MACHINE_DEFAULT"
   GITSRC_DECL=organization.yml
   GITSRC_GITHUB="${ANFS_GITHUB:-https://github.com}"
   GITSRC_SSH="${ANFS_GITHUB_SSH:-false}"
@@ -2140,7 +2140,7 @@ anfs_gitsrc_env() {
   local old
   for old in user.yml system.yml; do
     [[ -e "$ANFS_CONFIG_HOME/$old" || -L "$ANFS_CONFIG_HOME/$old" ]] || continue
-    _gitsrc_warn "$(_gitsrc_disp "$ANFS_CONFIG_HOME/$old") is not read any more (the organisations are $(_gitsrc_disp "$ANFS_ORGS_LIST")): anfs organization migrate"
+    _gitsrc_warn "$(_gitsrc_disp "$ANFS_CONFIG_HOME/$old") is not read any more (the organisations are $(_gitsrc_disp "$ANFS_MACHINE_FILE")): anfs organization migrate"
     break
   done
 }

@@ -30,7 +30,7 @@
 #                                      them, --answers FILE -n says what applying would do
 #   report [new|diag|check|status|show|close|wait]
 #                                      a bug in an anfs tool as an issue, with its diagnostics,
-#                                      filed where ANFS_REPORT_TO says (lib/anfs/report.sh)
+#                                      created where ANFS_REPORT_TO says (lib/anfs/report.sh)
 #   interaction <note|list>           candidates for a structured exchange between agents or
 #                                      layers, noted as met (lib/anfs/interaction.sh)
 #   notify [--group G] [-n] <title> <message>
@@ -542,9 +542,9 @@ die() {
 cmd_events_list() {
   local all=${CLI_OPT[all]:-false}
   _need_lib anfs_event_ls "events.sh"
-  ANFS_EVENTS_DIRS=() ANFS_EVENTS_EVERY=false
+  ANFS_EVENT_DIRS=() ANFS_EVENT_EVERY=false
   if [[ $# -eq 0 ]]; then
-    ANFS_EVENTS_EVERY=true
+    ANFS_EVENT_EVERY=true
   else
     ! $all || cli_usage_err "specs or --all, not both"
     _events_specs "$@"
@@ -561,19 +561,19 @@ _events_specs() {
   out=$("$REPLY" __event_spaces "$@" </dev/null) || rc=$?
   (( rc == 0 )) || exit "$rc"
   while IFS= read -r sid; do
-    [[ -z "$sid" ]] || ANFS_EVENTS_DIRS+=("$ANFS_EVENTS_HOME/$sid")
+    [[ -z "$sid" ]] || ANFS_EVENT_DIRS+=("$ANFS_EVENT_HOME/$sid")
   done <<< "$out"
 }
 cmd_events_validate() {
   local all=${CLI_OPT[all]:-false} a
   local -a files=() specs=()
   _need_lib anfs_event_validate "events.sh"
-  ANFS_EVENTS_DIRS=() ANFS_EVENTS_EVERY=false
+  ANFS_EVENT_DIRS=() ANFS_EVENT_EVERY=false
   for a in "$@"; do
     if [[ "$a" == - || -f "$a" ]]; then files+=("$a"); else specs+=("$a"); fi
   done
   if [[ $# -eq 0 ]]; then
-    ANFS_EVENTS_EVERY=true
+    ANFS_EVENT_EVERY=true
   else
     ! $all || cli_usage_err "arguments or --all, not both"
     (( ${#specs[@]} == 0 )) || _events_specs "${specs[@]}"

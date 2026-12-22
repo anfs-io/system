@@ -14,7 +14,7 @@ code_commit() { git -C "$HOME/code" commit -q --allow-empty -m "$(printf '%s\n\n
 # The store's index: named by its id (.anfs/id, anfs-49apq)
 IDX() { printf '%s/.cache/dsm/%s.sqlite3' "$HOME" "$(cat "$HOME/docs/.anfs/id")"; }
 DB() { sqlite3 "$(IDX)" "$@"; }
-event() { mkdir -p "$HOME/.local/state/anfs/events/host"; printf '%s' "$2" >> "$HOME/.local/state/anfs/events/host/$1"; }
+event() { mkdir -p "$HOME/.local/state/anfs/events/machine"; printf '%s' "$2" >> "$HOME/.local/state/anfs/events/machine/$1"; }
 
 # Every table as rows, in an order that is the data's (not the rowids'), positions as ranks: what
 # a rebuild and an incremental refresh must agree on

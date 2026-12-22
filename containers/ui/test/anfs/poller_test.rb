@@ -7,7 +7,7 @@ module PollerHelpers
 
   # A CloudEvent as anfsd ships it (02c's container events, 01's report events)
   def event(type, subject = nil, data = {}, **extra)
-    { "specversion" => "1.0", "id" => SecureRandom.uuid, "source" => "/anfs/host", "type" => "io.anfs.#{type}",
+    { "specversion" => "1.0", "id" => SecureRandom.uuid, "source" => "/anfs/machine", "type" => "io.anfs.#{type}",
       "subject" => subject, "time" => "2026-10-23T19:22:07.804Z", "actor" => "podman", "anfsv" => 1,
       "data" => data, **extra.transform_keys(&:to_s) }.compact
   end
@@ -45,7 +45,7 @@ class PollerTest < UiTest
 
   test "keeps everything the bus delivered for the events page: the type, subject, space and who, newest first" do
     poller = poller(tools)
-    poller.apply(event("report.filed", "r-20261023-1", { "to" => "file" },
+    poller.apply(event("report.created", "r-20261023-1", { "to" => "file" },
                        source: "/anfs/spaces/tkj76y3nfx", spacepath: "anfs", actor: "claude:2e9431a0",
                        actorrole: "maintainer"))
     poller.apply(event("run.completed", "019a", {}, source: "/anfs/spaces/tkj76y3nfx", actor: "anfsd"))
@@ -54,7 +54,7 @@ class PollerTest < UiTest
     assert_attributes Struct.new(*newest.keys).new(*newest.values), type: "run.completed", subject: "019a",
                                                                     space: "tkj76y3nfx", by: "anfsd"
     assert_attributes Struct.new(*oldest.keys).new(*oldest.values),
-                      type: "report.filed", subject: "r-20261023-1", space: "anfs",
+                      type: "report.created", subject: "r-20261023-1", space: "anfs",
                       by: "claude:2e9431a0 as maintainer", time: Time.utc(2026, 10, 23, 19, 22, 7.804r).localtime
   end
 end
@@ -196,7 +196,7 @@ class PollerCoordinatorsTest < UiTest
 
     @poller.apply(lease("claimed", "tkj76y3nfx", role: "reviewer"))
     @poller.apply(lease("claimed", "zzzzzzzzzz"))
-    @poller.apply(event("report.filed", "coordinator", {}, source: "/anfs/spaces/tkj76y3nfx"))
+    @poller.apply(event("report.created", "coordinator", {}, source: "/anfs/spaces/tkj76y3nfx"))
 
     assert_equal before, @store.rows("spaces")
   end
@@ -274,7 +274,7 @@ class PollerTimingTest < UiTest
   test "re-reads only the kind an event names, and only for the events that name one" do
     run_with([event("source.updated", "anfs/kernel", { "from" => "a", "to" => "b" }),
               event("podman.connected"),
-              event("report.filed", "r-1"), event("run.completed", "019a"), event("pod.created", "pod_x"),
+              event("report.created", "r-1"), event("run.completed", "019a"), event("pod.created", "pod_x"),
               container("started", "valkey_valkey_1")])
 
     assert_equal({ "anfs.source.list" => 2, "pcm.list" => 2, "ppm.list" => 1, "pmm.list" => 1 }, @calls)
@@ -316,7 +316,7 @@ class PollerTimingTest < UiTest
     verbs = %w[created started died removed]
 
     run_with(Array.new(200) { |i| container(verbs[i % 4], "valkey_valkey_1") } +
-             Array.new(200) { event("report.filed", "r-1") })
+             Array.new(200) { event("report.created", "r-1") })
 
     tally = keys(queue).tally
     assert_equal 2, tally["containers"]

@@ -6,7 +6,7 @@
 # Run: bats packages/anfsd/tests </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -15,7 +15,7 @@ setup() {
   T="$BATS_TEST_TMPDIR"
   export HOME="$T/home"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFSD_BIN ANFS_ACTOR
-  export ANFS_LOG=off ANFS_EVENTS=off ANFS_TABLE=tsv STUB="$T/stub"
+  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv STUB="$T/stub"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.config/anfsd" "$STUB" "$T/bin" "$T/sys"
   export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
   mkdir -p "$HOME/.local/lib/anfs.d" && ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
@@ -57,14 +57,14 @@ fixture() {
   mkdir -p "$RUNS/$id"
   cat > "$RUNS/$id/run.json" <<JSON
 {"id":"$id","rule":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","space_dir":"/s",
- "event":"01a169de-e9bb-7000-8000-000000000001","event_type":"report.filed","subject":"r-1","actor":"shell:t",
+ "event":"01a169de-e9bb-7000-8000-000000000001","event_type":"report.created","subject":"r-1","actor":"shell:t",
  "role":"maintainer","address":"anfs-dev/maintainer","harness":"claude","model":"opus",
  "job":"fix-r-1","repos":["core"],"cwd":"/w/fix-r-1","concurrency":1,"timeout":"2h0m0s","retries":0,"attempt":1,
  "argv":["claude","-p","--","Fix it.\n\n---\nfooter $(printf 'x%.0s' $(seq 200))"],
  "pid":$pid,"pgid":$pgid,"ps_start":"$pss","state":"$state","reason":"$reason","submitted":"$sub","ended":"$ended",
  "summary":"$( [[ "$state" == completed ]] && echo "Fixed it." )"${EXTRA:+,$EXTRA}}
 JSON
-  printf '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","type":"io.anfs.report.filed"}\n' > "$RUNS/$id/event.json"
+  printf '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","type":"io.anfs.report.created"}\n' > "$RUNS/$id/event.json"
 }
 
 ID1=01a16a00-0000-7000-8000-00000000aaa1
@@ -134,12 +134,12 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   [[ "$output" == *$'\nRepos:\n  - core\n'* ]]
   [[ "$output" == *$'\nSummary:\n  Fixed it.'* ]]
   [[ "$output" == *$'Command:\n  claude\n  -p\n  --\n  Fix it.  --- footer xxx'*'...'* ]]
-  [[ "$output" == *$'\nEvent record:\n  {'*'"type":"io.anfs.report.filed"'* ]]
+  [[ "$output" == *$'\nEvent record:\n  {'*'"type":"io.anfs.report.created"'* ]]
   ag show "$ID3"
   [ "$status" -eq 0 ]
   ag --json show 0000ccc3
   run yq -p json -r '.run.state + " " + .event.type' <<< "$output"
-  [ "$output" = "completed io.anfs.report.filed" ]
+  [ "$output" = "completed io.anfs.report.created" ]
   ag show 0000dddd
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"no run 0000dddd (anfs agents ls --all)"* ]]
@@ -232,26 +232,26 @@ gone() {
 
 @test "rules: anfsd rules --json as RULE STATUS SPACE ON AS HARNESS TOOLS; --space; --json keeps the reason" {
   cat > "$STUB/rules.json" <<'JSON'
-[{"rule":"fix-core-report","status":"disabled","space":"anfs-dev","space_id":"abcde23456","on":"report.filed package=core/* to=file","as":"maintainer","harness":"claude","job":"fix-{{subject}}","enabled":false,"reason":"","warnings":[],"file":"/s/space.yml"},
+[{"rule":"fix-core-report","status":"disabled","space":"anfs-dev","space_id":"abcde23456","on":"report.created package=core/* to=file","as":"maintainer","harness":"claude","job":"fix-{{subject}}","enabled":false,"reason":"","warnings":[],"file":"/s/space.yml"},
  {"rule":"bad","status":"invalid","space":"lgat/web","space_id":"zzzzz23456","on":"","as":"","harness":"","job":"","enabled":true,"reason":"as: is required","warnings":[],"file":"/l/space.yml"}]
 JSON
   ag rules
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "fix-core-report	disabled	anfs-dev	report.filed package=core/* to=file	maintainer	claude	-" ]
+  [ "${lines[0]}" = "fix-core-report	disabled	anfs-dev	report.created package=core/* to=file	maintainer	claude	-" ]
   [ "${lines[1]}" = "bad	invalid	lgat/web	-	-	-	-" ]
   ag rules --space='lgat/*'
   [ "${#lines[@]}" -eq 1 ]
   ANFS_TABLE= ag --json rules --space=anfs-dev
   run yq -p json -o json -I0 '.' <<< "$output"
-  [ "$output" = '[{"rule":"fix-core-report","status":"disabled","space":"anfs-dev","on":"report.filed package=core/* to=file","as":"maintainer","harness":"claude","tools":null,"reason":null,"job":"fix-{{subject}}","space_id":"abcde23456","tools_from":null}]' ]
+  [ "$output" = '[{"rule":"fix-core-report","status":"disabled","space":"anfs-dev","on":"report.created package=core/* to=file","as":"maintainer","harness":"claude","tools":null,"reason":null,"job":"fix-{{subject}}","space_id":"abcde23456","tools_from":null}]' ]
   ANFS_TABLE= ag --json rules --space=lgat/web
   [[ "$output" == *'"reason":"as: is required"'* ]]
 }
 
 @test "match: anfsd match with the line as given (--json passed on); no anfsd is 69" {
-  ag match --type report.filed --space anfs-dev --data to=file
+  ag match --type report.created --space anfs-dev --data to=file
   [ "$status" -eq 0 ]
-  [ "$output" = "match: --type report.filed --space anfs-dev --data to=file" ]
+  [ "$output" = "match: --type report.created --space anfs-dev --data to=file" ]
   ag --json match --event -
   [ "$output" = "match: --json --event -" ]
   printf 'ANFSD_BIN=%s\n' "$T/none" > "$HOME/.config/anfsd/anfsd.local.env"
@@ -293,30 +293,30 @@ JSON
 
 @test "show: held since, redispatched by, its events ingested and refused, and the bytes of its spool not ingested" {
   EXTRA='"held":"queue","held_since":"'"$NOW"'","redispatch_by":"shell:person","events_ingested":3,"events_refused":1' fixture "$ID1" submitted
-  mkdir -p "$RUNS/$ID1/events/abcde23456" "$RUNS/$ID1/events/host"
+  mkdir -p "$RUNS/$ID1/events/abcde23456" "$RUNS/$ID1/events/machine"
   printf '%s\n' '{"a":1}' '{"b":2}' > "$RUNS/$ID1/events/abcde23456/2026-10.jsonl"
-  printf '%s\n' '{"c":3}' > "$RUNS/$ID1/events/host/2026-10.jsonl"
-  printf '{"abcde23456/2026-10.jsonl":8,"host/2026-10.jsonl":8,"#ingested":3}\n' > "$RUNS/$ID1/cursors.json"
+  printf '%s\n' '{"c":3}' > "$RUNS/$ID1/events/machine/2026-10.jsonl"
+  printf '{"abcde23456/2026-10.jsonl":8,"machine/2026-10.jsonl":8,"#ingested":3}\n' > "$RUNS/$ID1/cursors.json"
   ag show 0000aaa1
   [ "$status" -eq 0 ]
   [[ "$output" == *$'\nHeld: queue (since '"$NOW)"* ]]
   [[ "$output" == *$'\nRedispatch: by shell:person\n'* ]]
   [[ "$output" == *$'\nEvents: 3 ingested, 1 refused, 8 bytes not ingested\n'* ]]
-  printf '{"abcde23456/2026-10.jsonl":16,"host/2026-10.jsonl":8}\n' > "$RUNS/$ID1/cursors.json"
+  printf '{"abcde23456/2026-10.jsonl":16,"machine/2026-10.jsonl":8}\n' > "$RUNS/$ID1/cursors.json"
   ag show 0000aaa1
   [[ "$output" == *$'\nEvents: 3 ingested, 1 refused\n'* ]]
 }
 
 @test "rules: a space whose dispatcher is none shows off" {
-  printf '%s\n' '[{"rule":"r","status":"off","space":"lgat","on":"report.filed","as":"m","harness":"claude","reason":"dispatcher: none","job":"","space_id":"lgatlgat22","overflow":"delay","hold":20}]' > "$STUB/rules.json"
+  printf '%s\n' '[{"rule":"r","status":"off","space":"lgat","on":"report.created","as":"m","harness":"claude","reason":"dispatcher: none","job":"","space_id":"lgatlgat22","overflow":"delay","hold":20}]' > "$STUB/rules.json"
   ag rules
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "r	off	lgat	report.filed	m	claude	-" ]
+  [ "${lines[0]}" = "r	off	lgat	report.created	m	claude	-" ]
 }
 
 @test "rules: TOOLS, each rule's tool set: the rule's or role's as declared, (default) after the read-only set (anfs-f03d)" {
   cat > "$STUB/rules.json" <<'JSON'
-[{"rule":"fix","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"report.filed","as":"maintainer","harness":"claude","job":"fix-{{subject}}","reason":"","tools":["Read","Edit","Bash(anfs work run:*)"],"tools_from":"role","disallowed_tools":[]},
+[{"rule":"fix","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"report.created","as":"maintainer","harness":"claude","job":"fix-{{subject}}","reason":"","tools":["Read","Edit","Bash(anfs work run:*)"],"tools_from":"role","disallowed_tools":[]},
  {"rule":"look","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"x.y","as":"maintainer","harness":"claude","job":"","reason":"","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]},
  {"rule":"oc","status":"unavailable","space":"anfs-dev","space_id":"abcde23456","on":"x.y","as":"o","harness":"opencode","job":"","reason":"tools: opencode cannot be held to a tool set","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]}]
 JSON
@@ -331,11 +331,11 @@ JSON
 # a log of two months with the event in the second, in one of two scopes
 redispatch_log() {
   EV="$HOME/.local/state/anfs/events"
-  mkdir -p "$EV/abcde23456" "$EV/host"
+  mkdir -p "$EV/abcde23456" "$EV/machine"
   # 01a0a402-8258 is 2026-09-15; 01a169de-e9bb is 2026-10-23
-  printf '%s\n' '{"specversion":"1.0","id":"01a0a402-8258-7000-8000-000000000001","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.filed","subject":"r-old","time":"2026-09-01T00:00:00.000Z","actor":"shell:t","anfsv":1,"data":{}}' > "$EV/abcde23456/2026-09.jsonl"
-  printf '%s\n' '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000002","source":"/anfs/host","type":"io.anfs.source.updated","subject":"core","time":"2026-10-23T17:46:18.939Z","actor":"shell:t","anfsv":1,"data":{}}' > "$EV/host/2026-10.jsonl"
-  printf '%s\n' '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000003","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.filed","subject":"r-9","time":"2026-10-23T17:46:18.939Z","actor":"shell:t","anfsv":1,"data":{"to":"file"}}' > "$EV/abcde23456/2026-10.jsonl"
+  printf '%s\n' '{"specversion":"1.0","id":"01a0a402-8258-7000-8000-000000000001","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.created","subject":"r-old","time":"2026-09-01T00:00:00.000Z","actor":"shell:t","anfsv":1,"data":{}}' > "$EV/abcde23456/2026-09.jsonl"
+  printf '%s\n' '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000002","source":"/anfs/host","type":"io.anfs.source.updated","subject":"core","time":"2026-10-23T17:46:18.939Z","actor":"shell:t","anfsv":1,"data":{}}' > "$EV/machine/2026-10.jsonl"
+  printf '%s\n' '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000003","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.created","subject":"r-9","time":"2026-10-23T17:46:18.939Z","actor":"shell:t","anfsv":1,"data":{"to":"file"}}' > "$EV/abcde23456/2026-10.jsonl"
 }
 
 @test "redispatch: the line found by its id, what the rules would do, a request for anfsd and SIGHUP to its pid" {

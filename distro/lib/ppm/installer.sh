@@ -366,7 +366,7 @@ install_single_package() {
   was=$(meta_installed_version "$repo_name" "$pkg_name" 2>/dev/null) || was=""
   # The version installed before, for package.installed's from (read only when it is logged)
   local ppm_ev_from=""
-  ! _ppm_event_on || ppm_ev_from=$(meta_installed_version "$repo_name" "$pkg_name")
+  ! _ppm_event_log_on || ppm_ev_from=$(meta_installed_version "$repo_name" "$pkg_name")
   if ! _pkg_manifest "$pkg_dir"; then
     _ppm_event_log failed "$repo_name" "$pkg_name" step=manifest "error=invalid package.yml"
     ppm_fail "invalid package.yml, not installed:$(_pkg_manifest_errors)" 2>/dev/null || true
@@ -648,14 +648,14 @@ _ppm_prune_layer_dirs() {
 #                      pre_remove; a failing hook stops it with no event
 # Nothing for -n. Logging an event never fails ppm: anfs_event_log only warns.
 
-# True when an event would be recorded: events.sh is loaded and ANFS_EVENTS is not off
-_ppm_event_on() {
-  declare -F anfs_event_log >/dev/null && [[ "${ANFS_EVENTS:-on}" != off ]]
+# True when an event would be recorded: events.sh is loaded and ANFS_EVENT_LOG is not off
+_ppm_event_log_on() {
+  declare -F anfs_event_log >/dev/null && [[ "${ANFS_EVENT_LOG:-on}" != off ]]
 }
 
 # Usage: _ppm_event_log <verb> <repo> <pkg> [key=value...]
 _ppm_event_log() {
-  _ppm_event_on || return 0
+  _ppm_event_log_on || return 0
   local verb="$1" repo="$2" pkg="$3"
   shift 3
   anfs_event_log --machine "package.$verb" "$repo/$pkg" "package=$pkg" "source=$repo" "$@"
@@ -664,7 +664,7 @@ _ppm_event_log() {
 # package.installed, once the tracker is written
 # Usage: _ppm_event_log_installed <repo> <pkg> <from>
 _ppm_event_log_installed() {
-  _ppm_event_on || return 0
+  _ppm_event_log_on || return 0
   _ppm_event_log installed "$1" "$2" "version=$(meta_installed_version "$1" "$2")" "from=$3"
 }
 
@@ -673,7 +673,7 @@ _ppm_event_log_installed() {
 _ppm_event_log_removed() {
   local repo="$1" pkg="$2" was=false version=""
   shift 2
-  if _ppm_event_on && meta_is_installed "$repo" "$pkg"; then
+  if _ppm_event_log_on && meta_is_installed "$repo" "$pkg"; then
     was=true version=$(meta_installed_version "$repo" "$pkg")
   fi
   "$@"

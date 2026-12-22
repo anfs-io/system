@@ -11,7 +11,7 @@ load not
 load orgs
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
   # shellcheck source=/dev/null
@@ -272,9 +272,9 @@ view() {
   # anfs_event_log as anfs has it (events.sh), into a temp STATE
   ANFS_STATE_HOME="$T/state" HOME="$T/home"
   source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/events.sh"
-  ANFS_EVENTS_HOME="$T/state/events" ANFS_ACTOR=shell:t
+  ANFS_EVENT_HOME="$T/state/events" ANFS_ACTOR=shell:t
   gitsrc_update >/dev/null
-  ev() { cat "$T/state/events/host/"*.jsonl 2>/dev/null | yq -p json -oy -r 'select(.type == "io.anfs.source.updated") | [.type, .subject, .data.from, .data.to] | join(" ")'; }
+  ev() { cat "$T/state/events/machine/"*.jsonl 2>/dev/null | yq -p json -oy -r 'select(.type == "io.anfs.source.updated") | [.type, .subject, .data.from, .data.to] | join(" ")'; }
   # the two clones
   [ "$(ev | wc -l | tr -d ' ')" = 2 ]
   [ "$(ev | sed -n 1p)" = "io.anfs.source.updated a/anfs  $(git -C "$T/repos/a/anfs" rev-parse HEAD)" ]
@@ -285,7 +285,7 @@ view() {
   # a moved, b did not
   [ "$(ev | wc -l | tr -d ' ')" = 3 ]
   [ "$(ev | tail -1)" = "io.anfs.source.updated a/anfs $old $(git -C "$T/repos/a/anfs" rev-parse HEAD)" ]
-  ANFS_EVENTS=off
+  ANFS_EVENT_LOG=off
   upstream a .anfs again
   gitsrc_update >/dev/null
   [ "$(ev | wc -l | tr -d ' ')" = 3 ]

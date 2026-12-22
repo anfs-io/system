@@ -10,7 +10,7 @@
 load not
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -21,7 +21,7 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   unset ANFS_STATE_HOME ANFS_CONFIG_HOME ANFS_LINGER
-  export ANFS_LOG=off ANFS_EVENTS=off ANFS_SERVICE_OS=linux STUB="$T/stub"
+  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_SERVICE_OS=linux STUB="$T/stub"
   mkdir -p "$HOME/.config/anfs" "$STUB" "$T/bin" "$T/run"
   # loginctl: show-user answers $STUB/linger (no); enable-linger works when $STUB/polkit is allow
   cat > "$T/bin/loginctl" <<'STUB'

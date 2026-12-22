@@ -25,7 +25,7 @@ hrm_setup() {
   export HOME XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   export WSM_SPACES_HOME="$HOME/spaces"
-  export ANFS_LOG=off ANFS_EVENTS=off COLUMNS=80 GIT_CONFIG_NOSYSTEM=1
+  export ANFS_LOG=off ANFS_EVENT_LOG=off COLUMNS=80 GIT_CONFIG_NOSYSTEM=1
   export GIT_CONFIG_GLOBAL="$HOME/.gitconfig"
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/hrm" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"

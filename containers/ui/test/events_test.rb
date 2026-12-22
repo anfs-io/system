@@ -10,7 +10,7 @@ class EventsTest < AppTest
   def setup = header("Host", "localhost")
 
   def event(type, time, id:, **attrs)
-    { "specversion" => "1.0", "id" => id, "source" => "/anfs/host", "type" => "io.anfs.#{type}",
+    { "specversion" => "1.0", "id" => id, "source" => "/anfs/machine", "type" => "io.anfs.#{type}",
       "time" => time, "datacontenttype" => "application/json", "actor" => "podman", "anfsv" => 1,
       "data" => {} }.merge(attrs.transform_keys(&:to_s))
   end
@@ -29,7 +29,7 @@ class EventsTest < AppTest
                                                                  spacepath: "anfs"))
       log.add(event("run.failed", "2026-12-18T11:45:00.000Z", id: id(4), subject: "anfs-krb5q", actor: "anfsd",
                                                               data: { "item" => "anfs-krb5q" }))
-      log.add(event("report.filed", "2026-12-18T11:50:00.000Z", id: id(5), subject: "r-20261218-1",
+      log.add(event("report.created", "2026-12-18T11:50:00.000Z", id: id(5), subject: "r-20261218-1",
                                                                 severity: "debug", host: "mbp2"))
     end
   end
@@ -52,10 +52,17 @@ end
 class EventLogTest < EventsTest
   test "gives every event a severity: its own, else its verb's (failed, refused, denied: error)" do
     assert_equal({ "container.started" => "info", "package.failed" => "error", "lease.expired" => "warn",
-                   "run.failed" => "error", "report.filed" => "debug" },
+                   "run.failed" => "error", "report.created" => "debug" },
                  events.all.to_h { [it.type, it.severity] })
     assert_equal "error", Anfs::EventLog.entry({ "type" => "io.anfs.approval.refused", "severity" => "loud" }).severity
     assert_equal "cnfs.partitia.report", Anfs::EventLog.entry({ "type" => "io.cnfs.partitia.report.filed" }).domain
+  end
+
+  test "reads the machine scope from /<layer>/machine and from a line written before as /<layer>/host" do
+    assert_equal "machine", Anfs::EventLog.space({ "source" => "/anfs/machine" })
+    assert_equal "machine", Anfs::EventLog.space({ "source" => "/anfs/host" })
+    assert_equal "machine", Anfs::EventLog.space({ "source" => "/cnfs/machine/appwork" })
+    assert_equal "m2vq7cfr4k", Anfs::EventLog.space({ "source" => "/cnfs/spaces/m2vq7cfr4k/partitia" })
   end
 
   test "keeps an id once, newest first, an older one where its time puts it" do
@@ -101,7 +108,7 @@ class EventFiltersTest < EventsTest
     assert_equal %w[run.failed lease.expired package.failed], types("severity=warn%2B")
     assert_equal %w[run.failed package.failed], types("severity=error")
     assert_equal({}, filters("severity=loud").selected)
-    assert_equal %w[report.filed], types("severity=^info%2B")
+    assert_equal %w[report.created], types("severity=^info%2B")
   end
 
   test "filters by time, domain, host (none), not, and words; counts each choice with the others held" do
@@ -121,7 +128,7 @@ class EventFiltersTest < EventsTest
     assert_equal 4, filters("since=3d").apply.size
     assert_equal 5, filters("since=30d").apply.size
     assert_equal %w[container.started], types("from=2026-12-10&to=2026-12-10")
-    assert_equal %w[report.filed run.failed], types("from=2026-12-18T11:40:00%2B00:00&since=7d")
+    assert_equal %w[report.created run.failed], types("from=2026-12-18T11:40:00%2B00:00&since=7d")
     assert_nil filters("from=2026-12-18T11:40:00%2B00:00").since
     refute filters("from=yesterday").custom?
     assert_equal %w[package.failed], types("q=install")

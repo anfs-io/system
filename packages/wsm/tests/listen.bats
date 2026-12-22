@@ -3,8 +3,8 @@
 # lines, self-exclusion, the cursor (late lines with older ids, .bus.jsonl, a month's rollover),
 # the pending step, renewal (atomic, backing off when it fails), the exits (holder gone, another
 # listener, the claim taken, --max). The idle CPU is listen-idle.bats. The tick is 0.05 s here
-# (events.sh's ANFS_EVENTS_TICK; the holder test keeps the real second) and a test waits for the
-# listener's rounds (ANFS_EVENTS_TICKS), not for a fixed time; the window, --max and the renewals
+# (events.sh's ANFS_EVENT_TICK; the holder test keeps the real second) and a test waits for the
+# listener's rounds (ANFS_EVENT_TICKS), not for a fixed time; the window, --max and the renewals
 # follow the fake clock (ANFS_LEASE_NOW) where a test is about them or has several events, and
 # --window 0s (the round that reads the event ends it) where a test has one. listen.bash: the
 # space, holders, listeners.
@@ -14,7 +14,7 @@ load listen
 
 setup() {
   listen_setup
-  export ANFS_TEST=1 ANFS_EVENTS_TICK=0.05 ANFS_EVENTS_TICKS="$T/ticks"
+  export ANFS_TEST=1 ANFS_EVENT_TICK=0.05 ANFS_EVENT_TICKS="$T/ticks"
 }
 
 teardown() { listen_teardown; }
@@ -25,12 +25,12 @@ teardown() { listen_teardown; }
   until_ 5 listening 1
   grep -q '"state":"listening"' "$L/coordinator.json"
   emit run.working 019a-x rule=r1           # not in the wake set
-  emit report.filed r-20261024-3 title='anfs/pcm: compose up ignores x-pcm.depends_on'
+  emit report.created r-20261024-3 title='anfs/pcm: compose up ignores x-pcm.depends_on'
   until_ 10 ended 1
   [ "$(rc 1)" -eq 0 ]
   run cat "$T/l1.out"
   [[ "${lines[0]}" == "acme: 1 event since "*"Z (coordinator)" ]]
-  [[ "${lines[1]}" =~ ^\ \ 20[0-9-]+T[0-9:]+Z\ report.filed\ +r-20261024-3\ +acme\ +claude:91be03aa\ +anfs/pcm:\ compose\ up\ ignores\ x-pcm.depends_on$ ]]
+  [[ "${lines[1]}" =~ ^\ \ 20[0-9-]+T[0-9:]+Z\ report.created\ +r-20261024-3\ +acme\ +claude:91be03aa\ +anfs/pcm:\ compose\ up\ ignores\ x-pcm.depends_on$ ]]
   [ "${#lines[@]}" -eq 2 ]
   [ ! -s "$T/l1.err" ]
   grep -q '"state":"working"' "$L/coordinator.json"
@@ -96,11 +96,11 @@ teardown() { listen_teardown; }
   claim
   listen 1 --claim "$C" --window 3s coordinator
   until_ 5 listening 1
-  emit report.filed r-1 title=first
+  emit report.created r-1 title=first
   a_round
   clock 1792000002
   env ANFS_ACTOR=claude:91be03aa bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"
-    source "$ANFS_LIB_DIR/events.sh"; for i in $(seq 2 60); do anfs_event_log --at "$1" report.filed "r-$i" title=t; done' _ "$SP"
+    source "$ANFS_LIB_DIR/events.sh"; for i in $(seq 2 60); do anfs_event_log --at "$1" report.created "r-$i" title=t; done' _ "$SP"
   a_round
   # 2 s into the window: still gathering
   not ended 1
@@ -118,7 +118,7 @@ teardown() { listen_teardown; }
   claim
   listen 1 --claim "$C" --window 0s --type 'container.*' --type io.anfs.run.working coordinator
   until_ 5 listening 1
-  emit report.filed r-1 title=x
+  emit report.created r-1 title=x
   emit ANFS_ACTOR=shell:tester run.working 019a-mine rule=mine
   # a round that read both: with --window 0s, either would have ended it
   a_round
@@ -136,12 +136,12 @@ teardown() { listen_teardown; }
   listen 1 --claim "$C" --window 0s coordinator
   until_ 5 listening 1
   now=$(( EPOCHSECONDS * 1000 ))
-  emit ANFS_EVENTS_TEST_MS=$now report.filed r-new title=new
+  emit ANFS_EVENT_TEST_MS=$now report.created r-new title=new
   until_ 10 ended 1
   grep -q r-new "$T/l1.out"
   newid=$(grep r-new "$EVF"/*.jsonl | sed 's/.*"id":"\([^"]*\)".*/\1/')
   # a run's event ingested late: created a minute before, appended now
-  emit ANFS_EVENTS_TEST_MS=$(( now - 60000 )) report.filed r-late title=late
+  emit ANFS_EVENT_TEST_MS=$(( now - 60000 )) report.created r-late title=late
   run wsm events ls --after "$newid"
   [[ "$output" != *r-late* ]]
   listen 2 --claim "$C" --window 0s coordinator
@@ -167,7 +167,7 @@ teardown() { listen_teardown; }
   until_ 5 listening 1
   # next month: an event time in it
   ms=$(( (EPOCHSECONDS + 40 * 86400) * 1000 ))
-  emit ANFS_EVENTS_TEST_MS=$ms report.filed r-next title=next
+  emit ANFS_EVENT_TEST_MS=$ms report.created r-next title=next
   [ "$(ls "$EVF"/*.jsonl | wc -l | tr -d ' ')" -ge 1 ]
   until_ 10 ended 1
   [ "$(rc 1)" -eq 0 ]
@@ -178,14 +178,14 @@ teardown() { listen_teardown; }
   claim
   listen 1 --claim "$C" --window 0s coordinator
   until_ 5 listening 1
-  emit report.filed r-a title=a
+  emit report.created r-a title=a
   until_ 10 ended 1
   [ -e "$L/coordinator.cursor.pending" ]
   # the same claim: committed, so r-a is not delivered again
   listen 2 --claim "$C" --window 0s coordinator
   until_ 5 listening 2
   [ ! -e "$L/coordinator.cursor.pending" ]
-  emit report.filed r-b title=b
+  emit report.created r-b title=b
   until_ 10 ended 2
   grep -q r-b "$T/l2.out"
   not grep -q r-a "$T/l2.out"
@@ -251,7 +251,7 @@ teardown() { listen_teardown; }
 }
 
 @test "the holder's process ends: exit 1 within 2 s, nothing printed" {
-  unset ANFS_EVENTS_TICK   # the real tick: the 2 s are its
+  unset ANFS_EVENT_TICK   # the real tick: the 2 s are its
   claim
   listen 1 --claim "$C" coordinator
   until_ 5 listening 1

@@ -1,7 +1,7 @@
 # Signals, events and work
 
 Things happen on your machines all the time: a container restarts, a request fails, someone
-files a bug report. This page is how anfs records them, lets the people and agents who care hear
+creates a bug report. This page is how anfs records them, lets the people and agents who care hear
 of them, and turns the ones that matter into work someone picks up, without burying you in
 noise. It takes three layers, each with one job: **signals** are the raw record (logs, metrics,
 traces), **events** are the moments someone may act on, and **work** is what someone has decided
@@ -27,7 +27,7 @@ flowchart LR
     COL --> VL[("VictoriaLogs: logs")]
   end
   subgraph E["events: the anfs bus"]
-    TOOLS["the tools' events<br/>report.filed, container.*, site.*"] --> BUS{{"stream ANFS"}}
+    TOOLS["the tools' events<br/>report.created, container.*, site.*"] --> BUS{{"stream ANFS"}}
     ALERT["alert rules<br/>(not built yet)"] -.-> BUS
   end
   subgraph W["work: dsm"]
@@ -71,7 +71,7 @@ their own as they work, to the log of the space they ran in:
 
 | Event types | Written by |
 | --- | --- |
-| `report.filed`, `report.closed`, `report.noted`, `report.reopened` | `anfs report` |
+| `report.created`, `report.closed`, `report.noted`, `report.reopened` | `anfs report` |
 | `organization.added`, `organization.removed`, `organization.changed`, `source.added`, `source.removed`, `source.changed`, `source.updated` | `anfs organization`, `anfs source` |
 | `package.installed`, `package.removed`, `package.failed` | `ppm` |
 | `container.*`, `pod.*` | anfsd, from `podman events` |
@@ -114,7 +114,7 @@ its `space.yml`:
 ```yaml
 rules:
   - {on: approval.requested, notify: person}   # something waits on you in anfs inbox
-  - {on: report.filed, notify: person}         # a bug was filed
+  - {on: report.created, notify: person}         # a bug was reported
 ```
 
 anfsd then tells you through `anfs notify`, the toolkit's one notifier: terminal-notifier (or
@@ -158,5 +158,5 @@ rules, and why the decision "this is a bug" stays with an agent reading the sign
 the rule.
 
 Dispatch can close the loop: a space's `rules:` entry wakes an agent on an event type (for
-example `{on: report.filed, wake: fixer}`), in a job of its own, and anfsd lands what it commits once the person
+example `{on: report.created, wake: fixer}`), in a job of its own, and anfsd lands what it commits once the person
 approves (`anfs inbox`).

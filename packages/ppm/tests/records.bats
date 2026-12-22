@@ -6,7 +6,7 @@
 # Run: bats packages/ppm/tests/records.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
 
@@ -29,7 +29,7 @@ setup() {
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
   mkdir -p "$PPM_INSTALLED_DIR"
-  export ANFS_LOG=off ANFS_EVENTS=off
+  export ANFS_LOG=off ANFS_EVENT_LOG=off
   CLI_TOOL=ppm
 
   # shellcheck source=/dev/null
@@ -393,7 +393,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' > "$HOME/.config/anfs/machine.yml"
   touch "$HOME/.cache/anfs/updated/user" "$HOME/.cache/anfs/updated/core"
   rm -f "$ANFS_SOURCES_HOME"/*/*/packages/*/install.sh
-  P() { env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$PATH" ANFS_LOG=off ANFS_EVENTS=off bash "$W/../distro/bin/ppm" "$@"; }
+  P() { env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$PATH" ANFS_LOG=off ANFS_EVENT_LOG=off bash "$W/../distro/bin/ppm" "$@"; }
   run P install core/app
   [ "$status" -eq 0 ]
   run P remove -y base

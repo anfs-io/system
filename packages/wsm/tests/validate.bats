@@ -65,7 +65,7 @@ skills:
   - {repo: ./skills, skills: [a]}
 containers: [postgres, anfs/nats]
 machines: [debian-13]
-coordinator: {harness: claude, wake: [report.filed, "run.*"], window: 5s, arm: hooks}
+coordinator: {harness: claude, wake: [report.created, "run.*"], window: 5s, arm: hooks}
 anfs: enabled
 dispatcher: anfsd
 stores: {docs: docs, register: docs}
@@ -74,7 +74,7 @@ guard: {level: block, except: [events]}
 approvals: {merge: person}
 access: [{path: ~/x, mode: read}]
 agents: {maintainer: {harness: claude}}
-rules: [{name: a, on: report.filed, wake: maintainer, prompt: hi}]
+rules: [{name: a, on: report.created, wake: maintainer, prompt: hi}]
 notify: [approval.requested]
 post_merge: {core: [tests/all]}
 people: [{role: CEO, person: jdoe, owner: true}]

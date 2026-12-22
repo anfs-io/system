@@ -7,7 +7,7 @@
 load not  # not <command>: anfs/tests/not.bash
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL ANFS_LIB $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_LIB $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
   PKG="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
@@ -16,7 +16,7 @@ setup() {
   export HOME="$T/home"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  export ANFS_LOG=off ANFS_EVENTS=off
+  export ANFS_LOG=off ANFS_EVENT_LOG=off
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$XDG_CONFIG_HOME/anfs"
   ln -s "${LIB%/lib/anfs}/bin/anfs" "$HOME/.local/bin/anfs"
   BASH5="$(command -v bash)"

@@ -9,7 +9,7 @@
 # Run: bats packages/anfs/tests/source.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd), nor a harness's
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd), nor a harness's
 
 bats_require_minimum_version 1.5.0
 
@@ -27,7 +27,7 @@ setup() {
   export ANFS_LIB="$(cd "$(cd "$packages/../distro/lib/anfs" && pwd)" && pwd)"
   for t in bash git yq; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
-  unset ANFS_JSON COLUMNS ANFS_EVENTS
+  unset ANFS_JSON COLUMNS ANFS_EVENT_LOG
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
   export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   export ANFS_CONFIG_HOME="$XDG_CONFIG_HOME/anfs" ANFS_DATA_HOME="$XDG_DATA_HOME/anfs"
@@ -37,7 +37,7 @@ setup() {
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  export ORGS_REMOTES="$T/remotes" ANFS_ORGS_DEFAULT=
+  export ORGS_REMOTES="$T/remotes" ANFS_MACHINE_DEFAULT=
   orgs_github
 }
 
@@ -55,7 +55,7 @@ acme_cloned() { acme; "$ANFS" source update acme/anfs </dev/null >/dev/null; }
 # The tool's own list as the tool ships it: anfs (anfs-io), resolve: auto, kernel (system)
 tool_list() {
   printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n' > "$T/default.yml"
-  export ANFS_ORGS_DEFAULT="$T/default.yml"
+  export ANFS_MACHINE_DEFAULT="$T/default.yml"
 }
 
 # Organisation <org> on the machine's list with its .anfs cloned (two packages, two spaces)
@@ -80,9 +80,9 @@ lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
 # The machine's entry at <yq path>, as JSON on one line
 mine() { yq -o json -I0 "$1" "$LIST"; }
 # The events so far, one line each: type subject
-evs() { cat "$ANFS_STATE_HOME"/events/host/*.jsonl 2>/dev/null | yq -p json -r '.type + " " + .subject' | grep -v -e '^---$' -e '^ *$' || true; }
+evs() { cat "$ANFS_STATE_HOME"/events/machine/*.jsonl 2>/dev/null | yq -p json -r '.type + " " + .subject' | grep -v -e '^---$' -e '^ *$' || true; }
 # The <n>th event's data key <key>
-evdata() { cat "$ANFS_STATE_HOME"/events/host/*.jsonl | yq -p json -r "select(document_index == $(($1 - 1))) | .data.$2"; }
+evdata() { cat "$ANFS_STATE_HOME"/events/machine/*.jsonl | yq -p json -r "select(document_index == $(($1 - 1))) | .data.$2"; }
 
 # --- add --------------------------------------------------------------------------------------
 
@@ -650,12 +650,12 @@ evdata() { cat "$ANFS_STATE_HOME"/events/host/*.jsonl | yq -p json -r "select(do
   [ "$(evs | grep -c 'source.removed')" = 2 ]
 }
 
-@test "events: ANFS_EVENTS=off logs nothing" {
+@test "events: ANFS_EVENT_LOG=off logs nothing" {
   mkdir -p "$T/dev/a" "$T/dev/b"
   org acme
   src acme/a origin="$T/dev/a"
   "$ANFS" source list >/dev/null </dev/null
-  ANFS_EVENTS=off run "$ANFS" source add acme/b "$T/dev/b" </dev/null
+  ANFS_EVENT_LOG=off run "$ANFS" source add acme/b "$T/dev/b" </dev/null
   [ "$status" -eq 0 ]
   [ -z "$(evs)" ]
 }

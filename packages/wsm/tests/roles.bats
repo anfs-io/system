@@ -95,10 +95,10 @@ YML
 }
 
 @test "validate: the new shape is known; the old shape (role:, policy:, dispatch:) and two documents are warnings naming wsm migrate" {
-  printf 'id: acmeroot22\nrepositories: [{url: x, name: docs}]\nstores: {docs: docs}\nguard: {level: warn, except: [events]}\nnotices: {demand: [acme/other]}\napprovals: {merge: person}\nrules: [{name: r, on: report.filed, wake: maintainer}]\n' > "$SD/space.yml"
+  printf 'id: acmeroot22\nrepositories: [{url: x, name: docs}]\nstores: {docs: docs}\nguard: {level: warn, except: [events]}\nnotices: {demand: [acme/other]}\napprovals: {merge: person}\nrules: [{name: r, on: report.created, wake: maintainer}]\n' > "$SD/space.yml"
   run wsm validate acme
   [ "$status" -eq 0 ] && [[ "$output" == *"ok"* && "$output" != *warning* ]]
-  printf 'id: acmeroot22\n---\nrepositories: [{url: x, role: docs}]\npolicy: {guard: warn, governs: [core]}\ndispatch: [{name: r, on: {type: report.filed}, as: maintainer}]\n' > "$SD/space.yml"
+  printf 'id: acmeroot22\n---\nrepositories: [{url: x, role: docs}]\npolicy: {guard: warn, governs: [core]}\ndispatch: [{name: r, on: {type: report.created}, as: maintainer}]\n' > "$SD/space.yml"
   run wsm validate acme
   [ "$status" -eq 0 ]
   [[ "$output" == *"warning"*"YAML document"* ]]
@@ -125,7 +125,7 @@ policy:
   notices: {demand: [acme/other]}
   approvals: {merge: auto}
 dispatch:
-  - {name: r, on: {type: report.filed}, as: maintainer}
+  - {name: r, on: {type: report.created}, as: maintainer}
 YML
   space_def acme team <<YML
 repositories:

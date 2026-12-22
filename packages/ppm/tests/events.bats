@@ -6,7 +6,7 @@
 # Run: bats packages/ppm/tests/events.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
   local pkgs
@@ -28,7 +28,7 @@ setup() {
   pkg hello 1.0.0
   mkdir -p "$HOME/.local/share/anfs/sources/t" && ln -s "$SRC" "$HOME/.local/share/anfs/sources/t/anfs"
   printf 'organizations:\n  t: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$SRC" > "$HOME/.config/anfs/machine.yml"
-  LOG="$HOME/.local/state/anfs/events/host"
+  LOG="$HOME/.local/state/anfs/events/machine"
 }
 
 # A package <name> at <version> in t, with one file to link
@@ -38,9 +38,9 @@ pkg() {
   echo "$1" > "$SRC/packages/$1/home/.config/$1/conf"
 }
 
-# ppm in a clean environment (no ANFS_WORK, ANFS_EVENTS_SPOOL or ANFS_EVENTS from the caller)
+# ppm in a clean environment (no ANFS_WORK, ANFS_EVENT_SPOOL or ANFS_EVENT_LOG from the caller)
 ppm() {
-  env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
+  env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
     ANFS_LOG=off ANFS_ACTOR=shell:t "$PPM" "$@" </dev/null
 }
 
@@ -58,7 +58,7 @@ events() {
   [ "$(events)" = "io.anfs.package.installed t/hello package=hello source=t version=1.0.0 from=" ]
   # the envelope: machine scope, the actor, the profile
   run yq -p json -oy -r '[.source, .actor, .specversion, .anfsv] | join(" ")' "$LOG"/*.jsonl
-  [ "$output" = "/anfs/host shell:t 1.0 1" ]
+  [ "$output" = "/anfs/machine shell:t 1.0 1" ]
 
   pkg hello 1.1.0
   run ppm install t/hello
@@ -125,8 +125,8 @@ io.anfs.package.installed t/hello package=hello source=t version=2.0.0 from=" ]
   [ "$(events | grep -c package.removed)" = 2 ]
 }
 
-@test "ANFS_EVENTS=off, or events.sh not there: installs and removes, and emits nothing" {
-  run env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin" USER=tester TMPDIR="$T" ANFS_LOG=off ANFS_EVENTS=off \
+@test "ANFS_EVENT_LOG=off, or events.sh not there: installs and removes, and emits nothing" {
+  run env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin" USER=tester TMPDIR="$T" ANFS_LOG=off ANFS_EVENT_LOG=off \
     "$PPM" install t/hello </dev/null
   [ "$status" -eq 0 ]
   [ ! -e "$LOG" ]

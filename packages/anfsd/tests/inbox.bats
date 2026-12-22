@@ -7,7 +7,7 @@
 # Run: bats packages/anfsd/tests </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -16,7 +16,7 @@ setup() {
   T="$BATS_TEST_TMPDIR"
   export HOME="$T/home"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFSD_BIN ANFS_ACTOR ANFS_AS ANFS_RUN ANFS_RPC AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
-  export ANFS_LOG=off ANFS_EVENTS=off ANFS_TABLE=tsv USER=t STUB="$T/stub"
+  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv USER=t STUB="$T/stub"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.config/anfsd" "$STUB" "$T/sys"
   export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
   mkdir -p "$HOME/.local/lib/anfs.d" && ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
@@ -58,7 +58,7 @@ approval() {
   mkdir -p "$ST/approvals/$id"
   cat > "$ST/approvals/$id/approval.json" <<JSON
 {"id":"$id","step":"$step","state":"$state","space":"anfs-dev","space_id":"abcde23456","to":"person","policy":"person",
- "terminal":false,"run":"$RUN1","rule":"fix-core-report","job":"fix-r-1","trigger":"$EV1","trigger_type":"report.filed","report":"r-1",
+ "terminal":false,"run":"$RUN1","rule":"fix-core-report","job":"fix-r-1","trigger":"$EV1","trigger_type":"report.created","report":"r-1",
  "repos":[{"name":"core","origin":"$T/origin","main":"main","base":"$B40","head":"$H40","commits":3,"files":7,"source":"core"}],
  "packages":["anfs/pcm","anfs/anfs"],
  "commands":[["git","-C","$T/origin","merge","--ff-only","$H40"]],"requested":"$req"${more:+,$more}}
@@ -70,11 +70,11 @@ runrec() {
   local id="$1" state="$2" reason="${3:-}" held="${4:-}" sub="${5:-$NOW}" ev="${6:-$EV1}" subj="${7:-r-1}"
   mkdir -p "$ST/runs/$id"
   cat > "$ST/runs/$id/run.json" <<JSON
-{"id":"$id","rule":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"report.filed",
+{"id":"$id","rule":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"report.created",
  "subject":"$subj","actor":"shell:t","role":"maintainer","address":"anfs-dev/maintainer","harness":"claude","state":"$state",
  "reason":"$reason","held":"$held","held_since":"$sub","detail":"the event is 31h old (stale: 24h0m0s)","submitted":"$sub","ended":"$sub","summary":"Fixed it."}
 JSON
-  printf '{"specversion":"1.0","id":"%s","type":"io.anfs.report.filed","data":{"title":"It broke"}}\n' "$ev" > "$ST/runs/$id/event.json"
+  printf '{"specversion":"1.0","id":"%s","type":"io.anfs.report.created","data":{"title":"It broke"}}\n' "$ev" > "$ST/runs/$id/event.json"
 }
 
 A1=01a16b00-0000-7000-8000-0000000a0001
@@ -103,13 +103,13 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ "${#lines[@]}" -eq 5 ]
   [[ "${lines[0]}" == "000a0001	merge	anfs-dev	core +3 (r-1)	0000aaa1	"*"	requested" ]]
   [[ "${lines[1]}" == "000a0003	policy	anfs-dev	approvals: merge=auto,install=person,push=person	-	"*"	requested (at a terminal)" ]]
-  [[ "${lines[2]}" == "000000b1	dispatch	anfs-dev	report.filed r-2 for fix-core-report (stale)	-	"*"	rejected" ]]
-  [[ "${lines[3]}" == "000000b2	dispatch	anfs-dev	report.filed r-3 for fix-core-report (loop)	-	"*"	rejected" ]]
-  [[ "${lines[4]}" == "000000b3	dispatch	anfs-dev	report.filed r-4 for fix-core-report (held: rate)	-	"*"	held" ]]
+  [[ "${lines[2]}" == "000000b1	dispatch	anfs-dev	report.created r-2 for fix-core-report (stale)	-	"*"	rejected" ]]
+  [[ "${lines[3]}" == "000000b2	dispatch	anfs-dev	report.created r-3 for fix-core-report (loop)	-	"*"	rejected" ]]
+  [[ "${lines[4]}" == "000000b3	dispatch	anfs-dev	report.created r-4 for fix-core-report (held: rate)	-	"*"	held" ]]
   ib ls --all
   [ "${#lines[@]}" -eq 7 ]
   [[ "$output" == *"000a0002	install	anfs-dev	anfs/pcm, anfs/anfs	0000aaa1	"*"	done"* ]]
-  [[ "$output" == *"000000b6	dispatch	anfs-dev	report.filed r-6 for fix-core-report (rate)	-	"*"	dismissed"* ]]
+  [[ "$output" == *"000000b6	dispatch	anfs-dev	report.created r-6 for fix-core-report (rate)	-	"*"	dismissed"* ]]
   [[ "$output" != *"000a0004"* ]]   # older than 30 days
   ib ls --space='lgat,lgat/*'
   [ -z "$output" ]
@@ -175,7 +175,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ -z "$stderr" ]  # yq 4.48+ warns on -p json of a .json file with no -o (r-20261024-3)
   [ "${lines[0]}" = "Name: $A1" ]
   [ "${lines[1]}" = "Step: merge (yours: person)" ]
-  [[ "$output" == *$'\nTrigger: report.filed r-1 "It broke" ('"$EV1)"* ]]
+  [[ "$output" == *$'\nTrigger: report.created r-1 "It broke" ('"$EV1)"* ]]
   [[ "$output" == *$'\nRun: '"$RUN1 (rule fix-core-report, anfs-dev/maintainer (claude), auth-required)"* ]]
   [[ "$output" == *$'\nSummary:\n  Fixed it.'* ]]
   [[ "$output" == *$'\nRepos:\n  - core aaaaaaa..bbbbbbb  3 commits, 7 files  ('*"source core; would expire: gone (no branch fix-r-1))"* ]]
@@ -297,12 +297,12 @@ outrec() {
   local id="$1" state="$2" reason="$3" out="$4" det="$5" ev="$6" subj="$7"
   mkdir -p "$ST/runs/$id"
   cat > "$ST/runs/$id/run.json" <<JSON
-{"id":"$id","rule":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"report.filed",
+{"id":"$id","rule":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"report.created",
  "subject":"$subj","actor":"shell:t","role":"maintainer","address":"anfs-dev/maintainer","harness":"claude","state":"$state",
  "reason":"$reason","job":"fix-$subj","submitted":"$NOW","ended":"$NOW","summary":"Tried.","verdict":"fixed","verdict_reason":"the flag",
  "redispatch_by":"anfsd","outcome":"$out","outcome_detail":"$det"}
 JSON
-  printf '{"specversion":"1.0","id":"%s","type":"io.anfs.report.filed","data":{"title":"It broke"}}\n' "$ev" > "$ST/runs/$id/event.json"
+  printf '{"specversion":"1.0","id":"%s","type":"io.anfs.report.created","data":{"title":"It broke"}}\n' "$ev" > "$ST/runs/$id/event.json"
 }
 
 @test "outcomes: a verify: that failed again and a needs-decision are dispatch items (failed, decide); a redispatched or closed one is not; show tails verify.log; redispatch --note with --again; dismiss" {
@@ -314,8 +314,8 @@ JSON
   ib ls
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 2 ]
-  [[ "${lines[0]}" == "000000c1	dispatch	anfs-dev	report.filed r-7 for fix-core-report (verify failed again: exit 3: the tests broke)	-	"*"	failed" ]]
-  [[ "${lines[1]}" == "000000c2	dispatch	anfs-dev	report.filed r-8 for fix-core-report (needs-decision: keep the flag?)	-	"*"	decide" ]]
+  [[ "${lines[0]}" == "000000c1	dispatch	anfs-dev	report.created r-7 for fix-core-report (verify failed again: exit 3: the tests broke)	-	"*"	failed" ]]
+  [[ "${lines[1]}" == "000000c2	dispatch	anfs-dev	report.created r-8 for fix-core-report (needs-decision: keep the flag?)	-	"*"	decide" ]]
   ANFS_TABLE= ib show 000000c1
   [ "$status" -eq 0 ]
   [[ "$output" == *$'\nState: failed (verify; yours: verify failed again: exit 3: the tests broke)\n'* ]]

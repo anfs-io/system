@@ -98,12 +98,12 @@ small() {
 
 @test "events: OR and NOT as FTS5 reads them (anfs-r06oj); title: is their type and subject" {
   small
-  mkdir -p "$HOME/.local/state/anfs/events/host"
+  mkdir -p "$HOME/.local/state/anfs/events/machine"
   printf '%s\n' \
     '{"id":"ev-1","time":"2026-12-19T01:00:00Z","type":"io.anfs.container.started","subject":"web","data":{"what":"the container started"}}' \
     '{"id":"ev-2","time":"2026-12-19T02:00:00Z","type":"io.anfs.container.stopped","subject":"web","data":{"what":"the container stopped"}}' \
     '{"id":"ev-3","time":"2026-12-19T03:00:00Z","type":"io.anfs.machine.booted","subject":"vm","data":{"what":"booted"}}' \
-    > "$HOME/.local/state/anfs/events/host/2026-12.jsonl"
+    > "$HOME/.local/state/anfs/events/machine/2026-12.jsonl"
   cd "$HOME/s"
   run dsm search --here --json --type event container
   [ "$(jf "$output" '[.[].ref] | sort | join(",")')" = "ev-1,ev-2" ]

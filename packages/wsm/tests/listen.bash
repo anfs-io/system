@@ -12,7 +12,7 @@ listen_setup() {
   mksource acme >/dev/null
   space_def acme <<<'id: acmeroot22'
   wsm install acme >/dev/null
-  export ANFS_EVENTS=on
+  export ANFS_EVENT_LOG=on
   SP="$WSM_SPACES_HOME/acme"
   L="$XDG_STATE_HOME/anfs/leases/acmeroot22"
   EVF="$XDG_STATE_HOME/anfs/events/acmeroot22"
@@ -57,7 +57,7 @@ until_() {
 ended() { [[ -s "$T/l$1.rc" ]]; }
 listening() { grep -q "\"listener\":{\"pid\":$(cat "$T/l$1.pid" 2>/dev/null)," "$L/coordinator.json" 2>/dev/null; }
 rc() { cat "$T/l$1.rc"; }
-# The listener's rounds (events.sh's ANFS_EVENTS_TICKS: the count its tick writes; one listener at
+# The listener's rounds (events.sh's ANFS_EVENT_TICKS: the count its tick writes; one listener at
 # a time). a_round [n]: until a round that started after now is done (its lines read, its tick
 # run), or listener n (1) has ended
 ticks() { local n; n=$(cat "$T/ticks" 2>/dev/null) || true; echo "${n:-0}"; }

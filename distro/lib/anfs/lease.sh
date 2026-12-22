@@ -50,10 +50,10 @@
 ANFS_LEASES_HOME="$ANFS_STATE_HOME/leases"
 ANFS_LEASE_TTL=90 ANFS_LEASE_WORK_TTL=7200
 # What wakes a holder when the space says nothing else (06b reads coordinator: wake from space.yml):
-# reports filed, runs ending or waiting on the person, unhandled work, runs anfsd resolved by itself
+# reports created, runs ending or waiting on the person, unhandled work, runs anfsd resolved by itself
 # (run.resolved: redispatched, closed, in the inbox), approvals requested, and what
 # came of an answer (done, failed, expired, refused; not given: its done or failed follows)
-ANFS_LEASE_WAKE="report.filed run.completed run.failed run.canceled run.rejected run.auth-required run.resolved approval.requested approval.done approval.failed approval.expired approval.refused"
+ANFS_LEASE_WAKE="report.created run.completed run.failed run.canceled run.rejected run.auth-required run.resolved approval.requested approval.done approval.failed approval.expired approval.refused"
 
 # --- time and processes ---------------------------------------------------------------------
 
@@ -307,7 +307,7 @@ anfs_lease_claim() {
   fi
   # The very first claim of the role here: the holder starts from now
   if [[ ! -e "$_L_CURSOR" ]]; then
-    ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/$sid") ANFS_EVENTS_EVERY=false
+    ANFS_EVENT_DIRS=("$ANFS_EVENT_HOME/$sid") ANFS_EVENT_EVERY=false
     anfs_event_cursor_init "$_L_CURSOR" || anfs_warn "cannot write $(anfs_display "$_L_CURSOR"): the next listen starts from now"
   fi
   if [[ -n "$old_claim" ]]; then
@@ -400,7 +400,7 @@ anfs_lease_listen_start() {
     fi
   fi
   if [[ ! -e "$_L_CURSOR" ]]; then
-    ANFS_EVENTS_DIRS=("$ANFS_EVENTS_HOME/$sid") ANFS_EVENTS_EVERY=false
+    ANFS_EVENT_DIRS=("$ANFS_EVENT_HOME/$sid") ANFS_EVENT_EVERY=false
     anfs_warn "$(anfs_display "$_L_CURSOR") is missing: listening from now"
     anfs_event_cursor_init "$_L_CURSOR" || { anfs_unlock "$_L_LOCK"; ANFS_LEASE_WHY="cannot write $(anfs_display "$_L_CURSOR")"; return 2; }
   fi

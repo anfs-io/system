@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # lib/anfs/report.sh: anfs report. A report is built (title, sections, the diagnostics it gathers),
-# filed where ANFS_REPORT_TO says (a file: appended with an id; github: duplicates searched, then
+# created where ANFS_REPORT_TO says (a file: appended with an id; github: duplicates searched, then
 # gh issue create after a yes), checked (report check), and followed to its fix (close, status,
 # wait). gh, podman and npx are stubs that log their arguments; the sources are local repos whose
 # origin is only a URL (nothing is fetched).
@@ -10,7 +10,7 @@ load not
 
 bats_require_minimum_version 1.5.0
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
   PKGS="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
@@ -81,12 +81,12 @@ STUB
 }
 
 # anfs in a clean environment: HOME, PATH, the stubs' dir, and NAME=value given first. No events
-# (ANFS_EVENTS=off) unless a test gives ANFS_EVENTS=on
+# (ANFS_EVENT_LOG=off) unless a test gives ANFS_EVENT_LOG=on
 t() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  run --separate-stderr env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" STUB_DIR="$T" \
-    TMPDIR="$T" ANFS_LOG=off ANFS_EVENTS=off ${vars[@]+"${vars[@]}"} anfs "$@"
+  run --separate-stderr env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" STUB_DIR="$T" \
+    TMPDIR="$T" ANFS_LOG=off ANFS_EVENT_LOG=off ${vars[@]+"${vars[@]}"} anfs "$@"
 }
 
 to_file() { printf 'ANFS_REPORT_TO=~/notes/bugs.md\n' > "$CFG/anfs/anfs.local.env"; }
@@ -101,7 +101,7 @@ to_file() { printf 'ANFS_REPORT_TO=~/notes/bugs.md\n' > "$CFG/anfs/anfs.local.en
   to_file
   t report --title "x breaks" --actual "it broke" -n
   [ "$status" -eq 0 ]
-  [[ "$output" == *"would be r-$DAY-1, recorded in ~/.local/state/anfs/reports/host and shown in ~/notes/bugs.md"* ]]
+  [[ "$output" == *"would be r-$DAY-1, recorded in ~/.local/state/anfs/reports/machine and shown in ~/notes/bugs.md"* ]]
 }
 
 @test "new: a title and something to say are required (64)" {
@@ -175,9 +175,9 @@ EOF
   printf '# Bugs\n\nkeep me' > "$HOME/notes/bugs.md"   # no trailing newline
   t report new --package pcm --title "pcm up hangs" --expected "it starts" --actual "it hangs" --steps "pcm up x"
   [ "$status" -eq 0 ]
-  [ "$output" = "r-$DAY-1: filed in ~/notes/bugs.md" ]
+  [ "$output" = "r-$DAY-1: created in ~/notes/bugs.md" ]
   t report --title "second" --actual "again"
-  [ "$output" = "r-$DAY-2: filed in ~/notes/bugs.md" ]
+  [ "$output" = "r-$DAY-2: created in ~/notes/bugs.md" ]
   f="$HOME/notes/bugs.md"
   [ "$(head -3 "$f")" = "$(printf '# Bugs\n\nkeep me')" ]
   grep -qx "## r-$DAY-1 pcm up hangs" "$f"
@@ -195,7 +195,7 @@ EOF
   t --json report new --title "t" --actual "a"
   [ "$status" -eq 0 ]
   [[ "$output" == "{\"id\":\"r-$DAY-1\",\"to\":\"file\",\"repo\":null,\"file\":\"$HOME/notes/bugs.md\",\"url\":null,"* ]]
-  [[ "$output" == *'"filed":true,"duplicates":[],"report":"### What happened\n\na\n\n### Diagnostics'* ]]
+  [[ "$output" == *'"created":true,"duplicates":[],"report":"### What happened\n\na\n\n### Diagnostics'* ]]
   [ -f "$HOME/notes/bugs.md" ]
   t ANFS_REPORT_TO=notes/bugs.md report new --title "t" --actual "a"
   [ "$status" -eq 1 ]
@@ -208,7 +208,7 @@ EOF
   t report new --title "b" --body-file "$T/body"
   [ "$status" -eq 0 ]
   grep -qx 'free text' "$HOME/notes/bugs.md"
-  run --separate-stderr bash -c 'printf "from stdin\n" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$1" STUB_DIR="$2" ANFS_LOG=off anfs report new --title c --body-file -' _ "$T/bin:$HOME/.local/bin:$SYSPATH" "$T"
+  run --separate-stderr bash -c 'printf "from stdin\n" | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$1" STUB_DIR="$2" ANFS_LOG=off anfs report new --title c --body-file -' _ "$T/bin:$HOME/.local/bin:$SYSPATH" "$T"
   [ "$status" -eq 0 ]
   grep -qx 'from stdin' "$HOME/notes/bugs.md"
 }
@@ -218,10 +218,10 @@ EOF
   t report new --title "d" --actual "a" -n
   [ "$status" -eq 0 ]
   [[ "$output" == "### What happened"* ]]
-  [[ "$output" == *"would be r-$DAY-1, recorded in ~/.local/state/anfs/reports/host and shown in ~/notes/bugs.md" ]]
+  [[ "$output" == *"would be r-$DAY-1, recorded in ~/.local/state/anfs/reports/machine and shown in ~/notes/bugs.md" ]]
   [ ! -e "$HOME/notes/bugs.md" ]
   t report new --title "d" --actual "a" --dry-run
-  [[ "$output" == *"would be r-$DAY-1, recorded in ~/.local/state/anfs/reports/host and shown in ~/notes/bugs.md" ]]
+  [[ "$output" == *"would be r-$DAY-1, recorded in ~/.local/state/anfs/reports/machine and shown in ~/notes/bugs.md" ]]
   t ANFS_REPORT_TO=github report new --title "d" --actual "a" -n
   [ "$status" -eq 0 ]
   [[ "$output" == *"would go to: github acme/core (an issue"* ]]
@@ -240,7 +240,7 @@ EOF
   grep -qx '### Diagnostics' "$T/gh-body"
 }
 
-@test "new, github, a duplicate: shown first; no terminal and no -y is 77 and nothing filed" {
+@test "new, github, a duplicate: shown first; no terminal and no -y is 77 and nothing created" {
   printf '7\tOPEN\tpcm up hangs on start\thttps://github.com/acme/core/issues/7\n' > "$T/gh-dups"
   t report new --title "pcm up hangs" --actual "it hangs" </dev/null
   [ "$status" -eq 77 ]
@@ -256,7 +256,7 @@ EOF
   printf '7\tOPEN\tsame\thttps://github.com/acme/core/issues/7\n' > "$T/gh-dups"
   t --json report new --title "x" --actual "y" -y
   [ "$status" -eq 0 ]
-  [[ "$output" == '{"id":"acme/core#42","to":"github","repo":"acme/core","file":null,"url":"https://github.com/acme/core/issues/42","title":"x","filed":true,"duplicates":[{"number":"7","state":"OPEN","title":"same","url":"https://github.com/acme/core/issues/7"}],"report":'* ]]
+  [[ "$output" == '{"id":"acme/core#42","to":"github","repo":"acme/core","file":null,"url":"https://github.com/acme/core/issues/42","title":"x","created":true,"duplicates":[{"number":"7","state":"OPEN","title":"same","url":"https://github.com/acme/core/issues/7"}],"report":'* ]]
   [[ "$stderr" == *"possible duplicates"* ]]
 }
 
@@ -314,20 +314,20 @@ file_report() {
   [ "$(grep -c '^Status: open$' "$HOME/notes/bugs.md")" -eq 1 ]
   t report status "r-$DAY-1"
   [ "$status" -eq 1 ]
-  [[ "$output" == "r-$DAY-1: fixed (anfs/kernel $sha is not in this host's checkout yet"* ]]
+  [[ "$output" == "r-$DAY-1: fixed (anfs/kernel $sha is not in this machine's checkout yet"* ]]
   git -C "$SRC/anfs/kernel" merge -q --ff-only fix
   t report status "r-$DAY-1"
   [ "$status" -eq 0 ]
-  [[ "$output" == "r-$DAY-1: available (anfs/kernel $sha is in this host's checkout)" ]]
+  [[ "$output" == "r-$DAY-1: available (anfs/kernel $sha is in this machine's checkout)" ]]
   t --json report status "r-$DAY-1"
-  [ "$output" = "{\"id\":\"r-$DAY-1\",\"status\":\"available\",\"source\":\"anfs/kernel\",\"commit\":\"$sha\",\"detail\":\"anfs/kernel $sha is in this host's checkout\"}" ]
+  [ "$output" = "{\"id\":\"r-$DAY-1\",\"status\":\"available\",\"source\":\"anfs/kernel\",\"commit\":\"$sha\",\"detail\":\"anfs/kernel $sha is in this machine's checkout\"}" ]
 }
 
 @test "status and close: an unknown id is 2; close needs a commit's sha (64)" {
   file_report
   t report status "r-$DAY-9"
   [ "$status" -eq 2 ]
-  [[ "$stderr" == *"no report r-$DAY-9 in ~/.local/state/anfs/reports/host"* ]]
+  [[ "$stderr" == *"no report r-$DAY-9 in ~/.local/state/anfs/reports/machine"* ]]
   t report status "nonsense"
   [ "$status" -eq 2 ]
   t report close "r-$DAY-9" --commit abcdef1
@@ -341,7 +341,7 @@ file_report() {
 @test "file: close --reason with no commit is closed with no fix (status closed, 1; wait 1 at once); with a commit the reason follows it; reopen opens it" {
   notes_space
   file_report
-  t ANFS_EVENTS=on report close "r-$DAY-1" --reason $'not a bug:\nas designed'
+  t ANFS_EVENT_LOG=on report close "r-$DAY-1" --reason $'not a bug:\nas designed'
   [ "$status" -eq 0 ]
   [ "$output" = "r-$DAY-1: closed: not a bug: as designed (~/notes/bugs.md)" ]
   grep -qx "Status: closed: not a bug: as designed ($(date +%Y-%m-%d))" "$HOME/notes/bugs.md"
@@ -355,7 +355,7 @@ file_report() {
   [[ "$output" == "r-$DAY-1: closed"* ]]
   t report list
   [[ "$output" == *"r-$DAY-1	closed	"* ]]
-  t ANFS_EVENTS=on report reopen "r-$DAY-1" --reason "it is a bug after all"
+  t ANFS_EVENT_LOG=on report reopen "r-$DAY-1" --reason "it is a bug after all"
   [ "$status" -eq 0 ]
   [ "$output" = "r-$DAY-1: open again (~/notes/bugs.md)" ]
   grep -qx "Status: open" "$HOME/notes/bugs.md"
@@ -376,22 +376,22 @@ file_report() {
 }
 
 @test "github: close --reason with no commit comments Closed: and closes as not planned; status closed; reopen reopens and comments" {
-  t ANFS_EVENTS=on report close "acme/core#7" --reason "not a bug: as designed"
+  t ANFS_EVENT_LOG=on report close "acme/core#7" --reason "not a bug: as designed"
   [ "$status" -eq 0 ]
   [ "$output" = "acme/core#7: closed: not a bug: as designed" ]
   grep -q '^issue comment 7 --repo acme/core --body Closed: not a bug: as designed (anfs report close' "$T/gh.log"
   grep -qx 'issue close 7 --repo acme/core --reason not planned' "$T/gh.log"
-  run yq -p json -r '.type + " " + .subject + " " + .data.reason' <<< "$(last_event host)"
+  run yq -p json -r '.type + " " + .subject + " " + .data.reason' <<< "$(last_event machine)"
   [ "$output" = "io.anfs.report.closed acme/core#7 not a bug: as designed" ]
   printf 'CLOSED\nFixed in anfs/kernel 1234567 (anfs report close, 2026-10-20)\nClosed: not a bug: as designed (anfs report close, 2026-10-22)\n' > "$T/gh-view"
   t report status "acme/core#7"
   [ "$status" -eq 1 ]
   [ "$output" = "acme/core#7: closed (closed with no fix: not a bug: as designed)" ]
-  t ANFS_EVENTS=on report reopen "acme/core#7" --reason "after all"
+  t ANFS_EVENT_LOG=on report reopen "acme/core#7" --reason "after all"
   [ "$status" -eq 0 ]
   grep -qx 'issue reopen 7 --repo acme/core' "$T/gh.log"
   grep -q '^issue comment 7 --repo acme/core --body Reopened: after all (anfs report reopen)' "$T/gh.log"
-  run yq -p json -r '.type + " " + .subject' <<< "$(last_event host)"
+  run yq -p json -r '.type + " " + .subject' <<< "$(last_event machine)"
   [ "$output" = "io.anfs.report.reopened acme/core#7" ]
 }
 
@@ -416,7 +416,7 @@ file_report() {
   printf 'CLOSED\nlooks good\nFixed in anfs/kernel 1234567 (anfs report close, 2026-10-22)\n' > "$T/gh-view"
   t report status "acme/core#42"
   [ "$status" -eq 1 ]
-  [[ "$output" == "acme/core#42: fixed (anfs/kernel 1234567 is not in this host's checkout yet"* ]]
+  [[ "$output" == "acme/core#42: fixed (anfs/kernel 1234567 is not in this machine's checkout yet"* ]]
   printf 'CLOSED\nFixed in anfs/kernel %s (anfs report close, 2026-10-22)\n' "$sha" > "$T/gh-view"
   t report status "acme/core#42"
   [ "$status" -eq 0 ]
@@ -439,9 +439,9 @@ iso_ago() { local t=$(( $(date +%s) - $1 )); date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ
   sed "s/@HEAD@/$head/" "$BATS_TEST_DIRNAME/fixtures/report-backlog.md" > "$HOME/notes/BACKLOG.md"
   printf 'ANFS_REPORT_TO=~/notes/BACKLOG.md\n' > "$CFG/anfs/anfs.local.env"
   # r-20261023-1's record says what the file does not yet (anfsd renders it later): the record wins
-  mkdir -p "$HOME/.local/state/anfs/reports/host"
+  mkdir -p "$HOME/.local/state/anfs/reports/machine"
   printf '## r-20261023-1 widget breaks\n\nStatus: fixed in anfs/kernel %s (2026-10-24)\n\nPackage: `anfs/widget`\n' "$head" \
-    > "$HOME/.local/state/anfs/reports/host/r-20261023-1.md"
+    > "$HOME/.local/state/anfs/reports/machine/r-20261023-1.md"
   cp "$HOME/notes/BACKLOG.md" "$T/before"
   t report list
   [ "$status" -eq 0 ]
@@ -516,7 +516,7 @@ iso_ago() { local t=$(( $(date +%s) - $1 )); date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ
 
 # --- the record, and the file as its view ---------------------------------------------------
 
-# The event line report new or close wrote last (ANFS_EVENTS=on), from the space's log
+# The event line report new or close wrote last (ANFS_EVENT_LOG=on), from the space's log
 last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
 
 @test "the record: in STATE per space; the file shows it; status and show read the record" {
@@ -552,21 +552,21 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
 @test "ids are unique per space: two sink files in one space, and a heading already in the file" {
   notes_space
   t ANFS_REPORT_TO=~/notes/bugs.md report new --title one --actual a
-  [ "$output" = "r-$DAY-1: filed in ~/notes/bugs.md" ]
+  [ "$output" = "r-$DAY-1: created in ~/notes/bugs.md" ]
   t ANFS_REPORT_TO=~/notes/other.md report new --title two --actual a
-  [ "$output" = "r-$DAY-2: filed in ~/notes/other.md" ]
+  [ "$output" = "r-$DAY-2: created in ~/notes/other.md" ]
   # a section written before the records: its id is not taken again
   mkdir -p "$HOME/old"
   printf '## r-%s-4 an old one\n\nStatus: open\n' "$DAY" > "$HOME/old/BACKLOG.md"
   t ANFS_REPORT_TO=~/old/BACKLOG.md report new --title three --actual a
-  [ "$output" = "r-$DAY-5: filed in ~/old/BACKLOG.md" ]
-  [ -f "$HOME/.local/state/anfs/reports/host/r-$DAY-5.md" ]
+  [ "$output" = "r-$DAY-5: created in ~/old/BACKLOG.md" ]
+  [ -f "$HOME/.local/state/anfs/reports/machine/r-$DAY-5.md" ]
   # which becomes its record at its first status (anfs-hsj3), saying so; close then works
   t ANFS_REPORT_TO=~/old/BACKLOG.md report status "r-$DAY-4"
   [ "$status" -eq 1 ]
   [[ "$output" == "r-$DAY-4: open"* ]]
   [[ "$stderr" == *"its record made from its section"* ]]
-  rec="$HOME/.local/state/anfs/reports/host/r-$DAY-4.md"
+  rec="$HOME/.local/state/anfs/reports/machine/r-$DAY-4.md"
   [ "$(cat "$rec")" = "$(printf '## r-%s-4 an old one\n\nStatus: open' "$DAY")" ]
   sha=$(git -C "$SRC/anfs/kernel" rev-parse HEAD)
   t ANFS_REPORT_TO=~/old/BACKLOG.md report close "r-$DAY-4" --commit "$sha"
@@ -578,7 +578,7 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   printf '\n## r-%s-7 older still\n\nsome text\n' "$DAY" >> "$HOME/old/BACKLOG.md"
   t ANFS_REPORT_TO=~/old/BACKLOG.md report close "r-$DAY-7" --reason "gone"
   [ "$status" -eq 0 ]
-  [ "$(sed -n 3p "$HOME/.local/state/anfs/reports/host/r-$DAY-7.md")" = "Status: closed: gone ($(date +%Y-%m-%d))" ]
+  [ "$(sed -n 3p "$HOME/.local/state/anfs/reports/machine/r-$DAY-7.md")" = "Status: closed: gone ($(date +%Y-%m-%d))" ]
   t ANFS_REPORT_TO=~/old/BACKLOG.md report status "r-$DAY-8"
   [ "$status" -eq 2 ]
   [[ "$stderr" == *"no report r-$DAY-8 in"* ]]
@@ -594,7 +594,7 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   [ "$status" -eq 1 ]
   [[ "$output" == "r-20261025-1: open"* ]]
   [[ "$stderr" == *"its record moved from ~/.local/state/anfs/reports/tkj76y3nfx"* ]]
-  rec="$HOME/.local/state/anfs/reports/host/r-20261025-1.md"
+  rec="$HOME/.local/state/anfs/reports/machine/r-20261025-1.md"
   [ -f "$rec" ] && [ ! -e "$old/r-20261025-1.md" ]
   sha=$(git -C "$SRC/anfs/kernel" rev-parse HEAD)
   t report close r-20261025-1 --commit "$sha"
@@ -610,43 +610,43 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   to_file
   local i pids=()
   for i in 1 2 3 4 5 6 7 8 9 10; do
-    env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" STUB_DIR="$T" TMPDIR="$T" ANFS_LOG=off ANFS_EVENTS=off \
+    env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" STUB_DIR="$T" TMPDIR="$T" ANFS_LOG=off ANFS_EVENT_LOG=off \
       anfs report new --title "p$i" --actual a >"$T/out.$i" 2>&1 &
     pids+=($!)
   done
   wait "${pids[@]}"
-  [ "$(cat "$T"/out.* | sed -n 's/: filed in.*//p' | sort -u | wc -l | tr -d ' ')" -eq 10 ]
-  [ "$(ls "$HOME/.local/state/anfs/reports/host" | wc -l | tr -d ' ')" -eq 10 ]
+  [ "$(cat "$T"/out.* | sed -n 's/: created in.*//p' | sort -u | wc -l | tr -d ' ')" -eq 10 ]
+  [ "$(ls "$HOME/.local/state/anfs/reports/machine" | wc -l | tr -d ' ')" -eq 10 ]
   [ "$(grep -c '^## r-' "$HOME/notes/bugs.md")" -eq 10 ]
   [ "$(grep '^## r-' "$HOME/notes/bugs.md" | cut -d' ' -f2 | sort -u | wc -l | tr -d ' ')" -eq 10 ]
 }
 
-@test "__sink: renders a report.filed once however often it runs; report.closed rewrites the line" {
+@test "__sink: renders a report.created once however often it runs; report.closed rewrites the line" {
   notes_space
   to_file
   # anfsd is up (a live pid) and events are on: new leaves the file to the sink
   mkdir -p "$HOME/.local/state/anfsd"
   sleep 300 </dev/null >/dev/null 2>&1 & local pid=$!
   echo "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
-  t ANFS_EVENTS=on report new --title "sunk" --actual a
+  t ANFS_EVENT_LOG=on report new --title "sunk" --actual a
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/notes/bugs.md" ]
   ev=$(last_event notesspc22)
-  [[ "$ev" == *'"type":"io.anfs.report.filed"'* ]]
+  [[ "$ev" == *'"type":"io.anfs.report.created"'* ]]
   for i in 1 2 3; do
-    run bash -c 'printf "%s\n" "$1" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off ANFS_EVENTS=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+    run bash -c 'printf "%s\n" "$1" | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off ANFS_EVENT_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
     [ "$status" -eq 0 ]
     # what it wrote, for anfsd's commit: the first time only
-    if [ "$i" -eq 1 ]; then [ "$output" = "$(printf 'rendered\t%s\t%s\tfiled\tsunk' "$HOME/notes/bugs.md" "r-$DAY-1")" ]
+    if [ "$i" -eq 1 ]; then [ "$output" = "$(printf 'rendered\t%s\t%s\tcreated\tsunk' "$HOME/notes/bugs.md" "r-$DAY-1")" ]
     else [ -z "$output" ]; fi
   done
   [ "$(grep -c "^## r-$DAY-1 sunk" "$HOME/notes/bugs.md")" -eq 1 ]
   sha=$(git -C "$SRC/anfs/kernel" rev-parse HEAD)
-  t ANFS_EVENTS=on report close "r-$DAY-1" --commit "$sha"
+  t ANFS_EVENT_LOG=on report close "r-$DAY-1" --commit "$sha"
   grep -qx 'Status: open' "$HOME/notes/bugs.md"
   ev=$(last_event notesspc22)
   for i in 1 2; do
-    run bash -c 'printf "%s\n" "$1" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+    run bash -c 'printf "%s\n" "$1" | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
     [ "$status" -eq 0 ]
     if [ "$i" -eq 1 ]; then [ "$output" = "$(printf 'rendered\t%s\t%s\tclosed\tfixed in anfs/kernel %s (%s)' "$HOME/notes/bugs.md" "r-$DAY-1" "$sha" "$(date +%Y-%m-%d)")" ]
     else [ -z "$output" ]; fi
@@ -655,16 +655,16 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   grep -qx "Status: fixed in anfs/kernel $sha ($(date +%Y-%m-%d))" "$HOME/notes/bugs.md"
   # anfsd gone: new renders itself again
   kill "$pid"; wait "$pid" 2>/dev/null || true
-  t ANFS_EVENTS=on report new --title "self" --actual a
+  t ANFS_EVENT_LOG=on report new --title "self" --actual a
   grep -qx "## r-$DAY-2 self" "$HOME/notes/bugs.md"
   # what is not the sink's: another type, another space's record, GitHub ids, not an event
   for ev in '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/host","type":"io.anfs.source.updated","subject":"anfs/kernel","actor":"x","anfsv":1,"data":{}}' \
-            '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000002","source":"/anfs/spaces/zzzzz23456","type":"io.anfs.report.filed","subject":"r-20261023-1","actor":"x","anfsv":1,"data":{"to":"file"}}' \
-            '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000003","source":"/anfs/host","type":"io.anfs.report.filed","subject":"acme/core#1","actor":"x","anfsv":1,"data":{"to":"github"}}'; do
-    run bash -c 'printf "%s\n" "$1" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+            '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000002","source":"/anfs/spaces/zzzzz23456","type":"io.anfs.report.created","subject":"r-20261023-1","actor":"x","anfsv":1,"data":{"to":"file"}}' \
+            '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000003","source":"/anfs/host","type":"io.anfs.report.created","subject":"acme/core#1","actor":"x","anfsv":1,"data":{"to":"github"}}'; do
+    run bash -c 'printf "%s\n" "$1" | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
     [ "$status" -eq 0 ]
   done
-  run bash -c 'echo nonsense | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$1" ANFS_LOG=off anfs report __sink' _ "$HOME/.local/bin:$SYSPATH"
+  run bash -c 'echo nonsense | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$1" ANFS_LOG=off anfs report __sink' _ "$HOME/.local/bin:$SYSPATH"
   [ "$status" -eq 1 ]
   [ "$(grep -c '^## r-' "$HOME/notes/bugs.md")" -eq 2 ]
 }
@@ -675,16 +675,16 @@ last_event() { tail -n 1 "$HOME"/.local/state/anfs/events/"$1"/*.jsonl; }
   : > "$HOME/notes/bugs.md"
   mkdir "$HOME/notes/.bugs.md.lock"
   echo 999999 > "$HOME/notes/.bugs.md.lock/pid"
-  ev='{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/host","type":"io.anfs.report.filed","subject":"r-'"$DAY"'-1","actor":"x","anfsv":1,"data":{"to":"file"}}'
-  run bash -c 'printf "%s\n" "$1" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+  ev='{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/machine","type":"io.anfs.report.created","subject":"r-'"$DAY"'-1","actor":"x","anfsv":1,"data":{"to":"file"}}'
+  run bash -c 'printf "%s\n" "$1" | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
   [ "$status" -eq 0 ]
   grep -qx "## r-$DAY-1 l" "$HOME/notes/bugs.md"
   [ ! -e "$HOME/notes/.bugs.md.lock" ]
 }
 
-# An event from another process (ANFS_EVENTS on): anfs_event_log <args...>
+# An event from another process (ANFS_EVENT_LOG on): anfs_event_log <args...>
 emit() {
-  env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$SYSPATH" ANFS_LOG=off ANFS_ACTOR=shell:test \
+  env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$SYSPATH" ANFS_LOG=off ANFS_ACTOR=shell:test \
     bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/events.sh"; shift; anfs_event_log "$@"' _ "$LIB" "$@"
 }
 
@@ -722,7 +722,7 @@ fix_branch() {
   notes_space
   file_report
   sha=$(git -C "$SRC/anfs/kernel" rev-parse HEAD)
-  ( sleep 2; t ANFS_EVENTS=on report close "r-$DAY-1" --commit "$sha" ) &
+  ( sleep 2; t ANFS_EVENT_LOG=on report close "r-$DAY-1" --commit "$sha" ) &
   bg=$!
   local t0=$EPOCHSECONDS
   t report wait "r-$DAY-1" --timeout 30
@@ -770,7 +770,7 @@ exec %s "$@"
 ' \
     "$SRC/anfs/kernel" "$T" "$real" > "$T/bin/git"
   chmod +x "$T/bin/git"
-  ( sleep 1; emit --at "$HOME/notes" report.closed "r-$DAY-9" commit=abc source=anfs/kernel; emit --machine report.filed x ) &
+  ( sleep 1; emit --at "$HOME/notes" report.closed "r-$DAY-9" commit=abc source=anfs/kernel; emit --machine report.created x ) &
   bg=$!
   t report wait "r-$DAY-1" --timeout 4
   wait "$bg"
@@ -840,7 +840,7 @@ skill_installed() {
     done
   done
   rm "$T/bin/gh"
-  run --separate-stderr env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$T/nogh" STUB_DIR="$T" ANFS_LOG=off anfs report check
+  run --separate-stderr env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$T/nogh" STUB_DIR="$T" ANFS_LOG=off anfs report check
   [ "$status" -eq 1 ]
   [[ "$output" == *"gh"$'\t'"fail"$'\t'"not on PATH (brew install gh)"* ]]
   [[ "$output" == *"skill"$'\t'"ok"* ]]
@@ -886,33 +886,33 @@ skill_installed() {
 # The one event a scope's log has (its last line), as JSON
 last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
 
-@test "events: a file report logs report.filed into the file's space, close report.closed; -n logs nothing" {
+@test "events: a file report logs report.created into the file's space, close report.closed; -n logs nothing" {
   to_file
   mkdir -p "$HOME/notes"
   printf 'id: notesspc22\n' > "$HOME/notes/space.yml"
-  t ANFS_EVENTS=on report --title "-n first" --actual x -n
+  t ANFS_EVENT_LOG=on report --title "-n first" --actual x -n
   [ "$status" -eq 0 ]
   [ ! -d "$HOME/.local/state/anfs/events" ]
-  t ANFS_EVENTS=on report --package anfs/pcm --title 'it "broke"' --actual x
+  t ANFS_EVENT_LOG=on report --package anfs/pcm --title 'it "broke"' --actual x
   [ "$status" -eq 0 ] && [ -z "$stderr" ]
   run yq -p json -o json -I0 '[.type, .subject, .source, .data.package, .data.title, .data.to]' <<< "$(last_event notesspc22)"
-  [ "$output" = "[\"io.anfs.report.filed\",\"r-$DAY-1\",\"/anfs/spaces/notesspc22\",\"anfs/pcm\",\"it \\\"broke\\\"\",\"file\"]" ]
-  t ANFS_EVENTS=on report close "r-$DAY-1" --commit abcdef1
+  [ "$output" = "[\"io.anfs.report.created\",\"r-$DAY-1\",\"/anfs/spaces/notesspc22\",\"anfs/pcm\",\"it \\\"broke\\\"\",\"file\"]" ]
+  t ANFS_EVENT_LOG=on report close "r-$DAY-1" --commit abcdef1
   [ "$status" -eq 0 ]
   run yq -p json -o json -I0 '[.type, .subject, .data.commit, .data.source]' <<< "$(last_event notesspc22)"
   [ "$output" = "[\"io.anfs.report.closed\",\"r-$DAY-1\",\"abcdef1\",\"anfs/kernel\"]" ]
   [ "$(cat "$HOME/.local/state/anfs/events/notesspc22/"*.jsonl | wc -l | tr -d ' ')" = 2 ]
 }
 
-@test "events: GitHub reports go to the machine scope, with the repo; ANFS_EVENTS=off writes nothing" {
+@test "events: GitHub reports go to the machine scope, with the repo; ANFS_EVENT_LOG=off writes nothing" {
   t report new --title "off" --actual x -y
   [ ! -d "$HOME/.local/state/anfs/events" ]
-  t ANFS_EVENTS=on report new --title "pcm up hangs" --actual "it hangs" -y
+  t ANFS_EVENT_LOG=on report new --title "pcm up hangs" --actual "it hangs" -y
   [ "$status" -eq 0 ]
-  run yq -p json -o json -I0 '[.type, .subject, .source, .data.to, .data.repo, has("data") and (.data | has("package"))]' <<< "$(last_event host)"
-  [ "$output" = '["io.anfs.report.filed","acme/core#42","/anfs/host","github","acme/core",false]' ]
-  t ANFS_EVENTS=on report close "acme/stack#5" --commit abcdef1
-  run yq -p json -r '.type + " " + .subject + " " + .data.source' <<< "$(last_event host)"
+  run yq -p json -o json -I0 '[.type, .subject, .source, .data.to, .data.repo, has("data") and (.data | has("package"))]' <<< "$(last_event machine)"
+  [ "$output" = '["io.anfs.report.created","acme/core#42","/anfs/machine","github","acme/core",false]' ]
+  t ANFS_EVENT_LOG=on report close "acme/stack#5" --commit abcdef1
+  run yq -p json -r '.type + " " + .subject + " " + .data.source' <<< "$(last_event machine)"
   [ "$output" = "io.anfs.report.closed acme/stack#5 anfs/extensions" ]
 }
 
@@ -923,7 +923,7 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   file_report
   t report new --title "second" --actual "z"
   printf 'Failed again at abc1234.\n\n- `x.bats`: y\n' > "$T/note"
-  t ANFS_EVENTS=on report note "r-$DAY-1" --body-file "$T/note"
+  t ANFS_EVENT_LOG=on report note "r-$DAY-1" --body-file "$T/note"
   [ "$status" -eq 0 ]
   [ "$output" = "r-$DAY-1: noted (~/notes/bugs.md)" ]
   rec="$HOME/.local/state/anfs/reports/notesspc22/r-$DAY-1.md"
@@ -938,17 +938,17 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   run yq -p json -o json -I0 '[.type, .subject]' <<< "$ev"
   [ "$output" = "[\"io.anfs.report.noted\",\"r-$DAY-1\"]" ]
   # the sink: nothing more to render (new rendered itself); after a second note from stdin, it renders once
-  run bash -c 'printf "%s\n" "$1" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+  run bash -c 'printf "%s\n" "$1" | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
   [ "$status" -eq 0 ] && [ -z "$output" ]
   mkdir -p "$HOME/.local/state/anfsd"
   sleep 300 </dev/null >/dev/null 2>&1 & local pid=$!
   echo "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
-  t ANFS_EVENTS=on report note "r-$DAY-1" --body-file - <<< "and again"
+  t ANFS_EVENT_LOG=on report note "r-$DAY-1" --body-file - <<< "and again"
   [ "$status" -eq 0 ]
   [ "$(grep -c '^### Note' "$HOME/notes/bugs.md")" -eq 1 ]
   ev=$(last_event notesspc22)
   for i in 1 2; do
-    run bash -c 'printf "%s\n" "$1" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
+    run bash -c 'printf "%s\n" "$1" | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off anfs report __sink' _ "$ev" "$HOME/.local/bin:$SYSPATH"
     [ "$status" -eq 0 ]
     if [ "$i" -eq 1 ]; then [ "$output" = "$(printf 'rendered\t%s\t%s\tnoted\tnoted' "$HOME/notes/bugs.md" "r-$DAY-1")" ]
     else [ -z "$output" ]; fi
@@ -970,27 +970,27 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   t report note "nonsense" --body-file - <<< "x"
   [ "$status" -eq 2 ]
   rm "$CFG/anfs/anfs.local.env"
-  t ANFS_EVENTS=on report note "acme/core#7" --body-file - <<< "failed again"
+  t ANFS_EVENT_LOG=on report note "acme/core#7" --body-file - <<< "failed again"
   [ "$status" -eq 0 ]
   [ "$output" = "acme/core#7: noted" ]
   grep -q '^issue comment 7 --repo acme/core --body-file ' "$T/gh.log"
-  run yq -p json -r '.type + " " + .subject' <<< "$(last_event host)"
+  run yq -p json -r '.type + " " + .subject' <<< "$(last_event machine)"
   [ "$output" = "io.anfs.report.noted acme/core#7" ]
 }
 
 # --- another host's report (remote-agents/03) ---------------------------------------------------
 
-@test "events: a file report's report.filed carries its summary (no diagnostics); a long one is cut on a character, summary_cut" {
+@test "events: a file report's report.created carries its summary (no diagnostics); a long one is cut on a character, summary_cut" {
   to_file
   mkdir -p "$HOME/notes"
   printf 'id: notesspc22\n' > "$HOME/notes/space.yml"
-  t ANFS_EVENTS=on ANFS_HOST=mbp2 report --package anfs/pcm --title "pcm up" --expected "it starts" --actual "exit 1" --steps "pcm up x"
+  t ANFS_EVENT_LOG=on ANFS_HOST=mbp2 report --package anfs/pcm --title "pcm up" --expected "it starts" --actual "exit 1" --steps "pcm up x"
   [ "$status" -eq 0 ] && [ -z "$stderr" ]
   run yq -p json -r '.host + "|" + .data.summary + "|" + (.data.summary_cut // "none")' <<< "$(last_event notesspc22)"
   [ "$output" = $'mbp2|### What was expected\n\nit starts\n\n### What happened\n\nexit 1\n\n### Steps to reproduce\n\npcm up x|none' ]
   # 3000 bytes of text with multi-byte characters: cut to at most 2048 bytes as JSON, valid UTF-8
   printf 'é%.0s' {1..1500} > "$T/body"
-  t ANFS_EVENTS=on ANFS_HOST=mbp2 report --title "long" --body-file "$T/body"
+  t ANFS_EVENT_LOG=on ANFS_HOST=mbp2 report --title "long" --body-file "$T/body"
   [ "$status" -eq 0 ] && [ -z "$stderr" ]
   line=$(last_event notesspc22)
   [ "$(yq -p json -r '.data.summary_cut' <<< "$line")" = true ]
@@ -1000,11 +1000,11 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   (( $(printf '%s\n' "$line" | LC_ALL=C wc -c) <= 4096 - 512 ))
 }
 
-@test "show: a report filed on another host, from its event (no record here); its status from report.closed; --host; two hosts, one id" {
+@test "show: a report created on another host, from its event (no record here); its status from report.closed; --host; two hosts, one id" {
   to_file
   mkdir -p "$HOME/notes"
   printf 'id: notesspc22\n' > "$HOME/notes/space.yml"
-  t ANFS_EVENTS=on ANFS_HOST=mbp2 report --package anfs/pcm --title "pcm up" --actual "exit 1"
+  t ANFS_EVENT_LOG=on ANFS_HOST=mbp2 report --package anfs/pcm --title "pcm up" --actual "exit 1"
   id="r-$DAY-1"
   # the record is mbp2's: not here
   rm "$HOME/.local/state/anfs/reports/notesspc22/$id.md"
@@ -1012,7 +1012,7 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "## $id pcm up" ]
   [ "${lines[1]}" = "Status: open" ]
-  [[ "${lines[2]}" == "Filed on mbp2, in notesspc22, "*", by shell:"* ]]
+  [[ "${lines[2]}" == "Created on mbp2, in notesspc22, "*", by shell:"* ]]
   [ "${lines[3]}" = 'Package: `anfs/pcm`' ]
   [[ "$output" == *$'### What happened\n\nexit 1'* ]]
   [[ "${lines[-1]}" == "from its event; the diagnostics are on mbp2 (anfs report show $id there)" ]]
@@ -1026,7 +1026,7 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   # this host has a report of the same id (ids are per host and space): show is its record;
   # --host mbp2 is mbp2's
   printf '## %s mine\n\nStatus: open\n\nx\n' "$id" > "$HOME/.local/state/anfs/reports/notesspc22/$id.md"
-  printf '{"specversion":"1.0","id":"f4865fd5-b000-7000-8000-000000000000","source":"/anfs/spaces/notesspc22","type":"io.anfs.report.filed","subject":"%s","time":"2099-01-01T00:00:00.000Z","datacontenttype":"application/json","actor":"shell:x","host":"mini","anfsv":1,"data":{"title":"mine","to":"file"}}\n' \
+  printf '{"specversion":"1.0","id":"f4865fd5-b000-7000-8000-000000000000","source":"/anfs/spaces/notesspc22","type":"io.anfs.report.created","subject":"%s","time":"2099-01-01T00:00:00.000Z","datacontenttype":"application/json","actor":"shell:x","host":"mini","anfsv":1,"data":{"title":"mine","to":"file"}}\n' \
     "$id" >> "$HOME/.local/state/anfs/events/notesspc22/$(date -u +%Y-%m).jsonl"
   t ANFS_HOST=mini report show "$id"
   [ "${lines[0]}" = "## $id mine" ]
@@ -1035,7 +1035,7 @@ last_event() { tail -n 1 "$HOME/.local/state/anfs/events/$1/"*.jsonl; }
   # no record here and two hosts' events: which one
   rm "$HOME/.local/state/anfs/reports/notesspc22/$id.md"
   t ANFS_HOST=studio report show "$id"
-  [ "$status" -eq 2 ] && [[ "$stderr" == *"filed on more than one host (mbp2, mini): anfs report show $id --host <host>"* ]]
+  [ "$status" -eq 2 ] && [[ "$stderr" == *"created on more than one host (mbp2, mini): anfs report show $id --host <host>"* ]]
   t ANFS_HOST=mini report show "$id" --host air
   [ "$status" -eq 2 ] && [[ "$stderr" == *"no report $id from air in this host's log"* ]]
 }
@@ -1071,7 +1071,7 @@ bus_role() { mkdir -p "$HOME/.local/state/nats"; printf 'ANFS_NATS_ROLE=%s\nANFS
 
 # anfs report __sink with one event line, as anfsd runs it
 sink() {
-  run --separate-stderr bash -c 'printf "%s\n" "$1" | env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off ANFS_EVENTS=off anfs report __sink' _ "$1" "$T/bin:$HOME/.local/bin:$SYSPATH"
+  run --separate-stderr bash -c 'printf "%s\n" "$1" | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$2" ANFS_LOG=off ANFS_EVENT_LOG=off anfs report __sink' _ "$1" "$T/bin:$HOME/.local/bin:$SYSPATH"
 }
 
 # The new items (not the fixture's)
@@ -1082,7 +1082,7 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
 
 @test "docs store: new is an item (the id by FORMAT.md's rule, no dsm here), never the file; close, reopen and note change its state and log" {
   store_docs
-  t ANFS_EVENTS=on report new --package anfs/pcm --title 'pcm "up" fails' --actual "exit 1"
+  t ANFS_EVENT_LOG=on report new --package anfs/pcm --title 'pcm "up" fails' --actual "exit 1"
   [ "$status" -eq 0 ]
   id="r-$DAY-1"
   [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
@@ -1106,7 +1106,7 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   grep -qx '### What happened' "$f"
   grep -qx '### Diagnostics' "$f"
   not grep -q '^Status: ' "$f"
-  [ "$(sed -n '/^## Log$/,$p' "$f")" = "$(printf '## Log\n\n### %s\n\n- %s filed on mbp2.' "$(date +%Y-%m-%d)" "$id")" ]
+  [ "$(sed -n '/^## Log$/,$p' "$f")" = "$(printf '## Log\n\n### %s\n\n- %s created on mbp2.' "$(date +%Y-%m-%d)" "$id")" ]
   # the record is as before
   grep -qx 'Status: open' "$HOME/.local/state/anfs/reports/projspc234/$id.md"
   # closed: done, closed:, a line under today's entry
@@ -1130,12 +1130,12 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
 }
 
-@test "docs store, __sink: the item once however often it runs, its line names the item; committed, nothing; a migrated report is updated, not filed again" {
+@test "docs store, __sink: the item once however often it runs, its line names the item; committed, nothing; a migrated report is updated, not created again" {
   store_docs
   mkdir -p "$HOME/.local/state/anfsd"
   sleep 300 </dev/null >/dev/null 2>&1 3>&- & local pid=$!
   echo "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
-  t ANFS_EVENTS=on report new --title "sunk" --actual a
+  t ANFS_EVENT_LOG=on report new --title "sunk" --actual a
   [ "$status" -eq 0 ]
   [ -z "$(new_items)" ]
   id="r-$DAY-1"
@@ -1144,15 +1144,15 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   [ "$status" -eq 0 ]
   f="$DOCS/items/$(new_items)"
   iid="${f##*/}"; iid="${iid:0:9}"
-  [ "$output" = "$(printf 'item\t%s\t%s\tfiled\tsunk\t%s' "$f" "$id" "$iid")" ]
+  [ "$output" = "$(printf 'item\t%s\t%s\tcreated\tsunk\t%s' "$f" "$id" "$iid")" ]
   # not committed yet: said again (anfsd commits it then); committed: nothing
   sink "$ev"
-  [ "$output" = "$(printf 'item\t%s\t%s\tfiled\tsunk\t%s' "$f" "$id" "$iid")" ]
+  [ "$output" = "$(printf 'item\t%s\t%s\tcreated\tsunk\t%s' "$f" "$id" "$iid")" ]
   git -C "$DOCS" add -A && git -C "$DOCS" -c user.name=t -c user.email=t@t commit -q -m x
   sink "$ev"
   [ "$status" -eq 0 ] && [ -z "$output" ]
   [ "$(new_items | wc -l | tr -d ' ')" -eq 1 ]
-  t ANFS_EVENTS=on report close "$id" --reason "not a bug"
+  t ANFS_EVENT_LOG=on report close "$id" --reason "not a bug"
   ev=$(last_event projspc234)
   sink "$ev"
   [ "$output" = "$(printf 'item\t%s\t%s\tclosed\tclosed: not a bug (%s)\t%s' "$f" "$id" "$(date +%Y-%m-%d)" "$iid")" ]
@@ -1173,10 +1173,10 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
     [ "$(fm "$g" state)" = done ]
     grep -q '^- r-20261022-[45]: fixed in anfs/kernel abc1234 (2026-12-16)$' "$g"
   done
-  # a filed event of a migrated report changes nothing
-  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000009","source":"/anfs/spaces/projspc234","type":"io.anfs.report.filed","subject":"r-20261022-4","actor":"x","host":"mbp2","anfsv":1,"data":{"title":"old","to":"file"}}'
+  # a report.created event of a migrated report changes nothing
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000009","source":"/anfs/spaces/projspc234","type":"io.anfs.report.created","subject":"r-20261022-4","actor":"x","host":"mbp2","anfsv":1,"data":{"title":"old","to":"file"}}'
   git -C "$DOCS" add -A && git -C "$DOCS" -c user.name=t -c user.email=t@t commit -q -m z
-  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000009","source":"/anfs/spaces/projspc234","type":"io.anfs.report.filed","subject":"r-20261022-4","actor":"x","host":"mbp2","anfsv":1,"data":{"title":"old","to":"file"}}'
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000009","source":"/anfs/spaces/projspc234","type":"io.anfs.report.created","subject":"r-20261022-4","actor":"x","host":"mbp2","anfsv":1,"data":{"title":"old","to":"file"}}'
   [ -z "$output" ]
   [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
   kill "$pid"; wait "$pid" 2>/dev/null || true
@@ -1185,21 +1185,21 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
 @test "docs store, the one bus: a leaf writes nothing there; the hub writes another host's report from its events; a plain file takes this host's only" {
   store_docs
   bus_role leaf
-  t ANFS_EVENTS=on report new --title "on a leaf" --actual a
+  t ANFS_EVENT_LOG=on report new --title "on a leaf" --actual a
   [ "$status" -eq 0 ]
   ev=$(last_event projspc234)
   sink "$ev"
   [ "$status" -eq 0 ] && [ -z "$output" ]
   [ -z "$(new_items)" ]
   [ -z "$(git -C "$DOCS" status --porcelain)" ]
-  # the hub: sapphire's report.filed (its summary), then its close
+  # the hub: sapphire's report.created (its summary), then its close
   bus_role hub
-  filed='{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a1","source":"/anfs/spaces/projspc234","type":"io.anfs.report.filed","subject":"r-20261215-3","time":"2026-12-15T10:00:00.000Z","actor":"shell:x","host":"sapphire","anfsv":1,"data":{"package":"anfs/pmm","title":"bus test from sapphire","to":"file","summary":"### What happened\n\nit broke"}}'
-  sink "$filed"
+  created='{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a1","source":"/anfs/spaces/projspc234","type":"io.anfs.report.created","subject":"r-20261215-3","time":"2026-12-15T10:00:00.000Z","actor":"shell:x","host":"sapphire","anfsv":1,"data":{"package":"anfs/pmm","title":"bus test from sapphire","to":"file","summary":"### What happened\n\nit broke"}}'
+  sink "$created"
   [ "$status" -eq 0 ]
   f="$DOCS/items/$(new_items)"
   [[ "${f##*/}" == proj-????-bus-test-from-sapphire.md ]]
-  [[ "$output" == item$'\t'"$f"$'\tr-20261215-3\tfiled\tbus test from sapphire\t'proj-* ]]
+  [[ "$output" == item$'\t'"$f"$'\tr-20261215-3\tcreated\tbus test from sapphire\t'proj-* ]]
   grep -qxF 'Filed with `anfs report` on sapphire as r-20261215-3.' "$f"
   grep -qxF 'Package: `anfs/pmm`' "$f"
   grep -qx 'it broke' "$f"
@@ -1207,7 +1207,7 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   [ "$(fm "$f" created)" = 2026-12-15 ]
   # this host's report of the same id is another item
   printf '## r-20261215-3 mine\n\nStatus: open\n\nx\n' > "$HOME/.local/state/anfs/reports/projspc234/r-20261215-3.md"
-  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a2","source":"/anfs/spaces/projspc234","type":"io.anfs.report.filed","subject":"r-20261215-3","actor":"x","host":"mbp2","anfsv":1,"data":{"title":"mine","to":"file"}}'
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a2","source":"/anfs/spaces/projspc234","type":"io.anfs.report.created","subject":"r-20261215-3","actor":"x","host":"mbp2","anfsv":1,"data":{"title":"mine","to":"file"}}'
   [ "$(new_items | wc -l | tr -d ' ')" -eq 2 ]
   sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a3","source":"/anfs/spaces/projspc234","type":"io.anfs.report.closed","subject":"r-20261215-3","time":"2026-12-16T01:00:00.000Z","actor":"x","host":"sapphire","anfsv":1,"data":{"commit":"abcdef1","source":"anfs/kernel"}}'
   [ "$status" -eq 0 ]
@@ -1215,12 +1215,12 @@ fm() { awk -v k="$2" 'NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { pr
   [ "$(tail -n 1 "$f")" = "- r-20261215-3: fixed in anfs/kernel abcdef1 (2026-12-16)" ]
   [ "$(new_items | wc -l | tr -d ' ')" -eq 2 ]
   # another space's event: nothing
-  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a4","source":"/anfs/spaces/zzzzz23456","type":"io.anfs.report.filed","subject":"r-20261215-9","actor":"x","host":"sapphire","anfsv":1,"data":{"title":"t","to":"file"}}'
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a4","source":"/anfs/spaces/zzzzz23456","type":"io.anfs.report.created","subject":"r-20261215-9","actor":"x","host":"sapphire","anfsv":1,"data":{"title":"t","to":"file"}}'
   [ -z "$output" ]
   # a plain file on the hub: another host's report is not this host's to render
   notes_space
   printf 'ANFS_REPORT_TO=~/notes/bugs.md\nANFS_HOST=mbp2\n' > "$CFG/anfs/anfs.local.env"
-  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a5","source":"/anfs/spaces/notesspc22","type":"io.anfs.report.filed","subject":"r-20261215-4","actor":"x","host":"sapphire","anfsv":1,"data":{"title":"t","to":"file"}}'
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000a5","source":"/anfs/spaces/notesspc22","type":"io.anfs.report.created","subject":"r-20261215-4","actor":"x","host":"sapphire","anfsv":1,"data":{"title":"t","to":"file"}}'
   [ "$status" -eq 0 ] && [ -z "$output" ]
   [ ! -e "$HOME/notes/bugs.md" ]
   [ "$(cat "$DOCS/BACKLOG.md")" = "$BACKLOG0" ]
@@ -1254,7 +1254,7 @@ STUB
   [ "$status" -eq 0 ]
   mine="r-$DAY-1"
   # another host's report, from its events: an item with no record here; then closed with no fix
-  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000b1","source":"/anfs/spaces/projspc234","type":"io.anfs.report.filed","subject":"r-20261215-3","time":"2026-12-15T10:00:00.000Z","actor":"x","host":"sapphire","anfsv":1,"data":{"package":"anfs/pmm","title":"from sapphire","to":"file","summary":"it broke"}}'
+  sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000b1","source":"/anfs/spaces/projspc234","type":"io.anfs.report.created","subject":"r-20261215-3","time":"2026-12-15T10:00:00.000Z","actor":"x","host":"sapphire","anfsv":1,"data":{"package":"anfs/pmm","title":"from sapphire","to":"file","summary":"it broke"}}'
   sink '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-0000000000b2","source":"/anfs/spaces/projspc234","type":"io.anfs.report.closed","subject":"r-20261215-3","actor":"x","host":"sapphire","anfsv":1,"data":{"reason":"not a bug"}}'
   # a record no item shows (a leaf wrote it, say)
   printf '## r-20261201-7 only a record\n\nStatus: open\n\nPackage: `anfs/ppm`\n' > "$HOME/.local/state/anfs/reports/projspc234/r-20261201-7.md"

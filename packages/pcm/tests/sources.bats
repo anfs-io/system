@@ -53,8 +53,8 @@ setup() {
 
 @test "an organisation named local is ignored with a warning" {
   mkdir -p "$T/src/x/containers"
-  [[ -s "$ANFS_ORGS_LIST" ]] || echo organizations: > "$ANFS_ORGS_LIST"
-  printf '  local: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$T/src/x" >> "$ANFS_ORGS_LIST"
+  [[ -s "$ANFS_MACHINE_FILE" ]] || echo organizations: > "$ANFS_MACHINE_FILE"
+  printf '  local: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$T/src/x" >> "$ANFS_MACHINE_FILE"
   run load_sources
   [[ "$output" == *"ignoring the organisation 'local': its label is reserved"* ]]
 }
@@ -131,7 +131,7 @@ setup() {
   define "$T/src/c/containers" fresh
   define "$T/src/c/containers" made
   printf 'organizations:\n  a: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n  b: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n  c: {sources: {anfs: {origin: "%s"}}}\n' \
-    "$T/src/a" "$T/src/b" "$T/src/c" > "$ANFS_ORGS_LIST"
+    "$T/src/a" "$T/src/b" "$T/src/c" > "$ANFS_MACHINE_FILE"
   mkdir -p "$PCM_VOLUMES_HOME/twenty" "$PCM_VOLUMES_HOME/gone"
   # c/made has containers; x/old's containers and gone's data have no resource anywhere
   podman() {

@@ -9,7 +9,7 @@
 load ../../anfs/tests/not
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -19,7 +19,7 @@ setup() {
   export HOME="$T/home"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME FAIL ANFSD_BIN \
     ANFSD_STATE_HOME ANFSD_CONFIG_HOME
-  export ANFS_LOG=off ANFS_EVENTS=off ANFS_PIN_PLATFORM=linux-amd64 STUB="$T/stub"
+  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_PIN_PLATFORM=linux-amd64 STUB="$T/stub"
   mkdir -p "$HOME/.config/anfsd" "$STUB/assets" "$T/bin" "$T/core/packages" "$T/fx"
   ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
   cp -R "$REPO/packages/anfsd" "$T/core/packages/anfsd"

@@ -321,7 +321,7 @@ EOF
   host bravo; mkstream
   host alpha; mkstream
   host charlie
-  pub anfs.globexlab1.x c-lab; pub anfs.acmeops001.x c-ops; pub anfs.host.x c-host
+  pub anfs.globexlab1.x c-lab; pub anfs.acmeops001.x c-ops; pub anfs.machine.x c-machine
   host bravo
   pub anfs.acmeops001.x b-ops; pub anfs.globexlab1.x b-lab; pub anfs.acmeweb001.x b-web
   # bravo: its own three, and charlie's globex/lab only
@@ -479,7 +479,7 @@ EOF
     '$JS.alpha.API.CONSUMER.CREATE.ANFS.anfsd-recorder-echo-acmeops001.anfs.acmeops001.>'
     '$JS.alpha.API.CONSUMER.CREATE.ANFS.anfsd-recorder-echo.anfs.>'
     '$JS.bravo.API.STREAM.INFO.ANFS' '$JS.bravo.API.CONSUMER.CREATE.ANFS.x'
-    anfs.acmeops001.x anfs.acmeroot01.x anfs.host.x anfs.acmeweb001.x)
+    anfs.acmeops001.x anfs.acmeroot01.x anfs.machine.x anfs.acmeweb001.x)
   a=("pub \$JS.S.echo.x own-deliver" "pub \$JS.alpha.API.CONSUMER.INFO.ANFS.$c own-info" "pub \$JS.ACK.ANFS.$c.1.99.99.1.0 own-ack")
   local i
   for (( i = 0; i < ${#evil[@]}; i++ )); do a+=("pub ${evil[i]} evil-$i"); done

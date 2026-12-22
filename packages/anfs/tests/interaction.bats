@@ -6,7 +6,7 @@
 
 bats_require_minimum_version 1.5.0
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENTS_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
   PKGS="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
@@ -37,10 +37,10 @@ t() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
   cd "${CWD:-$HOME}"
-  run --separate-stderr env -i ANFS_ORGS_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" TMPDIR="$T" \
+  run --separate-stderr env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" TMPDIR="$T" \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" \
     XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" WSM_SPACES_HOME="$SPACES" \
-    ANFS_LOG=off ANFS_EVENTS=off USER=tester ${vars[@]+"${vars[@]}"} anfs "$@"
+    ANFS_LOG=off ANFS_EVENT_LOG=off USER=tester ${vars[@]+"${vars[@]}"} anfs "$@"
 }
 
 # A relay note: NAME=value first (to t), then what, then more options
@@ -143,7 +143,7 @@ EOF
   t ANFS_TABLE=aligned interaction ls
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == "INTERACTION"*"SPACE"*"KIND"*"LAYERS"*"ROT"*"WHAT" ]]
-  [[ "${lines[1]}" == "2026-09-30T10:00:00Z"*"host"*"ask"*"anfs cnfs"*"-"*"old one" ]]
+  [[ "${lines[1]}" == "2026-09-30T10:00:00Z"*"machine"*"ask"*"anfs cnfs"*"-"*"old one" ]]
   [[ "${lines[2]}" == "2026-10-22T09:00:00Z"*"acme/dev as coordinator"*"relay"*"anfs claude-desktop"*"high"*'the "bus" relays' ]]
   [[ "${lines[3]}" == "2026-10-23T09:00:00Z"*"abcdefgh23"*"workaround"*"cnfs"*"low"*"a profile" ]]
   [ "${lines[4]}" = "3 candidates" ]

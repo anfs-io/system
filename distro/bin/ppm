@@ -261,7 +261,7 @@ main() {
   # help needs no sources (06's H3)
   # (the lists as gitsrc reads them: the tool's own, the organisations', the machine's)
   if ! cli_wants_help "$@" && _ppm_gitsrc_env && ! gitsrc_any_list; then
-    echo "ppm: no sources configured (expected $ANFS_ORGS_LIST, or the tool's own list)" >&2
+    echo "ppm: no sources configured (expected $ANFS_MACHINE_FILE, or the tool's own list)" >&2
     exit 1
   fi
 

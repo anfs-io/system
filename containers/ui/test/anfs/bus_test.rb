@@ -32,7 +32,7 @@ module FakeBus
     attr_reader :consumers, :batches, :logins
 
     def initialize(batches, consumer: nil)
-      @batches = batches.map { |batch| batch.map { FakeMsg.new(it, "anfs.host.anfs.x.y", false) } }
+      @batches = batches.map { |batch| batch.map { FakeMsg.new(it, "anfs.machine.anfs.x.y", false) } }
       @consumers = [consumer].compact
       @logins = []
     end
@@ -116,7 +116,7 @@ class BusTest < UiTest
       nil
     end
 
-    assert_match(/anfs-ui: event anfs.host.anfs.x.y: RuntimeError: boom/, err)
+    assert_match(/anfs-ui: event anfs.machine.anfs.x.y: RuntimeError: boom/, err)
     assert_equal [{ "n" => 1 }, { "n" => 2 }], seen
     assert_equal 1, nats.consumers.size
   end
@@ -306,7 +306,7 @@ class BusAgainstNatsServerTest < UiTest
 
   test "yields what anfsd publishes, as it comes, and acks it" do
     events = start_bus
-    admin.jetstream.publish("anfs.host.anfs.container.started", '{"type":"io.anfs.container.started"}')
+    admin.jetstream.publish("anfs.machine.anfs.container.started", '{"type":"io.anfs.container.started"}')
 
     assert_equal({ "type" => "io.anfs.container.started" }, events.pop(timeout: 5))
     until_true { admin.jetstream.consumer_info("ANFS", "ui").num_ack_pending.zero? }
@@ -316,10 +316,10 @@ class BusAgainstNatsServerTest < UiTest
   end
 
   test "takes up after a restart of the ui where it left off, and never sees history from before it existed" do
-    admin.jetstream.publish("anfs.host.anfs.old.event", '{"n":0}')
+    admin.jetstream.publish("anfs.machine.anfs.old.event", '{"n":0}')
     start_bus
     stop_bus
-    admin.jetstream.publish("anfs.host.anfs.x.y", '{"n":1}')
+    admin.jetstream.publish("anfs.machine.anfs.x.y", '{"n":1}')
 
     events = start_bus
 
@@ -338,7 +338,7 @@ class BusAgainstNatsServerTest < UiTest
     start_server(@port)
     until_true { status.current.connected? }
     @admin = nil
-    admin.jetstream.publish("anfs.host.anfs.x.y", '{"n":2}')
+    admin.jetstream.publish("anfs.machine.anfs.x.y", '{"n":2}')
 
     assert_operator cpu, :<, 0.1
     assert_equal({ "n" => 2 }, events.pop(timeout: 5))
@@ -356,7 +356,7 @@ class BusAgainstNatsServerTest < UiTest
     assert_equal :unreachable, status.current.state
     admin.jetstream.add_stream(name: "ANFS", subjects: ["anfs.>"])
     until_true { status.current.connected? }
-    admin.jetstream.publish("anfs.host.anfs.container.started", '{"n":3}')
+    admin.jetstream.publish("anfs.machine.anfs.container.started", '{"n":3}')
 
     assert_equal({ "n" => 3 }, events.pop(timeout: 5))
     assert_equal "new", admin.jetstream.consumer_info("ANFS", "ui").config.deliver_policy
@@ -366,7 +366,7 @@ class BusAgainstNatsServerTest < UiTest
     reader = NATS.connect(url, user: "reader", pass: password)
     errors = Queue.new
     reader.on_error { errors << it }
-    reader.publish("anfs.host.anfs.x.y", "{}")
+    reader.publish("anfs.machine.anfs.x.y", "{}")
 
     assert_match(/Permissions Violation/, errors.pop(timeout: 2)&.message)
   ensure

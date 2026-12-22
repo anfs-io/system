@@ -24,7 +24,7 @@ anfs bus restart anfsd
 anfs bus reload                     # the dispatch rules again (SIGHUP)
 anfs bus notify-test                # a notification through the running anfsd: sent, or why not
 anfs agents rules                   # RULE STATUS SPACE ON AS HARNESS TOOLS (what a run may use: tools:, else read-only)
-anfs agents match --type report.filed --space anfs --subject r-1 --data to=file \
+anfs agents match --type report.created --space anfs --subject r-1 --data to=file \
   --data package=anfs/pcm          # what the rules would do with that event; starts nothing
 anfs agents ls                      # the runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE
 anfs agents show <run>; anfs agents logs <run> -f; anfs agents stop <run>
@@ -102,7 +102,7 @@ it wants you told of in its `space.yml`'s `rules:`:
 rules:
   - {on: approval.requested, notify: person}          # an approval waiting on you
   - {on: run.resolved, notify: person}                # what came of a report a run worked on
-  - {name: anfs-reports, on: {type: report.filed, data: {package: "anfs/*"}}, notify: person}
+  - {name: anfs-reports, on: {type: report.created, data: {package: "anfs/*"}}, notify: person}
 ```
 
 `on:` is what a `wake:` rule takes (a type glob, `subject`, `data`, `space`). anfsd's notify sink
