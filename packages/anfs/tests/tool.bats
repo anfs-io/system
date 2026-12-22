@@ -275,6 +275,22 @@ rows() { awk -F'\t' -v s="$1" '$2 == s { print $1 }' <<< "$output"; }
   [[ "$output" == *$'demo settings\tfail\tnot read: DEMO_HOOK'* ]]
 }
 
+@test "check: anfs.min: above the anfs it is developed against warns; at or below is ok; none, no row" {
+  local have
+  have=$(sed -n 's/^version: *//p' "$ANFS_CORE_DIR/releases/anfs/release.yml")
+  mkdir -p "$SRC/packages/needs/tests"
+  touch "$SRC/packages/needs/tests/needs.bats"
+  printf 'version: 0.1.0\ndescription: "needs: a package"\nmeta: {anfs: {min: 999.0.0}}\n' > "$SRC/packages/needs/package.yml"
+  run anfs tool check mine/needs
+  [[ "$output" == *$'needs anfs.min\twarn\tmin 999.0.0 is above anfs '"$have"* ]]
+  printf 'version: 0.1.0\ndescription: "needs: a package"\nmeta: {anfs: {min: %s}}\n' "$have" > "$SRC/packages/needs/package.yml"
+  run anfs tool check mine/needs
+  [[ "$output" == *$'needs anfs.min\tok\tmin '"$have, at or below anfs $have"* ]]
+  printf 'version: 0.1.0\ndescription: "needs: a package"\n' > "$SRC/packages/needs/package.yml"
+  run anfs tool check mine/needs
+  [[ "$output" != *"anfs.min"* ]]
+}
+
 @test "check: a package not there; a bin that is not a cli.sh tool is not run" {
   run anfs tool check nope
   [ "$status" -eq 1 ]

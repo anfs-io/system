@@ -13,6 +13,7 @@
 #   sources.sh     the sources holding packages/ (collect_repos)
 #   packages.sh    list, show, path, deps
 #   installer.sh   install, remove (and the package.* events, lib/anfs/events.sh)
+#   anfs.sh        how this anfs is installed, and its upgrade when a package needs a newer one
 #   software.sh    software list (what the packages brought in: brew, cask, mise, hooks, system)
 #   upgrade.sh     upgrade (brings what software list says is outdated up to date; --system)
 #   check.sh       check (every installed package's links, read-only: lib/anfs/link.sh)
@@ -122,7 +123,7 @@ cli_cmd install "Install packages and their dependencies" \
   --opt "-s --skip-deps: Skip dependencies" \
   --opt "--by CLAIM: Who asks, a label recorded in by: (default manual)" \
   --opt "--if-missing: Leave what is installed as it is, and claim it" \
-  --opt "-y --yes: Do not ask before installing a whole <org>/ or @category" \
+  --opt "-y --yes: Do not ask before installing a whole <org>/ or @category, or upgrading anfs for a package that needs a newer one" \
   --arg "package-spec...: A package (pcm: every organisation's, as layers), one organisation's (anfs/pcm: whichever of its sources has it), all of an organisation's (anfs/), or a category (@ai)" \
   --example "ppm install pcm  # pcm, every organisation's layer of it, and what it depends on" \
   --example "ppm install anfs/pcm  # anfs's" --example "ppm install @ai  # a category (asks)" \
@@ -302,6 +303,11 @@ cli_before_command() {
   fi
 }
 
+# This run's arguments, as given: a run an anfs upgrade ends runs the new ppm with them
+# (lib/ppm/anfs.sh), once: PPM_ANFS_UPGRADED says it is that run, and goes no further
+PPM_ARGV=("$@")
+_PPM_ANFS_UPGRADED="${PPM_ANFS_UPGRADED:-}"
+unset PPM_ANFS_UPGRADED
 # The options every tool takes before its command (-d/--debug, --trace: lib/anfs/cli.sh)
 cli_globals "$@"
 set -- "${CLI_ARGS[@]}"

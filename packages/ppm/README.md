@@ -162,6 +162,24 @@ retried next time.
 `ppm install` updates repos on its own, but only those older than `ANFS_UPDATE_CACHE_DURATION`
 (24 hours by default), so an install is not a network round trip for every repo every time.
 
+## A Package That Needs a Newer anfs
+
+A package can say which anfs it needs, `meta: {anfs: {min: X.Y.Z}}`. On an older anfs, `ppm
+install` stops before anything changes, naming each such package, and offers the upgrade when the
+version wanted is there, the way this anfs was installed:
+
+- Homebrew (the anfs on PATH is a keg under `brew --prefix`): when the tap's formula is new enough,
+  `brew upgrade anfs-io/tap/anfs` (Homebrew's owner only).
+- A source checkout (core's `distro/` in a source anfs lists, `anfs/kernel`): when the source's
+  upstream, after a fetch, carries it, `anfs source update anfs/kernel` then `ppm install
+  anfs/anfs`. A source that follows a ref (`ref: v<version>`) is not moved by it, so nothing is
+  offered.
+
+It asks at a terminal; `-y` upgrades without asking; with neither it exits 77 with the question.
+The new ppm then runs the same command line, once: if that anfs is still too old it stops. Where
+the upgrade cannot happen (`-n`, a version not there yet, an anfs installed some other way) it
+stops as before, saying why and, for Homebrew or a checkout, what to run.
+
 ## Events
 
 Each package layer ppm installs or removes is one event in anfs's event log, in the machine scope

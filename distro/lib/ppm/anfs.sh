@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# The anfs ppm is part of: how it is installed, and its upgrade when a package needs a newer one
+# (meta.anfs.min, installer.sh's _install_check_anfs_min; anfs-flywa).
+#
+# ppm install refuses a package whose min is above this anfs. When the version wanted is
+# available from where this anfs came from, it offers the upgrade (-y: no question; no terminal:
+# 77 with the question), does it, and runs the new ppm with the same arguments, once:
+#   brew      the anfs on PATH is a Homebrew keg (<brew --prefix>/Cellar/...): the tap's formula
+#             version (brew info), then `brew upgrade anfs-io/tap/anfs`; the new ppm is
+#             <brew --prefix>/opt/anfs/bin/ppm
+#   checkout  the anfs is a source's checkout (core's distro/ in a clone anfs lists, as
+#             anfs/kernel): its upstream's releases/anfs/release.yml after a fetch, then
+#             `anfs source update <source>` and `ppm install anfs/anfs`; the new ppm is the same path
+# Anything else (a job's worktree, a tree run in place) is refused as before, saying why.
+
+PPM_ANFS_FORMULA=anfs-io/tap/anfs
+
+# How this anfs is installed, into PPM_ANFS_HOW (brew, checkout, or empty: not known), with
+# PPM_ANFS_BREW (brew's prefix) or PPM_ANFS_ROOT and PPM_ANFS_SOURCE (the checkout and its source id)
+ppm_anfs_how() {
+  local prefix="${ANFS_DISTRO_BIN%/bin}" real bp i dir
+  PPM_ANFS_HOW="" PPM_ANFS_BREW="" PPM_ANFS_ROOT="" PPM_ANFS_SOURCE=""
+  real=$(cd -P "$prefix" 2>/dev/null && pwd -P) || return 0
+  if [[ -f "$prefix/lib/anfs/VERSION" ]] && command -v brew >/dev/null 2>&1; then
+    bp=$(brew --prefix 2>/dev/null) || bp=""
+    if [[ -n "$bp" ]] && bp=$(cd -P "$bp" 2>/dev/null && pwd -P) && [[ "$real" == "$bp"/Cellar/* ]]; then
+      PPM_ANFS_HOW=brew PPM_ANFS_BREW="$bp"
+      return 0
+    fi
+  fi
+  [[ -f "$prefix/../releases/anfs/release.yml" ]] || return 0
+  real="${real%/*}"
+  git -C "$real" rev-parse --git-dir >/dev/null 2>&1 || return 0
+  # the source whose clone this is (a link to it counts: `anfs setup --sources`)
+  declare -F gitsrc_collect >/dev/null || return 0
+  gitsrc_collect >/dev/null 2>&1 || return 0
+  for i in "${!GITSRC_NAMES[@]}"; do
+    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+    dir=$(cd -P "$REPLY" 2>/dev/null && pwd -P) || continue
+    [[ "$dir" == "$real" ]] || continue
+    PPM_ANFS_HOW=checkout PPM_ANFS_ROOT="$real" PPM_ANFS_SOURCE="${GITSRC_NAMES[$i]}"
+    return 0
+  done
+}
+
+# The upgrade's command line for the person, into REPLY (empty: none known). Call ppm_anfs_how first
+ppm_anfs_upgrade_cmd() {
+  case "$PPM_ANFS_HOW" in
+    brew) REPLY="brew upgrade $PPM_ANFS_FORMULA" ;;
+    checkout) REPLY="anfs source update $PPM_ANFS_SOURCE && ppm install anfs/anfs" ;;
+    *) REPLY="" ;;
+  esac
+}
+
+# The anfs version the upgrade would bring, into REPLY; 1 when it cannot say, why in PPM_ANFS_WHY.
+# brew: the tap's formula as brew knows it now; checkout: the upstream's release.yml after a fetch
+# (none when the source follows a ref: `anfs source update` brings it to that, not the branch)
+ppm_anfs_available() {
+  local out up line
+  REPLY="" PPM_ANFS_WHY=""
+  case "$PPM_ANFS_HOW" in
+    brew)
+      out=$(brew info --json=v2 "$PPM_ANFS_FORMULA" 2>/dev/null) &&
+        REPLY=$(jq -r '.formulae[0].versions.stable // empty' <<< "$out" 2>/dev/null) || REPLY=""
+      [[ -n "$REPLY" ]] || { PPM_ANFS_WHY="brew info $PPM_ANFS_FORMULA gave no version"; return 1; }
+      ;;
+    checkout)
+      gitsrc_ref "$PPM_ANFS_SOURCE"
+      [[ -z "$REPLY" ]] || {
+        PPM_ANFS_WHY="$PPM_ANFS_SOURCE follows ref $REPLY (anfs source set $PPM_ANFS_SOURCE ref to move it)"
+        REPLY=""
+        return 1
+      }
+      anfs_repo_fetch "$PPM_ANFS_ROOT" || { PPM_ANFS_WHY="$PPM_ANFS_SOURCE: $REPLY"; REPLY=""; return 1; }
+      up=$(git -C "$PPM_ANFS_ROOT" rev-parse -q --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null) || up=""
+      [[ -n "$up" ]] || up=origin/main
+      out=$(git -C "$PPM_ANFS_ROOT" show "$up:releases/anfs/release.yml" 2>/dev/null) ||
+        { PPM_ANFS_WHY="$PPM_ANFS_SOURCE has no $up"; return 1; }
+      while IFS= read -r line; do
+        case "$line" in version:*) line="${line#version:}"; REPLY="${line//[ \"\']/}"; break ;; esac
+      done <<< "$out"
+      [[ -n "$REPLY" ]] || { PPM_ANFS_WHY="$PPM_ANFS_SOURCE's $up names no anfs version"; return 1; }
+      ;;
+    *) PPM_ANFS_WHY="how this anfs is installed is not known (${ANFS_DISTRO_BIN%/bin})"; return 1 ;;
+  esac
+}
+
+# Whether an anfs upgrade may go ahead now. The seam for policy (anfs-m1y4f, not built): the
+# kernel's, machine's, organisation's or space's policy may hold it for the person (an agent's
+# run, a pinned machine), saying why in PPM_ANFS_WHY and returning 1. Today every upgrade is allowed.
+# Usage: ppm_anfs_upgrade_allowed <how> <have> <want>
+ppm_anfs_upgrade_allowed() {
+  PPM_ANFS_WHY=""
+  # anfs-m1y4f: policy plugs in here
+  return 0
+}
+
+# A package needs a newer anfs than this one: offer the upgrade, do it, and run the new ppm with
+# the same arguments (PPM_ARGV, bin/ppm's); else stop, as before, saying why and what to run.
+# PPM_ANFS_UPGRADED (bin/ppm reads it into _PPM_ANFS_UPGRADED) marks the run an upgrade made:
+# it never upgrades again.
+# Usage: ppm_anfs_min_unmet <have> <min> <the lines naming each package>
+ppm_anfs_min_unmet() {
+  local have="$1" min="$2" lines="$3" cmd avail what
+  ppm_anfs_how
+  ppm_anfs_upgrade_cmd; cmd="$REPLY"
+  what="this anfs is $have:$lines"
+  [[ -z "${_PPM_ANFS_UPGRADED:-}" ]] || _ppm_anfs_stop "an upgrade to $_PPM_ANFS_UPGRADED ran, and this is still $have"
+  ${dry_run:-false} && _ppm_anfs_stop
+  ppm_anfs_available || _ppm_anfs_stop "no upgrade: $PPM_ANFS_WHY"
+  avail="$REPLY"
+  [[ "$(anfs_version_cmp "$avail" "$min")" != -1 ]] ||
+    _ppm_anfs_stop "no upgrade: the newest anfs there is $avail ($([[ $PPM_ANFS_HOW == brew ]] && echo "the tap's formula; brew update may bring a newer one" || echo "$PPM_ANFS_SOURCE's upstream"))"
+  ppm_anfs_upgrade_allowed "$PPM_ANFS_HOW" "$have" "$avail" || _ppm_anfs_stop "the upgrade is held: $PPM_ANFS_WHY"
+  anfs_confirm "$what"$'\n'"  the upgrade to anfs $avail is: $cmd" "Upgrade anfs to $avail, then go on?"
+  anfs_info "Upgrading anfs $have → $avail ($cmd)"
+  case "$PPM_ANFS_HOW" in
+    brew) _ppm_anfs_upgrade_brew "$min" ;;
+    checkout) _ppm_anfs_upgrade_checkout "$min" ;;
+  esac
+  _ppm_anfs_reexec "$avail"
+}
+
+# Stop as before: <what> (ppm_anfs_min_unmet's), and why there is no upgrade, with <cmd> as next:
+# when there is one. Usage: _ppm_anfs_stop [why]   (reads what and cmd, ppm_anfs_min_unmet's)
+_ppm_anfs_stop() {
+  local msg="$what${1:+$'\n'"  $1"}"
+  [[ -z "$cmd" ]] || anfs_die_next "$cmd" "$msg"
+  anfs_die "$msg"
+}
+
+# brew upgrade the formula (its owner only); REPLY the new ppm
+_ppm_anfs_upgrade_brew() {
+  local owner v
+  owner=$(brew_owner "$PPM_ANFS_BREW" 2>/dev/null) || owner=""
+  [[ -z "$owner" || "$owner" == "$(id -un)" ]] ||
+    anfs_die "Homebrew is owned by $owner; ask them to run: brew upgrade $PPM_ANFS_FORMULA"
+  anfs_run "brew upgrade" -- brew upgrade "$PPM_ANFS_FORMULA" </dev/null ||
+    anfs_die "brew upgrade $PPM_ANFS_FORMULA failed (anfs log has its output)"
+  anfs_installed_version "$PPM_ANFS_BREW/opt/anfs"; v="$REPLY"
+  [[ -n "$v" && "$(anfs_version_cmp "$v" "$1")" != -1 ]] ||
+    anfs_die "brew upgrade $PPM_ANFS_FORMULA left anfs at ${v:-an unknown version}; $1 is needed"
+  REPLY="$PPM_ANFS_BREW/opt/anfs/bin/ppm"
+}
+
+# anfs source update the checkout's source, then the new ppm installs anfs/anfs; REPLY the new ppm
+_ppm_anfs_upgrade_checkout() {
+  local v prefix="${ANFS_DISTRO_BIN%/bin}"
+  anfs_run "anfs source update" -- "$ANFS_DISTRO_BIN/anfs" source update "$PPM_ANFS_SOURCE" </dev/null ||
+    anfs_die "anfs source update $PPM_ANFS_SOURCE failed (anfs log has its output)"
+  anfs_installed_version "$prefix"; v="$REPLY"
+  [[ -n "$v" && "$(anfs_version_cmp "$v" "$1")" != -1 ]] ||
+    anfs_die "anfs source update left $PPM_ANFS_SOURCE at anfs ${v:-an unknown version}; $1 is needed (its own commits or changes? anfs source show $PPM_ANFS_SOURCE)"
+  anfs_run "ppm install anfs/anfs" -- env PPM_ANFS_UPGRADED="$v" "$ANFS_DISTRO_BIN/ppm" install anfs/anfs </dev/null ||
+    anfs_die "ppm install anfs/anfs failed after the source update (anfs log has its output)"
+  REPLY="$ANFS_DISTRO_BIN/ppm"
+}
+
+# Run the new ppm (REPLY) with this run's arguments, in this process: what this run made first
+# (its temp files, its run lock) goes, as at its exit
+_ppm_anfs_reexec() {
+  local ppm="$REPLY"
+  [[ -x "$ppm" ]] || anfs_die "the upgraded anfs has no ppm at $ppm"
+  flush_user_messages 2>/dev/null || true
+  rm -f "${PPM_MSG_FILE:-}" ${PPM_SKIP_FILE:+"$PPM_SKIP_FILE"} ${PPM_SKIP_BY:+"$PPM_SKIP_BY"}
+  [[ -z "${PPM_RUN_LOCK:-}" ]] || anfs_record_unlock "$PPM_RUN_LOCK"
+  PPM_ANFS_UPGRADED="$1" exec "$ppm" ${PPM_ARGV[@]+"${PPM_ARGV[@]}"}
+}

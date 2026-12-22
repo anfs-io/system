@@ -111,9 +111,10 @@ PPM_REMOVED=()
 
 # The planned packages that need a newer anfs than this one (meta.anfs.min, against the installed
 # anfs's version: lib/anfs/version.sh) stop the install, naming each, before anything changes. An
-# anfs whose version is unknown checks nothing.
+# anfs whose version is unknown checks nothing. ppm offers the upgrade (lib/ppm/anfs.sh:
+# ppm_anfs_min_unmet) and runs again on the new anfs; install.sh, which has no anfs.sh, stops.
 _install_check_anfs_min() {
-  local have i min old=""
+  local have i min old="" top=""
   local -a files=() mins=()
   [[ ${#RESOLVE_DIRS[@]} -gt 0 ]] && declare -F anfs_installed_version >/dev/null || return 0
   anfs_installed_version; have="$REPLY"
@@ -125,8 +126,11 @@ _install_check_anfs_min() {
     [[ -n "$min" && "$min" != null ]] || continue
     [[ "$(anfs_version_cmp "$have" "$min")" == -1 ]] || continue
     old="$old"$'\n'"  ${RESOLVE_ORDER[$i]} needs anfs $min or later (meta.anfs.min)"
+    [[ -n "$top" && "$(anfs_version_cmp "$top" "$min")" != -1 ]] || top="$min"
   done
-  [[ -z "$old" ]] || anfs_die_next "brew upgrade anfs-io/tap/anfs" "this anfs is $have:$old"
+  [[ -n "$old" ]] || return 0
+  ! declare -F ppm_anfs_min_unmet >/dev/null || ppm_anfs_min_unmet "$have" "$top" "$old"
+  anfs_die "this anfs is $have:$old"
 }
 
 # Install one or more packages as requested by the user

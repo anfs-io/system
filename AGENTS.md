@@ -4699,8 +4699,13 @@ core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_COR
 - **The version**: `anfs --version` (and `ppm --version`) is the release's: `<prefix>/lib/anfs/VERSION`,
   which the formula writes, else, in a checkout, `releases/anfs/release.yml`'s (raised by the push
   hook: no version of its own to bump). A package that needs a newer anfs says so,
-  `meta: {anfs: {min: X.Y.Z}}`; `ppm install` refuses it, before anything changes, on an older
-  one (`brew upgrade anfs-io/tap/anfs`).
+  `meta: {anfs: {min: X.Y.Z}}`; `ppm install` stops, before anything changes, on an older one,
+  and offers the upgrade where the version is available (lib/ppm/anfs.sh): a Homebrew keg,
+  `brew upgrade anfs-io/tap/anfs`; a source's checkout, `anfs source update <source>` then `ppm
+  install anfs/anfs`. Asked at a terminal, `-y` unasked, 77 without either; then the new ppm runs
+  the same arguments, once (`PPM_ANFS_UPGRADED`). `ppm_anfs_upgrade_allowed` is where policy
+  (anfs-m1y4f) may hold it. `anfs tool check` warns on a min above the anfs a package is developed
+  against.
 - **A source and the formula in step**: `anfs setup` makes the source `anfs/kernel` follow the tag
   of the installed anfs's release (`ref: v<version>`, `anfs source set anfs/kernel ref`); a pre-release or `--dev`
   follows the default branch.

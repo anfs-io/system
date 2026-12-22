@@ -79,7 +79,8 @@ release, and `anfs setup` makes the source `anfs/kernel` follow its tag (`ref: v
 the packages match the installed anfs. `brew upgrade anfs-io/tap/anfs` moves to the next release;
 `anfs source set anfs/kernel ref v<version>` then `anfs source update` moves the source with it
 ([Sources and the catalog](docs/concepts/sources-and-the-catalog.md#following-a-release)). A
-package that needs a newer anfs says so (`meta.anfs.min`) and is refused until you upgrade.
+package that needs a newer anfs says so (`meta.anfs.min`): `ppm install` offers the upgrade
+(`-y`: without asking) and carries on with the install on the new anfs.
 
 **Scaling up** (several machines, agents working for you): `anfs install chorus` adds the bus (NATS
 and anfsd, as services of yours), the dashboard running at http://localhost:9292 and chorus, the

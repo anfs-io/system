@@ -1,0 +1,141 @@
+#!/usr/bin/env bats
+# ppm install of a package whose meta.anfs.min is above this anfs (lib/ppm/anfs.sh, anfs-flywa):
+# the upgrade offered where it is available (-y: unasked; no terminal: 77), done the way this anfs
+# was installed, and the new ppm run with the same arguments, once. Two installs, both fakes in a
+# temp HOME: a Homebrew keg (brew is a stub that logs, and its upgrade makes the next keg), and a
+# checkout of the source anfs/kernel (a clone of a local bare repo whose main is ahead; anfs is a
+# stub whose source update pulls it). Nothing calls the real brew or touches the real install.
+# Run: bats packages/ppm/tests/anfs-upgrade.bats
+
+unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
+unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_LIB BIN_DIR ANFS_PACKAGE_ROOT "${!PPM_@}" "${!PCM_@}" "${!PSM_@}" "${!WSM_@}"
+
+load ../../anfs/tests/not
+
+setup() {
+  DISTRO="$(cd "$BATS_TEST_DIRNAME/../../../distro" && pwd)"
+  T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
+  export HOME="$T/home"
+  SOURCES="$HOME/.local/share/anfs/sources"
+  KERNEL="$SOURCES/anfs/kernel"
+  LOG="$T/calls.log"
+  mkdir -p "$HOME/.config/anfs" "$SOURCES/anfs" "$T/bin" "$T/brew/opt"
+  : > "$LOG"
+  local t
+  for t in yq jq bash git; do ln -s "$(command -v "$t")" "$T/bin/$t"; done
+  printf 'organizations:\n  anfs: {resolve: auto, sources: {kernel: {origin: "file://%s/origin.git"}}}\n' "$T" > "$HOME/.config/anfs/machine.yml"
+
+  # the kernel: anfs 0.50.0 here, 0.51.0 on its origin's main; anfs/pim needs 0.51.0
+  git init -q -b main "$T/work"
+  mkdir -p "$T/work/releases/anfs" "$T/work/packages/anfs" "$T/work/packages/pim" "$T/work/distro/bin" "$T/work/distro/lib"
+  ln -s "$DISTRO/bin/ppm" "$T/work/distro/bin/ppm"
+  ln -s "$DISTRO/lib/anfs" "$T/work/distro/lib/anfs"
+  ln -s "$DISTRO/lib/ppm" "$T/work/distro/lib/ppm"
+  printf '#!/bin/sh\necho "anfs $*" >> "%s"\n[ "$1 $2" != "source update" ] || git -C "%s" pull -q --ff-only\n' "$LOG" "$KERNEL" > "$T/work/distro/bin/anfs"
+  chmod +x "$T/work/distro/bin/anfs"
+  echo 'version: 0.50.0' > "$T/work/releases/anfs/release.yml"
+  echo 'version: 0.50.0' > "$T/work/packages/anfs/package.yml"
+  printf 'version: 1.0.0\nmeta: {anfs: {min: 0.51.0}}\n' > "$T/work/packages/pim/package.yml"
+  git -C "$T/work" add -A && git -C "$T/work" -c user.name=t -c user.email=t@t commit -qm 0.50.0
+  git clone -q --bare "$T/work" "$T/origin.git"
+  git clone -q "file://$T/origin.git" "$KERNEL"
+  echo 'version: 0.51.0' > "$T/work/releases/anfs/release.yml"
+  git -C "$T/work" -c user.name=t -c user.email=t@t commit -qam 0.51.0
+  git -C "$T/work" push -q "$T/origin.git" main
+
+  # the Homebrew keg of anfs 0.50.0, and the one brew upgrade makes (0.51.0)
+  printf '#!/bin/sh\nk="%s/brew/Cellar/anfs/$1"\nmkdir -p "$k/bin" "$k/lib/anfs"\nln -s "%s/bin/ppm" "$k/bin/ppm"\nln -s "%s/lib/ppm" "$k/lib/ppm"\nfor f in "%s"/lib/anfs/*; do ln -s "$f" "$k/lib/anfs/"; done\necho "$1" > "$k/lib/anfs/VERSION"\nln -sfn "../Cellar/anfs/$1" "%s/brew/opt/anfs"\n' \
+    "$T" "$DISTRO" "$DISTRO" "$DISTRO" "$T" > "$T/mkkeg"
+  chmod +x "$T/mkkeg"
+  echo 0.51.0 > "$T/tap-version"
+  printf '#!/bin/sh\necho "brew $*" >> "%s"\ncase "$1" in\n  --prefix) echo "%s/brew" ;;\n  info) printf '"'"'{"formulae":[{"versions":{"stable":"%%s"}}]}\\n'"'"' "$(cat "%s/tap-version")" ;;\n  upgrade) "%s/mkkeg" 0.51.0 ;;\nesac\nexit 0\n' \
+    "$LOG" "$T" "$T" "$T" > "$T/bin/brew"
+  chmod +x "$T/bin/brew"
+}
+
+# <ppm> [args...]: that ppm in a clean environment (no ANFS_LIB: it finds its own lib), no pull
+# of the sources (the kernel stays behind its origin), no terminal. LC_ALL=C: with no locale at all,
+# Homebrew's bash 5.3 on macOS 27 now and then dies in a subshell's setlocale (lib/anfs/version.sh's
+# local LC_ALL=C), and a version compare comes back empty
+run_ppm() {
+  local ppm="$1"
+  shift
+  run timeout 120 env -i ANFS_MACHINE_DEFAULT= HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" \
+    TMPDIR="$T" LC_ALL=C ANFS_LOG=off ANFS_EVENT_LOG=off PPM_PULL=off ${UPGRADED:+PPM_ANFS_UPGRADED="$UPGRADED"} "$ppm" "$@" </dev/null
+}
+
+brew_keg() { "$T/mkkeg" 0.50.0; BREW_PPM="$T/brew/opt/anfs/bin/ppm"; }
+installed() { [ -f "$HOME/.local/state/ppm/installed/anfs/$1.yml" ]; }
+count() { grep -c "$1" "$LOG" || true; }
+
+@test "brew: -y upgrades the formula, then the new ppm installs the package, once" {
+  brew_keg
+  run_ppm "$BREW_PPM" install -y anfs/pim
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Upgrading anfs 0.50.0 → 0.51.0 (brew upgrade anfs-io/tap/anfs)"* ]]
+  [ "$(count '^brew upgrade anfs-io/tap/anfs$')" -eq 1 ]
+  installed pim
+  [ "$(readlink "$T/brew/opt/anfs")" = ../Cellar/anfs/0.51.0 ]
+  not grep -q '^anfs source update' "$LOG"
+}
+
+@test "brew: no terminal and no -y is 77 with the question; nothing upgraded" {
+  brew_keg
+  run_ppm "$BREW_PPM" install anfs/pim
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"anfs/pim needs anfs 0.51.0 or later"*"the upgrade to anfs 0.51.0 is: brew upgrade anfs-io/tap/anfs"*"pass -y"* ]]
+  not grep -q '^brew upgrade' "$LOG"
+  not installed pim
+}
+
+@test "brew: the tap's formula is not new enough: stopped as before, saying why" {
+  brew_keg
+  echo 0.50.5 > "$T/tap-version"
+  run_ppm "$BREW_PPM" install -y anfs/pim
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"this anfs is 0.50.0"*"anfs/pim needs anfs 0.51.0 or later"*"no upgrade: the newest anfs there is 0.50.5"* ]]
+  [[ "$output" == *"brew upgrade anfs-io/tap/anfs"* ]]
+  not grep -q '^brew upgrade' "$LOG"
+}
+
+@test "checkout: -y updates the source, installs anfs/anfs, then the new ppm installs the package, once" {
+  run_ppm "$KERNEL/distro/bin/ppm" install -y anfs/pim
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Upgrading anfs 0.50.0 → 0.51.0 (anfs source update anfs/kernel && ppm install anfs/anfs)"* ]]
+  [ "$(count '^anfs source update anfs/kernel$')" -eq 1 ]
+  grep -qx 'version: 0.51.0' "$KERNEL/releases/anfs/release.yml"
+  installed anfs
+  installed pim
+  not grep -q '^brew upgrade' "$LOG"
+}
+
+@test "checkout: the hint is never brew's; no terminal is 77; -n changes nothing" {
+  run_ppm "$KERNEL/distro/bin/ppm" install anfs/pim
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"the upgrade to anfs 0.51.0 is: anfs source update anfs/kernel && ppm install anfs/anfs"* ]]
+  [[ "$output" != *"brew upgrade"* ]]
+  run_ppm "$KERNEL/distro/bin/ppm" install -n anfs/pim
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"anfs/pim needs anfs 0.51.0 or later"*"anfs source update anfs/kernel && ppm install anfs/anfs"* ]]
+  [[ "$output" != *"brew upgrade"* ]]
+  [ "$(count '^anfs source update')" -eq 0 ]
+}
+
+@test "checkout: the source's main is not new enough: stopped, saying why" {
+  echo 'version: 0.50.1' > "$T/work/releases/anfs/release.yml"
+  git -C "$T/work" -c user.name=t -c user.email=t@t commit -qam 0.50.1
+  git -C "$T/work" push -q "$T/origin.git" main
+  run_ppm "$KERNEL/distro/bin/ppm" install -y anfs/pim
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no upgrade: the newest anfs there is 0.50.1 (anfs/kernel's upstream)"* ]]
+  [ "$(count '^anfs source update')" -eq 0 ]
+}
+
+@test "the run an upgrade made never upgrades again" {
+  brew_keg
+  UPGRADED=0.51.0 run_ppm "$BREW_PPM" install -y anfs/pim
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"an upgrade to 0.51.0 ran, and this is still 0.50.0"* ]]
+  not grep -q '^brew upgrade' "$LOG"
+}

@@ -35,7 +35,8 @@
 # Actions (units/cli/09): every command that previews (-n), run `-n --json` with no arguments on a
 # PATH with nothing that changes the machine, prints only JSON on stdout (the json row, with the
 # lists'). Onboarding: a question names no tool and shows no id in its prompt. Columns: every
-# list's headers are words of columns.yml (the columns rule, below).
+# list's headers are words of columns.yml (the columns rule, below). anfs.min: a package's
+# meta.anfs.min above the anfs it is developed against warns (ppm install would refuse it there).
 #
 # Like everything in lib/anfs/ but bash.sh: functions only, the bash floor (5.2). Needs log.sh,
 # cli.sh, table.sh, sources.sh (the anfs command has them).
@@ -402,6 +403,7 @@ _tc_package() {
     _tc_row "$name" description ok "quoted, ${#desc} characters" "$id" ""
   fi
   _tc_onboard "$pkg" "$id"
+  _tc_anfs_min "$pkg" "$id"
   _tc_columns "$pkg" "$id"
   local -a bats=()
   [[ ! -d "$pkg/tests" ]] || mapfile -t bats < <(find "$pkg/tests" -maxdepth 1 -name '*.bats' | sort)
@@ -409,6 +411,30 @@ _tc_package() {
     _tc_row "$name" tests ok "${#bats[@]} bats file$( (( ${#bats[@]} == 1 )) || echo s) in tests/" "$id" ""
   else
     _tc_row "$name" tests fail "no tests/*.bats" "$id" ""
+  fi
+}
+
+# The anfs.min row (a package's meta.anfs.min, which ppm install holds against the installed anfs):
+# a warn when it is above the anfs the package is developed against, which then refuses it (a
+# dev version sorts below its release: 0.51.0-dev.7 < 0.51.0). That anfs is the package's own
+# source's when it is core (releases/anfs/release.yml beside its packages/), else core's
+# (ANFS_CORE_DIR), else the running one's. No row without a min.
+_tc_anfs_min() {
+  local pkg="$1" id="$2" name="${1##*/}" min have root="${1%/packages/*}"
+  min=$(yq -r '.meta.anfs.min // ""' "$pkg/package.yml" 2>/dev/null || true)
+  [[ -n "$min" && "$min" != null ]] || return 0
+  declare -F anfs_version_cmp >/dev/null || source "$ANFS_LIB_DIR/version.sh"
+  REPLY=""
+  [[ ! -f "$root/releases/anfs/release.yml" ]] || anfs_installed_version "$root/distro"
+  [[ -n "$REPLY" || -z "${ANFS_CORE_DIR:-}" ]] || anfs_installed_version "$ANFS_CORE_DIR/distro"
+  [[ -n "$REPLY" ]] || anfs_installed_version
+  have="$REPLY"
+  if [[ -z "$have" ]]; then
+    _tc_row "$name" anfs.min skip "min $min; the anfs it is developed against is not known" "$id" ""
+  elif [[ "$(anfs_version_cmp "$have" "$min")" == -1 ]]; then
+    _tc_row "$name" anfs.min warn "min $min is above anfs $have, the one it is developed against: ppm install refuses it there" "$id" ""
+  else
+    _tc_row "$name" anfs.min ok "min $min, at or below anfs $have" "$id" ""
   fi
 }
 
