@@ -9,7 +9,7 @@ complete_package() {
     [[ -d "$d" ]] || continue
     d="${d%/}"
     name="${d##*/}"
-    org="${d%/*/*/packages/*}" org="${org##*/}"
+    org="${d%/*/packages/*}" org="${org##*/}"
     printf '%s\n%s/%s\n' "$name" "$org" "$name"
   done | awk '!seen[$0]++'
 }

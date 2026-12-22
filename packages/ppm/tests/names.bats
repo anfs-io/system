@@ -108,3 +108,11 @@ ppm() {
   [ "$status" -eq 0 ]
   [ -L "$HOME/.solo" ]
 }
+
+@test "a package's completion offers <org>/<name> from sources/<org>/<source>/packages" {
+  run "$PPM" __complete cd ''
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\n't/1pkg$'\n'* || "$output" == *$'\n't/1pkg ]]
+  [[ "$output" == 1pkg$'\n'* ]]
+  [[ "$output" != *sources/* ]]
+}
