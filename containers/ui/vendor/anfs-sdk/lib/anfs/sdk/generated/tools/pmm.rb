@@ -921,7 +921,8 @@ module Anfs
           # A new image resource: a child or a copy of one
           #
           # A new resource, in $PMM_IMAGES_HOME: a child of an image (--from), or
-          # a copy of one to change, which is how a root image is started (--copy)
+          # a copy of one to change, which is how a root image is started (--copy).
+          # With --source, --commit commits it there
           #
           # Method pmm.image.new (pmm image new). Grant: write. Package: anfs/pmm.
           # Experimental: it may change or go in any release.
@@ -929,6 +930,8 @@ module Anfs
           # @param from [String, Numeric] Built on that image (IMAGE)
           # @param copy [String, Numeric] A copy of that image's directory (IMAGE)
           # @param source [String, Numeric] In that source's images/ instead (SOURCE)
+          # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+          # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param name [String, Numeric] (required; the argument name)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -939,6 +942,8 @@ module Anfs
             from: nil,
             copy: nil,
             source: nil,
+            commit: nil,
+            no_commit: nil,
             yes: nil,
             &
           )
@@ -946,6 +951,8 @@ module Anfs
               "from" => from,
               "copy" => copy,
               "source" => source,
+              "commit" => commit,
+              "no_commit" => no_commit,
               "yes" => yes,
               "name" => name
             }

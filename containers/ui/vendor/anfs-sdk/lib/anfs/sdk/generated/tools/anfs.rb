@@ -1458,7 +1458,7 @@ module Anfs
           # <name>.env, completion, tests/<name>.bats and a README. It installs and
           # passes its tests as written; replace its example items with what it
           # manages. The anfs-tool skill has the rules. Refuses a package that is
-          # there (73).
+          # there (73). --commit commits it in the source.
           #
           # Method anfs.tool.new (anfs tool new). Grant: write.
           # Experimental: it may change or go in any release.
@@ -1468,6 +1468,8 @@ module Anfs
           # @param description [String, Numeric] One line, under 80 characters, for package.yml and the help
           #   (TEXT)
           # @param records [Boolean] With install and remove that record who asked (record.sh, --by)
+          # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+          # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param name [String, Numeric] (required; the argument name)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1478,6 +1480,8 @@ module Anfs
             source: nil,
             description: nil,
             records: nil,
+            commit: nil,
+            no_commit: nil,
             yes: nil,
             &
           )
@@ -1485,6 +1489,8 @@ module Anfs
               "source" => source,
               "description" => description,
               "records" => records,
+              "commit" => commit,
+              "no_commit" => no_commit,
               "yes" => yes,
               "name" => name
             }

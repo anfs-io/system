@@ -65,8 +65,9 @@ module Anfs
 
         # The result of wsm.show: the object with the fields containers (Array<String>), coordinator (String,
         # nil), dir (String, nil), files (Array<Hash>), id (String, nil), links (Array<Hash>), machines
-        # (Array<String>), note (String, nil), recorded (Array<Hash>), repos (Array<Hash>), skills
-        # (Array<Hash>), space (String, nil), space_yml (String, nil), status (String, nil).
+        # (Array<String>), merged (String, nil), note (String, nil), recorded (Array<Hash>), repos
+        # (Array<Hash>), skills (Array<Hash>), space (String, nil), space_yml (String, nil), status (String,
+        # nil).
         #
         # ShowResult::FilesItem: file (String, nil), status (String, nil).
         #
@@ -94,6 +95,7 @@ module Anfs
             status: nil
           ),
           machines: :array,
+          merged: nil,
           note: nil,
           recorded: ::Anfs::SDK::Result.many(
             recorded: nil,
@@ -210,9 +212,10 @@ module Anfs
         #
         # One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
         # its files and links, then each skill and repository it declares (as skill ls
-        # and repo ls list them, a repository by its name), the coordinator policy wsm
-        # install recorded beside what space.yml asks now, and its space.yml as
-        # written. Its stores and its guard are not wsm's (stores:, guard:)
+        # and repo ls list them, a repository by its name), its policy (coordinator:
+        # and anfs:, each value's layer named: space.yml, WSM_ANFS or wsm's default;
+        # --json merged: values, provenance, layers), the policy wsm install recorded beside
+        # that policy, and its space.yml as written. Its stores and its guard are not wsm's (stores:, guard:)
         #
         # Method wsm.show (wsm show). Grant: read. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
@@ -294,11 +297,13 @@ module Anfs
         # where you are. With ANFS_SCOPE=directory a bare NAME is a child of the
         # space you are in (anfs/marketing in ~/spaces/anfs), and show, path, cd,
         # install and remove take one the same way. Installed too when the space
-        # around it is
+        # around it is. --commit commits its space.yml in the source
         #
         # Method wsm.new (wsm new). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
+        # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+        # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param space [String, Numeric] (required; the argument space)
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -306,10 +311,14 @@ module Anfs
         #   is then {"exit" => 0}
         def new(
           space:,
+          commit: nil,
+          no_commit: nil,
           yes: nil,
           &
         )
           params = {
+            "commit" => commit,
+            "no_commit" => no_commit,
             "yes" => yes,
             "space" => space
           }
@@ -321,6 +330,8 @@ module Anfs
         # Method wsm.add (wsm add). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
+        # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+        # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param file [String, Numeric, Array<String, Numeric>] (required; the argument file...)
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -328,10 +339,14 @@ module Anfs
         #   is then {"exit" => 0}
         def add(
           file:,
+          commit: nil,
+          no_commit: nil,
           yes: nil,
           &
         )
           params = {
+            "commit" => commit,
+            "no_commit" => no_commit,
             "yes" => yes,
             "file" => file
           }
@@ -399,6 +414,8 @@ module Anfs
         #
         # @param new [Boolean] Write an id into each space SPEC names that has none (never changes one); an
         #   installed one's coordinator policy is recorded too
+        # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+        # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
         # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
@@ -411,6 +428,8 @@ module Anfs
         #   is then {"exit" => 0}
         def id(
           new: nil,
+          commit: nil,
+          no_commit: nil,
           yes: nil,
           space: nil,
           status: nil,
@@ -422,6 +441,8 @@ module Anfs
         )
           params = {
             "new" => new,
+            "commit" => commit,
+            "no_commit" => no_commit,
             "yes" => yes,
             "space" => space,
             "status" => status,
@@ -445,13 +466,15 @@ module Anfs
         # repositories entries with source: (linked into the space; the rest is
         # dropped and said), and those keys go;
         # dispatch: becomes rules: (as: is wake:); a file of two YAML documents (an id:
-        # above a ---) one. Comments are kept where yq keeps them; nothing is
-        # committed. A space already in the new shape is left as it is
+        # above a ---) one. Comments are kept where yq keeps them; --commit commits
+        # them in their sources. A space already in the new shape is left as it is
         #
         # Method wsm.migrate (wsm migrate). Grant: write. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
         #
         # @param dry_run [Boolean] Print each file's diff, write nothing
+        # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+        # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param spec [String, Numeric] (the argument [spec])
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -459,12 +482,16 @@ module Anfs
         #   is then {"exit" => 0}
         def migrate(
           dry_run: nil,
+          commit: nil,
+          no_commit: nil,
           yes: nil,
           spec: nil,
           &
         )
           params = {
             "dry_run" => dry_run,
+            "commit" => commit,
+            "no_commit" => no_commit,
             "yes" => yes,
             "spec" => spec
           }
@@ -611,7 +638,7 @@ module Anfs
           call("wsm.move", params, &)
         end
 
-        # wsm repo: 5 methods
+        # wsm repo: 6 methods
         class Repo < ::Anfs::SDK::Tool
           # The result of wsm.repo.list: a row with the fields ahead (String, nil), dir (String, nil), name
           # (String, nil), path (String, nil), repository (String, nil), role (String, nil), source (String,
@@ -832,6 +859,56 @@ module Anfs
               "spec_or_repository" => spec_or_repository
             }
             call("wsm.repo.push", params, &)
+          end
+
+          # Move a repository to another space, its clone with it
+          #
+          # Move REPOSITORY (as repo list names it, or a bare name from the directory)
+          # to SPACE: its entry leaves its space's space.yml for SPACE's, comments and
+          # keys kept, and its clone moves in one rename, so its uncommitted changes,
+          # stashes, branches and worktrees go with it (the worktrees elsewhere are
+          # repaired). A source: entry's link moves; the source stays where anfs keeps
+          # it. Refused when something is at the new place, or it is on another
+          # filesystem. As mv: silent when it is done, -v says each step as it is
+          # done, -n each step it would take; it asks first only with -i. --commit
+          # commits the two space.yml in their sources
+          #
+          # Method wsm.repo.move (wsm repo move). Grant: write. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Say every step, change nothing
+          # @param verbose [Boolean] Say each step as it is done
+          # @param interactive [Boolean] Ask before moving (as mv -i)
+          # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+          # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param repository [String, Numeric] (required; the argument repository)
+          # @param space [String, Numeric] (required; the argument space)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def move(
+            repository:,
+            space:,
+            dry_run: nil,
+            verbose: nil,
+            interactive: nil,
+            commit: nil,
+            no_commit: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "verbose" => verbose,
+              "interactive" => interactive,
+              "commit" => commit,
+              "no_commit" => no_commit,
+              "yes" => yes,
+              "repository" => repository,
+              "space" => space
+            }
+            call("wsm.repo.move", params, &)
           end
 
           # A repository's id: .anfs/id on its default branch

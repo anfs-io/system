@@ -647,6 +647,8 @@ module Anfs
           # Method ppm.file.add (ppm file add). Grant: write.
           # Experimental: it may change or go in any release.
           #
+          # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+          # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param target [String, Numeric] (required; the argument target)
           # @param file [String, Numeric, Array<String, Numeric>] (required; the argument file...)
@@ -656,10 +658,14 @@ module Anfs
           def add(
             target:,
             file:,
+            commit: nil,
+            no_commit: nil,
             yes: nil,
             &
           )
             params = {
+              "commit" => commit,
+              "no_commit" => no_commit,
               "yes" => yes,
               "target" => target,
               "file" => file
@@ -675,6 +681,8 @@ module Anfs
           # @param repo [String, Numeric] Into that organisation's package (default: your own repo's
           #   organisation) (ORG)
           # @param package [String, Numeric] Into that package (org/package names both) (PACKAGE)
+          # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+          # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param file [String, Numeric, Array<String, Numeric>] (required; the argument file...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -684,12 +692,16 @@ module Anfs
             file:,
             repo: nil,
             package: nil,
+            commit: nil,
+            no_commit: nil,
             yes: nil,
             &
           )
             params = {
               "repo" => repo,
               "package" => package,
+              "commit" => commit,
+              "no_commit" => no_commit,
               "yes" => yes,
               "file" => file
             }
@@ -702,6 +714,8 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask before deleting the claimed copies
+          # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+          # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
           # @param file [String, Numeric, Array<String, Numeric>] (required; the argument file...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -709,10 +723,14 @@ module Anfs
           def reset(
             file:,
             yes: nil,
+            commit: nil,
+            no_commit: nil,
             &
           )
             params = {
               "yes" => yes,
+              "commit" => commit,
+              "no_commit" => no_commit,
               "file" => file
             }
             call("ppm.file.reset", params, &)

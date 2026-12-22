@@ -217,6 +217,7 @@ module Anfs
       "wsm.repo.install" => "write",
       "wsm.repo.ssh" => "write",
       "wsm.repo.push" => "write",
+      "wsm.repo.move" => "write",
       "wsm.repo.id" => "write",
       "wsm.role.list" => "read",
       "wsm.role.show" => "read",
