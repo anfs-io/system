@@ -35,7 +35,6 @@ module Views
       private
 
       def hidden_fields
-        hidden("repo", @filters.repo) if @filters.repo
         not_fields
         order_fields
       end
@@ -76,7 +75,7 @@ module Views
         tr(class: "register-row border-b border-border text-sm hover:bg-accent max-sm:flex max-sm:flex-col " \
                   "max-sm:gap-0.5 max-sm:px-3 max-sm:py-2", data: { id: notice.id, state: notice.state }) do
           td(class: CELL) do
-            notice_link(notice.id, repo: @filters.repo || false) do
+            notice_link(notice.id, repo: (notice.repo if notice.respond_to?(:repo))) do
               span(class: "mr-1 font-mono text-xs text-muted-foreground") { notice.id }
               span(class: "font-medium") { notice.title.to_s }
             end
@@ -128,7 +127,7 @@ module Views
 
       def heading
         h1(class: "m-0 text-lg font-semibold") { "Register" }
-        span(class: "register-as text-xs text-muted-foreground") { "as #{@project.label}" }
+        span(class: "register-as text-xs text-muted-foreground") { "as #{@project.label}" } if @project.repo
         project_setting
       end
 
@@ -156,10 +155,9 @@ module Views
     class Notice < Phlex::HTML
       include Parts
 
-      def initialize(result:, id:, repo: nil, may_act: true)
+      def initialize(result:, id:, may_act: true)
         @result = result
         @id = id
-        @repo = repo
         @may_act = may_act
       end
 
@@ -195,7 +193,7 @@ module Views
       def answers? = Array(@notice["questions"]).any?
 
       def panel
-        render Views::Items::Answers.new(result: answers, id: @notice["id"], repo: @repo, may_act: @may_act,
+        render Views::Items::Answers.new(result: answers, id: @notice["id"], may_act: @may_act,
                                          action: paths.responses_path(@notice["id"]), title: "Responses")
       end
 
@@ -305,8 +303,8 @@ module Views
         ref["type"] == "item" ? paths.item_path(ref["id"], repo:) : paths.doc_path(ref["id"], repo:)
       end
 
-      # An item's or document's store: its repository when that is a wsm one (?repo=), else the ui's choice
-      def repo_of(ref) = ref["repo"].to_s.include?("/") ? ref["repo"] : false
+      # An item's or document's store: its repository when that is a wsm one (its space's page), else the page's
+      def repo_of(ref) = ref["repo"].to_s.include?("/") ? ref["repo"] : nil
     end
   end
 end

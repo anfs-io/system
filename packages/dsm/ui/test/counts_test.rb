@@ -96,22 +96,19 @@ class DsmCountsTest < DsmCountsBase
   end
 
   test "reads no store's whole list for them: not the lists, the questions nor the register" do
-    get "/admin/items"
     get "/admin"
 
-    assert_empty(reads.map(&:first) & %w[dsm.question dsm.notice.list])
-    # the page's own list, the selected store's alone
-    assert_equal([["dsm.list", { "repo" => repo, "up" => true }]], lists)
+    assert_empty(reads.map(&:first) & %w[dsm.question dsm.notice.list dsm.list])
   end
 
-  test "reads the store selected by the cookie, and only that one, for a page" do
-    get "/admin/items/project", repo: other, back: "/admin/items"
-    reads.clear
+  test "reads every store's list for Admin's page, each once, and every store's register" do
     get "/admin/items"
 
-    assert_equal([["dsm.list", { "repo" => other, "up" => true }]], lists)
+    assert_equal([["dsm.list", { "repo" => repo, "up" => true }], ["dsm.list", { "repo" => other, "up" => true }]],
+                 lists)
     get "/admin/register"
-    assert_equal([["dsm.notice.list", { "repo" => other }]], asked("dsm.notice.list"))
+    assert_equal([["dsm.notice.list", { "repo" => repo }], ["dsm.notice.list", { "repo" => other }]],
+                 asked("dsm.notice.list"))
   end
 
   test "gives Home the first lines of each list and counts them all" do
@@ -140,19 +137,19 @@ end
 class DsmListVersionTest < DsmCountsBase
   test "serves the list again while the store's version is the same, and reads it when it moved" do
     get "/admin/items"
-    assert_equal(1, lists.size)
+    assert_equal(1, lists.count { |_, params| params["repo"] == repo })
 
     plugin.changed!
     get "/admin/items"
-    assert_equal(1, lists.size, "the same version: not read again")
+    assert_equal(1, lists.count { |_, params| params["repo"] == repo }, "the same version: not read again")
 
     version[repo] = "v2"
     plugin.changed!
     get "/admin/items"
-    assert_equal(2, lists.size, "a new version: read again")
+    assert_equal(2, lists.count { |_, params| params["repo"] == repo }, "a new version: read again")
 
     get "/admin/items/board"
-    assert_equal(2, lists.size)
+    assert_equal(2, lists.count { |_, params| params["repo"] == repo })
   end
 
   test "reads a store with stores above it as the ui's read keeps it, not by version" do
@@ -162,6 +159,6 @@ class DsmListVersionTest < DsmCountsBase
     plugin.changed!
     get "/admin/items"
 
-    assert_equal(2, lists.size)
+    assert_equal(2, lists.count { |_, params| params["repo"] == repo })
   end
 end

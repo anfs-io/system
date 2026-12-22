@@ -40,6 +40,16 @@ class DsmItemsBase < PluginTest
 
   def body = last_response.body
 
+  # The organisations the ui has (anfs-r569a: a store's records are at its space's page in one)
+  def organizations!(*names)
+    orgs = names.map do |name|
+      { "organization" => name, "origin" => nil, "resolve" => "auto", "priority" => 1, "layer" => "machine",
+        "ui" => true, "sources" => [] }
+    end
+    ui.opts[:organizations] = Anfs::Organizations.new(rpc: FakeTools.new({ "anfs.organization.list" => orgs }),
+                                                      reserved: [])
+  end
+
   def ids = body.scan(/data-keys-row="" data-href="[^"]+" data-id="([^"]+)"/).flatten
 
   def groups = body.scan(/<tbody class="[^"]*items-group[^"]*" data-group="([^"]*)"/).flatten
@@ -102,7 +112,7 @@ class DsmItemsListTest < DsmItemsBase
     assert_has(body, 'data-href="/admin/items/anfs-skck"',
                'data-branch="anfs-skck-a-linear-style-ui-over-dsm-items-for"',
                "All done and dropped (3) ›", "9 of 12 items")
-    assert_has(reads, ["dsm.list", { "repo" => repo, "up" => true }])
+    assert_has(reads, ["dsm.list", { "repo" => repo, "up" => true }]) # Admin's: every store's, its own rows
   end
 
   test "shows the done and dropped when a state filter asks for them" do
@@ -152,7 +162,6 @@ class DsmItemsListTest < DsmItemsBase
     %w[s p mod+k mod+. mod+shift+.].each { assert_has(body, %(data-key="#{it}")) }
     assert_match(/class="items-toolbar [^"]*hidden[^"]*" data-items--items-target="bar"/, body)
     assert_has(body, 'id="items-state-form" method="patch" action="/admin/items" data-items--items-target="form"',
-               '<input type="hidden" name="repo" value="anfs-dev/docs">',
                'data-write="/admin/items/anfs-skck"', '<meta name="csrf-token" content="',
                'name="state" value="dropped" disabled', 'name="priority" value="0" disabled')
   end
@@ -502,24 +511,27 @@ class DsmItemsAboveTest < DsmItemsBase
   def setup
     super
     fixtures["dsm.store.list"] += [fixture("store-list.json").first.merge("store" => "org", "space" => "org",
-                                                                          "source_id" => org)]
+                                                                          "source_id" => org, "prefix" => "org")]
     fixtures["wsm.repo.list"] += [{ "repository" => org, "dir" => "/home/me/spaces/org/docs" }]
     fixtures[["dsm.list", { "repo" => repo, "up" => true }]] =
       fixture("list.json").map { it.merge("store" => "anfs") } + [above]
   end
 
   test "lists them with its own, a Store facet when there are two, each row linked in its own store" do
-    get "/admin/items"
+    organizations!("anfs-dev", "org")
+    get "/anfs-dev/items"
 
     assert_has(ids, "org-br4n", "anfs-skck")
     aside = body[%r{<aside id="item-filters".*?</aside>}m]
     assert_has(aside, ">Store<")
     assert_match(/name="store" value="org"/, aside)
-    assert_has(body, 'data-href="/admin/items/org-br4n?repo=org/docs"',
-               'data-write="/admin/items/org-br4n?repo=org/docs"', 'href="/admin/items/org-br4n?repo=org/docs"')
-    assert_has(body, 'data-href="/admin/items/anfs-skck"')
+    # each at its store's space's page: no link names a store (anfs-r569a)
+    assert_match(%r{data-href="/org/items/org-br4n[?"]}, body)
+    assert_match(%r{data-href="/anfs-dev/items/anfs-skck[?"]}, body)
+    assert_has(body, 'data-write="/org/items/org-br4n"')
+    refute_has(body, "repo=")
 
-    get "/admin/items", store: "org"
+    get "/anfs-dev/items", store: "org"
     assert_equal(["org-br4n"], ids)
   end
 
@@ -653,15 +665,16 @@ class DsmItemTest < DsmItemsBase
     refs = body[%r{<section class="items-section items-refs">.*?</section>}m]
     assert_has(refs, "References</h2>", "Names</h3>", "Named by</h3>")
     names = refs[%r{data-refs="names".*?</ul>}m]
-    assert_equal(["/admin/items/rws-b1b1?repo=rws/docs", "/admin/docs/notes/guide.md?repo=rws/docs",
-                  "/admin/items/anfs-v19zc?repo=anfs-dev/docs", "/admin/items/dup-0001?repo=gamma/docs"],
+    # stores the ui does not have (no space of an organisation): Admin's pages, the store by the id
+    assert_equal(["/admin/items/rws-b1b1", "/admin/docs/notes/guide.md",
+                  "/admin/items/anfs-v19zc", "/admin/items/dup-0001"],
                  names.scan(/<a href="([^"]+)"/).flatten)
     assert_has(names, "Beta plan", "The guide", "front matter", "text", "ambiguous prefix", "not found",
                '<code class="font-mono text-xs [overflow-wrap:anywhere]">rws-nope</code>')
     # its own store is not named; another's is
     assert_has(names, '<span title="rws0000000">rws</span>')
     refute_has(names, ">anfs</span>")
-    assert_has(refs[%r{data-refs="named-by".*?</ul>}m], "/admin/items/rws-b2b2?repo=rws/docs", "Beta base", "text")
+    assert_has(refs[%r{data-refs="named-by".*?</ul>}m], "/admin/items/rws-b2b2", "Beta base", "text")
   end
 
   test "has no References section when it names nothing and nothing names it" do
@@ -769,22 +782,23 @@ class DsmWaitingTest < DsmItemsBase
     assert_match(%r{>Work<span class="count [^"]*" aria-label="3 waiting on you">3</span>}, body)
 
     get "/admin"
-    assert_has(body, ">Waiting on you<", 'href="/admin/items/anfs-dj40?repo=anfs-dev/docs"',
+    assert_has(body, ">Waiting on you<", 'href="/admin/items/anfs-dj40"',
                "anfs-skck A Linear-style ui")
   end
 end
 
-# the Items plugin: the project setting
+# the Items plugin: no setting of which store (anfs-r569a): a page's store is its path's; Admin's
+# pages are every store's
 class DsmProjectSettingTest < DsmItemsBase
-  test "is kept per browser, and only a project dsm and wsm both know" do
+  test "has none: /items/project is no page, and ?repo= and the old cookie mean nothing" do
     get "/admin/items/project", repo: repo, back: "/admin/items/board"
+    assert_equal(404, last_response.status)
 
-    assert_equal(302, last_response.status)
-    assert_equal("/admin/items/board", last_response.headers["location"])
-    assert_has(last_response.headers["set-cookie"], "anfs_items_repo=anfs-dev%2Fdocs", "path=/;")
-
-    get "/admin/items/project", back: "https://evil.example/"
-    assert_equal("/admin/items", last_response.headers["location"])
+    get "/admin/items", repo: "other/docs"
+    assert_predicate(last_response, :ok?)
+    assert_has(ids, "anfs-skck")
+    refute_has(body, "repo=", 'name="repo"')
+    assert_nil(last_response.headers["set-cookie"].to_s[/anfs_items_repo/])
   end
 
   test "addresses a store by its wsm id (a space's role: docs), the directory aside, labelled by its space" do
@@ -792,20 +806,21 @@ class DsmProjectSettingTest < DsmItemsBase
 
     get "/admin/items"
 
-    assert_has(body, '<span class="items-project">anfs-dev</span>') # one store: its space, no choice
-    cnfs = { "store" => "cnfs", "space" => "cnfs", "source_id" => "cnfs/docs" }
+    assert_has(body, '<span class="items-project">Every space</span>')
+    cnfs = { "store" => "cnfs", "space" => "cnfs", "source_id" => "cnfs/docs", "prefix" => "cnfs" }
     fixtures["dsm.store.list"] += [fixture("store-list.json").first.merge(cnfs)]
     fixtures["wsm.repo.list"] += [{ "repository" => "cnfs/docs", "dir" => "/x" }]
+    fixtures[["dsm.list", { "repo" => "cnfs/docs" }]] = [fixture("list.json").first.merge("id" => "cnfs-a1b2")]
     ui.opts[:plugins]["items"].changed!
     get "/admin/items"
-    assert_has(body, '<option value="anfs-dev/docs" selected>anfs-dev (anfs-dev/docs)</option>',
-               '<option value="cnfs/docs">cnfs (cnfs/docs)</option>')
+    assert_has(ids, "anfs-skck", "cnfs-a1b2") # every store's
+    refute_has(body, 'name="repo"', "repo=")
   end
 
   test "labels a project of dsm 0.25 (no space) by its name" do
     fixtures["dsm.store.list"] = fixture("store-list.json").map { it.merge("space" => "-", "project" => true) }
 
-    get "/admin/items"
+    get "/admin/items/anfs-skck"
 
     assert_has(body, '<span class="items-project">anfs</span>')
   end
@@ -819,9 +834,8 @@ class DsmProjectSettingTest < DsmItemsBase
   end
 end
 
-# anfs-mvlf2: a page of a project the request named (?repo=) links to that project's pages; the
-# cookie's or the first project's links name none (the next request chooses it anyway)
-# the Items plugin: another project's pages (?repo=)
+# Admin with a second store, rws/docs (rws's store): every store's records together, each at
+# its space's page when the ui has its organisation (anfs-r569a), else Admin's
 # A second project, rws/docs (rws's store)
 module RwsProject
   def rws = (@rws ||= "rws/docs")
@@ -837,10 +851,11 @@ module RwsProject
 
   def rws_project
     fixtures["dsm.store.list"] += [fixture("store-list.json").first.merge("store" => "rws", "space" => "rws",
-                                                                          "source_id" => rws)]
+                                                                          "source_id" => rws, "prefix" => "rws")]
     fixtures["wsm.repo.list"] += [{ "repository" => rws, "dir" => "/home/me/spaces/rws/docs" }]
     fixtures[["dsm.show", { "ref" => "rws-udlp", "repo" => rws }]] = rws_item
-    fixtures[["dsm.list", { "repo" => rws }]] = fixture("list.json").first(3).map { it.merge("unit" => "sites") }
+    fixtures[["dsm.list", { "repo" => rws }]] =
+      fixture("list.json").first(3).map { it.merge("unit" => "sites", "store" => "rws") }
     fixtures[["dsm.show", { "ref" => "sites", "repo" => rws }]] =
       fixtures[["dsm.show", { "ref" => "crm", "repo" => repo }]]
     fixtures[["dsm.feature", { "unit_arg" => "sites", "repo" => rws }]] = []
@@ -856,49 +871,43 @@ class DsmOtherProjectTest < DsmItemsBase
     rws_project
   end
 
-  test "links an item's unit, Blocked by, Blocks and the breadcrumb to that project" do
-    get "/admin/items/rws-udlp", repo: rws
+  test "opens an item of a store no organisation has in Admin, its store by its id's prefix" do
+    get "/admin/items/rws-udlp"
 
-    assert_has(body, '<a href="/admin/units/sites?repo=rws/docs">sites</a>',
-               '<a href="/admin/items/rws-a1b2?repo=rws/docs">rws-a1b2</a>',
-               '<a href="/admin/items/rws-c3d4?repo=rws/docs">rws-c3d4</a>',
-               'data-keys-back="/admin/items?repo=rws/docs"')
-    assert_equal([["/admin/items?repo=rws/docs", "Items"]], crumb_links)
-  end
-
-  test "keeps it on the way back, and in the unit's page, its list and its filters" do
-    get "/admin/items/rws-udlp", repo: rws, back: "/admin/units/sites?repo=rws/docs"
-    assert_equal([["/admin/items?repo=rws/docs", "Items"], ["/admin/units/sites?repo=rws/docs", "sites"]], crumb_links)
-
-    get "/admin/units/sites", repo: rws
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["dsm.show", { "ref" => "sites", "repo" => rws }])
-    assert_equal([["/admin/items?repo=rws/docs", "Items"]], crumb_links)
-    assert_has(body, 'href="/admin/items?repo=rws/docs&unit=sites"',
-               'data-href="/admin/items/anfs-skck?repo=rws/docs&back=%2Fadmin%2Funits%2Fsites%3Frepo%3Drws%2Fdocs"')
+    assert_has(reads, ["dsm.show", { "ref" => "rws-udlp", "repo" => rws }])
+    assert_has(body, '<a href="/admin/items/rws-a1b2">rws-a1b2</a>', '<a href="/admin/items/rws-c3d4">rws-c3d4</a>')
+    assert_equal([["/admin/items", "Items"]], crumb_links)
+    refute_has(body, "repo=")
   end
 
-  test "keeps it in the list's filter links, tabs, rows and the sidebar's form and links" do
-    get "/admin/items", repo: rws, state: "ready"
+  test "lists every store's items; with its organisation, each row at its space's page" do
+    organizations!("rws")
+    get "/admin/items", state: "ready"
 
-    aside = body[%r{<aside id="item-filters".*?</aside>}m]
-    assert_has(aside, '<input type="hidden" name="repo" value="rws/docs">',
-               'href="/admin/items?repo=rws/docs&state=ready&not=state"', # Leave them out
-               'href="/admin/items?repo=rws/docs&state=ready&group=state"') # Group
-    aside.scan(/<a href="([^"]+)"/).flatten.each { assert_includes it, "repo=rws/docs" }
+    assert_predicate(last_response, :ok?)
+    assert_has(reads, ["dsm.list", { "repo" => rws, "up" => true }], ["dsm.list", { "repo" => repo, "up" => true }])
+    assert_match(%r{data-href="/rws/items/anfs-[a-z0-9]+[?"]}, body)
+    assert_match(%r{data-write="/rws/items/anfs-[a-z0-9]+"}, body)
+    assert_match(%r{data-href="/admin/items/anfs-[a-z0-9]+[?"]}, body) # anfs-dev's: no organisation here
+    refute_has(body, "repo=", 'name="repo"')
+  end
 
-    back = "%2Fadmin%2Fitems%3Frepo%3Drws%2Fdocs%26state%3Dready"
-    assert_has(body, '<input type="hidden" name="repo" value="rws/docs">',
-               'href="/admin/items/board?repo=rws/docs&state=ready"', 'href="/admin/items?repo=rws/docs"',
-               "data-href=\"/admin/items/anfs-skck?repo=rws/docs&back=#{back}\"")
-    body.scan(/data-href="([^"]+)"/).flatten.each { assert_includes it, "repo=rws/docs" }
+  test "goes to an item's, a notice's page at its space's, with its organisation" do
+    organizations!("rws")
+    get "/admin/items/rws-udlp", back: "/admin/items"
+    assert_equal(302, last_response.status)
+    assert_equal("/rws/items/rws-udlp?back=%2Fadmin%2Fitems", last_response.location)
+
+    get "/admin/register/rws-kwld"
+    assert_equal("/rws/register/rws-kwld", last_response.location)
   end
 
   test "keeps the query when /admin/items/units/:unit moves to /admin/units/:unit" do
-    get "/admin/items/units/sites", repo: rws
+    get "/admin/items/units/sites", state: "ready"
 
     assert_equal(301, last_response.status)
-    assert_equal("/admin/units/sites?repo=rws%2Fdocs", last_response.location)
+    assert_equal("/admin/units/sites?state=ready", last_response.location)
   end
 
   test "leaves the links of a page that named no project as they were" do
@@ -906,7 +915,7 @@ class DsmOtherProjectTest < DsmItemsBase
 
     assert_has(body, '<a href="/admin/units/toolkit-api">toolkit-api</a>')
     assert_equal([["/admin/items", "Items"]], crumb_links)
-    refute_has(body, "repo=anfs-dev")
+    refute_has(body, "repo=")
   end
 end
 
@@ -927,9 +936,16 @@ class DsmItemWritesTest < DsmItemsBase
                  plugin_jobs.started.first[:request])
   end
 
-  test "refuses anything else: another state, a priority out of range, a project it does not know, no write" do
-    [{ repo:, state: "active" }, { repo:, priority: "7" }, { repo: "other/docs", state: "done" },
-     { repo:, promote: "1" }, { repo:, state: "" }].each do |params|
+  test "writes to the store of the page's path: a repo the request names is nothing (anfs-r569a)" do
+    write "/admin/items/anfs-skck", { repo: "other/docs", state: "done" }
+
+    assert_predicate(last_response, :ok?)
+    assert_equal(Anfs::Request.of("dsm.state", id: "anfs-skck", state: "done", repo:),
+                 plugin_jobs.started.first[:request])
+  end
+
+  test "refuses anything else: another state, a priority out of range, no write" do
+    [{ state: "active" }, { priority: "7" }, { promote: "1" }, { state: "" }].each do |params|
       write "/admin/items/anfs-skck", params
       assert_equal(422, last_response.status, params.inspect)
     end
@@ -1032,7 +1048,7 @@ class DsmOrganizationTest < DsmItemsBase
   test "an attention line on the organisation's Home links to the record at its store's space" do
     project = DsmUi.projects(ui.opts[:plugins].first).first.find { |row| row.repo == rws }
     assert_equal "/rws/items/rws-a1b2", DsmUi.home_path("rws", project, "/items/rws-a1b2")
-    admin = DsmUi::Project.new(name: "rws", repo: rws, source: "/s")
-    assert_equal "/items/x?repo=rws/docs", DsmUi.home_path(nil, admin, "/items/x")
+    # Admin's Home: under /admin (anfs/ui places it), whose page goes to the space's
+    assert_equal "/items/x", DsmUi.home_path(nil, project, "/items/x")
   end
 end

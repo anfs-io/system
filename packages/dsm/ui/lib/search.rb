@@ -12,10 +12,10 @@ module DsmUi
   # store other than the page's given that store's repo (its own pages, and its writes, are there);
   # a store the ui cannot address keeps the page's
   def self.with_repos(rows, project, projects)
-    repos = projects.to_h { [it.name, it.repo] }
+    repos = store_repos.merge(projects.to_h { [it.name, it.repo] }) # a store above in another organisation too
     rows.map do |row|
       repo = repos[row.store]
-      with_repo(row, (repo if repo && project && repo != project.repo))
+      with_repo(row, (repo if repo && (project.nil? || repo != project.repo)))
     end
   end
 
@@ -79,14 +79,7 @@ module DsmUi
     facet "state", "State"
     facet "unit", "Unit"
 
-    def self.link_order = %i[project query facets per]
-
-    attr_reader :repo
-
-    def initialize(rows, raw = {})
-      super
-      @repo = DsmUi.named(@params["repo"])
-    end
+    def self.link_order = %i[query facets per]
 
     # The facets in use (the words are the search, not a filter)
     def in_use = active.size
@@ -104,7 +97,5 @@ module DsmUi
 
     # dsm matched the words: every row is admitted by them
     def admitted?(_row) = true
-
-    def project_pairs(_changes) = repo ? [["repo", repo]] : []
   end
 end

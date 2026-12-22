@@ -3,7 +3,8 @@
 module Anfs
   # A plugin's sections of Home's "needs you" (Anfs::Plugin's DSL): attention label, path { lines }.
   # Its paths are as it declares them (/items/waiting); what it gives a Home is placed where that
-  # Home is (Anfs.place: /admin/items/waiting, /lgat/items/waiting).
+  # Home is (Anfs.place: /admin/items/waiting, /lgat/items/waiting), a path of its own (its first
+  # segment one of its prefixes) only: another is a space's (/anfs/items/x, anfs-r569a), as it is.
   module PluginAttentions
     # A section of Home's "needs you": label, the page it links to, and a block giving its lines
     # (Lines, most urgent first; empty when nothing waits). A block that takes an argument is given
@@ -24,12 +25,15 @@ module Anfs
       end
     end
 
+    # Whether path is one of its own (/items/x: its name's or a branch's), which the ui places
+    def own_path?(path) = prefixes.include?(path.to_s[%r{\A/([^/?#]+)}, 1])
+
     private
 
     def attention_lines(attention, org, scoped)
       cached([:attention, attention.path, org], Plugin::COUNT_TTL) do
         lines = Array(scoped ? attention.rows.call(org) : attention.rows.call).grep(Plugin::Line)
-        lines.map { |line| line.with(href: Anfs.place(org, line.href)) }
+        lines.map { |line| line.with(href: own_path?(line.href) ? Anfs.place(org, line.href) : line.href) }
       rescue StandardError
         []
       end

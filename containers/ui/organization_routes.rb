@@ -19,6 +19,8 @@ module OrganizationRoutes
   # The resources of a space that are the ui's own (a plugin's organisation pages are the others):
   # each a `resource core` line of the kernel's reserved-names (a test holds them equal)
   RESOURCES = %w[spaces events packages containers images skills blueprints targets].freeze
+  # A space's row actions but Remove (its DELETE): Install, Reinstall (row_request)
+  SPACE_VERBS = /(#{(Anfs::KINDS.fetch("spaces").subjects.keys - [Anfs::REMOVE]).join("|")})/
 
   # The organisation the request is in, nil outside one (Admin, Help): a plugin's routes and paths
   # read it
@@ -45,10 +47,6 @@ module OrganizationRoutes
   # /lgat/technical/items/x), else Admin's (/admin/items/x). Its path blocks give theirs so
   # (Anfs::RouteNames::Mount)
   def place_path(path) = Anfs.place(organization && (space || organization.name), path)
-
-  # A path of space id's (/<id>/items/x: its resource), the one a plugin's link to a record of
-  # another space's goes to (dsm: an item of a store above); Admin's path when there is no organisation
-  def space_place_path(id, path) = organization ? Anfs.place(id, path) : place_path(path)
   def catalog = opts[:catalog]
 
   # Where / goes: the organisation the cookie remembers, else the first, else Admin
@@ -70,19 +68,38 @@ module OrganizationRoutes
     "/#{space}"
   end
 
+  # A row's action as a request (Views::RowAction): a space of the page's organisation's at the
+  # space's path (anfs-r569a: POST /<org>/<space path>/install, DELETE /<org>/<space path>; the
+  # space's writes, space_writes), else the kind's (/admin/spaces/<id>/install)
+  def row_request(kind, verb, subject)
+    return kind.action_request(verb, subject) unless kind.key == "spaces" && organization&.owns?(subject)
+
+    verb == Anfs::REMOVE ? ["delete", "/#{subject}"] : ["post", "/#{subject}/#{verb}"]
+  end
+
   private
 
   def org_route(route, org)
     @organization = org
     @space = org.name
     remember(org)
-    route.is { route.get { org_layout(org.name, "org", org_home(org)) } }
+    space_is(route, org.name) { org_layout(org.name, "org", org_home(org)) }
     space_route(route, org, org.name)
   end
 
-  # The rest of the path in space id: a resource of it, else a space under it (its page, and its
-  # own rest); nil, a 404, for a segment that is neither
+  # A space's path itself: its page (GET), and its removal (DELETE: its row action, row_request)
+  def space_is(route, id, &)
+    route.is do
+      route.get(&)
+      route.delete { act(Anfs::KINDS.fetch("spaces"), Anfs::REMOVE, id) }
+    end
+  end
+
+  # The rest of the path in space id: its row action's verb (POST /<space path>/install:
+  # row_request; a POST is no page, so no space's name is taken), a resource of it, else a space
+  # under it (its page, and its own rest); nil, a 404, for a segment that is none of them
   def space_route(route, org, id)
+    route.post(SPACE_VERBS) { |verb| act(Anfs::KINDS.fetch("spaces"), verb, id) }
     route.on(String) do |segment|
       next space_resource(route, org, id, segment) if resource?(segment)
 
@@ -90,7 +107,7 @@ module OrganizationRoutes
       next unless space?(sub)
 
       @space = sub
-      route.is { route.get { org_space_page(org, sub) } }
+      space_is(route, sub) { org_space_page(org, sub) }
       space_route(route, org, sub)
     end
   end

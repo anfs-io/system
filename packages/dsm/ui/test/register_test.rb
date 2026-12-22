@@ -65,7 +65,7 @@ class DsmRegisterRailTest < DsmRegisterBase
 
     get "/admin"
     assert_has(body, "Notices for you", "#{proposal} Colour palette (org/tech: consulted)",
-               %(href="/admin/register/#{proposal}?repo=anfs-dev/docs"))
+               %(href="/admin/register/#{proposal}"))
   end
 end
 
@@ -132,7 +132,8 @@ class DsmNoticeTest < DsmRegisterBase
     get "/admin/register/#{proposal}"
 
     assert_has(panel, "Responses", %(action="/admin/register/#{proposal}/responses"),
-               'name="q" value="Q1"', 'name="repo" value="anfs-dev/docs"')
+               'name="q" value="Q1"')
+    refute_has(panel, 'name="repo"')
   end
 
   test "reads only for a viewer who may not act" do
@@ -164,9 +165,8 @@ class DsmResponsesTest < DsmRegisterBase
     assert_equal({ "comment" => "talk first", "discuss" => true }, params.slice("comment", "discuss"))
   end
 
-  test "refuses (422) a question that is no Q<n>, another act, a project it does not know" do
-    [{ q: "Q1;x", act: "answer", value: "true" }, { q: "Q1", act: "withdraw" },
-     { q: "Q1", act: "answer", value: "true", repo: "other/docs" }].each do |params|
+  test "refuses (422) a question that is no Q<n>, another act" do
+    [{ q: "Q1;x", act: "answer", value: "true" }, { q: "Q1", act: "withdraw" }].each do |params|
       respond(params)
       assert_equal(422, last_response.status, params.inspect)
     end

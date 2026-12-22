@@ -45,10 +45,10 @@ class DsmDocsBase < PluginTest
 end
 
 class DsmDocsTest < DsmDocsBase
-  test "keeps the project setting for every page of the plugin" do
+  test "has no project setting: /docs is the store of its path's (Admin: every store's)" do
     get "/admin/items/project", repo: repo, back: "/admin/docs/decisions"
 
-    assert_equal("/admin/docs/decisions", last_response.location)
+    assert_equal(404, last_response.status)
   end
 end
 
@@ -183,27 +183,24 @@ class DsmUnitDocsTest < DsmDocsBase
   end
 end
 
-# anfs-mvlf2: a page that named its project (?repo=) keeps it in every link, as the Items pages do
-# the Documents pages: a page that named its project
+# the Documents pages: a request that names a store (?repo=) is nothing to them (anfs-r569a): no
+# link names one
 class DsmDocsProjectTest < DsmDocsBase
-  def named = (@named ||= "repo=anfs-dev/docs")
-
-  test "keeps it in the list's tabs, rows, filter form and Clear" do
+  test "names no store in the list's tabs, rows, filter form and Clear" do
     get "/admin/docs", repo: repo, type: "standard"
 
-    assert_has(body, %(href="/admin/docs?#{named}" aria-current="page"), %(href="/admin/docs/decisions?#{named}"),
-               %(data-href="/admin/docs/standards/roda-apps.md?#{named}"),
-               '<input type="hidden" name="repo" value="anfs-dev/docs">',
-               %(<a href="/admin/docs?#{named}" class="self-center text-sm"))
+    assert_has(body, %(href="/admin/docs" aria-current="page"), %(href="/admin/docs/decisions"),
+               %(data-href="/admin/docs/standards/roda-apps.md"), %(<a href="/admin/docs" class="self-center text-sm"))
+    refute_has(body, "repo=", 'name="repo"')
   end
 
-  test "keeps it in the decisions' rows and a document's relations and breadcrumb" do
+  test "names none in the decisions' rows and a document's relations and breadcrumb" do
     get "/admin/docs/decisions", repo: repo
-    assert_has(body, %(data-href="/admin/units/catalog?#{named}#d1" data-kind="unit"))
+    assert_has(body, %(data-href="/admin/units/catalog#d1" data-kind="unit"))
 
     get "/admin/docs/standards/roda-apps.md", repo: repo
-    assert_has(body, %(<a href="/admin/units/toolkit-api?#{named}">toolkit-api</a>),
-               %(<a href="/admin/items/anfs-n5llj?#{named}">anfs-n5llj</a>),
-               %(<a href="/admin/docs?#{named}" class=))
+    assert_has(body, %(<a href="/admin/units/toolkit-api">toolkit-api</a>),
+               %(<a href="/admin/items/anfs-n5llj">anfs-n5llj</a>), %(<a href="/admin/docs" class=))
+    refute_has(body, "repo=")
   end
 end

@@ -17,11 +17,12 @@ module PluginRoutes
   # actions are allowed: else 403. The action's block gets the request's params with subject, and
   # says the request (its typed call; nil refuses: 422). Answers with the job, for the page to say (a Turbo Stream into
   # #plugin-flash); the page is refreshed when it ends.
-  def plugin_act(verb, subject)
+  # given: params the route knows from the path (dsm: the page's store), over the request's
+  def plugin_act(verb, subject, given = {})
     refuse(403) unless may_act? && same_origin?
     check_csrf!
     subject = subject.to_s
-    refuse(422) unless (call = plugin.action_call(verb, request.params.merge("subject" => subject)))
+    refuse(422) unless (call = plugin.action_call(verb, request.params.merge(given, "subject" => subject)))
 
     flash(jobs.start_call(owner: plugin, verb: verb.to_s, subject:, request: call), call)
   end

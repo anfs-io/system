@@ -52,7 +52,7 @@ NT_SPACE_RE='^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$'
 # What every reading of a notice shares, jq: the tree, visibility, the state in effect, the
 # statuses. $t: {space: parent}; $as: the asking space; $all: every notice of the register;
 # $today: YYYY-MM-DD; $qa: {id: [questions]}; $up: the backlinks (target, id, type, state, via,
-# spaces, ...); $base, $q: the ui's address and ?repo=
+# spaces, ...); $base, $q: the ui's address (its space's path) and a query (none: anfs-r569a)
 # shellcheck disable=SC2016
 NT_JQ_DEFS='
 def chain($t): [limit(64; recurse(if ($t[.] // null) != null then $t[.] else empty end))];
@@ -302,7 +302,7 @@ _nt_rows() {
   local today base="" q=""
   _nt_today; today="$REPLY"
   if [[ -n "${DSM_UI_URL:-}" ]]; then
-    _fmt_ui_base "${NT_RI:-}"; base="$REPLY" q="$FMT_UI_Q"
+    _fmt_ui_base "${NT_RI:-}"; base="$REPLY"
   fi
   NT_ROWS=$(jq -c --arg as "$NT_AS" --argjson t "$NT_TREE" --arg today "$today" --argjson qa "$NT_QA" \
       --argjson up "$NT_UP" --arg base "$base" --arg q "$q" "$NT_JQ_DEFS"'

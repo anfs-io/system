@@ -15,7 +15,6 @@ module Views
       private
 
       def hidden_fields
-        hidden("repo", @filters.repo) if @filters.repo
         not_fields
       end
 

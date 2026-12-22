@@ -13,10 +13,9 @@ module Views
 
       # questions: dsm question <id>'s result (the answer panel: Answers), nil none read
       # graph: dsm graph <id>'s result (its Dependencies section), nil none read
-      def initialize(result:, id: nil, back: "/items", questions: nil, repo: nil, may_act: true, graph: nil)
+      def initialize(result:, id: nil, back: "/items", questions: nil, may_act: true, graph: nil)
         @result = result
         @graph = graph
-        @repo = repo
         @id = id
         @back = back
         @questions = questions
@@ -38,14 +37,14 @@ module Views
               sections
               render Graph.new(result: @graph, id: @item.id, back: @back) if @graph
               render Views::Docs::Section.new(record: @item)
-              render Refs.new(record: @item, repo: @repo, back: @back)
+              render Refs.new(record: @item, back: @back)
               timeline
             end
             # Beside the document: its questions (on a phone above it), then its properties
             # (it stays in view as the body scrolls, unless questions make it long)
             div(class: "items-side flex min-w-0 flex-col gap-4 max-lg:order-first lg:self-start " \
                        "#{"lg:sticky lg:top-16" unless questions?}") do
-              render Answers.new(result: @questions, id: @item.id, repo: @repo, may_act: @may_act) if @questions
+              render Answers.new(result: @questions, id: @item.id, may_act: @may_act) if @questions
               aside(class: "items-properties hidden lg:block", aria_label: "Properties") { properties }
             end
           end

@@ -4,72 +4,63 @@ require "rack/utils"
 require "uri"
 
 module DsmUi
-  # The project a request named (?repo=<id>), nil when it named none (anfs-mvlf2). Every link the
-  # plugin builds carries it (carry, in plugin.rb's path declarations; Filters and DocFilters keep it
-  # with the view): only a request that named its project has a next request that would choose
-  # another, the cookie and the first project being the same for a page and the links it opens.
-  def self.named(value)
-    value = Array(value).last.to_s
-    value if REPO.match?(value)
+  # path in the store repo's place (anfs-r569a: no link names a store; the path does): the
+  # request's place when repo is none (nil, false) or the store that place reads, else the store's
+  # space's (/anfs/items/x, /anfs/technical/items/x), from Admin too; a store whose space is in no
+  # organisation the ui has (none to be at) at the request's place. Outside a request (scope nil)
+  # as declared. In Admin an item's or a notice's id names its store by its prefix (store_of_id)
+  def self.carry(scope, path, repo = nil, id: nil)
+    repo = store_of_id(id) if !repo && id && org(scope).nil?
+    return at(scope, path) if !repo || repo == place_default(scope)
+
+    space = addressable_space(scope, repo)
+    space ? "/#{space}#{path}" : at(scope, path)
   end
 
-  # path with the project: repo, else the one the request named when scope is the app answering a
-  # request (a view's paths, a route's); repo false, or outside a request (the plugin's paths), none.
-  # In an organisation (anfs-r569a) a store's records are at its space's path, so a link names no
-  # ?repo=: the page's own store's at the page's place (/anfs/technical/items/x), another store's at
-  # its space's (/anfs/items/x); ?repo= only for a store no space names alone (a space with more
-  # than one store: the request's override)
-  def self.carry(scope, path, repo = nil)
-    repo = named(repo.nil? ? requested(scope) : repo)
-    placed = org(scope) && repo && placed_at_space(scope, path, repo)
-    return placed if placed
-
-    path = at(scope, path)
-    return path if repo.nil? || path.match?(/[?&]repo=/)
-
-    repo_query(path, repo)
-  end
-
-  # A record's page on a Home (an attention's line, outside a request): in an organisation at its
-  # store's space's path (/anfs/items/x; anfs/ui leaves a path already in the organisation as it
-  # is), else with ?repo= (Admin's, which anfs/ui places under /admin)
-  def self.home_path(org, project, path)
-    space = project && store_space(project.repo)
-    return "/#{space}#{path}" if org && space
-
-    carry(nil, path, project&.repo)
-  end
-
-  def self.repo_query(path, repo)
-    base, query = path.split("?", 2)
-    query ? "#{base}?repo=#{repo}&#{query}" : "#{base}?repo=#{repo}"
-  end
-
-  # path at the place repo's records are, in an organisation: the page's when repo is the store
-  # its place reads by itself (DsmUi.context), else the store's space's when that space reads it by
-  # itself; nil when neither (the link carries ?repo=)
-  def self.placed_at_space(scope, path, repo)
-    return at(scope, path) if repo == place_default(scope)
-
+  # The space of store repo when the ui has its organisation (the request's app knows them: anfs/ui's
+  # organizations), nil else (an older ui, a space in none: its records are Admin's)
+  def self.addressable_space(scope, repo)
     space = store_space(repo)
-    scope.space_place_path(space, path) if space && scope.respond_to?(:space_place_path)
+    return unless space && scope.respond_to?(:organizations) && scope.organizations
+
+    space if scope.organizations[owner(space)]
   end
 
-  # The store the request's place reads when no ?repo= names one (DsmUi.context keeps it on the request)
+  # A record's page on a Home (an attention's line, outside a request): on an organisation's at its
+  # store's space's path (/anfs/items/x; anfs/ui places a path that is not one of the plugin's own as
+  # it is), on Admin's under /admin (its record's page there goes to its space's)
+  def self.home_path(org, project, path)
+    space = org && project && store_space(project.repo)
+    space ? "/#{space}#{path}" : path
+  end
+
+  # The store the request's place reads (DsmUi.context keeps it on the request): nil in Admin
   def self.place_default(scope) = scope.respond_to?(:request) && scope.request&.env&.[](PLACE_STORE)
 
   PLACE_STORE = "dsm_ui.place_store"
 
-  # The space whose own store repo is, the only store it has: nil for a store no space names, or one
-  # of a space's several (DsmUi.projects keeps the map, as it reads the stores)
+  # The space whose store repo is (DsmUi.projects keeps the map, as it reads the stores): nil for a
+  # store no space names. One store a space: a space that ever declares several would need its
+  # store in the path, which is not built
   def self.store_space(repo) = (@store_spaces || {})[repo]
 
+  # The store whose items' ids start <prefix>-: nil when none does, or more than one
+  def self.store_of_id(id) = (@store_prefixes || {})[id.to_s[/\A([a-z][a-z0-9]*)-/, 1]]
+
+  # Every store's repo by its name (dsm's rows name their store so), the organisation's or not
+  def self.store_repos = @store_repos || {}
+
   def self.store_spaces=(projects)
-    by_space = projects.select(&:space).group_by(&:space)
-    @store_spaces = by_space.filter_map { |space, stores| [stores.first.repo, space] if stores.one? }.to_h.freeze
+    @store_repos = projects.to_h { [it.name, it.repo] }.freeze
+    @store_spaces = projects.select(&:space).to_h { [it.repo, it.space] }.freeze
+    @store_prefixes = by_prefix(projects)
   end
 
-  def self.requested(scope) = scope.respond_to?(:request) && scope.request&.params&.[]("repo")
+  # {prefix => repo} of the stores whose prefix no other store has
+  def self.by_prefix(projects)
+    projects.select(&:prefix).group_by(&:prefix)
+            .filter_map { |prefix, stores| [prefix, stores.first.repo] if stores.one? }.to_h.freeze
+  end
 
   # The organisation the request is in (anfs/ui's App#organization, anfs-ky0g6: /<org>/items), nil
   # in Admin (/admin/items, every organisation's stores), or outside a request
@@ -95,12 +86,9 @@ module DsmUi
     placed.empty? || !path.start_with?("#{placed}/") ? path : path.delete_prefix(placed)
   end
 
-  # A path with its query (a filter's params): items_path(unit: "ui") is /items?unit=ui; the
-  # project (repo, a REPO) first and as it is written, so a link reads ?repo=rws/docs
+  # A path with its query (a filter's params): items_path(unit: "ui") is /items?unit=ui
   def self.with_query(path, query)
     pairs = query.flat_map { |key, values| Array(values).map { [key.to_s, it] } }
-    repo, pairs = pairs.partition { |key, value| key == "repo" && named(value) }
-    path = carry(nil, path, repo.first.last) if repo.any?
     return path if pairs.empty?
 
     "#{path}#{path.include?("?") ? "&" : "?"}#{URI.encode_www_form(pairs)}"
@@ -125,14 +113,13 @@ module DsmUi
                  Filter.new("unit", "Unit", "unit"), Filter.new("month", "Date", "date")].freeze
     QUERY_MAX = 200
 
-    attr_reader :rows, :declared, :selected, :query, :repo
+    attr_reader :rows, :declared, :selected, :query
 
     def initialize(rows, query_string, declared: DOCS)
       @rows = rows
       @declared = declared
       raw = self.class.parse(query_string)
       @query = Array(raw["q"]).last.to_s.strip[0, QUERY_MAX]
-      @repo = DsmUi.named(raw["repo"]) # the project the page named, kept with the view
       @selected = pick(raw)
     end
 
@@ -166,15 +153,12 @@ module DsmUi
     end
 
     # The query of this view as pairs, for a link (a pager's, a header's)
-    def pairs = kept + selected.map { |key, value| [key, value] } + (query.empty? ? [] : [["q", query]])
+    def pairs = selected.map { |key, value| [key, value] } + (query.empty? ? [] : [["q", query]])
 
     def href(path) = DsmUi.with_query(path, pairs)
 
-    # Every filter and the search cleared; the project kept
-    def cleared(path) = DsmUi.with_query(path, kept)
-
-    # What a link keeps whatever the filters: the project the page named
-    def kept = repo ? [["repo", repo]] : []
+    # Every filter and the search cleared
+    def cleared(path) = path
 
     private
 

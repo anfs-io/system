@@ -426,6 +426,10 @@ class PluginOrganizationPagesTest < PluginTest
                                                 "note" => nil, "id" => "aaaaaaaaaa", "holder" => nil }])
     get "/lgat/web/hello"
     assert last_response.ok?
+    # its rail's entry is the space's page (anfs-r569a), its own links placed there
+    rail = last_response.body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
+    assert_includes rail, 'href="/lgat/web/hello"'
+    refute_includes rail, 'href="/lgat/hello"'
     get "/lgat/nope/hello"
     assert_equal 404, last_response.status
   end

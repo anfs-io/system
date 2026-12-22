@@ -51,7 +51,7 @@ module Views
       if self.class.failed?(@job)
         a(href: "/commands/#{@job.id}", class: "tone-bad", title: @job.output.last) { "#{@job.verb} #{@job.status}" }
       end
-      method, path = @kind.action_request(@verb, @subject)
+      method, path = request_of
       form(method:, action: path, data: confirmation) do
         input(type: "hidden", name: "back", value: @back) unless @back.empty?
         input(type: "hidden", name: "refresh", value: "1") if @refresh
@@ -76,6 +76,13 @@ module Views
     end
 
     private
+
+    # Where it posts: the app's (App#row_request: a space of the page's organisation at its own
+    # path, anfs-r569a), else the kind's (rendered outside an app: a test's)
+    def request_of
+      app = context[:app]
+      app.respond_to?(:row_request) ? app.row_request(@kind, @verb, @subject) : @kind.action_request(@verb, @subject)
+    end
 
     def confirmation = @confirm || CONFIRM.include?(@verb) ? { turbo_confirm: "#{@label} #{@subject}?" } : {}
   end

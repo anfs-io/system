@@ -5,7 +5,7 @@ module Views
     # An item's (or unit's) references across stores (anfs-ivt4w; dsm FORMAT.md 2.11): what it
     # names (dsm show's refs: its front matter's refs:, the ids in its text, its links to items)
     # and what names it (backlinks, from every store on the machine), each a link to its page in its
-    # own store (?repo=). A reference that resolves nowhere, and a bare id whose prefix is several
+    # own store (its space's path). A reference that resolves nowhere, and a bare id whose prefix is several
     # stores', are said so.
     class Refs < Phlex::HTML
       include Parts
@@ -13,11 +13,10 @@ module Views
       TYPES = { "item" => "item", "unit" => "unit", "doc" => "doc", "notice" => "notice" }.freeze
       VIA = { "refs" => "front matter", "prose" => "text", "link" => "link" }.freeze
 
-      # record: dsm show --json's; repo: the page's store; back: the way back the links carry
-      def initialize(record:, repo: nil, back: nil)
+      # record: dsm show --json's; back: the way back the links carry
+      def initialize(record:, back: nil)
         @out = Array(record.refs)
         @in = Array(record.backlinks)
-        @repo = repo
         @back = back
       end
 
@@ -74,7 +73,7 @@ module Views
 
       # Its store, when it is not the page's
       def store(ref)
-        return if ref.repo.nil? || ref.repo == @repo
+        return if ref.repo.nil? || ref.repo == DsmUi.place_default(context[:app])
 
         span(title: ref.store_id.to_s) { ref.store.to_s }
       end
@@ -82,7 +81,7 @@ module Views
       def href_of(ref)
         return unless DsmUi.field(ref, :resolved) != false && ref.repo
 
-        repo = ref.repo.include?("/") ? ref.repo : false
+        repo = ref.repo.include?("/") ? ref.repo : nil
         case ref.type
         when "item" then Anfs::Back.link(paths.item_path(ref.id, repo:), @back, plain: paths.items_path)
         when "unit" then paths.unit_path(ref.id, repo:)

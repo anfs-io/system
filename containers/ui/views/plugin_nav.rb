@@ -26,7 +26,7 @@ module Views
     end
 
     # The search box in an organisation: a plugin's whose search is one of its organisation pages,
-    # under /<org>; nil when none is
+    # under /<org> (or a space's in it: its id); nil when none is
     def organization_search(org)
       plugins.each do |plugin|
         next unless plugin.respond_to?(:search) && (found = plugin.search)
@@ -52,8 +52,8 @@ module Views
     end
 
     # An organisation's rail entries (anfs-ky0g6): each plugin's navs under its organisation pages
-    # (Anfs::Plugin#organization_pages), every path under /<org>; no counts (they are every
-    # organisation's)
+    # (Anfs::Plugin#organization_pages), every path under /<org>, or a space's in it (org: its id,
+    # anfs/technical: anfs-r569a); no counts (they are every organisation's)
     def organization_entries(org)
       plugins.flat_map do |plugin|
         next [] unless plugin.respond_to?(:organization_entries)

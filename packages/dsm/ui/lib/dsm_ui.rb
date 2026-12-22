@@ -5,6 +5,7 @@
 # the board, an item's body as sections.
 # No I/O here but through the plugin's read (the toolkit API).
 require "date"
+require "delegate"
 
 module DsmUi
   STATES = %w[draft ready done dropped].freeze
@@ -17,7 +18,7 @@ module DsmUi
   ITEM_FILE = %r{\Aitems/(#{ID_PATTERN})-[^./]+\.md\z}
   # The writes PATCH /items/:id takes, each one param (state=done, priority=2): the plugin's actions
   WRITES = %w[state priority].freeze
-  # A wsm repository id: <space>/<path>, as dsm --repo takes it
+  # A wsm repository id: <space>/<path>, as dsm --repo takes it (a write's, which the route names)
   REPO = %r{\A[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+\z}
   # The board's columns, what is moving first: active is derived (a branch, or commits not merged),
   # never set; blocked too (anfs-rbv2c: ready, but an item of its after: is open; dsm list's
@@ -35,8 +36,9 @@ module DsmUi
 
   # A docs store (dsm store list): name its label (its prefix), space the space it is the docs of
   # (none: a store no space names), the label people pick it by
-  Project = Data.define(:name, :repo, :source, :space, :above) do
-    def initialize(name:, repo:, source:, space: nil, above: []) = super
+  # (its prefix: its items' ids start <prefix>-)
+  Project = Data.define(:name, :repo, :source, :space, :above, :prefix) do
+    def initialize(name:, repo:, source:, space: nil, above: [], prefix: nil) = super
     def label = space || name
   end
 
@@ -73,7 +75,8 @@ module DsmUi
   # The stores above it (its parent spaces' docs), whose changes its list shows too: none when dsm says none
   def project_of(row, repo)
     Project.new(name: row.store, repo:, source: row.source, space: space_of(row),
-                above: Array(row.respond_to?(:above) ? row.above : nil))
+                above: Array(row.respond_to?(:above) ? row.above : nil),
+                prefix: (row.prefix.to_s if row.respond_to?(:prefix) && !row.prefix.to_s.empty?))
   end
 
   # A store's space (dsm store list's space; - or none: a store no space names)
@@ -82,16 +85,9 @@ module DsmUi
   # Every project's list read: [[project, result]]
   def lists(plugin, projects) = projects.map { |proj| [proj, plugin.read { it.dsm.list(repo: proj.repo) }] }
 
-  # The one asked for (a repo id), else the first
-  def choose(projects, repo) = projects.find { it.repo == repo } || projects.first
-
-  # The project setting, kept per browser for Admin's pages (an organisation's read their place's)
-  COOKIE = "anfs_items_repo"
-  # Where choosing a project goes back to: the page it was chosen on
-  # (an organisation's or one of its spaces': /<org>/items, /<org>/<space path>/items)
+  # Where a page is: Admin's (/admin), an organisation's or one of its spaces' (/<org>,
+  # /<org>/<space path>): what the ways back (DsmUi.back) take before a page's own path
   ORG_PREFIX = "(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*"
-  PROJECT_BACK = [%r{\A#{ORG_PREFIX}/items(/[a-z]+)?\z}, %r{\A#{ORG_PREFIX}/docs(/decisions)?\z},
-                  %r{\A#{ORG_PREFIX}/units/#{UNIT_PATTERN}\z}, %r{\A#{ORG_PREFIX}/register\z}].freeze
 
   # Lower priority first (0 is the most urgent), none last; then the newest
   def sort(items)

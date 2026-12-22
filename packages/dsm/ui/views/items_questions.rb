@@ -15,12 +15,11 @@ module Views
 
       FIELD = "w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"
 
-      # repo: the project's (the form names it, as the S and P menus' do); action: where a form
-      # posts (an item's answers; a notice's responses: Views::Register::Notice), title: the heading
-      def initialize(result:, id:, repo: nil, may_act: true, action: nil, title: "Questions")
+      # action: where a form posts (an item's answers; a notice's responses: Views::Register::Notice;
+      # the path names the store), title: the heading
+      def initialize(result:, id:, may_act: true, action: nil, title: "Questions")
         @result = result
         @id = id
-        @repo = repo
         @may_act = may_act
         @action = action
         @title = title
@@ -90,7 +89,6 @@ module Views
       def form_of(row)
         form(method: "post", action: @action || paths.answers_path(@id),
              class: "items-qa-form mt-2 flex flex-col gap-2") do
-          input(type: "hidden", name: "repo", value: @repo) if @repo
           input(type: "hidden", name: "q", value: row["id"])
           field(row)
           label(class: "flex flex-col gap-1 text-xs text-muted-foreground") do
@@ -168,7 +166,6 @@ module Views
         private
 
         def hidden_fields
-          hidden("repo", @filters.repo) if @filters.repo
           not_fields
           order_fields
         end

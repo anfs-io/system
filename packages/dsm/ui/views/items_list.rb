@@ -12,7 +12,7 @@ module Views
     # The search over id and title (/); every declared filter's choices as checkboxes, each with how
     # many items it would show given the others (a long list searchable in the page), its ticked
     # left out or shown only by the link beside its title; on the List, Group (none, the default,
-    # state, unit, area: anfs-6vcb). The project the page named (?repo=, anfs-mvlf2), the order, the
+    # state, unit, area: anfs-6vcb). The order, the
     # grouping and the page size ride along as hidden fields; every link is the filters' (href), so
     # they carry them too.
     class Sidebar < Views::FilterSidebar
@@ -27,7 +27,6 @@ module Views
       def list? = DsmUi.bare(context[:app], path) == "/items"
 
       def hidden_fields
-        hidden("repo", @filters.repo) if @filters.repo
         not_fields
         hidden("group", @filters.group) if @filters.grouped?
         order_fields
@@ -155,7 +154,7 @@ module Views
                 span(class: "items-continued font-normal text-muted-foreground") { "continued" } if continued
               end
               if @group == "unit" && !name.empty?
-                a(href: paths.unit_path(name),
+                a(href: paths.unit_path(name, repo: DsmUi.field(items.first, :repo)),
                   class: "items-catalog-link float-right font-normal text-primary") { "unit" }
               end
             end

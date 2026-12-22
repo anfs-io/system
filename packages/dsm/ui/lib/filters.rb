@@ -14,7 +14,7 @@ module DsmUi
   # that filter (none of them), as does a leading ^ (state=^done,dropped: dsm list's own form);
   # filters AND. q is words, each in an item's id or title. none is the choice of an item with no
   # value (no unit, no priority, no tags). Its own, beside the facets': group (none, the default,
-  # state, unit, area), the project the page named (?repo=, first in every link), and done and
+  # state, unit, area), and done and
   # dropped left out of the list unless a state filter is set (shown, closed). sort and dir (the
   # list's order: Anfs::Sort over DsmUi::SORT_COLUMNS) and per ride along; page does not.
   class Filters < Anfs::Facets
@@ -36,19 +36,17 @@ module DsmUi
     GROUPS = %w[none state unit area].freeze
     NO_GROUP = "none"
 
-    def self.link_order = %i[project facets query view order per]
+    def self.link_order = %i[facets query view order per]
 
-    attr_reader :group, :repo
+    attr_reader :group
 
     def initialize(items, raw = {})
       super
       @group = GROUPS.find { it == last("group") } || NO_GROUP
-      @repo = DsmUi.named(@params["repo"]) # the project the page named (anfs-mvlf2), kept with the view
     end
 
     def items = records
 
-    # The project first, as it is written (?repo=rws/docs)
     def href(path, **) = DsmUi.with_query(path, pairs(**))
 
     # Done and dropped are history: the list leaves them out unless a state filter is set
@@ -65,8 +63,6 @@ module DsmUi
     private
 
     def text(item) = "#{item.id} #{item.title}".downcase
-
-    def project_pairs(_changes) = repo ? [["repo", repo]] : []
 
     # The grouping, when not the default
     def view_pairs(changes)

@@ -1,24 +1,19 @@
 # frozen_string_literal: true
 
 module DsmUi
-  # A request's projects, a failed read, and the one it is about: [projects, failed, project].
-  # In Admin ?repo=, else the cookie's, else the first. In an organisation (its stores only) the
-  # store its place reads (anfs-r569a: /anfs/items the root space's, /anfs/technical/items
-  # technical's: its own, or the one above it it uses, as dsm store show --space says), ?repo= an
-  # override (a space with more than one store); the request keeps the place's (carry's links)
+  # A request's projects, a failed read, and the one it is about: [projects, failed, project]. In
+  # an organisation (its stores only) the store its place reads (anfs-r569a: /anfs/items the root
+  # space's, /anfs/technical/items technical's: its own, or the one above it it uses, as dsm store
+  # show --space says), which the request keeps (carry's links); nothing in the request names
+  # another. In Admin EVERY (no store: its pages are every store's, DsmUi::Admin), when there is one
   def self.context(plugin, request, scope = nil)
     org = org(scope)
     projects, failed = projects(plugin, org&.name)
-    return [projects, failed, choose(projects, request.params["repo"] || request.cookies[COOKIE])] unless org
+    return [projects, failed, (EVERY unless projects.empty?)] unless org
 
-    [projects, failed, in_place(plugin, request, projects, space(scope) || org.name)]
-  end
-
-  # The project a request in an organisation is about: ?repo='s, else its place's, else the first
-  def self.in_place(plugin, request, projects, id)
-    default = place_store(plugin, projects, id)
-    request.env[PLACE_STORE] = default&.repo
-    projects.find { it.repo == named(request.params["repo"]) } || default || projects.first
+    project = place_store(plugin, projects, space(scope) || org.name)
+    request.env[PLACE_STORE] = project&.repo
+    [projects, failed, project]
   end
 
   # The store space id reads (dsm store show --space: its own, else the nearest above it), among
@@ -37,5 +32,70 @@ module DsmUi
       return found if found
     end
     nil
+  end
+
+  # A record's page in Admin (scope the app answering it): the store it is in (its id's prefix's,
+  # else the only store), whose page is Admin's only when that store has no space (none here to be
+  # at); one that has one is redirected to its space's page, the request's query kept. nil: no store
+  # (a 404)
+  def self.admin_store(scope, projects, id = nil)
+    repo = store_of_id(id)
+    store = repo ? projects.find { it.repo == repo } : (projects.first if projects.one?)
+    space = store && addressable_space(scope, store.repo)
+    scope.request.env[PLACE_STORE] = store&.repo
+    redirect_to_space(scope, space) if space
+    store
+  end
+
+  # The request again at space's path (/admin/items/x?back=... as /rws/items/x?back=...)
+  def self.redirect_to_space(scope, space)
+    request = scope.request
+    query = request.query_string.to_s
+    request.redirect("/#{space}#{bare(scope, request.path)}#{"?#{query}" unless query.empty?}")
+  end
+
+  # Admin's project: every store's, none of them (its repo nil: a write in Admin names no store, 422)
+  EVERY = Project.new(name: "every", repo: nil, source: nil, space: "Every space")
+
+  # Admin's pages (/admin/items, /admin/docs, /admin/register): every store's records together,
+  # each row with its store (repo), so its links go to the record's own space's page
+  # (/anfs/items/<id>); a record's own page is its space's, never Admin's
+  module Admin
+    # A row with its store's repo, as DsmUi.with_repo does for dsm list's (any row: a document, a notice)
+    class Row < SimpleDelegator
+      attr_reader :repo
+
+      def initialize(row, repo)
+        super(row)
+        @repo = repo
+      end
+    end
+
+    module_function
+
+    # Every store's read (a block of plugin.read's, given the store's repo) as one result: its rows
+    # together, each its store's (tag: how a row is given its repo); the first failure when none was read
+    def combined(plugin, projects, tag: ->(row, repo) { Row.new(row, repo) }, &read)
+      joined(projects.map { |project| [project, plugin.read { |anfs| read.call(anfs, project.repo) }] }, tag)
+    end
+
+    def joined(results, tag)
+      read_ok = results.select { |_, result| result.ok? }
+      return results.first&.last if read_ok.empty?
+
+      rows = read_ok.flat_map { |project, result| Array(result.rows).map { tag.call(it, project.repo) } }
+      read_ok.first.last.with(rows:)
+    end
+
+    # Every store's items: each store's list as its own pages read it (DsmUi::Lists, kept by its
+    # version), its own rows only (that list has the stores above it too: theirs are theirs)
+    def list(plugin, projects)
+      results = projects.map do |project|
+        result = DsmUi::Lists.read(plugin, project)
+        own = result.ok? ? Array(result.rows).select { [nil, project.name].include?(DsmUi.field(it, :store)) } : nil
+        [project, own ? result.with(rows: own) : result]
+      end
+      joined(results, ->(row, repo) { DsmUi.with_repo(row, repo) })
+    end
   end
 end

@@ -484,11 +484,12 @@ format.sh: change them together):
 
 `<place>` is the path of the space whose docs store the project is (anfs-r569a: its id,
 `acme` for the root space's, `acme/technical` for a sub-space's: the ui reads
-`/<org>/<space path>/<resource>`, and knows the store from the path), with no query. A project no
-one space has alone (no space, or a space with more than one store) is at its organisation's, the
-first segment of its wsm repository id (`<space>/<path>`: `acme/docs` is `/acme`), with
-`?repo=<id>`, the ui's override; a project whose source is no wsm repository is at `admin` (the
-ui's Admin, every organisation's stores; `_fmt_ui_base`). A link is always the one dsm prints, never built by hand.
+`/<org>/<space path>/<resource>`, and knows the store from the path), with no query: no link
+names a store. A project of no space is at its organisation's, the first segment of its wsm
+repository id (`<space>/<path>`: `acme/docs` is `/acme`); a project whose source is no wsm
+repository is at `admin` (the ui's Admin, every organisation's stores; `_fmt_ui_base`). A space
+has one store: one that ever declares several would need its store in the path, which is not
+built. A link is always the one dsm prints, never built by hand.
 
 ### 2.10 Questions: `items/<id>.qa.yml`
 

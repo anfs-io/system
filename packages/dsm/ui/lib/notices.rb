@@ -51,21 +51,12 @@ module DsmUi
     facet "role", "My role", fixed: Notices::ROLES
     sorts COLUMNS, default: %w[posted desc]
 
-    def self.link_order = %i[project facets query order per]
-
-    attr_reader :repo
-
-    def initialize(rows, raw = {})
-      super
-      @repo = DsmUi.named(@params["repo"])
-    end
+    def self.link_order = %i[facets query order per]
 
     def href(path, **) = DsmUi.with_query(path, pairs(**))
 
     private
 
     def text(row) = "#{row.id} #{row.title} #{row.summary} #{row.poster}".downcase
-
-    def project_pairs(_changes) = repo ? [["repo", repo]] : []
   end
 end

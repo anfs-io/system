@@ -207,8 +207,8 @@ The filters are declared once (state, kind, unit, priority, needs, blocked: yes 
 params are read and a value must be one of its filter's choices (from the items; `none`: no value),
 so nothing else reaches a match or a link. **The URL is the view** (share it, bookmark it: saved
 views): `?state=ready&state=draft&unit=ui&not=unit&q=rpc&group=unit&sort=updated&dir=desc` (repeated or comma lists;
-`not=<key>` or dsm's leading `^` negates; filters AND), and in Admin the project the page named (`?repo=`)
-rides along in the form and every link. The sidebar is a GET form reloading the page's Turbo frame
+`not=<key>` or dsm's leading `^` negates; filters AND); which store is the path's, never the
+query's. The sidebar is a GET form reloading the page's Turbo frame
 with `data-turbo-action="advance"` (the address bar and Back follow); a box sends it as it is ticked,
 the search after a pause, and the focus comes back after; without JS its Apply button sends it.
 
@@ -249,16 +249,16 @@ root space's at `/<org>/items`, a sub-space's at `/anfs/technical/items`, a nest
 `/roteoh/clients/acme/items`), reading the store the space reads (`dsm store show --space`: its own,
 or the one above it it uses, as its space.yml says); every link the pages build names no store: a
 record of the page's store at the page's place, one of another store (an item of a store above)
-at that store's space's path (`/anfs/items/<id>`). `?repo=<id>` is only an override, for a space
-with more than one store: a page that names one keeps it in its links (`DsmUi.carry`), and an old
-link with it (`/anfs/items/<id>?repo=anfs/docs`) still opens. The select of stores goes to the
-chosen store's space. **In Admin** (`/admin/items`, every organisation's stores) it is a setting per
-browser (the select, each store labelled by its space, `anfs (anfs/docs)`; a cookie;
-`?repo=anfs/docs` too), by default the first store dsm found (`store list`) whose source is a wsm
-repository (its `source_id`, else its directory in `wsm repo list`); the page says which. A page
-there that named its project (`?repo=`) keeps it in every link it has (the plugin's path
-declarations, and the filters, which keep it with the view); a page that named none links without
-it, the next page choosing the same project. Its tests
+at that store's space's path (`/anfs/items/<id>`; `DsmUi.carry`). There is no `?repo=` and no
+setting of which store: a request that carries `?repo=` is answered as one without it, and a
+write goes to the store of its path (the route gives the action its repo). One store a space: a
+space that ever declares several would need its store in the path, which is not built. **In
+Admin** (`/admin/items`, `/admin/docs`, `/admin/register`) the lists are every store's together
+(each store's own records; a Store facet), each record linked to its own space's page
+(`/anfs/items/<id>`, the space in an organisation the ui has); a record's page in Admin
+(`/admin/items/<id>`, an older link) goes there, its store known by the id's prefix (a document's
+or a unit's only when there is one store). A store whose space is in no organisation the ui has
+keeps its pages in Admin. Its tests
 (Minitest: `items_test.rb`, `docs_test.rb`, `questions_test.rb`, ...), with the ui's bundle and recorded
 `dsm`/`wsm` JSON (`ui/test/fixtures`), each keyed by the read's method and params
 (`["dsm.list", { "repo" => repo }]`): `core/containers/ui/bin/plugin-test packages/dsm/ui` (the sidebar's JS is

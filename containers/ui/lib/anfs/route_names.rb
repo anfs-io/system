@@ -65,14 +65,16 @@ module Anfs
         return unless @app
 
         plugin.matchers.each { |name, (regexp, convert)| @app.symbol_matcher(name, regexp, &convert) }
-        plugin.path_blocks.each { |name, block| @app.path(name, &placed(block)) }
+        plugin.path_blocks.each { |name, block| @app.path(name, &placed(block, plugin)) }
       end
 
       # A path block whose path is where the request is (App#place_path: /<org>/items/x, else
-      # /admin/items/x); outside a request (paths.item_path) it is as declared
-      def placed(block)
+      # /admin/items/x), when it is one of the plugin's own (Plugin#own_path?); another (a space's,
+      # /anfs/items/x: anfs-r569a) as it is. Outside a request (paths.item_path) it is as declared
+      def placed(block, plugin)
         proc { |*args, **opts|
-          place_path(opts.empty? ? instance_exec(*args, &block) : instance_exec(*args, **opts, &block))
+          path = opts.empty? ? instance_exec(*args, &block) : instance_exec(*args, **opts, &block)
+          plugin.own_path?(path) ? place_path(path) : path
         }
       end
 

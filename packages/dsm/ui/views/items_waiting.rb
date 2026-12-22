@@ -54,7 +54,7 @@ module Views
       end
 
       def card(project, item, index)
-        repo = (project.repo if @multi)
+        repo = project.repo
         render RubyUI::Card.new(class: "items-waiting mb-3 rounded-lg p-4 shadow-xs " \
                                        "#{"max-sm:hidden" unless index == @at}",
                                 data: row_data(item, repo:)) do

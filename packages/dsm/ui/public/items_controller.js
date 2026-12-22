@@ -7,7 +7,6 @@ import { Controller } from "/vendor/stimulus.js"
 // page the item is the selection (data-item-page), without being drawn as a selected row.
 export default class extends Controller {
   static targets = ["form", "write", "label", "bar"]
-  static values = { repo: String }
 
   connect() {
     this.onSelect = (event) => this.adopt(event.detail.row)
@@ -53,12 +52,6 @@ export default class extends Controller {
   copyId() { this.copy(this.row?.dataset.id) }
 
   copyBranch() { this.copy(this.row?.dataset.branch) }
-
-  // The project setting: a GET that keeps it (a cookie) and comes back here
-  project(event) {
-    const url = `/items/project?repo=${encodeURIComponent(event.target.value)}&back=${encodeURIComponent(location.pathname)}`
-    window.Turbo ? window.Turbo.visit(url) : (location.href = url)
-  }
 
   async copy(text) {
     if (!text) return this.say("Select an item first (J/K)")

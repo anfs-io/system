@@ -55,7 +55,7 @@ class DsmAnswerPanelTest < DsmQuestionsBase
     assert_has(panel, "Questions", "2 of 4 open")
     assert_has(question("Q1"), 'type="hidden" name="value" value="false"',
                'type="checkbox" name="value" value="true"',
-               'name="q" value="Q1"', 'name="repo" value="anfs-dev/docs"',
+               'name="q" value="Q1"',
                'action="/admin/items/anfs-skck/answers"', 'value="discuss"', "Asked by agent-code")
     assert_match(%r{<option value="files" selected>files</option>}, question("Q2"))
     assert_has(question("Q2"), "Answered by human:tester", "for now")
@@ -128,9 +128,8 @@ class DsmAnswersTest < DsmQuestionsBase
     assert_equal(call("Q4", note: "just a note"), params)
   end
 
-  test "refuses (422) a question that is no Q<n>, another act, a project it does not know, nothing to say" do
+  test "refuses (422) a question that is no Q<n>, another act, nothing to say" do
     [{ q: "Q1;x", act: "answer", value: "true" }, { q: "Q1", act: "withdraw" },
-     { q: "Q1", act: "answer", value: "true", repo: "other/docs" },
      { q: "Q4", act: "answer", value: "" }].each do |params|
       answer(params)
       assert_equal(422, last_response.status, params.inspect)
@@ -142,7 +141,7 @@ end
 # the Items plugin's questions: the inbox, /admin/items/questions
 class DsmQuestionsInboxTest < DsmQuestionsBase
   # each row's question: its link, the item's page (with its project) at its form
-  def rows = body.scan(%r{<a href="/admin/items/anfs-skck\?repo=anfs-dev/docs#qa-(Q\d)" class="font-medium">}).flatten
+  def rows = body.scan(%r{<a href="/admin/items/anfs-skck#qa-(Q\d)" class="font-medium">}).flatten
 
   test "lists the open questions, the oldest first, each linking to its form; the count and the facets" do
     get "/admin/items/questions"
@@ -177,6 +176,6 @@ class DsmQuestionsInboxTest < DsmQuestionsBase
 
     get "/admin"
     assert_has(body, "Questions for you", "anfs-skck Q1: Ship it behind a flag?",
-               'href="/admin/items/anfs-skck?repo=anfs-dev/docs#qa-Q1"')
+               'href="/admin/items/anfs-skck#qa-Q1"')
   end
 end

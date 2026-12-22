@@ -19,12 +19,13 @@ module Views
       def status(value) = value ? badge(value, STATUS_TONES.fetch(value, "mute")) : nil
 
       # A path in the source (dsm's relations: items/<id>-<slug>.md, units/<unit>.md#d2,
-      # notes/x.md) as the page that shows it: an item's, a unit's (its anchor kept), else the document's
-      def source_href(ref)
+      # notes/x.md) as the page that shows it: an item's, a unit's (its anchor kept), else the
+      # document's; repo: its store's, when not the page's (Admin's rows)
+      def source_href(ref, repo = nil)
         path, anchor = ref.to_s.split("#", 2)
-        href = if (id = path[DsmUi::ITEM_FILE, 1]) then paths.item_path(id)
-               elsif (unit = path[DsmUi::UNIT_FILE, 1]) then paths.unit_path(unit)
-               else paths.doc_path(path)
+        href = if (id = path[DsmUi::ITEM_FILE, 1]) then paths.item_path(id, repo:)
+               elsif (unit = path[DsmUi::UNIT_FILE, 1]) then paths.unit_path(unit, repo:)
+               else paths.doc_path(path, repo:)
                end
         anchor ? "#{href}##{anchor}" : href
       end
@@ -32,8 +33,11 @@ module Views
       def source_link(ref, text = ref) = a(href: source_href(ref)) { text }
 
       def doc_link(row)
-        a(href: paths.doc_path(row.path), class: "font-medium") { row.title || row.path }
+        a(href: doc_href(row), class: "font-medium") { row.title || row.path }
       end
+
+      # A document's page, in its store's space (Admin's rows: DsmUi::Admin::Row; else the page's)
+      def doc_href(row) = paths.doc_path(row.path, repo: DsmUi.field(row, :repo))
     end
 
     # The frame: the two views as tabs and the project; one Turbo frame, which the filter form and
@@ -87,7 +91,6 @@ module Views
       def view_template
         form(method: "get", action: @path, class: "docs-filters mb-3 flex flex-wrap items-end gap-2",
              data: { turbo_frame: FRAME, turbo_action: "advance" }) do
-          @filters.kept.each { |name, value| input(type: "hidden", name:, value:) } # the project
           @filters.declared.each { select_for(it) }
           label(class: "flex flex-col gap-1 text-xs text-muted-foreground") do
             span { "Search" }
@@ -169,9 +172,9 @@ module Views
       def row(doc)
         tr(class: "docs-row relative border-b border-border text-sm hover:bg-accent max-sm:flex max-sm:flex-wrap " \
                   "max-sm:gap-x-3 max-sm:px-3 max-sm:py-2",
-           data: { keys_row: "", href: paths.doc_path(doc.path) }) do
+           data: { keys_row: "", href: doc_href(doc) }) do
           td(class: "#{CELL} max-sm:order-last max-sm:block max-sm:w-full") do
-            a(href: paths.doc_path(doc.path), title: doc.path,
+            a(href: doc_href(doc), title: doc.path,
               class: "block truncate font-medium hover:no-underline after:absolute after:inset-0") do
               doc.title || doc.path
             end
@@ -230,7 +233,7 @@ module Views
       private
 
       def row(decision)
-        href = source_href(decision.ref)
+        href = source_href(decision.ref, DsmUi.field(decision, :repo))
         tr(class: "decision-row relative border-b border-border text-sm hover:bg-accent max-sm:flex max-sm:flex-wrap " \
                   "max-sm:gap-x-3 max-sm:px-3 max-sm:py-2",
            data: { keys_row: "", href:, kind: decision.kind }) do

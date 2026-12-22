@@ -518,8 +518,12 @@ class App < Roda
     content_security_policy.add_style_src(:self, [:nonce, nonce])
     content_security_policy.add_script_src(:self, [:nonce, nonce]) # the import map (Anfs::Assets)
     Views::Layout.new(title:, show:, nonce:, content:, bus:, nav: plugin_nav, query: request.query_string,
-                      stale: stale_banner, updates:, hub: help.contents, org:, switcher: switcher(org))
+                      stale: stale_banner, updates:, hub: help.contents, org:, switcher: switcher(org),
+                      space: sub_space(org))
   end
+
+  # The space under org's root the request is in (anfs/technical), nil at the root or outside one
+  def sub_space(org) = (space if org && space != org.name)
 
   # The stale banner: Anfs::Stale's message, the restart's state, its button for a viewer who may act
   def stale_banner

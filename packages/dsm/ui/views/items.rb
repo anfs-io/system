@@ -100,29 +100,13 @@ module Views
           write: paths.item_path(item.id, repo:) }
       end
 
-      # Which project: a choice when there are several (a GET that sets the cookie), else its name;
-      # and that this device only reads, when it may not act
+      # Which store the page reads (its space's: the path says it; Admin: every store's), and that
+      # this device only reads, when it may not act
       def project_setting
         div(class: "ml-auto flex items-center gap-3 text-sm text-muted-foreground") do
           span(class: "items-readonly", title: "Writes are for the machine running the ui " \
                                                "(or ANFS_UI_REMOTE_ACTIONS=1)") { "Read-only here" } unless @may_act
-          @projects.size > 1 ? project_select : (span(class: "items-project") { @project.label } if @project)
-        end
-      end
-
-      def project_select
-        form(method: "get", action: DsmUi.at(paths, "/items/project"), class: "items-project") do
-          input(type: "hidden", name: "back", value: @here) if @here
-          label(class: "flex items-center gap-2") do
-            span(class: "sr-only") { "Space" }
-            render RubyUI::NativeSelect.new(name: "repo", class: "h-8 bg-background pointer-coarse:h-11",
-                                            data: { action: "change->items--items#project" }) do
-              @projects.each do |project|
-                option(value: project.repo, selected: project == @project) { "#{project.label} (#{project.repo})" }
-              end
-            end
-          end
-          noscript { button(type: "submit") { "Use" } }
+          span(class: "items-project") { @project.label } if @project
         end
       end
 
@@ -191,7 +175,7 @@ module Views
       end
 
       def view_template
-        section(id: "items", data: { controller: "items--items", items__items_repo_value: @project&.repo }) do
+        section(id: "items", data: { controller: "items--items" }) do
           # The sidebar's form and links reload this frame (data-turbo-frame); everything else leaves it
           turbo_frame(id: FRAME, target: "_top") do
             next no_project unless @project
@@ -288,7 +272,6 @@ module Views
           # PATCH /items/<the selection> (its row's data-write, set by items_controller.js), sent by
           # Turbo with the page's CSRF token (anfs/ui: route_csrf)
           form(id: "#{id}-form", method: "patch", action: paths.items_path, data: { items__items_target: "form" }) do
-            input(type: "hidden", name: "repo", value: @project.repo)
             values.each do |value|
               render RubyUI::Button.new(type: :submit, variant: :outline, size: :sm, name: field, value:,
                                         disabled: true, title: yield(value), data: { items__items_target: "write" }) do

@@ -44,13 +44,14 @@ module Views
     class Menu
       attr_reader :home, :sections, :foot
 
-      # org: the organisation the page is in (its own menu: anfs-ky0g6), nil for Admin's
-      def initialize(nav:, show:, hub: [], org: nil)
+      # org: the organisation the page is in (its own menu: anfs-ky0g6), nil for Admin's; space: the
+      # space under its root the page is in (anfs/technical: anfs-r569a), whose pages its work's are
+      def initialize(nav:, show:, hub: [], org: nil, space: nil)
         @show = show.to_s
         @path = nav.path
         if org
           @home = Entry.new(label: "Home", href: org.path, key: "org", icon: :home)
-          @sections = organization(nav, org)
+          @sections = organization(nav, org, space || org.name)
         else
           @home = Entry.new(label: "Admin", href: Anfs::ADMIN, key: "overview", icon: :home)
           @sections = build(nav.entries)
@@ -68,12 +69,13 @@ module Views
 
       private
 
-      # An organisation's: its spaces, the plugins' pages under it (Items), its events; then its
-      # catalog, a kind each
-      def organization(nav, org)
-        work = [Entry.new(label: "Spaces", href: org.path("spaces"), key: "org-spaces", icon: :spaces),
-                *nav.organization_entries(org),
-                Entry.new(label: "Events", href: org.path("events"), key: "org-events", icon: :events)]
+      # An organisation's: its spaces, the plugins' pages under it (Items), its events, each the
+      # page's space's (place: /anfs/technical/items in anfs/technical, else /anfs/items); then its
+      # catalog, a kind each (the organisation's)
+      def organization(nav, org, place)
+        work = [Entry.new(label: "Spaces", href: Anfs.place(place, "/spaces"), key: "org-spaces", icon: :spaces),
+                *nav.organization_entries(place),
+                Entry.new(label: "Events", href: Anfs.place(place, "/events"), key: "org-events", icon: :events)]
         catalog = Anfs::CatalogFilters::KINDS.map do |key|
           Entry.new(label: Anfs::CatalogFilters.label(key), href: org.path(key), key: "org-#{key}",
                     icon: ICONS.key?(key.to_sym) ? key.to_sym : :dot)

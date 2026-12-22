@@ -62,11 +62,13 @@ module Views
     # false, no page updates (a page nothing changes: Help's); hub: Help's
     # sections (the rail's children of it); org: the organisation the page is in (its rail and
     # places, anfs-ky0g6), nil for Admin's and Help's; switcher: the top bar's organisation switcher
-    # (Org::Switcher), or nil
+    # (Org::Switcher), or nil; space: the space under the organisation's root the page is in
+    # (anfs/technical, anfs-r569a), whose pages its work's places are, or nil
     def initialize(title:, show:, nonce:, content:, nav: PluginNav.new, bus: nil, query: "", stale: nil, updates: true, # rubocop:disable Metrics/ParameterLists
-                   hub: [], org: nil, switcher: nil)
+                   hub: [], org: nil, switcher: nil, space: nil)
       @hub = hub
       @org = org
+      @space = space
       @switcher = switcher
       @stale = stale
       @updates = updates
@@ -111,6 +113,11 @@ module Views
     end
 
     private
+
+    # Where the page's work is: its space's (anfs/technical), else its organisation's
+    def org_place = @space || @org.name
+
+    def org_work = @nav.organization_home(org_place) || Anfs.place(org_place, "/spaces")
 
     # The page updates, with the page's query (a list's page, per and filter), so what they send is
     # this page's; a plugin's page is refreshed whole, at its own address. Its id names the query: a
@@ -198,12 +205,12 @@ module Views
     end
 
     # An organisation's: its Home, its work (Items when a plugin has them, else its spaces), its
-    # catalog, its events
+    # catalog, its events; the work and events the page's space's (org_place)
     def org_places
       [Place.new(key: :home, label: "Home", href: @org.path, icon: :home),
-       Place.new(key: :work, label: "Work", href: @nav.organization_home(@org) || @org.path("spaces"), icon: :work),
+       Place.new(key: :work, label: "Work", href: org_work, icon: :work),
        Place.new(key: :system, label: "Catalog", href: @org.path(Anfs::CatalogFilters::KINDS.first), icon: :packages),
-       Place.new(key: :events, label: "Events", href: @org.path("events"), icon: :events)]
+       Place.new(key: :events, label: "Events", href: Anfs.place(org_place, "/events"), icon: :events)]
     end
 
     def here = self.class.place_of(@show)
@@ -329,7 +336,7 @@ module Views
     # A plugin's search (Anfs::Plugin#search: dsm's, over its stores), from a phone's width up: a
     # GET of the words to its page, which has a box of its own (a phone's place to search)
     def search_box
-      return unless (search = @org ? @nav.organization_search(@org) : @nav.search)
+      return unless (search = @org ? @nav.organization_search(org_place) : @nav.search)
 
       form(action: search.path, method: "get", role: "search", class: "top-search mr-1 hidden sm:block") do
         label(class: "sr-only", for: "top-search-q") { search.label }
@@ -391,7 +398,7 @@ module Views
     end
 
     # The rail: the places in sections, a menu on hover or focus (Views::Rail)
-    def rail = render(Rail.new(menu: Rail::Menu.new(nav: @nav, show: @show, hub: @hub, org: @org)))
+    def rail = render(Rail.new(menu: Rail::Menu.new(nav: @nav, show: @show, hub: @hub, org: @org, space: @space)))
   end
 
   # ruby_ui's DropdownMenuContent without its style attribute (the CSP allows no inline style; the

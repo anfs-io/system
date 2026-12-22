@@ -13,7 +13,7 @@
     "priority": 1,
     "root": false,
     "path": "/home/me/spaces/anfs-dev/docs/items/anfs-dnae-openbao-on-node2-stack-openbao-the-pcm.md",
-    "url": "http://ui.test/items/anfs-dnae?repo=anfs-dev/docs",
+    "url": "http://ui.test/items/anfs-dnae",
     "store": "anfs"
   },
   {
@@ -34,7 +34,7 @@
     "priority": null,
     "root": true,
     "path": "/home/me/spaces/anfs-dev/docs/items/anfs-0pj3-fbox-on-openbao-the-vault-provider-with.md",
-    "url": "http://ui.test/items/anfs-0pj3?repo=anfs-dev/docs",
+    "url": "http://ui.test/items/anfs-0pj3",
     "store": "anfs"
   },
   {
@@ -55,7 +55,7 @@
     "priority": null,
     "root": false,
     "path": "/home/me/spaces/anfs-dev/docs/items/anfs-2ee4-tofu-state-encryption-on-openbao-transit.md",
-    "url": "http://ui.test/items/anfs-2ee4?repo=anfs-dev/docs",
+    "url": "http://ui.test/items/anfs-2ee4",
     "store": "anfs"
   },
   {
@@ -76,7 +76,7 @@
     "priority": null,
     "root": false,
     "path": "/home/me/spaces/anfs-dev/docs/items/anfs-qnx7-vxm-openbao-plugin-a-vault-is-a-kv-v2.md",
-    "url": "http://ui.test/items/anfs-qnx7?repo=anfs-dev/docs",
+    "url": "http://ui.test/items/anfs-qnx7",
     "store": "anfs"
   },
   {
@@ -97,7 +97,7 @@
     "priority": null,
     "root": false,
     "path": "/home/me/spaces/anfs-dev/docs/items/anfs-z9ih-anfs-rpc-runs-a-declared-tool-through.md",
-    "url": "http://ui.test/items/anfs-z9ih?repo=anfs-dev/docs",
+    "url": "http://ui.test/items/anfs-z9ih",
     "store": "anfs"
   },
   {
@@ -118,7 +118,7 @@
     "priority": null,
     "root": false,
     "path": "/home/me/spaces/anfs-dev/docs/items/anfs-j9te-openbao-in-production-the-key-from.md",
-    "url": "http://ui.test/items/anfs-j9te?repo=anfs-dev/docs",
+    "url": "http://ui.test/items/anfs-j9te",
     "store": "anfs"
   }
 ]

@@ -1261,7 +1261,7 @@ _idx_list_ready() {
   fi
   _idx_q "$FMT_SRC/"; IDX_LSRC="$REPLY"
   if [[ -n "${DSM_UI_URL:-}" ]]; then
-    _fmt_ui_base "${FMT_PI:-}"; base="$REPLY" q="$FMT_UI_Q"
+    _fmt_ui_base "${FMT_PI:-}"; base="$REPLY"
   fi
   _idx_q "$base"; IDX_LBASE="$REPLY"
   _idx_q "$q"; IDX_LQ="$REPLY"

@@ -179,16 +179,19 @@ module OrgPages
     @app ||= begin
       store = store_with(ROWS.merge("spaces" => spaces))
       tools = page_tools
+      jobs = org_jobs
       Class.new(App) do
         opts[:rpc] = tools
         opts[:store] = store
-        opts[:jobs] = FakeJobs.new
+        opts[:jobs] = jobs
         opts[:local_only] = false
         opts[:organizations] = Anfs::Organizations.new(rpc: tools)
         opts[:catalog] = Anfs::Catalog.new(rpc: tools)
       end.app
     end
   end
+
+  def org_jobs = (@org_jobs ||= FakeJobs.new)
 
   def shown(space, **extra)
     { "space" => space, "status" => "ok", "dir" => "/s/#{space}", "note" => nil, "id" => "bbbbbbbbbb",
@@ -377,5 +380,40 @@ class OrganizationCatalogPagesTest < AppTest
 
     assert_has last_response.body, "acme/ppm"
     assert_has rail, 'href="/admin/system"'
+  end
+end
+
+# A sub-space's own places (anfs-r569a): its rail, and its row actions at its path
+class OrganizationSubSpaceTest < AppTest
+  include OrgPages
+
+  test "a sub-space's rail: its spaces, events and plugins' pages are its own; the catalog the organisation's" do
+    get "/anfs/technical/containers"
+
+    assert_has rail, 'href="/anfs"', 'href="/anfs/technical/spaces"', 'href="/anfs/technical/events"',
+               'href="/anfs/packages"'
+    refute_has rail, 'href="/anfs/spaces"', 'href="/anfs/events"'
+    assert_has last_response.body, 'href="/anfs/technical/events"' # the phone's tab too
+  end
+
+  test "a space's Install and Remove post to its path, and start the space's job" do
+    get "/anfs/spaces"
+    body = last_response.body
+    assert_match %r{<form method="post" action="/anfs/orig/install"}, body
+    assert_match %r{<form method="delete" action="/anfs/technical"}, body
+    refute_has body, 'action="/admin/spaces/'
+    get "/anfs/technical"
+    assert_match %r{<form method="delete" action="/anfs/technical"}, last_response.body
+
+    token = last_response.body[/<meta name="csrf-token" content="([^"]+)"/, 1]
+    env = { "HTTP_ORIGIN" => "http://localhost", "HTTP_X_CSRF_TOKEN" => token }
+    post "/anfs/orig/install", {}, env
+    assert last_response.ok?
+    delete "/anfs/technical", {}, env
+    assert last_response.ok?
+    assert_equal([%w[spaces install anfs/orig], %w[spaces remove anfs/technical]],
+                 org_jobs.started.map { |kind, verb, subject| [kind.key, verb, subject] })
+    post "/anfs/technical/web/remove", {}, env # Remove is a DELETE: no POST of it
+    assert_equal 404, last_response.status
   end
 end

@@ -8,9 +8,8 @@
 # (an action's typed call), and only by a viewer who may
 # act (the ui's may_act?: this machine, unless ANFS_UI_REMOTE_ACTIONS=1): elsewhere the pages read
 # only, and say so. The project (a docs store) is, in an organisation, the one the page's space
-# reads (anfs-r569a: /<org>/<space path>/items; DsmUi.context), its links naming none; in Admin a
-# setting per browser (a cookie, or ?repo=<id>, which every link of the page then carries), the
-# first docs store wsm knows the source of by default; ?repo= an override in both. Waiting on
+# reads (anfs-r569a: /<org>/<space path>/items; DsmUi.context): the path says it, no link names
+# one; Admin's lists are every store's, each record linked to its space's page. Waiting on
 # you is every project's. A unit is its own top-level resource (/units/<unit>: its objective, its
 # items, its feature catalog in build order, its documents; anfs-n5llj), as the documents are
 # (/docs, /docs/decisions, /docs/<path>: dsm doc, decision and show <path>, format 2.1;
@@ -69,26 +68,29 @@ Anfs::Plugin.define("items", label: "Items") do
   matcher :item_id, /(#{DsmUi::ID_PATTERN})/
   matcher :unit, /(#{DsmUi::UNIT_PATTERN})/
   matcher :doc_path, /(#{DsmUi::DOC_PATTERN})/
-  # Every link carries the project the request named (?repo=; DsmUi.carry, anfs-mvlf2): repo:
-  # names another, repo: false none (a list's own base path, to which its view adds the query)
+  # Every link is at its store's place (DsmUi.carry, anfs-r569a): no link names a store, the path
+  # does. repo: the record's store when it is not the page's (an item of a store above; in Admin,
+  # every row's: its space's page), none (nil, false) the page's own place; in Admin an item's or a
+  # notice's id names its store by its prefix
   path(:items) { |repo: nil, **query| DsmUi.carry(self, DsmUi.with_query("/items", query), repo) }
   path(:board) { |repo: nil, **query| DsmUi.carry(self, DsmUi.with_query("/items/board", query), repo) }
   path(:search) { |repo: nil, **query| DsmUi.carry(self, DsmUi.with_query("/items/search", query), repo) }
-  path(:item) { |id, repo: nil| DsmUi.carry(self, "/items/#{id}", repo) }
-  path(:answers) { |id, repo: nil| DsmUi.carry(self, "/items/#{id}/answers", repo) }
+  path(:item) { |id, repo: nil| DsmUi.carry(self, "/items/#{id}", repo, id:) }
+  path(:answers) { |id, repo: nil| DsmUi.carry(self, "/items/#{id}/answers", repo, id:) }
   path(:unit) { |unit, repo: nil| DsmUi.carry(self, "/units/#{unit}", repo) }
   path(:docs) { |repo: nil, **query| DsmUi.carry(self, DsmUi.with_query("/docs", query), repo) }
   path(:decisions) { |repo: nil, **query| DsmUi.carry(self, DsmUi.with_query("/docs/decisions", query), repo) }
   path(:doc) { |path, repo: nil| DsmUi.carry(self, "/docs/#{path}", repo) }
   path(:register) { |repo: nil, **query| DsmUi.carry(self, DsmUi.with_query("/register", query), repo) }
-  path(:notice) { |id, repo: nil| DsmUi.carry(self, "/register/#{id}", repo) }
-  path(:responses) { |id, repo: nil| DsmUi.carry(self, "/register/#{id}/responses", repo) }
+  path(:notice) { |id, repo: nil| DsmUi.carry(self, "/register/#{id}", repo, id:) }
+  path(:responses) { |id, repo: nil| DsmUi.carry(self, "/register/#{id}/responses", repo, id:) }
 
   # Home's three sections read the one dsm counts call, as the rail's counts do (anfs-tfja3): the
   # first rows of each store's list, the first few of them, then a line saying how many more.
   # The first: what waits on you, across every project, the longest waiting first (each item's
   # title: its ask is markdown, and on its page)
-  # org: an organisation's name on its Home (its stores only; anfs/ui places every link under /<org>), nil on Admin's
+  # org: an organisation's name on its Home (its stores only), nil on Admin's; every line at its
+  # record's space's page (DsmUi.home_path)
   attention "Waiting on you", "/items/waiting" do |org = nil|
     DsmUi::Counts.lines(self, "waiting", "/items/waiting", org:) do |project, item|
       Anfs::Plugin::Line.new(text: "#{item["id"]} #{item["title"]}",
@@ -118,13 +120,15 @@ Anfs::Plugin.define("items", label: "Items") do
 
   routes do |r|
     projects, failed, project = DsmUi.context(plugin, r, self)
+    # Admin's pages are every store's (project DsmUi::EVERY): its rows link to their spaces' pages
+    admin = DsmUi.org(self).nil?
     may_act = may_act?
     page = lambda do |title, view, bar = nil|
       plugin_page(title, Views::Items::Page.new(project:, projects:, failed:, view:, bar:, may_act:))
     end
     # The store's items and those of each store above it (its parent spaces' docs: anfs-hw0r8), each
-    # row its store's (a facet when there are two)
-    list = -> { project && DsmUi::Lists.read(plugin, project) }
+    # row its store's (a facet when there are two); in Admin every store's
+    list = -> { project && (admin ? DsmUi::Admin.list(plugin, projects) : DsmUi::Lists.read(plugin, project)) }
     # The filter sidebar's view of the list (lib/filters.rb): the query string, over the items read
     filtered = lambda do |path, title, view|
       result = list.call
@@ -135,31 +139,22 @@ Anfs::Plugin.define("items", label: "Items") do
                 Views::Items::Sidebar.new(filters:, path:))
     end
 
-    # The setting: which project, kept per browser
-    r.get "project" do
-      # in an organisation the store is its space's: go to the page there (carry: the space's path,
-      # or ?repo= for a store no space has alone)
-      if project && DsmUi.org(self)
-        back = Anfs::Back.path(r.params["back"], allowed: DsmUi::PROJECT_BACK, fallback: DsmUi.at(self, "/items"))
-        r.redirect(DsmUi.carry(self, DsmUi.bare(self, back), project.repo))
-      end
-      if project
-        response.set_cookie(DsmUi::COOKIE, value: project.repo, path: "/", same_site: :strict,
-                                           expires: Time.now + (365 * 86_400))
-      end
-      r.redirect(Anfs::Back.path(r.params["back"], allowed: DsmUi::PROJECT_BACK, fallback: DsmUi.at(self, "/items")))
-    end
-
     r.is { filtered.call("/items", "Items", Views::Items::List) }
     # dsm search: the words in the store's index and its ancestors' (dsm reads them; the ui
-    # never opens an index), each row in its own store; the facets narrow what it found
+    # never opens an index), each row in its own store; the facets narrow what it found. In
+    # Admin every store's
     r.get "search" do
       query = r.params["q"].to_s.strip[0, Anfs::Facets::QUERY_MAX]
       words = DsmUi.search_words(query)
-      result = if project && !words.empty?
-                 plugin.read { it.dsm.search(word: words, repo: project.repo, limit: DsmUi::SEARCH_LIMIT.to_s) }
+      search = ->(anfs, repo) { anfs.dsm.search(word: words, repo:, limit: DsmUi::SEARCH_LIMIT.to_s) }
+      tag = ->(row, repo) { DsmUi.with_repo(row, repo) }
+      result = if words.empty? || project.nil? then nil
+               elsif admin then DsmUi::Admin.combined(plugin, projects, tag:, &search)
+               else plugin.read { search.call(it, project.repo) }
                end
       rows = result&.ok? ? DsmUi.with_repos(Array(result.rows), project, projects) : []
+      # each store's search reads the stores above it too: a row once
+      rows = rows.uniq { [it.type, it.ref, it.repo] } if admin
       filters = DsmUi::SearchFilters.parse(r.query_string, rows)
       page.call("Search", Views::Items::Search.new(result:, filters:, query: words.join(" "), params: r.GET),
                 Views::Items::SearchSidebar.new(filters:, path: DsmUi.at(self, Views::Items::SearchSidebar::PATH)))
@@ -180,24 +175,32 @@ Anfs::Plugin.define("items", label: "Items") do
       plugin_page("Questions", Views::Items::Questions::Page.new(filters:, params: r.GET,
                                                                  failures: results.map(&:last).reject { it&.ok? }))
     end
-    # An answer from the item's panel: dsm answer, as a job (the one write path)
-    r.post(:item_id, "answers") { |id| plugin_act("answer", id) }
+    # An answer from the item's panel: dsm answer, as a job (the one write path), in the page's store
+    r.post(:item_id, "answers") do |id|
+      store = admin ? DsmUi.admin_store(self, projects, id) : project
+      plugin_act("answer", id, "repo" => store.repo) if store
+    end
     # A unit's catalog was its own page: the unit's page has it now
     r.get("units", :unit) do |unit|
       query = r.query_string.to_s
-      r.redirect(query.empty? ? unit_path(unit, repo: false) : "#{unit_path(unit, repo: false)}?#{query}", 301)
+      r.redirect(query.empty? ? unit_path(unit) : "#{unit_path(unit)}?#{query}", 301)
     end
     r.is :item_id do |id|
+      # Admin's: its store's space's page, else its store's (DsmUi.admin_store)
+      project = DsmUi.admin_store(self, projects, id) if admin
       r.get do
         item = project && plugin.read { it.dsm.show(ref: id, repo: project.repo) }
         questions = project && plugin.read { it.dsm.question(id:, repo: project.repo) }
         # its dependency graph both ways (anfs-rbv2c; dsm graph)
         graph = project && plugin.read { it.dsm.graph(id_arg: id, repo: project.repo) }
         page.call(id, Views::Items::Item.new(result: item, id:, back: DsmUi.back(r.params["back"], items_path),
-                                             questions:, repo: project&.repo, may_act:, graph:))
+                                             questions:, may_act:, graph:))
       end
-      # A change to it: the one write its params name (state=done, priority=2), as a job
-      r.patch { plugin_act(DsmUi::WRITES.find { typecast_params.nonempty_str(it) }, id) }
+      # A change to it: the one write its params name (state=done, priority=2), as a job, in the
+      # page's store (the path's: no request names one)
+      r.patch do
+        plugin_act(DsmUi::WRITES.find { typecast_params.nonempty_str(it) }, id, "repo" => project.repo) if project
+      end
     end
   end
 
@@ -207,6 +210,8 @@ Anfs::Plugin.define("items", label: "Items") do
   branch "units" do |r|
     projects, failed, project = DsmUi.context(plugin, r, self)
     r.get :unit do |unit|
+      # Admin's: its store's space's page, else its store's (DsmUi.admin_store)
+      project = DsmUi.admin_store(self, projects) if DsmUi.org(self).nil?
       next plugin_page(unit, Views::Items::Page.new(project:, projects:, failed:, view: nil)) unless project
 
       repo = project.repo
@@ -221,38 +226,50 @@ Anfs::Plugin.define("items", label: "Items") do
     end
   end
 
-  # The register: its notices as posted (dsm notice list, read for the store's space), one
-  # notice (dsm notice show) with its RACI statuses and the answer panel, whose form posts a
-  # response (dsm notice respond, as a job)
+  # The register: its notices as posted (dsm notice list, read for the store's space; in Admin every
+  # store's), one notice (dsm notice show) with its RACI statuses and the answer panel, whose form
+  # posts a response (dsm notice respond, as a job)
   branch "register" do |r|
     projects, failed, project = DsmUi.context(plugin, r, self)
+    admin = DsmUi.org(self).nil?
     r.is do
-      result = project && plugin.read { it.dsm.notice.list(repo: project.repo) }
+      result = if admin then project && DsmUi::Admin.combined(plugin, projects) { |anfs, repo| anfs.dsm.notice.list(repo:) }
+               else project && plugin.read { it.dsm.notice.list(repo: project.repo) }
+               end
       filters = DsmUi::NoticeFilters.parse(r.query_string, result&.ok? ? Array(result.rows) : [])
       plugin_page("Register", Views::Register::Page.new(project:, projects:, failed:, result:, filters:, params: r.GET,
                                                         may_act: may_act?))
     end
-    r.post(:item_id, "responses") { |id| plugin_act("respond", id) }
+    r.post(:item_id, "responses") do |id|
+      store = admin ? DsmUi.admin_store(self, projects, id) : project
+      plugin_act("respond", id, "repo" => store.repo) if store
+    end
     r.get :item_id do |id|
+      project = DsmUi.admin_store(self, projects, id) if admin
       result = project && plugin.read { it.dsm.notice.show(id:, repo: project.repo) }
-      plugin_page(id, Views::Register::Notice.new(result:, id:, repo: project&.repo, may_act: may_act?))
+      plugin_page(id, Views::Register::Notice.new(result:, id:, may_act: may_act?))
     end
   end
 
   # The documents: the list (dsm doc), the decisions log (dsm decision), a document (dsm
-  # show <path>), filtered here over the one read as the items are
+  # show <path>), filtered here over the one read as the items are; in Admin every store's lists,
+  # each document at its space's page
   branch "docs" do |r|
     projects, failed, project = DsmUi.context(plugin, r, self)
+    admin = DsmUi.org(self).nil?
     page = lambda do |title, here, view|
       plugin_page(title, Views::Docs::Page.new(project:, projects:, failed:, view:, here:, may_act: may_act?))
     end
+    read = lambda do |&one|
+      project && (admin ? DsmUi::Admin.combined(plugin, projects, &one) : plugin.read { one.call(it, project.repo) })
+    end
     r.is do
-      result = project && plugin.read { it.dsm.doc(repo: project.repo) }
+      result = read.call { |anfs, repo| anfs.dsm.doc(repo:) }
       filters = DsmUi::DocFilters.new(result&.ok? ? Array(result.rows) : [], r.query_string)
       page.call("Documents", DsmUi.at(self, "/docs"), Views::Docs::List.new(result:, filters:, params: r.GET))
     end
     r.get "decisions" do
-      result = project && plugin.read { it.dsm.decision(repo: project.repo) }
+      result = read.call { |anfs, repo| anfs.dsm.decision(repo:) }
       filters = DsmUi::DocFilters.new(result&.ok? ? Array(result.rows) : [], r.query_string,
                                       declared: DsmUi::DocFilters::DECISIONS)
       page.call("Decisions", DsmUi.at(self, "/docs/decisions"),
@@ -260,6 +277,8 @@ Anfs::Plugin.define("items", label: "Items") do
     end
     r.get :doc_path do |path|
       next if path.split("/").include?("..")
+
+      project = DsmUi.admin_store(self, projects) if admin
 
       result = project && plugin.read { it.dsm.show(ref: path, repo: project.repo) }
       title = result&.ok? ? result.rows.title || path : path

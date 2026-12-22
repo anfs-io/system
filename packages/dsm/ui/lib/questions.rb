@@ -116,14 +116,7 @@ module DsmUi
     facet "asked_by", "Asked by", value: ->(row) { row["asked_by"] }
     sorts COLUMNS, default: %w[asked asc]
 
-    def self.link_order = %i[project facets query order per]
-
-    attr_reader :repo
-
-    def initialize(rows, raw = {})
-      super
-      @repo = DsmUi.named(@params["repo"])
-    end
+    def self.link_order = %i[facets query order per]
 
     def href(path, **) = DsmUi.with_query(path, pairs(**))
 
@@ -133,7 +126,5 @@ module DsmUi
     private
 
     def text(row) = "#{row["item"]} #{row["id"]} #{row["prompt"]} #{row["title"]}".downcase
-
-    def project_pairs(_changes) = repo ? [["repo", repo]] : []
   end
 end
